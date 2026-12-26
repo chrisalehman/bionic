@@ -199,6 +199,12 @@ spells it —
 
 Then retry the dispatch." ;;
     approval-waits)  # <row> <approval name> <dispatch name> <plan> <hook dir>
+      # Nothing records an approval of a decision the person closed without one.
+      local no
+      if bionic_need owed.sh owed_refused && no="$(owed_refused "${4-}" words | /usr/bin/grep "^${2-}"$'\t')"; then
+        no="${no#*$'\t'}"; _dispatch_words "row ${1-} waits for approval:$2, ${no%$'\t'*}" "${no#*$'\t'}" "Row ${1-} of ${4-}"
+        return
+      fi
       _dispatch_words "row ${1-} waits for approval:${2-}" "record it with the approve verb" \
 "Dispatch: ${3:-<unnamed>} (row ${1-} of ${4-})
 Reads:    approval:${2-} — and the run's log holds no approval of ${2-}.

@@ -84,6 +84,16 @@ The only mark is bold, on the path through the decision: what can be chosen, wha
 
 Write it for a reader new to the work: ideas, not mechanisms, so no file, function, row or version. Cut facts before you cut words. A decision that does not fit the frame is two decisions: split it. A diagram or a page is made only when asked for, and leaves the machine only for an asked link.
 
+One act waiting on a go-ahead is put as yes or no: `--yes '<what a yes does>' --no '<what a no leaves>' --recommends yes|no` in place of measures and options, ruled `--yes` or `--no`. When there is a second real way, the decision is put as options. Under the same head:
+
+```markdown
+Yes merges it today. No keeps the branch.
+
+**Recommended: yes.** Every check is green.
+
+Reply **yes** or **no**
+```
+
 `D<n>` counts a run's decisions and approvals in one sequence and never restarts; with no run open it counts the conversation's, and you write the frame yourself.
 
 ## When it applies
@@ -103,8 +113,8 @@ During a run, a decision is put with one command, and you show what it prints fr
 - two to four `--measure`; two or more `--option`, `--patch` for one that patches, each with an `--answer` per measure, in order;
 - `--principle`, unless `--easy`; from the second round, `--changed '<what changed>'`, 60 characters at most.
 
-A part holds no Markdown mark, and 160 characters or the project's `decision-line:`. An option that grants an approval a row reads is put with `--grants <option>=<approval>:<words>`, one that raises an allowance with `--grants <option>=raise:<allowance>:<n>`, one that changes the approved plan with `--grants <option>=plan`, the change written and shown by `plan-amend` first, so one reply adopts both; ruling it performs it, a raise by printing its command, which asks, and your own ruling grants nothing. The put goes to the run's log (`bash <plugin-root>/scripts/reader.sh <plan> log`, cited `record/<wave>/run.log:<n>`). It prints `ran:` lines, what has run at the working head, and a `wait:` line, what an hour's wait changes. With no run open, nothing is written.
+A part holds no Markdown mark, and 160 characters or the project's `decision-line:`. An option that grants an approval a row reads is put with `--grants <option>=<approval>:<words>`, one that raises an allowance with `--grants <option>=raise:<allowance>:<n>`, one that changes the approved plan with `--grants <option>=plan`, the change written and shown by `plan-amend --why '<why>'` first, so one reply adopts both; ruling it performs it, a raise by printing its command, which asks, and your own ruling grants nothing. The put goes to the run's log (`bash <plugin-root>/scripts/reader.sh <plan> log`, cited `record/<wave>/run.log:<n>`). It prints `ran:` lines, what has run at the working head, and a `wait:` line, what an hour's wait changes. With no run open, nothing is written.
 
-The person's choice rides the command; no program reads their message. You read it and name it as an argument: `decisions rule D<n> --option <k>` rules option `k` and approves it, as `approve D<n> --option <k>` does, `approve <name>` records an approval and `approve <name> --undo` takes it back, and `waive` and `approve raise` carry their reasons and amounts. A `yes` to a proposal is the option it proposed, which you name; `D3: 2` is option 2 of D3. A reply to the whole list is one command, which `decisions open` prints.
+No program reads the person's message: you name their choice: `decisions rule D<n> --option <k>` rules option `k` and approves it, as `approve D<n> --option <k>` does, `--reframe <words>` rejects the question, put again in new words, `approve <name>` records an approval and `approve <name> --undo` takes it back, and `waive` and `approve raise` carry their reasons and amounts. A `yes` to a proposal is the option it proposed, which you name; `D3: 2` is option 2 of D3. A reply to the whole list is one command, which `decisions open` prints.
 
 A call that is yours is ruled `decisions rule D<n> --own '<rule>' --cause '<why>' --belongs '<where it belongs>' --adds <minutes>` (`--kept '<why>'` keeps it over an objection). Either ruling closes the round and prints its way back; one written by hand is not read.

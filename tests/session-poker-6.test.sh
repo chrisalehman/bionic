@@ -1015,8 +1015,8 @@ OWED_ROOT="$R59W" OWED_PLAN="$P59W" OWED_SID="$SID" bash -c '. "$1/roots.sh" && 
 hd_tick() { s60_tick; printf '%s|%s|%s' "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: STUCK structure .*confirming read')" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: FILL T')" "$(printf '%s\n' "$OUT" | sed -n 's/^poker: WAIT \(T[89]\) — /\1 /p')"; }
 hd_start() { poke "$R59W" start "$@"; printf '%s|%s' "$RC" "$(printf '%s\n' "$OUT" | sed -n 's/.*row \(T[0-9]*\) waits on \(.*\); start it once.*/\1 \2/p')"; }
 hd_wall() {  # <row> <role> -> the approval the wall says the row waits for
-  ( cd "$R59W" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 <<< \
-    "$(jq -nc --arg c "$R59W" --arg s "$SID" --arg r "$1" --arg t "bionic:$2" '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Agent",tool_input:{description:$r,prompt:("do it\nRow: "+$r),subagent_type:$t,name:("w-"+$r)}}')" ) \
+  ( cd "${HD_R:-$R59W}" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 <<< \
+    "$(jq -nc --arg c "${HD_R:-$R59W}" --arg s "$SID" --arg r "$1" --arg t "bionic:$2" '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Agent",tool_input:{description:$r,prompt:("do it\nRow: "+$r),subagent_type:$t,name:("w-"+$r)}}')" ) \
     > "$TMPROOT/hd.wall"; [ -s "$TMPROOT/hd.wall" ] || echo silent
   sed -n 's/.*row \(T[0-9]*\) waits for \(approval:D[0-9]*\).*/\1 \2/p' "$TMPROOT/hd.wall" | head -1
 }
@@ -1103,7 +1103,7 @@ expect_eq "RU-8 an early yes for a decision is refused (exit 1), as a decision i
 
 section "§REFRAME: a question the person rejects as framed keeps their words, takes no answer, frees no task and comes back only in new words"
 # fails-when: a script rejects it (RE-1); an answer or the words rule it (RE-3, RE-5); a task it holds starts (RE-2, RE-5); it
-# is asked again (RE-4), or its sentence taken again (RE-6); the new round takes no answer (RE-7); a settled one is rejected (RE-8).
+# is asked again, or its task told to await an approval (RE-4); its sentence is taken again (RE-6); the new round takes no answer (RE-7); a settled one is rejected (RE-8).
 re_n() { /usr/bin/grep -c "$1" "$RU_L" || :; }
 ru_world reframe "| T3 | 4 | build | the build T3. It builds. | implementor | — | 30 | REQ-x | lib/T3.sh | pending | — |"
 RE_0="$(ru_ready)"; poke "$RU" decisions put D3 'the shade it takes' T3 "${PUT_PARTS[@]}"
@@ -1116,8 +1116,11 @@ expect_eq "RE-2 AC-17.1 the person's (exit 0) keeps their words and name, closes
 poke "$RU" decisions rule D1 --option 1; RE_3="$RC"; poke "$RU" approve D1 --option 1
 expect_eq "RE-3 AC-17.1 both commands refuse an answer to it (exit 1), saying why, and T1 waits" \
   "1|1|1|0|0|" "$RE_3|$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'rejected as framed.*in new words')|$(re_n '|verb=ruled|')|$(re_n '|ev=approval|key=D')|$(ru_ready)"
-ru_pass; RE_4="$(ru_opened D1)|$(ru_owes D1)|$(ru_said D1)"; poke "$RU" decisions open
-expect_eq "RE-4 three passes of the watch do not ask it, and decisions open names it" "1|0|0|1" \
+ru_pass; RE_4="$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'WAIT T1 — approval:D1, rejected as framed: put D1 again in new words')"
+OWED_ROOT="$RU" OWED_SID="$SID" OWED_PLAN="$RU_P" bash -c '. "$1/owed.sh" && owed_open --answers approved approve:D1 "approval: D1" x' _ "$HD_LIB" >/dev/null 2>&1
+RE_4="$RE_4|$(ru_opened D1)|$(ru_owes D1)|$(ru_said D1)"; HD_R="$RU"; hd_wall T1 implementor >/dev/null
+RE_4="$RE_4|$(/usr/bin/grep -cm1 'rejected as framed (put D1 again in new words)' "$TMPROOT/hd.wall")|$(/usr/bin/grep -c 'approve verb' "$TMPROOT/hd.wall")"; poke "$RU" decisions open
+expect_eq "RE-4 neither the watch, an approval's opener nor the wall asks it again: tick and wall say to put it in new words, and decisions open names it" "1|1|0|0|1|0|1" \
   "$RE_4|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^D1 .*in new words')"
 poke "$RU" decisions rule D3 --reframe 2
 expect_eq "RE-5 words that read as an option rule nothing, and T3, held by the put alone, waits" "0|0|" \

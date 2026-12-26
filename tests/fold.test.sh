@@ -992,7 +992,7 @@ for ty_w in "an agent's|$AK_SID|agent-a5k" "a second session's, bound to the sam
     "$(AK_SID="$ty_s"; ak_wall "$TY_S" "$ty_a"; printf '%s ' "$AK_RC"; pm_run "$TY_S"; ty_no "$TY_NOT") $(ty_n)"
 done
 echo 'One more line.' >> "$RS_P"
-ty_type "$FC_SP plan-amend && $FC_SP approve plan && $FC_SP current 4"
+ty_type "$FC_SP plan-amend --why w && $FC_SP approve plan && $FC_SP current 4"
 expect_eq "t3: a change put, its approval and the step in one typed line: the approval is recorded, as its own part" "0 0 1" \
   "$TY_G $AK_RC $(ty_n "ev=approval.key=step3.*use=$TY_U|")"
 while IFS= read -r ty_r; do

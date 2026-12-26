@@ -1483,7 +1483,7 @@ A fixture./' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
 cn_card() {  # <scripts dir> -> the faults the plan's put refuses on; CN_RC 1 with one
   CN_OUT="$(cd "$CN_R" && HOME="$DB_ROOT/home" CLAUDE_CODE_SESSION_ID= bash -c '. "$1/run.sh" && . "$1/plan-read.sh" && plan_step_faults 3 "$2"' _ "$1/lib" "$CN_P" 2>&1)"
   [ -z "$CN_OUT" ]; CN_RC=$?; }
-cn_amend() { CN_OUT="$(cd "$CN_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$1" plan-amend 2>&1)"; CN_RC=$?; }   # <poker>
+cn_amend() { CN_OUT="$(cd "$CN_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$1" plan-amend --why w 2>&1)"; CN_RC=$?; }   # <poker>
 cn_said() { printf '%s' "$CN_RC|$(printf '%s\n' "$CN_OUT" | /usr/bin/grep -q 'a fault the stub plants' && echo 1 || echo 0)"; }
 expect_eq "CN-0 precondition: the copy's units.sh parses and differs from the shipped one, which the check passes on this plan" "0 differs 0" \
   "$(bash -n "$CN_M/scripts/lib/units.sh"; echo "$?") $(cmp -s "$CN_M/scripts/lib/units.sh" "$REPO_ROOT/payload/scripts/lib/units.sh" && echo same || echo differs) $(cn_repo cn-pre; db_lib units_runnable "$CN_P" >/dev/null; echo "$?")"
