@@ -672,9 +672,10 @@ owed_decisions() {  # <plan> -> its run's decisions' rounds, by whose answer eac
     | awk -F'\t' "$OWED_ROUNDS_AWK" | owed_unanswered "$1"
 }
 # Answered no: no approval is owed or asked, and the put's rows stay held.
+_OWED_REFUSED=" no "
 owed_refused() {  # <plan> -> D<n> each
-  bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { v = line_kv("verb"); if (v == "ruled") v = line_kv("said")
-      n[line_kv("d")] = line_kv("by") != "orchestrator" && index(" no ", " " v " ") }
+  bionic_need reader.sh reader_filter && reader_filter "$1" decision lists -v R="$_OWED_REFUSED" '$1 == "decision" { v = line_kv("verb"); if (v == "ruled") v = line_kv("said")
+      n[line_kv("d")] = line_kv("by") != "orchestrator" && index(R, " " v " ") }
       END { for (d in n) if (n[d]) print d }' 2>/dev/null </dev/null
 }
 # owed_unanswered <plan> -> stdin's rounds, a decision reading open while an open row waits on its approval and none
@@ -701,10 +702,12 @@ _owed_held_by_made() {
   local r d st h no IFS=$' \t\n'
   proof_facts_at "$1" || return 2
   [ -n "$_PROOF_FACTS_FILE" ] || case "$_PROOF_FACTS_TEXT" in *'|holds='*) ;; *) return 0 ;; esac
-  r="$(_proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'!index($0, "|ev=decision|") { next }
-    { $0 = line_kv("d") "|" line_kv("verb") "|||||||" line_kv("holds") }'"$OWED_ROUNDS_AWK")" || return 2
+  r="$(_proof_facts_awk -F'|' -v R="$_OWED_REFUSED" "$_LINE_FIELDS_AWK"'!index($0, "|ev=decision|") { next }
+    index(R, " " line_kv("said") " ") || index(R, " " line_kv("verb") " ") { said = 1 }
+    { $0 = line_kv("d") "|" line_kv("verb") "|||||||" line_kv("holds") }'"$OWED_ROUNDS_AWK"' END { if (said) print "no" }')" || return 2
   case "$r" in *$'\t'*$'\t'*$'\t'*) ;; *) return 0 ;; esac
-  no=$'\n'"$(owed_refused "$1")"$'\n'
+  # Asked only of a log that holds a refusal, so a report on any other starts no program for it.
+  no=""; case "$r" in *$'\n'no) r="${r%$'\n'no}"; no=$'\n'"$(owed_refused "$1")"$'\n' ;; esac
   printf '%s\n' "$r" | owed_unanswered "$1" | while IFS=$'\t' read -r d _ st h; do
     [ "$st" = open ] || [ -n "${2:-}" ] || case "$no" in *$'\n'"$d"$'\n'*) ;; *) continue ;; esac
     for r in $h; do printf '%s\t%s\n' "$r" "$d"; done; done
