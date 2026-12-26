@@ -1120,7 +1120,7 @@ ru_pass; forget_digest "$RU"; poke "$RU" tick; RE_4="$(/usr/bin/grep -c 'T1 — 
 OWED_ROOT="$RU" OWED_SID="$SID" OWED_PLAN="$RU_P" bash -c '. "$1/owed.sh" && owed_open --answers approved approve:D1 "approval: D1" x' _ "$HD_LIB" >/dev/null 2>&1
 RE_4="$RE_4|$(ru_opened D1)|$(ru_owes D1)"; HD_R="$RU"; hd_wall T1 implementor >/dev/null
 RE_4="$RE_4|$(/usr/bin/grep -cm1 'rejected as framed (put D1 again in new words)' "$TMPROOT/hd.wall")|$(/usr/bin/grep -c 'approve verb' "$TMPROOT/hd.wall")"; poke "$RU" decisions open
-expect_eq "RE-4 nothing asks it again; tick, wall and list say what it waits for" "1|1|0|1|0|1" \
+expect_eq "RE-4 nothing asks it again; tick, wall and list say why it waits" "1|1|0|1|0|1" \
   "$RE_4|$(/usr/bin/grep -c '^D1 .*in new words' <<< "$OUT")"
 poke "$RU" decisions rule D3 --reframe 2
 expect_eq "RE-5 words that read as an option rule nothing, and T3, held by the put alone, waits" "0|0|" \
