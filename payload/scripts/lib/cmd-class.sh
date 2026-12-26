@@ -24,17 +24,6 @@ bionic_need roots.sh test_command || return 1
 # it: the program it is pasted into is one single-quoted shell word.
 CMD_RUN_NORM_AWK='
     function cmdnorm_ws(s) { gsub(/[ \t\r\n]+/, " ", s); sub(/^ +/, "", s); sub(/ +$/, "", s); return s }
-    # The index of the quote closing the one q opened at i, or length + 1. With esc, a backslash in double quotes
-    # hides the next character. index(), never match(): macOS awk aborts a match() starting inside a character.
-    function cmdnorm_qend(s, i, q, esc,   t, j, k, b) {
-      j = i + 1
-      for (;;) {
-        t = substr(s, j)
-        k = index(t, q)
-        if (esc && q == "\"") { b = index(t, "\\"); if (b > 0 && (k == 0 || b < k)) { j += b + 1; continue } }
-        return (k == 0 ? length(s) + 1 : j + k - 1)
-      }
-    }
     # s with each shell character inside quotes made `_`. Double quotes holding $ or a backtick can run a command, so
     # they stay raw; so does all text from a place where quotes may pair otherwise: one left open, $ and a quote, $[, #, <<.
     function cmdnorm_quiet(s,   o, c, e, t) {

@@ -36,11 +36,59 @@ git_argv_words() {
   [ ${#GIT_ARGV_WORDS[@]} -gt 0 ]
 }
 
-# One reading of a redirection, included by the scanner and each reader in cmd-class.sh. redir_op(s, i, w, q): its
+# One reading of a quote, a heredoc's tag and a redirection, included by the scanner and each reader in cmd-class.sh.
+# cmdnorm_qend(s, i, q, esc): the index of the quote closing the one q opened at i, or length + 1. A backslash hides the
+# next character with esc in "…", always in a $'…' word: ANSI is 1 for one, told by a $ before it that no backslash or
+# other $ takes. index(), never match(): macOS awk aborts a match() starting inside a character. ansi(s): the text of a
+# $'…' word, ODD when a character was spelled by its number; `$` stands for one it does not read. hd_tag(s, i): the index
+# past the heredoc tag at i, HDT its text, HDQ 1 when quoted; hd_ends(l, t, d): l ends the body of t. redir_op(s, i, w, q): its
 # length at s[i], 0 at `<(` or `>(`. RDO the operator; RDF w, if an unquoted descriptor; RDK t (a target), h (a
 # heredoc tag), s (a here-string word) or c (a copy, RDC). redir_lead(s): the length of one leading s, else 0.
 GIT_ARGV_REDIR_AWK=""
 IFS= read -r -d '' GIT_ARGV_REDIR_AWK <<'GITARGVREDIR' || true
+function cmdnorm_qend(s, i, q, esc,   t, j, k, b) {
+  ANSI = 0
+  if (q == "'") {
+    for (j = i - 1; j > 0 && substr(s, j, 1) == "$"; j--) ;
+    for (k = j; k > 0 && substr(s, k, 1) == "\\"; k--) ;
+    ANSI = esc = ((i - 1 - j - (j - k) % 2) % 2 == 1)
+  }
+  j = i + 1
+  for (;;) {
+    t = substr(s, j); k = index(t, q)
+    if (esc) { b = index(t, "\\"); if (b > 0 && (k == 0 || b < k)) { j += b + 1; continue } }
+    return (k == 0 ? length(s) + 1 : j + k - 1)
+  }
+}
+function ansi(s,   o, c, k, n, v, b) {
+  while ((k = index(s, "\\"))) {
+    o = o substr(s, 1, k - 1); s = substr(s, k + 1); c = substr(s, 1, 1); n = 1
+    if ((k = index("abefnrtvE", c))) c = substr("\007\010\033\014\n\r\t\013\033", k, 1)
+    else if (match(s, /^([0-7][0-7]?[0-7]?|[xuU][0-9A-Fa-f]+)/)) {
+      b = (c ~ /[0-7]/ ? 8 : 16); n = (c == "x" ? 3 : c == "u" ? 5 : 9); if (n > RLENGTH) n = RLENGTH
+      v = 0; for (k = 1 + (b == 16); k <= n; k++) v = v * b + index("0123456789abcdef", tolower(substr(s, k, 1))) - 1
+      ODD = 1; c = (v ? sprintf("%c", v) : "$")
+    } else if (!index("\\'\"?", c)) c = "\\" c
+    o = o c; s = substr(s, n + 1)
+  }
+  o = o s; gsub(/[\034-\037]/, " ", o)
+  return o
+}
+function hd_tag(s, i,   j, c) {
+  HDT = ""; HDQ = 0
+  while ((c = substr(s, i, 1)) == " " || c == "\t") i++
+  for (; (c = substr(s, i, 1)) != "" && !index(" \t\n;&|<>()", c); i++) {
+    if (c == "$" && substr(s, i + 1, 1) ~ /['"]/) continue
+    if (c == "\\") { c = substr(s, ++i, 1); HDQ = 1 }
+    else if (c == "'" || c == "\"") {
+      j = cmdnorm_qend(s, i, c, 1); c = substr(s, i + 1, j - i - 1); if (ANSI) c = ansi(c)
+      HDQ = 1; i = j
+    }
+    HDT = HDT c
+  }
+  return i
+}
+function hd_ends(l, t, d) { if (d) sub(/^\t+/, "", l); return l == t }
 function redir_op(s, i, w, q,   n, j, c) {
   RDO = RDF = RDC = ""; RDK = "t"
   if (substr(s, i + 1, 1) == "(" && substr(s, i, 1) != "&") return 0
@@ -68,7 +116,8 @@ GITARGVREDIR
 
 # The scanner: one awk process per command, in a quoted heredoc so apostrophes are safe. A substitution's body is read
 # at a level of its own and prints first, as bash runs it. With GIT_ARGV_FED set, a line carries after RS (\036) what
-# its segment reads on its input: `<text`, or `|` and the line piping into it. A newline in a word is GS (\035).
+# its segment reads on its input: `<text`, or `|` and the line piping into it. A newline in a word is GS (\035). Its exit
+# is 1 when it met what may read otherwise in the shell or runs a body: an open quote, `$[`, `{`, `(`, a substitution.
 GIT_ARGV_AWK=""
 IFS= read -r -d '' GIT_ARGV_AWK <<'GITARGVAWK' || true
 BEGIN {
@@ -84,7 +133,7 @@ BEGIN {
   word(); endseg()
   while (HR < HN) HB[++HR] = ""
   flush_out()
-  exit 0
+  exit ODD
 }
 
 function level(lv, ends) {
@@ -93,6 +142,7 @@ function level(lv, ends) {
 }
 
 function nested(i, ends,   j) {
+  ODD = 1
   level(++LV, ends)
   j = scan(i)
   word(); endseg()
@@ -112,10 +162,13 @@ function scan(i,   c, nx, j, k, top, cl) {
       if (nx != "" && nx != "\n") { T[LV] = T[LV] nx; H[LV] = QW[LV] = 1 }
       i += 2; continue
     }
+    if (c == "$" && nx == "$") { T[LV] = T[LV] "$$"; H[LV] = 1; i += 2; continue }
+    if (c == "$" && (nx == "'" || nx == "\"")) { i++; continue }
     if (c == "'") {
-      for (j = i + 1; j <= Ln && substr(body, j, 1) != "'"; j++) ;
-      T[LV] = T[LV] substr(body, i + 1, j - i - 1); H[LV] = QW[LV] = 1; i = j + 1; continue
+      j = cmdnorm_qend(body, i, c, 1); k = substr(body, i + 1, j - i - 1); if (j > Ln) ODD = 1
+      T[LV] = T[LV] (ANSI ? ansi(k) : k); H[LV] = QW[LV] = 1; i = j + 1; continue
     }
+    if (c == "(" || c == "{" || (c == "$" && nx == "[")) ODD = 1
     if (c == "\"") { i = dq(i + 1); H[LV] = QW[LV] = 1; continue }
     if (c == "`") {
       if (cl == "`") return i + 1
@@ -182,12 +235,15 @@ function dq(i,   c, j) {
     if (c == "\"") return i + 1
     if (c == "$" && substr(body, i + 1, 1) == "(") { i = subst(i, 1); continue }
     if (c == "`") { j = nested(i + 1, "`"); addraw(i, j); i = j; continue }
+    if (c == "$" && substr(body, i + 1, 1) ~ /[[{]/) ODD = 1
     T[LV] = T[LV] c; i++
   }
+  ODD = 1
   return i
 }
 
 function subst(i, keep,   j) {
+  ODD = 1
   if (substr(body, i + 2, 1) == "(" && (j = arith_end(i + 1))) subs_in(i + 3, j - 2)
   else j = nested(i + 2, ")")
   if (keep) addraw(i, j)
@@ -262,41 +318,28 @@ function endseg(   line, f) {
 }
 
 # redir(i) -> the index past a redirection; a heredoc's tag is taken here.
-function redir(i,   c, j, t, q) {
+function redir(i) {
   i += redir_op(body, i, T[LV], QW[LV])
   if (RDF != "") { T[LV] = ""; H[LV] = QW[LV] = 0 } else word()
   if (RDK == "s") HS[LV] = 1
   if (RDK == "t") DR[LV] = 1 + (RDO == "<")
   if (RDK != "h") return i
-  q = 0; t = ""; HD[HN + 1] = (RDO == "<<-")
-  while ((c = substr(body, i, 1)) == " " || c == "\t") i++
-  while (i <= Ln) {
-    c = substr(body, i, 1)
-    if (c == "'" || c == "\"") {
-      for (j = i + 1; j <= Ln && substr(body, j, 1) != c; j++) ;
-      t = t substr(body, i + 1, j - i - 1); q = 1; i = j + 1; continue
-    }
-    if (c == "\\") { t = t substr(body, i + 1, 1); q = 1; i += 2; continue }
-    if (index(" \t\n;&|<>()", c)) break
-    t = t c; i++
-  }
-  if (t == "" && !q) return i
-  HT[++HN] = t; HQ[HN] = q; HB[HN] = ""; FE[LV] = "<" FSC HN FSC
+  HD[HN + 1] = (RDO == "<<-"); i = hd_tag(body, i)
+  if (HDT == "" && !HDQ) return i
+  HT[++HN] = HDT; HQ[HN] = HDQ; HB[HN] = ""; FE[LV] = "<" FSC HN FSC
   return i
 }
 
 # bodies(i) -> the index past the heredoc bodies at i, each to the line that is its tag, as bash reads them.
-function bodies(i,   k, s, e, t, hit, ls) {
+function bodies(i,   k, s, e, hit, ls) {
   if (HR >= HN) return i
   while (HR < HN) {
     k = ++HR; s = i; hit = 0
     while (i <= Ln) {
       ls = i
       for (e = i; e <= Ln && substr(body, e, 1) != "\n"; e++) ;
-      t = substr(body, i, e - i)
-      if (HD[k]) sub(/^\t+/, "", t)
       i = e + 1
-      if (t == HT[k]) { hit = 1; break }
+      if (hd_ends(substr(body, ls, e - ls), HT[k], HD[k])) { hit = 1; break }
     }
     HB[k] = hit ? substr(body, s, ls - s) : substr(body, s)
     if (!HQ[k]) subs_text(HB[k])
