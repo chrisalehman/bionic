@@ -1504,7 +1504,7 @@ section "§ARCHITECTURE: the configuration says whether an architecture is owed 
 # fails-when: a missing line reads as exempt at step 0's put (AR-1); the section's presence, an empty part or a bare none
 # passes, or a model is asked first (AR-4); a header with no line stops a design (AR-5); one home alone is read (AR-6).
 bound 180
-# The run of the section above, with none of its steps approved.
+# The run above, unapproved.
 /usr/bin/grep -v 'ev=approval' "$LCA" > "$LCA.t" && mv "$LCA.t" "$LCA"; seal_fixture "$PCA" "$LCA"; ca_at 0
 ar_head() { AR_H="$1" awk '/^architecture/ { next } { print } /^walk: / { print ENVIRON["AR_H"] }' "$PCA" > "$PCA.good"; cp "$PCA.good" "$PCA"; }
 ar_facts() { sed -n "/^group: $1\$/,/^group: /s/^architecture/&/p" <<< "$OUT"; }
