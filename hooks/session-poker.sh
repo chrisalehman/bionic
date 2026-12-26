@@ -835,7 +835,7 @@ $1"; shift ;;
       if [ -n "$DC_OWN" ]; then [ $# -eq 3 ]; else case "$#:${3:-}:${4:-}" in 3:--yes:|3:--no:) set -- "$1" "$2" "$3" "${3#--}" ;; 4:--option:[1-9]*) case "$4" in *[!0-9]*) false ;; esac ;; *) false ;; esac; fi \
         || usage "decisions rule takes the decision's number and the person's option, as in: decisions rule D7 --option 2; or --own and the rule the orchestrator applied, as in: decisions rule D7 --own 'the stop rule names it' --cause c --belongs b --adds 0, --adds the whole minutes it adds."
       DC_RULE="$2"; DC_REPLY="${4:-$3}"
-    elif [ $# -ne 0 ]; then usage "decisions takes --all, open, rule --all, put with the decision's parts, put D<n> again, rule D<n> --option <k>, or rule D<n> --own '<the rule applied>'."; fi
+    elif [ $# -ne 0 ]; then usage "decisions takes --all, open, rule --all, put with the decision's parts, put D<n> again, rule D<n> --option <k>|--yes|--no, or rule D<n> --own '<the rule applied>'."; fi
     ;;
   # brief <row> [<name>]: the shapes, and whether the plan has the row, are the verb's refusal (1).
   brief)

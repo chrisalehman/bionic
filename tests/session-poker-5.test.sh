@@ -553,13 +553,24 @@ expect_eq "YN-6 decisions open shows its placeholders where formatted text keeps
   "$(outg -c 'D2.1=`<yes|no>` D1.1=`<yes|no>` D3.1=`<k>`$')|$(printf '%s\n' "$OUT" | sed 's/`[^`]*`//g' | /usr/bin/grep -c '<[A-Za-z]')"
 poke "$RY" sitrep "$PY"
 expect_contains "YN-7 the report closes it by yes or no" "ask-closes: key=decide:D1 command=decisions rule D1 --option <k>, or --yes|--no" "$OUT"
+yn_wait() { forget_digest "$RY"; poke "$RY" tick; printf '%s\n' "$OUT" | /usr/bin/grep -o 'approval:D2.*' | head -1; }
+# The landings are added to a copy of the log, so no later row sees them.
+yn_ord() { cp "$LY" "$LY.keep"; printf 'run/v1|ev=published|row=%s|commit=c%s|kind=queue|at=2026-12-01T00:00:00Z\n' T2 2 T5 5 >> "$LY"
+  bash "$SP_SCR/reader.sh" "$PY" ordered | tr '\t\n' ' ;'; mv "$LY.keep" "$LY"; }
+YN_WAIT="$(yn_wait)"
 poke "$RY" decisions rule D2 --no; YN_L="$RC|$(outg -c 'raise:')|$(grep -c '|d=D2|verb=ruled|said=no|' "$LY")|$(grep -c '|ev=approval|key=D2|' "$LY")"
 poke "$RY" decisions open
 expect_eq "YN-8 a no closes the decision a row waits on, and grants nothing" "0|0|1|0|0|1" "$YN_L|$(outg -c '^### D2 ')|$(outg -c '^### D1 ')"
+expect_eq "YN-14 a row waiting on a decision answered no says so and names the ways on" \
+  "approval:D2|approval:D2, answered no: drop the row, or put D2 again with new evidence" "$YN_WAIT|$(yn_wait)"
+YN_ORD="$(yn_ord)"
 poke "$RY" decisions rule --all D1.1=yes D3.1=1
 expect_eq "YN-9 one reply to all takes yes" "0|1|1" "$RC|$(grep -c '|d=D1|verb=ruled|said=yes|' "$LY")|$(grep -c '|ev=approval|key=D1|.*|said=yes|' "$LY")"
 poke "$RY" decisions put D2 again; YN_L="$RC|$(fl_frame | /usr/bin/grep -c '^Yes lands it\. ')"; poke "$RY" decisions rule D2 --yes
 expect_eq "YN-10 put again in its form; its yes prints the raise" "0|1|0|1" "$YN_L|$RC|$(outg -c '^raise: overrun-tests to 5000 ')"
+expect_eq "YN-10b after its yes the wait reads plain" "" "$(yn_wait | /usr/bin/grep 'answered no' || true)"
+poke "$RY" decisions put D5 'Ship it?' --holds T2 "${YN[@]}" --facts none; poke "$RY" decisions rule D5 --no
+expect_eq "YN-15 a no is no order: only the yes counts its rows as ordered" "|c5 T5;" "$YN_ORD|$(yn_ord)"
 echo yn >> "$PO"; YN_WAS="$(cksum < "$LO")"; poke "$RO" plan-amend; YN_L="$RC|$(outg -c "takes --why '<reason>'")"
 poke "$RO" plan-amend --why '*w*'; YN_L="$YN_L|$RC|$([ "$YN_WAS" = "$(cksum < "$LO")" ] && echo same)"
 expect_eq "YN-11 the change is not asked without a reason, or with a marked one" "2|1|1|same" "$YN_L"

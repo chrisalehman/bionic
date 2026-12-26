@@ -927,7 +927,7 @@ reader_q_ordered() {  # <plan> -> `<commit><TAB><row>` per landing of a row the 
       else if (a == "disposed" && line_kv("to") == "mechanism") home[i] = line_kv("ref") }
     ev() == "decision" { d = line_kv("d"); v = line_kv("verb")
       if (v == "put") { held[d] = " " line_kv("holds") " "; ruled[d] = 0 }
-      else ruled[d] = (v == "ruled" && line_kv("by") != "orchestrator") }
+      else ruled[d] = (v == "ruled" && line_kv("by") != "orchestrator" && line_kv("said") != "no") }
     ev() == "published" && line_kv("commit") != "" && line_kv("row") != "" { lc[++n] = line_kv("commit"); lr[n] = line_kv("row") }
     END {
       for (i in given) if (i in home) ord[home[i]] = 1
