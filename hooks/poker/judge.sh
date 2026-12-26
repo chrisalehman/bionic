@@ -153,16 +153,17 @@ cur7_judge() {
   fi
   die "REFUSED — current: $step is admitted only when every fact the run owes holds at the working head $PV_HEAD8, and these do not (facts_state):"
   # Under each `review <q> … uncovered <a>..<b>` line go the `cover <sha> <basis>` lines that say why.
-  local cv_line cv_k cv_q cv_rest cv_st cv_rng
+  local cv_line cv_k cv_q cv_rest cv_st cv_rng cv_why
   while IFS= read -r cv_line; do
     [ -n "$cv_line" ] || continue
-    IFS='	' read -r cv_k cv_q cv_rest cv_rest cv_st cv_rng <<COVER_LINE
+    IFS='	' read -r cv_k cv_q cv_rest cv_rest cv_st cv_rng cv_why <<COVER_LINE
 $cv_line
 COVER_LINE
     case "$cv_k:$cv_st:$cv_rng" in
       review:uncovered:?*..?*)
         printf '%s\n' "$cv_line" >&2
-        cover_basis "$PV_PLAN" "${cv_rng%%..*}" "${cv_rng##*..}" >&2 || : ;;
+        cover_basis "$PV_PLAN" "${cv_rng%%..*}" "${cv_rng##*..}" >&2 || :
+        [ "$cv_why" != check ] || die "$cv_q owes no reading: run session-poker.sh release-check, which settles it" ;;
       *) printf '%s\n' "$cv_line" >&2 ;;
     esac
   done <<COVER_JUDGED
