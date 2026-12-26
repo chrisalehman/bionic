@@ -626,7 +626,7 @@ expect_eq "a release commit with the check suite and a promoted ADR, a check and
 sed -i.b "s/^base-sha: .*/base-sha: $RB/" "$RP"
 for q in evidence adversarial structure; do fr_proof "$RB" r.md "$q" pass whole 2026-10-20T00:00:01Z; done >> "$(run_log "$RP")"; seal_fixture "$RP" "$(run_log "$RP")"
 expect_eq "…so no review is owed (AC-23.1)" "covered" \
-  "$(bash -c '. "$1" && facts_reviews "$2" "$3"' _ "$PROOF_LIB" "$RP" "$RH" 2>/dev/null | cut -f3 | sort -u)"
+  "$(bash -c '. "$1" && facts_reviews "$2" "$3"' _ "$PROOF_LIB" "$RP" "$RH" | cut -f3 | sort -u)"
 
 section "§WALK — the regression walk excuses a release commit whose check passed, as the judge's cover reads it"
 

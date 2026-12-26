@@ -797,7 +797,7 @@ expect_eq "CA-3 …that fix landed green: both" "$FX_E" "$(fx_keep fx_read "$FX_
 $(fr_landed T3 "$FX_C" 05)")"
 
 section "§CHECK-FIRST: merged release documents owe the check, no review (AC-23.2)"
-# fails-when: the judge's act is dropped, or named for a merge that holds code.
+# fails-when: the judge's act is dropped, or named for a merge of code.
 ck() { fx_stuck "$CK_R"; /usr/bin/grep '^poker: FILL T' "$TMPROOT/fx.out"; poke "$RFX" current 8 --check; /usr/bin/grep -c 'owes no reading' <<< "$OUT"
   POKE_BOUND=180 poke "$RFX" release-approval --preview; /usr/bin/grep -c 'owes the release check' <<< "$OUT"; }
 fx_at "$FX_C" fixed; echo 'release-check: x' >> "$RFX/.bionic/config.yaml"; mkdir -p "$RFX/payload/commands"
@@ -808,7 +808,7 @@ expect_eq "CK-1 the tick, the step's judge and the page name the check" \
 5
 3" "$(fx_keep ck)"
 ( cd "$RFX" && echo x > z.sh && git add z.sh && git commit -q --amend --no-edit )
-expect_eq "CK-2 …with one code file in it, the review" "dispatch its confirming read
+expect_eq "CK-2 …with a code file in it, the review" "dispatch its confirming read
 poker: FILL T4
 0
 0" "$(fx_keep ck)"
