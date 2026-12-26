@@ -190,7 +190,7 @@ owed_open() {
   _owed_at || return 1; f="$_OWED_F"
   _owed_dir_ok "$f" || return 1
   _owed_covered "$key" && return 0
-  # The put asks under `decide:`; an approval's opener asks nothing answered no.
+  # An approval's opener asks nothing answered no.
   case "$1" in approve:D*) ! owed_refused "$_OWED_P" | /usr/bin/grep -x "${1#*:}" >/dev/null || return 0 ;; esac
   out="$(_owed_lines)" || return 1
   # US-separated: the key's last round, its answers, prompt and sum, this ask's answers cleaned, their sentence
@@ -706,7 +706,7 @@ _owed_held_by_made() {
     index(R, " " line_kv("said") " ") || index(R, " " line_kv("verb") " ") { said = 1 }
     { $0 = line_kv("d") "|" line_kv("verb") "|||||||" line_kv("holds") }'"$OWED_ROUNDS_AWK"' END { if (said) print "no" }')" || return 2
   case "$r" in *$'\t'*$'\t'*$'\t'*) ;; *) return 0 ;; esac
-  # Asked only of a log that holds a refusal, so a report on any other starts no program for it.
+  # A log with no refusal starts no program for one.
   no=""; case "$r" in *$'\n'no) r="${r%$'\n'no}"; no=$'\n'"$(owed_refused "$1")"$'\n' ;; esac
   printf '%s\n' "$r" | owed_unanswered "$1" | while IFS=$'\t' read -r d _ st h; do
     [ "$st" = open ] || [ -n "${2:-}" ] || case "$no" in *$'\n'"$d"$'\n'*) ;; *) continue ;; esac

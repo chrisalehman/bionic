@@ -410,7 +410,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     local sum g l='|rec=yes' t='Adopt the change to the plan shown above?' parts
     plan_verb_open plan-amend
     amend_read
-    # Printed as a yes or no, so the put's check holds the reason before anything is asked.
+    # The put's check holds the reason before anything is asked.
     poker_need width.sh bionic_chars plan-amend
     poker_need roots.sh decision_line plan-amend
     parts=("easy=a later change to the plan reverses it" "yes=adopts the change shown above" "no=leaves the plan as approved" "why=$AM_WHY" facts=none)
