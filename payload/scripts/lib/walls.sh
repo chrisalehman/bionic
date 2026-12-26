@@ -1,7 +1,7 @@
 #!/bin/bash
 # payload/scripts/lib/walls.sh — the PreToolUse Bash walls, folded by lib/fold.sh in the order hooks/bash-walls.sh
-# gives. A wall never renders or exits: it stages with fold_block and returns 2, with fold_advise or fold_context
-# and returns 1, or returns 0. The walls share one shell: values are local, options restored.
+# gives. A wall never renders or exits: it stages with fold_block and returns 2, with fold_context and
+# returns 1, or returns 0. The walls share one shell: values are local, options restored.
 # Membership tests read a here-string, never a pipe into grep -q: under pipefail an early-quitting grep can SIGPIPE
 # its producer, and 141 reads a match as failure. Bash 3.2; sourced, silent.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
@@ -403,20 +403,20 @@ _eg_git_globals() {
 }
 
 # _eg_git_only <text> [cd] -> 0 when every segment starts with a listed word under its guards · 1 else, with
-# _EG_GO_WHY. An allow-list, in one awk pass over segments cut on ; & | and newline: any ( ) { } backquote or
-# sh -c costs the exemption. The file words can write a .git, so their segments carry no $ or glob, and printf
-# no -v. cd is read past before the first git only when asked.
+# _EG_GO_WHY. An allow-list, in one awk pass over segments cut on ; & | and newline, quoted text set aside
+# (cmdnorm_quiet): any ( ) { } backquote or sh -c costs the exemption. The file words can write a .git, so their
+# segments carry no $ or glob, and printf no -v. cd is read past before the first git only when asked.
 _EG_GO_WHY=""
 _eg_git_only() {  # <text> [cd] -> 0 when every segment's first word is on the list
-  local _t="${1:-}" _rc
+  local _rc
   _EG_GO_WHY=""
-  case "$_t" in
-    *'sh -c'*|*'sh	-c'*) _EG_GO_WHY="it carries an sh -c string"; return 1 ;;
-    *[\(\)\{\}\`]*) _EG_GO_WHY="it opens a subshell, a group, a function body or a backtick"; return 1 ;;
-  esac
-  _EG_GO_WHY="$(_EG_GO_TEXT="$_t" _EG_GO_CD="${2:-}" LC_ALL=C awk '
+  wall_libs evidence-gate cmd-class.sh || return 1
+  _EG_GO_WHY="$(_EG_GO_TEXT="${1:-}" _EG_GO_CD="${2:-}" LC_ALL=C awk "$GIT_ARGV_REDIR_AWK$CMD_RUN_NORM_AWK"'
     BEGIN {
-      t = ENVIRON["_EG_GO_TEXT"]; cd = (ENVIRON["_EG_GO_CD"] == "cd"); seen = 0
+      t = cmdnorm_quiet(ENVIRON["_EG_GO_TEXT"])
+      if (t ~ /sh[ \t]-c/) { printf "it carries an sh -c string"; exit 1 }
+      if (t ~ /[(){}`]/) { printf "it opens a subshell, a group, a function body or a backtick"; exit 1 }
+      cd = (ENVIRON["_EG_GO_CD"] == "cd"); seen = 0
       gsub(/>&/, ">", t); gsub(/<&/, "<", t); gsub(/&>/, ">", t)
       n = split(t, seg, /[;&|\n]/)
       for (i = 1; i <= n; i++) {
@@ -1148,7 +1148,7 @@ if [ -n "$_EG_JUR_UNPLACED" ]; then
   refuse exit2 commit "cannot place this outside commit" "split it: setup, then commit alone" \
 "evidence-gate: $_EG_JUR_TOP is outside the engaged repository ($BIONIC_ROOT), but the wall cannot place this commit exactly as git will: $_EG_JUR_UNPLACED.
 An outside commit the wall cannot place is not exempt, and this run's plan is not read for it: it is refused here.
-Split it: run the setup as its own command, then commit alone with: git -C $_EG_JUR_TOP commit"
+Split it: run the setup as its own command, then: cd $(refuse_shell_word "$_EG_JUR_TOP") $_WALL_OUT_COMMIT"
 fi
 
 if [ "$_EG_CWD_SRC" = moving ]; then
@@ -2835,7 +2835,7 @@ wall_booked_argv() {
 _BSG_WRAP_TEXT=""; _BSG_WRAP_WHY=""
 WALL_SHORT_KILL_AFTER=""
 _BSG_CLASS_ARGS=()
-# _bsg_booked_class <class> -> 0 for a class the shim wraps: suite, browser, compile.
+# _bsg_booked_class <class> -> 0 for a class the shim wraps: suite, and each class of CMD_HEAVY_TABLE.
 _bsg_booked_class() {
   [ "$1" != suite ] || return 0
   cmd_class_heavy "$1"
@@ -2872,7 +2872,7 @@ _bsg_wrap_text() {
   _bsg_cd_walk
   _BSG_TARGETS="$(printf '%s' "$COMMAND" | _cmd_class_awk targets)"
   _bsg_suites
-  #   A browser or compile run is keyed by its first 60 characters in the suite-name alphabet, after one leading
+  #   A heavy run is keyed by its first 60 characters in the suite-name alphabet, after one leading
   #   change of directory is cut, so the key never holds a tree path.
   _BSG_CLASS_ARGS=()
   if cmd_class_heavy "$_WALL_CLASS"; then
@@ -2982,6 +2982,9 @@ _bsg_rp_kind() {  # -> _BSG_RP_KIND, the kind of the row `_BSG_DL_OWN` in the se
 # Jurisdiction before role: a commit cmd_place puts outside the root and its working trees is exempt from ARM C;
 # a commit naming its own repository never is.
 
+# The one form of a commit in another repository that wall_evidence_gate and _bsg_commit_outside both take, after
+# `cd <absolute dir>`: a message in a file leaves nothing for either to misread.
+_WALL_OUT_COMMIT="&& git commit -F <message file>"
 _BSG_COMMIT_VERBS="commit merge revert cherry-pick am rebase commit-tree update-ref"
 
 # place_moving_line <segment> -> the one line a moving placement is refused with, its advice fitted to the move.
@@ -3021,7 +3024,7 @@ _bsg_git_relocates() {
     case " $_BSG_COMMIT_VERBS " in *" $GIT_SUB "*) : ;; *) continue ;; esac
     _git_argv_skip "$_line"
     if [ -n "$GIT_ARGV_ENV_CHDIR" ]; then
-      _BSG_JUR_WHY="env -C moves the commit to a directory the placement check does not read; cd there and commit"
+      _BSG_JUR_WHY="env -C moves the commit to a directory the placement check does not read; run: cd <absolute dir> $_WALL_OUT_COMMIT"
       return 0
     fi
     [ -n "$GIT_ARGV_REST" ] || continue
@@ -3033,7 +3036,7 @@ _bsg_git_relocates() {
     while [ $# -gt 0 ]; do
       case "$1" in
         -C|--git-dir|--git-dir=*|--work-tree|--work-tree=*)
-          _BSG_JUR_WHY="the commit names its repository itself (git -C, --git-dir or --work-tree), which the placement check does not read; cd into that repository and commit there"
+          _BSG_JUR_WHY="the commit names its repository itself (git -C, --git-dir or --work-tree), which the placement check does not read; run: cd <absolute dir> $_WALL_OUT_COMMIT"
           return 0 ;;
         -c|--namespace|--exec-path|--config-env|--super-prefix) shift; [ $# -gt 0 ] && shift ;;
         -*) shift ;;
