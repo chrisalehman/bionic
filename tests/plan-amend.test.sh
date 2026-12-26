@@ -99,7 +99,7 @@ pa_run() {
 pa_kept() { cksum < "$(pa_lib owed.sh -- 'owed_approved "$1"' "$1")"; }   # <plan> -> the kept approved text's sum
 pa_ev() { log_untag < "$(run_log "$1")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=$2"; }   # <plan> <ev|fields> -> lines
 PA_EARLY=1767261600   # 2026-01-01T10:00:00Z
-pa_show() { BIONIC_NOW_EPOCH="${2:-}" poke "$1" plan-amend; }   # <repo> [<epoch of the ask>] -> OUT, RC
+pa_show() { BIONIC_NOW_EPOCH="${2:-}" poke "$1" plan-amend --why w; }   # <repo> [<epoch of the ask>] -> OUT, RC
 pa_words() { poke "$1" plan-amend "$2"; }   # <repo> <words> -> the verb given words
 pa_approve() { poke "$1" approve plan; }   # <repo> -> OUT, RC
 pa_amend() { pa_show "$1" "$PA_EARLY"; pa_approve "$1"; }   # <repo> -> the change shown, then approved
@@ -122,7 +122,7 @@ pa_words "$RW" 'ok'
 expect_eq "W-2 plan-amend given words is refused (exit 2), the kept copy and the approvals unchanged" \
   "2|$PW_KEPT|1|0" "$RC|$(pa_kept "$PW")|$(pa_acts "$PW")"
 expect_eq "W-2b …and the refusal names the two acts" "1|1" \
-  "$(pa_out 'plan-amend takes no words')|$(pa_out 'is recorded by approve plan')"
+  "$(pa_out 'plan-amend takes --why')|$(pa_out 'is recorded by approve plan')"
 pa_show "$RW"
 expect_eq "W-3 plan-amend shows the change (exit 0) and adopts nothing: the kept copy and the approvals unchanged, one ask holding the plan's sum" \
   "0|$PW_KEPT|1|0|$(cksum < "$PW")" "$RC|$(pa_kept "$PW")|$(pa_acts "$PW")|$(pa_drawn "$PW")"
@@ -427,7 +427,7 @@ expect_eq "O-3 T1, whose 2.9.0 section types suites: and lands-on:, starts (exit
 RO_PLAN="$RO/bionic/$FR_PLAN_REL"
 # 2.9.0 approved it at walk: required with no walk row; the change leaves that, a fault judged at the approval.
 pa_in "$RO_PLAN" awk '/^## / { s = ($0 ~ /^## T1 /) } !(s && /^(suites|lands-on): /)'
-_fr_env "$RO" env BIONIC_NOW_EPOCH="$PA_EARLY" bash "$BIONIC_HOOKS_DIR/session-poker.sh" plan-amend > "$RO_OUT" 2>&1; RO_RC=$?
+_fr_env "$RO" env BIONIC_NOW_EPOCH="$PA_EARLY" bash "$BIONIC_HOOKS_DIR/session-poker.sh" plan-amend --why w > "$RO_OUT" 2>&1; RO_RC=$?
 ro_show
 ro_poke approve plan
 expect_eq "O-4 with the two lines taken out, the plan is adopted on one approval (exit 0)" "0|2|1" "$RO_RC|$(ro_appr)"

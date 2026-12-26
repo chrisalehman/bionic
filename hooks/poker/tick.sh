@@ -293,7 +293,7 @@ tick_release_early() {  # <units_rows output> -> always 0; says the early line w
 }
 
 tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCHED_*; sets SCHED_BEHIND (ready rows parked for width), SCHED_WAITING, SCHED_CHAIN
-  local rows waiting all offered held line chain ids mins edges split sp_id sp_sz sp_nf sp_k wl mhold mh_title mh_id own
+  local rows waiting all offered held line chain ids mins edges split sp_id sp_sz sp_nf sp_k wl mhold mh_title mh_id own said
   SCHED_WAITING=""; SCHED_CHAIN=""
   [ -n "${SCHED_PLAN:-}" ] && [ -n "${SCHED_STEP:-}" ] || return 0
   rows="$(units_rows "$SCHED_PLAN" 2>/dev/null)" || return 0
@@ -307,6 +307,7 @@ tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCH
   if mh_title="$(fill_merge_hold "$SCHED_PLAN" 2>/dev/null)"; then
     for mh_id in $(fill_integrate_ids "$SCHED_PLAN"); do mhold="${mhold}${mh_id}"$'\t'"${mh_title}"$'\n'; done
   fi
+  said=""; case "$waiting" in *approval:D[0-9]*) ! bionic_need owed.sh owed_refused || said="$(owed_refused "$SCHED_PLAN")" ;; esac
   SCHED_BEHIND=""
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -315,12 +316,14 @@ tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCH
     say "$wl"
     tick_owed_approval "${line#* — }" "poker: $wl"
   done <<TICK_WAIT
-$(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s' "$rows" "$waiting" "$held" "$mhold" | awk -F'\t' \
+$(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s\n\034said\n%s' "$rows" "$waiting" "$held" "$mhold" "$said" | awk -F'\t' \
     -v offered=" $offered " -v all=" $all " -v own=" $own" -v gap="${SCHED_GAP:-0}" '
   $0 == SUBSEP "rows" { part = 1; next }
   $0 == SUBSEP "wait" { part = 2; next }
   $0 == SUBSEP "held" { part = 4; next }
   $0 == SUBSEP "mhold" { part = 5; next }
+  $0 == SUBSEP "said" { part = 6; next }
+  part == 6 && $1 != "" { no["approval:" $1] = $1 }
   part == 5 && $1 != "" { mh[$1] = $2; next }
   part == 4 && $1 != "" { hold[$1] = $2 " open on roster " substr($3, 1, 8); next }
   part == 1 && $1 != "" { n++; id[n] = $1; knd[$1] = $3; st[$1] = $10; next }
@@ -344,6 +347,7 @@ $(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s' "$rows" "$wai
             p = substr(r, 6); t = "step " p " " knd[i] " row waits for current: " p
           } else if (nw[key] == 0) {
             t = r
+            if (r in no) t = r ", answered no: drop the row, or put " no[r] " again with new evidence"
           } else if (nw[key] == 1 && wid[key, 1] == r) {
             t = "waits for " r " (" wst[key, 1] ")"
           } else {
