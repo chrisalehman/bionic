@@ -2490,16 +2490,18 @@ _proof_past_f() {
 
 # _proof_path_walk <tree> <from> <to> -> 0 with _PROOF_WALK a `C<TAB><commit><TAB><prose><TAB><release>` line per
 # first-parent commit past <from>, oldest first; <release> 1 when each path is a release or prose path; 1 when git fails.
+# _PROOF_WALK_HEADS: `<commit> <tree> <parent>…` for each.
 _proof_path_walk() {
   local tree="$1" files f c="" prose=1 rel=1 plist
-  _PROOF_WALK=""
+  _PROOF_WALK=""; _PROOF_WALK_HEADS=""
   _proof_prose_load
   plist="$(prose_list "$tree" 2>/dev/null)"
-  files="$(git -C "$tree" log --reverse --first-parent -m --no-renames --name-only --format='%x01%H' "$2..$3" 2>/dev/null)" || return 1
+  files="$(git -C "$tree" log --reverse --first-parent -m --no-renames --name-only --format='%x01%H %T %P' "$2..$3" 2>/dev/null)" || return 1
   while IFS= read -r f; do
     case "$f" in
       '') continue ;;
-      $'\001'*) [ -z "$c" ] || _PROOF_WALK="$_PROOF_WALK"$'\n'"C	$c	$prose	$rel"; c="${f#?}"; prose=1; rel=1; continue ;;
+      $'\001'*) [ -z "$c" ] || _PROOF_WALK="$_PROOF_WALK"$'\n'"C	$c	$prose	$rel"
+        f="${f#?}"; _PROOF_WALK_HEADS="$_PROOF_WALK_HEADS"$'\n'"$f"; c="${f%% *}"; prose=1; rel=1; continue ;;
     esac
     [ "$rel" = 0 ] || _proof_release_path "$f" || prose_path "$f" "$plist" || rel=0
     [ "$prose" = 0 ] || prose_path "$f" "$plist" || prose=0
@@ -2837,11 +2839,11 @@ PROOF_CHAIN
           fi
           case "$walked" in
             *"|$q="*) st="${walked##*"|$q="}"; st="${st%%|*}" ;;
-            *) if _facts_holds "$tree" "$pfx" "$ph" "$head" "$chk" "$x"; then st=covered
+            *) if _facts_holds "$tree" "$pfx" "$ph" "$head" "$chk" "$x" "$plan"; then st=covered
                else
                  st="uncovered	$ph..$head"
                  case $'\n'"$owed"$'\n' in *$'\n'check$'\n'*)
-                   [ "$(proof_door_cover "$tree" "$ph" "$head" "$x")" != release ] || st="$st	check" ;; esac
+                   [ "$(proof_door_cover "$tree" "$ph" "$head" "$x" "$plan")" != release ] || st="$st	check" ;; esac
                fi
                walked="$walked$q=$st|" ;;
           esac
@@ -2966,10 +2968,10 @@ PROOF_LATER
 #   release      every path is a release or prose path and a check stands for it, at its head or a later one that holds it
 #   ordered      the landing of a row the person ordered (lib/reader.sh `reader_q_ordered`), past a waiver of the question
 #                alone: the person waived the review and ordered the change, so it owes no reading they did not ask for
+#   merge        a clean merge of the integration branch, for a review alone
 #   owes         anything else, whatever kind its row declared, a fix's landing among them
 # A fix landed past a question's last reading is code that reading never saw, whichever reading or red run it answers,
 # so the question owes one more reading of the range from that head; one reading past the last fix covers them all.
-# `facts_cover` and `facts_state` ask one walk.
 
 _facts_confirms() {
   local r rs
@@ -2998,23 +3000,39 @@ _facts_checked() {
   printf '%s\n' "$l" | git -C "$1" rev-list --ignore-missing --stdin 2>/dev/null
 }
 
-# _facts_basis <commit> <prose> [<release>] [<ordered>] -> `cover <commit> <basis>`, <release> 1 when each path is a
-# release or prose path and a check stands for the commit, <ordered> 1 when it is an ordered landing; 1 when it owes.
+# _facts_merged <plan> <tree> <last head> <commit> -> 0 when it is git's own clean merge (git 2.38 on) of a commit the
+# integration branch holds by first parents: moved to the run's head, that branch reaches every landing.
+_FACTS_OWN=""
+_facts_merged() {
+  local m ib
+  IFS=' ' read -r -a m <<< "${_PROOF_WALK_HEADS#*$'\n'"$4" }"
+  [ "${#m[@]}" = 3 ] || return 1
+  if [ "${_FACTS_OWN%%$'\n'*}" != "$1 $3" ]; then
+    _FACTS_OWN="$1 $3"$'\n'
+    bionic_need run.sh plan_read_header && bionic_need plan.sh plan_integration_branch && ib="$(plan_integration_branch "$1")" && [ -n "$ib" ] \
+      && _FACTS_OWN="$_FACTS_OWN$(git -C "$2" rev-list --first-parent "refs/remotes/origin/$ib" "^$3" 2>/dev/null \
+        || git -C "$2" rev-list --first-parent "refs/heads/$ib" "^$3" 2>/dev/null)"$'\n'
+  fi
+  case "$_FACTS_OWN" in *$'\n'"${m[2]}"$'\n'*) ;; *) return 1 ;; esac
+  [ "$(git -C "$2" merge-tree --write-tree "${m[1]}" "${m[2]}" 2>/dev/null)" = "${m[0]}" ]
+}
+
+# _facts_basis <commit> <prose> [<release>] [<other>] -> `cover <commit> <basis>`, <release> 1 when each path is a release
+# or prose path and a check stands for the commit, <other> any other basis; 1 when it owes.
 _facts_basis() {
-  local b=owes
+  local b="${4:-owes}"
   if [ "$2" != 0 ]; then b=prose
   elif [ "${3:-0}" = 1 ]; then b=release
-  elif [ "${4:-0}" = 1 ]; then b=ordered
   fi
   printf 'cover %s %s\n' "$1" "$b"
   [ "$b" != owes ]
 }
 
-# _facts_walk <tree> <docs prefix> <last head> <head> [<release heads>] [<ordered landings>] -> one basis line per
-# first-parent commit past <last head>; 0 when none owes; 1 when <last head> is off <head>'s history. An ordered landing
-# is a `<commit><TAB><row>` line, the commit in full as the landing wrote it.
+# _facts_walk <tree> <docs prefix> <last head> <head> [<release heads>] [<ordered landings>] [<plan>] -> one basis line
+# per first-parent commit past <last head>; 0 when none owes; 1 when <last head> is off <head>'s history. An ordered
+# landing is `<commit in full><TAB><row>`. <plan>, a review's alone, covers a clean merge.
 _facts_walk() {
-  local tree="$1" chk="${5:-}" ord="${6:-}" lh hh k c prose rel od rc=0 held=""
+  local tree="$1" chk="${5:-}" ord="${6:-}" lh hh k c prose rel b rc=0 held=""
   [ -n "$tree" ] || return 1
   lh="$(git -C "$tree" rev-parse --verify -q "$3^{commit}" 2>/dev/null)" || return 1
   hh="$(git -C "$tree" rev-parse --verify -q "$4^{commit}" 2>/dev/null)" || return 1
@@ -3026,8 +3044,9 @@ _facts_walk() {
       [ -n "$held" ] || held=$'\n'"$(_facts_checked "$tree" "$lh" "$chk")"$'\n'
       case "$held" in *$'\n'"$c"$'\n'*) ;; *) rel=0 ;; esac
     fi
-    od=0; case $'\n'"$ord" in *$'\n'"$c"$'\t'*) od=1 ;; esac
-    [ -z "$c" ] || _facts_basis "$c" "$prose" "$rel" "$od" || rc=1
+    b=""; case $'\n'"$ord" in *$'\n'"$c"$'\t'*) b=ordered ;; esac
+    [ "$prose$rel$b" != 00 ] || [ -z "${7:-}" ] || ! _facts_merged "$7" "$tree" "$lh" "$c" || b=merge
+    [ -z "$c" ] || _facts_basis "$c" "$prose" "$rel" "$b" || rc=1
   done <<PROOF_DOCS_FILES
 $_PROOF_WALK
 PROOF_DOCS_FILES
@@ -3095,7 +3114,7 @@ facts_cover() {
   _proof_roots_load
   rel="$(_proof_release_proved "$plan" "$tree")" \
     || { printf 'facts_cover: %s\n' "$(bionic_unread "the facts of $plan")" >&2; return 2; }
-  _facts_walk "$tree" "$(_facts_docs_prefix "$tree")" "$2" "$3" "$rel"
+  _facts_walk "$tree" "$(_facts_docs_prefix "$tree")" "$2" "$3" "$rel" "" "$plan"
 }
 
 # facts_reviews <plan> <head> -> `<question><TAB><role><TAB><state><TAB>-` per dealt question, its state `failing`,
@@ -3128,12 +3147,12 @@ facts_review_mark() {
   esac
 }
 
-# proof_door_cover <tree> <from> <candidate> [<ordered>] -> `release`, `prose` or `owes`, a tab, the paths outside the release set.
+# proof_door_cover <tree> <from> <candidate> [<ordered>] [<plan>] -> `release`, `prose` or `owes`, a tab, the paths outside the release set.
 proof_door_cover() {
   local tree="${1:-}" from="${2:-}" c b f out=""
   c="$(git -C "$tree" rev-parse --verify -q "${3:-}^{commit}" 2>/dev/null)" || return 1
   _proof_roots_load
-  b="$(_facts_walk "$tree" "$(_facts_docs_prefix "$tree")" "$from" "$c" "$c" "${4:-}" \
+  b="$(_facts_walk "$tree" "$(_facts_docs_prefix "$tree")" "$from" "$c" "$c" "${4:-}" "${5:-}" \
     | awk '$3 == "owes" { o = 1 } $3 == "release" { r = 1 } NF { n = 1 } END { if (n) print (o ? "owes" : (r ? "release" : "prose")) }')"
   [ -n "$b" ] || return 1
   [ "$b" = owes ] || { printf '%s\n' "$b"; return 0; }
