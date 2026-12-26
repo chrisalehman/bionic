@@ -560,7 +560,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     if [ -n "$AP_D" ]; then
       AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" 2>&1)"; AP_RC=$?
       case "$AP_RC" in 0|3) ;; *) AP_RULED="${AP_RULED#poker: }"
-        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED%% Fix:*} Fix: name an option its ask states: session-poker.sh approve $AP_NAME --option <k>"
+        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: $AP_RULED"
         exit 1 ;;
       esac
     fi

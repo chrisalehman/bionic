@@ -682,7 +682,7 @@ owed_unanswered() {
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
 }
 
-# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row an open decision's newest put holds, or any one's; 2 unread. Kept
+# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row an unruled decision's newest put holds, or any one's; 2 unread. Kept
 # by the scheduler's memo, which asks at each pass.
 owed_held_by() {
   bionic_need units.sh _units_once && bionic_need proof.sh proof_facts_at || return 2
@@ -696,7 +696,7 @@ _owed_held_by_made() {
     { $0 = line_kv("d") "|" line_kv("verb") "|||||||" line_kv("holds") }'"$OWED_ROUNDS_AWK")" || return 2
   case "$r" in *$'\t'*$'\t'*$'\t'*) ;; *) return 0 ;; esac
   printf '%s\n' "$r" | owed_unanswered "$1" | while IFS=$'\t' read -r d _ st h; do
-    [ "$st" = open ] || [ -n "${2:-}" ] || continue
+    [ "$st" != ruled ] || [ -n "${2:-}" ] || continue
     for r in $h; do printf '%s\t%s\n' "$r" "$d"; done; done
 }
 
