@@ -1026,7 +1026,7 @@ expect_eq "RS1 the ask is sent at once, then 30 minutes on, then 60, then 120: a
 expect_contains "RS1.a …each send saying how long the run has been held" "held 3h 30m" "$(sed -n 4p "$NT_CALLS")"
 expect_contains "RS1.b …and what waits behind it" "holds the release" "$(sed -n 4p "$NT_CALLS")"
 nr_run "$RR" 449 450 451 600 689 690 691 929 930
-expect_eq "RS2 …then at the ceiling of four hours, again and again: 450, 690, 930" "450 690 930" "$NR_SENT"
+expect_eq "RS2 …then at the ceiling of four hours, 450, which is the fifth and the last" "450" "$NR_SENT"
 BIONIC_NOW_EPOCH=$((NR_T0 + 931 * 60)) nt_owed "$RR" owed_close approve:release approved >/dev/null
 nr_run "$RR" 940 1170 1180 1500
 expect_eq "RS3 …and none after its ruling" "" "$NR_SENT"
@@ -1144,8 +1144,11 @@ RUC="$(mk_repo nt-unheard-gate)"
 uh_commit "$RUC"
 expect_eq "UH4 the commit wall's refusal that opens a waiver: refused, and the no-channel line once" "2|1" "$CW_RC|$(uh_has "$CW_ERR")"
 # THE SAME FOUR WITH THE CHANNEL CONFIRMED: each print still happens, and none carries the line.
-channel_on "$NS_CFG"
-CLAUDE_CONFIG_DIR="$NS_CFG" bash -c '. "$1/notify.sh"; echo "confirmed=$(_notify_sum "$(_notify_topic)")" >> "$(notify_file)"' _ "$NT_LIB"
+uh_confirm() {
+  channel_on "$NS_CFG"
+  CLAUDE_CONFIG_DIR="$NS_CFG" bash -c '. "$1/notify.sh"; echo "confirmed=$(_notify_sum "$(_notify_topic)")" >> "$(notify_file)"' _ "$NT_LIB"
+}
+uh_confirm
 poke "$RUH" decisions put D2 'which way the sitrep goes' T1 "${PUT_PARTS[@]}"
 expect_eq "UH5 a channel confirmed: the put prints, without the line" "0|yes|0" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^put: D2 ' && echo yes)|$(uh_has "$OUT")"
@@ -1157,6 +1160,48 @@ expect_eq "UH7 …the sheet still lists the ask, without the line" "yes|0" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^ask: key=decide:D1 ' && echo yes)|$(uh_has "$OUT")"
 uh_commit "$RUC"
 expect_eq "UH8 …the commit wall still refuses, without the line" "2|0" "$CW_RC|$(uh_has "$CW_ERR")"
+# uh_reach <repo> <text> -> how often the tick, the same tick again and the situation report each say <text>.
+uh_reach() {
+  local o="" a; forget_digest "$1"
+  for a in tick tick "sitrep $(nt_plan "$1")"; do
+    poke "$1" $a; o="$o|$RC:$(printf '%s\n' "$OUT" | /usr/bin/grep -cF -- "$2")"
+  done
+  printf '%s' "${o#|}"
+}
+section "§FAILED-SEND: a send that failed is said by the tick and the situation report until one goes (AC-14.2)"
+# The channel is confirmed and nothing waits on the person, so the failure alone can make either speak.
+RFS="$(uh_world nt-failed)"
+expect_eq "FS1 before a send fails neither speaks of the channel" "0:0|0:0|0:0" "$(uh_reach "$RFS" 'notify: ')"
+FS_WHY='notify: failing — the last send failed (curl exited 7), so the person may be unreachable'
+NT_CURL_RC=7 nt_owed "$RFS" notify_send t b
+expect_eq "FS2 a send that fails with no question behind it: each says so, and why" "0:1|0:1|0:1" "$(uh_reach "$RFS" "$FS_WHY")"
+nt_owed "$RFS" notify_send t b
+expect_eq "FS3 …and a good send clears it" "0:0|0:0|0:0" "$(uh_reach "$RFS" 'notify: ')"
+
+section "§REMINDER-CAP: one question is sent five times and no sixth, and the situation report says so (AC-14.3)"
+RCP="$(uh_world nt-cap)"; NR_ASKS="$(printf 'decide:D1\tT1\tthe way\t-\tuser')"
+poke "$RCP" decisions put D1 'the way' T1 "${PUT_PARTS[@]}"
+CP_WHY='no answer after 5 sends of decide:D1, and no more go out'
+nr_run "$RCP" 0 30 90 210
+expect_eq "CP1 after four sends neither says the reminders ran out" "0 30 90 210|0:0|0:0|0:0" "$NR_SENT|$(uh_reach "$RCP" 'notify: ')"
+nr_run "$RCP" 450 690 930 9000
+expect_eq "CP2 the fifth goes and no sixth, however late" "450" "$NR_SENT"
+expect_eq "CP2a …and on a confirmed channel each says the person may be unreachable, and why" "0:1|0:1|0:1" \
+  "$(uh_reach "$RCP" "notify: unanswered — $CP_WHY, so the person may be unreachable")"
+
+section "§UNREACHABLE: an unconfirmed channel, or reminders that ran out, reads as a person who may be unreachable (AC-14.4)"
+channel_on "$NS_CFG"
+UR_WHY='notify: unconfirmed — no test message to its address has been answered, so the person may be unreachable'
+expect_eq "UR1 a channel file nobody confirmed, no question waiting: each says so" "0:1|0:1|0:1" "$(uh_reach "$RFS" "$UR_WHY")"
+expect_eq "UR2 …and with the reminders run out, both reasons" "0:1|0:1|0:1" "$(uh_reach "$RCP" "confirms the channel · $CP_WHY")"
+channel_off "$NS_CFG"
+expect_eq "UR3 no channel declared is said where a question waits, not where none does" "0:1|0:0|0:1 0:0|0:0|0:0" \
+  "$(uh_reach "$RUH" "$NT_UNHEARD") $(uh_reach "$RFS" 'notify: ')"
+uh_confirm
+poke "$RCP" decisions put D1 'the other way' T1 "${PUT_AGAIN[@]}"
+nr_run "$RCP" 9030
+expect_eq "UR4 a question put again on changed facts is a new one: sent, and nothing is said" "9030|0:0|0:0|0:0" "$NR_SENT|$(uh_reach "$RCP" 'notify: ')"
+
 section "§CONFIRMED: only the word its test message carried, typed back, confirms the channel (AC-14.1)"
 # The real setup, its answer on stdin; the word is read from the stand-in sender's record, and no row prints it.
 CF="$TMPROOT/cf"; mkdir -p "$CF"; CF_F="$CF/bionic/notify"
