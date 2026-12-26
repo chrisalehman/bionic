@@ -403,9 +403,9 @@ _eg_git_globals() {
 }
 
 # _eg_git_only <text> [cd] -> 0 when every segment starts with a listed word under its guards · 1 else, with
-# _EG_GO_WHY. An allow-list, in one awk pass over segments cut on ; & | and newline, quoted text set aside
-# (cmdnorm_quiet): any ( ) { } backquote or sh -c costs the exemption. The file words can write a .git, so their
-# segments carry no $ or glob, and printf no -v. cd is read past before the first git only when asked.
+# _EG_GO_WHY. An allow-list over segments cut on ; & | and newline, quoted text set aside (cmdnorm_quiet): any
+# ( ) { } backquote or sh -c costs the exemption. The file words can write a .git, so their segments carry no $ or
+# glob, and printf no -v. cd is read past before the first git only when asked.
 _EG_GO_WHY=""
 _eg_git_only() {  # <text> [cd] -> 0 when every segment's first word is on the list
   local _rc
@@ -2835,7 +2835,7 @@ wall_booked_argv() {
 _BSG_WRAP_TEXT=""; _BSG_WRAP_WHY=""
 WALL_SHORT_KILL_AFTER=""
 _BSG_CLASS_ARGS=()
-# _bsg_booked_class <class> -> 0 for a class the shim wraps: suite, and each class of CMD_HEAVY_TABLE.
+# _bsg_booked_class <class> -> 0 for a class the shim wraps: suite or a heavy one.
 _bsg_booked_class() {
   [ "$1" != suite ] || return 0
   cmd_class_heavy "$1"
@@ -2982,8 +2982,7 @@ _bsg_rp_kind() {  # -> _BSG_RP_KIND, the kind of the row `_BSG_DL_OWN` in the se
 # Jurisdiction before role: a commit cmd_place puts outside the root and its working trees is exempt from ARM C;
 # a commit naming its own repository never is.
 
-# The one form of a commit in another repository that wall_evidence_gate and _bsg_commit_outside both take, after
-# `cd <absolute dir>`: a message in a file leaves nothing for either to misread.
+# After `cd <absolute dir>`, the form of a commit in another repository that both commit walls take.
 _WALL_OUT_COMMIT="&& git commit -F <message file>"
 _BSG_COMMIT_VERBS="commit merge revert cherry-pick am rebase commit-tree update-ref"
 
