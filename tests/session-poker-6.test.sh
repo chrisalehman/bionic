@@ -891,6 +891,25 @@ expect_eq "rf9j …and -1, -x, -02, a suffix after .md, another stem, another fo
        printf '%s|' "$(rp_pass "$RP_CELL" "$S59_REL/$p")"; done
      printf '%s|' "$(rp_pass "$RP_CELL" .bionic/docs/record/wave-02-other/critic-adversarial-2.md)" "$(rp_pass "$RP_CELL" "$RP_ADV")"
      rp_pass "$RP_CELL" a-2.sh)"
+
+section "§TWO-NAMES: two open names of one task are one reviewer; a name of another task, or of none, holds its record"
+tn_row() {  # <name> <record> [<task>]
+  roster_row_fixture session="$SID" name="$1" agent_id="a-$1" subagent_type=bionic:critic questions=adversarial \
+    files="$S59_REL/$2" ${3:+row="$3"} >> "$(roster_of "$RP")"
+}
+tn() {  # <label> <reader> <record> <exit|count of its proofs> [<name refused for>]
+  rp_rec "$3" "$RP_BASE" "$RP_D"; rp_add "$3" "$2"
+  expect_eq "$1" "$4" "$RC|$(rp_regs "$3")"
+  [ -z "${5-}" ] || expect_contains "$1: …naming that row" "also named by the roster row $5 " "$OUT"
+}
+tn_row w-a tn-1.md T6; tn_row w-a2 tn-1.md T6; tn "TN-1 a second name of one task registers" w-a2 tn-1.md "0|1"
+tn_row w-b tn-2.md T7; tn_row w-c tn-2.md T6; tn "TN-2 another task's record is refused" w-c tn-2.md "1|0" w-b
+tn_row w-d tn-3.md; tn_row w-e tn-3.md; tn "TN-3 two names with no task are two reviewers" w-e tn-3.md "1|0" w-d
+# A name no roster holds takes its task from its dispatch.
+tn_row w-f tn-4.md T6
+bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append dispatch row=T6 name=w-g role=bionic:critic questions=adversarial files="$3" brief=b sum=s' \
+  _ "$BIONIC_HOOKS_DIR/../payload/scripts/lib" "$RP_LOG" "$S59_REL/tn-4.md"
+tn "TN-4 a second name only the log records registers" w-g tn-4.md "0|1"
 POKE_BOUND="$RP_BOUND_WAS"
 
 section "§LATER-RECORD: a review row of a question already read is given that reading's own record, the next free numbered name"
