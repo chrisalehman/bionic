@@ -2054,7 +2054,9 @@ RR_MATRIX
     rr_fact findings "$(printf '%s' "$RR_FLINES" | /usr/bin/grep -c .)"
     m="asks you at Claude Code's permission screen"
     [ "$(config_value "$PV_REPO" permission-screen on)" != off ] || m="runs unasked, by permission-screen: off"
-    rr_fact yes "${RR_STANDS:+what the verdict names is settled first; then }release ${RR_REL:-<version>} approves $RR_H8, pushes the working branch and opens its pull request against $RR_INTO, with no screen; the merge then $m${all:+. It stands for each waiver, raised limit and call listed first}"
+    x="${RR_REL:+$RR_REL approves $RR_H8, pushes the working branch and opens}"
+    x="${x:---by-hand <address> approves $RR_H8, once a person has pushed and opened}"
+    rr_fact yes "${RR_STANDS:+what the verdict names is settled first; then }release $x its pull request against $RR_INTO, with no screen; the merge then $m${all:+. It stands for each waiver, raised limit and call listed first}"
   }
 
   # rr_unrun <path or suite> -> `not run again: <it> — ` the landings since the last whole run whose suites, or those

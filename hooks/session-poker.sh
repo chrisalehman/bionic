@@ -174,7 +174,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh withdraw <row>   take the row's landing off the line, with who took it off; it does not land"
   die "  bash ${HOOK_DIR}/session-poker.sh check-from [<commit>]   the commit, the working head unless named, judges every landing and release check after it: one approval of key judge in the run's log naming the git user, on the person's word"
   die "  bash ${HOOK_DIR}/session-poker.sh reviews-part <id>   the integrate row's render, before its push and pull request: the release entry's ### The reviews from the plan's review and waiver lines, committed on the working branch and named in the landing record (never pushed)"
-  die "  bash ${HOOK_DIR}/session-poker.sh release <version>   the bound run's release, one act: the release approved at the working head, the working branch pushed to origin and the request opened against the integration branch through gh, recorded as a published event of part pr; refused for a version the plan does not name, an unproven version, a failing review or an unread change; at a head already published it does nothing; a failed push or request exits 4 with the cause and opens an ask for the user"
+  die "  bash ${HOOK_DIR}/session-poker.sh release <version>   the bound run's release, one act: the release approved at the working head, the working branch pushed to origin and the request opened against the integration branch through gh, recorded as a published event of part pr; refused for a version the plan does not name, an unproven version, a failing review or an unread change; at a head already published it does nothing; a failed push or request exits 4 with the cause and opens an ask for the user. release [<version>] --by-hand <address>: the same for a request opened by hand, nothing pushed and no host called; no version when the plan names none"
   die "  bash ${HOOK_DIR}/session-poker.sh correction   a change past the release approval keeps it: lines of this release's entry in CHANGELOG.md alone, with prose elsewhere; one correction event naming both heads and the file; release carries it with no new approval; code, a test, configuration or a line of another entry is refused by its path"
   die "  bash ${HOOK_DIR}/session-poker.sh pr-facts   the bound run's pull request facts, printed from the reader and never typed: ## Testing, ## Review, ## Known limits and ## Decision records, the four sections publish puts after the orchestrator's ## Summary, ## What changed and ## Upgrade notes from record/<wave>/pr-summary.md (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh known-limits-part <id>   the entry row's render (doc or integrate): the release entry's ### Known limits from the plan's deferrals, each its stated sentence, committed on the working branch and named in the landing record (never pushed)"
@@ -444,9 +444,15 @@ case "$VERB" in
     PV_ID="$1"
     ;;
   # THE RELEASE: the version named, which must be the plan's; the branch, its head and the base are the plan's.
+  # An address holds only what a shell passes whole: its merge is printed to be pasted.
   release)
-    [ $# -eq 1 ] && case "$1" in ''|*[!0-9A-Za-z.+-]*) false ;; esac || usage "release takes the version, as the plan's release: names it."
-    RL_VER="$1"
+    RL_SAID="$*"; RL_VER=""; RL_URL=""
+    [ "${1:-}" = --by-hand ] || { case "${1:-}" in ''|*[!0-9A-Za-z.+-]*) usage "release takes the version, as the plan's release: names it." ;; esac; RL_VER="$1"; shift; }
+    if [ $# -gt 0 ]; then
+      [ $# -eq 2 ] && [ "$1" = --by-hand ] && case "$2" in *[!0-9A-Za-z:/._~%+-]*) false ;; http://?*|https://?*) ;; *) false ;; esac \
+        || usage "--by-hand takes the pull request's address, http:// or https://, and nothing after it."
+      RL_URL="$2"
+    fi
     ;;
   pr-facts)
     [ $# -eq 0 ] || usage "pr-facts takes no argument: it prints the bound run's facts."
