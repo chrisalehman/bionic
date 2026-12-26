@@ -1052,7 +1052,7 @@ matrix_row_person_owes() {
   [ "$1" = T4 ] && [ "$2" != waived ] || return 1
   aud="$(placeholder_cell "$3")"
   [ "$2" = discharged ] || o=", its proof"
-  # Asked with no verdict: a standing one would hide a confirmation not given.
+  # Asked with no verdict: a standing one hides a confirmation not given.
   ! matrix_row_awaits "$1" "$2" "" "$4" "$5" || p=", the person's confirmation"
   ! matrix_auditor_required || [ "$aud" = CONFIRMED ] || [ -z "$aud$p" ] || o="$o, the auditor's word on its proof${aud:+ (now $aud)}"
   o="$o$p"; [ -n "$o" ] && printf '%s' "${o#, }"
