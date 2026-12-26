@@ -837,7 +837,7 @@ hd_ok() {  # <id> <what> <version or empty>
 # At double rigor an open criterion holds step 8.
 hd_case hand; HD_V="$DOOR_VERSION"; sed 's/^rigor: .*/rigor: double/' "$P" > "$P.n" && mv "$P.n" "$P"
 HD_T= hd_no HD-0 "a call the lead did not type" 1 "only a command the lead typed" release "$HD_V" --by-hand "$HD_U"
-hd_no HD-1 "an unproven head" 1 "is not proven" release "$HD_V" --by-hand "$HD_U"
+hd_no HD-1 "an unproven head" 1 "once it is proven: bash $DOOR_POKER release $HD_V --by-hand $HD_U" release "$HD_V" --by-hand "$HD_U"
 rh_prove "$P" "$(prr_head)"; prr_owed
 hd_no HD-2 "the step with no approval names the route" 1 "release [<version>] --by-hand <address>" current 8
 hd_no HD-3 "no version where the plan names one" 1 "release $HD_V --by-hand $HD_U" release --by-hand "$HD_U"
@@ -861,7 +861,7 @@ hd_case hand-none; sed '/^release: /d' "$P" > "$P.n" && mv "$P.n" "$P"; rh_prove
 hd_no HD-9 "a plan with no version, released with none and no address" 2 "release takes the version" release
 hd_no HD-9b "…or with one" 1 "release --by-hand <address>" release "$HD_V"
 hd release-approval --preview
-expect_contains "HD-9c …the fact read out for the release gives the command that plan takes" "release --by-hand <address> approves" "$DOOR_OUT"
+expect_contains "HD-9c …the fact read out for the release gives the command that plan takes, and the head" "release --by-hand <address> approves $(prr_head | cut -c1-8)," "$DOOR_OUT"
 hd release --by-hand "$HD_U"; hd_ok HD-10 "…declared with no version" ""
 hd current 8; HD_S="$DOOR_RC|$(prr_log_step)"
 expect_eq "HD-11 …the step is reached, and the close makes no tag" "0|n=8 state=open|none" \
