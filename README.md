@@ -99,15 +99,16 @@ The ten steps are configure, scope, design, plan, implement, verify, review, doc
 integrate, close-out. Step 0 prints the entire configuration and waits for you to confirm it.
 Steps 1 through 3 are conversational: scoping that has to produce an explicit "not doing"
 list, a design interview in which small decisions may share a turn and a momentous one goes
-alone, and a single approval covering the design, the plan and the verification matrix
-together. Steps 4 onward run unattended and stop at anything only you can decide.
+alone, and a plan with its verification matrix. The design and the plan are approved apart.
+Steps 4 onward run unattended and stop at anything only you can decide.
 
 Review is one decision, made at Step 6. The readers read the settled whole once and rate every
-finding, and the orchestrator brings the set to you in the review findings disposition, where
-you rule each finding: fix now, Known limit or next wave. The orchestrator makes a fix row on
-its own only for a finding inside the plan's `fix-policy:` (by default an S1, or an S2 a user
-meets) in code the run changed, and only up to `fix-cap:` rows. A second copy of a concept is a
-finding like any other, fixed before the release.
+finding, and the orchestrator settles each one by the plan's `fix-policy:`. By default an S1,
+or an S2 a user meets, in code the run changed is fixed before the release. A fix on the
+working branch is the orchestrator's call, no count limits them, and the run states each
+added task by its cause. The release approval shows what was settled, with the reason for
+each finding left unfixed, and you can object there. A second copy of a concept is a finding
+like any other, fixed before the release.
 
 Use it when the change is large enough that you would want a spec, a plan, and a record of
 what was verified. Chores and documentation stay out — and so do document and research

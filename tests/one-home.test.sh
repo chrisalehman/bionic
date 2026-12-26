@@ -7,6 +7,7 @@
 # §WHEN-TESTS-RUN: the rule for when a test runs is stated in one source block, which the pages that need it render.
 # §BUILDER-BAR: a build task is handed the checks its work is reviewed against, from the blocks the reviewers' pages render.
 # §CARD-GONE: the card script is gone, and no program or test names it.
+# §README-REVIEWS: the README states no retired rule of approval or review.
 # Every count names the file found, so a count of one is a positive finding of the home.
 
 set -uo pipefail
@@ -830,5 +831,12 @@ printf 'bash "$S/payload/scripts/%s" release\n' "$CG_NAME" > "$CG_T/tests/x.test
 expect_eq "(cg1) a planted test that runs the script is named, one whose comment names it is not" "tests/x.test.sh" "$(cg_names "$CG_T" tests)"
 expect_eq "(cg2) no file of the tree is the script, and no code names it" "|" \
   "$(cd "$REPO" && find hooks payload tests -name "$CG_NAME")|$(cg_names "$REPO" hooks payload tests)"
+
+section "§README-REVIEWS: the README states no retired rule of approval or review (AC-30.1)"
+# fails-when: the README caps fixes by a count, approves design and plan together, or has the person rule each finding.
+rr() { tr -s '[:space:]' ' ' < "$1" | /usr/bin/grep -oE '^# bionic|fix-cap|single approval covering the design|you rule each finding' | paste -sd, -; }
+printf 'a single approval\ncovering the design; you rule\neach finding; `fix-cap:`\n' > "$SANDBOX/rr"
+expect_eq "(rr1) each is found, broken across lines too" "single approval covering the design,you rule each finding,fix-cap" "$(rr "$SANDBOX/rr")"
+expect_eq "(rr2) the README is read and holds none" "# bionic" "$(rr "$REPO/README.md")"
 
 finish
