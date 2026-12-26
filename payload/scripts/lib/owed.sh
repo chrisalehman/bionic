@@ -671,12 +671,13 @@ owed_decisions() {  # <plan> -> its run's decisions' rounds, by whose answer eac
   bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { print line_kv("d") "\t" line_kv("verb") }' 2>/dev/null \
     | awk -F'\t' "$OWED_ROUNDS_AWK" | owed_unanswered "$1"
 }
-# Answered no: no approval is owed or asked, and the put's rows stay held.
-_OWED_REFUSED=" no "
-owed_refused() {  # <plan> -> D<n> each
-  bionic_need reader.sh reader_filter && reader_filter "$1" decision lists -v R="$_OWED_REFUSED" '$1 == "decision" { v = line_kv("verb"); if (v == "ruled") v = line_kv("said")
-      n[line_kv("d")] = line_kv("by") != "orchestrator" && index(R, " " v " ") }
-      END { for (d in n) if (n[d]) print d }' 2>/dev/null </dev/null
+# Closed by the person with no approval, by a no or by rejecting the question: none is owed or asked, and the put's rows
+# stay held.
+_OWED_REFUSED=" no withdrawn "
+owed_refused() {  # <plan> [words] -> D<n> each, with `words` a tab, what was said, a tab, the way on
+  bionic_need reader.sh reader_filter && reader_filter "$1" decision lists -v R="$_OWED_REFUSED" -v W="${2:-}" '$1 == "decision" { v = line_kv("verb"); if (v == "ruled") v = line_kv("said")
+      n[line_kv("d")] = (line_kv("by") != "orchestrator" && index(R, " " v " ")) ? v : "" }
+      END { for (d in n) if (n[d] != "") print d (W == "" ? "" : n[d] == "no" ? "\tanswered no\tdrop the row, or put " d " again with new evidence" : "\trejected as framed\tput " d " again in new words") }' 2>/dev/null </dev/null
 }
 # owed_unanswered <plan> -> stdin's rounds, a decision reading open while an open row waits on its approval and none
 # stands: the approval is the person's, so a ruling that did not write it, the orchestrator's own, leaves theirs owed.

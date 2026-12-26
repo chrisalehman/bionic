@@ -2231,6 +2231,10 @@ sitrep_tick_line() {
     poker_need opinion.sh opinion_prompt "decisions with the same arguments"
     round="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $2 }')"; round=$(( ${round:-0} + 1 ))
     decisions_parts "$d" "$round" "$cmd" "$title" "$rec" "$@" || exit 1
+    # The run's rejected sentences, whatever their number: one put as next is the same question.
+    h="$(_sitrep_ledger_facts "$led" | T="$title" awk -F'|' "$_READER_AWK"'function same(s) { gsub(/[[:space:]]/, "", s); return tolower(s) }
+      line_kv("verb") == "withdrawn" && same(line_kv("title")) == same(ENVIRON["T"]) { print line_kv("d"); exit }')"
+    [ -z "$h" ] || { decisions_no "the person rejected this question as framed, as $h" "ask it in new words: $cmd"; exit 1; }
     h="$(owed_numbers "$plan" "$REPO_REAL" | awk -F'\t' -v n="${d#D}" '$1 == n && $2 !~ /^(decide:|design$)/ { print $2; exit }')"
     [ -z "$h" ] || { die "REFUSED — $d is the number of $h; nothing is written. Fix: put it as next, which is $(decision_next "$plan" "$REPO_REAL"): $cmd"; exit 1; }
     # The recommended option is the ask's first answer, which yes takes: owed_open states it for a proposal.
@@ -2371,8 +2375,8 @@ sitrep_tick_line() {
         print "Reply " (yes == "" ? x : "**" q "yes** or **" q "no**") }' <<< "$l"
   }
 
-  # decisions_judge <plan> <root> <D<n>> <option> | <rule> own -> 0 with its caller's led, reply, who, opt and g set, or
-  # decisions_rule's refusal: whatever would refuse the ruling is found here, before anything is written.
+  # decisions_judge <plan> <root> <D<n>> <option> | <rule> own | <words> reframe -> 0 with its caller's led, reply, who,
+  # opt and g set, or decisions_rule's refusal: whatever would refuse the ruling is found here, before anything is written.
   decisions_judge() {
     local plan="$1" root="$2" d="$3" st sq gn asks="" way='--option <k>'
     reply="${4:-}" who=orchestrator g="" opt=""
@@ -2385,26 +2389,31 @@ sitrep_tick_line() {
     # The newest put's form says which word answers it.
     ! _sitrep_ledger_facts "$led" | awk -F'|' -v d="$d" "$_READER_AWK"'line_kv("d") == d && line_kv("verb") == "put" { y = line_kv("yes") } END { exit y == "" }' \
       || way='--yes, or --no'
-    [ "${5:-}" = own ] || case "$way:${reply#"$d": }" in
+    [ -n "${5:-}" ] || case "$way:${reply#"$d": }" in
       --yes*:yes|--yes*:no) ;;
       --yes*|*:yes|*:no) die "REFUSED — $d is not answered that way; nothing is written. Fix: session-poker.sh decisions rule $d $way"; return 1 ;;
     esac
     st="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $3 }')"
-    [ "${5:-}" = own ] || case $'\n'"$(owed_answers_of "decide:$d" "$plan" "$root" 2>/dev/null)"$'\n' in
-      *$'\n'"$reply"$'\n'*|*$'\n'"$d: $reply"$'\n'*) asks=yes ;; esac
+    [ "${5:-}" = own ] || case "${5:-}"$'\n'"$(owed_answers_of "decide:$d" "$plan" "$root" 2>/dev/null)"$'\n' in
+      reframe$'\n'?*$'\n'|*$'\n'"$reply"$'\n'*|*$'\n'"$d: $reply"$'\n'*) asks=yes ;; esac
     case "$asks:$st" in
-      :ruled|:withdrawn)
+      *:withdrawn)
+        die "REFUSED — $d was rejected as framed and takes no answer; nothing is written. Fix: put it in new words: session-poker.sh decisions put $d"
+        return 1 ;;
+      :ruled)
         die "REFUSED — $d is already $st: $(decisions_list "$led" | awk -F' · ' -v d="$d" '$1 == d { l = $0 } END { print l }'); put it again to open a new round; nothing is written."
         return 3 ;;
     esac
-    if [ "${5:-}" = own ]; then reply="$(ruling_clean "$reply")"
+    if [ -z "$asks" ] && [ "${5:-}" = reframe ]; then
+      die "REFUSED — $d has no open question to reject; nothing is written. Fix: session-poker.sh decisions open"; return 1
+    elif [ -n "${5:-}" ]; then reply="$(ruling_clean "$reply")"
     elif [ -z "$asks" ]; then
       die "REFUSED — $d's ask states no option $(clean "$reply"); nothing is written. Fix: rule it on one of its options: session-poker.sh decisions rule $d $way"; return 1
     fi
     sq="'"; reply="${reply//\"/$sq}"; reply="$(log_text "$reply")"
     if [ "${5:-}" != own ]; then
       person_name "$root" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
-      opt="${reply#"$d": }"; case "$opt" in yes|no) ;; ''|*[!0-9]*) opt="" ;; esac
+      opt="${reply#"$d": }"; case "${5:-}$opt" in yes|no) ;; ''|*[!0-9]*) opt="" ;; esac
     fi
     # Each grant the ruled option carries, `<name>:<words> TAB <number>`, as the newest put of <d> records it.
     [ -z "$opt" ] || g="$(_sitrep_ledger_facts "$led" | O="$opt" LC_ALL=C awk -F'|' -v d="$d" "$_READER_AWK$_SITREP_NUM_AWK"'
@@ -2428,8 +2437,9 @@ sitrep_tick_line() {
   # (lib/roster.sh `ruling_call`) and grants nothing. The person's option writes the approval of <D<n>> a task may wait
   # on, here alone, for `decisions rule` and `approve` both, and grants the put's approval, the put's text its `grant=`,
   # never theirs. A ruled decision whose ask still states the option is the person's to rule yet: the orchestrator's own
-  # ruling did not answer it. 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
-  decisions_rule() {  # <plan> <root> <D<n>> <option> | <rule> own <k=v>…
+  # ruling did not answer it. `reframe` is the person's words rejecting the question: a withdrawn round, and nothing
+  # approved or granted. 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
+  decisions_rule() {  # <plan> <root> <D<n>> <option> | <rule> own <k=v>… | <words> reframe
     local plan="$1" root="$2" d="$3" reply led who title sq g opt head
     decisions_judge "${@:1:5}" || return
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
@@ -2437,6 +2447,12 @@ sitrep_tick_line() {
     if [ "${5:-}" = own ]; then
       RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
       ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
+    fi
+    if [ "${5:-}" = reframe ]; then
+      decisions_append "$plan" "d=$d" verb=withdrawn "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
+      REPO_REAL="$root" decisions_settle "$plan" "$led"
+      printf 'rejected: %s · "%s" · put it again in new words\n' "$d" "$reply"
+      return 0
     fi
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
     # A no is no approval: a task waiting on D<n> stays waiting.
@@ -2477,13 +2493,15 @@ sitrep_tick_line() {
     for p in "$@"; do decisions_rule "$plan" "$root" "${p%%.*}" "${p#*=}" || return; done
   }
   # decisions_open <plan> <root> <ledger>: each open decision's frame, those that hold work first, the command that answers
-  # them, then a line for each other ask that waits on the person. It keeps no list, so a reply names each round.
+  # them, then a line for each other ask that waits on the person; one rejected is named first. It keeps no list, so a
+  # reply names each round.
   decisions_open() {
     local asks k t all=""
     owed_lines "$1" "$2" >/dev/null || poker_unread "the run's questions" "decisions open" 1
     asks="$(sitrep_asks "$1" "$2" "" "" "$(sitrep_now)" | awk -F'\t' '{ l = $1 FS $3 "\n" }
       $1 ~ /^decide:D/ { if ($2 == "nothing") b = b l; else a = a l; next }
       $5 == "user" { c = c l } END { print a b "-\n" c }')"
+    decisions_rounds "$3" | awk -F'\t' '$3 == "withdrawn" { print $1 " was rejected as framed: it comes back in new words.\n" }'
     [ "$asks" != - ] || { say "no question waits on you"; return 0; }
     while IFS=$'\t' read -r k t; do
       case "$k" in
@@ -2570,7 +2588,7 @@ sitrep_tick_line() {
     [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}" "${DC_REC:-}" ${DC_PARTS[@]+"${DC_PARTS[@]}"}
     case "$DC_ALL" in open|rule_all) "decisions_$DC_ALL" "$DC_PLAN" "$REPO_REAL" "$DC_LEDGER" ${DC_PARTS[@]+"${DC_PARTS[@]}"}; exit ;; esac
     if [ -n "${DC_RULE:-}" ]; then
-      decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
+      decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+"$DC_OWN"} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
       [ $? -eq 2 ] && exit 2; exit 1
     fi
     DC_OUT="$(decisions_list "$DC_LEDGER"
