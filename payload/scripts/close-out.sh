@@ -415,7 +415,7 @@ co_tag_merge() {
     case "$out" in
       would*) if ! co_tag_yes "$t"; then
           rc=2; why="the release tag waits for the person's yes"
-          out="held	$t	no yes at the permission screen covers this merge and $t; run this push, which asks the person, and once the tag is on the host the next close or tick finishes: git push origin $c:$(printf '%q' "refs/tags/$t")"
+          out="held	$t	no yes at the permission screen covers this merge and $t; run this push, which asks the person, and once the tag is on the host the next close finishes: git push origin $c:$(printf '%q' "refs/tags/$t")"
         elif [ -z "$flag" ]; then out="$(line_tag_merge "$PLAN" "$ROOT" "$c")"; rc=$?; fi ;;
     esac
   else

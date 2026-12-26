@@ -533,16 +533,7 @@ pv_header_cells() {
   # a closed row (`roster_open_names`), a change the row already carries, or anything the grammar refuses (1).
   poker_verb_amend() {
     RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh amend $(clean "$AMEND_NAME") --files+ <path> --reason '<why>'"
-    SESSION_ID="$(session_id)" || SESSION_ID=""
-    if [ -z "$SESSION_ID" ]; then
-      die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
-      die "An amendment answers for ONE session's roster, so without the key there is nothing to write."
-      exit 3
-    fi
-    if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
-      say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
-      exit 0
-    fi
+    poker_session_engaged "An amendment answers for ONE session's roster, so without the key there is nothing to write."
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
     # A plan row no roster row carries is undispatched.

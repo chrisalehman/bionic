@@ -846,9 +846,9 @@ expect_eq "BA5: closing an abandoned run moves its working records; its log stay
 PD_SUM="$(lk_sum "$PD")"; run_close "$PD" run
 expect_eq "BA6: a close after it says already closed and writes nothing" "0|already closed|$PD_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PD")"
 
-section "ROWS-OUT — AC-31.3: the close's refusal and the tick's account for a writer still out name the command that stops it"
-# The two callers are read out of their scripts and run over the real lib/patrol.sh, its roster reader a stub.
-# fails-when: either line names no command, or the two name it in words of their own rather than the one clause.
+section "ROWS-OUT — AC-31.3: the close's refusal for a writer still out names the command that stops it"
+# The refusal is read out of its script and run over the real lib/patrol.sh, its roster reader a stub.
+# fails-when: the refusal names no command, or names it in words of its own rather than the clause.
 RO_ROW="$(printf 'T4\tw-T4\tabcdef0123456789')"
 ro_close() {
   RO_ROW="$RO_ROW" bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" || exit 9
@@ -856,19 +856,11 @@ ro_close() {
     patrol_rows_out() { printf "%s\n" "$RO_ROW"; }; plugin_root() { printf /PR; }; _co_held() { printf "%s\n" "$2"; exit 2; }
     PLAN=p; co_rows_out' _ "$REPO_ROOT/payload/scripts" 2>&1
 }
-ro_tick() {
-  RO_ROW="$RO_ROW" RO_ACCT="$SANDBOX/ro-acct" bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" || exit 9
-    eval "$(awk "index(\$0, \"  watch_rows_out() {\") == 1 { p = 1 } p { print } p && /^  }$/ { exit }" "$2")"
-    patrol_rows_out() { printf "%s\n" "$RO_ROW"; }; HOOK_DIR=/PR/hooks
-    watch_rows_out p yes "$RO_ACCT" && head -1 "$RO_ACCT"' _ "$REPO_ROOT/payload/scripts" "$BIONIC_HOOKS_DIR/poker/tick.sh" 2>&1
-}
 RO_STOP="$(bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" && patrol_rows_out_stop /PR/hooks/stop-orders.sh' _ "$REPO_ROOT/payload/scripts" 2>&1)"
 expect_eq "RO0: the clause names the stop order's command" "yes" "$(contains "$RO_STOP" "bash /PR/hooks/stop-orders.sh order <name>")"
-RO_C="$(ro_close)"; RO_T="$(ro_tick)"
+RO_C="$(ro_close)"
 expect_eq "RO1: the close's refusal names the row, its writer and the clause" "yes|yes" \
   "$(contains "$RO_C" "rows out: T4 (w-T4 on roster abcdef01)")|$(contains "$RO_C" "$RO_STOP")"
-expect_eq "RO2: …and the tick's account opens with the row and the same clause" "yes|yes" \
-  "$(printf '%s\n' "$RO_T" | /usr/bin/grep -q '^rows out: T4 ' && echo yes || echo no)|$(contains "$RO_T" "$RO_STOP")"
 
 section "ROWS-LANDED — AC-3.1: a landed row's writer, still open on the roster, does not hold the close; a row not landed still does"
 # The real patrol_rows_out runs over a fixture plan and its log, with the roster the close reads; nothing in it is stubbed.

@@ -76,7 +76,7 @@ check|session-poker.sh current <N> --check|1|would refuse|the step would not adv
 judge|session-poker.sh judge <N>...|1|would refuse|a step would not advance; its block closes with judged <N> exit 1
 tick|session-poker.sh tick|1|decision=NOTIFY|a row or a gate request wants the orchestrator; the lines above the decision line say which; decision=ON-YOU exits 0: ON-YOU — the run waits only on you
 release-approval|session-poker.sh release-approval [<plan>]|1|RELEASE-EARLY —|the page is early: nothing is printed or written, and the line on stderr names the first fact that fails
-close-out|close-out.sh <plan> run|2|the tail runs once the merge is seen|the working branch is not merged yet; nothing is done, the merge ask stays open, and the close runs again once the merge is seen'
+close-out|close-out.sh <plan> run|2|the tail runs once the merge is seen|the working branch is not merged yet; nothing is done, the merge ask stays open, so run it again once the merge is seen'
 
 refuse_ordinary() { printf '%s\n' "$BIONIC_ORDINARY_TABLE"; }
 

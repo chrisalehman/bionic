@@ -621,19 +621,6 @@ tick_landed() {
   [ -z "$ev" ] || tick_told "$ev"
 }
 
-# tick_delivered <root> -> DELIVERED owed while the account the closing pass left reads delivered and the session's
-# told file holds no line for that delivery; the session's own tick alone writes it.
-tick_delivered() {
-  local rel d k
-  rel="$(close_account "$SESSION_ID")"
-  d="$(/usr/bin/grep -m1 '^step9: delivered: ' "$1/$rel" 2>/dev/null)" && k="delivered/v1|$d" || return 0
-  ! /usr/bin/grep -qxF "$k" "$LT_TOLD" 2>/dev/null || return 0
-  tick_owe DELIVERED "" "$(tick_delivered_act "$rel")" "DELIVERED — ${d#step9: }: do the acts in $rel"
-  [ -n "${BIONIC_WATCH_FACTS:-}" ] || TICK_MARKS=1 tick_told "$k"
-}
-# tick_delivered_act <account> -> DELIVERED's act, ended by the session's own tick telling it
-tick_delivered_act() { printf 'merged: do the acts in %s, then session-poker.sh tick' "$1"; }
-
 # tick_unlanded_tree <row> <writer> <Files cell> <tree> -> one NOT-LANDED line, on every tick, for a writer
 # whose tree holds its record and a clean commit past the working head, not landing.
 tick_unlanded_tree() {
@@ -1072,22 +1059,7 @@ tick_watch_facts() {  # <file>
 }
 
   poker_verb_tick() {
-    SESSION_ID="$(session_id)" || SESSION_ID=""
-    if [ -z "$SESSION_ID" ]; then
-      die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
-      die "A tick answers for ONE session's roster, so without the key there is nothing to read."
-      exit 3
-    fi
-
-    # A session that never invoked /bionic:canonical-sdlc is decided nothing about: one line, exit 0.
-    # [WALL: tests/session-poker.test.sh]
-    # The told file, read by a session no run engages (DELIVERED) and by an engaged one (the line's events).
-    LT_TOLD="$(project_root "$PWD")/.bionic/tmp/line-told-${SESSION_ID}.state"
-    if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
-      tick_delivered "$(project_root "$PWD")"
-      say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
-      exit 0
-    fi
+    poker_session_engaged "A tick answers for ONE session's roster, so without the key there is nothing to read."
 
     # The walk, before anything is written: the claim below may create a state directory the walk would choose.
     TICK_ROOT_WALK="$(project_root_candidates "$PWD")"
@@ -1141,8 +1113,8 @@ tick_watch_facts() {  # <file>
       [ -z "${TICK_DECIDED:-}" ] || tick_slow_lines
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # Nothing changed since this session's last print but a landing, its note or a delivery, each told once.
-        /usr/bin/grep -E '^poker: (LANDED|NOTE|DELIVERED) ' "$TICK_BUF" 2>/dev/null
+        # Nothing changed since this session's last print but a landing or its note, each told once.
+        /usr/bin/grep -E '^poker: (LANDED|NOTE) ' "$TICK_BUF" 2>/dev/null
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # The landing line prints above the buffer; it never makes a tick changed.
@@ -1358,8 +1330,7 @@ tick_watch_facts() {  # <file>
         && : 2>/dev/null >| "$BIONIC_WATCH_OWED" || BIONIC_WATCH_OWED=""
     fi
     TICK_ACKS="$REPO_REAL/.bionic/tmp/sweeper-${SESSION_ID}.state"; TICK_ORDERS="$REPO_REAL/.bionic/tmp/stop-orders-${SESSION_ID}.state"
-    # A delivery is owed to the session engaged anew as to the one no run engages: engaging does none of its acts.
-    tick_delivered "$REPO_REAL"
+    LT_TOLD="$REPO_REAL/.bionic/tmp/line-told-${SESSION_ID}.state"
 
     # The line's `standing` and `stalled` events, each told once as a note, then kept in the told file.
     resolve_run "$REPO_REAL" "$SESSION_ID"
@@ -2315,7 +2286,7 @@ EOF
       git -C "$root" diff --no-ext-diff --no-color HEAD 2>&1
       cd "$root/.bionic" 2>/dev/null && find . -mindepth 1 -maxdepth 3 -type d ! -path ./tmp ! -path './tmp/*' -prune \
         -o -type f \( -path ./config.yaml -o -path './tmp/*' ! -name 'tick-digest-*' ! -name 'tick-run-*' \
-        ! -name 'line-told-*' ! -name 'watch-*' ! -name 'close-*' \) -exec stat "$@" {} + 2>/dev/null
+        ! -name 'line-told-*' ! -name 'watch-*' \) -exec stat "$@" {} + 2>/dev/null
     } | cksum)
     WL_TOKEN="$a-$b"
   }
@@ -2367,46 +2338,14 @@ EOF
     watch_look_token "$r" && [ "$WL_TOKEN" = "$tok" ] && ! watch_look_docs_moved "$WL_PLAN" "$f" "$own"
   }
 
-  # watch_merge_look <root> <plan> <owed list> [<merge facts>] -> MERGED or DELIVERED owed once the run's pull request is
-  # merged (`line_merge_seen --fetch`, handed the facts the look kept) and no row is out (`watch_rows_out`): close-out's
-  # `run` closes the run, its account at .bionic/tmp/close-<sid>.out. A close that holds is owed on every pass.
+  # watch_merge_look <root> <plan> <owed list> [<merge facts>] -> MERGED owed with the close's command, on every pass, once
+  # the run's pull request is merged (`line_merge_seen --fetch`, handed the facts the look kept). The close refuses while a
+  # row has a live writer, so the act waits for it; a roster that cannot be read holds nothing, since the close says why.
   watch_merge_look() {
-    local root="${1:-}" plan="${2:-}" seen co tmp acct rel
-    [ -d "$root" ] && [ -f "$plan" ] || return 0
-    bionic_need line.sh line_merge_seen || return 0
-    seen="$(line_merge_seen "$plan" "$root" --fetch --kept "${4:-}" 2>/dev/null)" || return 0
-    rel="$(close_account "${CLAUDE_CODE_SESSION_ID:-}")"; acct="$root/$rel"
-    watch_rows_out "$plan" "$seen" "$acct" && return 0
-    tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-close.XXXXXX" 2>/dev/null)" || return 0
-    ( cd "$root" && bash "$BIONIC_LIB/../close-out.sh" "$plan" run ) > "$tmp" 2>&1 < /dev/null
-    co=$?
-    # A close whose last line is its refusal held, whatever it exited.
-    case "$co|$(tail -1 "$tmp")" in
-      "0|bionic: close-out refused — "*)
-        co="$(refuse_ordinary 2>/dev/null | awk -F'|' '$1 == "close-out" { print $3; exit }')"
-        case "$co" in ''|0|*[!0-9]*) co=1 ;; esac ;;
-    esac
-    if [ -d "$root/.bionic/tmp" ] && [ ! -L "$root/.bionic/tmp" ] && [ ! -L "$acct" ]; then cat "$tmp" > "$acct" 2>/dev/null; fi
-    rm -f "$tmp"
-    if [ "$co" -eq 0 ]; then
-      watch_owe "$3" DELIVERED "" "$(tick_delivered_act "$rel")"
-    else
-      watch_owe "$3" MERGED "" "close-out held (exit $co): mend what $rel names"
-    fi
-  }
-
-  # watch_rows_out <plan> <merge seen> <account> -> rc 0 while a row has a live writer, the account written, no wake (a
-  # hold); rc 1 when nobody is out. The close wipes state a live writer reads, so it waits.
-  watch_rows_out() {
-    local plan="$1" acct="$3" held rc ids=""
-    if bionic_need patrol.sh patrol_rows_out; then held="$(patrol_rows_out "$plan" 2>/dev/null)"; rc=$?; else held=""; rc=2; fi
-    if [ "$rc" -ne 0 ]; then ids=unread; held="the rows or their rosters cannot be read"
-    else ids="$(printf '%s\n' "$held" | awk -F'\t' '$1 != "" { printf "%s%s", (n++ ? " " : ""), $1 }')"; fi
-    [ -n "$ids" ] || return 1
-    if [ -d "${acct%/*}" ] && [ ! -L "${acct%/*}" ] && [ ! -L "$acct" ]; then
-      { printf 'rows out: %s — the close waits until each writer is acked or gone; ' "$ids"; patrol_rows_out_stop "$HOOK_DIR/stop-orders.sh"; echo
-        printf '%s\n' "$held" | awk -F'\t' 'NF >= 3 { printf "  %s: %s open on roster %s\n", $1, $2, substr($3, 1, 8) } NF < 3 && $0 != "" { print "  " $0 }'
-      } > "$acct" 2>/dev/null
-    fi
-    return 0
+    local held
+    [ -d "${1:-}" ] && [ -f "${2:-}" ] && bionic_need line.sh line_merge_seen || return 0
+    line_merge_seen "$2" "$1" --fetch --kept "${4:-}" >/dev/null 2>&1 || return 0
+    held="$(bionic_need patrol.sh patrol_rows_out && patrol_rows_out "$2" 2>/dev/null)" || held=""
+    [ -z "$held" ] || return 0
+    watch_owe "$3" MERGED "" "close the run: bash <plugin-root>/scripts/close-out.sh <plan> run"
   }
