@@ -15,8 +15,9 @@
 #
 # notify_send never fails and prints nothing, so it changes no verb's exit or output. NOTIFY_RC: 0 sent,
 # 1 no channel declared, 2 failed; a failure is one `notify-failed` line in the project's audit stream
-# naming NOTIFY_KEY. curl is bounded at five seconds and `--data-raw` (`-d @x` would read a file). Any
-# nonzero exit is a failure, a late acceptance included, so delivery is at least once.
+# naming NOTIFY_KEY, its why kept in `notify.failed` until a send goes. curl is bounded at five seconds and
+# `--data-raw` (`-d @x` would read a file). Any nonzero exit is a failure, a late acceptance included, so delivery is
+# at least once.
 #
 # Sourced, never executed, silent at source time. bash 3.2.
 
@@ -49,6 +50,9 @@ notify_state() {
 
 # notify_why [<file>:<VAR>] -> why there is no topic.
 notify_why() { local w; w="$(_notify_topic "$@")" || printf '%s' "$w"; }
+
+# notify_failed -> why the last send did not go; rc 1 when it went.
+notify_failed() { local w=""; { w="$(<"$(notify_file).failed")"; } 2>/dev/null; [ -n "$w" ] && printf '%s' "$w"; }
 
 _notify_sum() {  # <topic> [<word>]
   local s="$1 ${2:-}" h=5381 c
@@ -89,8 +93,9 @@ _notify_topic() {
   printf '%s' "$val"
 }
 
-_notify_fail() {  # <why> -> one line in the project's audit stream; nothing printed
+_notify_fail() {  # <why> -> kept, and one line in the project's audit stream; nothing printed
   local root f line
+  { printf '%s\n' "$1" >| "$(notify_file).failed"; } 2>/dev/null
   declare -F audit_path >/dev/null 2>&1 || return 0
   root="${OWED_ROOT:-${BIONIC_ROOT:-}}"
   if [ -z "$root" ] && declare -F project_root >/dev/null 2>&1; then
@@ -105,7 +110,7 @@ _notify_fail() {  # <why> -> one line in the project's audit stream; nothing pri
 
 # notify_send <title> <body> -> rc 0, always; NOTIFY_RC says what happened. NOTIFY_PRIORITY: high|urgent.
 notify_send() {
-  local title body topic prefix t rc=0 pri=""
+  local title body topic prefix t f rc=0 pri=""
   title="$(printf '%s' "${1:-}" | tr '\r\n' '  ')"
   body="${2:-}"
   NOTIFY_RC=1
@@ -122,7 +127,8 @@ notify_send() {
   curl -s -f --max-time 5 -o /dev/null -H "Title: ${t}" ${pri:+-H "Priority: $pri"} --data-raw "$body" \
     "https://ntfy.sh/${topic}" >/dev/null 2>&1 || rc=$?
   if [ "$rc" -eq 0 ]; then
-    NOTIFY_RC=0
+    NOTIFY_RC=0; f="$(notify_file).failed"
+    [ ! -e "$f" ] || rm -f "$f" 2>/dev/null
   else
     NOTIFY_RC=2
     _notify_fail "curl exited $rc"

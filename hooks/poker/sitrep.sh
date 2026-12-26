@@ -1129,11 +1129,11 @@ SITREP_HOLDS
 }
 
 # sitrep_asks <plan> <root> <units_rows output> <plan_goals_read output> <now epoch> ->
-# `<key><TAB><holds><TAB><title><TAB><raised><TAB><waits><TAB><opened>` per open ask on the register, each open
-# decision in its key's place (`pages_owed`), a reached goal's and a ruled or withdrawn decision's dropped. `waits` is
-# `ask_waits_on`'s; raised is the local clock of its opening, else the put's clock, else `-`; opened is epoch or empty.
+# `<key><TAB><holds><TAB><title><TAB><raised><TAB><waits><TAB><opened><TAB><sends>` per open ask on the
+# register, each open decision in its key's place (`pages_owed`), a reached goal's and a ruled or withdrawn decision's
+# dropped. `waits` is `ask_waits_on`'s; raised is the local clock of its opening, else the put's clock, else `-`; opened is epoch or empty.
 sitrep_asks() {
-  local plan="$1" root="$2" rows="$3" goals="$4" now="$5" owed gk gt led pages ats k sent ttl rep raised e d c op
+  local plan="$1" root="$2" rows="$3" goals="$4" now="$5" owed gk gt led pages ats="" k sent ttl rep raised e d c op n
   owed="$( { owed_list_plan "$plan" "$root" 2>/dev/null || :; } )"
   gk="$(printf '%s\n' "$goals" | awk -F'\t' '$1 == "reached" { print $2 }' | while IFS= read -r gt; do printf 'decide:goal:%s ' "$(plan_goal_slug "$gt")"; done)"
   led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
@@ -1143,11 +1143,12 @@ sitrep_asks() {
   pages="$(pages_open "$plan" "$led")"
   owed="$(printf '%s\n' "$owed" | pages_owed "$pages")"
   # raised is the open round's opening, which a later answer does not move
-  ats="$(owed_rounds '.*' "$plan" "$root" 2>/dev/null | awk -F'\t' '$3 == "open" { print $1 "\t" $4 }')"
+  [ -z "$owed" ] || ats="$(owed_sends "$plan" "$root" 2>/dev/null)"
   while IFS='	' read -r k sent ttl rep; do
     [ -n "$k" ] || continue
     raised="-"; op=""
-    e="$(iso_epoch "$(printf '%s\n' "$ats" | awk -F'\t' -v k="$k" '$1 == k { a = $2 } END { print a }')" 2>/dev/null)"
+    IFS='	' read -r e n <<< "$(printf '%s\n' "$ats" | awk -F'\t' -v k="$k" '$1 == k { a = $2 "\t" $3 } END { print a }')"
+    e="$(iso_epoch "$e" 2>/dev/null)"
     case "$e" in ''|*[!0-9]*) ;; *) op="$e"; raised="$(sitrep_clock "$e" "$now")" ;; esac
     case "$k" in
       decide:D[0-9]*)
@@ -1157,7 +1158,7 @@ sitrep_asks() {
           c="${d#*	}"; [ "$raised" != - ] || [ -z "$c" ] || raised="$c"
         fi ;;
     esac
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$(sitrep_holds "$plan" "$root" "$rows" "$k" "$rep")" "${ttl:-$k}" "$raised" "$(ask_waits_on "$k" "$plan" "$root")" "$op"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$(sitrep_holds "$plan" "$root" "$rows" "$k" "$rep")" "${ttl:-$k}" "$raised" "$(ask_waits_on "$k" "$plan" "$root")" "$op" "$n"
   done <<SITREP_ASKS
 $owed
 SITREP_ASKS
@@ -1688,7 +1689,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   [ -z "${1:-}" ] || ! declare -F restart_sheet_line >/dev/null 2>&1 \
     || restart_sheet_line "$1" "${SESSION_ID:-$(session_id 2>/dev/null)}"
   sitrep_ask_lines
-  [ "$(sitrep_blocked_on_you)" = no ] || ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
+  ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard "$SG_ASKS" "$(sitrep_blocked_on_you)"
   printf '%s' "$SG_REVIEWS"
 }
 
