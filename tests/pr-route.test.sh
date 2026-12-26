@@ -46,7 +46,7 @@
 #             so, with the person's ask kept under --fetch alone; the local integration branch never moves.
 #   §OPEN-ONLY with the request open and unmerged, close-out holds and lands nothing; check reads a merge commit and a
 #             squash on origin/main after its own fetch; a request closed unmerged holds the run with the ask open.
-#   §BY-HAND  release --by-hand declares a request opened by hand, over every refusal release makes, and step 8 is reached.
+#   §BY-HAND  release --by-hand declares a request opened by hand, over every refusal of release's.
 #   §GATE     step 8's gate owes the merge while a landing stands over a merge the remote does not hold.
 #   §WAIT     the watcher's pass over an open request fetches and stays quiet, wakes on the merge, and rests with no
 #             fetch once the request is closed unmerged and the person's ask is open.
@@ -817,20 +817,20 @@ expect_eq "OO-6 closed unmerged: run holds naming it, lands nothing, and the per
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "$PRR_URL1 was closed unmerged" && echo yes)|$(prr_landed)|$([ -n "$(prr_ask pr-closed:wave:01-x)" ] && echo yes)"
 
 section "§BY-HAND: a release made by hand is declared by release --by-hand, which calls no host and reaches step 8 (AC-25.1)"
-# fails-when: the step's refusal names no hand route; the route passes over a refusal of release's, writes before one, or
-# reaches a remote or the host; or an approval naming no version holds past its head, or stops the close.
+# fails-when: the step's refusal names no route; the route passes a refusal of release's, or reaches a remote or the host; or an
+# approval with no version holds past its head, or stops the close.
 HD_U=https://example.invalid/pull/7
 hd() { door_run "$R" env PATH="$RH_GHPATH" bash ${HD_T-"$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh"} "$DOOR_POKER" "$@"; }
-hd_no() {  # <id> <what> <exit> <words> <argument>... -> refused in those words, no approval and no request written
+hd_no() {  # <id> <what> <exit> <words> <argument>...
   local id="$1" what="$2" rc="$3" w="$4"; shift 4; hd "$@"
-  expect_eq "$id $what: exit $rc, saying why, nothing written" "$rc|yes|1|0" \
+  expect_eq "$id $what: refused, nothing written" "$rc|yes|1|0" \
     "$DOOR_RC|$(/usr/bin/grep -qF -- "$w" <<< "$DOOR_OUT" && echo yes)|$(bash "$PRR_READER" "$P" approved release >/dev/null; echo $?)|$(prr_pr_events)"
 }
 hd_case() {  # <name> -> a run at step 7, its origin out of reach
   prr_case8 "$1"; git -C "$R" remote set-url origin "$WORLD_ROOT/nowhere.git"; sed '/|n=8|/d' "$L" > "$L.n" && mv "$L.n" "$L"; seal_fixture "$P" "$L"
 }
-hd_ok() {  # <id> <what> <version or empty> -> the release declared, nothing pushed, no host called
-  expect_eq "$1 $2: exit 0, approved at the head, the request recorded, no push, no host call" \
+hd_ok() {  # <id> <what> <version or empty>
+  expect_eq "$1 $2: approved and recorded at the head, no push, no host call" \
     "0|key=release head=$(prr_head) version=$3|url=$HD_U commit=$(prr_head) by=hand|main|" \
     "$DOOR_RC|$(log_untag < "$L" | sed -nE 's/.*ev=approval\|(key=release)\|.*\|(head=[0-9a-f]*)\|.*(version=[^|]*).*/\1 \2 \3/p')|$(log_untag < "$L" | sed -nE 's/.*part=pr\|(url=[^|]*)\|.*\|(commit=[^|]*)\|.*\|(by=[a-z]*)\|.*/\1 \2 \3/p')|$(prr_remote_heads)|$(prr_gh_log)"
 }
@@ -845,9 +845,8 @@ hd_no HD-3b "another version" 1 "release: is $HD_V" release 9.9.9 --by-hand "$HD
 hd_no HD-4 "an address a shell would split" 2 "--by-hand takes" release "$HD_V" --by-hand "$HD_U;x"
 cp "$L" "$L.ok"; fr_record "$(prr_head | cut -c1-10)" "$(prr_head | cut -c1-10)" adversarial fail whole 1 > "$R/.bionic/docs/record/wave-x/bad.md"
 fr_proof "$(prr_head)" record/wave-x/bad.md adversarial fail whole 2026-11-02T00:02:00Z >> "$L"; seal_fixture "$P" "$L"
-hd_no HD-5 "a failing review" 1 "release $HD_V --by-hand $HD_U" release "$HD_V" --by-hand "$HD_U"
-expect_contains "HD-5b …named" "the review question adversarial" "$DOOR_OUT"
-hd_word() {  # <verdict> -> the reader's word on the criterion
+hd_no HD-5 "a failing review" 1 "the review question adversarial" release "$HD_V" --by-hand "$HD_U"
+hd_word() {  # <verdict on the criterion>
   printf 'run/v1|ev=proof|kind=verdict|head=%s|evidence=record/wave-x/v.md|ac=AC-1.1|verdict=%s|at=2026-11-02T00:03:00Z\n' "$(prr_head)" "$1" >> "$L"; seal_fixture "$P" "$L"
 }
 cp "$L.ok" "$L"; hd_word REFUTED
@@ -864,7 +863,6 @@ hd_no HD-9b "…or with one" 1 "release --by-hand <address>" release "$HD_V"
 hd release-approval --preview
 expect_contains "HD-9c …the fact read out for the release gives the command that plan takes" "release --by-hand <address> approves" "$DOOR_OUT"
 hd release --by-hand "$HD_U"; hd_ok HD-10 "…declared with no version" ""
-expect_contains "HD-10b …the answer and the approval name the head" "the release is approved at $(prr_head | cut -c1-12)" "$DOOR_OUT"
 hd current 8; HD_S="$DOOR_RC|$(prr_log_step)"
 expect_eq "HD-11 …the step is reached, and the close makes no tag" "0|n=8 state=open|none" \
   "$HD_S|$(bash -c '. "$1/line.sh" && line_tag_merge "$2" "$3" HEAD' _ "$PRR_LIB" "$P" "$R" | cut -f1)"

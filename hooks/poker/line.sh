@@ -580,8 +580,7 @@ poker_verb_reviews_part() {
 # A failed outward act exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
 # Its host calls are host_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
-# --by-hand <address> declares a request the person opened: every refusal holds, then the approval and the request at the
-# head are recorded (`by=hand`) and nothing is called. A plan naming no version is released this way alone, by its head.
+# --by-hand <address> records a request opened by hand, after every refusal, and calls nothing; a plan with no version takes it alone.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
   local key cause said
@@ -589,7 +588,7 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   cause="$(printf '%s' "$4" | tr '\n\r\t|' '    ' | sed 's/  */ /g; s/^ //; s/ $//')"
   proof_owed open --answers - "$key" "release: the pull request" "release of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
   said="$(OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_said "$key")" || said=""
-  die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded.${said:+ $said} Run again once it is mended: bash $HOOK_DIR/session-poker.sh release $RL_SAID, or, with the request opened by hand: release $RL_SAID --by-hand <address>"
+  die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded.${said:+ $said} Run again once it is mended: bash $HOOK_DIR/session-poker.sh release $RL_SAID, or, opened by hand: release $RL_SAID --by-hand <address>"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
 publish_push() {
@@ -619,7 +618,7 @@ release_approve() {  # <head> <version>
     || poker_unwritten "the release approval in the run's log of $PV_PLAN; nothing was pushed" release
   proof_owed close approve:release release
 }
-release_record() {  # <url> <working branch> <head> <base> <publish|hand> -> the request recorded, its ask closed
+release_record() {  # <url> <working branch> <head> <base> <publish|hand>
   line_published_event "$PV_PLAN" part=pr "url=$1" "branch=$2" "commit=$3" "base=$4" "by=$5" \
     || poker_unwritten "the run's log (the pull request of $2 at ${3:0:12} is $1; append ev=published|part=pr|url=$1|branch=$2|commit=$3|base=$4|by=$5 to $(line_log "$PV_PLAN" 2>/dev/null || printf 'the log') by hand)" release 1
   proof_owed close "$(line_ask_key pr "$2")" release
@@ -637,9 +636,9 @@ poker_verb_release() {
     || poker_unloaded "lib/proof.sh, lib/reader.sh or lib/host.sh" release
   ver="$(plan_frontmatter_get "$PV_PLAN" release)"
   if [ "$ver" != "$RL_VER" ] || [ -z "$ver$RL_URL" ]; then
-    out="${ver:-<the version, once the plan names it>, or, made by hand with none: release --by-hand <address>}"
+    out="${ver:-<the version, once the plan names it>, or, opened by hand: release --by-hand <address>}"
     [ -z "$RL_URL" ] || out="${ver:+$ver }--by-hand $RL_URL"
-    die "REFUSED — release $RL_SAID does not name the plan's version: its release: is ${ver:-none}, and the person's word is for the version it names. Nothing was written, pushed or opened. Fix: bash $HOOK_DIR/session-poker.sh release $out"
+    die "REFUSED — release $RL_SAID is not the plan's version: its release: is ${ver:-none}, and the person's word is for the version it names. Nothing was written, pushed or opened. Fix: bash $HOOK_DIR/session-poker.sh release $out"
     exit 1
   fi
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"

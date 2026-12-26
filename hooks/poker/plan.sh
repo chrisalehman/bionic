@@ -2055,7 +2055,7 @@ RR_MATRIX
     m="asks you at Claude Code's permission screen"
     [ "$(config_value "$PV_REPO" permission-screen on)" != off ] || m="runs unasked, by permission-screen: off"
     x="${RR_REL:+$RR_REL approves $RR_H8, pushes the working branch and opens}"
-    x="${x:---by-hand <address> approves $RR_H8, once a person has pushed the working branch and opened}"
+    x="${x:---by-hand <address> approves $RR_H8, once a person has pushed and opened}"
     rr_fact yes "${RR_STANDS:+what the verdict names is settled first; then }release $x its pull request against $RR_INTO, with no screen; the merge then $m${all:+. It stands for each waiver, raised limit and call listed first}"
   }
 
