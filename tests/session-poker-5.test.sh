@@ -845,6 +845,34 @@ expect_eq "ET-5 the release approval, early on the same red check, says it and s
   "1|0" "$(outg -c '^RELEASE-EARLY — current 7 --check: would refuse$')|$(et_starts)"
 unbound
 
+section "§PERSON-OWES: once every other criterion is settled, the tick says once what each criterion the person approves still owes"
+# fails-when: the tick says nothing, says it while another criterion is open, or says it again unchanged; the proof, the
+# auditor's word or the confirmation is left out, or named once it stands; the release's facts give another answer.
+bound 180
+po_log() { local l; for l in "$@"; do printf 'run/v1|%s|at=2026-10-12T14:00:00Z\n' "$l"; done >> "$PO_LOG"; seal_fixture "$PCK"; }
+po_tick() { poke "$RCK" tick; PO="$(outg -o 'AC-1\.[0-9] — .* still owes .*' | sed 's/ — .* still owes /: /' | paste -sd'/' -)"; }
+po_said() { printf 'ev=proof|kind=verdict|ac=%s|verdict=%s|head=%s|evidence=record/w35/evidence.md' "$1" "$2" "$CK_C"; }  # <criterion> <verdict> -> the auditor's word on it
+ck_plan 5 "$CK_GOOD" '| T1 | 4 | build | the x writer | implementor | — | | 30 | REQ-1 | lib/x.sh | — | — | landed |' \
+  '| T3 | 8 | integrate | merge into main | orchestrator | approval:release, approval:merge | | 10 | REQ-1 | — | — | — | pending |'
+sed 's/| AC-1\.1 | hermetic |/| AC-1.1 | human |/' "$PCK" > "$PCK.t" && mv "$PCK.t" "$PCK"
+printf '| REQ-1 | fixture | AC-1.2 | hermetic | `tests/b.test.sh` | the fixture is wrong |\n' >> "$PCK"
+PO_LOG="$(plan_fixture_log "$PCK")"; /usr/bin/grep -v '|ac=AC-1\.1|' "$PO_LOG" > "$PO_LOG.t" && mv "$PO_LOG.t" "$PO_LOG"
+new_roster "$RCK"; po_log "$(po_said AC-1.2 UNVERIFIABLE)"; po_tick
+expect_eq "PO-1 with another criterion unproved the tick answers and says nothing of the person's" "yes|" "$(outg -q '^poker: ' && echo yes)|$PO"
+po_log 'ev=proof|ac=AC-1.2|evidence=record/generic-evidence.md'; po_tick
+expect_eq "PO-1b …nor with it proved and not confirmed by the auditor" "" "$PO"
+po_log "$(po_said AC-1.2 CONFIRMED)"; po_tick; PO_1="$PO"; po_tick
+expect_eq "PO-2 AC-21.1 with every other one settled it says what the person's owes, once" \
+  "AC-1.1: its proof, the auditor's word on its proof, the person's confirmation|" "$PO_1|$PO"
+po_log 'ev=proof|ac=AC-1.1|evidence=record/generic-evidence.md' "$(po_said AC-1.1 UNVERIFIABLE)"; po_tick
+expect_eq "PO-3 a part met leaves the line, and a verdict that does not confirm is named" \
+  "AC-1.1: the auditor's word on its proof (now UNVERIFIABLE), the person's confirmation" "$PO"
+poke "$RCK" release-approval --preview "$PCK"
+expect_eq "PO-4 the release's facts give the same answer" "yes" "$(outg -qF "still owes ${PO#*: }" && echo yes)"
+po_log "$(po_said AC-1.1 CONFIRMED)"; po_tick; PO_1="$PO"; po_log 'ev=approval|key=AC-1.1|by=Pat|said=looks right'; po_tick
+expect_eq "PO-5 confirmed by the auditor it owes the person's word alone, and with that nothing" "AC-1.1: the person's confirmation|" "$PO_1|$PO"
+unbound
+
 section "§ORDER: the tick orders dispatch — FILL offers the longest remaining chain first, the gate line prints the width the gate answers each open landing, and SPLIT is a decision line only while width idles (wave-38 T7; REQ-6 AC-6.5; D22)"
 # fails-when: FILL names T1 ahead of T3; the writer gap of one keeps T1; the gate line names no widths, puts a
 # younger landing ahead of an older, or answers it more than 0; SPLIT? stays on the CHAIN line or prints on a full fill.

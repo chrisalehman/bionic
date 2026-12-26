@@ -292,6 +292,19 @@ tick_release_early() {  # <units_rows output> -> always 0; says the early line w
   return 0
 }
 
+# What each criterion only the person can approve still owes, from the step that proves criteria: a NOTE, which an unchanged
+# tick prints too, told once in each form.
+tick_person_owes() {
+  local ac owes k
+  [ -n "$TICK_MARKS" ] && [ "${SCHED_STEP%[ab]}" -ge 5 ] 2>/dev/null || return 0
+  while IFS=$'\t' read -r ac owes; do
+    k="owes/v1|$ac|$owes"
+    [ -n "$ac" ] && ! /usr/bin/grep -qxF "$k" "$LT_TOLD" 2>/dev/null || continue
+    say "NOTE $ac — every other criterion is settled, and it still owes $owes"
+    tick_told "$k"
+  done < <(DOCS_ROOT="$(docs_root "$REPO_REAL")"; bionic_need walls.sh matrix_person_owes && matrix_person_owes "$SCHED_PLAN")
+}
+
 tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCHED_*; sets SCHED_BEHIND (ready rows parked for width), SCHED_WAITING, SCHED_CHAIN
   local rows waiting all offered held line chain ids mins edges split sp_id sp_sz sp_nf sp_k wl mhold mh_title mh_id own said
   SCHED_WAITING=""; SCHED_CHAIN=""
@@ -366,6 +379,7 @@ $(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s\n\034said\n%s'
   }')
 TICK_WAIT
   tick_release_early "$rows"
+  tick_person_owes
   edges="$(units_edges "$SCHED_PLAN" 2>/dev/null)"
   chain="$(sitrep_chain "$SCHED_PLAN" "$rows" "" "$edges")" || { say "CHAIN unknown — the chain could not be read"; return 0; }
   case "$chain" in
