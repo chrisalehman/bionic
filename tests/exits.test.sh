@@ -177,4 +177,35 @@ expect_eq "O8 the close run before the merge exits 0, its last line the hold as 
   "$(printf '%s\n' "$EX_CO" | head -n 1 | cut -d'|' -f1)|$(printf '%s\n' "$EX_CO" | head -n 1 | grep -c '|bionic: close-out refused — fix/x @ .* is not reachable from main .* the tail runs once the merge is seen$')"
 expect_eq "O8b …and run again over the same hold, the same" "0|$(printf '%s\n' "$EX_CO" | head -n 1 | cut -d'|' -f2-)" "$(printf '%s\n' "$EX_CO" | tail -n 1)"
 
+section "§OPENING: a verb that needs a session refuses without a key (exit 3) and decides nothing in a session not engaged (exit 0)"
+# fails-when: a verb's opening loses a line, says it on the other stream or in another order, or exits another code.
+ex_open() {  # <session id, or empty> <verb args...> -> OPEN: the code, then what each stream said, its lines joined by /
+  local sid="$1" rc=0; shift
+  ( cd "$O" && env "${EX_ENV[@]}" HOME="$TMPROOT/ohome" CLAUDE_CONFIG_DIR="$TMPROOT/ocfg" CLAUDE_PROJECT_DIR= \
+    CLAUDE_CODE_SESSION_ID="$sid" bash "$REPO/hooks/session-poker.sh" "$@" ) >"$TMPROOT/open.out" 2>"$TMPROOT/open.err" </dev/null || rc=$?
+  OPEN="$rc|$(paste -sd/ "$TMPROOT/open.out")|$(paste -sd/ "$TMPROOT/open.err")"
+}
+EX_NOKEY='3||session-id: no session id in env or payload/poker: REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)./poker: '
+EX_NOTENG='0|poker: NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided|'
+EX_OTHER=1f1d2c3b-4a59-4687-9a6b-5c4d3e2f1a0b
+while IFS='|' read -r EX_V EX_WHY; do
+  read -r -a EX_A <<< "$EX_V"
+  ex_open "" "${EX_A[@]}"
+  expect_eq "P1 ${EX_A[0]} with no session key: exit 3, on stderr alone, its own reason after it" "$EX_NOKEY${EX_WHY//%R/$REPO}" "$OPEN"
+  EX_TMP="$(ls "$O/.bionic/tmp")"
+  ex_open "$EX_OTHER" "${EX_A[@]}"
+  expect_eq "P2 ${EX_A[0]} in a session not engaged: exit 0, its one line on stdout, no file made" "$EX_NOTENG|$EX_TMP" "$OPEN|$(ls "$O/.bionic/tmp")"
+  ex_open "$EX_SID" "${EX_A[@]}"
+  expect_eq "P3 control: ${EX_A[0]} in the engaged session answers, and says neither" "answers|0" \
+    "$([ "$OPEN" = "${OPEN%%|*}||" ] || echo answers)|$(printf '%s\n' "$OPEN" | /usr/bin/grep -cE 'no session key|NOT-ENGAGED' || true)"
+done <<'OPENS'
+tick|A tick answers for ONE session's roster, so without the key there is nothing to read.
+adopt|adopt answers 'what did the OTHER sessions launch here', and without this session's/poker: own key it cannot tell their rows from ours.
+bind none.plan.md|A binding answers for ONE session, so without the key there is nothing to write.
+extend T1 30m|An extension answers for ONE session's roster, so without the key there is nothing to write.
+amend T1 --files+ a.sh --reason r|An amendment answers for ONE session's roster, so without the key there is nothing to write./run: bash %R/hooks/session-poker.sh amend T1 --files+ <path> --reason '<why>'
+current 8|current writes ONE session's bound plan, so without the key there is nothing to write.
+standing|standing writes ONE session's bound plan, so without the key there is nothing to write.
+OPENS
+
 finish
