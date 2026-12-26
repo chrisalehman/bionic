@@ -410,9 +410,9 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     local sum g l='|rec=yes' t='Adopt the change to the plan shown above?' parts
     plan_verb_open plan-amend
     amend_read
-    # The ask is printed as a yes or no decision, so the put's own check holds the reason before anything is asked.
-    poker_need width.sh bionic_chars "plan-amend with the same reason"
-    poker_need roots.sh decision_line "plan-amend with the same reason"
+    # Printed as a yes or no, so the put's check holds the reason before anything is asked.
+    poker_need width.sh bionic_chars plan-amend
+    poker_need roots.sh decision_line plan-amend
     parts=("easy=a later change to the plan reverses it" "yes=adopts the change shown above" "no=leaves the plan as approved" "why=$AM_WHY" facts=none)
     REPO_REAL="$PV_REPO" decisions_parts "the change" 1 "bash ${HOOK_DIR}/session-poker.sh plan-amend --why '<reason>'" "$t" yes "${parts[@]}" || exit 1
     for g in "title=$t" "${parts[@]}"; do l="$l|$g"; done

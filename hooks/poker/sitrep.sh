@@ -2382,7 +2382,7 @@ sitrep_tick_line() {
       return 1
     fi
     led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
-    # The newest put's form says which word answers it, ruled or not.
+    # The newest put's form says which word answers it.
     ! _sitrep_ledger_facts "$led" | awk -F'|' -v d="$d" "$_READER_AWK"'line_kv("d") == d && line_kv("verb") == "put" { y = line_kv("yes") } END { exit y == "" }' \
       || way='--yes, or --no'
     [ "${5:-}" = own ] || case "$way:${reply#"$d": }" in
