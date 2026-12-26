@@ -2452,7 +2452,7 @@ proof_unproven() {
     [ -n "$q" ] && _proof_path_walk "$2" "${r%%..*}" "${r##*..}" \
       && printf '%s\n' "$_PROOF_WALK" | awk -F'\t' '$1 == "C" && $4 != 1 { f = 1 } END { exit !f }' || continue
     u="$u${u:+; }$(printf '%s %.8s..%.8s in %s' "$q" "${r%%..*}" "${r##*..}" "$(_proof_last_read "$1" review evidence "$q")")"
-  done <<< "$(facts_state "$1" "$3" 2>/dev/null | awk -F'\t' '$1 == "review" && $5 == "uncovered" && !s[$2]++ { print $2, $6 }')"
+  done <<< "$(facts_state "$1" "$3" 2>/dev/null | awk -F'\t' '$1 == "review" && $5 == "uncovered" && $7 != "check" && !s[$2]++ { print $2, $6 }')"
   [ -n "$u" ] || return 1
   printf 'a change is unread: %s; its reviewer reads that range alone and adds it to the record\n' "$u"
 }
@@ -2678,7 +2678,8 @@ proof_debts_open() {
 #
 #     covered                  the fact holds at <head>
 #     uncovered<TAB><a>..<b>   code landed past <a>, the last head the fact reached, to <b> = <head>; the
-#                              regression adds a tab and the reason
+#                              regression adds a tab and the reason, a review `check` when only the
+#                              release check is owed
 #     owed<TAB><suites>        the regression only: a red of its whole run, which only a later whole run closes
 #     unproved<TAB><state><TAB><exit>
 #                              the regression only: uncovered, or from Step 7 on covered, with no green pass and no
@@ -2835,10 +2836,14 @@ PROOF_CHAIN
             x="$ord"
           fi
           case "$walked" in
-            *"|$q@$ph=0|"*) st=covered ;;
-            *"|$q@$ph=1|"*) st="uncovered	$ph..$head" ;;
-            *) if _facts_holds "$tree" "$pfx" "$ph" "$head" "$chk" "$x"; then st=covered; walked="$walked$q@$ph=0|"
-               else st="uncovered	$ph..$head"; walked="$walked$q@$ph=1|"; fi ;;
+            *"|$q="*) st="${walked##*"|$q="}"; st="${st%%|*}" ;;
+            *) if _facts_holds "$tree" "$pfx" "$ph" "$head" "$chk" "$x"; then st=covered
+               else
+                 st="uncovered	$ph..$head"
+                 case $'\n'"$owed"$'\n' in *$'\n'check$'\n'*)
+                   [ "$(proof_door_cover "$tree" "$ph" "$head" "$x")" != release ] || st="$st	check" ;; esac
+               fi
+               walked="$walked$q=$st|" ;;
           esac
         fi
         if [ "$scope" = whole ]; then
@@ -3094,8 +3099,8 @@ facts_cover() {
 }
 
 # facts_reviews <plan> <head> -> `<question><TAB><role><TAB><state><TAB>-` per dealt question, its state `failing`,
-# `absent`, `uncovered` or `covered`, and `<TAB>unconfirmed` after a failing one whose every failing reading fixes
-# answered. The fourth field is held at `-` for the readers that take the reason fifth.
+# `absent`, `uncovered` or `covered`, then a tab and the reason its lines share. The fourth field is `-` for the
+# readers that take the reason fifth.
 facts_reviews() {
   local out rc
   out="$(facts_state "${1:-}" "${2:-}")"; rc=$?
@@ -3104,14 +3109,15 @@ facts_reviews() {
     $1 == "review" { q = $2; if (!(q in st)) { o[++n] = q; role[q] = $3; st[q] = "covered" }
       s = $5; r = (s == "failing") ? 4 : (s == "absent") ? 3 : (s == "uncovered") ? 2 : 1
       c = (st[q] == "failing") ? 4 : (st[q] == "absent") ? 3 : (st[q] == "uncovered") ? 2 : 1
-      if (s == "failing") { nf[q]++; if ($7 == "unconfirmed") nu[q]++ }
+      if ($7 != "") { w[q, s] = $7; nw[q, s]++ } ns[q, s]++
       if (r > c) st[q] = s }
-    END { for (i = 1; i <= n; i++) { q = o[i]; printf "%s\t%s\t%s\t-%s\n", q, role[q], st[q], (st[q] == "failing" && nu[q] == nf[q]) ? "\tunconfirmed" : "" } }'
+    END { for (i = 1; i <= n; i++) { q = o[i]; printf "%s\t%s\t%s\t-%s\n", q, role[q], st[q], (nw[q, st[q]] == ns[q, st[q]]) ? "\t" w[q, st[q]] : "" } }'
   return "$rc"
 }
 
+# 0: no reading is owed.
 facts_question_covered() {
-  printf '%s\n' "${1:-}" | awk -F'\t' -v q="${2:-}" '$1 == "review" && $2 == q && $5 != "covered" { f = 1 } END { exit f }'
+  printf '%s\n' "${1:-}" | awk -F'\t' -v q="${2:-}" '$1 == "review" && $2 == q && $5 != "covered" && $7 != "check" { f = 1 } END { exit f }'
 }
 
 facts_review_mark() {
@@ -3122,12 +3128,12 @@ facts_review_mark() {
   esac
 }
 
-# proof_door_cover <tree> <from> <candidate> -> `release`, `prose` or `owes`, a tab, the paths outside the release set.
+# proof_door_cover <tree> <from> <candidate> [<ordered>] -> `release`, `prose` or `owes`, a tab, the paths outside the release set.
 proof_door_cover() {
   local tree="${1:-}" from="${2:-}" c b f out=""
   c="$(git -C "$tree" rev-parse --verify -q "${3:-}^{commit}" 2>/dev/null)" || return 1
   _proof_roots_load
-  b="$(_facts_walk "$tree" "$(_facts_docs_prefix "$tree")" "$from" "$c" "$c" \
+  b="$(_facts_walk "$tree" "$(_facts_docs_prefix "$tree")" "$from" "$c" "$c" "${4:-}" \
     | awk '$3 == "owes" { o = 1 } $3 == "release" { r = 1 } NF { n = 1 } END { if (n) print (o ? "owes" : (r ? "release" : "prose")) }')"
   [ -n "$b" ] || return 1
   [ "$b" = owes ] || { printf '%s\n' "$b"; return 0; }

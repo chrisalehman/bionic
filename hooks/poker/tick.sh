@@ -912,7 +912,7 @@ tick_read_held() {
 # The line names no act the tool would refuse: a review is listed to dispatch only when one can start, a question that
 # waits is named with its event, and the whole run is asked for only where the plan runs one.
 tick_stuck_report() {
-  local head st q s subj="" run="" qs="" wait=""
+  local head st q s why subj="" run="" qs="" wait="" chk=""
   [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
   tick_line_entries "$SCHED_PLAN"; [ -z "${TICK_CARRIERS:-}" ] || return 0
   # Before the plan is approved the run waits on the step's facts, late here: nothing is asked of the person.
@@ -928,8 +928,9 @@ tick_stuck_report() {
   case "$st" in covered*) ;; *) [ "$(plan_regression "$SCHED_PLAN")" != no ] && tick_late proven || st=covered ;; esac
   case "$st" in covered*) ;; owed"	"*) subj=regression; run="run the regression (${st#owed	})" ;;
     *) subj=regression; run="run the regression (the whole run)" ;; esac
-  while IFS=$'\t' read -r q _ s _; do
+  while IFS=$'\t' read -r q _ s _ why; do
     case "$s" in uncovered|absent|failing) ;; *) continue ;; esac
+    [ "$why" != check ] || { subj="${subj:+$subj }$q"; chk="$chk $q"; continue; }
     tick_review_act "$q" "$SCHED_PLAN" "$s"
     case "$TICK_WAIT$TICK_ACT" in ""|dispatch*) tick_read_held "$q" ;; esac
     # The whole run is asked for above or comes by itself, so a question that waits on it owes nothing more.
@@ -941,6 +942,7 @@ tick_stuck_report() {
     else qs="${qs:+$qs }$q"; fi
   done <<< "$(facts_reviews "$SCHED_PLAN" "$head" 2>/dev/null)"
   [ -n "$subj" ] || return 0
+  [ -z "$chk" ] || run="${run:+$run, }run the release check for$chk: session-poker.sh release-check"
   [ -z "$qs" ] || run="${run:+$run, }dispatch the reviews ($qs)"
   run="$run$wait"; run="${run#, }"
   tick_owe STUCK "$subj" "only you can move it: $run" "STUCK at ${head:0:8} — no row open, nothing ready, no ask, and the head owes $subj: $run" "${head:0:12}"
