@@ -633,6 +633,38 @@ section "§WALK — the regression walk excuses a release commit whose check pas
 expect_eq "WALK-0 the release commit built above, CHANGELOG.md among its paths, a check passing at it: excused (rc 0)" "rc=0" \
   "$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; _proof_past_f "$2" "$3" "$4" "$5" ""; echo "rc=$?"' _ "$PROOF_LIB" "$RP" "$RR" "$RB" "$RH" </dev/null)"
 
+section "§CLEAN-MERGE — git's own clean merge of the integration branch owes no review, and still owes the approval and the whole run"
+# fails-when: the cover is removed, or taken by the approval or the whole run; or a merge with an edit, of another branch,
+# or on a git with no such command is covered.
+CM="$SANDBOX/clean-merge"; git init -q -b main "$CM"; mkdir -p "$CM/payload/commands"
+cm() { git -C "$CM" "$@"; }
+cm_add() { printf 'x\n' > "$CM/$1"; cm add "$1"; cm commit -qm "$1"; cm rev-parse HEAD; }
+cm_at() { cm checkout -q --detach "$1"; "${@:2}"; }
+cm_merge() { cm merge -q --no-ff --no-edit "$1"; cm rev-parse HEAD; }
+CM_B="$(cm_add base.sh)"; CM_M="$(cm_add main.sh)"; CM_R="$(cm_at "$CM_B" cm_add wave.sh)"; CM_F="$(cm_at "$CM_B" cm_add task.sh)"
+CM_C="$(cm_at "$CM_R" cm_merge main)"; CM_O="$(cm_at "$CM_R" cm_merge "$CM_F")"; CM_N="$(cm_at "$CM_R" cm_add README.md)"
+CM_V="$(cm_at "$CM_C" cm_add payload/commands/x.md)"; CM_E="$(cm commit-tree -m edited -p "$CM_R" -p "$CM_M" "$(cm_at "$CM_C" cm_add edit.sh)^{tree}")"
+CM_P="$(plan_fixture --current 7 "$CM/.bionic/docs/plans/cm.plan.md" task)"
+sed -i.b "s/^base-sha: .*/base-sha: $CM_B\\
+integration-branch: main/" "$CM_P"
+for q in evidence adversarial structure; do fr_proof "$CM_R" r.md "$q" pass whole 2026-10-20T00:00:01Z; done >> "$(run_log "$CM_P")"; seal_fixture "$CM_P" "$(run_log "$CM_P")"
+printf 'release-check: true\n' > "$CM/.bionic/config.yaml"
+cm_lib() { bash -c '. "$1" || exit 127; p="$2" t="$3" r="$4" h="$5"; eval "$6"' _ "$PROOF_LIB" "$CM_P" "$CM" "$CM_R" "$@" 2>&1 | paste -sd' ' -; }
+cm_is() { cm_lib "$1" 'facts_cover "$p" "$r" "$h" | cut -d" " -f3; facts_state "$p" "$h" | grep ^review | cut -f5,7 | sort -u'; }
+cm_rest() { cm_lib "$1" 'proof_prose_past "$p" "$r" "$h"; echo $?; _proof_past_f "$p" "$t" "$r" "$h" >/dev/null; echo $?'; }
+CM_HELD='merge covered'; CM_OWES='owes uncovered'
+
+expect_eq "CM-1 a clean merge of the integration branch is covered; one with an edit, or of another branch, owes" \
+  "$CM_HELD|$CM_OWES|$CM_OWES" "$(cm_is "$CM_C")|$(cm_is "$CM_E")|$(cm_is "$CM_O")"
+expect_eq "CM-2 a release commit past it, with no check, owes the check alone" $'merge owes uncovered\tcheck' "$(cm_is "$CM_V")"
+expect_eq "CM-3 the approval and the whole run hold past prose, and neither past the clean merge" "0 0|1 1" "$(cm_rest "$CM_N")|$(cm_rest "$CM_C")"
+mkdir "$SANDBOX/old-git"; printf '#!/bin/bash\n[ "$3" != merge-tree ] || { echo usage >&2; exit 129; }\nexec %s "$@"\n' "$(command -v git)" > "$SANDBOX/old-git/git"; chmod +x "$SANDBOX/old-git/git"
+expect_eq "CM-4 on a git with no such command it owes, and no error is printed" "$CM_OWES" "$(PATH="$SANDBOX/old-git:$PATH" cm_is "$CM_C")"
+cm update-ref refs/remotes/origin/main "$CM_B"
+expect_eq "CM-5 a commit origin's branch does not hold is not on the integration branch" "$CM_OWES" "$(cm_is "$CM_C")"
+cm update-ref refs/remotes/origin/main "$CM_O"
+expect_eq "CM-6 the integration branch moved to the run's own head covers no landing in it" "$CM_OWES" "$(cm_is "$CM_O")"
+
 section "§NO-CAP — no count of fixes holds a fix: a fix past any count registers, a raise of a fix cap is no allowance, and a plan that states a cap is read and written"
 # FIXTURE FIDELITY: db_plan's plans at 15, each stating `fix-cap:` in its header as a 2.13.0 plan does, the born events as
 # `task-add --born` writes them; every verb is the real one, run as a session bound to the plan; the write is the
