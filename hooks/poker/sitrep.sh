@@ -1130,8 +1130,8 @@ SITREP_HOLDS
 
 # sitrep_asks <plan> <root> <units_rows output> <plan_goals_read output> <now epoch> ->
 # `<key><TAB><holds><TAB><title><TAB><raised><TAB><waits><TAB><opened><TAB><sends>` per open ask on the
-# register, each open decision in its key's place (`pages_owed`), a reached goal's and a ruled or withdrawn decision's dropped. `waits` is
-# `ask_waits_on`'s; raised is the local clock of its opening, else the put's clock, else `-`; opened is epoch or empty.
+# register, each open decision in its key's place (`pages_owed`), a reached goal's and a ruled or withdrawn decision's
+# dropped. `waits` is `ask_waits_on`'s; raised is the local clock of its opening, else the put's clock, else `-`; opened is epoch or empty.
 sitrep_asks() {
   local plan="$1" root="$2" rows="$3" goals="$4" now="$5" owed gk gt led pages ats="" k sent ttl rep raised e d c op n
   owed="$( { owed_list_plan "$plan" "$root" 2>/dev/null || :; } )"

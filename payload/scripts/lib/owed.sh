@@ -814,7 +814,7 @@ owed_unsent() {
 owed_send() { _owed_push "${1:-}" ""; }
 
 # A held ask is resent at the `repeat_gap` of `notify-repeat:`; held OWED_HIGH_AFTER seconds it goes high,
-# OWED_URGENT_AFTER urgent. OWED_SENDS_MAX sends of one round, the first among them, are all it gets.
+# OWED_URGENT_AFTER urgent. A round gets OWED_SENDS_MAX sends, its first among them.
 OWED_REPEAT_FIRST=1800
 OWED_REPEAT_MAX=14400
 OWED_SENDS_MAX=5
@@ -833,7 +833,7 @@ _owed_repeat() {  # -> _OWED_FIRST its first word, _OWED_MAX its largest
   _OWED_FIRST="${f:-$OWED_REPEAT_FIRST}"; _OWED_MAX="$OWED_REPEAT_MAX"; [ -z "$f" ] || _OWED_MAX="$m"
 }
 
-# Over the store's ask events, then its rounds: sent_add() takes an event, sent_n() counts a round's sends that went.
+# sent_add() takes an ask event; sent_n(), on its round's line, counts the sends that went.
 _owed_events() { reader_kinds "$_OWED_F" ask '{ print }'; }
 _OWED_SENT_AWK="$_READER_ASK_AWK"'
 function sent_add(   i, v) { i = ask_round(); if ((v = line_kv("sent")) == "") return
@@ -905,7 +905,7 @@ OWED_DUE
 }
 
 # owed_unheard [<asks> [<waits>]] -> `notify: <state> — <why>`, rc 0; rc 1 when the person can be reached. <asks> are
-# the sitrep's, a line's last field its sends. <waits> `no`, no ask waiting there, leaves out a channel absent or off.
+# the sitrep's, a line's last field its sends; <waits> `no` leaves out a channel absent or off.
 OWED_UNHEARD='none — no channel is declared, so an ask reaches the person only in this chat'
 owed_unheard() {
   local w="$OWED_UNHEARD" s=absent c="" f="" l may=', so the person may be unreachable'
