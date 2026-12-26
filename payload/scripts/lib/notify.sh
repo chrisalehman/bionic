@@ -93,7 +93,7 @@ _notify_topic() {
   printf '%s' "$val"
 }
 
-_notify_fail() {  # <why> -> kept for notify_failed, and one line in the project's audit stream; nothing printed
+_notify_fail() {  # <why> -> kept, and one line in the project's audit stream; nothing printed
   local root f line
   { printf '%s\n' "$1" >| "$(notify_file).failed"; } 2>/dev/null
   declare -F audit_path >/dev/null 2>&1 || return 0
