@@ -426,7 +426,9 @@ expect_eq "OP-3 …put again" "0|### D30 · an older one|Costly to undo: a day o
 RG1="$(make_repo frame-grants)"; PG1="$(s34_plan "$RG1" 4)"
 sed -e 's/| T1, T2 | 30/| T1, T2, approval:size-room, approval:merge | 30/' -e 's/^parallel-budget: .*/&\
 overrun-tests: 3000\
-overrun-code: 100000000/' "$PG1" > "$PG1.t"; mv "$PG1.t" "$PG1"
+overrun-code: 100000000\
+passes: 2\
+live-spend: 10/' "$PG1" > "$PG1.t"; mv "$PG1.t" "$PG1"
 fg_put() { poke "$RG1" decisions put next 'the budgets' --holds none "${PUT_PARTS[@]}" "$@"; }
 fg_row() { fl_frame | /usr/bin/grep -F 'A yes also grants' | paste -sd'~' -; }
 fg_put; expect_eq "FG-1 no grant, no line" "0|1|" "$RC|$(fl_line '^| Work |')|$(fg_row)"
@@ -441,6 +443,8 @@ expect_eq "FG-5 two grants, past 40" \
 OWED_ROOT="$RG1" OWED_PLAN="$PG1" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "size-room <n>" approve:size-room t r' _ "$SP_SCR/lib"
 poke "$RG1" approve size-room --to 3000; fg_put --grants 1=raise:size-room:7,000
 expect_eq "FG-6 a standing room" "0|| A yes also grants | size room 3000 to 7000 | nothing |" "$RC|$(fg_row)"
+fg_put --grants 1=raise:passes:4 --grants 2=raise:live-spend:25
+expect_eq "FG-7 passes and spending, in words" '0|| A yes also grants | review passes 2 to 4 | live spend $10 to $25 |' "$RC|$(fg_row)"
 
 # The design holds D1, so the first number is D2.
 RL="$(make_repo frame-look)"; PL="$RL/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; plan_fixture --current 1 "$PL" wave > /dev/null
@@ -477,23 +481,100 @@ or_state() { printf '%s %s %s' "$([ "$(cksum < "$(or_lib owed_approved "$PO")")"
 or_ask() { printf '%s/%s' "$(or_lib owed_list | sed -nE 's/^approve:amend.*	(D[0-9]+) · .*/\1/p')" "$(/usr/bin/grep -c '|ev=ask|key=approve:amend|.*|prompt=' "$LO")"; }   # its number / how often it was asked
 or_lib owed_approved_keep "$PO"
 or_put D1; OR="$RC|$(outg -c 'no change to the plan stands shown')"
-printf '\n## A note\n' >> "$PO"; or_put D1; OR="$OR|$RC"; poke "$RO" plan-amend; OR_N="$(or_ask)"; poke "$RO" plan-amend; OR_N="$OR_N $(or_ask)"; echo more >> "$PO"; or_put D1; OR="$OR|$RC"
+printf '\n## A note\n' >> "$PO"; or_put D1; OR="$OR|$RC"; poke "$RO" plan-amend --why w; OR_N="$(or_ask)"; poke "$RO" plan-amend --why w; OR_N="$OR_N $(or_ask)"; echo more >> "$PO"; or_put D1; OR="$OR|$RC"
 expect_eq "ON-1 AC-15.7 with no change shown, one written and not shown, or the plan changed since, the grant is refused at the put, nothing written" "1|1|1|1|0" "$OR|$(grep -c '|d=D1|' "$LO")"
-poke "$RO" plan-amend; expect_eq "ON-1b AC-15.4 the same change shown again, unanswered, keeps its one question; a changed one replaces it under the same number" "D1/1 D1/1 D1/2" "$OR_N $(or_ask)"
+poke "$RO" plan-amend --why w; expect_eq "ON-1b AC-15.4 the same change shown again, unanswered, keeps its one question; a changed one replaces it under the same number" "D1/1 D1/1 D1/2" "$OR_N $(or_ask)"
 or_put next; OR_D="$(fl_n)"; OR="$RC|$(outg -c "^| A yes also grants | nothing | the plan's change |$")|$(outg -c "the plan's change")|$(or_state)"
 poke "$RO" decisions rule "$OR_D" --option 2
 expect_eq "ON-2 AC-15.7 the frame says which option adopts the change; ruling it adopts the plan as shown and closes the plan's ask, with no second reply" \
   "0|1|1|unadopted 1 0|0|adopted 0 1" "$OR|$RC|$(or_state)"
 poke "$RO" decisions put "$OR_D" again
 expect_eq "ON-3 …and the way back the ruling prints is taken: put again, no option adopts a change adopted already" "0|0" "$RC|$(outg -c "the plan's change")"
-echo again >> "$PO"; poke "$RO" plan-amend; or_put next; OR_D="$(fl_n)"; echo later >> "$PO"; poke "$RO" plan-amend; poke "$RO" decisions rule "$OR_D" --option 2
+echo again >> "$PO"; poke "$RO" plan-amend --why w; or_put next; OR_D="$(fl_n)"; echo later >> "$PO"; poke "$RO" plan-amend --why w; poke "$RO" decisions rule "$OR_D" --option 2
 expect_eq "ON-4 AC-15.7 a change shown after the decision was put is not adopted by its option, the decision left open" "1|unadopted 1 1|0" "$RC|$(or_state)|$(grep -c "|d=$OR_D|verb=ruled|" "$LO")"
 poke "$RO" decisions put "$OR_D" again; OR="$RC"; poke "$RO" decisions rule "$OR_D" --option 1; OR="$OR|$RC|$(or_state)"
 poke "$RO" decisions put "$OR_D" again; poke "$RO" approve "$OR_D" --option 2
 expect_eq "ON-5 …put again it is: option 1 adopts nothing, and option 2, ruled by approve, adopts it" "0|0|unadopted 1 1|0|adopted 0 2" "$OR|$RC|$(or_state)"
-echo last >> "$PO"; poke "$RO" plan-amend; or_put D88; or_put D89; poke "$RO" decisions rule --all D88.1=2 D89.1=2
+echo last >> "$PO"; poke "$RO" plan-amend --why w; or_put D88; or_put D89; poke "$RO" decisions rule --all D88.1=2 D89.1=2
 expect_eq "ON-7 AC-16.3 two answers of one reply that each adopt the change are refused, neither written" "1|unadopted 1 2|0" "$RC|$(or_state)|$(grep -cE '\|d=D8[89]\|verb=ruled' "$LO")"
 for f in release step2; do or_put D90 "1=$f"; OR_P="$RC"; or_put D90 "1=$f:go"; expect_eq "ON-6 $f stays no option's to grant" "1|1|0" "$OR_P|$RC|$(grep -c '|d=D90|' "$LO")"; done
+
+section "§YES-NO: one act that waits on a go-ahead is put and ruled as yes or no, in the same frame; a no grants nothing"
+# fails-when: a part is missing or out of order; a half or mixed form is written; the wrong ruling word, or a script's,
+# rules; a no writes an approval or leaves the decision open; the plan's change is asked outside the form.
+RY="$(make_repo yes-no)"; PY="$(s34_plan "$RY" 4)"; LY="$(run_log "$PY")"
+sed -e 's/| T1, T2 | 30/| T1, T2, approval:D2 | 30/' -e 's/^parallel-budget: .*/&\
+overrun-tests: 3000/' "$PY" > "$PY.t"; mv "$PY.t" "$PY"
+YN=(--recommends yes --costly 'a day' --principle p --why w --yes 'lands it.' --no 'keeps the branch')
+yn_put() { local was; was="$(cksum < "$LY")"; poke "$RY" decisions put "$1" 'Land it now?' --holds none "${@:2}"; FR="$RC|$([ "$was" = "$(cksum < "$LY")" ] && echo same || echo written)"; }
+yn_no() { local w="$1"; shift; yn_put D9 "$@"; YN_L="$YN_L$FR|$(fr_said "$w")$(fr_said "--yes '<what a yes does>'") "; }
+YN_L=""
+yn_no 'never both' "${YN[@]}" --facts none --option a
+yn_no 'D9 lacks --no;' "${YN[@]:0:10}" --facts none
+yn_no 'D9 lacks --recommends;' "${YN[@]:2}" --facts none
+yn_no '--recommends takes yes or no' "${YN[@]:2}" --facts none --recommends 1
+yn_no 'D9 lacks --principle;' "${YN[@]:0:4}" "${YN[@]:6}" --facts none
+yn_no 'holds a Markdown mark' "${YN[@]:0:8}" --no '**n**' --facts none
+yn_no '--grants yes=' "${YN[@]}" --facts none --grants 1=merge:go
+expect_eq "YN-2 a mixed, half or unrecommended form is refused with the form to write, nothing written" "$(printf '1|same|11 %.0s' {1..7})" "$YN_L"
+yn_put D1 "${YN[@]}" --fact 'a copy exists'
+expect_eq "YN-1 the form, part for part, the reply plain with one open" "0|### D1 · Land it now?
+
+Costly to undo: a day
+
+p
+
+Yes lands it. No keeps the branch.
+
+The answer changes if a copy exists.
+
+**Recommended: yes.** w
+
+Reply **yes** or **no**" "$RC|$(fl_frame)"
+yn_put D2 "${YN[@]}" --facts none --grants yes=raise:overrun-tests:5000
+expect_eq "YN-3 what a yes grants, both figures; two open, the number" "0|A yes also grants test overrun 3000 to 5000.|Reply **D2: yes** or **D2: no**" \
+  "$RC|$(fl_frame | /usr/bin/grep '^A yes')|$(fl_frame | tail -1)"
+poke "$RY" decisions put D3 'which way' --holds none "${PUT_PARTS[@]}"
+YN_PG="$(sed -n '/^Yes /,/^Reply /p' "$BIONIC_SCRIPTS_DIR/skills/decision/SKILL.md")"
+YN_1="${YN_PG%%$'\n'*}"; YN_Y="${YN_1#Yes }"; YN_W="$(printf '%s\n' "$YN_PG" | sed -n 's/^\*\*Recommended: yes\.\*\* //p')"
+poke "$RY" decisions put D4 'Merge it?' --holds none --easy u --facts none --recommends yes --why "$YN_W" --yes "${YN_Y%%. No *}." --no "${YN_1##*. No }"
+expect_eq "YN-4 the page's example is what the put prints" "${YN_PG//\*\*yes\*\* or \*\*no\*\*/**D4: yes** or **D4: no**}" "$(fl_frame | sed -n '/^Yes /,$p')"
+poke "$RY" decisions rule D4 --own 'not needed' --cause c --belongs b --adds 0
+yn_said() { ( cd "$RY" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" decisions rule D1 "$1" 2>&1 ) | /usr/bin/grep -c 'only a command the lead typed'; }
+yn_sum() { /usr/bin/grep -v '|ev=asked|act=session-poker.sh ' "$LY" | cksum; }  # less the gate's own event
+YN_L="$(yn_said --yes)$(yn_said --no)"; YN_WAS="$(yn_sum)"
+poke "$RY" decisions rule D1 --option 1; YN_L="$YN_L|$RC|$(outg -c 'D1 --yes, or --no')"
+poke "$RY" approve D2 --option 1; YN_L="$YN_L|$RC"
+poke "$RY" decisions rule D3 --yes; YN_L="$YN_L|$RC|$(outg -c 'D3 --option <k>')"
+expect_eq "YN-5 a script's yes or no, an option on yes or no, and yes on options rule nothing" "11|1|1|1|1|1|same" \
+  "$YN_L|$([ "$YN_WAS" = "$(yn_sum)" ] && echo same)"
+poke "$RY" decisions open
+expect_eq "YN-6 decisions open shows its placeholders where formatted text keeps them" "1|0" \
+  "$(outg -c 'D2.1=`<yes|no>` D1.1=`<yes|no>` D3.1=`<k>`$')|$(printf '%s\n' "$OUT" | sed 's/`[^`]*`//g' | /usr/bin/grep -c '<[A-Za-z]')"
+poke "$RY" sitrep "$PY"
+expect_contains "YN-7 the report closes it by yes or no" "ask-closes: key=decide:D1 command=decisions rule D1 --option <k>, or --yes|--no" "$OUT"
+poke "$RY" decisions rule D2 --no; YN_L="$RC|$(outg -c 'raise:')|$(grep -c '|d=D2|verb=ruled|said=no|' "$LY")|$(grep -c '|ev=approval|key=D2|' "$LY")"
+poke "$RY" decisions open
+expect_eq "YN-8 a no closes the decision a row waits on, and grants nothing" "0|0|1|0|0|1" "$YN_L|$(outg -c '^### D2 ')|$(outg -c '^### D1 ')"
+poke "$RY" decisions rule --all D1.1=yes D3.1=1
+expect_eq "YN-9 one reply to all takes yes" "0|1|1" "$RC|$(grep -c '|d=D1|verb=ruled|said=yes|' "$LY")|$(grep -c '|ev=approval|key=D1|.*|said=yes|' "$LY")"
+poke "$RY" decisions put D2 again; YN_L="$RC|$(fl_frame | /usr/bin/grep -c '^Yes lands it\. ')"; poke "$RY" decisions rule D2 --yes
+expect_eq "YN-10 put again in its form; its yes prints the raise" "0|1|0|1" "$YN_L|$RC|$(outg -c '^raise: overrun-tests to 5000 ')"
+echo yn >> "$PO"; YN_WAS="$(cksum < "$LO")"; poke "$RO" plan-amend; YN_L="$RC|$(outg -c "takes --why '<reason>'")"
+poke "$RO" plan-amend --why '*w*'; YN_L="$YN_L|$RC|$([ "$YN_WAS" = "$(cksum < "$LO")" ] && echo same)"
+expect_eq "YN-11 the change is not asked without a reason, or with a marked one" "2|1|1|same" "$YN_L"
+poke "$RO" plan-amend --why 'the note is owed.'; YN_D="$(or_ask)"; YN_D="${YN_D%/*}"
+expect_eq "YN-12 a change to the plan is asked in the form, under its number" "0|### $YN_D · Adopt the change to the plan shown above?
+
+Easy to undo: a later change to the plan reverses it
+
+Yes adopts the change shown above. No leaves the plan as approved.
+
+**Recommended: yes.** the note is owed.
+
+Reply **$YN_D: yes** or **$YN_D: no**" "$RC|$(fl_frame)"
+poke "$RO" plan-amend --why 'a newer reason'
+expect_eq "YN-13 asked again: the same number, the newest reason" "$YN_D|1|1" "$(fl_n)|$(fl_line 'a newer reason')|$(/usr/bin/grep -c "|ev=ask|key=approve:amend|.*|prompt=$YN_D " "$LO" | /usr/bin/grep -c '[1-9]')"
 
 section "§HELD-REVIEW: a decision that holds a review whose question failed names it as waiting, though the review landed"
 # fails-when: a landed review leaves the waiters, so its decision is said to hold nothing (HR-1, HR-3); or one that owes no
@@ -620,8 +701,8 @@ ol_put D1 --holds none; poke "$RN" decisions
 expect_eq "OL-6 AC-16.5 with one put and none ruled, decisions prints it as open and waiting" "0|D1 · open, waits for your answer · about D1" "$RC|$OUT"
 ol_put D2 --holds none; ol_put D3 T5; gr_asked "$RN" "$PN"; poke "$RN" decisions rule D2 --option 1; ol_open
 expect_eq "OL-1 AC-16.1 the one that holds work is first, the ruled one gone, the answering command names each round, the other question follows" \
-  "0|D3|D1|--all D3.1=<k> D1.1=<k>|(approve:size-room)" "$OL"
-expect_eq "OL-1b …each to its reply line" "1|1|1" "$(outg -c '^Reply \*\*D3: 1\*\* or \*\*D3: 2\*\*$')|$(outg -c '^Reply \*\*D1: 1\*\* or \*\*D1: 2\*\*$')|$(outg -c 'Reply "size-room <n>"')"
+  '0|D3|D1|--all D3.1=`<k>` D1.1=`<k>`|(approve:size-room)' "$OL"
+expect_eq "OL-1b …each to its reply line" "1|1|1" "$(outg -c '^Reply \*\*D3: 1\*\* or \*\*D3: 2\*\*$')|$(outg -c '^Reply \*\*D1: 1\*\* or \*\*D1: 2\*\*$')|$(outg -c 'Reply "size-room `<n>`"')"
 for f in 'D1.1=2' 'D1.1=2 D3.1=1 D9.1=1' 'D1.1=2 D1.1=2 D3.1=1' 'D1.1=2 D3.1=9' 'D1.1=2 D3.2=1'; do
   ol_rule $f; expect_eq "OL-3 AC-16.3 a reply short, over, twice, of no option or another round ($f) is refused in words, the log unchanged" "1|same|1" "$OL|$(outg -c 'REFUSED')"
 done
@@ -636,7 +717,7 @@ ol_put D7 --holds none; ol_put D8 --holds none --grants 1=size-room:7; ol_rule D
 expect_eq "OL-4c …and one over a room that stands" "1|same|1" "$OL|$(outg -c 'already holds a size room')"
 printf '%s\n' 'run/v1|ev=decision|entry=Δ90|d=D90|verb=put|title=an old one|options=2|at=2026-10-05T10:02:00Z' \
   'run/v1|ev=ask|key=decide:D90|sent=-|title=reply to D90|prompt=D90 · an old one|answers=1;2|at=2026-10-05T10:02:00Z' >> "$LN"; seal_fixture "$PN" "$LN"
-ol_open; expect_eq "OL-5 one put with no parts is listed; the answering command stands with no other question" "0|D7|D8|(decide:D90)|--all D7.1=<k> D8.1=<k> D90.1=<k>" "$OL"
+ol_open; expect_eq "OL-5 one put with no parts is listed; the answering command stands with no other question" '0|D7|D8|(decide:D90)|--all D7.1=`<k>` D8.1=`<k>` D90.1=`<k>`' "$OL"
 poke "$RN" decisions
 expect_eq "OL-6b AC-16.5 decisions prints every decision of the run: each ruled one with its reply, then each open one" \
   '0|D2 "1" D1 "1" D4 "2" D3 "1" D5 "2" D6 "1" D7 open, D8 open, D90 open,' "$RC|$(outg -oE '^D[0-9]+ · [^ ]+' | sed 's/ · / /' | paste -sd' ' -)"
@@ -1392,7 +1473,7 @@ expect_regex "AB-1b …the git user, the sum of the text it approved, the tool's
 expect_eq "AB-1c …and its ask is closed by it" "0|1" "$(ab_open approve:step3)|$(ab_k 'ask|key=approve:step3|' | grep -c "|reply=approve plan|")"
 ab_at 3; AB_BEFORE="$(cat "$PAB")"; poke "$RAB" approve plan
 expect_eq "AB-3 a second approve plan over the unchanged plan answers already done (exit 0), the plan unchanged and nothing appended" "0|yes|1|yes" "$RC|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'already done')"
-printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=1767262800 poke "$RAB" plan-amend; poke "$RAB" approve plan
+printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=1767262800 poke "$RAB" plan-amend --why w; poke "$RAB" approve plan
 expect_eq "AB-4 AC-21.2 the approval of an amendment, shown by plan-amend, holds the tool's version too, as AB-1b's does (exit 0)" "0|1" \
   "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|use=toolu_typed[0-9]*|at=")"
 AS=""; for k in 0 1 2; do AB_T=1767263400 ab_ask "$k"; poke "$RAB" approve "step$k"; AS="$AS$RC|"; done

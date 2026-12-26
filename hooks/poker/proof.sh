@@ -407,9 +407,15 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     say "approve — asked: nothing is recorded. $said On their yes, run the same command again."
   }
   poker_verb_plan_amend() {
-    local sum
+    local sum g l='|rec=yes' t='Adopt the change to the plan shown above?' parts
     plan_verb_open plan-amend
     amend_read
+    # The ask is printed as a yes or no decision, so the put's own check holds the reason before anything is asked.
+    poker_need width.sh bionic_chars "plan-amend with the same reason"
+    poker_need roots.sh decision_line "plan-amend with the same reason"
+    parts=("easy=a later change to the plan reverses it" "yes=adopts the change shown above" "no=leaves the plan as approved" "why=$AM_WHY" facts=none)
+    REPO_REAL="$PV_REPO" decisions_parts "the change" 1 "bash ${HOOK_DIR}/session-poker.sh plan-amend --why '<reason>'" "$t" yes "${parts[@]}" || exit 1
+    for g in "title=$t" "${parts[@]}"; do l="$l|$g"; done
     sum="$(cksum < "$PV_PLAN")"
     diff -u --label approved --label amended "${AM_KEPT:-/dev/null}" "$PV_PLAN"
     # Its own key, not the plan card's: the turn's end closes the step asks of an approved plan, and this one stays
@@ -417,10 +423,11 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     bionic_need owed.sh owed_approval_answers && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$(owed_approval_answers amend)" --proposes approve:amend "approval: an amendment of the plan" \
       'Do you approve this change to the plan?' "$sum" >/dev/null 2>&1
     if [ "$(owed_drawn approve:amend "$PV_PLAN" "$PV_REPO" 2>/dev/null)" != "$sum" ]; then
-      die "REFUSED — the change could not be asked in the run's log of $PV_PLAN; nothing was asked or adopted. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend"
+      die "REFUSED — the change could not be asked in the run's log of $PV_PLAN; nothing was asked or adopted. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend --why '<reason>'"
       exit 2
     fi
-    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted: $OWED_PROMPT On the person's reply, typed after this: session-poker.sh approve plan."
+    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted. Show what follows; on the person's yes, typed after this: session-poker.sh approve plan."
+    echo; REPO_REAL="$PV_REPO" decision_frame "$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")/design-ledger.md" "${OWED_PROMPT%% *}" "$PV_PLAN" "$l"
     exit 0
   }
   # amend_read -> AM_KEPT, AM_FIELDS (what the plan adopts), or exits refused.
@@ -496,7 +503,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
         if [ -z "$AP_AMEND" ]; then
           AM_KEPT="$(owed_approved "$PV_PLAN")" || AM_KEPT=""
           if [ -n "$AM_KEPT" ]; then ! cmp -s "$AM_KEPT" "$PV_PLAN" || approve_done; else plan_step_changed "$PV_PLAN" 3 || approve_done; fi
-          die "REFUSED — the plan changed since its approval, and a change is approved only as an amendment; nothing was appended. Fix: show it by session-poker.sh plan-amend, and approve it here on the person's words typed after it."
+          die "REFUSED — the plan changed since its approval, and a change is approved only as an amendment; nothing was appended. Fix: show it by session-poker.sh plan-amend --why '<reason>', and approve it here on the person's words typed after it."
           exit 1
         fi
         amend_read
@@ -535,7 +542,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     AP_D=""; AP_ASK="approve:$AP_KEY"; [ -z "$AP_TIER" ] || AP_ASK="row:$AP_NAME"
     case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
     AP_RK="$AP_ASK"; [ -z "$AP_D" ] || AP_RK="decide:$AP_NAME"; [ -z "$AP_AMEND" ] || AP_RK=approve:amend
-    if [ -n "$AP_D" ]; then [ -n "${AP_OPT:-}" ] || { die "REFUSED — a decision is approved on the person's option: session-poker.sh approve $AP_NAME --option <k>. Nothing was appended."; exit 1; }; AP_REPLY="$AP_OPT"
+    if [ -n "$AP_D" ]; then [ -n "${AP_OPT:-}" ] || { die "REFUSED — a decision is approved on the person's option: session-poker.sh approve $AP_NAME --option <k>; a yes or no one by decisions rule $AP_NAME --yes|--no. Nothing was appended."; exit 1; }; AP_REPLY="$AP_OPT"
     else AP_N="$AP_NUM"; fi
     AP_REPLY="$(log_text "$AP_REPLY")"; AP_WHY="$(log_text "$AP_WHY")"
     # A step's or amendment's ask holds its document's sum as put: changed since, or failing a check, it is refused.
@@ -545,7 +552,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       AP_DOC="$(plan_step_document "$PV_PLAN" "${AP_KEY#step}")"; AP_DSUM="$(cksum < "${AP_DOC:-$PV_PLAN}")" ;; esac
     [ "$AP_DOC" != "$PV_PLAN" ] || AP_DOC=""
     if [ -n "$AP_SUM" ] && [ "$AP_DSUM" != "$AP_SUM" ]; then
-      if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend) and ask again."
+      if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend --why '<reason>') and ask again."
       else die "REFUSED — ${AP_DOC:-the plan} changed since it was put; nothing was appended. Put it again (session-poker.sh put $AP_NAME) and ask again."; fi
       exit 1
     fi
@@ -560,7 +567,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     if [ -n "$AP_D" ]; then
       AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" 2>&1)"; AP_RC=$?
       case "$AP_RC" in 0|3) ;; *) AP_RULED="${AP_RULED#poker: }"
-        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED%% Fix:*} Fix: name an option its ask states: session-poker.sh approve $AP_NAME --option <k>"
+        case "$AP_RULED" in *--yes*) ;; *) AP_RULED="${AP_RULED%% Fix:*} Fix: name an option its ask states: session-poker.sh approve $AP_NAME --option <k>" ;; esac
+          die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: $AP_RULED"
         exit 1 ;;
       esac
     fi

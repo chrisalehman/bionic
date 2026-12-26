@@ -525,7 +525,7 @@ expect_eq "KS-7b a section written after a bare birth is refused (exit 1), as di
 sed -i.bak 's/^Rulings: the words at birth\.$/Rulings: the words amended after birth./' "$KSP" && rm -f "$KSP.bak"
 plan_fixture_reuse "$KSP" T7
 poke "$KS" brief T5 ks-T5; KS_V="$RC"
-BIONIC_NOW_EPOCH=1767261600 poke "$KS" plan-amend; KS_V="$KS_V|$RC"
+BIONIC_NOW_EPOCH=1767261600 poke "$KS" plan-amend --why w; KS_V="$KS_V|$RC"
 poke "$KS" approve plan; KS_V="$KS_V|$RC"
 poke "$KS" brief T5 ks-T5
 expect_eq "KS-8 a born row edited is refused (exit 1); shown (exit 0) and approved (exit 0) it renders (exit 0), with its amended words" \

@@ -93,6 +93,8 @@ ACTS_WORDS='! approve raise live-spend
 approve
 decisions rule --all
 decisions rule*--option
+decisions rule*--yes
+decisions rule*--no
 waive
 override
 correction

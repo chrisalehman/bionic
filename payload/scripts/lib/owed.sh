@@ -678,6 +678,9 @@ owed_unanswered() {
       case "$d" in D[1-9]*) proof_approved "$1" "$d" || w="$w$d " ;; esac
     done
   fi
+  # A decision whose newest entry is the person's no owes no approval.
+  [ "$w" = " " ] || for d in $(reader_filter "$1" decision lists '$1 == "decision" { n[line_kv("d")] = line_kv("verb") == "ruled" && line_kv("said") == "no" && line_kv("by") != "orchestrator" }
+      END { for (d in n) if (n[d]) print d }' 2>/dev/null </dev/null); do w="${w/ $d / }"; done
   [ "$w" != " " ] || { while IFS= read -r d; do printf '%s\n' "$d"; done; return 0; }
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
 }
