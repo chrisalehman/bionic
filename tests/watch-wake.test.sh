@@ -192,7 +192,7 @@ expect_eq "W-STUCK.b …keyed on the head and that list alone: the reviews read 
 # P-KINDS: every kind the composer orders is an act, and composes one line naming it; a hold owes nothing. The kinds are read
 # from the composer's own order string, so a kind added to it is judged here.
 WK_ORDER="$(sed -n 's/.*split("\(GATE [^"]*\)", order.*/\1/p' "$WP_LIB/patrol.sh")"
-expect_regex "P-KINDS0 precondition: the composer's order string reads, from GATE to DELIVERED" '^GATE .* DELIVERED$' "$WK_ORDER"
+expect_regex "P-KINDS0 precondition: the composer's order string reads, from GATE to MERGED" '^GATE .* MERGED$' "$WK_ORDER"
 wk_kind() {  # <kind> -> the line the composer makes over that kind owed alone, its act `do-<kind>`
   local l="$TMPROOT/wk-kind.list"; : > "$l"
   bash -c '. "$1/patrol.sh" && watch_owe "$2" "$3" subj "do-$3" && watch_wake_line "$2"' _ "$WP_LIB" "$l" "$1" 2>/dev/null
@@ -208,9 +208,7 @@ done
 expect_eq "P-KINDS1 each of the composer's $WK_N kinds that is not news, owed alone, composes one line naming it and its act" "" "$WK_BAD"
 expect_eq "P-KINDS1.a …and each news kind ($WK_NEWS), owed alone, composes none" "" "$WK_NB"
 WK_SITES="$(/usr/bin/grep -E '(watch_owe|tick_owe) ' "$BIONIC_HOOKS_DIR/poker/tick.sh" | /usr/bin/grep -c 'MERGED')"
-WK_HOLD="$(/usr/bin/grep -E '(watch_owe|tick_owe) ' "$BIONIC_HOOKS_DIR/poker/tick.sh" | /usr/bin/grep -c 'rows out')"
-expect_eq "P-KINDS2 the tick's owing sites include the MERGED close that held, and none for rows out: a writer at work is a hold (its pass, quiet: pr-route-3 MO-2)" \
-  "1|0" "$WK_SITES|$WK_HOLD"
+expect_eq "P-KINDS2 one site of the tick owes MERGED (a writer at work holds it: pr-route-3 MO-2)" "1" "$WK_SITES"
 WK_PAGE="$(grep -F 'The kinds, the person' "$BIONIC_SKILLS_DIR/canonical-sdlc/dispatch.md" | sed 's/^.*The kinds, the person/The kinds, the person/; s/\. .*$//')"
 WK_KINDS=", ${WK_PAGE#*first: }"
 WK_MISS=""; for wk in $WK_ORDER FAILED RENEW; do case "$WK_KINDS," in *", $wk,"*) ;; *) WK_MISS="$WK_MISS $wk" ;; esac; done

@@ -151,4 +151,3 @@ prr_log_step() {
   bash -c '. "$1/reader.sh" || exit 9; f="$(cat "$2")"; reader_facts() { printf "%s\n" "$f"; }; reader_q_step - | /usr/bin/grep -E "^(n|state)=" | paste -sd" " -' \
     _ "$PRR_LIB" "$L" 2>/dev/null
 }
-prr_close_out() { cat "$R/.bionic/tmp/close-${WORLD_SID:0:8}.out" 2>/dev/null; }

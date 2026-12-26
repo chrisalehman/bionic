@@ -7,7 +7,7 @@
 #
 # THE WORLD. A scratch git project with this tree's door, framework, libraries and the shim, and three stub suites:
 # x green, f2 red, f1 whose output holds the shell's own refusal of a process, which the door counts as not run. The
-# poker and the close the tick calls are stubs; O8 drives the real close. Each "not run" reading sits beside a green
+# poker is a stub; O8 drives the real close. Each "not run" reading sits beside a green
 # control read by the same extractor.
 
 set -uo pipefail
@@ -176,19 +176,5 @@ EX_CO="$( . "$(dirname "$0")/lib/regression-fixture.sh" && . "$(dirname "$0")/li
 expect_eq "O8 the close run before the merge exits 0, its last line the hold as before" "0|1" \
   "$(printf '%s\n' "$EX_CO" | head -n 1 | cut -d'|' -f1)|$(printf '%s\n' "$EX_CO" | head -n 1 | grep -c '|bionic: close-out refused — fix/x @ .* is not reachable from main .* the tail runs once the merge is seen$')"
 expect_eq "O8b …and run again over the same hold, the same" "0|$(printf '%s\n' "$EX_CO" | head -n 1 | cut -d'|' -f2-)" "$(printf '%s\n' "$EX_CO" | tail -n 1)"
-WX="$TMPROOT/wx"; mkdir -p "$WX/r/.bionic/tmp" "$WX/s/lib"; : > "$WX/r/p.md"
-printf '#!/bin/bash\ncase "$(cat "$EX_CLOSE")" in held) echo "bionic: close-out refused — w is not merged — the tail runs once the merge is seen" ;;\n refused) echo "bionic: close-out refused — the tag was not pushed"; exit 2 ;; *) echo "step9: delivered: w" ;; esac\n' > "$WX/s/close-out.sh"
-ex_look() {  # <held|refused|delivered> -> the wake line from what the tick's merge look owes
-  printf '%s\n' "$1" > "$WX/c"; : > "$WX/o"
-  ( . "$REPO/payload/scripts/lib/refuse.sh" >/dev/null 2>&1 && . "$REPO/payload/scripts/lib/patrol.sh" && . "$REPO/payload/scripts/lib/run.sh" && . "$REPO/hooks/poker/tick.sh" || exit 9
-    bionic_need() { return 0; }; line_merge_seen() { printf 'merged\tc0\n'; }; watch_rows_out() { return 1; }
-    BIONIC_LIB="$WX/s/lib" EX_CLOSE="$WX/c" CLAUDE_CODE_SESSION_ID=exw watch_merge_look "$WX/r" "$WX/r/p.md" "$WX/o"
-    watch_wake_line "$WX/o" ) 2>/dev/null
-}
-EX_H="bionic watch: MERGED - close-out held (exit 2): mend what .bionic/tmp/close-exw.out names"
-expect_eq "O9 the watch over the close held before the merge says held (the hold's code), on every look" "$EX_H|$EX_H" "$(ex_look held)|$(ex_look held)"
-expect_eq "O9b control: a close that refuses (exit 2) reads held as before" "$EX_H" "$(ex_look refused)"
-expect_eq "O9c control: a close that delivered reads DELIVERED" \
-  "bionic watch: DELIVERED - merged: do the acts in .bionic/tmp/close-exw.out, then session-poker.sh tick" "$(ex_look delivered)"
 
 finish

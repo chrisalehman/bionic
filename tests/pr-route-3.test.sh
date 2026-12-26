@@ -1,17 +1,17 @@
 #!/bin/bash
-# tests/pr-route-3.test.sh — the pull request route, part 3: the watcher's passes after the request is out: the close held
+# tests/pr-route-3.test.sh — the pull request route, part 3: the watcher's passes after the request is out: the merge held
 # for a writer at work, the look a pass keeps over an unchanged run, and a draft's wait. The fixture and the helpers
 # every part calls are tests/pr-route.prelude.sh's; its fidelity is stated in tests/pr-route.test.sh's header.
 #
 #   §MERGE-OUT with the merge seen and the close row's writer live, the pass runs no close and wakes nobody (a writer at
-#             work is a hold), its account naming the row out; the writer gone, the next pass closes the run and leaves the
+#             work is a hold); the writer gone, the next pass names the merge, and the close run by hand leaves the
 #             writer's continuation as written.
 #   §MERGE-LOOK a pass over an unchanged run with the request open runs no tick and asks the host alone, and the pass
 #             after the merge still reads the run as merged; a change to what the tick reads, a writer out, or a
 #             request closed unmerged runs the tick; over a fresh state folder, a file the tick writes in its own
 #             first pass moves nothing, so the first quiet pass keeps its look.
 #   §DRAFT    a draft's pass is quiet as an open request's, the close's wait names the draft and `gh pr ready`, and
-#             once the person marks it ready and it merges the next pass closes the run.
+#             once the person marks it ready and it merges the next pass names the merge.
 # Usage: bash tests/pr-route-3.test.sh
 
 set -uo pipefail
@@ -21,10 +21,9 @@ set -uo pipefail
 
 section "§MERGE-OUT: with the merge seen and a close row's writer live, the pass runs no close and, a writer being at work, wakes nobody (AC-8.1, AC-17.1)"
 # fails-when: the pass that sees the merge runs the close while the close row's writer is live (the integrate row lands,
-# the run reads delivered, or close-out's account is written); that pass wakes, or its account names no row; the
-# next pass over the same facts wakes; or, the writer gone, the close writes into the continuation the close
-# row's writer wrote.
-# §MERGE's world plus the close row, its writer a roster row launched a minute ago with four hours to run.
+# or the run reads delivered); that pass or the next one over the same facts wakes; with the writer gone, or the rosters
+# unreadable, the pass does not name the merge; or the close writes into the continuation the close row's writer wrote.
+# §MERGE-NAMED's world plus the close row, its writer a roster row launched a minute ago with four hours to run.
 # Every pass reads a machine with room: over the gate's share the tick stands the newest live writer down for load, which would decide what this section checks.
 MO_ROOM=(BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=16384 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_FREE_PCT=70 BIONIC_PROBE_FREE_MB=11468
   BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_SWAP_PCT=0)
@@ -40,20 +39,29 @@ prr_pass "${MO_ROOM[@]}"
 expect_eq "MO-0 precondition: the request open and the writer out, the pass quiet, nothing landed" "$PRR_QUIET|0" "$PASS_RC|$(prr_landed)"
 prr_gh pr merge 1 --squash
 prr_pass "${MO_ROOM[@]}"
-expect_eq "MO-1 AC-8.1 merged with the close row's writer live: the pass runs no close — nothing landed, the run at step 8, no word of close-out in its account" \
-  "0|n=8 state=open|no" "$(prr_landed)|$(prr_log_step)|$(prr_close_out | /usr/bin/grep -qE '^merge: |close-out refused' && echo yes || echo no)"
+expect_eq "MO-1 AC-8.1 merged with the close row's writer live: the pass runs no close — nothing landed, the run at step 8" \
+  "0|n=8 state=open" "$(prr_landed)|$(prr_log_step)"
 expect_eq "MO-2 AC-17.1 …that pass wakes nobody: a writer at work is a hold, and its pass is quiet" "$PRR_QUIET|" "$PASS_RC|$PASS_OUT"
-expect_eq "MO-2c …and the account the pass keeps names the row and its writer" "yes|yes" \
-  "$(prr_close_out | /usr/bin/grep -q '^rows out: T4 ' && echo yes)|$(prr_close_out | /usr/bin/grep -q '^  T4: w-T4 open on roster ' && echo yes)"
 prr_pass "${MO_ROOM[@]}"
 expect_eq "MO-3 …the next pass over the same facts is quiet too, and still lands nothing" "$PRR_QUIET||0" "$PASS_RC|$PASS_OUT|$(prr_landed)"
 printf '# continuation — the close row'"'"'s\n' > "$R/.bionic/docs/record/wave-x/continuation.md"
 MO_CK="$(cksum < "$R/.bionic/docs/record/wave-x/continuation.md")"
 : > "$R/.bionic/tmp/roster-$WORLD_SID.state"
 prr_pass "${MO_ROOM[@]}"
-expect_eq "MO-4 the writer gone: the next pass closes the run, the integrate row landed and the run delivered" "$PRR_WAKE|1|n=9 state=delivered" \
-  "$PASS_RC|$(prr_landed)|$(prr_log_step)"
-expect_eq "MO-5 …and the continuation the close row's writer wrote stands as written" "$MO_CK" \
+expect_eq "MO-4 the writer gone: the next pass names the merge, and still lands nothing" "$PRR_WAKE|yes|0" \
+  "$PASS_RC|$(/usr/bin/grep -q '^bionic watch: MERGED - ' <<< "$PASS_OUT" && echo yes)|$(prr_landed)"
+mo_look() {  # <what patrol_rows_out does> -> the kinds the merge look owes over a merged request
+  : > "$WORLD_ROOT/mo.owed"
+  ( . "$PRR_LIB/run.sh" && . "$PRR_LIB/patrol.sh" && . "$BIONIC_HOOKS_DIR/poker/tick.sh" || exit 9
+    bionic_need() { return 0; }; line_merge_seen() { return 0; }; eval "patrol_rows_out() { $1; }"
+    watch_merge_look "$R" "$P" "$WORLD_ROOT/mo.owed" ) >/dev/null 2>&1
+  cut -f1 "$WORLD_ROOT/mo.owed"
+}
+expect_eq "MO-4b rosters that cannot be read hold nothing, since the close says why; a row out holds, none out does not" "MERGED||MERGED" \
+  "$(mo_look 'return 2')|$(mo_look 'echo T4')|$(mo_look :)"
+prr_close run
+expect_eq "MO-5 the close run by hand delivers the run" "0|1|n=9 state=delivered" "$DOOR_RC|$(prr_landed)|$(prr_log_step)"
+expect_eq "MO-5b …and the continuation the close row's writer wrote stands as written" "$MO_CK" \
   "$(cksum < "$R/.bionic/docs/record/wave-x/continuation.md")"
 
 section "§MERGE-LOOK: a pass over an unchanged run with the request open asks the host alone, and the merge is still read (AC-5.2)"
@@ -87,11 +95,10 @@ expect_eq "LK-1c …and still asks the host: the integration branch fetched, ori
   "$([ -f "$R/.git/FETCH_HEAD" ] && echo yes)|$(prr_origin)"
 prr_gh pr merge 1 --squash; LK_TIP="$(prr_bare_main)"
 prr_look_pass lookmerge 4
-expect_eq "LK-2 merged on the host: the very next pass wakes, naming the delivered run" "$PRR_WAKE|yes" \
-  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: DELIVERED - ' && echo yes)"
-expect_contains "LK-2b …the log holds the integrate row's landing as merged, at the host's merge commit" \
-  "|ev=published|row=T3|commit=$LK_TIP|kind=close|by=close-out|why=merged|" "$(cat "$L")"
-expect_eq "LK-2c …and the run reads delivered" "n=9 state=delivered" "$(prr_log_step)"
+expect_eq "LK-2 merged on the host: the very next pass wakes, naming the merge" "$PRR_WAKE|yes" \
+  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - ' && echo yes)"
+expect_eq "LK-2b …it closed nothing: origin/main at the merge, the run still at step 8" "$LK_TIP|n=8 state=open" \
+  "$(prr_origin)|$(prr_log_step)"
 
 prr_watch_world lookgate
 prr_look_warm lookgate
@@ -144,12 +151,12 @@ expect_eq "LK-8b …a line appended to the log after the tick's own: the next pa
 prr_gh pr merge 1 --squash
 prr_look_pass lookfresh 3
 expect_eq "LK-9 …and the pass after the merge reads the run as merged: it wakes, naming the merge" "$PRR_WAKE|yes" \
-  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: DELIVERED - merged' && echo yes)"
+  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - ' && echo yes)"
 
 section "§DRAFT: a draft waits as any open request does, the wait naming it and the person's act, and the run closes once it merges (AC-17.3)"
 # fails-when: the draft is read as closed or merged, so the pass rests on the person's ask or the run closes; the wait
 # does not name the draft and that marking it ready is the person's (gh pr ready); or, once it is marked ready and
-# merged, the next pass does not close the run.
+# merged, the next pass does not name the merge.
 # FIXTURE FIDELITY: §WAIT's world, `pr-draft: true` set before the publish; the stand-in takes no merge of a draft, as the host takes none.
 prr_case8 draftwait
 printf 'pr-draft: true\n' >> "$R/.bionic/config.yaml"
@@ -167,8 +174,9 @@ expect_eq "DW-2 the wait names the draft and the person's act that ends it" "yes
 expect_eq "DW-2b …and lands nothing: the run still at step 8" "0|n=8 state=open" "$(prr_landed)|$(prr_log_step)"
 prr_gh pr ready 1; prr_gh pr merge 1 --merge
 prr_pass
-expect_eq "DW-3 marked ready and merged: the next pass wakes naming the delivered run, and the run reads delivered" \
-  "$PRR_WAKE|yes|n=9 state=delivered" \
-  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: DELIVERED - ' && echo yes)|$(prr_log_step)"
+expect_eq "DW-3 marked ready and merged: the next pass wakes naming the merge" "$PRR_WAKE|yes" \
+  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - ' && echo yes)"
+prr_close run
+expect_eq "DW-3b …and the close run by hand delivers the run" "0|n=9 state=delivered" "$DOOR_RC|$(prr_log_step)"
 
 finish
