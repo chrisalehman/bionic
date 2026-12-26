@@ -1057,7 +1057,7 @@ PF_EVIDS_LIST
         PF_ROWS="$PF_ROWS$(PF_WANT="$PF_READER" awk "$_ROSTER_OPEN_AWK"'
           index($0, "roster-state/") == 1 && (_roster_kv($0, "name") "") == (ENVIRON["PF_WANT"] "") {
             t = _roster_kv($0, "subagent_type"); if (t == "") t = "(none)"
-            print t "\t" _roster_kv($0, "questions") "\t" _roster_kv($0, "status") "\t" _roster_kv($0, "deliverable") "\t" _roster_kv($0, "files") "\t" _roster_kv($0, "name") }' "$_pf_rf" 2>/dev/null)
+            print t "\t" _roster_kv($0, "questions") "\t" _roster_kv($0, "status") "\t" _roster_kv($0, "deliverable") "\t" _roster_kv($0, "files") "\t" _roster_kv($0, "name") "\t" _roster_kv($0, "row") }' "$_pf_rf" 2>/dev/null)
 "
       done
       if [ -z "$(printf '%s' "$PF_ROWS" | tr -d '\n')" ]; then
@@ -1070,7 +1070,7 @@ PF_EVIDS_LIST
           { split("", f); for (i = 2; i <= NF; i++) { e = index($i, "="); if (e > 1) f[substr($i, 1, e - 1)] = substr($i, e + 1) }
             if ((f["name"] "") != (ENVIRON["PF_WANT"] "")) next
             t = f["role"]; if (t == "") t = "(none)"
-            print t "\t" f["questions"] "\tdispatched\t" f["deliverable"] "\t" f["files"] "\t" f["name"] }')"
+            print t "\t" f["questions"] "\tdispatched\t" f["deliverable"] "\t" f["files"] "\t" f["name"] "\t" f["row"] }')"
       fi
       PF_LOOK="$(printf '%s' "$PF_ROWS" | PROOF_ROLES="$PROOF_READER_ROLES" PF_Q="$PF_QUESTION" awk -F'\t' '
         BEGIN { n = split(ENVIRON["PROOF_ROLES"], r, " "); for (i = 1; i <= n; i++) ok[r[i]] = 1; q = ENVIRON["PF_Q"] }
@@ -1080,7 +1080,7 @@ PF_EVIDS_LIST
              if (!d) next
              dealt = 1; role = $1; name = $6
              if ($3 == "" || $3 == "intended") next
-             past = 1
+             past = 1; task = $7
              if ($4 != "" && !($4 in seen)) { seen[$4] = 1; own[++c] = $4 }
              m = split($5, fs, ","); for (i = 1; i <= m; i++) if (fs[i] != "" && !(fs[i] in seen)) { seen[fs[i]] = 1; own[++c] = fs[i] } }
         END {
@@ -1088,7 +1088,7 @@ PF_EVIDS_LIST
           if (bad != "") { print "writer\t" bad; exit }
           if (!dealt) { print "undealt"; exit }
           if (!past) { print "intended"; exit }
-          print "ok\t" role "\t" name
+          print "ok\t" role "\t" name "\t" task
           for (i = 1; i <= c; i++) print own[i] }')"
       PF_ROLE="${PF_LOOK%%
 *}"
@@ -1106,6 +1106,7 @@ PF_EVIDS_LIST
           die "REFUSED — the reviewer $(clean "$PF_READER") dealt the $PF_QUESTION question has no roster row past status=intended: its launch was recorded and never started, so it read nothing; register the review once its agent has run. The plan is unchanged."
           exit 1 ;;
       esac
+      PF_TASK="${PF_ROLE##*	}"; PF_ROLE="${PF_ROLE%	*}"
       PF_OWN=""; _pf_cell=""
       while IFS= read -r _pf_c; do
         [ -n "$_pf_c" ] || continue; _pf_p="$(docs_path "$PV_REPO" "$_pf_c")"
@@ -1128,9 +1129,8 @@ PF_OWN_LIST
         die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): neither a roster row nor a dispatch of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it.$PF_SPELL The plan is unchanged."
         exit 1
       fi
-      # A record is one reader's: one that an open roster row of another name, past `intended` (`roster_open_names`),
-      # names as its deliverable or among its files is refused, naming that row. A row of the reader's own name is its
-      # relaunch, and may register what it read.
+      # A record is one reader's: one that an open roster row of another name and task, past `intended`, names as its
+      # deliverable or among its files is refused. The reader's own name, or task, is the same reviewer.
       PF_OTHER=""
       for _pf_rf in "$PV_REPO/.bionic/tmp"/roster-*.state; do
         [ -f "$_pf_rf" ] && [ ! -L "$_pf_rf" ] && [ -z "$PF_OTHER" ] || continue
@@ -1144,8 +1144,9 @@ PF_OWN_LIST
             PF_OTHER="$_pf_on (${_pf_ot:-no subagent_type})"; break
           fi
         done <<PF_OTHER_LIST
-$(PF_WANT="$PF_READER" PF_OPEN="$_pf_open" awk "$_ROSTER_OPEN_AWK"'
+$(PF_WANT="$PF_READER" PF_TASK="$PF_TASK" PF_OPEN="$_pf_open" awk "$_ROSTER_OPEN_AWK"'
   index($0, "roster-state/") == 1 && (_roster_kv($0, "name") "") != (ENVIRON["PF_WANT"] "") &&
+    !(ENVIRON["PF_TASK"] && (_roster_kv($0, "row") "") == ENVIRON["PF_TASK"]) &&
     (_roster_kv($0, "status") == "confirmed" || _roster_kv($0, "status") == "identified") &&
     index(ENVIRON["PF_OPEN"], " " _roster_kv($0, "name") " ") {
     o = _roster_kv($0, "name") "\037" _roster_kv($0, "subagent_type") "\037"
