@@ -76,8 +76,8 @@ observe_claims_live() {
 # parse_seconds <prose> -> the seconds of its one number-unit pair ("~6m", "5 min", "30–40 minutes" at its generous
 # end); rc 1 when unreadable or zero, never a guess. Builtins only: it runs per row.
 parse_seconds() {
-  local raw="$1" s pairs count nums hi unit mult n allnums line rest m k nl=$'\n'
-  local re='^[0-9]+([[:space:]]*-[[:space:]]*[0-9]+)?[[:space:]]*(hours?|hrs?|minutes?|mins?|seconds?|secs?|h|m|s)([^a-z0-9]|$)'
+  local raw="$1" s pair count num top unit mult n line rest to hm nl=$'\n'
+  local re='^([0-9]+)([[:space:]]*-[[:space:]]*([0-9]+))?[[:space:]]*(hours?|hrs?|minutes?|mins?|seconds?|secs?|h|m|s)([^a-z0-9]|$)'
   [ -n "$raw" ] || return 1
   s="${raw//\~/ }"; s="${s//–/-}"; s="${s//—/-}"; s="${s//,/ }"
   case "$s" in
@@ -87,45 +87,39 @@ parse_seconds() {
         s="${s//${n%?}/${n#?}}"
       done ;;
   esac
-  count=0; pairs=""; unit=""; rest="$s$nl"
+  # A range in words takes the dash, and hours with their minutes are one number of minutes.
+  to='([0-9])[[:space:]]+to[[:space:]]+([0-9])'
+  [[ $s =~ $to ]] && s="${s/"${BASH_REMATCH[0]}"/${BASH_REMATCH[1]}-${BASH_REMATCH[2]}}"
+  hm='(^|[^-0-9.[:space:]])[[:space:]]*([0-9]+)[[:space:]]*(hours?|hrs?|h)[[:space:]]*([0-9]+)[[:space:]]*(minutes?|mins?|m)([^a-z0-9]|$)'
+  [[ $s =~ $hm ]] && s="${s/"${BASH_REMATCH[0]}"/${BASH_REMATCH[1]} $((10#${BASH_REMATCH[2]} * 60 + 10#${BASH_REMATCH[4]}))m${BASH_REMATCH[6]}}"
+  count=0; rest="$s$nl"
   while [ -n "$rest" ]; do
     line="${rest%%"$nl"*}"; rest="${rest#*"$nl"}"
     while :; do
       case "$line" in *[0123456789]*) ;; *) break ;; esac
       line="${line#"${line%%[0123456789]*}"}"
       if [[ $line =~ $re ]]; then
-        m="${BASH_REMATCH[0]}"; count=$((count + 1)); pairs="$m"; unit="${BASH_REMATCH[2]}"
-        line="${line:${#m}}"
+        pair="${BASH_REMATCH[0]}"; count=$((count + 1))
+        num="${BASH_REMATCH[1]}"; top="${BASH_REMATCH[3]}"; unit="${BASH_REMATCH[4]}"
+        line="${line:${#pair}}"
       else
         line="${line#"${line%%[!0123456789]*}"}"
       fi
     done
   done
   [ "$count" -eq 1 ] || return 1
-  nums=""; k=0; m="$pairs"
-  while :; do
-    case "$m" in *[0123456789]*) ;; *) break ;; esac
-    m="${m#"${m%%[0123456789]*}"}"; n="${m%%[!0123456789]*}"; m="${m#"$n"}"
-    nums="${nums}${nums:+$nl}$n"; k=$((k + 1))
-  done
-  hi=0
-  for n in $nums; do [ "$n" -gt "$hi" ] && hi="$n"; done
-  [ "$hi" -gt 0 ] || return 1
+  [ "${top:-0}" -gt "$num" ] && num="$top"
+  [ "$num" -gt 0 ] || return 1
   case "$unit" in
     h|hr|hrs|hour|hours)         mult=3600 ;;
     m|min|mins|minute|minutes)   mult=60 ;;
     s|sec|secs|second|seconds)   mult=1 ;;
     *) return 1 ;;
   esac
-  # Refuse what the walk skipped: a decimal ("0.5h" matches "5h"), a second number ("1h30m").
+  # Refuse what the walk skipped: a decimal ("0.5h" matches "5h"), a number outside the pair.
   case "$s" in *[0123456789].[0123456789]*) return 1 ;; esac
-  allnums=0; m="$s"
-  while :; do
-    case "$m" in *[0123456789]*) ;; *) break ;; esac
-    m="${m#"${m%%[0123456789]*}"}"; m="${m#"${m%%[!0123456789]*}"}"; allnums=$((allnums + 1))
-  done
-  [ "$allnums" -eq "$k" ] || return 1
-  printf '%s' "$((hi * mult))"
+  case "${s/"$pair"/}" in *[0123456789]*) return 1 ;; esac
+  printf '%s' "$((10#$num * mult))"
 }
 
 # observe_abs_path <path> -> absolute: `record/…` under the docs root, other relative paths under the root; no verdict.

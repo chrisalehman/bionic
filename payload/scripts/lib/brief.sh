@@ -32,7 +32,8 @@ sanitize() {  # <value> <max-chars> [<field name>]
 #   Files                 files         comma-separated paths, and each `<path>  # (pinned by …)` line below
 #   Questions             questions     evidence, adversarial, structure, in that order
 #   Lands-red, Red-evidence, Row, Kind, Throwaway tree   lands_red, red_evidence, row, kind, tree
-# A trailing ` # …` is a note and a `<slot>` no value.
+# A trailing ` # …` is a note and a `<slot>` no value. A duration line that yields none is `duration_unread=`; a
+# Files entry that is no path, or a Files line with neither a path nor `none`, is `files_unread=`.
 brief_contract() {
   printf '%s\n' "${1-}" | awk '
     function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
@@ -42,10 +43,11 @@ brief_contract() {
     function word(s,   w) { split(nonote(s), w, /[ \t]+/); s = bare(w[1]); return (slot(s) ? "" : s) }
     function path(s) { s = word(s); return ((index(s, "/") || s ~ /\.[A-Za-z][A-Za-z0-9]*$/) ? s : "") }
     function sentence(s) { s = nonote(s); sub(/\.([ \t].*)?$/, "", s); sub(/[ \t]*[(;,].*$/, "", s); return (slot(s) ? "" : trim(s)) }
-    function addfile(e) {
-      e = trim(bare(trim(e)))
-      if (e == "" || e == "-" || tolower(e) == "none" || e ~ /[ \t]/ || slot(e) || index("," F ",", "," e ",")) return
-      F = (F == "" ? e : F "," e)
+    function addfile(e,   r) {
+      r = trim(e); e = trim(bare(r))
+      if (e == "-" || tolower(e) == "none") N = 1
+      else if (e ~ /[ \t]/ || slot(e)) U = U (U == "" ? "" : ", ") r
+      else if (e != "" && !index("," F ",", "," e ",")) F = (F == "" ? e : F "," e)
     }
     function files(v,   n, a, i) { n = split(nonote(v), a, ","); for (i = 1; i <= n; i++) addfile(a[i]) }
     function questions(v,   q, n, a, i, o) {
@@ -81,7 +83,7 @@ brief_contract() {
       SEEN[k] = 1
       if (k == "files") { files(v); infiles = 1 }
       else if (k == "deliverable" || k == "progress" || k == "done") { v = path(v); if (v != "") print k "=" v }
-      else if (k == "duration" || k == "cadence") { v = sentence(v); if (v != "") print k "=" v }
+      else if (k == "duration" || k == "cadence") { w = sentence(v); if (w == "") { k = k "_unread"; w = nonote(v) }; if (w != "") print k "=" w }
       else if (k == "questions") { v = questions(v); if (v != "") print "questions=" v }
       else if (k == "reuse") print "reuse=" v
       else if (k == "claims") { v = claims(v); if (v != "") print "claims=" v }
@@ -89,7 +91,7 @@ brief_contract() {
       else { v = (k == "waiver" ? v : nonote(v)); gsub(/[ \t]+/, " ", v); if (v ~ /^`[^`]*`$/) v = substr(v, 2, length(v) - 2)
              if (v != "" && !slot(v)) print k "=" v }
     }
-    END { if (F != "") print "files=" F }'
+    END { if (F != "") print "files=" F; if (U != "" || (("files" in SEEN) && F == "" && !N)) print "files_unread=" U }'
 }
 
 # brief_field <lines> <kind> -> the first `<kind>=` value, bounded as the roster row stores it.

@@ -183,10 +183,18 @@ parse_case mush        "whenever it feels right" 30 UNMET
 parse_case zero        "0 minutes"               30 UNMET
 parse_case units       "20 parsecs"              30 UNMET
 
-# Refused forms: `0.5h` (decimal) and `1h30m` (two pairs). `grep -oE` would read a clean pair from each (the trailing
-# "5h", the lone "30m"), so a 30-second-old artifact would read STILL-LIVE under that parse.
+# Hours with their minutes are one duration, and a range in words ends at its generous end.
+parse_case hm-in       "1h30m"              4000 STILL-LIVE
+parse_case hm-out      "1 hour 30 minutes"  6000 UNMET
+parse_case hm-zero     "1h 05m"             3800 STILL-LIVE
+parse_case to-in       "90 to 150 minutes"  8000 STILL-LIVE
+parse_case to-out      "90 to 150 minutes"  9600 UNMET
+
+# Refused forms: `0.5h` (decimal) and `1h30m15s` (numbers outside the pair). `grep -oE` would read a clean pair from
+# each (the trailing "5h", the lone "15s"), so a 30-second-old artifact would read STILL-LIVE under that parse.
 parse_case malformed-decimal "0.5h"  30 UNMET
-parse_case malformed-glued   "1h30m" 30 UNMET
+parse_case malformed-glued   "1h30m15s" 10 UNMET
+parse_case malformed-range   "1-2h 30m" 10 UNMET
 
 # Paired positive: the same artifact under a cadence the parser can read is STILL-LIVE, so the rows above failed on the
 # prose, not the clock.
