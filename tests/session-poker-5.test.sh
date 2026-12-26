@@ -599,6 +599,14 @@ expect_eq "YN-17 after a no neither the tick nor an approval's opener asks the p
   "decide:D1 |approval:D1, answered no: drop the row, or put D1 again with new evidence||" "$YN_L|$(rz_asks)"
 rz_put --changed 'a new copy exists'
 expect_eq "YN-18 putting the decision again opens its question" "decide:D1 " "$(rz_asks)"
+# A row the put names, with no approval in its plan cell, is held by the put alone.
+ta_put "$PZ" '| T6 | 4 | build | drop the table | — | 30 | REQ-1 | y.sh | pending |'
+rz_held() { forget_digest "$RZ"; poke "$RZ" tick; printf '%s:%s|' "$(outg -c '^poker: FILL T6')" "$(printf '%s\n' "$OUT" | sed -n 's/^poker: WAIT T6 — //p')"; }
+rz_d2() { poke "$RZ" decisions put D2 'Drop the old table?' T6 "${YN[@]}" --facts none "$@"; }
+rz_d2; YN_L="$(rz_held)"; poke "$RZ" decisions rule D2 --no; YN_L="$YN_L$(rz_held)"
+rz_d2 --changed 'a copy was taken'; poke "$RZ" decisions rule D2 --yes; YN_L="$YN_L$(rz_held)"
+expect_eq "YN-19 a row the put names stays held after a no, and is offered after a yes" \
+  "0:approval:D2|0:approval:D2, answered no: drop the row, or put D2 again with new evidence|1:|" "$YN_L"
 echo yn >> "$PO"; YN_WAS="$(cksum < "$LO")"; poke "$RO" plan-amend; YN_L="$RC|$(outg -c "takes --why '<reason>'")"
 poke "$RO" plan-amend --why '*w*'; YN_L="$YN_L|$RC|$([ "$YN_WAS" = "$(cksum < "$LO")" ] && echo same)"
 expect_eq "YN-11 the change is not asked without a reason, or with a marked one" "2|1|1|same" "$YN_L"

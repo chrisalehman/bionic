@@ -671,9 +671,10 @@ owed_decisions() {  # <plan> -> its run's decisions' rounds, by whose answer eac
   bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { print line_kv("d") "\t" line_kv("verb") }' 2>/dev/null \
     | awk -F'\t' "$OWED_ROUNDS_AWK" | owed_unanswered "$1"
 }
-# A decision whose newest entry is the person's no owes no approval and is asked for none.
+# A decision whose newest entry is the person's no owes no approval, is asked for none, and still holds its put's rows.
 owed_refused() {  # <plan> -> D<n> each
-  bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { n[line_kv("d")] = line_kv("verb") == "ruled" && line_kv("said") == "no" && line_kv("by") != "orchestrator" }
+  bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { v = line_kv("verb"); if (v == "ruled") v = line_kv("said")
+      n[line_kv("d")] = line_kv("by") != "orchestrator" && index(" no ", " " v " ") }
       END { for (d in n) if (n[d]) print d }' 2>/dev/null </dev/null
 }
 # owed_unanswered <plan> -> stdin's rounds, a decision reading open while an open row waits on its approval and none
@@ -690,21 +691,22 @@ owed_unanswered() {
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
 }
 
-# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row an open decision's newest put holds, or any one's; 2 unread. Kept
+# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row the newest put of an open or refused decision holds, or of any; 2 unread. Kept
 # by the scheduler's memo, which asks at each pass.
 owed_held_by() {
   bionic_need units.sh _units_once && bionic_need proof.sh proof_facts_at || return 2
   _units_once "held${2:-}" "$1" "" _owed_held_by_made "$@"
 }
 _owed_held_by_made() {
-  local r d st h IFS=$' \t\n'
+  local r d st h no IFS=$' \t\n'
   proof_facts_at "$1" || return 2
   [ -n "$_PROOF_FACTS_FILE" ] || case "$_PROOF_FACTS_TEXT" in *'|holds='*) ;; *) return 0 ;; esac
   r="$(_proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'!index($0, "|ev=decision|") { next }
     { $0 = line_kv("d") "|" line_kv("verb") "|||||||" line_kv("holds") }'"$OWED_ROUNDS_AWK")" || return 2
   case "$r" in *$'\t'*$'\t'*$'\t'*) ;; *) return 0 ;; esac
+  no=$'\n'"$(owed_refused "$1")"$'\n'
   printf '%s\n' "$r" | owed_unanswered "$1" | while IFS=$'\t' read -r d _ st h; do
-    [ "$st" = open ] || [ -n "${2:-}" ] || continue
+    [ "$st" = open ] || [ -n "${2:-}" ] || case "$no" in *$'\n'"$d"$'\n'*) ;; *) continue ;; esac
     for r in $h; do printf '%s\t%s\n' "$r" "$d"; done; done
 }
 
