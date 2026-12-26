@@ -2490,7 +2490,7 @@ _proof_past_f() {
 
 # _proof_path_walk <tree> <from> <to> -> 0 with _PROOF_WALK a `C<TAB><commit><TAB><prose><TAB><release>` line per
 # first-parent commit past <from>, oldest first; <release> 1 when each path is a release or prose path; 1 when git fails.
-# _PROOF_WALK_HEADS holds a `<commit> <tree> <parent>…` line for each.
+# _PROOF_WALK_HEADS is `<commit> <tree> <parent>…` for each.
 _proof_path_walk() {
   local tree="$1" files f c="" prose=1 rel=1 plist
   _PROOF_WALK=""; _PROOF_WALK_HEADS=""
@@ -2968,7 +2968,7 @@ PROOF_LATER
 #   release      every path is a release or prose path and a check stands for it, at its head or a later one that holds it
 #   ordered      the landing of a row the person ordered (lib/reader.sh `reader_q_ordered`), past a waiver of the question
 #                alone: the person waived the review and ordered the change, so it owes no reading they did not ask for
-#   merge        git's own clean merge of the integration branch (`_facts_merged`): no hand wrote any of it. A review's alone
+#   merge        git's own clean merge of the integration branch, which no hand wrote; a review's alone
 #   owes         anything else, whatever kind its row declared, a fix's landing among them
 # A fix landed past a question's last reading is code that reading never saw, whichever reading or red run it answers,
 # so the question owes one more reading of the range from that head; one reading past the last fix covers them all.
@@ -3001,10 +3001,9 @@ _facts_checked() {
   printf '%s\n' "$l" | git -C "$1" rev-list --ignore-missing --stdin 2>/dev/null
 }
 
-# _facts_merged <plan> <tree> <last head> <commit> -> 0 when <commit> has git's own clean merge of its two parents as its
-# tree, the second a commit of the integration branch, read at origin's copy when there is one. First parents alone are
-# that branch's own: moved to the run's head, it reaches every landing. A git before 2.38 has no such merge, so it owes.
-# `own` is the walk's, read once.
+# _facts_merged <plan> <tree> <last head> <commit> -> 0 when <commit> is git's own clean merge of two parents, the second
+# the integration branch's own, at origin's copy when there is one: by first parents, since a branch moved to the run's
+# head reaches every landing. A git before 2.38 makes no such merge, so it owes. `own` is the walk's, read once.
 _facts_merged() {
   local m ib
   IFS=' ' read -r -a m <<< "${_PROOF_WALK_HEADS#*$'\n'"$4" }"
@@ -3032,8 +3031,8 @@ _facts_basis() {
 
 # _facts_walk <tree> <docs prefix> <last head> <head> [<release heads>] [<ordered landings>] [<plan>] -> one basis line
 # per first-parent commit past <last head>; 0 when none owes; 1 when <last head> is off <head>'s history. An ordered
-# landing is a `<commit><TAB><row>` line, the commit in full as the landing wrote it. <plan> is a review's
-# alone: it covers a clean merge, which the approval and the whole run still owe.
+# landing is a `<commit><TAB><row>` line, the commit in full as the landing wrote it. <plan>, a review's alone, covers a
+# clean merge.
 _facts_walk() {
   local tree="$1" chk="${5:-}" ord="${6:-}" lh hh k c prose rel b rc=0 held="" own=""
   [ -n "$tree" ] || return 1
