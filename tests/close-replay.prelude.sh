@@ -10,6 +10,7 @@ cr_names() {
   awk 'function out() { if (nm != "") print rc "|" nm; nm = ""; rc = "" }
     /^\$ / { out(); t = ""; v = ""
       for (i = 2; i <= NF; i++) {
+        if ($i ~ /\/typed\.sh$/) continue  # the program is the one it plays
         if (t == "") { if ($i ~ /\.sh$/ || $i ~ /(^|\/)gh$/) { t = $i; sub(/.*\//, "", t) }; continue }
         if ($i ~ /^[a-z][a-z-]*$/) v = v " " $i
       }
