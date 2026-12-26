@@ -1059,19 +1059,7 @@ tick_watch_facts() {  # <file>
 }
 
   poker_verb_tick() {
-    SESSION_ID="$(session_id)" || SESSION_ID=""
-    if [ -z "$SESSION_ID" ]; then
-      die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
-      die "A tick answers for ONE session's roster, so without the key there is nothing to read."
-      exit 3
-    fi
-
-    # A session that never invoked /bionic:canonical-sdlc is decided nothing about: one line, exit 0.
-    # [WALL: tests/session-poker.test.sh]
-    if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
-      say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
-      exit 0
-    fi
+    poker_session_engaged "A tick answers for ONE session's roster, so without the key there is nothing to read."
 
     # The walk, before anything is written: the claim below may create a state directory the walk would choose.
     TICK_ROOT_WALK="$(project_root_candidates "$PWD")"
