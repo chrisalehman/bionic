@@ -798,16 +798,19 @@ $(fr_landed T3 "$FX_C" 05)")"
 
 section "§CHECK-FIRST: release documents merged owe the check, not a review (AC-23.2)"
 # fails-when: the judge's act is dropped, or named for a merge that holds code.
-ck() { fx_stuck "$CK_R"; /usr/bin/grep '^poker: FILL T' "$TMPROOT/fx.out"; poke "$RFX" current 8 --check; /usr/bin/grep -c 'owes no reading: run' <<< "$OUT"; }
+ck() { fx_stuck "$CK_R"; /usr/bin/grep '^poker: FILL T' "$TMPROOT/fx.out"; poke "$RFX" current 8 --check; /usr/bin/grep -c 'owes no reading: run' <<< "$OUT"
+  POKE_BOUND=180 poke "$RFX" release-approval --preview; /usr/bin/grep -c 'passed, and owes the release check' <<< "$OUT"; }
 fx_at "$FX_C" fixed; echo 'release-check: x' >> "$RFX/.bionic/config.yaml"; mkdir -p "$RFX/payload/commands"
 CK_R="$(for fx_i in evidence adversarial structure; do fr_proof "$FX_C" ck.md "$fx_i" pass whole 2026-11-02T03:00:00Z; done)"
 fp_commit "$RFX" payload/commands/x.md x >/dev/null
-expect_eq "CK-1 the tick names the check, no review; so does the step's judge" \
+expect_eq "CK-1 the tick names the check, no review; so do the step's judge and the release page" \
   "${FX_G%%|*}|run the release check for evidence adversarial structure
-5" "$(fx_keep ck)"
+5
+3" "$(fx_keep ck)"
 ( cd "$RFX" && echo x > z.sh && git add z.sh && git commit -q --amend --no-edit )
 expect_eq "CK-2 …with one code file in it, the review" "dispatch its confirming read
 poker: FILL T4
+0
 0" "$(fx_keep ck)"
 
 section "§STILL-HELD: a finding the confirming review still holds owes a fix again, given once a diagnosis is recorded (AC-4.2)"

@@ -3115,8 +3115,9 @@ facts_reviews() {
   return "$rc"
 }
 
+# facts_question_covered <facts_state lines> <question> -> 0 when the question owes no reading, so no waiver of it either.
 facts_question_covered() {
-  printf '%s\n' "${1:-}" | awk -F'\t' -v q="${2:-}" '$1 == "review" && $2 == q && $5 != "covered" { f = 1 } END { exit f }'
+  printf '%s\n' "${1:-}" | awk -F'\t' -v q="${2:-}" '$1 == "review" && $2 == q && $5 != "covered" && $7 != "check" { f = 1 } END { exit f }'
 }
 
 facts_review_mark() {

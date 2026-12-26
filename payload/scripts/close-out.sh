@@ -1903,10 +1903,10 @@ co_run_name() {
 }
 
 # co_facts_says <facts_state lines that do not hold> -> what the first holds the merge on, and how many more. A
-# review's piece and whole are one review.
+# review's piece and whole are one review; one the release check settles is said by the check's own line.
 co_facts_says() {
   printf '%s\n' "$1" | awk -F'\t' -v run="$(co_run_name)" '
-    NF == 0 { next }
+    NF == 0 || $7 == "check" { next }
     { st = ""; for (i = 2; i <= NF; i++) if ($i ~ /^(uncovered|owed|failing|absent|unproved)$/) { st = $i; break }
       if ($1 == "review") w = "the " $2 " review"; else if ($1 == "regression") w = "the regression"
       else if ($1 == "check") w = "the release check"; else if ($1 == "debt") w = $2; else w = "a proof the run owes"

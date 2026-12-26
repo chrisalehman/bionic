@@ -2536,7 +2536,7 @@ RR_AGAINST_EOF
             [ "${cwhy:-}" != unconfirmed ] || why="; each finding is fixed or waived, and no reading has passed since" ;;
           covered:pass) why="" ;;
           covered:*) why=", result ${r:-none}, covered at this head" ;;
-          uncovered:pass) why=", passed, and owes one reading of what landed since" ;;
+          uncovered:pass) why=", passed, and owes one reading of what landed since"; [ "${cwhy:-}" != check ] || why=", passed, and owes the release check" ;;
           uncovered:*) why=", not covered at this head" ;;
           absent:*) why=", a review still owed at this head" ;;
           :pass) why="" ;;
