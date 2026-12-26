@@ -2490,7 +2490,7 @@ _proof_past_f() {
 
 # _proof_path_walk <tree> <from> <to> -> 0 with _PROOF_WALK a `C<TAB><commit><TAB><prose><TAB><release>` line per
 # first-parent commit past <from>, oldest first; <release> 1 when each path is a release or prose path; 1 when git fails.
-# _PROOF_WALK_HEADS is `<commit> <tree> <parent>…` for each.
+# _PROOF_WALK_HEADS: `<commit> <tree> <parent>…` for each.
 _proof_path_walk() {
   local tree="$1" files f c="" prose=1 rel=1 plist
   _PROOF_WALK=""; _PROOF_WALK_HEADS=""
@@ -2968,7 +2968,7 @@ PROOF_LATER
 #   release      every path is a release or prose path and a check stands for it, at its head or a later one that holds it
 #   ordered      the landing of a row the person ordered (lib/reader.sh `reader_q_ordered`), past a waiver of the question
 #                alone: the person waived the review and ordered the change, so it owes no reading they did not ask for
-#   merge        git's own clean merge of the integration branch, which no hand wrote; a review's alone
+#   merge        a clean merge of the integration branch, which no hand wrote: for a review alone
 #   owes         anything else, whatever kind its row declared, a fix's landing among them
 # A fix landed past a question's last reading is code that reading never saw, whichever reading or red run it answers,
 # so the question owes one more reading of the range from that head; one reading past the last fix covers them all.
@@ -3001,9 +3001,8 @@ _facts_checked() {
   printf '%s\n' "$l" | git -C "$1" rev-list --ignore-missing --stdin 2>/dev/null
 }
 
-# _facts_merged <plan> <tree> <last head> <commit> -> 0 when <commit> is git's own clean merge of two parents, the second
-# the integration branch's own, at origin's copy when there is one: by first parents, since a branch moved to the run's
-# head reaches every landing. A git before 2.38 makes no such merge, so it owes. The questions of one head share a read.
+# _facts_merged <plan> <tree> <last head> <commit> -> 0 when it is git's own clean merge (git 2.38 on) of a commit the
+# integration branch holds by first parents: moved to the run's head, that branch reaches every landing.
 _FACTS_OWN=""
 _facts_merged() {
   local m ib
