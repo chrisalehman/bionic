@@ -2678,8 +2678,8 @@ proof_debts_open() {
 #
 #     covered                  the fact holds at <head>
 #     uncovered<TAB><a>..<b>   code landed past <a>, the last head the fact reached, to <b> = <head>; the
-#                              regression adds a tab and the reason, a review a tab and `check` when a passing
-#                              release check at <b> would cover it, so it owes that and no reading
+#                              regression adds a tab and the reason, a review `check` when only the
+#                              release check is owed
 #     owed<TAB><suites>        the regression only: a red of its whole run, which only a later whole run closes
 #     unproved<TAB><state><TAB><exit>
 #                              the regression only: uncovered, or from Step 7 on covered, with no green pass and no
@@ -3099,8 +3099,8 @@ facts_cover() {
 }
 
 # facts_reviews <plan> <head> -> `<question><TAB><role><TAB><state><TAB>-` per dealt question, its state `failing`,
-# `absent`, `uncovered` or `covered`, then a tab and the judge's reason when each line in that state gives it:
-# `unconfirmed` or `check`. The fourth field is held at `-` for the readers that take the reason fifth.
+# `absent`, `uncovered` or `covered`, then a tab and the reason each line in that state gives, if any. The fourth field
+# is held at `-` for the readers that take the reason fifth.
 facts_reviews() {
   local out rc
   out="$(facts_state "${1:-}" "${2:-}")"; rc=$?
@@ -3115,7 +3115,7 @@ facts_reviews() {
   return "$rc"
 }
 
-# facts_question_covered <facts_state lines> <question> -> 0 when the question owes no reading, so no waiver of it either.
+# 0 when the question owes no reading.
 facts_question_covered() {
   printf '%s\n' "${1:-}" | awk -F'\t' -v q="${2:-}" '$1 == "review" && $2 == q && $5 != "covered" && $7 != "check" { f = 1 } END { exit f }'
 }
@@ -3128,8 +3128,7 @@ facts_review_mark() {
   esac
 }
 
-# proof_door_cover <tree> <from> <candidate> [<ordered landings>] -> `release`, `prose` or `owes`, a tab, the paths outside
-# the release set: the cover once a check passes at <candidate>.
+# proof_door_cover <tree> <from> <candidate> [<ordered>] -> `release`, `prose` or `owes`, a tab, the paths outside the release set.
 proof_door_cover() {
   local tree="${1:-}" from="${2:-}" c b f out=""
   c="$(git -C "$tree" rev-parse --verify -q "${3:-}^{commit}" 2>/dev/null)" || return 1
