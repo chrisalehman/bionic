@@ -786,9 +786,13 @@ DP_PF
 if [ -z "$C_DELIVERABLE" ] && [ -z "$C_WAIVER" ]; then
   dispatch_finding no-deliverable
 fi
+# A line that is there and unread is quoted, never called absent.
 if bionic_need observe.sh parse_seconds && ! parse_seconds "$C_DURATION" >/dev/null; then
-  dispatch_finding duration "${C_DURATION:-absent}"
+  _un_re=$'\nduration_unread=([^\n]*)'; [[ $'\n'"$DP_CONTRACT" =~ $_un_re ]]
+  dispatch_finding duration "${C_DURATION:-${BASH_REMATCH[1]-}}"
 fi
+_un_re=$'\nfiles_unread=([^\n]*)'
+[[ $'\n'"$DP_CONTRACT" =~ $_un_re ]] && dispatch_finding files-unread "${BASH_REMATCH[1]}"
 
 
 # == THE ROW: refused when Row: names no plan row or contradicts the name's row.
