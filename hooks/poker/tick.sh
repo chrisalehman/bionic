@@ -292,8 +292,8 @@ tick_release_early() {  # <units_rows output> -> always 0; says the early line w
   return 0
 }
 
-# What each criterion only the person approves still owes, from step 5, which proves them: a NOTE, so an unchanged tick
-# prints it too, told once as worded.
+# What each criterion only the person approves still owes, from step 5, which proves them: a NOTE, which an unchanged
+# tick prints too, told once.
 tick_person_owes() {
   local ac owes k
   [ -n "$TICK_MARKS" ] && [ "${SCHED_STEP%[ab]}" -ge 5 ] 2>/dev/null || return 0

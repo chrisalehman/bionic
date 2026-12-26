@@ -1759,7 +1759,7 @@ BRF_EOF
         [ -n "$ac" ] || continue
         ruled=1; case $'\n'"$unruled"$'\n' in *$'\n'"row:$ac"$'\n'*) ruled=0 ;; esac
         person=-; ! matrix_row_awaits "$tier" "$status" "$aud" "$conf" "$waiver" || person=awaits
-        owes="$(matrix_row_person_owes "$tier" "$status" "$aud" "$conf" "$waiver")" || owes=""
+        owes="$(matrix_row_person_owes "$tier" "$status" "$aud" "$conf" "$waiver")"
         _matrix_owing "$PLAN" "$ac"; owe="$_MO_STEP"
         ! matrix_row_deferred "$PLAN" "$owe" "$2" "$status" "$_MO_OPEN" || ruled="owed:$owe"
         aud="$(placeholder_cell "$aud")"

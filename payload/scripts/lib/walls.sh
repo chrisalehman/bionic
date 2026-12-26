@@ -1058,11 +1058,11 @@ matrix_row_person_owes() {
   o="$o$p"; [ -n "$o" ] && printf '%s' "${o#, }"
 }
 
-# matrix_person_owes <plan> -> `<AC> TAB <what it owes>` per such criterion, once every other one the release owes is
-# settled · 2 facts unread. The criteria are parsed once, and a plan that types none so is read no further.
+# matrix_person_owes <plan> -> `<AC> TAB <what it owes>` per such criterion, once every other the release owes is settled
+# · 2 facts unread. The criteria are parsed once; a plan with none of the kind is read no further.
 matrix_person_owes() (
-  crit="$(plan_read_criteria "$1" 2>/dev/null)"; [[ "$crit" =~ test-type=[[:blank:]]*([Hh][Uu][Mm][Aa][Nn]|[Tt]4) ]] || return 0
-  plan_read_criteria() { printf '%s\n' "$crit"; }
+  c="$(plan_read_criteria "$1" 2>/dev/null)"; [[ "$c" =~ test-type=([Hh][Uu][Mm][Aa][Nn]|[Tt]4) ]] || return 0
+  plan_read_criteria() { printf '%s\n' "$c"; }
   RIGOR="$(plan_frontmatter_get "$1" rigor)"; out=""
   matrix_load "$1" || return 2
   while IFS=$'\037' read -r ac tier status ev aud conf waiver; do
