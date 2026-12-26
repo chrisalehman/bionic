@@ -625,7 +625,7 @@ expect_eq "…and a newer whole run at a commit off their history leaves both pr
 expect_eq "a release commit with the check suite and a promoted ADR, a check and its readers green at it: release" "$(printf 'cover %s release\nrc=0' "$RH")" "$(cover)"
 sed -i.b "s/^base-sha: .*/base-sha: $RB/" "$RP"
 for q in evidence adversarial structure; do fr_proof "$RB" r.md "$q" pass whole 2026-10-20T00:00:01Z; done >> "$(run_log "$RP")"; seal_fixture "$RP" "$(run_log "$RP")"
-expect_eq "…so each question read before it is covered (AC-23.1)" "covered" \
+expect_eq "…so no review is owed (AC-23.1)" "covered" \
   "$(bash -c '. "$1" && facts_reviews "$2" "$3"' _ "$PROOF_LIB" "$RP" "$RH" 2>/dev/null | cut -f3 | sort -u)"
 
 section "§WALK — the regression walk excuses a release commit whose check passed, as the judge's cover reads it"
@@ -1204,15 +1204,15 @@ expect_eq "RF-3 precondition: a confirming read at F2 failed with a finding of i
 expect_eq "RF-3 …and R1 waits: the newest reading's finding has no fix, whatever the whole line reads (RF-1 offered it by the same query)" \
   "|live:head:adversarial: the judge (facts_state) reads adversarial failing at ${RF_G:0:12}" \
   "$(rf_sched ready)|$(rf_sched waiting)"
-# fails-when: release documents past an ordered landing start a review, or refuse a release as unread.
+# fails-when: release documents past an ordered landing owe a read.
 rf_docs() { printf '%s|%s|%s' "$(rf_sched ready)" "$(rf_lines)" "$(bash -c '. "$1/proof.sh"; proof_unproven "$2" "$3" "$4"' _ "${LIB%/*}" "$RF_P" "$RF" "$RF_K" | grep -c unread)"; }
 { fr_landed F2 "$RF_G" 07; printf 'run/v1|ev=%s|at=2026-11-02T00:08:00Z\n' "waiver|question=adversarial|head=$RF_F2|by=f" 'instruct|act=given|id=I1|said=x' \
   'instruct|act=disposed|id=I1|to=mechanism|ref=F2'; } >> "$(run_log "$RF_P")"
 sed -i.b 's/^rigor: .*/&\
 regression: no/' "$RF_P"; seal_fixture "$RF_P" "$(run_log "$RF_P")"; RF_K="$(rf_commit payload/commands/x.md x)"
-expect_eq "RF-4 release documents, no check declared: the read is offered" "R1|piece uncovered ,whole uncovered |1" "$(rf_docs)"
+expect_eq "RF-4 release documents, no check declared: a read" "R1|piece uncovered ,whole uncovered |1" "$(rf_docs)"
 echo 'release-check: x' > "$RF/.bionic/config.yaml"
-expect_eq "RF-5 …one declared: it alone is owed" "|piece uncovered check,whole uncovered check|0" "$(rf_docs)"
+expect_eq "RF-5 …one declared: the check" "|piece uncovered check,whole uncovered check|0" "$(rf_docs)"
 
 section "§HELD — inside a held command the table's answer and the status pass are kept for the command, keyed by what they read"
 # fails-when: a read inside a held command is not served the command's one read (the count grows), or a plan edited or a
