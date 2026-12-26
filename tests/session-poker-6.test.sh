@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §TYPED-ANSWER, §BRIEF-PINS,
-# §AMEND-NARROW, §REVIEW-FILES, §RED-ROUTE, §RULED. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
+# §AMEND-NARROW, §REVIEW-FILES, §RED-ROUTE, §RULED, §REFRAME. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
 
 set -uo pipefail
 
@@ -1015,8 +1015,8 @@ OWED_ROOT="$R59W" OWED_PLAN="$P59W" OWED_SID="$SID" bash -c '. "$1/roots.sh" && 
 hd_tick() { s60_tick; printf '%s|%s|%s' "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: STUCK structure .*confirming read')" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: FILL T')" "$(printf '%s\n' "$OUT" | sed -n 's/^poker: WAIT \(T[89]\) — /\1 /p')"; }
 hd_start() { poke "$R59W" start "$@"; printf '%s|%s' "$RC" "$(printf '%s\n' "$OUT" | sed -n 's/.*row \(T[0-9]*\) waits on \(.*\); start it once.*/\1 \2/p')"; }
 hd_wall() {  # <row> <role> -> the approval the wall says the row waits for
-  ( cd "$R59W" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 <<< \
-    "$(jq -nc --arg c "$R59W" --arg s "$SID" --arg r "$1" --arg t "bionic:$2" '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Agent",tool_input:{description:$r,prompt:("do it\nRow: "+$r),subagent_type:$t,name:("w-"+$r)}}')" ) \
+  ( cd "${HD_R:-$R59W}" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 <<< \
+    "$(jq -nc --arg c "${HD_R:-$R59W}" --arg s "$SID" --arg r "$1" --arg t "bionic:$2" '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Agent",tool_input:{description:$r,prompt:("do it\nRow: "+$r),subagent_type:$t,name:("w-"+$r)}}')" ) \
     > "$TMPROOT/hd.wall"; [ -s "$TMPROOT/hd.wall" ] || echo silent
   sed -n 's/.*row \(T[0-9]*\) waits for \(approval:D[0-9]*\).*/\1 \2/p' "$TMPROOT/hd.wall" | head -1
 }
@@ -1045,9 +1045,9 @@ section "§RULED: a decision the person ruled frees the task that waits on its a
 # RU-5); the person cannot answer over an own ruling by both commands (RU-6); a decision put again leaves its approval
 # standing (RU-7); a ruling with no approval beside it is asked at each pass, or said by nobody (RU-9); an early yes is taken for a decision, which it never answers (RU-8).
 ru_row() { printf '| %s | 4 | build | %s. It builds. | implementor | approval:%s | 30 | REQ-x | lib/%s.sh | pending | — |\n' "$1" "the build $1" "$2" "$1"; }
-ru_world() {  # <repo name> -> RU, RU_P, RU_L: T1 waits on D1 and T2 on D2, each put with two options
+ru_world() {  # <repo name> [<row>…] -> RU, RU_P, RU_L: T1 waits on D1 and T2 on D2, each put with two options
   RU="$(make_repo "$1")"; git -C "$RU" commit -q --allow-empty -m i; git -C "$RU" checkout -q -b wave/01-fixture; new_roster "$RU"
-  RU_P="$(s47_plan "$RU" 8 "$(ru_row T1 D1)" "$(ru_row T2 D2)")"; RU_L="$(run_log "$RU_P")"
+  RU_P="$(s47_plan "$RU" 8 "$(ru_row T1 D1)" "$(ru_row T2 D2)" "${@:2}")"; RU_L="$(run_log "$RU_P")"
   sed 's|^governing-skill: .*|&\nworking-branch: wave/01-fixture|' "$RU_P" > "$RU_P.t"; mv "$RU_P.t" "$RU_P"; seal_fixture "$RU_P" "$RU_L"
   printf '\n## %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' T1 T2 | plan_fixture_add "$RU_P"; seal_fixture "$RU_P" "$RU_L"
   bound_marker "$RU" "$SID" "$RU_P" >/dev/null 2>&1
@@ -1100,6 +1100,40 @@ expect_eq "RU-9 a ruling logged with no approval holds T1, asked again once in t
 poke "$RU" standing give approval:D2
 expect_eq "RU-8 an early yes for a decision is refused (exit 1), as a decision is answered on an option" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'approval:D2 reaches a decision')"
+
+section "§REFRAME: a question the person rejects as framed keeps their words, takes no answer, frees no task and comes back only in new words"
+# fails-when: a script rejects it (RE-1); an answer or the words rule it (RE-3, RE-5); a task it holds starts (RE-2, RE-5); it
+# is asked again (RE-4) or its sentence taken (RE-6); the new round takes no answer (RE-7); a settled one is rejected (RE-8).
+re_n() { /usr/bin/grep -c "$1" "$RU_L" || :; }
+ru_world reframe "| T3 | 4 | build | the build T3. It builds. | implementor | — | 30 | REQ-x | lib/T3.sh | pending | — |"
+RE_0="$(ru_ready)"; poke "$RU" decisions put D3 'the shade it takes' T3 "${PUT_PARTS[@]}"
+expect_eq "RE-0 precondition: T3 is ready until D3 holds it" "T3|" "$RE_0|$(ru_ready)"
+( cd "$RU" && CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" decisions rule D1 --reframe 'mine' ) >/dev/null 2>&1
+expect_eq "RE-1 a script's is refused (exit 1)" "1|0" "$?|$(re_n '|verb=withdrawn|')"
+poke "$RU" decisions rule D1 --reframe 'it asks the "wrong" thing'
+expect_eq "RE-2 AC-17.1 the person's (exit 0) keeps their words and name, closes the question and approves nothing: T1 waits" \
+  "0|1|0|0|" "$RC|$(re_n "|d=D1|verb=withdrawn|said=it asks the 'wrong' thing|by=$GIT_AUTHOR_NAME|")|$(ru_owes D1)|$(re_n '|ev=approval|key=D')|$(ru_ready)"
+poke "$RU" decisions rule D1 --option 1; RE_3="$RC"; poke "$RU" approve D1 --option 1
+expect_eq "RE-3 AC-17.1 both commands refuse an answer to it (exit 1), saying why, and T1 waits" \
+  "1|1|1|0|0|" "$RE_3|$RC|$(/usr/bin/grep -c 'rejected as framed.*in new words' <<< "$OUT")|$(re_n '|verb=ruled|')|$(re_n '|ev=approval|key=D')|$(ru_ready)"
+ru_pass; forget_digest "$RU"; poke "$RU" tick; RE_4="$(/usr/bin/grep -c 'T1 — approval:D1, rejected as framed: put D1 again in new words' <<< "$OUT")"
+OWED_ROOT="$RU" OWED_SID="$SID" OWED_PLAN="$RU_P" bash -c '. "$1/owed.sh" && owed_open --answers approved approve:D1 "approval: D1" x' _ "$HD_LIB" >/dev/null 2>&1
+RE_4="$RE_4|$(ru_opened D1)|$(ru_owes D1)"; HD_R="$RU"; hd_wall T1 implementor >/dev/null
+RE_4="$RE_4|$(/usr/bin/grep -cm1 'rejected as framed (put D1 again in new words)' "$TMPROOT/hd.wall")|$(/usr/bin/grep -c 'approve verb' "$TMPROOT/hd.wall")"; poke "$RU" decisions open
+expect_eq "RE-4 nothing asks it again; tick, wall, list say why it waits" "1|1|0|1|0|1" \
+  "$RE_4|$(/usr/bin/grep -c '^D1 .*in new words' <<< "$OUT")"
+poke "$RU" decisions rule D3 --reframe 2
+expect_eq "RE-5 words that read as an option rule nothing, and T3, held by the put alone, waits" "0|0|" \
+  "$RC|$(re_n '|verb=ruled|')|$(ru_ready)"
+RE_6=""; for d in D1 next; do poke "$RU" decisions put "$d" ' The WORD it  says' T1 "${PUT_AGAIN[@]}"; RE_6="$RE_6$RC|"; done; poke "$RU" decisions put D1 again
+expect_eq "RE-6 AC-17.2 its sentence is refused (exit 1) respaced, under another number and by again" "1|1|1|3" "$RE_6$RC|$(re_n '|verb=put|')"
+poke "$RU" decisions put D1 'the sound it makes' T1 "${PUT_AGAIN[@]}"; RE_7="$RC|$(/usr/bin/grep -c '^put: D1 · round 2 ' <<< "$OUT")|$(ru_ready)"
+poke "$RU" decisions rule D1 --option 1
+expect_eq "RE-7 AC-17.2 a new one opens round 2 (exit 0), and its answer frees T1" "0|1||0|T1" "$RE_7|$RC|$(ru_ready)"
+RE_8=""; for d in D1 D3 D9; do poke "$RU" decisions rule "$d" --reframe 'no'; RE_8="$RE_8$RC|"; done
+expect_eq "RE-8 one ruled, rejected or never put is refused (exit 1)" "1|1|1|2" "$RE_8$(re_n '|verb=withdrawn|')"
+poke "$RU" decisions rule D2 --own 'the darker one' --cause 'two were open' --belongs 'the greeting' --adds 0; poke "$RU" decisions rule D2 --reframe 'neither'
+expect_eq "RE-9 one the orchestrator ruled is still the person's to reject (exit 0), and T2 waits" "0|0|T1" "$RC|$(ru_owes D2)|$(ru_ready)"
 
 section "§FREE: an approval, a ruling, an order and a finding's move each take their choice as arguments, with no conversation to read, write one event and print a way back that puts the state back as printed"
 # fails-when: a free verb refuses, or picks its answer, for want of a message; it prints no way back, or prose; the
