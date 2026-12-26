@@ -1,11 +1,11 @@
 #!/bin/bash
 # payload/scripts/lib/fold.sh — one composition rule for a multi-check event:
-#   any block is a block · all reasons print · blocks before advisories
+#   any block is a block · all reasons print
 # bionic_fold runs each named function in the caller's shell, in order, with the event as argument, naming it in
 # BIONIC_DUTY (bionic_fold as it renders) for a late handler.
 # A folded function stages its words, returns its verdict, and never calls `exit`:
 #   fold_block <mode> <verb> <fact> <fix> <detail>   then return 2
-#   fold_advise <text>                               then return 1
+#   fold_context <text>                              then return 1
 #   fold_ask <words>                                 then return 3
 #   (stage nothing)                                  then return 0
 # Text staged under a 0 is discarded. One blocker renders through `refuse` as it would alone.
@@ -22,15 +22,6 @@ fold_block() {
   _BF_PEND_FACT="${3:-}"
   _BF_PEND_FIX="${4:-}"
   _BF_PEND_DETAIL="${5:-}"
-}
-
-fold_advise() {
-  if [ -z "${_BF_PEND_ADVICE:-}" ]; then
-    _BF_PEND_ADVICE="${1:-}"
-  else
-    _BF_PEND_ADVICE="$_BF_PEND_ADVICE
-${1:-}"
-  fi
 }
 
 # fold_context <text>: stage a model-facing advisory; all of them ride one JSON object.
@@ -56,7 +47,7 @@ fold_update_input() {
 
 _fold_clear_pending() {
   _BF_PEND_MODE=""; _BF_PEND_VERB=""; _BF_PEND_FACT=""
-  _BF_PEND_FIX=""; _BF_PEND_DETAIL=""; _BF_PEND_ADVICE=""; _BF_PEND_CONTEXT=""
+  _BF_PEND_FIX=""; _BF_PEND_DETAIL=""; _BF_PEND_CONTEXT=""
   _BF_PEND_UPDATED_INPUT=""; _BF_PEND_ASK=""
 }
 
@@ -94,7 +85,6 @@ bionic_fold() {
   BIONIC_FOLD_FACT=""
   BIONIC_FOLD_FIX=""
   BIONIC_FOLD_DETAIL=""
-  BIONIC_FOLD_ADVICE=""
   BIONIC_FOLD_CONTEXT=""
   BIONIC_FOLD_UPDATED_INPUT=""
   BIONIC_FOLD_LINES=""
@@ -127,14 +117,6 @@ bionic_fold() {
     esac
 
     if [ "$_rc" -ge 1 ] && [ "$_rc" -le 3 ]; then
-      if [ -n "${_BF_PEND_ADVICE:-}" ]; then
-        if [ -z "$BIONIC_FOLD_ADVICE" ]; then
-          BIONIC_FOLD_ADVICE="$_BF_PEND_ADVICE"
-        else
-          BIONIC_FOLD_ADVICE="$BIONIC_FOLD_ADVICE
-$_BF_PEND_ADVICE"
-        fi
-      fi
       if [ -n "${_BF_PEND_CONTEXT:-}" ]; then
         if [ -z "$BIONIC_FOLD_CONTEXT" ]; then
           BIONIC_FOLD_CONTEXT="$_BF_PEND_CONTEXT"
@@ -168,15 +150,9 @@ $_BF_PEND_CONTEXT"
       BIONIC_FOLD_ASKED=1
     elif [ -n "$BIONIC_FOLD_CONTEXT" ] || [ -n "$BIONIC_FOLD_UPDATED_INPUT" ]; then
       _out=$(_fold_emit_context "$_event" "$BIONIC_FOLD_CONTEXT" "$BIONIC_FOLD_UPDATED_INPUT")
-      if [ -n "$_out" ]; then
-        :
-      else
-        BIONIC_FOLD_ADVICE="${BIONIC_FOLD_ADVICE}${BIONIC_FOLD_ADVICE:+
-}$BIONIC_FOLD_CONTEXT"
-      fi
+      [ -n "$_out" ] || [ -z "$BIONIC_FOLD_CONTEXT" ] || printf '%s\n' "$BIONIC_FOLD_CONTEXT" >&2
     fi
     [ -n "$_out" ] && printf '%s\n' "$_out"
-    [ -n "$BIONIC_FOLD_ADVICE" ] && printf '%s\n' "$BIONIC_FOLD_ADVICE" >&2
     return 0
   fi
 
@@ -250,10 +226,8 @@ $_m}"
     if [ -n "$_ctx" ]; then
       printf '%s\n' "$_ctx"
     else
-      BIONIC_FOLD_ADVICE="${BIONIC_FOLD_ADVICE}${BIONIC_FOLD_ADVICE:+
-}$BIONIC_FOLD_CONTEXT"
+      printf '%s\n' "$BIONIC_FOLD_CONTEXT" >&2
     fi
   fi
-  [ -n "$BIONIC_FOLD_ADVICE" ] && printf '%s\n' "$BIONIC_FOLD_ADVICE" >&2
   return "$_rrc"
 }

@@ -633,7 +633,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
 #   step: n=<0-9> name=<name> state=<done|running|pending> tasks=<k>
 #   task: id=<Tn> step=<n> state=<done|running|held|failed|pending> desc=<title> note=<few words or ->
 #   clock.* · work.* · stops.* · pace.* · close.* · tests.* · reviews · findings.open · turn-ends.unchecked · waste.*   (`sitrep_sheet`)
-#   run.so-far: … · goal: name= status= measure= [for=] · ask: key= holds= title= raised= blocks= waits=, then ask-closes: key= command= · review: …
+#   run.so-far: … · own: id= title= cause= adds=<minutes> · goal: name= status= measure= [for=] · ask: key= holds= title= raised= blocks= waits=, then ask-closes: key= command= · review: …
 # A list line's fields keep their order, a value running to the next ` <name>=`. A measured line is `<key>: <value> —
 # <what it measures> · unit: <unit> · source: <source>`, the close's `basis:` in place of its source. `--line` prints
 # the Patrol's status from the same facts. Tasks: done by landing time, in flight by place on the line, the rest in
@@ -1460,7 +1460,7 @@ SITREP_SIT
   [ -z "$appr_at" ] || [ "${SG_K_CHAIN%%:*}" != unknown ] || SG_LINE_CLOSE="$SG_K_CHAIN"
   SG_P_TIME="$SG_C_SHARE"; SG_P_WORK="$SG_W_SHARE"
   [ "$mode" = sheet ] || return 0
-  SG_SO_FAR="$(sitrep_so_far "$plan" "$growth")"
+  SG_SO_FAR="$(sitrep_so_far "$plan" "$growth" "$rows")"
 
   # ---- correctness and waste
   local k rv q sc res at ev nf passed=0 failed=0 neither=0 running=0 jhead jv jrc open idle_min rg rr rn rd rk g m st t md rdg fr u sn sg sr nsu cr
@@ -1611,12 +1611,17 @@ $SG_ASKS
 SITREP_SHEET_ASKS
 }
 
-# sitrep_so_far <plan> [<units_growth output>|--no-rows] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the
-# own tasks.
+# sitrep_so_far <plan> [<units_growth output>|--no-rows] [<units_rows output>] -> `run.so-far: <n> acts taken by hand ·
+# <m> open asks`, then the own tasks' ids, and one `own:` line each, its title off SG_TASKS.
 sitrep_so_far() {
   local h a o="" l n=0
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2
-  case "${2:-}" in ''|--no-rows) ;; *) o="$(printf '%s\n' "$2" | awk -F'\t' '$4 == "own" { l = l (c++ ? ", " : "") $1 } END { if (c) printf "%d\t%s", c, l }')" ;; esac
+  case "${2:-}" in ''|--no-rows) ;; *) o="$(printf '%s\n' "$SG_TASKS" "${3:-}" "$2" | awk -F'\t' "$_PLAN_MINUTES_AWK"'
+      /^task: id=/ { split($0, w, " "); d = $0; sub(/^.* desc=/, "", d); sub(/ note=.*/, "", d); t[substr(w[2], 4)] = d; next }
+      NF >= 10 { m[$1] = size_minutes($7); next }
+      $4 == "own" { v = $3; sub(/ · .*/, "", v); l = l (c++ ? ", " : "") $1
+        s = s "\nown: id=" $1 " title=" t[$1] " cause=" (v == "" ? "none recorded" : v) " adds=" m[$1] }
+      END { if (c) printf "%d\t%s%s", c, l, s }')" ;; esac
   h="$(printf '%s\n' "$h" | awk -F'|' "$_READER_AWK"'NF && !(ev() == "hand" && line_kv("what") ~ '"$READER_LATE"') { n++ }
     END { print n + 0 }')"
   while IFS= read -r l; do [ -z "$l" ] || n=$((n + 1)); done <<< "$a"; a="$n"
