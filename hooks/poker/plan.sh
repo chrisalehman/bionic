@@ -1741,10 +1741,9 @@ BRF_EOF
     printf '%s' "$v"
   }
 
-  # rr_rows <plan> <current> -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<awaits|->\037<owes>`
+  # rr_rows <plan> <current> -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<awaits|->\037<matrix_row_person_owes>`
   # per criterion, in the reader's order. Unruled where the gate settles `row:<AC>`; an early page holds no settle, so
-  # there as walls.sh rules it at Step 8. Deferred at <current>: `owed:<step>`. <owes>: walls.sh `matrix_row_person_owes`.
-  # Exit 2 when the facts cannot be read.
+  # there as walls.sh rules it at Step 8. Deferred at <current>: `owed:<step>`. Exit 2 when the facts cannot be read.
   rr_rows() {
     [ -f "$BIONIC_LIB/walls.sh" ] || return 2
     ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_row_awaits >/dev/null 2>&1 \
