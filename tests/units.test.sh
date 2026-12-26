@@ -686,8 +686,8 @@ expect_eq "NC-2 the same past the count with the orchestrator raising and no rea
 NC_R="$(db_repo nc-own)"
 db_plan "$NC_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)" 'fix-cap-raiser: person' >/dev/null
 db_poke "$DB_POKER" "$NC_R" T6 a.sh own
-expect_eq "NC-3 a row on the orchestrator's own call past fix-cap: 1 registers (exit 0), its own line naming no count" \
-  "0|1|1|0" "$DB_RC|$(nc_born "$NC_R" T6)|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c "for the person: own task T6")|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'counted')"
+expect_eq "NC-3 a row on the orchestrator's own call past fix-cap: 1 registers (exit 0), and no line of the verb is for the person" \
+  "0|1|1|0" "$DB_RC|$(nc_born "$NC_R" T6)|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c "T6 is born")|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'for the person')"
 NC_OUT="$(cd "$NC_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
   BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DB_POKER" approve raise fix-cap --to 3 --adds 0 2>&1)"; NC_RC=$?
 expect_eq "NC-4 approve raise fix-cap is the usage error (exit 2): the allowances it names hold size-room and no fix-cap, and no raise is written" \
@@ -713,16 +713,14 @@ expect_eq "NC-6 the write of a plan stating fix-cap: lots is admitted (exit 0), 
 
 section "§OWN — a row born on the orchestrator's own call is taken inside the plan's files before the release approval, and refused outside either"
 # The plan's files are the Files cells of its other rows; the cell carries ` · born: own` as an edit writes it.
-# fails-when: an own-call row naming a file no other row names, or one after the release approval, is taken; one inside
-# both is refused, or its born event does not say who made it; its birth prints no line for the person naming the task,
-# its cause and its minutes, or the outside-files refusal names no plan-amend; its landing inside the approved overrun
-# rule is refused, or the room moves with an edit of the plan after its approval.
+# fails-when: an own-call row naming a file no other row names, or one after the release approval, is taken; one
+# inside both is refused, or its born event does not say who made it; its birth prints a line for the person, or the
+# outside-files refusal names no plan-amend; its landing inside the approved overrun rule is refused, or the room
+# moves with an edit of the plan after its approval.
 OW_R="$(db_repo own-in)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
-expect_eq "OWN-1 inside the plan's files, task-add --born own takes the row (exit 0) and names no count" \
-  "0|yes|" "$DB_RC|$(own_has "$DB_OUT" " · adds 30 minutes")|$(own_has "$DB_OUT" "counted")"
-expect_eq "OWN-1f AC-7.1 …in one line for the person: the task, its cause and the minutes it adds, from the call's own fields" "1" \
-  "$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c "^poker: task-add — for the person: own task T6, Fix T6 · cause: the defect · adds 30 minutes$")"
+expect_eq "OWN-1 inside the plan's files, task-add --born own takes the row (exit 0) and prints no line for the person" \
+  "0|yes|" "$DB_RC|$(own_has "$DB_OUT" "T6 is born")|$(own_has "$DB_OUT" "for the person")"
 expect_regex "OWN-1b …its one born event says it was the orchestrator's call" '\|reason=own\|.*by=orchestrator\|' "$(own_ev "$OW_R" T6)"
 expect_contains "OWN-1d AC-35.1 …and its own call carries the row's size as the minutes it adds" "|belongs=lib|adds=30|opinion=o" \
   "$(/usr/bin/grep -h '|ev=ruling|.*|row=T6|' "$(db_log "$OW_R")" 2>/dev/null || true)"

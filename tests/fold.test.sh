@@ -1,10 +1,10 @@
 #!/bin/bash
 # tests/fold.test.sh — payload/scripts/lib/fold.sh: `bionic_fold <event> <fn>...` runs every named function in order,
-# in the CURRENT shell (a subshell would hide state and make `exit` look like `return`), with no short-circuit:
-# any block is a block, all reasons print, blocks before advisories. Every function is a stub; the event is opaque.
-# A folded function stages its verdict and returns the code: `fold_block <mode> <verb> <fact> <fix> <detail>` + 2,
-# `fold_advise <text>` + 1, nothing + 0. `bionic_fold` returns the status the chosen channel exits with (the Stop
-# `block` channel is 0, not a fixed 2).
+# in the CURRENT shell (a subshell would hide state and make `exit` look like `return`), with no short-circuit: any
+# block is a block, all reasons print. Every function is a stub; the event is opaque. A folded function stages its
+# verdict and returns the code: `fold_block <mode> <verb> <fact> <fix> <detail>` + 2, `fold_context <text>` + 1,
+# nothing + 0. `bionic_fold` returns the status the chosen channel exits with (the Stop `block` channel is 0, not a
+# fixed 2).
 
 set -uo pipefail
 
@@ -98,16 +98,6 @@ LONG-14"
   return 2
 }'
 
-STUB_ADVISE='adviseA() {
-  fold_advise "ADVISORY-ONE from a function with no refusal"
-  return 1
-}'
-
-STUB_ADVISE_B='adviseB() {
-  fold_advise "ADVISORY-TWO from a second function"
-  return 1
-}'
-
 stub_witness() {  # <file> <name> <return code>
   printf 'w_%s() { printf %s%s%s >> "%s"; return %s; }\n' \
     "$2" "'" "$2 " "'" "$1" "$3"
@@ -121,17 +111,6 @@ drive "$STUB_QUIET" Stop q1 q2 q3
 expect_status "1a: three quiet functions exit 0" "0" "$FOLD_RC"
 expect_empty "1b: …with nothing on stdout" "$FOLD_OUT"
 expect_empty "1c: …and nothing on stderr" "$FOLD_ERR"
-
-section "3: blocks before advisories"
-
-drive "$STUB_ADVISE
-$STUB_BLOCK_A" Stop adviseA blockA
-expect_contains "3a: the block's reason is rendered" "REASON-ALPHA" "$(reason_of)"
-expect_contains "3b: the advisory reaches the stream too — it is not dropped" \
-  "ADVISORY-ONE" "$FOLD_ERR"
-expect_true "3c: the refusal line precedes the advisory on the user stream" \
-  test "$(awk '/^bionic: /{print NR; exit}' <<<"$FOLD_ERR")" -lt \
-       "$(awk '/ADVISORY-ONE/{print NR; exit}' <<<"$FOLD_ERR")"
 
 section "7: the return code is the verdict; staged text alone says nothing"
 
@@ -204,23 +183,11 @@ expect_eq "9n: an exit2 beside a duty: the person's exit2 keeps its status and i
   "2|bionic: stop refused — the exit2 fact (fix the exit2)" "$FOLD_RC|$(fd_headline)"
 expect_contains "9o: …and the duty's line still reaches the one wire both readers read" "the duty fact" "$FOLD_ERR"
 
-section "10: advisories alone — in order, on stderr, exit 0"
-
-drive "$STUB_ADVISE
-$STUB_ADVISE_B" Stop adviseA adviseB
-expect_status "10a: advisories do not block" "0" "$FOLD_RC"
-expect_empty "10b: …and never write stdout" "$FOLD_OUT"
-expect_contains "10c: the first advisory is on stderr" "ADVISORY-ONE" "$FOLD_ERR"
-expect_contains "10d: the second is too" "ADVISORY-TWO" "$FOLD_ERR"
-expect_true "10e: …in the order the functions were named" \
-  test "$(awk '/ADVISORY-ONE/{print NR; exit}' <<<"$FOLD_ERR")" -lt \
-       "$(awk '/ADVISORY-TWO/{print NR; exit}' <<<"$FOLD_ERR")"
-
 section "11: the event is handed on, and the fold reads nothing in it"
 
-drive 'echoer() { fold_advise "EVENT=[$1]"; return 1; }' NotAnEventAnyoneRegistered echoer
+drive 'echoer() { fold_context "EVENT=[$1]"; return 1; }' NotAnEventAnyoneRegistered echoer
 expect_contains "11a: the event reaches the function verbatim" \
-  "EVENT=[NotAnEventAnyoneRegistered]" "$FOLD_ERR"
+  "EVENT=[NotAnEventAnyoneRegistered]" "$FOLD_OUT"
 expect_status "11b: …and an unknown event is not itself a verdict" "0" "$FOLD_RC"
 
 drive "$STUB_BLOCK_A" SubagentStop blockA
@@ -228,9 +195,9 @@ expect_contains "11c: a block on any event composes the same way" \
   "REASON-ALPHA" "$(reason_of)"
 
 section "12: the model-facing advisory — one hookSpecificOutput object, merged"
-# The second advisory channel: `fold_advise` puts words on the user's stream, while `hooks/farm-out-reminder.sh` puts
-# its nudge in `hookSpecificOutput.additionalContext` on stdout, which the model reads. The fold owns that channel as
-# it owns the refusal: one object, whatever the number of speakers, strings joined by a blank line; proven by two stubs.
+# `hooks/farm-out-reminder.sh` puts its nudge in `hookSpecificOutput.additionalContext` on stdout, which the model
+# reads. The fold owns that channel as it owns the refusal: one object, whatever the number of speakers, strings
+# joined by a blank line; proven by two stubs.
 
 STUB_CONTEXT_A='ctxA() {
   fold_context "CONTEXT-ONE from the first speaker"
@@ -269,13 +236,6 @@ expect_true "12h: …in the order the functions were named" \
 
 drive "$STUB_CONTEXT_MUTE" PreToolUse ctxM
 expect_empty "12j: a function that stages context and returns 0 has said nothing" "$FOLD_OUT"
-
-drive "$STUB_CONTEXT_A
-$STUB_ADVISE" PreToolUse ctxA adviseA
-expect_contains "12k: a user advisory still reaches stderr alongside a model one" \
-  "ADVISORY-ONE" "$FOLD_ERR"
-expect_contains "12l: …and the model one still reaches stdout" "CONTEXT-ONE" "$(context_of)"
-expect_absent "12m: …neither leaking onto the other's stream" "CONTEXT-ONE" "$FOLD_ERR"
 
 drive "$STUB_BLOCK_EXIT2
 $STUB_CONTEXT_A" PreToolUse blockE ctxA

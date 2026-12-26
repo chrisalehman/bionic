@@ -506,6 +506,17 @@ watch_owe() {
 }
 # watch_owed_list <root> <sid> -> the session's last owed list.
 watch_owed_list() { local f; f="$(watch_record_path "${1:-}" "${2:-}")" && printf '%s\n' "${f%.state}.owed"; }
+# watch_note <root> <sid> <words> -> one line for the session's next tick; `watch_notes` prints and empties.
+watch_note() {
+  local f
+  f="$(watch_record_path "${1:-}" "${2:-}")" && f="${f%.state}.notes" && [ -d "${f%/*}" ] && [ ! -L "$f" ] || return 0
+  printf '%s\n' "${3//$'\n'/ }" >> "$f" 2>/dev/null || :
+}
+watch_notes() {
+  local f
+  f="$(watch_record_path "${1:-}" "${2:-}")" && f="${f%.state}.notes" && [ -s "$f" ] && [ ! -L "$f" ] || return 0
+  printf '%s\n' "$(<"$f")"; : >| "$f"
+}
 WATCH_RESTART_ACT="run session-poker.sh tick and tell the person its restart line"
 
 # watch_wake_line <owed list> [<news>] -> one ASCII line of at most WATCH_LINE_MAX, the lead the first kind
@@ -635,7 +646,7 @@ watch_claim() {
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 2
   _WC=()
   if s="$(watch_state "$1" "$2")"; then
-    # A watcher that died unsaid stays `lost=` until the turn-end wall says it.
+    # A watcher that died unsaid stays `lost=` until a turn end notes it.
     _watch_read "$f" || :
     case "$s" in stopped\ *) _WR_LOST="${s#stopped }" ;; esac
     _WR_PASS_AT=''; _WR_PASS_S=''; _WR_PASS_IV=''
