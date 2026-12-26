@@ -283,8 +283,8 @@ TOG
 # Says the release approval's early line (lib/release-early.sh) beside the WAIT lines while an integrate row is open;
 # the library judges steps 6 to 8 in this process, reusing the readings state the tick holds at its head.
 tick_release_early() {  # <units_rows output> -> always 0; says the early line when one fact fails
-  local why
-  printf '%s\n' "$1" | awk -F'\t' '$3 == "integrate" && ($10 == "pending" || $10 == "active") { f = 1 } END { exit !f }' || return 0
+  local why c=$'[^\t\n]*\t'
+  [[ $'\n'"$1" =~ $'\n'$c${c}integrate$'\t'($c){6}(pending|active) ]] || return 0
   bionic_need release-early.sh release_early || return 0
   why="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" release_early "$SCHED_PLAN" 2>/dev/null )"
   # Early is an ordinary answer, so its line is read, never its exit.
@@ -292,8 +292,8 @@ tick_release_early() {  # <units_rows output> -> always 0; says the early line w
   return 0
 }
 
-# What each criterion only the person can approve still owes, from the step that proves criteria: a NOTE, which an unchanged
-# tick prints too, told once in each form.
+# What each criterion only the person approves still owes, from step 5, which proves them: a NOTE, so an unchanged tick
+# prints it too, told once as worded.
 tick_person_owes() {
   local ac owes k
   [ -n "$TICK_MARKS" ] && [ "${SCHED_STEP%[ab]}" -ge 5 ] 2>/dev/null || return 0
