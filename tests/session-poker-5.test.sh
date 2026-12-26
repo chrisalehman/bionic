@@ -846,31 +846,33 @@ expect_eq "ET-5 the release approval, early on the same red check, says it and s
 unbound
 
 section "§PERSON-OWES: once every other criterion is settled, the tick says once what each criterion the person approves still owes"
-# fails-when: the tick says nothing, says it while another criterion is open, or says it again unchanged; the proof, the
-# auditor's word or the confirmation is left out, or named once it stands; the release's facts give another answer.
+# fails-when: the tick says nothing, or says it while another criterion is open or again unchanged; a part owed is left
+# out, or named once it stands; the release's facts answer otherwise.
 bound 180
-po_log() { local l; for l in "$@"; do printf 'run/v1|%s|at=2026-10-12T14:00:00Z\n' "$l"; done >> "$PO_LOG"; seal_fixture "$PCK"; }
-po_tick() { poke "$RCK" tick; PO="$(outg -o 'AC-1\.[0-9] — .* still owes .*' | sed 's/ — .* still owes /: /' | paste -sd'/' -)"; }
-po_said() { printf 'ev=proof|kind=verdict|ac=%s|verdict=%s|head=%s|evidence=record/w35/evidence.md' "$1" "$2" "$CK_C"; }  # <criterion> <verdict> -> the auditor's word on it
-ck_plan 5 "$CK_GOOD" '| T1 | 4 | build | the x writer | implementor | — | | 30 | REQ-1 | lib/x.sh | — | — | landed |' \
-  '| T3 | 8 | integrate | merge into main | orchestrator | approval:release, approval:merge | | 10 | REQ-1 | — | — | — | pending |'
+po() {  # <event>... -> PO: what a tick says once they are in the log
+  local l; for l in "$@"; do printf 'run/v1|%s|at=2026-10-12T14:00:00Z\n' "$l"; done >> "$PO_LOG"; seal_fixture "$PCK"
+  poke "$RCK" tick; PO="$(outg -o 'AC-1\.[0-9] — .* still owes .*' | sed 's/ — .* still owes /: /')"
+}
+po_page() { poke "$RCK" release-approval --preview "$PCK"; }
+po_proof() { printf 'ev=proof|ac=%s|evidence=record/generic-evidence.md' "$1"; }
+po_word() { printf 'ev=proof|kind=verdict|ac=%s|verdict=%s|head=%s|evidence=record/w35/evidence.md' "$1" "$2" "$CK_C"; }
+ck_plan 5 "$CK_GOOD" '| T3 | 8 | integrate | merge | orchestrator | approval:merge | | 10 | REQ-1 | — | — | — | pending |'
 sed 's/| AC-1\.1 | hermetic |/| AC-1.1 | human |/' "$PCK" > "$PCK.t" && mv "$PCK.t" "$PCK"
-printf '| REQ-1 | fixture | AC-1.2 | hermetic | `tests/b.test.sh` | the fixture is wrong |\n' >> "$PCK"
+printf '| REQ-1 | other | AC-1.2 | hermetic | `tests/b.test.sh` | it is wrong |\n' >> "$PCK"
 PO_LOG="$(plan_fixture_log "$PCK")"; /usr/bin/grep -v '|ac=AC-1\.1|' "$PO_LOG" > "$PO_LOG.t" && mv "$PO_LOG.t" "$PO_LOG"
-new_roster "$RCK"; po_log "$(po_said AC-1.2 UNVERIFIABLE)"; po_tick
-expect_eq "PO-1 with another criterion unproved the tick answers and says nothing of the person's" "yes|" "$(outg -q '^poker: ' && echo yes)|$PO"
-po_log 'ev=proof|ac=AC-1.2|evidence=record/generic-evidence.md'; po_tick
-expect_eq "PO-1b …nor with it proved and not confirmed by the auditor" "" "$PO"
-po_log "$(po_said AC-1.2 CONFIRMED)"; po_tick; PO_1="$PO"; po_tick
-expect_eq "PO-2 AC-21.1 with every other one settled it says what the person's owes, once" \
+new_roster "$RCK"; po "$(po_word AC-1.2 UNVERIFIABLE)"; PO_1="$(outg -c '^poker: WAIT T3')|$PO"; po "$(po_proof AC-1.2)"
+expect_eq "PO-1 the tick says nothing of it while another is unproved, nor while that one is proved and not confirmed" "1||" "$PO_1|$PO"
+po "$(po_word AC-1.2 CONFIRMED)"; PO_1="$PO"; po
+expect_eq "PO-2 AC-21.1 with every other settled it says what the person's owes, once" \
   "AC-1.1: its proof, the auditor's word on its proof, the person's confirmation|" "$PO_1|$PO"
-po_log 'ev=proof|ac=AC-1.1|evidence=record/generic-evidence.md' "$(po_said AC-1.1 UNVERIFIABLE)"; po_tick
-expect_eq "PO-3 a part met leaves the line, and a verdict that does not confirm is named" \
-  "AC-1.1: the auditor's word on its proof (now UNVERIFIABLE), the person's confirmation" "$PO"
-poke "$RCK" release-approval --preview "$PCK"
-expect_eq "PO-4 the release's facts give the same answer" "yes" "$(outg -qF "still owes ${PO#*: }" && echo yes)"
-po_log "$(po_said AC-1.1 CONFIRMED)"; po_tick; PO_1="$PO"; po_log 'ev=approval|key=AC-1.1|by=Pat|said=looks right'; po_tick
-expect_eq "PO-5 confirmed by the auditor it owes the person's word alone, and with that nothing" "AC-1.1: the person's confirmation|" "$PO_1|$PO"
+po "$(po_proof AC-1.1)" "$(po_word AC-1.1 UNVERIFIABLE)"; po_page
+expect_eq "PO-3 a part met is dropped, a verdict that does not confirm is named, and the release's facts say the same" \
+  "AC-1.1: the auditor's word on its proof (now UNVERIFIABLE), the person's confirmation|1" "$PO|$(outg -cF "AC-1.1 (fixture), which still owes ${PO#*: }")"
+sed 's/^rigor: double/rigor: single/' "$PCK" > "$PCK.t" && mv "$PCK.t" "$PCK"; po; po_page
+expect_eq "PO-4 at single rigor it owes no auditor's word, and the facts count it as awaiting, not proved" "AC-1.1: the person's confirmation|1" \
+  "$PO|$(outg -c 'yours, counted apart: 0 of 1 criterion proved; 1 awaiting your confirmation')"
+rm -f "$RCK/.bionic/tmp/line-told-$SID.state"; po 'ev=approval|key=AC-1.1|by=Pat|said=looks right'; po_page
+expect_eq "PO-5 confirmed, it owes nothing" "|1" "$PO|$(outg -c 'yours, counted apart: 1 of 1 criterion proved; 1 confirmed by you')"
 unbound
 
 section "§ORDER: the tick orders dispatch — FILL offers the longest remaining chain first, the gate line prints the width the gate answers each open landing, and SPLIT is a decision line only while width idles (wave-38 T7; REQ-6 AC-6.5; D22)"
