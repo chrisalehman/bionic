@@ -84,6 +84,31 @@ spawn-worktree.sh ready	free	session-poker.sh withdraw <row>	-
 spawn-worktree.sh check	free	-	-
 spawn-worktree.sh help	free	-	-'
 
+# The commands that record the person's word: each signs git's user name or keeps their order. One a line, its first
+# words, `*` any others; the first line that fits decides, `!` for one the hook writes after its call. Each records for
+# the lead's own typed call alone: the gate writes the event (acts_typed) and the command spends it (acts_word). Two
+# things get past this: a process of the same user that writes the log through the library or feeds the gate a made-up
+# call, and a script that runs the very words the lead typed before the lead's own command has run them.
+ACTS_WORDS='! approve raise live-spend
+approve
+decisions rule --all
+decisions rule*--option
+waive
+override
+correction
+release
+check-from
+order
+standing rule
+asks close
+withdraw
+finding-move * defer
+finding-move * fix
+task-add*--drop
+instruct*--starter person
+rule*--starter person
+land*--starter person'
+
 ACTS_TAB=$'\t'
 # Said on the screen and in its record, and looked for by acts_yes.
 ACTS_TAG_SAYS="pushes tag "; ACTS_ASKED_SAYS="asked by Claude Code's prompt and not yet run: "
@@ -869,6 +894,7 @@ _acts_asked_file() { _ACTS_AF="$OWED_ROOT/.bionic/tmp/asked-$OWED_SID.state"; [ 
 # acts_asked_open -> 0 when the session holds an open ask; reads one file's size, nothing more.
 acts_asked_open() { _acts_asked_file && [ -s "$_ACTS_AF" ]; }
 
+_acts_event() { RUN_LOG="$_OWED_F" log_append asked "$@" >/dev/null 2>&1; }  # <k=v>...: the one writer of the gate's event
 # acts_record_asked <tool_use_id> <asker> <command>: for OWED_ROOT and OWED_SID, under ACTS_NUM, which its sum holds, so
 # each screen is a round of its own; rc 1 when nothing was written.
 acts_record_asked() {
@@ -885,8 +911,8 @@ acts_record_asked() {
     # With the screen off the hook's two acts alone leave an event. A figure the shell fills in was shown to nobody.
     [ -z "$ACTS_OFF" ] || [ "$name" = "$ACTS_RAISE_ROW" ] || [ "$name" = "$ACTS_PERMIT_ROW" ] || continue
     [ "$name" != "$ACTS_RAISE_ROW" ] || [[ ! $obj =~ $raise ]] || own=("allowance=${name##* }" "to=${BASH_REMATCH[1]}" "adds=${BASH_REMATCH[3]:-0}")
-    RUN_LOG="$_OWED_F" log_append asked "key=$ACTS_KEY" "act=$name" ${num:+"d=$num"} "question=$(_owed_clean "$ACTS_QUESTION")" "object=$(_owed_clean "$obj")" "use=${use:--}" \
-      "by=$by" ${own[@]+"${own[@]}"} ${ACTS_PERMIT:+"permit=$ACTS_PERMIT" "said=$ACTS_SAID"} ${ACTS_OFF:+screen=off} "command=$cmd" >/dev/null 2>&1 || rc=1
+    _acts_event "key=$ACTS_KEY" "act=$name" ${num:+"d=$num"} "question=$(_owed_clean "$ACTS_QUESTION")" "object=$(_owed_clean "$obj")" "use=${use:--}" \
+      "by=$by" ${own[@]+"${own[@]}"} ${ACTS_PERMIT:+"permit=$ACTS_PERMIT" "said=$ACTS_SAID"} ${ACTS_OFF:+screen=off} "command=$cmd" || rc=1
     [ -z "$ACTS_PERMIT$ACTS_OFF" ] || continue
     owed_open --answers - "$ACTS_KEY" "$ACTS_QUESTION${obj:+ ($obj)}" \
       "${num:+$num · }$ACTS_ASKED_SAYS$cmd" "$sum" >/dev/null 2>&1 || rc=1
@@ -928,7 +954,7 @@ acts_ran() {
   acts_asker
   bionic_need reader.sh reader_events && w="$(reader_events "$p")" || return 1
   awk -F'|' -v u="$ACTS_USE" -v b="$ACTS_BY" "$_READER_AWK"'line_kv("use") != u { next }
-    ev() == "approval" { o = "" }
+    ev() == "approval" && line_kv("covers") != "" { o = "" }
     ev() != "asked" || line_kv("by") != b { next }
     { way = line_kv("screen") == "off" ? "screen-off" : "prompt"; if (line_kv("permit") != "") way = line_kv("permit") }
     line_kv("covers") != "" { o = o "permit\t" way "\t" line_kv("scope") "\t" line_kv("covers") "\t" line_kv("said") "\n" }
@@ -967,6 +993,7 @@ acts_put() {
 # cannot be kept does not run. With the screen off, the gate's reading of the typed command says the lead ran it.
 acts_permitted() {
   [ "$BIONIC_FOLD_BLOCKS" = 0 ] || return 0
+  acts_typed "$COMMAND"
   [ -n "$ACTS_PERMIT" ] || { [ -n "${ACTS_ASKS:-}" ] && bionic_need roots.sh config_value \
     && [ "$(config_value "$BIONIC_ROOT" permission-screen on)" = off ] && ACTS_OFF=1; } || return 0
   case "$BIONIC_SID" in planverb-*) return 0 ;; esac
@@ -983,4 +1010,74 @@ acts_past() {
   acts_asker
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
     acts_record_past "$ACTS_BY" "$ACTS_USE" "$1" || :
+}
+
+# acts_worded <verb> [<operand>...] -> 0 when it records the person's word, by ACTS_WORDS.
+acts_worded() {
+  local r p t u=$'\037'
+  printf -v t "%s$u" "$@"
+  while read -r r; do
+    p="${r#! }"
+    # shellcheck disable=SC2254  # the line is a pattern
+    case "$t" in ${p// /$u}$u*) [ "$p" = "$r" ]; return ;; esac
+  done <<< "$ACTS_WORDS"
+  return 1
+}
+# _acts_plain <word>... -> _ACTS_T, the words as gate and command both know them: the gate's reader keeps no backslash,
+# the log no bar and no line break.
+_acts_plain() { _ACTS_T="$*"; _ACTS_T="${_ACTS_T//[\\$'\r']/}"; _ACTS_T="${_ACTS_T//[[:cntrl:]]/ }"; _ACTS_T="${_ACTS_T//|/¦}"; }
+_acts_typed_at() { _ACTS_TF="$1/.bionic/tmp/typed-$2"; }  # <root> <session> -> _ACTS_TF, before `.<call>-<n>.state`
+
+# acts_typed <command>: for each command of ACTS_WORDS the lead typed, one `asked` event and a file that says it is
+# unspent. One that cannot be written stops nothing here: the command itself then refuses.
+acts_typed() {
+  local l n=0 f; local -a a
+  case "$1" in *session-poker*|*spawn-worktree*) ;; *) return 0 ;; esac
+  acts_asker; [ "$ACTS_BY" = lead ] && [ -n "$ACTS_USE" ] || return 0
+  _wall_expand "$1"
+  while IFS= read -r l; do
+    acts_call "$l" || continue
+    git_argv_split_on
+    # shellcheck disable=SC2206  # split on US with globbing disabled
+    a=("$ACTS_VERB" $ACTS_ARGS); git_argv_split_off
+    acts_worded "${a[@]}" && bionic_need owed.sh _owed_at && bionic_need log.sh log_append || continue
+    _acts_plain "${a[@]}"; n=$((n + 1))
+    [ -d "$BIONIC_ROOT/.bionic" ] || { mkdir "$BIONIC_ROOT/.bionic" && printf '*\n' > "$BIONIC_ROOT/.bionic/.gitignore"; }
+    _acts_typed_at "$BIONIC_ROOT" "$BIONIC_SID"; f="$_ACTS_TF.$ACTS_USE-$n.state"
+    OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" _owed_at && mkdir -p "${f%/*}" \
+      && _acts_event "act=$ACTS_SCRIPT $ACTS_VERB" "object=$_ACTS_T" "use=$ACTS_USE" by=lead \
+      && [ ! -L "$f" ] && printf '%s\n' "$_ACTS_T" > "$f"
+  done <<< "$_WALL_EXPANDED" 2>/dev/null
+  return 0
+}
+# acts_typed_past: the lead's next command ends each unspent event.
+acts_typed_past() {
+  local f
+  _acts_typed_at "$BIONIC_ROOT" "$BIONIC_SID"
+  for f in "$_ACTS_TF".*.state; do [ -e "$f" ] || [ -L "$f" ] || return 0; break; done
+  [ -n "$(bionic_jq .agent_id)" ] || rm -f "$_ACTS_TF".*.state
+}
+
+# acts_word <verb> [<operand>...] -> 0 with LOG_USE, the call that typed it, for its records to hold; 1 with
+# ACTS_WORD_SAID. Removing the file spends the event, so of two that try one can; the event itself is in the run's log.
+acts_word() {
+  local f l root sid="${CLAUDE_CODE_SESSION_ID:-}"
+  acts_worded "$@" || return 0
+  ACTS_WORD_SAID="only a command the lead typed records the person's word, never a script, a terminal or another session; nothing was written. The lead types it, each word written out."
+  root="$(project_root "$PWD" 2>/dev/null)"
+  bionic_need log.sh log_append && bionic_need owed.sh _owed_at && OWED_ROOT="$root" OWED_SID="$sid" OWED_PLAN="" _owed_at || return 1
+  ! line_held "$_OWED_F" || [ -r "$_LOG_FILE" ] || { ACTS_WORD_SAID="$(bionic_unread "the run's log"); nothing was written."; return 1; }
+  _acts_plain "$@"; _acts_typed_at "$root" "$sid"
+  for f in "$_ACTS_TF".*.state; do
+    [ -f "$f" ] && [ ! -L "$f" ] && IFS= read -r l < "$f" && [ "$l" = "$_ACTS_T" ] || continue
+    l="${f#"$_ACTS_TF."}"; l="${l%-*}"
+    ! _acts_typed_in "$l" || ! rm "$f" 2>/dev/null || { LOG_USE="$l"; return 0; }
+  done
+  ! _acts_typed_in "" || ACTS_WORD_SAID="it was typed before, but it ran already or another command came first: type it again; nothing was written."
+  return 1
+}
+# _acts_typed_in <call> -> 0 when the log at _OWED_F holds the lead's event for the words in _ACTS_T, of that call, or of any for "".
+_acts_typed_in() {
+  bionic_need reader.sh reader_kinds && _ACTS_T="$_ACTS_T" reader_kinds "$_OWED_F" asked -v u="$1" '
+    line_kv("object") == ENVIRON["_ACTS_T"] && line_kv("by") == "lead" && (u == "" || line_kv("use") == u) { f = 1 } END { exit !f }' 2>/dev/null
 }

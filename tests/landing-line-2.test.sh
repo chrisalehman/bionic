@@ -62,7 +62,7 @@ ba_world() {
 ll_gate_own() { export BIONIC_GATE_DIR="$WORLD_ROOT/gate-$1"; }
 qa_says() { printf '%s' "$QA_OUT" | grep -qF -- "${1:-Fix: }" && echo yes; }   # [<text>] -> yes when printed
 qa_verb() {  # <cwd> <verb> <arg>... -> QA_OUT, both streams, and QA_RC: the verb run on the main thread of the world's session
-  QA_OUT="$( cd "$1" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "${@:2}" 2>&1 )"; QA_RC=$?
+  QA_OUT="$( cd "$1" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" "${@:2}" 2>&1 )"; QA_RC=$?
 }
 qa_last() { ll_ev "$1" "$2" | grep -F "|row=$3|" | tail -1; }   # <root> <event> <row> -> its latest such line
 qa_fields() { local l="$1" f o=""; shift; for f in "$@"; do o="$o|$(ll_field "$l" "$f")"; done; printf '%s' "${o#|}"; }

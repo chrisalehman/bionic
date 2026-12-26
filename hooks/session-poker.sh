@@ -220,6 +220,7 @@ ruling_flags() {  # <args>... -> RULE_PARTS, RULE_REST; lib/roster.sh `ruling_ca
 
 [ $# -ge 1 ] || usage "a verb is required."
 # A verb's old spelling is refused; lib/alias.sh names the new one.
+POKER_ARGS=("$@")
 VERB="$1"; shift
 case "$VERB" in
   start) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh start <id>" ;;
@@ -1841,6 +1842,11 @@ poker_hold_prime() {  # <verb's args> -> the bound run's facts folded in this sh
     proof_step_held "$POKER_HELD_RUN" >/dev/null 2>&1; }
   return 0
 }
+# With no run the verb itself says so and writes nothing; an order alone is kept then.
+bionic_need acts.sh acts_word || poker_unloaded "lib/acts.sh" "$VERB with the same arguments"
+if acts_worded "${POKER_ARGS[@]}" && { [ "$VERB" = order ] || engaged_session "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}"; }; then
+  acts_word "${POKER_ARGS[@]}" || { die "REFUSED — $ACTS_WORD_SAID"; exit 1; }
+fi
 # shellcheck disable=SC2034  # read by hooks/poker/sitrep.sh, sourced below
 POKER_HELD_RUN=""   # the bound run poker_hold_prime folded; a reader of its log by another path asks that fold (sitrep.sh `_sitrep_ledger_facts`)
 if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then

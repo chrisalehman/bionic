@@ -61,7 +61,7 @@ P="$(plan_fixture "$W/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md
 bound_marker "$W" "$SID" "$P" >/dev/null 2>&1
 
 rt_poke() {
-  OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" "$@" 2>&1)"; RC=$?
+  OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$POKER" "$@" 2>&1)"; RC=$?
 }
 rt_run() {
   if [ "${1:-}" = nokey ]; then

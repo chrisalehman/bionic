@@ -203,7 +203,7 @@ dl_lib "$DBD" plan-read.sh allowance_raise "$DBD_P" overrun-tests 3000 5000 0 pe
 expect_eq "(o6) a raise of the rule before T1 lands is written, and T1's ask stays open: the raise answers no ask" \
   "0|1|1|0" "$DOOR_RC|$(dl_n "$DBD" 'raise|allowance=overrun-tests|from=3000|to=5000|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=')"
 dl_lib "$DBD" units.sh units_dispatch_back "$DBD_P" T1 dw-T1
-door_run "$DBD" bash "$DOOR_POKER" task-add T1 --drop --why 'T1 is not wanted now'
+door_run "$DBD" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DOOR_POKER" task-add T1 --drop --why 'T1 is not wanted now'
 expect_eq "(o5) task-add --drop closes T1's ask: dropped with its why, one opening, one close by the drop" "0|1|1|1" \
   "$DOOR_RC|$(dl_n "$DBD" 'drop|row=T1|why=T1 is not wanted now|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=dropped T1|')"
 

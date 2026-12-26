@@ -215,7 +215,7 @@ expect_eq "L-1 an approval that names no sum, as every approval before this did,
   "$(cksum < "$PL")|0" "$PL_KEPT|$(pa_ev "$PL" 'approval|key=step3|.*|sum=')"
 pa_put "$PL" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |'
 pa_show "$RL" "$PA_EARLY"; PL_LOG="$(run_log "$PL")"
-chmod 444 "$PL_LOG"; pa_approve "$RL"; PL_RC="$RC"; chmod 644 "$PL_LOG"
+export TYPED_THEN="chmod 444 '$PL_LOG'"; pa_approve "$RL"; unset TYPED_THEN; PL_RC="$RC"; chmod 644 "$PL_LOG"
 expect_eq "L-2 an approval whose append to the log fails is refused (exit 2): the earlier approval stands uncancelled, its text the kept one read, the ask open on the plan's sum" \
   "2|1|0|$PL_KEPT|$(cksum < "$PL")" "$PL_RC|$(pa_acts "$PL")|$(pa_kept "$PL")|$(pa_drawn "$PL")"
 pa_approve "$RL"
@@ -328,7 +328,7 @@ pa_run "$PP"; cp "$(pa_lib owed.sh -- 'owed_approved "$1"' "$PP")" "$TMPROOT/pp.
 sed -e 's/^extra-cap: 5$/extra-cap: 6/' -e 's/^overrun-code: 100$/overrun-code: 101/' "$TMPROOT/pp.kept" > "$PP"
 po_three() {  # <lib dir> <poker> -> the parse's answer to extra-cap, its value, and the amendment's moves, as `<parse>|<value>|<moved>`
   local p v m
-  p="$( cd "$RP" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$2" approve raise extra-cap --to 5 --adds 0 2>&1; echo "rc=$?" )"
+  p="$( cd "$RP" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$2" approve raise extra-cap --to 5 --adds 0 2>&1; echo "rc=$?" )"
   case "$p" in *'approve raise takes'*rc=2) p=refused ;; *rc=[01]) p=admitted ;; *) p="other: $p" ;; esac
   v="$(bash -c '. "$1/plan-read.sh" >/dev/null 2>&1 && allowance_value "$2" extra-cap' _ "$1" "$PP")" || v=none
   m="$(bash -c '. "$1/plan-read.sh" >/dev/null 2>&1 && allowance_amended "$2" "$3"' _ "$1" "$PP" "$TMPROOT/pp.kept" | awk -F'\t' '$1 == "moved" { printf "%s%s", (n++ ? "," : ""), $2 }')"
@@ -408,7 +408,7 @@ head -n "$RO_CUT" "$RO_LOG" > "$RO_LOG.cut" && mv "$RO_LOG.cut" "$RO_LOG" && _fr
 expect_eq "O-0 setup: the cut log ends at Step 4, its one plan approval 2.9.0's, naming no version" "1|0|run/v1|ev=step|n=4" \
   "$(/usr/bin/grep -c '|ev=approval|key=step3|' "$RO_LOG")|$(/usr/bin/grep -c '|ev=approval|.*|v=' "$RO_LOG")|$(tail -1 "$RO_LOG" | cut -d'|' -f1-3)"
 RO_OUT="$TMPROOT/older.out"
-ro_poke() { _fr_env "$RO" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" > "$RO_OUT" 2>&1; RO_RC=$?; }
+ro_poke() { _fr_env "$RO" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" > "$RO_OUT" 2>&1; RO_RC=$?; }
 ro_show() { [ "$RO_RC" = 0 ] || sed 's/^/  older: /' "$RO_OUT"; }
 ro_poke handoff < /dev/null
 RO_DOOR="$(tail -1 "$RO_OUT" | sed -n 's#^/bionic:canonical-sdlc ##p')"

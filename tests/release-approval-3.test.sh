@@ -169,7 +169,7 @@ expect_eq "WW-2 stated (exit 0), the page renders (exit 0): the waiver's decisio
 expect_eq "WW-3 …its heading names no criterion and no file" "0" "$(printf '%s\n' "${WW_D%%$'\n'*}" | gc -E 'AC-[0-9]|[a-z]+\.(sh|md)')"
 poke "$RFC" finding-move "$WW_ID" defer --why 'the person carries it'; WW_RC="$RC"; fc_page
 expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the page (exit 0) lists the limit carried and waived, and puts neither again, by number or as an open ask" \
-  "0|1|0|1|yes|11" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -F "S2 · $WW_SAID · ")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out gc -F 'AC-1.2')$(fc_facts waiver | gc '^AC-1.2 ')"
+  "0|1|0|1|yes|11" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -F "S2 · $WW_SAID · ")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out /usr/bin/grep -v '^word: ' | gc -F 'AC-1.2')$(fc_facts waiver | gc '^AC-1.2 ')"
 fc_record evidence evidence piece; fc_unpage
 
 section "§RUNS: the scorecard counts the narrow minutes from the room events"
@@ -458,7 +458,7 @@ expect_eq "RA-6 the person's numbers raise each of the two kinds (exit 0 each)" 
 expect_eq "RA-7 AC-10.1 budget_rule tests prints 12000 approved+raise and the code room 50000: each reader reads the raise" \
   "0 12000 raised|50000 $GIT_AUTHOR_NAME" "$(ra_lib budget_rule "$PFC" tests)|$(ra_lib plan_size_room "$PFC")"
 expect_eq "RA-8 AC-9.2 the raise names the person beside the command they gave, and the allowance before and after" "1" \
-  "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 12000|adds=10|at=" "$FC_LOG")"
+  "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 12000|adds=10|use=toolu_typed[0-9]*|at=" "$FC_LOG")"
 RA_N="$(ra_said)"; RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 10 "$GIT_AUTHOR_NAME" '' >/dev/null; echo $?)"
 expect_eq "RA-9 AC-9.2 the one writer refuses a raise naming the person with no words (exit 2), nothing appended" "2|2|2" "$RA_N|$RA_W|$(ra_said)"
 RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 '' orchestrator '' >/dev/null; echo $?)"
@@ -472,7 +472,7 @@ expect_eq "RA-11 AC-8.2 before the raise both budgets' asks are the person's dec
 fc_on_log owed_open --answers "raise tests to 15000;raise tests to <n>" --proposes budget:tests "budget: tests of T3" "raise tests to 15000 lets T3 in" >/dev/null
 ra_poke --to 15000 --adds 5
 expect_eq "RA-12 a budget's ask that proposes a number: the raise to it (exit 0) is recorded and closes the ask" \
-  "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 15000|adds=5|at=" "$FC_LOG")|$(ra_open budget:tests)"
+  "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 15000|adds=5|use=toolu_typed[0-9]*|at=" "$FC_LOG")|$(ra_open budget:tests)"
 rm -f "$(fc_on_log owed_approved "$PFC")"
 
 section "§STANDING-USES: the print holds each standing approval and each use with its date, and none when the log holds none"
@@ -495,6 +495,21 @@ run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=act publishes on npm
 run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|lifted=1|at=2026-10-13T10:40:00Z"; fc_page
 expect_eq "RC-1 AC-12.2 two acts on one permission are two facts, each naming it and its words" "0|2|2" \
   "$FC_RC|$(fc_facts permitted | gc .)|$(fc_facts permitted | gc 'publishes on npm publish · standing.1, ship when green · 2026-10-13')"
+
+section "§WORD: the facts name, for each record of the person's word, the call the lead typed, and mark each with no event from the gate"
+# fails-when: a record is not listed, one whose call has no event of the gate's is said to be the lead's, a record of the
+# orchestrator's or of a standing approval is listed, or a real typed call is not the one named.
+fc_plan "$FC_GOOD
+run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=approved|at=2026-10-13T10:00:00Z
+run/v1|ev=asked|act=session-poker.sh waive|object=x|use=toolu_a|by=lead|at=2026-10-13T10:01:00Z
+run/v1|ev=waiver|ac=AC-1.2|by=$GIT_AUTHOR_NAME|why=w|use=toolu_a|at=2026-10-13T10:01:01Z
+run/v1|ev=finding|ref=r.md#1|to=defer|by=$GIT_AUTHOR_NAME|why=w|use=toolu_b|at=2026-10-13T10:02:00Z
+run/v1|ev=finding|ref=r.md#2|to=T1|by=orchestrator|at=2026-10-13T10:02:01Z
+run/v1|ev=approval|key=web|by=standing.1|said=w|at=2026-10-13T10:03:00Z"
+fc_page --preview; expect_eq "WD-1 AC-31.3 each record by its call, and those with no event marked, the orchestrator's and a standing approval's left out" "0|1|1|0" \
+  "$FC_RC|$(fc_facts word | gc 'typed by the lead · waiver AC-1.2 in toolu_a$')|$(fc_facts word | gc 'no event from the gate · .*approval step1, finding r.md#1$')|$(fc_facts word | gc 'r.md#2\|web')"
+( cd "$RFC" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$POKER" waive AC-1.1 --why 'no host' ) >/dev/null 2>&1
+fc_page --preview; expect_eq "WD-2 …a waiver typed through the gate is named with its call" "1" "$(fc_facts word | /usr/bin/grep -cE 'waiver AC-1.1 in toolu_typed[0-9]+$')"
 
 section "§STANDING-RED: a standing red is named by the tick, the sitrep and the page, each with its suite and head, until its suite next runs green"
 # fails-when: one of the three omits an open standing red, the page's fact is not emitted, or one still names it after
@@ -883,7 +898,7 @@ section "§ONE-SCREEN: a run from its approvals to its merge opens one screen, a
 # fails-when: an act before the merge opens a screen, the merge opens none, or the print leaves a waiver, raise or call out.
 OS_GH="$(trap - EXIT; WORLD_ROOT="$TMPROOT/w"; . "$RA_HERE/lib/rehearsal.sh" >/dev/null && rh_remote "$RFC" "$TMPROOT/os.git" main && rh_host "$TMPROOT/os" && printf %s "$RH_GHPATH")"
 os_gate() {  # <command> -> what the gate says of it, nothing when it runs unasked
-  jq -n --arg s "$SID" --arg c "$RFC" --arg x "$1" '{session_id: $s, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: $x}}' \
+  jq -n --arg s "$SID" --arg c "$RFC" --arg x "$1" --arg u "toolu_os$RANDOM" '{session_id: $s, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: $x}, tool_use_id: $u}' \
     | ( cd "$RFC" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/bash-walls.sh" 2>&1 ) \
     | jq -Rrs '(fromjson? | .hookSpecificOutput.permissionDecisionReason) // .'
 }

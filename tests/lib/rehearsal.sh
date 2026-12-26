@@ -97,7 +97,7 @@ _rh_ready() {
   printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /' >&2
   return 1
 }
-_rh_poker() { local l="$1"; shift; _rh_do "$l" bash "$RH_PLUGIN/hooks/session-poker.sh" "$@"; }
+_rh_poker() { local l="$1"; shift; _rh_do "$l" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$RH_PLUGIN/hooks/session-poker.sh" "$@"; }
 _rh_refused() {
   local label="$1"
   shift
@@ -526,7 +526,7 @@ _rh_replay() {
   { [ -d "$dir/remote.git" ] || rh_remote "$RH_ROOT" "$dir/remote.git"; } && rh_host "$dir" pull \
     || { echo "rehearse $RH_STATE: the bare remote or the stand-in gh could not be made under $dir" >&2; return 1; }
   _rh_do "the gh on the integrate row's PATH" env PATH="$RH_GHPATH" bash -c 'type -a gh' || return 1
-  _rh_do "the user's yes to release: approved, pushed and the pull request opened" env PATH="$RH_GHPATH" bash "$RH_PLUGIN/hooks/session-poker.sh" release "$DOOR_VERSION" || return 1
+  _rh_do "the user's yes to release: approved, pushed and the pull request opened" env PATH="$RH_GHPATH" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$RH_PLUGIN/hooks/session-poker.sh" release "$DOOR_VERSION" || return 1
   h="$DOOR_OUT"
   printf '# T4: the pull request\n\n    session-poker.sh release %s\n\n%s\n' "$DOOR_VERSION" "$h" > "$RH_REC/T4-pr.md" || return 1
   _rh_hand record "T4's report record/wave-x/T4-pr.md: the release verb's command and what it printed"

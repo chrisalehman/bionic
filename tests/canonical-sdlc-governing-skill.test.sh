@@ -873,7 +873,7 @@ printf '%s\n' '# spec' '' '## Goal' '' 'A design.' '' '## Design' '' 'One design
   '|---|---|---|---|---|---|' "| REQ-1 | ${NL_A} | AC-1.1 | static | \`tests/a.test.sh\` new § PIN | the pin is gone |" \
   '| REQ-1 | a second approach to the one requirement | AC-1.1 | unit | `tests/a.test.sh` § ONE | the section is gone |' > "$NL_D.spec.md"
 assert_eq "NL-2 precondition: the Approach cell is ninety columns" 90 "$(bionic_cols "$NL_A")"
-nl_poke() { ( cd "$NL_G" && HOME="$FAKE_HOME" CLAUDE_CODE_SESSION_ID="$GS_SID" bash "${BIONIC_HOOKS_DIR}/session-poker.sh" "$@" ) > "$NL_G.out" 2>&1; echo "$?"; }
+nl_poke() { ( cd "$NL_G" && HOME="$FAKE_HOME" CLAUDE_CODE_SESSION_ID="$GS_SID" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" ) > "$NL_G.out" 2>&1; echo "$?"; }
 nl_n() { /usr/bin/grep -c "^run/v1|ev=approval|key=step$1|" "$NL_L" || :; }
 for nl_s in 0 1 2 3; do
   bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$NL_P" "$nl_s"
