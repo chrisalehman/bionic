@@ -2968,11 +2968,10 @@ PROOF_LATER
 #   release      every path is a release or prose path and a check stands for it, at its head or a later one that holds it
 #   ordered      the landing of a row the person ordered (lib/reader.sh `reader_q_ordered`), past a waiver of the question
 #                alone: the person waived the review and ordered the change, so it owes no reading they did not ask for
-#   merge        a clean merge of the integration branch, which no hand wrote: for a review alone
+#   merge        a clean merge of the integration branch, for a review alone
 #   owes         anything else, whatever kind its row declared, a fix's landing among them
 # A fix landed past a question's last reading is code that reading never saw, whichever reading or red run it answers,
 # so the question owes one more reading of the range from that head; one reading past the last fix covers them all.
-# `facts_cover` and `facts_state` ask one walk.
 
 _facts_confirms() {
   local r rs
@@ -3019,7 +3018,7 @@ _facts_merged() {
 }
 
 # _facts_basis <commit> <prose> [<release>] [<other>] -> `cover <commit> <basis>`, <release> 1 when each path is a release
-# or prose path and a check stands for the commit, <other> the basis of a commit neither holds; 1 when it owes.
+# or prose path and a check stands for the commit, <other> any other basis; 1 when it owes.
 _facts_basis() {
   local b="${4:-owes}"
   if [ "$2" != 0 ]; then b=prose
@@ -3031,8 +3030,7 @@ _facts_basis() {
 
 # _facts_walk <tree> <docs prefix> <last head> <head> [<release heads>] [<ordered landings>] [<plan>] -> one basis line
 # per first-parent commit past <last head>; 0 when none owes; 1 when <last head> is off <head>'s history. An ordered
-# landing is a `<commit><TAB><row>` line, the commit in full as the landing wrote it. <plan>, a review's alone, covers a
-# clean merge.
+# landing is `<commit in full><TAB><row>`. <plan>, a review's alone, covers a clean merge.
 _facts_walk() {
   local tree="$1" chk="${5:-}" ord="${6:-}" lh hh k c prose rel b rc=0 held=""
   [ -n "$tree" ] || return 1
