@@ -1059,7 +1059,7 @@ matrix_row_person_owes() {
 }
 
 # matrix_person_owes <plan> -> `<AC> TAB <what it owes>` per such criterion, once every other the release owes is settled
-# · 2 facts unread. The criteria are parsed once; a plan with none of the kind is read no further.
+# · 2 facts unread. The criteria are parsed once; a plan with none is read no further.
 matrix_person_owes() (
   c="$(plan_read_criteria "$1" 2>/dev/null)"; [[ "$c" =~ test-type=([Hh][Uu][Mm][Aa][Nn]|[Tt]4) ]] || return 0
   plan_read_criteria() { printf '%s\n' "$c"; }
