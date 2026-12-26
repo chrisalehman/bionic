@@ -87,7 +87,7 @@ parse_seconds() {
         s="${s//${n%?}/${n#?}}"
       done ;;
   esac
-  # A range in words takes the dash, and hours with their minutes are one number of minutes.
+  # "90 to 150" is a range, "1h 30m" is 90m.
   to='([0-9])[[:space:]]+to[[:space:]]+([0-9])'
   [[ $s =~ $to ]] && s="${s/"${BASH_REMATCH[0]}"/${BASH_REMATCH[1]}-${BASH_REMATCH[2]}}"
   hm='(^|[^-0-9.[:space:]])[[:space:]]*([0-9]+)[[:space:]]*(hours?|hrs?|h)[[:space:]]*([0-9]+)[[:space:]]*(minutes?|mins?|m)([^a-z0-9]|$)'
@@ -116,7 +116,7 @@ parse_seconds() {
     s|sec|secs|second|seconds)   mult=1 ;;
     *) return 1 ;;
   esac
-  # Refuse what the walk skipped: a decimal ("0.5h" matches "5h"), a number outside the pair.
+  # Refuse what the walk skipped: a decimal or a number outside the pair.
   case "$s" in *[0123456789].[0123456789]*) return 1 ;; esac
   case "${s/"$pair"/}" in *[0123456789]*) return 1 ;; esac
   printf '%s' "$((10#$num * mult))"
