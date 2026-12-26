@@ -3099,8 +3099,8 @@ facts_cover() {
 }
 
 # facts_reviews <plan> <head> -> `<question><TAB><role><TAB><state><TAB>-` per dealt question, its state `failing`,
-# `absent`, `uncovered` or `covered`, then a tab and the reason each line in that state gives, if any. The fourth field
-# is held at `-` for the readers that take the reason fifth.
+# `absent`, `uncovered` or `covered`, then a tab and the reason its lines share. The fourth field is `-` for the
+# readers that take the reason fifth.
 facts_reviews() {
   local out rc
   out="$(facts_state "${1:-}" "${2:-}")"; rc=$?
@@ -3115,7 +3115,7 @@ facts_reviews() {
   return "$rc"
 }
 
-# 0 when the question owes no reading.
+# 0: no reading is owed.
 facts_question_covered() {
   printf '%s\n' "${1:-}" | awk -F'\t' -v q="${2:-}" '$1 == "review" && $2 == q && $5 != "covered" && $7 != "check" { f = 1 } END { exit f }'
 }
