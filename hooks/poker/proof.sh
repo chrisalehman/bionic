@@ -1822,7 +1822,7 @@ DSP_READINGS
   # criteria against the plan. A record named cuts.md is the cuts record, held by `proof_cuts`: each line's form, and
   # each red log failing under the section it names; what needs the merge's commits is the landing's cut lint.
   poker_verb_record_check() {
-    local rec="$RK_REC" real q="$RK_Q" sev="" rs repo kind=walk
+    local rec="$RK_REC" real q="$RK_Q" sev="" rs bad="" repo kind=walk
     poker_need proof.sh proof_reading "record-check $RK_REC${RK_Q:+ $RK_Q}"
     repo="$(project_root "$PWD")"
     if [ -f "$rec" ]; then real="$rec"; else real="$(docs_root "$repo")/$rec"; fi
@@ -1843,11 +1843,10 @@ DSP_READINGS
       [ -n "$q" ] || q="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n && /^question:/ { sub(/^question:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit }' "$real" 2>/dev/null)"
       case "$q" in adversarial|structure) sev=1 ;; esac
       if ! rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")"; then
-        die "REFUSED — $(clean "$rs"). Nothing was written. $(record_form "$repo" "$real" "$q"); fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
-        exit 1
-      fi
-      if [ "$sev" = 1 ] && rs="$(proof_finding_unsaid "$rec" "$(proof_findings "$real")")"; then
-        die "REFUSED — $rs. Nothing was written. $(record_form "$repo" "$real" "$q"); fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
+        bad="$(clean "$rs")."
+      elif [ "$sev" = 1 ] && rs="$(proof_finding_unsaid "$rec" "$(proof_findings "$real")")"; then bad="$rs."; fi
+      if [ -n "$bad" ]; then
+        die "REFUSED — $bad Nothing was written. $(record_form "$repo" "$real" "$q"); fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
         exit 1
       fi
       say "record-check — $(clean "$rec"): a review of $q, form held (its reader, head and calls are held at registration)."

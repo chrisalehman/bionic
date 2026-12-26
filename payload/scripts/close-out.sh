@@ -1893,7 +1893,7 @@ facts_judge() {
        # A merge no whole run proved waits on the follower's whole run, which no word of the person's settles; the sentence names it.
        ah="$(printf '%s\n' "$FACTS_LINES" | awk -F'\t' '$1 == "regression" && $2 == "unproved" { print $4; exit }')"
        [ -z "$ah" ] || FACTS_WHY="$FACTS_WHY; the $(co_run_name) has not run at this head: $ah"
-       [[ $FACTS_LINES != *check$'\t'* ]] || FACTS_WHY="$FACTS_WHY; for the check line, run: bash $(co_poker) release-check"
+       [[ $FACTS_LINES != *check$'\t'* ]] || FACTS_WHY="$FACTS_WHY; run: bash $(co_poker) release-check"
        FACTS_SAYS="$(co_facts_says "$FACTS_LINES")" ;;
   esac
   return 0
