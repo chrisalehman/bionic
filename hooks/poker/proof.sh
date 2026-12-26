@@ -176,29 +176,24 @@ proof_spellings() {
     END { if (first != "") printf "%s (the first reading), %s (a later reading, n from 2)", first, later }'
 }
 
-# record_form <repo> <record> <question> -> what registration asks of a review beyond its form: the range since the last
-# review proof, else the run's base, to the working head, and the names of the newest row dealt the question, a row that
-# names this record before any other.
+# record_form <repo> <record> <question> -> what registration asks of a review beyond its form: the range from the last
+# review proof, else the run's base, and the names of the newest row dealt the question, a row naming this record first.
 record_form() {
-  local run got row range="" plan head base names
-  got="$(RF_Q=",$3," RF_B="/${2##*/}," RF_ROLES=" $PROOF_READER_ROLES " awk "$_ROSTER_OPEN_AWK"'
-    index($0, "roster-state/") == 1 && index(ENVIRON["RF_ROLES"], " " _roster_kv($0, "subagent_type") " ") &&
-      index("," _roster_kv($0, "questions") ",", ENVIRON["RF_Q"]) {
+  local got run="" plan="" head="" range=""
+  got="$(Q=",$3," R="/${2##*/}," awk "$_ROSTER_OPEN_AWK"'
+    index($0, "roster-state/") == 1 && index("," _roster_kv($0, "questions") ",", ENVIRON["Q"]) {
       f = _roster_kv($0, "deliverable") "," _roster_kv($0, "files")
-      if (index(f ",", ENVIRON["RF_B"])) own = 1; else if (own) next
+      if (index(f ",", ENVIRON["R"])) own = 1; else if (own) next
       row = _roster_kv($0, "row"); files = f }
-    END { gsub(/,/, "\n", files); print row; print files }' "$(roster_path "$1" "$(session_id)")" 2>/dev/null)"
-  row="${got%%$'\n'*}"
+    END { gsub(/,/, "\n", files); print row "\n" files }' "$(roster_path "$1" "$(session_id)")" 2>/dev/null)"
   bionic_need run.sh session_run && run="$(session_run "$1" "$(session_id)")"
-  case "${run:-}" in
-    'bound-open '*)
-      plan="${run#bound-open }"; head="$(proof_branch_head "$plan" "$1" 2>/dev/null)" || head=""
-      range="$(UNITS_LIVE_HEAD="$head"; bionic_need units.sh units_live_range && units_live_range "$plan" "$row" 2>/dev/null)"
-      if [ -z "$range" ] && [ -n "$head" ]; then base="$(proof_plan_base "$plan" "$1")"; [ -z "$base" ] || range="$base..$head"; fi ;;
-  esac
-  names="$(printf '%s\n' "${got#*$'\n'}" | proof_spellings)"
-  [ -n "$names" ] || names="what the reviewer's row names, or that name with -<n> before .md (n from 2)"
-  clean "Registration takes reviewed: ${range:-<first>..<last>} in a record named $names"
+  case "$run" in 'bound-open '*) plan="${run#bound-open }"; head="$(proof_branch_head "$plan" "$1" 2>/dev/null)" ;; esac
+  if [ -n "$head" ]; then
+    range="$(UNITS_LIVE_HEAD="$head"; bionic_need units.sh units_live_range && units_live_range "$plan" "${got%%$'\n'*}" 2>/dev/null)"
+    [ -n "$range" ] || { range="$(proof_plan_base "$plan" "$1")"; range="${range:+$range..$head}"; }
+  fi
+  got="$(printf '%s\n' "${got#*$'\n'}" | proof_spellings)"
+  clean_whole "Registration takes reviewed: ${range:-<first>..<last>} in a record named ${got:-by its reviewer row, or that name with -<n> before .md}"
 }
 
 # The critic's evidence record carries the verdicts its registration writes into the matrix: the newest table whose

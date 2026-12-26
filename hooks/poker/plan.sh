@@ -701,7 +701,7 @@ EOF
     say "task-add — $TA_ID is dropped: its drop is in the run's log with its why, and $TA_PLAN is unchanged."
     poker_undo_say
     if bionic_need worktree.sh _wt_cell_tree && tree="$(_wt_cell_tree "$PV_REPO" "$tree")" && [ -d "$tree" ]; then
-      say "task-add — its folder $tree stands: remove it, keeping its branch, with: bash $(refuse_shell_word "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/spawn-worktree.sh") remove $(refuse_shell_word "$tree"), or keep it for its work."
+      say "task-add — its folder $tree stands; remove it and keep its branch: bash ${BIONIC_LIB%/lib}/spawn-worktree.sh remove $(refuse_shell_word "$tree")"
     fi
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
     exit 0

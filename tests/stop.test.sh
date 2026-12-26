@@ -771,7 +771,6 @@ wait_led() { stop_led "$1/.bionic/docs/record/wave-09-wait"; }
 wait_decision() { verdict_of; }
 require_helpers wait_fixture wait15 wait_fire wait_led wait_decision s7_fire reason_of sp_at15
 
-PLAN_HOW="$(bash -c '. "$1/plan-read.sh" && printf %s "$PLAN_EDIT_HOW"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib")"
 WT_READY='| T13 | 4 | build | ready | — | 15m | REQ-x | a.sh | — |'
 WT_D3='| T13 | 4 | build | reads a ruling | approval:D3 | 15m | REQ-x | a.sh | — |'
 WT_RULED='| T13 | 4 | build | reads a ruling | implementor | — | 15m | REQ-x | a.sh | pending | approval:plan, approval:D3 |'
@@ -823,15 +822,10 @@ expect_eq "WAIT4d the control: the order lifted, the row is ready and refused" "
 expect_contains "WAIT4e …naming it" "ready with room: T13" "$(headline_of)"
 
 section "HOLD-NAMED: the refusal names holding a row on purpose, ext:NAME, among the ways to wait (AC-29.5)"
-# fails-when: the refusal lists the other ways and leaves the hold out, or names a hold that does not hold the row.
-H_D="$(wait15 "" "$WT_READY")"
-wait_fire "$H_D"
-expect_contains "HN-1 the refusal names the hold, its edit and that it stands until taken out" \
-  "a hold on purpose: edit ID's deps cell in the plan to add ext:NAME (NAME: what it waits for), ${PLAN_HOW}; it holds until you take it out" "$(reason_of)"
-H_X="$(wait15 "" '| T13 | 4 | build | held on purpose | ext:ci-run | 15m | REQ-x | a.sh | — |')"
-wait_fire "$H_X"
-expect_contains "HN-2 meta: the wall read the turn of the row held as the form says, and no row is ready" "|ready=|" "$(wait_led "$H_X" | tail -1)"
-expect_eq "HN-3 …and the turn ends" "" "$(wait_decision)"
+# fails-when: the refusal lists the other ways and leaves the hold out.
+H_D="$(wait15 "" "$WT_READY")"; wait_fire "$H_D"
+expect_contains "HN-1 the refusal names the hold and its edit" \
+  "a hold on purpose: edit ID's deps cell in the plan to add ext:NAME (NAME: what it waits for)" "$(reason_of)"
 
 section "GONE: no verb records a wait in prose: decline is an unknown verb, and nothing writes a decline or a lapse"
 

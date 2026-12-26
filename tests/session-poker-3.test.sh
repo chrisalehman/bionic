@@ -1529,25 +1529,20 @@ expect_eq "RK-9 the contract-verb reader finds a contract verb in a proof-add ca
   "$(rk_wl "${RK_WALL/record-check/proof-add}")|$(rk_wl "$RK_WALL")"
 
 section "§RECORD-FORM: record-check's refusal of a review names the range and the file name registration accepts (AC-29.6)"
-# fails-when: the refusal names neither; the range is not the one since the last review proof; or an unbound session is given none.
+# fails-when: a refusal names neither, or cuts the names short; the range is not the one since the last review proof.
 git -C "$RK_R/.worktrees/01-fixture" commit -q --allow-empty -m C2 >/dev/null 2>&1
-RF_C2="$(git -C "$RK_R/.worktrees/01-fixture" rev-parse HEAD)"
-rk_row rk-form bionic:critic adversarial severity form-one
-rk_rec form-one 'question: adversarial' 'result: pass' 'scope: piece'
-rk_rec form-wrong "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear'
-RF_N=".bionic/docs/record/wave-01-fixture/form-one.md (the first reading), .bionic/docs/record/wave-01-fixture/form-one-<n>.md (a later reading, n from 2)"
-poke "$RK_R" record-check record/wave-01-fixture/form-one.md adversarial
-expect_eq "RF-1 a record with no reviewed: line is refused" "1" "$RC"
-expect_contains "RF-2 …naming the range since the last review proof" "reviewed: $RK_C..$RF_C2" "$OUT"
-expect_contains "RF-3 …and the names its reader's row gives" "in a record named $RF_N" "$OUT"
-poke "$RK_R" record-check record/wave-01-fixture/form-wrong.md adversarial
-expect_eq "RF-4 a record under a name no row gives, refused for a finding with no sentence" "1|1" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'carries no sentence: line')"
-expect_contains "RF-5 …names the range and the newest reader's names too" "reviewed: $RK_C..$RF_C2 in a record named $RF_N" "$OUT"
-RF_U="$(make_repo record-unbound)"; ( cd "$RF_U" && git commit -q --allow-empty -m init )
-poke "$RF_U" record-check "$RK_REC/form-one.md" adversarial
-expect_contains "RF-6 with no run bound the refusal gives the line's form and the rule of the name" \
-  "reviewed: <first>..<last> in a record named what the reviewer's row names, or that name with -<n> before .md (n from 2)" "$OUT"
+RF_R="reviewed: $RK_C..$(git -C "$RK_R/.worktrees/01-fixture" rev-parse HEAD)"
+RF_F="form-$(printf 'long%.0s' $(seq 30))"; rk_row rk-form bionic:critic adversarial severity "$RF_F"
+rk_rec form-wrong 'question: adversarial' 'result: pass' 'scope: piece'
+rk_rec form-unsaid "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear'
+RF_N=".bionic/docs/record/wave-01-fixture/$RF_F.md (the first reading), .bionic/docs/record/wave-01-fixture/$RF_F-<n>.md (a later reading, n from 2)"
+for rf in wrong unsaid; do
+  poke "$RK_R" record-check "record/wave-01-fixture/form-$rf.md" adversarial
+  expect_contains "RF-$rf a refused record is told the range and its reader's names, whole" "$RF_R in a record named $RF_N;" "$OUT"
+done
+RF_U="$(make_repo record-unbound)"; poke "$RF_U" record-check "$RK_REC/form-wrong.md" adversarial
+expect_contains "RF-unbound with no run bound, the line's form and the rule of the name" \
+  "reviewed: <first>..<last> in a record named by its reviewer row, or that name with -<n> before .md" "$OUT"
 
 section "§THIRD-READ: a question is read in full twice; a third full reading is refused without the person's grant, and a reading from an earlier reading's head registers (AC-14.3)"
 # fails-when: a confirming read is counted as a full read, the first full read is not counted, or a grant admits nothing.

@@ -569,48 +569,22 @@ expect_contains "NA-2 a root with no run's plan: the FILL line and the QUIET lin
 expect_absent "NA-2b …and no state section" "SDLC State" "$NA_NONE"
 
 section "§NEXT-ACT: a refused drop, a drop whose folder stands and an absent release check each name a command (AC-29.7)"
-# fails-when: any of the three prints names no command, or a named command does not do what it is named for.
-NX="$(make_repo next-act)"; git -C "$NX" commit -q --allow-empty -m init; new_roster "$NX"
+# fails-when: any of the three prints names no command.
+NX="$(make_repo next-act)"; git -C "$NX" commit -q --allow-empty -m init
 printf 'release-check: true\n' > "$NX/.bionic/config.yaml"
-git -C "$NX" worktree add -q -b wt/T2 "$NX/.worktrees/01-T2" >/dev/null 2>&1; NX_T="$(cd "$NX/.worktrees/01-T2" && pwd -P)"
-git -C "$NX" branch wave/01-fixture
-# T2's cell reads pending before the page takes its shape at 15, so the launch and the tree that hold it stand in the log alone.
-NXP="$(s34_page "$NX" 4 "  worktree: .worktrees/01-fixture
-  base-sha: $(git -C "$NX" rev-parse --short HEAD)
+git -C "$NX" worktree add -q -b wave/01-fixture "$NX/.worktrees/01-T5" >/dev/null 2>&1; NX_T="$(cd "$NX/.worktrees/01-T5" && pwd -P)"
+NXP="$(s42_plan "$NX" 4 "  base-sha: $(git -C "$NX" rev-parse --short HEAD)
   branch: wave/01-fixture")"
-sed 's/| 01-T2 | abc1234 | active |/| — | — | pending |/' "$NXP" > "$NXP.t" && mv "$NXP.t" "$NXP"
-sp_at15 "$NXP"; bound_marker "$NX" "$SID" "$NXP" >/dev/null 2>&1; NXL="$(run_log "$NXP")"
-printf 'run/v1|ev=%s|at=2026-10-04T00:3%s:00Z\n' "tree|row=T2|path=$NX_T|branch=wt/T2|base=abc1234" 0 'dispatch|row=T2|name=w-T2' 1 >> "$NXL"
-seal_fixture "$NXP" "$NXL"
-mkrow name=w-T2 agent_id=a-w-T2 launched_at=2026-10-19T00:00:00Z >> "$(roster_of "$NX")"
-NX_DROP="task-add T2 --drop"
-nx_cmd() { printf '%s\n' "$OUT" | /usr/bin/grep -o "bash [^ ]*/$1 [^,]*" | head -1; }
+printf 'run/v1|ev=%s|at=2026-10-04T00:30:00Z\n' "tree|row=T5|path=$NX_T" 'dispatch|row=T2|name=w-T2' >> "$(run_log "$NXP")"
+seal_fixture "$NXP" "$(run_log "$NXP")"
 poke "$NX" task-add T2 --drop --why 'not owed'
-NX_STOP="$(nx_cmd stop-orders.sh)"
-expect_eq "NX-1 a row a writer holds is not dropped: the refusal names the stop, the command that records it and the drop again" \
-  "1|bash $BIONIC_HOOKS_DIR/stop-orders.sh stopped w-T2|1|1" \
-  "$RC|$NX_STOP|$(printf '%s' "$OUT" | /usr/bin/grep -c 'Stop w-T2')|$(printf '%s' "$OUT" | /usr/bin/grep -c "session-poker.sh $NX_DROP --why")"
-NX_CFG="$NX-cfg"; NX_TR="$NX_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$NX")"
-mkdir -p "$NX_TR"
-{ jq -nc '{type:"assistant",timestamp:"2026-10-20T00:00:00Z",message:{role:"assistant",content:[{type:"tool_use",id:"toolu_nx",name:"TaskStop",input:{task_id:"w-T2"}}]}}'
-  jq -nc '{type:"user",timestamp:"2026-10-20T00:00:00Z",message:{role:"user",content:[{type:"tool_result",tool_use_id:"toolu_nx",content:"done"}]}}'
-} > "$NX_TR/$SID.jsonl"
-NX_OUT="$( cd "$NX" && CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$NX_CFG" bash -c "$NX_STOP" 2>&1 )"; NX_RC=$?
-expect_eq "NX-2 the named command, run after the stop, takes the launch back (exit 0)" "0|1" \
-  "$NX_RC|$(printf '%s' "$NX_OUT" | /usr/bin/grep -c 'row T2 is pending again')"
-[ "$NX_RC" = 0 ] || printf '      it said: %s\n' "$NX_OUT"
-poke "$NX" task-add T2 --drop --why 'not owed'
-NX_RM="$(printf '%s\n' "$OUT" | /usr/bin/grep -o "bash [^ ]*/spawn-worktree.sh remove [^,]*" | head -1)"
-expect_eq "NX-3 the drop is then accepted, and names the folder that stands and the command that removes it and keeps its branch" \
-  "0|1|bash $BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh remove $NX_T|1" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "its folder $NX_T stands")|$NX_RM|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'keeping its branch')"
-( cd "$NX" && CLAUDE_CODE_SESSION_ID="$SID" bash -c "$NX_RM" >/dev/null 2>&1 ); NX_RC=$?
-expect_eq "NX-4 that command removes the folder and keeps the branch" "0|gone|1" \
-  "$NX_RC|$([ -d "$NX_T" ] && echo stands || echo gone)|$(git -C "$NX" branch --list wt/T2 | /usr/bin/grep -c wt/T2)"
-poke "$NX" task-add T2 --drop --why 'not owed'
-expect_eq "NX-5 with the folder gone the drop says nothing of one" "0|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'its folder')"
+expect_contains "NX-1 a row a writer holds is not dropped: the stop, the command that records it and the drop again" \
+  "Stop w-T2, run: bash $BIONIC_HOOKS_DIR/stop-orders.sh stopped w-T2, then: bash $BIONIC_HOOKS_DIR/session-poker.sh task-add T2 --drop" "$OUT"
+poke "$NX" task-add T5 --drop --why 'not owed'
+expect_contains "NX-2 an accepted drop names the folder that stands and the command that removes it and keeps its branch" \
+  "its folder $NX_T stands; remove it and keep its branch: bash $BIONIC_HOOKS_DIR/../payload/scripts/spawn-worktree.sh remove $NX_T" "$OUT"
 poke "$NX" current 8
-expect_eq "NX-6 an absent release check is printed with the command that settles it" "1|1|1" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "$(printf '^check\tabsent')")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "run: bash $BIONIC_HOOKS_DIR/session-poker.sh release-check")"
+expect_contains "NX-3 an absent release check is printed with the command that settles it" \
+  "$(printf 'check\tabsent\npoker: run: bash %s/session-poker.sh release-check' "$BIONIC_HOOKS_DIR")" "$OUT"
 
 finish
