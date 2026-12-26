@@ -1538,10 +1538,10 @@ rk_rec form-unsaid "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: who
 RF_N=".bionic/docs/record/wave-01-fixture/$RF_F.md (the first reading), .bionic/docs/record/wave-01-fixture/$RF_F-<n>.md (a later reading, n from 2)"
 for rf in wrong unsaid; do
   poke "$RK_R" record-check "record/wave-01-fixture/form-$rf.md" adversarial
-  expect_contains "RF-$rf a refused record is told the range and its reader's names, whole" "$RF_R in a record named $RF_N;" "$OUT"
+  expect_contains "RF-$rf told the range and the names, whole" "$RF_R in a record named $RF_N;" "$OUT"
 done
 RF_U="$(make_repo record-unbound)"; poke "$RF_U" record-check "$RK_REC/form-wrong.md" adversarial
-expect_contains "RF-unbound with no run bound, the line's form and the rule of the name" \
+expect_contains "RF-unbound told the form and the naming rule" \
   "reviewed: <first>..<last> in a record named by its reviewer row, or that name with -<n> before .md" "$OUT"
 
 section "§THIRD-READ: a question is read in full twice; a third full reading is refused without the person's grant, and a reading from an earlier reading's head registers (AC-14.3)"

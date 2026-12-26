@@ -826,6 +826,11 @@ section "HOLD-NAMED: the refusal names holding a row on purpose, ext:NAME, among
 H_D="$(wait15 "" "$WT_READY")"; wait_fire "$H_D"
 expect_contains "HN-1 the refusal names the hold and its edit" \
   "a hold on purpose: edit ID's deps cell in the plan to add ext:NAME (NAME: what it waits for)" "$(reason_of)"
+H_S="$(wait15 "" "$WT_READY")"; echo done > "$H_S/l.md"
+roster_row_fixture status=intended session="$SID" name=w-sd agent_id= deliverable="$H_S/l.md" >> "$H_S/.bionic/tmp/roster-$SID.state"
+( cd "$H_S" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop-orders.sh" order w-sd --by patrol >/dev/null 2>&1 )
+wait_fire "$H_S"
+expect_contains "HN-2 beside a stand-down too" "or a hold on purpose (add ext:NAME to it)" "$(reason_of)"
 
 section "GONE: no verb records a wait in prose: decline is an unknown verb, and nothing writes a decline or a lapse"
 

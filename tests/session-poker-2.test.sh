@@ -578,16 +578,16 @@ NXP="$(s42_plan "$NX" 4 "  base-sha: $(git -C "$NX" rev-parse --short HEAD)
 printf 'run/v1|ev=%s|at=2026-10-04T00:30:00Z\n' "tree|row=T5|path=$NX_T" 'dispatch|row=T2|name=w-T2' >> "$(run_log "$NXP")"
 seal_fixture "$NXP" "$(run_log "$NXP")"
 poke "$NX" task-add T2 --drop --why 'not owed'
-expect_contains "NX-1 a row a writer holds is not dropped: the stop, the command that records it and the drop again" \
+expect_contains "NX-1 a held row's refusal names the stop, its record and the drop" \
   "Stop w-T2, run: bash $BIONIC_HOOKS_DIR/stop-orders.sh stopped w-T2, then: bash $BIONIC_HOOKS_DIR/session-poker.sh task-add T2 --drop" "$OUT"
 poke "$NX" task-add T5 --drop --why 'not owed'
-expect_contains "NX-2 an accepted drop names the folder that stands and the command that removes it and keeps its branch" \
+expect_contains "NX-2 a drop names the folder left and its removal" \
   "$NX_T stands; removing it keeps its branch: bash $BIONIC_HOOKS_DIR/../payload/scripts/spawn-worktree.sh remove $NX_T" "$OUT"
 poke "$NX" current 8
-expect_contains "NX-3 an absent release check is printed with the command that settles it" \
+expect_contains "NX-3 an absent check names its command" \
   "$(printf 'check\tabsent\npoker: run: bash %s/session-poker.sh release-check' "$BIONIC_HOOKS_DIR")" "$OUT"
 awk 'NR == 2 { print "integration-branch: main" } 1' "$NXP" > "$NXP.t" && mv "$NXP.t" "$NXP"
-expect_contains "NX-4 …and the close's refusal names the same command" "; run: bash ${BIONIC_HOOKS_DIR%/hooks}/payload/hooks/session-poker.sh release-check" \
+expect_contains "NX-4 …and so does the close" "; run: bash ${BIONIC_HOOKS_DIR%/hooks}/payload/hooks/session-poker.sh release-check" \
   "$(cd "$NX" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/../payload/scripts/close-out.sh" "$NXP" check 2>&1 | /usr/bin/grep '^facts: ')."
 
 finish
