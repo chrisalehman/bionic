@@ -46,6 +46,7 @@
 #             so, with the person's ask kept under --fetch alone; the local integration branch never moves.
 #   §OPEN-ONLY with the request open and unmerged, close-out holds and lands nothing; check reads a merge commit and a
 #             squash on origin/main after its own fetch; a request closed unmerged holds the run with the ask open.
+#   §BY-HAND  release --by-hand declares a request opened by hand, over every refusal of release's.
 #   §GATE     step 8's gate owes the merge while a landing stands over a merge the remote does not hold.
 #   §WAIT     the watcher's pass over an open request fetches and stays quiet, wakes on the merge, and rests with no
 #             fetch once the request is closed unmerged and the person's ask is open.
@@ -577,6 +578,7 @@ prr_case fail-remote
 prr_approve "$(prr_head)"
 git -C "$R" remote set-url origin "$WORLD_ROOT/nowhere.git"
 prr_publish
+expect_contains "FL-1a the failure names the hand route" "release $DOOR_VERSION --by-hand <address>" "$DOOR_OUT"
 prr_fail_reads FL-1 "with the remote unreachable" "does not appear to be a git repository"
 expect_eq "FL-1f …and the host was never called" "" "$(prr_gh_log)"
 
@@ -813,6 +815,60 @@ prr_sent only-closed 8; prr_gh pr close "$PRR_URL1"
 prr_close run
 expect_eq "OO-6 closed unmerged: run holds naming it, lands nothing, and the person's ask is open" "2|yes|0|yes" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "$PRR_URL1 was closed unmerged" && echo yes)|$(prr_landed)|$([ -n "$(prr_ask pr-closed:wave:01-x)" ] && echo yes)"
+
+section "§BY-HAND: a release made by hand is declared by release --by-hand, which calls no host and reaches step 8 (AC-25.1)"
+# fails-when: the step's refusal names no route; the route passes a refusal of release's, or reaches a remote or the host; or an
+# approval with no version holds past its head, or stops the close.
+HD_U=https://example.invalid/pull/7
+hd() { door_run "$R" env PATH="$RH_GHPATH" bash ${HD_T-"$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh"} "$DOOR_POKER" "$@"; }
+hd_no() {  # <id> <what> <exit> <words> <argument>...
+  local id="$1" what="$2" rc="$3" w="$4"; shift 4; hd "$@"
+  expect_eq "$id $what: refused, nothing written" "$rc|yes|1|0" \
+    "$DOOR_RC|$(/usr/bin/grep -qF -- "$w" <<< "$DOOR_OUT" && echo yes)|$(bash "$PRR_READER" "$P" approved release >/dev/null; echo $?)|$(prr_pr_events)"
+}
+hd_case() {  # <name> -> a run at step 7, its origin out of reach
+  prr_case8 "$1"; git -C "$R" remote set-url origin "$WORLD_ROOT/nowhere.git"; sed '/|n=8|/d' "$L" > "$L.n" && mv "$L.n" "$L"; seal_fixture "$P" "$L"
+}
+hd_ok() {  # <id> <what> <version or empty>
+  expect_eq "$1 $2: approved and recorded at the head, no push, no host call" \
+    "0|key=release head=$(prr_head) version=$3|url=$HD_U commit=$(prr_head) by=hand|main|" \
+    "$DOOR_RC|$(log_untag < "$L" | sed -nE 's/.*ev=approval\|(key=release)\|.*\|(head=[0-9a-f]*)\|.*(version=[^|]*).*/\1 \2 \3/p')|$(log_untag < "$L" | sed -nE 's/.*part=pr\|(url=[^|]*)\|.*\|(commit=[^|]*)\|.*\|(by=[a-z]*)\|.*/\1 \2 \3/p')|$(prr_remote_heads)|$(prr_gh_log)"
+}
+# At double rigor an open criterion holds step 8.
+hd_case hand; HD_V="$DOOR_VERSION"; sed 's/^rigor: .*/rigor: double/' "$P" > "$P.n" && mv "$P.n" "$P"
+HD_T= hd_no HD-0 "a call the lead did not type" 1 "only a command the lead typed" release "$HD_V" --by-hand "$HD_U"
+hd_no HD-1 "an unproven head" 1 "once it is proven: bash $DOOR_POKER release $HD_V --by-hand $HD_U" release "$HD_V" --by-hand "$HD_U"
+rh_prove "$P" "$(prr_head)"; prr_owed
+hd_no HD-2 "the step with no approval names the route" 1 "release [<version>] --by-hand <address>" current 8
+hd_no HD-3 "no version where the plan names one" 1 "release $HD_V --by-hand $HD_U" release --by-hand "$HD_U"
+hd_no HD-3b "another version" 1 "release: is $HD_V" release 9.9.9 --by-hand "$HD_U"
+hd_no HD-4 "an address a shell would split" 2 "--by-hand takes" release "$HD_V" --by-hand "$HD_U;x"
+cp "$L" "$L.ok"; fr_record "$(prr_head | cut -c1-10)" "$(prr_head | cut -c1-10)" adversarial fail whole 1 > "$R/.bionic/docs/record/wave-x/bad.md"
+fr_proof "$(prr_head)" record/wave-x/bad.md adversarial fail whole 2026-11-02T00:02:00Z >> "$L"; seal_fixture "$P" "$L"
+hd_no HD-5 "a failing review" 1 "the review question adversarial" release "$HD_V" --by-hand "$HD_U"
+hd_word() {  # <verdict on the criterion>
+  printf 'run/v1|ev=proof|kind=verdict|head=%s|evidence=record/wave-x/v.md|ac=AC-1.1|verdict=%s|at=2026-11-02T00:03:00Z\n' "$(prr_head)" "$1" >> "$L"; seal_fixture "$P" "$L"
+}
+cp "$L.ok" "$L"; hd_word REFUTED
+hd release "$HD_V" --by-hand "$HD_U"; hd_ok HD-6 "the release declared" "$HD_V"
+hd current 8
+expect_eq "HD-7 an open criterion still holds the step" "1|yes|n=7 state=open" \
+  "$DOOR_RC|$(/usr/bin/grep -qF 'has not confirmed AC-1.1' <<< "$DOOR_OUT" && echo yes)|$(prr_log_step)"
+hd_word CONFIRMED; hd current 8
+expect_eq "HD-8 …confirmed, the step is reached, the host never called" "0|n=8 state=open|" "$DOOR_RC|$(prr_log_step)|$(prr_gh_log)"
+
+hd_case hand-none; sed '/^release: /d' "$P" > "$P.n" && mv "$P.n" "$P"; rh_prove "$P" "$(prr_head)"; prr_owed
+hd_no HD-9 "a plan with no version, released with none and no address" 2 "release takes the version" release
+hd_no HD-9b "…or with one" 1 "release --by-hand <address>" release "$HD_V"
+hd release-approval --preview
+expect_contains "HD-9c …the fact read out for the release gives the command that plan takes, and the head" "release --by-hand <address> approves $(prr_head | cut -c1-8)," "$DOOR_OUT"
+hd release --by-hand "$HD_U"; hd_ok HD-10 "…declared with no version" ""
+hd current 8; HD_S="$DOOR_RC|$(prr_log_step)"
+expect_eq "HD-11 …the step is reached, and the close makes no tag" "0|n=8 state=open|none" \
+  "$HD_S|$(bash -c '. "$1/line.sh" && line_tag_merge "$2" "$3" HEAD' _ "$PRR_LIB" "$P" "$R" | cut -f1)"
+prr_code; rh_prove "$P" "$(prr_head)"; prr_owed; hd current 8
+expect_eq "HD-12 …and a head past the approval is refused, naming the route" "1|yes" \
+  "$DOOR_RC|$(/usr/bin/grep -F 'is not the head the user approved' <<< "$DOOR_OUT" | /usr/bin/grep -qF -- '--by-hand <address>' && echo yes)"
 
 section "§GATE: step 8's gate asks the same reader of a landing it holds"
 # fails-when: at Step 8 a landing of the integrate row stands for a merge the remote does not hold and the gate owes
