@@ -1038,9 +1038,11 @@ MATRIX_ROWS
 }
 
 matrix_row_awaits() {
+  local aud="$3"
   [ "$1" = T4 ] || return 1
-  ! matrix_row_ruled "$1" "$2" "$3" "$4" "$5" || return 1
-  matrix_row_ruled "$1" "$2" "$3" "you 1970-01-01 confirmed" "$5"
+  matrix_auditor_required || aud=""
+  ! matrix_row_ruled "$1" "$2" "$aud" "$4" "$5" || return 1
+  matrix_row_ruled "$1" "$2" "$aud" "you 1970-01-01 confirmed" "$5"
 }
 
 # matrix_row_person_owes <tier> <status> <auditor> <confirmed> <waiver> -> what a criterion only the person approves still
