@@ -3003,18 +3003,19 @@ _facts_checked() {
 
 # _facts_merged <plan> <tree> <last head> <commit> -> 0 when <commit> is git's own clean merge of two parents, the second
 # the integration branch's own, at origin's copy when there is one: by first parents, since a branch moved to the run's
-# head reaches every landing. A git before 2.38 makes no such merge, so it owes. `own` is the walk's, read once.
+# head reaches every landing. A git before 2.38 makes no such merge, so it owes. The questions of one head share a read.
+_FACTS_OWN=""
 _facts_merged() {
   local m ib
   IFS=' ' read -r -a m <<< "${_PROOF_WALK_HEADS#*$'\n'"$4" }"
   [ "${#m[@]}" = 3 ] || return 1
-  if [ -z "$own" ]; then
-    own=$'\n'
+  if [ "${_FACTS_OWN%%$'\n'*}" != "$1 $3" ]; then
+    _FACTS_OWN="$1 $3"$'\n'
     bionic_need run.sh plan_read_header && bionic_need plan.sh plan_integration_branch && ib="$(plan_integration_branch "$1")" && [ -n "$ib" ] \
-      && own="$own$(git -C "$2" rev-list --first-parent "refs/remotes/origin/$ib" "^$3" 2>/dev/null \
+      && _FACTS_OWN="$_FACTS_OWN$(git -C "$2" rev-list --first-parent "refs/remotes/origin/$ib" "^$3" 2>/dev/null \
         || git -C "$2" rev-list --first-parent "refs/heads/$ib" "^$3" 2>/dev/null)"$'\n'
   fi
-  case "$own" in *$'\n'"${m[2]}"$'\n'*) ;; *) return 1 ;; esac
+  case "$_FACTS_OWN" in *$'\n'"${m[2]}"$'\n'*) ;; *) return 1 ;; esac
   [ "$(git -C "$2" merge-tree --write-tree "${m[1]}" "${m[2]}" 2>/dev/null)" = "${m[0]}" ]
 }
 
@@ -3034,7 +3035,7 @@ _facts_basis() {
 # landing is a `<commit><TAB><row>` line, the commit in full as the landing wrote it. <plan>, a review's alone, covers a
 # clean merge.
 _facts_walk() {
-  local tree="$1" chk="${5:-}" ord="${6:-}" lh hh k c prose rel b rc=0 held="" own=""
+  local tree="$1" chk="${5:-}" ord="${6:-}" lh hh k c prose rel b rc=0 held=""
   [ -n "$tree" ] || return 1
   lh="$(git -C "$tree" rev-parse --verify -q "$3^{commit}" 2>/dev/null)" || return 1
   hh="$(git -C "$tree" rev-parse --verify -q "$4^{commit}" 2>/dev/null)" || return 1
