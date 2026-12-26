@@ -798,6 +798,27 @@ AB_FIRST="$AB_SB/gs-first"; mkdir -p "$AB_FIRST"; engage "$AB_FIRST"
 ab_write "$AB_FIRST" "$AB_FIRST/.bionic/docs/plans/epic-01/wave-01.plan.md" $'# a plan with no frontmatter at all\n'
 expect_eq "a project's FIRST artifact, written into .bionic before any run exists, is gated" "2" "$AB_ST"
 
+section "RECORD-AMENDED: a record on disk is amended at its older version, and where git tracks it; a new or lowered one is refused"
+RA_P=$(make_project); RA_H="$RA_P/.bionic/docs/adrs/epic-01-demo"; RA_T="$RA_P/docs/adrs"; mkdir -p "$RA_T"
+RA_S="$RA_P/.bionic/docs/specs/epic-01-demo/a.spec.md"
+for ra in "$RA_H/adr-1.md 13" "$RA_H/adr-2.md 14" "$RA_S 12" "$RA_T/adr-3.md 14" "$RA_T/adr-4.md 13" "$RA_T/adr-5.md 14"; do
+  build_plan version="${ra##* }" > "${ra% *}"
+done
+git -C "$RA_P" add docs/adrs/adr-3.md docs/adrs/adr-4.md
+ra_w() { run_write "$1" "$(build_plan version="$2")"; RA="$RA$HOOK_EXIT"; }
+ra_e() { run_edit "$1" "$2" "$3"; RA="$RA$HOOK_EXIT"; }
+
+RA=""; ra_e "$RA_H/adr-1.md" "Plan body" New; ra_w "$RA_H/adr-1.md" 13; ra_e "$RA_S" "Plan body" New
+assert_eq "RA-1 a record at 13 and a spec at 12, on disk, are amended" 000 "$RA"
+RA=""; ra_w "$RA_H/adr-9.md" 13; ra_w "$RA_H/adr-1.md" 12; ra_e "$RA_H/adr-2.md" "version: 14" "version: 13"
+assert_eq "RA-2 a new one at 13, and one lowered, are refused" 222 "$RA"
+RA=""; ra_e "$RA_T/adr-3.md" "Plan body" New; ra_w "$RA_T/adr-3.md" 14; ra_e "$RA_T/adr-4.md" "Plan body" New
+assert_eq "RA-3 a record git tracks outside the docs root is amended, at 14 and at 13" 000 "$RA"
+RA=""; ra_e "$RA_T/adr-5.md" "Plan body" New; ra_w "$RA_T/adr-9.md" 13; ra_w "$RA_T/adr-*.md" 14
+assert_eq "RA-4 one git does not track is refused there, a name that globs to a tracked one too" 222 "$RA"
+RA=""; ra_e "$RA_T/adr-3.md" "version: 14" "version: 13"
+assert_contains "RA-5 a tracked one lowered is refused for its version" "2|bionic: write refused — this artifact declares an unsupported" "$RA|$HOOK_STDERR"
+
 section "CONFIG-HOME: a finding is written under the config home the session names, and nothing of it under HOME"
 # fails-when: payload/scripts/lib/root.sh audit_path builds its folder from $HOME/.claude instead of asking claude_home,
 # so a named config home still gets nothing and HOME gets the finding (CH-1, CH-2); a session naming none writes
