@@ -1741,30 +1741,29 @@ BRF_EOF
     printf '%s' "$v"
   }
 
-  # rr_rows <plan> <current> -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<person>\037`
+  # rr_rows <plan> <current> -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<awaits|->\037<matrix_row_person_owes>`
   # per criterion, in the reader's order. Unruled where the gate settles `row:<AC>`; an early page holds no settle, so
   # there as walls.sh rules it at Step 8. Deferred at <current>: `owed:<step>`. Exit 2 when the facts cannot be read.
   rr_rows() {
     [ -f "$BIONIC_LIB/walls.sh" ] || return 2
     ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_row_awaits >/dev/null 2>&1 \
         && declare -F matrix_row_deferred >/dev/null 2>&1 || exit 2
-      PLAN="$1"; unruled="$RR_SETTLE"
+      PLAN="$1"; unruled="$RR_SETTLE"; RIGOR="$(plan_frontmatter_get "$1" rigor)"
       matrix_load "$PLAN" || exit 2
       matrix_owing_load "$PLAN" >/dev/null 2>&1
       if [ -n "$RR_EARLY" ]; then
-        unruled="$(RIGOR="$(plan_frontmatter_get "$PLAN" rigor)" matrix_unruled_held "$PLAN" 8)" || exit 2
+        unruled="$(matrix_unruled_held "$PLAN" 8)" || exit 2
         unruled="$(printf '%s\n' "$unruled" | sed 's/^/row:/')"
       fi
       while IFS=$'\037' read -r ac tier status ev aud conf waiver; do
         [ -n "$ac" ] || continue
         ruled=1; case $'\n'"$unruled"$'\n' in *$'\n'"row:$ac"$'\n'*) ruled=0 ;; esac
-        person=-
-        if [ "$tier" = T4 ] && user_confirmed_attributed "$conf"; then person=confirmed
-        elif matrix_row_awaits "$tier" "$status" "$aud" "$conf" "$waiver"; then person=awaits; fi
+        person=-; ! matrix_row_awaits "$tier" "$status" "$aud" "$conf" "$waiver" || person=awaits
+        owes="$(matrix_row_person_owes "$tier" "$status" "$aud" "$conf" "$waiver")"
         _matrix_owing "$PLAN" "$ac"; owe="$_MO_STEP"
         ! matrix_row_deferred "$PLAN" "$owe" "$2" "$status" "$_MO_OPEN" || ruled="owed:$owe"
         aud="$(placeholder_cell "$aud")"
-        printf '%s\037%s\037%s\037%s\037%s\037%s\037\n' "$ac" "$tier" "$status" "${aud:--}" "$ruled" "$person"
+        printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\n' "$ac" "$tier" "$status" "${aud:--}" "$ruled" "$person" "$owes"
       done <<RR_MATRIX
 $(matrix_table_rows)
 RR_MATRIX
@@ -2120,7 +2119,7 @@ RR_MATRIX
   }
 
   poker_verb_release_approval() {
-    local wv nm line key reply ac tier st au ruled person why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again fo fw fs fd ad od mk fk ftl u ua ub uc
+    local wv nm line key reply ac tier st au ruled person owes why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again fo fw fs fd ad od mk fk ftl u ua ub uc
     if ! bionic_need proof.sh proof_last_line || ! _proof_reader_load; then
       poker_unloaded "lib/proof.sh or lib/reader.sh" "release-approval with the same arguments"
     fi
@@ -2225,7 +2224,7 @@ RR_WAIVES
     # Rows, as `rr_rows` rules them: proved when discharged and ruled, waived when ruled waived. Every other row is a
     # decision: a discharged `awaits` row the user's to confirm or waive, any other waived or run.
     # Each count is held twice: 0 the run's criteria, 1 the person's own.
-    RR_ACP=(0 0); RR_ACY=(0 0); RR_ACU=(0 0); RR_ACA=(0 0); RR_ACR=(0 0); RR_ACC=(0 0); RR_ACL=(0 0); RR_MISS=""; RR_OWED=""
+    RR_ACP=(0 0); RR_ACU=(0 0); RR_ACA=(0 0); RR_ACR=(0 0); RR_ACC=(0 0); RR_ACL=(0 0); RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
     RR_REFS="$(proof_refutes "$PV_PLAN")" && RR_EVS="$(reader_events "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}")"; then
@@ -2234,12 +2233,11 @@ RR_WAIVES
     if ! RR_MEASURES="$(rr_measures "$PV_PLAN")"; then
       poker_unread "each measure row's record (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
-    while IFS=$'\037' read -r ac tier st au ruled person reason; do
+    while IFS=$'\037' read -r ac tier st au ruled person owes; do
       [ -n "$ac" ] || continue
       g=0; [ "$tier" != T4 ] || g=1
-      if [ "$ruled" = 1 ] && [ "$st" = discharged ]; then
+      if [ "$ruled" = 1 ] && [ "$st" = discharged ] && [ -z "$owes" ]; then
         RR_ACP[g]=$((RR_ACP[g] + 1))
-        [ "$person" != confirmed ] || RR_ACY[g]=$((RR_ACY[g] + 1))
         continue
       fi
       [ "$ruled" != 1 ] || [ "$st" != waived ] || continue
@@ -2260,13 +2258,10 @@ RR_WAIVES
         continue
       fi
       if [ "$st" != pending ]; then RR_ACU[g]=$((RR_ACU[g] + 1)); else RR_ACR[g]=$((RR_ACR[g] + 1)); fi
-      why="$reason"
-      if [ -z "$why" ]; then
-        if [ "$au" = REFUTED ]; then why="refuted by the auditor"
-        elif [ "$st" != discharged ]; then why="not run on this release"
-        elif [ "$tier" = T4 ] && [ "$au" != - ]; then why="the auditor's finding stands ($au)"
-        else why="not confirmed by the auditor on this release"; fi
-      fi
+      if [ "$au" = REFUTED ]; then why="refuted by the auditor"
+      elif [ -n "$owes" ]; then why="which still owes $owes"
+      elif [ "$st" != discharged ]; then why="not run on this release"
+      else why="not confirmed by the auditor on this release"; fi
       sent=""; wv="waive $ac"
       if [ "$au" = REFUTED ]; then
         fid="$(rr_ref "$ac" 2)"; [ -z "$fid" ] || sent="$(proof_finding_stated "$PV_PLAN" "$fid")"
@@ -2286,7 +2281,8 @@ RR_ROWS_EOF
       for g in 0 1; do
         [ "${RR_ACT[g]}" -gt 0 ] || continue
         line=""
-        [ "${RR_ACY[g]}" -eq 0 ] || line="${RR_ACY[g]} confirmed by you"
+        # One of the person's own counts as proved only once they confirmed it.
+        [ "$((g * RR_ACP[g]))" -eq 0 ] || line="${RR_ACP[g]} confirmed by you"
         [ "${RR_ACW[g]}" -eq 0 ] || line="${line:+$line, }${RR_ACW[g]} waived by you"
         [ "${RR_ACU[g]}" -eq 0 ] || line="${line:+$line, }${RR_ACU[g]} not confirmed by the auditor"
         [ "${RR_ACA[g]}" -eq 0 ] || line="${line:+$line, }${RR_ACA[g]} awaiting your confirmation"

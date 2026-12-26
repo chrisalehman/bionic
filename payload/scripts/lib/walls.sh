@@ -1038,10 +1038,43 @@ MATRIX_ROWS
 }
 
 matrix_row_awaits() {
+  local aud="$3"
   [ "$1" = T4 ] || return 1
-  ! matrix_row_ruled "$1" "$2" "$3" "$4" "$5" || return 1
-  matrix_row_ruled "$1" "$2" "$3" "you 1970-01-01 confirmed" "$5"
+  matrix_auditor_required || aud=""
+  ! matrix_row_ruled "$1" "$2" "$aud" "$4" "$5" || return 1
+  matrix_row_ruled "$1" "$2" "$aud" "you 1970-01-01 confirmed" "$5"
 }
+
+# matrix_row_person_owes <tier> <status> <auditor> <confirmed> <waiver> -> what a criterion only the person approves still
+# owes, in words; 1 when nothing. Confirmed with no verdict it owes no auditor's word, as matrix_row_ruled has it.
+matrix_row_person_owes() {
+  local o="" p="" aud
+  [ "$1" = T4 ] && [ "$2" != waived ] || return 1
+  aud="$(placeholder_cell "$3")"
+  [ "$2" = discharged ] || o=", its proof"
+  # Asked with no verdict: a standing one hides a confirmation not given.
+  ! matrix_row_awaits "$1" "$2" "" "$4" "$5" || p=", the person's confirmation"
+  ! matrix_auditor_required || [ "$aud" = CONFIRMED ] || [ -z "$aud$p" ] || o="$o, the auditor's word on its proof${aud:+ (now $aud)}"
+  o="$o$p"; [ -n "$o" ] && printf '%s' "${o#, }"
+}
+
+# matrix_person_owes <plan> -> `<AC> TAB <what it owes>` per such criterion, once every other the release owes is settled
+# · 2 facts unread. The criteria are parsed once; a plan with none is read no further.
+matrix_person_owes() (
+  c="$(plan_read_criteria "$1" 2>/dev/null)"; [[ "$c" =~ test-type=([Hh][Uu][Mm][Aa][Nn]|[Tt]4) ]] || return 0
+  plan_read_criteria() { printf '%s\n' "$c"; }
+  RIGOR="$(plan_frontmatter_get "$1" rigor)"; out=""
+  matrix_load "$1" || return 2
+  while IFS=$'\037' read -r ac tier status ev aud conf waiver; do
+    if [ "$tier" = T4 ]; then owes="$(matrix_row_person_owes "$tier" "$status" "$aud" "$conf" "$waiver")" || continue
+    elif [[ "$status" =~ ^(waived|discharged)$ ]] && { ! matrix_auditor_required || matrix_row_ruled "$tier" "$status" "$aud" "$conf" "$waiver" "$ev"; }; then continue; fi
+    _matrix_owing "$1" "$ac"
+    ! matrix_row_deferred "$1" "$_MO_STEP" 8 "$status" "$_MO_OPEN" || continue
+    [ "$tier" = T4 ] || return 0
+    out="$out$ac"$'\t'"$owes"$'\n'
+  done < <(matrix_table_rows)
+  printf '%s' "$out"
+)
 
 # loaded_set: the doctrine a session or dispatch loads, one root path a line (* one segment); the one list
 # validate_net_zero and the release read.

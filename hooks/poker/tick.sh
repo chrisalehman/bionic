@@ -283,13 +283,26 @@ TOG
 # Says the release approval's early line (lib/release-early.sh) beside the WAIT lines while an integrate row is open;
 # the library judges steps 6 to 8 in this process, reusing the readings state the tick holds at its head.
 tick_release_early() {  # <units_rows output> -> always 0; says the early line when one fact fails
-  local why
-  printf '%s\n' "$1" | awk -F'\t' '$3 == "integrate" && ($10 == "pending" || $10 == "active") { f = 1 } END { exit !f }' || return 0
+  local why c=$'[^\t\n]*\t'
+  [[ $'\n'"$1" =~ $'\n'$c${c}integrate$'\t'($c){6}(pending|active) ]] || return 0
   bionic_need release-early.sh release_early || return 0
   why="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" release_early "$SCHED_PLAN" 2>/dev/null )"
   # Early is an ordinary answer, so its line is read, never its exit.
   case "${why%%$'\n'*}" in "$RELEASE_EARLY_LINE "*) say "${why%%$'\n'*}" ;; esac
   return 0
+}
+
+# What each criterion only the person approves still owes, from step 5, which proves them: a NOTE, which an
+# unchanged tick prints, told once.
+tick_person_owes() {
+  local ac owes k
+  [ -n "$TICK_MARKS" ] && [ "${SCHED_STEP%[ab]}" -ge 5 ] 2>/dev/null || return 0
+  while IFS=$'\t' read -r ac owes; do
+    k="owes/v1|$ac|$owes"
+    ! /usr/bin/grep -qxF "$k" "$LT_TOLD" 2>/dev/null || continue
+    say "NOTE $ac — every other criterion is settled, and it still owes $owes"
+    tick_told "$k"
+  done < <(DOCS_ROOT="$(docs_root "$REPO_REAL")"; bionic_need walls.sh matrix_person_owes && matrix_person_owes "$SCHED_PLAN")
 }
 
 tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCHED_*; sets SCHED_BEHIND (ready rows parked for width), SCHED_WAITING, SCHED_CHAIN
@@ -366,6 +379,7 @@ $(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s\n\034said\n%s'
   }')
 TICK_WAIT
   tick_release_early "$rows"
+  tick_person_owes
   edges="$(units_edges "$SCHED_PLAN" 2>/dev/null)"
   chain="$(sitrep_chain "$SCHED_PLAN" "$rows" "" "$edges")" || { say "CHAIN unknown — the chain could not be read"; return 0; }
   case "$chain" in
