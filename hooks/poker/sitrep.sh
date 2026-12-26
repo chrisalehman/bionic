@@ -2430,7 +2430,7 @@ sitrep_tick_line() {
   # never theirs. A ruled decision whose ask still states the option is the person's to rule yet: the orchestrator's own
   # ruling did not answer it. 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
   decisions_rule() {  # <plan> <root> <D<n>> <option> | <rule> own <k=v>…
-    local plan="$1" root="$2" d="$3" reply led who title sq g opt head again
+    local plan="$1" root="$2" d="$3" reply led who title sq g opt head
     decisions_judge "${@:1:5}" || return
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
       t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
@@ -2443,8 +2443,7 @@ sitrep_tick_line() {
     if [ "${5:-}" != own ] && [ "$reply" != no ]; then
       head="$(proof_branch_head "$plan" "$root" 2>/dev/null)" || head=""; case "$head" in *[!0-9a-f]*) head="" ;; esac
       proof_approval_event "$plan" "$d" "by=$who" ${head:+"head=$head"} "said=$reply" || {
-        again="approve $d --option ${opt:-<k>}"; [ "$reply" != yes ] || again="decisions rule $d --yes"
-        die "REFUSED — $d is ruled; its approval is not written. Fix: make the record directory beside the plan writable, then: session-poker.sh $again"
+        die "REFUSED — $d is ruled; its approval is not written. Fix: make the record directory beside the plan writable, then run this again."
         return 1; }
     fi
     decisions_grant "$plan" "$root" "$d" "$who" "$reply" "$g" || return 1
