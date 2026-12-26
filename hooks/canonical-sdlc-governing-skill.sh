@@ -373,8 +373,9 @@ esac
 #
 #   IN_SCOPE        — in an enforced subdirectory: the full contract applies.
 #   UNDER_DOCS_ROOT — anywhere under the docs root: the file is placed.
-# An artifact outside the docs root is refused; the docs root is computed, so a new project's
-# first artifact passes. FILE_PATH keeps the session's spelling for the messages.
+# An artifact outside the docs root is refused, but a decision record git tracks where it stands;
+# the docs root is computed, so a new project's first artifact passes. FILE_PATH keeps the session's
+# spelling for the messages.
 FILE_PATH_MATCH=$(physicalize "$FILE_PATH")
 DOCS_ROOT_MATCH=$(physicalize "$DOCS_ROOT")
 
@@ -413,16 +414,11 @@ if [ "$TOOL" = "Write" ]; then
   CONTENT=$(echo "$BIONIC_INPUT" | jq -r '.tool_input.content // empty')
 else
   if [ -f "$FILE_PATH" ]; then
-    if [ "$IN_SCOPE" -eq 1 ]; then
-      if [ "$TOOL" = "Edit" ]; then
-        write_gate_edit "$FILE_PATH"
-      else
-        CONTENT=$(cat "$FILE_PATH")
-      fi
-    else
+    case "$IN_SCOPE$BASENAME" in
+      1*|0adr-*.md) write_gate_edit "$FILE_PATH" ;;
       # Misplacement probe only: the frontmatter is all it reads.
-      CONTENT=$(head -c 8192 "$FILE_PATH")
-    fi
+      *) CONTENT=$(head -c 8192 "$FILE_PATH") ;;
+    esac
   fi
 fi
 
@@ -456,21 +452,23 @@ gs_has_key() { plan_header_value "$GS_HEADER" "$1" >/dev/null; }
 # An artifact is a file whose leading block holds `canonical_sdlc_version` or
 # `governing-skill: canonical-sdlc`; any other file is none of this hook's business.
 if [ "$UNDER_DOCS_ROOT" -eq 0 ]; then
+  GS_TRACKED=0
   [ "$GS_HEADED" = 0 ] || _gs_page
   if gs_has_key canonical_sdlc_version || [ "$(yaml_get governing-skill)" = canonical-sdlc ]; then
     case "$BASENAME" in
       *.spec.md|*.requirements.md) MISPLACED_SUBDIR=specs ;;
-      adr-*.md)                    MISPLACED_SUBDIR=adrs ;;
+      adr-*.md)                    MISPLACED_SUBDIR=adrs
+        ! git --literal-pathspecs -C "${FILE_PATH_MATCH%/*}" ls-files --error-unmatch -- "$BASENAME" >/dev/null 2>&1 || GS_TRACKED=1 ;;
       *)                           MISPLACED_SUBDIR=plans ;;
     esac
-    _gs_refuse misplaced "$DOCS_ROOT" "$MISPLACED_SUBDIR"
+    [ "$GS_TRACKED" = 1 ] || _gs_refuse misplaced "$DOCS_ROOT" "$MISPLACED_SUBDIR"
   fi
   # A write into a `.bionic` tree that is not the pinned one is refused.
   # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
   if [ -n "$TARGET_BIONIC" ] && [ "$TARGET_BIONIC" != "$PINNED_BIONIC" ]; then
     _gs_refuse unpinned "$TARGET_BIONIC" "$PINNED_BIONIC"
   fi
-  exit 0
+  [ "$GS_TRACKED" = 1 ] || exit 0
 fi
 
 if [ -z "$CONTENT" ]; then
@@ -502,7 +500,8 @@ fi
 SDLC_VERSION=$(yaml_get canonical_sdlc_version)
 
 # A plan is written at 15. On disk at 14 it is an older run's document, admitted unjudged; a
-# new plan at 14, or a write lowering 15, is refused. Other documents declare 14 or 15.
+# new plan at 14, or a write lowering 15, is refused. Other documents declare 14 or 15,
+# or keep the older one they have on disk.
 # [WALL: tests/plan-page.test.sh]
 GS_V15=0
 case "$BASENAME:$SDLC_VERSION" in
@@ -512,7 +511,9 @@ case "$BASENAME:$SDLC_VERSION" in
     exit 0 ;;
   *.plan.md:*) _gs_refuse bad-version "$SDLC_VERSION" "'15'" ;;
   *:14|*:15) ;;
-  *) _gs_refuse bad-version "$SDLC_VERSION" "'14' or '15'" ;;
+  *) case "$SDLC_VERSION" in [1-9]|1[0-3])
+      [ "$(plan_read_header "$FILE_PATH" canonical_sdlc_version 2>/dev/null)" != "canonical_sdlc_version=$SDLC_VERSION" ] || exit 0 ;; esac
+    _gs_refuse bad-version "$SDLC_VERSION" "'14' or '15'" ;;
 esac
 
 # ---------- intent × rigor × scale, and the optional keys ----------
