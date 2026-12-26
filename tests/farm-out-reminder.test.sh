@@ -420,7 +420,7 @@ FO_STATE_S="$SHORTR/.bionic/tmp/farm-out.state"
 rm -f "$FO_STATE_S"
 run_hook "$(mk_payload "$SHORTR" 'docker run x')"
 expect_contains "S2.0: control — docker run still nudges here" "docker-run-class command" "$(ctx_of)"
-for _c in 'npx tsc --noEmit' 'uvx ruff check .' 'NPX create-thing' 'sudo npx create-thing' 'npx create-thing "a b"'; do
+for _c in 'npx prettier --check a.md' 'uvx ruff check .' 'NPX create-thing' 'sudo npx create-thing' 'npx create-thing "a b"'; do
   rm -f "$FO_STATE_S"
   run_hook "$(mk_payload "$SHORTR" "$_c")"
   expect_status "S2a: [$_c] exits 0" 0 "$ST"

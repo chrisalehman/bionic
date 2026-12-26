@@ -47,6 +47,7 @@ landing_command() { config_value "$1" landing-command ""; }   # <root> -> what a
 landing_fail() { config_value "$1" landing-fail ""; }
 landing_generated() { config_value "$1" "generated $2" ""; }
 test_command() { config_value "$1" test-command ""; }   # <root> -> words running one file, named last
+heavy_commands() { config_value "$1" heavy-commands ""; }
 decision_line() {
   local v; v="$(config_value "$1" decision-line 160)"
   case "$v" in ''|0*|*[!0-9]*) v=160 ;; esac

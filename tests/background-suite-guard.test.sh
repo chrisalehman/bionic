@@ -414,6 +414,32 @@ expect_contains "DD4 bionic's runner behind lockf reads as a suite and is wrappe
 guarded "$RDN" "lockf -t 5 $DD_LOCK bash tests/run.sh"
 expect_eq "DD4 …and naming no file behind lockf is refused as the whole suite" "2|$ANY_LINE" "$ST|${ERR%%$'\n'*}"
 
+section "CHECKS — a typecheck, a lint and a command the project names are load, at one test run's share"
+# fails-when: one of them runs unwrapped, a test suite the project names is wrapped as a check, or an unmeasured check is
+# promised the free room.
+printf 'heavy-commands: node scripts/gen.mjs, npm test\n' > "$RDN/.bionic/config.yaml"
+ck_class() {  # <command> -> the class its wrap carries, suite for a wrap with none, else none and what was said
+  guarded "$RDN" "$1"
+  case "$WRAP" in *' --class '*) WRAP="${WRAP#* --class }"; echo "${WRAP%% *}" ;; *booked.sh*) echo suite ;; *) echo "none$OUT$ERR" ;; esac
+}
+for ck_c in 'tsc --noEmit' 'npx tsc --noEmit' 'next lint' 'npm run typecheck' 'yarn lint' 'npx eslint .' 'cargo clippy' 'node scripts/gen.mjs --all'; do
+  expect_eq "CK1 [$ck_c] is load" "check" "$(ck_class "$ck_c")"
+done
+for ck_c in 'npm test' 'tsc --noEmit && npm test' "bash -c 'tsc --noEmit; npm test'"; do
+  expect_eq "CK2 [$ck_c] stays a suite" "suite" "$(ck_class "$ck_c")"
+done
+for ck_c in 'node scripts/other.mjs' 'tsc --version' 'npm run format'; do
+  expect_eq "CK3 [$ck_c] is none" "none" "$(ck_class "$ck_c")"
+done
+guarded "$RDN" 'node scripts/gen.mjs'
+dd_requests ck "$WRAP" > /dev/null
+expect_eq "CK4 an unmeasured check is promised one test run's cores, not the room" "promise=0:1.61:0" \
+  "$(grep -h '^promise=' "$SANDBOX"/dd-gate-ck/requests/[0-9]*)"
+guarded "$R1" 'tsc --noEmit' ""
+expect_contains "CK5 on the main thread a check is DENIED" '"permissionDecision":"deny"' "$OUT"
+run_hook "$(mk_payload "$R1" 'tsc --noEmit' "" | jq -c '.tool_input.timeout = 60000')" "$GUARD"
+expect_contains "CK5 …and with a short timeout it passes, booked" "--class check" "$ST$WRAP"
+
 section "ONE-CALL-WORDS — every page a writer reads puts several suites in one call"
 # fails-when: a source block, a role page or the delivered context page tells a writer one suite a call.
 OC_FORM='tests/run.sh --only a.test.sh b.test.sh'

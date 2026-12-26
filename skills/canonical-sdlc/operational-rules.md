@@ -48,7 +48,7 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 | proof | `session-poker.sh proof-add <kind> <evidence>`: one proof event, `kind=<regression\|review\|task\|walk>`, `head=` and `evidence=<path under record/>`; the head is the evidence's own (a log's `head=` header, a review's `reviewed: a..b` end), never an operand; `proof-add check` is refused |
 | review | `proof-add review <record> --question <q> --reader <name>` adds `question=`, `reader=`, `result=<pass\|flag\|fail>` and `scope=<piece\|whole>`; the reviewer's role is read from its roster row and must be dealt the question. The record's lines are `steps/6.md`'s |
 | declared check | `release-check: <command>` in `.bionic/config.yaml`, run with `BIONIC_CHECK_BASE`, `BIONIC_CHECK_HEAD` and `BIONIC_CHECK_TREE`; exit 0 passes; its words split on white space, so a check needing quoting is a script. `session-poker.sh release-check` (main thread, clean tree, no operand) runs it from the last release to the working head, writes `record/<wave>/release-check-<head>.log` and a `kind=check` proof (`result=fail` on a non-zero exit). `land` runs `release-check:` in a landing tree: it runs the code of the last release (or the `check-from` commit); it refuses `why=release-check` when the check fails, or `reason=check-dirtied` when it moved that tree's HEAD or dirtied either tree; nothing is merged. `landing-command:` runs the landing's own code in a tree at the candidate, with `BIONIC_LANDING_BASE` and `BIONIC_LANDING_HEAD`; a non-zero exit or its first output line matching `landing-fail:` (else `^FAIL: `), ending it, returns the row as `why=command`. `generated <file>: <command>`, one line per file, makes the file again when a landing's merge clashes only in files so named. `session-poker.sh check-from [<commit>]`, which asks by the prompt, records that the commit, the working head unless named, judges every landing and release check after it |
-| declared tests | `test-command: <words>`, which run one test file named last, and `test-files: <pattern>` in `.bionic/config.yaml`: a command opening on the words is a suite, booked as bionic's runner is. A `lockf` or `flock` in front comes off with its options and lock file |
+| declared tests | `test-command: <words>`, which run one test file named last, and `test-files: <pattern>` in `.bionic/config.yaml`: a command opening on the words is a suite, booked as bionic's runner is. A `lockf` or `flock` in front comes off with its options and lock file. `heavy-commands: <words>, <words>` is a project's other load, booked as a lint is; a suite there stays a suite |
 | landing | `ready` and the hand landing (`spawn-worktree.sh land <tree> --by-hand --reason '<why>'`) append one event per act to the run's log, never rewritten; a row's landing is the `commit=` of its last `published` event. An unwritable log refuses `why=proofs-unwritable` |
 | queue | `withdraw <row>` takes a landing off the line |
 | declared debt | a brief's one `Lands-red: <name>.test.sh until <ext:slug\|approval:name>` with `Red-evidence: <path under record/>`, recorded by the dispatch wall alone (`amend` cannot add them). `land` accepts that one suite red, every other suite green, when the evidence holds `head: <40-hex>` naming the head landed, and appends an `admitted` event (its row, suite and token) to the run's log. It stays open until a regression or task proof shows the suite green after the red landing (and after the named approval, for `approval:`); `current 8`, close-out, the integrate row and, from Step 6, the commit gate refuse while it is open |
@@ -103,7 +103,7 @@ The load-bearing row of the section, and the only part later steps consume mecha
 ```
 
 - **The `reuses` cell names the existing site the design reuses, or `none fits: <why>`.** Empty is a finding: the design never looked. A writer's `reuse:` report line answers the same question for each site the build added.
-- **One row per concept rendered at more than one surface.** A concept in one place has nothing to disagree with; the table is a duplication ledger, not an inventory.
+- **One row per concept rendered at more than one surface.** A concept in one place has nothing to disagree with.
 - **The owner is a place, not a layer or a role.** "the governing-skill hook" is an owner; "the backend" is not. With no file, function or named constant to name, the concept has no owner yet — write that down as the finding.
 - **Rendering surfaces include prose.** A constant read by two scripts and quoted in a doc has three surfaces, and the doc is the one that drifts, because nothing runs it.
 - **The agreement test is a real hermetic test that fails when the surfaces disagree** — named, not a suite and not "covered by the unit tests". Name what a test leaves out rather than rounding up to "pinned"; a surface becomes pinnable by changing its format or by naming it in the same test as the origin. `none — <why>` is a legitimate cell (prose against prose has no seam to test), but the reviewer stops on it: give the reason.
@@ -123,7 +123,7 @@ The load-bearing row of the section, and the only part later steps consume mecha
 
 `steps/9.md` carries the terminal-disposition rule, rendered from `agents-src/blocks/terminal-disposition.md`; this is the authoring detail per part, and the report's bound.
 
-**The report is the close-out message itself**, one turn, never a file the user has to open.
+**The report is the close-out message itself**, one turn, never a file.
 
 **Ten parts, plain English, at the altitude of decisions:**
 
@@ -153,7 +153,7 @@ An agent start carries its type and id, never its launch, so it is joined to the
 ## SDLC rulings
 
 - **Deletion is not a task.** Deleting dead code the user has ruled on is a few-line commit by the
-  orchestrator, not a dispatched task. Size the work before you pick the ceremony.
+  orchestrator, not a dispatched task.
 - **Approval steps are gate acts.** Ready tasks dispatch up to capacity without asking. An approval
   is never put to the user without the test results; which acts are the person's, "Whose call it is"
   in `skills/decision/SKILL.md` says.
