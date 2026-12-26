@@ -258,7 +258,7 @@ expect_eq "…and stand once the walk's proof names them" "" "$(owed "Step 5's e
 for c in "2|approval|step1|Step 1's approval" "7|header|adrs: none — no decision this run|Step 7's document" "9|step|delivered=v1|Step 9's delivery"; do
   IFS='|' read -r n k v w <<< "$c"; ev="run/v1|ev=step|n=$n"; [ "$n" != 9 ] || ev="$ev|delivered=no"; printf '%s|at=2026-11-01T00:00:09Z\n' "$ev" >> "$L2"; gate; B="$GATE_EXIT"
   expect_eq "at $n the log lacking it, $w is owed" "owed at 15: $w" "$(owed "$w")"
-  case "$k" in approval) asked "$P2" step1; ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$v" >/dev/null 2>&1 ) ;;
+  case "$k" in approval) asked "$P2" step1; ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$v" >/dev/null 2>&1 ) ;;
     header) hdr "$v" ;; step) printf 'run/v1|ev=step|n=%s|%s|at=2026-11-01T00:00:10Z\n' "$n" "$v" >> "$L2" ;; esac; gate
   [ "$k" != approval ] || expect_eq "at 2 a commit with no approval of step 1 is refused, and admitted once the approve command gives it" "2|0" "$B|$GATE_EXIT"
   expect_eq "…and not owed once it stands" "" "$(owed "$w")"; done
@@ -302,7 +302,7 @@ NW="$(printf '%s\n' "$NINE" '| T2 | 4 | build | the second | T1, approval:D7 | 3
 expect_eq "a page at 15 whose task waits on approval:D7 is admitted; one misspelling it is refused, naming it" "0|2|1" "$A|$HOOK_EXIT|$(grep -c 'T2: dep aproval:D7 names no row' <<< "$HOOK_SAID")"
 pp_bind "$P2"; T3W="$R/.worktrees/50-T3"; git -C "$R" worktree add -q "$T3W" -b wt/t3 2>/dev/null; printf 'ab\n' > "$T3W/agents/a.md"; git -C "$T3W" add agents/a.md
 awk '{ print } /^\| T1 \| 4 \| build /{ print "| T3 | 4 | build | Grow. | — | 10 | REQ-1 | agents/a.md | — |" }' "$P2" > "$P2.t" && mv "$P2.t" "$P2"; printf 'run/v1|ev=tree|row=T3|path=.worktrees/50-T3|branch=wt/t3|base=%s|at=2026-11-01T00:00:15Z\n' "$H" >> "$L2"; seal_fixture "$P2" "$L2"
-ap() { ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$1" >/dev/null 2>&1 ); printf '%s' "$?"; }; grows() { gate_as "$SID" "" "$T3W"; printf '%s|%s' "$GATE_EXIT$(grep -c 'loaded set grows' <<< "$GATE_SAID")" "$(grep -o 'Not admitted: row T3 does not wait on approval:doctrine-growth\|edit the deps cell of T3 in the plan to: [^ ]*' <<< "$GATE_SAID" | paste -sd'|' -)"; }
+ap() { ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$1" >/dev/null 2>&1 ); printf '%s' "$?"; }; grows() { gate_as "$SID" "" "$T3W"; printf '%s|%s' "$GATE_EXIT$(grep -c 'loaded set grows' <<< "$GATE_SAID")" "$(grep -o 'Not admitted: row T3 does not wait on approval:doctrine-growth\|edit the deps cell of T3 in the plan to: [^ ]*' <<< "$GATE_SAID" | paste -sd'|' -)"; }
 hdr "base-sha: $H"; B="$(ap launch)|$(grows)"; sed -i '' 's/| Grow. | — |/| Grow. | approval:doctrine-growth, approval:launch |/' "$P2"
 expect_eq "with the approval standing, growth from T3's tree is refused (exit 2) while T3 names no wait on it, saying what to write, and admitted (exit 0) once it does" "1|21|Not admitted: row T3 does not wait on approval:doctrine-growth|edit the deps cell of T3 in the plan to: approval:doctrine-growth|00|" "$B|$(grows)"
 A="$(ap launch)"; asked "$P2" launch
@@ -391,7 +391,7 @@ printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%sZ\n' 'approval|key=step0|by=f|said=g
 write_to "$EP" "$(cat "$EP")"; gate
 expect_eq "the epic at 15: the write is admitted; the commit owes Step 2's approval, which its older homes never held, and no requirements" "0|2|owed at 15: Step 2's approval|" \
   "$HOOK_EXIT|$GATE_EXIT|$(owed "Step 2's approval")|$(owed "Step 1's requirements")"
-asked "$EP" step2; ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve step2 >/dev/null 2>&1 ); gate
+asked "$EP" step2; ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" approve step2 >/dev/null 2>&1 ); gate
 expect_status "…and the commit is admitted once the person approves step 2" 0 "$GATE_EXIT"
 
 section "SIZE-KINDS"
@@ -826,7 +826,7 @@ page 15 'regression: yes' < /dev/null > "$OVP"; page 15 < /dev/null > "$OVQ"
 OVL="$(run_log "$OVP")"; OVM="$(run_log "$OVQ")"; mkdir -p "${OVL%/*}" "${OVM%/*}" "$PSD"
 printf 'run/v1|ev=step|n=0|at=2026-11-01T00:00:00Z\n' | tee "$OVM" > "$OVL"
 printf -- '---\nsdlc-step: 2\n---\n\n## Goal\n\nThe design.\n\n## Design\n\nIt is.\n' > "$OVS"
-ov() { OVO="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" override "$@" 2>&1)"; OVX=$?; }
+ov() { OVO="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" override "$@" 2>&1)"; OVX=$?; }
 ov_lines() { printf '%s\n' "$OVO" | /usr/bin/grep -v '^poker: '; }   # -> the header lines the verb printed
 # ov_with <file> <lines> -> the file's text, each header key the lines name set to their line, a key it lacks added last
 ov_with() { OV_ADD="$2" awk 'BEGIN { add = ENVIRON["OV_ADD"]; n = split(add, A, "\n"); for (i = 1; i <= n; i++) K[substr(A[i], 1, index(A[i], ":") - 1)] = 1 }
@@ -843,7 +843,7 @@ OVD="$(sed -n 's/.*|ev=override|setting=regression|.*|at=\([0-9-]*\)T.*/\1/p' "$
 expect_eq "OV-2 override regression no: one event with the setting, value and git user; the plan untouched; the two lines printed with who and when" \
   "0|1|$OVB|regression: no
 regression-override: by $BIONIC_TEST_NAME on $OVD" \
-  "$OVX|$(/usr/bin/grep -c "|ev=override|setting=regression|value=no|by=$BIONIC_TEST_NAME|at=" "$OVL")|$(cksum < "$OVP")|$(ov_lines)"
+  "$OVX|$(/usr/bin/grep -c "|ev=override|setting=regression|value=no|by=$BIONIC_TEST_NAME|use=toolu_typed[0-9]*|at=" "$OVL")|$(cksum < "$OVP")|$(ov_lines)"
 expect_regex "…the event's date read whole" '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' "$OVD"
 expect_contains "…and says its undo" "override — undo: bash " "$OVO"
 expect_contains "…naming the command" "session-poker.sh override regression --undo" "$OVO"

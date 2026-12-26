@@ -276,7 +276,7 @@ awk '!d && /^## [0-9]/ { print "## 99.0.0 — 2026-12-15"; print ""; print "One 
   && mv "$R/c.n" "$R/CHANGELOG.md" && git -C "$R" commit --quiet -am "the entry's line"
 printf 'run/v1|ev=published|row=T9|commit=%s|kind=git|at=2026-10-05T12:00:00Z\n' "$(prr_head)" >> "$L"; seal_fixture "$P" "$L"
 cl_appr() { /usr/bin/grep -c '|ev=approval|key=release|' "$L" | tr -d ' '; }
-CL_A0="$(cl_appr)"; door_run "$R" bash "$DOOR_POKER" correction; CL_CR="$DOOR_RC"; prr_publish
+CL_A0="$(cl_appr)"; door_run "$R" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DOOR_POKER" correction; CL_CR="$DOOR_RC"; prr_publish
 expect_eq "CL-4 AC-16.2 a correction of the entry alone: recorded, then released with no new approval at its head, as the next request" \
   "0|0|$CL_A0|https://example.invalid/pull/2" "$CL_CR|$DOOR_RC|$(cl_appr)|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -4 | sed 's/^/    | /'

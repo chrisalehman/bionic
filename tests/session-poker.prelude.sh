@@ -210,7 +210,7 @@ poke_bind() {  # <repo> -> binds an empty engaged marker to the root's open run,
 poke() {  # <repo> <args...> -> sets OUT, RC; POKE_BASH names the interpreter (default: PATH's bash)
   local repo="$1"; shift
   case "${1:-}" in tick) [ "${POKE_UNBOUND:-0}" = 1 ] || poke_bind "$repo" ;; esac
-  ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" "${POKE_BASH:-bash}" "$POKER" "$@" ) \
+  ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" "${POKE_BASH:-bash}" "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$POKER" "$@" ) \
     > "$TMPROOT/poke.out" 2>&1 &
   local p=$! i=0
   while kill -0 "$p" 2>/dev/null && [ "$i" -lt $(( POKE_BOUND * 10 )) ]; do

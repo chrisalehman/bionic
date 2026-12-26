@@ -24,6 +24,8 @@ bionic_need slots.sh _slots_lock
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
 LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop abandon cancel hand drop ruling trigger instruct answer room overrun check raise held opinion repeat correction asked follow break override "
 
+LOG_USE=""   # the lead's typed call a record rests on (lib/acts.sh acts_word), never the environment's
+
 # In a variable: bash 3.2 reads 0x01 and 0x7F in a pattern as quoting.
 _LOG_CTL=$'\001\002\003\004\005\006\007\010\011\013\014\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177'
 
@@ -43,6 +45,7 @@ log_append() {
     f="${f//[$_LOG_CTL]/ }"
     line="${line}|${f}"
   done
+  [ -z "$LOG_USE" ] || case "$line" in *"|use="*) ;; *) line="${line}|use=${LOG_USE}" ;; esac
   mkdir -p "${RUN_LOG%/*}" 2>/dev/null || return 1
   _log_put "$RUN_LOG" "${line}|at=${at}" || return 1
 }

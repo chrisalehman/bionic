@@ -246,7 +246,7 @@ planned() {
 }
 # exam <stub> [<n> [<cases>]]: one run over the stand-in; RC, OUT, and ASKED, the asks it made.
 exam() { : > "$STUB_DIR/pids"; OUT="$(STUB="$1" bash "$EX/run.sh" "$PL" "${@:2}" 2>&1)"; RC=$?; ASKED="$(/usr/bin/grep -c . "$STUB_DIR/pids")"; }
-approve() { OUT="$(cd "$T" && bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$@" 2>&1)"; RC=$?; }
+approve() { OUT="$(cd "$T" && bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$@" 2>&1)"; RC=$?; }
 # spend <n>: a raise of the live-spend to <n> as a real call makes it: the gate, the verb, the hook after a call that ran.
 SPENT=0
 spend() {
