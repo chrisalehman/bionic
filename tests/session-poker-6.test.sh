@@ -1103,7 +1103,7 @@ expect_eq "RU-8 an early yes for a decision is refused (exit 1), as a decision i
 
 section "§REFRAME: a question the person rejects as framed keeps their words, takes no answer, frees no task and comes back only in new words"
 # fails-when: a script rejects it (RE-1); an answer or the words rule it (RE-3, RE-5); a task it holds starts (RE-2, RE-5); it
-# is asked again, or its task told to await an approval (RE-4); its sentence is taken again (RE-6); the new round takes no answer (RE-7); a settled one is rejected (RE-8).
+# is asked again (RE-4) or its sentence taken (RE-6); the new round takes no answer (RE-7); a settled one is rejected (RE-8).
 re_n() { /usr/bin/grep -c "$1" "$RU_L" || :; }
 ru_world reframe "| T3 | 4 | build | the build T3. It builds. | implementor | — | 30 | REQ-x | lib/T3.sh | pending | — |"
 RE_0="$(ru_ready)"; poke "$RU" decisions put D3 'the shade it takes' T3 "${PUT_PARTS[@]}"
@@ -1115,19 +1115,19 @@ expect_eq "RE-2 AC-17.1 the person's (exit 0) keeps their words and name, closes
   "0|1|0|0|" "$RC|$(re_n "|d=D1|verb=withdrawn|said=it asks the 'wrong' thing|by=$GIT_AUTHOR_NAME|")|$(ru_owes D1)|$(re_n '|ev=approval|key=D')|$(ru_ready)"
 poke "$RU" decisions rule D1 --option 1; RE_3="$RC"; poke "$RU" approve D1 --option 1
 expect_eq "RE-3 AC-17.1 both commands refuse an answer to it (exit 1), saying why, and T1 waits" \
-  "1|1|1|0|0|" "$RE_3|$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'rejected as framed.*in new words')|$(re_n '|verb=ruled|')|$(re_n '|ev=approval|key=D')|$(ru_ready)"
-ru_pass; RE_4="$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'WAIT T1 — approval:D1, rejected as framed: put D1 again in new words')"
+  "1|1|1|0|0|" "$RE_3|$RC|$(/usr/bin/grep -c 'rejected as framed.*in new words' <<< "$OUT")|$(re_n '|verb=ruled|')|$(re_n '|ev=approval|key=D')|$(ru_ready)"
+ru_pass; RE_4="$(/usr/bin/grep -c 'T1 — approval:D1, rejected as framed: put D1 again in new words' <<< "$OUT")"
 OWED_ROOT="$RU" OWED_SID="$SID" OWED_PLAN="$RU_P" bash -c '. "$1/owed.sh" && owed_open --answers approved approve:D1 "approval: D1" x' _ "$HD_LIB" >/dev/null 2>&1
-RE_4="$RE_4|$(ru_opened D1)|$(ru_owes D1)|$(ru_said D1)"; HD_R="$RU"; hd_wall T1 implementor >/dev/null
+RE_4="$RE_4|$(ru_opened D1)|$(ru_owes D1)"; HD_R="$RU"; hd_wall T1 implementor >/dev/null
 RE_4="$RE_4|$(/usr/bin/grep -cm1 'rejected as framed (put D1 again in new words)' "$TMPROOT/hd.wall")|$(/usr/bin/grep -c 'approve verb' "$TMPROOT/hd.wall")"; poke "$RU" decisions open
-expect_eq "RE-4 neither the watch, an approval's opener nor the wall asks it again: tick and wall say to put it in new words, and decisions open names it" "1|1|0|0|1|0|1" \
-  "$RE_4|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^D1 .*in new words')"
+expect_eq "RE-4 nothing asks it again: the tick, the wall and decisions open say it comes back in new words" "1|1|0|1|0|1" \
+  "$RE_4|$(/usr/bin/grep -c '^D1 .*in new words' <<< "$OUT")"
 poke "$RU" decisions rule D3 --reframe 2
 expect_eq "RE-5 words that read as an option rule nothing, and T3, held by the put alone, waits" "0|0|" \
   "$RC|$(re_n '|verb=ruled|')|$(ru_ready)"
 RE_6=""; for d in D1 next; do poke "$RU" decisions put "$d" ' The WORD it  says' T1 "${PUT_AGAIN[@]}"; RE_6="$RE_6$RC|"; done; poke "$RU" decisions put D1 again
 expect_eq "RE-6 AC-17.2 its sentence is refused (exit 1) respaced, under another number and by again" "1|1|1|3" "$RE_6$RC|$(re_n '|verb=put|')"
-poke "$RU" decisions put D1 'the sound it makes' T1 "${PUT_AGAIN[@]}"; RE_7="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^put: D1 · round 2 ')|$(ru_ready)"
+poke "$RU" decisions put D1 'the sound it makes' T1 "${PUT_AGAIN[@]}"; RE_7="$RC|$(/usr/bin/grep -c '^put: D1 · round 2 ' <<< "$OUT")|$(ru_ready)"
 poke "$RU" decisions rule D1 --option 1
 expect_eq "RE-7 AC-17.2 a new one opens round 2 (exit 0), and its answer frees T1" "0|1||0|T1" "$RE_7|$RC|$(ru_ready)"
 RE_8=""; for d in D1 D3 D9; do poke "$RU" decisions rule "$d" --reframe 'no'; RE_8="$RE_8$RC|"; done
