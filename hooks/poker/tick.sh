@@ -686,7 +686,7 @@ tick_follow() {
   fi
   # A run takes no machine an agent shares: with one open here, nothing is asked further.
   if follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || [ -n "$FOLLOW_WAITS" ]; then TICK_WHOLE=1; fi
-  [ -z "$FOLLOW_BUSY" ] || tick_owe BUSY "${FOLLOW_WAITS:0:8}" "the $FOLLOW_KIND run waits for a quiet machine: tell the person what runs" \
+  [ -z "$FOLLOW_BUSY" ] || tick_owe BUSY "${FOLLOW_WAITS:0:8}" "the $FOLLOW_KIND run waits for a quiet machine" \
     "BUSY ${FOLLOW_WAITS:0:8} — the $FOLLOW_KIND run waits for a quiet machine: $(clean "$FOLLOW_BUSY")" "${FOLLOW_WAITS:0:12}"
 }
 # One BREAK for each break event lib/follow.sh follow_owed prints.
@@ -913,14 +913,24 @@ tick_read_held() {
   done <<< "${SCHED_WAITING:-}"
 }
 
+tick_step_written() {  # <plan> -> 0 when the document the current step writes is there
+  local n; n="$(sched_plan_current "$1")"
+  case "$n" in
+    1|2) [ "$(plan_step_document "$1" "$n")" != "$1" ] ;;
+    3) [ -n "$(units_rows "$1" 2>/dev/null)" ] ;;
+  esac
+}
+
 # The line names no act the tool would refuse: a review is listed to dispatch only when one can start, a question that
 # waits is named with its event, and the whole run is asked for only where the plan runs one.
 tick_stuck_report() {
   local head st q s why subj="" run="" qs="" wait="" chk=""
   [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
   tick_line_entries "$SCHED_PLAN"; [ -z "${TICK_CARRIERS:-}" ] || return 0
-  # Before the plan is approved the run waits on the step's facts, late here: nothing is asked of the person.
+  # Before the plan is approved the run waits on the step's facts, late here once its document stands: nothing is asked
+  # of the person.
   if tick_ask reader_q_approved step3; [ $? = 1 ]; then
+    tick_step_written "$SCHED_PLAN" || return 0
     tick_owe STUCK approval:plan "put the step's facts to the person" "STUCK — the run waits on the step's facts, and nothing is asked of the person: put the step's facts to the person" plan
     return 0
   fi
@@ -1338,6 +1348,9 @@ tick_watch_facts() {  # <file>
 
     # The line's `standing` and `stalled` events, each told once as a note, then kept in the told file.
     resolve_run "$REPO_REAL" "$SESSION_ID"
+
+    # What a turn end kept for this tick, told once.
+    [ -z "$TICK_MARKS" ] || while IFS= read -r TN_LINE; do [ -z "$TN_LINE" ] || say "NOTE $(clean_whole "$TN_LINE")"; done < <(watch_notes "$REPO_REAL" "$SESSION_ID")
 
     # `poker: RUNNING <name> run=<id> pid=<pid> elapsed=<s>s progress: <line>` per live run, hashed.
     TICK_RUNS_LINES=""; TICK_RUNS_KEY=""

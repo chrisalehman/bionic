@@ -1138,8 +1138,6 @@ EOF
     [ -z "$TA_CALL_ID" ] || say "task-add — $TA_ID's second return is the orchestrator's call $TA_CALL_ID; the release approval lists it."
     [ -z "$TA_ART" ] || say "task-add — $TA_ID is a $TA_KIND row: its Files carry its record artifact, $TA_ART."
     [ -z "$TA_REV_ART" ] || say "task-add — $TA_ID is a review row: its Files carry one record per question it is dealt${TA_ART_CELL:+, its artifact cell the first, $TA_ART_CELL}."
-    # An own row is reported, not approved: one line the orchestrator relays to the person, from the fields its call records.
-    [ "$TA_BORN" != own ] || say "task-add — for the person: own task $TA_ID, $(clean_whole "$(plan_task_title "$TA_CELL_TASK")") · cause: $(clean "${TA_CAUSE%%" · "*}") · adds $TA_MIN minutes"
     [ -z "$TA_BORN" ] || [ "$TA_BORN" = own ] || say "task-add — $TA_ID is review-born ($TA_BORN); say so in the review findings disposition."
     [ -z "$TA_BORN_SUITE" ] || say "task-add — $TA_ID is regression-born ($TA_BORN_SUITE), backed by of=$TA_BORN_OF: its landing holds every review's cover (D9)."
     for TA_BID in $(printf '%s' "$TA_BORN_IDS" | tr ',' ' '); do
