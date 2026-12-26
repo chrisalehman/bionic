@@ -46,6 +46,7 @@
 #             so, with the person's ask kept under --fetch alone; the local integration branch never moves.
 #   §OPEN-ONLY with the request open and unmerged, close-out holds and lands nothing; check reads a merge commit and a
 #             squash on origin/main after its own fetch; a request closed unmerged holds the run with the ask open.
+#   §BY-HAND  release --by-hand declares a request opened by hand, over every refusal release makes, and step 8 is reached.
 #   §GATE     step 8's gate owes the merge while a landing stands over a merge the remote does not hold.
 #   §WAIT     the watcher's pass over an open request fetches and stays quiet, wakes on the merge, and rests with no
 #             fetch once the request is closed unmerged and the person's ask is open.
@@ -819,7 +820,7 @@ section "§BY-HAND: a release made by hand is declared by release --by-hand, whi
 # fails-when: the step's refusal names no hand route; the route passes over a refusal of release's, writes before one, or
 # reaches a remote or the host; or an approval naming no version holds past its head, or stops the close.
 HD_U=https://example.invalid/pull/7
-hd() { door_run "$R" env PATH="$RH_GHPATH" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DOOR_POKER" "$@"; }
+hd() { door_run "$R" env PATH="$RH_GHPATH" bash ${HD_T-"$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh"} "$DOOR_POKER" "$@"; }
 hd_no() {  # <id> <what> <exit> <words> <argument>... -> refused in those words, no approval and no request written
   local id="$1" what="$2" rc="$3" w="$4"; shift 4; hd "$@"
   expect_eq "$id $what: exit $rc, saying why, nothing written" "$rc|yes|1|0" \
@@ -833,7 +834,9 @@ hd_ok() {  # <id> <what> <version or empty> -> the release declared, nothing pus
     "0|key=release head=$(prr_head) version=$3|url=$HD_U commit=$(prr_head) by=hand|main|" \
     "$DOOR_RC|$(log_untag < "$L" | sed -nE 's/.*ev=approval\|(key=release)\|.*\|(head=[0-9a-f]*)\|.*(version=[^|]*).*/\1 \2 \3/p')|$(log_untag < "$L" | sed -nE 's/.*part=pr\|(url=[^|]*)\|.*\|(commit=[^|]*)\|.*\|(by=[a-z]*)\|.*/\1 \2 \3/p')|$(prr_remote_heads)|$(prr_gh_log)"
 }
-hd_case hand; HD_V="$DOOR_VERSION"
+# At double rigor an open criterion holds step 8.
+hd_case hand; HD_V="$DOOR_VERSION"; sed 's/^rigor: .*/rigor: double/' "$P" > "$P.n" && mv "$P.n" "$P"
+HD_T= hd_no HD-0 "a call the lead did not type" 1 "only a command the lead typed" release "$HD_V" --by-hand "$HD_U"
 hd_no HD-1 "an unproven head" 1 "is not proven" release "$HD_V" --by-hand "$HD_U"
 rh_prove "$P" "$(prr_head)"; prr_owed
 hd_no HD-2 "the step with no approval names the route" 1 "release [<version>] --by-hand <address>" current 8
@@ -844,17 +847,22 @@ cp "$L" "$L.ok"; fr_record "$(prr_head | cut -c1-10)" "$(prr_head | cut -c1-10)"
 fr_proof "$(prr_head)" record/wave-x/bad.md adversarial fail whole 2026-11-02T00:02:00Z >> "$L"; seal_fixture "$P" "$L"
 hd_no HD-5 "a failing review" 1 "release $HD_V --by-hand $HD_U" release "$HD_V" --by-hand "$HD_U"
 expect_contains "HD-5b …named" "the review question adversarial" "$DOOR_OUT"
-sed '/|ac=AC-1.1|/d' "$L.ok" > "$L"; seal_fixture "$P" "$L"
+hd_word() {  # <verdict> -> the reader's word on the criterion
+  printf 'run/v1|ev=proof|kind=verdict|head=%s|evidence=record/wave-x/v.md|ac=AC-1.1|verdict=%s|at=2026-11-02T00:03:00Z\n' "$(prr_head)" "$1" >> "$L"; seal_fixture "$P" "$L"
+}
+cp "$L.ok" "$L"; hd_word REFUTED
 hd release "$HD_V" --by-hand "$HD_U"; hd_ok HD-6 "the release declared" "$HD_V"
 hd current 8
 expect_eq "HD-7 an open criterion still holds the step" "1|yes|n=7 state=open" \
   "$DOOR_RC|$(/usr/bin/grep -qF 'has not confirmed AC-1.1' <<< "$DOOR_OUT" && echo yes)|$(prr_log_step)"
-/usr/bin/grep '|ac=AC-1.1|' "$L.ok" >> "$L"; seal_fixture "$P" "$L"; hd current 8
-expect_eq "HD-8 …proved, the step is reached, the host never called" "0|n=8 state=open|" "$DOOR_RC|$(prr_log_step)|$(prr_gh_log)"
+hd_word CONFIRMED; hd current 8
+expect_eq "HD-8 …confirmed, the step is reached, the host never called" "0|n=8 state=open|" "$DOOR_RC|$(prr_log_step)|$(prr_gh_log)"
 
 hd_case hand-none; sed '/^release: /d' "$P" > "$P.n" && mv "$P.n" "$P"; rh_prove "$P" "$(prr_head)"; prr_owed
 hd_no HD-9 "a plan with no version, released with none and no address" 2 "release takes the version" release
 hd_no HD-9b "…or with one" 1 "release --by-hand <address>" release "$HD_V"
+hd release-approval --preview
+expect_contains "HD-9c …the fact read out for the release gives the command that plan takes" "release --by-hand <address> approves" "$DOOR_OUT"
 hd release --by-hand "$HD_U"; hd_ok HD-10 "…declared with no version" ""
 expect_contains "HD-10b …the answer and the approval name the head" "the release is approved at $(prr_head | cut -c1-12)" "$DOOR_OUT"
 hd current 8; HD_S="$DOOR_RC|$(prr_log_step)"
