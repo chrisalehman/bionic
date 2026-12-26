@@ -600,7 +600,7 @@ if [ "$FILL_SRC" = "GAP" ]; then
   FILL_FORMS="${FILL_FORMS}"$'\n'"a dependency: edit ID's ${_fd_cell} cell in the plan to add ${_fd_row} (${_fd_row}: ${_fd_what}), ${PLAN_EDIT_HOW}"
   FILL_FORMS="${FILL_FORMS}"$'\n'"a read of a ruling: edit ID's ${_fd_cell} cell in the plan to add approval:DN (DN: the decision nobody has ruled), ${PLAN_EDIT_HOW}"
   FILL_FORMS="${FILL_FORMS}"$'\n'"an order: bash ${_fd_poker} order, on the user's word: it records their latest message"
-  FILL_FORMS="${FILL_FORMS}"$'\n'"a hold on purpose: edit ID's ${_fd_cell} cell in the plan to add ext:NAME (NAME: what it waits for), ${PLAN_EDIT_HOW}; it holds until you take it out"
+  FILL_FORMS="${FILL_FORMS}"$'\n'"a hold on purpose: edit ID's ${_fd_cell} cell in the plan to add ext:NAME (NAME: what it waits for), ${PLAN_EDIT_HOW}"
   FILL_REASON="ready with room: ${FILL_MISSING}; dispatch them, or make each wait: a dependency (add ${_fd_row} to ID's ${_fd_cell} cell in the plan), a read of a ruling (add approval:DN to it), an order (bash ${_fd_poker} order) or a hold on purpose (add ext:NAME to it)"
   # refuse.sh writes `bionic: stop refused — <fact> (<fix>)` in 100 columns, so the fact keeps to 44: ids that do not
   # fit read "+N more", and the dispatch line names them all.

@@ -179,17 +179,16 @@ proof_spellings() {
 # record_form <repo> <record> <question> -> what registration asks of a review beyond its form: the range from the last
 # review proof, else the run's base, and the names of the newest row dealt the question, a row naming this record first.
 record_form() {
-  local got run="" plan="" head="" range=""
+  local got run plan head range=""
   got="$(Q=",$3," R="/${2##*/}," awk "$_ROSTER_OPEN_AWK"'
     index($0, "roster-state/") == 1 && index("," _roster_kv($0, "questions") ",", ENVIRON["Q"]) {
       f = _roster_kv($0, "deliverable") "," _roster_kv($0, "files")
       if (index(f ",", ENVIRON["R"])) own = 1; else if (own) next
       row = _roster_kv($0, "row"); files = f }
     END { gsub(/,/, "\n", files); print row "\n" files }' "$(roster_path "$1" "$(session_id)")" 2>/dev/null)"
-  bionic_need run.sh session_run && run="$(session_run "$1" "$(session_id)")"
-  case "$run" in 'bound-open '*) plan="${run#bound-open }"; head="$(proof_branch_head "$plan" "$1" 2>/dev/null)" ;; esac
-  if [ -n "$head" ]; then
-    range="$(UNITS_LIVE_HEAD="$head"; bionic_need units.sh units_live_range && units_live_range "$plan" "${got%%$'\n'*}" 2>/dev/null)"
+  run="$(session_run "$1" "$(session_id)")"; plan="${run#bound-open }"
+  if [ "$plan" != "$run" ] && head="$(proof_branch_head "$plan" "$1" 2>/dev/null)"; then
+    range="$(UNITS_LIVE_HEAD="$head"; units_live_range "$plan" "${got%%$'\n'*}" 2>/dev/null)"
     [ -n "$range" ] || { range="$(proof_plan_base "$plan" "$1")"; range="${range:+$range..$head}"; }
   fi
   got="$(printf '%s\n' "${got#*$'\n'}" | proof_spellings)"

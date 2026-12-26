@@ -164,9 +164,8 @@ COVER_LINE
         printf '%s\n' "$cv_line" >&2
         cover_basis "$PV_PLAN" "${cv_rng%%..*}" "${cv_rng##*..}" >&2 || :
         [ "$cv_why" != check ] || die "$cv_q owes no reading: run session-poker.sh release-check, which settles it" ;;
-      check:*) printf '%s\n' "$cv_line" >&2
-        die "run: bash ${HOOK_DIR}/session-poker.sh release-check" ;;
-      *) printf '%s\n' "$cv_line" >&2 ;;
+      *) printf '%s\n' "$cv_line" >&2
+        [ "$cv_k" != check ] || die "run: bash ${HOOK_DIR}/session-poker.sh release-check" ;;
     esac
   done <<COVER_JUDGED
 $(printf '%s\n' "$out" | awk -F'\t' '$NF != "covered"')

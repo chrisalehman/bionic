@@ -586,5 +586,8 @@ expect_contains "NX-2 an accepted drop names the folder that stands and the comm
 poke "$NX" current 8
 expect_contains "NX-3 an absent release check is printed with the command that settles it" \
   "$(printf 'check\tabsent\npoker: run: bash %s/session-poker.sh release-check' "$BIONIC_HOOKS_DIR")" "$OUT"
+awk 'NR == 2 { print "integration-branch: main" } 1' "$NXP" > "$NXP.t" && mv "$NXP.t" "$NXP"
+expect_contains "NX-4 …and the close's refusal names the same command" "run: bash ${BIONIC_HOOKS_DIR%/hooks}/payload/hooks/session-poker.sh release-check" \
+  "$(cd "$NX" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/../payload/scripts/close-out.sh" "$NXP" check 2>&1 | /usr/bin/grep '^facts: ')."
 
 finish
