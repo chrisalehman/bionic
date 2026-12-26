@@ -307,8 +307,7 @@ tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCH
   if mh_title="$(fill_merge_hold "$SCHED_PLAN" 2>/dev/null)"; then
     for mh_id in $(fill_integrate_ids "$SCHED_PLAN"); do mhold="${mhold}${mh_id}"$'\t'"${mh_title}"$'\n'; done
   fi
-  # A wait on a decision's approval that reads ruled is the person's no: any other ruling leaves the approval or reopens it.
-  said=""; case "$waiting" in *approval:D[0-9]*) ! bionic_need owed.sh owed_decisions || said="$(owed_decisions "$SCHED_PLAN")" ;; esac
+  said=""; case "$waiting" in *approval:D[0-9]*) ! bionic_need owed.sh owed_refused || said="$(owed_refused "$SCHED_PLAN")" ;; esac
   SCHED_BEHIND=""
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -324,7 +323,7 @@ $(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s\n\034said\n%s'
   $0 == SUBSEP "held" { part = 4; next }
   $0 == SUBSEP "mhold" { part = 5; next }
   $0 == SUBSEP "said" { part = 6; next }
-  part == 6 && $3 == "ruled" { no["approval:" $1] = $1 }
+  part == 6 && $1 != "" { no["approval:" $1] = $1 }
   part == 5 && $1 != "" { mh[$1] = $2; next }
   part == 4 && $1 != "" { hold[$1] = $2 " open on roster " substr($3, 1, 8); next }
   part == 1 && $1 != "" { n++; id[n] = $1; knd[$1] = $3; st[$1] = $10; next }

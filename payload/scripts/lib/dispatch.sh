@@ -199,6 +199,14 @@ spells it —
 
 Then retry the dispatch." ;;
     approval-waits)  # <row> <approval name> <dispatch name> <plan> <hook dir>
+      # Nothing records an approval of a decision the person answered no.
+      case "${2-}" in D[1-9]*)
+        if bionic_need owed.sh owed_refused && owed_refused "${4-}" | /usr/bin/grep -x "$2" >/dev/null; then
+          _dispatch_words "row ${1-} waits for approval:$2, answered no" "drop the row, or put $2 again with new evidence" \
+"Dispatch: ${3:-<unnamed>} (row ${1-} of ${4-})"
+          return
+        fi ;;
+      esac
       _dispatch_words "row ${1-} waits for approval:${2-}" "record it with the approve verb" \
 "Dispatch: ${3:-<unnamed>} (row ${1-} of ${4-})
 Reads:    approval:${2-} — and the run's log holds no approval of ${2-}.

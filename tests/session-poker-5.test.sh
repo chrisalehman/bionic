@@ -499,6 +499,17 @@ echo last >> "$PO"; poke "$RO" plan-amend --why w; or_put D88; or_put D89; poke 
 expect_eq "ON-7 AC-16.3 two answers of one reply that each adopt the change are refused, neither written" "1|unadopted 1 2|0" "$RC|$(or_state)|$(grep -cE '\|d=D8[89]\|verb=ruled' "$LO")"
 for f in release step2; do or_put D90 "1=$f"; OR_P="$RC"; or_put D90 "1=$f:go"; expect_eq "ON-6 $f stays no option's to grant" "1|1|0" "$OR_P|$RC|$(grep -c '|d=D90|' "$LO")"; done
 
+# so_call <repo> <plan> <row> <role> -> what the dispatch wall says of that row's agent: `room`, `batch` or `-` for neither,
+# its whole answer in $TMPROOT/so-said. The payload is the call `start` prints; its other faults are not read here.
+so_call() {
+  local out
+  out="$(jq -cn --arg s "$SID" --arg c "$1" --arg n "$3" --arg r "$4" --arg t "$TMPROOT/so-none.jsonl" --arg b ".bionic/docs/record/wave-01-fixture/briefs/$3.md" \
+      '{session_id: $s, transcript_path: $t, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Agent", tool_use_id: "toolu_so",
+        tool_input: {name: $n, subagent_type: $r, description: "the row", prompt: ($b + "\nRead the brief first."), run_in_background: true}}' \
+    | ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WALL_VERBOSE=1 bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 ))"
+  case "$out" in *'no room for one more writer'*) printf room ;; *"places are taken"*) printf batch ;; *) printf -- - ;; esac
+  printf '%s' "$out" > "$TMPROOT/so-said"
+}
 section "§YES-NO: one act that waits on a go-ahead is put and ruled as yes or no, in the same frame; a no grants nothing"
 # fails-when: a part is missing or out of order; a half or mixed form is written; the wrong ruling word, or a script's,
 # rules; a no writes an approval or leaves the decision open; the plan's change is asked outside the form.
@@ -557,12 +568,17 @@ yn_wait() { forget_digest "$RY"; poke "$RY" tick; printf '%s\n' "$OUT" | /usr/bi
 # The landings are added to a copy of the log, so no later row sees them.
 yn_ord() { cp "$LY" "$LY.keep"; printf 'run/v1|ev=published|row=%s|commit=c%s|kind=queue|at=2026-12-01T00:00:00Z\n' T2 2 T5 5 >> "$LY"
   bash "$SP_SCR/reader.sh" "$PY" ordered | tr '\t\n' ' ;'; mv "$LY.keep" "$LY"; }
-YN_WAIT="$(yn_wait)"
+# -> how often the wall on row T5 says the answer was no, then whether it advises or asks for an approval
+yn_wall() { so_call "$RY" "$PY" T5 bionic:researcher > /dev/null
+  printf '%s|%s' "$(/usr/bin/grep -cm1 'approval:D2, answered no (drop the row, or put D2 again with new evidence)' "$TMPROOT/so-said")" \
+    "$(/usr/bin/grep -cm1 'approve D2\|approve verb\|Reply "approved"' "$TMPROOT/so-said")"; }
+YN_WAIT="$(yn_wait)"; YN_WALL="$(yn_wall)"
 poke "$RY" decisions rule D2 --no; YN_L="$RC|$(outg -c 'raise:')|$(grep -c '|d=D2|verb=ruled|said=no|' "$LY")|$(grep -c '|ev=approval|key=D2|' "$LY")"
 poke "$RY" decisions open
 expect_eq "YN-8 a no closes the decision a row waits on, and grants nothing" "0|0|1|0|0|1" "$YN_L|$(outg -c '^### D2 ')|$(outg -c '^### D1 ')"
 expect_eq "YN-14 a row waiting on a decision answered no says so and names the ways on" \
   "approval:D2|approval:D2, answered no: drop the row, or put D2 again with new evidence" "$YN_WAIT|$(yn_wait)"
+expect_eq "YN-16 the wall on that row says the same, and advises no approval" "0|1 1|0" "$YN_WALL $(yn_wall)"
 YN_ORD="$(yn_ord)"
 poke "$RY" decisions rule --all D1.1=yes D3.1=1
 expect_eq "YN-9 one reply to all takes yes" "0|1|1" "$RC|$(grep -c '|d=D1|verb=ruled|said=yes|' "$LY")|$(grep -c '|ev=approval|key=D1|.*|said=yes|' "$LY")"
@@ -571,6 +587,18 @@ expect_eq "YN-10 put again in its form; its yes prints the raise" "0|1|0|1" "$YN
 expect_eq "YN-10b after its yes the wait reads plain" "" "$(yn_wait | /usr/bin/grep 'answered no' || true)"
 poke "$RY" decisions put D5 'Ship it?' --holds T2 "${YN[@]}" --facts none; poke "$RY" decisions rule D5 --no
 expect_eq "YN-15 a no is no order: only the yes counts its rows as ordered" "|c5 T5;" "$YN_ORD|$(yn_ord)"
+# A row that waits on nothing but the refused approval: no caller of the question's opener asks the person again.
+RZ="$(make_repo yes-no-only)"; PZ="$(s34_plan "$RZ" 4)"
+ta_put "$PZ" '| T5 | 4 | build | ship it | approval:D1 | 30 | REQ-1 | z.sh | pending |'
+rz_asks() { bash "$SP_SCR/reader.sh" "$PZ" asks | sed -n 's/.*|key=\(decide:D[0-9]*\)|.*/\1/p' | tr '\n' ' '; }
+rz_put() { poke "$RZ" decisions put D1 'Ship it?' --holds none "${YN[@]}" --facts none "$@"; }
+rz_put; YN_L="$(rz_asks)"; poke "$RZ" decisions rule D1 --no; forget_digest "$RZ"; poke "$RZ" tick
+YN_L="$YN_L|$(printf '%s\n' "$OUT" | /usr/bin/grep -o 'approval:D1.*' | head -1)|$(rz_asks)"
+( cd "$RZ" && OWED_ROOT="$RZ" OWED_SID="$SID" bash -c '. "$1/owed.sh" && owed_open --answers approved approve:D1 "approval: D1" x' _ "$SP_SCR/lib" ) > /dev/null 2>&1
+expect_eq "YN-17 after a no neither the tick nor an approval's opener asks the person again" \
+  "decide:D1 |approval:D1, answered no: drop the row, or put D1 again with new evidence||" "$YN_L|$(rz_asks)"
+rz_put --changed 'a new copy exists'
+expect_eq "YN-18 putting the decision again opens its question" "decide:D1 " "$(rz_asks)"
 echo yn >> "$PO"; YN_WAS="$(cksum < "$LO")"; poke "$RO" plan-amend; YN_L="$RC|$(outg -c "takes --why '<reason>'")"
 poke "$RO" plan-amend --why '*w*'; YN_L="$YN_L|$RC|$([ "$YN_WAS" = "$(cksum < "$LO")" ] && echo same)"
 expect_eq "YN-11 the change is not asked without a reason, or with a marked one" "2|1|1|same" "$YN_L"
@@ -1822,17 +1850,6 @@ poke "$RSR" start T7-r4
 expect_contains "START-4 a name typed as the row is refused, naming the form that starts it" "start T7 T7-r4 starts row T7" "$OUT"
 unbound
 
-# so_call <repo> <plan> <row> <role> -> what the dispatch wall says of that row's agent: `room`, `batch` or `-` for neither,
-# its whole answer in $TMPROOT/so-said. The payload is the call `start` prints; its other faults are not read here.
-so_call() {
-  local out
-  out="$(jq -cn --arg s "$SID" --arg c "$1" --arg n "$3" --arg r "$4" --arg t "$TMPROOT/so-none.jsonl" --arg b ".bionic/docs/record/wave-01-fixture/briefs/$3.md" \
-      '{session_id: $s, transcript_path: $t, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Agent", tool_use_id: "toolu_so",
-        tool_input: {name: $n, subagent_type: $r, description: "the row", prompt: ($b + "\nRead the brief first."), run_in_background: true}}' \
-    | ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WALL_VERBOSE=1 bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 ))"
-  case "$out" in *'no room for one more writer'*) printf room ;; *"places are taken"*) printf batch ;; *) printf -- - ;; esac
-  printf '%s' "$out" > "$TMPROOT/so-said"
-}
 # Counted by the row's own whole names: a folder's path may hold the id by chance.
 so_made() {  # <repo> <row> -> how many of the row's briefs, trees and born lines stand
   { ls "$1/.bionic/docs/record/wave-01-fixture/briefs" | /usr/bin/grep -xE "$2(-r[0-9]+)?\.md"

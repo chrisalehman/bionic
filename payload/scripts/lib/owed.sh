@@ -190,6 +190,8 @@ owed_open() {
   _owed_at || return 1; f="$_OWED_F"
   _owed_dir_ok "$f" || return 1
   _owed_covered "$key" && return 0
+  # The put asks under `decide:`; an approval's opener asks nothing the person has answered no.
+  case "$1" in approve:D[0-9]*) case $'\n'"$(owed_refused "$_OWED_P")"$'\n' in *$'\n'"${1#approve:}"$'\n'*) return 0 ;; esac ;; esac
   out="$(_owed_lines)" || return 1
   # US-separated: the key's last round, its answers, prompt and sum, this ask's answers cleaned, their sentence
   out="$(printf '%s\n' "$out" | OWED_K="$key" OWED_A="$ans" OWED_Y="$yes" OWED_S="${ans//[!<]/}" OWED_N="${key#*:}" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK$_OWED_REPLY_AWK"'
@@ -669,6 +671,11 @@ owed_decisions() {  # <plan> -> its run's decisions' rounds, by whose answer eac
   bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { print line_kv("d") "\t" line_kv("verb") }' 2>/dev/null \
     | awk -F'\t' "$OWED_ROUNDS_AWK" | owed_unanswered "$1"
 }
+# A decision whose newest entry is the person's no owes no approval and is asked for none.
+owed_refused() {  # <plan> -> D<n> each
+  bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { n[line_kv("d")] = line_kv("verb") == "ruled" && line_kv("said") == "no" && line_kv("by") != "orchestrator" }
+      END { for (d in n) if (n[d]) print d }' 2>/dev/null </dev/null
+}
 # owed_unanswered <plan> -> stdin's rounds, a decision reading open while an open row waits on its approval and none
 # stands: the approval is the person's, so a ruling that did not write it, the orchestrator's own, leaves theirs owed.
 owed_unanswered() {
@@ -678,9 +685,7 @@ owed_unanswered() {
       case "$d" in D[1-9]*) proof_approved "$1" "$d" || w="$w$d " ;; esac
     done
   fi
-  # A decision whose newest entry is the person's no owes no approval.
-  [ "$w" = " " ] || for d in $(reader_filter "$1" decision lists '$1 == "decision" { n[line_kv("d")] = line_kv("verb") == "ruled" && line_kv("said") == "no" && line_kv("by") != "orchestrator" }
-      END { for (d in n) if (n[d]) print d }' 2>/dev/null </dev/null); do w="${w/ $d / }"; done
+  [ "$w" = " " ] || for d in $(owed_refused "$1"); do w="${w/ $d / }"; done
   [ "$w" != " " ] || { while IFS= read -r d; do printf '%s\n' "$d"; done; return 0; }
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
 }
