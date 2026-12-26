@@ -603,6 +603,8 @@ rigor: $1
 regression: 1
 fix-forecast: 3
 scale: wave
+architecture: exempt
+architecture-reason: small
 adrs: none: the run decides nothing durable
 canonical_sdlc_version: 15
 ---

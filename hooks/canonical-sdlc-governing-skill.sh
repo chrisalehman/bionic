@@ -525,7 +525,7 @@ HAS_CAD=0; HAS_POL=0
 gs_has_key review-cadence && HAS_CAD=1
 gs_has_key fix-policy && HAS_POL=1
 if write_gate_header_fault "$(yaml_get mode)" "$INTENT" "$RIGOR" "$SCALE" "$(yaml_get walk)" \
-    "$HAS_CAD" "$(yaml_get review-cadence)" "$HAS_POL" "$(yaml_get fix-policy)" "$(yaml_get regression)"; then
+    "$HAS_CAD" "$(yaml_get review-cadence)" "$HAS_POL" "$(yaml_get fix-policy)" "$(yaml_get regression)" "$(yaml_get architecture)"; then
   _gs_refuse "${WG_FAULT[@]}"
 fi
 

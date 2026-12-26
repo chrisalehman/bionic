@@ -1080,7 +1080,7 @@ _READER_CONFIG="Run: name seed intent rigor regression whole-run project-regress
  epic wave release goals forecast fix-forecast passes overrun-${PLAN_BUDGETS// / overrun-} tests-growth-reason marks
  $_READER_BRANCHES Paths: project docs tmp archive-root requirements spec adrs
  Shape: surface_type language has_ui multi_agent deploy_target use_worktree cleanup_on_finish environments parallel-budget
- Gates: walk design-interview permission-answers permission-screen screen-commands notify Models: model_plan"
+ Gates: walk architecture architecture-reason design-interview permission-answers permission-screen screen-commands notify Models: model_plan"
 _reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <what it means>]`, or `not declared`
   local h k v s w root lvl
   h=$'\n'"$(plan_read_header "$1")"$'\n'; root="$(plan_read_root "$1")"
@@ -1176,7 +1176,7 @@ _reader_facts2() {  # <plan> <spec>
   local k v
   [ -z "$PLAN_DOC_DESIGN" ] || printf 'design: %s\n' "$PLAN_DOC_DESIGN"
   _reader_design_check "$1" "$2"
-  printf '%s\n' ${PLAN_DOC_SAY[@]+"${PLAN_DOC_SAY[@]}"} | awk -F'\t' 'NF { if ($1 != g) print "group: " ($1 == "risk" ? "Risks" : "Approach"); g = $1; print g ": " $2 }'
+  printf '%s\n' ${PLAN_DOC_SAY[@]+"${PLAN_DOC_SAY[@]}"} | awk -F'\t' 'NF { if ($1 != g) print "group: " ($1 == "risk" ? "Risks" : toupper(substr($1, 1, 1)) substr($1, 2)); g = $1; print g ": " $2 }'
   _reader_settings "$1" "$_READER_BRANCHES"
   echo 'group: Decisions'
   printf '%s\n' ${PLAN_DOC_ADR[@]+"${PLAN_DOC_ADR[@]}"} "" ${PLAN_DOC_DROW[@]+"${PLAN_DOC_DROW[@]}"} | awk -F'\t' '
