@@ -7,7 +7,7 @@
 #
 # THE WORLD. A scratch git project with this tree's door, framework, libraries and the shim, and three stub suites:
 # x green, f2 red, f1 whose output holds the shell's own refusal of a process, which the door counts as not run. The
-# poker and the close the tick calls are stubs; O8 drives the real close. Each "not run" reading sits beside a green
+# poker is a stub; O8 drives the real close. Each "not run" reading sits beside a green
 # control read by the same extractor.
 
 set -uo pipefail
@@ -176,19 +176,36 @@ EX_CO="$( . "$(dirname "$0")/lib/regression-fixture.sh" && . "$(dirname "$0")/li
 expect_eq "O8 the close run before the merge exits 0, its last line the hold as before" "0|1" \
   "$(printf '%s\n' "$EX_CO" | head -n 1 | cut -d'|' -f1)|$(printf '%s\n' "$EX_CO" | head -n 1 | grep -c '|bionic: close-out refused — fix/x @ .* is not reachable from main .* the tail runs once the merge is seen$')"
 expect_eq "O8b …and run again over the same hold, the same" "0|$(printf '%s\n' "$EX_CO" | head -n 1 | cut -d'|' -f2-)" "$(printf '%s\n' "$EX_CO" | tail -n 1)"
-WX="$TMPROOT/wx"; mkdir -p "$WX/r/.bionic/tmp" "$WX/s/lib"; : > "$WX/r/p.md"
-printf '#!/bin/bash\ncase "$(cat "$EX_CLOSE")" in held) echo "bionic: close-out refused — w is not merged — the tail runs once the merge is seen" ;;\n refused) echo "bionic: close-out refused — the tag was not pushed"; exit 2 ;; *) echo "step9: delivered: w" ;; esac\n' > "$WX/s/close-out.sh"
-ex_look() {  # <held|refused|delivered> -> the wake line from what the tick's merge look owes
-  printf '%s\n' "$1" > "$WX/c"; : > "$WX/o"
-  ( . "$REPO/payload/scripts/lib/refuse.sh" >/dev/null 2>&1 && . "$REPO/payload/scripts/lib/patrol.sh" && . "$REPO/payload/scripts/lib/run.sh" && . "$REPO/hooks/poker/tick.sh" || exit 9
-    bionic_need() { return 0; }; line_merge_seen() { printf 'merged\tc0\n'; }; watch_rows_out() { return 1; }
-    BIONIC_LIB="$WX/s/lib" EX_CLOSE="$WX/c" CLAUDE_CODE_SESSION_ID=exw watch_merge_look "$WX/r" "$WX/r/p.md" "$WX/o"
-    watch_wake_line "$WX/o" ) 2>/dev/null
+
+section "§OPENING: a verb that needs a session refuses without a key (exit 3) and decides nothing in a session not engaged (exit 0)"
+# fails-when: a verb's opening loses a line, says it on the other stream or in another order, or exits another code.
+ex_open() {  # <session id, or empty> <verb args...> -> OPEN: the code, then what each stream said, its lines joined by /
+  local sid="$1" rc=0; shift
+  ( cd "$O" && env "${EX_ENV[@]}" HOME="$TMPROOT/ohome" CLAUDE_CONFIG_DIR="$TMPROOT/ocfg" CLAUDE_PROJECT_DIR= \
+    CLAUDE_CODE_SESSION_ID="$sid" bash "$REPO/hooks/session-poker.sh" "$@" ) >"$TMPROOT/open.out" 2>"$TMPROOT/open.err" </dev/null || rc=$?
+  OPEN="$rc|$(paste -sd/ "$TMPROOT/open.out")|$(paste -sd/ "$TMPROOT/open.err")"
 }
-EX_H="bionic watch: MERGED - close-out held (exit 2): mend what .bionic/tmp/close-exw.out names"
-expect_eq "O9 the watch over the close held before the merge says held (the hold's code), on every look" "$EX_H|$EX_H" "$(ex_look held)|$(ex_look held)"
-expect_eq "O9b control: a close that refuses (exit 2) reads held as before" "$EX_H" "$(ex_look refused)"
-expect_eq "O9c control: a close that delivered reads DELIVERED" \
-  "bionic watch: DELIVERED - merged: do the acts in .bionic/tmp/close-exw.out, then session-poker.sh tick" "$(ex_look delivered)"
+EX_NOKEY='3||session-id: no session id in env or payload/poker: REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)./poker: '
+EX_NOTENG='0|poker: NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided|'
+EX_OTHER=1f1d2c3b-4a59-4687-9a6b-5c4d3e2f1a0b
+while IFS='|' read -r EX_V EX_WHY; do
+  read -r -a EX_A <<< "$EX_V"
+  ex_open "" "${EX_A[@]}"
+  expect_eq "P1 ${EX_A[0]} with no session key: exit 3, on stderr alone, its own reason after it" "$EX_NOKEY${EX_WHY//%R/$REPO}" "$OPEN"
+  EX_TMP="$(ls "$O/.bionic/tmp")"
+  ex_open "$EX_OTHER" "${EX_A[@]}"
+  expect_eq "P2 ${EX_A[0]} in a session not engaged: exit 0, its one line on stdout, no file made" "$EX_NOTENG|$EX_TMP" "$OPEN|$(ls "$O/.bionic/tmp")"
+  ex_open "$EX_SID" "${EX_A[@]}"
+  expect_eq "P3 control: ${EX_A[0]} in the engaged session answers, and says neither" "answers|0" \
+    "$([ "$OPEN" = "${OPEN%%|*}||" ] || echo answers)|$(printf '%s\n' "$OPEN" | /usr/bin/grep -cE 'no session key|NOT-ENGAGED' || true)"
+done <<'OPENS'
+tick|A tick answers for ONE session's roster, so without the key there is nothing to read.
+adopt|adopt answers 'what did the OTHER sessions launch here', and without this session's/poker: own key it cannot tell their rows from ours.
+bind none.plan.md|A binding answers for ONE session, so without the key there is nothing to write.
+extend T1 30m|An extension answers for ONE session's roster, so without the key there is nothing to write.
+amend T1 --files+ a.sh --reason r|An amendment answers for ONE session's roster, so without the key there is nothing to write./run: bash %R/hooks/session-poker.sh amend T1 --files+ <path> --reason '<why>'
+current 8|current writes ONE session's bound plan, so without the key there is nothing to write.
+standing|standing writes ONE session's bound plan, so without the key there is nothing to write.
+OPENS
 
 finish

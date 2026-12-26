@@ -385,20 +385,8 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
 # adopted rows to this session's roster, which every stop wall asks; this session's own rows are never adopted.
 
   poker_verb_adopt() {
-    SESSION_ID="$(session_id)" || SESSION_ID=""
-    if [ -z "$SESSION_ID" ]; then
-      die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
-      die "adopt answers 'what did the OTHER sessions launch here', and without this session's"
-      die "own key it cannot tell their rows from ours."
-      exit 3
-    fi
-
-    # An unengaged session is not bionic's: one line, exit 0, nothing read.
-    # [WALL: tests/session-poker.test.sh]
-    if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
-      say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
-      exit 0
-    fi
+    poker_session_engaged "adopt answers 'what did the OTHER sessions launch here', and without this session's" \
+      "own key it cannot tell their rows from ours."
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ADOPT_DIR="$REPO_REAL/.bionic/tmp"
@@ -1047,18 +1035,7 @@ EOF
   # one way a binding changes. `bind_plan` (payload/scripts/lib/binding.sh) owns the marker and its membership
   # in `open_runs`; this verb says which refusal happened, since `bind_plan` answers only 0/1/2.
   poker_verb_bind() {
-    SESSION_ID="$(session_id)" || SESSION_ID=""
-    if [ -z "$SESSION_ID" ]; then
-      die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
-      die "A binding answers for ONE session, so without the key there is nothing to write."
-      exit 3
-    fi
-
-    # The engagement guard, as in `adopt`; it also refuses a symlink at the marker path before it is followed.
-    if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
-      say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
-      exit 0
-    fi
+    poker_session_engaged "A binding answers for ONE session, so without the key there is nothing to write."
 
     REPO="$(project_root "$PWD")"
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
@@ -1140,17 +1117,7 @@ EOF
   # launch, so the row is late only after it. The written deliverable then predates the launch, so the sweeper's verdict (which reads the
   # last row alone) leaves MET and the name is open again. Append-only, as every roster writer.
   poker_verb_extend() {
-    SESSION_ID="$(session_id)" || SESSION_ID=""
-    if [ -z "$SESSION_ID" ]; then
-      die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
-      die "An extension answers for ONE session's roster, so without the key there is nothing to write."
-      exit 3
-    fi
-
-    if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
-      say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
-      exit 0
-    fi
+    poker_session_engaged "An extension answers for ONE session's roster, so without the key there is nothing to write."
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"

@@ -1561,24 +1561,32 @@ plan_delivered() {
   [ "$rc" -eq 1 ] && [ "$KEYS_STATE" = delivered ]
 }
 
+# poker_session_engaged <why>... -> sets SESSION_ID. No key: the refusal, then each <why>, exit 3. A session that never
+# invoked /bionic:canonical-sdlc is not bionic's: one line, exit 0, nothing read. A link at its marker is no engagement.
+# [WALL: tests/exits.test.sh]
+poker_session_engaged() {
+  local why
+  SESSION_ID="$(session_id)" || SESSION_ID=""
+  if [ -z "$SESSION_ID" ]; then
+    die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
+    for why in "$@"; do die "$why"; done
+    exit 3
+  fi
+  if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
+    say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
+    exit 0
+  fi
+}
+
 # plan_verb_open <verb> [closed-ok] -> sets PV_REPO, PV_PLAN, PV_CUR, PV_NEW, PV_MARK, PV_SID and arms the
 # cleanup; exits on every refusal above. `closed-ok` (handoff) also takes the session's own closed run (bound-closed)
 # when its plan is on disk. ENGAGEMENT IS THE CONSENT BOUNDARY FOR A RUN STILL MOVING, so it is asked first.
 plan_verb_open() {
-  local verb="$1" closed="${2:-}" sid run
-  sid="$(session_id)" || sid=""
-  if [ -z "$sid" ]; then
-    die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
-    die "$verb writes ONE session's bound plan, so without the key there is nothing to write."
-    exit 3
-  fi
-  if ! engaged_session "$(project_root "$PWD")" "$sid"; then
-    say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
-    exit 0
-  fi
+  local verb="$1" closed="${2:-}" run
+  poker_session_engaged "$verb writes ONE session's bound plan, so without the key there is nothing to write."
   PV_REPO="$(project_root_or_refuse "$PWD")" || exit 2
   PV_PLAN=""
-  run="$(session_run "$PV_REPO" "$sid")"
+  run="$(session_run "$PV_REPO" "$SESSION_ID")"
   case "$run" in
     'bound-open '*) PV_PLAN="${run#bound-open }" ;;
     'bound-closed '*) [ "$closed" = "" ] || [ ! -f "${run#bound-closed }" ] || PV_PLAN="${run#bound-closed }" ;;
