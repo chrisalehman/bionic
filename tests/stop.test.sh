@@ -431,7 +431,7 @@ expect_true "9v: …the fixed line keeps to 61 columns, so the window's line und
 S9_DUTY="$(cd "$S9_D0" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" bash "$S7_POKER" duty 2>&1)"; S9_DUTY_RC=$?
 expect_eq "9w: session-poker.sh duty prints the whole refusal the hook kept, exit 0" "0|$(cat "$(duty_path "$S9_D0" "$SID")")" "$S9_DUTY_RC|$S9_DUTY"
 expect_contains "9x: …its headline" "bionic: stop refused — ready with room: T13 T14 (dispatch, or make each wait)" "$S9_DUTY"
-expect_contains "9y: …and the dispatch line" "dispatch T13,T14, or make each wait by one of three forms:" "$S9_DUTY"
+expect_contains "9y: …and the dispatch line" "dispatch T13,T14, or make each wait by one of four forms:" "$S9_DUTY"
 expect_absent "9z: …which the window is never handed" "dispatch T13,T14" "$STOP_OUT$STOP_ERR"
 S9_NONE="$(cd "$S9_D0" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="a-session-never-refused-0000" bash "$S7_POKER" duty 2>&1)"
 expect_eq "9w2: a session the hook never refused has no duty, and the verb says so" \
@@ -548,8 +548,8 @@ GAP_LINE="$(s9_headline)"
 expect_true "GAP2e …under 100 columns" \
   test "$(printf '%s' "$GAP_LINE" | LC_ALL=en_US.UTF-8 wc -m | tr -d ' ')" -lt 100
 expect_contains "GAP2f the model's copy names all three rows, comma-joined, in one dispatch line" \
-  "dispatch T13,T14,T15, or make each wait by one of three forms:" "$(reason_of)"
-expect_eq "GAP2g …and is the line, a blank, that dispatch line and the three forms, nothing else" "6" \
+  "dispatch T13,T14,T15, or make each wait by one of four forms:" "$(reason_of)"
+expect_eq "GAP2g …and is the line, a blank, that dispatch line and the four forms, nothing else" "7" \
   "$(reason_of | awk 'END { print NR }')"
 expect_contains "GAP2h meta: the reason is the refusal's" "ready with room: T13 T14 T15" "$(reason_of)"
 expect_absent "GAP2i …and the six-line paragraph is gone" "Fillable gap" "$(reason_of)"
@@ -771,6 +771,7 @@ wait_led() { stop_led "$1/.bionic/docs/record/wave-09-wait"; }
 wait_decision() { verdict_of; }
 require_helpers wait_fixture wait15 wait_fire wait_led wait_decision s7_fire reason_of sp_at15
 
+PLAN_HOW="$(bash -c '. "$1/plan-read.sh" && printf %s "$PLAN_EDIT_HOW"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib")"
 WT_READY='| T13 | 4 | build | ready | — | 15m | REQ-x | a.sh | — |'
 WT_D3='| T13 | 4 | build | reads a ruling | approval:D3 | 15m | REQ-x | a.sh | — |'
 WT_RULED='| T13 | 4 | build | reads a ruling | implementor | — | 15m | REQ-x | a.sh | pending | approval:plan, approval:D3 |'
@@ -820,6 +821,17 @@ order|act=lifted|said=hold the fleet while I read' "$WT_READY")"
 wait_fire "$W_D4L"
 expect_eq "WAIT4d the control: the order lifted, the row is ready and refused" "duty" "$(wait_decision)"
 expect_contains "WAIT4e …naming it" "ready with room: T13" "$(headline_of)"
+
+section "HOLD-NAMED: the refusal names holding a row on purpose, ext:NAME, among the ways to wait (AC-29.5)"
+# fails-when: the refusal lists the other ways and leaves the hold out, or names a hold that does not hold the row.
+H_D="$(wait15 "" "$WT_READY")"
+wait_fire "$H_D"
+expect_contains "HN-1 the refusal names the hold, its edit and that it stands until taken out" \
+  "a hold on purpose: edit ID's deps cell in the plan to add ext:NAME (NAME: what it waits for), ${PLAN_HOW}; it holds until you take it out" "$(reason_of)"
+H_X="$(wait15 "" '| T13 | 4 | build | held on purpose | ext:ci-run | 15m | REQ-x | a.sh | — |')"
+wait_fire "$H_X"
+expect_contains "HN-2 meta: the wall read the turn of the row held as the form says, and no row is ready" "|ready=|" "$(wait_led "$H_X" | tail -1)"
+expect_eq "HN-3 …and the turn ends" "" "$(wait_decision)"
 
 section "GONE: no verb records a wait in prose: decline is an unknown verb, and nothing writes a decline or a lapse"
 
