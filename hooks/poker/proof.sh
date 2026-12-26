@@ -1845,10 +1845,9 @@ DSP_READINGS
       if ! rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")"; then
         bad="$(clean "$rs")."
       elif [ "$sev" = 1 ] && rs="$(proof_finding_unsaid "$rec" "$(proof_findings "$real")")"; then bad="$rs."; fi
-      if [ -n "$bad" ]; then
+      [ -z "$bad" ] || {
         die "REFUSED — $bad Nothing was written. $(record_form "$repo" "$real" "$q"); fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
-        exit 1
-      fi
+        exit 1; }
       say "record-check — $(clean "$rec"): a review of $q, form held (its reader, head and calls are held at registration)."
       exit 0
     fi

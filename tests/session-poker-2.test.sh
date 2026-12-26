@@ -582,7 +582,7 @@ expect_contains "NX-1 a row a writer holds is not dropped: the stop, the command
   "Stop w-T2, run: bash $BIONIC_HOOKS_DIR/stop-orders.sh stopped w-T2, then: bash $BIONIC_HOOKS_DIR/session-poker.sh task-add T2 --drop" "$OUT"
 poke "$NX" task-add T5 --drop --why 'not owed'
 expect_contains "NX-2 an accepted drop names the folder that stands and the command that removes it and keeps its branch" \
-  "its folder $NX_T stands; remove it and keep its branch: bash $BIONIC_HOOKS_DIR/../payload/scripts/spawn-worktree.sh remove $NX_T" "$OUT"
+  "$NX_T stands; removing it keeps its branch: bash $BIONIC_HOOKS_DIR/../payload/scripts/spawn-worktree.sh remove $NX_T" "$OUT"
 poke "$NX" current 8
 expect_contains "NX-3 an absent release check is printed with the command that settles it" \
   "$(printf 'check\tabsent\npoker: run: bash %s/session-poker.sh release-check' "$BIONIC_HOOKS_DIR")" "$OUT"
