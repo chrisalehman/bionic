@@ -1001,8 +1001,9 @@ _units_floor_state() {
   printf '%s\n' "$st"
 }
 
-# _units_readings_state <plan> -> `covered` when lib/proof.sh `facts_state`'s review lines hold at the working branch's
-# head, else those that do not, fields space-joined and `; `-joined; a sentence of why when it cannot be computed.
+# _units_readings_state <plan> -> `covered` when none of lib/proof.sh `facts_state`'s review lines owes a reading at the
+# working branch's head (one the release check alone settles owes none), else those that do, fields space-joined and
+# `; `-joined; a sentence of why when it cannot be computed.
 _units_readings_state() {
   local plan="${1:-}" tree head out rc
   declare -F facts_state >/dev/null 2>&1 && declare -F proof_branch_head >/dev/null 2>&1 \
@@ -1018,7 +1019,7 @@ _units_readings_state() {
     2:*"$(bionic_unread '')"*) printf '%s: its facts did not fold; ask again' "$(bionic_unread "the run's facts")"; return 0 ;;
     2:*) printf "the plan's rigor and scale cannot be dealt"; return 0 ;;
   esac
-  out="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $NF != "covered" { $1 = $1; printf "%s%s", (n++ ? "; " : ""), $0 }' OFS=' ')"
+  out="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $NF !~ /^(covered|check)$/ { $1 = $1; printf "%s%s", (n++ ? "; " : ""), $0 }' OFS=' ')"
   printf '%s' "${out:-covered}"
 }
 
@@ -1499,9 +1500,9 @@ _units_sched_awk() {
       if (nq[i]) m = nq[i]; else m = split(pq, Q, " ")
       for (k = 1; k <= m; k++) {
         q = (nq[i] ? rq[i, k] : Q[k])
-        s = s (k > 1 ? ", " : "") q " " ((q in rdq) ? rdq[q] : "covered")
+        s = s (k > 1 ? ", " : "") q " " ((q in rdq) ? rdq[q] : "owing no read")
       }
-      lwhy = "the judge (facts_state) reads " s " at " substr(livehead, 1, 12) "; a question owes a read when it is uncovered, or failing with each finding fixed or waived"
+      lwhy = "the judge (facts_state) reads " s " at " substr(livehead, 1, 12) "; a question owes a read when code past its reading is uncovered, or it is failing with each finding fixed or waived"
       return 0
     }
     # revcover(j, p): review row j is met once it covers the head, and for a row whose Files are all prose (p) once each

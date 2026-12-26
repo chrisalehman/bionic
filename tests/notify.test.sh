@@ -796,6 +796,20 @@ git -C "$RFX" reset -q --hard "$FX_C"
 expect_eq "CA-3 …that fix landed green: both" "$FX_E" "$(fx_keep fx_read "$FX_O
 $(fr_landed T3 "$FX_C" 05)")"
 
+section "§CHECK-FIRST: release documents merged with no release check yet owe the check, and no review (AC-23.2)"
+# fails-when: the judge drops its act, so the tick asks for reviews the check settles; or a merge that holds code names the check.
+ck() { fx_stuck "$CK_R"; /usr/bin/grep '^poker: FILL T' "$TMPROOT/fx.out"; }
+fx_at "$FX_C" fixed; echo 'release-check: true' >> "$RFX/.bionic/config.yaml"
+CK_R="$(for fx_i in evidence adversarial structure; do fr_proof "$FX_C" "$FP_REC/ck.md" "$fx_i" pass whole 2026-11-02T03:00:00Z; done)"
+mkdir -p "$RFX/payload/integrity"; fp_commit "$RFX" payload/integrity/rendered.sha256 x >/dev/null
+expect_eq "CK-1 AC-23.2 the tick names the check for all three, and no review" \
+  "${FX_G%%|*}|run the release check for evidence adversarial structure" "$(fx_keep ck)"
+ck_step() { st_log "$RFX" "$CK_R"; poke "$RFX" current 8 --check; /usr/bin/grep -o '[a-z]* owes no reading: run .* release-check' <<< "$OUT" | cut -d' ' -f1 | sort -u | paste -sd' ' -; }
+expect_eq "CK-1b …as the judge of the step does" "adversarial evidence structure" "$(fx_keep ck_step)"
+echo x > "$RFX/z.sh"; git -C "$RFX" add z.sh; git -C "$RFX" commit -q --amend --no-edit
+expect_eq "CK-2 …with one code file in that merge, the review, its row offered" "dispatch its confirming read
+poker: FILL T4" "$(fx_keep ck)"
+
 section "§STILL-HELD: a finding the confirming review still holds owes a fix again, given once a diagnosis is recorded (AC-4.2)"
 # fails-when: a fix not dropped settles its finding for good, born of it or named by a move, so no second fix is ever given;
 # or the second is given with no diagnosis.
