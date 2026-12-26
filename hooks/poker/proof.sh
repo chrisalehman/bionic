@@ -179,7 +179,7 @@ proof_spellings() {
 # record_form <repo> <record> <question> -> what registration asks of a review beyond its form: the range from the last
 # review proof, else the run's base, and the names of the newest row dealt the question, a row naming this record first.
 record_form() {
-  local got run plan head range=""
+  local got run plan head range
   got="$(Q=",$3," R="/${2##*/}," awk "$_ROSTER_OPEN_AWK"'
     index($0, "roster-state/") == 1 && index("," _roster_kv($0, "questions") ",", ENVIRON["Q"]) {
       f = _roster_kv($0, "deliverable") "," _roster_kv($0, "files")
