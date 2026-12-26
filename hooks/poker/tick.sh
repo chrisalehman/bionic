@@ -1136,6 +1136,7 @@ tick_watch_facts() {  # <file>
           || die "WARN — the restart record could not be written; the next tick raises it again."
       fi
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
+      [ -z "${TICK_DECIDED:-}" ] || tick_reach_say
       [ -z "${TICK_DECIDED:-}" ] || tick_standing_lines
       [ -z "${TICK_DECIDED:-}" ] || tick_slow_lines
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
@@ -1309,12 +1310,12 @@ tick_watch_facts() {  # <file>
       TICK_ONYOU="${k} open${age}, holds ${h:-nothing}"
       [ "${n:-1}" -le 1 ] || TICK_ONYOU="${TICK_ONYOU}; and $((n - 1)) more on you"
     }
-    # tick_on_you_say -> the ON-YOU sentence, and owed_unheard's line unless the channel is confirmed.
-    tick_on_you_say() {
-      local u
-      say "ON-YOU — the run waits only on you: ${TICK_ONYOU}"
-      declare -F owed_unheard >/dev/null 2>&1 && u="$(owed_unheard)" && say "$u"
-      return 0
+    tick_on_you_say() { say "ON-YOU — the run waits only on you: ${TICK_ONYOU}"; }
+    # tick_reach_say -> owed_unheard's line; an ask waits where this tick prints ON-YOU or a new gate request.
+    tick_reach_say() {
+      local u w=no
+      case "$TICK_UNCHANGED:$TICK_DECIDED:$TICK_GATE_NEW" in no:ON-YOU:*|*:?*:?*) w=yes ;; esac
+      ! declare -F owed_unheard >/dev/null 2>&1 || ! u="$(owed_unheard "${SG_ASKS:-}" "$w")" || say "$u"
     }
     # The FILL sentence, naming too the ready rows the width parked, which the stop wall asks for once a FILL row waits.
     tick_fill_sentence() {
@@ -1558,7 +1559,6 @@ EOF
       if declare -F owed_send >/dev/null 2>&1; then
         OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_send gate: >/dev/null 2>&1
       fi
-      ! declare -F owed_unheard >/dev/null 2>&1 || ! k="$(owed_unheard)" || say "$k"
       return 0
     }
 

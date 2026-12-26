@@ -701,7 +701,7 @@ _rm_item_pending() {  # <id> -> 0 when the item has something to ask about
       [ -f "$RM_SHARE_FILE" ] || return 1
       _rm_regular "$RM_SHARE_FILE" >/dev/null ;;
     notify)
-      [ -f "$RM_NOTIFY_FILE" ] || return 1
+      [ -f "$RM_NOTIFY_FILE" ] || [ -f "$RM_NOTIFY_FILE.failed" ] || return 1
       _rm_regular "$RM_NOTIFY_FILE" >/dev/null ;;
     permission-mode)
       _rm_have jq || return 1
@@ -1319,9 +1319,11 @@ _rm_item_share() {
 
 # --- Item: the notification channel: two lines naming where the topic is read and a title
 # prefix. The topic lives in a file of the user, never here. A path that is no regular file is
-# named and left.
+# named and left. The why of a failed send, kept beside it, goes with it on the one yes.
 _rm_item_notify() {
   _rm_wants notify || return 0
+  local f="$RM_NOTIFY_FILE"
+  [ -e "$f" ] || [ ! -f "$f.failed" ] || f="$f.failed"
   echo "the notification channel:"
   if _rm_say_not_a_file "$RM_NOTIFY_FILE"; then echo ""; return 0; fi
   if ! _rm_item_pending notify; then
@@ -1329,14 +1331,14 @@ _rm_item_notify() {
     echo ""
     return 0
   fi
-  if _rm_consent "Delete bionic's notification channel file ${RM_NOTIFY_FILE}? Nothing is sent to you any more."; then
-    if rm -f "$RM_NOTIFY_FILE" 2>/dev/null && [ ! -e "$RM_NOTIFY_FILE" ]; then
-      _rm_removed "bionic's notification channel file ${RM_NOTIFY_FILE}"
+  if _rm_consent "Delete bionic's notification channel file ${f}? Nothing is sent to you any more."; then
+    if rm -f "$RM_NOTIFY_FILE" "$RM_NOTIFY_FILE.failed" 2>/dev/null; then
+      _rm_removed "bionic's notification channel file ${f}"
     else
-      _rm_leftover "${RM_NOTIFY_FILE} could not be deleted — the channel is as it was"
+      _rm_leftover "${f} could not be deleted — the channel is as it was"
     fi
   else
-    _rm_skipped "$?" notify "bionic's notification channel file ${RM_NOTIFY_FILE}"
+    _rm_skipped "$?" notify "bionic's notification channel file ${f}"
   fi
   echo ""
 }

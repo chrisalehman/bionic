@@ -814,9 +814,10 @@ owed_unsent() {
 owed_send() { _owed_push "${1:-}" ""; }
 
 # A held ask is resent at the `repeat_gap` of `notify-repeat:`; held OWED_HIGH_AFTER seconds it goes high,
-# OWED_URGENT_AFTER urgent.
+# OWED_URGENT_AFTER urgent. A round gets OWED_SENDS_MAX sends, its first among them.
 OWED_REPEAT_FIRST=1800
 OWED_REPEAT_MAX=14400
+OWED_SENDS_MAX=5
 OWED_HIGH_AFTER=3600
 OWED_URGENT_AFTER=7200
 
@@ -832,12 +833,19 @@ _owed_repeat() {  # -> _OWED_FIRST its first word, _OWED_MAX its largest
   _OWED_FIRST="${f:-$OWED_REPEAT_FIRST}"; _OWED_MAX="$OWED_REPEAT_MAX"; [ -z "$f" ] || _OWED_MAX="$m"
 }
 
-_owed_sends() {  # -> <key> TAB <round> TAB <sends>
-  { if [ -f "$_OWED_P" ]; then reader_events "$_OWED_P"; elif [ -f "$_OWED_F" ] && [ ! -L "$_OWED_F" ]; then cat "$_OWED_F"; fi; } \
-    | awk -F'|' "$_READER_AWK$_READER_ASK_AWK"'
-    ev() == "ask" && (v = line_kv("sent")) != "" { i = ask_round(); L[i] = v; if (v != "-" && !((i, v) in S)) { S[i, v] = 1; T[i] = T[i] " " v } }
-    END { for (i in T) { n = split(T[i], a, " "); c = 0; for (j = 1; j <= n; j++) if (a[j] <= L[i]) c++
-        split(i, p, SUBSEP); printf "%s\t%s\t%d\n", p[1], p[2], c } }'
+# sent_add() takes an ask event; sent_n(), on its round's line, counts the sends that went.
+_owed_events() { reader_kinds "$_OWED_F" ask '{ print }'; }
+_OWED_SENT_AWK="$_READER_ASK_AWK"'
+function sent_add(   i, v) { i = ask_round(); if ((v = line_kv("sent")) == "") return
+  L[i] = v; if (v != "-" && !((i, v) in S)) { S[i, v] = 1; T[i] = T[i] " " v } }
+function sent_n(   i, a, n, c) { i = ask_round(); for (n = split(T[i], a, " "); n > 0; n--) if (a[n] <= L[i]) c++; return c + 0 }
+'
+# owed_sends <plan> <root> -> <key> TAB <opened> TAB <sends> per open round
+owed_sends() {
+  _owed_store_for "$1" "$2" || return 0
+  { _owed_events; printf '\034\n'; _owed_lines; } | awk -F'|' "$_READER_AWK$_OWED_SENT_AWK"'
+    !rd { if ($0 == "\034") rd = 1; else sent_add(); next }
+    line_kv("state") == "open" { printf "%s\t%s\t%d\n", line_kv("key"), line_kv("at"), sent_n() }'
 }
 
 _owed_push() {  # <key prefix> [<asks>] -> owed_send's sends, with <asks> owed_resend's
@@ -853,20 +861,21 @@ _owed_push() {  # <key prefix> [<asks>] -> owed_send's sends, with <asks> owed_r
     asks="$(owed_unsent "$1" | awk '{ print $0 "\t-\t-\t-\tuser" }')"
     [ -n "$asks" ] || return 0
   fi
-  due="$({ printf '%s\n\034\n' "$asks"; [ -z "$now" ] || _owed_sends; printf '\035\n'; _owed_lines; } | OWED_NOW="$now" \
-    awk -F'|' "$_READER_AWK$_TIME_ISO_AWK"'
+  due="$({ printf '%s\n\034\n' "$asks"; [ -z "$now" ] || _owed_events; printf '\035\n'; _owed_lines; } | OWED_NOW="$now" \
+    awk -F'|' "$_READER_AWK$_TIME_ISO_AWK$_OWED_SENT_AWK"'
     function nz(v) { return v == "" ? "-" : v }
     BEGIN { OFS = "\t"; now = ENVIRON["OWED_NOW"] + 0; rs = ENVIRON["OWED_NOW"] != "" }
     !rd { if ($0 == "\034") rd = 1; else if (split($0, a, "\t") >= 5 && a[5] == "user") H[a[1]] = a[2]; next }
-    rd == 1 { if ($0 == "\035") rd = 2; else if (split($0, a, "\t") == 3) N[a[1], a[2]] = a[3]; next }
+    rd == 1 { if ($0 == "\035") rd = 2; else sent_add(); next }
     line_kv("state") != "open" { next }
     { k = line_kv("key"); se = line_kv("sent"); o = iso2epoch(line_kv("at")); if (o < 0) o = now; s = -1 }
     !(k in H) || (!rs && se != "-") { next }
     se != "-" && (H[k] == "" || H[k] == "-" || H[k] == "nothing") { next }
     se != "-" { s = iso2epoch(se) }
-    { print k, line_kv("round"), se, now - o, nz(H[k]), s, N[k, line_kv("round")] + 0, nz(line_kv("title")), nz(line_kv("prompt")) }')"
+    { print k, line_kv("round"), se, now - o, nz(H[k]), s, sent_n(), nz(line_kv("title")), nz(line_kv("prompt")) }')"
   while IFS=$'\t' read -r key r prev age holds s n title prompt; do
     [ -n "$key" ] || continue
+    [ "$n" -lt "$OWED_SENDS_MAX" ] || continue
     [ "$s" -lt 0 ] 2>/dev/null || [ "$now" -ge $(( s + $(repeat_gap "$_OWED_FIRST" "$_OWED_MAX" "$n") )) ] || continue
     # Asked at the send, as a list or a reading of the decisions made earlier may be stale. A kind its caller names
     # is sent: `delivered:` is news.
@@ -895,17 +904,24 @@ OWED_DUE
   return 0
 }
 
-# owed_unheard -> `notify: <state> — <why>`, rc 0; rc 1 when it is confirmed. Every printer of a holding ask
-# calls it.
+# owed_unheard [<asks> [<waits>]] -> `notify: <state> — <why>`, rc 0; rc 1 when the person can be reached. <asks> are
+# the sitrep's, a line's last field its sends; <waits> `no` leaves out a channel absent or off.
 OWED_UNHEARD='none — no channel is declared, so an ask reaches the person only in this chat'
 owed_unheard() {
-  local w="$OWED_UNHEARD" s=absent
+  local w="$OWED_UNHEARD" s=absent c="" f="" l may=', so the person may be unreachable'
   ! declare -F notify_state >/dev/null 2>&1 || s="$(notify_state)"
+  while IFS= read -r l; do
+    case "$l" in *$'\tuser\t'*) f="${l##*$'\t'}"; [ "${f:-0}" -lt "$OWED_SENDS_MAX" ] || c="$c, ${l%%$'\t'*}" ;; esac
+  done <<< "${1:-}"
+  [ -z "$c" ] || c="no answer after $OWED_SENDS_MAX sends of ${c#, }, and no more go out"
+  case "$s:${2:-}:$c" in absent:no:|off:no:) return 1 ;; esac
+  case "$s" in confirmed|unconfirmed) ! f="$(notify_failed)" || s=failed ;; esac
   case "$s" in
-    confirmed) return 1 ;;
+    failed) w="failing — the last send failed ($f)$may" ;;
+    confirmed) [ -n "$c" ] || return 1; w="unanswered — $c$may"; c="" ;;
     off) w="off — sends are silenced${w#*declared}" ;;
     failing) w="failing — $(notify_why)${w#*declared}" ;;
-    unconfirmed) w='unconfirmed — no test message to its address has been answered, so the person may be unreachable; /bionic:setup confirms the channel' ;;
+    unconfirmed) w='unconfirmed — no test message to its address has been answered'"$may"'; /bionic:setup confirms the channel' ;;
   esac
-  printf 'notify: %s\n' "$w"
+  printf 'notify: %s\n' "$w${c:+ · $c}"
 }
