@@ -32,8 +32,8 @@ sanitize() {  # <value> <max-chars> [<field name>]
 #   Files                 files         comma-separated paths, and each `<path>  # (pinned by …)` line below
 #   Questions             questions     evidence, adversarial, structure, in that order
 #   Lands-red, Red-evidence, Row, Kind, Throwaway tree   lands_red, red_evidence, row, kind, tree
-# A trailing ` # …` is a note and a `<slot>` no value. A duration line that yields none is `duration_unread=`; a
-# Files entry that is no path, or a Files line with neither a path nor `none`, is `files_unread=`.
+# A trailing ` # …` is a note and a `<slot>` no value. What a duration or Files line holds and cannot be
+# read is `duration_unread=` or `files_unread=`.
 brief_contract() {
   printf '%s\n' "${1-}" | awk '
     function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }

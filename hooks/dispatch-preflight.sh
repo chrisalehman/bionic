@@ -786,7 +786,7 @@ DP_PF
 if [ -z "$C_DELIVERABLE" ] && [ -z "$C_WAIVER" ]; then
   dispatch_finding no-deliverable
 fi
-# A line the brief reader saw and took nothing from is quoted, never called absent.
+# A line that is there and unread is quoted, never called absent.
 if bionic_need observe.sh parse_seconds && ! parse_seconds "$C_DURATION" >/dev/null; then
   _un_re=$'\nduration_unread=([^\n]*)'; [[ $'\n'"$DP_CONTRACT" =~ $_un_re ]]
   dispatch_finding duration "${C_DURATION:-${BASH_REMATCH[1]-}}"

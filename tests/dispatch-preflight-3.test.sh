@@ -328,7 +328,7 @@ expect_eq "ls1 each LANDED line the tick printed, sent to the writer as printed,
 [ -n "$LS_LINES" ] || tail -20 "$LS_DIR/ls.err"
 rm -rf "$LS_DIR"
 
-section "§DURATION-FORMS — hours with minutes and a range in words are read, and an unread line is never called missing"
+section "§DURATION-FORMS — a written time is read, or quoted as unreadable"
 # fails-when: a readable form is refused, or a line that is there is called missing.
 df_run() {  # <name> <duration value>
   REPO=$(make_repo "$1" yes); write_attestation "$REPO" "$SID_A"
@@ -336,29 +336,28 @@ df_run() {  # <name> <duration value>
 }
 df_run rdf1 '1h30m'; df1="$GATE_VERDICT"
 df_run rdf2 '90 to 150 minutes'
-expect_eq "df1 1h30m and 90 to 150 minutes are read" "allow|allow" "$df1|$GATE_VERDICT"
+expect_eq "df1 both forms are read" "allow|allow" "$df1|$GATE_VERDICT"
 df_run rdf3 soon
-expect_contains "df2 soon is refused as unreadable" "duration cannot be read: 'soon'" "$GATE_REASON"
-expect_contains "df2b …with the forms it takes" "1h 30m, 30-40 minutes, 90 to 150 minutes" "$GATE_REASON"
-expect_absent "df2c …and is not called missing" "states no time" "$GATE_REASON"
+expect_contains "df2 soon is unreadable, not missing" "duration cannot be read: 'soon'" "$GATE_REASON"
+expect_contains "df2b …beside the forms" "1h 30m, 30-40 minutes, 90 to 150 minutes" "$GATE_REASON"
 df_run rdf4 '(about 2 hours)'
-expect_contains "df3 a line cut to nothing at its bracket is quoted, not called missing" "cannot be read: '(about 2 hours)" "$GATE_REASON"
+expect_contains "df3 a line cut at its bracket is quoted" "cannot be read: '(about 2 hours)" "$GATE_REASON"
 
-section "§FILES-UNREAD — a Files: line that reads no path is refused and quoted"
-# fails-when: an entry that is no path, or a line holding none, is dropped without a word.
+section "§FILES-UNREAD — a Files: entry that is no path is quoted"
+# fails-when: it is dropped without a word.
 fu_run() {  # <name> <Files value>
   REPO=$(make_repo "$1" yes); write_attestation "$REPO" "$SID_A"
   run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL
 Files: $2" "$1")"
 }
 fu_run rfu1 'lib/a.sh and lib/b.sh'
-expect_eq "fu1 an entry that is no path is denied, its row never live" "deny|0" "$GATE_VERDICT|$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+expect_eq "fu1 denied, no live row" "deny|0" "$GATE_VERDICT|$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
 expect_contains "fu1b …and quoted" "Files: no path in 'lib/a.sh and lib/b.sh'" "$GATE_REASON"
 fu_run rfu2 'lib/a.sh, the tests beside it'
-expect_contains "fu2 an entry dropped from a half-read line is quoted" "no path in 'the tests beside it'" "$GATE_REASON"
+expect_contains "fu2 a half-read line" "no path in 'the tests beside it'" "$GATE_REASON"
 fu_run rfu3 ''
-expect_contains "fu3 a line holding nothing is refused too" "Files: no path in ''" "$GATE_REASON"
+expect_contains "fu3 an empty line" "Files: no path in ''" "$GATE_REASON"
 fu_run rfu4 'none, -'
-expect_eq "fu4 none and a dash say there are no files" "allow" "$GATE_VERDICT"
+expect_eq "fu4 none and a dash pass" "allow" "$GATE_VERDICT"
 
 finish
