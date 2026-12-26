@@ -2225,7 +2225,7 @@ sitrep_tick_line() {
     # The run's rejected sentences, whatever their number: one put as next is the same question.
     h="$(_sitrep_ledger_facts "$led" | T="$title" awk -F'|' "$_READER_AWK"'function same(s) { gsub(/[[:space:]]/, "", s); return tolower(s) }
       line_kv("verb") == "withdrawn" && same(line_kv("title")) == same(ENVIRON["T"]) { print line_kv("d"); exit }')"
-    [ -z "$h" ] || { die "REFUSED — the person rejected this question as framed, as $h; nothing is written. Fix: ask what is decided in new words: $cmd"; exit 1; }
+    [ -z "$h" ] || { decisions_no "the person rejected this question as framed, as $h" "ask it in new words: $cmd"; exit 1; }
     h="$(owed_numbers "$plan" "$REPO_REAL" | awk -F'\t' -v n="${d#D}" '$1 == n && $2 !~ /^(decide:|design$)/ { print $2; exit }')"
     [ -z "$h" ] || { die "REFUSED — $d is the number of $h; nothing is written. Fix: put it as next, which is $(decision_next "$plan" "$REPO_REAL"): $cmd"; exit 1; }
     # The recommended option is the ask's first answer, which yes takes: owed_open states it for a proposal.
@@ -2371,14 +2371,14 @@ sitrep_tick_line() {
       reframe$'\n'?*$'\n'|*$'\n'"$reply"$'\n'*|*$'\n'"$d: $reply"$'\n'*) asks=yes ;; esac
     case "$asks:$st" in
       *:withdrawn)
-        die "REFUSED — $d was rejected as framed and takes no answer; nothing is written. Fix: put it in new words: session-poker.sh ${DC_FORM/"<D<n>|next>"/$d}"
+        die "REFUSED — $d was rejected as framed and takes no answer; nothing is written. Fix: put it in new words: session-poker.sh decisions put $d"
         return 1 ;;
       :ruled)
         die "REFUSED — $d is already $st: $(decisions_list "$led" | awk -F' · ' -v d="$d" '$1 == d { l = $0 } END { print l }'); put it again to open a new round; nothing is written."
         return 3 ;;
     esac
     if [ -z "$asks" ] && [ "${5:-}" = reframe ]; then
-      die "REFUSED — $d has no open question to reject; nothing is written. Fix: read what is open: session-poker.sh decisions open"; return 1
+      die "REFUSED — $d has no open question to reject; nothing is written. Fix: session-poker.sh decisions open"; return 1
     elif [ -n "${5:-}" ]; then reply="$(ruling_clean "$reply")"
     elif [ -z "$asks" ]; then
       die "REFUSED — $d's ask states no option $(clean "$reply"); nothing is written. Fix: rule it on one of its options: session-poker.sh decisions rule $d --option <k>"; return 1
@@ -2424,7 +2424,7 @@ sitrep_tick_line() {
     if [ "${5:-}" = reframe ]; then
       decisions_append "$plan" "d=$d" verb=withdrawn "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
       REPO_REAL="$root" decisions_settle "$plan" "$led"
-      printf 'rejected: %s · "%s" · %s\nPut it again in new words; what waits on it waits.\n' "$d" "$reply" "${title:-(untitled)}"
+      printf 'rejected: %s · "%s" · put it again in new words\n' "$d" "$reply"
       return 0
     fi
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
