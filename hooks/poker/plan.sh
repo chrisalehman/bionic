@@ -142,8 +142,8 @@ run_counts() {
 # files over 300 from the `.sec` file beside the log; the tests' characters are counted at <head>; the alerts answered
 # are the `answer` and `width` events; the time runs from the newest queue landing of a row born in the run to the first
 # `ready` of a release row after it, to <instant> while none stands, `none` when no such row landed. The one-off figures
-# follow, a line of the record's
-# `figures.tsv` each (label, 2.12.0's, this release's, tab-separated). 2 when the log cannot be read.
+# follow, a line of the record's `figures.tsv` each (label, 2.12.0's, this release's, tab-separated). 2 when the log
+# cannot be read.
 release_figures() {
   local plan="$1" root="$2" head="$3" on="$4" ev log sec wall over t n s tsv
   bionic_need reader.sh reader_q_log && bionic_need line.sh _line_release_rows || return 2
