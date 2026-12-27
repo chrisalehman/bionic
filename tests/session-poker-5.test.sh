@@ -1107,6 +1107,9 @@ expect_eq "QL-6d …which row_live_run answers as w1's live run" "live" "$(ql_li
 ql_clear; ql_ask w2
 expect_eq "QL-7 an open request for another agent, w2, masks nothing: row_live_run finds no live run for w1" "none" "$(ql_live w1)"
 
+add_row "$RQL" name='w 1'; ql_clear; ql_ask w_1
+expect_eq "QL-9 w 1" live "$(ql_live 'w 1')"
+
 for QL_P in $QL_PIDS; do kill "$QL_P" 2>/dev/null; wait "$QL_P" 2>/dev/null; done
 ql_clear
 unbound

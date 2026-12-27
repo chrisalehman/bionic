@@ -948,6 +948,12 @@ so_call 2026-09-05T00:55:00.000Z toolu_ru3 TaskStop '{"task_id":"w-claim"}' >> "
 run_orders_cfg "$RU" stopped w-claim
 expect_eq "(sc4) a claimed process that was its own run ends with it, and the entry closes" "0 --uuuuu- 1" \
   "$ST $(ru_up) $(/usr/bin/grep -c 'name=w-claim|' "$RU_ACKS")"
+git -C "$RU" commit -q --allow-empty -m x
+so_roster_row "$RU" "w sp" x.md; ru_run "$SID" "w sp" e.test.sh
+( cd "$RU" && export CLAUDE_CODE_SESSION_ID="$SID" && bash "$SWEEPER" ack "w sp" && bash "$HERE/../payload/scripts/booked.sh" --detach --agent "w sp" -- : ) >/dev/null 2>&1
+qd_tick "$RU"
+expect_contains "(sr4) whole" "NOTIFY w sp — " "$OUT"
+expect_eq "(sr5) line" 1 "$(/usr/bin/grep -c '|agent=w sp|' "$(run_log "$(qd_plan "$RU")")")"
 kill $RU_ALL 2>/dev/null; wait $RU_ALL 2>/dev/null
 
 section "§LANDED: stopped on a landed row needs no panel reading (AC-15.2)"
