@@ -497,8 +497,7 @@ rm "$AK_R/.bionic/config.yaml"
 
 section "FACES: with no setting each command the table lists goes to the screen in a bound run, and no other does"
 # fails-when: the default is off again, or a listed command falls to a row that asks nothing (f1); a row holds another
-# face, or no question (f0); an agent's is let through (f2, f4); any other act opens the screen (f3); a forced push
-# passes the push wall (f5).
+# face, or no question (f0); an agent's is let through (f2, f4); any other act opens the screen (f3).
 fc_do() { bash -c '. "$1/acts.sh"; eval "$2"' _ "$LIB" "$1"; }
 fc_q() { fc_do "acts_row '$1' && printf %s \"\$ACTS_QUESTION\""; }
 expect_eq "f0: each row that asks holds one of the four faces, all four are used, and no other row holds one" "paid permanent protection public |free lead " \
@@ -515,7 +514,6 @@ while IFS='|' read -r fc_r fc_c; do
 done <<'FCROWS'
 gh pr merge|gh pr merge 5 --squash --match-head-commit 0123456789abcdef0123456789abcdef01234567
 pushes to the integration branch|git push origin HEAD:develop
-pushes to the integration branch|git push --all origin
 rewrites or deletes|git push origin --delete old
 rewrites or deletes|git push -qd origin old
 rewrites or deletes|git push origin :old
@@ -548,9 +546,34 @@ FCROWS
 for fc_c in 'git push origin wave/fx' 'git tag v2' 'gh pr create --fill' 'gh issue close 5' "$FC_SP waive review-x"; do
   ak_wall "$fc_c" agent-a5k; expect_eq "f4: an agent's ${fc_c##*/} is the lead's to run: refused" "2|" "$AK_RC|$(ask_of)"
 done
-ak_wall 'git push -uf origin wave/fx' ; fc_got="$(ask_of)"; ak_wall 'git push --force origin wave/fx'
-expect_eq "f5: a forced push is one that rewrites; where the push wall reads it, it is refused outright" "1|2|" \
-  "$(printf '%s' "$fc_got" | /usr/bin/grep -cF "$(fc_q 'rewrites or deletes') (")|$AK_RC|$(ask_of)"
+
+section "PUSH-WORDS: the push wall and the screen read one push the same, however it is spelled"
+# fails-when: git-argv.sh git_push_targets takes an option's value for an option, or misses a shortened or joined one, a
+# dry run taken back, a push by another command or a pattern of branches; or either caller reads the words itself.
+git init -q -b main "$AK_HOME/m"
+pw_both() (  # commands on stdin -> `<the wall's refusal>|<the screen's row>|<command>` each
+  cd "$AK_R"; for f in loader git-argv fold walls acts; do . "$LIB/$f.sh"; done
+  bionic_jq() { [ "$1" != .cwd ] || echo "$AK_R"; }; fold_block() { F="$3"; }; acts_fold_ask() { :; }
+  BIONIC_LIB="$LIB"; BIONIC_ROOT="$AK_R"; BIONIC_BOUND_PLAN="$AK_P"
+  while IFS= read -r COMMAND; do
+    F=""; wall_protect_main x; W="$F"; wall_ask x; echo "$W|${BIONIC_WALL_ASKS%%$'\t'*}|$COMMAND"
+  done 2>/dev/null
+)
+require_helpers pw_both
+while IFS='|' read -r pw_w pw_s pw_c; do
+  pw_c="git ${pw_c//; /$'\n'git }"; pw_c="${pw_c//@M/$AK_HOME/m}"
+  expect_eq "pw: ${pw_w:-no refusal}, ${pw_s:-no question}" "$(while IFS= read -r c; do echo "$pw_w|$pw_s|$c"; done <<< "$pw_c")" "$(pw_both <<< "$pw_c")"
+done <<'PWROWS'
+this is a force push|rewrites or deletes|push -f origin wave/fx; push -uf origin wave/fx; push origin +wave/fx; push --force-w origin wave/fx; push origin tag -f v1; push -n --no-dry-run --force origin wave/fx; send-pack --force origin develop; http-push --force u wave/fx
+main is a protected branch here|pushes to the integration branch|push origin main; push --all origin; push --br origin; push origin refs/heads/*:refs/heads/*; push origin refs/heads/mai*; push origin refs/heads/mas*; push origin :; push -o -n origin main; push --dry-run --no-dry-run origin main; push --recurse-submodules check origin heads/main; send-pack origin main; send-pack origin; send-pack --stdin origin; http-push u main
+main is a protected branch here|rewrites or deletes|push origin :main; push --mirror origin; push --prune origin refs/heads/*; push -qd origin main; http-push -D u main
+this push runs on a protected branch||-C @M push -n origin wave/fx; -C @M send-pack -n origin wave/fx
+|pushes to the integration branch|push origin develop; push --dry-run --no-dry-run origin develop; push -n --no-dr origin develop; push -o -n origin develop; push origin develop -o -n; push -uon origin develop; push --rece --dry-run origin develop; send-pack origin develop
+|pushes a tag|push origin tag v1; push origin tag main; push origin tags/v1; push --push-option --dry-run origin v1; push --dry-run --no-dry-run origin v1; push --follow origin
+|rewrites or deletes|push origin --delete old; push origin :old; push --dry-run --no-dry-run --del origin old; push --prune origin; http-push -d u old
+|leaves the machine|push origin nosuch; push ssh://h/main nosuch; send-pack h:main nosuch
+||push origin wave/fx; push -u origin HEAD; push; push -odf origin wave/fx; push --push-o --force origin wave/fx; push --no-force origin wave/fx; push -nv origin develop; send-pack --dry origin develop
+PWROWS
 
 section "YES-COMMIT: a merge names the commit it merges, and a yes covers that commit alone"
 # fails-when: a merge held to no commit reaches the screen, or its refusal lacks the command (y1-y3); the record drops the

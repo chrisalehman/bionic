@@ -771,51 +771,56 @@ git_argv_has_any_sub() {
   return 1
 }
 
-# git_push_targets: of a `push` segment's GIT_ARGS, GIT_DESTS (the branches it writes, US-separated) and GIT_FORCE
-# (1, a force in any spelling). Every non-option word is a candidate, the remote included. A refspec drops a leading `+` (a
-# force), takes the part after its last colon (else the source), then the ref-namespace prefixes.
+# git_push_targets: 0 when the segment git_argv_parse read sends refs to a host, and what it sends, the one reading of a
+# push's words. GIT_REMOTE, its first; GIT_REFSPECS, each `<source>:<destination>`, US-separated, the destination led by
+# refs/heads/ or refs/tags/ where the words say its kind, `*` the pattern of every branch; GIT_FORCE, GIT_DELETE,
+# GIT_TAGS and GIT_DRY, 1 or 0. An option is read as git reads it: cut short, joined to others, never out of another's
+# value. A `--no-` takes back a dry run alone, so none hides a force.
+GIT_PUSH_SUBS="push send-pack http-push"
 git_push_targets() {
-  GIT_DESTS=""
-  GIT_FORCE=0
-  local _n=0 _w _d _src
-
+  local _w _d _t="" _every=""
+  GIT_REMOTE=""; GIT_REFSPECS=""; GIT_FORCE=0; GIT_DELETE=0; GIT_TAGS=0; GIT_DRY=0
+  case " $GIT_PUSH_SUBS " in *" $GIT_SUB "*) ;; *) return 1 ;; esac
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
   set -- $GIT_ARGS
   git_argv_split_off
-
   while [ $# -gt 0 ]; do
-    _w="$1"
-    shift
+    _w="$1"; shift
     case "$_w" in
-      "") continue ;;
-      -f|--force|--force-with-lease|--force-with-lease=*|--force-if-includes)
-        GIT_FORCE=1
-        continue
-        ;;
-      --repo|-o|--push-option|--receive-pack|--exec)
-        if [ $# -gt 0 ]; then shift; fi
-        continue
-        ;;
-      -*) continue ;;
+      "") ;;
+      --dr*) GIT_DRY=1 ;;
+      --no-dr*) GIT_DRY=0 ;;
+      --forc*) GIT_FORCE=1 ;;
+      --mi*) GIT_FORCE=1; _every=1 ;;
+      --al*|--b*|--std*) _every=1 ;;
+      --de*|--pru*) GIT_DELETE=1 ;;
+      --ta*|--fol*) GIT_TAGS=1 ;;
+      --*=*) ;;
+      --re*|--e*|--pu*) [ $# -eq 0 ] || shift ;;
+      --*) ;;
+      -?*)
+        while _w="${_w#?}"; [ -n "$_w" ]; do
+          case "$_w" in
+            f*) GIT_FORCE=1 ;;
+            [dD]*) GIT_DELETE=1 ;;
+            n*) GIT_DRY=1 ;;
+            o*) [ "$_w" != o ] || [ $# -eq 0 ] || shift; break ;;
+          esac
+        done ;;
+      *)
+        [ -n "$GIT_REMOTE" ] || { GIT_REMOTE="$_w"; continue; }
+        [ "$_t$_w" != tag ] || { _t=refs/tags/; continue; }
+        case "$_w" in +*) GIT_FORCE=1; _w="${_w#+}" ;; esac
+        case "$_w" in :) _every=1; continue ;; :*) GIT_DELETE=1 ;; esac
+        _w="$_t$_w"; _t=""; _d="${_w##*:}"; _d="${_d:-${_w%%:*}}"
+        case "$_d" in heads/*|tags/*) _d="refs/$_d" ;; esac
+        GIT_REFSPECS="$GIT_REFSPECS${GIT_REFSPECS:+$GIT_ARGV_US}${_w%%:*}:$_d" ;;
     esac
-    case "$_w" in
-      +*) GIT_FORCE=1; _w="${_w#+}" ;;
-    esac
-    case "$_w" in
-      *:*)
-        _src="${_w%%:*}"
-        _d="${_w##*:}"
-        [ -n "$_d" ] || _d="$_src"
-        ;;
-      *) _d="$_w" ;;
-    esac
-    _d="${_d#refs/heads/}"
-    _d="${_d#refs/remotes/}"
-    _d="${_d#heads/}"
-    if [ "$_n" -eq 0 ]; then GIT_DESTS="$_d"; else GIT_DESTS="$GIT_DESTS$GIT_ARGV_US$_d"; fi
-    _n=$((_n + 1))
   done
+  # With no ref named, only `push` keeps to the current branch.
+  [ -n "$GIT_REFSPECS" ] || [ "$GIT_SUB" = push ] || _every=1
+  [ -z "$_every" ] || GIT_REFSPECS="*:refs/heads/*${GIT_REFSPECS:+$GIT_ARGV_US$GIT_REFSPECS}"
 }
 
 # git_commit_stage <command> -> one line per act that stages for the call's commits, in git's
@@ -882,10 +887,11 @@ git_commit_stage() {
   printf '%s' "$_out"
 }
 
-# git_branch_protected <branch name> -> 0 for `main` or `master`, whole name; 1 otherwise.
+# git_branch_protected <branch name, or a push's pattern of names> -> 0 when it is or takes in `main` or `master`.
 git_branch_protected() {
-  case "${1:-}" in
-    main|master) return 0 ;;
-  esac
+  # shellcheck disable=SC2254  # the name is the pattern
+  case main in ${1:-}) return 0 ;; esac
+  # shellcheck disable=SC2254
+  case master in ${1:-}) return 0 ;; esac
   return 1
 }
