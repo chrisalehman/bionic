@@ -823,8 +823,7 @@ expect_eq "c8: two on one screen are each recorded, in the words it showed" "sta
 pm_run "$FC_SP end"
 expect_eq "c5: one given again ends with the run" "0|0 0 2|0" "$pm_c $AK_RC $(pm_got "${PM_R/1/6} npm publish")"
 section "REGISTRY: a registry write goes to the screen; a read or local work passes"
-# fails-when: a write passes, plain or behind -m, a toolchain, a version, a workspace, an option's value or a
-# credential path (r1); a script, a read, or a tool's name as data asks (r2).
+# fails-when: a write passes, however spelled (r1); a read, a script or a name as data asks (r2).
 while IFS='|' read -r fc_r fc_c; do
   ak_wall "$fc_c"; fc_got="$AK_RC|$(ask_of | sed 's/^D[0-9]* · /#/')"; ak_wall "$fc_c" agent-a5k
   if [ -n "$fc_r" ]; then expect_contains "r1: asks: $fc_c" "0|#$(fc_q "$fc_r") (" "$fc_got"; expect_eq "r1: …an agent is refused" "2|" "$AK_RC|$(ask_of)"
@@ -841,7 +840,8 @@ changes protection|gem owner x -a y
 publishes|python3 -W error -Imtwine upload d
 publishes|ruby -S gem push x.gem
 publishes|npm --loglevel info publish
-publishes|pnpm --reporter silent publish
+publishes|pnpm --tag b --otp 1 publish
+publishes|pnpm -w publish
 publishes|cargo +nightly publish
 publishes|twine upload --config-file ~/.pypirc d
 publishes|npm publish --userconfig ./.npmrc
@@ -867,7 +867,7 @@ leaves the machine|gem signin
 |which npm node
 |apt-get install npm git
 publishes|brew bundle exec gem push
-|npm install -g npm yarn
+|npm i -g npm yarn
 REGROWS
 
 rm -rf "$AK_HOME" "$AK_R"

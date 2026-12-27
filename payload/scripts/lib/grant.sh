@@ -634,24 +634,25 @@ _grant_in() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }  # <word> <
 _grant_package() {
   local t="$1" v="" s="" bare="" pass="" writes="$GRANT_WRITES_NPM" w r; shift
   case "$t" in npm) pass="$GRANT_PASS_NPM" ;; gem) pass="$GRANT_PASS_GEM" ;; twine) pass=check ;; esac
-  [ "$t" != cargo ] || writes="$GRANT_WRITES_CARGO"
-  while [ $# -gt 0 ] && [ -z "$s" ]; do
+  [ "$t" != cargo ] || writes=$GRANT_WRITES_CARGO
+  # A listed option takes the next word unless that is a write. A bare one may have taken the command, so after it
+  # the first write is the command.
+  while [ $# -gt 0 ]; do
     w="$1"; shift
     case "$w" in
-      --prefix|-c|--cwd|--dir|--workspace|-w|--filter|-f|--manifest-path|-z|--config|--color|--registry)
-        [ $# -eq 0 ] || shift ;;
+      --prefix|-c|--cwd|--dir|--workspace|-w|--filter|--manifest-path|-z|--config|--registry)
+        [ $# -eq 0 ] || _grant_in "$1" "$writes" || shift ;;
       -*=*|+*) ;;
       -*) [ -n "$v" ] || bare=1 ;;
       *)
-        if [ -n "$v" ]; then s="$w"
-        elif [ "$t:$w" = yarn:workspace ]; then [ $# -eq 0 ] || shift
-        elif ! _grant_in "$t:$w" "$GRANT_BEFORE"; then v="$w"
+        if [ "$t:$w" = yarn:workspace ]; then [ $# -eq 0 ] || shift
+        elif _grant_in "$t:$w" "$GRANT_BEFORE"; then :
+        elif [ -z "$v" ] || { [ -n "$bare" ] && ! _grant_in "$v" "$writes" && _grant_in "$w" "$writes"; }; then v=$w; s=
+        elif [ -z "$s" ]; then s=$w
         fi ;;
     esac
   done
   [ -n "$v" ] || return 0
-  # A bare option may have taken the first word as its value.
-  if [ -n "$bare" ] && ! _grant_in "$v" "$writes" && _grant_in "$s" "$writes"; then v="$s"; s=""; fi
   ! _grant_in "$v" "$GRANT_SIGNS" || _GRANT_CAT="${_GRANT_CAT:-credentials}"
   if [ -n "$pass" ]; then ! _grant_in "$v" "$pass" || return 0
   else _grant_in "$v" "$writes" || return 0
