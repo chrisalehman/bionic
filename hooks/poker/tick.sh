@@ -928,18 +928,22 @@ tick_read_held() {
   done <<< "${SCHED_WAITING:-}"
 }
 
-# Before the plan is approved a step's put is owed only where the put asks: its document is written, no check faults it
-# (one nobody has asked yet is the put's own to ask) and no approval stands over it. Written means a file of its own at
-# the requirements and the design, and a task at the plan, which the plan's check does not ask for.
-tick_step_written() {  # <plan> -> 0 when the current step's put is owed
+# Before the plan is approved a step waits once its document is written and no approval stands over it. Written means a
+# file of its own at the requirements and the design, and a task at the plan, which the plan's check does not ask for.
+# The one reading of the step's checks says what moves it: TICK_FAULT, the first fault they find, or empty when the put
+# is taken (a check nobody has asked yet is the put's own to ask).
+tick_step_written() {  # <plan> -> 0 when the current step waits on its facts
   local n; n="$(sched_plan_current "$1")"
+  TICK_FAULT=""
   case "$n" in
     0) ;;
     1|2) [ "$(plan_step_document "$1" "$n")" != "$1" ] || return 1 ;;
     3) [ -n "$(units_rows "$1" 2>/dev/null)" ] || return 1 ;;
     *) return 0 ;;
   esac
-  bionic_need plan-read.sh plan_step_faults && ! plan_step_past "$n" "$1" && ! plan_step_faults "$n" "$1" unasked >/dev/null
+  bionic_need plan-read.sh plan_step_faults && ! plan_step_past "$n" "$1" || return 1
+  TICK_FAULT="$(plan_step_faults "$n" "$1" unasked)"
+  TICK_FAULT="${TICK_FAULT%%$'\n'*}"
 }
 
 # The line names no act the tool would refuse: a review is listed to dispatch only when one can start, a question that
@@ -948,11 +952,13 @@ tick_stuck_report() {
   local head st q s why subj="" run="" qs="" wait="" chk=""
   [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
   tick_line_entries "$SCHED_PLAN"; [ -z "${TICK_CARRIERS:-}" ] || return 0
-  # Before the plan is approved the run waits on the step's facts, late here once its put is owed: nothing is asked of
-  # the person.
+  # Before the plan is approved the run waits on the step's facts: nothing is asked of the person, and the act is the
+  # put, or first the fault that would refuse it, folded uncut since a fault may name its act last.
   if tick_ask reader_q_approved step3; [ $? = 1 ]; then
     tick_step_written "$SCHED_PLAN" || return 0
-    tick_owe STUCK approval:plan "put the step's facts to the person" "STUCK — the run waits on the step's facts, and nothing is asked of the person: put the step's facts to the person" plan
+    run="put the step's facts to the person"
+    [ -z "$TICK_FAULT" ] || run="clear the step's fault: $(clean_whole "$TICK_FAULT")"
+    tick_owe STUCK approval:plan "$run" "STUCK — the run waits on the step's facts, and nothing is asked of the person: $run" plan
     return 0
   fi
   bionic_need proof.sh facts_reviews && bionic_need units.sh _units_floor_state && bionic_need run.sh plan_regression || return 0
@@ -1139,8 +1145,9 @@ tick_watch_facts() {  # <file>
       [ -z "${TICK_DECIDED:-}" ] || tick_slow_lines
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # Nothing changed since this session's last print but a landing or its note, each told once.
-        /usr/bin/grep -E '^poker: (LANDED|NOTE) ' "$TICK_BUF" 2>/dev/null
+        # Nothing changed since this session's last print but a landing or its note, each told once. A step's alert
+        # prints too: said after the digest is taken, its act may have moved.
+        /usr/bin/grep -E '^poker: (LANDED|NOTE|STUCK —) ' "$TICK_BUF" 2>/dev/null
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # The landing line prints above the buffer; it never makes a tick changed.
