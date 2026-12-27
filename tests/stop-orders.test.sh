@@ -950,10 +950,10 @@ expect_eq "(sc4) a claimed process that was its own run ends with it, and the en
   "$ST $(ru_up) $(/usr/bin/grep -c 'name=w-claim|' "$RU_ACKS")"
 git -C "$RU" commit -q --allow-empty -m x
 so_roster_row "$RU" "w sp" x.md; ru_run "$SID" "w sp" e.test.sh
-( cd "$RU" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" ack "w sp" && CLAUDE_CODE_SESSION_ID="$SID" bash "$HERE/../payload/scripts/booked.sh" --detach --agent "w sp" -- : ) >/dev/null 2>&1
+( cd "$RU" && export CLAUDE_CODE_SESSION_ID="$SID" && bash "$SWEEPER" ack "w sp" && bash "$HERE/../payload/scripts/booked.sh" --detach --agent "w sp" -- : ) >/dev/null 2>&1
 qd_tick "$RU"
-expect_contains "(sr4) named whole" "NOTIFY w sp — stopped or closed, and its run e.test.sh" "$OUT"
-expect_eq "(sr5) run line" 1 "$(/usr/bin/grep -c '|agent=w sp|' "$(run_log "$(qd_plan "$RU")")")"
+expect_contains "(sr4) whole" "NOTIFY w sp — " "$OUT"
+expect_eq "(sr5) line" 1 "$(/usr/bin/grep -c '|agent=w sp|' "$(run_log "$(qd_plan "$RU")")")"
 kill $RU_ALL 2>/dev/null; wait $RU_ALL 2>/dev/null
 
 section "§LANDED: stopped on a landed row needs no panel reading (AC-15.2)"

@@ -1701,11 +1701,11 @@ expect_regex "HE.6b …the landing goes on: the roster is marked, and it says th
 chmod 755 "$BIONIC_GATE_DIR/cost"
 expect_eq "HE.6c …and the same landing with the folder writable says nothing and keeps it: 3 and 5, so 4" "0|T3||promised=4 room=no" \
   "$(hd_mark)|$(hd_room "$HP2" w2)"
-R="$BIONIC_GATE_DIR/requests"; rm "$BIONIC_GATE_DIR/cost/landed" "$R"/*; hd_run 1 w___ 1000 1060 2; hd_run 2 w___ 1000 - 9
+R="$BIONIC_GATE_DIR/requests"; rm "$BIONIC_GATE_DIR/cost/landed"; hd_run 1 w___ 1000 1060 2; hd_run 2 w___ 1000 - 9
 NM="$(export LC_ALL=en_US.UTF-8 BIONIC_GATE_AGENT='w é'; . "$GATE"; hd_landed "$HP" 'w é'; cut -d' ' -f4 "$BIONIC_GATE_DIR/cost/landed"
   gate_owed "$HP" "$WORLD_SID:w é"; BIONIC_GATE_MARK="$(gate_mark_put 'w é')" gate_mark_held; echo " $?"
   rm "$R"/*; gate_ask work k --within 0 >/dev/null; sed -n s/^who=//p "$R"/*)"
-expect_eq "NM.1 kept, owed, mark, who" "w___ 0 0 $WORLD_SID:w___" "$(echo $NM)"
+expect_eq "NM.1 one name" "w___ 0 0 $WORLD_SID:w___" "$(echo $NM)"
 reap
 
 section "§LEARNED-LINE — the processor's line rises a step while files keep their recorded time and falls by half when they slow, never under the share's, and memory's limit stands (AC-33.1, AC-33.2)"
