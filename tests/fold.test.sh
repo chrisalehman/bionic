@@ -927,8 +927,10 @@ leaves the machine|npm -d pub test
 leaves the machine|npm -d publ . test
 leaves the machine|npm --loglevel silent pub
 leaves the machine|npm --loglevel info pub
-leaves the machine|npm -D install st
-leaves the machine|npm -d distT test
+leaves the machine|npm --loglevel info distT
+leaves the machine|npm --loglevel silent ""
+|npm -g add x
+|npm -D install st
 |npm install pub
 leaves the machine|gem -V pus build
 leaves the machine|gem -V signin env

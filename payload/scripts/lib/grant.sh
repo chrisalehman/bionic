@@ -649,6 +649,7 @@ _grant_package() {
       --prefix|-c|--cwd|--dir|--workspace|-w|--filter|--manifest-path|-z|--config|--registry)
         [ $# -eq 0 ] || _grant_in "$1" "$writes" || shift ;;
       -*=*|+*) ;;
+      -[gDSEOfdqs]|--global|--save-dev|--force) [ "$t" = npm ] || [ -n "$v" ] || bare=1 ;;
       -*) [ -n "$v" ] || bare=1 ;;
       *)
         if [ "$t:$w" = yarn:workspace ]; then [ $# -eq 0 ] || shift
