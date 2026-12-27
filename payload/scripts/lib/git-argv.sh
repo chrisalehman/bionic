@@ -391,8 +391,8 @@ env	-u -P -C -S -L -U -a --chdir --split-string --unset --argv0	env
 lockf	-t	lock
 flock	-w -E --wait --timeout --conflict-exit-code	lock'
 
-# Programs that run a tool their words name, `<name> TAB <the words that launch, any one, if any> TAB <value options>`.
-# cmd-class.sh reads every row but python's: `python -m pytest` carries no class there, and read through it would.
+# Package runners, `<name> TAB <launch words> TAB <value options>`. cmd-class.sh skips python's: `python -m pytest`
+# carries no class there.
 GIT_ARGV_LAUNCH='python	-m	-W -X
 ruby	-S	-I -r -C -E
 pipx	run	--python --spec --pip-args --index-url -i
@@ -413,8 +413,7 @@ _git_argv_bare() {
   GIT_ARGV_WORD="${1%"$b"}${v:-$b}"
 }
 
-# _git_argv_tool <word>... -> 0 with _GIT_ARGV_TOOL, the words from a launch's tool on; 1 none. A word holding white
-# space is a shell's text, not a tool.
+# _git_argv_tool <word>... -> 0 with _GIT_ARGV_TOOL, the words from a runner's tool on; 1 none. A text is no tool.
 _git_argv_tool() {
   local n w v r
   cmd_word_fold "${1##*/}"; n="${CMD_WORD_FOLDED%@*}"; shift

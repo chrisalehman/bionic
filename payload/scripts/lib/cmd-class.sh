@@ -475,8 +475,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       if (GAFT[w] == "lock" && s ~ /^(-c|--command)([ \t]|$)/) s = "sh " s
       return s
     }
-    # The count of words before the tool a package runner runs, by the table in git-argv.sh; 0 when none is launched.
-    # A word holding white space (\001) is a text, not a tool.
+    # The count of words before the tool a package runner runs (GIT_ARGV_LAUNCH); 0 when none is launched.
     function launch_off(a, n, name,   i, k, r, f, w) {
       if (!LAN) {
         k = split(ENVIRON["GIT_ARGV_LAUNCH"], r, "\n")
@@ -492,7 +491,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
         else if (a[i] !~ /^-./) break
         else if (index(LAV[name], " " a[i] " ")) i++
       }
-      return (w == "  " && i <= n && a[i] != "\001") ? i - 1 : 0
+      return (w == "  " && i <= n) ? i - 1 : 0
     }
     function list_has(w, list) {
       sub(/.*\//, "", w); sub(/[0-9].*$/, "", w)

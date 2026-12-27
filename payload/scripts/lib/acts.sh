@@ -706,7 +706,7 @@ _acts_again() {
     if [ $((p -= 1)) -lt -1 ] && { [ "$w" = git ] || [[ "$w" =~ $ACTS_HOST_RE ]] || git_argv_lang "$w" ||
       { IFS="$GIT_ARGV_US"; t="$*"; IFS="$o"; _acts_own "$t"; } ||
       case " $ACTS_FILES$GIT_ARGV_SHELLS"$'\n'"$GIT_ARGV_FEEDERS" in *" ${w%%[0-9]*} "*|*$'\n'"$w"$'\t'*) ;; *) false ;; esac; }; then
-      # A version on the tool's name is no assignment: it comes off before the tail is read. A text is left whole.
+      # A version on a tool's name is no assignment, so it comes off before the tail is read.
       case "$1" in *[[:space:]]*) ;; *) _git_argv_bare "$1"; shift; set -- "$GIT_ARGV_WORD" "$@" ;; esac
       IFS="$GIT_ARGV_US"; t="$*"; IFS="$o"
       # Read as the expander reads a segment, with acts_ask's line's feed; a shell fed nothing (`which bash`) is not run.

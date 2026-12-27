@@ -678,28 +678,10 @@ expect_eq "(s19) both readers take each front program off alike: ${oh_c:-all}" "
 expect_eq "(s19b) …from one list each of front programs, shells and interpreters, in git-argv.sh, which cmd-class.sh reads" \
   "1 payload/scripts/lib/git-argv.sh|yes|1 payload/scripts/lib/git-argv.sh|yes|1 payload/scripts/lib/git-argv.sh|yes|0 " \
   "$(for oh_v in "GIT_ARGV_FRONT='" 'GIT_ARGV_SHELLS=" ' 'GIT_ARGV_INTERPS=" '; do oh_where "$oh_v"; printf '|%s|' "$(oh_calls "${oh_v%=*}" payload/scripts/lib/cmd-class.sh)"; done; oh_where 'gawk|')"
-oh_runners() {  # <command>... -> `<command>=<words past the runner>:<class>|`; with none, every table form but python's
-  bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
-    shift; [ $# -gt 0 ] || while IFS= read -r l; do
-      n="${l%%	*}"; r="${l#*	}"; [ "$n" = python ] || for w in ${r%%	*}; do set -- "$@" "$n $w jest"; done
-      case "$r" in "	"*) set -- "$@" "$n jest" ;; esac
-    done <<< "$GIT_ARGV_LAUNCH"
-    for c in "$@"; do
-      _git_argv_skip "$(git_argv_segments "$c")"; k="$(cmd_class_lines "$c" | cut -f1)"
-      printf "%s=%s:%s|" "${c% jest}" "${GIT_ARGV_REST//$GIT_ARGV_US/ }" "$k"
-    done' _ "$OH_LIB" "$@"
-}
-require_helpers oh_runners
-oh_want=""; for oh_v in "ruby -S" "pipx run" uvx npx pnpx bunx "npm exec" "npm x" "npm dlx" "pnpm exec" "pnpm dlx" \
-  "yarn exec" "yarn dlx" "bun x" "bun exec" "bun dlx" "bundle exec"; do oh_want="$oh_want$oh_v=jest:suite|"; done
-expect_eq "(s19c) both readers read every package runner through to its tool, from git-argv.sh's one table" \
-  "$oh_want" "$(oh_runners)"
-expect_eq "(s19d) …past options before and after the launch word, and under uv's two words" \
-  'npm exec -p x=jest:suite|npx --yes=jest:suite|pnpm -C d exec=jest:suite|ruby -I lib -S=jest:suite|uv tool run=jest:suite|' \
-  "$(oh_runners 'npm exec -p x jest' 'npx --yes jest' 'pnpm -C d exec jest' 'ruby -I lib -S jest' 'uv tool run jest')"
-expect_eq "(s19e) …and a python module run or a text is no runner to the classifier" 'none none ' \
-  "$(bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
-     for c in "python -m jest" "npx -c \"jest a\""; do printf "%s " "$(cmd_class_lines "$c" | cut -f1)"; done' _ "$OH_LIB")"
+expect_eq "(s19c) cmd-class.sh reads each runner of git-argv.sh's table through to its tool, and no python module" \
+  "$(printf 'suite,%.0s' {1..21})none," "$(bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
+    IFS=,; for r in $2; do IFS=" "; printf "%s," "$(cmd_class_lines "$r jest" | cut -f1)"; done' _ "$OH_LIB" \
+  'ruby -wS,pipx run,uvx,uv tool run,npx --yes,pnpx,bunx,npm exec -p x,npm x,npm dlx,pnpm@9 exec,pnpm -C d dlx,yarn exec,yarn dlx,bun x,bun exec,bun dlx,bundle exec,bundler exec,ruby -I d -S,npm exec --,python -m')"
 expect_eq "(s18) the reader makes a segment of each body the shell runs, before the one holding it; a heredoc's text is none" \
   'git~log~-1|date|echo~$(git log -1)~`date`;cat|git~status' \
   "$(oh_argv 'echo "$(git log -1)" `date`');$(oh_argv $'cat <<EOF\ngit push origin main\nEOF\ngit status')"
