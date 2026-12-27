@@ -16,9 +16,9 @@ agent_sids() {
 }
 agent_row() { grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=$1|" | tail -1; }   # <name>
 
-# agent_runs <names, one a line> -> AGENT_RUNS, `<request id>\t<name>\t<key>` for each open test run one of them holds, by
-# session and `gate_name`; tabs, since a name may hold a space. Only `work` is an agent's own to lose: a landing
-# is the line's, a whole run the follower's.
+# agent_runs <names, one a line> -> AGENT_RUNS, `<request id> <key>\t<name>` for each open test run one of them holds, by
+# session and `gate_name`; a tab, since the key and the name may each hold a space. Only `work` is an agent's own to lose:
+# a landing is the line's, a whole run the follower's.
 agent_runs() {
   local r n s
   AGENT_RUNS=""
@@ -30,7 +30,7 @@ agent_runs() {
       [ -n "$n" ] && gate_name "" "$n" && [ "$GATE_NAME" = "${_R_who#*:}" ] || continue
       s="$(agent_sids "$(agent_row "$n")")"
       case $'\n'"$s"$'\n' in *$'\n'"${_R_who%%:*}"$'\n'*) ;; *) continue ;; esac
-      _gate_open && AGENT_RUNS="$AGENT_RUNS${_G_FILE##*/}"$'\t'"$n"$'\t'"$_R_key"$'\n'
+      _gate_open && AGENT_RUNS="$AGENT_RUNS${_G_FILE##*/} $_R_key"$'\t'"$n"$'\n'
       break
     done <<< "$1"
   done <<< "$_G_ROWS"
@@ -1249,7 +1249,7 @@ EOF
     if run_find "$REPO_REAL" "$SR_ARG"; then run_read; fi
     [ "$RUN_STATE" != RUNNING ] || stop_run_detached
     case "$SR_ARG" in
-      *[!0-9]*) agent_runs "$SR_ARG"; SR_REQS="$(printf '%s' "$AGENT_RUNS" | cut -f1)" ;;
+      *[!0-9]*) agent_runs "$SR_ARG"; SR_REQS="$(printf '%s' "$AGENT_RUNS" | cut -d' ' -f1)" ;;
       *) [ ! -f "$(gate_dir)/requests/$SR_ARG" ] || SR_REQS="$SR_ARG" ;;
     esac
     SR_RC=0

@@ -1923,7 +1923,8 @@ EOF
       [ "$SD_ST" != stopped ] || TICK_ENDED_NAMES="$TICK_ENDED_NAMES$SD_NAME"$'\n'
     done <<< "${TICK_HOLDERS:-}"
     agent_runs "$TICK_ENDED_NAMES"
-    while IFS=$'\t' read -r TL_ID SD_NAME TL_KEY; do
+    while IFS=$'\t' read -r TL_KEY SD_NAME; do
+      TL_ID="${TL_KEY%% *}" TL_KEY="${TL_KEY#* }"
       [ -z "$TL_ID" ] || tick_owe NOTIFY "$SD_NAME" "end the run it left with session-poker.sh stop-run" "NOTIFY $SD_NAME — stopped or closed, and its run $TL_KEY goes on; end it: bash ${POKER_WORD} stop-run $TL_ID --why 'its agent stopped'" "$TL_ID"
     done <<< "$AGENT_RUNS"
 
