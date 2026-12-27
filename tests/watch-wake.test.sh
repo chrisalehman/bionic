@@ -492,6 +492,66 @@ echo q > "$RNB/.bionic/docs/record/q.md"; printf 'turn-end/v1|at=%s|session=%s|n
 wp_pass "$RNB"
 expect_regex "NA4 that agent ended, its reading unregistered: it wakes" "^$WP_WAKE[|]bionic watch: BUSY rev-b - ended, holds the due whole run" "$WP_RC|$WP_OUT"
 export BIONIC_PROBE_BUSY_CORES=1.0; POKE_BOUND="$NB_BOUND"
+# fails-when: a late agent that writes in its tree or its logs wakes (NA5), is not printed (NA5.a), or another task's log
+# reads as its own (NA5.b); a told act leads or rides a later wake (NA6); a row whose plan change is asked wakes (NA7), or
+# is not printed as waiting (NA7.a); an offer the start would refuse by the pass's end wakes (NA8).
+NL_H="$SP_TASKS_HEADER"; SP_TASKS_HEADER="$(printf '%s' "$NL_H" | sed '1s/$/ worktree |/; 2s/$/---|/')"$'\n'
+RNL="$(make_repo na-late)"; new_roster "$RNL"; bound_ago "$RNL"
+wave_plan_at "$RNL" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
+  "| T1 | 4 | build | w | implementor | — | 60 | REQ-x | a.sh | active | T1 |" \
+  "| T2 | 4 | build | v | implementor | — | 60 | REQ-x | b.sh | active | — |" > /dev/null; SP_TASKS_HEADER="$NL_H"
+NL_L="$RNL/.bionic/docs/record/wave-01-fixture/logs"; mkdir -p "$NL_L" "$RNL/.worktrees/T1/lib"
+for wk in 1 2; do add_row "$RNL" name="l$wk" row="T$wk" agent_id="al$wk" deliverable="$RNL/absent-$wk.md" duration="1 hour" \
+  launched_at="$(iso_ago 10800)" cadence="5 minutes"; done
+plant_answer "$WP_TR" fresh "l1:running" "l2:running"
+echo x > "$RNL/.worktrees/T1/lib/a.sh"; echo x > "$NL_L/T2-red.log"
+expect_eq "NA5 past their time, one writing in its tree, one in its log: quiet, on the list" "$WP_QUIET||OVERDUE l1 OVERDUE l2" \
+  "$(na "$RNL" OVERDUE | paste -sd' ' -)"
+poke "$RNL" tick
+expect_regex "NA5.a …the next tick prints each, and what it wrote" 'OVERDUE [^:]*: l1: [^ ]* .*T1/lib/a.sh.*OVERDUE [^:]*: l2: .*T2-red.log' "$(tr '\n' ' ' <<< "$OUT")"
+backdate "$RNL/.worktrees/T1/lib/a.sh" 9000; backdate "$NL_L/T2-red.log" 9000; echo x > "$NL_L/T22-red.log"; echo x > "$RNL/main.sh"
+wp_pass "$RNL"
+expect_regex "NA5.b …both silent past their cadence, only another task's log and the main tree written: it wakes" \
+  "^$WP_WAKE[|]bionic watch: NOTIFY l1 l2 - past its duration" "$WP_RC|$WP_OUT"
+RNT="$(make_repo na-told)"; new_roster "$RNT"; bound_ago "$RNT"; wh_fast "$RNT"
+nt_plan() { sp_plan_at_step "$RNT" 4 "| T1 | 4 | build | w | implementor | — | 15m | REQ-x | a.sh | active |" "$@" > /dev/null; poke_bind "$RNT"; }
+nt_late() { add_row "$RNT" name="$1" agent_id="a$1" deliverable="$RNT/absent.md" duration="1 hour" launched_at="$(iso_ago 10800)"; }
+nt_wake() {  # -> the next turn's watcher: its code and line, the last wake moved past the join minute
+  sed "s/^woke=.*/woke=$(( $(date +%s) - 90 ))/; s/^owed_at=.*/owed_at=$(( $(date +%s) - 90 ))/" "$(wh_rec "$RNT")" > "$TMPROOT/nt.rec" 2>/dev/null \
+    && cat "$TMPROOT/nt.rec" > "$(wh_rec "$RNT")"
+  wh_start "$RNT" Stop; wh_wait 20; printf '%s|%s' "$WH_RC" "$WH_ERR"
+}
+nt_plan; nt_late n1; plant_answer "$WP_TR" fresh "n1:running"
+expect_regex "NA6 precondition: a silent agent wakes the first watcher" "^$WP_WAKE[|]bionic watch: NOTIFY n1 - " "$(nt_wake)"
+nt_plan "| T3 | 4 | build | ready | implementor | — | 15m | REQ-x | c.sh | pending |"
+expect_eq "NA6 a new act beside one told and unchanged: the wake names the new one alone" \
+  "$WP_WAKE|bionic watch: FILL T3 - ready with room: dispatch each row now" "$(nt_wake)"
+nt_late n2; plant_answer "$WP_TR" fresh "n1:running" "n2:running"
+expect_regex "NA6.a …a second silent agent: named without the first" "^$WP_WAKE[|]bionic watch: NOTIFY n2 - [^;]*\$" "$(nt_wake)"
+expect_eq "NA6.b …each act stands on the list for the next tick" "FILL T3 NOTIFY n1 NOTIFY n2" \
+  "$(awk -F'\t' '$1 ~ /NOTIFY|FILL/ { print $1, $2 }' "$RNT/.bionic/tmp/watch-$SID.owed" | sort | paste -sd' ' -)"
+RNU="$(make_repo na-unborn)"; new_roster "$RNU"; bound_ago "$RNU"; NU_1="| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |"
+nu_plan() { sp_plan_at_step "$RNU" 4 "$NU_1" "| T5 | 4 | build | after it | implementor | $1 | 15m | REQ-x | d.sh | pending |" "${@:2}"; }
+NU_P="$(nu_plan T1)"; wp_ask "$RNU" "$NU_P" owed_approved_keep "$NU_P"
+nu_plan T6 "| T6 | 4 | build | a fix | implementor | — | 15m | REQ-x | c.sh | pending |" > /dev/null
+wp_pass "$RNU"
+expect_regex "NA7 precondition: a row in no approved text, holding another, wakes" "^$WP_WAKE[|]bionic watch: UNBORN T6" "$WP_RC|$WP_OUT"
+wp_ask "$RNU" "$NU_P" owed_open approve:amend "approval: an amendment of the plan" "Do you approve this change to the plan?"; forget_digest "$RNU"; wp_pass "$RNU"
+expect_absent "NA7 …its plan change asked of the person: no wake names it" "UNBORN" "$WP_RC|$WP_OUT"
+forget_digest "$RNU"; poke "$RNU" tick
+expect_regex "NA7.a …and the tick shows it waiting on that question" "UNBORN T6 — .*; it waits on the person's answer to approve:amend" "$OUT"
+# Another writer starts while the tick reads: its row lands on the roster at the first awk after the offer is owed.
+NF_D="$TMPROOT/nf"; mkdir -p "$NF_D"
+printf '#!/bin/bash\n[ -z "${NF_TO:-}" ] || [ -e "%s.in" ] || ! grep -qs ^FILL "${BIONIC_WATCH_OWED:-}" || { : > "%s.in"; cat "%s" >> "$NF_TO"; }\nexec %s "$@"\n' \
+  "$NF_D/row" "$NF_D/row" "$NF_D/row" "$(type -P awk)" > "$NF_D/awk"; chmod +x "$NF_D/awk"
+RNF="$(wh_fill na-fill)"; roster_row_fixture session="$SID" name=T1-r2 row=T1 agent_id=anf subagent_type=bionic:implementor \
+  launched_at="$(iso_ago 5)" plan="$RNF/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" > "$NF_D/row"
+export BIONIC_PROBE_BUSY_CORES=6.9 BIONIC_PROBE_BUSY_CORES_5M=6.9
+wp_pass "$RNF"
+expect_regex "NA8 precondition: no agent at work, the offer the start admits wakes" "^$WP_WAKE[|]bionic watch: FILL T3 - " "$WP_RC|$WP_OUT"
+NF_TO="$(roster_of "$RNF")" PATH="$NF_D:$PATH" wp_pass "$RNF"
+expect_eq "NA8 …a writer started while the pass read, the machine full: the start would refuse, and the pass offers nothing" "in|$WP_QUIET|" "$([ -e "$NF_D/row.in" ] && echo in)|$WP_RC|$WP_OUT"
+export BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 
 section "§UNMET-ROLE: an unmet end of a role that cannot write wakes nobody and is printed at the tick; a writer's wakes (AC-19.3)"
 # fails-when: the test of the role is dropped (UR1, UR3).
@@ -595,6 +655,9 @@ expect_eq "OW11 …an act no longer named is settled: owed again, it wakes at on
 expect_eq "OW9.b news come behind an act in its gap wakes nobody; a new act there does" "0110" \
   "$(ow_seq "$OW_A" "$OW_A\nWIDTH\tT7\tsplit" "$OW_A\nWIDTH\tT7\tsplit\nLANDED\tT8\tmark" "$OW_B")"
 expect_eq "OW12 a pass naming nothing settles every act: the same act wakes at once" "010" "$(ow_seq "$OW_A" "" "$OW_A")"
+OW_C='RETURNED\tT8\tsend its writer the line\tc8'
+expect_eq "OW15 two returns told, one of them settled: the other, unchanged, wakes nothing; settled and owed again, it wakes" "0110" \
+  "$(ow_seq "$OW_A\tc1\n$OW_C" "$OW_A\tc1\n$OW_C" "$OW_C" "$OW_C\n$OW_A\tc1")"
 expect_eq "OW14.c a taken return holds; the row's second return wakes, and so does the first's again once settled" "0100" \
   "$(ow_seq "$OW_A\tc1" END "$OW_A\tc1" "$OW_A\tc2" "$OW_A\tc1")"
 ow_ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }

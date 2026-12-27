@@ -519,13 +519,14 @@ watch_notes() {
 }
 WATCH_RESTART_ACT="run session-poker.sh tick and tell the person its restart line"
 
-# watch_wake_line <owed list> [<news>] -> one ASCII line of at most WATCH_LINE_MAX, the lead the first kind
+# watch_wake_line <owed list> [<news>] [<told>] -> one ASCII line of at most WATCH_LINE_MAX, the lead the first kind
 # in `order` not news and its act, `; also` the rest, cut by item, counted; a kind owed twice shows its last act.
-# BIONIC_WATCH_KEYS: line 2 keys each act, never news, `@` its fact, `<held>>` a kind's every act held.
+# BIONIC_WATCH_KEYS: line 2 keys each act, never news, `@` its fact, `<held>>` a kind's every act held. An act all
+# in <told>, WATCH_TOLD, is left out.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
-  line="$(LC_ALL=C awk -F'\t' -v max="$WATCH_LINE_MAX" -v fmax="$WATCH_FACT_MAX" -v news="${2-$WATCH_NEWS}" "$_WATCH_KEY_AWK"'
+  line="$(LC_ALL=C awk -F'\t' -v max="$WATCH_LINE_MAX" -v fmax="$WATCH_FACT_MAX" -v news="${2-$WATCH_NEWS}" -v told="${3:-}" "$_WATCH_KEY_AWK"'
     function cap(s, n,   w, i, c, out, more) {
       c = split(s, w, " "); out = ""; more = 0
       for (i = 1; i <= c; i++) {
@@ -535,6 +536,9 @@ watch_wake_line() {
       return out (more ? " +" more : "")
     }
     $1 == "" { next }
+    told != "" { h = " " ($5 == "" ? "" : $5 ">") $1; n = split($2, w, " "); m = $4 != "" && !index(told, h "@" fact($4) " ")
+      for (i = 1; i <= (n ? n : 1); i++) if (!index(told, h ":" ascii(w[i]) " ")) m = 1
+      if (!m) next }
     { seen[$1] = 1; act[$1] = ascii($3); n = split($2, w, " ")
       for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } }
       if ($4 != "") { s = fact($4); if (!(($1, s) in hasf)) { hasf[$1, s] = 1; facts[$1] = facts[$1] (facts[$1] == "" ? "" : ",") s } }
@@ -750,31 +754,46 @@ repeat_gap() {  # <first> <max> <n> -> <first> doubled n-1 times to <max>
   printf '%s\n' "$g"
 }
 
-# watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key stamped, if one is new or past its
-# repeat_gap; rc 1 inside, or taken: woken before a turn's end, phoned once at the cap. A key not given leaves; a
-# held one wakes once, its question resent.
+# watch_parts <key> -> _WP, its ` KIND:<subject>` and ` KIND@<fact>` parts.
+watch_parts() {
+  local s="${1##*>}" k f=""
+  k="${1%"$s"}${s%%:*}"; s="${s#*:}"
+  case "$s" in *@*) f=" $k@${s#*@}"; s="${s%%@*}" ;; esac
+  _WP=" $k:${s//,/ $k:}${f//,/ $k@} "
+}
+
+# watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key new or past its repeat_gap stamped; rc 1
+# inside, or taken: woken before a turn's end, phoned once at the cap. A key not given leaves; a part of an
+# older key is that key; a held one wakes once, its question resent. WATCH_TOLD: parts told, not due again;
+# WATCH_LEFT: news kinds no key is of.
 WATCH_GAP_MAX=3600
 watch_owed() {
-  local k o oa on op at n p g now f e=0 keep="" stamp="" ph="" rc=1 nl=$'\n' ks=()
+  local k o oa on op at n p g now f w a t d e=0 keep="" ph="" rc=1 nl=$'\n' ks=()
+  WATCH_TOLD="" WATCH_LEFT="$WATCH_NEWS"
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 0
   f="$(watch_record_path "$1" "$2")"; { read -r e < "${f%.state}.ended"; } 2>/dev/null
   case "$e" in ''|*[!0-9]*) e=0 ;; esac
   now="$(date +%s)"; read -ra ks <<< "${4:-}"
   for k in ${ks[@]+"${ks[@]}"}; do
-    at=-; n=0; p=""
-    while read -r o oa on op; do [ "$o" != "$k" ] || { at="${oa:--}"; n="${on:--}"; p="$op"; }; done <<EOF
+    at=-; n=0; p=""; t=""; d=""; watch_parts "$k"; a="$_WP"
+    while read -r o oa on op; do
+      [ "${o%%:*}" = "${k%%:*}" ] || continue
+      watch_parts "$o"; [ "${oa:-0}" -gt "${_WR_WOKE:-0}" ] || t="$t$_WP"
+      for w in $a; do case "$_WP" in *" $w "*) ;; *) continue 2 ;; esac; done
+      at="${oa:--}"; n="${on:--}"; p="$op"
+    done <<EOF
 $_WR_OWED
 EOF
-    case "$at$n$5" in *[!0-9]*) rc=0; n=0 ;; *)
+    case "$at$n$5" in *[!0-9]*) d=1; n=0 ;; *)
       case "$k" in decide:*'>'*|approve:*'>'*) ;; *)
         g="$(repeat_gap "$5" "$WATCH_GAP_MAX" "$n")"
-        if [ "$e" -le "$at" ] || [ "${_WR_WOKE:-0}" -lt "$at" ]; then [ "$now" -lt $(( at + g )) ] || rc=0
+        if [ "$e" -le "$at" ] || [ "${_WR_WOKE:-0}" -lt "$at" ]; then [ "$now" -lt $(( at + g )) ] || { d=1; t=""; }
         elif [ -z "$p" ] && [ "$now" -ge $(( at + WATCH_GAP_MAX )) ]; then p=1; ph="$ph $k"; fi ;;
       esac ;;
     esac
-    keep="$keep${keep:+$nl}$k $at $n${p:+ $p}"; stamp="$stamp${stamp:+$nl}$k $now $(( n + 1 ))"
+    [ -z "$d" ] || { rc=0; at="$now"; n=$(( n + 1 )); p=""; }
+    WATCH_TOLD="$WATCH_TOLD$t"; WATCH_LEFT="${WATCH_LEFT//${k%%:*}/}"; keep="$keep${keep:+$nl}$k $at $n${p:+ $p}"
   done
-  [ "$rc" = 1 ] || keep="$stamp"
   [ "$keep" = "$_WR_OWED" ] || { _WR_OWED="$keep"; _watch_keep "$1" "$2" "$3"; }
   [ "$rc" = 0 ] || [ -z "$ph" ] || watch_phone "$1" "$2" "watch: an act still owed" \
     "${6:-bionic watch:$ph}; woken $(( WATCH_GAP_MAX / 60 )) min ago and taken by a turn, it is still owed: look at the session"
