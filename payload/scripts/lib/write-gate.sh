@@ -295,10 +295,22 @@ write_gate_in_seal_home() {
   return 1
 }
 
-# write_gate_settings <root> <path> — rc 0 when the path, by any link, is the project's settings file or its folder.
+# write_gate_settings <root> <path> — rc 0 when the path is the project's settings file, its folder or the one that holds
+# it, as the file system will resolve it, though the file does not exist yet: a link followed to its missing target, a
+# `..` past a missing folder folded, and the name in any case where the folder folds case, which also reads `ﬁ`, one
+# letter, as `fi`.
 write_gate_settings() {
-  local d="$1/.bionic"
-  [ "$2" -ef "$d/config.yaml" ] || [ "$2" -ef "$d" ] || { [ "${2##*/}" = config.yaml ] && [ "${2%/*}" -ef "$d" ]; }
+  local d="$1/.bionic" p="${2/#\~\//$HOME/}"
+  path_normal "$p"
+  for p in "$p" "$PATH_NORMAL"; do
+    [[ $p/.bionic -ef $d || $p -ef $d || $p -ef $d/config.yaml ]] && return
+    [ -L "$p" ] && bionic_need grant.sh grant_resolve && p="$(grant_resolve "$p")"
+    [ "${p%/*}" -ef "$d" ] || continue
+    p="${p##*/}"
+    bionic_need cmd-class.sh cmd_case_blind && cmd_case_blind "$d" && cmd_word_fold "${p/ﬁ/fi}" && p="$CMD_WORD_FOLDED"
+    [ "$p" != config.yaml ] || return 0
+  done
+  return 1
 }
 
 # One literal jq split and join over the file read whole: no replacement syntax to quote,
@@ -315,6 +327,7 @@ write_gate_edit() {  # <file> -> CONTENT, the file as BIONIC_INPUT's Edit leaves
     | (if $o == "" then [$c] else ($c | split($o)) end) as $p
     | if ($p | length) > 1 and ($all == "true" or ($p | length) == 2)
       then ($p | join($n)) + "1"
+      elif $o + $c == "" then $n + "1"
       else $c + "0"
       end' 2>/dev/null) || _gs_out=""
   case "$_gs_out" in
