@@ -236,6 +236,15 @@ CS6="$(tt_kv starts "$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$
 git -C "$FS/plain/proj" checkout -q -- hooks/stop.sh
 expect_eq "C6-1 one start planted on the stop hook's path in the tool's copy: the tool's count and the suite's reading both rise by one, past a ceiling held at the unplanted count" \
   "$((CN + 1)) $((CN + 1)) within over" "${CS6:-none} ${CT6:-none} $(sc_judge "$SC6" stop "$CN") $(sc_judge "$SC6" stop "${CS6:-x}")"
+# fails-when: the counted command's own deadline ends its count, so on a busy machine a count reads low and passes a ceiling it should fail.
+cut_n() { BIONIC_DEADLINE_S=1 fl_count "$FS" "$1" "$1-cut"; fl_f "$FS" "$1-cut" starts; }  # <key> -> its starts, its deadline at one second
+expect_eq "C-CUT with their deadline at one second, the commit check and the dispatch wall are counted whole" \
+  "$(fl_f "$FS" wall starts) $(fl_f "$FS" dispatch starts)" "$(cut_n wall) $(cut_n dispatch)"
+CW="$(fl_f "$FS" wall starts)"; CP="$FS/plain/proj/hooks/bash-walls.sh"
+awk 'NR == 1 { print; print "/usr/bin/true"; next } 1' "$CP" > "$SANDBOX/wall.sh" && cat "$SANDBOX/wall.sh" > "$CP"; CWP="$(cut_n wall)"
+git -C "$FS/plain/proj" checkout -q -- hooks/bash-walls.sh
+expect_eq "C-CUT …and one start planted in the commit check is over a ceiling held at the count without it" "within over" \
+  "$(sc_judge "wall=$CW" wall "$CW") $(sc_judge "wall=$CW" wall "$CWP")"
 SCP="tick=300 wall=x"
 SCR=""; for c in "tick 300" "tick 301" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
 expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|tick:over|wall:nan|stop:none|" "$SCR"
