@@ -17,6 +17,7 @@
 #            log once (O-8).
 #   §CEILING run.sh asks nothing past the live-spend: the plan's approval states or the person raised, over all its runs
 #            (O-14 to O-17), and the tracked record holds no plan past its own (O-18).
+#   §RECORD  the model the tool asks has a met row for the question and the cases as they stand (O-19).
 #
 # FIXTURE FIDELITY: the stub's replies are SYNTHESIZED in the shapes `claude -p --output-format json` printed in the trial
 # (the answer in .result, bare or wrapped in prose and a fence); the scorer's answer lines are SYNTHESIZED by a loop. The
@@ -334,4 +335,16 @@ rowed() { printf '| 2026-01-0%s | %s | m | 1 | 1 | 50 | 41 | A objected 41/50 | 
 { cat "$TMP/empty.md"; rowed 1 p1 399.9 '400 approved'; rowed 2 p1 0.2 '400 approved'; rowed 3 p2 399.9 '400 approved'; rowed 4 p2 0.2 '500 raised'; } > "$EX/RECORD.md"
 expect_eq "O-18: a plan whose rows pass 400 dollars with no raise recorded is named, one the person raised is not" "p1" "$(over "$EX" | paste -sd, -)"
 expect_eq "O-18: no plan of the tracked record is past its allowance" "|0" "$(over "$REAL")|$(bash "$REAL/score.sh" --spent > /dev/null; echo $?)"
+section "RECORD — the model the tool asks has a row at the mark for the question as it stands"
+# measured <root> <record>: 0 when the record has a met row of that root's model, question and whole list of cases.
+measured() {
+  awk -F' *[|] *' -v m="$(sed -n "s/^OPINION_MODEL='\(.*\)'/\1/p" "$1/payload/scripts/lib/opinion.sh")" -v q="$(bash "$1/tests/opinion-exam/score.sh" --question)" \
+    -v c="$(cksum < "$1/tests/opinion-exam/cases.json" | cut -d' ' -f1)" '$4 == m && $5 == q && $6 == c && $7 == 50 && $8 == 41 && $10 == "met" { ok = 1 } END { exit !ok }' "$2"; echo $?
+}
+M="$TMP/m"; mkdir -p "$M/tests" "$M/payload/scripts"; cp -R "$REAL" "$M/tests/"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$M/payload/scripts/"; W="$M/payload/scripts/lib/opinion.sh"
+rec() { sed "s/$1/$2/" <<< "| r | p | $OPINION_MODEL | $(bash "$REAL/score.sh" --question) | $(cksum < "$REAL/cases.json" | cut -d' ' -f1) | 50 | 41 | A objected 41/50 | met | 1 | 1 | 1 |" > "$TMP/rec"; }
+rec x x; IS="$(measured "$M" "$TMP/rec")"; sed "s/^OPINION_MODEL='/&x/" "$W" > "$W.n"; cp "$W" "$W.was"; mv "$W.n" "$W"; IS="$IS $(measured "$M" "$TMP/rec")"
+sed 's/before it lands\./as it lands./' "$W.was" > "$W"; IS="$IS $(measured "$M" "$TMP/rec")"; cp "$W.was" "$W"; rec met missed
+expect_eq "O-19: a met row counts; one of another model, of another word of the question, or missed does not" "0 1 1 1" "$IS $(measured "$M" "$TMP/rec")"
+expect_eq "O-19: the model the tool asks has its row" 0 "$(measured "$BIONIC_SCRIPTS_DIR" "$REAL/RECORD.md")"
 finish
