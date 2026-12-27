@@ -156,7 +156,7 @@ _acts_own() {
   cmd_word_fold "${GIT_ARGV_WORDS[0]##*/}"; p="$CMD_WORD_FOLDED"
   _ACTS_OBJECT="${GIT_ARGV_WORDS[*]}"; h=" ${_ACTS_OBJECT//=/ } "
   while IFS="$ACTS_TAB" read -r n _; do
-    # A row is read as the line is, so one spelled through a launcher names its tool.
+    # Read as the line is, so a row spelled through a runner names its tool.
     [ -n "$n" ] && _git_argv_skip "${n// /$GIT_ARGV_US}" && read -r -a w <<< "${GIT_ARGV_REST//[=$GIT_ARGV_US]/ }" &&
       [ -n "${w-}" ] && [ "${w##*/}" = "$p" ] || continue
     for w in "${w[@]:1}"; do case "$h" in *" $w "*) ;; *) continue 2 ;; esac; done

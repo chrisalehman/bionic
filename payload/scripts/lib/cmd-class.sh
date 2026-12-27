@@ -475,7 +475,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       if (GAFT[w] == "lock" && s ~ /^(-c|--command)([ \t]|$)/) s = "sh " s
       return s
     }
-    # The count of words before the tool a package runner runs (GIT_ARGV_LAUNCH); 0 when none is launched.
+    # Words before the tool a package runner runs (GIT_ARGV_LAUNCH); 0 for none.
     function launch_off(a, n, name,   i, k, r, f, w) {
       if (!LAN) {
         k = split(ENVIRON["GIT_ARGV_LAUNCH"], r, "\n")
