@@ -389,6 +389,9 @@ aws s3 ls
 gcloud info
 az vm list
 G8V
+for c in 'python -m' 'ruby -S' 'pipx run' 'pipx run --python 3' uvx 'uv tool run' npx bunx 'pnpm dlx' 'yarn dlx' 'bundle exec'; do
+  expect_eq "G8.run $c" production-infrastructure "$(call grant_reserved Bash "$c terraform apply")"
+done
 expect_eq "G8.obf6 a pr inside eval" "leaves-the-machine" "$(call grant_reserved Bash "eval 'gh pr create --fill'")"
 G8_SH="$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; m=; for s in $GIT_ARGV_SHELLS; do
   [ "$(grant_reserved Bash "$s -c \"npm publish\"")$(grant_reserved Bash "$s -c \"terraform apply\"")" = leaves-the-machineproduction-infrastructure ] || m="$m $s"
