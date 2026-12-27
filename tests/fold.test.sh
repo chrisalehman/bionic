@@ -732,6 +732,47 @@ ow_tool Write "$(ow_text 'screen-commands:\n- x | paid | Go?')"; expect_eq "o3d:
 echo "$OW_S" > "$OW_F"; ow_tool Write "$(ow_text '')"; expect_eq "o7: with the screen off it is unasked" "0|" "$AK_RC|$(ask_of)"
 rm "$OW_F"
 
+section "SWITCH-NAMES: with no settings file yet, what would make it asks or is refused, by any name the disk reads as it"
+# fails-when: the name is compared letter for letter or a link's missing target is not followed (n1, n2); a command that
+# may write into the folder runs (n1); one that only reads or names it is stopped (n1); a case-exact folder is read as blind (n3).
+export BIONIC_PROBE_CASE_BLIND=1
+ln -s "$OW_F" "$AK_HOME/k"
+while IFS='~' read -r ow_w ow_a ow_c; do
+  AK_AT="$AK_R$ow_a"; ak_wall "${ow_c//ROOT/$AK_R}"; expect_eq "n1: $ow_a $ow_c" "$ow_w" "$(ow_got)"
+done <<'OWROWS'
+0|1~~echo x > .bionic/CONFIG.yaml
+0|1~~echo x | tee .bionic/Con"fig".YAML
+0|1~~echo x > .bionic/conﬁg.yaml
+0|1~~mkdir .bionic/n && echo x > .bionic/n/../config.yaml
+0|1~/.bionic/docs~echo x > ../config.yaml
+0|1~~cp -R /x/.bionic .
+2|0~~rsync /x/config.yaml .bionic/
+2|0~~tar xf x -C .BIONIC
+2|0~~unzip x -d ROOT/.bionic
+2|0~~tar xf x -C.bionic/docs/..
+2|0~~cd .bionic && tar xf x
+2|0~~rsync -a /x/.bionic .
+2|0~/.bionic~tar xf x
+2|0~~install x .bionic/CON"FIG".yaml
+2|0~~git log --output=.bionic/config.yaml
+2|0~~git commit -m "$(echo x > .bionic/config.yaml)"
+0|0~~cat .bionic/$f
+0|0~~ls .bionic | sort
+0|0~~tar xf x -C .bionic/tmp
+0|0~~git add .bionic
+0|0~~gh pr view 'the .bionic folder'
+0|0~~echo x > .bionic/docs/config.yaml
+OWROWS
+AK_AT=""
+ak_wall "tar x $(printf '%0300d' 0) -C .bionic"; expect_eq "n1b: a long one is read whole; the refusal names readers" "2|0|1" "$(ow_got)|$(yc_said "(read with cat, ls, grep, find)")"
+for ow_c in "$AK_R/.bionic/"{CONFIG.yaml,conﬁg.yaml,n/../config.yaml} "$AK_HOME/k" '~/k'; do
+  OW_F="$ow_c"; ow_tool Write "$(ow_text "$OW_S")"; expect_eq "n2: a Write of ${ow_c##*/.bionic/} asks" "0|1" "$(ow_got)"
+  ow_tool Edit "{file_path:\$f,old_string:\"\",new_string:\"$OW_S\"}"; expect_eq "n2b: …and an Edit that makes it" "0|1" "$(ow_got)"
+done
+export BIONIC_PROBE_CASE_BLIND=0
+OW_F="$AK_R/.bionic/CONFIG.yaml"; ow_tool Write "$(ow_text "$OW_S")"; expect_eq "n3: where case counts it is another" "0|0" "$(ow_got)"
+unset BIONIC_PROBE_CASE_BLIND
+
 section "PERMIT: a standing permission is given at the screen alone, and lets one act through on one thing"
 # fails-when: one is recorded with no screen (p1), by a call that did not ask, though it runs the same words while the
 # screen is open or after a No (p3), or not by the one that did, once (p4); the screen leaves out the words, the act or the thing (p2); one no act needs is asked about (p5); it opens another act, thing or place (p6, p7).
