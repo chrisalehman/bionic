@@ -642,6 +642,30 @@ _owed_findings_settled_made() {
     NF { print b[1] "\t-\twaived " b[2] }'
 }
 
+# owed_findings_said <plan> [<root>] [<settled>] -> `proof_findings_standing`'s lines as a finding is printed: one a
+# waiver settles reads `waived` where it reads `fix`. It does when no event of `owed_findings_settled` (<settled>, if the
+# caller holds it) gives it a fix row and its last is a waiver's. 2 unread.
+owed_findings_said() {
+  local st by=""
+  bionic_need proof.sh proof_findings_standing && st="$(proof_findings_standing "$1" "${2:-}")" || return 2
+  [ -n "$st" ] || return 0
+  # With no finding to fix or no waiver standing none is settled by one, so no event is read and no program started.
+  case "$st" in
+    *' fix "'*)
+      _proof_index "$1" || return 2
+      if _proof_index_find W || _proof_index_find V; then
+        if [ $# -ge 3 ]; then by="$3"; else by="$(owed_findings_settled "$1" "${2:-}")" || return 2; fi
+      fi ;;
+  esac
+  [ -n "$by" ] || { printf '%s\n' "$st"; return 0; }
+  printf '%s\n\034\n%s\n' "$by" "$st" | awk -F'\t' '
+    $0 == "\034" { lines = 1; next }
+    !lines { if ($2 != "-") row[$1] = 1; last[$1] = $3; next }
+    { id = $0; sub(/ .*/, "", id) }
+    !(id in row) && (index(last[id], "waived ") == 1 || index(last[id], "review waived") == 1) { sub(/ fix "/, " waived \"") }
+    { print }'
+}
+
 owed_budget_row() {  # <key> [<plan> <root>] -> its open round's row
   owed_lines "${2:-}" "${3:-}" | awk -F'|' -v k="$1" "$_READER_AWK"'
     line_kv("key") == k { t = line_kv("state") == "open" ? line_kv("title") : "" } END { if (sub(/^budget: [a-z]+ of /, "", t)) print t }'

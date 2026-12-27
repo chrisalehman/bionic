@@ -446,6 +446,59 @@ expect_eq "WS-1 precondition: nothing landed since the reading, and the judge re
 ws_said() { printf '%s|%s' "$(/usr/bin/grep -ciE 'fixed or waived|confirming read' <<< "$1")" "$(/usr/bin/grep -ciE 'fix(es)? (has |have )?landed|landed fix' <<< "$1")"; }
 expect_eq "WS-2 AC-1.3 the page and the tick say so in words, and neither says a fix landed" "1|0 1|0" "$(ws_said "$(cv_adv)") $(ws_said "$WS_T")"
 rm -f "$FC_REC/bf-fail.md"; fc_reset
+# fails-when: the release check, the tick or the situation report prints a finding a waiver settled as one to fix or
+# counts it open, the question of a spent loop lists it or a fixed one as open, or a finding no waiver settles reads waived.
+# The adversarial record's findings: #1 refutes the waived criterion, #2 is the control. The structure record's review is
+# waived: #1 is settled by it, #2 was moved to fix and #3 has a fix task, and a waiver settles neither.
+ws_rated() {  # <lines> -> `<record>#<n>=<rating>` of those two records' findings, in order
+  sed -n -e 's|^.*record/wave-x/\(bf-fail\.md#[0-9]\) S2 [a-z]* \([a-z]*\) .*$|\1=\2|p' \
+    -e 's|^.*record/wave-x/\(ws-st\.md#[0-9]\) S2 [a-z]* \([a-z]*\) .*$|\1=\2|p' <<< "$1" | paste -sd' ' -
+}
+ws_open() { sed -n "s|^review: .* open-findings=\([0-9]*\) record=record/wave-x/$1\$|\1|p" <<< "$WS_S"; }  # <record> -> the sitrep's count
+ws_facts() { fc_out /usr/bin/grep -E "^finding[a-z-]*: .*record/wave-x/$1 .*waived by you\$" | gc .; }  # <record pattern> -> how many of the facts' lines read waived
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 2 > "$FC_REC/bf-fail.md"; echo 'refutes: 1 AC-1.1' >> "$FC_REC/bf-fail.md"
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" structure fail piece 3 > "$FC_REC/ws-st.md"
+WS_EVS="$FC_GOOD
+$BF_FAIL
+$(fr_proof "$FC_C" record/wave-x/ws-st.md structure fail piece 2026-10-12T12:31:00Z)
+run/v1|ev=finding|ref=record/wave-x/ws-st.md#2|to=fix|by=Pat|at=2026-10-12T12:46:00Z
+$(fr_born T6 record/wave-x/ws-st.md#3 2026-10-12T12:47:00Z)
+run/v1|ev=waiver|ac=AC-1.1|head=$FC_C|by=Pat|said=w|at=2026-10-12T12:50:00Z
+run/v1|ev=waiver|question=structure|head=$FC_C|by=Pat|said=w|at=2026-10-12T12:51:00Z"
+fc_plan "$WS_EVS" "" fc_t6_row
+WS_WANT="bf-fail.md#1=waived bf-fail.md#2=fix ws-st.md#1=waived ws-st.md#2=fix ws-st.md#3=fix"
+fc_page --preview
+expect_eq "WS-3 precondition: the release's facts read the two settled findings waived, and no other of these five" \
+  "1|1|2" "$(ws_facts 'bf-fail\.md#1')|$(ws_facts 'ws-st\.md#1')|$(ws_facts '(bf-fail|ws-st)\.md#[0-9]')"
+WS_T="$(fc_in "$POKER" tick 2>&1)"; WS_S="$(fc_in "$POKER" sitrep "$PFC" 2>/dev/null)"
+expect_eq "WS-4 AC-1.3 the tick's FINDING lines say waived for the two a waiver settled, fix for the control, the moved one and the one with a fix task" \
+  "$WS_WANT" "$(ws_rated "$(grep -F 'poker: FINDING ' <<< "$WS_T")")"
+expect_eq "WS-5 AC-1.3 the sitrep counts open only what no waiver settled: one of the adversarial record, two of the structure record" \
+  "1|2|3" "$(ws_open bf-fail.md)|$(ws_open ws-st.md)|$(sed -n 's/^findings\.open: \([0-9]*\) .*$/\1/p' <<< "$WS_S")"
+fc_plan "$WS_EVS" '/|ev=waiver|ac=/d' fc_t6_row; WS_S="$(fc_in "$POKER" sitrep "$PFC" 2>/dev/null)"
+expect_eq "WS-5b AC-1.3 ...and with the review's waiver alone, only the finding it settles leaves the count" \
+  "2|2" "$(ws_open bf-fail.md)|$(ws_open ws-st.md)"
+fc_plan "$WS_EVS" "" fc_t6_row
+printf 'release-check: bash tests/a.test.sh\n' > "$RFC/.bionic/config.yaml"
+poke "$RFC" release-check
+expect_eq "WS-6 AC-1.3 the release check passes, and its finding lines say the same" \
+  "0|$WS_WANT" "$RC|$(ws_rated "$(grep -F 'release-check — finding ' <<< "$OUT")")"
+rm -f "$RFC/.bionic/config.yaml"
+# A spent loop's question lists what is open: of three findings one is fixed by a landed row and one settled by a waiver.
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 3 > "$FC_REC/bf-fail.md"; echo 'refutes: 2 AC-1.1' >> "$FC_REC/bf-fail.md"
+fr_landed T4 "$BF_F" 40 > "$FC_SEED"
+fc_plan "$FC_GOOD
+$(fc_spent adversarial)
+$BF_FAIL
+$(fr_born T4 record/wave-x/bf-fail.md#1 2026-10-12T12:45:00Z)
+run/v1|ev=waiver|ac=AC-1.1|head=$FC_C|by=Pat|said=w|at=2026-10-12T12:50:00Z" "" cv_t4_row
+poke "$RFC" diagnose adversarial 'one error path' --cause 'each writer drops its error' --belongs lib/x.sh --missed 'one writer read' --adds 5
+WS_L="$(sed -n 's/^.*Open findings: \(.*\) More passes.*$/\1/p' "$FC_LOG")"
+ws_listed() { case " $(grep -oE 'record/wave-x/bf-fail\.md#[0-9]+' <<< "$WS_L" | paste -sd' ' -) " in *" record/wave-x/bf-fail.md#$1 "*) printf yes ;; esac; }  # <n> -> yes when listed
+expect_eq "WS-7 the passes question of a spent loop lists the finding still open and not the fixed one" \
+  "yes|" "$(ws_listed 3)|$(ws_listed 1)"
+expect_eq "WS-8 AC-1.3 ...nor the one a waiver settled" "yes|" "$(ws_listed 3)|$(ws_listed 2)"
+rm -f "$FC_SEED" "$FC_REC/bf-fail.md" "$FC_REC/ws-st.md"; fc_reset
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its page asks what the gate owes"
 # fails-when: the release is put with no number, or a new one when its page is drawn again; current 8 or the close admits the run with its page unanswered, or refuses after the typed reply; or the page's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.

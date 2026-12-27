@@ -1086,11 +1086,11 @@ sitrep_forecast_end() {
 
 # sitrep_reviews <plan> <root> -> `<question><TAB><scope><TAB><result><TAB><at ISO or -><TAB><record><TAB><open>` per
 # review proof with a question and a record, a repeated record and result once; <open> its standing findings rated fix
-# or defer (lib/proof.sh `proof_findings_standing`).
+# or defer, none a waiver settles (lib/owed.sh `owed_findings_said`).
 sitrep_reviews() {
   local plan="$1" root="$2" stand reads
   { [ -f "$plan" ] && [ ! -L "$plan" ] && _sitrep_reader; } || return 0
-  stand=""; ! declare -F proof_findings_standing >/dev/null 2>&1 || stand="$(proof_findings_standing "$plan" "$root" 2>/dev/null)"
+  stand=""; ! bionic_need owed.sh owed_findings_said || stand="$(owed_findings_said "$plan" "$root" 2>/dev/null)"
   reads="$(_sitrep_ask "$plan" reader_q_reviews "$plan" | awk -F'|' "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" && PROOF_EVIDENCE != "" && !((PROOF_EVIDENCE SUBSEP PROOF_RESULT) in seen) {
       seen[PROOF_EVIDENCE SUBSEP PROOF_RESULT] = 1; at = line_kv("at"); if (at == "") at = "-"
