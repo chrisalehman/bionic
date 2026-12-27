@@ -1243,8 +1243,8 @@ tick_watch_facts() {  # <file>
             $2 == "BREAK" { print $2, $3, $6, $7 }
             $2 == "BUSY" { print $2, $3 }
             $2 == "NOT-LANDED" { print }
-            # A failed review keeps its subject while its next act moves, so the act is hashed with it.
-            $2 == "STUCK" && index($0, " and its next act is yours, not the person") > 0 { print }
+            # A failed review or a step keeps its subject while its next act moves, so the act is hashed with it.
+            $2 == "STUCK" && /next act is yours|nothing is asked of/ { print }
             $2 == "UNMET" { print $2, $3, $9 }
             $2 == "WAITING" { print $2, $3, $7 }
             # An open check is told once: a new one, or one settled, moves the hash.

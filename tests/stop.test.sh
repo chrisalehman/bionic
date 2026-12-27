@@ -1260,7 +1260,7 @@ section "CHAT-LINES: the advice at a turn's end is gone from the chat and the ne
 # fails-when: a turn end prints its advice again (CL-1, CL-2), or the session's next tick does not say it, says it twice, or a
 # watcher's pass takes it first (CL-1a, CL-2a); the busy machine's act orders the person told what runs (CL-3); the alert that
 # nothing is asked is raised with the step's document unwritten, or never (CL-4), or over a settled step (CL-4a to CL-4d),
-# or names another act than the put's answer asks (CL-4e to CL-4g); a turn end on a long run prints, or ends before its
+# or names another act than the put's answer asks (CL-4e to CL-4h); a turn end on a long run prints, or ends before its
 # stop event (CL-5).
 cl_said() { printf '%s\n' "$RN_OUT" "$(cat "$D/tick.err")" | /usr/bin/grep -c -e "$1" || true; }
 cl_plan=.bionic/docs/plans/wave-01.plan.md
@@ -1362,6 +1362,8 @@ done
 cl_long="$(printf 'it already does this job, %.0s' {1..20})"; cl_long="${cl_long%, }"
 CL_REASON="$cl_long" cl_named 2 pass objected
 expect_contains "CL-4g a long objection: the alert names it whole, to the act after the reason" "$cl_long). Change the design, or keep it:" "$CL_ACT"
+cl_named 1 bare; plan_fixture_requirements "$D/.bionic/docs/specs/e/w.requirements.md"; rn_tick
+expect_contains "CL-4h a fault cleared: the next tick prints the new act" "person: put the step" "$RN_OUT"
 . "$(dirname "$0")/lib/fixture-run.sh"
 D=$(s8_project); CL_P="$(fixture_run "$D" 40 3600 7)"; bound_marker "$D" "$SID" "$CL_P"; CL_L="$(run_log "$CL_P")"; cl_n="$(awk 'END { print NR }' "$CL_L")"
 fire "$D"
