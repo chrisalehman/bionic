@@ -558,12 +558,12 @@ _git_argv_skip() {
 }
 
 # cmd_word_fold <word> -> CMD_WORD_FOLDED: a command name lower-cased as macOS's case-blind filesystem resolves it
-# (`SUDO` runs sudo); never the builtins and reserved words below, which run capitalised as nothing.
+# (`SUDO` runs sudo), off zsh's `=`; never the builtins and reserved words below, which run capitalised as nothing.
 CMD_WORD_FOLDED=""
 cmd_word_fold() {
-  CMD_WORD_FOLDED="$1"
+  CMD_WORD_FOLDED="${1#=}"
   case "$1" in *[ABCDEFGHIJKLMNOPQRSTUVWXYZ]*) ;; *) return 0 ;; esac
-  local _w="$1"
+  local _w="${1#=}"
   _w="${_w//A/a}"; _w="${_w//B/b}"; _w="${_w//C/c}"; _w="${_w//D/d}"; _w="${_w//E/e}"
   _w="${_w//F/f}"; _w="${_w//G/g}"; _w="${_w//H/h}"; _w="${_w//I/i}"; _w="${_w//J/j}"
   _w="${_w//K/k}"; _w="${_w//L/l}"; _w="${_w//M/m}"; _w="${_w//N/n}"; _w="${_w//O/o}"
@@ -836,14 +836,14 @@ git_argv_has_any_sub() {
 # push's words. GIT_REMOTE, its first; GIT_REFSPECS, each `<source>:<destination>`, US-separated, the destination led by
 # refs/heads/ or refs/tags/ where the words say its kind, `*` the pattern of every branch; GIT_FORCE, GIT_DELETE,
 # GIT_TAGS and GIT_DRY, 1 or 0. An option is read as git reads it: cut short, joined to others, never out of another's
-# value. A `--no-` takes back a dry run alone, so none hides a force. An option git would not know, a word the shell
-# fills in, xargs' input or submodules add GIT_PUSH_UNNAMED, and no dry run holds.
+# value. A `--no-` takes back a dry run alone, so none hides a force. A word the shell or xargs fills in, quoted or
+# not, may be any: it sets GIT_FILLED. It, an option git lacks or submodules add GIT_PUSH_UNNAMED and end a dry run.
 GIT_PUSH_SUBS="push send-pack http-push"
 GIT_PUSH_LONG=" all atomic branches delete dry-run exec follow-tags force force-if-includes force-with-lease help helper-status ipv4 ipv6 mirror porcelain progress prune push-option quiet receive-pack recurse-submodules remote repo set-upstream signed stateless-rpc stdin tags thin verbose verify "
 GIT_PUSH_UNNAMED="a ref bionic cannot name"
 git_push_targets() {
   local _w _d _o _n _t="" _every="" _un=""
-  GIT_REMOTE=""; GIT_REFSPECS=""; GIT_FORCE=0; GIT_DELETE=0; GIT_TAGS=0; GIT_DRY=0
+  GIT_REMOTE=""; GIT_REFSPECS=""; GIT_FORCE=0; GIT_DELETE=0; GIT_TAGS=0; GIT_DRY=0; GIT_FILLED=0
   case " $GIT_PUSH_SUBS " in *" $GIT_SUB "*) ;; *) return 1 ;; esac
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
@@ -899,7 +899,7 @@ git_push_targets() {
   # With no ref named, only `push` keeps to the current branch.
   [ -n "$GIT_REFSPECS" ] || [ "$GIT_SUB" = push ] || _every=1
   [ -z "$_every" ] || GIT_REFSPECS="*:refs/heads/*${GIT_REFSPECS:+$GIT_ARGV_US$GIT_REFSPECS}"
-  case "${GIT_ARGV_XI:+\$}$GIT_ARGS" in *[\$\`]*) _un=1 ;; esac
+  case "${GIT_ARGV_XI:+\$}$GIT_ARGV_US$GIT_OPTS$GIT_ARGS" in *[\$\`{*?[]*|*"$GIT_ARGV_US~"*) _un=1; GIT_FILLED=1 ;; esac
   [ -z "$_un" ] || { GIT_DRY=0; GIT_REFSPECS="$GIT_REFSPECS${GIT_REFSPECS:+$GIT_ARGV_US}:$GIT_PUSH_UNNAMED"; }
 }
 

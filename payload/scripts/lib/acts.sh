@@ -233,8 +233,10 @@ acts_never_covered() {
   done <<< "$ACTS_TABLE"
 }
 
-ACTS_HOST_RE='(^|[^[:alnum:]_.-]|-[A-Za-z]*m)(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
+ACTS_HOST_RE=""  # GIT_ARGV_HOSTS, once a text is read
 ACTS_GIT_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
+# A word the shell finishes may be a push: `git pu{sh,}`.
+ACTS_PART_RE='git[[:space:]]([^;&|]*[[:space:]])?[a-z-]+[$`{*?]'
 # The settings file that holds the switch and the list, as a case-blind folder reads its name; and its folder, however
 # written, or a pattern in it.
 ACTS_SET_FILE='con(fi|ﬁ)g\.yaml'
@@ -275,10 +277,11 @@ acts_seen() { ACTS_SEEN=""; _acts_screened "${1:-}" seen && ACTS_SEEN="$_ACTS_WO
 _ACTS_WORD=""
 _acts_screened() {  # <text> [seen]
   local nc=0 nf=0 rc=1 t="$1" o="$IFS" f="${2:-}"
+  bionic_need git-argv.sh git_argv_expand && ACTS_HOST_RE="(^|[^[:alnum:]_.-]|-[A-Za-z]*m)(${GIT_ARGV_HOSTS// /|})([^[:alnum:]_.-]|\$)"
   shopt -q nocasematch && nc=1
   shopt -s nocasematch
   _acts_listed "$t" "${2:-}" && rc=0
-  [ "$rc$f" != 1 ] || case "$t" in *[\|\`\(\;\&\}]*) bionic_need git-argv.sh git_argv_expand && [[ $t =~ $GIT_ARGV_FEEDS_RE ]] && rc=0 ;; esac
+  [ "$rc$f" != 1 ] || case "$t" in *[\|\`\(\;\&\}]*) [[ $t =~ $GIT_ARGV_FEEDS_RE ]] && rc=0 ;; esac
   if [ "$rc" = 1 ]; then
     case "$t" in
       *[\\\'\"]*)
@@ -309,6 +312,7 @@ _acts_listed() {  # <text> [seen] -> 0 with _ACTS_WORD; with seen, push and tag 
     *spawn-worktree*) _ACTS_WORD=spawn-worktree.sh ;;
     *)
       if [[ "$1" =~ $ACTS_HOST_RE ]]; then _ACTS_WORD="${BASH_REMATCH[2]}"
+      elif [[ "$1" =~ $ACTS_PART_RE ]]; then _ACTS_WORD=git
       elif [ -n "$2" ] && ! [[ "$1" =~ $ACTS_GIT_RE ]]; then return 1
       else case "$1" in *push*|*send-pack*) _ACTS_WORD=push ;; *tag*) _ACTS_WORD=tag ;; *) return 1 ;; esac
       fi ;;
@@ -404,19 +408,18 @@ _acts_placed() {
 _acts_ref() {  # git <words>, under the push's own options
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-  set -- ${GIT_OPTS//$GIT_ARGV_US~\//$GIT_ARGV_US${HOME-}/} "$@"
+  set -- $GIT_OPTS "$@"
   git_argv_split_off
   git -C "${ACTS_CWD:-${BIONIC_CWD:-.}}" "$@" 2>/dev/null
 }
 _acts_branch() { [ -n "$ACTS_BRANCH" ] || ACTS_BRANCH="$(_acts_ref symbolic-ref --short -q HEAD)"; }
 
 # _acts_push: of the push git_push_targets read, _ACTS_NAME, its gravest row, and _ACTS_OBJECT; a name git does not know
-# may be a tag. Unasked: only named working branches that no setting can move.
+# may be a tag.
 _acts_push() {
   local r s d refs="" into="" del="" main="" tag="" other=""
-  _ACTS_PUSHED=1
   bionic_need run.sh plan_read_header && bionic_need plan.sh plan_integration_branch && into="$(plan_integration_branch "${BIONIC_BOUND_PLAN:-${BIONIC_RUN_PLAN:-}}")"
-  ACTS_BRANCH=""; [ -n "$_ACTS_MOVED" ] || _acts_branch
+  ACTS_BRANCH=""; _acts_branch
   [ "$GIT_FORCE$GIT_DELETE" = 00 ] || del=1
   [ "$GIT_TAGS" = 0 ] || tag=1
   git_argv_split_on
@@ -436,6 +439,7 @@ _acts_push() {
     else other=1
     fi
   done
+  [[ $_ACTS_MOVED != 11* ]] || ACTS_BRANCH=""
   refs="${refs#, }"; [ -n "$GIT_REFSPECS" ] || refs="the current branch${ACTS_BRANCH:+, $ACTS_BRANCH,}"
   [ -n "$del$main$tag$other" ] || ! _acts_sent || { other=1; refs="${refs%,}, $GIT_PUSH_UNNAMED"; }
   _ACTS_OBJECT="${refs:0:300} to ${GIT_REMOTE:-its upstream}"
@@ -443,11 +447,15 @@ _acts_push() {
     "${other:+leaves the machine}" "git push"; do [ -z "$_ACTS_NAME" ] || break; done
 }
 
-# _acts_sent -> 0 when a setting the command may write, or one git holds, can move the push, or git cannot say. The two
-# values taken out keep a branch to its name.
+# _acts_sent -> 0 when an earlier part, a file it writes, a function or a setting may move the push, or git cannot say.
+# The two values taken out keep a branch's name.
 _acts_sent() {
-  local s re='GIT_(CONFIG|DIR)|HOME=|git/?config'
-  ! [[ $_ACTS_CMD =~ $re ]] || return 0
+  local s="${_ACTS_CMD%push*}" re='GIT_(CONFIG|DIR)|HOME=|(\(\)|function[[:space:]]+[^[:space:]]+)[[:space:]]*(\(|if)'
+  ! [[ $_ACTS_MOVED$_ACTS_CMD =~ ^11|$re ]] || return 0
+  if [[ $s = *\>* ]]; then
+    bionic_need cmd-class.sh cmd_effects || return 0
+    s="$(cmd_effects "$s" /)"; [[ ! ${s//W$ACTS_TAB\/dev\/null/} =~ W$ACTS_TAB|in\ the\ target ]] || return 0
+  fi
   s="$(_acts_ref config --get-regexp '^(push\.(default|followtags|recursesubmodules)|submodule\.recurse|remote\..*\.(push|mirror))$')"
   [ $? -lt 2 ] || return 0
   s="${s//push.default simple/}"; s="${s//push.default current/}"
@@ -458,7 +466,7 @@ _acts_sent() {
 _acts_git() {
   local a
   _ACTS_NAME=""; _ACTS_OBJECT=""
-  git_argv_parse "$1" || { case "$_ACTS_PUSHED$1" in 1cd*|1pushd*|1popd*) ACTS_CWD=/dev/null ;; esac; return 1; }
+  git_argv_parse "$1" || return 1
   if git_push_targets; then
     [ "$GIT_DRY" = 0 ] || return 2
     _acts_push
@@ -474,14 +482,7 @@ _acts_git() {
       esac
     done
     _ACTS_NAME="git tag"
-  else
-    # A later push's branch, or settings, may be moved: with no place to ask git in, none is known.
-    case "$GIT_SUB $GIT_ARGS" in
-      config\ --get*|config\ get*|config\ user.*|remote\ |remote\ -v*) ;;
-      config*|remote*) ACTS_CWD=/dev/null ;;
-      *) case "$ACTS_GIT_DATA fetch pull merge stash reset rev-parse ls-remote restore rm worktree " in *" $GIT_SUB "*) ;; *) _ACTS_MOVED=1 ;; esac ;;
-    esac
-    return 1
+  else return 1
   fi
   _acts_placed
 }
@@ -602,14 +603,14 @@ _acts_unread() {
       _git_argv_skip "$1"
       w="${GIT_ARGV_REST%%"$u"*}"; ACTS_SEEN=""
       case "${w##*/}" in
-        *[\$\`]*)
+        *[\$\`{*?]*)
           # A lone "$@" runs its caller's words.
           case "$GIT_ARGV_REST" in '$@'|'$*'|'$'[1-9]|'${'[@*1-9]'}') return 1 ;; esac
           _acts_screened "$_ACTS_CMD" || return 1; ACTS_SEEN="$_ACTS_WORD" ;;
         git)
           if git_argv_parse "$1"; then
             case "$GIT_SUB" in
-              *[\$\`]*) ;;
+              *[\$\`{*?]*) ;;
               config) case "$u$GIT_ARGS" in *"${u}alias."*) ;; *) return 1 ;; esac ;;
               *) case "$u$GIT_ARGV_REST$u" in *"$u-c${u}alias."*|*"$u-calias."*|*"$u--config-env${u}alias."*) ;; *) return 1 ;; esac ;;
             esac
@@ -690,9 +691,14 @@ _acts_launch() {
   while IFS="$ACTS_TAB" read -r k re; do [ "$k" != "$l" ] || { [[ "$t" =~ $re ]]; return; }; done <<< "$ACTS_LAUNCH"
 }
 
+# The lines known to move no push after them; _ACTS_MOVED has a 1 for each other, the push's own too.
+ACTS_STILL_RE=$'^(cd|cat|echo|git(\037-C\037[^\037]+)?\037(add|commit|status))(\037|$)'
 # _acts_arms <line> [t|1] -> 0 with _ACTS_NAME when its act asks, empty when unread; t reads no unread text, 1 no tail.
 _acts_arms() {
   local r
+  [[ $1 =~ $ACTS_STILL_RE ]] || _ACTS_MOVED=1$_ACTS_MOVED
+  # What follows a body or a loop may run before it.
+  case "$1" in "{$GIT_ARGV_US"*|while*|until*) _ACTS_MOVED=11 ;; esac
   _acts_arm "$@"; r=$?
   [ "$r" = 0 ] || _acts_own "$1" || return "$r"
 }
@@ -769,7 +775,7 @@ _acts_text() {
 _ACTS_CMD=""
 acts_ask() {
   local line segs="${2-}" say="" have=" "
-  ACTS_ASKS=""; ACTS_SAY=""; ACTS_BAD=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_BRANCH=""; _ACTS_MOVED=""; _ACTS_PUSHED=""; _ACTS_SET=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
+  ACTS_ASKS=""; ACTS_SAY=""; ACTS_BAD=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_BRANCH=""; _ACTS_MOVED=""; _ACTS_SET=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do

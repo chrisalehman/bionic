@@ -185,6 +185,7 @@ while IFS= read -r segment; do
       "A force push rewrites published history and has no undo from here. Run it from your own terminal if you mean it."
     return 2
   fi
+  [ "$GIT_FILLED" = 0 ] || { _wall_unread push "A word the shell fills in may be a force, or main."; return 2; }
 done <<< "$_WALL_EXPANDED"
 
 if [ "$IS_PUSH" -eq 0 ]; then
@@ -2658,6 +2659,8 @@ _wall_expand() {
   _WALL_EXPAND_KEY="$1"; _WALL_EXPAND_SET=1
 }
 
+_wall_unread() { fold_block exit2 "$1" "bionic cannot read all this command runs" "write each word of it out" "$2"; }
+
 # wall_ask: a command whose row in lib/acts.sh asks is the person's; a verb with no row is blocked. An agent's is
 # refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the project
 # sets `permission-screen: off`. A command not read whole is refused there: nobody asked could tell what they allow. So
@@ -2677,8 +2680,7 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   by="$(bionic_jq .agent_id)"
   [ -n "$by" ] || ! bionic_need roots.sh config_value || [ "$(config_value "$BIONIC_ROOT" permission-screen on)" != off ] || return 0
   if [ -n "$ACTS_UNREAD" ]; then
-    fold_block exit2 ask "bionic cannot read all this command runs" "write each word of it out" \
-      "It did not run; it names $ACTS_UNREAD, in words a variable, an alias or a program makes. Write the act as a plain command; text that only names one goes in a file, passed by its path."
+    _wall_unread ask "It did not run; it names $ACTS_UNREAD, in words a variable, an alias or a program makes. Write the act as a plain command; text that only names one goes in a file, passed by its path."
     return 2
   fi
   if [ -n "$by" ]; then
