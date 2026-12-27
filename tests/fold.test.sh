@@ -799,6 +799,52 @@ expect_eq "c8: two on one screen are each recorded, in the words it showed" "sta
   "$(/usr/bin/grep '|ev=approval|key=standing' "$AK_OWED" | tail -n 2 | sed 's/.*|key=\([^|]*\)|.*|scope=\([^|]*\)|.*|said=\([^|]*\)|.*/\1|\2|\3/' | paste -sd' ' -)"
 pm_run "$FC_SP end"
 expect_eq "c5: one given again ends with the run" "0|0 0 2|0" "$pm_c $AK_RC $(pm_got "${PM_R/1/6} npm publish")"
+section "REGISTRY: a registry tool's command that writes goes to the screen; one that reads or works here passes"
+# fails-when: a write passes, plain or behind -m, a toolchain, a version, a workspace, an option's value or a
+# credential path (r1); a script, a read, or a tool's name as data asks (r2).
+while IFS='|' read -r fc_r fc_c; do
+  ak_wall "$fc_c"; fc_got="$AK_RC|$(ask_of | sed 's/^D[0-9]* · /#/')"; ak_wall "$fc_c" agent-a5k
+  if [ -n "$fc_r" ]; then expect_contains "r1: the lead is asked: $fc_c" "0|#$(fc_q "$fc_r") (" "$fc_got"; expect_eq "r1: …an agent is refused" "2|" "$AK_RC|$(ask_of)"
+  else expect_eq "r2: neither is stopped: $fc_c" "0|0|" "$fc_got$AK_RC|$(ask_of)"; fi
+done <<'REGROWS'
+changes protection|npm owner add x p
+changes protection|npm access public p
+leaves the machine|npm deprecate p x
+leaves the machine|npm dist-tag add p@1 latest
+publishes|python -m twine upload dist/*
+publishes|twine upload dist/*
+changes protection|cargo owner --add x
+changes protection|gem owner x -a y
+publishes|python3 -W error -Imtwine upload d
+publishes|ruby -S gem push x.gem
+publishes|npm --loglevel info publish
+publishes|pnpm --reporter silent publish
+publishes|cargo +nightly publish
+publishes|twine upload --config-file ~/.pypirc d
+publishes|npm publish --userconfig ./.npmrc
+gh pr merge|gh pr merge 5 --body-file .env --match-head-commit 0123456789abcdef0123456789abcdef01234567
+publishes|npx npm@10 publish
+publishes|pnpm recursive publish
+changes protection|yarn workspace w owner add x
+changes protection|npm token create
+leaves the machine|npm pub
+leaves the machine|gem signin
+|npm view p
+|npm owner ls p
+|npm access ls-packages
+|npm dist-tag ls p
+|yarn npm tag list p
+|npm run build
+|npm test
+|yarn build
+|pnpm lint
+|cargo nextest run
+|twine check dist/*
+|python -m pytest
+|which npm node
+|npm install -g npm yarn
+REGROWS
+
 rm -rf "$AK_HOME" "$AK_R"
 
 section "RAISE: a raise of spending is recorded by the call that asked, and by no other run of the verb"

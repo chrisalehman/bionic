@@ -231,7 +231,7 @@ acts_never_covered() {
   done <<< "$ACTS_TABLE"
 }
 
-ACTS_HOST_RE='(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
+ACTS_HOST_RE='(^|[^[:alnum:]_.-]|-[A-Za-z]*m)(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
 ACTS_GIT_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
 # The settings file that holds the switch and the list, its folder, or a pattern in it.
 ACTS_SET_RE='\.bionic(/?([^/[:alnum:]_.-]|$)|/[^[:space:]]*config\.yaml|/[^[:space:]/]*[*?[{])'
@@ -551,7 +551,7 @@ _acts_host() {
   local u="$GIT_ARGV_US"
   bionic_need grant.sh grant_host_change && grant_host_change "$1" || return 1
   grant_gh_call "$1"; _git_argv_skip "$1"
-  _ACTS_NAME="leaves the machine"; _ACTS_OBJECT="${GIT_ARGV_REST:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//"$u"/ }"
+  _ACTS_NAME="${GRANT_PLACE:-leaves the machine}"; _ACTS_OBJECT="${GIT_ARGV_REST:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//"$u"/ }"
   case "$GRANT_GH_SUB:$GRANT_GH_VERB:$u$GIT_ARGV_REST$u" in
     pr:merge:*) _ACTS_NAME="gh pr merge"; _acts_merge ;;
     api:*/pulls/*/merge*|api:*mergePullRequest*|api:*enablePullRequestAutoMerge*)
@@ -560,11 +560,9 @@ _acts_host() {
       _ACTS_MERGE="gh pr merge ${_ACTS_PR:-<number>} --merge " ;;
     issue:delete:*|pr:close:*"$u-d"*|pr:close:*"$u--d"*) _ACTS_NAME="rewrites or deletes" ;;
     pr:*|issue:*) case " create new edit ready comment close reopen lock unlock pin unpin transfer develop " in *" $GRANT_GH_VERB "*) _ACTS_NAME="gh $GRANT_GH_SUB" ;; esac ;;
-    *:delete*|*:*-delete:*|*"${u}delete$u"*|api:*DELETE*|::*"${u}unpublish$u"*|::*"${u}yank$u"*) _ACTS_NAME="rewrites or deletes" ;;
+    *:delete*|*:*-delete:*|*"${u}delete$u"*|api:*DELETE*) _ACTS_NAME="rewrites or deletes" ;;
     release:create:*|release:new:*|release:edit:*|release:upload:*) _ACTS_NAME="publishes" ;;
-    repo:edit:*|repo:rename:*|repo:archive:*|repo:unarchive:*|repo:deploy-key:*|repo:autolink:*|secret:*|variable:*|ssh-key:*|gpg-key:*|::*"${u}owner$u"*) _ACTS_NAME="changes protection" ;;
-    ::"$u"*git"$u"*|[!:]*) ;;
-    *) _ACTS_NAME="publishes" ;;
+    repo:edit:*|repo:rename:*|repo:archive:*|repo:unarchive:*|repo:deploy-key:*|repo:autolink:*|secret:*|variable:*|ssh-key:*|gpg-key:*) _ACTS_NAME="changes protection" ;;
   esac
   _acts_placed
 }
@@ -692,7 +690,7 @@ _acts_arm() {
 }
 
 # _acts_again <line> -> 0 when a word given a program not of ACTS_DATA starts an act: a tail that can act, or text.
-ACTS_DATA=" grep egrep fgrep rg for printf echo gh cat ls head tail wc test [ diff stat chmod cp mv rm touch "
+ACTS_DATA=" grep egrep fgrep rg for printf echo gh cat ls head tail wc test [ diff stat chmod cp mv rm touch which whereis type man pip pip3 apt apt-get brew "
 ACTS_GIT_DATA=" commit log show diff grep blame add status "
 _acts_again() {
   local w t x="" o="$IFS" n=-1 p f
@@ -702,6 +700,8 @@ _acts_again() {
   git_argv_words && ! git_argv_lang "${GIT_ARGV_WORDS[0]}" || return 1
   p=${#GIT_ARGV_WORDS[@]}
   case "$ACTS_DATA" in *" $CMD_WORD_FOLDED "*) return 1 ;; esac
+  # What a package manager installs is data.
+  case "$CMD_WORD_FOLDED ${GIT_ARGV_WORDS[1]-}" in 'npm i'|'npm install'|'pnpm add'|'yarn add'|'gem install') return 1 ;; esac
   if [ "$CMD_WORD_FOLDED" = git ] && git_argv_parse "$1" && case "$ACTS_GIT_DATA" in *" $GIT_SUB "*) ;; *) false ;; esac &&
     case "$GIT_SUB $GIT_ARGS" in "grep "*-O*|"grep "*--open-files-in-pager*) false ;; esac; then
     GIT_ARGV_REST="$GIT_ARGS"; git_argv_words; n=${#GIT_ARGV_WORDS[@]}
