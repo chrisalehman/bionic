@@ -162,7 +162,8 @@ sched_owed() {
 # --- the plan report
 # The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn_holds`) lines, said once by every arm that
 # decides; the step holds stay in `SCHED_HOLDS` for the no-FILL line. An unborn row that holds a row or was refused is
-# owed, so the watch wakes on it; one only written and holding nothing is said. Called under `tick_plan_memoised`.
+# owed, so the watch wakes on it; one only written and holding nothing, or whose plan change the person has yet to answer,
+# is said. Called under `tick_plan_memoised`.
 # Set in hooks/session-poker.sh, before any part loads: SCHED_HOLDS.
 tick_plan_report() {
   local step hold finding kind rest val held line
@@ -190,7 +191,9 @@ EOF
   while IFS=$'\t' read -r hold finding held; do
     [ -n "$hold" ] || continue
     line="UNBORN $hold — holds ${held:-nothing}${finding:+; refused: $(clean "$finding")}"
-    if [ -n "$held$finding" ]; then
+    if [ -n "$held$finding" ] && [ -n "$(tick_open_asks approve:amend)" ]; then
+      say "$line; it waits on the person's answer to approve:amend"
+    elif [ -n "$held$finding" ]; then
       tick_owe UNBORN "$hold" "register it (task-add $hold), or drop it on the person's word (task-add $hold --drop --why '<why>')" "$line" "$held"
     else
       say "$line"
@@ -727,6 +730,17 @@ row_live_run() {  # <roster-state row> -> 0 when the row's agent has a live land
   names=${names//$'\n'/$name$'\n'}$name
   gate_asked <<< "$names" >/dev/null 2>&1
 }
+# row_at_work <roster-state row> -> 0, ROW_WORK saying what shows it, when the row's agent has a live run, or a file of its
+# task's tree or logs was written inside its cadence, one that states none having WATCH_INTERVAL_MAX.
+row_at_work() {
+  local r c t
+  ! row_live_run "$1" || { ROW_WORK="its run is live"; return 0; }
+  r="$(line_field "$1" row)"; [ -n "$r" ] || return 1
+  c="$(parse_seconds "$(line_field "$1" cadence)")" || c="$WATCH_INTERVAL_MAX"
+  t="$(units_rows "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' -v r="$r" '$1 == r && $11 ~ "/" { print $11 }')"
+  t="$(find ${t:+"$REPO_REAL/$t"} "${LT_REC%/*}/logs/$r"-* -type f -mmin -$(( c / 60 + 1 )) -print -quit 2>/dev/null)"
+  [ -n "$t" ] && ROW_WORK="wrote ${t#"$REPO_REAL"/} inside its cadence"
+}
 
 tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end since its last (re)start, read once a tick
   [ "$TICK_ENDED_READ" = yes ] || { TICK_ENDED="|$(roster_turn_ends "$ROSTER_FILE" | awk -F'\t' '{ printf "%s|", $1 }')"; TICK_ENDED_READ=yes; }
@@ -1039,8 +1053,14 @@ tick_pr_watched() {
 # the due run: BUSY is an act, not news), then `root=`, `plan=` and, after its
 # own room append, `own=<bytes> <log>` lines, for the watcher's pass.
 tick_watch_facts() {  # <file>
-  local f="${1:-}" line more="" still=""
+  local f="${1:-}" line more="" still="" l
   [ -n "$f" ] && [ ! -L "$f" ] || return 0
+  # An agent may have started since the tick read who is at work, so a writer's offer is asked again on a fresh read, as
+  # its start asks it; one refused leaves the list, and the next pass asks anew.
+  _FILL_HOLDS_PLAN=""
+  [ -z "${SCHED_FILL:-}" ] || [ "$SCHED_GAP" = 0 ] || [ "$SCHED_READY_W" = 0 ] \
+    || fill_start_free "$SCHED_PLAN" "${SCHED_OFFERED##* }" "$ROSTER_FILE" "$SESSION_ID" "${TICK_TR:-}" \
+    || { l="$(/usr/bin/grep -v ^FILL "$BIONIC_WATCH_OWED")"; printf '%s\n' "$l" >| "$BIONIC_WATCH_OWED"; }
   ! declare -F owed_send >/dev/null 2>&1 || OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_send
   if [ "${TICK_DECIDED:-}" = ON-YOU ]; then line="watch-facts/v1|rest=yes"
     ! declare -F owed_resend >/dev/null 2>&1 || OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_resend "${SG_ASKS:-}"
@@ -1458,8 +1478,6 @@ EOF
       ROW_LINE="$(agent_row "$RNAME")"
       [ -n "$ROW_LINE" ] || continue
 
-      row_live_run "$ROW_LINE" && continue
-
       DUR_RAW="$(line_field "$ROW_LINE" duration)"
       LAUNCHED_RAW="$(line_field "$ROW_LINE" launched_at)"
       DUR_S="$(parse_seconds "$DUR_RAW")" || DUR_S=""
@@ -1468,7 +1486,9 @@ EOF
         AGE=$(( $(now_epoch) - LE ))
         if [ "$AGE" -gt "$DUR_S" ]; then
           NOTIFY_ROWS="${NOTIFY_ROWS}${NOTIFY_ROWS:+,}$(clean "$RNAME")"
-          ROW_SAID="$(clean "$RNAME"): $(line_field "$LINE" detail) (elapsed ${AGE}s past declared duration \"$DUR_RAW\" (${DUR_S}s))"
+          ROW_WORK="$(line_field "$LINE" detail)"
+          [ "$RSTATE" = STILL-LIVE ] || ! row_at_work "$ROW_LINE" || RSTATE=STILL-LIVE
+          ROW_SAID="$(clean "$RNAME"): $ROW_WORK (elapsed ${AGE}s past declared duration \"$DUR_RAW\" (${DUR_S}s))"
           NOTIFY_DETAIL="${NOTIFY_DETAIL}${NOTIFY_DETAIL:+; }$ROW_SAID"
           TICK_NOTIFY_ARMS="${TICK_NOTIFY_ARMS} $(clean "$RNAME"):overdue"
           TICK_LATE="${TICK_LATE}${RSTATE}"$'\t'"$(clean "$RNAME")"$'\t'"$ROW_SAID"$'\n'

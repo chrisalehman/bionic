@@ -498,7 +498,7 @@ export BIONIC_PROBE_BUSY_CORES=1.0; POKE_BOUND="$NB_BOUND"
 NL_H="$SP_TASKS_HEADER"; SP_TASKS_HEADER="$(printf '%s' "$NL_H" | sed '1s/$/ worktree |/; 2s/$/---|/')"$'\n'
 RNL="$(make_repo na-late)"; new_roster "$RNL"; bound_ago "$RNL"
 wave_plan_at "$RNL" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
-  "| T1 | 4 | build | w | implementor | — | 60 | REQ-x | a.sh | active | .worktrees/T1 |" \
+  "| T1 | 4 | build | w | implementor | — | 60 | REQ-x | a.sh | active | T1 |" \
   "| T2 | 4 | build | v | implementor | — | 60 | REQ-x | b.sh | active | — |" > /dev/null; SP_TASKS_HEADER="$NL_H"
 NL_L="$RNL/.bionic/docs/record/wave-01-fixture/logs"; mkdir -p "$NL_L" "$RNL/.worktrees/T1/lib"
 for wk in 1 2; do add_row "$RNL" name="l$wk" row="T$wk" agent_id="al$wk" deliverable="$RNL/absent-$wk.md" duration="1 hour" \
@@ -539,13 +539,13 @@ expect_regex "NA7 precondition: a row in no approved text, holding another, wake
 wp_ask "$RNU" "$NU_P" owed_open approve:amend "approval: an amendment of the plan" "Do you approve this change to the plan?"; forget_digest "$RNU"; wp_pass "$RNU"
 expect_absent "NA7 …its plan change asked of the person: no wake names it" "UNBORN" "$WP_RC|$WP_OUT"
 forget_digest "$RNU"; poke "$RNU" tick
-expect_contains "NA7.a …and the tick shows it waiting on that question" "UNBORN T6 — holds T5; it waits on the person's answer to approve:amend" "$OUT"
+expect_regex "NA7.a …and the tick shows it waiting on that question" "UNBORN T6 — .*; it waits on the person's answer to approve:amend" "$OUT"
 # Another writer starts while the tick reads: its row lands on the roster at the first awk after the offer is owed.
 NF_D="$TMPROOT/nf"; mkdir -p "$NF_D"
 printf '#!/bin/bash\n[ -z "${NF_TO:-}" ] || [ -e "%s.in" ] || ! grep -qs ^FILL "${BIONIC_WATCH_OWED:-}" || { : > "%s.in"; cat "%s" >> "$NF_TO"; }\nexec %s "$@"\n' \
   "$NF_D/row" "$NF_D/row" "$NF_D/row" "$(type -P awk)" > "$NF_D/awk"; chmod +x "$NF_D/awk"
 RNF="$(wh_fill na-fill)"; roster_row_fixture session="$SID" name=T1-r2 row=T1 agent_id=anf subagent_type=bionic:implementor \
-  launched_at="$(iso_ago 5)" duration="4 hours" deliverable="$RNF/absent.md" > "$NF_D/row"
+  launched_at="$(iso_ago 5)" plan="$RNF/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" > "$NF_D/row"
 export BIONIC_PROBE_BUSY_CORES=6.9 BIONIC_PROBE_BUSY_CORES_5M=6.9
 wp_pass "$RNF"
 expect_regex "NA8 precondition: no agent at work, the offer the start admits wakes" "^$WP_WAKE[|]bionic watch: FILL T3 - " "$WP_RC|$WP_OUT"

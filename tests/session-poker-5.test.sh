@@ -1006,8 +1006,8 @@ expect_eq "OR-11f …and a return after its dispatch is told to it" "poker: RETU
 unbound
 
 section "§QUIET-LANDING: silence names no row, and the overdue arm reads the row's live landing carrier and the gate's open request for its agent first (wave-39 T22; REQ-16 AC-16.1; REQ-19 AC-19.1)"
-# fails-when: a silent row inside its time NOTIFYs; an overdue row with a live carrier or an open request NOTIFYs; a
-# carrier or a request of ANOTHER agent masks this row.
+# fails-when: a silent row inside its time NOTIFYs; an overdue row with a live carrier or an open request is said silent,
+# or not said; a carrier or a request of ANOTHER agent masks this row.
 QL_LIB="$SP_SCR/lib"
 bound 180
 QL_PIDS=""
@@ -1031,6 +1031,7 @@ ql_ready() {
 ql_clear() { rm -f "$(run_log "$QL_PLAN")"; rm -rf "$BIONIC_GATE_DIR/requests"; mkdir -p "$BIONIC_GATE_DIR/requests"; }
 ql_tick() { forget_digest "$RQL"; poke_pressure "$RQL" 8192 1.0 tick; }
 ql_decision() { printf '%s\n' "$OUT" | sed -n 's/^.*|decision=\([A-Z]*\)|.*$/\1/p' | head -1; }
+ql_work() { printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: OVERDUE — at work past declared duration: w1: its run is live '; }
 ql_rows() { printf '%s\n' "$OUT" | sed -n 's/^.*|rows=\([^|]*\).*$/\1/p' | head -1; }
 # ql_live <name> -> live or none: hooks/poker/tick.sh row_live_run over the name's last roster row. Whether a carrier or a
 # gate request is the row's own is that one function's rule, so it is asked without a tick; QL-6c keeps the overdue
@@ -1071,8 +1072,7 @@ QL_OWED="$TMPROOT/ql.owed"; QL_C="$(printf "c%.0s" $(seq 40))"
 ql_owed() { awk -F'\t' '$1 == "NOT-LANDED" { print $1, $2, $4 }' "$QL_OWED" 2>/dev/null; }
 ql_clear; ql_queued w1 "sid=$SID"; ql_stopped "$QL_C"; rm -f "$QL_DLOG.pid" "$QL_OWED"
 BIONIC_WATCH_OWED="$QL_OWED" ql_tick
-expect_eq "QL-8 an entry ready queued for w1, naming its session and no carrier: QUIET, no row named — open is present" \
-  "QUIET|" "$(ql_decision)|$(ql_rows)"
+expect_eq "QL-8 an entry ready queued for w1, naming its session and no carrier: said at work — open is present" "1" "$(ql_work)"
 expect_eq "QL-8b …its check log ends stopped at the entry's commit: the tick starts no check, and owes one NOT-LANDED naming T1 and the commit" \
   "|NOT-LANDED T1 ${QL_C:0:12}" "$(cat "$QL_DLOG.pid" 2>/dev/null)|$(ql_owed)"
 expect_contains "QL-8b …saying why and what repairs it" "NOT-LANDED T1 — its check stopped: its return could not be recorded (" "$OUT"
@@ -1087,7 +1087,7 @@ kill -KILL -- "-$QL_DP"; while kill -0 "$QL_DP" 2>/dev/null; do sleep 0.1; done 
 ql_clear; rm -f "$QL_DLOG.pid"; ql_queued w1
 ql_tick
 expect_eq "QL-8c an entry naming neither its session nor a carrier is no live run: NOTIFY, naming w1" \
-  "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
+  "NOTIFY|w1|0" "$(ql_decision)|$(ql_rows)|$(ql_work)"
 expect_eq "QL-8d …and the tick starts no check for it" "0|" "$(printf '%s\n' "$OUT" | grep -c 'CHECK T1 ')|$(cat "$QL_DLOG.pid" 2>/dev/null)"
 
 ql_clear
@@ -1102,8 +1102,7 @@ expect_nonempty "QL-6 precondition: the gate holds a request whose who is this s
   "$(/usr/bin/grep -ls "^who=${SID}:w1\$" "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | head -1)"
 expect_eq "QL-6b precondition: the record holds no carrier (no file)" "no" "$([ -f "$(run_log "$QL_PLAN")" ] && echo yes || echo no)"
 ql_tick
-expect_eq "QL-6c an open gate request for w1 and no carrier: the tick prints QUIET and names no row" "QUIET|" "$(ql_decision)|$(ql_rows)"
-expect_absent "QL-6e …and no overdue detail is printed (QL-5b read the same output's extractor)" "past declared duration" "$OUT"
+expect_eq "QL-6c an open gate request for w1 and no carrier: the tick says it at work" "1" "$(ql_work)"
 expect_eq "QL-6d …which row_live_run answers as w1's live run" "live" "$(ql_live w1)"
 ql_clear; ql_ask w2
 expect_eq "QL-7 an open request for another agent, w2, masks nothing: row_live_run finds no live run for w1" "none" "$(ql_live w1)"

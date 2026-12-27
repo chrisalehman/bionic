@@ -151,7 +151,7 @@ while :; do
       W_KEYS="$(sed -n 2p "$W_PO")"; W_LINE="${W_LINE%%$'\n'*}"
       if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" "$W_LINE" 2>/dev/null || [ -n "$W_JOINED" ]; then
         if [ -z "$W_JOINED" ] && W_JOIN="$(watch_join_left "$W_ROOT" "$W_SID")"; then W_JOINED=1
-        else w_wake "$W_LINE"; fi
+        else w_wake "$(watch_wake_line "$(watch_owed_list "$W_ROOT" "$W_SID")" "$WATCH_LEFT" "$WATCH_TOLD" || echo "$W_LINE")"; fi
       fi
       W_WAIT="" ;;
     "$WATCH_RC_REST"|"$WATCH_RC_QUIET")
