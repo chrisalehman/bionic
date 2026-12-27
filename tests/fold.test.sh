@@ -884,6 +884,8 @@ publishes|npx -c 'npm publish'
 |twine --config-file x check d
 leaves the machine|npm --loglevel silent
 |pipx run ruff==1 check
+|npx -c 'cat $F | grep npm'
+publishes|caffeinate 'echo 1>f; npm publish'
 REGROWS
 
 rm -rf "$AK_HOME" "$AK_R"
