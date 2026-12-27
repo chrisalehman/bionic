@@ -497,8 +497,8 @@ oh_unscreened() {  # -> `<each program word of grant.sh's screen the table's scr
     for t in $w; do n=$((n + 1)); acts_screen "$t x" || printf "%s " "$t"; done; printf "|%s" "$n"' _ "$OH_LIB"
 }
 require_helpers oh_planted oh_unscreened
-expect_eq "(s10) a class grant.sh reads later asks with no edit of the table: npm frob runs unasked, then asks once grant.sh reads it" \
-  "free|ask" "$(oh_ask 'npm frob x' | cut -d'|' -f1)|$(oh_planted 'npm frob x')"
+expect_eq "(s10) a class grant.sh reads later asks with no edit of the table: pnpm frob runs unasked, then asks once grant.sh reads it" \
+  "free|ask" "$(oh_ask 'pnpm frob x' | cut -d'|' -f1)|$(oh_planted 'pnpm frob x')"
 expect_eq "(s10b) a gh command grant.sh does not know as a read asks with nothing planted, and a known read runs unasked" \
   "ask|free" "$(oh_ask 'gh frob x' | cut -d'|' -f1)|$(oh_ask 'gh run view 1' | cut -d'|' -f1)"
 oh_n="$(oh_unscreened)"
