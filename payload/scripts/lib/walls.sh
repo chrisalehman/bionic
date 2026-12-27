@@ -402,43 +402,31 @@ _eg_git_globals() {
   return 0
 }
 
-# _eg_git_only <text> [cd] -> 0 when every segment starts with a listed word under its guards · 1 else, with
-# _EG_GO_WHY. An allow-list over segments cut on ; & | and newline, quoted text set aside (cmdnorm_quiet): any
-# ( ) { } backquote or sh -c costs the exemption. The file words can write a .git, so their segments carry no $ or
-# glob, and printf no -v. cd is read past before the first git only when asked.
+# _eg_git_only <text> [cd] -> 0 when every segment's first word is listed, under its guards · 1 else, with _EG_GO_WHY.
+# The scanner's exit stops text the shell may read otherwise or that runs a body. The file words can write a .git, so
+# theirs carry no $ or glob. cd is read past before the first git only when asked.
 _EG_GO_WHY=""
-_eg_git_only() {  # <text> [cd] -> 0 when every segment's first word is on the list
-  local _rc
+_eg_git_only() {
+  local _s _l _w _cd="${2:-}" _u="$GIT_ARGV_US" _c="$GIT_ARGV_US-c$GIT_ARGV_US"
+  _EG_GO_WHY="it opens a subshell, a group, a function body or a backtick, or holds a quote the wall cannot read"
+  _s="$(git_argv_segments "${1:-}")" || return 1
+  while IFS= read -r _l; do
+    _w="${_l%%"$_u"*}"
+    case "$_l" in
+      *sh"$_u"-c*) _EG_GO_WHY="it carries an sh -c string"; return 1 ;;
+      printf*"$_u"-v*) _EG_GO_WHY="printf -v assigns in the shell that commits"; return 1 ;;
+    esac
+    _s="${_l//${_c}user./}"
+    case "${_s//${_c}commit.gpgsign=/}" in *"$_c"*|*"$_u"--config-env*) _EG_GO_WHY="it gives git a setting other than user.* or commit.gpgsign, and one can run a command"; return 1 ;; esac
+    case "$_w" in
+      git) _cd="" ;;
+      ""|true|:|exit) ;;
+      ln|mkdir|cp|mv|rm|touch|printf|echo)
+        case "$_l" in *[\$*?[]*) _EG_GO_WHY="a $_w segment carries a $ or a glob, which can name .git unwritten"; return 1 ;; esac ;;
+      *) [ "$_w$_cd" = cdcd ] || { _EG_GO_WHY="$_w starts a segment, and only git, true, :, exit, ln, mkdir, cp, mv, rm, touch, printf and echo are read past"; return 1; } ;;
+    esac
+  done <<< "$_s"
   _EG_GO_WHY=""
-  wall_libs evidence-gate cmd-class.sh || return 1
-  _EG_GO_WHY="$(_EG_GO_TEXT="${1:-}" _EG_GO_CD="${2:-}" LC_ALL=C awk "$GIT_ARGV_REDIR_AWK$CMD_RUN_NORM_AWK"'
-    BEGIN {
-      t = cmdnorm_quiet(ENVIRON["_EG_GO_TEXT"])
-      if (t ~ /sh[ \t]-c/) { printf "it carries an sh -c string"; exit 1 }
-      if (t ~ /[(){}`]/) { printf "it opens a subshell, a group, a function body or a backtick"; exit 1 }
-      cd = (ENVIRON["_EG_GO_CD"] == "cd"); seen = 0
-      gsub(/>&/, ">", t); gsub(/<&/, "<", t); gsub(/&>/, ">", t)
-      n = split(t, seg, /[;&|\n]/)
-      for (i = 1; i <= n; i++) {
-        w = seg[i]
-        sub(/^[ \t]+/, "", w)
-        sub(/[ \t].*$/, "", w)
-        if (w == "git") seen = 1
-        if (cd && !seen && w == "cd") continue
-        if (w == "" || w == "git" || w == "true" || w == ":" || w == "exit") continue
-        if (w == "ln" || w == "mkdir" || w == "cp" || w == "mv" || w == "rm" || w == "touch" || w == "printf" || w == "echo") {
-          if (seg[i] ~ /[$*?[]/) { printf "a %s segment carries a $ or a glob, which can name .git unwritten", w; exit 1 }
-          if (w == "printf" && seg[i] ~ /[ \t]-v/) { printf "printf -v assigns in the shell that commits"; exit 1 }
-          continue
-        }
-        printf "%s starts a segment, and only git, true, :, exit, ln, mkdir, cp, mv, rm, touch, printf and echo are read past", w
-        exit 1
-      }
-      exit 0
-    }' </dev/null)"
-  _rc=$?
-  [ "$_rc" -eq 0 ] && _EG_GO_WHY=""
-  return "$_rc"
 }
 
 # _eg_placed -> 0 when the one commit is placed in a shape git obeys as the reader does · 1 else, with

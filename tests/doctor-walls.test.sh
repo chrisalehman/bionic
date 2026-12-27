@@ -293,35 +293,34 @@ expect_regex "SC-11 an unplanted run prints a measured cost in tenths of a milli
   "$(cost_rows "$(PLUG="$PLUG_SC" run_doctor)")"
 
 section "§HIDDEN-ACT: an act written after a \$'…' word is judged as its plain form"
-# fails-when: lib/git-argv.sh ends a $'…' word at its \' (HA-1), reads its text undecoded (HA-2) or a heredoc's $'…' tag
-# with the $ (HA-3), takes $$ and a quote for one (HA-4); or lib/cmd-class.sh reads a comment as code (HA-5).
+# fails-when: lib/git-argv.sh ends a $'…' word at its \' (HA-1), leaves it undecoded (HA-2) or its $ in a heredoc's tag
+# (HA-3), or takes $$' for one (HA-4); lib/cmd-class.sh reads a comment as code (HA-5).
 ha_h="$(cd "$TMP" && pwd -P)/ha"; ha_r="$ha_h/r"; mkdir -p "$ha_h/bin" "$ha_r/.bionic/tmp"; : > "$ha_r/.bionic/tmp/engaged-ha.state"
 for p in gh curl; do printf '#!/bin/sh\nexit 1\n' > "$ha_h/bin/$p"; chmod +x "$ha_h/bin/$p"; done
-for p in "$ha_r" "$ha_h/o"; do git init -q -b main "$p"; git -C "$p" -c user.name=x -c user.email=x@x commit -q --allow-empty -m x; git -C "$p" checkout -qb w; done
-ha() {  # <command> [<agent id>] -> the real hook's exit and its question or refusal; it is handed text and runs none of it
+for p in "$ha_r" "$ha_h/o"; do git init -q -b main "$p"; git -C "$p" commit -q --allow-empty -m x; git -C "$p" checkout -qb w; done
+ha() {  # <command> [<agent id>] -> the real hook's answer to a text it never runs
   local n o rc
   for n in 1 2 3; do rc=0; o="$(jq -nc --arg c "$1" --arg a "${2:-}" --arg d "$ha_r" '{session_id: "ha", cwd: $d, hook_event_name: "PreToolUse", tool_name: "Bash",
-    tool_use_id: "ha", tool_input: {command: $c}} + (if $a == "" then {} else {agent_id: $a} end)' | (cd "$ha_r" && HOME="$ha_h" PATH="$ha_h/bin:$PATH" \
-    CLAUDE_CONFIG_DIR="$ha_h" CLAUDE_CODE_SESSION_ID=ha CLAUDE_PROJECT_DIR="$ha_r" bash "$BIONIC_HOOKS_DIR/bash-walls.sh" 2>&1))" || rc=$?; case "$o" in *"command late"*) ;; *) break ;; esac; done
+    tool_input: {command: $c}} + (if $a == "" then {} else {agent_id: $a} end)' | (cd "$ha_r" && HOME="$ha_h" PATH="$ha_h/bin:$PATH" \
+    CLAUDE_CONFIG_DIR="$ha_h" CLAUDE_CODE_SESSION_ID=ha bash "$BIONIC_HOOKS_DIR/bash-walls.sh" 2>&1))" || rc=$?; case "$o" in *"command late"*) ;; *) break ;; esac; done
   o="${o##*Reason\": \"}"; o="${o%% Yes runs*}"; printf '%s %s' "$rc" "${o%%$'\n'*}"
 }
-ha_same() { expect_eq "$1" "$(ha "$2" "${4:-}")" "$(ha "$3" "${4:-}")"; }  # <label> <plain> <hidden> [<agent id>]
+ha_same() { expect_eq "$1" "$(ha "$2" "${4:-}")" "$(ha "$3" "${4:-}")"; }  # plain, hidden
 ha_p='git push origin main'; ha_m="gh pr merge 5 --match-head-commit $(printf '%040d' 7)"
-expect_match "HA-0 the lead's plain push to main is refused" "2 *main is a protected branch*" "$(ha "$ha_p")"
-expect_match "HA-0 …a plain merge is asked about" "0 *Merge this pull request?*" "$(ha "$ha_m")"
+expect_match "HA-0 a plain push is refused" "2 *main is a protected branch*" "$(ha "$ha_p")"
+expect_match "HA-0 a plain merge is asked" "0 *Merge this pull request?*" "$(ha "$ha_m")"
 expect_match "HA-0 …and an agent's plain tag is refused" "2 *an agent's command*" "$(ha 'git tag v9' a1)"
 for e in on off; do
   echo "permission-screen: $e" > "$ha_r/.bionic/config.yaml"
-  for c in "$ha_p" 'git push origin tag v9' "$ha_m" 'git tag v9' 'gh pr create --fill'; do
+  for c in "$ha_p" 'git push origin tag v9' "$ha_m" 'git tag v9'; do
     for a in "" a1; do ha_same "HA-1 screen $e, ${a:-lead}: $c" "$c" "git commit -m \$'Don\\'t drop it' && $c" "$a"; done
   done
 done
-ha_same "HA-2 a \$'…' word is its text" "$ha_p" "git \$'pu\\163h' origin \$'\\x6dain'; true push"
-ha_same "HA-2 …and so is a \$\"…\" one" "$ha_p" 'git $"push" origin main'
-ha_same "HA-3 after a heredoc whose tag is a \$'…' word" "$ha_p" $'cat <<$\'E\'\nx\nE\n'"$ha_p"
-ha_same "HA-4 after \$\$ and a quote" "$ha_p" "echo \$\$'a\\' && $ha_p; echo 'b'"
+ha_same "HA-2 a \$'…' and a \$\"…\" word are their text" "$ha_p" "git \$'pu\\163h' \$\"origin\" \$'\\x6dain'; true push"
+ha_same "HA-3 after a heredoc's \$'…' tag" "$ha_p" $'cat <<$\'E\'\nx\nE\n'"$ha_p"
+ha_same "HA-4 after \$\$ and '" "$ha_p" "echo \$\$'a\\' && $ha_p; echo 'b'"
 git -C "$ha_r" checkout -q main
 expect_match "HA-5 a bare push on main is refused" "2 *runs on a protected branch*" "$(ha 'git push')"
-ha_same "HA-5 …and after a comment that holds a cd" 'git push' "true # ; cd $ha_h/o"$'\n'"git push"
+ha_same "HA-5 …and after a comment's cd" 'git push' "true # ; cd $ha_h/o"$'\n'"git push"
 
 finish

@@ -165,9 +165,9 @@ placed "I4 a cd inside a substitution moves no shell" "cd $T || exit 1; X=\$(cd 
 placed "I5 the 2 KB quoted body of a python3 -c ahead of the suite" \
   "cd $T || exit 1; python3 -c \"$(printf 'x = (1 | 2); cd %.0s' $(seq 1 120))\"; $SUITE" "$T"
 
-section "QUOTE-LINES — a quote over lines, a comment and a \$'…' word are read as the shell reads them"
-# fails-when: lib/cmd-class.sh opens a line inside a quote as code (Q1-Q3), reads a comment as code (Q4, Q6), ends a $'…'
-# word at its \' (Q5), misreads where a heredoc ends (Q7-Q9), or misses a cd by how its name is written (Q10).
+section "QUOTE-LINES — a quote, a comment and a \$'…' word are read as the shell reads them"
+# fails-when: lib/cmd-class.sh reads a line inside a quote (Q1-Q3) or a comment (Q4, Q6) as code, ends a $'…' word at its
+# \' (Q5), misreads a heredoc's end (Q7-Q9) or misses a quoted cd (Q10).
 n=0; nl=$'\n'
 while IFS= read -r c; do
   n=$((n + 1)); c="${c//@U/cd $U}"; c="${c//@C/cd $CWD}"; placed "Q$n" "${c//|/$nl}${nl}git commit -m x" "$CWD" git
