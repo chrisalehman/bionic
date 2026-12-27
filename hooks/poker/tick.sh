@@ -932,9 +932,9 @@ tick_read_held() {
 # file of its own at the requirements and the design, and a task at the plan, which the plan's check does not ask for.
 # The one reading of the step's checks says what moves it: TICK_FAULT, the first fault they find, or empty when the put
 # is taken (a check nobody has asked yet is the put's own to ask).
-tick_step_written() {  # <plan> -> 0 when the current step waits on its facts
+tick_step_written() {  # <plan> -> 0 when the current step, TICK_STEP, waits on its facts
   local n; n="$(sched_plan_current "$1")"
-  TICK_FAULT=""
+  TICK_STEP="$n"; TICK_FAULT=""
   case "$n" in
     0) ;;
     1|2) [ "$(plan_step_document "$1" "$n")" != "$1" ] || return 1 ;;
@@ -947,7 +947,9 @@ tick_step_written() {  # <plan> -> 0 when the current step waits on its facts
 }
 
 # The line names no act the tool would refuse: a review is listed to dispatch only when one can start, a question that
-# waits is named with its event, and the whole run is asked for only where the plan runs one.
+# waits is named with its event, and the whole run is asked for only where the plan runs one. The alert's fact is where
+# the run stands (the step, or the head) and the act, so an answer covers that act alone; the line is said before the
+# tick takes its digest, which hashes it, so a moved act prints once.
 tick_stuck_report() {
   local head st q s why subj="" run="" qs="" wait="" chk=""
   [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
@@ -958,7 +960,7 @@ tick_stuck_report() {
     tick_step_written "$SCHED_PLAN" || return 0
     run="put the step's facts to the person"
     [ -z "$TICK_FAULT" ] || run="clear the step's fault: $(clean_whole "$TICK_FAULT")"
-    tick_owe STUCK approval:plan "$run" "STUCK — the run waits on the step's facts, and nothing is asked of the person: $run" plan
+    tick_owe STUCK approval:plan "$run" "STUCK — the run waits on the step's facts, and nothing is asked of the person: $run" "step$TICK_STEP:$run"
     return 0
   fi
   bionic_need proof.sh facts_reviews && bionic_need units.sh _units_floor_state && bionic_need run.sh plan_regression || return 0
@@ -986,7 +988,7 @@ tick_stuck_report() {
   [ -z "$chk" ] || run="${run:+$run, }run the release check for$chk: session-poker.sh release-check"
   [ -z "$qs" ] || run="${run:+$run, }dispatch the reviews ($qs)"
   run="$run$wait"; run="${run#, }"
-  tick_owe STUCK "$subj" "only you can move it: $run" "STUCK at ${head:0:8} — no row open, nothing ready, no ask, and the head owes $subj: $run" "${head:0:12}"
+  tick_owe STUCK "$subj" "only you can move it: $run" "STUCK at ${head:0:8} — no row open, nothing ready, no ask, and the head owes $subj: $run" "${head:0:12}:$run"
 }
 
 tick_orphan_report() {
@@ -1145,9 +1147,8 @@ tick_watch_facts() {  # <file>
       [ -z "${TICK_DECIDED:-}" ] || tick_slow_lines
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # Nothing changed since this session's last print but a landing or its note, each told once. A step's alert
-        # prints too: said after the digest is taken, its act may have moved.
-        /usr/bin/grep -E '^poker: (LANDED|NOTE|STUCK —) ' "$TICK_BUF" 2>/dev/null
+        # Nothing changed since this session's last print but a landing or its note, each told once.
+        /usr/bin/grep -E '^poker: (LANDED|NOTE) ' "$TICK_BUF" 2>/dev/null
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # The landing line prints above the buffer; it never makes a tick changed.
@@ -1244,8 +1245,8 @@ tick_watch_facts() {  # <file>
             $2 == "BREAK" { print $2, $3, $6, $7 }
             $2 == "BUSY" { print $2, $3 }
             $2 == "NOT-LANDED" { print }
-            # A failed review keeps its subject while its next act moves, so the act is hashed with it.
-            $2 == "STUCK" && index($0, " and its next act is yours, not the person") > 0 { print }
+            # A stall or a failed review keeps its subject while its next act moves, so the whole line is hashed.
+            $2 == "STUCK" { print }
             $2 == "UNMET" { print $2, $3, $9 }
             $2 == "WAITING" { print $2, $3, $7 }
             # An open check is told once: a new one, or one settled, moves the hash.
@@ -1298,6 +1299,7 @@ tick_watch_facts() {  # <file>
       if [ "$TICK_DECISION" = QUIET ] && [ -z "$TICK_GATE_NEW" ] && tick_waits_only_on_person; then
         TICK_DECISION=ON-YOU; tick_on_you_ask
       fi
+      tick_stuck_report
       # A gate request raises NOTIFY in tick_conclude.
       tick_conclude "$TICK_DECISION"
       TICK_DECISION="$TICK_DECIDED"
@@ -2186,7 +2188,6 @@ EOF
     elif [ "$OPEN_ROSTER" -eq 0 ]; then
       TICK_LEFT_SAID="no open row"; [ -z "$TICK_LEFT" ] || TICK_LEFT_SAID="$TICK_LEFT ended with its work not registered, and no agent is at work"
       say "QUIET — $TICK_LEFT_SAID on this roster, but the run is not delivered (${RUN_STATE_WHY}); the watch goes on."
-      tick_stuck_report
     else
       say "QUIET — $OPEN_ROSTER open row(s) on this roster, none past their declared duration."
       # WAITING only when nothing is ready; a ready row not offered has its WAIT line.

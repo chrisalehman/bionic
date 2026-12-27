@@ -1260,7 +1260,8 @@ section "CHAT-LINES: the advice at a turn's end is gone from the chat and the ne
 # fails-when: a turn end prints its advice again (CL-1, CL-2), or the session's next tick does not say it, says it twice, or a
 # watcher's pass takes it first (CL-1a, CL-2a); the busy machine's act orders the person told what runs (CL-3); the alert that
 # nothing is asked is raised with the step's document unwritten, or never (CL-4), or over a settled step (CL-4a to CL-4d),
-# or names another act than the put's answer asks (CL-4e to CL-4h); a turn end on a long run prints, or ends before its
+# or names another act than the put's answer asks (CL-4e to CL-4g), or an answer to one act silences another, or a moved
+# act is not printed once (CL-4h to CL-4k); a turn end on a long run prints, or ends before its
 # stop event (CL-5).
 cl_said() { printf '%s\n' "$RN_OUT" "$(cat "$D/tick.err")" | /usr/bin/grep -c -e "$1" || true; }
 cl_plan=.bionic/docs/plans/wave-01.plan.md
@@ -1362,9 +1363,50 @@ done
 cl_long="$(printf 'it already does this job, %.0s' {1..20})"; cl_long="${cl_long%, }"
 CL_REASON="$cl_long" cl_named 2 pass objected
 expect_contains "CL-4g a long objection: the alert names it whole, to the act after the reason" "$cl_long). Change the design, or keep it:" "$CL_ACT"
-cl_named 1 bare; plan_fixture_requirements "$D/.bionic/docs/specs/e/w.requirements.md"; rn_tick
-cl_2="$(cl_said 'person: put the step')"; cl_named 1 pass approved; rn_tick
-expect_eq "CL-4h an unchanged tick says a stall's new act; with none, two lines" "1|2" "$cl_2|$(printf '%s\n' "$RN_OUT" | /usr/bin/grep -c .)"
+# The alert's fact is the step and its act, said before the tick's digest: an answer covers that act alone, and a moved
+# act is printed once. Each walk starts on the world whose tick raised step 1's first fault, `a`.
+cl_doc() {  # <a|b|p> -> step 1's document: no goal, a requirement with no provenance, or one the put takes
+  local f="$D/.bionic/docs/specs/e/w.requirements.md"
+  case "$1" in a) printf '# d\n' > "$f" ;; p) plan_fixture_requirements "$f" ;; b) plan_fixture_requirements "$f"; sed -i.bak '/^provenance/d' "$f" ;; esac
+}
+cl_word() {  # -> the alert the tick printed: a, b or p by its act, `held` answered, `=` an unchanged tick's two lines
+  local w
+  w="$(printf '%s\n' "$RN_OUT" | sed -n -e "s/^poker: STUCK — .*put the step's facts to the person\$/p/p" \
+    -e 's/^poker: STUCK — .*no ## Goal section$/a/p' -e 's/^poker: STUCK — .*fault: REQ-1: .*/b/p' \
+    -e 's/^poker: ANSWERED STUCK approval:plan .*/held/p' | tr -d '\n')"
+  [ -n "$w" ] || [ "$(printf '%s\n' "$RN_OUT" | /usr/bin/grep -c .) $(cl_said '^poker: unchanged since ')" != '2 1' ] || w='='
+  printf '%s' "${w:-?}"
+}
+cl_walk() {  # <ops> -> one word a tick: a, b or p writes that document and ticks; ! answers the alert
+  local o out=""
+  for o in $1; do
+    if [ "$o" = '!' ]; then (cd "$D" && env HOME="$RN_HOME" CLAUDE_CODE_SESSION_ID="$SID" bash "$RN_POKER" answer STUCK approval:plan --why seen >/dev/null 2>&1)
+    else cl_doc "$o"; rn_tick; out="$out $(cl_word)"; fi
+  done
+  printf '%s' "${out# }"
+}
+while IFS='|' read -r cl_ops cl_want cl_why; do
+  cl_at_step 1 bare >/dev/null
+  expect_eq "CL-4h $cl_why ($cl_ops)" "$cl_want" "$(cl_walk "$cl_ops")"
+done <<'CL_WALKS'
+! a b|held b|an answer to one fault, then a different fault: the new one is raised
+! p|p|an answer to a fault, then the fault cleared: the put is raised
+! b ! b p ! p a|b held p held =|an answer covers one act: each later one is raised, and one answered stays down
+a b b p p|= b = p =|a moved act is printed once; nothing moved is unchanged, and no alert twice
+CL_WALKS
+cl_at_step 1 bare >/dev/null; cl_walk p >/dev/null
+expect_eq "CL-4i the fact a wake is keyed on is the step and the act" "step1:put the step's facts to the person" \
+  "$(awk -F'\t' '$1 == "STUCK" { print $4 }' "$D/.bionic/tmp/watch-$SID.owed")"
+cl_walk '!' >/dev/null
+mkdir -p "$D/.bionic/docs/specs/e"; plan_fixture_spec "$D/.bionic/docs/specs/e/w.spec.md"
+sed -i.bak 's/^current: 1$/current: 2/' "$D/.bionic/docs/plans/e/w.plan.md"; rm -f "$D/.bionic/docs/plans/e/w.plan.md.bak"
+cl_l="$(run_log "$D/.bionic/docs/plans/e/w.plan.md")"; printf 'run/v1|ev=step|n=2|at=2026-10-04T00:40:00Z\n' >> "$cl_l"
+seal_fixture "$D/.bionic/docs/plans/e/w.plan.md" "$cl_l"; rn_tick
+expect_eq "CL-4j the put answered at one step is raised at the next, in the same words" "p step2" \
+  "$(cl_word) $(awk -F'\t' '$1 == "STUCK" { print substr($4, 1, 5) }' "$D/.bionic/tmp/watch-$SID.owed")"
+cl_at_step 1 bare >/dev/null; rm -f "$D/.bionic/tmp/roster-$SID.state"; cl_walk p >/dev/null
+expect_eq "CL-4k a session that has dispatched no agent is told of the stall too" "p|1" \
+  "$(cl_word)|$(cl_said '^poker: QUIET — engaged, nothing dispatched')"
 . "$(dirname "$0")/lib/fixture-run.sh"
 D=$(s8_project); CL_P="$(fixture_run "$D" 40 3600 7)"; bound_marker "$D" "$SID" "$CL_P"; CL_L="$(run_log "$CL_P")"; cl_n="$(awk 'END { print NR }' "$CL_L")"
 fire "$D"

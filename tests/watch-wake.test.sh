@@ -186,8 +186,25 @@ BIONIC_WATCH_KEYS=1 wp_pass "$RSK"
 expect_eq "W-STUCK the pass over a run nothing but the person can move wakes" "$WP_WAKE" "$WP_RC"
 expect_regex "W-STUCK.a …its line names the regression and the review left uncovered, and the act" \
   '^bionic watch: STUCK regression structure - only you can move it: run the regression' "$(sed -n 1p <<< "$WP_OUT")"
-expect_eq "W-STUCK.b …keyed on the head and that list alone: the reviews read at the head are not in it" \
-  "STUCK:regression,structure@${WK_SH:0:12}" "$(sed -n 2p <<< "$WP_OUT")"
+expect_regex "W-STUCK.b …keyed on that list alone: the reviews read at the head are not in it" \
+  '^STUCK:regression,structure@[0-9]+-[0-9]+$' "$(sed -n 2p <<< "$WP_OUT")"
+expect_eq "W-STUCK.c …and on the head and the act" "${WK_SH:0:12}:run the regression (the whole run), dispatch the reviews (structure)" \
+  "$(awk -F'\t' '$1 == "STUCK" { print $4 }' "$RSK/.bionic/tmp/watch-$SID.owed")"
+# Under one head a failing read moves the act: it is printed once, and an answer to the act before does not cover it.
+wk_said() {  # <repo> -> the tick's account of the stall: its act, `held` answered, `=` unchanged
+  poke "$1" tick
+  printf '%s\n' "$OUT" | sed -n -e 's/^poker: STUCK at .*dispatch the reviews.*/dispatch/p' -e 's/^poker: ANSWERED STUCK .*/held/p' \
+    -e 's/^poker: STUCK at .*put its waiver to the person.*/waiver/p' -e 's/^poker: unchanged since .*/=/p' | tr -d '\n'
+}
+wk_fail() {  # <repo> -> a failing whole read of the structure at its head
+  sp_fact "$(ls "$1"/.bionic/docs/plans/*/*.plan.md)" "$(bash -c '. "$1/proof.sh" && proof_line review "$2" 2026-10-04T13:00:00Z record/wave-01-fixture/s2.md structure w-read fail whole' \
+    _ "$WP_LIB" "$(git -C "$1" rev-parse HEAD)")"
+}
+poke "$RSK" tick; wk_fail "$RSK"
+expect_eq "W-STUCK.d a moved act is printed once, then nothing moved is unchanged" "waiver =" "$(wk_said "$RSK") $(wk_said "$RSK")"
+RS2="$(wp_stuck_world wp-stuck-2)"; poke "$RS2" tick; poke "$RS2" answer STUCK regression structure --why seen
+wk_a="$(wk_said "$RS2")"; wk_fail "$RS2"
+expect_eq "W-STUCK.e the answered act stays down; the one it moves to is raised" "held waiver" "$wk_a $(wk_said "$RS2")"
 
 # P-KINDS: every kind the composer orders is an act, and composes one line naming it; a hold owes nothing. The kinds are read
 # from the composer's own order string, so a kind added to it is judged here.
