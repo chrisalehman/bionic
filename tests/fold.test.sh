@@ -928,7 +928,7 @@ leaves the machine|npm -d publ . test
 leaves the machine|npm --loglevel silent pub
 leaves the machine|npm --loglevel info pub
 leaves the machine|npm --loglevel info distT
-leaves the machine|npm --loglevel silent ""
+leaves the machine|npm --loglevel silent "" -x
 |npm -g add x
 |npm -D install st
 |npm install pub
