@@ -155,7 +155,7 @@ wall_protect_main() {  # <event> -> 0 nothing · 2 block
 # Engagement: an unengaged session gets nothing, asked once in hooks/bash-walls.sh. A missing library still
 # refuses a push in any session.
 
-# A segment is a push only when git is argv[0] and push is the subcommand; git_argv_expand adds the segments
+# A segment is a push only when git is argv[0] and git_push_targets says so; git_argv_expand adds the segments
 # of sh -c and eval strings.
 local IS_PUSH=0 segment rest dest CURRENT_BRANCH _why _tree _EG_CWD _EG_CWD_SRC _EG_MOVING
 
@@ -164,17 +164,15 @@ _wall_expand "$COMMAND"
 
 while IFS= read -r segment; do
   [ -n "$segment" ] || continue
-  git_argv_parse "$segment" || continue
-  [ "$GIT_SUB" = "push" ] || continue
+  git_argv_parse "$segment" && git_push_targets || continue
   IS_PUSH=1
-  git_push_targets
 
   #   Each destination is asked of git_branch_protected, the one place main and master are named.
-  rest="$GIT_DESTS"
+  rest="$GIT_REFSPECS"
   while [ -n "$rest" ]; do
     dest="${rest%%"$GIT_ARGV_US"*}"
     if [ "$dest" = "$rest" ]; then rest=""; else rest="${rest#*"$GIT_ARGV_US"}"; fi
-    [ -n "$dest" ] || continue
+    dest="${dest#*:}"; dest="${dest#refs/heads/}"
     if git_branch_protected "$dest"; then
       fold_block exit2 push "main is a protected branch here" "push from your own terminal" \
         "A push to main is the user's own act, never Claude's. The destination this segment resolved to is \"$dest\"."
@@ -193,7 +191,7 @@ if [ "$IS_PUSH" -eq 0 ]; then
   return 0
 fi
 
-_eg_git_cwd push
+_eg_git_cwd "$GIT_PUSH_SUBS"
 _tree="${_EG_CWD:-${BIONIC_CWD:-$PWD}}"; _why=""
 if [ "$_EG_CWD_SRC" = moving ] || [ ! -d "$_tree" ]; then _why="where this push runs is unsure"
 else CURRENT_BRANCH=$(git -C "$_tree" symbolic-ref --short HEAD 2>/dev/null) && git_branch_protected "$CURRENT_BRANCH" \
@@ -301,7 +299,7 @@ _eg_path_fold() {
   _EG_FOLD="${_out:-/}"
 }
 
-# _eg_git_cwd <subcommand> -> _EG_CWD, _EG_CWD_SRC, _EG_MOVING: that subcommand's absolute git -C or env -C, else
+# _eg_git_cwd <subcommands> -> _EG_CWD, _EG_CWD_SRC, _EG_MOVING: the first of them's absolute git -C or env -C, else
 # cmd_place (place). moving names a segment the gate refuses; unread (no reader, no git) is never exempted.
 _EG_MOVING=""
 _eg_git_cwd() {
@@ -313,7 +311,7 @@ _eg_git_cwd() {
       while IFS= read -r _line; do
         [ -n "$_line" ] || continue
         git_argv_parse "$_line" || continue
-        [ "$GIT_SUB" = "$_sub" ] || continue
+        case " $_sub " in *" $GIT_SUB "*) ;; *) continue ;; esac
         _eg_git_globals "$_line" || break
         _gc="$_EG_GC"
         case "$_gc" in /*) _EG_CWD="$_gc"; _EG_CWD_SRC="-C"; return 0 ;; esac
@@ -2670,7 +2668,7 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   [ -n "$COMMAND" ] && bionic_need acts.sh acts_ask && acts_screen "$COMMAND" || return 0
   _wall_expand "$COMMAND"
   local ACTS_CWD="" by _EG_CWD _EG_CWD_SRC _EG_MOVING
-  case "$_WALL_EXPANDED" in *push*) _eg_git_cwd push; ACTS_CWD="$_EG_CWD" ;; esac
+  case "$_WALL_EXPANDED" in *push*|*send-pack*) _eg_git_cwd "$GIT_PUSH_SUBS"; ACTS_CWD="$_EG_CWD" ;; esac
   acts_ask "$COMMAND" "$_WALL_EXPANDED" || [ -n "$ACTS_UNKNOWN$ACTS_LEAD$ACTS_UNREAD$ACTS_PERMIT" ] || return 0
   if [ -n "$ACTS_UNKNOWN" ]; then
     fold_block exit2 unknown-verb "${ACTS_UNKNOWN#* } is no command of ${ACTS_UNKNOWN%% *}; it did not run" "call it bare to list verbs" ""
