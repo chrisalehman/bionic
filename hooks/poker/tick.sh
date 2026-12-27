@@ -953,7 +953,7 @@ tick_stuck_report() {
   [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
   tick_line_entries "$SCHED_PLAN"; [ -z "${TICK_CARRIERS:-}" ] || return 0
   # Before the plan is approved the run waits on the step's facts: nothing is asked of the person, and the act is the
-  # put, or first the fault that would refuse it. The fault is folded uncut, since a fault may name its act last.
+  # put, or first the fault that would refuse it, folded uncut since a fault may name its act last.
   if tick_ask reader_q_approved step3; [ $? = 1 ]; then
     tick_step_written "$SCHED_PLAN" || return 0
     run="put the step's facts to the person"
@@ -1145,8 +1145,9 @@ tick_watch_facts() {  # <file>
       [ -z "${TICK_DECIDED:-}" ] || tick_slow_lines
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # Nothing changed since this session's last print but a landing or its note, each told once.
-        /usr/bin/grep -E '^poker: (LANDED|NOTE) ' "$TICK_BUF" 2>/dev/null
+        # Nothing changed since this session's last print but a landing or its note, each told once. A step's alert
+        # prints too: said after the digest is taken, its act may have moved.
+        /usr/bin/grep -E '^poker: (LANDED|NOTE|STUCK —) ' "$TICK_BUF" 2>/dev/null
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # The landing line prints above the buffer; it never makes a tick changed.
@@ -1243,8 +1244,8 @@ tick_watch_facts() {  # <file>
             $2 == "BREAK" { print $2, $3, $6, $7 }
             $2 == "BUSY" { print $2, $3 }
             $2 == "NOT-LANDED" { print }
-            # A failed review or a step keeps its subject while its next act moves, so the act is hashed with it.
-            $2 == "STUCK" && /next act is yours|nothing is asked of/ { print }
+            # A failed review keeps its subject while its next act moves, so the act is hashed with it.
+            $2 == "STUCK" && index($0, " and its next act is yours, not the person") > 0 { print }
             $2 == "UNMET" { print $2, $3, $9 }
             $2 == "WAITING" { print $2, $3, $7 }
             # An open check is told once: a new one, or one settled, moves the hash.

@@ -1294,7 +1294,7 @@ cat >/dev/null; echo asked >> "$CL_ASKED"
 printf '{"type":"result","result":"{\\"ok\\": %s, \\"reason\\": \\"%s\\"}","total_cost_usd":0}\n' "${CL_OK:-true}" "${CL_REASON:-r}"
 STUB
 chmod +x "$CL_MODEL/claude"
-cl_put() {  # <step> <ok> -> CL_OUT, what the put of $D's run answers, `+model` when it asked one; CL_RAW, all of it
+cl_put() {  # <step> <ok> -> CL_OUT, what the put of $D's run answers, `+model` when it asked one
   local v="step$1"; [ "$1" != 3 ] || v=plan
   rm -f "$D/asked"
   CL_OUT="$(cd "$D" && env HOME="$RN_HOME" PATH="$CL_MODEL:$D/stub:$PATH" CL_ASKED="$D/asked" CL_OK="$2" CLAUDE_CODE_SESSION_ID="$SID" bash "$RN_POKER" put "$v" 2>&1)"
@@ -1342,7 +1342,7 @@ expect_eq "CL-4c at the design: refused, whole and never checked, approved, chan
 expect_eq "CL-4d at the plan: refused, whole, approved, and no task yet, which the put takes and the alert waits out" \
   "1 refused|1 asked|0 settled|0 asked" \
   "$(cl_at_step 3 bare)|$(cl_at_step 3 pass)|$(cl_at_step 3 pass approved)|$(cl_at_step 3 empty)"
-cl_named() {  # <cl_at_step's arguments> -> CL_ACT, each alert's act; CL_FAULTS, what the put's refusal prints
+cl_named() {  # <cl_at_step's arguments> -> CL_ACT, the alert's act; CL_FAULTS, the put's
   cl_at_step "$@" >/dev/null
   CL_ACT="$(printf '%s\n' "$RN_OUT" | sed -n 's/^poker: STUCK — .*of the person: //p')"
   CL_FAULTS="$(printf '%s\n' "$CL_RAW" | sed -n 's/^  //p')"
@@ -1358,12 +1358,13 @@ for cl_s in 0 1 2 3; do
   expect_eq "CL-4f …which the alert names to clear, and no put" "$(cl_fix)" "$CL_ACT"
   [ "$cl_s" != 0 ] || expect_contains "CL-4f …the first alone, where the put prints two" $'\n' "$CL_FAULTS"
 done
-# A model's reason has no bound, and the objection's fault names its act after it.
+# A model's reason is unbounded; its fault names the act last.
 cl_long="$(printf 'it already does this job, %.0s' {1..20})"; cl_long="${cl_long%, }"
 CL_REASON="$cl_long" cl_named 2 pass objected
 expect_contains "CL-4g a long objection: the alert names it whole, to the act after the reason" "$cl_long). Change the design, or keep it:" "$CL_ACT"
 cl_named 1 bare; plan_fixture_requirements "$D/.bionic/docs/specs/e/w.requirements.md"; rn_tick
-expect_contains "CL-4h a fault cleared: the next tick prints the new act" "person: put the step" "$RN_OUT"
+cl_2="$(cl_said 'person: put the step')"; cl_named 1 pass approved; rn_tick
+expect_eq "CL-4h an unchanged tick says a stall's new act; with none, two lines" "1|2" "$cl_2|$(printf '%s\n' "$RN_OUT" | /usr/bin/grep -c .)"
 . "$(dirname "$0")/lib/fixture-run.sh"
 D=$(s8_project); CL_P="$(fixture_run "$D" 40 3600 7)"; bound_marker "$D" "$SID" "$CL_P"; CL_L="$(run_log "$CL_P")"; cl_n="$(awk 'END { print NR }' "$CL_L")"
 fire "$D"
