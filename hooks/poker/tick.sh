@@ -1299,7 +1299,8 @@ tick_watch_facts() {  # <file>
       if [ "$TICK_DECISION" = QUIET ] && [ -z "$TICK_GATE_NEW" ] && tick_waits_only_on_person; then
         TICK_DECISION=ON-YOU; tick_on_you_ask
       fi
-      tick_stuck_report
+      # A session with no roster has dispatched nothing yet: it is told of no stall, and pays for reading none.
+      [ ! -e "$ROSTER_FILE" ] || tick_stuck_report
       # A gate request raises NOTIFY in tick_conclude.
       tick_conclude "$TICK_DECISION"
       TICK_DECISION="$TICK_DECIDED"

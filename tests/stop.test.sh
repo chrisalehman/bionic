@@ -1260,7 +1260,7 @@ section "CHAT-LINES: the advice at a turn's end is gone from the chat and the ne
 # fails-when: a turn end prints its advice again (CL-1, CL-2), or the session's next tick does not say it, says it twice, or a
 # watcher's pass takes it first (CL-1a, CL-2a); the busy machine's act orders the person told what runs (CL-3); the alert that
 # nothing is asked is raised with the step's document unwritten, or never (CL-4), or over a settled step (CL-4a to CL-4d),
-# or names another act than the put's answer asks (CL-4e to CL-4g), or an answer or the digest holds a moved one (CL-4h to 4k); a turn end on a long run prints, or ends before its
+# or names another act than the put's answer asks (CL-4e to CL-4g), or an answer or the digest holds a moved one (CL-4h to 4j); a turn end on a long run prints, or ends before its
 # stop event (CL-5).
 cl_said() { printf '%s\n' "$RN_OUT" "$(cat "$D/tick.err")" | /usr/bin/grep -c -e "$1" || true; }
 cl_plan=.bionic/docs/plans/wave-01.plan.md
@@ -1379,8 +1379,6 @@ cl_at_step 1 bare >/dev/null
 expect_eq "CL-4i a moved act is printed once; nothing moved is unchanged" "= b = p =" "$(cl_walk 'a b b p p')"
 expect_eq "CL-4j a wake is keyed on the step and the act" "step1:put the step's facts to the person" \
   "$(awk -F'\t' '$1 == "STUCK" { print $4 }' "$D/.bionic/tmp/watch-$SID.owed")"
-cl_at_step 1 bare >/dev/null; rm "$D/.bionic/tmp/roster-$SID.state"
-expect_eq "CL-4k a session with no roster is told of a stall too" p "$(cl_walk p)"
 . "$(dirname "$0")/lib/fixture-run.sh"
 D=$(s8_project); CL_P="$(fixture_run "$D" 40 3600 7)"; bound_marker "$D" "$SID" "$CL_P"; CL_L="$(run_log "$CL_P")"; cl_n="$(awk 'END { print NR }' "$CL_L")"
 fire "$D"
