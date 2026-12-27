@@ -492,27 +492,31 @@ echo q > "$RNB/.bionic/docs/record/q.md"; printf 'turn-end/v1|at=%s|session=%s|n
 wp_pass "$RNB"
 expect_regex "NA4 that agent ended, its reading unregistered: it wakes" "^$WP_WAKE[|]bionic watch: BUSY rev-b - ended, holds the due whole run" "$WP_RC|$WP_OUT"
 export BIONIC_PROBE_BUSY_CORES=1.0; POKE_BOUND="$NB_BOUND"
-# fails-when: a late agent that writes in its tree or its logs wakes (NA5), is not printed (NA5.a), or another task's log
-# reads as its own (NA5.b); a told act leads or rides a later wake (NA6); a row whose plan change is asked wakes (NA7), or
-# is not printed as waiting (NA7.a); an offer the start would refuse by the pass's end wakes (NA8).
+# fails-when: a late agent whose transcript moved inside the limit wakes, with no task row or its transcript under an
+# earlier session (NA5), or is not printed (NA5.a); a fresh file in its tree, or another agent's transcript, keeps quiet
+# one whose own is older, the ceiling unset (NA5.b); a ceiling that is no number ends the pass (NA5.c); a told act leads or
+# rides a later wake (NA6); a row whose plan change is asked wakes (NA7), or is not printed as waiting (NA7.a); an offer
+# the start would refuse by the pass's end wakes (NA8).
 NL_H="$SP_TASKS_HEADER"; SP_TASKS_HEADER="$(printf '%s' "$NL_H" | sed '1s/$/ worktree |/; 2s/$/---|/')"$'\n'
 RNL="$(make_repo na-late)"; new_roster "$RNL"; bound_ago "$RNL"
 wave_plan_at "$RNL" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
-  "| T1 | 4 | build | w | implementor | — | 60 | REQ-x | a.sh | active | T1 |" \
-  "| T2 | 4 | build | v | implementor | — | 60 | REQ-x | b.sh | active | — |" > /dev/null; SP_TASKS_HEADER="$NL_H"
-NL_L="$RNL/.bionic/docs/record/wave-01-fixture/logs"; mkdir -p "$NL_L" "$RNL/.worktrees/T1/lib"
-for wk in 1 2; do add_row "$RNL" name="l$wk" row="T$wk" agent_id="al$wk" deliverable="$RNL/absent-$wk.md" duration="1 hour" \
-  launched_at="$(iso_ago 10800)" cadence="5 minutes"; done
-plant_answer "$WP_TR" fresh "l1:running" "l2:running"
-echo x > "$RNL/.worktrees/T1/lib/a.sh"; echo x > "$NL_L/T2-red.log"
-expect_eq "NA5 past their time, one writing in its tree, one in its log: quiet, on the list" "$WP_QUIET||OVERDUE l1 OVERDUE l2" \
+  "| T1 | 4 | build | w | implementor | — | 60 | REQ-x | a.sh | active | T1 |" > /dev/null; SP_TASKS_HEADER="$NL_H"
+nl_row() { add_row "$RNL" name="l$1" agent_id="al$1" deliverable="$RNL/absent.md" duration="1 hour" launched_at="$(iso_ago 10800)" "${@:2}"; }
+nl_row 1 row=T1; nl_row 2; plant_answer "$WP_TR" fresh "l1:running" "l2:running"
+NL_1="${WP_TR%.jsonl}/subagents/agent-al1.jsonl"; NL_2="${WP_TR%/*}/earlier/subagents/agent-al2.jsonl"
+mkdir -p "${NL_1%/*}" "${NL_2%/*}" "$RNL/.worktrees/T1"; touch "$NL_1" "$NL_2"; backdate "$NL_1" 1900
+NL_C="${BASH_MAX_TIMEOUT_MS:-}"; export BASH_MAX_TIMEOUT_MS=1800000
+expect_eq "NA5 past their time, one long in a command, one with no task row: quiet, on the list" "$WP_QUIET||OVERDUE l1 OVERDUE l2" \
   "$(na "$RNL" OVERDUE | paste -sd' ' -)"
 poke "$RNL" tick
-expect_regex "NA5.a …the next tick prints each, and what it wrote" 'OVERDUE [^:]*: l1: [^ ]* .*T1/lib/a.sh.*OVERDUE [^:]*: l2: .*T2-red.log' "$(tr '\n' ' ' <<< "$OUT")"
-backdate "$RNL/.worktrees/T1/lib/a.sh" 9000; backdate "$NL_L/T2-red.log" 9000; echo x > "$NL_L/T22-red.log"; echo x > "$RNL/main.sh"
-wp_pass "$RNL"
-expect_regex "NA5.b …both silent past their cadence, only another task's log and the main tree written: it wakes" \
+expect_regex "NA5.a …the next tick prints each as at work" 'OVERDUE [^:]*: l1: its transcript moved 3[1-4]m .*OVERDUE [^:]*: l2: its transcript moved ' "$(tr '\n' ' ' <<< "$OUT")"
+unset BASH_MAX_TIMEOUT_MS; backdate "$NL_1" 1000; backdate "$NL_2" 1000
+echo x > "$RNL/.worktrees/T1/leftover"; touch "${NL_1%.jsonl}1.jsonl"; wp_pass "$RNL"
+expect_regex "NA5.b …both transcripts older than the stock ceiling and an interval, a tree freshly written: it wakes" \
   "^$WP_WAKE[|]bionic watch: NOTIFY l1 l2 - past its duration" "$WP_RC|$WP_OUT"
+BASH_MAX_TIMEOUT_MS=30m wp_pass "$RNL"
+expect_regex "NA5.c …a ceiling that is no number reads as the stock one" "^$WP_WAKE[|]bionic watch: NOTIFY l1 l2 - " "$WP_RC|$WP_OUT"
+[ -z "$NL_C" ] || export BASH_MAX_TIMEOUT_MS="$NL_C"
 RNT="$(make_repo na-told)"; new_roster "$RNT"; bound_ago "$RNT"; wh_fast "$RNT"
 nt_plan() { sp_plan_at_step "$RNT" 4 "| T1 | 4 | build | w | implementor | — | 15m | REQ-x | a.sh | active |" "$@" > /dev/null; poke_bind "$RNT"; }
 nt_late() { add_row "$RNT" name="$1" agent_id="a$1" deliverable="$RNT/absent.md" duration="1 hour" launched_at="$(iso_ago 10800)"; }
