@@ -768,8 +768,8 @@ _grant_reserved_segment() {
   git_argv_split_off
 
   shopt -s nocasematch
+  ! _grant_in "$sub" "$GIT_PUSH_SUBS" || _GRANT_CAT=leaves-the-machine
   case "$sub" in
-    push) _GRANT_CAT=leaves-the-machine ;;
     subtree) case "$GIT_ARGV_US$GIT_ARGS$GIT_ARGV_US" in *"${GIT_ARGV_US}push$GIT_ARGV_US"*) _GRANT_CAT=leaves-the-machine ;; esac ;;
   esac
   if [ -z "$_GRANT_CAT" ]; then
@@ -817,7 +817,7 @@ _grant_reserved_segment() {
 }
 
 # The screen: a text holding none of the table's words, unquoted, is answered unread.
-_GRANT_SCREEN_RE='push|'"$_GRANT_CRED_SCREEN"'|-[A-Za-z]*mtwine|(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
+_GRANT_SCREEN_RE="${GIT_PUSH_SUBS// /|}|$_GRANT_CRED_SCREEN|-[A-Za-z]*mtwine|(^|[^[:alnum:]_.-])(${GIT_ARGV_HOSTS// /|})([^[:alnum:]_.-]|\$)"
 
 # grant_reserved restores the caller's nocasematch on every return.
 grant_reserved() {

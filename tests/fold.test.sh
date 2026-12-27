@@ -549,14 +549,16 @@ done
 
 section "PUSH-WORDS: the push wall and the screen read one push the same, however it is spelled"
 # fails-when: git-argv.sh git_push_targets takes an option's value for an option, or misses a shortened or joined one, a
-# dry run taken back, a push by another command or a pattern of branches; or either caller reads the words itself.
-git init -q -b main "$AK_HOME/m"
+# dry run taken back, a push by another command or a pattern of branches; or either caller reads the words itself; or a
+# push whose destination a setting, an earlier command, a variable or an unclear option decides runs with no screen.
+git init -q -b main "$AK_HOME/m"; git init -q -b develop "$AK_HOME/d"
 pw_both() (  # commands on stdin -> `<the wall's refusal>|<the screen's row>|<command>` each
   cd "$AK_R"; for f in loader git-argv fold walls acts; do . "$LIB/$f.sh"; done
-  bionic_jq() { [ "$1" != .cwd ] || echo "$AK_R"; }; fold_block() { F="$3"; }; acts_fold_ask() { :; }
+  bionic_jq() { case "$1" in .cwd) echo "$AK_R" ;; .agent_id) echo "$A" ;; esac; }; fold_block() { F="$3"; }; acts_fold_ask() { :; }
   BIONIC_LIB="$LIB"; BIONIC_ROOT="$AK_R"; BIONIC_BOUND_PLAN="$AK_P"
   while IFS= read -r COMMAND; do
-    F=""; wall_protect_main x; W="$F"; wall_ask x; echo "$W|${BIONIC_WALL_ASKS%%$'\t'*}|$COMMAND"
+    F=""; A=""; wall_protect_main x; W="$F"; wall_ask x; echo "$W|${BIONIC_WALL_ASKS%%$'\t'*}|$COMMAND"
+    [ -z "$BIONIC_WALL_ASKS" ] || { F=""; A=a5k; wall_ask x; [ -n "$F" ] || echo "an agent ran $COMMAND"; }
   done 2>/dev/null
 )
 require_helpers pw_both
@@ -564,15 +566,49 @@ while IFS='|' read -r pw_w pw_s pw_c; do
   pw_c="git ${pw_c//; /$'\n'git }"; pw_c="${pw_c//@M/$AK_HOME/m}"
   expect_eq "pw: ${pw_w:-no refusal}, ${pw_s:-no question}" "$(while IFS= read -r c; do echo "$pw_w|$pw_s|$c"; done <<< "$pw_c")" "$(pw_both <<< "$pw_c")"
 done <<'PWROWS'
-this is a force push|rewrites or deletes|push -f origin wave/fx; push -uf origin wave/fx; push origin +wave/fx; push --force-w origin wave/fx; push origin tag -f v1; push -n --no-dry-run --force origin wave/fx; send-pack --force origin develop; http-push --force u wave/fx
-main is a protected branch here|pushes to the integration branch|push origin main; push --all origin; push --br origin; push origin refs/heads/*:refs/heads/*; push origin refs/heads/mai*; push origin refs/heads/mas*; push origin :; push -o -n origin main; push --dry-run --no-dry-run origin main; push --recurse-submodules check origin heads/main; send-pack origin main; send-pack origin; send-pack --stdin origin; http-push u main
+this is a force push|rewrites or deletes|push -f origin wave/fx; push -uf origin wave/fx; push origin +wave/fx; push --force-w origin wave/fx; push --force-i origin wave/fx; push origin tag -f v1; push -n --no-dry-run --force origin wave/fx; send-pack --force origin develop; http-push --force u wave/fx
+main is a protected branch here|pushes to the integration branch|push origin main; push --al origin; push --b origin; send-pack --std origin; push origin refs/heads/*:refs/heads/*; push origin refs/heads/mai*; push origin refs/heads/mas*; push origin :; push -o -n origin main; push --dry-run --no-dry-run origin main; push --recurse-submodules check origin heads/main; send-pack origin main; send-pack origin; send-pack --stdin origin; http-push u main
 main is a protected branch here|rewrites or deletes|push origin :main; push --mirror origin; push --prune origin refs/heads/*; push -qd origin main; http-push -D u main
 this push runs on a protected branch||-C @M push -n origin wave/fx; -C @M send-pack -n origin wave/fx
 |pushes to the integration branch|push origin develop; push --dry-run --no-dry-run origin develop; push -n --no-dr origin develop; push -o -n origin develop; push origin develop -o -n; push -uon origin develop; push --rece --dry-run origin develop; send-pack origin develop
-|pushes a tag|push origin tag v1; push origin tag main; push origin tags/v1; push --push-option --dry-run origin v1; push --dry-run --no-dry-run origin v1; push --follow origin
-|rewrites or deletes|push origin --delete old; push origin :old; push --dry-run --no-dry-run --del origin old; push --prune origin; http-push -d u old
+|pushes a tag|push origin tag v1; push origin tag main; push origin tags/v1; push --push-option --dry-run origin v1; push --dry-run --no-dry-run origin v1; push --fol origin; push --ta origin
+|rewrites or deletes|push origin --delete old; push origin :old; push --dry-run --no-dry-run --de origin old; push --pru origin; http-push -d u old
 |leaves the machine|push origin nosuch; push ssh://h/main nosuch; send-pack h:main nosuch
-||push origin wave/fx; push -u origin HEAD; push; push -odf origin wave/fx; push --push-o --force origin wave/fx; push --no-force origin wave/fx; push -nv origin develop; send-pack --dry origin develop
+||push origin wave/fx; push -u origin HEAD; push; push -odf origin wave/fx; push --pu --force origin wave/fx; push --e --force origin wave/fx; push --rece --force origin wave/fx; push --rep --force origin wave/fx; send-pack --rem --force origin wave/fx; push --no-force origin wave/fx; push -nv origin develop; send-pack --dr origin develop
+main is a protected branch here|rewrites or deletes|push --m origin
+|leaves the machine|-c remote.origin.push=wave/fx:develop push; -c push.default=matching push origin; -c PUSH.Default=upstream push origin wave/fx; -c remote.origin.mirror=true push origin; -c push.followTags=1 push; --config-env=push.default=V push
+|leaves the machine|push --f origin wave/fx; push --no-d origin wave/fx; push --zz origin wave/fx; push -z origin wave/fx; push -n $R wave/fx; push --recurse-submodules=on-demand origin wave/fx
+||-c push.default=current push; -c a.b=x push; push -h; push --help; push --no-verify --at --recu check origin wave/fx; push -4 --po --se origin wave/fx
+PWROWS
+while IFS='|' read -r pw_s pw_c; do
+  pw_c="${pw_c//@D/$AK_HOME/d}"; expect_eq "pw2: ${pw_s:-no question}: $pw_c" "|$pw_s|$pw_c" "$(pw_both <<< "$pw_c")"
+done <<'PWROWS'
+leaves the machine|git config remote.origin.push wave/fx:develop && git push
+leaves the machine|git config push.default matching; git push origin wave/fx
+leaves the machine|git remote add --mirror=push h u; git push h
+leaves the machine|echo '[push]default=matching' >> .git/config; git push
+leaves the machine|GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=push.default GIT_CONFIG_VALUE_0=matching git push
+leaves the machine|git checkout develop && git push
+leaves the machine|git branch -m develop; git push origin HEAD
+leaves the machine|echo develop | xargs git push origin
+leaves the machine|git -C "$W" push
+pushes to the integration branch|W=@D; git -C $W push
+pushes to the integration branch|git push origin wave/fx; git -C @D push
+leaves the machine|git push origin wave/fx; cd @D && git push
+|git config --get push.default; git remote -v; git push
+|git add . && git commit -m x && git push
+|git checkout wave/fx; git push origin wave/fx
+PWROWS
+while IFS='|' read -r pw_s pw_k pw_v; do
+  git -C "$AK_R" config "$pw_k" "$pw_v"; pw_c="$(pw_both <<< $'git push\ngit push origin wave/fx\ngit push -n')"; git -C "$AK_R" config --unset "$pw_k"
+  expect_eq "pw3: with $pw_k=$pw_v in the configuration: ${pw_s:-no question}, a dry run none" "|$pw_s|git push
+|$pw_s|git push origin wave/fx
+||git push -n" "$pw_c"
+done <<'PWROWS'
+leaves the machine|push.default|matching
+leaves the machine|remote.origin.push|wave/fx:develop
+leaves the machine|remote.origin.mirror|true
+|push.default|simple
 PWROWS
 
 section "YES-COMMIT: a merge names the commit it merges, and a yes covers that commit alone"
@@ -942,6 +978,8 @@ leaves the machine|npm --loglevel silent
 |pipx run ruff==1 check
 |npx -c 'cat $F | grep npm'
 publishes|caffeinate 'echo 1>f; npm publish'
+publishes|npx --registry https://r npm publish
+publishes|uv run --with npm twine upload d
 REGROWS
 
 rm -rf "$AK_HOME" "$AK_R"

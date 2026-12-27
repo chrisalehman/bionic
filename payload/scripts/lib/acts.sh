@@ -401,15 +401,22 @@ _acts_placed() {
   return 2
 }
 
-_acts_ref() { git -C "${ACTS_CWD:-${BIONIC_CWD:-.}}" "$@" 2>/dev/null; }
+_acts_ref() {  # git <words>, under the push's own options
+  git_argv_split_on
+  # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
+  set -- ${GIT_OPTS//$GIT_ARGV_US~\//$GIT_ARGV_US${HOME-}/} "$@"
+  git_argv_split_off
+  git -C "${ACTS_CWD:-${BIONIC_CWD:-.}}" "$@" 2>/dev/null
+}
 _acts_branch() { [ -n "$ACTS_BRANCH" ] || ACTS_BRANCH="$(_acts_ref symbolic-ref --short -q HEAD)"; }
 
 # _acts_push: of the push git_push_targets read, _ACTS_NAME, its gravest row, and _ACTS_OBJECT; a name git does not know
-# may be a tag.
+# may be a tag. Unasked: only named working branches that no setting can move.
 _acts_push() {
   local r s d refs="" into="" del="" main="" tag="" other=""
+  _ACTS_PUSHED=1
   bionic_need run.sh plan_read_header && bionic_need plan.sh plan_integration_branch && into="$(plan_integration_branch "${BIONIC_BOUND_PLAN:-${BIONIC_RUN_PLAN:-}}")"
-  _acts_branch
+  ACTS_BRANCH=""; [ -n "$_ACTS_MOVED" ] || _acts_branch
   [ "$GIT_FORCE$GIT_DELETE" = 00 ] || del=1
   [ "$GIT_TAGS" = 0 ] || tag=1
   git_argv_split_on
@@ -430,16 +437,28 @@ _acts_push() {
     fi
   done
   refs="${refs#, }"; [ -n "$GIT_REFSPECS" ] || refs="the current branch${ACTS_BRANCH:+, $ACTS_BRANCH,}"
+  [ -n "$del$main$tag$other" ] || ! _acts_sent || { other=1; refs="${refs%,}, $GIT_PUSH_UNNAMED"; }
   _ACTS_OBJECT="${refs:0:300} to ${GIT_REMOTE:-its upstream}"
   for _ACTS_NAME in "${del:+rewrites or deletes}" "${main:+pushes to the integration branch}" "${tag:+pushes a tag}" \
     "${other:+leaves the machine}" "git push"; do [ -z "$_ACTS_NAME" ] || break; done
+}
+
+# _acts_sent -> 0 when a setting the command may write, or one git holds, can move the push, or git cannot say. The two
+# values taken out keep a branch to its name.
+_acts_sent() {
+  local s re='GIT_(CONFIG|DIR)|HOME=|git/?config'
+  ! [[ $_ACTS_CMD =~ $re ]] || return 0
+  s="$(_acts_ref config --get-regexp '^(push\.(default|followtags|recursesubmodules)|submodule\.recurse|remote\..*\.(push|mirror))$')"
+  [ $? -lt 2 ] || return 0
+  s="${s//push.default simple/}"; s="${s//push.default current/}"
+  [ -n "${s//[[:space:]]/}" ]
 }
 
 # _acts_git <segment-line>: a push that asks, 0; any other push or tag, 2; 1 else.
 _acts_git() {
   local a
   _ACTS_NAME=""; _ACTS_OBJECT=""
-  git_argv_parse "$1" || return 1
+  git_argv_parse "$1" || { case "$_ACTS_PUSHED$1" in 1cd*|1pushd*|1popd*) ACTS_CWD=/dev/null ;; esac; return 1; }
   if git_push_targets; then
     [ "$GIT_DRY" = 0 ] || return 2
     _acts_push
@@ -455,7 +474,14 @@ _acts_git() {
       esac
     done
     _ACTS_NAME="git tag"
-  else return 1
+  else
+    # A later push's branch, or settings, may be moved: with no place to ask git in, none is known.
+    case "$GIT_SUB $GIT_ARGS" in
+      config\ --get*|config\ get*|config\ user.*|remote\ |remote\ -v*) ;;
+      config*|remote*) ACTS_CWD=/dev/null ;;
+      *) case "$ACTS_GIT_DATA fetch pull merge stash reset rev-parse ls-remote restore rm worktree " in *" $GIT_SUB "*) ;; *) _ACTS_MOVED=1 ;; esac ;;
+    esac
+    return 1
   fi
   _acts_placed
 }
@@ -743,7 +769,7 @@ _acts_text() {
 _ACTS_CMD=""
 acts_ask() {
   local line segs="${2-}" say="" have=" "
-  ACTS_ASKS=""; ACTS_SAY=""; ACTS_BAD=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_BRANCH=""; _ACTS_SET=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
+  ACTS_ASKS=""; ACTS_SAY=""; ACTS_BAD=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_BRANCH=""; _ACTS_MOVED=""; _ACTS_PUSHED=""; _ACTS_SET=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do
