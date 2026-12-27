@@ -120,7 +120,7 @@ for _n in "$kill_after" "$max_wait"; do
   esac
 done
 cmd="$*"
-[ -z "$agent" ] || export BIONIC_GATE_AGENT="${agent//[!A-Za-z0-9._+-]/_}"
+[ -z "$agent" ] || { gate_name "" "$agent"; export BIONIC_GATE_AGENT="$GATE_NAME"; }
 
 stamp_file=""; stamp_head=""; stamp_dirty=""
 stamp_git=(git)
@@ -545,8 +545,9 @@ booked_run_line() {
     case "${run_log%.log}" in *-"$n"|*-"$n"-[0-9]*) card="card=$n"; break ;; esac; done
   [ -z "${BIONIC_GATE_RUN:-}" ] || read -r -a t <<< "$(gate_run_times "$BIONIC_GATE_RUN") ended=$(_res_now)"
   [ "${#t[@]}" -gt 1 ] || t=()
+  _line_clean "$agent"  # the run log names an agent as typed, as its dispatch line does
   line_run_event "$(line_log "$plan")" "log=${run_log#"$r"/}" "head=$stamp_head" "dirty=${stamp_dirty:-0}" "rc=$1" "sha256=$sha" \
-    "starter=$(booked_starter)" ${card:+"$card"} ${agent:+"agent=$BIONIC_GATE_AGENT"} ${t[@]+"${t[@]}"} 2>/dev/null
+    "starter=$(booked_starter)" ${card:+"$card"} ${agent:+"agent=$LINE_CLEAN"} ${t[@]+"${t[@]}"} 2>/dev/null
   return 0
 }
 

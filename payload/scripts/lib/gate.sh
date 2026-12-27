@@ -854,18 +854,24 @@ _gate_place() {  # once an ask: _GATE_COMMON, _GATE_GITDIR, _GATE_TREE, empty wh
   { IFS= read -r _GATE_GITDIR; IFS= read -r _GATE_TREE; } <<< "$out"
   return 0
 }
+# The store holds no name as typed: a byte outside this set is `_`, in every locale, so one is a single word in a list
+# or a line. Every writer and reader of a name asks here.
+gate_name() {  # <session id> <agent> -> GATE_NAME: `<session id>:<agent>`, the agent alone with no session
+  local LC_ALL=C
+  GATE_NAME="${1:+$1:}${2//[!A-Za-z0-9._+-]/_}"
+}
 _gate_who() {  # sets _GATE_AGENT: the name carried, else the tree's marker, else main
   _GATE_AGENT="${BIONIC_GATE_AGENT:-}"
   [ -n "$_GATE_AGENT" ] || _gate_marker
   [ -n "$_GATE_AGENT" ] || _GATE_AGENT=main
   return 0
 }
-_gate_marker() {  # the marker's name into _GATE_AGENT, spelt as booked.sh spells --agent
+_gate_marker() {  # the marker's name into _GATE_AGENT
   local m=""
   _gate_place
   [ -n "$_GATE_GITDIR" ] && [ "$_GATE_GITDIR" != "$_GATE_COMMON" ] && [ -f "$_GATE_GITDIR/bionic-agent" ] || return 0
   IFS= read -r m < "$_GATE_GITDIR/bionic-agent" || [ -n "$m" ] || return 0
-  _GATE_AGENT="${m//[!A-Za-z0-9._+-]/_}"
+  _GATE_AGENT="$m"
 }
 
 # gate_refusal <kind> <key> -> rc 75 and its line when this shell's last such ask was refused (THE ADMISSION
@@ -938,7 +944,8 @@ gate_build_open() {
 # a day, old marks swept at each put.
 _GATE_MARK_KEEP=86400
 gate_mark_put() {  # <agent> -> the nonce on stdout, rc 0 · 1 none written
-  local agent="${1//[!A-Za-z0-9._+-]/_}" sid="${CLAUDE_CODE_SESSION_ID:-}" d n now f at
+  gate_name "" "${1:-}"
+  local agent="$GATE_NAME" sid="${CLAUDE_CODE_SESSION_ID:-}" d n now f at
   [ -n "$agent" ] && [ -n "$sid" ] || return 1
   d="$(gate_dir)/marks"
   mkdir -p "$d" 2>/dev/null && [ -w "$d" ] && [ ! -L "$d" ] || return 1
@@ -962,7 +969,8 @@ gate_mark_held() {  # -> 0 when BIONIC_GATE_MARK names a mark of BIONIC_GATE_AGE
   while IFS='=' read -r k v; do
     case "$k" in agent) agent="$v" ;; sid) sid="$v" ;; at) at="$v" ;; esac
   done < "$f"
-  [ -n "$agent" ] && [ "$agent" = "${BIONIC_GATE_AGENT:-}" ] || return 1
+  gate_name "" "${BIONIC_GATE_AGENT:-}"
+  [ -n "$agent" ] && [ "$agent" = "$GATE_NAME" ] || return 1
   [ -n "$sid" ] && [ "$sid" = "${CLAUDE_CODE_SESSION_ID:-}" ] || return 1
   case "$at" in ''|*[!0-9]*) return 1 ;; esac
   [ $(( $(_res_now) - at )) -le "$_GATE_MARK_KEEP" ]
@@ -1083,7 +1091,7 @@ gate_ask() {
     if [ "$rc" -eq 75 ]; then printf '%s\n' "$_GATE_REFUSED_LINE" >&2; return 75; fi
   fi
   _GATE_PLACED=0; _gate_who
-  who="${CLAUDE_CODE_SESSION_ID:-none}:$_GATE_AGENT"
+  gate_name "${CLAUDE_CODE_SESSION_ID:-none}" "$_GATE_AGENT"; who="$GATE_NAME"
   if [ "$kind" = landing ] && [ -n "${BIONIC_GATE_LANDING:-}" ]; then
     if _gate_landing_ok "$BIONIC_GATE_LANDING"; then land="$BIONIC_GATE_LANDING"
     else echo "gate: BIONIC_GATE_LANDING='${BIONIC_GATE_LANDING:0:40}' is not a landing key; the request names none" >&2
@@ -1285,19 +1293,21 @@ gate_landed() {
   local f got
   _GD="$(gate_dir)"; f="$_GD/cost/landed"
   _gate_pass "$_GD"/requests/[0-9]*
-  got="$(printf '%s\n' "$_G_ROWS" | GATE_WHO="$2" awk -F'\037' '$3 == "work" && $4 == ENVIRON["GATE_WHO"] && $8 != "" && $10 + 0 > $8 + 0 {
+  gate_name "${2%%:*}" "${2#*:}"
+  got="$(printf '%s\n' "$_G_ROWS" | GATE_WHO="$GATE_NAME" awk -F'\037' '$3 == "work" && $4 == ENVIRON["GATE_WHO"] && $8 != "" && $10 + 0 > $8 + 0 {
       split($9, p, ":"); print $8 + 0, $10 + 0, p[2] }' | sort -n \
     | awk '{ c += $3 * ($2 - $1); if ($1 < e) $1 = e; if ($2 > $1) { s += $2 - $1; e = $2 } } END { if (c > 0) printf "%.2f %d", c / s, s }')"
   [ -n "$got" ] || return 0
-  { tail -n 99 "$f" 2>/dev/null; printf '%s %s %s %s\n' "$got" "$(_res_now)" "${2#*:}" "$(_gate_plan_key "$1")"; } 2>/dev/null > "$f.new" \
+  { tail -n 99 "$f" 2>/dev/null; printf '%s %s %s %s\n' "$got" "$(_res_now)" "${GATE_NAME#*:}" "$(_gate_plan_key "$1")"; } 2>/dev/null > "$f.new" \
     && mv "$f.new" "$f"
 } 2>/dev/null
 
 # gate_owed <plan> [<sid>:<agent>]... -> the writers' promises, less their admitted runs
 gate_owed() {
-  local plan="$1" row runs='' w=" ${*:2} "
+  local plan="$1" row runs='' w=' ' n
   shift
   [ "$#" -gt 0 ] || { printf 0; return 0; }
+  for n in "$@"; do gate_name "${n%%:*}" "${n#*:}"; w="$w$GATE_NAME "; done
   _GD="$(gate_dir)"
   _gate_pass "$_GD"/requests/[0-9]*
   while IFS= read -r row; do
@@ -1523,7 +1533,7 @@ gate_ask_here() {
   GATE_ASK_ID="$(gate_ask "$@")"
 }
 
-# gate_asked — names on stdin: prints each with an open request, rc 0 if any; no lock or change.
+# gate_asked — `gate_name`'s names on stdin: prints each with an open request, rc 0 if any; no lock or change.
 gate_asked() {
   local names row nm open='
 ' hit=1
