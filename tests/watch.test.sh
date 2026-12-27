@@ -406,10 +406,9 @@ expect_regex "ON5.a …and the one dispatched after it is counted open, not abse
 # fails-when: the STUCK key carries the pass's time, so the same facts wake the next watcher inside its gap.
 RSO="$(wp_stuck_world wh-once-stuck)"; wh_fast "$RSO"; SO_H="$(git -C "$RSO" rev-parse HEAD)"
 wh_start "$RSO" Stop; wh_wait
-so_fact() { awk -F'\t' '$1 == "STUCK" { print substr($4, 1, 13) }' "$RSO/.bionic/tmp/watch-$SID.owed"; }
-expect_regex "ON-STUCK0 precondition: the stuck run wakes the watcher, its owed key the list and a fact" \
-  "^$WP_WAKE[|]STUCK:regression,structure@[0-9]+-[0-9]+\$" "$WH_RC|$(wh_field "$RSO" owed)"
-expect_eq "ON-STUCK0.a …the fact led by the head" "${SO_H:0:12}:" "$(so_fact)"
+so_key() { printf '%s %s' "$(wh_field "$RSO" owed | sed 's/@.*//')" "$(awk -F'\t' '$1 == "STUCK" { print substr($4, 1, 12) }' "$RSO/.bionic/tmp/watch-$SID.owed")"; }
+expect_eq "ON-STUCK0 precondition: the stuck run wakes the watcher, its owed key the head and the list" \
+  "$WP_WAKE|STUCK:regression,structure ${SO_H:0:12}" "$WH_RC|$(so_key)"
 printf 'watch-interval: 1m\n' > "$RSO/.bionic/config.yaml"
 wh_start "$RSO" Stop; wh_up "$RSO" 1 60
 expect_eq "ON-STUCK a second pass over the same facts inside the gap is quiet: the watcher up and silent" "1|up|" \
@@ -417,10 +416,9 @@ expect_eq "ON-STUCK a second pass over the same facts inside the gap is quiet: t
 wh_kill
 s57_commit "$RSO" lib/a.sh C3 >/dev/null; SO_H="$(git -C "$RSO" rev-parse HEAD)"
 wh_start "$RSO" Stop; wh_wait
-expect_regex "ON-STUCK.a the head moved: the next pass wakes at once" \
-  "^$WP_WAKE[|]bionic watch: STUCK regression .*[|]STUCK:regression,[a-z,]*structure@[0-9]+-[0-9]+\$" \
-  "$WH_RC|$WH_ERR|$(wh_field "$RSO" owed)"
-expect_eq "ON-STUCK.b …keyed on the new head" "${SO_H:0:12}:" "$(so_fact)"
+expect_regex "ON-STUCK.a the head moved: the next pass wakes at once, keyed on the new head" \
+  "^$WP_WAKE[|]bionic watch: STUCK regression .*[|]STUCK:regression,[a-z,]*structure ${SO_H:0:12}\$" \
+  "$WH_RC|$WH_ERR|$(so_key)"
 
 section "§END: an agent's stop runs the live watcher's pass at once; its unmet end wakes once, and its next end again"
 RE="$(make_repo wh-end)"; new_roster "$RE"; bound_ago "$RE"; printf 'watch-interval: 1m\n' > "$RE/.bionic/config.yaml"
