@@ -360,13 +360,13 @@ figure: fix-to-ready-seconds · 2.12.0 1163 · now 330
 figure: typed words code characters · 2.12.0 34000 · now 0" "$(git -C "$P" show HEAD:CHANGELOG.md | /usr/bin/grep '^figure: ')"
 rc_run C
 expect_eq "(ef2) the check holds all seven" "figures-stated: $RC_V states 7 figures beside 2.12.0's" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^figures-stated: ')"
-# A first render: the task born as `start` writes it, no reason, and no release row ready since the newest landing.
+# A first render, the task born as `start` writes it: with no ready since its landing.
 CN_AT="$EF_AT"
 ef_first() { seal_fixture "$RC_PLAN" "$EF_LOG"; cn_entry s/x/x/; rc_run C; echo "$RC_RC|$(git -C "$P" show HEAD:CHANGELOG.md | LC_ALL=C sed -n 's/^figure: fix-to-ready.* now //p')"; }
 LC_ALL=C sed 's/|reason=own|/|/; /|ev=ready|/d' "$EF_LOG" > "$EF_LOG.n" && mv "$EF_LOG.n" "$EF_LOG"
-expect_eq "(ef6) with no ready yet the figure runs to the instant, and the check passes" "0|50400" "$(ef_first)"
+expect_eq "(ef6) no ready yet: counted to the instant, and passed" "0|50400" "$(ef_first)"
 printf 'run/v1|ev=%s|at=2026-12-06T%s\n' 'ready|row=T7' 11:30:00Z "published|row=T8|commit=$EF_AT|kind=queue" 12:00:00Z >> "$EF_LOG"
-expect_eq "(ef7) a ready before the newest landing is not its ready" "0|43200" "$(ef_first)"
+expect_eq "(ef7) an earlier ready is not that landing's" "0|43200" "$(ef_first)"
 # ef_edit <case> <awk program> <expected refusals, one a line> -> the entry so edited, committed, checked, the commit undone.
 ef_edit() {
   LC_ALL=C awk "$2" "$P/CHANGELOG.md" > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam "$1"; rc_run C

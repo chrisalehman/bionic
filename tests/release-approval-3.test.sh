@@ -335,7 +335,7 @@ expect_eq "RC-3 AC-25.1 the page prints the tasks landed, the criteria and the w
   "landed=2 tasks=3 criteria=2 waived=1|landed=2 tasks=3 criteria=2 waived=1" \
   "$(rc_card)|$(printf '%s\n' "$RC_ALL" | awk '{ for (i = 1; i <= NF; i++) { split($i, k, "="); v[k[1]] = k[2] } } END { printf "landed=%s tasks=%s criteria=%s waived=%s", v["landed"], v["tasks"], v["criteria"], v["waived"] }')"
 printf 'run/v1|ev=%s|at=2026-10-16T00:00:00Z\n' 'proof|ac=AC-1.1|evidence=record/generic-evidence.md' 'waiver|ac=AC-1.2|by=Pat|said=I waive AC-1.2' >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
-expect_eq "RC-4 a proof and a waiver given again after the instant leave its counts" "$RC_ALL" "$(rn_counts 2026-10-15T00:00:00Z)"
+expect_eq "RC-4 a proof and a waiver given again later count still" "$RC_ALL" "$(rn_counts 2026-10-15T00:00:00Z)"
 
 section "§DROPPED-COUNT: the count of dropped tasks is the count the reader calls dropped (AC-3.1)"
 # fails-when: the count keeps its own rule, so a task that landed and is named by a drop after it counts as dropped here.

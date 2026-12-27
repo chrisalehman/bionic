@@ -104,7 +104,8 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed 
 # `run: tasks=<n> landed=<n>[ dropped=<n>] planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n>[ yours=<n>
 # yours-met=<n> yours-waived=<n>] · calls=<n>` and each sort's `<sort>=<n>`, in name order. A criterion only the person can
 # approve counts under yours alone. The tasks are the plan's rows as they stand, added those `units_growth` reads
-# added; the log is cut at <instant> before it is folded, so a fact given again later leaves the earlier one; a full run is a `follow` event with a result; a waived or a refuted criterion is never met; the calls are run_calls's at
+# added; the log is cut there before the fold, so a fact given again later leaves the earlier one standing. A full run is
+# a `follow` event with a result; a waived or a refuted criterion is never met; the calls are run_calls's at
 # <instant>, which a caller holding them passes, as it passes the growth it read. 2 unread.
 run_counts() {
   local plan="$1" root="$2" on="${3:-}" ev cut facts cells calls rc growth
@@ -140,7 +141,8 @@ run_counts() {
 # newest green result at or before <instant> gives the run's seconds and the files' from its log's `Wall:` line and the
 # files over 300 from the `.sec` file beside the log; the tests' characters are counted at <head>; the alerts answered
 # are the `answer` and `width` events; the time runs from the newest queue landing of a row born in the run to the first
-# `ready` of a release row after it, to <instant> while none stands, `none` when no such row landed. The one-off figures follow, a line of the record's
+# `ready` of a release row after it, to <instant> while none stands, `none` when no such row landed. The one-off figures
+# follow, a line of the record's
 # `figures.tsv` each (label, 2.12.0's, this release's, tab-separated). 2 when the log cannot be read.
 release_figures() {
   local plan="$1" root="$2" head="$3" on="$4" ev log sec wall over t n s tsv
