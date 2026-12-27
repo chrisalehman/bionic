@@ -90,7 +90,8 @@ wp_ask() {  # <repo> <plan> <owed.sh fn> [args] -> an act on the run's own regis
 # JSON alone, the project as its cwd. Each world sets `watch-interval: 1s`; a pass is seen by its tick's count line.
 WH_HOOK="${BIONIC_HOOKS_DIR}/watch.sh"
 WP_LIFE="$(wp_const WATCH_LIFE_MAX)"
-WH_BOUND=60
+# A watcher may sit out WATCH_JOIN before the pass that wakes, so a wait for its end outlasts that by a minute.
+WH_BOUND=$(( $(wp_const WATCH_JOIN) + 60 ))
 wh_rec() { printf '%s/.bionic/tmp/watch-%s.state' "$1" "$SID"; }
 wh_field() { sed -n "s/^$2=//p" "$(wh_rec "$1")" 2>/dev/null | head -1; }
 wh_fast() { printf 'watch-interval: 1s\n' > "$1/.bionic/config.yaml"; }
