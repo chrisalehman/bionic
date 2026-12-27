@@ -16,9 +16,9 @@ agent_sids() {
 }
 agent_row() { grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=$1|" | tail -1; }   # <name>
 
-# agent_runs <names, one a line> -> AGENT_RUNS, `<request id> <name> <key>` for each open test run one of them holds, by
-# session and name as the gate spells them (lib/gate.sh `_gate_marker`). Only `work` is an agent's own to lose: a landing
-# is the line's, a whole run the follower's.
+# agent_runs <names, one a line> -> AGENT_RUNS, `<request id> <key>\t<name>` for each open test run one of them holds, by
+# session and `gate_name`; a tab, since the key and the name may each hold a space. Only `work` is an agent's own to lose:
+# a landing is the line's, a whole run the follower's.
 agent_runs() {
   local r n s
   AGENT_RUNS=""
@@ -27,10 +27,10 @@ agent_runs() {
   while IFS= read -r r; do
     _gate_take "$r" && [ "$_R_kind" = work ] && [ -z "$_R_ended" ] || continue
     while IFS= read -r n; do
-      [ -n "$n" ] && [ "${n//[!A-Za-z0-9._+-]/_}" = "${_R_who#*:}" ] || continue
+      [ -n "$n" ] && gate_name "" "$n" && [ "$GATE_NAME" = "${_R_who#*:}" ] || continue
       s="$(agent_sids "$(agent_row "$n")")"
       case $'\n'"$s"$'\n' in *$'\n'"${_R_who%%:*}"$'\n'*) ;; *) continue ;; esac
-      _gate_open && AGENT_RUNS="$AGENT_RUNS${_G_FILE##*/} $n $_R_key"$'\n'
+      _gate_open && AGENT_RUNS="$AGENT_RUNS${_G_FILE##*/} $_R_key"$'\t'"$n"$'\n'
       break
     done <<< "$1"
   done <<< "$_G_ROWS"
