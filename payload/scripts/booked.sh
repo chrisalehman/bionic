@@ -120,7 +120,7 @@ for _n in "$kill_after" "$max_wait"; do
   esac
 done
 cmd="$*"
-[ -z "$agent" ] || export BIONIC_GATE_AGENT="${agent//[!A-Za-z0-9._+-]/_}"
+[ -z "$agent" ] || { gate_name "" "$agent"; export BIONIC_GATE_AGENT="$GATE_NAME"; }
 
 stamp_file=""; stamp_head=""; stamp_dirty=""
 stamp_git=(git)
@@ -519,11 +519,11 @@ booked_run_open() {  # at the start of the tail, in the detached side
     "run_cmd=$(booked_one_line "$cmd" 120)" "run_started_at=$(iso_now)" || BOOKED_ROSTER=""
 }
 
-# booked_run_line <rc> — after the log's rc line and before `<log>.rc`, one line in the run log of
-# the plan this session is bound to, which lib/proof.sh reads:
+# booked_run_line <rc> — between the log's rc line and `<log>.rc`, one line in the run log of
+# the session's plan, which lib/proof.sh reads:
 #   run/v1|ev=run|log=<the log from the project root>|head=<40-hex>|dirty=<n>|rc=<n>|sha256=<log hash>|starter=<who>[|card=<before-card name>][|agent=][|asked=[|admitted=]|ended=]|at=<ISO>
 # starter is the command's own `--starter orchestrator|person`, else orchestrator. The times are
-# BIONIC_GATE_RUN's at the gate, and the close. No head, session or bound plan: nothing is written.
+# BIONIC_GATE_RUN's at the gate, and the close; agent= as dispatched. No head, session or plan: nothing is written.
 booked_starter() {  # -> the run line's starter
   local v=" $cmd "
   case "$v" in *" --starter "*) v="${v#* --starter }"; v="${v%%[!a-z]*}" ;; *) v="" ;; esac
@@ -545,8 +545,9 @@ booked_run_line() {
     case "${run_log%.log}" in *-"$n"|*-"$n"-[0-9]*) card="card=$n"; break ;; esac; done
   [ -z "${BIONIC_GATE_RUN:-}" ] || read -r -a t <<< "$(gate_run_times "$BIONIC_GATE_RUN") ended=$(_res_now)"
   [ "${#t[@]}" -gt 1 ] || t=()
+  _line_clean "$agent"
   line_run_event "$(line_log "$plan")" "log=${run_log#"$r"/}" "head=$stamp_head" "dirty=${stamp_dirty:-0}" "rc=$1" "sha256=$sha" \
-    "starter=$(booked_starter)" ${card:+"$card"} ${agent:+"agent=$BIONIC_GATE_AGENT"} ${t[@]+"${t[@]}"} 2>/dev/null
+    "starter=$(booked_starter)" ${card:+"$card"} ${agent:+"agent=$LINE_CLEAN"} ${t[@]+"${t[@]}"} 2>/dev/null
   return 0
 }
 
