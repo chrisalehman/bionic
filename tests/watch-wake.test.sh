@@ -700,8 +700,8 @@ expect_eq "WN1 a wake no watcher claims: one send, naming the run and the act, s
   "$WP_WAKE|1" "$WH_RC|$(wn_n 'wave-01-fixture.*FILL T3' "$WH_PID")"
 : > "$TMPROOT/nr.calls"; wn_go 20 StopFailure; wh_wait; WN_FIRST="$WH_PID"; printf 'watch-interval: 1m\n' > "$RWN/.bionic/config.yaml"
 wait_for "$WH_BOUND" wn_looked "$WN_FIRST" && WN_L=looked; wn_go; wh_passes "$RWN" 1
-expect_eq "WN2 a watcher claims inside the limit, after the witness first looked: no send" "looked|1|0" \
-  "${WN_L:-}|$WH_SEEN|$(wn_n wave-01-fixture "$WN_FIRST")"
+expect_eq "WN2 a watcher claims inside the limit, after the witness first looked: no send" "$WP_WAKE|looked|1|0" \
+  "$WH_RC|${WN_L:-}|$WH_SEEN|$(wn_n wave-01-fixture "$WN_FIRST")"
 kill -9 "$WH_PID"; wait "$WH_PID" 2>/dev/null
 expect_eq "WN3 …and once that watcher is killed, one send: the loop is gone" "1" "$(wn_n 'loop is gone' "$WH_PID")"
 RWO="$(wh_fill wn-once)"; wo_go() { wh_start "$RWO" Stop PATH="$TMPROOT/nr-bin:$PATH"; }; wo_go; wh_wait; WO_RC="$WH_RC"
