@@ -3,9 +3,9 @@
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
 FIRST_PRINCIPLES='What is the most architecturally elegant solution to this problem, based on first principles? Answer it yourself first, then compare your answer with the proposed design. Object only if the proposal falls short in one of three named ways. It builds something that already exists: name the existing code by file and line. It patches a symptom, or mends the fault at the wrong layer: name the cause left in place. A simpler or more secure design does the same job: name that design, or the hole. If you cannot name it, the proposal passes.'
-OPINION_MODEL='claude-opus-5-5'
+OPINION_MODEL='claude-opus-5-6'
 # Whether an objection that names existing code returns a task at its landing: on only while the eval holds that rule at its mark.
-OPINION_RETURNS=off
+OPINION_RETURNS=on
 OPINION_WAIT=90
 # A whole design took 98 seconds at the longest of the trial's asks, so it is given twice that; the Step 2 page's timeout outlasts it.
 OPINION_WAIT_DESIGN=200
@@ -25,10 +25,10 @@ opinion_prompt() {
       '<change>' "${2-}" '</change>' ;;
     *) cmd="ruling-call --cause $(_opinion_arg "${1-}") --decided $(_opinion_arg "${2-}") --belongs $(_opinion_arg "${3-}")"
       printf '%s\n' "You are giving a second opinion on a design decision made in the middle of a build. $stake" \
-        'The decision is recorded by the shell command in the hook input below: its --cause argument is the problem, its --decided argument is what was decided, and its --belongs argument is where the change goes.'
+        'The decision is recorded by the shell command in the hook input below: its --cause argument is the problem, its --decided argument is what was decided, and its --belongs argument is where the change goes. You see no code: trust each part the text names to do its whole job, so a gap that part covers is no hole; a cause left standing is one.'
       printf '{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": %s}}\n' "$(jq -n --arg c "$cmd" '$c')" ;;
   esac
-  printf '%s\n' "$FIRST_PRINCIPLES" "$OPINION_RULE_ANSWER"
+  printf '%s\n' "$FIRST_PRINCIPLES" 'A check switched off where it fails is a symptom patched.' "$OPINION_RULE_ANSWER"
   case "${1-}" in --design|--change) printf '%s\n' "$OPINION_RULE_SEARCHED" ;; esac
 }
 

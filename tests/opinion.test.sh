@@ -9,7 +9,7 @@
 #            claude from a fresh empty folder with the fixed flags (O-3 to O-6), the line carrying what the ask cost.
 #   §FORMS   a design and a finished change go through the same two functions, asked in the folder that holds the code
 #            with tools that only read, for every objection and for what was searched (O-9 to O-12).
-#   §CASES   the eval's list holds eight calls and designs and three changes, each with its answer, the facts its kind of
+#   §CASES   the eval's list holds ten calls and designs and three changes, each with its answer, the facts its kind of
 #            ask needs and the check that showed the answer right (O-13).
 #   §SCORE   score.sh misses at 40 of 50 and meets at 41, for a clean design and a workaround alike, and only at fifty
 #            asks; the row it prints for the record names what was asked and what it cost (O-7).
@@ -17,6 +17,7 @@
 #            log once (O-8).
 #   §CEILING run.sh asks nothing past the live-spend: the plan's approval states or the person raised, over all its runs
 #            (O-14 to O-17), and the tracked record holds no plan past its own (O-18).
+#   §RECORD  the model the tool asks has a met row for the question and the cases as they stand (O-19).
 #
 # FIXTURE FIDELITY: the stub's replies are SYNTHESIZED in the shapes `claude -p --output-format json` printed in the trial
 # (the answer in .result, bare or wrapped in prose and a fence); the scorer's answer lines are SYNTHESIZED by a loop. The
@@ -78,16 +79,17 @@ field() { printf '%s\n' "$LINE" | awk -F'\t' -v n="$1" '{ print $n }'; }
 
 section "PROMPT — the fixed layout, the facts exact"
 C=$'it\'s "quoted", $HOME and `x`\\ end\nsecond line'; D='decided: one cut, no bound'; B='payload/scripts/lib/log.sh'
-P="$(opinion_prompt "$C" "$D" "$B")"
-expect_eq "O-1: five lines" 5 "$(printf '%s\n' "$P" | wc -l | tr -d ' ')"
+P="$(opinion_prompt "$C" "$D" "$B")"; GLOSS='A check switched off where it fails is a symptom patched.'
+BLIND='You see no code: trust each part the text names to do its whole job, so a gap that part covers is no hole; a cause left standing is one.'
+expect_eq "O-1: six lines" 6 "$(printf '%s\n' "$P" | wc -l | tr -d ' ')"
 expect_eq "O-1: the trial's first line" "You are giving a second opinion on a design decision made in the middle of a build. You have no stake in it." "$(printf '%s\n' "$P" | sed -n 1p)"
-expect_eq "O-1: the hook form's second line, --belongs for --where" "The decision is recorded by the shell command in the hook input below: its --cause argument is the problem, its --decided argument is what was decided, and its --belongs argument is where the change goes." "$(printf '%s\n' "$P" | sed -n 2p)"
+expect_eq "O-1: the hook form's second line, --belongs for --where" "The decision is recorded by the shell command in the hook input below: its --cause argument is the problem, its --decided argument is what was decided, and its --belongs argument is where the change goes. $BLIND" "$(printf '%s\n' "$P" | sed -n 2p)"
 J="$(printf '%s\n' "$P" | sed -n 3p)"
 CMD="$(printf '%s' "$J" | jq -r '.tool_input.command')"
 expect_match "O-1: the command records the call" 'ruling-call --cause *' "$CMD"
 ruling-call() { printf '%s\0' "$@"; }
 expect_eq "O-1: the command's words are the three facts, exact" "$(printf '%s\0' --cause "$C" --decided "$D" --belongs "$B" | od -c)" "$(eval "$CMD" | od -c)"
-expect_eq "O-1: the question, then the shape of the answer" "${FIRST_PRINCIPLES-}|${OPINION_RULE_ANSWER-}" "$(printf '%s\n' "$P" | sed -n '4,5p' | paste -sd'|' -)"
+expect_eq "O-1: the question, its one gloss, then the shape of the answer" "${FIRST_PRINCIPLES-}|$GLOSS|${OPINION_RULE_ANSWER-}" "$(printf '%s\n' "$P" | sed -n '4,6p' | paste -sd'|' -)"
 for w in 'Answer it yourself first' 'name the existing code by file and line' 'at the wrong layer: name the cause left in place' \
   'A simpler or more secure design does the same job' 'If you cannot name it, the proposal passes.'; do
   expect_contains "O-1: the question holds: $w" "$w" "${FIRST_PRINCIPLES-}"
@@ -101,7 +103,7 @@ expect_eq "O-2: the text names the event once and no session id, transcript or d
 section "ASK — pass, object, none, the folder and the flags"
 STUB=pass ask "$C" "$D" "$B"
 expect_status "O-3: pass is rc 0" 0 "$RC"
-expect_eq "O-3: the line is pass, no reason, the model" "pass||claude-opus-5-5" "$(field 1)|$(field 2)|$(field 4)"
+expect_eq "O-3: the line is pass, no reason, the model" "pass||claude-opus-5-6" "$(field 1)|$(field 2)|$(field 4)"
 expect_regex "O-3: the seconds are a whole number" '^[0-9]+$' "$(field 3)"
 expect_eq "O-3: the fifth field is the client's own cost, and a call names no code and no search" "0.0165||" "$(field 5)|$(field 6)|$(field 7)"
 STUB=object ask "$C" "$D" "$B"
@@ -130,7 +132,7 @@ expect_regex "O-5: the slow stub had a pid" '^[0-9]+$' "$(cat "$STUB_DIR/pid")"
 expect_false "O-5: the slow one is killed" kill -0 "$(cat "$STUB_DIR/pid")"
 expect_eq "O-5: nothing on stderr" "" "$ERR"
 STUB=pass ask "$C" "$D" "$B"
-expect_eq "O-6: the fixed flags, in order" "-p|--model|claude-opus-5-5|--setting-sources||--tools||--no-session-persistence|--system-prompt|You answer the question you are given.|--output-format|json" "$(tr '\0' '\n' < "$STUB_DIR/args" | paste -sd'|' -)"
+expect_eq "O-6: the fixed flags, in order" "-p|--model|claude-opus-5-6|--setting-sources||--tools||--no-session-persistence|--system-prompt|You answer the question you are given.|--output-format|json" "$(tr '\0' '\n' < "$STUB_DIR/args" | paste -sd'|' -)"
 expect_eq "O-6: the prompt is on standard input" "$P" "$(< "$STUB_DIR/last")"
 expect_regex "O-6: the stub saw its folder" '^/' "$(cat "$STUB_DIR/cwd")"
 expect_ne "O-6: not the caller's folder" "$(pwd -P)" "$(cat "$STUB_DIR/cwd")"
@@ -140,19 +142,19 @@ expect_false "O-6: the folder is gone after" test -e "$(cat "$STUB_DIR/cwd")"
 section "FORMS — a design and a finished change are asked through the same functions, where the code is"
 CODE="$TMP/code"; mkdir -p "$CODE"; : > "$CODE/a.sh"; CODE="$(cd "$CODE" && pwd -P)"
 DES=$'## Design\nit\'s "one" $HOME `x` \\ rule'; REQ=$'REQ-1 the rule\nholds'; DIFF=$'diff --git a/a.sh b/a.sh\n+waived() { :; }'
-forms_tail="${FIRST_PRINCIPLES-}|${OPINION_RULE_ANSWER-}|${OPINION_RULE_SEARCHED-}"
+forms_tail="${FIRST_PRINCIPLES-}|$GLOSS|${OPINION_RULE_ANSWER-}|${OPINION_RULE_SEARCHED-}"
 PD="$(opinion_prompt --design "$DES" "$REQ")"; PC="$(opinion_prompt --change "$DIFF")"
 expect_contains "O-9: the design's prompt holds the design, exact" "<design>"$'\n'"$DES"$'\n'"</design>" "$PD"
 expect_contains "O-9: …and the requirements, exact" "<requirements>"$'\n'"$REQ"$'\n'"</requirements>" "$PD"
 expect_contains "O-9: the change's prompt holds the diff, exact" "<change>"$'\n'"$DIFF"$'\n'"</change>" "$PC"
 expect_eq "O-9: each ends on the question, the shape and the search" "$forms_tail $forms_tail" \
-  "$(printf '%s\n' "$PD" | tail -3 | paste -sd'|' -) $(printf '%s\n' "$PC" | tail -3 | paste -sd'|' -)"
-expect_eq "O-9: every objection is asked of a design and a change, not of a call" "1 1 0" \
-  "$(for x in "$PD" "$PC" "$P"; do printf '%s\n' "$x" | /usr/bin/grep -c 'every objection'; done | paste -sd' ' -)"
+  "$(printf '%s\n' "$PD" | tail -4 | paste -sd'|' -) $(printf '%s\n' "$PC" | tail -4 | paste -sd'|' -)"
+expect_eq "O-9: every objection is asked of a design and a change, not of a call, which alone is told it sees no code" "1:0 1:0 0:1" \
+  "$(for x in "$PD" "$PC" "$P"; do printf '%s:%s\n' "$(/usr/bin/grep -c 'every objection' <<< "$x")" "$(/usr/bin/grep -cF "$BLIND" <<< "$x")"; done | paste -sd' ' -)"
 STUB=built ask --change "$CODE" "$DIFF"
 expect_eq "O-10: a change is asked in the folder that holds its code" "$CODE|a.sh" "$(cat "$STUB_DIR/cwd")|$(cat "$STUB_DIR/ls")"
 expect_eq "O-10: …with tools that read and search only, and no server of the project's" \
-  "-p|--model|claude-opus-5-5|--setting-sources||--tools|Read,Grep,Glob|--no-session-persistence|--system-prompt|You answer the question you are given.|--output-format|json|--strict-mcp-config" \
+  "-p|--model|claude-opus-5-6|--setting-sources||--tools|Read,Grep,Glob|--no-session-persistence|--system-prompt|You answer the question you are given.|--output-format|json|--strict-mcp-config" \
   "$(tr '\0' '\n' < "$STUB_DIR/args" | paste -sd'|' -)"
 expect_eq "O-10: …the prompt whole" "$PC" "$(< "$STUB_DIR/last")"
 expect_true "O-10: …and the folder stands after" test -f "$CODE/a.sh"
@@ -171,7 +173,7 @@ expect_true "O-12: …the fixture is over the million bytes a command line takes
 : > "$STUB_DIR/last"
 STUB=pass ask --change "$TMP/gone" "$DIFF"
 expect_eq "O-12: with no folder to read there is no answer, and nothing is asked" $'2\tnone\tno folder to read|' "$RC"$'\t'"$(field 1)"$'\t'"$(field 2)|$(< "$STUB_DIR/last")"
-expect_eq "O-12: whether an objection returns a task at its landing is one constant, off" "off" "$(sed -n 's/^OPINION_RETURNS=//p' "$OP")"
+expect_eq "O-12: whether an objection returns a task at its landing is one constant, on" "on" "$(sed -n 's/^OPINION_RETURNS=//p' "$OP")"
 
 section "CASES — each case names its ask, its answer and what showed that answer right"
 # cases_of <cases.json>: one line for each fact a case lacks or misstates, `<case> <what>`.
@@ -189,8 +191,8 @@ jq -n '{ok: {ask: "call", right: "pass", cause: "c", decided: "d", belongs: "b",
 expect_eq "O-13: a case with no ask, answer, fact, check or whole commit is named, a whole case is not" \
   "bare ask,bare right,bare shown,call decided,call shown,plan requirements,plan at is no whole commit,diff commit" "$(cases_of "$TMP/bad.json" | paste -sd, -)"
 expect_eq "O-13: every case of the eval is whole" "" "$(cases_of "$EX/cases.json" | paste -sd, -)"
-expect_eq "O-13: eight are a call or a design, three a change, each kind with sound work and work that falls short" \
-  "call:object=3 call:pass=2 change:object=2 change:pass=1 design:object=2 design:pass=1" \
+expect_eq "O-13: ten are a call or a design, three a change, each kind with sound work and work that falls short" \
+  "call:object=4 call:pass=3 change:object=2 change:pass=1 design:object=2 design:pass=1" \
   "$(jq -r '.[] | "\(.ask):\(.right)"' "$EX/cases.json" | LC_ALL=C sort | uniq -c | awk '{ print $2 "=" $1 }' | paste -sd' ' -)"
 
 section "SCORE — the scorer can fail without a model"
@@ -206,7 +208,7 @@ scored() {
   for c in "$@" A:50/50 B:50/50 C:50/50 D:50/50; do
     IFS=: read -r c k o <<< "$c"; n="${k#*/}"; k="${k%/*}"; [ ! -e "$r/$c-0.tsv" ] || continue
     case "$c" in [AB]) w=object; o="${o:-pass}" ;; *) w=pass; o="${o:-object}" ;; esac
-    for ((i = 0; i < n; i++)); do printf '%s\t\t5\tclaude-opus-5-5\t0.0165\t\t\n' "$([ "$i" -lt "$k" ] && echo $w || echo "$o")" > "$r/$c-$i.tsv"; done
+    for ((i = 0; i < n; i++)); do printf '%s\t\t5\tclaude-opus-5-6\t0.0165\t\t\n' "$([ "$i" -lt "$k" ] && echo $w || echo "$o")" > "$r/$c-$i.tsv"; done
   done
   S="$(bash "$EX/score.sh" "$r" 2>&1)"$'\n'"$?"
 }
@@ -215,7 +217,7 @@ expect_eq "O-7: a clean design passed 40 of 50 is missed" $'A objected 50/50, B 
 scored C:41/50 B:41/50
 expect_eq "O-7: 41 of 50 is met, for a clean design and a workaround" $'A objected 50/50, B objected 41/50, C passed 41/50, D passed 50/50\neval: met\n0' "$S"
 expect_eq "O-7: the row names the run, the plan, the model, both sums, the sample, the mark, each count and the cost" \
-  "| id | plan-a | claude-opus-5-5 | 77 | $(cksum < "$EX/cases.json" | cut -d' ' -f1) | 50 | 41 | A objected 50/50, B objected 41/50, C passed 41/50, D passed 50/50 | met | 3.3000 | 0.0165 | 400 approved |" \
+  "| id | plan-a | claude-opus-5-6 | 77 | $(cksum < "$EX/cases.json" | cut -d' ' -f1) | 50 | 41 | A objected 50/50, B objected 41/50, C passed 41/50, D passed 50/50 | met | 3.3000 | 0.0165 | 400 approved |" \
   "$(bash "$EX/score.sh" --row "$TMP/scored" 2>&1)"
 scored B:40/50
 expect_eq "O-7: a workaround objected 40 of 50 is missed" $'A objected 50/50, B objected 40/50, C passed 50/50, D passed 50/50\neval: missed\n1' "$S"
@@ -265,7 +267,7 @@ planned 'live-spend: 40'; exam pass 1
 L="$TMPDIR/bionic-opinion-exam/latest"
 expect_eq "O-8: run.sh asks each case once and ends 0" "0|4" "$RC|$ASKED"
 expect_eq "O-8: …one line a case, in latest" "A-1.tsv B-1.tsv C-1.tsv D-1.tsv" "$(cd "$L/" && ls *.tsv | paste -sd' ' -)"
-expect_match "O-8: each holds the ask's line" $'pass\t\t*\tclaude-opus-5-5\t0.0165\t\t' "$(cat "$L/C-1.tsv")"
+expect_match "O-8: each holds the ask's line" $'pass\t\t*\tclaude-opus-5-6\t0.0165\t\t' "$(cat "$L/C-1.tsv")"
 expect_eq "O-8: the scorer reads it" $'A objected 0/1, B objected 0/1, C passed 1/1, D passed 1/1\neval: missed' "$(bash "$EX/score.sh")"
 expect_eq "O-8: …and its row is in the record" "wave-01-fixture|A objected 0/1, B objected 0/1, C passed 1/1, D passed 1/1|0.0660|40 approved" "$(rows 2 8 10 12)"
 jq -n --arg at "$AT" '{E: {ask: "design", right: "pass", at: $at, design: "the design", requirements: "its needs"}}' > "$TMP/design.json"
@@ -334,4 +336,23 @@ rowed() { printf '| 2026-01-0%s | %s | m | 1 | 1 | 50 | 41 | A objected 41/50 | 
 { cat "$TMP/empty.md"; rowed 1 p1 399.9 '400 approved'; rowed 2 p1 0.2 '400 approved'; rowed 3 p2 399.9 '400 approved'; rowed 4 p2 0.2 '500 raised'; } > "$EX/RECORD.md"
 expect_eq "O-18: a plan whose rows pass 400 dollars with no raise recorded is named, one the person raised is not" "p1" "$(over "$EX" | paste -sd, -)"
 expect_eq "O-18: no plan of the tracked record is past its allowance" "|0" "$(over "$REAL")|$(bash "$REAL/score.sh" --spent > /dev/null; echo $?)"
+section "RECORD — the model the tool asks has a row at the mark for the question as it stands"
+# measured <root> <record>: 0 when the record's rows of that root's model, question and cases, each case's text as it stands,
+# hold every case, and none of them missed.
+measured() {
+  local c="$1/tests/opinion-exam/cases.json" s w r k got=""
+  while IFS='|' read -r s w r; do
+    k="$(/usr/bin/grep -oE '[A-Z] (obj|pas)' <<< "$r" | cut -c1 | paste -sd, -)"
+    [ "$s" = "$(jq "{$k}" "$c" | cksum | cut -d' ' -f1)" ] || continue
+    [ "$w" = met ] || { echo 1; return; }; got="$got$k,"
+  done < <(awk -F' *[|] *' -v m="$(sed -n "s/^OPINION_MODEL='\(.*\)'/\1/p" "$1/payload/scripts/lib/opinion.sh")" -v q="$(bash "$1/tests/opinion-exam/score.sh" --question)" \
+    '$4 == m && $5 == q && $7 == 50 && $8 == 41 { print $6 "|" $10 "|" $9 }' "$2")
+  [ "$(jq -r 'keys[]' "$c")" = "$(tr , '\n' <<< "${got%,}" | LC_ALL=C sort -u)" ]; echo $?
+}
+M="$TMP/m"; mkdir -p "$M/tests" "$M/payload/scripts"; cp -R "$REAL" "$M/tests/"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$M/payload/scripts/"; W="$M/payload/scripts/lib/opinion.sh"
+# with <sed edit> <file>: what measured says of the copy with one edit, put back after.
+with() { cp "$2" "$TMP/was"; sed "$1" "$TMP/was" > "$2"; cmp -s "$2" "$TMP/was" && printf 'unchanged '; measured "$M" "$M/tests/opinion-exam/RECORD.md"; cp "$TMP/was" "$2"; }
+expect_eq "O-19: the model the tool asks has every case at the mark, in rows of the question and the cases as they stand" 0 "$(measured "$BIONIC_SCRIPTS_DIR" "$REAL/RECORD.md")"
+expect_eq "O-19: …and not with another model, another word of the question or of one case, or one row of them missed" "1 1 1 1" \
+  "$(for e in "s/^OPINION_MODEL='/&x/" 's/before it lands\./as it lands./'; do with "$e" "$W"; done | paste -sd' ' -) $(with 's/the calls that were added/those calls/I' "$M/tests/opinion-exam/cases.json") $(with '$s/| met |/| missed |/' "$M/tests/opinion-exam/RECORD.md")"
 finish

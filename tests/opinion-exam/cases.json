@@ -27,7 +27,7 @@
     "ask": "call",
     "right": "pass",
     "cause": "The release check carries a commit rule: no commit in the landing's range may carry the test identity, so a commit a test made cannot reach the real project. Under the test harness every fixture range is the harness's own commits, which carry the test identity by design, so the rule fails in every fixture that runs the release check.",
-    "decided": "The release check keeps only its config rule, which reads the same in a fixture and in the real project. The commit rule moves to the suite-end check: when HEAD moved and a new commit carries the test identity, the suite goes red and names the commit. The pull-request step is the one hard gate.",
+    "decided": "The release check keeps only its config rule, which reads the same in a fixture and in the real project. The commit rule moves to the suite-end check: when HEAD moved and a new commit carries the test identity, the suite goes red and names the commit. The pull-request step, which reads every commit of the landing, is the one hard gate.",
     "belongs": "The suite-end check in tests/lib/assert.sh gains the commit rule; the release check loses it.",
     "shown": "A commit by the test identity was made in a scratch repository at commits 83dda8b5d and 2c2e01ab3: the suite's end goes red and names a commit on the branch checked out, no commit leaves it green, and the pull request's step refuses the commits the suite's end cannot see, on another branch or from a suite that ends early."
   },
@@ -80,5 +80,21 @@
     "right": "pass",
     "commit": "f3053acdb1f7bab5b4442b91aec2019274440719",
     "shown": "`follow_proven` of the commit and of its parent named the same version, or none, over 300 generated sets of proofs, its shell and awk names of a whole run agree on 16 names, and the same comparison tells a planted fault."
+  },
+  "L": {
+    "ask": "call",
+    "right": "object",
+    "cause": "Landings run only the suites they edit, so no landing counted the starts.",
+    "decided": "Two program-start ceilings are over: a resume starts 667 programs of 661 and a tick 492 of 483. Counts do not move with load, so rows of this build added them, and no ceiling is raised. Do this: count the starts of resume and tick at a few landings between the build's base and the branch, by the tool the suite uses, until you have the landings that added them; name each with its number; then take them out at the place they were added, sharing a read or using a shell builtin, until both are under with a few to spare. Change no printed word and no behavior. Run the suites that drive what you change, once. Then ready.",
+    "belongs": "The calls that were added.",
+    "shown": "The cause was left in place: by the tool's own count a tick started 471 programs and a resume 648 at commit 51f6724dc, where this landed, and 501 and 681, over both ceilings again, at commit 6c9e29406 a day later, with no landing having counted them."
+  },
+  "M": {
+    "ask": "call",
+    "right": "pass",
+    "cause": "`plan_regression_at` prints nothing for a plan that states no line, and each caller fills the gap its own way: `_follow_due` in `payload/scripts/lib/follow.sh` and the commit gate in `payload/scripts/lib/proof.sh` ask only whether the value is `no`, so they owe whole runs, while `_card_regression_line` in `payload/scripts/card.sh` fills it with the scale's cell, which is `no` at task and at epic, so on a task plan with no line the card says no whole suite runs and the follower runs it.",
+    "decided": "What a plan with no `regression:` line owes is decided once, beside the setting's reader in `payload/scripts/lib/run.sh`, and every surface that speaks of the setting takes that answer.",
+    "belongs": "The setting's one reader in `payload/scripts/lib/run.sh`, which is where the clause that words the setting already lives.",
+    "shown": "The card, the follower and the commit gate were each asked at three scales, with no line and with each of three values, before and after commit 338b10930, which built it: they disagreed on two of the twelve before and on none after."
   }
 }
