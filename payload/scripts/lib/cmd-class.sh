@@ -187,7 +187,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
   ! cmd_case_blind "${_CMD_SCRIPT_ROOT:-${_CMD_SCRIPT_CWD:-$PWD}}" || _cb=1
   _cmd_door "${_CMD_SCRIPT_ROOT:-${BIONIC_ROOT:-}}"
   _CMD_DOOR_WORDS="$_CMD_DOOR" _CMD_NAMED_WORDS="$_CMD_NAMED" _CMD_CASE_BLIND="$_cb" _CMD_HEAVY="$CMD_HEAVY_TABLE" GIT_ARGV_FRONT="$GIT_ARGV_FRONT" \
-    GIT_ARGV_SHELLS="$GIT_ARGV_SHELLS" \
+    GIT_ARGV_LAUNCH="$GIT_ARGV_LAUNCH" GIT_ARGV_SHELLS="$GIT_ARGV_SHELLS" \
     GIT_ARGV_INTERPS="$GIT_ARGV_INTERPS" awk -v mode="$1" "$GIT_ARGV_REDIR_AWK$CMD_RUN_NORM_AWK$CMD_WORD_FOLD_AWK$_CMD_WRITES_AWK$_fx$_pl"'
     BEGIN {
       FOLD = (ENVIRON["_CMD_CASE_BLIND"] == "1")
@@ -475,6 +475,24 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       if (GAFT[w] == "lock" && s ~ /^(-c|--command)([ \t]|$)/) s = "sh " s
       return s
     }
+    # Words before the tool a package runner runs (GIT_ARGV_LAUNCH); 0 for none.
+    function launch_off(a, n, name,   i, k, r, f, w) {
+      if (!LAN) {
+        k = split(ENVIRON["GIT_ARGV_LAUNCH"], r, "\n")
+        for (i = 1; i <= k; i++) { split(r[i], f, "\t"); if (f[1] != "python") { LAW[f[1]] = " " f[2] " "; LAV[f[1]] = " " f[3] " " } }
+        LAN = 1
+      }
+      i = 2
+      sub(/@.*/, "", name); sub(/^bundler$/, "bundle", name)
+      if (name == "uv" && a[2] == "tool" && a[3] == "run") { name = "uvx"; i = 4 }
+      if (!(name in LAW)) return 0
+      for (w = LAW[name]; i <= n; i++) {
+        if (index(w, " " a[i] " ") || (w == " -S " && a[i] ~ /^-[^-]*S$/)) w = "  "
+        else if (a[i] !~ /^-./) break
+        else if (index(LAV[name], " " a[i] " ")) i++
+      }
+      return (w == "  " && i <= n) ? i - 1 : 0
+    }
     function list_has(w, list) {
       sub(/.*\//, "", w); sub(/[0-9].*$/, "", w)
       return w != "" && (index(" " list, " " w " ") || index(" " list, " " w ":"))
@@ -698,7 +716,7 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       return 0
     }
 
-    function classify_argv_read(s,   a, n, i, a1, a2, b0, b1, npxshift, n0, shc, v) {
+    function classify_argv_read(s,   a, n, i, a1, a2, b0, b1, k, n0, shc, v) {
       LAST_TARGET = ""; LAST_PATH = ""; LAST_DRY = 0; LAST_ONLY = ""; LAST_SKIND = ""
       n = argv_tok(s, a)
       if (n == 0) return "none"
@@ -707,12 +725,9 @@ _cmd_class_awk() {  # <mode> ; command on stdin
       for (i = 1; i <= n; i++) if (a[i] == "--dry-run") LAST_DRY = 1
       b0 = base(a[1]); n0 = cmd_word_fold(b0)
       # A package runner is a prefix, taken off here and not in `strip_leading`, whose head the farm-out nudge reads.
-      npxshift = 0
-      if (n0 == "npx" || n0 == "bunx" || n0 == "pnpx") npxshift = 1
-      else if ((n0 == "npm" || n0 == "pnpm" || n0 == "yarn" || n0 == "bun") && n >= 2 && (a[2] == "dlx" || a[2] == "exec")) npxshift = 2
-      if (npxshift > 0 && n > npxshift) {
-        for (i = 1; i + npxshift <= n; i++) a[i] = a[i + npxshift]
-        n = n - npxshift
+      if ((k = launch_off(a, n, n0))) {
+        for (i = 1; i + k <= n; i++) a[i] = a[i + k]
+        n = n - k
         b0 = base(a[1]); n0 = cmd_word_fold(b0)
       }
       if (list_has(n0, ENVIRON["GIT_ARGV_SHELLS"])) {

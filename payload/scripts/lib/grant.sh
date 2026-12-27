@@ -630,57 +630,46 @@ rewrites or deletes|unpublish yank'
 
 _grant_in() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }  # <word> <list>
 
+# _grant_write <word> <writes> <1 if a prefix names a command> -> 0 a write. Such a tool takes distTag as dist-tag.
+_grant_write() {
+  _grant_in "$1" "$2" && return 0
+  [ -n "$3" ] && [ -n "$1" ] && [[ " ${2//-/}" == *" ${1//-/}"* ]]
+}
+
 # _grant_package <tool> <word>... -> for a registry write, GRANT_PLACE its row, and _GRANT_CAT if unset.
 _grant_package() {
-  local t="$1" v="" s="" bare="" pass="" writes="$GRANT_WRITES_NPM" w r; shift
-  case "$t" in npm) pass="$GRANT_PASS_NPM" ;; gem) pass="$GRANT_PASS_GEM" ;; twine) pass=check ;; esac
+  local t="$1" v="" s="" bare="" pass="" pre="" writes="$GRANT_WRITES_NPM" w r; shift
+  case "$t" in npm) pass="$GRANT_PASS_NPM"; pre=1 ;; gem) pass="$GRANT_PASS_GEM"; pre=1; writes="push yank signin $writes" ;; twine) pass=check; writes="upload register $writes" ;; esac
   [ "$t" != cargo ] || writes=$GRANT_WRITES_CARGO
   # A listed option takes the next word unless that is a write. A bare one may have taken the command, so after it
-  # the first write is the command.
+  # a write is the command, and a passing word takes the place of one in neither list.
   while [ $# -gt 0 ]; do
     w="$1"; shift
     case "$w" in
       --prefix|-c|--cwd|--dir|--workspace|-w|--filter|--manifest-path|-z|--config|--registry)
         [ $# -eq 0 ] || _grant_in "$1" "$writes" || shift ;;
       -*=*|+*) ;;
+      -[gDSEOfdqs]|--global|--save-dev|--force) [ "$t" = npm ] || [ -n "$v" ] || bare=1 ;;
       -*) [ -n "$v" ] || bare=1 ;;
       *)
         if [ "$t:$w" = yarn:workspace ]; then [ $# -eq 0 ] || shift
         elif _grant_in "$t:$w" "$GRANT_BEFORE"; then :
-        elif [ -z "$v" ] || { [ -n "$bare" ] && ! _grant_in "$v" "$writes" && _grant_in "$w" "$writes"; }; then v=$w; s=
+        elif [ -z "$v" ] || { [ -n "$bare" ] && ! _grant_write "$v" "$writes" "$pre" &&
+          { _grant_write "$w" "$writes" "$pre" || { ! _grant_in "$v" "$pass" && _grant_in "$w" "$pass"; }; }; }; then v=$w; s=
         elif [ -z "$s" ]; then s=$w
         fi ;;
     esac
   done
   [ -n "$v" ] || return 0
   ! _grant_in "$v" "$GRANT_SIGNS" || _GRANT_CAT="${_GRANT_CAT:-credentials}"
-  if [ -n "$pass" ]; then ! _grant_in "$v" "$pass" || return 0
+  if [ -n "$bare" ] && _grant_write "$v" "$writes" "$pre"; then :
+  elif [ -n "$pass" ]; then ! _grant_in "$v" "$pass" || return 0
   else _grant_in "$v" "$writes" || return 0
   fi
   case "$t" in npm|pnpm|yarn) ! _grant_in "$v:$s" "$GRANT_READ_SUBS" || return 0 ;; esac
   GRANT_PLACE="leaves the machine"
   while IFS='|' read -r r w; do ! _grant_in "$v" "$w" || GRANT_PLACE="$r"; done <<< "$GRANT_ROWS"
   _GRANT_CAT="${_GRANT_CAT:-leaves-the-machine}"
-}
-
-# _grant_module <interpreter> <word>... -> _GRANT_WORDS, from the program -m (ruby: -S) names on.
-_grant_module() {
-  local t="$1"; shift
-  _GRANT_WORDS=""
-  while [ $# -gt 0 ]; do
-    case "$t:$1" in
-      ruby:-S) shift; break ;;
-      p*:-W|p*:-X) shift ;;
-      p*:-c*) return 0 ;;
-      p*:-m|p*:-[!-]*m) shift; break ;;
-      p*:-[!-]*m?*) set -- "${1#*m}" "${@:2}"; break ;;
-      *:-*) ;;
-      *) return 0 ;;
-    esac
-    [ $# -eq 0 ] || shift
-  done
-  local IFS="$GIT_ARGV_US"
-  _GRANT_WORDS="$*"
 }
 
 # _grant_gh_words <the words after gh> -> GRANT_GH_SUB, GRANT_GH_VERB, GRANT_GH_ARGS; -R may precede either word.
@@ -767,16 +756,7 @@ _grant_reserved_segment() {
   _git_argv_skip "$line"
   if [ -n "$GIT_ARGV_REST" ]; then
     w="${GIT_ARGV_REST%%"$GIT_ARGV_US"*}"; rest="${GIT_ARGV_REST#"$w"}"; rest="${rest#"$GIT_ARGV_US"}"
-    cmd_word_fold "${w##*/}"; w="${CMD_WORD_FOLDED%%@*}"
-    case "$w" in
-      python*|pypy*|ruby)
-        git_argv_split_on
-        # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-        set -- $rest
-        git_argv_split_off
-        _grant_module "$w" "$@"
-        w="${_GRANT_WORDS%%"$GIT_ARGV_US"*}"; rest="${_GRANT_WORDS#"$w"}"; rest="${rest#"$GIT_ARGV_US"}" ;;
-    esac
+    cmd_word_fold "${w##*/}"; w="$CMD_WORD_FOLDED"
     case "$w" in
       gh|npm|pnpm|yarn|cargo|gem|twine|security) tool="$w" ;;
       terraform|kubectl|vercel|aws|gcloud|az) tool=infra ;;

@@ -678,6 +678,10 @@ expect_eq "(s19) both readers take each front program off alike: ${oh_c:-all}" "
 expect_eq "(s19b) …from one list each of front programs, shells and interpreters, in git-argv.sh, which cmd-class.sh reads" \
   "1 payload/scripts/lib/git-argv.sh|yes|1 payload/scripts/lib/git-argv.sh|yes|1 payload/scripts/lib/git-argv.sh|yes|0 " \
   "$(for oh_v in "GIT_ARGV_FRONT='" 'GIT_ARGV_SHELLS=" ' 'GIT_ARGV_INTERPS=" '; do oh_where "$oh_v"; printf '|%s|' "$(oh_calls "${oh_v%=*}" payload/scripts/lib/cmd-class.sh)"; done; oh_where 'gawk|')"
+expect_eq "(s19c) cmd-class.sh reads each runner of git-argv.sh's table through to its tool, and no python module" \
+  "$(printf 'suite,%.0s' {1..21})none," "$(bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/cmd-class.sh" || exit 9
+    IFS=,; for r in $2; do IFS=" "; printf "%s," "$(cmd_class_lines "$r jest" | cut -f1)"; done' _ "$OH_LIB" \
+  'ruby -wS,pipx run,uvx,uv tool run,npx --yes,pnpx,bunx,npm exec -p x,npm x,npm dlx,pnpm@9 exec,pnpm -C d dlx,yarn exec,yarn dlx,bun x,bun exec,bun dlx,bundle exec,bundler exec,ruby -I d -S,npm exec --,python -m')"
 expect_eq "(s18) the reader makes a segment of each body the shell runs, before the one holding it; a heredoc's text is none" \
   'git~log~-1|date|echo~$(git log -1)~`date`;cat|git~status' \
   "$(oh_argv 'echo "$(git log -1)" `date`');$(oh_argv $'cat <<EOF\ngit push origin main\nEOF\ngit status')"
