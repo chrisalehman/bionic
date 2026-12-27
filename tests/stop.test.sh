@@ -1259,7 +1259,8 @@ expect_eq "LA-3 the same turn end in time writes no late line" "0|" "$STOP_RC|$(
 section "CHAT-LINES: the advice at a turn's end is gone from the chat and the next tick prints it once; no act orders the person told what runs, no alert asks for the approval of an unwritten step, and a long run's turn ends in time (AC-20.1)"
 # fails-when: a turn end prints its advice again (CL-1, CL-2), or the session's next tick does not say it, says it twice, or a
 # watcher's pass takes it first (CL-1a, CL-2a); the busy machine's act orders the person told what runs (CL-3); the alert that
-# nothing is asked is raised with the step's document unwritten, or never (CL-4); a turn end on a long run prints, or ends
+# nothing is asked is raised with the step's document unwritten, or never (CL-4), or at the first step names a put the tool
+# refuses or one already answered, or stays quiet where the put would ask (CL-4a); a turn end on a long run prints, or ends
 # before its stop event (CL-5).
 cl_said() { printf '%s\n' "$RN_OUT" "$(cat "$D/tick.err")" | /usr/bin/grep -c -e "$1" || true; }
 cl_plan=.bionic/docs/plans/wave-01.plan.md
@@ -1292,6 +1293,24 @@ cl_step() {  # <step> [<the step's document, under .bionic/docs>] -> how many al
 cl_row='\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files |\n|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | a row | — | 15m | R | a.sh |\n'
 expect_eq "CL-4 the alert that nothing is asked waits for the step's document: the requirements, the design, the plan's tasks" "0 1|0 1|0 1" \
   "$(cl_step 1) $(cl_step 1 specs/e/w.requirements.md '# r\n')|$(cl_step 2) $(cl_step 2 specs/e/w.spec.md '# s\n')|$(cl_step 3) $(cl_step 3 plans/e/w.plan.md "$cl_row")"
+# The put of the same plan is run after the tick, so the alert and the put are held to one answer on each configuration.
+cl_zero() {  # <header lines> <body> [approved|edited] -> the alerts a tick raises at the first step, and what the put answers
+  D=$(mkfix); mkdir -p "$D/.bionic/docs/plans/e"; local p="$D/.bionic/docs/plans/e/w.plan.md" l n out
+  printf -- '---\ncanonical_sdlc_version: 14\n%b---\n\n%b## SDLC State\n\ncurrent: 0\n' "$1" "$2" > "$p"
+  sp_at15 "$p"; l="$(run_log "$p")"
+  [ -z "${3:-}" ] || printf 'run/v1|ev=approval|key=step0|by=fixture|said=approved|sum=%s|at=2026-10-04T00:30:00Z\n' "$(cksum < "$p")" >> "$l"
+  [ "${3:-}" != edited ] || printf '\nA line written after the approval.\n' >> "$p"
+  seal_fixture "$p" "$l"; bound_marker "$D" "$SID" "$p"; roster_header > "$D/.bionic/tmp/roster-$SID.state"
+  rn_tick; n="$(cl_said '^poker: STUCK — ')"
+  out="$(cd "$D" && env HOME="$RN_HOME" CLAUDE_CODE_SESSION_ID="$SID" bash "$RN_POKER" put step0 2>&1)"
+  case "$out" in *'question: '*) out=asked ;; *'REFUSED — '*'fails a check'*) out=refused ;; *'settled, so nothing was asked'*) out=settled ;; esac
+  printf '%s %s' "$n" "$out"
+}
+cl_call='architecture: exempt\narchitecture-reason: one small change\n'
+cl_goal='## Goal\n\nThe run does one thing.\n\n'
+expect_eq "CL-4a at the first step the alert is raised only where the put asks: a header lacking its architecture call, a plan lacking its goal, a whole configuration, an approved one not yet advanced, one changed since its approval" \
+  "0 refused|0 refused|1 asked|0 settled|1 asked" \
+  "$(cl_zero '' "$cl_goal")|$(cl_zero "$cl_call" '')|$(cl_zero "$cl_call" "$cl_goal")|$(cl_zero "$cl_call" "$cl_goal" approved)|$(cl_zero "$cl_call" "$cl_goal" edited)"
 . "$(dirname "$0")/lib/fixture-run.sh"
 D=$(s8_project); CL_P="$(fixture_run "$D" 40 3600 7)"; bound_marker "$D" "$SID" "$CL_P"; CL_L="$(run_log "$CL_P")"; cl_n="$(awk 'END { print NR }' "$CL_L")"
 fire "$D"

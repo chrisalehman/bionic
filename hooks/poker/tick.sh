@@ -928,9 +928,12 @@ tick_read_held() {
   done <<< "${SCHED_WAITING:-}"
 }
 
+# The first step writes the plan's header, there before it is whole: it is written when its put would ask, so no fault
+# holds it and no approval stands over it.
 tick_step_written() {  # <plan> -> 0 when the document the current step writes is there
   local n; n="$(sched_plan_current "$1")"
   case "$n" in
+    0) bionic_need plan-read.sh plan_step_faults && ! plan_step_past 0 "$1" && ! plan_step_faults 0 "$1" >/dev/null ;;
     1|2) [ "$(plan_step_document "$1" "$n")" != "$1" ] ;;
     3) [ -n "$(units_rows "$1" 2>/dev/null)" ] ;;
   esac
