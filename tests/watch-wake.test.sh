@@ -186,8 +186,14 @@ BIONIC_WATCH_KEYS=1 wp_pass "$RSK"
 expect_eq "W-STUCK the pass over a run nothing but the person can move wakes" "$WP_WAKE" "$WP_RC"
 expect_regex "W-STUCK.a …its line names the regression and the review left uncovered, and the act" \
   '^bionic watch: STUCK regression structure - only you can move it: run the regression' "$(sed -n 1p <<< "$WP_OUT")"
-expect_eq "W-STUCK.b …keyed on the head and that list alone: the reviews read at the head are not in it" \
-  "STUCK:regression,structure@${WK_SH:0:12}" "$(sed -n 2p <<< "$WP_OUT")"
+expect_eq "W-STUCK.b …keyed on that list alone (the reviews read at the head are not in it), the head and the act" \
+  "STUCK:regression,structure ${WK_SH:0:12}:run the regression (the whole run), dispatch the reviews (structure)" \
+  "$(sed -n '2s/@.*//p' <<< "$WP_OUT") $(awk -F'\t' '$1 == "STUCK" { print $4 }' "$RSK/.bionic/tmp/watch-$SID.owed")"
+wk_said() { poke "$RSK" tick; printf '%s\n' "$OUT" | /usr/bin/grep -o -e '^poker: ANSWERED' -e '^poker: unchanged' -e '^poker: STUCK at .*put its waiver' | sed 's/.* //' | tr '\n' ' '; }
+poke "$RSK" tick; poke "$RSK" answer STUCK regression structure --why seen; wk_a="$(wk_said)"
+sp_fact "$(ls "$RSK"/.bionic/docs/plans/*/*.plan.md)" "$(bash -c '. "$1/proof.sh" && proof_line review "$2" 2026-10-04T13:00:00Z record/wave-01-fixture/s2.md structure w-read fail whole' _ "$WP_LIB" "$WK_SH")"
+expect_eq "W-STUCK.c under one head the answered act stays down, and the one it moves to is raised once" \
+  "ANSWERED waiver unchanged " "$wk_a$(wk_said)$(wk_said)"
 
 # P-KINDS: every kind the composer orders is an act, and composes one line naming it; a hold owes nothing. The kinds are read
 # from the composer's own order string, so a kind added to it is judged here.
