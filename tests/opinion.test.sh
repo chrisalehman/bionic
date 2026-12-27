@@ -337,22 +337,20 @@ rowed() { printf '| 2026-01-0%s | %s | m | 1 | 1 | 50 | 41 | A objected 41/50 | 
 expect_eq "O-18: a plan whose rows pass 400 dollars with no raise recorded is named, one the person raised is not" "p1" "$(over "$EX" | paste -sd, -)"
 expect_eq "O-18: no plan of the tracked record is past its allowance" "|0" "$(over "$REAL")|$(bash "$REAL/score.sh" --spent > /dev/null; echo $?)"
 section "RECORD — the model the tool asks has a row at the mark for the question as it stands"
-# measured <root> <record>: 0 when the record's rows of that root's model, question and cases, each case's text as it stands,
-# hold every case, and none of them missed.
-measured() {
-  local c="$1/tests/opinion-exam/cases.json" s w r k got=""
-  while IFS='|' read -r s w r; do
-    k="$(/usr/bin/grep -oE '[A-Z] (obj|pas)' <<< "$r" | cut -c1 | paste -sd, -)"
-    [ "$s" = "$(jq "{$k}" "$c" | cksum | cut -d' ' -f1)" ] || continue
-    [ "$w" = met ] || { echo 1; return; }; got="$got$k,"
-  done < <(awk -F' *[|] *' -v m="$(sed -n "s/^OPINION_MODEL='\(.*\)'/\1/p" "$1/payload/scripts/lib/opinion.sh")" -v q="$(bash "$1/tests/opinion-exam/score.sh" --question)" \
-    '$4 == m && $5 == q && $7 == 50 && $8 == 41 { print $6 "|" $10 "|" $9 }' "$2")
-  [ "$(jq -r 'keys[]' "$c")" = "$(tr , '\n' <<< "${got%,}" | LC_ALL=C sort -u)" ]; echo $?
-}
+# measured [<argument>…]: the copy's answer.
+measured() { bash "$M/tests/opinion-exam/score.sh" --measured "$@" > /dev/null 2>&1; echo $?; }
 M="$TMP/m"; mkdir -p "$M/tests" "$M/payload/scripts"; cp -R "$REAL" "$M/tests/"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$M/payload/scripts/"; W="$M/payload/scripts/lib/opinion.sh"
-# with <sed edit> <file>: what measured says of the copy with one edit, put back after.
-with() { cp "$2" "$TMP/was"; sed "$1" "$TMP/was" > "$2"; cmp -s "$2" "$TMP/was" && printf 'unchanged '; measured "$M" "$M/tests/opinion-exam/RECORD.md"; cp "$TMP/was" "$2"; }
-expect_eq "O-19: the model the tool asks has every case at the mark, in rows of the question and the cases as they stand" 0 "$(measured "$BIONIC_SCRIPTS_DIR" "$REAL/RECORD.md")"
-expect_eq "O-19: …and not with another model, another word of the question or of one case, or one row of them missed" "1 1 1 1" \
-  "$(for e in "s/^OPINION_MODEL='/&x/" 's/before it lands\./as it lands./'; do with "$e" "$W"; done | paste -sd' ' -) $(with 's/the calls that were added/those calls/I' "$M/tests/opinion-exam/cases.json") $(with '$s/| met |/| missed |/' "$M/tests/opinion-exam/RECORD.md")"
+# with <sed edit> <file> [<case>…]: the answer with that edit, put back after.
+with() { cp "$2" "$TMP/was"; sed "$1" "$TMP/was" > "$2"; cmp -s "$2" "$TMP/was" && printf 'unchanged '; measured "${@:3}"; cp "$TMP/was" "$2"; }
+EX="$M/tests/opinion-exam"; MR="$EX/RECORD.md"; L='$s/L objected [0-9/]*/L objected'
+N="$(sed -n 's/^EXAM_SAMPLE=//p' "$EX/score.sh")"; K="$(sed -n 's/^EXAM_MARK=//p' "$EX/score.sh")"
+expect_eq "O-19: the tool's model has every case at the mark as question and cases stand" 0 "$(measured)"
+expect_eq "O-19: …not with model, question, case text or count changed, or no case" "1 1 1 1 1 1" \
+  "$(for e in "s/^OPINION_MODEL='/&x/" 's/before it lands\./as it lands./'; do with "$e" "$W"; done | paste -sd' ' -) $(with 's/the calls that were added/those calls/I' "$EX/cases.json") $(with '1!d;s/.*/{}/' "$EX/cases.json") $(with "$L 0\/$N/" "$MR") $(with "$L $K\/$K/" "$MR")"
+expect_eq "O-19: …a row says nothing of cases it lacks, and none at another sample or mark" "0 1 1" \
+  "$(with "$L 0\/$N/" "$MR" A I) $(with "\$s/| $N | $K |/| 1 | $K |/" "$MR" L) $(with "\$s/| $N | $K |/| $N | 1 |/" "$MR" L)"
+sed "s/^OPINION_MODEL=.*/OPINION_MODEL='claude-opus-5-6'/" "$W" > "$TMP/was"; cp "$TMP/was" "$W"; scored
+printf 'id\tp\t%s\t1\n' "$(bash "$EX/score.sh" --question)" > "$TMP/scored/run"; jq -c '{A,B,C,D}' "$EX/cases.json" > "$TMP/scored/cases.json"
+bash "$EX/score.sh" --row "$TMP/scored" > "$TMP/rec"
+expect_eq "O-19: a written row is read, its cases on one line; a case in none is missed" "0 1" "$(measured --record "$TMP/rec" A D) $(measured --record "$TMP/rec" A E)"
 finish
