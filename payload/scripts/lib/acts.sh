@@ -690,7 +690,7 @@ _acts_arm() {
 }
 
 # _acts_again <line> -> 0 when a word given a program not of ACTS_DATA starts an act: a tail that can act, or text.
-ACTS_DATA=" grep egrep fgrep rg for printf echo gh cat ls head tail wc test [ diff stat chmod cp mv rm touch which whereis type man pip pip3 apt apt-get brew "
+ACTS_DATA=" grep egrep fgrep rg for printf echo gh cat ls head tail wc test [ diff stat chmod cp mv rm touch which whereis type "
 ACTS_GIT_DATA=" commit log show diff grep blame add status "
 _acts_again() {
   local w t x="" o="$IFS" n=-1 p f
@@ -701,7 +701,7 @@ _acts_again() {
   p=${#GIT_ARGV_WORDS[@]}
   case "$ACTS_DATA" in *" $CMD_WORD_FOLDED "*) return 1 ;; esac
   # What a package manager installs is data.
-  case "$CMD_WORD_FOLDED ${GIT_ARGV_WORDS[1]-}" in 'npm i'|'npm install'|'pnpm add'|'yarn add'|'gem install') return 1 ;; esac
+  case "$CMD_WORD_FOLDED ${GIT_ARGV_WORDS[1]-}" in 'npm i'|'npm install'|'pnpm add'|'yarn add'|'gem install'|'pip install'|'pip3 install'|'apt install'|'apt-get install'|'brew install') return 1 ;; esac
   if [ "$CMD_WORD_FOLDED" = git ] && git_argv_parse "$1" && case "$ACTS_GIT_DATA" in *" $GIT_SUB "*) ;; *) false ;; esac &&
     case "$GIT_SUB $GIT_ARGS" in "grep "*-O*|"grep "*--open-files-in-pager*) false ;; esac; then
     GIT_ARGV_REST="$GIT_ARGS"; git_argv_words; n=${#GIT_ARGV_WORDS[@]}

@@ -799,13 +799,13 @@ expect_eq "c8: two on one screen are each recorded, in the words it showed" "sta
   "$(/usr/bin/grep '|ev=approval|key=standing' "$AK_OWED" | tail -n 2 | sed 's/.*|key=\([^|]*\)|.*|scope=\([^|]*\)|.*|said=\([^|]*\)|.*/\1|\2|\3/' | paste -sd' ' -)"
 pm_run "$FC_SP end"
 expect_eq "c5: one given again ends with the run" "0|0 0 2|0" "$pm_c $AK_RC $(pm_got "${PM_R/1/6} npm publish")"
-section "REGISTRY: a registry tool's command that writes goes to the screen; one that reads or works here passes"
+section "REGISTRY: a registry write goes to the screen; a read or local work passes"
 # fails-when: a write passes, plain or behind -m, a toolchain, a version, a workspace, an option's value or a
 # credential path (r1); a script, a read, or a tool's name as data asks (r2).
 while IFS='|' read -r fc_r fc_c; do
   ak_wall "$fc_c"; fc_got="$AK_RC|$(ask_of | sed 's/^D[0-9]* · /#/')"; ak_wall "$fc_c" agent-a5k
-  if [ -n "$fc_r" ]; then expect_contains "r1: the lead is asked: $fc_c" "0|#$(fc_q "$fc_r") (" "$fc_got"; expect_eq "r1: …an agent is refused" "2|" "$AK_RC|$(ask_of)"
-  else expect_eq "r2: neither is stopped: $fc_c" "0|0|" "$fc_got$AK_RC|$(ask_of)"; fi
+  if [ -n "$fc_r" ]; then expect_contains "r1: asks: $fc_c" "0|#$(fc_q "$fc_r") (" "$fc_got"; expect_eq "r1: …an agent is refused" "2|" "$AK_RC|$(ask_of)"
+  else expect_eq "r2: passes: $fc_c" "0|0|" "$fc_got$AK_RC|$(ask_of)"; fi
 done <<'REGROWS'
 changes protection|npm owner add x p
 changes protection|npm access public p
@@ -842,6 +842,8 @@ leaves the machine|gem signin
 |twine check dist/*
 |python -m pytest
 |which npm node
+|apt-get install npm git
+publishes|brew bundle exec gem push
 |npm install -g npm yarn
 REGROWS
 
