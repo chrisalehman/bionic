@@ -1259,8 +1259,9 @@ expect_eq "LA-3 the same turn end in time writes no late line" "0|" "$STOP_RC|$(
 section "CHAT-LINES: the advice at a turn's end is gone from the chat and the next tick prints it once; no act orders the person told what runs, no alert asks for the approval of an unwritten step, and a long run's turn ends in time (AC-20.1)"
 # fails-when: a turn end prints its advice again (CL-1, CL-2), or the session's next tick does not say it, says it twice, or a
 # watcher's pass takes it first (CL-1a, CL-2a); the busy machine's act orders the person told what runs (CL-3); the alert that
-# nothing is asked is raised with the step's document unwritten, or never (CL-4), or where the step's put would not ask
-# (CL-4a to CL-4d); a turn end on a long run prints, or ends before its stop event (CL-5).
+# nothing is asked is raised with the step's document unwritten, or never (CL-4), or over a settled step, or not over one
+# that waits (CL-4a to CL-4d, CL-4h), or names a put the step's put refuses, or not the fault it prints (CL-4e to CL-4g);
+# a turn end on a long run prints, or ends before its stop event (CL-5).
 cl_said() { printf '%s\n' "$RN_OUT" "$(cat "$D/tick.err")" | /usr/bin/grep -c -e "$1" || true; }
 cl_plan=.bionic/docs/plans/wave-01.plan.md
 D=$(mkfix); unbound_marker "$D" "$SID" empty; fire "$D"; rn_tick
@@ -1290,13 +1291,14 @@ CL_MODEL="$RN_HOME/model"; mkdir -p "$CL_MODEL"
 cat > "$CL_MODEL/claude" <<'STUB'
 #!/bin/sh
 cat >/dev/null; echo asked >> "$CL_ASKED"
-printf '{"type":"result","result":"{\\"ok\\": %s, \\"reason\\": \\"r\\"}","total_cost_usd":0}\n' "${CL_OK:-true}"
+printf '{"type":"result","result":"{\\"ok\\": %s, \\"reason\\": \\"%s\\"}","total_cost_usd":0}\n' "${CL_OK:-true}" "${CL_REASON:-r}"
 STUB
 chmod +x "$CL_MODEL/claude"
-cl_put() {  # <step> <ok> -> CL_OUT, what the put of $D's run answers, `+model` when it asked one
+cl_put() {  # <step> <ok> -> CL_OUT, what the put of $D's run answers, `+model` when it asked one; CL_RAW, its whole print
   local v="step$1"; [ "$1" != 3 ] || v=plan
   rm -f "$D/asked"
-  CL_OUT="$(cd "$D" && env HOME="$RN_HOME" PATH="$CL_MODEL:$D/stub:$PATH" CL_ASKED="$D/asked" CL_OK="$2" CLAUDE_CODE_SESSION_ID="$SID" bash "$RN_POKER" put "$v" 2>&1)"
+  CL_OUT="$(cd "$D" && env HOME="$RN_HOME" PATH="$CL_MODEL:$D/stub:$PATH" CL_ASKED="$D/asked" CL_OK="$2" CL_REASON="${CL_REASON:-r}" CLAUDE_CODE_SESSION_ID="$SID" bash "$RN_POKER" put "$v" 2>&1)"
+  CL_RAW="$CL_OUT"
   case $'\n'"$CL_OUT" in *$'\n''question: '*) CL_OUT=asked ;; *'REFUSED — '*'fails a check'*) CL_OUT=refused ;; *'settled, so nothing was asked'*) CL_OUT=settled ;; esac
   [ ! -s "$D/asked" ] || CL_OUT="$CL_OUT+model"
 }
@@ -1328,18 +1330,45 @@ expect_eq "CL-4 the alert that nothing is asked waits for the step's document: t
   "$(cl_n1 1 -) $(cl_n1 1 pass)|$(cl_n1 2 -) $(cl_n1 2 pass)|$(cl_n1 3 -) $(cl_n1 3 pass)"
 cl_call='architecture: exempt\narchitecture-reason: one small change\n'
 cl_goal='## Goal\n\nThe run does one thing.\n\n'
-expect_eq "CL-4a at the first step the alert is raised only where the put asks: no architecture call, no goal, whole, approved, changed since approval" \
-  "0 refused|0 refused|1 asked|0 settled|1 asked" \
+expect_eq "CL-4a at the first step the alert is raised wherever the step is not settled: no architecture call, no goal, whole, approved, changed since approval" \
+  "1 refused|1 refused|1 asked|0 settled|1 asked" \
   "$(cl_at_step 0 - '' '' "$cl_goal")|$(cl_at_step 0 - '' "$cl_call" '')|$(cl_at_step 0 -)|$(cl_at_step 0 - approved)|$(cl_at_step 0 - edited)"
 expect_eq "CL-4b the same at the requirements: refused, whole, approved, changed since approval" \
-  "0 refused|1 asked|0 settled|1 asked" \
+  "1 refused|1 asked|0 settled|1 asked" \
   "$(cl_at_step 1 bare)|$(cl_at_step 1 pass)|$(cl_at_step 1 pass approved)|$(cl_at_step 1 pass edited)"
 expect_eq "CL-4c at the design: refused, whole and never checked, approved, changed since approval, objected to" \
-  "0 refused|1 asked+model|0 settled|1 asked+model|0 refused" \
+  "1 refused|1 asked+model|0 settled|1 asked+model|1 refused" \
   "$(cl_at_step 2 bare)|$(cl_at_step 2 pass)|$(cl_at_step 2 pass approved)|$(cl_at_step 2 pass edited)|$(cl_at_step 2 pass objected)"
 expect_eq "CL-4d at the plan: refused, whole, approved, and no task yet, which the put takes and the alert waits out" \
-  "0 refused|1 asked|0 settled|0 asked" \
+  "1 refused|1 asked|0 settled|0 asked" \
   "$(cl_at_step 3 bare)|$(cl_at_step 3 pass)|$(cl_at_step 3 pass approved)|$(cl_at_step 3 empty)"
+# The act the alert names, over the same fixtures, held to the faults the put's own refusal prints.
+cl_named() {  # <cl_at_step's arguments> -> CL_ACT, the act of each alert raised; CL_FAULTS, the faults the put prints
+  cl_at_step "$@" >/dev/null
+  CL_ACT="$(printf '%s\n' "$RN_OUT" | sed -n 's/^poker: STUCK — .*nothing is asked of the person: //p')"
+  CL_FAULTS="$(printf '%s\n' "$CL_RAW" | sed -n 's/^  //p')"
+}
+cl_fix() { printf "clear the step's fault: %s" "${CL_FAULTS%%$'\n'*}"; }
+cl_facts="put the step's facts to the person"
+cl_acts=""
+for cl_s in '0 -' '1 pass' '2 pass' '3 pass'; do cl_named $cl_s; cl_acts="$cl_acts$CL_ACT|"; done
+expect_eq "CL-4e a document the put takes: the alert names the put, at each of the four steps" \
+  "$cl_facts|$cl_facts|$cl_facts|$cl_facts|" "$cl_acts"
+for cl_s in 0 1 2 3; do
+  if [ "$cl_s" = 0 ]; then cl_named 0 - '' '' "$cl_goal"; else cl_named "$cl_s" bare; fi
+  expect_nonempty "CL-4f at step $cl_s the put refuses the written document and prints its fault" "$CL_FAULTS"
+  expect_eq "CL-4f …so the alert at step $cl_s names that fault to clear, and no put" "$(cl_fix)" "$CL_ACT"
+  [ "$cl_s" != 0 ] || expect_eq "CL-4f …where the put prints two faults the alert's one line holds the first" \
+    "2" "$(printf '%s\n' "$CL_FAULTS" | /usr/bin/grep -c .)"
+done
+# A model's reason has no bound, and the act the objection's fault names stands after it.
+cl_long="$(printf 'the design it names already does this job, %.0s' 1 2 3 4 5 6 7 8 9 10 11 12)"; cl_long="${cl_long%, }"
+CL_REASON="$cl_long" cl_named 2 pass objected
+expect_contains "CL-4g a held objection: the put's refusal carries the model's long reason whole" "$cl_long" "$CL_FAULTS"
+expect_eq "CL-4g …and the alert names what the fault names, no put and no new asking" "$(cl_fix)" "$CL_ACT"
+expect_contains "CL-4g …whole to its last words, the way to keep the design" "put step2 --kept" "$CL_ACT"
+expect_eq "CL-4h an approval over a faulted document settles the step: quiet, where the same document unapproved is not" \
+  "0|1" "$(cl_n1 1 bare approved)|$(cl_n1 1 bare)"
 . "$(dirname "$0")/lib/fixture-run.sh"
 D=$(s8_project); CL_P="$(fixture_run "$D" 40 3600 7)"; bound_marker "$D" "$SID" "$CL_P"; CL_L="$(run_log "$CL_P")"; cl_n="$(awk 'END { print NR }' "$CL_L")"
 fire "$D"
