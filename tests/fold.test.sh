@@ -688,13 +688,14 @@ ow_tool() { ow_file canonical-sdlc-governing-skill.sh PreToolUse "${3:-default}"
 ow_text() { printf '{file_path:$f,content:"%s"}' "$1"; }
 ow_got() { printf '%s|%s' "$AK_RC" "$(ask_of | /usr/bin/grep -cF "$(fc_q 'changes the screen') (")"; }
 require_helpers ow_file ow_tool ow_text ow_got
-printf 'poker-interval: 20m\nscreen-commands: vercel deploy --prod | public | Deploy it?; ./bin/ship | paid | Ship it?\n' > "$OW_F"
+printf 'poker-interval: 20m\nscreen-commands: vercel deploy --prod | public | Deploy it?; ./bin/ship | paid | Ship it?; bundle exec cap up | public | Cap?\n' > "$OW_F"
 while IFS='~' read -r ow_c ow_w; do
   ak_wall "$ow_c"; expect_contains "o1: $ow_c asks" "$ow_w (" "$(ask_of)"
 done <<'OWROWS'
 vercel deploy --prod~Deploy it?
 cd web && npx vercel --yes deploy --prod~Deploy it?
 bash bin/ship now~Ship it?
+bundle exec cap up~Cap?
 OWROWS
 ak_wall 'vercel deploy --prod' agent-a5k; expect_eq "o1b: not an agent's" "2|0" "$(ow_got)"
 for ow_c in 'vercel deploy' 'echo vercel deploy --prod' 'cat bin/ship' 'grep x .bionic/config.yaml' "echo x > $AK_HOME/config.yaml"; do
@@ -868,6 +869,21 @@ leaves the machine|gem signin
 |apt-get install npm git
 publishes|brew bundle exec gem push
 |npm i -g npm yarn
+publishes|python3 -m pipx run twine upload d
+publishes|ruby -S bundle exec gem push x.gem
+publishes|pipx run twine==6.0.1 upload d
+publishes|uvx twine==6 upload d
+publishes|uv tool run 'twine>=6' upload d
+publishes|python3 -mtwine upload d
+publishes|caffeinate pipx run twine==6 upload d
+publishes|gem --source list push x.gem
+publishes|twine -r check upload d
+publishes|npx -c 'npm publish'
+|npm --loglevel silent install
+|npm --loglevel silent view p
+|twine --config-file x check d
+leaves the machine|npm --loglevel silent
+|pipx run ruff==1 check
 REGROWS
 
 rm -rf "$AK_HOME" "$AK_R"

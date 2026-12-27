@@ -370,6 +370,25 @@ expect_eq "G8.obf2 a push spelled with backslash escapes" "leaves-the-machine" "
 expect_eq "G8.obf3 a push split by a line continuation" "leaves-the-machine" "$(call grant_reserved Bash "git pu\\${NL}sh origin wave/x")"
 expect_eq "G8.obf4 a quoted tool name" "leaves-the-machine" "$(call grant_reserved Bash "'npm' publish")"
 expect_eq "G8.obf5 a publish inside bash -c" "leaves-the-machine" "$(call grant_reserved Bash "bash -c \"npm publish\"")"
+while read -r t a; do  # a tool a launcher names, its version after it, is answered as the plain command is
+  p="$(call grant_reserved Bash "$t $a")"; p="${p:-none}"
+  expect_eq "G8.ver $t" "$p $p" "$(call grant_reserved Bash "npx $t@1 $a") $(call grant_reserved Bash "bundle exec $t==1 $a")"
+done <<'G8V'
+gh pr merge 5
+npm publish
+pnpm publish
+yarn npm publish
+cargo publish
+gem push x
+twine upload d
+security dump-keychain
+terraform apply
+kubectl apply
+vercel deploy
+aws s3 ls
+gcloud info
+az vm list
+G8V
 expect_eq "G8.obf6 a pr inside eval" "leaves-the-machine" "$(call grant_reserved Bash "eval 'gh pr create --fill'")"
 G8_SH="$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; m=; for s in $GIT_ARGV_SHELLS; do
   [ "$(grant_reserved Bash "$s -c \"npm publish\"")$(grant_reserved Bash "$s -c \"terraform apply\"")" = leaves-the-machineproduction-infrastructure ] || m="$m $s"
