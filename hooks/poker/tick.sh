@@ -439,7 +439,7 @@ tick_width_key() {
   printf '%s-%s' "$a" "$b"
 }
 
-# One line per standing finding the plan defers, owes a fix for or had waived (lib/owed.sh `owed_findings_said`):
+# One line per standing finding the plan defers, owes a fix for or had waived (`owed_findings_said`):
 #   poker: FINDING <record>#<n> <S> <reach> <fix|waived|defer> "<title>"
 tick_finding_report() {  # -> says one FINDING line per standing finding rated defer, fix or waived
   local id s r p t

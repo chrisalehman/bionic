@@ -1613,15 +1613,15 @@ PF_PAIRS_LIST
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
   #           state=<open|waived|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
-  # state is the owner's: fixed fixed, waived waived (`owed_findings_said`), fix open, defer deferred, note accepted. One
+  # state is the owner's: fixed fixed, waived (`owed_findings_said`), fix open, defer deferred, note accepted. One
   # `owed_findings_settled` leaves out gets one owed item: `finding_owed_key` open, its carry's deferred. The plan is not written;
   # unread facts are said on stderr, and the return is 2.
   finding_disposition() {
     bionic_need proof.sh proof_registered && bionic_need owed.sh owed_findings_said \
       || poker_unloaded "lib/proof.sh or lib/owed.sh" release-approval
     DSP_DOCS="$(docs_root "$PV_REPO")"
-    DSP_BY="$(owed_findings_settled "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
-      && DSP_STAND="$(owed_findings_said "$PV_PLAN" "$PV_REPO" "$DSP_BY" 2>/dev/null)" \
+    DSP_STAND="$(owed_findings_said "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
+      && DSP_BY="$(owed_findings_settled "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
       || poker_fold_unread release-approval
     DSP_READS="$(review_readings "$PV_PLAN")" \
       || poker_fold_unread release-approval

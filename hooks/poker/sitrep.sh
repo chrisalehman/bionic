@@ -1086,7 +1086,7 @@ sitrep_forecast_end() {
 
 # sitrep_reviews <plan> <root> -> `<question><TAB><scope><TAB><result><TAB><at ISO or -><TAB><record><TAB><open>` per
 # review proof with a question and a record, a repeated record and result once; <open> its standing findings rated fix
-# or defer, none a waiver settles (lib/owed.sh `owed_findings_said`).
+# or defer (lib/owed.sh `owed_findings_said`).
 sitrep_reviews() {
   local plan="$1" root="$2" stand reads
   { [ -f "$plan" ] && [ ! -L "$plan" ] && _sitrep_reader; } || return 0
