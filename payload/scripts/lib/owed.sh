@@ -642,6 +642,21 @@ _owed_findings_settled_made() {
     NF { print b[1] "\t-\twaived " b[2] }'
 }
 
+owed_findings_said() {
+  local st by
+  bionic_need proof.sh _proof_index && st="$(proof_findings_standing "$1" "${2:-}")" || return 2
+  [ -n "$st" ] || return 0
+  _proof_index "$1" || return 2
+  _proof_index_find W || _proof_index_find V || { printf '%s\n' "$st"; return 0; }
+  by="$(owed_findings_settled "$1" "${2:-}")" || return 2
+  printf '%s\n\034\n%s\n' "$by" "$st" | awk -F'\t' '
+    $0 == "\034" { said = 1; next }
+    !said { if ($2 != "-") row[$1]; last[$1] = $3; next }
+    { split($0, f, " ") }
+    !(f[1] in row) && last[f[1]] ~ /^(review )?waived/ { sub(/ fix "/, " waived \"") }
+    1'
+}
+
 owed_budget_row() {  # <key> [<plan> <root>] -> its open round's row
   owed_lines "${2:-}" "${3:-}" | awk -F'|' -v k="$1" "$_READER_AWK"'
     line_kv("key") == k { t = line_kv("state") == "open" ? line_kv("title") : "" } END { if (sub(/^budget: [a-z]+ of /, "", t)) print t }'

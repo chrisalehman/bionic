@@ -439,16 +439,16 @@ tick_width_key() {
   printf '%s-%s' "$a" "$b"
 }
 
-# One line per standing finding the plan defers or owes a fix for (lib/proof.sh `proof_findings_standing`):
-#   poker: FINDING <record>#<n> <S> <reach> <fix|defer> "<title>"
-tick_finding_report() {  # -> says one FINDING line per standing finding rated defer or fix
+# One line per standing finding the plan defers, owes a fix for or had waived (`owed_findings_said`):
+#   poker: FINDING <record>#<n> <S> <reach> <fix|waived|defer> "<title>"
+tick_finding_report() {  # -> says one FINDING line per standing finding rated defer, fix or waived
   local id s r p t
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] || return 0
-  [ -n "$(tick_ask reader_q_findings)" ] && declare -F proof_findings_standing >/dev/null 2>&1 || return 0
+  [ -n "$(tick_ask reader_q_findings)" ] && bionic_need owed.sh owed_findings_said || return 0
   while read -r id s r p t; do
-    case "$p" in fix|defer) say "FINDING $(clean "$id $s $r $p $t")" ;; esac
+    case "$p" in fix|waived|defer) say "FINDING $(clean "$id $s $r $p $t")" ;; esac
   done <<TICK_FINDINGS
-$(proof_findings_standing "$SCHED_PLAN" 2>/dev/null)
+$(owed_findings_said "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)
 TICK_FINDINGS
 }
 

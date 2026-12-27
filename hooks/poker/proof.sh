@@ -1613,14 +1613,14 @@ PF_PAIRS_LIST
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
   #           state=<open|waived|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
-  # state is the owner's: fixed fixed, fix open, or waived (its review, or what it refutes), defer deferred, note accepted. One
+  # state is the owner's: fixed fixed, waived (`owed_findings_said`), fix open, defer deferred, note accepted. One
   # `owed_findings_settled` leaves out gets one owed item: `finding_owed_key` open, its carry's deferred. The plan is not written;
   # unread facts are said on stderr, and the return is 2.
   finding_disposition() {
-    bionic_need proof.sh proof_findings_standing && bionic_need owed.sh owed_findings_settled \
+    bionic_need proof.sh proof_registered && bionic_need owed.sh owed_findings_said \
       || poker_unloaded "lib/proof.sh or lib/owed.sh" release-approval
     DSP_DOCS="$(docs_root "$PV_REPO")"
-    DSP_STAND="$(proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
+    DSP_STAND="$(owed_findings_said "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
       && DSP_BY="$(owed_findings_settled "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
       || poker_fold_unread release-approval
     DSP_READS="$(review_readings "$PV_PLAN")" \
@@ -1647,13 +1647,10 @@ PF_PAIRS_LIST
         done <<< "$DSP_BY"
         DSP_STATED=""
         case "$DSP_P" in
-          fixed) DSP_STATE=fixed ;;
+          fixed|waived) DSP_STATE="$DSP_P" ;;
           fix)
             DSP_STATE=open
-            case "$DSP_ROWS$DSP_SET" in
-              "") finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" "$DSP_Q" ;;
-              "waived "*|"review waived"*) DSP_STATE=waived ;;
-            esac ;;
+            [ -n "$DSP_ROWS$DSP_SET" ] || finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" "$DSP_Q" ;;
           defer)
             DSP_STATE=deferred
             # An unruled deferral is a carry the run chose, an ask until the release's approval; a settled one owes
@@ -1794,7 +1791,7 @@ DSP_READINGS
       poker_unwritten "the check proof at ${RC_AT:0:12} in the run's log of $PV_PLAN (its log is $RC_LOG)" "release-check with the same arguments" 1
     fi
     say "release-check — kind=check head=$RC_AT base=$RC_BASE ($RC_FROM) evidence=$RC_REL: written to the run's log.$RC_SAID"
-    proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null | while IFS= read -r _rc_f; do
+    owed_findings_said "$PV_PLAN" "$PV_REPO" 2>/dev/null | while IFS= read -r _rc_f; do
       case "$_rc_f" in *' fixed "'*) ;; *) say "release-check — finding $(clean "$_rc_f")" ;; esac
     done
     release_deferrals "$PV_PLAN" "$RC_CO/CHANGELOG.md"
