@@ -104,14 +104,16 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed 
 # `run: tasks=<n> landed=<n>[ dropped=<n>] planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n>[ yours=<n>
 # yours-met=<n> yours-waived=<n>] · calls=<n>` and each sort's `<sort>=<n>`, in name order. A criterion only the person can
 # approve counts under yours alone. The tasks are the plan's rows as they stand, added those `units_growth` reads
-# added; a full run is a `follow` event with a result; a waived or a refuted criterion is never met; the calls are run_calls's at
+# added; the log is cut at <instant> before it is folded, so a fact given again later leaves the earlier one; a full run is a `follow` event with a result; a waived or a refuted criterion is never met; the calls are run_calls's at
 # <instant>, which a caller holding them passes, as it passes the growth it read. 2 unread.
 run_counts() {
-  local plan="$1" root="$2" on="${3:-}" facts cells calls rc growth
+  local plan="$1" root="$2" on="${3:-}" ev cut facts cells calls rc growth
   bionic_need proof.sh _proof_ask && bionic_need units.sh units_growth || return 2
   [ -n "$on" ] || on="$(iso_now)"
-  facts="$(_proof_ask "$plan" reader_facts "$plan")" || return 2
-  facts="$(printf '%s\n' "$facts" | awk -F'|' -v t="$on" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t')"
+  ev="$(reader_events "$plan")" || return 2
+  cut="$(printf '%s\n' "$ev" | awk -F'|' -v t="$on" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t')"
+  if [ "$cut" = "$ev" ]; then facts="$(_proof_ask "$plan" reader_facts "$plan")"
+  else facts="$(reader_events() { printf '%s\n' "$cut"; }; reader_facts "$plan")"; fi || return 2
   cells="$(reader_facts() { printf '%s\n' "$facts"; }; reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
   if [ $# -ge 5 ]; then growth="$5"; else growth="$(units_growth "$plan" 2>/dev/null)"; fi
   if [ $# -ge 4 ]; then calls="$4"; else calls="$(run_calls "$plan" "$root" "$on" "$growth")" || return 2; fi
@@ -138,7 +140,7 @@ run_counts() {
 # newest green result at or before <instant> gives the run's seconds and the files' from its log's `Wall:` line and the
 # files over 300 from the `.sec` file beside the log; the tests' characters are counted at <head>; the alerts answered
 # are the `answer` and `width` events; the time runs from the newest queue landing of a row born in the run to the first
-# `ready` of a release row after it, `none` when no such row landed. The one-off figures follow, a line of the record's
+# `ready` of a release row after it, to <instant> while none stands, `none` when no such row landed. The one-off figures follow, a line of the record's
 # `figures.tsv` each (label, 2.12.0's, this release's, tab-separated). 2 when the log cannot be read.
 release_figures() {
   local plan="$1" root="$2" head="$3" on="$4" ev log sec wall over t n s tsv
@@ -152,7 +154,7 @@ release_figures() {
   over="$(awk -F'\t' '$2 ~ /^[0-9]+$/ { m = 1; if ($2 > 300) n++ } END { if (m) print n + 0 }' "$sec" 2>/dev/null)"
   t="$(git -C "$root" grep -h -I -e '' "$head" -- 'tests/*.sh' 2>/dev/null | LC_ALL=C tr -d '[:space:]' | wc -c | tr -d ' ')"
   n="$(printf '%s\n' "$ev" | awk -F'|' "$_LINE_FIELDS_AWK"'line_kv("ev") == "answer" || line_kv("ev") == "width" { n++ } END { print n + 0 }')"
-  s="$(printf '%s\n' "$ev" | RR="$(_line_release_rows "$plan")" awk -F'|' "$_TIME_ISO_AWK$_LINE_FIELDS_AWK"'
+  s="$(printf '%s\n' "$ev" | RR="$(_line_release_rows "$plan")" awk -F'|' -v on="$on" "$_TIME_ISO_AWK$_LINE_FIELDS_AWK"'
     BEGIN { n = split(ENVIRON["RR"], L, "\n"); for (i = 1; i <= n; i++) R[L[i]] = 1 }
     { e = line_kv("ev"); r = line_kv("row"); a = line_kv("at") }
     e == "born" && r != "" { B[r] = 1 }
@@ -160,8 +162,8 @@ release_figures() {
     e == "ready" && (r in R) { D[++nd] = a }
     END { for (r in P) if ((r in B) && !(r in R) && P[r] > lf) lf = P[r]
       if (lf == "") { print "none"; exit }
-      for (i = 1; i <= nd; i++) if (D[i] > lf) { print iso2epoch(D[i]) - iso2epoch(lf); exit }
-      print "-" }')"
+      for (i = 1; i <= nd; i++) if (D[i] > lf) { on = D[i]; break }
+      print iso2epoch(on) - iso2epoch(lf) }')"
   printf 'figure: %s · 2.12.0 %s · now %s\n' run-seconds 1846 "${wall%% *}" file-seconds 21088 "${wall##* }" \
     files-over-300 25 "$over" tests-characters 3683271 "$([ "${t:-0}" -gt 0 ] && echo "$t")" alerts-answered 43 "$n" \
     fix-to-ready-seconds 1163 "$s" | sed 's/now $/now -/'
