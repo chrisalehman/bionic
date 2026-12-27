@@ -305,7 +305,7 @@ _acts_listed() {  # <text> [seen] -> 0 with _ACTS_WORD; with seen, push and tag 
     *)
       if [[ "$1" =~ $ACTS_HOST_RE ]]; then _ACTS_WORD="${BASH_REMATCH[2]}"
       elif [ -n "$2" ] && ! [[ "$1" =~ $ACTS_GIT_RE ]]; then return 1
-      else case "$1" in *push*) _ACTS_WORD=push ;; *tag*) _ACTS_WORD=tag ;; *) return 1 ;; esac
+      else case "$1" in *push*|*send-pack*) _ACTS_WORD=push ;; *tag*) _ACTS_WORD=tag ;; *) return 1 ;; esac
       fi ;;
   esac
 }
@@ -399,74 +399,59 @@ _acts_placed() {
 _acts_ref() { git -C "${ACTS_CWD:-${BIONIC_CWD:-.}}" "$@" 2>/dev/null; }
 _acts_branch() { [ -n "$ACTS_BRANCH" ] || ACTS_BRANCH="$(_acts_ref symbolic-ref --short -q HEAD)"; }
 
-# _acts_push <the words after push> -> _ACTS_NAME, its gravest row; a name git does not know may be a tag.
+# _acts_push: of the push git_push_targets read, _ACTS_NAME, its gravest row, and _ACTS_OBJECT; a name git does not know
+# may be a tag.
 _acts_push() {
-  local a s d n=0 into="" del="" main="" tag="" other=""
+  local r s d refs="" into="" del="" main="" tag="" other=""
   bionic_need run.sh plan_read_header && bionic_need plan.sh plan_integration_branch && into="$(plan_integration_branch "${BIONIC_BOUND_PLAN:-${BIONIC_RUN_PLAN:-}}")"
   _acts_branch
-  while [ $# -gt 0 ]; do
-    a="$1"; shift
-    case "$a" in
-      --repo|-o|--push-option|--receive-pack|--exec) [ $# -eq 0 ] || shift; continue ;;
-      --de*|--forc*|--mi*|--pru*) del=1; continue ;;
-      --ta*|--fol*) tag=1; continue ;;
-      --al*|--b*) main=1; continue ;;
-      --*) continue ;;
-      -*[df]*) del=1; continue ;;
-      -*) continue ;;
-    esac
-    n=$((n + 1)); [ "$n" -gt 1 ] || continue
-    case "$a" in +*|:?*) del=1; a="${a#[+:]}" ;; tag) tag=1; continue ;; esac
-    s="${a%%:*}"; d="${a##*:}"
-    case "$s" in HEAD|@) s="$ACTS_BRANCH"; [ "$d" != "$a" ] || d="$s" ;; esac
-    case "$a" in refs/tags/*|*:refs/tags/*) tag=1; continue ;; esac
-    s="${s#refs/heads/}"; d="${d#refs/heads/}"; d="${d#heads/}"
-    if [ "$d" = "$into" ] || git_branch_protected "$d"; then main=1
-    elif _acts_ref show-ref -q --verify "refs/heads/${s:--}"; then :
+  [ "$GIT_FORCE$GIT_DELETE" = 00 ] || del=1
+  [ "$GIT_TAGS" = 0 ] || tag=1
+  git_argv_split_on
+  # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
+  set -- ${GIT_REFSPECS:-HEAD:HEAD}
+  git_argv_split_off
+  for r in "$@"; do
+    s="${r%%:*}"; d="${r#*:}"; d="${d#refs/heads/}"
+    refs="$refs, ${d/#refs\/tags\//tag, }"
+    case "$d" in refs/tags/*) tag=1; continue ;; HEAD|@) d="$ACTS_BRANCH" ;; esac
+    case "$s" in HEAD|@) s="$ACTS_BRANCH" ;; esac
+    s="${s#refs/heads/}"
+    # shellcheck disable=SC2053  # the destination may be a pattern of names
+    if [[ -n $d && $into = $d ]] || git_branch_protected "$d"; then main=1
+    elif [ -n "$s" ] && [ "$s" = "$ACTS_BRANCH" ] || _acts_ref show-ref -q --verify "refs/heads/${s:--}"; then :
     elif _acts_ref show-ref -q --verify "refs/tags/${s:--}"; then tag=1
     else other=1
     fi
   done
-  if [ "$n" -le 1 ]; then
-    case "$ACTS_BRANCH" in '') other=1 ;; "$into") main=1 ;; *) ! git_branch_protected "$ACTS_BRANCH" || main=1 ;; esac
-  fi
+  refs="${refs#, }"; [ -n "$GIT_REFSPECS" ] || refs="the current branch${ACTS_BRANCH:+, $ACTS_BRANCH,}"
+  _ACTS_OBJECT="${refs:0:300} to ${GIT_REMOTE:-its upstream}"
   for _ACTS_NAME in "${del:+rewrites or deletes}" "${main:+pushes to the integration branch}" "${tag:+pushes a tag}" \
     "${other:+leaves the machine}" "git push"; do [ -z "$_ACTS_NAME" ] || break; done
 }
 
 # _acts_git <segment-line>: a push that asks, 0; any other push or tag, 2; 1 else.
 _acts_git() {
-  local a remote="" refs=""
+  local a
   _ACTS_NAME=""; _ACTS_OBJECT=""
   git_argv_parse "$1" || return 1
-  case "$GIT_SUB" in
-    push)
-      case "$GIT_ARGV_US$GIT_ARGS$GIT_ARGV_US" in
-        *"$GIT_ARGV_US-n$GIT_ARGV_US"*|*"$GIT_ARGV_US--dry-run$GIT_ARGV_US"*) return 2 ;;
+  if git_push_targets; then
+    [ "$GIT_DRY" = 0 ] || return 2
+    _acts_push
+  elif [ "$GIT_SUB" = tag ]; then
+    git_argv_split_on
+    # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
+    set -- $GIT_ARGS
+    git_argv_split_off
+    [ $# -gt 0 ] || return 2
+    for a in "$@"; do
+      case "$a" in
+        -l|--list|-n*|--contains*|--no-contains*|--merged*|--no-merged*|--points-at*|-v|--verify|--sort*|--format*|--column*|-i|--ignore-case) return 2 ;;
       esac
-      git_push_targets
-      remote="${GIT_DESTS%%"$GIT_ARGV_US"*}"
-      case "$GIT_DESTS" in *"$GIT_ARGV_US"*) refs="${GIT_DESTS#*"$GIT_ARGV_US"}"; refs="${refs:0:300}"; refs="${refs//"$GIT_ARGV_US"/, }" ;; esac
-      git_argv_split_on
-      # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-      set -- $GIT_ARGS
-      git_argv_split_off
-      _acts_push "$@"
-      _ACTS_OBJECT="${refs:-the current branch${ACTS_BRANCH:+, $ACTS_BRANCH,}} to ${remote:-its upstream}" ;;
-    tag)
-      git_argv_split_on
-      # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
-      set -- $GIT_ARGS
-      git_argv_split_off
-      [ $# -gt 0 ] || return 2
-      for a in "$@"; do
-        case "$a" in
-          -l|--list|-n*|--contains*|--no-contains*|--merged*|--no-merged*|--points-at*|-v|--verify|--sort*|--format*|--column*|-i|--ignore-case) return 2 ;;
-        esac
-      done
-      _ACTS_NAME="git tag" ;;
-    *) return 1 ;;
-  esac
+    done
+    _ACTS_NAME="git tag"
+  else return 1
+  fi
   _acts_placed
 }
 
