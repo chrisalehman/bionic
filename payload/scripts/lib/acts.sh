@@ -235,8 +235,11 @@ acts_never_covered() {
 
 ACTS_HOST_RE='(^|[^[:alnum:]_.-]|-[A-Za-z]*m)(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
 ACTS_GIT_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
-# The settings file that holds the switch and the list, its folder, or a pattern in it.
-ACTS_SET_RE='\.bionic(/?([^/[:alnum:]_.-]|$)|/[^[:space:]]*config\.yaml|/[^[:space:]/]*[*?[{])'
+# The settings file that holds the switch and the list, as a case-blind folder reads its name; and its folder, however
+# written, or a pattern in it.
+ACTS_SET_FILE='con(fi|ﬁ)g\.yaml'
+ACTS_SET_DIR='\.bionic((/|\.)*([^/[:alnum:]_.-]|$)|/[^[:space:]/]*[*?[{]|/[^[:space:]]*/\.\.)'
+ACTS_SET_RE="$ACTS_SET_DIR|\.bionic.*$ACTS_SET_FILE"
 
 # How each interpreter's language launches a command: a program holding none runs no act.
 ACTS_LAUNCH='python	subprocess|os\.(system|popen|exec|spawn)|pty\.spawn|commands\.
@@ -294,7 +297,7 @@ _acts_screened() {  # <text> [seen]
 _acts_listed() {  # <text> [seen] -> 0 with _ACTS_WORD; with seen, push and tag count only beside git
   local n w
   _ACTS_WORD=""
-  [ -n "$2" ] || ! [[ "$1 ${_BIONIC_JQ_CWD:-$PWD}" =~ $ACTS_SET_RE ]] || { _ACTS_SET=1; _ACTS_WORD=config.yaml; return 0; }
+  [ -n "$2" ] || ! [[ "${_BIONIC_JQ_CWD:-$PWD} $1" =~ $ACTS_SET_RE ]] || { _ACTS_SET=1; _ACTS_WORD=config.yaml; return 0; }
   while IFS="$ACTS_TAB" read -r n _; do
     [ -n "$n" ] && read -r -a w <<< "$n" || continue
     for w in "${w[@]}"; do case "$1" in *"${w##*[/=]}"*) ;; *) continue 2 ;; esac; done
@@ -791,35 +794,49 @@ _acts_cited() {
   ACTS_REFUSED=""; ACTS_PERMIT="$v"; ACTS_SAID="${got##*"$ACTS_TAB"}"
 }
 
-# _acts_settings -> 0 with _ACTS_NAME when the command writes or deletes the settings file, empty when a part not read
-# whole names it.
+# _acts_settings -> 0 with _ACTS_NAME when the command writes or deletes the settings file, empty when a part not known
+# to be read-only names it or a folder of its folder's name, or runs in that folder.
 _acts_settings() {
-  local k p s r=1
+  local k p s w="${_BIONIC_JQ_CWD:-${BIONIC_CWD:-$PWD}}" r=1
   [ -n "$_ACTS_SET" ] && [ -n "${BIONIC_ROOT:-}" ] && bionic_need cmd-class.sh cmd_effects && bionic_need write-gate.sh write_gate_settings || return 1
   _ACTS_NAME=""; _ACTS_OBJECT=.bionic/config.yaml
   while IFS="$ACTS_TAB" read -r k p s; do
     case "$k" in
+      # The folder that holds it counts: another .bionic copied there goes into it.
       W|D) ! write_gate_settings "$BIONIC_ROOT" "$p" || { _ACTS_NAME="changes the screen"; return 0; } ;;
       '?')
-        case "$p" in "a variable"*) s="$_ACTS_CMD" ;; esac
-        [[ $s =~ ^git\ ([a-z]+) && $ACTS_GIT_DATA == *" ${BASH_REMATCH[1]} "* ]] || while [[ $s =~ [^[:space:]\'\"=,]*(config\.yaml|\.bionic/[^[:space:]/]*[*?[{]) ]]; do
+        case "$p" in
+          "unresolved "*) continue ;;
+          "a variable"*) s="$_ACTS_CMD" ;;
+          # The words of these are data, but for a file git writes and a substitution that is no heredoc.
+          *) [[ $p$s =~ \ --output\ |^a\ com[^\<]*$ || ! $s =~ ^(git\ (x${ACTS_GIT_DATA// /|}x)|gh\ (pr|issue)|(bash\ )?[^\ ]*(${ACTS_FILES// /|}))\  ]] || continue ;;
+        esac
+        # The reader cuts a long part, and a part names no folder that a cd before it moved to.
+        shopt -s nocasematch
+        [[ $s != *... && ! $_ACTS_CMD =~ (cd|pushd)[^\;\&\|$'\n']*$ACTS_SET_DIR ]] || s="$_ACTS_CMD"
+        s="${s//[\'\"\\]/} $w"
+        while [[ $s =~ [^[:space:]=,\(]*($ACTS_SET_DIR|$ACTS_SET_FILE) ]]; do
           p="${BASH_REMATCH[0]}"; s="${s#*"$p"}"
-          case "$p" in *[\$\`]*) r=0 ;; /*) ! write_gate_settings "$BIONIC_ROOT" "${p%/*}" || r=0 ;; *) r=0 ;; esac
-        done ;;
+          [[ $p =~ ^/[^\$\`]*$ACTS_SET_FILE$ && $p != *..* && ! ${p%/*} -ef "$BIONIC_ROOT/.bionic" ]] || r=0
+        done
+        shopt -u nocasematch ;;
     esac
-  done <<< "$(cmd_effects "$_ACTS_CMD" "${_BIONIC_JQ_CWD:-${BIONIC_CWD:-$PWD}}")"
-  return "$r"
+  done <<< "$(cmd_effects "$_ACTS_CMD" "$w")"
+  # The readers it names are ones cmd_effects knows.
+  _ACTS_OBJECT="$_ACTS_OBJECT or its folder (read with cat, ls, grep, find)"
+  return $r
 }
 
 # acts_ask_write <Write|Edit> <file> -> as acts_ask, for a call that changes the switch or the list; ACTS_BAD is a fault
 # of the new list.
 acts_ask_write() {
-  local CONTENT="" EDIT_APPLIED=1 CONFIG_VALUE old have=" " say=""
+  local CONTENT="" EDIT_APPLIED=1 CONFIG_VALUE old have=" " say="" f="$BIONIC_ROOT/.bionic/config.yaml"
   ACTS_ASKS=""; ACTS_BAD=""
   bionic_need write-gate.sh write_gate_settings && write_gate_settings "$BIONIC_ROOT" "$2" && bionic_need roots.sh config_read || return 1
-  [ ! -f "$2" ] || CONTENT="$(cat "$2")"
+  [ -f "$f" ] || f=/dev/null
+  CONTENT="$(cat "$f")"
   _acts_setting; old="$_ACTS_OBJECT"
-  case "$1" in Write) CONTENT="$(bionic_jq .tool_input.content)" ;; *) write_gate_edit "$2" ;; esac
+  case "$1" in Write) CONTENT="$(bionic_jq .tool_input.content)" ;; *) write_gate_edit "$f" ;; esac
   _acts_setting
   [ "$EDIT_APPLIED" = 1 ] && [ "$_ACTS_OBJECT" != "$old" ] || return 1
   _acts_rows "$CONFIG_VALUE"
