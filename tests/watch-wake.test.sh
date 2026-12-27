@@ -494,8 +494,9 @@ expect_regex "NA4 that agent ended, its reading unregistered: it wakes" "^$WP_WA
 export BIONIC_PROBE_BUSY_CORES=1.0; POKE_BOUND="$NB_BOUND"
 # fails-when: a late agent whose transcript moved inside the limit wakes, with no task row or its transcript under an
 # earlier session (NA5), or is not printed (NA5.a); a fresh file in its tree, or another agent's transcript, keeps quiet
-# one whose own is older, the ceiling unset (NA5.b); a told act leads or rides a later wake (NA6); a row whose plan change
-# is asked wakes (NA7), or is not printed as waiting (NA7.a); an offer the start would refuse by the pass's end wakes (NA8).
+# one whose own is older, the ceiling unset (NA5.b); a ceiling that is no number ends the pass (NA5.c); a told act leads or
+# rides a later wake (NA6); a row whose plan change is asked wakes (NA7), or is not printed as waiting (NA7.a); an offer
+# the start would refuse by the pass's end wakes (NA8).
 NL_H="$SP_TASKS_HEADER"; SP_TASKS_HEADER="$(printf '%s' "$NL_H" | sed '1s/$/ worktree |/; 2s/$/---|/')"$'\n'
 RNL="$(make_repo na-late)"; new_roster "$RNL"; bound_ago "$RNL"
 wave_plan_at "$RNL" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
@@ -513,6 +514,8 @@ unset BASH_MAX_TIMEOUT_MS; backdate "$NL_1" 1000; backdate "$NL_2" 1000
 echo x > "$RNL/.worktrees/T1/leftover"; touch "${NL_1%.jsonl}1.jsonl"; wp_pass "$RNL"
 expect_regex "NA5.b …both transcripts older than the stock ceiling and an interval, a tree freshly written: it wakes" \
   "^$WP_WAKE[|]bionic watch: NOTIFY l1 l2 - past its duration" "$WP_RC|$WP_OUT"
+BASH_MAX_TIMEOUT_MS=30m wp_pass "$RNL"
+expect_regex "NA5.c …a ceiling that is no number reads as the stock one" "^$WP_WAKE[|]bionic watch: NOTIFY l1 l2 - " "$WP_RC|$WP_OUT"
 [ -z "$NL_C" ] || export BASH_MAX_TIMEOUT_MS="$NL_C"
 RNT="$(make_repo na-told)"; new_roster "$RNT"; bound_ago "$RNT"; wh_fast "$RNT"
 nt_plan() { sp_plan_at_step "$RNT" 4 "| T1 | 4 | build | w | implementor | — | 15m | REQ-x | a.sh | active |" "$@" > /dev/null; poke_bind "$RNT"; }
