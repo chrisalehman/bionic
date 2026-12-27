@@ -611,20 +611,18 @@ _grant_reaches_store() {
   return "$hit"
 }
 
-# The registry's tools, by how their words are known. npm, gem and twine have a closed set of commands: only those in
-# their PASS list run, each writing nothing to the registry (local work among them), and every other asks, an
-# abbreviation or a new command included. pnpm, yarn and cargo run a word they do not know as the project's script or
-# plugin: their WRITES list asks and any other word passes, so a script named like one of those asks.
+# npm, gem and twine have a closed set of commands: the PASS ones write nothing to a registry, and every other asks, an
+# abbreviation or a new one included. pnpm, yarn and cargo run an unknown word as the project's script or plugin: only
+# their WRITES ask, a script of that name too.
 GRANT_PASS_NPM="approve-scripts audit bugs cache ci completion config dedupe deny-scripts diff docs doctor edit exec explain explore find-dupes fund get help help-search init install install-ci-test install-scripts install-test link ll ls outdated pack ping pkg prefix prune query rebuild repo restart root run sbom search set shrinkwrap stars start stop test uninstall update version view whoami home issues info show find add unlink remove rm r un rb list ln create i in it cit u up upgrade c s se tst t ddp v run-script clean-install clean-install-test x why la ic"
 GRANT_PASS_GEM="build cert check cleanup contents dependency env environment exec fetch generate_index help i info install list lock mirror open outdated pristine query rdoc rebuild search server signout sources specification stale uninstall unpack up update which"
-# What the npm registry's clients (npm, pnpm, yarn) and cargo write there.
 GRANT_WRITES_NPM="publish stage unpublish deprecate undeprecate dist-tag dist-tags tag owner author access team org ogr hook star unstar profile token trust login logout adduser add-user"
 GRANT_WRITES_CARGO="publish yank owner"
-# `<command>:<subcommand>` of an npm registry command that only reads.
+# The `<command>:<subcommand>` forms that only read.
 GRANT_READ_SUBS="access:list access:get access:ls-packages access:ls-collaborators owner:ls owner:list dist-tag: dist-tag:ls dist-tag:list tag:ls tag:list team:ls org:ls profile:get stage:list stage:view stage:download trust:list hook:ls token:list"
-# A word before the command: a workspace or recursive form, and yarn's npm.
+# Words that may stand before the command.
 GRANT_BEFORE="yarn:npm yarn:workspaces yarn:foreach pnpm:recursive pnpm:multi pnpm:m"
-# The commands that handle a sign-in, and the screen's row for a write; any other write is one no row places.
+# The sign-in commands, and each write's row on the screen; another write is one no row places.
 GRANT_SIGNS="login logout adduser token signin"
 GRANT_ROWS='publishes|publish stage push upload register
 changes protection|access owner author team org ogr hook profile token trust
@@ -632,8 +630,7 @@ rewrites or deletes|unpublish yank'
 
 _grant_in() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }  # <word> <list>
 
-# _grant_package <tool> <word>... -> GRANT_PLACE, the row of a command that writes to the registry, else empty, and
-# _GRANT_CAT where the command holds none yet.
+# _grant_package <tool> <word>... -> for a registry write, GRANT_PLACE its row, and _GRANT_CAT if unset.
 _grant_package() {
   local t="$1" v="" s="" bare="" pass="" writes="$GRANT_WRITES_NPM" w r; shift
   case "$t" in npm) pass="$GRANT_PASS_NPM" ;; gem) pass="$GRANT_PASS_GEM" ;; twine) pass=check ;; esac
@@ -665,7 +662,7 @@ _grant_package() {
   _GRANT_CAT="${_GRANT_CAT:-leaves-the-machine}"
 }
 
-# _grant_module <interpreter> <word>... -> _GRANT_WORDS, the words from the program -m (ruby: -S) names; else empty.
+# _grant_module <interpreter> <word>... -> _GRANT_WORDS, from the program -m (ruby: -S) names on.
 _grant_module() {
   local t="$1"; shift
   _GRANT_WORDS=""
@@ -760,7 +757,7 @@ _grant_gh_reads() {
 }
 
 # _grant_reserved_segment <segment-line> -> _GRANT_CAT, the category or empty; _GRANT_READS 1 for a host read;
-# GRANT_PLACE for a tool's write, whatever the category. Entered and left with nocasematch off.
+# GRANT_PLACE for a tool's write. Entered and left with nocasematch off.
 _GRANT_CAT=""; _GRANT_READS=""; GRANT_PLACE=""
 _grant_reserved_segment() {
   local line="$1" w tool="" sub="" rest=""
@@ -801,7 +798,7 @@ _grant_reserved_segment() {
       esac
     done
   fi
-  # A tool is read beside a credential path too: the path names the category and hides no change.
+  # A credential path names the category and hides no write.
   if [ -n "$tool" ]; then
     git_argv_split_on
     # shellcheck disable=SC2086
