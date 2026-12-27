@@ -1517,19 +1517,17 @@ LL_OUT="$( cd "$RN3" && bash "$WORLD_ROOT/cn-on/scripts/spawn-worktree.sh" land 
 expect_eq "(CN3) a landing by hand is asked too: returned, nothing published, and not sent to the queue" "2 $HN3 1 1 0" \
   "$LL_RC $(ll_head "$RN3") $(grep -c '^BUILT T1 ' <<< "$LL_OUT") $(grep -c 'REFUSED reason=returned ' <<< "$LL_OUT") $(grep -c '^run: ' <<< "$LL_OUT")"
 
-# cn_rule <on|off> <RECORD.md> -> 0 while the rule may stand so: off, or on over a record that measures the cases of a change,
-# the cases that name a commit.
-cn_rule() { [ "$1" != on ] || bash "$REPO/tests/opinion-exam/score.sh" --measured --record "$2" $(jq -r 'to_entries[] | select(.value.commit) | .key' "$REPO/tests/opinion-exam/cases.json"); }
-CN_Q="$(bash "$REPO/tests/opinion-exam/score.sh" --question)"
-# The tracked record's rows of the cases of a change (K's count made <right>) and of none of them; no number is written here.
-CN_I="$(grep ' I objected ' "$REPO/tests/opinion-exam/RECORD.md" | tail -1)"; CN_E="$(grep ' E objected ' "$REPO/tests/opinion-exam/RECORD.md" | tail -1)"
-CN_K="$(sed -n 's/^EXAM_MARK=//p' "$REPO/tests/opinion-exam/score.sh")"
-cn_row() { sed "s/K passed [0-9]*/K passed $1/" <<< "$CN_I"; }
+# cn_rule <on|off> <RECORD.md> -> 0 when off, or the record measures the cases that name a commit.
+CN_X="$REPO/tests/opinion-exam"; CN_Q="$(bash "$CN_X/score.sh" --question)"; CN_K="$(sed -n 's/^EXAM_MARK=//p' "$CN_X/score.sh")"
+cn_rule() { [ "$1" != on ] || bash "$CN_X/score.sh" --measured --record "$2" $(jq -r 'to_entries[] | select(.value.commit) | .key' "$CN_X/cases.json"); }
+# cn_has <case>: its newest tracked row; cn_row <right>: the changes' row with K that many right.
+cn_has() { grep " $1 objected " "$CN_X/RECORD.md" | tail -1; }
+cn_row() { cn_has I | sed "s/K passed [0-9]*/K passed $1/"; }
 cn_says() { cat > "$WORLD_ROOT/cn-record"; cn_rule on "$WORLD_ROOT/cn-record"; echo $?; }
-expect_eq "(CN4) the rule may be on over its cases' row at the mark; not under it, of another question, or of a case text since changed" "0 1 1 1" \
+expect_eq "(CN4) on over its cases at the mark; not under it, or another question or case text" "0 1 1 1" \
   "$(cn_row "$CN_K" | cn_says) $(cn_row $((CN_K - 1)) | cn_says) $(cn_row "$CN_K" | sed "s/| $CN_Q |/| 0 |/" | cn_says) $(cn_row "$CN_K" | sed "s/| $CN_Q | [0-9]* |/| $CN_Q | 0 |/" | cn_says)"
-expect_eq "(CN4) a later row with none of them leaves it on, and alone does not; the newest row with them decides" "0 1 1 0" \
-  "$({ cn_row "$CN_K"; echo "$CN_E"; } | cn_says) $(cn_says <<< "$CN_E") $({ cn_row "$CN_K"; cn_row 0; } | cn_says) $({ cn_row 0; cn_row "$CN_K"; } | cn_says)"
+expect_eq "(CN4) a row without them says nothing; the newest with them decides" "0 1 1 0" \
+  "$({ cn_row "$CN_K"; cn_has E; } | cn_says) $(cn_has E | cn_says) $({ cn_row "$CN_K"; cn_row 0; } | cn_says) $({ cn_row 0; cn_row "$CN_K"; } | cn_says)"
 expect_true "(CN4) …and as it stands it may" cn_rule "$(sed -n 's/^OPINION_RETURNS=//p' "$REPO/payload/scripts/lib/opinion.sh")" "$REPO/tests/opinion-exam/RECORD.md"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
