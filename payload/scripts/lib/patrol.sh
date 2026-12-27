@@ -521,8 +521,8 @@ WATCH_RESTART_ACT="run session-poker.sh tick and tell the person its restart lin
 
 # watch_wake_line <owed list> [<news>] [<told>] -> one ASCII line of at most WATCH_LINE_MAX, the lead the first kind
 # in `order` not news and its act, `; also` the rest, cut by item, counted; a kind owed twice shows its last act.
-# BIONIC_WATCH_KEYS: line 2 keys each act, never news, `@` its fact, `<held>>` a kind's every act held. An act whose
-# every part is in <told>, WATCH_TOLD, is left out.
+# BIONIC_WATCH_KEYS: line 2 keys each act, never news, `@` its fact, `<held>>` a kind's every act held. An act all
+# in <told>, WATCH_TOLD, is left out.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
@@ -762,10 +762,10 @@ watch_parts() {
   _WP=" $k:${s//,/ $k:}${f//,/ $k@} "
 }
 
-# watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0 if a key is new or past its repeat_gap, each such
-# stamped; rc 1 inside, or taken: woken before a turn's end, phoned once at the cap. A key not given leaves; one whose
-# every part an older key had is that key; a held one wakes once, its question resent. WATCH_TOLD: the parts a wake has
-# told and no gap brings back; WATCH_LEFT: the news kinds none of the keys is of.
+# watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key new or past its repeat_gap stamped; rc 1
+# inside, or taken: woken before a turn's end, phoned once at the cap. A key not given leaves; a part of an
+# older key is that key; a held one wakes once, its question resent. WATCH_TOLD: parts told, not due again;
+# WATCH_LEFT: news kinds no key is of.
 WATCH_GAP_MAX=3600
 watch_owed() {
   local k o oa on op at n p g now f w a t d e=0 keep="" ph="" rc=1 nl=$'\n' ks=()
