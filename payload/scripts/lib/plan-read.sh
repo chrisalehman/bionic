@@ -1187,33 +1187,34 @@ plan_design_check() {
   [ -n "$HELD_ID" ]
 }
 # A design approved as it stands, or behind the run, was judged at its approval and is not judged again.
-plan_design_faults() {  # <plan> <spec> -> what holds the design's approval: an objection not kept, or no check of it as it stands
+# `unasked` leaves out a check nobody has asked yet, which the put asks itself; a held objection is still a fault.
+plan_design_faults() {  # <plan> <spec> [unasked] -> what holds the design's approval: an objection not kept, or no check of it as it stands
   local rc=0
   ! plan_step_past 2 "$1" || return 1
   plan_design_check "$1" "$2" || rc=$?
   case "$rc:$HELD_ANSWER:$HELD_KEPT" in
     0:object:) printf "the design's check objects (%s). Change the design, or keep it: session-poker.sh put step2 --kept '<why the design it names does not fit>'\n" "$HELD_REASON" ;;
     0:*) return 1 ;;
-    1:*) printf 'the design as it stands has not been checked by a fresh model: session-poker.sh put step2 asks one\n' ;;
+    1:*) [ "${3:-}" != unasked ] || return 1; printf 'the design as it stands has not been checked by a fresh model: session-poker.sh put step2 asks one\n' ;;
     *) printf '%s\n' "$(bionic_unread "the design, what it points to or the answer held on it")" ;;
   esac
 }
 
 plan_step0_faults() { _plan_faults "$(_plan_doc_fault step0 "$1")" "$(plan_override_faults "$1")" "$(plan_call_faults "$1")"; }
 plan_step1_faults() { _plan_faults "$(_plan_doc_fault step1 "$1")" "$(plan_inherit_faults "$1")"; }
-plan_step2_faults() {  # <spec> <plan>
+plan_step2_faults() {  # <spec> <plan> [unasked]
   local f
   f="$(_plan_doc_fault step2 "$1" "$2")"
-  _plan_faults "${f:-$(plan_design_faults "$2" "$1")}"
+  _plan_faults "${f:-$(plan_design_faults "$2" "$1" "${3:-}")}"
 }
 plan_step3_faults() {
   bionic_need units.sh units_runnable || { printf '%s\n' "$(bionic_unloaded lib/units.sh), so whether the plan can run is not known"; return 0; }
   _plan_faults "$(_plan_doc_fault step3 "$1")" "$(units_runnable "$1")" "$(plan_budget_faults "$1")" "$(plan_growth_faults "$1")" \
     "$(plan_forecast_faults "$1")"
 }
-plan_step_faults() {  # <step 0-3> <plan> -> the faults of the document its approval sums
+plan_step_faults() {  # <step 0-3> <plan> [unasked] -> the faults of the document its approval sums
   bionic_need plan.sh plan_step_document || { printf '%s\n' "$(bionic_unloaded lib/plan.sh), so the step's document is not found"; return 0; }
-  case "$1" in 0|1|2|3) "plan_step$1_faults" "$(plan_step_document "$2" "$1")" "$2" ;; *) return 1 ;; esac
+  case "$1" in 0|1|2|3) "plan_step$1_faults" "$(plan_step_document "$2" "$1")" "$2" "${3:-}" ;; *) return 1 ;; esac
 }
 
 # ── A step's ask opens at its document's sum (lib/plan.sh `plan_step_document`): the words approve those bytes.
