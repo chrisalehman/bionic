@@ -854,13 +854,11 @@ _gate_place() {  # once an ask: _GATE_COMMON, _GATE_GITDIR, _GATE_TREE, empty wh
   { IFS= read -r _GATE_GITDIR; IFS= read -r _GATE_TREE; } <<< "$out"
   return 0
 }
-# The store holds no name as typed: a byte outside this set is `_`, in every locale, so one is a single word in a list
-# or a line. Every writer and reader of a name asks here.
-gate_name() {  # <session id> <agent> -> GATE_NAME: `<session id>:<agent>`, the agent alone with no session
+gate_name() {  # <sid> <agent> -> GATE_NAME, `<sid>:<agent>` as stored: one word, alike in every locale
   local LC_ALL=C
   GATE_NAME="${1:+$1:}${2//[!A-Za-z0-9._+-]/_}"
 }
-_gate_who() {  # sets _GATE_AGENT: the name carried, else the tree's marker, else main
+_gate_who() {
   _GATE_AGENT="${BIONIC_GATE_AGENT:-}"
   [ -n "$_GATE_AGENT" ] || _gate_marker
   [ -n "$_GATE_AGENT" ] || _GATE_AGENT=main
