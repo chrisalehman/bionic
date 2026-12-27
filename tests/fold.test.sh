@@ -921,7 +921,20 @@ publishes|gem --source list push x.gem
 publishes|twine -r check upload d
 publishes|npx -c 'npm publish'
 |npm --loglevel silent install
-|npm --loglevel silent view p
+|npm --loglevel silent view left-pad
+publishes|bun x npm publish
+leaves the machine|npm -d pub test
+leaves the machine|npm -d publ . test
+leaves the machine|npm --loglevel silent pub
+leaves the machine|npm --loglevel info pub
+leaves the machine|npm -D install st
+leaves the machine|npm -d distT test
+|npm install pub
+leaves the machine|gem -V pus build
+leaves the machine|gem -V signin env
+leaves the machine|gem -V install pu
+|gem install pu
+|npm -v
 |twine --config-file x check d
 leaves the machine|npm --loglevel silent
 |pipx run ruff==1 check

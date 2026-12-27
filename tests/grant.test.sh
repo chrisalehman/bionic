@@ -389,7 +389,8 @@ aws s3 ls
 gcloud info
 az vm list
 G8V
-for c in 'python -m' 'ruby -S' 'pipx run' 'pipx run --python 3' uvx 'uv tool run' npx bunx 'pnpm dlx' 'yarn dlx' 'bundle exec'; do
+for c in 'python -m' 'ruby -S' 'pipx run' 'pipx run --python 3' uvx 'uv tool run' npx bunx 'pnpm dlx' 'yarn dlx' 'bundle exec' \
+  pnpx 'npm exec' 'npm x' 'npm exec --' 'pnpm exec' 'pnpm -C d exec' 'yarn exec' 'bun x'; do
   expect_eq "G8.run $c" production-infrastructure "$(call grant_reserved Bash "$c terraform apply")"
 done
 expect_eq "G8.obf6 a pr inside eval" "leaves-the-machine" "$(call grant_reserved Bash "eval 'gh pr create --fill'")"

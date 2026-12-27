@@ -630,13 +630,20 @@ rewrites or deletes|unpublish yank'
 
 _grant_in() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }  # <word> <list>
 
+# _grant_write <word> <writes> <1 if the tool runs a command by a prefix of it> -> 0 when the word names a write. Such
+# a tool also takes dist-tag as distTag, so a hyphen does not tell two spellings apart.
+_grant_write() {
+  _grant_in "$1" "$2" && return 0
+  [ -n "$3" ] && [ -n "$1" ] && [[ " ${2//-/}" == *" ${1//-/}"* ]]
+}
+
 # _grant_package <tool> <word>... -> for a registry write, GRANT_PLACE its row, and _GRANT_CAT if unset.
 _grant_package() {
-  local t="$1" v="" s="" bare="" pass="" writes="$GRANT_WRITES_NPM" w r; shift
-  case "$t" in npm) pass="$GRANT_PASS_NPM" ;; gem) pass="$GRANT_PASS_GEM"; writes="push yank $writes" ;; twine) pass=check; writes="upload register $writes" ;; esac
+  local t="$1" v="" s="" bare="" pass="" pre="" writes="$GRANT_WRITES_NPM" w r; shift
+  case "$t" in npm) pass="$GRANT_PASS_NPM"; pre=1 ;; gem) pass="$GRANT_PASS_GEM"; pre=1; writes="push yank signin $writes" ;; twine) pass=check; writes="upload register $writes" ;; esac
   [ "$t" != cargo ] || writes=$GRANT_WRITES_CARGO
-  # A listed option takes the next word unless that is a write. A bare one may have taken the command, so after it
-  # the first write is the command, and a passing word takes the place of one in neither list.
+  # A listed option takes the next word unless that is a write. A bare one may have taken the command: the command is
+  # then unknown, so a write or what may be one is it, and a passing word takes the place of one in neither list.
   while [ $# -gt 0 ]; do
     w="$1"; shift
     case "$w" in
@@ -647,15 +654,16 @@ _grant_package() {
       *)
         if [ "$t:$w" = yarn:workspace ]; then [ $# -eq 0 ] || shift
         elif _grant_in "$t:$w" "$GRANT_BEFORE"; then :
-        elif [ -z "$v" ] || { [ -n "$bare" ] && ! _grant_in "$v" "$writes" &&
-          { _grant_in "$w" "$writes" || { ! _grant_in "$v" "$pass" && _grant_in "$w" "$pass"; }; }; }; then v=$w; s=
+        elif [ -z "$v" ] || { [ -n "$bare" ] && ! _grant_write "$v" "$writes" "$pre" &&
+          { _grant_write "$w" "$writes" "$pre" || { ! _grant_in "$v" "$pass" && _grant_in "$w" "$pass"; }; }; }; then v=$w; s=
         elif [ -z "$s" ]; then s=$w
         fi ;;
     esac
   done
   [ -n "$v" ] || return 0
   ! _grant_in "$v" "$GRANT_SIGNS" || _GRANT_CAT="${_GRANT_CAT:-credentials}"
-  if [ -n "$pass" ]; then ! _grant_in "$v" "$pass" || return 0
+  if [ -n "$bare" ] && _grant_write "$v" "$writes" "$pre"; then :
+  elif [ -n "$pass" ]; then ! _grant_in "$v" "$pass" || return 0
   else _grant_in "$v" "$writes" || return 0
   fi
   case "$t" in npm|pnpm|yarn) ! _grant_in "$v:$s" "$GRANT_READ_SUBS" || return 0 ;; esac

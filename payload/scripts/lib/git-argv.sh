@@ -391,16 +391,19 @@ env	-u -P -C -S -L -U -a --chdir --split-string --unset --argv0	env
 lockf	-t	lock
 flock	-w -E --wait --timeout --conflict-exit-code	lock'
 
-# Programs that run a tool their words name, `<name> TAB <the words that launch, if any> TAB <value options>`. Not
-# cmd-class.sh's: it classes a runner such as `python -m pytest` by its own name.
+# Programs that run a tool their words name, `<name> TAB <the words that launch, any one, if any> TAB <value options>`.
+# cmd-class.sh reads every row but python's: `python -m pytest` carries no class there, and read through it would.
 GIT_ARGV_LAUNCH='python	-m	-W -X
 ruby	-S	-I -r -C -E
 pipx	run	--python --spec --pip-args --index-url -i
 uvx		--from -w --with -p --python --with-editable --with-requirements --env-file --index --default-index -i --index-url -c
 npx		-p --package -w --workspace
+pnpx		-p --package
 bunx		-p --package
-pnpm	dlx	--package -C --dir -F --filter --reporter
-yarn	dlx	-p --package --cwd
+npm	exec x dlx	-p --package -w --workspace --prefix
+pnpm	exec dlx	--package -C --dir -F --filter --reporter
+yarn	exec dlx	-p --package --cwd
+bun	x exec dlx	-p --package --cwd
 bundle	exec'
 
 # _git_argv_bare <word> -> GIT_ARGV_WORD, a tool's name without the version after it.
@@ -420,10 +423,11 @@ _git_argv_tool() {
   case "$r" in *$'\n'"$n"$'\t'*) ;; *) return 1 ;; esac
   r="${r#*$'\n'"$n"$'\t'}"; r="${r%%$'\n'*}"; w="${r%%$'\t'*}"; v=" ${r#"$w"} "; v="${v//$'\t'/ }"
   while [ $# -gt 0 ]; do
+    case " $w " in *" $1 "*) w=""; shift; continue ;; esac
     case "$w:$1" in
       -m:-[WX]?*) ;;
       -m:-m?*|-m:-[!-]*m?*) set -- "${1#*m}" "${@:2}"; w=""; continue ;;
-      -m:-[!-]*m|-S:-[!-]*S|"$w:$w") w=""; shift; continue ;;
+      -m:-[!-]*m|-S:-[!-]*S) w=""; shift; continue ;;
       *:-*) case "$v" in *" $1 "*) [ $# -lt 2 ] || shift ;; esac ;;
       *) break ;;
     esac
