@@ -730,16 +730,16 @@ row_live_run() {  # <roster-state row> -> 0 when the row's agent has a live land
   names=${names//$'\n'/$name$'\n'}$name
   gate_asked <<< "$names" >/dev/null 2>&1
 }
-# row_at_work <roster-state row> -> 0, ROW_WORK saying what shows it, when the row's agent has a live run, or a file of its
-# task's tree or logs was written inside its cadence, one that states none having WATCH_INTERVAL_MAX.
+# row_at_work <roster-state row> -> 0, ROW_WORK saying what shows it, when the row's agent has a live run, or its transcript
+# moved inside the longest one command may run plus a watch interval: a working agent's rests no longer than that.
 row_at_work() {
-  local r c t
+  local f t ms
   ! row_live_run "$1" || { ROW_WORK="its run is live"; return 0; }
-  r="$(line_field "$1" row)"; [ -n "$r" ] || return 1
-  c="$(parse_seconds "$(line_field "$1" cadence)")" || c="$WATCH_INTERVAL_MAX"
-  t="$(units_rows "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' -v r="$r" '$1 == r && $11 ~ "/" { print $11 }')"
-  t="$(find ${t:+"$REPO_REAL/$t"} "${LT_REC%/*}/logs/$r"-* -type f -mmin -$(( c / 60 + 1 )) -print -quit 2>/dev/null)"
-  [ -n "$t" ] && ROW_WORK="wrote ${t#"$REPO_REAL"/} inside its cadence"
+  f="$(agent_log_newest "$(line_field "$1" agent_id)" "$(agent_project_dir_for "$SESSION_ID")")" || return 1
+  t="$(file_mtime "$f")" || return 1
+  ms="${BASH_MAX_TIMEOUT_MS:-600000}"; case "$ms" in *[!0-9]*) ms=600000 ;; esac
+  t=$(( $(now_epoch) - t ))
+  [ "$t" -le $(( ms / 1000 + WATCH_INTERVAL_DEFAULT )) ] && ROW_WORK="its transcript moved $(fmt_age "$t") ago"
 }
 
 tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end since its last (re)start, read once a tick
