@@ -642,14 +642,11 @@ _owed_findings_settled_made() {
     NF { print b[1] "\t-\twaived " b[2] }'
 }
 
-# owed_findings_said <plan> [<root>] -> `proof_findings_standing`'s lines, a fix that a waiver
-# alone settles said `waived`. 2 unread.
 owed_findings_said() {
   local st by
   bionic_need proof.sh _proof_index && st="$(proof_findings_standing "$1" "${2:-}")" || return 2
   [ -n "$st" ] || return 0
   _proof_index "$1" || return 2
-  # No waiver: no event is read.
   _proof_index_find W || _proof_index_find V || { printf '%s\n' "$st"; return 0; }
   by="$(owed_findings_settled "$1" "${2:-}")" || return 2
   printf '%s\n\034\n%s\n' "$by" "$st" | awk -F'\t' '
