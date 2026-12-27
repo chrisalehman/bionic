@@ -666,7 +666,7 @@ EOF
   # Only a pending row past Step-3 approval: a landed row is done, a row in flight has a writer to stand down first,
   # and before approval a row is removed by an edit.
   poker_verb_task_drop() {
-    local st
+    local st who tree
     [ -z "$TA_BORN$TA_BORN_IDS$TA_BORN_SUITE" ] || { die "task-add: --drop and --born are two acts; name one."; exit 2; }
     plan_verb_open task-add
     TA_PLAN="$PV_PLAN"; TA_CUR="${PV_CUR%[ab]}"
@@ -678,11 +678,11 @@ EOF
       || { die "REFUSED — $TA_PLAN holds no row $TA_ID in its ## Tasks table. Nothing is dropped; name a row it holds: task-add <id> --drop."; exit 1; }
     # Its state is the fill's (`units_rows`), so in flight is what holds a slot, not an agent cell.
     st="$(units_rows "$TA_PLAN" 2>/dev/null)" || poker_fold_unread "task-add $TA_ID --drop"
-    st="$(printf '%s\n' "$st" | awk -F'\t' -v r="$TA_ID" '$1 == r { print $10; exit }')"
+    IFS=$'\037' read -r st who tree <<< "$(printf '%s\n' "$st" | awk -F'\t' -v r="$TA_ID" '$1 == r { print $10 "\037" $5 "\037" $11; exit }')"
     case "$st" in
       pending|dropped) ;;
       landed) die "REFUSED — $TA_ID has landed: its work is done, not dropped. Nothing is dropped; work owed again is a new row, written by an edit and born by task-add <id>. The edit is made $PLAN_EDIT_HOW."; exit 1 ;;
-      *) die "REFUSED — $TA_ID is ${st:-unread}: a writer holds it. Stand it down first (its dispatch's cancel returns it to pending), then task-add $TA_ID --drop again. Nothing is dropped."; exit 1 ;;
+      *) die "REFUSED — $TA_ID is ${st:-unread}: a writer holds it. Stop $who, run: bash ${HOOK_DIR}/stop-orders.sh stopped $who, then: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID --drop --why '<why>'. Nothing is dropped."; exit 1 ;;
     esac
     poker_note "$TA_PLAN" "a new row, written by an edit and born by task-add <id>"
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_WHY" "" "${PK_FIELDS[@]}" \
@@ -690,6 +690,9 @@ EOF
     owed_settle "$TA_PLAN" "$PV_REPO"
     say "task-add — $TA_ID is dropped: its drop is in the run's log with its why, and $TA_PLAN is unchanged."
     poker_undo_say
+    if tree="$(_wt_cell_tree "$PV_REPO" "$tree")" && [ -d "$tree" ]; then
+      say "task-add — $tree stands; removing it keeps its branch: bash ${BIONIC_LIB%/lib}/spawn-worktree.sh remove $(refuse_shell_word "$tree")"
+    fi
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
     exit 0
   }

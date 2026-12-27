@@ -166,6 +166,35 @@ release_deferrals() {
   done
 }
 
+# The names a reader's record registers under, from the files its row names, one a line on stdin: each record (the first
+# reading) and that name with `-<n>` before `.md`, n from 2 (a later reading), as `units_pass_of` holds it.
+proof_spellings() {
+  awk '
+    /\.md$/ && !/\.progress\.md$/ && !/[*?[]/ {
+      gsub(/`/, ""); if ($0 in seen) next; seen[$0]
+      first = first (first == "" ? "" : ", ") $0; later = later (later == "" ? "" : ", ") substr($0, 1, length($0) - 3) "-<n>.md" }
+    END { if (first != "") printf "%s (the first reading), %s (a later reading, n from 2)", first, later }'
+}
+
+# record_form <repo> <record> <question> -> what registration asks of a review beyond its form: the range from the last
+# review proof, else the run's base, and the names of the newest row dealt the question, a row naming this record first.
+record_form() {
+  local got run plan head range
+  got="$(Q=",$3," R="/${2##*/}," awk "$_ROSTER_OPEN_AWK"'
+    index($0, "roster-state/") == 1 && index("," _roster_kv($0, "questions") ",", ENVIRON["Q"]) {
+      f = _roster_kv($0, "deliverable") "," _roster_kv($0, "files")
+      if (index(f ",", ENVIRON["R"])) own = 1; else if (own) next
+      row = _roster_kv($0, "row"); files = f }
+    END { gsub(/,/, "\n", files); print row "\n" files }' "$(roster_path "$1" "$(session_id)")" 2>/dev/null)"
+  run="$(session_run "$1" "$(session_id)")"; plan="${run#bound-open }"
+  if [ "$plan" != "$run" ] && head="$(proof_branch_head "$plan" "$1" 2>/dev/null)"; then
+    range="$(UNITS_LIVE_HEAD="$head"; units_live_range "$plan" "${got%%$'\n'*}" 2>/dev/null)"
+    [ -n "$range" ] || { range="$(proof_plan_base "$plan" "$1")"; range="${range:+$range..$head}"; }
+  fi
+  got="$(printf '%s\n' "${got#*$'\n'}" | proof_spellings)"
+  clean_whole "Registration takes reviewed: ${range:-<first>..<last>} in a record named ${got:-by its reviewer row, or that name with -<n> before .md}"
+}
+
 # The critic's evidence record carries the verdicts its registration writes into the matrix: the newest table whose
 # header names AC and verdict and the last `verdict:` line, one a table, outside fences, as PROOF_RECORD_SHAPE says.
 # proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><VERDICT>` per row, exit 0; or the refusal, exit 1:
@@ -1118,13 +1147,7 @@ $(printf '%s\n' "$PF_LOOK" | sed 1d)
 PF_OWN_LIST
       [ -n "$PF_OWN" ] || ! units_pass_of "$_pf_cell" "$PF_REAL" || PF_OWN=1
       if [ -z "$PF_OWN" ]; then
-        # The spellings a reader's record is accepted under: each record its row names (the first reading), and that
-        # name with `-<n>` before `.md`, n from 2 (a later reading), the one rule `units_pass_of` holds.
-        PF_SPELL="$(printf '%s\n' "$PF_LOOK" | sed 1d | awk '
-          /\.md$/ && !/\.progress\.md$/ && !/[*?[]/ {
-            gsub(/`/, ""); s = substr($0, 1, length($0) - 3)
-            first = first (first == "" ? "" : ", ") $0; later = later (later == "" ? "" : ", ") s "-<n>.md" }
-          END { if (first != "") printf "%s (the first reading), %s (a later reading, n from 2)", first, later }')"
+        PF_SPELL="$(printf '%s\n' "$PF_LOOK" | sed 1d | proof_spellings)"
         [ -z "$PF_SPELL" ] || PF_SPELL=" The spellings accepted for this reviewer: $(clean "$PF_SPELL")."
         die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): neither a roster row nor a dispatch of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it.$PF_SPELL The plan is unchanged."
         exit 1
@@ -1791,15 +1814,15 @@ DSP_READINGS
     gate_ask_into "$PV_PLAN"
   }
 
-  # record-check <record> [<question>]: the form check registration runs over a record, run alone; it writes nothing and reads
-  # no run. A record carrying a flush-left `reviewed:` line, or named with a question, is a review, held by `proof_reading`
+  # record-check <record> [<question>]: the form check registration runs over a record, run alone; it writes nothing, and
+  # reads the run only for `record_form`. A record with a flush-left `reviewed:` line, or a question, is a review, held by `proof_reading`
   # and its findings reader and, for adversarial and structure, the finding lines the severity scale is pushed to those
   # readers for; any other is a walk or evidence record, held by `proof_verdicts` and `walk_head`. What it leaves to
   # registration is what needs the run: the reader's roster row, the head, the structure review's calls and a walk's
   # criteria against the plan. A record named cuts.md is the cuts record, held by `proof_cuts`: each line's form, and
   # each red log failing under the section it names; what needs the merge's commits is the landing's cut lint.
   poker_verb_record_check() {
-    local rec="$RK_REC" real q="$RK_Q" sev="" rs repo kind=walk
+    local rec="$RK_REC" real q="$RK_Q" sev="" rs bad="" repo kind=walk
     poker_need proof.sh proof_reading "record-check $RK_REC${RK_Q:+ $RK_Q}"
     repo="$(project_root "$PWD")"
     if [ -f "$rec" ]; then real="$rec"; else real="$(docs_root "$repo")/$rec"; fi
@@ -1820,13 +1843,11 @@ DSP_READINGS
       [ -n "$q" ] || q="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n && /^question:/ { sub(/^question:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit }' "$real" 2>/dev/null)"
       case "$q" in adversarial|structure) sev=1 ;; esac
       if ! rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")"; then
-        die "REFUSED — $(clean "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
-        exit 1
-      fi
-      if [ "$sev" = 1 ] && rs="$(proof_finding_unsaid "$rec" "$(proof_findings "$real")")"; then
-        die "REFUSED — $rs. Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
-        exit 1
-      fi
+        bad="$(clean "$rs")."
+      elif [ "$sev" = 1 ] && rs="$(proof_finding_unsaid "$rec" "$(proof_findings "$real")")"; then bad="$rs."; fi
+      [ -z "$bad" ] || {
+        die "REFUSED — $bad Nothing was written. $(record_form "$repo" "$real" "$q"); fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
+        exit 1; }
       say "record-check — $(clean "$rec"): a review of $q, form held (its reader, head and calls are held at registration)."
       exit 0
     fi

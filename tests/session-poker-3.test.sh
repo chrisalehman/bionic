@@ -1528,6 +1528,22 @@ RK_WALL="bash $BIONIC_HOOKS_DIR/session-poker.sh record-check record/wave-01-fix
 expect_eq "RK-9 the contract-verb reader finds a contract verb in a proof-add call, and none in a record-check call, so a dispatched agent may run it" "0|proof-add|1|" \
   "$(rk_wl "${RK_WALL/record-check/proof-add}")|$(rk_wl "$RK_WALL")"
 
+section "§RECORD-FORM: record-check's refusal of a review names the range and the file name registration accepts (AC-29.6)"
+# fails-when: a refusal names neither, or cuts the names short; the range is not the one since the last review proof.
+git -C "$RK_R/.worktrees/01-fixture" commit -q --allow-empty -m C2 >/dev/null 2>&1
+RF_R="reviewed: $RK_C..$(git -C "$RK_R/.worktrees/01-fixture" rev-parse HEAD)"
+RF_F="form-$(printf 'long%.0s' $(seq 30))"; rk_row rk-form bionic:critic adversarial severity "$RF_F"
+rk_rec form-wrong 'question: adversarial' 'result: pass' 'scope: piece'
+rk_rec form-unsaid "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear'
+RF_N=".bionic/docs/record/wave-01-fixture/$RF_F.md (the first reading), .bionic/docs/record/wave-01-fixture/$RF_F-<n>.md (a later reading, n from 2)"
+for rf in wrong unsaid; do
+  poke "$RK_R" record-check "record/wave-01-fixture/form-$rf.md" adversarial
+  expect_contains "RF-$rf told the range and the names, whole" "$RF_R in a record named $RF_N;" "$OUT"
+done
+RF_U="$(make_repo record-unbound)"; poke "$RF_U" record-check "$RK_REC/form-wrong.md" adversarial
+expect_contains "RF-unbound told the form and the naming rule" \
+  "reviewed: <first>..<last> in a record named by its reviewer row, or that name with -<n> before .md" "$OUT"
+
 section "§THIRD-READ: a question is read in full twice; a third full reading is refused without the person's grant, and a reading from an earlier reading's head registers (AC-14.3)"
 # fails-when: a confirming read is counted as a full read, the first full read is not counted, or a grant admits nothing.
 TR_R="$(make_repo third-read)"; ( cd "$TR_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
