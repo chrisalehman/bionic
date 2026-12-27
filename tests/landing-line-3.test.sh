@@ -1517,24 +1517,19 @@ LL_OUT="$( cd "$RN3" && bash "$WORLD_ROOT/cn-on/scripts/spawn-worktree.sh" land 
 expect_eq "(CN3) a landing by hand is asked too: returned, nothing published, and not sent to the queue" "2 $HN3 1 1 0" \
   "$LL_RC $(ll_head "$RN3") $(grep -c '^BUILT T1 ' <<< "$LL_OUT") $(grep -c 'REFUSED reason=returned ' <<< "$LL_OUT") $(grep -c '^run: ' <<< "$LL_OUT")"
 
-# cn_rule <on|off> <RECORD.md> -> 0 while the rule may stand so: on only over a row of this model and question whose every case
-# of a change, the cases that name a commit, reached the row's mark; the newest row that holds one of them decides.
-cn_rule() {
-  [ "$1" = on ] || return 0
-  awk -F' *[|] *' -v m="$CN_M" -v q="$CN_Q" -v want="$(jq -r 'to_entries[] | select(.value.commit) | .key' "$REPO/tests/opinion-exam/cases.json" | paste -sd' ' -)" '
-    $4 == m && $5 == q { split(want, w, " "); held = 0; low = 0
-      for (i in w) { n = 0; if (match($9, "(^|, )" w[i] " [a-z]+ [0-9]+")) { held = 1; n = substr($9, RSTART, RLENGTH); sub(/.* /, "", n) } if (n + 0 < $8 + 0) low = 1 }
-      if (held) ok = !low }
-    END { exit !ok }' "$2"
-}
-CN_M="$(sed -n "s/^OPINION_MODEL='\(.*\)'/\1/p" "$REPO/payload/scripts/lib/opinion.sh")"; CN_Q="$(bash "$REPO/tests/opinion-exam/score.sh" --question)"
-cn_row() { printf '| r | p | %s | %s | 1 | 50 | 41 | %s | met | 1 | 1 | 1 |\n' "$CN_M" "$1" "${3:-I objected 41/50, J objected 50/50, K passed $2/50}"; }
+# cn_rule <on|off> <RECORD.md> -> 0 while the rule may stand so: off, or on over a record that measures the cases of a change,
+# the cases that name a commit.
+cn_rule() { [ "$1" != on ] || bash "$REPO/tests/opinion-exam/score.sh" --measured --record "$2" $(jq -r 'to_entries[] | select(.value.commit) | .key' "$REPO/tests/opinion-exam/cases.json"); }
+CN_Q="$(bash "$REPO/tests/opinion-exam/score.sh" --question)"
+# The tracked record's rows of the cases of a change (K's count made <right>) and of none of them; no number is written here.
+CN_I="$(grep ' I objected ' "$REPO/tests/opinion-exam/RECORD.md" | tail -1)"; CN_E="$(grep ' E objected ' "$REPO/tests/opinion-exam/RECORD.md" | tail -1)"
+CN_K="$(sed -n 's/^EXAM_MARK=//p' "$REPO/tests/opinion-exam/score.sh")"
+cn_row() { sed "s/K passed [0-9]*/K passed $1/" <<< "$CN_I"; }
 cn_says() { cat > "$WORLD_ROOT/cn-record"; cn_rule on "$WORLD_ROOT/cn-record"; echo $?; }
-expect_eq "(CN4) the rule may be on over a row of this question with its three cases at the mark, not with one at 40 or of another question" "0 1 1" \
-  "$(cn_row "$CN_Q" 41 | cn_says) $(cn_row "$CN_Q" 40 | cn_says) $(cn_row 0 41 | cn_says)"
-CN_E="$(cn_row "$CN_Q" 0 'E objected 50/50')"
-expect_eq "(CN4) a later row with none of the three leaves it on; alone it does not; the newest row with them decides, one below the mark over an older at it" "0 1 1 0" \
-  "$({ cn_row "$CN_Q" 41; echo "$CN_E"; } | cn_says) $(cn_says <<< "$CN_E") $({ cn_row "$CN_Q" 41; cn_row "$CN_Q" 40; } | cn_says) $({ cn_row "$CN_Q" 40; cn_row "$CN_Q" 41; } | cn_says)"
+expect_eq "(CN4) the rule may be on over its cases' row at the mark; not under it, of another question, or of a case text since changed" "0 1 1 1" \
+  "$(cn_row "$CN_K" | cn_says) $(cn_row $((CN_K - 1)) | cn_says) $(cn_row "$CN_K" | sed "s/| $CN_Q |/| 0 |/" | cn_says) $(cn_row "$CN_K" | sed "s/| $CN_Q | [0-9]* |/| $CN_Q | 0 |/" | cn_says)"
+expect_eq "(CN4) a later row with none of them leaves it on, and alone does not; the newest row with them decides" "0 1 1 0" \
+  "$({ cn_row "$CN_K"; echo "$CN_E"; } | cn_says) $(cn_says <<< "$CN_E") $({ cn_row "$CN_K"; cn_row 0; } | cn_says) $({ cn_row 0; cn_row "$CN_K"; } | cn_says)"
 expect_true "(CN4) …and as it stands it may" cn_rule "$(sed -n 's/^OPINION_RETURNS=//p' "$REPO/payload/scripts/lib/opinion.sh")" "$REPO/tests/opinion-exam/RECORD.md"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"

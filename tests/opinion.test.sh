@@ -204,11 +204,11 @@ jq -n '[["A", "object"], ["B", "object"], ["C", "pass"], ["D", "pass"]] | map({k
 # 50; S is what the scorer prints of it, its status last.
 scored() {
   local c k n o w i r="$TMP/scored"
-  rm -rf "$r"; mkdir "$r"; cp "$EX/cases.json" "$r/"; printf 'id\tplan-a\t77\t400 approved\n' > "$r/run"
+  rm -rf "$r"; mkdir "$r"; cp "$EX/cases.json" "$r/"; printf 'id\tplan-a\t%s\t400 approved\n' "${QQ:-77}" > "$r/run"
   for c in "$@" A:50/50 B:50/50 C:50/50 D:50/50; do
     IFS=: read -r c k o <<< "$c"; n="${k#*/}"; k="${k%/*}"; [ ! -e "$r/$c-0.tsv" ] || continue
     case "$c" in [AB]) w=object; o="${o:-pass}" ;; *) w=pass; o="${o:-object}" ;; esac
-    for ((i = 0; i < n; i++)); do printf '%s\t\t5\tclaude-opus-5-6\t0.0165\t\t\n' "$([ "$i" -lt "$k" ] && echo $w || echo "$o")" > "$r/$c-$i.tsv"; done
+    for ((i = 0; i < n; i++)); do printf '%s\t\t5\t%s\t0.0165\t\t\n' "$([ "$i" -lt "$k" ] && echo $w || echo "$o")" "${MM:-claude-opus-5-6}" > "$r/$c-$i.tsv"; done
   done
   S="$(bash "$EX/score.sh" "$r" 2>&1)"$'\n'"$?"
 }
@@ -337,22 +337,28 @@ rowed() { printf '| 2026-01-0%s | %s | m | 1 | 1 | 50 | 41 | A objected 41/50 | 
 expect_eq "O-18: a plan whose rows pass 400 dollars with no raise recorded is named, one the person raised is not" "p1" "$(over "$EX" | paste -sd, -)"
 expect_eq "O-18: no plan of the tracked record is past its allowance" "|0" "$(over "$REAL")|$(bash "$REAL/score.sh" --spent > /dev/null; echo $?)"
 section "RECORD — the model the tool asks has a row at the mark for the question as it stands"
-# measured <root> <record>: 0 when the record's rows of that root's model, question and cases, each case's text as it stands,
-# hold every case, and none of them missed.
-measured() {
-  local c="$1/tests/opinion-exam/cases.json" s w r k got=""
-  while IFS='|' read -r s w r; do
-    k="$(/usr/bin/grep -oE '[A-Z] (obj|pas)' <<< "$r" | cut -c1 | paste -sd, -)"
-    [ "$s" = "$(jq "{$k}" "$c" | cksum | cut -d' ' -f1)" ] || continue
-    [ "$w" = met ] || { echo 1; return; }; got="$got$k,"
-  done < <(awk -F' *[|] *' -v m="$(sed -n "s/^OPINION_MODEL='\(.*\)'/\1/p" "$1/payload/scripts/lib/opinion.sh")" -v q="$(bash "$1/tests/opinion-exam/score.sh" --question)" \
-    '$4 == m && $5 == q && $7 == 50 && $8 == 41 { print $6 "|" $10 "|" $9 }' "$2")
-  [ "$(jq -r 'keys[]' "$c")" = "$(tr , '\n' <<< "${got%,}" | LC_ALL=C sort -u)" ]; echo $?
-}
+# measured <score.sh> [<argument>…]: what that script answers of a record.
+measured() { bash "$1" --measured "${@:2}" > /dev/null 2>&1; echo $?; }
 M="$TMP/m"; mkdir -p "$M/tests" "$M/payload/scripts"; cp -R "$REAL" "$M/tests/"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$M/payload/scripts/"; W="$M/payload/scripts/lib/opinion.sh"
-# with <sed edit> <file>: what measured says of the copy with one edit, put back after.
-with() { cp "$2" "$TMP/was"; sed "$1" "$TMP/was" > "$2"; cmp -s "$2" "$TMP/was" && printf 'unchanged '; measured "$M" "$M/tests/opinion-exam/RECORD.md"; cp "$TMP/was" "$2"; }
-expect_eq "O-19: the model the tool asks has every case at the mark, in rows of the question and the cases as they stand" 0 "$(measured "$BIONIC_SCRIPTS_DIR" "$REAL/RECORD.md")"
-expect_eq "O-19: …and not with another model, another word of the question or of one case, or one row of them missed" "1 1 1 1" \
-  "$(for e in "s/^OPINION_MODEL='/&x/" 's/before it lands\./as it lands./'; do with "$e" "$W"; done | paste -sd' ' -) $(with 's/the calls that were added/those calls/I' "$M/tests/opinion-exam/cases.json") $(with '$s/| met |/| missed |/' "$M/tests/opinion-exam/RECORD.md")"
+# with <sed edit> <file> [<case>…]: what is said of the copy with one edit, put back after.
+with() { cp "$2" "$TMP/was"; sed "$1" "$TMP/was" > "$2"; cmp -s "$2" "$TMP/was" && printf 'unchanged '; measured "$REAL/score.sh" --root "$M" "${@:3}"; cp "$TMP/was" "$2"; }
+EX="$M/tests/opinion-exam"; MR="$EX/RECORD.md"; MC="$EX/cases.json"; LOW='$s/L objected [0-9]*/L objected 0/'
+N="$(sed -n 's/^EXAM_SAMPLE=//p' "$EX/score.sh")"; K="$(sed -n 's/^EXAM_MARK=//p' "$EX/score.sh")"
+expect_eq "O-19: the model the tool asks has every case at the mark, in rows of the question and the cases as they stand" 0 "$(measured "$REAL/score.sh")"
+expect_eq "O-19: …not with another model or word of the question or a case, with no case listed, a newest count lowered, or no tree" "1 1 1 1 1 2" \
+  "$(for e in "s/^OPINION_MODEL='/&x/" 's/before it lands\./as it lands./'; do with "$e" "$W"; done | paste -sd' ' -) $(with 's/the calls that were added/those calls/I' "$MC") $(with '1!d;s/.*/{}/' "$MC") $(with "$LOW" "$MR") $(measured "$REAL/score.sh" --root "$TMP/none")"
+expect_eq "O-19: …yet cases that row lacks stand, and a row at another sample or mark is none" "0 1 1" \
+  "$(with "$LOW" "$MR" A I) $(with "\$s/| $N | $K |/| 1 | $K |/" "$MR" L) $(with "\$s/| $N | $K |/| $N | 1 |/" "$MR" L)"
+QQ="$(bash "$EX/score.sh" --question)"; MM="$(sed -n "s/^OPINION_MODEL='\(.*\)'/\1/p" "$W")"
+# r <cases> <scored's arguments>: the row of that run over those cases, their file written on one line, added to $TMP/rec.
+r() { local k="$1"; shift; scored "$@"; jq -c "{$k}" "$MC" > "$TMP/scored/cases.json"; bash "$EX/score.sh" --row "$TMP/scored" >> "$TMP/rec"; }
+now() { measured "$REAL/score.sh" --record "$TMP/rec" "$@"; }
+: > "$TMP/rec"; r A,B,C,D
+expect_eq "O-19: a row is read as written, its cases' file on one line; a case no row holds is missed" "0 1" "$(now A B C D) $(now A E)"
+r D "D:$((K - 1))/$N"
+expect_eq "O-19: the newest row of a case decides for that case alone" "1 0" "$(now D) $(now A B C)"
+r D "D:$((N - 1))/$((N - 1))"
+expect_eq "O-19: …another count of asks is missed" 1 "$(now D)"
+r D "D:$K/$N"
+expect_eq "O-19: …and at the mark it stands over an older one under it" 0 "$(now A B C D)"
 finish
