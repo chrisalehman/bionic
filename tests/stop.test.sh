@@ -1301,7 +1301,7 @@ cl_put() {  # <step> <ok> -> CL_OUT, what the put of $D's run answers, `+model` 
   [ ! -s "$D/asked" ] || CL_OUT="$CL_OUT+model"
 }
 cl_at_step() {  # <step> <pass|bare|-> [approved|edited|objected] [<header lines>] [<goal>] -> the alerts raised, and the put's answer
-  D=$(mkfix); [ "$1" != 2 ] || { git -C "$D" init -q && git -C "$D" -c user.name=f -c user.email=f@example.invalid commit -q --allow-empty -m f; }; mkdir -p "$D/.bionic/docs/plans/e" "$D/.bionic/docs/specs/e"; local p="$D/.bionic/docs/plans/e/w.plan.md" doc l n
+  D=$(mkfix); [ "$1" != 2 ] || { git -C "$D" init -q && git -C "$D" commit -q --allow-empty -m f; }; mkdir -p "$D/.bionic/docs/plans/e" "$D/.bionic/docs/specs/e"; local p="$D/.bionic/docs/plans/e/w.plan.md" doc l n
   printf -- '---\ncanonical_sdlc_version: 14\n%b---\n\n%b## SDLC State\n\ncurrent: %s\n' \
     "${4-architecture: exempt\narchitecture-reason: one small change\nfix-forecast: 0\n}" "${5-## Goal\n\nThe run does one thing.\n\n}" "$1" > "$p"
   doc="$p"
