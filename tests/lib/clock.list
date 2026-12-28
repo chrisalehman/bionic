@@ -1,0 +1,11 @@
+# Every assertion that compares measured seconds: file, label as its expect_seconds call spells it, and why no count, event or order says the same.
+tests/time-target-2.test.sh	T-$k its least run within its target	a command's wall time is the promise itself: its target, tests/lib/time.target, is in seconds
+tests/time-target-2.test.sh	(t2) a fold planted in the tick is caught: its least run past its target	the red the T rows owe, so it must read the same clock against the same target
+tests/time-target-2.test.sh	LONG $t: the median of the three	each hook's bar on a long log is a time; the count of starts beside it cannot see one program's slow work
+tests/time-target-2.test.sh	E1 UTF-8 costs under an eighth more than C	the same commands run in both locales, so only the time each takes differs
+tests/time-target-2.test.sh	KC-2 six reads of a kept answer cost under three by cat	a read a byte at a time and a whole one are one command each, so no count tells them apart
+tests/time-target-2.test.sh	CL-2 the call over the rows	a pattern substitution is one command at any size, so no count sees it slow with the square of the bytes
+tests/time-target-2.test.sh	A16.3 a 70 KB command is denied	one expansion walks the bytes, so no count sees it, and a person waits for the answer
+tests/time-target-2.test.sh	A20.3 one target past the number is denied	a denial must come at once, whatever part of the reading would hold it up
+tests/time-target-2.test.sh	A20.4 a 2000-operand rm is denied	the denial's time must not grow with the operands past the number
+tests/time-target-2.test.sh	A20.6 the number of targets, all read, is answered inside the registration	the number of targets read is set by what fits the hook's registered seconds

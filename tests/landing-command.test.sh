@@ -228,31 +228,33 @@ expect_eq "(on2) …the command the landing ran is that command, and its log nam
 section "§FIRST-FAIL: a command is ended at its first failure line, gives back its place and names that line (AC-24.1, AC-24.2)"
 # fails-when: the command runs on past its first failure line, its group outlives the landing, its gate request stays
 # open, or the return names only the exit code.
-# The planted command starts a long sleep in its own process group, writes both pids and its start, prints a failure
-# line, and waits; left alone it exits 1 after the sleep.
+# The planted command starts a long sleep in its own process group, writes both pids, prints a failure line, and waits;
+# left alone it says so in <pid file>.end after the sleep, and exits 1.
 LC_FAIL="$WORLD_ROOT/lc-fail.sh"
 cat > "$LC_FAIL" <<'FL'
 #!/bin/bash
 # <pid file> <seconds>
-sleep "$2" & printf '%s %s %s\n' "$$" "$!" "$(date +%s)" > "$1"
+sleep "$2" & printf '%s %s\n' "$$" "$!" > "$1"
 printf 'ok: (x0) before\nFAIL: (x1) planted\n'
 wait
+: > "$1.end"
 exit 1
 FL
 lc_fail() { printf 'bash %s %s/%s.pid %s' "$LC_FAIL" "$WORLD_ROOT" "$1" "$2"; }   # <name> <seconds> -> the command
-lc_pid() { awk -v n="$2" '{ print $n }' "$WORLD_ROOT/$1.pid" 2>/dev/null; }    # <name> <1 its pid | 2 the sleep's | 3 its start>
+lc_pid() { awk -v n="$2" '{ print $n }' "$WORLD_ROOT/$1.pid" 2>/dev/null; }    # <name> <1 its pid | 2 the sleep's>
+lc_left() { if [ -e "$WORLD_ROOT/$1.pid.end" ]; then echo ran out; else echo stopped; fi; }   # <name> -> how its command ended
 lc_ended() {  # <command> -> the ended= of its gate request
   /usr/bin/grep -lxF "key=$(line_cmd_key "$1")" "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | xargs sed -n 's/^ended=//p' 2>/dev/null
 }
 lc_gone() { if kill -0 "$1" 2>/dev/null; then echo live; else echo gone; fi; }
 RF="$(lc_world "$(lc_fail first 600)")"; HF="$(ll_head "$RF")"; lc_change "$RF" T1 "T1's f"
-lc_drive "$RF" T1 first 300; TF="$(date +%s)"
+lc_drive "$RF" T1 first 300
 RFE="$(ll_ev "$RF" returned | tail -1)"
-expect_eq "(ff0-pre) the command started: its pid, its sleep's pid and its start are written" "yes" \
-  "$([ -n "$(lc_pid first 1)" ] && [ -n "$(lc_pid first 2)" ] && [ -n "$(lc_pid first 3)" ] && echo yes)"
-expect_eq "(ff1) the row is returned for the command within 10 seconds of its start, the head unmoved, nothing published" \
-  "command|yes|$HF|0" \
-  "$(ll_field "$RFE" why)|$([ "$((TF - $(lc_pid first 3)))" -le 10 ] && echo yes)|$(ll_head "$RF")|$(ll_ev "$RF" published | grep -c . || :)"
+expect_eq "(ff0-pre) the command started: its pid and its sleep's pid are written" "yes" \
+  "$([ -n "$(lc_pid first 1)" ] && [ -n "$(lc_pid first 2)" ] && echo yes)"
+expect_eq "(ff1) the row is returned for the command, stopped inside its sleep, the head unmoved, nothing published" \
+  "command|stopped|$HF|0" \
+  "$(ll_field "$RFE" why)|$(lc_left first)|$(ll_head "$RF")|$(ll_ev "$RF" published | grep -c . || :)"
 expect_eq "(ff2) …the command and the sleep it started are gone, though the test's own bound did not end them" "gone|gone|no" \
   "$(lc_gone "$(lc_pid first 1)")|$(lc_gone "$(lc_pid first 2)")|$LC_CUT"
 expect_eq "(ff3) …its gate request is one and reads ended" "1|yes" \
@@ -264,9 +266,9 @@ expect_contains "(ff5) …and the returned event's detail names it" "stopped at 
 expect_eq "(ff6) …the log holds the line, the stop and the code last" "yes|yes|rc=143" \
   "$(/usr/bin/grep -qxF 'FAIL: (x1) planted' "$(ll_field "$RFE" log)" 2>/dev/null && echo yes)|$(/usr/bin/grep -qxF 'stopped at its first failure: FAIL: (x1) planted' "$(ll_field "$RFE" log)" 2>/dev/null && echo yes)|$(tail -1 "$(ll_field "$RFE" log)" 2>/dev/null)"
 anchor fn payload/scripts/lib/line.sh '_line_command_watch "$pid" "$log" "$from" "$pat"' _line_command 'false'
-LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command lc_drive "$(lc_world "$(lc_fail first-m 12)")" T1 first-m; TFM="$(date +%s)"
+LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command lc_drive "$(lc_world "$(lc_fail first-m 12)")" T1 first-m
 expect_eq "(ff1m) MUTANT no watch: the command runs out its 12-second sleep before the row returns, so (ff1) can fail" \
-  "yes|yes" "$([ "$((TFM - $(lc_pid first-m 3)))" -ge 12 ] && echo yes)|$(case "$LL_OUT" in (*"COMMAND T1 exit 1 at its first failure: FAIL: (x1) planted"*) echo yes ;; esac)"
+  "ran out|yes" "$(lc_left first-m)|$(case "$LL_OUT" in (*"COMMAND T1 exit 1 at its first failure: FAIL: (x1) planted"*) echo yes ;; esac)"
 anchor fn payload/scripts/lib/line.sh '[ -z "$f" ] || w="${w} at its first failure: ${f}"' _line_command ':'
 LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_command lc_drive "$(lc_world "$(lc_fail first-w 600)")" T1 first-w
 expect_eq "(ff4m) MUTANT the return names no line: it says the command was stopped and nothing more, so (ff4) can fail" \

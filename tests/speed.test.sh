@@ -76,22 +76,23 @@ section "SETTLE — the snapshot is put back once nothing the copy started still
 # fails-when: sp_restore puts the snapshot back while a process the copy started, as ready's detached check, still runs, so the
 # next run finds its launch row gone and is void (B-SETTLE); it waits with nothing running (B-SETTLE meta); or past SPEED_SETTLE
 # it ends what still runs, or puts the snapshot back, or fails without naming it (B-SETTLE-2).
-# bs_settle <seconds a stand-in runs the copy's code> [<SPEED_SETTLE>] -> `<stand-in alive after the restore> <whole seconds the
-# restore took> <its exit> <stderr lines naming the stand-in>`; a stand-in still alive is ended by its own pid
+# bs_settle <seconds a stand-in runs the copy's code> [<SPEED_SETTLE>] -> `<stand-in alive after the restore> <the sleeps the
+# restore asked for> <its exit> <stderr lines naming the stand-in>`; a stand-in still alive is ended by its own pid
 bs_runs() { pgrep -f "$1/proj/" > /dev/null; }  # <copy> -> 0 while a process runs the copy's code
 bs_settle() {
   ( . "$SPT"; c="$SPB/plain"; p=""
     [ "$1" = 0 ] || { bash -c 'sleep "$1"; :' "$c/proj/payload/scripts/stand-in" "$1" & p=$!; wait_ticks 40 0.05 bs_runs "$c"; }
-    t0=$SECONDS; SPEED_SETTLE="${2:-300}" sp_restore "$c" 2> "$SPD/settle.err"; r=$?; t1=$SECONDS
-    printf '%s %s %s %s' "$([ -n "$p" ] && kill -0 "$p" 2>/dev/null && echo alive || echo ended)" "$((t1 - t0))" "$r" \
+    naps=0; sleep() { naps=$((naps + 1)); command sleep "$1"; }   # clock-wait: the pause is the restore's own, counted
+    SPEED_SETTLE="${2:-300}" sp_restore "$c" 2> "$SPD/settle.err"; r=$?
+    printf '%s %s %s %s' "$([ -n "$p" ] && kill -0 "$p" 2>/dev/null && echo alive || echo ended)" "$naps" "$r" \
       "$(grep -c 'still running: .*stand-in' "$SPD/settle.err")"
     [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null || { kill "$p"; wait "$p"; } 2>/dev/null )
 }
 BS_S0="$(bs_settle 0)"; BS_S3="$(bs_settle 3)"; BS_SF="$(bs_settle 8 1)"
-expect_eq "B-SETTLE meta: with nothing of the copy's running the restore puts the snapshot back at once (exit 0, under two seconds)" \
-  "ended yes 0" "$(set -- $BS_S0; echo "$1 $([ "$2" -lt 2 ] && echo yes || echo "no: $2 s") $3")"
-expect_eq "B-SETTLE a stand-in of the copy's code running three seconds has ended when the restore returns, two seconds or more on" \
-  "ended yes 0" "$(set -- $BS_S3; echo "$1 $([ "$2" -ge 2 ] && echo yes || echo "no: $2 s") $3")"
+expect_eq "B-SETTLE meta: with nothing of the copy's running the restore puts the snapshot back at once (exit 0, no sleep)" \
+  "ended 0 0 0" "$BS_S0"
+expect_eq "B-SETTLE a stand-in of the copy's code running three seconds has ended when the restore, which slept for it, returns" \
+  "ended yes 0" "$(set -- $BS_S3; echo "$1 $([ "$2" -ge 1 ] && echo yes) $3")"
 expect_eq "B-SETTLE-2 one still running past SPEED_SETTLE fails the restore, named on stderr, and is left running" "alive 1 1" \
   "$(set -- $BS_SF; echo "$1 $3 $4")"
 
