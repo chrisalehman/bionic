@@ -1377,7 +1377,7 @@ bionic_finding_root() { audit_root; }
 # facts_owed deals needs a newest reading that does not fail, or a later waiver. An unknown rigor owes all.
 _eg_reading_gaps() {
   local qs="" l q
-  if ! declare -F facts_owed >/dev/null 2>&1 || ! declare -F _proof_ask >/dev/null 2>&1; then
+  if ! declare -F facts_owed >/dev/null 2>&1 || ! declare -F proof_readings_derived >/dev/null 2>&1; then
     printf 'unreadable\n'
     return 0
   fi
@@ -1385,21 +1385,14 @@ _eg_reading_gaps() {
     case "$l" in review$'\t'*) q="${l#review$'\t'}"; qs="$qs${q%%$'\t'*} " ;; review) qs="$qs " ;; esac
   done <<< "$(facts_owed "$1" task 2>/dev/null)"
   [ -n "$qs" ] || qs="$PROOF_QUESTIONS"
-  #   A reading a check: line re-rated is judged on the derived result the collector hands in BIONIC_READINGS.
-  local der="" handed=0
-  [ "${BIONIC_DEBTS_PLAN:-}" != "$PLAN" ] || handed=1
-  [ "$handed" = 0 ] || der="${BIONIC_READINGS:-}"
-  #   A fold that failed is no reading: the gaps are then unreadable, never every question absent.
-  local f
-  #   A dry commit judges a copy, which names no record: its reviews and waivers are those of its plan run.
-  local rp; rp="$(proof_run_plan "$PLAN")"
-  f="$(_proof_ask "$rp" reader_q_reviews "$rp")" || { printf 'unreadable\n'; return 0; }
-  printf '%s\n' "$f" | BIONIC_DERIVED="$der" awk -F'|' -v qs="$qs" "$(proof_fact_awk)"'
-    BEGIN { n = split(ENVIRON["BIONIC_DERIVED"], L, "\n")
-            for (i = 1; i <= n; i++) { m = split(L[i], F, "\t"); if (m >= 3) D[F[1] SUBSEP F[2]] = F[3] } }
+  #   The readings are the collector's, else asked here. A fold that failed is no reading: the gaps are then unreadable,
+  #   never every question absent. A dry commit judges a copy, which names no record: its readings are its plan run's.
+  local handed=0 f=""
+  [ "${BIONIC_DEBTS_PLAN:-}" != "$PLAN" ] || { handed=1; f="${BIONIC_READINGS:-}"; }
+  [ -n "$f" ] || f="$(proof_readings_derived "$(proof_run_plan "$PLAN")" "$BIONIC_ROOT")" || { printf 'unreadable\n'; return 0; }
+  printf '%s\n' "$f" | awk -F'|' -v qs="$qs" "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" {
-      pe = PROOF_EVIDENCE
-      t[PROOF_QUESTION] = "fact"; r[PROOF_QUESTION] = ((pe SUBSEP PROOF_RESULT) in D) ? D[pe SUBSEP PROOF_RESULT] : PROOF_RESULT; e[PROOF_QUESTION] = pe
+      t[PROOF_QUESTION] = "fact"; r[PROOF_QUESTION] = PROOF_RESULT; e[PROOF_QUESTION] = PROOF_EVIDENCE
       next
     }
     (q = proof_waiver()) != "" { t[q] = "waiver" }

@@ -14,6 +14,7 @@
 #        an inherited suite is read from the log alone, two at one head as two; the base is the header's
 # §KEEP  nothing is kept beside the copy and every caller is served from the log; a leftover answers none; a failed fold is kept nowhere
 # §HEAD  the reader's head-proof over a whole run and two landings: the run, each landing and its suites, the state
+# §ONE-RESULT each reader of a review takes the result its findings stand at, whatever word the reviewer wrote
 # §IFS   under a tab as the caller's only separator the fold's key still covers the log, and a rating and a verdict read
 #        as they do under the default
 # §EXISTING-TEST a criterion naming a section the whole run at a proven version read green is met from its log, with
@@ -251,8 +252,8 @@ expect_eq "LOG-7 the base is the header's, a commit other than the one a line of
 R=record/wave-01-fixture/mv.md; printf 'reviewed: a..b\nfindings: 1\nfinding: 1 S3 on c.sh:1 t\nsentence: 1 s\n' > "$PL/.bionic/docs/$R"
 for e in "proof|kind=review|head=$PL_H|evidence=$R|question=mv|result=pass" "finding|ref=$R#1|to=fix|by=o|words=w|why=y" "finding|ref=$R#2|to=fixed|row=T7|by=o" \
   "finding|ref=$R#3|to=fixed|row=T1|by=o"; do echo "run/v1|ev=$e|at=2026-10-04T14:00:00Z" >> "$PL_LOG"; done; seal_fixture "$PL_PLAN" "$PL_LOG"
-expect_eq "LOG-8 each judge reads a review's moves from the log alone" "T1 #3|T7 #2|pass fail|#2 fixed T7" "$(bash -c '. "$1/proof.sh" && . "$1/line.sh" && {
-  _proof_moved_fixed "$2" | sort; proof_readings_derived "$2" "$3" | grep "$4"; _line_moves "$2" T7 | grep T7; } | sed "s#$4##; s#\t# #g; s#^ ##" | paste -sd"|" -' _ "$PAH_LIB" "$PL_PLAN" "$PL" "$R")"
+expect_eq "LOG-8 each judge reads a review's moves from the log alone" "T1 #3|T7 #2|fail|#2 fixed T7" "$(bash -c '. "$1/proof.sh" && . "$1/line.sh" && {
+  _proof_moved_fixed "$2" | sort; proof_readings_derived "$2" "$3" | grep "$4" | sed "s/.*|result=//; s/|.*//"; _line_moves "$2" T7 | grep T7; } | sed "s#$4##; s#\t# #g; s#^ ##" | paste -sd"|" -' _ "$PAH_LIB" "$PL_PLAN" "$PL" "$R")"
 # fails-when: the inherited debts, the findings, the review proofs or a record's state are read elsewhere than the log.
 LG9='. "$1/proof.sh" && _proof_reader_load || exit 9
   _proof_findings_load "$2" && _proof_reviews_load "$2" && printf "%s|%s|%s|%s" "$(proof_inherited "$2")" "$(printf "%s\n" "$_PROOF_FINDINGS" | grep -c "^finding|")" "$(printf "%s\n" "$_PROOF_REVIEWS" | cut -f1 | sort | uniq -c | tr -s " " | paste -sd, -)" \
@@ -371,6 +372,40 @@ expect_eq "RG-4 registered at its end, the record covers the question, and a que
 cp "$RG_ABS.one" "$RG_ABS"; rg_add "$(fixture_git "$PAH_P" rev-list --max-parents=0 HEAD | head -1)" 'a range that skips'
 expect_eq "RG-5 a range that does not start where the record's last one ended is refused (exit 1), naming that end" \
   "1|yes" "$(o="$(rg_lib proof_reading "$RG_ABS" adversarial)"; printf '%s|' $?; case "$o" in (*"ended at $RG_F"*|*"ended at ${RG_F:0:10}"*) echo yes ;; (*) echo "$o" ;; esac)"
+
+section "§ONE-RESULT: the judge, the diagnosis, the passes, the waiver, the wall and the brief take one result of a reading, never the word its reviewer wrote"
+# fails-when: one of them reads the written word, so a reading written fail whose findings all ship is failed to it, or one
+# written flag whose finding was called to fix is not; a reading whose fixes all landed is no failed one before a
+# diagnosis; or a reading its record has since been added to is read at the newer range.
+OR="$SANDBOX/one-result"; ORP="$OR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; ORR=record/wave-01-fixture; ORD="$OR/.bionic/docs/$ORR"
+mkdir -p "${ORP%/*}" "$ORD/briefs"; git -C "$OR" init -q -b wave/01-fixture
+or_c() { printf 'x\n' > "$OR/$1"; fixture_git "$OR" add "$1" && fixture_git "$OR" commit -qm "$1"; fixture_git "$OR" rev-parse HEAD; }  # <file> -> its commit
+OR_B="$(or_c b)"; OR_C="$(or_c x.sh)"; OR_D="$(or_c y.sh)"; OR_F="$(or_c f1.sh)"; fr_page "$OR_B" F1 f1.sh > "$ORP"
+( in_fixture "$OR" && bound_marker "$OR" pah-or "$ORP" )
+or_r() { fr_record "$2" "$3" adversarial "$4" piece "$5" >> "$ORD/$1.md"; fr_proof "$3" "$ORR/$1.md" adversarial "$4" piece "2026-11-02T00:$6:00Z"; }  # <record> <from> <to> <result> <findings> <minute> -> a reading
+or_m() { printf 'run/v1|ev=finding|ref=%s#1|to=%s|by=o|words=w|why=y|at=2026-11-02T00:%s:30Z\n' "$ORR/$1.md" "$2" "$3"; }  # <record> <to> <minute> -> its finding's move
+or_log() { { fr_open "$OR_C" 4 5 6; cat; } > "$(run_log "$ORP")"; seal_fixture "$ORP"; }
+or_read() {  # <head> -> the judge's state~the failed reading a diagnosis is owed after~the passes' exit with none left~the waived records~the wall's gap
+  bash -c '. "$1/roots.sh"; . "$1/proof.sh"; . "$1/units.sh"; eval "$4"; UNITS_LOOP_PASSES=0 PLAN="$2" BIONIC_ROOT="$5"
+    facts_state "$2" "$3" | awk -F"\t" "\$2 == \"adversarial\" && \$4 == \"piece\" { printf \"%s %s\", \$5, \$7 }"
+    units_loop_stop "$2" adversarial; printf "~%s~%s~%s~%s" "$UNITS_DIAG_BEFORE" "$?" "$(proof_waived "$2" | cut -f2)" "$(_eg_reading_gaps double | grep adversarial | cut -f1)"' \
+    _ "$PAH_LIB" "$ORP" "$1" "$(sed -n '/^_eg_reading_gaps() {/,/^}/p' "$PAH_LIB/walls.sh")" "$OR" 2>&1; }
+{ or_r a1 "$OR_B" "$OR_C" fail 1 02; or_m a1 defer 02; printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=p|why=y|at=2026-11-02T00:03:00Z\n' "$OR_C"
+  or_r a2 "$OR_C" "$OR_D" fail 1 04; or_m a2 defer 04; } | or_log
+expect_eq "OR-1 two readings written fail whose findings all ship: covered, no diagnosis owed, no pass asked, the waiver standing, no gap" \
+  "covered ~~1~$ORR/a1.md~" "$(or_read "$OR_D")"
+expect_eq "OR-1b …and with code landed past the last, the act named is the confirming read" "confirming read of adversarial" \
+  "$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; owed_review_act adversarial "$2" "$3" | cut -f1' _ "$PAH_LIB" "$ORP" "$OR" 2>&1)"
+or_fix() { rm -f "$ORD"/a*.md; or_r a1 "$OR_B" "$OR_C" flag 1 02; or_m a1 fix 02; fr_born F1 "$ORR/a1.md#1" 2026-11-02T00:03:00Z; fr_landed F1 "$OR_F" 05; }
+{ or_fix; or_r a2 "$OR_C" "$OR_D" pass 0 04; } | or_log
+expect_eq "OR-2 one written flag whose finding was called to fix, its fix landed past the pass after it: failing until read again" "failing unconfirmed~~1~~" "$(or_read "$OR_F")"
+pah_poke "$OR" pah-or brief R1 or-R1
+expect_eq "OR-3 …and the brief of that read names it, from its own head" "0|Failed reading (adversarial): $ORR/a1.md at $OR_C" \
+  "$PAH_RC|$(/usr/bin/grep '^Failed reading' "$ORD/briefs/or-R1.md")"
+{ or_fix; or_r a3 "$OR_C" "$OR_F" fail 1 06; } | or_log
+expect_eq "OR-4 …and a reading that fails after that fix owes a diagnosis: the fixed one counts as failed" "failing ~$ORR/a1.md at ${OR_C:0:12}~0~~failing" "$(or_read "$OR_F")"
+{ or_fix; or_r a1 "$OR_C" "$OR_D" pass 0 04; or_r a3 "$OR_D" "$OR_F" fail 1 06; } | or_log
+expect_eq "OR-5 …as it does once its record holds a passing range read after it" "failing ~$ORR/a1.md at ${OR_C:0:12}~0~~failing" "$(or_read "$OR_F")"
 
 section "§IFS: the library splits its own lists, whatever separators its caller set"
 # fails-when: the fold's key splits its lists of libraries and homes on the caller's IFS, so under a tab it covers the
