@@ -281,10 +281,8 @@ _res_load_cores() {
   _res_busy_now 60
 }
 
-# _res_busy -> `<cores in use> <from> <to>`, the seconds it was measured over; rc 1 and nothing when unknown. Kept in
-# `busy` beside the ring, so all who ask within two seconds of <to> read one figure. One asker measures under the claim
-# `busy.lock` and the others wait, at most ten seconds. A measuring takes two, so a claim over a minute old is a frozen
-# maker's, and a maker that lost its claim writes nothing.
+# _res_busy -> `<cores in use> <from> <to>`, kept in `busy` beside the ring so all who ask within two seconds of <to>
+# read one figure; rc 1 unknown. One asker measures, for two seconds, so a claim over a minute old is a frozen maker's.
 _res_busy() {
   local d l me at='' end=$((SECONDS + 10)) c from to
   if [ -n "${BIONIC_PROBE_BUSY_CORES:-}" ]; then
@@ -300,7 +298,7 @@ _res_busy() {
     at="$SECONDS"
     ! _slots_old "$l" || _slots_drop "$d" "$l"
     _slots_take_one "$d" "$l" "$me" || continue
-    # Read again under the claim: the last maker may have kept its figure since.
+    # The last maker may have kept its figure since the look.
     _res_busy_kept "$d" || { from="$(_res_now)"; c="$(_res_busy_measure)"; : "${c:=-}"; to="$(_res_now)"; }
     [ "$(_slots_pid_of "$l")" = "$me" ] || continue
     echo "$c $from $to" > "$l/new" && mv "$l/new" "$d/busy"
@@ -309,14 +307,13 @@ _res_busy() {
   [ "$c" != - ] && echo "$c $from $to"
 }
 
-# _res_busy_kept <dir> -> rc 0 when `busy` there holds a figure still good: its caller's c (`-` unknown), from and to.
+# _res_busy_kept <dir> -> rc 0 with a figure still good in the caller's c (`-` unknown), from and to.
 _res_busy_kept() {
   { read -r c from to < "$1/busy"; } 2>/dev/null && _res_is_uint "$to" || return 1
   case $(($(_res_now) - to)) in 0|1|2) ;; *) return 1 ;; esac
 }
 
-# _res_busy_measure -> the cores in use over the next two seconds, nothing when unread. iostat's first line is the
-# average since the machine started. Its columns are three wide and touch at 100, so they are cut by place.
+# iostat's first line is the average since the start; its columns touch at 100, so they are cut by place.
 _res_busy_measure() {
   if [ "$(uname -s)" = Darwin ]; then
     iostat -n0 -w 2 -c 2 2>/dev/null | awk -v n="$(_res_host_cores)" '
@@ -327,8 +324,7 @@ _res_busy_measure() {
   { _res_cpu_used; sleep 2; _res_cpu_used; } | awk 'NR == 2 && $2 > t && $1 >= u { printf "%.2f", ($1 - u) / ($2 - t) } { u = $1; t = $2 }'
 }
 
-# _res_cpu_used -> `<processor time used> <time passed>` so far, in one unit: the group's own under a quota, else the
-# host's, where time passed is all its ticks over its cores and waiting on a disk is idle.
+# _res_cpu_used -> `<processor time used> <time passed>` in one unit; waiting on a disk is idle.
 _res_cpu_used() {
   local p="${BIONIC_PROBE_PROC:-/proc}" u
   if _res_quota_bound >/dev/null; then
@@ -338,13 +334,11 @@ _res_cpu_used() {
   fi
 } 2>/dev/null
 
-# _res_busy_cores -> the cores in use of `_res_busy`; rc 1 and nothing when unknown.
 _res_busy_cores() {
   local r; r="$(_res_busy)" && printf '%s' "${r%% *}"
 }
 
-# _res_running -> the three programs using the most, each with its cores: names alone, since most programs end between
-# two looks of ps and their sum misses them.
+# _res_running -> the three largest programs. Most end between two looks of ps, so its sum is not the cores in use.
 _res_running() {
   ps -Ao pcpu=,comm= 2>/dev/null | LC_ALL=C awk '
     { c = $1; $1 = ""; sub(/.*\//, ""); sub(/^ +/, ""); gsub(/[^A-Za-z0-9 ._+-]/, "_"); use[$0] += c }
