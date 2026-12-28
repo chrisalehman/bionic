@@ -9,10 +9,66 @@
 # fails-when in an `## Eval design`, and the run's log (`plan_fixture_log`) holding what the agent, worktree and status cells say.
 # Each builder seals the plan and the log (tests/lib/seal-fixture.sh); a test that writes more by hand calls `seal_fixture` itself.
 plan_fixture_head() { [ -z "${1:-}" ] || echo; printf '## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'; }
+# The parts of a decision's put, two options with the first recommended, the recommendation its first two words so a
+# test naming its own takes the rest (`"${PUT_PARTS[@]:2}"`), the options last, so a test may add one; PUT_AGAIN, a round after the first, says what changed.
+PUT_PARTS=(--recommends 1 --principle 'one rule decides it' --facts none --costly 'one command' --why 'it holds'
+  --measure 'Work' --measure 'Main risk' --option 'the first way' --answer 'a day' --answer 'none'
+  --option 'the second way' --answer 'two days' --answer 'some')
+PUT_AGAIN=("${PUT_PARTS[@]}" --changed 'a fact moved')
 # plan_fixture_criteria -> the fixture's `## Test design`, one criterion with its tier and its Fails when, a blank line first.
 plan_fixture_criteria() {
   printf '\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n'
   printf '| REQ-1 | fixture | AC-1.1 | hermetic | `tests/a.test.sh` | the fixture is wrong |\n'
+}
+
+# The line a writing task's section carries: the search made for code that already does its job, and what it found.
+PLAN_FIXTURE_REUSE="reuse: searched 'fixture' in tests/lib · none fits: a fixture task names no code"
+
+# plan_fixture_reuse <plan> [<id>...] -> each build, test and correction row of the plan's `## Tasks` (each <id>'s, when
+# any is given) holds that line in its section: at the end of the section under the row's heading where one stands, the
+# first being the one read, else in a section put before `## Tasks`, so a row appended to the end of a plan still lands
+# in its table. It goes last in a section because a section's first line says what was decided. A section that holds a
+# reuse line is left as it is. Both builders call it; a test that writes its own plan, or a row after a builder, calls
+# it before the plan is kept or approved.
+plan_fixture_reuse() {
+  local p="$1" out; shift
+  out="$(PFR_LINE="$PLAN_FIXTURE_REUSE" awk -v only=" $* " '
+    function note() { if (sec != "" && NF) last[sec] = NR }
+    { L[NR] = $0 }
+    /^```/ { fence = !fence; note(); next }
+    fence { note(); next }
+    /^#+[ \t]/ { h = $0; sub(/^#+[ \t]+/, "", h); sub(/[ \t].*$/, "", h); sub(/[:.,]+$/, "", h)
+      table = ($0 ~ /^## [Tt]asks[ \t]*$/); if (table && !at) at = NR; sec = ""; if (!(h in last)) { sec = h; last[h] = NR }; next }
+    { note() }
+    sec != "" && /^reuse:/ { held[sec] = 1; if (/<site>/) L[NR] = ENVIRON["PFR_LINE"] }
+    table && /^\|/ { n = split($0, c, "|"); for (i = 2; i < n; i++) gsub(/^[ \t]+|[ \t]+$/, "", c[i])
+      if (c[2] == "id") { for (i = 2; i < n; i++) if (c[i] == "kind") k = i; next }
+      if (k && c[k] ~ /^(build|test|correction)$/ && (only == "  " || index(only, " " c[2] " "))) row[++m] = c[2] }
+    END { for (i = 1; i <= m; i++) if (!(row[i] in held)) { if (row[i] in last) add[last[row[i]]] = 1; else new[++a] = row[i] }
+      for (i = 1; i <= NR; i++) {
+        if (i == at) for (j = 1; j <= a; j++) printf "## %s — task %s\n\n%s\n\n", new[j], new[j], ENVIRON["PFR_LINE"]
+        print L[i]; if (i in add) printf "\n%s\n", ENVIRON["PFR_LINE"] } }' "$p")" \
+    && printf '%s\n' "$out" > "$p"
+}
+
+# plan_fixture_add <plan> -> the sections on stdin put in the plan, each row they name holding the reuse line where it
+# owes one. The text under a `## <id>` whose heading already stands goes under that heading, since only the first
+# heading of an id is read; every other section is appended.
+plan_fixture_add() {
+  local p="$1" add out ids
+  add="$(cat)"
+  out="$(PFA="$add" awk '
+    function idof(h) { sub(/^## +/, "", h); sub(/[ \t].*$/, "", h); sub(/[:.,]+$/, "", h); return h }
+    { L[NR] = $0 }
+    /^```/ { fence = !fence; next }
+    !fence && /^## / { h = idof($0); if (!(h in head)) head[h] = NR }
+    END { n = split(ENVIRON["PFA"], a, "\n")
+      for (i = 1; i <= n; i++) { if (a[i] ~ /^## /) { h = idof(a[i]); into = (h in head) ? head[h] : 0; if (!into) tail = tail "\n" a[i] "\n"; continue }
+        if (into) { if (a[i] != "") under[into] = under[into] "\n" a[i] } else if (tail != "") tail = tail a[i] "\n" }
+      for (i = 1; i <= NR; i++) { print L[i]; if (i in under) print under[i] }
+      printf "%s", tail }' "$p")" && printf '%s\n' "$out" > "$p" || return 1
+  ids="$(printf '%s\n' "$add" | awk '/^## / { sub(/^## +/, ""); sub(/[ \t].*$/, ""); sub(/[:.,]+$/, ""); print }')"
+  [ -z "$ids" ] || plan_fixture_reuse "$p" $ids
 }
 
 plan_fixture() {
@@ -41,7 +97,7 @@ plan_fixture() {
     printf 'cleanup_on_finish: true\nuse_worktree: true\nsurface_type: none\nlanguage: none\n'
     printf 'has_ui: false\nmulti_agent: false\ndeploy_target: none\nmodel_plan: orchestrator=fable-5-high\n'
     printf 'working-branch: wave/01-fixture\nbase-sha: abc1234\n'
-    printf 'walk: exempt\nparallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user\n---\n\n'
+    printf 'walk: exempt\narchitecture: exempt\narchitecture-reason: small\nparallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user\n---\n\n'
     printf '# fixture plan\n\n## Goal\n\nOne plan a fixture writes, at either scale, in the one ledger shape.\n\n'
     if [ "$scale" = task ]; then
       printf '## Requirements\n\n### REQ-1 — the fixture\n\n- AC-1.1 the fixture holds.\n\n'
@@ -51,6 +107,7 @@ plan_fixture() {
     _plan_fixture_rows "$(plan_fixture_log "$path")" "$cur" "$@" || return 1
     plan_fixture_criteria
   } > "$path" || return 1
+  plan_fixture_reuse "$path" || return 1
   seal_fixture "$path" "$(plan_fixture_log "$path")"
   printf '%s' "$path"
 }
@@ -126,6 +183,7 @@ sp_at15() {
     { print }
     END { if (eval) { print "\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|"
       print "| REQ-1 | fixture | AC-1.1 | hermetic | `tests/a.test.sh` | the fixture is wrong |" } }' "$p" "$p" > "$p.15" && mv "$p.15" "$p" || return
+  plan_fixture_reuse "$p" || return
   seal_fixture "$p" "$log"
 }
 

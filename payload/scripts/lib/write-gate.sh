@@ -106,7 +106,7 @@ Fix: add a non-empty 'governing-skill: <skill-id>' line to the frontmatter block
       WG_FACT="this artifact declares an unsupported version"; WG_FIX="set the supported version"
       WG_DETAIL="canonical-sdlc artifact '$BASENAME' declares canonical_sdlc_version: '$1'.
 Path: $FILE_PATH
-Fix: set 'canonical_sdlc_version:' to $2: a plan is written at 15, and a document that is no plan may declare 14 or 15." ;;
+Fix: set 'canonical_sdlc_version:' to $2: a plan is written at 15, and a document that is no plan may declare 14 or 15, or keep the older one it has on disk." ;;
     new-14)
       WG_FACT="this new plan declares version 14"; WG_FIX="write it at version 15"
       WG_DETAIL="canonical-sdlc plan '$BASENAME' is new and declares canonical_sdlc_version: 14: a new plan is written at 15.
@@ -147,9 +147,9 @@ Fix: leave 'canonical_sdlc_version: 15' as it stands, and write the change in th
     policy-word)  # <fix-policy> <the word that is no rating> <vocabulary>
       _write_gate_frame "a fix-policy word is no rating" "${3// /,}" \
         "invalid fix-policy: '$1' — '$2' is no rating; allowed, comma-joined: $3" ;;
-    bad-walk)  # <walk>
-      _write_gate_frame "that walk is not required or exempt" "use required or exempt" \
-        "invalid walk: '$1' — allowed: required|exempt" ;;
+    bad-owed)  # <walk or architecture> <its value>
+      _write_gate_frame "that $1 is not required or exempt" "use required or exempt" \
+        "invalid $1: '$2' — allowed: required|exempt" ;;
     bad-regression)  # <regression>
       _write_gate_frame "that regression is not $(write_gate_or "$PLAN_REGRESSION_WORDS")" "use one of these" \
         "invalid regression: '$1' — allowed: $(write_gate_pipe "$PLAN_REGRESSION_WORDS")" ;;
@@ -244,10 +244,10 @@ Fix: group the REQs under three to six '## <theme>' sections, each opening on on
   esac
 }
 
-# write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> [<regression>]
+# write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> [<regression>] [<architecture>]
 #     The header refusals, in this order: a declared `mode:`; the triple missing, then outside its sets; a
-#     present review-cadence: or fix-policy: outside lib/run.sh's vocabulary; a walk: or regression: not
-#     its words. rc 0 with WG_FAULT the refusal key and its facts, for write_gate_refuse; rc 1 and WG_FAULT empty when
+#     present review-cadence: or fix-policy: outside lib/run.sh's vocabulary; a walk:, architecture: or
+#     regression: not its words. rc 0 with WG_FAULT the refusal key and its facts, for write_gate_refuse; rc 1 and WG_FAULT empty when
 #     the header holds none.
 write_gate_header_fault() {
   local mode="$1" intent="$2" rigor="$3" scale="$4" walk="$5" cad="$7" pol="$9" reg="${10:-}" set bad w
@@ -270,10 +270,8 @@ write_gate_header_fault() {
     else WG_FAULT=(policy-word "$pol" "$bad" "$FIX_POLICY_VOCAB"); return 0
     fi
   fi
-  case "$walk" in
-    ''|required|exempt) ;;
-    *) WG_FAULT=(bad-walk "$walk"); return 0 ;;
-  esac
+  [ -z "$walk" ] || plan_owed_word "$walk" || { WG_FAULT=(bad-owed walk "$walk"); return 0; }
+  [ -z "${11:-}" ] || plan_owed_word "${11}" || { WG_FAULT=(bad-owed architecture "${11}"); return 0; }
   [ -z "$reg" ] || plan_regression_ok "$reg" || { WG_FAULT=(bad-regression "$reg"); return 0; }
   return 1
 }
@@ -295,6 +293,48 @@ write_gate_in_seal_home() {
   [ "$2" = D ] || return 1
   case "$1/" in "$p"/*) return 0 ;; esac
   return 1
+}
+
+# write_gate_settings <root> <path> — rc 0 when the path is the project's settings file, its folder or the one that holds
+# it, as the file system will resolve it, though the file does not exist yet: a link followed to its missing target, a
+# `..` past a missing folder folded, and the name in any case where the folder folds case, which also reads `ﬁ`, one
+# letter, as `fi`.
+write_gate_settings() {
+  local d="$1/.bionic" p="${2/#\~\//$HOME/}"
+  path_normal "$p"
+  for p in "$p" "$PATH_NORMAL"; do
+    [[ $p/.bionic -ef $d || $p -ef $d || $p -ef $d/config.yaml ]] && return
+    [ -L "$p" ] && bionic_need grant.sh grant_resolve && p="$(grant_resolve "$p")"
+    [ "${p%/*}" -ef "$d" ] || continue
+    p="${p##*/}"
+    bionic_need cmd-class.sh cmd_case_blind && cmd_case_blind "$d" && cmd_word_fold "${p/ﬁ/fi}" && p="$CMD_WORD_FOLDED"
+    [ "$p" != config.yaml ] || return 0
+  done
+  return 1
+}
+
+# One literal jq split and join over the file read whole: no replacement syntax to quote,
+# and no shell substitution whose cost on a large plan passes the 10 s timeout. Parts: 1
+# absent, 2 unique. The applied flag is the output's last byte.
+# [WALL: tests/canonical-sdlc-governing-skill.test.sh §SPLICE]
+# [WALL: tests/hook-timeout.test.sh]
+write_gate_edit() {  # <file> -> CONTENT, the file as BIONIC_INPUT's Edit leaves it, and EDIT_APPLIED
+  local _gs_out
+  _gs_out=$(printf '%s' "$BIONIC_INPUT" | jq -j --rawfile c "$1" '
+    (.tool_input.old_string // "") as $o
+    | (.tool_input.new_string // "") as $n
+    | ((.tool_input.replace_all // false) | tostring) as $all
+    | (if $o == "" then [$c] else ($c | split($o)) end) as $p
+    | if ($p | length) > 1 and ($all == "true" or ($p | length) == 2)
+      then ($p | join($n)) + "1"
+      elif $o + $c == "" then $n + "1"
+      else $c + "0"
+      end' 2>/dev/null) || _gs_out=""
+  case "$_gs_out" in
+    *1) EDIT_APPLIED=1 ;;
+    *)  EDIT_APPLIED=0 ;;
+  esac
+  CONTENT="${_gs_out%?}"
 }
 
 write_gate_refuse() {

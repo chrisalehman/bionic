@@ -97,7 +97,7 @@ _rh_ready() {
   printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /' >&2
   return 1
 }
-_rh_poker() { local l="$1"; shift; _rh_do "$l" bash "$RH_PLUGIN/hooks/session-poker.sh" "$@"; }
+_rh_poker() { local l="$1"; shift; _rh_do "$l" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$RH_PLUGIN/hooks/session-poker.sh" "$@"; }
 _rh_refused() {
   local label="$1"
   shift
@@ -112,7 +112,7 @@ _rh_addrow() { RH_R="$1" RH_S="${3:+## $2
 
 cause: $3
 changes: none}" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] }; if (ENVIRON["RH_S"] != "") print "\n" ENVIRON["RH_S"] }' \
-  "$RH_PLAN" > "$RH_PLAN.t" && mv "$RH_PLAN.t" "$RH_PLAN" && _rh_sealed && _rh_hand plan "the row $2"; }
+  "$RH_PLAN" > "$RH_PLAN.t" && mv "$RH_PLAN.t" "$RH_PLAN" && { [ -z "${2:-}" ] || plan_fixture_reuse "$RH_PLAN" "${2%% *}"; } && _rh_sealed && _rh_hand plan "the row $2"; }
 _rh_cell() {
   local w="$1"; shift
   awk -F'|' -v OFS='|' -v set="$*" '
@@ -356,12 +356,14 @@ rh_remote() {
 #                                           the requests matching, newest first (open alone by default), as pr view's
 #                                           fields in one JSON array, --jq through jq -r
 #   pr view <n|address|head> [--json <f,...>] [--jq <expr>]   the request's JSON
-#   pr merge <sel> --merge | --squash       merges <h> into <b> on the remote by a merge commit | one commit
+#   pr merge <sel> --merge | --squash [--match-head-commit <c>]   merges <h> into <b> on the remote by a merge commit |
+#                                           one commit; refused when <h> is not at <c>
 #   pr ready <sel>                          the draft marked ready for review
 #   pr close <sel>                          CLOSED, the remote unchanged
 #   issue view <n> [--json <f,...>] [--jq <expr>]   issue <n>'s number and state from <dir>/bin/gh.issues, one
 #                                           `<n>|<OPEN|CLOSED>` line each; an issue it holds no line for exits 1
 #   issue close <n> [--comment <text>]      issue <n> CLOSED
+#   issue comment <n> --body <text>         the comment's address, issue <n> as it was
 #   auth token --user <u>                   the token of <u>'s `<u> <token>` line in <dir>/bin/gh.accounts, else exit 1
 # Each call's GH_TOKEN (`-` when none) and verb are appended to <dir>/bin/gh.token.
 # A merge sets MERGED and the new tip as the merge commit, made in a scratch clone of the calling repository's `origin`;
@@ -407,13 +409,14 @@ case "$verb" in
     while [ $# -gt 0 ]; do case "$1" in --json) f="$2"; shift ;; --jq|-q) q="$2"; shift ;; esac; shift; done
     IFS='|' read -r n s b h u m d <<< "$l"
     o="$(jq -cn --argjson n "$n" --arg s "$s" --arg b "$b" --arg h "$h" --arg u "$u" --arg m "$m" --arg d "$d" \
-      '{number: $n, state: $s, url: $u, baseRefName: $b, headRefName: $h, mergeCommit: (if $m == "-" then null else {oid: $m} end),
+      --arg o "$(git ls-remote origin "refs/heads/$h" 2>/dev/null | cut -f1)" \
+      '{number: $n, state: $s, url: $u, baseRefName: $b, headRefName: $h, headRefOid: $o, mergeCommit: (if $m == "-" then null else {oid: $m} end),
         isDraft: ($d == "1")}')"
     [ -z "$f" ] || o="$(printf '%s' "$o" | jq -c --arg f "$f" '. as $o | [$f | split(",")[] | {(.): $o[.]}] | add')"
     if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; elif [ -n "$f" ]; then printf '%s\n' "$o"; else printf '%s\t%s\n' "$s" "$u"; fi ;;
   "pr merge")
     l="$(want "${1:-}")" || { echo "no pull requests found for ${1:-}" >&2; exit 1; }; shift
-    how=""; for a in "$@"; do case "$a" in --merge|--squash) how="${a#--}" ;; esac; done
+    how=""; at=""; while [ $# -gt 0 ]; do case "$1" in --merge|--squash) how="${1#--}" ;; --match-head-commit) at="$2"; shift ;; esac; shift; done
     [ -n "$how" ] || { echo "stand-in: pr merge takes --merge or --squash" >&2; exit 1; }
     IFS='|' read -r n s b h u m d <<< "$l"
     [ "$s" = OPEN ] || { echo "stand-in: pull request #$n is $s" >&2; exit 1; }
@@ -422,6 +425,8 @@ case "$verb" in
     w="$(mktemp -d "${TMPDIR:-/tmp}/gh-merge.XXXXXX")" || exit 1
     g() { git -C "$w" -c commit.gpgsign=false "$@"; }
     git clone --quiet --branch "$b" "$r" "$w" && g fetch --quiet origin "refs/heads/$h" || { rm -rf "$w"; exit 1; }
+    [ "${at:-$(g rev-parse FETCH_HEAD)}" = "$(g rev-parse FETCH_HEAD)" ] \
+      || { echo "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)" >&2; rm -rf "$w"; exit 1; }
     case "$how" in
       merge) g merge --quiet --no-ff -m "Merge pull request #$n from $h" FETCH_HEAD ;;
       squash) g merge --quiet --squash FETCH_HEAD >/dev/null && g commit --quiet -m "$h (#$n)" ;;
@@ -446,9 +451,10 @@ case "$verb" in
     o="$(jq -cn --arg n "$1" --arg s "$s" '{number: ($n | tonumber), state: $s}')"; shift; q=""
     while [ $# -gt 0 ]; do case "$1" in --jq|-q) q="$2"; shift ;; esac; shift; done
     if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; else printf '%s\n' "$o"; fi ;;
-  "issue close")
+  "issue close"|"issue comment")
     n="${1:-}"; [ -n "$(awk -F'|' -v n="$n" '$1 == n' "$me/gh.issues" 2>/dev/null)" ] \
       || { echo "GraphQL: Could not resolve to an issue or pull request with the number of $n." >&2; exit 1; }
+    [ "$verb" = "issue close" ] || { echo "https://example.invalid/issues/$n#issuecomment-1"; exit 0; }
     awk -F'|' -v OFS='|' -v n="$n" '$1 == n { $2 = "CLOSED" } { print }' "$me/gh.issues" > "$me/gh.issues.n" && mv "$me/gh.issues.n" "$me/gh.issues"
     echo "Closed issue #$n" ;;
   "auth token")
@@ -464,6 +470,18 @@ GH
   for d in $(printf '%s\n' "$PATH" | tr ':' ' '); do
     case "$d" in "$BIONIC_SCRIPTS_DIR"*) continue ;; esac
     [ -x "$d/gh" ] || RH_GHPATH="$RH_GHPATH:$d"
+  done
+}
+
+# rh_yes <project> <session> <request> <commit> -> the merge of <request> at <commit> put to the person, who says yes: the
+# record is the one the gate's hook, and the hook after a command that ran, make of it.
+rh_yes() {
+  local h
+  for h in PreToolUse/bash-walls PostToolUse/execution-recorder; do
+    jq -n --arg c "$1" --arg s "$2" --arg e "${h%/*}" --arg x "gh pr merge $3 --merge --match-head-commit $4" \
+      '{session_id:$s, cwd:$c, hook_event_name:$e, tool_name:"Bash", tool_use_id:"toolu_yes", tool_input:{command:$x}}' \
+      | (cd "$1" && HOME="$1.home" CLAUDE_CONFIG_DIR="$1.home/.claude" CLAUDE_CODE_SESSION_ID="$2" CLAUDE_PROJECT_DIR="$1" \
+          bash "$BIONIC_HOOKS_DIR/${h#*/}.sh") >/dev/null 2>&1
   done
 }
 
@@ -508,10 +526,11 @@ _rh_replay() {
   { [ -d "$dir/remote.git" ] || rh_remote "$RH_ROOT" "$dir/remote.git"; } && rh_host "$dir" pull \
     || { echo "rehearse $RH_STATE: the bare remote or the stand-in gh could not be made under $dir" >&2; return 1; }
   _rh_do "the gh on the integrate row's PATH" env PATH="$RH_GHPATH" bash -c 'type -a gh' || return 1
-  _rh_do "the user's yes to release: approved, pushed and the pull request opened" env PATH="$RH_GHPATH" bash "$RH_PLUGIN/hooks/session-poker.sh" release "$DOOR_VERSION" || return 1
+  _rh_do "the user's yes to release: approved, pushed and the pull request opened" env PATH="$RH_GHPATH" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$RH_PLUGIN/hooks/session-poker.sh" release "$DOOR_VERSION" || return 1
   h="$DOOR_OUT"
   printf '# T4: the pull request\n\n    session-poker.sh release %s\n\n%s\n' "$DOOR_VERSION" "$h" > "$RH_REC/T4-pr.md" || return 1
   _rh_hand record "T4's report record/wave-x/T4-pr.md: the release verb's command and what it printed"
+  rh_yes "$RH_ROOT" "$WORLD_SID" "$DOOR_BRANCH" "$(_rh_head)"
   _rh_do "the person merges the pull request" env PATH="$RH_GHPATH" gh pr merge "$DOOR_BRANCH" --merge || return 1
   _rh_do "close-out, the tail" env HOME="$dir/home" BIONIC_CLAUDE_HOME="$dir/home/.claude" PATH="$RH_GHPATH" \
     bash "$RH_PLUGIN/scripts/close-out.sh" "$RH_PLAN" run || return 1
@@ -540,7 +559,7 @@ rh_play() {
   _rh_put step1 && _rh_approve step1 && _rh_poker "enter Step 2" current 2 || return 1
   printf '%s' "$3" > "$s/$w.spec.md" && _rh_hand prose "the spec, $d.spec.md" || return 1
   _rh_put step2 && _rh_approve step2 && _rh_poker "enter Step 3" current 3 || return 1
-  printf '%s' "$4" >> "$RH_PLAN" || return 1
+  printf '%s' "$4" >> "$RH_PLAN" && plan_fixture_reuse "$RH_PLAN" || return 1
   _rh_sealed
   _rh_hand prose "the plan's Step-3 prose: its rows and its Eval design"
   _rh_put plan && _rh_approve plan && _rh_poker "enter Step 4" current 4
@@ -584,6 +603,8 @@ rigor: $1
 regression: 1
 fix-forecast: 3
 scale: wave
+architecture: exempt
+architecture-reason: small
 adrs: none: the run decides nothing durable
 canonical_sdlc_version: 15
 ---
@@ -689,7 +710,7 @@ _rh_stage() {
     clean) _rh_build_ready && _rh_brief dw-T2 T2 && _rh_launch dw-T2 T2 ;;
     single-verify) _rh_cell "the release row moves to step 7" T2 step=7 && _rh_reg_row && _rh_verify ;;
     stop-rule)
-      _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' --options 2 ;;
+      _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' "${PUT_PARTS[@]}" ;;
     release-waiting) _rh_release_waiting ;;
     failed-review)
       _rh_released "the release approved at its head" && _rh_poker "enter Step 8" current 8 \
@@ -804,6 +825,7 @@ DOOR_BRANCH="wave/01-x"
 . "${BIONIC_SCRIPTS_DIR}/tests/lib/carry.sh" || return 1 2>/dev/null || exit 1
 # shellcheck source=/dev/null
 declare -F seal_fixture >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/seal-fixture.sh" || return 1 2>/dev/null || exit 1
+declare -F plan_fixture_reuse >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/plan-fixture.sh" || return 1 2>/dev/null || exit 1
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   rehearse "$1" "$WORLD_ROOT/$1"

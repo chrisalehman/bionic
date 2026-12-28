@@ -761,7 +761,7 @@ follow_ensure "$PT"; FT_RC=$?
 expect_eq "(FT1) AC-4.2 the version proven green while build rows are open: no timed run starts (rc 1), only the whole run ran there" \
   "1|-|0" "$FT_RC|$(fw_targs "$RT" "$HT")|$(fw_timed "$RT" "$HT" | awk 'END { print NR }')"
 expect_regex "(FT2) AC-4.2 …and the release is refused over it, naming its timed files and when they run" \
-  "^the version ${HT:0:8} is not proven: its timed files have no run at ${HT:0:8}; they run alone once no build task is open and no task is active; .* rc=0 $" \
+  "^the version ${HT:0:8} is not proven: its timed files have no run at ${HT:0:8}; they run alone on a quiet machine once no build task is open, no task is active and no agent is open; .* rc=0 $" \
   "$(fw_unp "$RT" "$HT" | tr '\n' ' ')"
 fw_drop "$RT"; follow_ensure "$PT"; FT_RC=$?; fw_mine "$RT"
 expect_true "(FT3-pre) the build quiet, the timed run's result is written" wait_for 30 fw_tdone "$RT" "$HT"
@@ -1126,8 +1126,8 @@ fw_agent "$RQ" res-q
 expect_eq "(HD8) AC-33.7 due, a researcher with no task open in another session: nothing starts (rc 1)" "1|" "$(fw_go "$RQ")"
 expect_contains "(HD8a) AC-33.8 …and the report says a run is due, the count and who is open" \
   "the follower not started; a whole run is due: 10 merges stand unproven; it starts once these agents have ended: res-q" "$(fw_said "$RQ")"
-fw_tick() { ( SCHED_PLAN="$PQ" REPO_REAL="$RQ" BIONIC_WATCH_OWED="$FW_SIG/owed"; : > "$BIONIC_WATCH_OWED"
-  . "$BIONIC_HOOKS_DIR/poker/tick.sh"; say() { echo "$1"; }; tick_follow; cat "$BIONIC_WATCH_OWED" ) 2>&1 | tr '\t\n' '  '; }
+fw_tick() { ( SCHED_PLAN="$(ll_plan "${1:-$RQ}")" REPO_REAL="${1:-$RQ}" BIONIC_WATCH_OWED="$FW_SIG/owed"; : > "$BIONIC_WATCH_OWED"
+  . "$BIONIC_HOOKS_DIR/poker/tick.sh"; say() { echo "$1"; }; clean() { echo "$1"; }; tick_follow; cat "$BIONIC_WATCH_OWED" ) 2>&1 | tr '\t\n' '  '; }
 expect_regex "(HD8b) tick and watch name it" "^BUSY res-q — .*ended: res-q BUSY res-q holds .*ListAgents " "$(fw_tick)"
 fw_gone "$RQ"; chmod 000 "$RQ/.bionic/tmp/roster-$FW_SID.state"
 expect_eq "(HD9) AC-33.7 a roster nobody can read counts as an agent open: nothing starts (rc 1), and it is named" "1||1" \
@@ -1196,6 +1196,25 @@ expect_eq "(FA3) AC-33.5 the queue's store cannot be written, no build task open
   "0||0|1|1" "$FE_RC|$(fw_runs)|$(fw_n "$RW" follow)|$(/usr/bin/grep -c "^follow: the queue did not admit the whole run at $HW; no result" "$FW_LOG")|$(/usr/bin/grep -c '^follow whole ' "$FW_LOG")"
 fw_go "$RW" >/dev/null; wait_for 30 fw_has "$RW" follow 1; wait_for 10 fw_idle "$RW"
 expect_eq "(FA3b) …and once it can, the next start runs the same version" "$HW|1" "$(fw_runs)|$(fw_n "$RW" follow)"
+
+section "§TIMED-QUIET: a due timed run waits while an agent is open or the machine is loaded, holds new starts, then runs (AC-5.1)"
+# fails-when: the free-machine test is asked for a whole run alone, so a timed file runs beside an agent or a busy machine;
+# or a due timed run holds no start, so agents started one after another keep it waiting for ever.
+fw_sig tq-a; RTQ="$(fw_world)"; fw_mark "$RTQ" >/dev/null; HTQ="$(ll_head "$RTQ")"; fw_go "$RTQ" >/dev/null
+expect_true "(TQ0-pre) the version is proven while the build is open" wait_for 30 fw_has "$RTQ" follow 1; wait_for 10 fw_idle "$RTQ"
+expect_eq "(TQ0) …so no timed run is due and starts are free" "1||0" "$(fw_hold "$RTQ")"
+fw_drop "$RTQ"; fw_agent "$RTQ" res-t
+expect_eq "(TQ1) AC-5.1 the build quiet and a researcher open: a timed run is due and holds new starts, and none runs (rc 1)" "0|due|0|1|-" \
+  "$(fw_hold "$RTQ")|$(fw_go "$RTQ" | cut -d'|' -f1)|$(fw_targs "$RTQ" "$HTQ")"
+expect_regex "(TQ1a) …the tick names who holds it" "^BUSY res-t — .*a timed run is due: .*ended: res-t BUSY res-t holds the due timed run .*ListAgents " "$(fw_tick "$RTQ")"
+fw_gone "$RTQ"
+tq_busy() { export BIONIC_PROBE_BUSY_CORES=2.7; fw_go "$RTQ" | cut -d'|' -f1; fw_tick "$RTQ"; }
+TQ_B="$(tq_busy)"
+expect_regex "(TQ2) AC-5.1 no agent open, the machine over what the share leaves: none runs (rc 1), and the second look says why" \
+  "^1 ?BUSY ${HTQ:0:8} — the timed run waits for a quiet machine: [^ ]" "$(tr '\n' ' ' <<< "$TQ_B")"
+expect_eq "(TQ3) AC-5.1 both clear, it starts (rc 0)" "-|0" "$(fw_targs "$RTQ" "$HTQ")|$(fw_go "$RTQ" | cut -d'|' -f1)"
+expect_true "(TQ3a) …and its result is written" wait_for 30 fw_tdone "$RTQ" "$HTQ"; wait_for 10 fw_idle "$RTQ"
+expect_eq "(TQ4) …once, and starts are free again" "-|--timed|1||0" "$(fw_targs "$RTQ" "$HTQ")|$(fw_hold "$RTQ")"
 
 section "§FOLLOW-FILES: a whole run asks the queue once and holds the machine; a project's declared files run under it side by side up to the queue's width, with a result each; a failed file starts once (AC-33.2, AC-33.3, AC-33.5)"
 # fails-when: the files run one at a time on a queue with room (FF1); a file has no row of its own, or the run is not
@@ -1323,6 +1342,193 @@ nm_results() {  # <lib> -> the versions each calls run
 sed 's/=follow$/=none/; s/=regression$/=timed/' "$NM_LIB/reader.sh" > "$NM_MUT/reader.sh"
 expect_eq "(NM5) the hold and follow_result read one list" \
   "aaaaaaa bbbbbbb aaaaaaa bbbbbbb|ccccccc ccccccc" "$(nm_results "$NM_LIB")|$(nm_results "$NM_MUT")"
+
+section "§REGENERATED: a merge that clashes only in files the project names as generated lands with them made again; any other clash returns the row (AC-32.1, AC-32.2)"
+# fails-when: the clash returns the row (RG1, RG5); a file no setting names is settled, or a command runs for it (RG2); the
+# row's own words are read (RG3); a file its command did not make is committed (RG4); the publish makes a candidate no check read (RG6).
+# The generated file is a registry file, so the publish does not count it as shared and tries the merge itself.
+RG_F=tests/CENSUS.md; RG_MAKE="$WORLD_ROOT/rg-make.sh"; RG_LOOK="$WORLD_ROOT/rg-look.sh"
+cat > "$RG_MAKE" <<'MK'
+#!/bin/bash
+# <runs file> [<exit code>] [<file it takes away>]: makes the generated file, count.txt and side.txt, which no setting names
+echo run >> "$1"
+cat part/* > tests/CENSUS.md; cat part/* | grep -c . > count.txt; echo remade > side.txt
+rm -f "${3:-none}"; exit "${2:-0}"
+MK
+printf '%s\n' 'echo "$(git rev-parse HEAD) $(paste -sd, - < tests/CENSUS.md)" >> "$1"' > "$RG_LOOK"
+rg_commit() {  # <tree> <part> [<hand.txt's words>]
+  printf '%s\n' "$2" > "$1/part/$2"; ( cd "$1" && bash "$RG_MAKE" /dev/null )
+  git -C "$1" checkout -q -- count.txt side.txt; [ -z "${3:-}" ] || printf '%s\n' "$3" > "$1/hand.txt"
+  git -C "$1" add -- part "$RG_F" hand.txt && git -C "$1" commit -qm "part $2"
+}
+rg_world() {  # <name> <the command naming the generated file> [<hand.txt clashes too>] -> root; the head is not yet moved
+  local r
+  r="$(ll_rworld)" && mkdir "$r/part" && printf 'as it was\n' | tee "$r/count.txt" "$r/side.txt" > "$r/hand.txt" || return 1
+  git -C "$r" add count.txt side.txt; rg_commit "$r" 0
+  git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && rg_commit "$r/.worktrees/T1" 1 ${3:+"by T1"} || return 1
+  printf '%s\n' "landing-command: bash $RG_LOOK $WORLD_ROOT/$1.look" "generated $RG_F: $2" "generated count.txt: $2" >> "$r/.bionic/config.yaml"
+  printf '%s' "$r"
+}
+rg_runs() { ll_lines "$WORLD_ROOT/$1.runs"; }
+rg_made() { local f; for f in "$RG_F" count.txt side.txt; do git -C "$1" show "wave/x:$f" | paste -sd, -; done | paste -sd' ' -; }   # <root> -> the three files at the head
+rg_folder() { ( cd "$1" && git rev-parse HEAD && git status --porcelain && cat hand.txt count.txt "$RG_F" ) | cksum; }   # <tree>
+
+RG="$(rg_world rg1 "bash $RG_MAKE $WORLD_ROOT/rg1.runs")"; rg_commit "$RG" 2; HG="$(ll_head "$RG")"; TG="$(git -C "$RG/.worktrees/T1" rev-parse HEAD)"
+ll_verb "$RG" T1; KG="$(ll_head "$RG")"
+expect_eq "(RG1) the row lands, a merge of its commit onto the head" "0 $HG $TG" "$LL_RC $(pa_parents "$RG" "$KG")"
+expect_eq "(RG1) …each named file made on the merged code by one run of their one command, and the file no setting names left out" \
+  "1 0,1,2 3 as it was" "$(rg_runs rg1) $(rg_made "$RG")"
+expect_eq "(RG1) …and the landing's command ran on that commit" "$KG 0,1,2" "$(cat "$WORLD_ROOT/rg1.look" 2>/dev/null)"
+
+RG2="$(rg_world rg2 "bash $RG_MAKE $WORLD_ROOT/rg2.runs" hand)"; rg_commit "$RG2" 2 "by the head"; HG2="$(ll_head "$RG2")"
+TG2="$RG2/.worktrees/T1"; WG2="$(rg_folder "$TG2")"
+ll_verb "$RG2" T1
+expect_eq "(RG2) with a hand-written file clashing too the row comes back naming both, and nothing is published" \
+  "1 $HG2 CONFLICT T1 hand.txt,$RG_F"$'\n'"run: git -C $TG2 merge $HG2" "$LL_RC $(ll_head "$RG2") $LL_OUT"
+expect_eq "(RG2) …no command ran, and the writer's folder is as it was" "0 $WG2" "$(rg_runs rg2) $(rg_folder "$TG2")"
+rm -rf "$TG2/.bionic"; mkdir "$TG2/.bionic"; sed "s,count.txt,hand.txt," "$RG2/.bionic/config.yaml" > "$TG2/.bionic/config.yaml"
+git -C "$TG2" add -f .bionic/config.yaml && git -C "$TG2" commit -qm "T1: names hand.txt as generated"
+LTG="$(landing_tree_take "$RG2")"
+expect_eq "(RG3) a setting the row commits names nothing: both files clash still, and no command ran" "hand.txt,$RG_F 1 0" \
+  "$(line_build "$LTG" "$HG2" "$(git -C "$TG2" rev-parse HEAD)" wt/T1 "$RG2") $? $(rg_runs rg2)"
+landing_tree_free "$LTG"
+
+for RGC in "bash $RG_MAKE $WORLD_ROOT/rg4.runs 3" true "bash $RG_MAKE /dev/null 0 count.txt"; do
+  RG4="$(rg_world rg4 "$RGC")"; rg_commit "$RG4" 2; HG4="$(ll_head "$RG4")"; ll_verb "$RG4" T1
+  expect_eq "(RG4) a command that fails, makes nothing or takes a named file away (${RGC##* }) returns the row, and nothing is published" \
+    "1 1 $HG4" "$LL_RC $(grep -cxF "CONFLICT T1 $RG_F" <<< "$LL_OUT") $(ll_head "$RG4")"
+  expect_contains "(RG4) …its words saying why" "generated: " "$LL_OUT"
+done
+expect_eq "(RG4) …the failing one having run" "1" "$(rg_runs rg4)"
+
+RG5="$(rg_world rg5 "bash $RG_MAKE $WORLD_ROOT/rg5.runs")"; rg_commit "$RG5" 2
+LL_OUT="$( cd "$RG5" && bash "$SPAWN" land "$RG5/.worktrees/T1" --by-hand --reason 'by hand' 2>&1 )"; LL_RC=$?
+expect_eq "(RG5) a landing by hand makes them again too" "0 1 0,1,2 3 as it was" "$LL_RC $(rg_runs rg5) $(rg_made "$RG5")"
+
+RG6="$(rg_world rg6 "bash $RG_MAKE $WORLD_ROOT/rg6.runs")"; ll_ready "$RG6" T1 - >/dev/null
+KG6="$(ll_cand "$RG6" T1 "$(ll_head "$RG6")")"; ll_green "$RG6" T1 "$KG6"; rg_commit "$RG6" 2; HG6="$(ll_head "$RG6")"
+ll_pub "$RG6" T1
+expect_eq "(RG6) the publish makes nothing: a clash the head brought since the check sends the row to be built and checked again" \
+  "3 0 $HG6" "$LL_RC $(rg_runs rg6) $(ll_head "$RG6")"
+expect_contains "(RG6) …naming the file" "REBUILD T1 — $RG_F changed on the head since its check; cause=conflict" "$LL_OUT"
+
+section "§CUTS-FORM: a row changing a test file is held to the whole cuts record, in record-check's words"
+# fails-when: a line off its form lands or is refused in other words (CF1); one in form (CF2) or no test change (CF3) is refused.
+RCF="$(ll_rworld)"; CFD="$RCF/.bionic/docs/record/wave-x"; mkdir -p "$CFD"
+printf '── ONE\nFAIL: x\n── TWO\n' > "$CFD/cf.log"; CFR="red: record/wave-x/cf.log"
+cf_land() { echo "$2" > "$CFD/cuts.md"; ll_verb "$RCF" "$1"; }
+for CFL in "rewrite: tests/a.test.sh § TWO · fault: x · $CFR" "rewrite: tests/a.test.sh § ONE · $CFR" "- tests/a.test.sh, prose"; do
+  cf_land T1 "$CFL"
+  CFS="$(cd "$RCF" && bash "$REPO/hooks/session-poker.sh" record-check record/wave-x/cuts.md 2>&1 | sed -n 's/.*cuts\.md, \(line 1: .*\)\. Nothing was.*/\1/p')"
+  expect_eq "(CF1) refused, nothing published: $CFL" \
+    "1  LINT T1 CUT record/wave-x/cuts.md — ${CFS:-none}" "$LL_RC $(own_rows "$RCF") $(grep ^LINT <<< "$LL_OUT")"
+done
+expect_contains "(CF1) …naming the forms" "the forms are cut: " "$LL_OUT"
+cf_land T1 "rewrite: tests/a.test.sh § ONE · fault: x · $CFR"
+expect_eq "(CF2) in form: lands" "0 T1:queue" "$LL_RC $(own_rows "$RCF")"
+( cd "$RCF/.worktrees/T2" && git reset -q --hard wave/x && git commit -q --allow-empty -m x )
+cf_land T2 "$CFL"
+expect_eq "(CF3) no test changed: lands" "0 T1:queue T2:queue" "$LL_RC $(own_rows "$RCF")"
+
+section "§CHANGE-ASKED: before a row that writes code lands, a fresh model is asked about its change with the code it leaves (AC-8.4)"
+# fails-when: a code change lands with no answer logged and no line saying so (CA1, CA4); the ask lacks the change, its message or
+# the code after it, or can read .bionic (CA1); a candidate built again asks again, or a new commit does not (CA2, CA3); prose is
+# asked about (CA5); the door fixture's commands find a claude other than the silent one (CA6).
+CA_DIR="$WORLD_ROOT/model"; mkdir -p "$CA_DIR"
+# The stand-in model keeps the ask, the last line of the row's suite where it runs, and whether .bionic is there.
+cat > "$CA_DIR/claude" <<'CAM'
+#!/bin/sh
+d="${0%/*}"; echo ask >> "$d/count"; cat > "$d/last"
+{ tail -1 tests/a.test.sh; [ ! -e .bionic ] || echo "holds .bionic"; } > "$d/code"; cat "$d/reply"
+CAM
+chmod +x "$CA_DIR/claude"; PATH="$CA_DIR:$PATH"; export PATH
+ca_model() { jq -cn --arg r "$1" '{result: $r, total_cost_usd: 0.5}' > "$CA_DIR/reply"; : > "$CA_DIR/count"; }   # <the answer every ask from here gets>
+ca_said() { ll_field "$(ll_ev "$1" opinion | grep '|form=change')" answer; }
+ca_field() { ll_field "$(ll_ev "$1" published | tail -1)" asked; }
+CA_LINE='# touched by the landing fixture'
+
+ca_model '{"ok": true}'; RC1="$(ll_rworld)"
+echo note > "$RC1/.bionic/note"; git -C "$RC1" add -f .bionic/note && git -C "$RC1" commit -qm "a project that tracks a note"; ll_verb "$RC1" T1
+expect_eq "(CA1) T1 lands, its change asked about once, the answer logged and nothing to note" "0 T1:queue 1 pass|" \
+  "$LL_RC $(own_rows "$RC1") $(ll_lines "$CA_DIR/count") $(ca_said "$RC1")|$(ca_field "$RC1")"
+expect_contains "(CA1) …the ask holds the change" $'\n'"+$CA_LINE" "$(< "$CA_DIR/last")"
+expect_contains "(CA1) …and its commit's message" "T1: touches the suites it lands on" "$(< "$CA_DIR/last")"
+expect_eq "(CA1) …and is put in the code as the change leaves it, with no .bionic" "$CA_LINE" "$(< "$CA_DIR/code")"
+
+ca_model '{"ok": true}'; RC2="$(ll_rworld)"; printf 'landing-command: false\n' >> "$RC2/.bionic/config.yaml"
+ll_verb "$RC2" T1; CA2="$LL_RC $(ll_lines "$CA_DIR/count")"
+git -C "$RC2" commit -q --allow-empty -m "the head moves"; ll_verb "$RC2" T1
+expect_eq "(CA2) returned by the project's command and sent again at one commit, on a moved head, it is not asked about again" \
+  "1 1|1 1" "$CA2|$LL_RC $(ll_lines "$CA_DIR/count")"
+git -C "$RC2/.worktrees/T1" commit -q --allow-empty -m "T1: again"; ll_verb "$RC2" T1
+expect_eq "(CA3) …and at a new commit it is" "1 2" "$LL_RC $(ll_lines "$CA_DIR/count")"
+
+ca_model 'no answer here'; RC4="$(ll_rworld)"; ll_verb "$RC4" T1
+expect_eq "(CA4) with no answer T1 lands, and its landing says so" "0 T1:queue none|gave no answer, so it stands unchecked: unreadable reply" \
+  "$LL_RC $(own_rows "$RC4") $(ca_said "$RC4")|$(ca_field "$RC4")"
+ca_model x; ( cd "$RC4" && . "$LINE" && _line_load_proof && _LINE_LT="$(landing_tree_take "$RC4")" && for i in 1 2; do line_change_asked "$(ll_plan "$RC4")" "$RC4" T1 "$(ll_head "$RC4")^" "$(ll_head "$RC4")"; done; landing_tree_free "$_LINE_LT" )
+expect_eq "(CA4) …one check asks once of a commit, however often its candidate is built" 1 "$(ll_lines "$CA_DIR/count")"
+
+ca_model '{"ok": true}'; RC5="$(ll_world)"; git -C "$RC5/.worktrees/T1" reset -q --hard wave/x; echo prose > "$RC5/.worktrees/T1/README.md"
+git -C "$RC5/.worktrees/T1" add README.md && git -C "$RC5/.worktrees/T1" commit -qm "T1: prose"; ll_launch "$RC5" T1 ""; ll_verb "$RC5" T1
+expect_eq "(CA5) a change of prose alone lands unasked" "0 T1:queue 0 |" "$LL_RC $(own_rows "$RC5") $(ll_lines "$CA_DIR/count") $(ca_said "$RC5")|$(ca_field "$RC5")"
+
+# ca_client <PATH before the door's library loads> [<folder put on PATH after>] -> what a door_run command finds as claude, and
+# one on the pull request's PATH: silent, or its folder's name. Its world and temporary folder are its own; what is found is
+# never run.
+CA_W="$WORLD_ROOT/ca6"; CA_STUB="$REPO/tests/lib/stub-bin"; CA_P="${PATH#"$CA_DIR:"}"; CA_BARE="$CA_W-live:${CA_P//"$CA_STUB:"/}"
+mkdir -p "$CA_W/h" "$CA_W/kit" "$CA_W-tmp/own" "$CA_W-live"
+for i in "$CA_W/kit" "$CA_W-tmp/own" "$CA_W-live"; do : > "$i/claude"; chmod +x "$i/claude"; done
+ca_client() ( WORLD_ROOT="$CA_W"; export TMPDIR="$CA_W-tmp"; PATH="$1"; . "$REPO/tests/lib/rehearsal.sh" || exit 1; PATH="${2:+$2:}$PATH"; rh_host "$CA_W/h"
+  door_run "$CA_W/h" bash -c 'command -v claude'; a="$DOOR_OUT"; door_run "$CA_W/h" env PATH="$RH_GHPATH" bash -c 'command -v claude'
+  for i in "$a" "$DOOR_OUT"; do cmp -s "$i" "$CA_STUB/claude" && printf 'silent ' || { i="${i%/claude}"; printf '%s ' "${i##*/}"; }; done )
+expect_eq "(CA6) a command of the door fixture never finds the live claude, in a suite or outside one" "silent silent | silent silent " \
+  "$(ca_client "$CA_P:$CA_W-live")| $(ca_client "$CA_BARE")"
+expect_eq "(CA6) …a suite's own is found, put on PATH before the library loads or after, and so is a kit's, the tree's silent one ahead of it or not" \
+  "own own | own own | kit kit | kit kit " "$(ca_client "$CA_W-tmp/own:$CA_P")| $(ca_client "$CA_P" "$CA_W-tmp/own")| $(ca_client "$CA_STUB:$CA_W/kit:$CA_BARE")| $(ca_client "$CA_W/kit:$CA_BARE")"
+
+section "§CHANGE-NOTED: only an objection naming existing code returns the row, and only with the rule on; any other lands and is noted (AC-8.5)"
+# fails-when: an objection of another kind, or any with the rule off, holds the landing (CN1); the note is dropped or told twice
+# (CN1, CN2); a landing by hand is not asked, or is sent back to the queue (CN3); the rule is on over no measured row (CN4).
+cn_lib() { mkdir -p "$1" && cp -R "$REPO/payload/scripts" "$1/" && sed -i.was "s/^OPINION_RETURNS=.*/OPINION_RETURNS=$2/" "$1/scripts/lib/opinion.sh"; }   # <dir> <on|off>
+cn_lib "$WORLD_ROOT/cn-on" on; cn_lib "$WORLD_ROOT/cn-off" off
+CN_B='"searched": [{"for": "the total", "nearest": "lib/sum.sh:3", "same": true}]'
+while IFS='~' read -r CN_W CN_SET CN_A CN_WANT; do
+  ca_model "$CN_A"; RN1="$(ll_rworld)"
+  LL_LIB="$WORLD_ROOT/cn-$CN_SET/scripts/lib" ll_drive "$RN1" T1 "$WORLD_ROOT/cn.out"; CN_BG=$!
+  ll_wait_file "$WORLD_ROOT/cn.out.rc" 1200 || ll_kill_bg "$CN_BG" "$RN1"
+  expect_eq "(CN1) $CN_W" "$CN_WANT" "$(own_rows "$RN1")|$(ll_field "$(ll_ev "$RN1" returned)" why)|$(ca_field "$RN1")|$(grep -c '^BUILT T1 lib/sum.sh:3' "$WORLD_ROOT/cn.out")"
+  rm -f "$WORLD_ROOT"/cn.out*
+done <<CNT
+with the rule on, one naming existing code returns the row, naming it~on~{"ok": false, "reason": "Twice.", $CN_B}~|built||1
+with it off, the same one lands and is noted~off~{"ok": false, "reason": "Twice.", $CN_B}~T1:queue||objects: Twice. · already built: lib/sum.sh:3|0
+with it on, one naming no existing code lands and is noted~on~{"ok": false, "reason": "A symptom."}~T1:queue||objects: A symptom.|0
+CNT
+ca_model '{"ok": false, "reason": "A symptom."}'; RN2="$(ll_rworld)"
+cn_tick() { ( cd "$RN2" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick 2>&1 ) | grep -E "^poker: (NOTE|${1:-NOTE}) "; }
+cn_tick >/dev/null; ll_verb "$RN2" T1; CN2="$(cn_tick)"
+expect_eq "(CN2) the next tick notes it, once" "poker: NOTE T1 $(ll_head "$RN2") — a fresh model asked about its change objects: A symptom.|" "$CN2|$(cn_tick)"
+( . "$LINE" && line_published_event "$(ll_plan "$RN2")" row=T1 "commit=$(ll_head "$RN2")" kind=hand by=x why=again "asked=objects: Again." suites=none ) >/dev/null
+expect_match "(CN2) …and a tick with nothing else to tell notes one too" "poker: NOTE T1 * objects: Again.
+poker: unchanged since *" "$(cn_tick unchanged)"
+
+ca_model "{\"ok\": false, \"reason\": \"Twice.\", $CN_B}"; RN3="$(ll_rworld)"; HN3="$(ll_head "$RN3")"
+LL_OUT="$( cd "$RN3" && bash "$WORLD_ROOT/cn-on/scripts/spawn-worktree.sh" land "$RN3/.worktrees/T1" --by-hand --reason 'by hand' 2>&1 )"; LL_RC=$?
+expect_eq "(CN3) a landing by hand is asked too: returned, nothing published, and not sent to the queue" "2 $HN3 1 1 0" \
+  "$LL_RC $(ll_head "$RN3") $(grep -c '^BUILT T1 ' <<< "$LL_OUT") $(grep -c 'REFUSED reason=returned ' <<< "$LL_OUT") $(grep -c '^run: ' <<< "$LL_OUT")"
+
+# cn_rule <on|off> <RECORD.md> -> 0 when off, or the record measures the cases that name a commit.
+CN_X="$REPO/tests/opinion-exam"; CN_Q="$(bash "$CN_X/score.sh" --question)"; CN_K="$(sed -n 's/^EXAM_MARK=//p' "$CN_X/score.sh")"
+cn_rule() { [ "$1" != on ] || bash "$CN_X/score.sh" --measured --record "$2" $(jq -r 'to_entries[] | select(.value.commit) | .key' "$CN_X/cases.json"); }
+# cn_has <case>: its newest tracked row; cn_row <right>: the changes' row with K that many right.
+cn_has() { grep " $1 objected " "$CN_X/RECORD.md" | tail -1; }
+cn_row() { cn_has I | sed "s/K passed [0-9]*/K passed $1/"; }
+cn_says() { cat > "$WORLD_ROOT/cn-record"; cn_rule on "$WORLD_ROOT/cn-record"; echo $?; }
+expect_eq "(CN4) on over its cases at the mark; not under it, or another question or case text" "0 1 1 1" \
+  "$(cn_row "$CN_K" | cn_says) $(cn_row $((CN_K - 1)) | cn_says) $(cn_row "$CN_K" | sed "s/| $CN_Q |/| 0 |/" | cn_says) $(cn_row "$CN_K" | sed "s/| $CN_Q | [0-9]* |/| $CN_Q | 0 |/" | cn_says)"
+expect_eq "(CN4) a row without them says nothing; the newest with them decides" "0 1 1 0" \
+  "$({ cn_row "$CN_K"; cn_has E; } | cn_says) $(cn_has E | cn_says) $({ cn_row "$CN_K"; cn_row 0; } | cn_says) $({ cn_row 0; cn_row "$CN_K"; } | cn_says)"
+expect_true "(CN4) …and as it stands it may" cn_rule "$(sed -n 's/^OPINION_RETURNS=//p' "$REPO/payload/scripts/lib/opinion.sh")" "$REPO/tests/opinion-exam/RECORD.md"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.

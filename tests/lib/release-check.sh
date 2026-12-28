@@ -1,6 +1,6 @@
 #!/bin/bash
 set +x +v
-# tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
+# tests/lib/release-check.sh <list path> [--limits] — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
 # FIFTEEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
@@ -26,7 +26,7 @@ set +x +v
 #      room <n> — against <whose>` and `tools-size: ` the same. No shell file outside tests/ and tools/ is exit 2, for
 #      check 7 has no code to count.
 #   6. the copies: payload/scripts/one-reader-check.sh over `git archive` of BIONIC_CHECK_HEAD; a pass prints one
-#      `one-reader:` line.
+#      `one-reader:` line. Its limit is that the head's two lists of allowed copies name nothing this copy's do not.
 #   7. the two sizes: executable and comment characters, each against its ceiling (the room raises the executable one:
 #      the first number in the words of the latest `size-room` approval in the log of the newest open run under
 #      BIONIC_CHECK_PROJECT, read by `plan_size_room`; none, or unreadable, is 0). A pass prints `size: executable
@@ -51,6 +51,8 @@ set +x +v
 # no number is held.
 # A mismatch prints ONE line naming both versions, exit 1. A missing list path, a list that is no file, and a pair that
 # cannot be read are each ONE line and exit 2.
+# LIMITS: `--limits` after the list holds checks 5, 7 and 11 and the limit of 6, and makes no reading. The word comes last, for a
+# copy that does not know it then makes every check.
 # COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code> <executable> <comment> <tools>` for the tree at <rev> and
 # exits with ratio_count's status; no revision named is a refusal, 2. `release-check.sh --words <rev>` runs check 14 alone.
 # The whole check runs under LC_ALL=C, exported at its head, and so does every program it starts.
@@ -125,6 +127,7 @@ if [ ! -f "$list" ]; then
   exit 2
 fi
 
+limits=""; [ "${2:-}" != --limits ] || limits=1
 head="${BIONIC_CHECK_HEAD:-HEAD}"
 
 changelog="$(git show "$head:CHANGELOG.md" 2>/dev/null)" || changelog=""
@@ -133,7 +136,9 @@ plugin="$(git show "$head:payload/.claude-plugin/plugin.json" 2>/dev/null)" || p
 chg_version="$(printf '%s\n' "$changelog" | sed -n 's/^## \([0-9][0-9.]*[0-9]\)[[:space:]].*/\1/p' | head -n 1)"
 plugin_version="$(printf '%s' "$plugin" | jq -r '.version // empty' 2>/dev/null)" || plugin_version=""
 
-if [ -z "$chg_version" ]; then
+if [ -n "$limits" ]; then
+  chg_version=""  # no version, so no check of the entry
+elif [ -z "$chg_version" ]; then
   echo "release-check: refused — no release heading in CHANGELOG.md at $head"
   refusals=1
 elif [ -z "$plugin_version" ]; then
@@ -581,6 +586,26 @@ size_check; fold_rc $?
 starts_check; fold_rc $?
 [ -z "$chg_version" ] || { ( set +u; entry_rule figures_check figures "$chg_version" "$changelog" ); fold_rc $?; }
 
+conclude() { [ "$refusals" -eq 0 ] || [ "$status" -ne 0 ] || status=2; exit "$status"; }
+# kept_of -> stdin's two lists of allowed copies, `<list> <place>` a line; 1 unless each is one plain line.
+kept_of() {
+  awk '!/^[ \t]*#/ && /(READER_FILES|KEPT_COPIES)[+]?=/ {
+      if ($0 !~ /^[A-Z_]+="[^"$`\\]*"$/) bad = 1
+      k = $0; sub(/=.*/, "", k); s[k]++; gsub(/^[^"]*"|"$/, ""); for (i = 1; i <= NF; i++) print k, $i }
+    END { exit bad || s["READER_FILES"] != 1 || s["KEPT_COPIES"] != 1 }'
+}
+# kept_check -> the limit of check 6, read as text so none of the head's code runs, and held to this copy's lists, not the
+# release's, so moving the judge stays the way to admit a copy.
+kept_check() {
+  local f=payload/scripts/one-reader-check.sh was now
+  was="$(kept_of < "$HERE/../../$f")" && now="$(git show "$head:$f" 2>/dev/null | kept_of)" \
+    || { echo "release-check: refused — $f, the judge's or the one at $head, does not state its two lists plainly"; return 2; }
+  awk -v f="$f" 'NR == FNR { w[$0]; next }
+    !($0 in w) { b = 1; print "release-check: " f " admits " $2 " in " $1 ", as the judge does not; use the one home, or move the judge with check-from" }
+    END { exit b }' <(echo "$was") <(echo "$now") && echo "kept-copies: none new"
+}
+if [ -n "$limits" ]; then kept_check; fold_rc $?; conclude; fi
+
 # copies_check -> the judge's copy check over the head's tree; 0 passes, 1 a refused copy, 2 not run. In a subshell, so its scratch goes with it.
 copies_check() {
   local orc="$HERE/../../payload/scripts/one-reader-check.sh" out rc
@@ -661,5 +686,4 @@ if [ -z "$id_c" ]; then echo "identity: the project's own config holds none"; el
 
 bash "$HERE/name-scan.sh" "$list" || { rc=$?; [ "$status" -ne 0 ] || status="$rc"; }
 
-[ "$refusals" -eq 0 ] || [ "$status" -ne 0 ] || status=2
-exit "$status"
+conclude

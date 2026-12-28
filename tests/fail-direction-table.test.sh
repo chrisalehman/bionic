@@ -29,6 +29,9 @@ cleanup() {
 }
 trap cleanup EXIT
 export HOME="$SANDBOX/home"
+# The dispatch wall asks the machine for room, so the machine is fixture data: idle, with a landed task's cost kept.
+. "$(dirname "$0")/lib/landed-cost.sh"
+export BIONIC_GATE_DIR="$SANDBOX/gate" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 export CLAUDE_CONFIG_DIR="$SANDBOX/home/.claude"
 mkdir -p "$CLAUDE_CONFIG_DIR" "$SANDBOX/plain" "$SANDBOX/stub"
 
@@ -69,6 +72,7 @@ make_world() {
   printf '{}\n' > "$cfg/projects/$slug/$SID_B.jsonl"
   case "$wave" in
     yes)       write_plan "$repo/.bionic/docs/plans/epic-99/wave-01.plan.md" 4
+               landed_cost 0.1 "$repo"
                mkdir -p "$repo/.bionic/tmp"
                for _psid in "$SID_A" "$SID_B"; do
                  printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$repo/.bionic/tmp/watch-$_psid.state"

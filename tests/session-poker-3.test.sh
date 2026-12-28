@@ -477,8 +477,8 @@ expect_eq "57v0 waive with no why is the usage error (exit 2) and writes no waiv
 poke "$R57" waive adversarial --why 'the fix is one line'
 expect_eq "57v §WAIVE waive writes the waiver with its why, the person's (exit 0)" "0" "$RC"
 expect_eq "57v2 …as one waiver event in the run's log naming the why, the plan unchanged" \
-  "run/v1|ev=waiver|question=adversarial|head=${S57_C4}|by=$GIT_AUTHOR_NAME|why=the fix is one line|same" \
-  "$(/usr/bin/grep -F '|ev=waiver|' "$L57" 2>/dev/null | log_untag | sed 's/|at=.*//')|$(cmp -s "$TMPROOT/s42-before" "$P57" && echo same)"
+  "run/v1|ev=waiver|question=adversarial|head=${S57_C4}|by=$GIT_AUTHOR_NAME|why=the fix is one line|use=toolu_typed|same" \
+  "$(/usr/bin/grep -F '|ev=waiver|' "$L57" 2>/dev/null | log_untag | sed 's/[0-9]*|at=.*//')|$(cmp -s "$TMPROOT/s42-before" "$P57" && echo same)"
 expect_contains "57v4 …and the success line names it" "question=adversarial head=${S57_C4}" "$OUT"
 s57_state "$P57" "$S57_C4"
 expect_eq "57v5 …which the judge reads: adversarial covered at the working head" "covered" "$(s57_of "$S57_AD")"
@@ -959,11 +959,11 @@ section "§WHO: a decision is ruled on the person's option given on the command,
 RWHO="$(make_repo who)"; PWHO="$(s34_plan "$RWHO" 4)"
 who_act() { local m="${1%%:*}" s="${1#*:}"
   BIONIC_NOW_EPOCH=$((1795168800 + 10#$m * 60 + 10#$s)) LOG_AT="2026-11-20T10:$1Z" poke "$RWHO" decisions "${@:2}"; }
-for d in D1 D2 D3; do who_act 00:00 put "$d" "the decision $d" --options 3; done
+for d in D1 D2 D3; do who_act 00:00 put "$d" "the decision $d" "${PUT_PARTS[@]}" --option 'the third way' --answer 'a week' --answer 'none'; done
 who_act 01:00 rule D1 --option 1; who_act 01:00 rule D2 --option 3; who_act 01:00 rule D3 --option 1
-who_act 22:00 put D6 'the sixth' --options 2; who_act 22:01 rule D6 --option 3; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "D6's ask states no option 3")"
-who_act 23:00 put D7 'the seventh' --options 2; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --adds 0
-poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
+who_act 22:00 put D6 'the sixth' "${PUT_PARTS[@]}"; who_act 22:01 rule D6 --option 3; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "D6's ask states no option 3")"
+who_act 23:00 put D7 'the seventh' "${PUT_PARTS[@]}"; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --adds 0
+poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]+ · "/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
 expect_eq "WHO-1 AC-27.2 each decision is ruled on the option the person gave on the command, as the person's" \
   "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D[4-9]=.*/ /')"
 expect_eq "WHO-3 AC-5.2 an option its ask does not state is refused (exit 1), naming it" "1|1" "$WHO_D6"
@@ -972,10 +972,10 @@ expect_absent "WHO-3b …and the refused option writes no ruling of D6 (WHO-4 re
 # fails-when: approve of a decision takes no option, writes the approval alone, or leaves its ask open.
 sed '/^| T5 | /s/| T1, T2 |/| T1, T2, approval:D8 |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
 who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$(run_log "$PWHO")"; }
-who_act 30:00 put D8 'the eighth' --options 2
+who_act 30:00 put D8 'the eighth' "${PUT_PARTS[@]}"
 LOG_AT=2026-11-20T10:30:30Z poke "$RWHO" approve D8
 WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'approve D8 --option <k>')|$(who_appr)"
-poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | grep -c '^D8 · ')"
+poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | grep -c '^D8 · "')"
 expect_eq "WHO-5 D55 approve D8 with no option is refused (exit 1), naming --option: no approval and no ruling, one act" "1|1|0|0" "$WHO_D8"
 LOG_AT=2026-11-20T10:31:30Z poke "$RWHO" approve D8 --option 1; WHO_D8="$RC|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$1 == "D8" { w = $3; sub(/ [0-9-]+$/, "", w); print w }')"
@@ -986,7 +986,7 @@ expect_eq "WHO-6b …the approval holds the option, and the decision's ask is cl
 sed '/^| T5 | /s/approval:D8 |/approval:D8, approval:room-a, approval:room-b, approval:room-c, approval:room-d |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
 who_grant() { /usr/bin/grep -c "|ev=approval|key=$1|.*|via=$2|" "$(run_log "$PWHO")"; }
 for g in D10:3=room-a D11:1=room-b D12:1=room-c D13:2=room-d; do
-  who_act 40:00 put "${g%%:*}" "the room ${g%%:*}" --holds none --grants "${g#*:}:the room" --options 3; done
+  who_act 40:00 put "${g%%:*}" "the room ${g%%:*}" --holds none --grants "${g#*:}:the room" "${PUT_PARTS[@]}" --option 'the third way' --answer 'a week' --answer 'none'; done
 who_act 41:30 rule D10 --option 3; who_act 41:30 rule D11 --option 2; who_act 41:30 rule D12 --option 1
 expect_eq "GRANT-1 each decision's option grants its option's approval: D10 its 3, D12 its 1, D11's 2 nothing" \
   "1|0|1" "$(who_grant room-a D10)|$(who_grant room-b D11)|$(who_grant room-c D12)"
@@ -1034,12 +1034,15 @@ WL_LOG="$(run_log "$WL_PLAN")"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:0
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$WL_PLAN" > "$WL/.bionic/tmp/engaged-$SID.state"
 wl_land() {  # <n> <env…> -- <land args…> -> OUT, RC
   local n="$1" e=(); shift; while [ "$1" != -- ]; do e+=("$1"); shift; done; shift
-  OUT="$( cd "$WL" && env "${e[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash "$WL_SPAWN" land "${WL_T[$n]}" --by-hand --reason "hand $n" "$@" 2>&1 )"; RC=$?
+  OUT="$( cd "$WL" && env "${e[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash ${WL_TYPED-"$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh"} "$WL_SPAWN" land "${WL_T[$n]}" --by-hand --reason "hand $n" "$@" 2>&1 )"; RC=$?
 }
 wl_rows() { log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=published|' | tr '|' '\n' | sed -n 's/^branch=wt\/22-//p' | paste -sd' ' -; }
 wl_land 1 CLAUDECODE=1 --
 expect_eq "WHO-10 a hand landing under Claude Code with no words is the orchestrator's, by orchestrator session=<id> (exit 0)" \
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T1|')"
+WL_TYPED= wl_land 2 CLAUDECODE=1 -- --starter person
+expect_eq "WHO-11a …with --starter person from a script: refused (exit 2), saying who types it, and nothing lands" "2|1|T1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'reason=not-typed — only a command the lead typed records')|$(wl_rows)"
 wl_land 2 CLAUDECODE=1 -- --starter person
 expect_eq "WHO-11 AC-5.7 …with --starter person: landed as the person's with no question (exit 0), with the way back" \
   "0|0|by=$GIT_AUTHOR_NAME|1" \
@@ -1107,14 +1110,14 @@ ey_give 'approval:deploy-*'; EY_P="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c
 ey_give 'budget:tests'; EY_B="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'never a budget')"
 ey_give 'approval:deploy-nothing'; EY_W="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'no row of the plan waits on approval:deploy-nothing')"
 expect_eq "EY-5 AC-7.4 a pattern, a budget and a name no task waits on are each refused (exit 1), naming why, and nothing asked" \
-  "1|1 1|1 1|1 0" "$EY_P $EY_B $EY_W $(ey_n '|key=approve:standing.2|')"
+  "1|1 1|1 1|1 0" "$EY_P $EY_B $EY_W $(ey_n '|key=approve:standing.9|')"
 printf 'run/v1|ev=approval|key=standing.9|by=%s|scope=approval:deploy-*|said=deploys are yours|at=2026-10-04T13:00:00Z\n' "$GIT_AUTHOR_NAME" >> "$EYL"
 ey_reg owed_open approve:deploy-cache t r >/dev/null 2>&1
 expect_eq "EY-5b AC-7.4 an older grant holding a pattern is listed, and covers nothing: the ask it matches is put" "1|0|1" \
   "$(ey_reg owed_standing "$EYP" 2>/dev/null | /usr/bin/grep -c '^standing\.9	approval:deploy-\*	')|$(ey_n '|key=deploy-cache|by=standing')|$(ey_put deploy-cache)"
-ey_give approval:deploy-cache; EY_RC="$RC"; ey_yes 2; ey_reg owed_open approve:deploy-cache t r >/dev/null 2>&1
+ey_give approval:deploy-cache; EY_RC="$RC"; ey_yes 10; ey_reg owed_open approve:deploy-cache t r >/dev/null 2>&1
 expect_eq "EY-6 an ask put before its grant is closed by it, and off the register" "0|0|1|1|0" \
-  "$EY_RC|$RC|$(ey_n '|key=deploy-cache|by=standing.2|')|$(log_untag < "$EYL" | /usr/bin/grep -c '|key=approve:deploy-cache|reply=standing.2|')|$(ey_put deploy-cache)"
+  "$EY_RC|$RC|$(ey_n '|key=deploy-cache|by=standing.10|')|$(log_untag < "$EYL" | /usr/bin/grep -c '|key=approve:deploy-cache|reply=standing.10|')|$(ey_put deploy-cache)"
 
 section "§CALLS-ANSWERED: a structure review answers by name each call recorded since the plan's approval, and its proof keeps the answers"
 # fails-when: a structure record that skips a call registers; calls_since lists a call before the approval, a grant, a
@@ -1524,6 +1527,22 @@ rk_wl() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract
 RK_WALL="bash $BIONIC_HOOKS_DIR/session-poker.sh record-check record/wave-01-fixture/ev-ok.md"
 expect_eq "RK-9 the contract-verb reader finds a contract verb in a proof-add call, and none in a record-check call, so a dispatched agent may run it" "0|proof-add|1|" \
   "$(rk_wl "${RK_WALL/record-check/proof-add}")|$(rk_wl "$RK_WALL")"
+
+section "§RECORD-FORM: record-check's refusal of a review names the range and the file name registration accepts (AC-29.6)"
+# fails-when: a refusal names neither, or cuts the names short; the range is not the one since the last review proof.
+git -C "$RK_R/.worktrees/01-fixture" commit -q --allow-empty -m C2 >/dev/null 2>&1
+RF_R="reviewed: $RK_C..$(git -C "$RK_R/.worktrees/01-fixture" rev-parse HEAD)"
+RF_F="form-$(printf 'long%.0s' $(seq 30))"; rk_row rk-form bionic:critic adversarial severity "$RF_F"
+rk_rec form-wrong 'question: adversarial' 'result: pass' 'scope: piece'
+rk_rec form-unsaid "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear'
+RF_N=".bionic/docs/record/wave-01-fixture/$RF_F.md (the first reading), .bionic/docs/record/wave-01-fixture/$RF_F-<n>.md (a later reading, n from 2)"
+for rf in wrong unsaid; do
+  poke "$RK_R" record-check "record/wave-01-fixture/form-$rf.md" adversarial
+  expect_contains "RF-$rf told the range and the names, whole" "$RF_R in a record named $RF_N;" "$OUT"
+done
+RF_U="$(make_repo record-unbound)"; poke "$RF_U" record-check "$RK_REC/form-wrong.md" adversarial
+expect_contains "RF-unbound told the form and the naming rule" \
+  "reviewed: <first>..<last> in a record named by its reviewer row, or that name with -<n> before .md" "$OUT"
 
 section "§THIRD-READ: a question is read in full twice; a third full reading is refused without the person's grant, and a reading from an earlier reading's head registers (AC-14.3)"
 # fails-when: a confirming read is counted as a full read, the first full read is not counted, or a grant admits nothing.

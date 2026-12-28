@@ -611,18 +611,65 @@ _grant_reaches_store() {
   return "$hit"
 }
 
-# _grant_verb <word>... — prints the first non-option word, past value-taking options.
-_grant_verb() {
+# npm, gem and twine have a closed set of commands: the PASS ones write nothing to a registry, and every other asks, an
+# abbreviation or a new one included. pnpm, yarn and cargo run an unknown word as the project's script or plugin: only
+# their WRITES ask, a script of that name too.
+GRANT_PASS_NPM="approve-scripts audit bugs cache ci completion config dedupe deny-scripts diff docs doctor edit exec explain explore find-dupes fund get help help-search init install install-ci-test install-scripts install-test link ll ls outdated pack ping pkg prefix prune query rebuild repo restart root run sbom search set shrinkwrap stars start stop test uninstall update version view whoami home issues info show find add unlink remove rm r un rb list ln create i in it cit u up upgrade c s se tst t ddp v run-script clean-install clean-install-test x why la ic"
+GRANT_PASS_GEM="build cert check cleanup contents dependency env environment exec fetch generate_index help i info install list lock mirror open outdated pristine query rdoc rebuild search server signout sources specification stale uninstall unpack up update which"
+GRANT_WRITES_NPM="publish stage unpublish deprecate undeprecate dist-tag dist-tags tag owner author access team org ogr hook star unstar profile token trust login logout adduser add-user"
+GRANT_WRITES_CARGO="publish yank owner"
+# The `<command>:<subcommand>` forms that only read.
+GRANT_READ_SUBS="access:list access:get access:ls-packages access:ls-collaborators owner:ls owner:list dist-tag: dist-tag:ls dist-tag:list tag:ls tag:list team:ls org:ls profile:get stage:list stage:view stage:download trust:list hook:ls token:list"
+# Words that may stand before the command.
+GRANT_BEFORE="yarn:npm yarn:workspaces yarn:foreach pnpm:recursive pnpm:multi pnpm:m"
+# The sign-in commands, and each write's row on the screen; another write is one no row places.
+GRANT_SIGNS="login logout adduser token signin"
+GRANT_ROWS='publishes|publish stage push upload register
+changes protection|access owner author team org ogr hook profile token trust
+rewrites or deletes|unpublish yank'
+
+_grant_in() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }  # <word> <list>
+
+# _grant_write <word> <writes> <1 if a prefix names a command> -> 0 a write. Such a tool takes distTag as dist-tag.
+_grant_write() {
+  _grant_in "$1" "$2" && return 0
+  [ -n "$3" ] && [ -n "$1" ] && [[ " ${2//-/}" == *" ${1//-/}"* ]]
+}
+
+# _grant_package <tool> <word>... -> for a registry write, GRANT_PLACE its row, and _GRANT_CAT if unset.
+_grant_package() {
+  local t="$1" v="" s="" bare="" pass="" pre="" writes="$GRANT_WRITES_NPM" w r; shift
+  case "$t" in npm) pass="$GRANT_PASS_NPM"; pre=1 ;; gem) pass="$GRANT_PASS_GEM"; pre=1; writes="push yank signin $writes" ;; twine) pass=check; writes="upload register $writes" ;; esac
+  [ "$t" != cargo ] || writes=$GRANT_WRITES_CARGO
+  # A listed option takes the next word unless that is a write. A bare one may have taken the command, so after it
+  # a write is the command, and a passing word takes the place of one in neither list.
   while [ $# -gt 0 ]; do
-    case "$1" in
-      --prefix|-c|--cwd|--dir|--workspace|-w|--filter|-f|--manifest-path|-z|--config|--color|--registry)
-        shift
-        [ $# -gt 0 ] && shift
-        ;;
-      -*) shift ;;
-      *) printf '%s' "$1"; return 0 ;;
+    w="$1"; shift
+    case "$w" in
+      --prefix|-c|--cwd|--dir|--workspace|-w|--filter|--manifest-path|-z|--config|--registry)
+        [ $# -eq 0 ] || _grant_in "$1" "$writes" || shift ;;
+      -*=*|+*) ;;
+      -[gDSEOfdqs]|--global|--save-dev|--force) [ "$t" = npm ] || [ -n "$v" ] || bare=1 ;;
+      -*) [ -n "$v" ] || bare=1 ;;
+      *)
+        if [ "$t:$w" = yarn:workspace ]; then [ $# -eq 0 ] || shift
+        elif _grant_in "$t:$w" "$GRANT_BEFORE"; then :
+        elif [ -z "$v" ] || { [ -n "$bare" ] && ! _grant_write "$v" "$writes" "$pre" &&
+          { _grant_write "$w" "$writes" "$pre" || { ! _grant_in "$v" "$pass" && _grant_in "$w" "$pass"; }; }; }; then v=$w; s=
+        elif [ -z "$s" ]; then s=$w
+        fi ;;
     esac
   done
+  [ -n "$v" ] || return 0
+  ! _grant_in "$v" "$GRANT_SIGNS" || _GRANT_CAT="${_GRANT_CAT:-credentials}"
+  if [ -n "$bare" ] && _grant_write "$v" "$writes" "$pre"; then :
+  elif [ -n "$pass" ]; then ! _grant_in "$v" "$pass" || return 0
+  else _grant_in "$v" "$writes" || return 0
+  fi
+  case "$t" in npm|pnpm|yarn) ! _grant_in "$v:$s" "$GRANT_READ_SUBS" || return 0 ;; esac
+  GRANT_PLACE="leaves the machine"
+  while IFS='|' read -r r w; do ! _grant_in "$v" "$w" || GRANT_PLACE="$r"; done <<< "$GRANT_ROWS"
+  _GRANT_CAT="${_GRANT_CAT:-leaves-the-machine}"
 }
 
 # _grant_gh_words <the words after gh> -> GRANT_GH_SUB, GRANT_GH_VERB, GRANT_GH_ARGS; -R may precede either word.
@@ -699,19 +746,19 @@ _grant_gh_reads() {
   return 1
 }
 
-# _grant_reserved_segment <segment-line> -> _GRANT_CAT, the category or empty; _GRANT_READS 1 for a host read.
-# Entered and left with nocasematch off.
-_GRANT_CAT=""; _GRANT_READS=""
+# _grant_reserved_segment <segment-line> -> _GRANT_CAT, the category or empty; _GRANT_READS 1 for a host read;
+# GRANT_PLACE for a tool's write. Entered and left with nocasematch off.
+_GRANT_CAT=""; _GRANT_READS=""; GRANT_PLACE=""
 _grant_reserved_segment() {
-  local line="$1" w tool="" verb sub=""
-  _GRANT_CAT=""; _GRANT_READS=""
+  local line="$1" w tool="" sub="" rest=""
+  _GRANT_CAT=""; _GRANT_READS=""; GRANT_PLACE=""
   git_argv_parse "$line" && sub="$GIT_SUB"
   _git_argv_skip "$line"
   if [ -n "$GIT_ARGV_REST" ]; then
-    w="${GIT_ARGV_REST%%"$GIT_ARGV_US"*}"
-    cmd_word_fold "${w##*/}"
-    case "$CMD_WORD_FOLDED" in
-      gh|npm|pnpm|yarn|cargo|gem|twine|security) tool="$CMD_WORD_FOLDED" ;;
+    w="${GIT_ARGV_REST%%"$GIT_ARGV_US"*}"; rest="${GIT_ARGV_REST#"$w"}"; rest="${rest#"$GIT_ARGV_US"}"
+    cmd_word_fold "${w##*/}"; w="$CMD_WORD_FOLDED"
+    case "$w" in
+      gh|npm|pnpm|yarn|cargo|gem|twine|security) tool="$w" ;;
       terraform|kubectl|vercel|aws|gcloud|az) tool=infra ;;
     esac
   fi
@@ -721,8 +768,8 @@ _grant_reserved_segment() {
   git_argv_split_off
 
   shopt -s nocasematch
+  ! _grant_in "$sub" "$GIT_PUSH_SUBS" || _GRANT_CAT=leaves-the-machine
   case "$sub" in
-    push) _GRANT_CAT=leaves-the-machine ;;
     subtree) case "$GIT_ARGV_US$GIT_ARGS$GIT_ARGV_US" in *"${GIT_ARGV_US}push$GIT_ARGV_US"*) _GRANT_CAT=leaves-the-machine ;; esac ;;
   esac
   if [ -z "$_GRANT_CAT" ]; then
@@ -732,63 +779,37 @@ _grant_reserved_segment() {
       esac
     done
   fi
-  if [ -z "$_GRANT_CAT" ] && [ -n "$tool" ]; then
+  # A credential path names the category and hides no write.
+  if [ -n "$tool" ]; then
     git_argv_split_on
     # shellcheck disable=SC2086
-    set -- $GIT_ARGV_REST
+    set -- $rest
     git_argv_split_off
-    shift
     case "$tool" in
       gh)
         _grant_gh_words "$@"
         case "$GRANT_GH_SUB" in
-          auth) _GRANT_CAT=credentials ;;
+          auth) _GRANT_CAT="${_GRANT_CAT:-credentials}" ;;
           *) if _grant_gh_reads "$@"; then
                _GRANT_READS=1
-               case "$GRANT_GH_SUB" in pr|issue|release|repo|api) _GRANT_CAT=leaves-the-machine ;; esac
+               case "$GRANT_GH_SUB" in pr|issue|release|repo|api) _GRANT_CAT="${_GRANT_CAT:-leaves-the-machine}" ;; esac
              else
-               _GRANT_CAT=leaves-the-machine
+               GRANT_PLACE="leaves the machine"; _GRANT_CAT="${_GRANT_CAT:-leaves-the-machine}"
              fi ;;
         esac
         ;;
-      npm|pnpm|yarn)
-        verb="$(_grant_verb "$@")"
-        if [ "$tool" = yarn ] && [[ "$verb" == npm ]]; then
-          while [ $# -gt 0 ] && [[ "$1" != npm ]]; do shift; done
-          shift
-          verb="$(_grant_verb "$@")"
-        fi
-        case "$verb" in
-          publish|unpublish) _GRANT_CAT=leaves-the-machine ;;
-          login|logout|adduser|token) _GRANT_CAT=credentials ;;
-        esac
-        ;;
-      cargo)
-        case "$(_grant_verb "$@")" in
-          publish|yank|owner) _GRANT_CAT=leaves-the-machine ;;
-          login|logout) _GRANT_CAT=credentials ;;
-        esac
-        ;;
-      gem)
-        case "$(_grant_verb "$@")" in
-          push|yank|owner) _GRANT_CAT=leaves-the-machine ;;
-          signin) _GRANT_CAT=credentials ;;
-        esac
-        ;;
-      twine)
-        case "$(_grant_verb "$@")" in
-          upload|register) _GRANT_CAT=leaves-the-machine ;;
-        esac
-        ;;
-      security) _GRANT_CAT=credentials ;;
+      security) _GRANT_CAT="${_GRANT_CAT:-credentials}" ;;
       infra)
-        _GRANT_CAT=production-infrastructure
-        for w in "$@"; do
-          case "$w" in
-            billing|ce|budgets|consumption) _GRANT_CAT=billing; break ;;
-          esac
-        done
+        if [ -z "$_GRANT_CAT" ]; then
+          _GRANT_CAT=production-infrastructure
+          for w in "$@"; do
+            case "$w" in
+              billing|ce|budgets|consumption) _GRANT_CAT=billing; break ;;
+            esac
+          done
+        fi
         ;;
+      *) _grant_package "$tool" "$@" ;;
     esac
   fi
   shopt -u nocasematch
@@ -796,7 +817,7 @@ _grant_reserved_segment() {
 }
 
 # The screen: a text holding none of the table's words, unquoted, is answered unread.
-_GRANT_SCREEN_RE='push|'"$_GRANT_CRED_SCREEN"'|(^|[^[:alnum:]_.-])(gh|npm|pnpm|yarn|cargo|gem|twine|security|terraform|kubectl|vercel|aws|gcloud|az)([^[:alnum:]_.-]|$)'
+_GRANT_SCREEN_RE="${GIT_PUSH_SUBS// /|}|$_GRANT_CRED_SCREEN|-[A-Za-z]*mtwine|(^|[^[:alnum:]_.-])(${GIT_ARGV_HOSTS// /|})([^[:alnum:]_.-]|\$)"
 
 # grant_reserved restores the caller's nocasematch on every return.
 grant_reserved() {
@@ -815,6 +836,7 @@ grant_host_change() {
   shopt -u nocasematch
   _grant_reserved_segment "${1-}"
   [ "$_GRANT_CAT" != leaves-the-machine ] || [ -n "$_GRANT_READS" ] || rc=0
+  [ -z "$GRANT_PLACE" ] || rc=0
   [ "$nc" -eq 0 ] || shopt -s nocasematch
   return "$rc"
 }

@@ -5,7 +5,9 @@
 #             targets' reader, and nothing left beside the log by any key
 #   §TOOL     tools/speed.sh's least=, its stop at a run within, the ready copy's tree
 #   §BUDGET   the turn end folding the log four times is caught on the speed tool's copies
+#   §TURN-END a turn end that reaches its duties costs in UTF-8 what it costs in C
 #   §CEILING  each key's program starts at 1,914 lines within its ceiling
+#   §NO-WAIVER a log with no waiver pays nothing for the waiver's rule
 #   §KEPT     a pass over a still run reads no byte of the log
 # FIXTURE FIDELITY: every figure is the speed tool's own run of the command, under the shell the host starts it with, on copies
 # of the generator's 100-row run (tests/lib/fixture-run.sh). The copies live under the
@@ -175,6 +177,23 @@ BT_R="$(tt_kv log_read "$(cat "$SANDBOX/bt-long.line" 2>/dev/null)")"
 expect_true "B0 meta: the planted turn end reads the long log whole, ${BT_R:-none} bytes of $(bt_log "$BT_L")" test "${BT_R:-0}" -ge "$(bt_log "$BT_L")"
 for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/run.sh; done
 
+section "TURN-END — a turn end that reaches its duties costs in a UTF-8 locale what it costs in the C one"
+# fails-when: lib/stop.sh `stop_fill_ledger` judges in the caller's locale, where bash 3.2 and awk walk the run's facts a
+# character at a time, a quarter more; or it leaves before its duties, as the tool's `stop` payload, which names no
+# transcript, does (E1, said=). Runs taken in turn, so load slows both.
+cat > "$SANDBOX/turn-end.sh" <<'TE'
+. "$1/tools/speed.sh"; d="$2/plain"; t="$d/turn"; sp_shell "$d/proj/hooks/stop.sh"; TIMEFORMAT=%R
+echo '{"type":"user","message":{"content":"go on"},"uuid":"u-turn"}' > "$t"
+SP_IN="{transcript_path:\"$t\", hook_event_name:\"Stop\"}"; in="$(sp_input "$d" turn)"
+turn() { sp_restore "$d"; { time sp_env "$d" env LANG=en_US.UTF-8 LC_ALL="$2" "$SP_SHELL" hooks/stop.sh < "$in" > /dev/null 2>&1; } 2>&1 | sed "s/^/$1=/"; }
+for i in 1 2 3 4 5; do turn utf ''; turn c C; done | sort -t= -k1,1 -k2n | awk -F= '!s[$1]++'
+echo "said=$(tail -1 "$(sp_log "$d")" | grep -c '|ev=stop|.*|turn=u-turn|')"
+sp_restore "$d"
+TE
+TE_L="$("${NEWEST_BASH:-false}" "$SANDBOX/turn-end.sh" "$BIONIC_SCRIPTS_DIR" "$FL" 2>&1 | xargs)"
+expect_true "E1 UTF-8 costs under an eighth more than C: $TE_L" \
+  awk -v l="$TE_L" 'BEGIN { split(l, t, /[ =]/); exit !(t[1] == "c" && t[3] == "utf" && t[4] * 8 < t[2] * 9 && t[6] == 1) }'
+
 section "CEILING — each key's program starts at 1,914 lines within its ceiling"
 # fails-when: a key's starts at 1,914 lines pass its ceiling (C-<key>); a key added to the table goes unmeasured, as when
 # the loop reads a fixed list (C0).
@@ -217,9 +236,40 @@ CS6="$(tt_kv starts "$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$
 git -C "$FS/plain/proj" checkout -q -- hooks/stop.sh
 expect_eq "C6-1 one start planted on the stop hook's path in the tool's copy: the tool's count and the suite's reading both rise by one, past a ceiling held at the unplanted count" \
   "$((CN + 1)) $((CN + 1)) within over" "${CS6:-none} ${CT6:-none} $(sc_judge "$SC6" stop "$CN") $(sc_judge "$SC6" stop "${CS6:-x}")"
+# fails-when: the counted command's own deadline ends its count, so on a busy machine a count reads low and passes a ceiling it should fail.
+cut_n() { BIONIC_DEADLINE_S=1 fl_count "$FS" "$1" "$1-cut"; fl_f "$FS" "$1-cut" starts; }  # <key> -> its starts, its deadline at one second
+expect_eq "C-CUT with their deadline at one second, the commit check and the dispatch wall are counted whole" \
+  "$(fl_f "$FS" wall starts) $(fl_f "$FS" dispatch starts)" "$(cut_n wall) $(cut_n dispatch)"
+CW="$(fl_f "$FS" wall starts)"; CP="$FS/plain/proj/hooks/bash-walls.sh"
+awk 'NR == 1 { print; print "/usr/bin/true"; next } 1' "$CP" > "$SANDBOX/wall.sh" && cat "$SANDBOX/wall.sh" > "$CP"; CWP="$(cut_n wall)"
+git -C "$FS/plain/proj" checkout -q -- hooks/bash-walls.sh
+expect_eq "C-CUT …and one start planted in the commit check is over a ceiling held at the count without it" "within over" \
+  "$(sc_judge "wall=$CW" wall "$CW") $(sc_judge "wall=$CW" wall "$CWP")"
 SCP="tick=300 wall=x"
 SCR=""; for c in "tick 300" "tick 301" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
 expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|tick:over|wall:nan|stop:none|" "$SCR"
+
+section "NO-WAIVER — on a log with no waiver the waiver's rule starts no program"
+# fails-when: a rule makes the kept index again or goes on past it with no waiver in the log, so a run where nobody waived
+# pays for the rule at each tick. The count to hold is the same command's with both rules answering nothing. The commit check asks neither.
+NW_P="$FS/plain/proj/payload/scripts/lib/proof.sh"; NW_L="$(ls "$FS"/plain/snap/seal/*.log)"; cp "$NW_L" "$SANDBOX/nw.log"
+nw_n() { fl_count "$FS" "$1" "$1-nw"; fl_f "$FS" "$1-nw" starts; }  # <key> -> its starts
+nw_with() { cat >> "$NW_P"; nw_n "$1"; git -C "$FS/plain/proj" checkout -q -- .; }  # <key> <lines on stdin> -> its starts, the lines last in lib/proof.sh
+expect_eq "NW-0 meta: the copy's log holds a waiver, and none once its lines are out" "1 0" \
+  "$(/usr/bin/grep -c '|ev=waiver|' "$NW_L") $(/usr/bin/grep -v '|ev=waiver|' "$SANDBOX/nw.log" > "$NW_L"; /usr/bin/grep -c '|ev=waiver|' "$NW_L")"
+NW_W="$(nw_n wall)"; NW_T="$(nw_n tick)"
+expect_regex "NW-0b meta: the commit check and the tick are counted there" '^[1-9][0-9]+ [1-9][0-9]+$' "$NW_W $NW_T"
+NW_NONE='proof_waived() { :; }; proof_findings_waived() { :; }'
+expect_eq "NW-1 AC-1.4 each starts as many programs as with no waiver rule at all" "$(nw_with wall <<< "$NW_NONE") $(nw_with tick <<< "$NW_NONE")" "$NW_W $NW_T"
+nw_plant() {  # <function> <its line> <the line planted for it> -> the tick's starts with it, `unplanted` when the line is gone
+  local f; f="$(sed -n "/^$1() {/,/^}/p" "$NW_P")"
+  case "$f" in *"  $2"*) nw_with tick <<< "${f/"  $2"/  $3}" ;; *) echo unplanted ;; esac
+}
+NW_M="$(nw_plant proof_waived '_proof_index "$1" || return 2' "_PROOF_INDEX=\$'\\n'\"\$(proof_facts_at \"\$1\" && _proof_index_made)\"\$'\\n'")"
+expect_true "NW-2 with the kept index made again for proof_waived, the tick starts more: ${NW_M:-none} > $NW_T" test "${NW_M:-0}" -gt "$NW_T"
+NW_M="$(nw_plant proof_findings_waived '_proof_index_find V || return 0' :)"
+expect_true "NW-2b with its early return out of proof_findings_waived, the tick starts more: ${NW_M:-none} > $NW_T" test "${NW_M:-0}" -gt "$NW_T"
+cp "$SANDBOX/nw.log" "$NW_L"
 
 section "KEPT — a pass over a still run reads what its look kept, and no byte of the log"
 # fails-when: a kept pass reads the log (K1); merge facts gone, short or of another version are trusted (K3); a request

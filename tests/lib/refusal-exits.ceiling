@@ -3,12 +3,12 @@
 # here; a file not named has ceiling 0, so a new refusal ships with its exit.
 hooks/poker/judge.sh 4 # lowered when a failed read, write or load took one helper
 hooks/poker/line.sh 29 # lowered when a failed read, write or load took one helper
-hooks/poker/plan.sh 29 # lowered when task-add lost its check of the Tasks cell
+hooks/poker/plan.sh 28 # lowered when the verbs' openings became one function
 hooks/poker/proof.sh 42 # lowered when finding-move took its finding from the one read of a finding
-hooks/poker/roster.sh 14 # lowered when rule lost its grant branch
-hooks/poker/sitrep.sh 18 # lowered when the status card went, taking its two refusals of a stale sheet
-hooks/poker/tick.sh 5 # counted at the first sweep, 2026-10-25
+hooks/poker/roster.sh 11 # lowered when the verbs' openings became one function
+hooks/poker/sitrep.sh 17 # lowered when the checks of a put's parts became one function, which returns its refusals
+hooks/poker/tick.sh 4 # lowered when the verbs' openings became one function
 hooks/preflight-probe.sh 10 # counted at the first sweep, 2026-10-25
 hooks/session-poker.sh 3 # lowered when task-add took one operand
 hooks/session-sweeper.sh 5 # lowered when the linked state directory took one refusal
-hooks/stop-orders.sh 19 # lowered when the linked state directory and the panel took one refusal each
+hooks/stop-orders.sh 18 # lowered when each refusal of a stop took its own exit

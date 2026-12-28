@@ -70,7 +70,7 @@ poke "$RRO" end; RO_E="$RC"; poke "$RRO" reopen
 expect_eq "RO-3 a second end and reopen read the same: two ends, each cancelled, and the run open" "0|0|2|2|$RO_BEFORE" \
   "$RO_E|$RC|$(/usr/bin/grep -c '|ev=abandon|' "$ROL")|$(/usr/bin/grep -c '|ev=cancel|of=abandon|' "$ROL")|$(ro_step)"
 ro_ask() { bash -c '. "$1/payload/scripts/lib/loader.sh" && bionic_need acts.sh acts_ask && acts_ask "bash hooks/session-poker.sh $2" >/dev/null; echo $?' _ "$BIONIC_SCRIPTS_DIR" "$1"; }
-expect_eq "RO-4 the table of acts asks before release (0) and holds end and reopen free (1)" "0|1|1" "$(ro_ask 'release 1.0.0')|$(ro_ask end)|$(ro_ask reopen)"
+expect_eq "RO-4 the table of acts asks before a raise of the live spend (0) and asks nothing of end and reopen (1)" "0|1|1" "$(ro_ask 'approve raise live-spend --to 5')|$(ro_ask end)|$(ro_ask reopen)"
 
 section "Section 37: the release fills once its waits are met, at any step; task-add keeps author text byte for byte"
 R37A="$(make_repo s37-held)"; new_roster "$R37A"
@@ -218,6 +218,7 @@ sp_plan_at_step "$R40B" 4 \
   "| T1 | 4 | build | launched under a name no roster row carries | w-T9 | — | 15m | REQ-x | a.sh | active |" \
   "| T2 | 4 | build | waits on CI | implementor | ext:ci-40b | 15m | REQ-x | b.sh | pending |" \
   "| T3 | 4 | build | ordinary, ready | implementor | — | 15m | REQ-x | c.sh | pending |" > /dev/null
+add_row "$R40B" name=res-40b agent_id=ares40b subagent_type=bionic:researcher plan="$R40B/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
 BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$R40B" tick
 expect_absent "40b precondition: …and fills nothing" "poker: FILL" "$OUT"
 expect_contains "40b AC-3.3 with no room the ext:-held row prints its HELD line" "poker: HELD T2 ext:ci-40b" "$OUT"
@@ -566,5 +567,27 @@ RNB="$(make_repo names-none)"; new_roster "$RNB"; poke "$RNB" tick
 NA_NONE="$(printf '%s\n' "$OUT" | /usr/bin/grep -E '^poker: (note: no FILL|QUIET)')"
 expect_contains "NA-2 a root with no run's plan: the FILL line and the QUIET line each name the bind verb" "2" "$(printf '%s\n' "$NA_NONE" | /usr/bin/grep -c 'bind <plan>')"
 expect_absent "NA-2b …and no state section" "SDLC State" "$NA_NONE"
+
+section "§NEXT-ACT: a refused drop, a drop whose folder stands and an absent release check each name a command (AC-29.7)"
+# fails-when: any of the three prints names no command.
+NX="$(make_repo next-act)"; git -C "$NX" commit -q --allow-empty -m init
+printf 'release-check: true\n' > "$NX/.bionic/config.yaml"
+git -C "$NX" worktree add -q -b wave/01-fixture "$NX/.worktrees/01-T5" >/dev/null 2>&1; NX_T="$(cd "$NX/.worktrees/01-T5" && pwd -P)"
+NXP="$(s42_plan "$NX" 4 "  base-sha: $(git -C "$NX" rev-parse --short HEAD)
+  branch: wave/01-fixture")"
+printf 'run/v1|ev=%s|at=2026-10-04T00:30:00Z\n' "tree|row=T5|path=$NX_T" 'dispatch|row=T2|name=w-T2' >> "$(run_log "$NXP")"
+seal_fixture "$NXP" "$(run_log "$NXP")"
+poke "$NX" task-add T2 --drop --why 'not owed'
+expect_contains "NX-1 a held row's refusal names the stop, its record and the drop" \
+  "Stop w-T2, run: bash $BIONIC_HOOKS_DIR/stop-orders.sh stopped w-T2, then: bash $BIONIC_HOOKS_DIR/session-poker.sh task-add T2 --drop" "$OUT"
+poke "$NX" task-add T5 --drop --why 'not owed'
+expect_contains "NX-2 a drop names the folder left and its removal" \
+  "$NX_T stands; removing it keeps its branch: bash $BIONIC_HOOKS_DIR/../payload/scripts/spawn-worktree.sh remove $NX_T" "$OUT"
+poke "$NX" current 8
+expect_contains "NX-3 an absent check names its command" \
+  "$(printf 'check\tabsent\npoker: run: bash %s/session-poker.sh release-check' "$BIONIC_HOOKS_DIR")" "$OUT"
+awk 'NR == 2 { print "integration-branch: main" } 1' "$NXP" > "$NXP.t" && mv "$NXP.t" "$NXP"
+expect_contains "NX-4 …and so does the close" "; run: bash ${BIONIC_HOOKS_DIR%/hooks}/payload/hooks/session-poker.sh release-check" \
+  "$(cd "$NX" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/../payload/scripts/close-out.sh" "$NXP" check 2>&1 | /usr/bin/grep '^facts: ')."
 
 finish

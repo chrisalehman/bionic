@@ -36,6 +36,7 @@ printf '5:0.1:30:1000\n' > "$STOP_GATE/cost/fixture.test.sh"
 export BIONIC_GATE_DIR="$STOP_GATE"
 export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 
+. "$(dirname "$0")/lib/landed-cost.sh" || { echo "stop: cannot load lib/landed-cost.sh — suite refuses to run"; exit 1; }
 . "$(dirname "$0")/lib/plan-fixture.sh" || { echo "stop: cannot load lib/plan-fixture.sh — suite refuses to run"; exit 1; }
 
 # Resolved with `pwd -P`: mktemp answers under /var, a symlink to /private/var, and verdicts print the physical path.
@@ -120,32 +121,16 @@ expect_contains "1b: the LANDING reason is in the composed verdict" \
 expect_eq "1e: it is ONE duty, and the person's stream carries no refusal line" \
   "duty|0" "$(verdict_of)|$(refusal_lines)"
 
-expect_absent "1g: a bound session's composed verdict carries no unbound advisory" \
-  "session unbound" "$STOP_ERR"
-
-section "2: one block and one advisory"
+section "2: an unbound session's refusal at the turn end is one duty, and a bystander's turn end says nothing"
 
 D=$(mkfix); unmet_row "$D"; unbound_marker "$D" "$SID" empty
 fire "$D"
 expect_eq "2a: a lone landing refusal at the turn end is the orchestrator's duty: exit 0, the duty's shape" \
   "0|duty" "$STOP_RC|$(verdict_of)"
 expect_eq "2c: exactly one refusal, its one line opening the reason" "1" "$(reason_of | /usr/bin/grep -c '^bionic: ')"
-expect_contains "2e: …and the advisory still reaches the person's stream" "run resolved by newest-plan fallback" "$STOP_ERR"
-expect_eq "2e2: …which carries no refusal line" "0" "$(refusal_lines)"
+expect_eq "2e2: …and the person's stream carries no refusal line" "0" "$(refusal_lines)"
 rm -f "$D/.bionic/tmp/engaged-$SID.state"; fire "$D"
 expect_eq "2f: …and the same fixture with no engagement marker: a bystander's turn end exits 0, saying nothing" "0||" "$STOP_RC|$STOP_OUT|$STOP_ERR"
-
-section "4: SubagentStop — only the landing arm has anything to say there"
-
-# A SubagentStop over a fixture that makes all four speak on a Stop yields the landing answer alone, asserted from both
-# sides; the unbound advisory is a Stop-only arm's, so its absence is the event's doing.
-D3=$(mkfix); unmet_row "$D3"; unbound_marker "$D3" "$SID" empty
-fire "$D3" SubagentStop false "$(jq -nc --arg a "$AID" '{agent_id:$a,agent_type:"worker"}')"
-expect_absent "4b: nor does an unbound session's advisory, on SubagentStop" \
-  "session unbound" "$STOP_ERR"
-fire "$D3"
-expect_contains "4c: …which the SAME unbound fixture on a Stop does print" \
-  "session unbound" "$STOP_ERR"
 
 section "7: the real tick's turn, judged by the wall's own ready set (REQ-10 AC-10.2; D5; wave-20 Δ7)"
 
@@ -367,6 +352,11 @@ expect_eq "8g: AC-16.1 a correction's tree counted from its recorded base: only 
 
 section "9: the fill refusal's headline names only the rows the turn left out (wave-20 T11b; review R4; wave-36 T32)"
 
+# reader_at_work <project> <plan> -> a researcher at work for the run: with no agent at work a writer needs no room.
+reader_at_work() {
+  roster_row_fixture session="$SID" name=res-1 agent_id=ares1 launched_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" duration="4 hours" \
+    subagent_type=bionic:researcher deliverable= plan="$2" >> "$1/.bionic/tmp/roster-$SID.state"
+}
 # A launched row stays in the ready set until ledgered `active`, so the refusal subtracts the turn's launches by dispatch name.
 s9_fixture() {  # [<row>] [<working branch>] -> project dir; a page at 15 with T13, T14 and <row> pending, writers=8
   local d
@@ -387,6 +377,7 @@ s9_fixture() {  # [<row>] [<working branch>] -> project dir; a page at 15 with T
   sp_at15 "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
   bound_marker "$d" "$SID" "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
   roster_header > "$d/.bionic/tmp/roster-$SID.state"
+  landed_cost 0.1 "$d"
   printf '%s' "$d"
 }
 s9_transcript() {  # <file> [agent name]...
@@ -440,7 +431,7 @@ expect_true "9v: …the fixed line keeps to 61 columns, so the window's line und
 S9_DUTY="$(cd "$S9_D0" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" bash "$S7_POKER" duty 2>&1)"; S9_DUTY_RC=$?
 expect_eq "9w: session-poker.sh duty prints the whole refusal the hook kept, exit 0" "0|$(cat "$(duty_path "$S9_D0" "$SID")")" "$S9_DUTY_RC|$S9_DUTY"
 expect_contains "9x: …its headline" "bionic: stop refused — ready with room: T13 T14 (dispatch, or make each wait)" "$S9_DUTY"
-expect_contains "9y: …and the dispatch line" "dispatch T13,T14, or make each wait by one of three forms:" "$S9_DUTY"
+expect_contains "9y: …and the dispatch line" "dispatch T13,T14, or make each wait by one of four forms:" "$S9_DUTY"
 expect_absent "9z: …which the window is never handed" "dispatch T13,T14" "$STOP_OUT$STOP_ERR"
 S9_NONE="$(cd "$S9_D0" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="a-session-never-refused-0000" bash "$S7_POKER" duty 2>&1)"
 expect_eq "9w2: a session the hook never refused has no duty, and the verb says so" \
@@ -468,7 +459,7 @@ expect_contains "9m: …while the reason names every row" "T106" "$(reason_of)"
 
 # 8.0 busy cores of 8 is over the gate's width at any share below 100 (92 x 8 / 100 less the reserve of 1 = 6.36): the
 # wall owes no row and records the hold.
-S9_DG="$(s9_fixture)"
+S9_DG="$(s9_fixture)"; reader_at_work "$S9_DG" "$S9_DG/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
 S9_TXG="$(mktemp)"; s9_transcript "$S9_TXG"
 BIONIC_PROBE_BUSY_CORES_5M=8.0 s7_fire "$S9_DG" "$S9_TXG"
 S9_LEDG="$(stop_led "$S9_DG/.bionic/docs/record/wave-09-fixture")"
@@ -522,6 +513,7 @@ gap_fixture() {  # -> project dir; a page at 15 with three pending writer rows T
   sp_at15 "$d/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
   bound_marker "$d" "$SID" "$d/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
   roster_header > "$d/.bionic/tmp/roster-$SID.state"
+  landed_cost 0.3 "$d"
   printf '%s' "$d"
 }
 gap_tick() {  # <project> <busy cores> -> the real tick's output on that reading
@@ -535,7 +527,7 @@ gap_tick() {  # <project> <busy cores> -> the real tick's output on that reading
 gap_led() { stop_led "$1/.bionic/docs/record/wave-37-fixture"; }
 require_helpers gap_fixture gap_tick gap_led s7_transcript s7_fire s9_headline
 
-GAP_D1="$(gap_fixture)"
+GAP_D1="$(gap_fixture)"; reader_at_work "$GAP_D1" "$GAP_D1/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
 GAP_T1="$(gap_tick "$GAP_D1" 8.0)"
 GAP_X1="$(mktemp)"; s7_transcript "$GAP_X1" "$GAP_T1"
 BIONIC_PROBE_BUSY_CORES=8.0 BIONIC_PROBE_BUSY_CORES_5M=8.0 s7_fire "$GAP_D1" "$GAP_X1"
@@ -556,8 +548,8 @@ GAP_LINE="$(s9_headline)"
 expect_true "GAP2e …under 100 columns" \
   test "$(printf '%s' "$GAP_LINE" | LC_ALL=en_US.UTF-8 wc -m | tr -d ' ')" -lt 100
 expect_contains "GAP2f the model's copy names all three rows, comma-joined, in one dispatch line" \
-  "dispatch T13,T14,T15, or make each wait by one of three forms:" "$(reason_of)"
-expect_eq "GAP2g …and is the line, a blank, that dispatch line and the three forms, nothing else" "6" \
+  "dispatch T13,T14,T15, or make each wait by one of four forms:" "$(reason_of)"
+expect_eq "GAP2g …and is the line, a blank, that dispatch line and the four forms, nothing else" "7" \
   "$(reason_of | awk 'END { print NR }')"
 expect_contains "GAP2h meta: the reason is the refusal's" "ready with room: T13 T14 T15" "$(reason_of)"
 expect_absent "GAP2i …and the six-line paragraph is gone" "Fillable gap" "$(reason_of)"
@@ -578,10 +570,11 @@ expect_contains "GAP3e …and no row ready" "|ready=|" "$(gap_led "$GAP_D2" | ta
 expect_eq "GAP3f the rows wait on the ruling: the turn passes" "" \
   "$(verdict_of)"
 
-# A waiting request alone leaves room: the gate's room reads its admitted runs and the owed count, never its queue. The
-# holder is this suite's own shell, never a sleep (shell-lint's clock census).
+# A test that waits with none running has waited longer than any ran, so the gate gives no room beside an agent; with none at
+# work the tick still offers a row. The holder is this suite's own shell, never a sleep (shell-lint's clock census).
 GAP4_GATE="$(cd "$(mktemp -d)" && pwd -P)/gate"; mkdir -p "$GAP4_GATE/requests" "$GAP4_GATE/cost"
 GAP4_HOLDER=$$
+cp "$STOP_GATE/cost/landed" "$GAP4_GATE/cost/landed"
 GAP4_START="$(bash -c '. "$1/payload/scripts/lib/slots.sh" && _slots_since "$2"' _ "$BIONIC_SCRIPTS_DIR" "$GAP4_HOLDER")"
 printf 'key=a.test.sh\nkind=landing\nwho=%s:wx-T1\ntree=/\nasked=1000\nholder=%s:%s\n' \
   "$SID" "$GAP4_HOLDER" "$GAP4_START" > "$GAP4_GATE/requests/1"
@@ -591,9 +584,9 @@ expect_eq "GAP4-pre the request is still open after the tick: its holder lives, 
   "$(grep -q '^ended=' "$GAP4_GATE/requests/1" 2>/dev/null && echo ended || { [ -s "$GAP4_GATE/requests/1" ] && echo open; })"
 GAP4_LINE="$(printf '%s\n' "$GAP_T4" | grep -F 'poker: gate ' | head -n 1)"
 expect_nonempty "GAP4a precondition: the tick printed its gate line" "$GAP4_LINE"
-expect_contains "GAP4b …which counts the one waiting request and gives room: the room reads admitted runs, not waiters" \
-  "waiting=1 room=yes" "$GAP4_LINE"
-expect_contains "GAP4c the tick offers FILL though a request waits at the gate" "poker: FILL T13" "$GAP_T4"
+expect_contains "GAP4b …which counts the one waiting request and gives no room: it waits and none runs" \
+  "waiting=1 room=no" "$GAP4_LINE"
+expect_contains "GAP4c …and with no agent at work the tick offers FILL all the same" "poker: FILL T13" "$GAP_T4"
 # bash runs a here-string's command substitution under a builtin's temporary IFS, so `IFS=<tab> read … <<< "$(gate_state)"`
 # has no space in IFS; the padded start ps prints must still match the record, or a live holder reads as dead.
 GAP4_TAB="$( . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/gate.sh" && export BIONIC_GATE_DIR="$GAP4_GATE" \
@@ -629,7 +622,7 @@ load_req 1 wl-T14 "$LOAD_HA" 'admitted=1000
 promise=0:1.61:60
 '
 load_req 2 wl-T14 "$LOAD_HP"
-LOAD_D="$(load_fixture 2)"
+LOAD_D="$(load_fixture 2)"; BIONIC_GATE_DIR="$LOAD_GATE" landed_cost 0.1 "$LOAD_D"
 LOAD_P="$LOAD_D/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
 load_rows() {  # -> the status of T13 T14 T15 on one line
   bash -c '. "$1/units.sh" && units_rows "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_P" \
@@ -731,13 +724,10 @@ expect_empty "UB1b: …with no block on stdout" "$STOP_OUT"
 expect_absent "UB1c: …and is never told about p1's rows" "ready with room" "$STOP_ERR"
 expect_absent "UB1d: …nor names T5 anywhere" "T5" "$STOP_OUT$STOP_ERR"
 
-UB_LINE="run resolved by newest-plan fallback (session unbound) — $UB_P1; bind with session-poker.sh bind $UB_P1, or write this session's plan"
-
 ub_fire "$UB_D" "$UB_SID_A"
 expect_eq "UB2: A (bound to p1) is refused — the fill duty" "duty" \
   "$(verdict_of)"
 expect_contains "UB2b: …naming T5 as not launched" "ready with room: T5" "$(headline_of)"
-expect_absent "UB2c: …and A hears no unbound advisory" "session unbound" "$STOP_ERR"
 unset BIONIC_PRESSURE_RING BIONIC_NOW_EPOCH
 
 section "WAIT: a row waits by a dependency, a read of a ruling or an order; the refusal names the three, and a waiting row is not ready, so the turn ends"
@@ -830,6 +820,17 @@ order|act=lifted|said=hold the fleet while I read' "$WT_READY")"
 wait_fire "$W_D4L"
 expect_eq "WAIT4d the control: the order lifted, the row is ready and refused" "duty" "$(wait_decision)"
 expect_contains "WAIT4e …naming it" "ready with room: T13" "$(headline_of)"
+
+section "HOLD-NAMED: the refusal names holding a row on purpose, ext:NAME, among the ways to wait (AC-29.5)"
+# fails-when: the refusal lists the other ways and leaves the hold out.
+H_D="$(wait15 "" "$WT_READY")"; wait_fire "$H_D"
+expect_contains "HN-1 the refusal names the hold and its edit" \
+  "a hold on purpose: edit ID's deps cell in the plan to add ext:NAME (NAME: what it waits for)" "$(reason_of)"
+H_S="$(wait15 "" "$WT_READY")"; echo done > "$H_S/l.md"
+roster_row_fixture status=intended session="$SID" name=w-sd agent_id= deliverable="$H_S/l.md" >> "$H_S/.bionic/tmp/roster-$SID.state"
+( cd "$H_S" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop-orders.sh" order w-sd --by patrol >/dev/null 2>&1 )
+wait_fire "$H_S"
+expect_contains "HN-2 beside a stand-down too" "or a hold on purpose (add ext:NAME to it)" "$(reason_of)"
 
 section "GONE: no verb records a wait in prose: decline is an unknown verb, and nothing writes a decline or a lapse"
 
@@ -1235,29 +1236,153 @@ expect_false "RUN6d …and removing it when it ends" test -e "$RN_REC"
 unset RN_REC
 { kill "$RN_LIVE"; wait "$RN_LIVE"; } 2>/dev/null; trap - EXIT
 
-section "LATE: a turn end out of time names the duty it was running, on its hand line and in the one line the person sees"
-# fails-when: the duty is dropped from the hand line or from the printed line (LA-1, LA-2); the late end prints nothing, or
-# more than one document, or is refused (LA-2); a turn end judged in time writes a late line (LA-3).
+section "LATE: a turn end out of time names the duty it was running on its hand line, and says nothing to the person"
+# fails-when: the duty is dropped from the hand line (LA-1); the late end prints anything or is refused (LA-2); a turn end
+# judged in time writes a late line (LA-3).
 # A `tail` first on PATH holds 5 s when asked for 400 lines, the context-spend duty's read of the transcript (the ledger
 # reads another count), so the deadline, lowered to 3 s, fires inside that duty. The world is a repository, since the
 # run's log is read and written through its git home.
 LA_SEAM="$(cd "$(mktemp -d)" && pwd -P)"
 printf '#!/bin/bash\n[ "${2:-}" != 400 ] || /bin/sleep 5\nexec /usr/bin/tail "$@"\n' > "$LA_SEAM/tail"; chmod +x "$LA_SEAM/tail"
 la_hands() { /usr/bin/grep -h '|ev=hand|what=turn-end-unjudged|' "$(run_log "$1/.bionic/docs/plans/wave-01.plan.md")" 2>/dev/null || true; }
-la_said() { printf '%s' "$STOP_OUT" | jq -r '.systemMessage // empty' 2>/dev/null; }
 D=$(mkfix); git -C "$D" init -q
 PATH="$LA_SEAM:$PATH" BIONIC_DEADLINE_S=3 fire "$D"
 LA_H="$(la_hands "$D")"
 expect_eq "LA-1 the late turn end writes one hand line" 1 "$(printf '%s' "$LA_H" | /usr/bin/grep -c .)"
 expect_contains "LA-1a …naming the duty it was running when the deadline fired" "|duty=stop_context_spend|" "$LA_H"
 expect_contains "LA-1b …and the event it was ending" "|event=Stop|" "$LA_H"
-expect_eq "LA-2 the turn ends, exit 0, one document on stdout, nothing on stderr" "0|1|" \
-  "$STOP_RC|$(printf '%s' "$STOP_OUT" | jq -s length 2>/dev/null)|$STOP_ERR"
-expect_eq "LA-2a …a system message the person sees, naming the duty and the limit" \
-  "bionic: the turn-end check ran out of its 3 s in stop_context_spend, so this turn ended unchecked" "$(la_said)"
+expect_eq "LA-2 the turn ends, exit 0, nothing for the person on either stream" "0||" "$STOP_RC|$STOP_OUT|$STOP_ERR"
 D=$(mkfix); git -C "$D" init -q
 fire "$D"
-expect_eq "LA-3 the same turn end in time writes no late line and prints no system message" "0||" \
-  "$STOP_RC|$(la_hands "$D")|$(la_said)"
+expect_eq "LA-3 the same turn end in time writes no late line" "0|" "$STOP_RC|$(la_hands "$D")"
+
+section "CHAT-LINES: the advice at a turn's end is gone from the chat and the next tick prints it once; no act orders the person told what runs, no alert asks for the approval of an unwritten step, and a long run's turn ends in time (AC-20.1)"
+# fails-when: a turn end prints its advice again (CL-1, CL-2), or the session's next tick does not say it, says it twice, or a
+# watcher's pass takes it first (CL-1a, CL-2a); the busy machine's act orders the person told what runs (CL-3); the alert that
+# nothing is asked is raised with the step's document unwritten, or never (CL-4), or over a settled step (CL-4a to CL-4d),
+# or names another act than the put's answer asks (CL-4e to CL-4g), or an answer or the digest holds a moved one (CL-4h to 4j); a turn end on a long run prints, or ends before its
+# stop event (CL-5).
+cl_said() { printf '%s\n' "$RN_OUT" "$(cat "$D/tick.err")" | /usr/bin/grep -c -e "$1" || true; }
+cl_plan=.bionic/docs/plans/wave-01.plan.md
+D=$(mkfix); unbound_marker "$D" "$SID" empty; fire "$D"; rn_tick
+expect_eq "CL-1 an unbound session's turn end is silent, and the tick says it" "0|||1" "$STOP_RC|$STOP_OUT|$STOP_ERR|$(cl_said 'session unbound')"
+D=$(mkfix); cl_l="$(run_log "$D/$cl_plan")"; printf 'run/v1|ev=step|n=9|state=delivered|at=2026-10-04T01:00:00Z\n' >> "$cl_l"; seal_fixture "$D/$cl_plan" "$cl_l"; fire "$D"; rn_tick
+expect_eq "CL-1a a closed plan's turn end is silent, and the tick says it" "0|||1" "$STOP_RC|$STOP_OUT|$STOP_ERR|$(cl_said 'bound plan closed')"
+rn_world; ( exit 0 ) & CL_DEAD=$!; wait "$CL_DEAD" 2>/dev/null
+printf 'state=watching\npid=%s\nstart=Thu Jan  1 00:00:00 2026\n' "$CL_DEAD" > "$D/.bionic/tmp/watch-$SID.state"; fire "$D"; rn_tick
+cl_1="$(cl_said "^poker: NOTE .*watcher (pid $CL_DEAD) died")"; rn_tick
+expect_eq "CL-2 a dead watcher: the turn end is silent, the next tick says it, the one after does not" "0|||1|0" \
+  "$STOP_RC|$STOP_OUT|$STOP_ERR|$cl_1|$(cl_said ' died without a word')"
+for cl_at in main "no branch"; do
+  D=$(s8f_fixture lib/); [ "$cl_at" = main ] || git -C "$D" checkout -q --detach
+  fire "$D"; rn_tick --watch; rn_tick; cl_1="$(cl_said "^poker: NOTE landing check of s8f-writer: .*$cl_at")"; rn_tick
+  expect_eq "CL-2a a tree with no declared base, the checkout on $cl_at: the turn end is silent, the next tick says it, the one after does not" "0|||1|0" \
+    "$STOP_RC|$STOP_OUT|$STOP_ERR|$cl_1|$(cl_said 'landing check of')"
+done
+cl_busy() { bash -c '. "$1/poker/tick.sh"; bionic_need() { :; }; clean() { printf %s "$1"; }; follow_hold() { return 1; }
+  follow_ensure() { FOLLOW_KIND=whole FOLLOW_WAITS=0123456789 FOLLOW_BUSY="a render"; return 1; }; tick_owe() { printf "%s|" "$@"; }
+  SCHED_PLAN="$1/stop.sh"; tick_follow' _ "$BIONIC_HOOKS_DIR"; }
+expect_eq "CL-3 a busy machine's act says what waits, and orders nobody told" \
+  "BUSY|01234567|the whole run waits for a quiet machine|BUSY 01234567 — the whole run waits for a quiet machine: a render|0123456789|" "$(cl_busy)"
+# A run at <step> with no open row and no ask. `pass` writes that step's document to pass its own check, `bare` one its
+# check refuses, `empty` a plan passing with no task, `-` no document. The put runs after the tick on the same plan, so
+# the two are held to one answer; `objected` puts it first, the stand-in model objecting. No put reaches a real model.
+CL_MODEL="$RN_HOME/model"; mkdir -p "$CL_MODEL"
+cat > "$CL_MODEL/claude" <<'STUB'
+#!/bin/sh
+cat >/dev/null; echo asked >> "$CL_ASKED"
+printf '{"type":"result","result":"{\\"ok\\": %s, \\"reason\\": \\"%s\\"}","total_cost_usd":0}\n' "${CL_OK:-true}" "${CL_REASON:-r}"
+STUB
+chmod +x "$CL_MODEL/claude"
+cl_put() {  # <step> <ok> -> CL_OUT, what the put of $D's run answers, `+model` when it asked one
+  local v="step$1"; [ "$1" != 3 ] || v=plan
+  rm -f "$D/asked"
+  CL_OUT="$(cd "$D" && env HOME="$RN_HOME" PATH="$CL_MODEL:$D/stub:$PATH" CL_ASKED="$D/asked" CL_OK="$2" CLAUDE_CODE_SESSION_ID="$SID" bash "$RN_POKER" put "$v" 2>&1)"
+  CL_RAW="$CL_OUT"
+  case $'\n'"$CL_OUT" in *$'\n''question: '*) CL_OUT=asked ;; *'REFUSED — '*'fails a check'*) CL_OUT=refused ;; *'settled, so nothing was asked'*) CL_OUT=settled ;; esac
+  [ ! -s "$D/asked" ] || CL_OUT="$CL_OUT+model"
+}
+cl_at_step() {  # <step> <pass|bare|-> [approved|edited|objected] [<header lines>] [<goal>] -> the alerts raised, and the put's answer
+  D=$(mkfix); [ "$1" != 2 ] || { git -C "$D" init -q && git -C "$D" commit -q --allow-empty -m f; }; mkdir -p "$D/.bionic/docs/plans/e" "$D/.bionic/docs/specs/e"; local p="$D/.bionic/docs/plans/e/w.plan.md" doc l n
+  printf -- '---\ncanonical_sdlc_version: 14\n%b---\n\n%b## SDLC State\n\ncurrent: %s\n' \
+    "${4-architecture: exempt\narchitecture-reason: one small change\nfix-forecast: 0\n}" "${5-## Goal\n\nThe run does one thing.\n\n}" "$1" > "$p"
+  doc="$p"
+  case "$1:$2" in
+    1:*) [ "$2" = - ] || doc="$D/.bionic/docs/specs/e/w.requirements.md" ;;
+    2:*) [ "$2" = - ] || doc="$D/.bionic/docs/specs/e/w.spec.md" ;;
+    3:-) ;;
+    3:*) [ "$2" = bare ] || plan_fixture_criteria >> "$p"
+      printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files |\n|---|---|---|---|---|---|---|---|\n' >> "$p"
+      [ "$2" = empty ] || printf '| T1 | 4 | build | a row | — | 15 | REQ-1 | a.sh |\n\n## T1 — a row\n\n%s\n' "$PLAN_FIXTURE_REUSE" >> "$p" ;;
+  esac
+  case "$1:$2" in 1:pass) plan_fixture_requirements "$doc" ;; 2:pass) plan_fixture_spec "$doc" ;; [12]:bare) printf '# d\n' > "$doc" ;; esac
+  sp_at15 "$p"; l="$(run_log "$p")"
+  [ -z "${3:-}" ] || [ "$3" = objected ] || printf 'run/v1|ev=approval|key=step%s|by=fixture|said=approved|%s=%s|at=2026-10-04T00:30:00Z\n' \
+    "$1" "$([ "$doc" = "$p" ] && echo sum || echo doc)" "$(cksum < "$doc")" >> "$l"
+  [ "${3:-}" != edited ] || printf '\nA line written after the approval.\n' >> "$doc"
+  seal_fixture "$p" "$l"; bound_marker "$D" "$SID" "$p"; roster_header > "$D/.bionic/tmp/roster-$SID.state"
+  [ "${3:-}" != objected ] || cl_put "$1" false
+  rn_tick; n="$(cl_said '^poker: STUCK — ')"; cl_put "$1" true
+  printf '%s %s' "$n" "$CL_OUT"
+}
+cl_n1() { local r; r="$(cl_at_step "$@")"; printf '%s' "${r%% *}"; }
+expect_eq "CL-4 the alert that nothing is asked waits for the step's document: the requirements, the design, the plan's tasks" "0 1|0 1|0 1" \
+  "$(cl_n1 1 -) $(cl_n1 1 pass)|$(cl_n1 2 -) $(cl_n1 2 pass)|$(cl_n1 3 -) $(cl_n1 3 pass)"
+cl_call='architecture: exempt\narchitecture-reason: one small change\n'
+cl_goal='## Goal\n\nThe run does one thing.\n\n'
+expect_eq "CL-4a at the first step the alert is raised unless the step is settled: no architecture call, no goal, whole, approved, changed since approval" \
+  "1 refused|1 refused|1 asked|0 settled|1 asked" \
+  "$(cl_at_step 0 - '' '' "$cl_goal")|$(cl_at_step 0 - '' "$cl_call" '')|$(cl_at_step 0 -)|$(cl_at_step 0 - approved)|$(cl_at_step 0 - edited)"
+expect_eq "CL-4b the same at the requirements: refused, whole, approved, changed since approval" \
+  "1 refused|1 asked|0 settled|1 asked" \
+  "$(cl_at_step 1 bare)|$(cl_at_step 1 pass)|$(cl_at_step 1 pass approved)|$(cl_at_step 1 pass edited)"
+expect_eq "CL-4c at the design: refused, whole and never checked, approved, changed since approval, objected to" \
+  "1 refused|1 asked+model|0 settled|1 asked+model|1 refused" \
+  "$(cl_at_step 2 bare)|$(cl_at_step 2 pass)|$(cl_at_step 2 pass approved)|$(cl_at_step 2 pass edited)|$(cl_at_step 2 pass objected)"
+expect_eq "CL-4d at the plan: refused, whole, approved, and no task yet, which the put takes and the alert waits out" \
+  "1 refused|1 asked|0 settled|0 asked" \
+  "$(cl_at_step 3 bare)|$(cl_at_step 3 pass)|$(cl_at_step 3 pass approved)|$(cl_at_step 3 empty)"
+cl_named() {  # <cl_at_step's arguments> -> CL_ACT, the alert's act; CL_FAULTS, the put's
+  cl_at_step "$@" >/dev/null
+  CL_ACT="$(printf '%s\n' "$RN_OUT" | sed -n 's/^poker: STUCK — .*of the person: //p')"
+  CL_FAULTS="$(printf '%s\n' "$CL_RAW" | sed -n 's/^  //p')"
+}
+cl_fix() { printf "clear the step's fault: %s" "${CL_FAULTS%%$'\n'*}"; }
+cl_acts=""
+for cl_s in '0 -' '1 pass' '2 pass' '3 pass'; do cl_named $cl_s; cl_acts="$cl_acts$CL_ACT|"; done
+cl_p="put the step's facts to the person|"
+expect_eq "CL-4e a document the put takes: the alert names the put at each step" "$cl_p$cl_p$cl_p$cl_p" "$cl_acts"
+for cl_s in 0 1 2 3; do
+  if [ "$cl_s" = 0 ]; then cl_named 0 - '' '' "$cl_goal"; else cl_named "$cl_s" bare; fi
+  expect_nonempty "CL-4f step $cl_s: the put prints a fault" "$CL_FAULTS"
+  expect_eq "CL-4f …which the alert names to clear, and no put" "$(cl_fix)" "$CL_ACT"
+  [ "$cl_s" != 0 ] || expect_contains "CL-4f …the first alone, where the put prints two" $'\n' "$CL_FAULTS"
+done
+# A model's reason is unbounded; its fault names the act last.
+cl_long="$(printf 'it already does this job, %.0s' {1..20})"; cl_long="${cl_long%, }"
+CL_REASON="$cl_long" cl_named 2 pass objected
+expect_contains "CL-4g a long objection: the alert names it whole, to the act after the reason" "$cl_long). Change the design, or keep it:" "$CL_ACT"
+# `a` is step 1's first fault, raised by cl_at_step's tick; `b` another, `p` a document the put takes; `!` answers.
+cl_walk() {  # <ops> -> the alert of each tick: a, b or p by its act, `held` answered, `=` unchanged
+  local o f="$D/.bionic/docs/specs/e/w.requirements.md" out=""
+  for o in $1; do
+    if [ "$o" = '!' ]; then (cd "$D" && HOME="$RN_HOME" CLAUDE_CODE_SESSION_ID="$SID" bash "$RN_POKER" answer STUCK approval:plan --why seen >/dev/null 2>&1); continue; fi
+    plan_fixture_requirements "$f"; [ "$o" != a ] || echo '# d' > "$f"; [ "$o" != b ] || sed -i.bak '/^provenance/d' "$f"
+    rn_tick; out="$out $(printf '%s\n' "$RN_OUT" | sed -n -e 's/^poker: STUCK .*to the person$/p/p' -e 's/^poker: STUCK .* Goal section$/a/p' \
+      -e 's/^poker: STUCK .*fault: REQ-1: .*/b/p' -e 's/^poker: ANSWERED .*/held/p' -e 's/^poker: unchanged .*/=/p' | tr -d '\n')"
+  done
+  printf '%s' "${out# }"
+}
+cl_at_step 1 bare >/dev/null
+expect_eq "CL-4h an answer covers one act: a later fault and the put are raised" "held b held p held =" "$(cl_walk '! a b ! b p ! p a')"
+cl_at_step 1 bare >/dev/null
+expect_eq "CL-4i a moved act is printed once; nothing moved is unchanged" "= b = p =" "$(cl_walk 'a b b p p')"
+expect_eq "CL-4j a wake is keyed on the step and the act" "step1:put the step's facts to the person" \
+  "$(awk -F'\t' '$1 == "STUCK" { print $4 }' "$D/.bionic/tmp/watch-$SID.owed")"
+. "$(dirname "$0")/lib/fixture-run.sh"
+D=$(s8_project); CL_P="$(fixture_run "$D" 40 3600 7)"; bound_marker "$D" "$SID" "$CL_P"; CL_L="$(run_log "$CL_P")"; cl_n="$(awk 'END { print NR }' "$CL_L")"
+fire "$D"
+expect_eq "CL-5 a turn end on a run of $cl_n lines: exit 0, no line, its stop event written and no late one" "0|||1|0" \
+  "$STOP_RC|$STOP_OUT|$STOP_ERR|$(tail -n +$((cl_n + 1)) "$CL_L" | /usr/bin/grep -c '|ev=stop|')|$(tail -n +$((cl_n + 1)) "$CL_L" | /usr/bin/grep -c 'what=turn-end-unjudged')"
 
 finish

@@ -1,7 +1,7 @@
 #!/bin/bash
 # hooks/execution-recorder.sh — records what actually ran. One script, three registrations:
 #   PostToolUse|Bash  — a commit no wall admitted is named in the run's log, and a call that ran closes its asker's
-#                       questions (lib/acts.sh).
+#                       questions and records what it asked (lib/acts.sh).
 #   PostToolUse|Agent — ARM 2, the roster: a spawned dispatch's `intended` row is appended again as `confirmed`.
 #   SubagentStart     — ARM 3, the identification: the agent's transcript-form id is joined onto its row as
 #                       `identified`, and the dispatch terms and a reader's checks are pushed to it.
@@ -106,9 +106,10 @@ bionic_context 2>/dev/null || exit 0
 if [ -z "$IS_START" ] && [ "$TOOL_NAME" = "Bash" ]; then
   _re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'; _a="$BIONIC_ROOT/.bionic/tmp/admit-$BIONIC_SID.state"
   [[ $BIONIC_INPUT =~ $_re ]] && _id="${BASH_REMATCH[1]}" && [ ! -L "$BIONIC_ROOT/.bionic" ] && [ ! -L "${_a%/*}" ] || exit 0
+  [ -z "$REC_ASKED" ] || acts_ran >/dev/null 2>&1
   if [ -n "$REC_ASKED" ] && OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open; then
     _by="$(_jq '.agent_id')"
-    OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_record_past "${_by:+agent $_by}" "" ran >/dev/null 2>&1 || :
+    OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_record_past "${_by:+agent $_by}" "$_id" ran >/dev/null 2>&1 || :
   fi
   case "$BIONIC_INPUT" in *commit*) : ;; *) exit 0 ;; esac
   if [ -f "$_a" ]; then while IFS= read -r _l; do [ "$_l" != "$_id" ] || exit 0; done < "$_a"; fi
@@ -584,9 +585,9 @@ if [ -n "$IS_START" ]; then
     case "$_si_plan" in 'bound-open '*) _si_plan="${_si_plan#bound-open }" ;; *) return 0 ;; esac
     bionic_need reader.sh reader_instruct_lines && _si_l=$(reader_instruct_lines "$_si_plan" 2>/dev/null) || return 0
     [ -n "$_si_l" ] || return 0
-    START_IN="Standing instructions the person gave in this run, in their words; each binds you until they lift it:
+    START_IN="Standing instructions of this run; each binds you until it is lifted:
 $_si_l"
-    START_IN_Q="Standing instructions the person gave in this run bind you, and they are over this push's size: read them before anything else with bash ${BIONIC_LIB%/lib}/reader.sh $_si_plan instructions"
+    START_IN_Q="Standing instructions of this run bind you, and they are over this push's size: read them before anything else with bash ${BIONIC_LIB%/lib}/reader.sh $_si_plan instructions"
   }
   deliver_terms() {
     local _dt_f="$START_CONTEXT_DIR/survival.md" _dt_line _dt_t

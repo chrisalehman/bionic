@@ -6,7 +6,8 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/landing-line.prelude.sh"
-. "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/landed-cost.sh"
 
 KD="$WORLD_ROOT/kinds"; ORK="$REPO/payload/scripts/one-reader-check.sh"
 kd_tree() {  # <name> <sed program for lib/log.sh> <hook line>... -> the judged tree's path
@@ -61,7 +62,7 @@ ba_world() {
 ll_gate_own() { export BIONIC_GATE_DIR="$WORLD_ROOT/gate-$1"; }
 qa_says() { printf '%s' "$QA_OUT" | grep -qF -- "${1:-Fix: }" && echo yes; }   # [<text>] -> yes when printed
 qa_verb() {  # <cwd> <verb> <arg>... -> QA_OUT, both streams, and QA_RC: the verb run on the main thread of the world's session
-  QA_OUT="$( cd "$1" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "${@:2}" 2>&1 )"; QA_RC=$?
+  QA_OUT="$( cd "$1" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" "${@:2}" 2>&1 )"; QA_RC=$?
 }
 qa_last() { ll_ev "$1" "$2" | grep -F "|row=$3|" | tail -1; }   # <root> <event> <row> -> its latest such line
 qa_fields() { local l="$1" f o=""; shift; for f in "$@"; do o="$o|$(ll_field "$l" "$f")"; done; printf '%s' "${o#|}"; }
@@ -387,7 +388,7 @@ nd_world() {  # -> a world whose approved plan holds T3, a library row naming no
   local r p
   r="$(ll_world)" || return 1; p="$(ll_plan "$r")"
   printf '| T3 | 4 | build | A library file. It names no suite. · complexity: standard | — | 10 | REQ-1 | lib/x.sh, record/wave-x/T3.md | — |\n' >> "$p" \
-    && seal_fixture "$p" "$(ll_log "$r")" && printf '%s' "$r"
+    && plan_fixture_reuse "$p" T3 && seal_fixture "$p" "$(ll_log "$r")" && landed_cost 0.1 "$r" && printf '%s' "$r"
 }
 RND="$(nd_world)"; PND="$(ll_plan "$RND")"
 expect_nonempty "(nd0) the world holds the unstarted row T3" "$RND"

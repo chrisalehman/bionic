@@ -26,6 +26,7 @@ if [ -z "${WORLD_ROOT:-}" ]; then
 fi
 declare -F world_get >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/worlds.sh" || return 1
 declare -F run_log >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/run-log.sh" || return 1
+declare -F plan_fixture_reuse >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/plan-fixture.sh" || return 1
 if ! type -t bound_marker >/dev/null 2>&1; then
   # shellcheck source=/dev/null
   . "${BIONIC_SCRIPTS_DIR}/tests/lib/bound-marker.sh" || return 1
@@ -44,6 +45,23 @@ DOOR_PLAN_REL=".bionic/docs/plans/epic-x/wave-x.plan.md"
 DOOR_SPAWN="${BIONIC_SCRIPTS_DIR}/payload/scripts/spawn-worktree.sh"
 DOOR_POKER="${BIONIC_SCRIPTS_DIR}/hooks/session-poker.sh"
 export DOOR_SEEN
+# The silent claude again, from outside the tree: door_run and a rehearsal's gh PATH drop every folder of the tree, and the
+# client found behind it is the real one. A stand-in is made in the world or a temporary folder, so the copy goes on PATH
+# before the first claude that lies in neither nor in the tree: a caller's own still answers first.
+_door_silent() {  # -> PATH set
+  local n="$WORLD_ROOT/no-model" d out="" put="" w t r IFS=:
+  mkdir -p "$n" && cp "${BIONIC_SCRIPTS_DIR}/tests/lib/stub-bin/claude" "$n/claude" && w="$(cd "$WORLD_ROOT" && pwd -P)" \
+    && t="$(cd "${TMPDIR:-/tmp}" && pwd -P)" && r="$(cd "$BIONIC_SCRIPTS_DIR" && pwd -P)" || return 1
+  for d in $PATH; do
+    if [ -z "$put" ] && [ -f "$d/claude" ] && [ -x "$d/claude" ]; then
+      case "$(cd "$d" && pwd -P)/" in "$w"/*|"$t"/*|"$r"/*) ;; *) put=1; out="$out:$n" ;; esac
+    fi
+    out="$out:$d"
+  done
+  [ -n "$put" ] || out="$out:$n"
+  export PATH="${out#:}"
+}
+_door_silent || { echo "door.sh: no stand-in for claude at $WORLD_ROOT/no-model" >&2; return 1 2>/dev/null || exit 1; }
 
 # A fixture path is a directory under WORLD_ROOT: a command run from anywhere else would act on a real checkout.
 _door_inside() {  # <path> -> 0 when it lies under WORLD_ROOT
@@ -133,6 +151,7 @@ canonical_sdlc_version: 15
 |---|---|---|---|---|---|
 | REQ-1 | fixture run | AC-1.1 | hermetic | \`tests/run.sh\` | the whole run is red |$le
 PLAN
+  plan_fixture_reuse "$1" || return 1
   printf 'run/v1|ev=%s|at=2026-10-04T00:0%s:00Z\n' 'step|n=1' 1 'step|n=2' 2 'step|n=3' 3 'step|n=4' 4 \
     'approval|key=step3|by=fixture|said=approved' 5 'dispatch|row=T1|name=dw-T1' 6 'dispatch|row=T2|name=dw-T2' 7 \
     > "$(run_log "$1")"

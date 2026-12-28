@@ -116,7 +116,8 @@ _owed_last() {
 }
 
 # _OWED_OPENED: the store and key of the ask OWED_PROMPT and OWED_ANSWERS hold; any act on an ask empties it.
-_OWED_OPENED=""
+# _OWED_NEW: `<store> <key>|` of each round this process opened.
+_OWED_OPENED="" _OWED_NEW=""
 # _owed_act <store> <ISO-UTC or -> <key> <round> <field>... -> one ask event appended; rc 1, nothing written, else.
 _owed_act() {
   local f="$1" at="$2" key="$3" r="$4"
@@ -149,13 +150,32 @@ owed_reply_line() {
   OWED_A="${1:-}" awk "$_OWED_REPLY_AWK"'BEGIN { s = reply_line(ENVIRON["OWED_A"]); if (s == "") exit 1; print s }'
 }
 
+# owed_numbers [<plan> <root>] -> `<n> TAB <key>` per number a decision, an ask's prompt or the design (key `design`) holds; 1 unread.
+owed_numbers() {
+  local doc=""
+  _owed_store_for "${1:-}" "${2:-}" && [ ! -L "$_OWED_F" ] && bionic_need reader.sh reader_kinds || return 1
+  reader_kinds "$_OWED_F" ask,decision "$_READER_KEY_AWK"'
+    { p = line_kv("prompt"); k = line_kv("d"); k = k != "" ? "decide:" k : ask_key(line_kv("key"))
+      if (k ~ /^decide:D[0-9]+$/) print substr(k, 9) "\t" k
+      else if (p ~ /^D[0-9]+ / && index(p, " · ") == index(p, " ")) print substr(p, 2) + 0 "\t" k }' || return 1
+  [ -z "$_OWED_P" ] || ! bionic_need plan.sh plan_step_document || doc="$(plan_step_document "$_OWED_P" 2)"
+  [ -z "$doc" ] || awk '{ while (match($0, /(\(|\*\*)D[0-9]+(;| )/)) { s = substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH); gsub(/[^0-9]/, "", s); print s "\tdesign" } }' "$doc"
+}
+# decision_next [<plan> <root>] -> D<n>, one past the highest, so the numbers run in order.
+decision_next() {
+  local l
+  l="$(owed_numbers "$@")" || return 1
+  awk '$1 + 0 > m { m = $1 + 0 } END { print "D" m + 1 }' <<< "$l"
+}
+
 # owed_open [--answers <a>[;<b>…]|-] [--proposes] <key> <title> <question> [<plan sum>] -> rc 0; OWED_ANSWERS,
 # OWED_PROMPT the open round's.
 # An open key is left, so a card drawn twice is one ask; at another `plan_sum=` it closes as the new round opens. An
 # answer another open ask holds is stated `D3: 1`, else by the whole key.
+# An approval of a step, the plan's change or the release opens on `decision_next`'s number, kept while it is open.
 # --proposes: the prompt offers yes for the first answer; never for the release, a standing approval or a waiver.
 owed_open() {
-  local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=-
+  local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=- num=""
   OWED_ANSWERS=""; OWED_PROMPT=""; _OWED_OPENED=""
   if [ "${1:-}" = --answers ]; then given=1; ans="${2:-}"; shift 2 || return 1; fi
   if [ "${1:-}" = --proposes ]; then yes=yes; shift; fi
@@ -163,12 +183,15 @@ owed_open() {
   _owed_key_ok "$key" || return 1
   key="$(owed_key "$key")"
   case "$key" in approve:release|approve:standing.*|waive:*) yes="" ;; esac
+  case "$key" in approve:step[0-3]|approve:amend|approve:release) num=next ;; esac
   case "$yes:$ans" in yes:|yes:-) yes="" ;; yes:*'<n>'*) case ";$ans;" in *';1;'*) ;; *) yes="yes;1" ;; esac ;; esac
   title="$(_owed_clean "${2:-}")"
   reply="$(_owed_clean "${3:-}")"
   _owed_at || return 1; f="$_OWED_F"
   _owed_dir_ok "$f" || return 1
   _owed_covered "$key" && return 0
+  # An approval's opener asks nothing answered no.
+  case "$1" in approve:D*) ! owed_refused "$_OWED_P" | /usr/bin/grep -x "${1#*:}" >/dev/null || return 0 ;; esac
   out="$(_owed_lines)" || return 1
   # US-separated: the key's last round, its answers, prompt and sum, this ask's answers cleaned, their sentence
   out="$(printf '%s\n' "$out" | OWED_K="$key" OWED_A="$ans" OWED_Y="$yes" OWED_S="${ans//[!<]/}" OWED_N="${key#*:}" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK$_OWED_REPLY_AWK"'
@@ -185,23 +208,27 @@ owed_open() {
           o = o (o != "" ? ";" : "") a } }
       $0 = S; printf "%s\037%s\037%s\037%s\037%s\037%s\n", L, A, P, line_kv("plan_sum"), o, reply_line(o) }')" || return 1
   IFS=$'\037' read -r st pa pp ps na nr <<< "$out"
+  case "$num:$pp" in next:D[1-9]*' · '*) num="${pp%% *}" ;; esac
   case "$st" in
     open*)
-      if [ -z "${4:-}" ] || [ "$ps" = "$4" ]; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; _OWED_OPENED="$f $key"; return 0; fi
+      if [ "$num" != next ] && { [ -z "${4:-}" ] || [ "$ps" = "$4" ]; }; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; _OWED_OPENED="$f $key"; return 0; fi
       sup="$(_owed_round "$st")"; r=$((sup + 1)); at="$(owed_now)" ;;
     *) r=$(( ${st:+$(_owed_round "$st")} + 1 )) ;;
   esac
   [ -z "$given" ] || { [ -n "$na" ] || return 1; OWED_ANSWERS="$na"; [ -z "$nr" ] || reply="${reply:+$reply }$nr"; }
+  [ "$num" != next ] || num="$(decision_next "$_OWED_P" "$_OWED_R")" || return 1
+  reply="${num:+$num · }$reply"
   OWED_PROMPT="$reply"
   set -- "$f" "$at" "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"} ${given:+"answers=$OWED_ANSWERS"}
+  _OWED_NEW="$_OWED_NEW$f $key|"
   [ -n "$sup" ] || { _owed_act "$@" && _OWED_OPENED="$f $key"; return; }
   bionic_need log.sh log_append && out="$(_log_put() { printf '%s\n' "$2" >&3; }
     { _owed_act "$1" "$2" "$3" "$sup" "reply=drawn again" && _owed_act "$@"; } 3>&1)" && _log_put "$f" "$out"
 }
 
-# owed_said <key> -> the open round's question and reply, or the work a waiver waits on; rc 1 if none. The ask
-# `owed_open` just left is said unread, spelt as the log keeps it.
-owed_said() {
+# owed_question <key> [<plan> <root>] -> the open round's question and reply whole, or the work a waiver waits on; rc 1 if
+# none. The ask `owed_open` just left is said unread, spelt as the log keeps it.
+owed_question() {
   local key l row q a r
   _owed_key_ok "${1:-}" || return 1
   key="$(owed_key "${1:-}")"
@@ -220,6 +247,19 @@ owed_said() {
   fi
   case "$key" in waive:*) if r="$(owed_review_said "${key#waive:}" "${2:-}" "${3:-}")"; then printf 'Not asked of the person (%s): %s\n' "$key" "$r"; return 0; fi ;; esac
   printf 'Asked the person (%s): %s\n' "$key" "$q"
+}
+
+# owed_said <key> [<plan> <root>] -> owed_question, but a round another process opened, asked already, is its key alone.
+owed_said() {
+  local s k
+  s="$(owed_question "$@")" || return 1
+  k="${s#Asked the person (}"; k="${k%%)*}"
+  _owed_store_for "${2:-}" "${3:-}"
+  case "$s|$_OWED_NEW" in
+    *"|$_OWED_F $k|"*) ;;
+    Asked*) s="Still open ($k): session-poker.sh decisions open shows it whole." ;;
+  esac
+  printf '%s\n' "$s"
 }
 
 # owed_answers_of <key> [<plan> <root>] -> the open round's answers, one a line; rc 1 none, rc 2 `-`.
@@ -421,7 +461,7 @@ owed_waiting() (
 owed_standing() {
   bionic_need reader.sh reader_kept_read || return 2
   reader_kept_read "$1" state '$1 == "rule" && line_kv("scope") != "" { u = line_kv("used"); gsub(",", " ", u)
-      print line_kv("key") "\t" line_kv("scope") "\t" line_kv("at") "\t" line_kv("said") "\t" u "\t" line_kv("covers") }'
+      print line_kv("key") "\t" line_kv("scope") "\t" line_kv("at") "\t" line_kv("said") "\t" u "\t" line_kv("covers") "\t" line_kv("by") }'
 }
 
 # _owed_covered <key> -> 0 when an early yes lists <key> with each row now waiting on it, at its sum.
@@ -429,8 +469,8 @@ _owed_covered() {
   local n g a w u c st k="${1#approve:}" now="" e
   case "$1" in approve:standing.*|approve:*[!A-Za-z0-9._-]*) return 1 ;; approve:?*) ;; *) return 1 ;; esac
   [ -f "$_OWED_P" ] && ! owed_never_covered "$1" >/dev/null && bionic_need log.sh log_append || return 1
-  while IFS=$'\037' read -r n g a w u c; do
-    case ",$c" in *",$k:"*) ;; *) continue ;; esac
+  while IFS=$'\037' read -r n g a w u c _; do
+    case "$g|,$c" in approval:*",$k:"*) ;; *) continue ;; esac
     [ -n "$now" ] || now="$(owed_waiting "$_OWED_P" | awk -F'\t' -v k="$k" '$1 == k { print $1 ":" $2 ":" $3 }')" || return 1
     [ -n "$now" ] || return 1
     for e in $now; do case ",$c," in *",$e,"*) ;; *) continue 2 ;; esac; done
@@ -446,7 +486,13 @@ owed_standing_asked() {
   owed_lines "$2" "$3" | awk -F'|' -v key="approve:standing.$1" "$_READER_AWK"'
     line_kv("key") == key { st = line_kv("state"); t = line_kv("title") }
     END { n = split(t, w, " "); if (st != "open") exit 1
-      if (w[1] == "lift" && n == 3) print "lifted=1"; else if (w[1] == "give" && n == 4) print "scope=" w[3] " covers=" w[4]; else exit 1 }'
+      if (w[1] == "lift" && n > 2) print "lifted=1"; else if (w[1] == "give" && n == 4) print "scope=" w[3] " covers=" w[4]; else exit 1 }'
+}
+
+# owed_permit <standing.n> <plan> -> `<scope> TAB <act> TAB <words>` of the permission standing under it; 1 none.
+owed_permit() {
+  case "${1#standing.}" in "$1"|''|0*|*[!0-9]*) return 1 ;; esac
+  owed_standing "$2" | awk -F'\t' -v k="$1" '$1 == k && $2 ~ /^act / { print $2 "\t" $6 "\t" $4; f = 1 } END { exit !f }'
 }
 
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.
@@ -567,8 +613,8 @@ _owed_settled() {
 
 # owed_findings_settled <plan> [<root>] -> `<record>#<n> TAB <its fix row|-> TAB <event>` per event settling a finding's
 # question; 2 unread. `task-add <row>`: a fix task not dropped; `moved to <fix|defer|fixed>`, one to fix still wanting its
-# task; `waived <criteria>`: all it refutes; `review waived, <question>`: its record's question, the waiver logged after
-# the record with no failing reading of that question since. A move to fix outlives either waiver.
+# task; `waived <criteria>`: all it refutes; `review waived, <question>`: its record's question (`proof_waived`). A move
+# to fix outlives either waiver. A fix landed green settles nothing while the newest reading holds the finding.
 owed_findings_settled() {
   local k="" c
   bionic_need units.sh units_born_findings && bionic_need proof.sh proof_refutes || return 2
@@ -577,28 +623,38 @@ owed_findings_settled() {
   _proof_derive owed_findings_settled "$k" _owed_findings_settled_made "$@"
 }
 _owed_findings_settled_made() {
-  local born cells="" refs="" stood="" nl=$'\n' q
-  _proof_findings_load "$1" "${2:-}" && born="$(units_born_findings "$1")" && proof_facts_at "$1" && _proof_fold_now || return 2
-  case "$READER_FOLD" in *waiver*) cells="$(_proof_ask "$1" reader_cells "$1")" || [ $? = 1 ] || return 2 ;; esac
-  case "$cells" in *$'\037waiver\037'*) refs="$(proof_refutes "$1")" || return 2 ;; esac
-  # A question's waiver, its fields in name order; a criterion's names none.
-  q="\\|ev=waiver\\|[^$nl]*\\|question="
-  [[ $READER_FOLD =~ $q ]] && { stood="$(proof_findings_standing "$1" "${2:-}")" || return 2; }
-  [ -n "$born$_PROOF_FINDINGS$refs$stood" ] || return 0
-  printf '%s\n\034\n' "$born" "$_PROOF_FINDINGS" "$cells" "$refs" "${stood:+$READER_FOLD}" "$stood" | awk "$(proof_bind_awk)"'
-    $0 == "\034" { part++; next }
-    !part { split($0, b, "\t"); if (b[3] != "" && b[2] != "dropped") print b[3] "\t" b[1] "\ttask-add " b[1]; next }
-    part == 1 { if ((m = proof_move_of($0)) != "") { id = proof_bound($0); to[id] = m; r = proof_move_row($0); print id "\t" (r == "" ? "-" : r) "\tmoved to " m }; next }
-    part == 2 { split($0, c, "\037"); if (c[3] == "waiver") W[c[1]] = 1; next }
-    part == 3 { if (!($1 in all)) ord[++n] = $1; all[$1] = all[$1] (all[$1] == "" ? "" : ", ") $2; if (!($2 in W)) left[$1] = 1; next }
-    part == 4 { q = proof_fkv($0, "question"); e = proof_fkv($0, "evidence")
-      if (q == "") next
-      if (proof_fkv($0, "ev") == "waiver") w[q] = NR
-      else if (proof_fkv($0, "ev") == "proof" && proof_fkv($0, "kind") == "review") {
-        of[e] = q; at[e] = NR; if (proof_fkv($0, "result") == "fail") delete w[q] }
-      next }
-    part == 5 && $0 != "" { r = $1; sub(/#[0-9]+$/, "", r); if (w[of[r]] > at[r] && to[$1] != "fix") print $1 "\t-\treview waived, " of[r] }
-    END { for (i = 1; i <= n; i++) if (!(ord[i] in left) && to[ord[i]] != "fix") print ord[i] "\t-\twaived " all[ord[i]] }'
+  local born crit revs fixed="" stood=""
+  _proof_findings_load "$1" "${2:-}" && born="$(units_born_findings "$1")" && crit="$(proof_findings_waived "$1" "${2:-}")" \
+    && revs="$(proof_waived "$1")" || return 2
+  case "$born$_PROOF_FINDINGS" in *$'\tlanded\t'*|*"|mto=fixed"*) fixed="$(proof_fixed "$1" "${2:-}")" || return 2 ;; esac
+  [ -z "$revs$fixed" ] || stood="$(proof_findings_standing "$1" "${2:-}")" || return 2
+  [ -n "$born$_PROOF_FINDINGS$crit$stood" ] || return 0
+  printf '%s\n\034\n' "$stood" "$fixed" "$born" "$_PROOF_FINDINGS" "$revs" "$crit" | awk "$(proof_bind_awk)"'
+    $0 == "\034" { if (++part == 5) for (i = 1; i <= n; i++) { r = id[i]; sub(/#[0-9]+$/, "", r)
+        if (of[r] != "" && to[id[i]] != "fix") print id[i] "\t-\treview waived, " of[r] }; next }
+    !part { if (NF) { id[++n] = $1; owes[$1] = $4 == "fix" }; next }
+    { split($0, b, "\t") }
+    part == 1 { failed[b[1], b[2]] = owes[b[1]]; next }
+    part == 2 { if (b[3] != "" && b[2] != "dropped" && !failed[b[3], b[1]]) print b[3] "\t" b[1] "\ttask-add " b[1]; next }
+    part == 3 { if ((m = proof_move_of($0)) == "") next
+      f = proof_bound($0); to[f] = m; r = proof_move_row($0); if (!failed[f, r]) print f "\t" (r == "" ? "-" : r) "\tmoved to " m; next }
+    part == 4 { of[b[2]] = b[1]; next }
+    NF { print b[1] "\t-\twaived " b[2] }'
+}
+
+owed_findings_said() {
+  local st by
+  bionic_need proof.sh _proof_index && st="$(proof_findings_standing "$1" "${2:-}")" || return 2
+  [ -n "$st" ] || return 0
+  _proof_index "$1" || return 2
+  _proof_index_find W || _proof_index_find V || { printf '%s\n' "$st"; return 0; }
+  by="$(owed_findings_settled "$1" "${2:-}")" || return 2
+  printf '%s\n\034\n%s\n' "$by" "$st" | awk -F'\t' '
+    $0 == "\034" { said = 1; next }
+    !said { if ($2 != "-") row[$1]; last[$1] = $3; next }
+    { split($0, f, " ") }
+    !(f[1] in row) && last[f[1]] ~ /^(review )?waived/ { sub(/ fix "/, " waived \"") }
+    1'
 }
 
 owed_budget_row() {  # <key> [<plan> <root>] -> its open round's row
@@ -619,15 +675,24 @@ owed_settle() {
 
 # A put opens a round and the next ruling of its number closes it; a ruling with no put open is a round of its own.
 # A decision is open while its last put has no ruling after it, withdrawn when its last ruling is. Over `D<n> TAB
-# <verb>` per entry, in order -> `D<n> TAB <rounds> TAB <ruled|withdrawn|open>` per decision, by first entry.
+# <verb>` per entry, in order -> `D<n> TAB <rounds> TAB <ruled|withdrawn|open>` per decision, by first entry; then the
+# rows its newest put holds, a put's ninth field, past those `decisions_list` prints.
 OWED_ROUNDS_AWK='
   { d = $1; if (!(d in r)) { o[++n] = d; r[d] = 0 } }
-  $2 == "put" { r[d]++; st[d] = "open"; next }
+  $2 == "put" { r[d]++; st[d] = "open"; h[d] = $9; next }
   { if (st[d] != "open") r[d]++; st[d] = ($2 == "withdrawn") ? "withdrawn" : "ruled" }
-  END { for (i = 1; i <= n; i++) printf "%s\t%d\t%s\n", o[i], r[o[i]], st[o[i]] }'
+  END { for (i = 1; i <= n; i++) printf "%s\t%d\t%s%s\n", o[i], r[o[i]], st[o[i]], (h[o[i]] == "" ? "" : "\t" h[o[i]]) }'
 owed_decisions() {  # <plan> -> its run's decisions' rounds, by whose answer each still waits
   bionic_need reader.sh reader_filter && reader_filter "$1" decision lists '$1 == "decision" { print line_kv("d") "\t" line_kv("verb") }' 2>/dev/null \
     | awk -F'\t' "$OWED_ROUNDS_AWK" | owed_unanswered "$1"
+}
+# Closed by the person with no approval, by a no or by rejecting the question: none is owed or asked, and the put's rows
+# stay held.
+_OWED_REFUSED=" no withdrawn "
+owed_refused() {  # <plan> [words] -> D<n> each, with `words` a tab, what was said, a tab, the way on
+  bionic_need reader.sh reader_filter && reader_filter "$1" decision lists -v R="$_OWED_REFUSED" -v W="${2:-}" '$1 == "decision" { v = line_kv("verb"); if (v == "ruled") v = line_kv("said")
+      n[line_kv("d")] = (line_kv("by") != "orchestrator" && index(R, " " v " ")) ? v : "" }
+      END { for (d in n) if (n[d] != "") print d (W == "" ? "" : n[d] == "no" ? "\tanswered no\tdrop the row, or put " d " again with new evidence" : "\trejected as framed\tput " d " again in new words") }' 2>/dev/null </dev/null
 }
 # owed_unanswered <plan> -> stdin's rounds, a decision reading open while an open row waits on its approval and none
 # stands: the approval is the person's, so a ruling that did not write it, the orchestrator's own, leaves theirs owed.
@@ -638,7 +703,30 @@ owed_unanswered() {
       case "$d" in D[1-9]*) proof_approved "$1" "$d" || w="$w$d " ;; esac
     done
   fi
+  [ "$w" = " " ] || for d in $(owed_refused "$1"); do w="${w/ $d / }"; done
+  [ "$w" != " " ] || { while IFS= read -r d; do printf '%s\n' "$d"; done; return 0; }
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
+}
+
+# owed_held_by <plan> [all] -> `<row> TAB D<n>` per row an open or refused decision's newest put holds, or any one's; 2 unread. Kept
+# by the scheduler's memo, which asks at each pass.
+owed_held_by() {
+  bionic_need units.sh _units_once && bionic_need proof.sh proof_facts_at || return 2
+  _units_once "held${2:-}" "$1" "" _owed_held_by_made "$@"
+}
+_owed_held_by_made() {
+  local r d st h no IFS=$' \t\n'
+  proof_facts_at "$1" || return 2
+  [ -n "$_PROOF_FACTS_FILE" ] || case "$_PROOF_FACTS_TEXT" in *'|holds='*) ;; *) return 0 ;; esac
+  r="$(_proof_facts_awk -F'|' -v R="$_OWED_REFUSED" "$_LINE_FIELDS_AWK"'!index($0, "|ev=decision|") { next }
+    index(R, " " line_kv("said") " ") || index(R, " " line_kv("verb") " ") { said = 1 }
+    { $0 = line_kv("d") "|" line_kv("verb") "|||||||" line_kv("holds") }'"$OWED_ROUNDS_AWK"' END { if (said) print "no" }')" || return 2
+  case "$r" in *$'\t'*$'\t'*$'\t'*) ;; *) return 0 ;; esac
+  # A log with no refusal starts no program for one.
+  no=""; case "$r" in *$'\n'no) r="${r%$'\n'no}"; no=$'\n'"$(owed_refused "$1")"$'\n' ;; esac
+  printf '%s\n' "$r" | owed_unanswered "$1" | while IFS=$'\t' read -r d _ st h; do
+    [ "$st" = open ] || [ -n "${2:-}" ] || case "$no" in *$'\n'"$d"$'\n'*) ;; *) continue ;; esac
+    for r in $h; do printf '%s\t%s\n' "$r" "$d"; done; done
 }
 
 # owed_decisions_read <plan> -> OWED_DECISIONS, `owed_decisions` of <plan>, and OWED_DECISIONS_OF, <plan>: the test of
@@ -652,8 +740,9 @@ owed_decisions_read() {
 # act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
 # to fix; rc 3 when no reading of it is registered or written. One written and not registered (`proof_unregistered`) is
 # `registering of <question>`, first; the caller asks whether its reader still runs. A question whose newest reading
-# passed, or whose fixes are waived, waits on a read, a criterion on the review whose finding refutes it. With the whole run off
-# nothing will prove a landed fix its own suite did not, so the person is asked.
+# passed, or whose fixes are waived, waits on a read, or on the ruling of the decision that holds the read's row, a
+# criterion on the review whose finding refutes it. With the whole run off nothing will prove a landed fix its own suite
+# did not, so the person is asked.
 owed_review_act() {
   local q="$1" plan="${2:-}" k v w
   [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
@@ -667,6 +756,8 @@ owed_review_act() {
     $1 == q { un = $2 == "none" ? "" : $2 "\t" $3 "\t" $4; next }
     $1 == "R" { R[$2] = 1; rec = $2; read = $3 != "fail" && ac !~ /^AC-/ }
     $1 == "S" { S[$2] = $3; if ($4 != "") by = $4 }
+    $1 == "H" { H[$2] = $3 }
+    $1 == "L" && $4 != "dropped" { held = H[$2] }
     $1 == "B" { if ($3 != "-") { if (S[$3] != "dropped") B[$2] = B[$2] " " $3 } else if ($4 ~ /^(waived|review waived)/) W[$2] = 1 }
     $1 != "F" { next }
     { r = $2; sub(/#[0-9]+$/, "", r); if (!(r in R)) next }
@@ -675,7 +766,7 @@ owed_review_act() {
     !($2 in B) { if ($2 in W) read = 1; else if (new == "") new = r; next }
     { n = split(B[$2], b, " "); for (i = 1; i <= n; i++) if (!seen[b[i]]++) {
         if (S[b[i]] == "landed") land = land (land == "" ? "" : ", ") b[i]; else open = open (open == "" ? "" : ", ") b[i] } }
-    END { if (un != "") print un; else if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read) print "read\t" rec "\t" by
+    END { if (un != "") print un; else if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read && held != "") print "held\t" held; else if (read) print "read\t" rec "\t" by
       else if (rec == "") print "unread" }')"
   case "$k" in
     new) if [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]; then
@@ -684,6 +775,7 @@ owed_review_act() {
     open) printf 'fix row %s\t\n' "$v" ;;
     land) bionic_need run.sh plan_regression && [ "$(plan_regression "$plan")" != no ] || return 1
       printf 'whole run over %s\t\n' "$v" ;;
+    held) printf 'ruling of %s\t\n' "$v" ;;
     read) printf 'confirming read of %s\t' "$q"
       if [ -z "$w" ]; then printf 'dispatch its confirming read: session-poker.sh brief <its review row>\n'
       else printf '%s (none written: dispatch it again)\n' "$(owed_reading_act confirming "$v" "$q" "$w")"; fi ;;
@@ -694,6 +786,8 @@ owed_review_act() {
 }
 # _owed_review_facts <plan> <question> <root> -> what owed_review_act weighs, each kind led by its letter
 _owed_review_facts() {
+  local h; h="$(owed_held_by "$1" 2>/dev/null)"
+  [ -z "$h" ] || { printf 'H\t%s\n' "${h//$'\n'/$'\nH\t'}"; units_live_rows "$1" --question "$2" 2>/dev/null | sed 's/^/L	/'; }
   proof_unregistered "$1" "$2"
   proof_lines "$1" 2>/dev/null | awk -v q="$2" "$(proof_awk)"'
     proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE "\t" PROOF_RESULT }'
@@ -735,9 +829,10 @@ owed_unsent() {
 owed_send() { _owed_push "${1:-}" ""; }
 
 # A held ask is resent at the `repeat_gap` of `notify-repeat:`; held OWED_HIGH_AFTER seconds it goes high,
-# OWED_URGENT_AFTER urgent.
+# OWED_URGENT_AFTER urgent. A round gets OWED_SENDS_MAX sends, its first among them.
 OWED_REPEAT_FIRST=1800
 OWED_REPEAT_MAX=14400
+OWED_SENDS_MAX=5
 OWED_HIGH_AFTER=3600
 OWED_URGENT_AFTER=7200
 
@@ -753,12 +848,19 @@ _owed_repeat() {  # -> _OWED_FIRST its first word, _OWED_MAX its largest
   _OWED_FIRST="${f:-$OWED_REPEAT_FIRST}"; _OWED_MAX="$OWED_REPEAT_MAX"; [ -z "$f" ] || _OWED_MAX="$m"
 }
 
-_owed_sends() {  # -> <key> TAB <round> TAB <sends>
-  { if [ -f "$_OWED_P" ]; then reader_events "$_OWED_P"; elif [ -f "$_OWED_F" ] && [ ! -L "$_OWED_F" ]; then cat "$_OWED_F"; fi; } \
-    | awk -F'|' "$_READER_AWK$_READER_ASK_AWK"'
-    ev() == "ask" && (v = line_kv("sent")) != "" { i = ask_round(); L[i] = v; if (v != "-" && !((i, v) in S)) { S[i, v] = 1; T[i] = T[i] " " v } }
-    END { for (i in T) { n = split(T[i], a, " "); c = 0; for (j = 1; j <= n; j++) if (a[j] <= L[i]) c++
-        split(i, p, SUBSEP); printf "%s\t%s\t%d\n", p[1], p[2], c } }'
+# sent_add() takes an ask event; sent_n(), on its round's line, counts the sends that went.
+_owed_events() { reader_kinds "$_OWED_F" ask '{ print }'; }
+_OWED_SENT_AWK="$_READER_ASK_AWK"'
+function sent_add(   i, v) { i = ask_round(); if ((v = line_kv("sent")) == "") return
+  L[i] = v; if (v != "-" && !((i, v) in S)) { S[i, v] = 1; T[i] = T[i] " " v } }
+function sent_n(   i, a, n, c) { i = ask_round(); for (n = split(T[i], a, " "); n > 0; n--) if (a[n] <= L[i]) c++; return c + 0 }
+'
+# owed_sends <plan> <root> -> <key> TAB <opened> TAB <sends> per open round
+owed_sends() {
+  _owed_store_for "$1" "$2" || return 0
+  { _owed_events; printf '\034\n'; _owed_lines; } | awk -F'|' "$_READER_AWK$_OWED_SENT_AWK"'
+    !rd { if ($0 == "\034") rd = 1; else sent_add(); next }
+    line_kv("state") == "open" { printf "%s\t%s\t%d\n", line_kv("key"), line_kv("at"), sent_n() }'
 }
 
 _owed_push() {  # <key prefix> [<asks>] -> owed_send's sends, with <asks> owed_resend's
@@ -774,20 +876,21 @@ _owed_push() {  # <key prefix> [<asks>] -> owed_send's sends, with <asks> owed_r
     asks="$(owed_unsent "$1" | awk '{ print $0 "\t-\t-\t-\tuser" }')"
     [ -n "$asks" ] || return 0
   fi
-  due="$({ printf '%s\n\034\n' "$asks"; [ -z "$now" ] || _owed_sends; printf '\035\n'; _owed_lines; } | OWED_NOW="$now" \
-    awk -F'|' "$_READER_AWK$_TIME_ISO_AWK"'
+  due="$({ printf '%s\n\034\n' "$asks"; [ -z "$now" ] || _owed_events; printf '\035\n'; _owed_lines; } | OWED_NOW="$now" \
+    awk -F'|' "$_READER_AWK$_TIME_ISO_AWK$_OWED_SENT_AWK"'
     function nz(v) { return v == "" ? "-" : v }
     BEGIN { OFS = "\t"; now = ENVIRON["OWED_NOW"] + 0; rs = ENVIRON["OWED_NOW"] != "" }
     !rd { if ($0 == "\034") rd = 1; else if (split($0, a, "\t") >= 5 && a[5] == "user") H[a[1]] = a[2]; next }
-    rd == 1 { if ($0 == "\035") rd = 2; else if (split($0, a, "\t") == 3) N[a[1], a[2]] = a[3]; next }
+    rd == 1 { if ($0 == "\035") rd = 2; else sent_add(); next }
     line_kv("state") != "open" { next }
     { k = line_kv("key"); se = line_kv("sent"); o = iso2epoch(line_kv("at")); if (o < 0) o = now; s = -1 }
     !(k in H) || (!rs && se != "-") { next }
     se != "-" && (H[k] == "" || H[k] == "-" || H[k] == "nothing") { next }
     se != "-" { s = iso2epoch(se) }
-    { print k, line_kv("round"), se, now - o, nz(H[k]), s, N[k, line_kv("round")] + 0, nz(line_kv("title")), nz(line_kv("prompt")) }')"
+    { print k, line_kv("round"), se, now - o, nz(H[k]), s, sent_n(), nz(line_kv("title")), nz(line_kv("prompt")) }')"
   while IFS=$'\t' read -r key r prev age holds s n title prompt; do
     [ -n "$key" ] || continue
+    [ "$n" -lt "$OWED_SENDS_MAX" ] || continue
     [ "$s" -lt 0 ] 2>/dev/null || [ "$now" -ge $(( s + $(repeat_gap "$_OWED_FIRST" "$_OWED_MAX" "$n") )) ] || continue
     # Asked at the send, as a list or a reading of the decisions made earlier may be stale. A kind its caller names
     # is sent: `delivered:` is news.
@@ -816,12 +919,24 @@ OWED_DUE
   return 0
 }
 
-# owed_unheard -> `notify: <OWED_UNHEARD>`, rc 0, when no channel is declared (silenced under BIONIC_NOTIFY=off);
-# rc 1 when one is. Every printer of a holding ask calls it.
+# owed_unheard [<asks> [<waits>]] -> `notify: <state> — <why>`, rc 0; rc 1 when the person can be reached. <asks> are
+# the sitrep's, a line's last field its sends; <waits> `no` leaves out a channel absent or off.
 OWED_UNHEARD='none — no channel is declared, so an ask reaches the person only in this chat'
 owed_unheard() {
-  declare -F notify_declared >/dev/null 2>&1 && notify_declared && return 1
-  local w="$OWED_UNHEARD"
-  [ "${BIONIC_NOTIFY:-}" != off ] || w="off — sends are silenced${w#*declared}"
-  printf 'notify: %s\n' "$w"
+  local w="$OWED_UNHEARD" s=absent c="" f="" l may=', so the person may be unreachable'
+  ! declare -F notify_state >/dev/null 2>&1 || s="$(notify_state)"
+  while IFS= read -r l; do
+    case "$l" in *$'\tuser\t'*) f="${l##*$'\t'}"; [ "${f:-0}" -lt "$OWED_SENDS_MAX" ] || c="$c, ${l%%$'\t'*}" ;; esac
+  done <<< "${1:-}"
+  [ -z "$c" ] || c="no answer after $OWED_SENDS_MAX sends of ${c#, }, and no more go out"
+  case "$s:${2:-}:$c" in absent:no:|off:no:) return 1 ;; esac
+  case "$s" in confirmed|unconfirmed) ! f="$(notify_failed)" || s=failed ;; esac
+  case "$s" in
+    failed) w="failing — the last send failed ($f)$may" ;;
+    confirmed) [ -n "$c" ] || return 1; w="unanswered — $c$may"; c="" ;;
+    off) w="off — sends are silenced${w#*declared}" ;;
+    failing) w="failing — $(notify_why)${w#*declared}" ;;
+    unconfirmed) w='unconfirmed — no test message to its address has been answered'"$may"'; /bionic:setup confirms the channel' ;;
+  esac
+  printf 'notify: %s\n' "$w${c:+ · $c}"
 }

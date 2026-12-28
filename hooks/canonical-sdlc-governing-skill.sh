@@ -162,6 +162,18 @@ if [ "$EVENT" != "PostToolUse" ] && [ "$BIONIC_ENGAGED" = 1 ]; then
   esac
 fi
 
+# The Write/Edit half of lib/acts.sh's `changes the screen`.
+if [ "$BIONIC_ENGAGED" = 1 ] && write_gate_settings "$BIONIC_ROOT" "$FILE_PATH"; then
+  bionic_need acts.sh acts_wall_write && bionic_need fold.sh bionic_fold || loader_fail_closed canonical-sdlc-governing-skill
+  if [ "$EVENT" = PostToolUse ]; then acts_past ran
+  else
+    bionic_fold "$EVENT" acts_wall_write acts_whole; GS_RC=$?
+    bionic_deadline_disarm
+    [ "$BIONIC_FOLD_ASKED" != 1 ] || acts_put "$TOOL $FILE_PATH"
+    [ "$GS_RC$BIONIC_FOLD_ASKED" = 00 ] || exit "$GS_RC"
+  fi
+fi
+
 # ---------- THE SEAL'S HOME ----------
 #
 # The Write/Edit half of hooks/bash-walls.sh's refusal: `<common git dir>/bionic-seal/`
@@ -361,8 +373,9 @@ esac
 #
 #   IN_SCOPE        — in an enforced subdirectory: the full contract applies.
 #   UNDER_DOCS_ROOT — anywhere under the docs root: the file is placed.
-# An artifact outside the docs root is refused; the docs root is computed, so a new project's
-# first artifact passes. FILE_PATH keeps the session's spelling for the messages.
+# An artifact outside the docs root is refused, but a decision record git tracks where it stands;
+# the docs root is computed, so a new project's first artifact passes. FILE_PATH keeps the session's
+# spelling for the messages.
 FILE_PATH_MATCH=$(physicalize "$FILE_PATH")
 DOCS_ROOT_MATCH=$(physicalize "$DOCS_ROOT")
 
@@ -392,49 +405,20 @@ if [ "$UNDER_DOCS_ROOT" -eq 1 ] && { [ "$IN_SCOPE" -eq 0 ] || [ "$ENFORCE" -eq 0
 fi
 
 # The content that will exist after the tool runs: a Write's `content`; an Edit applied to
-# the file (`_gs_edit_project`). An Edit the hook cannot apply leaves the file's content and
+# the file (`write_gate_edit`). An Edit the hook cannot apply leaves the file's content and
 # `EDIT_APPLIED=0`: the tool will fail on it, and the wall judges only what it observes.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-#
-# One literal jq split and join over the file read whole: no replacement syntax to quote,
-# and no shell substitution whose cost on a large plan passes the 10 s timeout. Parts: 1
-# absent, 2 unique. The applied flag is the output's last byte.
-# [WALL: tests/canonical-sdlc-governing-skill.test.sh §SPLICE]
-# [WALL: tests/hook-timeout.test.sh]
-_gs_edit_project() {  # <file> -> sets CONTENT and EDIT_APPLIED
-  local _gs_out
-  _gs_out=$(printf '%s' "$BIONIC_INPUT" | jq -j --rawfile c "$1" '
-    (.tool_input.old_string // "") as $o
-    | (.tool_input.new_string // "") as $n
-    | ((.tool_input.replace_all // false) | tostring) as $all
-    | (if $o == "" then [$c] else ($c | split($o)) end) as $p
-    | if ($p | length) > 1 and ($all == "true" or ($p | length) == 2)
-      then ($p | join($n)) + "1"
-      else $c + "0"
-      end' 2>/dev/null) || _gs_out=""
-  case "$_gs_out" in
-    *1) EDIT_APPLIED=1 ;;
-    *)  EDIT_APPLIED=0 ;;
-  esac
-  CONTENT="${_gs_out%?}"
-}
-
 CONTENT=""
 EDIT_APPLIED=0
 if [ "$TOOL" = "Write" ]; then
   CONTENT=$(echo "$BIONIC_INPUT" | jq -r '.tool_input.content // empty')
 else
   if [ -f "$FILE_PATH" ]; then
-    if [ "$IN_SCOPE" -eq 1 ]; then
-      if [ "$TOOL" = "Edit" ]; then
-        _gs_edit_project "$FILE_PATH"
-      else
-        CONTENT=$(cat "$FILE_PATH")
-      fi
-    else
+    case "$IN_SCOPE$BASENAME" in
+      1*|0adr-*.md) write_gate_edit "$FILE_PATH" ;;
       # Misplacement probe only: the frontmatter is all it reads.
-      CONTENT=$(head -c 8192 "$FILE_PATH")
-    fi
+      *) CONTENT=$(head -c 8192 "$FILE_PATH") ;;
+    esac
   fi
 fi
 
@@ -468,21 +452,23 @@ gs_has_key() { plan_header_value "$GS_HEADER" "$1" >/dev/null; }
 # An artifact is a file whose leading block holds `canonical_sdlc_version` or
 # `governing-skill: canonical-sdlc`; any other file is none of this hook's business.
 if [ "$UNDER_DOCS_ROOT" -eq 0 ]; then
+  GS_TRACKED=0
   [ "$GS_HEADED" = 0 ] || _gs_page
   if gs_has_key canonical_sdlc_version || [ "$(yaml_get governing-skill)" = canonical-sdlc ]; then
     case "$BASENAME" in
       *.spec.md|*.requirements.md) MISPLACED_SUBDIR=specs ;;
-      adr-*.md)                    MISPLACED_SUBDIR=adrs ;;
+      adr-*.md)                    MISPLACED_SUBDIR=adrs
+        ! git --literal-pathspecs -C "${FILE_PATH_MATCH%/*}" ls-files --error-unmatch -- "$BASENAME" >/dev/null 2>&1 || GS_TRACKED=1 ;;
       *)                           MISPLACED_SUBDIR=plans ;;
     esac
-    _gs_refuse misplaced "$DOCS_ROOT" "$MISPLACED_SUBDIR"
+    [ "$GS_TRACKED" = 1 ] || _gs_refuse misplaced "$DOCS_ROOT" "$MISPLACED_SUBDIR"
   fi
   # A write into a `.bionic` tree that is not the pinned one is refused.
   # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
   if [ -n "$TARGET_BIONIC" ] && [ "$TARGET_BIONIC" != "$PINNED_BIONIC" ]; then
     _gs_refuse unpinned "$TARGET_BIONIC" "$PINNED_BIONIC"
   fi
-  exit 0
+  [ "$GS_TRACKED" = 1 ] || exit 0
 fi
 
 if [ -z "$CONTENT" ]; then
@@ -514,7 +500,8 @@ fi
 SDLC_VERSION=$(yaml_get canonical_sdlc_version)
 
 # A plan is written at 15. On disk at 14 it is an older run's document, admitted unjudged; a
-# new plan at 14, or a write lowering 15, is refused. Other documents declare 14 or 15.
+# new plan at 14, or a write lowering 15, is refused. Other documents declare 14 or 15,
+# or keep the older one they have on disk.
 # [WALL: tests/plan-page.test.sh]
 GS_V15=0
 case "$BASENAME:$SDLC_VERSION" in
@@ -524,7 +511,9 @@ case "$BASENAME:$SDLC_VERSION" in
     exit 0 ;;
   *.plan.md:*) _gs_refuse bad-version "$SDLC_VERSION" "'15'" ;;
   *:14|*:15) ;;
-  *) _gs_refuse bad-version "$SDLC_VERSION" "'14' or '15'" ;;
+  *) case "$SDLC_VERSION" in [1-9]|1[0-3])
+      [ "$(plan_read_header "$FILE_PATH" canonical_sdlc_version 2>/dev/null)" != "canonical_sdlc_version=$SDLC_VERSION" ] || exit 0 ;; esac
+    _gs_refuse bad-version "$SDLC_VERSION" "'14' or '15'" ;;
 esac
 
 # ---------- intent × rigor × scale, and the optional keys ----------
@@ -537,7 +526,7 @@ HAS_CAD=0; HAS_POL=0
 gs_has_key review-cadence && HAS_CAD=1
 gs_has_key fix-policy && HAS_POL=1
 if write_gate_header_fault "$(yaml_get mode)" "$INTENT" "$RIGOR" "$SCALE" "$(yaml_get walk)" \
-    "$HAS_CAD" "$(yaml_get review-cadence)" "$HAS_POL" "$(yaml_get fix-policy)" "$(yaml_get regression)"; then
+    "$HAS_CAD" "$(yaml_get review-cadence)" "$HAS_POL" "$(yaml_get fix-policy)" "$(yaml_get regression)" "$(yaml_get architecture)"; then
   _gs_refuse "${WG_FAULT[@]}"
 fi
 
@@ -679,15 +668,6 @@ case "$BASENAME" in
   *.spec.md)
     if [ "$TOOL" = "Write" ] && { [ "$SCALE" = "wave" ] || [ "$SCALE" = "epic" ]; }; then
 
-      # Absolute stands; a docs-root leader is docs-root-relative; else project-relative.
-      resolve_design_path() {  # $1 = raw design: value
-        case "$1" in
-          /*) printf '%s\n' "$1" ;;
-          specs/*|plans/*|adrs/*|incidents/*|record/*) printf '%s/%s\n' "$DOCS_ROOT" "$1" ;;
-          *)  printf '%s/%s\n' "$PROJECT_ROOT_FROM_PATH" "$1" ;;
-        esac
-      }
-
       block_design() { _gs_refuse design "$SCALE" "$1"; }  # $1 = what went wrong
 
       # A section as `plan_read_heading` reads one: flush left, whole word, not fenced.
@@ -708,7 +688,7 @@ case "$BASENAME" in
         if grep -qE '(^|/)\.\.(/|$)' <<< "$DESIGN_POINTER"; then
           block_design "design: '$DESIGN_POINTER' climbs out with a '..' component and is refused."
         fi
-        DESIGN_ABS=$(resolve_design_path "$DESIGN_POINTER")
+        DESIGN_ABS=$(resolve_design_path "$DESIGN_POINTER" "$DOCS_ROOT" "$PROJECT_ROOT_FROM_PATH")
         if [ ! -f "$DESIGN_ABS" ]; then
           block_design "design: '$DESIGN_POINTER' names no file (resolved to $DESIGN_ABS)."
         fi
@@ -735,7 +715,7 @@ case "$BASENAME" in
                 if grep -qE '(^|/)\.\.(/|$)' <<< "$ADR_ONE"; then
                   _gs_refuse adrs-climb "$ADRS_STEP" "$ADR_ONE"
                 fi
-                ADR_ABS=$(resolve_design_path "$ADR_ONE")
+                ADR_ABS=$(resolve_design_path "$ADR_ONE" "$DOCS_ROOT" "$PROJECT_ROOT_FROM_PATH")
                 if [ ! -f "$ADR_ABS" ]; then
                   _gs_refuse adrs-missing "$ADRS_STEP" "$ADR_ONE" "$ADR_ABS"
                 fi

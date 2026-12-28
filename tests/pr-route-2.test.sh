@@ -7,7 +7,7 @@
 #             no release named, or the merge not seen, no tag is made; a tag
 #             that stands elsewhere is left and said and is never moved; a push the remote refuses holds the close with
 #             the person's ask, leaves no tag made, and the close made again once the push can be delivers.
-#   §TAG-LAST with a correction row open, or a follow-up request open, the close by hand and from the tick holds and tags
+#   §TAG-LAST with a correction row open, or a follow-up request open, the close holds and tags
 #             nothing, and a dropped correction holds nothing; once the follow-up merged, the tag goes on its merge
 #             commit, not on a later tip of the integration branch.
 #   §CORRECTION-LAND a correction's tree, made by start once the first request merged by a merge commit, a squash or past
@@ -35,7 +35,7 @@ section "§TAG: the close tags the merge once the release is approved, and never
 # on untagged (TG-1, TG-1b, TG-1c); release leaves a standing approval that names no version as it is (TG-6b); moves a
 # tag that stands elsewhere, here or on the remote, or says nothing of it; a refused push leaves a tag made, the run
 # closed, or no ask open; or the close made again after the push can be made does not tag and deliver.
-# §MERGE's world; the refused push is a pre-receive hook on the bare remote.
+# pr-route.test.sh §MERGE-NAMED's world; the refused push is a pre-receive hook on the bare remote.
 prr_tag() {  # <commit> [--check] -> DOOR_OUT, DOOR_RC: line_tag_merge's line and answer over the case
   door_run "$R" env PATH="$RH_GHPATH" bash -c '. "$1/line.sh" && line_tag_merge "$2" "$3" "$4" ${5:-}' _ "$PRR_LIB" "$P" "$R" "$1" "${2:-}"
 }
@@ -105,40 +105,40 @@ prr_close run
 expect_eq "TG-9b …close-out's run typed by hand holds the same way (exit 0), and makes no tag" "0|1||" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | grep -c 'the tail runs once the merge is seen$')|$(prr_tag_here)|$(prr_tag_there)"
 prr_gh pr merge 1 --squash; TG_TIP="$(prr_bare_main)"
-prr_pass
-expect_eq "TG-10 AC-21.1 merged and approved: the pass closes the run, and the remote holds the release's tag at the merge commit" \
-  "$PRR_WAKE|n=9 state=delivered|$TG_TIP" "$PASS_RC|$(prr_log_step)|$(prr_tag_there)"
-expect_eq "TG-10b …the tag is also made in the project, and the account says it was pushed" "$TG_TIP|yes" \
-  "$(prr_tag_here)|$(prr_close_out | /usr/bin/grep -q "^tag: $TG_TAG at the merge commit ${TG_TIP:0:12}, pushed to origin" && echo yes)"
+prr_close run
+expect_eq "TG-10 AC-21.1 merged and approved: the close delivers the run, and the remote holds the release's tag at the merge commit" \
+  "0|n=9 state=delivered|$TG_TIP" "$DOOR_RC|$(prr_log_step)|$(prr_tag_there)"
+expect_eq "TG-10b …the tag is also made in the project, and the close says it was pushed" "$TG_TIP|yes" \
+  "$(prr_tag_here)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q "^tag: $TG_TAG at the merge commit ${TG_TIP:0:12}, pushed to origin" && echo yes)"
 
 prr_watch_world tagdrive
 git -C "$R" push --quiet origin "$(prr_head):refs/tags/$TG_TAG"; TG_OLD="$(prr_head)"
 prr_gh pr merge 1 --squash
-prr_pass
+prr_close run
 TG_TIP="$(prr_bare_main)"
 # The close's own fetch follows a tag into what it downloads, so the project may hold the remote's tag; neither may stand at the merge commit.
 expect_eq "TG-11 AC-21.2 a tag of the name stands elsewhere on the remote: the run is closed, the tag left where it was and none made at the merge" \
   "n=9 state=delivered|$TG_OLD|yes" \
   "$(prr_log_step)|$(prr_tag_there)|$([ "$(prr_tag_here)" != "$TG_TIP" ] && echo yes)"
-expect_eq "TG-11b …and the account says it was left" "yes" \
-  "$(prr_close_out | /usr/bin/grep -qE "^tag: $TG_TAG stands (here|on origin) at ${TG_OLD:0:12}.*left as it is" && echo yes)"
+expect_eq "TG-11b …and the close says it was left" "yes" \
+  "$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qE "^tag: $TG_TAG stands (here|on origin) at ${TG_OLD:0:12}.*left as it is" && echo yes)"
 
 prr_watch_world tagpush
 prr_tag_refuse
 prr_gh pr merge 1 --squash; TG_TIP="$(prr_bare_main)"
-prr_pass
-expect_eq "TG-12 a push the remote refuses: the pass wakes saying close-out held, nothing landed, the run still at step 8, no tag made" \
-  "$PRR_WAKE|yes|0|n=8 state=open||" \
-  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - close-out held (exit [0-9]*): ' && echo yes)|$(prr_landed)|$(prr_log_step)|$(prr_tag_here)|$(prr_tag_there)"
+prr_close run
+expect_eq "TG-12 a push the remote refuses: the close refuses, nothing landed, the run still at step 8, no tag made" \
+  "yes|0|n=8 state=open||" \
+  "$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^bionic: close-out refused' && echo yes)|$(prr_landed)|$(prr_log_step)|$(prr_tag_here)|$(prr_tag_there)"
 expect_eq "TG-12b …the person's ask is open, naming the push" "yes" \
   "$(prr_ask hold:merge | /usr/bin/grep -q 'push of .* failed' && echo yes)"
 rm -f "$B/hooks/pre-receive"
-prr_pass
-expect_eq "TG-13 the push can be made: the next pass closes the run and the remote holds the tag at the merge commit" \
+prr_close run
+expect_eq "TG-13 the push can be made: the close run again delivers the run and the remote holds the tag at the merge commit" \
   "n=9 state=delivered|$TG_TIP" "$(prr_log_step)|$(prr_tag_there)"
 
 section "§TAG-LAST: the close tags the merge of the release's last pull request, and nothing while it is open (AC-16.3)"
-# fails-when: the close, by hand or from the tick, tags or delivers while a correction row stands open or the follow-up
+# fails-when: the close tags or delivers while a correction row stands open or the follow-up
 # request is open; a dropped correction holds it; or it tags the integration branch's tip, someone else's change past
 # the follow-up's merge, instead of that merge commit.
 # FIXTURE FIDELITY: §TAG's watched world; the correction is a step-8 row of the plan, landed by its published event at
@@ -160,9 +160,6 @@ prr_close run
 expect_eq "TL-C AC-16.3 the first request merged and a correction open: the close holds naming T9, tags nothing and delivers nothing" \
   "1|yes|||n=8 state=open" \
   "$(printf '%s\n' "$DOOR_OUT" | grep -c 'the correction row T9 stands open.* the tail runs once the merge is seen$')|$(prr_ask hold:merge | /usr/bin/grep -q 'a correction row stands open' && echo yes)|$(prr_tag_here)|$(prr_tag_there)|$(prr_log_step)"
-prr_pass
-expect_eq "TL-Cb …and the tick's close reads the same hold: no tag, the run open at step 8" "yes|||n=8 state=open" \
-  "$(prr_close_out | grep -q 'the correction row T9 stands open' && echo yes)|$(prr_tag_here)|$(prr_tag_there)|$(prr_log_step)"
 prr_code; tl_ev published "commit=$(prr_head)|kind=git|"; prr_approve "$(prr_head)"; prr_owed; prr_publish
 prr_gh pr view 2 --json state --jq .state
 expect_eq "TL-0 precondition: the follow-up is the run's request, open on the host" "https://example.invalid/pull/2|OPEN" \
@@ -197,7 +194,7 @@ cl_world() {  # <name> <merge|squash|side|open> -> the world, the first request 
   git -C "$R" fetch --quiet origin
   awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T9 | 8 | correction | a correction. One line more after the merge. · complexity: standard | — | 10 | REQ-1 | payload/scripts/lib/english.sh, tests/correction-row.test.sh, CHANGELOG.md | — |" }' \
     "$P" > "$P.n" && mv "$P.n" "$P"
-  printf '\n## T9 — a correction\n\ncause: the person asked for one line more after the merge · belongs: payload/scripts/lib/english.sh · removed by: the row\n' >> "$P"
+  printf '\n## T9 — a correction\n\ncause: the person asked for one line more after the merge · belongs: payload/scripts/lib/english.sh · removed by: the row\n' | plan_fixture_add "$P"
   seal_fixture "$P" "$L"
   RH_ROOT="$R" RH_PLAN="$P" RH_REC="$R/.bionic/docs/record/wave-x" RH_PLUGIN="$BIONIC_SCRIPTS_DIR/payload" RH_DIR="${R%/project}/rh" RH_STATE="$1"
   RH_LOG="$RH_DIR/rehearsal.log"; mkdir -p "$RH_DIR/logs"
@@ -276,7 +273,7 @@ awk '!d && /^## [0-9]/ { print "## 99.0.0 — 2026-12-15"; print ""; print "One 
   && mv "$R/c.n" "$R/CHANGELOG.md" && git -C "$R" commit --quiet -am "the entry's line"
 printf 'run/v1|ev=published|row=T9|commit=%s|kind=git|at=2026-10-05T12:00:00Z\n' "$(prr_head)" >> "$L"; seal_fixture "$P" "$L"
 cl_appr() { /usr/bin/grep -c '|ev=approval|key=release|' "$L" | tr -d ' '; }
-CL_A0="$(cl_appr)"; door_run "$R" bash "$DOOR_POKER" correction; CL_CR="$DOOR_RC"; prr_publish
+CL_A0="$(cl_appr)"; door_run "$R" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DOOR_POKER" correction; CL_CR="$DOOR_RC"; prr_publish
 expect_eq "CL-4 AC-16.2 a correction of the entry alone: recorded, then released with no new approval at its head, as the next request" \
   "0|0|$CL_A0|https://example.invalid/pull/2" "$CL_CR|$DOOR_RC|$(cl_appr)|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -4 | sed 's/^/    | /'

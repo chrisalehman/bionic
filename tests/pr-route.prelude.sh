@@ -49,11 +49,14 @@ prr_code() {  # -> one commit of code on the working branch: past an approval, i
   printf 'rehearsal_landed() { return 0; }\n# %s\n' "$RANDOM" >> "$R/payload/scripts/lib/english.sh"
   git -C "$R" add -A && git -C "$R" commit --quiet -m "a library change"
 }
-prr_publish() { door_run "$R" env PATH="$RH_GHPATH" bash "$DOOR_POKER" release "$DOOR_VERSION"; }
+prr_publish() { door_run "$R" env PATH="$RH_GHPATH" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DOOR_POKER" release "$DOOR_VERSION"; }
 prr_remote_heads() { git -C "$B" for-each-ref --format='%(refname:short)' refs/heads | paste -sd' ' -; }
 prr_gh_log() { cat "$HD/bin/gh.log" 2>/dev/null; }
 prr_pr_events() { /usr/bin/grep -c '|ev=published|part=pr|' "$L" 2>/dev/null | tr -d ' '; }
-prr_gh() { door_run "$R" env PATH="$RH_GHPATH" gh "$@"; }
+prr_gh() {  # <gh's words> -> its answer; a merge is on the person's yes
+  [ "$1 $2" != "pr merge" ] || rh_yes "$R" "$WORLD_SID" "$3" "$(git -C "$B" rev-parse "refs/heads/$DOOR_BRANCH")"
+  door_run "$R" env PATH="$RH_GHPATH" gh "$@"
+}
 prr_seen() {
   door_run "$R" env PATH="$RH_GHPATH" bash -c '. "$1/line.sh" && line_merge_seen "$2" "$3" ${4:-}' _ "$PRR_LIB" "$P" "$R" "${1:-}"
 }
@@ -148,4 +151,3 @@ prr_log_step() {
   bash -c '. "$1/reader.sh" || exit 9; f="$(cat "$2")"; reader_facts() { printf "%s\n" "$f"; }; reader_q_step - | /usr/bin/grep -E "^(n|state)=" | paste -sd" " -' \
     _ "$PRR_LIB" "$L" 2>/dev/null
 }
-prr_close_out() { cat "$R/.bionic/tmp/close-${WORLD_SID:0:8}.out" 2>/dev/null; }

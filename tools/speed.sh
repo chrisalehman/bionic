@@ -124,6 +124,7 @@ sp_ready_setup() {
   awk -v k="$last" -v r="| T$n | 7 | build | The timing row. One line of README.md changes, so a writer has a tree to land; no work of the run. complexity: standard | — | 15 | REQ-1 | README.md, tests/shell-lint.test.sh, .bionic/docs/record/wave-01-fx/T$n.md | record/wave-01-fx/T$n.md |" \
     '{ print } NR == k { print r }' "$pl" > "$pl.new" && mv "$pl.new" "$pl" || return 1
   printf '\n## T%s — The timing row\n\nA fixture of the timing copy: the writer changes one line of README.md and lands it.\n' "$n" >> "$pl"
+  plan_fixture_reuse "$pl" "T$n" || return 1
   _fx_seal "$p/payload/scripts/lib" "$pl" "$l"
   sp_bind "$d"
   sp_env "$d" "$SP_BASH" hooks/session-poker.sh start "T$n" > "$d/out/start.out" 2>&1
@@ -455,7 +456,9 @@ sp_traced() {
   # Each record opens with a mark no traced word holds, on a descriptor no hook uses: a job of theirs closes 9.
   mkdir -p "$c/plugins"
   : > "$c/out/count-$name.bytes"
-  ( exec 87> "$tr"; sp_env "$c" env "${ea[@]}" BIONIC_COUNT="$c/out/count-$name.bytes" BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
+  # A count is of the whole path, so no deadline may end it: tracing slows a hook past its own on a busy machine, and a cut
+  # count reads low. A shell cannot trap a signal ignored at its start, so the hook's alarm (lib/context.sh) never fires.
+  ( trap '' ALRM; exec 87> "$tr"; sp_env "$c" env "${ea[@]}" BIONIC_COUNT="$c/out/count-$name.bytes" BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
       BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 \
       BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 "$@" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
   LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" -v K="$c/out/count-$name.bytes" -v S="$SP_SHELL" -f "$c/out/count-$name.awk" "$tr"

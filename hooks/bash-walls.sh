@@ -76,10 +76,10 @@ bionic_context 2>/dev/null || exit 0
 BIONIC_BOUND_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_BOUND_PLAN=""
 
 # bw_open_asks — opens each `<key> TAB <title> TAB <reply>` ask in BIONIC_WALL_OWED on the
-# person's ledger (lib/owed.sh), once per key; a plan verb's dry commit opens none.
+# ledger (lib/owed.sh), once per key; none for a plan verb's dry commit or OWED_PLAN `-`.
 bw_open_asks() {
   [ -n "$BIONIC_WALL_OWED" ] || return 0
-  case "$BIONIC_SID" in planverb-*) return 0 ;; esac
+  case "$BIONIC_SID|${OWED_PLAN:-}" in planverb-*|*'|-') return 0 ;; esac
   bionic_need owed.sh owed_open || return 0
   while IFS=$'\t' read -r _bw_key _bw_title _bw_reply; do
     [ -n "$_bw_key" ] || continue
@@ -87,37 +87,6 @@ bw_open_asks() {
     OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${OWED_PLAN:-}" owed_said "$_bw_key" >&2 || :
   done <<< "$BIONIC_WALL_OWED"
   owed_unheard >&2 || :
-}
-
-# bw_asker -> BW_USE and BW_BY, this call's id and its asker (lead, or `agent <id>`).
-bw_asker() {
-  local re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
-  BW_USE=""; [[ $BIONIC_INPUT =~ $re ]] && BW_USE="${BASH_REMATCH[1]}"
-  BW_BY="$(bionic_jq .agent_id)"; BW_BY="${BW_BY:+agent $BW_BY}"; BW_BY="${BW_BY:-lead}"
-}
-# bw_record_asked — the fold's asks, recorded with the call's id; a plan verb's dry commit records none.
-bw_record_asked() {
-  case "$BIONIC_SID" in planverb-*) return 0 ;; esac
-  ACTS_ASKS="$BIONIC_WALL_ASKS"; bw_asker
-  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
-    acts_record_asked "$BW_USE" "$BW_BY" "$COMMAND" || :
-}
-# bw_alert_asked — tells the person's channel each act's kind, never the command; sent apart, it never holds the prompt.
-bw_alert_asked() {
-  local n k=""
-  bionic_need notify.sh notify_send || return 0
-  while IFS="$ACTS_TAB" read -r n _; do
-    acts_row "$n" && case "; $k; " in *"; $ACTS_WORDS; "*) ;; *) k="${k:+$k; }$ACTS_WORDS" ;; esac
-  done <<< "$BIONIC_WALL_ASKS"
-  ( NOTIFY_KEY=asked notify_send "waiting on you" "bionic is waiting on you at Claude Code's prompt, which asks before it runs: $k." ) \
-    </dev/null >/dev/null 2>&1 76>&- 77>&- &
-}
-# bw_record_past — this call is past its asker's prompt: their asks for other calls close.
-bw_record_past() {
-  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open || return 0
-  bw_asker
-  OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \
-    acts_record_past "$BW_BY" "$BW_USE" answered || :
 }
 
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:
@@ -142,7 +111,8 @@ if [ -n "$BIONIC_SEAL_HIT" ]; then
 fi
 
 # THE ENGAGEMENT GUARD, once for all walls: the unreadable reads as not engaged.
-bionic_judged || exit 0
+acts_typed_past
+bionic_judged || { case "$COMMAND" in *session-poker*order*) acts_typed "$COMMAND" ;; esac; exit 0; }
 BIONIC_ENGAGED=1
 
 # No event reads as this hook's own.
@@ -230,9 +200,10 @@ wall_ruling_unread() {  # <event> -> 0 nothing · 2 block
   ruling_unread_refusal "$BIONIC_RULINGS_WRITER" "$BIONIC_RULINGS_UNREAD"
 }
 
-bw_record_past
+acts_past answered
 bionic_fold "$EVENT" \
   wall_ask \
+  acts_whole \
   wall_protect_main \
   wall_protect_database \
   wall_evidence_gate \
@@ -241,7 +212,8 @@ bionic_fold "$EVENT" \
   wall_memory_store \
   wall_stash \
   wall_ruling_unread \
-  wall_commit_unjudged
+  wall_commit_unjudged \
+  acts_permitted
 _bw_rc=$?
 # The admit hooks/execution-recorder.sh reads.
 if [ "$_bw_rc" = 0 ]; then
@@ -255,7 +227,7 @@ fi
 bionic_deadline_passed "$_bw_rc"
 
 bw_open_asks
-[ "${BIONIC_FOLD_ASKED:-0}" = 1 ] && { bw_alert_asked; bw_record_asked; }
+[ "${BIONIC_FOLD_ASKED:-0}" = 1 ] && { ACTS_ASKS="$BIONIC_WALL_ASKS"; acts_put "$COMMAND"; }
 exit $_bw_rc
 }
 

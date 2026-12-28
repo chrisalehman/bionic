@@ -17,8 +17,8 @@
 # rests the record `killed`; a watcher the record no longer names never wakes.
 # A restart is the pass's to owe, like any act. No wake is under 2 s: the platform caps quick wakes.
 # BIONIC_WATCH_LOOK keeps a pass's look at a run waiting on its request alone.
-# Before the platform's timeout it ends itself: an agent out or the request open (BIONIC_WATCH_PR) wakes once; else it
-# rests. BIONIC_WATCH_DEADLINE (seconds) replaces the span.
+# Before the platform's timeout it ends: an agent out, since a hung one ends no turn, or the request open
+# (BIONIC_WATCH_PR) wakes once; else it rests. BIONIC_WATCH_DEADLINE: that span (s).
 #
 # By hand: printf '{"session_id":"<sid>","cwd":"<project>","hook_event_name":"SessionStart"}' \
 #   | bash <plugin-root>/hooks/watch.sh
@@ -69,7 +69,7 @@ export CLAUDE_CODE_SESSION_ID="$W_SID"
 # A session bionic never engaged gets no watcher and no record.
 W_ROOT="$(project_root "$PWD")"
 W_ROOT="$(cd "$W_ROOT" 2>/dev/null && pwd -P)" || exit 0
-engaged_session "$W_ROOT" "$W_SID" || [ -f "$W_ROOT/$(close_account "$W_SID")" ] || exit 0
+engaged_session "$W_ROOT" "$W_SID" || exit 0
 [ -d "$W_ROOT/.bionic/tmp" ] && [ ! -L "$W_ROOT/.bionic/tmp" ] || exit 0
 
 W_BORN="$(date +%s)"
@@ -151,7 +151,7 @@ while :; do
       W_KEYS="$(sed -n 2p "$W_PO")"; W_LINE="${W_LINE%%$'\n'*}"
       if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" "$W_LINE" 2>/dev/null || [ -n "$W_JOINED" ]; then
         if [ -z "$W_JOINED" ] && W_JOIN="$(watch_join_left "$W_ROOT" "$W_SID")"; then W_JOINED=1
-        else w_wake "$W_LINE"; fi
+        else w_wake "$(watch_wake_line "$(watch_owed_list "$W_ROOT" "$W_SID")" "$WATCH_LEFT" "$WATCH_TOLD" || echo "$W_LINE")"; fi
       fi
       W_WAIT="" ;;
     "$WATCH_RC_REST"|"$WATCH_RC_QUIET")

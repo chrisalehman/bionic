@@ -130,6 +130,12 @@ $DISPATCH_HOLDERS
 Fix: let the open agents finish and end; the tick starts the run, and offers tasks again once it has a
      result. On the person's word alone, a larger number of merges, or no, ends the hold:
        bash $(refuse_shell_word "${2-}/session-poker.sh") override regression <merges|no>" ;;
+    start-room|start-batch)  # <why no writer starts, in words>
+      DISPATCH_HOLDERS="    ${1-}"
+      _dispatch_words "${1%%: *}" "the tick offers it again" \
+"$DISPATCH_HOLDERS
+
+Fix: let the tasks at work land; the tick offers this row again once it may start. A read-only role is not held." ;;
     facts-unread)  # <subagent type> <plan>
       _dispatch_words "the run's facts could not be read" "dispatch again" \
 "Role: $(_dispatch_role "${1-}")
@@ -159,7 +165,7 @@ Step: ${3:-(unreadable)} — writers run against an APPROVED plan, and nothing r
 A writer is the first act of a plan that cannot be taken back by closing a file. Before
 approval only a read-only role dispatches: ${4-}.
 
-Fix: put the Step-3 card to the user and wait for the literal word 'approved'; then
+Fix: put the plan's facts to the user (session-poker.sh put step3) and wait for the literal word 'approved'; then
      record it in the run's log; the verb reads their reply itself:
        bash $(refuse_shell_word "${5-}/session-poker.sh") approve plan
      Silence, a question, or a partial reply is never recorded as approval.
@@ -193,6 +199,12 @@ spells it —
 
 Then retry the dispatch." ;;
     approval-waits)  # <row> <approval name> <dispatch name> <plan> <hook dir>
+      # Nothing records an approval of a decision the person closed without one.
+      local no
+      if bionic_need owed.sh owed_refused && no="$(owed_refused "${4-}" words | /usr/bin/grep "^${2-}"$'\t')"; then
+        no="${no#*$'\t'}"; _dispatch_words "row ${1-} waits for approval:$2, ${no%$'\t'*}" "${no#*$'\t'}" "Row ${1-} of ${4-}"
+        return
+      fi
       _dispatch_words "row ${1-} waits for approval:${2-}" "record it with the approve verb" \
 "Dispatch: ${3:-<unnamed>} (row ${1-} of ${4-})
 Reads:    approval:${2-} — and the run's log holds no approval of ${2-}.
@@ -372,10 +384,27 @@ Or waive it — the reason is recorded on the session roster either way:
     Deliverable-waiver: <why this dispatch produces nothing durable>
 
 Then retry the dispatch." ;;
-    duration)
-      _dispatch_words "this brief states no time the tool can read" "add Expected duration:" \
+    no-reuse)  # <row> <the line's forms>
+      _dispatch_words "row $(bionic_trunc "${1-}" 11)'s brief names no search for reuse" "add its reuse: line" \
+"Fix: write one of these lines in the plan's section ## ${1-}, then render the brief again.
+An approved plan takes the edit through session-poker.sh plan-amend.
+${2-}
+
+Then retry the dispatch." ;;
+    duration)  # <the line's value, empty when the brief has none>
+      a="this brief states no time the tool can read"; b="add Expected duration:"
+      [ -z "${1-}" ] || { a="duration cannot be read: '$(bionic_trunc "$1" 24)'"; b="write e.g. 1h 30m"; }
+      _dispatch_words "$a" "$b" \
 "Expected duration: ${1:-absent} — the tick names an agent past its time by this line; write a time
-parse_seconds reads (90s, 30m, 1h).
+parse_seconds reads (90s, 30m, 1h, 1h 30m, 30-40 minutes, 90 to 150 minutes).
+
+Then retry the dispatch." ;;
+    files-unread)  # <the entries that are no path, empty when the line holds nothing>
+      _dispatch_words "Files: no path in '$(bionic_trunc "${1-}" 30)'" "comma-separate paths" \
+"    Files: ${1-}
+  is no path, so the agent's row would not carry it.
+
+Fix: list each path on the Files: line, separated by commas, or write none.
 
 Then retry the dispatch." ;;
     row-unknown)  # <row> <plan>

@@ -389,6 +389,13 @@ case "$RN_YES" in *"bionic/notify"*) ok "RN.3a …and the item names the file it
 eq "RN.3b …and the share file beside it is untouched" "80" "$(cat "$RN_HOME/.claude/bionic/share" 2>/dev/null)"
 RN_AGAIN="$(rn_run y --only notify)"
 case "$RN_AGAIN" in *"already clean"*) ok "RN.4 with no channel file the item is already clean" ;; *) no "RN.4 with no channel file the item is already clean" "out=[$RN_AGAIN]" ;; esac
+# One yes is on stdin, so a second question would leave its file.
+RN_KEPT="$RN_HOME/.claude/bionic/notify.failed"
+channel_on "$RN_HOME/.claude"; echo why > "$RN_KEPT"; rn_run y --only notify >/dev/null
+eq "RN.5 one yes takes the channel file and the kept failure beside it" "$(ls "$RN_HOME/.claude/bionic" | grep notify)" ""
+echo why > "$RN_KEPT"; RN_LEFT="$(rn_run y --only notify)"
+eq "RN.6 a kept failure alone is asked about by its name, not called clean, and goes" \
+  "$(grep -c 'Delete .*notify\.failed?' <<< "$RN_LEFT")|$(grep -c '— already clean' <<< "$RN_LEFT")|$([ -e "$RN_KEPT" ] && echo yes || echo no)" "1|0|no"
 
 section "NEED: bionic_need <lib> <marker> loads a library once, preferring the folder a hook resolved"
 # fails-when: the loader's own folder is tried before BIONIC_LIB, a defined marker is sourced over, a missing library

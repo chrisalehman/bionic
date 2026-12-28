@@ -249,6 +249,41 @@ expect_eq "BA6 a plan at 15 and its epic naming one branch: the gate reads them 
 expect_eq "BA7 …naming two, it logs the finding with both" \
   "yes|plan integration-branch 'main' != epic 'epic-99-fixture' integration-branch 'trunk'" "$(mt_gate "$(make_home)" trunk)"
 
+section "§OUTSIDE-COMMIT: a quoted parenthesis is no subshell, and another repository's commit has one form both walls take"
+# fails-when: quoted text is read as shell (OC-1); a quote that can run a command, stays open or pairs otherwise in the
+# shell is set aside (OC-2); or a refusal names no command, or one a wall refuses (OC-3 to OC-6).
+oc_h=$(make_home); git -C "$oc_h" init -q; eg_page "$oc_h" 5 >/dev/null; eg_autobind "$oc_h"
+oc_o="$(mktemp -d)"; cleanup_dirs+=("$oc_o"); oc_o="$(cd "$oc_o" && pwd -P)/a (b)"; git init -q "$oc_o"
+roster_row_fixture session="$EG_SID" agent_id=areader subagent_type=bionic:researcher > "$oc_h/.bionic/tmp/roster-$EG_SID.state"
+oc() {  # <label> <exit> <words> <command> [<agent id>] -> the call's exit and words; OC_SAID the words
+  local rc=0
+  OC_SAID="$(jq -n --arg c "$4" --arg d "$oc_h" --arg s "$EG_SID" --arg a "${5:-}" '{session_id: $s, cwd: $d, hook_event_name: "PreToolUse",
+    tool_name: "Bash", tool_input: {command: $c}} + (if $a == "" then {} else {agent_id: $a, agent_type: "bionic:researcher"} end)' \
+    | HOME="$oc_h" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$EG_SID" bash "$HOOK" 2>&1 >/dev/null)" || rc=$?
+  case "$rc $OC_SAID" in "$2 "*"$3"*) ok "$1" ;; *) no "$1" "want $2 '$3'; got $rc '$OC_SAID'" ;; esac
+}
+oc_in="is outside the engaged"; oc_no="cannot place this outside commit"; oc_c="git -C '$oc_o' commit -m"
+for c in '"fix (a; b)"' "'fix (a; \$(b) \`c\`)'" $'"say \\"(a)\\"\nb | c"' "it\\'s'(a)'"; do
+  oc "OC-1 admitted: -m $c" 0 "$oc_in" "$oc_c $c"
+done
+for c in '"$(id)"' '"`id`"' '"fix (a' "a && (id)" "\$'a\\'' && (id) 'b'" $'a # it\'s\n(id) \'b\'' \
+  $'a -F - <<E\ngit it\'s\nE\n(id) \'b\'' $'a "$["\'"]"\n(id)\n\'\'' "a; 'id'" \
+  "a; cd () (:)" "a; git -c alias.z='!id' z" "a; git -c include.path=x z" "a; printf '-v' x a"; do
+  oc "OC-2 refused: -m $c" 2 "$oc_no" "$oc_c $c"
+done
+oc_f="$(sed -n 's/.*\(cd .* && git commit -F <message file>\).*/\1/p' <<< "$OC_SAID")"; oc_f="${oc_f/<message file>//tmp/m}"
+oc "OC-3 the refusal's command, its file filled, passes" 0 "$oc_in" "$oc_f"
+oc "OC-4 …and for an agent whose role never commits" 0 "$oc_in" "$oc_f" areader
+oc "OC-5 that agent's commit here is refused" 2 "never commits" "git commit -F /tmp/m" areader
+oc "OC-6 …and its git -C there, naming the form" 2 "cd <absolute dir> && git commit -F <message file>" "$oc_c a" areader
+git init -q "${oc_o%/*}"; nl=$'\n'; n=0
+while IFS= read -r c; do
+  n=$((n + 1)); c="${c//@U/cd ${oc_o%/*}}"; c="${c//@C/cd $oc_h}"; c="${c//|/$nl}${nl}git commit -m x"
+  oc "OC-7 judged here: $c" 2 "a fact this step owes" "$c"
+  oc "OC-7 …for that agent" 2 "never commits" "$c" areader
+done < <(sed -n "/<<'QL'\$/,/^QL\$/{//!p;}" "$(dirname "$0")/placement.test.sh")
+expect_eq "OC-7 every case of §QUOTE-LINES was put" 9 "$n"
+
 section "§UNJUDGED: a commit no wall admitted is named, and ready and the wall refuse while it stands"
 # fails-when: the recorder writes no record (UJ-1); the wall writes no admit, so a judged commit is named (UJ-1); ready
 # or the next commit admitted over one (UJ-2, UJ-3); a bypass naming it leaves it standing (UJ-4).

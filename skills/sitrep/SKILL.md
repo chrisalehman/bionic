@@ -27,7 +27,7 @@ Typed as `/bionic:sitrep`, it reports on this session's bound run and nothing el
 2. Weigh these questions against the sheet. Each fact states what it measures, its unit and its source after its value: read that before you use a number, and compare only measurements that share a unit. A task's sized minutes are never wall clock, so never set them against a clock time or an elapsed time.
    - **Pace.** Is the work running on pace? Compare `pace.work-landed` with `pace.time-used`: the share of the work landed against the share of the forecast time the run used, which is the time since the approval less the minutes it waited on the user (`waste.waiting-on-you`). `clock.elapsed-share` is the same time by the wall clock alone; never grade the pace by it, and never count the wait against the run. Then compare `close.predicted` with the end in `clock.forecast`, and say why it moved: slower work, time spent waiting on the user, or work added.
    - **The wait on the user.** How long has the work waited on the user (`waste.waiting-on-you`), and on which asks? Say it as its own figure, never folded into slow work.
-   - **Added tasks.** How many tasks were added since the approval, and why? Give the tasks planned, the tasks now and the added ones under each cause, as `work.by-cause` states them: a review finding, a red whole run, a break a merge let through, a design change the user ruled, or the orchestrator's own call (`run.so-far` names the rows made on that call).
+   - **Added tasks.** How many tasks were added since the approval, and why? Give the tasks planned, the tasks now and the added ones under each cause, as `work.by-cause` states them: a review finding, a red whole run, a break a merge let through, a design change the user ruled, or the orchestrator's own call (each `own:` line: say it, its cause, minutes).
    - **Correctness.** Of the red tests, failed reviews and open findings, which matter and which are cosmetic?
    - **Waste.** What effort was lost to dropped tasks, discarded runs, or ready tasks left unstarted? `waste.narrow` is the minutes the machine had room while rows waited, read from the loop's passes, or not measured when the log holds no pass's room reading; weigh it against the plan's width.
    - **Whole runs.** `tests.whole-run` and `tests.versions` say what the follower's own runs have proved: the newest version, the newest one a whole run proved, and the follower's state. A version with no result is unproven, never green. While a whole run is due or running no agent is started: say so, and name the agents a due run waits for, which `tests.versions` lists.
@@ -49,7 +49,7 @@ Every number you give is a value the sheet holds, beside the word the sheet sets
 
 ## Asks
 
-Before you put any ask to the user in chat, record it through its verb so the sheet reads it. Record a decision or a stop-rule call with `decisions put D<n> '<what is decided>' <row>… --options <n>` (`--holds none` when it holds none). Approvals and waivers are opened by the verbs that raise them. An ask the sheet does not hold is one the user cannot see is owed.
+Before you put any ask to the user in chat, record it through its verb so the sheet reads it. Record a decision or a stop-rule call with `decisions put`, by its parts, as the `decision` skill gives them. Approvals and waivers are opened by the verbs that raise them. An ask the sheet does not hold is one the user cannot see is owed.
 
 ## The rules
 

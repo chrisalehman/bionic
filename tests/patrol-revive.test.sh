@@ -74,15 +74,16 @@ else
   no "29: rc=126 (Permission denied) invoking the hook as the manifest registers it — the tracked file lost its execute bit"
 fi
 
-section "§WATCH-LOST — a watcher killed mid-run: the next turn end says so in one line, once, and starts another (AC-12.2)"
+section "§WATCH-LOST — a watcher killed mid-run: the next turn end notes it once for the tick, says nothing, and starts another (AC-12.2)"
 
-# The new watcher's claim keeps the dead pid as `lost=`, so whichever hook reads first, the stop wall prints one advisory line, once.
+# The new watcher's claim keeps the dead pid as `lost=`, so whichever hook reads first, the stop wall keeps one note for the tick, once.
 # The dead watcher is a finished subshell's pid; BIONIC_WATCH_DEADLINE ends the real watcher after one pass.
-# fails-when: the turn end after a watcher's death prints nothing, prints it on a later turn end
-# again, refuses the turn, or leaves the record naming the dead watcher.
+# fails-when: the turn end after a watcher's death keeps no note or prints it, notes it at a later turn end again,
+# refuses the turn, or leaves the record naming the dead watcher.
 WL_HOOK="${BIONIC_HOOKS_DIR}/watch.sh"
 wl_record() { printf '%s/.bionic/tmp/watch-%s.state' "$1" "$SID"; }
-wl_lines() { printf '%s\n' "$HOOK_ERR_USER" | /usr/bin/grep -c 'bionic watch: stopped' ; }
+wl_notes() { cat "$1/.bionic/tmp/watch-$SID.notes" 2>/dev/null; }
+wl_lines() { printf '%s|%s' "$(wl_notes "$WL" | /usr/bin/grep -c 'died without a word')" "$HOOK_ERR_USER"; }  # <notes>|<the person's stream>
 wl_watch() {  # <project> -> the real watcher on a Stop input, one pass, in that project
   jq -nc --arg c "$1" --arg s "$SID" '{session_id:$s,cwd:$c,hook_event_name:"Stop",stop_hook_active:false}' \
     | ( cd "$1" && env BIONIC_WATCH_DEADLINE=1 CLAUDE_CONFIG_DIR="$1/no-config" bash "$WL_HOOK" ) >/dev/null 2>&1
@@ -99,27 +100,27 @@ WL_START="$(bash -c '. "$1/alive.sh" && alive_since "$2"' _ "$PR_LIB_DIR_EARLY" 
 WL=$(make_env)
 printf 'state=watching\npid=%s\nstart=%s\nat=%s\n' "$WL_LIVE" "$WL_START" "$(pr_iso 120)" > "$(wl_record "$WL")"
 fire "$WL"
-expect_eq "WL1 the control: over a live watcher the turn end says nothing of the watch" "0" "$(wl_lines)"
+expect_eq "WL1 the control: over a live watcher the turn end notes and says nothing of the watch" "0|" "$(wl_lines)"
 
 WL=$(make_env); wl_dead "$WL"
 fire "$WL"; WL_OUT="$HOOK_OUT"; WL_RC=$HOOK_RC
-expect_eq "WL2 the stop wall first: one line says the watch stopped" "1" "$(wl_lines)"
-expect_contains "WL2a …naming the watcher that died" "pid $WL_PID" "$HOOK_ERR_USER"
+expect_eq "WL2 the stop wall first: one note says the watcher died, and the person's stream is empty" "1|" "$(wl_lines)"
+expect_contains "WL2a …naming the watcher that died" "pid $WL_PID" "$(wl_notes "$WL")"
 expect_eq "WL2b …and it is no block: the turn ends" "0|" "$WL_RC|$(printf '%s' "$WL_OUT" | jq -r '.decision // empty' 2>/dev/null)"
 wl_watch "$WL"
 WL_STATE="$(bash -c '. "$1/patrol.sh" && watch_state "$2" "$3"' _ "$PR_LIB_DIR_EARLY" "$WL" "$SID")"
 case "$WL_STATE" in stopped*|'') no "WL3 …and the turn end's watcher took the record over" "state=<$WL_STATE>" ;;
   *) ok "WL3 …and the turn end's watcher took the record over ($WL_STATE)" ;; esac
 fire "$WL"
-expect_eq "WL4 the next turn end does not say it again" "0" "$(wl_lines)"
+expect_eq "WL4 the next turn end does not note it again" "1|" "$(wl_lines)"
 
 WL=$(make_env); wl_dead "$WL"; wl_watch "$WL"
 expect_contains "WL5 the watcher first: its claim keeps the dead watcher's pid" "lost=$WL_PID" "$(cat "$(wl_record "$WL")")"
 fire "$WL"
-expect_eq "WL6 …and the stop wall still says it, in one line" "1" "$(wl_lines)"
-expect_contains "WL6a …naming the watcher that died" "pid $WL_PID" "$HOOK_ERR_USER"
+expect_eq "WL6 …and the stop wall still notes it, once" "1|" "$(wl_lines)"
+expect_contains "WL6a …naming the watcher that died" "pid $WL_PID" "$(wl_notes "$WL")"
 fire "$WL"
-expect_eq "WL7 …and the next turn end does not say it again" "0" "$(wl_lines)"
+expect_eq "WL7 …and the next turn end does not note it again" "1|" "$(wl_lines)"
 kill "$WL_LIVE" 2>/dev/null
 
 # The header must not claim a backstop limit that cannot engage (stop_hook_active gives one block per turn); asserted as a pair so the absence rests on a proven extractor.

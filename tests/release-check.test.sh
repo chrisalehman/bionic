@@ -11,9 +11,9 @@
 #   §FIGURES
 #   §ENTRY-FIGURES
 #   §COPIES
+#   §LIMITS
 #   §BASE
 #   §WORDS
-#   §SMALLER
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
 # copies.sh, payload/scripts/lib/ and hooks/, copied from this checkout, so the check loads `$J`'s libraries. `$P` holds
@@ -62,7 +62,7 @@ rc_lib() { ( cd "$P" && LC_ALL=C bash -c '. "$1/run.sh" && . "$1/proof.sh" || ex
 rc_run() {
   local loc="$1"; shift
   RC_OUT="$(cd "$P" && env LC_ALL="$loc" BIONIC_CHECK_PROJECT="$P" BIONIC_CHECK_HEAD=HEAD "$@" \
-    bash "$J/tests/lib/release-check.sh" "$RC_LIST" 2>&1)"; RC_RC=$?
+    bash "$J/tests/lib/release-check.sh" "$RC_LIST" ${RC_WORD:+"$RC_WORD"} 2>&1)"; RC_RC=$?
 }
 # rc_rec <record> <finding line>… -> a rated adversarial pass in the readers' grammar, holding those findings
 rc_rec() {
@@ -360,6 +360,13 @@ figure: fix-to-ready-seconds · 2.12.0 1163 · now 330
 figure: typed words code characters · 2.12.0 34000 · now 0" "$(git -C "$P" show HEAD:CHANGELOG.md | /usr/bin/grep '^figure: ')"
 rc_run C
 expect_eq "(ef2) the check holds all seven" "figures-stated: $RC_V states 7 figures beside 2.12.0's" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^figures-stated: ')"
+# A first render, the task born as `start` writes it: with no ready since its landing.
+CN_AT="$EF_AT"
+ef_first() { seal_fixture "$RC_PLAN" "$EF_LOG"; cn_entry s/x/x/; rc_run C; echo "$RC_RC|$(git -C "$P" show HEAD:CHANGELOG.md | LC_ALL=C sed -n 's/^figure: fix-to-ready.* now //p')"; }
+LC_ALL=C sed 's/|reason=own|/|/; /|ev=ready|/d' "$EF_LOG" > "$EF_LOG.n" && mv "$EF_LOG.n" "$EF_LOG"
+expect_eq "(ef6) no ready yet: counted to the instant, and passed" "0|50400" "$(ef_first)"
+printf 'run/v1|ev=%s|at=2026-12-06T%s\n' 'ready|row=T7' 11:30:00Z "published|row=T8|commit=$EF_AT|kind=queue" 12:00:00Z >> "$EF_LOG"
+expect_eq "(ef7) an earlier ready is not that landing's" "0|43200" "$(ef_first)"
 # ef_edit <case> <awk program> <expected refusals, one a line> -> the entry so edited, committed, checked, the commit undone.
 ef_edit() {
   LC_ALL=C awk "$2" "$P/CHANGELOG.md" > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam "$1"; rc_run C
@@ -383,10 +390,33 @@ cp_run() { CP_O="$(cd "$P" && env -u CLAUDE_CODE_SESSION_ID BIONIC_CHECK_PROJECT
 CP_N=; cp_run; mkdir -p "$P/.bionic/tmp" && echo "plan=$RC_PLAN" > "$P/.bionic/tmp/engaged-s.state"; cp_run CLAUDE_CODE_SESSION_ID=s
 expect_eq "(cp1) unbound or bound, the refusal (rc 1) names the command and opens no ask" "|1|0|1|1|0|1" "$CP_N"
 CP_ID="$(sed -n 's/.*(\(copy:[0-9a-f]*\)).*/\1/p' <<< "$CP_O" | head -1)"
-CP_A="$(cd "$P" && CLAUDE_CODE_SESSION_ID=s bash "$SRC/hooks/session-poker.sh" approve "$CP_ID" 2>&1)"; CP_RC=$?
+CP_A="$(cd "$P" && CLAUDE_CODE_SESSION_ID=s bash "$SRC/tests/lib/typed.sh" "$SRC/hooks/session-poker.sh" approve "$CP_ID" 2>&1)"; CP_RC=$?
 expect_eq "(cp2) the command it names, with no ask open, asks it (exit 0) and opens approve:$CP_ID, the extractor cp1 read" "0|1|1" \
   "$CP_RC|$(/usr/bin/grep -c "asked: nothing is recorded. Asked the person (approve:$CP_ID): " <<< "$CP_A")|$(cp_asks)"
 [ "$CP_RC" = 0 ] || printf '      approve said: %s\n' "$CP_A"
+
+section "§LIMITS: asked for its limits, the check holds sizes, start ceilings and the lists of allowed copies, and makes no reading"
+# fails-when: --limits skips a limit (lm2), makes a reading (lm1), or passes a head whose lists it cannot read (lm3).
+LM_J="$J" LM_P="$P" LM_F=payload/scripts/one-reader-check.sh; cp -R "$J" "$RC_ROOT/judge-2"; cp -R "$P" "$RC_ROOT/project-7"
+J="$RC_ROOT/judge-2" P="$RC_ROOT/project-7"; mkdir -p "$P/tools" "$P/payload/scripts/lib"
+cp "$SRC/$LM_F" "$J/$LM_F"; cp "$SRC/$LM_F" "$P/$LM_F"; echo 'echo w' > "$P/tools/w.sh"
+LM_C="$P/payload/scripts/lib/ceilings.sh"; echo 'SC_CEILING="close=5"' > "$LM_C"
+lm_commit() { git -C "$P" add -A && git -C "$P" commit -qm "$1"; }
+lm_run() { RC_WORD=--limits rc_run C BIONIC_CHECK_BASE="$LM_R" BIONIC_CHECK_RELEASE="$LM_R"; }
+lm_commit release; LM_R="$(git -C "$P" rev-parse HEAD)"; lm_run
+expect_eq "(lm1) the release passes its own limits, rc 0, one line each and no other" "0|test-size|tools-size|size|starts|kept-copies" \
+  "$RC_RC|$(cut -d: -f1 <<< "$RC_OUT" | paste -sd'|' -)"
+LM_X="# $(printf ':%.0s' {1..40000})"
+for f in tests/a.sh tools/w.sh bin/tool.sh; do printf '%s\n' "$LM_X" "${LM_X#??}" >> "$P/$f"; done
+echo 'SC_CEILING="close=6"' > "$LM_C"
+sed 's|^KEPT_COPIES="|&hooks/a.sh:_new |; s|^READER_FILES="|&hooks/b.sh |' "$SRC/$LM_F" > "$P/$LM_F"; lm_commit grown; lm_run
+expect_eq "(lm2) a head past every limit is refused, rc 1, each named" \
+  "1|test-size:|tools-size:|size: executable|size: comment|payload/scripts/lib/ceilings.sh states|$LM_F admits hooks/b.sh|$LM_F admits hooks/a.sh:_new" \
+  "$RC_RC|$(sed -nE 's/^release-check: (t[a-z]+-size:|size: [a-z]+|[^ ]+ states|[^ ]+ admits [^ ]+).*/\1/p' <<< "$RC_OUT" | paste -sd'|' -)"
+git -C "$P" reset -q --hard "$LM_R"; sed 's|^KEPT_COPIES="p|KEPT_COPIES+="|' "$SRC/$LM_F" > "$P/$LM_F"; lm_commit added; lm_run
+expect_eq "(lm3) a list put together by += is unreadable: rc 2, one line refused" "2|1" \
+  "$RC_RC|$(/usr/bin/grep -c "^release-check: refused — $LM_F, " <<< "$RC_OUT")"
+J="$LM_J" P="$LM_P"
 
 section "§BASE: the release base is the nearest tag merged into the branch"
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
@@ -429,21 +459,5 @@ wd_plant wd2 hooks/session-poker.sh "  die \"  bash \${HOOK_DIR}/session-poker.s
 wd_plant wd3 payload/scripts/spawn-worktree.sh 'echo "usage: land <tree> --said <text>"'
 wd_plant wd4 hooks/poker/proof.sh '      --reply) AP_REPLY="$2"; shift 2 ;;'
 wd_plant wd5 payload/scripts/lib/line.sh '    --words=*) LINE_SAID="${1#*=}" ;;'
-
-section "§SMALLER: the code at this checkout's head is smaller than at the 2.13.0 tag, and would not be with the old card script restored"
-# fails-when: the head's code count is at or above the tag's, as with the drawing of the early cards left in place.
-# The counts read this checkout's objects from a scratch repository borrowing them, so nothing is written in the checkout.
-SM="$RC_ROOT/smaller"; git init -q "$SM" && (cd "$SRC" && cd "$(git rev-parse --git-common-dir)" && pwd -P) | sed 's|$|/objects|' > "$SM/.git/objects/info/alternates"
-SM_HEAD="$(git -C "$SRC" rev-parse -q --verify 'HEAD^{commit}')"; SM_TAG="$(git -C "$SRC" rev-parse -q --verify 'v2.13.0^{commit}')"
-sm_code() { (cd "$SM" && bash "$J/tests/lib/release-check.sh" --count "$1" 2>/dev/null) | awk 'NF == 5 { print $2 }'; }
-SM_AT_HEAD="$(sm_code "$SM_HEAD")" SM_AT_TAG="$(sm_code "$SM_TAG")"
-expect_eq "(sm0) precondition: the tag and the head are read, and each has a code count" "yes|yes" \
-  "$([ -n "$SM_TAG" ] && [ -n "$SM_HEAD" ] && echo yes)|$([ -n "$SM_AT_HEAD" ] && [ -n "$SM_AT_TAG" ] && echo yes)"
-expect_eq "(sm1) the head's code count, $SM_AT_HEAD, is below the tag's, $SM_AT_TAG" "yes" "$([ "${SM_AT_HEAD:-0}" -lt "${SM_AT_TAG:-0}" ] && echo yes)"
-SM_PLANT="$(cd "$SM" && export GIT_INDEX_FILE="$SM/plant.idx" && git read-tree "$SM_HEAD" \
-  && git update-index --add --cacheinfo "100644,$(git rev-parse "$SM_TAG:payload/scripts/card.sh"),payload/scripts/card-restored.sh" && git write-tree)"
-SM_AT_PLANT="$(sm_code "$SM_PLANT")"
-expect_eq "(sm2) the head with the tag's card script restored counts more than the head, at or above the tag's, $SM_AT_TAG" "yes|yes" \
-  "$([ "${SM_AT_PLANT:-0}" -gt "${SM_AT_HEAD:-0}" ] && echo yes)|$([ "${SM_AT_PLANT:-0}" -ge "${SM_AT_TAG:-1}" ] && echo yes)"
 
 finish

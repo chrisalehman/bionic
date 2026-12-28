@@ -506,14 +506,14 @@ RB_TAGS
   [ -n "$RB_BASE" ]
 }
 
-# The one runner of the declared `release-check:`, as the judge holds it: <judge>,
-# else `release_base`, else <base> (WT_CHECK_FROM says which), in a landing tree. Words split on blanks, no glob, an
-# absolute word under <root> read inside the tree. Exports BIONIC_CHECK_PROJECT, _BASE, _HEAD, _TREE, _BRANCH and
+# The one runner of `release-check:`, or <key>'s command, as the judge holds it: <judge>, else
+# `release_base`, else <base> (WT_CHECK_FROM), in a landing tree. Words split on blanks, no glob; one under
+# <root> is read inside the tree. Exports BIONIC_CHECK_PROJECT, _BASE, _HEAD, _TREE, _BRANCH and
 # _RELEASE. Sets WT_CHECK_CMD, _OUT, _RC, _JUDGE, _FROM, _DIR, _BEFORE (<tree>'s changes before the check) and _LEFT.
-worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>] -> 0 ran · 1 none declared · 2 not run
+worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>] [<key>] -> 0 ran · 1 none declared · 2 not run
   local root="$1" plan="$2" judge="$3" base="$4" head="$5" tree="${6:-}" branch="${7:-}" lt rp rel=""
   WT_CHECK_OUT=""; WT_CHECK_RC=0; WT_CHECK_JUDGE=""; WT_CHECK_FROM=""; WT_CHECK_DIR=""; WT_CHECK_LEFT=""; WT_CHECK_BEFORE=""
-  WT_CHECK_CMD="$(config_value "$root" release-check "" 2>/dev/null)"
+  WT_CHECK_CMD="$(config_value "$root" "${8:-release-check}" "" 2>/dev/null)"
   [ -n "$WT_CHECK_CMD" ] || return 1
   if [ -n "$judge" ]; then
     WT_CHECK_FROM="named by the caller"
@@ -759,9 +759,8 @@ _wt_dirty_paths() {  # <porcelain lines>
     END { printf "%s", out; if (n > 5) printf ",+%d more", n - 5 }'
 }
 
-# Landing trees: detached checkouts the tool owns at `<root>/.bionic/tmp/landing/<n>`, outside `.worktrees/`, held
-# while `<tree>.held` names a live `<pid>:<start>` (lib/slots.sh), a dead hold cleared under the reap lock. Reused,
-# never removed per landing; no agent writes in one.
+# Landing trees: the tool's own detached checkouts, outside `.worktrees/`, each held while `<tree>.held` names a live
+# `<pid>:<start>` (lib/slots.sh), a dead hold cleared under the reap lock. Reused; no agent writes in one.
 _wt_landing_dir() { printf '%s/.bionic/tmp/landing' "${1%/}"; }   # <root>
 _wt_hold_alive() {  # <hold file> -> 0 while its `<pid>:<start>` lives
   local h="" p now
@@ -809,6 +808,13 @@ landing_tree_point() {  # <tree> <commit> -> 0 once the tree is detached at <com
   git -C "$t" reset -q --hard >/dev/null 2>&1
   git -C "$t" clean -qfd >/dev/null 2>&1
   git -C "$t" checkout -q --detach "$c" >/dev/null 2>&1
+}
+# Without `.bionic`, which a project may track: an independent reader sees no notes of the run.
+landing_tree_code() {  # <root> <commit> -> a held tree
+  local t
+  t="$(landing_tree_take "$1")" || return 1
+  landing_tree_point "$t" "$2" && rm -rf "$t/.bionic" || { landing_tree_free "$t"; return 1; }
+  printf '%s' "$t"
 }
 landing_tree_free() { rm -f "${1:-/nonexistent}.held"; }   # <tree> — the hold removed
 

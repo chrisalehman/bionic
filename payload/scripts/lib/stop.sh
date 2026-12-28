@@ -1,9 +1,10 @@
 #!/bin/bash
 # payload/scripts/lib/stop.sh — the turn-end verdicts hooks/stop.sh runs through lib/fold.sh, one function each, and
-# the TaskStop guard. A verdict stages with fold_block and returns 2, with fold_advise and returns 1, or returns 0; it
-# never exits or renders. They share one shell, so each value they assign is local. Each takes the event name and
-# reads the caller's one bionic_context. A session that never engaged canonical-sdlc sees nothing, and an unbound
-# session's plan is announced and never acted on. Sourced, silent at source. bash 3.2.
+# the TaskStop guard. A verdict stages with fold_block and returns 2, or returns 0; it never exits or renders. What
+# asks for no act is kept for the session's next tick (`watch_note`). They share one shell, so each value they assign
+# is local. Each takes the event name and reads the caller's one bionic_context. A session that never engaged
+# canonical-sdlc sees nothing, and an unbound session's plan is never acted on. Sourced, silent at
+# source. bash 3.2.
 #
 # [WALL: tests/stop.test.sh]
 # [WALL: tests/landing-gate.test.sh]
@@ -16,14 +17,6 @@ bionic_need time.sh _time_epoch || :
 bionic_need fold.sh bionic_fold
 bionic_need resources.sh _res_used_pct
 bionic_need root.sh audit_path
-
-# Said once per process: the verdicts share one turn end.
-bionic_need run.sh run_unbound_advisory
-stop_unbound_advise() {  # <plan> -> 0 staged · 1 already said in this process
-  [ -z "${_STOP_UNBOUND_SAID:-}" ] || return 1
-  _STOP_UNBOUND_SAID=1
-  fold_advise "$(run_unbound_advisory "${1:-}")"
-}
 
 bionic_need units.sh units_rows
 bionic_need fill.sh fill_ready_set
@@ -137,8 +130,8 @@ _lg_path_declared() {  # <diff path> <comma-joined declared files>
 #
 # One context-spend line per SDLC step boundary to `audit_path`; the state holds the step's start. It never refuses
 # and never writes stdout, where a Stop hook's answer goes.
-stop_context_spend() {  # <event> -> 0 nothing · 1 advisory · 2 block
-  local _ev="${1:-}" _adv=0
+stop_context_spend() {  # <event> -> 0 nothing · 2 block
+  local _ev="${1:-}"
   local TRANSCRIPT PLAN STEP _row MODEL OCCUPIED STATE_DIR STATE
   local s_plan s_sess s_step s_occ DELTA LINE AUDIT_FILE
 
@@ -147,33 +140,14 @@ stop_context_spend() {  # <event> -> 0 nothing · 1 advisory · 2 block
   TRANSCRIPT=$(bionic_jq .transcript_path)
   [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ] || return 0
 
-[ "$BIONIC_ENGAGED" = 1 ] || return "$_adv"
+[ "$BIONIC_ENGAGED" = 1 ] || return 0
 
 PLAN="$BIONIC_RUN_PLAN"
-case "$BIONIC_RUN_WORD" in
-  bound-open) : ;;
-  fallback)
-    stop_unbound_advise "$PLAN" && _adv=1
-    return "$_adv"
-    ;;
-  bound-closed)
-    fold_advise "context-spend: bound plan closed — $PLAN; this session has no open run"; _adv=1
-    return "$_adv"
-    ;;
-  bound-unreadable)
-    # Named, never "no open run"; patrol-duties holds the turn for it.
-    fold_advise "context-spend: bound plan unreadable — $PLAN"; _adv=1
-    return "$_adv"
-    ;;
-  none|*)
-    return "$_adv"
-    ;;
-esac
-[ -n "$PLAN" ] && [ -f "$PLAN" ] || return "$_adv"
+[ "$BIONIC_RUN_WORD" = bound-open ] && [ -n "$PLAN" ] && [ -f "$PLAN" ] || return 0
 
 stop_facts_load
 STEP="$(_fill_current_field "$PLAN")"
-[ -n "$STEP" ] || return "$_adv"
+[ -n "$STEP" ] || return 0
 
 # The last assistant usage in a bounded tail, as model<TAB>occupied.
 _row=$(tail -n 400 "$TRANSCRIPT" 2>/dev/null | jq -Rr '
@@ -182,15 +156,15 @@ _row=$(tail -n 400 "$TRANSCRIPT" 2>/dev/null | jq -Rr '
    ((.usage.input_tokens // 0) + (.usage.cache_creation_input_tokens // 0) + (.usage.cache_read_input_tokens // 0))] | @tsv
 ' 2>/dev/null) || _row=""
 _row="${_row##*$'\n'}"
-[ -n "$_row" ] || return "$_adv"
+[ -n "$_row" ] || return 0
 MODEL=${_row%	*}
 OCCUPIED=${_row##*	}
-case "$OCCUPIED" in ''|*[!0-9]*) return "$_adv" ;; esac
-[ "$OCCUPIED" -gt 0 ] || return "$_adv"
+case "$OCCUPIED" in ''|*[!0-9]*) return 0 ;; esac
+[ "$OCCUPIED" -gt 0 ] || return 0
 
 STATE_DIR="$BIONIC_ROOT/.bionic/tmp"
 STATE="$STATE_DIR/context-spend.state"
-mkdir -p "$STATE_DIR" 2>/dev/null || return "$_adv"
+mkdir -p "$STATE_DIR" 2>/dev/null || return 0
 
 s_plan=""; s_sess=""; s_step=""; s_occ=""
 if [ -f "$STATE" ]; then
@@ -200,11 +174,11 @@ fi
 # First seen, or a new plan or session: seed silently, so two sessions never diff against each other.
 if [ "$s_plan" != "$PLAN" ] || [ "$s_sess" != "$BIONIC_SID" ] || [ -z "$s_step" ]; then
   printf '%s\t%s\t%s\t%s\n' "$PLAN" "$BIONIC_SID" "$STEP" "$OCCUPIED" > "$STATE" 2>/dev/null || true
-  return "$_adv"
+  return 0
 fi
 
 # Same step: the state keeps the step's start, so the delta spans the whole step.
-[ "$s_step" = "$STEP" ] && return "$_adv"
+[ "$s_step" = "$STEP" ] && return 0
 
 case "$s_occ" in ''|*[!0-9]*) s_occ="$OCCUPIED" ;; esac
 DELTA=$((OCCUPIED - s_occ))
@@ -214,7 +188,7 @@ if AUDIT_FILE=$(audit_path "$BIONIC_ROOT"); then
   mkdir -p "$(dirname "$AUDIT_FILE")" 2>/dev/null && printf '%s\n' "$LINE" >> "$AUDIT_FILE" 2>/dev/null
 fi
 printf '%s\t%s\t%s\t%s\n' "$PLAN" "$BIONIC_SID" "$STEP" "$OCCUPIED" > "$STATE" 2>/dev/null || true
-return "$_adv"
+return 0
 }
 
 # ─── stop_landing_gate ───
@@ -252,8 +226,8 @@ _lg_verdict() {
   case "$LINE" in *'landing-verdict/v1|'*) LINE="landing-verdict/v1|${LINE#*landing-verdict/v1|}"; LINE="${LINE%%$'\n'*}" ;; *) return 1 ;; esac
 }
 
-stop_landing_gate() {  # <event> -> 0 nothing · 1 advisory · 2 block
-  local _ev="${1:-}" _adv=0
+stop_landing_gate() {  # <event> -> 0 nothing · 2 block
+  local _ev="${1:-}"
   local EVENT MODE STOP_AGENT_ID STOP_AGENT_NAME LIVE_IDS ROSTER_FILE SWEEPER
   local CANDIDATES LINE REFUSALS REFUSE_KIND NOW AID NAME KIND CFILES
   local LG_CLOSE="" VERDICT_RC STATE TE_NAME TE_STATE="" LG_REENTRY=""
@@ -266,7 +240,7 @@ EVENT="$_ev"
 case "$EVENT" in
   ""|Stop)      MODE=sweep ;;
   SubagentStop) MODE=landing ;;
-  *)            return "$_adv" ;;
+  *)            return 0 ;;
 esac
 
 STOP_AGENT_ID=""
@@ -275,42 +249,43 @@ LIVE_IDS=""
 
 if [ "$MODE" = "sweep" ]; then
   # A missing key is no empty set: that payload cannot tell landed from live.
-  [ "$(bionic_jq 'if has("background_tasks") then "yes" else empty end')" = "yes" ] || return "$_adv"
+  [ "$(bionic_jq 'if has("background_tasks") then "yes" else empty end')" = "yes" ] || return 0
   LIVE_IDS=$(bionic_jq '[.background_tasks[]?.id // empty] | join("|")')
   LIVE_IDS="|${LIVE_IDS//$'\n'/}|"
 else
   # The landing arm reads no live set: the stopping teammate is still in it.
   STOP_AGENT_ID=$(bionic_jq .agent_id)
-  [ -n "$STOP_AGENT_ID" ] || return "$_adv"
+  [ -n "$STOP_AGENT_ID" ] || return 0
   # Shape-checked: the id goes into a marker line, where a | or a newline would forge a field.
-  case "$STOP_AGENT_ID" in *[!A-Za-z0-9_.@-]*) return "$_adv" ;; esac
+  case "$STOP_AGENT_ID" in *[!A-Za-z0-9_.@-]*) return 0 ;; esac
   STOP_AGENT_NAME=$(bionic_jq .agent_type)
   case "$STOP_AGENT_NAME" in *[!A-Za-z0-9_-]*) STOP_AGENT_NAME="" ;; esac
   [ "$(bionic_jq .stop_hook_active)" = true ] && LG_REENTRY=1
 fi
-[ -d "$BIONIC_ROOT" ] || return "$_adv"
+[ -d "$BIONIC_ROOT" ] || return 0
 
-[ "$BIONIC_ENGAGED" = 1 ] || return "$_adv"
+[ "$BIONIC_ENGAGED" = 1 ] || return 0
 
 ROSTER_FILE="$(roster_path "$BIONIC_ROOT" "$BIONIC_SID")"
 # A symlink at any level would send the marker append outside the repo.
-[ -e "$ROSTER_FILE" ] || return "$_adv"
-[ -L "$BIONIC_ROOT/.bionic" ] && return "$_adv"
-[ -L "$BIONIC_ROOT/.bionic/tmp" ] && return "$_adv"
-[ -L "$ROSTER_FILE" ] && return "$_adv"
+[ -e "$ROSTER_FILE" ] || return 0
+[ -L "$BIONIC_ROOT/.bionic" ] && return 0
+[ -L "$BIONIC_ROOT/.bionic/tmp" ] && return 0
+[ -L "$ROSTER_FILE" ] && return 0
 
 # No run predicate: a contract is owed for every agent this session launched.
 
 SWEEPER="${_STOP_HOOK_DIR_ABS}/session-sweeper.sh"
-[ -f "$SWEEPER" ] || return "$_adv"
+[ -f "$SWEEPER" ] || return 0
 
 # One pass over the roster, folded as `latest_rows` folds it. It prints <agent_id> TAB <name> TAB <kind> [TAB <files>],
 # kind `verdict` (a first answer), `recheck` (a supersession), `end` (judged only) or `none`; then, its row in place of
 # <files>, `close` for an open row whose agent ended met (`roster_ended`), `closing` for one just judged.
 CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEMA}|" -v sid="$BIONIC_SID" \
                  -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" "$_ROSTER_OPEN_AWK"'
+  # A closed agent is judged no more, till a launch starts it again.
+  function closed(nm) { return (nm in ACK) && _roster_discharged(born[nm], ACK[nm]) }
   function close_line(nm, k) {
-    if ((nm in ACK) && _roster_discharged(born[nm], ACK[nm])) return
     printf "%s\t%s\t%s\t%s\n", ((nm in agent) ? agent[nm] : "-"), nm, k, row[nm]
   }
   BEGIN { _roster_acks(ENVIRON["LG_ACKS"], ACK) }
@@ -346,23 +321,22 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
     if (aid != "") agent[name] = aid
     if (tid != "") tm[name] = tid
     dl[name] = deliv; row[name] = $0; gsub(/\t/, " ", row[name])
-    if (_roster_occupied_at($0) "" > born[name] "") born[name] = _roster_occupied_at($0)
+    if (_roster_live(_roster_kv($0, "status")) && _roster_occupied_at($0) "" > born[name] "") born[name] = _roster_occupied_at($0)
     gsub(/\t/, " ", fls)
     fl[name] = fls
   }
   END {
     if (mode == "landing") {
       nm = ""
-      # By id first: the recorder fills the payload id onto the row at SubagentStart.
+      # By id: the recorder fills the payload id onto the row at SubagentStart.
       for (i = 1; i <= n; i++) {
         k = order[i]
         if (tm[k] == "") continue
         if ((k in agent) && agent[k] != "" && agent[k] == pid) nm = k
       }
-      # By name second, over teammate rows only.
       if (nm == "" && atype != "" && (atype in seen) && tm[atype] != "") nm = atype
       # A stop on no row of ours, as the harness sends for its own agents, is not ours to answer.
-      if (nm == "") exit
+      if (nm == "" || closed(nm)) exit
       a = ((nm in agent) && agent[nm] != "") ? agent[nm] : pid
       # Both keys: the marker may carry the row id or the payload id.
       k = (reentry || (a in swept) || (pid in swept)) ? "end" : "verdict"
@@ -374,6 +348,7 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
 
     for (i = 1; i <= n; i++) {
       nm = order[i]
+      if (closed(nm)) continue
       if (ENDED[nm] ~ /^(MET|NONE)$/) close_line(nm, "close")
       # Teammates are the SubagentStop arm; the sweep only supersedes a latest UNMET whose deliverable is now found.
       if (tm[nm] != "") {
@@ -397,7 +372,7 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
   }
 ' "$ROSTER_FILE" 2>/dev/null)
 
-[ -n "$CANDIDATES" ] || return "$_adv"
+[ -n "$CANDIDATES" ] || return 0
 
 LINE=""
 REFUSALS=""
@@ -443,10 +418,7 @@ while IFS=$'\t' read -r AID NAME KIND CFILES; do
       LG_ROW_ID=""; LG_ROW_BASE=""; LG_FALLBACK_WHY=""; LG_ROW_RC=0; LG_RUN_PLAN=""
       case "$BIONIC_RUN_WORD" in
         bound-open) LG_RUN_PLAN="$BIONIC_RUN_PLAN" ;;
-        fallback)
-          stop_unbound_advise "$BIONIC_RUN_PLAN" && _adv=1
-          LG_FALLBACK_WHY="session unbound"
-          ;;
+        fallback) LG_FALLBACK_WHY="session unbound" ;;
       esac
       if [ -n "$LG_RUN_PLAN" ]; then
         _lg_row_for_tree "$LG_RUN_PLAN" "${LG_WT##*/}" || LG_ROW_RC=$?
@@ -478,28 +450,20 @@ while IFS=$'\t' read -r AID NAME KIND CFILES; do
         [ -n "$LG_MAIN_BRANCH" ] && LG_BASE_SRC=checkout
       fi
 
-      # A fallback is announced, except to the plan's working-branch for a tree no row names: the plan declared it.
       if [ -z "$LG_BASE" ] && [ -n "$LG_MAIN_BRANCH" ]; then
-        if [ "$LG_BASE_SRC" = working-branch ]; then
-          if [ -n "$LG_FALLBACK_WHY" ]; then
-            fold_advise "landing gate: ${LG_FALLBACK_WHY}; diffing against working-branch ${LG_MAIN_BRANCH}"; _adv=1
-          fi
-        else
-          fold_advise "landing gate: ${LG_FALLBACK_WHY:-no declared base} and no working-branch resolves; diffing against ${LG_MAIN_BRANCH}"; _adv=1
-        fi
-      fi
-
-      if [ -z "$LG_BASE" ] && [ -n "$LG_MAIN_BRANCH" ]; then
+        # A fallback is noted, except to the plan's working-branch for a tree no row names: the plan declared it.
+        [ "$LG_BASE_SRC" = working-branch ] || LG_FALLBACK_WHY="${LG_FALLBACK_WHY:-no declared base} and no working-branch resolves"
+        [ -z "$LG_FALLBACK_WHY" ] || watch_note "$BIONIC_ROOT" "$BIONIC_SID" "landing check of ${NAME}: ${LG_FALLBACK_WHY}; its change is counted from ${LG_MAIN_BRANCH}"
         LG_BASE=$(git -C "$LG_WT" merge-base "$LG_MAIN_BRANCH" HEAD 2>/dev/null)
       fi
       if [ -z "$LG_BASE" ]; then
-        # Announced inert: a wall that is off and quiet reads as a wall that passes everything.
+        # Noted: a wall that is off and quiet reads as a wall that passes everything.
         if [ -z "$LG_MAIN_BRANCH" ]; then
           LG_WHY="the main checkout is on no branch (detached HEAD), so there is no branch to take a merge-base from"
         else
           LG_WHY="no merge-base between ${LG_MAIN_BRANCH} and this tree"
         fi
-        fold_advise "landing-gate: ${LG_WHY} — the Files: reconciliation is INERT for row ${NAME}; its diff was NOT checked against '${CFILES}'"; _adv=1
+        watch_note "$BIONIC_ROOT" "$BIONIC_SID" "landing check of ${NAME}: ${LG_WHY}; its change was NOT checked against '${CFILES}'"
       fi
       if [ -n "$LG_BASE" ]; then
         LG_OUTSIDE=""
@@ -548,7 +512,7 @@ while IFS= read -r NAME; do
   ( cd "$BIONIC_ROOT" 2>/dev/null \
     && CLAUDE_CODE_SESSION_ID="$BIONIC_SID" bash "$SWEEPER" ack "$NAME" --by patrol --reason landed ) >/dev/null 2>&1 || :
 done <<< "$LG_CLOSE"
-[ -n "$REFUSALS" ] || return "$_adv"
+[ -n "$REFUSALS" ] || return 0
 # On SubagentStop the refusal goes to the writer, on that event's one channel; on Stop it is the orchestrator's duty.
 local LG_CHANNEL=exit2
 [ "$_ev" = Stop ] && LG_CHANNEL=duty
@@ -578,8 +542,8 @@ stop_wait_cell() {
 # engages. It writes nothing.
 # [WALL: tests/patrol-duties-gate.test.sh]
 
-stop_patrol_duties() {  # <event> -> 0 nothing · 1 advisory · 2 block
-  local _ev="${1:-}" _adv=0
+stop_patrol_duties() {  # <event> -> 0 nothing · 2 block
+  local _ev="${1:-}"
   local TRANSCRIPT HOOK_DIR PLAN PLAN_NAME STREAM
   local FILL_MISSING FILL_REASON FILL_FORMS _fill_detail
   local FILL_SRC FILL_FACT FILL_FIX _FF_SHOWN _FF_MORE _FF_ID _fd_cell _fd_row _fd_what
@@ -589,26 +553,17 @@ stop_patrol_duties() {  # <event> -> 0 nothing · 1 advisory · 2 block
   case "$_ev" in Stop) : ;; *) return 0 ;; esac
 
 TRANSCRIPT=$(bionic_jq .transcript_path)
-[ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ] && [ ! -L "$TRANSCRIPT" ] || return "$_adv"
+[ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ] && [ ! -L "$TRANSCRIPT" ] || return 0
 
 HOOK_DIR="$_STOP_HOOK_DIR_ABS"
 [ -n "$HOOK_DIR" ] || HOOK_DIR="$_STOP_HOOK_DIR_RAW"
-[ "$BIONIC_ENGAGED" = 1 ] || return "$_adv"
+[ "$BIONIC_ENGAGED" = 1 ] || return 0
 
 PLAN="$BIONIC_RUN_PLAN"
 case "$BIONIC_RUN_WORD" in
   bound-open) : ;;
-  fallback)
-    stop_unbound_advise "$PLAN" && _adv=1
-    PLAN=""
-    ;;
-  bound-closed)
-    fold_advise "patrol-duties-gate: bound plan closed — $PLAN; this session has no open run"; _adv=1
-    PLAN=""
-    ;;
   bound-unreadable)
     # Held once: every wall measuring against this plan is blind.
-    fold_advise "patrol-duties-gate: bound plan unreadable — $PLAN"
     fold_block block stop "the bound plan cannot be read" "restore read access to the plan" \
       "The plan this session is bound to exists and cannot be read: $PLAN
 It is not closed and it is not gone, so no other plan is read in its place. Until it can be
@@ -616,16 +571,14 @@ read, commits against it are refused and the tick cannot fill from it.
 Fix: restore read access (chmod u+r on the plan, u+rx on its folder)."
     return 2
     ;;
-  none|*)
-    PLAN=""
-    ;;
+  *) PLAN="" ;;
 esac
 PLAN_NAME=""
 [ -n "$PLAN" ] && [ -f "$PLAN" ] && PLAN_NAME="${PLAN##*/}"
 
-stop_turn_facts || return "$_adv"
+stop_turn_facts || return 0
 STREAM="$_ST_STREAM"
-[ -n "$STREAM" ] || return "$_adv"
+[ -n "$STREAM" ] || return 0
 
 # The fill duty: the plan's ready set, the roster's occupancy, the gate's width. The one transcript fact is the turn's
 # launches.
@@ -643,11 +596,12 @@ if [ "$FILL_SRC" = "GAP" ]; then
   read -r _fd_cell _fd_row <<< "$(stop_wait_cell "$PLAN")"
   _fd_what="the record of the open row it waits on; an empty cell is its kind's default, written out first"
   [ "$_fd_row" = RECORD ] || _fd_what="the id of the open row it waits on"
-  FILL_FORMS="dispatch ${FILL_MISSING// /,}, or make each wait by one of three forms:"
+  FILL_FORMS="dispatch ${FILL_MISSING// /,}, or make each wait by one of four forms:"
   FILL_FORMS="${FILL_FORMS}"$'\n'"a dependency: edit ID's ${_fd_cell} cell in the plan to add ${_fd_row} (${_fd_row}: ${_fd_what}), ${PLAN_EDIT_HOW}"
   FILL_FORMS="${FILL_FORMS}"$'\n'"a read of a ruling: edit ID's ${_fd_cell} cell in the plan to add approval:DN (DN: the decision nobody has ruled), ${PLAN_EDIT_HOW}"
   FILL_FORMS="${FILL_FORMS}"$'\n'"an order: bash ${_fd_poker} order, on the user's word: it records their latest message"
-  FILL_REASON="ready with room: ${FILL_MISSING}; dispatch them, or make each wait: a dependency (add ${_fd_row} to ID's ${_fd_cell} cell in the plan), a read of a ruling (add approval:DN to it) or an order (bash ${_fd_poker} order)"
+  FILL_FORMS="${FILL_FORMS}"$'\n'"a hold on purpose: edit ID's ${_fd_cell} cell in the plan to add ext:NAME (NAME: what it waits for), ${PLAN_EDIT_HOW}"
+  FILL_REASON="ready with room: ${FILL_MISSING}; dispatch them, or make each wait: a dependency (add ${_fd_row} to ID's ${_fd_cell} cell in the plan), a read of a ruling (add approval:DN to it), an order (bash ${_fd_poker} order) or a hold on purpose (add ext:NAME to it)"
   # refuse.sh writes `bionic: stop refused — <fact> (<fix>)` in 100 columns, so the fact keeps to 44: ids that do not
   # fit read "+N more", and the dispatch line names them all.
   FILL_FIX="dispatch, or make each wait"
@@ -735,7 +689,7 @@ if [ -n "$TELL_REASON" ]; then
   fi
   return 2
 fi
-return "$_adv"
+return 0
 }
 
 # ─── stop_turn_facts and stop_fill_ledger ───
@@ -917,7 +871,7 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
 $ready
 ST_WANT
   cap="$_ST_CEILING"
-  owed="$(printf '%s' "$writers" | fill_gate_owed "$_ST_ROSTER" "$BIONIC_SID")"
+  owed="$(printf '%s' "$writers" | fill_gate_owed "$_ST_PLAN" "$_ST_ROSTER" "$BIONIC_SID")"
   _ST_WIDTH="$(fill_gate_width "$_ST_OPEN" "$owed" "$want" "$cap")"
   case "$_ST_WIDTH" in ''|*[!0-9]*) _ST_WIDTH="$_ST_OPEN" ;; esac
   _ST_FREE=$(( _ST_WIDTH - _ST_OPEN ))
@@ -968,11 +922,13 @@ stop_steps_close() {  # <event> -> always 0
   return 0
 }
 
-# One stop event per Stop of an engaged run with a live ledger (lib/line.sh `line_event`), silent on every failure:
+# One stop event per Stop of an engaged run with a live ledger. It never prints, so it runs in the C locale:
+# bash 3.2 and awk lag in UTF-8.
 #   run/v1|ev=stop|session|turn|current|state|ceiling|width|open|free|ready|launched|declined|missed|idle|room|at
 # idle: ready rows not launched while a slot was free; room: the free slots; declined: kept, empty. It runs before the
-# re-entry guard, so a refused turn records twice under one turn= and the idle fold counts the later.
+# re-entry guard, so a refused turn records twice under one turn=, the later counted.
 stop_fill_ledger() {  # <event> -> always 0
+  local -x LC_ALL=C
   stop_steps_close "${1:-}"
   [ "${1:-}" = Stop ] || return 0
   stop_turn_facts || return 0
@@ -1028,58 +984,27 @@ ST_HOLDERS
 
 # ─── stop_patrol_revive ───
 #
-# Stop only, on a bound open run whose scale has a Patrol: a watcher that died without a word is said once. It never
-# blocks: the turn-end hook starts the next watcher.
+# Stop only, on a bound open run whose scale has a Patrol: a watcher that died without a word is noted once for
+# the tick. It never blocks: the turn-end hook starts the next watcher.
 # [WALL: tests/patrol-revive.test.sh]
 
-stop_patrol_revive() {  # <event> -> 0 nothing · 1 advisory · 2 block
-  local _ev="${1:-}" _adv=0
-  local HOOK_DIR _RUN_PLAN _lost
+stop_patrol_revive() {  # <event> -> 0
+  local _lost
 
-  case "$_ev" in Stop) : ;; *) return 0 ;; esac
-
-HOOK_DIR="$_STOP_HOOK_DIR_ABS"
-[ -n "$HOOK_DIR" ] || HOOK_DIR="$_STOP_HOOK_DIR_RAW"
-[ -d "$BIONIC_ROOT" ] || return "$_adv"
-
-[ "$BIONIC_ENGAGED" = 1 ] || return "$_adv"
-
-_RUN_PLAN="$BIONIC_RUN_PLAN"
-case "$BIONIC_RUN_WORD" in
-  bound-open) : ;;
-  fallback)
-    stop_unbound_advise "$_RUN_PLAN" && _adv=1
-    return "$_adv"
-    ;;
-  bound-closed)
-    fold_advise "patrol-revive: bound plan closed — $_RUN_PLAN; this session has no open run"; _adv=1
-    return "$_adv"
-    ;;
-  bound-unreadable)
-    fold_advise "patrol-revive: bound plan unreadable — $_RUN_PLAN"; _adv=1
-    return "$_adv"
-    ;;
-  none|*)
-    return "$_adv"
-    ;;
-esac
+  [ "${1:-}" = Stop ] && [ -d "$BIONIC_ROOT" ] && [ "$BIONIC_ENGAGED" = 1 ] && [ "$BIONIC_RUN_WORD" = bound-open ] || return 0
 
 # A scale with no Patrol has none to be dead; an unreadable scale assumes one.
 bionic_need scale.sh scale_patrol || :
-if declare -F scale_patrol >/dev/null 2>&1 && [ "$(scale_patrol "$_RUN_PLAN")" = no ]; then
-  return "$_adv"
+if declare -F scale_patrol >/dev/null 2>&1 && [ "$(scale_patrol "$BIONIC_RUN_PLAN")" = no ]; then
+  return 0
 fi
 
-# One line, once, no block: hooks/watch.sh starts a new watcher at this turn end; said= keeps a later one quiet.
-bionic_need patrol.sh watch_lost || :
-declare -F watch_mend >/dev/null 2>&1 && watch_mend "$BIONIC_ROOT" "$BIONIC_SID" || :
-if declare -F watch_lost >/dev/null 2>&1 && _lost="$(watch_lost "$BIONIC_ROOT" "$BIONIC_SID")"; then
-  fold_advise "bionic watch: stopped — the watcher (pid ${_lost}) died without a word; this turn's end starts another"
-  _adv=1
+watch_mend "$BIONIC_ROOT" "$BIONIC_SID" || :
+if _lost="$(watch_lost "$BIONIC_ROOT" "$BIONIC_SID")"; then
+  watch_note "$BIONIC_ROOT" "$BIONIC_SID" "the watcher (pid ${_lost}) died without a word; that turn's end started another"
   watch_lost_said "$BIONIC_ROOT" "$BIONIC_SID" "$_lost" >/dev/null 2>&1 || :
 fi
-
-return "$_adv"
+return 0
 }
 
 # ─── the stop guard: the judgement of a TaskStop, its words and its roster writes ───
@@ -1232,8 +1157,7 @@ stop_agent_armed() {  # -> 0 armed; 1 not
   [ ! -L "$roster" ] && [ -f "$roster" ]
 }
 
-# ─── stop_late: a late turn end exits 0; its hand line and one message name its BIONIC_DUTY ───
-# None once the fold renders: stdout may hold its answer.
+# ─── stop_late: a late turn end exits 0, silent, as the person can act on nothing; the sheet counts its hand line ───
 stop_late_arm() {  # <event> -> 0
   bionic_judged && [ -n "${BIONIC_SID:-}" ] && [ -d "${BIONIC_ROOT:-}/.bionic/tmp" ] || return 0
   bionic_deadline_arm stop stop_late "${1:-}"
@@ -1247,9 +1171,6 @@ stop_late() {  # <event> -> exits 0
     plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" || exit 0
     line_hand_event "$plan" turn-end-unjudged "ran out of time" "deadline=${BIONIC_DEADLINE_SECS}" "duty=$duty" "event=$ev"
   ) >/dev/null 2>&1 || :
-  [ "$duty" = bionic_fold ] \
-    || jq -nc --arg m "bionic: the turn-end check ran out of its ${BIONIC_DEADLINE_SECS} s in $duty, so this turn ended unchecked" \
-      '{systemMessage: $m}' 2>/dev/null
   exit 0
 }
 

@@ -61,7 +61,7 @@ P="$(plan_fixture "$W/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md
 bound_marker "$W" "$SID" "$P" >/dev/null 2>&1
 
 rt_poke() {
-  OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" "$@" 2>&1)"; RC=$?
+  OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$POKER" "$@" 2>&1)"; RC=$?
 }
 rt_run() {
   if [ "${1:-}" = nokey ]; then
@@ -263,7 +263,7 @@ expect_eq "SC2 AC-21.1 with the project's own command set, the same surfaces nam
   "$(rt_says 7);$(rt_says no);$(rt_says end)"
 rm -f "$W/.bionic/config.yaml"
 rt_facts() { awk '/^regression:/ { next } { print }' "$P" > "$P.t" && mv "$P.t" "$P" && seal_fixture "$P" "$RT_L"; [ -z "$1" ] || rt_set "$1"
-  bash "$REPO/payload/scripts/reader.sh" "$P" facts step0 | /usr/bin/grep '^regression: '; bash "$REPO/payload/scripts/reader.sh" "$P" facts step3 | /usr/bin/grep '^regression: '; }
+  bash "$REPO/payload/scripts/reader.sh" "$P" facts step0 | /usr/bin/grep '^regression: '; BIONIC_GATE_DIR="$TMPROOT/gate" bash "$REPO/payload/scripts/reader.sh" "$P" facts step3 | /usr/bin/grep '^regression: '; }
 expect_eq "SC3 AC-19.2 the plan's facts at the first step and the plan's: a plan with no line reads ten, not declared; one stating end reads end" \
   "regression: 10 · not declared|regression: 10 · not declared|regression: end · from the plan|regression: end" "$(rt_facts '' | paste -sd'|' -)|$(rt_facts end | paste -sd'|' -)"
 

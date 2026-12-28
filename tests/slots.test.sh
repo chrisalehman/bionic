@@ -819,6 +819,7 @@ T="$1"
 . "$T/lib/live-answer.sh"
 . "$T/lib/swept-marker.sh"
 . "$T/dispatch-preflight.prelude.sh"
+. "$T/lib/landed-cost.sh"
 room_wall_repo() {  # <name> <open writers> <budget line or ""> -> a task-scale repo with that many writers open
   local r p k=0
   r="$(make_repo "$1" yes)"
@@ -827,6 +828,7 @@ room_wall_repo() {  # <name> <open writers> <budget line or ""> -> a task-scale 
   sed 's/^scale: wave$/scale: task/' "$p" > "$p.tmp" && mv "$p.tmp" "$p"
   while [ "$k" -lt "$2" ]; do k=$((k + 1)); s22_roster_row "$r" "$SID_A" "W-$k"; done
   [ -z "$3" ] || s22_set_budget "$r" "$3"
+  landed_cost 0.1 "$r"
   printf '%s' "$r"
 }
 NONE="$SANDBOX/.none.jsonl"; mk_transcript "$NONE" none
@@ -1059,7 +1061,7 @@ op_read() {  # <lib dir> <world> -> `<writers>|<owed>|<starts>`
   : > "$2/starts"
   out="$(OP_LOG="$2/starts" PATH="$OP_SHIM:$PATH" bash -c '. "$1/roster.sh"; . "$1/fill.sh"
     w="$(roster_slot_writers "$2/roster" "$2/led" "$3" "$2/orders")"
-    printf "%s|%s" "$(printf "%s" "$w" | tr "\n" " ")" "$(printf "%s" "$w" | fill_gate_owed "$2/roster" "$3")"' \
+    printf "%s|%s" "$(printf "%s" "$w" | tr "\n" " ")" "$(printf "%s" "$w" | fill_gate_owed "" "$2/roster" "$3")"' \
     _ "$1" "$2" "$OWN_SID" 2>/dev/null)"
   printf '%s|%s' "$out" "$(wc -l < "$2/starts" | tr -d ' ')"
 }
@@ -1087,7 +1089,7 @@ R-read")"
 expect_eq "op5d no names: the names form prints none" "" "$(op_edge "$OP_W1/roster" "")"
 op_owed_bare() {  # <drop the names form: 1|0> -> fill_gate_owed over W-1 and R-read
   bash -c '. "$1/roster.sh"; . "$1/fill.sh"; [ "$3" = 1 ] && unset -f roster_writer_names
-    printf "W-1\nR-read\n" | fill_gate_owed "$2/roster" s59' _ "$OP_LIB" "$OP_W1" "$1" 2>/dev/null
+    printf "W-1\nR-read\n" | fill_gate_owed "" "$2/roster" s59' _ "$OP_LIB" "$OP_W1" "$1" 2>/dev/null
 }
 expect_eq "op6 fill_gate_owed counts the writers alone" "1" "$(op_owed_bare 0)"
 expect_eq "op6b …and without the names form every name counts, as its guard says" "2" "$(op_owed_bare 1)"

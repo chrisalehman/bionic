@@ -261,7 +261,7 @@ $FC_CV_BORN" "" cv_t4_row
 fc_page --preview
 expect_eq "COVERED-1 AC-3.1 the fix landed at the head and no reading came after: the judge reads the question failing, with the reason unconfirmed" \
   "failing|unconfirmed" "$(cv_judge)"
-expect_contains "COVERED-1b …the page's adversarial line says the reason in words" "fixes landed after the last reading, and no reviewer has read them" "$(cv_adv)"
+expect_contains "COVERED-1b …the page's adversarial line says the reason in words" "each finding is fixed or waived, and no reading has passed since" "$(cv_adv)"
 expect_absent "COVERED-1c …and never covered (COVERED-1b read the same line)" "covered" "$(cv_adv)"
 expect_eq "COVERED-1d …the failed reading keeps the fail mark; the evidence pass beside it, read before the fix landed, loses ✅" "✖️|➖" "$(cv_mark adversarial)|$(cv_mark evidence)"
 expect_contains "COVERED-1e AC-33.3 …and its line says it owes one reading of what landed since it passed" "evidence — " "$(cv_reviews)"
@@ -383,7 +383,7 @@ fc_unpage "$FC_REC/structure-fail.md" "$FC_REC/structure-pass.md"
 
 section "§FAILED: a question whose last reading failed is printed failed, its unread fixes are said in words, and its readings and passes of the loop are counted"
 # fails-when: the print leaves a question whose last reading failed out of its failed facts; the review fact gives a code
-# word where fixes landed and no reviewer has read them; a question read three times shows no count.
+# word where each finding is answered and no reading passed since; a question read three times shows no count.
 bf_ask() { fc_on_log owed_open waive:adversarial "waiver: adversarial" "proof-add: the adversarial review failed" >/dev/null; }
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail.md"
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail-2.md"
@@ -401,8 +401,8 @@ fc_page --preview
 expect_eq "BF-1 precondition: the fix landed and no reading came after, so the judge reads the question failing, unconfirmed" \
   "0|failing|unconfirmed" "$FC_RC|$(cv_judge)"
 expect_eq "BF-2 AC-4.1 the print names the question failed" "adversarial" "$(fc_facts failed)"
-expect_contains "BF-3 AC-4.2 the question's Reviews line says in words that fixes landed and no reviewer has read them" \
-  "fixes landed after the last reading, and no reviewer has read them" "$(cv_adv)"
+expect_contains "BF-3 AC-4.2 the question's Reviews line says in words that each finding is answered and no reading has passed since" \
+  "each finding is fixed or waived, and no reading has passed since" "$(cv_adv)"
 expect_contains "BF-3b AC-4.3 …and counts its three readings, the piece and whole passes and the fail, and no pass of the loop" \
   "3 readings, no loop" "$(cv_adv)"
 fc_plan "$FC_GOOD
@@ -434,15 +434,63 @@ expect_eq "BF-6b …and the lint names a planted walk by its site, with the home
   "$(once_judge "$BF_T" questions 2>&1 | awk '{ print $2, $3, $4 }')"
 fc_unpage "$FC_REC/bf-fail.md" "$FC_REC/bf-fail-2.md"
 
+section "§WAIVED-SAID: a failed review whose finding the person waived is said fixed or waived, never that its fix landed (AC-1.3)"
+# fails-when: a sentence says a fix landed where a waiver answered the finding and nothing landed.
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail.md"; echo 'refutes: 1 AC-1.1' >> "$FC_REC/bf-fail.md"
+fc_plan "$FC_GOOD
+$BF_FAIL
+run/v1|ev=waiver|ac=AC-1.1|head=$FC_C|by=Pat|said=w|at=2026-10-12T12:50:00Z"
+fc_page --preview; WS_T="$(fc_in "$POKER" tick 2>&1)"
+expect_eq "WS-1 precondition: nothing landed since the reading, and the judge reads the question failing, unconfirmed" "0|failing|unconfirmed" \
+  "$(/usr/bin/grep -c 'ev=published|row=T4' "$FC_LOG")|$(cv_judge)"
+ws_said() { printf '%s|%s' "$(/usr/bin/grep -ciE 'fixed or waived|confirming read' <<< "$1")" "$(/usr/bin/grep -ciE 'fix(es)? (has |have )?landed|landed fix' <<< "$1")"; }
+expect_eq "WS-2 AC-1.3 the page and the tick say so in words, and neither says a fix landed" "1|0 1|0" "$(ws_said "$(cv_adv)") $(ws_said "$WS_T")"
+rm -f "$FC_REC/bf-fail.md"; fc_reset
+# fails-when: a finding a waiver settles is printed as one to fix or counted open, another is printed waived, or a spent
+# loop lists a fixed or a waived one.
+ws_r() { sed -n 's|.*/\([a-z-]*\.md#[0-9]\) S2 on \([a-z]*\) ".*|\1=\2|p' <<< "$1" | paste -sd' ' -; }
+ws_n() { sed -n "s|.* open-findings=\([0-9]*\) record=record/wave-x/$1\.md\$|\1|p" <<< "$WS_S"; }
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 2 > "$FC_REC/bf-fail.md"; echo 'refutes: 1 AC-1.1' >> "$FC_REC/bf-fail.md"
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" structure fail piece 2 > "$FC_REC/ws.md"
+WS_EVS="$FC_GOOD
+$BF_FAIL
+$(fr_proof "$FC_C" record/wave-x/ws.md structure fail piece 2026-10-12T12:31:00Z)
+$(fr_born T6 record/wave-x/ws.md#2 2026-10-12T12:47:00Z)
+$(fc_deferred record/wave-x/adversarial.md#1)
+run/v1|ev=waiver|question=structure|head=$FC_C|by=Pat|said=w|at=2026-10-12T12:51:00Z"
+fc_plan "$WS_EVS" "" fc_t6_row; WS_S="$(fc_in "$POKER" sitrep "$PFC" 2>/dev/null)"
+expect_eq "WS-3 AC-1.3 the sitrep counts open all but what the review's waiver settles" "2|1" "$(ws_n bf-fail)|$(ws_n ws)"
+fc_plan "$WS_EVS
+run/v1|ev=waiver|ac=AC-1.1|head=$FC_C|by=Pat|said=w|at=2026-10-12T12:52:00Z" "" fc_t6_row
+WS_WANT="bf-fail.md#1=waived bf-fail.md#2=fix ws.md#1=waived ws.md#2=fix"
+expect_eq "WS-4 AC-1.3 the tick says waived what a waiver settles, fix the control and the one with a fix task" \
+  "$WS_WANT" "$(ws_r "$(fc_in "$POKER" tick 2>&1 | grep -F 'poker: FINDING ')")"
+printf 'release-check: bash tests/a.test.sh\n' > "$RFC/.bionic/config.yaml"; poke "$RFC" release-check
+expect_eq "WS-5 AC-1.3 the release check says the same" "$WS_WANT" "$(ws_r "$(grep -F 'release-check — finding ' <<< "$OUT")")"
+rm -f "$RFC/.bionic/config.yaml"
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 3 > "$FC_REC/bf-fail.md"; echo 'refutes: 2 AC-1.1' >> "$FC_REC/bf-fail.md"
+fr_landed T4 "$BF_F" 40 > "$FC_SEED"
+fc_plan "$FC_GOOD
+$(fc_spent adversarial)
+$BF_FAIL
+$(fr_born T4 record/wave-x/bf-fail.md#1 2026-10-12T12:45:00Z)
+run/v1|ev=waiver|ac=AC-1.1|head=$FC_C|by=Pat|said=w|at=2026-10-12T12:50:00Z" "" cv_t4_row
+poke "$RFC" diagnose adversarial x --cause c --belongs b --missed m --adds 5
+WS_L="$(grep -F 'Open findings: ' <<< "$OUT")"
+expect_eq "WS-6 a spent loop's question lists the open finding, not the fixed one" \
+  "yes|" "$(fc_has "$WS_L" 'bf-fail.md#3')|$(fc_has "$WS_L" 'bf-fail.md#1')"
+expect_eq "WS-7 AC-1.3 ...nor the waived one" "yes|" "$(fc_has "$WS_L" 'bf-fail.md#3')|$(fc_has "$WS_L" 'bf-fail.md#2')"
+rm -f "$FC_SEED" "$FC_REC/bf-fail.md" "$FC_REC/ws.md"; fc_reset
+
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its page asks what the gate owes"
-# fails-when: current 8 or the close admits the run with its page unanswered, or refuses after the typed reply; or the page's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
+# fails-when: the release is put with no number, or a new one when its page is drawn again; current 8 or the close admits the run with its page unanswered, or refuses after the typed reply; or the page's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
 fc_task_plan() {  # <rigor> -> PFC: the task-scale run at <rigor>
   local q; FC_RIGOR="$1"
   fc_plan "$(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read "$([ "$q" = evidence ] && echo flag || echo pass)" whole; done)" "" fc_task
 }
 fc_owes() {  # -> the page's owed rows|the rows the gate's two asks at 8 name
   printf '%s|' "$(fc_keys | sed -n 's/^row://p' | sort | paste -sd' ' -)"
-  bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && PLAN="$2" && { matrix_unruled "$2" 8 "$3"; matrix_load "$2" "$3" &&
+  bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && PLAN="$2" && { matrix_unruled "$2" 8; matrix_load "$2" &&
     matrix_table_rows | while IFS=$'"'"'\037'"'"' read -r a t s e u c w; do ! matrix_row_awaits "$t" "$s" "$u" "$c" "$w" || echo "$a"; done; } | sort -u | paste -sd" " -' _ "$FC_LIB" "$PFC" "$FC_R" 2>/dev/null
 }
 fc_close() { fc_in "${FC_READER%/*}/close-out.sh" "$PFC" check 2>/dev/null | /usr/bin/grep -m1 '^facts: '; }
@@ -452,8 +500,11 @@ expect_eq "TASK-0 precondition: the page has an integrate row, no documents or t
   "$(gc '| integrate |' "$PFC")|$(gc -E '\| (doc|test) \|' "$PFC")|$(sed -n 's/^rigor: //p' "$PFC")"
 fc_page
 expect_eq "TASK-1 the page is drawn (exit 0) and puts the release approval" "0|yes" "$FC_RC|$(fc_keys | grep -qx approve:release && echo yes)"
+FC_RN="$(fc_on_log owed_list | sed -nE 's/^approve:release.*	(D[0-9]+) · .*/\1/p')"
+expect_eq "TASK-1b AC-15.4 …whose line opens on the number its ask opened with, which the page put again keeps" "yes|1|1" \
+  "${FC_RN:+yes}|$(fc_facts decision | gc -E "^$FC_RN · [0-9]+\. ")|$(fc_page; fc_facts decision | gc -E "^$FC_RN · [0-9]+\. ")"
 expect_eq "TASK-2 its owed rows are the gate's: at single the person's check alone, at double the auditor's row too" "AC-1.1|AC-1.1|AC-1.1 AC-1.2|AC-1.1 AC-1.2" "$(fc_owes)|$FC_TD"
-expect_contains "TASK-2b …and at single the row the evidence review did not confirm reads proved" "acceptance — 1 of 2 criteria proved; 1 awaiting your confirmation" "$(fc_under Tests)"
+expect_contains "TASK-2b …and at single the row the evidence review did not confirm reads proved" "acceptance — 1 of 1 criterion proved; yours, counted apart: 0 of 1 criterion proved; 1 awaiting your confirmation" "$(fc_under Tests)"
 fc_c8
 expect_eq "TASK-3 with the page unanswered, current 8 --check refuses (exit 0: would refuse), naming the row awaiting its person" "1|yes" "$(ck_ans)|$(fc_has "$OUT" 'AC-1.1 awaits its person')"
 expect_contains "TASK-4 …and the close refuses on it" "facts: WOULD REFUSE — no approved: release line names a head" "$(fc_close)"
@@ -512,7 +563,7 @@ ag "$FC_GOOD
 $AG_W
 $AG_A" ag_t4
 expect_eq "AGREE-A1 a waived tier-4 row: nothing owed, the advance admitted" "||0" "$AG"
-expect_contains "AGREE-A1b …drawn waived" "acceptance — 0 of 2 criteria proved; 1 waived by you, 1 owed by the close" "$(fc_tests)"
+expect_contains "AGREE-A1b …drawn waived" "acceptance — 0 of 1 criterion proved; 1 owed by the close; yours, counted apart: 0 of 1 criterion proved; 1 waived by you" "$(fc_tests)"
 ag "$FC_GOOD"
 expect_eq "AGREE-A2 unapproved: the page's own question is the one settle, owed by neither; the advance refuses" \
   "|approve:release|1|yes" "$AG|$(fc_keys | /usr/bin/grep -qx approve:release && echo yes)"
@@ -558,5 +609,18 @@ ag_c() { fc_ap AC-1.1; AG_C="$AG_C|$RC|$(fc_appr AC-1.1 | grep -c .)"; }
 fc_unpage; fc_plan "$AG_S" "" fc_task; AG_C=; ag_c; fc_page; ag_c
 expect_eq "AGREE-A5c a confirmation is refused with no ask open, and taken once the page opens row:AC-1.1, closing it" "|1|0|0|1|1	closed" "$AG_C|$(ag_rounds)"
 fc_unpage "$FC_REC"/ag-fail.md*
+
+section "§CONFIRMED-NOT-EARLY: a person's criterion confirmed with no proof stays owed, and the release asked again does not read as early"
+# fails-when: an approval alone discharges the criterion, so the gate words its refusal as for a proved row and the release reads early.
+cn_t4() { ag_t4 "$1"; CN_P="$(/usr/bin/grep '|ac=AC-1\.1|' "$FC_EV")"; fc_inplace "$FC_EV" /usr/bin/grep -v '|ac=AC-1\.1|'; }  # <page> -> its first criterion the person's own, its proof taken out into CN_P
+cn_cell() { fc_lib '. "$1/reader.sh"; reader_cells "$2"' | awk -F'\037' '$1 == "AC-1.1" { print $2 ":" $3 ":" ($7 != "") }'; }
+ag "$FC_GOOD
+$AG_A" cn_t4; fc_ap AC-1.1; CN_RC="$RC"; fc_unpage; ag_read; poke "$RFC" current 7 --check
+expect_eq "CN-1 its person confirms it (exit 0) and the release is asked again: pending and confirmed, owed by the page and the gate, not early; step 7 refuses" \
+  "0|pending::1|row:AC-1.1|row:AC-1.1|settles: row:AC-1.1|1" "$CN_RC|$(cn_cell)|${AG%|*}|$(fc_early)|$(ck_ans)"
+printf '%s\n' "$CN_P" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+fc_unpage; ag_read
+expect_eq "CN-2 …its proof discharges it, the confirmation kept: nothing owed, the advance admitted" "discharged:proof:1|||0" "$(cn_cell)|$AG"
+fc_unpage
 
 finish

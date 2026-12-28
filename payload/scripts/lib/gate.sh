@@ -7,13 +7,15 @@
 #     back: holder=- left=; class=; admitted: admitted= promise=<mem>:<cores>:<seconds> load= cpu0=; ended: ended=
 #     rc=<n|gone>, and by= why= from stop-run; looked=<now> looks=<n> while waiting; passed=<id> each passed over;
 #     run=<epoch>:<run> by each asking run (BIONIC_GATE_RUN). An unknown line is ignored.
-#   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>, newest last (`/` in the key
-#     written `%`).
+#   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>:<record>:<its epoch>, newest last
+#     (`/` in the key written `%`); the record, a day's fastest pass, is on each since only three stay.
+#   cost/landed    `gate_landed`'s lines, newest last: <cores> <seconds> <epoch> <agent> <plan>
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading and the load when nothing was admitted; the lock every decision is under
 #   head           the id the last decision found next, then how many were admitted
 #   reach          THE REACH
 #   ratios, factor  of `_gate_ratio`, `_gate_factor_put`
+#   line           THE LINE
 #   marks/<nonce>  THE MARK: agent= sid= at=, written by the suite wall alone (`gate_mark_put`)
 #
 #   gate_ask <kind> <key> [--within <s>] [--class <heavy class>]   rc 0, the id on stdout: admitted.
@@ -23,6 +25,7 @@
 #       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
+#   gate_room [--plan <plan>] [--owed <n>]...   THE WRITER'S PROMISE
 #   gate_idle    rc 0: what runs fits the cores the share leaves other programs, never under one, as no reading fits
 #       none; rc 1: not, or unread, GATE_BUSY saying what runs. Asked with no agent open: the queue's own work counts
 #   gate_share   the machine's share, 1 to 100 (else 92)
@@ -30,7 +33,7 @@
 # BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
 #
 # Admission takes the head of the order (whole, then landing, then work and follow by asked, then id) while gate_usage
-# fits the share and the busy cores, faded promises and its own fit `_gate_share_cores`; one untaken is passed over
+# fits the share and the busy cores, faded promises and its own fit `_gate_line`; one untaken is passed over
 # (THE TURN). A whole request, the whole suite's run, is admitted alone: while it waits nothing else is, so what is
 # admitted ends. Follow is how release 2.13.0 asks for one file of that run. Unknown memory admits only into an idle
 # gate. Bash 3.2.
@@ -87,12 +90,47 @@ gate_reserve() {
   awk -v v="$v" 'BEGIN { printf "%.10g\n", v + 0 }'
 }
 
-# _gate_share_cores — share × cores ÷ 100 less the reserve, at least 1: the one site of that product.
+# _gate_share_cores [<more>] — share × cores ÷ 100 less the reserve, at least 1, plus <more>: the one site of that product.
 _gate_share_cores() {
   local c
   c="$(_gate_cores)"
-  awk -v s="$(gate_share)" -v c="$c" -v r="$(gate_reserve)" \
-    'BEGIN { x = s * c / 100 - r; if (x < 1) x = 1; printf "%.10g", x }'
+  awk -v s="$(gate_share)" -v c="$c" -v r="$(gate_reserve)" -v m="${1:-}" \
+    'BEGIN { x = s * c / 100 - r; if (x < 1) x = 1; if (m ~ /^[0-9]+(\.[0-9]+)?$/) x += m; printf "%.10g", x }'
+}
+
+# THE LINE: the share's cores and what finished files showed fits above them, by
+# docs/adrs/adr-148-the-machine-is-filled-by-what-is-measured.md. `line`: `<cores above> <since> <work>`, then
+# `<time over record> <running>` a pass.
+_gate_line() {
+  local m=''
+  { read -r m _ < "$_GD/line"; } 2>/dev/null
+  _gate_share_cores "$m"
+}
+# _gate_line_put <admitted> <record> <seconds> — judges the last passes, as many as run at once and at least three. One
+# more file adds one part in <running> of the work, so a smaller loss is no slowing.
+_gate_line_put() {
+  local b step=''
+  { read -r _ step _ < "$_GD/factor"; } 2>/dev/null
+  b="$(_res_busy_cores 2>/dev/null)"
+  awk -v L="$_GD/line" -v a="$1" -v rec="$2" -v s="$3" -v now="$(_res_now)" -v n="$((_G_UNF + 1))" -v wait="$_G_WAIT" \
+    -v room="$(_gate_line)" -v b="$b" -v f="$(_gate_faded "$(_res_now)" "$b")" -v step="$step" "$_GATE_PICK_AWK"'
+    BEGIN {
+      getline l < L; split(l, h, " "); up = h[1] + 0; since = h[2] + 0; work = h[3] + 0
+      if (a + 0 < since) exit 1
+      while ((getline l < L) > 0) { split(l, h, " "); t[++m] = h[1]; r[m] = h[2] }
+      t[++m] = s / rec; r[m] = n
+      need = n > 3 ? n : 3; first = 1
+      if (m >= need) {
+        first = m - need + 1
+        for (i = first; i <= m; i++) { v[i - first + 1] = t[i] + 0; at += r[i] / need }
+        sortv(v, need); slow = median(v, need); done = at / slow; was = up
+        if (slow <= 1 + 1 / (at > 3 ? at : 3)) { work = done; if (wait > 0 && b + f + step > room + 0) up += step }
+        else if (done < work) up = up < 0.02 ? 0 : up / 2
+        if (up != was) { since = now; first = m + 1 }
+      }
+      printf "%.2f %d %.3f\n", up, since, work
+      for (i = first; i <= m; i++) printf "%.3f %d\n", t[i], r[i]
+    }' < /dev/null > "$_GD/line.new" && mv "$_GD/line.new" "$_GD/line"
 }
 
 # gate_width — `_gate_share_cores` floored, at least 1.
@@ -299,6 +337,15 @@ _gate_cost_file() {  # <key> <project> -> its cost file, cost/<project>%<key>
   printf '%s/cost/%s%%%s\n' "$_GD" "$2" "${1//\//%}"
 }
 
+# _gate_cost_home <key> <project> -> whose record answers: its own, else the last to run it.
+_gate_cost_home() {
+  local f n=''
+  if [ ! -s "$(_gate_cost_file "$1" "$2")" ]; then
+    for f in "$_GD"/cost/????????%"${1//\//%}"; do [ ! -s "$f" ] || { [ -n "$n" ] && [ ! "$f" -nt "$n" ]; } || n="$f"; done
+  fi
+  n="${n##*/}"; n="${n:0:8}"; printf '%s\n' "${n:-$2}"
+}
+
 # _gate_class_heavy <class> — rc 0 for a heavy class of lib/cmd-class.sh.
 _gate_class_heavy() {
   [ -n "${1:-}" ] || return 1
@@ -307,19 +354,19 @@ _gate_class_heavy() {
 }
 
 # _gate_cores_for <kind> [<class>] [<key> <project>] [<busy> <faded>] — the promise: the key's kept cores (no key,
-# their middle; none, the suite cost) × k; whole, or a heavy class unmeasured, the room.
+# their middle; none, the suite cost) × k; whole, or an unmeasured class that fills it, the room.
 _gate_cores_for() {
   local c='' b f k=1 m='' s=''
   { read -r k m s < "$_GD/factor"; } 2>/dev/null
   if [ "${1:-work}" != whole ]; then
     if [ -n "${3:-}" ]; then c="$(_gate_cost_cores "$3" "$4" "$k")"; m="$s"; fi
-    if [ -n "$c" ] || ! _gate_class_heavy "${2:-}"; then
+    if [ -n "$c" ] || ! _gate_class_heavy "${2:-}" || ! cmd_class_fills "$2"; then
       printf '%s\n' "${c:-${m:-$(_res_suite_cores)}}"
       return
     fi
   fi
   if [ "$#" -ge 6 ]; then b="$5" f="$6"; else b="$(_res_busy_cores 2>/dev/null)"; f="$(_gate_faded "$(_res_now)" "$b")"; fi
-  awk -v l="$(_gate_share_cores)" -v b="$b" -v f="$f" 'BEGIN { x = int(l - b - f); print (x < 1 ? 1 : x) }'
+  awk -v l="$(_gate_line)" -v b="$b" -v f="$f" 'BEGIN { x = int(l - b - f); print (x < 1 ? 1 : x) }'
 }
 
 # _gate_ratio <promise:admitted> — at a run's end: keeps (load - idle load) × k ÷ cores.
@@ -401,6 +448,7 @@ _gate_seconds() {
 _gate_promise() {
   local pk
   pk="$(_gate_project "${2:-}")"
+  [ -n "${4:-}" ] || pk="$(_gate_cost_home "$1" "$pk")"
   if [ "$#" -ge 6 ]; then
     printf '0:%s:%s\n' "$(_gate_cores_for "${3:-work}" "$4" "$1" "$pk" "$5" "$6")" "$(_gate_seconds "$1" "$pk" "$5")"
   else
@@ -411,7 +459,7 @@ _gate_promise() {
 # _gate_scan — under the lock: tallies open requests and held leases. Sets
 #   _G_UNF   admitted and unfinished         _G_WHOLE  one of them is whole
 #   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines
-#   _G_WAIT  waiting      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
+#   _G_WAIT  waiting, _G_WAITED s; _G_RAN s run      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
 #   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"
 #   _G_EBB   "E:<promise>:<admitted>:<ended>" lines, ended this minute, whole aside   _G_LASTIN newest admitted=
 # It removes spent leases, reaps, ends finished landing requests, prunes closed ones past the keep.
@@ -426,7 +474,7 @@ _gate_scan() {
     fi
     keep="$_GATE_KEEP_DEFAULT"
   fi
-  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE='' _G_EBB=''
+  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_WAIT=0 _G_WAITED=0 _G_RAN=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE='' _G_EBB=''
   ! _gate_num "$(_res_now)" || now="$_G_NUM"
   _gate_reach "${now:--}" "$keep"
   if [ -d "$_GD/leases" ]; then
@@ -446,8 +494,13 @@ _gate_scan() {
     if ! _gate_open; then
       case "$_R_state" in
         dying) _gate_reap "$f"; ids="$ids $id"; continue ;;
-        gone) born="$_R_asked"
-              if [ "$_R_kind" = landing ] && _gate_landing_end "$f"; then born="$_R_ended"; fi ;;
+        gone) if [ "$_R_kind" = landing ] && _gate_landing_end "$f"; then :
+              elif [ "${_R_holder:--}" != - ] && [ -n "$now" ]; then   # its child has a minute to hand it back
+                if ! _gate_num "$_R_left"; then printf 'left=%s\n' "$now" >> "$f"
+                elif [ "$((now - _G_NUM))" -ge 60 ]; then _gate_gone "$f" "$now" holder-gone
+                fi
+              fi
+              born="${_R_ended:-$_R_asked}" ;;
         *) born="$_R_ended" ;;
       esac
       if ! _gate_num "$born" || [ -z "$now" ]; then [ -n "$_R_ended" ] || ids="$ids $id"; continue; fi
@@ -464,12 +517,12 @@ _gate_scan() {
     [ -z "$_R_landing" ] || _G_LAND="${_G_LAND}L ${_R_landing} ${_R_asked} ${id} ${_R_admitted:+1}
 "
     if [ -n "$_R_admitted" ]; then
-      _G_UNF=$((_G_UNF + 1))
+      _G_UNF=$((_G_UNF + 1)); [ -z "$now" ] || ! _gate_num "$_R_admitted" || _G_RAN=$((_G_RAN + now - _G_NUM))
       [ "$_R_kind" != whole ] || _G_WHOLE=1
       _G_PROM="${_G_PROM}${_R_promise}:${_R_admitted}
 "
     else
-      _G_WAIT=$((_G_WAIT + 1))
+      _G_WAIT=$((_G_WAIT + 1)); [ -z "$now" ] || ! _gate_num "$_R_asked" || _G_WAITED=$((_G_WAITED + now - _G_NUM))
       [ "$_R_kind" != landing ] || _G_LWAIT=$((_G_LWAIT + 1))
       _G_QUEUE="${_G_QUEUE}${_R_kind} ${_R_asked} ${id} ${_R_key}
 "
@@ -503,6 +556,10 @@ _gate_reach() {  # [<now> <keep>] -> _G_PATHS _G_LASTIN _G_FULL _G_T0; whole whe
 # A handed-back landing request is ended `ended=<now> rc=gone by=gate why=<reason>` when
 #   row-finished  its record= shows its row published, returned or stalled after its asked=, or
 #   holder-gone   it has been nobody's past its window: since left= (else asked=), within= or 1800 s.
+_gate_gone() {  # <file> <now> <why>
+  _R_ended="$2" _R_rc=gone
+  printf 'ended=%s\nrc=gone\nby=gate\nwhy=%s\n' "$2" "$3" >> "$1"
+}
 _GATE_WINDOW_DEFAULT=1800
 _gate_landing_end() {  # <file>, after _gate_read: rc 0 when it was ended here (_R_ended set)
   local now since win why='' row
@@ -520,8 +577,7 @@ _gate_landing_end() {  # <file>, after _gate_read: rc 0 when it was ended here (
     [ "$((now - since))" -gt "$win" ] || return 1
     why=holder-gone
   fi
-  _R_ended="$now" _R_rc=gone
-  printf 'ended=%s\nrc=gone\nby=gate\nwhy=%s\n' "$now" "$why" >> "$1"
+  _gate_gone "$1" "$now" "$why"
 }
 # _gate_row_done <record> <row> <asked epoch> — rc 0 when <record> shows <row> finished after <asked>; read once a
 # scan, each row= keyed by line.sh `landing_key`.
@@ -632,7 +688,7 @@ _gate_fits() {
   if [ "$_G_UNF" -gt 0 ]; then
     [ "$2" -ge 0 ] && [ "$_R_kind" != whole ] || return 1
   fi
-  awk -v r="$2" -v u="$(gate_usage "$2")" -v share="$(gate_share)" -v lim="$(_gate_share_cores)" \
+  awk -v r="$2" -v u="$(gate_usage "$2")" -v share="$(gate_share)" -v lim="$(_gate_line)" \
       -v busy="$_G_BUSY" -v f="$fd" -v p="$_G_P" -v unf="$_G_UNF" "$_GATE_FITS_AWK"'
     BEGIN {
       split(p, n, ":"); x = lim - busy - f
@@ -798,18 +854,22 @@ _gate_place() {  # once an ask: _GATE_COMMON, _GATE_GITDIR, _GATE_TREE, empty wh
   { IFS= read -r _GATE_GITDIR; IFS= read -r _GATE_TREE; } <<< "$out"
   return 0
 }
-_gate_who() {  # sets _GATE_AGENT: the name carried, else the tree's marker, else main
+gate_name() {  # <sid> <agent> -> GATE_NAME, `<sid>:<agent>` as stored: one word, alike in every locale
+  local LC_ALL=C
+  GATE_NAME="${1:+$1:}${2//[!A-Za-z0-9._+-]/_}"
+}
+_gate_who() {
   _GATE_AGENT="${BIONIC_GATE_AGENT:-}"
   [ -n "$_GATE_AGENT" ] || _gate_marker
   [ -n "$_GATE_AGENT" ] || _GATE_AGENT=main
   return 0
 }
-_gate_marker() {  # the marker's name into _GATE_AGENT, spelt as booked.sh spells --agent
+_gate_marker() {  # the marker's name into _GATE_AGENT
   local m=""
   _gate_place
   [ -n "$_GATE_GITDIR" ] && [ "$_GATE_GITDIR" != "$_GATE_COMMON" ] && [ -f "$_GATE_GITDIR/bionic-agent" ] || return 0
   IFS= read -r m < "$_GATE_GITDIR/bionic-agent" || [ -n "$m" ] || return 0
-  _GATE_AGENT="${m//[!A-Za-z0-9._+-]/_}"
+  _GATE_AGENT="$m"
 }
 
 # gate_refusal <kind> <key> -> rc 75 and its line when this shell's last such ask was refused (THE ADMISSION
@@ -882,7 +942,8 @@ gate_build_open() {
 # a day, old marks swept at each put.
 _GATE_MARK_KEEP=86400
 gate_mark_put() {  # <agent> -> the nonce on stdout, rc 0 · 1 none written
-  local agent="${1//[!A-Za-z0-9._+-]/_}" sid="${CLAUDE_CODE_SESSION_ID:-}" d n now f at
+  gate_name "" "${1:-}"
+  local agent="$GATE_NAME" sid="${CLAUDE_CODE_SESSION_ID:-}" d n now f at
   [ -n "$agent" ] && [ -n "$sid" ] || return 1
   d="$(gate_dir)/marks"
   mkdir -p "$d" 2>/dev/null && [ -w "$d" ] && [ ! -L "$d" ] || return 1
@@ -906,7 +967,8 @@ gate_mark_held() {  # -> 0 when BIONIC_GATE_MARK names a mark of BIONIC_GATE_AGE
   while IFS='=' read -r k v; do
     case "$k" in agent) agent="$v" ;; sid) sid="$v" ;; at) at="$v" ;; esac
   done < "$f"
-  [ -n "$agent" ] && [ "$agent" = "${BIONIC_GATE_AGENT:-}" ] || return 1
+  gate_name "" "${BIONIC_GATE_AGENT:-}"
+  [ -n "$agent" ] && [ "$agent" = "$GATE_NAME" ] || return 1
   [ -n "$sid" ] && [ "$sid" = "${CLAUDE_CODE_SESSION_ID:-}" ] || return 1
   case "$at" in ''|*[!0-9]*) return 1 ;; esac
   [ $(( $(_res_now) - at )) -le "$_GATE_MARK_KEEP" ]
@@ -1027,7 +1089,7 @@ gate_ask() {
     if [ "$rc" -eq 75 ]; then printf '%s\n' "$_GATE_REFUSED_LINE" >&2; return 75; fi
   fi
   _GATE_PLACED=0; _gate_who
-  who="${CLAUDE_CODE_SESSION_ID:-none}:$_GATE_AGENT"
+  gate_name "${CLAUDE_CODE_SESSION_ID:-none}" "$_GATE_AGENT"; who="$GATE_NAME"
   if [ "$kind" = landing ] && [ -n "${BIONIC_GATE_LANDING:-}" ]; then
     if _gate_landing_ok "$BIONIC_GATE_LANDING"; then land="$BIONIC_GATE_LANDING"
     else echo "gate: BIONIC_GATE_LANDING='${BIONIC_GATE_LANDING:0:40}' is not a landing key; the request names none" >&2
@@ -1106,7 +1168,7 @@ _gate_cpu() {
 
 # gate_end runs in the holder's own shell, never inside `$( )`, so `times` reads the run.
 gate_end() {
-  local id="${1:-}" rc="${2:-}" f now secs reading cf ld cores blob by='' why='-' own=''
+  local id="${1:-}" rc="${2:-}" f now secs reading cf ld cores blob='' by='' why='-' own='' pk rec='' pass=''
   case "$id,$rc" in ,*|*,|*,*,*|*[!0-9,]*) echo "gate: usage: gate_end <id> <rc> [--by <sid> [--why <reason>]]" >&2; return 2 ;; esac
   shift 2
   while [ "$#" -gt 0 ]; do
@@ -1138,7 +1200,7 @@ gate_end() {
     printf 'ended=%s\nrc=%s\nby=%s\nwhy=%s\n' "$now" "$rc" "$by" "$why" >> "$f"
     secs=0
   else
-    cf="$(_gate_cost_file "$_R_key" "$(_gate_project "$_R_tree")")"
+    pk="$(_gate_project "$_R_tree")"; cf="$(_gate_cost_file "$_R_key" "$pk")"
     secs=$((now - _R_admitted)); [ "$secs" -ge 0 ] || secs=0
     printf 'ended=%s\nrc=%s\n' "$now" "$rc" >> "$f"
   fi
@@ -1152,8 +1214,16 @@ gate_end() {
     [ "$_R_kind" != whole ] || cores=''
     case "$_R_key" in */*) blob="$_R_tree/$_R_key" ;; *) blob="$_R_tree/tests/$_R_key" ;; esac
     if [ -f "$blob" ]; then blob="$(git hash-object -- "$blob" 2>/dev/null)"; else blob=''; fi
+    if [ -n "$blob" ] && [ "$_R_kind" != whole ]; then
+      rec="$(awk -F: -v b="$blob" -v o="$((now - _GATE_KEEP_DEFAULT))" '$5 == b { r = ($6 + 0 > 0 && $7 + 0 >= o ? $6 ":" $7 : "") }
+        END { print r }' "$(_gate_cost_file "$_R_key" "$(_gate_cost_home "$_R_key" "$pk")")" 2>/dev/null)"
+      if [ "$rc" -eq 0 ]; then   # a failed run may stop early
+        [ -z "$rec" ] || pass="$_R_admitted ${rec%%:*} $secs"
+        [ -n "$rec" ] && [ "$secs" -gt "${rec%%:*}" ] || rec="$secs:$now"
+      fi
+    fi
     { cat "$cf" 2>/dev/null
-      printf '%s:%s:%s:%s%s\n' "$secs" "$now" "$ld" "$cores" "${blob:+:$blob}"
+      printf '%s:%s:%s:%s%s\n' "$secs" "$now" "$ld" "$cores" "${blob:+:$blob${rec:+:$rec}}"
     } | awk -F: '{ l[++n] = $0; g[n] = $5 } END { for (i = n; i >= 1; i--) { if (!(g[i] in c)) { if (k++ >= 8) continue }
         if (c[g[i]]++ < 3) keep[i] = 1 }; for (i = 1; i <= n; i++) if (keep[i]) print l[i] }' \
       > "$_GD/cost/.new.$id" && mv "$_GD/cost/.new.$id" "$cf"
@@ -1163,6 +1233,8 @@ gate_end() {
   [ "$_G_UNF" -gt 0 ] || _gate_head_put "$(_gate_head)" 0
   [ -z "$own" ] || _gate_ratio "$own"
   _gate_factor_put
+  # shellcheck disable=SC2086  # three words
+  [ -z "$pass" ] || _gate_line_put $pass
   _gate_idle "$reading"
   _gate_unlock
   return 0
@@ -1192,42 +1264,104 @@ gate_idle() {
   [ -z "$GATE_BUSY" ]
 }
 
-# _gate_room_line <reading> <owed> — after a scan: the room line, rc 0 for room; promised: the faded promises and
-# <owed> × `_gate_cores_for work`.
+# THE WRITER'S PROMISE: the cores a writer is held until it lands or stops, since its tests come late: the middle of this
+# run's cost/landed, else of earlier runs' here, else half the room, so two work. A stopped agent's runs measure no
+# task.
+_GATE_WRITER_AWK="$_GATE_PICK_AWK"'
+  function docs(p) { return match(p, /.*\/plans\//) ? substr(p, 1, RLENGTH) : p }
+  function middle(a, n) { sortv(a, n); return median(a, n) }
+  function writer(   l, p, q, m, e, own, old) {   # 0 unknown
+    if (ENVIRON["GATE_PLAN"] == "") return 0
+    while ((getline l < ENVIRON["GATE_LANDED"]) > 0) {
+      if (split(l, q, " ") < 5 || q[1] + 0 <= 0) continue
+      p = l; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ /, "", p)
+      if (p == ENVIRON["GATE_PLAN"]) own[++m] = q[1] + 0
+      else if (docs(p) == docs(ENVIRON["GATE_PLAN"])) old[++e] = q[1] + 0
+    }
+    return m ? middle(own, m) : (e ? middle(old, e) : 0)
+  }
+'
+_gate_plan_key() {
+  case "${1:-}" in */*) printf '%s/%s' "$(cd "${1%/*}" 2>/dev/null && pwd -P)" "${1##*/}" ;; esac
+}
+
+# gate_landed <plan> <sid>:<agent> — keeps its test runs' promised core-seconds over the seconds one or more ran; rc 1 when
+# they cannot be written, rc 0 with nothing kept when it ran none. No lock: a landing never waits on the gate.
+gate_landed() {
+  local f got
+  _GD="$(gate_dir)"; f="$_GD/cost/landed"
+  _gate_pass "$_GD"/requests/[0-9]*
+  gate_name "${2%%:*}" "${2#*:}"
+  got="$(printf '%s\n' "$_G_ROWS" | GATE_WHO="$GATE_NAME" awk -F'\037' '$3 == "work" && $4 == ENVIRON["GATE_WHO"] && $8 != "" && $10 + 0 > $8 + 0 {
+      split($9, p, ":"); print $8 + 0, $10 + 0, p[2] }' | sort -n \
+    | awk '{ c += $3 * ($2 - $1); if ($1 < e) $1 = e; if ($2 > $1) { s += $2 - $1; e = $2 } } END { if (c > 0) printf "%.2f %d", c / s, s }')"
+  [ -n "$got" ] || return 0
+  { tail -n 99 "$f" 2>/dev/null; printf '%s %s %s %s\n' "$got" "$(_res_now)" "${GATE_NAME#*:}" "$(_gate_plan_key "$1")"; } 2>/dev/null > "$f.new" \
+    && mv "$f.new" "$f"
+} 2>/dev/null
+
+# gate_owed <plan> [<sid>:<agent>]... -> the writers' promises, less their admitted runs
+gate_owed() {
+  local plan="$1" row runs='' w=' ' n
+  shift
+  [ "$#" -gt 0 ] || { printf 0; return 0; }
+  for n in "$@"; do gate_name "${n%%:*}" "${n#*:}"; w="$w$GATE_NAME "; done
+  _GD="$(gate_dir)"
+  _gate_pass "$_GD"/requests/[0-9]*
+  while IFS= read -r row; do
+    _gate_take "$row" && [ -n "$_R_admitted" ] && [ -z "$_R_ended" ] || continue
+    case "$w" in *" $_R_who "*) ! _gate_open || runs="$runs$_R_who $_R_promise"$'\n' ;; esac
+  done <<< "$_G_ROWS"
+  [ -n "$runs" ] || { printf '%s' "$#"; return 0; }
+  printf '%s' "$runs" | GATE_PLAN="$(_gate_plan_key "$plan")" GATE_LANDED="$_GD/cost/landed" awk -v n="$#" "$_GATE_WRITER_AWK"'
+    { split($2, p, ":"); r[$1] += p[2] }
+    END { if ((m = writer()) > 0) for (k in r) n -= (r[k] < m ? r[k] / m : 1); printf "%.10g", n }'
+}
+
+# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room; promised: the faded and <owed>
 _gate_room_line() {
-  local b1 b5 most
+  local b1 b5
   b1="$(_res_busy_cores 2>/dev/null)"; b5="$(_res_busy_cores_5m 2>/dev/null)"
-  most="$(_gate_cores_for work)"
+  GATE_PLAN="$(_gate_plan_key "${3:-}")" GATE_LANDED="$_GD/cost/landed" \
   awk -v r="$1" -v owed="$2" -v b1="${b1:--1}" -v b5="${b5:--1}" -v f="$(_gate_faded "$(_res_now)" "$b1")" \
-      -v most="$most" -v share="$(gate_share)" -v lim="$(_gate_share_cores)" -v cores="$(_res_cores)" \
-      -v unf="$_G_UNF" -v wait="$_G_WAIT" -v used="$(gate_usage "$1")" "$_GATE_FITS_AWK"'
+      -v share="$(gate_share)" -v lim="$(_gate_line)" -v cores="$(_res_cores)" -v waited="$_G_WAITED" -v ran="$_G_RAN" \
+      -v unf="$_G_UNF" -v wait="$_G_WAIT" -v used="$(gate_usage "$1")" "$_GATE_FITS_AWK$_GATE_WRITER_AWK"'
     function known(v) { return v ~ /^[0-9]+(\.[0-9]+)?$/ }
     BEGIN {
-      prom = f + owed * most
+      most = writer()
+      if (!most) {
+        top = known(b1) ? b1 + 0 : 0; if (known(b5) && b5 + 0 > top) top = b5 + 0
+        most = int((lim - top - f) * 50 + 1e-6) / 100; if (most < 1) most = 1
+      }
+      for (k = split(owed, o, " "); k > 0; k--) n += o[k]
+      owed = n + 0; prom = f + owed * most
       quiet = (unf == 0 && owed == 0)
       room = 1
       if (!known(b1) || !known(b5) || r < 0) { if (!quiet) room = 0 }
-      if (known(b1)) { if (b1 + prom > lim) room = 0 }
-      if (known(b5)) { if (b5 + prom > lim) room = 0 }
+      if (known(b1)) { if (b1 + prom + most > lim + 1e-6) room = 0 }
+      if (known(b5)) { if (b5 + prom + most > lim + 1e-6) room = 0 }
       if (r >= 0 && !fits(used, share)) room = 0
-      printf "room=%s load=%s/%s cores=%d promised=%g waiting=%d\n", (room ? "yes" : "no"), b1, b5, cores, prom, wait
+      if (waited + 0 > ran + 0) room = 0
+      printf "room=%s load=%s/%s cores=%d promised=%g waiting=%d waited=%d ran=%d\n", (room ? "yes" : "no"), b1, b5, cores, prom, wait, waited, ran
       exit !room
     }'
 }
 
-# gate_room [--owed <n>] — may another writer start now? One line, rc 0 for yes.
+# gate_room [--plan <plan>] [--owed <n>]... — may one more writer start beside <n> promises? One line, rc 0 for yes; its
+# own promise is in the answer, not in `promised=`.
 gate_room() {
-  local owed=0 reading
+  local owed='' reading plan=''
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      --owed) owed="${2:-}"; shift 2 2>/dev/null || shift ;;
-      *) echo "gate: usage: gate_room [--owed <n>]" >&2; return 2 ;;
+      --plan) plan="${2:-}"; shift 2 2>/dev/null || shift ;;
+      --owed) case "${2:-}" in ''|.*|*.|*.*.*|*[!0-9.]*) echo "gate: --owed takes a number, not '${2:-}'" >&2; return 2 ;; esac
+        owed="$owed $2"; shift 2 2>/dev/null || shift ;;
+      *) echo "gate: usage: gate_room [--plan <plan>] [--owed <n>]..." >&2; return 2 ;;
     esac
   done
-  case "$owed" in ''|*[!0-9]*) echo "gate: --owed takes a whole number, not '$owed'" >&2; return 2 ;; esac
   _gate_scanned || return
   reading="$_G_READING"
-  _gate_room_line "$reading" "$((10#$owed))"
+  _gate_room_line "$reading" "$owed" "$plan"
 }
 
 # THE LEASE: a landing's place in line, held by its carrier from its first ask until it publishes, is returned or
@@ -1364,7 +1498,7 @@ _gate_width() {
   IFS='|' read -r busy fd <<< "$(_gate_faded "$(_res_now)" "$(_res_busy_cores 2>/dev/null)" ebb)"
   printf '%s' "$_G_LAND" | awk -v land="$land" \
       -v p="$(_gate_cores_for landing)" -v r="$reading" -v u="$(gate_usage "$reading")" \
-      -v share="$(gate_share)" -v lim="$(_gate_share_cores)" -v busy="$busy" -v f="$fd" \
+      -v share="$(gate_share)" -v lim="$(_gate_line)" -v busy="$busy" -v f="$fd" \
       -v whole="$_G_WHOLE" -v lwait="$_G_LWAIT" "$_GATE_FITS_AWK"'
     $1 == "L" { if ($2 == land && $5 == 1) held++; next }
     END {
@@ -1397,7 +1531,7 @@ gate_ask_here() {
   GATE_ASK_ID="$(gate_ask "$@")"
 }
 
-# gate_asked — names on stdin: prints each with an open request, rc 0 if any; no lock or change.
+# gate_asked — `gate_name`'s names on stdin: prints each with an open request, rc 0 if any; no lock or change.
 gate_asked() {
   local names row nm open='
 ' hit=1

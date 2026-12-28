@@ -99,9 +99,9 @@ fc_plan "$FC_GOOD"; fc_page
 FC_SDEC="$(fc_sdec)"
 expect_eq "SENT-7 AC-15.3 the finding for your decision prints the reviewer's sentence, with no file and line" "0|yes|0" \
   "$FC_RC|$(fc_has "$FC_SDEC" "$FC_SAID (decision")|$(printf '%s\n' "$FC_SDEC" | gc -E '[a-z./-]+\.(sh|md):[0-9]+')"
-expect_eq "SENT-7b AC-10.2 …a finding that states no sentence is printed by its title, and no line says it states no sentence" \
-  "1|yes|0" \
-  "$(fc_facts finding-unstated | gc .)|$(fc_has "$(fc_facts finding-unstated)" "a message could be clearer · record/wave-x/adversarial.md#1")|$(fc_out gc 'states no sentence')"
+expect_eq "SENT-7b AC-10.2 …a finding that states no sentence is printed by its title; one that takes none is not counted as lacking one, and no line says it states none" \
+  "0|yes|0" \
+  "$(fc_facts finding-unstated | gc .)|$(fc_has "$(fc_under Findings)" "a message could be clearer · record/wave-x/adversarial.md#1")|$(fc_out gc 'states no sentence')"
 fc_aw
 
 section "§STATED: a carried finding is drawn on the release approval in its stated sentence, word for word, and a sentence no page would show is refused when stated (AC-15.1)"
@@ -169,7 +169,7 @@ expect_eq "WW-2 stated (exit 0), the page renders (exit 0): the waiver's decisio
 expect_eq "WW-3 …its heading names no criterion and no file" "0" "$(printf '%s\n' "${WW_D%%$'\n'*}" | gc -E 'AC-[0-9]|[a-z]+\.(sh|md)')"
 poke "$RFC" finding-move "$WW_ID" defer --why 'the person carries it'; WW_RC="$RC"; fc_page
 expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the page (exit 0) lists the limit carried and waived, and puts neither again, by number or as an open ask" \
-  "0|1|0|1|yes|0" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -F "S2 · $WW_SAID · ")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out gc -F 'AC-1.2')"
+  "0|1|0|1|yes|11" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -F "S2 · $WW_SAID · ")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out /usr/bin/grep -v '^word: ' | gc -F 'AC-1.2')$(fc_facts waiver | gc '^AC-1.2 ')"
 fc_record evidence evidence piece; fc_unpage
 
 section "§RUNS: the scorecard counts the narrow minutes from the room events"
@@ -290,8 +290,6 @@ expect_eq "CA-2 each call is printed with what was decided and its reason" "1" \
 
 ca_sorts() { fc_facts call | awk -F' · ' '{ print $1 }' | LC_ALL=C sort | uniq -c | awk '{ printf "%s%s=%d", (NR > 1 ? " " : ""), $2, $1 }'; }  # -> each sort printed, by name, with its number of calls
 fc_plan "$CA_EVS"; fc_page
-expect_eq "CA-4 AC-19.1 AC-35.1 the print holds the fourth fix, the raise and the repeat, each in its sort, the two tasks added, and the person's raise as theirs" \
-  "0|born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" "$FC_RC|$(ca_sorts)"
 expect_eq "CA-5 AC-19.1 AC-35.1 the print lists the three with their reasons and the minutes each adds" "1|1|1" \
   "$(fc_calls fourth-fix | gc -x 'T7: split the reader — because three rows fix lib/x.sh · opinion pass · adds 20 min')|$(fc_calls raise | gc -x 'T7: fix-cap 2 to 3 — because the fourth fix is owed past the cap · adds 30 min')|$(fc_calls repeat | gc -x "at ${FC_R:0:8}: a full run again, past ${FC_C:0:8} — because code landed past the full run · adds 45 min")"
 expect_eq "CA-6 AC-35.1 a task born on its own call and one born of a finding the policy leaves out are listed with their reasons and minutes, the second naming no row of the plan; a review-born one is not" "1|1|0" \
@@ -336,6 +334,52 @@ rc_card() { fc_out awk 'match($0, / [0-9]+ of [0-9]+ tasks landed/) { split(subs
 expect_eq "RC-3 AC-25.1 the page prints the tasks landed, the criteria and the waived the entry folds over the same run" \
   "landed=2 tasks=3 criteria=2 waived=1|landed=2 tasks=3 criteria=2 waived=1" \
   "$(rc_card)|$(printf '%s\n' "$RC_ALL" | awk '{ for (i = 1; i <= NF; i++) { split($i, k, "="); v[k[1]] = k[2] } } END { printf "landed=%s tasks=%s criteria=%s waived=%s", v["landed"], v["tasks"], v["criteria"], v["waived"] }')"
+printf 'run/v1|ev=%s|at=2026-10-16T00:00:00Z\n' 'proof|ac=AC-1.1|evidence=record/generic-evidence.md' 'waiver|ac=AC-1.2|by=Pat|said=I waive AC-1.2' >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+expect_eq "RC-4 a proof and a waiver given again later count still" "$RC_ALL" "$(rn_counts 2026-10-15T00:00:00Z)"
+
+section "§DROPPED-COUNT: the count of dropped tasks is the count the reader calls dropped (AC-3.1)"
+# fails-when: the count keeps its own rule, so a task that landed and is named by a drop after it counts as dropped here.
+dc_n() {  # <log lines> -> dropped tasks the facts count|those the reader calls dropped
+  local n; fc_plan "$CA_EVS
+$1"; n="$(rn_counts 2026-10-15T00:00:00Z | sed -n 's/^run: .* dropped=\([0-9]*\).*/\1/p')"
+  printf '%s|%s' "${n:-0}" "$( . "$BIONIC_HOOKS_DIR/../payload/scripts/lib/units.sh"; units_rows "$PFC" | awk -F'\t' '$10 == "dropped" { n++ } END { print n + 0 }')"
+}
+dc_l() { printf 'run/v1|ev=%s|at=2026-10-13T0%s:00:00Z\n' "$1" "$2"; }
+DC_3="$(dc_l 'drop|row=T3|why=x' 1)"; DC_1="$(dc_l 'drop|row=T1|why=x' 2)"
+expect_eq "DC-1 AC-3.1 T3 pending, dropped, dropped and born again, and T1 landed then named by a drop: the facts count what the reader calls dropped" \
+  "0|0 1|1 1|1 0|0 1|1" "$(dc_n '') $(dc_n "$DC_3") $(dc_n "$DC_3
+$(dc_l 'born|row=T3|reason=again' 3)") $(dc_n "$DC_1") $(dc_n "$DC_3
+$DC_1")"
+
+section "§YOURS-APART: every print of the count of criteria states the person's own apart from the rest (AC-21.2)"
+# fails-when: a criterion of the person's is added to the total, the met or the waived of the rest in any one print.
+ya_two() { fc_inplace "$1" sed -e 's/^scale: wave$/scale: task/' -e '/| AC-1\.2 |/{p;s/2 | T1 \(.*\)| 9 |/3 | human \1| — |/p;s/AC-1\.3/AC-1.4/;}'; }
+ya_all() { ya_two "$1" && fc_inplace "$1" sed '/^| — | AC/s/| T1 |/| human |/'; }
+ya() {  # <edit> -> each line that counts criteria
+  fc_plan "$FC_GOOD
+run/v1|ev=proof|ac=AC-1.3|evidence=record/generic-evidence.md|auditor=CONFIRMED|at=2026-10-12T10:50:00Z
+run/v1|ev=waiver|ac=AC-1.4|by=Pat|at=2026-10-12T10:51:00Z" "" "$1"; fc_page --preview
+  { fc_out /usr/bin/grep -E '^(criteria|goal|acceptance): '; rn_counts 2026-10-15T00:00:00Z; fc_in "$POKER" pr-facts; } | sed -n 's/^run:.* · \(criteria.*\) · calls.*/\1/; /criteri/p'
+}
+expect_eq "YA-1 the facts, the theme, the note and the pull request" \
+  "criteria: 2 criteria in the matrix · 0 waived by you
+criteria: yours, counted apart: 2 criteria in the matrix · 1 waived by you
+goal: overdue · ✖️ · the run · 1 of 2 criteria discharged; yours, counted apart: 1 of 2 criteria discharged, 1 waived · open: REQ-1
+acceptance: ✖️ acceptance — 1 of 2 criteria proved; 1 owed by the close; yours, counted apart: 0 of 2 criteria proved; 1 waived by you, 1 awaiting your confirmation
+criteria=2 met=1 waived=0 yours=2 yours-met=1 yours-waived=1
+- 1 of 2 criteria met, 0 waived.
+- The person's own criteria: 1 of 2 met, 1 waived." "$(ya ya_two)"
+expect_eq "YA-2 a plan of the person's alone: each print counts theirs, none the rest" "3|0" \
+  "$(ya ya_all | tee "$TMPROOT/ya" | gc -E '(apart|own criteria): [0-9] of 4')|$(gc -E '(— |· |^- )[0-9] of' "$TMPROOT/ya")"
+
+section "§SENTENCE-OWED: the count of findings that need a sentence leaves out those that take none (AC-21.5)"
+# fails-when: the count holds a first-severity finding, whose sentence finding-move stated refuses, or loses one it takes.
+fc_record adversarial adversarial piece $'finding: 1 S1 on lib/x.sh:1 a write is lost\nshown: 1 cat lib/x.sh'
+fc_aw $'finding: 1 S2 on lib/x.sh:1 a path could break\nshown: 1 cat lib/x.sh'
+fc_plan "$FC_GOOD"; fc_page --preview
+expect_eq "SO-1 the S2 is counted, the S1 is not and is still printed" "S2 · a path could break|S1 · a write is lost" \
+  "$(fc_facts finding-unstated | sed 's/ (.*//')|$(fc_facts finding | sed 's/ (.*//')"
+fc_record adversarial adversarial piece "$FC_S3"; fc_aw; fc_unpage
 
 section "§AMENDMENTS: each amendment of the approved plan is printed among the calls, with the person's words and what it adopted"
 # fails-when: an amendment is not printed, or printed without its words, what it adopted or its rows' minutes, or
@@ -416,7 +460,7 @@ expect_eq "RA-6 the person's numbers raise each of the two kinds (exit 0 each)" 
 expect_eq "RA-7 AC-10.1 budget_rule tests prints 12000 approved+raise and the code room 50000: each reader reads the raise" \
   "0 12000 raised|50000 $GIT_AUTHOR_NAME" "$(ra_lib budget_rule "$PFC" tests)|$(ra_lib plan_size_room "$PFC")"
 expect_eq "RA-8 AC-9.2 the raise names the person beside the command they gave, and the allowance before and after" "1" \
-  "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 12000|adds=10|at=" "$FC_LOG")"
+  "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 12000|adds=10|use=toolu_typed[0-9]*|at=" "$FC_LOG")"
 RA_N="$(ra_said)"; RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 10 "$GIT_AUTHOR_NAME" '' >/dev/null; echo $?)"
 expect_eq "RA-9 AC-9.2 the one writer refuses a raise naming the person with no words (exit 2), nothing appended" "2|2|2" "$RA_N|$RA_W|$(ra_said)"
 RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 '' orchestrator '' >/dev/null; echo $?)"
@@ -430,7 +474,7 @@ expect_eq "RA-11 AC-8.2 before the raise both budgets' asks are the person's dec
 fc_on_log owed_open --answers "raise tests to 15000;raise tests to <n>" --proposes budget:tests "budget: tests of T3" "raise tests to 15000 lets T3 in" >/dev/null
 ra_poke --to 15000 --adds 5
 expect_eq "RA-12 a budget's ask that proposes a number: the raise to it (exit 0) is recorded and closes the ask" \
-  "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 15000|adds=5|at=" "$FC_LOG")|$(ra_open budget:tests)"
+  "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=approve raise overrun-tests --to 15000|adds=5|use=toolu_typed[0-9]*|at=" "$FC_LOG")|$(ra_open budget:tests)"
 rm -f "$(fc_on_log owed_approved "$PFC")"
 
 section "§STANDING-USES: the print holds each standing approval and each use with its date, and none when the log holds none"
@@ -444,6 +488,30 @@ expect_eq "SU-0 precondition: the page renders (exit 0) and its Tests block hold
 expect_eq "SU-1 a standing approval and one use: two facts, the approval with its words, then the use with its date" "2|yes|yes" \
   "$(fc_facts standing | gc .)|$(fc_has "$(fc_facts standing)" 'standing: standing.1 approval:deploy-web — deploys are yours')|$(fc_has "$(fc_facts standing)" 'standing.1 covered deploy-web · 2026-10-13')"
 expect_eq "SU-2 a log with no standing approval: the page prints and names none" "0|0|0" "$SU_NONE"
+
+section "§RULING-CITED: the facts show each act let through on a standing permission, with the permission it names (REQ-12 AC-12.2)"
+# fails-when: only the first use is kept, or a use is printed without its permission; one is lost once lifted; an act the screen answered is listed.
+rc_use() { printf '\nrun/v1|ev=asked|key=act:publishes|act=publishes|object=npm publish|use=%s|by=lead%s|command=npm publish|at=2026-10-13T10:3%s:00Z' "$@"; }
+fc_plan "$FC_GOOD
+run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=act publishes on npm publish|covers=publishes|said=ship when green|at=2026-10-12T10:30:00Z$(rc_use a '|permit=standing.1|said=ship when green' 1; rc_use b '|permit=standing.1|said=ship when green' 2; rc_use c '' 3)
+run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|lifted=1|at=2026-10-13T10:40:00Z"; fc_page
+expect_eq "RC-1 AC-12.2 two acts on one permission are two facts, each naming it and its words" "0|2|2" \
+  "$FC_RC|$(fc_facts permitted | gc .)|$(fc_facts permitted | gc 'publishes on npm publish · standing.1, ship when green · 2026-10-13')"
+
+section "§WORD: the facts name, for each record of the person's word, the call the lead typed, and mark each with no event from the gate"
+# fails-when: a record is not listed, one whose call has no event of the gate's is said to be the lead's, a record of the
+# orchestrator's or of a standing approval is listed, or a real typed call is not the one named.
+fc_plan "$FC_GOOD
+run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=approved|at=2026-10-13T10:00:00Z
+run/v1|ev=asked|act=session-poker.sh waive|object=x|use=toolu_a|by=lead|at=2026-10-13T10:01:00Z
+run/v1|ev=waiver|ac=AC-1.2|by=$GIT_AUTHOR_NAME|why=w|use=toolu_a|at=2026-10-13T10:01:01Z
+run/v1|ev=finding|ref=r.md#1|to=defer|by=$GIT_AUTHOR_NAME|why=w|use=toolu_b|at=2026-10-13T10:02:00Z
+run/v1|ev=finding|ref=r.md#2|to=T1|by=orchestrator|at=2026-10-13T10:02:01Z
+run/v1|ev=approval|key=web|by=standing.1|said=w|at=2026-10-13T10:03:00Z"
+fc_page --preview; expect_eq "WD-1 AC-31.3 each record by its call, and those with no event marked, the orchestrator's and a standing approval's left out" "0|1|1|0" \
+  "$FC_RC|$(fc_facts word | gc 'typed by the lead · waiver AC-1.2 in toolu_a$')|$(fc_facts word | gc 'no event from the gate · .*approval step1, finding r.md#1$')|$(fc_facts word | gc 'r.md#2\|web')"
+( cd "$RFC" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$POKER" waive AC-1.1 --why 'no host' ) >/dev/null 2>&1
+fc_page --preview; expect_eq "WD-2 …a waiver typed through the gate is named with its call" "1" "$(fc_facts word | /usr/bin/grep -cE 'waiver AC-1.1 in toolu_typed[0-9]+$')"
 
 section "§STANDING-RED: a standing red is named by the tick, the sitrep and the page, each with its suite and head, until its suite next runs green"
 # fails-when: one of the three omits an open standing red, the page's fact is not emitted, or one still names it after
@@ -554,7 +622,7 @@ expect_eq "PLAIN-1 AC-8.1 the criterion's decision is said in its Test design ro
 expect_eq "PLAIN-2 AC-8.1 the finding's decision is its stated sentence, and each of its two answers says what follows" \
   "yes|yes|yes|2|2" "$(fc_has "$(printf '%s' "$PL_FIND" | fc_flat)" "$PL_SAID")|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^fix now, one row (recommended, default): a row is added to fix it' && echo yes)|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^carry: it ships as a known limit' && echo yes)|$(pl_plain "$PL_FIND" | cut -d'|' -f2-)"
 expect_eq "PLAIN-3 AC-8.1 the ask is drawn in its own text, asked of you, and each of its two answers says what follows" \
-  "yes|yes|yes|2|2" "$(printf '%s\n' "$PL_ASK" | head -1 | /usr/bin/grep -q '^Asked of you: tests 9000/0 at the landing of T1' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -qF 'raise: approve raise overrun-tests --to <n> --adds <minutes> raises it, by its prompt, and this ask closes' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^keep: the rule stands, and the row past it lands only once its change fits under it' && echo yes)|$(pl_plain "$PL_ASK" | cut -d'|' -f2-)"
+  "yes|yes|yes|2|2" "$(printf '%s\n' "$PL_ASK" | head -1 | /usr/bin/grep -q '^Asked of you: tests 9000/0 at the landing of T1' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -qF 'raise: approve raise overrun-tests --to <n> --adds <minutes> raises it, and this ask closes' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^keep: the rule stands, and the row past it lands only once its change fits under it' && echo yes)|$(pl_plain "$PL_ASK" | cut -d'|' -f2-)"
 expect_eq "PLAIN-4 AC-8.1 no decision is an id and a status word alone: each heading holds more than six words" "yes|yes|yes" \
   "$([ "$(pl_plain "$PL_ROW" | cut -d'|' -f1)" -gt 6 ] && echo yes)|$([ "$(pl_plain "$PL_FIND" | cut -d'|' -f1)" -gt 6 ] && echo yes)|$([ "$(pl_plain "$PL_ASK" | cut -d'|' -f1)" -gt 6 ] && echo yes)"
 fc_aw
@@ -742,7 +810,7 @@ PV_T="$(fc_floor "$FC_T")
 $(fc_reads "$FC_T")"
 fc_plan "$PV_T"; pv_ap
 expect_eq "PV-8 AC-4.2 a version a whole run proves, its tests holding a timed file with no timed run: release is refused (exit 1), none written, naming the timed files and when they run" \
-  "1|0|yes|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files have no run at ${FC_T:0:8}")|$(fc_has "$OUT" 'they run alone once no build task is open')"
+  "1|0|yes|yes" "$RC|$(fc_nrel)|$(fc_has "$OUT" "its timed files have no run at ${FC_T:0:8}")|$(fc_has "$OUT" 'they run alone on a quiet machine once no build task is open')"
 fc_unpage; fc_plan "$PV_T"; fc_page
 expect_contains "PV-9 …the page does not ask the release, and says why" "is not asked: the version ${FC_T:0:8} is not proven: its timed files have no run at ${FC_T:0:8}" "$FC_RC $(fc_out fc_flat) $FC_ERR"
 fc_plan "$PV_T"; pv_signed "$FC_T"; fc_release
@@ -758,8 +826,9 @@ expect_eq "PV-12 …a green timed run at it: release is not refused on the versi
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
 fc_reset; fc_unpage
 
-section "§NUMBERS-AS-PRINTED: the release's numbers are printed by release-approval and the step-8 page says to show them as printed (REQ-29 AC-29.2)"
-# fails-when: the page lets the agent retype the print, names a number it lacks, or a standing waiver goes unsaid in it.
+section "§NUMBERS-AS-PRINTED: the release's numbers are printed by release-approval and the print's first line says to show them as printed (REQ-29 AC-29.2)"
+# fails-when: the print does not open on how it is shown, or a page states it too; the page names a number the print lacks; a
+# standing waiver goes unsaid in it.
 NA_PAGES="skills/canonical-sdlc/steps/8.md agents-src/templates/skills/canonical-sdlc/steps/8.md.tmpl"
 na_said() {  # <page> -> the page's paragraph that names release-approval, one line
   awk 'index($0, "`session-poker.sh release-approval`") { print; exit }' "$BIONIC_HOOKS_DIR/../$1" 2>/dev/null
@@ -778,14 +847,14 @@ fc_plan "$FC_GOOD"; fc_page --preview; NA_OUT="$FC_OUT"
 NA_WANT="tasks landed:yes:1 criteria proved:yes:1 findings:yes:1 "
 for pg in $NA_PAGES; do
   NA_SAID="$(na_said "$pg")"
-  expect_eq "NA-1 $pg: the print whole in one fenced block, words after" "yes|yes" \
-    "$(fc_has "$NA_SAID" 'whole print in one fenced code block, every line as printed')|$(fc_has "$NA_SAID" 'after the block, never inside it or in its place')"
+  expect_eq "NA-1 $pg says where the way to show the print is read, and does not state it" "yes||" \
+    "$(fc_has "$NA_SAID" 'Its first line says how to show it')|$(fc_has "$NA_SAID" 'whole print')|$(fc_has "$NA_SAID" 'fenced')"
   expect_eq "NA-2 …each number it names, release-approval prints over a run" "0|$NA_WANT" "$FC_RC|$(na_numbers "$NA_SAID" "$NA_OUT")"
 done
-NA_HOW='the whole print to the person in one fenced block, every line as printed, before the decision'
+NA_HOW='the whole print to the person in one fenced block, every line as printed, before the decision and any other words, which restate no number from it'
 NA_SAID="$(/usr/bin/grep -F '`release-approval` prints' "$BIONIC_HOOKS_DIR/../skills/decision/SKILL.md")"
-expect_eq "NA-7 the preview, the real print and the decision page open on one rule" "yes|yes|yes" \
-  "$(fc_has "${NA_OUT%%$'\n'*}" "show: $NA_HOW")|$(fc_has "${FC_GOOD_OUT%%$'\n'*}" "show: $NA_HOW")|$(fc_has "$NA_SAID" "show $NA_HOW's heading")"
+expect_eq "NA-7 the preview and the real print open on the whole rule, and the decision page points at it and states none of it" "yes|yes|yes||" \
+  "$(fc_has "${NA_OUT%%$'\n'*}" "show: $NA_HOW")|$(fc_has "${FC_GOOD_OUT%%$'\n'*}" "show: $NA_HOW")|$(fc_has "$NA_SAID" 'its first line says how to show them')|$(fc_has "$NA_SAID" 'whole print')|$(fc_has "$NA_SAID" 'fenced')"
 NA_M="$TMPROOT/na-mut"; fc_copy "$NA_M"
 sed "s/printf '%d of %d tasks landed'/printf ''/" "$BIONIC_HOOKS_DIR/poker/plan.sh" > "$NA_M/hooks/poker/plan.sh"
 NA_MOUT="$( ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$NA_M/hooks/session-poker.sh" release-approval --preview "$PFC" ) 2>/dev/null)"
@@ -807,6 +876,55 @@ expect_eq "NA-5 a waived failed reading says both; a waiver a reading follows is
   "$(fc_facts review | gc "evidence — .* fail, .*, $NA_W\$")|$(fc_facts review | gc 'waived')"
 fc_reset; fc_unpage
 
+section "§VERDICT-SAID: the print opens on the verdict and the decisions owed, and ends on what a yes does (AC-18.8)"
+# fails-when: the verdict or the end is left to the reader of the lines.
+vs_page() {  # -> the verdict's word, whether the number owed is the decisions printed, the end's first words
+  fc_out awk -v n="$(fc_decisions | gc -v 'is not asked: ')" 'NR == 2 && /^verdict: / { v = $2 } NR == 3 && /^you-owe: / { v = v "|" ($2 == n) }
+    { l = $1 " " $2 " " $3 } END { print v "|" l }'
+}
+vs_not() {  # <id> <what stands in the way>
+  expect_eq "$1 not ready: the verdict names '$2'" "Not|1|yes: what the|yes" "$(vs_page)|$(fc_has "$(fc_facts verdict)" "$2")"
+}
+fc_good
+expect_eq "VS-1 ready, and all a yes does" "Ready:|1|yes: release 1.0.0|1" \
+  "$(vs_page)|$(fc_facts yes | gc "approves $FC_H8, pushes .* pull request against main.* merge then asks you at .*permission screen")"
+fc_plan "$FC_GOOD" "" fc_owed_now; fc_ask budget:tests 'tests over'; fc_page --preview; vs_not VS-2 'not decided yet: AC-1.2'
+fc_plan "$FC_GOOD
+$(fc_spent evidence)
+$(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)"; fc_page --preview; vs_not VS-3 'failing review: evidence'
+fc_plan "$(fc_floor "$FC_B")
+$(fc_reads "$FC_C")"; fc_page --preview; vs_not VS-4 'is not proven'
+fc_plan "$(fc_floor "$FC_R")"; fc_page --preview; vs_not VS-5 "$(fc_facts early)"
+
+section "§ONE-SCREEN: a run from its approvals to its merge opens one screen, and the print lists each waiver, raise and call first (AC-31.3)"
+# fails-when: an act before the merge opens a screen, the merge opens none, or the print leaves a waiver, raise or call out.
+OS_GH="$(trap - EXIT; WORLD_ROOT="$TMPROOT/w"; . "$RA_HERE/lib/rehearsal.sh" >/dev/null && rh_remote "$RFC" "$TMPROOT/os.git" main && rh_host "$TMPROOT/os" && printf %s "$RH_GHPATH")"
+os_gate() {  # <command> -> what the gate says of it, nothing when it runs unasked
+  jq -n --arg s "$SID" --arg c "$RFC" --arg x "$1" --arg u "toolu_os$RANDOM" '{session_id: $s, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: $x}, tool_use_id: $u}' \
+    | ( cd "$RFC" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/bash-walls.sh" 2>&1 ) \
+    | jq -Rrs '(fromjson? | .hookSpecificOutput.permissionDecisionReason) // .'
+}
+os_do() {  # <command> -> put to the gate, then run
+  local g; g="$(os_gate "$1")"; OS_ASKED="$OS_ASKED${g:+[$g]}"
+  FC_OUT="$(cd "$RFC" && PATH="$OS_GH" CLAUDE_CODE_SESSION_ID="$SID" bash -c "$1" 2>&1)"; OS_RCS="$OS_RCS$?"
+}
+OS_P="bash $POKER"; OS_ASKED=""; OS_RCS=""
+fc_plan "$CA_EVS" 's/^| Requirement |/& Surface |/;s/^| — | AC/| — | — | AC/;s/| T1 | — |/| T1 | tests\/x.test.sh new § X |/;s/^## Tasks$/## Goal\n\nShip x.\n\n&/' ra_rule; fc_on_log owed_approved_keep "$PFC"
+for c in step1 step2; do fc_on_log owed_open --answers approved "approve:$c" "approve: $c" r >/dev/null; done
+printf '# The fixture ships\n\n## Summary\n\nOne.\n\n## What changed\n\n- One.\n\n## Upgrade notes\n\nNone.\n' > "$FC_REC/pr-summary.md"
+for c in 'approve step1' 'approve step2' 'approve plan' "waive AC-1.2 --why 'no host'" "waive structure --why 'read by hand'" \
+  'approve raise overrun-tests --to 13000 --adds 10' release-approval; do os_do "$OS_P $c"; done
+OS_PAGE="$FC_OUT"; os_do "$OS_P release 1.0.0"; OS_REL="$OS_ASKED"
+os_do "$(printf '%s\n' "$FC_OUT" | sed -n 's/.*\(gh pr merge .*\)/\1/p')"
+expect_eq "OS-1 every command went through, the last a merge" "000000000|1" \
+  "$OS_RCS|$(git -C "$TMPROOT/os.git" rev-list --count --merges main)"
+expect_eq "OS-2 the merge alone opened a screen, and a raise in dollars opens one" "|yes|yes" \
+  "$OS_REL|$(fc_has "$OS_ASKED" 'Merge this pull request?')|$(fc_has "$(os_gate "$OS_P approve raise live-spend --to 500")" 'in dollars?')"
+FC_OUT="$OS_PAGE"
+expect_eq "OS-3 the waivers, the raises, then each other call, all before the first decision, and the yes stands for them" \
+  "waiver no host,waiver read by hand,raise 2 to 3,person-raise 10000 to 12000,person-raise 12000 to 13000,repeat,fourth-fix,born,born,decision|1" \
+  "$(fc_out sed -nE 's/^(waiver): .*: /\1 /p; s/^call: ([a-z-]*raise) .* ([0-9]+ to [0-9]+).*/\1 \2/p; s/^call: ([a-z-]+) .*/\1/p; s/^(decision): .*/\1/p' | awk '{ print } $1 == "decision" { exit }' | paste -sd, -)|$(fc_facts yes | gc 'stands for each waiver, raised limit and call')"
+
 # A real run, frozen at the instant its release was asked: the 2.9.0 run, which owes one structure review past its last fix.
 . "$(dirname "$0")/lib/frozen-run.sh"
 FR="$TMPROOT/frozen"; mkdir -p "$FR"; EARLY_OUT="$TMPROOT/fr-early.out"; CELL_OUT="$TMPROOT/fr-cell.out"
@@ -820,7 +938,7 @@ expect_eq "EARLY-0 precondition: the kept run is asked early, its structure revi
   "$(gc -x 'early: structure unregistered at 37a5cc9b' "$EARLY_OUT")"
 expect_eq "EARLY-1 the acceptance fact counts AC-12.1 and AC-33.3 not confirmed by the auditor and none confirmed by the person, and both are named missing" \
   "1|0|AC-12.1 AC-33.3" \
-  "$(gc -x 'acceptance: ❔ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor' "$EARLY_OUT")|$(gc 'confirmed by you' "$EARLY_OUT")|$(sed -n 's/^miss: //p' "$EARLY_OUT" | paste -sd' ' -)"
+  "$(gc -x 'acceptance: ❔ acceptance — 81 of 84 criteria proved; 3 waived by you; yours, counted apart: 0 of 2 criteria proved; 2 not confirmed by the auditor' "$EARLY_OUT")|$(gc 'confirmed by you' "$EARLY_OUT")|$(sed -n 's/^miss: //p' "$EARLY_OUT" | paste -sd' ' -)"
 
 section "§CELL: a Criterion cell holds criterion ids joined by commas; the design's parse refuses any other words, naming the cell"
 # fails-when: the design's parse reads a spec whose Criterion cell holds words that are no criterion, so the cell is skipped

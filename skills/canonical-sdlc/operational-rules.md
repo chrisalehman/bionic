@@ -47,8 +47,8 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 | approval | `session-poker.sh approve <name>`: one approval event, at the working head for a named one. `approve step0`, `step1`, `step2` and `plan` are Steps 0 to 3's, each once. An early yes, `standing give approval:<name>[,<name>…]`, names each approval and the rows waiting on it, answers only those, and lapses for a row whose cells change; a pattern or a budget is refused |
 | proof | `session-poker.sh proof-add <kind> <evidence>`: one proof event, `kind=<regression\|review\|task\|walk>`, `head=` and `evidence=<path under record/>`; the head is the evidence's own (a log's `head=` header, a review's `reviewed: a..b` end), never an operand; `proof-add check` is refused |
 | review | `proof-add review <record> --question <q> --reader <name>` adds `question=`, `reader=`, `result=<pass\|flag\|fail>` and `scope=<piece\|whole>`; the reviewer's role is read from its roster row and must be dealt the question. The record's lines are `steps/6.md`'s |
-| declared check | `release-check: <command>` in `.bionic/config.yaml`, run with `BIONIC_CHECK_BASE`, `BIONIC_CHECK_HEAD` and `BIONIC_CHECK_TREE`; exit 0 passes; its words split on white space, so a check needing quoting is a script. `session-poker.sh release-check` (main thread, clean tree, no operand) runs it from the last release to the working head, writes `record/<wave>/release-check-<head>.log` and a `kind=check` proof (`result=fail` on a non-zero exit). `land` runs `release-check:` in a landing tree: it runs the code of the last release (or the `check-from` commit), the range's end reaching it only as `BIONIC_CHECK_HEAD`; it refuses `why=release-check` when the check fails, or `reason=check-dirtied` when it moved that tree's HEAD or dirtied either tree; nothing is merged. `landing-command:` runs the landing's own code in a tree at the candidate, with `BIONIC_LANDING_BASE` and `BIONIC_LANDING_HEAD`; a non-zero exit or its first output line matching `landing-fail:` (else `^FAIL: `), ending it, returns the row as `why=command`. `session-poker.sh check-from [<commit>]`, which asks by the prompt, records that the commit, the working head unless named, judges every landing and release check after it |
-| declared tests | `test-command: <words>`, which run one test file named last, and `test-files: <pattern>` in `.bionic/config.yaml`: a command opening on the words is a suite, booked as bionic's runner is. A `lockf` or `flock` in front comes off with its options and lock file |
+| declared check | `release-check: <command>` in `.bionic/config.yaml`, run with `BIONIC_CHECK_BASE`, `BIONIC_CHECK_HEAD` and `BIONIC_CHECK_TREE`; exit 0 passes; its words split on white space, so a check needing quoting is a script. `session-poker.sh release-check` (main thread, clean tree, no operand) runs it from the last release to the working head, writes `record/<wave>/release-check-<head>.log` and a `kind=check` proof (`result=fail` on a non-zero exit). `land` runs `release-check:` in a landing tree: it runs the code of the last release (or the `check-from` commit); it refuses `why=release-check` when the check fails, or `reason=check-dirtied` when it moved that tree's HEAD or dirtied either tree; nothing is merged. `landing-command:` runs the landing's own code in a tree at the candidate, with `BIONIC_LANDING_BASE` and `BIONIC_LANDING_HEAD`; a non-zero exit or its first output line matching `landing-fail:` (else `^FAIL: `), ending it, returns the row as `why=command`. `generated <file>: <command>`, one line per file, makes the file again when a landing's merge clashes only in files so named. `session-poker.sh check-from [<commit>]`, which asks by the prompt, records that the commit, the working head unless named, judges every landing and release check after it |
+| declared tests | `test-command: <words>`, which run one test file named last, and `test-files: <pattern>` in `.bionic/config.yaml`: a command opening on the words is a suite, booked as bionic's runner is. A `lockf` or `flock` in front comes off with its options and lock file. `heavy-commands: <words>, <words>` is a project's other load, booked as a lint is; a suite there stays a suite |
 | landing | `ready` and the hand landing (`spawn-worktree.sh land <tree> --by-hand --reason '<why>'`) append one event per act to the run's log, never rewritten; a row's landing is the `commit=` of its last `published` event. An unwritable log refuses `why=proofs-unwritable` |
 | queue | `withdraw <row>` takes a landing off the line |
 | declared debt | a brief's one `Lands-red: <name>.test.sh until <ext:slug\|approval:name>` with `Red-evidence: <path under record/>`, recorded by the dispatch wall alone (`amend` cannot add them). `land` accepts that one suite red, every other suite green, when the evidence holds `head: <40-hex>` naming the head landed, and appends an `admitted` event (its row, suite and token) to the run's log. It stays open until a regression or task proof shows the suite green after the red landing (and after the named approval, for `approval:`); `current 8`, close-out, the integrate row and, from Step 6, the commit gate refuse while it is open |
@@ -61,16 +61,16 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 
 ### The view menu
 
-A design is several *views* of one change, and a design goes wrong less by a wrong answer than by a view nobody looked at:
+A design is several *views* of one change, and goes wrong less by a wrong answer than by a view nobody looked at. The first five are the parts of `### Architecture`, all owed under `architecture: required`:
 
-- **logical domain model** — the entities and relationships the change reasons about;
-- **entity / data design** — the concrete shape of those entities: fields, types, identity;
-- **persistence** — schema, mutability, transactions, migration;
-- **application / component design** — modules, boundaries, control flow, who calls whom;
-- **integration surfaces** — the contracts crossed: APIs, hooks, CLIs, file formats, events;
-- **deployment / runtime architecture** — where it runs, in what process, under what lifecycle.
+- **Parts** — the modules, and what each owns;
+- **Changes** — what is new, changed or deleted;
+- **Connections** — boundaries, control flow, who calls whom;
+- **Surfaces** — what a person or another tool meets: screens, APIs, hooks, CLIs, file formats, events;
+- **Data** — the entities, their fields, types and identity; schema, transactions, migration;
+- **runtime** — where it runs, in what process, under what lifecycle.
 
-**The design names which views the change touches, and includes those.** A view excluded costs one clause — "no persistence: nothing is stored" — and that clause is the difference between a decision and an oversight. **Silent omission is the failure the menu exists to prevent**: a view in neither list is itself the finding.
+**The design names which views the change touches, and includes those.** A view excluded costs one clause — "no persistence: nothing is stored". **Silent omission is the failure the menu exists to prevent**: a view in neither list is itself the finding.
 
 ### The form menu
 
@@ -103,7 +103,7 @@ The load-bearing row of the section, and the only part later steps consume mecha
 ```
 
 - **The `reuses` cell names the existing site the design reuses, or `none fits: <why>`.** Empty is a finding: the design never looked. A writer's `reuse:` report line answers the same question for each site the build added.
-- **One row per concept rendered at more than one surface.** A concept in one place has nothing to disagree with; the table is a duplication ledger, not an inventory.
+- **One row per concept rendered at more than one surface.** A concept in one place has nothing to disagree with.
 - **The owner is a place, not a layer or a role.** "the governing-skill hook" is an owner; "the backend" is not. With no file, function or named constant to name, the concept has no owner yet — write that down as the finding.
 - **Rendering surfaces include prose.** A constant read by two scripts and quoted in a doc has three surfaces, and the doc is the one that drifts, because nothing runs it.
 - **The agreement test is a real hermetic test that fails when the surfaces disagree** — named, not a suite and not "covered by the unit tests". Name what a test leaves out rather than rounding up to "pinned"; a surface becomes pinnable by changing its format or by naming it in the same test as the origin. `none — <why>` is a legitimate cell (prose against prose has no seam to test), but the reviewer stops on it: give the reason.
@@ -123,7 +123,7 @@ The load-bearing row of the section, and the only part later steps consume mecha
 
 `steps/9.md` carries the terminal-disposition rule, rendered from `agents-src/blocks/terminal-disposition.md`; this is the authoring detail per part, and the report's bound.
 
-**The report is the close-out message itself**, one turn, never a file the user has to open.
+**The report is the close-out message itself**, one turn, never a file.
 
 **Ten parts, plain English, at the altitude of decisions:**
 
@@ -140,7 +140,9 @@ The load-bearing row of the section, and the only part later steps consume mecha
 
 **The anti-ceremony bound.** The whole report reads in the time it takes to read this paragraph twice. A per-AC breakdown, a restated matrix, a section per step's evidence or a sub-heading per finding is the same failure: confirmation dressed up as an audit. A part with nothing to say gets one clause ("no material risks"), not a heading. Plain English means no jargon a plain reader would look up.
 
-**Archiving.** `archive-root:` (default `$HOME/bionic-archive`) and `archive-on-close:` (default `true`) in `.bionic/config.yaml` set where Step 9's `archive_run` moves a closed run's files and whether it moves any; what moves and what stays is `steps/9.md`'s.
+**Archiving.** `archive-root:` (default `$HOME/bionic-archive`) and `archive-on-close:` (default `true`) in `.bionic/config.yaml` say where and whether Step 9 moves a closed run (`steps/9.md`).
+
+`decision-line:` there (default 160) caps a decision's line.
 
 **The released version.** An optional plan frontmatter field, `release: <version>`, names what the run released: `close-out.sh` writes it into step 9's `delivered`, the epic row's version cell and the continuation header; with none, no version is written and the epic cell reads `—`. The installed tool's version stays on `attested-by:`.
 
@@ -151,7 +153,7 @@ An agent start carries its type and id, never its launch, so it is joined to the
 ## SDLC rulings
 
 - **Deletion is not a task.** Deleting dead code the user has ruled on is a few-line commit by the
-  orchestrator, not a dispatched task. Size the work before you pick the ceremony.
+  orchestrator, not a dispatched task.
 - **Approval steps are gate acts.** Ready tasks dispatch up to capacity without asking. An approval
   is never put to the user without the test results; which acts are the person's, "Whose call it is"
   in `skills/decision/SKILL.md` says.

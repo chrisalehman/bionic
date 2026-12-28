@@ -26,7 +26,7 @@ cur8_unruled() {
   [ -f "$BIONIC_LIB/walls.sh" ] || return 1
   ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 || exit 1
     declare -F matrix_unruled >/dev/null 2>&1 || exit 1
-    matrix_unruled "$PV_PLAN" 8 "${PV_HEAD8:-}" "$@" )
+    matrix_unruled "$PV_PLAN" 8 "$@" )
 }
 
 # cur8_awaiting_line -> the printf format of the line for an unruled row awaiting its person, %s the criterion. The
@@ -64,13 +64,13 @@ cover_basis() {
 # order clause (empty with no release row), what is missing, and the working head. lib/release-early.sh `_re_settles` reads this
 # function from this file, so a rewording changes both. A percent sign in it is written as two.
 cur8_unapproved_line() {
-  printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the working head %s is approved by release <version>. The plan is unchanged."
+  printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the working head %s is approved by release <version>, or, opened by hand, release [<version>] --by-hand <address>. The plan is unchanged."
 }
 
 # cur8_stale_line -> the printf format of `current 8`'s refusal when code or a release-set file landed past the approved
 # head; its two %s are the working head and the approved one. Read as `cur8_unapproved_line` is.
 cur8_stale_line() {
-  printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (release <version>). The plan is unchanged."
+  printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (release <version>, or release [<version>] --by-hand <address>). The plan is unchanged."
 }
 
 # cur8_release_holds <approved head> <working head> -> 0 when the approval covers the working head: the same head, or
@@ -142,7 +142,7 @@ cur7_judge() {
   fi
   for ac in $unruled; do printf '%s\n' "$(cur8_unruled_line "$ac")" >&2; done
   if [ "$rc" -eq 0 ]; then
-    die "current: 8 waits on a ruling of each row above; settle each on the release approval, or waive it: waive <AC> --why '<why>', which asks the person. The plan is unchanged."
+    die "current: 8 waits on a ruling of each row above; settle each on the release approval, or waive it: waive <AC> --why '<why>', on the person's word. The plan is unchanged."
     exit 1
   fi
   if [ "$rc" -eq 2 ]; then
@@ -153,17 +153,19 @@ cur7_judge() {
   fi
   die "REFUSED — current: $step is admitted only when every fact the run owes holds at the working head $PV_HEAD8, and these do not (facts_state):"
   # Under each `review <q> … uncovered <a>..<b>` line go the `cover <sha> <basis>` lines that say why.
-  local cv_line cv_k cv_q cv_rest cv_st cv_rng
+  local cv_line cv_k cv_q cv_rest cv_st cv_rng cv_why
   while IFS= read -r cv_line; do
     [ -n "$cv_line" ] || continue
-    IFS='	' read -r cv_k cv_q cv_rest cv_rest cv_st cv_rng <<COVER_LINE
+    IFS='	' read -r cv_k cv_q cv_rest cv_rest cv_st cv_rng cv_why <<COVER_LINE
 $cv_line
 COVER_LINE
     case "$cv_k:$cv_st:$cv_rng" in
       review:uncovered:?*..?*)
         printf '%s\n' "$cv_line" >&2
-        cover_basis "$PV_PLAN" "${cv_rng%%..*}" "${cv_rng##*..}" >&2 || : ;;
-      *) printf '%s\n' "$cv_line" >&2 ;;
+        cover_basis "$PV_PLAN" "${cv_rng%%..*}" "${cv_rng##*..}" >&2 || :
+        [ "$cv_why" != check ] || die "$cv_q owes no reading: run session-poker.sh release-check, which settles it" ;;
+      *) printf '%s\n' "$cv_line" >&2
+        [ "$cv_k" != check ] || die "run: bash ${HOOK_DIR}/session-poker.sh release-check" ;;
     esac
   done <<COVER_JUDGED
 $(printf '%s\n' "$out" | awk -F'\t' '$NF != "covered"')
@@ -173,7 +175,7 @@ COVER_JUDGED
   done <<COVER_FAILED
 $(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $5 == "failing" && !s[$2]++ { print $2 }')
 COVER_FAILED
-  die "Take the review or the regression run each line names and record it with proof-add, or waive a question: waive <question> --why '<why>', which asks the person; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
+  die "Take the review or the regression run each line names and record it with proof-add, or waive a question: waive <question> --why '<why>', on the person's word; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
   exit 1
 }
 

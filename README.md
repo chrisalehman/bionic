@@ -99,15 +99,16 @@ The ten steps are configure, scope, design, plan, implement, verify, review, doc
 integrate, close-out. Step 0 prints the entire configuration and waits for you to confirm it.
 Steps 1 through 3 are conversational: scoping that has to produce an explicit "not doing"
 list, a design interview in which small decisions may share a turn and a momentous one goes
-alone, and a single approval covering the design, the plan and the verification matrix
-together. Steps 4 onward run unattended and stop at anything only you can decide.
+alone, and a plan with its verification matrix. The design and the plan are approved apart.
+Steps 4 onward run unattended and stop at anything only you can decide.
 
 Review is one decision, made at Step 6. The readers read the settled whole once and rate every
-finding, and the orchestrator brings the set to you in the review findings disposition, where
-you rule each finding: fix now, Known limit or next wave. The orchestrator makes a fix row on
-its own only for a finding inside the plan's `fix-policy:` (by default an S1, or an S2 a user
-meets) in code the run changed, and only up to `fix-cap:` rows. A second copy of a concept is a
-finding like any other, fixed before the release.
+finding, and the orchestrator settles each one by the plan's `fix-policy:`. By default an S1,
+or an S2 a user meets, in code the run changed is fixed before the release. A fix on the
+working branch is the orchestrator's call, no count limits them, and the run states each
+added task by its cause. The release approval shows what was settled, with the reason for
+each finding left unfixed, and you can object there. A second copy of a concept is a finding
+like any other, fixed before the release.
 
 Use it when the change is large enough that you would want a spec, a plan, and a record of
 what was verified. Chores and documentation stay out — and so do document and research
@@ -164,22 +165,19 @@ captured measurements, and a named root cause, each one written down before the 
 
 ### `decision` — every decision in one shape
 
-Puts a decision to you under a numbered heading, `D<n> · Step <s>`, in four parts, always in
-this order: the goal in one sentence, the numbered options, the recommendation with why it wins
-and why not each other option, and the significance, meaning what follows, what compounds and
-how hard it is to reverse. The last line is the reply, such as
-`Reply 1, 2 or 3 · or matrix, diagram, page`. It names the options and the richer forms still
-on offer.
+Puts a decision to you in one short form: a numbered heading that states the choice, how hard it is to
+undo, the principle behind the answer, the options, the recommendation with its reason, and the reply,
+such as `Reply 1 or 2`. Two or three options stand side by side in a small table, measured on the same
+things. One act that waits for your go-ahead is asked as yes or no.
 
-Claude reaches for it on its own whenever it hands you a choice, at any step of a lifecycle
-run or with none open, framed as concepts, never as the files and functions the work touches.
-Small decisions may share a turn; a momentous one always comes alone. Approvals and calls
-Claude can reverse never come through it. A matrix joins the options when there are three or
-more of them or three or more criteria. A diagram or a page is offered only when the decision
-is weighty enough, and stays a local file unless you ask for a link.
+Claude reaches for it on its own whenever it hands you a choice, at any step of a lifecycle run or with
+none open, framed as ideas and never as the files and functions the work touches. It asks one question at
+a time, and only what you would have wanted to reverse: every other call it makes itself and lists for you
+at the release. Answer `reframe` to reject the question itself.
 
-`/bionic:decision` with nothing after it puts whatever was last under discussion into the
-shape. Nothing is recorded per decision.
+`/bionic:decision` with nothing after it puts whatever was last under discussion into the form. With
+`--open` it shows every decision still waiting on you, and one reply can answer them all. With `--all` it
+shows every decision of the run.
 
 ## The commands
 
@@ -201,6 +199,11 @@ you are running a lifecycle:
 A second set arms with a lifecycle run and stands down with it, so nothing enforces a process
 you are not using:
 
+- An act you could not undo from your own seat opens Claude Code's permission prompt, with a number and a
+  question: a merge, a push to the integration branch, a tag, a published package, a deletion on the
+  host, a change of protection. An agent's is refused. A project lists its own under `screen-commands:`
+  and switches the prompt off with `permission-screen: off`, both in `.bionic/config.yaml`. It guards
+  against a mistake and is not a sandbox: a script run by its name is not read.
 - A commit is refused while the plan carries no evidence for the step it says it is on.
 - A plan, spec or decision record will not write without complete frontmatter, and a
   wave-sized spec will not write without a design behind it.
@@ -257,6 +260,23 @@ Tools that only some work needs — the Playwright CLI and a headless Chromium, 
 DevTools server, the design skill, an animation package — are never asked about here. Each is
 offered once, with one question, the first time something actually reaches for it, and
 declining degrades that route rather than breaking the session.
+
+## Upgrading to 2.15.0
+
+Update with no agent at work, then restart Claude Code. The [changelog](CHANGELOG.md) has each of these in
+full, with the known limits.
+
+- The permission prompt above is on unless your project switches it off.
+- A merge names its commit: `gh pr merge <n> --merge --match-head-commit <commit>`.
+- A run no longer closes itself after the merge. The orchestrator runs `close-out.sh run`.
+- A task that writes code needs its `reuse:` line, saying what existing code it uses or why none fits.
+- A decision is put by its parts, and `--options` is gone.
+- A fresh model reads each design before you approve it and each finished change before it merges. An ask
+  cost about 2 dollars for a large design and 43 cents for a change while this release was built.
+- A notification channel set up before reads as unconfirmed until you type back the word its test message
+  carries: run `/bionic:setup`.
+- An approval shows every fact and ends by sending you the document.
+- A new run's configuration says whether the work owes a stated architecture, with the reason.
 
 ## Reinstalling for auto-update
 

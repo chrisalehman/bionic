@@ -558,7 +558,7 @@ _PLAN_RAISE_AWK='
 # allowance_raised [<name>] -> 0 when `approve raise` moves <name>; none: each a line.
 allowance_raised() {
   local n
-  for n in size-room passes overrun-${PLAN_BUDGETS// / overrun-}; do
+  for n in size-room passes overrun-${PLAN_BUDGETS// / overrun-} live-spend; do
     if [ $# -eq 0 ]; then printf '%s\n' "$n"; elif [ "$n" = "$1" ]; then return 0; fi
   done
   [ $# -eq 0 ]
@@ -604,16 +604,26 @@ allowance_amended() {
     END { for (i = 1; i <= n; i++) if (!(o[i] in P)) print "moved\tstarts-raise " o[i] "\t" K[o[i]] "\tnone" }'
 }
 
-# allowance_raise <plan> <allowance> <from> <to> <adds> <by> <said> [<row> [<why>]] -> one raise event; 2 refused. <adds>
-# is the minutes the raise adds, a whole number every raise carries; <said> is the person's words, none for the
-# orchestrator's own raise; <why> is the reason an orchestrator's raise carries.
+# allowance_over <plan> <name> <to> -> 0 with ALLOWANCE_N, the value <to> is above; 1 none approved, 2 unread, 3 not above.
+allowance_over() {
+  local was
+  was="$(allowance_value "$1" "$2")" || return
+  case "${was#* }" in raised|approved|rule) ;; *) return 1 ;; esac
+  ALLOWANCE_N="${was%% *}"
+  [ "$3" -gt "$ALLOWANCE_N" ] || return 3
+}
+
+# allowance_raise <plan> <allowance> <from> <to> <adds> <by> <said> [<row> [<why> [<use> [<via>]]]] -> one raise event;
+# 2 refused. <adds> is the minutes the raise adds, a whole number every raise carries; <said> is the person's words, none
+# for the orchestrator's own raise; <why> is the reason an orchestrator's raise carries; <use> is the asking call's id;
+# <via>, how it was allowed: prompt, screen-off or standing.<n>.
 allowance_raise() {
   local log
   case "${3:-}${4:-x}" in *[!0-9]*) return 2 ;; esac
   case "${5:-x}" in *[!0-9]*) return 2 ;; esac
   [ "${6:-}" = orchestrator ] || [ -n "${7:-}" ] || return 2
   bionic_need reader.sh reader_log && bionic_need log.sh log_append && log="$(reader_log "$1")" || return 2
-  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$6" ${7:+"said=$7"} ${8:+"row=$8"} ${9:+"why=$9"} "adds=$5" || return 2
+  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$6" ${7:+"said=$7"} ${8:+"row=$8"} ${9:+"why=$9"} ${10:+"use=${10}"} ${11:+"via=${11}"} "adds=$5" || return 2
 }
 
 _plan_task_cells() {  # <plan or its text> -> each row's task cell
@@ -678,16 +688,19 @@ plan_read_root() {
 # the file's requirements, decisions and test rows, never from stdin. A defective document (no `## Goal`, a `### REQ-`
 # with no `provenance:`) is refused by name before any of it is read. Backticks come off every cell.
 
-# A decision row: its title, the label and closing period off, and what it serves. Shared by the parse and the cut of a
-# title written with no bold span.
+# A decision row: its title, the label and closing period off, what it serves, and the first sentence after the title.
+# Shared by the parse and the cut of a title written with no bold span.
 _PLAN_READ_DEC_AWK='
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 function clean(s) { gsub(/`/, "", s); gsub(/\t/, " ", s); return trim(s) }
-function dec_out(id, serves, title) {
-  title = clean(title)
+function plain(s) { gsub(/\*\*/, "", s); return clean(s) }
+function dec_out(id, serves, title, rest) {
+  title = clean(title); rest = plain(rest)
+  sub(/^((\.|:|—|--)[ \t]*)+/, "", rest)
+  if (match(rest, /\. /)) rest = substr(rest, 1, RSTART)
   sub(/^D[0-9]+[ \t]*(—|--|-|:)[ \t]*/, "", title)
   sub(/\.$/, "", title)
-  print "DROW" OFS id OFS title OFS clean(serves)
+  print "DROW" OFS id OFS title OFS clean(serves) OFS rest
 }
 '
 # A Criterion cell is read by criteria_of, and a Test cell by test_named: the rules every reader of the table shares.
@@ -704,9 +717,9 @@ function flush_nd() { if (ndbuf != "") { print "ND" OFS clean(ndbuf); ndbuf = ""
 function flush_req() {
   if (rid == "") return
   if (rprov == "") { err("REQ-" rid " has no provenance: line"); rid = ""; return }
-  print "RROW" OFS "REQ-" rid OFS rtext OFS racs
-  if (riss != "") print "RISS" OFS "REQ-" rid OFS riss OFS racids
-  rid = ""; rtext = ""; rprov = ""; racs = 0; riss = ""; racids = ""; rlast = ""
+  print "RROW" OFS "REQ-" rid OFS rtext OFS racs OFS plain(rsay)
+  if (riss != "") { ireq[++inum] = "REQ-" rid; iss[inum] = riss; iacs[inum] = racids; isay[inum] = rtext }
+  rid = ""; rtext = ""; rprov = ""; racs = 0; riss = ""; racids = ""; rlast = ""; rsay = ""
 }
 # The (D<n>; REQ-...) group is lifted out and the text on both sides read as one; a leading bold span is the title, else
 # the cut takes the first sentence.
@@ -725,7 +738,7 @@ function flush_dec(   line, id, serves) {
     serves = id; sub(/^D[0-9]+;[ \t]*/, "", serves)
     sub(/;.*$/, "", id)
     line = decl_splice(line)
-    if (match(line, /^\*\*[^*]+\*\*/)) dec_out(id, serves, substr(line, 3, RLENGTH - 4))
+    if (match(line, /^\*\*[^*]+\*\*/)) dec_out(id, serves, substr(line, 3, RLENGTH - 4), substr(line, RLENGTH + 1))
     else {
       gsub(/\*\*/, "", line); gsub(/\t/, " ", line)
       print "DCUT" OFS id OFS serves OFS line
@@ -741,14 +754,24 @@ function words(s, n,   a, m, k, o) {
   for (k = 1; k <= m && k <= n; k++) o = o (o == "" ? "" : " ") a[k]
   return o
 }
-function flush_adr(   line, path) {
+function flush_adr(   line, path, group) {
   if (abuf == "") return
   line = abuf; abuf = ""
   if (!match(line, /`[^`]*adr-[^`]*`/)) return
   path = substr(line, RSTART + 1, RLENGTH - 2)
   if (line !~ /\(D[0-9]+[^)]*\)/) err("ADR line names " path " with no (D<n>) group")
+  while (match(line, /\(D[0-9]+[^)]*\)/)) {
+    group = substr(line, RSTART, RLENGTH); line = substr(line, RSTART + RLENGTH)
+    while (match(group, /D[0-9]+/)) { print "ADR" OFS substr(group, RSTART, RLENGTH) OFS path; group = substr(group, RSTART + RLENGTH) }
+  }
 }
-function flush_all() { flush_nd(); flush_req(); flush_dec(); flush_adr() }
+function flush_say() { if (say != "") print "SAY" OFS sub2 OFS plain(say); say = ""; gap = 0 }
+# The kinds of test counted for <r>, in the order the table first names them.
+function kinds(r,   i, o) {
+  for (i = 1; i <= kn; i++) if ((r, kord[i]) in ecnt) o = o (o == "" ? "" : " · ") kord[i] " " ecnt[r, kord[i]]
+  return o
+}
+function flush_all() { flush_nd(); flush_req(); flush_dec(); flush_adr(); flush_say() }
 BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
 /^## / {
   flush_all()
@@ -773,13 +796,22 @@ BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
   }
   else if (h ~ /Component boundaries/) sub2 = "dec"
   else if (h ~ /ADR pointers/) sub2 = "adr"
-  else if (h ~ /^(Approach|Risks|Worth your eye)[ \t]*$/) sub2 = "aside"
+  else if (h ~ /^Approach[ \t]*$/) sub2 = "approach"
+  else if (h ~ /^(Risks|Worth your eye)[ \t]*$/) sub2 = "risk"
+  else if (h ~ /^Architecture[ \t]*$/) sub2 = "architecture"
   else sub2 = ""
   next
 }
-sec == "goal" || sub2 == "aside" { next }
-# A task-scale design paragraph: the first paragraph under `## Design`, else the Goal.
-sec == "design" && designdone != 1 {
+sec == "goal" { next }
+# These three are kept whole, an entry a paragraph or a list item with the indented lines under it.
+sub2 == "approach" || sub2 == "risk" || sub2 == "architecture" {
+  if (trim($0) == "") { gap = 1; next }
+  if (/^([-*+]|[0-9]+[.)])[ \t]/ || (gap && !/^[ \t]/)) flush_say()
+  gap = 0; sub(/^[-*+][ \t]+/, ""); say = say (say == "" ? "" : " ") trim($0)
+  next
+}
+# A task-scale design paragraph: the first paragraph under `## Design`, before any heading of its own.
+sec == "design" && sub2 == "" && designdone != 1 {
   if (trim($0) == "") { if (DESIGN != "") designdone = 1 }
   else DESIGN = DESIGN (DESIGN == "" ? "" : " ") clean($0)
   next
@@ -790,7 +822,7 @@ sec == "nd" {
   else if (trim($0) == "") flush_nd()
   next
 }
-# The issues a requirement delivers are `issues: <n>[, <n>]` on the line directly after `provenance:`: lower, the line
+# The issues a requirement delivers are `issues: <n>[ in part][, <n>…]` on the line directly after `provenance:`: lower, the line
 # would read as the text of the last criterion, so any other place, or a value that is not issue numbers, is refused.
 # An issue named in the provenance text is none.
 sec == "reqs" && rid != "" {
@@ -798,11 +830,15 @@ sec == "reqs" && rid != "" {
   if (/^issues:/) {
     v = trim(substr($0, 8))
     if (was != "provenance") err("REQ-" rid ": its issues: line is not directly after its provenance: line")
-    else if (v !~ /^[0-9]+([ \t]*,[ \t]*[0-9]+)*$/) err("REQ-" rid ": issues: takes issue numbers joined by commas, not " v)
-    else { gsub(/[ \t]*,[ \t]*/, " ", v); riss = v }
+    else if (v !~ /^[0-9]+( in part)?([ \t]*,[ \t]*[0-9]+( in part)?)*$/) err("REQ-" rid ": issues: takes issue numbers joined by commas, each alone or as `<n> in part`, not " v)
+    else {
+      gsub(/[ \t]*,[ \t]*/, " ", v); riss = v; gsub(/ in part/, "", riss)
+      while (match(v, /[0-9]+ in part/)) { inpart[substr(v, RSTART, RLENGTH - 8)] = 1; v = substr(v, RSTART + RLENGTH) }
+    }
   }
   else if (/^provenance:/) { rprov = clean(substr($0, 12)); rlast = "provenance" }
   else if (/^- AC-/) { racs++; split(clean(substr($0, 3)), w, /[ \t]+/); racids = racids (racids == "" ? "" : " ") w[1] }
+  else if (rprov == "" && !racs && trim($0) != "") rsay = rsay (rsay == "" ? "" : " ") trim($0)
   next
 }
 # The Test cell names a section that stands, a new one, or, on a human row, a person; a section said to stand is checked
@@ -821,9 +857,11 @@ sec == "test" && /^[ \t]*\|/ {
     else if (!named && !test_human(c[4])) err(erowid ": its Test cell names no section: write <file> § <title> for a test that exists, or <file> new § <title> for one to write; a human row may name the person who checks it")
     if (named && !TN_NEW) print "TSEC" OFS erowid OFS TN_FILE OFS TN_TITLE
   }
-  if (!(r in eapp)) { eapp[r] = c[2]; enum++; eord[enum] = r }
-  ecnt[r, c[4]]++
-  tot[c[4]]++
+  if (!(r in call)) eord[++enum] = r
+  if (c[2] != "" && !((r, c[2]) in asaid)) { asaid[r, c[2]] = 1; eapp[r] = eapp[r] (eapp[r] == "" ? "" : " · ") c[2] }
+  k = (c[4] == "") ? "unnamed" : c[4]
+  if (!(("total", k) in ecnt)) kord[++kn] = k
+  ecnt[r, k] += nc; ecnt["total", k] += nc
   call[r] += nc; tcall += nc
   if (named && !TN_NEW) { cov[r] += nc; tcov += nc }
   next
@@ -846,22 +884,24 @@ END {
   if (verb == "step3" && !sawtasks) err("the plan has no ## Tasks ledger")
   if (verb == "step2" && !sawtest && scale != "task") err("the spec has no ## Test design table")
   if (ERRMSG != "") { print "ERR" OFS ERRMSG; exit 0 }
+  # An issue marked in part by one requirement is in part for every one that names it.
+  for (i = 1; i <= inum; i++) {
+    n = split(iss[i], w, " "); v = ""; k = ""
+    for (j = 1; j <= n; j++) if (w[j] in inpart) k = k (k == "" ? "" : " ") w[j]; else v = v (v == "" ? "" : " ") w[j]
+    print "RISS" OFS ireq[i] OFS v OFS iacs[i] (k == "" ? "" : OFS k OFS isay[i])
+  }
   print "META" OFS "design" OFS DESIGN
   for (i = 1; i <= enum; i++) {
     r = eord[i]
-    print "EROW" OFS r OFS eapp[r] OFS (cov[r] + 0) "/" (call[r] + 0) OFS (ecnt[r, "static"] + 0) OFS (ecnt[r, "unit"] + 0) \
-      OFS (ecnt[r, "hermetic"] + 0) OFS (ecnt[r, "live"] + 0) OFS (ecnt[r, "human"] + 0)
+    print "EROW" OFS r OFS eapp[r] OFS (cov[r] + 0) "/" call[r] OFS kinds(r)
   }
-  if (enum > 0) {
-    print "EROW" OFS "total" OFS "" OFS (tcov + 0) "/" (tcall + 0) OFS (tot["static"] + 0) OFS (tot["unit"] + 0) \
-      OFS (tot["hermetic"] + 0) OFS (tot["live"] + 0) OFS (tot["human"] + 0)
-  }
+  if (enum > 0) print "EROW" OFS "total" OFS "" OFS (tcov + 0) "/" tcall OFS kinds("total")
 }
 '
 
 plan_read_doc() {  # <verb> <artifact> — sets the PLAN_DOC_* globals, or PLAN_DOC_ERR and 1
   PLAN_DOC_ERR=""; PLAN_DOC_DESIGN=""; PLAN_DOC_SCALE=""; PLAN_DOC_RIGOR=""; PLAN_DOC_WALK=""; PLAN_DOC_WRITERS=""; PLAN_DOC_MROWS="0"
-  PLAN_DOC_ND=(); PLAN_DOC_RROW=(); PLAN_DOC_DROW=(); PLAN_DOC_EROW=(); PLAN_DOC_RISS=()
+  PLAN_DOC_ND=(); PLAN_DOC_RROW=(); PLAN_DOC_DROW=(); PLAN_DOC_EROW=(); PLAN_DOC_RISS=(); PLAN_DOC_SAY=(); PLAN_DOC_ADR=()
   local out line key rest k v rc tsec="" T=$'\t'
   bionic_need run.sh budget_cap && bionic_need plan.sh plan_cut && bionic_need proof.sh _proof_ask \
     || { PLAN_DOC_ERR="$(bionic_unloaded "lib/run.sh, lib/plan.sh and lib/proof.sh"), so the document is not read"; return 1; }
@@ -878,10 +918,10 @@ plan_read_doc() {  # <verb> <artifact> — sets the PLAN_DOC_* globals, or PLAN_
             rest="${line#DCUT"$T"}"; k="${rest%%"$T"*}"; rest="${rest#*"$T"}"
             v="${rest%%"$T"*}"; rest="${rest#*"$T"}"
             plan_cut "$rest" || :
-            printf 'DCUT\t%s\t%s\t%s\n' "$k" "$v" "$PLAN_CUT_HEAD" ;;
+            printf 'DCUT\t%s\t%s\t%s\t%s\n' "$k" "$v" "$PLAN_CUT_HEAD" "$PLAN_CUT_REST" ;;
           (*) printf '%s\n' "$line" ;;
         esac
-      done <<< "$out" | awk -F'\t' "$_PLAN_READ_DEC_AWK"'BEGIN { OFS = "\t" } $1 == "DCUT" { dec_out($2, $3, $4); next } { print }')" ;;
+      done <<< "$out" | awk -F'\t' "$_PLAN_READ_DEC_AWK"'BEGIN { OFS = "\t" } $1 == "DCUT" { dec_out($2, $3, $4, $5); next } { print }')" ;;
   esac
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -894,9 +934,17 @@ plan_read_doc() {  # <verb> <artifact> — sets the PLAN_DOC_* globals, or PLAN_
       RISS) PLAN_DOC_RISS[${#PLAN_DOC_RISS[@]}]="$rest" ;;
       DROW) PLAN_DOC_DROW[${#PLAN_DOC_DROW[@]}]="$rest" ;;
       EROW) PLAN_DOC_EROW[${#PLAN_DOC_EROW[@]}]="$rest" ;;
+      SAY)  PLAN_DOC_SAY[${#PLAN_DOC_SAY[@]}]="$rest" ;;
+      ADR)  PLAN_DOC_ADR[${#PLAN_DOC_ADR[@]}]="$rest" ;;
       TSEC) tsec="${tsec}${rest}"$'\n' ;;
     esac
   done < <(printf '%s\n' "$out")
+  # With none of its own, a design has the architecture of the file it points to.
+  if [ "$1" = step2 ]; then case $'\n'"$out" in *$'\nSAY\tarchitecture\t'*) ;; *)
+    rest="$(plan_design_pointed "$2")"
+    [ ! -f "$rest" ] || while IFS= read -r line; do PLAN_DOC_SAY[${#PLAN_DOC_SAY[@]}]="${line#SAY"$T"}"
+    done < <(awk "$_PLAN_READ_DOC_AWK" "$rest" | /usr/bin/grep "^SAY${T}architecture$T") ;;
+  esac; fi
   [ -z "$tsec" ] || _plan_read_sections_held "$2" "$tsec" || return 1
   if [ "$1" = step3 ]; then
     PLAN_DOC_MROWS="$(_proof_ask "$2" reader_cells "$2")"; rc=$?
@@ -991,8 +1039,8 @@ plan_read_inherited() {
     END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
 }
 
-# What close-out reads of a requirements file: `<REQ-n> TAB <issues> TAB <criteria>` per requirement naming an issue,
-# and the inherited lines it carries. Each refusal is 2, its words on stderr.
+# What close-out reads of a requirements file: `<REQ-n> TAB <issues to close> TAB <criteria>[ TAB <issues in part> TAB <title>]`
+# per requirement naming an issue, and the inherited lines it carries. Each refusal is 2, its words on stderr.
 plan_read_issues() {  # <requirements file>
   plan_read_doc step1 "$1" || { printf 'issues refused — %s\n' "$PLAN_DOC_ERR" >&2; return 2; }
   [ "${#PLAN_DOC_RISS[@]}" -eq 0 ] || printf '%s\n' "${PLAN_DOC_RISS[@]}"
@@ -1013,8 +1061,8 @@ _plan_faults() {
   for f in "$@"; do [ -z "$f" ] || o="$o${f%$'\n'}"$'\n'; done
   [ -n "$o" ] && printf '%s' "$o"
 }
-_plan_doc_fault() {  # <step0-3> <document> -> the parse's refusal
-  ( plan_read_doc "$1" "$2" >/dev/null 2>&1 && exit 1; printf '%s\n' "${PLAN_DOC_ERR:-$2 could not be parsed}" )
+_plan_doc_fault() {  # <step0-3> <document> [<plan>] -> the parse's refusal, else the parts the design owes
+  ( plan_read_doc "$1" "$2" >/dev/null 2>&1 && { [ "$1" = step2 ] && plan_architecture_faults "${3:-}"; exit; }; printf '%s\n' "${PLAN_DOC_ERR:-$2 could not be parsed}" )
 }
 
 # A deferral whose `from=` is not the predecessor's run was carried once already: it is carried again only by an
@@ -1079,17 +1127,94 @@ plan_forecast_faults() {
   printf 'the plan states no fix-forecast: a whole number, the fix rows it expects, in its header (fix-forecast: 3)\n'
 }
 
-plan_step0_faults() { _plan_faults "$(_plan_doc_fault step0 "$1")" "$(plan_override_faults "$1")"; }
+# resolve_design_path <a path as a spec's header writes it> <docs root> <project root>: an absolute one stands; a docs-root
+# leader is under the docs root; any other is under the project.
+resolve_design_path() {
+  case "$1" in
+    /*) printf '%s\n' "$1" ;;
+    specs/*|plans/*|adrs/*|incidents/*|record/*) printf '%s/%s\n' "$2" "$1" ;;
+    *)  printf '%s/%s\n' "$3" "$1" ;;
+  esac
+}
+plan_design_pointed() {  # <spec> -> the file its `design:` names, or nothing; 2 unread
+  local at root
+  at="$(plan_frontmatter_get "$1" design)"
+  [ -n "$at" ] || return 0
+  bionic_need roots.sh docs_root || return 2
+  root="$(plan_read_root "$1")"
+  resolve_design_path "$at" "$(docs_root "$root")" "$root"
+}
+# ── The architecture: the header says whether one is owed, and why; each part opens on its name.
+PLAN_ARCHITECTURE_PARTS="Parts Changes Connections Surfaces Data"
+plan_owed_word() { case "${1:-}" in required|exempt) ;; *) return 1 ;; esac; }
+# A run past its configuration was judged at its approval.
+plan_call_faults() {  # <plan> -> the call or the reason its header lacks
+  local o=""
+  plan_owed_word "$(plan_frontmatter_get "$1" architecture)" || o="add the header line architecture: required, for work complex enough to state its architecture in the design, or architecture: exempt"$'\n'
+  [ -n "$(plan_frontmatter_get "$1" architecture-reason)" ] || o="${o}add the header line architecture-reason: <why>, the reason for that call"$'\n'
+  [ -n "$o" ] && ! plan_step_past 0 "$1" && printf '%s' "$o"
+}
+plan_architecture_faults() {  # <plan>, its design read -> each part owed and not stated
+  [ "$(plan_frontmatter_get "$1" architecture)" = required ] || return 1
+  printf '%s\n' ${PLAN_DOC_SAY[@]+"${PLAN_DOC_SAY[@]}"} | awk -F'\t' -v parts="$PLAN_ARCHITECTURE_PARTS" '
+    BEGIN { n = split(parts, p, " "); gsub(/ /, "|", parts) }
+    $1 != "architecture" { next }
+    { any = 1; s = $2 }
+    match(s, "^(" parts ")[ \t]*(—|--?|:|[.])") { at = s; sub(/[^A-Za-z].*/, "", at); s = substr(s, RSTART + RLENGTH) }
+    { said[at] = said[at] s }
+    END {
+      if (!any) print "the plan reads architecture: required, and the design has no ### Architecture under its ## Design: state there " parts
+      else for (i = 1; i <= n; i++) { s = said[p[i]]; gsub(/[ \t.]/, "", s)
+        if (s == "" || tolower(s) == "none") print "the ### Architecture does not state " p[i] ": write - **" p[i] "** — <what it is>, or none: <why>" } }'
+}
+# ── The design's check: a fresh model's answer, held in the run's log at the sum of all it was handed, so nothing watches the files.
+# plan_design_check <plan> <spec> -> DESIGN_ASK (the question's arguments: the spec whole with the design it points to, and the
+# requirements), DESIGN_SUM and HELD_*, the answer held (lib/roster.sh `opinion_read`). It asks nothing. 1 none held, 2 unread.
+plan_design_check() {
+  local text at needs='They stand in the design below.'
+  DESIGN_ASK=() DESIGN_SUM="" HELD_ID="" HELD_ANSWER="" HELD_KEPT=""
+  bionic_need opinion.sh opinion_sum && bionic_need roster.sh opinion_read || return 2
+  text="$(cat "$2" 2>/dev/null)" || return 2
+  at="$(plan_design_pointed "$2")" || return 2
+  if [ -n "$at" ]; then
+    at="$(cat "$at" 2>/dev/null)" || return 2
+    text="$text"$'\n\n'"$at"
+  fi
+  at="$(plan_requirements_file "$1")"
+  if [ -n "$at" ]; then needs="$(cat "$at" 2>/dev/null)" || return 2; fi
+  DESIGN_ASK=(--design "$text" "$needs"); DESIGN_SUM="$(opinion_sum "${DESIGN_ASK[@]}")"
+  opinion_read "$1" "$DESIGN_SUM" || return 2
+  [ -n "$HELD_ID" ]
+}
+# A design approved as it stands, or behind the run, was judged at its approval and is not judged again.
+# `unasked` leaves out a check nobody has asked yet, which the put asks itself; a held objection is still a fault.
+plan_design_faults() {  # <plan> <spec> [unasked] -> what holds the design's approval: an objection not kept, or no check of it as it stands
+  local rc=0
+  ! plan_step_past 2 "$1" || return 1
+  plan_design_check "$1" "$2" || rc=$?
+  case "$rc:$HELD_ANSWER:$HELD_KEPT" in
+    0:object:) printf "the design's check objects (%s). Change the design, or keep it: session-poker.sh put step2 --kept '<why the design it names does not fit>'\n" "$HELD_REASON" ;;
+    0:*) return 1 ;;
+    1:*) [ "${3:-}" != unasked ] || return 1; printf 'the design as it stands has not been checked by a fresh model: session-poker.sh put step2 asks one\n' ;;
+    *) printf '%s\n' "$(bionic_unread "the design, what it points to or the answer held on it")" ;;
+  esac
+}
+
+plan_step0_faults() { _plan_faults "$(_plan_doc_fault step0 "$1")" "$(plan_override_faults "$1")" "$(plan_call_faults "$1")"; }
 plan_step1_faults() { _plan_faults "$(_plan_doc_fault step1 "$1")" "$(plan_inherit_faults "$1")"; }
-plan_step2_faults() { _plan_faults "$(_plan_doc_fault step2 "$1")"; }
+plan_step2_faults() {  # <spec> <plan> [unasked]
+  local f
+  f="$(_plan_doc_fault step2 "$1" "$2")"
+  _plan_faults "${f:-$(plan_design_faults "$2" "$1" "${3:-}")}"
+}
 plan_step3_faults() {
   bionic_need units.sh units_runnable || { printf '%s\n' "$(bionic_unloaded lib/units.sh), so whether the plan can run is not known"; return 0; }
   _plan_faults "$(_plan_doc_fault step3 "$1")" "$(units_runnable "$1")" "$(plan_budget_faults "$1")" "$(plan_growth_faults "$1")" \
     "$(plan_forecast_faults "$1")"
 }
-plan_step_faults() {  # <step 0-3> <plan> -> the faults of the document its approval sums
+plan_step_faults() {  # <step 0-3> <plan> [unasked] -> the faults of the document its approval sums
   bionic_need plan.sh plan_step_document || { printf '%s\n' "$(bionic_unloaded lib/plan.sh), so the step's document is not found"; return 0; }
-  case "$1" in 0|1|2|3) "plan_step$1_faults" "$(plan_step_document "$2" "$1")" ;; *) return 1 ;; esac
+  case "$1" in 0|1|2|3) "plan_step$1_faults" "$(plan_step_document "$2" "$1")" "$2" "${3:-}" ;; *) return 1 ;; esac
 }
 
 # ── A step's ask opens at its document's sum (lib/plan.sh `plan_step_document`): the words approve those bytes.
@@ -1109,8 +1234,8 @@ _plan_writer() {
   local gitdir
   bionic_need root.sh git_linked_dir && gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
 }
-plan_step_settled() {  # <step> <plan> -> 0 when approved over its document as is, past, or a writer
-  _plan_writer && return 0
+plan_step_settled() { _plan_writer || plan_step_past "$@"; }  # <step> <plan> -> 0 when past, or in a writer's tree
+plan_step_past() {  # <step> <plan> -> 0 when approved over its document as is, or behind the run
   bionic_need proof.sh proof_facts_at && bionic_need plan.sh plan_step_changed && _proof_reader_load || return 1
   [ "$1" = 3 ] || ! plan_step_changed "$2" "$1" || return 1
   proof_facts_at "$2" || return 2

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 7, the second part of shard 5: §STANDING, §ACT-USAGE, §AGAIN-ASK,
-# §STANDING-APPROVAL, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §PACE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §PAGES-PRESENT, §QUEUE-STATUS, §DIAGNOSE,
+# §STANDING-APPROVAL, §RULING-LISTED, §INSTRUCT-SIGNED, §STANDING-CONTROL, §ACTIVE, §STATE, §CYCLE, §PACE, §CLOSE-LINE, §CHAIN-LINEAR, §PAGES-STOP, §PAGES-FRAME, §PAGES-FACTS, §DOCUMENT-SENT, §NO-REPEAT, §QUEUE-STATUS, §DIAGNOSE,
 # §LOOP-STOP. Its setup is tests/session-poker-5.prelude.sh, shared with session-poker-5.test.sh.
 
 set -uo pipefail
@@ -91,6 +91,32 @@ sa_rc() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2" | grep -c 
 SA_CL="$SAR/lib-unread"; cp -R "$SP_SCR/lib" "$SA_CL"; printf '\nreader_lines() { return 3; }\n' >> "$SA_CL/reader.sh"
 expect_eq "SA-UNTOLD owed_standing answers the standing approval from the log; the log unread, nothing and exit 2" \
   "1 rc=0|0 rc=2" "$(sa_rc "$SAB")|$(SA_LIB="$SA_CL" sa_rc "$SAB")"
+
+section "§RULING-LISTED: a ruling is recorded once and listed in the words given, with the giver and the time, until it is lifted (REQ-12 AC-12.1)"
+# fails-when: the words are altered, the giver or the time is missing, a lifted ruling is listed or its number used again.
+RLR="$(make_repo ruling)"; RLL="$(run_log "$(s34_plan "$RLR" 4)")"; RL_W="merge when it's green: \\n & 100% \"yes\" — don't ask"
+rl_list() { poke "$RLR" standing; printf '%s' "$RC|$(outg '^standing:' | paste -sd'|' -)"; }
+rl_line() { printf 'standing: standing.%s ruling — %s · %s %s' "$1" "$2" "$GIT_AUTHOR_NAME" "$(bash -c '. "$1/time.sh"; time_local "$(iso_epoch "$2")" "%Y-%m-%d %-I:%M %p %Z"' _ "$SP_SCR/lib" "$(sed -n "s/.*|key=standing.$1|.*|at=\([^|]*\).*/\1/p" "$RLL" | head -1)")"; }
+poke "$RLR" standing rule ' '; expect_eq "RL-0 a ruling of no words is a usage error, and none is listed" "2|0|" "$RC|$(rl_list)"
+poke "$RLR" standing rule "$RL_W"; RL_A="$RC|$(outg -c 'Ask them')"; poke "$RLR" standing rule 'tag it too'
+expect_eq "RL-1 AC-12.1 each is recorded with no question and listed in its words, with who gave it and when" \
+  "0|0|0|$(rl_line 1 "$RL_W")|$(rl_line 2 'tag it too')" "$RL_A|$(rl_list)"
+poke "$RLR" standing lift 2; expect_eq "RL-2 the lift's question shows the words" "1" "$(outg -c 'lift standing.2.*tag it too')"
+poke "$RLR" approve standing.2; RL_A="$(rl_list)"; poke "$RLR" standing rule 'a third'
+expect_eq "RL-3 a lifted ruling is not listed, and no number is used twice" "0|$(rl_line 1 "$RL_W")|0|$(rl_line 1 "$RL_W")|$(rl_line 3 'a third')" "$RL_A|$(rl_list)"
+
+section "§INSTRUCT-SIGNED: the orchestrator signs an instruction the person did not give, and it makes no task one they ordered (REQ-12 AC-12.6)"
+# fails-when: an instruction, its lift or its file home is signed with the git user's name unasked, or the orchestrator's orders a task.
+ISR="$(make_repo signed)"; ISP="$(s34_plan "$ISR" 4)"; ISL="$(run_log "$ISP")"
+is_by() { /usr/bin/grep -F "|ev=instruct|act=$1|id=$2|" "$ISL" | sed 's/.*|by=\([^|]*\)|.*/\1/'; }
+poke "$ISR" instruct 'land T1'; poke "$ISR" instruct 'land T2' --starter person; poke "$ISR" instruct 'be brief'
+expect_eq "IS-1 AC-12.6 the orchestrator signs its own, the person theirs, the flag in no words" "orchestrator|$GIT_AUTHOR_NAME|1" \
+  "$(is_by given I1)|$(is_by given I2)|$(/usr/bin/grep -c '|id=I2|said=land T2|' "$ISL")"
+for a in 1 2; do poke "$ISR" instruct dispose "I$a" mechanism "T$a"; printf 'run/v1|ev=published|row=T%s|commit=c%s|kind=queue|at=2026-12-01T00:00:00Z\n' "$a" "$a" >> "$ISL"; done
+expect_eq "IS-2 AC-12.6 only the person's instruction makes its task one they ordered" "c2 T2" \
+  "$(bash -c '. "$1/reader.sh"; reader_q_ordered "$2"' _ "$SP_SCR/lib" "$ISP" | tr '\t' ' ')"
+poke "$ISR" instruct dispose I3 file; poke "$ISR" instruct lift I3
+expect_eq "IS-3 a file home and a lift are signed the same way" "orchestrator|orchestrator" "$(is_by disposed I3)|$(is_by lifted I3)"
 
 section "§STANDING-CONTROL: a control byte in a typed word is recorded as a space, so no typed byte splits the kept state"
 # fails-when: log_append passes a control byte through (SA-RS2), or folds it in said= alone (SA-RS2: the waiver's, the
@@ -204,7 +230,7 @@ expect_contains "CY-1b …its basis says the chain is unknown, naming the rows" 
 forget_digest "$CY"; poke "$CY" tick; CY_TICK="$OUT"
 expect_eq "CY-3 (AC-27.1) the tick says the chain is unknown, naming the cycle, and its status line forecasts no close time" \
   "1|1" "$(printf '%s\n' "$CY_TICK" | /usr/bin/grep -c 'CHAIN unknown — a cycle among T1,T2')|$(printf '%s\n' "$CY_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close unknown: a cycle among T1,T2$')"
-poke "$CY" decisions put D4 'the pair' T1 --options 2; CY_WAIT="$(outg '^wait: ')"
+poke "$CY" decisions put D4 'the pair' T1 "${PUT_PARTS[@]}"; CY_WAIT="$(outg '^wait: ')"
 expect_eq "CY-4 (AC-27.1) the decision wait line says the close is unknown, naming the cycle, and never that it holds or moves" \
   "1|0" "$(printf '%s\n' "$CY_WAIT" | /usr/bin/grep -c '^wait: The predicted close is unknown: a cycle among T1,T2\.')|$(printf '%s\n' "$CY_WAIT" | /usr/bin/grep -c 'close holds\|close moves')"
 expect_eq "CY-4b (AC-27.2) none of the three says no task is open (CY-1 to CY-4 read each non-empty)" "0" \
@@ -355,44 +381,96 @@ expect_eq "PG-3b with a cap refusal planted in a copy of task-add, the same sear
 bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
 expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
 
-section "§PAGES-PRESENT: the step pages tell the agent to say what is approved, what could change the person's mind and where the full text is, and no page or template tells it to show a card whole or unaltered (REQ-29 AC-29.1)"
-# fails-when: an early step's page or template keeps its drawn card or the command that drew it, or loses its put
-# command or one of the three things to say; a page or template keeps words that order a card shown whole or unaltered.
-PP_ROOT="${BIONIC_HOOKS_DIR}/.."
-PP_TMPL="agents-src/templates/skills/canonical-sdlc"
-pp_says() {  # <page> <put name> -> one digit a need: the put, the three things, the question; none of a drawing
-  local t w; t="$(tr '\n' ' ' < "$1" 2>/dev/null)"
-  for w in "session-poker.sh put $2" 'what is being approved' 'what could change their mind' 'where the full text is' \
-    'end on the question'; do case "$t" in *"$w"*) printf 1 ;; *) printf 0 ;; esac; done
-  for w in 'card.sh' 'Do you approve'; do case "$t" in *"$w"*) printf 1 ;; *) printf 0 ;; esac; done
+section "§PAGES-FRAME: the decision page shows one frame, the one the put prints, and holds each rule of asking"
+# fails-when: a second form's heading is put back (PF-1); the page's frame and the printer's differ (PF-2); one of its rules is cut (PF-3).
+PF_PG="$PG_ROOT/skills/decision/SKILL.md"
+expect_eq "PF-1 AC-15.1 the page's headings are the rule, the frame, when it applies and the put, and no other form" \
+  "Whose call it is,The frame,When it applies,The put" "$(awk '/^```/ { f = !f; next } !f' "$PF_PG" | sed -n 's/^##* //p' | sed 1d | paste -sd, -)"
+# The page's example, put by its own parts, must print as the page shows it.
+PF_SHOWN="$(awk '/^```/ { f = 0 } f || /^### D/ { f = 1; print }' "$PF_PG")"
+PF_ARGS=(); PF_T=""; PF_O=(); PF_A=()
+# The table's head gives each option and its mark, each row below it a measure and one answer per option.
+while IFS= read -r l; do
+  case "$l" in
+    ''|'|---'*|'Reply '*) ;;
+    '### '*) PF_T="${l#*· }" ;;
+    'Costly to undo: '*) PF_ARGS+=(--costly "${l#*: }") ;;
+    '| | '*) IFS='|' read -r -a c <<< "${l#'| |'}"; for o in "${c[@]}"; do o="${o# }"; o="${o% }"; PF_O+=("${o#*. }"); PF_A+=(""); done ;;
+    '| '*) IFS='|' read -r -a c <<< "${l#|}"; m="${c[0]# }"; PF_ARGS+=(--measure "${m% }")
+      for ((i = 1; i < ${#c[@]}; i++)); do o="${c[i]# }"; PF_A[i - 1]="${PF_A[i - 1]}${o% }|"; done ;;
+    'The answer changes if '*) l="${l#The answer changes if }"; PF_ARGS+=(--fact "${l%.}") ;;
+    '**Recommended: option '*) l="${l#\*\*Recommended: option }"; PF_ARGS+=(--recommends "${l%%.*}" --why "${l#*\*\* }") ;;
+    *) PF_ARGS+=(--principle "$l") ;;
+  esac
+done <<< "$PF_SHOWN"
+for ((i = 0; i < ${#PF_O[@]}; i++)); do
+  o="${PF_O[i]}"; case "$o" in *' (a patch)') PF_ARGS+=(--patch "${o% (a patch)}") ;; *) PF_ARGS+=(--option "$o") ;; esac
+  IFS='|' read -r -a c <<< "${PF_A[i]}"; for o in "${c[@]}"; do PF_ARGS+=(--answer "$o"); done
+done
+PFR="$(make_repo page-frame)"; s34_plan "$PFR" 4 >/dev/null
+poke "$PFR" decisions put D7 "$PF_T" --holds none ${PF_ARGS[@]+"${PF_ARGS[@]}"}
+expect_eq "PF-2 AC-15.1 the frame the page shows is the frame the put prints for its parts, line for line" "0|$PF_SHOWN" "$RC|$(printf '%s\n' "$OUT" | sed -n '/^### D/,$p')"
+PF=""
+while IFS='~' read -r a b c; do PF="$PF$(/usr/bin/grep -F "$a" "$PF_PG" | /usr/bin/grep -F "$b" | /usr/bin/grep -cF "$c") "; done <<'PF_RULES'
+does not fit~two decisions~split it
+One question per message~every open decision~only when the person asks
+A review the decision holds waits for it~no repeat review~while the decision is open
+/bionic:decision --open`~session-poker.sh decisions open`~every open decision
+/bionic:decision --all`~session-poker.sh decisions`~every decision of the run
+Show either print whole~`--open` as formatted text~`--all` in one fenced block
+It and a list of frames~shown as formatted text~never in a fenced block
+The only mark is bold~on the path through the decision~each thing is said once
+about the cause~never a symptom~**The decision**
+PF_RULES
+expect_eq "PF-3 AC-15.3 AC-16.4 AC-13.3 AC-16.5 the page says each rule once" "1 1 1 1 1 1 1 1 1 " "$PF"
+
+section "§PAGES-FACTS: at an approval the step pages have every fact shown, then what could change the person's mind, then the question, and no page lets a summary or a card stand in for them"
+# fails-when: the shared block leaves a page, or its parts change order; a page tells the person anything beside the block.
+pp_part() { awk -v a="poker.sh put $2" -v b="poker.sh approve $2" 'index($0, a) { f = 1 } f { print } f && index($0, b) { exit }' "$PG_ROOT/skills/canonical-sdlc/steps/$1.md"; }  # <step> <put name>
+PP_IN='/^<!-- APPROVAL-FACTS-BEGIN/,/^<!-- APPROVAL-FACTS-END/'
+pp_order() {  # <text> <words>... -> yes when each stands in the text after the one before it
+  local t="$1" w; shift
+  for w in "$@"; do case "$t" in *"$w"*) t="${t#*"$w"}" ;; *) printf 'no: %s' "$w"; return ;; esac; done; printf yes
 }
-pp_card_orders() {  # <file>... -> each line that runs a drawn card, or orders a card shown whole or unaltered
-  /usr/bin/grep -nE 'card\.sh"? (opening|step[0-3]|sitrep)' "$@" 2>/dev/null
-  /usr/bin/grep -niE 'card' "$@" 2>/dev/null | /usr/bin/grep -iE 'unaltered|exactly as printed|renders it whole'
-  return 0
-}
+pp_told() { sed "${PP_IN}d" | /usr/bin/grep -oiE '(tell|show|give|remind) the (person|user)|being approved|one line each|full text is|summar|briefly|card' | paste -sd, -; }
 for pp in 0:step0 1:step1 2:step2 3:plan; do
-  for pg in "skills/canonical-sdlc/steps/${pp%%:*}.md" "$PP_TMPL/steps/${pp%%:*}.md.tmpl"; do
-    expect_eq "PP-1 $pg puts its step with ${pp#*:}, says what is approved, what could change the person's mind and where the full text is, ends on the question, and draws no card" \
-      "1111100" "$(pp_says "$PP_ROOT/$pg" "${pp#*:}")"
-  done
+  PP_T="$(pp_part "${pp%:*}" "${pp#*:}")"
+  expect_eq "PP-1 AC-18.1 AC-18.3 steps/${pp%:*}.md: every fact in groups with its value, what could change their mind, the question; nothing beside it tells the person a shorter account" "yes|" \
+    "$(pp_order "$(sed -n "${PP_IN}p" <<< "$PP_T")" 'every fact the command prints' 'headed groups' 'each with its value' 'leave none out' 'change their mind' 'the question')|$(pp_told <<< "$PP_T")"
 done
-PP_ALL="$(cd "$PP_ROOT" && find skills agents-src/templates agents-src/blocks payload/context -name '*.md*' -type f 2>/dev/null | LC_ALL=C sort)"
-cp "$PP_ROOT/$PP_TMPL/SKILL.md.tmpl" "$TMPROOT/pp-planted.tmpl"
-printf '%s\n' 'Show the card exactly as printed, inside one fenced code block.' >> "$TMPROOT/pp-planted.tmpl"
-expect_eq "PP-2a precondition: the search finds one more line in a copy of the skill's template with an order to show a card unaltered planted in it" "1" \
-  "$(( $(pp_card_orders "$TMPROOT/pp-planted.tmpl" | /usr/bin/grep -c .) - $(pp_card_orders "$PP_ROOT/$PP_TMPL/SKILL.md.tmpl" | /usr/bin/grep -c .) ))"
-expect_ne "PP-2b precondition: the search reads the pages and templates, the step pages among them" "0" \
-  "$(printf '%s\n' "$PP_ALL" | /usr/bin/grep -c 'steps/0.md')"
-# shellcheck disable=SC2086  # the list splits into its paths, none holding a blank
-expect_eq "PP-2 no page or template runs a drawn card or orders one shown whole or unaltered" "" \
-  "$(cd "$PP_ROOT" && pp_card_orders $PP_ALL)"
-pp_has() { case "$1" in *"$2"*) printf yes ;; *) printf no ;; esac; }  # <text> <words> -> yes when the text holds them
-for pg in skills/canonical-sdlc/SKILL.md "$PP_TMPL/SKILL.md.tmpl"; do
-  PP_OPEN="$(awk '/^## Load-time announcement/ { f = 1; next } f && NF { print; exit }' "$PP_ROOT/$pg" 2>/dev/null)"
-  expect_eq "PP-3 $pg opens on the line the version command prints and the triple in one sentence, and runs no card" "yes|yes|no" \
-    "$(pp_has "$PP_OPEN" 'scripts/version.sh')|$(pp_has "$PP_OPEN" 'triple in one sentence')|$(pp_has "$PP_OPEN" 'card')"
+expect_eq "PP-4 precondition: a bracketed summary planted in a page is named" "Tell the person,one line each" "$(pp_told <<< "$PP_T Tell the person (the tasks, one line each)")"
+
+section "§DOCUMENT-SENT: the approval of the requirements, the design and the plan ends by sending the document itself, which each step's facts name last"
+# fails-when: the page gives a path where the file could be sent; a step's facts name the document before another fact.
+expect_eq "DS-1 AC-18.9 the block each page holds ends by sending the file, its path only where there is no tool for it" "yes" \
+  "$(pp_order "$(sed -n "${PP_IN}p" <<< "$PP_T")" 'the question' 'requirements, the design or the plan ends by sending the document the facts name last' 'the file itself' "session's tool for handing over a file" 'full path only where there is none')"
+DS_S="${AGR%.requirements.md}.spec.md"; plan_fixture_spec "$DS_S"; printf '\n## Goal\n\nA goal.\n' >> "$AGP"
+for pp in "0:$AGP" "1:$AGR" "2:$DS_S" "3:$AGP"; do
+  DS_F="$(cd "$RAG" && bash "$SP_SCR/reader.sh" "$AGP" facts "step${pp%%:*}" 2>&1)"
+  expect_eq "DS-2 AC-18.9 step ${pp%%:*}: the facts name the document once, last, in full" "1|1|document: ${pp#*:}" \
+    "$(/usr/bin/grep -c '^goal: ' <<< "$DS_F")|$(/usr/bin/grep -c '^document: ' <<< "$DS_F")|$(tail -1 <<< "$DS_F")"
 done
+
+section "§NO-REPEAT: no page or print has the person told again what they were told, and an open question is named again by its key alone"
+# fails-when: the version line or the release's print is ordered shown by a page; the tick orders a request it sends put to
+# the person; a question open before is printed whole, save in the list the person answers from.
+NR="$(awk '/^## Load-time announcement/ { f = 1; next } f && NF { print; exit }' "$PG_ROOT/skills/canonical-sdlc/SKILL.md")"
+expect_eq "NR-1 AC-20.2 the skill page opens on the triple, and does not say the version line the start shows" "yes|0" "$(pp_order "$NR" 'the triple in one sentence')|$(grep -c version <<< "$NR")"
+nr_orders() { ( cd "$1" && grep -rlE '(release.approval|on the approval|[Cc]ard).*(whole|unaltered|as printed|fenced)' --include='*.md*' skills agents-src/templates agents-src/blocks payload/context 2>/dev/null | paste -sd, - ); }  # <root>
+mkdir -p "$TMPROOT/nr/skills"; echo '`release-approval`: show the whole print' > "$TMPROOT/nr/skills/p.md"
+expect_eq "NR-2 AC-20.2 no page orders the release's print, or a card, shown whole: the print's first line does; the search names a planted one" "|skills/p.md" "$(nr_orders "$PG_ROOT")|$(nr_orders "$TMPROOT/nr")"
+RNR="$(make_repo no-repeat)"; PNR="$(s34_plan "$RNR" 4)"; new_roster "$RNR"
+printf 'gate/v1|at=2026-10-11T00:00:00Z|session=%s|asker=lead|category=credentials|head=cat k\n' "$SID" > "$RNR/.bionic/tmp/gate-$SID.state"
+poke "$RNR" tick
+expect_eq "NR-3 AC-20.2 the tick names a denied request, and orders no one to put it to the human" "1|0" "$(outg -c 'GATE lead — credentials: ')|$(outg -c 'to the human')"
+nr_ow() { OWED_ROOT="$RNR" OWED_PLAN="$PNR" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; eval "$2"' _ "$SP_SCR/lib" "$1"; }
+nr_ask() { nr_ow "for k in $1; do owed_open --answers '$2' \$k t 'So?' >/dev/null; done; for k in $1; do owed_said \$k; done"; }
+NR_ONE='Asked the person (approve:one): So? Reply "a". Asked the person (decide:D7): So? Reply "D7: a".'
+expect_eq "NR-4 AC-20.2 the questions one command opens are each whole; raised by the next, each is its key" \
+  "$NR_ONE|Still open (approve:one): session-poker.sh decisions open shows it whole. Still open (decide:D7): session-poker.sh decisions open shows it whole." \
+  "$(nr_ask 'approve:one approve:D7' a | paste -sd' ' -)|$(nr_ask 'approve:one approve:D7' a | paste -sd' ' -)"
+poke "$RNR" decisions open
+expect_eq "NR-5 the list the person answers from shows each whole, asked before or not" "$NR_ONE" "$(outg -E '^(Asked|Still)' | grep -v gate: | sort | paste -sd' ' -)"
 
 section "§QUEUE-STATUS: the status line, the tick's and --line's alike, names the landing in progress, the landings queued in record order and the last landed, in the words the sheet gives each row"
 # fails-when: the status line skips the queue, so a queued row is missing from it (QS-1); it words a row another way
@@ -483,13 +561,13 @@ dg_diag --missed 'each fix read one writer'
 expect_eq "DG-4 AC-5.3 the second opinion objects: refused (exit 1), asked once, its objection recorded and no diagnosis" "1|1|1|1" \
   "$RC|$(op_count)|$(dg_log | /usr/bin/grep -c '|ev=opinion|.*|answer=object|reason=merge the writers first|' || :)|$(dg_calls)"
 op_reply '{\"ok\": true}'
-dg_diag --missed 'each fix read one writer'
+dg_diag --missed 'each fix read one writer, never their path'   # an objection stands against the words it was made on
 DG_ID="$(printf '%s\n' "$OUT" | sed -n 's/^poker: diagnose — \(r[^ ]*\) .*/\1/p')"
 DG_L="$(dg_log | /usr/bin/grep "|ev=ruling|id=$DG_ID|" || :)"
 DG_O="$(dg_log | /usr/bin/grep '|ev=opinion|.*|answer=pass|' | sed -n 's/^run\/v1|ev=opinion|id=\(o[^|]*\)|.*/\1/p' | tail -1)"
 expect_eq "DG-5 AC-5.3 the opinion passing: the diagnosis is recorded (exit 0), the opinion asked once" "0|1|2" "$RC|$(op_count)|$(dg_calls)"
 expect_regex "DG-5b …one call of no writer, holding its question, cause, where it belongs, what was missed, its minutes, the opinion's id and answer" \
-  "\|row=\|writer=-\|question=adversarial\|recorded=[0-9]+\|cause=each writer drops its own error\|belongs=lib/f.sh\|missed=each fix read one writer\|adds=20\|opinion=$DG_O\|answer=pass\|by=diagnosis\|text=the writers share one error path\|" "$DG_L"
+  "\|row=\|writer=-\|question=adversarial\|recorded=[0-9]+\|cause=each writer drops its own error\|belongs=lib/f.sh\|missed=each fix read one writer, never their path\|adds=20\|opinion=$DG_O\|answer=pass\|by=diagnosis\|text=the writers share one error path\|" "$DG_L"
 dg_add T32 lib/f1.sh "$DG_R2#1"
 expect_eq "DG-6 AC-5.4 the fix of the confirming read's finding is born now (exit 0)" "0|1" "$RC|$(dg_born T32 | /usr/bin/grep -c .)"
 expect_contains "DG-6b …its born event names the newest diagnosis since that read, never the older one" "|diag=$DG_ID|" "$(dg_born T32)"
@@ -555,8 +633,9 @@ ls_next() {  # <n> [<findings> [<rating>]] -> the n-th reading, of a new landing
   LS_H="$(git -C "$LS_WT" rev-parse HEAD)"; ls_read "$1" "$h" "$LS_H" "${2:-1}" "${3:-S2}"
 }
 ls_add() { ta_add "$RLS" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "$2" --born "$3"; }
+LS_K=0   # numbers each diagnosis's words, since the same words are asked about once
 ls_diag() { poke "$RLS" diagnose "$@" adversarial 'the writers share one error path' --cause 'each writer drops its own error' \
-  --belongs 'lib/f.sh' --missed 'each fix read one writer' --adds 20; }
+  --belongs 'lib/f.sh' --missed "each fix read one writer, pass $((LS_K += 1))" --adds 20; }
 ls_diags() { ls_log | /usr/bin/grep -c "|ev=ruling|.*|question=${1:-adversarial}|.*|by=diagnosis|" || :; }
 ls_born() { ls_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
 ls_opens() { ls_log | /usr/bin/grep -c "|ev=ask|key=${1:-budget:passes}|.*|answers=passes <n>" || :; }
@@ -583,7 +662,7 @@ expect_eq "LS-1b two more failed readings each take their diagnosis, three in al
 expect_eq "LS-2 AC-5.5 a fourth diagnosis within the pass, the cap of 3 spent, is refused (exit 1): no opinion asked, three diagnoses" "1|0|3" \
   "$RC|$(op_count)|$(ls_diags)"
 expect_contains "LS-2b …naming the cap" "3 diagnoses, the cap of 3" "$OUT"
-ls_read 5 "$S59W_B" "$S59W_C"
+ls_read 5 "$S59W_B" "$S59W_C"; LS_SAID="$OUT"
 LS_OPEN="$(ls_log | /usr/bin/grep '|ev=ask|key=budget:passes|.*|answers=passes <n>' || :)"
 expect_eq "LS-3 AC-15.2 the failed reading past the cap registers (exit 0) and opens one round of the review's passes ask, its one answer passes <n>, the question's own waiver ask holding waive" \
   "0|1|passes <n>|waive" "$RC|$(ls_opens)|$(ls_ans)|$(ls_ans waive:adversarial)"
@@ -594,7 +673,8 @@ expect_contains "LS-3e …its open round's text names the reading it was put for
 : > "$OP_DIR/count"; ls_diag
 expect_eq "LS-4 AC-5.6 before the reply a diagnosis is refused (exit 1): no opinion asked, three diagnoses, the ask unchanged" "1|0|3|1" \
   "$RC|$(op_count)|$(ls_diags)|$(ls_opens)"
-expect_contains "LS-4b …saying how the person answers" 'Reply "passes <n>".' "$OUT"
+expect_eq "LS-4b …the ask printed whole by the reading that opened it, and by its key in the refusal" "1|0|1" \
+  "$(/usr/bin/grep -c 'Asked the person (budget:passes): .* Reply "passes <n>"\.' <<< "$LS_SAID")|$(outg -c 'Reply "passes')|$(outg -c 'Still open (budget:passes)')"
 ls_add T33 lib/f1.sh "$(ls_rec 5)#1"
 expect_eq "LS-5 AC-5.6 a fix of the failed reading's finding is refused (exit 1): nothing born, one unborn event" "1|0|1" \
   "$RC|$(ls_born T33)|$(ls_log | /usr/bin/grep -c '|ev=unborn|row=T33|' || :)"

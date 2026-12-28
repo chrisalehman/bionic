@@ -115,7 +115,7 @@ printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: 
 tl_rw() { cat "$(run_log "$TL_P")" 2>/dev/null | /usr/bin/grep -c "|ev=proof|kind=review|.*|evidence=$TL_RD/rw.md|"; }
 poke "$TL" proof-add review "$TL_RD/rw.md" --question evidence --reader w-tl
 expect_eq "TL-WK2 with the walk T23 unproved, proof-add review is refused (exit 1) and no review proof is written" "1|0" "$RC|$(tl_rw)"
-expect_contains "TL-WK2b …naming the walk row and the registration it owes" "T23" "$OUT"
+expect_contains "TL-WK2b …naming the walk row and the registration it owes" "no proof stands for T23, its walk" "$OUT"
 expect_contains "TL-WK2c …and the verb that registers the walk" "proof-add walk $TL_RD/walk.md" "$OUT"
 tl_plant "$(bash -c '. "$1" && proof_line walk "$2" 2026-10-22T12:00:00Z "$3"' _ "$S46_LIB" "$TL_H" "$TL_RD/walk.md")"
 poke "$TL" proof-add review "$TL_RD/rw.md" --question evidence --reader w-tl
@@ -412,13 +412,16 @@ expect_contains "WR-1b AC-33.8 regression-run says the same of a timed run" "a w
 unset BIONIC_NOW_EPOCH; rm -f "$ST_CTL/hold"; st_until 30 eval '! st_following'
 expect_eq "WR-2-pre the run's result is written" "1" "$(/usr/bin/grep -c "|ev=follow|head=$ST_H1|result=green|" "$(st_rec)")"
 awk 'NR == 2 { print "regression: 2" } { print } /^\| T5 \| 5 \| verify/ { print "| T9 | 4 | build | the work past the batch | — | 30 | REQ-1 | lib/z.sh | — |" }' "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
+plan_fixture_reuse "$PST" T9
 seal_fixture "$PST" "$(st_rec)"
 s57_commit "$ST_WT" lib/a.sh N1 >/dev/null; st_tick
 expect_eq "WR-2 AC-33.6 one version past the result, the batch two: the task is offered" "T9" "$(st_fill)"
 ST_N2="$(s57_commit "$ST_WT" lib/a.sh N2)"; add_row "$RST" name=res-1 agent_id=ares1 subagent_type=researcher; rm -f "$ST_CTL/ran"; st_tick
+# Counted by the task's own whole names: a path may hold "T9" by chance, as the brief planted for another task does.
+mkdir -p "$ST_DIR/briefs"; : > "$ST_DIR/briefs/T90.md"
 st_start() {  # -> rc, refusal, what it made
   poke "$RST" start T9 --role bionic:implementor
-  echo "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \([^:]*\).*/\1/p') $( { git -C "$RST" worktree list; ls "$ST_DIR/briefs"; /usr/bin/grep '|ev=born|' "$(st_rec)"; } 2>/dev/null | /usr/bin/grep -c T9)"
+  echo "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \([^:]*\).*/\1/p') $( { git -C "$RST" worktree list --porcelain | /usr/bin/grep '^worktree .*/99-01-T9$'; ls "$ST_DIR/briefs/T9.md"; /usr/bin/grep '|ev=born|row=T9|' "$(st_rec)"; } 2>/dev/null | /usr/bin/grep -c .)"
 }
 expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the agent open, and starts none; start refuses" \
   "a whole run is due: 2 merges stand unproven; it starts once these agents have ended: res-1; no new task starts until it has a result||no|1 a whole run is due 0" \
@@ -462,6 +465,26 @@ for m in "--for T11" "--unplanned why" "--repeat --why w" "--starter person" "--
 done
 kill "$ST_FW_HOLD" 2>/dev/null; wait "$ST_FW_HOLD" 2>/dev/null
 POKE_BOUND="$ST_BOUND_WAS"
+
+section "§QUEUED-RUNNING: the follower's line says queued, then running (AC-28.3)"
+# fails-when: one sentence serves both, or another's admitted run reads as the follower's.
+qr() { unset BIONIC_GATE_ADMIT; exec bash -c '. "$1/payload/scripts/lib/$2.sh" && eval "$3"' _ "$BIONIC_SCRIPTS_DIR" "$@" 2>/dev/null; }  # piped or &
+qs() { qr follow "follow_said '$PST' '$RST'" | sed 's/.* · //; s/ at .*//'; }
+QQ='a whole run waits in the queue: the follower is queued' QG='a whole run has the machine: the follower runs'
+s57_commit "$ST_WT" lib/a.sh Q >/dev/null; rm -f "$ST_CTL/ran"; : > "$ST_CTL/hold"; QW="$(st_wholes)"
+qr gate "gate_ask whole x > '$ST_CTL/x' && exec sleep 900" & QO=$!; st_until 30 test -s "$ST_CTL/x"
+BIONIC_GATE_POLL=0.2 qr follow "follow_run '$PST'" >/dev/null & QF=$!
+expect_true "QR-0 it waits behind another's run" st_until 30 eval '[ "$(st_wholes)" = $((QW + 2)) ]'
+touch "$SP_GATE_DIR/requests/$(cat "$ST_CTL/x")"  # as new as the follower's lock
+expect_eq "QR-1 held in the queue" "no|$QQ" "$(rr_ran)|$(qs)"
+kill "$QO"; st_until 30 test -e "$ST_CTL/ran"
+expect_eq "QR-2 let in" "yes|$QG" "$(rr_ran)|$(qs)"
+rm -f "$ST_CTL/hold"; wait "$QF"
+qr line "_line_me && _line_take '$ST_DIR/follow.lock' follow && exec sleep 900" & QH=$!; st_until 20 st_following
+expect_eq "QR-3 no version named: queued" "$QQ" "$(qs)"
+echo Q > "$ST_DIR/follow.lock/head"; echo timed > "$ST_DIR/follow.lock/kind"
+expect_eq "QR-4 a timed run asks no queue" "$QG" "$(qs)"
+kill "$QH"; rm -rf "$ST_DIR/follow.lock"
 
 section "§WALK: a walk's record discharges each criterion it confirms by one proof naming it, the plan unwritten"
 WK_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
@@ -574,7 +597,7 @@ expect_eq "WS-2 one proof names the criterion whole, and none names a word of it
 expect_eq "WS-3 the ev=walk line counts four criteria discharged, not their words" "1" \
   "$(wk_ev walk | /usr/bin/grep -c '|record=record/wave-01-fixture/walk-spaces.md|discharged=4|at=')"
 expect_contains "WS-4 the verb's line names each criterion whole" \
-  "the walk discharged AC-1.1; AC-1.2; AC-1.3; card prints whole (4); left as they stood: scorecard reads judge;" "$OUT"
+  "the walk discharged AC-1.1; AC-1.2; AC-1.3; card prints whole (4); refuted: scorecard reads judge; left as they stood: none;" "$OUT"
 bash -c '. "$1" && proof_event "$2" ac=card evidence=record/wave-01-fixture/walk-spaces.md' _ "$S46_LIB" "$PWK"
 wk_rec walk-spaces2 'verdict: CONFIRMED — every card read the judge' "head: $WK_A" \
   '| AC-1.1 | CONFIRMED | again |' '| AC-1.2 | CONFIRMED | again |' '| AC-1.3 | CONFIRMED | again |' \
@@ -584,6 +607,44 @@ expect_eq "WS-6b a standing proof naming card, which the plan names no criterion
   "0|discharged proof record/wave-01-fixture/walk-spaces2.md|discharged proof record/wave-01-fixture/walk-spaces2.md|discharged proof record/wave-01-fixture/walk-spaces2.md" \
   "$RC|$(wk_cell AC-1.1 'card prints whole' 'scorecard reads judge')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+
+section "§WALK-REFUTED: a walk registered again with a criterion marked REFUTED takes that criterion's discharge back"
+# fails-when: a refuted row stays among those left as they stood, so its criterion stays discharged by the walk's first proof
+# (WR-1, WR-2); an UNVERIFIABLE row takes a discharge back too; or a row the record confirms again stays refuted (WR-3).
+wr_walk() {  # <second row's verdict> <third's> -> walk-turn.md registered with them, its exit and the three cells
+  wk_rec walk-turn 'verdict: CONFIRMED — read again' "head: $WK_A" '| AC-1.1 | CONFIRMED | whole |' "| AC-1.2 | $1 | read |" \
+    "| AC-1.3 | $2 | read |" '| card prints whole | CONFIRMED | whole |' '| scorecard reads judge | CONFIRMED | whole |'
+  wk_add walk-turn; WR_GOT="$RC|$(wk_cell AC-1.1 AC-1.2 AC-1.3)"
+}
+WR_BY="discharged proof record/wave-01-fixture/walk-turn.md"
+wr_walk CONFIRMED CONFIRMED
+expect_eq "WR-0 precondition: every row confirmed, the record registers (exit 0) and discharges each criterion" "0|$WR_BY|$WR_BY|$WR_BY" "$WR_GOT"
+wr_walk REFUTED UNVERIFIABLE
+expect_eq "WR-1 AC-6.2 the record again, one row REFUTED and one UNVERIFIABLE: the refuted criterion reads not discharged, the others as they were" \
+  "0|$WR_BY|pending  |$WR_BY" "$WR_GOT"
+expect_contains "WR-2 …and the verb's line names it apart from the one left as it stood" "; refuted: AC-1.2; left as they stood: AC-1.3;" "$OUT"
+wr_walk CONFIRMED CONFIRMED
+expect_eq "WR-3 …and confirmed again by the record, it is discharged again" "0|$WR_BY|$WR_BY|$WR_BY" "$WR_GOT"
+
+section "§TWO-TABLES: a record with two verdict tables is read by the newest (AC-2.2)"
+# fails-when: the parser stops at the first table, so a record read again keeps its first verdicts and its first head.
+tt_rows() { printf '| %s | %s | read |\n' AC-1.1 "$1" AC-1.2 "$2" AC-1.3 "$3" 'card prints whole' CONFIRMED 'scorecard reads judge' CONFIRMED; }
+wk_rec walk-two 'verdict: REFUTED — AC-1.2' "head: $WK_A" "$(tt_rows CONFIRMED REFUTED CONFIRMED)"
+printf '\n# read again\n\nhead: %s\n\n| AC | verdict | why |\n|---|---|---|\n%s\n\nverdict: CONFIRMED — all\n' "$WK_C" "$(tt_rows CONFIRMED confirmed CONFIRMED)" >> "$WK_DIR/walk-two.md"
+wk_add walk-two
+expect_eq "TT-1 AC-2.2 a walk's record read twice registers (exit 0) at its second head, the criterion its first table refutes discharged by it" \
+  "0|1|discharged proof record/wave-01-fixture/walk-two.md" \
+  "$RC|$(s46_proved "$PWK" | /usr/bin/grep -c "^proved: kind=walk head=$WK_C .* evidence=record/wave-01-fixture/walk-two.md$")|$(wk_cell AC-1.2)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+{ printf 'reviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: piece\n\n| AC | verdict | why |\n|---|---|---|\n%s\n' "${WK_B:0:10}" "${WK_C:0:10}" "$(tt_rows REFUTED CONFIRMED CONFIRMED)"
+  printf '\n| AC | verdict | why |\n|---|---|---|\n%s\n\nwhat the reader found\n' "$(tt_rows CONFIRMED UNVERIFIABLE CONFIRMED)"; } > "$WK_DIR/ev-two.md"
+printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-two agent_id=a-w-two subagent_type=bionic:auditor files=.bionic/docs/record/wave-01-fixture/ev-two.md)" >> "$(roster_of "$RWK")"
+poke "$RWK" proof-add review record/wave-01-fixture/ev-two.md --question evidence --reader w-two
+expect_eq "TT-2 AC-2.2 …and a review's registers its second table's verdicts, none of the first" "0|AC-1.1=CONFIRMED AC-1.2=UNVERIFIABLE AC-1.3=CONFIRMED" \
+  "$RC|$(wk_ev proof | sed -n 's/.*|kind=verdict|ac=\(AC-[^|]*\)|verdict=\([^|]*\)|.*ev-two.md.*/\1=\2/p' | paste -sd' ' -)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+wk_rec walk-twice 'verdict: CONFIRMED — all' - "$(tt_rows CONFIRMED CONFIRMED CONFIRMED)"; echo 'verdict: REFUTED — or not' >> "$WK_DIR/walk-twice.md"
+wk_add walk-twice; expect_eq "TT-3 one table with two verdict: lines is refused still" "1|1" "$RC|$(/usr/bin/grep -c 'gives 2 verdict: lines' <<< "$OUT")"
 
 POKE_BOUND="$WK_BOUND_WAS"
 
@@ -683,7 +744,7 @@ POKE_BOUND="$JG_WAS"
 section "§CAUSE-GROWTH: the forecast refuses no row; a task-add after the approval states a cause, and start holds to one only a row the approved text lacks (AC-20.2, AC-20.3)"
 # fails-when: task-add compares the rows with fix-forecast: (CG-1); a plain task-add after the approval with no cause:
 # is born (CG-2); start holds a row the approved text has to a cause (CG-3), or births a row that text lacks with none (CG-4);
-# an own row's birth prints no line for the person with its task, cause and minutes (CG-1b).
+# an own row's birth prints its line for the person, or the sheet leaves out its title, cause or minutes (CG-1b).
 CG_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
 RCG="$(make_repo cause-growth)"
 ( cd "$RCG" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
@@ -694,15 +755,16 @@ awk '/^fix-forecast: / { print "fix-forecast: 0"; next } { print }' "$PCG" > "$P
 CG_LOG="$(run_log "$PCG")"; seal_fixture "$PCG" "$CG_LOG"; bind_marker "$RCG" "$PCG"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG"
 cg_born() { /usr/bin/grep -c "|ev=born|row=$1|" "$CG_LOG"; }
-cg_cause() { printf '\n## %s — %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$1" "$2" >> "$PCG"; }
+cg_cause() { printf '\n## %s — %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$1" "$2" | plan_fixture_add "$PCG"; }
 expect_eq "CG-0 precondition: the plan forecasts no fix row, and the approved text is kept" "fix-forecast: 0|1" \
   "$(/usr/bin/grep '^fix-forecast:' "$PCG")|$(bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null && echo 1' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG")"
 ta_put "$PCG" '| T9 | 4 | build | Fix it. The defect is gone. · born: own | — | 30 | REQ-1 | lib/a.sh | — |'; cg_cause T9 'Fix it'
 poke "$RCG" task-add T9 --born own
 expect_eq "CG-1 AC-20.3 a row past the forecast of 0, with its cause: task-add --born own exits 0 and the row is born" \
   "0|1" "$RC|$(cg_born T9)"
-expect_eq "CG-1b AC-7.1 …and it prints one line for the person naming the task, its cause and the minutes it adds" "1" \
-  "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: task-add — for the person: own task T9, Fix it · cause: the defect · adds 30 minutes$')"
+CG_OUT="$OUT"; poke "$RCG" sitrep
+expect_eq "CG-1b AC-7.1 …the verb prints no line for the person, and the sheet names the task, its cause and the minutes it adds" "0|1" \
+  "$(printf '%s\n' "$CG_OUT" | /usr/bin/grep -c 'for the person')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^own: id=T9 title=Fix it cause=the defect adds=30$')"
 ta_put "$PCG" '| T7 | 4 | build | Add the row. It is added after the approval. | — | 30 | REQ-1 | lib/c.sh | — |'
 poke "$RCG" task-add T7
 expect_eq "CG-2 AC-20.2 a plain task-add after the approval, its section stating no cause, is refused naming cause: and nothing is born" \

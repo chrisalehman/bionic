@@ -352,25 +352,6 @@ expect_regex "4k2: …and the run's working records in one line, with their numb
 expect_eq "4k3: …a working record not said alone, and still in place" "0|yes" \
   "$(printf '%s\n' "$CK_OUT" | /usr/bin/grep -c 'briefs/T1\.md')|$(co_has "$CK/.bionic/docs/record/wave-01-fixture/briefs/T1.md")"
 
-section "4c — critic3 P-1 (T17): run asks the gate first; check and run agree"
-P18="$(co_fixture p18)"; advance_to "$P18" 8
-rm -f "$P18/.bionic/docs/record/generic-evidence.md"
-PLAN18_SHA="$(sha_of "$P18/$PLAN_REL")"
-run_close "$P18" check
-expect_eq "4r: check on the evidence-missing plan exits 0" "0" "$CO_RC"
-
-run_close "$P18" run
-expect_eq "4v: run on the same plan refuses rc 2" "2" "$CO_RC"
-expect_eq "4x: …before the first act: no merge: line was reported" "no" "$(contains "$CO_OUT" "merge: ")"
-expect_eq "4y: …wt/01-x is still there" "yes" "$(branch_exists "$P18" "wt/01-x")"
-expect_eq "4z: ….bionic/tmp/ still holds its three entries" "3" "$(tmp_entries "$P18")"
-expect_eq "4aa: …no continuation was written" "no" \
-  "$([ -f "$P18/$CONT_REL" ] && echo yes || echo no)"
-expect_eq "4ac: …the plan is byte-for-byte what it was" "$PLAN18_SHA" "$(sha_of "$P18/$PLAN_REL")"
-
-expect_eq "4af: …and run on a plan whose evidence stands exits 0" "0" "$DL_RC"
-expect_eq "4ah: …and the attestation after step 8's event, as before" "yes" "$(contains "$DL_OUT" "gate: ok")"
-
 section "4d — critic3 P-3 (T17): run refuses unless the plan reads current: 8"
 for _co_cur in 7 4; do
   P20="$(co_fixture "p20-$_co_cur")"
@@ -427,6 +408,37 @@ expect_eq "TAG-4: …naming the version it approves, and the command for this on
   "$(contains "$RL_OTHER_OUT" "the release approval names 1.2.2, so v1.2.3 is not made; the person approves the release of 1.2.3 by: session-poker.sh release 1.2.3")"
 expect_eq "TAG-5: the version approved: the close delivers, tags the release and lets the merge go" "0|$RL_PLAIN_SHA/no|closed|n=9|v1.2.3" "$RL_DONE"
 
+section "TAG-YES — the close pushes the release's tag only on the person's yes to that merge, else it prints the push and waits"
+# fails-when: the release's approval alone pushes the tag, or the wait does not name the command (TY-1, TY-1b); a yes for
+# another commit pushes it (TY-2); the screen off passes as a yes (TY-5); the yes for the merge the host took does not (TY-3); or the close still waits once
+# the printed command put the tag there (TY-4).
+# The host is a stand-in: gh answers the request as merged, its head from a file.
+ty_world() {  # <name> -> TY, its remote TY.git, the release approved, its request merged by the fixture's merge
+  TY="$(co_fixture "$1")"; advance_to "$TY" 8; TY_H="$(git -C "$TY" rev-parse wave/01-fixture)"; TY_M="$(git -C "$TY" rev-parse main)"
+  sed 's/^archive-root: /release: 1.2.3\n&/' "$TY/$PLAN_REL" > "$TY.p" && cat "$TY.p" > "$TY/$PLAN_REL"; seal_fixture "$TY/$PLAN_REL" "$TY/$LOG_REL"
+  git init -q --bare "$TY.git" && git -C "$TY.git" fetch -q "$TY" main:main wave/01-fixture:wave/01-fixture && git -C "$TY" remote add origin "$TY.git"
+  mkdir "$TY.bin"; echo "$TY_H" > "$TY.bin/head"
+  printf '#!/bin/sh\ncase "$*" in *headRefOid*) cat "%s/head" ;; "pr view "*) echo "MERGED %s ready" ;; *) exit 1 ;; esac\n' "$TY.bin" "$TY_M" > "$TY.bin/gh"; chmod +x "$TY.bin/gh"
+  co_approve_release "$TY" 1.2.3
+  bash -c '. "$1/loader.sh"; . "$1/line.sh"; line_published_event "$2" part=pr url=https://example.invalid/pull/1 branch=wave/01-fixture commit="$3" base=main by=publish' _ "$REPO_ROOT/payload/scripts/lib" "$TY/$PLAN_REL" "$TY_H" >/dev/null
+}
+ty_yes() { ( . "$CO_HERE/lib/bound-marker.sh"; . "$CO_HERE/lib/rehearsal.sh"; bound_marker "$TY" ses-ty "$TY/$PLAN_REL"; rh_yes "$TY" ses-ty 1 "$1" ) >/dev/null 2>&1; }  # <commit>
+ty_close() { PATH="$TY.bin:$PATH" run_close "$TY" "${1:-run}"; }
+ty_read() { echo "$CO_RC|$(co_step_answer "$TY" | sed -n 1p)|$(git -C "$TY.git" rev-parse -q --verify refs/tags/v1.2.3)"; }
+require_helpers ty_world ty_yes ty_close ty_read
+ty_world ty-yes; TY_CMD="git push origin $TY_M:refs/tags/v1.2.3"; ty_close check
+expect_contains "TY-1b: check says the close would wait, and for which command" "tag: WOULD REFUSE — no yes" "$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -F "$TY_CMD")"
+ty_close; expect_eq "TY-1: the release approved and merged, with no yes: held, no tag on the host, the push printed" "2|n=8|/open/1" \
+  "$(ty_read)/$(co_hold_state "$TY")/$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -c "^bionic: .*finishes: $TY_CMD\$")"
+cp "$TY/.bionic/config.yaml" "$TY.c"; echo 'permission-screen: off' >> "$TY/.bionic/config.yaml"; ty_yes "$TY_H"; ty_close
+expect_eq "TY-5: with the screen off no yes is kept: held the same" "2|n=8|/1" "$(ty_read)/$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -c "^bionic: .*finishes: $TY_CMD\$")"
+cp "$TY.c" "$TY/.bionic/config.yaml"
+ty_yes "$TY_H"; echo "$TY_M" > "$TY.bin/head"; ty_close
+expect_eq "TY-2: a yes whose merge failed inside a longer command, and the host merged another commit: held the same" "2|n=8|" "$(ty_read)"
+echo "$TY_H" > "$TY.bin/head"; ty_close; expect_eq "TY-3: the yes for the merge the host made: the close pushes the tag and delivers" "0|n=9|$TY_M" "$(ty_read)"
+ty_world ty-hand; (cd "$TY" && git push -q origin "$TY_M:refs/tags/v1.2.3"); ty_close
+expect_eq "TY-4: merged on the host, the printed push run by hand: the close finds the tag and delivers" "0|n=9|$TY_M" "$(ty_read)"
+
 section "E2E — wave-27 T4 (AC-7.1 close-out half, D14, B1): from Step 7 with no Step 9 line, the tools close the run"
 PE="$(co_fixture e2e)"
 bash -c '. "$1/run.sh" && . "$1/proof.sh" && LOG_AT=2099-01-01T00:00:59Z proof_step_event "$2" 8' _ "$REPO_ROOT/payload/scripts/lib" "$PE/$PLAN_REL"
@@ -474,7 +486,7 @@ expect_eq "BA2b check and closed-form both name the header's branch (check print
 expect_eq "BA4 the Step 0 facts read the header's branch too" "main" "$(ba_card "$PBF")"
 BAT="$SANDBOX/ba-tree"; mkdir -p "$BAT/payload"; cp -R "$BIONIC_HOOKS_DIR" "$BAT/hooks"; cp -R "$REPO_ROOT/payload/scripts" "$BAT/payload/scripts"
 printf '%s\n' 'v="$(plan_frontmatter_get "$p" integration-branch)"' > "$BAT/hooks/planted.sh"
-expect_eq "BA5 the grep finds the planted reader and lib/plan.sh's, nothing else" "hooks/planted.sh:1 payload/scripts/lib/plan.sh:2" \
+expect_eq "BA5 the grep finds the planted reader, lib/plan.sh's and the name in lib/reader.sh's list of settings, nothing else" "hooks/planted.sh:1 payload/scripts/lib/plan.sh:2 payload/scripts/lib/reader.sh:1" \
   "$( (cd "$BAT" && /usr/bin/grep -rn 'integration-branch' hooks payload) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#|(die|usage|_co_refuse|log_finding)( [a-z-]+)? "' \
      | cut -d: -f1 | uniq -c | awk '{ print $2 ":" $1 }' | LC_ALL=C sort | paste -sd' ' -)"
 
@@ -719,17 +731,61 @@ expect_eq "IS-6 plan_read_issues reads each requirement's field with its criteri
   "REQ-1	7	AC-1.1|REQ-2	9	AC-2.1|REQ-3	10	AC-3.1|rc=0" "$(is_card | paste -sd'|' -)"
 awk '{ if ($0 == "issues: 9") print "issues: 9, 12"; else print }' "$IS_CARD" > "$IS_CARD.n" && mv "$IS_CARD.n" "$IS_CARD"
 expect_eq "IS-7 …two issues on the line are both read" "REQ-2	9 12	AC-2.1" "$(is_card | /usr/bin/grep '^REQ-2')"
-for IS_BAD in after-criterion before-provenance no-number; do
+for IS_BAD in after-criterion before-provenance no-number near-mark; do
   is_requirements | awk -v k="$IS_BAD" '
     k == "after-criterion" && $0 == "issues: 10" { next }
     k == "after-criterion" && /^- AC-3\.1 / { print; print "issues: 10"; next }
     k == "before-provenance" && $0 == "issues: 7" { next }
     k == "before-provenance" && $0 == "The first is proved." { print; print "issues: 7"; next }
     k == "no-number" && $0 == "issues: 7" { print "issues: #7"; next }
+    k == "near-mark" && $0 == "issues: 7" { print $0 " in parts"; next }
     { print }' > "$IS_CARD"
   expect_regex "IS-8-$IS_BAD an issues: line out of its place, or holding no number, is refused by name" \
     '^issues refused — REQ-[13]: .*issues:.*rc=2$' "$(is_card | paste -sd' ' -)"
 done
+
+section "IN-PART — an issue marked in part stays open at the close, with one comment on what shipped"
+# fails-when: the mark is ignored on its own line (11) or on another requirement's (12); a requirement not proved is said to
+# have shipped (12), or an issue none answered gets a comment (9); a comment the host refused is not said (13).
+is_fixture p-in-part; PIP="$IS_P"; IP_LOG="$PIP-host/bin/gh.log"
+printf '%s\n' '11|OPEN' '12|OPEN' >> "$PIP-host/bin/gh.issues"
+is_requirements | sed 's/^issues: 7$/&, 11 in part, 12, 13 in part/; s/^issues: 9$/& in part/; s/^issues: 10$/&, 12 in part/' > "$PIP/$IS_REQ_REL"
+IP_LEFT="left 9 (AC-2.1 waived), 10 (AC-3.1 not proved)"
+PATH="$IS_GH" run_close "$PIP" check
+expect_eq "IP-1 check says which would get a comment and stay open, calling no host" \
+  "issues: would close 7 on the host as acct-own; would leave open with a comment 11, 12, 13; $IP_LEFT|no" "$(is_line 'issues: ')|$(co_has "$IP_LOG")"
+PATH="$IS_GH" run_close "$PIP" run
+expect_eq "IP-2 run delivers, says a comment the host refused, and leaves 11 open" "0|issues: delivered 7; in part 11, 12, 13; $IP_LEFT|yes|OPEN" \
+  "$CO_RC|$(is_line 'issues: ')|$(contains "$CO_OUT" "issue 13: no comment made — GraphQL: ")|$(is_state "$PIP" 11)"
+IP_SAYS="--body 9.9.9 (wave-01-fixture) answers this issue in part: REQ-1 — One proved. The rest stays open."
+expect_eq "IP-3 …7 alone closed, and one comment each on 11 and 12, naming the release and the proved requirement" \
+  "issue close 7|issue comment 11 $IP_SAYS|issue comment 12 $IP_SAYS" "$(sed -n 's/ --comment .*//; /^issue c/p' "$IP_LOG" | paste -sd'|' -)"
+
+section "DRY-CHECK — the dry check opens no question and prints its whole refusal"
+# fails-when: check holds the merge, the gate it asks opens its waiver, or run no longer opens both (DC-1); a refusal is cut
+# to its first line (DC-2); run asks the gate after its first acts (4x to 4ac).
+PDC="$(co_fixture p-dry)"; advance_to "$PDC" 8; DC_LOG="$(co_log "$PDC")"
+sed 's/^| — | fixture | AC-1 |.*/&\
+| REQ-1 | x | AC-1.1 | T3 | x | x |/' "$PDC/$PLAN_REL" > "$SANDBOX/dc" && cat "$SANDBOX/dc" > "$PDC/$PLAN_REL"
+echo 'run/v1|ev=proof|ac=AC-1.1|evidence=n/a|at=2026-10-04T12:20:00Z' >> "$DC_LOG"; seal_fixture "$PDC/$PLAN_REL" "$PDC/$LOG_REL"
+dc_asks() { sed -n 's/.*|ev=ask|key=\([^|]*\)|.*/\1/p' "$DC_LOG" | sort | paste -sd' ' -; }
+DC_SUM="$(sha_of "$PDC/$PLAN_REL")"
+run_close "$PDC" check; DC_ASKS="$(dc_asks)"; DC_OUT="$CO_OUT"
+run_close "$PDC" run
+expect_eq "DC-1 of a run the gate refuses, check leaves no question; run leaves the held merge and the gate's waiver" \
+  "|hold:merge waive:AC-1.1" "$DC_ASKS|$(dc_asks)"
+DC_SAID="$(printf '%s\n' "$CO_OUT" | sed -n '/^bionic: commit refused/,/^Fix: /p')"
+expect_eq "DC-2 …check prints that refusal whole, as run does, and the whole one of the plan as it stands" "yes|yes|yes" \
+  "$(contains "$DC_SAID" "a user decision.")|$(contains "$DC_OUT" "$DC_SAID")|$(contains "$DC_OUT" "- owed at 15: Step 8's cleanup")"
+
+expect_eq "4v: run refuses rc 2" "2" "$CO_RC"
+expect_eq "4x: …before the first act: no merge: line was reported" "no" "$(contains "$CO_OUT" "merge: ")"
+expect_eq "4y: …wt/01-x is still there" "yes" "$(branch_exists "$PDC" "wt/01-x")"
+expect_eq "4z: ….bionic/tmp/ still holds its three entries" "3" "$(tmp_entries "$PDC")"
+expect_eq "4aa: …no continuation was written" "no" "$(co_has "$PDC/$CONT_REL")"
+expect_eq "4ac: …the plan is byte-for-byte what it was" "$DC_SUM" "$(sha_of "$PDC/$PLAN_REL")"
+expect_eq "4af: …and run on a plan whose evidence stands exits 0" "0" "$DL_RC"
+expect_eq "4ah: …and the attestation after step 8's event, as before" "yes" "$(contains "$DL_OUT" "gate: ok")"
 
 section "ARCHIVE-AGAIN — AC-31.2: the close run again finishes the archive a delivered run left unfinished"
 # FIXTURE FIDELITY: the first close delivers and its archive refuses on a file of other bytes at the plan's place in
@@ -790,9 +846,9 @@ expect_eq "BA5: closing an abandoned run moves its working records; its log stay
 PD_SUM="$(lk_sum "$PD")"; run_close "$PD" run
 expect_eq "BA6: a close after it says already closed and writes nothing" "0|already closed|$PD_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PD")"
 
-section "ROWS-OUT — AC-31.3: the close's refusal and the tick's account for a writer still out name the command that stops it"
-# The two callers are read out of their scripts and run over the real lib/patrol.sh, its roster reader a stub.
-# fails-when: either line names no command, or the two name it in words of their own rather than the one clause.
+section "ROWS-OUT — AC-31.3: the close's refusal for a writer still out names the command that stops it"
+# The refusal is read out of its script and run over the real lib/patrol.sh, its roster reader a stub.
+# fails-when: the refusal names no command, or names it in words of its own rather than the clause.
 RO_ROW="$(printf 'T4\tw-T4\tabcdef0123456789')"
 ro_close() {
   RO_ROW="$RO_ROW" bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" || exit 9
@@ -800,19 +856,11 @@ ro_close() {
     patrol_rows_out() { printf "%s\n" "$RO_ROW"; }; plugin_root() { printf /PR; }; _co_held() { printf "%s\n" "$2"; exit 2; }
     PLAN=p; co_rows_out' _ "$REPO_ROOT/payload/scripts" 2>&1
 }
-ro_tick() {
-  RO_ROW="$RO_ROW" RO_ACCT="$SANDBOX/ro-acct" bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" || exit 9
-    eval "$(awk "index(\$0, \"  watch_rows_out() {\") == 1 { p = 1 } p { print } p && /^  }$/ { exit }" "$2")"
-    patrol_rows_out() { printf "%s\n" "$RO_ROW"; }; HOOK_DIR=/PR/hooks
-    watch_rows_out p yes "$RO_ACCT" && head -1 "$RO_ACCT"' _ "$REPO_ROOT/payload/scripts" "$BIONIC_HOOKS_DIR/poker/tick.sh" 2>&1
-}
 RO_STOP="$(bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" && patrol_rows_out_stop /PR/hooks/stop-orders.sh' _ "$REPO_ROOT/payload/scripts" 2>&1)"
 expect_eq "RO0: the clause names the stop order's command" "yes" "$(contains "$RO_STOP" "bash /PR/hooks/stop-orders.sh order <name>")"
-RO_C="$(ro_close)"; RO_T="$(ro_tick)"
+RO_C="$(ro_close)"
 expect_eq "RO1: the close's refusal names the row, its writer and the clause" "yes|yes" \
   "$(contains "$RO_C" "rows out: T4 (w-T4 on roster abcdef01)")|$(contains "$RO_C" "$RO_STOP")"
-expect_eq "RO2: …and the tick's account opens with the row and the same clause" "yes|yes" \
-  "$(printf '%s\n' "$RO_T" | /usr/bin/grep -q '^rows out: T4 ' && echo yes || echo no)|$(contains "$RO_T" "$RO_STOP")"
 
 section "ROWS-LANDED — AC-3.1: a landed row's writer, still open on the roster, does not hold the close; a row not landed still does"
 # The real patrol_rows_out runs over a fixture plan and its log, with the roster the close reads; nothing in it is stubbed.

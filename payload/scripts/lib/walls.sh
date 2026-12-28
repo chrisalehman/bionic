@@ -1,7 +1,7 @@
 #!/bin/bash
 # payload/scripts/lib/walls.sh — the PreToolUse Bash walls, folded by lib/fold.sh in the order hooks/bash-walls.sh
-# gives. A wall never renders or exits: it stages with fold_block and returns 2, with fold_advise or fold_context
-# and returns 1, or returns 0. The walls share one shell: values are local, options restored.
+# gives. A wall never renders or exits: it stages with fold_block and returns 2, with fold_context and
+# returns 1, or returns 0. The walls share one shell: values are local, options restored.
 # Membership tests read a here-string, never a pipe into grep -q: under pipefail an early-quitting grep can SIGPIPE
 # its producer, and 141 reads a match as failure. Bash 3.2; sourced, silent.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
@@ -155,7 +155,7 @@ wall_protect_main() {  # <event> -> 0 nothing · 2 block
 # Engagement: an unengaged session gets nothing, asked once in hooks/bash-walls.sh. A missing library still
 # refuses a push in any session.
 
-# A segment is a push only when git is argv[0] and push is the subcommand; git_argv_expand adds the segments
+# A segment is a push only when git is argv[0] and git_push_targets says so; git_argv_expand adds the segments
 # of sh -c and eval strings.
 local IS_PUSH=0 segment rest dest CURRENT_BRANCH _why _tree _EG_CWD _EG_CWD_SRC _EG_MOVING
 
@@ -164,17 +164,15 @@ _wall_expand "$COMMAND"
 
 while IFS= read -r segment; do
   [ -n "$segment" ] || continue
-  git_argv_parse "$segment" || continue
-  [ "$GIT_SUB" = "push" ] || continue
+  git_argv_parse "$segment" && git_push_targets || continue
   IS_PUSH=1
-  git_push_targets
 
   #   Each destination is asked of git_branch_protected, the one place main and master are named.
-  rest="$GIT_DESTS"
+  rest="$GIT_REFSPECS"
   while [ -n "$rest" ]; do
     dest="${rest%%"$GIT_ARGV_US"*}"
     if [ "$dest" = "$rest" ]; then rest=""; else rest="${rest#*"$GIT_ARGV_US"}"; fi
-    [ -n "$dest" ] || continue
+    dest="${dest#*:}"; dest="${dest#refs/heads/}"
     if git_branch_protected "$dest"; then
       fold_block exit2 push "main is a protected branch here" "push from your own terminal" \
         "A push to main is the user's own act, never Claude's. The destination this segment resolved to is \"$dest\"."
@@ -187,13 +185,14 @@ while IFS= read -r segment; do
       "A force push rewrites published history and has no undo from here. Run it from your own terminal if you mean it."
     return 2
   fi
+  [ "$GIT_FILLED" = 0 ] || { _wall_unread push "A word the shell fills in may be a force, or main."; return 2; }
 done <<< "$_WALL_EXPANDED"
 
 if [ "$IS_PUSH" -eq 0 ]; then
   return 0
 fi
 
-_eg_git_cwd push
+_eg_git_cwd "$GIT_PUSH_SUBS"
 _tree="${_EG_CWD:-${BIONIC_CWD:-$PWD}}"; _why=""
 if [ "$_EG_CWD_SRC" = moving ] || [ ! -d "$_tree" ]; then _why="where this push runs is unsure"
 else CURRENT_BRANCH=$(git -C "$_tree" symbolic-ref --short HEAD 2>/dev/null) && git_branch_protected "$CURRENT_BRANCH" \
@@ -301,7 +300,7 @@ _eg_path_fold() {
   _EG_FOLD="${_out:-/}"
 }
 
-# _eg_git_cwd <subcommand> -> _EG_CWD, _EG_CWD_SRC, _EG_MOVING: that subcommand's absolute git -C or env -C, else
+# _eg_git_cwd <subcommands> -> _EG_CWD, _EG_CWD_SRC, _EG_MOVING: the first of them's absolute git -C or env -C, else
 # cmd_place (place). moving names a segment the gate refuses; unread (no reader, no git) is never exempted.
 _EG_MOVING=""
 _eg_git_cwd() {
@@ -313,7 +312,7 @@ _eg_git_cwd() {
       while IFS= read -r _line; do
         [ -n "$_line" ] || continue
         git_argv_parse "$_line" || continue
-        [ "$GIT_SUB" = "$_sub" ] || continue
+        case " $_sub " in *" $GIT_SUB "*) ;; *) continue ;; esac
         _eg_git_globals "$_line" || break
         _gc="$_EG_GC"
         case "$_gc" in /*) _EG_CWD="$_gc"; _EG_CWD_SRC="-C"; return 0 ;; esac
@@ -402,43 +401,31 @@ _eg_git_globals() {
   return 0
 }
 
-# _eg_git_only <text> [cd] -> 0 when every segment starts with a listed word under its guards · 1 else, with
-# _EG_GO_WHY. An allow-list, in one awk pass over segments cut on ; & | and newline: any ( ) { } backquote or
-# sh -c costs the exemption. The file words can write a .git, so their segments carry no $ or glob, and printf
-# no -v. cd is read past before the first git only when asked.
+# _eg_git_only <text> [cd] -> 0 when every segment's first word is listed, under its guards · 1 else, with _EG_GO_WHY.
+# The scanner's exit stops text the shell may read otherwise or that runs a body. The file words can write a .git, so
+# theirs carry no $ or glob. cd is read past before the first git only when asked.
 _EG_GO_WHY=""
-_eg_git_only() {  # <text> [cd] -> 0 when every segment's first word is on the list
-  local _t="${1:-}" _rc
+_eg_git_only() {
+  local _s _l _w _cd="${2:-}" _u="$GIT_ARGV_US" _c="$GIT_ARGV_US-c$GIT_ARGV_US"
+  _EG_GO_WHY="it opens a subshell, a group, a function body or a backtick, or holds a quote the wall cannot read"
+  _s="$(git_argv_segments "${1:-}")" || return 1
+  while IFS= read -r _l; do
+    _w="${_l%%"$_u"*}"
+    case "$_l" in
+      *sh"$_u"-c*) _EG_GO_WHY="it carries an sh -c string"; return 1 ;;
+      printf*"$_u"-v*) _EG_GO_WHY="printf -v assigns in the shell that commits"; return 1 ;;
+    esac
+    _s="${_l//${_c}user./}"
+    case "${_s//${_c}commit.gpgsign=/}" in *"$_c"*|*"$_u"--config-env*) _EG_GO_WHY="it gives git a setting other than user.* or commit.gpgsign, and one can run a command"; return 1 ;; esac
+    case "$_w" in
+      git) _cd="" ;;
+      ""|true|:|exit) ;;
+      ln|mkdir|cp|mv|rm|touch|printf|echo)
+        case "$_l" in *[\$*?[]*) _EG_GO_WHY="a $_w segment carries a $ or a glob, which can name .git unwritten"; return 1 ;; esac ;;
+      *) [ "$_w$_cd" = cdcd ] || { _EG_GO_WHY="$_w starts a segment, and only git, true, :, exit, ln, mkdir, cp, mv, rm, touch, printf and echo are read past"; return 1; } ;;
+    esac
+  done <<< "$_s"
   _EG_GO_WHY=""
-  case "$_t" in
-    *'sh -c'*|*'sh	-c'*) _EG_GO_WHY="it carries an sh -c string"; return 1 ;;
-    *[\(\)\{\}\`]*) _EG_GO_WHY="it opens a subshell, a group, a function body or a backtick"; return 1 ;;
-  esac
-  _EG_GO_WHY="$(_EG_GO_TEXT="$_t" _EG_GO_CD="${2:-}" LC_ALL=C awk '
-    BEGIN {
-      t = ENVIRON["_EG_GO_TEXT"]; cd = (ENVIRON["_EG_GO_CD"] == "cd"); seen = 0
-      gsub(/>&/, ">", t); gsub(/<&/, "<", t); gsub(/&>/, ">", t)
-      n = split(t, seg, /[;&|\n]/)
-      for (i = 1; i <= n; i++) {
-        w = seg[i]
-        sub(/^[ \t]+/, "", w)
-        sub(/[ \t].*$/, "", w)
-        if (w == "git") seen = 1
-        if (cd && !seen && w == "cd") continue
-        if (w == "" || w == "git" || w == "true" || w == ":" || w == "exit") continue
-        if (w == "ln" || w == "mkdir" || w == "cp" || w == "mv" || w == "rm" || w == "touch" || w == "printf" || w == "echo") {
-          if (seg[i] ~ /[$*?[]/) { printf "a %s segment carries a $ or a glob, which can name .git unwritten", w; exit 1 }
-          if (w == "printf" && seg[i] ~ /[ \t]-v/) { printf "printf -v assigns in the shell that commits"; exit 1 }
-          continue
-        }
-        printf "%s starts a segment, and only git, true, :, exit, ln, mkdir, cp, mv, rm, touch, printf and echo are read past", w
-        exit 1
-      }
-      exit 0
-    }' </dev/null)"
-  _rc=$?
-  [ "$_rc" -eq 0 ] && _EG_GO_WHY=""
-  return "$_rc"
 }
 
 # _eg_placed -> 0 when the one commit is placed in a shape git obeys as the reader does · 1 else, with
@@ -747,33 +734,13 @@ matrix_auditor_required() {
   esac
 }
 
-# _matrix_heads <plan> <head> -> the evidence reviews' heads to walk: one whose lines precede <head>'s newest review
-# with no verdict decides no cell and is left out.
-_matrix_heads() {
-  local f; f="$(reader_facts "$1")" || return
-  printf '%s\n' "$f" | awk -F'|' -v h="$2" "$_READER_AWK"'
-    ev() != "proof" { next }
-    line_kv("kind") == "review" && line_kv("question") == "evidence" && (x = line_kv("head")) != "" {
-      if (!(x in at)) ord[++n] = x; at[x] = NR; r[x, line_kv("evidence")] = NR }
-    line_kv("kind") == "verdict" { x = line_kv("head"); said[x, line_kv("evidence")] = 1; vat[x] = NR }
-    END { for (k in r) if (index(k, h SUBSEP) == 1 && !(k in said) && r[k] > s) s = r[k]
-      for (i = 1; i <= n; i++) { x = ord[i]; if (x == h || at[x] > s || vat[x] > s) print x } }'
-}
-
-# matrix_load <plan> [head] -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when
-# the facts are unread. With a head, only evidence reviews covering it count (facts_cover).
+# matrix_load <plan> -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when the facts
+# are unread.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-matrix_load() {  # <plan> [head]
+matrix_load() {  # <plan>
   [ -z "${BIONIC_COUNT:-}" ] || printf 'matrix matrix_load\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  local rc=0 rp h="${2:-}" rv x hs=""
-  rp="$(proof_run_plan "$1")"
-  if [ -n "$h" ]; then
-    rv="$(_proof_ask "$rp" _matrix_heads "$rp" "$h")" || return 2
-    for x in $rv; do
-      [ "$x" = "$h" ] || facts_cover "$rp" "$x" "$h" >/dev/null 2>&1 && hs="${hs:+$hs }$x"
-    done
-  fi
-  MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$hs")" || rc=$?
+  local rc=0
+  MATRIX_CELLS="$(_proof_ask "$(proof_run_plan "$1")" reader_cells "$1")" || rc=$?
   case "$rc" in 0) ;; 1) MATRIX_CELLS="" ;; *) return 2 ;; esac
   MATRIX_TASKS="$(plan_read_criterion_task "$1" 2>/dev/null)" || MATRIX_TASKS=""
   MATRIX_TASKS_OF="$1"
@@ -901,7 +868,7 @@ matrix_live_row_exit() {  # <AC> -> the repair prose of a live row's evidence re
 }
 
 # matrix_table_rows -> AC 037 tier 037 status 037 evidence 037 auditor 037 confirmed 037 waiver per criterion.
-# The status is discharged, waived or pending; a waiver is the event naming the criterion.
+# The status is discharged, waived, refuted or pending; a waiver is the event naming the criterion.
 matrix_table_rows() {
   local ac st by tier ev aud conf sv w
   while IFS=$'\037' read -r ac st by tier ev aud conf sv; do
@@ -1028,14 +995,14 @@ matrix_row_owes() {
   return 0
 }
 
-# matrix_unruled <plan> <step> [head] [awaiting] -> each criterion owing a ruling or verdict at step, by the walk
-# of the arm (matrix_row_owes); a fourth word keeps those awaiting their person at any rigor · 2 facts unread.
+# matrix_unruled <plan> <step> [awaiting] -> each criterion owing a ruling or verdict at step, by the walk
+# of the arm (matrix_row_owes); a third word keeps those awaiting their person at any rigor · 2 facts unread.
 matrix_unruled() {
   local PLAN="$1" MATRIX_CELLS MATRIX_TASKS MATRIX_TASKS_OF MATRIX_UROWS MATRIX_UROWS_OF MATRIX_UROWS_RC MATRIX_OWING MATRIX_OWING_OF RIGOR
   RIGOR="$(plan_frontmatter_get "$1" rigor)"
-  matrix_auditor_required || [ -n "${4:-}" ] || return 0
-  matrix_load "$PLAN" "${3:-}" || return 2
-  matrix_unruled_held "$PLAN" "$2" "${4:-}"
+  matrix_auditor_required || [ -n "${3:-}" ] || return 0
+  matrix_load "$PLAN" || return 2
+  matrix_unruled_held "$PLAN" "$2" "${3:-}"
 }
 
 # matrix_unruled_held <plan> <step> [awaiting] -> the same over what matrix_load holds · 2 when it holds another
@@ -1058,10 +1025,43 @@ MATRIX_ROWS
 }
 
 matrix_row_awaits() {
+  local aud="$3"
   [ "$1" = T4 ] || return 1
-  ! matrix_row_ruled "$1" "$2" "$3" "$4" "$5" || return 1
-  matrix_row_ruled "$1" "$2" "$3" "you 1970-01-01 confirmed" "$5"
+  matrix_auditor_required || aud=""
+  ! matrix_row_ruled "$1" "$2" "$aud" "$4" "$5" || return 1
+  matrix_row_ruled "$1" "$2" "$aud" "you 1970-01-01 confirmed" "$5"
 }
+
+# matrix_row_person_owes <tier> <status> <auditor> <confirmed> <waiver> -> what a criterion only the person approves still
+# owes, in words; 1 when nothing. Confirmed with no verdict it owes no auditor's word, as matrix_row_ruled has it.
+matrix_row_person_owes() {
+  local o="" p="" aud
+  [ "$1" = T4 ] && [ "$2" != waived ] || return 1
+  aud="$(placeholder_cell "$3")"
+  [ "$2" = discharged ] || o=", its proof"
+  # Asked with no verdict: a standing one hides a confirmation not given.
+  ! matrix_row_awaits "$1" "$2" "" "$4" "$5" || p=", the person's confirmation"
+  ! matrix_auditor_required || [ "$aud" = CONFIRMED ] || [ -z "$aud$p" ] || o="$o, the auditor's word on its proof${aud:+ (now $aud)}"
+  o="$o$p"; [ -n "$o" ] && printf '%s' "${o#, }"
+}
+
+# matrix_person_owes <plan> -> `<AC> TAB <what it owes>` per such criterion, once every other the release owes is settled
+# · 2 facts unread. The criteria are parsed once; a plan with none is read no further.
+matrix_person_owes() (
+  c="$(plan_read_criteria "$1" 2>/dev/null)"; [[ "$c" =~ test-type=([Hh][Uu][Mm][Aa][Nn]|[Tt]4) ]] || return 0
+  plan_read_criteria() { printf '%s\n' "$c"; }
+  RIGOR="$(plan_frontmatter_get "$1" rigor)"; out=""
+  matrix_load "$1" || return 2
+  while IFS=$'\037' read -r ac tier status ev aud conf waiver; do
+    if [ "$tier" = T4 ]; then owes="$(matrix_row_person_owes "$tier" "$status" "$aud" "$conf" "$waiver")" || continue
+    elif [[ "$status" =~ ^(waived|discharged)$ ]] && { ! matrix_auditor_required || matrix_row_ruled "$tier" "$status" "$aud" "$conf" "$waiver" "$ev"; }; then continue; fi
+    _matrix_owing "$1" "$ac"
+    ! matrix_row_deferred "$1" "$_MO_STEP" 8 "$status" "$_MO_OPEN" || continue
+    [ "$tier" = T4 ] || return 0
+    out="$out$ac"$'\t'"$owes"$'\n'
+  done < <(matrix_table_rows)
+  printf '%s' "$out"
+)
 
 # loaded_set: the doctrine a session or dispatch loads, one root path a line (* one segment); the one list
 # validate_net_zero and the release read.
@@ -1135,7 +1135,7 @@ if [ -n "$_EG_JUR_UNPLACED" ]; then
   refuse exit2 commit "cannot place this outside commit" "split it: setup, then commit alone" \
 "evidence-gate: $_EG_JUR_TOP is outside the engaged repository ($BIONIC_ROOT), but the wall cannot place this commit exactly as git will: $_EG_JUR_UNPLACED.
 An outside commit the wall cannot place is not exempt, and this run's plan is not read for it: it is refused here.
-Split it: run the setup as its own command, then commit alone with: git -C $_EG_JUR_TOP commit"
+Split it: run the setup as its own command, then: cd $(refuse_shell_word "$_EG_JUR_TOP") $_WALL_OUT_COMMIT"
 fi
 
 if [ "$_EG_CWD_SRC" = moving ]; then
@@ -1402,11 +1402,7 @@ _eg_reading_gaps() {
       t[PROOF_QUESTION] = "fact"; r[PROOF_QUESTION] = ((pe SUBSEP PROOF_RESULT) in D) ? D[pe SUBSEP PROOF_RESULT] : PROOF_RESULT; e[PROOF_QUESTION] = pe
       next
     }
-    ev() == "waiver" {
-      q = line_kv("question"); h = line_kv("head")
-      if (q == "" || h !~ /^[0-9a-f]+$/ || length(h) < 7 || length(h) > 40) next
-      t[q] = "waiver"
-    }
+    (q = proof_waiver()) != "" { t[q] = "waiver" }
     END {
       n = split(qs, Q, " ")
       for (i = 1; i <= n; i++) {
@@ -1983,13 +1979,10 @@ matrix_is_placeholder() {
   is_placeholder_value "$1"
 }
 
-# _eg_matrix_once -> the one matrix_load of this judgment, the evidence review read at the working branch head,
-# held for the walk arm and the matrix arm, with its exit.
+# _eg_matrix_once -> the one matrix_load of this judgment, held for the walk arm and the matrix arm, with its exit.
 _eg_matrix_once() {
-  local head
   [ -z "${_EG_MATRIX_RC:-}" ] || return "$_EG_MATRIX_RC"
-  head="$(proof_branch_head "$PLAN" "$BIONIC_ROOT" 2>/dev/null)" || head=""
-  matrix_load "$PLAN" "$head"; _EG_MATRIX_RC=$?
+  matrix_load "$PLAN"; _EG_MATRIX_RC=$?
   return "$_EG_MATRIX_RC"
 }
 
@@ -2151,7 +2144,7 @@ resolve_walk_path() {  # $1 = raw walk-artifact value
   esac
 }
 
-# validate_walk_artifact: at current 5 to 9, once any criterion is discharged, the newest walk proof must name a
+# validate_walk_artifact: at current 5 to 9, once any criterion is discharged or refuted, the newest walk proof must name a
 # record. Waived rows do not trigger it.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 validate_walk_artifact() {
@@ -2162,7 +2155,7 @@ validate_walk_artifact() {
   [ -n "${MATRIX_CELLS:-}" ] || _eg_matrix_once || matrix_load "$PLAN" || discharged=1
   if [ -z "${discharged:-}" ]; then
     discharged=0
-    while IFS=$'\037' read -r _ c2 c3 _; do [ "$c2" != discharged ] || [ "$c3" = waiver ] || discharged=$((discharged + 1)); done <<< "${MATRIX_CELLS:-}"
+    while IFS=$'\037' read -r _ c2 c3 _; do case "$c2:$c3" in *:waiver) ;; discharged:*|refuted:*) discharged=$((discharged + 1)) ;; esac; done <<< "${MATRIX_CELLS:-}"
   fi
   [ "$discharged" -gt 0 ] || return 0
 
@@ -2666,35 +2659,55 @@ _wall_expand() {
   _WALL_EXPAND_KEY="$1"; _WALL_EXPAND_SET=1
 }
 
-# wall_ask: a command lib/acts.sh sorts as asking is the person's; a verb with no row is blocked. An agent's is
-# refused: it may not take the person's acts. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS)
-# only under `permission-screen: on`, else runs on the person's word in chat: an unasked screen stops the run.
+_wall_unread() { fold_block exit2 "$1" "bionic cannot read all this command runs" "write each word of it out" "$2"; }
+
+# wall_ask: a command whose row in lib/acts.sh asks is the person's; a verb with no row is blocked. An agent's is
+# refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the project
+# sets `permission-screen: off`. A command not read whole is refused there: nobody asked could tell what they allow. So
+# is a merge that names no commit: a yes covers one. An act the permission its command names covers runs unasked.
 BIONIC_WALL_ASKS=""
 wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
   [ -n "$COMMAND" ] && bionic_need acts.sh acts_ask && acts_screen "$COMMAND" || return 0
   _wall_expand "$COMMAND"
-  ACTS_BRANCH=""
-  acts_ask "$COMMAND" "$_WALL_EXPANDED" || [ -n "$ACTS_UNKNOWN" ] || return 0
+  local ACTS_CWD="" by _EG_CWD _EG_CWD_SRC _EG_MOVING
+  case "$_WALL_EXPANDED" in *push*|*send-pack*) _eg_git_cwd "$GIT_PUSH_SUBS"; ACTS_CWD="$_EG_CWD" ;; esac
+  acts_ask "$COMMAND" "$_WALL_EXPANDED" || [ -n "$ACTS_UNKNOWN$ACTS_LEAD$ACTS_UNREAD$ACTS_PERMIT" ] || return 0
   if [ -n "$ACTS_UNKNOWN" ]; then
     fold_block exit2 unknown-verb "${ACTS_UNKNOWN#* } is no command of ${ACTS_UNKNOWN%% *}; it did not run" "call it bare to list verbs" ""
     return 2
   fi
-  #   The branch a bare push or pull request names, read only for a command that asks.
-  case "$ACTS_ASKS" in
-    *"the current branch"*|*"its upstream"*)
-      ACTS_BRANCH="$(git -C "${BIONIC_CWD:-$PWD}" symbolic-ref --short -q HEAD 2>/dev/null)" || ACTS_BRANCH=""
-      [ -z "$ACTS_BRANCH" ] || acts_ask "$COMMAND" "$_WALL_EXPANDED" ;;
-  esac
-  if [ -n "$(bionic_jq .agent_id)" ]; then
-    local _s="${ACTS_SAY#*: }"
-    fold_block exit2 ask "an agent's command never goes to the person" "send it to your lead" \
-      "It did not run; it asks: ${_s%%. Yes runs it once*}. If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
+  by="$(bionic_jq .agent_id)"
+  [ -n "$by" ] || ! bionic_need roots.sh config_value || [ "$(config_value "$BIONIC_ROOT" permission-screen on)" != off ] || return 0
+  if [ -n "$ACTS_UNREAD" ]; then
+    _wall_unread ask "It did not run; it names $ACTS_UNREAD, in words a variable, an alias or a program makes. Write the act as a plain command; text that only names one goes in a file, passed by its path."
     return 2
   fi
-  bionic_need roots.sh config_value && [ "$(config_value "$BIONIC_ROOT" permission-screen off)" = on ] || return 0
-  ACTS_SAY="$ACTS_SAY With nobody here to answer, it does not run; to run it yourself: ${COMMAND:0:300}"
-  fold_ask "$ACTS_SAY"
+  if [ -n "$by" ]; then
+    #   The contract-verb wall judges a bionic verb: it admits a writer's own calls.
+    case "$ACTS_ASKS|$ACTS_LEAD" in '|'*.sh\ *) return 0 ;; esac
+    local _s
+    [ -n "$ACTS_SAY" ] && _s="it asks: ${ACTS_SAY%% Yes runs it once*}" || _s="$ACTS_LEAD is the lead's alone."
+    fold_block exit2 ask "an agent's command never goes to the person" "send it to your lead" \
+      "It did not run; $_s If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
+    return 2
+  fi
+  if [ -n "$ACTS_UNNAMED" ]; then
+    # The host is not asked for the head: a hook that outlasts its time lets the act run.
+    local _pr="${ACTS_UNNAMED%%"$ACTS_TAB"*}" _n="The commit is the head this run published."
+    acts_published "$_pr" || _n="Read the commit with: gh pr view ${_pr:-<number>} --json headRefOid --jq .headRefOid"
+    fold_block exit2 ask "this merge is held to no commit" "name the commit it merges" \
+      "It did not run: a yes covers one commit, and a merge that waits (--auto) may take a later one. Write: ${ACTS_UNNAMED#*"$ACTS_TAB"}--match-head-commit ${ACTS_HEAD:-<commit>}
+$_n"
+    return 2
+  fi
+  if [ -n "$ACTS_REFUSED" ]; then
+    fold_block exit2 ask "the permission named does not let it run" "write it as below" \
+      "It did not run: $ACTS_REFUSED. The one way to write it: BIONIC_RULING=standing.<n> <the act>, alone, from $BIONIC_ROOT. With no prefix it goes to the person."
+    return 2
+  fi
+  [ -n "$ACTS_ASKS" ] && [ -z "$ACTS_PERMIT" ] || return 0
+  acts_fold_ask " With nobody here to answer, it does not run; to run it yourself: ${COMMAND:0:300}"
   BIONIC_WALL_ASKS="$ACTS_ASKS"
   return 3
 }
@@ -2810,7 +2823,7 @@ wall_booked_argv() {
 _BSG_WRAP_TEXT=""; _BSG_WRAP_WHY=""
 WALL_SHORT_KILL_AFTER=""
 _BSG_CLASS_ARGS=()
-# _bsg_booked_class <class> -> 0 for a class the shim wraps: suite, browser, compile.
+# _bsg_booked_class <class> -> 0 for a class the shim wraps: suite or a heavy one.
 _bsg_booked_class() {
   [ "$1" != suite ] || return 0
   cmd_class_heavy "$1"
@@ -2847,7 +2860,7 @@ _bsg_wrap_text() {
   _bsg_cd_walk
   _BSG_TARGETS="$(printf '%s' "$COMMAND" | _cmd_class_awk targets)"
   _bsg_suites
-  #   A browser or compile run is keyed by its first 60 characters in the suite-name alphabet, after one leading
+  #   A heavy run is keyed by its first 60 characters in the suite-name alphabet, after one leading
   #   change of directory is cut, so the key never holds a tree path.
   _BSG_CLASS_ARGS=()
   if cmd_class_heavy "$_WALL_CLASS"; then
@@ -2957,6 +2970,8 @@ _bsg_rp_kind() {  # -> _BSG_RP_KIND, the kind of the row `_BSG_DL_OWN` in the se
 # Jurisdiction before role: a commit cmd_place puts outside the root and its working trees is exempt from ARM C;
 # a commit naming its own repository never is.
 
+# After `cd <absolute dir>`, the form of a commit in another repository that both commit walls take.
+_WALL_OUT_COMMIT="&& git commit -F <message file>"
 _BSG_COMMIT_VERBS="commit merge revert cherry-pick am rebase commit-tree update-ref"
 
 # place_moving_line <segment> -> the one line a moving placement is refused with, its advice fitted to the move.
@@ -2996,7 +3011,7 @@ _bsg_git_relocates() {
     case " $_BSG_COMMIT_VERBS " in *" $GIT_SUB "*) : ;; *) continue ;; esac
     _git_argv_skip "$_line"
     if [ -n "$GIT_ARGV_ENV_CHDIR" ]; then
-      _BSG_JUR_WHY="env -C moves the commit to a directory the placement check does not read; cd there and commit"
+      _BSG_JUR_WHY="env -C moves the commit to a directory the placement check does not read; run: cd <absolute dir> $_WALL_OUT_COMMIT"
       return 0
     fi
     [ -n "$GIT_ARGV_REST" ] || continue
@@ -3008,7 +3023,7 @@ _bsg_git_relocates() {
     while [ $# -gt 0 ]; do
       case "$1" in
         -C|--git-dir|--git-dir=*|--work-tree|--work-tree=*)
-          _BSG_JUR_WHY="the commit names its repository itself (git -C, --git-dir or --work-tree), which the placement check does not read; cd into that repository and commit there"
+          _BSG_JUR_WHY="the commit names its repository itself (git -C, --git-dir or --work-tree), which the placement check does not read; run: cd <absolute dir> $_WALL_OUT_COMMIT"
           return 0 ;;
         -c|--namespace|--exec-path|--config-env|--super-prefix) shift; [ $# -gt 0 ] && shift ;;
         -*) shift ;;

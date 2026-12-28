@@ -455,8 +455,10 @@ dp_live_writer() {  # sets DP_BOUND_TREE (the row's tree, or empty), DP_LIVE_WRI
     fi
   fi
   bionic_need fill.sh fill_roster_holds || return 0
-  # Every holder is asked: this name in this session is skipped, and another may stand behind it.
-  hold="$(fill_roster_holds "$(fill_state_dir "$PLAN")" "$PLAN" | while IFS=$'\t' read -r h_sid h_name h_row; do
+  # Every holder is asked: this name in this session is skipped, and another may stand behind it. Kept: the start asks
+  # over the same rosters below.
+  fill_plan_holds "$PLAN" keep
+  hold="$(fill_plan_holds "$PLAN" | while IFS=$'\t' read -r h_sid h_name h_row _; do
             [ -n "$h_sid" ] || continue
             [ "$h_sid" = "$BIONIC_SID" ] && [ "$h_name" = "$AGENT_NAME" ] && continue
             fill_row_launched "$DP_BOUND_ROW" "$h_row" && { printf '%s\t%s\n' "$h_sid" "$h_name"; break; }
@@ -525,11 +527,13 @@ case "$DP_SUBAGENT" in
   bionic:reviewer)
     dispatch_finding reviewer-retired "$DP_SUBAGENT" ;;
 esac
+# Folded in this shell for every read below: a subshell's fold is lost with it.
+[ -z "$PLAN" ] || ! bionic_need proof.sh proof_facts_at || proof_facts_at "$PLAN" 2>/dev/null || :
 if ! role_is_readonly "$DP_SUBAGENT" && [ -z "$DP_PROTOTYPE" ] && [ -n "$PLAN" ]; then
   # The run's held place, through lib/fill.sh, so the tick and this wall agree. An approval this hook cannot read
   # is no approval.
   # Loaded once, for this arm and the hold below; a step the facts do not give is read alone.
-  ! bionic_need fill.sh fill_plan_approved || { fill_facts_load "$PLAN" && [ -n "$_FILL_CURRENT_VALUE" ]; } 2>/dev/null || fill_current_forget
+  ! bionic_need fill.sh fill_plan_approved || { fill_facts_load "$PLAN" build && [ -n "$_FILL_CURRENT_VALUE" ]; } 2>/dev/null || fill_current_forget
   DP_APPROVED=""; DP_CURRENT=""
   if ! declare -F fill_plan_approved >/dev/null 2>&1; then
     DP_APPROVED=unreadable
@@ -553,19 +557,19 @@ if ! role_is_readonly "$DP_SUBAGENT" && [ -n "$DP_UNBOUND_PLAN" ]; then
 fi
 
 # == A ROW THAT READS AN APPROVAL WAITS FOR IT
-# A row waiting on `approval:<name>` is refused, whatever the role, until the person's approval stands.
+# A row waiting on `approval:<name>`, or held by an open decision, is refused, whatever the role, until it stands.
 DP_ASKED=""
 [ -z "${DP_NAME_AMBIG_SAY:-}" ] || dispatch_finding name-ambiguous "$DP_ROW_NAME" "$DP_NAME_ROWS" "$PLAN"
 if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
   # Waits that could not be read are not known to be none: refused.
   DP_APPROVAL_WAITS=""; DP_AW_NAMES=""; DP_AW_RC=2
-  if declare -F units_approval_names >/dev/null 2>&1; then
-    DP_AW_RC=0; DP_AW_NAMES="$(units_approval_names "$PLAN" "$DP_BOUND_ROW" </dev/null)" || DP_AW_RC=$?
+  if declare -F units_approval_names >/dev/null 2>&1 && bionic_need owed.sh owed_held_by; then
+    DP_AW_RC=0; DP_AW_NAMES="$(units_approval_names "$PLAN" "$DP_BOUND_ROW" </dev/null && owed_held_by "$PLAN" </dev/null)" || DP_AW_RC=$?
   fi
   if [ "$DP_AW_RC" -ne 0 ]; then
     dispatch_finding waits-unread "$DP_BOUND_ROW" "$DP_ROW_NAME" "$PLAN"
   else
-    DP_APPROVAL_WAITS=$(printf '%s\n' "$DP_AW_NAMES" | awk -v id="$DP_BOUND_ROW" '$0 != "" && $0 != "plan" { print id "\t" $0 }')
+    DP_APPROVAL_WAITS=$(printf '%s\n' "$DP_AW_NAMES" | awk -v id="$DP_BOUND_ROW" 'NF == 2 { $0 = $1 == id ? $2 : "" } $0 != "" && $0 != "plan" && !s[$0]++ { print id "\t" $0 }')
   fi
   if [ -n "$DP_APPROVAL_WAITS" ]; then
     # Taken with its exit; a reader that fails refuses and never falls back to the plan's text.
@@ -614,9 +618,13 @@ if ! is_agent_context && git_tree_lease "$BIONIC_CWD" "$BIONIC_ROOT"; then
   dispatch_finding worktree "$BIONIC_CWD" "$BIONIC_LEASE_TOP" "$BIONIC_LEASE_MAIN"
 fi
 
-# A whole run due or running has the machine to itself, so it refuses every role, and an agent's own dispatch too.
+# A whole run due or running has the machine to itself, so it refuses every role, and an agent's own dispatch too. Else a
+# writer needs what `start` asks for: a place in the batch and, beside another agent, room on the machine.
 if [ -n "$PLAN" ] && bionic_need follow.sh follow_hold && follow_hold "$PLAN"; then
   dispatch_finding whole-run "$(follow_hold_said "$PLAN")" "$HOOK_DIR"
+elif [ -n "$PLAN" ] && ! is_agent_context && ! role_is_readonly "$DP_SUBAGENT" && bionic_need fill.sh fill_start_free \
+     && ! fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$(bionic_jq .transcript_path)"; then
+  dispatch_finding "start-$FILL_WHY" "$FILL_SAID"
 fi
 
 # A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`); no plan, none.
@@ -778,9 +786,13 @@ DP_PF
 if [ -z "$C_DELIVERABLE" ] && [ -z "$C_WAIVER" ]; then
   dispatch_finding no-deliverable
 fi
+# A line that is there and unread is quoted, never called absent.
 if bionic_need observe.sh parse_seconds && ! parse_seconds "$C_DURATION" >/dev/null; then
-  dispatch_finding duration "${C_DURATION:-absent}"
+  _un_re=$'\nduration_unread=([^\n]*)'; [[ $'\n'"$DP_CONTRACT" =~ $_un_re ]]
+  dispatch_finding duration "${C_DURATION:-${BASH_REMATCH[1]-}}"
 fi
+_un_re=$'\nfiles_unread=([^\n]*)'
+[[ $'\n'"$DP_CONTRACT" =~ $_un_re ]] && dispatch_finding files-unread "${BASH_REMATCH[1]}"
 
 
 # == THE ROW: refused when Row: names no plan row or contradicts the name's row.
@@ -824,8 +836,14 @@ if [ -z "$DP_PROTOTYPE" ] && { [ -n "$DP_BRIEF_PATH" ] || [ -n "$DP_BOUND_REC" ]
         fi ;;
     esac
   fi
-  [ -z "$_bf_key" ] || dispatch_finding "$_bf_key" "$DP_ROW_NAME" "$DP_BOUND_ROW" "$DP_BRIEF_PATH" "$HOOK_DIR" \
-    "${BRIEF_FILE_ROW:-}" "${BRIEF_FILE_NAME:-}"
+  if [ -n "$_bf_key" ]; then
+    dispatch_finding "$_bf_key" "$DP_ROW_NAME" "$DP_BOUND_ROW" "$DP_BRIEF_PATH" "$HOOK_DIR" \
+      "${BRIEF_FILE_ROW:-}" "${BRIEF_FILE_NAME:-}"
+  else
+    units_field_v _bf_kind "$DP_BOUND_REC" kind
+    _bf_re=$'\nreuse=([^\n]*)'; [[ $'\n'"$DP_CONTRACT" =~ $_bf_re ]]
+    units_reuse_ok "$_bf_kind" "${BASH_REMATCH[1]-}" || dispatch_finding no-reuse "$DP_BOUND_ROW" "$UNITS_REUSE_FORMS"
+  fi
 fi
 
 # == THE ONE REFUSAL, FOR EVERY FAULT

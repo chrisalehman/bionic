@@ -21,7 +21,7 @@ _units_held() {
   local got=""
   _UNITS_HELD_OUT=""; _UNITS_HELD_RC=""
   [ -n "$_UNITS_HOLD_FILE" ] && [ -f "$_UNITS_HOLD_FILE" ] || return 1
-  IFS= read -r -d '' got < "$_UNITS_HOLD_FILE" 2>/dev/null || :
+  { got="$(<"$_UNITS_HOLD_FILE")"; } 2>/dev/null; got="${got%x}"
   [ "${got%%$'\n'*}" = "$_UNITS_HOLD_KEY" ] || return 1
   got="${got#*$'\n'}"
   _UNITS_HELD_RC="${got%%$'\n'*}"; _UNITS_HELD_OUT="${got#*$'\n'}"
@@ -29,7 +29,7 @@ _units_held() {
 _units_keep() {
   local tmp
   [ -n "$_UNITS_HOLD_FILE" ] && tmp="$(mktemp "$_UNITS_HOLD_FILE.XXXXXX" 2>/dev/null)" || return 0
-  { printf '%s\n%s\n' "$_UNITS_HOLD_KEY" "$1"; printf '%s' "$2"; } > "$tmp" && mv -f "$tmp" "$_UNITS_HOLD_FILE" 2>/dev/null || rm -f "$tmp"
+  { printf '%s\n%s\n' "$_UNITS_HOLD_KEY" "$1"; printf '%sx' "$2"; } > "$tmp" && mv -f "$tmp" "$_UNITS_HOLD_FILE" 2>/dev/null || rm -f "$tmp"
 }
 
 # _units_read's first line is the control line, then one TSV row per data row; 1 with no table.
@@ -248,18 +248,17 @@ units_diagnosis() {
 UNITS_LOOP_PASSES=3
 # units_loop_stop <plan> <record|question> -> 0 when the passes are full (UNITS_LOOP_FULL) and the newest failed
 # confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*;
-# UNITS_LOOP_WAIVED yes when a waiver of the question is newer than its last failed reading.
+# UNITS_LOOP_WAIVED yes while the person's waiver of the question stands (`proof_waived`).
 units_loop_stop() {
   local q
   UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""; UNITS_LOOP_WAIVED=""
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
-  bionic_need reader.sh reader_events && bionic_need plan-read.sh allowance_value || return 2
+  bionic_need reader.sh reader_q_reviews && bionic_need plan-read.sh allowance_value && bionic_need proof.sh proof_waived || return 2
   q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
   [ -n "$q" ] || return 1
-  UNITS_LOOP_WAIVED="$(reader_events "$1")" || return 2
-  UNITS_LOOP_WAIVED="$(printf '%s\n' "$UNITS_LOOP_WAIVED" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("question") != q { next }
-    line_kv("ev") == "waiver" { w = "yes" } line_kv("ev") == "proof" && line_kv("result") == "fail" { w = "" } END { print w }')"
+  UNITS_LOOP_WAIVED="$(proof_waived "$1")" || return 2
+  case $'\n'"$UNITS_LOOP_WAIVED" in *$'\n'"$q"$'\t'*) UNITS_LOOP_WAIVED=yes ;; *) UNITS_LOOP_WAIVED="" ;; esac
   units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
   UNITS_LOOP="$(set -o pipefail; diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
   [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
@@ -545,6 +544,20 @@ units_kind_offer() {
   local o
   o="$(_units_kind_word "${1:-}")"
   case "$o" in ''|tag) printf 'implementor' ;; *) printf '%s' "$o" ;; esac
+}
+
+# The two forms of a writing task's reuse line, for each site that prints them.
+UNITS_REUSE_FORMS="reuse: searched '<pattern>' in <paths> · reused <site>
+reuse: searched '<pattern>' in <paths> · none fits: <why>"
+
+# units_reuse_ok <kind> <the reuse: value> -> rc 0 when the kind is not a `tag` one, or the value is one of those forms
+# filled. It starts no program: the dispatch check asks it.
+units_reuse_ok() {
+  local re=$'\n'"$1 [a-z]+ tag"$'\n' x='(.*[[:alnum:]].*)'
+  [[ $'\n'"$UNITS_KINDS"$'\n' =~ $re ]] || return 0
+  case "$2" in *'<pattern>'*|*'<paths>'*|*'<site>'*|*'<why>'*) return 1 ;; esac
+  re="^searched '$x' in $x · (reused|none fits:) $x\$"
+  [[ "$2" =~ $re ]] && case "${BASH_REMATCH[4]}" in none|none.) return 1 ;; esac
 }
 
 _units_kind_word() { printf '%s\n' "$UNITS_KINDS" | awk -v k="${1:-}" '$1 == k { print $3; exit }'; }
@@ -958,9 +971,10 @@ _units_sched_on() {
 }
 
 _units_sched_run() {
-  local ap; ap="$(_units_facts_cat 'index($0, "|ev=approval|")')"
+  local ap; ap="$(_units_facts_cat 'index($0, "|ev=approval|") || index($0, "|holds=")')"
   {
     printf '\034rows\n%s\n\034facts\n%s\n\034waits\n%s\n' "$4" "$ap" "$7"
+    [[ $ap != *'|holds='* ]] || { bionic_need owed.sh owed_held_by && owed_held_by "$(_units_origin "$2")"; }
     [[ $ap != *'|by=standing.'* ]] || { bionic_need owed.sh owed_waiting && owed_waiting "$2"; }
     printf '\034proofs\n%s\n' "$8"
   } | _UNITS_FLOOR_ST="$5" _UNITS_READ_ST="$6" _UNITS_FACTS_ST="${UNITS_FACTS_STATE:-}" awk -F'\t' -v mode="$1" -v want="$3" \
@@ -987,8 +1001,9 @@ _units_floor_state() {
   printf '%s\n' "$st"
 }
 
-# _units_readings_state <plan> -> `covered` when lib/proof.sh `facts_state`'s review lines hold at the working branch's
-# head, else those that do not, fields space-joined and `; `-joined; a sentence of why when it cannot be computed.
+# _units_readings_state <plan> -> `covered` when none of lib/proof.sh `facts_state`'s review lines owes a reading at the
+# working branch's head (one the release check alone settles owes none), else those that do, fields space-joined and
+# `; `-joined; a sentence of why when it cannot be computed.
 _units_readings_state() {
   local plan="${1:-}" tree head out rc
   declare -F facts_state >/dev/null 2>&1 && declare -F proof_branch_head >/dev/null 2>&1 \
@@ -1004,7 +1019,7 @@ _units_readings_state() {
     2:*"$(bionic_unread '')"*) printf '%s: its facts did not fold; ask again' "$(bionic_unread "the run's facts")"; return 0 ;;
     2:*) printf "the plan's rigor and scale cannot be dealt"; return 0 ;;
   esac
-  out="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $NF != "covered" { $1 = $1; printf "%s%s", (n++ ? "; " : ""), $0 }' OFS=' ')"
+  out="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $NF !~ /^(covered|check)$/ { $1 = $1; printf "%s%s", (n++ ? "; " : ""), $0 }' OFS=' ')"
   printf '%s' "${out:-covered}"
 }
 
@@ -1267,8 +1282,10 @@ _units_sched_awk() {
       at[$1] = n
       next
     }
-    # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits), then owed_waiting.
+    # The waits: `<id> kind <kind> <waits>` and `<id> row <row> <reads>` (lib/plan-read.sh plan_read_waits), then
+    # owed_held_by, the row waiting on the approval of its decision, and owed_waiting.
     part == 3 {
+      if (NF == 2) wl[$1] = wl[$1] ",approval:" $2
       if (NF == 3) wsum[$1, $2] = $3
       if ($2 == "kind") { wl[$1] = $4; wim[$1] = "," $5 "," }
       if ($2 == "row") { m = split($4, a, ","); for (k = 1; k <= m; k++) wr[$1, a[k]] = wr[$1, a[k]] " " $3 }
@@ -1420,7 +1437,7 @@ _units_sched_awk() {
       return 0
     }
     # live_head(i): row i may read the moving head: no open row of its kind sharing a question goes first, and work
-    # has landed past its last reading; past it the judge decides (live_judge). A wait sets lwhy.
+    # has landed past its last reading or live_due; past it the judge decides (live_judge). A wait sets lwhy.
     function live_head(i,   j, h, k, o) {
       if (rbadq[i]) { lwhy = "the read names a question outside " pq " or sits on a row that is not a review"; return 0 }
       for (j = 1; j <= n; j++) {
@@ -1437,7 +1454,7 @@ _units_sched_awk() {
           o = live_oldest(i, 0)
           lwhy = "the head past the " o " review proof at " substr(prvq[o], 1, 12) " is not known here"; return 0
         }
-        if (live_oldest(i, 1) == "") { lwhy = "nothing landed past the " qlab[i] " review proof at " substr(livehead, 1, 12); return 0 }
+        if (live_oldest(i, 1) == "" && !live_due(i)) { lwhy = "nothing landed past the " qlab[i] " review proof at " substr(livehead, 1, 12); return 0 }
         return live_judge(i)
       }
       if (!("review" in prvh)) {
@@ -1446,13 +1463,13 @@ _units_sched_awk() {
       }
       h = prvh["review"]
       if (livehead == "") { lwhy = "the head past the review proof at " substr(h, 1, 12) " is not known here"; return 0 }
-      if (livehead == h) { lwhy = "nothing landed past the review proof at " substr(h, 1, 12); return 0 }
+      if (livehead == h && !live_due(i)) { lwhy = "nothing landed past the review proof at " substr(h, 1, 12); return 0 }
       return live_judge(i)
     }
 
     # rdparse: the piece and whole lines of each question of the judge (facts_state). A question owes a read (rdo) when a line
-    # reads uncovered, its piece line absent, or a line failing with a landed fix for each finding (`unconfirmed`); a line
-    # failing with a finding no fix answers holds it, since no read passes it before that fix. A whole line absent owes
+    # reads uncovered, its piece line absent, or a line failing with each finding fixed or waived (`unconfirmed`); a line
+    # failing with a finding neither answers holds it, since no read passes it before its fix. A whole line absent owes
     # nothing here: a read past a reading is dealt a piece range, which never answers it. rdq is the state a wait names.
     function rdparse(   m, E, k, f, nf, q, s) {
       if (rdp) return rdok
@@ -1469,11 +1486,12 @@ _units_sched_awk() {
       for (q in rdhold) delete rdo[q]
       return rdok
     }
-    function live_owes(i,   k, q) {
-      if (nq[i]) { for (k = 1; k <= nq[i]; k++) if (rq[i, k] in rdo) return 1; return 0 }
-      for (q in rdo) return 1
+    function live_owes(i, due,   k, q) {
+      for (q in rdo) if (!due || rdq[q] == "failing") { if (!nq[i]) return 1; for (k = 1; k <= nq[i]; k++) if (rq[i, k] == q) return 1 }
       return 0
     }
+    # live_due(i): a failing question of row i has every finding answered, so it is read though nothing landed.
+    function live_due(i) { return (readst != "" && rdparse() && live_owes(i, 1)) }
     function live_judge(i,   k, q, s, m, Q) {
       if (readst == "") { needread = 1; lwhy = "the reviews are judged by facts_state and are not known here"; return 0 }
       if (!rdparse()) { lwhy = "the reviews are not known here: " readst; return 0 }
@@ -1482,9 +1500,9 @@ _units_sched_awk() {
       if (nq[i]) m = nq[i]; else m = split(pq, Q, " ")
       for (k = 1; k <= m; k++) {
         q = (nq[i] ? rq[i, k] : Q[k])
-        s = s (k > 1 ? ", " : "") q " " ((q in rdq) ? rdq[q] : "covered")
+        s = s (k > 1 ? ", " : "") q " " ((q in rdq) ? rdq[q] : "owing no read")
       }
-      lwhy = "the judge (facts_state) reads " s " at " substr(livehead, 1, 12) "; a question owes a read when it is uncovered, or failing with a landed fix for each finding"
+      lwhy = "the judge (facts_state) reads " s " at " substr(livehead, 1, 12) "; a question owes a read when code past its reading is uncovered, or it is failing with each finding fixed or waived"
       return 0
     }
     # revcover(j, p): review row j is met once it covers the head, and for a row whose Files are all prose (p) once each
@@ -1509,13 +1527,13 @@ _units_sched_awk() {
     function live_idle(j,   k) {
       if (!nq[j]) {
         if (!("review" in prvh) || livehead == "") return 0
-        if (livehead == prvh["review"]) return 1
+        if (livehead == prvh["review"]) return !live_due(j)
         return (readst != "" && rdparse() && !live_owes(j))
       }
       if (livehead == "") return 0
       for (k = 1; k <= nq[j]; k++) if (!(rq[j, k] in prvq)) return 0
       for (k = 1; k <= nq[j]; k++) if (prvq[rq[j, k]] != livehead) break
-      if (k > nq[j]) return 1
+      if (k > nq[j]) return !live_due(j)
       return (readst != "" && rdparse() && !live_owes(j))
     }
 
@@ -1754,7 +1772,7 @@ units_columns() {
 
 # units_runnable <plan> [criteria] -> one line a fault the plan's text shows that a later step refuses, each naming its
 # fix, a row's opening on its id; rc 1 with any, 0 none, 2 when the readers do not load. It reads the plan, the design
-# its spec: line names and its header, never the run's log, so the plan card, a change to the plan, a task added later
+# its spec: line names and its header, never the run's log, so the plan's put, a change to the plan, a task added later
 # and the commit check ask one question. `criteria` asks the criteria's faults alone.
 units_runnable() {
   local plan="${1:-}" only="${2:-}" out="" v id kind task files art qs owed n first k r p
@@ -1785,6 +1803,9 @@ UNITS_WAITS
       v="$(brief_contract "Files: $files" | sed -n 's/^files=//p' | tr ',' '\n' | /usr/bin/grep -c .)"
       [ "$v" -ge "$n" ] || out="$out"$'\n'"$id: its Files cell \"$files\" holds an entry that is no path: write each entry as a path a start carries" ;;
     esac
+    units_reuse_ok "$kind" "" \
+      || units_reuse_ok "$kind" "$(brief_contract "$(plan_read_section "$plan" "$id")" | sed -n 's/^reuse=//p')" \
+      || out="$out"$'\n'"$id: its section names no search for code to reuse: write one line in ## $id, ${UNITS_REUSE_FORMS/$'\n'/ or }"
     case "$kind" in verify|walk|test|review) ;; *) continue ;; esac
     first="$(printf '%s' "$files" | tr ',' '\n' | awk '{ gsub(/`/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
       index($0, "record/") && /\.md$/ && !/\.progress\.md$/ && !/(^|\/)assumptions\.md$/ && !s[$0]++')"
