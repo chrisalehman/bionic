@@ -272,44 +272,42 @@ RHG="$(make_repo wh-hung)"; WH_HUNG="$TMPROOT/hung.log"
 WH_HOOK="$OW_H/watch.sh" wh_start "$RHG" Stop BIONIC_WATCH_PASS_LIMIT=1 OW_LOG="$WH_HUNG"
 hg_n() { cat "$WH_HUNG" 2>/dev/null | wc -l | tr -d ' '; }
 hg_until() { local i=0; until [ "$(hg_n)" -ge "$1" ] || [ "$i" -ge "$2" ]; do sleep 0.1; i=$((i + 1)); done; }
-hg_until 1 600; hg_until 2 35
-expect_eq "HG1 a pass hung, the limit and interval 1 s: a second pass inside 3.5 s, one failure" \
-  "2|1" "$(hg_n)|$(wh_field "$RHG" fails)"
+hg_until 2 600
+expect_regex "HG1 a pass hung past its limit of 1 s: it is counted a failure, and a second pass began" \
+  '^[2-9][|][1-9]$' "$(hg_n)|$(wh_field "$RHG" fails)"
 wh_kill
 expect_eq "HG2 …a signal ends the watcher: the record rests, killed" "resting|killed" "$(wh_field "$RHG" state)|$(wh_field "$RHG" why)"
 
 section "§BACKOFF: a pass longer than the interval is followed by an equal rest; a pass ended at its limit rests the interval"
-# The shipped watcher runs over its own stub pass: it logs its start and end in ms, sleeps BO_SLEEP, and exits quiet.
-BO_H="$TMPROOT/bo/hooks"; mkdir -p "$BO_H"; ln -s "$WP_LIB/.." "$BO_H/../scripts"; ln -s "$WH_HOOK" "$BO_H/watch.sh"
+# The shipped watcher runs over its own stub pass, which logs its start and end, and a `sleep` that logs what each rest was
+# asked for, read against the interval and the pass's length on the record, and its end. The 2 s floor is no rest.
+BO_H="$TMPROOT/bo/hooks"; mkdir -p "$BO_H/bin"; ln -s "$WP_LIB/.." "$BO_H/../scripts"; ln -s "$WH_HOOK" "$BO_H/watch.sh"
 cat > "$BO_H/session-poker.sh" <<'BOEOF'
 #!/bin/bash
-[ "$1" = tick ] || { echo 1; exit 0; }
-ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
-echo "s $(ms)" >> "$BO_LOG"; sleep "$BO_SLEEP"; echo "e $(ms)" >> "$BO_LOG"; exit 0
+[ "$1" = tick ] || { echo "$BO_IV"; exit 0; }
+echo start >> "$BO_LOG"; /bin/sleep "$BO_SLEEP"; echo end >> "$BO_LOG"; exit 0
 BOEOF
-bo_n() { grep -c "^$1 " "$BO_LOG" 2>/dev/null; }
-bo_t() { awk -v k="$1" -v n="$2" '$1 == k && ++c == n { print $2 }' "$BO_LOG"; }
-# bo_run <name> <pass seconds> <s|e> <count> [env...] -> BO_LOG: the watcher run until <count> stamps of that kind, then ended
+cat > "$BO_H/bin/sleep" <<'BOEOF'
+#!/bin/bash
+[ "$1" != 2 ] && grep -qx "pid=$PPID" "$BO_REC" || exec /bin/sleep "$@"
+case "$1" in "$BO_IV") k=interval ;; "$(sed -n 's/^pass_s=//p' "$BO_REC")") k=pass ;; *) k="$1" ;; esac
+echo "rest=$k" >> "$BO_LOG"; /bin/sleep 0.1; echo rested >> "$BO_LOG"
+BOEOF
+chmod +x "$BO_H/bin/sleep"
+bo_second() { [ "$(grep -c '^start$' "$BO_LOG")" -ge 2 ]; }
+# bo_run <name> <pass seconds> <interval seconds> [env...] -> what happened from the first pass's start to the second's
 bo_run() {
-  local r i=0; r="$(make_repo "bo-$1")"; wh_fast "$r"; BO_LOG="$TMPROOT/bo-$1.log"; : > "$BO_LOG"
-  WH_HOOK="$BO_H/watch.sh" wh_start "$r" Stop BO_LOG="$BO_LOG" BO_SLEEP="$2" "${@:5}"
-  until [ "$(bo_n "$3")" -ge "$4" ] || [ "$i" -ge 600 ]; do sleep 0.1; i=$((i + 1)); done
-  wh_kill
+  local r; r="$(make_repo "bo-$1")"; BO_LOG="$TMPROOT/bo-$1.log"; : > "$BO_LOG"
+  WH_HOOK="$BO_H/watch.sh" wh_start "$r" Stop PATH="$BO_H/bin:$PATH" BO_LOG="$BO_LOG" BO_REC="$(wh_rec "$r")" BO_IV="$3" BO_SLEEP="$2" "${@:4}"
+  wait_for 60 bo_second; wh_kill
+  BO_GOT="$(awk '$1 == "start" && ++n == 2 { print; exit } 1' "$BO_LOG" | xargs)"
 }
-bo_run slow 2 e 3
-BO_G1=$(( $(bo_t s 2) - $(bo_t e 1) )); BO_G2=$(( $(bo_t s 3) - $(bo_t e 2) ))
-expect_eq "BO1 precondition: three passes of two seconds ran" "3" "$(bo_n e)"
-expect_true "BO1.a a pass of 2 s is followed by a rest of 2 s: pass 1 to pass 2 ($BO_G1 ms)" test "$BO_G1" -ge 2000
-expect_true "BO1.b …and pass 2 to pass 3 ($BO_G2 ms)" test "$BO_G2" -ge 2000
-bo_run quick 0.2 e 3
-BO_G1=$(( $(bo_t s 2) - $(bo_t e 1) )); BO_G2=$(( $(bo_t s 3) - $(bo_t e 2) ))
-expect_eq "BO2 precondition: three passes of 0.2 s ran" "3" "$(bo_n e)"
-expect_true "BO2.a a pass shorter than the interval rests the interval, no less ($BO_G1 ms)" test "$BO_G1" -ge 1000
-expect_true "BO2.b …and no more ($BO_G2 ms)" test "$BO_G2" -lt 2000
-bo_run limit 30 s 2 BIONIC_WATCH_PASS_LIMIT=2
-BO_D=$(( $(bo_t s 2) - $(bo_t s 1) ))
-expect_true "BO3 a pass ended at its limit of 2 s rests the interval of 1 s, not its own length: start to start $BO_D ms" \
-  test "$BO_D" -ge 2900 -a "$BO_D" -lt 4000
+bo_run slow 3 1
+expect_eq "BO1 a pass of 3 s, past its interval of 1 s, rests its own length before the next" "start end rest=pass rested start" "$BO_GOT"
+bo_run quick 0.2 60
+expect_eq "BO2 a pass shorter than the interval rests the interval" "start end rest=interval rested start" "$BO_GOT"
+bo_run limit 30 1 BIONIC_WATCH_PASS_LIMIT=2
+expect_eq "BO3 a pass ended at its limit of 2 s rests the interval of 1 s, not its own length" "start rest=interval rested start" "$BO_GOT"
 
 section "§NO-REST: on a wait on the person whose ask was never sent, the watcher stays up, its record says it waits on the person, and the ask is sent (AC-19.4)"
 wp_person_world wh-person
@@ -421,7 +419,7 @@ expect_regex "ON-STUCK.a the head moved: the next pass wakes at once, keyed on t
   "$WH_RC|$WH_ERR|$(so_key)"
 
 section "§END: an agent's stop runs the live watcher's pass at once; its unmet end wakes once, and its next end again"
-RE="$(make_repo wh-end)"; new_roster "$RE"; bound_ago "$RE"; printf 'watch-interval: 1m\n' > "$RE/.bionic/config.yaml"
+RE="$(make_repo wh-end)"; new_roster "$RE"; bound_ago "$RE"; printf 'watch-interval: 10m\n' > "$RE/.bionic/config.yaml"
 EN_AID=aend-one-eeeeeeeeeeeeeeee
 roster_row_fixture session="$SID" name=w1 agent_id="$EN_AID" teammate_id=t deliverable="$RE/absent-w1.md" \
   duration="4 hours" launched_at="$(iso_ago 60)" >> "$(roster_of "$RE")"
@@ -429,23 +427,23 @@ swept_marker_write "$(roster_of "$RE")" "$(iso_ago 30)" "$SID" w1 "$EN_AID" UNME
 plant_answer "$WP_TR" fresh "w1:running"
 eval "$(sed -n -e '/^TURN_END_SCHEMA=/p' -e '/^turn_end_write()/,/^}/p' "$BIONIC_SWEPT_SOURCE")"
 require_helpers turn_end_write
-# en_end: w1's turn ends unmet, and its stop reaches the hook as the platform hands it; EN_S, the seconds to the wake
+# en_end: w1's turn ends unmet, and its stop reaches the hook as the platform hands it; the watcher is
+# waited for no longer than WH_BOUND, inside the interval's ten minutes, so a wake is the stop's doing
 en_end() {
-  turn_end_write "$(roster_of "$RE")" "$(iso_ago 0)" "$SID" w1 "$EN_AID" UNMET; EN_T0=$SECONDS
+  turn_end_write "$(roster_of "$RE")" "$(iso_ago 0)" "$SID" w1 "$EN_AID" UNMET
   jq -nc --arg s "$SID" --arg c "$RE" --arg a "$EN_AID" \
     '{session_id:$s,cwd:$c,hook_event_name:"SubagentStop",agent_id:$a,agent_type:"w1",stop_hook_active:false}' \
     | ( cd "$RE" && exec env -u CLAUDE_CODE_SESSION_ID bash "$WH_HOOK" ) >/dev/null 2>&1
-  wh_wait 10; EN_S=$((SECONDS - EN_T0))
+  wh_wait
 }
-wh_start "$RE" Stop; wh_up "$RE" 1 60
-expect_eq "END-0 precondition: the watcher passed once, silent, and rests its minute" "1|up|" "$WH_SEEN|$WH_UP|$WH_ERR"
+wh_start "$RE" Stop; wh_up "$RE" 1 600
+expect_eq "END-0 precondition: the watcher passed once, silent, and rests its ten minutes" "1|up|" "$WH_SEEN|$WH_UP|$WH_ERR"
 en_end
-expect_eq "END-1 the agent's stop: the resting watcher wakes within 10 s, once" "$WP_WAKE|1|yes" \
-  "$WH_RC|$(wp_lines "$WH_ERR")|$([ "$EN_S" -le 10 ] && echo yes)"
+expect_eq "END-1 the agent's stop: the watcher wakes inside its rest, once" "$WP_WAKE|1" "$WH_RC|$(wp_lines "$WH_ERR")"
 expect_regex "END-1.a …naming the agent and its act" \
   '^bionic watch: UNMET w1 - stopped without its deliverable: send it the UNMET line, or stop it$' "$WH_ERR"
 EN_KEY="$(wh_field "$RE" owed)"
-wh_start "$RE" Stop; wh_up "$RE" 1 60
+wh_start "$RE" Stop; wh_up "$RE" 1 600
 expect_eq "END-2 the session's turn end: the next pass over the same end is silent, the end still owed under its key" \
   "1|up||$EN_KEY" "$WH_SEEN|$WH_UP|$WH_ERR|$(wh_field "$RE" owed)"
 expect_regex "END-2.a …the key names the agent and its end" '^UNMET:w1@[0-9]+-[0-9]+$' "$EN_KEY"

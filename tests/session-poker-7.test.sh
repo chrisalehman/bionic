@@ -312,40 +312,21 @@ forget_digest "$CLU"; poke "$CLU" tick; CLU_TICK="$OUT"
 expect_eq "CLL-2 the status line over a chain sitrep_chain could not read says so, with no close time" "1|0" \
   "$(printf '%s\n' "$CLU_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close unknown: the chain could not be read$')|$(printf '%s\n' "$CLU_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close [0-9][0-9]*:[0-9][0-9]')"
 
-section "§CHAIN-LINEAR: sitrep_chain reads rows past 64,000 bytes in under two seconds, and hands the scheduler their line count, 1 for none"
-# fails-when: the line count is a pattern substitution over the rows, which bash runs in time that grows with the square of
-# the bytes, so the call over 130 KB of rows takes seconds (CL-2); or the count drifts from the rows' lines, so units_chain
-# is handed a ceiling other than the line count, or other than 1 for no rows (CL-3 to CL-3c).
+section "§CHAIN-LINEAR: sitrep_chain hands the scheduler the rows' line count, 1 for none"
+# fails-when: the count drifts from the rows' lines, so units_chain is handed a ceiling other than the line count, or other
+# than 1 for no rows (CL-3 to CL-3c). What the count costs over 1200 rows is tests/time-target-2.test.sh's to time.
 CL_SH="$TMPROOT/cl-chain.sh"
-# The newest bash on PATH is the shell the hooks run under; the pattern substitution is slow beyond use under macOS's 3.2.
 . "$(dirname "$0")/lib/newest-bash.sh"; CL_BASH="$(ht_newest_bash)"
 cat > "$CL_SH" <<'CL'
-# <hooks dir> <lib dir> chain -> the rows' bytes, sitrep_chain's exit and answer over 1200 rows, and the seconds it took
-# <hooks dir> <lib dir> ceiling <file> <rows> -> the ceiling sitrep_chain hands units_chain, written to <file>
+# <hooks dir> <lib dir> <file> <rows> -> the ceiling sitrep_chain hands units_chain, written to <file>
 export LC_ALL=en_US.UTF-8
 . "$2/loader.sh" 2>/dev/null; export BIONIC_LIB="$2"
 bionic_need units.sh units_chain || exit 9
 eval "$(awk '/^sitrep_chain[(][)] [{]/ { p = 1 } p; p && /^}/ { exit }' "$1/poker/sitrep.sh")"
-now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
-case "$3" in
-chain)
-  rows="$(awk -v tb=$'\t' 'BEGIN { for (i = 1; i <= 1200; i++) printf "R%d%stitle of row %d, long enough to read like a plan row%sbuild%sx%simplementor%s-%s10%sREQ-1%slib/a.sh%spending%s-%s-\n", i, tb, i, tb, tb, tb, tb, tb, tb, tb, tb, tb, tb }')"
-  edges="$(printf 'R1\tR2\nR2\tR3\nR3\tR4')"
-  t0="$(now)"; out="$(sitrep_chain p "$rows" "" "$edges")"; rc=$?; t1="$(now)"
-  printf '%s|%s|%s|%s\n' "${#rows}" "$rc" "$out" "$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }')" ;;
-ceiling)
-  CF="$4"; units_chain() { cat > /dev/null; printf '%s' "$1" > "$CF"; printf 'chain\t\t0\n'; }
-  sitrep_chain p "$5" "" "" > /dev/null ;;
-esac
+CF="$3"; units_chain() { cat > /dev/null; printf '%s' "$1" > "$CF"; printf 'chain\t\t0\n'; }
+sitrep_chain p "$4" "" "" > /dev/null
 CL
-CL_OUT="$("$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$SP_SCR/lib" chain)"
-CL_BYTES="${CL_OUT%%|*}"; CL_REST="${CL_OUT#*|}"; CL_SECS="${CL_OUT##*|}"
-expect_true "CL-1 precondition: the rows are past 64,000 bytes (${CL_BYTES:-none: $CL_OUT})" test "${CL_BYTES:-0}" -ge 64000
-expect_eq "CL-1b …and sitrep_chain over them exits 0 with the chain R1 to R4, 40 min, the sizes the rows carry" \
-  "0|chain	R1,R2,R3,R4	40" "${CL_REST%|*}"
-expect_true "CL-2 the call over the rows answers in under two seconds (took ${CL_SECS:-none}s)" \
-  awk -v s="${CL_SECS:-99}" 'BEGIN { exit !(s < 2) }'
-cl_ceiling() { rm -f "$TMPROOT/cl-ceiling"; "$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$SP_SCR/lib" ceiling "$TMPROOT/cl-ceiling" "$1"; cat "$TMPROOT/cl-ceiling" 2>/dev/null; }
+cl_ceiling() { rm -f "$TMPROOT/cl-ceiling"; "$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$SP_SCR/lib" "$TMPROOT/cl-ceiling" "$1"; cat "$TMPROOT/cl-ceiling" 2>/dev/null; }
 expect_eq "CL-3 no rows are a ceiling of 1" "1" "$(cl_ceiling '')"
 expect_eq "CL-3b one row is a ceiling of 1" "1" "$(cl_ceiling 'R1	a')"
 expect_eq "CL-3c three rows are a ceiling of 3, each line counted whatever it holds" "3" "$(cl_ceiling $'R1\ta\n\nR3\tb c')"
@@ -381,35 +362,43 @@ expect_eq "PG-3b with a cap refusal planted in a copy of task-add, the same sear
 bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
 expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
 
-section "§PAGES-FRAME: the decision page shows one frame, the one the put prints, and holds each rule of asking"
-# fails-when: a second form's heading is put back (PF-1); the page's frame and the printer's differ (PF-2); one of its rules is cut (PF-3).
+section "§PAGES-FRAME: the decision page shows one frame in its two forms, each as the put prints it, and holds each rule of asking"
+# fails-when: a second form's heading is put back (PF-1); a frame of the page and the printer's differ (PF-2); one of its rules is cut (PF-3).
 PF_PG="$PG_ROOT/skills/decision/SKILL.md"
 expect_eq "PF-1 AC-15.1 the page's headings are the rule, the frame, when it applies and the put, and no other form" \
   "Whose call it is,The frame,When it applies,The put" "$(awk '/^```/ { f = !f; next } !f' "$PF_PG" | sed -n 's/^##* //p' | sed 1d | paste -sd, -)"
-# The page's example, put by its own parts, must print as the page shows it.
-PF_SHOWN="$(awk '/^```/ { f = 0 } f || /^### D/ { f = 1; print }' "$PF_PG")"
-PF_ARGS=(); PF_T=""; PF_O=(); PF_A=()
-# The table's head gives each option and its mark, each row below it a measure and one answer per option.
-while IFS= read -r l; do
-  case "$l" in
-    ''|'|---'*|'Reply '*) ;;
-    '### '*) PF_T="${l#*· }" ;;
-    'Costly to undo: '*) PF_ARGS+=(--costly "${l#*: }") ;;
-    '| | '*) IFS='|' read -r -a c <<< "${l#'| |'}"; for o in "${c[@]}"; do o="${o# }"; o="${o% }"; PF_O+=("${o#*. }"); PF_A+=(""); done ;;
-    '| '*) IFS='|' read -r -a c <<< "${l#|}"; m="${c[0]# }"; PF_ARGS+=(--measure "${m% }")
-      for ((i = 1; i < ${#c[@]}; i++)); do o="${c[i]# }"; PF_A[i - 1]="${PF_A[i - 1]}${o% }|"; done ;;
-    'The answer changes if '*) l="${l#The answer changes if }"; PF_ARGS+=(--fact "${l%.}") ;;
-    '**Recommended: option '*) l="${l#\*\*Recommended: option }"; PF_ARGS+=(--recommends "${l%%.*}" --why "${l#*\*\* }") ;;
-    *) PF_ARGS+=(--principle "$l") ;;
-  esac
-done <<< "$PF_SHOWN"
-for ((i = 0; i < ${#PF_O[@]}; i++)); do
-  o="${PF_O[i]}"; case "$o" in *' (a patch)') PF_ARGS+=(--patch "${o% (a patch)}") ;; *) PF_ARGS+=(--option "$o") ;; esac
-  IFS='|' read -r -a c <<< "${PF_A[i]}"; for o in "${c[@]}"; do PF_ARGS+=(--answer "$o"); done
-done
+# pf_put <frame> -> the frame put by its own parts, read back from its lines, then its decision ruled, so the next
+# stands alone as the page shows it. A list line is an option's answer above the recommendation, and a fact below it.
+pf_put() {
+  local l d="" t="" r="" n=0 m=() o=() a=()
+  while IFS= read -r l; do
+    case "$l" in
+      ''|'Reply '*|'The answer changes if:') ;;
+      '### '*) d="${l#\#\#\# }"; d="${d%% *}"; t="${l#*· }" ;;
+      '- **Yes:** '*) a+=(--yes "${l#*\*\* }") ;;
+      '- **No:** '*) a+=(--no "${l#*\*\* }") ;;
+      '**Recommended: '*) r="${l#*: }"; r="${r%%.*}"; r="${r#option }"; a+=(--recommends "$r" --why "${l#*\*\* }") ;;
+      '**'*'** (a patch)') n=$((n + 1)); l="${l#*. }"; o+=(--patch "${l%\*\* (a patch)}") ;;
+      '**'*) n=$((n + 1)); l="${l#*. }"; o+=(--option "${l%\*\*}") ;;
+      'Easy to undo: '*) a+=(--easy "${l#*: }") ;;
+      'Costly to undo: '*) a+=(--costly "${l#*: }") ;;
+      'The answer changes if '*) a+=(--fact "${l#The answer changes if }") ;;
+      '- '*) l="${l#- }"; if [ -n "$r" ]; then a+=(--fact "$l"); else [ "$n" -gt 1 ] || m+=(--measure "${l%%: *}"); o+=(--answer "${l#*: }"); fi ;;
+      *) a+=(--principle "$l") ;;
+    esac
+  done <<< "$1"
+  case " ${a[*]-} " in *' --fact '*) ;; *) a+=(--facts none) ;; esac
+  poke "$PFR" decisions put "$d" "$t" --holds none "${a[@]}" ${m[@]+"${m[@]}"} ${o[@]+"${o[@]}"}
+  PF_PUT="$RC|$(printf '%s\n' "$OUT" | sed -n '/^### D/,$p')"
+  case "$r" in yes) poke "$PFR" decisions rule "$d" --yes ;; *) poke "$PFR" decisions rule "$d" --option "$r" ;; esac
+}
 PFR="$(make_repo page-frame)"; s34_plan "$PFR" 4 >/dev/null
-poke "$PFR" decisions put D7 "$PF_T" --holds none ${PF_ARGS[@]+"${PF_ARGS[@]}"}
-expect_eq "PF-2 AC-15.1 the frame the page shows is the frame the put prints for its parts, line for line" "0|$PF_SHOWN" "$RC|$(printf '%s\n' "$OUT" | sed -n '/^### D/,$p')"
+for pf in 1:'**1** or **2**' 2:'**yes** or **no**'; do
+  PF_SHOWN="$(awk -v n="${pf%%:*}" '/^```/ { f = 0 } /^### D/ { f = ++c == n } f' "$PF_PG")"
+  expect_eq "PF-2a the page's frame ${pf%%:*} is read whole, to its reply line" "Reply ${pf#*:}" "$(tail -1 <<< "$PF_SHOWN")"
+  pf_put "$PF_SHOWN"
+  expect_eq "PF-2 AC-15.1 AC-34.7 frame ${pf%%:*} of the page is the frame the put prints for its parts, line for line" "0|$PF_SHOWN" "$PF_PUT"
+done
 PF=""
 while IFS='~' read -r a b c; do PF="$PF$(/usr/bin/grep -F "$a" "$PF_PG" | /usr/bin/grep -F "$b" | /usr/bin/grep -cF "$c") "; done <<'PF_RULES'
 does not fit~two decisions~split it

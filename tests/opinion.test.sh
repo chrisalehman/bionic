@@ -44,7 +44,7 @@ pwd -P > "$STUB_DIR/cwd"; ls -A > "$STUB_DIR/ls"; find . -type f > "$STUB_DIR/fi
 case "$in" in *OBJECT-ME*) STUB=object ;; *HALF-DOLLAR*) STUB=half ;; esac
 case "$STUB" in
   exit3) cat "$STUB_DIR/pass.json"; exit 3 ;;
-  slow) exec sleep 30 ;;
+  slow) echo asked > "$STUB_DIR/slow"; trap 'kill $!; exit 143' TERM; sleep 30 & wait; echo answered >> "$STUB_DIR/slow" ;;
   *) cat "$STUB_DIR/$STUB.json" ;;
 esac
 STUB_EOF
@@ -125,9 +125,9 @@ for s in prose garbage; do
   eval "COST_$s=\"\$(field 5)\""
 done
 expect_eq "O-5: an unreadable reply still says its cost, and one that states none leaves the field empty" "0.25|" "$COST_prose|$COST_garbage"
-SECONDS=0; OPINION_WAIT=2 STUB=slow ask "$C" "$D" "$B"; took=$SECONDS
+OPINION_WAIT=2 STUB=slow ask "$C" "$D" "$B"
 expect_eq "O-5: a slow claude is no answer at the wait" $'2\tnone\tno answer in 2s' "$RC"$'\t'"$(field 1)"$'\t'"$(field 2)"
-expect_true "O-5: it returns within 6 s (took ${took})" test "$took" -le 6
+expect_eq "O-5: it returns before the slow one answers" "asked" "$(xargs < "$STUB_DIR/slow")"
 expect_regex "O-5: the slow stub had a pid" '^[0-9]+$' "$(cat "$STUB_DIR/pid")"
 expect_false "O-5: the slow one is killed" kill -0 "$(cat "$STUB_DIR/pid")"
 expect_eq "O-5: nothing on stderr" "" "$ERR"

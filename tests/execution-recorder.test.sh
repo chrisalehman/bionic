@@ -346,9 +346,9 @@ expect_contains "…the id is normalized into the row instead, as the writer wou
   "agent_id=aevil-3333333333333333 ${ROSTER_ROW_SCHEMA}|" "$(cat "$S1_ROSTER" 2>/dev/null)"
 
 
-# P (performance). This arm rescans the whole roster on every dispatch; the cost was 9260 ms at 3000 rows against the
-# 10 s hook timeout. The fix is the prefilter, not a cap: a cap evicted by recency and disarmed the staleness wall for
-# live agents. Pinned here: the ledger is never truncated, and the scan stays cheap.
+# P (performance). This arm rescans the whole roster on every dispatch, and reading each of 3000 rows field by field costs
+# about the 10 s hook timeout. The fix is the prefilter, not a cap: a cap evicted by recency and disarmed the staleness wall
+# for live agents. Pinned here: the ledger is never truncated, and only the event's own rows are read by field.
 #
 # Haystacks stay row-scoped: `expect_contains` is `printf | grep -qF` under pipefail, and on a multi-megabyte haystack
 # grep exits first and printf takes SIGPIPE, a false FAIL.
@@ -369,16 +369,11 @@ roster_row_fixture status=intended session="$SID_A" name=live-one agent_id= \
 } >> "$PR_ROSTER"
 PR_BEFORE=$(grep -c "^${ROSTER_ROW_SCHEMA}|" "$PR_ROSTER" 2>/dev/null || echo 0)
 
-# Whole seconds, deliberately: `date +%s` is on every platform, and the budget separates 0.1 s from 9.3 s.
-PR_T0=$(date -u +%s)
-run_rec "$(mk_agent_post "$SID_A" "$PR_TR" "$PR_REPO" "w99-impl" "$NEW_AID" "$TUID")"
-PR_ELAPSED=$(( $(date -u +%s) - PR_T0 ))
-if [ "$PR_ELAPSED" -lt 5 ]; then
-  :
-else
-  no "one completion against a 3000-row roster stays inside the hook timeout" \
-     "took ${PR_ELAPSED}s — the per-row prefilter is not doing its job"
-fi
+echo 'set -x' > "$SANDBOX/trace.env"
+BASH_ENV="$SANDBOX/trace.env" run_rec "$(mk_agent_post "$SID_A" "$PR_TR" "$PR_REPO" "w99-impl" "$NEW_AID" "$TUID")"
+pr_read() { /usr/bin/grep -E '^\++ line_field ' "$SANDBOX/.err" | /usr/bin/grep -c "|name=$1"; }
+expect_eq "one completion against a 3000-row roster reads its own row by field, and none of the 3000 others" \
+  "yes 0" "$([ "$(pr_read w99-impl)" -ge 1 ] && echo yes) $(pr_read old-)"
 
 expect_eq "the ledger is NOT truncated: the completion is a pure append" \
   "$((PR_BEFORE + 1))" "$(grep -c "^${ROSTER_ROW_SCHEMA}|" "$PR_ROSTER" 2>/dev/null || echo 0)"

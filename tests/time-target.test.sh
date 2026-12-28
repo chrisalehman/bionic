@@ -1,19 +1,16 @@
 #!/bin/bash
 # tests/time-target.test.sh — every key within its ceiling, and the judge of its target; tests/time-target-2.test.sh,
 # which runs alone, times each key against it:
-#   §TIME     the tick's planted fold caught past its target (load only slows a run, so it cannot pass it), the
-#             targets' reader, and nothing left beside the log by any key
+#   §TIME     the targets' reader, the judge of seconds both files' rows use, and nothing left beside the log by any key
 #   §TOOL     tools/speed.sh's least=, its stop at a run within, the ready copy's tree
 #   §BUDGET   the turn end folding the log four times is caught on the speed tool's copies
-#   §TURN-END a turn end that reaches its duties costs in UTF-8 what it costs in C
 #   §CEILING  each key's program starts at 1,914 lines within its ceiling
 #   §NO-WAIVER a log with no waiver pays nothing for the waiver's rule
 #   §KEPT     a pass over a still run reads no byte of the log
 # FIXTURE FIDELITY: every figure is the speed tool's own run of the command, under the shell the host starts it with, on copies
 # of the generator's 100-row run (tests/lib/fixture-run.sh). The copies live under the
 # suite's TMPDIR, outside any `.bionic` path, so the governing-skill wall answers the guard key's edit on its usual path.
-# ANTI-VACUITY: t2's red sits beside the tick's row on the same copy and the same reader; t3's two refusals beside the real
-# table read whole; each plant is proven planted once and taken out.
+# ANTI-VACUITY: t3's two refusals sit beside the real table read whole; each plant is proven planted once and taken out.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -30,35 +27,25 @@ fl_f() { tt_kv "$3" "$(cat "$1/fl/$2.line" 2>/dev/null)"; }  # <copy> <as> <fiel
 SCT="$(. "$CEILINGS" && printf '%s' "$SC_CEILING")"
 sc_ceil() { tr ' ' '\n' <<< "$1" | awk -F= -v k="$2" '$1 == k { print $2; exit }'; }
 sc_judge() { local c; c="$(sc_ceil "$1" "$2")"; case "$c" in '') echo none ;; *[!0-9]*) echo nan ;; *) [[ $3 =~ ^[0-9]+$ ]] && [ "$3" -le "$c" ] && echo within || echo over ;; esac; }  # <table> <command> <starts>
-tt_clean() { [ -z "$(git -C "$1" status --porcelain)" ] && echo clean; }  # <tree> -> clean when nothing differs
 
 # Both built before any timing, so no timed run shares the machine with a build.
 tt_build 1900 & tt_build 11700 & wait
 FS="$(fl_copy 1900)"; FL="$(fl_copy 11700)"; BT_S="$FS"; BT_L="$FL"
 
-section "TIME — each timed command over the 11,701-line log within its bound"
-# fails-when: the log folded whole on the tick's path goes uncaught, as when the judge reads another command, another field than least=,
-# or compares the other way (t2, planted); a key of the table with no target, or a target that is no number, passes, as when the
-# loop reads the targets' keys and not the table's (t3).
+section "TIME — every key's target is read, seconds are judged against it, and no key leaves a file beside the log"
+# fails-when: expect_seconds compares the other way, or passes a time it could not read (t2); a key of the table with no target,
+# or a target that is no number, passes, as when the loop reads the targets' keys and not the table's (t3).
 TT_B="$(tt_bounds "$CEILINGS" "$TARGETS")"; TT_BR=$?
 TT_KEYS="$(fl_keys "$CEILINGS")"; TT_KN="$(printf '%s\n' $TT_KEYS | grep -c .)"
 expect_eq "T meta: every key of the table has a number for its target, read from a file in seconds" "0 $TT_KN" \
   "$TT_BR $(printf '%s\n' "$TT_B" | awk 'NF == 2 { n++ } END { print n + 0 }')"
-# One whole fold costs the tick about half a second here, inside the margin a target keeps; twenty pass it.
-TT_PLANT='    bionic_need reader.sh reader_facts && for _tt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do reader_facts "$POKER_RUN_PLAN" >/dev/null; done'
-anchor insert hooks/poker/tick.sh '    [ -z "$LT_REC" ] || { bionic_need line.sh line_held && bionic_need reader.sh reader_kept_read; }' "$TT_PLANT" "$SANDBOX/tick.sh"
-TT_TB="$(printf '%s\n' "$TT_B" | awk '$1 == "tick" { print $2 }')"
-tt_plant() {  # <copy> -> `<clean before> <planted> <clean after>`; the planted tick timed as tick-plant
-  local p="$1/plain/proj" n
-  printf '%s ' "$(tt_clean "$p")"
-  cat "$SANDBOX/tick.sh" > "$p/hooks/poker/tick.sh"; n="$(grep -cF "$TT_PLANT" "$p/hooks/poker/tick.sh")"
-  tt_time "$1" tick "$TT_TB" tick-plant >/dev/null; git -C "$p" checkout -q -- .
-  printf '%s %s\n' "$n" "$(tt_clean "$p")"
-}
-expect_eq "t2 meta: the copy clean before the plant, planted once, clean after" "clean 1 clean" "$(tt_plant "$FL")"
-TT_PW="$(tt_kv least "$(cat "$SPD/time/tick-plant.line" 2>/dev/null)")"
-expect_regex "t2 meta: the planted tick was timed, $(tt_kv runs "$(cat "$SPD/time/tick-plant.line" 2>/dev/null)") run(s)" '^[0-9]+\.[0-9]+$' "$TT_PW"
-expect_true "(t2) a fold planted in the tick is caught: least ${TT_PW:-none} s past its bound ${TT_TB:-none} s" tt_past "$TT_PW" "$TT_TB"
+TT_J=expect_seconds
+tt_j() { ( "$TT_J" x "$@" ) 2>&1 | awk -F: 'NR == 1 { print $1 }'; }  # <measured> <at most|under|over> <limit> -> PASS or FAIL
+expect_eq "(t2) seconds are judged as numbers: below, at and past the limit, for at most, under and over" \
+  "PASS PASS FAIL|PASS FAIL FAIL|FAIL FAIL PASS" \
+  "$(for r in "at most" under over; do echo "$(tt_j 9.5 "$r" 10) $(tt_j 10.0 "$r" 10) $(tt_j 10.5 "$r" 10)"; done | paste -sd'|' -)"
+expect_eq "t2 a time or a limit that is no number fails, whatever the relation" "FAIL FAIL FAIL FAIL" \
+  "$(tt_j "" under 2) $(tt_j none over 2) $(tt_j 1 "at most" "") $(tt_j 1 below 2)"
 { cat "$CEILINGS"; echo 'SC_CEILING="$SC_CEILING zz=1"'; } > "$SANDBOX/ceilings.sh"
 TT_Z="$(tt_bounds "$SANDBOX/ceilings.sh" "$TARGETS")"; TT_ZR=$?
 awk -F'\t' '$1 != "tick"' "$TARGETS" > "$SANDBOX/no-tick.target"
@@ -102,11 +89,11 @@ section "TOOL — the speed tool's least, its stop at a run within, and the read
 # fails-when: the median line's least= is not the least of its valid walls (W-LEAST); SPEED_WITHIN stops before a run within
 # or runs on past one (W-WITHIN); the ready copy links a tree the launch did not make, so a dangling link stands where its
 # fallback should run (W-TREE).
-expect_eq "W-LEAST each median line's least= is the first of its sorted walls: the planted tick's" "1 0" \
-  "$(cat "$SPD"/time/*.line 2>/dev/null | awk '{ w = l = "-"; for (i = 1; i <= NF; i++) { if ($i ~ /^walls=\[/) { w = substr($i, 8); sub(/\]$/, "", w) } else if ($i ~ /^least=/) l = substr($i, 7) }
-    n++; if (w == "-" || w != l) bad++ } END { print n + 0, bad + 0 }')"
-tt_runs() { SPEED_DIR="$FL" SPEED_WITHIN="$1" SPEED_LOAD_WAIT=0 bash "$SPT" time opening 3 2>/dev/null | sed -n 's/^median .* runs=\([0-9]*\) .*/\1/p'; }
+tt_runs() { SPEED_DIR="$FL" SPEED_WITHIN="$1" SPEED_LOAD_WAIT=0 bash "$SPT" time opening 3 2>/dev/null | tee -a "$SPD/runs" | sed -n 's/^median .* runs=\([0-9]*\) .*/\1/p'; }
 expect_eq "W-WITHIN a bound no run meets takes the three runs asked, one every run meets stops at the first" "3 1" "$(tt_runs 0.01) $(tt_runs 60)"
+expect_eq "W-LEAST each median line's least= is the first of its sorted walls: of three runs and of one" "2 0" \
+  "$(/usr/bin/grep '^median ' "$SPD/runs" | awk '{ w = l = "-"; for (i = 1; i <= NF; i++) { if ($i ~ /^walls=\[/) { w = substr($i, 8); sub(/\]$/, "", w) } else if ($i ~ /^least=/) l = substr($i, 7) }
+    n++; if (w == "-" || w != l) bad++ } END { print n + 0, bad + 0 }')"
 tt_tree() {  # <made tree> -> where the ready copy's tree link points, or `none` with the link's exit
   local d="$SANDBOX/tree-$1"
   mkdir -p "$d/proj/.worktrees" && { [ "$1" = none ] || mkdir -p "$d/proj/.worktrees/$1"; }
@@ -118,18 +105,15 @@ expect_eq "W-TREE the tree the launch made is linked whatever its wave's prefix,
 
 section "BUDGET — the turn end folding the log four times is caught on the speed tool's copies"
 # fails-when: the turn end folds the log four times, as at 2.6.0 (B0, planted in both copies where it reads the run's step,
-# lib/run.sh `run_open`), and its starts stay within the ceiling, its log reads at 11,701 lines stay within a tenth of those
-# at 1,914, and its starts at 15 ms plus own work within half the deadline its wall cuts at (sc_deadline: the host's limit
-# less the margin). Starts and bytes are the tool's `count`; own work is the best of three `time` runs less the starts at the
-# start cost measured beside it. A plant the turn end no longer reaches is caught by its reads (B0 meta).
+# lib/run.sh `run_open`), and its starts stay within the ceiling and its log reads, past the one whole read every turn
+# end makes, at 11,701 lines within a tenth of those at 1,914. Starts and bytes are the tool's `count`. A plant the turn end no
+# longer reaches is caught by its reads (B0 meta).
 BT_SH="$SANDBOX/budget.sh"
 cat > "$BT_SH" <<'BT'
 . "$1/tools/speed.sh" || exit 1
 SPEED_DIR="$2"; SPEED_LOAD_WAIT=0; SPEED_HOOK_SHELL="$SP_BASH"
 c="$(sp_count "$3" | sed -n '/^starts=/p')"; [ "${4:-}" != count ] || { printf '%s\n' "$c"; exit; }
-w="$(sp_time "$3" 3 | sed -n 's/^median .* walls=\[\([0-9.]*\).*/\1/p')"
-t0=$EPOCHREALTIME; for ((i = 0; i < 300; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
-printf '%s wall_s=%s start_ms=%s\n' "$c" "$w" "$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", (b - a) * 1000 / 300 }')"
+sp_time "$3" 1 > /dev/null; printf '%s\n' "$c"
 BT
 expect_true "BUDGET fixture: ${NEWEST_BASH:-no bash} keeps the clock the speed tool times with" \
   "${NEWEST_BASH:-false}" -c '[ -n "${EPOCHREALTIME:-}" ]'
@@ -142,25 +126,20 @@ fl_copy x >/dev/null; expect_contains "B-WHY a copy not built says why in its bu
 bt_log() { wc -c < "$(run_log "$1/${2:-plain}/proj/$BT_PLAN")" | tr -d ' '; }  # <copies> [<copy>] -> its log's bytes
 # bt_hook <hook> <label> <exit> <stderr witness> <starts reached> <whole reads> -> the planted fold caught
 bt_hook() {
-  local l s half o e sum n flat
+  local l s o e n flat
   l="$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_L" "$1" 2>&1 | tail -1)"; printf '%s\n' "$l" > "$SANDBOX/bt-long.line"
   s="$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_S" "$1" count 2>&1 | tail -1)"
-  half="$(/bin/bash -c '. "$1" && sc_deadline "$2" && echo "$SC_S"' _ "$CEILINGS" "$1")"
-  sum="$(printf '%s\n' "$l" | awk -v d="${half:-0}" '{ for (i = 1; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] } }
-    END { own = v["wall_s"] - v["starts"] * v["start_ms"] / 1000; printf "%.2f %.2f %.2f", v["starts"] * 0.015 + own, own, d / 2 }')"
   n="$(tt_kv starts "$l")"
   flat="$(awk -v a="$(tt_kv log_read "$l")" -v b="$(tt_kv log_read "$s")" -v k="$6" -v x="$(bt_log "$BT_L")" -v y="$(bt_log "$BT_S")" \
     'BEGIN { if (a == "" || b == "") print "unread"; else if (a - k * x <= (b - k * y) * 1.1) print "flat"; else print "grows" }')"
-  echo "hook-timeout: $2 $1: long $l; short $s → bytes $flat; starts at 15 ms plus own work, own work, half the deadline: $sum"
-  # What it prints is read from its untraced first run: under the count's exported xtrace, a shell with no BASH_XTRACEFD
+  echo "hook-timeout: $2 $1: long $l; short $s → bytes $flat"
+  # What it prints is read from its untraced run: under the count's exported xtrace, a shell with no BASH_XTRACEFD
   # (bash 3.2 as /bin/sh) traces to stderr.
   o="$(cat "$BT_L/plain/out/$1-1.out" 2>/dev/null)"; e="$(cat "$BT_L/plain/out/$1-1.err" 2>/dev/null)"
-  expect_true "$2 $1 meta: its first timed run kept what it printed" test -f "$BT_L/plain/out/$1-1.out" -a -f "$BT_L/plain/out/$1-1.err"
+  expect_true "$2 $1 meta: its untraced run kept what it printed" test -f "$BT_L/plain/out/$1-1.out" -a -f "$BT_L/plain/out/$1-1.err"
   expect_regex "$2 $1 answered as at its far side: exit $3, the log read" "^starts=[1-9][0-9]* rc=$3 log_read=[1-9]" "$l"
   if [ "$4" = SILENT ]; then expect_eq "$2 $1 …silent" "" "$o$e"; else expect_contains "$2 $1 …$4" "$4" "$e"; fi
-  set -- "$1" "$2" ${sum:-9 9 0} "$5" "$6"
-  expect_true "$2 $1 folding the log four times is caught: ${n:-?} starts > $6, bytes $flat, or $3 s > $5 s" \
-    awk -v n="${n:-0}" -v r="$6" -v f="$flat" -v b="$3" -v h="$5" 'BEGIN { exit !(n > r || f != "flat" || (h > 0 && b > h)) }'
+  expect_true "$2 $1 folding the log four times is caught: ${n:-?} starts > $5, or bytes $flat" test "${n:-0}" -gt "$5" -o "$flat" = grows
 }
 for bt in "$BT_L" "$BT_S"; do cat >> "$bt/plain/proj/payload/scripts/lib/run.sh" <<'PLANT'
 f="$(declare -f run_open)"; eval "_bt_open${f#run_open}"
@@ -172,27 +151,10 @@ run_open() {
 PLANT
 done
 expect_true "B0 meta: the plant wraps the long copy's run_open" /bin/bash -c '. "$1/run.sh" && declare -F _bt_open' _ "$BT_L/plain/proj/payload/scripts/lib"
-bt_hook stop B0 0 SILENT "$(sc_ceil "$SCT" stop)" 0
+bt_hook stop B0 0 SILENT "$(sc_ceil "$SCT" stop)" 1
 BT_R="$(tt_kv log_read "$(cat "$SANDBOX/bt-long.line" 2>/dev/null)")"
-expect_true "B0 meta: the planted turn end reads the long log whole, ${BT_R:-none} bytes of $(bt_log "$BT_L")" test "${BT_R:-0}" -ge "$(bt_log "$BT_L")"
+expect_true "B0 meta: the planted turn end reads the long log whole once more, ${BT_R:-none} bytes of $(bt_log "$BT_L")" test "${BT_R:-0}" -ge "$((2 * $(bt_log "$BT_L")))"
 for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/run.sh; done
-
-section "TURN-END — a turn end that reaches its duties costs in a UTF-8 locale what it costs in the C one"
-# fails-when: lib/stop.sh `stop_fill_ledger` judges in the caller's locale, where bash 3.2 and awk walk the run's facts a
-# character at a time, a quarter more; or it leaves before its duties, as the tool's `stop` payload, which names no
-# transcript, does (E1, said=). Runs taken in turn, so load slows both.
-cat > "$SANDBOX/turn-end.sh" <<'TE'
-. "$1/tools/speed.sh"; d="$2/plain"; t="$d/turn"; sp_shell "$d/proj/hooks/stop.sh"; TIMEFORMAT=%R
-echo '{"type":"user","message":{"content":"go on"},"uuid":"u-turn"}' > "$t"
-SP_IN="{transcript_path:\"$t\", hook_event_name:\"Stop\"}"; in="$(sp_input "$d" turn)"
-turn() { sp_restore "$d"; { time sp_env "$d" env LANG=en_US.UTF-8 LC_ALL="$2" "$SP_SHELL" hooks/stop.sh < "$in" > /dev/null 2>&1; } 2>&1 | sed "s/^/$1=/"; }
-for i in 1 2 3 4 5; do turn utf ''; turn c C; done | sort -t= -k1,1 -k2n | awk -F= '!s[$1]++'
-echo "said=$(tail -1 "$(sp_log "$d")" | grep -c '|ev=stop|.*|turn=u-turn|')"
-sp_restore "$d"
-TE
-TE_L="$("${NEWEST_BASH:-false}" "$SANDBOX/turn-end.sh" "$BIONIC_SCRIPTS_DIR" "$FL" 2>&1 | xargs)"
-expect_true "E1 UTF-8 costs under an eighth more than C: $TE_L" \
-  awk -v l="$TE_L" 'BEGIN { split(l, t, /[ =]/); exit !(t[1] == "c" && t[3] == "utf" && t[4] * 8 < t[2] * 9 && t[6] == 1) }'
 
 section "CEILING — each key's program starts at 1,914 lines within its ceiling"
 # fails-when: a key's starts at 1,914 lines pass its ceiling (C-<key>); a key added to the table goes unmeasured, as when

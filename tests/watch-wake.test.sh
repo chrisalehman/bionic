@@ -670,11 +670,11 @@ expect_eq "OW15 two returns told, one of them settled: the other, unchanged, wak
   "$(ow_seq "$OW_A\tc1\n$OW_C" "$OW_A\tc1\n$OW_C" "$OW_C" "$OW_C\n$OW_A\tc1")"
 expect_eq "OW14.c a taken return holds; the row's second return wakes, and so does the first's again once settled" "0100" \
   "$(ow_seq "$OW_A\tc1" END "$OW_A\tc1" "$OW_A\tc2" "$OW_A\tc1")"
-ow_ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
-RFL="$(make_repo wh-floor)"; OW_T="$(ow_ms)"
-WH_HOOK="$OW_H/watch.sh" wh_start "$RFL" Stop; wh_wait; OW_T=$(( $(ow_ms) - OW_T ))
+# A `sleep` that logs, as it ends, whose it was and its length while the shell that asked it still runs.
+mkdir -p "$TMPROOT/fl"; printf '#!/bin/bash\n/bin/sleep "$@"; ! kill -0 "$PPID" 2>/dev/null || echo "$PPID $1" >> "%s"\n' "$TMPROOT/fl.log" > "$TMPROOT/fl/sleep"; chmod +x "$TMPROOT/fl/sleep"
+RFL="$(make_repo wh-floor)"; WH_HOOK="$OW_H/watch.sh" wh_start "$RFL" Stop PATH="$TMPROOT/fl:$PATH"; wh_wait
 expect_eq "OW7 a watcher whose pass wakes at once (a stub pass) exits with the wake code" "$WP_WAKE" "$WH_RC"
-expect_true "OW7.a …no sooner than two seconds after it started ($OW_T ms)" test "$OW_T" -ge 2000
+expect_eq "OW7.a …and not before the two seconds it slept from its start were over" "1" "$(grep -cx "$WH_PID 2" "$TMPROOT/fl.log")"
 WH_HOOK="$OW_H/watch.sh" wh_start "$RFL" Stop OW_REC="$(wh_rec "$RFL")"; wh_wait
 expect_eq "OW8 the same wake, the record naming another watcher: exit 0, silent" "0|" "$WH_RC|$WH_OUT$WH_ERR"
 printf 'state=resting\nowed=FILL:T3\nowed_at=%s\nowed_n=1\n' "$(date +%s)" > "$(wh_rec "$RFL")"; OW_O="$(wh_field "$RFL" owed)"

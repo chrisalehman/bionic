@@ -8,7 +8,7 @@ loading: deferred
 
 # Decision
 
-One page holds the rule for asking: whose call it is, the frame it is put in, and how many at a time. A decision reads the same whoever raises it and at whatever step.
+One page holds the rule for asking: whose call it is, the frame it is put in, and how many at a time.
 
 Typed as `/bionic:decision` with no argument, it puts what was last under discussion to the user. With an argument, it puts that. Two arguments show a list instead:
 
@@ -57,39 +57,45 @@ Every decision is put in this one frame. It and a list of frames are shown as fo
 ```markdown
 ### D7 · Know a worker by its folder, or by a name on every command?
 
-Costly to undo: a day of edits, and nothing you see changes.
+**1. Its folder**
+- Commands rewritten: none
+- Main risk: a test elsewhere has no limit
 
-Who is asking is a fact about where the work happens.
-
-| | 1. Its folder | 2. A name too (a patch) |
-|---|---|---|
-| Commands rewritten | none | every one |
-| Main risk | a test elsewhere has no limit | name and folder disagree |
-
-The answer changes if a worker has to test from outside its folder.
+**2. A name too** (a patch)
+- Commands rewritten: every one
+- Main risk: name and folder disagree
 
 **Recommended: option 1.** A second source is a second answer.
+
+Costly to undo: a day of edits, and nothing you see changes.
+Who is asking is a fact about where the work happens.
+The answer changes if a worker has to test from outside its folder.
 
 Reply **1** or **2**
 ```
 
-The only mark is bold, on the path through the decision: what can be chosen, what is recommended, what the person types. A part is known by its place, and each thing is said once.
+The only mark is bold, on the path through the decision: what can be chosen, what is recommended, what the person types; each thing is said once.
 
 - **The decision** is one sentence naming the one thing the options differ on, as a contrast, about the cause and never a symptom. A commit or task is named in plain words.
-- **Undo** says how hard the choice is to take back, and why: easy, costly or never.
+- **Undo** says how hard it is to take back, and why: easy, costly or never.
 - **The principle** is your answer to the test of **The clean design first**, not printed for an easy choice. Derive the design from its purpose before you write an option: that design is option 1 and the default recommendation.
-- **The facts** are only those that would change the answer, three at most, or none.
-- **The options** are ideas, each answering the same two to four measures: what it costs the person, what could go wrong. A patch of the existing design is marked and never leads. The tool draws them, and writes what a yes grants.
+- **The facts** are only those that would change the answer, three at most, or none. Each ends the tool's sentence, so opens on a small letter.
+- **The options** are ideas, each answering the same two to four measures: what it costs the person, what could go wrong. A patch of the existing design is marked and never leads. The tool writes what a yes grants.
 - **Recommended** gives one reason. Nothing follows the reply line.
 
 Write it for a reader new to the work: ideas, not mechanisms, so no file, function, row or version. Cut facts before you cut words. A decision that does not fit the frame is two decisions: split it. A diagram or a page is made only when asked for, and leaves the machine only for an asked link.
 
-One act waiting on a go-ahead is put as yes or no: `--yes '<what a yes does>' --no '<what a no leaves>' --recommends yes|no` in place of measures and options, ruled `--yes` or `--no`. When there is a second real way, the decision is put as options. Under the same head:
+One act waiting on a go-ahead is put as yes or no: `--yes '<what a yes does>' --no '<what a no leaves>' --recommends yes|no` in place of measures and options, ruled `--yes` or `--no`. A second real way makes it options. It prints so:
 
 ```markdown
-Yes merges it today. No keeps the branch.
+### D8 · Merge the change?
+
+- **Yes:** merges it today.
+- **No:** keeps the branch.
 
 **Recommended: yes.** Every check is green.
+
+Easy to undo: one commit reverses it.
 
 Reply **yes** or **no**
 ```
