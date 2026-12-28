@@ -1,5 +1,7 @@
 # tests/lib/fixed-reading.sh — fixture writers, no assertion; each prints to stdout. Source tests/lib/plan-fixture.sh first.
 #   fr_record <from> <to> <question> <result> <scope> [<n>]  a reading record; finding k an S2 on lib/f<k>.sh
+#   fr_causes <from> <to> <question> <result> <scope> [<S> <on|off> <yes|no> <place>...]...  a record that rates causes: each
+#                                                            argument one cause, its places <path>:<line> or -
 #   fr_row <row> <Files>                                     a Tasks row: a build at step 4 born of a review
 #   fr_top <base-sha>                                        a page's head at 15 on wave/01-fixture, to its Tasks head
 #   fr_page <base-sha> [<row> <Files>]...                    fr_top, T1, each fix row, R1 reading adversarial
@@ -14,6 +16,20 @@ fr_record() {
   printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: %s\nfindings: %s\n' "$1" "$2" "$3" "$4" "$5" "${6:-0}"
   while [ "$k" -lt "${6:-0}" ]; do
     k=$((k + 1)); printf 'finding: %s S2 on lib/f%s.sh:1 the f%s writer drops its error\nshown: %s bash tests/a.test.sh\n' "$k" "$k" "$k" "$k"
+  done
+  printf '\nwhat the reader found\n'
+}
+
+fr_causes() {
+  local k=0 c s r m w p
+  printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: %s\n' "${@:1:5}"; shift 5
+  printf 'causes: %s\n' "$#"
+  for c in "$@"; do
+    k=$((k + 1)); read -r s r m w <<< "$c"
+    printf 'cause: %s %s %s writer %s drops its error\n' "$k" "$s" "$r" "$k"
+    for p in $w; do printf 'finding: %s %s the exit is not read\n' "$k" "$p"; done
+    case "$w" in *:*) printf 'shown: %s bash tests/a.test.sh\n' "$k" ;; esac
+    printf 'met-by: %s a person saving twice loses the second save\nby-mistake: %s %s\nsentence: %s A save can be lost.\n' "$k" "$k" "$m" "$k"
   done
   printf '\nwhat the reader found\n'
 }

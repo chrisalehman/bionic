@@ -1069,7 +1069,7 @@ PF_EVIDS_LIST
       fi
       if ! PF_RS="$(proof_reading "$PF_REAL" "$PF_QUESTION" "$BIONIC_LIB/../../context/checks-structure.md" "$PF_SEV" "$PF_CALLS" \
         && printf '\n=%s' "$PROOF_CALLS")"; then
-        die "REFUSED — $(clean "$PF_RS"). The plan is unchanged."
+        die "REFUSED — $(clean_whole "$PF_RS"). The plan is unchanged."
         exit 1
       fi
       PF_CALLS="${PF_RS#*$'\n='}"; PF_RS="${PF_RS%%$'\n='*}"
@@ -1631,8 +1631,8 @@ PF_PAIRS_LIST
         say "review $(clean "$DSP_EV") ($DSP_Q) cannot be read: $(clean "$_PROOF_GOT")"
         continue
       fi
-      DSP_GOT="$_PROOF_GOT"
-      while IFS='	' read -r DSP_N DSP_S DSP_R DSP_W _ _ DSP_T DSP_SAID; do
+      DSP_GOT="${_PROOF_GOT//$'\t'/$'\037'}"
+      while IFS=$'\037' read -r DSP_N DSP_S DSP_R DSP_W _ _ DSP_T DSP_SAID _; do
         [ -n "$DSP_N" ] || continue
         DSP_FID="$DSP_EV#$DSP_N"
         case $'\n'"$DSP_STAND" in
@@ -1813,8 +1813,8 @@ DSP_READINGS
 
   # record-check <record> [<question>]: the form check registration runs over a record, run alone; it writes nothing, and
   # reads the run only for `record_form`. A record with a flush-left `reviewed:` line, or a question, is a review, held by `proof_reading`
-  # and its findings reader and, for adversarial and structure, the finding lines the severity scale is pushed to those
-  # readers for; any other is a walk or evidence record, held by `proof_verdicts` and `walk_head`. What it leaves to
+  # and its findings reader and, for adversarial and structure and for any record that rates causes, the lines the severity
+  # scale is pushed for; any other is a walk or evidence record, held by `proof_verdicts` and `walk_head`. What it leaves to
   # registration is what needs the run: the reader's roster row, the head, the structure review's calls and a walk's
   # criteria against the plan. A record named cuts.md is the cuts record, held by `proof_cuts`: each line's form, and
   # each red log failing under the section it names; what needs the merge's commits is the landing's cut lint.
@@ -1838,9 +1838,9 @@ DSP_READINGS
     if [ -n "$q" ] || awk '/^reviewed:[ \t]/ { f = 1; exit } END { exit !f }' "$real" 2>/dev/null; then kind=review; fi
     if [ "$kind" = review ]; then
       [ -n "$q" ] || q="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n && /^question:/ { sub(/^question:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit }' "$real" 2>/dev/null)"
-      case "$q" in adversarial|structure) sev=1 ;; esac
+      case "$q" in adversarial|structure) sev=1 ;; *) ! /usr/bin/grep -qE '^causes?:[ \t]+[0-9]' "$real" || sev=1 ;; esac
       if ! rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")"; then
-        bad="$(clean "$rs")."
+        bad="$(clean_whole "$rs")."
       elif [ "$sev" = 1 ] && rs="$(proof_finding_unsaid "$rec" "$(proof_findings "$real")")"; then bad="$rs."; fi
       [ -z "$bad" ] || {
         die "REFUSED — $bad Nothing was written. $(record_form "$repo" "$real" "$q"); fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"

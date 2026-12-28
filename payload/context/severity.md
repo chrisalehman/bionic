@@ -1,4 +1,4 @@
-> bionic severity scale — pushed at start to the reviewer dealt `adversarial` or `structure`, beside its checks. It binds.
+> bionic severity scale — pushed at start to each reviewer, beside its checks. It binds.
 
 <!-- GENERATED FILE — DO NOT EDIT.
      Rendered by agents-src/render.sh from agents-src/templates/context/severity.md.tmpl and the shared
@@ -48,6 +48,6 @@ Three rules bound what a finding becomes:
 - A fix row is never re-read by a fresh pass.
 <!-- SEVERITY-END -->
 
-## The findings
+## The causes
 
-Number each finding and give it its severity, whether a user meets it, the file and line it stands on (or none), and a title; count them, 0 for none. One the table sends to fix names the command that shows it. One it sends to fix or defer carries one plain sentence the person reads at release for your title: what goes wrong for them, no file or line. A finding on code or a suite the door refused to rerun is marked `unrun: <n> <path or suite>`, a line `record-check` does not hold. Write no priority: the table gives it. `result` is `fail` with a finding to fix, else `flag` with any finding, else `pass`.
+Rate each cause once. Number it, give a severity, whether a user meets it and a title, and list every place it shows, by file and line, or none; count the causes, 0 for none. Say who meets it in practice, doing what, how badly; whether an agent could do that harm by plain mistake, yes in doubt; and in one plain sentence for the person at release what goes wrong, no file or line. With a place in a file, name the command showing it. One on code or a suite the door refused to rerun is marked `unrun: <n> <path or suite>`, unheld by `record-check`. Write no priority. `result` is `fail` with a cause to fix, else `flag` with any, else `pass`.

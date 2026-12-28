@@ -459,15 +459,17 @@ proof_word_in() {
   return 1
 }
 
-# A reader pushed the severity scale writes, flush-left in its one pass:
+# A reader pushed the severity scale writes, flush-left in its one pass, each <n> a cause's number:
 #
-#     findings: <n>
-#     finding: <n> <S1|S2|S3|S4> <on|off> <path>:<line>|- <title>
-#     shown: <n> <command>         a finding to fix
-#     sentence: <n> <sentence>     one to fix or defer
+#     causes: <n>
+#     cause: <n> <S1|S2|S3|S4> <on|off> <the cause>
+#     finding: <n> <path>:<line>|- <what is seen there>     one per place
+#     met-by: <n> <who meets it>, by-mistake: <n> yes|no, sentence: <n> <sentence>
+#     shown: <n> <command>         a cause with a place in a file
 #     restates: <n> <record>#<m>
 #
-# A `priority:` not the table's is refused.
+# With no cause line it is in the older form, `findings: <n>` and `finding: <n> <S> <reach> <place> <title>`: a finding is
+# a cause with one place. A `priority:` not the table's is refused.
 
 proof_pushed_severity() {
   case ",${1:-}," in *,severity,*) return 0 ;; *) return 1 ;; esac
@@ -490,10 +492,11 @@ _proof_priority_var() {
 
 # proof_findings <record> -> the findings of the record's one pass, tab-separated, in written order:
 #
-#     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title> <sentence|>
+#     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title> <sentence|> <link> <other places> <yes|no> <who meets it>
 #
-# exit 1 with the verb's refusal. proof_findings_each <record>... leads each line by `<record><TAB>`, a refusal
-# by `!`, ending with the link or `-`; one start.
+# the last four `-` when unsaid, the places space-joined. A shell `read` split on tabs skips an empty sentence, so one that
+# reads past it splits on another byte. Exit 1 with the verb's refusal. proof_findings_each <record>...
+# leads each line by `<record><TAB>`, a refusal by `!`; one start.
 proof_findings() {
   local out
   [ -f "$1" ] && [ -r "$1" ] || { printf "$_PROOF_NOSPAN" "$1"; return 1; }
@@ -509,6 +512,14 @@ proof_findings_each() {
     if [ -f "$f" ] && [ -r "$f" ] && [ -s "$f" ]; then r+=("$f"); else printf "%s\t!$_PROOF_NOSPAN\n" "$f" "$f"; fi
   done
   [ "${#r[@]}" -eq 0 ] || _proof_findings_awk 2 "${r[@]}"
+}
+# proof_cause_of <proof_findings lines> <n> -> what a call on cause <n> is held to, `<S> <reach> <yes|no|-> <file>...`: its
+# files sorted, with no line number, since a fault that moves inside its file is the same one; 1 when none is numbered <n>.
+proof_cause_of() {
+  local l f
+  l="$(awk -F'\t' -v n="$2" '$1 == n { print $2, $3, $11; print $4, $10 }' <<< "$1")"; [ -n "$l" ] || return 1
+  f="$(tr ' ' '\n' <<< "${l#*$'\n'}" | sed '/^-$/d; s/:[0-9]*$//' | LC_ALL=C sort -u | paste -sd' ' -)"
+  printf '%s\n' "${l%%$'\n'*}${f:+ $f}"
 }
 # proof_registered <plan> <docs root> <record> -> 0 with _PROOF_GOT `proof_findings`' lines of the reading of <record> the
 # log registers, and _PROOF_NEWER 1 when the record holds a later one, or that one no more; 1 with the refusal there,
@@ -593,6 +604,10 @@ _proof_findings_awk() {
       for (i = 1; i <= n; i++) { k = c[i]; sub(/=.*$/, "", k); v = c[i]; sub(/^[^=]*=/, "", v); pri[k] = v }
       n = split(ENVIRON["PROOF_SEV"], c, " "); for (i = 1; i <= n; i++) sev[c[i]] = 1
       n = split(ENVIRON["PROOF_REACH"], c, " "); for (i = 1; i <= n; i++) rch[c[i]] = 1
+      RATE = "<S1, S2, S3 or S4> <on or off> "; PLACE = "<path:line or -> "
+      tpl["finding"] = PLACE "<what is seen there>"; tpl["met-by"] = "<who meets it in practice, doing what, and how badly>"; tpl["by-mistake"] = "<yes or no>"
+      tpl["sentence"] = "<what goes wrong for the person>"; tpl["shown"] = "<command>"; tpl["restates"] = "<record>#<n>"; tpl["refutes"] = "<criterion>"
+      nk = split("finding met-by by-mistake sentence shown", need, " "); w = "finding"
     }
     pass && FNR == 1 { if (NR > 1) fin(); rec = FILENAME; nrv = hit = past = 0 }
     pass && /^reviewed:[ \t]/ { a = b = tolower($2); sub(/\.\..*$/, "", a); sub(/^.*\.\./, "", b)
@@ -601,55 +616,72 @@ _proof_findings_awk() {
     past { next }
     !nrv { next }
     function bad(m) { if (err == "") err = "the review " rec " " m }
-    function rest(s, k,   i) { for (i = 0; i < k; i++) sub(/^[^ \t]+[ \t]*/, "", s); sub(/[ \t]+$/, "", s); return s }
-    /^findings:/ {
-      if (hf++) { bad("gives findings: twice in its pass; a key is given once"); next }
+    function rest(s, k,   i) { for (i = 0; i < k; i++) sub(/^[^ \t]+[ \t]*/, "", s); sub(/[ \t]+$/, "", s); gsub(/\t/, " ", s); return s }
+    /^(finding|cause)s:/ {
+      k = $1; sub(/s:.*/, "", k); if (k == "cause") w = k
+      if (hf[k]++) { bad("gives " k "s: twice in its pass; a key is given once"); next }
       want = rest($0, 1)
-      if (want !~ /^[0-9]+$/) bad("says findings: '"'"'" want "'"'"', which is no count; write findings: <n>, the number of finding: lines")
+      if (want !~ /^[0-9]+$/) bad("says " k "s: '"'"'" want "'"'"', which is no count; write " k "s: <n>, the number of " k ": lines")
       next
     }
-    /^finding:/ {
-      m = split($0, f, /[ \t]+/); id = f[2]
-      if (id !~ /^[1-9][0-9]*$/) { bad("has a finding: line with no number (" $0 "); write finding: <n> <S1|S2|S3|S4> <on|off> <path>:<line>|- <title>"); next }
-      if (id in S) { bad("gives finding " id " twice; number each finding once"); next }
-      if (!(f[3] in sev)) { bad("rates finding " id " '"'"'" f[3] "'"'"', which is not one of S1, S2, S3 or S4; rate it by the severity scale"); next }
-      if (!(f[4] in rch)) { bad("gives finding " id " the reach '"'"'" f[4] "'"'"', which is not on or off; say whether a user who follows what the run ships meets it"); next }
-      if (f[5] != "-" && f[5] !~ /^[^ \t]+:[0-9]+$/) { bad("names '"'"'" f[5] "'"'"' where finding " id " takes a <path>:<line> or -; write the file and line at the reviewed head, or -"); next }
-      t = rest($0, 5)
-      if (t == "") { bad("gives finding " id " no title; write what is wrong after its <path>:<line> or -"); next }
-      S[id] = f[3]; R[id] = f[4]; W[id] = f[5]; T[id] = t; ord[++cnt] = id
-      next
+    /^(finding|cause):/ { if (/^cause:[ \t]+[0-9]/) w = "cause"; L[++nl] = $0; next }
+    function rated(l,   m, f, id, t) {
+      m = split(l, f, /[ \t]+/); id = f[2]; t = w ": " (id ~ /^[1-9][0-9]*$/ ? id : "<n>") " " RATE (w == "cause" ? "<the cause>" : PLACE "<title>")
+      if (id !~ /^[1-9][0-9]*$/) return bad("has a " w ": line with no number (" l "); write " t)
+      if (id in S) return bad("gives " w " " id " twice; number each " w " once, in one line " t)
+      if (!(f[3] in sev)) return bad("rates " w " " id " '"'"'" f[3] "'"'"', which is not one of S1, S2, S3 or S4; rate it by the severity scale")
+      if (!(f[4] in rch)) return bad("gives " w " " id " the reach '"'"'" f[4] "'"'"', which is not on or off; say whether a user who follows what the run ships meets it")
+      if (w == "finding" && !sited(id, f[5])) return
+      if ((T[id] = rest(l, w == "cause" ? 4 : 5)) == "") return bad("gives " w " " id " no title; write " t)
+      S[id] = f[3]; R[id] = f[4]; ord[++cnt] = id
     }
-    /^(shown|sentence|restates|refutes):/ {
-      m = split($0, f, /[ \t]+/); k = f[1]; sub(/:$/, "", k)
-      if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : k == "restates" ? "<record>#<n>" : k == "refutes" ? "<criterion>" : "<what goes wrong for the person>")); next }
-      if (k == "shown") sh[f[2]] = 1
-      else if (k == "restates") rs[f[2]] = f[3]
-      else if (k == "refutes") rf[f[2]] = rf[f[2]] " " rest($0, 2)
-      else if (f[2] in said) { bad("gives finding " f[2] " two sentence: lines; write one"); next }
-      else said[f[2]] = rest($0, 2)
+    function placed(l,   m, f, id) {
+      m = split(l, f, /[ \t]+/); id = f[2]
+      if (!(id in S)) return bad("gives finding " id " no cause: line; write cause: " id " " RATE "<the cause>")
+      if (sited(id, f[3]) && rest(l, 3) == "") bad("says nothing of a place of cause " id " (" l "); write finding: " id " " tpl["finding"])
+    }
+    function sited(id, p) {
+      if (p != "-" && p !~ /^[^ \t]+:[0-9]+$/) { bad("names '"'"'" p "'"'"' where finding " id " takes a <path>:<line> or -; write the file and line at the reviewed head, or -"); return 0 }
+      if (p != "-") infile[id]
+      if (("finding", id) in V) more[id] = more[id] (more[id] == "" ? "" : " ") p; else V["finding", id] = p
+      return 1
+    }
+    /^(shown|sentence|restates|refutes|met-by|by-mistake):/ {
+      m = split($0, f, /[ \t]+/); k = f[1]; sub(/:$/, "", k); t = rest($0, 2)
+      if (t == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": " (f[2] == "" ? "<n>" : f[2]) " " tpl[k]); next }
+      if (k == "by-mistake" && t !~ /^(yes|no)$/) { bad("answers " $0 "; write by-mistake: " f[2] " " tpl[k]); next }
+      if (k ~ /^(sentence|met-by|by-mistake)$/ && (k, f[2]) in V) { bad("gives " w " " f[2] " two " k ": lines; write one"); next }
+      V[k, f[2]] = k == "restates" ? f[3] : k == "refutes" ? V[k, f[2]] " " t : t
+      if (k == "refutes") rf[f[2]]
       named[f[2]] = k; next
     }
     /^priority:/ { m = split($0, f, /[ \t]+/); wp[f[2]] = f[3]; named[f[2]] = "priority"; next }
     END { if (NR || !each) fin(); if ((past || nrv && !hit) && ENVIRON["PROOF_NEWER"] != "") print "\034" }
-    function fin(   i, k, id, p) {
+    function fin(   i, j, k, id, p) {
       if (!nrv) err = sprintf(ENVIRON["PROOF_NOSPAN"], rec)
-      if (err == "" && !hf) err = "the review " rec " carries no findings: <n> line, and its reviewer was pushed the severity scale; write findings: <n> and one finding: line per finding (findings: 0 when it found none)"
-      if (err == "" && cnt != want + 0) bad("says findings: " want " but holds " cnt " finding: lines; write one finding: line per finding, and the count they make")
-      for (k in named) if (err == "" && !(k in S)) bad("has a " named[k] ": line for finding " k ", which it does not hold; name a finding it numbers")
+      if (err == "" && !hf[w]) { k = "carries no causes: <n> line, and its reviewer was pushed the severity scale; write causes: <n> (causes: 0 when it found none), then for each cause cause: <n> " RATE "<the cause>"
+        for (i = 1; i <= nk; i++) k = k ", " need[i] ": <n> " tpl[need[i]]
+        bad(k ", with one finding: line per place and shown: when a place is in a file") }
+      if (w == "cause" && hf["finding"]) bad("counts findings: beside its causes; keep causes: <n> alone")
+      for (i = 1; i <= nl; i++) if (L[i] ~ "^" w) rated(L[i])
+      if (w == "cause") for (i = 1; i <= nl; i++) if (L[i] ~ /^f/) placed(L[i])
+      if (err == "" && cnt != want + 0) bad("says " w "s: " want " but holds " cnt " " w ": lines; write one " w ": line per " w ", and the count they make")
+      for (k in named) if (err == "" && !(k in S)) bad("has a " named[k] ": line for " w " " k ", which it does not hold; name a " w " it numbers")
       for (i = 1; i <= cnt && err == ""; i++) {
         id = ord[i]; p = pri[S[id] ":" R[id]]
-        if ((id in wp) && wp[id] != p) bad("writes priority " wp[id] " for finding " id ", but the table gives " S[id] " " R[id] " " p "; a record writes no priority, so remove the line")
-        else if (p == "fix" && !(W[id] != "-" && (id in sh))) bad("sends finding " id " (" S[id] " " R[id] ") to fix, but shows it nowhere; write its <path>:<line> and shown: " id " <command>")
+        if ((id in wp) && wp[id] != p) bad("writes priority " wp[id] " for " w " " id ", but the table gives " S[id] " " R[id] " " p "; a record writes no priority, so remove the line")
+        for (j = 1; j <= nk && w == "cause"; j++) if (!((need[j], id) in V) && (need[j] != "shown" || id in infile)) bad("gives cause " id " no " need[j] ": line; write " need[j] ": " id " " tpl[need[j]])
+        if (w == "finding" && p == "fix" && !(id in infile && ("shown", id) in V)) bad("sends finding " id " (" S[id] " " R[id] ") to fix, but shows it nowhere; write its <path>:<line> and shown: " id " <command>")
       }
       if (err != "") print (each ? rec "\t" : "") "!" err
-      else if (ref) { for (id in rf) { k = split(rf[id], c, /[ ,\t]+/); for (i = 1; i <= k; i++) if (c[i] != "") print rec "\t" id "\t" c[i] } }
-      else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s%s\n", (each ? rec "\t" : ""), id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id], (each ? "\t" ((id in rs) ? rs[id] : "-") : "") }
+      else if (ref) { for (id in rf) { k = split(V["refutes", id], c, /[ ,\t]+/); for (i = 1; i <= k; i++) if (c[i] != "") print rec "\t" id "\t" c[i] } }
+      else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", (each ? rec "\t" : ""), id, S[id], R[id], V["finding", id], pri[S[id] ":" R[id]], (("shown", id) in V), T[id], V["sentence", id], said("restates", id), (id in more) ? more[id] : "-", said("by-mistake", id), said("met-by", id) }
       clr()
     }
+    function said(k, id) { return (k, id) in V ? V[k, id] : "-" }
     function clr() {
-      split("", S); split("", R); split("", W); split("", T); split("", ord); split("", sh); split("", said); split("", named); split("", wp); split("", rs); split("", rf)
-      hf = cnt = 0; want = err = ""
+      split("", S); split("", R); split("", V); split("", T); split("", L); split("", ord); split("", hf); split("", more); split("", infile); split("", named); split("", wp); split("", rf)
+      nl = cnt = 0; want = err = ""; w = "finding"
     }' "$@"
 }
 
@@ -1869,14 +1901,14 @@ _proof_restated_chain() {
   while IFS= read -r p; do
     [ -n "$p" ] && _proof_findings_of "$got" "$docs/$p" || continue
     own=""
-    while IFS='	' read -r n _ _ _ _ _ t l; do
+    while IFS=$'\037' read -r n _ _ _ _ _ t _ l _; do
       [ -n "$n" ] || continue
-      l="${l##*"$tab"}"; own="$own$p#$n$nl"
+      own="$own$p#$n$nl"
       proof_finding_key key "$cq" "$t"
       if [ "$l" != - ]; then case "$nl$ids" in *"$nl$l$nl"*) out="$out$p#$n$tab$l$nl" ;; esac
       else case "$nl$map" in *"$nl$key$tab"*) e="$nl$map"; e="${e##*"$nl$key$tab"}"; out="$out$p#$n$tab${e%%"$nl"*}$nl" ;; esac; fi
       map="$map$key$tab$p#$n$nl"
-    done <<< "$_PROOF_GOT"
+    done <<< "${_PROOF_GOT//$tab/$'\037'}"
     ids="$ids$own"
   done <<< "$ps$new"
 }
@@ -1885,11 +1917,10 @@ proof_restates_unnamed() {
   local n t l nl=$'\n' tab=$'\t'
   _proof_restated_load "$1" "${4:-}" || return 2
   _proof_findings_of "$(proof_findings_each "$3")" "$3" || return 0
-  while IFS='	' read -r n _ _ _ _ _ t l; do
-    l="${l##*"$tab"}"
+  while IFS=$'\037' read -r n _ _ _ _ _ t _ l _; do
     [ -n "$n" ] && [ "$l" != - ] || continue
     case "$nl$_PROOF_RESTATED" in *"$nl$2#$n$tab$l$nl"*) ;; *) printf '%s#%s %s\n' "$2" "$n" "$l" ;; esac
-  done <<< "$_PROOF_GOT"
+  done <<< "${_PROOF_GOT//$tab/$'\037'}"
 }
 # _proof_heads <docs root> -> over _PROOF_REVIEWS, _PROOF_RECS each record once and _PROOF_AT the head each is registered
 # at and its start, its newest proof's: given as PROOF_AT, a pass written after that one and not registered is not read.
