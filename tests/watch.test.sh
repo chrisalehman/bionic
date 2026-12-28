@@ -415,8 +415,6 @@ roster_row_fixture session="$SID" name=w1 agent_id="$EN_AID" teammate_id=t deliv
   duration="4 hours" launched_at="$(iso_ago 60)" >> "$(roster_of "$RE")"
 swept_marker_write "$(roster_of "$RE")" "$(iso_ago 30)" "$SID" w1 "$EN_AID" UNMET
 plant_answer "$WP_TR" fresh "w1:running"
-eval "$(sed -n -e '/^TURN_END_SCHEMA=/p' -e '/^turn_end_write()/,/^}/p' "$BIONIC_SWEPT_SOURCE")"
-require_helpers turn_end_write
 # en_end <seconds ago>: w1's turn ends unmet, and its stop reaches the hook as the platform hands
 # it; the watcher is waited for no longer than WH_BOUND, inside the interval's ten minutes, so a new key is the stop's doing
 en_owed() { local k; k="$(wh_field "$RE" owed)"; [ -n "$k" ] && [ "$k" != "$1" ]; }

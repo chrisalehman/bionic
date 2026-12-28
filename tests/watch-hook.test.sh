@@ -149,10 +149,9 @@ section "§HAND: what is owed is handed over as context when a turn starts, each
 # prompt is told nothing (HA3); the repeat gap stops growing, or a held act is repeated (HA4, HA5).
 RHH="$(make_repo wh-hand)"; new_roster "$RHH"; bound_ago "$RHH"; HA_L="$RHH/.bionic/tmp/watch-$SID.owed"
 HA_P="$(wave_plan_at "$RHH" 'epic-99-fixture/wave-01-fixture.plan.md' "-" "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |")"
-HA_G="$(plan_fixture_log "$HA_P")"; HA_H="$(printf 'e%.0s' $(seq 40))"
-printf 'run/v1|ev=break|merge=%s|rows=T1|test=b.test.sh|head=%s|log=-\n' "$HA_H" "$HA_H" >> "$HA_G"; seal_fixture "$HA_P" "$HA_G"
+wp_break "$HA_P" T1 "$(printf 'e%.0s' $(seq 40))"
 for wk in u s; do add_row "$RHH" name=w-$wk agent_id=aw-$wk deliverable="$RHH/absent-$wk.md" duration="4 hours" launched_at="$(iso_ago 900)"; done
-printf 'turn-end/v1|at=%s|session=%s|name=w-u|agent_id=aw-u|state=UNMET\n' "$(iso_ago 300)" "$SID" >> "$(roster_of "$RHH")"
+turn_end_write "$(roster_of "$RHH")" "$(iso_ago 300)" "$SID" w-u aw-u UNMET
 sleep 600 & HA_PID=$!
 mkdir -p "$BIONIC_GATE_DIR/requests"
 printf 'key=a.test.sh\nkind=work\nwho=%s:w-s\ntree=%s\nasked=1\nholder=%s:%s\n' "$SID" "$RHH" "$HA_PID" "$(_slots_since "$HA_PID")" \

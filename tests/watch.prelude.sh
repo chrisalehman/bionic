@@ -11,6 +11,9 @@
 . "$(dirname "$0")/lib/wait.sh" || exit 1
 . "$(dirname "$0")/lib/notify-channel.sh" || exit 1
 
+eval "$(sed -n -e '/^TURN_END_SCHEMA=/p' -e '/^turn_end_write()/,/^}/p' "$BIONIC_SWEPT_SOURCE")"
+require_helpers turn_end_write
+
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 . "$(dirname "$0")/session-poker.prelude.sh" || exit 1
 
@@ -20,6 +23,10 @@ wp_const() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && eval "printf %s \"\${$
 WP_QUIET="$(wp_const WATCH_RC_QUIET)"; WP_OWED="$(wp_const WATCH_RC_OWED)"; WP_REST="$(wp_const WATCH_RC_REST)"
 WP_IV_DEF="$(wp_const WATCH_INTERVAL_DEFAULT)"; WP_IV_MAX="$(wp_const WATCH_INTERVAL_MAX)"
 
+wp_break() {  # <plan> <row> <head> -> the follower's break event for b.test.sh, by its own writer
+  bash -c '. "$1/follow.sh" && line_break_event "$2" "merge=$4" "rows=$3" test=b.test.sh "head=$4" log=-' _ "$WP_LIB" "$@" >/dev/null
+  seal_fixture "$1" "$(plan_fixture_log "$1")"
+}
 wp_gone() { ! kill -0 "$1" 2>/dev/null; }  # <pid>
 # wp_pass <repo> -> WP_OUT (stdout, a line an act owed), its two halves WP_KEYS and WP_ACTS, WP_ERR (stderr), WP_RC, and
 # WP_LIST, `<kind> <subjects>` a line of the list it leaves, news and all: one pass, under the poke watchdog's bound.
@@ -38,7 +45,6 @@ wp_pass() {
 wp_ran() { grep -c '^tick ' "${1:-$TMPROOT/wp.count}" 2>/dev/null; }  # [<count file>] -> the ticks a pass ran
 wp_lines() { [ -n "$1" ] || { printf '0'; return; }; printf '%s\n' "$1" | awk 'END { print NR }'; }
 wp_bare() { printf '%s\n' "$1" | grep -c '^[0-9][0-9]*$' | tr -d ' '; }
-wp_len() { printf '%s' "$1" | LC_ALL=C awk '{ n += length($0) } END { print n + 0 }'; }
 wp_owed() {  # <repo> <fn> [args] -> the person's ledger, read through lib/owed.sh
   local repo="$1"; shift
   ( cd "$repo" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && shift && "$@"' _ "$WP_LIB" "$@" ) 2>/dev/null

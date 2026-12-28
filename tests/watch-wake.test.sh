@@ -72,8 +72,7 @@ expect_regex "P-FACTS1 a return over four passes keeps one key, its fact a safe 
 expect_regex "P-FACTS2 a second return of the same row has one key…" '^1 RETURNED:T7@[0-9]+-[0-9]+$' "$PF_B"
 expect_true "P-FACTS2.a …not the first return's" test "${PF_B##* }" != "${PF_A##* }"
 WK_BH="$(git -C "$WK_W" rev-parse HEAD)"
-printf 'run/v1|ev=break|merge=%s|rows=T7|test=b.test.sh|head=%s|log=-\n' "$WK_BH" "$WK_BH" >> "$WK_G"
-seal_fixture "$WK_P" "$WK_G"; : > "$TMPROOT/wk.keys"; WK_T="$(wk_told "BREAK:b.test.sh@${WK_BH:0:12}")"; poke "$RF" tick
+wp_break "$WK_P" T7 "$WK_BH"; : > "$TMPROOT/wk.keys"; WK_T="$(wk_told "BREAK:b.test.sh@${WK_BH:0:12}")"; poke "$RF" tick
 expect_eq "W1.f a break the follower named is owed, keyed by its red version; the tick names its merge and the act" "1|1" \
   "$WK_T|$(grep -c "^poker: BREAK b.test.sh red since T7 ${WK_BH:0:12}: open a fix task for its change" <<< "$OUT")"
 WK_H1="$(printf '1%.0s' $(seq 40))"; WK_H2="$(printf '2%.0s' $(seq 40))"; WK_M="$(printf '3%.0s' $(seq 40))"
@@ -367,7 +366,7 @@ section "§NEWS: news is owed by no pass and is told at the next tick; an agent 
 # a stop of an earlier start silences a later one (N1.b).
 RU="$(make_repo wn-unmet)"; new_roster "$RU"; bound_ago "$RU"
 add_row "$RU" name=w-u agent_id=aw-u deliverable="$RU/absent.md" duration="4 hours" launched_at="$(iso_ago 900)"
-printf 'turn-end/v1|at=%s|session=%s|name=w-u|agent_id=aw-u|state=UNMET\n' "$(iso_ago 300)" "$SID" >> "$(roster_of "$RU")"
+turn_end_write "$(roster_of "$RU")" "$(iso_ago 300)" "$SID" w-u aw-u UNMET
 plant_answer "$WP_TR" fresh "w-u:idle"
 wp_pass "$RU"
 expect_regex "N1 an agent whose turn ended without its deliverable is owed" '^UNMET w-u - ' "$WP_ACTS"
@@ -384,7 +383,7 @@ plant_answer "$WP_TR" fresh "w-u:idle"; n_stop w-u 400; wp_pass "$RU"
 expect_eq "N1.b …stopped as its turn ended, the stop's own end judged unmet: no UNMET either" "" \
   "$(printf '%s' "$WP_OUT" | grep -o 'UNMET w-u')"
 add_row "$RU" name=w-u agent_id=aw-u2 deliverable="$RU/absent.md" duration="4 hours" launched_at="$(iso_ago 60)"
-printf 'turn-end/v1|at=%s|session=%s|name=w-u|agent_id=aw-u2|state=UNMET\n' "$(iso_ago 10)" "$SID" >> "$(roster_of "$RU")"
+turn_end_write "$(roster_of "$RU")" "$(iso_ago 10)" "$SID" w-u aw-u2 UNMET
 wp_pass "$RU"
 expect_regex "N1.c …started again and ended unmet, the earlier stop does not cover it: it is owed" '^UNMET w-u - ' "$WP_ACTS"
 # fails-when: a turn end older than a message the session sent the agent (N1.d), or than a live run of its own (N1.e),
@@ -395,7 +394,7 @@ wp_pass "$RU"
 expect_eq "N1.d …a message the session sent it after that turn end: it is at work again, and the pass names no UNMET" "" \
   "$(printf '%s' "$WP_OUT" | grep -o 'UNMET w-u')"
 add_row "$RU" name=w-r agent_id=aw-r deliverable="$RU/absent.md" duration="4 hours" launched_at="$(iso_ago 900)"
-printf 'turn-end/v1|at=%s|session=%s|name=w-r|agent_id=aw-r|state=UNMET\n' "$(iso_ago 30)" "$SID" >> "$(roster_of "$RU")"
+turn_end_write "$(roster_of "$RU")" "$(iso_ago 30)" "$SID" w-r aw-r UNMET
 n_owed() { poke "$RU" tick; printf '%s\n' "$OUT" | /usr/bin/grep -c "UNMET $1 — its turn ended" || :; }
 expect_eq "N1.e another ended unmet with no run and no message since: the tick owes it UNMET" "1" "$(n_owed w-r)"
 mkdir -p "$RU/.bionic/tmp/runs"; N_LOG="$RU/.bionic/tmp/runs/w-r-a.test.sh.log"; : > "$N_LOG"; wp_run_shim
@@ -465,7 +464,7 @@ printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=rev-b
   deliverable=.bionic/docs/record/q.md launched_at="$(iso_ago 60)" duration="4 hours")" >> "$(roster_of "$RNB")"
 plant_answer "$WP_TR" fresh "rev-b:running"
 expect_eq "NA3.b an agent at work holds the run: quiet, on the list" "$WP_QUIET||BUSY rev-b" "$(na "$RNB" BUSY)"
-echo q > "$RNB/.bionic/docs/record/q.md"; printf 'turn-end/v1|at=%s|session=%s|name=rev-b|agent_id=arev-b|state=MET\n' "$(iso_ago 5)" "$SID" >> "$(roster_of "$RNB")"
+echo q > "$RNB/.bionic/docs/record/q.md"; turn_end_write "$(roster_of "$RNB")" "$(iso_ago 5)" "$SID" rev-b arev-b MET
 wp_pass "$RNB"
 expect_regex "NA4 that agent ended, its reading unregistered: it is owed" "^$WP_OWED[|]BUSY rev-b - ended, holds the due whole run" "$WP_RC|$WP_ACTS"
 export BIONIC_PROBE_BUSY_CORES=1.0; POKE_BOUND="$NB_BOUND"
@@ -534,7 +533,7 @@ section "§UNMET-ROLE: an unmet end of a role that cannot write is owed by no pa
 RUR="$(make_repo wn-role)"; new_roster "$RUR"; bound_ago "$RUR"
 ur_row() {  # <name> <subagent_type> -> an open row whose turn ended unmet
   add_row "$RUR" name="$1" agent_id="a-$1" subagent_type="$2" deliverable="$RUR/absent.md" duration="4 hours" launched_at="$(iso_ago 900)"
-  printf 'turn-end/v1|at=%s|session=%s|name=%s|agent_id=a-%s|state=UNMET\n' "$(iso_ago 300)" "$SID" "$1" "$1" >> "$(roster_of "$RUR")"
+  turn_end_write "$(roster_of "$RUR")" "$(iso_ago 300)" "$SID" "$1" "a-$1" UNMET
 }
 UR_SET="$(bash -c '. "$1/roster.sh" && printf %s "$ROLE_READONLY_SET"' _ "$WP_LIB")"
 UR_N=0; UR_P=(); for wk in $UR_SET; do UR_N=$((UR_N + 1)); ur_row "ro-$UR_N" "$wk"; UR_P+=("ro-$UR_N:idle"); done
