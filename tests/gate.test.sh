@@ -1400,7 +1400,7 @@ reap
 section "§QUEUE — waiting costs one look a poll, a look skips closed requests, the named head goes at its next poll, a stopped one is passed"
 # fails-when: every waiter not behind looks each poll (QU.1, QU.2); a look reads the closed (QU.3); the named head waits
 # past its next poll (QU.4); a stopped head holds the rest past 3N polls, N those waiting less the head (QU.5).
-fresh queue
+fresh queue; P="$BIONIC_GATE_DIR/requests"
 world_machine 4 4096 30 16; busy 16; world_cost k 30
 QN=30; for i in $(seq 1 "$QN"); do BUSY_FILE="$D/busy" COUNT=1 HOLD=1 ask_bg "w$i" work k 600; done
 qu_in() { [ "$(nreq)" -ge "$QN" ]; }
@@ -1410,10 +1410,10 @@ qu_polls() { [ $(( $(qu_sum look) - QP )) -ge $(( QN * $1 )) ]; }
 qu_rate() {  # the locks a poll since qu_from, within 0.5 to 4
   awk -v l=$(( $(qu_sum lock) - QL )) -v p=$(( $(qu_sum look) - QP )) -v n="$QN" 'BEGIN { r = p ? l * n / p : 99; printf "%.1f", r; exit !(r >= 0.5 && r <= 4) }'
 }
-qu_look() {  # <id> — the fastest of three looks under the lock: "<seconds> <requests read>"
-  local t=$((SECONDS + QN * 4)); : > $D/q.l; until [ $(grep -c . $D/q.l) = 3 ]; do [ $SECONDS -lt $t ] || return
-    ( rs_in; _gate_store && _gate_lock || exit 1; TIMEFORMAT=%R; { time _gate_decide "$1" >/dev/null 2>&1; } 2> "$D/q.t"; _gate_unlock
-      echo "$(cat "$D/q.t") $(grep -c . "$D/rs.ids")" ) >> $D/q.l; done; sort -n $D/q.l | head -n 1
+qu_look() {  # <id> — the requests one look under the lock reads
+  local t=$((SECONDS + QN * 4)); : > $D/q.l; until [ -s $D/q.l ]; do [ $SECONDS -lt $t ] || return
+    ( rs_in; _gate_store && _gate_lock || exit 1; _gate_decide "$1" >/dev/null 2>&1; _gate_unlock
+      grep -c . "$D/rs.ids" ) >> $D/q.l; done; cat $D/q.l
 }
 qu_name() { local i; for i in $(seq 1 "$QN"); do [ "$(req_of "w$i")" != "$1" ] || echo "w$i"; done; }
 qu_to() {  # <name> <n> — yes when its last look under the lock came within <n> polls of its line count in qu.at
@@ -1431,9 +1431,8 @@ QU_ID="$(req_of "w$QN")"; QU_B="$(qu_look "$QU_ID")"; rs_closed 1001 3000
 qu_from; wait_for 60 qu_polls 10; QU_R2="$(qu_rate)"
 expect_true "QU.2 the same with two thousand closed kept ($QU_R2)" qu_rate
 QU_A="$(qu_look "$QU_ID")"
-expect_regex "QU.3a a look is timed and reads the open, before and after (seconds read|…)" '^[0-9.]+ [1-9][0-9]*\|[0-9.]+ [1-9][0-9]*$' "$QU_B|$QU_A"
-expect_eq "QU.3 a look reads the same with them, in at most three times as long (read|${QU_B% *} s, ${QU_A% *} s)" \
-  "${QU_B#* } ${QU_B#* }|yes" "${QU_B#* } ${QU_A#* }|$(awk -v b="${QU_B% *}" -v a="${QU_A% *}" 'BEGIN { if (a <= 3 * b + 0.01) print "yes" }')"
+expect_regex "QU.3a a look reads the open, and two thousand closed are kept beside them" '^[1-9][0-9]*\|2000$' "$QU_B|$(ls "$P" | grep -c '^[1-3]...$')"
+expect_eq "QU.3 a look reads as many with the closed kept, and none of them" "$QU_B" "$QU_A"
 read -r QU_H < "$BIONIC_GATE_DIR/head"; QU_HN="$(qu_name "$QU_H")"
 qu_room; wait_for $((QN * 4)) has "$QU_HN.rc"   # room for one: 3.2 less 3.1
 expect_eq "QU.4 room for one: the head named ($QU_HN) is admitted at its next poll (rc|at most one)" "0|yes" "$(rc_of "$QU_HN")|$(qu_to "$QU_HN" 1)"

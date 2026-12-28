@@ -2,10 +2,10 @@
 # tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT, asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
-# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §LATE read a clock, a deadline
-# of a second or two against the host's limit of ten or more, which load does not close: a slowed wall answers in time, a
-# late turn end ends. Each hook's bar on a long log, and its target, is a clock load can pass, so tests/time-target-2.test.sh,
-# which runs alone, holds both. §KEPT-COST holds one shell operation against another in the same shell, a ratio load does not move.
+# that walks its input in shell steps fails on any machine at any load. §DEADLINE to §LATE arm
+# a deadline of a second or two and read what it did, never how long it took: a slowed wall answers, a late turn end ends.
+# Each hook's bar on a long log, its target and a kept answer's cost are clocks load can pass, so tests/time-target-2.test.sh,
+# which runs alone, holds them.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
@@ -403,14 +403,12 @@ done
 printf '#!/bin/bash\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/armed"\n/bin/sleep "$@"; rc=$?\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/fired"\nexit $rc\n' \
   "$HT_SLOW" "$HT_SLOW" > "$HT_SLOW/sleep"
 chmod +x "$HT_SLOW/awk" "$HT_SLOW/sleep" "$HT_ONE/cat" "$HT_PROBE/bash"; ln -s "$HT_SLOW/sleep" "$HT_ONE/sleep"; ln -s "$HT_SLOW/sleep" "$HT_PROBE/sleep"
-HT_SECS=""
-ht_late() {  # <hook> <stdin-file> <cwd> [slow|<seam dir>] -> HT_RC, HT_OUT, HT_ERR, HT_SECS; a seam runs it with a 1 s deadline
-  local t0 seam="${4:-}"; t0=$(date +%s)
+ht_late() {  # <hook> <stdin-file> <cwd> [slow|<seam dir>] -> HT_RC, HT_OUT, HT_ERR; a seam runs it with a 1 s deadline
+  local seam="${4:-}"
   [ "$seam" != slow ] || { seam="$HT_SLOW"; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"; }
   if [ -n "$seam" ]; then PATH="$seam:$PATH" BIONIC_DEADLINE_S=1 ht_run /bin/bash "$1" "$2" "$3"; else ht_run /bin/bash "$1" "$2" "$3"; fi
-  HT_SECS=$(( $(date +%s) - t0 ))
 }
-ht_limit() { jq -r --arg h "/hooks/$1" '[.hooks[][].hooks[] | select(.command | endswith($h)) | .timeout] | min' "$BIONIC_HOOKS_DIR/hooks.json"; }
+ht_fired() { [ ! -e "$HT_SLOW/fired" ] || printf fired; }
 R_DLW="$(mk_repo dl-wall)"
 jq -nc --arg s "$SID" --arg d "$R_DLW" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",tool_name:"Bash",
   tool_input:{command:"git commit -m x"}}' > "$SANDBOX/in/dl-wall.json"
@@ -499,8 +497,7 @@ while read -r dl_key dl_hook dl_repo; do
   expect_true "DL-1 $dl_hook, slowed past its 1 s deadline: answered as its kind (exit $HT_RC)" dl_said "$dl_hook"
   expect_contains "DL-1 …it says it ran out of time" "ran out of time" "$HT_ERR"
   expect_contains "DL-1 …and to do it again" "again" "$HT_ERR"
-  DL_LIMIT="$(ht_limit "$dl_hook")"
-  expect_true "DL-1 …inside the ${DL_LIMIT:-?} s the platform allows it (took ${HT_SECS} s)" test "$HT_SECS" -lt "${DL_LIMIT:-0}"
+  expect_eq "DL-1 …at its deadline, which fired while its work was held" "fired" "$(ht_fired)"
 done <<DL_EOF
 wall bash-walls.sh $R_DLW
 guard canonical-sdlc-governing-skill.sh $R_DLG
@@ -525,23 +522,22 @@ expect_eq "DL-4 a sc_deadline the environment exports is not read: the slowed wa
   "$(printf '%s\n' "$DL_EX" | head -1 | cut -d'|' -f1,2)"
 expect_contains "DL-4 …at the table's deadline, lowered to 2 s, not the function's 1 s" "this command 2 s after" "$DL_EX"
 
-# fails-when: the body runs in the foreground, so the deadline waits for a held child and the answer comes after the
-# host's limit (DL-5); the late answer takes a refusal's exit and line, so no suite can tell it from a failed gate (DL-6).
-# The seam holds the body's first awk as a 30 s holder, which only the wall's end of its group kills.
+# fails-when: the body runs in the foreground, so the deadline waits for a held child and the answer comes once the
+# child has run out (DL-5); the late answer takes a refusal's exit and line, so no suite can tell it from a failed gate (DL-6).
+# The seam holds the body's first awk as a 30 s holder, which only the wall's end of its group kills; left alone it writes `ran out`.
 R_DLL="$(mk_repo dl-late)"; DL_PLAN="$R_DLL/.bionic/docs/plans/epic-01-demo/wave-01-l.plan.md"
 bound_marker "$R_DLL" "$SID" "$(plan_fixture --current 5 "$DL_PLAN" wave)"
 jq -c --arg d "$R_DLL" '.cwd = $d' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-late.json"
 jq -c '.tool_input.command = "git push origin HEAD:main"' "$SANDBOX/in/dl-late.json" > "$SANDBOX/in/dl-push.json"
 HT_HOLD="$SANDBOX/hold"; mkdir -p "$HT_HOLD"; DL_HOLDER="ht-holder-${SANDBOX##*.}"
-printf '#!/bin/bash\n[ -e "%s/started" ] && exec %s "$@"\nprintf "%%s\\n" "${BIONIC_HELD:-none}" > "%s/started"\nexec -a %s /bin/sleep 30\n' \
-  "$HT_HOLD" "$(command -v awk)" "$HT_HOLD" "$DL_HOLDER" > "$HT_HOLD/awk"; chmod +x "$HT_HOLD/awk"
+printf '#!/bin/bash\n[ -e "%s/started" ] && exec %s "$@"\nprintf "%%s\\n" "${BIONIC_HELD:-none}" > "%s/started"\n(exec -a %s /bin/sleep 30)\necho ran out >> "%s/started"\n' \
+  "$HT_HOLD" "$(command -v awk)" "$HT_HOLD" "$DL_HOLDER" "$HT_HOLD" > "$HT_HOLD/awk"; chmod +x "$HT_HOLD/awk"
 dl_hands() { /usr/bin/grep -h '|ev=hand|what=wall-late|' "$(run_log "$DL_PLAN")" 2>/dev/null; }
 ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-late.json" "$R_DLL" "$HT_HOLD"
-expect_true "DL-5 a commit wall with one child held past its 1 s deadline answered inside the host's 14 s (took ${HT_SECS} s)" \
-  test "$HT_SECS" -lt "$(ht_limit bash-walls.sh)"
+expect_regex "DL-5 a commit wall with one child held past its 1 s deadline answered before the child ran out" '^1$' "$(/usr/bin/grep -c . "$HT_HOLD/started")"
 expect_eq "DL-5 …and blocked the call: a PreToolUse deny on stdout" "" "$(dl_late_out)"
 expect_true "DL-5 …and the held child is gone: the wall ended its group" dl_until '! pgrep -f "$DL_HOLDER" >/dev/null'
-DL_HELD="$(cat "$HT_HOLD/started" 2>/dev/null)"
+DL_HELD="$(head -1 "$HT_HOLD/started" 2>/dev/null)"
 expect_match "DL-5 …the child was held inside the body's hold" "*/bionic-held-*" "$DL_HELD"
 expect_true "DL-5 …which the late wall removed" dl_until '[ ! -e "$DL_HELD" ]'
 pkill -f "$DL_HOLDER" 2>/dev/null || :
@@ -623,41 +619,36 @@ bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$TE_PLAN" wave)"
 jq -nc --arg s "$SID" --arg d "$R_TE" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/te.json"
 te_hands() { /usr/bin/grep -h 'ev=hand|' "$(run_log "$TE_PLAN")" 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
 te_duty() { /usr/bin/grep -h 'ev=hand|' "$(run_log "$TE_PLAN")" 2>/dev/null | tail -1 | /usr/bin/grep -oE '\|duty=[a-z_]+\|' | tr -d '|'; }
-te_stop() { ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
-TE_LIMIT="$(ht_limit stop.sh)"; te_want=""
+te_stop() { rm -f "$HT_SLOW/fired"; ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
+te_want=""
 for n in 1 2 3; do
   te_stop slow; te_want="${te_want:+$te_want }what=turn-end-unjudged deadline=1"
   expect_eq "TE-$n slow end $n in a row: exit 0, silent on both streams, one hand line more and none a refusal's" "0|||$te_want" \
     "$HT_RC|$HT_OUT|$HT_ERR|$(te_hands)"
   te_d="$(te_duty)"; te_d="${te_d#duty=}"
   expect_nonempty "TE-$n …the hand line names the duty the deadline stopped" "$te_d"
-  expect_true "TE-$n …inside the ${TE_LIMIT:-?} s the platform allows (took ${HT_SECS} s)" test "$HT_SECS" -lt "${TE_LIMIT:-0}"
+  expect_eq "TE-$n …at its deadline, which fired while its work was held" "fired" "$(ht_fired)"
 done
 te_stop
 expect_eq "TE-4 a turn end judged in time passes, silent, and writes no hand line" "0|$te_want|" "$HT_RC|$(te_hands)|$HT_OUT"
 
-section "KEPT-COST — a kept answer comes back whole at about its bytes' cost, and a label is built only when counted"
-# fails-when: lib/proof.sh `_proof_derive_got` reads with `read -d ''`, five times the bytes' cost under bash 3.2 (KC-2), or
-# drops a last line break or part of a character, to either reader (KC-1); `_proof_derive` builds its counter's label with no
-# counter asked for, 0.3 s at a key's length (KC-3). Each is a ratio of loops in one shell, which load does not move.
+section "KEPT-WHOLE — a kept answer comes back whole, and a label is built only when counted"
+# fails-when: lib/proof.sh `_proof_derive_got` drops a last line break or part of a character, to either reader (KC-1);
+# `_proof_derive` builds its counter's label, the key with each blank an underscore, with no counter asked for (KC-3).
 cat > "$SANDBOX/kept.sh" <<'KC'
 . "$1/proof.sh" && _proof_reader_load && proof_hold_begin && _proof_derive_ready "$2" || exit 5
 trap proof_hold_end EXIT
-TIMEFORMAT=%R; p="$2"; a="$3"
+p="$2"; a="$3"
 { yes 'why=a kept line — of the size a long run keeps, 60 bytes' | head -9999; echo; } > "$a"
 big() { cat "$a"; }
 kept() { _proof_derive kept-state "$p" big; }
-bytes() { local x; x="$(cat "$a")"; printf '%s' "$x"; }
-label() { _proof_derive none "$p" false; }
-six() { { time for i in 1 2 3 4 5 6; do "$1"; done > /dev/null; } 2>&1; }
+label() { ( set -x; _proof_derive none "$p" false ) 2>&1 > /dev/null | grep -c 'code=[0-9]*_'; }  # the traced lines holding a label
 kept > /dev/null; big() { return 3; }
-kept | cmp - "$a" && _proof_kept_had "$p" | cmp - "$a" && echo "whole $(six bytes) $(six kept) $(six label) $(BIONIC_COUNT="$a.n" six label)"
+kept | cmp - "$a" && _proof_kept_had "$p" | cmp - "$a" && echo "whole $(label) $(export BIONIC_COUNT="$a.n"; label)"
 KC
 KC_R="$(cd "$R_TE" && LANG=en_US.UTF-8 LC_ALL= TMPDIR="$SANDBOX" /bin/bash "$SANDBOX/kept.sh" "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$TE_PLAN" "$SANDBOX/ans" 2>&1)"
-kc() { expect_true "$1 ($KC_R)" awk -v r="$KC_R" "BEGIN { split(r, t, \" \"); exit !($2) }"; }
-kc "KC-1 590 KB come back whole to both readers" 't[1] == "whole"'
-kc "KC-2 six reads cost under three by cat" 't[3] < 3 * t[2]'
-kc "KC-3 six answers uncounted cost under half of six counted" '2 * t[4] < t[5]'
+expect_regex "KC-1 590 KB come back whole to both readers" '^whole ' "$KC_R"
+expect_regex "KC-3 an answer worked out uncounted builds no label, and a counted one does (lines|lines)" ' 0 [1-9][0-9]*$' "$KC_R"
 
 section "LATE — a check out of time refuses only an act that is hard to undo; the rest goes ahead, logged unchecked"
 # fails-when: the command wall reads no words before its clock, so a late commit, push or deletion runs, or a late listing
@@ -669,7 +660,6 @@ bound_marker "$R_LT" "$SID" "$(plan_fixture --current 5 "$LT_PLAN" wave)"
 printf 'run/v1|ev=hand|what=turn-end-unjudged|deadline=1|why=ran out of time|at=2026-10-04T00:00:30Z\n' >> "$(run_log "$LT_PLAN")"
 seal_fixture "$LT_PLAN" "$(run_log "$LT_PLAN")"
 lt_hands() { /usr/bin/grep -h "|ev=hand|what=$1|" "$(run_log "$LT_PLAN")" 2>/dev/null | /usr/bin/grep -c . ; }
-lt_fired() { [ ! -e "$HT_SLOW/fired" ] || printf fired; }
 lt_wall() {  # <command> [slow] -> one call of the command wall on it
   jq -c --arg d "$R_LT" --arg c "$1" --arg e "${LT_E-}" '.cwd = $d | .tool_input += {command: $c, description: $e}' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/lt.json"
   rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"; ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/lt.json" "$R_LT" "${2:-}"
@@ -677,23 +667,23 @@ lt_wall() {  # <command> [slow] -> one call of the command wall on it
 lt_n=0
 for lt_c in "git commit -m x" "git push origin feature/t4" "rm -f README.md"; do
   lt_n=$((lt_n + 1)); lt_wall "$lt_c" slow
-  expect_eq "LT-$lt_n '$lt_c', slowed past its deadline: refused late, a deny on stdout" "0||fired" "$HT_RC|$(dl_late_out)|$(lt_fired)"
+  expect_eq "LT-$lt_n '$lt_c', slowed past its deadline: refused late, a deny on stdout" "0||fired" "$HT_RC|$(dl_late_out)|$(ht_fired)"
   expect_contains "LT-$lt_n …for time" "ran out of time" "$HT_ERR"
   dl_until '[ "$(lt_hands wall-late)" = "$lt_n" ]'
   expect_eq "LT-$lt_n …with one wall-late hand line more" "$lt_n" "$(lt_hands wall-late)"
 done
 lt_wall "ls -la" slow
-expect_eq "LT-4 a listing slowed past its deadline goes ahead: exit 0, silent on both streams" "0|||fired" "$HT_RC|$HT_OUT|$HT_ERR|$(lt_fired)"
+expect_eq "LT-4 a listing slowed past its deadline goes ahead: exit 0, silent on both streams" "0|||fired" "$HT_RC|$HT_OUT|$HT_ERR|$(ht_fired)"
 dl_until '[ "$(lt_hands command-unjudged)" = 1 ]'
 expect_eq "LT-4 …and the log says it went unchecked: one command-unjudged line, no refusal's more" "1|3" \
   "$(lt_hands command-unjudged)|$(lt_hands wall-late)"
 lt_wall "ls -la"
-expect_eq "LT-5 the listing judged in time passes, its deadline unfired, and writes no line" "0||1" "$HT_RC|$(lt_fired)|$(lt_hands command-unjudged)"
+expect_eq "LT-5 the listing judged in time passes, its deadline unfired, and writes no line" "0||1" "$HT_RC|$(ht_fired)|$(lt_hands command-unjudged)"
 # fails-when: the late arm reads its own words, not the table's screen, so a host or bionic command slowed past its
 # deadline runs unjudged, after a line break too, or a read is refused for a word its description names (LT-8).
 while IFS='|' read -r lt_w lt_c LT_E; do
   lt_wall "$(printf '%b' "$lt_c")" slow
-  expect_eq "LT-8 '$lt_c', slowed: ${lt_w:-refused}" "$lt_w|fired" "$(dl_late_out)|$(lt_fired)"
+  expect_eq "LT-8 '$lt_c', slowed: ${lt_w:-refused}" "$lt_w|fired" "$(dl_late_out)|$(ht_fired)"
 done <<'LT8_EOF'
 |gh pr create --title x --body y
 |gh release create v9
@@ -715,13 +705,13 @@ expect_eq "LT-6 an agent start judged in time is refused here (a deny), and its 
 lt_agent lt1; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired" "$R_LT/.bionic/tmp/preflight-$SID.state"
 HT_ARGS='*preflight-probe.sh*' ht_late "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" "$SANDBOX/in/lt-lt1.json" "$R_LT" "$HT_PROBE"
 expect_eq "LT-6 the same start held past its deadline at the environment check, after its record: it goes ahead, silent" \
-  "0|||fired" "$HT_RC|$HT_OUT|$HT_ERR|$(lt_fired)"
+  "0|||fired" "$HT_RC|$HT_OUT|$HT_ERR|$(ht_fired)"
 expect_eq "LT-6 …its launch left recorded, not refused, for the recorder, and the log says it went unchecked" "status=launching|1" \
   "$(lt_roster lt1)|$(lt_hands dispatch-unjudged)"
 lt_agent lt2; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
 HT_ARGS='*_roster_open_of(ENVIRON*' ht_late "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" "$SANDBOX/in/lt-lt2.json" "$R_LT" "$HT_SLOW"
 expect_eq "LT-7 a start held past its deadline before its record is refused for time, and leaves no row" "|fired|" \
-  "$(dl_late_out)|$(lt_fired)|$(lt_roster lt2)"
+  "$(dl_late_out)|$(ht_fired)|$(lt_roster lt2)"
 expect_contains "LT-7 …in the deadline's words" "ran out of time" "$HT_ERR"
 expect_eq "LT-7 …and no unchecked line" "1" "$(lt_hands dispatch-unjudged)"
 # fails-when: a late turn end prints anything or leaves no event (LT-9); the sheet has no count of them, or counts one from
@@ -736,7 +726,7 @@ expect_eq "LT-10 the report counts none of the one late turn end dated before th
 for lt_n in 1 2 3; do
   ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/lt-stop.json" "$R_LT" slow
   expect_eq "LT-9 turn end $lt_n, slowed past its deadline: it ends, nothing for the person on either stream" "0|||fired" \
-    "$HT_RC|$HT_OUT|$HT_ERR|$(lt_fired)"
+    "$HT_RC|$HT_OUT|$HT_ERR|$(ht_fired)"
   expect_eq "LT-9 …and the log holds its event" "$((lt_n + 1))" "$(lt_hands turn-end-unjudged)"
 done
 expect_eq "LT-10 …and three since it: the three late turn ends, and no late command or dispatch" "3" "$(lt_unchecked)"

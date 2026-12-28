@@ -220,12 +220,10 @@ expect_contains "B4b.3 …and runs" "reclaimed" "$B4B_OUT"
 expect_absent "B4b.4 …without waiting" "waits for its turn" "$B4B_OUT"
 
 newrow b7
-B7_T0=$SECONDS
-B7_OUT="$(bk --kill-after 1 -- "sleep 30 & echo \$! > $ROW/kid.kid; wait" 2>&1)"; B7_RC=$?
-B7_DT=$(( SECONDS - B7_T0 ))
+B7_OUT="$(bk --kill-after 1 -- "echo ran > $ROW/end; sleep 30 & echo \$! > $ROW/kid.kid; wait; echo out >> $ROW/end" 2>&1)"; B7_RC=$?
 expect_status "B7.1 a command past --kill-after exits 124" 124 "$B7_RC"
 expect_contains "B7.2 …and says it ran past the short limit" "short limit" "$B7_OUT"
-expect_true "B7.3 …well before the command would have ended (took ${B7_DT}s)" test "$B7_DT" -lt 15
+expect_eq "B7.3 …the command begun, and stopped before its own end" "ran" "$(xargs < "$ROW/end")"
 B7_KID="$(cat "$ROW/kid.kid" 2>/dev/null)"
 expect_regex "B7.4 the child recorded its pid" '^[0-9]+$' "$B7_KID"
 expect_true "B7.5 …and the child was killed too" \
@@ -244,12 +242,10 @@ expect_false "B8.3 …and runs nothing" test -e "$ROW/u.ran"
 newrow b12
 MW=6
 mkdir -p "$ST"; chmod 555 "$ST"
-B12_T0=$SECONDS
 B12_OUT="$(bk -- 'echo ran-unadmitted; exit 3' 2>&1)"; B12_RC=$?
-B12_DT=$((SECONDS - B12_T0))
 expect_status "B12.1 an unwritable store: an ordinary run runs its command anyway" 3 "$B12_RC"
 expect_contains "B12.2 …which ran" "ran-unadmitted" "$B12_OUT"
-expect_true "B12.3 …at once (took ${B12_DT}s)" test "$B12_DT" -le 2
+expect_absent "B12.3 …without waiting" "waits for its turn" "$B12_OUT"
 B12_LINE="$(printf '%s\n' "$B12_OUT" | grep -F "booked:" | grep -F "$ST")"
 expect_nonempty "B12.4 the shim's line names the store" "$B12_LINE"
 expect_contains "B12.5 …and says the command runs unadmitted" "unadmitted" "$B12_LINE"
