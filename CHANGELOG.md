@@ -233,7 +233,7 @@ prompt itself was seen live, at the desk and on the phone.
 - A start takes one of the places `regression:` counts, and a place comes back when a whole run gives its result.
 - The follower says queued while it waits and running while it runs.
 - A duration written as hours and minutes or as a range is read. An unreadable `Files:` line is quoted. A bracket inside
-  quotes is no longer taken for a subshell. An older decision record can be amended. Six other refusals now name the
+  quotes is no longer taken for a subshell. An older decision record can be amended. Other refusals now name the
   command that settles them.
 
 ### Known limits
