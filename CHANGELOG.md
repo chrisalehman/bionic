@@ -56,7 +56,7 @@ was asked 57 times about finished changes: 38 passed, 18 drew an objection and 1
 average and 98 at most, and took 15 to 91 seconds. Two changes were sent back because the code already had what they built.
 
 **How the build itself went**, beside 2.14.0's. The tool that ran this build was 2.14.0, so these figures judge that
-one. These were goals and not gates. The counts were read again after the last whole run, before the last reviews.
+one. These were goals and not gates. The counts were read again after the last whole run and the last reviews.
 
 | Measure | 2.14.0 | 2.15.0 |
 |---|---|---|
@@ -69,8 +69,8 @@ one. These were goals and not gates. The counts were read again after the last w
 | Work landed by the queue | 69 landings | 84 landings, none by hand |
 
 The timed test files ran once at the released version, and one command read 10.47 s against its 10.4 s target in the
-minute after the whole run. Timed in pairs it takes 8.0 s on this release and 7.8 s on the last, so the release went out
-by hand on the maintainer's ruling, and issue 225 holds the fault in the tool.
+minute after the whole run. Timed in three pairs it takes 8.0 to 8.1 s on this release and 7.6 to 8.0 s on the last, so
+the release went out by hand on the maintainer's ruling, and issue 225 holds the fault in the tool.
 
 **Tasks added after the plan's approval.** 34: 9 for the reviews' findings, 1 for a break a merge let through, 10 for a
 change to the design the maintainer ruled, and 14 on the orchestrator's own call. Each of the last is an `own:` line of The
