@@ -419,11 +419,11 @@ swept_marker_write "$(roster_of "$RE")" "$(iso_ago 30)" "$SID" w1 "$EN_AID" UNME
 plant_answer "$WP_TR" fresh "w1:running"
 eval "$(sed -n -e '/^TURN_END_SCHEMA=/p' -e '/^turn_end_write()/,/^}/p' "$BIONIC_SWEPT_SOURCE")"
 require_helpers turn_end_write
-# en_end: w1's turn ends unmet, and its stop reaches the hook as the platform hands it; EN_S, the seconds until the watcher has its key
+# en_end <seconds ago>: w1's turn ends unmet, and its stop reaches the hook as the platform hands it; EN_S, the seconds until the watcher has its key
 en_owed() { local k; k="$(wh_field "$RE" owed)"; [ -n "$k" ] && [ "$k" != "$1" ]; }
 en_end() {
   local k; k="$(wh_field "$RE" owed)"
-  turn_end_write "$(roster_of "$RE")" "$(iso_ago 0)" "$SID" w1 "$EN_AID" UNMET; EN_T0=$SECONDS
+  turn_end_write "$(roster_of "$RE")" "$(iso_ago "$1")" "$SID" w1 "$EN_AID" UNMET; EN_T0=$SECONDS
   jq -nc --arg s "$SID" --arg c "$RE" --arg a "$EN_AID" \
     '{session_id:$s,cwd:$c,hook_event_name:"SubagentStop",agent_id:$a,agent_type:"w1",stop_hook_active:false}' \
     | ( cd "$RE" && exec env -u CLAUDE_CODE_SESSION_ID bash "$WH_HOOK" ) >/dev/null 2>&1
@@ -431,14 +431,14 @@ en_end() {
 }
 wh_start "$RE" Stop; wh_up "$RE" 1 60
 expect_eq "END-0 precondition: the watcher passed once, silent, and rests its minute" "1|up|" "$WH_SEEN|$WH_UP|$WH_ERR"
-en_end
+en_end 2
 EN_KEY="$(wh_field "$RE" owed)"
 expect_eq "END-1 the agent's stop: the resting watcher has its end within 10 s, still up and silent" "yes|up|" \
   "$([ "$EN_S" -le 10 ] && echo yes)|$(kill -0 "$WH_PID" 2>/dev/null && echo up)|$(cat "$TMPROOT/wh.out" "$TMPROOT/wh.err")"
 expect_eq "END-1.a …and the next prompt is handed the agent and its act" \
   "0|UNMET w1 - stopped without its deliverable: send it the UNMET line, or stop it|" "$(wp_hand "$RE")"
 expect_regex "END-2.a …the key names the agent and its end" '^UNMET:w1@[0-9]+-[0-9]+$' "$EN_KEY"
-sleep 1; en_end
+en_end 0
 expect_regex "END-3 its second end: a new key, handed over inside the first one's gap" \
   "^UNMET:w1@[0-9]+-[0-9]+[|]yes[|]0[|]UNMET w1 - " \
   "$(wh_field "$RE" owed)|$([ "$(wh_field "$RE" owed)" != "$EN_KEY" ] && echo yes)|$(wp_hand "$RE")"
