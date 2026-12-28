@@ -27,15 +27,16 @@ IFS="$RULING_US" read -r _rp_aid _rp_call _rp_psid _rp_cwd <<RP_PAYLOAD
 $(printf '%s' "$_rp_in" | jq -r '[.agent_id // "", .tool_use_id // "", .session_id // "", .cwd // ""] | join("\u001f")' 2>/dev/null)
 RP_PAYLOAD
 [ -n "$_rp_sid" ] || _rp_sid="${_rp_psid:-}"
+# The orchestrator's own call carries no agent_id. It runs after every tool, so it starts no program to find the root.
+if [ -z "${_rp_aid:-}" ]; then
+  _rp_root="${_rp_root:-${_rp_cwd:-}}"
+  ! _rp_owed || printf '%s' "$_rp_in" | bash "${0%/*}/watch.sh" --hand
+  exit 0
+fi
 if [ -z "$_rp_root" ] && [ -n "${_rp_cwd:-}" ]; then
   bionic_need root.sh project_root 2>/dev/null && _rp_root="$(project_root "$_rp_cwd" 2>/dev/null)"
 fi
 { [ -n "$_rp_sid" ] && [ -n "$_rp_root" ]; } || exit 0
-# The orchestrator's own call carries no agent_id.
-if [ -z "${_rp_aid:-}" ]; then
-  ! _rp_owed || printf '%s' "$_rp_in" | bash "${0%/*}/watch.sh" --hand
-  exit 0
-fi
 _rp_roster="$(roster_path "$_rp_root" "$_rp_sid")"
 _rp_flag="$(ruling_pending_flag "$_rp_roster")" || exit 0
 [ -e "$_rp_flag" ] || exit 0
