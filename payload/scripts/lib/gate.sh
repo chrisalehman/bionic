@@ -111,7 +111,7 @@ _gate_line() {
 _gate_line_put() {
   local b step=''
   { read -r _ step _ < "$_GD/factor"; } 2>/dev/null
-  b="$(_res_busy_cores 2>/dev/null)"
+  b="$(_res_load_cores 2>/dev/null)"
   awk -v L="$_GD/line" -v a="$1" -v rec="$2" -v s="$3" -v now="$(_res_now)" -v n="$((_G_UNF + 1))" -v wait="$_G_WAIT" \
     -v room="$(_gate_line)" -v b="$b" -v f="$(_gate_faded "$(_res_now)" "$b")" -v step="$step" "$_GATE_PICK_AWK"'
     BEGIN {
@@ -170,7 +170,7 @@ _gate_steal() {
     return 1
   fi
   if [ "$(_slots_pid_of "$1")" = "$p" ] && _gate_stale "$1"; then
-    _slots_drop "$_GD" "$1"; rmdir "$tok" 2>/dev/null; return 0
+    _slots_drop "${1%/*}" "$1"; rmdir "$tok" 2>/dev/null; return 0
   fi
   rmdir "$tok" 2>/dev/null
   return 1
@@ -365,7 +365,7 @@ _gate_cores_for() {
       return
     fi
   fi
-  if [ "$#" -ge 6 ]; then b="$5" f="$6"; else b="$(_res_busy_cores 2>/dev/null)"; f="$(_gate_faded "$(_res_now)" "$b")"; fi
+  if [ "$#" -ge 6 ]; then b="$5" f="$6"; else b="$(_res_load_cores 2>/dev/null)"; f="$(_gate_faded "$(_res_now)" "$b")"; fi
   awk -v l="$(_gate_line)" -v b="$b" -v f="$f" 'BEGIN { x = int(l - b - f); print (x < 1 ? 1 : x) }'
 }
 
@@ -374,7 +374,7 @@ _gate_ratio() {
   local i='' k=1 r
   [ "$_G_WHOLE" = 0 ] || return 0
   { { read -r r; read -r i; } < "$_GD/idle"; read -r k r < "$_GD/factor"; } 2>/dev/null
-  r="$(printf '%s%s\n' "$_G_PROM" "$1" | awk -F: -v now="$(_res_now)" -v b="$(_res_busy_cores 2>/dev/null)" -v i="$i" \
+  r="$(printf '%s%s\n' "$_G_PROM" "$1" | awk -F: -v now="$(_res_now)" -v b="$(_res_load_cores 2>/dev/null)" -v i="$i" \
       -v k="$k" 'NF >= 3 { w = (now - $NF) / 60; if (w > 1) w = 1; if (w > 0) c += $2 * w }
     END { if (c > 0 && (b "," i) ~ /^[0-9]+(\.[0-9]+)?,[0-9]+(\.[0-9]+)?$/) printf "%.3g\n", (b - i) * k / c }')"
   [ -n "$r" ] || return 0
@@ -421,7 +421,7 @@ _gate_seconds() {
   f="$(_gate_cost_file "$1" "$2")"
   [ -s "$f" ] || { f="$_GD/cost/${1//\//%}"; keyed=0; }
   [ -s "$f" ] && { [ "$keyed" = 1 ] || [ -z "${4:-}" ]; } || { echo 0; return 0; }
-  if [ "$#" -ge 3 ]; then now="$3"; else now="$(_res_busy_cores 2>/dev/null)"; fi
+  if [ "$#" -ge 3 ]; then now="$3"; else now="$(_res_load_cores 2>/dev/null)"; fi
   _gate_cost_runs "$f" "${4:-}" | awk -F: -v keyed="$keyed" -v now="$now" "$_GATE_PICK_AWK"'
     function num(s) { return s ~ /^[0-9]+(\.[0-9]+)?$/ }
     { n++
@@ -682,7 +682,7 @@ _gate_fits() {
   local fd
   _gate_read "$_GD/requests/$1" || return 1
   _G_NOW="$(_res_now)"
-  IFS='|' read -r _G_BUSY fd <<< "$(_gate_faded "$_G_NOW" "$(_res_busy_cores 2>/dev/null)" ebb)"
+  IFS='|' read -r _G_BUSY fd <<< "$(_gate_faded "$_G_NOW" "$(_res_load_cores 2>/dev/null)" ebb)"
   [ "$_G_UNF" -gt 0 ] || _gate_idle "$2" "$_G_BUSY"
   _G_P="$(_gate_promise "$_R_key" "$_R_tree" "$_R_kind" "$_R_class" "$_G_BUSY" "$fd")"
   if [ "$_G_UNF" -gt 0 ]; then
@@ -1254,10 +1254,7 @@ gate_state() {
 }
 
 gate_idle() {
-  local got
-  GATE_BUSY="the load cannot be read"
-  got="$(_res_running)" && [ -n "${got%%$'\t'*}" ] || return 1
-  GATE_BUSY="$(awk -v u="${got%%$'\t'*}" -v n="${got#*$'\t'}" -v c="$(_gate_cores)" -v s="$(_gate_share_cores)" 'BEGIN {
+  GATE_BUSY="$(awk -v u="$(_res_busy_cores)" -v n="$(_res_running)" -v c="$(_gate_cores)" -v s="$(_gate_share_cores)" 'BEGIN {
     if (u !~ /^[0-9]+(\.[0-9]+)?$/) print "the load cannot be read"
     else { left = c - s < 1 ? 1 : c - s
       if (u > left) printf "%.1f cores are in use where %.1f are left beside it; the most: %s", u, left, n } }')"
@@ -1321,7 +1318,7 @@ gate_owed() {
 # _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room; promised: the faded and <owed>
 _gate_room_line() {
   local b1 b5
-  b1="$(_res_busy_cores 2>/dev/null)"; b5="$(_res_busy_cores_5m 2>/dev/null)"
+  b1="$(_res_load_cores 2>/dev/null)"; b5="$(_res_busy_cores_5m 2>/dev/null)"
   GATE_PLAN="$(_gate_plan_key "${3:-}")" GATE_LANDED="$_GD/cost/landed" \
   awk -v r="$1" -v owed="$2" -v b1="${b1:--1}" -v b5="${b5:--1}" -v f="$(_gate_faded "$(_res_now)" "$b1")" \
       -v share="$(gate_share)" -v lim="$(_gate_line)" -v cores="$(_res_cores)" -v waited="$_G_WAITED" -v ran="$_G_RAN" \
@@ -1495,7 +1492,7 @@ _gate_width() {
   local land="$1" reading busy fd
   _gate_scanned || return
   reading="$_G_READING"
-  IFS='|' read -r busy fd <<< "$(_gate_faded "$(_res_now)" "$(_res_busy_cores 2>/dev/null)" ebb)"
+  IFS='|' read -r busy fd <<< "$(_gate_faded "$(_res_now)" "$(_res_load_cores 2>/dev/null)" ebb)"
   printf '%s' "$_G_LAND" | awk -v land="$land" \
       -v p="$(_gate_cores_for landing)" -v r="$reading" -v u="$(gate_usage "$reading")" \
       -v share="$(gate_share)" -v lim="$(_gate_line)" -v busy="$busy" -v f="$fd" \

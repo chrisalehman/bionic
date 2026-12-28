@@ -59,7 +59,7 @@ d="$1"; n="$2"; kind="$3"; key="$4"; within="$5"
 printf '%s\n' "$$" > "$d/$n.pid"
 export BIONIC_GATE_AGENT="${AGENT:-$n}"
 . "$GATE_LIB" 2>/dev/null
-[ -z "${BUSY_FILE:-}" ] || _res_busy_cores() { cat "$BUSY_FILE"; }   # BUSY_FILE=<f>: a load that can fall under a waiter
+[ -z "${BUSY_FILE:-}" ] || _res_load_cores() { cat "$BUSY_FILE"; }   # BUSY_FILE=<f>: a load that can fall under a waiter
 case "${PLANT_CPU:-}" in *:*) times() { printf '0m0.00s 0m0.00s\n0m%ss 0m0.00s\n' "${PLANT_CPU%%:*}"; } ;; esac
 if [ "${COUNT:-0}" = 1 ]; then   # <name>.count: lock, scan, look
   eval "_c_lock() $(declare -f _gate_lock | sed 1d)"; eval "_c_scan() $(declare -f _gate_scan | sed 1d)"
@@ -450,7 +450,7 @@ reap
 
 section "§ROOM — a promise fades into the load, read alike by the room and an ask (AC-4.1 to AC-4.3)"
 fresh room; world_machine 8 8192 30 0; for n in r1 r2 r3; do HOLD=1 ask_bg "$n" work k 0; wait_for 20 has "$n.rc"; done
-room() { ( . "$GATE_LIB" 2>/dev/null; [ -z "${BUSY_FILE:-}" ] || _res_busy_cores() { cat "$BUSY_FILE"; }; gate_room "$@" 2>&1 ) | sed -n 's/^room=\([a-z]*\) .* promised=\([^ ]*\) .*/promised=\2 room=\1/p'; }
+room() { ( . "$GATE_LIB" 2>/dev/null; [ -z "${BUSY_FILE:-}" ] || _res_load_cores() { cat "$BUSY_FILE"; }; gate_room "$@" 2>&1 ) | sed -n 's/^room=\([a-z]*\) .* promised=\([^ ]*\) .*/promised=\2 room=\1/p'; }
 world_machine 8 8192 30 2.95; world_clock 1120
 expect_eq "RM.1 three admitted ($(rc_of r1)$(rc_of r2)$(rc_of r3)) 120 s ago at $PROMISE, busy 2.95 of 6.4: the load carries them" "promised=0 room=yes" "$(room)"
 world_clock 1010; expect_true "RM.2 …admitted 10 s ago, five sixths of $(pr 3), about 4.0, which closes the room ($(room))" awk -v l="$(room)" 'BEGIN { split(l, a, /[= ]/); exit !(a[2] >= 3.9 && a[2] <= 4.1 && a[4] == "no") }'
@@ -1453,7 +1453,8 @@ section "§QUIET — the machine is quiet when what runs on it fits in the cores
 # keeps on new agents never ends (GQ.3 to GQ.5, GQ.7, GQ.8), or a busy machine reads quiet there; the one core taken
 # where the share leaves more (GQ.6).
 fresh quiet
-gq_ps() { mkdir -p "$D/bin"; printf '#!/bin/bash\n%s\n' "$1" > "$D/bin/ps"; chmod +x "$D/bin/ps"; }
+gq_bin() { mkdir -p "$D/bin"; printf '#!/bin/bash\n%s\n' "$2" > "$D/bin/$1"; chmod +x "$D/bin/$1"; }   # <program> <what it does>
+gq_ps() { gq_bin ps "$1"; }
 gq_read() { ( . "$GATE_LIB" 2>/dev/null; PATH="$D/bin:$PATH"; BIONIC_PROBE_CORES="$1" BIONIC_PROBE_BUSY_CORES="$2" gate_idle; printf '%s:%s' "$?" "$GATE_BUSY" ); }   # <cores> <busy>
 gq_idle() { gq_read 8 "$1"; }
 gq_ps "printf ' 250.0 /A b/c d\\n 12.0 x\\n 7.0 c d\\n 1.0 y\\n'"
@@ -1475,7 +1476,10 @@ expect_eq "GQ.5 a share of 98 and no reserve leaves a part of a core, 0.16 of ei
   "0:|$(gq_said 1.1 1.0)" "$(gq_at 8 98 0 0.3)|$(gq_at 8 98 0 1.1)"
 expect_eq "GQ.6 the default share and reserve leave 2.12 of fourteen cores, more than one, and that is the bound (2.1|2.2)" \
   "0:|$(gq_said 2.2 2.1)" "$(gq_at 14 - - 2.1)|$(gq_at 14 - - 2.2)"
-gq_ps "exit 1"; expect_eq "GQ.2 a machine that cannot be read is not quiet" "1:the load cannot be read" "$(gq_idle "")"
+gq_bin iostat "exit 1"
+gq_unread() { gq_bin uname "echo $1"; ( export BIONIC_PRESSURE_RING="$D/$1/ring" BIONIC_PROBE_PROC="$D/none"; gq_idle "" ); }   # <system>
+expect_eq "GQ.2 a machine whose cores in use cannot be read is not quiet, whatever its programs add up to (macOS|Linux)" \
+  "1:the load cannot be read|1:the load cannot be read" "$(gq_unread Darwin)|$(gq_unread Linux)"
 
 # gq_world <name> -> a planted repository with one commit of code past its base and no agent open, where that one unproven
 # version makes a whole run due; the whole command notes the version it ran in $D/<name>.ran
@@ -1511,6 +1515,64 @@ expect_eq "GQ.7 a whole run due on eight cores at a share of 100 and no reserve:
   "$GQ_RUN" "$(gq_whole gq7 8 100 0)"
 expect_eq "GQ.8 …and on one core" "$GQ_RUN" "$(gq_whole gq8 1 80 1)"
 gq_set share 80; gq_set reserve 0
+
+section "§ONE-READING — the cores in use are measured once for all who ask within two seconds, and the quiet check reads that figure"
+# fails-when: an asker measures for itself, or the quiet check adds up ps (OR.1); the queue decides by this figure under
+# a limit made for the load (OR.2); a system's counters are misread, or an idle machine reads full (OR.3); a claim whose
+# maker died or froze is waited on (OR.4); a pinned figure is measured, or has no span (OR.5); a figure kept while one asker
+# took the claim, or took it over, is measured again or written over (OR.6); of two who find one claim stale, the later
+# drops the claim the first has just taken (OR.7).
+fresh one; world_machine 10 8192 30 9; world_cost k 30
+or_ask() { ( . "$GATE_LIB" 2>/dev/null; unset BIONIC_PROBE_BUSY_CORES; PATH="$D/bin:$PATH"; export BIONIC_PRESSURE_RING="$D/m/ring" BIONIC_PROBE_PROC="$D"; "$@" ); }
+or_quiet() { gate_idle; printf '%s' "${GATE_BUSY%% where*}"; }
+gq_ps "echo 100.0 x"; gq_bin uname "echo Darwin"
+# Each measuring finds three cores more in use than the last, from four.
+gq_bin iostat "echo x >> '$D/n'; sleep 0.5; printf ' cpu\n us sy id\n 90 10  0\n%3d 10 50\n' \$((30 * \$(grep -c . '$D/n')))"
+or_ask _res_busy_cores > "$D/a" & OR_A=$!; or_ask _res_busy_cores > "$D/b"; wait "$OR_A"; world_tick 2
+OR_Q="$(or_ask or_quiet)"; world_tick 1
+expect_eq "OR.1 two ask at once and the quiet check two seconds on: one figure, measured once; a second later it is measured again" \
+  "4.00|4.00|4.0 cores are in use|7.00|2" "$(cat "$D/a")|$(cat "$D/b")|$OR_Q|$(or_ask _res_busy_cores)|$(grep -c . "$D/n")"
+or_queue() {
+  local id; _res_busy() { echo x >> "$D/asked"; echo 0 1 2; }; : > "$D/asked"
+  id="$(gate_ask work k --within 0)"; gate_end "$id" 0; gate_room >/dev/null; gate_width_ask l >/dev/null
+  _gate_cores_for whole >/dev/null; _gate_seconds k "$(_gate_project)" >/dev/null; _gate_line_put 0 1 1
+  printf '%s|%s|%s|' "$(field "$id" load)" "$(gate_state | sed 's/.* load=\([^/]*\).*/\1/')" "$(grep -c . "$D/asked")"
+  gate_idle; grep -c . "$D/asked"
+}
+BIONIC_PROBE_LOAD_1M=5
+expect_eq "OR.2 the queue lets in, records and states by the load, and only the quiet check asks for this figure (load kept|stated|asked|asked)" \
+  "5|5|0|1" "$(or_ask or_queue)"
+rm -r "$D/m"; gq_bin iostat "printf ' cpu\n us sy id\n 90 10  0\n  0  0100  9.00\n'"; OR_I="$(or_ask _res_busy_cores)"
+gq_bin uname "echo Linux"; gq_bin sleep "[ \$1 != 2 ] || cp '$D'/then/* '$D'"; mkdir "$D/then"
+or_was() { rm -rf "$D/m"; echo "cpu 100 0 100 800 0 0 0 0" > "$D/stat"; echo "100.00 1" > "$D/uptime"; echo "usage_usec 1000000" > "$D/cpu.stat"; }
+echo "cpu 400 0 200 1300 100 0 0 0" > "$D/then/stat"; echo "102.50 1" > "$D/then/uptime"; echo "usage_usec 6000000" > "$D/then/cpu.stat"
+echo "400000 100000" > "$D/cpu.max"; or_was; OR_L="$(or_ask _res_busy_cores)"; or_was
+expect_eq "OR.3 an idle macOS whose columns touch, Linux by its ticks, and a processor quota by its own counter" \
+  "0.00|4.00|2.00" "$OR_I|$OR_L|$(BIONIC_PROBE_CGROUP="$D" or_ask _res_busy_cores)"
+or_left() {  # <pid> [old] -> the figure past a claim <pid> left, and what is left of the claim
+  or_was; mkdir -p "$D/m/busy.lock"; echo "$1" > "$D/m/busy.lock/pid"; [ -z "${2:-}" ] || touch -t 202001010000 "$D/m/busy.lock"
+  echo "$(or_ask _res_busy_cores) $(ls "$D/m")"
+}
+expect_eq "OR.4 the claim of a dead maker is taken over, and one a live maker has held past a minute; the reading alone is left" \
+  "4.00 busy|4.00 busy" "$(or_left 99999999)|$(or_left $$ old)"
+rm -r "$D/m"
+expect_eq "OR.5 a pinned figure spans the two seconds to now, and nothing is kept" "3 1001 1003|no" \
+  "$(BIONIC_PRESSURE_RING="$D/m/ring" BIONIC_PROBE_BUSY_CORES=3 _res_busy)|$([ -e "$D/m" ] && echo kept || echo no)"
+or_late() { eval "or_claim() $(declare -f _slots_claim | sed 1d)"; _slots_claim() { echo "5 1003 1003" > "$D/m/busy"; or_claim "$@"; }; _res_busy_cores; }
+or_lost() { _res_busy_measure() { echo 1 > "$D/m/busy.lock/pid"; echo "6 1003 1003" > "$D/m/busy"; echo 4; }; _res_busy_cores; }
+OR_K="$(or_ask or_late)"; rm -r "$D/m"
+expect_eq "OR.6 a figure kept between the look and the claim is read, and so is that of whoever took the claim over" \
+  "5|6" "$OR_K|$(or_ask or_lost)"
+rm -r "$D/m" "$D/n" "$D/bin/sleep"; gq_bin uname "echo Darwin"
+gq_bin iostat "echo x >> '$D/n'; touch '$D/took'; sleep 1; printf ' cpu\n us sy id\n 90 10  0\n 30 10 60\n'"
+or_slow() {  # an asker that finds the claim stale, and acts on it once the other has taken it over
+  eval "or_old() $(declare -f _slots_old | sed 1d)"
+  _slots_old() { or_old "$1" || return 1; touch "$D/saw"; wait_for 20 [ -e "$D/took" ]; }; _res_busy_cores
+}
+mkdir -p "$D/m/busy.lock"; echo $$ > "$D/m/busy.lock/pid"; touch -t 202001010000 "$D/m/busy.lock"
+or_ask or_slow > "$D/a" & OR_A=$!; wait_for 20 [ -e "$D/saw" ]; or_ask _res_busy_cores > "$D/b"; wait "$OR_A"
+expect_eq "OR.7 two askers meet one stale claim: one takes it over and measures, and the other reads its figure (a|b|measured)" \
+  "4.00|4.00|1" "$(cat "$D/a")|$(cat "$D/b")|$(grep -c . "$D/n")"
 
 # gq -> 0 no request running or waiting, 1 one is, 2 the lock or the store could not be had
 gq() { ( . "$GATE_LIB" 2>/dev/null; l="$(gate_list)" || { printf 2; exit; }; case "$l" in *" waiting "*|*" admitted "*) printf 1 ;; *) printf 0 ;; esac ); }
