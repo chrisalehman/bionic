@@ -329,6 +329,8 @@ section "§G8 a reserved action is never allowed; a table miss is denied with a 
 G8_ROWS="Bash|git push origin wave/25-never-paused|leaves-the-machine
 Bash|git -C /w/proj push --force origin HEAD:refs/heads/main|leaves-the-machine
 Bash|bash -c 'cd /w && git push'|leaves-the-machine
+Bash|git send-pack origin main|leaves-the-machine
+Bash|git http-push u main|leaves-the-machine
 Bash|gh issue create --title x --body y|leaves-the-machine
 Bash|gh pr create --fill|leaves-the-machine
 Bash|gh -R owner/repo release create v1|leaves-the-machine
@@ -390,9 +392,11 @@ gcloud info
 az vm list
 G8V
 for c in 'python -m' 'ruby -S' 'pipx run' 'pipx run --python 3' uvx 'uv tool run' npx bunx 'pnpm dlx' 'yarn dlx' 'bundle exec' \
-  pnpx 'npm exec' 'npm x' 'npm exec --' 'pnpm exec' 'pnpm -C d exec' 'yarn exec' 'bun x'; do
+  pnpx 'npm exec' 'npm x' 'npm exec --' 'pnpm exec' 'pnpm -C d exec' 'yarn exec' 'bun x' 'uv run' \
+  'uv --directory d run' 'npx --registry https://r' 'npm --loglevel silent exec' 'npx --yes'; do
   expect_eq "G8.run $c" production-infrastructure "$(call grant_reserved Bash "$c terraform apply")"
 done
+expect_eq "G8.yes --yes takes no value, so prettier runs" "" "$(call grant_reserved Bash 'npx --yes prettier vercel')"
 expect_eq "G8.obf6 a pr inside eval" "leaves-the-machine" "$(call grant_reserved Bash "eval 'gh pr create --fill'")"
 G8_SH="$(bash -c '. "$1" >/dev/null 2>&1 || exit 127; m=; for s in $GIT_ARGV_SHELLS; do
   [ "$(grant_reserved Bash "$s -c \"npm publish\"")$(grant_reserved Bash "$s -c \"terraform apply\"")" = leaves-the-machineproduction-infrastructure ] || m="$m $s"

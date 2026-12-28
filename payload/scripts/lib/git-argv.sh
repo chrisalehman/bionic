@@ -404,7 +404,10 @@ npm	exec x dlx	-p --package -w --workspace --prefix
 pnpm	exec dlx	--package -C --dir -F --filter --reporter
 yarn	exec dlx	-p --package --cwd
 bun	x exec dlx	-p --package --cwd
-bundle	exec'
+bundle	exec
+uv	run	--with -w -p --python'
+# The tools whose writes are reserved.
+GIT_ARGV_HOSTS="gh npm pnpm yarn cargo gem twine security terraform kubectl vercel aws gcloud az"
 
 # _git_argv_bare <word> -> GIT_ARGV_WORD, a tool's name without the version after it.
 _git_argv_bare() {
@@ -414,8 +417,9 @@ _git_argv_bare() {
 }
 
 # _git_argv_tool <word>... -> 0 with _GIT_ARGV_TOOL, the words from a runner's tool on; 1 none. A text is no tool.
+# After an option the table lacks, which may take a value, it is the first reserved name, if any.
 _git_argv_tool() {
-  local n w v r
+  local n w v r u=""
   cmd_word_fold "${1##*/}"; n="${CMD_WORD_FOLDED%@*}"; shift
   case "$n" in python*|pypy*) n=python ;; bundler) n=bundle ;; uv) [ "${1-} ${2-}" != 'tool run' ] || { n=uvx; shift 2; } ;; esac
   r=$'\n'"$GIT_ARGV_LAUNCH"$'\n'
@@ -427,12 +431,18 @@ _git_argv_tool() {
       -m:-[WX]?*) ;;
       -m:-m?*|-m:-[!-]*m?*) set -- "${1#*m}" "${@:2}"; w=""; continue ;;
       -m:-[!-]*m|-S:-[!-]*S) w=""; shift; continue ;;
-      *:-*) case "$v" in *" $1 "*) [ $# -lt 2 ] || shift ;; esac ;;
-      *) break ;;
+      *:-*) case "$v$1" in *" $1 "*) [ $# -lt 2 ] || shift ;; *=*|*-y|*--yes) ;; *) u=1 ;; esac ;;
+      :*|-*) break ;;
+      *) [ -n "$u" ] || break ;;
     esac
     shift
   done
   [ -z "$w" ] && [ $# -gt 0 ] || return 1
+  n=0; [ -z "$u" ] || for r in "$@"; do
+    _git_argv_bare "$r"; cmd_word_fold "${GIT_ARGV_WORD##*/}"
+    case " git $GIT_ARGV_HOSTS " in *" $CMD_WORD_FOLDED "*) shift "$n"; break ;; esac
+    n=$((n + 1))
+  done
   case "$1" in *[[:space:]]*) return 1 ;; esac
   _git_argv_bare "$1"; shift
   _GIT_ARGV_TOOL=("$GIT_ARGV_WORD" "$@")
@@ -548,12 +558,12 @@ _git_argv_skip() {
 }
 
 # cmd_word_fold <word> -> CMD_WORD_FOLDED: a command name lower-cased as macOS's case-blind filesystem resolves it
-# (`SUDO` runs sudo); never the builtins and reserved words below, which run capitalised as nothing.
+# (`SUDO` runs sudo), off zsh's `=`; never the builtins and reserved words below, which run capitalised as nothing.
 CMD_WORD_FOLDED=""
 cmd_word_fold() {
-  CMD_WORD_FOLDED="$1"
+  CMD_WORD_FOLDED="${1#=}"
   case "$1" in *[ABCDEFGHIJKLMNOPQRSTUVWXYZ]*) ;; *) return 0 ;; esac
-  local _w="$1"
+  local _w="${1#=}"
   _w="${_w//A/a}"; _w="${_w//B/b}"; _w="${_w//C/c}"; _w="${_w//D/d}"; _w="${_w//E/e}"
   _w="${_w//F/f}"; _w="${_w//G/g}"; _w="${_w//H/h}"; _w="${_w//I/i}"; _w="${_w//J/j}"
   _w="${_w//K/k}"; _w="${_w//L/l}"; _w="${_w//M/m}"; _w="${_w//N/n}"; _w="${_w//O/o}"
@@ -577,9 +587,9 @@ git_argv_is_git() {
 }
 
 # git_argv_parse <segment-line> -> 0 with GIT_SUB and GIT_ARGS (US-separated) when the segment
-# runs git, else 1. git's global options come off, a value-taking one with its value.
+# runs git, else 1. git's global options come off, a value-taking one with its value, into GIT_OPTS.
 git_argv_parse() {
-  GIT_SUB=""
+  GIT_SUB=""; GIT_OPTS=""
   GIT_ARGS=""
   local _n=0 _a
 
@@ -592,10 +602,11 @@ git_argv_parse() {
   while [ $# -gt 0 ]; do
     case "$1" in
       -C|-c|--namespace|--git-dir|--work-tree|--exec-path|--config-env|--super-prefix)
+        GIT_OPTS="$GIT_OPTS$1$GIT_ARGV_US${2-}$GIT_ARGV_US"
         shift
         if [ $# -gt 0 ]; then shift; fi
         ;;
-      -*) shift ;;
+      -*) GIT_OPTS="$GIT_OPTS$1$GIT_ARGV_US"; shift ;;
       *) break ;;
     esac
   done
@@ -825,11 +836,14 @@ git_argv_has_any_sub() {
 # push's words. GIT_REMOTE, its first; GIT_REFSPECS, each `<source>:<destination>`, US-separated, the destination led by
 # refs/heads/ or refs/tags/ where the words say its kind, `*` the pattern of every branch; GIT_FORCE, GIT_DELETE,
 # GIT_TAGS and GIT_DRY, 1 or 0. An option is read as git reads it: cut short, joined to others, never out of another's
-# value. A `--no-` takes back a dry run alone, so none hides a force.
+# value. A `--no-` takes back a dry run alone, so none hides a force. A word the shell or xargs fills in, quoted or
+# not, may be any: it sets GIT_FILLED. It, an option git lacks or submodules add GIT_PUSH_UNNAMED and end a dry run.
 GIT_PUSH_SUBS="push send-pack http-push"
+GIT_PUSH_LONG=" all atomic branches delete dry-run exec follow-tags force force-if-includes force-with-lease help helper-status ipv4 ipv6 mirror porcelain progress prune push-option quiet receive-pack recurse-submodules remote repo set-upstream signed stateless-rpc stdin tags thin verbose verify "
+GIT_PUSH_UNNAMED="a ref bionic cannot name"
 git_push_targets() {
-  local _w _d _t="" _every=""
-  GIT_REMOTE=""; GIT_REFSPECS=""; GIT_FORCE=0; GIT_DELETE=0; GIT_TAGS=0; GIT_DRY=0
+  local _w _d _o _n _t="" _every="" _un=""
+  GIT_REMOTE=""; GIT_REFSPECS=""; GIT_FORCE=0; GIT_DELETE=0; GIT_TAGS=0; GIT_DRY=0; GIT_FILLED=0
   case " $GIT_PUSH_SUBS " in *" $GIT_SUB "*) ;; *) return 1 ;; esac
   git_argv_split_on
   # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
@@ -838,17 +852,30 @@ git_push_targets() {
   while [ $# -gt 0 ]; do
     _w="$1"; shift
     case "$_w" in
-      "") ;;
-      --dr*) GIT_DRY=1 ;;
-      --no-dr*) GIT_DRY=0 ;;
-      --forc*) GIT_FORCE=1 ;;
-      --mi*) GIT_FORCE=1; _every=1 ;;
-      --al*|--b*|--std*) _every=1 ;;
-      --de*|--pru*) GIT_DELETE=1 ;;
-      --ta*|--fol*) GIT_TAGS=1 ;;
-      --*=*) ;;
-      --re*|--e*|--pu*) [ $# -eq 0 ] || shift ;;
-      --*) ;;
+      ""|--) ;;
+      --*)
+        _o="${_w%%=*}"; _o="${_o#--}"; _n=""
+        case "$_o" in no-*) _n=no-; _o="${_o#no-}" ;; esac
+        case "$GIT_PUSH_LONG" in
+          *" $_o "*) ;;
+          *" $_o"*" $_o"*) _o="" ;;
+          *" $_o"*) _d="${GIT_PUSH_LONG#*" $_o"}"; _o="$_o${_d%% *}" ;;
+          *) _o="" ;;
+        esac
+        case "$_n$_o" in
+          "$_n") _un=1 ;;
+          no-dry-run) GIT_DRY=0 ;;
+          no-*) ;;
+          dry-run) GIT_DRY=1 ;;
+          force*) GIT_FORCE=1 ;;
+          mirror) GIT_FORCE=1; _every=1 ;;
+          all|branches|stdin) _every=1 ;;
+          delete|prune) GIT_DELETE=1 ;;
+          *tags) GIT_TAGS=1 ;;
+          rec*|exec|push-option|re[mp]o*)
+            case "$_w" in *=*) _d="${_w#*=}" ;; *) _d="${1-}"; [ $# -eq 0 ] || shift ;; esac
+            case "$_o$_d" in recurse*check|recurse*no) ;; recurse*) _un=1 ;; esac ;;
+        esac ;;
       -?*)
         while _w="${_w#?}"; [ -n "$_w" ]; do
           case "$_w" in
@@ -856,6 +883,7 @@ git_push_targets() {
             [dD]*) GIT_DELETE=1 ;;
             n*) GIT_DRY=1 ;;
             o*) [ "$_w" != o ] || [ $# -eq 0 ] || shift; break ;;
+            [!vqu46h]*) _un=1 ;;
           esac
         done ;;
       *)
@@ -871,6 +899,8 @@ git_push_targets() {
   # With no ref named, only `push` keeps to the current branch.
   [ -n "$GIT_REFSPECS" ] || [ "$GIT_SUB" = push ] || _every=1
   [ -z "$_every" ] || GIT_REFSPECS="*:refs/heads/*${GIT_REFSPECS:+$GIT_ARGV_US$GIT_REFSPECS}"
+  case "${GIT_ARGV_XI:+\$}$GIT_ARGV_US$GIT_OPTS$GIT_ARGS" in *[\$\`{*?[]*|*"$GIT_ARGV_US~"*) _un=1; GIT_FILLED=1 ;; esac
+  [ -z "$_un" ] || { GIT_DRY=0; GIT_REFSPECS="$GIT_REFSPECS${GIT_REFSPECS:+$GIT_ARGV_US}:$GIT_PUSH_UNNAMED"; }
 }
 
 # git_commit_stage <command> -> one line per act that stages for the call's commits, in git's
