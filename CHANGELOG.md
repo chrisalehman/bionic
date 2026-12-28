@@ -246,6 +246,8 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - After a broken test's fix task has been opened, the tool keeps waking the session and telling it to open one, which adds lines to your chat.
 - A test that fails only because the machine is busy can be blamed on the last piece of work merged, and a needless fix task is opened for it.
 - The release facts can call a change merged when only this machine has it, in a project whose host branch was never fetched; the two rules for which copy of the integration branch is read become one in 2.16.0.
+- Two places still spell out by hand two of the git commands that push, beside the one list of them. Nothing is missed today; a command added to that list alone would not be asked about.
+- The permission screen keeps its own list of the commands that install packages, beside the reader that already classes them, and the two lists differ: some package upgrades ask where no question is needed.
 
 ### The landing numbers
 
