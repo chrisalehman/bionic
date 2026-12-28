@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §TYPED-ANSWER, §BRIEF-PINS,
+# Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §CAUSES, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §TYPED-ANSWER, §BRIEF-PINS,
 # §AMEND-NARROW, §REVIEW-FILES, §RED-ROUTE, §RULED, §REFRAME. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
 
 set -uo pipefail
@@ -35,7 +35,7 @@ SEV_DIR="$RSEV/.bionic/docs/record/wave-01-fixture"
 SEV_RECS="r-ok r-nosev r-noreach r-s5 r-maybe r-count r-none r-twice r-where r-pri-bad r-pri-ok
 t-S1-on t-S1-off t-S2-on t-S2-off t-S3-on t-S3-off t-S4-on t-S4-off
 d-fix-flag d-defer-fail d-none-flag d-none-pass sh-dash sh-noshown sh-unsure sh-defer-unsure f-said c-fix c-later
-r-said-none r-said-twice s-nosaid s-nofix s-said h-1 h-2 h-3"
+r-said-none r-said-twice s-nosaid s-nofix s-said h-1 h-2 h-3 cz-one cz-uncaused cz-tworated cz-nomet"
 sev_files() { local o="" n; for n in $1; do o="${o:+$o,}.bionic/docs/record/wave-01-fixture/$n.md"; done; printf '%s' "$o"; }
 SEV_RS="$(roster_of "$RSEV")"; new_roster "$RSEV"
 roster_row_fixture session="$SID" name=implementor agent_id=a-implementor subagent_type=implementor >> "$SEV_RS"
@@ -118,7 +118,7 @@ sev_rec r-said-twice flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 one" "sent
 for c in "r-nosev@no severity@rates finding 1 'off'" "r-noreach@no reach@the reach 'lib/a.sh:3'" \
          "r-s5@a severity outside S1 to S4@rates finding 1 'S5'" "r-maybe@a reach outside on and off@the reach 'maybe'" \
          "r-count@a count that differs from its lines@says findings: 2 but holds 1 finding: lines" \
-         "r-none@no findings: line at all@carries no findings: <n> line" "r-twice@a finding numbered twice@gives finding 1 twice" \
+         "r-none@no count at all@carries no causes: <n> line" "r-twice@a finding numbered twice@gives finding 1 twice" \
          "r-where@a location that is neither path:line nor -@names 'lib/a.sh' where finding 1 takes" \
          "r-said-none@a sentence: line naming no finding@has a sentence: line for finding 2, which it does not hold" \
          "r-said-twice@two sentence: lines for one finding@gives finding 1 two sentence: lines"; do
@@ -440,6 +440,61 @@ expect_eq "FF-2 a record holding a finding and a debt: line rows the finding alo
 sev_st ff-debt flag FLAG "findings: 0" "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
 expect_contains "FF-3 a FLAG check whose flag is written only as a debt: line is refused: no finding gives the flag" \
   "its findings give pass" "$(sev_stread ff-debt)"
+
+section "§CAUSES: a review rates each cause once, lists its places under it and says who meets it and whether plain mistake reaches it (AC-3.1, AC-4.1)"
+# fails-when: the parser takes a finding: line whose number has no cause: line, a cause rated twice or left with no place,
+# or a wrong count; it asks met-by:, by-mistake: or sentence: of the grave ratings alone; record-check and registration
+# part; or a reader of the columns takes a later one for the link.
+cz_put() {  # <name> [<sed script>] -> two causes, the first in three places, the second a trifle with none, edited
+  fr_causes "$SEV_B" "$SEV_C1" adversarial fail piece "S2 on yes lib/c.sh:3 lib/a.sh:9 lib/c.sh:40" "S4 off no -" | sed "${2:-}" > "$SEV_DIR/$1.md"
+}
+cz_got() { bash -c '. "$1"; proof_findings "$2"' _ "$SEV_LIB" "$SEV_DIR/$1.md" 2>/dev/null; }
+cz_of() { bash -c '. "$1"; proof_cause_of "$(proof_findings "$2")" "$3"; echo "rc=$?"' _ "$SEV_LIB" "$SEV_DIR/$1.md" "$2" 2>/dev/null | paste -sd'|' -; }
+cz_put cz-one '/^sentence: 1/a\
+restates: 1 record/none.md#7
+'
+poke "$RSEV" record-check record/wave-01-fixture/cz-one.md; CZ_RC="$RC"; sev_add cz-one
+expect_eq "CZ-1 one cause with three places, beside a second, is held by record-check and registers" "0|0" "$CZ_RC|$RC"
+expect_contains "CZ-1b …its restates: read as its link" "cz-one.md#1 restates record/none.md#7, which names no finding" "$OUT"
+expect_regex "CZ-1c …with the result the table gives its causes" "cz-one.md .* result=fail scope=piece$" "$(sev_last)"
+expect_eq "CZ-2 one row a cause: its first place in the place's column, the rest of what it holds after the link" \
+  "1|S2|on|lib/c.sh:3|fix|1|writer 1 drops its error|A save can be lost.|record/none.md#7|lib/a.sh:9 lib/c.sh:40|yes|a person saving twice loses the second save
+2|S4|off|-|note|0|writer 2 drops its error|A save can be lost.|-|-|no|a person saving twice loses the second save" "$(cz_got cz-one | tr '\t' '|')"
+expect_eq "CZ-3 a call is held to the rating, the plain-mistake answer and each file once, in order, with no line" \
+  "S2 on yes lib/a.sh lib/c.sh|rc=0~S4 off no|rc=0~rc=1" "$(cz_of cz-one 1)~$(cz_of cz-one 2)~$(cz_of cz-one 3)"
+expect_eq "CZ-3b …and a finding in the old form to its rating and file, the answer unsaid" "S3 off - lib/a.sh|rc=0" "$(cz_of r-ok 1)"
+for c in 'cz-uncaused@/^cause: 2/d; s/^causes: 2/causes: 1/@gives finding 2 no cause: line; write cause: 2 <S1, S2, S3 or S4> <on or off> <the cause>' \
+         'cz-tworated@s/^cause: 2 S4 off/cause: 1 S3 on/@gives cause 1 twice' \
+         'cz-nomet@/^met-by: 2/d@gives cause 2 no met-by: line; write met-by: 2 <who meets it in practice, doing what, and how badly>'; do
+  f="${c%%@*}"; rest="${c#*@}"; cz_put "$f" "${rest%%@*}"
+  poke "$RSEV" record-check "record/wave-01-fixture/$f.md"
+  expect_eq "CZ-4 $f is refused by record-check" "1" "$RC"
+  expect_contains "CZ-4 …naming the number and the line" "${rest#*@}" "$OUT"
+  s42_snap "$RSEV" "$PSEV"; sev_add "$f"
+  s42_unchanged "CZ-4b …and by registration" 1 "$PSEV"
+  expect_contains "CZ-4c …in the same words" "${rest#*@}" "$OUT"
+done
+for c in '/^finding: 2/d@gives cause 2 no finding: line; write finding: 2 <path:line or -> <what is seen there>' \
+         's/^causes: 2/causes: 3/@says causes: 3 but holds 2 cause: lines' '/^causes:/d@carries no causes: <n> line' \
+         '/^by-mistake: 2/d@write by-mistake: 2 <yes or no>' 's/^by-mistake: 2 no/by-mistake: 2 maybe/@write by-mistake: 2 <yes or no>' \
+         '/^sentence: 2/d@gives cause 2 no sentence: line; write sentence: 2 <' '/^shown: 1/d@gives cause 1 no shown: line; write shown: 1 <command>' \
+         's/^met-by: 2.*/met-by: 2/@write met-by: 2 <who' 's/^met-by: 2/met-by: 1/@gives cause 1 two met-by: lines' \
+         's/^met-by: 2/met-by: 5/@has a met-by: line for cause 5, which it does not hold' \
+         's/^cause: 2 S4 off.*/cause: 2 S4 off/@gives cause 2 no title' 's/^cause: 2 S4/cause: 2 S9/@rates cause 2 .S9.' \
+         's/^finding: 2 -/finding: 2 lib.a.sh/@where finding 2 takes a <path>:<line> or -' \
+         '/^causes:/{p;s/causes/findings/;}@counts findings: beside its causes' 's/^result: fail/result: flag/@its findings give fail'; do
+  cz_put cz-edge "${c%%@*}"
+  expect_contains "CZ-5 ${c%%@*}: refused by name" "${c#*@}" "$(sev_read "$SEV_LIB" "$SEV_DIR/cz-edge.md" | tr "'" .)"
+done
+cz_put cz-edge '/^cause: 1/{h;d;};/^finding: 1 lib.c.sh:40/G'
+expect_regex "CZ-6 a cause written after its places is read the same" "^fail piece [0-9a-f]+ rc=0$" "$(sev_read "$SEV_LIB" "$SEV_DIR/cz-edge.md")"
+{ cat "$SEV_DIR/cz-nomet.md"; fr_causes "$SEV_C1" "$SEV_C1" adversarial flag piece "S3 on no -"; } > "$SEV_DIR/cz-edge.md"
+expect_regex "CZ-7 the newest range alone is held, and a cause in no file owes no command" "^flag piece [0-9a-f]+ rc=0$" "$(sev_read "$SEV_LIB" "$SEV_DIR/cz-edge.md")"
+fr_causes "$SEV_B" "$SEV_C1" evidence flag piece "S3 on no -" | sed '/^met-by/d' > "$SEV_DIR/cz-edge.md"
+poke "$RSEV" record-check record/wave-01-fixture/cz-edge.md
+expect_contains "CZ-8 an evidence record that rates causes is held to the form too" "gives cause 1 no met-by: line" "$OUT"
+sev_rec cz-edge fail; poke "$RSEV" record-check record/wave-01-fixture/cz-edge.md
+expect_contains "CZ-9 a record with no count is told the whole form, to its last line" "sentence: <n> <what goes wrong for the person>, shown: <n> <command>, with one" "$OUT"
 
 section "§NO-DEBT: the debt verb is gone: each of its subcommands is refused as an unknown verb and writes nothing"
 ND_LOG="$(run_log "$PSEV")"; mkdir -p "${ND_LOG%/*}"

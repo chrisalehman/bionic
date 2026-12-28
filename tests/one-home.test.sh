@@ -734,10 +734,11 @@ expect_eq "(w7) a page reworded away from the code's clause is named, its neighb
 
 section "§FORM-ONCE: each reviewer's page names the record check and states no rule of form (AC-18.2)"
 # fails-when: a reviewer's role file, its checks or the severity scale lists a line the record check holds (the range,
-# question, result, scope, `check:`, finding, `shown:`, `sentence:` or `restates:` line), or lacks the check's name; or the
+# question, result, scope, `check:`, cause, finding, `shown:`, `met-by:`, `by-mistake:`, `sentence:` or `restates:` line), or lacks the check's name; or the
 # search misses a planted line. `call:`, `refutes:` and `unrun:` lines are not held by the check, so only a page states them.
 OH_FORM_PAGES="agents/critic.md agents/auditor.md payload/context/checks-adversarial.md payload/context/checks-evidence.md payload/context/checks-structure.md payload/context/severity.md"
-OH_FORM_ERE='^(reviewed|question|result|scope|check|findings?|shown|sentence|restates):|`(reviewed|question|result|scope|check|findings?|shown|sentence|restates):[ ]+<'
+OH_FORM_KEYS='(reviewed|question|result|scope|check|causes?|findings?|shown|met-by|by-mistake|sentence|restates)'
+OH_FORM_ERE="^$OH_FORM_KEYS:|\`$OH_FORM_KEYS:[ ]+<"
 oh_form_sites() {  # <root> -> `<file>:<line>` of each line of a reviewer's page that states a line of the record
   local f
   for f in $OH_FORM_PAGES; do /usr/bin/grep -nE -- "$OH_FORM_ERE" "$1/$f" | cut -d: -f1 | sed "s|^|$f:|"; done
@@ -755,9 +756,10 @@ OH_FT="$SANDBOX/form"; mkdir -p "$OH_FT/agents" "$OH_FT/payload/context"
 for oh_f in $OH_FORM_PAGES; do cp "$REPO/$oh_f" "$OH_FT/$oh_f"; done
 printf '\n%s\n' 'check: <id> <PASS|FLAG|FAIL|n/a> <reason>' >> "$OH_FT/payload/context/checks-structure.md"
 printf '\n%s\n' 'Write `reviewed: <a>..<b>` first.' >> "$OH_FT/agents/critic.md"
+printf '\n%s\n' 'Then `met-by: <n> <who>`.' >> "$OH_FT/payload/context/severity.md"
 sed -i.bak 's/record-check/the check/g' "$OH_FT/agents/auditor.md"
 expect_eq "(f3) a planted line in a copy is found by its file, and alone" \
-  "agents/critic.md:$(/usr/bin/grep -c '' "$OH_FT/agents/critic.md")|payload/context/checks-structure.md:$(/usr/bin/grep -c '' "$OH_FT/payload/context/checks-structure.md")" \
+  "agents/critic.md:$(/usr/bin/grep -c '' "$OH_FT/agents/critic.md")|payload/context/checks-structure.md:$(/usr/bin/grep -c '' "$OH_FT/payload/context/checks-structure.md")|payload/context/severity.md:$(/usr/bin/grep -c '' "$OH_FT/payload/context/severity.md")" \
   "$(oh_form_sites "$OH_FT" | LC_ALL=C sort | paste -sd'|' -)"
 expect_eq "(f3) …and a page that lost the check's name is named" "agents/auditor.md" "$(oh_form_names "$OH_FT")"
 
