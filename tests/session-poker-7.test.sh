@@ -152,9 +152,9 @@ RAV="$(make_repo active-orphan)"; new_roster "$RAV"
 AV_P="$(wave_plan_at "$RAV" 'epic-99-fixture/wave-01-fixture.plan.md' "-" "| T4 | 4 | build | w | — | — | 60 | REQ-x | a.sh | pending |")"
 AV_LOG="$(plan_fixture_log "$AV_P")"; AV_OLD="5f5f5f5f-0000-4000-8000-000000000055"; AV_RF="$(roster_of "$RAV" "$AV_OLD")"
 printf 'run/v1|ev=dispatch|row=T4|name=w-old|session=%s|at=2026-10-04T01:00:00Z\n' "$AV_OLD" >> "$AV_LOG"; seal_fixture "$AV_P" "$AV_LOG"
-av_pass() { forget_digest "$RAV"; poke "$RAV" tick --watch; AV_N="$RC|$(outg -c '^bionic watch: GONE T4 - ')"; }
+av_pass() { forget_digest "$RAV"; poke "$RAV" tick --watch; AV_N="$RC|$(outg -c '^GONE:T4	GONE T4 - ')"; }
 av_pass
-expect_eq "AV-1 T4 dispatched by an earlier session whose roster is gone: the pass wakes (2), led by GONE T4" "2|1" "$AV_N"
+expect_eq "AV-1 T4 dispatched by an earlier session whose roster is gone: the pass owes (2) GONE T4" "2|1" "$AV_N"
 roster_header > "$AV_RF"; roster_row_fixture session="$AV_OLD" name=w-old row=T4 launched_at="$(iso_ago 60)" plan="$AV_P" >> "$AV_RF"
 av_pass
 expect_eq "AV-2 the row open on that session's roster, its files fresh: no GONE T4" "0" "${AV_N#*|}"
@@ -198,13 +198,13 @@ expect_eq "SS-2c AC-15.3 the review open while the code still moves is said wait
   "$(outg -c '^poker: WAITING T9 on cover')|$(outg -c -e 'NOT-LANDED T9' -e 'GONE T9')"
 [ "$(outg -c '^poker: WAITING T6 on proven')" = 1 ] || show_out 30
 forget_digest "$RSS"; poke "$RSS" tick --watch
-expect_eq "SS-2b …and the pass wakes on nothing naming it" "0" "$(outg -c '^bionic watch: .*T6')"
+expect_eq "SS-2b …and the pass owes nothing naming it" "0" "$(outg -c 'T6')"
 poke "$RSS" sitrep "$SS_P"
 expect_contains "SS-3 AC-15.1 the situation report reads the finished check task waiting on proven" "id=T6 step=5 state=running desc=the check note=waiting on proven" "$OUT"
 kill "$SS_HOLD" 2>/dev/null; wait "$SS_HOLD" 2>/dev/null
-forget_digest "$RSS"; BIONIC_WATCH_KEYS=1 poke "$RSS" tick --watch
+forget_digest "$RSS"; poke "$RSS" tick --watch
 expect_eq "SS-4 AC-15.2 the follower gone and none can start: one alert names T6, proven and the act, keyed on the event" \
-  "1|1" "$(outg -c '^bionic watch: NOT-LANDED T6 - see where the follower stands (session-poker.sh regression-run); at a red, the fix owed')|$(outg -c 'NOT-LANDED:T6@proven')"
+  "1" "$(outg -c '^NOT-LANDED:T6@proven	NOT-LANDED T6 - see where the follower stands (session-poker.sh regression-run); at a red, the fix owed')"
 expect_eq "SS-4b …and T6 is not called gone" "0" "$(outg -c 'GONE T6')"
 [ "$(outg -c 'NOT-LANDED:T6@proven')" = 1 ] || show_out 6
 unbound

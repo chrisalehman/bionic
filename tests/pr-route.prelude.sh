@@ -110,8 +110,7 @@ prr_sent() {
 
 # The watcher's pass over a run waiting on its merge: §OPEN-ONLY's Step-8 fixture, request published, earlier facts held (`prr_owed`); the pass is the shipped `session-poker.sh tick --watch`.
 prr_watch_rc() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && eval "printf %s \"\${$2:-}\""' _ "$PRR_LIB" "$1"; }
-PRR_QUIET="$(prr_watch_rc WATCH_RC_QUIET)"; PRR_WAKE="$(prr_watch_rc WATCH_RC_WAKE)"; PRR_REST="$(prr_watch_rc WATCH_RC_REST)"
-PRR_LINE_MAX="$(prr_watch_rc WATCH_LINE_MAX)"
+PRR_QUIET="$(prr_watch_rc WATCH_RC_QUIET)"; PRR_OWED="$(prr_watch_rc WATCH_RC_OWED)"; PRR_REST="$(prr_watch_rc WATCH_RC_REST)"
 prr_owed() {  # -> every fact the run owes at the working head, each a passing proof with its evidence on disk
   local rec="$R/.bionic/docs/record/wave-x" h
   h="$(prr_head)"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for the shipped watcher hook, hooks/watch.sh, run as the platform runs it: its registration, its passes over an
-# unchanged run, the pass stamp, its look file, a stopped run, a refused pass, its day's end, a cleared conversation
-# and the relay that prints its wake.
+# unchanged run, the pass stamp, its look file, a stopped run, a refused pass, a conversation cleared or gone, and the
+# hand-over of what is owed as a turn starts.
 # The fixtures are tests/watch.prelude.sh's, shared with tests/watch.test.sh.
 # Usage: bash tests/watch-hook.test.sh
 
@@ -12,17 +12,19 @@ set -uo pipefail
 
 . "$(dirname "$0")/watch.prelude.sh"
 
-section "§HOOK: the watcher is registered on a turn's end or death, a session's start and an agent's end, as a hook that can wake, for one day"
-expect_regex "H0 precondition: the library names the watch's day" '^[0-9]+$' "$WP_LIFE"
-for ev in Stop StopFailure SessionStart SubagentStop; do
-  WH_REG="$(jq -c --arg e "$ev" '[.hooks[$e][]?.hooks[]? | select(.command | test("/hooks/watch\\.sh$"))]' \
-    "${BIONIC_HOOKS_DIR}/hooks.json" 2>/dev/null)"
-  expect_eq "H0.$ev hooks.json registers hooks/watch.sh on $ev, once" "1" "$(printf '%s' "$WH_REG" | jq 'length' 2>/dev/null)"
-  expect_eq "H0.$ev.a …as a hook that can wake (asyncRewake)" "true" "$(printf '%s' "$WH_REG" | jq -r '.[0].asyncRewake' 2>/dev/null)"
-  expect_eq "H0.$ev.b …with the watch's day as its time limit" "$WP_LIFE" "$(printf '%s' "$WH_REG" | jq -r '.[0].timeout' 2>/dev/null)"
+section "§HOOK: the watcher is registered on a turn's end or death, a session's start and an agent's end, as a hook that can neither wake nor speak, and its hand-over on the prompt (AC-37.1)"
+# fails-when: a registration is a hook that can wake (H0.<event>), a monitor is declared (H0.m), or the watcher speaks or
+# ends over an owed act (HQ4).
+for ev in Stop StopFailure SessionStart SubagentStop UserPromptSubmit; do
+  expect_eq "H0.$ev hooks.json registers hooks/watch.sh on $ev, once" \
+    "$([ "$ev" = UserPromptSubmit ] && echo '--hand|null|null|10' || echo '|true|null|null')" \
+    "$(jq -r --arg e "$ev" '.hooks[$e][]?.hooks[]? | select(.command | test("/hooks/watch\\.sh( |$)"))
+      | "\(.command | sub(".*/hooks/watch\\.sh *"; ""))|\(.async)|\(.asyncRewake)|\(.timeout)"' "${BIONIC_HOOKS_DIR}/hooks.json" 2>/dev/null)"
 done
+expect_eq "H0.m …and the plugin declares no monitor" "" \
+  "$(ls -d "$BIONIC_SCRIPTS_DIR/payload/monitors" 2>/dev/null; jq -r '.monitors // empty' "$BIONIC_SCRIPTS_DIR/payload/.claude-plugin/plugin.json")"
 plant_answer "$WP_TR" fresh "busy:running"
-RHF="$(wp_quiet_world wh-fail)"; wh_fast "$RHF"; printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RHF")"
+RHF="$(wp_quiet_world wh-fail)"; wh_fast "$RHF"; printf 'state=resting\nwhy=gone\n' > "$(wh_rec "$RHF")"
 wh_start "$RHF" StopFailure; wh_up "$RHF" 1
 expect_eq "H1 a dead turn's payload over a resting record: the watcher passes and stays" "1|up" "$WH_SEEN|$WH_UP"
 expect_eq "H1.a …the record watching, its pid" "watching|$WH_PID" "$(wh_field "$RHF" state)|$(wh_field "$RHF" pid)"
@@ -46,9 +48,10 @@ expect_eq "HQ3 a second watcher while the first watches ends at once, quietly" "
 expect_eq "HQ3.a …and the record still names the first" "watching|$WH_FIRST" "$(wh_field "$RHQ" state)|$(wh_field "$RHQ" pid)"
 WH_PID="$WH_FIRST"; wh_kill
 gate_line lead leaves-the-machine "git push origin wave/99-q" >> "$(gate_of "$RHQ")"
-wh_start "$RHQ" Stop; wh_wait
-expect_eq "HQ4 the same world with a request denied: the watcher wakes" "$WP_WAKE" "$WH_RC"
-expect_regex "HQ4.a …with the gate's line on stderr" '^bionic watch: GATE ' "$WH_ERR"
+wh_start "$RHQ" Stop; wh_up "$RHQ" 2
+expect_eq "HQ4 the same world with a request denied: the act is on the list, the watcher up, both streams empty" "1|up||" \
+  "$(grep -c '^GATE' "$RHQ/.bionic/tmp/watch-$SID.owed")|$WH_UP|$WH_OUT|$WH_ERR"
+wh_kill
 
 section "§HOOK-PASS: every pass stamps the record with its end, its length and the interval, on a pass that changed nothing (AC-5.1)"
 # fails-when: the pass time moves only on a change, so an unchanged run shows no later time on pass two.
@@ -119,16 +122,17 @@ expect_eq "HS2.b …and once the run has ended the next watcher waits on the per
   "$(kill -0 "$WH_PID" 2>/dev/null && echo up)|$(wh_field "$RHD" state)|$(wh_field "$RHD" wait)"
 wh_kill
 
-section "§HOOK-REFUSED: a pass the tick refuses is counted and the watcher goes on, waking on the third in a row; a session bionic never engaged gets no watcher"
+section "§HOOK-REFUSED: a pass the tick refuses is counted and the watcher goes on, the third in a row owed as FAILED; a session bionic never engaged gets no watcher"
 RHR="$(make_repo wh-refused)"; wh_fast "$RHR"; ln -s /dev/null "$(roster_of "$RHR")"
 wh_start "$RHR" SessionStart
 wh_i=0; until [ -n "$(wh_field "$RHR" fails)" ] || [ "$wh_i" -ge 600 ]; do sleep 0.1; wh_i=$((wh_i + 1)); done
 expect_eq "HR1 the roster a link, so the tick refuses: the watcher stays up, one failure counted" \
   "up|watching|1" "$(kill -0 "$WH_PID" 2>/dev/null && echo up)|$(wh_field "$RHR" state)|$(wh_field "$RHR" fails)"
-wh_wait
-expect_regex "HR1.a …the third wakes FAILED, with the first error line" \
-  "^$WP_WAKE[|]bionic watch: FAILED - the pass failed 3 times: [^ ].*$" "$WH_RC|$WH_ERR"
-expect_eq "HR1.b …the record rests, woken, three counted" "resting|woke|3" "$(wh_field "$RHR" state)|$(wh_field "$RHR" why)|$(wh_field "$RHR" fails)"
+hr_owed() { grep -s '^FAILED' "$RHR/.bionic/tmp/watch-$SID.owed"; }
+wait_for "$WH_BOUND" hr_owed >/dev/null; HR_N="$(wh_field "$RHR" fails)"; wh_up "$RHR" 1
+expect_regex "HR1.a …the third puts FAILED on the list, once, with the first error line; the watcher is up and silent" \
+  "^3[|]FAILED	pass	run session-poker.sh tick: the watcher's pass failed 3 times: [^ ].*[|]up[|]\$" "$HR_N|$(hr_owed | tr '\n' ' ' | sed 's/[	 ]*$//')|$WH_UP|$WH_OUT$WH_ERR"
+wh_kill
 rm -f "$(wh_rec "$RHR")"; unengage "$RHR"
 wh_start "$RHR" SessionStart; wh_wait
 expect_eq "HR2 the same project, the session not engaged: the watcher exits 0, silent" "0|" "$WH_RC|$WH_OUT$WH_ERR"
@@ -139,27 +143,56 @@ printf '{}' > "$TMPROOT/wh.in"
 expect_eq "HR3 an input that names no session: exit 0, silent, no record" "0||no" \
   "$?|$(cat "$TMPROOT/wh.out" "$TMPROOT/wh.err")|$([ -e "$(wh_rec "$RHR")" ] && echo yes || echo no)"
 
-section "§HOOK-DAY: near its day's end a watcher with an agent out wakes once so the turn's end replaces it; with none, or waiting on the person, it rests"
-RHL="$(wp_quiet_world wh-day)"; wh_fast "$RHL"
-plant_answer "$WP_TR" fresh "busy:running"
-poke "$RHL" tick >/dev/null
-wh_start "$RHL" Stop BIONIC_WATCH_DEADLINE=3; wh_wait
-expect_eq "HL1 an open row and the day nearly spent: the watcher exits with the wake code" "$WP_WAKE" "$WH_RC"
-expect_regex "HL1.a …its one line says to end the turn so a new watch starts" '^bionic watch: RENEW .*turn' "$WH_ERR"
-expect_eq "HL1.b …one line, inside the ceiling" "1|yes" "$(wp_lines "$WH_ERR")|$([ "$(wp_len "$WH_ERR")" -le "$WP_MAX" ] && echo yes)"
-expect_eq "HL1.c …its record says resting, woken" "resting|woke" "$(wh_field "$RHL" state)|$(wh_field "$RHL" why)"
-wp_person_world wh-day-none
-RHN="$WP_R"; wh_fast "$RHN"
-wh_start "$RHN" Stop BIONIC_WATCH_DEADLINE=3; wh_wait
-expect_eq "HL2 no agent out and the day nearly spent: the watcher exits 0, silent" "0|" "$WH_RC|$WH_OUT$WH_ERR"
-expect_eq "HL2.a …its record says resting, at its limit" "resting|limit" "$(wh_field "$RHN" state)|$(wh_field "$RHN" why)"
-wp_ask "$RHN" "$WP_PLAN" owed_open approve:step4 "approval: step4" "the plan is put to you"
-wh_start "$RHN" Stop BIONIC_WATCH_DEADLINE=3; wh_wait
-expect_eq "HL3 waiting on the person with the day nearly spent: the watcher exits 0, silent; their reply starts the next" \
-  "0|" "$WH_RC|$WH_OUT$WH_ERR"
-expect_eq "HL3.a …its record says resting, at its limit" "resting|limit" "$(wh_field "$RHN" state)|$(wh_field "$RHN" why)"
+section "§HAND: what is owed is handed over as context when a turn starts, each act once with its verb, and again only past its gap (AC-37.3)"
+# fails-when: a kind is left out of the hand-over (HA1); an act is handed twice inside its gap (HA2); an agent's own prompt
+# or a session bionic never engaged is answered, or takes the act (HA0); a run is judged at the prompt (HA1.b); a turn with no
+# prompt is told nothing (HA3); the repeat gap stops growing, or a held act is repeated (HA4, HA5).
+RHH="$(make_repo wh-hand)"; new_roster "$RHH"; bound_ago "$RHH"; HA_L="$RHH/.bionic/tmp/watch-$SID.owed"
+HA_P="$(wave_plan_at "$RHH" 'epic-99-fixture/wave-01-fixture.plan.md' "-" "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |")"
+wp_break "$HA_P" T1 "$(printf 'e%.0s' $(seq 40))"
+for wk in u s; do add_row "$RHH" name=w-$wk agent_id=aw-$wk deliverable="$RHH/absent-$wk.md" duration="4 hours" launched_at="$(iso_ago 900)"; done
+turn_end_write "$(roster_of "$RHH")" "$(iso_ago 300)" "$SID" w-u aw-u UNMET
+sleep 600 & HA_PID=$!
+mkdir -p "$BIONIC_GATE_DIR/requests"
+printf 'key=a.test.sh\nkind=work\nwho=%s:w-s\ntree=%s\nasked=1\nholder=%s:%s\n' "$SID" "$RHH" "$HA_PID" "$(_slots_since "$HA_PID")" \
+  > "$BIONIC_GATE_DIR/requests/1"
+plant_answer "$WP_TR" fresh "w-u:idle"
+( cd "$RHH" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/session-sweeper.sh" ack w-s --by human --reason abandoned ) >/dev/null 2>&1
+poke "$RHH" tick
+ha() { wp_hand "$RHH" "$@"; }
+expect_eq "HA0 precondition: the tick's list holds a stopped agent, a run left behind and a broken test" "BREAK NOTIFY UNMET" "$(cut -f1 "$HA_L" | sort | paste -sd' ' -)"
+expect_eq "HA0.a an agent's own prompt is answered with nothing" "0||" "$(ha ',agent_id:"a1"')"
+unengage "$RHH"; HA_U="$(ha)"; engage "$RHH"; bind_marker "$RHH" "$HA_P"
+expect_eq "HA0.b …nor is a session bionic never engaged" "0||" "$HA_U"
+HA_1="$(ha)"
+expect_eq "HA1 the first prompt's context names all three, each with its verb, and nothing else is said" \
+  "0|BREAK b.test.sh - open the fix task it names
+NOTIFY w-s - end the run it left with session-poker.sh stop-run
+UNMET w-u - stopped without its deliverable: send it the UNMET line, or stop it|" "$HA_1"
+expect_eq "HA1.b …no pass ran for it" "" "$(cat "$TMPROOT/ha.count" 2>/dev/null)"
+expect_eq "HA2 the second prompt's names none, and says nothing" "0||0" "$(ha)$(wc -c < "$TMPROOT/ha.out" | tr -d ' ')"
+# The next pass writes the list again: one act come since, and a mark one gap old.
+ha_mark() { sed -E "s/^($1[^ ]*) [0-9]+ /\\1 $(( $(date +%s) - $2 )) /" "$HA_M" > "$TMPROOT/ha.m" && cat "$TMPROOT/ha.m" > "$HA_M"; }
+HA_M="$RHH/.bionic/tmp/watch-$SID.handed"; HA_GAP="$(wp_const WATCH_INTERVAL_DEFAULT)"
+printf 'GATE\tlead\tanswer the request\nLANDED\tT1\tmark its task completed\n' >> "$HA_L"; touch -t 202001010000 "$HA_M"
+expect_eq "HA3 a turn that an agent's end starts carries no prompt: the first tool call hands what came since, the news with it" \
+  "0|GATE lead - answer the request
+LANDED T1 - mark its task completed|" "$(ha "" PostToolUse)"
+expect_eq "HA3.a …once: the next call, and the next prompt, are answered with nothing" "0|| 0||" "$(ha "" PostToolUse) $(ha)"
+touch -t 202001010000 "$HA_M"
+expect_eq "HA3.b …an agent's own call takes nothing" "0||" "$(ha ',agent_id:"a1"' PostToolUse)"
+ha_mark BREAK "$HA_GAP"
+expect_eq "HA4 an act still owed one gap after it was handed is handed again, alone" "0|BREAK b.test.sh - open the fix task it names|" "$(ha)"
+ha_mark BREAK "$HA_GAP"
+expect_eq "HA4.a …and then waits twice as long" "0||" "$(ha)"
+ha_mark BREAK $(( HA_GAP * 2 ))
+expect_eq "HA4.b …before the third" "0|BREAK b.test.sh - open the fix task it names|" "$(ha)"
+printf 'GONE\tT4\tclose its row\t\tdecide:D7\n' >> "$HA_L"
+HA_H1="$(ha)"; ha_mark 'decide:D7>GONE' 99999
+expect_eq "HA5 an act an open question holds is handed once, since its question is put again" "0|GONE T4 - close its row| 0||" "$HA_H1 $(ha)"
+kill "$HA_PID" 2>/dev/null; wait "$HA_PID" 2>/dev/null; rm -f "$BIONIC_GATE_DIR/requests/1"
 
-section "§HOOK-CLEARED: a watcher whose conversation was cleared ends silently; the new conversation's start brings its own"
+section "§HOOK-CLEARED: a watcher whose conversation was cleared, or whose CLI has gone, ends silently; a new conversation's start brings its own"
 RHC="$(wp_quiet_world wh-cleared)"; wh_fast "$RHC"
 plant_answer "$WP_TR" fresh "busy:running"
 poke "$RHC" tick >/dev/null
@@ -176,68 +209,9 @@ wh_cli "a-new-conversation-0000"
 wh_wait 20
 expect_eq "HC1 the CLI's file now names another conversation: the watcher exits 0, silent" "0|" "$WH_RC|$WH_OUT$WH_ERR"
 expect_eq "HC1.a …its record says resting, cleared" "resting|cleared" "$(wh_field "$RHC" state)|$(wh_field "$RHC" why)"
-kill "$WH_CLI" 2>/dev/null; wait "$WH_CLI" 2>/dev/null; rm -f "$WP_CFG/sessions/$WH_CLI.json"
-
-section "§HOOK-RELAY: the session's monitor prints a watcher's wake, so it reaches the model as a monitor event and not as a hook error; a wake the relay does not answer for wakes by the exit code, once"
-# fails-when: the watcher wakes by its exit code while the session's relay runs, so every wake carries the hook's error
-# label; a relay that stalls or died swallows the wake, or prints it after the watcher has woken by its exit code; or a
-# relay outlives its session, or ends while the session lives, which costs a turn.
-WR_MON="${BIONIC_SCRIPTS_DIR}/payload/monitors/monitors.json"
-expect_eq "RL0 the plugin declares one monitor that runs the watcher's relay from session start, with a description" \
-  "1|\"\${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh\" --relay|always|yes" \
-  "$(jq -r 'length' "$WR_MON" 2>/dev/null)|$(jq -r '.[0].command' "$WR_MON" 2>/dev/null)|$(jq -r '.[0].when // "always"' "$WR_MON" 2>/dev/null)|$(jq -r 'if (.[0].description // "") != "" then "yes" else "no" end' "$WR_MON" 2>/dev/null)"
-# wr_start [env assignment...] -> WR_PID: the relay, started as the monitor starts it, its stdout in wr.out
-wr_start() {
-  ( exec env "$@" bash "$WH_HOOK" --relay < /dev/null ) > "$TMPROOT/wr.out" 2> "$TMPROOT/wr.err" &
-  WR_PID=$!; WH_ALL+="$(own_pid $WR_PID) "
-}
-wr_dir() { printf '%s/bionic/watch/%s' "$WP_CFG" "$WH_CLI"; }
-wr_up() { wait_for "$WH_BOUND" test -s "$(wr_dir)/relay" >/dev/null; }
-wr_lines() { grep -c "^$1" "$TMPROOT/wr.out" 2>/dev/null | tr -d ' '; }
-wr_left() { find "$(wr_dir)" -name '*.line*' 2>/dev/null | wc -l | tr -d ' '; }
-# wr_gate <label> -> repo: a world whose pass wakes on a denied request
-wr_gate() { local r; r="$(wp_quiet_world "$1")"; wh_fast "$r"; gate_line lead leaves-the-machine "git push origin wave/99-q" >> "$(gate_of "$r")"; printf '%s' "$r"; }
-sleep 600 & WH_CLI=$!
-WH_CLI_START="$(_slots_since "$WH_CLI")"
-plant_answer "$WP_TR" fresh "busy:running"
-RRL="$(wr_gate wh-relay)"; wh_cli "$SID"
-wr_start CLAUDE_PID="$WH_CLI"; wr_up
-wh_start "$RRL" Stop; wh_wait
-expect_eq "RL1 a session whose relay runs: the relay prints the wake, once" "1" "$(wr_lines 'bionic watch: GATE ')"
-expect_eq "RL1.a …and the watcher exits 0 with nothing on stderr, so no hook error is shown" "0|" "$WH_RC|$WH_ERR"
-expect_eq "RL1.b …its record rests, woken" "resting|woke" "$(wh_field "$RRL" state)|$(wh_field "$RRL" why)"
-expect_eq "RL1.c …the relay is still up, since a monitor that ends costs a turn, and no handed line is left" \
-  "up|0" "$(kill -0 "$WR_PID" 2>/dev/null && echo up)|$(wr_left)"
-kill -STOP "$WR_PID"
-wh_start "$(wr_gate wh-relay-stalled)" Stop; wh_wait
-expect_regex "RL2 the relay stalled: the watcher takes its line back and wakes by its exit code" \
-  "^$WP_WAKE[|]bionic watch: GATE " "$WH_RC|$WH_ERR"
-kill -CONT "$WR_PID"
-wh_start "$(wr_gate wh-relay-back)" Stop; wh_wait
-expect_eq "RL2.a …the relay, going again, prints only the next wake: none is told twice" "0|2|0" \
-  "$WH_RC|$(wr_lines 'bionic watch: GATE ')|$(wr_left)"
-kill "$WR_PID" 2>/dev/null; wait "$WR_PID" 2>/dev/null
-wh_start "$(wr_gate wh-relay-gone)" Stop; wh_wait
-expect_regex "RL3 the relay dead and its record left: the watcher wakes by its exit code" "^$WP_WAKE[|]bionic watch: GATE " "$WH_RC|$WH_ERR"
-printf 'pid=%s\nstart=%s\n' "$WH_CLI" "Thu Jan  1 00:00:00 1970" > "$(wr_dir)/relay"
-wh_start "$(wr_gate wh-relay-reused)" Stop; wh_wait
-expect_regex "RL3.a the record's process number now another process's: the watcher wakes by its exit code" \
-  "^$WP_WAKE[|]bionic watch: GATE " "$WH_RC|$WH_ERR"
-expect_eq "RL3.b …and that process is left alone" "up" "$(kill -0 "$WH_CLI" 2>/dev/null && echo up)"
-rm -f "$(wr_dir)/relay"; wr_start CLAUDE_PID="$WH_CLI"; wr_up
-expect_eq "RL4 precondition: a relay serves the CLI" "up" "$(kill -0 "$WR_PID" 2>/dev/null && echo up)"
-kill "$WH_CLI" 2>/dev/null; wait "$WH_CLI" 2>/dev/null; rm -f "$WP_CFG/sessions/$WH_CLI.json"
-wait_for "$WH_BOUND" wp_gone "$WR_PID" >/dev/null
-expect_eq "RL4.a its session's CLI ended: the relay ends too, silent, and leaves no process" "gone|" \
-  "$(wp_gone "$WR_PID" && echo gone)|$(cat "$TMPROOT/wr.out" "$TMPROOT/wr.err")"
-wr_start CLAUDE_PID="$WH_CLI"; wait_for "$WH_BOUND" wp_gone "$WR_PID" >/dev/null
-expect_eq "RL4.b a relay started for a CLI already gone ends at once, silent" "gone|" \
-  "$(wp_gone "$WR_PID" && echo gone)|$(cat "$TMPROOT/wr.out" "$TMPROOT/wr.err")"
-wr_start CLAUDE_PID=
-wr_idle() { pgrep -P "$WR_PID" -f '^sleep 3600$' >/dev/null; }
-wait_for "$WH_BOUND" wr_idle
-expect_eq "RL5 a relay with no CLI to serve stays up and says nothing" "up|" \
-  "$(kill -0 "$WR_PID" 2>/dev/null && echo up)|$(cat "$TMPROOT/wr.out" "$TMPROOT/wr.err")"
-kill "$WR_PID" 2>/dev/null; wait "$WR_PID" 2>/dev/null
+wh_cli "$SID"; wh_start "$RHC" Stop; wh_passes "$RHC" 1; kill "$WH_CLI" 2>/dev/null; wait "$WH_CLI" 2>/dev/null; wh_wait 20
+expect_eq "HC2 the CLI gone, its file left behind: the watcher exits 0, silent, resting" "0||resting|gone" \
+  "$WH_RC|$WH_OUT$WH_ERR|$(wh_field "$RHC" state)|$(wh_field "$RHC" why)"
+rm -f "$WP_CFG/sessions/$WH_CLI.json"
 
 finish

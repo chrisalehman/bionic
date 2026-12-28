@@ -913,17 +913,10 @@ prr_pass
 expect_eq "WT-2 someone else's change on the remote's main, the request still open: the next pass is quiet too" "$PRR_QUIET|" "$PASS_RC|$PASS_OUT"
 expect_eq "WT-2b …and it fetched again: origin/main follows the remote's main" "$(prr_bare_main)" "$(prr_origin)"
 expect_eq "WT-3 …nothing is landed, and the run is still at step 8" "0|n=8 state=open" "$(prr_landed)|$(prr_log_step)"
-# The real hooks/watch.sh as the platform starts it, its day cut to a second: the request is still out.
-door_run "$R" env PATH="$RH_GHPATH" HOME="$WORLD_ROOT/wait-home" BIONIC_CLAUDE_HOME="$WORLD_ROOT/wait-home/.claude" BIONIC_WATCH_DEADLINE=1 \
-  bash -c 'printf "{\"session_id\":\"%s\",\"cwd\":\"%s\",\"hook_event_name\":\"Stop\"}" "$2" "$3" | bash "$1" 2>&1 >/dev/null; echo "rc=$?"' \
-  _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"
-expect_eq "WT-3c the watcher's day ends with nothing on the roster and the request open: it wakes once to be renewed" "rc=$PRR_WAKE|yes" \
-  "$(printf '%s\n' "$DOOR_OUT" | tail -1)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^bionic watch: RENEW - .*pull request open' && echo yes)"
 prr_gh pr merge "$PRR_URL1" --merge
 prr_pass "${FULL[@]}"
-expect_eq "WT-4 merged by a merge commit: the next pass wakes, with one line" "$PRR_WAKE|1" "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | awk 'END { print NR }')"
-expect_regex "WT-4b …the line is the watcher's, naming the merge" '^bionic watch: MERGED - ' "$PASS_OUT"
-expect_eq "WT-4c …within the line's ceiling" "yes" "$([ "${#PASS_OUT}" -le "$PRR_LINE_MAX" ] && echo yes)"
+expect_eq "WT-4 merged by a merge commit: the next pass owes one act" "$PRR_OWED|1" "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | awk 'END { print NR }')"
+expect_regex "WT-4b …naming the merge" '^MERGED:	MERGED - ' "$PASS_OUT"
 
 prr_watch_world wait-closed
 prr_gh pr close "$PRR_URL1"
@@ -940,9 +933,8 @@ expect_eq "WT-6b …and makes no fetch: origin/main stays where the last look le
 section "§MERGE-NAMED: the pass that sees the merge names it and the command that closes the run, and closes nothing (AC-26.3)"
 # fails-when: a pass starts the close, so the integrate row lands or the run reads delivered with nobody at it; the pass
 # after the merge is quiet, names another act, or names it once and never again; a pass moves the local main or leaves a
-# file of its own beside the run's; or, the close run by hand, the watcher still wakes.
-# News of the machine may ride on the line after "; also", so each reading is cut there.
-MG_LINE="bionic watch: MERGED - close the run: bash <plugin-root>/scripts/close-out.sh <plan> run"
+# file of its own beside the run's; or, the close run by hand, a watcher still runs.
+MG_LINE="MERGED:	MERGED - close the run: bash <plugin-root>/scripts/close-out.sh <plan> run"
 prr_watch_world merge
 MG_MAIN="$(prr_main)"
 prr_pass
@@ -950,12 +942,12 @@ expect_eq "MG-0 precondition: the request open, the pass quiet, nothing landed" 
 prr_gh pr merge 1 --squash; MG_TIP="$(prr_bare_main)"
 MG_TMP="$(ls "$R/.bionic/tmp" | /usr/bin/grep -v '^watch-')"
 prr_pass
-expect_eq "MG-1 merged by a squash: the next pass wakes, its one line the merge and the close's command" "$PRR_WAKE|$MG_LINE" "$PASS_RC|${PASS_OUT%%; also *}"
+expect_eq "MG-1 merged by a squash: the next pass owes one act, the merge and the close's command" "$PRR_OWED|$MG_LINE" "$PASS_RC|$PASS_OUT"
 expect_eq "MG-2 …and it closed nothing: no landing, the run still at step 8, the files beside the run as they were" \
   "0|n=8 state=open|$MG_TMP" "$(prr_landed)|$(prr_log_step)|$(ls "$R/.bionic/tmp" | /usr/bin/grep -v '^watch-')"
 expect_eq "MG-3 …the merge read: origin/main is the remote's main, the local main where it was" "$MG_TIP|$MG_MAIN" "$(prr_origin)|$(prr_main)"
 prr_pass
-expect_eq "MG-4 …the next pass names it again, and still closes nothing" "$PRR_WAKE|$MG_LINE|0" "$PASS_RC|${PASS_OUT%%; also *}|$(prr_landed)"
+expect_eq "MG-4 …the next pass names it again, and still closes nothing" "$PRR_OWED|$MG_LINE|0" "$PASS_RC|$PASS_OUT|$(prr_landed)"
 prr_close run
 expect_contains "MG-5 the command run by hand: the log holds the integrate row's landing as merged, at the host's merge commit" \
   "|ev=published|row=T3|commit=$MG_TIP|kind=close|by=close-out|why=merged|" "$(cat "$L")"
@@ -971,7 +963,7 @@ prr_watch_world merge-held bare
 prr_gh pr merge "$PRR_URL1" --merge
 prr_pass "${FULL[@]}"
 expect_eq "MG-7 merged with the close's facts not held: the pass says the same, and the close is not tried" \
-  "$PRR_WAKE|$MG_LINE|0|n=8 state=open" "$PASS_RC|${PASS_OUT%%; also *}|$(prr_landed)|$(prr_log_step)"
+  "$PRR_OWED|$MG_LINE|0|n=8 state=open" "$PASS_RC|$PASS_OUT|$(prr_landed)|$(prr_log_step)"
 
 section "§STRAY: nothing a world of this suite started outlives the suite"
 # fails-when: a regression run a world's tick started detached (§MERGE-NAMED's merge-held world) is still alive when the

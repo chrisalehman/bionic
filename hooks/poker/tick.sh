@@ -1130,7 +1130,7 @@ tick_watch_facts() {  # <file>
     TICK_GATE_KEYS=""; TICK_GATE_NEW=""; TICK_GATE_FIELD=""; TICK_LANDINGS=""; TICK_RUNS_LINES=""; TICK_RUNS_KEY=""
     TICK_DIGEST_FILE="$(tick_digest_file "$SESSION_ID")" || TICK_DIGEST_FILE=""
     # The restart to raise, set once the roster is read (`tick_restart`), said first.
-    TICK_RESTART=""; TICK_RESTART_FILES=""; TICK_RESTART_KEY=""; TICK_RESTART_ROOT=""
+    TICK_LIST=""; TICK_RESTART=""; TICK_RESTART_FILES=""; TICK_RESTART_KEY=""; TICK_RESTART_ROOT=""
     tick_emit() {
       local rc=$?
       [ -n "$TICK_BUF" ] || { [ -z "$TICK_RUN_ROOT" ] || tick_run_release "$TICK_RUN_ROOT" "$SESSION_ID" "$$"; exit "$rc"; }
@@ -1140,6 +1140,9 @@ tick_watch_facts() {  # <file>
         tick_owe restart "${TICK_RESTART_FILES//,/ }" "$WATCH_RESTART_ACT" "$TICK_RESTART" "$TICK_RESTART_KEY"
         [ -z "$TICK_MARKS" ] || restart_write "$TICK_RESTART_ROOT" "$SESSION_ID" raised 0 "$TICK_RESTART_FILES" "$TICK_RESTART_KEY" \
           || die "WARN — the restart record could not be written; the next tick raises it again."
+      fi
+      if [ -n "$TICK_LIST" ]; then
+        [ "$rc" -le 1 ] && mv -f "$BIONIC_WATCH_OWED" "$TICK_LIST" 2>/dev/null || rm -f "$BIONIC_WATCH_OWED"
       fi
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${TICK_DECIDED:-}" ] || tick_reach_say
@@ -1361,9 +1364,11 @@ tick_watch_facts() {  # <file>
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
-    if [ -n "$TICK_MARKS" ] && [ -z "${BIONIC_WATCH_OWED:-}" ]; then
-      BIONIC_WATCH_OWED="$(watch_owed_list "$REPO_REAL" "$SESSION_ID")" && [ ! -L "$BIONIC_WATCH_OWED" ] \
-        && : 2>/dev/null >| "$BIONIC_WATCH_OWED" || BIONIC_WATCH_OWED=""
+    # The list is built apart and moved in whole as the tick ends, so none reads half of it; a refused tick's is dropped
+    # and the last one stands.
+    if [ -n "$TICK_MARKS" ] && [ -n "$TICK_BUF" ] && [ -z "${BIONIC_WATCH_OWED:-}" ]; then
+      TICK_LIST="$(watch_owed_list "$REPO_REAL" "$SESSION_ID")" && [ ! -L "$TICK_LIST" ] \
+        && bionic_new "$TICK_LIST" && BIONIC_WATCH_OWED="$BIONIC_NEW" || TICK_LIST=""
     fi
     TICK_ACKS="$REPO_REAL/.bionic/tmp/sweeper-${SESSION_ID}.state"; TICK_ORDERS="$REPO_REAL/.bionic/tmp/stop-orders-${SESSION_ID}.state"
     LT_TOLD="$REPO_REAL/.bionic/tmp/line-told-${SESSION_ID}.state"
@@ -2204,19 +2209,22 @@ EOF
 
   # --- the watcher's pass
   #
-  # One pass of the tick with no model, exiting with lib/patrol.sh's codes: a wake prints its one line composed from the
-  # owed list (`watch_wake_line`), which the tick, then the pass, put each act on; a refused tick is a refused pass, a
-  # run resting on the person rests, and while the run's pull request is open the merge is looked for
-  # (`watch_merge_look`). BIONIC_WATCH_PR and BIONIC_WATCH_LOOK, when the watcher names them, hold the request watched
-  # and the look kept.
+  # One pass of the tick with no model, exiting with lib/patrol.sh's codes: owed prints each act of the owed list
+  # (`watch_owed_acts`), which the tick, then the pass, put each on, and the list becomes the session's; a refused tick is
+  # a refused pass, a run resting on the person rests, and while the run's pull request is open the merge is looked for
+  # (`watch_merge_look`). BIONIC_WATCH_LOOK, when the watcher names it, holds the look kept.
   poker_verb_watch_pass() {
-    local out facts rc line="" rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v own="" mf="" kl="" ran=""
+    local out facts rc acts="" rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v own="" mf="" kl=""
     local news="$WATCH_NEWS"
     [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] && look="$BIONIC_WATCH_LOOK"
     out="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
       && facts="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" \
       || poker_unwritten "a scratch file for the owed list in ${TMPDIR:-/tmp} (the pass did not run)" "tick --watch" "$WATCH_RC_REFUSED"
     if watch_pass_kept; then root="$WP_ROOT"
+      # No tick runs: the last list stands, less what this pass, or a failed one, puts on it.
+      kl="$(watch_owed_list "$root" "${CLAUDE_CODE_SESSION_ID:-}")" && [ ! -L "$kl" ] && [ -s "$kl" ] \
+        && /usr/bin/grep -vE '^(MERGED|watch-interval|FAILED)' "$kl" > "$out" 2>/dev/null
+      acts="$(watch_owed_acts "$out")"
       pr="$WL_PR"; rest="$WL_REST"; pr_root="$WL_REPO"; pr_plan="$WL_PLAN"; mf="$WL_MERGE"
     else
       root="$WP_ROOT"
@@ -2227,7 +2235,7 @@ EOF
           || { [ -z "$stamp" ] || rm -f "$stamp"; stamp=""; }
       fi
       BIONIC_WATCH_OWED="$out" BIONIC_WATCH_FACTS="$facts" BIONIC_WATCH_STAMP="$stamp" bash "$HOOK_DIR/${0##*/}" tick > /dev/null
-      rc=$?; ran=1
+      rc=$?
       case "$rc" in
         0|1) ;;
         *) rm -f "$out" "$facts" ${stamp:+"$stamp"}
@@ -2240,13 +2248,12 @@ EOF
       case "$fl" in *'|pr=open'*) pr=open ;; esac
       case "$fl" in *'|room=waits'*) news="${news//STANDDOWN/}" ;; esac
       case "$fl" in *'|ended=holds'*) news="${news//BUSY/}" ;; esac
-      line="$(watch_wake_line "$out" "$news")"
-      [ -n "$line" ] || case "$fl" in *'|plan=unreadable'*)
-        watch_owe "$out" PLAN unreadable "only the person can restore read access to the bound plan: tell them"
-        line="$(watch_wake_line "$out" "$news")" ;; esac
-      # KEPT ONLY over a tick that woke nothing and named its answer still, whose own writes moved nothing it reads.
+      case "$fl" in *'|plan=unreadable'*)
+        watch_owe "$out" PLAN unreadable "only the person can restore read access to the bound plan: tell them" ;; esac
+      acts="$(watch_owed_acts "$out" "$news")"
+      # KEPT ONLY over a tick that owed nothing and named its answer still, whose own writes moved nothing it reads.
       # With the request open, the merge facts are read before the stillness check, and kept with the look.
-      if [ -n "$stamp" ] && [ -z "$line" ]; then
+      if [ -n "$stamp" ] && [ -z "$acts" ]; then
         case "$fl" in *'|still=yes'*)
           watch_look_token "$root" && [ "$WL_TOKEN" = "$tok" ] \
             && { [ "$pr" != open ] || ! bionic_need line.sh line_merge_facts || mf="$(line_merge_facts "$pr_plan" "$pr_root" --fetch)" || mf=""; } \
@@ -2256,23 +2263,17 @@ EOF
       fi
       rm -f ${stamp:+"$stamp"}
     fi
-    if [ -n "${BIONIC_WATCH_PR:-}" ] && [ ! -L "$BIONIC_WATCH_PR" ]; then
-      if [ "$pr" = open ]; then printf 'open\n' > "$BIONIC_WATCH_PR"; else : > "$BIONIC_WATCH_PR"; fi
-    fi 2>/dev/null
-    if [ -z "$line" ]; then
+    if [ -z "$acts" ]; then
       poker_watch_interval_seconds >/dev/null \
         || watch_owe "$out" watch-interval refused "set watch-interval: to $((WATCH_INTERVAL_MAX / 60))m or less in .bionic/config.yaml"
-      [ -n "$(watch_wake_line "$out" "$news")" ] || [ "$pr" = no ] || watch_merge_look "$pr_root" "$pr_plan" "$out" "$mf"
-      line="$(watch_wake_line "$out" "$news")"
+      [ -n "$(watch_owed_acts "$out" "$news")" ] || [ "$pr" = no ] || watch_merge_look "$pr_root" "$pr_plan" "$out" "$mf"
+      acts="$(watch_owed_acts "$out" "$news")"
     fi
-    # A kept pass ran no tick: the last tick's list stands.
-    if [ -n "$ran" ] && kl="$(watch_owed_list "$root" "${CLAUDE_CODE_SESSION_ID:-}")" && [ ! -L "$kl" ]; then
-      mv -f "$out" "$kl" 2>/dev/null || rm -f "$out"
-    else rm -f "$out"; fi
+    kl="$(watch_owed_list "$root" "${CLAUDE_CODE_SESSION_ID:-}")" && [ ! -L "$kl" ] && mv -f "$out" "$kl" 2>/dev/null || rm -f "$out"
     rm -f "$facts"
-    if [ -n "$line" ]; then
-      printf '%s\n' "$line"
-      exit "$WATCH_RC_WAKE"
+    if [ -n "$acts" ]; then
+      printf '%s\n' "$acts"
+      exit "$WATCH_RC_OWED"
     fi
     [ "$rest" = no ] || exit "$WATCH_RC_REST"
     exit "$WATCH_RC_QUIET"
