@@ -517,7 +517,7 @@ for dl_id in closeout-preflight-41-7-2 closeout-preflight-41-7-2x; do
   esac
 done
 # fails-when: the arm trusts a sc_deadline the environment exported instead of the table's file, so the deadline is the
-# function's 1 s, not the table's 11 s lowered to 2 (DL-4).
+# function's 1 s, not the table's 57 s lowered to 2 (DL-4).
 DL_EX="$(sc_deadline() { SC_S=1; }; export -f sc_deadline; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
   PATH="$HT_SLOW:$PATH" BIONIC_DEADLINE_S=2 ht_run /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-wall.json" "$R_DLW"
   printf '%s|%s|%s' "$HT_RC" "$(dl_late_out)" "$HT_ERR")"
@@ -527,18 +527,18 @@ expect_contains "DL-4 …at the table's deadline, lowered to 2 s, not the functi
 
 # fails-when: the body runs in the foreground, so the deadline waits for a held child and the answer comes after the
 # host's limit (DL-5); the late answer takes a refusal's exit and line, so no suite can tell it from a failed gate (DL-6).
-# The seam holds the body's first awk as a 30 s holder, which only the wall's end of its group kills.
+# The seam holds the body's first awk as a holder that outlasts the host's limit, which only the wall's end of its group kills.
 R_DLL="$(mk_repo dl-late)"; DL_PLAN="$R_DLL/.bionic/docs/plans/epic-01-demo/wave-01-l.plan.md"
 bound_marker "$R_DLL" "$SID" "$(plan_fixture --current 5 "$DL_PLAN" wave)"
 jq -c --arg d "$R_DLL" '.cwd = $d' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-late.json"
 jq -c '.tool_input.command = "git push origin HEAD:main"' "$SANDBOX/in/dl-late.json" > "$SANDBOX/in/dl-push.json"
-HT_HOLD="$SANDBOX/hold"; mkdir -p "$HT_HOLD"; DL_HOLDER="ht-holder-${SANDBOX##*.}"
-printf '#!/bin/bash\n[ -e "%s/started" ] && exec %s "$@"\nprintf "%%s\\n" "${BIONIC_HELD:-none}" > "%s/started"\nexec -a %s /bin/sleep 30\n' \
-  "$HT_HOLD" "$(command -v awk)" "$HT_HOLD" "$DL_HOLDER" > "$HT_HOLD/awk"; chmod +x "$HT_HOLD/awk"
+HT_HOLD="$SANDBOX/hold"; mkdir -p "$HT_HOLD"; DL_HOLDER="ht-holder-${SANDBOX##*.}"; DL_LIMIT="$(ht_limit bash-walls.sh)"
+printf '#!/bin/bash\n[ -e "%s/started" ] && exec %s "$@"\nprintf "%%s\\n" "${BIONIC_HELD:-none}" > "%s/started"\nexec -a %s /bin/sleep %s\n' \
+  "$HT_HOLD" "$(command -v awk)" "$HT_HOLD" "$DL_HOLDER" "$(( ${DL_LIMIT:-0} + 30 ))" > "$HT_HOLD/awk"; chmod +x "$HT_HOLD/awk"
 dl_hands() { /usr/bin/grep -h '|ev=hand|what=wall-late|' "$(run_log "$DL_PLAN")" 2>/dev/null; }
 ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-late.json" "$R_DLL" "$HT_HOLD"
-expect_true "DL-5 a commit wall with one child held past its 1 s deadline answered inside the host's 14 s (took ${HT_SECS} s)" \
-  test "$HT_SECS" -lt "$(ht_limit bash-walls.sh)"
+expect_true "DL-5 a commit wall with one child held past its 1 s deadline answered inside the host's ${DL_LIMIT:-?} s (took ${HT_SECS} s)" \
+  test "$HT_SECS" -lt "${DL_LIMIT:-0}"
 expect_eq "DL-5 …and blocked the call: a PreToolUse deny on stdout" "" "$(dl_late_out)"
 expect_true "DL-5 …and the held child is gone: the wall ended its group" dl_until '! pgrep -f "$DL_HOLDER" >/dev/null'
 DL_HELD="$(cat "$HT_HOLD/started" 2>/dev/null)"
@@ -582,6 +582,51 @@ dl3_late 1
 expect_contains "DL-3RD the late commit after it is the first again" "ran out of time" "$HT_ERR"
 expect_absent "DL-3RD …naming no doctor" "/bionic:doctor" "$HT_ERR"
 expect_absent "DL-3RD …and no bypass verb" "session-poker.sh bypass" "$HT_ERR"
+
+# fails-when: lib/ceilings.sh gives the commit wall a deadline at or under the 11 s its body takes on a long run's plan
+# and log, so every commit there is cut late; or the wall arms another deadline than the host's limit for it less the
+# margin, so the host can end it first, unjudged (DL-ROOM). No clock is read. A `sleep` first on PATH, handed the
+# deadline, says whether a 12 s body ends before it: it lasts until the wall ends it when the body does, and ends,
+# firing the deadline, once the body is held when it does not. An awk first on PATH holds the body while it does not.
+# The control is the same body under the 11 s BIONIC_DEADLINE_S lowers the table's deadline to.
+HT_ROOM="$SANDBOX/room"; mkdir -p "$HT_ROOM"
+cat > "$HT_ROOM/sleep" <<ROOM_SLEEP
+#!/bin/bash
+case "\$1" in ''|*[!0-9]*|0|1) exec /bin/sleep "\$@" ;; esac
+[ "\$1" -le 12 ] || : > "$HT_ROOM/room"
+printf '%s\n' "\$1" > "$HT_ROOM/armed-at"
+cut() { [ -e "$HT_ROOM/held" ] && [ ! -e "$HT_ROOM/room" ]; }
+n=0; until cut || [ "\$n" -ge 600 ]; do /bin/sleep 0.05; n=\$((n + 1)); done
+cut
+ROOM_SLEEP
+cat > "$HT_ROOM/awk" <<ROOM_AWK
+#!/bin/bash
+n=0
+if [ -e "$HT_ROOM/armed-at" ] && [ ! -e "$HT_ROOM/room" ]; then
+  : > "$HT_ROOM/held"; until [ "\$n" -ge 600 ]; do /bin/sleep 0.05; n=\$((n + 1)); done
+fi
+exec $(command -v awk) "\$@"
+ROOM_AWK
+chmod +x "$HT_ROOM/sleep" "$HT_ROOM/awk"
+R_DLRM="$(mk_repo dl-room)"; DR_PLAN="$R_DLRM/.bionic/docs/plans/epic-01-demo/wave-01-r.plan.md"
+bound_marker "$R_DLRM" "$SID" "$(plan_fixture --current 5 "$DR_PLAN" wave)"
+jq -c --arg d "$R_DLRM" '.cwd = $d' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-room.json"
+DR_AT=""
+dr_run() {  # [<BIONIC_DEADLINE_S>] -> the Step 5 commit, its body 12 s on the seam's clock: HT_RC, HT_OUT, HT_ERR; DR_AT, the deadline armed
+  rm -f "$HT_ROOM/room" "$HT_ROOM/armed-at" "$HT_ROOM/held"
+  PATH="$HT_ROOM:$PATH" ht_run /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-room.json" "$R_DLRM" BIONIC_DEADLINE_S="${1:-}"
+  DR_AT="$(cat "$HT_ROOM/armed-at" 2>/dev/null)"
+}
+dr_run
+expect_eq "DL-ROOM a commit whose body takes 12 s is judged under the shipped table: the gate's refusal, exit 2" "2" "$HT_RC"
+expect_contains "DL-ROOM …for the fact its step owes" "a fact this step owes is missing" "$HT_ERR"
+expect_absent "DL-ROOM …and not for time" "ran out of time" "$HT_ERR"
+expect_eq "DL-ROOM …the deadline it armed is the host's limit for it less the table's margin" \
+  "$(( $(ht_limit bash-walls.sh) - $(. "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh" && printf '%s' "$SC_MARGIN_S") ))" "$DR_AT"
+dr_run 11
+expect_eq "DL-ROOM the same body under an 11 s deadline is cut late: exit 0, a deny on stdout, 11 s armed" "0||11" "$HT_RC|$(dl_late_out)|$DR_AT"
+expect_contains "DL-ROOM …and it says it ran out of time" "ran out of time" "$HT_ERR"
+expect_true "DL-ROOM …and the late wall's recorder wrote its hand line" dl_until '/usr/bin/grep -qs "|what=wall-late|" "$(run_log "$DR_PLAN")"'
 
 section "JOBWARN — the shell's job-control warning never joins a hook's message"
 # fails-when: either start in context.sh's deadline wrapper turns job control on bare, so the warning the shell prints

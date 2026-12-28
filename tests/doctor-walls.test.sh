@@ -261,19 +261,19 @@ sc_table() {  # <wall starts> -> the shipped table with three hooks counted, the
   sed -i.bak -e "s/^SC_CEILING=.*/SC_CEILING=\"wall=$1 stop=100 dispatch=300\"/" \
     -e 's/^SC_HOOK_FILE=.*/SC_HOOK_FILE="wall=bash-walls stop=stop dispatch=dispatch-preflight"/' "$PLUG_SC/scripts/lib/ceilings.sh"
 }
-sc_table 300
+sc_table 1000
 cost_rows() {  # <full-output> -> the start-cost summary row and any slow-wall rows
   printf '%s\n' "$1" | awk '/^  [^ ]+ (starts|slow-wall) /'
 }
 SC_LIMITS="$(. "$PLUG_SC/scripts/lib/ceilings.sh" && sc_deadline wall && printf '%s ' "$SC_S" && sc_deadline dispatch && printf '%s' "$SC_S")"
-expect_eq "SC-0 the table's deadlines are read (14 s less 3 for the wall, 25 s less 3 for dispatch)" "11 22" "$SC_LIMITS"
+expect_eq "SC-0 the table's deadlines are read (60 s less 3 for the wall, 25 s less 3 for dispatch)" "57 22" "$SC_LIMITS"
 
 OUT_SC="$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)"; ROWS_SC="$(cost_rows "$OUT_SC")"
 expect_match "SC-1 a planted 60 ms start prints the cost on a cross row" "*✗ starts*60.0 ms*" "$ROWS_SC"
-expect_match "SC-2 …and names the wall whose 300 starts leave 11 s and take 18 s" "*✗ slow-wall*wall*300 starts*18.0 s*11 s*" "$ROWS_SC"
+expect_match "SC-2 …and names the wall whose 1000 starts leave 57 s and take 60 s" "*✗ slow-wall*wall*1000 starts*60.0 s*57 s*" "$ROWS_SC"
 expect_no_match "SC-3 …a wall whose starts fit (stop, 100 starts, 6 s of 7 s) is not named" "*slow-wall*stop*" "$ROWS_SC"
 expect_no_match "SC-4 …nor one with the room (dispatch, 300 starts, 18 s of 22 s)" "*slow-wall*dispatch*" "$ROWS_SC"
-expect_match "SC-5 …and the FIX section carries the wall's line" "*wall would overrun its 14 s limit*" "$OUT_SC"
+expect_match "SC-5 …and the FIX section carries the wall's line" "*wall would overrun its 60 s limit*" "$OUT_SC"
 
 OUT_SC_FAST="$(BIONIC_DOCTOR_START_MS=1 PLUG="$PLUG_SC" run_doctor)"; ROWS_SC_FAST="$(cost_rows "$OUT_SC_FAST")"
 expect_match "SC-6 a planted 1 ms start prints the cost on a tick row" "*✓ starts*1.0 ms*" "$ROWS_SC_FAST"
@@ -285,8 +285,8 @@ expect_eq "SC-9 the table now registers dispatch at 15 s (the plant proved)" "1"
 OUT_SC_LIM="$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)"
 expect_match "SC-9 a limit lowered in the table names the wall it now overruns" "*✗ slow-wall*dispatch*300 starts*12 s*" "$(cost_rows "$OUT_SC_LIM")"
 
-sc_table 600
-expect_match "SC-10 a table with 600 starts for the wall moves its time to 36.0 s" "*slow-wall*wall*600 starts*36.0 s*" \
+sc_table 2000
+expect_match "SC-10 a table with 2000 starts for the wall moves its time to 120.0 s" "*slow-wall*wall*2000 starts*120.0 s*" \
   "$(cost_rows "$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)")"
 
 expect_regex "SC-11 an unplanted run prints a measured cost in tenths of a millisecond" "starts +[0-9]+\.[0-9] ms" \
