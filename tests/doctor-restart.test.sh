@@ -401,7 +401,7 @@ expect_eq "WAT-1a AC-12.1 …and its pass lists no restart while the agent works
 rm -f "$RF" "$WREC"
 run_watch
 expect_eq "WAT-2 the agent gone, the restart due: the watcher says nothing" "up|" "$WUP|$WOUT$WERR"
-expect_eq "WAT-2a …its pass has the restart on its list" "1" "$(wat_owed)"
+expect_eq "WAT-2a …its pass has the restart on its list, as news: its record holds no act owed" "1|0" "$(wat_owed)|$(/usr/bin/grep -c '^owed=.' "$WREC")"
 TW="$(run_tick)"
 expect_eq "WAT-3 the session's tick then says it, once" "1" "$(count_of "restart needed" "$TW")"
 rm -f "$WREC"
