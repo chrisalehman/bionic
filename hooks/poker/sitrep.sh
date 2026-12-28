@@ -2142,7 +2142,7 @@ sitrep_tick_line() {
   decisions_no() { die "REFUSED — $1; nothing is written. Fix: $2"; }  # <what is wrong> <how to write it>
   # decisions_parts <D<n>> <round> <the put's form> <what is decided> <option recommended> [<part>=<words>]…
   # -> DP_OPTS the count of options, DP_ASKED the words; 1, the refusal said. A put holding `undo=` is one of the form
-  # without measures, put again from the log: it is held to the parts that form had.
+  # without measures, put again from the log: it is held to the parts that form had. DP_KEPT set marks words the log kept.
   decisions_parts() {
     local d="$1" round="$2" cmd="$3" title="$4" rec="$5" g k v i j cap holds facts=0 none="" changed="" patch="" seen=" " lacks="" max
     local old="" yn="" levels=0 m=0 need="title recommends principle facts option level measure why changed"
@@ -2176,6 +2176,8 @@ sitrep_tick_line() {
         decisions_no "$k holds a Markdown mark, which would break the frame" "say it in plain words, with no * \` ~ \\ _ link or <tag>, and no heading, quote or list mark at its start: $cmd"
         return 1
       fi
+      case "${DP_KEPT:-}$k:$v" in "fact "*:[[:upper:]]*)
+        decisions_no "$k opens on a capital letter, and it ends the sentence 'The answer changes if …'" "open it on a small letter: $cmd"; return 1 ;; esac
       case "$k:$v" in "measure "*:[Aa]' '[Yy][Ee][Ss]' '[Aa][Ll][Ss][Oo]' '[Gg][Rr][Aa][Nn][Tt][Ss])
         decisions_no "'$v' is the line the tool writes for what a yes grants" "give the measure another name: $cmd"; return 1 ;; esac
       i="$(bionic_chars "$v")"; [ "$i" -le "$cap" ] && continue
@@ -2333,9 +2335,9 @@ sitrep_tick_line() {
   }
   # decision_frame <ledger> <D<n>> <plan> [<line of parts>] -> the newest put of D<n>, or the parts given, as the
   # person reads it, formatted text with bold only on the path through it; 1 for a put with no options and no yes or
-  # no. DF_WAY the word its answer takes. A table compares and sentences explain: two or three
-  # options whose every cell holds 40 characters at most are a table, any other set a list. A put with no measures is
-  # a list, and its word on undoing reads as a cost.
+  # no. DF_WAY the word its answer takes. The choices come first and the recommendation follows them; a blank line
+  # stands between two groups and never inside one, so what is near belongs together. A surface may run the lines of a
+  # group on, so each sentence ends on its mark. A put with no measures is read too, its word on undoing as a cost.
   decision_frame() {
     local r="" l="${4:-}" more
     DF_WAY='<k>'
@@ -2348,37 +2350,27 @@ sitrep_tick_line() {
     case "$l" in *'|yes='*) DF_WAY='<yes|no>' ;; esac
     more="$(decisions_state "$3" "$1" | awk -F'\t' -v d="$2" '$3 == "open" && $1 != d { n = 1 } END { print n + 0 }')"
     GRANTED="$(decisions_granted "$3" "$l")" LC_ALL=C awk -F'|' -v d="$2" -v r="$r" -v more="$more" "$_READER_AWK"'
-      function cell(s) { gsub(/[\200-\277]/, "", s); if (length(s) > 40) wide = 1 }
+      function end(s) { return s (s ~ /[.?!]$/ ? "" : ".") }
       { p = "," line_kv("patch") ","
         while ((v = line_kv("opt" (n + 1))) != "") { n++; o[n] = v; mark[n] = index(p, "," n ",") ? " (a patch)" : "" }
         while ((v = line_kv("measure" (m + 1))) != "") { m++; name[m] = v; for (i = 1; i <= n; i++) a[i, m] = line_kv("answer" i "-" m) }
-        table = m > 0 && n >= 2 && n <= 3
         c = split(ENVIRON["GRANTED"], G, "\n")
         for (i = 1; i <= c; i++) if ((t = index(G[i], "\t")) > 0) { k = substr(G[i], 1, t - 1) + 0; w[k] = (k in w ? w[k] "; " : "") substr(G[i], t + 1); all = all (granted ? "; " : "") substr(G[i], t + 1); granted = 1 }
         if (granted) { m++; name[m] = "A yes also grants"; for (i = 1; i <= n; i++) a[i, m] = (i in w) ? w[i] : "nothing" }
-        for (i = 1; i <= n; i++) { cell(o[i]); for (j = 1; j <= m; j++) cell(a[i, j]) }
-        print "### " d " · " line_kv("title") "\n"
-        if ((u = line_kv("easy")) != "") u = "Easy to undo: " u
-        else if ((u = line_kv("never")) != "") u = "Cannot be undone: " u
-        else u = "Costly to undo: " line_kv("costly") line_kv("undo")
-        if (r > 1 && (v = line_kv("changed")) != "") u = u " · round " r ": " v
-        print u "\n"
-        if (line_kv("easy") == "" && (v = line_kv("principle")) != "") print v "\n"
-        if ((yes = line_kv("yes")) != "") {
-          no = line_kv("no"); sub(/[.]$/, "", yes); sub(/[.]$/, "", no)
-          print "Yes " yes ". No " no ".\n"
-          if (granted) print "A yes also grants " all ".\n"
-        } else if (table && !wide) {
-          h = "| |"; s = "|---|"; for (i = 1; i <= n; i++) { h = h " " i ". " o[i] mark[i] " |"; s = s "---|" }
-          print h "\n" s
-          for (j = 1; j <= m; j++) { h = "| " name[j] " |"; for (i = 1; i <= n; i++) h = h " " a[i, j] " |"; print h }
-        } else for (i = 1; i <= n; i++) { print i ". **" o[i] "**" mark[i]; for (j = 1; j <= m; j++) print "    - " name[j] ": " a[i, j] }
-        if (yes == "") print ""
-        for (i = 1; (v = line_kv("fact" i)) != ""; i++) { sub(/[.]$/, "", v); print "The answer changes if " v ".\n" }
-        print "**Recommended: " (yes == "" ? "option " : "") line_kv("rec") ".** " line_kv("why") "\n"
+        print "### " d " · " line_kv("title")
+        if ((yes = line_kv("yes")) != "") print "\n- **Yes:** " end(yes) "\n- **No:** " end(line_kv("no")) (granted ? "\n- A yes also grants: " end(all) : "")
+        for (i = 1; i <= n; i++) { print "\n**" i ". " o[i] "**" mark[i]; for (j = 1; j <= m; j++) print "- " name[j] ": " a[i, j] }
+        print "\n**Recommended: " (yes == "" ? "option " : "") line_kv("rec") ".** " end(line_kv("why")) "\n"
+        if ((u = line_kv("easy")) != "") print "Easy to undo: " end(u)
+        else if ((u = line_kv("never")) != "") print "Cannot be undone: " end(u)
+        else print "Costly to undo: " end(line_kv("costly") line_kv("undo"))
+        if (line_kv("easy") == "" && (v = line_kv("principle")) != "") print end(v)
+        if (line_kv("fact2") == "") { if ((v = line_kv("fact1")) != "") print "The answer changes if " end(v) }
+        else { print "The answer changes if:"; for (i = 1; (v = line_kv("fact" i)) != ""; i++) { sub(/[.]$/, "", v); print "- " v } }
+        if (r > 1 && (v = line_kv("changed")) != "") print "\nRound " r ": " end(v)
         q = more + 0 ? d ": " : ""
         for (i = 1; i <= n; i++) x = x (i == 1 ? "" : (i == n ? " or " : ", ")) "**" q i "**"
-        print "Reply " (yes == "" ? x : "**" q "yes** or **" q "no**") }' <<< "$l"
+        print "\nReply " (yes == "" ? x : "**" q "yes** or **" q "no**") }' <<< "$l"
   }
 
   # decisions_judge <plan> <root> <D<n>> <option> | <rule> own | <words> reframe -> 0 with its caller's led, reply, who,
@@ -2554,7 +2546,7 @@ sitrep_tick_line() {
   # decisions_again <plan> <ledger> <D<n>>: the newest put of D<n> put again, its parts as they were, so the decision
   # reads open as before its ruling.
   decisions_again() {
-    local l t="" h="" g="" r="" why="nothing: it is put again as it was"
+    local l t="" h="" g="" r="" why="nothing: it is put again as it was" DP_KEPT=yes
     local -a a=()
     while IFS= read -r l; do
       case "$l" in title=*) t="${l#*=}" ;; holds=*) h="${l#*=}" ;; grants=*) g="${l#*=}" ;; rec=*) r="${l#*=}" ;; ?*) a+=("$l") ;; esac
