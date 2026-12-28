@@ -48,8 +48,8 @@ printf '# continuation — the close row'"'"'s\n' > "$R/.bionic/docs/record/wave
 MO_CK="$(cksum < "$R/.bionic/docs/record/wave-x/continuation.md")"
 : > "$R/.bionic/tmp/roster-$WORLD_SID.state"
 prr_pass "${MO_ROOM[@]}"
-expect_eq "MO-4 the writer gone: the next pass names the merge, and still lands nothing" "$PRR_WAKE|yes|0" \
-  "$PASS_RC|$(/usr/bin/grep -q '^bionic watch: MERGED - ' <<< "$PASS_OUT" && echo yes)|$(prr_landed)"
+expect_eq "MO-4 the writer gone: the next pass names the merge, and still lands nothing" "$PRR_OWED|yes|0" \
+  "$PASS_RC|$(/usr/bin/grep -q '^MERGED:	MERGED - ' <<< "$PASS_OUT" && echo yes)|$(prr_landed)"
 mo_look() {  # <what patrol_rows_out does> -> the kinds the merge look owes over a merged request
   : > "$WORLD_ROOT/mo.owed"
   ( . "$PRR_LIB/run.sh" && . "$PRR_LIB/patrol.sh" && . "$BIONIC_HOOKS_DIR/poker/tick.sh" || exit 9
@@ -95,8 +95,8 @@ expect_eq "LK-1c …and still asks the host: the integration branch fetched, ori
   "$([ -f "$R/.git/FETCH_HEAD" ] && echo yes)|$(prr_origin)"
 prr_gh pr merge 1 --squash; LK_TIP="$(prr_bare_main)"
 prr_look_pass lookmerge 4
-expect_eq "LK-2 merged on the host: the very next pass wakes, naming the merge" "$PRR_WAKE|yes" \
-  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - ' && echo yes)"
+expect_eq "LK-2 merged on the host: the very next pass owes the merge" "$PRR_OWED|yes" \
+  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^MERGED:	MERGED - ' && echo yes)"
 expect_eq "LK-2b …it closed nothing: origin/main at the merge, the run still at step 8" "$LK_TIP|n=8 state=open" \
   "$(prr_origin)|$(prr_log_step)"
 
@@ -107,8 +107,8 @@ expect_eq "LK-3 precondition: the third pass over the unchanged run judges nothi
 printf 'gate/v1|at=2026-10-11T00:00:00Z|session=%s|asker=lead|category=leaves-the-machine|head=git push origin wave/99-p\n' \
   "$WORLD_SID" >> "$R/.bionic/tmp/gate-$WORLD_SID.state"
 prr_look_pass lookgate 4
-expect_eq "LK-4 a request denied since the last pass: the pass runs the tick, and wakes with the gate's line" "$PRR_WAKE|yes|yes" \
-  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: GATE ' && echo yes)|$([ "$(prr_look_n lookgate 4 gate)" -gt 0 ] && echo yes)"
+expect_eq "LK-4 a request denied since the last pass: the pass runs the tick, and owes the gate's act" "$PRR_OWED|yes|yes" \
+  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^GATE:' && echo yes)|$([ "$(prr_look_n lookgate 4 gate)" -gt 0 ] && echo yes)"
 
 prr_watch_world lookclosed
 prr_look_warm lookclosed
@@ -150,8 +150,8 @@ prr_look_pass lookfresh 2b
 expect_eq "LK-8b …a line appended to the log after the tick's own: the next pass judges" yes "$([ "$(prr_look_n lookfresh 2b gate)" -gt 0 ] && echo yes)"
 prr_gh pr merge 1 --squash
 prr_look_pass lookfresh 3
-expect_eq "LK-9 …and the pass after the merge reads the run as merged: it wakes, naming the merge" "$PRR_WAKE|yes" \
-  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - ' && echo yes)"
+expect_eq "LK-9 …and the pass after the merge reads the run as merged: it owes the merge" "$PRR_OWED|yes" \
+  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^MERGED:	MERGED - ' && echo yes)"
 
 section "§DRAFT: a draft waits as any open request does, the wait naming it and the person's act, and the run closes once it merges (AC-17.3)"
 # fails-when: the draft is read as closed or merged, so the pass rests on the person's ask or the run closes; the wait
@@ -174,8 +174,8 @@ expect_eq "DW-2 the wait names the draft and the person's act that ends it" "yes
 expect_eq "DW-2b …and lands nothing: the run still at step 8" "0|n=8 state=open" "$(prr_landed)|$(prr_log_step)"
 prr_gh pr ready 1; prr_gh pr merge 1 --merge
 prr_pass
-expect_eq "DW-3 marked ready and merged: the next pass wakes naming the merge" "$PRR_WAKE|yes" \
-  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - ' && echo yes)"
+expect_eq "DW-3 marked ready and merged: the next pass owes the merge" "$PRR_OWED|yes" \
+  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^MERGED:	MERGED - ' && echo yes)"
 prr_close run
 expect_eq "DW-3b …and the close run by hand delivers the run" "0|n=9 state=delivered" "$DOOR_RC|$(prr_log_step)"
 

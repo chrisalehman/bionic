@@ -15,13 +15,14 @@ POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 . "$(dirname "$0")/session-poker.prelude.sh" || exit 1
 
 WP_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
-# The names are read from their one home: a suite that typed 2 and 120 would pass against a library that had moved them.
+# The names are read from their one home: a suite that typed 2 would pass against a library that had moved them.
 wp_const() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && eval "printf %s \"\${$2:-}\""' _ "$WP_LIB" "$1"; }
-WP_QUIET="$(wp_const WATCH_RC_QUIET)"; WP_WAKE="$(wp_const WATCH_RC_WAKE)"; WP_REST="$(wp_const WATCH_RC_REST)"
-WP_MAX="$(wp_const WATCH_LINE_MAX)"; WP_IV_DEF="$(wp_const WATCH_INTERVAL_DEFAULT)"; WP_IV_MAX="$(wp_const WATCH_INTERVAL_MAX)"
+WP_QUIET="$(wp_const WATCH_RC_QUIET)"; WP_OWED="$(wp_const WATCH_RC_OWED)"; WP_REST="$(wp_const WATCH_RC_REST)"
+WP_IV_DEF="$(wp_const WATCH_INTERVAL_DEFAULT)"; WP_IV_MAX="$(wp_const WATCH_INTERVAL_MAX)"
 
 wp_gone() { ! kill -0 "$1" 2>/dev/null; }  # <pid>
-# wp_pass <repo> -> WP_OUT (stdout), WP_ERR (stderr), WP_RC: one pass, under the poke watchdog's bound.
+# wp_pass <repo> -> WP_OUT (stdout, a line an act owed), its two halves WP_KEYS and WP_ACTS, WP_ERR (stderr), WP_RC, and
+# WP_LIST, `<kind> <subjects>` a line of the list it leaves, news and all: one pass, under the poke watchdog's bound.
 wp_pass() {
   local repo="$1" p
   [ "${POKE_UNBOUND:-0}" = 1 ] || poke_bind "$repo"
@@ -32,6 +33,7 @@ wp_pass() {
   wait_for "$POKE_BOUND" wp_gone "$p" || kill -9 "$p" 2>/dev/null
   wait "$p" 2>/dev/null; WP_RC=$?
   WP_OUT="$(cat "$TMPROOT/wp.out")"; WP_ERR="$(cat "$TMPROOT/wp.err")"
+  WP_KEYS="$(cut -f1 <<< "$WP_OUT")"; WP_ACTS="$(cut -f2 <<< "$WP_OUT")"; WP_LIST="$(cut -f1,2 "$repo/.bionic/tmp/watch-$SID.owed" 2>/dev/null | tr '\t' ' ')"
 }
 wp_ran() { grep -c '^tick ' "${1:-$TMPROOT/wp.count}" 2>/dev/null; }  # [<count file>] -> the ticks a pass ran
 wp_lines() { [ -n "$1" ] || { printf '0'; return; }; printf '%s\n' "$1" | awk 'END { print NR }'; }
@@ -89,9 +91,7 @@ wp_ask() {  # <repo> <plan> <owed.sh fn> [args] -> an act on the run's own regis
 # The hook is the shipped hooks/watch.sh run as the platform runs it: the event's JSON on stdin, the session's id in that
 # JSON alone, the project as its cwd. Each world sets `watch-interval: 1s`; a pass is seen by its tick's count line.
 WH_HOOK="${BIONIC_HOOKS_DIR}/watch.sh"
-WP_LIFE="$(wp_const WATCH_LIFE_MAX)"
-# A watcher may sit out WATCH_JOIN before the pass that wakes, so a wait for its end outlasts that by a minute.
-WH_BOUND=$(( $(wp_const WATCH_JOIN) + 60 ))
+WH_BOUND=60
 wh_rec() { printf '%s/.bionic/tmp/watch-%s.state' "$1" "$SID"; }
 wh_field() { sed -n "s/^$2=//p" "$(wh_rec "$1")" 2>/dev/null | head -1; }
 wh_fast() { printf 'watch-interval: 1s\n' > "$1/.bionic/config.yaml"; }
@@ -122,6 +122,15 @@ wh_wait() {
   WH_OUT="$(cat "$TMPROOT/wh.out")"; WH_ERR="$(cat "$TMPROOT/wh.err")"
 }
 wh_kill() { kill "$WH_PID" 2>/dev/null; wait "$WH_PID" 2>/dev/null; }
+# wp_hand <repo> [json fields] [event] -> the hand-over's exit code, its context's act lines, and what else it said: by the
+# prompt's own registration, or, for PostToolUse, by the hook every tool call runs
+wp_hand() {
+  local r="$1" ev="${3:-UserPromptSubmit}"; set -- "${2:-}" "$WH_HOOK" --hand; [ "$ev" = UserPromptSubmit ] || set -- "$1" "$BIONIC_HOOKS_DIR/ruling-push.sh"
+  jq -nc --arg s "$SID" --arg c "$r" --arg e "$ev" "{session_id:\$s,cwd:\$c,hook_event_name:\$e$1}" > "$TMPROOT/ha.in"; shift
+  ( cd "$r" && exec env -u CLAUDE_CODE_SESSION_ID BIONIC_COUNT="$TMPROOT/ha.count" bash "$@" ) < "$TMPROOT/ha.in" > "$TMPROOT/ha.out" 2> "$TMPROOT/ha.err"
+  printf '%s|%s|%s' "$?" "$(jq -r --arg e "$ev" 'select(.hookSpecificOutput.hookEventName == $e) | .hookSpecificOutput.additionalContext' "$TMPROOT/ha.out" | sed -n 's/^- //p' | LC_ALL=C sort)" \
+    "$(cat "$TMPROOT/ha.err"; jq -c 'del(.hookSpecificOutput) | select(. != {})' "$TMPROOT/ha.out" 2>&1)"
+}
 # wh_passes <repo> <n> -> WH_SEEN: how many of <n> passes ran their tick while the hook stayed up.
 wh_passes() {
   local n="$2" k i c
@@ -135,7 +144,7 @@ wh_passes() {
 }
 wh_rests() { wp_gone "$WH_PID" || { [ $((SECONDS - WH_T0)) -ge 3 ] && pgrep -P "$WH_PID" -fl "^sleep [0-9]+$" | awk -v m="$1" '$3 + 0 >= m { f = 1 } END { exit !f }'; }; }
 # wh_up <repo> <n> [interval s, 1] -> WH_SEEN, WH_UP, WH_OUT, WH_ERR: <n> passes, then the watcher up in its interval's sleep.
-# Its clock restarts at the last pass, begun after the hook's 2 s floor sleep: the sleep it finds is the interval's.
+# Its clock restarts at the last pass, so the sleep it finds is the interval's.
 wh_up() {
   wh_passes "$1" "$2"; WH_UP=""; WH_T0=$SECONDS
   wait_for "$WH_BOUND" wh_rests "${3:-1}" && kill -0 "$WH_PID" 2>/dev/null && WH_UP=up
@@ -151,7 +160,7 @@ cat > "$OW_H/session-poker.sh" <<'EOF'
 [ -z "${OW_LOG:-}" ] || { echo x >> "$OW_LOG"; sleep 30; exit 0; }
 [ -z "${OW_REC:-}" ] || printf 'state=watching\npid=1\n' > "$OW_REC"
 [ -z "${OW_Q:-}" ] || exit 0
-printf 'bionic watch: FILL T3 - x\nFILL:T3\n'; exit 2
+printf 'FILL:T3\tFILL T3 - x\n'; exit 2
 EOF
 # The watcher's curl is a stub that keeps its arguments, and the notify topic it posts to.
 wp_ntfy_stub() {

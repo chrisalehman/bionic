@@ -77,7 +77,7 @@ fi
 section "§WATCH-LOST — a watcher killed mid-run: the next turn end notes it once for the tick, says nothing, and starts another (AC-12.2)"
 
 # The new watcher's claim keeps the dead pid as `lost=`, so whichever hook reads first, the stop wall keeps one note for the tick, once.
-# The dead watcher is a finished subshell's pid; BIONIC_WATCH_DEADLINE ends the real watcher after one pass.
+# The dead watcher is a finished subshell's pid; the real watcher is ended after its first pass.
 # fails-when: the turn end after a watcher's death keeps no note or prints it, notes it at a later turn end again,
 # refuses the turn, or leaves the record naming the dead watcher.
 WL_HOOK="${BIONIC_HOOKS_DIR}/watch.sh"
@@ -85,8 +85,11 @@ wl_record() { printf '%s/.bionic/tmp/watch-%s.state' "$1" "$SID"; }
 wl_notes() { cat "$1/.bionic/tmp/watch-$SID.notes" 2>/dev/null; }
 wl_lines() { printf '%s|%s' "$(wl_notes "$WL" | /usr/bin/grep -c 'died without a word')" "$HOOK_ERR_USER"; }  # <notes>|<the person's stream>
 wl_watch() {  # <project> -> the real watcher on a Stop input, one pass, in that project
-  jq -nc --arg c "$1" --arg s "$SID" '{session_id:$s,cwd:$c,hook_event_name:"Stop",stop_hook_active:false}' \
-    | ( cd "$1" && env BIONIC_WATCH_DEADLINE=1 CLAUDE_CONFIG_DIR="$1/no-config" bash "$WL_HOOK" ) >/dev/null 2>&1
+  local i=0 p
+  jq -nc --arg c "$1" --arg s "$SID" '{session_id:$s,cwd:$c,hook_event_name:"Stop",stop_hook_active:false}' > "$1/watch.in"
+  ( cd "$1" && exec env CLAUDE_CONFIG_DIR="$1/no-config" bash "$WL_HOOK" < "$1/watch.in" ) >/dev/null 2>&1 & p=$!
+  until grep -qs '^pass_at=' "$(wl_record "$1")" || [ "$i" -ge 600 ]; do sleep 0.1; i=$((i + 1)); done
+  kill "$p" 2>/dev/null; wait "$p" 2>/dev/null
 }
 wl_dead() {  # <project> -> a record that says watching over a process that has exited
   ( exit 0 ) & WL_PID=$!; wait "$WL_PID" 2>/dev/null

@@ -1,16 +1,18 @@
 #!/bin/bash
 # hooks/ruling-push.sh — PostToolUse, every tool: a writer's pending ruling rides its next tool result
 # as additionalContext headed `bionic ruling`, claimed once across concurrent calls, and is shown only
-# once printed. Always exits 0: a ruling not shown is still held by the commit wall and `ready`. While
-# none is pending it forks nothing; without CLAUDE_CODE_SESSION_ID or CLAUDE_PROJECT_DIR the payload's
-# ids stand in.
+# once printed. Always exits 0: a ruling not shown is still held by the commit wall and `ready`. On the
+# orchestrator's own call, an owed list newer than its last hand-over is handed over (`watch.sh --hand`),
+# since a turn an agent's end starts carries no prompt. While neither is due it forks nothing; without
+# CLAUDE_CODE_SESSION_ID or CLAUDE_PROJECT_DIR the payload's ids stand in.
 #
-# [WALL: tests/inbox.test.sh]
+# [WALL: tests/inbox.test.sh, tests/watch-hook.test.sh §HAND]
 
 _rp_sid="${CLAUDE_CODE_SESSION_ID:-}"
 _rp_root="${CLAUDE_PROJECT_DIR:-}"
+_rp_owed() { local f="$_rp_root/.bionic/tmp/watch-$_rp_sid"; [ -s "$f.owed" ] && [ "$f.owed" -nt "$f.handed" ]; }
 if [ -n "$_rp_sid" ] && [ -n "$_rp_root" ]; then
-  [ -e "$_rp_root/.bionic/tmp/ruling-pending-${_rp_sid}.state" ] || exit 0
+  [ -e "$_rp_root/.bionic/tmp/ruling-pending-${_rp_sid}.state" ] || _rp_owed || exit 0
 fi
 
 command -v jq >/dev/null 2>&1 || exit 0
@@ -24,13 +26,16 @@ _rp_in="$(cat)"
 IFS="$RULING_US" read -r _rp_aid _rp_call _rp_psid _rp_cwd <<RP_PAYLOAD
 $(printf '%s' "$_rp_in" | jq -r '[.agent_id // "", .tool_use_id // "", .session_id // "", .cwd // ""] | join("\u001f")' 2>/dev/null)
 RP_PAYLOAD
-# The orchestrator's own call carries no agent_id.
-[ -n "${_rp_aid:-}" ] || exit 0
 [ -n "$_rp_sid" ] || _rp_sid="${_rp_psid:-}"
 if [ -z "$_rp_root" ] && [ -n "${_rp_cwd:-}" ]; then
   bionic_need root.sh project_root 2>/dev/null && _rp_root="$(project_root "$_rp_cwd" 2>/dev/null)"
 fi
 { [ -n "$_rp_sid" ] && [ -n "$_rp_root" ]; } || exit 0
+# The orchestrator's own call carries no agent_id.
+if [ -z "${_rp_aid:-}" ]; then
+  ! _rp_owed || printf '%s' "$_rp_in" | bash "${0%/*}/watch.sh" --hand
+  exit 0
+fi
 _rp_roster="$(roster_path "$_rp_root" "$_rp_sid")"
 _rp_flag="$(ruling_pending_flag "$_rp_roster")" || exit 0
 [ -e "$_rp_flag" ] || exit 0

@@ -378,37 +378,35 @@ expect_eq "QUI-6a …and the record is gone, the sheet silent" "no|" "$([ -e "$R
 
 section "Section 8 §WATCH: a restart the session was not told wakes nobody and is said at its next tick, never while an agent works"
 
-# An unchanged print wakes no pass on its own, so the pass owes the restart until the session's own tick has said it.
+# The pass lists the restart until the session's own tick has said it.
 WATCH_HOOK="${REPO}/hooks/watch.sh"
 printf 'watch-interval: 1s\n' > "${PROJ}/.bionic/config.yaml"
-run_watch() {  # [env assignment...] -> WRC, WERR (stderr), WOUT; bounded at 60 s
+run_watch() {  # -> WUP, `up` once the watcher has passed and still runs; WOUT and WERR, its streams; then ended
   local p i=0
   jq -nc --arg s "$SID_LIVE" --arg c "$PROJ_REAL" '{session_id:$s,cwd:$c,hook_event_name:"Stop",stop_hook_active:false}' > "$TMP/watch.in"
   ( cd "$PROJ" && exec env -u CLAUDE_CODE_SESSION_ID HOME="$TMP" BIONIC_SHELL_RC="$FIXTURE_RC" BIONIC_CLAUDE_HOME="$CHOME" \
-      BIONIC_PLUGIN_ROOT="$PAYLOAD" "$@" bash "$WATCH_HOOK" < "$TMP/watch.in" ) > "$TMP/watch.out" 2> "$TMP/watch.err" &
+      BIONIC_PLUGIN_ROOT="$PAYLOAD" bash "$WATCH_HOOK" < "$TMP/watch.in" ) > "$TMP/watch.out" 2> "$TMP/watch.err" &
   p=$!
-  while kill -0 "$p" 2>/dev/null && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
-  if kill -0 "$p" 2>/dev/null; then
-    kill "$p" 2>/dev/null; wait "$p" 2>/dev/null
-    WRC=124 # clock-wait: the bound is the watchdog on a hook that must return, not a wait for an event
-  else wait "$p" 2>/dev/null; WRC=$?; fi
+  until /usr/bin/grep -qs '^pass_at=' "$WREC" || [ "$i" -ge 600 ]; do sleep 0.1; i=$((i + 1)); done
+  WUP="$(/usr/bin/grep -qs '^pass_at=' "$WREC" && kill -0 "$p" 2>/dev/null && echo up)"
+  kill "$p" 2>/dev/null; wait "$p" 2>/dev/null
   WOUT="$(cat "$TMP/watch.out")"; WERR="$(cat "$TMP/watch.err")"
 }
+WREC="${PROJ}/.bionic/tmp/watch-${SID_LIVE}.state"
 wat_owed() { /usr/bin/grep -c '^restart	hooks/hooks.json	' "${PROJ}/.bionic/tmp/watch-${SID_LIVE}.owed"; }
-wat_why() { sed -n 's/^why=//p' "${PROJ}/.bionic/tmp/watch-${SID_LIVE}.state"; }
 fresh; printf '{"hooks":{"x":1}}' > "$TREE/hooks/hooks.json"; agent_works
-run_watch BIONIC_WATCH_DEADLINE=3
-expect_match "WAT-1 an agent out, the watcher ends its span waking once, to renew" "2|woke|bionic watch: RENEW - *" "$WRC|$(wat_why)|$WERR"
-expect_eq "WAT-1a AC-12.1 …and its last pass owes no restart while the agent works" "0" "$(wat_owed)"
-rm -f "$RF" "${PROJ}/.bionic/tmp/watch-${SID_LIVE}.state"
-run_watch BIONIC_WATCH_DEADLINE=3
-expect_eq "WAT-2 the agent gone, the restart due: the watcher wakes nobody and says nothing" "0||limit" "$WRC|$WOUT$WERR|$(wat_why)"
-expect_eq "WAT-2a …its last pass has the restart on its list" "1" "$(wat_owed)"
+run_watch
+expect_eq "WAT-1 an agent out: the watcher passes, silent, and stays up" "up|" "$WUP|$WOUT$WERR"
+expect_eq "WAT-1a AC-12.1 …and its pass lists no restart while the agent works" "0" "$(wat_owed)"
+rm -f "$RF" "$WREC"
+run_watch
+expect_eq "WAT-2 the agent gone, the restart due: the watcher says nothing" "up|" "$WUP|$WOUT$WERR"
+expect_eq "WAT-2a …its pass has the restart on its list" "1" "$(wat_owed)"
 TW="$(run_tick)"
 expect_eq "WAT-3 the session's tick then says it, once" "1" "$(count_of "restart needed" "$TW")"
-rm -f "${PROJ}/.bionic/tmp/watch-${SID_LIVE}.state"
-run_watch BIONIC_WATCH_DEADLINE=3
-expect_eq "WAT-3a told by the session's tick, a new watcher's list holds it no more" "0||0" "$WRC|$WERR|$(wat_owed)"
+rm -f "$WREC"
+run_watch
+expect_eq "WAT-3a told by the session's tick, a new watcher's list holds it no more" "up||0" "$WUP|$WERR|$(wat_owed)"
 rm -f "${PROJ}/.bionic/config.yaml"
 
 finish

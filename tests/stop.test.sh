@@ -651,15 +651,12 @@ expect_contains "LO2e the same fixture at an open room offers the pending row" "
 ( cd "$LOAD_D" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop-orders.sh" order wl-T14 --by patrol >/dev/null 2>&1 )
 expect_eq "LO2f …and the order reader counts the order a patrol writes" "1" "$(load_orders)"
 kill "$LOAD_HP" "$LOAD_HA" 2>/dev/null
-# The code and the pages, read off the working tree: the composer's order of kinds is the one line of patrol.sh that splits GATE first.
+# The code and the pages, read off the working tree.
 lo3_find() { grep -rIl -e "$1" "$BIONIC_HOOKS_DIR" "$BIONIC_SCRIPTS_DIR/payload" 2>/dev/null; }
-LO3_ORDER="$(grep -F 'split("GATE restart' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/patrol.sh")"
 LO3_PAGE="$(grep -F 'The kinds, the person' "$BIONIC_SKILLS_DIR/canonical-sdlc/dispatch.md")"
 expect_contains "LO3 meta: the search finds a name that stands, the tick's scheduler" "poker/tick.sh" "$(lo3_find tick_schedule)"
 expect_eq "LO3 AC-26.2 no file holds the stand-down for the load, its hold test, its name or its words" "" \
   "$(lo3_find tick_load_standdown)$(lo3_find tick_load_held)$(lo3_find SD_LOAD_NAME)$(lo3_find 'stood down for the load')"
-expect_contains "LO3a meta: the composer's order reads STANDDOWN, BREAK, then RETURNED" " STANDDOWN BREAK RETURNED " "$LO3_ORDER"
-expect_absent "LO3b …and ranks no kind LOAD" " LOAD " "$LO3_ORDER"
 expect_contains "LO3c meta: the dispatch page lists the kinds, STANDDOWN, BREAK, then RETURNED" "STANDDOWN, BREAK, RETURNED," "$LO3_PAGE"
 expect_absent "LO3d …and lists no kind LOAD" " LOAD," "$LO3_PAGE"
 
