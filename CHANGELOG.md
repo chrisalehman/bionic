@@ -60,16 +60,20 @@ one. These were goals and not gates. The counts were read again after the last w
 
 | Measure | 2.14.0 | 2.15.0 |
 |---|---|---|
-| Tasks planned, and in all | 42 and 77 | 60 and 93, one of them dropped; the goal was at most 1.3 times the plan and it is 1.6 |
-| Rounds the maintainer answered after the plan's approval, by the tool's own count | 38 | 62 |
+| Tasks planned, and in all | 42 and 77 | 60 and 94, two of them dropped; the goal was at most 1.3 times the plan and it is 1.6 |
+| Rounds the maintainer answered after the plan's approval, by the tool's own count | 38 | 65 |
 | The first full read of the code's structure | failed, 2 second copies of a rule | failed, 5 findings, 3 of them second copies; the goal was fewer than 2 |
 | The first full adversarial read | failed | failed, 11 findings |
 | Whole runs, and how many failed | 5, none failed | 9, 3 failed: two on the old size test, one on two tests of time and waking |
-| Checks at the end of a turn that ran out of time | 354 at its release, 383 at its close | 281 |
+| Checks at the end of a turn that ran out of time | 354 at its release, 383 at its close | 289 |
 | Work landed by the queue | 69 landings | 84 landings, none by hand |
 
-**Tasks added after the plan's approval.** 33: 7 for the reviews' findings, 1 for a break a merge let through, 10 for a
-change to the design the maintainer ruled, and 15 on the orchestrator's own call. Each of the last is an `own:` line of The
+The timed test files ran once at the released version, and one command read 10.47 s against its 10.4 s target in the
+minute after the whole run. Timed in pairs it takes 8.0 s on this release and 7.8 s on the last, so the release went out
+by hand on the maintainer's ruling, and issue 225 holds the fault in the tool.
+
+**Tasks added after the plan's approval.** 34: 9 for the reviews' findings, 1 for a break a merge let through, 10 for a
+change to the design the maintainer ruled, and 14 on the orchestrator's own call. Each of the last is an `own:` line of The
 landing numbers, with its cause.
 
 **Issues.** This release answers 130, 180, 181, 184, 192, 199, 200, 203, 205, 206, 207, 208, 209, 211, 212, 213, 214, 215 and 217. It
@@ -254,10 +258,10 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at f58624fc7431222de65c07249cee868d9c517c23 on 2026-12-28T02:57:12Z:
+`landing-report --rows` at f58624fc7431222de65c07249cee868d9c517c23 on 2026-12-28T03:45:00Z:
 
 ```
-landings: queue=84 hand=0 git=0 · ready-to-landed median=1.8m p75=3.4m max=149.2m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=752 absent=0 reused=0 · waited median=0s · killed=0
+landings: queue=84 hand=0 git=0 · ready-to-landed median=1.8m p75=3.4m max=149.2m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=756 absent=0 reused=0 · waited median=0s · killed=6
 parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=1.7m p75=2.0m · rework median=0.0m p75=0.0m
 T3 queue ready=2026-12-24T05:48:18Z landed=2026-12-24T05:49:24Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=8386s run=28s
 T22 queue ready=2026-12-24T05:59:14Z landed=2026-12-24T06:00:27Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=15448s run=1344s
@@ -343,8 +347,8 @@ T84 queue ready=2026-12-27T21:58:49Z landed=2026-12-27T22:15:35Z minutes=16.8 ru
 T90 queue ready=2026-12-27T23:19:05Z landed=2026-12-27T23:24:04Z minutes=5.0 runs=0 queued=0.0 gate=0.0 suites=2.1 rework=2.8 width=- held-by=- test-wait room=2123s run=6176s
 T86 queue ready=2026-12-27T22:32:33Z landed=2026-12-28T00:18:33Z minutes=106.0 runs=0 queued=0.0 gate=0.0 suites=3.3 rework=102.7 width=- held-by=- test-wait room=3831s run=3023s
 T58 queue ready=2026-12-28T00:53:10Z landed=2026-12-28T01:03:57Z minutes=10.8 runs=0 queued=0.0 gate=0.0 suites=10.8 rework=0.0 width=- held-by=- test-wait room=82s run=109s
-run: tasks=93 landed=87 dropped=1 planned=60 added=33 · full-runs=9 · criteria=116 met=107 waived=9 yours=1 yours-met=0 yours-waived=1 · calls=47 amend=16 born=15 design=5 person-raise=11
-tasks: 60 planned, 93 now; added: 7 for a review finding, 0 for a red whole run, 1 for a break a merge let through, 10 for a design change the person ruled, 15 on the orchestrator's own call
+run: tasks=94 landed=87 dropped=2 planned=60 added=34 · full-runs=9 · criteria=116 met=107 waived=9 yours=1 yours-met=0 yours-waived=1 · calls=47 amend=16 born=14 design=5 diagnosis=1 person-raise=11
+tasks: 60 planned, 94 now; added: 9 for a review finding, 0 for a red whole run, 1 for a break a merge let through, 10 for a design change the person ruled, 14 on the orchestrator's own call
 own: T62 · the landing's lint reads the cuts record only for a section that was cut, so a prose line naming a test file lands, though the record check refuses it; six landed tasks wrote their rewritten sections so
 own: T65 · the comment allowance was nearly spent when two finished tasks reached their landing, so each landed with its comments cut and saved
 own: T66 · a test counts every line of the list of trees that holds the letters of its task, and the temporary folder's random name sometimes holds them
@@ -359,12 +363,11 @@ own: T82 · the alert that nothing is asked has one act for the steps before the
 own: T90 · whether a finding is settled by a waiver is worked out inside `finding_disposition` for the release's facts alone, so the release check's line (`hooks/poker/proof.sh:1797`), the tick's FINDING line (`hooks/poker/tick.sh:451`) and the situation report's `open-findings=` (`hooks/poker/sitrep.sh:1093`) print a waived finding as one still to fix
 own: T91 · `run_counts` folds the run's log and only then cuts it at the entry's instant (`hooks/poker/plan.sh:113-114`), so a proof given again after the entry replaces the older one and is then cut, and the criterion counts as unproved; and `release_figures` measures fix-to-ready to a `ready` that does not exist when the entry is first rendered, so the first render prints `-`, which this project's check refuses
 own: T92 · a program that runs a named tool is read in no shared place: a module launch (`python -m <tool>`, `ruby -S <tool>`) is unwrapped only inside the registry table's own reader (`_grant_module`, `payload/scripts/lib/grant.sh:667`), `pipx run` and `bundle exec` are unwrapped nowhere, and the front reader takes a tool named with its version (`twine==6.0.1`) for an assignment and drops it, so the reader of a command's tail (`_acts_again`, `payload/scripts/lib/acts.sh:680`) and the registry table see the launcher or the wrong word, never the tool
-own: T93 · the entry was written before the audit and before the last whole run, so one of its sentences is false and its counts are of an earlier moment
 figure: run-seconds · 2.12.0 1846 · now 4562
 figure: file-seconds · 2.12.0 21088 · now 13406
 figure: files-over-300 · 2.12.0 25 · now 18
 figure: tests-characters · 2.12.0 3683271 · now 4142423
-figure: alerts-answered · 2.12.0 43 · now 37
+figure: alerts-answered · 2.12.0 43 · now 39
 figure: fix-to-ready-seconds · 2.12.0 1163 · now 2077
 ```
 
