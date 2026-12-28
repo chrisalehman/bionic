@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/bash-walls.sh",
-            "timeout": 14
+            "timeout": 60
           }
         ]
       },
