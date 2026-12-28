@@ -6,8 +6,8 @@ SC_CEILING="resume=661 card=622 tick=483 watch-cold=633 watch-kept=56 check=135 
 SC_HOOK_FILE="wall=bash-walls stop=stop dispatch=dispatch-preflight recorder=execution-recorder ruling=ruling-push guard=canonical-sdlc-governing-skill engage=engage opening=opening-line permission=permission-answer session-start=session-start"
 SC_MARGIN_S=3
 
-# sc_deadline <key> -> SC_S, the seconds hooks.json registers for the key's hook (the least, where it is registered
-# twice) less the margin; 1 if none. The host enforces that number, so no copy of it is kept.
+# sc_deadline <key> -> SC_S, the seconds hooks.json registers for the hook (the least, if twice) less the margin; 1 if
+# none. The host enforces that number: keep no copy.
 sc_deadline() {
   local f=" $SC_HOOK_FILE " j="" re
   SC_S=""

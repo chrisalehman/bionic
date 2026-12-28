@@ -223,7 +223,7 @@ bionic_nothing_to_read() {
 # session stays judged whatever became of its engaged file, which BIONIC_ENGAGED alone still reports.
 bionic_judged() { [ "${BIONIC_ENGAGED:-0}" = 1 ] || [ -n "${BIONIC_BOUND_PLAN:-}" ]; }
 
-# THE DEADLINE: a wall answers before the host's limit (lib/ceilings.sh less the margin; BIONIC_DEADLINE_S only lowers
+# THE DEADLINE: a wall answers before the host's limit (hooks.json's, less the margin; BIONIC_DEADLINE_S only lowers
 # it); the close's own ask arms nothing. A trap runs under the interrupted command's redirections, so handlers write to
 # fds 76 and 77. An EXIT trap set after arming calls bionic_deadline_stop.
 BIONIC_DEADLINE_LIVE=0; BIONIC_DEADLINE_PID=""; BIONIC_DEADLINE_SECS=""; _BIONIC_DEADLINE_RUN=()
@@ -283,8 +283,8 @@ _bionic_late_count() {
   [ ! -r "$_BIONIC_LATE_F" ] || read -r line < "$_BIONIC_LATE_F" || :
   _BIONIC_LATE_N="${line#n=}"
 }
-# bionic_deadline_step <name> — a body names each read as it starts it, on the pipe its answer takes, so that a late wall
-# can say what took the time. Never called in `$( )`, whose stdout is another pipe.
+# bionic_deadline_step <name> — a body names each read as it starts it, on its answer's pipe, so a late wall can say what
+# took the time. Never in `$( )`, whose stdout is another pipe.
 bionic_deadline_step() { [ -z "$_BIONIC_DEADLINE_PARENT" ] || printf '\036%s %s\037' "$SECONDS" "$1"; }
 _bionic_deadline_child() { set +m; trap - TERM; "$@"; }
 _bionic_deadline_recorder() { set +m; trap - EXIT; "$_BIONIC_DEADLINE_REC" </dev/null >/dev/null 2>&1 76>&- 77>&-; }
