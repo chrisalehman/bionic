@@ -170,7 +170,7 @@ _gate_steal() {
     return 1
   fi
   if [ "$(_slots_pid_of "$1")" = "$p" ] && _gate_stale "$1"; then
-    _slots_drop "$_GD" "$1"; rmdir "$tok" 2>/dev/null; return 0
+    _slots_drop "${1%/*}" "$1"; rmdir "$tok" 2>/dev/null; return 0
   fi
   rmdir "$tok" 2>/dev/null
   return 1

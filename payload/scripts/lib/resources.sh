@@ -281,25 +281,24 @@ _res_load_cores() {
   _res_busy_now 60
 }
 
-# _res_busy -> `<cores in use> <from> <to>`, kept in `busy` beside the ring so all who ask within two seconds of <to>
-# read one figure; rc 1 unknown. One asker measures, for two seconds, so a claim over a minute old is a frozen maker's.
+# _res_busy -> `<cores in use> <from> <to>`; rc 1 unknown. One asker measures, under the claim `busy.lock`.
+# Kept two seconds in `busy` beside the ring: the queue asks at every look, and a measuring each would hold every request.
 _res_busy() {
   local d l me at='' end=$((SECONDS + 10)) c from to
   if [ -n "${BIONIC_PROBE_BUSY_CORES:-}" ]; then
     to="$(_res_now)"; echo "$BIONIC_PROBE_BUSY_CORES $((to - 2)) $to"
     return
   fi
-  bionic_need slots.sh _slots_take_one && bionic_need root.sh bionic_id && bionic_id || return 1
+  bionic_need gate.sh _gate_steal && bionic_need root.sh bionic_id && bionic_id || return 1
   me="${BIONIC_ID%%.*}" d="$(dirname "$(_pressure_ring_path)")"; l="$d/busy.lock"
   mkdir -p "$d" 2>/dev/null || return 1
-  while ! _res_busy_kept "$d"; do
+  while ! _res_busy_kept; do
     [ "$SECONDS" -lt "$end" ] || return 1
     [ "$SECONDS" != "$at" ] || { sleep 0.1; continue; }
     at="$SECONDS"
-    ! _slots_old "$l" || _slots_drop "$d" "$l"
-    _slots_take_one "$d" "$l" "$me" || continue
+    _slots_claim "$l" "$me" || { _gate_stale "$l" && _gate_steal "$l"; continue; }
     # The last maker may have kept its figure since the look.
-    _res_busy_kept "$d" || { from="$(_res_now)"; c="$(_res_busy_measure)"; : "${c:=-}"; to="$(_res_now)"; }
+    _res_busy_kept || { from="$(_res_now)"; c="$(_res_busy_measure)"; : "${c:=-}"; to="$(_res_now)"; }
     [ "$(_slots_pid_of "$l")" = "$me" ] || continue
     echo "$c $from $to" > "$l/new" && mv "$l/new" "$d/busy"
     rm -rf "$l"
@@ -307,18 +306,17 @@ _res_busy() {
   [ "$c" != - ] && echo "$c $from $to"
 }
 
-# _res_busy_kept <dir> -> rc 0 with a figure still good in the caller's c (`-` unknown), from and to.
+# _res_busy_kept -> rc 0 with the figure in the caller's d still good, in its c (`-` unknown), from and to.
 _res_busy_kept() {
-  { read -r c from to < "$1/busy"; } 2>/dev/null && _res_is_uint "$to" || return 1
-  case $(($(_res_now) - to)) in 0|1|2) ;; *) return 1 ;; esac
+  { read -r c from to < "$d/busy"; } 2>/dev/null && _res_is_uint "$to" &&
+  case $(($(_res_now) - to)) in 0|1|2) ;; *) false ;; esac
 }
 
 # iostat's first line is the average since the start; its columns touch at 100, so they are cut by place.
 _res_busy_measure() {
   if [ "$(uname -s)" = Darwin ]; then
     iostat -n0 -w 2 -c 2 2>/dev/null | awk -v n="$(_res_host_cores)" '
-      !/[a-z]/ { k++; u = substr($0, 1, 3) + substr($0, 4, 3) }
-      END { if (k == 2) printf "%.2f", u * n / 100 }'
+      !/[a-z]/ { k++; u = substr($0, 1, 3) + substr($0, 4, 3) } END { if (k == 2) printf "%.2f", u * n / 100 }'
     return
   fi
   { _res_cpu_used; sleep 2; _res_cpu_used; } | awk 'NR == 2 && $2 > t && $1 >= u { printf "%.2f", ($1 - u) / ($2 - t) } { u = $1; t = $2 }'
@@ -330,12 +328,12 @@ _res_cpu_used() {
   if _res_quota_bound >/dev/null; then
     u="$(_res_cgroup_usage "$(_res_cgroup_root)")" && awk -v u="$u" '{ printf "%s %.0f\n", u, $1 * 1e6 }' "$p/uptime"
   else
-    awk -v n="$(_res_host_cores)" '$1 == "cpu" { for (i = 2; i <= 9; i++) t += $i; printf "%.0f %.3f\n", t - $5 - $6, t / n; exit }' "$p/stat"
+    awk -v n="$(_res_host_cores)" '$1 == "cpu" { for (i = 2; i <= 9; i++) t += $i; printf "%.0f %.3f\n", t - $5 - $6, t / n }' "$p/stat"
   fi
 } 2>/dev/null
 
 _res_busy_cores() {
-  local r; r="$(_res_busy)" && printf '%s' "${r%% *}"
+  local r; r="$(_res_busy)" && echo "${r%% *}"
 }
 
 # _res_running -> the three largest programs. Most end between two looks of ps, so its sum is not the cores in use.

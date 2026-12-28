@@ -1521,7 +1521,8 @@ section "§ONE-READING — the cores in use are measured once for all who ask wi
 # fails-when: an asker measures for itself, or the quiet check adds up ps (OR.1); the queue decides by this figure under
 # a limit made for the load (OR.2); a system's counters are misread, or an idle machine reads full (OR.3); a claim whose
 # maker died or froze is waited on (OR.4); a pinned figure is measured, or has no span (OR.5); a figure kept while one asker
-# took the claim, or took it over, is measured again or written over (OR.6).
+# took the claim, or took it over, is measured again or written over (OR.6); of two who find one claim stale, the later
+# drops the claim the first has just taken (OR.7).
 fresh one; world_machine 10 8192 30 9; world_cost k 30
 or_ask() { ( . "$GATE_LIB" 2>/dev/null; unset BIONIC_PROBE_BUSY_CORES; PATH="$D/bin:$PATH"; export BIONIC_PRESSURE_RING="$D/m/ring" BIONIC_PROBE_PROC="$D"; "$@" ); }
 or_quiet() { gate_idle; printf '%s' "${GATE_BUSY%% where*}"; }
@@ -1551,18 +1552,28 @@ expect_eq "OR.3 an idle macOS whose columns touch, Linux by its ticks, and a pro
   "0.00|4.00|2.00" "$OR_I|$OR_L|$(BIONIC_PROBE_CGROUP="$D" or_ask _res_busy_cores)"
 or_left() {  # <pid> [old] -> the figure past a claim <pid> left, and what is left of the claim
   or_was; mkdir -p "$D/m/busy.lock"; echo "$1" > "$D/m/busy.lock/pid"; [ -z "${2:-}" ] || touch -t 202001010000 "$D/m/busy.lock"
-  or_ask _res_busy_cores; ls "$D/m" | tr '\n' ' '
+  echo "$(or_ask _res_busy_cores) $(ls "$D/m")"
 }
 expect_eq "OR.4 the claim of a dead maker is taken over, and one a live maker has held past a minute; the reading alone is left" \
-  "4.00busy |4.00busy " "$(or_left 99999999)|$(or_left $$ old)"
+  "4.00 busy|4.00 busy" "$(or_left 99999999)|$(or_left $$ old)"
 rm -r "$D/m"
 expect_eq "OR.5 a pinned figure spans the two seconds to now, and nothing is kept" "3 1001 1003|no" \
   "$(BIONIC_PRESSURE_RING="$D/m/ring" BIONIC_PROBE_BUSY_CORES=3 _res_busy)|$([ -e "$D/m" ] && echo kept || echo no)"
-or_late() { _slots_take_one() { echo "5 1003 1003" > "$1/busy"; _slots_claim "$2" "$3"; }; _res_busy_cores; }
+or_late() { eval "or_claim() $(declare -f _slots_claim | sed 1d)"; _slots_claim() { echo "5 1003 1003" > "$D/m/busy"; or_claim "$@"; }; _res_busy_cores; }
 or_lost() { _res_busy_measure() { echo 1 > "$D/m/busy.lock/pid"; echo "6 1003 1003" > "$D/m/busy"; echo 4; }; _res_busy_cores; }
 OR_K="$(or_ask or_late)"; rm -r "$D/m"
 expect_eq "OR.6 a figure kept between the look and the claim is read, and so is that of whoever took the claim over" \
   "5|6" "$OR_K|$(or_ask or_lost)"
+rm -r "$D/m" "$D/n" "$D/bin/sleep"; gq_bin uname "echo Darwin"
+gq_bin iostat "echo x >> '$D/n'; touch '$D/took'; sleep 1; printf ' cpu\n us sy id\n 90 10  0\n 30 10 60\n'"
+or_slow() {  # an asker that finds the claim stale, and acts on it once the other has taken it over
+  eval "or_old() $(declare -f _slots_old | sed 1d)"
+  _slots_old() { or_old "$1" || return 1; touch "$D/saw"; wait_for 20 [ -e "$D/took" ]; }; _res_busy_cores
+}
+mkdir -p "$D/m/busy.lock"; echo $$ > "$D/m/busy.lock/pid"; touch -t 202001010000 "$D/m/busy.lock"
+or_ask or_slow > "$D/a" & OR_A=$!; wait_for 20 [ -e "$D/saw" ]; or_ask _res_busy_cores > "$D/b"; wait "$OR_A"
+expect_eq "OR.7 two askers meet one stale claim: one takes it over and measures, and the other reads its figure (a|b|measured)" \
+  "4.00|4.00|1" "$(cat "$D/a")|$(cat "$D/b")|$(grep -c . "$D/n")"
 
 # gq -> 0 no request running or waiting, 1 one is, 2 the lock or the store could not be had
 gq() { ( . "$GATE_LIB" 2>/dev/null; l="$(gate_list)" || { printf 2; exit; }; case "$l" in *" waiting "*|*" admitted "*) printf 1 ;; *) printf 0 ;; esac ); }
