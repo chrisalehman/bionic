@@ -514,7 +514,7 @@ for dl_id in closeout-preflight-41-7-2 closeout-preflight-41-7-2x; do
   esac
 done
 # fails-when: the arm trusts a sc_deadline the environment exported instead of the table's file, so the deadline is the
-# function's 1 s, not the table's 11 s lowered to 2 (DL-4).
+# function's 1 s, not the table's lowered to 2 (DL-4).
 DL_EX="$(sc_deadline() { SC_S=1; }; export -f sc_deadline; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
   PATH="$HT_SLOW:$PATH" BIONIC_DEADLINE_S=2 ht_run /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-wall.json" "$R_DLW"
   printf '%s|%s|%s' "$HT_RC" "$(dl_late_out)" "$HT_ERR")"
@@ -578,6 +578,79 @@ dl3_late 1
 expect_contains "DL-3RD the late commit after it is the first again" "ran out of time" "$HT_ERR"
 expect_absent "DL-3RD …naming no doctor" "/bionic:doctor" "$HT_ERR"
 expect_absent "DL-3RD …and no bypass verb" "session-poker.sh bypass" "$HT_ERR"
+
+section "LIMIT — a wall has the seconds its registration gives it, less the margin"
+# fails-when: a hook's limit in ceilings.sh and its registration part, so its deadline falls past the host's limit or long
+# before it (LM-1), or the check of the two sees no difference (LM-2).
+ht_parted() {  # <ceilings file> <hooks.json> -> `<n> limits read`, then a line per hook whose two limits differ
+  ( . "$1"; n=0
+    for w in $SC_LIMIT; do
+      k="${w%=*}"; f=" $SC_HOOK_FILE "; f="${f#* "$k"=}"; f="${f%% *}"; n=$((n + 1))
+      r="$(jq -r --arg f "/hooks/$f.sh" '[.hooks[][].hooks[] | select(.command | split(" ")[0] | endswith($f)) | .timeout] | unique | map(tostring) | join(" ")' "$2")"
+      [ "$r" = "${w#*=}" ] || echo "$k: hooks/hooks.json, which the host obeys, gives $f.sh ${r:-no} s; make it so in SC_LIMIT of payload/scripts/lib/ceilings.sh, not ${w#*=}"
+    done; echo "$n limits read" )
+}
+LM_T="$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh"
+expect_eq "LM-1 every limit in ceilings.sh is the one hooks.json registers" "10 limits read" "$(ht_parted "$LM_T" "$BIONIC_HOOKS_DIR/hooks.json")"
+jq '(.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[0].timeout) = 14' "$BIONIC_HOOKS_DIR/hooks.json" > "$SANDBOX/parted.json"
+expect_match "LM-2 a registration changed alone is named, with the file to change" "wall: hooks/hooks.json*bash-walls.sh 14 s*ceilings.sh, not 60*" "$(ht_parted "$LM_T" "$SANDBOX/parted.json")"
+# fails-when: the wall's deadline is under the time a long run's reads take, so a commit is refused unjudged (LM-3), or none
+# falls inside the host's limit (LM-4). No clock is read: the body's first awk sets the hour to HT_NOW seconds, and the deadline's
+# sleeper, a `sleep` of whole seconds, wakes once the hour reaches its operand.
+HT_CLOCK="$SANDBOX/clock"; mkdir -p "$HT_CLOCK"
+cat > "$HT_CLOCK/sleep" <<CK
+#!/bin/bash
+case "\$1" in [6-9]|[1-9][0-9]*) ;; *) exec /bin/sleep "\$@" ;; esac
+while :; do
+  now=0; [ ! -s "$HT_CLOCK/now" ] || read -r now < "$HT_CLOCK/now"
+  [ "\$now" -lt "\$1" ] || { : > "$HT_CLOCK/fired"; exit 0; }
+  [ "\$now" = 0 ] || : > "$HT_CLOCK/asleep"
+  /bin/sleep 0.05
+done
+CK
+cat > "$HT_CLOCK/awk" <<CK
+#!/bin/bash
+if [ ! -e "$HT_CLOCK/now" ]; then
+  echo "\$HT_NOW" > "$HT_CLOCK/now"; n=0
+  until [ -e "$HT_CLOCK/asleep" ] || [ "\$n" -ge 200 ]; do /bin/sleep 0.05; n=\$((n + 1)); done
+fi
+exec $(command -v awk) "\$@"
+CK
+chmod +x "$HT_CLOCK/sleep" "$HT_CLOCK/awk"
+lm_at() {  # <seconds> -> the push to main judged with its body held that long: fired or asleep, exit, stdout's decision
+  rm -f "$HT_CLOCK/now" "$HT_CLOCK/asleep" "$HT_CLOCK/fired"
+  ( unset BIONIC_DEADLINE_S; PATH="$HT_CLOCK:$PATH" HT_NOW="$1" \
+    ht_run /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-push.json" "$R_DLL"
+    printf '%s|%s|%s' "$(cd "$HT_CLOCK" && ls -d asleep fired 2>/dev/null | xargs)" "$HT_RC" "$(dl_late_out)" )
+}
+expect_eq "LM-3 a wall whose body is held 12 s is judged, not late: the push is refused by its rule" "asleep|2|no deny on stdout" "$(lm_at 12)"
+expect_eq "LM-4 …and one held 57 s is refused as late, exit 0 with a deny" "fired|0|" "$(lm_at 57)"
+
+section "LATE-WORDS — a late refusal says what took the time, and guesses nothing about the machine"
+# fails-when: a late wall names no read, or blames the load (LW-1); the read it was in, or the longest it had finished, is the wrong
+# one or has the wrong seconds (LW-2), or a wall that named no read says something of one (LW-3); the guard's or the dispatch
+# wall's words blame the load (LW-4, LW-5).
+ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-wall.json" "$R_DLW" slow
+LW="$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)"
+expect_regex "LW-1 the deny names the read the wall was in when time ran out, with its seconds" "When time ran out it was in [a-z' ]+, for [0-9]+ s\\." "$LW"
+expect_contains "LW-1 …and says to run it again" "Fix: run the command again." "$LW"
+expect_absent "LW-1 …and blames no load" "overloaded" "$LW"
+lw_words() {  # <steps> -> the words of a wall late at its 57th second
+  /bin/bash -c '. "$1/context.sh"; _BIONIC_DEADLINE_STEPS="$2"; SECONDS=57; _bionic_deadline_words command command again; printf %s "$_BIONIC_DEADLINE_ERR"' _ \
+    "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1"
+}
+expect_contains "LW-2 the read it was in, then the longest finished, each with its seconds" \
+  "When time ran out it was in d, for 9 s. The longest read it had finished: b, 41 s." "$(lw_words $'0 a\n3 b\n44 c\n48 d\n')"
+expect_contains "LW-2 …and the first read alone, when none had finished" "it was in a, for 57 s."$'\n\n'"Fix: again." "$(lw_words $'0 a\n')"
+LW="$(lw_words "")"
+expect_contains "LW-3 a wall that names no read still says how it ended" "Nothing was done."$'\n\n'"Fix: again." "$LW"
+expect_absent "LW-3 …and nothing of a read" "When time ran out" "$LW"
+ht_late "$BIONIC_HOOKS_DIR/canonical-sdlc-governing-skill.sh" "$SANDBOX/in/dl-guard.json" "$R_DLG" slow
+expect_contains "LW-4 the guard, late, says to write it again" "Fix: write it again." "$HT_ERR"
+expect_absent "LW-4 …and blames no load" "overloaded" "$HT_ERR"
+LW="$(/bin/bash -c '. "$1/dispatch.sh"; dispatch_say deadline 22 ""; printf %s "$DISPATCH_DETAIL"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib")"
+expect_contains "LW-5 the dispatch wall, late, says to dispatch again" "Fix: dispatch again. If it recurs, run /bionic:doctor." "$LW"
+expect_absent "LW-5 …and blames no load" "overloaded" "$LW"
 
 section "JOBWARN — the shell's job-control warning never joins a hook's message"
 # fails-when: either start in context.sh's deadline wrapper turns job control on bare, so the warning the shell prints
