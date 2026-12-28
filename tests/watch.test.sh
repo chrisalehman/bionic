@@ -328,13 +328,13 @@ expect_eq "HP3 …and once its ask is sent, the next pass owes no GATE: it rests
 rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
 
 section "§NO-WAITING: a turn that ends with the run waiting on the person prints nothing"
-# These rows judge what the turn end prints, not its deadline: the turn end runs from a copy of the payload whose table
-# (scripts/lib/ceilings.sh) gives it a limit no row here reaches. hook-timeout.test.sh §TURN-END drives the shipped one.
+# These rows judge what the turn end prints, not its deadline: the turn end runs from a copy of the payload whose
+# hooks.json gives it a limit no row here reaches. hook-timeout.test.sh §TURN-END drives the shipped one.
 WS_PLUG="$TMPROOT/ws-plug"
 mkdir -p "$WS_PLUG" && cp -RL "$BIONIC_SCRIPTS_DIR/payload/." "$WS_PLUG/" 2>/dev/null
-sed -i.bak '/^SC_LIMIT=/s/stop=[0-9]*/stop=900/' "$WS_PLUG/scripts/lib/ceilings.sh"
+sed -i.bak '/\/stop\.sh"/{n;s/[0-9][0-9]*/900/;}' "$WS_PLUG/hooks/hooks.json"
 WS_HOOK="$WS_PLUG/hooks/stop.sh"
-expect_eq "NW0 precondition: the turn end's copy holds it 897 s past its start (the copy's table proved)" "897" \
+expect_eq "NW0 precondition: the turn end's copy holds it 897 s past its start (the copy's registration proved)" "897" \
   "$(/bin/bash -c '. "$1" && sc_deadline stop && printf "%s" "$SC_S"' _ "$WS_PLUG/scripts/lib/ceilings.sh")"
 # The channel is declared, so every send of this section reaches the curl stub, never the network.
 wp_ntfy_stub; NW_PATH="$PATH"; PATH="$TMPROOT/nr-bin:$PATH"

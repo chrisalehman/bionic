@@ -63,8 +63,7 @@ registration's timeout and admits the call, so this wall refuses first.
 Roster:  ${2:-(not reached)}
 No row was written for this launch, and nothing was spawned.
 
-Fix: dispatch again. If it recurs the machine is overloaded: wait for the running suites to finish,
-     or run /bionic:doctor." ;;
+Fix: dispatch again. If it recurs, run /bionic:doctor." ;;
     attest-none)  # <the probe's command>
       _dispatch_words "this repo has no environment attestation" "run the preflight probe" \
 "No environment attestation was found for this repo, and the probe that writes one

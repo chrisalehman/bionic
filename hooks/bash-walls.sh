@@ -48,6 +48,7 @@ fi
 . "$BIONIC_LIB/acts.sh"
 
 bw_body() {
+bionic_deadline_step "loading the wall"
 bw_read
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/git-argv.sh"
@@ -68,6 +69,7 @@ bw_read
 
 [ -z "$BW_NOTHING" ] || { bionic_nothing_to_read bash-walls; exit $?; }
 
+bionic_deadline_step "finding the project and its run"
 # Adopts BIONIC_INPUT, since stdin is spent.
 bionic_context 2>/dev/null || exit 0
 
@@ -162,12 +164,14 @@ BIONIC_DEBTS_PLAN=""; BIONIC_DEBTS_ORIGIN=""; BIONIC_DEBTS_OPEN=""; BIONIC_READI
 case "$COMMAND" in
   *commit*)
     if ! eg_commit_outside_root && [ -z "$_EG_JUR_UNPLACED" ] && [ "$_EG_CWD_SRC" != moving ]; then
+      bionic_deadline_step "the reviews' results"
       BIONIC_DEBTS_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_DEBTS_PLAN=""
       BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
       # The readings' results, which the gate cannot read itself; only from their step.
       if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_readings_derived >/dev/null 2>&1 && eg_plan_reads_readings "$BIONIC_DEBTS_PLAN"; then
         BIONIC_READINGS="$(proof_readings_derived "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT" 2>/dev/null)" || BIONIC_READINGS=""
       fi
+      bionic_deadline_step "the debts and the commits not judged"
       if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_debt_record >/dev/null 2>&1 \
          && _bw_rec="$(proof_debt_record "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT")"; then
         BIONIC_DEBTS_OPEN="$(proof_debts_read "$_bw_rec" "$BIONIC_DEBTS_PLAN")"
@@ -200,13 +204,23 @@ wall_ruling_unread() {  # <event> -> 0 nothing · 2 block
   ruling_unread_refusal "$BIONIC_RULINGS_WRITER" "$BIONIC_RULINGS_UNREAD"
 }
 
+# The evidence gate, a step of its own beside the short walls.
+bw_evidence_gate() {
+  local rc
+  bionic_deadline_step "the evidence check of the plan and its log"
+  wall_evidence_gate "$1"; rc=$?
+  bionic_deadline_step "the walls after the evidence check"
+  return "$rc"
+}
+
+bionic_deadline_step "the walls before the evidence check"
 acts_past answered
 bionic_fold "$EVENT" \
   wall_ask \
   acts_whole \
   wall_protect_main \
   wall_protect_database \
-  wall_evidence_gate \
+  bw_evidence_gate \
   wall_farm_out_reminder \
   wall_background_suite_guard \
   wall_memory_store \
