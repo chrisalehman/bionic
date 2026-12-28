@@ -8,16 +8,6 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
-## 2.15.1 — 2026-12-28
-
-The commit wall has 60 seconds to judge a commit, up from 14. On a long run the wall's own reads took about 11 seconds,
-the whole of its old deadline, so every commit of the lead was refused as late and running the command again never
-helped ([#227](https://github.com/chrisalehman/bionic/issues/227)). The limit is raised in the hook's registration and
-in the tool's own table together, and a test now holds the two to the same number. No other hook's limit changes.
-
-Not in this release: the wall's two slow reads are not made cheaper, and a late refusal still says the machine is
-overloaded when it is not. Both are mended in 2.16.0.
-
 ## 2.15.0 — 2026-12-27
 
 This release asks you before what you could not undo, and stops talking to you when it has nothing to ask. A merge, a
