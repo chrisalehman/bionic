@@ -20,7 +20,7 @@ SPB="$SPD/shell"; SPEED_DIR="$SPB" bash "$SPT" build 100 1500 > "$SPD/build-shel
 bs_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | head -1; }  # <key> <line> -> its value
 # bs_has <text> <word> -> has | none
 bs_has() { case "$1" in *"$2"*) echo has ;; *) echo none ;; esac; }
-bs_time() { SPEED_DIR="$SPB" SPEED_LOAD_WAIT=0 bash "$SPT" time "$1" 1 2>/dev/null | sed -n '/^label=/p' | head -1; }
+bs_time() { SPEED_DIR="$SPB" BIONIC_PROBE_BUSY_CORES=0 bash "$SPT" time "$1" 1 2>/dev/null | sed -n '/^label=/p' | head -1; }
 bs_held() { awk '$1 == "bytes" && $2 == "reader_fold_load" { n += $3 } END { print n + 0 }' "$SPB/plain/out/count-$1.bytes" 2>/dev/null; }  # <command> -> the hold's facts bytes its count read
 for k in wall stop recorder ruling guard engage opening permission session-start; do
   bs_f="$(. "$SPT"; sp_hook "$k" | sed 's/ .*//')"; bs_l="$(bs_time "$k")"
@@ -108,12 +108,46 @@ expect_eq "S-SCRUB-1 the scrub printed nothing" "" "$(cat "$SPD/scrub.err")"
 section "DISPATCH — the dispatch wall, timed and counted on its own copy"
 # fails-when: the copy not put back between runs, or another shell (D1); the build's kept count printed (D2).
 . "$(dirname "$0")/lib/newest-bash.sh"
-sdo="$(SPEED_DIR="$SPB" SPEED_LOAD_WAIT=0 "$(ht_newest_bash)" -c '. "$1"; eval "s_$(declare -f sp_timeit)"
+sdo="$(SPEED_DIR="$SPB" BIONIC_PROBE_BUSY_CORES=0 "$(ht_newest_bash)" -c '. "$1"; eval "s_$(declare -f sp_timeit)"
   n() { cat "$1"/proj/.bionic/tmp/roster-* | grep -c intended; }
   sp_timeit() { b=$(n "$1"); s_sp_timeit "$@"; echo "launches=$b>$(n "$1")"; }; sp_time dispatch 2' _ "$SPT" 2>&1 \
-  | sed -n -e 's/^label=.* \(rc=[0-9]*\) .* shell=\/bin\/bash quiet=[a-z]* void=no$/\1/p' -e '/^launches=/p' | paste -sd' ' -)"
+  | sed -n -e 's/^label=.* \(rc=[0-9]*\) .* shell=\/bin\/bash own=[0-9.]* void=no$/\1/p' -e '/^launches=/p' | paste -sd' ' -)"
 expect_eq "D1: two valid runs, rc=0 under /bin/bash, one launch each" "rc=0 launches=0>1 rc=0 launches=0>1" "$sdo"
 sdc="$(SPEED_DIR="$SPB" bash "$SPT" count dispatch | sed -n 's/^starts=[1-9].* \(rc=[0-9]*\) .* \(loaded=.*\)/\1 \2/p')"
 expect_eq "D2: the count is a run's, loaded= its bytes, and it names its shell" "rc=0 loaded=$(awk '$1 == "bytes" { s += $3 } END { print s }' "$SPB/dispatch/out/count-dispatch.bytes") shell=/bin/bash" "$sdc"
+
+section "BUSY — a run the machine was busy in is void and taken again, and too few quiet ones are no measurement"
+# fails-when: the processor is read before the run alone, or a busy run is timed anyway (Y1); a void run's line or print is left
+# among the quiet ones' (Y1, Y2); the tries have no end, or too few quiet runs still give a median, or an exit that reads as red or
+# green, or name no program (Y3); a command that is not the tool's own is not read (Y4); the work a run leaves on its copy counts
+# against it, as `ready`'s detached check would (Y5).
+mkdir "$SPD/bin"; export BS_ON="$SPD/on"
+printf '#!/bin/sh\necho Darwin\n' > "$SPD/bin/uname"; printf '#!/bin/sh\necho " 210.0 /usr/bin/a busy one"\n' > "$SPD/bin/ps"
+# The planted machine is busy in one reading, the one that ends after the run has made the file $BS_ON.
+printf '#!/bin/sh\nsleep 0.3\nprintf " cpu\\n us sy id\\n  0  0100\\n"\nif rm "$BS_ON" 2>/dev/null || [ -e "$BS_ON.left" ]; then echo " 90 10  0"; else echo "  0  0100"; fi\n' > "$SPD/bin/iostat"
+chmod +x "$SPD"/bin/*
+by_tool() { ( unset BIONIC_PROBE_BUSY_CORES; SPEED_DIR="$SPB" BIONIC_PROBE_CORES=8 PATH="$SPD/bin:$PATH" bash "$SPT" "$@" 2> "$SPD/busy.err"; echo "rc=$?" ); }
+by_hook="$SPB/plain/proj/hooks/opening-line.sh"
+by_plant() {  # <the tries the machine is busy in>
+  awk -v l="n=\$((\$(cat '$SPD/tries' 2>/dev/null || echo 0) + 1)); echo \$n > '$SPD/tries'; echo try \$n >&2; case ' $1 ' in *' '\$n' '*) : > '$BS_ON' ;; esac" \
+    'NR == 1 { print; print l; next } 1' "$by_hook" > "$SPD/hook.new" && cat "$SPD/hook.new" > "$by_hook"
+}
+by_words='[5-8]\.[0-9] cores are in use where [0-9.]+ are left beside it; the most: a busy one 2\.1'
+by_plant "1 2"; Y1="$(by_tool time opening 2)"; git -C "$SPB/plain/proj" checkout -q -- hooks/opening-line.sh
+expect_eq "Y1 busy in the first two tries, two quiet runs come of four, each line a quiet one's, and the exit is 0 (labels|void of each|median|exit)" \
+  "opening-1 opening-2|no no|runs=2 void=2|rc=0" "$(printf '%s\n' "$Y1" | sed -n 's/^label=\([^ ]*\) .*/\1/p' | paste -sd' ' -)|$(printf '%s\n' "$Y1" | sed -n 's/^label=.* void=//p' | paste -sd' ' -)|$(
+  printf '%s\n' "$Y1" | sed -n 's/^median .*\(runs=.*\) walls=.*/\1/p')|$(printf '%s\n' "$Y1" | tail -n 1)"
+expect_eq "Y2 …the prints kept are the quiet runs', and each void one said why" "try 3 try 4|2" \
+  "$(grep -h '^try ' "$SPB"/plain/out/opening-[12].err | paste -sd' ' -)|$(grep -cE "void: $by_words\$" "$SPD/busy.err")"
+rm "$SPD/tries"; by_plant "1 2 3 4"; Y3="$(by_tool time opening 2)"; git -C "$SPB/plain/proj" checkout -q -- hooks/opening-line.sh
+expect_regex "Y3 busy in every try, the tool stops at the fourth, gives no line and no median, names the program and exits 75" \
+  "^not measured: opening: 0 quiet runs of the 2 asked, in 4 tries; $by_words rc=75\$" "$(printf '%s\n' "$Y3" | paste -sd' ' -)"
+by_cmd='n=$(cat "$1" 2>/dev/null); echo $((n + 1)) > "$1"; [ "$((n + 1))" -gt "$2" ] || : > "$BS_ON"; echo "try $((n + 1))"; exit 3'
+expect_regex "Y4 any command is read so: busy once, its second run's print and exit; busy twice, not measured" \
+  "^try 2 rc=3 not measured: sh: no quiet run in 2 tries; $by_words rc=75\$" \
+  "$({ by_tool watch sh -c "$by_cmd" _ "$SPD/w1" 1; by_tool watch sh -c "$by_cmd" _ "$SPD/w2" 9; } | paste -sd' ' -)"
+by_left='. "$1"; sp_watched "$2" bash -c '"'"': > "$2.left"; bash -c "sleep 1; rm \"\$1\"" "$1/proj/stand-in" "$2.left" > /dev/null 2>&1 & exit 4'"'"' _ "$2" "$BS_ON"; echo "$?:$GATE_BUSY:$([ -e "$BS_ON.left" ] && echo runs || echo ended)"'
+expect_eq "Y5 work a run leaves on its copy, busy until it ends, is waited for and not held against the run" "4::ended" \
+  "$(unset BIONIC_PROBE_BUSY_CORES; BIONIC_PROBE_CORES=8 PATH="$SPD/bin:$PATH" "$(ht_newest_bash)" -c "$by_left" _ "$SPT" "$SPB/plain")"
 
 finish

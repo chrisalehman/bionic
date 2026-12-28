@@ -2,7 +2,8 @@
 # payload/scripts/lib/follow.sh — the follower: one detached whole run at a time (<record dir>/follow.lock), at the newest
 # version of the working branch with no result and no whole run's proof. A run writes follow-<head>.log
 # in the whole run's grammar, a run line, one `follow` event and, on green, the regression proof at the version it ran,
-# never the branch's head at its end; one cut short (a signal, no admission, the follower ended) is no result.
+# never the branch's head at its end; one cut short (a signal, no admission, the follower ended) is no result, nor is a
+# timed run the machine was busy in, which writes an `unmeasured` event and stays due.
 
 case "${BASH_SOURCE[0]}" in */*) _FOLLOW_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _FOLLOW_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
@@ -372,7 +373,7 @@ _follow_drop() {
 
 # _follow_one <plan> <run log> <root> <head> [timed] -> the version run in a landing tree and its result written.
 _follow_one() {
-  local plan="$1" rec="$2" root="$3" h="$4" k="${5:-whole}" cmd docs rel log tmp note dirty rc at sha red="" res
+  local plan="$1" rec="$2" root="$3" h="$4" k="${5:-whole}" cmd docs rel log tmp note dirty rc at sha red="" res why
   _follow_command "$root" "$h" || return 1
   cmd="$FOLLOW_CMD"
   bionic_need roots.sh docs_root && bionic_need proof.sh proof_event && bionic_need gate.sh gate_ask_here || return 1
@@ -390,12 +391,19 @@ _follow_one() {
   [ -s "${log%.log}.sec" ] || rm -f "${log%.log}.sec"
   cd "$root" || return 1
   landing_tree_free "$_FOLLOW_LT"; _FOLLOW_LT=""
-  if [ -s "$note" ]; then rm -f "$tmp" "$note"; printf 'follow: the gate admitted no file at %s; no result\n' "$h"; return 0; fi
+  why="$(sed -n 's/^tests\/run\.sh: not measured: //p' "$note" 2>/dev/null | paste -sd';' -)"
+  if [ -n "$why" ]; then rel="${rel%/*}/unmeasured-$h.log"; log="$docs/$rel"
+  elif [ -s "$note" ]; then rm -f "$tmp" "$note"; printf 'follow: the gate admitted no file at %s; no result\n' "$h"; return 0; fi
   rm -f "$note"
   mkdir -p "${log%/*}" 2>/dev/null \
     && { printf 'head=%s dirty=%s\ncommand: %s\n' "$h" "$dirty" "$cmd"; awk '{ print }' "$tmp"; printf 'rc=%s\n' "$rc"; } > "$log" \
     || { rm -f "$tmp"; return 1; }
   rm -f "$tmp"
+  if [ -n "$why" ]; then
+    printf 'follow: the timed run at %s was not measured; no result: %s\n' "$h" "$why"
+    line_event "$plan" unmeasured "head=$h" "why=$why" "log=$rel"
+    return 1   # the next tick asks again
+  fi
   if [ "$k" = timed ]; then
     [ "$rc" -le 128 ] || { printf 'follow: the timed run at %s ended on a signal (rc %s); no result\n' "$h" "$rc"; return 0; }
     [ "$rc" = 0 ] || red="$(_follow_red "$log" "$root" "$h")"

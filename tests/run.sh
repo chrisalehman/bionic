@@ -122,7 +122,7 @@ else
 fi
 unset BIONIC_TEST_PROGRESS
 
-# The not-admitted note: a run the gate did not admit ran nothing and exits 0; a caller that must tell it from green (the shim, the poker's regression verb) names a file in BIONIC_NOT_ADMITTED and the runner appends one line. Read once and unset, as the progress knob is.
+# The not-admitted note: a run the gate did not admit ran nothing and exits 0; a caller that must tell it from green (the shim, the poker's regression verb) names a file in BIONIC_NOT_ADMITTED and the runner appends one line, and one more for each file not measured. Read once and unset, as the progress knob is.
 _NOT_ADMITTED_NOTE="${BIONIC_NOT_ADMITTED:-}"
 unset BIONIC_NOT_ADMITTED
 _not_admitted() {
@@ -175,7 +175,8 @@ while [ $# -gt 0 ]; do
       echo "  BIONIC_TEST_PROGRESS  a file to append to, one <UTC>TAB<label>TAB<rc>"
       echo "                        line per suite as it lands"
       echo "  BIONIC_NOT_ADMITTED   a file to append one line to when the gate admitted"
-      echo "                        nothing (the run exits 0 then, having run nothing)"
+      echo "                        nothing (the run exits 0 then, having run nothing), or no"
+      echo "                        file it ran has a result, a timed one not being measured"
       exit 0
       ;;
     *)
@@ -429,7 +430,7 @@ _wall_suite() {
   printf '%s' "$suite"
 }
 
-pass=0; fail=0; failed=""; unjudged=0
+pass=0; fail=0; failed=""; unjudged=0; unmeasured=""
 
 _timing() {
   [ "${3:-}" = "0" ] && printf '%s\t%s\n' "$1" "$2" >>"$TMP/measured"
@@ -475,6 +476,9 @@ _verdict() {
     failed="${failed}\n    - ${label} (exited 0, but: ${lost})"
   elif _suite_load && bionic_fork_refused "$out"; then unjudged=$((unjudged+1))
     echo "✗ REFUSED (the machine refused it a process; nothing was judged, run it again)"; failed="${failed}\n    - ${label} (refused a process by the machine, never judged)"
+  elif [ "$rc" = 75 ] && sig="$(sed -n 's/^not measured: //p' "$out" | tail -n 1)" && [ -n "$sig" ]; then unjudged=$((unjudged+1))
+    # A timed file the machine was too busy for (tests/time-target.prelude.sh tt_quiet): neither green nor red.
+    echo "✗ NOT MEASURED ($sig)"; failed="${failed}\n    - ${label} (not measured, the machine was busy)"; unmeasured="${unmeasured}tests/run.sh: not measured: ${label}: ${sig}"$'\n'
   elif [ -z "$rc" ]; then
     echo "✗ KILLED (no exit status recorded)"
     failed="${failed}\n    - ${label} (killed, no exit status)"
@@ -611,7 +615,7 @@ echo "$ENV_STAMP"
 if [ "$fail" -ne 0 ]; then
   echo -e "Failed:${failed}"
   # Every failure a refusal that judged nothing: an ordinary answer (exit 0), and a caller tells "not run" from green by its note, never by the exit. A suite that failed is still exit 1.
-  if [ "$unjudged" -eq "$fail" ]; then _not_admitted "$(printf '%b' "$failed" | awk 'NF { printf "%s%s", (n++ ? " " : ""), $2 }')"; exit 0; fi
+  if [ "$unjudged" -eq "$fail" ]; then _not_admitted "$(printf '%b' "$failed" | awk 'NF { printf "%s%s", (n++ ? " " : ""), $2 }')"; [ -z "$_NOT_ADMITTED_NOTE" ] || printf '%s' "$unmeasured" >>"$_NOT_ADMITTED_NOTE"; exit 0; fi
   exit 1
 fi
 echo "All gating suites green ✓"

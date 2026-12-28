@@ -629,6 +629,7 @@ cd "\$(dirname "\$0")/.." || exit 1
 git rev-parse HEAD >> "\$FW_SIG/$3.runs"
 printf '%s %s\n' "\$(git rev-parse HEAD)" "\$*" >> "\$FW_SIG/$3.args"
 case " \$* " in *" --timed "*) [ ! -e "\$FW_SIG/timed-red" ] || { printf 'Gating suites: t.test.sh\n  t.test.sh  ✗ FAIL\nGating: 0 passed, 1 failed\nFailed:\n    - t.test.sh\n'; exit 1; } ;; esac
+case " \$* " in *" --timed "*) [ ! -e real/tests/run.sh ] || exec bash real/tests/run.sh --timed ;; esac
 [ -z "\${BIONIC_TEST_TIMING:-}" ] || printf 'a.test.sh\t1\n' >> "\$BIONIC_TEST_TIMING"
 i=0; while [ -e "\$FW_SIG/hold" ] && [ "\$i" -lt 600 ]; do i=\$((i + 1)); sleep 0.1; done
 if [ -e "\$FW_SIG/red" ]; then printf 'Gating suites: r.test.sh\n  r.test.sh  ✗ FAIL\nGating: 0 passed, 1 failed\nFailed:\n    - r.test.sh\n'; exit 1; fi
@@ -1215,6 +1216,47 @@ expect_regex "(TQ2) AC-5.1 no agent open, the machine over what the share leaves
 expect_eq "(TQ3) AC-5.1 both clear, it starts (rc 0)" "-|0" "$(fw_targs "$RTQ" "$HTQ")|$(fw_go "$RTQ" | cut -d'|' -f1)"
 expect_true "(TQ3a) …and its result is written" wait_for 30 fw_tdone "$RTQ" "$HTQ"; wait_for 10 fw_idle "$RTQ"
 expect_eq "(TQ4) …once, and starts are free again" "-|--timed|1||0" "$(fw_targs "$RTQ" "$HTQ")|$(fw_hold "$RTQ")"
+
+section "§UNQUIET: a timed run the machine was busy in gives no result, red or green: one unmeasured event says why, and it is still due (AC-8.1)"
+# fails-when: the processor is read only before the run, so load that comes after its start gives a proof (UQ1); the follower takes the
+# file's end for green, for red, or for a run the queue refused, and writes no event (UQ1); it starts again at once, on the same busy
+# machine (UQ2); the event settles the version, so it is never timed (UQ2, UQ3).
+# The version holds this tree's own runner, timed files' prelude and speed tool under real/, over a planted machine: one reading
+# is full, the first to end after the timed command has made the file $FW_SIG/on, which it does while $FW_SIG/busy stands.
+uq_world() {
+  local r t="real/tests" f
+  r="$(fw_world)" && fw_mark "$r" >/dev/null && mkdir -p "$r/$t/lib" "$r/real/tools" "$r/real/payload/scripts" "$r/real/hooks" "$r/real/skills" || return 1
+  cp "$REPO/tests/run.sh" "$REPO/tests/time-target.prelude.sh" "$r/$t/" && cp "$REPO/tools/speed.sh" "$r/real/tools/" && cp -R "$REPO/payload/scripts/lib" "$r/real/payload/scripts/lib" || return 1
+  for f in resolve-roots assert run-log fixture-run plan-fixture identity; do cp "$REPO/tests/lib/$f.sh" "$r/$t/lib/" || return 1; done
+  { printf '#!/bin/bash\n%s\n' "# $(printf timed)"; cat <<'UQ'
+set -uo pipefail
+. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"; . "$(dirname "$0")/time-target.prelude.sh"
+export PATH="$FW_SIG/bin:$PATH"; unset BIONIC_PROBE_BUSY_CORES; section "ONE"
+UQ="$(bash "$SPT" watch sh -c '[ ! -e "$FW_SIG/busy" ] || : > "$FW_SIG/on"; echo timed' 2>/dev/null)"; tt_quiet "$UQ"
+expect_eq "the command was timed" timed "$UQ"
+finish
+UQ
+  } > "$r/$t/t.test.sh"
+  git -C "$r" add real && git -C "$r" commit -qm "fixture: a timed file that reads the machine" || return 1
+  mkdir -p "$FW_SIG/bin"; printf '#!/bin/sh\necho Darwin\n' > "$FW_SIG/bin/uname"; printf '#!/bin/sh\necho " 210.0 /usr/bin/a busy one"\n' > "$FW_SIG/bin/ps"
+  printf '#!/bin/sh\nsleep 0.3\nprintf " cpu\\n us sy id\\n  0  0100\\n"\nif rm "$FW_SIG/on" 2>/dev/null; then echo " 90 10  0"; else echo "  0  0100"; fi\n' > "$FW_SIG/bin/iostat"
+  chmod +x "$FW_SIG"/bin/*; printf '%s' "$r"
+}
+uq_go() { ( unset BIONIC_TEST_WORK; fw_go "$1" | cut -d'|' -f1 ); wait_for 60 fw_idle "$1"; }   # <root> -> the start's rc, its follower ended; as a run no runner started
+uq_event() { ll_ev "$1" unmeasured | log_untag | sed 's/|at=[^|]*$//'; }
+fw_sig uq-a; RUQ="$(uq_world)" || maker_stop uq_world "no world with a real timed file"; HUQ="$(ll_head "$RUQ")"
+fw_go "$RUQ" >/dev/null; wait_for 30 fw_has "$RUQ" follow 1; wait_for 10 fw_idle "$RUQ"; fw_drop "$RUQ"; : > "$FW_SIG/busy"
+expect_eq "(UQ0-pre) the version proven and the build quiet, a timed run is due on a machine that reads quiet" "0|due|0" "$(fw_hold "$RUQ")"
+UQ_RC="$(uq_go "$RUQ")"; UQ_LOG="record/wave-x/unmeasured-$HUQ.log"
+expect_regex "(UQ1) AC-8.1 load that comes after the run has started: one unmeasured event naming the version, the busy program and the log, and no timed proof, red or green" \
+  "^0\\|run/v1\\|ev=unmeasured\\|head=$HUQ\\|why=t\\.test\\.sh: [^|]*cores are in use where [^|]*the most: a busy one 2\\.1\\|log=$UQ_LOG\\|\$" \
+  "$UQ_RC|$(uq_event "$RUQ")|$(fw_timed "$RUQ" "$HUQ")"
+expect_regex "(UQ1a) …the log holds what the runner printed, and the follower's words say no result" "^head=$HUQ dirty=0 1 1\$" \
+  "$(head -n 1 "$RUQ/.bionic/docs/$UQ_LOG") $(grep -c 'NOT MEASURED' "$RUQ/.bionic/docs/$UQ_LOG") $(grep -c "^follow: the timed run at $HUQ was not measured; no result" "$RUQ/.bionic/docs/record/wave-x/line/follow.log")"
+expect_eq "(UQ2) …it ran once and is still due, holding new starts" "-|--timed|0|due|0" "$(fw_targs "$RUQ" "$HUQ")|$(fw_hold "$RUQ")"
+rm "$FW_SIG/busy"
+expect_eq "(UQ3) …and the next start, on a machine quiet throughout, gives the version its one timed proof, green" \
+  "0|run/v1|ev=proof|kind=timed|head=$HUQ|evidence=record/wave-x/timed-$HUQ.log|rc=0|1" "$(uq_go "$RUQ")|$(fw_timed "$RUQ" "$HUQ")|$(fw_n "$RUQ" unmeasured)"
 
 section "§FOLLOW-FILES: a whole run asks the queue once and holds the machine; a project's declared files run under it side by side up to the queue's width, with a result each; a failed file starts once (AC-33.2, AC-33.3, AC-33.5)"
 # fails-when: the files run one at a time on a queue with room (FF1); a file has no row of its own, or the run is not
