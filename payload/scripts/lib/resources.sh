@@ -272,8 +272,8 @@ _res_busy_now() {
   esac
 }
 
-# Both figures must leave room, so a burst just ended still counts.
-_res_busy_cores() {
+# _res_load_cores: what the queue decides by. Both figures must leave room, so a burst just ended still counts.
+_res_load_cores() {
   if [ -n "${BIONIC_PROBE_BUSY_CORES:-}" ]; then
     printf '%s' "${BIONIC_PROBE_BUSY_CORES}"
     return 0
@@ -281,17 +281,77 @@ _res_busy_cores() {
   _res_busy_now 60
 }
 
-# _res_running -> `<cores in use>\t<the three programs using the most, each with its cores>`. ps gives each process's share
-# over its last seconds on macOS, but over its life on Linux, where the load answers for the cores in use.
+# _res_busy -> `<cores in use> <from> <to>`, the seconds it was measured over; rc 1 and nothing when unknown. Kept in
+# `busy` beside the ring, so all who ask within two seconds of <to> read one figure. One asker measures under the claim
+# `busy.lock` and the others wait, at most ten seconds. A measuring takes two, so a claim over a minute old is a frozen
+# maker's, and a maker that lost its claim writes nothing.
+_res_busy() {
+  local d l me at='' end=$((SECONDS + 10)) c from to
+  if [ -n "${BIONIC_PROBE_BUSY_CORES:-}" ]; then
+    to="$(_res_now)"; echo "$BIONIC_PROBE_BUSY_CORES $((to - 2)) $to"
+    return
+  fi
+  bionic_need slots.sh _slots_take_one && bionic_need root.sh bionic_id && bionic_id || return 1
+  me="${BIONIC_ID%%.*}" d="$(dirname "$(_pressure_ring_path)")"; l="$d/busy.lock"
+  mkdir -p "$d" 2>/dev/null || return 1
+  while ! _res_busy_kept "$d"; do
+    [ "$SECONDS" -lt "$end" ] || return 1
+    [ "$SECONDS" != "$at" ] || { sleep 0.1; continue; }
+    at="$SECONDS"
+    ! _slots_old "$l" || _slots_drop "$d" "$l"
+    _slots_take_one "$d" "$l" "$me" || continue
+    # Read again under the claim: the last maker may have kept its figure since.
+    _res_busy_kept "$d" || { from="$(_res_now)"; c="$(_res_busy_measure)"; : "${c:=-}"; to="$(_res_now)"; }
+    [ "$(_slots_pid_of "$l")" = "$me" ] || continue
+    echo "$c $from $to" > "$l/new" && mv "$l/new" "$d/busy"
+    rm -rf "$l"
+  done
+  [ "$c" != - ] && echo "$c $from $to"
+}
+
+# _res_busy_kept <dir> -> rc 0 when `busy` there holds a figure still good: its caller's c (`-` unknown), from and to.
+_res_busy_kept() {
+  { read -r c from to < "$1/busy"; } 2>/dev/null && _res_is_uint "$to" || return 1
+  case $(($(_res_now) - to)) in 0|1|2) ;; *) return 1 ;; esac
+}
+
+# _res_busy_measure -> the cores in use over the next two seconds, nothing when unread. iostat's first line is the
+# average since the machine started. Its columns are three wide and touch at 100, so they are cut by place.
+_res_busy_measure() {
+  if [ "$(uname -s)" = Darwin ]; then
+    iostat -n0 -w 2 -c 2 2>/dev/null | awk -v n="$(_res_host_cores)" '
+      !/[a-z]/ { k++; u = substr($0, 1, 3) + substr($0, 4, 3) }
+      END { if (k == 2) printf "%.2f", u * n / 100 }'
+    return
+  fi
+  { _res_cpu_used; sleep 2; _res_cpu_used; } | awk 'NR == 2 && $2 > t && $1 >= u { printf "%.2f", ($1 - u) / ($2 - t) } { u = $1; t = $2 }'
+}
+
+# _res_cpu_used -> `<processor time used> <time passed>` so far, in one unit: the group's own under a quota, else the
+# host's, where time passed is all its ticks over its cores and waiting on a disk is idle.
+_res_cpu_used() {
+  local p="${BIONIC_PROBE_PROC:-/proc}" u
+  if _res_quota_bound >/dev/null; then
+    u="$(_res_cgroup_usage "$(_res_cgroup_root)")" && awk -v u="$u" '{ printf "%s %.0f\n", u, $1 * 1e6 }' "$p/uptime"
+  else
+    awk -v n="$(_res_host_cores)" '$1 == "cpu" { for (i = 2; i <= 9; i++) t += $i; printf "%.0f %.3f\n", t - $5 - $6, t / n; exit }' "$p/stat"
+  fi
+} 2>/dev/null
+
+# _res_busy_cores -> the cores in use of `_res_busy`; rc 1 and nothing when unknown.
+_res_busy_cores() {
+  local r; r="$(_res_busy)" && printf '%s' "${r%% *}"
+}
+
+# _res_running -> the three programs using the most, each with its cores: names alone, since most programs end between
+# two looks of ps and their sum misses them.
 _res_running() {
-  local t="${BIONIC_PROBE_BUSY_CORES:-}"
-  [ -n "$t" ] || [ "$(uname -s 2>/dev/null)" = Darwin ] || t="$(_res_busy_cores)"
-  ps -Ao pcpu=,comm= 2>/dev/null | LC_ALL=C awk -v t="$t" '
-    { c = $1; $1 = ""; sub(/.*\//, ""); sub(/^ +/, ""); gsub(/[^A-Za-z0-9 ._+-]/, "_"); all += c; use[$0] += c }
-    END { if (!NR) exit 1
+  ps -Ao pcpu=,comm= 2>/dev/null | LC_ALL=C awk '
+    { c = $1; $1 = ""; sub(/.*\//, ""); sub(/^ +/, ""); gsub(/[^A-Za-z0-9 ._+-]/, "_"); use[$0] += c }
+    END {
       for (i = 1; i <= 3; i++) { m = ""; for (n in use) if (use[n] >= 5 && (m == "" || use[n] > use[m])) m = n
         if (m == "") break; s = s (s == "" ? "" : ", ") sprintf("%s %.1f", m, use[m] / 100); delete use[m] }
-      printf "%s\t%s\n", (t == "" ? sprintf("%.2f", all / 100) : t), (s == "" ? "no program stands out" : s) }'
+      print (s == "" ? "no program stands out" : s) }'
 }
 
 _res_busy_cores_5m() {
