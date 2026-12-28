@@ -93,8 +93,8 @@ fix) and 219 (the prompt's own switch).
   command to write, and so is one with `--auto`. A yes covers that commit only.
 - **Type each push as a command of its own.** A push after most other commands in one line now asks, `npm test && git push`
   and `git fetch && git push` among them. A push that holds a variable, a brace or a pattern in its own words is refused:
-  write each word out. When the word `push` itself, or the program's name, is built from a variable, the command is not
-  read as a push at all.
+  write each word out. When the word `push` itself, or the program's name, is made by the shell as the command runs, or
+  handed in by another program, the command may not be read as a push at all.
 - **Run the close yourself.** The watcher no longer closes a run after the merge. It names the merge and the command,
   `close-out.sh run`, and the orchestrator runs it. The close pushes the version's tag only on your yes to the merge.
 - **Give each task that writes code its reuse line.** `reuse: searched '<pattern>' in <paths> · reused <site>`, or `none
@@ -123,10 +123,13 @@ fix) and 219 (the prompt's own switch).
 list holds. These are known, and issue 220 replaces the approach.
 - The settings file, and so the prompt's switch, can still be written unasked: by a substitution inside a commit message or a
   pull request's text; through a folder name held in a variable set after `&&`; by an archive or a copied tree that holds its
-  own `.bionic`; by `git checkout`, `git stash pop`, `git apply` and `patch`; and through a link whose name does not say
-  `.bionic` (issue 219).
-- A push, a merge of a pull request and the publishing of a package each run unasked when the name of the program, or of
-  its act, is built from a shell variable.
+  own `.bionic`; by `git checkout`, `git stash pop`, `git apply` and `patch`; through a link whose name does not say
+  `.bionic`; by a command that names the settings folder by a pattern; and through the program a search command opens its
+  matches in (issue 219). 2.14.0 did not guard the switch at all.
+- A push, a merge of a pull request and the publishing of a package can each run unasked when the word that names the
+  program or its act is made by the shell as the command runs, from a variable, a quoted escape or another command's
+  output, or is handed to the program by another program. 2.14.0 behaves the same. Issue 220 holds the design that removes
+  the cause.
 - A script run by its name is never read, whatever it does. A git hook that moves the branch during a commit is not seen.
 - A push passes unasked when an environment variable the tool does not list, set in front of git, moves the repository, or
   when both `git` and `push` are broken up by braces. The first was read in the code and not run. A setting that changes
@@ -181,8 +184,8 @@ prompt itself was seen live, at the desk and on the phone.
   run ends or you lift it. `standing rule` keeps a ruling in your words for the run, and `standing` lists both.
 - A command that records your word (an approval, a waiver, a ruling, the release) records it only when the session itself
   typed that command. A script that runs it records nothing.
-- A push runs unasked only when the tool can name each branch it sends to. A package command is read through `npx`, `bunx`,
-  `pipx`, `uvx`, `bundle exec`, `python -m` and their like.
+- A push the tool reads runs unasked only when it can name each branch the push sends to. A package command is read through
+  `npx`, `bunx`, `pipx`, `uvx`, `bundle exec`, `python -m` and their like.
 
 **The question is asked first.**
 - "What is the most architecturally elegant solution, from first principles?" is one text, used for a design, a decision, a
