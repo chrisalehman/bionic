@@ -55,13 +55,12 @@ was reworded after its score was read, and two cases kept back until the end wer
 was asked 57 times about finished changes: 38 passed, 18 drew an objection and 1 got no answer. An ask cost 43 cents on
 average and 98 at most, and took 15 to 91 seconds. Two changes were sent back because the code already had what they built.
 
-**How the build itself went**, beside 2.14.0's. The tool that ran this build was 2.14.0, so these figures judge that one.
-These were goals and not gates. The counts were taken when this entry was written, before the last whole run and the last
-reviews.
+**How the build itself went**, beside 2.14.0's. The tool that ran this build was 2.14.0, so these figures judge that
+one. These were goals and not gates. The counts were read again after the last whole run, before the last reviews.
 
 | Measure | 2.14.0 | 2.15.0 |
 |---|---|---|
-| Tasks planned, and in all | 42 and 77 | 60 and 92, one of them dropped; the goal was at most 1.3 times the plan and it is 1.5 |
+| Tasks planned, and in all | 42 and 77 | 60 and 93, one of them dropped; the goal was at most 1.3 times the plan and it is 1.6 |
 | Rounds the maintainer answered after the plan's approval, by the tool's own count | 38 | 62 |
 | The first full read of the code's structure | failed, 2 second copies of a rule | failed, 5 findings, 3 of them second copies; the goal was fewer than 2 |
 | The first full adversarial read | failed | failed, 11 findings |
@@ -69,8 +68,8 @@ reviews.
 | Checks at the end of a turn that ran out of time | 354 at its release, 383 at its close | 281 |
 | Work landed by the queue | 69 landings | 84 landings, none by hand |
 
-**Tasks added after the plan's approval.** 32: 7 for the reviews' findings, 1 for a break a merge let through, 10 for a
-change to the design the maintainer ruled, and 14 on the orchestrator's own call. Each of the last is an `own:` line of The
+**Tasks added after the plan's approval.** 33: 7 for the reviews' findings, 1 for a break a merge let through, 10 for a
+change to the design the maintainer ruled, and 15 on the orchestrator's own call. Each of the last is an `own:` line of The
 landing numbers, with its cause.
 
 **Issues.** This release answers 130, 180, 181, 184, 192, 199, 200, 203, 205, 206, 207, 208, 209, 211, 212, 213, 214, 215 and 217. It
