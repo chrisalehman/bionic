@@ -427,8 +427,7 @@ expect_eq "(own-entry) an entry readied at another row's commit is not landed by
 section "§GREW: each landing, by the queue, by hand or by git, records what its change added less what it removed, and the minutes its task was planned at (AC-21.1)"
 # fails-when: only line_publish counts, so a git landing has no grew= (GR3); a line rewritten in place counts whole on both
 # sides, or a cut reads as growth (GR2); a fast-forward is measured from its own first parent (GR3, GR4, GR5); a row
-# merged before another is charged with it (GR6); a commit made on the branch is charged to the row merged after it
-# (GR7); a count that cannot be made stops the landing (GR8); a landing that changes nothing is given a count (GR9).
+# is charged with one merged after it, or with a commit made on the branch (GR6); a count that cannot be made stops the landing (GR8); a landing that changes nothing is given a count (GR9).
 # The counts are written out by hand from the text each commit holds, white space left out.
 gr_commit() {  # <tree> <path> <text, printf's> [<path> <text>]... -> one commit of those files
   local t="$1"; shift
@@ -468,18 +467,18 @@ expect_eq "(GR4) a fast-forward that is the run's first landing: from where the 
 
 RG5="$(gr_world)"; ll_verb "$RG5" T1
 gr_commit "$RG5/.worktrees/T3" lib/c.sh 'echo\n'; git -C "$RG5/.worktrees/T3" merge -q --no-edit wave/x
+gr_commit "$RG5/.worktrees/T3" lib/d.sh 'echo\n'
 git -C "$RG5" merge -q --ff-only wt/T3; line_state "$(ll_plan "$RG5")" >/dev/null
-expect_eq "(GR5) a fast-forward onto a tree that had merged the branch: its own work, not the branch's" \
-  "git code:+4,comment:+0,tests:+0,tools:+0 10" "$(gr_said "$RG5" T3)"
+expect_eq "(GR5) a fast-forward onto a tree that had merged the branch and gone on: its own work, not the branch's" \
+  "git code:+8,comment:+0,tests:+0,tools:+0 10" "$(gr_said "$RG5" T3)"
 
 RG6="$(ll_world)"
 gr_commit "$RG6/.worktrees/T1" lib/a.sh 'echo\n'; gr_commit "$RG6/.worktrees/T2" lib/b.sh 'echo two\n'
 ll_ready "$RG6" T1 "$(ll_carrier)" >/dev/null
 git -C "$RG6" merge -q --no-ff -m "T1 by hand" wt/T1; gr_commit "$RG6" lib/own.sh 'echo of the branch\n'
 git -C "$RG6" merge -q --no-ff -m "T2 by hand" wt/T2; line_state "$(ll_plan "$RG6")" >/dev/null
-expect_eq "(GR6) two plain merges before one read: each its own change" \
+expect_eq "(GR6) two plain merges before one read, a commit made on the branch between them: each its own change" \
   "git code:+4,comment:+0,tests:+0,tools:+0 10|git code:+7,comment:+0,tests:+0,tools:+0 10" "$(gr_said "$RG6" T1)|$(gr_said "$RG6" T2)"
-expect_eq "(GR7) …the commit made on the branch between them in neither, and there" "echo of the branch" "$(git -C "$RG6" show wave/x:lib/own.sh)"
 
 gr_put() { ( . "$LINE" && line_published_event "$(ll_plan "$RG6")" "$@" ) >/dev/null; echo "$? $(ll_ev "$RG6" published | tail -1 | tr '|' '\n' | sed -nE '/^(part|kind|grew|planned)=/p' | paste -sd' ' -)"; }   # <key=value>... -> its exit and the fields the log's last line holds
 GR_H="$(ll_head "$RG6")"

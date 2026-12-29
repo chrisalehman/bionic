@@ -100,8 +100,7 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 }
 # One writer per event type more than one place appends. A run's writer takes the run's log: a run may end where no
 # plan is known.
-# A task's landing carries its planned minutes and, by the queue, by hand or by git, what its change added. A record's or
-# a close's changes no code, so it carries none; a count that cannot be made is left out, never the landing.
+# A record's or a close's landing changes no code, so it carries no count; a count that fails is left out.
 line_published_event() {  # <plan> <key=value>...
   local p="${1:-}" a row com kind range g="" m=""
   shift
@@ -114,8 +113,7 @@ line_published_event() {  # <plan> <key=value>...
   fi
   line_event "$p" published "$@" ${g:+"grew=$g"} ${m:+"planned=$m"}
 }
-# Measured over <range>, else from the base of the candidate that made the commit, else from its first parent.
-_line_grew() {  # <plan> <commit> [<base>..<tip>] -> size_grew's line; 1 none
+_line_grew() {  # <plan> <commit> [<base>..<tip>], else from its candidate's base, else its first parent -> size_grew's line
   local root rec c="${3#*..}" b="${3%%..*}"
   root="$(_line_root "$1")" && rec="$(line_record "$1")" && bionic_need size.sh size_grew || return 1
   c="${c:-$2}"
@@ -502,9 +500,8 @@ $(units_rows "$plan" 2>/dev/null)
 EOF
 }
 
-# The change git landed for a row: from the first parent of the oldest version on the head's line that holds the row's
-# commit. That parent is the row's own work where the merge was a fast-forward, so the change then starts at the newest
-# commit a landing names, else where the tree's work began.
+# The row's change starts at the first parent of the oldest version on the head's line that holds its commit. A
+# fast-forward makes that parent the row's own: then at the newest commit a landing names, else where its work began.
 _line_git_range() {  # <root> <tree> <row's commit> <head> <newest named, or empty> -> `<base>..<tip>`
   local t="$4" b
   while b="$(git -C "$1" rev-parse --verify -q "$t^1")" && git -C "$1" merge-base --is-ancestor "$3" "$b" 2>/dev/null; do t="$b"; done

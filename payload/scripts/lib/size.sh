@@ -1,14 +1,12 @@
 #!/bin/bash
-# payload/scripts/lib/size.sh — the one count of a project's size: characters that are not white space, as code,
-# comments, tests and tools, over files or over a change. What a comment is, lib/line.sh's lexer says. Sourced; bash 3.2.
+# payload/scripts/lib/size.sh — the one count of a project's size, white space left out. Sourced; bash 3.2.
 
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need line.sh line_event
 
-# size_sides <size-files> <test-files>, `<lead> TAB <path>` a line -> `<lead><side>` for each file counted: T a test, W
-# the workshop, C shell code, P python code, N code whose comment mark the lexer does not know. The patterns are the
-# settings' values, blank-split; no size-files names the files whose mark it knows.
+# <size-files> <test-files>, `<lead> TAB <path>` a line -> `<lead><side>` per file counted: T test, W workshop, C shell,
+# P python, N mark unknown
 size_sides() (
   set -f
   while IFS=$'\t' read -r l f; do
@@ -21,10 +19,8 @@ size_sides() (
   done
 )
 
-# size_count -> `<tests> <code> <executable> <comment> <tools>` over what `git cat-file --batch='%(objectsize) %(rest)'`
-# prints for lines `<object> [-]<side>`, a blob under a `-` taken away; status 1 when a blob is cut short or missing. A
-# shell line opening with a hash is comment whole, a first-line interpreter line excepted; else the lexer's comment is.
-# The lexer starts each blob afresh.
+# `git cat-file --batch='%(objectsize) %(rest)'` of `<object> [-]<side>` lines, `-` taking away -> `<tests> <code>
+# <executable> <comment> <tools>`; 1 a blob missing
 size_count() {
   LC_ALL=C awk '
     left <= 0 { if ($2 !~ /^-?[TWCPN]$/) { bad = 1; next } left = $1 + 1; g = sub(/^-/, "", $2) ? -1 : 1; side = $2; nl = 0
@@ -38,8 +34,8 @@ size_count() {
       printf "%d %d %d %d %d\n", cnt["T"], c, c - cm, cm, cnt["W"] }'
 }
 
-# size_grew <root> <base> <commit> -> `code:<±n>,comment:<±n>,tests:<±n>,tools:<±n>`, what the change added less what it
-# removed; 1 when git cannot read it, or when <commit> holds no file the settings count.
+# <root> <base> <commit> -> `code:<±n>,comment:<±n>,tests:<±n>,tools:<±n>`, added less removed; 1 unread, or <commit>
+# holds no file counted
 size_grew() (
   set -o pipefail
   bionic_need roots.sh size_files && sf="$(size_files "$1")" && tf="$(test_files "$1")" || exit 1
