@@ -1328,8 +1328,10 @@ expect_eq "XR-2s the Step 0 facts say the permission screen is on, and the proje
   "permission-screen: on · by default
 screen-commands: none listed · by default" "$(xr_screen)"
 cp "$REX/.bionic/config.yaml" "$REX/xr.keep" 2>/dev/null; printf 'permission-screen: off\nscreen-commands: x deploy\n' >> "$REX/.bionic/config.yaml"
-expect_eq "XR-2t …and as the config sets them when it does" "permission-screen: off · from config.yaml
+expect_eq "XR-2t …an off with no yes beside it as written but not confirmed, with the way to confirm it (AC-29.4)" "permission-screen: off · from config.yaml · written but not confirmed: the screen is on; to confirm it, have Claude write the settings file again and answer yes at the prompt
 screen-commands: x deploy · from config.yaml" "$(xr_screen)"
+seal_screen_yes "$REX"
+expect_eq "XR-2u …and one the person said yes to as confirmed" "permission-screen: off · from config.yaml · confirmed" "$(xr_screen | head -n 1)"
 rm "$REX/.bionic/config.yaml"; [ ! -f "$REX/xr.keep" ] || mv "$REX/xr.keep" "$REX/.bionic/config.yaml"
 RT_N="$(xr_born_n T6)"
 ex_add T6 lib/e6.sh 'review S2 on'

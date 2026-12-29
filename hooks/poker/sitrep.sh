@@ -769,16 +769,8 @@ sitrep_approved_at() {
   owed_approved_ready "${2:-}"
 }
 
-# sitrep_delivered_at <plan> -> the epoch of Step 9 when the reader calls the run closed; else nothing; 2 when unread
-sitrep_delivered_at() {
-  local f
-  _sitrep_reader || return 0
-  f="$(sitrep_facts "$1" step abandon)" || return 2
-  printf '%s\n' "$f" | awk -F'|' "$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_READER_AWK"'
-    ev() == "step" { n = line_kv("n"); if (n == "9") e = ep(line_kv("at")) }
-    ev() == "abandon" { gone = 1 }
-    END { if ((gone || n == "9") && e != "" && e >= 0) print e }'
-}
+# sitrep_delivered_at <plan> -> the epoch the run was delivered; else nothing; 2 when unread
+sitrep_delivered_at() { ! bionic_need past.sh past_end || past_end "$1" delivered; }
 
 # sitrep_launches <plan> <root> -> `<row><TAB><epoch><TAB><cadence seconds or empty>`, each row's first launch on the
 # rosters and that launch's cadence. sitrep_in_lineage is a function because bash 3.2 does not parse a multi-line
@@ -811,15 +803,16 @@ SITREP_LAUNCHES
 }
 
 # sitrep_work <plan> <rec> <root> <units_rows output> <now> <sitrep_launches output> <units_growth output> -> one line of
-# tab-separated whole minutes, sized (size cells) and own (launch to landing): 1-2 planned · 3-4 added · 5-6 dropped
-# · 7-8 landed · 9 live · 10-11 left · 12-14 task-time (landed with launch and landing: count, own, sized) · 15 landed
-# with no launch · 16-17 width, tasks at once: median by minute and peak, `-` with no launch · 18-20 build-time, 12-14
+# tab-separated whole minutes, sized (size cells) and own (lib/past.sh `past_tasks`): 1-2 planned · 3-4 added · 5-6 dropped
+# · 7-8 landed · 9 live · 10-11 left · 12-14 task-time (landed and timed: count, own, sized) · 15 landed and
+# not timed · 16-17 width, tasks at once: median by minute and peak, `-` with no launch · 18-20 build-time, 12-14
 # for build rows · 21 `units_growth_said`'s line
 sitrep_work() {
   local plan="$1" rec="$2" root="$3" rows="$4" now="$5" g="$7"
-  _sitrep_reader || return 0
+  _sitrep_reader && bionic_need past.sh past_tasks || return 0
   # Each part follows a \034 line naming it, so one awk reads them all.
   { printf '\034U\n%s\n\034G\n%s\n' "$rows" "$g"
+    printf '\034T\n'; past_tasks "$plan"
     printf '\034N\n%s\n\034L\n' "$6"
     sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print line_kv("row") "\t" line_kv("at") }'
   } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK$_PLAN_MINUTES_AWK"'
@@ -828,6 +821,7 @@ sitrep_work() {
     md == "U" { if (NF < 10) next; s = tolower($10); gsub(/[ \t]/, "", s); z = size_minutes($7)
       t = tolower($3); gsub(/[ \t]/, "", t); n++; id[n] = $1; sz[n] = z + 0; st[n] = s; kd[n] = t; next }
     md == "G" { if ($2 == "added") join[$1] = 1; next }
+    md == "T" { own[$1] = $3; next }
     md == "N" { if (NF) launch[$1] = $2; next }
     md == "L" { e = iso2epoch(norm($2)); if (e >= 0 && (!($1 in land) || e > land[$1])) land[$1] = e; next }
     END {
@@ -838,9 +832,9 @@ sitrep_work() {
         live += m
         if (st[i] == "landed") {
           ln++; lm += m
-          if ((r in launch) && (r in land) && land[r] >= launch[r]) {
-            tn++; to += (land[r] - launch[r]) / 60; ts += m
-            if (kd[i] == "build") { bn++; bo += (land[r] - launch[r]) / 60; bs += m }
+          if (r in own) {
+            tn++; to += own[r]; ts += m
+            if (kd[i] == "build") { bn++; bo += own[r]; bs += m }
           } else nolaunch++
           if ((r in launch) && (r in land) && land[r] >= launch[r]) { k++; ev[k] = launch[r] SUBSEP 1; k++; ev[k] = land[r] SUBSEP "-1" }
         } else {
@@ -1663,7 +1657,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   sitrep_m work.landed "$SG_W_LANDED" "the tasks landed" "count, sized minutes of the live work's sized minutes, % of them" "source: the rows with status landed"
   sitrep_m work.left "$SG_W_LEFT" "the tasks neither landed nor dropped" "count, sized minutes" "source: the remaining rows"
   sitrep_m work.width "$SG_W_WIDTH" "how many tasks ran at once, launch to landing or to now" "tasks, the median over the minutes any task ran and the peak" "source: the rosters' launches and the landing record's landed: lines"
-  sitrep_m work.task-time "$SG_W_TT" "the landed tasks' own time, launch to landing, against their size" "minutes against sized minutes" "source: the rosters' first launch of each row and the landing record's landed: lines"
+  sitrep_m work.task-time "$SG_W_TT" "the landed tasks' own time, each launch to its cancel or the first landing, against their size" "minutes against sized minutes" "source: the run's dispatch, cancel and published events, as past runs are timed"
   sitrep_m stops.since-approval "${SG_STOPS:-unverified} · target 1" "the rounds you answered since the approval" "count" "source: the run's register"
   sitrep_m pace.time-used "$SG_P_TIME" "the share of the forecast time the run used, the time since the approval less the minutes it waited on you" "% of clock.forecast" "source: clock.elapsed less the minutes in waste.waiting-on-you, over the forecast's hours"
   sitrep_m pace.work-landed "$SG_P_WORK" "the share of the live work landed, as in work.landed" "% of the live work's sized minutes" "source: work.landed"

@@ -106,7 +106,7 @@ bionic_context 2>/dev/null || exit 0
 if [ -z "$IS_START" ] && [ "$TOOL_NAME" = "Bash" ]; then
   _re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'; _a="$BIONIC_ROOT/.bionic/tmp/admit-$BIONIC_SID.state"
   [[ $BIONIC_INPUT =~ $_re ]] && _id="${BASH_REMATCH[1]}" && [ ! -L "$BIONIC_ROOT/.bionic" ] && [ ! -L "${_a%/*}" ] || exit 0
-  [ -z "$REC_ASKED" ] || acts_ran >/dev/null 2>&1
+  [ -z "$REC_ASKED" ] || { acts_ran; acts_screen_ran; } >/dev/null 2>&1
   if [ -n "$REC_ASKED" ] && OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_asked_open; then
     _by="$(_jq '.agent_id')"
     OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" acts_record_past "${_by:+agent $_by}" "$_id" ran >/dev/null 2>&1 || :

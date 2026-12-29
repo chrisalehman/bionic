@@ -430,7 +430,7 @@ ty_world ty-yes; TY_CMD="git push origin $TY_M:refs/tags/v1.2.3"; ty_close check
 expect_contains "TY-1b: check says the close would wait, and for which command" "tag: WOULD REFUSE — no yes" "$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -F "$TY_CMD")"
 ty_close; expect_eq "TY-1: the release approved and merged, with no yes: held, no tag on the host, the push printed" "2|n=8|/open/1" \
   "$(ty_read)/$(co_hold_state "$TY")/$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -c "^bionic: .*finishes: $TY_CMD\$")"
-cp "$TY/.bionic/config.yaml" "$TY.c"; echo 'permission-screen: off' >> "$TY/.bionic/config.yaml"; ty_yes "$TY_H"; ty_close
+cp "$TY/.bionic/config.yaml" "$TY.c"; echo 'permission-screen: off' >> "$TY/.bionic/config.yaml"; seal_screen_yes "$TY"; ty_yes "$TY_H"; ty_close
 expect_eq "TY-5: with the screen off no yes is kept: held the same" "2|n=8|/1" "$(ty_read)/$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -c "^bionic: .*finishes: $TY_CMD\$")"
 cp "$TY.c" "$TY/.bionic/config.yaml"
 ty_yes "$TY_H"; echo "$TY_M" > "$TY.bin/head"; ty_close

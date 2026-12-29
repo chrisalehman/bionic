@@ -2655,9 +2655,9 @@ _wall_expand() {
 _wall_unread() { fold_block exit2 "$1" "bionic cannot read all this command runs" "write each word of it out" "$2"; }
 
 # wall_ask: a command whose row in lib/acts.sh asks is the person's; a verb with no row is blocked. An agent's is
-# refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the project
-# sets `permission-screen: off`. A command not read whole is refused there: nobody asked could tell what they allow. So
-# is a merge that names no commit: a yes covers one. An act the permission its command names covers runs unasked.
+# refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the screen
+# is off (lib/seal.sh screen_state). A command not read whole is refused there: nobody asked could tell what they allow.
+# So is a merge that names no commit: a yes covers one. An act the permission its command names covers runs unasked.
 BIONIC_WALL_ASKS=""
 wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
@@ -2671,7 +2671,10 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
     return 2
   fi
   by="$(bionic_jq .agent_id)"
-  [ -n "$by" ] || ! bionic_need roots.sh config_value || [ "$(config_value "$BIONIC_ROOT" permission-screen on)" != off ] || return 0
+  if bionic_need seal.sh screen_state; then
+    ! screen_state "$BIONIC_ROOT" || [ -n "$by" ] || return 0
+    [ "$SCREEN_STATE" != on ] || seal_screen_drop "$BIONIC_ROOT"
+  fi
   if [ -n "$ACTS_UNREAD" ]; then
     _wall_unread ask "It did not run; it names $ACTS_UNREAD, in words a variable, an alias or a program makes. Write the act as a plain command; text that only names one goes in a file, passed by its path."
     return 2
