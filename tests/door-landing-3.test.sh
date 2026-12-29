@@ -22,8 +22,8 @@
 #            names closes it.
 #   §BEFORE  a row queued by `ready` past the release, in the landing line's model world: a check that refuses returns
 #            it check-failed with no verdict in the log, the check run once on the numbers commit; one that passes
-#            lands it on the commit the check judged, run once. With the carrier's judgment skipped, the suite
-#            runs first.
+#            lands it on the commit the check judged, run once. With the merge's ask skipped, the publish
+#            alone refuses it.
 #
 # pins: tests/lib/door.sh tests/lib/release-check.sh tests/lib/name-scan.sh tests/door-landing.prelude.sh
 
@@ -283,7 +283,7 @@ dl_early_world 1; DF="$DE"; DF_J="$DE_J"
 dl_early "$DF" DOOR_MUTANT=
 expect_contains "(b1) a release check that refuses returns the queued row check-failed" \
   "REFUSED reason=check-failed why=release-check rc=1" "$DE_OUT"
-expect_eq "(b1b) …and the working branch does not move" "$DF_J" "$(dl_head "$DF")"
+expect_eq "(b1b) …by the merge's own checks (exit 1), and the working branch does not move" "1 $DF_J" "$DE_RC $(dl_head "$DF")"
 expect_eq "(b2) the log holds T1's ready and candidate lines and no verdict: no suite ran before the refusal" "1 1 0" \
   "$(dl_early_n "$DF" ready) $(dl_early_n "$DF" candidate) $(dl_early_n "$DF" verdict)"
 DF_K="$(dl_handed "$DF")"
@@ -305,7 +305,7 @@ dl_early_world 1; DM="$DE"
 dl_early "$DM" DOOR_MUTANT_FN=_line_judge 'DOOR_MUTANT=s#_LINE_JUDGED="";#_LINE_JUDGED=""; [ "${FUNCNAME[3]}" != _line_check_carry ] || return 0;#'
 expect_contains "(bm1) MUTANT the check called from the publish alone: the row is still refused check-failed" \
   "REFUSED reason=check-failed why=release-check rc=1" "$DE_OUT"
-expect_eq "(bm1b) MUTANT …over a candidate it built, no test file run for it: one candidate, no verdict" "1|0" "$(dl_early_n "$DM" candidate)|$(dl_early_n "$DM" verdict)"
+expect_eq "(bm1b) MUTANT …by the publish (exit 2), over a candidate it built, no test file run for it: one candidate, no verdict" "2|1|0" "$DE_RC|$(dl_early_n "$DM" candidate)|$(dl_early_n "$DM" verdict)"
 
 dl_early_world 0; DN="$DE"
 dl_early "$DN" DOOR_MUTANT_FN=line_publish 'DOOR_MUTANT=s|tip="${_LINE_JUDGED##\*:}"|tip="$cand"|'
