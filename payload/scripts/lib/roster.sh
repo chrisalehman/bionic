@@ -627,49 +627,75 @@ ruling_clean() {  # <text> -> the text as a ruling carries it
 }
 
 # opinion_read <plan> <sum> -> HELD_*: the newest answer the run holds at <sum>, HELD_ID empty when none, and HELD_KEPT, why
-# an objection of it was kept over. It asks nothing, so an approval may read it. 2 unread.
+# an objection of it was kept over. It asks nothing, so an approval may read it. 2 unread. No answer takes no answer's
+# place, so asking again never lifts an objection.
 opinion_read() {
   local got
-  HELD_ID="" HELD_ANSWER="" HELD_SECS="" HELD_COST="" HELD_BUILT="" HELD_SEARCHED="" HELD_KEPT="" HELD_REASON='the run could not be read'
+  HELD_ID="" HELD_ANSWER="" HELD_SECS="" HELD_COST="" HELD_BUILT="" HELD_SEARCHED="" HELD_READ="" HELD_FOLLOWS="" HELD_KEPT="" HELD_REASON='the run could not be read'
   { bionic_need reader.sh reader_events && got="$(reader_events "$1")"; } || return 2
   got="$(printf '%s\n' "$got" | awk -F'|' -v s="$2" "$_LINE_FIELDS_AWK"'
     index($0, "run/v1|ev=opinion|") != 1 || line_kv("sum") != s { next }
     line_kv("answer") == "kept" { if (line_kv("over") == id) why = line_kv("reason"); next }
-    { id = line_kv("id"); why = ""; o = id
-      n = split("answer reason secs cost built searched", k, " "); for (i = 1; i <= n; i++) o = o "\037" line_kv(k[i]) }
+    line_kv("answer") == "none" && said { next }
+    { id = line_kv("id"); why = ""; o = id; said = line_kv("answer") != "none"
+      n = split("answer reason secs cost built searched read follows", k, " "); for (i = 1; i <= n; i++) o = o "\037" line_kv(k[i]) }
     END { print o "\037" why }')"
-  [ "$got" = "$RULING_US" ] || IFS="$RULING_US" read -r HELD_ID HELD_ANSWER HELD_REASON HELD_SECS HELD_COST HELD_BUILT HELD_SEARCHED HELD_KEPT <<< "$got"
+  [ "$got" = "$RULING_US" ] || IFS="$RULING_US" read -r HELD_ID HELD_ANSWER HELD_REASON HELD_SECS HELD_COST HELD_BUILT HELD_SEARCHED HELD_READ HELD_FOLLOWS HELD_KEPT <<< "$got"
+}
+# opinion_design_reads <plan> -> each read of the design that gave an answer, oldest first, joined by RULING_US:
+# <which read> <id> <pass|object> <reason> <why its objection was kept over>; 2 unread.
+opinion_design_reads() {
+  local got
+  { bionic_need reader.sh reader_events && got="$(reader_events "$1")"; } || return 2
+  printf '%s\n' "$got" | awk -F'|' "$_LINE_FIELDS_AWK"'
+    index($0, "run/v1|ev=opinion|") != 1 || line_kv("form") != "design" || (a = line_kv("answer")) == "none" { next }
+    a == "kept" { why[line_kv("over")] = line_kv("reason"); next }
+    { id[++n] = line_kv("id"); o[n] = a "\037" line_kv("reason") }
+    END { for (i = 1; i <= n; i++) print i "\037" id[i] "\037" o[i] "\037" why[id[i]] }'
 }
 
 # One text's second opinion: the answer the run holds at <sum>, else one asked for and logged. <sum> covers the text, the
 # question and the model, so a change to any of them is asked about anew; `none` is no answer, so it is never reused.
 # rc 1 objected · 2 not read or written · 3 <kept> with no objection held; HELD_REASON says why and the caller words it.
 opinion_held() {  # <plan> <sum> <kept> <ask> <its arguments>... -> HELD_*, as opinion_read gives them
-  local got model form=""
-  case "${5-}" in --design|--change) form="${5#--}" ;; esac
   opinion_read "$1" "$2" || return 2
   [ "$HELD_ANSWER" != none ] || HELD_ID="" HELD_ANSWER="" HELD_REASON=""
   if [ -n "$3" ]; then
     [ "$HELD_ANSWER" = object ] || { HELD_REASON='--kept needs an objection to these facts; none is recorded'; return 3; }
     # A call's reason stands in its ruling; a design has none, so it is kept here.
-    [ -z "$form" ] || [ "$3" = "$HELD_KEPT" ] || _ruling_ev "$1" opinion "sum=$2" answer=kept "over=$HELD_ID" "reason=$3" "form=$form" \
-      || { HELD_REASON='the run log could not be written'; return 2; }
+    case "${5-}" in --design*) [ "$3" = "$HELD_KEPT" ] || _opinion_log "$1" "sum=$2" answer=kept "over=$HELD_ID" "reason=$3" form=design || return 2 ;; esac
+    HELD_KEPT="$3"
     return 0
   fi
-  if [ -z "$HELD_ID" ]; then
-    HELD_REASON='no id could be made'
-    bionic_need root.sh bionic_id && bionic_id || return 2
-    HELD_ID="o$(date +%s)-${BIONIC_ID//./-}"
-    if bionic_need opinion.sh "$4"; then got="$("${@:4}")"; else got=$'none\tno opinion library\t0\t-'; fi
-    IFS="$RULING_US" read -r HELD_ANSWER HELD_REASON HELD_SECS model HELD_COST HELD_BUILT HELD_SEARCHED <<< "${got//$'\t'/$RULING_US}"
-    case "$HELD_ANSWER" in pass|object) ;; *) HELD_ANSWER=none; HELD_REASON="${HELD_REASON:-unreadable answer}" ;; esac
-    HELD_REASON="$(ruling_clean "$HELD_REASON")"; HELD_BUILT="$(ruling_clean "$HELD_BUILT")"; HELD_SEARCHED="$(ruling_clean "$HELD_SEARCHED")"
-    _ruling_ev "$1" opinion "id=$HELD_ID" "sum=$2" "answer=$HELD_ANSWER" "reason=$HELD_REASON" "model=${model:--}" \
-      "secs=${HELD_SECS:-0}" ${form:+"form=$form"} ${HELD_COST:+"cost=$HELD_COST"} ${HELD_BUILT:+"built=$HELD_BUILT"} ${HELD_SEARCHED:+"searched=$HELD_SEARCHED"} \
-      || { HELD_REASON='the run log could not be written'; return 2; }
-  fi
+  [ -n "$HELD_ID" ] || { opinion_new "$1" "$2" "${@:4}"; return; }
   [ "$HELD_ANSWER" != object ] || [ -n "$HELD_KEPT" ]
 }
+# opinion_new <plan> <sum> <ask> <its arguments>... -> HELD_*, asked for and logged whatever is held; 1 objected, 2 not written.
+# A design's answer names which read it is and, asked about a change, the read it follows: the newest that gave an answer.
+opinion_new() {
+  local got model form=""
+  HELD_KEPT="" HELD_READ="" HELD_FOLLOWS="" HELD_REASON='no id could be made'
+  bionic_need root.sh bionic_id && bionic_id || return 2
+  HELD_ID="o$(date +%s)-${BIONIC_ID//./-}"
+  case "${4-}" in
+    --change) form=change ;;
+    --design*) form=design
+      got="$(opinion_design_reads "$1")" || { HELD_REASON='the run could not be read'; return 2; }
+      IFS="$RULING_US" read -r HELD_READ HELD_FOLLOWS got <<< "${got##*$'\n'}"
+      HELD_READ=$((HELD_READ + 1)); [ "$4" = --design-change ] || HELD_FOLLOWS="" ;;
+  esac
+  if bionic_need opinion.sh "$3"; then got="$("${@:3}")"; else got=$'none\tno opinion library\t0\t-'; fi
+  IFS="$RULING_US" read -r HELD_ANSWER HELD_REASON HELD_SECS model HELD_COST HELD_BUILT HELD_SEARCHED <<< "${got//$'\t'/$RULING_US}"
+  case "$HELD_ANSWER" in pass|object) ;; *) HELD_ANSWER=none; HELD_REASON="${HELD_REASON:-unreadable answer}" ;; esac
+  HELD_REASON="$(ruling_clean "$HELD_REASON")"; HELD_BUILT="$(ruling_clean "$HELD_BUILT")"; HELD_SEARCHED="$(ruling_clean "$HELD_SEARCHED")"
+  _opinion_log "$1" "id=$HELD_ID" "sum=$2" "answer=$HELD_ANSWER" "reason=$HELD_REASON" "model=${model:--}" \
+    "secs=${HELD_SECS:-0}" ${form:+"form=$form"} ${HELD_READ:+"read=$HELD_READ"} ${HELD_FOLLOWS:+"follows=$HELD_FOLLOWS"} \
+    ${HELD_COST:+"cost=$HELD_COST"} ${HELD_BUILT:+"built=$HELD_BUILT"} ${HELD_SEARCHED:+"searched=$HELD_SEARCHED"} \
+    || return 2
+  [ "$HELD_ANSWER" != object ]
+}
+# The one writer of an opinion's line, an answer or why one was kept over; HELD_REASON says a write that failed.
+_opinion_log() { _ruling_ev "$1" opinion "${@:2}" || { HELD_REASON='the run log could not be written'; return 2; }; }  # <plan> <key=value>...
 
 # The one writer of a design call; rc 1 objected, 2 refused. adds= is the whole minutes it adds, required. A diagnosis
 # (by=diagnosis) also names its question and why the last attempt missed the cause, and the second opinion is asked the
