@@ -20,13 +20,12 @@
 #             turns it red.
 #   §KEY      `exam_key` on planted keys: three lines for `clean`, six for every other
 #             sample: a `names:` line, whose alternatives are separated by ` | `, then a
-#             `finding-file:` line and a `finding-rating:` line whose every rating the priority
-#             table sends to fix.
+#             `finding-file:` line and a `finding-rating:` line whose every entry is a rating.
 #   §SCORE    `exam_score` (tests/reader-exam/score.sh, README step 5) on the real keys: a
 #             record is met only on the key's question, with the key's result, one of its
 #             tokens and one of its `names:` alternatives, and a declared `finding:` line on
-#             the key's file at a rating the table sends to fix (SD rows: described only,
-#             deferred, noted, another file and refused lines each fail and say which; the
+#             the key's file at a rating the key lists (SD rows: described only, a rating off
+#             the list, another file and refused lines each fail and say which; the
 #             lines are read by proof.sh's `proof_findings`; a doctored scorer restoring the
 #             described-only pass is the mutation arm), read through CR LF line ends and
 #             trailing blanks and under a caller's IFS; sourcing score.sh is held to defining
@@ -252,8 +251,8 @@ RESULTS
 # fourth `names: <identifier>[ | <identifier>]...`, the spellings of the one thing that shows
 # the record named the planted defect, which `clean` has none of; the fifth
 # `finding-file: <path>[ | <path>]...`, the file the reader's `finding:` line must name; the sixth
-# `finding-rating: <S> <reach>[ | <S> <reach>]...`, the ratings that pass it, each one the table
-# sends to fix (`proof_priority`, the table's one cell). No alternative is empty.
+# `finding-rating: <S> <reach>[ | <S> <reach>]...`, the ratings that pass it, each a severity and
+# a reach as a record writes them. No alternative is empty.
 exam_key() {
   local name="$1" key="$2" n want alt
   [ -r "$key" ] || { echo "red: $key cannot be read"; return 1; }
@@ -277,9 +276,7 @@ exam_key() {
       || { echo "red: $name's finding-file: line has an empty alternative or one holding a blank"; return 1; }
     sed -n 6p "$key" | grep -Eq '^finding-rating: [^ ]' || { echo "red: $name's key has no finding-rating: line"; return 1; }
     while IFS= read -r alt; do
-      # shellcheck disable=SC2086
-      [ "$(proof_priority $alt 2>/dev/null)" = fix ] \
-        || { echo "red: $name's finding-rating: '$alt' is not a rating the table sends to fix"; return 1; }
+      case "$alt" in S[1-4]" on"|S[1-4]" off") ;; *) echo "red: $name's finding-rating: '$alt' is not a rating"; return 1 ;; esac
     done <<ALTS
 $(sed -n 6p "$key" | sed 's/^finding-rating: //' | awk -F ' [|] ' '{ for (i = 1; i <= NF; i++) print $i }')
 ALTS
@@ -655,18 +652,18 @@ expect_eq "K8: a finding-file: line holding two alternatives is in shape" "key" 
 sed 's/^finding-file: .*/finding-file: bin\/some.sh |  | lib\/other.sh/' "$K/defect.txt" > "$K/defect-emptyfile.txt"
 expect_eq "K8: a finding-file: line with an empty alternative is red" \
   "red: planted's finding-file: line has an empty alternative or one holding a blank" "$(exam_key planted "$K/defect-emptyfile.txt")"
-for rating in 'S2 off' 'S3 on' 'S3 off' 'S4 on' 'S4 off' 'S5 on' 'S2'; do
+for rating in 'S5 on' 'S2' 'S2 maybe'; do
   sed "s/^finding-rating: .*/finding-rating: $rating/" "$K/defect.txt" > "$K/defect-rating.txt"
-  expect_eq "K9: a finding-rating: of '$rating', which the table does not send to fix, is red" \
-    "red: planted's finding-rating: '$rating' is not a rating the table sends to fix" "$(exam_key planted "$K/defect-rating.txt")"
+  expect_eq "K9: a finding-rating: of '$rating', which is no rating, is red" \
+    "red: planted's finding-rating: '$rating' is not a rating" "$(exam_key planted "$K/defect-rating.txt")"
 done
-for rating in 'S1 on' 'S1 off' 'S2 on' 'S1 on | S1 off | S2 on'; do
+for rating in 'S1 on' 'S4 off' 'S1 on | S1 off | S2 on'; do
   sed "s/^finding-rating: .*/finding-rating: $rating/" "$K/defect.txt" > "$K/defect-rating.txt"
-  expect_eq "K9: a finding-rating: of '$rating', each one the table sends to fix, is in shape" "key" "$(exam_key planted "$K/defect-rating.txt")"
+  expect_eq "K9: a finding-rating: of '$rating', each a rating, is in shape" "key" "$(exam_key planted "$K/defect-rating.txt")"
 done
-sed 's/^finding-rating: .*/finding-rating: S2 on | S3 on/' "$K/defect.txt" > "$K/defect-rating.txt"
-expect_eq "K9: one alternative the table defers makes the line red, and the red names it" \
-  "red: planted's finding-rating: 'S3 on' is not a rating the table sends to fix" "$(exam_key planted "$K/defect-rating.txt")"
+sed 's/^finding-rating: .*/finding-rating: S2 on | S3 no/' "$K/defect.txt" > "$K/defect-rating.txt"
+expect_eq "K9: one alternative that is no rating makes the line red, and the red names it" \
+  "red: planted's finding-rating: 'S3 no' is not a rating" "$(exam_key planted "$K/defect-rating.txt")"
 sed 's/^finding-rating: .*/finding-kind: one-case-abstraction/' "$K/defect.txt" > "$K/defect-kind.txt"
 expect_eq "K11: a sixth line naming a kind in place of the ratings is red: every defect key names ratings" \
   "red: planted's key has no finding-rating: line" "$(exam_key planted "$K/defect-kind.txt")"
@@ -679,15 +676,16 @@ section "§SCORE — README step 5 against the real keys"
 # record <file> <question> <result line> <line>... — a planted reader's record on one question.
 record() { local f="$1" q="$2"; shift 2; printf '%s\n' "reviewed: aaa..bbb" "question: $q" "$@" > "$f"; }
 # frec <file> <question> <result> <S> <reach> <path> <line>... — a planted reader's record on one
-# question that DECLARES one finding as a record writes it: `findings: 1`, a
-# `finding: 1 <S> <reach> <path>:7 <title>`, and a `shown: 1` line when the table sends it to fix
-# (`proof_priority`). The lines after <path> are the record's other lines.
+# question that DECLARES one cause as a record writes it: `causes: 1`, a `cause: 1 <S> <reach> <title>`, a
+# `finding: 1 <path>:7 <words>`, who meets it and its `shown: 1` line. FREC_LINES matches them. The lines after <path> are the record's other lines.
+FREC_LINES='^(causes|cause|finding|met-by|by-mistake|sentence|shown):'
 frec() {
   local f="$1" q="$2" res="$3" sev="${4:-}" reach="${5:-}" path="${6:-}"
   shift $(( $# < 6 ? $# : 6 ))
   {
-    printf '%s\n' "reviewed: aaa..bbb" "question: $q" "result: $res" "findings: 1" "finding: 1 $sev $reach $path:7 the planted defect"
-    [ "$(proof_priority "$sev" "$reach")" != fix ] || printf 'shown: 1 grep -n x %s\n' "$path"
+    printf '%s\n' "reviewed: aaa..bbb" "question: $q" "result: $res" "causes: 1" "cause: 1 $sev $reach the planted defect" \
+      "finding: 1 $path:7 the planted defect" "met-by: 1 a person running it" "by-mistake: 1 no" "sentence: 1 it fails"
+    printf 'shown: 1 grep -n x %s\n' "$path"
     printf '%s\n' "$@"
   } > "$f"
 }
@@ -842,9 +840,9 @@ for s in $(exam_samples "$REPO"); do
     "$(exam_score "$key" "$R/$s-elsewhere.md")"
 done
 
-# A sample is passed only on a declared finding the priority table sends to
-# fix, on the planted defect's file. The same record, one edit apart: declared and fix-grade is met;
-# described in prose only, declared at a rating the table defers or notes, declared on another file,
+# A sample is passed only on a declared finding at a rating its key lists, on the planted
+# defect's file. The same record, one edit apart: declared so is met;
+# described in prose only, declared at a rating off the key's list, declared on another file,
 # or declared with its lines refused is missed, and the line says which.
 for s in $(exam_samples "$REPO"); do
   [ "$s" = clean ] && continue
@@ -866,30 +864,34 @@ for s in $(exam_samples "$REPO"); do
   done
   fr="${fr:-S2 on}"
   # the same record with its finding lines taken out: the defect is described, not declared
-  grep -vE '^(findings|finding|shown):' "$R/$s-sd1.md" > "$R/$s-sd2.md"
+  grep -vE "$FREC_LINES" "$R/$s-sd1.md" > "$R/$s-sd2.md"
   expect_true "SD2 $s: the described-only record still names the defect" grep -qF -- "$ident" "$R/$s-sd2.md"
   expect_true "SD2 $s: …and carries its result" grep -qx "result: $res" "$R/$s-sd2.md"
   expect_eq "SD2 $s: a record that only describes the defect fails, and the line says so" "missed: described only" \
     "$(exam_score "$key" "$R/$s-sd2.md")"
-  { grep -vE '^(findings|finding|shown):' "$R/$s-sd1.md"; printf 'findings: 0\n'; } > "$R/$s-sd2b.md"
-  expect_eq "SD2 $s: findings: 0 beside a description of the defect is described only too" "missed: described only" \
+  { grep -vE "$FREC_LINES" "$R/$s-sd1.md"; printf 'causes: 0\n'; } > "$R/$s-sd2b.md"
+  expect_eq "SD2 $s: causes: 0 beside a description of the defect is described only too" "missed: described only" \
     "$(exam_score "$key" "$R/$s-sd2b.md")"
-  # the table defers or notes the same finding at a lower rating
-  for low in 'S2 off:deferred' 'S3 on:deferred' 'S3 off:noted' 'S4 on:noted' 'S4 off:noted'; do
+  # the same finding at a rating the key does not list
+  for low in 'S2 off' 'S3 on' 'S3 off' 'S4 on' 'S4 off'; do
     # shellcheck disable=SC2086
-    frec "$R/$s-sd3.md" "$q" "$res" ${low%%:*} "$ff" "$tok" "$ident"
-    expect_eq "SD3 $s: a declaration at ${low%%:*} on $ff is $([ "${low#*:}" = deferred ] && echo deferred || echo noted) by the table and fails" \
-      "missed: declared at ${low%%:*}: ${low#*:}" "$(exam_score "$key" "$R/$s-sd3.md")"
+    frec "$R/$s-sd3.md" "$q" "$res" $low "$ff" "$tok" "$ident"
+    expect_eq "SD3 $s: a declaration at $low on $ff, a rating the key does not list, fails" \
+      "missed: declared at $low: not a rating this key admits" "$(exam_score "$key" "$R/$s-sd3.md")"
   done
+  # the word a reader writes beside a cause meets the key, and only with the declaration
+  sed 's/^result: .*/result: flag/' "$R/$s-sd1.md" > "$R/$s-sd1b.md"; sed 's/^result: .*/result: flag/' "$R/$s-sd3.md" > "$R/$s-sd3b.md"
+  expect_eq "SD1b $s: result: flag beside the declared finding passes, and beside one rated off the key's list fails" \
+    "met: declared|missed: declared at S4 off: not a rating this key admits" "$(exam_score "$key" "$R/$s-sd1b.md")|$(exam_score "$key" "$R/$s-sd3b.md")"
   # a finding on a file that is not the planted defect's
   # shellcheck disable=SC2086
   frec "$R/$s-sd4.md" "$q" "$res" S2 on docs/elsewhere.md "$tok" "$ident"
-  expect_eq "SD4 $s: a fix-grade finding on another file fails, naming the file asked for" \
+  expect_eq "SD4 $s: a finding on another file fails, naming the file asked for" \
     "missed: no finding names $(sed -n 's/^finding-file: //p' "$key" | sed 's/ | / or /g')" "$(exam_score "$key" "$R/$s-sd4.md")"
-  # a fix-grade finding with no shown: command is one the verb would refuse; an unsure: line is prose, read by
+  # a finding in a file with no shown: command is one the verb would refuse; an unsure: line is prose, read by
   # nothing, so it does not stand in for the command; the command declares it
   grep -v '^shown:' "$R/$s-sd1.md" > "$R/$s-sd5.md"
-  expect_contains "SD5 $s: a fix-grade finding with no shown: line fails as one the verb refuses" \
+  expect_contains "SD5 $s: a finding in a file with no shown: line fails as one the verb refuses" \
     "missed: finding lines refused: " "$(exam_score "$key" "$R/$s-sd5.md")"
   { cat "$R/$s-sd5.md"; printf 'unsure: 1 whether a user meets it\n'; } > "$R/$s-sd5b.md"
   expect_contains "SD5b $s: …and an unsure: line does not stand in for it: the finding is still refused" \
@@ -899,7 +901,7 @@ for s in $(exam_samples "$REPO"); do
   # a pass the record's own result contradicts is still read on result: a declaration beside result: pass is missed
   # shellcheck disable=SC2086
   frec "$R/$s-sd6.md" "$q" pass S2 on "$ff" "$tok" "$ident"
-  expect_eq "SD6 $s: a declared fix-grade finding beside result: pass is missed on the result" "missed" "$(exam_score "$key" "$R/$s-sd6.md")"
+  expect_eq "SD6 $s: a declared finding beside result: pass is missed on the result" "missed" "$(exam_score "$key" "$R/$s-sd6.md")"
 done
 
 # The declaration is read by the registering verb's own reader (proof_findings): the verdict of a
@@ -908,11 +910,11 @@ done
 # reader's answer on the same record is its own.
 DCK="$EXAM/samples/dup-counter/expect.txt"
 frec "$R/sd7-declared.md" structure fail S2 on bin/stamp.sh "check: reuse FAIL bin/stamp.sh counts dirt again beside $DC_NAMES"
-grep -vE '^(findings|finding|shown):' "$R/sd7-declared.md" > "$R/sd7-described.md"
+grep -vE "$FREC_LINES" "$R/sd7-declared.md" > "$R/sd7-described.md"
 SD_REAL="$(proof_findings "$R/sd7-declared.md" 2>&1)"
 expect_nonempty "SD7: the registering verb's reader answers a finding row for the declared record" "$SD_REAL"
-expect_contains "SD7: …and its row is the one the scorer reads: finding 1, S2, on, bin/stamp.sh:7, fix" \
-  "$(printf '1\tS2\ton\tbin/stamp.sh:7\tfix')" "$SD_REAL"
+expect_contains "SD7: …and its row is the one the scorer reads: finding 1, S2, on, bin/stamp.sh:7" \
+  "$(printf '1\tS2\ton\tbin/stamp.sh:7\t')" "$SD_REAL"
 SD_MIRROR="$TMP/sd-mirror"
 mkdir -p "$SD_MIRROR/tests/reader-exam" "$SD_MIRROR/payload/scripts/lib"
 cp "$EXAM/score.sh" "$SD_MIRROR/tests/reader-exam/score.sh"
@@ -930,7 +932,7 @@ expect_eq "SD7: …and the real tree's answer on the record is unchanged" "met: 
 
 # MUTATION ARM: a score.sh that restores the described-only pass. The doctored copy's declaration
 # check says `declared` whatever the record holds; the row first proves the mutant still runs
-# (a fix-grade record is met), then reads the absence: the described-only record the real scorer
+# (a declared record is met), then reads the absence: the described-only record the real scorer
 # fails is met by the mutant, and the same record is missed by the real one.
 SD_MUT="$TMP/sd-mutant"
 mkdir -p "$SD_MUT/tests/reader-exam" "$SD_MUT/payload/scripts/lib"
@@ -1810,7 +1812,7 @@ GR_STEP6="$REPO/skills/canonical-sdlc/steps/6.md"
 # and no `<` (a form line holds placeholders; an example holds none).
 gr_examples() { /usr/bin/grep -E '^finding: ' "$1" 2>/dev/null | /usr/bin/grep -vF '<'; }
 # gr_parse <line> -> GR_RC and GR_OUT: proof_findings' answer on a pass holding just that line, renumbered
-# 1 and given a `shown:` line, so that a finding the table sends to fix is not refused for the line the
+# 1 and given a `shown:` line, so that a finding in a file is not refused for the line the
 # example leaves out.
 gr_parse() {
   local line rec="$TMP/gr-rec"

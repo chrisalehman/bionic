@@ -373,13 +373,14 @@ expect_eq "(k0) precondition: the standing findings read two deferrals, and the 
   "$(kl_lib proof_findings_standing "$PK" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')|$(/usr/bin/grep -F 'critic.md#3|' "$(ll_log "$RK")" | sed -n 's/^.*|stated=\([^|]*\)|.*$/\1/p')"
 expect_eq "(k0b) …and the entry on the branch carries the hand's limit" "- a limit typed by hand" "$(kl_part "$RK" | /usr/bin/grep '^- ')"
 # `proof_finding_sentence` is the one reader of a finding's stated sentence and of where it is shown: carried at defer,
-# offered at fix while unmoved and short of S1, never otherwise. #9 is a finding no event names.
-# fails-when: a carried finding's sentence reads never shown, or escaped; a note, an S1 or a moved finding reads shown.
+# offered short of S1 while it waits on a call or the orchestrator called it to fix, never otherwise. #9 is a finding no
+# event names.
+# fails-when: a carried finding's sentence reads never shown, or escaped; a fixed one or an S1 reads shown, or one still open never shown.
 kl_where() { kl_lib proof_finding_sentence "$PK" "record/wave-x/critic.md#$1" "${@:2}" | tr '\t' '>'; }
 expect_eq "(k0c) a carried finding's sentence is shown carried, unescaped, by the rating given or read from the standing" \
   "carried>$KL_S1|carried>$KL_S2" "$(kl_where 1 S3 defer)|$(kl_where 3)"
-expect_eq "(k0d) …an unmoved open finding short of S1 is offered; an S1, a note and a deferred finding rated fix are never shown" \
-  "offered>|never>|never>|never>$KL_S1" "$(kl_where 9 S2 fix)|$(kl_where 9 S1 fix)|$(kl_where 9 S3 note)|$(kl_where 1 S2 fix)"
+expect_eq "(k0d) …an open finding short of S1, with no call or called to fix, is offered; an S1 and a fixed one are never shown" \
+  "offered>|offered>|never>|never>" "$(kl_where 9 S2 unweighed)|$(kl_where 9 S2 fix)|$(kl_where 9 S1 fix)|$(kl_where 9 S3 fixed)"
 KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 KL_T="$(kl_tip "$RK")"
 expect_eq "(k1) known-limits-part renders the part: exit 0, a commit by the checkout's own author on the old head" "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$KL_H" \

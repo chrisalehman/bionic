@@ -630,8 +630,8 @@ _owed_settled() {
 
 # owed_findings_settled <plan> [<root>] -> `<record>#<n> TAB <its fix row|-> TAB <event>` per event settling a finding's
 # question; 2 unread. `task-add <row>`: a fix task not dropped; `moved to <fix|defer|fixed>`, one to fix still wanting its
-# task; `waived <criteria>`: all it refutes; `review waived, <question>`: its record's question (`proof_waived`). A move
-# to fix outlives either waiver. A fix landed green settles nothing while the newest reading holds the finding.
+# task, and one its cause has changed under settling none; `waived <criteria>`: all it refutes; `review waived, <question>`:
+# its record's question (`proof_waived`). A call to fix newer than either waiver outlives it. A fix landed green settles nothing while the newest reading holds the finding.
 owed_findings_settled() {
   local k="" c
   bionic_need units.sh units_born_findings && bionic_need proof.sh proof_refutes || return 2
@@ -640,22 +640,23 @@ owed_findings_settled() {
   _proof_derive owed_findings_settled "$k" _owed_findings_settled_made "$@"
 }
 _owed_findings_settled_made() {
-  local born crit revs fixed="" stood=""
+  local born crit revs fixed="" stood="" held=""
   _proof_findings_load "$1" "${2:-}" && born="$(units_born_findings "$1")" && crit="$(proof_findings_waived "$1" "${2:-}")" \
     && revs="$(proof_waived "$1")" || return 2
   case "$born$_PROOF_FINDINGS" in *$'\tlanded\t'*|*"|mto=fixed"*) fixed="$(proof_fixed "$1" "${2:-}")" || return 2 ;; esac
-  [ -z "$revs$fixed" ] || stood="$(proof_findings_standing "$1" "${2:-}")" || return 2
+  case "$_PROOF_FINDINGS" in *"|mof="[!'|']*) held=1 ;; esac
+  [ -z "$revs$fixed$held" ] || stood="$(proof_findings_standing "$1" "${2:-}")" || return 2
   [ -n "$born$_PROOF_FINDINGS$crit$stood" ] || return 0
   printf '%s\n\034\n' "$stood" "$fixed" "$born" "$_PROOF_FINDINGS" "$revs" "$crit" | awk "$(proof_bind_awk)"'
     $0 == "\034" { if (++part == 5) for (i = 1; i <= n; i++) { r = id[i]; sub(/#[0-9]+$/, "", r)
-        if (of[r] != "" && to[id[i]] != "fix") print id[i] "\t-\treview waived, " of[r] }; next }
-    !part { if (NF) { id[++n] = $1; owes[$1] = $4 == "fix" }; next }
+        if (of[r] != "" && !(to[id[i]] == "fix" && mt[id[i]] >= wt[r])) print id[i] "\t-\treview waived, " of[r] }; next }
+    !part { if (NF) { id[++n] = $1; st[$1] = $4; owes[$1] = $4 ~ /^(fix|unweighed)$/ }; next }
     { split($0, b, "\t") }
     part == 1 { failed[b[1], b[2]] = owes[b[1]]; next }
     part == 2 { if (b[3] != "" && b[2] != "dropped" && !failed[b[3], b[1]]) print b[3] "\t" b[1] "\ttask-add " b[1]; next }
-    part == 3 { if ((m = proof_move_of($0)) == "") next
-      f = proof_bound($0); to[f] = m; r = proof_move_row($0); if (!failed[f, r]) print f "\t" (r == "" ? "-" : r) "\tmoved to " m; next }
-    part == 4 { of[b[2]] = b[1]; next }
+    part == 3 { if ((m = proof_move_of($0)) == "" || st[proof_bound($0)] == "unweighed") next
+      f = proof_bound($0); to[f] = m; mt[f] = proof_fkv($0, "mat"); r = proof_move_row($0); if (!failed[f, r]) print f "\t" (r == "" ? "-" : r) "\tmoved to " m; next }
+    part == 4 { of[b[2]] = b[1]; wt[b[2]] = b[3]; next }
     NF { print b[1] "\t-\twaived " b[2] }'
 }
 
@@ -670,7 +671,7 @@ owed_findings_said() {
     $0 == "\034" { said = 1; next }
     !said { if ($2 != "-") row[$1]; last[$1] = $3; next }
     { split($0, f, " ") }
-    !(f[1] in row) && last[f[1]] ~ /^(review )?waived/ { sub(/ fix "/, " waived \"") }
+    !(f[1] in row) && last[f[1]] ~ /^(review )?waived/ { sub(/ (fix|unweighed) "/, " waived \"") }
     1'
 }
 
@@ -754,8 +755,8 @@ owed_decisions_read() {
 }
 
 # owed_review_act <question|criterion> [<plan> <root>] -> `<what the failed review waits on> TAB <the orchestrator's
-# act>`, the act empty while tasks bring it; rc 1 when only the person can answer: the loop's passes spent, or no finding
-# to fix; rc 3 when no reading of it is registered or written. One written and not registered (`proof_unregistered`) is
+# act>`, the act empty while tasks bring it, a cause with no call and no fix weighed before any other act; rc 1 when only
+# the person can answer: the loop's passes spent, or no finding to fix; a passing record's causes are owed nothing; rc 3 when no reading of it is registered or written. One written and not registered (`proof_unregistered`) is
 # `registering of <question>`, first; the caller asks whether its reader still runs. A question whose newest reading
 # passed, or whose fixes are waived, waits on a read, or on the ruling of the decision that holds the read's row, a
 # criterion on the review whose finding refutes it. With the whole run off nothing will prove a landed fix its own suite
@@ -771,7 +772,7 @@ owed_review_act() {
   units_loop_stop "$plan" "$q"; [ $? = 1 ] || return 1
   IFS=$'\t' read -r k v w <<< "$(units_memoised "$plan" _owed_review_facts "$plan" "$q" "${3:-}" | awk -F'\t' -v ac="$1" -v q="$q" '
     $1 == q { un = $2 == "none" ? "" : $2 "\t" $3 "\t" $4; next }
-    $1 == "R" { R[$2] = 1; rec = $2; read = $3 != "fail" && ac !~ /^AC-/ }
+    $1 == "R" { if ($3 != "pass") R[$2] = 1; rec = $2; read = $3 !~ /^(fail|unweighed)$/ && ac !~ /^AC-/ }
     $1 == "S" { S[$2] = $3; if ($4 != "") by = $4 }
     $1 == "H" { H[$2] = $3 }
     $1 == "L" && $4 != "dropped" { held = H[$2] }
@@ -779,13 +780,14 @@ owed_review_act() {
     $1 != "F" { next }
     { r = $2; sub(/#[0-9]+$/, "", r); if (!(r in R)) next }
     $3 == "fixed" { read = 1 }
-    $3 != "fix" { next }
-    !($2 in B) { if ($2 in W) read = 1; else if (new == "") new = r; next }
+    $3 !~ /^(fix|unweighed)$/ { next }
+    !($2 in B) { if ($2 in W) read = 1; else if ($3 == "unweighed") weigh = weigh (weigh == "" ? "" : ", ") $2; else if (new == "") new = r; next }
     { n = split(B[$2], b, " "); for (i = 1; i <= n; i++) if (!seen[b[i]]++) {
         if (S[b[i]] == "landed") land = land (land == "" ? "" : ", ") b[i]; else open = open (open == "" ? "" : ", ") b[i] } }
-    END { if (un != "") print un; else if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read && held != "") print "held\t" held; else if (read) print "read\t" rec "\t" by
+    END { if (un != "") print un; else if (weigh != "") print "weigh\t" weigh; else if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read && held != "") print "held\t" held; else if (read) print "read\t" rec "\t" by
       else if (rec == "") print "unread" }')"
   case "$k" in
+    weigh) printf 'weighing of %s\tweigh each cause with no call, %s: session-poker.sh finding-move <record>#<n> fix|defer --why '"'<why>'"'\n' "$q" "$v" ;;
     new) if [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]; then
         printf 'diagnosis of %s\tdiagnose why its fixes do not converge: session-poker.sh diagnose %s\n' "$q" "$q"
       else printf 'fix tasks of %s\tregister its fix tasks: session-poker.sh task-add --findings %s\n' "$v" "$v"; fi ;;

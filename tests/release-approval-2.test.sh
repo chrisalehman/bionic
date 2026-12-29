@@ -239,7 +239,8 @@ fc_unpage "$FC_SEED"
 section "§COVERED: a failed review its fix landing answered stays failing, with the reason unconfirmed, and the judge, the page and the sitrep read one state"
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the x writer drops its error\nshown: 1 bash tests/a.test.sh\nsentence: 1 an error in the x writer goes unreported\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/adversarial-fail.md"
-FC_CV_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/adversarial-fail.md adversarial w-read fail piece)"
+FC_CV_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/adversarial-fail.md adversarial w-read fail piece)
+$(fr_call record/wave-x/adversarial-fail.md#1 fix orchestrator 2026-10-12T12:31:00Z)"
 cv_card_failing() { fc_under Reviews | gc '^ *✖️'; }
 cv_sitrep_failed() {  # [<poker>] -> the sitrep's failed review count over PFC
   fc_in "${1:-$POKER}" sitrep "$PFC" 2>/dev/null \
@@ -269,6 +270,10 @@ expect_contains "COVERED-1f …in those words (COVERED-1e found the line)" "pass
 FC_CV1_CARD="$(cv_card_failing)"; FC_CV1_SR="$(cv_sitrep_failed)"
 expect_eq "COVERED-2 the sitrep's failed count over the same fixture agrees with the page: one failing on each" "1|1" "$FC_CV1_CARD|$FC_CV1_SR"
 # fails-when: the reason is given when a finding that fails the reading is still open.
+fc_plan "$FC_GOOD
+$FC_CV_FAIL
+$(fr_call record/wave-x/adversarial-fail.md#2 fix orchestrator 2026-10-12T12:32:00Z)
+$FC_CV_BORN" "" cv_t4_row
 cp "$FC_REC/adversarial-fail.md" "$TMPROOT/cv-one.md"
 printf 'finding: 2 S2 on lib/x.sh:1 the x reader drops its error too\nshown: 2 bash tests/a.test.sh\n' >> "$FC_REC/adversarial-fail.md"
 sed -i '' 's/^findings: 1$/findings: 2/' "$FC_REC/adversarial-fail.md"
@@ -325,7 +330,8 @@ rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/adversarial-fail.md" "
 printf 'question: adversarial\nresult: flag\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S3 off lib/x.sh:1 a name could be plainer\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/adversarial-flag.md"
 fc_plan "$FC_GOOD
-$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/adversarial-flag.md adversarial w-read flag piece)"
+$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/adversarial-flag.md adversarial w-read flag piece)
+$(fr_call record/wave-x/adversarial-flag.md#1 defer orchestrator 2026-10-12T12:31:00Z "" "A name is hard to read.")"
 fc_page --preview; FC_CV_NEW="$(bash "$FC_READER" "$PFC" reviews | /usr/bin/grep 'question=adversarial' | tail -1)"
 expect_eq "COVERED-4 the reader's newest adversarial reading a flag, the page renders, says its result and draws no pass mark; evidence keeps ✅" \
   "0|result=flag|result flag|➖|✅" "$FC_RC|$(printf '%s' "$FC_CV_NEW" | /usr/bin/grep -o 'result=[a-z]*')|$(cv_adv | /usr/bin/grep -o 'result flag')|$(cv_mark adversarial)|$(cv_mark evidence)"
@@ -347,7 +353,8 @@ section "§WAIVE-CLOSED: the release approval asks the judge for a waiver's ask:
 # fails-when: the page's loop puts a waiver decision for every open waive ask whatever the judge reads, so a question whose newest reading passed at the head still asks to be waived and its ask stays open.
 printf 'question: structure\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the x writer sizes the page twice\nshown: 1 cat lib/x.sh\nsentence: 1 the page is sized twice\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/structure-fail.md"
-WC_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/structure-fail.md structure w-read fail piece)"
+WC_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/structure-fail.md structure w-read fail piece)
+$(fr_call record/wave-x/structure-fail.md#1 fix orchestrator 2026-10-12T12:31:00Z)"
 fc_record structure-pass structure piece
 WC_PASS="$(fc_line review "$FC_C" 2026-10-12T12:40:00Z record/wave-x/structure-pass.md structure w-read pass piece)"
 wc_ask() { fc_on_log owed_open waive:structure "waiver: structure" "proof-add: the structure review failed" >/dev/null; }
@@ -387,7 +394,8 @@ section "§FAILED: a question whose last reading failed is printed failed, its u
 bf_ask() { fc_on_log owed_open waive:adversarial "waiver: adversarial" "proof-add: the adversarial review failed" >/dev/null; }
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail.md"
 fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail-2.md"
-BF_FAIL="$(fr_proof "$FC_C" record/wave-x/bf-fail.md adversarial fail piece 2026-10-12T12:30:00Z)"
+BF_FAIL="$(fr_proof "$FC_C" record/wave-x/bf-fail.md adversarial fail piece 2026-10-12T12:30:00Z)
+$(for k in 1 2 3; do fr_call "record/wave-x/bf-fail.md#$k" fix orchestrator 2026-10-12T12:30:30Z; done)"
 fc_good
 expect_eq "BF-0 the control: every reading passed, so the print names no question failed" "0|" "$FC_RC|$(fc_facts failed)"
 expect_eq "BF-0b AC-4.3 …and every question read shows its count: adversarial, passed piece and whole, 2 readings; evidence, read once, 1" "yes|yes" \
@@ -455,6 +463,7 @@ fr_record "${FC_B:0:10}" "${FC_C:0:10}" structure fail piece 2 > "$FC_REC/ws.md"
 WS_EVS="$FC_GOOD
 $BF_FAIL
 $(fr_proof "$FC_C" record/wave-x/ws.md structure fail piece 2026-10-12T12:31:00Z)
+$(for k in 1 2; do fr_call "record/wave-x/ws.md#$k" fix orchestrator 2026-10-12T12:31:30Z; done)
 $(fr_born T6 record/wave-x/ws.md#2 2026-10-12T12:47:00Z)
 $(fc_deferred record/wave-x/adversarial.md#1)
 run/v1|ev=waiver|question=structure|head=$FC_C|by=Pat|said=w|at=2026-10-12T12:51:00Z"
@@ -481,6 +490,55 @@ expect_eq "WS-6 a spent loop's question lists the open finding, not the fixed on
   "yes|" "$(fc_has "$WS_L" 'bf-fail.md#3')|$(fc_has "$WS_L" 'bf-fail.md#1')"
 expect_eq "WS-7 AC-1.3 ...nor the waived one" "yes|" "$(fc_has "$WS_L" 'bf-fail.md#3')|$(fc_has "$WS_L" 'bf-fail.md#2')"
 rm -f "$FC_SEED" "$FC_REC/bf-fail.md" "$FC_REC/ws.md"; fc_reset
+
+section "§ALL-WEIGHED: once each cause of a review is fixed and read again, shipped or ruled by the person, no review reads failing and the release approval is offered, whatever the ratings and the word the reviewer wrote (AC-5.2)"
+# fails-when: the judge takes the word the reviewer wrote, so a review whose every cause ships reads failing, or one no
+# cause of which has a call reads covered; a cause with no call is said called to fix, or its question read again over it.
+AL_R=record/wave-x/all-weighed.md
+al_plan() {  # <the word the reviewer wrote> <calls and later events> -> PFC, the review of three causes rated S2 on newest
+  fr_causes "${FC_B:0:10}" "${FC_C:0:10}" adversarial flag piece "S2 on no lib/x.sh:1" "S2 on no lib/x.sh:2" "S2 on no lib/x.sh:3" \
+    | sed "s/^result: .*/result: $1/" > "$FC_REC/all-weighed.md"
+  fc_plan "$FC_GOOD
+$(fr_proof "$FC_C" "$AL_R" adversarial "$1" piece 2026-10-12T12:30:00Z)
+$2" "" cv_t4_row
+}
+al_call() { fr_call "$AL_R#$1" "$2" "$3" "2026-10-12T12:4$1:00Z" "" "Writer $1 can drop an error."; }  # <n> <fix|defer> <by> -> the call on cause <n>
+AL_SHIP="$(al_call 2 defer orchestrator)"; AL_RULED="$(al_call 3 defer Pat)"
+al_judged() { al_plan "$1" "$2"; cv_judge; }
+rm -f "$FC_SEED"
+expect_eq "AL-1 no cause has a call: the question is failing, and what it waits on is their weighing" "failing|unweighed" "$(al_judged flag "")"
+expect_eq "AL-2 one is called to fix and none has landed: it is failing on that fix, the others weighed or not" "failing|~failing|" \
+  "$(al_judged flag "$(al_call 1 fix orchestrator)")~$(al_judged flag "$(al_call 1 fix orchestrator)
+$AL_SHIP
+$AL_RULED")"
+AL_F="$(s57_commit "$RFC" lib/x.sh 'T4: the fix of the first cause')"; fr_landed T4 "$AL_F" 40 > "$FC_SEED"
+AL_FIX="$(al_call 1 fix orchestrator)
+$(fr_born T4 "$AL_R#1" 2026-10-12T12:45:00Z)"
+expect_eq "AL-3 that fix has landed and one cause has no call: the weighing holds the confirming read" "failing|unweighed" \
+  "$(al_judged flag "$AL_FIX
+$AL_SHIP")"
+expect_eq "AL-4 one fixed, one shipped, one ruled by the person: the question waits on its confirming read alone" "failing|unconfirmed" \
+  "$(al_judged flag "$AL_FIX
+$AL_SHIP
+$AL_RULED")"
+fc_record adversarial-2 adversarial piece
+al_plan flag "$AL_FIX
+$AL_SHIP
+$AL_RULED
+$(fc_floor "$AL_F")
+$(cv_past "$AL_F")
+$(fr_proof "$AL_F" record/wave-x/adversarial-2.md adversarial pass piece 2026-10-12T14:31:00Z)"
+fc_page
+expect_eq "AL-5 AC-5.2 the fix read again: no review reads failing, and the page draws and offers the release approval" "covered||0|yes|" \
+  "$(cv_judge)|$FC_RC|$(/usr/bin/grep -qF '|key=approve:release|' "$FC_REC/release-approval-${AL_F:0:8}.md" 2>/dev/null && echo yes)|$(fc_facts failed)"
+[ "$FC_RC" = 0 ] || printf '      the page said: %s\n' "$FC_ERR"
+rm -f "$FC_SEED"; fc_reset; fc_unpage
+al_plan fail "$(al_call 1 defer orchestrator)
+$AL_SHIP
+$AL_RULED"; fc_page
+expect_eq "AL-6 each cause ships and the log holds the word fail: the question is covered, and the approval is offered" "covered||0|yes" \
+  "$(cv_judge)|$FC_RC|$(fc_keys | /usr/bin/grep -x approve:release >/dev/null && echo yes)"
+fc_unpage "$FC_REC/all-weighed.md" "$FC_REC/adversarial-2.md"
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its page asks what the gate owes"
 # fails-when: the release is put with no number, or a new one when its page is drawn again; current 8 or the close admits the run with its page unanswered, or refuses after the typed reply; or the page's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
@@ -516,7 +574,9 @@ FC_TF="$(s57_commit "$RFC" lib/x.sh 'T5: a fix past the approval')"
 printf 'question: adversarial\nresult: fail\nscope: whole\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the value is lost\nsentence: 1 the value you saved is lost\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_TF:0:10}" > "$FC_REC/adversarial-fail.md"
 fc_plan "run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|head=$FC_R|said=release 1.0.0|at=2026-10-12T14:00:00Z
-$(for q in evidence adversarial structure; do fc_line review "$FC_TF" 2026-10-12T15:00:00Z "record/wave-x/$q$([ "$q" != adversarial ] || echo -fail).md" "$q" w-read "$([ "$q" = adversarial ] && echo fail || echo pass)" whole; done)" "" fc_task
+$(for q in evidence adversarial structure; do fc_line review "$FC_TF" 2026-10-12T15:00:00Z "record/wave-x/$q$([ "$q" != adversarial ] || echo -fail).md" "$q" w-read "$([ "$q" = adversarial ] && echo fail || echo pass)" whole; done)
+$(fc_spent adversarial | sed 's/12T11:/12T14:/')
+$(fr_call record/wave-x/adversarial-fail.md#1 fix orchestrator 2026-10-12T15:01:00Z "" "The value you saved is lost.")" "" fc_task
 fc_page; FC_TK="$FC_RC|$(gc '|key=approve:release|' "$FC_REC/release-approval-${FC_TF:0:8}.md" 2>/dev/null)"
 fc_c8
 expect_eq "TASK-7 a fix past the approved head, its review failing: current 8 refuses on the review alone (exit 0: would refuse), and the page drawn there puts the release again (exit 0)" \
@@ -577,12 +637,15 @@ fc_record ag-fail adversarial whole $'finding: 1 S2 on lib/x.sh:1 the value is l
 ag "$FC_GOOD
 $AG_W
 $AG_A
-$(fc_line review "$FC_C" 2026-10-12T15:00:00Z record/wave-x/ag-fail.md adversarial w-read fail whole)" ag_t4
+$(fc_spent adversarial)
+$(fc_line review "$FC_C" 2026-10-12T15:00:00Z record/wave-x/ag-fail.md adversarial w-read fail whole)
+$(fr_call record/wave-x/ag-fail.md#1 fix orchestrator 2026-10-12T15:01:00Z "" "The value you saved is lost.")" ag_t4
 expect_eq "AGREE-A4 a failing review beside a waived row: the same items; the advance refuses" \
   "waive:adversarial|waive:adversarial|1" "$AG"
 ra_adv() {  # [<poker>] -> RA: the ledger before|current 8's exit|the ledger after, over a run owing a row ruling and a failing review
   fc_plan "$FC_GOOD
 $AG_A
+$(fc_spent adversarial)
 $(fc_line review "$FC_C" 2026-10-12T15:00:00Z record/wave-x/ag-fail.md adversarial w-read fail whole)" "" ag_t4
   bash -c '. "$1/owed.sh"; OWED_ROOT="$2" OWED_SID="$3" owed_open approve:merge "approval: merge" planted' _ "$FC_LIB" "$RFC" "$SID" >/dev/null 2>&1
   RA="$(fc_owed | sort | paste -sd' ' -)"; local p="$POKER"; POKER="${1:-$POKER}"; poke "$RFC" current 8; POKER="$p"
