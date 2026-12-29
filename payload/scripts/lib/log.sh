@@ -22,7 +22,7 @@ bionic_need seal.sh _seal_canon
 bionic_need slots.sh _slots_lock
 
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
-LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop abandon cancel hand drop ruling trigger instruct answer room overrun check raise held opinion repeat correction asked follow break override unmeasured measured "
+LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask begin stop abandon cancel hand drop ruling trigger instruct answer room overrun check raise held opinion repeat correction asked follow break override unmeasured measured "
 
 LOG_USE=""   # the lead's typed call a record rests on (lib/acts.sh acts_word), never the environment's
 

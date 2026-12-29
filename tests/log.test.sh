@@ -88,7 +88,7 @@ refused "a hyphenated type no list holds" plant-type row=T1
 for t in settled batch drain carry debt width; do refused "$t, a retired type" "$t" row=T1; done
 refused "a type holding a space" "ready step" row=T1
 for t in ready candidate verdict published returned stalled standing admitted void run walk step \
-  approval proof finding waiver decision order bind handoff dispatch tree born unborn ask stop \
+  approval proof finding waiver decision order bind handoff dispatch tree born unborn ask begin stop \
   abandon cancel hand drop ruling trigger instruct answer room overrun check raise held opinion repeat correction asked follow break override unmeasured measured; do
   log_append "$t" k=v 2>/dev/null; rc=$?; n=$((${n:-0} + 1)); expect_eq "$t is accepted" 0 "$rc"
 done
@@ -96,6 +96,13 @@ done
 set -- $LOG_TYPES
 expect_true "types were driven" test "$n" -gt 0
 expect_eq "the list is closed at the types driven: the copy adds no type" "$#" "$n"
+# fails-when: the release check reads a declared type of two words joined by a hyphen as a line outside its grammar.
+TY_T="$(mktemp -d)"; TY_L=payload/scripts/lib/log.sh; mkdir -p "$TY_T/hooks" "$TY_T/${TY_L%/*}"
+sed '/^LOG_TYPES=.* "$/s/ "$/ plant-type "/' "$BIONIC_SCRIPTS_DIR/$TY_L" > "$TY_T/$TY_L"
+printf 'plant() {\n  log_append plant-type what=x\n}\n' > "$TY_T/hooks/probe.sh"
+expect_eq "the release check reads a hyphenated type the table declares, and its writer" "$(printf 'writer\tplant-type\thooks/probe.sh:2 plant')|unruled=0" \
+  "$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/one-reader-check.sh" "$TY_T" 2>&1 | /usr/bin/grep -E 'plant-type|^unruled=|LOG_TYPES' | paste -sd'|' -)"
+rm -rf "$TY_T"
 
 section "COPY"
 # fails-when: a line goes to the record's address while the run's log stands in the home, or an open run found with a

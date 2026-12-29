@@ -632,7 +632,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
 #   run.release · run.name · run.wave · run.now · run.step · run.project · run.started · run.last-landing · run.goal
 #   step: n=<0-9> name=<name> state=<done|running|pending> tasks=<k>
 #   task: id=<Tn> step=<n> state=<done|running|held|failed|pending> desc=<title> note=<few words or ->
-#   clock.* · work.* · stops.* · pace.* · close.* · tests.* · reviews · findings.open · turn-ends.unchecked · waste.*   (`sitrep_sheet`)
+#   clock.* · work.* · stops.* · pace.* · close.* · tests.* · reviews · findings.open · turn ends out of time · waste.*   (`sitrep_sheet`)
 #   run.so-far: … · own: id= title= cause= adds=<minutes> · goal: name= status= measure= [for=] · ask: key= holds= title= raised= blocks= waits=, then ask-closes: key= command= · review: …
 # A list line's fields keep their order, a value running to the next ` <name>=`. A measured line is `<key>: <value> —
 # <what it measures> · unit: <unit> · source: <source>`, the close's `basis:` in place of its source. `--line` prints
@@ -1377,9 +1377,10 @@ SITREP_SIT
     fi
     el=$(( (now - appr_at) / 60 )); [ "$el" -ge 0 ] || el=0
     SG_C_EL="$(sitrep_dur "$el")"
-    [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(( (el * 200 + span) / (span * 2) ))%"
+    [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(sitrep_share "$el" "$span")"
   fi
-  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; SG_UNCHECKED="$(sitrep_unchecked_turns "$plan" "$appr_at")"; }
+  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; }
+  SG_TURN_ENDS="$(sitrep_turn_ends "$plan" "$now")"
   launches="$(sitrep_launches "$plan" "$root")"
   [ "$mode" != sheet ] || ! bionic_need units.sh units_growth || growth="$(units_growth "$plan" "$rows" 2>/dev/null)"
   wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches" "$growth")"
@@ -1387,7 +1388,7 @@ SITREP_SIT
   SG_W_PLANNED="$pn $(english_noun "$pn" task tasks), $pm min"
   SG_W_ADDED="$an $(english_noun "$an" task tasks), $am min"
   SG_W_DROPPED="$dn $(english_noun "$dn" task tasks), $dm min"
-  SG_W_SHARE="-"; [ "${live:-0}" -le 0 ] || SG_W_SHARE="$(( (lm * 200 + live) / (live * 2) ))%"
+  SG_W_SHARE="-"; [ "${live:-0}" -le 0 ] || SG_W_SHARE="$(sitrep_share "$lm" "$live")"
   SG_W_LANDED="$ln $(english_noun "$ln" task tasks), $lm of $live min, $SG_W_SHARE"
   SG_W_LEFT="$fn $(english_noun "$fn" task tasks), $fm min"
   if [ "$wmed" = - ]; then SG_W_WIDTH="not measured: no launch of this plan on the rosters"
@@ -1550,7 +1551,7 @@ SITREP_RUNNING
   if [ "$SG_C_SHARE" != - ] && [ -n "$span" ] && [ "$span" -gt 0 ]; then
     wm="${SG_X_WAIT%% min*}"; case "$wm" in ''|*[!0-9]*) wm=0 ;; esac
     wm=$(( el - wm )); [ "$wm" -ge 0 ] || wm=0
-    SG_P_TIME="$(( (wm * 200 + span) / (span * 2) ))%"
+    SG_P_TIME="$(sitrep_share "$wm" "$span")"
   fi
   SG_X_FAILED="$(sitrep_red_count "$plan")"
   SG_PACE="$SG_P_WORK of the live work's sized minutes landed, in $SG_P_TIME of the forecast time"
@@ -1578,15 +1579,14 @@ SITREP_GOALS
   return 0
 }
 
-# sitrep_unchecked_turns <plan> <approval epoch> -> the reader's count of turn ends unchecked since it; `-` before it
-sitrep_unchecked_turns() {
-  local t l n=0
-  [ -n "$2" ] || { printf -- '-\n'; return 0; }
-  t="$(_proof_kept "$1" state)" || { printf 'unverified\n'; return 0; }
-  while IFS= read -r l; do
-    case "$l" in 'count|of=late.turn-end|'*'|after='*) n="${l##*|after=}"; n="${n%%|*}"; break ;; esac
-  done <<< "$t"
-  printf '%s\n' "$n"
+sitrep_share() { printf '%s%%' "$(( ($1 * 200 + $2) / ($2 * 2) ))"; }  # <part> <whole, not 0> -> the share, to the nearest percent
+
+# sitrep_turn_ends <plan> <now> -> `<k> of <n> (<share>%)`, the turn ends out of time; nothing while the log holds none
+sitrep_turn_ends() {
+  local r late all
+  r="$(reader_turn_ends "$1" "$2")" || { printf 'unverified\n'; return 0; }
+  read -r late all <<< "$r"
+  [ "${all:-0}" -eq 0 ] || printf '%s of %s (%s)\n' "$late" "$all" "$(sitrep_share "$late" "$all")"
 }
 
 # sitrep_ask_lines -> one `ask:` line per ask: `blocks=yes` only when it holds something and waits on the user;
@@ -1673,7 +1673,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   sitrep_m tests.cap "$SG_T_CAP" "the cap on tests as the release check printed it, and the head it ran at" "characters of tests, their ceiling, the room left" "source: the log of the newest release check, as the release approval quotes it"
   sitrep_m reviews "$SG_T_REVIEWS" "${SG_T_REVIEWS_WHAT:-the reviews, each question and scope once by its latest result}" "${SG_T_REVIEWS_UNIT:-count passed, failed, running}" "source: the review proofs and the review tasks in flight"
   sitrep_m findings.open "$SG_T_FINDINGS" "the review findings not yet closed" "count" "source: the review records"
-  sitrep_m turn-ends.unchecked "$SG_UNCHECKED" "the turn ends whose check ran out of time since the approval" "count" "source: the run's log"
+  sitrep_m "turn ends out of time" "${SG_TURN_ENDS:-none recorded}" "the ends of a turn whose checks never finished, late or killed, of all the run's" "count of count, share" "source: the run's log"
   sitrep_m waste.dropped "$SG_W_DROPPED" "the tasks dropped, as work.dropped" "count, sized minutes" "source: the rows with status dropped"
   sitrep_m waste.runs-discarded "$SG_X_RUNS" "the suite runs thrown away" "count of all suite runs" "source: the landing record and the gate"
   sitrep_m waste.ready-unstarted "$SG_X_IDLE" "the minutes a ready task sat while the machine had room" "minutes" "source: the fill record"
@@ -1700,9 +1700,9 @@ sitrep_false_none() {
   case "$3" in 'no task is open'*) printf "close.predicted's basis says no task is open while work.left is %s\n" "$1" ;; esac
 }
 
-# sitrep_status -> `<k> of <m> tasks · owed: <n> on you · <m> on events · close <time>`, then the queue when the
-# gather read one (`status` mode): the landings in progress and queued, and the last landed. An ask whose wait is not
-# read as an event is the user's.
+# sitrep_status -> `<k> of <m> tasks · owed: <n> on you · <m> on events · close <time>`, then `turn ends out of time: <k>
+# of <n> (<share>%)` when the log holds any, then the queue when the gather read one (`status` mode): the landings in
+# progress and queued, and the last landed. An ask whose wait is not read as an event is the user's.
 sitrep_status() {
   local on ev
   case "${SG_UNREAD:-}" in
@@ -1713,7 +1713,8 @@ sitrep_status() {
   read -r on ev <<SITREP_COUNT
 $(sitrep_owed_counts)
 SITREP_COUNT
-  printf '%s · owed: %s on you · %s on events · close %s%s\n' "$SG_TASKCOUNT" "$on" "$ev" "$SG_LINE_CLOSE" "${SG_QUEUE:+ · $SG_QUEUE}"
+  printf '%s · owed: %s on you · %s on events · close %s%s%s\n' "$SG_TASKCOUNT" "$on" "$ev" "$SG_LINE_CLOSE" \
+    "${SG_TURN_ENDS:+ · turn ends out of time: $SG_TURN_ENDS}" "${SG_QUEUE:+ · $SG_QUEUE}"
 }
 
 # sitrep_owed_counts -> `<on you> <on events>`, the one count the status line and the tick's rest read.
@@ -1791,7 +1792,7 @@ sitrep_tick_gather() {
 
 # sitrep_line_gather <plan> <root> -> SITREP_LINE_FACTS set in this shell, rc as sitrep_gather's `status`; inside a
 # held command one reading per fact state, keyed so an append moves it.
-SITREP_LINE_FACTS="SG_UNREAD SG_ASKS SG_TASKCOUNT SG_LINE_CLOSE SG_QUEUE"
+SITREP_LINE_FACTS="SG_UNREAD SG_ASKS SG_TASKCOUNT SG_LINE_CLOSE SG_TURN_ENDS SG_QUEUE"
 _sitrep_line_reading() {  # <plan> <root> -> the line's facts as assignments, from one gather
   local v
   sitrep_gather "$1" "$2" status || return
@@ -1799,7 +1800,7 @@ _sitrep_line_reading() {  # <plan> <root> -> the line's facts as assignments, fr
 }
 sitrep_line_gather() {
   local r
-  SG_UNREAD=yes; SG_ASKS=""; SG_QUEUE=""
+  SG_UNREAD=yes; SG_ASKS=""; SG_QUEUE=""; SG_TURN_ENDS=""
   { _sitrep_hold "$1" && _sitrep_facts_at "$1" && r="$(_proof_derive sitrep_line "$1"$'\t'"$2" _sitrep_line_reading "$1" "$2")"; } || return 2
   eval "$r"
 }

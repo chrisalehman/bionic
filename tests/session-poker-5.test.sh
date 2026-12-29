@@ -1177,7 +1177,7 @@ expect_contains "NR-6 precondition: the waits still print" "poker: WAIT T1 — a
 expect_eq "NR-6b …and no row is offered" "" "$(nr_fill)"
 s31_carry "$RNR"
 expect_contains "NR-7 meta: the wall read the turn, its stop event is there" "run/v1|ev=stop|" "$(nr_led)"
-expect_contains "NR-7b …and no row was ready" "|ready=|" "$(nr_led)"
+expect_contains "NR-7b …and no ready row was idle" "|idle=|" "$(nr_led)"
 expect_eq "NR-7c the wall ends the turn" "" "$(s31_decision)"
 
 printf 'run/v1|ev=%s|at=%s\n' 'cancel|of=dispatch|row=T4|name=implementor' 2026-10-19T23:59:00Z 'order|act=given|said=hold the fleet while I read' 2026-10-20T00:00:00Z >> "$NR_LOG"
@@ -2242,6 +2242,46 @@ expect_true "FA-4b …the plan byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" 
 poke "$RFA" start T8
 expect_eq "FA-5 a row pasted as printed starts: the senior builder, its brief naming its record" "0|1|record/wave-01-fixture/T8.md" \
   "$RC|$(outg 'dispatch:' | /usr/bin/grep -c bionic:senior-implementor)|$(sed -n 's/^Expected artifact: //p' "$RFA/.bionic/docs/record/wave-01-fixture/briefs/T8.md")"
+unbound
+
+section "§TURN-SHARE: the tick's status line and the situation report give one share of the turn ends that ran out of time, a killed one counted"
+# fails-when: a begin with no end is skipped, whether another followed it or none did (TS-2); one still running is counted
+# (TS-3); the limit is stated in the reader, beside hooks.json (TS-5), or read less its margin (TS-4); an agent's stop is
+# counted with the turns, or a log written before the begin lines is not read (TS-2); or the two surfaces differ (TS-2).
+bound 180
+RTS="$(make_repo turn-share)"; new_roster "$RTS"
+TS_P="$(sp_plan_at_step "$RTS" 4 "| T1 | 4 | build | the row | implementor | — | 15m | REQ-x | a.sh | active |")"; TS_L="$(plan_fixture_log "$TS_P")"
+ts_log() { printf 'run/v1|ev=%s|at=2026-10-20T%sZ\n' "$@" >> "$TS_L"; seal_fixture "$TS_P" "$TS_L"; }
+ts_said() { /usr/bin/grep -oE 'turn ends out of time: ([0-9]+ of [0-9]+ [(][0-9]+%[)]|none recorded)' <<< "$OUT" | paste -sd';' -; }
+ts_three() {  # -> the share the tick, `sitrep --line` and the sheet each print
+  forget_digest "$RTS"; poke "$RTS" tick; printf '%s|' "$(ts_said)"
+  poke "$RTS" sitrep "$TS_P" --line; printf '%s|' "$(ts_said)"; poke "$RTS" sitrep "$TS_P"; ts_said
+}
+TS_NONE="$(ts_three)"
+expect_eq "TS-1 with no turn end on record the status line says nothing of them, and the report says none" "||turn ends out of time: none recorded" "$TS_NONE"
+ts_log 'begin|what=stop|session=a|turn=1' 10:00:00 'stop|session=a|turn=1|secs=x:7|late=x' 10:00:07 \
+  'begin|what=stop|session=a|turn=2' 10:01:00 'begin|what=stop|session=b|turn=9' 10:01:01 'stop|session=a|turn=2|secs=x:0.1' 10:01:02 \
+  'begin|what=stop|session=a|turn=3' 10:02:00 'begin|what=stop|session=a|turn=4' 10:03:00 'stop|session=a|turn=4|secs=x:0.1' 10:03:01 \
+  'stop|session=c|turn=5|state=ok|idle=|room=0' 09:00:00 'hand|what=turn-end-unjudged|duty=stop_context_spend|event=Stop|why=w' 09:00:07 \
+  'hand|what=turn-end-unjudged|duty=stop_fill_ledger|event=Stop|why=w' 09:01:07 'hand|what=turn-end-unjudged|duty=stop_landing_gate|event=SubagentStop|why=w' 09:02:07 \
+  'hand|what=agent-stop-unjudged|duty=stop_landing_gate|why=w' 10:04:07 'hand|what=command-unjudged|why=w' 10:05:00
+TS_IS="turn ends out of time: 5 of 7 (71%)"
+expect_eq "TS-2 a late one, one another end followed, one nothing followed and the old log's two are out of time, of seven" "$TS_IS|$TS_IS|$TS_IS" "$(ts_three)"
+printf 'run/v1|ev=begin|what=stop|session=d|turn=1|at=%s\n' "$(date -u -v+1H +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)" >> "$TS_L"; seal_fixture "$TS_P" "$TS_L"
+expect_eq "TS-3 one begun within the limit is in neither figure" "$TS_IS|$TS_IS|$TS_IS" "$(ts_three)"
+# The platform's limit is hooks.json's: a copy of the payload registers another, and the count follows it to the second.
+TS_PL="$(cd "$(mktemp -d)" && pwd -P)"; cp -RL "$BIONIC_SCRIPTS_DIR/payload/." "$TS_PL/"
+TS_LIM="$(jq '[.hooks[][].hooks[] | select(.command | test("/hooks/stop[.]sh")) | .timeout] | min' "$BIONIC_HOOKS_DIR/hooks.json")"
+ts_at() {  # <payload> <seconds after the open begin> -> the count then, by that payload's reader
+  /bin/bash -c '. "$1/scripts/lib/loader.sh"; . "$1/scripts/lib/reader.sh"; bionic_need time.sh iso_epoch; reader_turn_ends "$2" $(($(iso_epoch 2026-10-20T10:01:01Z) + $3))' \
+    _ "$1" "$TS_P" "$2" 2>&1
+}
+expect_eq "TS-4 a turn end is out of time once the limit hooks.json registers has passed, and not at it" "4 6|5 7" \
+  "$(ts_at "$TS_PL" "$TS_LIM")|$(ts_at "$TS_PL" $((TS_LIM + 1)))"
+jq "(.hooks[][].hooks[] | select(.command | test(\"/hooks/stop[.]sh\")) | .timeout) = $((TS_LIM + 30))" "$BIONIC_HOOKS_DIR/hooks.json" > "$TS_PL/hooks/hooks.json"
+expect_eq "TS-5 …and with another limit registered the count follows it" "4 6|5 7" \
+  "$(ts_at "$TS_PL" $((TS_LIM + 30)))|$(ts_at "$TS_PL" $((TS_LIM + 31)))"
+rm -rf "$TS_PL"
 unbound
 
 finish
