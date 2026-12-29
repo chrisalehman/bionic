@@ -896,6 +896,10 @@ vs_not() {  # <id> <what stands in the way>
 fc_good
 expect_eq "VS-1 ready, and all a yes does" "Ready:|1|yes: release 1.0.0|1" \
   "$(vs_page)|$(fc_facts yes | gc "approves $FC_H8, pushes .* pull request against main.* merge then asks you at .*permission screen")"
+cp "$RFC/.bionic/config.yaml" "$TMPROOT/vs-cfg" 2>/dev/null; echo 'permission-screen: off' >> "$RFC/.bionic/config.yaml"
+fc_plan "$FC_GOOD"; fc_page --preview; VS_OFF="$(fc_facts yes | gc 'merge then asks you at')"; seal_screen_yes "$RFC"; fc_page --preview
+expect_eq "VS-1b an off alone leaves the merge asking you; one the person said yes to lets it run unasked (AC-29.4)" "1|1" "$VS_OFF|$(fc_facts yes | gc 'merge then runs unasked')"
+mv "$TMPROOT/vs-cfg" "$RFC/.bionic/config.yaml" 2>/dev/null || rm -f "$RFC/.bionic/config.yaml"
 fc_plan "$FC_GOOD" "" fc_owed_now; fc_ask budget:tests 'tests over'; fc_page --preview; vs_not VS-2 'not decided yet: AC-1.2'
 fc_plan "$FC_GOOD
 $(fc_spent evidence)

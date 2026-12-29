@@ -165,7 +165,7 @@ fi
 # The Write/Edit half of lib/acts.sh's `changes the screen`.
 if [ "$BIONIC_ENGAGED" = 1 ] && write_gate_settings "$BIONIC_ROOT" "$FILE_PATH"; then
   bionic_need acts.sh acts_wall_write && bionic_need fold.sh bionic_fold || loader_fail_closed canonical-sdlc-governing-skill
-  if [ "$EVENT" = PostToolUse ]; then acts_past ran
+  if [ "$EVENT" = PostToolUse ]; then acts_screen_ran; acts_past ran
   else
     bionic_fold "$EVENT" acts_wall_write acts_whole; GS_RC=$?
     bionic_deadline_disarm
