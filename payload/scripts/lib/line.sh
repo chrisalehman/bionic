@@ -101,11 +101,11 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 # One writer per event type more than one place appends. A run's writer takes the run's log: a run may end where no
 # plan is known.
 line_published_event() {  # <plan> <key=value>... -> the event, with the minutes its row's task was planned at
-  local p="${1:-}" a row m=""
+  local p="${1:-}" a m=""
   shift
-  a="$(IFS='|'; printf '%s' "$*")"
-  ! line_field_v row "$a" row || m="$(_line_plan_cell "$p" "$row" size)"
-  case "$m" in *[!0-9]*) m="" ;; esac
+  for a in "$@"; do
+    case "$a" in row=*) ! bionic_need plan-read.sh plan_row_minutes || m="$(plan_row_minutes "$p" "${a#row=}")" ;; esac
+  done
   line_event "$p" published "$@" ${m:+"planned=$m"}
 }
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
@@ -450,13 +450,12 @@ _line_held_live() {  # <lock dir> -> 0 when the `<pid>:<start>` its holder file 
 }
 
 _line_count_git() {  # <plan> <record> <root> <accepted head>
-  local plan="$1" rec="$2" root="$3" head="$4" named newest last row com tr rec_row cell tree own c brought="" landed
+  local plan="$1" rec="$2" root="$3" head="$4" named last row com tr rec_row cell tree own c brought="" landed
   [ -n "$head" ] && line_held "$rec" || return 0
   named="$(reader_kinds "$rec" published '{ c = line_kv("commit"); if (c != "") print c
     c = line_kv("numbers"); if (c != "") print c }' 2>/dev/null)"
   case $'\n'"${named}"$'\n' in *$'\n'"${head}"$'\n'*) return 0 ;; esac
   _line_lock_live "$rec" && return 0
-  newest="$(printf '%s\n' "$named" | awk 'NF { l = $0 } END { print l }')"
   while IFS=$'\t' read -r row _ com _ _ _ _ _ _ _ tr _; do
     [ -n "$row" ] && [ -n "$com" ] || continue
     git -C "$root" merge-base --is-ancestor "$com" "$head" 2>/dev/null && _line_own_in "$root" "$tr" "$com" \
@@ -465,7 +464,7 @@ _line_count_git() {  # <plan> <record> <root> <accepted head>
   done <<EOF
 $(_line_fold "$rec")
 EOF
-  last="$newest"
+  last="$(printf '%s\n' "$named" | awk 'NF { l = $0 } END { print l }')"
   [ -n "$last" ] || last="$(git -C "$root" rev-parse --verify -q "${head}^1" 2>/dev/null)"
   bionic_need units.sh units_rows || return 0
   landed="$(reader_kinds "$rec" published '{ print line_kv("row") }' 2>/dev/null)"
@@ -492,8 +491,8 @@ EOF
 # past the row's last landing. A merge the tree committed holds others' work beside its own: `unknown`, no figure.
 _line_git_grew() {  # <record> <root> <row> <tree> <head> -> `grew=<size_grew's line>`, `grew=unknown`, or nothing: no count made
   local last ends g
-  last="$(reader_kinds "$1" published -v r="$3" 'line_kv("row") == r && line_kv("kind") ~ /^(queue|hand|git)$/ { c = line_kv("commit") }
-    END { print c }' 2>/dev/null)"
+  bionic_need units.sh units_record_landings && last="$(units_record_landings "$1")" || return 1
+  last="$(printf '%s\n' "$last" | awk -F'\t' -v r="$3" '$2 == r { print $3 }')"
   ends="$({ _line_own "$4" merges; echo; git -C "$2" rev-list --parents "$5" ${last:+"^$last"} -- 2>/dev/null; } | awk '
     !NF { all = 1; next } !all { own[$1]; next } !($1 in own) { next } NF != 2 { bad = 1 } { print $2, $1 } END { exit bad }')" || ends=""
   [ -n "$ends" ] || { printf 'grew=unknown'; return 0; }
@@ -1237,7 +1236,7 @@ line_withdraw() {  # <plan> <row> <key=value>... -> 0 · 1 landed already · 3 n
 line_landing_writes() {
   local plan="$1" row="$2" com="$3" at="$4" root
   LINE_SETTLED_F=""
-  _line_plan_cell "$plan" "$row" agent >/dev/null || return 0
+  _line_plan_agent "$plan" "$row" >/dev/null || return 0
   root="$(_line_root "$plan")" && bionic_need proof.sh _proof_records || return 1
   line_settle "$plan" "$row" "$com" "$plan" "$at" || return 1
   line_settled "$plan" "$root" "$row" "$com"
@@ -1411,12 +1410,12 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
 LINE_POLL="${BIONIC_LINE_POLL:-1}"
 case "$LINE_POLL" in ''|.|*.*.*|*[!0-9.]*) LINE_POLL=1 ;; esac   # seconds, whole or decimal
 
-_line_plan_cell() {  # <plan> <row> <column> -> the plan row's cell; 1 no such row
-  local rec id
+_line_plan_agent() {  # <plan> <row> -> the plan row's agent cell
+  local rec
   bionic_need units.sh units_rows || return 1
   while IFS= read -r rec; do
-    units_field_v id "$rec" id; [ "$id" = "$2" ] || continue
-    units_field "$rec" "$3"; return 0
+    [ "$(units_field "$rec" id)" = "$2" ] || continue
+    units_field "$rec" agent; return 0
   done <<EOF
 $(units_rows "$1" 2>/dev/null)
 EOF
@@ -1445,12 +1444,12 @@ line_row_writer() {  # <roster> <plan> <row> [<agent>]
   local roster="${1:-}" agent="${4-}" have=$# n
   LINE_LAUNCH=""; LINE_NOW=""; LINE_WRITER=""
   LINE_LAUNCH="$(_wt_launch_row "$roster" row "${3:-}")" || {
-    [ "$have" -ge 4 ] || { agent="$(_line_plan_cell "${2:-}" "${3:-}" agent)" || agent=""; have=4; }
+    [ "$have" -ge 4 ] || { agent="$(_line_plan_agent "${2:-}" "${3:-}")" || agent=""; have=4; }
     LINE_LAUNCH="$(_wt_launch_row "$roster" name "$agent")" || LINE_LAUNCH=""
   }
   LINE_WRITER="${LINE_LAUNCH:+$(_wt_field "$LINE_LAUNCH" name)}"
   if [ -z "$LINE_WRITER" ]; then
-    [ "$have" -ge 4 ] || agent="$(_line_plan_cell "${2:-}" "${3:-}" agent)" || agent=""
+    [ "$have" -ge 4 ] || agent="$(_line_plan_agent "${2:-}" "${3:-}")" || agent=""
     LINE_WRITER="$agent"
   fi
   LINE_NOW="$(_line_current_row "$roster" "$LINE_WRITER")" || LINE_NOW="$LINE_LAUNCH"

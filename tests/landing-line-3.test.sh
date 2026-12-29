@@ -429,7 +429,8 @@ section "§GREW: each landing, by the queue, by hand or by git, records what its
 # sides, or a cut reads as growth (GR2); a fast-forward is measured from its own first parent (GR3, GR4, GR5); a row git
 # landed is charged with another's commit, or with one made on the branch (GR6, GR7); a row landed
 # again is counted from its start (GR6b); a merge its writer finished by hand is given a figure (GR10); a count that
-# cannot be made stops the landing (GR8); a landing that changes nothing is given a count (GR9).
+# cannot be made stops the landing (GR8); a landing that changes nothing is given a count (GR9);
+# the planned minutes are read by a second rule (GR9b).
 # The counts are written out by hand from the text each commit holds, white space left out.
 gr_commit() {  # <tree> <path> <text, printf's> [<path> <text>]... -> one commit of those files
   local t="$1"; shift
@@ -510,6 +511,9 @@ GR_H="$(ll_head "$RG6")"
 expect_eq "(GR9) a record's landing changes nothing, so it holds the minutes alone; an event naming no task holds neither" \
   "0 kind=record planned=10|0 kind=close planned=10|0 part=reviews" \
   "$(gr_put row=T1 "commit=$GR_H" kind=record)|$(gr_put row=T1 "commit=$GR_H" kind=close)|$(gr_put part=reviews "commit=$GR_H")"
+sed '/^| T1 /s/| 10 |/| 25 min |/' "$(ll_plan "$RG6")" > "$WORLD_ROOT/gr9" && cat "$WORLD_ROOT/gr9" > "$(ll_plan "$RG6")"
+expect_eq "(GR9b) a size cell with a word after its number is read as the plan's own reader reads it" "25|0 kind=record planned=25" \
+  "$(bionic_need plan-read.sh plan_row_minutes && plan_row_minutes "$(ll_plan "$RG6")" T1)|$(gr_put row=T1 "commit=$GR_H" kind=record)"
 
 section "§SIDES: which files a landing counts, and on which side, is the project's to set"
 # fails-when: size-files: or test-files: is not read (SD2, SD3); a python comment is counted as code (SD1); a project with
