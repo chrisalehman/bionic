@@ -1282,7 +1282,7 @@ _gate_plan_key() {
 }
 
 # gate_landed <plan> <sid>:<agent> <start> — keeps its test runs' promised core-seconds over the seconds since <start>;
-# rc 1 when it cannot be read or they written, rc 0 with nothing kept when it ran none. No lock: a landing never waits.
+# rc 1 unread or unwritten, rc 0 with nothing kept when it ran none. No lock: a landing never waits.
 gate_landed() {
   local f got now from
   _GD="$(gate_dir)"; f="$_GD/cost/agents" now="$(_res_now)"; from="$(_time_epoch "${3:-}")"
