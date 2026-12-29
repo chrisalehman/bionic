@@ -256,7 +256,7 @@ da_put step2; DA_O="$(pa_open "$PD")"; poke "$RD" approve step2; da_log 'ev=step
 expect_eq "DA-6 neither the design's put nor the plan's approval closes the requirements' ask" "$DA_K approve:step2|0|$DA_K" "$DA_O|$RC|$(pa_open "$PD")"
 da_run doc-design 2; da_put step2; poke "$RD" approve step2; DA_SUM="$(cksum < "$PD")"
 pa_in "$DS" sed 's/^One design\.$/One smaller design./'; pa_put "$PD" "$PA_T3"; da_put step2
-expect_eq "DA-7 the design the same way: its changed line, the check's answer to it, and one ask of its own" "0|-One design.~+One smaller design.|1|approve:step2.amend" \
+expect_eq "DA-7 a design likewise, with its check's answer" "0|-One design.~+One smaller design.|1|approve:step2.amend" \
   "$RC|$(da_diff)|$(pa_out "the design's check: .* passes")|$(pa_open "$PD")"
 poke "$RD" approve step2
 expect_eq "DA-7b …approved (exit 0) as the design's, the plan kept as its last approval kept it" "0|1||$DA_SUM" "$RC|$(da_ap 2 "$DS")|$(pa_open "$PD")|$(pa_kept "$PD")"
