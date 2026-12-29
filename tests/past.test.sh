@@ -69,7 +69,7 @@ expect_eq "RN.4 a file that is no run's plan is unread, exit 2" "|2" "$(past pas
 section "§ONE-TIME: a task's real minutes are its dispatch spans to its first landing, for a past run and the sheet's own"
 # fails-when: the gap after a cancelled dispatch counts (OT.1 T1); a late cancel of a replaced agent ends the one at
 # work (T2); a second landing adds to the first (T3); a task never launched reads as 0 minutes (T4); the sheet times the
-# run it reports by its rosters again (OT.4).
+# run it reports by its rosters again (OT.4), or its figures or its end are not the reader's (OT.5, OT.6).
 OT="$(project tasks)"
 run_of "$OT" wave-t 'dispatch|row=T1|name=T1|09:00' 'cancel|of=dispatch|row=T1|name=T1|09:10' 'dispatch|row=T1|name=T1|09:30' \
   'dispatch|row=T2|name=T2|09:30' 'dispatch|row=T2|name=T2-r2|09:40' 'cancel|of=dispatch|row=T2|name=T2|09:45' \
@@ -86,5 +86,13 @@ expect_eq "OT.3 …and its end is the minute it was ended by hand" "2026-12-28T0
 sed '/|ev=abandon|/d' "$FIX/run.log" > "$FZ/.bionic/docs/record/$FZ_W/run.log"
 expect_eq "OT.4 the sheet of that run while it is open gives the same figures, with no roster on the machine" "87 tasks, 14294 min against 9110 sized min" \
   "$(BIONIC_NOW_EPOCH=1798430400 bash "$BIONIC_HOOKS_DIR/session-poker.sh" sitrep "$FZ_P" 2>&1 | sed -n 's/^work\.task-time: \([^;—]*[^;— ]\).*/\1/p')"
+FZ_L="$FZ/.bionic/docs/record/$FZ_W/run.log"; sed '/^run\/v1|ev=published|/{/|row=T1[0-9]\(|.*\)*$/d;}' "$FZ_L" > "$TMP/fz.log" && cp "$TMP/fz.log" "$FZ_L"
+OT_R="$(past past_tasks "$FZ_P" | awk -F'\t' '{ n++; p += $2; r += $3 } END { printf "%d tasks, %d min against %d sized min", n, r + 0.5, p }')"
+expect_eq "OT.5 with landings taken out of its log, the sheet's figures move with the reader's" "$OT_R moved" \
+  "$(BIONIC_NOW_EPOCH=1798430400 bash "$BIONIC_HOOKS_DIR/session-poker.sh" sitrep "$FZ_P" 2>&1 | sed -n 's/^work\.task-time: \([^;—]*[^;— ]\).*/\1/p') $([ "${OT_R%% *}" -lt 87 ] && echo moved)"
+ot_end() { bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report --hand-holds "$FZ_P" 2>&1 | sed -n 's/^hand-holds window: .* · until \([^ ]*\) .*/\1/p'; }
+OT_O="$(ot_end)"; printf 'run/v1|ev=step|n=9|delivered=x|at=2026-12-28T05:00:00Z\n' >> "$FZ_L"
+expect_eq "OT.6 the report's window runs to now while the run is open, and to the reader's end once it is delivered" \
+  "now:|$(past epoch_iso "$(past past_end "$FZ_P" delivered)" | sed 's/:00Z$/Z/')" "$OT_O|$(ot_end)"
 
 finish
