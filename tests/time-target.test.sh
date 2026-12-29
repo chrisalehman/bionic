@@ -116,7 +116,7 @@ section "BUDGET — the turn end folding the log four times is caught on the spe
 BT_SH="$SANDBOX/budget.sh"
 cat > "$BT_SH" <<'BT'
 . "$1/tools/speed.sh" || exit 1
-SPEED_DIR="$2"; export BIONIC_PROBE_BUSY_CORES=0; SPEED_HOOK_SHELL="$SP_BASH"
+SPEED_DIR="$2"; export BIONIC_PROBE_BUSY_CORES=0
 c="$(sp_count "$3" | sed -n '/^starts=/p')"; [ "${4:-}" != count ] || { printf '%s\n' "$c"; exit; }
 sp_time "$3" 1 > /dev/null; printf '%s\n' "$c"
 BT
