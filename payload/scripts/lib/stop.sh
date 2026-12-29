@@ -925,7 +925,7 @@ stop_steps_close() {  # <event> -> always 0
 }
 
 # The first check, before the re-entry guard: the open step asks closed and the turn's facts gathered. It never prints,
-# so it runs in the C locale: bash 3.2 and awk lag in UTF-8.
+# nor do the two writers below, so each runs in the C locale: bash 3.2 and awk lag in UTF-8.
 stop_fill_ledger() {  # <event> -> always 0
   local -x LC_ALL=C
   stop_steps_close "${1:-}"
@@ -943,12 +943,14 @@ _stop_run() {  # -> 0 the turn's end has a run to write to, its writer loaded
     && bionic_need line.sh line_event
 }
 stop_begin() {  # <event> -> always 0
+  local -x LC_ALL=C
   [ "${1:-}" = Stop ] && _stop_run || return 0
   stop_turn_read
   line_event "$BIONIC_RUN_PLAN" begin what=stop "session=${BIONIC_SID//[|$'\r\n']/ }" "turn=${_ST_TURN//[|$'\r\n']/ }" >/dev/null 2>&1
   return 0
 }
 stop_end() {  # <event> [<the check the clock ran out in>] -> always 0
+  local -x LC_ALL=C
   [ "${1:-}" = Stop ] && _stop_run || return 0
   local secs="${BIONIC_STEP_SECS:-}" turn="${_ST_TURN:-}" current="${_ST_CURRENT:-}" launched="${_ST_LAUNCHED:-}" idle="${_ST_IDLE:-}"
   [ -z "${2:-}" ] || secs="${secs}${secs:+,}$2:$((SECONDS - ${BIONIC_STEP_AT:-0}))"

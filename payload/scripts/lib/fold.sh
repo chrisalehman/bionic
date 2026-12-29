@@ -77,13 +77,13 @@ _fold_emit_context() {
 # file it can write, has `<fn>:<seconds>` added to BIONIC_STEP_SECS, timed by the shell's own `time` so no program starts;
 # BIONIC_STEP_AT is the shell's clock at the last step's end. The file and its spare descriptor are kept from <fn>.
 bionic_step() {
-  local rc s="" TIMEFORMAT=%R
+  local _bs_rc _bs_s="" TIMEFORMAT=%R
   BIONIC_DUTY="$1"
   [ -n "${BIONIC_STEP_FILE:-}" ] || { "$@"; return; }
-  { time "$@" 2>&78 78>&-; } 78>&2 2>"$BIONIC_STEP_FILE"; rc=$?
-  IFS= read -r s < "$BIONIC_STEP_FILE"
-  BIONIC_STEP_SECS="${BIONIC_STEP_SECS:-}${BIONIC_STEP_SECS:+,}$1:${s/,/.}"; BIONIC_STEP_AT=$SECONDS
-  return "$rc"
+  { time "$@" 2>&78 78>&-; } 78>&2 2>"$BIONIC_STEP_FILE"; _bs_rc=$?
+  IFS= read -r _bs_s < "$BIONIC_STEP_FILE"
+  BIONIC_STEP_SECS="${BIONIC_STEP_SECS:-}${BIONIC_STEP_SECS:+,}$1:${_bs_s/,/.}"; BIONIC_STEP_AT=$SECONDS
+  return "$_bs_rc"
 }
 
 # bionic_fold <event> <fn>... -> the exit status of the chosen refusal channel, or 0 if none blocked.
