@@ -89,7 +89,7 @@ sp_build() {
   d="${SPEED_DIR:-}"; [ -n "$d" ] || d="$(mktemp -d "${TMPDIR:-/tmp}/speed.XXXXXX")" || sp_die "no scratch folder"
   mkdir -p "$d" && d="$(cd "$d" && pwd -P)" || sp_die "no folder $d"
   rm -rf "$d/plain" "$d/pr" "$d/ready" "$d/dispatch"; mkdir -p "$d/plain/out" "$d/plain/tmpdir" "$d/plain/gate" "$d/plain/config" "$d/plain/bin"
-  git clone -q --shared "$SP_ROOT" "$d/plain/proj" && git -C "$d/plain/proj" checkout -q -B main "$at" \
+  git -c advice.detachedHead=false clone -q --shared "$SP_ROOT" "$d/plain/proj" && git -C "$d/plain/proj" checkout -q -B main "$at" \
     || sp_die "no checkout of $SP_ROOT"
   p="$d/plain/proj"
   FIXTURE_LIB="$p/payload/scripts/lib" FIXTURE_JOBS="${FIXTURE_JOBS:-16}" fixture_run "$p" "$rows" "$lines" 8 > "$d/plain/out/fixture.out" 2>&1 \
