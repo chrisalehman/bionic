@@ -1,6 +1,5 @@
 #!/bin/bash
-# The tool's home, `<common git dir>/bionic-seal/`, outside every tree: run log copies, session bindings and the person's
-# yes to a screen that is off. Bash 3.2.
+# The tool's home, `<common git dir>/bionic-seal/`, outside every tree: log copies, bindings, the screen's yes. Bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need root.sh git_common_dir
@@ -26,7 +25,7 @@ _seal_place() {  # <plan> -> _SEAL_PLAN, _SEAL_HOME, _SEAL_FILE; rc 1 when the p
   _SEAL_FILE="$_SEAL_HOME/${_SEAL_PLAN##*/}.${sum// /-}.seal"
 }
 
-_seal_put() {  # <file> <line>... -> 0 written whole, by a rename; 1 not
+_seal_put() {  # <file> <line>... -> 0 written whole, 1 not
   mkdir -p "${1%/*}" 2>/dev/null && bionic_need root.sh bionic_new && bionic_new "${1%/*}/.new" || return 1
   ! printf '%s\n' "${@:2}" 2>/dev/null >| "$BIONIC_NEW" || ! mv -f "$BIONIC_NEW" "$1" 2>/dev/null || return 0
   rm -f "$BIONIC_NEW" 2>/dev/null; return 1
@@ -87,10 +86,8 @@ seal_binding_drop() {  # <root> <sid> -> 0 removed or none stood, 1 not, 2 no ho
   rm -f "$_SB_FILE" 2>/dev/null
 }
 
-# `<home>/<cksum of the state folder>.screen`: the person's yes to `permission-screen: off`, for this folder in every
-# session, so a copy of the project brings none. lib/acts.sh acts_screen_ran writes it once the change they approved ran;
-# it goes when the screen is on again, or it would confirm a later off nobody approved.
-_seal_screen_place() {  # <root> -> _SB_SCREEN and _SB_YES, what it holds; 1 no home
+# The person's yes to an off, for this folder in every session. An on ends it, lest it confirm the next.
+_seal_screen_place() {  # 1: no home
   seal_binding_warm "$1" || return 1
   _SB_SCREEN="$_SB_COMMON/$SEAL_HOME_NAME/$_SB_SUM.screen" _SB_YES="screen/v1"$'\n'"state=$_SB_STATE"
 }
@@ -99,8 +96,7 @@ seal_screen_drop() {
   ! _seal_screen_place "$1" || { [ ! -e "$_SB_SCREEN" ] && [ ! -L "$_SB_SCREEN" ]; } || rm -f "$_SB_SCREEN" 2>/dev/null
 }
 
-# screen_state <root> -> SCREEN_STATE, the one reading of the switch: `off` by the settings' word and the person's yes,
-# `unconfirmed` by the word alone, else `on`. 0 for off alone, so a caller that cannot load it has the screen on.
+# screen_state <root> -> SCREEN_STATE: `off` with that yes, `unconfirmed` without, else `on`; 0 for off alone.
 screen_state() {
   local CONFIG_VALUE=""
   SCREEN_STATE=on
