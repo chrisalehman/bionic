@@ -880,8 +880,7 @@ section "§REVIEWS-FIRST: release writes the entry's reviews before it approves,
 rf_case() { "$1" "$2"; sed "/^## [0-9]/{s/.*/## $DOOR_VERSION — 2026-12-15/;:a
 n;ba
 }" "$R/CHANGELOG.md" > "$R/c.n" && mv "$R/c.n" "$R/CHANGELOG.md" && git -C "$R" commit --quiet -am "the entry"
-  RF_H="$(prr_head)"; rh_prove "$P" "$RF_H"; printf 'x\n' > "$R/.bionic/docs/record/wave-x/late.md"
-  prr_put proof_event kind=review "head=$RF_H" evidence=record/wave-x/late.md question=adversarial reader=r result=pass scope=whole; }
+  RF_H="$(prr_head)"; rh_prove "$P" "$RF_H"; prr_owed; printf 'x\n' > "$R/.bionic/docs/record/wave-x/late.md"; }
 rf_has() { git -C "$1" show "$2:CHANGELOG.md" | /usr/bin/grep -c '^- adversarial review, whole: pass at .* by r, '; }
 rf_order() { log_untag < "$L" | sed -nE 's/.*ev=published\|part=(reviews|pr)\|.*/\1/p; s/.*ev=approval\|key=release\|.*head=([0-9a-f]*).*/approved \1/p' | paste -sd' ' -; }
 rf_case prr_case reviews-first; mv "$R/.bionic/docs/record/wave-x/pr-summary.md" "$WORLD_ROOT/sum"; prr_publish
@@ -893,7 +892,7 @@ prr_publish; expect_eq "RF-3 release again makes no second part" "0|$RF_N" "$DOO
 rf_case prr_case8 reviews-hand; hd release "$DOOR_VERSION" --by-hand "$HD_U"
 expect_eq "RF-4 recorded by hand, the entry is not written, and the command that writes it is said before the merge" "0|$RF_H|1" \
   "$DOOR_RC|$(prr_head)|$(/usr/bin/grep -c "session-poker.sh reviews-part T3" <<< "$DOOR_OUT")"
-rf_case prr_case8 reviews-late; prr_owed; prr_publish; RF_N="$(prr_head)"; prr_gh pr merge 1 --squash
+rf_case prr_case8 reviews-late; prr_publish; RF_N="$(prr_head)"; prr_gh pr merge 1 --squash
 prr_put proof_event kind=review "head=$RF_N" evidence=record/wave-x/late.md question=evidence reader=later result=pass scope=piece; seal_fixture "$P" "$L"
 prr_close run
 expect_eq "RF-5 merged by the host, then a review registered: the close delivers, the branch where the merge left it" "0|n=9 state=delivered|$RF_N" "$DOOR_RC|$(prr_log_step)|$(prr_head)"
