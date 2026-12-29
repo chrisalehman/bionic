@@ -1197,6 +1197,7 @@ fr_record "${RF_B:0:10}" "${RF_C:0:10}" adversarial fail whole 2 > "$RF/.bionic/
 rf_log() {  # <how the second fix is born> [confirm] -> the run's log, sealed; confirm adds a failed confirming read at it
   { fr_open "$RF_C" 4 5 6
     fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T00:02:00Z
+    for k in "$RF_EV#1" "$RF_EV#2" "$RF_EV2#1"; do fr_call "$k" fix orchestrator 2026-11-02T00:03:00Z; done
     fr_born F1 "$RF_EV#1" 2026-11-02T00:03:01Z
     if [ "$1" = finding ]; then fr_born F2 "$RF_EV#2" 2026-11-02T00:03:02Z
     else printf 'run/v1|ev=born|row=F2|reason=own|at=2026-11-02T00:03:02Z\n'; fi

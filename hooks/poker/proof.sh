@@ -132,6 +132,24 @@ finding_ask_open() {
   OWED_ROOT="$PV_REPO" owed_open --answers "$ans" "$(finding_owed_key "$1")" "Finding $2 needs a ruling" \
     "$(clean "$1") $2 $3: $(clean "$4") — $dec" ${6:+"$6"} >/dev/null 2>&1 || :
 }
+proof_waive_close() {  # <question> <closer> -> its waive ask closed once the judge reads the question covered at the head
+  local js wh
+  bionic_need proof.sh facts_state && wh="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || return 0
+  js="$(facts_state "$PV_PLAN" "$wh" 2>/dev/null)"
+  [ -z "$js" ] || ! facts_question_covered "$js" "$1" || proof_owed close "waive:$1" "$2"
+}
+# finding_called <plan> <repo> <record> -> the asks a call on a cause of <record> moves, once it is written: the review's
+# passes, when it fails past them, and its question's waive ask.
+finding_called() {
+  local k r q=""
+  PV_PLAN="$1"; PV_REPO="$2"
+  _proof_reviews_load "$1" || return 0
+  while IFS=$'\t' read -r k r _ _ _ _ k _; do [ "$r" != "$3" ] || q="$k"; done <<< "$_PROOF_REVIEWS"
+  [ -n "$q" ] && r="$(OWED_ROOT="$2" OWED_PLAN="$1" owed_list 2>/dev/null | cut -f1)" || return 0
+  case $'\n'"$r"$'\n' in *$'\n'"waive:$q"$'\n'*) ;; *) return 0 ;; esac
+  ! units_loop_stop "$1" "$q" || poker_loop_ask "$1" "$2"
+  proof_waive_close "$q" "the calls on its causes"
+}
 # carry_owed_key <record>#<n> -> the register's key of a carry no person ruled: `finding_owed_key`'s identity under
 # `carry:`, so the finding's own ruling item and its carry are two needs, never one key.
 carry_owed_key() {
@@ -1292,12 +1310,7 @@ PF_PAIRS_LIST
       die "REFUSED — the proof's fields hold a | or a line break, which the run's log cannot hold; the plan is unchanged."
       exit 1
     fi
-    # A rated reading's table deferrals are one event each, after the proof (`proof_finding_deferrals`).
-    # No `check:`: a reader's rating is final.
-    PF_FINDS=""; PF_PLANL=""
-    if [ "$PF_SEV" = 1 ]; then
-      PF_FINDS="$(proof_findings "$PF_REAL")"; PF_PLANL="$(proof_finding_lines "$PF_REL" "$PF_FINDS")"
-    fi
+    PF_FINDS=""; [ "$PF_SEV" != 1 ] || PF_FINDS="$(proof_findings "$PF_REAL")"
     # A review proof returns to pending the one active `live:head` review row whose Files hold this evidence: with
     # --question the row that read it, else by its Files, either spelling. Its launch is cancelled in the
     # run's log after the proof (`units_dispatch_back`); one the log lacks stays. The next landing readies it.
@@ -1331,10 +1344,6 @@ PF_PAIRS_LIST
       [ -z "$_pf_ac" ] || proof_event "$PV_PLAN" kind=verdict "ac=$_pf_ac" "verdict=$_pf_v" "head=$PF_HEAD" "evidence=$PF_REL" \
         || say "proof-add — the review is written, and the verdict of $(clean "$_pf_ac") could not be appended to the run's log: run the same proof-add again."
     done <<< "$(proof_row_verdicts "$PF_REAL")"
-    if [ -n "$PF_PLANL" ] && ! proof_finding_deferrals "$PV_PLAN" "$PF_REL" "$PF_FINDS"; then
-      die "proof-add — the $PF_KIND proof at $PF_HEAD is written, and its deferrals could not be appended to the run's log of $PV_PLAN: the findings the table defers are not deferred."
-      exit 2
-    fi
     _pf_ids="$PF_BACK"; PF_BACK=""
     for _pf_id in $_pf_ids; do
       _pf_nm="$(printf '%s\n' "$PF_LIVE" | awk -F'\t' -v id="$_pf_id" '$1 == id && $2 == "active" { print $3 }')"
@@ -1342,33 +1351,27 @@ PF_PAIRS_LIST
       if units_dispatch_back "$PV_PLAN" "$_pf_id" "$_pf_nm"; then PF_BACK="${PF_BACK:+$PF_BACK }$_pf_id"
       else say "proof-add — $_pf_id still reads running: its launch as $_pf_nm could not be taken back in the run's log; once $_pf_nm is stopped, bash ${HOOK_DIR}/stop-orders.sh stopped $_pf_nm takes it back."; fi
     done
-    # A failing reading opens its question's waive ask, and past the passes the review's passes ask; the judge's covered
-    # closes the waive ask.
+    # A reading that owes a call or a fix opens its question's waive ask, and past the passes the review's passes ask; the
+    # judge's covered closes the waive ask. What it owes is said here: a cause has no call until one is given.
+    PF_WEIGH=""; PF_OWES=""
+    while read -r _pf_fid _ _ _pf_p _; do
+      [ "${_pf_fid%#*}" = "$PF_REL" ] || continue
+      case "$_pf_p" in unweighed) PF_WEIGH="$PF_WEIGH${PF_WEIGH:+, }${_pf_fid##*#}"; PF_OWES=1 ;; fix) PF_OWES=1 ;; esac
+    done <<< "$([ "$PF_KIND" != review ] || proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
-      case "$PF_RESULT" in
-        fail) proof_owed open --answers waive "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
-                "proof-add: the $PF_QUESTION review $PF_REL failed at ${PF_HEAD:0:12}: fix it, or waive $PF_QUESTION"
+      case "$PF_RESULT$PF_OWES" in
+        fail|*1) proof_owed open --answers waive "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
+                "proof-add: the $PF_QUESTION review $PF_REL has not passed at ${PF_HEAD:0:12}: $([ -z "$PF_WEIGH" ] && echo 'fix it' || echo 'weigh its causes'), or waive $PF_QUESTION"
               ! units_loop_stop "$PV_PLAN" "$PF_QUESTION" || poker_loop_ask "$PV_PLAN" "$PV_REPO" ;;
-        *) _pf_js=""
-           if bionic_need proof.sh facts_state && _pf_wh="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; then
-             _pf_js="$(facts_state "$PV_PLAN" "$_pf_wh" 2>/dev/null)"; [ $? -ne 2 ] || _pf_js=""
-           fi
-           [ -z "$_pf_js" ] || ! facts_question_covered "$_pf_js" "$PF_QUESTION" || proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
+        *) proof_waive_close "$PF_QUESTION" "passing reading" ;;
       esac
     fi
     PF_FIELDS=""; [ -z "$PF_QUESTION" ] || PF_FIELDS=" question=$PF_QUESTION reader=$PF_READER result=$PF_RESULT scope=$PF_SCOPE ($PF_ROLE)"
     say "proof-add — kind=$PF_KIND head=$PF_HEAD evidence=$PF_REL$PF_FIELDS${PF_OWED:+ owed=$PF_OWED}: written to the run's log${PF_BACK:+; $PF_BACK back to pending, its launch taken back there}."
     [ -z "$PF_OWED" ] || say "proof-add — the whole run left $PF_OWED red: each is owed until a later landing runs it green (a fix row), or proof-add inherited <suite> finds it red at the base too."
-    [ -z "$PF_PLANL" ] || printf '%s\n' "$PF_PLANL" | while IFS= read -r _pf_l; do say "proof-add — $_pf_l (in the run's log)"; done
+    [ -z "$PF_WEIGH" ] || say "proof-add — $(clean "$PF_REL") rates causes with no call yet ($PF_WEIGH), and its review is held until each has one: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$PF_REL")#<n> <fix|defer> --why '<why>'"
     [ -z "$PF_FINDS" ] || proof_restates_unnamed "$PV_PLAN" "$PF_REL" "$PF_REAL" "$PV_REPO" 2>/dev/null | while read -r _pf_fid _pf_l; do
       say "proof-add — $(clean "$_pf_fid") restates $(clean "$_pf_l"), which names no finding of a pass this review replaces, so it stands as a finding of its own: name one as restates: ${_pf_fid##*#} <record>#<n>, or remove the line."; done
-    # A deferral with no sentence is named here with the command that states it, read at the effective priority and
-    # the newest sentence. Nothing waits on it.
-    [ -z "$PF_PLANL" ] || proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null | while read -r _pf_fid _pf_s _ _pf_p _; do
-      [ "${_pf_fid%#*}" = "$PF_REL" ] && _pf_st="$(proof_finding_sentence "$PV_PLAN" "$_pf_fid" "$_pf_s" "$_pf_p" 2>/dev/null)" || continue
-      case "$_pf_st" in carried$'\t'|carried$'\t'-) : ;; *) continue ;; esac
-      say "proof-add — $(clean "$_pf_fid") is deferred with no Known-limits sentence: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$_pf_fid") stated '<its sentence>'"
-    done
     [ -n "$PF_HELD" ] && say "proof-add — $PF_HELD stays active until every question it carries is read at ${PF_HEAD:0:12}; it returns to pending on that review."
     [ -n "$PF_NONE" ] && say "proof-add — no active live review row holds $PF_REL in its Files: $PF_NONE stays active, nothing was returned to pending. If this record is that pass, its Files name another record: write the record under that name, or amend the row's Files."
     exit 0
@@ -1464,8 +1467,8 @@ PF_PAIRS_LIST
     exit 0
   }
 
-  # finding-move: a registered finding moves to defer or fix, the person's choice in the command. An S1, at
-  # `proof_finding_rating`'s rating, is never deferred. One finding event, no plan write:
+  # finding-move: a registered finding moves to defer or fix, the person's choice in the command. An S1 is
+  # never deferred. One finding event, no plan write:
   #
   #   finding ref=<record>#<n> to=<defer|fix> by=<git user.name> [why=<why>]
   #           [severity=<S> reach=<reach> title=<title> stated=<sentence>]          (the bracketed fields: a deferral)
@@ -1483,8 +1486,7 @@ PF_PAIRS_LIST
     printf '%s\n' "$_PROOF_FINDINGS" | awk -v id="$FM_ID" -v f="${1:-to}" "$(proof_bind_awk)"'proof_bound($0) == id { t = proof_fkv($0, f) } END { print t }'
   }
   finding_move_lines() {
-    if ! bionic_need proof.sh proof_finding_rating \
-       || ! declare -F _proof_moved_to >/dev/null 2>&1; then
+    if ! bionic_need proof.sh cause_state; then
       poker_unloaded "lib/proof.sh" "finding-move with the same arguments"
     fi
     FM_WHY=""; [ -n "$FM_ROW" ] || FM_WHY="$(log_text "$(deferral_fold "$FM_WHY_RAW")")"
@@ -1496,7 +1498,7 @@ PF_PAIRS_LIST
     plan_verb_open finding-move
     finding_read "$PV_PLAN" "$PV_REPO" "$FM_ID"
     case $? in
-      0) FM_S="$FR_S"; FM_R="$FR_R"; FM_PLACE="$FR_O"; FM_TITLE="$FR_T"; FM_RATED="$FR_S $FR_R $FR_P" ;;
+      0) FM_S="$FR_S"; FM_R="$FR_R"; FM_TITLE="$FR_T" ;;
       2) poker_fold_unread "finding-move with the same arguments" ;;
       *) die "REFUSED — $FR_WHY; the plan is unchanged."; exit 1 ;;
     esac
@@ -1529,17 +1531,19 @@ PF_PAIRS_LIST
     fi
     # A SENTENCE MOVES NOTHING: it is the orchestrator's, given before the release is asked, so it asks no words. Its
     # event restates where the finding stands (its newest `to=`, which the reader's standing fact keeps): none, the
-    # registration's deferral or a person's defer. A finding moved to fix or to a row is no carry, and is refused.
+    # an older registration's deferral or a call. One the person moved to fix, or moved to a row, is no carry, and is refused.
     if [ "$FM_TO" = stated ]; then
       FM_STAND="$(finding_stand)"
       case "$FM_STAND" in
         ''|deferred|defer) : ;;
-        *) die "REFUSED — $(clean "$FM_ID") stands moved to $FM_STAND, and a Known-limits sentence is a carried finding's; nothing is written. A move to fix or to a row is no carry: state the sentence of a deferred finding, or move this one again with finding-move."; exit 1 ;;
-      esac
+        fix) ! _proof_fix_ruled "$PV_PLAN" "$FM_ID" ;;
+        *) false ;;
+      esac || {
+        die "REFUSED — $(clean "$FM_ID") stands moved to $FM_STAND, and a Known-limits sentence is a carried finding's; nothing is written. A move to fix or to a row is no carry: state the sentence of a deferred finding, or move this one again with finding-move."; exit 1; }
       FM_SHOWN="$(proof_finding_sentence "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same sentence"
       FM_AC="$(proof_refutes "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same sentence"
       if [ "${FM_SHOWN%%$'\t'*}" = never ] && [ -z "$FM_AC" ]; then
-        die "REFUSED — $(clean "$FM_ID") is rated $FM_RATED, and no page shows a Known-limits sentence for it: the release approval, the Known limits and the pull request print a carried finding's, and the approval's carry answer an open one's short of S1; nothing is written. Fix: once the person defers it, the sentence goes with that move: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$FM_ID") defer --why '<why>' '<sentence>'"
+        die "REFUSED — $(clean "$FM_ID") is rated $FM_S $FM_R and stands $FR_P, and no page shows a Known-limits sentence for it: the release approval, the Known limits and the pull request print a carried finding's, and the approval's carry answer an open one's short of S1; nothing is written. Fix: once the person defers it, the sentence goes with that move: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$FM_ID") defer --why '<why>' '<sentence>'"
         exit 1
       fi
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" ${FM_STAND:+"to=$FM_STAND"} "stated=$(deferral_escape "$FM_SENT")" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"} \
@@ -1586,8 +1590,9 @@ PF_PAIRS_LIST
       say "finding-move — $(clean "$FM_ID") fixed by $FM_ROW, by $(clean "$FM_WHO"): its move is in the run's log. It reads fixed once $FM_ROW has landed green."
       exit 0
     fi
+    poker_then finding_called "$PV_PLAN" "$PV_REPO" "${FM_ID%#*}"
     say "finding-move — $(clean "$FM_ID") to $FM_TO, by $(clean "$FM_WHO"): its move is in the run's log ($(clean "$FM_EV"))."
-    case "$FM_OLD" in deferred) FM_OLD=defer ;; defer|fix) ;; *) FM_OLD="$FM_PLACE" ;; esac
+    [ "$FM_OLD" != deferred ] || FM_OLD=defer
     [ "$FM_OLD" != defer ] || FM_OLD="defer --why $([ -n "$FM_W" ] && printf '%q' "$FM_W" || printf "'<why>'")"
     case "$FM_OLD" in defer*|fix) poker_undo "session-poker.sh finding-move" "<id>=$FM_ID" "<its old place>=$FM_OLD" ;; esac
     exit 0
@@ -1596,9 +1601,9 @@ PF_PAIRS_LIST
   # finding_disposition: one line per standing finding (`proof_findings_standing`), in its order:
   #
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
-  #           state=<open|waived|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
+  #           state=<open|waived|fixed|deferred> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
-  # state is the owner's: fixed fixed, waived (`owed_findings_said`), fix open, defer deferred, note accepted. One
+  # state is the owner's: fixed fixed, waived (`owed_findings_said`), fix and unweighed open, defer deferred. One
   # `owed_findings_settled` leaves out gets one owed item: `finding_owed_key` open, its carry's deferred. The plan is not written;
   # unread facts are said on stderr, and the return is 2.
   finding_disposition() {
@@ -1617,7 +1622,7 @@ PF_PAIRS_LIST
         continue
       fi
       DSP_GOT="${_PROOF_GOT//$'\t'/$'\037'}"
-      while IFS=$'\037' read -r DSP_N DSP_S DSP_R DSP_W _ _ DSP_T DSP_SAID _; do
+      while IFS=$'\037' read -r DSP_N DSP_S DSP_R DSP_W _ DSP_T DSP_SAID _; do
         [ -n "$DSP_N" ] || continue
         DSP_FID="$DSP_EV#$DSP_N"
         case $'\n'"$DSP_STAND" in
@@ -1633,9 +1638,10 @@ PF_PAIRS_LIST
         DSP_STATED=""
         case "$DSP_P" in
           fixed|waived) DSP_STATE="$DSP_P" ;;
-          fix)
+          fix|unweighed)
+            # A cause with no call is the orchestrator's to weigh, so nobody else is asked of it.
             DSP_STATE=open
-            [ -n "$DSP_ROWS$DSP_SET" ] || finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" "$DSP_Q" ;;
+            [ "$DSP_P" = unweighed ] || [ -n "$DSP_ROWS$DSP_SET" ] || finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" "$DSP_Q" ;;
           defer)
             DSP_STATE=deferred
             # An unruled deferral is a carry the run chose, an ask until the release's approval; a settled one owes
@@ -1645,7 +1651,6 @@ PF_PAIRS_LIST
                    "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval rules it"
             DSP_STATED="$(proof_finding_sentence "$PV_PLAN" "$DSP_FID" "$DSP_S" "$DSP_P")" || DSP_STATED=""
             DSP_STATED="${DSP_STATED#carried$'\t'}" ;;
-          *) DSP_STATE=accepted ;;
         esac
         DSP_LINE="finding $DSP_FID $DSP_S user-facing=$DSP_R record=$DSP_EV at=$DSP_W row=${DSP_ROWS:-—} state=$DSP_STATE"
         if [ "$DSP_STATE" = deferred ]; then
