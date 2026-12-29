@@ -119,7 +119,7 @@ expect_eq "(b1) the command ran twice: once per landing, each in a tree at its c
        END { printf "%d|%s|%s|%s|%s", n, (k1 in g ? k1 : "-"), g[k1], (k2 in g ? k2 : "-"), g[k2] }')"
 expect_eq "(b2) …never in the branch's checkout or the row's tree" "0" \
   "$(lc_runs both | awk -F'|' -v r1="dir=$RB" -v r2="dir=$RB2" '$3 == r1 || $3 == r2 || index($3, r1 "/.worktrees/") == 1 || index($3, r2 "/.worktrees/") == 1 { n++ } END { print n + 0 }')"
-anchor fn payload/scripts/lib/line.sh '_line_checks "$plan" "$root" "$row" "$base" "$c" ""' _line_hand ':'
+anchor fn payload/scripts/lib/line.sh 'line_checks_run merge "$plan" "$root" "$row" "$base" "$c" "$wt" "$branch" "$onto"' _line_hand ':'
 RBM="$(lc_world "$(lc_rec both-m)")"; lc_change "$RBM" T2 "T2's f"
 LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_hand lc_hand "$RBM" T2
 expect_eq "(b1m) MUTANT the hand path's call removed: T2 lands and the command never ran, so (b1) can fail" "0|0" \
