@@ -695,16 +695,16 @@ return 0
 # ─── stop_turn_read, stop_turn_facts and stop_fill_ledger ───
 #
 # A turn's facts for the fill duty and the stop event, each once per process; 0 when the turn could be read, else 1.
-# stop_turn_read reads the transcript alone and no fact of the run, so the begin line can name its turn. It sets:
+# stop_turn_read reads the transcript alone, so the begin line can name its turn. It sets:
 #   _ST_STREAM      the records below
 #   _ST_PREV_END    the last turn end before this turn's prompt, else the epoch's start
 #   _ST_TURN _ST_MARK_TS   the prompt's uuid (else timestamp) and timestamp
 # and stop_turn_facts the rest:
 #   _ST_PLAN        the bound open plan or empty; _ST_LIVE 1 past Step 3
 #   _ST_LAUNCHED    this turn's unrefused main-thread Agent names, a row's id where its roster row has row=
-#   _ST_CURRENT _ST_STATE _ST_CEILING _ST_WIDTH _ST_OPEN _ST_FREE   the step, and the numbers of the width
+#   _ST_CURRENT _ST_STATE _ST_CEILING _ST_WIDTH _ST_OPEN _ST_FREE   the step and the width
 #   _ST_ROSTER _ST_ACKS _ST_ORDERS _ST_STOPS   the slot owner's arguments
-#   _ST_IDLE        every ready row not launched while a slot was free, comma-joined
+#   _ST_IDLE        the ready rows not launched while a slot was free
 #   _ST_GAP _ST_NAMED   the ready rows not launched, writers only while a slot is free, and their ids
 # The records, reset at every prompt, tab-separated, values squashed of tabs and newlines:
 #   USER <text> <ts> <uuid>   a user text record, less the fed-back Stop refusal (isMeta or isSynthetic, "Stop hook
@@ -924,8 +924,7 @@ stop_steps_close() {  # <event> -> always 0
   return 0
 }
 
-# The first check, before the re-entry guard: the open step asks closed and the turn's facts gathered. It never prints,
-# nor do the two writers below, so each runs in the C locale: bash 3.2 and awk lag in UTF-8.
+# The first check. It and the two writers below never print, so each runs in the C locale: bash 3.2 and awk lag in UTF-8.
 stop_fill_ledger() {  # <event> -> always 0
   local -x LC_ALL=C
   stop_steps_close "${1:-}"
@@ -933,12 +932,12 @@ stop_fill_ledger() {  # <event> -> always 0
   return 0
 }
 
-# A turn's end is two events of its bound open run, each written by one function and silent when the log cannot be:
-#   run/v1|ev=begin|what=stop|session|turn|at                                  before the first check
-#   run/v1|ev=stop|session|turn|current|launched|idle|secs|[late|]at           at the very end
-# A begin with no stop is an end that was killed. secs: `<check>:<seconds>`, comma-joined in order; late: the check the
-# clock ran out in, its own seconds so far whole. A refused turn's re-entry is an end of its own under the same turn=.
-_stop_run() {  # -> 0 the turn's end has a run to write to, its writers loaded; _ST_LOG its log, worked out once for both
+# A turn's end is two events of its bound open run, silent when the log cannot be written:
+#   ev=begin|what=stop|session|turn   before the first check
+#   ev=stop|session|turn|current|launched|idle|secs[|late]   at the very end
+# A begin with no stop was killed. secs: `<check>:<seconds>` in order; late: the check the clock ran out in, its seconds
+# whole. A refused turn's re-entry is an end of its own under the same turn=.
+_stop_run() {  # -> 0 the end has a run to write to; _ST_LOG its log, worked out once for both
   [ "${BIONIC_ENGAGED:-0}" = 1 ] && [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -r "${BIONIC_RUN_PLAN:-}" ] \
     && bionic_need line.sh line_log && bionic_need log.sh log_append || return 1
   [ -n "${_ST_LOG:-}" ] || _ST_LOG="$(line_log "$BIONIC_RUN_PLAN")"
@@ -1165,8 +1164,8 @@ stop_agent_armed() {  # -> 0 armed; 1 not
   [ ! -L "$roster" ] && [ -f "$roster" ]
 }
 
-# ─── stop_late: a late turn end exits 0, silent, as the person can act on nothing; the report counts its stop event ───
-# An agent's late stop is no end of a turn: it leaves a hand line of its own.
+# ─── stop_late: a late end exits 0, silent, as the person can act on nothing; the report counts it ───
+# An agent's late stop is no end of a turn: it leaves a hand line.
 stop_late_arm() {  # <event> -> 0
   bionic_judged && [ -n "${BIONIC_SID:-}" ] && [ -d "${BIONIC_ROOT:-}/.bionic/tmp" ] || return 0
   bionic_deadline_arm stop stop_late "${1:-}"
