@@ -1918,7 +1918,7 @@ world_tick 50; plant 3 work k "$$"; plant 4 work k "$DR_PID"; RQ_0="$(rq_room)";
 expect_eq "RQ.1 one test has run 150 s and two have waited 50 s in all: a second writer has room; at 210 s against 170 s, still; once they have waited longer than it ran, none" \
   "room=yes waiting=2 waited=50 ran=150|room=yes waiting=2 waited=170 ran=210|room=no waiting=2 waited=410 ran=330" "$RQ_0|$RQ_1|$(world_tick 120; rq_room)"
 rq_fill() { ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; . "$REPO_ROOT/payload/scripts/lib/follow.sh" 2>/dev/null
-  RQ_WORK="$1"; shift; follow_rows() { FOLLOW_WORK="$RQ_WORK"; }; follow_places() { return 1; }; fill_ledger_live() { :; }; roster_slot_writers() { printf '%s' "$RQ_WORK"; }
+  RQ_WORK="$1"; shift; follow_rows() { FOLLOW_WRITERS="$RQ_WORK"; }; follow_places() { return 1; }; fill_ledger_live() { :; }; roster_slot_writers() { printf '%s' "$RQ_WORK"; }
   [ "$1" != fill_gate_width ] || fill_facts_load "$RQ_PLAN"; "$@" ); }  # the width's callers load the run's facts first
 rq_start() { if fill_start_free "$RQ_PLAN" T2 "$D/roster" "$WORLD_SID" "$D/none"; then echo starts; else echo "$FILL_WHY: $FILL_SAID"; fi; }
 expect_eq "RQ.2 the same queue: with no agent at work the first writer is offered and starts; beside one, neither (offered|starts)" "1|starts 1|room" \
