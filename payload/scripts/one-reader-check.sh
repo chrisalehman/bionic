@@ -138,7 +138,7 @@ log_table="$root/payload/scripts/lib/log.sh"
 [ -f "$log_table" ] || { printf 'one-reader-check: %s is no file, so no event type is declared\n' "$log_table" >&2; exit 2; }
 ruled_types="$(LC_ALL=C awk -v f="$log_table" '
   /^[ \t]*#/ { next }
-  /^LOG_TYPES="([$][{]LOG_TYPES[}])?[ a-z]*"$/ {
+  /^LOG_TYPES="([$][{]LOG_TYPES[}])?[ a-z-]*"$/ {
     v = $0; sub(/^LOG_TYPES="/, "", v); sub(/"$/, "", v)
     if (!sub(/^[$][{]LOG_TYPES[}]/, "", v)) set = ""
     set = set " " v; n++; next

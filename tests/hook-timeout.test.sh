@@ -698,26 +698,26 @@ HT_ARGS='*/bionic-fold.*' ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in
 expect_eq "ONE-1 a deny held past its 1 s deadline once printed: the deadline fired, one document on stdout, exit 0" \
   "fired|1|0" "$([ ! -e "$HT_SLOW/fired" ] || echo fired)|$(printf '%s' "$HT_OUT" | jq -s length)|$HT_RC"
 
-section "TURN-END — a turn end past its deadline ends every time, silent, with one hand line that is not a refusal"
-# fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or none, or its
-# deadline is not armed, so a slowed end writes no line; the end prints anything, or its hand line names no duty.
+section "TURN-END — a turn end past its deadline ends every time, silent, its stop event saying late and no refusal's line written"
+# fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or no stop event, or
+# its deadline is not armed, so a slowed end is not late; the end prints anything, or its event names no check.
 R_TE="$(mk_repo turn-end)"; TE_PLAN="$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md"
 bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$TE_PLAN" wave)"
 jq -nc --arg s "$SID" --arg d "$R_TE" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/te.json"
-te_hands() { /usr/bin/grep -h 'ev=hand|' "$(run_log "$TE_PLAN")" 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
-te_duty() { /usr/bin/grep -h 'ev=hand|' "$(run_log "$TE_PLAN")" 2>/dev/null | tail -1 | /usr/bin/grep -oE '\|duty=[a-z_]+\|' | tr -d '|'; }
+te_ends() { /usr/bin/grep -hE '[|]ev=(begin|stop|hand)[|]' "$(run_log "$TE_PLAN")" 2>/dev/null | sed -E 's/^run\/v1\|ev=([a-z]*)\|.*/\1/' | xargs; }
+te_late() { /usr/bin/grep -h '|ev=stop|' "$(run_log "$TE_PLAN")" 2>/dev/null | tail -1 | /usr/bin/grep -oE '\|late=[a-z_]+\|' | tr -d '|'; }
 te_stop() { rm -f "$HT_SLOW/fired"; ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
 te_want=""
 for n in 1 2 3; do
-  te_stop slow; te_want="${te_want:+$te_want }what=turn-end-unjudged deadline=1"
-  expect_eq "TE-$n slow end $n in a row: exit 0, silent on both streams, one hand line more and none a refusal's" "0|||$te_want" \
-    "$HT_RC|$HT_OUT|$HT_ERR|$(te_hands)"
-  te_d="$(te_duty)"; te_d="${te_d#duty=}"
-  expect_nonempty "TE-$n …the hand line names the duty the deadline stopped" "$te_d"
+  te_stop slow; te_want="${te_want:+$te_want }begin stop"
+  expect_eq "TE-$n slow end $n in a row: exit 0, silent on both streams, a begin and a stop more and no hand line" "0|||$te_want" \
+    "$HT_RC|$HT_OUT|$HT_ERR|$(te_ends)"
+  te_d="$(te_late)"; te_d="${te_d#late=}"
+  expect_nonempty "TE-$n …the stop event names the check the deadline stopped" "$te_d"
   expect_eq "TE-$n …at its deadline, which fired while its work was held" "fired" "$(ht_fired)"
 done
 te_stop
-expect_eq "TE-4 a turn end judged in time passes, silent, and writes no hand line" "0|$te_want|" "$HT_RC|$(te_hands)|$HT_OUT"
+expect_eq "TE-4 a turn end judged in time passes, silent, and its stop event is not late" "0|$te_want begin stop||" "$HT_RC|$(te_ends)|$(te_late)|$HT_OUT"
 
 section "KEPT-WHOLE — a kept answer comes back whole, and a label is built only when counted"
 # fails-when: lib/proof.sh `_proof_derive_got` drops a last line break or part of a character, to either reader (KC-1);
@@ -743,7 +743,7 @@ section "LATE — a check out of time refuses only an act that is hard to undo; 
 # an agent start late after its record is refused or leaves no line, or a start late before its record goes ahead (LT-6, LT-7).
 R_LT="$(mk_repo late)"; LT_PLAN="$R_LT/.bionic/docs/plans/epic-01-demo/wave-01-n.plan.md"
 bound_marker "$R_LT" "$SID" "$(plan_fixture --current 5 "$LT_PLAN" wave)"
-# One late turn end dated before the plan's approval, which the sheet's count leaves out (LT-10).
+# One late turn end in the form an older log holds, which the report counts with the new ones (LT-10).
 printf 'run/v1|ev=hand|what=turn-end-unjudged|deadline=1|why=ran out of time|at=2026-10-04T00:00:30Z\n' >> "$(run_log "$LT_PLAN")"
 seal_fixture "$LT_PLAN" "$(run_log "$LT_PLAN")"
 lt_hands() { /usr/bin/grep -h "|ev=hand|what=$1|" "$(run_log "$LT_PLAN")" 2>/dev/null | /usr/bin/grep -c . ; }
@@ -801,21 +801,21 @@ expect_eq "LT-7 a start held past its deadline before its record is refused for 
   "$(dl_late_out)|$(ht_fired)|$(lt_roster lt2)"
 expect_contains "LT-7 …in the deadline's words" "ran out of time" "$HT_ERR"
 expect_eq "LT-7 …and no unchecked line" "1" "$(lt_hands dispatch-unjudged)"
-# fails-when: a late turn end prints anything or leaves no event (LT-9); the sheet has no count of them, or counts one from
-# before the approval, or a late command or dispatch with them (LT-10).
+# fails-when: a late turn end prints anything or leaves no event (LT-9); the report leaves one out, or counts a late command
+# or dispatch with them (LT-10).
 jq -nc --arg s "$SID" --arg d "$R_LT" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/lt-stop.json"
-lt_unchecked() {  # -> the situation report's count of unchecked turn ends
+lt_share() {  # -> the situation report's share of the turn ends out of time
   (cd "$R_LT" && env HOME="$FAKE_HOME" TMPDIR="$HT_TMP" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
     BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" bash "$BIONIC_HOOKS_DIR/session-poker.sh" sitrep "$LT_PLAN" 2>&1) \
-    | sed -n 's/^turn-ends\.unchecked: \([^ ]*\) — .*/\1/p'
+    | sed -nE 's/^turn ends out of time: ([0-9]+ of [0-9]+ \([0-9]+%\)) .*/\1/p'
 }
-expect_eq "LT-10 the report counts none of the one late turn end dated before the approval" "0" "$(lt_unchecked)"
+expect_eq "LT-10 the report counts the one late turn end of the older form" "1 of 1 (100%)" "$(lt_share)"
 for lt_n in 1 2 3; do
   ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/lt-stop.json" "$R_LT" slow
   expect_eq "LT-9 turn end $lt_n, slowed past its deadline: it ends, nothing for the person on either stream" "0|||fired" \
     "$HT_RC|$HT_OUT|$HT_ERR|$(ht_fired)"
-  expect_eq "LT-9 …and the log holds its event" "$((lt_n + 1))" "$(lt_hands turn-end-unjudged)"
+  expect_eq "LT-9 …and the log holds its event" "$lt_n" "$(/usr/bin/grep -c '|ev=stop|.*|late=' "$(run_log "$LT_PLAN")")"
 done
-expect_eq "LT-10 …and three since it: the three late turn ends, and no late command or dispatch" "3" "$(lt_unchecked)"
+expect_eq "LT-10 …and the three since it, and no late command or dispatch" "4 of 4 (100%)" "$(lt_share)"
 
 finish

@@ -692,17 +692,19 @@ fi
 return 0
 }
 
-# ─── stop_turn_facts and stop_fill_ledger ───
+# ─── the turn's facts and its two events ───
 #
-# A turn's facts for the fill duty and the stop event, once per process; 0 when the turn could be read, else 1. Sets:
-#   _ST_STREAM      the records below; _ST_PLAN the bound open plan or empty; _ST_LIVE 1 past Step 3
-#   _ST_PREV_END    the last turn end before this turn's prompt, else the epoch's start
+# Each read once per process; 0 when the turn could be read, else 1. stop_turn_read reads the transcript alone, so the
+# begin event can name its turn. It sets:
+#   _ST_STREAM      the records below
+#   _ST_PREV_END    the last turn end before this prompt, else the epoch's start
 #   _ST_TURN _ST_MARK_TS   the prompt's uuid (else timestamp) and timestamp
+# stop_turn_facts sets the rest:
+#   _ST_PLAN        the bound open plan or empty; _ST_LIVE 1 past Step 3
 #   _ST_LAUNCHED    this turn's unrefused main-thread Agent names, a row's id where its roster row has row=
-#   _ST_CURRENT _ST_STATE _ST_CEILING _ST_WIDTH _ST_OPEN _ST_FREE   the ledger's numbers
+#   _ST_CURRENT _ST_STATE _ST_CEILING _ST_WIDTH _ST_OPEN _ST_FREE   the step and the width
 #   _ST_ROSTER _ST_ACKS _ST_ORDERS _ST_STOPS   the slot owner's arguments
-#   _ST_READY _ST_READY_N _ST_SENT   every ready id, untrimmed; their count; how many this turn launched
-#   _ST_MISSED      min(free, ready writers not launched) + ready read-only rows not launched
+#   _ST_IDLE        the ready rows not launched while a slot was free
 #   _ST_GAP _ST_NAMED   the ready rows not launched, writers only while a slot is free, and their ids
 # The records, reset at every prompt, tab-separated, values squashed of tabs and newlines:
 #   USER <text> <ts> <uuid>   a user text record, less the fed-back Stop refusal (isMeta or isSynthetic, "Stop hook
@@ -713,30 +715,15 @@ return 0
 #   SD-DECLINE <name> <reason>   `standdown-declined: <name> <reason>` starting a line of main-thread assistant text
 # The window holds about 7.5 times the largest turn measured.
 SCAN_WINDOW_LINES=2000
-stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
-  [ "${_ST_DONE:-0}" = 1 ] && return "${_ST_RC:-1}"
-  _ST_DONE=1; _ST_RC=1
-  _ST_STREAM=""; _ST_PLAN=""; _ST_LIVE=0; _ST_PREV_END=""; _ST_TURN=""; _ST_MARK_TS=""
-  _ST_LAUNCHED=""; _ST_CURRENT=""; _ST_STATE=""; _ST_CEILING=""
-  _ST_WIDTH=""; _ST_OPEN=""; _ST_FREE=""; _ST_READY=""; _ST_MISSED=""; _ST_NAMED=""
-  _ST_READY_N=0; _ST_SENT=0
-  _ST_GAP=""; _ST_LIVE_HEAD=""; _ST_FACTS=""; _ST_STOPS=""
-  _ST_ROSTER="$(roster_path "$BIONIC_ROOT" "$BIONIC_SID")"
-  _ST_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-${BIONIC_SID}.state"
-  _ST_ORDERS="$BIONIC_ROOT/.bionic/tmp/stop-orders-${BIONIC_SID}.state"
-  local tr fold rest ready count want cap owed writers FILL_OPEN
-  local digest at rvat gap rcount rgap slot
-
+stop_turn_read() {  # -> 0 the turn read · 1 nothing to read
+  [ "${_ST_READ:-0}" = 1 ] && return "${_ST_READ_RC:-1}"
+  _ST_READ=1; _ST_READ_RC=1
+  _ST_STREAM=""; _ST_PREV_END=""; _ST_TURN=""; _ST_MARK_TS=""; _ST_LAUNCHED=""
+  local tr fold
   [ "$(bionic_jq .hook_event_name)" = Stop ] || return 1
   [ "${BIONIC_ENGAGED:-0}" = 1 ] || return 1
   tr="$(bionic_jq .transcript_path)"
   [ -n "$tr" ] && [ -f "$tr" ] && [ ! -L "$tr" ] || return 1
-
-  case "$BIONIC_RUN_WORD" in
-    bound-open) _ST_PLAN="$BIONIC_RUN_PLAN" ;;
-  esac
-  [ -n "$_ST_PLAN" ] && [ -f "$_ST_PLAN" ] || _ST_PLAN=""
-  stop_facts_load
 
   _ST_STREAM=$(tail -n "$SCAN_WINDOW_LINES" "$tr" 2>/dev/null | jq -Rr '
     def one: tostring | gsub("[\n\t\r]"; " ");
@@ -793,8 +780,7 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
       )
   ' 2>/dev/null) || _ST_STREAM=""
   [ -n "$_ST_STREAM" ] || return 1
-  _ST_RC=0
-  [ ! -s "$_ST_ROSTER" ] || ! bionic_need agents.sh live_stops || _ST_STOPS="$(live_stops "$tr")"
+  _ST_READ_RC=0
 
   # One line, its fields joined by 0x1f: a tab is whitespace to `read`, so empty fields would collapse.
   fold="$(printf '%s\n' "$_ST_STREAM" | awk -F'\t' '
@@ -817,6 +803,28 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
     }')"
   IFS=$'\037' read -r _ST_PREV_END _ST_TURN _ST_MARK_TS _ST_LAUNCHED <<< "$fold"
   [ -n "$_ST_PREV_END" ] || _ST_PREV_END="0000-00-00T00:00:00Z"
+  return 0
+}
+stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
+  [ "${_ST_DONE:-0}" = 1 ] && return "${_ST_RC:-1}"
+  _ST_DONE=1; _ST_RC=1
+  _ST_PLAN=""; _ST_LIVE=0; _ST_CURRENT=""; _ST_STATE=""; _ST_CEILING=""
+  _ST_WIDTH=""; _ST_OPEN=""; _ST_FREE=""; _ST_IDLE=""; _ST_NAMED=""
+  _ST_GAP=""; _ST_LIVE_HEAD=""; _ST_FACTS=""; _ST_STOPS=""
+  _ST_ROSTER="$(roster_path "$BIONIC_ROOT" "$BIONIC_SID")"
+  _ST_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-${BIONIC_SID}.state"
+  _ST_ORDERS="$BIONIC_ROOT/.bionic/tmp/stop-orders-${BIONIC_SID}.state"
+  local rest ready want cap owed writers FILL_OPEN
+  local digest at rvat gap rgap slot
+
+  stop_turn_read || return 1
+  _ST_RC=0
+  case "$BIONIC_RUN_WORD" in
+    bound-open) _ST_PLAN="$BIONIC_RUN_PLAN" ;;
+  esac
+  [ -n "$_ST_PLAN" ] && [ -f "$_ST_PLAN" ] || _ST_PLAN=""
+  stop_facts_load
+  [ ! -s "$_ST_ROSTER" ] || ! bionic_need agents.sh live_stops || _ST_STOPS="$(live_stops "$(bionic_jq .transcript_path)")"
 
   # The tick's digest (lib/patrol.sh). One older than the previous turn end, or with no at=, is no digest.
   digest="$(tick_digest_path "$BIONIC_ROOT" "$BIONIC_SID")"
@@ -834,9 +842,10 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
     fi
   }
 
-  [ -n "$_ST_PLAN" ] && fill_ledger_live "$_ST_PLAN" || return 0
-  _ST_LIVE=1
+  [ -n "$_ST_PLAN" ] || return 0
   _ST_CURRENT="$(_fill_current_field "$_ST_PLAN")"
+  fill_ledger_live "$_ST_PLAN" || return 0
+  _ST_LIVE=1
   # A person's cap or none: a probe's number caps nothing.
   _ST_CEILING="$(fill_cap "$_ST_PLAN")"
 
@@ -879,29 +888,22 @@ ST_WANT
   if [ "$want" -gt 0 ] && [ "$_ST_FREE" -eq 0 ] && { [ -z "$cap" ] || [ "$_ST_OPEN" -lt "$cap" ]; }; then
     _ST_STATE=hold
   fi
-  count=0; gap=0; rcount=0; rgap=0; _ST_READY=""; _ST_NAMED=""
+  gap=0; rgap=0
   while IFS=$'\t' read -r rest slot; do
     [ -n "$rest" ] || continue
-    _ST_READY_N=$((_ST_READY_N + 1))
-    _ST_READY="${_ST_READY}${_ST_READY:+ }${rest}"
-    if fill_row_launched "$rest" "$_ST_LAUNCHED"; then
-      _ST_SENT=$((_ST_SENT + 1))
-      continue
-    fi
+    fill_row_launched "$rest" "$_ST_LAUNCHED" && continue
+    [ "$_ST_FREE" -eq 0 ] || _ST_IDLE="${_ST_IDLE}${_ST_IDLE:+,}${rest}"
     [ "$slot" = o ] && continue
     if [ "$slot" = r ]; then
-      rcount=$((rcount + 1))
       rgap=$((rgap + 1))
       _ST_NAMED="${_ST_NAMED}${_ST_NAMED:+ }${rest}"
       continue
     fi
-    count=$((count + 1))
     gap=$((gap + 1))
     [ "$_ST_FREE" -gt 0 ] && _ST_NAMED="${_ST_NAMED}${_ST_NAMED:+ }${rest}"
   done <<ST_READY
 $ready
 ST_READY
-  _ST_MISSED=$(( (count < _ST_FREE ? count : _ST_FREE) + rcount ))
   _ST_GAP=$(( (_ST_FREE > 0 ? gap : 0) + rgap ))
   return 0
 }
@@ -922,35 +924,38 @@ stop_steps_close() {  # <event> -> always 0
   return 0
 }
 
-# One stop event per Stop of an engaged run with a live ledger. It never prints, so it runs in the C locale:
-# bash 3.2 and awk lag in UTF-8.
-#   run/v1|ev=stop|session|turn|current|state|ceiling|width|open|free|ready|launched|declined|missed|idle|room|at
-# idle: ready rows not launched while a slot was free; room: the free slots; declined: kept, empty. It runs before the
-# re-entry guard, so a refused turn records twice under one turn=, the later counted.
+# It and the two writers below never print, so run in the C locale: bash 3.2 and awk lag in UTF-8.
 stop_fill_ledger() {  # <event> -> always 0
   local -x LC_ALL=C
   stop_steps_close "${1:-}"
-  [ "${1:-}" = Stop ] || return 0
-  stop_turn_facts || return 0
-  [ "$_ST_LIVE" = 1 ] || return 0
-  local ready launched idle turn current
-  bionic_need line.sh line_event || return 0
-  ready="${_ST_READY// /,}"
-  launched="$_ST_LAUNCHED"
-  idle=""
-  if [ "${_ST_FREE:-0}" -gt 0 ] 2>/dev/null; then
-    local -a idle_ids
-    local id
-    read -r -a idle_ids <<< "$_ST_READY"
-    for id in ${idle_ids[@]+"${idle_ids[@]}"}; do
-      fill_row_launched "$id" "$_ST_LAUNCHED" && continue
-      idle="${idle}${idle:+,}${id}"
-    done
-  fi
+  [ "${1:-}" != Stop ] || stop_turn_facts
+  return 0
+}
+
+# A turn's end: a begin event before its first check, a stop event last; a begin with no stop was killed.
+# secs: `<check>:<seconds>` in order; late: the check the clock ran out in, its seconds whole.
+# A re-entry is an end of its own under the same turn=.
+_stop_run() {  # -> 0 the end has a run to write to, _ST_LOG its log, read once
+  [ "${BIONIC_ENGAGED:-0}" = 1 ] && [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -r "${BIONIC_RUN_PLAN:-}" ] \
+    && bionic_need line.sh line_log && bionic_need log.sh log_append || return 1
+  [ -n "${_ST_LOG:-}" ] || _ST_LOG="$(line_log "$BIONIC_RUN_PLAN")"
+  [ -n "$_ST_LOG" ]
+}
+stop_begin() {  # <event> -> always 0
+  local -x LC_ALL=C
+  [ "${1:-}" = Stop ] && _stop_run || return 0
+  stop_turn_read
+  RUN_LOG="$_ST_LOG" log_append begin what=stop "session=${BIONIC_SID//[|$'\r\n']/ }" "turn=${_ST_TURN//[|$'\r\n']/ }" >/dev/null 2>&1
+  return 0
+}
+stop_end() {  # <event> [<the check the clock ran out in>] -> always 0
+  local -x LC_ALL=C
+  [ "${1:-}" = Stop ] && _stop_run || return 0
+  local secs="${BIONIC_STEP_SECS:-}" turn="${_ST_TURN:-}" current="${_ST_CURRENT:-}" launched="${_ST_LAUNCHED:-}" idle="${_ST_IDLE:-}"
+  [ -z "${2:-}" ] || secs="${secs}${secs:+,}$2:$((SECONDS - ${BIONIC_STEP_AT:-0}))"
   # Every value is a computed number or squashed of bars and line breaks.
-  turn="${_ST_TURN//[|$'\r\n']/ }"; current="${_ST_CURRENT//[|$'\r\n']/ }"
-  launched="${launched//[|$'\r\n']/_}"; idle="${idle//[|$'\r\n']/_}"; ready="${ready//[|$'\r\n']/_}"
-  line_event "$_ST_PLAN" stop "session=${BIONIC_SID//[|$'\r\n']/ }" "turn=${turn}" "current=${current}" "state=${_ST_STATE}" "ceiling=${_ST_CEILING}" "width=${_ST_WIDTH}" "open=${_ST_OPEN}" "free=${_ST_FREE}" "ready=${ready}" "launched=${launched}" "declined=" "missed=${_ST_MISSED}" "idle=${idle}" "room=${_ST_FREE}" >/dev/null 2>&1
+  RUN_LOG="$_ST_LOG" log_append stop "session=${BIONIC_SID//[|$'\r\n']/ }" "turn=${turn//[|$'\r\n']/ }" "current=${current//[|$'\r\n']/ }" \
+    "launched=${launched//[|$'\r\n']/_}" "idle=${idle//[|$'\r\n']/_}" "secs=$secs" ${2:+"late=$2"} >/dev/null 2>&1
   return 0
 }
 
@@ -1157,20 +1162,19 @@ stop_agent_armed() {  # -> 0 armed; 1 not
   [ ! -L "$roster" ] && [ -f "$roster" ]
 }
 
-# ─── stop_late: a late turn end exits 0, silent, as the person can act on nothing; the sheet counts its hand line ───
+# ─── stop_late: a late end exits 0, silent, as the person can act on nothing ───
+# An agent's late stop, no turn end, leaves a hand line.
 stop_late_arm() {  # <event> -> 0
   bionic_judged && [ -n "${BIONIC_SID:-}" ] && [ -d "${BIONIC_ROOT:-}/.bionic/tmp" ] || return 0
   bionic_deadline_arm stop stop_late "${1:-}"
   return 0
 }
 stop_late() {  # <event> -> exits 0
-  local duty="${BIONIC_DUTY:-start}" ev="${1:-}"
-  ev="${ev//[|$'\r\n']/ }"
-  (
-    bionic_need run.sh session_plan && bionic_need line.sh line_hand_event || exit 0
-    plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" || exit 0
-    line_hand_event "$plan" turn-end-unjudged "ran out of time" "deadline=${BIONIC_DEADLINE_SECS}" "duty=$duty" "event=$ev"
-  ) >/dev/null 2>&1 || :
+  local duty="${BIONIC_DUTY:-start}"
+  if [ "${1:-}" = Stop ]; then stop_end Stop "$duty"
+  elif _stop_run; then
+    line_hand_event "$BIONIC_RUN_PLAN" agent-stop-unjudged "ran out of time" "deadline=${BIONIC_DEADLINE_SECS}" "duty=$duty" >/dev/null 2>&1
+  fi
   exit 0
 }
 
