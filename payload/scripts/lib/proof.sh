@@ -473,8 +473,8 @@ proof_pushed_severity() {
 #
 #     <n> <S> <reach> <path:line|-> <shown 1|0> <title> <sentence|> <link> <other places> <yes|no> <who meets it>
 #
-# the last four `-` when unsaid, the places space-joined. A shell `read` split on tabs skips an empty sentence, so one that
-# reads past it splits on another byte. Exit 1 with the verb's refusal. proof_findings_each <record>...
+# the last four `-` when unsaid, the places space-joined. A `read` split on tabs skips an empty sentence: split on another
+# byte. Exit 1 with the verb's refusal. proof_findings_each <record>...
 # leads each line by `<record><TAB>`, a refusal by `!`; one start.
 proof_findings() {
   local out
@@ -697,7 +697,7 @@ cause_state() {
   _PROOF_STATE="$c"
 }
 # _proof_calls_load <plan> [<tree>] -> _PROOF_CALLS, `<record>#<n><TAB><newest whole call><TAB><held to><TAB><1 when stated>` per
-# finding item, an older log's deferral a call to ship; 2 unread.
+# finding, an older log's deferral a call; 2 unread.
 _PROOF_CALLS=""; _PROOF_CALLS_IN=""
 _proof_calls_load() {
   local l id to d by of said
@@ -2183,8 +2183,7 @@ _proof_readings_made() {
     _proof_roots_load; droot="$(docs_root "$tree" 2>/dev/null)"
     fixed="$(proof_fixed "$plan" "$tree")" || return 2
   fi
-  # One parse answers every reading; a pass is read only where an event calls a cause of it. A record read at two heads
-  # is named by a second spelling of its path.
+  # A pass is read only where an event calls a cause of it. A record read at two heads is named by a second spelling.
   while IFS= read -r l; do
     i=$((i + 1)); case "$l" in *"|ev=proof|"*) ;; *) continue ;; esac
     line_field_v e "$l" evidence; line_field_v r "$l" result; line_field_v h "$l" head; line_field_v a "$l" from
