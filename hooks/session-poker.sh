@@ -182,6 +182,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add inherited <suite>   run that suite file, red in the regression's whole run, at the plan's base in a scratch tree: red there too is inherited debt, written as an inherited: line; green there is a regression, refused"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add review <record> --question <evidence|adversarial|structure> --reader <roster name>   record a review: the review proof with the question, reviewer, result and scope"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add walk <record>   register the walk: its | AC | verdict | why | table and one verdict: line, read as the critic's; one walk proof and one proof naming each CONFIRMED criterion go to the run's log, the plan unwritten; a record that leaves out a criterion the standing walk confirms is refused; one ev=walk line goes to the landing record"
+  die "  bash ${HOOK_DIR}/session-poker.sh measure-again   measure the time limits the proven version missed again, once, in pairs with the last release; the tick does it otherwise"
   die "  bash ${HOOK_DIR}/session-poker.sh record-check <record> [<evidence|adversarial|structure>]   hold a review, walk or verdict record to the form proof-add holds it to, or a cuts record (record/<wave>/cuts.md) to its cut and rewrite lines' forms and red logs, and write nothing: a path, or one under the docs root (record/<wave>/<file>.md); the question defaults to the record's own question: line; a review's reader, head and calls, and a walk's criteria, are held only at registration"
   die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all> --why '<reason>'   waive that question, or all three, at the working head, one waiver event each in the run's log; it goes on the person's word"
   die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> --why '<reason>'   waive that criterion: one waiver event naming it in the run's log, which discharges it; it goes on the person's word"
@@ -562,6 +563,9 @@ case "$VERB" in
       || usage "bypass takes '<what was done>' --why '<reason>'."
     case "$1$3" in *$'\n'*|*$'\r'*|*'|'*) usage "bypass takes one line, no '|'." ;; esac
     BY_ACT="$1"; BY_WHY="$3"
+    ;;
+  measure-again)
+    [ $# -eq 0 ] || usage "measure-again takes no words: the tool reads the times itself."
     ;;
   end|reopen)
     [ $# -eq 0 ] || usage "$VERB takes no words: it acts on this session's run."
@@ -1824,6 +1828,7 @@ case "$VERB" in
   instruct) poker_verb_instruct ;;
   standing) poker_verb_standing ;;
   proof-add) poker_verb_proof_add "$@" ;;
+  measure-again) poker_verb_measure_again ;;
   waive) poker_verb_waive "$@" ;;
   finding-move) poker_verb_finding_move "$@" ;;
   release-check) poker_verb_release_check "$@" ;;

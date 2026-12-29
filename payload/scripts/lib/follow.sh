@@ -3,7 +3,8 @@
 # version of the working branch with no result and no whole run's proof. A run writes follow-<head>.log
 # in the whole run's grammar, a run line, one `follow` event and, on green, the regression proof at the version it ran,
 # never the branch's head at its end; one cut short (a signal, no admission, the follower ended) is no result, nor is a
-# timed run the machine was busy in, which writes an `unmeasured` event and stays due.
+# timed run the machine was busy in, which writes an `unmeasured` event and stays due. A timed run red on its limits alone is
+# followed once, at the same version, by pairs: those limits read in turn on the last release and on this version.
 
 case "${BASH_SOURCE[0]}" in */*) _FOLLOW_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _FOLLOW_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
@@ -113,6 +114,63 @@ _follow_timed_owed() {
   git -C "$1" grep -q -I -e '^# timed[[:space:]]*$' "$2" -- 'tests/*.test.sh' 2>/dev/null
 }
 
+# A limit on a `timed:` line is met at its number, or, written `<` and a number, under it; a time that is no number meets none.
+_FOLLOW_LIMIT_AWK='function follow_num(s) { return s ~ /^[0-9]+([.][0-9]+)?$/ }
+  function follow_met(s, l,   u) { u = sub(/^</, "", l); return follow_num(s) && follow_num(l) && (u ? s + 0 < l + 0 : s + 0 <= l + 0) }'
+FOLLOW_PAIRS=5
+# _follow_missed <log> <red files> -> the limits a red timed run missed, comma-joined; 1 where pairs could not answer it: a
+# check failed that is no limit, by the count each file ends on, or a file was cut short with limits left unread.
+_follow_missed() {
+  awk -v files="$2" "$_FOLLOW_LIMIT_AWK"'
+    /^timed: / && NF == 4 && !follow_met($3, $4) { if ($2 !~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/) bad = 1; n++; k = k "," $2 }
+    /^not measured: / { bad = 1 }
+    /^[^ ]+: [0-9]+\/[0-9]+ passed, [0-9]+ failed/ && $4 > 0 { red++; f += $4 }
+    END { if (bad || !n || f != n || red != split(files, x, ",")) exit 1; print substr(k, 2) }' "$1"
+}
+# _follow_judge <limits> <rc> -> over a paired run's log on stdin, the one judge of a missed limit: a line `pair <limit> <n>
+# <last release's s> <this version's s>` each whole pair, `pairs <n>`, those every limit has, then `cleared`, or `why` and why
+# the red stands. A limit is cleared when, in FOLLOW_PAIRS pairs of a green run, this version's least time meets it and is no
+# more than a tenth over the last release's least.
+_follow_judge() {
+  awk -v keys="$1" -v rc="$2" -v want="$FOLLOW_PAIRS" "$_FOLLOW_LIMIT_AWK"'
+    /^timed: / && NF == 6 { if (($2, $5, $6) in s) twice[$2] = 1; s[$2, $5, $6] = $3; lim[$2, $5, $6] = $4 }
+    function say(t) { why = why (why == "" ? "" : "; ") t }
+    END {
+      if (rc != 0) say("the run that measured it was itself red")
+      m = split(keys, k, ","); least = want
+      for (i = 1; i <= m; i++) {
+        q = k[i]; c = 0
+        for (n = 1; n <= want; n++) {
+          x = s[q, "last", n]; y = s[q, "this", n]
+          if (!follow_num(x) || !follow_num(y)) continue
+          print "pair\t" q "\t" n "\t" x "\t" y
+          if (!c || x + 0 < l + 0) { l = x; ll = lim[q, "last", n] }
+          if (!c++ || y + 0 < t + 0) { t = y; tl = lim[q, "this", n] }
+        }
+        if (c < least) least = c
+        if (c < want || q in twice) { say(q " was not read in " want " whole pairs"); continue }
+        if (!follow_met(t, tl)) say(q " took " t " s at its least, " (sub(/^</, "", tl) ? "not under" : "past") " its limit of " tl " s" \
+          (follow_met(l, ll) ? "" : "; the last release missed it too, at " l " s"))
+        if (t * 10 > l * 11 + 1e-9) say(q " took " t " s at its least, more than a tenth over the last release\047s " l " s")
+      }
+      print "pairs\t" least; print (why == "" ? "cleared" : "why\t" why)
+    }'
+}
+# _follow_again_owed <plan> <root> <F> -> 0 when F's red timed run is owed its pairs: FOLLOW_MISSED its limits, FOLLOW_FIRST
+# its log, FOLLOW_REDS its files, FOLLOW_LAST the last release; else 1, FOLLOW_NOT why not.
+_follow_again_owed() {
+  local rec p w
+  FOLLOW_NOT="their result or the last release cannot be read"
+  bionic_need reader.sh reader_kinds && bionic_need worktree.sh release_base && rec="$(line_record "$1")" || return 1
+  IFS=$'\037' read -r FOLLOW_REDS FOLLOW_FIRST FOLLOW_MISSED p w <<< "$(reader_kinds "$rec" proof -v h="$3" 'line_kv("kind") == "timed" && line_kv("head") == h {
+    r = line_kv("owed") "\037" line_kv("evidence") "\037" line_kv("missed") "\037" line_kv("pairs") "\037" line_kv("why") } END { print r }')"
+  if [ -n "$p" ]; then FOLLOW_NOT="they were measured again, once: $w"
+  elif [ -z "$FOLLOW_MISSED" ]; then FOLLOW_NOT="they are not measured again, for a check failed that is no time limit, or a limit was left unread"
+  elif release_base "$1" "$2" "$3" && FOLLOW_LAST="$RB_RELEASE" && [ -n "$FOLLOW_LAST" ] && [ "$FOLLOW_LAST" != "$3" ]; then return 0
+  fi
+  return 1
+}
+
 # follow_timed_said <plan> <root> <head> -> 0 printing why a proven <head>'s timed run holds the release; 1 when not.
 follow_timed_said() {
   local r l f lk k
@@ -122,11 +180,13 @@ follow_timed_said() {
   [ "$r" != green ] || return 1
   lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")"
   k=""; ! _line_held_live "$lk" || { read -r k < "$lk/kind"; } 2>/dev/null
-  if [ "$k" = timed ]; then
+  if [ "$k" = timed ] || [ "$k" = pairs ]; then
     printf 'its timed files have no green run at %.8s; the timed run runs there; ask again when it has finished\n' "$FOLLOW_AT"
   elif [ "$r" = red ]; then
-    printf 'its timed files ran red at %.8s on %s (%s); fix what it names, and they run again at the next proven version\n' \
-      "$FOLLOW_AT" "${f//,/, }" "$l"
+    if _follow_again_owed "$1" "$2" "$FOLLOW_AT"; then
+      k="the limits missed, ${FOLLOW_MISSED//,/, }, are measured again once, beside the last release (${FOLLOW_LAST:0:8}), when no build task is open, no task is active and no agent is open; session-poker.sh measure-again asks for it then"
+    else k="$FOLLOW_NOT; fix what it names, and they run again at the next proven version"; fi
+    printf 'its timed files ran red at %.8s on %s (%s); %s\n' "$FOLLOW_AT" "${f//,/, }" "$l" "$k"
   else
     printf 'its timed files have no run at %.8s; they run alone on a quiet machine once no build task is open, no task is active and no agent is open; ask again once they have run\n' "$FOLLOW_AT"
   fi
@@ -135,7 +195,7 @@ follow_timed_said() {
 # follow_hold <plan> -> 0 while no agent and no task may start, 1 when starts are free: the one answer the ready list, the
 # dispatch wall, the tick and the reports read. FOLLOW_HOLD is `running` from a whole or timed run's start to its result,
 # or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version once no build task
-# is open), or a timed run is owed, else new agents hold it for ever. FOLLOW_KIND is `whole` or `timed`, FOLLOW_DUE
+# is open), or a timed run is owed, else new agents hold it for ever. FOLLOW_KIND is `whole`, `timed` or `pairs`, FOLLOW_DUE
 # `_follow_due`'s answer (`-` none), FOLLOW_OPEN the agents at work it waits for, FOLLOW_ENDED those ended whose work is
 # not registered. It asks the rosters and git, never the queue or the load: a turn's end reads it. Kept for a process
 # whose caller loaded the run's facts (lib/fill.sh).
@@ -167,7 +227,7 @@ _follow_hold_read() {
   FOLLOW_DUE="$(_follow_due "$1" "$root")" || FOLLOW_DUE=-
   case "$FOLLOW_DUE" in
     whole\ *) [ "$FOLLOW_STOOD" -ge "$n" ] || return 1; FOLLOW_KIND=whole ;;
-    timed\ *) FOLLOW_KIND=timed ;;
+    timed\ *|pairs\ *) FOLLOW_KIND="${FOLLOW_DUE%% *}" ;;
     *) return 1 ;;
   esac
   FOLLOW_HOLD=due; _follow_open "$1"
@@ -261,6 +321,7 @@ follow_hold_said() {
   if [ "$FOLLOW_HOLD" = running ]; then _follow_running "$1" held; echo; return 0; fi
   [ "$FOLLOW_STOOD" != 1 ] || { s=""; v=stands; }
   if [ "$FOLLOW_KIND" = timed ]; then printf 'a timed run is due: the proven version has none; '
+  elif [ "$FOLLOW_KIND" = pairs ]; then printf 'a run of pairs is due: the proven version missed a time limit, measured again beside the last release; '
   else printf 'a whole run is due: %s merge%s %s unproven; ' "$FOLLOW_STOOD" "$s" "$v"; fi
   if [ -n "$FOLLOW_ENDED" ]; then
     printf 'it starts once %sthe work of these, which have ended, is registered (a reading by proof-add, a tree by its landing) or their rows are closed: %s\n' \
@@ -270,9 +331,10 @@ follow_hold_said() {
 }
 
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
-# the build is quiet and F owes a timed run with no result; 1 when none is owed.
+# the build is quiet and F owes a timed run with no result; else `pairs <F>` when that run is red and owed its pairs; 1 when none
+# is owed.
 _follow_due() {
-  local h rc t w
+  local h rc t w k=timed
   bionic_need run.sh plan_regression_at && w="$(plan_regression_at "$1")" && [ "$w" != no ] \
     && bionic_need proof.sh proof_branch_head || return 1
   h="$(proof_branch_head "$1" "$2")" && [ -n "$h" ] || return 1
@@ -287,10 +349,11 @@ _follow_due() {
   esac
   t="$FOLLOW_TIMED_AT"
   if [ "$t" = '?' ]; then t="$(follow_timed "$1" "$FOLLOW_AT")"; [ "$?" != 2 ] || return 1; fi
-  [ -z "$t" ] || return 1
+  case "$t" in '') ;; red$'\t'*) k=pairs ;; *) return 1 ;; esac
   bionic_need gate.sh gate_build_open && ! gate_build_open "$1" active || return 1
   _follow_timed_owed "$2" "$FOLLOW_AT" || return 1
-  printf 'timed %s' "$FOLLOW_AT"
+  [ "$k" = timed ] || _follow_again_owed "$1" "$2" "$FOLLOW_AT" || return 1
+  printf '%s %s' "$k" "$FOLLOW_AT"
 }
 
 # _follow_clear <plan> <run log> <head> -> 0 when the due run may start: it holds starts (follow_hold), or
@@ -329,6 +392,22 @@ follow_ensure() {
   mkdir -p "${w%/*}" 2>/dev/null && : >> "$w" || return 1
   detach_start "$w" /usr/bin/env -u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT -u _LINE_CARRIED \
     /bin/bash -c '. "$1" && follow_run "$2"' follow "$_FOLLOW_LIB_DIR/follow.sh" "$plan"
+}
+
+# follow_again <plan> -> 0 with the pairs the newest proven version is owed started, said; else 1, printing why none were.
+follow_again() {
+  local root h
+  root="$(_line_root "$1")" && h="$(line_head "$1")" || return 1
+  case "$(_follow_due "$1" "$root")" in
+    pairs\ *)
+      if follow_ensure "$1"; then
+        printf 'the limits missed at %.8s are read %s times there and on the last release, in turn; the red is cleared or stands by them\n' "$FOLLOW_HEAD" "$FOLLOW_PAIRS"
+        return 0
+      fi
+      follow_hold "$1"; follow_hold_said "$1" ;;
+    *) follow_timed_said "$1" "$root" "$h" || printf 'no timed run is red at the newest proven version\n' ;;
+  esac
+  return 1
 }
 
 # follow_run <plan> -> one version run and recorded; 0 when it ran or none was owed, 1 refused or unwritten.
@@ -371,22 +450,30 @@ _follow_drop() {
   _FOLLOW_GATE=""; _FOLLOW_LT=""; _FOLLOW_HELD=""
 }
 
-# _follow_one <plan> <run log> <root> <head> [timed] -> the version run in a landing tree and its result written.
+# _follow_one <plan> <run log> <root> <head> [timed|pairs] -> the version run in a landing tree and its result written.
+# A timed proof gains `missed=` the limits of a red that pairs can answer; the pairs' own, `of=` the first red's log, `pairs=` how
+# many were whole and, where the red stands, `why=`. Each whole pair is a `measured` event.
 _follow_one() {
-  local plan="$1" rec="$2" root="$3" h="$4" k="${5:-whole}" cmd docs rel log tmp note dirty rc at sha red="" res why
+  local plan="$1" rec="$2" root="$3" h="$4" k="${5:-whole}" cmd docs rel log tmp note dirty rc at sha red="" res why words=() with=() key n last this
   _follow_command "$root" "$h" || return 1
   cmd="$FOLLOW_CMD"
   bionic_need roots.sh docs_root && bionic_need proof.sh proof_event && bionic_need gate.sh gate_ask_here || return 1
   docs="$(cd "$(docs_root "$root")" 2>/dev/null && pwd -P)" || return 1
-  [ "$k" != timed ] || cmd="tests/run.sh --timed"
-  case "${rec%/*}" in "$docs"/record/?*) rel="${rec%/*}"; rel="record/${rel#"$docs"/record/}/$([ "$k" = timed ] && echo timed || echo follow)-${h}.log" ;; *) return 1 ;; esac
+  case "$k" in
+    timed) words=(--timed) ;;
+    pairs) _follow_again_owed "$plan" "$root" "$h" || return 1
+           # shellcheck disable=SC2206  # a limit's name holds no blank
+           words=(--timed --pairs "$FOLLOW_LAST" ${FOLLOW_MISSED//,/ }) ;;
+  esac
+  [ "$k" = whole ] || cmd="tests/run.sh ${words[*]}"
+  case "${rec%/*}" in "$docs"/record/?*) rel="${rec%/*}"; rel="record/${rel#"$docs"/record/}/${k/whole/follow}-${h}.log" ;; *) return 1 ;; esac
   log="$docs/$rel"
   _FOLLOW_LT="$(landing_tree_take "$root")" || { _FOLLOW_LT=""; return 1; }
   landing_tree_point "$_FOLLOW_LT" "$h" || return 1
   dirty="$(_wt_piece_dirt "$_FOLLOW_LT" | awk 'END { print NR + 0 }')"
   tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-follow.XXXXXX")" && note="$tmp.note" || return 1
   rm -f "${log%.log}.sec"
-  _follow_exec "$_FOLLOW_LT" "$k" "$tmp" "$note" "${log%.log}.sec" "$root" "$h" || { rm -f "$tmp"; return 1; }
+  _follow_exec "$_FOLLOW_LT" "$k" "$tmp" "$note" "${log%.log}.sec" "$root" "$h" ${words[@]+"${words[@]}"} || { rm -f "$tmp"; return 1; }
   rc="$FOLLOW_RC"
   [ -s "${log%.log}.sec" ] || rm -f "${log%.log}.sec"
   cd "$root" || return 1
@@ -404,10 +491,23 @@ _follow_one() {
     line_event "$plan" unmeasured "head=$h" "why=$why" "log=$rel"
     return 1   # the next tick asks again
   fi
-  if [ "$k" = timed ]; then
+  if [ "$k" != whole ]; then
     [ "$rc" -le 128 ] || { printf 'follow: the timed run at %s ended on a signal (rc %s); no result\n' "$h" "$rc"; return 0; }
-    [ "$rc" = 0 ] || red="$(_follow_red "$log" "$root" "$h")"
-    proof_event "$plan" kind=timed "head=$h" "evidence=$rel" "rc=$rc" ${red:+"owed=$red"}
+    if [ "$k" = pairs ]; then
+      # The red stands unless the judge says it is cleared.
+      with=("of=$FOLLOW_FIRST"); red="$FOLLOW_REDS"
+      while IFS=$'\t' read -r res key n last this; do
+        case "$res" in
+          pair) line_event "$plan" measured kind=pair "head=$h" "last=$FOLLOW_LAST" "key=$key" "n=$n" "last_s=$last" "this_s=$this" || return 1 ;;
+          cleared) red="" ;;
+          *) with+=("$res=$key") ;;
+        esac
+      done <<< "$(_follow_judge "$FOLLOW_MISSED" "$rc" < "$log")"
+    elif [ "$rc" != 0 ]; then
+      red="$(_follow_red "$log" "$root" "$h")"
+      ! key="$(_follow_missed "$log" "$red")" || with=("missed=$key")
+    fi
+    proof_event "$plan" kind=timed "head=$h" "evidence=$rel" "rc=$rc" ${red:+"owed=$red"} ${with[@]+"${with[@]}"}
     return
   fi
   sha="$(_proof_sha256 "$log")" || sha=""
@@ -549,15 +649,15 @@ follow_owed() {
     }'
 }
 
-# _follow_exec <tree> <whole|timed> <out> <note> <seconds> <root> <head> -> FOLLOW_RC; 1 refused.
+# _follow_exec <tree> <whole|timed|pairs> <out> <note> <seconds> <root> <head> [<a timed run's words>] -> FOLLOW_RC; 1 refused.
 _follow_exec() {
   local unenv=(-u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR)
   cd "$1" || return 1
-  [ "$2" = timed ] || _follow_ask || { printf 'follow: the queue did not admit the whole run at %s; no result\n' "$7"; return 1; }
+  [ "$2" != whole ] || _follow_ask || { printf 'follow: the queue did not admit the whole run at %s; no result\n' "$7"; return 1; }
   set -m
   {
-  if [ "$2" = timed ]; then
-    ( BIONIC_NOT_ADMITTED="$4" BIONIC_TEST_TIMING="$5" exec env "${unenv[@]}" bash tests/run.sh --timed ) </dev/null > "$3" 2>&1
+  if [ "$2" != whole ]; then
+    ( BIONIC_NOT_ADMITTED="$4" BIONIC_TEST_TIMING="$5" exec env "${unenv[@]}" bash tests/run.sh "${@:8}" ) </dev/null > "$3" 2>&1
   elif [ "$FOLLOW_OWN" = files ]; then
     ( BIONIC_NOT_ADMITTED="$4" exec env "${unenv[@]}" bash -c '. "$1" && _follow_files "$2" "$3"' _ "$_FOLLOW_LIB_DIR/follow.sh" "$6" "$7" ) \
       </dev/null > "$3" 2>&1
