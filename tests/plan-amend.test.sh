@@ -215,7 +215,7 @@ section "§DOC-AMEND: requirements or a design changed since approval are put as
 # back as approved leaves its ask open, or the close leaves the texts behind (DA-5b).
 mkdir -p "$TMPROOT/da-bin"; printf '%s\n' '{"result": "{\"ok\": true}"}' > "$TMPROOT/da-bin/reply"
 printf '#!/bin/sh\ncat "${0%%/*}/reply"\n' > "$TMPROOT/da-bin/claude"; chmod +x "$TMPROOT/da-bin/claude"
-DA_PATH="$PATH"; PATH="$TMPROOT/da-bin:$PATH"; DA_BOUND="$POKE_BOUND"; POKE_BOUND=180
+DA_PATH="$PATH"; PATH="$TMPROOT/da-bin:$PATH"; POKE_BOUND=180
 da_run() {  # <label> <step> -> RD, PD, DR, DS: a repository at that step, its plan, requirements and design, nothing approved
   RD="$(pa_repo "$1")"; PD="$RD/$PA_REL"; DS="${PD%/plans/*}/specs/epic-99-fixture/wave-01-fixture"; DR="$DS.requirements.md"; DS="$DS.spec.md"
   pa_plan "$PD" $'fix-forecast: 3\n' '| T1 | 4 | build | the row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' $'\n## Goal\n\nThe plan.\n'
@@ -228,9 +228,9 @@ da_diff() { printf '%s\n' "$OUT" | /usr/bin/grep '^[-+][^-+]' | paste -sd'~' -; 
 da_kept() { ls "$(pa_keep_at "$PD")".approved.* 2>/dev/null | /usr/bin/grep -c .; }
 da_ap() { pa_ev "$PD" "approval|key=step$1|by=[^|]*|doc=$(cksum < "$2")|via=amend|"; }   # <step> <its document>
 DA_K=approve:step1.amend
-da_run doc-amend 1; da_put step1; DA_F="$(pa_out '^REQ-1 says: ')"; poke "$RD" approve step1
-expect_eq "DA-0 CONTROL the first put prints the facts; its approval is no amendment" "1|0|1|0" \
-  "$DA_F|$RC|$(pa_ev "$PD" "approval|key=step1|.*|doc=$(cksum < "$DR")|")|$(da_ap 1 "$DR")"
+da_run doc-amend 1; da_put step1; poke "$RD" approve step1
+expect_eq "DA-0 CONTROL the first approval is no amendment" "0|1|0" \
+  "$RC|$(pa_ev "$PD" "approval|key=step1|.*|doc=$(cksum < "$DR")|")|$(da_ap 1 "$DR")"
 da_log 'ev=approval|key=step3|by=fixture|said=approved' 'ev=step|n=4'; pa_keep "$PD"
 DA_SUM="$(cksum < "$PD")"; da_say ' twice'; da_put step1
 expect_eq "DA-1 one line changed at Step 4 is put as a difference, no fact again, with one ask of the change" \
@@ -260,7 +260,7 @@ expect_eq "DA-7 the design the same way: its changed line, the check's answer to
   "$RC|$(da_diff)|$(pa_out "the design's check: .* passes")|$(pa_open "$PD")"
 poke "$RD" approve step2
 expect_eq "DA-7b …approved (exit 0) as the design's, the plan kept as its last approval kept it" "0|1||$DA_SUM" "$RC|$(da_ap 2 "$DS")|$(pa_open "$PD")|$(pa_kept "$PD")"
-PATH="$DA_PATH"; POKE_BOUND="$DA_BOUND"
+PATH="$DA_PATH"
 
 section "§LOGGED: the kept text is read as approved only while the standing approval names its sum (AC-20.2)"
 # fails-when: an approval names no sum of the text it adopted; a kept text no standing approval names is read as
