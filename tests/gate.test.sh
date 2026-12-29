@@ -1819,7 +1819,7 @@ fc_hold() { cat "$BIONIC_GATE_DIR/hold"; }
 # FC.1 measures, as a pinned figure would stand in for the load too.
 fresh fc1; fc_share 92 1; world_machine 14 8192 30 9; HOLD=1 ask_bg f0 work k 0; wait_for 20 has f0.rc; world_tick 60
 gq_bin uname "echo Darwin"; gq_bin iostat "printf ' cpu\n us sy id\n 90 10  0\n 64  0 36\n'"
-fc_real() { ( unset BIONIC_PROBE_BUSY_CORES BIONIC_PROBE_BUSY_CORES_5M; export BIONIC_PROBE_LOAD_1M=28 BIONIC_PRESSURE_RING="$D/m/ring" PATH="$D/bin:$PATH"; "$@" ); }
+fc_real() { ( unset BIONIC_PROBE_BUSY_CORES; export BIONIC_PROBE_LOAD_1M=28 BIONIC_PRESSURE_RING="$D/m/ring" PATH="$D/bin:$PATH"; "$@" ); }
 FC_R="$(fc_real room)"; fc_real ask_fg f1a work k 0 > "$D/f1a"
 expect_eq "FC.1 the load at 28 and 9 of 14 cores in use, a file running: an agent and a file both go in (running|agent|file|cores in use)" \
   "0|promised=0 room=yes|0|8.96" "$(rc_of f0)|$FC_R|$(tail -n 1 "$D/f1a")|$(field "$(id_of f1a)" load)"
