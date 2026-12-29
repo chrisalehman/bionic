@@ -3069,17 +3069,17 @@ _facts_holds() {
   _facts_walk "$@" >/dev/null
 }
 
-# proof_part_base <plan> <tree> <commit> -> its parent when <commit> is the reviews part: it changes CHANGELOG.md alone
-# and the run's `published part=reviews` event names it, which the part's writer alone records; else <commit>. The text
-# is not rendered again, since a review registered later would change the render of a commit already merged.
+# proof_part_base <plan> <tree> <commit> -> the commit under every reviews part <commit> ends in, else <commit>. A part
+# changes CHANGELOG.md alone and a `published part=reviews` event of the run names it. The text is not rendered again:
+# a review registered later would change the render of a commit already merged.
 proof_part_base() {
-  local plan="${1:-}" tree="${2:-}" c="${3:-}" p f
-  p="$(git -C "$tree" rev-parse --verify -q "${c}^1" 2>/dev/null)" \
-    && ! git -C "$tree" rev-parse --verify -q "${c}^2" >/dev/null 2>&1 \
-    && [ "$(git -C "$tree" diff-tree --no-commit-id --no-renames --name-only -r "$p" "$c" 2>/dev/null)" = CHANGELOG.md ] \
-    && f="$(_proof_facts_read "$plan" -F'|' "$_READER_AWK"'ev() == "published" && line_kv("part") == "reviews" { print line_kv("commit") }')" \
-    && [ -n "$f" ] && [ "$f" = "$(git -C "$tree" rev-parse --verify -q "$c^{commit}" 2>/dev/null)" ] || p="$c"
-  printf '%s\n' "$p"
+  local plan="${1:-}" tree="${2:-}" c="${3:-}" at p x f=""
+  while read -r at p x <<< "$(git -C "$tree" rev-list --parents -n 1 "$c" -- 2>/dev/null)"; [ -n "$p" ] && [ -z "$x" ] \
+    && [ "$(git -C "$tree" diff-tree --no-commit-id --no-renames --name-only -r "$p" "$at" 2>/dev/null)" = CHANGELOG.md ]; do
+    [ -n "$f" ] || f="$(_proof_facts_read "$plan" -F'|' "$_READER_AWK"'ev() == "published" && line_kv("part") == "reviews" { print line_kv("commit") }')" || break
+    case $'\n'"$f"$'\n' in *$'\n'"$at"$'\n'*) c="$p" ;; *) break ;; esac
+  done
+  printf '%s\n' "$c"
 }
 
 # proof_prose_past <plan> <from> <to> -> 0 when every commit after <from> to <to> is prose and the release set is
