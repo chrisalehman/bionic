@@ -46,6 +46,7 @@ log.test.sh	9
 notify.test.sh	217
 one-home.test.sh	10
 opinion.test.sh	16
+past.test.sh	19
 patrol-duties-gate.test.sh	251
 patrol-revive.test.sh	15
 patrol-stale.test.sh	11
