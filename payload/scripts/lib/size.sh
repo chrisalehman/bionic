@@ -34,16 +34,18 @@ size_count() {
       printf "%d %d %d %d %d\n", cnt["T"], c, c - cm, cm, cnt["W"] }'
 }
 
-# <root> <base> <commit> -> `code:<±n>,comment:<±n>,tests:<±n>,tools:<±n>`, added less removed; 1 unread, or <commit>
-# holds no file counted
+# <root> [<base> <commit>]... -> `code:<±n>,comment:<±n>,tests:<±n>,tools:<±n>`, added less removed over every pair; 1
+# unread, or the last commit holds no file counted
 size_grew() (
   set -o pipefail
   bionic_need roots.sh size_files && sf="$(size_files "$1")" && tf="$(test_files "$1")" || exit 1
-  l="$(git -C "$1" diff-tree -r -z --no-renames "$2" "$3" -- 2>/dev/null | tr '\0' '\n' | awk '
+  r="$1" t='^{tree}'; shift
+  l="$(git -C "$r" rev-parse "${@/%/$t}" 2>/dev/null)" || exit 1
+  l="$(printf '%s %s\n' $l | git -C "$r" diff-tree --stdin -r -z --no-renames 2>/dev/null | tr '\0' '\n' | awk '
     /^:[0-7]+ / { o = $1 ~ /^:100/ ? $3 " -" : ""; n = $2 ~ /^100/ ? $4 " " : ""; next }
     { if (o != "") print o "\t" $0; if (n != "") print n "\t" $0; o = n = "" }' | size_sides "$sf" "$tf")" || exit 1
-  [ -n "$l" ] || [ -n "$(git -C "$1" ls-tree -r --name-only "$3" | sed $'s/^/x\t/' | size_sides "$sf" "$tf")" ] || exit 1
-  n="$(printf '%s' "$l${l:+$'\n'}" | git -C "$1" cat-file --batch='%(objectsize) %(rest)' 2>/dev/null | size_count)" || exit 1
+  [ -n "$l" ] || [ -n "$(git -C "$r" ls-tree -r --name-only "${!#}" | sed $'s/^/x\t/' | size_sides "$sf" "$tf")" ] || exit 1
+  n="$(printf '%s' "$l${l:+$'\n'}" | git -C "$r" cat-file --batch='%(objectsize) %(rest)' 2>/dev/null | size_count)" || exit 1
   set -- $n
   printf 'code:%+d,comment:%+d,tests:%+d,tools:%+d\n' "$3" "$4" "$1" "$5"
 )

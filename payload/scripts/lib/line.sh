@@ -11,9 +11,9 @@
 #   check     state row [commit] [why] [on req]
 #   standing  head suite lines log cause against   (an older run's)
 #   returned  row why detail log
-#   published row commit kind by why [numbers] ... [asked] suites [command command-log] [range] [grew] [planned]
+#   published row commit kind by why [numbers] ... [asked] suites [command command-log] [grew] [planned]
 #             (kind: queue | hand | git; numbers: `_line_numbers`; asked: `line_change_asked`; command: the declared
-#             command's exit; range: `_line_git_range`; grew: lib/size.sh `size_grew`; planned: the task's minutes)
+#             command's exit; grew: lib/size.sh `size_grew`, or `_line_git_grew`; planned: the task's minutes)
 #   stop-run, integrate, close-out: acts no fold reads
 #
 # A MERGE RUNS NO TEST FILE: a landing passes on its quick checks (`_line_checks`) and its judgment (`_line_judge`); the
@@ -100,25 +100,13 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 }
 # One writer per event type more than one place appends. A run's writer takes the run's log: a run may end where no
 # plan is known.
-# A record's or a close's landing changes no code, so it carries no count; a count that fails is left out.
-line_published_event() {  # <plan> <key=value>...
-  local p="${1:-}" a row com kind range g="" m=""
+line_published_event() {  # <plan> <key=value>... -> the event, with the minutes its row's task was planned at
+  local p="${1:-}" a row m=""
   shift
   a="$(IFS='|'; printf '%s' "$*")"
-  line_field_v com "$a" commit; line_field_v kind "$a" kind; line_field_v range "$a" range
-  if line_field_v row "$a" row; then
-    m="$(_line_plan_cell "$p" "$row" size)"
-    case "$m" in *[!0-9]*) m="" ;; esac
-    case "$kind" in queue|hand|git) g="$(_line_grew "$p" "$com" "$range")" ;; esac
-  fi
-  line_event "$p" published "$@" ${g:+"grew=$g"} ${m:+"planned=$m"}
-}
-_line_grew() {  # <plan> <commit> [<base>..<tip>], else from its candidate's base, else its first parent -> size_grew's line
-  local root rec c="${3#*..}" b="${3%%..*}"
-  root="$(_line_root "$1")" && rec="$(line_record "$1")" && bionic_need size.sh size_grew || return 1
-  c="${c:-$2}"
-  [ -n "$b" ] || b="$(reader_kinds "$rec" candidate -v c="$2" 'line_kv("commit") == c { b = line_kv("base") } END { print b }')"
-  size_grew "$root" "${b:-$c^1}" "$c"
+  ! line_field_v row "$a" row || m="$(_line_plan_cell "$p" "$row" size)"
+  case "$m" in *[!0-9]*) m="" ;; esac
+  line_event "$p" published "$@" ${m:+"planned=$m"}
 }
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
 line_break_event() { local p="${1:-}"; shift; line_event "$p" break "$@"; }
@@ -473,7 +461,7 @@ _line_count_git() {  # <plan> <record> <root> <accepted head>
     [ -n "$row" ] && [ -n "$com" ] || continue
     git -C "$root" merge-base --is-ancestor "$com" "$head" 2>/dev/null && _line_own_in "$root" "$tr" "$com" \
       && line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- \
-        "range=$(_line_git_range "$root" "$tr" "$com" "$head" "$newest")" >/dev/null
+        $(_line_git_grew "$rec" "$root" "$row" "$tr" "$head") >/dev/null
   done <<EOF
 $(_line_fold "$rec")
 EOF
@@ -493,31 +481,35 @@ EOF
     for c in $own; do
       case $'\n'"$brought"$'\n' in *$'\n'"$c"$'\n'*)
         line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- \
-          "range=$(_line_git_range "$root" "$tree" "$c" "$head" "$newest")" >/dev/null; break ;; esac
+          $(_line_git_grew "$rec" "$root" "$row" "$tree" "$head") >/dev/null; break ;; esac
     done
   done <<EOF
 $(units_rows "$plan" 2>/dev/null)
 EOF
 }
 
-# The row's change starts at the first parent of the oldest version on the head's line that holds its commit. A
-# fast-forward makes that parent the row's own: then at the newest commit a landing names, else where its work began.
-_line_git_range() {  # <root> <tree> <row's commit> <head> <newest named, or empty> -> `<base>..<tip>`
-  local t="$4" b
-  while b="$(git -C "$1" rev-parse --verify -q "$t^1")" && git -C "$1" merge-base --is-ancestor "$3" "$b" 2>/dev/null; do t="$b"; done
-  ! _line_own_in "$1" "$2" "$b" || b="${5:-$(git -C "$1" rev-parse --verify -q "$(_line_own "$2" | tail -1)^1")}"
-  printf '%s..%s' "$b" "$t"
+# Git names no two ends that hold a row's change alone, so each commit its tree made is counted against its own parent,
+# past the row's last landing. A merge the tree committed holds others' work beside its own: `unknown`, no figure.
+_line_git_grew() {  # <record> <root> <row> <tree> <head> -> `grew=<size_grew's line>`, `grew=unknown`, or nothing: no count made
+  local last ends g
+  last="$(reader_kinds "$1" published -v r="$3" 'line_kv("row") == r && line_kv("kind") ~ /^(queue|hand|git)$/ { c = line_kv("commit") }
+    END { print c }' 2>/dev/null)"
+  ends="$({ _line_own "$4" merges; echo; git -C "$2" rev-list --parents "$5" ${last:+"^$last"} -- 2>/dev/null; } | awk '
+    !NF { all = 1; next } !all { own[$1]; next } !($1 in own) { next } NF != 2 { bad = 1 } { print $2, $1 } END { exit bad }')" || ends=""
+  [ -n "$ends" ] || { printf 'grew=unknown'; return 0; }
+  bionic_need size.sh size_grew && g="$(size_grew "$2" $ends)" && printf 'grew=%s' "$g"
 }
 
 # A row's own commits: those its tree's HEAD reflog says it made. A reset, checkout, rebase start or merge moves it onto
 # others' work, so none is; nor is any entry git writes as a fast-forward (`cherry-pick: fast-forward`,
 # `rebase: fast-forward`, `merge x: Fast-forward`), which only moves the tree onto a commit that already stood. A tree
 # with no reflog shows none, and its row lands through ready.
-_line_own() {  # <tree> -> one commit per line
+_line_own() {  # <tree> [merges] -> one commit per line; `merges`: with each merge finished by hand
   local c s
   [ -n "$1" ] && [ -d "$1" ] || return 0
   while read -r c s; do
-    case "$s" in 'commit (merge):'*|*': fast-forward'|*': Fast-forward') ;;
+    case "$s" in *': fast-forward'|*': Fast-forward') ;;
+      'commit (merge):'*) [ -z "${2:-}" ] || printf '%s\n' "$c" ;;
       commit:*|'commit ('*|cherry-pick:*|revert:*|am:*|*' (pick):'*|*' (squash):'*|*' (fixup):'*|*' (reword):'*|*' (continue):'*)
         printf '%s\n' "$c" ;;
     esac
@@ -1132,7 +1124,7 @@ _line_judge() {  # <plan> <rec> <root> <row> <base> <candidate> <writer tree> <w
 
 line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 moved · 6 guard · 2 refused · 75 lock
   local plan="${1:-}" row="${2:-}" rec root lk head branch ent
-  local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg="" shape er
+  local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg="" shape er grew=""
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" && branch="$(_line_branch "$plan")" \
     || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
   # 0. The plan in shape as it stands on disk (else 2).
@@ -1201,10 +1193,12 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   if [ "$LINE_KIND" = hand ] && [ -n "${WT_CHECK_JUDGE:-}" ]; then
     judged="${WT_CHECK_JUDGE:0:12}"; chg="$(_wt_check_judge "$root" "$head" "$cand" 2>/dev/null)" || chg=""
   fi
+  ! bionic_need size.sh size_grew || grew="$(size_grew "$root" "$head" "$cand")"
   line_published_event "$plan" "row=${row}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" \
     ${LINE_NOTE[@]+"${LINE_NOTE[@]}"} "why=${LINE_WHY}" \
     ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
-    ${LINE_ASKED:+"asked=${LINE_ASKED}"} "suites=${sui:-none}" ${LINE_COMMAND_RC:+"command=${LINE_COMMAND_RC}"} ${LINE_COMMAND_LOG:+"command-log=${LINE_COMMAND_LOG}"} >/dev/null
+    ${LINE_ASKED:+"asked=${LINE_ASKED}"} "suites=${sui:-none}" ${LINE_COMMAND_RC:+"command=${LINE_COMMAND_RC}"} ${LINE_COMMAND_LOG:+"command-log=${LINE_COMMAND_LOG}"} \
+    ${grew:+"grew=${grew}"} >/dev/null
   ! bionic_need owed.sh owed_settle || owed_settle "$plan" "$root"
   [ -z "$LINE_DEBT_ID" ] \
     || printf 'DEBT %s %s — published with the declared suite owed; the run owes a green run of %s (debt %s in %s)\n' \

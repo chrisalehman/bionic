@@ -327,7 +327,7 @@ git -C "$RG" merge -q --no-ff -m "a person merges T1 by hand" wt/T1
 HG="$(ll_head "$RG")"
 expect_eq "(g1) after a plain merge of its branch, the next read closes T1" "" "$(line_state "$PG")"
 expect_regex "(g1) …marked landed by git, naming the accepted head" \
-  "^run/v1\\|ev=published\\|row=T1\\|commit=${HG}\\|kind=git\\|by=-\\|why=-\\|range=[0-9a-f]{40}[.][.]${HG}\\|grew=code:[+]0,comment:[+]0,tests:[+]0,tools:[+]0\\|planned=[0-9]+\\|at=" "$(ll_ev "$RG" published | log_untag)"
+  "^run/v1\\|ev=published\\|row=T1\\|commit=${HG}\\|kind=git\\|by=-\\|why=-\\|grew=code:[+]0,comment:[+]0,tests:[+]0,tools:[+]0\\|planned=[0-9]+\\|at=" "$(ll_ev "$RG" published | log_untag)"
 line_state "$PG" >/dev/null
 expect_eq "(g2) a second read adds nothing" "1" "$(ll_ev "$RG" published | awk 'END { print NR }')"
 git -C "$RG" merge -q --no-ff -m "and T2, never on the line" wt/T2
@@ -426,8 +426,10 @@ expect_eq "(own-entry) an entry readied at another row's commit is not landed by
 
 section "§GREW: each landing, by the queue, by hand or by git, records what its change added less what it removed, and the minutes its task was planned at (AC-21.1)"
 # fails-when: only line_publish counts, so a git landing has no grew= (GR3); a line rewritten in place counts whole on both
-# sides, or a cut reads as growth (GR2); a fast-forward is measured from its own first parent (GR3, GR4, GR5); a row
-# is charged with one merged after it, or with a commit made on the branch (GR6); a count that cannot be made stops the landing (GR8); a landing that changes nothing is given a count (GR9).
+# sides, or a cut reads as growth (GR2); a fast-forward is measured from its own first parent (GR3, GR4, GR5); a row git
+# landed is charged with another's commit, or with one made on the branch (GR6, GR7); a row landed
+# again is counted from its start (GR6b); a merge its writer finished by hand is given a figure (GR10); a count that
+# cannot be made stops the landing (GR8); a landing that changes nothing is given a count (GR9).
 # The counts are written out by hand from the text each commit holds, white space left out.
 gr_commit() {  # <tree> <path> <text, printf's> [<path> <text>]... -> one commit of those files
   local t="$1"; shift
@@ -480,11 +482,31 @@ git -C "$RG6" merge -q --no-ff -m "T2 by hand" wt/T2; line_state "$(ll_plan "$RG
 expect_eq "(GR6) two plain merges before one read, a commit made on the branch between them: each its own change" \
   "git code:+4,comment:+0,tests:+0,tools:+0 10|git code:+7,comment:+0,tests:+0,tools:+0 10" "$(gr_said "$RG6" T1)|$(gr_said "$RG6" T2)"
 
+gr_commit "$RG6/.worktrees/T1" lib/e.sh 'echo again\n'; ll_ready "$RG6" T1 "$(ll_carrier)" >/dev/null
+git -C "$RG6" merge -q --no-ff -m "T1 again" wt/T1; line_state "$(ll_plan "$RG6")" >/dev/null
+expect_eq "(GR6b) T1 merged once more: what came after its last landing" "git code:+9,comment:+0,tests:+0,tools:+0 10" "$(gr_said "$RG6" T1)"
+
+RG7="$(ll_world)"; gr_commit "$RG7/.worktrees/T2" lib/b.sh 'echo two\n'
+ll_ready "$RG7" T2 "$(ll_carrier)" >/dev/null
+git -C "$RG7" merge -q --no-ff -m "T2 by hand" wt/T2; gr_commit "$RG7" lib/own.sh 'echo of the branch\n'
+git -C "$RG7/.worktrees/T1" rebase -q wave/x
+for GR_I in 1 2; do gr_commit "$RG7/.worktrees/T1" "lib/c$GR_I.sh" 'echo\n'; done
+git -C "$RG7" merge -q --ff-only wt/T1; line_state "$(ll_plan "$RG7")" >/dev/null
+expect_eq "(GR7) a fast-forward over another row's merge and a commit of the branch: its own two commits alone" \
+  "git code:+8,comment:+0,tests:+0,tools:+0 10|git code:+7,comment:+0,tests:+0,tools:+0 10" "$(gr_said "$RG7" T1)|$(gr_said "$RG7" T2)"
+
+RG10="$(ll_world)"; gr_commit "$RG10" lib/x.sh 'echo branch\n'; gr_commit "$RG10/.worktrees/T1" lib/x.sh 'echo row\n'
+git -C "$RG10/.worktrees/T1" merge -q --no-edit wave/x >/dev/null 2>&1; gr_commit "$RG10/.worktrees/T1" lib/x.sh 'echo both of them\n'
+expect_match "(GR10-pre) T1's tree finished a merge by hand" "commit (merge): *" "$(git -C "$RG10/.worktrees/T1" log -g -1 --format=%gs HEAD)"
+ll_ready "$RG10" T1 "$(ll_carrier)" >/dev/null; git -C "$RG10" merge -q --ff-only wt/T1; line_state "$(ll_plan "$RG10")" >/dev/null
+expect_eq "(GR10) what that merge wrote is not told from what it brought: said, with no figure" "git unknown 10" "$(gr_said "$RG10" T1)"
+
+RG8="$(ll_rworld)"; cp -R "$REPO/payload/scripts" "$WORLD_ROOT/gr-lib" && rm "$WORLD_ROOT/gr-lib/lib/size.sh"
+LL_LIB="$WORLD_ROOT/gr-lib/lib" ll_drive "$RG8" T1 "$WORLD_ROOT/gr8.out"; ll_wait_file "$WORLD_ROOT/gr8.out.rc" 1200
+expect_eq "(GR8) with no counter to load the row lands, its line without the count" "0 queue 10" \
+  "$(cat "$WORLD_ROOT/gr8.out.rc" 2>/dev/null) $(gr_said "$RG8" T1)"
 gr_put() { ( . "$LINE" && line_published_event "$(ll_plan "$RG6")" "$@" ) >/dev/null; echo "$? $(ll_ev "$RG6" published | tail -1 | tr '|' '\n' | sed -nE '/^(part|kind|grew|planned)=/p' | paste -sd' ' -)"; }   # <key=value>... -> its exit and the fields the log's last line holds
 GR_H="$(ll_head "$RG6")"
-expect_eq "(GR8) a landing at a commit git can count carries the count; at one git cannot read it is written without it" \
-  "0 kind=queue grew=code:+7,comment:+0,tests:+0,tools:+0 planned=10|0 kind=queue planned=10" \
-  "$(gr_put row=T2 "commit=$GR_H" kind=queue)|$(gr_put row=T2 "commit=${GR_H//[0-9a-f]/e}" kind=queue)"
 expect_eq "(GR9) a record's landing changes nothing, so it holds the minutes alone; an event naming no task holds neither" \
   "0 kind=record planned=10|0 kind=close planned=10|0 part=reviews" \
   "$(gr_put row=T1 "commit=$GR_H" kind=record)|$(gr_put row=T1 "commit=$GR_H" kind=close)|$(gr_put part=reviews "commit=$GR_H")"

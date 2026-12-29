@@ -56,9 +56,9 @@ RC_L1="$(printf '\351')"
 RC_S1="The first limit reads “café” in UTF-8 and caf${RC_L1} in Latin-1 — both stand."
 RC_S2='The second limit is plain ASCII.'
 
-# rc_lib <function> <args…> -> the judge's run.sh, proof.sh and line.sh loaded in `$P`, then the call, under LC_ALL=C as the
+# rc_lib <function> <args…> -> the judge's run.sh, proof.sh and size.sh loaded in `$P`, then the call, under LC_ALL=C as the
 # check runs: the reader's fold refuses the Latin-1 byte under a UTF-8 locale.
-rc_lib() { ( cd "$P" && LC_ALL=C bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/line.sh" || exit 9; shift; "$@"' _ "$J/payload/scripts/lib" "$@" ); }
+rc_lib() { ( cd "$P" && LC_ALL=C bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/size.sh" || exit 9; shift; "$@"' _ "$J/payload/scripts/lib" "$@" ); }
 # rc_run <locale> [<env>…] -> the judge's check over `$P` at its HEAD: RC_OUT its lines, stderr among them; RC_RC its exit.
 rc_run() {
   local loc="$1"; shift
@@ -421,7 +421,7 @@ J="$LM_J" P="$LM_P"
 
 section "§ONE-COUNT: a landing's record and the release check give one number for one change"
 # fails-when: the landing's count or the check's --count is made by a rule of its own, so the four budgets differ (oc1).
-OC_P="$P" P="$RC_ROOT/project-oc"; cp -R "$OC_P" "$P"; OC_PLAN="$P/${RC_PLAN#"$OC_P"/}"; OC_B="$(git -C "$P" rev-parse HEAD)"
+OC_P="$P" P="$RC_ROOT/project-oc"; cp -R "$OC_P" "$P"; OC_B="$(git -C "$P" rev-parse HEAD)"
 mkdir -p "$P/tools" "$P/lib"
 printf '#!/bin/bash\ncat <<E\n# in a heredoc\nE\necho "# no comment" # one — “é”\n' > "$P/lib/n.sh"
 printf 'echo w # w\n' > "$P/tools/w.sh"; printf 'def f(): pass  # py\n' > "$P/lib/p.py"
@@ -433,11 +433,10 @@ oc_check() {
   a="$(cd "$P" && bash "$J/tests/lib/release-check.sh" --count "$OC_B")" && b="$(cd "$P" && bash "$J/tests/lib/release-check.sh" --count "$OC_H")" || return 1
   set -- $a $b; printf 'code:%+d,comment:%+d,tests:%+d,tools:%+d\n' $(($8 - $3)) $(($9 - $4)) $(($6 - $1)) $((${10} - $5))
 }
-# oc_landing <size-files> -> the grew= a landing of the change records under that setting
+# oc_landing <size-files> -> what a landing of the change writes as its grew= under that setting
 oc_landing() {
   echo "size-files: $1" > "$P/.bionic/config.yaml"
-  rc_lib line_published_event "$OC_PLAN" row=T1 "commit=$OC_H" kind=queue by=- why=- > /dev/null || return 1
-  tail -1 "$(plan_fixture_log "$OC_PLAN")" | tr '|' '\n' | sed -n 's/^grew=//p'
+  rc_lib size_grew "$P" "$OC_B" "$OC_H"
 }
 OC_C="$(oc_check)"
 expect_regex "(oc0) the check counts the change on every side, the tests falling" '^code:\+[1-9][0-9]*,comment:[+-][1-9][0-9]*,tests:-[1-9][0-9]*,tools:\+7$' "$OC_C"
