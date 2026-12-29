@@ -921,8 +921,9 @@ _proof_reading_result_var() {
   local ev="$3" tab got n s r w mv out="" b=1 nl=$'\n' tb=$'\t' IFS=$' \t\n'
   PROOF_DERIVED="$4"; PROOF_FIX=""
   [ -n "$2" ] && [ -n "$ev" ] && [ -f "$2/$ev" ] || return 0
-  tab="$nl$(_proof_binding_table "$1" "$ev")" || { [ "$?" -eq 1 ] || return 2
-    case "$nl$7" in *"$nl$ev#"*) ;; *) b=""; [ "$4" = fail ] || return 0 ;; esac; }
+  tab="$nl$(_proof_binding_table "$1" "$ev")" || { [ "$?" -eq 1 ] || return 2; b=""; }
+  # The table wrote the result, so only a call to fix or a fix turns another word into fail.
+  case "$nl$7" in *"$nl$ev#"*) b=1 ;; *) case "$4$tab" in fail*|*"${tb}fix"*) ;; *) return 0 ;; esac ;; esac
   got="$(PROOF_AT="$2/$ev$tb$5$tb$6$nl" proof_findings "$2/$ev" 2>/dev/null)" || return 0
   while IFS=$tb read -r n s r w _; do
     [ -n "$n" ] || continue
@@ -1061,9 +1062,10 @@ _proof_binding_table() {
   done <<< "$_PROOF_REVIEWS"
   [ -z "$top" ] || { [ -n "$hit" ]; return; }
   _proof_findings_load "$1" || return 2
-  printf '%s\n' "$_PROOF_FINDINGS" | awk -v r="$2#" "$(proof_bind_awk)"'
-    index(b = proof_bound($0), r) == 1 { hit = 1; if ((m = proof_move_of($0)) != "") print b "\t" m }
-    END { exit !hit }'
+  while IFS= read -r k; do
+    case "$k" in "finding|ref=$2#"*) hit=1; ! line_field_v d "$k" mto || { line_field_v a "$k" ref; printf '%s\t%s\n' "$a" "$d"; } ;; esac
+  done <<< "$_PROOF_FINDINGS"
+  [ -n "$hit" ]
 }
 
 proof_checkout() {
