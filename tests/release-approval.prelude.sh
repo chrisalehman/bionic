@@ -52,7 +52,8 @@ fc_line() {  # <kind> <head> <at> <evidence> [<question> <reader> <result> <scop
   printf 'run/v1|ev=proof|kind=%s|head=%s|evidence=%s%s|at=%s\n' "$1" "$2" "$4" "${5:+|question=$5|reader=$6|result=$7|scope=$8}" "$3"
 }
 fc_floor() { fc_line regression "$1" 2026-10-12T11:00:00Z "record/wave-x/floor.log${2:+|owed=$2}"; }  # <head> [<owed suites>] -> a regression proof at <head>
-fc_reads() {  # <head> -> the five readings a double wave plan is dealt, at <head>
+fc_reads() {  # <head> -> the five readings a double wave plan is dealt, at <head>, and the call that ships the one finding they rate
+  fr_call "$FC_FID" defer orchestrator 2026-10-12T12:01:00Z "" "A message could be clearer."
   fc_line review "$1" 2026-10-12T12:00:00Z record/wave-x/evidence.md evidence w-read pass piece
   fc_line review "$1" 2026-10-12T12:00:00Z record/wave-x/adversarial.md adversarial w-read pass piece
   fc_line review "$1" 2026-10-12T12:00:00Z record/wave-x/structure.md structure w-read pass piece
@@ -123,7 +124,7 @@ fc_under() {  # <Tests|Reviews|Findings> -> the facts of the kinds that answer f
   case "$1" in
     Tests) set -- acceptance regression run before standing-red measure overrun slow-suite ;;
     Reviews) set -- review ;;
-    Findings) set -- finding finding-carried finding-fixed finding-unlogged finding-unstated ;;
+    Findings) set -- finding finding-carried finding-fixed finding-unstated ;;
   esac
   for k; do fc_facts "$k"; done
 }

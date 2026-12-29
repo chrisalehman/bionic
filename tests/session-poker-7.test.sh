@@ -519,7 +519,7 @@ dg_born() { dg_log | /usr/bin/grep "ev=born|row=$1|" || :; }
 dg_diag() { poke "$RDG" diagnose adversarial 'the writers share one error path' --cause 'each writer drops its own error' \
   --belongs 'lib/f.sh' --adds 20 "$@"; }
 dg_calls() { dg_log | /usr/bin/grep -c '|ev=ruling|.*|by=diagnosis|' || :; }
-dg_plant "$(fr_proof "$DG_C1" "$DG_R1" adversarial fail piece 2026-11-02T00:02:00Z)"
+dg_plant "$(fr_proof "$DG_C1" "$DG_R1" adversarial fail piece 2026-11-02T00:02:00Z)" "$(fr_call "$DG_R1#1" fix orchestrator 2026-11-02T00:02:30Z)"
 
 op_reply '{\"ok\": true}'
 dg_add T31 lib/f1.sh "$DG_R1#1"
@@ -572,7 +572,7 @@ expect_eq "DG-7c a diagnosis of no question the run reads is refused (exit 1), n
 DG_S=record/wave-01-fixture/critic-structure.md
 dg_read() {  # <to> <scope> <minute>
   fr_record "$DG_C1" "$1" structure fail "$2" 1 >> "$RDG/.bionic/docs/$DG_S"
-  dg_plant "$(fr_proof "$1" "$DG_S" structure fail "$2" "2026-11-02T00:$3:00Z")"
+  dg_plant "$(fr_proof "$1" "$DG_S" structure fail "$2" "2026-11-02T00:$3:00Z")" "$(fr_call "$DG_S#1" fix orchestrator "2026-11-02T00:$3:30Z")"
 }
 dg_read "$DG_C1" piece 02; dg_read "$DG_C1" whole 03
 dg_add T33 lib/f1.sh "$DG_S#1"
@@ -611,10 +611,16 @@ printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=w-
   status=confirmed deliverable="$LS_ADV" files="$LS_ADV")" >> "$(roster_of "$RLS")"
 ls_log() { log_untag < "$LLS"; }
 ls_rec() { [ "$1" = 1 ] && printf 'record/wave-01-fixture/critic-adversarial.md' || printf 'record/wave-01-fixture/critic-adversarial-%s.md' "$1"; }
-ls_read() {  # <n> <from> <to> [<findings> [<rating of the first>]] -> OUT, RC: the n-th adversarial reading, failed, registered
-  fr_record "$2" "$3" adversarial fail piece "${4:-1}" | sed "s/^finding: 1 S2 /finding: 1 ${5:-S2} /" > "$RLS/.bionic/docs/$(ls_rec "$1")"
+ls_read() {  # <n> <from> <to> [<findings> [<rating of the first>]] -> OUT, RC: the n-th adversarial reading registered, each cause it leaves with no call called to fix
+  local n said
+  fr_record "$2" "$3" adversarial flag piece "${4:-1}" | sed "s/^finding: 1 S2 /finding: 1 ${5:-S2} /" > "$RLS/.bionic/docs/$(ls_rec "$1")"
   bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append dispatch row=T6 name=w-crit brief=b sum=s' _ "$SP_SCR/lib" "$LLS"
   poke "$RLS" proof-add review "$(ls_rec "$1")" --question adversarial --reader w-crit
+  [ "$RC" = 0 ] || return 0
+  for n in $(printf '%s\n' "$OUT" | sed -n 's/.* with no call yet (\([^)]*\)).*/\1/p' | tr -d ,); do
+    said="$OUT"; poke "$RLS" finding-move "$(ls_rec "$1")#$n" fix --why 'weighed'; OUT="$said"$'\n'"$OUT"
+    [ "$RC" = 0 ] || return 0
+  done
 }
 ls_next() {  # <n> [<findings> [<rating>]] -> the n-th reading, of a new landing from the newest reading's head, LS_H at it
   local h="$LS_H"
@@ -632,7 +638,7 @@ ls_ans() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3
 ls_prompt() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list' _ "$SP_SCR/lib" "$RLS" "$PLS" | awk -F'\t' '$1 == "budget:passes" { print $4 }'; }
 ls_plant() {  # <record> <at> -> a failed structure reading of one finding, planted with its proof
   fr_record "$S59W_B" "$S59W_C" structure fail piece 1 > "$RLS/.bionic/docs/$1"
-  printf '%s\n' "$(fr_proof "$S59W_C" "$1" structure fail piece "$2")" >> "$LLS"; seal_fixture "$PLS" "$LLS"
+  printf '%s\n' "$(fr_proof "$S59W_C" "$1" structure fail piece "$2")" "$(fr_call "$1#1" fix orchestrator "$2")" >> "$LLS"; seal_fixture "$PLS" "$LLS"
 }
 LS_BASE="$(git -C "$RLS" rev-parse "$S59W_A^")"
 op_reply '{\"ok\": true}'

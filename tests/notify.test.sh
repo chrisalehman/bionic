@@ -501,10 +501,10 @@ CW_FAIL="$(eg6_reading "$H_EG6" evidence pass)
 $(eg6_reading "$H_EG6" structure fail record/w27/structure-new.md)"
 cw_commit "$RCW" "$(eg6_plan 6 wave "$CW_FAIL")"
 expect_eq "AK-6a precondition: no adversarial reading and a failing structure one: refused (exit 2)" "2" "$CW_RC"
-expect_contains "AK-6b …naming the failing question" "- structure: the newest review is result=fail" "$CW_ERR"
+expect_contains "AK-6b …naming the failing question" "- structure: the newest review has not passed" "$CW_ERR"
 expect_eq "AK-6 AC-4.1 the question refusal opens waive:structure, the waive verb's key, and nothing for the absent question" \
   "waive:structure" "$(cw_open "$RCW")"
-expect_contains "AK-6d …carrying the refusal's line for it" "structure: the newest review is result=fail (evidence=record/w27/structure-new.md)" \
+expect_contains "AK-6d …carrying the refusal's line for it" "structure: the newest review has not passed (evidence=record/w27/structure-new.md)" \
   "$(nk_reply "$RCW" waive:structure)"
 cw_commit "$RCW" "$(eg6_plan 6 wave "$CW_FAIL")"
 
@@ -644,6 +644,12 @@ fx() {  # [<log lines>] -> <what it waits on>|<the act the tick names>|<sends>
   poke "$RFX" tick; printf '%s' "$OUT" > "$TMPROOT/fx.out"; : > "$NT_CALLS"; nt_owed "$RFX" owed_send
   printf '%s|%s|%s' "$(nt_owed "$RFX" ask_waits_on waive:structure)" "$(sed -n "s/^poker: STUCK structure — .*person's: //p" <<< "$OUT")" "$(nt_calls)"
 }
+# fails-when: a review whose causes have no call names a fix task or the person first, or a cause already called is named.
+fx_weigh() { printf "event weighing of structure|weigh each cause with no call, %s: session-poker.sh finding-move <record>#<n> fix|defer --why '<why>'|0" "$1"; }
+fx_call() { fr_call "$FP_REC/st.md#$1" "${2:-fix}" orchestrator "${3:-2026-10-04T12:05:00Z}"; }
+expect_eq "AK-10w no cause has a call: the tick names weighing them, once, and nothing is sent; one called: the other's" \
+  "$(fx_weigh "$FP_REC/st.md#1, $FP_REC/st.md#2");$(fx_weigh "$FP_REC/st.md#2")" "$(fx);$(fx "$(fx_call 1)")"
+fx_call 2 >> "$(run_log "$FX_P")"
 FX_F="fix tasks of $FP_REC/st.md"
 expect_eq "AK-10 AC-7.2 no fix registered: the tick names registering them, and nothing is sent" \
   "event $FX_F|register its fix tasks: session-poker.sh task-add --findings $FP_REC/st.md|0" "$(fx)"
@@ -730,10 +736,11 @@ expect_eq "AK-10j the reader ended: registering is named" \
 expect_eq "AK-10k registered as passing: not the person's" "$FX_R|0" \
   "$(fx_keep fx "$(fr_proof "$FX_H" "$FP_REC/st.md" structure pass piece 2026-11-02T00:30:00Z)" | cut -d'|' -f1,3)"
 fx_text "reviewed: $FX_H..$FX_H" 'question: structure' 'result: flag' 'findings: 1' 'finding: 3 S3 on - it stops' 'refutes: 3 AC-1.1' >/dev/null
-expect_eq "AK-10k2 as a flag: the same, the criterion it refutes the person's" "$FX_R|0;user" \
-  "$(fx "$(fr_proof "$FX_H" "$FP_REC/st.md" structure flag piece 2026-11-02T00:30:00Z)" | cut -d'|' -f1,3);$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)"
+expect_eq "AK-10k2 as a flag, its cause called to ship: the same, the criterion it refutes the person's" "$FX_R|0;user" \
+  "$(fx "$(fr_proof "$FX_H" "$FP_REC/st.md" structure flag piece 2026-11-02T00:30:00Z)
+$(fx_call 3 defer 2026-11-02T00:31:00Z)" | cut -d'|' -f1,3);$(nt_owed "$RFX" ask_waits_on waive:AC-1.1)"
 expect_eq "AK-10k3 …edited below it: the same, and start asks no registering" "|$FX_R|0" "$(fx_start fx_text edited)|$(fx | cut -d'|' -f1,3)"
-fx_fail() { fr_proof "$(git -C "$RFX" rev-parse HEAD)" "$FP_REC/st-$1.md" structure fail piece "2026-11-02T0$1:00:00Z"; }
+fx_fail() { fr_call "$FP_REC/st-$1.md#1" fix orchestrator "2026-11-02T0$1:00:01Z"; fr_call "$FP_REC/st-$1.md#2" fix orchestrator "2026-11-02T0$1:00:01Z"; fr_proof "$(git -C "$RFX" rev-parse HEAD)" "$FP_REC/st-$1.md" structure fail piece "2026-11-02T0$1:00:00Z"; }
 expect_eq "AK-10f failed again: the diagnosis" \
   "event diagnosis of structure|diagnose why its fixes do not converge: session-poker.sh diagnose structure|0" "$(fx "$(fx_fail 2)")"
 FX_J="$(fx_judge)"; sed -i.b "s/\.\..*/..$FX_H/" "$FX_D/st-2.md"; echo "reviewed: $FX_H..$FX_C1" >> "$FX_D/st-2.md"
@@ -758,8 +765,8 @@ fx_again() { st_log "$RFW" "${FX_W/scope=piece|/scope=whole|n=2|}"; fx_says; fx_
 cp "$TMPROOT/fw.waived" "$(run_log "$(fp_plan_path "$RFW")")"; seal_fixture "$(fp_plan_path "$RFW")" "$(run_log "$(fp_plan_path "$RFW")")"
 expect_eq "WO-1 AC-1.1 waived to every reader; failed again, to none; waived again in the same words, to every one" "$FX_Y $FX_F $FX_Y" "$(echo $(fx_says; fx_again))"
 POKE_BOUND=180 poke "$RFW" waive structure --why y; st_log "$RFW" "$(fp_proved "$FW_C1" x.md structure fail)"
-expect_eq "WO-2 …failed once more: a record replaced since owes its fixes again" 2 \
-  "$(bash -c '. "$1/proof.sh"; proof_findings_standing "$2"' _ "$NT_LIB" "$(fp_plan_path "$RFW")" 2>/dev/null | /usr/bin/grep -c 'st.md#. .* fix ')"
+expect_eq "WO-2 …failed once more: a record replaced since has its causes to weigh again" 2 \
+  "$(bash -c '. "$1/proof.sh"; proof_findings_standing "$2"' _ "$NT_LIB" "$(fp_plan_path "$RFW")" 2>/dev/null | /usr/bin/grep -c 'st.md#. .* unweighed ')"
 
 fx_at() {  # <head> <born|fixed> -> the fix-born run as fx_save left it, at <head>
   git -C "$RFX" reset -q --hard "$1"; rm -f "$RFX/.bionic/tmp/roster-$SID.state"; cp "$TMPROOT/fx.plan" "$FX_P"
@@ -778,7 +785,7 @@ fx_third() {  # <record>:<scope>..., each a failed reading, a + one past the fix
 FX_J="failing,st.md#1 fix,st.md#2 fix"
 expect_eq "NP-1 AC-2.1 a record read by piece, whole, piece, or read again and replaced twice, is held at its last head; two in a ring end" \
   "$FX_J;$FX_J;4" "$(fx_keep fx_third st:whole +st:piece);$(fx_keep fx_third x:piece +st:piece +y:piece);$(
-  fx_keep fx_third +x:piece +x:whole +st:whole | tr , '\n' | /usr/bin/grep -c ' fix$')"
+  fx_keep fx_third +x:piece +x:whole +st:whole | tr , '\n' | /usr/bin/grep -cE ' (fix|unweighed)$')"
 
 section "§CONFIRM-ACT: once each finding is fixed or waived the tick names the confirming review and start begins it (AC-4.1)"
 fx_at "$FX_C1" born
@@ -815,14 +822,14 @@ poker: FILL T4
 
 section "§STILL-HELD: a finding the confirming review still holds owes a fix again, given once a diagnosis is recorded (AC-4.2)"
 # fails-when: a fix not dropped settles its finding for good, born of it or named by a move, so no second fix is ever given;
-# or the second is given with no diagnosis.
+# or the second is given with no diagnosis. The call to fix each finding stands beside the rows; a later move replaces it.
 fx_at "$FX_C" fixed; FX_H="$(fp_commit "$RFX" d.sh 3)"
 sh_said() {  # -> the events settling st.md's findings | task-add's exit, the rows it prints, whether it asks a diagnosis
   local s; s="$(nt_owed "$RFX" owed_findings_settled "$FX_P" "$RFX" | sed 's/.*#//' | tr '\t' ' ' | paste -sd, -)"
   poke "$RFX" task-add --findings "$FP_REC/st.md"; printf '%s\n' "$OUT" > "$TMPROOT/sh.out"; printf '%s|%s %s %s' "$s" "$RC" "$(/usr/bin/grep -c '^| T' <<< "$OUT")" "$(/usr/bin/grep -c 'diagnose structure' <<< "$OUT")"; }
 sh_move() { st_log "$RFX" "run/v1|ev=finding|ref=$FP_REC/st.md#1|to=fixed|row=T3|by=orchestrator|at=2026-11-02T00:05:30Z"; }
 sh_move; expect_eq "SH-1 precondition: each fix landed green, one moved to the other's row too: both settled, no task owed" \
-  "1 T2 task-add T2,2 T3 task-add T3,1 T3 moved to fixed|0 0 0" "$(sh_said)"
+  "1 T2 task-add T2,2 T3 task-add T3,1 T3 moved to fixed,2 - moved to fix|0 0 0" "$(sh_said)"
 sed "/^reviewed/s/[.][.].*/..$FX_H/" "$TMPROOT/fx.fixed.md" >> "$FX_D/st.md"
 st_log "$RFX" "$(fr_proof "$FX_H" "$FP_REC/st.md" structure fail piece 2026-11-02T00:06:00Z)"
 SH_1="$(sh_said)"; /usr/bin/grep '^| T' "$TMPROOT/sh.out" > "$TMPROOT/sh.rows"
@@ -830,8 +837,8 @@ awk -v r="$TMPROOT/sh.rows" '{ print } /^[|] T4 /{ while ((getline l < r) > 0) p
 awk '/^## T/ { f = 1 } /owed: the rows/ { f = 0 } f' "$TMPROOT/sh.out" >> "$FX_P"; plan_fixture_reuse "$FX_P" T5 T6; seal_fixture "$FX_P" "$(run_log "$FX_P")"
 SH_1="$SH_1;$(sh_said)"; st_log "$RFX" "$(fr_diagnosis D-1 structure 1793586000 2026-11-02T02:20:00Z)"
 SH_1="$SH_1;$(sh_said)"
-expect_eq "SH-2 AC-4.2 the confirming review holds both: nothing settles them and a second fix each is owed, refused until a diagnosis is recorded, then born" \
-  "|1 2 0;|1 0 1;|0 0 0;1 T5 task-add T5,2 T6 task-add T6|0 0 0" "$SH_1;$(sh_said)"
+expect_eq "SH-2 AC-4.2 the confirming review holds both: no landed fix settles them and a second fix each is owed, refused until a diagnosis is recorded, then born" \
+  "2 - moved to fix|1 2 0;2 - moved to fix|1 0 1;2 - moved to fix|0 0 0;1 T5 task-add T5,2 T6 task-add T6,2 - moved to fix|0 0 0" "$SH_1;$(sh_said)"
 
 section "§REFUSAL-ASKS: a refusal that opened a question names it and the reply it expects, and one that opened none names none (AC-9.1, AC-9.2)"
 # Each wall's refusal is read twice on one fixture: the store writable, then the run's log made a link, which the store
@@ -850,16 +857,16 @@ H_SAVE="$H_EG6"
 ra_commit nt-refusal-commit
 expect_eq "RA1 precondition: the failing review is refused (exit 2) and opens waive:structure" "2|waive:structure" "$CW_RC|$(ra_open "$RRA")"
 expect_contains "RA1a AC-9.1 the commit wall's refusal names the key, the question and its reply" \
-  'Asked the person (waive:structure): commit refused — structure: the newest review is result=fail' "$CW_ERR"
+  'Asked the person (waive:structure): commit refused — structure: the newest review has not passed' "$CW_ERR"
 expect_contains "RA1b …the reply the register holds" 'Reply "waive".' "$CW_ERR"
 cw_fire "$RRA"
 expect_eq "RA1d AC-20.2 refused again: what failed, and the question by its key" "1|1|0" \
-  "$(/usr/bin/grep -c -- '- structure: the newest review is result=fail' <<< "$CW_ERR")|$(/usr/bin/grep -c 'Still open (waive:structure)' <<< "$CW_ERR")|$(/usr/bin/grep -c 'Asked the person' <<< "$CW_ERR")"
+  "$(/usr/bin/grep -c -- '- structure: the newest review has not passed' <<< "$CW_ERR")|$(/usr/bin/grep -c 'Still open (waive:structure)' <<< "$CW_ERR")|$(/usr/bin/grep -c 'Asked the person' <<< "$CW_ERR")"
 expect_absent "RA1c …and the waiver's fix text no longer says it asks" "which asks the person" "$CW_ERR"
 ra_commit nt-refusal-commit-link link
 expect_eq "RA2 AC-9.2 with the store a link, the store refuses an open (1), the same refusal stands (exit 2) and the log holds no ask" "1|2|0" \
   "$(nt_owed "$RRA" owed_open waive:probe p q >/dev/null; echo $?)|$CW_RC|$(ra_asks "$EG6_PAGE")"
-expect_contains "RA2a …still names the failing question" "- structure: the newest review is result=fail" "$CW_ERR"
+expect_contains "RA2a …still names the failing question" "- structure: the newest review has not passed" "$CW_ERR"
 expect_absent "RA2b …and names no question put to the person" "Asked the person" "$CW_ERR"
 H_EG6="$H_SAVE"
 RRD="$(nk_world nt-refusal-dispatch)"; poke_bind "$RRD"

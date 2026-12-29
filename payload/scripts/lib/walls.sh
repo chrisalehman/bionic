@@ -1096,7 +1096,7 @@ loaded_set_sizes() {
 
 # The one spelling of the unanswered-review fact and failing-review line, read by lib/release-early.sh too.
 eg_review_unanswered_fact() { printf '%s' "a review question is unanswered"; }
-eg_review_failing_line() { printf '%s' "- %s: the newest review is result=fail (evidence=%s), and no waiver is newer"; }
+eg_review_failing_line() { printf '%s' "- %s: the newest review has not passed (evidence=%s), and no waiver is newer"; }
 
 _eg_prelude() {
 
@@ -1401,7 +1401,7 @@ _eg_reading_gaps() {
       for (i = 1; i <= n; i++) {
         q = Q[i]
         if (!(q in t)) print "absent\t" q
-        else if (t[q] == "fact" && r[q] == "fail") print "failing\t" q "\t" e[q]
+        else if (t[q] == "fact" && r[q] ~ /^(fail|unweighed)$/) print "failing\t" q "\t" e[q]
       }
     }'
   if [ -n "${BIONIC_DEBTS_OPEN:-}" ] && [ "$handed" = 1 ] && declare -F proof_debts_open >/dev/null 2>&1; then
@@ -1437,9 +1437,9 @@ ${_eg_debts}"
   while IFS=$'\t' read -r _ _eg_q _eg_ev; do
     [ -n "$_eg_q" ] || continue
     _eg_fix="record or pass each review"
-    _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review is result=fail (evidence=${_eg_ev}), and no waiver is newer; waive it: session-poker.sh waive ${_eg_q} --why '<why>'"
+    _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review has not passed (evidence=${_eg_ev}), and no waiver is newer; waive it: session-poker.sh waive ${_eg_q} --why '<why>'"
   done <<< "$(printf '%s\n' "$gaps" | awk -F'\t' '$1 == "failing"')"
-  _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step 6 each question the dealing owes at review rigor $(rigor_level "$2" || printf '%s' "$2") needs a review whose newest is not result=fail, or a newer waiver:
+  _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step 6 each question the dealing owes at review rigor $(rigor_level "$2" || printf '%s' "$2") needs a review whose newest has passed, or a newer waiver:
 ${lines}
 Plan: $PLAN
 Fix: register each missing review with 'session-poker.sh proof-add review <record> --question <q> --reader <name>'. What a failed one waits on is said below and by 'session-poker.sh tick'."
