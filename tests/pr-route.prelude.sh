@@ -6,6 +6,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 # A caller that set the root loaded no world.sh, so no store: a verb's asks go to the world's, never the machine's.
 export BIONIC_GATE_DIR="$WORLD_ROOT/gate"
 . "$(dirname "$0")/lib/run-log.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/run-log.sh" >&2; exit 1; }
+. "$(dirname "$0")/lib/maker-stop.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/maker-stop.sh" >&2; exit 1; }
 PRR_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 PRR_READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 PRR_URL1="https://example.invalid/pull/1"
@@ -38,11 +39,25 @@ prr_case() {
   bound_marker "$R" "$WORLD_SID" "$P"
 }
 prr_head() { git -C "$R" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
-# prr_approve <head> [<version>] -> <head> proven (`rh_prove`: the world's branch carries no suite) and the release of
-# <version>, the world's by default, approved at it, as release records it: release approves and leaves the machine
-# only on a proven version, and the approval names the version whose tag it lets the close make.
+# prr_read <head> -> each review question never read, or with commits unread before <head>, read there by a reviewer dealt it,
+# its record registered through `proof-add` (`_rh_review`): from the plan's base when never read, else from its last reading.
+# A question whose reading failed is left as its case set it.
+prr_read() {
+  local RH_PLAN="$P" RH_ROOT="$R" RH_REC="$R/.bionic/docs/record/wave-x" RH_PLUGIN="$BIONIC_SCRIPTS_DIR/payload" RH_CWD="" RH_STATE=read
+  local RH_DIR="${R%/project}/read" RH_LOG q sc a; RH_LOG="$RH_DIR/log"
+  mkdir -p "$RH_DIR/logs"
+  while read -r q sc a; do
+    [ -z "$q" ] || _rh_review "w-$q-${1:0:8}" "$q" "$sc" "$a" "$1" pass < /dev/null || maker_stop prr_read "no $q reading registered at $1 of '$P'"
+  done <<< "$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && facts_state "$2" "$3"' _ "$PRR_LIB" "$P" "$1" | awk -F'\t' -v b="$(sed -n 's/^base-sha: //p' "$P")" '
+    $1 == "review" && $5 == "failing" { s[$2] = 1 }
+    $1 != "review" || $5 == "covered" || $7 == "check" || s[$2]++ { next }
+    $5 == "uncovered" { sub(/\.\..*/, "", $6); print $2, "piece", $6; next } { print $2, "whole", b }')"
+}
+# prr_approve <head> [<version>] -> <head> proven (`rh_prove`: the world's branch carries no suite), every question read at it
+# (`prr_read`) and the release of <version>, the world's by default, approved there, as release records it: release approves
+# and leaves the machine only on a proven, read version, and the approval names the version whose tag it lets the close make.
 prr_approve() {
-  rh_prove "$P" "$1" && bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved "version=$4"' \
+  rh_prove "$P" "$1" && prr_read "$1" && bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_event "$2" release by=fixture "head=$3" said=approved "version=$4"' \
     _ "$PRR_LIB" "$P" "$1" "${2:-$DOOR_VERSION}"
 }
 prr_code() {  # -> one commit of code on the working branch: past an approval, it is no prose
@@ -75,6 +90,7 @@ prr_strays() {
     | PRR_W="$WORLD_ROOT/" awk -v me="$$" 'index($0, ENVIRON["PRR_W"]) && index($0, "regression" "-run") && $1 != me { print $1 }'
 }
 prr_tree() { local p; for p in "$@"; do printf '%s\n' "$p"; prr_tree $(pgrep -P "$p" 2>/dev/null); done; }   # <pid>... -> each, and all below it
+prr_ended() { ! kill -0 "$1" 2>/dev/null; }  # <pid> -> 0 once it has ended
 # prr_reap ends what a world's tick started detached (booked.sh outlives the pass and the suite): each stray and all below it is asked to end, and what stands after five seconds is killed.
 prr_reap() {
   local pids p i=0

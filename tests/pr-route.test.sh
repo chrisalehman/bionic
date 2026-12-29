@@ -61,6 +61,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/fixed-reading.sh"
+. "$(dirname "$0")/lib/wait.sh"
 . "$(dirname "$0")/pr-route.prelude.sh"
 
 prr_put() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/line.sh" && "${@:2}"' _ "$PRR_LIB" "$1" "$P" "${@:2}"; }   # <writer> <field>=<value>…
@@ -117,7 +118,7 @@ expect_eq "CN-2 …the bare remote holds main and no working branch, the stand-i
   "main||0|1" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)|$(bash "$PRR_READER" "$P" approved release >/dev/null; echo $?)"
 
 prr_case consent-stale
-PRR_OLD="$(prr_head)"; prr_approve "$PRR_OLD"; prr_code; rh_prove "$P" "$(prr_head)"
+PRR_OLD="$(prr_head)"; prr_approve "$PRR_OLD"; prr_code; rh_prove "$P" "$(prr_head)"; prr_read "$(prr_head)"
 expect_eq "CN-3 precondition: the approval names the old head and the working head moved past it with code" "$PRR_OLD|yes" \
   "$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")|$([ "$(prr_head)" != "$PRR_OLD" ] && echo yes)"
 prr_publish
@@ -282,8 +283,8 @@ printf -- '---\nwave: wave-x\n---\n# ADR-006 — none stated\n\nThe text names n
 # A template file on disk that no setting names is not read.
 mkdir -p "$R/.github" && printf '## Problem\n\n## Proof\n' > "$R/.github/pull_request_template.md"
 BD_RV="$(bash "$PRR_READER" "$P" reviews | /usr/bin/grep -c . | tr -d ' ')"
-expect_eq "BD-0 precondition: the reader holds the head's green whole run, one review and AC-1.1 discharged" \
-  "0|1|state=discharged" "$(bash "$PRR_READER" "$P" green "$BD_H"; echo $?)|$BD_RV|$(bash "$PRR_READER" "$P" cell AC-1.1 | head -1)"
+expect_eq "BD-0 precondition: the reader holds the head's green whole run, four reviews and AC-1.1 discharged" \
+  "0|4|state=discharged" "$(bash "$PRR_READER" "$P" green "$BD_H"; echo $?)|$BD_RV|$(bash "$PRR_READER" "$P" cell AC-1.1 | head -1)"
 door_run "$R" bash "$DOOR_POKER" pr-facts; BD_FACTS="$DOOR_OUT"
 expect_eq "BD-1 pr-facts exits 0 and prints the four fact sections, in order" "0|Testing|Review|Known limits|Decision records" \
   "$DOOR_RC|$(printf '%s\n' "$BD_FACTS" | sed -n 's/^## //p' | paste -sd'|' -)"
@@ -294,8 +295,8 @@ expect_eq "BD-2 publish exits 0, its request titled by the summary's first line,
 expect_eq "BD-3 …its body the seven headings in order, no commit subject in it, and its tail what pr-facts printed" \
   "Summary|What changed|Upgrade notes|Testing|Review|Known limits|Decision records|0|yes" \
   "$(sed -n 's/^## //p' "$HD/bin/gh.body" | paste -sd'|' -)|$(/usr/bin/grep -c "the row's work" "$HD/bin/gh.body" | tr -d ' ')|$([ -n "$BD_FACTS" ] && [ "$(sed -n '/^## Testing$/,$p' "$HD/bin/gh.body")" = "$BD_FACTS" ] && echo yes)"
-expect_eq "BD-4 …Testing names the 3 files the whole run's log counts and the reader's criteria, Review its one review" \
-  "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q 'it passed, 3 of 3 test files green\.$' && echo yes)|$(bd_part Testing | /usr/bin/grep -qx -- '- 1 of 1 criteria met, 0 waived.' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
+expect_eq "BD-4 …Testing names the 3 files the whole run's log counts and the reader's criteria, Review the newest reading of each question" \
+  "yes|yes|adversarial evidence structure" "$(bd_part Testing | /usr/bin/grep -q 'it passed, 3 of 3 test files green\.$' && echo yes)|$(bd_part Testing | /usr/bin/grep -qx -- '- 1 of 1 criteria met, 0 waived.' && echo yes)|$(bd_part Review | sed -n 's/^- \([a-z]*\): pass.*/\1/p' | sort | paste -sd' ' -)"
 expect_eq "BD-5 …Known limits the deferral's sentence, Decision records the run's one ADR and not another run's" \
   "- The cap is not measured.|1|0" "$(bd_part 'Known limits')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-001' | tr -d ' ')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-002' | tr -d ' ')"
 expect_eq "BD-5b …a record with no status in its header shows the one its body states, by heading, bold line or plain line; one stating none says so" \
@@ -377,8 +378,8 @@ section "§TEMPLATE: a template the project names sets the request's headings, a
 # place (outside a fence when a fenced block holds the template, or never inside one); the Proof is left as the
 # template's placeholder or holds a count the facts do not print; a summary heading outside the template's set, or a
 # Proof the summary writes itself, is opened; a named template that cannot be read is passed over for the fixed shape.
-# FIXTURE FIDELITY: §BODY's case, its whole run two green files at the head and one passing review. The three template
-# shapes are SYNTHESIZED here: GitHub's (headings outside, no fence), one fenced block alone, and a guide whose own
+# FIXTURE FIDELITY: §BODY's case, its whole run two green files at the head and a passing reading of each question. The three
+# template shapes are SYNTHESIZED here: GitHub's (headings outside, no fence), one fenced block alone, and a guide whose own
 # heading stands outside a fenced template, the shape of the person's own.
 tp_facts() {  # -> the lines pr-facts prints under Testing and Review, then each of its Known limits led by `Known limits: `
   door_run "$R" bash "$DOOR_POKER" pr-facts
@@ -676,7 +677,8 @@ expect_contains "CR-2b …naming the approved head, the corrected head, the file
   "|ev=correction|from=$CR_H|head=$CR_C|changelog=$(git -C "$R" rev-parse "$CR_C:CHANGELOG.md")|by=" \
   "$(log_untag < "$L")"
 prr_publish
-expect_eq "CR-3 release exits 0 and the remote holds the corrected head" "0|$CR_C" "$DOOR_RC|$(cr_remote)"
+expect_eq "CR-3 release exits 0 and the remote holds the corrected head, the entry's reviews written one commit past it" "0|$CR_C|CHANGELOG.md" \
+  "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH^")|$(git -C "$R" diff --name-only "$CR_C" "$(cr_remote)")"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 expect_eq "CR-4 …with no ask opened and no approval recorded by the release" "$CR_ASKS" "$(cr_asked)"
 printf 'A note.\n' > "$R/README.md"; git -C "$R" add README.md && git -C "$R" commit --quiet -m prose; CR_P="$(prr_head)"
@@ -1000,9 +1002,16 @@ expect_eq "MG-5b …and the run reads delivered" "0|n=9 state=delivered" "$DOOR_
 # fails-when: the close pushes a delete of the working branch, or leaves it on the host unnamed.
 expect_eq "MG-5c …the working branch stays on the bare remote, the stand-in host logs its merge and no delete, and the close names it as left there" "yes|yes|0|yes" \
   "$(prr_remote_heads | tr ' ' '\n' | /usr/bin/grep -qxF "$DOOR_BRANCH" && echo yes)|$(prr_gh_log | /usr/bin/grep -q 'pr merge' && echo yes)|$(prr_gh_log | /usr/bin/grep -ci 'delete' | tr -d ' ')|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "host-branch: $DOOR_BRANCH remains on origin, merged into main" && echo yes)"
-door_run "$R" env HOME="${R%/project}/home" bash -c \
-  'printf "{\"session_id\":\"%s\",\"cwd\":\"%s\"}" "$2" "$3" | bash "$1" 2>&1 >/dev/null; echo $?' _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"
-expect_eq "MG-6 …and a watcher started after the close ends at once and says nothing" "0" "$DOOR_OUT"
+# The watcher ends by itself only on a closed run, so its wait has a limit and the failure says what was waited for.
+MG_SAID="$WORLD_ROOT/merge-watch"
+( door_run "$R" env HOME="${R%/project}/home" bash -c \
+    'printf "{\"session_id\":\"%s\",\"cwd\":\"%s\"}" "$2" "$3" | bash "$1" 2>&1 >/dev/null; echo $?' _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"
+  printf '%s\n' "$DOOR_OUT" > "$MG_SAID" ) &
+MG_PID=$!
+wait_for 120 prr_ended "$MG_PID" \
+  || { kill $(prr_tree "$MG_PID") 2>/dev/null; printf 'waited 120 s for the watcher to end on a delivered run, and it still ran\n' > "$MG_SAID"; }
+wait "$MG_PID" 2>/dev/null
+expect_eq "MG-6 …and a watcher started after the close ends at once and says nothing" "0" "$(cat "$MG_SAID")"
 
 prr_watch_world merge-held bare
 prr_gh pr merge "$PRR_URL1" --merge
