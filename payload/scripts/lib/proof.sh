@@ -916,13 +916,13 @@ _proof_findings_waived_made() {
 }
 
 # _proof_reading_result_var <plan> <docs root> <evidence> <written result> <head> <from> <proof_fixed> -> PROOF_DERIVED,
-# that reading's result at its findings' effective ratings, the written one when none is bound or fixed, and PROOF_FIX.
+# the reading's result at its findings' effective ratings, and PROOF_FIX, the numbers to fix.
 _proof_reading_result_var() {
   local ev="$3" tab got n s r w mv out="" b=1 nl=$'\n' tb=$'\t' IFS=$' \t\n'
   PROOF_DERIVED="$4"; PROOF_FIX=""
   [ -n "$2" ] && [ -n "$ev" ] && [ -f "$2/$ev" ] || return 0
   tab="$nl$(_proof_binding_table "$1" "$ev")" || { [ "$?" -eq 1 ] || return 2; b=""; }
-  # The table wrote the result, so only a call to fix or a fix turns another word into fail.
+  # The table wrote the result: only a call to fix, or a fix, turns another word into fail.
   case "$nl$7" in *"$nl$ev#"*) b=1 ;; *) case "$4$tab" in fail*|*"${tb}fix"*) ;; *) return 0 ;; esac ;; esac
   got="$(PROOF_AT="$2/$ev$tb$5$tb$6$nl" proof_findings "$2/$ev" 2>/dev/null)" || return 0
   while IFS=$tb read -r n s r w _; do
@@ -935,7 +935,7 @@ _proof_reading_result_var() {
   done <<< "$got"
   [ -z "$b" ] || { _proof_result_var "$out"; PROOF_DERIVED="$_PROOF_RESULT"; }
 }
-# _proof_answered <PROOF_FIX> <record> <head> <tree> <proof_fixed> -> 0 when each number is fixed or waived
+# _proof_answered <PROOF_FIX> <record> <head> <tree> <proof_fixed> -> 0 when each is fixed or waived
 _proof_answered() {
   local n
   [ -n "$1" ] || return 1
@@ -1052,7 +1052,7 @@ PROOF_FIXED_LINES
 }
 
 # _proof_binding_table <plan> <record> -> `<record>#<n><TAB><moved to>` per finding of <record> moved whole; 1 when no
-# finding binds <record>, 2 unread. A replaced record's moves are in the lists alone.
+# finding binds <record>, 2 unread. The lists alone hold a replaced record's.
 _proof_binding_table() {
   local k a b d hit="" top=""
   [ -f "$1" ] || return 1
@@ -2201,8 +2201,8 @@ proof_pass_conflict() {
     END { if (other != "" && other != head) print "head " other; else if (child) print "settled " head }'
 }
 
-# proof_readings_derived <plan> [<tree>] -> `reader_q_reviews`' lines, each `result=` as its findings stand now, `fix=`
-# the numbers to fix; every reader of whether a review failed asks here, so all agree. 2 unreadable.
+# proof_readings_derived <plan> [<tree>] -> `reader_q_reviews`' lines, `result=` as the findings stand now, `fix=` those
+# to fix; whoever asks whether a review failed asks here, so all agree. 2 unread.
 proof_readings_derived() {
   # What the gate is handed is part of its verdict, so it is read from the log.
   local _PROOF_FRESH=1 h="${1%/*}" tree="${2:-}"
