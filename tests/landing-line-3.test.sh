@@ -742,7 +742,7 @@ cd "\$(dirname "\$0")/.." || exit 1
 git rev-parse HEAD >> "\$FW_SIG/$3.runs"
 printf '%s %s\n' "\$(git rev-parse HEAD)" "\$*" >> "\$FW_SIG/$3.args"
 case " \$* " in *" --timed "*) [ ! -e "\$FW_SIG/timed-red" ] || { printf 'Gating suites: t.test.sh\n  t.test.sh  ✗ FAIL\nGating: 0 passed, 1 failed\nFailed:\n    - t.test.sh\n'; exit 1; } ;; esac
-case " \$* " in *" --timed "*) [ ! -e real/tests/run.sh ] || exec bash real/tests/run.sh --timed ;; esac
+case " \$* " in *" --timed "*) [ ! -e real/tests/run.sh ] || exec bash real/tests/run.sh "\$@" ;; esac
 [ -z "\${BIONIC_TEST_TIMING:-}" ] || printf 'a.test.sh\t1\n' >> "\$BIONIC_TEST_TIMING"
 i=0; while [ -e "\$FW_SIG/hold" ] && [ "\$i" -lt 600 ]; do i=\$((i + 1)); sleep 0.1; done
 if [ -e "\$FW_SIG/red" ]; then printf 'Gating suites: r.test.sh\n  r.test.sh  ✗ FAIL\nGating: 0 passed, 1 failed\nFailed:\n    - r.test.sh\n'; exit 1; fi
@@ -1336,20 +1336,12 @@ section "§UNQUIET: a timed run the machine was busy in gives no result, red or 
 # machine (UQ2); the event settles the version, so it is never timed (UQ2, UQ3).
 # The version holds this tree's own runner, timed files' prelude and speed tool under real/, over a planted machine: one reading
 # is full, the first to end after the timed command has made the file $FW_SIG/on, which it does while $FW_SIG/busy stands.
-uq_world() {
+uq_world() {  # the timed file's body on stdin
   local r t="real/tests" f
   r="$(fw_world)" && fw_mark "$r" >/dev/null && mkdir -p "$r/$t/lib" "$r/real/tools" "$r/real/payload/scripts" "$r/real/hooks" "$r/real/skills" || return 1
   cp "$REPO/tests/run.sh" "$REPO/tests/time-target.prelude.sh" "$r/$t/" && cp "$REPO/tools/speed.sh" "$r/real/tools/" && cp -R "$REPO/payload/scripts/lib" "$r/real/payload/scripts/lib" || return 1
   for f in resolve-roots assert run-log fixture-run plan-fixture identity; do cp "$REPO/tests/lib/$f.sh" "$r/$t/lib/" || return 1; done
-  { printf '#!/bin/bash\n%s\n' "# $(printf timed)"; cat <<'UQ'
-set -uo pipefail
-. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"; . "$(dirname "$0")/time-target.prelude.sh"
-export PATH="$FW_SIG/bin:$PATH"; unset BIONIC_PROBE_BUSY_CORES; section "ONE"
-UQ="$(bash "$SPT" watch sh -c '[ ! -e "$FW_SIG/busy" ] || : > "$FW_SIG/on"; echo timed' 2>/dev/null)"; tt_quiet "$UQ"
-expect_eq "the command was timed" timed "$UQ"
-finish
-UQ
-  } > "$r/$t/t.test.sh"
+  { printf '#!/bin/bash\n%s\nset -uo pipefail\n' "# $(printf timed)"; cat; } > "$r/$t/t.test.sh"
   git -C "$r" add real && git -C "$r" commit -qm "fixture: a timed file that reads the machine" || return 1
   mkdir -p "$FW_SIG/bin"; printf '#!/bin/sh\necho Darwin\n' > "$FW_SIG/bin/uname"; printf '#!/bin/sh\necho " 210.0 /usr/bin/a busy one"\n' > "$FW_SIG/bin/ps"
   printf '#!/bin/sh\nsleep 0.3\nprintf " cpu\\n us sy id\\n  0  0100\\n"\nif rm "$FW_SIG/on" 2>/dev/null; then echo " 90 10  0"; else echo "  0  0100"; fi\n' > "$FW_SIG/bin/iostat"
@@ -1357,7 +1349,14 @@ UQ
 }
 uq_go() { ( unset BIONIC_TEST_WORK; fw_go "$1" | cut -d'|' -f1 ); wait_for 60 fw_idle "$1"; }   # <root> -> the start's rc, its follower ended; as a run no runner started
 uq_event() { ll_ev "$1" unmeasured | log_untag | sed 's/|at=[^|]*$//'; }
-fw_sig uq-a; RUQ="$(uq_world)" || maker_stop uq_world "no world with a real timed file"; HUQ="$(ll_head "$RUQ")"
+fw_sig uq-a; RUQ="$(uq_world <<'ONE_TIMED'
+. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"; . "$(dirname "$0")/time-target.prelude.sh"
+export PATH="$FW_SIG/bin:$PATH"; unset BIONIC_PROBE_BUSY_CORES; section "ONE"
+UQ="$(bash "$SPT" watch sh -c '[ ! -e "$FW_SIG/busy" ] || : > "$FW_SIG/on"; echo timed' 2>/dev/null)"; tt_quiet "$UQ"
+expect_eq "the command was timed" timed "$UQ"
+finish
+ONE_TIMED
+)" || maker_stop uq_world "no world with a real timed file"; HUQ="$(ll_head "$RUQ")"
 fw_go "$RUQ" >/dev/null; wait_for 30 fw_has "$RUQ" follow 1; wait_for 10 fw_idle "$RUQ"; fw_drop "$RUQ"; : > "$FW_SIG/busy"
 expect_eq "(UQ0-pre) the version proven and the build quiet, a timed run is due on a machine that reads quiet" "0|due|0" "$(fw_hold "$RUQ")"
 UQ_RC="$(uq_go "$RUQ")"; UQ_LOG="record/wave-x/unmeasured-$HUQ.log"
@@ -1370,6 +1369,106 @@ expect_eq "(UQ2) …it ran once and is still due, holding new starts" "-|--timed
 rm "$FW_SIG/busy"
 expect_eq "(UQ3) …and the next start, on a machine quiet throughout, gives the version its one timed proof, green" \
   "0|run/v1|ev=proof|kind=timed|head=$HUQ|evidence=record/wave-x/timed-$HUQ.log|rc=0|1" "$(uq_go "$RUQ")|$(fw_timed "$RUQ" "$HUQ")|$(fw_n "$RUQ" unmeasured)"
+
+section "§PAIRS: a time limit missed at the proven version is measured again once, in pairs with the last release, and only those readings clear it (AC-9.1, AC-9.2, AC-9.3)"
+# fails-when: the version is done with at its red, so nothing measures it again (PR2, PR4), or it is measured twice (PR5, PR7); the pairs are
+# read against another version than the last release, or on every limit (PR4); the first red or a pair is not in the log (PR4a); a red is
+# cleared though this version is slower than the last release by more than a tenth (PR7), by readings of a red run (PR10) or past a failed check
+# that is no limit, or a limit left unread (PR8, PR9); the release is refused after it is cleared, or not before (PR3, PR6); a figure typed by
+# hand is taken (PR3a); readings the machine was busy in settle it (PR10).
+pr_world() {  # -> a world tagged v1 on main, proven once its build is over; its timed file reads the figures planted in $FW_SIG
+  local r
+  r="$(uq_world <<'PR'
+. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"; . "$(dirname "$0")/time-target.prelude.sh"
+section "ONE"
+if [ "${1:-}" = --pairs ]; then
+  echo "asked: $*"; shift 2
+  [ ! -e "$FW_SIG/busy" ] || tt_quiet "not measured: a busy one"
+  for k; do while read -r a s l v n; do [ "$a" != "$k" ] || tt_said "$a" "$s" "$l" "$v" "$n"; done < "$FW_SIG/pairs"; done
+  expect_false "each version was built" test -e "$FW_SIG/unbuilt"; finish
+fi
+while read -r k s l w; do tt_said "$k" "$s" "$l"; expect_eq "$k within its limit" ok "$w"; done < "$FW_SIG/first"
+[ ! -e "$FW_SIG/then" ] || . "$FW_SIG/then"
+finish
+PR
+)" && fw_drop "$r" && fw_set "$r" integration-branch main && git -C "$r" tag v1 main && git -C "$r" rev-parse -q --verify v1 >/dev/null || return 1
+  printf '%s' "$r"
+}
+pr_five() {  # <key> <limit> <the last release's five> <this version's five> -> the lines the timed file plants
+  local n l t; read -ra l <<< "$3"; read -ra t <<< "$4"
+  for n in 0 1 2 3 4; do echo "$1 ${l[n]} $2 last $((n + 1))"; echo "$1 ${t[n]} $2 this $((n + 1))"; done
+}
+pr_next() { echo "echo $1" > "$RPR/code.sh"; git -C "$RPR" add code.sh; git -C "$RPR" commit -qm "code $1"; HPR="$(ll_head "$RPR")"; uq_go "$RPR" >/dev/null; }  # <n> -> a new version, run whole, timed and what follows
+pr_poke() { ( unset BIONIC_TEST_WORK; cd "$RPR" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR="" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" 2>&1 ); echo "rc=$?"; }  # <verb> [<word>...]
+pr_pairs() { ll_ev "$RPR" measured | /usr/bin/grep -F "|head=$HPR|" | log_untag | sed 's/|at=[^|]*$//'; }   # -> this version's pairs
+pr_held() { fw_unp "$RPR" "$HPR"; }
+fw_sig pr-a; RPR="$(pr_world)" || maker_stop pr_world "no world with a timed file that reads planted figures"; HPR="$(ll_head "$RPR")"; PR_V1="$(git -C "$RPR" rev-parse v1)"
+printf 'tick 10.47 10.4 past\nwall 5.0 5.7 ok\nchain 2 <2 past\nask 1.9 <2 ok\n' > "$FW_SIG/first"
+printf 'cat >> "%s" <<R\n%s\nR\n' "$RPR/.bionic/tmp/roster-$FW_SID.state" "$(roster_row_fixture session="$FW_SID" name=res-p agent_id=a-p subagent_type=researcher)" > "$FW_SIG/then"
+{ pr_five tick 10.4 "10.1 10.0 10.6 10.2 10.3" "10.5 10.9 10.39 10.7 10.6"; pr_five chain "<2" "1.9 1.9 1.9 1.9 1.9" "2 2 1.95 2 2"; } > "$FW_SIG/pairs"
+uq_go "$RPR" >/dev/null; PR_LOG="record/wave-x/timed-$HPR.log"; PR_RED="run/v1|ev=proof|kind=timed|head=$HPR|evidence=$PR_LOG|rc=1|owed=t.test.sh|missed=tick,chain"
+expect_eq "(PR1) a timed run whose only reds are limits names each it missed, one met at its limit and one that must stay under it read by their own rule" \
+  "$PR_RED" "$(fw_timed "$RPR" "$HPR")"
+expect_eq "(PR2) AC-9.1 the version is unchanged and its pairs are due, holding new starts while an agent is open" "0|due|0|pairs $HPR" \
+  "$(fw_hold "$RPR")|$(_follow_due "$(ll_plan "$RPR")" "$RPR")"
+PR_U="$(pr_held)"
+expect_regex "(PR3) the release is refused over it, naming the limits, the release they are measured against and the verb" \
+  "ran red at ${HPR:0:8} on t\\.test\\.sh .*tick, chain.*${PR_V1:0:8}.*session-poker\\.sh measure-again .*rc=0 \$" "$(tr '\n' ' ' <<< "$PR_U")"
+PR_WAS="$(ll_all "$RPR" | cksum)"; PR_T=""; cp "$RPR/.bionic/docs/$PR_LOG" "$RPR/.bionic/docs/record/wave-x/typed.log"
+for a in "proof-add timed record/wave-x/typed.log" "proof-add timed 9.9" "measure-again 9.9" "measure-again tick 9.9"; do PR_O="$(pr_poke $a)"; PR_T="$PR_T${PR_O##*rc=} "; done
+expect_eq "(PR3a) AC-9.3 a figure offered by proof-add or by the verb is refused, nothing is written and the version stays red" "1 1 2 2 |same|$PR_U" \
+  "$PR_T|$([ "$(ll_all "$RPR" | cksum)" = "$PR_WAS" ] && echo same)|$(pr_held)"
+expect_regex "(PR3b) beside them the verb alone, an agent open, starts nothing and names who it waits for" "res-p.*rc=1\$" "$(pr_poke measure-again | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "(PR3c) …and nothing has run" "-|--timed" "$(fw_targs "$RPR" "$HPR")"
+fw_gone "$RPR"; PR_O="$(pr_poke measure-again)"
+expect_eq "(PR4-pre) no agent open, the verb starts the pairs (exit 0)" "0" "${PR_O##*rc=}"
+wait_for 60 fw_idle "$RPR"
+expect_eq "(PR4) AC-9.1 at the same version, the limits missed alone are read against the last release: ten readings, five events a limit" \
+  "-|--timed|--timed --pairs $PR_V1 tick chain|10|run/v1|ev=measured|kind=pair|head=$HPR|last=$PR_V1|key=tick|n=3|last_s=10.6|this_s=10.39" \
+  "$(fw_targs "$RPR" "$HPR")|$(pr_pairs | /usr/bin/grep -c .)|$(pr_pairs | sed -n 3p)"
+expect_eq "(PR4a) AC-9.2 alike in the pairs and inside each limit, the version has a second timed proof, green, and the first red stands in the log above it" \
+  "$PR_RED|run/v1|ev=proof|kind=timed|head=$HPR|evidence=record/wave-x/pairs-$HPR.log|rc=0|of=$PR_LOG|pairs=5" "$(fw_timed "$RPR" "$HPR" | paste -sd'|' -)"
+expect_eq "(PR4b) …and so does its own log" "1" "$(/usr/bin/grep -c '^timed: tick 10.47 10.4$' "$RPR/.bionic/docs/$PR_LOG")"
+expect_eq "(PR5) …it is measured no third time: nothing is due, starts are free and the verb is refused" "1||0|1|rc=1" \
+  "$(fw_hold "$RPR")|$(uq_go "$RPR")|$(pr_poke measure-again | tail -n 1)"
+expect_eq "(PR6) …and the release is not refused over it" "rc=1" "$(pr_held)"
+
+rm "$FW_SIG/then"; printf 'tick 10.47 10.4 past\n' > "$FW_SIG/first"
+pr_five tick 10.4 "9.3 9.4 9.2 9.9 9.5" "10.3 10.4 10.2 10.9 10.6" > "$FW_SIG/pairs"; pr_next 2
+expect_eq "(PR7) AC-9.2 inside the limit and over a tenth slower than the last release, with nobody asking: five pairs, and the red stands, measured no more" \
+  "-|--timed|--timed --pairs $PR_V1 tick|5|2|t.test.sh|1||0" \
+  "$(fw_targs "$RPR" "$HPR")|$(pr_pairs | /usr/bin/grep -c .)|$(fw_timed "$RPR" "$HPR" | /usr/bin/grep -c .)|$(ll_field "$(fw_timed "$RPR" "$HPR" | tail -n 1)" owed)|$(fw_hold "$RPR")"
+expect_contains "(PR7a) …the refusal gives both figures" "tick took 10.2 s at its least, more than a tenth over the last release's 9.2 s" "$(pr_held)"
+expect_contains "(PR7b) …and the verb says it was measured" "measured again" "$(pr_poke measure-again)"
+
+echo 'expect_eq "another check" a b' > "$FW_SIG/then"; pr_next 3
+expect_eq "(PR8) a failed check that is no limit: pairs could not clear it, so none are read, and the verb is refused" "-|--timed|0|1||0|rc=1" \
+  "$(fw_targs "$RPR" "$HPR")|$(pr_pairs | /usr/bin/grep -c .)|$(fw_hold "$RPR")|$(pr_poke measure-again | tail -n 1)"
+expect_contains "(PR8a) …the refusal says why" "not measured again" "$(pr_held)"
+echo 'tt_quiet "not measured: a busy one"' > "$FW_SIG/then"; pr_next 4
+expect_eq "(PR9) a file the machine cut short after its red left limits unread, so the pairs of the one it read clear nothing: none are read" "-|--timed|t.test.sh||" \
+  "$(fw_targs "$RPR" "$HPR")|$(ll_field "$(fw_timed "$RPR" "$HPR")" owed)|$(ll_field "$(fw_timed "$RPR" "$HPR")" missed)|$(pr_pairs)"
+
+rm "$FW_SIG/then"; : > "$FW_SIG/busy"; pr_five tick 10.4 "10 10 10 10 10" "10 10 10 10 10" > "$FW_SIG/pairs"; pr_next 5
+expect_eq "(PR10) pairs the machine was busy in are no result: one unmeasured event, the one red, and they are still due" "1|1|0|due|0" \
+  "$(ll_ev "$RPR" unmeasured | /usr/bin/grep -cF "|head=$HPR|")|$(fw_timed "$RPR" "$HPR" | /usr/bin/grep -c .)|$(fw_hold "$RPR")"
+rm "$FW_SIG/busy"; : > "$FW_SIG/unbuilt"; uq_go "$RPR" >/dev/null
+expect_eq "(PR10a) …and good figures of a run that was itself red clear nothing, once" "2|t.test.sh|1||0" \
+  "$(fw_timed "$RPR" "$HPR" | /usr/bin/grep -c .)|$(ll_field "$(fw_timed "$RPR" "$HPR" | tail -n 1)" owed)|$(fw_hold "$RPR")"
+
+# The one judge, over readings alone.
+pr_judge() { sed 's/^/timed: /' | _follow_judge "$1" "${2:-0}" | sed -n -e 's/^why.//p' -e '/^cleared$/p'; }   # <keys> [<the run's exit>], the readings on stdin -> why the red stands, or `cleared`
+PR_S="8 8 8 8 8"
+expect_eq "(PR11) at its limit, and a tenth over the last release exactly, it is cleared" "cleared" "$(pr_five k 8.8 "$PR_S" "9 9 8.8 9 9" | pr_judge k)"
+expect_contains "(PR11a) …a hundredth past the tenth, it stands" "more than a tenth over the last release's 8 s" "$(pr_five k 9 "$PR_S" "9 9 8.81 9 9" | pr_judge k)"
+expect_eq "(PR11b) …and at a limit it must stay under, it stands" "k took 8.8 s at its least, not under its limit of 8.8 s" "$(pr_five k "<8.8" "$PR_S" "9 9 8.8 9 9" | pr_judge k)"
+expect_eq "(PR12) past the limit in both versions, the words say both and the red stands" "k took 8 s at its least, past its limit of 7 s; the last release missed it too, at 8 s" \
+  "$(pr_five k 7 "$PR_S" "$PR_S" | pr_judge k)"
+expect_eq "(PR13) one limit cleared does not clear the other" "j took 9 s at its least, past its limit of 8 s" "$({ pr_five k 9 "$PR_S" "$PR_S"; pr_five j 8 "8.5 8 9 9 9" "9 9 9 9 9"; } | pr_judge k,j | sed 's/; .*//')"
+PR_K="$(pr_five k 9 "$PR_S" "$PR_S")"
+expect_eq "(PR14) four pairs, a reading twice, one with no seconds, a limit unread and a red run: none is cleared, where the same five pairs are" "1 1 1 1 1 cleared" \
+  "$(for a in "sed 1d" "sed p" "sed 1s/8/none/"; do $a <<< "$PR_K" | pr_judge k | /usr/bin/grep -vc cleared; done | tr '\n' ' ')$(pr_judge k,j <<< "$PR_K" | /usr/bin/grep -vc cleared) $(pr_judge k 1 <<< "$PR_K" | /usr/bin/grep -vc cleared) $(pr_judge k <<< "$PR_K")"
+expect_eq "(PR15) the tool reads as many pairs as the judge asks for" "$( . "$REPO/tools/speed.sh"; echo "$SP_PAIRS" )" "${FOLLOW_PAIRS:-}"
 
 section "§FOLLOW-FILES: a whole run asks the queue once and holds the machine; a project's declared files run under it side by side up to the queue's width, with a result each; a failed file starts once (AC-33.2, AC-33.3, AC-33.5)"
 # fails-when: the files run one at a time on a queue with room (FF1); a file has no row of its own, or the run is not

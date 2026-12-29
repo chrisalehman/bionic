@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# hooks/poker/proof.sh — the proof verbs: approve, bypass, end, proof-add, waive, finding-move, release-check,
+# hooks/poker/proof.sh — the proof verbs: approve, bypass, end, proof-add, measure-again, waive, finding-move, release-check,
 # and regression-run. A part of hooks/session-poker.sh, which sets every global and loads it: functions only.
 
 # A deferred finding's changelog sentence rides its deferral as `stated=`, folded to one line by `deferral_fold` and
@@ -719,6 +719,17 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     poker_needs_open_run "to record it in"
     poker_hand bypass "$BY_WHY" "act=$BY_ACT" 2>/dev/null || poker_unwritten "the bypass in the run's log" "bypass with the same arguments" 1
     say "bypass — $(clean "$BY_ACT"): one hand event in the run's log."
+    exit 0
+  }
+
+  # measure-again: the pairs a red timed run is owed, started by the follower (lib/follow.sh `follow_again`), which alone writes
+  # what they read. 1 where none is started, with why.
+  poker_verb_measure_again() {
+    local o
+    poker_needs_open_run "whose timed run to measure again"
+    poker_need follow.sh follow_again measure-again
+    o="$(follow_again "$POKER_RUN_PLAN")" || { die "measure-again — nothing was started: $o"; exit 1; }
+    say "measure-again — $o"
     exit 0
   }
 
