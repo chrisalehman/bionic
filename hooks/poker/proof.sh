@@ -375,7 +375,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     die "REFUSED — no ask of $AP_RK is open, so the approval answers no ask; nothing was appended. Fix: $by opens it, and the person answers it."; exit 1
   }
   poker_verb_put() {
-    local n="${PUT_NAME#step}" rc=0 whole=yes
+    local n="${PUT_NAME#step}" rc=0 whole=1
     [ "$PUT_NAME" != plan ] || n=3
     plan_verb_open put
     poker_need plan-read.sh plan_step_ask "put $PUT_NAME"

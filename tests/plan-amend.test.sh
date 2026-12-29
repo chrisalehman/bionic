@@ -233,7 +233,7 @@ expect_eq "DA-0 CONTROL the first approval is no amendment" "0|1|0" \
   "$RC|$(pa_ev "$PD" "approval|key=step1|.*|doc=$(cksum < "$DR")|")|$(da_ap 1 "$DR")"
 da_log 'ev=approval|key=step3|by=fixture|said=approved' 'ev=step|n=4'; pa_keep "$PD"
 DA_SUM="$(cksum < "$PD")"; da_say ' twice'; da_put step1
-expect_eq "DA-1 one line changed at Step 4 is put as a difference, no fact again, with one ask of the change" \
+expect_eq "DA-1 one line changed at Step 4 is put as a difference, no fact again, with one ask" \
   "0|-It holds.~+It holds twice.|0|1|$DA_K" "$RC|$(da_diff)|$(pa_out '^REQ-1 says: ')|$(pa_out '^question: .*this change to the requirements')|$(pa_open "$PD")"
 pa_stop "$RD"; DA_O="$(pa_open "$PD")"; da_put step1; poke "$RD" sitrep
 expect_eq "DA-2 …which outlives the turn's end and a second put, the sitrep saying what it holds" "$DA_K|1|1" \
