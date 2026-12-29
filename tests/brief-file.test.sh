@@ -741,29 +741,28 @@ done
 
 section "§FIX-RECORD: a fix whose record lacks its class or a planted case is refused at its landing (AC-12.2)"
 # FIXTURE FIDELITY: §FIX-CLASS's world; the record in the wave's record folder, where the landing reads a task's
-# record; the landing's own reader and its publish, from line.sh.
+# record; the landing's own reader, and the walk of its checks the publish makes under its lock, from line.sh, over a
+# change of nothing, so the guard has nothing to refuse.
 # fails-when: the check accepts a record with class: and no planted:, or one with neither; a fix whose record names both
 # is held; a row born of no finding is asked for either; or the publish lands a fix whose record lacks one.
 FR_DIR="$FC/.bionic/docs/record/wave-01-fixture"; FR_LINE="$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh"
 fr_lacks() { bash -c '. "$1" && line_fix_lacks "$2" "$3"' _ "$FR_LINE" "$FCP" "$1" 2>&1; }
-fr_publish() { bash -c '. "$1" && line_publish "$2" "$3"; echo "rc=$?"' _ "$FR_LINE" "$FCP" "$1" 2>&1; }
+fr_publish() { bash -c '. "$1" && h="$(git -C "$4" rev-parse HEAD)" && line_checks_run publish "$2" "$4" "$3" "$h" "$h" "$4" x x; echo "rc=$? why=$LINE_RET_WHY"' _ "$FR_LINE" "$FCP" "$1" "$FC" 2>&1; }
 rm -f "$FR_DIR/T2.md"
 expect_eq "FR-1 a fix born of a finding with no record lacks both lines" "$(printf '%s\n' class planted)" "$(fr_lacks T2)"
 printf '# T2\n\nclass: a writer that drops its error\n' > "$FR_DIR/T2.md"
 expect_eq "FR-2 a record that names the class and no planted case lacks the planted line" "planted" "$(fr_lacks T2)"
 FR_OUT="$(fr_publish T2)"
-expect_contains "FR-2b …and the publish refuses it (exit 2), naming the row and the line it lacks" \
+expect_contains "FR-2b …and the publish's checks refuse it (exit 1), naming the row and the line it lacks" \
   "REFUSED reason=fix-class row=T2" "$FR_OUT"
 expect_contains "FR-2c …saying the line it lacks" "T2.md lacks planted:" "$FR_OUT"
-expect_contains "FR-2d …the refusal's end" "rc=2" "$FR_OUT"
+expect_contains "FR-2d …and the return is to be written under the check's name" "rc=1 why=record" "$FR_OUT"
 printf '# T2\n\n  class: indented, so not the line\nplanted: lib/f3.sh:4 a third writer — tests/a.test.sh caught it\n' > "$FR_DIR/T2.md"
 expect_eq "FR-3 a class: line that is not flush left is no class" "class" "$(fr_lacks T2)"
 printf '# T2\n\nclass: a writer that drops its error\nplanted: lib/f3.sh:4 a third writer — tests/a.test.sh caught it\n' > "$FR_DIR/T2.md"
 expect_eq "FR-4 a record naming both lacks nothing (FR-1 read the same check)" "" "$(fr_lacks T2)"
 FR_OUT="$(fr_publish T2)"
-expect_contains "FR-4b …and the publish goes past the record: it is refused for another cause (FR-2b read the same publish)" \
-  "rc=" "$FR_OUT"
-expect_absent "FR-4c …never this one" "reason=fix-class" "$FR_OUT"
+expect_eq "FR-4b …and the publish's checks all pass (FR-2b read the same walk)" "rc=0 why=" "$FR_OUT"
 rm -f "$FR_DIR/T1.md"
 expect_eq "FR-5 a row born of no finding lacks nothing, with no record at all (FR-1 read the same check)" "" "$(fr_lacks T1)"
 
