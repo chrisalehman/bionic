@@ -10,7 +10,7 @@
 #     run=<epoch>:<run> by each asking run (BIONIC_GATE_RUN). An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>:<record>:<its epoch>, newest last
 #     (`/` in the key written `%`); the record, a day's fastest pass, is on each since only three stay.
-#   cost/landed    `gate_landed`'s lines, newest last: <cores> <seconds> <epoch> <agent> <plan>
+#   cost/agents    `gate_landed`'s lines, newest last: <cores> <seconds> <epoch> <agent> <plan>
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory in use with nothing admitted; the lock every decision is under
 #   hold           THE HELD-BACK CORES
@@ -1262,70 +1262,60 @@ gate_watched() {
   gate_idle "${r%% *}" "${r#* }"
 }
 
-# THE WRITER'S PROMISE: the cores a writer is held until it lands or stops, since its tests come late: the middle of this
-# run's cost/landed, else of earlier runs' here, else half the room, so two work. A stopped agent's runs measure no
-# task.
+# THE WRITER'S PROMISE: the cores a writer is held until its first run is let in, since tests come late: the middle of
+# this run's cost/agents, else of earlier runs' here, else of the keys'. A stopped agent's runs measure no task.
 _GATE_WRITER_AWK="$_GATE_PICK_AWK"'
   function docs(p) { return match(p, /.*\/plans\//) ? substr(p, 1, RLENGTH) : p }
   function middle(a, n) { sortv(a, n); return median(a, n) }
-  function writer(   l, p, q, m, e, own, old) {   # 0 unknown
-    if (ENVIRON["GATE_PLAN"] == "") return 0
-    while ((getline l < ENVIRON["GATE_LANDED"]) > 0) {
+  function writer(file,   l, p, q, m, e, own, old) {
+    while (ENVIRON["GATE_PLAN"] != "" && (getline l < ENVIRON["GATE_AGENTS"]) > 0) {
       if (split(l, q, " ") < 5 || q[1] + 0 <= 0) continue
       p = l; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ /, "", p)
       if (p == ENVIRON["GATE_PLAN"]) own[++m] = q[1] + 0
       else if (docs(p) == docs(ENVIRON["GATE_PLAN"])) old[++e] = q[1] + 0
     }
-    return m ? middle(own, m) : (e ? middle(old, e) : 0)
+    return m ? middle(own, m) : (e ? middle(old, e) : file)
   }
 '
 _gate_plan_key() {
   case "${1:-}" in */*) printf '%s/%s' "$(cd "${1%/*}" 2>/dev/null && pwd -P)" "${1##*/}" ;; esac
 }
 
-# gate_landed <plan> <sid>:<agent> — keeps its test runs' promised core-seconds over the seconds one or more ran; rc 1 when
-# they cannot be written, rc 0 with nothing kept when it ran none. No lock: a landing never waits on the gate.
+# gate_landed <plan> <sid>:<agent> <start> — keeps its test runs' promised core-seconds over the seconds since <start>;
+# rc 1 unread or unwritten, rc 0 with nothing kept when it ran none. No lock: a landing never waits.
 gate_landed() {
-  local f got
-  _GD="$(gate_dir)"; f="$_GD/cost/landed"
+  local f got now from
+  _GD="$(gate_dir)"; f="$_GD/cost/agents" now="$(_res_now)"; from="$(_time_epoch "${3:-}")"
   _gate_pass "$_GD"/requests/[0-9]*
   gate_name "${2%%:*}" "${2#*:}"
-  got="$(printf '%s\n' "$_G_ROWS" | GATE_WHO="$GATE_NAME" awk -F'\037' '$3 == "work" && $4 == ENVIRON["GATE_WHO"] && $8 != "" && $10 + 0 > $8 + 0 {
-      split($9, p, ":"); print $8 + 0, $10 + 0, p[2] }' | sort -n \
-    | awk '{ c += $3 * ($2 - $1); if ($1 < e) $1 = e; if ($2 > $1) { s += $2 - $1; e = $2 } } END { if (c > 0) printf "%.2f %d", c / s, s }')"
-  [ -n "$got" ] || return 0
-  { tail -n 99 "$f" 2>/dev/null; printf '%s %s %s %s\n' "$got" "$(_res_now)" "${GATE_NAME#*:}" "$(_gate_plan_key "$1")"; } 2>/dev/null > "$f.new" \
+  got="$(printf '%s\n' "$_G_ROWS" | GATE_WHO="$GATE_NAME" awk -F'\037' -v s="$((now - ${from:-now}))" '
+    $3 == "work" && $4 == ENVIRON["GATE_WHO"] && $8 != "" && $10 + 0 > $8 + 0 { split($9, p, ":"); c += p[2] * ($10 - $8) }
+    END { if (c > 0) print (s > 0 ? sprintf("%.4g %d", c / s, s) : "-") }')"
+  case "$got" in '') return 0 ;; -) return 1 ;; esac
+  { tail -n 99 "$f" 2>/dev/null; printf '%s %s %s %s\n' "$got" "$now" "${GATE_NAME#*:}" "$(_gate_plan_key "$1")"; } 2>/dev/null > "$f.new" \
     && mv "$f.new" "$f"
 } 2>/dev/null
 
-# gate_owed <plan> [<sid>:<agent>]... -> the writers' promises, less their admitted runs
+# gate_owed <plan> [<sid>:<agent>]... -> how many have had no run let in; the rest's tests count for them
 gate_owed() {
-  local plan="$1" row runs='' w=' ' n
+  local w='' n
   shift
   [ "$#" -gt 0 ] || { printf 0; return 0; }
   for n in "$@"; do gate_name "${n%%:*}" "${n#*:}"; w="$w$GATE_NAME "; done
-  _GD="$(gate_dir)"
-  _gate_pass "$_GD"/requests/[0-9]*
-  while IFS= read -r row; do
-    _gate_take "$row" && [ -n "$_R_admitted" ] && [ -z "$_R_ended" ] || continue
-    case "$w" in *" $_R_who "*) ! _gate_open || runs="$runs$_R_who $_R_promise"$'\n' ;; esac
-  done <<< "$_G_ROWS"
-  [ -n "$runs" ] || { printf '%s' "$#"; return 0; }
-  printf '%s' "$runs" | GATE_PLAN="$(_gate_plan_key "$plan")" GATE_LANDED="$_GD/cost/landed" awk -v n="$#" "$_GATE_WRITER_AWK"'
-    { split($2, p, ":"); r[$1] += p[2] }
-    END { if ((m = writer()) > 0) for (k in r) n -= (r[k] < m ? r[k] / m : 1); printf "%.10g", n }'
+  _gate_pass "$(gate_dir)"/requests/[0-9]*
+  printf '%s\n' "$_G_ROWS" | GATE_WHO="$w" awk -F'\037' '$8 != "" { had[$4] = 1 }
+    END { n = split(ENVIRON["GATE_WHO"], w, " "); for (i = 1; i <= n; i++) o += !(w[i] in had); printf "%d", o }'
 }
 
 # _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room
 _gate_room_line() {
   _gate_free
-  GATE_PLAN="$(_gate_plan_key "${3:-}")" GATE_LANDED="$_GD/cost/landed" \
-  awk -v r="$1" -v owed="$2" -v b="${_G_BUSY:--}" -v new="$_G_NEW" -v hold="$_G_HOLD" -v free="$_G_FREE" \
+  GATE_PLAN="$(_gate_plan_key "${3:-}")" GATE_AGENTS="$_GD/cost/agents" \
+  awk -v file="$(_gate_cores_for work)" -v r="$1" -v owed="$2" -v b="${_G_BUSY:--}" -v new="$_G_NEW" -v hold="$_G_HOLD" -v free="$_G_FREE" \
       -v share="$(gate_share)" -v cores="$(_gate_cores)" -v waited="$_G_WAITED" -v ran="$_G_RAN" \
       -v unf="$_G_UNF" -v wait="$_G_WAIT" -v used="$(gate_usage "$1")" "$_GATE_FITS_AWK$_GATE_WRITER_AWK"'
     BEGIN {
-      most = writer()
-      if (!most) { most = int(free * 50 + 1e-6) / 100; if (most < 1) most = 1 }
+      most = writer(file)
       for (k = split(owed, o, " "); k > 0; k--) n += o[k]
       left = free - n * most; if (left < 0) left = 0
       room = left >= most - 1e-6

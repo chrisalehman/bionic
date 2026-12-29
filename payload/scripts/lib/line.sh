@@ -713,7 +713,7 @@ _line_roster_mark() {  # <plan> <root> <row> <commit> <at>
   line_row_writer "$roster" "$1" "$3" || return 0
   roster_mark_landed "$roster" "$LINE_WRITER" "$4" "$5" && LINE_MARKED="$LINE_WRITER"
   # The one moment that tells a landed task from a stopped one, so the gate keeps here what its test runs cost.
-  { bionic_need gate.sh gate_landed && gate_landed "$1" "$LINE_SID:$LINE_WRITER"; } \
+  { bionic_need gate.sh gate_landed && gate_landed "$1" "$LINE_SID:$LINE_WRITER" "$(_wt_field "${LINE_LAUNCH:-$LINE_NOW}" launched_at)"; } \
     || printf 'COST %s — landed; what its test runs cost the machine was not kept\n' "$3"
   return 0
 }
