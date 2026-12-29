@@ -28,9 +28,9 @@ printf '80\n' > "$TMPROOT/config/bionic/share"
 printf '1:0.1:1:1700000000\n' > "$TMPROOT/gate/cost/seed"
 RT_ENV=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT -u BIONIC_GATE_LANDING -u BIONIC_GATE_MARK
   "CLAUDE_CONFIG_DIR=$TMPROOT/config" "BIONIC_GATE_DIR=$TMPROOT/gate" BIONIC_GATE_POLL=0.1
-  "BIONIC_PRESSURE_RING=$TMPROOT/pressure.ring" BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_BUSY_CORES=0
+  BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_BUSY_CORES=0
   BIONIC_PROBE_BUSY_CORES_5M=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44
-  BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_PROBE_FREE_MB=8192)
+  BIONIC_PROBE_LOAD_1M=0.1 BIONIC_PROBE_FREE_MB=8192)
 
 W="$TMPROOT/world"
 mkdir -p "$W/tests/lib" "$W/payload/scripts/lib" "$W/.bionic/tmp"
@@ -233,24 +233,37 @@ RT_ROWS="$(cd "$REPO" && bash tests/run.sh --dry-run 2>&1 | awk -F'\t' '$1 ~ /\.
 expect_eq "TM9 every untimed test file of this tree has its seconds in tests/timing.tsv, so none launches last for want of a row (files|without)" \
   "$(( $(ls "$REPO"/tests/*.test.sh | wc -l) - $(printf '%s\n' "$RT_TF" | grep -c .) ))|0" "$RT_ROWS"
 
-section "§ASKS-BY-MEMORY: how many files a run asks for at once depends on memory, never on the load"
-# fails-when: the runner cuts its count by a load it reads for itself or finds in the ring (AM1, AM3); no memory band cuts it
-# any more, so the two equal counts would say nothing (AM2, AM3b).
-rt_mem() {  # <env pair>... -> the run's environment with a ring of its own and no cap from outside
-  env -u BIONIC_TEST_JOBS_CEILING "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" "BIONIC_PRESSURE_RING=$(mktemp -d "$TMPROOT/am.XXXXXX")/ring" "$@"
-}
+section "§ASKS-BY-MEMORY: a run asks for the share's whole room at any load and any swap; memory in use holds its files at the admission check alone"
+# fails-when: the runner cuts its count by a load, a swap or a free memory it reads for itself (AM1, AM2, AM4); a file of an
+# admitted run starts with memory over the share, or none waits its turn with room (AM2); the ceiling raises the count, or
+# one that is no number from 1 stops the run (AM3); a tree with no admission check runs several files at once (AM5).
+rt_mem() { env -u BIONIC_TEST_JOBS_CEILING "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" "$@"; }   # <env pair>... <command>
 rt_width() { (cd "$W" && rt_mem "$@" bash tests/run.sh 2>&1) | sed -n 's/^Wall: .* width \([0-9]*\) .*/\1/p'; }
+rt_jobs() { (cd "$W" && rt_mem "$@" bash tests/run.sh --dry-run 2>&1) | sed -n 's/^JOBS=//p'; }
 expect_eq "AM1 AC-28.6 a whole run on 8 cores asks for the same count at load 3 and at load 40 (width at 3|at 40)" \
   "5|5" "$(rt_width BIONIC_PROBE_LOAD_1M=3)|$(rt_width BIONIC_PROBE_LOAD_1M=40)"
-expect_eq "AM2 …and with a fifth of memory free it asks for half (width)" "3" "$(rt_width BIONIC_PROBE_LOAD_1M=3 BIONIC_PROBE_FREE_PCT=20)"
-expect_eq "AM4 with swap at 95% and memory free, a whole run asks for the share's whole room (width)" "5" "$(rt_width BIONIC_PROBE_SWAP_PCT=95)"
-rt_ringed() {  # <swap %> -> the count a dry run reads off a line another session wrote: a load of 400 and a sixth field
-  local r="$TMPROOT/am-$1.ring"
-  printf '%s|44|%s|400.0|8|x\n' "$(date +%s)" "$1" > "$r"
-  (cd "$W" && rt_mem BIONIC_PRESSURE_RING="$r" bash tests/run.sh --dry-run 2>&1) | sed -n 's/^JOBS=//p'
+mkdir -p "$TMPROOT/swapped"; printf '%s\n' '#!/bin/sh' 'case "$*" in *swapusage*) echo "vm.swapusage: total = 1000.00M  used = 950.00M  free = 50.00M" ;; *) exec /usr/sbin/sysctl "$@" ;; esac' > "$TMPROOT/swapped/sysctl"
+chmod +x "$TMPROOT/swapped/sysctl"
+expect_eq "AM4 …and with swap at 95% and memory free, for the same (width)" "5" "$(rt_width "PATH=$TMPROOT/swapped:$PATH")"
+for f in p1 p2 p3; do   # each waits until AM_MEET files have started, so that files let in together are seen together
+  rt_tplant "$f" - 'echo "start '"$f"'" >> "$(dirname "$0")/../peak.log"; i=0; until [ "$(grep -c start "$(dirname "$0")/../peak.log")" -ge "${AM_MEET:-1}" ] || [ "$i" -ge 300 ]; do i=$((i + 1)); sleep 0.1; done'
+  printf '%s\n' 'echo "end '"$f"'" >> "$(dirname "$0")/../peak.log"' > "$W/end.t"
+  awk -v e="$(cat "$W/end.t")" '$0 == "finish" { print e } { print }' "$W/tests/$f.test.sh" > "$W/end.t" && mv "$W/end.t" "$W/tests/$f.test.sh"
+done
+rt_peak() {  # <env pair>... -> a run whose admission is held at 10% used, then read as given: its width|the most files at once|files ended
+  : > "$W/peak.log"
+  (cd "$W" && rt_mem bash -c '. payload/scripts/lib/gate.sh; gate_ask_here gate-id whole tests/run.sh >/dev/null 2>&1 || exit 9
+    env "$@" BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh 2>&1; gate_end "$GATE_ASK_ID" 0' _ "$@") | sed -n 's/^Wall: .* width \([0-9]*\) .*/\1/p' | tr '\n' '|'
+  awk '$1 == "start" { if (++n > m) m = n } $1 == "end" { n--; e++ } END { print m + 0 "|" e + 0 }' "$W/peak.log"
 }
-expect_eq "AM3 a ring line carrying a load of 400, as another session wrote it, cuts nothing (jobs)" "5" "$(rt_ringed 0)"
-expect_eq "AM3b …and the same line with its swap in the warning band is read and halves the count (jobs)" "3" "$(rt_ringed 85)"
+expect_eq "AM2 of an admitted run's files three run at once with room, and one at a time with memory at 99% used, where it asks for the same count and all three still run (width|most at once|ended)" \
+  "5|3|3 5|1|3" "$(rt_peak AM_MEET=3) $(rt_peak BIONIC_PROBE_USED_PCT=99 BIONIC_PROBE_FREE_PCT=1)"
+rm -f "$W"/tests/p[123].test.sh "$W/peak.log" "$W/timed.log"
+expect_eq "AM3 a ceiling is a cap and never a raise, and one that is no number from 1 is none (at 2, 40, 0, x and unset)" "2 5 5 5 5" \
+  "$(rt_jobs BIONIC_TEST_JOBS_CEILING=2) $(rt_jobs BIONIC_TEST_JOBS_CEILING=40) $(rt_jobs BIONIC_TEST_JOBS_CEILING=0) $(rt_jobs BIONIC_TEST_JOBS_CEILING=x) $(rt_jobs)"
+mv "$W/payload/scripts/lib/gate.sh" "$W/gate.t"
+expect_eq "AM5 a tree with no admission check has nothing to hold its files, so they run one at a time (jobs)" "1" "$(rt_jobs)"
+mv "$W/gate.t" "$W/payload/scripts/lib/gate.sh"
 
 section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"

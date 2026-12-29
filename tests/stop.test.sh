@@ -92,7 +92,7 @@ fire() {  # <project> <event> <stop_hook_active> [extra JSON object]
     '{session_id:$s,transcript_path:$t,cwd:$c,hook_event_name:$e,stop_hook_active:$a,background_tasks:[]} + $x')
   STOP_D="$d"; STOP_SID="$SID"
   STOP_OUT=$(env HOME="$home" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" \
-    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 BIONIC_PROBE_SWAP_PCT=0 \
+    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 \
     bash "$HOOK" <<< "$payload" 2>"$STOP_ERRFILE")
   STOP_RC=$?
   STOP_ERR=$(cat "$STOP_ERRFILE" 2>/dev/null)
@@ -196,7 +196,7 @@ s7_fire() {  # <project> <transcript>
     '{session_id:$s,transcript_path:$t,cwd:$c,hook_event_name:"Stop",stop_hook_active:$a,background_tasks:[]}')
   STOP_D="$1"; STOP_SID="$SID"
   STOP_OUT=$(env HOME="$home" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" \
-    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 BIONIC_PROBE_SWAP_PCT=0 \
+    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 \
     bash "$HOOK" <<< "$payload" 2>"$STOP_ERRFILE")
   STOP_RC=$?
   STOP_ERR=$(cat "$STOP_ERRFILE" 2>/dev/null)
@@ -395,9 +395,7 @@ s9_headline() { headline_of; }
 stop_led() { /usr/bin/grep '^run/v1|ev=stop|' "$(run_log "${1%/record/*}/plans/epic-99-fixture/${1##*/}.plan.md")" 2>/dev/null; }  # <record dir> -> its run's stop events
 require_helpers s9_fixture s9_transcript s9_headline stop_led
 
-# The width is pinned with a warm, clear ring so `pressure_level 8` answers 8 whatever this machine is doing.
-S9_RING="$(mktemp)"; printf '1700000000|80|0|1.0|8\n' > "$S9_RING"
-export BIONIC_PRESSURE_RING="$S9_RING" BIONIC_NOW_EPOCH=1700000000
+export BIONIC_NOW_EPOCH=1700000000
 
 S9_D="$(s9_fixture)"
 roster_row_fixture status=intended session="$SID" name=w9-T13 agent_id=aw9T130000000001 deliverable= \
@@ -459,7 +457,7 @@ BIONIC_PROBE_BUSY_CORES=8.0 s7_fire "$S9_DG" "$S9_TXG"
 S9_LEDG="$(stop_led "$S9_DG/.bionic/docs/record/wave-09-fixture")"
 expect_contains "9q: with no room at the gate no ready row is idle (9p, the same fixture with room, names both)" "|idle=|" "$S9_LEDG"
 expect_absent "9s: …and the wall refuses no fill" "ready with room:" "$(reason_of)"
-unset BIONIC_PRESSURE_RING BIONIC_NOW_EPOCH
+unset BIONIC_NOW_EPOCH
 
 section "PERSON: a refusal only the person can act on reaches the person, alone and beside a duty at the same turn end"
 if [ "$(id -u)" -ne 0 ]; then
@@ -689,15 +687,14 @@ ub_fire() {  # <root> <sid> — an ordinary turn that dispatched nothing, ended 
     '{session_id:$s,transcript_path:$t,cwd:$c,hook_event_name:"Stop",stop_hook_active:false,background_tasks:[]}')
   STOP_D="$1"; STOP_SID="$2"
   STOP_OUT=$(env HOME="$home" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$2" \
-    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 BIONIC_PROBE_SWAP_PCT=0 \
+    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 \
     bash "$HOOK" <<< "$payload" 2>"$STOP_ERRFILE")
   STOP_RC=$?
   STOP_ERR=$(cat "$STOP_ERRFILE" 2>/dev/null)
 }
 require_helpers ub_world ub_fire
 
-UB_RING="$(mktemp)"; printf '1700000000|80|0|1.0|8\n' > "$UB_RING"
-export BIONIC_PRESSURE_RING="$UB_RING" BIONIC_NOW_EPOCH=1700000000
+export BIONIC_NOW_EPOCH=1700000000
 
 UB_D="$(ub_world)"
 UB_P1="$UB_D/.bionic/docs/plans/epic-99-ub/p1.plan.md"
@@ -715,7 +712,7 @@ ub_fire "$UB_D" "$UB_SID_A"
 expect_eq "UB2: A (bound to p1) is refused — the fill duty" "duty" \
   "$(verdict_of)"
 expect_contains "UB2b: …naming T5 as not launched" "ready with room: T5" "$(headline_of)"
-unset BIONIC_PRESSURE_RING BIONIC_NOW_EPOCH
+unset BIONIC_NOW_EPOCH
 
 section "WAIT: a row waits by a dependency, a read of a ruling or an order; the refusal names the three, and a waiting row is not ready, so the turn ends"
 

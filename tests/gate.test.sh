@@ -1213,7 +1213,7 @@ SUITE
 }
 gq_run() {  # <dir> — the nested runner over its one suite, git's own environment cleared first; prints rc|loose commits maintenances
   ( cd "$1" && env -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS -u BIONIC_GATE_ADMIT -u BIONIC_GATE_DIR \
-      BIONIC_PRESSURE_RING="$1/ring" bash tests/run.sh --only gq.test.sh >"$1/out" 2>&1 ); local rc=$?
+      BIONIC_BUSY_DIR="$1" bash tests/run.sh --only gq.test.sh >"$1/out" 2>&1 ); local rc=$?
   printf '%s|%s' "$rc" "$(cat "$1/repo.seen" 2>/dev/null)"
 }
 GQ_LINE='export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0'
@@ -1559,7 +1559,7 @@ expect_eq "GQ.5 a share of 98 and no reserve leaves a part of a core, 0.16 of ei
 expect_eq "GQ.6 the default share and reserve leave 2.12 of fourteen cores, more than one, and that is the bound (2.1|2.2)" \
   "0:|$(gq_said 2.2 2.1)" "$(gq_at 14 - - 2.1)|$(gq_at 14 - - 2.2)"
 gq_bin iostat "exit 1"
-gq_unread() { gq_bin uname "echo $1"; ( export BIONIC_PRESSURE_RING="$D/$1/ring" BIONIC_PROBE_PROC="$D/none"; gq_idle "" ); }   # <system>
+gq_unread() { gq_bin uname "echo $1"; ( export BIONIC_BUSY_DIR="$D/$1" BIONIC_PROBE_PROC="$D/none"; gq_idle "" ); }   # <system>
 expect_eq "GQ.2 a machine whose cores in use cannot be read is not quiet, whatever its programs add up to (macOS|Linux)" \
   "1:the load cannot be read|1:the load cannot be read" "$(gq_unread Darwin)|$(gq_unread Linux)"
 
@@ -1636,7 +1636,7 @@ section "§ONE-READING — the cores in use are measured once for all who ask wi
 # took the claim, or took it over, is measured again or written over (OR.6); of two who find one claim stale, the later
 # drops the claim the first has just taken (OR.7).
 fresh one; world_machine 10 8192 30 9; world_cost k 30
-or_ask() { ( . "$GATE_LIB" 2>/dev/null; unset BIONIC_PROBE_BUSY_CORES; PATH="$D/bin:$PATH"; export BIONIC_PRESSURE_RING="$D/m/ring" BIONIC_PROBE_PROC="$D"; "$@" ); }
+or_ask() { ( . "$GATE_LIB" 2>/dev/null; unset BIONIC_PROBE_BUSY_CORES; PATH="$D/bin:$PATH"; export BIONIC_BUSY_DIR="$D/m" BIONIC_PROBE_PROC="$D"; "$@" ); }
 or_quiet() { gate_idle; printf '%s' "${GATE_BUSY%% where*}"; }
 gq_ps "echo 100.0 x"; gq_bin uname "echo Darwin"
 # Each measuring finds three cores more in use than the last, from four.
@@ -1677,7 +1677,7 @@ expect_eq "OR.4 the claim of a dead maker is taken over, and one a live maker ha
   "4.00 busy|4.00 busy" "$(or_left 99999999)|$(or_left $$ old)"
 rm -r "$D/m"
 expect_eq "OR.5 a pinned figure spans the two seconds to now, and nothing is kept" "3 1001 1003|no" \
-  "$(BIONIC_PRESSURE_RING="$D/m/ring" BIONIC_PROBE_BUSY_CORES=3 _res_busy)|$([ -e "$D/m" ] && echo kept || echo no)"
+  "$(BIONIC_BUSY_DIR="$D/m" BIONIC_PROBE_BUSY_CORES=3 _res_busy)|$([ -e "$D/m" ] && echo kept || echo no)"
 or_late() { eval "or_claim() $(declare -f _slots_claim | sed 1d)"; _slots_claim() { echo "5 1003 1003" > "$D/m/busy"; or_claim "$@"; }; _res_busy_cores; }
 or_lost() { _res_busy_measure() { echo 1 > "$D/m/busy.lock/pid"; echo "6 1003 1003" > "$D/m/busy"; echo 4; }; _res_busy_cores; }
 OR_K="$(or_ask or_late)"; rm -r "$D/m"
@@ -1930,7 +1930,7 @@ fc_hold() { cat "$BIONIC_GATE_DIR/hold"; }
 # FC.1 measures, as a pinned figure would stand in for the load too.
 fresh fc1; fc_share 92 1; world_machine 14 8192 30 9; HOLD=1 ask_bg f0 work k 0; wait_for 20 has f0.rc; world_tick 60
 gq_bin uname "echo Darwin"; gq_bin iostat "printf ' cpu\n us sy id\n 90 10  0\n 64  0 36\n'"
-fc_real() { ( unset BIONIC_PROBE_BUSY_CORES; export BIONIC_PROBE_LOAD_1M=28 BIONIC_PRESSURE_RING="$D/m/ring" PATH="$D/bin:$PATH"; "$@" ); }
+fc_real() { ( unset BIONIC_PROBE_BUSY_CORES; export BIONIC_PROBE_LOAD_1M=28 BIONIC_BUSY_DIR="$D/m" PATH="$D/bin:$PATH"; "$@" ); }
 FC_R="$(fc_real room)"; fc_real ask_fg f1a work k 0 > "$D/f1a"
 expect_eq "FC.1 the load at 28 and 9 of 14 cores in use, a file running: an agent and a file both go in (running|agent|file|cores in use)" \
   "0|promised=0 room=yes|0|8.96" "$(rc_of f0)|$FC_R|$(tail -n 1 "$D/f1a")|$(field "$(id_of f1a)" load)"
