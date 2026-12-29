@@ -193,7 +193,7 @@ NESTED
 # (hooks/protect-main.sh reads only a push), and the tree lies under `<main-root>/.worktrees/`, the only place this
 # lease hands one out. The branch is never deleted: the tree is the lease, the branch the work.
 _wt_say() { printf '%s: %s\n' "${WORKTREE_CONTRACT_PROG:-spawn-worktree}" "$*"; }
-WT_REFUSED=""   # the last refusal, its reason first
+WT_REFUSED=""   # the last refusal
 _wt_refuse() { WT_REFUSED="$*"; _wt_say "REFUSED reason=$*"; return 2; }
 
 # <root> -> `<ref>TAB<path>` per checkout git lists, the main first, the ref `-` when detached; rc 1 when none.
@@ -558,8 +558,8 @@ worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>
 }
 
 # The door's run of the check over <base>..<head>: 0 passed, <writer tree> as found, or none declared; 1 refused, each
-# `overrun: … · past` line an ask; 2 not run. WT_CHECK_PARTS: each part a `refused-by:` line names, one a line.
-# WT_CHECK_FAIL: its first failure line, else its last.
+# `overrun: … · past` line an ask; 2 not run. WT_CHECK_PARTS: the parts its `refused-by:` lines name.
+# WT_CHECK_FAIL: its first failure line, else the last.
 _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <onto> [<row>]
   local root="$1" plan="$2" onto_head="$3" head="$4" wt_abs="$5" branch="$6" onto="$7" rc left said judged queued
   WT_CHECK_PARTS=""; WT_CHECK_FAIL=""
