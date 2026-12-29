@@ -130,14 +130,14 @@ poker_verb_account() {
     said="$(session_run "$root" "$(session_id 2>/dev/null)" 2>/dev/null)" || :
     case "$said" in bound-*) plan="${said#* }" ;; *)
       said="$(past_runs "$root")" || poker_unread "the project's past runs" account
-      [ "$said" != "$PAST_NONE" ] || { die "REFUSED — this session is bound to no run and the project has no closed run; name one: account <plan>."; exit 2; }
+      [ "$said" != "$PAST_NONE" ] || { die "REFUSED — this session is bound to no run and the project has no closed run; name one: bash ${HOOK_DIR}/session-poker.sh account <plan>."; exit 2; }
       plan="${said##*$'\n'}"; plan="${plan%$'\t'*}" ;;
     esac
     die "the account of ${plan##*/}"
   fi
-  [ -f "$plan" ] && [ ! -L "$plan" ] || { die "REFUSED — no plan file at $(clean "$plan"); name the plan of the run to account for."; exit 2; }
+  [ -f "$plan" ] && [ ! -L "$plan" ] || { die "REFUSED — no plan file at $(clean "$plan"); needs: the caller — the plan of the run to account for."; exit 2; }
   log="$(reader_log "$plan" 2>/dev/null)" && bionic_need log.sh log_file && log_file "$log" \
-    || { die "REFUSED — ${plan##*/} has no run log to account for."; exit 2; }
+    || { die "REFUSED — ${plan##*/} has no run log to account for; needs: the caller — the plan of a run that began."; exit 2; }
   said="$(cd "$(project_root "${plan%/*}")" 2>/dev/null && pwd -P)" || said="$root"
   account_report "$plan" "$said" || poker_fold_unread "account $plan"
   exit 0
