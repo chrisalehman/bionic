@@ -364,25 +364,26 @@ section "§GUARD: a candidate that commits .bionic is returned before anything i
 RD="$(ll_world)"; HD="$(ll_head "$RD")"
 git -C "$RD/.worktrees/T1" add -f .bionic && git -C "$RD/.worktrees/T1" commit -qm "T1: the link, committed"
 TDC="$(git -C "$RD/.worktrees/T1" rev-parse HEAD)"
-ll_ready "$RD" T1 "$(ll_carrier)" >/dev/null
+ll_ready "$RD" T1 - >/dev/null
 KD="$(ll_cand "$RD" T1 "$HD")"; ll_green "$RD" T1 "$KD"
 LTD="$(line_state "$(ll_plan "$RD")" | cut -f6)"
 expect_nonempty "(d0) the candidate was built" "$LTD"
-ll_pub "$RD" T1
-expect_eq "(d1) the publish is refused by the guard (rc 6)" "6" "$LL_RC"
+LL_OUT="$( cd "$RD" && bash "$SPAWN" check "$(ll_plan "$RD")" T1 2>&1 )"; LL_RC=$?
+expect_eq "(d1) the publish asks the guard, and it refuses (exit 2), naming the path once" "2 1 1" \
+  "$LL_RC $(grep -cx 'CHECK T1 guard refused' <<< "$LL_OUT") $(grep -c "^GUARD T1 .bionic $TDC" <<< "$LL_OUT")"
 expect_absent "(d1) …never the landing tree" ".bionic/tmp/landing" "$LL_OUT"
 expect_absent "(d1) …and nothing of stamps" "stamps" "$LL_OUT"
 expect_eq "(d1) nothing is published" "$HD" "$(ll_head "$RD")"
-expect_regex "(d1) the row is returned with why=guard" "^run/v1\\|ev=returned\\|row=T1\\|why=guard\\|detail=.bionic\\|log=-\\|at=" "$(ll_ev "$RD" returned | log_untag)"
+expect_regex "(d1) the row is returned with why=guard" "^run/v1\\|ev=returned\\|row=T1\\|why=guard\\|detail=.bionic $TDC\\|log=.*\\|at=" "$(ll_ev "$RD" returned | log_untag)"
 expect_true "(d1) the project's .bionic is still a directory" test -d "$RD/.bionic" -a ! -L "$RD/.bionic"
 RD2="$(ll_world)"; HD2="$(ll_head "$RD2")"
 git -C "$RD2/.worktrees/T1" add -f .bionic && git -C "$RD2/.worktrees/T1" commit -qm "T1: the link, committed"
 ll_ready "$RD2" T1 "$(ll_carrier)" >/dev/null
 KD2="$(ll_cand "$RD2" T1 "$HD2")"; ll_green "$RD2" T1 "$KD2"
-export LL_MUTANT='/_line_guard /d'
+export LL_MUTANT='s#line_checks_run publish#LINE_CHECKS="${LINE_CHECKS/guard _line_guard ready,publish/}"; &#'
 ll_pub "$RD2" T1
 unset LL_MUTANT
-expect_eq "(d2m) MUTANT guard call removed: the link is published (the row can fail)" "0:$KD2" "$LL_RC:$(ll_head "$RD2")"
+expect_eq "(d2m) MUTANT the guard off the list of checks: the link is published (the row can fail)" "0:$KD2" "$LL_RC:$(ll_head "$RD2")"
 
 ll_carrier_env
 
@@ -561,13 +562,13 @@ expect_eq "(an1-pre) a row that keeps the anchored comment lands (exit 0), the c
 expect_contains "(an1-pre) …printing LANDED" "LANDED T1 " "$LL_OUT"
 RAM="$(ll_anchor_world '  # THE COMMENT, REWORDED')"; HAM="$(ll_head "$RAM")"
 ll_verb "$RAM" T1
-expect_eq "(an1) the row that rewords it, landing on a.test.sh, is refused (exit 2)" "2" "$LL_RC"
+expect_eq "(an1) the row that rewords it, landing on a.test.sh, is refused (exit 1)" "1" "$LL_RC"
 expect_contains "(an1) …saying the anchor moved, for this row" "REFUSED reason=anchor-moved row=T1" "$LL_OUT"
 expect_contains "(an1) …naming the suite and line whose anchor it moved" \
   "MOVED tests/c.test.sh:3 insert lib/line.sh found=0" "$LL_OUT"
 expect_eq "(an1) …and nothing is published" "$HAM" "$(ll_head "$RAM")"
-expect_eq "(an1) …the entry is returned, why=anchor-moved" "anchor-moved" \
-  "$(ll_field "$(ll_ev "$RAM" returned)" why)"
+expect_eq "(an1) …the entry is returned by the check's name, its detail the anchor" "anchors|MOVED tests/c.test.sh:3 insert lib/line.sh found=0" \
+  "$(ll_field "$(ll_ev "$RAM" returned)" why)|$(ll_field "$(ll_ev "$RAM" returned)" detail)"
 expect_eq "(an1) …before any suite ran on the candidate" "" "$(ll_ev "$RAM" verdict)"
 expect_nonempty "(an1) …over a candidate that was built" "$(ll_ev "$RAM" candidate)"
 
