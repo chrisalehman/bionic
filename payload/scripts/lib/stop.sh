@@ -692,13 +692,13 @@ fi
 return 0
 }
 
-# ─── stop_turn_read, stop_turn_facts and stop_fill_ledger ───
+# ─── the turn's facts and its two events ───
 #
 # A turn's facts for the fill duty and the stop event, each once per process; 0 when the turn could be read, else 1.
 # stop_turn_read reads the transcript alone, so the begin line can name its turn. It sets:
 #   _ST_STREAM      the records below
 #   _ST_PREV_END    the last turn end before this turn's prompt, else the epoch's start
-#   _ST_TURN _ST_MARK_TS   the prompt's uuid (else timestamp) and timestamp
+#   _ST_TURN        the prompt's uuid, else its timestamp
 # and stop_turn_facts the rest:
 #   _ST_PLAN        the bound open plan or empty; _ST_LIVE 1 past Step 3
 #   _ST_LAUNCHED    this turn's unrefused main-thread Agent names, a row's id where its roster row has row=
@@ -718,7 +718,7 @@ SCAN_WINDOW_LINES=2000
 stop_turn_read() {  # -> 0 the turn read · 1 nothing to read
   [ "${_ST_READ:-0}" = 1 ] && return "${_ST_READ_RC:-1}"
   _ST_READ=1; _ST_READ_RC=1
-  _ST_STREAM=""; _ST_PREV_END=""; _ST_TURN=""; _ST_MARK_TS=""; _ST_LAUNCHED=""
+  _ST_STREAM=""; _ST_PREV_END=""; _ST_TURN=""; _ST_LAUNCHED=""
   local tr fold
   [ "$(bionic_jq .hook_event_name)" = Stop ] || return 1
   [ "${BIONIC_ENGAGED:-0}" = 1 ] || return 1
@@ -787,7 +787,7 @@ stop_turn_read() {  # -> 0 the turn read · 1 nothing to read
     $1 == "END"  { if ($2 != "") lastend = $2; next }
     $1 == "USER" {
       prev = lastend
-      ts = $3; key = ($4 != "" ? $4 : $3)
+      key = ($4 != "" ? $4 : $3)
       n = 0
       next
     }
@@ -799,9 +799,9 @@ stop_turn_read() {  # -> 0 the turn read · 1 nothing to read
         if (aid[i] != "" && (aid[i] in err)) continue
         launched = launched (launched == "" ? "" : ",") an[i]
       }
-      printf "%s\037%s\037%s\037%s\n", (prev == "" ? "0000-00-00T00:00:00Z" : prev), key, ts, launched
+      printf "%s\037%s\037%s\n", (prev == "" ? "0000-00-00T00:00:00Z" : prev), key, launched
     }')"
-  IFS=$'\037' read -r _ST_PREV_END _ST_TURN _ST_MARK_TS _ST_LAUNCHED <<< "$fold"
+  IFS=$'\037' read -r _ST_PREV_END _ST_TURN _ST_LAUNCHED <<< "$fold"
   [ -n "$_ST_PREV_END" ] || _ST_PREV_END="0000-00-00T00:00:00Z"
   return 0
 }
@@ -932,11 +932,9 @@ stop_fill_ledger() {  # <event> -> always 0
   return 0
 }
 
-# A turn's end is two events of its bound open run, silent when the log cannot be written:
-#   ev=begin|what=stop|session|turn   before the first check
-#   ev=stop|session|turn|current|launched|idle|secs[|late]   at the very end
-# A begin with no stop was killed. secs: `<check>:<seconds>` in order; late: the check the clock ran out in, its seconds
-# whole. A refused turn's re-entry is an end of its own under the same turn=.
+# A turn's end is a begin event before its first check and a stop event at the very end; a begin with no stop was killed.
+# secs: `<check>:<seconds>` in order; late: the check the clock ran out in, its seconds whole. A refused turn's re-entry
+# is an end of its own under the same turn=.
 _stop_run() {  # -> 0 the end has a run to write to; _ST_LOG its log, worked out once for both
   [ "${BIONIC_ENGAGED:-0}" = 1 ] && [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -r "${BIONIC_RUN_PLAN:-}" ] \
     && bionic_need line.sh line_log && bionic_need log.sh log_append || return 1
