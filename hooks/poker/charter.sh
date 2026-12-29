@@ -1,20 +1,15 @@
 # shellcheck shell=bash
-# hooks/poker/charter.sh — what the next release is chartered from: where a run's time went (account). A part of
-# hooks/session-poker.sh, which sets every global and loads it; defines functions only.
+# hooks/poker/charter.sh — account, a part of hooks/session-poker.sh, which sets every global; defines functions only.
 
-# THE ACCOUNT. One line a figure, in this order: `<key>: <value> — <what it measures> · from: <n> <events>, …`, the
-# events by their names in the run's log. A figure whose events the log holds none of is `not recorded`, never 0: a
-# landing proves that a return would have been recorded, and nothing proves it of a wake. A figure another reader
-# computes is that reader's. No roster and no transcript is read, so a finished run gives the figures it gave at its end.
+# A figure whose events the log holds none of is `not recorded`, never 0: a landing proves that a return would have been
+# recorded, and nothing proves it of a wake. A figure another reader computes is that reader's.
 
-# _account_events <run log> <the approval's epoch, or empty> <the tasks that fix a review's finding, blank-split> -> the
-# figures no other reader computes: `n TAB <event> TAB <count>` for each event read, then `<key> TAB <value>`, and
-# `why TAB <row> TAB <causes>` per task sent back
+# _account_events <run log> <approval epoch, or empty> <fixing tasks, blank-split> -> `n TAB <event> TAB <count>`,
+# `<key> TAB <value>` and `why TAB <row> TAB <causes>` lines
 _account_events() {
   reader_kinds "$1" abandon,ask,begin,cancel,decision,dispatch,follow,hand,opinion,proof,published,ready,returned,run,step,stop,wake \
     -v since="${2:-}" -v fixes=" $3 " "$_TIME_ISO_AWK"'
     function add(S, k) { if (!((S, k) in N)) O[S, ++M[S]] = k; N[S, k]++ }
-    # The commonest first, and of two as common the one met first.
     function tally(S,   i, j, k, o) {
       for (i = 2; i <= M[S]; i++) { k = O[S, i]; for (j = i - 1; j >= 1 && N[S, O[S, j]] < N[S, k]; j--) O[S, j + 1] = O[S, j]; O[S, j + 1] = k }
       for (i = 1; i <= M[S]; i++) o = o ", " O[S, i] " " N[S, O[S, i]]
@@ -46,8 +41,7 @@ _account_events() {
     }'
 }
 
-# _account_landings <`landing_report`'s rows on stdin>, ACCOUNT_WHY `_account_events`'s `why` lines -> `rework` and
-# `waits` lines, each a key and its value: the hours a task was out of its landing under its causes, and each task's waits once
+# _account_landings <`landing_report`'s rows on stdin>, ACCOUNT_WHY the `why` lines -> the `rework` and `waits` lines
 _account_landings() {
   awk '
     BEGIN { n = split(ENVIRON["ACCOUNT_WHY"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") == 3) W[f[2]] = f[3] }
@@ -62,11 +56,11 @@ _account_landings() {
     }'
 }
 
-_account_of() {  # <key> -> its value in ACCOUNT_READ; nothing when it holds none
+_account_of() {  # <key> -> its value in ACCOUNT_READ, or nothing
   local v=$'\n'"$ACCOUNT_READ"$'\n'
   case "$v" in *$'\n'"$1"$'\t'*) v="${v#*$'\n'"$1"$'\t'}"; printf '%s' "${v%%$'\n'*}" ;; esac
 }
-account_line() {  # <key> <value, or empty> <what it measures> <event>... -> the line; an event `<n> <name>` is its own count
+account_line() {  # <key> <value, or empty> <what it measures> <event>...; an event `<n> <name>` is its own count
   local k="$1" v="$2" w="$3" f="" e n
   shift 3
   for e in "$@"; do
@@ -76,7 +70,7 @@ account_line() {  # <key> <value, or empty> <what it measures> <event>... -> the
   printf '%s: %s — %s · from: %s\n' "$k" "${v:-not recorded}" "$w" "$f"
 }
 
-# account_report <plan> <project root> -> the twelve lines; 2, nothing printed, when a part of the log cannot be read
+# account_report <plan> <project root> -> the twelve lines; 2, nothing printed, on a failed read
 account_report() {
   local plan="$1" root="$2" log s e now hours="" ended="" fixes="" tasks rounds="" late rows ACCOUNT_READ
   now="$(sitrep_now)"
@@ -90,7 +84,7 @@ account_report() {
     ended="$(past_end "$plan" delivered)" || return 2
     if [ -n "$ended" ]; then ended="1 step"; else ended="1 abandon"; fi
   fi
-  # units_rows answers 1 for a plan with no table of tasks, and none of those fixes a finding; any other failure is unread.
+  # units_rows answers 1 for a plan with no table of tasks; any other failure is unread.
   if rows="$(units_rows "$plan" 2>/dev/null)"; then
     fixes="$(units_growth "$plan" "$rows" 2>/dev/null)" || return 2
     fixes="$(awk -F'\t' '$4 == "review" { printf "%s ", $1 }' <<< "$fixes")"
@@ -117,8 +111,6 @@ account_report() {
   account_line money.asks "$(_account_of money)" "what the tool's own questions to a model cost" opinion
 }
 
-# account [<plan>]: the plan named; else the run this session is bound to, open or closed; else the last closed one.
-# A run nobody named is said by name.
 poker_verb_account() {
   local root plan="" said log
   root="$(project_root_or_refuse "$PWD")" || exit 2
