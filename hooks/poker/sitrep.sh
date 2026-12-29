@@ -770,7 +770,13 @@ sitrep_approved_at() {
 }
 
 # sitrep_delivered_at <plan> -> the epoch the run was delivered; else nothing; 2 when unread
-sitrep_delivered_at() { ! bionic_need past.sh past_end || past_end "$1" delivered; }
+sitrep_delivered_at() {
+  local st
+  _sitrep_reader && bionic_need past.sh past_end || return 0
+  # Asked of the facts held, which starts no program: a run still open has no end to read.
+  st="$(reader_main "$1" step 2>/dev/null)" || return 2
+  case "$st" in *state=delivered) past_end "$1" delivered ;; esac
+}
 
 # sitrep_launches <plan> <root> -> `<row><TAB><epoch><TAB><cadence seconds or empty>`, each row's first launch on the
 # rosters and that launch's cadence. sitrep_in_lineage is a function because bash 3.2 does not parse a multi-line
@@ -814,7 +820,7 @@ sitrep_work() {
   { printf '\034U\n%s\n\034G\n%s\n' "$rows" "$g"
     printf '\034T\n'; past_tasks "$plan"
     printf '\034N\n%s\n\034L\n' "$6"
-    sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print line_kv("row") "\t" line_kv("at") }'
+    ! _sitrep_facts_at "$plan" || _proof_facts_awk -F'|' "$_READER_AWK"'NF && ev() == "published" { print line_kv("row") "\t" line_kv("at") }'
   } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK$_PLAN_MINUTES_AWK"'
     function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
     substr($0, 1, 1) == "\034" { md = substr($0, 2); next }

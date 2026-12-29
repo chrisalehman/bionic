@@ -2,7 +2,7 @@
 # payload/scripts/lib/past.sh — the one reader of what a run took, open or past. Sourced; bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-bionic_need time.sh iso_epoch
+bionic_need time.sh epoch_iso
 bionic_need reader.sh reader_kinds
 bionic_need plan-read.sh plan_row_minutes
 
@@ -17,7 +17,8 @@ past_end() (
   f="$(reader_facts "$1")" || exit 2
   _reader_hot "$f"; reader_v_step "$1"
   case "$READER_STEP:${2:-}" in *state=delivered:*) e=step ;; *state=abandoned:) e=abandon ;; *) exit 0 ;; esac
-  iso_epoch "$(printf '%s\n' "$f" | awk -F'|' -v e="$e" "$_LINE_FIELDS_AWK"'line_ev() == e { t = line_kv("at") } END { print t }')" || exit 2
+  awk -F'|' -v e="$e" "$_LINE_FIELDS_AWK$_TIME_ISO_AWK"'line_ev() == e { t = iso2epoch(line_kv("at")) }
+    END { if (t == "" || t < 0) exit 1; printf "%d\n", t }' <<< "$f" || exit 2
 )
 
 # <root> -> `<plan> TAB <end>` per closed run, by end; with none, PAST_NONE alone

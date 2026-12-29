@@ -175,12 +175,12 @@ _PLAN_MINUTES_AWK='
 # <plan> [<id>] -> `<id><TAB><minutes>` per row whose size cell opens with a whole number, or <id>'s alone; 1 none.
 plan_row_minutes() {
   [ -f "${1:-}" ] || return 2
-  plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' -v want="${2:-}" "$_PLAN_MINUTES_AWK"'
-    { split("", c); for (k = 1; k <= NF; k++) { e = index($k, "="); c[substr($k, 1, e - 1)] = substr($k, e + 1) }
-      id = c["id"]; m = size_minutes(c["size"]) }
-    id == "" || m == "" || (want != "" && id != want) { next }
-    { print (want == "" ? id "\t" m : m); f = 1 }
-    END { exit !f }'
+  _plan_read_walk "$1" Tasks id "${2:-}" "$_PLAN_MINUTES_AWK"'
+    function start(   i) { sc = 0; for (i = 1; i <= nh; i++) if (name(i) == "size") sc = i }
+    function row(   m) {
+      if (!sc || (m = size_minutes(r[sc])) == "" || (want != "" && r[kc] != want)) return
+      print (want == "" ? r[kc] "\t" m : m); found = 1
+    }' 2>/dev/null
 }
 
 # <plan> <heading> [key] -> `#<TAB>head` and the names, then each row as plan_read_rows prints it, a
