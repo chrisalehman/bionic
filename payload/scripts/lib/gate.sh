@@ -12,7 +12,7 @@
 #     (`/` in the key written `%`); the record, a day's fastest pass, is on each since only three stay.
 #   cost/landed    `gate_landed`'s lines, newest last: <cores> <seconds> <epoch> <agent> <plan>
 #   leases/<landing>.lease, leases/seq   THE LEASE
-#   idle, lock/    the memory reading when nothing was admitted; the lock every decision is under
+#   idle, lock/    the memory in use with nothing admitted; the lock every decision is under
 #   hold           THE HELD-BACK CORES
 #   head           the id the last decision found next, then how many were admitted
 #   reach          THE REACH
@@ -25,7 +25,7 @@
 #   gate_end <id> <rc> [--by <sid> [--why <reason>]]   ends the run, recording its seconds and cores; rc 2
 #       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
-#   gate_state   share= reserve= used= admitted= waiting= landing-waiting= busy= promised= held= free= (_gate_free);
+#   gate_state   share= reserve= used= admitted= waiting= landing-waiting= busy= promised= held= free=;
 #       busy= and free= `-` unless just measured
 #   gate_room [--plan <plan>] [--owed <n>]...   THE WRITER'S PROMISE
 #   gate_idle    rc 0: what runs fits the cores the share leaves other programs, never under one, as no reading fits
@@ -110,7 +110,7 @@ _gate_hold() {  # -> _G_HOLD _G_HOLD_AT _G_REST
 }
 
 # _gate_busy [kept] -> _G_BUSY the cores in use, _G_FROM when that reading began, empty unread. Asked before the lock:
-# it takes two seconds.
+# it takes 2 s.
 _G_BUSY='' _G_FROM=''
 _gate_busy() { IFS=' ' read -r _G_BUSY _G_FROM _ <<< "$(_res_busy "$@" 2>/dev/null)"; }
 
@@ -439,7 +439,7 @@ _gate_seconds() {
 }
 
 # _gate_want <key> [<tree>] [<kind>] [<class>] -> `<cores>:<seconds>:<its version's record, or 0>`, its expected
-# use, written as it enters.
+# use, written at entry.
 _gate_want() {
   local pk
   pk="$(_gate_project "${2:-}")"
@@ -619,7 +619,7 @@ _gate_reading() {  # the memory reading as a whole number, -1 when unknown
   printf '%s' "$r"
 }
 
-_gate_idle() {  # <reading> — under the lock, after a scan: the idle file, kept current
+_gate_idle() {  # <reading> — under the lock, after a scan: the idle file
   local v=''
   { read -r v < "$_GD/idle"; } 2>/dev/null
   if [ "$_G_UNF" -eq 0 ] && [ "$1" -ge 0 ]; then v="$1"; printf '%s\n' "$v" > "$_GD/idle"; fi
