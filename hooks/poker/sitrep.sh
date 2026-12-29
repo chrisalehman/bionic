@@ -592,7 +592,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
     rounds="$(owed_stops "$plan")"
     stops="${rounds%%	*}"; wait="${rounds#*	}"
     asks="$( { sitrep_card_puts "$plan" "$root" | awk -F'\t' '{ print "P\t" $1 "\t" $2 }'
-        printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+|approve:amend|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
+        printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+([.]amend)?|approve:amend|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
           function round(k, r, st, o, c) { print "R\t" k "\t" r "\t" st "\t" o "\t" c }'"$_OWED_ROUND_AWK"
       } | awk -F'\t' -v s="$start" -v now="$(sitrep_now)" "$_PATROL_ISO_AWK"'
       function norm(x) { if (length(x) == 17 && substr(x, 17, 1) == "Z") return substr(x, 1, 16) ":00Z"; return x }
@@ -935,7 +935,7 @@ sitrep_waiting() {
       function want(k) { if (!(k in seen)) { seen[k] = 1; ord[++nk] = k } }
       function held(k,   x) {
         if (k in open) return open[k] != "nothing"
-        if (k ~ /^approve:step[0-9]+$/ || k == "approve:amend" || index(k, "gate:") == 1) return 1
+        if (k ~ /^approve:step[0-9]+([.]amend)?$/ || k == "approve:amend" || index(k, "gate:") == 1) return 1
         if (k ~ /^(waive|finding|carry|row|hold):/) return integ
         if (index(k, "approve:") == 1) return ("approval:" substr(k, 9)) in rd
         if (k ~ /^decide:D[0-9]+$/) return ("approval:" substr(k, 8)) in rd
@@ -1113,6 +1113,8 @@ sitrep_holds() {
     decide:D[0-9]*) ids="$(decision_waiters "$plan" "${key#decide:}" "$root")" ;;
     approve:step[0-9]|approve:step[0-9][0-9]) printf 'step %s\n' "$(( ${key#approve:step} + 1 ))"; return 0 ;;
     approve:amend) printf 'the change to the plan\n'; return 0 ;;
+    approve:step1.amend) printf 'the change to the requirements\n'; return 0 ;;
+    approve:step2.amend) printf 'the change to the design\n'; return 0 ;;
     approve:*) ids="$(sitrep_approval_rows "$plan" "$rows" "${key#approve:}")" ;;
     waive:*|finding:*|row:*|hold:*)
       ids="$(printf '%s\n' "$rows" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = $3; gsub(/[ \t]/, "", k) }

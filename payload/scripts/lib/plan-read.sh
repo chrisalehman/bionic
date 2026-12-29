@@ -1243,8 +1243,10 @@ plan_step_faults() {  # <step 0-3> <plan> [unasked] -> the faults of the documen
 
 # ── A step's ask opens at its document's sum (lib/plan.sh `plan_step_document`): the words approve those bytes.
 PLAN_ASK_ANSWERS=approved
-plan_step_question() {  # <step 0-3> -> question TAB title
+plan_step_question() {  # <step 0-3>[.amend, its document's change alone] -> question TAB title
   case "$1" in
+    1.amend) printf 'Do you approve this change to the requirements?\tapproval: an amendment of the requirements' ;;
+    2.amend) printf 'Do you approve this change to the design?\tapproval: an amendment of the design' ;;
     0) printf 'Do you approve this configuration?\tapproval: Step 0 configuration' ;;
     1) printf 'Do you approve these requirements?\tapproval: Step 1 requirements' ;;
     2) printf 'Do you approve this design?\tapproval: Step 2 design' ;;
@@ -1258,7 +1260,6 @@ _plan_writer() {
   local gitdir
   bionic_need root.sh git_linked_dir && gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
 }
-plan_step_settled() { _plan_writer || plan_step_past "$@"; }  # <step> <plan> -> 0 when past, or in a writer's tree
 plan_step_past() {  # <step> <plan> -> 0 when approved over its document as is, or behind the run
   bionic_need proof.sh proof_facts_at && bionic_need plan.sh plan_step_changed && _proof_reader_load || return 1
   [ "$1" = 3 ] || ! plan_step_changed "$2" "$1" || return 1
@@ -1271,20 +1272,25 @@ plan_step_past() {  # <step> <plan> -> 0 when approved over its document as is, 
     [ "$1" -lt "$s" ] )
 }
 
+_plan_ask_close() { OWED_ROOT="$4" OWED_SID="$5" owed_close "approve:step$1" "put step$2" >/dev/null 2>&1; }  # <key's end> <step> <plan> <root> <session>
 # plan_step_ask <step> <plan> <root> <session> -> 0 with PLAN_ASK_PROMPT; 1 settled; 2 unopened
+# A changed document's ask has a key of its own, which no later step's put or approval closes: only its answer does, or
+# the document put back as approved.
 PLAN_ASK_PROMPT=""
 plan_step_ask() {
-  local n="$1" m q
+  local n="$1" k="$1" m=0 q
   PLAN_ASK_PROMPT=""
-  plan_step_settled "$n" "$2" && return 1
+  ! _plan_writer || return 1
   bionic_need owed.sh owed_open && bionic_need plan.sh plan_step_document || return 2
-  q="$(plan_step_question "$n")"
-  m=0
-  while [ "$m" -lt "$n" ]; do
-    OWED_ROOT="$3" OWED_SID="$4" owed_close "approve:step$m" "put step$n" >/dev/null 2>&1
-    m=$((m + 1))
-  done
-  OWED_ROOT="$3" OWED_SID="$4" owed_open --answers "$PLAN_ASK_ANSWERS" --proposes "approve:step$n" "${q#*$'\t'}" "${q%%$'\t'*}" "$(cksum < "$(plan_step_document "$2" "$n")")" >/dev/null 2>&1 \
+  if plan_step_past "$n" "$2"; then _plan_ask_close "$n.amend" "$@"; return 1; fi
+  if owed_document_changed "$2" "$n"; then k="$n.amend"
+  else
+    while [ "$m" -lt "$n" ]; do _plan_ask_close "$m" "$@"; m=$((m + 1)); done
+    _plan_ask_close "$n.amend" "$@"
+  fi
+  # With no approved text kept the document is shown whole, and asked about whole.
+  q="$(plan_step_question "$n${OWED_DOC_KEPT:+.amend}")"
+  OWED_ROOT="$3" OWED_SID="$4" owed_open --answers "$PLAN_ASK_ANSWERS" --proposes "approve:step$k" "${q#*$'\t'}" "${q%%$'\t'*}" "$(cksum < "$(plan_step_document "$2" "$n")")" >/dev/null 2>&1 \
     || return 2
   PLAN_ASK_PROMPT="$OWED_PROMPT"
 }

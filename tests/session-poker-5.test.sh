@@ -1611,7 +1611,7 @@ printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '-
   '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' '- AC-1.1 the criterion. Fails when: it does not hold.' > "$ATR"
 at_put() { BIONIC_NOW_EPOCH="$1" poke "$RAT" put step1; }
 at_n() { log_untag < "$(run_log "$ATP")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=approval|key=${2:-step1}|${1:-}" || :; }
-at_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "${S46_LIB%/*}" "$RAT" "$ATP" | /usr/bin/grep -cx approve:step1 || :; }
+at_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "${S46_LIB%/*}" "$RAT" "$ATP" | /usr/bin/grep -cx approve:step1.amend || :; }
 at_put 1767261600; poke "$RAT" approve step1
 expect_eq "AT-1 step 1 put: approved (exit 0), naming its requirements' sum" "0|1" "$RC|$(at_n ".*|doc=$(cksum < "$ATR")|")"
 AT_PLAN="$(cksum < "$ATP")"; poke "$RAT" approve step1
@@ -1620,7 +1620,7 @@ cp "$ATR" "$TMPROOT/atr.approved"; printf '\nA sentence added.\n' >> "$ATR"; pok
 expect_eq "AT-3 the requirements changed, the plan file untouched: the advance to Step 2 is refused, naming Step 1's approval; approve is not already done but refused (exit 1) for want of a fresh put, naming it, nothing appended" \
   "1|yes|1|1|no|yes|$AT_PLAN" "$AT_C|$RC|$(at_n)|$(ab_said "$OUT" 'already done')|$(ab_said "$OUT" 'session-poker.sh put step1')|$(cksum < "$ATP")"
 at_put 1767262200; AT_O="$(at_open)"; poke "$RAT" approve step1
-expect_eq "AT-4 put again opens a fresh ask, and a new approval answers it (exit 0), naming the changed requirements' sum" "1|0|2|1" "$AT_O|$RC|$(at_n)|$(at_n ".*|doc=$(cksum < "$ATR")|")"
+expect_eq "AT-4 put again opens an ask of the change, under a key of its own, and a new approval answers it (exit 0), naming the changed requirements' sum" "1|0|2|1" "$AT_O|$RC|$(at_n)|$(at_n ".*|doc=$(cksum < "$ATR")|")"
 poke "$RAT" current 2
 expect_eq "AT-5 …and with it the advance to Step 2 is taken (exit 0)" "0" "$RC"
 printf 'run/v1|ev=approval|key=step2|by=fixture|said=approved|sum=%s|at=2026-01-01T10:20:00Z\n' "$(cksum < "$ATP")" >> "$(run_log "$ATP")"; seal_fixture "$ATP" "$(run_log "$ATP")"
@@ -1649,7 +1649,7 @@ for f in "$PCA" "$CA_REQ" "$CA_SPEC"; do cp "$f" "$f.good"; done
 ca_doc() { case "$1" in 1) printf '%s' "$CA_REQ" ;; 2) printf '%s' "$CA_SPEC" ;; *) printf '%s' "$PCA" ;; esac; }
 ca_name() { case "$1" in 3) printf plan ;; *) printf 'step%s' "$1" ;; esac; }
 ca_at() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "$SP_SCR/lib" "$PCA" "$1"; }
-ca_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "$SP_SCR/lib" "$RCA" "$PCA" | /usr/bin/grep -cx "approve:step$1" || :; }
+ca_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "$SP_SCR/lib" "$RCA" "$PCA" | /usr/bin/grep -cxE "approve:step$1([.]amend)?" || :; }
 ca_ow() { OWED_ROOT="$RCA" OWED_SID="$SID" OWED_PLAN="$PCA" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1 && shift && "$@"' _ "$SP_SCR/lib" "${@:2}" >/dev/null 2>&1; }
 ca_n() { log_untag < "$LCA" | /usr/bin/grep -c "^run/v1|ev=approval|key=step$1|" || :; }
 ca_said() { printf '%s' "$1" | /usr/bin/grep -qF -- "$2" && echo yes || echo no; }
@@ -1801,12 +1801,14 @@ done
 poke "$RCA" approve step2; expect_eq "DC-6c …and then it is approved (exit 0), once" "0|1" "$RC|$(ca_n 2)"
 dc_put "$DC_NO"; expect_eq "DC-6d a design approved as it stands is asked about no more" "0|0|yes" "${DC%|*}|$(ca_said "$OUT" 'settled')"
 
-printf '\nA third design note.\n' >> "$CA_SPEC"; dc_ow; poke "$RCA" approve step2
+printf '\nA third design note.\n' >> "$CA_SPEC"; ca_ow 2 owed_open --answers approved approve:step2.amend t q "$(cksum < "$CA_SPEC")"; poke "$RCA" approve step2
 expect_eq "DC-7 AC-8.2 an ask opened with no check held is not approved (exit 1), the put named" "1|yes|1" "$RC|$(ca_said "$OUT" 'session-poker.sh put step2')|$(ca_n 2)"
-dc_put 'no JSON'; expect_eq "DC-8 no answer holds nothing: the approval opens and the facts say so" "0|1|1|no answer: unreadable reply · objected before: a reader exists" "$DC|$(dc_fact)"
+# An approved design's put shows its change and no fact, so the put's own line says what the check found.
+dc_said() { printf '%s\n' "$OUT" | sed -nE "s/^poker: the design's check: read [0-9]+, of (.*) since read [0-9]+, /\1, /p"; }
+dc_put 'no JSON'; expect_eq "DC-8 no answer holds nothing: the approval opens and the put says so" "0|1|1|what changed, gave no answer: unreadable reply" "$DC|$(dc_said)"
 dc_put "$DC_YES" --kept 'why'; expect_eq "DC-3e --kept with no objection held is refused (exit 1), nothing asked" "1|0|yes" "${DC%|*}|$(ca_said "$OUT" '--kept needs an objection')"
 dc_put "$DC_YES"
-expect_eq "DC-8b no answer is asked for again" "0|1|1|changed; it passes as it stands · objected before: a reader exists" "$DC|$(dc_fact)"
+expect_eq "DC-8b no answer is asked for again" "0|1|1|what changed, passes" "$DC|$(dc_said)"
 DC_W="$(. "$SP_SCR/lib/opinion.sh"; printf '%s|' "$OPINION_WAIT_DESIGN"; OPINION_WAIT=1 OPINION_WAIT_DESIGN=60; export DC_SLOW=1
   opinion_ask --design "$RCA" d r | cut -f1; opinion_ask c d b | cut -f1)"
 expect_eq "DC-9 a design has a wait of its own: an answer too late for a call is in time for it" $'pass\nnone' "${DC_W#*|}"

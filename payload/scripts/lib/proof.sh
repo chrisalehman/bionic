@@ -2182,7 +2182,7 @@ _proof_index_made() {
     }
     (q = proof_waiver()) != "" { H[q] = line_kv("head") " waiver " line_kv("at"); w[q] = NR; next }
     ev() == "waiver" && line_kv("ac") != "" { crit = 1 }
-    ev() == "approval" { ak = line_kv("key"); A[ak] = line_kv("head"); if (ak ~ /^step[0-3]$/ && ak >= am) { am = ak; as = line_kv("sum") } }
+    ev() == "approval" { ak = line_kv("key"); A[ak] = line_kv("head"); if (ak ~ /^step[0-3]$/ && ak >= am && (ak == "step3" || line_kv("via") != "amend")) { am = ak; as = line_kv("sum") } }
     END { for (k in L) print "L" S k S L[k]; for (k in C) print "C" S k S C[k]; for (k in H) print "H" S k S H[k]; for (k in A) print "A" S k S A[k]; if (as != "") print "P" S as
       for (e in at) if (w[of[e]] > at[e]) wv = 1
       if (wv) print "W" S 1; if (crit) print "V" S 1 }'

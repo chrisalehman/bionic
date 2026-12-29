@@ -6,9 +6,12 @@
 #             and approved again after the approval that follows it.
 #   §ASK      plan-amend takes no words, shows the change and adopts nothing; approve plan adopts it only while
 #             that ask is open and the plan is the one shown; the amendment names the rows it adopted.
-#   §TURN-END the amendment's ask is its own: the turn's end leaves it open, the sitrep names it a change to the
-#             plan, approve plan closes it, and no standing approval reaches it; the plan's first
-#             approval closes the step asks as before.
+#   §TURN-END the turn's end closes no ask: the amendment's and a step card's stay open past it; the sitrep names the
+#             amendment's a change to the plan, approve plan closes it, and no standing approval reaches it; the
+#             plan's first approval closes the four step asks.
+#   §DOC-AMEND the requirements or the design changed since approval is put as the difference from the approved text,
+#             under an ask of its own; its approval names the document and `via=amend`, and the next difference is
+#             from the text it approved.
 #   §LOGGED   the kept approved text is read only while the standing approval names its sum, so a failed append leaves
 #             the earlier approval, its text and the open ask; an approval that names no sum still reads its text.
 #   §READERS  an amendment moving a stated allowance is refused, naming the raise verb; after an amendment the budget's
@@ -148,9 +151,9 @@ pa_approve "$RW"
 expect_eq "W-9 with no ask open, approve plan over the plan as approved answers already done (exit 0), nothing appended" "0|1|2" \
   "$RC|$(pa_out 'already done')|$(pa_ev "$PW" "$PA_AP")"
 
-section "§TURN-END: the amendment's ask is its own, so the turn's end leaves it open until approve plan closes it"
-# fails-when: plan-amend asks under the plan card's key, so the Stop that ends the turn closes it once the plan reads
-# approved and approve plan adopts nothing (TE-1, TE-2, TE-3); the sitrep names it no change to the plan (TE-1b);
+section "§TURN-END: the turn's end closes no ask, so the amendment's stays open until approve plan closes it"
+# fails-when: the Stop that ends the turn closes an ask once the plan reads approved, so approve plan adopts nothing
+# (TE-1, TE-2, TE-3); the sitrep names the amendment no change to the plan (TE-1b);
 # approve plan's close of it is not its own (TE-2, TE-3); a standing approval answers it, or one reaching it
 # is given (TE-1, TE-4); the plan's first approval leaves a step card's ask open or asks an amendment (TE-5).
 pa_ask() {  # <plan> <key> [<plan sum>] -> the key asked, as a card asks it, at PA_EARLY
@@ -173,9 +176,10 @@ pa_put "$PT" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, t
 pa_show "$RT" "$PA_EARLY"; TE_RC="$RC"
 pa_ask "$PT" approve:step2
 pa_stop "$RT"
-expect_eq "TE-1 plan-amend asks (exit 0); the Stop that ends the turn closes the step card's ask it finds, but the amendment's stays open on the plan's sum, answered by no standing approval" \
-  "0|1|approve:amend|$(cksum < "$PT")|0" \
-  "$TE_RC|$(pa_ev "$PT" 'ask|key=approve:step2|.*reply=plan approved-by|')|$(pa_open "$PT")|$(pa_drawn "$PT")|$(pa_ev "$PT" 'approval|key=amend|')"
+expect_eq "TE-1 plan-amend asks (exit 0); the Stop that ends the turn leaves it open on the plan's sum, and a step card's ask beside it, answered by no standing approval" \
+  "0|approve:amend approve:step2|$(cksum < "$PT")|0" \
+  "$TE_RC|$(pa_open "$PT")|$(pa_drawn "$PT")|$(pa_ev "$PT" 'approval|key=amend|')"
+pa_lib owed.sh -- 'OWED_ROOT="${1%/.bionic/*}" OWED_PLAN="$1" owed_close approve:step2 fixture' "$PT"
 poke "$RT" sitrep
 expect_contains "TE-1b …and the sitrep shows it as the change to the plan, holding the person" \
   "ask: key=approve:amend holds=the change to the plan title=approval: an amendment of the plan raised=" "$OUT"
@@ -197,11 +201,75 @@ expect_eq "TE-4 an early yes is asked for the deploy row (exit 0), but one namin
 RF="$(pa_repo first)"; PF="$RF/$PA_REL"
 pa_plan "$PF" $'fix-forecast: 3\n' '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' $'\n## Goal\n\nThe plan first approved.\n'
 printf 'run/v1|ev=step|n=3|at=2026-10-04T00:03:00Z\n' > "$(run_log "$PF")"; seal_fixture "$PF" "$(run_log "$PF")"; bind_marker "$RF" "$PF"
-pa_ask "$PF" approve:step2; pa_ask "$PF" approve:step3 "$(cksum < "$PF")"; TF_OPEN="$(pa_open "$PF")"
+for k in 0 1 2; do pa_ask "$PF" "approve:step$k"; done; pa_ask "$PF" approve:step3 "$(cksum < "$PF")"; TF_OPEN="$(pa_open "$PF")"
 pa_approve "$RF"
-expect_eq "TE-5 CONTROL the plan's first approval is as it was (exit 0): both step asks closed by it, and no amendment asked" \
-  "approve:step2 approve:step3|0|yes|yes|yes||1|1|0" \
-  "$TF_OPEN|$RC|$(pa_approved "$PF")|$(pa_open "$PF")|$(pa_ev "$PF" 'ask|key=approve:step2|.*reply=approve plan|')|$(pa_ev "$PF" "ask|key=approve:step3|reply=approve plan|")|$(pa_ev "$PF" 'ask|key=approve:amend|')"
+expect_eq "TE-5 CONTROL the plan's first approval is as it was (exit 0): the four step asks closed by it, and no amendment asked" \
+  "approve:step0 approve:step1 approve:step2 approve:step3|0|yes|yes|yes||4|0" \
+  "$TF_OPEN|$RC|$(pa_approved "$PF")|$(pa_open "$PF")|$(pa_ev "$PF" 'ask|key=approve:step[0-3]|.*reply=approve plan|')|$(pa_ev "$PF" 'ask|key=approve:amend|')"
+
+section "§DOC-AMEND: requirements or a design changed since approval are put as what changed in them, under an ask that stays open until the person's answer (AC-36.1, AC-36.2)"
+# fails-when: the put prints the document's facts again or leaves out a changed line (DA-1, DA-8); its ask is the step
+# card's, so the next step's put or the plan's approval closes it unanswered (DA-7), or a turn's end does (DA-2); the
+# approval names no document, or keeps a plan nobody approved (DA-3, DA-8b); the next difference is from a text other
+# than the one approved last (DA-4, DA-5); with no kept text nothing says why the whole is shown (DA-6); a document put
+# back as approved leaves its ask open (DA-9); the close leaves the texts behind (DA-10).
+mkdir -p "$TMPROOT/da-bin"; printf '%s\n' '{"result": "{\"ok\": true}"}' > "$TMPROOT/da-bin/reply"
+printf '#!/bin/sh\ncat "${0%%/*}/reply"\n' > "$TMPROOT/da-bin/claude"; chmod +x "$TMPROOT/da-bin/claude"
+DA_PATH="$PATH"; PATH="$TMPROOT/da-bin:$PATH"; DA_BOUND="$POKE_BOUND"; POKE_BOUND=180
+da_run() {  # <label> <step> -> RD, PD, DR, DS: a repository at that step, its plan, requirements and design, nothing approved
+  RD="$(pa_repo "$1")"; PD="$RD/$PA_REL"; DS="${PD%/plans/*}/specs/epic-99-fixture/wave-01-fixture"; DR="$DS.requirements.md"; DS="$DS.spec.md"
+  pa_plan "$PD" $'fix-forecast: 3\n' '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' $'\n## Goal\n\nThe plan first approved.\n'
+  plan_fixture_requirements "$DR"; plan_fixture_spec "$DS"
+  printf 'run/v1|ev=step|n=%s|at=2026-01-01T09:00:00Z\n' "$2" > "$(run_log "$PD")"; seal_fixture "$PD" "$(run_log "$PD")"; bind_marker "$RD" "$PD"
+}
+da_log() { printf 'run/v1|%s\n' "$@" >> "$(run_log "$PD")"; seal_fixture "$PD" "$(run_log "$PD")"; }
+da_put() { BIONIC_NOW_EPOCH="$PA_EARLY" poke "$RD" put "$1"; }
+da_say() { pa_in "$DR" sed "s/^It holds.*\$/It holds$1./"; }   # <words> -> the one sentence of the requirements ends on them
+da_diff() { printf '%s\n' "$OUT" | /usr/bin/grep '^[-+][^-+]' | paste -sd'~' -; }   # -> the difference's changed lines
+da_at() { pa_lib owed.sh -- 'owed_drawn "$2" "$1" "${1%/.bionic/*}"' "$PD" "$1"; }   # <key> -> the sum its open ask holds
+da_facts() { pa_out '^REQ-1 says: '; }
+da_kept() { ls "$(pa_keep_at "$PD")".approved.* 2>/dev/null | wc -l | tr -d ' '; }
+DA_K=approve:step1.amend
+da_run doc-amend 1; da_put step1; DA_F="$(da_facts)"; poke "$RD" approve step1
+expect_eq "DA-0 CONTROL the first put prints the requirements' facts, and their first approval (exit 0) names the plan's sum and theirs, no amendment" "1|0|1|0|" \
+  "$DA_F|$RC|$(pa_ev "$PD" "approval|key=step1|by=[^|]*|sum=$(cksum < "$PD")|doc=$(cksum < "$DR")|v=")|$(pa_ev "$PD" 'approval|.*via=amend')|$(pa_open "$PD")"
+da_log 'ev=step|n=3|at=2026-10-04T00:03:00Z' 'ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z' 'ev=step|n=4|at=2026-10-04T00:06:00Z'; pa_keep "$PD"
+DA_SUM="$(cksum < "$PD")"; da_say ' twice'; da_put step1
+expect_eq "DA-1 one line changed at Step 4, the plan approved: put step1 (exit 0) prints that line as a difference and no fact again, and asks once, under a key of its own, at the changed sum" \
+  "0|-It holds.~+It holds twice.|0|1|$DA_K|$(cksum < "$DR")" "$RC|$(da_diff)|$(da_facts)|$(pa_out '^question: .*this change to the requirements')|$(pa_open "$PD")|$(da_at "$DA_K")"
+pa_stop "$RD"; pa_stop "$RD"; DA_O="$(pa_open "$PD")"; da_put step1; poke "$RD" sitrep
+expect_eq "DA-2 …the ask outlives two turns' ends, a second put opens no other, and the sitrep says what it holds" "$DA_K|1|1" \
+  "$DA_O|$(pa_ev "$PD" "ask|key=$DA_K|")|$(pa_out "ask: key=$DA_K holds=the change to the requirements ")"
+pa_put "$PD" "$PA_T3"; poke "$RD" approve step1
+expect_eq "DA-3 approve step1 (exit 0) records one approval naming the requirements' new sum and via=amend, and closes the ask; the plan edited meanwhile is not kept as approved" \
+  "0|1||$DA_SUM" "$RC|$(pa_ev "$PD" "approval|key=step1|by=[^|]*|doc=$(cksum < "$DR")|via=amend|")|$(pa_open "$PD")|$(pa_kept "$PD")"
+da_say ' thrice'; da_put step1; DA_D="$RC|$(da_diff)"
+export TYPED_THEN="chmod 444 '$(run_log "$PD")'"; poke "$RD" approve step1; unset TYPED_THEN; DA_RC="$RC"; chmod 644 "$(run_log "$PD")"
+expect_eq "DA-4 changed again, the difference is from the amended text; an approval that cannot be written is refused (exit 2) and leaves the ask open" \
+  "0|-It holds twice.~+It holds thrice.|2|$DA_K" "$DA_D|$DA_RC|$(pa_open "$PD")"
+da_say ' four times'; da_put step1
+expect_eq "DA-5 …and the text it did not approve is not compared with" "0|-It holds twice.~+It holds four times." "$RC|$(da_diff)"
+poke "$RD" approve step1; DA_A="$RC"; rm -f "$(pa_keep_at "$PD")".approved.*; da_say ' five times'; da_put step1
+expect_eq "DA-6 with no approved text kept the whole is put, saying why, under the same ask" "0|0|1|1|$DA_K" \
+  "$DA_A|$RC|$(da_facts)|$(pa_out 'no text of its approval is kept')|$(pa_open "$PD")"
+poke "$RD" approve step1; da_say ' six times'; da_put step1
+expect_eq "DA-6b …and its approval keeps the text the next difference is from" "0|-It holds five times.~+It holds six times." "$RC|$(da_diff)"
+da_say ' five times'; da_put step1
+expect_eq "DA-9 put back as approved, there is nothing to ask: the put says settled (exit 0) and closes the ask" "0|1|" "$RC|$(pa_out settled)|$(pa_open "$PD")"
+DA_N="$(da_kept)"; pa_lib log.sh -- 'log_copy_drop "$1"' "$PD"
+expect_eq "DA-10 the close's drop of the run's copies takes the kept texts too" "yes|0" "$([ "$DA_N" -gt 0 ] && echo yes)|$(da_kept)"
+da_run doc-early 1; da_put step1; poke "$RD" approve step1; da_say ' twice'; da_put step1; da_log 'ev=step|n=2|at=2026-10-04T00:02:00Z'
+da_put step2; DA_O="$(pa_open "$PD")"; poke "$RD" approve step2; da_log 'ev=step|n=3|at=2026-10-04T00:03:00Z'
+da_put plan; DA_SUM="$(cksum < "$PD")"; poke "$RD" approve plan
+expect_eq "DA-7 the requirements' ask is closed by neither the design's put nor the plan's approval (exit 0)" "$DA_K approve:step2|0|$DA_K" "$DA_O|$RC|$(pa_open "$PD")"
+da_run doc-design 2; da_log "ev=approval|key=step1|by=fixture|said=approved|doc=$(cksum < "$DR")|at=2026-01-01T09:30:00Z"
+da_put step2; poke "$RD" approve step2; DA_SUM="$(cksum < "$PD")"; pa_in "$DS" sed 's/^One design\.$/One smaller design./'; pa_put "$PD" "$PA_T3"; da_put step2
+expect_eq "DA-8 the design the same way: its changed line, the check's answer to it, and one ask of its own" "0|-One design.~+One smaller design.|1|approve:step2.amend" \
+  "$RC|$(da_diff)|$(pa_out "the design's check: .* passes")|$(pa_open "$PD")"
+poke "$RD" approve step2
+expect_eq "DA-8b …approved (exit 0) as the design's, the plan still kept as its last approval kept it" "0|1||$DA_SUM" \
+  "$RC|$(pa_ev "$PD" "approval|key=step2|by=[^|]*|doc=$(cksum < "$DS")|via=amend|")|$(pa_open "$PD")|$(pa_kept "$PD")"
+PATH="$DA_PATH"; POKE_BOUND="$DA_BOUND"
 
 section "§LOGGED: the kept text is read as approved only while the standing approval names its sum (AC-20.2)"
 # fails-when: an approval names no sum of the text it adopted; a kept text no standing approval names is read as
