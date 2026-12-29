@@ -52,7 +52,7 @@ run_of "$RN" wave-b 'step|n=4|09:00' 'abandon|by=s1|11:00'
 run_of "$RN" wave-c 'abandon|by=s1|11:00' 'cancel|of=abandon|by=s1|12:00'
 run_of "$RN" wave-d 'step|n=9|delivered=no|13:00'
 run_of "$RN" wave-e 'abandon|by=s1|10:00'; rm "$RN_P/wave-e.plan.md"
-run_of "$RN" wave-f 'step|n=9|delivered=x|12:00' 'abandon|by=s1|13:00'
+run_of "$RN" wave-f 'step|n=9|delivered=no|11:30' 'step|n=9|delivered=x|12:00'
 expect_eq "RN.1 the closed runs, first ended first: the one ended by hand, the two delivered" \
   "wave-b.plan.md 1796122800 wave-f.plan.md 1796126400 wave-a.plan.md 1796133600" "$(past past_runs "$RN" | sed 's|.*/||' | tr '\t\n' '  ' | sed 's/ $//')"
 expect_eq "RN.2 a reopened run and one not delivered at its last step have no end" "|0 |0" \

@@ -8,20 +8,17 @@ bionic_need plan-read.sh plan_row_minutes
 
 PAST_NONE="the plan's own estimate: no closed run is on record"
 
-_past_events() (
+# <plan> [delivered] -> the epoch of its end, by delivery or by hand, or of its delivery alone; 2 unread
+past_end() (
   set -o pipefail
-  log="$(reader_log "$1")" && reader_kinds "$log" "$2" "${@:3:$#-3}" "$_TIME_ISO_AWK${!#}" || exit 2
+  log="$(reader_log "$1")" || exit 2
+  # The reader says whether the run is closed; it is handed these events alone, since every past run is asked.
+  reader_events() { reader_kinds "$log" step,abandon,cancel '{ print }'; }
+  f="$(reader_facts "$1")" || exit 2
+  _reader_hot "$f"; reader_v_step "$1"
+  case "$READER_STEP:${2:-}" in *state=delivered:*) e=step ;; *state=abandoned:) e=abandon ;; *) exit 0 ;; esac
+  iso_epoch "$(printf '%s\n' "$f" | awk -F'|' -v e="$e" "$_LINE_FIELDS_AWK"'line_ev() == e { t = line_kv("at") } END { print t }')" || exit 2
 )
-
-# <plan> [delivered] -> the epoch of its delivery, else, unless that alone is asked, of its end by hand; 2 unread
-past_end() {
-  _past_events "$1" step,abandon,cancel -v only="${2:-}" '
-    { e = line_ev(); t = iso2epoch(line_kv("at")) }
-    e == "step" { done = line_kv("n") == "9" && line_kv("delivered") != "no" ? t : "" }
-    e == "abandon" { gone = t }
-    e == "cancel" && line_kv("of") == "abandon" { gone = "" }
-    END { if (done == "" && only == "") done = gone; if (done != "" && done >= 0) print done }'
-}
 
 # <root> -> `<plan> TAB <end>` per closed run, by end; with none, PAST_NONE alone
 past_runs() {
@@ -36,15 +33,15 @@ past_runs() {
 
 # <plan> -> `<task> TAB <planned> TAB <real>` minutes per landed task, real its dispatch spans to its first landing; 2 unread.
 # A cancel ends a span unless its agent was replaced.
-past_tasks() {
-  local m
-  m="$(plan_row_minutes "$1")" || [ $? = 1 ] || return 2
-  PAST_MINUTES="$m" _past_events "$1" dispatch,cancel,published '
+past_tasks() (
+  set -o pipefail
+  log="$(reader_log "$1")" && { m="$(plan_row_minutes "$1")" || [ $? = 1 ]; } || exit 2
+  PAST_MINUTES="$m" reader_kinds "$log" dispatch,cancel,published "$_TIME_ISO_AWK"'
     BEGIN { n = split(ENVIRON["PAST_MINUTES"], l, "\n"); for (i = 1; i <= n; i++) { split(l[i], c, "\t"); planned[c[1]] = c[2] } }
     { e = line_ev(); r = line_kv("row"); t = iso2epoch(line_kv("at")) }
     !(r in planned) || (r in landed) || t < 0 { next }
     e == "dispatch" { agent[r] = line_kv("name"); if (!(r in from)) from[r] = t; next }
     e == "cancel" && (line_kv("of") != "dispatch" || line_kv("name") != agent[r]) { next }
     r in from { real[r] += t - from[r]; delete from[r] }
-    e == "published" { landed[r] = 1; if (r in real) printf "%s\t%d\t%.2f\n", r, planned[r], real[r] / 60 }'
-}
+    e == "published" { landed[r] = 1; if (r in real) printf "%s\t%d\t%.2f\n", r, planned[r], real[r] / 60 }' || exit 2
+)
