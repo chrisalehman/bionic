@@ -694,12 +694,12 @@ return 0
 
 # ─── the turn's facts and its two events ───
 #
-# A turn's facts for the fill duty and the stop event, each once per process; 0 when the turn could be read, else 1.
-# stop_turn_read reads the transcript alone, so the begin line can name its turn. It sets:
+# Each read once per process; 0 when the turn could be read, else 1. stop_turn_read reads the transcript alone, so the
+# begin event can name its turn. It sets:
 #   _ST_STREAM      the records below
-#   _ST_PREV_END    the last turn end before this turn's prompt, else the epoch's start
+#   _ST_PREV_END    the last turn end before this prompt, else the epoch's start
 #   _ST_TURN        the prompt's uuid, else its timestamp
-# and stop_turn_facts the rest:
+# stop_turn_facts sets the rest:
 #   _ST_PLAN        the bound open plan or empty; _ST_LIVE 1 past Step 3
 #   _ST_LAUNCHED    this turn's unrefused main-thread Agent names, a row's id where its roster row has row=
 #   _ST_CURRENT _ST_STATE _ST_CEILING _ST_WIDTH _ST_OPEN _ST_FREE   the step and the width
@@ -935,7 +935,7 @@ stop_fill_ledger() {  # <event> -> always 0
 # A turn's end is a begin event before its first check and a stop event at the very end; a begin with no stop was killed.
 # secs: `<check>:<seconds>` in order; late: the check the clock ran out in, its seconds whole. A refused turn's re-entry
 # is an end of its own under the same turn=.
-_stop_run() {  # -> 0 the end has a run to write to; _ST_LOG its log, worked out once for both
+_stop_run() {  # -> 0 the end has a run to write to, _ST_LOG its log
   [ "${BIONIC_ENGAGED:-0}" = 1 ] && [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -r "${BIONIC_RUN_PLAN:-}" ] \
     && bionic_need line.sh line_log && bionic_need log.sh log_append || return 1
   [ -n "${_ST_LOG:-}" ] || _ST_LOG="$(line_log "$BIONIC_RUN_PLAN")"
