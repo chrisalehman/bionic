@@ -867,8 +867,13 @@ fw_mark() {  # <root> — a committed test file whose header says timed
 fw_timed() { ll_ev "$1" proof | /usr/bin/grep -F '|kind=timed|' | /usr/bin/grep -F "|head=$2|" | log_untag | sed 's/|at=[^|]*$//'; }  # <root> <F>
 fw_tdone() { [ -n "$(fw_timed "$1" "$2")" ]; }  # <root> <F> -> 0 once its timed result is written
 fw_targs() { awk -v h="$2" '$1 == h { $1 = ""; sub(/^ /, ""); print ($0 == "" ? "-" : $0) }' "$FW_SIG/runner.args" 2>/dev/null | paste -sd'|' -; }  # <root> <version> -> the runner's arguments at each run there
+fw_set() {  # <root> <key> <value> — the plan's header gains `<key>: <value>`, sealed
+  local p; ll_planted "$1" || return 1; p="$(ll_plan "$1")"
+  awk -v k="$2" -v v="$3" 'NR == 2 { print k ": " v } { print }' "$p" > "$p.t" && mv "$p.t" "$p" && seal_fixture "$p" "$(ll_log "$1")"
+}
+fw_judged() { fw_set "$1" rigor double; fw_set "$1" scale wave; fw_set "$1" base-sha "$2"; }  # <root> <commit> — what the judge of a release needs of its plan
 fw_unp() { proof_unproven "$(ll_plan "$1")" "$1" "$2"; echo "rc=$?"; }  # <root> <head> -> the release's refusal, then rc=
-fw_sig fw-t; RT="$(fw_world)"; fw_mark "$RT" >/dev/null; PT="$(ll_plan "$RT")"; HT="$(ll_head "$RT")"
+fw_sig fw-t; RT="$(fw_world)"; fw_mark "$RT" >/dev/null; PT="$(ll_plan "$RT")"; HT="$(ll_head "$RT")"; fw_judged "$RT" "$HT"
 follow_ensure "$PT"; fw_mine "$RT"
 wait_for 30 fw_has "$RT" follow 1; wait_for 10 fw_idle "$RT"
 follow_ensure "$PT"; FT_RC=$?
@@ -894,7 +899,7 @@ printf '# notes\n' > "$RT/README.md"; git -C "$RT" add README.md; git -C "$RT" c
 follow_ensure "$PT"; FT_RC=$?
 expect_eq "(FT7) prose landed past it: the version is proven by the same runs, nothing starts, and the release is not refused" \
   "1|rc=1|" "$FT_RC|$(fw_unp "$RT" "$HT2")|$(fw_targs "$RT" "$HT2")"
-fw_sig fw-tr; RTR="$(fw_world)"; fw_mark "$RTR" >/dev/null; PTR="$(ll_plan "$RTR")"; HTR="$(ll_head "$RTR")"; fw_drop "$RTR"
+fw_sig fw-tr; RTR="$(fw_world)"; fw_mark "$RTR" >/dev/null; PTR="$(ll_plan "$RTR")"; HTR="$(ll_head "$RTR")"; fw_drop "$RTR"; fw_judged "$RTR" "$HTR"
 : > "$FW_SIG/timed-red"; follow_ensure "$PTR"; fw_mine "$RTR"
 expect_true "(FT8-pre) the whole run, then the timed run red: its result is written" wait_for 60 fw_tdone "$RTR" "$HTR"
 expect_true "(FT8-idle) …and the follower that ran it has ended" wait_for 60 fw_idle "$RTR"
@@ -991,10 +996,6 @@ bk_land() {  # <root> <row> <file> <text> -> the row's commit merged --no-ff ont
   git -C "$1" checkout -q -b "bk/$2" && mkdir -p "$1/${3%/*}" && printf '%s\n' "$4" > "$1/$3" && git -C "$1" add "$3" \
     && git -C "$1" commit -qm "$2: $3" && git -C "$1" checkout -q wave/x && git -C "$1" merge -q --no-ff -m "merge bk/$2 (land)" "bk/$2" \
     && BK_M="$(ll_head "$1")" && line_published_event "$(ll_plan "$1")" "row=$2" "commit=$BK_M" kind=queue by=- why=- >/dev/null
-}
-fw_set() {  # <root> <key> <value> — the plan's header gains `<key>: <value>`, sealed
-  local p; ll_planted "$1" || return 1; p="$(ll_plan "$1")"
-  awk -v k="$2" -v v="$3" 'NR == 2 { print k ": " v } { print }' "$p" > "$p.t" && mv "$p.t" "$p" && seal_fixture "$p" "$(ll_log "$1")"
 }
 bk_red() { follow_ensure "$(ll_plan "$1")"; fw_mine "$1"; wait_for 60 fw_has "$1" follow "$2" && wait_for 30 fw_idle "$1"; }
 bk_ev() { ll_ev "$1" "$2" | tail -1 | log_untag | sed 's/|at=[^|]*$//'; }   # <root> <event> -> its last, untimed
@@ -1163,7 +1164,7 @@ section "§FOLLOW-END: a whole run is due once a batch of versions stands past t
 # the end names no merge, or the release goes on over an unproven version.
 fw_card() { bash "$REPO/payload/scripts/reader.sh" "$(ll_plan "$1")" facts step0 2>&1 | /usr/bin/grep -E '^(regression|whole run): ' | paste -sd' ' -; }   # <root>
 fw_late() { ( POKER_RUN_PLAN="$(ll_plan "$1")" REPO_REAL="$1"; . "$BIONIC_HOOKS_DIR/poker/tick.sh"; tick_late proven; echo $? ); }   # <root> -> 0 late
-fw_sig fe-a; RE="$(fw_world)"; PE="$(ll_plan "$RE")"; HE0="$(ll_head "$RE")"; fw_set "$RE" regression end
+fw_sig fe-a; RE="$(fw_world)"; PE="$(ll_plan "$RE")"; HE0="$(ll_head "$RE")"; fw_set "$RE" regression end; fw_judged "$RE" "$HE0"
 follow_ensure "$PE"; FE_RC=$?
 expect_eq "(FE1) AC-20.1 at regression: end with both build tasks open nothing starts (rc 1), nothing runs, the report says what the whole run waits for, not late" \
   "1||newest ${HE0:0:8} · proven none · the follower not started; the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open (regression: end, Step 0)|1" \
@@ -1402,7 +1403,7 @@ pr_next() { echo "echo $1" > "$RPR/code.sh"; git -C "$RPR" add code.sh; git -C "
 pr_poke() { ( unset BIONIC_TEST_WORK; cd "$RPR" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR="" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" 2>&1 ); echo "rc=$?"; }  # <verb> [<word>...]
 pr_pairs() { ll_ev "$RPR" measured | /usr/bin/grep -F "|head=$HPR|" | log_untag | sed 's/|at=[^|]*$//'; }   # -> this version's pairs
 pr_held() { fw_unp "$RPR" "$HPR"; }
-fw_sig pr-a; RPR="$(pr_world)" || maker_stop pr_world "no world with a timed file that reads planted figures"; HPR="$(ll_head "$RPR")"; PR_V1="$(git -C "$RPR" rev-parse v1)"
+fw_sig pr-a; RPR="$(pr_world)" || maker_stop pr_world "no world with a timed file that reads planted figures"; HPR="$(ll_head "$RPR")"; PR_V1="$(git -C "$RPR" rev-parse v1)"; fw_judged "$RPR" "$HPR"
 printf 'tick 10.47 10.4 past\nwall 5.0 5.7 ok\nchain 2 <2 past\nask 1.9 <2 ok\n' > "$FW_SIG/first"
 printf 'cat >> "%s" <<R\n%s\nR\n' "$RPR/.bionic/tmp/roster-$FW_SID.state" "$(roster_row_fixture session="$FW_SID" name=res-p agent_id=a-p subagent_type=researcher)" > "$FW_SIG/then"
 { pr_five tick 10.4 "10.1 10.0 10.6 10.2 10.3" "10.5 10.9 10.39 10.7 10.6"; pr_five chain "<2" "1.9 1.9 1.9 1.9 1.9" "2 2 1.95 2 2"; } > "$FW_SIG/pairs"

@@ -157,23 +157,23 @@ _follow_judge() {
     }'
 }
 # _follow_again_owed <plan> <root> <F> -> 0 when F's red timed run is owed its pairs: FOLLOW_MISSED its limits, FOLLOW_FIRST
-# its log, FOLLOW_REDS its files, FOLLOW_LAST the last release; else 1, FOLLOW_NOT why not.
+# its log, FOLLOW_REDS its files, FOLLOW_LAST the last release; else 1, FOLLOW_NOT why not; 2 unreadable.
 _follow_again_owed() {
   local rec p w
   FOLLOW_NOT="their result or the last release cannot be read"
-  bionic_need reader.sh reader_kinds && bionic_need worktree.sh release_base && rec="$(line_record "$1")" || return 1
+  bionic_need reader.sh reader_kinds && bionic_need worktree.sh release_base && rec="$(line_record "$1")" || return 2
   IFS=$'\037' read -r FOLLOW_REDS FOLLOW_FIRST FOLLOW_MISSED p w <<< "$(reader_kinds "$rec" proof -v h="$3" 'line_kv("kind") == "timed" && line_kv("head") == h {
-    r = line_kv("owed") "\037" line_kv("evidence") "\037" line_kv("missed") "\037" line_kv("pairs") "\037" line_kv("why") } END { print r }')"
-  if [ -n "$p" ]; then FOLLOW_NOT="they were measured again, once: $w"
-  elif [ -z "$FOLLOW_MISSED" ]; then FOLLOW_NOT="they are not measured again, for a check failed that is no time limit, or a limit was left unread"
-  elif release_base "$1" "$2" "$3" && FOLLOW_LAST="$RB_RELEASE" && [ -n "$FOLLOW_LAST" ] && [ "$FOLLOW_LAST" != "$3" ]; then return 0
-  fi
-  return 1
+    r = line_kv("owed") "\037" (line_kv("of") == "" ? line_kv("evidence") : line_kv("of")) "\037" line_kv("missed") "\037" line_kv("pairs") "\037" line_kv("why") } END { print r }')"
+  [ -n "$FOLLOW_REDS" ] || return 2
+  if [ -n "$p" ]; then FOLLOW_NOT="they were measured again once, in $p pairs: $w"; return 1; fi
+  [ -n "$FOLLOW_MISSED" ] || { FOLLOW_NOT="they are not measured again, for a check failed that is no time limit, or a limit was left unread"; return 1; }
+  release_base "$1" "$2" "$3" && FOLLOW_LAST="$RB_RELEASE" && [ -n "$FOLLOW_LAST" ] && [ "$FOLLOW_LAST" != "$3" ] || return 2
 }
 
-# follow_timed_said <plan> <root> <head> -> 0 printing why a proven <head>'s timed run holds the release; 1 when not.
+# follow_timed_said <plan> <root> <head> -> 0 printing how a proven <head>'s timed run holds the release, a line of lib/proof.sh
+# `release_grounds`: red once no pairs are owed, else missing; 1 when it does not.
 follow_timed_said() {
-  local r l f lk k
+  local r l f lk k s
   follow_timed "$1" "$3" >/dev/null 2>&1; case "$FOLLOW_GOT" in green$'\t'*) return 1 ;; esac
   _follow_proven_at "$1" "$2" "$3" && [ -n "$FOLLOW_AT" ] && _follow_timed_owed "$2" "$FOLLOW_AT" || return 1
   IFS=$'\t' read -r r l f <<< "$(follow_timed "$1" "$FOLLOW_AT" 2>/dev/null)"
@@ -181,14 +181,18 @@ follow_timed_said() {
   lk="$(_follow_lock "$(line_record "$1" 2>/dev/null)")"
   k=""; ! _line_held_live "$lk" || { read -r k < "$lk/kind"; } 2>/dev/null
   if [ "$k" = timed ] || [ "$k" = pairs ]; then
-    printf 'its timed files have no green run at %.8s; the timed run runs there; ask again when it has finished\n' "$FOLLOW_AT"
+    printf 'missing\ttimed\tits timed files have no green run at %.8s; the timed run runs there; ask again when it has finished\n' "$FOLLOW_AT"
   elif [ "$r" = red ]; then
-    if _follow_again_owed "$1" "$2" "$FOLLOW_AT"; then
-      k="the limits missed, ${FOLLOW_MISSED//,/, }, are measured again once, beside the last release (${FOLLOW_LAST:0:8}), when no build task is open, no task is active and no agent is open; session-poker.sh measure-again asks for it then"
-    else k="$FOLLOW_NOT; fix what it names, and they run again at the next proven version"; fi
-    printf 'its timed files ran red at %.8s on %s (%s); %s\n' "$FOLLOW_AT" "${f//,/, }" "$l" "$k"
+    k=missing; _follow_again_owed "$1" "$2" "$FOLLOW_AT"
+    case $? in
+      0) FOLLOW_NOT="the limits missed, ${FOLLOW_MISSED//,/, }, are measured again once, beside the last release (${FOLLOW_LAST:0:8}), when no build task is open, no task is active and no agent is open; session-poker.sh measure-again asks for it then" ;;
+      1) k=red ;;
+    esac
+    bionic_need roots.sh docs_root && s="$(awk "$_FOLLOW_LIMIT_AWK"'/^timed: / && NF == 4 && !follow_met($3, $4) { printf "%s%s took %s s, its limit %s", (n++ ? "; " : ": "), $2, $3, $4 }' \
+      "$(docs_root "$2")/$FOLLOW_FIRST" 2>/dev/null)" || s=": $(bionic_unread "their seconds")"
+    printf '%s\ttimed\tits timed files ran red at %.8s on %s (%s)%s; %s\n' "$k" "$FOLLOW_AT" "${f//,/, }" "$l" "$s" "$FOLLOW_NOT"
   else
-    printf 'its timed files have no run at %.8s; they run alone on a quiet machine once no build task is open, no task is active and no agent is open; ask again once they have run\n' "$FOLLOW_AT"
+    printf 'missing\ttimed\tits timed files have no run at %.8s; they run alone on a quiet machine once no build task is open, no task is active and no agent is open; ask again once they have run\n' "$FOLLOW_AT"
   fi
 }
 
@@ -405,7 +409,8 @@ follow_again() {
         return 0
       fi
       follow_hold "$1"; follow_hold_said "$1" ;;
-    *) follow_timed_said "$1" "$root" "$h" || printf 'no timed run is red at the newest proven version\n' ;;
+    *) h="$(follow_timed_said "$1" "$root" "$h")" || h='no timed run is red at the newest proven version'
+      printf '%s\n' "${h##*$'\t'}" ;;
   esac
   return 1
 }

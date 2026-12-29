@@ -298,6 +298,7 @@ _proof_dry_refused() {  # -> 0, one line on stderr, when the pending lines of th
 #   proof  kind=check head=<sha> evidence=<log> [result=fail]
 #   proof  kind=inherited head=<the regression's head> evidence=<log> suite=<suite> base=<sha>
 #   proof  kind=timed head=<sha> evidence=<log> rc=<rc> [owed=<red files>]   the follower's alone, of `tests/run.sh --timed`
+#     red, also [missed=<limits>]; once measured again in pairs, of=<the first red's log> pairs=<n> why=<what they said>
 proof_event() {  # <plan> <field>=<value>… -> one proof event in the plan's run log
   local log
   _proof_event_load && log="$(reader_log "$1" 2>/dev/null)" || return 2
@@ -2444,28 +2445,69 @@ proof_merge_ask() {
   esac
 }
 
-# proof_unproven <plan> <tree> <head> -> exit 0, printing why and what is next, when the plan owes a whole run and <head>
-# is not proven (`proof_merge_ask`), the follower's state named; or is proven at a version whose timed files have no
-# green timed run (lib/follow.sh `follow_timed_said`); or when a review question has a change of code past its record's
-# last range unread, each range and record named: a commit of prose or of the release's own documents owes the release
-# check, which the page asks apart. The page, the approval and the publish refuse on it, and no word of the
-# person's answers it.
-proof_unproven() {
-  local q r u="" t
-  if [ "$(proof_regression "${1:-}")" != no ]; then
-    proof_merge_ask "${1:-}" "${2:-}" "${3:-}" >/dev/null 2>&1
-    # Proven is exit 1 alone: an owed floor, an unproven head and a judge that gave no answer are each refused.
-    [ $? = 1 ] || { printf 'the version %.8s is not proven: %s\n' "${3:-}" "$(_proof_follow_words "$1" "$2" "$3")"; return 0; }
-    if bionic_need follow.sh follow_timed_said; then t="$(follow_timed_said "$1" "$2" "$3" 2>/dev/null)" || t=""
-    else t="$(bionic_unread "the timed run's result")"; fi
-    [ -z "$t" ] || { printf 'the version %.8s is not proven: %s\n' "$3" "$t"; return 0; }
-  fi
+# release_grounds <plan> <head> [<tree>] -> what holds a release at <head>, a commit in full: `<red|missing><TAB><name><TAB><words>`
+# each, `whole`, `timed`, `range:<question>` or `review:<question>`. A red is a result that failed, in words that name
+# nothing that moves; missing is a result still owed. Exit 0 some, 1 none, 2 unreadable. `facts_state` judges the whole run
+# and the reviews, lib/follow.sh the timed files; a commit of prose or of the release's own documents owes the release
+# check, which is asked apart.
+release_grounds() {
+  local t="${3:-}" fs st q k x s e w l id c red m rg out="" IFS=$' \t\n' nl=$'\n' tab=$'\t'
+  [ -n "$t" ] || t="$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)"
+  fs="$(facts_state "$1" "$2")"; [ "$?" != 2 ] && st="$(proof_findings_standing "$1" "$t")" || return 2
   _proof_roots_load
-  while read -r q r; do
-    [ -n "$q" ] && _proof_path_walk "$2" "${r%%..*}" "${r##*..}" \
-      && printf '%s\n' "$_PROOF_WALK" | awk -F'\t' '$1 == "C" && $4 != 1 { f = 1 } END { exit !f }' || continue
-    u="$u${u:+; }$(printf '%s %.8s..%.8s in %s' "$q" "${r%%..*}" "${r##*..}" "$(_proof_last_read "$1" review evidence "$q")")"
-  done <<< "$(facts_state "$1" "$3" 2>/dev/null | awk -F'\t' '$1 == "review" && $5 == "uncovered" && $7 != "check" && !s[$2]++ { print $2, $6 }')"
+  case "$nl$fs" in
+    *"${nl}regression${tab}covered"*)
+      if bionic_need follow.sh follow_timed_said; then out="$(follow_timed_said "$1" "$t" "$2" 2>/dev/null)"
+      else out="missing${tab}timed$tab$(bionic_unread "the timed run's result")"; fi ;;
+    *"${nl}regression$tab"*)
+      k=""; ! bionic_need follow.sh follow_result || IFS=$tab read -r k l x <<< "$(follow_result "$1" "$2" 2>/dev/null)"
+      [ "$x" != - ] || x="a file its log does not name"
+      if [ "$k" = red ]; then out="red${tab}whole${tab}the whole run is red at ${2:0:8} on ${x//,/, } ($l)"
+      else out="missing${tab}whole$tab$(_proof_follow_words "$1" "$t" "$2")"; fi ;;
+  esac
+  for q in $PROOF_QUESTIONS; do
+    red=""; m=""; rg=""
+    while IFS=$tab read -r k x _ _ s e w; do
+      [ "$k $x" = "review $q" ] || continue
+      case "$s:$w" in
+        covered:*|uncovered:check) ;;
+        uncovered:*) _proof_path_walk "$t" "${e%%..*}" "${e##*..}" && case "$_PROOF_WALK$nl" in *"${tab}0$nl"*) false ;; esac \
+          || rg="no $q review has read ${e:0:8}..$(printf %.8s "${e##*..}") ($(_proof_last_read "$1" review evidence "$q"))" ;;
+        failing:)
+          while read -r id _ _ c x; do
+            case "$c $id" in "unweighed $e#"*) m=unweighed ;; esac
+            case "$c $id" in "fix $e#"*) ;; *) continue ;; esac
+            l="$(proof_finding_stated "$1" "$id")"; [ "$?" != 2 ] || return 2
+            l="${l:-$x}"; l="${l%.}"
+            case "; $red; " in *"; $l; "*) ;; *) red="$red${red:+; }$l" ;; esac
+          done <<< "$st"
+          red="${red:-it failed and names no cause to fix ($e)}" ;;
+        *) [ -n "$m" ] && [ "$w" = unconfirmed ] || m="${w:-$s}" ;;
+      esac
+    done <<< "$fs"
+    # A failing confirming read is the reading its older fixes waited on.
+    [ -z "$red" ] || [ "$m" != unconfirmed ] || m=""
+    out="$out${rg:+${nl}missing${tab}range:$q$tab$rg}${red:+${nl}red${tab}review:$q${tab}the $q review found: $red}"
+    [ -z "$m" ] || out="$out${nl}missing${tab}review:$q$tab$(facts_failing_words "$m")"
+  done
+  out="${out#"$nl"}"
+  [ -n "$out" ] && printf '%s\n' "$out"
+}
+# proof_unproven <plan> <tree> <head> -> exit 0, printing why and what is next, when the whole run, a timed file or an unread
+# range holds a release at <head> (`release_grounds`), or that cannot be read; 1 when none does. A question that failed or
+# was never read is left to `release`, which names the act it waits on: the page puts its waiver beside the approval.
+proof_unproven() {
+  local g k n w u=""
+  g="$(release_grounds "$1" "$3" "$2" 2>/dev/null)" || {
+    [ "$?" = 2 ] || return 1
+    printf 'the version %.8s is not proven: %s; ask again\n' "$3" "$(bionic_unread "the run's facts")"; return 0; }
+  while IFS=$'\t' read -r k n w; do
+    case "$n" in
+      whole|timed) [ "$k" != red ] || w="$w; fix what it names, and the next version is run"
+        printf 'the version %.8s is not proven: %s\n' "$3" "$w"; return 0 ;;
+      range:*) u="$u${u:+; }$w" ;;
+    esac
+  done <<< "$g"
   [ -n "$u" ] || return 1
   printf 'a change is unread: %s; its reviewer reads that range alone and adds it to the record\n' "$u"
 }
@@ -3151,8 +3193,9 @@ facts_question_covered() {
   printf '%s\n' "${1:-}" | awk -F'\t' -v q="${2:-}" '$1 == "review" && $2 == q && $5 != "covered" && $7 != "check" { f = 1 } END { exit f }'
 }
 
-facts_failing_words() {  # <the field after a failing question's evidence> -> what the question waits on, in words, or nothing
+facts_failing_words() {  # <the field after a failing question's evidence, or absent> -> what the question waits on, in words, or nothing
   case "${1:-}" in
+    absent) printf 'no review has read it\n' ;;
     unconfirmed) printf 'each finding is fixed or waived, and no reading has passed since\n' ;;
     unweighed) printf 'a cause its review found has no call yet\n' ;;
   esac

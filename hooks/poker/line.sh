@@ -625,7 +625,7 @@ release_record() {  # <url> <working branch> <head> <base> <publish|hand>
 }
 release_merge_say() { say "To merge it${RL_URL:+, if it is open}, which asks the person: gh pr merge $1 --merge --match-head-commit $2"; }
 poker_verb_release() {
-  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver q rq st why
+  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver q rq why
   plan_verb_open release
   if bionic_need plan-read.sh plan_shape_faults && out="$(plan_shape_faults "$PV_PLAN")"; then
     die "REFUSED — the plan breaks the rules its write is held to, so nothing was pushed:"$'\n'"${out//$'\t'/: }"$'\n'"Repair each part named, then run again: bash $HOOK_DIR/session-poker.sh release $RL_SAID"
@@ -669,20 +669,17 @@ poker_verb_release() {
     die "REFUSED — a release is approved and leaves the machine only on a proven version: $out. Nothing was written, pushed or opened. Run again once it is proven: bash $HOOK_DIR/session-poker.sh release $RL_SAID"
     exit 1
   fi
-  # A review question failing at the head holds the request; only a passing reading or the person's waiver answers it.
-  out="$(facts_reviews "$PV_PLAN" "$head" 2>/dev/null)"; rc=$?
-  [ "$rc" -ne 2 ] || poker_fold_unread release
-  rq="$out"; out=""
-  while IFS=$'\t' read -r q _ st _ why; do
-    [ "$st" = failing ] || continue
-    why="$(facts_failing_words "$why")"; out="$out${out:+, }$q (${why:-a finding of its newest reading stands})"
-  done <<< "$rq"
+  # A review question held at the head holds the request; only a passing reading or the person's waiver answers it.
+  rq="$(release_grounds "$PV_PLAN" "$head" "$PV_REPO" 2>/dev/null)"; [ "$?" -ne 2 ] || poker_fold_unread release
+  out="$(printf '%s\n' "$rq" | awk -F'\t' 'sub(/^review:/, "", $2) { s = s ($2 == q ? "; " : (q == "" ? "" : "), ") $2 " (") $3; q = $2 } END { if (q != "") print s ")" }')"
   if [ -n "$out" ]; then
-    rq=""
-    for q in $(printf '%s\n' "$out" | sed 's/([^)]*)//g; s/,/ /g'); do
-      rq="$rq$(owed_review_said "$q" "$PV_PLAN" "$PV_REPO" || printf "No work of yours passes %s: waive it, on the person's word: bash %s/session-poker.sh waive %s --why '<why>'." "$q" "$HOOK_DIR" "$q") "
+    why=""
+    for q in $(printf '%s\n' "$rq" | awk -F'\t' 'sub(/^review:/, "", $2) && !s[$2]++ { print $2 }'); do
+      owed_review_act "$q" "$PV_PLAN" "$PV_REPO" >/dev/null; rc=$?
+      if [ "$rc" = 3 ]; then why="${why}Dispatch the $q review, which registers its record: bash $HOOK_DIR/session-poker.sh brief <its review row>. "
+      else why="$why$(owed_review_said "$q" "$PV_PLAN" "$PV_REPO" || printf "No work of yours passes %s: waive it, on the person's word: bash %s/session-poker.sh waive %s --why '<why>'." "$q" "$HOOK_DIR" "$q") "; fi
     done
-    die "REFUSED — the review question $out is failing at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. ${rq}Then run again: bash $HOOK_DIR/session-poker.sh release $RL_SAID"
+    die "REFUSED — the review question $out is not passed at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. ${why}Then run again: bash $HOOK_DIR/session-poker.sh release $RL_SAID"
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?

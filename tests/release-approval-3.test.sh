@@ -834,6 +834,73 @@ expect_eq "PV-12 …a green timed run at it: release is not refused on the versi
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
 fc_reset; fc_unpage
 
+section "§GROUNDS: one list says what holds a release, a bad result apart from a missing one"
+# fails-when: a red is read at another version than the one judged (GR-4), or a red one of the three kinds is listed
+# missing (GR-3, GR-7, GR-8, GR-10); a missing result is listed red: no run, pairs still due, a cause with no call, a
+# fix not read again, a question never read, a range unread (GR-2, GR-5, GR-6, GR-10 to GR-13); a review whose every cause ships
+# is held by the word fail (GR-9); facts that cannot be read pass for no ground (GR-14).
+gr() { fc_lib 'release_grounds "$2" "$4"; echo "rc=$?"' "$1" | tr '\t\n' ' |'; }  # <head> -> the list and its rc, on one line
+gr_names() { gr "$1" | tr '|' '\n' | cut -d' ' -f1,2 | tr '\n' '|'; }  # <head> -> each line's standing and name
+GR_EV=record/wave-x/weighed.md; GR_ADV=review:adversarial
+fc_plan "$FC_GOOD"
+expect_eq "GR-1 nothing holds a proven version" "rc=1|" "$(gr "$FC_R")"
+pv_plan "$(fc_floor "$FC_B")"
+expect_regex "GR-2 no whole run: missing" '^missing whole .*the follower not started.*rc=0' "$(gr "$FC_R")"
+pv_plan "$(fc_floor "$FC_B")
+$FC_PVF"
+expect_eq "GR-3 a failing test: a red" \
+  "red whole the whole run is red at $FC_H8 on a.test.sh (record/wave-x/follow-$FC_R.log)|rc=0|" "$(gr "$FC_R")"
+expect_eq "GR-4 …code past it: missing" "missing whole|missing range:evidence|missing range:adversarial|missing range:structure|rc=0|" "$(gr_names "$FC_F6")"
+GR_LOG="$FC_REC/timed-$FC_T.log"; GR_M="$PV_T
+$(pv_timed 1 't.test.sh|missed=tick,chain')"
+printf 'timed: tick 10.47 10.4\ntimed: wall 5 5.7\ntimed: chain 2 <2\n' > "$GR_LOG"
+fc_plan "$PV_T"
+expect_eq "GR-5 no timed run: missing" "missing timed|rc=0|" "$(gr_names "$FC_T")"
+fc_plan "$GR_M"
+expect_eq "GR-6 its pairs due: missing" "missing timed|rc=0|" "$(gr_names "$FC_T")"
+fc_plan "$GR_M
+$(fc_line timed "$FC_T" 2026-10-12T12:41:00Z "record/wave-x/pairs.log|rc=0|owed=t.test.sh|of=record/wave-x/timed-$FC_T.log|pairs=5|why=tick is slower")"
+GR_TOLD="red timed its timed files ran red at ${FC_T:0:8} on t.test.sh (record/wave-x"
+GR_MISS="tick took 10.47 s, its limit 10.4; chain took 2 s, its limit <2"
+expect_eq "GR-7 …its pairs read: a red" \
+  "$GR_TOLD/pairs.log): $GR_MISS; they were measured again once, in 5 pairs: tick is slower|rc=0|" "$(gr "$FC_T")"
+fc_plan "$PV_T
+$(pv_timed 1 t.test.sh)"
+expect_contains "GR-8 …no pairs can answer: a red" "$GR_TOLD/timed-$FC_T.log): $GR_MISS; they are not measured again" "$(gr "$FC_T")"
+rm -f "$GR_LOG"
+expect_contains "GR-8b …its log gone: said" "): their seconds could not be read; " "$(gr "$FC_T")"
+gr_review() {  # <calls and later events> -> PFC, adversarial's newest reading of two causes, its reviewer's word fail
+  fr_causes "${FC_B:0:10}" "${FC_C:0:10}" adversarial flag piece "S2 on no lib/x.sh:1" "S2 on no lib/x.sh:2" | sed 's/^result: .*/result: fail/' > "$FC_REC/weighed.md"
+  fc_plan "$FC_GOOD
+$(fr_proof "$FC_C" "$GR_EV" adversarial fail piece 2026-10-12T12:30:00Z)
+$1" "" fc_t6_row
+}
+gr_call() { fr_call "$GR_EV#$1" "$2" orchestrator "2026-10-12T12:4$1:00Z" "" "Writer $1 fails."; }  # <n> <fix|defer>
+gr_review "$(gr_call 1 defer)
+$(gr_call 2 defer)"
+expect_eq "GR-9 every cause ships" "rc=1|" "$(gr "$FC_R")"
+gr_review "$(gr_call 1 fix)"
+expect_eq "GR-10 a cause to fix, one with no call" \
+  "red $GR_ADV the adversarial review found: Writer 1 fails|missing $GR_ADV a cause its review found has no call yet|rc=0|" "$(gr "$FC_R")"
+fc_release
+expect_regex "GR-10b …release refuses, once" 'question adversarial \([^()]*Writer 1 fails; [^()]*no call yet\) is not passed.* rc=1$' "$(printf '%s' "$OUT" | tr '\n' ' ') rc=$RC"
+fc_published T6 "$FC_F6" > "$FC_SEED"
+gr_review "$(gr_call 1 fix)
+$(fr_born T6 "$GR_EV#1" 2026-10-12T12:45:00Z)
+$(gr_call 2 defer)
+$(fc_floor "$FC_F6")"
+rm -f "$FC_SEED"; GR_OUT="$(gr "$FC_F6")"
+expect_contains "GR-11 a fix not read again" "missing $GR_ADV each finding is fixed" "$GR_OUT"
+expect_contains "GR-12 a range unread: missing" "missing range:structure no structure review has read ${FC_C:0:8}..${FC_F6:0:8}" "$GR_OUT"
+# fails-when: release goes on over a question no review has read, or its refusal names no question or no command.
+fc_plan "$(printf '%s\n' "$FC_GOOD" | /usr/bin/grep -v '|question=structure|')"; fc_release
+expect_regex "GR-13 a question never read: refused, with the command" \
+  'structure \(no review has read it\) is not passed.*Dispatch the structure review.*sh brief .* 1 0$' "$(printf '%s' "$OUT" | tr '\n' ' ') $RC $(fc_nrel)"
+fc_plan "$FC_GOOD" '/^base-sha: /d'; fc_release
+expect_eq "GR-14 facts unread" "rc=2|0|1|0" \
+  "$(gr "$FC_R")$(fc_lib 'proof_unproven "$2" "$3" "$4" >/dev/null; echo "$?"' "$FC_R")|$((RC != 0))|$(fc_nrel)"
+fc_unpage "$FC_REC/weighed.md"
+
 section "§NUMBERS-AS-PRINTED: the release's numbers are printed by release-approval and the print's first line says to show them as printed (REQ-29 AC-29.2)"
 # fails-when: the print does not open on how it is shown, or a page states it too; the page names a number the print lacks; a
 # standing waiver goes unsaid in it.
