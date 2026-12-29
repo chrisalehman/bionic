@@ -396,6 +396,9 @@ expect_eq "OR-1 two readings written fail whose findings all ship: covered, no d
   "covered ~~1~$ORR/a1.md~" "$(or_read "$OR_D")"
 expect_eq "OR-1b …and with code landed past the last, the act named is the confirming read" "confirming read of adversarial" \
   "$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; owed_review_act adversarial "$2" "$3" | cut -f1' _ "$PAH_LIB" "$ORP" "$OR" 2>&1)"
+rm -f "$ORD"/a*.md; { or_r a1 "$OR_B" "$OR_C" fail 1 02; or_m a1 defer 02; or_r a3 "$OR_C" "$OR_F" fail 1 06; } | or_log
+expect_eq "OR-1c …and a reading that fails after one whose findings all ship is the question's first failure: no diagnosis owed" \
+  "failing ~~1~~failing" "$(or_read "$OR_F")"
 or_fix() { rm -f "$ORD"/a*.md; or_r a1 "$OR_B" "$OR_C" flag 1 02; or_m a1 fix 02; fr_born F1 "$ORR/a1.md#1" 2026-11-02T00:03:00Z; fr_landed F1 "$OR_F" 05; }
 { or_fix; or_r a2 "$OR_C" "$OR_D" pass 0 04; } | or_log
 expect_eq "OR-2 one written flag whose finding was called to fix, its fix landed past the pass after it: failing until read again" "failing unconfirmed~~1~~" "$(or_read "$OR_F")"
