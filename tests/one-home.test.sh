@@ -101,7 +101,7 @@ V="$(mkdir -p "$SANDBOX/pv/.claude-plugin" && printf '{\n  "name": "x",\n  "vers
 expect_eq "(v2) plugin_version reads a named root's manifest, and says unknown with none" "9.8.7 unknown" "$V"
 
 section "§ONE-JOB: each repeated job of the poker is worked out once, and a planted second copy is named"
-OH_POKER="hooks/session-poker.sh hooks/poker/line.sh hooks/poker/plan.sh hooks/poker/proof.sh hooks/poker/roster.sh hooks/poker/sitrep.sh hooks/poker/tick.sh"
+OH_POKER="hooks/session-poker.sh hooks/poker/charter.sh hooks/poker/line.sh hooks/poker/plan.sh hooks/poker/proof.sh hooks/poker/roster.sh hooks/poker/sitrep.sh hooks/poker/tick.sh"
 # oh_job_sites <root> <ERE> [<files>] -> `<file>:<line>` of each matching code line of the files under <root>
 oh_job_sites() {
   # shellcheck disable=SC2086 # the file list splits on its spaces: each is one relative path, no space in it

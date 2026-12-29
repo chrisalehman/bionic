@@ -194,6 +194,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report --scorecard [<plan>]   the run's scorecard: human stops on the autonomous half, agent minutes after the final reply, the widest landing and human-wait minutes, each against its target, then the sheet's pace, correctness and waste (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh release-note [--at <commit>] [--on <ISO-UTC>] [<plan>]   the release entry's ### The landing numbers block: landing-report --rows over the landing record as it stood at the instant, naming the working head (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh sitrep [--line] [<plan>]   the situation report's fact sheet: one fact per line, <key>: <value> — the run, the steps, every task with its state, the metrics in numbers, each goal's status, the predicted close and its arithmetic, every ask open on the run's register with what it holds, and every review; the model reads it and tells the user where the run stands in its own words; --line prints the watch's status, <k> of <m> tasks · owed: <n> on you · <m> on events · close <time> (closes the asks of decisions the ledger ruled)"
+  die "  bash ${HOOK_DIR}/session-poker.sh account [<plan>]   where a run's time went, open or finished: twelve figures, one a line, <key>: <value> — <what it measures> · from: <n> <events>, counted from the run's log and its plan alone; a figure the log never recorded says so; with no plan, the bound run, else the last closed one (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh stop-run <name|run id|request id> --why '<reason>' [--report-only] [--machine <caller>]   stop a detached run: TERM its process group, then KILL every group below it still alive; records rc=137 when it wrote no end. A gate request id: ends the request (by=<session> why=<reason>) and TERMs its holder's group. A name: every test run of that agent of this session, never a landing. Each way one hand event, what=stop-run with its reason, goes to the bound run's log, unless --machine names the tool's own caller (close-out's sweep, stopped), whose stop is no act by hand; with no reason the stop is refused and nothing is sent"
   die "  bash ${HOOK_DIR}/session-poker.sh asks close <key> --why '<reason>'   close any open question of the bound run's register with a reason, free: the question's kind has its own closing command (the sheet's ask-closes: line), and this closes one whose answer no verb reads or whose cause is gone; opening the question again undoes it"
   die "  bash ${HOOK_DIR}/session-poker.sh answer <KIND> [<subject>…] --why '<reason>'   answer the alert of that kind and subjects in this session's last tick or pass: it is owed no more while its facts are the same, and the next change of them raises it again; a STANDDOWN answered keeps the agent up, its stop unordered"
@@ -738,6 +739,11 @@ $1"; shift ;;
       esac
     done
     [ "$_sr_n" -le 1 ] || usage "sitrep: unknown word '$(printf '%s' "${_sr_first:0:24}" | tr -d '[:cntrl:]')'; it takes --line, and at most one plan."
+    ;;
+  account)
+    [ $# -le 1 ] || usage "account takes at most one plan."
+    AC_ARG="${1:-}"
+    case "$AC_ARG" in -*) usage "account takes no flag, and at most one plan." ;; esac
     ;;
   # asks close <key> --why '<reason>': one open question closed, the reason one line with no '|'.
   asks)
@@ -1793,6 +1799,7 @@ poker_part_missing() {  # <part> -> exits as loader_fail_open does, naming the p
 { [ -r "$HOOK_DIR/poker/plan.sh" ] && . "$HOOK_DIR/poker/plan.sh"; } || poker_part_missing plan
 { [ -r "$HOOK_DIR/poker/proof.sh" ] && . "$HOOK_DIR/poker/proof.sh"; } || poker_part_missing proof
 { [ -r "$HOOK_DIR/poker/judge.sh" ] && . "$HOOK_DIR/poker/judge.sh"; } || poker_part_missing judge
+{ [ -r "$HOOK_DIR/poker/charter.sh" ] && . "$HOOK_DIR/poker/charter.sh"; } || poker_part_missing charter
 
 poker_dispatch() {  # <verb's args> -> the part verb named by VERB
 case "$VERB" in
@@ -1840,6 +1847,7 @@ case "$VERB" in
   promote) poker_verb_promote "$@" ;;
   resume) poker_verb_resume "$@" ;;
   sitrep) poker_verb_sitrep "$@" ;;
+  account) poker_verb_account ;;
   stop-run) poker_verb_stop_run "$@" ;;
   asks) poker_verb_asks ;;
   answer) poker_verb_answer ;;

@@ -766,7 +766,9 @@ fw_runs() { tr '\n' ' ' < "$FW_SIG/${1:-runner}.runs" 2>/dev/null | sed 's/ $//'
 fw_ran() { /usr/bin/grep -qx "$1" "$FW_SIG/${2:-runner}.runs" 2>/dev/null; }          # <version> [<runner name>]
 fw_n() { ll_ev "$1" "$2" | awk 'END { print NR }'; }                                   # <root> <event> -> its count
 fw_has() { [ "$(fw_n "$1" "$2")" -ge "$3" ]; }                                        # <root> <event> <count>
-fw_follow() { ll_ev "$1" follow | sed -n "${2}p" | log_untag | sed 's/|at=[^|]*$//'; }  # <root> <n> -> the nth result
+# <root> <n> -> the nth result, less its instant and what it measured
+fw_follow() { ll_ev "$1" follow | sed -n "${2}p" | log_untag | sed -E 's/[|]at=[^|]*$//; s/[|]secs=[0-9]+([|]width=[0-9]+)?$//'; }
+fw_measured() { ll_ev "$1" follow | sed -n "${2}p" | sed -nE 's/.*[|]secs=[0-9]+(([|]width=[0-9]+)?)[|]at=.*/secs\1/p'; }  # <root> <n> -> `secs`, then its width
 fw_proof() { ll_ev "$1" proof | /usr/bin/grep -F '|kind=regression|' | /usr/bin/grep -F "|head=$2|"; }   # <root> <head>
 fw_lock() { _follow_lock "$1/.bionic/docs/record/wave-x/run.log"; }                   # <root> -> the follower's lock
 fw_idle() { ! _line_held_live "$(fw_lock "$1")" && ! kill -0 "$(cat "$1/.bionic/docs/record/wave-x/line/follow.log.pid" 2>/dev/null)" 2>/dev/null; }   # <root> -> no follower lives
@@ -802,6 +804,7 @@ expect_eq "(F4) AC-2.2 the result names the version the run ran at, not the head
   "run/v1|ev=follow|head=$KF1|result=green|log=record/wave-x/follow-$KF1.log" "$(fw_follow "$RF" 1)"
 expect_eq "(F5) AC-2.2 …and its green is the regression proof at that version, none at the moved head yet" "1|0" \
   "$(fw_proof "$RF" "$KF1" | awk 'END { print NR }')|$(ll_ev "$RF" follow | /usr/bin/grep -c "|head=$KF2|" || :)"
+expect_eq "(F5a) …the result says how long the run held the machine, and the files at a time as the runner says them" "secs|width=1" "$(fw_measured "$RF" 1)"
 FW_LOG="$RF/.bionic/docs/record/wave-x/follow-$KF1.log"
 expect_eq "(F6) the log is a whole run's: head and dirty first, the command, the runner's Wall line, rc last" \
   "head=$KF1 dirty=0|command: tests/run.sh|1|rc=0" \
@@ -1502,6 +1505,7 @@ expect_eq "(FF1) AC-33.2 four declared files on a queue with room: each started 
 expect_eq "(FF2) AC-33.2 …each file has a row of its own in the log, and the green proves the version; the words name the files" \
   "4|run/v1|ev=follow|head=$HFF|result=green|log=record/wave-x/follow-$HFF.log|1|test-files \`t/*.test.mjs\`" \
   "$(ff_rows "$RFF" "$HFF")|$(fw_follow "$RFF" 1)|$(fw_proof "$RFF" "$HFF" | awk 'END { print NR }')|$(follow_run_words "$RFF")"
+expect_eq "(FF1a) …and its result has a length, and no width: no line of the run says how many files ran at a time" "secs" "$(fw_measured "$RFF" 1)"
 fw_sig ff-b; RFR="$(ff_world fail)"; HFR="$(ll_head "$RFR")"
 bk_red "$RFR" 1
 expect_eq "(FF3) AC-33.2 one file fails: the run is red on that file alone, and nothing is proven" \

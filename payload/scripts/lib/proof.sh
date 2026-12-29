@@ -2428,8 +2428,7 @@ _proof_whole_made() {
 
 # proof_merge_ask <plan> <tree> <head> -> exit 0, printing the suite's state (and the judge's reason), when no whole
 # run's proof stands at <head> (`_proof_head_judged`); 1 when one stands, or only prose and the release's documents
-# landed past it; 2, printing the owed suites, when it is owed; 3 when the judge gave no answer. A fresh reviews part
-# is judged at its parent (`proof_part_base`).
+# landed past it; 2, printing the owed suites, when it is owed; 3 when the judge gave no answer.
 proof_merge_ask() {
   local plan="$1" tree="$2" head="$3" st rc
   st="$(_proof_head_judged "$plan" "$tree" "$head")"; rc=$?
@@ -3112,20 +3111,16 @@ _facts_holds() {
   _facts_walk "$@" >/dev/null
 }
 
-# proof_part_base <plan> <tree> <commit> -> its parent when <commit> is the reviews part `line_reviews_state` renders
-# fresh on it; else <commit>.
+# proof_part_base <plan> <tree> <commit> -> the commit under the reviews parts <commit> ends in, each one an event names,
+# changing CHANGELOG.md alone. None is rendered again: a later review changes the render.
 proof_part_base() {
-  local plan="${1:-}" tree="${2:-}" c="${3:-}" p tmp
-  p="$(git -C "$tree" rev-parse --verify -q "${c}^1" 2>/dev/null)" \
-    && ! git -C "$tree" rev-parse --verify -q "${c}^2" >/dev/null 2>&1 \
-    && [ "$(git -C "$tree" diff-tree --no-commit-id --no-renames --name-only -r "$p" "$c" 2>/dev/null)" = CHANGELOG.md ] \
-    && _proof_line_load && declare -F line_reviews_state >/dev/null 2>&1 \
-    && tmp="$(mktemp "${TMPDIR:-/tmp}/proof-part.XXXXXX")" || { printf '%s\n' "$c"; return 0; }
-  if line_reviews_state "$plan" "$tree" "$p" "${p:0:12}" "$tmp" && [ "$LINE_RV_STATE" = renders ] \
-     && git -C "$tree" show "${c}:CHANGELOG.md" 2>/dev/null | cmp -s - "$tmp"; then
-    rm -f "$tmp"; printf '%s\n' "$p"; return 0
-  fi
-  rm -f "$tmp"; printf '%s\n' "$c"
+  local plan="${1:-}" tree="${2:-}" c="${3:-}" at p x f=""
+  while read -r at p x <<< "$(git -C "$tree" rev-list --parents -n 1 "$c" -- 2>/dev/null)"; [ -n "$p" ] && [ -z "$x" ] \
+    && [ "$(git -C "$tree" diff-tree --no-commit-id --no-renames --name-only -r "$p" "$at" 2>/dev/null)" = CHANGELOG.md ]; do
+    [ -n "$f" ] || f="$(_proof_facts_read "$plan" -F'|' "$_READER_AWK"'ev() == "published" && line_kv("part") == "reviews" { print line_kv("commit") }')" || break
+    case $'\n'"$f"$'\n' in *$'\n'"$at"$'\n'*) c="$p" ;; *) break ;; esac
+  done
+  printf '%s\n' "$c"
 }
 
 # proof_prose_past <plan> <from> <to> -> 0 when every commit after <from> to <to> is prose and the release set is
