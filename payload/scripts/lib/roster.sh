@@ -663,8 +663,7 @@ opinion_held() {  # <plan> <sum> <kept> <ask> <its arguments>... -> HELD_*, as o
   if [ -n "$3" ]; then
     [ "$HELD_ANSWER" = object ] || { HELD_REASON='--kept needs an objection to these facts; none is recorded'; return 3; }
     # A call's reason stands in its ruling; a design has none, so it is kept here.
-    case "${5-}" in --design*) [ "$3" = "$HELD_KEPT" ] || _ruling_ev "$1" opinion "sum=$2" answer=kept "over=$HELD_ID" "reason=$3" form=design \
-      || { HELD_REASON='the run log could not be written'; return 2; } ;; esac
+    case "${5-}" in --design*) [ "$3" = "$HELD_KEPT" ] || _opinion_log "$1" "sum=$2" answer=kept "over=$HELD_ID" "reason=$3" form=design || return 2 ;; esac
     HELD_KEPT="$3"
     return 0
   fi
@@ -689,12 +688,14 @@ opinion_new() {
   IFS="$RULING_US" read -r HELD_ANSWER HELD_REASON HELD_SECS model HELD_COST HELD_BUILT HELD_SEARCHED <<< "${got//$'\t'/$RULING_US}"
   case "$HELD_ANSWER" in pass|object) ;; *) HELD_ANSWER=none; HELD_REASON="${HELD_REASON:-unreadable answer}" ;; esac
   HELD_REASON="$(ruling_clean "$HELD_REASON")"; HELD_BUILT="$(ruling_clean "$HELD_BUILT")"; HELD_SEARCHED="$(ruling_clean "$HELD_SEARCHED")"
-  _ruling_ev "$1" opinion "id=$HELD_ID" "sum=$2" "answer=$HELD_ANSWER" "reason=$HELD_REASON" "model=${model:--}" \
+  _opinion_log "$1" "id=$HELD_ID" "sum=$2" "answer=$HELD_ANSWER" "reason=$HELD_REASON" "model=${model:--}" \
     "secs=${HELD_SECS:-0}" ${form:+"form=$form"} ${HELD_READ:+"read=$HELD_READ"} ${HELD_FOLLOWS:+"follows=$HELD_FOLLOWS"} \
     ${HELD_COST:+"cost=$HELD_COST"} ${HELD_BUILT:+"built=$HELD_BUILT"} ${HELD_SEARCHED:+"searched=$HELD_SEARCHED"} \
-    || { HELD_REASON='the run log could not be written'; return 2; }
+    || return 2
   [ "$HELD_ANSWER" != object ]
 }
+# The one writer of an opinion's line, an answer or why one was kept over; HELD_REASON says a write that failed.
+_opinion_log() { _ruling_ev "$1" opinion "${@:2}" || { HELD_REASON='the run log could not be written'; return 2; }; }  # <plan> <key=value>...
 
 # The one writer of a design call; rc 1 objected, 2 refused. adds= is the whole minutes it adds, required. A diagnosis
 # (by=diagnosis) also names its question and why the last attempt missed the cause, and the second opinion is asked the
