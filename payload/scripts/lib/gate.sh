@@ -463,7 +463,7 @@ _gate_record() {
 
 # _gate_scan — under the lock: tallies open requests and held leases. Sets
 #   _G_UNF   admitted and unfinished         _G_WHOLE  one of them is whole
-#   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines; an admission with a file running counts as its files
+#   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines; a run with a file running counts as its files
 #   _G_WAIT  waiting, _G_WAITED s; _G_RAN s run      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
 #   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"
 #   _G_LASTIN, _G_LASTOUT  the newest admitted=, and ended= of one admitted
@@ -648,9 +648,8 @@ gate_usage() {
     }'
 }
 
-# THE FILES. An ask under an admission, carried or an ancestor's, files its own request under it. With none of that
-# admission's files running it is let in whatever is read, so a run never waits on itself; each later one passes the
-# limits, ahead of every other request, since what waits for the run waits for its files.
+# THE FILES. An ask under an admission files its own request under it. A run's first file goes in whatever is read, so a
+# run never waits on itself; each later one passes the limits, ahead of all others, since what waits for the run waits for it.
 
 # _gate_decide <id> — under the lock: rc 0 when it admitted <id>; else _G_LOOK (THE TURN).
 _gate_decide() {
@@ -665,7 +664,7 @@ _gate_decide() {
   _gate_head_put "$h" "$_G_UNF"
   _gate_read "$_GD/requests/$1"; under="$_R_under"
   if [ -n "$under" ] && case "$_G_FILING" in *" $under "*) false ;; esac; then
-    _gate_fits "$1" "$reading" || :   # let in either way; this works out its promise
+    _gate_fits "$1" "$reading" || :   # works out its promise
   else
     [ "$h" = "$1" ] && { [ -n "$under" ] || [ "$_G_WHOLE" -eq 0 ]; } && _gate_fits "$1" "$reading" || return 1
   fi
@@ -709,7 +708,7 @@ _gate_behind() {
 
 # _gate_enter <kind> <key> <who> [<landing> <within> <record> <class> <run>] — under the lock, _GATE_ID: an admitted
 # request held by this process or an ancestor (_GATE_LINEAGE=1, nothing filed; work and follow are its files), else the
-# cleared one of the same who, key, kind, landing and _G_UNDER, else a new number; one never admitted of that who and key, its holder dead, is ended rc=gone.
+# cleared one of the same who, key, kind, landing and _G_UNDER, else a new number; a dead one never admitted is ended rc=gone.
 _gate_enter() {
   local id row max=0 holder tree now hps='' pairs='' i gone='' w=''
   holder="$$:$(_slots_since "$$")"
@@ -926,7 +925,7 @@ gate_settled() {
   _gate_plan "${1:-}" && [ -n "$_G_PLAN" ] && bionic_need proof.sh proof_head_state && bionic_need units.sh units_rows || return 1
   [ "$(git -C "$_G_ROOT" symbolic-ref -q HEAD 2>/dev/null)" = "refs/heads/$(plan_working_branch "$_G_PLAN")" ] || return 1
   if [ -n "${BIONIC_GATE_ADMIT:-}" ] && _gate_store 2>/dev/null && _gate_lock; then
-    if _gate_believe "$BIONIC_GATE_ADMIT"; then   # a file's request answers as the admission it runs under
+    if _gate_believe "$BIONIC_GATE_ADMIT"; then   # a file answers as its run
       while [ -n "$_R_under" ] && _gate_read "$_GD/requests/$_R_under"; do :; done
       k="$_R_kind"
     fi
@@ -1124,7 +1123,7 @@ gate_ask() {
       return 2
     fi
     b=2; [ -z "$id" ] || { _gate_behind "$id"; b=$?; }
-    [ -z "$_G_UNDER" ] || [ "$b" -ne 0 ] || b=1   # a file may be its run's next whatever the head is
+    [ -z "$_G_UNDER" ] || [ "$b" -ne 0 ] || b=1
     polls=$((polls + 1))
     # Unlocked, so an append: gate_end --by appends too.
     if [ "$b" -eq 0 ] || { [ "$b" -eq 1 ] && [ $(((polls + 10#$id) % every)) -ne 0 ]; }; then
