@@ -868,12 +868,12 @@ line_entry_part() {
     { print; last = $0 }
     END { if (inb && !done) put() }' "$cl"
 }
-# line_reviews_state <plan> <root> <commit> <name> <out file> -> LINE_RV_STATE for <commit>'s CHANGELOG.md: `none`
+# line_reviews_state <plan> <root> <commit> <name> [<out file>] -> LINE_RV_STATE for <commit>'s CHANGELOG.md: `none`
 # (why in LINE_RV_SAID), `listed` (already rendered) or `renders` (<out file> holds it rendered); LINE_RV_VER the
 # release, LINE_RV_N the bullets. rc 1 with LINE_RV_SAID when the render cannot run. <name> is the commit's word.
 LINE_RV_STATE=""; LINE_RV_VER=""; LINE_RV_N=0; LINE_RV_SAID=""
 line_reviews_state() {
-  local plan="$1" root="$2" c="$3" nm="$4" out="$5" tmp
+  local plan="$1" root="$2" c="$3" nm="$4" out="${5:-}" tmp
   LINE_RV_STATE=none; LINE_RV_VER=""; LINE_RV_N=0; LINE_RV_SAID=""
   bionic_need run.sh plan_working_branch || { LINE_RV_SAID="$(bionic_unloaded lib/run.sh)"; return 1; }
   LINE_RV_VER="$(plan_frontmatter_get "$plan" release)"
@@ -892,7 +892,7 @@ line_reviews_state() {
   esac
   LINE_RV_N="$(/usr/bin/grep -c '^- ' "$tmp/part" | tr -d ' ')"
   [ "${LINE_RV_N:-0}" -gt 0 ] || { rm -rf "$tmp"; LINE_RV_N=0; LINE_RV_SAID="the plan registers no review and no waiver"; return 0; }
-  line_entry_part "$tmp/old" "$LINE_RV_VER" "$tmp/part" 'The reviews' 'Known limits' 'The landing numbers' > "$out"
+  line_entry_part "$tmp/old" "$LINE_RV_VER" "$tmp/part" 'The reviews' 'Known limits' 'The landing numbers' > "${out:=$tmp/new}"
   if cmp -s "$tmp/old" "$out"; then LINE_RV_STATE=listed; else LINE_RV_STATE=renders; fi
   rm -rf "$tmp"
 }

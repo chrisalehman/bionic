@@ -413,9 +413,10 @@ section "TAG-YES — the close pushes the release's tag only on the person's yes
 # another commit pushes it (TY-2); the screen off passes as a yes (TY-5); the yes for the merge the host took does not (TY-3); or the close still waits once
 # the printed command put the tag there (TY-4).
 # The host is a stand-in: gh answers the request as merged, its head from a file.
-ty_world() {  # <name> -> TY, its remote TY.git, the release approved, its request merged by the fixture's merge
-  TY="$(co_fixture "$1")"; advance_to "$TY" 8; TY_H="$(git -C "$TY" rev-parse wave/01-fixture)"; TY_M="$(git -C "$TY" rev-parse main)"
+ty_world() {  # <name> [<step>] -> TY, its remote TY.git, the release approved, its request merged by the fixture's merge, or by <step>'s
+  TY="$(co_fixture "$1")"; advance_to "$TY" 8
   sed 's/^archive-root: /release: 1.2.3\n&/' "$TY/$PLAN_REL" > "$TY.p" && cat "$TY.p" > "$TY/$PLAN_REL"; seal_fixture "$TY/$PLAN_REL" "$TY/$LOG_REL"
+  ${2:-:}; TY_H="$(git -C "$TY" rev-parse wave/01-fixture)"; TY_M="$(git -C "$TY" rev-parse main)"
   git init -q --bare "$TY.git" && git -C "$TY.git" fetch -q "$TY" main:main wave/01-fixture:wave/01-fixture && git -C "$TY" remote add origin "$TY.git"
   mkdir "$TY.bin"; echo "$TY_H" > "$TY.bin/head"
   printf '#!/bin/sh\ncase "$*" in *headRefOid*) cat "%s/head" ;; "pr view "*) echo "MERGED %s ready" ;; *) exit 1 ;; esac\n' "$TY.bin" "$TY_M" > "$TY.bin/gh"; chmod +x "$TY.bin/gh"
@@ -438,6 +439,41 @@ expect_eq "TY-2: a yes whose merge failed inside a longer command, and the host 
 echo "$TY_H" > "$TY.bin/head"; ty_close; expect_eq "TY-3: the yes for the merge the host made: the close pushes the tag and delivers" "0|n=9|$TY_M" "$(ty_read)"
 ty_world ty-hand; (cd "$TY" && git push -q origin "$TY_M:refs/tags/v1.2.3"); ty_close
 expect_eq "TY-4: merged on the host, the printed push run by hand: the close finds the tag and delivers" "0|n=9|$TY_M" "$(ty_read)"
+
+section "LATE-REVIEW — a review registered after the merge is counted and kept in the continuation, and the close moves no branch"
+# fails-when: the close commits the entry's reviews and holds itself on that commit, or moves the working branch parked or
+# merged (LR-2, LR-6); it counts a line the merged entry lists, or none (LR-1, LR-3); or the continuation lacks the line (LR-4, LR-5).
+# The host is TAG-YES's stand-in. The entry is the release's: its reviews rendered on the working branch, then merged.
+lr_lib() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/line.sh" && "${@:2}"' _ "$REPO_ROOT/payload/scripts/lib" "$@"; }
+lr_commit() { cat > "$TY-wave/CHANGELOG.md" && git -C "$TY-wave" add CHANGELOG.md && git -C "$TY-wave" commit -qm "$1"; }
+lr_entry() {  # -> the 1.2.3 entry on the working branch, the run's facts at it, then its reviews rendered
+  printf '# Changelog\n\n## 1.2.3 — 2026-10-04\n\nThe work.\n' | lr_commit entry && plant_facts "$TY" && seal_fixture "$TY/$PLAN_REL" "$TY/$LOG_REL" \
+    && lr_lib line_reviews_state "$TY/$PLAN_REL" "$TY" "$(git -C "$TY-wave" rev-parse HEAD)" wave "$TY.cl" && lr_commit part < "$TY.cl"
+}
+lr_merged() { lr_entry && git -C "$TY" merge -q --no-ff -m "merge the release" wave/01-fixture; }
+lr_late() { lr_lib proof_event "$TY/$PLAN_REL" kind=review "head=$TY_H" evidence=record/wave-01-fixture/late.md question=evidence reader=w-late result=pass scope=piece; seal_fixture "$TY/$PLAN_REL" "$TY/$LOG_REL"; }
+lr_said() { printf '%s\n' "$CO_OUT" | sed -n 's/^reviews: //p'; }
+lr_refs() { git -C "$TY" for-each-ref --format='%(refname) %(objectname)' refs/heads/main refs/heads/wave; }
+lr_kept() { awk '/^## / { s = ($0 == "## Reviews the release entry does not list"); next } s && NF' "$TY/$CONT_REL" | sed 's/, 20[0-9TZ:-]* / /'; }
+lr_line() { printf -- '- evidence review, piece: pass at %s by w-late (`late.md`)' "${TY_H:0:8}"; }
+require_helpers lr_lib lr_commit lr_entry lr_merged lr_late lr_said lr_refs lr_kept lr_line
+ty_world lr-late lr_merged; ty_yes "$TY_H"; LR_REFS="$(lr_refs)"; LR_N="$(git -C "$TY" show "main:CHANGELOG.md" | /usr/bin/grep -c '^- .* review')"
+expect_eq "LR-0 precondition: the merged entry lists the run's reviews, and main holds the working head" "yes|yes" \
+  "$([ "$LR_N" -gt 0 ] && echo yes)|$(git -C "$TY" merge-base --is-ancestor "$TY_H" main && echo yes)"
+ty_close check; LR_SAID="$(lr_said)"; lr_late; ty_close check
+expect_eq "LR-1 check counts none while the entry lists every line, and one once a review is registered after the merge" \
+  "none — the merged 1.2.3 entry lists the run's $LR_N review and waiver lines|not in the merged 1.2.3 entry, so for the continuation: 1 of the run's $((LR_N + 1)) review and waiver lines" "$LR_SAID|$(lr_said)"
+ty_close; expect_eq "LR-2 the close delivers, and every branch is where the merge left it" "0|n=9|$LR_REFS" "$CO_RC|$(co_step_answer "$TY" | sed -n 1p)|$(lr_refs)"
+[ "$CO_RC" = 0 ] || printf '%s\n' "$CO_OUT" | tail -4 | sed 's/^/    | /'
+expect_eq "LR-3 …saying the same count" "not in the merged 1.2.3 entry, so for the continuation: 1 of the run's $((LR_N + 1)) review and waiver lines" "$(lr_said)"
+expect_eq "LR-4 …and the continuation holds that review's line and no other" "$(lr_line)" "$(lr_kept)"
+ty_world lr-kept lr_merged; ty_yes "$TY_H"; lr_late; printf '# mine\n\n## Deferrals\n\nnone\n' > "$TY/$CONT_REL"; ty_close
+expect_eq "LR-5 a continuation already written gains the line, its own words kept" "0|$(lr_line)|# mine" "$CO_RC|$(lr_kept)|$(sed -n 1p "$TY/$CONT_REL")"
+ty_world lr-parked lr_entry; lr_late; printf '\n## Wake Note\n\nParked: the person waits on a vendor.\n' >> "$TY/$PLAN_REL"; seal_fixture "$TY/$PLAN_REL" "$TY/$LOG_REL"
+LR_REFS="$(lr_refs)"; ty_close
+expect_eq "LR-6 a parked run closes with a review its entry lacks, and its branch does not move" "0|yes|$LR_REFS" \
+  "$CO_RC|$(contains "$CO_OUT" "step9: delivered: parked on wave/01-fixture")|$(lr_refs)"
+[ "$CO_RC" = 0 ] || printf '%s\n' "$CO_OUT" | tail -4 | sed 's/^/    | /'
 
 section "E2E — wave-27 T4 (AC-7.1 close-out half, D14, B1): from Step 7 with no Step 9 line, the tools close the run"
 PE="$(co_fixture e2e)"

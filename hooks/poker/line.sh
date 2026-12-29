@@ -161,10 +161,8 @@ DELIVER_FILES
   # after it. Nothing to render holds nothing back.
   if [ "$kind" = integrate ]; then
     poker_need line.sh line_reviews_state tick
-    e="$(mktemp "${TMPDIR:-/tmp}/deliver-reviews.XXXXXX")" || poker_unwritten "a temporary file in ${TMPDIR:-/tmp}" tick
-    line_reviews_state "$PV_PLAN" "$PV_REPO" "$head" "$wb" "$e" \
-      || { rm -f "$e"; poker_unread "the reviews the release entry lists for $PV_ID, the integrate row ($LINE_RV_SAID)" tick; }
-    rm -f "$e"
+    line_reviews_state "$PV_PLAN" "$PV_REPO" "$head" "$wb" \
+      || poker_unread "the reviews the release entry lists for $PV_ID, the integrate row ($LINE_RV_SAID)" tick
     if [ "$LINE_RV_STATE" = renders ]; then
       die "REFUSED — $PV_ID is the integrate row, and the $LINE_RV_VER entry's ### The reviews on $wb does not list the plan's $LINE_RV_N review and waiver lines, so its pull request would carry the entry without them; render them before the pull request: $call reviews-part $PV_ID; the next tick lands it."
       exit 2
@@ -459,7 +457,7 @@ record_row_land() {
   exit 0
 }
 
-# reviews-part <row> renders the release entry's `### The reviews` (`line_reviews_state`, close-out's renderer too)
+# reviews-part <row> renders the release entry's `### The reviews` (`line_reviews_state`)
 # and commits it where `part_target` says, so the branch the pull request is opened from carries it. In the release
 # order it refuses until `approved: release` is written, since its last lines are the release reply's waivers. The
 # judge holds the commit covered by its parent's check and approval while it is the fresh render (`proof_part_base`).
@@ -484,7 +482,7 @@ part_target_row() {
   PT_TREE="$co"; PT_BRANCH="$br"
 }
 part_target() {
-  local plan="$1" root="$2" rec="${3:-}" top br wb co
+  local plan="$1" root="$2" rec="${3:-}" top br wb
   PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; PT_SAID=""
   if [ -n "$rec" ]; then part_target_row "$rec" "$root" && return 0; PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; fi
   wb="$(plan_working_branch "$plan")"
@@ -496,7 +494,11 @@ part_target() {
     [ -n "$PT_HEAD" ] || PT_SAID="$br in $top names no commit"
     return 0
   fi
-  PT_BRANCH="$wb"
+  part_target_working "$plan" "$root"
+}
+part_target_working() {
+  local plan="$1" root="$2" wb co
+  wb="$(plan_working_branch "$plan")"; PT_BRANCH="$wb"
   PT_HEAD="$(proof_branch_head "$plan" "$root")" || PT_HEAD=""
   [ -n "$PT_HEAD" ] || PT_SAID="the plan's working-branch ${wb:-(none named)} names no commit in $root"
   co="$(worktree_checkout_of "$root" "$wb")" && PT_TREE="$co" || PT_TREE="$root"
@@ -521,8 +523,19 @@ part_land() {
   line_published_event "$PV_PLAN" "part=$2" "commit=$LINE_RV_COMMIT" "branch=$PT_BRANCH" "tree=$PT_TREE" "by=$PV_ID" \
     || poker_unwritten "the run's log ($PT_BRANCH moved to ${LINE_RV_COMMIT:0:12}; append ev=published|part=$2|commit=$LINE_RV_COMMIT|branch=$PT_BRANCH|tree=$PT_TREE|by=$PV_ID to $(line_log "$PV_PLAN" 2>/dev/null || printf 'the log') by hand)" "" 1
 }
+# reviews_part_land <command to run again> -> LINE_RV_STATE at PT_HEAD; at `renders` the part is committed (`part_land`)
+reviews_part_land() {
+  local tmp
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/reviews-part.XXXXXX")" || poker_unwritten "a temporary directory in ${TMPDIR:-/tmp}" "$1"
+  if ! line_reviews_state "$PV_PLAN" "$PT_TREE" "$PT_HEAD" "$PT_BRANCH" "$tmp/new"; then
+    rm -rf "$tmp"; die "REFUSED — the part cannot be rendered: $LINE_RV_SAID. Nothing was rendered."; exit 2
+  fi
+  [ "$LINE_RV_STATE" = renders ] || { rm -rf "$tmp"; return 0; }
+  part_land integrate reviews "line: the $LINE_RV_VER entry's reviews, rendered from the plan before the pull request" \
+    "reviews-part: $PV_ID" "$tmp"
+}
 poker_verb_reviews_part() {
-  local row kind status head ah tmp call="bash $HOOK_DIR/session-poker.sh"
+  local row kind status ah call="bash $HOOK_DIR/session-poker.sh"
   if ! plan_verb_id_ok "$PV_ID"; then
     die "REFUSED — '$(clean "$PV_ID")' is not one row id; nothing was rendered."
     exit 1
@@ -550,23 +563,18 @@ poker_verb_reviews_part() {
       exit 2
     fi
   fi
-  part_target "$PV_PLAN" "$PV_REPO"; head="$PT_HEAD"
-  if [ -z "$head" ]; then
+  part_target "$PV_PLAN" "$PV_REPO"
+  if [ -z "$PT_HEAD" ]; then
     die "REFUSED — $PT_SAID; nothing was rendered."
     exit 2
   fi
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/reviews-part.XXXXXX")" || poker_unwritten "a temporary directory in ${TMPDIR:-/tmp}" "reviews-part $PV_ID"
-  if ! line_reviews_state "$PV_PLAN" "$PT_TREE" "$head" "$PT_BRANCH" "$tmp/new"; then
-    rm -rf "$tmp"; die "REFUSED — the part cannot be rendered: $LINE_RV_SAID. Nothing was rendered."; exit 2
-  fi
+  reviews_part_land "reviews-part $PV_ID"
   case "$LINE_RV_STATE" in
-    none) rm -rf "$tmp"; say "reviews-part — nothing to render: $LINE_RV_SAID."; exit 0 ;;
-    listed) rm -rf "$tmp"
+    none) say "reviews-part — nothing to render: $LINE_RV_SAID."; exit 0 ;;
+    listed)
       say "reviews-part — the $LINE_RV_VER entry's ### The reviews on $PT_BRANCH already lists the plan's $LINE_RV_N review and waiver lines; nothing was made."
       exit 0 ;;
   esac
-  part_land integrate reviews "line: the $LINE_RV_VER entry's reviews, rendered from the plan before the pull request" \
-    "reviews-part: $PV_ID" "$tmp"
   say "reviews-part — $LINE_RV_N review and waiver lines rendered under ### The reviews of the $LINE_RV_VER entry, committed ${LINE_RV_COMMIT:0:12} on $PT_BRANCH in $PT_TREE; open the pull request from the working branch once it carries it."
   exit 0
 }
@@ -696,6 +704,14 @@ poker_verb_release() {
     out=""; [ -n "$ah" ] || { release_approve "$head" "$ver"; out=", and ${ver:-the release} is approved at ${head:0:12}"; }
     [ "${RL_URL:-$pr_url} $head" = "$pr_url $pr_commit" ] || { pr_url="$RL_URL"; release_record "$pr_url" "$wb" "$head" "$base" hand; }
     say "release — the pull request $pr_url is recorded as carrying $wb at ${head:0:12} against $base; nothing was pushed or opened$out."
+    # What the host holds is not known here, so a commit could land past a merge: the command that writes the part is said.
+    if [ -n "$RL_URL" ]; then
+      if ! line_reviews_state "$PV_PLAN" "$PV_REPO" "$head" "$wb"; then say "release — $(bionic_unread "the reviews the $ver entry lists"): $LINE_RV_SAID"
+      elif [ "$LINE_RV_STATE" = renders ]; then
+        out=""; ! bionic_need fill.sh fill_integrate_ids || out="$(fill_integrate_ids "$PV_PLAN")"
+        say "release — the $ver entry does not list the run's $LINE_RV_N review and waiver lines. If the request is not merged, write them first: bash $HOOK_DIR/session-poker.sh reviews-part ${out:-<the integrate row>}, push $wb, then say this release again."
+      fi
+    fi
     release_merge_say "$pr_url" "$head"
     exit 0
   fi
@@ -713,6 +729,9 @@ poker_verb_release() {
       exit 2
     }
   fi
+  # After the last refusal and before the approval, so no request opens on an entry without its reviews.
+  PV_ID=release; part_target_working "$PV_PLAN" "$PV_REPO"; reviews_part_land "release $RL_SAID"
+  if [ "$LINE_RV_STATE" = renders ]; then head="$LINE_RV_COMMIT"; ah=""; fi
   [ -n "$ah" ] || release_approve "$head" "$ver"
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
