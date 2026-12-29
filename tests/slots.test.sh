@@ -630,7 +630,8 @@ newrow n3
 N3_OUT="$(bk -- "bash $BOOKED -- 'echo inner'" 2>&1)"; N3_RC=$?
 expect_status "N3.1 a booked command nested in one completes" 0 "$N3_RC"
 expect_eq "N3.2 …at once, without waiting" "inner" "$N3_OUT"
-expect_eq "N3.3 …and took no number of its own" "1" "$(nreq)"
+expect_eq "N3.3 …and its own request is under the outer one's, which it never waits on (requests|under)" \
+  "2|1" "$(nreq)|$(sed -n 's/^under=//p' "$ST/requests/2")"
 
 section "SHELL — --shell runs the command the way the harness does; cmd= stays the original"
 # The Bash wall wraps a suite in this shim and the harness runs a call as `<its shell> -c '… eval <command>'`; a plain `bash -c`

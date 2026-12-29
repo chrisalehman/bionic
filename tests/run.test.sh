@@ -143,9 +143,9 @@ expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run bar
   "$(BIONIC_HELD="$RT_HELD" bash -c '. "$1" && _proof_held_dir && printf %s "$_PROOF_HELD_DIR"' _ "$REPO/payload/scripts/lib/proof.sh")|$(: > "$W/held.log"; cd "$W" && env BIONIC_HELD="$RT_HELD" "${RT_WATCH[@]}" bash tests/h.test.sh >/dev/null 2>&1; cat "$W/held.log")"
 expect_eq "H1 the door: started held under the watch, the runner runs h green, and h sees no BIONIC_HELD and no BIONIC_WATCH_ name" "0|held=unset watch=" "$(rt_held)"
 expect_eq "H2 --serial: the same" "0|held=unset watch=" "$(rt_held --serial)"
-section "§FOLLOW: under the follower's one admission the runner's files ask for nothing; started otherwise each asks as work"
-# The follower (lib/follow.sh) asks once as kind whole and starts the runner under that admission. fails-when: the runner
-# or a file of it files a request of its own beside the run's, so it waits on its own run (FW1).
+section "§FOLLOW: under the follower's one admission each of the runner's files asks under it; started otherwise each asks on its own"
+# The follower (lib/follow.sh) asks once as kind whole and starts the runner under that admission. fails-when: a file of
+# the run asks beside the admission, so it waits on its own run, or is believed on it and asks nothing (FW1).
 rt_top() { ls "$TMPROOT/gate/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }
 rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sorted
   local f
@@ -155,12 +155,26 @@ rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sort
   done | LC_ALL=C sort | paste -sd',' -
 }
 rt_each() { (cd "$W/tests" && ls ./*.test.sh) | sed "s#^\./#$1 #" | LC_ALL=C sort | paste -sd',' -; }
+rt_under() {  # <above id> -> the `under=` of each request filed past it, `-` for none, each value once
+  local f
+  for f in "$TMPROOT"/gate/requests/[0-9]*; do
+    [ "${f##*/}" -gt "$1" ] 2>/dev/null || continue
+    [ "$(sed -n 's/^kind=//p' "$f")" = whole ] || printf '%s\n' "$(sed -n 's/^under=//p;' "$f" | tail -n 1 | grep . || echo -)"
+  done | LC_ALL=C sort -u | paste -sd',' -
+}
 rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
 RT_TOP="$(rt_top)"; RT_N="$(rt_runs)"
 OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a whole follow 2>/dev/null
-  BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh 2>&1; gate_end "$GATE_ASK_ID" 0')"
-expect_eq "FW1 AC-33.5 a whole run under one whole admission runs its files and the store holds that one request (gating line|x's runs|asks)" \
-  "1|$((RT_N + 1))|whole follow" "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_runs)|$(rt_asks "$RT_TOP")"
+  echo "admitted as $GATE_ASK_ID"; BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh 2>&1; gate_end "$GATE_ASK_ID" 0')"
+FW_RUN="$(printf '%s\n' "$OUT" | sed -n 's/^admitted as //p')"
+expect_eq "FW1 AC-33.5 a whole run under one whole admission runs its files, each asking under that admission (gating line|x's runs|asks|under)" \
+  "1|$((RT_N + 1))|$( (rt_each work; echo ",whole follow") | tr ',' '\n' | grep . | LC_ALL=C sort | paste -sd',' -)|$FW_RUN" \
+  "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_runs)|$(rt_asks "$RT_TOP")|$(rt_under "$RT_TOP")"
+FW_GATE="$(printf '%s\n' "$OUT" | grep '^Gating: ')"; RT_N="$(rt_runs)"
+OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a whole follow 2>/dev/null
+  BIONIC_PROBE_USED_PCT=99 BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh 2>&1; gate_end "$GATE_ASK_ID" 0')"
+expect_eq "FW1b …and with memory at 99% used once it is admitted, the same run finishes: its files waited, and ended as they did with room (gating line|x's runs|a file waited)" \
+  "$FW_GATE|$((RT_N + 1))|yes" "$(printf '%s\n' "$OUT" | grep '^Gating: ')|$(rt_runs)|$(printf '%s\n' "$OUT" | grep -q '(work .*) waits for its turn and room' && echo yes || echo no)"
 RT_TOP="$(rt_top)"; rt_whole
 expect_eq "FW2 …started otherwise, each file asks as work (asks)" "$(rt_each work)" "$(rt_asks "$RT_TOP")"
 
@@ -229,6 +243,7 @@ rt_width() { (cd "$W" && rt_mem "$@" bash tests/run.sh 2>&1) | sed -n 's/^Wall: 
 expect_eq "AM1 AC-28.6 a whole run on 8 cores asks for the same count at load 3 and at load 40 (width at 3|at 40)" \
   "5|5" "$(rt_width BIONIC_PROBE_LOAD_1M=3)|$(rt_width BIONIC_PROBE_LOAD_1M=40)"
 expect_eq "AM2 …and with a fifth of memory free it asks for half (width)" "3" "$(rt_width BIONIC_PROBE_LOAD_1M=3 BIONIC_PROBE_FREE_PCT=20)"
+expect_eq "AM4 with swap at 95% and memory free, a whole run asks for the share's whole room (width)" "5" "$(rt_width BIONIC_PROBE_SWAP_PCT=95)"
 rt_ringed() {  # <swap %> -> the count a dry run reads off a line another session wrote: a load of 400 and a sixth field
   local r="$TMPROOT/am-$1.ring"
   printf '%s|44|%s|400.0|8|x\n' "$(date +%s)" "$1" > "$r"
@@ -240,8 +255,10 @@ expect_eq "AM3b …and the same line with its swap in the warning band is read a
 section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"
 rt_log() { printf 'run/v1|ev=%s|head=%s|at=2026-10-04T12:30:0%s\n' "$1" "$(git -C "$W" rev-parse HEAD)" "$2" >> "$RT_L"; seal_fixture "$P" "$RT_L"; }
-rt_adm() { (cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a "$1" k >/dev/null 2>&1
-  BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; r=$?; gate_end "$GATE_ASK_ID" "$r" >/dev/null 2>&1; exit $r' _ "$1"); printf '%s ' "$?"; }
+rt_adm() { (cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a "$1" k >/dev/null 2>&1; o="$GATE_ASK_ID"; export BIONIC_GATE_ADMIT="$o"
+  if [ -n "${2:-}" ]; then gate_ask_here a work f >/dev/null 2>&1; export BIONIC_GATE_ADMIT="$GATE_ASK_ID"; fi
+  bash tests/run.sh --only x.test.sh >/dev/null 2>&1; r=$?; [ "$BIONIC_GATE_ADMIT" = "$o" ] || gate_end "$BIONIC_GATE_ADMIT" "$r" >/dev/null 2>&1
+  gate_end "$o" "$r" >/dev/null 2>&1; exit $r' _ "$1" "${2:-}"); printf '%s ' "$?"; }
 git -C "$W" worktree add -q -b wt/01-T1 "$TMPROOT/wt" >/dev/null 2>&1
 RT_N="$(rt_runs)"
 rt_log 'proof|kind=regression|evidence=record/wave-01-fixture/r.log|rc=0' 2; rt_run
@@ -251,6 +268,8 @@ expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how
 expect_contains "S7 AC-17.1 …and the refusal names the follower's whole run as owed, with when the plan's setting has it run" \
   "the follower's whole run (session-poker.sh regression-run prints its state; the whole suite runs alone on a quiet machine:" "$OUT"
 expect_eq "S2 …a run under a landing's or a whole run's admission is owed and runs (exit 0); one under a suite's own admission is refused" "0 0 1 " "$(rt_adm landing; rt_adm whole; rt_adm work)"
+expect_eq "S2b …and so is a run started by a file of one of those, which carries a request of its own (landing, whole, work)" "0 0 1 " \
+  "$(for k in landing whole work; do rt_adm "$k" file; done)"
 expect_eq "S3 …a run in a row's own tree runs (exit 0)" "0|ran" "$(cd "$TMPROOT/wt" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; printf '%s|%s' "$?" "$(cat ran.log)")"
 
 section "§MARK: a command the suite wall marked as a reviewer's declared run passes the settled head; the word alone does not"
