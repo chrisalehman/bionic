@@ -10,8 +10,8 @@ declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${
 case "${BASH_SOURCE[0]}" in */*) _READER_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P)" ;; *) _READER_LIB_DIR="$(pwd -P)" ;; esac
 # shellcheck source=/dev/null
 . "$_READER_LIB_DIR/fields.sh"
-# The checks that ran late, which are no act by hand.
-READER_LATE='/^(turn-end|command|dispatch)-unjudged$/'
+# The checks that ran late, which are no act by hand; `turn-end` is a log's from before a late end was its stop event.
+READER_LATE='/^(turn-end|agent-stop|command|dispatch)-unjudged$/'
 # The record's field reader; `ev()` is a line's event.
 _READER_AWK="${_LINE_FIELDS_AWK}"'
 function ev() { return line_kv("ev") }
@@ -210,9 +210,9 @@ reader_overlay() {
       printf "%s\n%s\n%s\n|%s\nhot/v1\n", ENVIRON["READER_HOT_KEY"], RF_HS, RF_HG, RF_HK > hot; close(hot) }'
 }
 
-# A command holds only the facts its readers ask for: one stop, room and late-turn count, a run by its log and head, a
+# A command holds only the facts its readers ask for: one begin, stop, room and late-turn count, a run by its log and head, a
 # ruling, born or answer line that first sets a field; the kept folds read every line.
-READER_HOLD_IDS="run=log,head,key,tree,landing,request, stop= room="
+READER_HOLD_IDS="run=log,head,key,tree,landing,request, begin= stop= room="
 _READER_FILL_AWK='
   { RB += length($0) + 1; if (cp != "") print > cp; E = line_kv("ev"); T = line_kv("at"); J = 0 }
   E == "run" { RN++ }
@@ -442,7 +442,9 @@ _READER_STATE_AWK='
     if (sE == "admitted") { sn(X = "debt|id=" vf("id")); sc(X, "at token suite head branch row") }
     if (sE == "void") delete SA["debt|id=" vf("id")]
     if (sE == "run") { st("run"); if (vf("card") != "") sn("\001whole|n=" SLN "|" sh) }
-    if (sE == "hand" && (W = vf("what")) ~ '"$READER_LATE"') { st("late"); if (W == "turn-end-unjudged") st("late.turn-end") }
+    if (sE == "hand" && (W = vf("what")) ~ '"$READER_LATE"') { st("late")
+      # An older log wrote the stop event in the first check, so a turn end late in or before it has this line alone.
+      if (W == "turn-end-unjudged" && vf("event") != "SubagentStop") { st("late.turn-end"); if (vf("duty") ~ /^(stop_fill_ledger|start)?$/) st("turn-end") } }
     else if (sE == "hand") { st("hand." W); sn("\001hand|n=" SLN "|" $2 "|" sh); if (vf("needs") == "person") st("needs")
       if (W == "commit-unjudged" && sC != "") { sn(X = "unjudged|commit=" sC); ss(X, "at", sT) }
       if (W == "bypass") for (X in SA) if (index(X, "unjudged|") == 1 && index(vf("act"), sg(X, "commit"))) delete SA[X] }
@@ -459,6 +461,10 @@ _READER_STATE_AWK='
       if (W == "fixed" && vf("by") != "landing") { if (!(("pub|row=" sR) in SA)) st("fixed.unplaced"); else if ((o = sg("pub|row=" sR, "first")) != "" && sT > o) st("fixed") } }
     if (sE == "instruct") { X = "instruct|id=" vf("id"); V = vf("act"); if (V == "given") { sn(X); srw(X, "^id=", "disposed dto dref") } else if (V == "lifted") delete SA[X]
       else if (V == "disposed" && X in SA) { ss(X, "disposed", 1); ss(X, "dto", vf("to")); ss(X, "dref", vf("ref")) } }
+    # An end of a turn is counted once, when it is over: at its stop, or at the next begin of a session where it had none.
+    if (sE == "begin" && vf("what") == "stop") { X = "begun|session=" vf("session"); if (X in SA) { st("turn-end"); st("late"); st("late.turn-end") }
+      sn(X); ss(X, "at", sT) }
+    if (sE == "stop") { delete SA["begun|session=" vf("session")]; st("turn-end"); if (vf("late") != "") { st("late"); st("late.turn-end") } }
     if (sE ~ /^(stop|room|order|handoff|step)$/) { sn(X = "last|of=" sE); SA[X] = X "|" sh; if (sE ~ /^(stop|room)$/ && sU >= 0) ssm(sE == "stop" ? vf("idle") != "" : vf("free") + 0 > 0 && vf("waiting") + 0 > 0) }
     if ((V = vf("by")) ~ /^standing[.]/ && (X = "rule|key=" V) in SA) { ss(X, "uses", sg(X, "uses") + 1); ss(X, "last", sT); if (!index("," sg(X, "used"), "," (W = vf("key")) "@")) sx(X, "used", W "@" substr(sT, 1, 10)) }
     if (sE == "decision") { sn(X = "\001decision|entry=" vf("entry")); sw(X, "^entry=")
@@ -479,7 +485,7 @@ _READER_STATE_AWK='
         if (o >= 0 && sU >= 0) { W = sg(H, "wend") + 0; if (o < W) o = W; if (sU > o) ss(H, "secs", sg(H, "secs") + sU - o); if (sU > W) ss(H, "wend", sU); ss(H, "wait", int(sg(H, "secs") / 60)) }
         delete SA[X] } } }
   BEGIN { RZ["g"] = "green"; RZ["r"] = "red"; RZ["n"] = "none"; RZ["d"] = "discarded"; RZ["a"] = "absent"
-    SKINDS = "run count asked sum last row task pub seen ret wait batch verdict gr standing told proof inherited ask rule approval instruct debt one unjudged"
+    SKINDS = "run count asked sum last begun row task pub seen ret wait batch verdict gr standing told proof inherited ask rule approval instruct debt one unjudged"
     LKINDS = "finding hand landing waiver ruling decision round whole"
     sn("run"); ss("run", "step", ""); ss("run", "gone", 0); ss("run", "approved", ""); ss("run", "told", 0) }
   { SLN++; sf() }
@@ -889,6 +895,18 @@ reader_q_stop() {  # <plan> -> the last stop's fields, then order=, asks=<open c
   reader_q_order "$1" | grep '^order='
   printf 'asks=%s\n' "$(reader_q_asks "$1" | grep -c .)"
   printf 'ready=%s\n' "$(_reader_ready_rows "$1" | tr '\n' ' ' | sed 's/ $//')"
+}
+
+# reader_turn_ends <plan> <now, epoch> -> `<out of time> <all>`, the ends of the run's own turns; 2 unread. One begun over 10
+# seconds ago with no stop was killed, as the platform allows an end no longer; a younger one still runs, in neither figure.
+reader_turn_ends() {
+  bionic_need time.sh iso_epoch || return 2
+  reader_filter "$1" begin,stop,hand state -v now="$2" "
+$_TIME_ISO_AWK"'
+    $1 == "count" && $2 == "of=turn-end" { all += line_kv("n") }
+    $1 == "count" && $2 == "of=late.turn-end" { late += line_kv("n") }
+    $1 == "begun" && now - iso2epoch(line_kv("at")) > 10 { all++; late++ }
+    END { print late + 0, all + 0 }'
 }
 
 reader_question order value reader_q_order

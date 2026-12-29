@@ -910,6 +910,7 @@ ONE_SEAM="$(cd "$(mktemp -d)" && pwd -P)"; export ONE_SEEN="$ONE_SEAM/seen" ONE_
 printf '#!/bin/bash\ncase "$*" in *"rf_ids(ids)"*) [ -e "$ONE_SEEN" ] || /usr/bin/grep -c "|ev=begin|" "$ONE_LOG" > "$ONE_SEEN" ;; esac\nexec /usr/bin/awk "$@"\n' \
   > "$ONE_SEAM/awk"; chmod +x "$ONE_SEAM/awk"
 ONE_F="$(one_fixture)"; ONE_LOG="$(run_log "$ONE_F/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md")"
+one_stop "$ONE_F" u-one-before   # the first append takes the log into the tool's home, a read of its own
 PATH="$ONE_SEAM:$PATH" one_stop "$ONE_F" u-one-after
 expect_eq "ONE4 at 15 the turn just ended is the reader's stop" "turn=u-one-after" "$(one_turn "$ONE_F")"
 expect_contains "ONE5 …written to the run's log as its stop event" "|turn=u-one-after|" "$(one_ev "$ONE_F")"
@@ -917,8 +918,8 @@ expect_regex "ONE5a …the recorder's fields in their order and the appender's i
   "^run/v1\|ev=stop\|session=$SID\|turn=u-one-after\|current=4\|launched=\|idle=[^|]*\|secs=$ONE_SECS\|at=[0-9-]+T[0-9:]+Z$" \
   "$(one_ev "$ONE_F")"
 expect_regex "ONE5c …and one begin line, naming the same turn" "^run/v1\|ev=begin\|what=stop\|session=$SID\|turn=u-one-after\|at=[0-9-]+T[0-9:]+Z$" \
-  "$(one_begun "$ONE_LOG")"
-expect_eq "ONE5d …which stood before the first check read the run's log" 1 "$(cat "$ONE_SEEN" 2>/dev/null)"
+  "$(one_begun "$ONE_LOG" | /usr/bin/grep -v '|turn=u-one-before|')"
+expect_eq "ONE5d …which stood, with the turn before's, when the first check read the run's log" 2 "$(cat "$ONE_SEEN" 2>/dev/null)"
 expect_false "ONE5b …and to no fill ledger" test -e "$ONE_F/.bionic/docs/record/wave-09-wait/fill-ledger.log"
 
 ONE_W="$(wait15 "" "$WT_D3")"
@@ -1252,14 +1253,15 @@ expect_eq "LA-2 the turn ends, exit 0, nothing for the person on either stream" 
 D=$(mkfix); git -C "$D" init -q
 fire "$D"
 expect_eq "LA-3 the same turn end in time writes the two lines, and neither is late" "0|begin stop|" "$STOP_RC|$(la_ends "$D")|$(la_log "$D" '[|]late=')"
-printf '#!/bin/bash\ncase "$*" in *"rf_ids(ids)"*) /bin/sleep 5 ;; esac\nexec /usr/bin/awk "$@"\n' > "$LA_SEAM/awk"; chmod +x "$LA_SEAM/awk"
-D=$(mkfix); git -C "$D" init -q
+printf '#!/bin/bash\ncase "$*" in *"rf_ids(ids)"*|*mode=landing*) /bin/sleep 5 ;; esac\nexec /usr/bin/awk "$@"\n' > "$LA_SEAM/awk"; chmod +x "$LA_SEAM/awk"
+# The seam holds the first check's fold of the log, and the agent's sweep; the turn before took the log into the tool's home.
+D=$(mkfix); git -C "$D" init -q; fire "$D"
 PATH="$LA_SEAM:$PATH" BIONIC_DEADLINE_S=3 fire "$D"
 expect_regex "LA-4 a turn end that never leaves its first check has its begin line, and its stop event names that check" \
-  '^begin stop [^ ]*\|secs=stop_fill_ledger:[1-9][0-9]*\|late=stop_fill_ledger\|at=' "$(la_ends "$D") $(la_log "$D" '[|]ev=stop[|]')"
-D=$(mkfix); git -C "$D" init -q; unmet_row "$D"
+  '^begin stop begin stop run.*\|secs=stop_fill_ledger:[1-9][0-9]*\|late=stop_fill_ledger\|at=' "$(la_ends "$D") $(la_log "$D" '[|]ev=stop[|]' | tail -1)"
+D=$(mkfix); git -C "$D" init -q; fire "$D"; unmet_row "$D"
 PATH="$LA_SEAM:$PATH" BIONIC_DEADLINE_S=3 fire "$D" SubagentStop false "{\"agent_id\":\"$AID\"}"
-expect_eq "LA-5 an agent's stop out of time is one line of its own, silent, and no end of a turn" "0|||1|" \
+expect_eq "LA-5 an agent's stop out of time is one line of its own, silent, and no end of a turn" "0|||1|begin stop" \
   "$STOP_RC|$STOP_OUT|$STOP_ERR|$(la_log "$D" '[|]ev=hand[|]what=agent-stop-unjudged[|]' | /usr/bin/grep -c .)|$(la_ends "$D")"
 D=$(mkfix); git -C "$D" init -q; unmet_row "$D"
 fire "$D" SubagentStop false "{\"agent_id\":\"$AID\"}"
