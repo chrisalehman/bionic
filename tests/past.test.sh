@@ -45,7 +45,8 @@ expect_eq "NR.3 …and the first closed run takes its place" "wave-done.plan.md	
 
 section "§RUNS: a delivered run and one ended by hand both have an end, and each closed run is listed by it"
 # fails-when: the end is read from the delivery alone, so a run ended by hand has none (RN.1); a reopened run or one
-# still at its last step reads closed (RN.2); a run ended by hand is told as delivered (RN.3).
+# still at its last step reads closed (RN.2); a run ended by hand is told as delivered (RN.3); the reader handed the end's
+# events fills a command's hold through itself and never ends (RN.5).
 RN="$(project runs)"; RN_P="$RN/.bionic/docs/plans/epic-x"
 run_of "$RN" wave-a 'step|n=9|delivered=x|14:00'
 run_of "$RN" wave-b 'step|n=4|09:00' 'abandon|by=s1|11:00'
@@ -59,6 +60,10 @@ expect_eq "RN.2 a reopened run and one not delivered at its last step have no en
   "$(past past_end "$RN_P/wave-c.plan.md")|$? $(past past_end "$RN_P/wave-d.plan.md")|$?"
 expect_eq "RN.3 asked for the delivery alone, a delivered run gives it and one ended by hand gives nothing" "1796133600|" \
   "$(past past_end "$RN_P/wave-a.plan.md" delivered)|$(past past_end "$RN_P/wave-b.plan.md" delivered)"
+# A command that holds its reads fills the hold through the same reader, so an end asked first must not ask itself. The
+# group is killed at the alarm, or a reader that does would go on starting shells.
+held() { perl -e 'setpgrp; $SIG{ALRM} = sub { kill 9, -$$ }; alarm 30; exit(system(@ARGV) >> 8)' bash -c '. "$1/proof.sh"; . "$1/past.sh"; proof_hold_begin; past_end "$2"; proof_hold_end' _ "$LIB" "$1"; }
+expect_eq "RN.5 asked first inside a held command, with nothing yet read into the hold, it answers the same" "1796122800" "$(held "$RN_P/wave-b.plan.md" 2>/dev/null)"
 expect_eq "RN.4 a file that is no run's plan is unread, exit 2" "|2" "$(past past_end "$TMP/none.md")|$?"
 
 section "§ONE-TIME: a task's real minutes are its dispatch spans to its first landing, for a past run and the sheet's own"

@@ -11,9 +11,9 @@ PAST_NONE="the plan's own estimate: no closed run is on record"
 # <plan> [delivered] -> the epoch of its end, by delivery or by hand, or of its delivery alone; 2 unread
 past_end() (
   set -o pipefail
-  log="$(reader_log "$1")" || exit 2
   # The reader says whether the run is closed; it is handed these events alone, since every past run is asked.
-  reader_events() { reader_kinds "$log" step,abandon,cancel '{ print }'; }
+  log="$(reader_log "$1")" && l="$(reader_kinds "$log" step,abandon,cancel '{ print }')" || exit 2
+  reader_events() { printf '%s\n' "$l"; }
   f="$(reader_facts "$1")" || exit 2
   _reader_hot "$f"; reader_v_step "$1"
   case "$READER_STEP:${2:-}" in *state=delivered:*) e=step ;; *state=abandoned:) e=abandon ;; *) exit 0 ;; esac

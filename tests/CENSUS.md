@@ -754,7 +754,7 @@ opinion.test.sh | §RECORD | keep | payload/scripts/lib/opinion.sh OPINION_MODEL
 ## past.test.sh
 
 past.test.sh | §NO-RECORD | keep | payload/scripts/lib/past.sh past_runs: the sentence dropped or given as a figure, so a project with no closed run reads nothing, a 0 or a 1 as its record (NR.1, NR.2); or printed beside a closed run (NR.3) | none (searched 'no closed run' in tests/)
-past.test.sh | §RUNS | keep | payload/scripts/lib/past.sh past_end: the abandon event not read, so a run ended by hand is no past run (RN.1); a cancelled end or `delivered=no` read as an end (RN.2); an end by hand told to the sheet as a delivery (RN.3) | none (searched 'past_end' and 'past_runs' in tests/)
+past.test.sh | §RUNS | keep | payload/scripts/lib/past.sh past_end: the abandon event not read, so a run ended by hand is no past run (RN.1); a cancelled end or `delivered=no` read as an end (RN.2); an end by hand told to the sheet as a delivery (RN.3); the events read inside the reader's stand-in, so a held command's first ask calls itself without end (RN.5) | none (searched 'past_end' and 'past_runs' in tests/)
 past.test.sh | §ONE-TIME | keep | payload/scripts/lib/past.sh past_tasks: the gap after a cancelled dispatch counted, a replaced agent's late cancel ending the one at work, or a second landing added (OT.1), so 2.15.0 no longer reads 9,110 against 14,294 (OT.2); hooks/poker/sitrep.sh sitrep_work: the rosters read again for task time, so the sheet parts from the reader (OT.4) | none (searched 'task-time' in tests/: rehearsal-read.sh reads the count alone)
 
 ## patrol-duties-gate.test.sh
