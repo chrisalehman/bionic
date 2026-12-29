@@ -348,8 +348,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   # person's answer it rests on (`said=`, `message=`).
   #   plan, step0-2  key step3 for plan; once on the asks put opens, which close, or again on plan-amend's own ask
   #                  (approve:amend), which alone closes; checks run again. Step 1's or 2's document changed since its
-  #                  approval is approved on the ask of that change (approve:step<n>.amend): the event says via=amend,
-  #                  names the document's sum and none of the plan's, whose kept text it leaves.
+  #                  approval is approved on the ask of that change (approve:step<n>.amend): the event says via=amend
+  #                  and names the document's sum, and the plan's as last approved, whose kept text it leaves.
   #   any other      a row's `approval:<name>` or the release, on a proven version, again only past the head the
   #                  standing one names.
   #   <name> --undo  one cancel of the standing approval of <name>.
@@ -602,7 +602,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")"
       AP_DOC="$(plan_step_document "$PV_PLAN" "${AP_KEY#step}")"; AP_DSUM="$(cksum < "${AP_DOC:-$PV_PLAN}")" ;; esac
     [ "$AP_DOC" != "$PV_PLAN" ] || AP_DOC=""
-    [ -z "$AP_CHANGE" ] || AP_NOW=""
+    [ -z "$AP_CHANGE" ] || { AP_NOW="$(owed_approved "$PV_PLAN")" && AP_NOW="$(cksum < "$AP_NOW")"; } || AP_NOW=""
     if [ -n "$AP_SUM" ] && [ "$AP_DSUM" != "$AP_SUM" ]; then
       if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend --why '<reason>') and ask again."
       else die "REFUSED — ${AP_DOC:-the plan} changed since it was put; nothing was appended. Put it again (session-poker.sh put $AP_NAME) and ask again."; fi
@@ -625,7 +625,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
         exit 1 ;;
       esac
     fi
-    case "$AP_NAME" in plan|step[012]) { [ -z "$AP_NOW" ] || approval_keep "$PV_PLAN" "$AP_NOW" approving; } \
+    case "$AP_NAME" in plan|step[012]) { [ -n "$AP_CHANGE" ] || approval_keep "$PV_PLAN" "$AP_NOW" approving; } \
         && { [ -z "$AP_DOC" ] || owed_document_keep "$PV_PLAN" "$AP_DOC" "$AP_DSUM"; } || {
       die "REFUSED — the text of ${AP_DOC:-$PV_PLAN} could not be kept as approved, so its approval $AP_NAME is not written; nothing was appended. Fix: make the seal home of the repository's git directory writable, then run again: session-poker.sh approve $AP_NAME"
       exit 2; } ;; esac
@@ -635,7 +635,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
          ${AP_AMEND:+via=amend} ${AP_CHANGE:+via=amend} ${AP_FIRST:+"first=$AP_FIRST"} ${AM_FIELDS[@]+"${AM_FIELDS[@]}"} ${AP_WHY:+"why=$AP_WHY"}; then
       poker_unwritten "the approval $AP_NAME in the run's log of $PV_PLAN (make the record directory beside the plan writable${AP_D:+; its ruling stands in the design ledger})" "approve $AP_NAME"
     fi
-    [ -z "$AP_NOW" ] || poker_then approval_keep "$PV_PLAN" "$AP_NOW"
+    case "$AP_NAME$AP_CHANGE" in plan|step[012]) poker_then approval_keep "$PV_PLAN" "$AP_NOW" ;; esac
     case "$AP_NAME" in
       plan)
         poker_owed_close "$PV_REPO" "approve:plan" "approve"

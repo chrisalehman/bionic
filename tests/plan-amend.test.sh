@@ -226,7 +226,7 @@ da_put() { BIONIC_NOW_EPOCH="$PA_EARLY" poke "$RD" put "$1"; }
 da_say() { pa_in "$DR" sed "s/^It holds.*\$/It holds$1./"; }   # <words> -> the requirements' one sentence ends on them
 da_diff() { printf '%s\n' "$OUT" | /usr/bin/grep '^[-+][^-+]' | paste -sd'~' -; }   # -> the difference's changed lines
 da_kept() { ls "$(pa_keep_at "$PD")".approved.* 2>/dev/null | /usr/bin/grep -c .; }
-da_ap() { pa_ev "$PD" "approval|key=step$1|by=[^|]*|doc=$(cksum < "$2")|via=amend|"; }   # <step> <its document>
+da_ap() { pa_ev "$PD" "approval|key=step$1|by=[^|]*|.*doc=$(cksum < "$2")|via=amend|"; }   # <step> <its document>
 DA_K=approve:step1.amend
 da_run doc-amend 1; da_put step1; poke "$RD" approve step1
 expect_eq "DA-0 CONTROL the first approval is no amendment" "0|1|0" \
@@ -259,7 +259,7 @@ pa_in "$DS" sed 's/^One design\.$/One smaller design./'; pa_put "$PD" "$PA_T3"; 
 expect_eq "DA-7 a design likewise, with its check's answer" "0|-One design.~+One smaller design.|1|approve:step2.amend" \
   "$RC|$(da_diff)|$(pa_out "the design's check: .* passes")|$(pa_open "$PD")"
 poke "$RD" approve step2; pa_keep "$PD"
-expect_eq "DA-7b …approved (exit 0) as the design's; an edited plan kept by hand still reads as none kept (2)" "0|1||2" \
+expect_eq "DA-7b …approved as the design's; a plan kept by hand is still not read as approved (2)" "0|1||2" \
   "$RC|$(da_ap 2 "$DS")|$(pa_open "$PD")|$(pa_lib owed.sh -- 'owed_approved "$1" >/dev/null; echo $?' "$PD")"
 PATH="$DA_PATH"
 
