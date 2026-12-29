@@ -54,7 +54,7 @@ decision_line() {
   printf '%s\n' "$v"
 }
 test_files() { config_value "$1" test-files ""; }
-size_files() { config_value "$1" size-files ""; }   # <root> -> the patterns of the files a landing counts, or empty
+size_files() { config_value "$1" size-files ""; }
 
 # pr_template <root> -> the pr-template: file, ~/ read from home; empty if unnamed
 pr_template() {
