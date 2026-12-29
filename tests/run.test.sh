@@ -199,7 +199,16 @@ expect_eq "TM6 --timed with no marked file is refused (exit 2) and runs nothing"
 expect_contains "TM6b …saying no file is marked" "no suite under tests/ says timed in its header" "$OUT"
 rt_timed --timed --only x.test.sh
 expect_eq "TM7 --timed beside --only is a usage error (exit 2) that runs nothing" "2|0" "$RC|$(rt_runs)"
-rm -f "$W/tests/tb.test.sh" "$W/timed.log"
+# fails-when: the version or a key asked for does not reach the timed file, or reaches one run without them, or an untimed file (TP1); a
+# reading is shown only when the file is red (TP1); pairs asked for without --timed, or of no limit, run something (TP3).
+rt_tplant t1 "$RT_MARK" 'echo "timed: tick 1.5 8.3 [$*]"'
+rt_timed --timed --pairs abc tick wall; RT_P="$RC|$(rt_runs)|$(printf '%s\n' "$OUT" | grep '^timed: ')"; rt_timed --timed
+expect_eq "TP1 --pairs hands the timed file the version and the limits, and a run without it hands it nothing" \
+  "0|0|timed: tick 1.5 8.3 [--pairs abc tick wall] 0|timed: tick 1.5 8.3 []" "$RT_P $RC|$(printf '%s\n' "$OUT" | grep '^timed: ')"
+expect_contains "TP2 meta: the file whose readings those were was green" "Gating: 1 passed, 0 failed" "$OUT"
+RT_P=""; for a in "--pairs abc tick" "--timed --pairs abc" "--timed --pairs" "--only t1.test.sh --pairs abc tick"; do rt_timed $a; RT_P="$RT_P$RC:$(rt_tlog):$(rt_runs) "; done
+expect_eq "TP3 pairs without --timed, or with no limit named, are a usage error that runs nothing" "2::0 2::0 2::0 2::0 " "$RT_P"
+rm -f "$W/tests/t1.test.sh" "$W/tests/tb.test.sh" "$W/timed.log"
 RT_DRY="$(cd "$REPO" && bash tests/run.sh --timed --dry-run 2>&1)"
 RT_TF="$(printf '%s\n' "$RT_DRY" | awk -F'\t' '$1 ~ /\.test\.sh$/ { print $1 }')"
 expect_contains "TM8 this tree's timed files hold its clocks against their targets" "time-target-2.test.sh" "$RT_TF"

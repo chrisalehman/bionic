@@ -1,6 +1,6 @@
 #!/bin/bash
 # tools/speed.sh — the timing protocol, on a run the generator writes
-#     bash tools/speed.sh build [<rows>] [<lines>]   the copies built under SPEED_DIR (default: a new scratch folder)
+#     bash tools/speed.sh build [<rows>] [<lines>] [<commit>]   the copies built under SPEED_DIR (default: a new scratch folder)
 #     bash tools/speed.sh time <command> [<runs>]     one command timed on its copy, the middle of <runs> (default 3)
 #     bash tools/speed.sh count <command>             the programs one run of it starts (sp_traced)
 #     bash tools/speed.sh watch <program> [<args>]    any other command, run until a quiet run, twice at most: its print and exit
@@ -11,8 +11,8 @@
 # A hook runs under the shell its first line names (SPEED_HOOK_SHELL names another), timed and counted under it. `time` counts
 # nothing and prints that shell; `count` prints it, `loaded=` (every byte taken in, the hold's facts file with the log's reads)
 # and `log_read=` (the log's reads alone). A bash from 4.1 on is traced by xtrace, an older one by a BASH_ENV DEBUG trap.
-# `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named. `build` clones HEAD
-# (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100), about <lines> lines (5850): the plain
+# `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named. `build` clones
+# <commit>, or HEAD (sharing objects), and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100), about <lines> lines (5850): the plain
 # copy, the pr copy (adds a pull request, an origin whose main is the run's base, a stand-in `gh` answering OPEN), the ready copy
 # (sp_ready_setup's) and the dispatch copy. No verb runs against the live project. Every run has CLAUDE_PROJECT_DIR,
 # CLAUDE_PLUGIN_ROOT and CLAUDE_PLUGIN_DATA unset, a TMPDIR, home, gate store and config folder of the copy's own, and starts from
@@ -84,11 +84,12 @@ sp_bind() {
 }
 
 sp_build() {
-  local rows="${1:-100}" lines="${2:-5850}" d p pl cut row
+  local rows="${1:-100}" lines="${2:-5850}" d p pl row at
+  at="$(git -C "$SP_ROOT" rev-parse --verify -q "${3:-HEAD}^{commit}")" || sp_die "no commit '${3:-HEAD}' in $SP_ROOT"
   d="${SPEED_DIR:-}"; [ -n "$d" ] || d="$(mktemp -d "${TMPDIR:-/tmp}/speed.XXXXXX")" || sp_die "no scratch folder"
   mkdir -p "$d" && d="$(cd "$d" && pwd -P)" || sp_die "no folder $d"
   rm -rf "$d/plain" "$d/pr" "$d/ready" "$d/dispatch"; mkdir -p "$d/plain/out" "$d/plain/tmpdir" "$d/plain/gate" "$d/plain/config" "$d/plain/bin"
-  git clone -q --shared "$SP_ROOT" "$d/plain/proj" && git -C "$d/plain/proj" checkout -q -B main "$(git -C "$SP_ROOT" rev-parse HEAD)" \
+  git clone -q --shared "$SP_ROOT" "$d/plain/proj" && git -C "$d/plain/proj" checkout -q -B main "$at" \
     || sp_die "no checkout of $SP_ROOT"
   p="$d/plain/proj"
   FIXTURE_LIB="$p/payload/scripts/lib" FIXTURE_JOBS="${FIXTURE_JOBS:-16}" fixture_run "$p" "$rows" "$lines" 8 > "$d/plain/out/fixture.out" 2>&1 \
@@ -295,6 +296,16 @@ sp_time() {
     echo "speed.sh: $name made $valid valid runs of the $runs asked in $i tries"
   fi
   printf '%s' "$all" | sp_median "$name" | tee -a "$c/out/timings.log"
+}
+
+# sp_pairs <command...> -> the command run SP_PAIRS times for each of two versions, `last <n>` or `this <n>` added to its words. The
+# version that goes first changes each time, so neither is always the one the machine is warm for; no answer ends the count early.
+SP_PAIRS=5
+sp_pairs() {
+  local _sp_n _sp_v   # the command may be a function, which sees these names
+  for ((_sp_n = 1; _sp_n <= SP_PAIRS; _sp_n++)); do
+    for _sp_v in $([ $((_sp_n % 2)) = 1 ] && echo last this || echo this last); do "$@" "$_sp_v" "$_sp_n"; done
+  done
 }
 
 # sp_count <command> -> the programs one run of the command starts, from its snapshot (sp_traced).
@@ -528,5 +539,5 @@ case "${1:-}" in
   count) shift; sp_count "$@" ;;
   watch) shift; sp_watch "$@" ;;
   parts) shift; sp_parts "$@" ;;
-  *) echo "speed.sh: build [<rows>] [<lines>] | time <command> [<runs>] | count <command> | watch <program> [<args>] | parts [<rows> <short> <long> [<cmd>…]]" >&2; exit 64 ;;
+  *) echo "speed.sh: build [<rows>] [<lines>] [<commit>] | time <command> [<runs>] | count <command> | watch <program> [<args>] | parts [<rows> <short> <long> [<cmd>…]]" >&2; exit 64 ;;
 esac

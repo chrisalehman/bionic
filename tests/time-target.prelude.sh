@@ -7,10 +7,10 @@ SPD="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/time-target.XXXXXX")" && pwd -P)"; SANDB
 trap 'rm -rf "$SPD"' EXIT
 BT_PLAN=.bionic/docs/plans/epic-01-fx/wave-01-fx.plan.md
 
-tt_build() { SPEED_DIR="$SPD/l$1" bash "$SPT" build 100 "$1" > "$SPD/build-$1.log" 2>&1; }  # <lines> -> the copies of a 100-row run
-fl_copy() {  # <lines> -> its copies' folder, built once
-  [ -d "$SPD/l$1/plain/snap" ] || tt_build "$1" || return 1
-  printf '%s' "$SPD/l$1"
+tt_build() { SPEED_DIR="$SPD/l$1${2:+-$2}" bash "$SPT" build "${3:-100}" "$1" ${2:+"$2"} > "$SPD/build-$1.log" 2>&1; }  # <lines> [<commit>] [<rows>] -> the copies of a run of 100 rows, at HEAD
+fl_copy() {  # <lines> [<commit>] [<rows>] -> its copies' folder, built once
+  [ -d "$SPD/l$1${2:+-$2}/plain/snap" ] || tt_build "$@" || return 1
+  printf '%s' "$SPD/l$1${2:+-$2}"
 }
 fl_why() { tail -1 "$SPD/build-$1.log"; }
 fl_keys() { ( . "$1" && printf '%s\n' $SC_CEILING ) 2>/dev/null | sed -n 's/^\([^=][^=]*\)=.*/\1/p'; }
@@ -43,4 +43,6 @@ tt_quiet() {
   [ "$FAIL" -eq 0 ] || finish
   echo "not measured: ${1##*not measured: }"; exit 75
 }
+# tt_said <key> <seconds> <limit> [<last|this> <pair>] -> the line of one reading, the only form a reader of a timed run's log knows.
+tt_said() { echo "timed: $1 ${2:-none} ${3:-none}${4:+ $4 $5}"; }
 tt_clean() { [ -z "$(git -C "$1" status --porcelain)" ] && echo clean; }  # <tree> -> clean when nothing differs
