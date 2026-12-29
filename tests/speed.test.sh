@@ -154,7 +154,8 @@ section "PAIRS — two versions are measured in turn, five times each, for the l
 # fails-when: sp_build clones HEAD whatever commit it is given, or another when given none (P1); the count, or the change of which
 # version goes first, is lost (P2); the timed file measures a limit it was not given, swaps the versions, or prints a reading in another
 # form (P3); a limit outside the targets' table cannot be asked for (P4); a reading the machine was busy in still ends as a result, or a key
-# of no limit as green (P5); a run of every limit prints no reading (P6).
+# of no limit as green (P5); a run of every limit prints no reading (P6); a version whose copies were not built is read on the other's (P7), or
+# an empty folder name taken for the folder last built (P8); a file cut short after a red does not say so, so what it left unread goes unseen (P9).
 pr_at() { ( . "$SPT"; fixture_run() { git -C "$1" rev-parse HEAD; return 1; }; SPEED_DIR="$SPD/at" sp_build 1 1 "$@" ) 2>&1 | sed 's/.*: //'; }
 expect_eq "P1 a build is of the commit named, of HEAD when none is, and of none that is not there" \
   "$(git -C "$BIONIC_SCRIPTS_DIR" rev-parse HEAD~1 HEAD | paste -sd' ' -) no commit 'nosuch'" "$(pr_at HEAD~1) $(pr_at) $(pr_at nosuch | grep -o "no commit 'nosuch'")"
@@ -165,12 +166,12 @@ PR_W="$SPD/world"; mkdir -p "$PR_W/tools"; for x in payload hooks tests; do ln -
 cat > "$PR_W/tools/speed.sh" <<'PW'
 . "$PR_SPT"; [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 echo "$1 $2 $3 ${4:-}" >> "$PR_LOG"
-case "$1" in build) mkdir -p "$SPEED_DIR/plain/snap" ;; esac
+case "$1" in build) [ "${4:-this}" != "$PR_BAD" ] || { echo "speed.sh: the build of $PR_BAD failed" >&2; exit 1; }; mkdir -p "$SPEED_DIR/plain/snap" ;; esac
 [ "$(grep -c '^time' "$PR_LOG")" -lt "$PR_BUSY" ] || { echo "not measured: $2: a busy one"; exit 75; }
 case "$SPEED_DIR" in *-abc) echo "median least=2.5" ;; *) echo "median least=1.5" ;; esac
 PW
 pr_run() {  # <the timing found busy> [<the timed file's words>] -> its readings in PR_T, what it asked the tool for in PR_C, its exit and last line in PR_E
-  : > "$SPD/pr.log"; PR_O="$(PR_SPT="$SPT" PR_LOG="$SPD/pr.log" PR_BUSY="$1" BIONIC_SCRIPTS_DIR="$PR_W" bash "$BIONIC_SCRIPTS_DIR/tests/time-target-2.test.sh" "${@:2}" 2>&1 < /dev/null)"; PR_E="$? ${PR_O##*$'\n'}"
+  : > "$SPD/pr.log"; PR_O="$(PR_SPT="$SPT" PR_LOG="$SPD/pr.log" PR_BUSY="$1" PR_BAD="${PR_BAD:-}" BIONIC_SCRIPTS_DIR="$PR_W" bash "$BIONIC_SCRIPTS_DIR/tests/time-target-2.test.sh" "${@:2}" 2>&1 < /dev/null)"; PR_E="$? ${PR_O##*$'\n'}"
   PR_T="$(printf '%s\n' "$PR_O" | grep '^timed: ')"; PR_C="$(sed 's/ *$//' "$SPD/pr.log" | sort | uniq -c | awk '{ $1 = $1 } 1' | paste -sd'|' -)"
 }
 pr_want() { set -- "$1" "$2" $PR_ORDER; local k="$1" l="$2"; shift 2; while [ $# -gt 0 ]; do echo "timed: $k $([ "$1" = last ] && echo 2.5 || echo 1.5) $l $1 $2"; shift 2; done; }  # <key> <limit>
@@ -179,11 +180,20 @@ pr_run 99 --pairs abc wall tick
 expect_eq "P3 asked for two limits, the file reads each in five pairs, and times nothing else" \
   "$(pr_want tick "$(pr_lim tick)"; pr_want wall "$(pr_lim wall)")|1 build 100 11700|1 build 100 11700 abc|10 time tick 1|10 time wall 1|0" "$PR_T|$PR_C|${PR_E%% *}"
 pr_run 99 --pairs abc long-wall
-expect_eq "P4 a limit on the long log is asked for by its key, and read on the long copies" \
-  "$(pr_want long-wall 11)|1 build 96 20000|1 build 96 20000 abc|10 time wall 1|0" "$PR_T|$PR_C|${PR_E%% *}"
+expect_eq "P4 a limit on the long log is asked for by its key, read on the long copies, and printed as one to stay under" \
+  "$(pr_want long-wall "<11")|1 build 96 20000|1 build 96 20000 abc|10 time wall 1|0" "$PR_T|$PR_C|${PR_E%% *}"
 pr_run 4 --pairs abc tick; PR_B="$(printf '%s\n' "$PR_T" | grep -c .) $PR_E"; pr_run 99 --pairs abc tick nosuch
 expect_eq "P5 a busy reading ends the file with no result; a key of no limit is red, and nothing is timed" "3 75 not measured: tick: a busy one|1||" "$PR_B|${PR_E%% *}|$PR_T|$PR_C"
 pr_run 3; expect_eq "P6 a run of every limit prints each reading in the same form" \
   "timed: resume 1.5 $(pr_lim resume)|timed: card 1.5 $(pr_lim card)" "$(paste -sd'|' - <<< "$PR_T")"
+PR_BAD=abc; pr_run 99 --pairs abc tick; PR_B="${PR_E%% *}|$PR_T|$PR_C|$(paste -sd' ' - <<< "$PR_O" | grep -c "copies of abc were built .*the build of abc failed")"; PR_BAD=this; pr_run 99 --pairs abc tick; PR_BAD=
+expect_eq "P7 either version's build failing is red, says which and why, and times nothing" \
+  "1||1 build 100 11700 abc|1/1||1 build 100 11700|1 build 100 11700 abc|1" "$PR_B/${PR_E%% *}|$PR_T|$PR_C|$(paste -sd' ' - <<< "$PR_O" | grep -c "copies of this version were built .*the build of this failed")"
+mkdir -p "$SPD/last"; echo "$SPB" > "$SPD/last/bionic-speed-last"
+pr_dir() { ( unset SPEED_DIR; [ $# = 0 ] || export SPEED_DIR="$1"; . "$SPT"; TMPDIR="$SPD/last" sp_copies ) 2>&1; }
+pr_empty() { SPEED_DIR="" TMPDIR="$SPD/last" bash "$SPT" "$@" 2>&1 | grep -c "no copies built at ''"; }
+expect_eq "P8 an empty folder name is no folder, to each command that reads copies; with none given, it is the one last built" "$SPB|1 1" "$(pr_dir)|$(pr_empty time opening 1) $(pr_empty count opening)"
+pr_run 6; expect_eq "P9 a machine busy after a red ends the file red, and the file says what it did not measure" "1 1 5" \
+  "${PR_E%% *} $(printf '%s\n' "$PR_O" | grep -c '^not measured: ') $(printf '%s\n' "$PR_T" | grep -c .)"
 
 finish
