@@ -3,6 +3,7 @@
 # §ORDER. While `order <words>` stands, tests/run.sh refuses to start a suite and prints the words, for the bound session and for a shell with no session key; `order lift` ends it, and an order only the log holds stops it the same.
 # §SETTLED. At a settled head (proved with no build row open) the working checkout's door refuses a run nothing owes.
 # §MARK. A command the suite wall marked as a reviewer's declared run passes that head; nothing else does.
+# §ASKS-BY-MEMORY. How many files a run asks for at once depends on memory, never on the load.
 # THE WORLD. A scratch project with this tree's runner, framework and libraries, a stub suite that counts its runs, and a plan bound to the session; the gate's store, share and machine readings are pinned under the suite's mktemp root.
 # Stub suites: x, a green row and a line per run; f1-f4, a line and an exit; h, a green row, the BIONIC_HELD it saw and the BIONIC_WATCH_ names it inherited.
 
@@ -217,6 +218,24 @@ expect_eq "TM8b …and none of the files whose rows count, so a change that adds
 RT_ROWS="$(cd "$REPO" && bash tests/run.sh --dry-run 2>&1 | awk -F'\t' '$1 ~ /\.test\.sh$/ { n++; if ($2 !~ /^[0-9]+$/) m++ } END { print n + 0 "|" m + 0 }')"
 expect_eq "TM9 every untimed test file of this tree has its seconds in tests/timing.tsv, so none launches last for want of a row (files|without)" \
   "$(( $(ls "$REPO"/tests/*.test.sh | wc -l) - $(printf '%s\n' "$RT_TF" | grep -c .) ))|0" "$RT_ROWS"
+
+section "§ASKS-BY-MEMORY: how many files a run asks for at once depends on memory, never on the load"
+# fails-when: the runner cuts its count by a load it reads for itself or finds in the ring (AM1, AM3); no memory band cuts it
+# any more, so the two equal counts would say nothing (AM2, AM3b).
+rt_mem() {  # <env pair>... -> the run's environment with a ring of its own and no cap from outside
+  env -u BIONIC_TEST_JOBS_CEILING "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" "BIONIC_PRESSURE_RING=$(mktemp -d "$TMPROOT/am.XXXXXX")/ring" "$@"
+}
+rt_width() { (cd "$W" && rt_mem "$@" bash tests/run.sh 2>&1) | sed -n 's/^Wall: .* width \([0-9]*\) .*/\1/p'; }
+expect_eq "AM1 AC-28.6 a whole run on 8 cores asks for the same count at load 3 and at load 40 (width at 3|at 40)" \
+  "5|5" "$(rt_width BIONIC_PROBE_LOAD_1M=3)|$(rt_width BIONIC_PROBE_LOAD_1M=40)"
+expect_eq "AM2 …and with a fifth of memory free it asks for half (width)" "3" "$(rt_width BIONIC_PROBE_LOAD_1M=3 BIONIC_PROBE_FREE_PCT=20)"
+rt_ringed() {  # <swap %> -> the count a dry run reads off a line another session wrote: a load of 400 and a sixth field
+  local r="$TMPROOT/am-$1.ring"
+  printf '%s|44|%s|400.0|8|x\n' "$(date +%s)" "$1" > "$r"
+  (cd "$W" && rt_mem BIONIC_PRESSURE_RING="$r" bash tests/run.sh --dry-run 2>&1) | sed -n 's/^JOBS=//p'
+}
+expect_eq "AM3 a ring line carrying a load of 400, as another session wrote it, cuts nothing (jobs)" "5" "$(rt_ringed 0)"
+expect_eq "AM3b …and the same line with its swap in the warning band is read and halves the count (jobs)" "3" "$(rt_ringed 85)"
 
 section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"

@@ -2,9 +2,10 @@
 #   resources_probe                          what this machine is      (facts)
 #   resources_budget <cores> <mem> <disk>    how wide a wave may run   (a ceiling, pure)
 #   pressure_level <ceiling>                 how it is doing now       (a live reading)
-# Memory is hard and compute soft: over-subscribed memory is a kernel SIGKILL, over-subscribed cores only time. The
-# ceiling is derived once from facts and read, never re-derived; pressure only holds or sizes down within it. Every
-# constant carries its datum. No floats in bash: constants become hundredths (`_res_hundredths`). bash 3.2.
+# Memory is hard and compute soft: over-subscribed memory is a kernel SIGKILL, over-subscribed cores only time. So
+# `pressure_level` judges memory alone and the queue (lib/gate.sh) judges the cores. The ceiling is derived once from
+# facts and read, never re-derived; pressure only holds or sizes down within it. Every constant carries its datum.
+# No floats in bash: constants become hundredths (`_res_hundredths`). bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 # time.sh is soft: a copy read away from its directory still loads.
@@ -32,8 +33,6 @@ WORKTREES_MAX=32       # datum: a sprawl guard
 
 WRITERS_MIN=2          # datum: one writer is no fan-out
 WRITERS_MAX=32         # datum: the returns one reader can read
-
-HOLD_LOAD_FACTOR=1.5   # datum: sustained, not a burst
 
 # Pressure bands, constants and never a knob:
 BAND_FREE_EMERGENCY_PCT=5   # swapping to stay alive
@@ -487,7 +486,8 @@ pressure_sample() {
 
   free_pct="$(_res_free_pct)"
   swap_pct="$(_res_swap_pct)"
-  # Under a quota the host's load is every tenant's.
+  # The load is written and not judged here: sessions of the installed version read this ring too. Under a quota the
+  # host's load is every tenant's.
   _res_quota_bound >/dev/null || busy="$(_res_load_1m)"
   _res_is_pct "$free_pct" || free_pct=-1
   _res_is_pct "$swap_pct" || swap_pct=-1
@@ -548,7 +548,7 @@ pressure_level() {
     ranks="$(printf '%s\n' "$lines" | LC_ALL=C awk -F'|' \
       -v fe="$BAND_FREE_EMERGENCY_PCT" -v fc="$BAND_FREE_CRITICAL_PCT" \
       -v fw="$BAND_FREE_WARNING_PCT"   -v sc="$BAND_SWAP_CRITICAL_PCT" \
-      -v sw="$BAND_SWAP_WARNING_PCT"   -v lf="$HOLD_LOAD_FACTOR" '
+      -v sw="$BAND_SWAP_WARNING_PCT" '
       # -1 is unreadable: guarded, so a missing sensor drops out
       function ispct(v) { return (v == "-1") || (v ~ /^[0-9]+$/) }
       $0 == "" { next }
@@ -556,10 +556,10 @@ pressure_level() {
       $4 == "" || $4 !~ /^[0-9.]+$/ { next }
       $5 !~ /^[0-9]+$/ || ($5 + 0) < 1 { next }
       {
-        f = $2 + 0; s = $3 + 0; l = $4 + 0; c = $5 + 0
+        f = $2 + 0; s = $3 + 0
         if (f >= 0 && f < fe)                                  { print 3; next }
         if ((f >= 0 && f < fc) || (s >= 0 && s >= sc))         { print 2; next }
-        if ((f >= 0 && f < fw) || (s >= 0 && s >= sw) || (l > c * lf)) { print 1; next }
+        if ((f >= 0 && f < fw) || (s >= 0 && s >= sw))         { print 1; next }
         print 0
       }
     ')" || ranks=""

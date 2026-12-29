@@ -174,7 +174,7 @@ while [ $# -gt 0 ]; do
       echo "  --timed             run only the files whose header says timed, one at a time, each alone at the gate"
       echo "  --pairs <commit> <limit>…  with --timed: only these limits, each read in turn on <commit> and on this version"
       echo "  BIONIC_TEST_JOBS_CEILING  a cap under the width the pressure rung reads against"
-      echo "                            (the width: the gate's share of the cores, gate_width)"
+      echo "                            (the width: the gate's share of the cores, gate_width; memory alone cuts it)"
       echo "  BIONIC_TEST_TIMING  a file to append <label>TAB<seconds> to"
       echo "  BIONIC_TEST_PROGRESS  a file to append to, one <UTC>TAB<label>TAB<rc>"
       echo "                        line per suite as it lands"
@@ -336,7 +336,7 @@ if ! declare -F pressure_level >/dev/null 2>&1; then
   exit 2
 fi
 # _runner_width [sample] — sets JOBS (and _WIDTH, _ceiling): with `sample`, takes one reading into the ring first, then reads the rung against the ceiling. The one width read and sample site.
-# The width is the share's room: the rung reads against `gate_width` = floor(share × cores ÷ 100). BIONIC_TEST_JOBS_CEILING is a cap under it, never a raise; a tree without the gate library reads against 8.
+# The width is the share's room, `gate_width`, cut only by the memory bands: how many files start is the queue's answer. BIONIC_TEST_JOBS_CEILING is a cap under it, never a raise; a tree without the gate library reads against 8.
 # --dry-run samples nothing; every other mode samples once here, and each suite then waits at the gate for its own room.
 _runner_width() {
   if [ "${1:-}" = sample ]; then
