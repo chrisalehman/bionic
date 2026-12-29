@@ -11,7 +11,7 @@
 # A hook runs under the shell its first line names (SPEED_HOOK_SHELL names another), timed and counted under it. `time` counts
 # nothing and prints that shell; `count` prints it, `loaded=` (every byte taken in, the hold's facts file with the log's reads)
 # and `log_read=` (the log's reads alone). A bash from 4.1 on is traced by xtrace, an older one by a BASH_ENV DEBUG trap.
-# `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named. `build` clones
+# `time` and `count` read the copies at SPEED_DIR (sp_copies), else the folder the last `build` under this TMPDIR named. `build` clones
 # <commit>, or HEAD (sharing objects), and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100), about <lines> lines (5850): the plain
 # copy, the pr copy (adds a pull request, an origin whose main is the run's base, a stand-in `gh` answering OPEN), the ready copy
 # (sp_ready_setup's) and the dispatch copy. No verb runs against the live project. Every run has CLAUDE_PROJECT_DIR,
@@ -89,7 +89,7 @@ sp_build() {
   d="${SPEED_DIR:-}"; [ -n "$d" ] || d="$(mktemp -d "${TMPDIR:-/tmp}/speed.XXXXXX")" || sp_die "no scratch folder"
   mkdir -p "$d" && d="$(cd "$d" && pwd -P)" || sp_die "no folder $d"
   rm -rf "$d/plain" "$d/pr" "$d/ready" "$d/dispatch"; mkdir -p "$d/plain/out" "$d/plain/tmpdir" "$d/plain/gate" "$d/plain/config" "$d/plain/bin"
-  git clone -q --shared "$SP_ROOT" "$d/plain/proj" && git -C "$d/plain/proj" checkout -q -B main "$at" \
+  git -c advice.detachedHead=false clone -q --shared "$SP_ROOT" "$d/plain/proj" && git -C "$d/plain/proj" checkout -q -B main "$at" \
     || sp_die "no checkout of $SP_ROOT"
   p="$d/plain/proj"
   FIXTURE_LIB="$p/payload/scripts/lib" FIXTURE_JOBS="${FIXTURE_JOBS:-16}" fixture_run "$p" "$rows" "$lines" 8 > "$d/plain/out/fixture.out" 2>&1 \
@@ -272,11 +272,18 @@ sp_median() {
   echo "median name=$1 runs=$nv void=$nvoid walls=[$(printf '%s\n' "$walls" | paste -sd' ' -)] median=$(printf '%s\n' "$walls" | sed -n "$(( (nv + 1) / 2 ))p") least=$(printf '%s\n' "$walls" | sed -n 1p)"
 }
 
+# sp_copies -> the folder of the copies to read: SPEED_DIR where it is given, an empty one as no folder, since a caller whose build failed
+# hands that on; else the folder the last `build` named. Dies when no copies stand there.
+sp_copies() {
+  local d="${SPEED_DIR-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
+  [ -d "$d/plain/snap" ] || sp_die "no copies built at '$d'; run: bash tools/speed.sh build"
+  printf '%s\n' "$d"
+}
+
 sp_time() {
   local name="${1:-}" runs="${2:-3}" d c in=/dev/null look="" i=0 valid=0 line all="" within="" busy=""
   [ -n "$name" ] || { echo "speed.sh: time <command> [<runs>]" >&2; exit 64; }
-  d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
-  [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
+  d="$(sp_copies)" || exit 1
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
   [ "$name" != watch-kept ] || { sp_look "$c"; look="$c/look"; }
   while [ "$valid" -lt "$runs" ] && [ "$i" -lt "$(( runs * 2 ))" ]; do
@@ -312,8 +319,7 @@ sp_pairs() {
 sp_count() {
   local name="${1:-}" d c in
   [ -n "$name" ] || { echo "speed.sh: count <command>" >&2; exit 64; }
-  d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
-  [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
+  d="$(sp_copies)" || exit 1
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
   if [ "$name" = watch-kept ]; then sp_look "$c"; else sp_restore "$c" || sp_die "the snapshot of $c was not put back"; fi
   sp_traced "$c" "$name" "$in" "${SP_CMD[@]}"
