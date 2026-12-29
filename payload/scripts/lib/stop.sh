@@ -935,7 +935,7 @@ stop_fill_ledger() {  # <event> -> always 0
 # A turn's end: a begin event before its first check, a stop event last; a begin with no stop was killed.
 # secs: `<check>:<seconds>` in order; late: the check the clock ran out in, its seconds whole.
 # A re-entry is an end of its own under the same turn=.
-_stop_run() {  # -> 0 the end has a run to write to, _ST_LOG its log
+_stop_run() {  # -> 0 the end has a run to write to, _ST_LOG its log, read once
   [ "${BIONIC_ENGAGED:-0}" = 1 ] && [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -r "${BIONIC_RUN_PLAN:-}" ] \
     && bionic_need line.sh line_log && bionic_need log.sh log_append || return 1
   [ -n "${_ST_LOG:-}" ] || _ST_LOG="$(line_log "$BIONIC_RUN_PLAN")"

@@ -1375,7 +1375,7 @@ SITREP_SIT
     fi
     el=$(( (now - appr_at) / 60 )); [ "$el" -ge 0 ] || el=0
     SG_C_EL="$(sitrep_dur "$el")"
-    [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(( (el * 200 + span) / (span * 2) ))%"
+    [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(sitrep_share "$el" "$span")"
   fi
   [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; }
   SG_TURN_ENDS="$(sitrep_turn_ends "$plan" "$now")"
@@ -1386,7 +1386,7 @@ SITREP_SIT
   SG_W_PLANNED="$pn $(english_noun "$pn" task tasks), $pm min"
   SG_W_ADDED="$an $(english_noun "$an" task tasks), $am min"
   SG_W_DROPPED="$dn $(english_noun "$dn" task tasks), $dm min"
-  SG_W_SHARE="-"; [ "${live:-0}" -le 0 ] || SG_W_SHARE="$(( (lm * 200 + live) / (live * 2) ))%"
+  SG_W_SHARE="-"; [ "${live:-0}" -le 0 ] || SG_W_SHARE="$(sitrep_share "$lm" "$live")"
   SG_W_LANDED="$ln $(english_noun "$ln" task tasks), $lm of $live min, $SG_W_SHARE"
   SG_W_LEFT="$fn $(english_noun "$fn" task tasks), $fm min"
   if [ "$wmed" = - ]; then SG_W_WIDTH="not measured: no launch of this plan on the rosters"
@@ -1549,7 +1549,7 @@ SITREP_RUNNING
   if [ "$SG_C_SHARE" != - ] && [ -n "$span" ] && [ "$span" -gt 0 ]; then
     wm="${SG_X_WAIT%% min*}"; case "$wm" in ''|*[!0-9]*) wm=0 ;; esac
     wm=$(( el - wm )); [ "$wm" -ge 0 ] || wm=0
-    SG_P_TIME="$(( (wm * 200 + span) / (span * 2) ))%"
+    SG_P_TIME="$(sitrep_share "$wm" "$span")"
   fi
   SG_X_FAILED="$(sitrep_red_count "$plan")"
   SG_PACE="$SG_P_WORK of the live work's sized minutes landed, in $SG_P_TIME of the forecast time"
@@ -1577,12 +1577,14 @@ SITREP_GOALS
   return 0
 }
 
+sitrep_share() { printf '%s%%' "$(( ($1 * 200 + $2) / ($2 * 2) ))"; }  # <part> <whole, not 0> -> the share, to the nearest percent
+
 # sitrep_turn_ends <plan> <now> -> `<k> of <n> (<share>%)`, the turn ends out of time; nothing while the log holds none
 sitrep_turn_ends() {
   local r late all
   r="$(reader_turn_ends "$1" "$2")" || { printf 'unverified\n'; return 0; }
   read -r late all <<< "$r"
-  [ "${all:-0}" -eq 0 ] || printf '%s of %s (%s%%)\n' "$late" "$all" "$(( (late * 200 + all) / (all * 2) ))"
+  [ "${all:-0}" -eq 0 ] || printf '%s of %s (%s)\n' "$late" "$all" "$(sitrep_share "$late" "$all")"
 }
 
 # sitrep_ask_lines -> one `ask:` line per ask: `blocks=yes` only when it holds something and waits on the user;

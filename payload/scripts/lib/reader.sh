@@ -897,18 +897,18 @@ reader_q_stop() {  # <plan> -> the last stop's fields, then order=, asks=<open c
   printf 'ready=%s\n' "$(_reader_ready_rows "$1" | tr '\n' ' ' | sed 's/ $//')"
 }
 
-# reader_turn_ends <plan> <now, epoch> -> `<out of time> <all>`, the ends of the run's own turns; 2 unread. One begun over 10
-# seconds ago with no stop was killed, as the platform allows an end no longer; a younger one still runs, in neither figure.
+# reader_turn_ends <plan> <now, epoch> -> `<out of time> <all>`, the ends of the run's own turns; 2 unread. One begun longer
+# ago than the hook's registered limit, with no stop, was killed; a younger one still runs, in neither figure.
 # It starts no program over a kept state: every tick and every report asks it.
 reader_turn_ends() {
-  local t l v late=0 all=0
-  bionic_need time.sh iso_epoch && t="$(_reader_kept_text "$1" state)" || return 2
+  local t l v late=0 all=0 SC_S=""
+  bionic_need ceilings.sh sc_deadline && sc_deadline stop && bionic_need time.sh iso_epoch && t="$(_reader_kept_text "$1" state)" || return 2
   while IFS= read -r l; do
     v="${l#*|n=}"; v="${v%%|*}"
     case "$l" in
       'count|of=turn-end|'*) all=$((all + v)) ;;
       'count|of=late.turn-end|'*) late=$((late + v)) ;;
-      'begun|'*) v="$(iso_epoch "${l##*|at=}")" && [ $(($2 - v)) -gt 10 ] && all=$((all + 1)) late=$((late + 1)) ;;
+      'begun|'*) v="$(iso_epoch "${l##*|at=}")" && [ $(($2 - v)) -gt $((SC_S + SC_MARGIN_S)) ] && all=$((all + 1)) late=$((late + 1)) ;;
       'row|'*|lists/v1) break ;;
     esac
   done <<< "$t"
