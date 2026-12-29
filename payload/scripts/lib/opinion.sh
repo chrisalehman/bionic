@@ -12,15 +12,27 @@ OPINION_WAIT_DESIGN=200
 OPINION_RULE_ANSWER='Answer with one JSON object: {"ok": true}, or {"ok": false, "reason": "<two sentences>"}.'
 OPINION_RULE_SEARCHED='Search the code by meaning before you answer. Give every objection, numbered in "reason", two sentences each. Either answer also holds "searched": [{"for": "<a rule, value or answer the proposal works out>", "nearest": "<file:line, or none>", "same": <true when the proposal builds again what that place gives, else false>}], one entry for each.'
 
+# A read of a change adds no survey of what stood before it, so the list its author answers can only empty.
+OPINION_RULE_CHANGE='Ask the question of the change alone: an earlier read judged the rest. First, does the change close each objection in <open>? Leave one it closes out of "reason", and give one it leaves open again, whole. Then object to each fault the change opens, in a part it changed or in a part that leans on one. Raise nothing else about a part that did not change, however real the fault. The author kept the design over each objection in <kept>: do not raise it again. When none is left open and none is opened, the answer is {"ok": true}.'
+
 # _opinion_arg <fact>: the fact double-quoted for the shell.
 _opinion_arg() { local s="${1//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//\$/\\\$}"; printf '"%s"' "${s//\`/\\\`}"; }
 
-# opinion_prompt <cause> <decided> <belongs> | --design <design> <requirements> | --change <diff>: the prompt the eval measures.
+# opinion_handed <design> <requirements>: what a read of a design judges, as its question holds it and as it is kept.
+opinion_handed() { printf '%s\n' '<requirements>' "${2-}" '</requirements>' '<design>' "${1-}" '</design>'; }
+
+# opinion_prompt <cause> <decided> <belongs> | --design <design> <requirements> | --change <diff>
+#   | --design-change <design> <requirements> <difference> <objections open, or empty> [<objection kept over> <why>]...
+# The prompt the eval measures.
 opinion_prompt() {
-  local cmd stake='You have no stake in it.'
+  local cmd form="${1-}" stake='You have no stake in it.'
   case "${1-}" in
-    --design) printf '%s\n' "You are giving a second opinion on a design before it is built. $stake The code as it stands is in the current folder. The proposal is the design below, for these requirements." \
-      '<requirements>' "${3-}" '</requirements>' '<design>' "${2-}" '</design>' ;;
+    --design) printf '%s\n' "You are giving a second opinion on a design before it is built. $stake The code as it stands is in the current folder. The proposal is the design below, for these requirements."
+      opinion_handed "${2-}" "${3-}" ;;
+    --design-change) printf '%s\n' "You are giving a second opinion on a change to a design before it is built. $stake The code as it stands is in the current folder. The proposal is the change below, to the design an earlier read judged; the design as it now stands and its requirements come first."
+      opinion_handed "${2-}" "${3-}"
+      printf '%s\n' '<change>' "${4-}" '</change>' '<open>' "${5:-None: the last read passed the design${6:+, or its author kept it over what that read said}.}" '</open>'
+      while [ $# -gt 6 ]; do printf '%s\n' '<kept>' "$6" "The author's reason: $7" '</kept>'; set -- "${@:1:5}" "${@:8}"; done ;;
     --change) printf '%s\n' "You are giving a second opinion on a finished change before it lands. $stake The code as the change leaves it is in the current folder. The proposal is the change below." \
       '<change>' "${2-}" '</change>' ;;
     *) cmd="ruling-call --cause $(_opinion_arg "${1-}") --decided $(_opinion_arg "${2-}") --belongs $(_opinion_arg "${3-}")"
@@ -29,7 +41,8 @@ opinion_prompt() {
       printf '{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": %s}}\n' "$(jq -n --arg c "$cmd" '$c')" ;;
   esac
   printf '%s\n' "$FIRST_PRINCIPLES" 'A check switched off where it fails is a symptom patched.' "$OPINION_RULE_ANSWER"
-  case "${1-}" in --design|--change) printf '%s\n' "$OPINION_RULE_SEARCHED" ;; esac
+  case "$form" in --design*|--change) printf '%s\n' "$OPINION_RULE_SEARCHED" ;; esac
+  [ "$form" != --design-change ] || printf '%s\n' "$OPINION_RULE_CHANGE"
 }
 
 # opinion_sum <opinion_prompt's arguments>: the checksum an answer is held at, of the whole question and the model it is put to.
@@ -54,8 +67,8 @@ _opinion_said() {
 # <pass|object|none>\t<reason>\t<secs>\t<model>\t<dollars, empty when not known>\t<existing code an objection names>\t<searched>; rc 0, 1, 2.
 opinion_ask() {
   local t pid rc start secs ans reason cost has searched dir="" tools="" wait="$OPINION_WAIT"
-  [ "${1-}" != --design ] || wait="$OPINION_WAIT_DESIGN"
-  case "${1-}" in --design|--change)
+  case "${1-}" in --design*) wait="$OPINION_WAIT_DESIGN" ;; esac
+  case "${1-}" in --design*|--change)
     dir="${2-}"; tools=Read,Grep,Glob; [ -d "$dir" ] || { _opinion_said none 'no folder to read'; return; }; set -- "$1" "${@:3}" ;;
   esac
   command -v claude >/dev/null 2>&1 || { _opinion_said none 'no claude on PATH'; return; }

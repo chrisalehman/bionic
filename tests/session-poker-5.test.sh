@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §PERSON-OWES, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §ITEM, §PARTS,
+# §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §DESIGN-CHANGED, §ITEM, §PARTS,
 # §START, §START-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
@@ -1812,6 +1812,69 @@ DC_W="$(. "$SP_SCR/lib/opinion.sh"; printf '%s|' "$OPINION_WAIT_DESIGN"; OPINION
 expect_eq "DC-9 a design has a wait of its own: an answer too late for a call is in time for it" $'pass\nnone' "${DC_W#*|}"
 DC_T="$(sed -n 's/.*put step2` with a Bash `timeout` of \([0-9]*\).*/\1/p' "${BIONIC_HOOKS_DIR}/../skills/canonical-sdlc/steps/2.md")"
 expect_true "DC-9b …and the timeout the Step 2 page gives the put (${DC_T:-none} ms) outlasts it by a minute at least" test "${DC_T:-0}" -ge "$(( (${DC_W%%|*} + 60) * 1000 ))"
+PATH="$DC_PATH"
+unbound
+
+section "§DESIGN-CHANGED: a design put again is asked about by what changed in it, with the objections still open and those kept over; the whole of it is asked about first, with --whole, and where no earlier text is kept"
+# fails-when: a later put asks the whole question, or its question lacks the difference, an objection still open or one kept over
+# (CG-2 to CG-5), or a changed requirement (CG-6); a closed objection is handed as open (CG-3); no answer is followed, counted or
+# kept (CG-7); --whole asks of the change (CG-8), lifts an objection the design holds (CG-8b) or loses a held answer to no answer
+# (CG-8c); a read is followed whose text is gone (CG-9); the put says another read or scope (each).
+bound 180; PATH="$DC_BIN:$PATH"
+# The run above, its design never read.
+/usr/bin/grep -v 'ev=approval\|ev=opinion' "$LCA" > "$LCA.t" && mv "$LCA.t" "$LCA"; seal_fixture "$PCA" "$LCA"; ab_docs "$PCA"
+CG_DIR="${PCA%/plans/*}/record/wave-01-fixture/design-reads"; rm -rf "$CG_DIR"
+cg_whole() { ( . "$SP_SCR/lib/opinion.sh"; opinion_prompt --design "$(cat "$CA_SPEC")" "$(cat "$CA_REQ")" ); }
+cg_no() { printf '{\\"ok\\": false, \\"reason\\": \\"%s\\"}' "$1"; }
+cg_line() { printf '\n%s\n' "$1" >> "$CA_SPEC"; }
+cg_part() { sed -n "/^<$1>\$/,/^<\/$1>\$/p" "$DC_BIN/asked" | sed '1d;$d'; }   # <tag> -> what the question holds in it
+cg_put() {  # <reply> [<flag>]… -> CG: exit|asks|the question asked: whole, change or none|what the put says of the read
+  : > "$DC_BIN/asked"; dc_put "$@"
+  CG=change; [ -s "$DC_BIN/asked" ] || CG=none; [ "$(< "$DC_BIN/asked")" != "$(cg_whole)" ] || CG=whole
+  CG="${DC%|*}|$CG|$(printf '%s\n' "$OUT" | sed -n "s/^poker: the design's check: //p")"
+}
+cg_put "$(cg_no 'a reader exists')"
+expect_eq "CG-1 a design never read is asked about whole" "1|1|whole|read 1, of the whole design, objects" "$CG"
+cg_line 'It reads by that reader.'; cg_put "$(cg_no 'the new line forks the count')"
+expect_eq "CG-2 changed in answer and put again, it is asked about the change" "1|1|change|read 2, of what changed since read 1, objects; an earlier objection it does not repeat is closed" "$CG"
+expect_eq "CG-2b …handed the difference, the objection still open, and the design as it stands" "+It reads by that reader.|a reader exists|yes" \
+  "$(cg_part change | /usr/bin/grep '^+[^+]')|$(cg_part open)|$(ca_said "$(cg_part design)" "$(cat "$CA_SPEC")")"
+CG_E="$(log_untag < "$LCA" | /usr/bin/grep 'ev=opinion|')"
+expect_eq "CG-2c …its event naming its count and the answer it follows, as a design's" "1:|2:$(sed -n '1s/.*|id=\([^|]*\)|.*/\1/p' <<< "$CG_E")|2" \
+  "$(sed -n 's/.*|read=\([0-9]*\).*/\1/p' <<< "$CG_E" | sed -n 1p):|$(sed -n '2s/.*|read=\([0-9]*\)|follows=\([^|]*\).*/\1:\2/p' <<< "$CG_E")|$(/usr/bin/grep -c '|form=design|' <<< "$CG_E")"
+cg_put "$DC_YES"; expect_eq "CG-2d …and put unchanged asks nothing and holds" \
+  "1|0|none|read 2, of what changed since read 1, objects; an earlier objection it does not repeat is closed; the design has not changed since, so nothing was asked" "$CG"
+cg_line 'One count.'; cg_put "$DC_YES"
+expect_eq "CG-3 the next read is handed what the newest left open, not what it closed, and its pass opens the approval" \
+  "0|1|change|read 3, of what changed since read 2, passes|the new line forks the count|+One count.|1" "$CG|$(cg_part open)|$(cg_part change | /usr/bin/grep '^+[^+]')|$(ca_open 2)"
+cg_line 'A small change.'; cg_put "$(cg_no 'a small fault')"
+expect_eq "CG-4 a small change after a pass is asked about as a change, with no objection open" \
+  "1|1|change|None: the last read passed the design.|+A small change." "${CG%|*}|$(cg_part open)|$(cg_part change | /usr/bin/grep '^+[^+]')"
+cg_put "$DC_YES" --kept 'it is meant'
+expect_eq "CG-4b …and kept over, the put says so" "0|0|none|read 4, of what changed since read 3, objects and is kept over" "${CG%%;*}"
+for CG_N in 5 5b; do
+  cg_line "Change $CG_N."; cg_put "$DC_YES"
+  expect_eq "CG-$CG_N an objection kept over is handed as kept, with its reason, and as no open one, at every read after" "0|1|change|a small fault The author's reason: it is meant|no" \
+    "${CG%|*}|$(cg_part kept | paste -sd' ' -)|$(ca_said "$(cg_part open)" 'a small fault')"
+done
+printf '\nA later need.\n' >> "$CA_REQ"; cg_put "$DC_YES"
+expect_eq "CG-6 requirements changed alone are asked about as a change" "0|1|change|+A later need." "${CG%|*}|$(cg_part change | /usr/bin/grep '^+[^+]')"
+CG_K="$(ls "$CG_DIR" | wc -l)"; cg_line 'Seven.'; cg_put 'no JSON'
+expect_eq "CG-7 no answer keeps no text" "0|1|change|read 8, of what changed since read 7, gave no answer: unreadable reply|$CG_K" "$CG|$(ls "$CG_DIR" | wc -l)"
+cg_put "$DC_YES"; expect_eq "CG-7b …is neither counted nor followed" "0|1|change|read 8, of what changed since read 7, passes|+Seven." "$CG|$(cg_part change | /usr/bin/grep '^+[^+]')"
+cg_line 'Eight.'; cg_put "$(cg_no 'a hole')" --whole
+expect_eq "CG-8 --whole asks the whole question of a changed design" "1|1|whole|read 9, of the whole design, objects" "$CG"
+cg_put "$DC_YES" --whole
+expect_eq "CG-8b …and lifts no objection the design holds as it stands" "1|0|none|read 9, of the whole design, objects; nothing was asked, because a whole read lifts no objection: change the design or keep it with --kept first" "$CG"
+cg_line 'Nine.'; cg_put "$DC_YES"; cg_put 'no JSON' --whole
+expect_eq "CG-8c a design that passed is asked about whole again, and no answer leaves its pass standing" \
+  "0|1|whole|read 11, of the whole design, gave no answer: unreadable reply|yes" "$CG|$(ca_said "$(dc_fact)" 'it passes as it stands')"
+cg_put "$(cg_no 'a late hole')" --whole; expect_eq "CG-8d …and an objection takes the pass's place" "1|1|whole" "${CG%|*}"
+for CG_A in 'step1 --whole' 'step2 --whole --kept' 'step2 --whole x'; do poke "$RCA" put $CG_A; expect_eq "CG-8e put $CG_A is a usage error (exit 2)" 2 "$RC"; done
+rm -rf "$CG_DIR"; cg_line 'Ten.'; cg_put "$DC_YES"
+expect_eq "CG-9 with no text kept of the newest read the whole design is asked about" "0|1|whole|read 12, of the whole design, passes" "$CG"
+rm -rf "$CG_DIR"; cg_put "$DC_YES"; cg_line 'Eleven.'; cg_put "$DC_YES"
+expect_eq "CG-9b …and an answer held with none has it kept at the next put of the same design" "0|1|change|read 13, of what changed since read 12, passes" "$CG"
 PATH="$DC_PATH"
 unbound
 
