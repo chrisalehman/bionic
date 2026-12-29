@@ -522,6 +522,7 @@ _follow_one() {
   else
     res=red; red="$(_follow_red "$log" "$root" "$h")"
   fi
+  # The files at a time are the runner's own word; a project's own command may say none.
   n="$(sed -n 's/^Wall: .* · width \([0-9][0-9]*\) · .*/\1/p' "$log" | tail -n 1)"
   line_event "$plan" follow "head=$h" "result=$res" "log=$rel" ${red:+"red=$red"} "secs=$FOLLOW_SECS" ${n:+"width=$n"} && FOLLOW_RED="$red" FOLLOW_LOG="$log"
 }

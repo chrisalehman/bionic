@@ -85,6 +85,7 @@ account_report() {
     ended="$(past_end "$plan" delivered)" || return 2
     if [ -n "$ended" ]; then ended="1 step"; else ended="1 abandon"; fi
   fi
+  # units_rows answers 1 for a plan with no table of tasks, and none of those fixes a finding; any other failure is unread.
   if rows="$(units_rows "$plan" 2>/dev/null)"; then
     fixes="$(units_growth "$plan" "$rows" 2>/dev/null)" || return 2
     fixes="$(awk -F'\t' '$4 == "review" { printf "%s ", $1 }' <<< "$fixes")"
