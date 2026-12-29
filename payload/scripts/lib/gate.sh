@@ -35,7 +35,7 @@
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
 # BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
 #
-# Admission takes the head of the order (whole, then landing, then work and follow by asked, then id) while gate_usage
+# Admission takes the head of the order (THE FILES, whole, landing, then work and follow by asked, then id) while gate_usage
 # fits the share and `_gate_free` covers its promise; one untaken is passed over (THE TURN). A whole request, the whole
 # suite's run, is admitted alone: while it waits nothing else is, so what is admitted ends. Follow is how release 2.13.0
 # asks for one file of that run. Unknown memory or cores in use admit only into an idle gate. Bash 3.2.
@@ -68,7 +68,6 @@ gate_share() {
   printf '%s\n' "$v"
 }
 
-# _gate_cores — the cores `_res_cores` reads, at least 1.
 _gate_cores() {
   local c
   c="$(_res_cores)"
@@ -125,7 +124,6 @@ _gate_free() {
     END { printf "%.10g", n; if (b ~ /^[0-9]+(\.[0-9]+)?$/) { x = sprintf("%.6f", c - b - n - h); printf " %.10g", (x > 0 ? x : 0) } }')"
 }
 
-# gate_width — `_gate_share_cores` floored, at least 1.
 gate_width() {
   awk -v l="$(_gate_share_cores)" 'BEGIN { w = int(l); if (w < 1) w = 1; print w }'
 }
@@ -648,8 +646,8 @@ gate_usage() {
     }'
 }
 
-# THE FILES. An ask under an admission files its own request under it. A run's first file goes in whatever is read, so a
-# run never waits on itself; each later one passes the limits, ahead of all others, since what waits for the run waits for it.
+# THE FILES. An ask under an admission files its own request under it. With none of its run's files running it goes in
+# whatever is read, so a run never waits on itself; else it passes the limits, ahead of all, as what waits for the run waits for it.
 
 # _gate_decide <id> — under the lock: rc 0 when it admitted <id>; else _G_LOOK (THE TURN).
 _gate_decide() {
