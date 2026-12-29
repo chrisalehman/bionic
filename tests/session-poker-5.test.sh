@@ -2002,7 +2002,7 @@ so_start() {  # <repo> <row> [<role>] -> the start's rc and what refused it, its
   [ "$RC" = 0 ] || [ "$m" = "$(so_made "$1" "$2")" ] || w="$w made"
   printf '%s %s' "$RC" "$w"
 }
-so_landed() { rm -f "$BIONIC_GATE_DIR/cost/landed"; landed_cost "$1" "$PSR"; }
+so_landed() { rm -f "$BIONIC_GATE_DIR/cost/agents"; landed_cost "$1" "$PSR"; }
 so_fill() { forget_digest "$RSR"; poke "$RSR" tick; printf '%s|%s' "$(printf '%s\n' "$OUT" | sed -n 's/^poker: FILL \(T.*\)/\1/p')" "$(printf '%s\n' "$OUT" | sed -n 's/^poker: no FILL — //p')"; }
 
 section "§START-ROOM: a writer starts beside another agent only where the machine has room for it, at the start and at the dispatch wall; alone it starts, and a reader starts (AC-28.2)"
@@ -2037,8 +2037,8 @@ expect_eq "SR-5 the cores free again, the agent still at work: both let the writ
 add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; add_row "$RSR" name=T5 row=T5 agent_id=at5 plan="$PSR"
 expect_eq "SR-6 idle, with two writers that have asked for no run yet: what they are promised is held for them, and both refuse a third" \
   "1 room|room" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
-rm -f "$BIONIC_GATE_DIR/cost/landed"
-# A running test is in the cores in use, so it comes off what its writer is still held.
+rm -f "$BIONIC_GATE_DIR/cost/agents"
+# From a writer's first test on, the cores in use hold what it uses, so nothing is held for it beside them.
 export BIONIC_PROBE_BUSY_CORES=3.0 BIONIC_GATE_DIR="$TMPROOT/gate-start-run"
 new_roster "$RSR"; so_landed 2; add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; mkdir -p "$BIONIC_GATE_DIR/requests"
 expect_eq "SR-7 3 of 8 cores busy, a writer open that has asked for no run: its whole promise is held, and the tick, the start and the wall refuse a second" \
@@ -2047,14 +2047,19 @@ expect_eq "SR-7 3 of 8 cores busy, a writer open that has asked for no run: its 
 s31_carry "$RSR"
 expect_absent "SR-7b …and the turn end asks for no start (SR-8c reads the same words here)" "ready with room: T7" "$(s31_reason)"
 SR_AT=$(( $(date +%s) - 120 ))
-printf 'key=k\nkind=work\nwho=%s:T1\ntree=%s\nasked=%s\nholder=%s:%s\nadmitted=%s\npromise=0:2:60\n' "$SID" "$RSR" "$SR_AT" \
+printf 'key=k\nkind=work\nwho=%s:T1\ntree=%s\nasked=%s\nholder=%s:%s\nadmitted=%s\npromise=0:1:60\n' "$SID" "$RSR" "$SR_AT" \
   "$$" "$(bash -c '. "$1/slots.sh"; _slots_since "$2"' _ "$SP_SCR/lib" "$$")" "$SR_AT" > "$BIONIC_GATE_DIR/requests/1"
+sed "s/:T1\$/:T5/" "$BIONIC_GATE_DIR/requests/1" > "$TMPROOT/sr-t5"
 expect_contains "SR-8 precondition: the store holds that run, admitted and running" "admitted=1 " \
   "$(bash -c '. "$1/gate.sh"; gate_state' _ "$SP_SCR/lib" 2>&1) "
-expect_eq "SR-8b as many in use, that writer's 2-core run admitted two minutes ago: the tick offers a second, and the start and the wall let it in" \
+expect_eq "SR-8b as many in use, that writer's first run, of 1 core, let in two minutes ago: the tick offers a second, and the start and the wall let it in" \
   "T7-r2||-|0 -" "$(so_fill)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)|$(so_start "$RSR" T7)"
 s31_carry "$RSR"
 expect_contains "SR-8c …and the turn end asks for that start" "ready with room: T7" "$(s31_reason)"
+printf 'ended=%s\nrc=0\n' "$((SR_AT + 60))" >> "$BIONIC_GATE_DIR/requests/1"
+expect_eq "SR-8d …the run ended and none since: both still let it in" "-|0 -" "$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)|$(so_start "$RSR" T7)"
+cp "$TMPROOT/sr-t5" "$BIONIC_GATE_DIR/requests/1"
+expect_eq "SR-8e …the same run another agent's: T1 has had none, and both refuse" "room|1 room" "$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)|$(so_start "$RSR" T7)"
 export BIONIC_GATE_DIR="$SP_GATE_DIR"
 unbound
 
@@ -2095,7 +2100,7 @@ expect_eq "SB-9 the count reached and no whole run owed, the version holding no 
   "0 -" "$(so_start "$RSR" T7)"
 sb_set end; SB_END="$(so_start "$RSR" T7)"; sb_set no
 expect_eq "SB-8 set to end, or to no, there is no count and no place: the same writer starts (end|no)" "0 -|0 -" "$SB_END|$(so_start "$RSR" T7)"
-rm -f "$BIONIC_GATE_DIR/cost/landed"
+rm -f "$BIONIC_GATE_DIR/cost/agents"
 unbound
 
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"

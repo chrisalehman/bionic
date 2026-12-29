@@ -1035,8 +1035,8 @@ world_machine 8 8192 30 5.4
 expect_eq "LC2 its key is next promised 1.5 at the factor 2, so 3, with a room of 1 free (promise)" "3:60" "$(lcp lk)"
 world_machine 8 8192 30 0
 lc_mid() { ( . "$GATE_LIB" 2>/dev/null; _gate_store && _gate_cores_for landing ); }
-expect_eq "LC3 a landing's run, no key of its own kept, is promised that key's 3, the only one kept; an open writer is not sized by a key, so with nothing landed it holds half the room" \
-  "3|promised=3.2 room=yes" "$(lc_mid)|$(room --owed 1)"
+expect_eq "LC3 a landing's run, no key of its own kept, is promised that key's 3, the only one kept; so is an open writer, with no task landed" \
+  "3|promised=3 room=yes" "$(lc_mid)|$(room --owed 1)"
 world_cost_cores lt 30 0.5 0.5 0.5; HOLD=1 ask_bg l0 work lt 0; wait_for 20 has l0.rc; world_tick 60; world_machine 8 8192 30 5.4
 expect_eq "LC2b …so at load 5.4, a light run admitted beside it, it waits, and at 3.4 it is admitted on that 3 (light rc|rc rc|promise)" \
   "0|75 0|0:3:60" "$(rc_of l0)|$(ask_fg l2 work lk 0) $(world_machine 8 8192 30 3.4; ask_fg l3 work lk 0)|$(field "$(id_of l3)" promise)"
@@ -1741,67 +1741,96 @@ expect_eq "SA.M the mutant asking each holder alone still scans alike, and start
   "yes|20|$SA_IDS" "$(awk -v n="${SA_MUT%%|*}" 'BEGIN { if (n > 2) print "yes" }')|${SA_MUT#*|}"
 reap
 
-section "§HELD — an open writer's promise stays whole until its landing or its stop, sized by what landed tasks' test runs cost here (AC-28.4)"
-# fails-when: a writer's promise fades with the clock, or outlives its landing or its stop; a test command's still counts
-# once a reading shows it; a promise is sized by one key's cost, by a stopped agent's runs or by the machine where an earlier run at this
-# root landed a task; with nothing landed a second writer finds none, or a third one does; a cost that cannot be kept stops a landing.
+section "§HELD — an open writer is held what landed tasks used on average over their life, until its first test is let in; from then on only its tests count (AC-28.4)"
+# fails-when: a writer's promise outlives its first test, its landing or its stop, or ends before any of them; it is sized by the seconds
+# tests ran, by a stopped agent's runs, by the room, by the old list or by nothing where an earlier run at this root landed a task; a
+# small figure is raised or dropped; a start nobody can read, or a cost that cannot be kept, is not said or stops a landing.
 hd_plan() { mkdir -p "$D/repo/.bionic/docs/plans/epic-x"; : > "$D/repo/.bionic/docs/plans/epic-x/$1.plan.md"; printf '%s' "$D/repo/.bionic/docs/plans/epic-x/$1.plan.md"; }
-hd_run() {  # <id> <agent> <admitted> <ended or -> <cores> — a test run of the agent's, this shell its holder
+hd_run() {  # <id> <agent> <admitted or -> <ended or -> <cores> — a test run of the agent's, this shell its holder
   plant "$1" work k "$$"
   sed "s/^who=.*/who=$WORLD_SID:$2/" "$BIONIC_GATE_DIR/requests/$1" > "$D/r" && mv "$D/r" "$BIONIC_GATE_DIR/requests/$1"
-  printf 'admitted=%s\npromise=0:%s:60\n' "$3" "$5" >> "$BIONIC_GATE_DIR/requests/$1"
+  [ "$3" = - ] || printf 'admitted=%s\npromise=0:%s:60\n' "$3" "$5" >> "$BIONIC_GATE_DIR/requests/$1"
   [ "$4" = - ] || printf 'ended=%s\nrc=0\n' "$4" >> "$BIONIC_GATE_DIR/requests/$1"
 }
 hd_lib() { ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; "$@" 2>&1 ); }
-hd_landed() { hd_lib gate_landed "$1" "$WORLD_SID:$2"; }
+HD_1000=1970-01-01T00:16:40Z   # the planted clock's start
+hd_landed() { hd_lib gate_landed "$1" "$WORLD_SID:$2" "${3-$HD_1000}"; }
+hd_kept() { cut -d' ' -f1-4 "$BIONIC_GATE_DIR/cost/agents" 2>/dev/null | tail -n 1; }
 hd_owed() {  # <plan> <name>... -> the promises those open writers still hold, by their roster
   local p="$1"; shift
   ( . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; printf '%s\n' "$@" | fill_gate_owed "$p" "$D/roster" "$WORLD_SID" 2>&1 )
 }
 hd_room() { room --plan "$1" --owed "$(hd_owed "$@")"; }   # <plan> <name>...
 hd_roster() { local n; for n in "$@"; do ( . "$REPO_ROOT/payload/scripts/lib/roster.sh"; roster_row_fixture session="$WORLD_SID" name="$n" launched_at=2026-09-02T00:00:00Z status=intended ); done > "$D/roster"; }
+hd_land() { ( . "$REPO_ROOT/payload/scripts/lib/roster.sh"; roster_mark_landed "$D/roster" "$1" "$(printf '%040d' 1)" 2026-09-02T01:00:00Z ); }
 fresh held; world_machine 8 8192 30 0; HP="$(hd_plan wave-1)"; HP2="$(hd_plan wave-2)"; hd_roster w1 w2 w3
-expect_eq "HE.1 nothing landed at this root: each writer is held half the room free, so a second has room beside one and a third waits (none open|one|two)" \
-  "promised=0 room=yes|promised=3.2 room=yes|promised=6.4 room=no" "$(room --plan "$HP" --owed 0)|$(hd_room "$HP" w1)|$(hd_room "$HP" w1 w2)"
-world_machine 8 8192 30 3.0; HE_0="$(hd_room "$HP" w1)"; world_machine 8 8192 30 5.0
-expect_eq "HE.1c …the room free is what the cores in use leave; under one core each, a second waits (3.0 in use|5.0)" \
-  "promised=1.7 room=yes|promised=1 room=no" "$HE_0|$(hd_room "$HP" w1)"; world_machine 8 8192 30 0
-hd_run 1 T9 1000 1060 6
-expect_eq "HE.1b …a stopped agent's runs are no measure of a task: still half the room" "promised=3.2 room=yes" "$(hd_room "$HP" w1)"
-hd_run 2 T1 1000 1060 1; hd_run 3 T1 1030 1060 2; hd_run 4 T1 1200 1260 1.5; hd_landed "$HP" T1
-expect_eq "HE.2 a task landed whose runs held 1 and 2 cores together, then 1.5: 210 core-seconds over 120 s, so each open writer is owed 1.75" \
-  "promised=1.75 room=yes|promised=3.5 room=yes|promised=5.25 room=no" "$(hd_room "$HP" w1)|$(hd_room "$HP" w1 w2)|$(hd_room "$HP" w1 w2 w3)"
-expect_eq "HE.3 a later run at this root with nothing landed takes the earlier run's figure, and not half the room" \
-  "promised=1.75 room=yes" "$(hd_room "$HP2" w1)"
-hd_run 5 T2 1000 1060 3; hd_landed "$HP2" T2
-expect_eq "HE.3b …and its own landed task's once one has landed; the earlier run keeps its own" "promised=3 room=yes|promised=1.75 room=yes" \
+expect_eq "HE.1 nothing landed at this root and no file measured: each writer is held one file's fixed figure, so of 6.4 cores a fourth finds no room (none open|one|two|three)" \
+  "promised=0 room=yes|promised=$(pr 1) room=yes|promised=$(pr 2) room=yes|promised=$(pr 3) room=no" \
+  "$(room --plan "$HP" --owed 0)|$(hd_room "$HP" w1)|$(hd_room "$HP" w1 w2)|$(hd_room "$HP" w1 w2 w3)"
+printf '1 2.5 1.61\n' > "$BIONIC_GATE_DIR/factor"; HE_0="$(hd_room "$HP" w1)"; world_machine 8 8192 30 3.0
+expect_eq "HE.1c …with files measured, the middle one's 2.5, whatever room is free (6.4 free|3.4)" \
+  "promised=2.5 room=yes|promised=2.5 room=no" "$HE_0|$(hd_room "$HP" w1)"; world_machine 8 8192 30 0
+hd_run 1 T9 1000 1060 6; printf '6 60 1000 T8 %s\n' "$HP" > "$BIONIC_GATE_DIR/cost/landed"
+expect_eq "HE.1b …a stopped agent's runs are no measure of a task, nor is the list an earlier release kept" "promised=2.5 room=yes" "$(hd_room "$HP" w1)"
+hd_run 2 T1 1000 1060 1; hd_run 3 T1 1030 1060 2; hd_run 4 T1 1200 1260 1.5; world_clock 1420; hd_landed "$HP" T1
+expect_eq "HE.2 a task landed 420 s after it started, its runs at 1 and 2 cores together and then 1.5: 210 core-seconds over its life, so each open writer is held 0.5 (kept|one|two|three)" \
+  "0.5 420 1420 T1|promised=0.5 room=yes|promised=1 room=yes|promised=1.5 room=yes" "$(hd_kept)|$(hd_room "$HP" w1)|$(hd_room "$HP" w1 w2)|$(hd_room "$HP" w1 w2 w3)"
+HE_0=''; for n in '' yesterday 1970-01-01T00:23:40Z; do HE_0="$HE_0$(hd_landed "$HP" T1 "$n"; echo "$? ")"; done
+expect_eq "HE.2b a start that is missing, unreadable or no earlier than the landing keeps nothing and says so (rc 1); an agent that ran no test keeps nothing (rc 0)" \
+  "1 1 1 0|0.5 420 1420 T1" "$HE_0$(hd_landed "$HP" T7; echo $?)|$(hd_kept)"
+expect_eq "HE.3 a later run at this root with nothing landed takes the earlier run's figure, and not a file's" \
+  "promised=0.5 room=yes" "$(hd_room "$HP2" w1)"
+hd_run 5 T2 1000 1060 7; hd_landed "$HP2" T2
+expect_eq "HE.3b …and its own landed task's once one has landed; the earlier run keeps its own" "promised=1 room=yes|promised=0.5 room=yes" \
   "$(hd_room "$HP2" w1)|$(hd_room "$HP" w1)"
 mkdir -p "$D/other/plans"; : > "$D/other/plans/wave-1.plan.md"
-expect_eq "HE.3c …and another root takes neither" "promised=3.2 room=yes" "$(hd_room "$D/other/plans/wave-1.plan.md" w1)"
-hd_run 6 w1 1300 - 1; world_clock 1300
-expect_eq "HE.4 w1 runs a test at 1 core, its promise in no reading yet: 1 for the run and 2 more for the writer, 3 in all" "promised=3 room=yes" "$(hd_room "$HP2" w1)"
-world_clock 4900
-expect_eq "HE.4b an hour on the run's 1 shows in the reading, and the writer still holds the other 2" "promised=2 room=yes" "$(hd_room "$HP2" w1)"
-hd_run 6 w1 1300 1360 1
-expect_eq "HE.4c …and all 3 once that run has ended, an hour after the writer began" "promised=3 room=yes" "$(hd_room "$HP2" w1)"
-( . "$REPO_ROOT/payload/scripts/lib/roster.sh"; roster_mark_landed "$D/roster" w1 "$(printf '%040d' 1)" 2026-09-02T01:00:00Z )
-expect_eq "HE.5 landed: w1 is owed nothing, and w2 beside it is owed its 3" "promised=0 room=yes|promised=3 room=yes" "$(hd_room "$HP2" w1)|$(hd_room "$HP2" w1 w2)"
+expect_eq "HE.3c …and another root takes neither" "promised=2.5 room=yes" "$(hd_room "$D/other/plans/wave-1.plan.md" w1)"
+: > "$D/other/plans/small.plan.md"; hd_run 8 T5 1000 1010 1; world_clock 11000; hd_landed "$D/other/plans/small.plan.md" T5
+expect_eq "HE.3d a task that used 10 core-seconds in 10,000 s counts for that little: not raised, not dropped" "promised=0.001 room=yes" "$(hd_room "$D/other/plans/small.plan.md" w1)"
+hd_run 6 w1 - - 1
+expect_eq "HE.4 hours on, w1's first test waits for its turn: its whole promise is held" "promised=1 room=yes" "$(hd_room "$HP2" w1)"
+hd_run 6 w1 11000 - 3
+expect_eq "HE.4b let in at 3 cores, in no reading yet: those 3 count, and for w1 nothing beside them" "promised=3 room=yes" "$(hd_room "$HP2" w1)"
+world_clock 11005; HE_0="$(hd_room "$HP2" w1)"; hd_run 6 w1 11000 11060 3; world_clock 14600
+expect_eq "HE.4c …nothing once a reading shows that run, nor when it has ended, nor with a second one waiting; w2 beside it, with no run yet, is held its 1 (running|ended|waiting|w2 too)" \
+  "promised=0 room=yes|promised=0 room=yes|promised=0 room=yes|promised=1 room=yes" "$HE_0|$(hd_room "$HP2" w1)|$(hd_run 9 w1 - - 1; hd_room "$HP2" w1)|$(hd_room "$HP2" w1 w2)"
+hd_land w2
+expect_eq "HE.5 landed: w2 is owed nothing, and w3 beside it is owed its 1" "promised=0 room=yes|promised=1 room=yes" "$(hd_room "$HP2" w2)|$(hd_room "$HP2" w2 w3)"
 hd_slots() { hd_lib roster_slot_writers "$D/roster" "$D/none" "$WORLD_SID" "$D/none" "${1:-}" | paste -sd' ' -; }
 expect_eq "HE.5b stopped: w2 is no writer at work, so it is owed nothing" "w1 w2 w3|w1 w3" "$(hd_slots)|$(hd_slots "w2 2026-09-02T02:00:00Z")"
-chmod 555 "$BIONIC_GATE_DIR/cost"; hd_run 7 T3 1000 1060 5
-expect_eq "HE.6 a cost that cannot be kept is said (rc 1), and the figures kept stand" "1|promised=3 room=yes" \
-  "$(hd_landed "$HP2" T3 >/dev/null; echo $?)|$(hd_room "$HP2" w2)"
-hd_mark() {  # -> the landing's roster mark with T3's cost unkept: rc, the name marked, what it says
+chmod 555 "$BIONIC_GATE_DIR/cost"; hd_run 7 T3 14000 14200 9
+expect_eq "HE.6 a cost that cannot be kept is said (rc 1), and the figures kept stand" "1|promised=1 room=yes" \
+  "$(hd_landed "$HP2" T3 >/dev/null; echo $?)|$(hd_room "$HP2" w3)"
+hd_mark() {  # [<field>=<value>]... -> T3's roster mark at its landing: rc, the name marked, what it says; the fields make a second row; HD_FROM, the session that handed it on
   ( . "$REPO_ROOT/payload/scripts/lib/line.sh" 2>/dev/null; bionic_need roster.sh roster_path; LINE_SID="$WORLD_SID"
-    mkdir -p "$D/repo/.bionic/tmp"; roster_row_fixture session="$WORLD_SID" name=T3 row=T3 status=intended > "$(roster_path "$D/repo" "$WORLD_SID")"
+    mkdir -p "$D/repo/.bionic/tmp"; HD_R="$(roster_path "$D/repo" "$WORLD_SID")"
+    if [ -n "${HD_FROM:-}" ]; then _line_plan_agent() { echo T3; }; roster_row_fixture session="$WORLD_SID" name=T3 row=T3 agent_id=a3 status=identified launched_at=1970-01-01T03:58:20Z adopted_from="$HD_FROM"
+    else roster_row_fixture session="$WORLD_SID" name=T3 row=T3 agent_id=a3 status=intended launched_at=1970-01-01T03:53:20Z; fi > "$HD_R"
+    [ "$#" -eq 0 ] || roster_row_fixture session="$WORLD_SID" name=T3 row=T3 agent_id=a3 status=intended "$@" >> "$HD_R"
     _line_roster_mark "$HP2" "$D/repo" T3 "$(printf '%040d' 2)" 2026-09-02T01:00:00Z > "$D/said" 2>&1; echo "$?|$LINE_MARKED|$(cat "$D/said")" )
 }
 expect_regex "HE.6b …the landing goes on: the roster is marked, and it says the cost was not kept" '^0\|T3\|.*T3.*not kept' "$(hd_mark)"
 chmod 755 "$BIONIC_GATE_DIR/cost"
-expect_eq "HE.6c …and the same landing with the folder writable says nothing and keeps it: 3 and 5, so 4" "0|T3||promised=4 room=no" \
-  "$(hd_mark)|$(hd_room "$HP2" w2)"
-R="$BIONIC_GATE_DIR/requests"; rm "$BIONIC_GATE_DIR/cost/landed"; hd_run 1 w___ 1000 1060 2; hd_run 2 w___ 1000 - 9
-NM="$(export LC_ALL=en_US.UTF-8 BIONIC_GATE_AGENT='w é'; . "$GATE"; hd_landed "$HP" 'w é'; cut -d' ' -f4 "$BIONIC_GATE_DIR/cost/landed"
+expect_eq "HE.6c …and the same landing with the folder writable says nothing and keeps it from the start its row names, 600 s back: 1,800 core-seconds, so 3, and with the 1 before it 2" \
+  "0|T3||3 600 14600 T3|promised=2 room=yes" "$(hd_mark)|$(hd_kept)|$(hd_room "$HP2" w3)"
+expect_eq "HE.6d …a row opened again 100 s back does not shorten the life" "0|T3||3 600 14600 T3" \
+  "$(hd_mark launched_at=1970-01-01T04:01:40Z "extended=1970-01-01T04:01:40Z more")|$(hd_kept)"
+expect_eq "HE.6e …and a row an earlier session handed on, with no launch of its own here, its name the plan's, gives the start it carries" "0|T3||6 300 14600 T3" \
+  "$(HD_FROM=other hd_mark)|$(hd_kept)"
+# An 8-core machine at the share and reserve a fresh install has, then one of 14: what each leaves free is worked out beside it.
+HD_SET="$(cat "$CLAUDE_CONFIG_DIR/bionic/reserve")"; fresh held-scenes; printf '92\n' > "$CLAUDE_CONFIG_DIR/bionic/share"; printf '1\n' > "$CLAUDE_CONFIG_DIR/bionic/reserve"
+HP="$(hd_plan wave-1)"; hd_roster w1 w2 w3 w4; landed_cost 0.7 "$HP"
+hd_run 1 w1 1000 1050 2; hd_run 2 w1 1050 - 2; world_clock 1100
+expect_eq "HE.7 one agent past its first test, 5.65 of 8 cores in use, 0.71 free: its reservation is not laid on the reading that holds its tests, so a second starts; on 14 cores with 11.17 in use, the same" \
+  "promised=0 room=yes|promised=0 room=yes" "$(world_machine 8 8192 30 5.65; hd_room "$HP" w1)|$(world_machine 14 8192 30 11.17; hd_room "$HP" w1)"
+expect_eq "HE.7b …an agent that has run none counts at what landed tasks used, 0.7, and none starts beside it (8 cores|14)" \
+  "promised=0.7 room=no|promised=0.7 room=no" "$(world_machine 8 8192 30 5.65; hd_room "$HP" w4)|$(world_machine 14 8192 30 11.17; hd_room "$HP" w4)"
+rm "$BIONIC_GATE_DIR"/cost/*; landed_cost 2.26 "$HP"; hd_run 3 w2 1000 1050 2; hd_run 4 w3 1050 - 2
+expect_eq "HE.7c three agents past their first test, the processor 61% idle, a task using 2.26: a fourth starts; on 14 cores with 4.76 in use beside two, a third (8 cores|14)" \
+  "promised=0 room=yes|promised=0 room=yes" "$(world_machine 8 8192 30 3.12; hd_room "$HP" w1 w2 w3)|$(world_machine 14 8192 30 4.76; hd_room "$HP" w1 w2)"
+printf '%s\n' "$HD_SET" > "$CLAUDE_CONFIG_DIR/bionic/reserve"
+R="$BIONIC_GATE_DIR/requests"; rm "$R"/* "$BIONIC_GATE_DIR"/cost/*; world_clock 1000; hd_run 1 w___ 1000 1060 2; hd_run 2 w___ 1000 - 9; world_clock 1060
+NM="$(export LC_ALL=en_US.UTF-8 BIONIC_GATE_AGENT='w é'; . "$GATE"; hd_landed "$HP" 'w é'; cut -d' ' -f4 "$BIONIC_GATE_DIR/cost/agents"
   gate_owed "$HP" "$WORLD_SID:w é"; BIONIC_GATE_MARK="$(gate_mark_put 'w é')" gate_mark_held; echo " $?"
   rm "$R"/*; gate_ask work k --within 0 >/dev/null; sed -n s/^who=//p "$R"/*)"
 expect_eq "NM.1 one name" "w___ 0 0 $WORLD_SID:w___" "$(echo $NM)"
