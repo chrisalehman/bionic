@@ -677,7 +677,8 @@ expect_contains "CR-2b …naming the approved head, the corrected head, the file
   "|ev=correction|from=$CR_H|head=$CR_C|changelog=$(git -C "$R" rev-parse "$CR_C:CHANGELOG.md")|by=" \
   "$(log_untag < "$L")"
 prr_publish
-expect_eq "CR-3 release exits 0 and the remote holds the corrected head" "0|$CR_C" "$DOOR_RC|$(cr_remote)"
+expect_eq "CR-3 release exits 0 and the remote holds the corrected head, the entry's reviews written one commit past it" "0|$CR_C|CHANGELOG.md" \
+  "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH^")|$(git -C "$R" diff --name-only "$CR_C" "$(cr_remote)")"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 expect_eq "CR-4 …with no ask opened and no approval recorded by the release" "$CR_ASKS" "$(cr_asked)"
 printf 'A note.\n' > "$R/README.md"; git -C "$R" add README.md && git -C "$R" commit --quiet -m prose; CR_P="$(prr_head)"
