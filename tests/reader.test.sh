@@ -798,7 +798,7 @@ expect_contains "a round drawn at a sum carries it by name on its line" "|key=ap
   "$(pr_lib reader.sh reader_ask_rounds "$AP" | /usr/bin/grep -F '|plan_sum=1234 55')"
 
 section "ASK-DOORS"
-# fails-when: a passing reading leaves its waiver open; the Stop leaves step asks open or closes an unapproved plan's.
+# fails-when: a passing reading leaves its waiver open; the Stop closes a step ask, which only its answer closes.
 . "$(dirname "$0")/lib/bound-marker.sh"; . "$(dirname "$0")/lib/roster-row.sh"
 POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"; S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"; . "$(dirname "$0")/session-poker.prelude.sh"
 AL="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; POKE_BOUND=180
@@ -836,10 +836,9 @@ for a in 0 1; do
     s47_plan "$SR" 8 "| T1 | 4 | build | a work row | implementor | — | 10 | REQ-x | payload/a.sh | pending | |")"; bound_marker "$SR" "$SID" "$SW"
   for k in $SW_KEYS; do OWED_PLAN="$SW" OWED_ROOT="$SR" OWED_SID=sw-sid al owed_open "$k" "approval: $k" "Do you approve?"; done
   SB="$(reg "$SR" "$SW")"; s31_stop "$SR" "$(s31_transcript "$SR" "carry on")"
-  SWEPT="${SWEPT:-}$a:$SB>$(reg "$SR" "$SW")>$(al owed_lines "$SW" "$SR" | /usr/bin/grep -c '|state=closed|by=plan approved-by|') "
+  SWEPT="${SWEPT:-}$a:$SB>$(reg "$SR" "$SW") "
 done
-expect_eq "the Stop over a plan with no approved-by: closes no step ask; over one carrying it, all four, the closer named" \
-  "0:$SW_KEYS>$SW_KEYS>0 1:$SW_KEYS>>4 " "$SWEPT"
+expect_eq "the Stop closes no step ask, over a plan with no approval or one approved" "0:$SW_KEYS>$SW_KEYS 1:$SW_KEYS>$SW_KEYS " "$SWEPT"
 
 section "HANDS"
 # fails-when: a hand act leaves no event or one with no reason; the writer accepts none; the tick's withdrawal counts.

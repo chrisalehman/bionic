@@ -183,7 +183,7 @@ owed_open() {
   _owed_key_ok "$key" || return 1
   key="$(owed_key "$key")"
   case "$key" in approve:release|approve:standing.*|waive:*) yes="" ;; esac
-  case "$key" in approve:step[0-3]|approve:amend|approve:release) num=next ;; esac
+  case "$key" in approve:step[0-3]|approve:step[12].amend|approve:amend|approve:release) num=next ;; esac
   case "$yes:$ans" in yes:|yes:-) yes="" ;; yes:*'<n>'*) case ";$ans;" in *';1;'*) ;; *) yes="yes;1" ;; esac ;; esac
   title="$(_owed_clean "${2:-}")"
   reply="$(_owed_clean "${3:-}")"
@@ -292,14 +292,29 @@ owed_approved() {
 
 # owed_approved_keep <plan> [<cksum> [approving]] -> 0 when the plan's bytes, of <cksum> if named, are kept by one mv.
 owed_approved_keep() {
+  _owed_keep "${1:-}" "${1:-}" "${2:-}" "${3:-approved}" && { [ -n "${3:-}" ] || rm -f "${_SEAL_FILE%.seal}.approving"; return 0; }
+}
+_owed_keep() {  # <plan> <file> <its cksum, or nothing> <the kept name's end>
   local tmp
-  [ -f "${1:-}" ] && bionic_need seal.sh _seal_place && _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null \
+  [ -f "$2" ] && bionic_need seal.sh _seal_place && _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null \
     && bionic_new "$_SEAL_HOME/.new" || return 1
   tmp="$BIONIC_NEW"
-  cp "$1" "$tmp" 2>/dev/null && { [ -z "${2:-}" ] || [ "$(cksum < "$tmp")" = "$2" ]; } \
-    && mv -f "$tmp" "${_SEAL_FILE%.seal}.${3:-approved}" 2>/dev/null \
-    && { [ -n "${3:-}" ] || rm -f "${_SEAL_FILE%.seal}.approving"; return 0; }
+  cp "$2" "$tmp" 2>/dev/null && { [ -z "$3" ] || [ "$(cksum < "$tmp")" = "$3" ]; } \
+    && mv -f "$tmp" "${_SEAL_FILE%.seal}.$4" 2>/dev/null && return 0
   rm -f "$tmp"; return 1
+}
+
+# A document's approved text is kept beside the plan's, named by its sum: the standing approval's `doc=` says which is
+# read, so one kept for an approval never written is not.
+owed_document_keep() { _owed_keep "$1" "$2" "$3" "approved.${3// /-}"; }  # <plan> <document> <its cksum>
+# owed_document_changed <plan> <step> -> 0 when that step's own document changed since its approval: PLAN_STEP_DOC it,
+# OWED_DOC_KEPT its approved text, empty when none is kept.
+owed_document_changed() {
+  OWED_DOC_KEPT=""
+  bionic_need plan.sh plan_step_changed && plan_step_changed "$1" "$2" && [ "$PLAN_STEP_DOC" != "$1" ] || return 1
+  bionic_need seal.sh _seal_place && _seal_place "$1" || return 0
+  OWED_DOC_KEPT="${_SEAL_FILE%.seal}.approved.${PLAN_STEP_WAS// /-}"
+  [ "$(cksum 2>/dev/null < "$OWED_DOC_KEPT")" = "$PLAN_STEP_WAS" ] || OWED_DOC_KEPT=""
 }
 
 # owed_plan_rows <plan> -> `<id> TAB added|changed|dropped` per `## Tasks` row unlike the approved text's of its id:
@@ -370,13 +385,13 @@ _OWED_ROUND_AWK='
   line_kv("state") == "open" { round(k, r, "open", line_kv("at"), "-"); next }
   { o = line_kv("opened"); round(k, r, "closed", (o == "" ? "-" : o), line_kv("at")) }'
 
-# owed_stops <plan> -> `<n> <minutes>`: the person's asks since step 3
+# owed_stops <plan> [kinds] -> `<n> TAB <minutes>[ TAB <kind> <n>, …]`: the person's asks since step 3
 _OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
 owed_stops() {
   local l
-  bionic_need reader.sh reader_kept_read && l="$(reader_kept_read "$1" state '$1 == "run" { a = line_kv("step3") }
-    $1 == "asked" && line_kv("kind") ~ /^(approve|decide|ruling|waive|gate|hold)$/ { n += line_kv("n_after"); t += line_kv("secs_after"); u += line_kv("untimed") }
-    END { if (a != "") printf "%d\t%s\n", n, u ? "unverified" : sprintf("%d", t / 60 + 0.5) }')" && [ -n "$l" ] && printf '%s\n' "$l"
+  bionic_need reader.sh reader_kept_read && l="$(reader_kept_read "$1" state -v by="${2:-}" '$1 == "run" { a = line_kv("step3") }
+    $1 == "asked" && line_kv("kind") ~ /^(approve|decide|ruling|waive|gate|hold)$/ && (m = line_kv("n_after")) { n += m; t += line_kv("secs_after"); u += line_kv("untimed"); k = k ", " line_kv("kind") " " m }
+    END { if (a != "") printf "%d\t%s%s\n", n, u ? "unverified" : sprintf("%d", t / 60 + 0.5), (by == "" ? "" : "\t" substr(k, 3)) }')" && [ -n "$l" ] && printf '%s\n' "$l"
 }
 
 # owed_approved_ready [<key>] -> the first approval's epoch (default step3) over the facts made ready.
@@ -393,6 +408,8 @@ owed_approval_answers() { case "${1:-}" in size-room) printf 'size-room <n>' ;; 
 # Each kind's closing command: `<key globs>|<command>`, the first row a key matches.
 OWED_CLOSERS="approve:release|release <version>
 approve:amend|approve plan
+approve:step1.amend|approve step1
+approve:step2.amend|approve step2
 approve:*|approve <id>
 row:*|approve <id> or waive <id> --why '<why>'
 waive:*|waive <id> --why '<why>'

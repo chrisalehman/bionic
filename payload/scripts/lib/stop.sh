@@ -29,7 +29,6 @@ stop_facts_load() {  # -> always 0
 }
 
 bionic_need patrol.sh tick_digest_path
-bionic_need owed.sh owed_close || :
 
 # The hook's directory, once: _ABS is `cd && pwd`'s answer, empty when it cannot be entered; _RAW is dirname's.
 _stop_hook_dirname() {  # -> _STOP_HOOK_DIR_RAW, dirname "$0" without the fork
@@ -908,26 +907,9 @@ ST_READY
   return 0
 }
 
-# On Stop, an approved plan's open step asks are closed. Silent: a send may take 5 s, so the watcher sends.
-stop_steps_close() {  # <event> -> always 0
-  [ "${1:-}" = Stop ] || return 0
-  declare -F owed_close >/dev/null 2>&1 || return 0
-  local k open
-  stop_facts_load
-  [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -n "${BIONIC_RUN_PLAN:-}" ] \
-    && fill_plan_approved "$BIONIC_RUN_PLAN" >/dev/null 2>&1 || return 0
-  # A close reads the store whole.
-  open="$(bionic_need proof.sh _proof_ask && _proof_ask "$BIONIC_RUN_PLAN" reader_ask_rounds "$BIONIC_RUN_PLAN" 2>/dev/null)" || open=""
-  for k in approve:step0 approve:step1 approve:step2 approve:step3; do
-    case "$open" in *"|ev=ask|key=$k|state=open|"*) owed_close "$k" "plan approved-by" >/dev/null 2>&1 ;; esac
-  done
-  return 0
-}
-
 # It and the two writers below never print, so run in the C locale: bash 3.2 and awk lag in UTF-8.
 stop_fill_ledger() {  # <event> -> always 0
   local -x LC_ALL=C
-  stop_steps_close "${1:-}"
   [ "${1:-}" != Stop ] || stop_turn_facts
   return 0
 }

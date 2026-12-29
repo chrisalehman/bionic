@@ -141,11 +141,12 @@ expect_false "(u1) …before any landing tree exists" test -e "$RU/.bionic/tmp/l
 RU2="$(ll_rworld)"; HU2="$(ll_head "$RU2")"
 git -C "$RU2/.worktrees/T1" add -f .bionic && git -C "$RU2/.worktrees/T1" commit -qm "T1: the link, committed"
 TU2="$(git -C "$RU2/.worktrees/T1" rev-parse HEAD)"
-LL_MUTANT='s/_wt_bionic_committed "\$root" "\$acc" "\$head"/false/' LL_MUTANT_FN=_line_ready ll_drive "$RU2" T1 "$WORLD_ROOT/u-T1.out"
+LL_MUTANT='/_line_guard /d' LL_MUTANT_FN=_line_ready ll_drive "$RU2" T1 "$WORLD_ROOT/u-T1.out"
 ll_wait_file "$WORLD_ROOT/u-T1.out.rc" 300
 expect_true "(u2m) MUTANT the ready guard removed: a landing tree is built first (the row can fail)" test -d "$RU2/.bionic/tmp/landing/1"
-expect_eq "(u2m) …and the publish's own guard still refuses it, GUARD first, nothing published" "1 GUARD T1 .bionic $TU2 $HU2" \
-  "$(cat "$WORLD_ROOT/u-T1.out.rc" 2>/dev/null) $(head -1 "$WORLD_ROOT/u-T1.out") $(ll_head "$RU2")"
+expect_eq "(u2m) …and the publish's own guard still refuses it, its check named and then GUARD, nothing published" \
+  "2 CHECK T1 guard refused GUARD T1 .bionic $TU2 $HU2" \
+  "$(cat "$WORLD_ROOT/u-T1.out.rc" 2>/dev/null) $(head -2 "$WORLD_ROOT/u-T1.out" | paste -sd' ' -) $(ll_head "$RU2")"
 
 section "§WINDOW: the hand-holds count is read over a window, every source by its own time"
 ww_report() {

@@ -138,7 +138,7 @@ run_counts() {
 
 # release_figures <plan> <project root> <head> <instant> -> the entry's measured figures, a line each: `figure: <label> ·
 # 2.12.0 <was> · now <now>`, `-` for a figure that cannot be read. The six the tool measures come first: the follower's
-# newest green result at or before <instant> gives the run's seconds and the files' from its log's `Wall:` line and the
+# newest green result at or before <instant> (lib/past.sh `past_whole`) gives the run's seconds and the files', and the
 # files over 300 from the `.sec` file beside the log; the tests' characters are counted at <head>; the alerts answered
 # are the `answer` and `width` events; the time runs from the newest queue landing of a row born in the run to the first
 # `ready` of a release row after it, to <instant> while none stands, `none` when no such row landed. The one-off figures
@@ -146,13 +146,12 @@ run_counts() {
 # cannot be read.
 release_figures() {
   local plan="$1" root="$2" head="$3" on="$4" ev log sec wall over t n s tsv
-  bionic_need reader.sh reader_q_log && bionic_need line.sh _line_release_rows || return 2
-  ev="$(reader_q_log "$plan" --ev follow,answer,width,published,born,ready 2>/dev/null)" || return 2
+  bionic_need past.sh past_whole && bionic_need line.sh _line_release_rows || return 2
+  ev="$(reader_q_log "$plan" --ev answer,width,published,born,ready 2>/dev/null)" || return 2
   ev="$(printf '%s\n' "$ev" | awk -F'|' -v t="$on" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t')"
-  log="$(printf '%s\n' "$ev" | awk -F'|' "$_LINE_FIELDS_AWK"'line_kv("ev") == "follow" && line_kv("result") == "green" { l = line_kv("log") } END { print l }')"
-  [ -z "$log" ] || [ -f "$log" ] || log="$(docs_path "$root" "$log")"
+  log="$(past_whole "$plan" "$on" 2>/dev/null)" || return 2
   sec="${log%.log}.sec"
-  wall="$(awk '/^Wall: [0-9]+s/ { w = $2; k = $0; sub(/s.*/, "", w); sub(/.* work /, "", k); sub(/s.*/, "", k); print w, k }' "$log" 2>/dev/null | tail -n 1)"
+  wall="$(past_wall "$log")" || wall=""
   over="$(awk -F'\t' '$2 ~ /^[0-9]+$/ { m = 1; if ($2 > 300) n++ } END { if (m) print n + 0 }' "$sec" 2>/dev/null)"
   t="$(git -C "$root" grep -h -I -e '' "$head" -- 'tests/*.sh' 2>/dev/null | LC_ALL=C tr -d '[:space:]' | wc -c | tr -d ' ')"
   n="$(printf '%s\n' "$ev" | awk -F'|' "$_LINE_FIELDS_AWK"'line_kv("ev") == "answer" || line_kv("ev") == "width" { n++ } END { print n + 0 }')"

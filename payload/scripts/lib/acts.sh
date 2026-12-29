@@ -70,6 +70,7 @@ session-poker.sh release-note	free	delete the file it names	-
 session-poker.sh promote	free	delete the copy	-
 session-poker.sh resume	free	none needed: it binds as bind does	-
 session-poker.sh sitrep	free	-	-
+session-poker.sh account	free	-	-
 session-poker.sh stop-run	free	start the run again	-
 session-poker.sh tick	free	none needed: it reads and asks only	-
 session-poker.sh duty	free	-	-

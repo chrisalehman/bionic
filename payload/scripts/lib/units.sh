@@ -2492,6 +2492,34 @@ units_fix_forecast() {
   printf '%s' "$v"
 }
 
+# fix_cost_now <plan> <question> [<record>#<n>] -> the least a fix costs now, in seconds by the run's own record (lib/past.sh):
+# `check`, `run` and `read`, the newest merge check, whole run and read of <question>, each `<part>\t<seconds>\t<shared>`, then
+# `the least\t<their sum>\t<leaves out …>`. A part never taken reads `not taken yet` and one unread `not read`, never 0. <shared>:
+# the other open fixes that owe the part already, a row, or a cause called to fix that no row has yet; the merge check is each
+# fix's own, and <record>#<n>, the cause weighed, is no other. The writer's own time is in none of it. 2 unread.
+fix_cost_now() {
+  local plan="${1:-}" q="${2:-}" k v rv born st got=""
+  bionic_need past.sh past_read_secs && bionic_need proof.sh proof_findings_standing && [ -n "$q" ] || return 2
+  rv="$(reader_q_reviews "$plan")" && born="$(_units_born_rows "$plan" 10)" && st="$(proof_findings_standing "$plan")" || return 2
+  for k in "check past_landing_secs" "run past_whole_secs" "read past_read_secs"; do
+    v="$("${k#* }" "$plan" "$q")" || v="not read"
+    got="$got${k%% *}"$'\t'"${v:-not taken yet}"$'\n'
+  done
+  printf '%s\n\034\n' "$rv" "$born" "$st" "$got" | awk -F'\t' -v q="$q" -v own="${3:-}" "$_LINE_FIELDS_AWK"'
+    function add(k, who) { S[k] = S[k] (S[k] == "" ? "" : ",") who }
+    function owe(who, reads) { add("run", who); if (reads) add("read", who) }
+    function asks(id) { sub(/#[0-9]+$/, "", id); return Q[id] == q }
+    $0 == "\034" { part++; next }
+    $0 == "" { next }
+    !part { Q[line_kv_of($0, "evidence")] = line_kv_of($0, "question"); next }
+    part == 1 { if ($2 !~ /^(review|regression) / || $5 !~ /^(pending|active)$/) next
+      n = split($3, f, ","); r = o = 0; for (i = 1; i <= n; i++) { had[f[i]]; r += asks(f[i]); o += f[i] == own }
+      if (!o) owe($1, r); next }
+    part == 2 { split($0, f, " "); if (f[4] == "fix" && f[1] != own && !(f[1] in had)) owe(f[1], asks(f[1])); next }
+    { print $0 "\t" S[$1]; if ($2 ~ /^[0-9]+$/) { sum += $2; some = 1 } else out = out (out == "" ? "leaves out " : ", ") $1 }
+    END { print "the least\t" (some ? sum : "not taken yet") "\t" out }'
+}
+
 # units_growth <plan> [<its units_rows>] -> `<id>\t<planned|added>\t<cause>\t<class>` per row; rc 1 when no rows read.
 # Added: unlike the kept approved text, named by an approved amendment, or born with a reason (start's bare birth is a
 # planned row's). Cause: a regression's suite, else the section's `cause:`. Class, the first that holds: review (born

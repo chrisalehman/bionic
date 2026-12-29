@@ -592,7 +592,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
     rounds="$(owed_stops "$plan")"
     stops="${rounds%%	*}"; wait="${rounds#*	}"
     asks="$( { sitrep_card_puts "$plan" "$root" | awk -F'\t' '{ print "P\t" $1 "\t" $2 }'
-        printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+|approve:amend|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
+        printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+([.]amend)?|approve:amend|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
           function round(k, r, st, o, c) { print "R\t" k "\t" r "\t" st "\t" o "\t" c }'"$_OWED_ROUND_AWK"
       } | awk -F'\t' -v s="$start" -v now="$(sitrep_now)" "$_PATROL_ISO_AWK"'
       function norm(x) { if (length(x) == 17 && substr(x, 17, 1) == "Z") return substr(x, 1, 16) ":00Z"; return x }
@@ -770,7 +770,13 @@ sitrep_approved_at() {
 }
 
 # sitrep_delivered_at <plan> -> the epoch the run was delivered; else nothing; 2 when unread
-sitrep_delivered_at() { ! bionic_need past.sh past_end || past_end "$1" delivered; }
+sitrep_delivered_at() {
+  local st
+  _sitrep_reader && bionic_need past.sh past_end || return 0
+  # Asked of the facts held, which starts no program: a run still open has no end to read.
+  st="$(reader_main "$1" step 2>/dev/null)" || return 2
+  case "$st" in *state=delivered) past_end "$1" delivered ;; esac
+}
 
 # sitrep_launches <plan> <root> -> `<row><TAB><epoch><TAB><cadence seconds or empty>`, each row's first launch on the
 # rosters and that launch's cadence. sitrep_in_lineage is a function because bash 3.2 does not parse a multi-line
@@ -814,7 +820,7 @@ sitrep_work() {
   { printf '\034U\n%s\n\034G\n%s\n' "$rows" "$g"
     printf '\034T\n'; past_tasks "$plan"
     printf '\034N\n%s\n\034L\n' "$6"
-    sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print line_kv("row") "\t" line_kv("at") }'
+    ! _sitrep_facts_at "$plan" || _proof_facts_awk -F'|' "$_READER_AWK"'NF && ev() == "published" { print line_kv("row") "\t" line_kv("at") }'
   } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK$_PLAN_MINUTES_AWK"'
     function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
     substr($0, 1, 1) == "\034" { md = substr($0, 2); next }
@@ -929,7 +935,7 @@ sitrep_waiting() {
       function want(k) { if (!(k in seen)) { seen[k] = 1; ord[++nk] = k } }
       function held(k,   x) {
         if (k in open) return open[k] != "nothing"
-        if (k ~ /^approve:step[0-9]+$/ || k == "approve:amend" || index(k, "gate:") == 1) return 1
+        if (k ~ /^approve:step[0-9]+([.]amend)?$/ || k == "approve:amend" || index(k, "gate:") == 1) return 1
         if (k ~ /^(waive|finding|carry|row|hold):/) return integ
         if (index(k, "approve:") == 1) return ("approval:" substr(k, 9)) in rd
         if (k ~ /^decide:D[0-9]+$/) return ("approval:" substr(k, 8)) in rd
@@ -1107,6 +1113,8 @@ sitrep_holds() {
     decide:D[0-9]*) ids="$(decision_waiters "$plan" "${key#decide:}" "$root")" ;;
     approve:step[0-9]|approve:step[0-9][0-9]) printf 'step %s\n' "$(( ${key#approve:step} + 1 ))"; return 0 ;;
     approve:amend) printf 'the change to the plan\n'; return 0 ;;
+    approve:step1.amend) printf 'the change to the requirements\n'; return 0 ;;
+    approve:step2.amend) printf 'the change to the design\n'; return 0 ;;
     approve:*) ids="$(sitrep_approval_rows "$plan" "$rows" "${key#approve:}")" ;;
     waive:*|finding:*|row:*|hold:*)
       ids="$(printf '%s\n' "$rows" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = $3; gsub(/[ \t]/, "", k) }

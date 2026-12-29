@@ -47,6 +47,7 @@
 #   §OPEN-ONLY with the request open and unmerged, close-out holds and lands nothing; check reads a merge commit and a
 #             squash on origin/main after its own fetch; a request closed unmerged holds the run with the ask open.
 #   §BY-HAND  release --by-hand declares a request opened by hand, over every refusal of release's.
+#   §REVIEWS-FIRST release writes the entry's reviews, then approves and opens; by hand it says the command that does.
 #   §GATE     step 8's gate owes the merge while a landing stands over a merge the remote does not hold.
 #   §WAIT     the watcher's pass over an open request fetches and stays quiet, wakes on the merge, and rests with no
 #             fetch once the request is closed unmerged and the person's ask is open.
@@ -870,6 +871,49 @@ expect_eq "HD-11 …the step is reached, and the close makes no tag" "0|n=8 stat
 prr_code; rh_prove "$P" "$(prr_head)"; prr_owed; hd current 8
 expect_eq "HD-12 …and a head past the approval is refused, naming the route" "1|yes" \
   "$DOOR_RC|$(/usr/bin/grep -F 'is not the head the user approved' <<< "$DOOR_OUT" | /usr/bin/grep -qF -- '--by-hand <address>' && echo yes)"
+
+section "§REVIEWS-FIRST: release writes the entry's reviews before it approves, so no request opens without them"
+# fails-when: the request carries an entry without the run's reviews (RF-1); the approval names a head before the part
+# (RF-2); a refused release writes the part (RF-0); a release again makes a second (RF-3); by hand it is not said (RF-4);
+# or a review registered after the merge holds the close on the part's own commit (RF-5, RF-6); or
+# the judge covers a commit no event of the writer names (RF-6), or one that changes more than CHANGELOG.md (RF-7);
+# or a second part leaves any part judged itself (RF-9).
+rf_case() { "$1" "$2"; sed "/^## [0-9]/{s/.*/## $DOOR_VERSION — 2026-12-15/;:a
+n;ba
+}" "$R/CHANGELOG.md" > "$R/c.n" && mv "$R/c.n" "$R/CHANGELOG.md" && git -C "$R" commit --quiet -am "the entry"
+  RF_H="$(prr_head)"; rh_prove "$P" "$RF_H"; prr_owed; printf 'x\n' > "$R/.bionic/docs/record/wave-x/late.md"; }
+rf_has() { git -C "$1" show "$2:CHANGELOG.md" | /usr/bin/grep -c '^- adversarial review, whole: pass at .* by r, '; }
+rf_order() { log_untag < "$L" | sed -nE 's/.*ev=published\|part=(reviews|pr)\|.*/\1/p; s/.*ev=approval\|key=release\|.*head=([0-9a-f]*).*/approved \1/p' | paste -sd' ' -; }
+rf_case prr_case reviews-first; mv "$R/.bionic/docs/record/wave-x/pr-summary.md" "$WORLD_ROOT/sum"; prr_publish
+expect_eq "RF-0 a release refused for want of a summary writes no part: exit 2, the entry without the review, the branch unmoved" "2|0|$RF_H" "$DOOR_RC|$(rf_has "$R" "$RF_H")|$(prr_head)"
+mv "$WORLD_ROOT/sum" "$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_publish; RF_N="$(prr_head)"
+expect_eq "RF-1 release pushes the entry holding the review, one commit past the proven head" "0|$RF_H|1" "$DOOR_RC|$(git -C "$R" rev-parse "$RF_N^")|$(rf_has "$B" "refs/heads/$DOOR_BRANCH")"
+expect_eq "RF-2 …the part first, the approval at its head, then the request" "reviews approved $RF_N pr" "$(rf_order)"
+prr_publish; expect_eq "RF-3 release again makes no second part" "0|$RF_N" "$DOOR_RC|$(prr_head)"
+rf_case prr_case8 reviews-hand; hd release "$DOOR_VERSION" --by-hand "$HD_U"
+expect_eq "RF-4 recorded by hand, the entry is not written, and the command that writes it is said before the merge" "0|$RF_H|1" \
+  "$DOOR_RC|$(prr_head)|$(/usr/bin/grep -c "session-poker.sh reviews-part T3" <<< "$DOOR_OUT")"
+rf_case prr_case8 reviews-late; prr_publish; RF_N="$(prr_head)"; prr_gh pr merge 1 --squash
+prr_put proof_event kind=review "head=$RF_N" evidence=record/wave-x/late.md question=evidence reader=later result=pass scope=piece; seal_fixture "$P" "$L"
+prr_close run
+expect_eq "RF-5 merged by the host, then a review registered: the close delivers, the branch where the merge left it" "0|n=9 state=delivered|$RF_N" "$DOOR_RC|$(prr_log_step)|$(prr_head)"
+# rf_base <commit> -> `parent` when the judge judges it at its parent, `itself` when not
+rf_base() { local b; b="$(prr_put proof_part_base "$R" "$1")"; case "$b" in "$1") echo itself ;; "$(git -C "$R" rev-parse "$1^")") echo parent ;; *) echo "$b" ;; esac; }
+rf_edit() { printf '\nA line by hand.\n' >> "$R/CHANGELOG.md"; [ -z "${1:-}" ] || printf '# x\n' >> "$R/$1"; git -C "$R" commit --quiet -am "by hand"; }  # [<another file>]
+rf_case prr_case reviews-judged; prr_publish; RF_N="$(prr_head)"
+prr_put proof_event kind=review "head=$RF_N" evidence=record/wave-x/late.md question=evidence reader=later result=pass scope=piece
+rf_edit; RF_A="$(prr_head)"; rf_edit hooks/session-poker.sh; RF_B="$(prr_head)"
+expect_eq "RF-6 the writer's commit is judged at its parent whatever is registered since; one by hand that changes CHANGELOG.md alone is judged itself" "parent|itself" "$(rf_base "$RF_N")|$(rf_base "$RF_A")"
+prr_put line_published_event part=reviews "commit=$RF_B" "branch=$DOOR_BRANCH" "tree=$R" by=T3
+expect_eq "RF-7 …and one the writer's event names that changes another file too is judged itself" "itself" "$(rf_base "$RF_B")"
+rf_case prr_case8 reviews-twice; prr_publish; RF_1="$(prr_head)"
+prr_put proof_event kind=review "head=$RF_1" evidence=record/wave-x/late.md question=evidence reader=later result=pass scope=piece; seal_fixture "$P" "$L"
+door_run "$R" bash "$BIONIC_SCRIPTS_DIR/tests/lib/typed.sh" "$DOOR_POKER" reviews-part T3; RF_2="$(prr_head)"
+prr_code; RF_C="$(prr_head)"; rh_prove "$P" "$RF_C"; prr_owed; prr_publish; RF_3="$(prr_head)"
+expect_eq "RF-8 a part on the first, then one a release writes past new code: three, each on the commit before it, the last pushed" "0|$RF_1 $RF_C|3|$RF_3" \
+  "$DOOR_RC|$(git -C "$R" rev-parse "$RF_2^" "$RF_3^" | paste -sd' ' -)|$(log_untag < "$L" | /usr/bin/grep -c 'ev=published|part=reviews|')|$(git -C "$B" rev-parse "refs/heads/$DOOR_BRANCH")"
+expect_eq "RF-9 …and each is judged at the proven head under it" "$RF_H $RF_H $RF_C" \
+  "$(for c in "$RF_1" "$RF_2" "$RF_3"; do prr_put proof_part_base "$R" "$c"; done | paste -sd' ' -)"
 
 section "§GATE: step 8's gate asks the same reader of a landing it holds"
 # fails-when: at Step 8 a landing of the integrate row stands for a merge the remote does not hold and the gate owes
