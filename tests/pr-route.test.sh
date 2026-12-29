@@ -888,18 +888,15 @@ rf_case prr_case reviews-first; mv "$R/.bionic/docs/record/wave-x/pr-summary.md"
 expect_eq "RF-0 a release refused for want of a summary writes no part: exit 2, the entry without the review, the branch unmoved" "2|0|$RF_H" "$DOOR_RC|$(rf_has "$R" "$RF_H")|$(prr_head)"
 mv "$WORLD_ROOT/sum" "$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_publish; RF_N="$(prr_head)"
 expect_eq "RF-1 release pushes the entry holding the review, one commit past the proven head" "0|$RF_H|1" "$DOOR_RC|$(git -C "$R" rev-parse "$RF_N^")|$(rf_has "$B" "refs/heads/$DOOR_BRANCH")"
-[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 expect_eq "RF-2 …the part first, the approval at its head, then the request" "reviews approved $RF_N pr" "$(rf_order)"
 prr_publish; expect_eq "RF-3 release again makes no second part" "0|$RF_N" "$DOOR_RC|$(prr_head)"
 rf_case prr_case8 reviews-hand; hd release "$DOOR_VERSION" --by-hand "$HD_U"
 expect_eq "RF-4 recorded by hand, the entry is not written, and the command that writes it is said before the merge" "0|$RF_H|1" \
   "$DOOR_RC|$(prr_head)|$(/usr/bin/grep -c "session-poker.sh reviews-part T3" <<< "$DOOR_OUT")"
-# The run's facts stand at the head the part was written on, as a run's do; the review comes once the host merged.
 rf_case prr_case8 reviews-late; prr_owed; prr_publish; RF_N="$(prr_head)"; prr_gh pr merge 1 --squash
 prr_put proof_event kind=review "head=$RF_N" evidence=record/wave-x/late.md question=evidence reader=later result=pass scope=piece; seal_fixture "$P" "$L"
 prr_close run
 expect_eq "RF-5 merged by the host, then a review registered: the close delivers, the branch where the merge left it" "0|n=9 state=delivered|$RF_N" "$DOOR_RC|$(prr_log_step)|$(prr_head)"
-[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 # rf_base <commit> -> `parent` when the judge judges it at its parent, `itself` when not
 rf_base() { local b; b="$(prr_put proof_part_base "$R" "$1")"; case "$b" in "$1") echo itself ;; "$(git -C "$R" rev-parse "$1^")") echo parent ;; *) echo "$b" ;; esac; }
 rf_edit() { printf '\nA line by hand.\n' >> "$R/CHANGELOG.md"; [ -z "${1:-}" ] || printf '# x\n' >> "$R/$1"; git -C "$R" commit --quiet -am "by hand"; }  # [<another file>]

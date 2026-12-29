@@ -1181,77 +1181,37 @@ co_cont_missing_under() {  # <heading> <prefix|""> <wanted lines> -> the wanted 
     insec && !(unf && fence) { have[$0] = 1; if (p != "" && index($0, p) == 1) pfx = 1 }
     END { for (i = 1; i <= n; i++) if (w[i] != "" && !have[w[i]] && !pfx && !seen[w[i]]++) print w[i] }' "$CONT"
 }
-co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was or would be added; empty when nothing
-  local phr="" lines miss n mode="$1"
-  CO_SEC_MSG=""
-  [ -n "$CO_HH_LINE" ] || co_hand_holds
-  if ! co_cont_has_heading "## Hand-holds"; then
-    phr="the ## Hand-holds section"
-    [ "$mode" != write ] || co_cont_write "## Deferrals" "$(co_hand_holds_section)" section
+# co_cont_take <after> <heading> <section> <wanted lines> <prefix|""> <their name> -> in the caller's `mode` and `phr`:
+# the section put after <after> when the file lacks its heading, else the wanted lines missing under it
+co_cont_take() {
+  local miss said="the $2 section"
+  if ! co_cont_has_heading "$2"; then
+    [ "$mode" != write ] || co_cont_write "$1" "$3" section
   else
-    miss="$(co_cont_missing_under "## Hand-holds" "hand-holds: " "$CO_HH_LINE")"
-    if [ -n "$miss" ]; then
-      phr="the hand-holds line under ## Hand-holds"
-      [ "$mode" != write ] || co_cont_write "## Hand-holds" "$miss" lines
-    fi
+    miss="$(co_cont_missing_under "$2" "$5" "$4")"; [ -n "$miss" ] || return 0
+    said="$6 under $2"
+    [ "$mode" != write ] || co_cont_write "$2" "$miss" lines
   fi
+  phr="${phr:+$phr and }$said"
+}
+co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was or would be added; empty when nothing
+  local phr="" lines mode="$1"
+  [ -n "$CO_HH_LINE" ] || co_hand_holds
+  co_cont_take "## Deferrals" "## Hand-holds" "$(co_hand_holds_section)" "$CO_HH_LINE" "hand-holds: " "the hand-holds line"
   lines="$(proof_inherited_lines "$PLAN" 2>/dev/null)" \
     || _co_refuse "$CO_UNREAD"
-  if [ -n "$lines" ]; then
-    if ! co_cont_has_heading "## Inherited debt"; then
-      phr="${phr:+$phr and }the ## Inherited debt section"
-      [ "$mode" != write ] || co_cont_write "## Hand-holds" "$(co_inherited_section)" section
-    else
-      miss="$(co_cont_missing_under "## Inherited debt" "" "$lines")"
-      if [ -n "$miss" ]; then
-        n="$(printf '%s\n' "$miss" | wc -l | tr -d ' ')"
-        phr="${phr:+$phr and }$n inherited line$([ "$n" = 1 ] || echo s) under ## Inherited debt"
-        [ "$mode" != write ] || co_cont_write "## Inherited debt" "$miss" lines
-      fi
-    fi
-  fi
+  [ -z "$lines" ] || co_cont_take "## Hand-holds" "## Inherited debt" "$(co_inherited_section)" "$lines" "" "the inherited lines"
   # Governed by goes after ## Hand-holds, so before an ## Inherited debt inserted above.
   [ -n "$CO_GOV_LINES" ] || co_governed
-  if ! co_cont_has_heading "## Governed by"; then
-    phr="${phr:+$phr and }the ## Governed by section"
-    [ "$mode" != write ] || co_cont_write "## Hand-holds" "$(co_governed_section)" section
-  else
-    miss="$(co_cont_missing_under "## Governed by" "governed-by: " "$CO_GOV_LINES")"
-    if [ -n "$miss" ]; then
-      phr="${phr:+$phr and }the governed-by lines under ## Governed by"
-      [ "$mode" != write ] || co_cont_write "## Governed by" "$miss" lines
-    fi
-  fi
+  co_cont_take "## Hand-holds" "## Governed by" "$(co_governed_section)" "$CO_GOV_LINES" "governed-by: " "the governed-by lines"
   # Hand acts go in last after ## Hand-holds, so they stand next to it.
   [ "$CO_HA_READ" = yes ] || co_hand_acts
-  if [ -n "$CO_HA_LINES" ]; then
-    if ! co_cont_has_heading "## Hand acts"; then
-      phr="${phr:+$phr and }the ## Hand acts section"
-      [ "$mode" != write ] || co_cont_write "## Hand-holds" "$(co_hand_acts_section)" section
-    else
-      miss="$(co_cont_missing_under "## Hand acts" "" "$CO_HA_LINES")"
-      if [ -n "$miss" ]; then
-        phr="${phr:+$phr and }the hand act lines under ## Hand acts"
-        [ "$mode" != write ] || co_cont_write "## Hand acts" "$miss" lines
-      fi
-    fi
-  fi
-  if [ -n "$CO_RV_LINES" ]; then
-    if ! co_cont_has_heading "$CO_RV_HEAD"; then
-      phr="${phr:+$phr and }the $CO_RV_HEAD section"
-      [ "$mode" != write ] || co_cont_write "## Deferrals" "$(co_reviews_section)" section
-    else
-      miss="$(co_cont_missing_under "$CO_RV_HEAD" "" "$CO_RV_LINES")"
-      if [ -n "$miss" ]; then
-        phr="${phr:+$phr and }the lines missing under $CO_RV_HEAD"
-        [ "$mode" != write ] || co_cont_write "$CO_RV_HEAD" "$miss" lines
-      fi
-    fi
-  fi
+  [ -z "$CO_HA_LINES" ] || co_cont_take "## Hand-holds" "## Hand acts" "$(co_hand_acts_section)" "$CO_HA_LINES" "" "the hand act lines"
+  [ -z "$CO_RV_LINES" ] || co_cont_take "## Deferrals" "$CO_RV_HEAD" "$(co_reviews_section)" "$CO_RV_LINES" "" "the lines missing"
   # The scorecard goes after ## Governed by, and is there when its heading is: a second close reads no roster.
   if ! co_cont_has_heading "## Scorecard"; then
-    phr="${phr:+$phr and }the ## Scorecard section"
-    [ "$mode" != write ] || { [ -n "$CO_SC_LINES" ] || co_scorecard; co_cont_write "## Governed by" "$(co_scorecard_section)" section; }
+    [ "$mode" != write ] || [ -n "$CO_SC_LINES" ] || co_scorecard
+    co_cont_take "## Governed by" "## Scorecard" "$([ "$mode" != write ] || co_scorecard_section)" "" "" ""
   fi
   CO_SEC_MSG="$phr"
 }

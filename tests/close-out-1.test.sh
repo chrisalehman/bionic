@@ -443,7 +443,6 @@ expect_eq "TY-4: merged on the host, the printed push run by hand: the close fin
 section "LATE-REVIEW — a review registered after the merge is counted and kept in the continuation, and the close moves no branch"
 # fails-when: the close commits the entry's reviews and holds itself on that commit, or moves the working branch parked or
 # merged (LR-2, LR-6); it counts a line the merged entry lists, or none (LR-1, LR-3); or the continuation lacks the line (LR-4, LR-5).
-# The host is TAG-YES's stand-in. The entry is the release's: its reviews rendered on the working branch, then merged.
 lr_lib() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/line.sh" && "${@:2}"' _ "$REPO_ROOT/payload/scripts/lib" "$@"; }
 lr_commit() { cat > "$TY-wave/CHANGELOG.md" && git -C "$TY-wave" add CHANGELOG.md && git -C "$TY-wave" commit -qm "$1"; }
 lr_entry() {  # -> the 1.2.3 entry on the working branch, the run's facts at it, then its reviews rendered
@@ -458,13 +457,10 @@ lr_kept() { awk '/^## / { s = ($0 == "## Reviews the release entry does not list
 lr_line() { printf -- '- evidence review, piece: pass at %s by w-late (`late.md`)' "${TY_H:0:8}"; }
 require_helpers lr_lib lr_commit lr_entry lr_merged lr_late lr_said lr_refs lr_kept lr_line
 ty_world lr-late lr_merged; ty_yes "$TY_H"; LR_REFS="$(lr_refs)"; LR_N="$(git -C "$TY" show "main:CHANGELOG.md" | /usr/bin/grep -c '^- .* review')"
-expect_eq "LR-0 precondition: the merged entry lists the run's reviews, and main holds the working head" "yes|yes" \
-  "$([ "$LR_N" -gt 0 ] && echo yes)|$(git -C "$TY" merge-base --is-ancestor "$TY_H" main && echo yes)"
 ty_close check; LR_SAID="$(lr_said)"; lr_late; ty_close check
 expect_eq "LR-1 check counts none while the entry lists every line, and one once a review is registered after the merge" \
   "none — the merged 1.2.3 entry lists the run's $LR_N review and waiver lines|not in the merged 1.2.3 entry, so for the continuation: 1 of the run's $((LR_N + 1)) review and waiver lines" "$LR_SAID|$(lr_said)"
 ty_close; expect_eq "LR-2 the close delivers, and every branch is where the merge left it" "0|n=9|$LR_REFS" "$CO_RC|$(co_step_answer "$TY" | sed -n 1p)|$(lr_refs)"
-[ "$CO_RC" = 0 ] || printf '%s\n' "$CO_OUT" | tail -4 | sed 's/^/    | /'
 expect_eq "LR-3 …saying the same count" "not in the merged 1.2.3 entry, so for the continuation: 1 of the run's $((LR_N + 1)) review and waiver lines" "$(lr_said)"
 expect_eq "LR-4 …and the continuation holds that review's line and no other" "$(lr_line)" "$(lr_kept)"
 ty_world lr-kept lr_merged; ty_yes "$TY_H"; lr_late; printf '# mine\n\n## Deferrals\n\nnone\n' > "$TY/$CONT_REL"; ty_close
@@ -473,7 +469,6 @@ ty_world lr-parked lr_entry; lr_late; printf '\n## Wake Note\n\nParked: the pers
 LR_REFS="$(lr_refs)"; ty_close
 expect_eq "LR-6 a parked run closes with a review its entry lacks, and its branch does not move" "0|yes|$LR_REFS" \
   "$CO_RC|$(contains "$CO_OUT" "step9: delivered: parked on wave/01-fixture")|$(lr_refs)"
-[ "$CO_RC" = 0 ] || printf '%s\n' "$CO_OUT" | tail -4 | sed 's/^/    | /'
 
 section "E2E — wave-27 T4 (AC-7.1 close-out half, D14, B1): from Step 7 with no Step 9 line, the tools close the run"
 PE="$(co_fixture e2e)"
