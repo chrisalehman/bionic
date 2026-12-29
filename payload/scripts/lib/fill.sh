@@ -237,8 +237,8 @@ fill_start_free() {
   owed="$(roster_slot_writers "$3" "$d/sweeper-$4.state" "$4" "$d/stop-orders-$4.state" \
     "$(bionic_need agents.sh live_stops && live_stops "$5")" | fill_gate_owed "$1" "$3" "$4")"
   n="$(gate_room --plan "$1" --owed "$owed" 2>/dev/null)" && return 0
-  owed="${n#* load=}" n="${n// /|}" FILL_WHY=room
-  FILL_SAID="no room for one more writer: load ${owed%% *} of $(line_field "$n" cores) cores, $(line_field "$n" promised) promised to what is open, and the share is $(gate_share)%; tests in line have waited $(line_field "$n" waited) s, those running have run $(line_field "$n" ran) s, and none starts while the wait is the longer; at work: $FOLLOW_WORK"
+  n="${n// /|}" FILL_WHY=room
+  FILL_SAID="no room for one more writer: $(line_field "$n" busy) of $(line_field "$n" cores) cores are in use, $(line_field "$n" promised) promised to what is open and does not show yet, $(line_field "$n" held) held back and $(line_field "$n" free) free, where it needs $(line_field "$n" needs); the share is $(gate_share)%; tests in line have waited $(line_field "$n" waited) s, those running have run $(line_field "$n" ran) s, and none starts while the wait is the longer; at work: $FOLLOW_WORK"
   return 1
 }
 
@@ -260,6 +260,7 @@ fill_gate_width() {
   case "$want" in ''|*[!0-9]*) want=0 ;; esac
   case "$cap" in *[!0-9]*) cap="" ;; esac
   if declare -F gate_room >/dev/null 2>&1; then
+    ! bionic_need resources.sh _res_busy_once || _res_busy_once
     while [ "$k" -lt "$((want ? want : 1))" ]; do
       if [ -n "$cap" ] && [ $((open + k)) -ge "$cap" ]; then break; fi
       [ "$k" -lt "${FOLLOW_FREE:-99999}" ] || break

@@ -219,7 +219,7 @@ sp_plan_at_step "$R40B" 4 \
   "| T2 | 4 | build | waits on CI | implementor | ext:ci-40b | 15m | REQ-x | b.sh | pending |" \
   "| T3 | 4 | build | ordinary, ready | implementor | — | 15m | REQ-x | c.sh | pending |" > /dev/null
 add_row "$R40B" name=res-40b agent_id=ares40b subagent_type=bionic:researcher plan="$R40B/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
-BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$R40B" tick
+BIONIC_PROBE_BUSY_CORES=7.0 poke "$R40B" tick
 expect_absent "40b precondition: …and fills nothing" "poker: FILL" "$OUT"
 expect_contains "40b AC-3.3 with no room the ext:-held row prints its HELD line" "poker: HELD T2 ext:ci-40b" "$OUT"
 expect_contains "40b2 AC-4.2 …and the row launched under a name no roster row carries ticks a LEDGER line" "poker: LEDGER T1 launch w-T9" "$OUT"

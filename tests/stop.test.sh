@@ -34,7 +34,7 @@ STOP_GATE="$(cd "$(mktemp -d)" && pwd -P)/gate"
 mkdir -p "$STOP_GATE/requests" "$STOP_GATE/cost"
 printf '5:0.1:30:1000\n' > "$STOP_GATE/cost/fixture.test.sh"
 export BIONIC_GATE_DIR="$STOP_GATE"
-export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
+export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0
 
 . "$(dirname "$0")/lib/landed-cost.sh" || { echo "stop: cannot load lib/landed-cost.sh — suite refuses to run"; exit 1; }
 . "$(dirname "$0")/lib/plan-fixture.sh" || { echo "stop: cannot load lib/plan-fixture.sh — suite refuses to run"; exit 1; }
@@ -461,7 +461,7 @@ expect_contains "9m: …while the reason names every row" "T106" "$(reason_of)"
 # wall owes no row and records the hold.
 S9_DG="$(s9_fixture)"; reader_at_work "$S9_DG" "$S9_DG/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
 S9_TXG="$(mktemp)"; s9_transcript "$S9_TXG"
-BIONIC_PROBE_BUSY_CORES_5M=8.0 s7_fire "$S9_DG" "$S9_TXG"
+BIONIC_PROBE_BUSY_CORES=8.0 s7_fire "$S9_DG" "$S9_TXG"
 S9_LEDG="$(stop_led "$S9_DG/.bionic/docs/record/wave-09-fixture")"
 expect_contains "9q: with no room at the gate the ledger records the hold, both rows ready, none free" \
   "|state=hold|" "$S9_LEDG"
@@ -521,7 +521,7 @@ gap_tick() {  # <project> <busy cores> -> the real tick's output on that reading
   home=$(cd "$(mktemp -d)" && pwd -P)
   ( cd "$1" && env HOME="$home" CLAUDE_CONFIG_DIR="" CLAUDE_CODE_SESSION_ID="$SID" \
       BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 \
-      BIONIC_PROBE_BUSY_CORES="$2" BIONIC_PROBE_BUSY_CORES_5M="$2" \
+      BIONIC_PROBE_BUSY_CORES="$2" \
       bash "$S7_POKER" tick 2>/dev/null )
 }
 gap_led() { stop_led "$1/.bionic/docs/record/wave-37-fixture"; }
@@ -530,7 +530,7 @@ require_helpers gap_fixture gap_tick gap_led s7_transcript s7_fire s9_headline
 GAP_D1="$(gap_fixture)"; reader_at_work "$GAP_D1" "$GAP_D1/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
 GAP_T1="$(gap_tick "$GAP_D1" 8.0)"
 GAP_X1="$(mktemp)"; s7_transcript "$GAP_X1" "$GAP_T1"
-BIONIC_PROBE_BUSY_CORES=8.0 BIONIC_PROBE_BUSY_CORES_5M=8.0 s7_fire "$GAP_D1" "$GAP_X1"
+BIONIC_PROBE_BUSY_CORES=8.0 s7_fire "$GAP_D1" "$GAP_X1"
 expect_contains "GAP1b meta: the wall read the turn — its stop event is there" "run/v1|ev=stop|" "$(gap_led "$GAP_D1" | tail -1)"
 expect_contains "GAP1c …recording the gate's hold, three rows ready, none free" "|state=hold|" "$(gap_led "$GAP_D1" | tail -1)"
 expect_eq "GAP1d the tick's no-room turn passes at stop" "" "$(verdict_of)"
@@ -541,7 +541,7 @@ expect_contains "GAP2a precondition: the tick on this reading offers exactly one
   "poker: FILL T13" "$GAP_T2"
 expect_absent "GAP2a2 …and only one" "poker: FILL T13 T14" "$GAP_T2"
 GAP_X2="$(mktemp)"; s7_transcript "$GAP_X2" "$GAP_T2"
-BIONIC_PROBE_BUSY_CORES=6.0 BIONIC_PROBE_BUSY_CORES_5M=6.0 s7_fire "$GAP_D2" "$GAP_X2"
+BIONIC_PROBE_BUSY_CORES=6.0 s7_fire "$GAP_D2" "$GAP_X2"
 expect_contains "GAP2b meta: the wall's ledger counts one free slot on the same reading" "|free=1|" "$(gap_led "$GAP_D2" | tail -1)"
 expect_eq "GAP2c the turn is refused, a duty" "duty" "$(verdict_of)"
 GAP_LINE="$(s9_headline)"
@@ -564,7 +564,7 @@ sed -i '' -E '/^\| T1[345] \|/s/^(\| T1[345] \| 4 \| build \| [a-z]+ \|) — \|/
 expect_contains "GAP3c …on every row the edit names" "| approval:D3 | 15m |" "$(grep -F '| T15 |' "$GAP_P2")"
 GAP_X3="$(mktemp)"
 jq -nc '{type:"user",uuid:"u-gap3",isSidechain:false,timestamp:"2026-09-19T00:01:00Z",message:{role:"user",content:"carry on"}}' > "$GAP_X3"
-BIONIC_PROBE_BUSY_CORES=6.0 BIONIC_PROBE_BUSY_CORES_5M=6.0 s7_fire "$GAP_D2" "$GAP_X3"
+BIONIC_PROBE_BUSY_CORES=6.0 s7_fire "$GAP_D2" "$GAP_X3"
 expect_contains "GAP3d meta: the wall read the next turn, its ledger line is that turn's" "|turn=u-gap3|" "$(gap_led "$GAP_D2" | tail -1)"
 expect_contains "GAP3e …and no row ready" "|ready=|" "$(gap_led "$GAP_D2" | tail -1)"
 expect_eq "GAP3f the rows wait on the ruling: the turn passes" "" \
@@ -633,7 +633,7 @@ load_asks() {  # -> the two requests, each open or ended
   local i; for i in 1 2; do grep -q '^ended=' "$LOAD_GATE/requests/$i" && printf 'ended ' || printf 'open '; done
 }
 LOAD_T="$(BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 14)"
-expect_regex "LO1 meta: the gate line states the load over the share's cores and no room" 'load=14/14 of 8 .*room=no' "$(printf '%s\n' "$LOAD_T" | grep '^poker: gate ')"
+expect_regex "LO1 meta: the gate line states the cores in use, over the machine's, and no room" 'cores=8 busy=14 .*free=0 .*room=no' "$(printf '%s\n' "$LOAD_T" | grep '^poker: gate ')"
 expect_eq "LO1a AC-26.1 no writer is stood down for it" "0" "$(printf '%s\n' "$LOAD_T" | grep -c 'STANDDOWN')"
 expect_eq "LO1b …no stop order is written" "0" "$(load_orders)"
 expect_eq "LO1c …no row returns to pending: the two writers' rows are active, the third still pending" "T13=active T14=active T15=pending " "$(load_rows)"
