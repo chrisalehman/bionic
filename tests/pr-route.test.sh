@@ -161,7 +161,8 @@ expect_contains "UC-1b …and the act it waits on, no waiver" "the confirming re
 expect_eq "UC-2 …before any network: the bare remote holds main alone, the stand-in's log is empty, the run's log holds no request" \
   "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
 { for u in 1 2 3; do fr_diagnosis "D-$u" adversarial 1793577900 2026-11-02T00:05:00Z; done
-  fr_proof "$UC_F" "${UC_EV%.md}-2.md" adversarial fail piece 2026-11-02T00:06:00Z; } >> "$L"
+  fr_proof "$UC_F" "${UC_EV%.md}-2.md" adversarial fail piece 2026-11-02T00:06:00Z
+  fr_call "${UC_EV%.md}-2.md#1" fix orchestrator 2026-11-02T00:07:00Z; } >> "$L"
 cp "$R/.bionic/docs/$UC_EV" "$R/.bionic/docs/${UC_EV%.md}-2.md"; seal_fixture "$P" "$L"; prr_publish
 expect_contains "UC-2b its passes spent: the waiver is offered" "No work of yours passes adversarial: waive it" "$DOOR_OUT"
 printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=fixture|said=ship it|at=2026-11-02T00:05:00Z\n' "$UC_F" >> "$L"; seal_fixture "$P" "$L"
