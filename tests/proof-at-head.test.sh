@@ -363,8 +363,8 @@ cp "$RG_ABS" "$RG_ABS.one"; rg_add "${RG_F:0:10}" 'the x writer drops its error'
 expect_eq "RG-2 the record with that range appended reads as one record (exit 0): its newest range's result and start" \
   "pass piece ${RG_F:0:10}|0" "$(rg_lib proof_reading "$RG_ABS" adversarial; printf '|%s' $?)"
 expect_eq "RG-3 …its head is the newest range's end, and its findings are the newest range's" \
-  "$RG_C~2 S3 on payload/scripts/x.sh:1 defer 0 the x writer drops its error" \
-  "$(rg_lib proof_attested review "$RG_ABS" "$PAH_P" "$PAH_PLAN" adversarial "$PAH_P" "$RG_C")~$(rg_lib proof_findings "$RG_ABS" | cut -f1-7 | tr '\t' ' ')"
+  "$RG_C~2 S3 on payload/scripts/x.sh:1 0 the x writer drops its error" \
+  "$(rg_lib proof_attested review "$RG_ABS" "$PAH_P" "$PAH_PLAN" adversarial "$PAH_P" "$RG_C")~$(rg_lib proof_findings "$RG_ABS" | cut -f1-6 | tr '\t' ' ')"
 printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s|question=adversarial|reader=w-read|result=pass|scope=piece|at=2026-10-04T14:00:00Z\n' "$RG_C" "$RG_REC" >> "$(co_log "$PAH_P")"
 seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
 expect_eq "RG-4 registered at its end, the record covers the question, and a question read only to F still owes F..C" \
@@ -396,9 +396,11 @@ expect_eq "OR-1 two readings written fail whose findings all ship: covered, no d
   "covered ~~1~$ORR/a1.md~" "$(or_read "$OR_D")"
 expect_eq "OR-1b …and with code landed past the last, the act named is the confirming read" "confirming read of adversarial" \
   "$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; owed_review_act adversarial "$2" "$3" | cut -f1' _ "$PAH_LIB" "$ORP" "$OR" 2>&1)"
-rm -f "$ORD"/a*.md; { or_r a1 "$OR_B" "$OR_C" fail 1 02; or_m a1 defer 02; or_r a3 "$OR_C" "$OR_F" fail 1 06; } | or_log
+rm -f "$ORD"/a*.md; { or_r a1 "$OR_B" "$OR_C" fail 1 02; or_m a1 defer 02; or_r a3 "$OR_C" "$OR_F" fail 1 06; or_m a3 fix 06; } | or_log
 expect_eq "OR-1c …and a reading that fails after one whose findings all ship is the question's first failure: no diagnosis owed" \
   "failing ~~1~~failing" "$(or_read "$OR_F")"
+rm -f "$ORD"/a*.md; { or_r a1 "$OR_B" "$OR_C" fail 1 02; or_m a1 defer 02; or_r a3 "$OR_C" "$OR_F" fail 1 06; } | or_log
+expect_eq "OR-1d …and one that finds the shipped cause again, as it was, takes the call that ships it" "covered ~~1~~" "$(or_read "$OR_F")"
 or_fix() { rm -f "$ORD"/a*.md; or_r a1 "$OR_B" "$OR_C" flag 1 02; or_m a1 fix 02; fr_born F1 "$ORR/a1.md#1" 2026-11-02T00:03:00Z; fr_landed F1 "$OR_F" 05; }
 { or_fix; or_r a2 "$OR_C" "$OR_D" pass 0 04; } | or_log
 expect_eq "OR-2 one written flag whose finding was called to fix, its fix landed past the pass after it: failing until read again" "failing unconfirmed~~1~~" "$(or_read "$OR_F")"
@@ -407,7 +409,7 @@ expect_eq "OR-3 …and the brief of that read names it, from its own head" "0|Fa
   "$PAH_RC|$(/usr/bin/grep '^Failed reading' "$ORD/briefs/or-R1.md")"
 { or_fix; or_r a3 "$OR_C" "$OR_F" fail 1 06; } | or_log
 expect_eq "OR-4 …and a reading that fails after that fix owes a diagnosis: the fixed one counts as failed" "failing ~$ORR/a1.md at ${OR_C:0:12}~0~~failing" "$(or_read "$OR_F")"
-{ or_fix; or_r a1 "$OR_C" "$OR_D" pass 0 04; or_r a3 "$OR_D" "$OR_F" fail 1 06; } | or_log
+{ or_fix; or_r a1 "$OR_C" "$OR_D" pass 0 04; or_r a3 "$OR_D" "$OR_F" fail 1 06; or_m a3 fix 06; } | or_log
 expect_eq "OR-5 …as it does once its record holds a passing range read after it" "failing ~$ORR/a1.md at ${OR_C:0:12}~0~~failing" "$(or_read "$OR_F")"
 
 section "§IFS: the library splits its own lists, whatever separators its caller set"
@@ -419,17 +421,17 @@ expect_eq "IFS-1 under a tab as the caller's only separator, the second ask read
     printf "run/v1|ev=proof|kind=regression|head=%s|evidence=x|at=2026-10-04T13:10:00Z\n" 0000000000000000000000000000000000000002 >> "$3"
     . "$4"; seal_fixture "$2" "$3"
     printf "%s|%s" "$a" "$(proof_last "$2" regression)"' _ "$PAH_LIB" "$PL_PLAN" "$PL_LOG" "$REPO_ROOT/tests/lib/seal-fixture.sh")"
-# fails-when: a rating or a run's verdict is split on the caller's IFS, so under a tab the finding drops out unrated and
+# fails-when: a rating, what a call is held to or a run's verdict is split on the caller's IFS, so under a tab the finding reads as uncalled and
 # a green run's verdict is refused as cut off.
 printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: 1\nfinding: 1 S2 off lib/c.sh:1 a title\nsentence: 1 a side path fails\n' \
   "${PL_H:0:10}" "${PL_H:0:10}" > "$PL_REC/ifs-pass.md"
 LOG_AT=2026-12-01T00:00:00Z bash -c '. "$1/proof.sh" && proof_event "$2" kind=review "head=$3" evidence=record/wave-01-fixture/ifs-pass.md \
-  question=adversarial reader=ifs result=flag scope=piece' _ "$PAH_LIB" "$PL_PLAN" "$PL_H" && . "$REPO_ROOT/tests/lib/seal-fixture.sh" \
+  question=adversarial reader=ifs result=flag scope=piece && proof_finding_event "$2" ref=record/wave-01-fixture/ifs-pass.md#1 to=defer by=orchestrator "of=S2 off - lib/c.sh"' _ "$PAH_LIB" "$PL_PLAN" "$PL_H" && . "$REPO_ROOT/tests/lib/seal-fixture.sh" \
   && seal_fixture "$PL_PLAN" "$PL_LOG"
 printf 'head=%s dirty=0\nGating: 3 passed, 0 failed\n' "$PL_H" > "$SANDBOX/ifs-run.log"
 ifs_read() { bash -c '. "$1/proof.sh" || exit 1; IFS="$2"; printf "%s|%s" "$(proof_findings_standing "$3" | /usr/bin/grep -F ifs-pass.md#)" "$(proof_attested task "$4" "$5" "" "" "" "$6")"' \
   _ "$PAH_LIB" "$1" "$PL_PLAN" "$SANDBOX/ifs-run.log" "$PL" "$PL_H"; }  # <IFS> -> the finding's rated line|the head the run attests
-expect_eq "IFS-2 precondition: under the default separators the standing finding reads rated and the green run attests the head" \
+expect_eq "IFS-2 precondition: under the default separators the standing finding reads at its call and the green run attests the head" \
   "record/wave-01-fixture/ifs-pass.md#1 S2 off defer \"a title\"|$PL_H" "$(ifs_read $' \t\n')"
 expect_eq "IFS-3 under a tab as the only separator the rating and the verdict read as they do under the default" "$(ifs_read $' \t\n')" "$(ifs_read $'\t')"
 

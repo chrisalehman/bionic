@@ -1211,7 +1211,7 @@ EOF
       BEGIN { e = ENVIRON["PBF_E"]; n = split(ENVIRON["PBF_F"], L, "\n")
         for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 3) fx[f[1]] = fx[f[1]] "\nfix " f[2] ": " f[1] ", landed at " f[3]
         m = split(ENVIRON["PBF_N"], W, ","); for (i = 1; i <= m; i++) want[W[i]] = 1 }
-      NF >= 7 && (!m || ($1 in want)) { printf "finding %s#%s: %s %s %s %s%s\n", e, $1, $2, $3, $4, $7, fx[e "#" $1] }'
+      NF >= 6 && (!m || ($1 in want)) { printf "finding %s#%s: %s %s %s %s%s\n", e, $1, $2, $3, $4, $6, fx[e "#" $1] }'
   }
 
   # poker_fix_class_words -> the words a fix is briefed with, read from the builder role page that carries them, so the
@@ -1253,7 +1253,7 @@ PBF_BORN
     PBF_FROM=""; PBF_LINES=""
     bionic_need proof.sh facts_state && got="$(proof_readings_derived "$1" "$2")" || return 1
     got="$(printf '%s\n' "$got" | awk -F'|' -v qs=",$4," "$_LINE_FIELDS_AWK"'
-      line_kv("ev") == "proof" && line_kv("result") == "fail" && index(qs, "," line_kv("question") ",") { print line_kv("question") "\t" line_kv("evidence") "\t" line_kv("head") }')"
+      line_kv("ev") == "proof" && line_kv("result") ~ /^(fail|unweighed)$/ && index(qs, "," line_kv("question") ",") { print line_kv("question") "\t" line_kv("evidence") "\t" line_kv("head") }')"
     [ -n "$3" ] && [ -n "$got" ] || return 0
     # Loaded in this shell, so every answer below shares the one read of the reviews.
     _proof_reviews_load "$1" || return 1
@@ -2208,10 +2208,11 @@ RR_OWED
         continue
       fi
       line="$(proof_last_line "$PV_PLAN" review "$q" 2>/dev/null)"; why="not held at this head"; fid=""
-      # A failing review's waiver is its worst standing finding's sentence.
-      if [ "$(rr_proof_field "$line" result)" = fail ]; then why="failing at this head"
-        fid="$(proof_findings_standing "$PV_PLAN" 2>/dev/null | awk -v e="$(rr_proof_field "$line" evidence)#" \
-          'index($1, e) == 1 && $4 != "fixed" && (f == "" || $2 < b) { f = $1; b = $2 } END { print f }')"; fi
+      # A failing review's waiver is the sentence of the worst cause it still owes.
+      ev="$(printf '%s\n' "$RR_JUDGED" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $5 == "failing" { print $6; exit }')"
+      if [ -n "$ev" ]; then why="failing at this head"
+        fid="$(proof_findings_standing "$PV_PLAN" 2>/dev/null | awk -v e="$ev#" \
+          'index($1, e) == 1 && $4 ~ /^(fix|unweighed)$/ && (f == "" || $2 < b) { f = $1; b = $2 } END { print f }')"; fi
       sent="$(proof_finding_stated "$PV_PLAN" "$fid")"; sent="${sent%.}"
       [ -z "$fid" ] || [ -n "$sent" ] || rr_unstated "the $q review fails at this head" "$fid"
       rr_add waive "$key" "waive $q" "-" "-" "${sent:-The $q review, $why}." waive withhold \
@@ -2339,7 +2340,7 @@ RR_ROWS_EOF
       elif [ "$state" = waived ]; then grp=A
       elif for ac in $(rr_ref "$fid" 1); do ! dec="$(rr_dec_of "row:$ac")" || break; done; [ -n "$dec" ]; then
         grp=A
-      elif [ "$state" = open ] && [ -z "${to:-}" ] && ! rr_dec_of "waive:$q" >/dev/null; then
+      elif [ "$state" = open ] && case "${to:-}" in ''|defer|deferred) ;; fix) ! _proof_fix_ruled "$PV_PLAN" "$fid" ;; *) false ;; esac && ! rr_dec_of "waive:$q" >/dev/null; then
         # A finding open with no row and no move of the person's is a numbered decision, the policy's fix first. An S1
         # is never carried. A waiver of its question on the page answers it, so it waits on that decision.
         fs=""
@@ -2360,14 +2361,10 @@ RR_ROWS_EOF
       elif [ "$state" = open ]; then
         grp=A; dec="$(rr_dec_of "waive:$q")" || dec=""
       fi
-      # A carried finding the reader holds no deferral of is counted apart; nothing is written to the log to make the
-      # two agree.
-      if [ "$grp" = C ]; then case "${to:-}" in deferred|defer|carried) : ;; *) grp=R ;; esac; fi
       case "$grp" in
         F) [ -n "$fk" ] || fk=finding-fixed; ftl="${q:-a review} #$num${rows:+ · fixed by $(printf '%s' "$rows" | sed 's/,/, /g')}" ;;
         A) [ -n "$fk" ] || fk=finding; ftl="${q:-a review} #$num"; [ "$state" != waived ] || ftl="$ftl · waived by you" ;;
         C) [ -n "$fk" ] || fk=finding-carried; ftl="${q:-a review} #$num"; [ -z "$stated" ] || sent="$stated" ;;
-        R) [ -n "$fk" ] || fk=finding-unlogged; ftl="${q:-a review} #$num, with no deferral in the run's log" ;;
       esac
       # A reviewer's `unrun: <n> <path or suite>` note rides with its finding, with the census that maps code to suites.
       u=""; while read -r ua ub uc; do [ "$ua $ub" != "unrun: $num" ] || u="$uc"; done 2>/dev/null < "${RR_DIR%/record/*}/$ev"
@@ -2528,8 +2525,7 @@ RR_AGAINST_EOF
         elif [ -n "$behind" ]; then nm="$role at ${h:0:8}, $(english_plural "$behind" commit commits) behind"
         else nm="$role at ${h:0:8}"; fi
         case "${cst:-}:$r" in
-          failing:*|:fail) why=", failing"; RR_FAILED="$RR_FAILED $q"
-            [ "${cwhy:-}" != unconfirmed ] || why="; each finding is fixed or waived, and no reading has passed since" ;;
+          failing:*|:fail) why="$(facts_failing_words "${cwhy:-}")"; why="${why:+; $why}"; why="${why:-, failing}"; RR_FAILED="$RR_FAILED $q" ;;
           covered:pass) why="" ;;
           covered:*) why=", result ${r:-none}, covered at this head" ;;
           uncovered:pass) why=", passed, and owes one reading of what landed since"; [ "${cwhy:-}" != check ] || why=", passed, and owes the release check" ;;

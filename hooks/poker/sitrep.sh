@@ -875,13 +875,13 @@ sitrep_ledger_times() {
 # (`carry:<record>#<n>`, unsafe characters as `:`) from the review that registered its record, with no end here.
 sitrep_record_spans() {
   { _sitrep_reader && [ -f "$1" ] && [ ! -L "$1" ]; } || return 0
-  sitrep_facts "$1" proof finding waiver | awk -F'|' "$_READER_AWK"'
+  { proof_readings_derived "$1" 2>/dev/null; sitrep_facts "$1" finding; } | awk -F'|' "$_READER_AWK"'
     function ckey(id) { gsub(/[^A-Za-z0-9._-]/, ":", id); return "carry:" id }
     ev() == "proof" && line_kv("kind") == "review" {
       q = line_kv("question"); r = line_kv("result"); a = line_kv("at"); e = line_kv("evidence")
       if (e != "" && !(e in rat)) rat[e] = a
       if (q == "") next
-      if (r == "fail") { if (!(q in fail)) fail[q] = a } else delete fail[q]
+      if (r ~ /^(fail|unweighed)$/) { if (!(q in fail)) fail[q] = a } else delete fail[q]
       next }
     ev() == "finding" { f = line_kv("ref"); if (f != "") refs[f] = 1; next }
     ev() == "waiver" {
@@ -1079,20 +1079,20 @@ sitrep_forecast_end() {
 }
 
 # sitrep_reviews <plan> <root> -> `<question><TAB><scope><TAB><result><TAB><at ISO or -><TAB><record><TAB><open>` per
-# review proof with a question and a record, a repeated record and result once; <open> its standing findings rated fix
-# or defer (lib/owed.sh `owed_findings_said`).
+# review proof with a question and a record, a repeated record and result once; <open> its standing findings not fixed
+# or waived (lib/owed.sh `owed_findings_said`).
 sitrep_reviews() {
   local plan="$1" root="$2" stand reads
   { [ -f "$plan" ] && [ ! -L "$plan" ] && _sitrep_reader; } || return 0
   stand=""; ! bionic_need owed.sh owed_findings_said || stand="$(owed_findings_said "$plan" "$root" 2>/dev/null)"
-  reads="$(_sitrep_ask "$plan" reader_q_reviews "$plan" | awk -F'|' "$(proof_fact_awk)"'
+  reads="$(proof_readings_derived "$plan" "$root" 2>/dev/null | awk -F'|' "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" && PROOF_EVIDENCE != "" && !((PROOF_EVIDENCE SUBSEP PROOF_RESULT) in seen) {
       seen[PROOF_EVIDENCE SUBSEP PROOF_RESULT] = 1; at = line_kv("at"); if (at == "") at = "-"
       printf "%s\t%s\t%s\t%s\t%s\n", PROOF_QUESTION, (PROOF_SCOPE == "") ? "-" : PROOF_SCOPE, PROOF_RESULT, at, PROOF_EVIDENCE
     }')"
   printf '%s\n' "$reads" | SITREP_STAND="$stand" awk -F'\t' '
     BEGIN { n = split(ENVIRON["SITREP_STAND"], L, "\n")
-      for (i = 1; i <= n; i++) if (split(L[i], f, " ") >= 4 && (f[4] == "fix" || f[4] == "defer")) { sub(/#[^#]*$/, "", f[1]); o[f[1]]++ } }
+      for (i = 1; i <= n; i++) if (split(L[i], f, " ") >= 4 && f[4] !~ /^(fixed|waived)$/) { sub(/#[^#]*$/, "", f[1]); o[f[1]]++ } }
     NF >= 5 { print $0 "\t" (o[$5] + 0) }'
 }
 
@@ -1480,7 +1480,7 @@ SITREP_SIT
     read -r passed failed <<< "$(printf '%s\n' "$rv" | awk -F'\t' '
       function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
       NF >= 6 { k = $1 SUBSEP $2; a = norm($4); if (!(k in r) || a == "-" || t[k] == "-" || a >= t[k]) { r[k] = $3; t[k] = a } }
-      END { for (k in r) { if (r[k] == "pass" || r[k] == "flag") p++; else if (r[k] == "fail") f++ }; print p + 0, f + 0 }')"
+      END { for (k in r) { if (r[k] == "pass" || r[k] == "flag") p++; else if (r[k] ~ /^(fail|unweighed)$/) f++ }; print p + 0, f + 0 }')"
   fi
   while IFS='	' read -r q sc res at ev nf; do
     [ -n "$q" ] || continue

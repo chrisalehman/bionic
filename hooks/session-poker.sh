@@ -1448,15 +1448,14 @@ plan_verb_id_ok() {
   return 0
 }
 
-# finding_read <plan> <repo> <record>#<n> -> 0 with the finding in FR_S, FR_R (the reader's rating), FR_P (the
-# priority the plan's moves give it, lib/proof.sh `proof_finding_rating`), FR_W (its <path>:<line> or -), FR_T
-# (its title) and FR_O (the reader's own priority), from the reading of the record the log registers
+# finding_read <plan> <repo> <record>#<n> -> 0 with the finding in FR_S, FR_R (the reader's rating), FR_P (its
+# state, lib/proof.sh `cause_state`), FR_W (its <path>:<line> or -) and FR_T (its title), from the reading of the record the log registers
 # (`proof_registered`); 1 with FR_WHY, one clause naming what is missing and the call that supplies it, 2 when the
 # run's facts are unread. Its readers: `task-add` and `finding-move`.
 finding_read() {
-  local plan="$1" id="$3" rec="${3%#*}" n="${3##*#}" k held="" got add
-  FR_S=""; FR_R=""; FR_P=""; FR_W=""; FR_T=""; FR_O=""; FR_WHY=""
-  if ! bionic_need proof.sh proof_finding_rating; then
+  local plan="$1" id="$3" rec="${3%#*}" n="${3##*#}" k l held="" add
+  FR_S=""; FR_R=""; FR_P=""; FR_W=""; FR_T=""; FR_WHY=""
+  if ! bionic_need proof.sh cause_state; then
     FR_WHY="the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB"; return 1
   fi
   add="proof-add review $(clean "$rec") --question <question> --reader <name>"
@@ -1466,8 +1465,10 @@ finding_read() {
     2) FR_WHY="the run's facts cannot be read, so whether $(clean "$rec") is a registered review is not known; run it again"; return 2 ;;
     3) FR_WHY="$(clean "$rec") is no review the run registered (no review proof names it as its evidence); register it first: $add"; return 1 ;;
   esac
-  while IFS='	' read -r k FR_S FR_R FR_W FR_O _ FR_T _; do
+  while IFS= read -r l; do
+    IFS='	' read -r k FR_S FR_R FR_W _ FR_T _ <<< "$l"
     [ "$k" != "$n" ] || break
+    FR_S=""
     held="$held${held:+, }$k"
   done <<< "$_PROOF_GOT"
   if [ -z "$FR_S" ]; then
@@ -1475,9 +1476,8 @@ finding_read() {
     [ -z "$_PROOF_NEWER" ] || FR_WHY="$FR_WHY; its newest reading is not registered, and a finding of it is taken once it is: $add"
     return 1
   fi
-  got="$(proof_finding_rating "$plan" "$id" "$FR_S" "$FR_R")" || { FR_WHY="the run's facts could not be read, so the moves of $(clean "$id") are not known"; return 2; }
-  set -- $got
-  FR_P="${3:-}"
+  _proof_calls_load "$plan" "$2" || { FR_WHY="the run's facts could not be read, so the calls on $(clean "$id") are not known"; return 2; }
+  cause_state "$id" "$l"; FR_P="$_PROOF_STATE"
   return 0
 }
 
