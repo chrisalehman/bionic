@@ -789,8 +789,8 @@ _owed_review_facts() {
   local h; h="$(owed_held_by "$1" 2>/dev/null)"
   [ -z "$h" ] || { printf 'H\t%s\n' "${h//$'\n'/$'\nH\t'}"; units_live_rows "$1" --question "$2" 2>/dev/null | sed 's/^/L	/'; }
   proof_unregistered "$1" "$2"
-  proof_lines "$1" 2>/dev/null | awk -v q="$2" "$(proof_awk)"'
-    proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE "\t" PROOF_RESULT }'
+  proof_readings_derived "$1" "$3" 2>/dev/null | awk -F'|' -v q="$2" "$(proof_fact_awk)"'
+    proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION == q { print "R\t" PROOF_EVIDENCE "\t" PROOF_RESULT }'
   units_rows "$1" 2>/dev/null | awk -F'\t' -v q="$2," '{ t = $4 ","; e = $3 == "review" && $10 == "active" ? index(t, " · questions: ") : 0
     print "S\t" $1 "\t" $10 "\t" (e && index(substr(t, e), q) ? $5 : "") }'
   owed_findings_settled "$1" "$3" 2>/dev/null | sed 's/^/B	/'
