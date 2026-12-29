@@ -34,17 +34,6 @@ proof_brief_calls() {
     on && /^call [^ :]+: / { s = $2; sub(/:$/, "", s); print s }'
 }
 
-# proof_finding_unsaid <record name> <proof_findings lines> -> rc 0 and the refusal, without its closing, for the first finding
-# to fix or defer that carries no `sentence:` line; rc 1 and nothing when each carries one. `proof-add review` and `record-check`
-# hold a rated record to it by this one function.
-proof_finding_unsaid() {
-  local id
-  id="$(printf '%s\n' "$2" | awk -F'\t' '($5 == "fix" || $5 == "defer") && $8 == "" { print $1; exit }')"
-  [ -n "$id" ] || return 1
-  printf 'finding %s of %s carries no sentence: line, and the person reads one for each finding to fix or defer; write sentence: %s <what goes wrong for them, with no file or line> under it' \
-    "$id" "$(clean "$1")" "$id"
-}
-
 # A run the gate did not admit exits 0 having run nothing (tests/run.sh, booked.sh) and appends one
 # line to the file BIONIC_NOT_ADMITTED names. A verb that branches on whether it ran reads its own note, never the exit.
 poker_note_make() {  # -> a fresh empty note's path; rc 1 when none can be made
@@ -1308,10 +1297,6 @@ PF_PAIRS_LIST
     PF_FINDS=""; PF_PLANL=""
     if [ "$PF_SEV" = 1 ]; then
       PF_FINDS="$(proof_findings "$PF_REAL")"; PF_PLANL="$(proof_finding_lines "$PF_REL" "$PF_FINDS")"
-      if PF_NOSAID="$(proof_finding_unsaid "$PF_REL" "$PF_FINDS")"; then
-        die "REFUSED — $PF_NOSAID, then run again: the same proof-add. The plan is unchanged."
-        exit 1
-      fi
     fi
     # A review proof returns to pending the one active `live:head` review row whose Files hold this evidence: with
     # --question the row that read it, else by its Files, either spelling. Its launch is cancelled in the
@@ -1813,8 +1798,8 @@ DSP_READINGS
 
   # record-check <record> [<question>]: the form check registration runs over a record, run alone; it writes nothing, and
   # reads the run only for `record_form`. A record with a flush-left `reviewed:` line, or a question, is a review, held by `proof_reading`
-  # and its findings reader and, for adversarial and structure and for any record that rates causes, the lines the severity
-  # scale is pushed for; any other is a walk or evidence record, held by `proof_verdicts` and `walk_head`. What it leaves to
+  # and its findings reader and, for adversarial and structure and for any record that writes causes or findings, the lines
+  # the severity scale is pushed for; any other is a walk or evidence record, held by `proof_verdicts` and `walk_head`. What it leaves to
   # registration is what needs the run: the reader's roster row, the head, the structure review's calls and a walk's
   # criteria against the plan. A record named cuts.md is the cuts record, held by `proof_cuts`: each line's form, and
   # each red log failing under the section it names; what needs the merge's commits is the landing's cut lint.
@@ -1838,10 +1823,8 @@ DSP_READINGS
     if [ -n "$q" ] || awk '/^reviewed:[ \t]/ { f = 1; exit } END { exit !f }' "$real" 2>/dev/null; then kind=review; fi
     if [ "$kind" = review ]; then
       [ -n "$q" ] || q="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n && /^question:/ { sub(/^question:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit }' "$real" 2>/dev/null)"
-      case "$q" in adversarial|structure) sev=1 ;; *) ! /usr/bin/grep -qE '^causes?:[ \t]+[0-9]' "$real" || sev=1 ;; esac
-      if ! rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")"; then
-        bad="$(clean_whole "$rs")."
-      elif [ "$sev" = 1 ] && rs="$(proof_finding_unsaid "$rec" "$(proof_findings "$real")")"; then bad="$rs."; fi
+      case "$q" in adversarial|structure) sev=1 ;; *) ! /usr/bin/grep -qE '^(causes?|findings?):[ \t]+[0-9]' "$real" || sev=1 ;; esac
+      rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")" || bad="$(clean_whole "$rs")."
       [ -z "$bad" ] || {
         die "REFUSED — $bad Nothing was written. $(record_form "$repo" "$real" "$q"); fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
         exit 1; }

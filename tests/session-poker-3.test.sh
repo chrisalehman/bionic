@@ -16,6 +16,7 @@ POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 
 section "Section 56 §FACT: a reading is a review proof with a question, a reader, a result and a scope (wave-27 T2; REQ-2 AC-2.1, REQ-1 AC-1.4, REQ-4 AC-4.3; D1, D7)"
 # Every refusal of proof-add review leaves the plan byte-identical.
@@ -1460,15 +1461,17 @@ rk_rec ev-noreviewed 'question: evidence' 'result: pass' 'scope: piece'
 rk_rec ev-twice "$RK_HEAD" 'question: evidence' 'result: pass' 'result: pass' 'scope: piece'
 rk_rec ev-badresult "$RK_HEAD" 'question: evidence' 'result: fine' 'scope: piece'
 rk_rec ev-wrongq "$RK_HEAD" 'question: adversarial' 'result: pass' 'scope: piece'
-rk_rec adv-ok "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear' 'sentence: 1 a name you read is unclear'
+RK_CAUSE="$(fr_cause 1 S3 on yes 'a name is unclear' lib/x.sh:1)"
+RK_SHOWN='shown: 1 cat lib/x.sh'; RK_SAID='sentence: 1 a name you read is unclear'
+rk_rec adv-ok "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'causes: 1' "$RK_CAUSE" "$RK_SHOWN" "$RK_SAID"
 rk_rec adv-nofinding "$RK_HEAD" 'question: adversarial' 'result: pass' 'scope: whole'
-rk_rec adv-badsite "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh a name is unclear' 'sentence: 1 a name you read is unclear'
-rk_rec adv-nosentence "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear'
-rk_rec adv-count "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 2' 'finding: 1 S3 on lib/x.sh:1 a name is unclear' 'sentence: 1 a name you read is unclear'
-rk_rec adv-nocount "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'finding: 1 S3 on lib/x.sh:1 a name is unclear' 'sentence: 1 a name you read is unclear'
-rk_rec st-ok "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'findings: 0' "$RK_ALL"
-rk_rec st-skip "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'findings: 0' "$(s56_checks reuse)"
-rk_rec st-flag "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'findings: 0' "$(s56_checks reuse 'check: reuse FLAG a copy of one site')"
+rk_rec adv-badsite "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'causes: 1' "$(fr_cause 1 S3 on yes 'a name is unclear' lib/x.sh)" "$RK_SAID"
+rk_rec adv-nosentence "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'causes: 1' "$RK_CAUSE" "$RK_SHOWN"
+rk_rec adv-count "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'causes: 2' "$RK_CAUSE" "$RK_SHOWN" "$RK_SAID"
+rk_rec adv-nocount "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' "$RK_CAUSE" "$RK_SHOWN" "$RK_SAID"
+rk_rec st-ok "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'causes: 0' "$RK_ALL"
+rk_rec st-skip "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'causes: 0' "$(s56_checks reuse)"
+rk_rec st-flag "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'causes: 0' "$(s56_checks reuse 'check: reuse FLAG a copy of one site')"
 rk_pair() {  # <case> <record> <question> -> the same record through record-check and through proof-add review: RK_RC1/RK_OUT1 and RK_RC2/RK_OUT2
   local reader="$4"
   s42_snap "$RK_R" "$RK_P"; RK_LOGSUM="$(cksum < "$RK_LOG")"
@@ -1484,7 +1487,7 @@ rk_pair RK-1 ev-ok evidence rk-ev
 expect_eq "RK-1 a well-formed evidence record: record-check exits 0, writing neither the plan nor the log, and registration takes it (exit 0)" "0|yes|0" "$RK_RC1|$RK_UNCHANGED|$RK_RC2"
 expect_contains "RK-1b …and says the form is held" "form held" "$RK_OUT1"
 rk_pair RK-2 adv-ok adversarial rk-adv
-expect_eq "RK-2 a rated adversarial record whose finding carries its sentence: both exit 0" "0|0" "$RK_RC1|$RK_RC2"
+expect_eq "RK-2 a rated adversarial record whose cause carries its sentence: both exit 0" "0|0" "$RK_RC1|$RK_RC2"
 rk_pair RK-3 st-ok structure rk-st
 expect_eq "RK-3 a structure record answering each check: both exit 0" "0|0" "$RK_RC1|$RK_RC2"
 for rk_c in "ev-noreviewed evidence rk-ev" "ev-twice evidence rk-ev" "ev-badresult evidence rk-ev" "ev-wrongq evidence rk-ev" \
@@ -1496,7 +1499,7 @@ for rk_c in "ev-noreviewed evidence rk-ev" "ev-twice evidence rk-ev" "ev-badresu
   expect_regex "RK-$1c …which are no empty words" 'review|record' "$(rk_msg "$RK_OUT1")"
 done
 poke "$RK_R" record-check "record/wave-01-fixture/adv-nosentence.md"
-expect_contains "RK-4 with no question operand, the record's own question: line decides: the rated record's missing sentence is refused" "carries no sentence: line" "$OUT"
+expect_contains "RK-4 with no question operand, the record's own question: line decides: the rated record's missing sentence is refused" "gives cause 1 no sentence: line" "$OUT"
 poke "$RK_R" record-check "$RK_REC/ev-ok.md"
 expect_eq "RK-5 a path as well as one under the docs root names the record (exit 0)" "0" "$RC"
 poke "$RK_R" record-check record/wave-01-fixture/none.md
@@ -1534,7 +1537,7 @@ git -C "$RK_R/.worktrees/01-fixture" commit -q --allow-empty -m C2 >/dev/null 2>
 RF_R="reviewed: $RK_C..$(git -C "$RK_R/.worktrees/01-fixture" rev-parse HEAD)"
 RF_F="form-$(printf 'long%.0s' $(seq 30))"; rk_row rk-form bionic:critic adversarial severity "$RF_F"
 rk_rec form-wrong 'question: adversarial' 'result: pass' 'scope: piece'
-rk_rec form-unsaid "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear'
+rk_rec form-unsaid "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'causes: 1' "$RK_CAUSE" "$RK_SHOWN"
 RF_N=".bionic/docs/record/wave-01-fixture/$RF_F.md (the first reading), .bionic/docs/record/wave-01-fixture/$RF_F-<n>.md (a later reading, n from 2)"
 for rf in wrong unsaid; do
   poke "$RK_R" record-check "record/wave-01-fixture/form-$rf.md" adversarial

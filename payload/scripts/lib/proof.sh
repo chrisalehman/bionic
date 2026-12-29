@@ -468,8 +468,8 @@ proof_word_in() {
 #     shown: <n> <command>         a cause with a place in a file
 #     restates: <n> <record>#<m>
 #
-# With no cause line it is in the older form, `findings: <n>` and `finding: <n> <S> <reach> <place> <title>`: a finding is
-# a cause with one place. A `priority:` not the table's is refused.
+# The older form, `findings: <n>` and `finding: <n> <S> <reach> <place> <title>`, registers no more; a record the log
+# holds in it is read, each finding a cause with one place. A `priority:` not the table's is refused.
 
 proof_pushed_severity() {
   case ",${1:-}," in *,severity,*) return 0 ;; *) return 1 ;; esac
@@ -638,6 +638,7 @@ _proof_findings_awk() {
     function placed(l,   m, f, id) {
       m = split(l, f, /[ \t]+/); id = f[2]
       if (!(id in S)) return bad("gives finding " id " no cause: line; write cause: " id " " RATE "<the cause>")
+      if (f[3] in sev) return bad("rates finding " id " on the line of a place; the rating stands on the cause line: write cause: " id " " RATE "<the cause> and finding: " id " " tpl["finding"])
       if (sited(id, f[3]) && rest(l, 3) == "") bad("says nothing of a place of cause " id " (" l "); write finding: " id " " tpl["finding"])
     }
     function sited(id, p) {
@@ -657,9 +658,14 @@ _proof_findings_awk() {
     }
     /^priority:/ { m = split($0, f, /[ \t]+/); wp[f[2]] = f[3]; named[f[2]] = "priority"; next }
     END { if (NR || !each) fin(); if ((past || nrv && !hit) && ENVIRON["PROOF_NEWER"] != "") print "\034" }
-    function fin(   i, j, k, id, p) {
+    function fin(   i, j, k, id, p, f, old) {
       if (!nrv) err = sprintf(ENVIRON["PROOF_NOSPAN"], rec)
-      if (err == "" && !hf[w]) { k = "carries no causes: <n> line, and its reviewer was pushed the severity scale; write causes: <n> (causes: 0 when it found none), then for each cause cause: <n> " RATE "<the cause>"
+      # Registration reads a span, not a file (`pass` 0), and takes the cause form alone; the older form is only read.
+      if (err == "" && (!hf[w] || !pass && w == "finding")) {
+        old = hf["finding"]
+        for (i = 1; i <= nl; i++) if (L[i] ~ /^finding:/ && split(L[i], f, /[ \t]+/) > 2 && (f[3] in sev)) old = 1
+        k = !pass && old ? "is in the older form, which registers no more" : "carries no causes: <n> line, and its reviewer was pushed the severity scale"
+        k = k "; write causes: <n> (causes: 0 when it found none), then for each cause cause: <n> " RATE "<the cause>"
         for (i = 1; i <= nk; i++) k = k ", " need[i] ": <n> " tpl[need[i]]
         bad(k ", with one finding: line per place and shown: when a place is in a file") }
       if (w == "cause" && hf["finding"]) bad("counts findings: beside its causes; keep causes: <n> alone")

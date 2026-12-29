@@ -557,13 +557,18 @@ section "§STANDING-FINDINGS: a question's newest pass is its whole reading: a d
 # Pass 2 restates one of pass 1's two deferrals and drops the other.
 # fails-when: a defect both passes registered prints twice on the page, the rendered Known limits or the PR facts, or the defect
 # the second pass dropped prints at all.
-sf_rec() {  # <name> <finding and sentence lines> <count> -> a rated adversarial pass over B..C in the readers' grammar
-  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: %s\n%s\n\nwhat the reader found\n' \
+ra_c() {  # <n> <S> <reach> <title> <sentence> -> the lines of one cause at lib/x.sh:1
+  fr_cause "$1" "$2" "$3" yes "$4" lib/x.sh:1; printf 'shown: %s cat lib/x.sh\nsentence: %s %s\n' "$1" "$1" "$5"
+}
+sf_rec() {  # <name> <the causes' lines> <count> -> a rated adversarial pass over B..C in the readers' grammar
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\ncauses: %s\n%s\n\nwhat the reader found\n' \
     "${FC_B:0:10}" "${FC_C:0:10}" "$3" "$2" > "$FC_REC/$1.md"
 }
 SF_A=record/wave-x/critic-adversarial.md; SF_B=record/wave-x/critic-adversarial-2.md
-sf_rec critic-adversarial $'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page\nsentence: 1 A stale cache can serve you an old page.\nfinding: 2 S3 on lib/x.sh:1 the log is never rotated\nsentence: 2 A busy log is never rotated and fills the disk.' 2
-sf_rec critic-adversarial-2 $'finding: 1 S3 on lib/x.sh:1 the cache serves a page from before an edit\nsentence: 1 After an edit the cache may still show the page as it was.\nrestates: 1 record/wave-x/critic-adversarial.md#9' 1
+sf_rec critic-adversarial "$(ra_c 1 S3 on 'the cache keeps an old page' 'A stale cache can serve you an old page.'
+  ra_c 2 S3 on 'the log is never rotated' 'A busy log is never rotated and fills the disk.')" 2
+sf_rec critic-adversarial-2 "$(ra_c 1 S3 on 'the cache serves a page from before an edit' 'After an edit the cache may still show the page as it was.')
+restates: 1 record/wave-x/critic-adversarial.md#9" 1
 fc_plan "$FC_GOOD"
 new_roster "$RFC"
 fc_crit sf-crit adversarial "$SF_A" "$SF_B"
@@ -634,8 +639,8 @@ SR_REL=record/wave-x/critic-structure.md
 SR_SAID='Two copies of the page size can drift apart.'
 printf '%s\n' "reviewed: ${FC_B:0:10}..${FC_C:0:10}" "question: structure" "result: flag" "scope: piece" \
   "check: reuse FLAG lib/x.sh:1 sizes the page again, as lib/y.sh does" "check: one-site PASS one owner each" \
-  "check: first-principles PASS no cause worked around" "findings: 1" \
-  "finding: 1 S3 on lib/x.sh:1 the page size is computed in two places" "sentence: 1 $SR_SAID" > "$RFC/.bionic/docs/$SR_REL"
+  "check: first-principles PASS no cause worked around" "causes: 1" \
+  "$(ra_c 1 S3 on 'the page size is computed in two places' "$SR_SAID")" > "$RFC/.bionic/docs/$SR_REL"
 fc_plan "$FC_GOOD"
 sr_count() { fc_facts findings; }  # the printed count of findings
 sr_carried() { fc_carried | gc .; }  # the carried findings the page draws
@@ -656,7 +661,7 @@ expect_eq "(sr2) …the page draws the structure finding in its sentence, which 
   "$(fc_carried | gc -F "S3 · $SR_SAID · ")|$(gc -xF "sentence: 1 $SR_SAID" "$RFC/.bionic/docs/$SR_REL")"
 # An S2 nothing carries waits on the person.
 SR_REL2=record/wave-x/critic-structure-2.md
-sed -e 's/^result: flag$/result: fail/' -e 's/^check: reuse FLAG /check: reuse FAIL /' -e 's/^finding: 1 S3 /finding: 1 S2 /' -e 's/^sentence: 1 .*/shown: 1 cat lib\/x.sh\n&/' "$RFC/.bionic/docs/$SR_REL" > "$RFC/.bionic/docs/$SR_REL2"
+sed -e 's/^result: flag$/result: fail/' -e 's/^check: reuse FLAG /check: reuse FAIL /' -e 's/^cause: 1 S3 /cause: 1 S2 /' "$RFC/.bionic/docs/$SR_REL" > "$RFC/.bionic/docs/$SR_REL2"
 fc_crit sr-crit2 structure "$SR_REL2"
 poke "$RFC" proof-add review "$SR_REL2" --question structure --reader sr-crit2; SR_RC2="$RC"
 [ "$SR_RC2" = 0 ] || fc_show
@@ -669,9 +674,9 @@ rm -f "$RFC/.bionic/docs/$SR_REL" "$RFC/.bionic/docs/$SR_REL2" "$FC_REC"/release
 section "§FINDING-STANDS: a finding stands from the pass that raised it until it is settled, whatever pass of its question comes after"
 # fails-when: a replaced pass's open finding leaves the list or the page when a later pass registers, or a restated
 # finding loses its earlier id's sentence, or keeps a fix the restating pass read.
-fst_rec() {  # <name> <question> <result> <count> [<line>...] -> a pass over B..C in the readers' grammar
+fst_rec() {  # <name> <question> <result> <count line> [<line>...] -> a pass over B..C in the readers' grammar
   local n="$1" q="$2" r="$3" c="$4"; shift 4
-  { printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: piece\nfindings: %s\n' "${FC_B:0:10}" "${FC_C:0:10}" "$q" "$r" "$c"
+  { printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: piece\n%s\n' "${FC_B:0:10}" "${FC_C:0:10}" "$q" "$r" "$c"
     [ $# -eq 0 ] || printf '%s\n' "$@"; printf '\nwhat the reader found\n'; } > "$FC_REC/$n.md"
 }
 fst_stand() { fc_lib 'proof_findings_standing "$2" "$3"'; }
@@ -679,9 +684,9 @@ fst_said() { fc_lib 's="$(proof_finding_stated "$2" "$4")"; printf "%s rc=%s" "$
 FST_A=record/wave-x/critic-structure.md; FST_B=record/wave-x/critic-structure-2.md
 FST_SAID='A probe finding that no task, waiver or deferral answers.'
 FST_CK=('check: one-site PASS one owner each' 'check: first-principles PASS no cause worked around')
-fst_rec critic-structure structure fail 1 'check: reuse FAIL lib/x.sh:1 sizes the page again' "${FST_CK[@]}" \
-  'finding: 1 S2 on lib/x.sh:1 a probe finding left open' 'shown: 1 cat lib/x.sh' "sentence: 1 $FST_SAID"
-fst_rec critic-structure-2 structure pass 0 'check: reuse PASS no new site' "${FST_CK[@]}"
+fst_rec critic-structure structure fail 'causes: 1' 'check: reuse FAIL lib/x.sh:1 sizes the page again' "${FST_CK[@]}" \
+  "$(ra_c 1 S2 on 'a probe finding left open' "$FST_SAID")"
+fst_rec critic-structure-2 structure pass 'causes: 0' 'check: reuse PASS no new site' "${FST_CK[@]}"
 fc_plan "$FC_GOOD"
 new_roster "$RFC"
 fc_crit fst-crit structure "$FST_A" "$FST_B"
@@ -702,9 +707,9 @@ rm -f "$FC_REC"/critic-structure*.md "$FC_REC"/release-approval-*.md "$(roster_o
 # A restated finding keeps its earlier id's sentence and fix.
 FST_C=record/wave-x/critic-adversarial.md; FST_D=record/wave-x/critic-adversarial-2.md
 FST_CS='A stale cache can serve you an old page.'
-fst_rec critic-adversarial adversarial fail 3 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' "sentence: 1 $FST_CS" \
+fst_rec critic-adversarial adversarial fail 'findings: 3' 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' "sentence: 1 $FST_CS" \
   'finding: 2 S2 on lib/x.sh:2 the writer drops its error' 'shown: 2 cat lib/x.sh' 'finding: 3 S2 on lib/x.sh:3 the lock is never freed' 'shown: 3 cat lib/x.sh'
-fst_rec critic-adversarial-2 adversarial fail 3 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' \
+fst_rec critic-adversarial-2 adversarial fail 'findings: 3' 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' \
   'finding: 2 S2 on lib/x.sh:2 the writer loses its error' 'shown: 2 cat lib/x.sh' "restates: 2 $FST_C#2" \
   'finding: 3 S2 on lib/x.sh:3 the lock leaks' 'shown: 3 cat lib/x.sh' "restates: 3 $FST_C#3"
 FC_F6="$(s57_commit "$RFC" lib/x.sh 'T6: the writer reports its error')"
