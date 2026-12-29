@@ -367,7 +367,8 @@ plan_goals_read() {
         if [ -z "$line" ]; then rd="no whole run on record"
         elif [ -z "$tgt" ]; then rd="the measure names no target in minutes"
         else
-          v="$(awk '/^Wall: [0-9]+s/ { s = $2; sub(/s.*/, "", s); print s }' "$docs/$ev" 2>/dev/null | tail -1)"
+          v=""; ! bionic_need past.sh past_wall || v="$(past_wall "$docs/$ev")" || v=""
+          v="${v%% *}"
           if [ -z "$v" ]; then rd="the whole run's log holds no time"
           else
             v=$(( (v + 30) / 60 ))
