@@ -118,6 +118,18 @@ rt_note() { : > "$TMPROOT/note"; ( cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SES
   bash tests/run.sh --only "$1.test.sh" >/dev/null 2>&1 ); local r=$?; printf '%s:%s ' "$r" "$([ -s "$TMPROOT/note" ] && echo written || echo empty)"; }
 expect_eq "F2 the runner that ran nothing writes the caller's note and exits 0 · one whose suite ran red leaves it empty and exits 1" \
   "0:written 1:empty " "$(rt_note f1; rt_note f2)"
+section "§UNMEASURED: a file that ends 'not measured' has no result: exit 0 and the caller's note, with its words; a red beside it is still red"
+# fails-when: the file reads as red (U1); the exit alone, or the words alone, stand for it (U1); the note leaves out the words, or
+# is written beside a red, so a caller takes a red run for one that never ran (U2).
+RU='not measured: tick: 4.0 cores are in use; the most: x 2.0'; rt_plant u1 "$RU" 75; rt_plant u2 "$RU" 1; rt_plant u3 'no words' 75
+FK=""; rt_fk u1; U1="$OUT"; rt_fk u2; rt_fk u3
+expect_eq "U1 exit 75 with the words: no result (exit 0), the words shown · the words with another exit: red · 75 without them: red" "0:NOT 1:FAIL 1:FAIL 1" \
+  "$FK$(printf '%s\n' "$U1" | grep -c "NOT MEASURED (${RU#not measured: })")"
+rt_noted() { : > "$TMPROOT/note"; ( cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOT_ADMITTED="$TMPROOT/note" bash tests/run.sh --only "$@" >/dev/null 2>&1 ); printf '%s:' "$?"; paste -sd'|' - < "$TMPROOT/note"; }
+expect_eq "U2 alone, or beside a green one, the note names the file and the words; beside a red one it is empty and the exit is 1" \
+  "0:tests/run.sh: not admitted: u1.test.sh|tests/run.sh: not measured: u1.test.sh: ${RU#not measured: } 0:tests/run.sh: not admitted: u1.test.sh|tests/run.sh: not measured: u1.test.sh: ${RU#not measured: } 1:" \
+  "$(rt_noted u1.test.sh) $(rt_noted u1.test.sh x.test.sh) $(rt_noted u1.test.sh f2.test.sh)"
+rm "$W"/tests/u[123].test.sh; : > "$W/ran.log"
 section "§HELD: a suite the runner starts from inside a held command never inherits the command's hold, by the door or --serial"
 # A poker verb names its command's hold in BIONIC_HELD for every process it starts; a suite that inherited it would use the command's folder.
 # The watch starts its tick with BIONIC_WATCH_ names, and a whole run the tick starts would hand them on: under BIONIC_WATCH_KEYS a

@@ -36,4 +36,11 @@ tt_bounds() {
     }' "$2"
 }
 tt_kv() { printf '%s\n' "$2" | awk -v f="$1=" '{ for (i = 1; i <= NF; i++) if (index($i, f) == 1) { print substr($i, length(f) + 1); exit } }'; }  # <field> <line>
+# tt_quiet <the speed tool's answer> -> 0 for a measurement. On `not measured: <why>` the file ends with those words and exit 75, no
+# result; where a check was red it ends red, for a red is never left for another run to pass.
+tt_quiet() {
+  case "$1" in *"not measured: "*) ;; *) return 0 ;; esac
+  [ "$FAIL" -eq 0 ] || finish
+  echo "not measured: ${1##*not measured: }"; exit 75
+}
 tt_clean() { [ -z "$(git -C "$1" status --porcelain)" ] && echo clean; }  # <tree> -> clean when nothing differs
