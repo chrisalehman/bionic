@@ -895,7 +895,7 @@ expect_contains "GR-12 a range unread: missing" "missing range:structure no stru
 # fails-when: release goes on over a question no review has read, or its refusal names no question or no command.
 fc_plan "$(printf '%s\n' "$FC_GOOD" | /usr/bin/grep -v '|question=structure|')"; fc_release
 expect_regex "GR-13 a question never read: refused, with the command" \
-  'structure \(no review has read it\) is not passed.*Dispatch the structure review.*sh brief .* 1 0$' "$(printf '%s' "$OUT" | tr '\n' ' ') $RC $(fc_nrel)"
+  'structure \(no review has read it in full\) is not passed.*Dispatch the structure review.*sh brief .* 1 0$' "$(printf '%s' "$OUT" | tr '\n' ' ') $RC $(fc_nrel)"
 fc_plan "$FC_GOOD" '/^base-sha: /d'; fc_release
 expect_eq "GR-14 facts unread" "rc=2|0|1|0" \
   "$(gr "$FC_R")$(fc_lib 'proof_unproven "$2" "$3" "$4" >/dev/null; echo "$?"' "$FC_R")|$((RC != 0))|$(fc_nrel)"

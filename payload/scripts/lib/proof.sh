@@ -2482,7 +2482,8 @@ release_grounds() {
             case "; $red; " in *"; $l; "*) ;; *) red="$red${red:+; }$l" ;; esac
           done <<< "$st"
           red="${red:-it failed and names no cause to fix ($e)}" ;;
-        *) [ -n "$m" ] && [ "$w" = unconfirmed ] || m="${w:-$s}" ;;
+        absent:) m="${m:-absent}" ;;
+        *) [ -n "$m" ] && [ "$w" = unconfirmed ] || m="$w" ;;
       esac
     done <<< "$fs"
     # A failing confirming read is the reading its older fixes waited on.
@@ -3195,7 +3196,7 @@ facts_question_covered() {
 
 facts_failing_words() {  # <the field after a failing question's evidence, or absent> -> what the question waits on, in words, or nothing
   case "${1:-}" in
-    absent) printf 'no review has read it\n' ;;
+    absent) printf 'no review has read it in full\n' ;;
     unconfirmed) printf 'each finding is fixed or waived, and no reading has passed since\n' ;;
     unweighed) printf 'a cause its review found has no call yet\n' ;;
   esac

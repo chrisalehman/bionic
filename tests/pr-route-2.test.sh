@@ -79,7 +79,7 @@ expect_eq "TG-6 AC-21.2 a commit other than the tag's: the tag is left and said,
   "$(printf '%s' "$DOOR_OUT" | cut -f1)|$DOOR_RC|$(prr_tag_here)|$(prr_tag_there)|$(printf '%s' "$DOOR_OUT" | /usr/bin/grep -q "$TG_TAG stands here at ${TG_A:0:12}" && echo yes)"
 
 prr_case8 tagver
-rh_prove "$P" "$(prr_head)"; tg_unversioned "$(prr_head)"; prr_publish
+rh_prove "$P" "$(prr_head)"; prr_read "$(prr_head)"; tg_unversioned "$(prr_head)"; prr_publish
 expect_eq "TG-6b release over an approval naming no version records the person's yes again, naming the version, so the close can tag it" \
   "0|1" "$DOOR_RC|$(/usr/bin/grep -c "|ev=approval|key=release|.*|version=$DOOR_VERSION|" "$L" | tr -d ' ')"
 
