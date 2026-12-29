@@ -1262,9 +1262,8 @@ gate_watched() {
   gate_idle "${r%% *}" "${r#* }"
 }
 
-# THE WRITER'S PROMISE: the cores a writer is held until its first run is let in, since its tests come late: the middle of
-# this run's cost/agents, else of earlier runs' here, else what no key names is promised. A stopped agent's runs measure
-# no task.
+# THE WRITER'S PROMISE: the cores a writer is held until its first run is let in, since tests come late: the middle of
+# this run's cost/agents, else of earlier runs' here, else of the keys'. A stopped agent's runs measure no task.
 _GATE_WRITER_AWK="$_GATE_PICK_AWK"'
   function docs(p) { return match(p, /.*\/plans\//) ? substr(p, 1, RLENGTH) : p }
   function middle(a, n) { sortv(a, n); return median(a, n) }
@@ -1297,7 +1296,7 @@ gate_landed() {
     && mv "$f.new" "$f"
 } 2>/dev/null
 
-# gate_owed <plan> [<sid>:<agent>]... -> how many of them have had no run let in; the tests of the rest count for them
+# gate_owed <plan> [<sid>:<agent>]... -> how many have had no run let in; the rest's tests count for them
 gate_owed() {
   local w='' n
   shift
