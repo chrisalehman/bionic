@@ -899,14 +899,20 @@ reader_q_stop() {  # <plan> -> the last stop's fields, then order=, asks=<open c
 
 # reader_turn_ends <plan> <now, epoch> -> `<out of time> <all>`, the ends of the run's own turns; 2 unread. One begun over 10
 # seconds ago with no stop was killed, as the platform allows an end no longer; a younger one still runs, in neither figure.
+# It starts no program over a kept state: every tick and every report asks it.
 reader_turn_ends() {
-  bionic_need time.sh iso_epoch || return 2
-  reader_filter "$1" begin,stop,hand state -v now="$2" "
-$_TIME_ISO_AWK"'
-    $1 == "count" && $2 == "of=turn-end" { all += line_kv("n") }
-    $1 == "count" && $2 == "of=late.turn-end" { late += line_kv("n") }
-    $1 == "begun" && now - iso2epoch(line_kv("at")) > 10 { all++; late++ }
-    END { print late + 0, all + 0 }'
+  local t l v late=0 all=0
+  bionic_need time.sh iso_epoch && t="$(_reader_kept_text "$1" state)" || return 2
+  while IFS= read -r l; do
+    v="${l#*|n=}"; v="${v%%|*}"
+    case "$l" in
+      'count|of=turn-end|'*) all=$((all + v)) ;;
+      'count|of=late.turn-end|'*) late=$((late + v)) ;;
+      'begun|'*) v="$(iso_epoch "${l##*|at=}")" && [ $(($2 - v)) -gt 10 ] && all=$((all + 1)) late=$((late + 1)) ;;
+      'row|'*|lists/v1) break ;;
+    esac
+  done <<< "$t"
+  printf '%s %s\n' "$late" "$all"
 }
 
 reader_question order value reader_q_order

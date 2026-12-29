@@ -938,15 +938,17 @@ stop_fill_ledger() {  # <event> -> always 0
 #   run/v1|ev=stop|session|turn|current|launched|idle|secs|[late|]at           at the very end
 # A begin with no stop is an end that was killed. secs: `<check>:<seconds>`, comma-joined in order; late: the check the
 # clock ran out in, its own seconds so far whole. A refused turn's re-entry is an end of its own under the same turn=.
-_stop_run() {  # -> 0 the turn's end has a run to write to, its writer loaded
+_stop_run() {  # -> 0 the turn's end has a run to write to, its writers loaded; _ST_LOG its log, worked out once for both
   [ "${BIONIC_ENGAGED:-0}" = 1 ] && [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -r "${BIONIC_RUN_PLAN:-}" ] \
-    && bionic_need line.sh line_event
+    && bionic_need line.sh line_log && bionic_need log.sh log_append || return 1
+  [ -n "${_ST_LOG:-}" ] || _ST_LOG="$(line_log "$BIONIC_RUN_PLAN")"
+  [ -n "$_ST_LOG" ]
 }
 stop_begin() {  # <event> -> always 0
   local -x LC_ALL=C
   [ "${1:-}" = Stop ] && _stop_run || return 0
   stop_turn_read
-  line_event "$BIONIC_RUN_PLAN" begin what=stop "session=${BIONIC_SID//[|$'\r\n']/ }" "turn=${_ST_TURN//[|$'\r\n']/ }" >/dev/null 2>&1
+  RUN_LOG="$_ST_LOG" log_append begin what=stop "session=${BIONIC_SID//[|$'\r\n']/ }" "turn=${_ST_TURN//[|$'\r\n']/ }" >/dev/null 2>&1
   return 0
 }
 stop_end() {  # <event> [<the check the clock ran out in>] -> always 0
@@ -955,7 +957,7 @@ stop_end() {  # <event> [<the check the clock ran out in>] -> always 0
   local secs="${BIONIC_STEP_SECS:-}" turn="${_ST_TURN:-}" current="${_ST_CURRENT:-}" launched="${_ST_LAUNCHED:-}" idle="${_ST_IDLE:-}"
   [ -z "${2:-}" ] || secs="${secs}${secs:+,}$2:$((SECONDS - ${BIONIC_STEP_AT:-0}))"
   # Every value is a computed number or squashed of bars and line breaks.
-  line_event "$BIONIC_RUN_PLAN" stop "session=${BIONIC_SID//[|$'\r\n']/ }" "turn=${turn//[|$'\r\n']/ }" "current=${current//[|$'\r\n']/ }" \
+  RUN_LOG="$_ST_LOG" log_append stop "session=${BIONIC_SID//[|$'\r\n']/ }" "turn=${turn//[|$'\r\n']/ }" "current=${current//[|$'\r\n']/ }" \
     "launched=${launched//[|$'\r\n']/_}" "idle=${idle//[|$'\r\n']/_}" "secs=$secs" ${2:+"late=$2"} >/dev/null 2>&1
   return 0
 }

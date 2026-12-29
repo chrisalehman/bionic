@@ -117,5 +117,7 @@ else
   _st_rc=$?
 fi
 bionic_deadline_disarm
+# Nothing is asked after this, so the hold ends first and the line has no held answer to drop.
+! declare -F proof_hold_end >/dev/null 2>&1 || proof_hold_end
 stop_end "$EVENT"
 exit $_st_rc
