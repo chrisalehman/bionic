@@ -876,7 +876,8 @@ SYROWS
 rm -rf "$AK_R/.git/bionic-seal" "$AK_OWED"; sy_wrote "$OW_S"; sy_merge "v4b: …nor is one with no log to hold its call's event" 1 1
 
 AK_R="$SY_R"; OW_F="$AK_R/.bionic/config.yaml"; AK_OWED="$(run_log "$AK_P")"; SY_X="echo '$OW_S' >> .bionic/config.yaml"
-echo "$OW_S" > "$OW_F"; ak_wall "$SY_X"; SY_U="toolu_ak$AK_N"; expect_eq "v3: in a run, over an off with no yes, a shell append asks, and says what a yes confirms" "0|1|1" \
+# An act judged with the screen on ends the yes an earlier section planted here.
+ak_wall "$AK_M"; echo "$OW_S" > "$OW_F"; ak_wall "$SY_X"; SY_U="toolu_ak$AK_N"; expect_eq "v3: in a run, over an off with no yes, a shell append asks, and says what a yes confirms" "0|1|1" \
   "$(ow_got)|$(ask_of | /usr/bin/grep -c 'if the file then says off, this yes confirms it')"
 ak_wall ls; (cd "$AK_R" && eval "$SY_X"); ak_hook execution-recorder.sh PostToolUse "$SY_X" "$SY_U"; sy_merge "v3c: …and once it ran the merge runs unasked" 0 0
 ak_wall 'rm .bionic/config.yaml'; expect_eq "v5c: with the screen off its removal is unasked" "0|0" "$(ow_got)"
