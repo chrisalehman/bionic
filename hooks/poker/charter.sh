@@ -3,6 +3,7 @@
 
 # A figure whose events the log holds none of is `not recorded`, never 0: a landing proves that a return would have been
 # recorded, and nothing proves it of a wake. A figure another reader computes is that reader's.
+# No roster or transcript is read, so a finished run keeps its figures.
 
 # _account_events <run log> <approval epoch, or empty> <fixing tasks, blank-split> -> `n TAB <event> TAB <count>`,
 # `<key> TAB <value>` and `why TAB <row> TAB <causes>` lines
@@ -84,7 +85,6 @@ account_report() {
     ended="$(past_end "$plan" delivered)" || return 2
     if [ -n "$ended" ]; then ended="1 step"; else ended="1 abandon"; fi
   fi
-  # units_rows answers 1 for a plan with no table of tasks; any other failure is unread.
   if rows="$(units_rows "$plan" 2>/dev/null)"; then
     fixes="$(units_growth "$plan" "$rows" 2>/dev/null)" || return 2
     fixes="$(awk -F'\t' '$4 == "review" { printf "%s ", $1 }' <<< "$fixes")"
