@@ -2427,7 +2427,7 @@ _proof_whole_made() {
 
 # proof_merge_ask <plan> <tree> <head> -> exit 0, printing the suite's state (and the judge's reason), when no whole
 # run's proof stands at <head> (`_proof_head_judged`); 1 when one stands, or only prose and the release's documents
-# landed past it; 2, printing the owed suites, when it is owed; 3 when the judge gave no answer. See `proof_part_base`.
+# landed past it; 2, printing the owed suites, when it is owed; 3 when the judge gave no answer.
 proof_merge_ask() {
   local plan="$1" tree="$2" head="$3" st rc
   st="$(_proof_head_judged "$plan" "$tree" "$head")"; rc=$?
