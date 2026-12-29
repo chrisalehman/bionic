@@ -116,7 +116,7 @@ ACTS_TAB=$'\t'
 # Said on the screen and in its record, and looked for by acts_yes.
 ACTS_TAG_SAYS="pushes tag "; ACTS_ASKED_SAYS="asked by Claude Code's prompt and not yet run: "
 ACTS_FILES="session-poker.sh close-out.sh spawn-worktree.sh"
-ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_OFF=""
+ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_OFF=""; SCREEN_STATE=on
 
 # acts_row <name> -> 0 with ACTS_KIND, ACTS_UNDO, ACTS_KEEPS, ACTS_QUESTION; 1 no row.
 acts_row() {
@@ -774,7 +774,7 @@ _acts_text() {
 # what the first text not read whole names.
 _ACTS_CMD=""
 acts_ask() {
-  local line segs="${2-}" say="" have=" "
+  local line segs="${2-}" say="" have=" " yes=""
   ACTS_ASKS=""; ACTS_SAY=""; ACTS_BAD=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_BRANCH=""; _ACTS_MOVED=""; _ACTS_SET=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
@@ -786,9 +786,9 @@ acts_ask() {
     [ "$_ACTS_VARS" = "$line" ] || { _acts_fed; ! _acts_seg "$_ACTS_VARS$_ACTS_FED" || continue; [ -n "$_ACTS_LATER" ] || continue; }
     ! _acts_arms "$line" || _acts_add
   done <<< "$segs"
-  ! _acts_settings || _acts_add
+  ! _acts_settings || { _acts_add; yes=", and if the file then says off, this yes confirms it"; }
   [ -n "$ACTS_ASKS" ] || return 1
-  ACTS_SAY="$say Yes runs it once; No leaves it not run."
+  ACTS_SAY="$say Yes runs it once$yes; No leaves it not run."
   case "$_ACTS_CMD" in *BIONIC_RULING=*) ! _acts_cited || return 1 ;; esac
   return 0
 }
@@ -860,14 +860,16 @@ _acts_settings() {
 }
 
 # acts_ask_write <Write|Edit> <file> -> as acts_ask, for a call that changes the switch or the list; ACTS_BAD is a fault
-# of the new list.
+# of the new list. The lead's change is set against the switch in force, so an off with no yes asks when written again;
+# an agent's against the file's word, as it may change neither way.
 acts_ask_write() {
   local CONTENT="" EDIT_APPLIED=1 CONFIG_VALUE old have=" " say="" f="$BIONIC_ROOT/.bionic/config.yaml"
   ACTS_ASKS=""; ACTS_BAD=""
   bionic_need write-gate.sh write_gate_settings && write_gate_settings "$BIONIC_ROOT" "$2" && bionic_need roots.sh config_read || return 1
   [ -f "$f" ] || f=/dev/null
   CONTENT="$(cat "$f")"
-  _acts_setting; old="$_ACTS_OBJECT"
+  old=off; [ -n "$(bionic_jq .agent_id)" ] || { bionic_need seal.sh screen_state && screen_state "$BIONIC_ROOT"; old="$SCREEN_STATE"; }
+  _acts_setting "$old"; old="$_ACTS_OBJECT"
   case "$1" in Write) CONTENT="$(bionic_jq .tool_input.content)" ;; *) write_gate_edit "$f" ;; esac
   _acts_setting
   [ "$EDIT_APPLIED" = 1 ] && [ "$_ACTS_OBJECT" != "$old" ] || return 1
@@ -875,9 +877,9 @@ acts_ask_write() {
   _ACTS_NAME="changes the screen"; _acts_add
   ACTS_SAY="$say Yes changes it; No leaves it. With nobody here to answer, it is not changed."
 }
-_acts_setting() {  # -> _ACTS_OBJECT, the switch and the list in CONTENT
+_acts_setting() {  # [<state>] -> _ACTS_OBJECT, the switch and the list in CONTENT; the switch on, where <state> is not off
   config_read permission-screen /dev/stdin <<< "$CONTENT"
-  [ "$CONFIG_VALUE" = off ] || CONFIG_VALUE=on
+  [ "$CONFIG_VALUE${1:-off}" = offoff ] || CONFIG_VALUE=on
   _ACTS_OBJECT="permission-screen: $CONFIG_VALUE"
   # A list on lines of its own is not read: its bare key is a faulty row, so the write is refused.
   ! config_read screen-commands /dev/stdin <<< "$CONTENT" || CONFIG_VALUE="${CONFIG_VALUE:-|}"
@@ -888,20 +890,22 @@ _acts_setting() {  # -> _ACTS_OBJECT, the switch and the list in CONTENT
 # there is none. A number not read never lets the act run unasked.
 ACTS_NUM=""
 acts_fold_ask() {
+  local kept=""
+  [ "$SCREEN_STATE" != unconfirmed ] || kept=" The settings say off and no yes to it is kept, so the screen is on."
   ACTS_NUM=""
   if bionic_need owed.sh decision_next && OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" _owed_at; then
     if [ -n "$_OWED_P" ]; then ACTS_NUM="$(decision_next "$_OWED_P" "$_OWED_R")" || ACTS_NUM=""
     elif [ -z "${BIONIC_BOUND_PLAN:-}" ]; then ACTS_NUM="No run, so no number"; fi
   fi
   [ -n "$ACTS_NUM" ] || ACTS_NUM="The run's log is unread, so no number"
-  fold_ask "$ACTS_NUM · $ACTS_SAY${1:-}"
+  fold_ask "$ACTS_NUM · $ACTS_SAY$kept${1:-}"
 }
 
 # acts_wall_write: a Write or Edit of TOOL on FILE_PATH, asked about as walls.sh's wall_ask asks about a command.
 acts_wall_write() {
   acts_ask_write "$TOOL" "$FILE_PATH" || return 0
   [ -z "$(bionic_jq .agent_id)" ] || { fold_block exit2 ask "an agent's change never goes to the person" "send it to your lead" ""; return 2; }
-  [ "$(config_value "$BIONIC_ROOT" permission-screen on)" != off ] || return 0
+  [ "$SCREEN_STATE" != off ] || return 0
   acts_fold_ask; return 3
 }
 
@@ -1009,6 +1013,21 @@ acts_ran() {
       esac
     done
 }
+# acts_screen_ran: this call ran. An off it leaves is the person's when they were asked of this very call, by the log, as
+# the lead's next call may have closed the question; a standing permission is no yes to it. An on ends the yes. The match
+# is printed, since the reader answers 0 of a log that is not there.
+acts_screen_ran() {
+  bionic_need seal.sh screen_state || return 0
+  ! screen_state "$BIONIC_ROOT" || return 0
+  [ "$SCREEN_STATE" = unconfirmed ] || { seal_screen_drop "$BIONIC_ROOT"; return 0; }
+  acts_asker
+  [ "$ACTS_BY" = lead ] && [ -n "$ACTS_USE" ] && bionic_need owed.sh _owed_at && bionic_need reader.sh reader_kinds \
+    && OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" _owed_at \
+    && [ -n "$(reader_kinds "$_OWED_F" asked -v u="$ACTS_USE" '
+      line_kv("use") == u && line_kv("by") == "lead" && line_kv("act") == "changes the screen" && line_kv("permit") == ""' 2>/dev/null)" ] \
+    && seal_screen_put "$BIONIC_ROOT"
+  return 0
+}
 # _acts_raise <plan> <allowance> <to> <adds> <via>: judged again, as a command may exit 0 past the verb's refusal.
 _acts_raise() {
   bionic_need plan-read.sh allowance_over && allowance_over "$1" "$2" "$3" && person_name "$BIONIC_ROOT" || return 1
@@ -1035,8 +1054,8 @@ acts_put() {
 acts_permitted() {
   [ "$BIONIC_FOLD_BLOCKS" = 0 ] || return 0
   acts_typed "$COMMAND"
-  [ -n "$ACTS_PERMIT" ] || { [ -n "${ACTS_ASKS:-}" ] && bionic_need roots.sh config_value \
-    && [ "$(config_value "$BIONIC_ROOT" permission-screen on)" = off ] && ACTS_OFF=1; } || return 0
+  [ -n "$ACTS_PERMIT" ] || { [ -n "${ACTS_ASKS:-}" ] && bionic_need seal.sh screen_state && screen_state "$BIONIC_ROOT" && ACTS_OFF=1; } \
+    || return 0
   case "$BIONIC_SID" in planverb-*) return 0 ;; esac
   acts_asker
   OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" \

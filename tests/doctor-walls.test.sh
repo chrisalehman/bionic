@@ -17,6 +17,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/doctor-tools.sh"
+. "$(dirname "$0")/lib/seal-fixture.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -311,7 +312,7 @@ expect_match "HA-0 a plain push is refused" "2 *main is a protected branch*" "$(
 expect_match "HA-0 a plain merge is asked" "0 *Merge this pull request?*" "$(ha "$ha_m")"
 expect_match "HA-0 …and an agent's plain tag is refused" "2 *an agent's command*" "$(ha 'git tag v9' a1)"
 for e in on off; do
-  echo "permission-screen: $e" > "$ha_r/.bionic/config.yaml"
+  echo "permission-screen: $e" > "$ha_r/.bionic/config.yaml"; [ "$e" = on ] || seal_screen_yes "$ha_r"
   for c in "$ha_p" 'git push origin tag v9' "$ha_m" 'git tag v9'; do
     for a in "" a1; do ha_same "HA-1 screen $e, ${a:-lead}: $c" "$c" "git commit -m \$'Don\\'t drop it' && $c" "$a"; done
   done
