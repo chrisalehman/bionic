@@ -509,7 +509,7 @@ oh_lead() {  # <verb and args> -> 0 when the wall refuses it to a dispatched age
 }
 require_helpers oh_lead
 oh_c=""; oh_r=""
-for oh_f in amend extend task-add diagnose answer current proof-add approve plan-amend release-check finding-move share handoff \
+for oh_f in amend extend task-add diagnose answer current proof-add approve plan-amend release-check finding-move share handoff measure-again \
             rule order reviews-part decisions bypass end reopen instruct standing withdraw release correction waive check-from \
             'approve raise overrun-tests --to 5 --adds 0' 'asks close act:git-push --why x'; do
   oh_lead "$oh_f" || oh_c="$oh_c$oh_f;"

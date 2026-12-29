@@ -95,10 +95,10 @@ expect_eq "W-LEAST each median line's least= is the first of its sorted walls: o
   "$(/usr/bin/grep '^median ' "$SPD/runs" | awk '{ w = l = "-"; for (i = 1; i <= NF; i++) { if ($i ~ /^walls=\[/) { w = substr($i, 8); sub(/\]$/, "", w) } else if ($i ~ /^least=/) l = substr($i, 7) }
     n++; if (w == "-" || w != l) bad++ } END { print n + 0, bad + 0 }')"
 # fails-when: a timed file goes on past an answer that is no measurement, or ends on one that is; or it ends with no result over a
-# check already red, so the red is left for another run to pass (W-QUIET).
+# check already red, so the red is left for another run to pass, or red with no word that it was cut short (W-QUIET).
 tt_q() { ( FAIL="$1"; tt_quiet "$2"; echo "went on" ) | awk '/^not measured|^went on/ { l = $0 } END { print l }'; printf '%s' "${PIPESTATUS[0]}"; }
-expect_eq "W-QUIET the file goes on past a time, ends with 75 and the words on none, and ends red where a check was red" \
-  "went on 0|not measured: tick: 4.0 cores 75| 1" "$(tt_q 0 "median least=2" | xargs)|$(tt_q 0 "a not measured: tick: 4.0 cores" | xargs)|$(tt_q 1 "not measured: tick" | paste -sd' ' -)"
+expect_eq "W-QUIET the file goes on past a time, ends with 75 and the words on none, and ends red, with the words, where a check was red" \
+  "went on 0|not measured: tick: 4.0 cores 75|not measured: tick 1" "$(tt_q 0 "median least=2" | xargs)|$(tt_q 0 "a not measured: tick: 4.0 cores" | xargs)|$(tt_q 1 "not measured: tick" | paste -sd' ' -)"
 tt_tree() {  # <made tree> -> where the ready copy's tree link points, or `none` with the link's exit
   local d="$SANDBOX/tree-$1"
   mkdir -p "$d/proj/.worktrees" && { [ "$1" = none ] || mkdir -p "$d/proj/.worktrees/$1"; }

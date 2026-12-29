@@ -10,6 +10,7 @@
 #   fr_page <base-sha> [<row> <Files>]...                    fr_top, T1, each fix row, R1 reading adversarial
 #   fr_proof <head> <evidence> <question> <result> <scope> <at>  a reading's proof event
 #   fr_born <row> <evidence>#<n> <at>                        a fix row's born event
+#   fr_call <evidence>#<n> <fix|defer> <by> <at> [<of>] [<sentence>]  the call on a cause: what it is held to, its known limit
 #   fr_landed <row> <commit> <minute>                        its dispatch, green verdict and published, in 2026-11-02T00:<minute>
 #   fr_open <T1's commit> <step>...                          a log entering each step, approved at Step 3, T1 landed at the commit
 #   fr_diagnosis <id> <question> <recorded> <at>             a diagnosis of the question, its opinion passed
@@ -66,6 +67,10 @@ fr_proof() {
 
 fr_born() {
   printf 'run/v1|ev=born|row=%s|reason=review S2 on|finding=%s|at=%s\n' "$1" "$2" "$3"
+}
+
+fr_call() {
+  printf 'run/v1|ev=finding|ref=%s|to=%s|by=%s|why=weighed%s%s|at=%s\n' "$1" "$2" "$3" "${5:+|of=$5}" "${6:+|stated=$6}" "$4"
 }
 
 fr_landed() {
