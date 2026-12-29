@@ -385,7 +385,7 @@ _OWED_ROUND_AWK='
   line_kv("state") == "open" { round(k, r, "open", line_kv("at"), "-"); next }
   { o = line_kv("opened"); round(k, r, "closed", (o == "" ? "-" : o), line_kv("at")) }'
 
-# owed_stops <plan> [kinds] -> `<n> TAB <minutes>`: the person's asks since step 3; with `kinds`, then `TAB <kind> <n>, …`
+# owed_stops <plan> [kinds] -> `<n> TAB <minutes>[ TAB <kind> <n>, …]`: the person's asks since step 3
 _OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
 owed_stops() {
   local l
