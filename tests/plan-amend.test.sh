@@ -208,11 +208,10 @@ expect_eq "TE-5 CONTROL the plan's first approval is as it was (exit 0): the fou
   "$TF_OPEN|$RC|$(pa_approved "$PF")|$(pa_open "$PF")|$(pa_ev "$PF" 'ask|key=approve:step[0-3]|.*reply=approve plan|')|$(pa_ev "$PF" 'ask|key=approve:amend|')"
 
 section "§DOC-AMEND: requirements or a design changed since approval are put as what changed, under an ask of their own (AC-36.1, AC-36.2)"
-# fails-when: the put prints the document's facts again or leaves out a changed line (DA-1, DA-7); its ask is the step
-# card's, so the next step's put or the plan's approval closes it unanswered (DA-6), or a turn's end does (DA-2); the
-# approval names no document, or keeps a plan nobody approved (DA-3, DA-7b); the next difference is from a text other
-# than the one approved last (DA-4); with no kept text nothing says why the whole is shown (DA-5); a document put
-# back as approved leaves its ask open, or the close leaves the texts behind (DA-5b).
+# fails-when: the put prints the facts again or leaves out a changed line (DA-1, DA-7); a later put, the plan's approval
+# (DA-6) or a turn's end (DA-2) closes its ask; the approval names no document, or lets a plan nobody approved read as
+# approved (DA-3, DA-7b), or answers an ask that holds no sum (DA-6a); the next difference is from another text than the
+# one approved last (DA-4); the whole is shown with no word why (DA-5); an ask or a text is left behind (DA-5b).
 mkdir -p "$TMPROOT/da-bin"; printf '%s\n' '{"result": "{\"ok\": true}"}' > "$TMPROOT/da-bin/reply"
 printf '#!/bin/sh\ncat "${0%%/*}/reply"\n' > "$TMPROOT/da-bin/claude"; chmod +x "$TMPROOT/da-bin/claude"
 DA_PATH="$PATH"; PATH="$TMPROOT/da-bin:$PATH"; POKE_BOUND=180
@@ -251,16 +250,20 @@ expect_eq "DA-5 with no approved text kept the whole is put, saying why" "0|1|1|
   "$RC|$(pa_out '^REQ-1 says: ')|$(pa_out 'no text of its approval is kept')|$(pa_open "$PD")"
 poke "$RD" approve step1; DA_N="$(da_kept)"; pa_lib log.sh -- 'log_copy_drop "$1"' "$PD"
 expect_eq "DA-5b put back as approved, its ask closes; the close's drop of the run's copies takes the kept texts" "1||3|1|0" "$DA_O|$DA_N|$(da_kept)"
-da_run doc-early 1; da_put step1; poke "$RD" approve step1; da_say ' twice'; da_put step1; da_log 'ev=step|n=2'
+da_run doc-early 1; da_put step1; poke "$RD" approve step1; da_say ' twice'; pa_ask "$PD" $DA_K; poke "$RD" approve step1
+expect_eq "DA-6a an ask that holds no sum approves nothing (exit 1)" "1|0" "$RC|$(da_ap 1 "$DR")"
+da_put step1; da_log 'ev=step|n=2'
 da_put step2; DA_O="$(pa_open "$PD")"; poke "$RD" approve step2; da_log 'ev=step|n=3'; da_put plan; poke "$RD" approve plan
 expect_eq "DA-6 neither the design's put nor the plan's approval closes the requirements' ask" "$DA_K approve:step2|0|$DA_K" "$DA_O|$RC|$(pa_open "$PD")"
 da_run doc-design 2; da_put step2; poke "$RD" approve step2
 pa_in "$DS" sed 's/^One design\.$/One smaller design./'; pa_put "$PD" "$PA_T3"; da_put step2
 expect_eq "DA-7 a design likewise, with its check's answer" "0|-One design.~+One smaller design.|1|approve:step2.amend" \
   "$RC|$(da_diff)|$(pa_out "the design's check: .* passes")|$(pa_open "$PD")"
-poke "$RD" approve step2; pa_keep "$PD"
-expect_eq "DA-7b …approved as the design's; a plan kept by hand is still not read as approved (2)" "0|1||2" \
-  "$RC|$(da_ap 2 "$DS")|$(pa_open "$PD")|$(pa_lib owed.sh -- 'owed_approved "$1" >/dev/null; echo $?' "$PD")"
+DA_F="$(pa_keep_at "$PD").approved"; mv "$DA_F" "$TMPROOT/da.plan"; poke "$RD" approve step2; pa_keep "$PD"
+da_is() { pa_lib owed.sh -- 'owed_approved "$1" >/dev/null; echo $?' "$PD"; }
+DA_O="$(da_is)"; cp "$TMPROOT/da.plan" "$DA_F"
+expect_eq "DA-7b …approved with the plan's kept text gone: one kept by hand is not read as approved (2), the approved one is" "0|1||2|0" \
+  "$RC|$(da_ap 2 "$DS")|$(pa_open "$PD")|$DA_O|$(da_is)"
 PATH="$DA_PATH"
 
 section "§LOGGED: the kept text is read as approved only while the standing approval names its sum (AC-20.2)"

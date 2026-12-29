@@ -367,7 +367,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   #   plan, step0-2  key step3 for plan; once on the asks put opens, which close, or again on plan-amend's own ask
   #                  (approve:amend), which alone closes; checks run again. Step 1's or 2's document changed since its
   #                  approval is approved on the ask of that change (approve:step<n>.amend): the event says via=amend
-  #                  and names the document's sum, and the plan's as last approved, whose kept text it leaves.
+  #                  and names the document's sum, and the plan's sum that approval names, as a kept text may be lost.
   #   any other      a row's `approval:<name>` or the release, on a proven version, again only past the head the
   #                  standing one names.
   #   <name> --undo  one cancel of the standing approval of <name>.
@@ -620,8 +620,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")"
       AP_DOC="$(plan_step_document "$PV_PLAN" "${AP_KEY#step}")"; AP_DSUM="$(cksum < "${AP_DOC:-$PV_PLAN}")" ;; esac
     [ "$AP_DOC" != "$PV_PLAN" ] || AP_DOC=""
-    [ -z "$AP_CHANGE" ] || { AP_NOW="$(owed_approved "$PV_PLAN")" && AP_NOW="$(cksum < "$AP_NOW")"; } || AP_NOW=""
-    if [ -n "$AP_SUM" ] && [ "$AP_DSUM" != "$AP_SUM" ]; then
+    [ -z "$AP_CHANGE" ] || AP_NOW="$PLAN_STEP_SUM"
+    if [ -n "$AP_SUM$AP_CHANGE" ] && [ "$AP_DSUM" != "$AP_SUM" ]; then
       if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend --why '<reason>') and ask again."
       else die "REFUSED — ${AP_DOC:-the plan} changed since it was put; nothing was appended. Put it again (session-poker.sh put $AP_NAME) and ask again."; fi
       exit 1

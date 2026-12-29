@@ -56,15 +56,17 @@ plan_requirements_file() {
 }
 
 # plan_step_changed <plan> <step> -> 0 when its approval names its document's sum (`doc=`, or `sum=` for the plan)
-# and the document has another; an older approval naming none stays settled. PLAN_STEP_DOC the document, PLAN_STEP_WAS that sum.
+# and the document has another; an older approval naming none stays settled. PLAN_STEP_DOC the document,
+# PLAN_STEP_WAS that sum, PLAN_STEP_SUM the plan's.
 plan_step_changed() {
-  local plan="${1:-}"
-  PLAN_STEP_WAS=""; PLAN_STEP_DOC="$(plan_step_document "$plan" "${2:-}")"
+  local plan="${1:-}" was
+  PLAN_STEP_WAS=""; PLAN_STEP_SUM=""; PLAN_STEP_DOC="$(plan_step_document "$plan" "${2:-}")"
   [ -n "$PLAN_STEP_DOC" ] && bionic_need proof.sh proof_facts_at && proof_facts_at "$plan" >/dev/null 2>&1 || return 1
-  PLAN_STEP_WAS="$(_proof_facts_awk -F'|' "$(proof_fact_awk)"'
-    ev() == "approval" && line_kv("key") == k { v = line_kv("doc"); if (v == "" && p) v = line_kv("sum") }
+  was="$(_proof_facts_awk -F'|' "$(proof_fact_awk)"'
+    ev() == "approval" && line_kv("key") == k { v = line_kv("doc"); u = line_kv("sum"); if (v == "" && p) v = u }
     ev() == "cancel" && line_kv("of") == "approval" && line_kv("key") == k { v = "" }
-    END { print v }' k="step${2:-}" p="$([ "$PLAN_STEP_DOC" = "$plan" ] && echo 1)")"
+    END { print v "\t" u }' k="step${2:-}" p="$([ "$PLAN_STEP_DOC" = "$plan" ] && echo 1)")"
+  PLAN_STEP_WAS="${was%%$'\t'*}"; PLAN_STEP_SUM="${was#*$'\t'}"
   [ -n "$PLAN_STEP_WAS" ] && [ "$PLAN_STEP_WAS" != "$(cksum < "$PLAN_STEP_DOC")" ]
 }
 
