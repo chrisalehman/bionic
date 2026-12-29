@@ -26,7 +26,7 @@
 #       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= busy= promised= held= free= (_gate_free);
-#       busy= and free= are `-` unless just measured, as a run samples it
+#       busy= and free= `-` unless just measured
 #   gate_room [--plan <plan>] [--owed <n>]...   THE WRITER'S PROMISE
 #   gate_idle    rc 0: what runs fits the cores the share leaves other programs, never under one, as no reading fits
 #       none; rc 1: not, or unread, GATE_BUSY saying what runs. Asked with no agent open: the queue's own work counts.
@@ -92,16 +92,16 @@ gate_reserve() {
   awk -v v="$v" 'BEGIN { printf "%.10g\n", v + 0 }'
 }
 
-# _gate_share_cores [<more>] — share × cores ÷ 100 less the reserve, at least 1, plus <more>: the one site of that product.
+# _gate_share_cores — share × cores ÷ 100 less the reserve, at least 1: the one site of that product.
 _gate_share_cores() {
   local c
   c="$(_gate_cores)"
-  awk -v s="$(gate_share)" -v c="$c" -v r="$(gate_reserve)" -v m="${1:-}" \
-    'BEGIN { x = s * c / 100 - r; if (x < 1) x = 1; if (m ~ /^[0-9]+(\.[0-9]+)?$/) x += m; printf "%.10g", x }'
+  awk -v s="$(gate_share)" -v c="$c" -v r="$(gate_reserve)" \
+    'BEGIN { x = s * c / 100 - r; if (x < 1) x = 1; printf "%.10g", x }'
 }
 
-# THE HELD-BACK CORES. `hold`: `<held back> <since> <cores in use with nothing of ours>`; <since> 0, what the share
-# leaves, worked out at each read, as the person may change it.
+# THE HELD-BACK CORES. `hold`: `<held back> <since> <cores in use without ours>`; <since> 0, what the share leaves,
+# worked out at each read.
 _gate_hold() {  # -> _G_HOLD _G_HOLD_AT _G_REST
   _G_HOLD='' _G_HOLD_AT='' _G_REST=''
   { IFS=' ' read -r _G_HOLD _G_HOLD_AT _G_REST < "$_GD/hold"; } 2>/dev/null
@@ -109,13 +109,13 @@ _gate_hold() {  # -> _G_HOLD _G_HOLD_AT _G_REST
   _G_HOLD_AT=0 _G_HOLD="$(awk -v c="$(_gate_cores)" -v s="$(_gate_share_cores)" 'BEGIN { printf "%.10g", c - s }')"
 }
 
-# _gate_busy [kept] -> _G_BUSY the cores in use, _G_FROM when that reading began, empty unread. Asked before the lock,
-# which would hold every request the two seconds it takes.
+# _gate_busy [kept] -> _G_BUSY the cores in use, _G_FROM when that reading began, empty unread. Asked before the lock:
+# it takes two seconds.
 _G_BUSY='' _G_FROM=''
 _gate_busy() { IFS=' ' read -r _G_BUSY _G_FROM _ <<< "$(_res_busy "$@" 2>/dev/null)"; }
 
-# _gate_free — after a scan: _G_FREE, empty unread: the cores, less those in use, less _G_NEW, promised to what was let in
-# and shows in no reading yet, less those held back. A file shows in full in a reading begun three seconds after.
+# _gate_free — after a scan: _G_FREE, empty unread: the cores less those in use, _G_NEW, promised to what no reading shows
+# yet, and those held back. A file shows in full in a reading begun three seconds on.
 _gate_free() {
   _gate_hold
   IFS=' ' read -r _G_NEW _G_FREE <<< "$(printf '%s' "$_G_PROM" | awk -F: -v b="$_G_BUSY" -v from="$_G_FROM" \
@@ -361,8 +361,8 @@ _gate_cores_for() {
   echo -
 }
 
-# _gate_ratio <promise:admitted> — at a run's end: keeps (cores in use - without ours) × k ÷ the cores promised what
-# shows in them, by a kept reading: one taken now would find the run gone.
+# _gate_ratio <promise:admitted> — at a run's end: keeps (cores in use - without ours) × k ÷ those promised to what
+# they show, by a kept reading: a new one would miss the run.
 _gate_ratio() {
   local k=1 r
   [ "$_G_WHOLE" = 0 ] || return 0
@@ -439,7 +439,7 @@ _gate_seconds() {
 }
 
 # _gate_want <key> [<tree>] [<kind>] [<class>] -> `<cores>:<seconds>:<its version's record, or 0>`, its expected
-# use, written once as it enters.
+# use, written as it enters.
 _gate_want() {
   local pk
   pk="$(_gate_project "${2:-}")"
@@ -660,8 +660,8 @@ _gate_decide() {
 }
 _gate_head_put() { printf '%s\n%s\n' "$1" "$2" > "$_GD/head.new" && mv "$_GD/head.new" "$_GD/head"; }
 
-# _gate_fits <id> <reading> — rc 0 when its admission passes the limits now (_G_P, _G_NOW). With nothing admitted, and
-# no run ended inside the reading, it keeps the cores in use without ours.
+# _gate_fits <id> <reading> — rc 0 when its admission passes the limits now (_G_P, _G_NOW). With nothing admitted and
+# no run ended inside the reading, it keeps the cores in use.
 _gate_fits() {
   local p
   _gate_read "$_GD/requests/$1" && [ -n "$_R_want" ] || return 1
@@ -1316,7 +1316,7 @@ gate_owed() {
     END { if ((m = writer()) > 0) for (k in r) n -= (r[k] < m ? r[k] / m : 1); printf "%.10g", n }'
 }
 
-# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room; promised: _G_NEW and <owed>
+# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room
 _gate_room_line() {
   _gate_free
   GATE_PLAN="$(_gate_plan_key "${3:-}")" GATE_LANDED="$_GD/cost/landed" \
@@ -1469,8 +1469,8 @@ gate_landing_close() {
 }
 
 # THE WIDTH ASK. gate_width_ask <landing> — how many runners <landing> may start now (rc 2 usage or store, 1 the
-# lock): the free cores over one promise, less one a waiting landing request, whatever else is active; none beside a
-# whole run, with memory over the share, or with either reading unknown.
+# lock): the free cores over one promise, less one a waiting landing request; none beside a whole run, or with memory
+# over the share or a reading unknown.
 gate_width_ask() {
   local out
   if [ "$#" -ne 1 ] || ! _gate_landing_ok "${1:-}"; then
