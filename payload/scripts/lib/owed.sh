@@ -370,13 +370,13 @@ _OWED_ROUND_AWK='
   line_kv("state") == "open" { round(k, r, "open", line_kv("at"), "-"); next }
   { o = line_kv("opened"); round(k, r, "closed", (o == "" ? "-" : o), line_kv("at")) }'
 
-# owed_stops <plan> -> `<n> <minutes>`: the person's asks since step 3
+# owed_stops <plan> [kinds] -> `<n> TAB <minutes>`: the person's asks since step 3; with `kinds`, then `TAB <kind> <n>, …`
 _OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
 owed_stops() {
   local l
-  bionic_need reader.sh reader_kept_read && l="$(reader_kept_read "$1" state '$1 == "run" { a = line_kv("step3") }
-    $1 == "asked" && line_kv("kind") ~ /^(approve|decide|ruling|waive|gate|hold)$/ { n += line_kv("n_after"); t += line_kv("secs_after"); u += line_kv("untimed") }
-    END { if (a != "") printf "%d\t%s\n", n, u ? "unverified" : sprintf("%d", t / 60 + 0.5) }')" && [ -n "$l" ] && printf '%s\n' "$l"
+  bionic_need reader.sh reader_kept_read && l="$(reader_kept_read "$1" state -v by="${2:-}" '$1 == "run" { a = line_kv("step3") }
+    $1 == "asked" && line_kv("kind") ~ /^(approve|decide|ruling|waive|gate|hold)$/ && (m = line_kv("n_after")) { n += m; t += line_kv("secs_after"); u += line_kv("untimed"); k = k ", " line_kv("kind") " " m }
+    END { if (a != "") printf "%d\t%s%s\n", n, u ? "unverified" : sprintf("%d", t / 60 + 0.5), (by == "" ? "" : "\t" substr(k, 3)) }')" && [ -n "$l" ] && printf '%s\n' "$l"
 }
 
 # owed_approved_ready [<key>] -> the first approval's epoch (default step3) over the facts made ready.

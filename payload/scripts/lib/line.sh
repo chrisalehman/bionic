@@ -1757,7 +1757,7 @@ _line_growth() {  # <plan>
 _line_stops() {
   local at n
   bionic_need owed.sh owed_stops && bionic_need proof.sh proof_facts_at || return 0
-  proof_facts_at "$1" && at="$(owed_approved_ready)" && [ -n "$at" ] && n="$(owed_stops "$1" "$2" "$at")" || return 0
+  proof_facts_at "$1" && at="$(owed_approved_ready)" && [ -n "$at" ] && n="$(owed_stops "$1")" || return 0
   printf "stops: %s since the plan's approval · target 1\n" "${n%%	*}"
 }
 # A return's last line: the command a person pastes to go on; a landing by hand gives none.
