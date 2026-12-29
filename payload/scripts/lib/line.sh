@@ -823,8 +823,7 @@ _line_numbers() {  # <plan> <record> <root> <row> <candidate> -> 0 LINE_NUMBERS 
   LINE_NUMBERS="$c"
 }
 
-# THE REVIEWS PART: a fixed first line, then a bullet per review proof and waiver the reader holds, in its order. The
-# judge covers a commit of the part only while it is byte-equal to this render.
+# THE REVIEWS PART: a fixed first line, then a bullet per review proof and waiver the reader holds, in its order.
 line_reviews_part() {  # <plan> -> the rendered part, heading to its closing blank line; nothing when it lists nothing; 2 unread
   local f
   bionic_need proof.sh _proof_records || return 1

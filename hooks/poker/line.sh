@@ -457,10 +457,10 @@ record_row_land() {
   exit 0
 }
 
-# reviews-part <row> renders the release entry's `### The reviews` (`line_reviews_state`)
-# and commits it where `part_target` says, so the branch the pull request is opened from carries it. In the release
-# order it refuses until `approved: release` is written, since its last lines are the release reply's waivers. The
-# judge holds the commit covered by its parent's check and approval while it is the fresh render (`proof_part_base`).
+# reviews-part <row> renders the release entry's `### The reviews` (`line_reviews_state`) and commits it where
+# `part_target` says, so the branch the pull request is opened from carries it; `release` does the same on the working
+# branch (`reviews_part_land`). In the release order it refuses until `approved: release` is written, since its last
+# lines are the release reply's waivers. The judge reads the commit at its parent, by the event (`proof_part_base`).
 # The run's log gains `ev=published|part=reviews|commit=<c>|branch=<b>|tree=<t>|by=<row>`. Nothing to render, or
 # the part already listed: exit 0. The branch leaves the machine only by the person's push.
 #
@@ -583,7 +583,8 @@ poker_verb_reviews_part() {
 # request against the integration branch with gh: one act, on one word of the person's. It records the approval
 # (`approval key=release head= version=`) unless one holds for the head, then `part=pr url= branch= commit= base= by=publish`
 # (`reader <plan> pr`). Every refusal comes before anything is written: a version the plan does not name, an unproven
-# version, a failing review or an unread change exit 1; a refused summary exits 2. A request the log holds at this
+# version, a failing review or an unread change exit 1; a refused summary exits 2. The entry's reviews are written next,
+# then the approval. A request the log holds at this
 # head, branch and base exits 0; at a new head the branch is pushed and the request kept.
 # A failed outward act exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
@@ -731,7 +732,7 @@ poker_verb_release() {
   fi
   # After the last refusal and before the approval, so no request opens on an entry without its reviews.
   PV_ID=release; part_target_working "$PV_PLAN" "$PV_REPO"; reviews_part_land "release $RL_SAID"
-  if [ "$LINE_RV_STATE" = renders ]; then head="$LINE_RV_COMMIT"; ah=""; fi
+  if [ "$LINE_RV_STATE" = renders ]; then head="$LINE_RV_COMMIT"; [ -n "$ah" ] && cur8_release_holds "$ah" "$head" || ah=""; fi
   [ -n "$ah" ] || release_approve "$head" "$ver"
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"

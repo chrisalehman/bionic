@@ -875,7 +875,8 @@ expect_eq "HD-12 …and a head past the approval is refused, naming the route" "
 section "§REVIEWS-FIRST: release writes the entry's reviews before it approves, so no request opens without them"
 # fails-when: the request carries an entry without the run's reviews (RF-1); the approval names a head before the part
 # (RF-2); a refused release writes the part (RF-0); a release again makes a second (RF-3); by hand it is not said (RF-4);
-# or a review registered after the merge holds the close on the part's own commit (RF-5).
+# or a review registered after the merge holds the close on the part's own commit (RF-5, RF-6); or
+# the judge covers a commit no event of the writer names (RF-6), or one that changes more than CHANGELOG.md (RF-7).
 rf_case() { "$1" "$2"; sed "/^## [0-9]/{s/.*/## $DOOR_VERSION — 2026-12-15/;:a
 n;ba
 }" "$R/CHANGELOG.md" > "$R/c.n" && mv "$R/c.n" "$R/CHANGELOG.md" && git -C "$R" commit --quiet -am "the entry"
@@ -899,6 +900,15 @@ prr_put proof_event kind=review "head=$RF_N" evidence=record/wave-x/late.md ques
 prr_close run
 expect_eq "RF-5 merged by the host, then a review registered: the close delivers, the branch where the merge left it" "0|n=9 state=delivered|$RF_N" "$DOOR_RC|$(prr_log_step)|$(prr_head)"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+# rf_base <commit> -> `parent` when the judge judges it at its parent, `itself` when not
+rf_base() { local b; b="$(prr_put proof_part_base "$R" "$1")"; case "$b" in "$1") echo itself ;; "$(git -C "$R" rev-parse "$1^")") echo parent ;; *) echo "$b" ;; esac; }
+rf_edit() { printf '\nA line by hand.\n' >> "$R/CHANGELOG.md"; [ -z "${1:-}" ] || printf '# x\n' >> "$R/$1"; git -C "$R" commit --quiet -am "by hand"; }  # [<another file>]
+rf_case prr_case reviews-judged; prr_publish; RF_N="$(prr_head)"
+prr_put proof_event kind=review "head=$RF_N" evidence=record/wave-x/late.md question=evidence reader=later result=pass scope=piece
+rf_edit; RF_A="$(prr_head)"; rf_edit hooks/session-poker.sh; RF_B="$(prr_head)"
+expect_eq "RF-6 the writer's commit is judged at its parent whatever is registered since; one by hand that changes CHANGELOG.md alone is judged itself" "parent|itself" "$(rf_base "$RF_N")|$(rf_base "$RF_A")"
+prr_put line_published_event part=reviews "commit=$RF_B" "branch=$DOOR_BRANCH" "tree=$R" by=T3
+expect_eq "RF-7 …and one the writer's event names that changes another file too is judged itself" "itself" "$(rf_base "$RF_B")"
 
 section "§GATE: step 8's gate asks the same reader of a landing it holds"
 # fails-when: at Step 8 a landing of the integrate row stands for a merge the remote does not hold and the gate owes
