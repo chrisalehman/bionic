@@ -50,7 +50,7 @@ _TF_ID_WAS="$(_tf_id config --local --get-regexp '^user\.')"; _TF_HEAD_WAS="$(_t
 _TF_REFS_WAS="$(_tf_id for-each-ref --format='%(refname) %(objectname)' refs/heads)"
 _tf_at() { case "$1" in *$'\n'"$2 "*) _TF_AT="${1#*$'\n'"$2 "}"; _TF_AT="${_TF_AT%%$'\n'*}" ;; *) _TF_AT=none ;; esac; }
 # The reflog words of the landing line's moves; a branch only they moved during a suite passes.
-_tf_line_move() { case "$1" in 'line: publish '*|'reviews-part: '*|'known-limits-part: '*|'close-out: reviews'*) ;; *) return 1 ;; esac; }
+_tf_line_move() { case "$1" in 'line: publish '*|'reviews-part: '*|'known-limits-part: '*) ;; *) return 1 ;; esac; }
 # Why the move of <ref> from <was> to <is> is not the line's alone, read from the reflog entries above <was>; nothing when it is.
 _tf_by() {
   local c s at="" by=""

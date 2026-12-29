@@ -529,8 +529,8 @@ printf 'echo "release-check: planted failure"; exit 1\n' > "$RK3/chk.sh"; printf
 git -C "$RK3" add chk.sh && git -C "$RK3" commit -qm "a release check that fails"; HK3="$(ll_head "$RK3")"
 ll_ready "$RK3" T1 - >/dev/null; ll_ready "$RK3" T2 - b.test.sh >/dev/null
 ll_check "$RK3" T1
-expect_eq "(ck3) a row whose release judgment fails is returned refused, and the other open row is not: exit 2, the head unmoved" \
-  "2 T1:refused $HK3" "$LL_RC $(ck_returned "$RK3") $(ll_head "$RK3")"
+expect_eq "(ck3) a row whose release judgment fails is returned by that check's name, and the other open row is not: exit 1, the head unmoved" \
+  "1 T1:release-check $HK3" "$LL_RC $(ck_returned "$RK3") $(ll_head "$RK3")"
 expect_contains "(ck3) …saying the check's refusal" "check-failed why=release-check" "$LL_OUT"
 expect_eq "(ck3) …T2 still open, and T1's check stopped returned" "T2|stop:T1:returned" \
   "$(line_state "$(ll_plan "$RK3")" | cut -f1 | paste -sd' ' -)|$(ck_states "$RK3" | awk '{ print $NF }')"
@@ -546,6 +546,66 @@ own_end -TERM "$(own_pid "${CK4%%:*}")"; wait_ticks 50 0.1 ck_gone "${CK4%%:*}"
 ll_check "$RK4" T1
 expect_eq "(ck4) …and once its holder is gone the same check starts and publishes: exit 0, a start line, the branch at its candidate" \
   "0 start:T1:$TK4 $(ll_last_cand "$RK4" T1)" "$LL_RC $(ck_states "$RK4" | cut -d' ' -f1) $(ll_head "$RK4")"
+
+section "§CAUSE: a return is recorded under the name of the check that made it, with its part, and what it says is the refusal's own first line (AC-2.1)"
+# fails-when: a check's return is written under another word than its name in LINE_CHECKS, or a refusal behind the first is
+# not in also= (cz1 to cz8); a failure no check made is `refused` (cz9, cz9m); detail= says only where its words are.
+# cz_world <file in T1's tree> <its text>: a world with T1 queued, its commit adding that file.
+cz_world() {
+  local r t
+  r="$(ll_world)" || return 1; t="$r/.worktrees/T1"
+  mkdir -p "$(dirname "$t/$1")" && printf '%s\n' "$2" > "$t/$1" && git -C "$t" add "$1" && git -C "$t" commit -qm "T1: $1" && ll_ready "$r" T1 - >/dev/null
+  printf '%s' "$r"
+}
+cz_release() { printf '%s\n' "$2" > "$1/chk.sh"; printf 'release-check: bash chk.sh\n' >> "$1/.bionic/config.yaml"; git -C "$1" add chk.sh && git -C "$1" commit -qm "a release check"; }   # <root> <its text>
+cz_said() { local e; e="$(ll_ev "$1" returned)"; printf '%s|%s|%s' "$(ll_field "$e" why)" "$(ll_field "$e" also)" "$(ll_field "$e" detail)"; }   # <root> -> why|also|detail of its one return
+cz_in() { LL_OUT="$( cd "$1" && eval "$2" && line_check "$(ll_plan "$1")" T1 false 2>&1 )"; LL_RC=$?; }   # <root> <a change to the line's functions>
+
+CZ="$(cz_world tests/lib/lint.sh 'printf "CLOCK tests/a.txt a sleep\nCOMMENT tests/a.txt a third\n"; exit 1')"; ll_check "$CZ" T1
+expect_eq "(cz1) the project's lint: the first word of its first hit is the part, the other part in also=" \
+  "1 lint:CLOCK|lint:COMMENT|CLOCK tests/a.txt a sleep" "$LL_RC $(cz_said "$CZ")"
+expect_contains "(cz1) …the check named ahead of its words" $'CHECK T1 lint:CLOCK refused\nLINT T1 CLOCK tests/a.txt a sleep' "$LL_OUT"
+
+CZ="$(cz_world lib/x.sh 'x=1')"; cz_release "$CZ" 'printf "size: 1/2\nrelease-check: copy: one text twice\nrefused-by: copies\nrelease-check: past its size\nrefused-by: size\n"; exit 1'
+ll_check "$CZ" T1
+expect_eq "(cz2) the release check: its first refused-by: line is the part, the next in also=, the detail the line it failed on" \
+  "1 release-check:copies|release-check:size|release-check: copy: one text twice" "$LL_RC $(cz_said "$CZ")"
+CZ="$(cz_world lib/x.sh 'x=1')"; cz_release "$CZ" 'printf "size: 1/2\nrelease-check: planted failure\nidentity: none\n"; exit 1'
+ll_check "$CZ" T1
+expect_eq "(cz3) one that names no part is release-check, the detail the line it failed on" "1 release-check||release-check: planted failure" "$LL_RC $(cz_said "$CZ")"
+
+CZ="$(cz_world f.txt one)"; echo two > "$CZ/f.txt"; git -C "$CZ" add f.txt && git -C "$CZ" commit -qm "the head writes it too"
+ll_check "$CZ" T1
+expect_eq "(cz4) a conflict" "1 conflict||f.txt" "$LL_RC $(cz_said "$CZ")"
+
+CZ_M="$WORLD_ROOT/cz-model"; mkdir -p "$CZ_M"; CZ_WHY="It builds a total again. $(printf 'word %.0s' $(seq 1 120))and that is the end of it."
+jq -cn --arg r "{\"ok\": false, \"reason\": \"$CZ_WHY\", \"searched\": [{\"for\": \"x\", \"nearest\": \"lib/sum.sh:3\", \"same\": true}]}" '{result: $r}' > "$CZ_M/reply"
+printf '#!/bin/sh\ncat > /dev/null; cat "${0%%/*}/reply"\n' > "$CZ_M/claude"; chmod +x "$CZ_M/claude"
+CZ="$(cz_world lib/x.sh 'x=1')"; CZ_P="$PATH"; PATH="$CZ_M:$PATH"; ll_check "$CZ" T1; PATH="$CZ_P"
+expect_match "(cz5) existing code named by the fresh model" "1 built||lib/sum.sh:3 — It builds a total again. *" "$LL_RC $(cz_said "$CZ")"
+expect_contains "(cz5) …the whole objection in the check's words, past the length the log's line keeps" \
+  $'BUILT T1 lib/sum.sh:3\nobjects: '"$CZ_WHY" "$LL_OUT"
+
+CZ="$(cz_world tests/z.sh "# $(printf 'wave %s' 9) says so")"; mkdir -p "$CZ/.worktrees/T1/tests/lib"
+printf 'exit 3\n' > "$CZ/.worktrees/T1/tests/lib/lint.sh"; git -C "$CZ/.worktrees/T1" add tests && git -C "$CZ/.worktrees/T1" commit -qm "T1: a lint that cannot run"
+ll_ready "$CZ" T1 - >/dev/null; cz_release "$CZ" 'echo asked > "$BIONIC_CHECK_PROJECT/.bionic/asked"; exit 1'; ll_check "$CZ" T1
+expect_eq "(cz6) two checks refuse: the first in the list's order is why=, the one that could not run is in also=, and the release check behind them is not asked" \
+  "1 comment-rule|lint|tests/z.sh:1 wave no" "$LL_RC $(cz_said "$CZ") $([ -e "$CZ/.bionic/asked" ] && echo asked || echo no)"
+expect_contains "(cz6) …each check's words printed at once" "CHECK T1 lint could not run" "$LL_OUT"
+
+CZ="$(cz_world f.txt one)"; mkdir -p "$CZ/.bionic/docs/record/wave-x"; printf '## Open\n\n- lib/a.sh:1 left\n' > "$CZ/.bionic/docs/record/wave-x/T1.md"
+ll_check "$CZ" T1
+expect_match "(cz7) what the publish asks again returns by its name too" "2 record||open-place row=T1 *lib/a.sh:1 left*" "$LL_RC $(cz_said "$CZ")"
+CZ="$(cz_world f.txt one)"; cz_in "$CZ" '_line_moved() { printf /co; }'
+expect_eq "(cz8) a checkout that moved" "1 checkout-moved||/co" "$LL_RC $(cz_said "$CZ")"
+
+cz_no_tree() { CZ="$(cz_world f.txt one)"; rm -rf "$CZ/.bionic/tmp/landing"; mkdir -p "$CZ/.bionic/tmp"; : > "$CZ/.bionic/tmp/landing"; }
+cz_no_tree; ll_check "$CZ" T1
+expect_eq "(cz9) a failure no check made: the word of its last refusal, and what that refusal says" \
+  "2 landing-tree-unavailable||root=$CZ" "$LL_RC $(cz_said "$CZ")"
+anchor fn payload/scripts/lib/line.sh '_line_why "${WT_REFUSED%% *}" "${WT_REFUSED#* }"' _line_return '_line_why refused "its words in ${LINE_RETURN_LOG}"'
+cz_no_tree; cz_in "$CZ" 'eval "$(declare -f _line_return | sed "$ANCHOR_SED")"'
+expect_match "(cz9m) MUTANT the return of any failure written refused: (cz9) can fail" "2 refused||its words in *" "$LL_RC $(cz_said "$CZ")"
 
 section "§RETURN-RECORDED: a return is cleaned and read, and no check carries a commit twice with nothing recorded"
 # The driver runs one row's check, or one line_returned_event, in a process of its own. A check runs twice, as the tick
@@ -646,11 +706,11 @@ pd_check() {
 RD1="$(pd_world)"
 pd_check "$RD1" ok; RD1_T1="$PD_RC $(grep -c '^carry T1 ' "$PD_OUT")"
 pd_check "$RD1" ok T2
-expect_eq "(rd1) a row whose lint line is a pipeline is returned once by its check (exit 1), why=lint, its detail the line with the bar a slash" \
-  "1 1 lint BP tests/hit.txt printf x / grep -q x" \
+expect_eq "(rd1) a row whose lint line is a pipeline is returned once by its check (exit 1), why= the lint and its part, its detail the line with the bar a slash" \
+  "1 1 lint:BP BP tests/hit.txt printf x / grep -q x" \
   "${RD1_T1% *} $(ll_ev "$RD1" returned | grep -c '|row=T1|') $(ll_field "$(ll_ev "$RD1" returned)" why) $(ll_field "$(ll_ev "$RD1" returned)" detail)"
 expect_eq "(rd2) …the other row's own check publishes it (exit 0), T1 the only return" \
-  "T2 0 T1:lint" "$(ll_ev "$RD1" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//') $PD_RC $(ck_returned "$RD1")"
+  "T2 0 T1:lint:BP" "$(ll_ev "$RD1" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//') $PD_RC $(ck_returned "$RD1")"
 expect_eq "(rd3) …each row's commit carried once, each in its own check's log" "1 1" "${RD1_T1#* } $(grep -c '^carry T2 ' "$PD_OUT")"
 RD2="$(pd_world)"; TD2="$(git -C "$RD2/.worktrees/T1" rev-parse HEAD)"
 pd_check "$RD2" refuse

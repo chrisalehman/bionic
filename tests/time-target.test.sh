@@ -110,13 +110,13 @@ expect_eq "W-TREE the tree the launch made is linked whatever its wave's prefix,
 
 section "BUDGET — the turn end folding the log four times is caught on the speed tool's copies"
 # fails-when: the turn end folds the log four times, as at 2.6.0 (B0, planted in both copies where it reads the run's step,
-# lib/run.sh `run_open`), and its starts stay within the ceiling and its log reads, past the one whole read every turn
-# end makes, at 11,701 lines within a tenth of those at 1,914. Starts and bytes are the tool's `count`. A plant the turn end no
-# longer reaches is caught by its reads (B0 meta).
+# lib/run.sh `run_open`), and its starts stay within the ceiling and its log reads at 11,701 lines within a tenth of those at
+# 1,914. A turn end reads no byte of the log (B0-NONE), so one whole read is growth. Starts and bytes are the tool's
+# `count`. A plant the turn end no longer reaches is caught by its reads (B0 meta).
 BT_SH="$SANDBOX/budget.sh"
 cat > "$BT_SH" <<'BT'
 . "$1/tools/speed.sh" || exit 1
-SPEED_DIR="$2"; export BIONIC_PROBE_BUSY_CORES=0; SPEED_HOOK_SHELL="$SP_BASH"
+SPEED_DIR="$2"; export BIONIC_PROBE_BUSY_CORES=0
 c="$(sp_count "$3" | sed -n '/^starts=/p')"; [ "${4:-}" != count ] || { printf '%s\n' "$c"; exit; }
 sp_time "$3" 1 > /dev/null; printf '%s\n' "$c"
 BT
@@ -129,14 +129,14 @@ for bt_n in 1914 11701; do
 done
 fl_copy x >/dev/null; expect_contains "B-WHY a copy not built says why in its builder's words" "are numbers" "$(fl_why x)"
 bt_log() { wc -c < "$(run_log "$1/${2:-plain}/proj/$BT_PLAN")" | tr -d ' '; }  # <copies> [<copy>] -> its log's bytes
-# bt_hook <hook> <label> <exit> <stderr witness> <starts reached> <whole reads> -> the planted fold caught
+# bt_hook <hook> <label> <exit> <stderr witness> <starts reached> -> the planted fold caught
 bt_hook() {
   local l s o e n flat
   l="$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_L" "$1" 2>&1 | tail -1)"; printf '%s\n' "$l" > "$SANDBOX/bt-long.line"
   s="$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_S" "$1" count 2>&1 | tail -1)"
   n="$(tt_kv starts "$l")"
-  flat="$(awk -v a="$(tt_kv log_read "$l")" -v b="$(tt_kv log_read "$s")" -v k="$6" -v x="$(bt_log "$BT_L")" -v y="$(bt_log "$BT_S")" \
-    'BEGIN { if (a == "" || b == "") print "unread"; else if (a - k * x <= (b - k * y) * 1.1) print "flat"; else print "grows" }')"
+  flat="$(awk -v a="$(tt_kv log_read "$l")" -v b="$(tt_kv log_read "$s")" \
+    'BEGIN { if (a == "" || b == "") print "unread"; else if (a <= b * 1.1) print "flat"; else print "grows" }')"
   echo "hook-timeout: $2 $1: long $l; short $s → bytes $flat"
   # What it prints is read from its untraced run: under the count's exported xtrace, a shell with no BASH_XTRACEFD
   # (bash 3.2 as /bin/sh) traces to stderr.
@@ -156,10 +156,12 @@ run_open() {
 PLANT
 done
 expect_true "B0 meta: the plant wraps the long copy's run_open" /bin/bash -c '. "$1/run.sh" && declare -F _bt_open' _ "$BT_L/plain/proj/payload/scripts/lib"
-bt_hook stop B0 0 SILENT "$(sc_ceil "$SCT" stop)" 1
+bt_hook stop B0 0 SILENT "$(sc_ceil "$SCT" stop)"
 BT_R="$(tt_kv log_read "$(cat "$SANDBOX/bt-long.line" 2>/dev/null)")"
-expect_true "B0 meta: the planted turn end reads the long log whole once more, ${BT_R:-none} bytes of $(bt_log "$BT_L")" test "${BT_R:-0}" -ge "$((2 * $(bt_log "$BT_L")))"
+expect_true "B0 meta: the planted turn end reads the long log whole, ${BT_R:-none} bytes of $(bt_log "$BT_L")" test "${BT_R:-0}" -ge "$(bt_log "$BT_L")"
 for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/run.sh; done
+fl_count "$BT_L" stop
+expect_regex "B0-NONE with nothing planted, the turn end is counted on the long log and reads no byte of it" "^starts=[1-9][0-9]* rc=0 log_read=0 " "$(cat "$BT_L/fl/stop.line")"
 
 section "CEILING — each key's program starts at 1,914 lines within its ceiling"
 # fails-when: a key's starts at 1,914 lines pass its ceiling (C-<key>); a key added to the table goes unmeasured, as when

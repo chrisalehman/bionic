@@ -8,6 +8,7 @@ brief-file.test.sh	71
 canonical-sdlc-evidence-gate-2.test.sh	122
 canonical-sdlc-evidence-gate.test.sh	63
 canonical-sdlc-governing-skill.test.sh	39
+charter.test.sh	20
 close-out-1.test.sh	468
 close-out-3.test.sh	138
 close-replay-single.test.sh	46

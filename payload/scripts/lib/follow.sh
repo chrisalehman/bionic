@@ -523,7 +523,9 @@ _follow_one() {
   else
     res=red; red="$(_follow_red "$log" "$root" "$h")"
   fi
-  line_event "$plan" follow "head=$h" "result=$res" "log=$rel" ${red:+"red=$red"} && FOLLOW_RED="$red" FOLLOW_LOG="$log"
+  # The files at a time are the runner's own word; a project's own command may say none.
+  n="$(sed -n 's/^Wall: .* · width \([0-9][0-9]*\) · .*/\1/p' "$log" | tail -n 1)"
+  line_event "$plan" follow "head=$h" "result=$res" "log=$rel" ${red:+"red=$red"} "secs=$FOLLOW_SECS" ${n:+"width=$n"} && FOLLOW_RED="$red" FOLLOW_LOG="$log"
 }
 
 # _follow_red <log> <root> <head> -> the files a red log names, a bare name as the one file it names there; else the
@@ -650,11 +652,13 @@ follow_owed() {
     }'
 }
 
-# _follow_exec <tree> <whole|timed|pairs> <out> <note> <seconds> <root> <head> [<a timed run's words>] -> FOLLOW_RC; 1 refused.
+# _follow_exec <tree> <whole|timed|pairs> <out> <note> <seconds> <root> <head> [<a timed run's words>] -> FOLLOW_RC, and
+# FOLLOW_SECS from its admission to its end; 1 refused.
 _follow_exec() {
   local unenv=(-u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR -u BIONIC_HOOKS_DIR)
   cd "$1" || return 1
   [ "$2" != whole ] || _follow_ask || { printf 'follow: the queue did not admit the whole run at %s; no result\n' "$7"; return 1; }
+  FOLLOW_SECS=$SECONDS
   set -m
   {
   if [ "$2" != whole ]; then
@@ -672,7 +676,7 @@ _follow_exec() {
   } &
   _FOLLOW_RUN=$!
   set +m
-  wait "$_FOLLOW_RUN"; FOLLOW_RC=$?; _FOLLOW_RUN=""
+  wait "$_FOLLOW_RUN"; FOLLOW_RC=$?; _FOLLOW_RUN=""; FOLLOW_SECS=$((SECONDS - FOLLOW_SECS))
   [ -z "$_FOLLOW_GATE" ] || { gate_end "$_FOLLOW_GATE" "$FOLLOW_RC" >/dev/null 2>&1; unset BIONIC_GATE_ADMIT; }
   _FOLLOW_GATE=""
 }

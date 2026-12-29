@@ -681,54 +681,28 @@ co_scorecard() {  # -> sets CO_SC_LINES
   else CO_SC_LINES="scorecard: not read — $(bionic_unread "session-poker.sh landing-report --scorecard $PLAN")"; fi
 }
 
-# The release entry's `### The reviews` part (lib/line.sh `line_reviews_state`), when no earlier verb wrote it: `run`
-# commits it on the working tip before its first act and publishes it later, the branch moved to it and a `published
-# part=reviews` event naming it. Sets CO_RV_LINE (the line's words), CO_RV_COMMIT (made, unpublished), CO_RV_BASE.
-CO_RV_LINE=""; CO_RV_COMMIT=""; CO_RV_BASE=""
-co_reviews_prepare() {  # <check|run> -> CO_RV_LINE, and in run CO_RV_COMMIT; rc 1 when run cannot make the commit
-  local mode="$1" tip tmp why
-  CO_RV_LINE=""; CO_RV_COMMIT=""; CO_RV_BASE=""
-  [ -n "$RELEASE" ] || { CO_RV_LINE="none — the plan names no release:"; return 0; }
-  tip="$(git -C "$ROOT" rev-parse --verify -q "refs/heads/${WORKING}^{commit}" 2>/dev/null)" \
-    || { CO_RV_LINE="none — $WORKING is not a branch in $ROOT"; return 0; }
-  bionic_need line.sh line_reviews_state || { CO_RV_LINE="not rendered — $(bionic_unloaded lib/line.sh)"; return 1; }
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/close-out-reviews.XXXXXX")" || { CO_RV_LINE="not rendered — no temporary directory"; return 1; }
-  if ! line_reviews_state "$PLAN" "$ROOT" "$tip" "$WORKING" "$tmp/new"; then
-    rm -rf "$tmp"; CO_RV_LINE="not rendered — $LINE_RV_SAID"; return 1
+# The merge froze the release entry, and the close writes to no branch: a review or waiver registered since is counted
+# here and listed in the continuation. A failed read is said in both.
+CO_RV_LINE=""; CO_RV_LINES=""
+co_reviews_unlisted() {  # -> CO_RV_LINE, the count said; CO_RV_LINES, each line the merged entry lacks
+  local tmp why=""
+  CO_RV_LINES=""
+  [ -n "$CO_MERGE_COMMIT" ] || { CO_RV_LINE="none — no merge was read, so no entry is merged"; return 0; }
+  if ! bionic_need line.sh line_reviews_state; then why="$(bionic_unloaded lib/line.sh)"
+  elif ! tmp="$(mktemp "${TMPDIR:-/tmp}/close-out-reviews.XXXXXX")"; then why="no temporary file"
+  else
+    if ! line_reviews_state "$PLAN" "$ROOT" "$CO_MERGE_COMMIT" "the merge" "$tmp"; then why="$LINE_RV_SAID"
+    elif [ "$LINE_RV_STATE" = none ]; then CO_RV_LINE="none — $LINE_RV_SAID"
+    elif ! CO_RV_LINES="$(git -C "$ROOT" show "$CO_MERGE_COMMIT:CHANGELOG.md" | awk 'NR == FNR { h[$0]; next } /^- / && !($0 in h)' - "$tmp")"; then
+      why="$(bionic_unread "the merged CHANGELOG.md")"
+    elif [ -z "$CO_RV_LINES" ]; then CO_RV_LINE="none — the merged $LINE_RV_VER entry lists the run's $LINE_RV_N review and waiver lines"
+    else CO_RV_LINE="not in the merged $LINE_RV_VER entry, so for the continuation: $(/usr/bin/grep -c . <<< "$CO_RV_LINES") of the run's $LINE_RV_N review and waiver lines"; fi
+    rm -f "$tmp"
   fi
-  case "$LINE_RV_STATE" in
-    none) rm -rf "$tmp"; CO_RV_LINE="none — $LINE_RV_SAID"; return 0 ;;
-    listed) rm -rf "$tmp"
-      CO_RV_LINE="the $LINE_RV_VER entry's ### The reviews already lists the plan's $LINE_RV_N review and waiver lines"; return 0 ;;
-  esac
-  if [ "$mode" = check ]; then
-    rm -rf "$tmp"
-    CO_RV_LINE="run would render $LINE_RV_N review and waiver lines under ### The reviews of the $LINE_RV_VER entry and commit them on $WORKING @ ${tip:0:12}"
-    return 0
-  fi
-  why="$(line_reviews_checkout "$ROOT" "$WORKING")"
-  [ -z "$why" ] || { rm -rf "$tmp"; CO_RV_LINE="not rendered — $why"; return 1; }
-  if line_reviews_commit "$ROOT" "$tip" "$tmp/new" \
-       "close-out: the $LINE_RV_VER entry's reviews, rendered from the plan"; then
-    rm -rf "$tmp"
-    CO_RV_COMMIT="$LINE_RV_COMMIT"; CO_RV_BASE="$tip"
-    CO_RV_LINE="$LINE_RV_N review and waiver lines rendered under ### The reviews of the $LINE_RV_VER entry, committed ${CO_RV_COMMIT:0:12} on $WORKING"
-    return 0
-  fi
-  rm -rf "$tmp"
-  CO_RV_LINE="not rendered — on $WORKING: $LINE_RV_SAID"
-  return 1
+  [ -z "$why" ] || { CO_RV_LINE="not read — $why"; CO_RV_LINES="- reviews $CO_RV_LINE"; }
 }
-co_reviews_publish() {  # -> the branch at CO_RV_COMMIT, its event recorded; rc 1, CO_RV_LINE saying why
-  [ -n "$CO_RV_COMMIT" ] || return 0
-  if ! line_reviews_move "$ROOT" "$WORKING" "$CO_RV_COMMIT" "$CO_RV_BASE" "close-out: reviews"; then
-    CO_RV_LINE="not published — $WORKING could not be moved from ${CO_RV_BASE:0:12} to ${CO_RV_COMMIT:0:12}"
-    return 1
-  fi
-  line_published_event "$PLAN" part=reviews "commit=$CO_RV_COMMIT" "branch=$WORKING" by=close-out && return 0
-  CO_RV_LINE="$WORKING moved to ${CO_RV_COMMIT:0:12}, and $(bionic_unwritten "its published event (part=reviews commit=$CO_RV_COMMIT branch=$WORKING)") to the run's log $(reader_log "$PLAN" 2>/dev/null || printf 'of %s' "$PLAN")"
-  return 1
-}
+CO_RV_HEAD="## Reviews the release entry does not list"
+co_reviews_section() { printf '%s\n\n%s\n' "$CO_RV_HEAD" "$CO_RV_LINES"; }
 # What governed the run: hooks/session-start.sh's load records, read before act 3 removes them, from the run's Step 4
 # (else its approval): `governed-by: <root> <commit|installed <version>> from <ISO>` per root and commit, else
 # `governed-by: installed <version>`.
@@ -1207,65 +1181,37 @@ co_cont_missing_under() {  # <heading> <prefix|""> <wanted lines> -> the wanted 
     insec && !(unf && fence) { have[$0] = 1; if (p != "" && index($0, p) == 1) pfx = 1 }
     END { for (i = 1; i <= n; i++) if (w[i] != "" && !have[w[i]] && !pfx && !seen[w[i]]++) print w[i] }' "$CONT"
 }
-co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was or would be added; empty when nothing
-  local phr="" lines miss n mode="$1"
-  CO_SEC_MSG=""
-  [ -n "$CO_HH_LINE" ] || co_hand_holds
-  if ! co_cont_has_heading "## Hand-holds"; then
-    phr="the ## Hand-holds section"
-    [ "$mode" != write ] || co_cont_write "## Deferrals" "$(co_hand_holds_section)" section
+# co_cont_take <after> <heading> <section> <wanted lines> <prefix|""> <their name> -> in the caller's `mode` and `phr`:
+# the section put after <after> when the file lacks its heading, else the wanted lines missing under it
+co_cont_take() {
+  local miss said="the $2 section"
+  if ! co_cont_has_heading "$2"; then
+    [ "$mode" != write ] || co_cont_write "$1" "$3" section
   else
-    miss="$(co_cont_missing_under "## Hand-holds" "hand-holds: " "$CO_HH_LINE")"
-    if [ -n "$miss" ]; then
-      phr="the hand-holds line under ## Hand-holds"
-      [ "$mode" != write ] || co_cont_write "## Hand-holds" "$miss" lines
-    fi
+    miss="$(co_cont_missing_under "$2" "$5" "$4")"; [ -n "$miss" ] || return 0
+    said="$6 under $2"
+    [ "$mode" != write ] || co_cont_write "$2" "$miss" lines
   fi
+  phr="${phr:+$phr and }$said"
+}
+co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was or would be added; empty when nothing
+  local phr="" lines mode="$1"
+  [ -n "$CO_HH_LINE" ] || co_hand_holds
+  co_cont_take "## Deferrals" "## Hand-holds" "$(co_hand_holds_section)" "$CO_HH_LINE" "hand-holds: " "the hand-holds line"
   lines="$(proof_inherited_lines "$PLAN" 2>/dev/null)" \
     || _co_refuse "$CO_UNREAD"
-  if [ -n "$lines" ]; then
-    if ! co_cont_has_heading "## Inherited debt"; then
-      phr="${phr:+$phr and }the ## Inherited debt section"
-      [ "$mode" != write ] || co_cont_write "## Hand-holds" "$(co_inherited_section)" section
-    else
-      miss="$(co_cont_missing_under "## Inherited debt" "" "$lines")"
-      if [ -n "$miss" ]; then
-        n="$(printf '%s\n' "$miss" | wc -l | tr -d ' ')"
-        phr="${phr:+$phr and }$n inherited line$([ "$n" = 1 ] || echo s) under ## Inherited debt"
-        [ "$mode" != write ] || co_cont_write "## Inherited debt" "$miss" lines
-      fi
-    fi
-  fi
+  [ -z "$lines" ] || co_cont_take "## Hand-holds" "## Inherited debt" "$(co_inherited_section)" "$lines" "" "the inherited lines"
   # Governed by goes after ## Hand-holds, so before an ## Inherited debt inserted above.
   [ -n "$CO_GOV_LINES" ] || co_governed
-  if ! co_cont_has_heading "## Governed by"; then
-    phr="${phr:+$phr and }the ## Governed by section"
-    [ "$mode" != write ] || co_cont_write "## Hand-holds" "$(co_governed_section)" section
-  else
-    miss="$(co_cont_missing_under "## Governed by" "governed-by: " "$CO_GOV_LINES")"
-    if [ -n "$miss" ]; then
-      phr="${phr:+$phr and }the governed-by lines under ## Governed by"
-      [ "$mode" != write ] || co_cont_write "## Governed by" "$miss" lines
-    fi
-  fi
+  co_cont_take "## Hand-holds" "## Governed by" "$(co_governed_section)" "$CO_GOV_LINES" "governed-by: " "the governed-by lines"
   # Hand acts go in last after ## Hand-holds, so they stand next to it.
   [ "$CO_HA_READ" = yes ] || co_hand_acts
-  if [ -n "$CO_HA_LINES" ]; then
-    if ! co_cont_has_heading "## Hand acts"; then
-      phr="${phr:+$phr and }the ## Hand acts section"
-      [ "$mode" != write ] || co_cont_write "## Hand-holds" "$(co_hand_acts_section)" section
-    else
-      miss="$(co_cont_missing_under "## Hand acts" "" "$CO_HA_LINES")"
-      if [ -n "$miss" ]; then
-        phr="${phr:+$phr and }the hand act lines under ## Hand acts"
-        [ "$mode" != write ] || co_cont_write "## Hand acts" "$miss" lines
-      fi
-    fi
-  fi
+  [ -z "$CO_HA_LINES" ] || co_cont_take "## Hand-holds" "## Hand acts" "$(co_hand_acts_section)" "$CO_HA_LINES" "" "the hand act lines"
+  [ -z "$CO_RV_LINES" ] || co_cont_take "## Deferrals" "$CO_RV_HEAD" "$(co_reviews_section)" "$CO_RV_LINES" "" "the lines missing"
   # The scorecard goes after ## Governed by, and is there when its heading is: a second close reads no roster.
   if ! co_cont_has_heading "## Scorecard"; then
-    phr="${phr:+$phr and }the ## Scorecard section"
-    [ "$mode" != write ] || { [ -n "$CO_SC_LINES" ] || co_scorecard; co_cont_write "## Governed by" "$(co_scorecard_section)" section; }
+    [ "$mode" != write ] || [ -n "$CO_SC_LINES" ] || co_scorecard
+    co_cont_take "## Governed by" "## Scorecard" "$([ "$mode" != write ] || co_scorecard_section)" "" "" ""
   fi
   CO_SEC_MSG="$phr"
 }
@@ -1394,7 +1340,9 @@ $reviews
 <fill: carry-overs from this wave>
 
 $(co_deferrals_section)
-
+${CO_RV_LINES:+
+$(co_reviews_section)
+}
 $(co_landings_section)
 
 $(co_hand_holds_section)
@@ -1456,7 +1404,8 @@ act_continuation() {
   local hh_none=no owner
   owner="$(co_cont_owner)"
   if [ -n "$owner" ]; then
-    CONT_LINE="$CONT_REL is the close row $owner's to write (its Files name it) — the close writes none of it"
+    CONT_LINE="$CONT_REL is the close row $owner's to write (its Files name it) — the close writes none of it${CO_RV_LINES:+, and these lines are its to hold:
+$CO_RV_LINES}"
     return 0
   fi
   co_cont_hh_none && hh_none=yes
@@ -2080,8 +2029,7 @@ do_check() {
     say "worktree-removed: ${CO_WT_MERGED:-none} (${wt_count} registered ${wt_word})$(co_kept_said)"
   fi
   act_prune -n;     say "worktrees-pruned: run would prune $PRUNE_LINE"
-  co_reviews_prepare check
-  say "reviews: $CO_RV_LINE"
+  co_reviews_unlisted; say "reviews: $CO_RV_LINE"
 
   co_orphans check
   co_hand_holds
@@ -2197,22 +2145,19 @@ do_run() {
       "the commit gate would refuse the plan this run would write (rc=$PREFLIGHT_RC) — nothing was done: no branch deleted, no tmp wiped, no continuation or epic row written"
   fi
                     say "preflight: the commit gate allows the plan this run will write"
-  co_reviews_prepare run || _co_held "the release entry's reviews cannot be rendered" "$CO_RV_LINE — nothing was done"
-  # Published before the merge act's readback, so it reads the branch the person merges.
-  co_reviews_publish || _co_held "the release entry's reviews are not published" "$CO_RV_LINE"
-                    say "reviews: $CO_RV_LINE"
   if [ "$PARKED" = yes ]; then
     MERGE_LINE="$(co_parked_merge_line)"; say "merge: $MERGE_LINE"
     LANDS_LINE="none — parked, no merge lands a row"; say "rows-landed: $LANDS_LINE"
     WT_LINE="$(co_parked_wt_line)"; say "worktree-removed: $WT_LINE"
   else
-    act_merge;      say "merge: $MERGE_LINE"
+                    say "merge: $MERGE_LINE"
     co_tag_merge run; say "tag: $TAG_LINE"
     act_lands "$CO_LANDS"; say "rows-landed: $LANDS_LINE"
     act_worktrees;  say "worktree-removed: $WT_LINE"
     co_undo_say
     co_host_branch; say "host-branch: $HOST_LINE"
   fi
+  co_reviews_unlisted; say "reviews: $CO_RV_LINE"
   co_orphans run
   co_governed;      say "$CO_GOV_LINES"
   # Read before act_tmp wipes the rosters it counts: the continuation's `## Scorecard` prints this reading.
