@@ -35,7 +35,8 @@ SEV_DIR="$RSEV/.bionic/docs/record/wave-01-fixture"
 SEV_RECS="r-ok r-nosev r-noreach r-s5 r-maybe r-count r-none r-twice r-where r-pri-bad r-pri-ok
 t-S1-on t-S1-off t-S2-on t-S2-off t-S3-on t-S3-off t-S4-on t-S4-off
 d-fix-flag d-defer-fail d-none-flag d-none-pass sh-dash sh-noshown sh-unsure sh-defer-unsure f-said c-fix c-later
-r-said-none r-said-twice s-nosaid s-nofix s-said h-1 h-2 h-3 cz-one cz-uncaused cz-tworated cz-nomet"
+r-said-none r-said-twice s-nosaid s-nofix s-said h-1 h-2 h-3 cz-one cz-uncaused cz-tworated cz-nomet
+cz-older cz-older-none cz-older-lines cz-rated-place"
 sev_files() { local o="" n; for n in $1; do o="${o:+$o,}.bionic/docs/record/wave-01-fixture/$n.md"; done; printf '%s' "$o"; }
 SEV_RS="$(roster_of "$RSEV")"; new_roster "$RSEV"
 roster_row_fixture session="$SID" name=implementor agent_id=a-implementor subagent_type=implementor >> "$SEV_RS"
@@ -445,7 +446,8 @@ expect_contains "FF-3 a FLAG check whose flag is written only as a debt: line is
 section "§CAUSES: a review rates each cause once, lists its places under it and says who meets it and whether plain mistake reaches it (AC-3.1, AC-4.1)"
 # fails-when: the parser takes a finding: line whose number has no cause: line, a cause rated twice or left with no place,
 # or a wrong count; it asks met-by:, by-mistake: or sentence: of the grave ratings alone; record-check and registration
-# part; or a reader of the columns takes a later one for the link.
+# part; a reader of the columns takes a later one for the link; or a record in the older form registers, or one the log
+# holds is no longer read.
 cz_put() {  # <name> [<sed script>] -> two causes, the first in three places, the second a trifle with none, edited
   fr_causes "$SEV_B" "$SEV_C1" adversarial fail piece "S2 on yes lib/c.sh:3 lib/a.sh:9 lib/c.sh:40" "S4 off no -" | sed "${2:-}" > "$SEV_DIR/$1.md"
 }
@@ -498,6 +500,44 @@ poke "$RSEV" record-check record/wave-01-fixture/cz-edge.md
 expect_contains "CZ-8 an evidence record that rates causes is held to the form too" "gives cause 1 no met-by: line" "$OUT"
 sev_rec cz-edge fail; poke "$RSEV" record-check record/wave-01-fixture/cz-edge.md
 expect_contains "CZ-9 a record with no count is told the whole form, to its last line" "sentence: <n> <what goes wrong for the person>, shown: <n> <command>, with one" "$OUT"
+
+# The older form, `findings:` and a rated `finding:` line for each, registers no more.
+CZ_WRITE="write causes: <n> (causes: 0 when it found none), then for each cause cause: <n> <S1, S2, S3 or S4> <on or off> <the cause>"
+sev_rec cz-older fail "findings: 2" "finding: 1 S2 on lib/a.sh:3 a message misnames the flag" "shown: 1 bash lib/a.sh" \
+  "sentence: 1 A message names the wrong flag." "finding: 2 S4 off - a typo"
+sev_rec cz-older-none pass "findings: 0"
+sev_rec cz-older-lines flag "finding: 1 S3 off lib/a.sh:3 a message misnames the flag" "sentence: 1 A message names the wrong flag."
+for f in cz-older cz-older-none cz-older-lines; do
+  poke "$RSEV" record-check "record/wave-01-fixture/$f.md"
+  expect_eq "CZ-10 $f, in the older form, is refused by record-check" "1" "$RC"
+  expect_contains "CZ-10 …$f told the form is the older one" "in the older form, which registers no more" "$OUT"
+  expect_contains "CZ-10 …$f told the lines to write" "$CZ_WRITE" "$OUT"
+  s42_snap "$RSEV" "$PSEV"; sev_add "$f"
+  s42_unchanged "CZ-10b …and by registration ($f)" 1 "$PSEV"
+  expect_contains "CZ-10c …in the same words ($f)" "in the older form, which registers no more; $CZ_WRITE" "$OUT"
+done
+for c in "findings: 0" "finding: 1 S3 off - a typo"; do  # its count alone, or a rated line alone
+  SEV_Q=evidence; sev_rec cz-edge flag "$c"; SEV_Q=""
+  poke "$RSEV" record-check record/wave-01-fixture/cz-edge.md
+  expect_contains "CZ-11 an evidence record in the older form is refused by record-check too ($c)" "in the older form, which registers no more; $CZ_WRITE" "$OUT"
+done
+# A rating left on a place's line, under a cause that rates it, is the older form's line too.
+fr_causes "$SEV_B" "$SEV_C1" adversarial fail piece "S2 on yes lib/c.sh:3" "S4 off no -" | sed 's/^finding: 2 - .*/finding: 2 S4 off - a typo/' > "$SEV_DIR/cz-rated-place.md"
+s42_snap "$RSEV" "$PSEV"; sev_add cz-rated-place
+s42_unchanged "CZ-12 a rated finding: line beside its cause: line is refused" 1 "$PSEV"
+expect_contains "CZ-12 …told where the rating stands and what the place's line takes" \
+  "rates finding 2 on the line of a place; the rating stands on the cause line: write cause: 2 <S1, S2, S3 or S4> <on or off> <the cause> and finding: 2 <path:line or -> <what is seen there>" "$OUT"
+# The older record the log already holds is read as before: each finding a cause with one place, nothing said of the rest.
+cp "$(plan_fixture_log "$PSEV")" "$TMPROOT/cz-log"
+sp_fact "$PSEV" "$(bash -c '. "$1" && proof_line review "$2" 2026-10-07T12:00:00Z record/wave-01-fixture/cz-older.md adversarial w-read fail piece' _ "$SEV_LIB" "$SEV_C1")"
+expect_eq "CZ-13 the older record in the log is read, one place a cause" \
+  "1|S2|on|lib/a.sh:3|fix|1|a message misnames the flag|A message names the wrong flag.|-|-|-|-
+2|S4|off|-|note|0|a typo||-|-|-|-" "$(cz_got cz-older | tr '\t' '|')"
+expect_eq "CZ-13b …whether plain mistake reaches it is unknown to a call on it" "S2 on - lib/a.sh|rc=0" "$(cz_of cz-older 1)"
+expect_eq "CZ-13c …and its findings stand in the run at their ratings" \
+  "record/wave-01-fixture/cz-older.md#1 S2 on fix|record/wave-01-fixture/cz-older.md#2 S4 off note" \
+  "$(bash -c '. "$1"; proof_findings_standing "$2"' _ "$SEV_LIB" "$PSEV" 2>/dev/null | awk '$1 ~ /cz-older.md#/ { print $1, $2, $3, $4 }' | paste -sd'|' -)"
+cat "$TMPROOT/cz-log" > "$(plan_fixture_log "$PSEV")"; seal_fixture "$PSEV" "$(plan_fixture_log "$PSEV")"
 
 section "§NO-DEBT: the debt verb is gone: each of its subcommands is refused as an unknown verb and writes nothing"
 ND_LOG="$(run_log "$PSEV")"; mkdir -p "${ND_LOG%/*}"
