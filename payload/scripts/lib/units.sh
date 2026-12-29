@@ -226,8 +226,8 @@ units_born_event() {
 units_diagnosis() {
   local got at
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
-  bionic_need reader.sh reader_q_reviews && bionic_need time.sh iso_epoch && bionic_need roster.sh diagnoses || return 2
-  got="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
+  bionic_need proof.sh proof_readings_derived && bionic_need time.sh iso_epoch && bionic_need roster.sh diagnoses || return 2
+  got="$(set -o pipefail; proof_readings_derived "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
     line_kv("ev") != "proof" { next }
     { n++; E[n] = line_kv("evidence"); Q[n] = line_kv("question"); R[n] = line_kv("result"); A[n] = line_kv("at"); H[n] = line_kv("head") }
     E[n] == r || Q[n] == r && (!p || A[n] >= A[p]) { p = n }

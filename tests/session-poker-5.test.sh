@@ -955,10 +955,10 @@ expect_nonempty "OR-6 precondition: the gate line is printed" "$(s47_lines gate)
 expect_eq "OR-6b no lease open: the gate line ends widths: none" "none" "$(or_gate)"
 # Three leases, opened in reverse name order, so file order is not age order: LC is the oldest.
 or_lease or:w01:LC; or_lease or:w01:LB; or_lease or:w01:LA
-# The widths are a gate reading, as the load is: they move no digest, so each tick below forgets it to print in full.
+# The widths are a gate reading, as the cores in use are: they move no digest, so each tick below forgets it to print in full.
 expect_eq "OR-7 precondition: the gate's writer opened three lease files" "3" "$(ls "$BIONIC_GATE_DIR/leases/" | /usr/bin/grep -c '\.lease$' | tr -d ' ')"
 OR_N="$(or_ask or:w01:LC)"
-expect_eq "OR-7b precondition: the gate answers LC 2 by hand (8 cores at share 80 less the default reserve of 1 is 5.4; a load of 1.0 plus 1.61 a run: 2.61 and 4.22 fit, 5.83 does not) and LB, by the room alone, the same 2" \
+expect_eq "OR-7b precondition: the gate answers LC 2 by hand (8 cores at share 80 less the default reserve of 1 is 5.4; 1.0 in use plus 1.61 a run: 2.61 and 4.22 fit, 5.83 does not) and LB, by the room alone, the same 2" \
   "2|2" "$OR_N|$(or_ask or:w01:LB)"
 forget_digest "$ROR"; poke_pressure "$ROR" 8192 1.0 tick
 expect_eq "OR-8 AC-6.5 the gate line prints each open landing in age order with its own width, the room's answer for each" \
@@ -990,12 +990,12 @@ expect_eq "OR-10b only a pass writes room, once" "|free=1|waiting=4|running=0" "
 expect_regex "OR-10b.a …and the room it wrote carries the width key the pass asked" '^[0-9]+-[0-9]+$' \
   "$(awk -F'|' '$2 == "ev=room" { print $6 }' "$(or_log)" | sed -n '1s/^key=//p')"
 add_row "$ROR" name=res-or agent_id=aresor subagent_type=bionic:researcher plan="$ROR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
-forget_digest "$ROR"; BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
+forget_digest "$ROR"; BIONIC_PROBE_BUSY_CORES=7.0 poke "$ROR" tick
 expect_regex "OR-9b precondition: the gate is full (room=no) on the same plan" '^poker: gate .* room=no ' "$(s47_lines gate)"
 expect_eq "OR-9c the gate full and no writer row ready: the width is occupied and the gap 0" \
   "poker: no FILL — width=0 occupied=0 gap=0, and no pending task is ready." "$(or_nofill)"
 expect_eq "OR-10c gate full: no WIDTH" "" "$(s47_lines WIDTH)"
-BIONIC_WATCH_FACTS="$ROR/f" BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
+BIONIC_WATCH_FACTS="$ROR/f" BIONIC_PROBE_BUSY_CORES=7.0 poke "$ROR" tick
 expect_eq "OR-10d room moved" "free=0|waiting=4|running=0" "$(or_room | tail -1)"
 OR_FGW="$(bash -c '. "$1/fill.sh"; gate_room() { printf "room=yes\n"; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")|$(bash -c '. "$1/fill.sh"; gate_room() { return 1; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")"
 expect_eq "OR-9d fill_gate_width, the stop wall's width too, asks once at want 0: a yes adds one, a no adds none" "3|2" "$OR_FGW"
@@ -1943,7 +1943,7 @@ so_landed() { rm -f "$BIONIC_GATE_DIR/cost/landed"; landed_cost "$1" "$PSR"; }
 so_fill() { forget_digest "$RSR"; poke "$RSR" tick; printf '%s|%s' "$(printf '%s\n' "$OUT" | sed -n 's/^poker: FILL \(T.*\)/\1/p')" "$(printf '%s\n' "$OUT" | sed -n 's/^poker: no FILL — //p')"; }
 
 section "§START-ROOM: a writer starts beside another agent only where the machine has room for it, at the start and at the dispatch wall; alone it starts, and a reader starts (AC-28.2)"
-# fails-when: the start or the wall lets a writer in beside an agent on a full machine, or says no load or share; either
+# fails-when: the start or the wall lets a writer in beside an agent on a full machine, or says no cores in use or share; either
 # refuses a writer that would work alone, or a reader; the tick offers what they refuse, or offers none where they start it.
 bound 240
 sr_world start-room; new_roster "$RSR"; so_landed 2
@@ -1952,29 +1952,31 @@ SR_M="$TMPROOT/holds-T7"; mkdir -p "$SR_M/.bionic/docs/record/wave-01-fixture/br
 mkdir "$SR_M/.worktrees/99-01-T7"; : > "$SR_M/.bionic/docs/record/wave-01-fixture/briefs/T7.md"
 expect_eq "SR-0 what a start made is counted by the row's own names, in a folder whose path holds the id (another row's|its own)" \
   "0|2" "$SR_M0|$(so_made "$SR_M" T7)"
-export BIONIC_PROBE_BUSY_CORES=5.0 BIONIC_PROBE_BUSY_CORES_5M=5.0
+export BIONIC_PROBE_BUSY_CORES=5.0
 add_row "$RSR" name=res-1 agent_id=ares1 subagent_type=bionic:researcher plan="$PSR"
 expect_eq "SR-1 5 of 8 cores busy, a task costing 2, the share 80% less one core: with a researcher at work a writer's start is refused and makes nothing (rc|why)" \
   "1 room" "$(so_start "$RSR" T7)"
-expect_contains "SR-1b …it states the load, the share and who is at work" "load 5.0/5.0 of 8 cores" "$(cat "$TMPROOT/so-out")"
+expect_contains "SR-1b …it states the cores in use, the share and who is at work" "5.0 of 8 cores are in use" "$(cat "$TMPROOT/so-out")"
 expect_contains "SR-1c …" "the share is 80%" "$(cat "$TMPROOT/so-out")"
 expect_contains "SR-1d …" "at work: res-1" "$(cat "$TMPROOT/so-out")"
 expect_eq "SR-1e …and the tick offers no writer" "|the gate gives no room (its line above); 2 writer row(s) wait." "$(so_fill)"
+so_fill > /dev/null; expect_contains "SR-1f …whose gate line says the cores, those in use, what is promised and not in use yet, those held back and those free" \
+  "cores=8 busy=5.0 promised=0 held=2.6 free=0.4 " "$(s47_lines gate)"
 expect_eq "SR-2 the same room, asked by the dispatch wall: a writer is refused" "room" "$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
-expect_contains "SR-2b …stating the load and the share" "load 5.0/5.0 of 8 cores" "$(cat "$TMPROOT/so-said")"
+expect_contains "SR-2b …stating the cores in use and the share" "5.0 of 8 cores are in use" "$(cat "$TMPROOT/so-said")"
 expect_eq "SR-3 a reader is not refused for room there, nor at its start (wall|start)" "-|0 -" "$(so_call "$RSR" "$PSR" T7 bionic:researcher)|$(so_start "$RSR" T7 bionic:researcher)"
 new_roster "$RSR"
 expect_eq "SR-4 no agent at work, the machine as busy: the tick offers one writer, and start and wall let it in" "T1||0 -|-" \
   "$(so_fill)|$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
 add_row "$RSR" name=res-2 agent_id=ares2 subagent_type=bionic:researcher plan="$PSR"
-export BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
-expect_eq "SR-5 the load gone, the agent still at work: both let the writer in" "0 -|-" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+export BIONIC_PROBE_BUSY_CORES=1.0
+expect_eq "SR-5 the cores free again, the agent still at work: both let the writer in" "0 -|-" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
 add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; add_row "$RSR" name=T5 row=T5 agent_id=at5 plan="$PSR"
 expect_eq "SR-6 idle, with two writers that have asked for no run yet: what they are promised is held for them, and both refuse a third" \
   "1 room|room" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
 rm -f "$BIONIC_GATE_DIR/cost/landed"
-# A running test is in the load, so it comes off what its writer is still held.
-export BIONIC_PROBE_BUSY_CORES=3.0 BIONIC_PROBE_BUSY_CORES_5M=3.0 BIONIC_GATE_DIR="$TMPROOT/gate-start-run"
+# A running test is in the cores in use, so it comes off what its writer is still held.
+export BIONIC_PROBE_BUSY_CORES=3.0 BIONIC_GATE_DIR="$TMPROOT/gate-start-run"
 new_roster "$RSR"; so_landed 2; add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; mkdir -p "$BIONIC_GATE_DIR/requests"
 expect_eq "SR-7 3 of 8 cores busy, a writer open that has asked for no run: its whole promise is held, and the tick, the start and the wall refuse a second" \
   "|the gate gives no room (its line above); 1 writer row(s) wait.|1 room|room" \
@@ -1986,7 +1988,7 @@ printf 'key=k\nkind=work\nwho=%s:T1\ntree=%s\nasked=%s\nholder=%s:%s\nadmitted=%
   "$$" "$(bash -c '. "$1/slots.sh"; _slots_since "$2"' _ "$SP_SCR/lib" "$$")" "$SR_AT" > "$BIONIC_GATE_DIR/requests/1"
 expect_contains "SR-8 precondition: the store holds that run, admitted and running" "admitted=1 " \
   "$(bash -c '. "$1/gate.sh"; gate_state' _ "$SP_SCR/lib" 2>&1) "
-expect_eq "SR-8b the same load, that writer's 2-core run admitted two minutes ago: the tick offers a second, and the start and the wall let it in" \
+expect_eq "SR-8b as many in use, that writer's 2-core run admitted two minutes ago: the tick offers a second, and the start and the wall let it in" \
   "T7-r2||-|0 -" "$(so_fill)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)|$(so_start "$RSR" T7)"
 s31_carry "$RSR"
 expect_contains "SR-8c …and the turn end asks for that start" "ready with room: T7" "$(s31_reason)"
