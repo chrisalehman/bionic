@@ -1186,6 +1186,30 @@ plan_design_check() {
   opinion_read "$1" "$DESIGN_SUM" || return 2
   [ -n "$HELD_ID" ]
 }
+# plan_design_since <plan>, after plan_design_check -> 0 with DESIGN_ASK turned to what changed since the newest read that gave
+# an answer, the objections it left open and each one kept over. 1 left whole: no such read, its text not kept, or nothing changed.
+plan_design_since() {
+  local reads id answer reason why last="" at diff open="" kept=()
+  reads="$(opinion_design_reads "$1")" || return 1
+  while IFS="$RULING_US" read -r _ id answer reason why; do
+    last="$id" open=""
+    if [ -n "$why" ]; then kept+=("$reason" "$why"); elif [ "$answer" = object ]; then open="$reason"; fi
+  done <<< "$reads"
+  [ -n "$last" ] && at="$(plan_design_handed "$1" "$last")" && [ -f "$at" ] || return 1
+  diff="$(opinion_handed "${DESIGN_ASK[@]:1}" | diff -u --label 'as last read' --label 'as it stands' "$at" -)"
+  [ $? -eq 1 ] || return 1
+  DESIGN_ASK=(--design-change "${DESIGN_ASK[@]:1}" "$diff" "$open" ${kept[@]+"${kept[@]}"})
+}
+plan_design_handed() {  # <plan> <read's id> -> the file under the run's record that keeps what that read was handed
+  local rec
+  bionic_need reader.sh reader_record && rec="$(reader_record "$1")" && printf '%s/design-reads/%s\n' "$rec" "$2"
+}
+plan_design_keep() {  # <plan> <read's id> -> 0 with DESIGN_ASK's design and requirements kept, whole or not at all
+  local at
+  at="$(plan_design_handed "$1" "$2")" || return 1
+  [ ! -f "$at" ] || return 0
+  { mkdir -p "${at%/*}" && opinion_handed "${DESIGN_ASK[@]:1:2}" > "$at.new" && mv -f "$at.new" "$at"; } 2>/dev/null
+}
 # A design approved as it stands, or behind the run, was judged at its approval and is not judged again.
 # `unasked` leaves out a check nobody has asked yet, which the put asks itself; a held objection is still a fault.
 plan_design_faults() {  # <plan> <spec> [unasked] -> what holds the design's approval: an objection not kept, or no check of it as it stands

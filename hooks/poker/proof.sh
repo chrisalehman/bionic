@@ -391,24 +391,48 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     exit 0
   }
   # The answer goes to the run's log, where put_checked and approve judge it; a design its parse refuses, or one settled, is
-  # not asked about.
+  # not asked about. A design put again is asked about by what changed; `--whole` asks of all of it, but lifts no objection held.
   put_design_asked() {
-    local doc rc=0
+    local doc rc=0 held
     doc="$(plan_step_document "$PV_PLAN" 2)"
     ! plan_step_past 2 "$PV_PLAN" && [ -z "$(_plan_doc_fault step2 "$doc" "$PV_PLAN")" ] || return 0
     plan_design_check "$PV_PLAN" "$doc" || rc=$?
     [ "$rc" -ne 2 ] || return 0
-    rc=0; opinion_held "$PV_PLAN" "$DESIGN_SUM" "$PUT_KEPT" put_design_ask "${DESIGN_ASK[@]}" || rc=$?
+    rc=0; held="$HELD_ID"
+    if [ -n "$PUT_WHOLE" ] && [ "$HELD_ANSWER:$HELD_KEPT" != object: ]; then
+      opinion_new "$PV_PLAN" "$DESIGN_SUM" put_design_ask "${DESIGN_ASK[@]}" || rc=$?
+    else
+      plan_design_since "$PV_PLAN" || :
+      opinion_held "$PV_PLAN" "$DESIGN_SUM" "$PUT_KEPT" put_design_ask "${DESIGN_ASK[@]}" || rc=$?
+    fi
     case "$rc" in
       2) poker_unwritten "the design's check in the run's log of $PV_PLAN ($HELD_REASON)" "put step2" ;;
       3) die "REFUSED — $HELD_REASON, so nothing was asked. Fix: put the design as it is: session-poker.sh put step2"; exit 1 ;;
     esac
+    [ "$HELD_ANSWER" = none ] || plan_design_keep "$PV_PLAN" "$HELD_ID" \
+      || say "the design as read could not be kept under the run's record, so the next put asks about the whole of it again."
+    say "the design's check: $(put_design_said "$held")"
   }
-  put_design_ask() {  # --design <design> <requirements> -> opinion_ask's answer over the working head's code
+  put_design_said() {  # <the answer held before> -> which read holds, what it read and how it answered; the facts and the refusal say its words
+    local s="read $HELD_READ" of='the whole design'
+    [ -n "$HELD_READ" ] || s='an earlier read'
+    [ -z "$HELD_FOLLOWS" ] || of="what changed since read $((HELD_READ - 1))"
+    s="$s, of $of, "
+    case "$HELD_ANSWER" in
+      pass) s="${s}passes" ;;
+      object) s="${s}objects${HELD_KEPT:+ and is kept over}${HELD_FOLLOWS:+; an earlier objection it does not repeat is closed}" ;;
+      *) s="${s}gave no answer: $HELD_REASON" ;;
+    esac
+    if [ "$HELD_ID" != "$1" ]; then :
+    elif [ -n "$PUT_WHOLE" ]; then s="$s; nothing was asked, because a whole read lifts no objection: change the design or keep it with --kept first"
+    else s="$s; the design has not changed since, so nothing was asked"; fi
+    printf '%s' "$s"
+  }
+  put_design_ask() {  # <a design's form> <its texts>... -> opinion_ask's answer over the working head's code
     local t h
     h="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || h=HEAD
     bionic_need worktree.sh landing_tree_code && t="$(landing_tree_code "$PV_REPO" "$h")" || { _opinion_said none 'no tree to read the code in'; return; }
-    opinion_ask --design "$t" "${@:2}"
+    opinion_ask "$1" "$t" "${@:2}"
     landing_tree_free "$t"
   }
   # put_checked <step> <name> <not done> -> exits 1 naming each fault a check finds.
