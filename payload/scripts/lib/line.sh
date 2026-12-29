@@ -11,8 +11,9 @@
 #   check     state row [commit] [why] [on req]
 #   standing  head suite lines log cause against   (an older run's)
 #   returned  row why detail log
-#   published row commit kind by why [numbers] ... [asked] suites [command command-log]   (kind: queue | hand | git;
-#             numbers: `_line_numbers`; asked: `line_change_asked`; command: the declared command's exit)
+#   published row commit kind by why [numbers] ... [asked] suites [command command-log] [range] [grew] [planned]
+#             (kind: queue | hand | git; numbers: `_line_numbers`; asked: `line_change_asked`; command: the declared
+#             command's exit; range: `_line_git_range`; grew: lib/size.sh `size_grew`; planned: the task's minutes)
 #   stop-run, integrate, close-out: acts no fold reads
 #
 # A MERGE RUNS NO TEST FILE: a landing passes on its quick checks (`_line_checks`) and its judgment (`_line_judge`); the
@@ -99,7 +100,28 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 }
 # One writer per event type more than one place appends. A run's writer takes the run's log: a run may end where no
 # plan is known.
-line_published_event() { local p="${1:-}"; shift; line_event "$p" published "$@"; }   # <plan> <key=value>...
+# A task's landing carries its planned minutes and, by the queue, by hand or by git, what its change added. A record's or
+# a close's changes no code, so it carries none; a count that cannot be made is left out, never the landing.
+line_published_event() {  # <plan> <key=value>...
+  local p="${1:-}" a row com kind range g="" m=""
+  shift
+  a="$(IFS='|'; printf '%s' "$*")"
+  line_field_v com "$a" commit; line_field_v kind "$a" kind; line_field_v range "$a" range
+  if line_field_v row "$a" row; then
+    m="$(_line_plan_cell "$p" "$row" size)"
+    case "$m" in *[!0-9]*) m="" ;; esac
+    case "$kind" in queue|hand|git) g="$(_line_grew "$p" "$com" "$range")" ;; esac
+  fi
+  line_event "$p" published "$@" ${g:+"grew=$g"} ${m:+"planned=$m"}
+}
+# Measured over <range>, else from the base of the candidate that made the commit, else from its first parent.
+_line_grew() {  # <plan> <commit> [<base>..<tip>] -> size_grew's line; 1 none
+  local root rec c="${3#*..}" b="${3%%..*}"
+  root="$(_line_root "$1")" && rec="$(line_record "$1")" && bionic_need size.sh size_grew || return 1
+  c="${c:-$2}"
+  [ -n "$b" ] || b="$(reader_kinds "$rec" candidate -v c="$2" 'line_kv("commit") == c { b = line_kv("base") } END { print b }')"
+  size_grew "$root" "${b:-$c^1}" "$c"
+}
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
 line_break_event() { local p="${1:-}"; shift; line_event "$p" break "$@"; }
 line_candidate_event() { local p="${1:-}"; shift; line_event "$p" candidate "$@"; }   # <plan> <key=value>...
@@ -442,20 +464,22 @@ _line_held_live() {  # <lock dir> -> 0 when the `<pid>:<start>` its holder file 
 }
 
 _line_count_git() {  # <plan> <record> <root> <accepted head>
-  local plan="$1" rec="$2" root="$3" head="$4" named last row com tr rec_row cell tree own c brought="" landed
+  local plan="$1" rec="$2" root="$3" head="$4" named newest last row com tr rec_row cell tree own c brought="" landed
   [ -n "$head" ] && line_held "$rec" || return 0
   named="$(reader_kinds "$rec" published '{ c = line_kv("commit"); if (c != "") print c
     c = line_kv("numbers"); if (c != "") print c }' 2>/dev/null)"
   case $'\n'"${named}"$'\n' in *$'\n'"${head}"$'\n'*) return 0 ;; esac
   _line_lock_live "$rec" && return 0
+  newest="$(printf '%s\n' "$named" | awk 'NF { l = $0 } END { print l }')"
   while IFS=$'\t' read -r row _ com _ _ _ _ _ _ _ tr _; do
     [ -n "$row" ] && [ -n "$com" ] || continue
     git -C "$root" merge-base --is-ancestor "$com" "$head" 2>/dev/null && _line_own_in "$root" "$tr" "$com" \
-      && line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- >/dev/null
+      && line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- \
+        "range=$(_line_git_range "$root" "$tr" "$com" "$head" "$newest")" >/dev/null
   done <<EOF
 $(_line_fold "$rec")
 EOF
-  last="$(printf '%s\n' "$named" | awk 'NF { l = $0 } END { print l }')"
+  last="$newest"
   [ -n "$last" ] || last="$(git -C "$root" rev-parse --verify -q "${head}^1" 2>/dev/null)"
   bionic_need units.sh units_rows || return 0
   landed="$(reader_kinds "$rec" published '{ print line_kv("row") }' 2>/dev/null)"
@@ -470,11 +494,22 @@ EOF
     [ -n "$brought" ] || brought="$(git -C "$root" rev-list "$head" ${last:+"^$last"} -- 2>/dev/null)" || continue
     for c in $own; do
       case $'\n'"$brought"$'\n' in *$'\n'"$c"$'\n'*)
-        line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- >/dev/null; break ;; esac
+        line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- \
+          "range=$(_line_git_range "$root" "$tree" "$c" "$head" "$newest")" >/dev/null; break ;; esac
     done
   done <<EOF
 $(units_rows "$plan" 2>/dev/null)
 EOF
+}
+
+# The change git landed for a row: from the first parent of the oldest version on the head's line that holds the row's
+# commit. That parent is the row's own work where the merge was a fast-forward, so the change then starts at the newest
+# commit a landing names, else where the tree's work began.
+_line_git_range() {  # <root> <tree> <row's commit> <head> <newest named, or empty> -> `<base>..<tip>`
+  local t="$4" b
+  while b="$(git -C "$1" rev-parse --verify -q "$t^1")" && git -C "$1" merge-base --is-ancestor "$3" "$b" 2>/dev/null; do t="$b"; done
+  ! _line_own_in "$1" "$2" "$b" || b="${5:-$(git -C "$1" rev-parse --verify -q "$(_line_own "$2" | tail -1)^1")}"
+  printf '%s..%s' "$b" "$t"
 }
 
 # A row's own commits: those its tree's HEAD reflog says it made. A reset, checkout, rebase start or merge moves it onto
@@ -1211,7 +1246,7 @@ line_withdraw() {  # <plan> <row> <key=value>... -> 0 · 1 landed already · 3 n
 line_landing_writes() {
   local plan="$1" row="$2" com="$3" at="$4" root
   LINE_SETTLED_F=""
-  _line_plan_agent "$plan" "$row" >/dev/null || return 0
+  _line_plan_cell "$plan" "$row" agent >/dev/null || return 0
   root="$(_line_root "$plan")" && bionic_need proof.sh _proof_records || return 1
   line_settle "$plan" "$row" "$com" "$plan" "$at" || return 1
   line_settled "$plan" "$root" "$row" "$com"
@@ -1385,12 +1420,12 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
 LINE_POLL="${BIONIC_LINE_POLL:-1}"
 case "$LINE_POLL" in ''|.|*.*.*|*[!0-9.]*) LINE_POLL=1 ;; esac   # seconds, whole or decimal
 
-_line_plan_agent() {  # <plan> <row> -> the plan row's agent cell
-  local rec
+_line_plan_cell() {  # <plan> <row> <column> -> the plan row's cell; 1 no such row
+  local rec id
   bionic_need units.sh units_rows || return 1
   while IFS= read -r rec; do
-    [ "$(units_field "$rec" id)" = "$2" ] || continue
-    units_field "$rec" agent; return 0
+    units_field_v id "$rec" id; [ "$id" = "$2" ] || continue
+    units_field "$rec" "$3"; return 0
   done <<EOF
 $(units_rows "$1" 2>/dev/null)
 EOF
@@ -1419,12 +1454,12 @@ line_row_writer() {  # <roster> <plan> <row> [<agent>]
   local roster="${1:-}" agent="${4-}" have=$# n
   LINE_LAUNCH=""; LINE_NOW=""; LINE_WRITER=""
   LINE_LAUNCH="$(_wt_launch_row "$roster" row "${3:-}")" || {
-    [ "$have" -ge 4 ] || { agent="$(_line_plan_agent "${2:-}" "${3:-}")" || agent=""; have=4; }
+    [ "$have" -ge 4 ] || { agent="$(_line_plan_cell "${2:-}" "${3:-}" agent)" || agent=""; have=4; }
     LINE_LAUNCH="$(_wt_launch_row "$roster" name "$agent")" || LINE_LAUNCH=""
   }
   LINE_WRITER="${LINE_LAUNCH:+$(_wt_field "$LINE_LAUNCH" name)}"
   if [ -z "$LINE_WRITER" ]; then
-    [ "$have" -ge 4 ] || agent="$(_line_plan_agent "${2:-}" "${3:-}")" || agent=""
+    [ "$have" -ge 4 ] || agent="$(_line_plan_cell "${2:-}" "${3:-}" agent)" || agent=""
     LINE_WRITER="$agent"
   fi
   LINE_NOW="$(_line_current_row "$roster" "$LINE_WRITER")" || LINE_NOW="$LINE_LAUNCH"
@@ -2152,7 +2187,6 @@ py {
     if (com != "" && !(FNR == 1 && t ~ /^#!/)) { t = substr(t, 1, length(t) - length(com)); sub(/[ \t]+$/, "", t) }
     if (pin || t !~ /^[ \t]*$/) { if (num) printf "%d\t-\t%s\n", FNR, t; else print t }
   }
-  next
 }
 inh {
   if (strip) { if (num) printf "%d\t-\t%s\n", FNR, $0; else print }
@@ -2160,7 +2194,7 @@ inh {
   if (t == HT[hq]) { hq++; if (hq > nh) { inh = 0; nh = 0; hq = 1 } }
   next
 }
-{
+!py {
   com = ""; n = length($0); prev = ""; LK0 = K[d]
   for (i = 1; i <= n; i++) {
     ch = substr($0, i, 1); k = K[d]

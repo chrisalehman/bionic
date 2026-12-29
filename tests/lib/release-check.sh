@@ -66,27 +66,22 @@ set +u
 # shellcheck source=/dev/null
 . "$HERE/../../payload/scripts/lib/line.sh" >/dev/null 2>&1
 # shellcheck source=/dev/null
-. "$HERE/lint.sh" --count-only >/dev/null 2>&1
+. "$HERE/../../payload/scripts/lib/size.sh" >/dev/null 2>&1
 set -u
 # ratio_count <rev> -> `<tests> <code> <executable> <comment> <tools>`, the non-whitespace characters of the tree's shell
 # files: the proof under tests/, the product elsewhere, and the workshop under tools/, which only this repository runs;
 # status 1 when the tree cannot be read, 2 with no shell file outside tests/ and tools/, 3 when its blobs cannot be read,
-# 4 with no comment lexer or no blob_count (tests/lib/lint.sh). The workshop is counted as blob_count counts a test file.
+# 4 with no comment lexer or no count. The sides and the count are payload/scripts/lib/size.sh's, over every `*.sh`.
 ratio_count() {
-  local rev="$1" lst n w
-  [ -n "${_LINE_LEX_AWK:-}" ] && declare -F blob_count >/dev/null || return 4
-  lst="$(git ls-tree -r -z "$rev" 2>/dev/null | tr '\0' '\n' | awk -F'\t' '
-    { split($1, m, " "); p = substr($0, length($1) + 2)
-      if (m[2] == "blob" && m[1] != "120000" && p ~ /\.sh$/)
-        print m[3] (index(p, "tests/") == 1 ? " T" : index(p, "tools/") == 1 ? " W" : " C") }')" || lst=""
-  if [ -z "$lst" ] && ! git rev-parse --verify -q "$rev^{tree}" >/dev/null 2>&1; then
+  local lst
+  [ -n "${_LINE_LEX_AWK:-}" ] && declare -F size_count >/dev/null || return 4
+  lst="$(git ls-tree -r -z "$1" 2>/dev/null | tr '\0' '\n' | awk -F'\t' '
+    { split($1, m, " "); if (m[2] == "blob" && m[1] != "120000") print m[3] " \t" substr($0, length($1) + 2) }' | size_sides '*.sh')"
+  if [ -z "$lst" ] && ! git rev-parse --verify -q "$1^{tree}" >/dev/null 2>&1; then
     return 1
   fi
   case "$lst" in *' C'|*' C'$'\n'*) ;; *) return 2 ;; esac
-  n="$(printf '%s\n' "$lst" | awk '$2 != "W"' | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null | blob_count)" \
-    && w="$(printf '%s\n' "$lst" | awk '$2 == "W" { print $1, "T" }' | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null \
-      | blob_count)" || return 3
-  printf '%s %s\n' "$n" "${w%% *}"
+  printf '%s\n' "$lst" | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null | size_count || return 3
 }
 
 # words_check <rev> -> each line of <rev>'s shell files under hooks/ and payload/scripts/ with a place for the person's
@@ -377,7 +372,7 @@ tests_check() {
     0) : ;;
     1) echo "release-check: refused — test-size cannot read the tree at $head"; return 2 ;;
     2) echo "release-check: refused — test-size finds no shell file outside tests/ and tools/ at $head, so there is no code to count"; return 2 ;;
-    4) echo "release-check: refused — test-size finds no comment lexer in the judge's payload/scripts/lib/line.sh or no count in its tests/lib/lint.sh"; return 2 ;;
+    4) echo "release-check: refused — test-size finds no comment lexer in the judge's payload/scripts/lib/line.sh or no count in its payload/scripts/lib/size.sh"; return 2 ;;
     *) echo "release-check: refused — test-size cannot read the shell files at $head"; return 2 ;;
   esac
   [ -z "$rel" ] || read -r gt gw <<< "$(size_card plan_size_net)"

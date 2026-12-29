@@ -327,7 +327,7 @@ git -C "$RG" merge -q --no-ff -m "a person merges T1 by hand" wt/T1
 HG="$(ll_head "$RG")"
 expect_eq "(g1) after a plain merge of its branch, the next read closes T1" "" "$(line_state "$PG")"
 expect_regex "(g1) …marked landed by git, naming the accepted head" \
-  "^run/v1\\|ev=published\\|row=T1\\|commit=${HG}\\|kind=git\\|by=-\\|why=-\\|at=" "$(ll_ev "$RG" published | log_untag)"
+  "^run/v1\\|ev=published\\|row=T1\\|commit=${HG}\\|kind=git\\|by=-\\|why=-\\|range=[0-9a-f]{40}[.][.]${HG}\\|grew=code:[+]0,comment:[+]0,tests:[+]0,tools:[+]0\\|planned=[0-9]+\\|at=" "$(ll_ev "$RG" published | log_untag)"
 line_state "$PG" >/dev/null
 expect_eq "(g2) a second read adds nothing" "1" "$(ll_ev "$RG" published | awk 'END { print NR }')"
 git -C "$RG" merge -q --no-ff -m "and T2, never on the line" wt/T2
@@ -423,6 +423,94 @@ ll_ready "$RE" T1 "$(ll_carrier)" >/dev/null
 git -C "$RE" merge -q --no-ff -m "a person merges T2" wt/T2; line_state "$(ll_plan "$RE")" >/dev/null
 expect_eq "(own-entry) an entry readied at another row's commit is not landed by that row's merge; the row merged is" \
   "T2:git" "$(own_rows "$RE")"
+
+section "§GREW: each landing, by the queue, by hand or by git, records what its change added less what it removed, and the minutes its task was planned at (AC-21.1)"
+# fails-when: only line_publish counts, so a git landing has no grew= (GR3); a line rewritten in place counts whole on both
+# sides, or a cut reads as growth (GR2); a fast-forward is measured from its own first parent (GR3, GR4, GR5); a row
+# merged before another is charged with it (GR6); a commit made on the branch is charged to the row merged after it
+# (GR7); a count that cannot be made stops the landing (GR8); a landing that changes nothing is given a count (GR9).
+# The counts are written out by hand from the text each commit holds, white space left out.
+gr_commit() {  # <tree> <path> <text, printf's> [<path> <text>]... -> one commit of those files
+  local t="$1"; shift
+  while [ $# -gt 0 ]; do mkdir -p "$t/$(dirname "$1")" && printf "$2" > "$t/$1" && git -C "$t" add -- "$1" || return 1; shift 2; done
+  git -C "$t" commit -qm "a change"
+}
+gr_said() { ll_ev "$1" published | awk -F'|' -v r="row=$2" '$3 == r' | tail -1 | tr '|' '\n' | sed -nE 's/^(kind|grew|planned)=//p' | paste -sd' ' -; }   # <root> <row>
+GR_LONG="$(printf 'x%.0s' {1..200})"
+gr_world() {  # -> T1, T2 launched and T3 with no commit; lib/b.sh on the branch: 208 code, 11 comment
+  local r
+  r="$(ll_t3_world)" && gr_commit "$r" lib/b.sh "old='$GR_LONG'\n# a comment\necho\n" || return 1
+  ll_launch "$r" T1 a.test.sh; ll_launch "$r" T2 b.test.sh
+  printf '%s' "$r"
+}
+RGR="$(gr_world)"; PGR="$(ll_plan "$RGR")"
+expect_eq "(GR0) the project declares no release check" "" "$(sed -n '/^release-/p' "$RGR/.bionic/config.yaml" 2>/dev/null)"
+gr_commit "$RGR/.worktrees/T1" lib/a.sh '#!/bin/bash\n# sum two\necho one  # say\n' tests/c.sh 'echo t\n# t\n' tools/w.sh 'echo w\n' notes.md 'not counted\n'
+ll_verb "$RGR" T1
+expect_eq "(GR1) by the queue: code, comment, the tests with the launch's 27, and tools, each beside its plan" \
+  "queue code:+18,comment:+11,tests:+34,tools:+5 10" "$(gr_said "$RGR" T1)"
+git -C "$RGR/.worktrees/T2" merge -q --no-edit wave/x
+gr_commit "$RGR/.worktrees/T2" lib/b.sh "new='${GR_LONG#xxxxxxxxxx}'\necho\n"
+LL_OUT="$( cd "$RGR" && bash "$SPAWN" land "$RGR/.worktrees/T2" --by-hand --reason 'by hand' 2>&1 )"; LL_RC=$?
+expect_eq "(GR2) by hand: a long line rewritten ten shorter and a comment cut count as what went, not as the line" \
+  "0 hand code:-10,comment:-9,tests:+27,tools:+0 10" "$LL_RC $(gr_said "$RGR" T2)"
+git -C "$RGR/.worktrees/T3" merge -q --ff-only wave/x
+for GR_I in 1 2 3; do gr_commit "$RGR/.worktrees/T3" "lib/c$GR_I.sh" 'echo\n'; done
+git -C "$RGR" merge -q --ff-only wt/T3; line_state "$PGR" >/dev/null
+expect_eq "(GR3) by git, a fast-forward over three commits: all three" "git code:+12,comment:+0,tests:+0,tools:+0 10" "$(gr_said "$RGR" T3)"
+expect_eq "(GR3) …one line for each of the three landings" "T1:queue T2:hand T3:git" "$(own_rows "$RGR")"
+
+RG4="$(ll_world)"
+for GR_I in 1 2; do gr_commit "$RG4/.worktrees/T1" "lib/c$GR_I.sh" 'echo\n'; done
+git -C "$RG4" merge -q --ff-only wt/T1; line_state "$(ll_plan "$RG4")" >/dev/null
+expect_eq "(GR4) a fast-forward that is the run's first landing: from where the tree's work began" \
+  "git code:+8,comment:+0,tests:+0,tools:+0 10" "$(gr_said "$RG4" T1)"
+
+RG5="$(gr_world)"; ll_verb "$RG5" T1
+gr_commit "$RG5/.worktrees/T3" lib/c.sh 'echo\n'; git -C "$RG5/.worktrees/T3" merge -q --no-edit wave/x
+git -C "$RG5" merge -q --ff-only wt/T3; line_state "$(ll_plan "$RG5")" >/dev/null
+expect_eq "(GR5) a fast-forward onto a tree that had merged the branch: its own work, not the branch's" \
+  "git code:+4,comment:+0,tests:+0,tools:+0 10" "$(gr_said "$RG5" T3)"
+
+RG6="$(ll_world)"
+gr_commit "$RG6/.worktrees/T1" lib/a.sh 'echo\n'; gr_commit "$RG6/.worktrees/T2" lib/b.sh 'echo two\n'
+ll_ready "$RG6" T1 "$(ll_carrier)" >/dev/null
+git -C "$RG6" merge -q --no-ff -m "T1 by hand" wt/T1; gr_commit "$RG6" lib/own.sh 'echo of the branch\n'
+git -C "$RG6" merge -q --no-ff -m "T2 by hand" wt/T2; line_state "$(ll_plan "$RG6")" >/dev/null
+expect_eq "(GR6) two plain merges before one read: each its own change" \
+  "git code:+4,comment:+0,tests:+0,tools:+0 10|git code:+7,comment:+0,tests:+0,tools:+0 10" "$(gr_said "$RG6" T1)|$(gr_said "$RG6" T2)"
+expect_eq "(GR7) …the commit made on the branch between them in neither, and there" "echo of the branch" "$(git -C "$RG6" show wave/x:lib/own.sh)"
+
+gr_put() { ( . "$LINE" && line_published_event "$(ll_plan "$RG6")" "$@" ) >/dev/null; echo "$? $(ll_ev "$RG6" published | tail -1 | tr '|' '\n' | sed -nE '/^(part|kind|grew|planned)=/p' | paste -sd' ' -)"; }   # <key=value>... -> its exit and the fields the log's last line holds
+GR_H="$(ll_head "$RG6")"
+expect_eq "(GR8) a landing at a commit git can count carries the count; at one git cannot read it is written without it" \
+  "0 kind=queue grew=code:+7,comment:+0,tests:+0,tools:+0 planned=10|0 kind=queue planned=10" \
+  "$(gr_put row=T2 "commit=$GR_H" kind=queue)|$(gr_put row=T2 "commit=${GR_H//[0-9a-f]/e}" kind=queue)"
+expect_eq "(GR9) a record's landing changes nothing, so it holds the minutes alone; an event naming no task holds neither" \
+  "0 kind=record planned=10|0 kind=close planned=10|0 part=reviews" \
+  "$(gr_put row=T1 "commit=$GR_H" kind=record)|$(gr_put row=T1 "commit=$GR_H" kind=close)|$(gr_put part=reviews "commit=$GR_H")"
+
+section "§SIDES: which files a landing counts, and on which side, is the project's to set"
+# fails-when: size-files: or test-files: is not read (SD2, SD3); a python comment is counted as code (SD1); a project with
+# no file the counter knows is told its landings add nothing (SD4), or one with code is told a change of documents has none (SD6); a renamed file counts as growth (SD5).
+SD="$WORLD_ROOT/sides"; mkdir -p "$SD/.bionic" && git -C "$SD" init -q -b main && gr_commit "$SD" README 'r\n'
+sd_grew() { ( . "$REPO/payload/scripts/lib/size.sh" && size_grew "$SD" "$1" HEAD ); echo "rc=$?"; }   # <base>
+gr_commit "$SD" app.js 'let a // b\n' spec/a.js 'let s\n'
+expect_eq "(SD4) no file whose comment mark the counter knows: no count" "rc=1" "$(sd_grew HEAD^)"
+echo 'size-files: *.js *.py' > "$SD/.bionic/config.yaml"
+expect_eq "(SD2) size-files: names them: counted, a file of a mark the counter does not know as code whole" \
+  "code:+11,comment:+0,tests:+0,tools:+0"$'\n'"rc=0" "$(sd_grew HEAD^)"
+echo 'test-files: spec/*' >> "$SD/.bionic/config.yaml"
+expect_eq "(SD3) test-files: names the tests" "code:+7,comment:+0,tests:+4,tools:+0"$'\n'"rc=0" "$(sd_grew HEAD^)"
+rm "$SD/.bionic/config.yaml"
+gr_commit "$SD" m.py '#!/usr/bin/env python\n# one\ns = """\n# text\n"""\nt = 1  # two\n' z.sh 'echo\n# z\n'
+expect_eq "(SD1) unset, shell and python are counted: a python comment as comment, a # line of its string as code" \
+  "code:+40,comment:+10,tests:+0,tools:+0"$'\n'"rc=0" "$(sd_grew HEAD^)"
+git -C "$SD" mv m.py n.py && git -C "$SD" commit -qm "a rename"
+expect_eq "(SD5) a rename adds nothing" "code:+0,comment:+0,tests:+0,tools:+0"$'\n'"rc=0" "$(sd_grew HEAD^)"
+gr_commit "$SD" README 'more\n'
+expect_eq "(SD6) a change of documents alone, in a project with code, is counted as nothing added" \
+  "code:+0,comment:+0,tests:+0,tools:+0"$'\n'"rc=0" "$(sd_grew HEAD^)"
 
 section "§ANCHORS: ready checks every anchor on the candidate and refuses a moved one (wave-35 T3; D16, AC-7.2)"
 # The accepted head carries lib/line.sh and tests/c.test.sh, whose anchor inserts before a comment in it.
