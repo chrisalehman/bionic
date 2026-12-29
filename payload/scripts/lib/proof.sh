@@ -2427,8 +2427,7 @@ _proof_whole_made() {
 
 # proof_merge_ask <plan> <tree> <head> -> exit 0, printing the suite's state (and the judge's reason), when no whole
 # run's proof stands at <head> (`_proof_head_judged`); 1 when one stands, or only prose and the release's documents
-# landed past it; 2, printing the owed suites, when it is owed; 3 when the judge gave no answer. The reviews part
-# is judged at its parent (`proof_part_base`).
+# landed past it; 2, printing the owed suites, when it is owed; 3 when the judge gave no answer. See `proof_part_base`.
 proof_merge_ask() {
   local plan="$1" tree="$2" head="$3" st rc
   st="$(_proof_head_judged "$plan" "$tree" "$head")"; rc=$?
@@ -3069,9 +3068,8 @@ _facts_holds() {
   _facts_walk "$@" >/dev/null
 }
 
-# proof_part_base <plan> <tree> <commit> -> the commit under every reviews part <commit> ends in, else <commit>. A part
-# changes CHANGELOG.md alone and a `published part=reviews` event of the run names it. The text is not rendered again:
-# a review registered later would change the render of a commit already merged.
+# proof_part_base <plan> <tree> <commit> -> the commit under the reviews parts <commit> ends in, each one an event names,
+# changing CHANGELOG.md alone. None is rendered again: a later review changes the render.
 proof_part_base() {
   local plan="${1:-}" tree="${2:-}" c="${3:-}" at p x f=""
   while read -r at p x <<< "$(git -C "$tree" rev-list --parents -n 1 "$c" -- 2>/dev/null)"; [ -n "$p" ] && [ -z "$x" ] \
