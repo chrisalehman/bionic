@@ -46,7 +46,7 @@ past_tasks() (
     e == "published" { landed[r] = 1; if (r in real) printf "%s\t%d\t%.2f\n", r, planned[r], real[r] / 60 }' || exit 2
 )
 
-# <plan> <kind,…> [awk options] <program over e, the event, and t, its epoch, setting s> -> s, nothing when never set; 2 unread
+# <plan> <kind,…> [awk options] <program over event e at epoch t> -> the s it sets, if any; 2 unread
 _past_secs() (
   set -o pipefail
   log="$(reader_log "$1")" || exit 2
@@ -54,14 +54,14 @@ _past_secs() (
     END { if (s != "") print s }' || exit 2
 )
 
-# <plan> -> the seconds the newest landing from the queue was checked, from its own commit's candidate
+# <plan> -> the seconds the queue's newest landing was checked
 past_landing_secs() {
   _past_secs "$1" candidate,published '{ c = line_kv("commit") }
     e == "candidate" { from[c] = t; next }
     line_kv("kind") == "queue" && c in from { s = t - from[c] }'
 }
 
-# <plan> [<instant>] -> the log of the newest whole run; with an instant, of the follower's newest green one by then; 2 unread
+# <plan> [<instant>] -> the newest whole run's log, or the newest green one by then; 2 unread
 past_whole() (
   set -o pipefail
   rec="$(reader_record "$1")" || exit 2
@@ -74,13 +74,13 @@ past_whole() (
   printf '%s' "$l"
 )
 
-# <a whole run's log> -> `<its seconds> <its files' seconds>` off its last `Wall:` line; 1 when it holds none
+# <its log> -> `<its seconds> <its files' seconds>`; 1 when it holds none
 past_wall() {
   awk '/^Wall: [0-9]+s/ { w = $2; k = $0; sub(/s.*/, "", w); sub(/.* work /, "", k); sub(/s.*/, "", k); l = w " " k }
     END { if (l == "") exit 1; print l }' "$1" 2>/dev/null
 }
 
-# <plan> -> the seconds the newest whole run took, nothing with none; 2 unread, or its log holds no time
+# <plan> -> the newest whole run's seconds, if any; 2 unread or untimed
 past_whole_secs() {
   local l
   l="$(past_whole "$1")" || return 2
@@ -89,8 +89,7 @@ past_whole_secs() {
   printf '%s\n' "${l%% *}"
 }
 
-# <plan> <question> -> the seconds of the question's newest read, its reader's dispatch to the first proof of it since: a
-# later proof by one agent would count its idle hours.
+# <plan> <question> -> the seconds of its newest read, from a dispatch to that agent's first proof: a later one counts idle hours
 past_read_secs() {
   _past_secs "$1" dispatch,proof -v q="$2" '
     e == "dispatch" { of[line_kv("row")] = of[line_kv("name")] = ++k; from[k] = t; next }
