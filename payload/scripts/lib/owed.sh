@@ -183,7 +183,7 @@ owed_open() {
   _owed_key_ok "$key" || return 1
   key="$(owed_key "$key")"
   case "$key" in approve:release|approve:standing.*|waive:*) yes="" ;; esac
-  case "$key" in approve:step[0-3]|approve:amend|approve:release) num=next ;; esac
+  case "$key" in approve:step[0-3]|approve:step[12].amend|approve:amend|approve:release) num=next ;; esac
   case "$yes:$ans" in yes:|yes:-) yes="" ;; yes:*'<n>'*) case ";$ans;" in *';1;'*) ;; *) yes="yes;1" ;; esac ;; esac
   title="$(_owed_clean "${2:-}")"
   reply="$(_owed_clean "${3:-}")"
@@ -292,14 +292,29 @@ owed_approved() {
 
 # owed_approved_keep <plan> [<cksum> [approving]] -> 0 when the plan's bytes, of <cksum> if named, are kept by one mv.
 owed_approved_keep() {
+  _owed_keep "${1:-}" "${1:-}" "${2:-}" "${3:-approved}" && { [ -n "${3:-}" ] || rm -f "${_SEAL_FILE%.seal}.approving"; return 0; }
+}
+_owed_keep() {  # <plan> <file> <its cksum, or nothing> <the kept name's end>
   local tmp
-  [ -f "${1:-}" ] && bionic_need seal.sh _seal_place && _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null \
+  [ -f "$2" ] && bionic_need seal.sh _seal_place && _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null \
     && bionic_new "$_SEAL_HOME/.new" || return 1
   tmp="$BIONIC_NEW"
-  cp "$1" "$tmp" 2>/dev/null && { [ -z "${2:-}" ] || [ "$(cksum < "$tmp")" = "$2" ]; } \
-    && mv -f "$tmp" "${_SEAL_FILE%.seal}.${3:-approved}" 2>/dev/null \
-    && { [ -n "${3:-}" ] || rm -f "${_SEAL_FILE%.seal}.approving"; return 0; }
+  cp "$2" "$tmp" 2>/dev/null && { [ -z "$3" ] || [ "$(cksum < "$tmp")" = "$3" ]; } \
+    && mv -f "$tmp" "${_SEAL_FILE%.seal}.$4" 2>/dev/null && return 0
   rm -f "$tmp"; return 1
+}
+
+# A document's approved text is kept beside the plan's, named by its sum: the standing approval's `doc=` says which is
+# read, so one kept for an approval never written is not.
+owed_document_keep() { _owed_keep "$1" "$2" "$3" "approved.${3// /-}"; }  # <plan> <document> <its cksum>
+# owed_document_changed <plan> <step> -> 0 when that step's own document changed since its approval: PLAN_STEP_DOC it,
+# OWED_DOC_KEPT its approved text, empty when none is kept.
+owed_document_changed() {
+  OWED_DOC_KEPT=""
+  bionic_need plan.sh plan_step_changed && plan_step_changed "$1" "$2" && [ "$PLAN_STEP_DOC" != "$1" ] || return 1
+  bionic_need seal.sh _seal_place && _seal_place "$1" || return 0
+  OWED_DOC_KEPT="${_SEAL_FILE%.seal}.approved.${PLAN_STEP_WAS// /-}"
+  [ "$(cksum 2>/dev/null < "$OWED_DOC_KEPT")" = "$PLAN_STEP_WAS" ] || OWED_DOC_KEPT=""
 }
 
 # owed_plan_rows <plan> -> `<id> TAB added|changed|dropped` per `## Tasks` row unlike the approved text's of its id:
@@ -393,6 +408,8 @@ owed_approval_answers() { case "${1:-}" in size-room) printf 'size-room <n>' ;; 
 # Each kind's closing command: `<key globs>|<command>`, the first row a key matches.
 OWED_CLOSERS="approve:release|release <version>
 approve:amend|approve plan
+approve:step1.amend|approve step1
+approve:step2.amend|approve step2
 approve:*|approve <id>
 row:*|approve <id> or waive <id> --why '<why>'
 waive:*|waive <id> --why '<why>'

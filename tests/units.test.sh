@@ -1250,6 +1250,56 @@ echo 'release-check: x' > "$RF/.bionic/config.yaml"
 expect_eq "RF-5 …with one, the check" \
   "|piece uncovered check,whole uncovered check|0|the release check has not run at this head" "$(rf_docs)"
 
+section "§FIX-COST — the least a fix costs now is the newest merge check, whole run and read of the question, from the run's log, and a part never taken says so"
+# FIXTURE FIDELITY: §REREAD-FAILING's page and failed reading; each event in the fields the log of 2.15.0 holds.
+# fails-when: the oldest of a part, a returned check, a landing by hand or a reader's idle hours are timed (FC-1); a part
+# never taken reads 0 or goes unsaid (FC-2, FC-3), or one unread reads as never taken (FC-4); an open fix is not named beside
+# just the parts it owes, or the cause weighed is (FC-5); a second reading of a whole run's time parts from this one (FC-7).
+FC_D="$RF/.bionic/docs/record/wave-01-fixture"
+printf 'Wall: 1687s · work 9s\n' > "$FC_D/w1.log"
+printf 'Wall: 9s · work 9s\nWall: 4562s · work 9100s · width 3 · last b.test.sh\n' > "$FC_D/w2.log"
+fc_ev() { printf "run/v1|ev=%s|at=2026-11-02T%sZ\n" "$@"; }
+fc_log() {  # <none|all> [<event> <hh:mm:ss>]... -> the log: no part taken, or each twice; then those
+  local w="$1"; shift
+  { fr_open "$RF_C" 4 5 6
+    [ "$w" = none ] || {
+      fc_ev 'candidate|row=A|commit=a1' 01:00:00 'published|row=A|commit=a1|kind=queue' 01:01:40 'candidate|row=B|commit=b1' 01:10:00 \
+        'candidate|row=B|commit=b2' 01:20:00 'published|row=B|commit=b2|kind=queue' 01:21:04 \
+        'published|row=C|commit=b2|kind=record' 01:30:00 "follow|head=$RF_C|result=green|log=${RF_EV%/*}/w1.log" 02:00:00 \
+        "follow|head=$RF_F1|result=red|log=${RF_EV%/*}/w2.log|red=a.test.sh" 03:00:00 'dispatch|row=R1|name=w-crit' 04:00:00
+      fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T04:10:00Z
+      fc_ev 'dispatch|row=R1|name=w-crit-2' 05:00:00
+      fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T05:11:43Z | sed 's/=w-crit|/=R1|/'
+      fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T09:00:00Z | sed 's/=w-crit|/=w-crit-2|/'; }
+    [ "$#" = 0 ] || fc_ev "$@"; } > "$(run_log "$RF_P")"
+  seal_fixture "$RF_P" "$(run_log "$RF_P")"
+}
+fc_cost() { call fix_cost_now "$RF_P" "$@" | sed "s#$RF_EV#EV#g" | tr '\t\n' ':;'; }   # <question> [<the cause weighed>]
+fr_page "$RF_B" F1 lib/f1.sh F2 lib/f2.sh > "$RF_P"
+fc_log all
+expect_eq "FC-1 the newest of each, 64 s, 4562 s and 703 s, and their sum" "check:64:;run:4562:;read:703:;the least:5329:" "$(fc_cost adversarial)"
+expect_eq "FC-2 a question never read: its part and the sum say so" \
+  "check:64:;run:4562:;read:not taken yet:;the least:4626:leaves out read" "$(fc_cost evidence)"
+fc_log none
+expect_eq "FC-3 a run that has taken none gives no figure" \
+  "check:not taken yet:;run:not taken yet:;read:not taken yet:;the least:not taken yet:leaves out check, run, read" "$(fc_cost adversarial)"
+fc_log all "follow|head=$RF_F2|result=red|log=${RF_EV%/*}/w3.log|red=a.test.sh" 10:00:00
+expect_eq "FC-4 the newest whole run's log cannot be read" \
+  "check:64:;run:not read:;read:703:;the least:767:leaves out run" "$(fc_cost adversarial)"
+fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00 "finding|ref=$RF_EV#2|to=fix|by=orchestrator|why=w" 10:00:01
+expect_eq "FC-5 an open fix and a cause called to fix owe the whole run and their question's read; the cause weighed is left out" \
+  "run:4562:F1,EV#2;read:703:F1,EV#2; run:4562:F1,EV#2;read:not taken yet:; run:4562:F1;read:703:F1;" \
+  "$(for a in adversarial evidence "adversarial $RF_EV#2"; do fc_cost $a | cut -d';' -f2,3 | sed 's/$/;/'; done | paste -sd' ' -)"
+fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00 'born|row=F2|reason=regression a.test.sh' 10:00:01 "published|row=F1|commit=$RF_F1|kind=land" 10:01:00
+expect_eq "FC-5b a landed fix owes neither, a fix of a red run a run alone" \
+  "check:64:;run:4562:F2;read:703:;the least:5329:" "$(fc_cost adversarial)"
+sed '/^rigor: /s/$/\
+goals: speed · the whole run under 90 min (run log)/' "$RF_P" > "$RF_P.n" && mv "$RF_P.n" "$RF_P"
+fc_log all "proof|kind=regression|head=$RF_F1|evidence=${RF_EV%/*}/w2.log|rc=0" 10:00:00
+FC_GOAL="$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/plan.sh" && plan_goals_read "$2" "$3/landings.md" ""' _ "${LIB%/*}" "$RF_P" "$FC_D" 2>&1)"
+expect_eq "FC-7 a goal in minutes reads the same time off the log" "76 of 4562" \
+  "$(printf '%s\n' "$FC_GOAL" | sed -n 's/.*the whole run took \([0-9]*\) min.*/\1/p') of $(fc_cost adversarial | cut -d';' -f2 | cut -d: -f2)"
+
 section "§HELD — inside a held command the table's answer and the status pass are kept for the command, keyed by what they read"
 # fails-when: a read inside a held command is not served the command's one read (the count grows), or a plan edited or a
 # fact of a row set during the command is served the answer kept before it (a stale read), or anything is kept outside a
