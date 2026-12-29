@@ -304,11 +304,11 @@ _owed_keep() {  # <plan> <file> <its cksum, or nothing> <the kept name's end>
   rm -f "$tmp"; return 1
 }
 
-# The requirements' and the design's approved texts are kept beside the plan's, each named by its sum: the standing
-# approval's `doc=` says which is read, so a text kept for an approval never written is read by nobody.
+# A document's approved text is kept beside the plan's, named by its sum: the standing approval's `doc=` says which is
+# read, so one kept for an approval never written is not.
 owed_document_keep() { _owed_keep "$1" "$2" "$3" "approved.${3// /-}"; }  # <plan> <document> <its cksum>
-# owed_document_changed <plan> <step> -> 0 when that step's own document changed since its standing approval: PLAN_STEP_DOC
-# it, OWED_DOC_KEPT its approved text, empty when none is kept.
+# owed_document_changed <plan> <step> -> 0 when that step's own document changed since its approval: PLAN_STEP_DOC it,
+# OWED_DOC_KEPT its approved text, empty when none is kept.
 owed_document_changed() {
   OWED_DOC_KEPT=""
   bionic_need plan.sh plan_step_changed && plan_step_changed "$1" "$2" && [ "$PLAN_STEP_DOC" != "$1" ] || return 1
