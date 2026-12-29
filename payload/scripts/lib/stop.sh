@@ -924,7 +924,7 @@ stop_steps_close() {  # <event> -> always 0
   return 0
 }
 
-# The first check. It and the two writers below never print, so each runs in the C locale: bash 3.2 and awk lag in UTF-8.
+# It and the two writers below never print, so run in the C locale: bash 3.2 and awk lag in UTF-8.
 stop_fill_ledger() {  # <event> -> always 0
   local -x LC_ALL=C
   stop_steps_close "${1:-}"
@@ -932,7 +932,7 @@ stop_fill_ledger() {  # <event> -> always 0
   return 0
 }
 
-# A turn's end is a begin event before its first check and a stop event at the very end; a begin with no stop was killed.
+# A turn's end is a begin event before its first check and a stop event last; a begin with no stop was killed.
 # secs: `<check>:<seconds>` in order; late: the check the clock ran out in, its seconds whole. A refused turn's re-entry
 # is an end of its own under the same turn=.
 _stop_run() {  # -> 0 the end has a run to write to, _ST_LOG its log
