@@ -28,16 +28,15 @@ section "TIME — each timed command over the 11,701-line log within its bound"
 # goes uncaught, as when the reading is another command's or another field than least= (t2, planted).
 # tt_time <key> <bound> -> its median line. The least is the figure, as load slows a run and never speeds it, so the runs stop
 # at the first within <bound>.
-tt_time() {
-  SPEED_DIR="$FL" SPEED_WITHIN="$2" SPEED_LOAD_WAIT="${TT_LOAD_WAIT:-60}" bash "$SPT" time "$1" "${TT_RUNS:-5}" 2>/dev/null < /dev/null | sed -n '/^median /{p;q;}'
-}
+tt_time() { SPEED_DIR="$FL" SPEED_WITHIN="$2" bash "$SPT" time "$1" "${TT_RUNS:-5}" 2>/dev/null < /dev/null | sed -n -e '/^median /{p;q;}' -e '/^not measured: /{p;q;}'; }
 TT_N="$(awk 'END { print NR }' "$(run_log "$FL/plain/proj/$BT_PLAN")" 2>/dev/null)"
 expect_true "T fixture: the timed copy's log holds 11,701 lines (${TT_N:-none: $(fl_why 11700)})" test "${TT_N:-0}" -ge 11701
 TT_B="$(tt_bounds "$CEILINGS" "$TARGETS")"; n=0
 while read -r k t; do
   case "$k" in *:) continue ;; esac
   n=$((n + 1))
-  expect_seconds "T-$k its least run within its target" "$(tt_kv least "$(tt_time "$k" "$t")")" "at most" "$t"
+  TT_L="$(tt_time "$k" "$t")"; tt_quiet "$TT_L"
+  expect_seconds "T-$k its least run within its target" "$(tt_kv least "$TT_L")" "at most" "$t"
 done <<< "$TT_B"
 expect_eq "T meta: every key of the table is timed, 19 or more" "$(fl_keys "$CEILINGS" | grep -c .) yes" "$n $([ "$n" -ge 19 ] && echo yes)"
 # One whole fold costs the tick about half a second here, inside the margin a target keeps; twenty pass it.
@@ -45,7 +44,7 @@ TT_PLANT='    bionic_need reader.sh reader_facts && for _tt in 1 2 3 4 5 6 7 8 9
 anchor insert hooks/poker/tick.sh '    [ -z "$LT_REC" ] || { bionic_need line.sh line_held && bionic_need reader.sh reader_kept_read; }' "$TT_PLANT" "$SANDBOX/tick.sh"
 TT_P="$FL/plain/proj"; TT_C="$(tt_clean "$TT_P")"; t="$(printf '%s\n' "$TT_B" | awk '$1 == "tick" { print $2 }')"
 cat "$SANDBOX/tick.sh" > "$TT_P/hooks/poker/tick.sh"; n="$(grep -cF "$TT_PLANT" "$TT_P/hooks/poker/tick.sh")"
-TT_PW="$(tt_kv least "$(tt_time tick "$t")")"; git -C "$TT_P" checkout -q -- .
+TT_L="$(tt_time tick "$t")"; tt_quiet "$TT_L"; TT_PW="$(tt_kv least "$TT_L")"; git -C "$TT_P" checkout -q -- .
 expect_eq "t2 meta: the copy clean before the plant, planted once, clean after" "clean 1 clean" "$TT_C $n $(tt_clean "$TT_P")"
 expect_seconds "(t2) a fold planted in the tick is caught: its least run past its target" "$TT_PW" over "$t"
 
@@ -56,7 +55,7 @@ SPEED_DIR="$LR" bash "$LR_T" build 96 20000 > "$SANDBOX/long.log" 2>&1 || no "LO
 lr_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | xargs; }
 lr_run() {  # <command> <bar> [<label>]
   local t="${3:-$1}"
-  LR_O="$(SPEED_DIR="$LR" SPEED_LOAD_WAIT=0 bash "$LR_T" time "$1" 3 2>/dev/null)"
+  LR_O="$(SPEED_DIR="$LR" bash "$LR_T" time "$1" 3 2>/dev/null)"; tt_quiet "$LR_O"
   expect_eq "LONG $t: three runs, each under /bin/bash" "/bin/bash /bin/bash /bin/bash" "$(lr_kv shell "$LR_O")"
   expect_seconds "LONG $t: the median of the three" "$(lr_kv median "$LR_O")" under "$2"
 }
@@ -115,7 +114,7 @@ for i in 1 2 3 4 5; do turn utf ''; turn c C; done | sort -t= -k1,1 -k2n | awk -
 echo "said=$(tail -1 "$(sp_log "$d")" | grep -c '|ev=stop|.*|turn=u-turn|')"
 sp_restore "$d"
 TE
-TE_L="$("$NEWEST_BASH" "$SANDBOX/turn-end.sh" "$BIONIC_SCRIPTS_DIR" "$FL" 2>&1 | xargs)"
+TE_L="$(bash "$SPT" watch "$NEWEST_BASH" "$SANDBOX/turn-end.sh" "$BIONIC_SCRIPTS_DIR" "$FL" 2>/dev/null)"; tt_quiet "$TE_L"; TE_L="$(xargs <<< "$TE_L")"
 expect_eq "E1 meta: the turn end reached its duties" 1 "$(tt_kv said "$TE_L")"
 expect_seconds "E1 UTF-8 costs under an eighth more than C" "$(tt_kv utf "$TE_L")" under "$(awk -v c="$(tt_kv c "$TE_L")" 'BEGIN { print c * 9 / 8 }')"
 
@@ -133,7 +132,7 @@ six() { { time for i in 1 2 3 4 5 6; do "$1"; done > /dev/null; } 2>&1; }
 kept > /dev/null; big() { return 3; }
 kept | cmp - "$a" && echo "bytes=$(six bytes) kept=$(six kept)"
 KC
-KC_R="$(cd "$FL/plain/proj" && LANG=en_US.UTF-8 LC_ALL= TMPDIR="$SANDBOX" /bin/bash "$SANDBOX/kept.sh" "$LIBS" "$FL/plain/proj/$BT_PLAN" "$SANDBOX/ans" 2>&1)"
+KC_R="$(cd "$FL/plain/proj" && LANG=en_US.UTF-8 LC_ALL= TMPDIR="$SANDBOX" bash "$SPT" watch /bin/bash "$SANDBOX/kept.sh" "$LIBS" "$FL/plain/proj/$BT_PLAN" "$SANDBOX/ans" 2>/dev/null)"; tt_quiet "$KC_R"
 expect_seconds "KC-2 six reads of a kept answer cost under three by cat" "$(tt_kv kept "$KC_R")" under "$(awk -v b="$(tt_kv bytes "$KC_R")" 'BEGIN { print b * 3 }')"
 
 section "CHAIN — sitrep_chain reads 1200 rows, past 64,000 bytes, in under two seconds"
@@ -149,8 +148,8 @@ rows="$(awk -v tb=$'\t' 'BEGIN { for (i = 1; i <= 1200; i++) printf "R%d%stitle 
 { time { out="$(sitrep_chain p "$rows" "" "$(printf 'R1\tR2\nR2\tR3\nR3\tR4')")"; rc=$?; } 2>/dev/null; } 2> "$3"
 printf '%s|%s|%s\n' "$([ "${#rows}" -ge 64000 ] && echo long)" "$rc" "$out"
 CL
-expect_eq "CL-1 the rows pass 64,000 bytes, and give the chain R1 to R4, 40 min, the sizes they carry" "long|0|chain	R1,R2,R3,R4	40" \
-  "$("$NEWEST_BASH" "$SANDBOX/chain.sh" "$BIONIC_HOOKS_DIR" "$LIBS" "$SANDBOX/chain.s")"
+CL_R="$(bash "$SPT" watch "$NEWEST_BASH" "$SANDBOX/chain.sh" "$BIONIC_HOOKS_DIR" "$LIBS" "$SANDBOX/chain.s")"; tt_quiet "$CL_R"
+expect_eq "CL-1 the rows pass 64,000 bytes, and give the chain R1 to R4, 40 min, the sizes they carry" "long|0|chain	R1,R2,R3,R4	40" "$CL_R"
 expect_seconds "CL-2 the call over the rows" "$(cat "$SANDBOX/chain.s")" under 2
 
 section "PERMISSION — the hook that answers a permission question denies a command past its limits, and reads one at them, inside its bars"
@@ -164,7 +163,7 @@ in="$(sp_input "$d" ask)"
 s="$( { time sp_env "$d" env LANG=en_US.UTF-8 LC_ALL= "$SP_SHELL" hooks/permission-answer.sh < "$in" > "$d/ask.out" 2>/dev/null; } 2>&1 )"
 echo "answer=$(jq -r .hookSpecificOutput.decision.behavior "$d/ask.out") s=$s"
 PA
-pa_ask() { PA_R="$("$NEWEST_BASH" "$SANDBOX/ask.sh" "$BIONIC_SCRIPTS_DIR" "$FL" "$1" 2>&1)"; PA_S="$(tt_kv s "$PA_R")"; PA_A="$PA_A $(tt_kv answer "$PA_R")"; }
+pa_ask() { PA_R="$(bash "$SPT" watch "$NEWEST_BASH" "$SANDBOX/ask.sh" "$BIONIC_SCRIPTS_DIR" "$FL" "$1" 2>/dev/null)"; tt_quiet "$PA_R"; PA_S="$(tt_kv s "$PA_R")"; PA_A="$PA_A $(tt_kv answer "$PA_R")"; }
 pa_rm() { awk -v n="$1" 'BEGIN { s = "rm -f"; for (i = 1; i <= n; i++) s = s " f" i; printf "%s", s }'; }
 PA_MAX="$(sed -n 's/^PA_EFFECTS_MAX=\([0-9][0-9]*\)$/\1/p' "$BIONIC_HOOKS_DIR/permission-answer.sh")"; PA_A=""
 pa_ask "$(awk 'BEGIN { for (i = 0; i < 4000; i++) printf "echo %05d \342\200\224 | cat\n", i }')"

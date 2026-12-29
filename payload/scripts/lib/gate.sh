@@ -27,7 +27,8 @@
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
 #   gate_room [--plan <plan>] [--owed <n>]...   THE WRITER'S PROMISE
 #   gate_idle    rc 0: what runs fits the cores the share leaves other programs, never under one, as no reading fits
-#       none; rc 1: not, or unread, GATE_BUSY saying what runs. Asked with no agent open: the queue's own work counts
+#       none; rc 1: not, or unread, GATE_BUSY saying what runs. Asked with no agent open: the queue's own work counts.
+#       Given <cores> <programs> it judges those
 #   gate_share   the machine's share, 1 to 100 (else 92)
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
 # BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
@@ -1254,11 +1255,34 @@ gate_state() {
 }
 
 gate_idle() {
-  GATE_BUSY="$(awk -v u="$(_res_busy_cores)" -v n="$(_res_running)" -v c="$(_gate_cores)" -v s="$(_gate_share_cores)" 'BEGIN {
+  GATE_BUSY="$(awk -v u="${1-$(_res_busy_cores)}" -v n="${2-$(_res_running)}" -v c="$(_gate_cores)" -v s="$(_gate_share_cores)" 'BEGIN {
     if (u !~ /^[0-9]+(\.[0-9]+)?$/) print "the load cannot be read"
     else { left = c - s < 1 ? 1 : c - s
       if (u > left) printf "%.1f cores are in use where %.1f are left beside it; the most: %s", u, left, n } }')"
   [ -z "$GATE_BUSY" ]
+}
+
+# gate_watch -> `<from> <to> <cores | -> <programs>` a line, end to end, while its shell lives. Bash 5.
+gate_watch() {
+  local a c
+  while kill -0 "$$" 2>/dev/null; do
+    a="$EPOCHREALTIME"; c="${BIONIC_PROBE_BUSY_CORES:-$(_res_busy_measure)}"
+    [ "${EPOCHREALTIME%.*}" -gt "${a%.*}" ] || sleep 0.1 
+    echo "$a $EPOCHREALTIME ${c:--} $(_res_running)"
+  done
+}
+
+# gate_watched <readings> <start> <end> <settled> <processor seconds> -> gate_idle, the run's own use taken off
+gate_watched() {
+  local r
+  r="$(awk -v s="$2" -v e="$3" -v d="$4" -v u="$5" '
+    { b += $2 <= s; z += $1 >= d }
+    d - e > 0.2 && $1 < d && $1 + $2 >= 2 * e { next }
+    { o = ($2 < e ? $2 : e) - ($1 > s ? $1 : s); c = $3 - (o > 0 ? u / (e - s) * o / ($2 - $1) : 0)
+      if ($3 == "-") bad = 1
+      if (c > m || m == "") { m = c; $1 = $2 = $3 = ""; n = substr($0, 4) } }
+    END { if (b && z && !bad) printf "%.2f %s", m, n }' "$1")"
+  gate_idle "${r%% *}" "${r#* }"
 }
 
 # THE WRITER'S PROMISE: the cores a writer is held until it lands or stops, since its tests come late: the middle of this

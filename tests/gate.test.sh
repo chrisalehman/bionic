@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/wait.sh"
+. "$(dirname "$0")/lib/newest-bash.sh"
 . "$(dirname "$0")/lib/landed-cost.sh"
 . "$(dirname "$0")/lib/own-pid.sh"
 
@@ -1480,6 +1481,37 @@ gq_bin iostat "exit 1"
 gq_unread() { gq_bin uname "echo $1"; ( export BIONIC_PRESSURE_RING="$D/$1/ring" BIONIC_PROBE_PROC="$D/none"; gq_idle "" ); }   # <system>
 expect_eq "GQ.2 a machine whose cores in use cannot be read is not quiet, whatever its programs add up to (macOS|Linux)" \
   "1:the load cannot be read|1:the load cannot be read" "$(gq_unread Darwin)|$(gq_unread Linux)"
+
+# fails-when: one reading of a run over the bound is let pass (GQ.9), or the run's own use counts against it, wholly or by more or
+# less than the part of the reading the run covers, or is taken off a reading it never touched (GQ.10); the work a run leaves
+# behind voids it, or hides the reading before it (GQ.11); a run nobody read before or after reads quiet (GQ.12).
+gq_set share 100; gq_set reserve 0   # one core left
+gq_w() {  # "<start> <end> <settled> <processor seconds>" "<from> <to> <cores>"... -> `quiet`, or the cores named
+  local a="$1" r; shift
+  printf '%s x y 2.0\n' "$@" > "$D/readings"
+  # shellcheck disable=SC2086  # four words
+  r="$( . "$GATE_LIB" 2>/dev/null; BIONIC_PROBE_CORES=8 gate_watched "$D/readings" $a; printf '%s:%s' "$?" "$GATE_BUSY" )"
+  case "$r" in 0:) echo quiet ;; "1:"*" are left beside it; the most: x y 2.0") r="${r#1:}"; echo "${r%% *}" ;; *) echo "${r#1:}" ;; esac
+}
+GQ_4="10 14 14 4"   # four seconds of one core
+expect_eq "GQ.9 a run whose every reading is within the bound is quiet; one reading over it, before, during or after, is busy by that one" \
+  "quiet|1.2|2.2|1.3" "$(gq_w "$GQ_4" "8 10 0.5" "10 12 1.5" "12 14 1.5" "14 16 0.5")|$(gq_w "$GQ_4" "8 10 1.2" "10 12 1.5" "12 14 1.5" "14 16 0.5"
+  )|$(gq_w "$GQ_4" "8 10 0.5" "10 12 3.2" "12 14 1.5" "14 16 0.5")|$(gq_w "$GQ_4" "8 10 0.5" "10 12 1.5" "12 14 1.5" "14 16 1.3")"
+expect_eq "GQ.10 a run over half a reading has half its share taken off (1.4 and 1.7 in use), and one that used more than was read leaves nothing" \
+  "quiet|1.2|quiet" "$(gq_w "10 11 11 1" "8 10 0" "10 12 1.4" "12 14 0")|$(gq_w "10 11 11 1" "8 10 0" "10 12 1.7" "12 14 0")|$(gq_w "$GQ_4" "8 10 0" "10 14 0.2" "14 16 0")"
+expect_eq "GQ.11 what runs from the end until the copy has settled is the run's own work; with nothing left behind the same reading counts, and so does one mostly the run's" \
+  "quiet|4.8|4.5" "$(gq_w "10 12.4 20 2.4" "8 10 0" "10 12 1.5" "12 14 5" "14 16 5" "20 22 0")|$(gq_w "10 12.4 12.41 2.4" "8 10 0" "10 12 1.5" "12 14 5" "14 16 0"
+  )|$(gq_w "10 13.6 20 3.6" "8 10 0" "10 12 1.5" "12 14 5.3" "20 22 0")"
+expect_eq "GQ.12 a run with no reading before it, none after it, or one that could not be read, is not quiet" \
+  "the load cannot be read|the load cannot be read|the load cannot be read" \
+  "$(gq_w "$GQ_4" "10 12 1" "12 14 1" "14 16 0")|$(gq_w "$GQ_4" "8 10 0" "10 12 1" "12 14 1")|$(gq_w "$GQ_4" "8 10 0" "10 12 -" "12 14 1" "14 16 0")"
+gq_set share 80; gq_set reserve 0
+# fails-when: two readings overlap, or a pinned one, which takes no time, spins; the watcher outlives a starter that was killed (GQ.13).
+gq_bin starter "PATH='$D/bin':\$PATH; . '$GATE_LIB'; gate_watch > '$D/watched' & echo \$! > '$D/watcher'; i=0; until [ \"\$(grep -c . '$D/watched')\" -ge 4 ] || [ \$((i += 1)) -gt 400 ]; do sleep 0.05; done; kill -9 \$\$"
+BIONIC_PROBE_BUSY_CORES=3 "$(ht_newest_bash)" "$D/bin/starter" 2>/dev/null
+gq_gone() { ! kill -0 "$(cat "$D/watcher")" 2>/dev/null; }
+expect_eq "GQ.13 the readings follow end to end, each named and at the pinned figure, and the watcher ends with a starter that was killed" "3 c d 2.6, x 0.1|0|ended" \
+  "$(cut -d' ' -f3- "$D/watched" | sort -u)|$(awk 'NR > 1 && $1 < e { n++ } { e = $2; if (e - $1 < 0.05) n++ } END { print n + 0 }' "$D/watched")|$(wait_for 10 gq_gone && echo ended)"
 
 # gq_world <name> -> a planted repository with one commit of code past its base and no agent open, where that one unproven
 # version makes a whole run due; the whole command notes the version it ran in $D/<name>.ran

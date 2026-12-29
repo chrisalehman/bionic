@@ -89,11 +89,16 @@ section "TOOL — the speed tool's least, its stop at a run within, and the read
 # fails-when: the median line's least= is not the least of its valid walls (W-LEAST); SPEED_WITHIN stops before a run within
 # or runs on past one (W-WITHIN); the ready copy links a tree the launch did not make, so a dangling link stands where its
 # fallback should run (W-TREE).
-tt_runs() { SPEED_DIR="$FL" SPEED_WITHIN="$1" SPEED_LOAD_WAIT=0 bash "$SPT" time opening 3 2>/dev/null | tee -a "$SPD/runs" | sed -n 's/^median .* runs=\([0-9]*\) .*/\1/p'; }
+tt_runs() { SPEED_DIR="$FL" SPEED_WITHIN="$1" BIONIC_PROBE_BUSY_CORES=0 bash "$SPT" time opening 3 2>/dev/null | tee -a "$SPD/runs" | sed -n 's/^median .* runs=\([0-9]*\) .*/\1/p'; }
 expect_eq "W-WITHIN a bound no run meets takes the three runs asked, one every run meets stops at the first" "3 1" "$(tt_runs 0.01) $(tt_runs 60)"
 expect_eq "W-LEAST each median line's least= is the first of its sorted walls: of three runs and of one" "2 0" \
   "$(/usr/bin/grep '^median ' "$SPD/runs" | awk '{ w = l = "-"; for (i = 1; i <= NF; i++) { if ($i ~ /^walls=\[/) { w = substr($i, 8); sub(/\]$/, "", w) } else if ($i ~ /^least=/) l = substr($i, 7) }
     n++; if (w == "-" || w != l) bad++ } END { print n + 0, bad + 0 }')"
+# fails-when: a timed file goes on past an answer that is no measurement, or ends on one that is; or it ends with no result over a
+# check already red, so the red is left for another run to pass (W-QUIET).
+tt_q() { ( FAIL="$1"; tt_quiet "$2"; echo "went on" ) | awk '/^not measured|^went on/ { l = $0 } END { print l }'; printf '%s' "${PIPESTATUS[0]}"; }
+expect_eq "W-QUIET the file goes on past a time, ends with 75 and the words on none, and ends red where a check was red" \
+  "went on 0|not measured: tick: 4.0 cores 75| 1" "$(tt_q 0 "median least=2" | xargs)|$(tt_q 0 "a not measured: tick: 4.0 cores" | xargs)|$(tt_q 1 "not measured: tick" | paste -sd' ' -)"
 tt_tree() {  # <made tree> -> where the ready copy's tree link points, or `none` with the link's exit
   local d="$SANDBOX/tree-$1"
   mkdir -p "$d/proj/.worktrees" && { [ "$1" = none ] || mkdir -p "$d/proj/.worktrees/$1"; }
@@ -111,7 +116,7 @@ section "BUDGET — the turn end folding the log four times is caught on the spe
 BT_SH="$SANDBOX/budget.sh"
 cat > "$BT_SH" <<'BT'
 . "$1/tools/speed.sh" || exit 1
-SPEED_DIR="$2"; SPEED_LOAD_WAIT=0; SPEED_HOOK_SHELL="$SP_BASH"
+SPEED_DIR="$2"; export BIONIC_PROBE_BUSY_CORES=0; SPEED_HOOK_SHELL="$SP_BASH"
 c="$(sp_count "$3" | sed -n '/^starts=/p')"; [ "${4:-}" != count ] || { printf '%s\n' "$c"; exit; }
 sp_time "$3" 1 > /dev/null; printf '%s\n' "$c"
 BT
