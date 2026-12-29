@@ -140,15 +140,18 @@ unset BIONIC_TEST_TIMING
 SERIAL=0
 DRY_RUN=0
 TIMED=0
-ONLY=0; _only_names=()
+ONLY=0; _only_names=(); _pairs=()
 WRITE_TIMING=0
-_usage="usage: bash tests/run.sh [--serial] [--dry-run] [--write-timing] [--timed | --only <suite> [<suite>…]]"
+_usage="usage: bash tests/run.sh [--serial] [--dry-run] [--write-timing] [--timed [--pairs <commit> <limit>…] | --only <suite> [<suite>…]]"
 while [ $# -gt 0 ]; do
   case "$1" in
     --serial) SERIAL=1 ;;
     --dry-run) DRY_RUN=1 ;;
     --write-timing) WRITE_TIMING=1 ;;
     --timed) TIMED=1 ;;
+    --pairs)
+      _pairs=("$1")
+      while [ $# -gt 1 ]; do case "$2" in -*) break ;; esac; _pairs+=("$2"); shift; done ;;
     --only)
       ONLY=1
       while [ $# -gt 1 ]; do
@@ -169,6 +172,7 @@ while [ $# -gt 0 ]; do
       echo "                      (off by default: the run leaves the tree clean; refused with --only or --dry-run)"
       echo "  --only <suite>…     run only the named suites (file names, e.g. a.test.sh)"
       echo "  --timed             run only the files whose header says timed, one at a time, each alone at the gate"
+      echo "  --pairs <commit> <limit>…  with --timed: only these limits, each read in turn on <commit> and on this version"
       echo "  BIONIC_TEST_JOBS_CEILING  a cap under the width the pressure rung reads against"
       echo "                            (the width: the gate's share of the cores, gate_width)"
       echo "  BIONIC_TEST_TIMING  a file to append <label>TAB<seconds> to"
@@ -194,6 +198,11 @@ if [ "$WRITE_TIMING" -eq 1 ] && { [ "$ONLY" -eq 1 ] || [ "$DRY_RUN" -eq 1 ]; }; 
 fi
 if [ "$TIMED" -eq 1 ] && { [ "$ONLY" -eq 1 ] || [ "$WRITE_TIMING" -eq 1 ]; }; then
   echo "tests/run.sh: --timed runs every timed file and only those; it is refused with --only and with --write-timing" >&2
+  echo "$_usage" >&2
+  exit 2
+fi
+if [ "${#_pairs[@]}" -gt 0 ] && { [ "$TIMED" -eq 0 ] || [ "${#_pairs[@]}" -lt 3 ]; }; then
+  echo "tests/run.sh: --pairs needs --timed, a commit and a limit by its key, as a timed run's \`timed:\` line names it; nothing was run." >&2
   echo "$_usage" >&2
   exit 2
 fi
@@ -468,7 +477,7 @@ _verdict() {
   # One run, one verdict: a suite's verdict is its exit code; nothing is VOID or re-run, since a suite that passes or fails by the clock is the suite's defect, save one red: the machine refused it a process (bionic_fork_refused).
   lost="$(_lost_command "$out")"
   if [ "$rc" = "0" ] && [ -z "$lost" ]; then
-    echo "✓ PASS"; pass=$((pass+1)); return
+    echo "✓ PASS"; pass=$((pass+1)); sed -n '/^timed: /p' "$out"; return  # a green file's readings are still its result
   fi
   fail=$((fail+1))
   if [ "$rc" = "0" ]; then
@@ -545,7 +554,7 @@ else
 fi
 while IFS= read -r _suite; do
   [ -n "$_suite" ] || continue
-  run "$_suite" bash "tests/$_suite"
+  run "$_suite" bash "tests/$_suite" ${_pairs[@]+"${_pairs[@]}"}
 done <<EOF_ORDER
 $_run_order
 EOF_ORDER
