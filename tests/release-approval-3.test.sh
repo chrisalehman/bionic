@@ -99,14 +99,14 @@ fc_plan "$FC_GOOD"; fc_page
 FC_SDEC="$(fc_sdec)"
 expect_eq "SENT-7 AC-15.3 the finding for your decision prints the reviewer's sentence, with no file and line" "0|yes|0" \
   "$FC_RC|$(fc_has "$FC_SDEC" "$FC_SAID (decision")|$(printf '%s\n' "$FC_SDEC" | gc -E '[a-z./-]+\.(sh|md):[0-9]+')"
-expect_eq "SENT-7b AC-10.2 …a finding that states no sentence is printed by its title; one that takes none is not counted as lacking one, and no line says it states none" \
+expect_eq "SENT-7b AC-10.2 …a carried finding is printed in the sentence its call stated, none is counted as lacking one, and no line says one states none" \
   "0|yes|0" \
-  "$(fc_facts finding-unstated | gc .)|$(fc_has "$(fc_under Findings)" "a message could be clearer · record/wave-x/adversarial.md#1")|$(fc_out gc 'states no sentence')"
+  "$(fc_facts finding-unstated | gc .)|$(fc_has "$(fc_under Findings)" "A message could be clearer. · record/wave-x/adversarial.md#1")|$(fc_out gc 'states no sentence')"
 fc_aw
 
 section "§STATED: a carried finding is drawn on the release approval in its stated sentence, word for word, and a sentence no page would show is refused when stated (AC-15.1)"
-# fails-when: the page draws a carried finding as a count, or its sentence cut or reworded; a sentence stated for a note or
-# an open S1, which no page draws, is written.
+# fails-when: the page draws a carried finding as a count, or its sentence cut or reworded; a sentence stated for a finding
+# the person moved to fix or an open S1, which no page draws, is written.
 ST_SAID='A page cached before an edit is shown again, so you read words: the old ones.'
 ST_ID=record/wave-x/structure.md#1
 fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a cache keeps a page\nsentence: 1 a cached page is shown'
@@ -117,12 +117,12 @@ st_stated() { gc '|ev=finding|.*|stated=' "$FC_LOG"; }  # -> the sentences the r
 poke "$RFC" finding-move "$ST_ID" stated "$ST_SAID"; ST_RC="$RC"
 fc_page --preview
 expect_eq "STATED-1 the carried finding's sentence is stated (exit 0) and written; the page (exit 0) draws it under Findings word for word, and no count of carried findings" \
-  "0|1|0|1|0" "$ST_RC|$(st_stated)|$FC_RC|$(fc_carried | gc -F "S3 · $ST_SAID · ")|$(fc_under Findings | gc 'carried as known limit')"
-poke "$RFC" finding-move "$FC_FID" stated 'A note no page shows.'; ST_RN="$RC"; ST_ON="$OUT"
+  "0|2|0|1|0" "$ST_RC|$(st_stated)|$FC_RC|$(fc_carried | gc -F "S3 · $ST_SAID · ")|$(fc_under Findings | gc 'carried as known limit')"
+poke "$RFC" finding-move "$FC_FID" fix; poke "$RFC" finding-move "$FC_FID" stated 'A fix no page shows.'; ST_RN="$RC"; ST_ON="$OUT"
 poke "$RFC" finding-move record/wave-x/adversarial-whole.md#1 stated 'An S1 no release carries.'; ST_R1="$RC"; ST_O1="$OUT"
-expect_eq "STATED-2 a sentence for a note, and one for an open S1, is refused (exit 1 each) naming the finding and that no page shows it; the log still holds the one sentence" \
-  "1|yes|yes|1|yes|yes|1" \
-  "$ST_RN|$(fc_has "$ST_ON" "REFUSED — $FC_FID ")|$(fc_has "$ST_ON" 'no page shows')|$ST_R1|$(fc_has "$ST_O1" 'REFUSED — record/wave-x/adversarial-whole.md#1 ')|$(fc_has "$ST_O1" 'no page shows')|$(st_stated)"
+expect_eq "STATED-2 a sentence for a finding the person moved to fix, and one for an open S1, is refused (exit 1 each) naming the finding and why; the log holds no sentence of theirs" \
+  "1|yes|yes|1|yes|yes|2" \
+  "$ST_RN|$(fc_has "$ST_ON" "REFUSED — $FC_FID ")|$(fc_has "$ST_ON" 'stands moved to fix')|$ST_R1|$(fc_has "$ST_O1" 'REFUSED — record/wave-x/adversarial-whole.md#1 ')|$(fc_has "$ST_O1" 'no page shows')|$(st_stated)"
 fc_record structure structure piece; fc_aw; fc_unpage
 
 section "§OWED-CHECKS: the page states each check owed before it, the whole-range release check and each declared name, as run with its result and head, or not run"
@@ -159,7 +159,8 @@ WW_SAID="If you open two pages at once, the second shows the first page's words.
 fc_record evidence evidence piece $'finding: 1 S2 on lib/x.sh:1 the cache key leaves out the page\nshown: 1 cat lib/x.sh\nrefutes: 1 AC-1.2'
 fc_plan "$FC_GOOD
 $(fc_spent evidence)
-$(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)" "" fc_owed_now; fc_page
+$(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)
+$(fr_call "$WW_ID" fix orchestrator 2026-10-12T14:11:00Z)" "" fc_owed_now; fc_page
 expect_eq "WW-1 no sentence stated: the page refuses (exit 1), naming the review and the command that states the sentence, and records no page" \
   "1|yes|yes|" "$FC_RC|$(fc_has "$FC_ERR" 'REFUSED — the evidence review fails')|$(fc_has "$FC_ERR" "run: bash $BIONIC_HOOKS_DIR/session-poker.sh finding-move $WW_ID stated")|$(fc_pages)"
 poke "$RFC" finding-move "$WW_ID" stated "$WW_SAID"; WW_RC="$RC"; fc_page
@@ -376,7 +377,7 @@ section "§SENTENCE-OWED: the count of findings that need a sentence leaves out 
 # fails-when: the count holds a first-severity finding, whose sentence finding-move stated refuses, or loses one it takes.
 fc_record adversarial adversarial piece $'finding: 1 S1 on lib/x.sh:1 a write is lost\nshown: 1 cat lib/x.sh'
 fc_aw $'finding: 1 S2 on lib/x.sh:1 a path could break\nshown: 1 cat lib/x.sh'
-fc_plan "$FC_GOOD"; fc_page --preview
+fc_plan "$(printf '%s\n' "$FC_GOOD" | /usr/bin/grep -v '|ev=finding|')"; fc_page --preview
 expect_eq "SO-1 the S2 is counted, the S1 is not and is still printed" "S2 · a path could break|S1 · a write is lost" \
   "$(fc_facts finding-unstated | sed 's/ (.*//')|$(fc_facts finding | sed 's/ (.*//')"
 fc_record adversarial adversarial piece "$FC_S3"; fc_aw; fc_unpage
@@ -575,12 +576,13 @@ fc_crit sf-crit adversarial "$SF_A" "$SF_B"
 poke "$RFC" proof-add review "$SF_A" --question adversarial --reader sf-crit; SF_R1="$RC"; SF_O1="$OUT"
 poke "$RFC" proof-add review "$SF_B" --question adversarial --reader sf-crit; SF_R2="$RC"; SF_O2="$OUT"
 SF_ST=""; for SF_ID in "$SF_A#1" "$SF_A#2" "$SF_B#1"; do
-  SF_S="$(sed -n "s/^sentence: ${SF_ID##*#} //p" "$RFC/.bionic/docs/${SF_ID%#*}")"; poke "$RFC" finding-move "$SF_ID" stated "$SF_S"; SF_ST="$SF_ST$RC"
+  SF_S="$(sed -n "s/^sentence: ${SF_ID##*#} //p" "$RFC/.bionic/docs/${SF_ID%#*}")"; fr_call "$SF_ID" defer orchestrator 2026-10-12T14:45:00Z >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+  poke "$RFC" finding-move "$SF_ID" stated "$SF_S"; SF_ST="$SF_ST$RC"
 done
 # Acknowledged, so the draw is no longer held.
 printf 'sweeper-ledger/v1|event=ack|name=sf-crit|at=2026-10-12T15:00:00Z\n' >> "$(ack_ledger_of "$RFC")"
-expect_eq "(sf0) precondition: both passes register (exit 0), proof-add writes each deferral, and each states its sentence (exit 0 each)" "0|0|3|000" \
-  "$SF_R1|$SF_R2|$(gc '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|severity=S3|.*to=deferred' "$FC_LOG")|$SF_ST"
+expect_eq "(sf0) precondition: both passes register (exit 0) and write no outcome of a finding, and each finding called to ship states its sentence (exit 0 each)" "0|0|0|000" \
+  "$SF_R1|$SF_R2|$(gc '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|.*to=deferred' "$FC_LOG")|$SF_ST"
 expect_eq "(sf0b) the second pass registers with its link to no finding reported, and the finding stands on its own" "1" "$(printf '%s\n' "$SF_O2" | gc -F "$SF_B#1 restates $SF_A#9, which names no finding")"
 [ "$SF_R1$SF_R2" = 00 ] || printf '%s\n%s\n' "$SF_O1" "$SF_O2" | sed 's/^/    | /' | head -12
 sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines naming the cache defect, then the rotated-log defect, on each
@@ -633,7 +635,7 @@ expect_eq "PLAIN-4 AC-8.1 no decision is an id and a status word alone: each hea
 fc_aw
 
 section "§STRUCTURE-FINDING: a structure finding carried is counted among the printed findings, in its sentence"
-# An S3 on structure finding is deferred, so carried.
+# The structure finding is called to ship, so carried.
 # fails-when: a structure reading's findings are left out of the page's count, or carried with no sentence.
 SR_REL=record/wave-x/critic-structure.md
 SR_SAID='Two copies of the page size can drift apart.'
@@ -649,19 +651,19 @@ new_roster "$RFC"
 fc_crit sr-crit structure "$SR_REL"
 poke "$RFC" proof-add review "$SR_REL" --question structure --reader sr-crit; SR_RC="$RC"
 printf 'sweeper-ledger/v1|event=ack|name=sr-crit|at=2026-10-12T15:00:00Z\n' >> "$(ack_ledger_of "$RFC")"
-poke "$RFC" finding-move "$SR_REL#1" stated "$SR_SAID"
-expect_eq "(sr0) precondition: the structure reading registers (exit 0) and writes the finding's deferral" "0|1" \
-  "$SR_RC|$(gc "^run/v1|ev=finding|ref=$SR_REL#1|severity=S3|.*to=deferred" "$FC_LOG")"
-[ "$SR_RC" = 0 ] || fc_show
+fr_call "$SR_REL#1" defer orchestrator 2026-10-12T14:45:00Z "S3 on yes lib/x.sh" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+poke "$RFC" finding-move "$SR_REL#1" stated "$SR_SAID"; SR_RC="$SR_RC|$RC"
+expect_eq "(sr0) precondition: the structure reading registers, and its finding called to ship states its sentence (exit 0 each)" "0|0" "$SR_RC"
+[ "$SR_RC" = "0|0" ] || fc_show
 # Drawn once the reader is acknowledged.
 fc_page; SR_C1="$((SR_C0 + 1))"
 expect_eq "(sr1) the page's count of findings rises by one with the structure reading, and its carried findings with it" \
   "$(( ${SR_N0:-0} + 1 ))|$SR_C1" "$(sr_count)|$(sr_carried)"
 expect_eq "(sr2) …the page draws the structure finding in its sentence, which the reviewer's record holds" "1|1" \
   "$(fc_carried | gc -F "S3 · $SR_SAID · ")|$(gc -xF "sentence: 1 $SR_SAID" "$RFC/.bionic/docs/$SR_REL")"
-# An S2 nothing carries waits on the person.
+# Rated S2 by a later pass it is a changed cause: the call held to the S3 it was no longer stands, and it waits.
 SR_REL2=record/wave-x/critic-structure-2.md
-sed -e 's/^result: flag$/result: fail/' -e 's/^check: reuse FLAG /check: reuse FAIL /' -e 's/^cause: 1 S3 /cause: 1 S2 /' "$RFC/.bionic/docs/$SR_REL" > "$RFC/.bionic/docs/$SR_REL2"
+sed -e 's/^cause: 1 S3 /cause: 1 S2 /' "$RFC/.bionic/docs/$SR_REL" > "$RFC/.bionic/docs/$SR_REL2"
 fc_crit sr-crit2 structure "$SR_REL2"
 poke "$RFC" proof-add review "$SR_REL2" --question structure --reader sr-crit2; SR_RC2="$RC"
 [ "$SR_RC2" = 0 ] || fc_show
@@ -684,7 +686,7 @@ fst_said() { fc_lib 's="$(proof_finding_stated "$2" "$4")"; printf "%s rc=%s" "$
 FST_A=record/wave-x/critic-structure.md; FST_B=record/wave-x/critic-structure-2.md
 FST_SAID='A probe finding that no task, waiver or deferral answers.'
 FST_CK=('check: one-site PASS one owner each' 'check: first-principles PASS no cause worked around')
-fst_rec critic-structure structure fail 'causes: 1' 'check: reuse FAIL lib/x.sh:1 sizes the page again' "${FST_CK[@]}" \
+fst_rec critic-structure structure flag 'causes: 1' 'check: reuse FLAG lib/x.sh:1 sizes the page again' "${FST_CK[@]}" \
   "$(ra_c 1 S2 on 'a probe finding left open' "$FST_SAID")"
 fst_rec critic-structure-2 structure pass 'causes: 0' 'check: reuse PASS no new site' "${FST_CK[@]}"
 fc_plan "$FC_GOOD"
@@ -692,10 +694,10 @@ new_roster "$RFC"
 fc_crit fst-crit structure "$FST_A" "$FST_B"
 poke "$RFC" proof-add review "$FST_A" --question structure --reader fst-crit; FST_R1="$RC"; FST_O1="$(fc_owed | gc -x 'waive:structure')"
 poke "$RFC" proof-add review "$FST_B" --question structure --reader fst-crit; FST_R2="$RC"
-expect_eq "(fst0) precondition: the failing pass registers and opens the structure waive ask, and the clean pass registers (exit 0 each)" "0|1|0" \
+expect_eq "(fst0) precondition: the pass with a cause registers and opens the structure waive ask, and the clean pass registers (exit 0 each)" "0|1|0" \
   "$FST_R1|$FST_O1|$FST_R2"
 [ "$FST_R1$FST_R2" = 00 ] || fc_show
-expect_eq "(fst1) the open finding of the replaced pass still stands, rated to fix" "$FST_A#1 S2 on fix" \
+expect_eq "(fst1) the open finding of the replaced pass still stands, with no call" "$FST_A#1 S2 on unweighed" \
   "$(fst_stand | /usr/bin/grep -F 'critic-structure' | awk '{ print $1, $2, $3, $4 }')"
 fc_page --preview
 FST_DEC="$(fc_sdec)"
@@ -718,7 +720,8 @@ FST_EV="$FC_GOOD
 $(fc_line review "$FC_C" 2026-10-12T12:30:00Z "$FST_C" adversarial w-read flag piece)
 run/v1|ev=finding|ref=$FST_C#1|severity=S3|reach=on|to=deferred|title=the cache keeps an old page|at=2026-10-12T12:31:00Z
 run/v1|ev=born|row=T6|reason=review S2 on|finding=$FST_C#2|at=2026-10-12T12:45:00Z
-$(fc_line review "$FC_F6" 2026-10-12T14:30:00Z "$FST_D" adversarial w-read fail piece)"
+$(fc_line review "$FC_F6" 2026-10-12T14:30:00Z "$FST_D" adversarial w-read fail piece)
+$(fr_call "$FST_D#2" fix orchestrator 2026-10-12T14:31:00Z)"
 fc_plan "$FST_EV" "" fc_t6_row
 poke "$RFC" finding-move "$FST_C#1" stated "$FST_CS"; FST_R3="$RC"
 FST_ST="$(fst_stand)"

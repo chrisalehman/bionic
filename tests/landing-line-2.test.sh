@@ -767,6 +767,8 @@ ba_read adv adversarial fail; ba_read ev evidence fail; qa_verb "$RB" finding-mo
 # A later reading of adv.md, not registered, takes none of its places from the landing (ba7).
 printf 'reviewed: %s..%s\nquestion: adversarial\n' "$(ll_head "$RB")" ffffffff >> "$BA_D/adv.md"
 ba_owed 'owed_open waive:structure "waiver: structure" "proof-add: the structure review record/wave-x/rev.md failed"' >/dev/null
+# The review's first finding is called to fix, and its second ships.
+for a in 1=fix 2=defer; do ba_log "finding|ref=record/wave-x/rev.md#${a%=*}|to=${a#*=}|by=orchestrator|why=weighed"; done
 expect_eq "(ba0) precondition: the run reads step 8 and the judge reads structure failing on rev.md" "8|failing|record/wave-x/rev.md|" \
   "$(ba_step "$PB")|$(ba_judged)"
 ll_verb "$RB" T2

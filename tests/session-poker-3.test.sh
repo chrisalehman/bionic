@@ -1286,7 +1286,7 @@ sed -i '' '/critic-adversarial-3\.md/d' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG
 expect_eq "CF-4b …with only the pass before F2, the whole line stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial whole)"
 
 section "§CONFIRM-FAILS: a confirming read with a new second-severity finding in the changed code leaves the question failing"
-# fails-when: a finding that owes a fix is read as a flag, so the confirming read passes the question with it open; or
+# fails-when: a finding with no call, or called to be fixed, is read as a flag, so the confirming read passes the question with it open; or
 # the failed whole reading's landed fix passes the question past a confirming read that failed.
 # Base, T1's code, one fix past a failed whole reading of one finding; the confirming read finds a new S2 on in the fix.
 CX_R="$(make_repo confirm-fails)"; ( cd "$CX_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
@@ -1316,7 +1316,10 @@ fr_record "${CX_C:0:10}" "$CX_F1" adversarial fail piece 1 | sed 's/the f1 write
 poke "$CX_R" proof-add review record/wave-01-fixture/critic-adversarial-2.md --question adversarial --reader w-cx
 expect_eq "CX-1 the reviewer's confirming read over C..F1, failed, registers (exit 0), its proof line written" "0|1" \
   "$RC|$(log_untag < "$CX_LOG" | /usr/bin/grep -cF 'evidence=record/wave-01-fixture/critic-adversarial-2.md')"
-expect_eq "CX-2 AC-11.4 its head holds the fix, yet its new S2 on finding leaves the question failing: the piece line on the confirming read with no fix to answer it, the whole line still on the first" \
+expect_eq "CX-1b its head holds the fix, yet its new finding has no call: the piece line reads failing on it, unweighed" \
+  "piece failing record/wave-01-fixture/critic-adversarial-2.md unweighed" "$(cx_lines | cut -d, -f1)"
+fr_call record/wave-01-fixture/critic-adversarial-2.md#1 fix orchestrator 2026-11-02T00:07:00Z >> "$CX_LOG"; seal_fixture "$CX_P" "$CX_LOG"
+expect_eq "CX-2 AC-11.4 its head holds the fix, yet its new finding, called to fix, leaves the question failing: the piece line on the confirming read with no fix to answer it, the whole line still on the first" \
   "piece failing record/wave-01-fixture/critic-adversarial-2.md ,whole failing $CX_EV unconfirmed" "$(cx_lines)"
 
 section "§BUILD-END: the adversarial and structure reviews start once the build has landed, beside the full run and the walk; the evidence review waits for both"
