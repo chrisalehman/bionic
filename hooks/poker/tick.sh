@@ -82,7 +82,7 @@ gate_requests() {  # <gate file> <session id> <sent keys, comma-separated> <stan
 
 # --- the scheduler
 # FILL is sized at the gate (`fill_gate_width`, lib/fill.sh), and every tick prints one gate line:
-#   gate share=<n> used=<n>% load=<1m>/<5m> of <cores> promised=<n> admitted=<n> waiting=<n> room=<yes|no> widths: <key>=<n>[,<key>=<n>…]|none
+#   gate share=<n> used=<n>% cores=<n> busy=<in use> promised=<let in, not in use yet> held=<back> free=<n> admitted=<n> waiting=<n> room=<yes|no> widths: <key>=<n>[,<key>=<n>…]|none
 # A FILL is advisory: the orchestrator dispatches, and hooks/patrol-duties-gate.sh holds its turn until it does.
 
 # tick_words <command…> -> its lines joined by spaces, each followed by one; its stderr dropped
@@ -118,11 +118,12 @@ gate_report() {  # <project root> <session id> -> sets SCHED_GATE_ROOM/SCHED_OWE
     say "gate unreadable — lib/gate.sh did not load, so no row is offered"
     return 0
   fi
+  _RES_BUSY_ONCE=''; _res_busy_once
   st="$(gate_state 2>/dev/null)"
   rm="$(gate_room --plan "${SCHED_PLAN:-}" --owed "$SCHED_OWED" 2>/dev/null)"
   share="$(space_field "$st" share)"; used="$(space_field "$st" used)"
   SCHED_GATE_ROOM="$(space_field "$rm" room)"
-  say "gate share=${share:--} used=${used:--}% load=$(space_field "$rm" load) of $(space_field "$rm" cores) promised=$(space_field "$rm" promised) admitted=$(space_field "$st" admitted) waiting=$(space_field "$st" waiting) room=${SCHED_GATE_ROOM:-no} widths: $(gate_widths)"
+  say "gate share=${share:--} used=${used:--}% cores=$(space_field "$rm" cores) busy=$(space_field "$rm" busy) promised=$(space_field "$rm" promised) held=$(space_field "$rm" held) free=$(space_field "$rm" free) admitted=$(space_field "$st" admitted) waiting=$(space_field "$st" waiting) room=${SCHED_GATE_ROOM:-no} widths: $(gate_widths)"
   case "$used$share" in *[!0-9]*|'') return 0 ;; esac
   [ "$used" -gt "$share" ] || return 0
   SCHED_OVER=yes

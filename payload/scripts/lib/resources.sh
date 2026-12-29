@@ -256,41 +256,22 @@ _res_used_pct() {
   fi
 }
 
-# _res_busy_now <span> [nofeed]: busy cores over 60 or 300 seconds, in the domain of `_res_cores`: the load average,
-# or under a quota the cgroup own use, since a host load is every tenant's.
-_res_busy_now() {
-  local q
-  if q="$(_res_quota_bound)"; then
-    _res_cgroup_busy "$1" "$q" "${2:-}"
-    return
-  fi
-  [ "$1" = 300 ] || { _res_load_1m; return 0; }
-  case "$(uname -s 2>/dev/null)" in
-    Darwin) sysctl -n vm.loadavg 2>/dev/null | awk '{ print $3 }' ;;
-    Linux)  awk '{ print $2 }' "${BIONIC_PROBE_PROC:-/proc}/loadavg" 2>/dev/null ;;
-    *)      printf '0' ;;
-  esac
-}
-
-# _res_load_cores: what the queue decides by. Both figures must leave room, so a burst just ended still counts.
-_res_load_cores() {
-  if [ -n "${BIONIC_PROBE_BUSY_CORES:-}" ]; then
-    printf '%s' "${BIONIC_PROBE_BUSY_CORES}"
-    return 0
-  fi
-  _res_busy_now 60
-}
-
-# _res_busy -> `<cores in use> <from> <to>`; rc 1 unknown. One asker measures, under the claim `busy.lock`.
+# _res_busy [kept] -> `<cores in use> <from> <to>`; rc 1 unknown, or with `kept` when a figure would have to be measured.
+# One asker measures, under the claim `busy.lock`.
 # Kept two seconds in `busy` beside the ring: the queue asks at every look, and a measuring each would hold every request.
 _res_busy() {
   local d l me at='' end=$((SECONDS + 10)) c from to
+  if [ -n "${_RES_BUSY_ONCE:-}" ]; then
+    [ "$_RES_BUSY_ONCE" != - ] && echo "$_RES_BUSY_ONCE"
+    return
+  fi
   if [ -n "${BIONIC_PROBE_BUSY_CORES:-}" ]; then
     to="$(_res_now)"; echo "$BIONIC_PROBE_BUSY_CORES $((to - 2)) $to"
     return
   fi
   bionic_need gate.sh _gate_steal && bionic_need root.sh bionic_id && bionic_id || return 1
   me="${BIONIC_ID%%.*}" d="$(dirname "$(_pressure_ring_path)")"; l="$d/busy.lock"
+  if [ "${1:-}" = kept ]; then _res_busy_kept && [ "$c" != - ] && echo "$c $from $to"; return; fi
   mkdir -p "$d" 2>/dev/null || return 1
   while ! _res_busy_kept; do
     [ "$SECONDS" -lt "$end" ] || return 1
@@ -305,6 +286,10 @@ _res_busy() {
   done
   [ "$c" != - ] && echo "$c $from $to"
 }
+
+# _res_busy_once: the figure every later ask of this shell is given. A caller that asks several times over takes it first,
+# or it would wait for a measuring each time the kept figure lapsed.
+_res_busy_once() { [ -n "${_RES_BUSY_ONCE:-}" ] || _RES_BUSY_ONCE="$(_res_busy || echo -)"; }
 
 # _res_busy_kept -> rc 0 with the figure in the caller's d still good, in its c (`-` unknown), from and to.
 _res_busy_kept() {
@@ -346,14 +331,6 @@ _res_running() {
       print (s == "" ? "no program stands out" : s) }'
 }
 
-_res_busy_cores_5m() {
-  if [ -n "${BIONIC_PROBE_BUSY_CORES_5M:-}" ]; then
-    printf '%s' "${BIONIC_PROBE_BUSY_CORES_5M}"
-    return 0
-  fi
-  _res_busy_now 300
-}
-
 # _res_cgroup_usage <cgroup root> -> CPU microseconds so far; rc 1 unreadable.
 _res_cgroup_usage() {
   local k v=''
@@ -370,41 +347,6 @@ _res_cgroup_usage() {
   { read -r v < "$1/cpuacct/cpuacct.usage"; } 2>/dev/null
   _res_is_uint "$v" || return 1
   printf '%s' "$(( v / 1000 ))"
-}
-
-# _res_cgroup_busy <span> <cores> [nofeed] -> cores in use, from usage growth since the ring sample of this host aged
-# nearest <span>; a read with no young sample takes one unless `nofeed`. Unknown prints 0.00, rc 1.
-_RES_CPU_MIN_S=5   # the rate's error is under a fifth at 5 s
-_res_cgroup_busy() {
-  local span="$1" cores="$2" root u now ring t g tag a d best='' bu=0 ba=0 newest=-1
-  if ! root="$(_res_cgroup_root)" || ! u="$(_res_cgroup_usage "$root")"; then
-    printf '0.00'
-    return 1
-  fi
-  now="$(_res_now)"
-  _res_is_uint "$now" || { printf '0.00'; return 1; }
-  ring="$(_pressure_ring_path)"
-  if [ -r "$ring" ]; then
-    while IFS='|' read -r t _ _ _ _ g; do
-      tag="${g%%@*}"
-      [ "$g" = "$tag@$HOSTNAME" ] && _res_is_uint "$tag" && _res_is_uint "$t" || continue
-      [ "$t" -le "$now" ] && [ $(( now - t )) -le "$PRESSURE_WINDOW_S" ] || continue
-      a=$(( now - t ))
-      if [ "$newest" -lt 0 ] || [ "$a" -lt "$newest" ]; then newest="$a"; fi
-      [ "$a" -ge "$_RES_CPU_MIN_S" ] && [ "$tag" -le "$u" ] || continue
-      d=$(( a > span ? a - span : span - a ))
-      if [ -z "$best" ] || [ "$d" -lt "$best" ]; then best="$d" bu="$tag" ba="$a"; fi
-    done < "$ring"
-  fi
-  if [ "${3:-}" != nofeed ] && { [ "$newest" -lt 0 ] || [ "$newest" -ge "$_RES_CPU_MIN_S" ]; }; then
-    pressure_sample "$cores" >/dev/null 2>&1 || :
-  fi
-  if [ -z "$best" ]; then
-    printf '0.00'
-    return 1
-  fi
-  d=$(( (u - bu) / (ba * 10000) ))   # hundredths of a core
-  printf '%d.%02d' $(( d / 100 )) $(( d % 100 ))
 }
 
 # resources_probe -> `cores=<n> mem_gb=<n> disk_free_gb=<n> load_1m=<f> os=<darwin|linux>`, read by key.
@@ -535,7 +477,7 @@ pressure_sample() {
     return 2
   fi
 
-  local ring now free_pct swap_pct busy dir tmp
+  local ring now free_pct swap_pct busy=0 dir tmp
   ring="$(_pressure_ring_path)"
   now="$(_res_now)"
   if ! _res_is_uint "$now"; then
@@ -545,7 +487,8 @@ pressure_sample() {
 
   free_pct="$(_res_free_pct)"
   swap_pct="$(_res_swap_pct)"
-  busy="$(_res_busy_now 60 nofeed)"
+  # Under a quota the host's load is every tenant's.
+  _res_quota_bound >/dev/null || busy="$(_res_load_1m)"
   _res_is_pct "$free_pct" || free_pct=-1
   _res_is_pct "$swap_pct" || swap_pct=-1
   case "${busy:-}" in ''|*[!0-9.]*) busy=0 ;; esac
@@ -555,11 +498,7 @@ pressure_sample() {
     printf 'pressure_sample: cannot create the ring directory %s\n' "$dir" >&2
     return 2
   fi
-  local cg='' u
-  if _res_quota_bound >/dev/null && u="$(_res_cgroup_usage "$(_res_cgroup_root)")"; then
-    cg="|$u@$HOSTNAME"
-  fi
-  printf '%s|%s|%s|%s|%s%s\n' "$now" "$free_pct" "$swap_pct" "$busy" "$cores" "$cg" >> "$ring" || {
+  printf '%s|%s|%s|%s|%s\n' "$now" "$free_pct" "$swap_pct" "$busy" "$cores" >> "$ring" || {
     printf 'pressure_sample: cannot append to %s\n' "$ring" >&2
     return 2
   }
