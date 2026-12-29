@@ -262,12 +262,9 @@ nt_card "$RO" step3 "$(nt_plan "$RO")"
 expect_eq "N8 the Step-3 put passes (exit 0)" "0" "$NT_RC"
 [ "$NT_RC" = 0 ] || printf '%s\n' "$NT_OUT" | head -6 | sed 's/^/      the put said: /'
 expect_eq "N8a …and its item is unsent" "approve:step3" "$(nt_owed "$RO" owed_unsent)"
-printf 'run/v1|ev=approval|key=step3|by='"$GIT_AUTHOR_NAME"'|said=approved|at=2026-10-11T00:00:00Z\n' >> "$(run_log "$(nt_plan "$RO")")"
-seal_fixture "$(nt_plan "$RO")" "$(run_log "$(nt_plan "$RO")")"
-nt_stop "$RO"; nt_pass "$RO"
-expect_eq "N8b a plan approved before the turn ended owes nothing: the Stop closes the step items and the pass sends none" \
+poke "$RO" approve plan; N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"; nt_stop "$RO"; nt_pass "$RO"
+expect_eq "N8b a plan approved before the turn ended owes nothing: its approval closes the step items and the pass sends none" \
   "3" "$(nt_calls)"
-N_KEYS="$(nt_owed "$RO" owed_list | cut -f1)"
 expect_absent "N8c …approve:step3 is closed" "approve:step3" "$N_KEYS"
 expect_absent "N8d …and approve:step2 with it" "approve:step2" "$N_KEYS"
 
