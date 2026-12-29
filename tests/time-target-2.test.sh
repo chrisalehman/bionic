@@ -36,8 +36,11 @@ ask-over 5
 ask-2000 5
 ask-most 10'
 TT_B="$(tt_bounds "$CEILINGS" "$TARGETS")"
+# tt_tell <key> <seconds> <limit> [<last|this> <pair>] -> tt_said's line: a table key may reach its limit, one of TT_LIMITS stays under it.
+tt_tell() { local u=; ! printf '%s\n' "$TT_LIMITS" | grep -q "^$1 " || u='<'; tt_said "$1" "$2" "${3:+$u$3}" "${@:4}"; }
 tt_lim() { printf '%s\n' "$TT_B" "$TT_LIMITS" | awk -v k="$1" 'NF == 2 && $1 == k { print $2; exit }'; }  # <key> -> its number
-tt_copies() { case "$1" in long-*) fl_copy 20000 "${2:-}" 96 ;; *) fl_copy 11700 "${2:-}" ;; esac; }  # <key> [<commit>] -> the copies it is read on
+tt_lines() { case "$1" in long-*) echo 20000 96 ;; *) echo 11700 100 ;; esac; }  # <key> -> the lines and rows of the run it is read on
+tt_copies() { local n r; read -r n r <<< "$(tt_lines "$1")"; fl_copy "$n" "${2:-}" "$r"; }  # <key> [<commit>] -> its copies' folder; 1 not built
 # lr_hang <copy> -> the copy, and the snapshot each timed run starts from, gain a declared channel whose send records its
 # call, hangs the 5 s notify.sh allows it and records its end, one ask of the person's not yet sent, and four agents on the roster.
 LR_CALLS="$SANDBOX/hang.calls"
@@ -139,9 +142,12 @@ if [ "${1:-}" = --pairs ]; then
   expect_eq "P meta: every key asked for names a limit" "" "$(printf '%s\n' "$@" | grep -vxF "$TT_KEYS" | paste -sd' ' -)"
   [ "$FAIL" -eq 0 ] || finish
   . "$SPT"
-  tt_pair() { local d="$TT_NEW"; [ "$2" = this ] || d="$TT_OLD"; tt_read "$1" "$d"; tt_said "$1" "$TT_S" "$TT_M" "$2" "$3"; [ -z "$TT_S" ] || TT_GOT=$((TT_GOT + 1)); }
+  tt_pair() { local d="$TT_NEW"; [ "$2" = this ] || d="$TT_OLD"; tt_read "$1" "$d"; tt_tell "$1" "$TT_S" "$TT_M" "$2" "$3"; [ -z "$TT_S" ] || TT_GOT=$((TT_GOT + 1)); }
   # In the file's own order: the hang is set up on the turn end's copies, so what is read on them before it is read first.
   for k in $(printf '%s\n' "$TT_KEYS" | grep -xF "$(printf '%s\n' "$@")"); do
+    # Each version is read on copies of its own or not at all: where one was not built, the file ends before a reading.
+    for v in "$TT_LAST" ""; do tt_copies "$k" "$v" > /dev/null \
+      || { no "P-$k the copies of ${v:-this version} were built" "$(fl_why "$(tt_lines "$k" | cut -d' ' -f1)")"; finish; }; done
     TT_OLD="$(tt_copies "$k" "$TT_LAST")"; TT_NEW="$(tt_copies "$k")"; TT_GOT=0
     [ "$k" != long-stop-hang ] || { lr_hang "$TT_OLD/plain"; lr_hang "$TT_NEW/plain"; }
     sp_pairs tt_pair "$k"
@@ -164,7 +170,7 @@ n=0
 while read -r k t; do
   case "$k" in *:) continue ;; esac
   n=$((n + 1))
-  TT_L="$(tt_time "$k" "$t")"; tt_quiet "$TT_L"; tt_said "$k" "$(tt_kv least "$TT_L")" "$t"
+  TT_L="$(tt_time "$k" "$t")"; tt_quiet "$TT_L"; tt_tell "$k" "$(tt_kv least "$TT_L")" "$t"
   expect_seconds "T-$k its least run within its target" "$(tt_kv least "$TT_L")" "at most" "$t"
 done <<< "$TT_B"
 expect_eq "T meta: every key of the table is timed, 19 or more" "$(fl_keys "$CEILINGS" | grep -c .) yes" "$n $([ "$n" -ge 19 ] && echo yes)"
@@ -181,7 +187,7 @@ LR="$(tt_copies long-wall)" || no "LONG meta: the copy is built" "$(fl_why 20000
 lr_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | xargs; }
 lr_run() {  # <command> [<label>]
   local t="${2:-$1}" m; m="$(tt_lim "long-$t")"
-  LR_O="$(SPEED_DIR="$LR" bash "$SPT" time "$1" 3 2>/dev/null)"; tt_quiet "$LR_O"; tt_said "long-$t" "$(lr_kv median "$LR_O")" "$m"
+  LR_O="$(SPEED_DIR="$LR" bash "$SPT" time "$1" 3 2>/dev/null)"; tt_quiet "$LR_O"; tt_tell "long-$t" "$(lr_kv median "$LR_O")" "$m"
   expect_eq "LONG $t: three runs, each under /bin/bash" "/bin/bash /bin/bash /bin/bash" "$(lr_kv shell "$LR_O")"
   expect_seconds "LONG $t: the median of the three" "$(lr_kv median "$LR_O")" under "$m"
 }
@@ -212,26 +218,26 @@ section "TURN-END — a turn end that reaches its duties costs in a UTF-8 locale
 # fails-when: lib/stop.sh `stop_fill_ledger` judges in the caller's locale, where bash 3.2 and awk walk the run's facts a
 # character at a time, a quarter more (E1); or it leaves before its duties, as the tool's `stop` payload, which names no
 # transcript, does (E1 meta). Runs taken in turn, so load slows both.
-tt_read turn-end "$FL"; tt_said turn-end "$TT_S" "$TT_M"
+tt_read turn-end "$FL"; tt_tell turn-end "$TT_S" "$TT_M"
 expect_eq "E1 meta: the turn end reached its duties" 1 "$(tt_kv said "$TT_R")"
 expect_seconds "E1 UTF-8 costs under an eighth more than C" "$TT_S" under "$TT_M"
 
 section "KEPT-COST — a kept answer comes back at about its bytes' cost"
 # fails-when: lib/proof.sh `_proof_derive_got` reads with `read -d ''`, five times the bytes' cost under bash 3.2 (KC-2).
-tt_read kept-cost "$FL"; tt_said kept-cost "$TT_S" "$TT_M"
+tt_read kept-cost "$FL"; tt_tell kept-cost "$TT_S" "$TT_M"
 expect_seconds "KC-2 six reads of a kept answer cost under three by cat" "$TT_S" under "$TT_M"
 
 section "CHAIN — sitrep_chain reads 1200 rows, past 64,000 bytes, in under two seconds"
 # fails-when: the rows' line count is a pattern substitution over them, which bash runs in time that grows with the square of
 # the bytes, so the call over 130 KB of rows takes seconds (CL-2).
-tt_read chain "$FL"; tt_said chain "$TT_S" "$TT_M"
+tt_read chain "$FL"; tt_tell chain "$TT_S" "$TT_M"
 expect_eq "CL-1 the rows pass 64,000 bytes, and give the chain R1 to R4, 40 min, the sizes they carry" "long|0|chain	R1,R2,R3,R4	40" "$TT_R"
 expect_seconds "CL-2 the call over the rows" "$TT_S" under "$TT_M"
 
 section "PERMISSION — the hook that answers a permission question denies a command past its limits, and reads one at them, inside its bars"
 # fails-when: the hook flattens a multibyte command whole before it cuts it, quadratic under bash 3.2 (A16.3); or it reads every
 # target of a command past PA_EFFECTS_MAX before it denies it (A20.3, A20.4), or takes past its registration at the number (A20.6).
-pa_ask() { tt_read "$1" "$FL"; tt_said "$1" "$TT_S" "$TT_M"; PA_A="$PA_A $(tt_kv answer "$TT_R")"; }; PA_A=""
+pa_ask() { tt_read "$1" "$FL"; tt_tell "$1" "$TT_S" "$TT_M"; PA_A="$PA_A $(tt_kv answer "$TT_R")"; }; PA_A=""
 pa_ask ask-bytes
 expect_seconds "A16.3 a 70 KB command is denied" "$TT_S" under "$TT_M"
 pa_ask ask-over
