@@ -1136,12 +1136,18 @@ _reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <wh
       design-interview:false*) w="waived" ;;
       design-interview:*) w="required" ;;
       permission-*|screen-commands:*) v="$(config_value "$root" "$k" "")"; s="from config.yaml"
-        [ -n "$v" ] || { s="by default"; v=on; [ "$k" != screen-commands ] || v="none listed"; } ;;
+        [ -n "$v" ] || { s="by default"; v=on; [ "$k" != screen-commands ] || v="none listed"; }
+        [ "$k" != permission-screen ] || w="$(_reader_screen "$root")" ;;
       notify:) ! bionic_need owed.sh owed_unheard || owed_unheard || echo 'notify: confirmed'; continue ;;
       model_plan:*) _reader_models "$v"; continue ;;
     esac
     printf '%s: %s\n' "$k" "${v:-not declared}${v:+${s:+ · $s}}${w:+ · $w}"
   done
+}
+_reader_screen() {  # <root> -> what an off in its settings comes to; nothing for an on
+  bionic_need seal.sh screen_state || return 0
+  ! screen_state "$1" || echo confirmed
+  [ "$SCREEN_STATE" != unconfirmed ] || echo "written but not confirmed: the screen is on; to confirm it, have Claude write the settings file again and answer yes at the prompt"
 }
 _reader_marks() {  # <plan> <header lines>
   printf '%s' "$2" | awk -v known=" ${_READER_CONFIG//$'\n'/ } " '{ e = index($0, "="); k = substr($0, 1, e - 1) }

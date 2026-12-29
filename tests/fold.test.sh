@@ -9,7 +9,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
-. "$(dirname "$0")/lib/assert.sh"; . "${0%/*}/lib/wait.sh"
+. "$(dirname "$0")/lib/assert.sh"; . "${0%/*}/lib/wait.sh"; . "${0%/*}/lib/seal-fixture.sh"; . "${0%/*}/lib/run-log.sh"
 
 LIB="${BIONIC_FOLD_LIB_UNDER_TEST:-${BIONIC_SCRIPTS_DIR}/payload/scripts/lib}"
 
@@ -487,7 +487,7 @@ ak_wall 'git status'; ak_wall "$AK_M"
 wait_for 5 test -s "$AK_H/s"
 expect_eq "a17: the lead's ask alone alerts, once, by its kind" \
   "Merge this pull request? https://ntfy.sh/a" "$(sed 's/.*runs: //' "$AK_H/s")"
-echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"; AK_LINES="$(/usr/bin/grep -c '|ev=asked|' "$AK_OWED")"
+echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"; seal_screen_yes "$AK_R"; AK_LINES="$(/usr/bin/grep -c '|ev=asked|' "$AK_OWED")"
 ak_wall 'gh pr merge 5'
 expect_eq "a18: with permission-screen: off, the lead's asking command runs: unasked, unalerted, unrecorded" \
   "0||1|$AK_LINES" "$AK_RC|$(ask_of)|$(/usr/bin/grep -c . "$AK_H/s")|$(/usr/bin/grep -c '|ev=asked|' "$AK_OWED")"
@@ -686,7 +686,7 @@ for un_c in '$GIT push origin x' 'git {push,origin,x}' '{git,push} origin x' 'gi
     "$AK_RC|$(ask_of)|$(/usr/bin/grep -c 'write each word of it out' "$AK_HOME/err")"
 done
 ak_wall '$GIT push origin x' agent-a5k; expect_eq "u2: …and an agent's too" "2|" "$AK_RC|$(ask_of)"
-echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"
+echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"; seal_screen_yes "$AK_R"
 ak_wall '$GIT push origin x'; expect_eq "u3: with the screen off it runs, as the act it may hide does" "0|" "$AK_RC|$(ask_of)"
 rm "$AK_R/.bionic/config.yaml"
 
@@ -785,7 +785,7 @@ x deploy | loud | Deploy?
 x deploy | paid
 OWROWS
 ow_tool Write "$(ow_text 'screen-commands:\n- x | paid | Go?')"; expect_eq "o3d: …one on later lines too" "2|0" "$(ow_got)"
-echo "$OW_S" > "$OW_F"; ow_tool Write "$(ow_text '')"; expect_eq "o7: with the screen off it is unasked" "0|" "$AK_RC|$(ask_of)"
+echo "$OW_S" > "$OW_F"; seal_screen_yes "$AK_R"; ow_tool Write "$(ow_text '')"; expect_eq "o7: with the screen off it is unasked" "0|" "$AK_RC|$(ask_of)"
 rm "$OW_F"
 
 section "SWITCH-NAMES: with no settings file yet, what would make it asks or is refused, by any name the disk reads as it"
@@ -828,6 +828,61 @@ done
 export BIONIC_PROBE_CASE_BLIND=0
 OW_F="$AK_R/.bionic/CONFIG.yaml"; ow_tool Write "$(ow_text "$OW_S")"; expect_eq "n3: where case counts it is another" "0|0" "$(ow_got)"
 unset BIONIC_PROBE_CASE_BLIND
+
+section "SWITCH-YES: an off is in force only beside the person's yes to it, given once for the project and ended when the screen is on again"
+# fails-when: an off no yes was given to lets a merge run unasked, or the screen does not say why it asks (v1 to v1g); a yes
+# is lost to the lead's next call or to a later session (v2, v3), or taken from another call, act, asker or a permission
+# (v4); it outlives the screen's being on (v5, v5b); an agent changes the switch (v6).
+SY_R="$AK_R"; SY_SID="$AK_SID"
+sy_new() {  # -> AK_R, a project with no run, engaged by two sessions
+  AK_R="$(cd "$(mktemp -d)" && pwd -P)"; OW_F="$AK_R/.bionic/config.yaml"; AK_OWED="$AK_R/.bionic/tmp/owed-$AK_SID.state"
+  git -C "$AK_R" init -q; mkdir -p "$AK_R/.bionic/tmp"; : > "$AK_R/.bionic/tmp/engaged-$SY_SID.state"; : > "$AK_R/.bionic/tmp/engaged-e$SY_SID.state"
+}
+sy_merge() {  # <label> <1 asked, 0 not> <1 the screen says no yes is kept>
+  ak_wall "$AK_M"; expect_eq "$1" "0|$2|$3" "$AK_RC|$(ask_of | /usr/bin/grep -c 'Merge this pull request?')|$(ask_of | /usr/bin/grep -c 'no yes to it is kept')"
+}
+sy_wrote() { ow_file canonical-sdlc-governing-skill.sh PostToolUse default "" Write "$(ow_text "$1")"; }
+require_helpers sy_new sy_merge sy_wrote
+sy_new; sy_merge "v0: with no settings the merge asks" 1 0
+echo "$OW_S" > "$OW_F"; sy_merge "v1: an off written past every hook leaves the screen on" 1 1
+git -C "$AK_R" add -f .bionic/config.yaml; git -C "$AK_R" commit -qm off; rm "$OW_F"; git -C "$AK_R" checkout -q -- .bionic/config.yaml
+sy_merge "v1b: …one git checkout put there" 1 1
+tar -cf "$AK_HOME/off.tar" -C "$AK_R" .bionic/config.yaml; rm "$OW_F"; tar -xf "$AK_HOME/off.tar" -C "$AK_R"; sy_merge "v1c: …one an archive held" 1 1
+seal_screen_yes "$AK_R"; sy_merge "v1d: beside the person's yes the merge runs unasked" 0 0
+SY_C="$AK_R"; AK_R="$(cd "$(mktemp -d)" && pwd -P)/copy"; cp -R "$SY_C" "$AK_R"; sy_merge "v1e: …and in a copy of that project it asks" 1 1
+AK_R="$SY_C"; SY_F="$(ls "$AK_R/.git/bionic-seal/"*.screen)"; mv "$SY_F" "$AK_HOME/yes"; ln -s "$AK_HOME/yes" "$SY_F"; sy_merge "v1f: a link in the record's place is no yes" 1 1
+rm "$SY_F"; printf 'screen/v1\nstate=/x/.bionic\n' > "$SY_F"; sy_merge "v1g: …nor is a record of another folder" 1 1
+
+sy_new; ow_tool Write "$(ow_text "$OW_S")"; expect_eq "v2: a Write of off asks once" "0|1" "$(ow_got)"
+ak_wall ls; echo "$OW_S" > "$OW_F"; sy_wrote "$OW_S"
+sy_merge "v2b: …and once it ran, though the lead's next call came first, the merge runs unasked" 0 0
+AK_SID="e$SY_SID"; sy_merge "v2c: …in a later session too" 0 0; AK_SID="$SY_SID"
+ow_tool Write "$(ow_text 'permission-screen: on')"; expect_eq "v5: the screen is turned on again unasked" "0|0" "$(ow_got)"
+echo 'permission-screen: on' > "$OW_F"; sy_wrote 'permission-screen: on'; echo "$OW_S" > "$OW_F"; sy_merge "v5a: …which ends the yes: a later off is not in force" 1 1
+seal_screen_yes "$AK_R"; rm "$OW_F"; sy_merge "v5b-pre: an on no hook saw is in force" 1 0
+echo "$OW_S" > "$OW_F"; sy_merge "v5b: …and it too ends the yes" 1 1
+ow_tool Write "$(ow_text "$OW_S")"; expect_eq "v3a: an off with no yes, written again, asks" "0|1" "$(ow_got)"
+ow_tool Write "$(ow_text 'permission-screen: on')"; expect_eq "v3b: …and an on over it asks nothing" "0|" "$AK_RC|$(ask_of)"
+ow_tool Write "$(ow_text 'permission-screen: on')" default agent-a5k; expect_eq "v6: …but an agent's is refused" "2|0" "$(ow_got)"
+while IFS='~' read -r sy_w sy_e; do
+  rm -rf "$AK_R/.git/bionic-seal"; echo "run/v1|ev=asked|key=act:x|$sy_e|at=2026-10-12T10:00:00Z" > "$AK_OWED"; sy_wrote "$OW_S"; sy_merge "v4: an off whose call's event reads '$sy_e'" "$sy_w" "$sy_w"
+done <<'SYROWS'
+0~act=changes the screen|use=toolu_ow|by=lead
+1~act=changes the screen|use=toolu_other|by=lead
+1~act=changes the screen|use=toolu_ow|by=agent a5k
+1~act=changes the screen|use=toolu_ow|by=lead|permit=standing.1
+1~act=publishes|use=toolu_ow|by=lead
+SYROWS
+rm -rf "$AK_R/.git/bionic-seal" "$AK_OWED"; sy_wrote "$OW_S"; sy_merge "v4b: …nor is one with no log to hold its call's event" 1 1
+
+AK_R="$SY_R"; OW_F="$AK_R/.bionic/config.yaml"; AK_OWED="$(run_log "$AK_P")"; SY_X="echo '$OW_S' >> .bionic/config.yaml"
+# An act judged with the screen on ends the yes an earlier section planted here.
+ak_wall "$AK_M"; echo "$OW_S" > "$OW_F"; ak_wall "$SY_X"; SY_U="toolu_ak$AK_N"; expect_eq "v3: in a run, over an off with no yes, a shell append asks, and says what a yes confirms" "0|1|1" \
+  "$(ow_got)|$(ask_of | /usr/bin/grep -c 'if the file then says off, this yes confirms it')"
+ak_wall ls; (cd "$AK_R" && eval "$SY_X"); ak_hook execution-recorder.sh PostToolUse "$SY_X" "$SY_U"; sy_merge "v3c: …and once it ran the merge runs unasked" 0 0
+ak_wall 'rm .bionic/config.yaml'; expect_eq "v5c: with the screen off its removal is unasked" "0|0" "$(ow_got)"
+rm "$OW_F"; ak_hook execution-recorder.sh PostToolUse 'rm .bionic/config.yaml' "toolu_ak$AK_N"; echo "$OW_S" > "$OW_F"; sy_merge "v5d: …and ends the yes" 1 1
+rm "$OW_F"
 
 section "PERMIT: a standing permission is given at the screen alone, and lets one act through on one thing"
 # fails-when: one is recorded with no screen (p1), by a call that did not ask, though it runs the same words while the
@@ -1060,7 +1115,7 @@ expect_eq "r7: a raise a standing permission covers runs unasked, and its report
 pm_say "$FC_SP approve raise passes --to 3 --adds 60"
 expect_eq "r8: another allowance opens no screen, and its verb records it itself" "0|1|1" \
   "$AK_RC|$(rs_n passes)|$(/usr/bin/grep -c "|ev=raise|allowance=passes|from=0|to=3|by=$RS_WHO|said=approve raise passes --to 3|adds=60|use=toolu_ak$AK_N|at=" "$RS_LOG")"
-echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"
+echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"; seal_screen_yes "$AK_R"
 RS_C="$(rs_cmd 900)"; echo "$RS_C" > "${RS_S#* }"
 ak_wall "$RS_S" agent-a5k; rs_run "$RS_S"; pm_ran "$RS_S" "toolu_ak$AK_N" agent-a5k; RS_GOT="$RS_RC|$(rs_n)"
 ak_wall "$RS_S"; rs_run "$RS_S"; pm_ran "$RS_S"
@@ -1084,7 +1139,7 @@ RS_T="$(sed -n 's/.*|object=\(pull request 1 [^|]*\)|.*/\1/p' "$RS_LOG" | tail -
 rs_yes() { bash -c '. "$1/loader.sh"; . "$1/acts.sh"; acts_yes "$2" "$3" v1.2.0; echo "$?"' _ "$LIB" "$RS_P" "$RS_H"; }
 rs_given() { rs_call "$FC_SP standing permit 'merge it' --act 'gh pr merge' --on '$RS_T'"; }
 require_helpers rs_yes rs_given
-echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"
+echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"; seal_screen_yes "$AK_R"
 rs_given; rs_call "BIONIC_RULING=standing.3 $RS_M"; rs_call "$(rs_cmd 950)"
 expect_eq "r12: with the screen off a permission so given, and its use, are no yes for the close" "1|1|1" \
   "$(/usr/bin/grep -c '|ev=approval|key=standing.3|.*|screen=off|' "$RS_LOG")|$(/usr/bin/grep -c '|ev=asked|key=act:gh-pr-merge|.*|permit=standing.3|' "$RS_LOG")|$(rs_yes)"
@@ -1186,7 +1241,7 @@ ty_mark; ak_wall "$ty_w agent" agent-a5k; ty_put "$ty_w agent"; TY_GOT="$AK_RC $
 expect_eq "t7b: an agent that types it is refused, and leaves no event" "2 0 1 0" "$TY_GOT $(ty_no "$TY_NOT") $(ty_n)"
 expect_eq "t7c: the lead of a session not bound to the run records nothing in it, and one bound to it does" "0 1" \
   "$(AK_SID="c$AK_SID"; ty_type "$ty_w other"; ty_n) $(AK_SID="b$AK_SID"; ty_type "$ty_w other"; ty_n "use=$TY_U|")"
-echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"; ty_type "$ty_w off"; ty_put "$ty_w off2"; TY_GOT="$(ty_n "use=$TY_U|")"; ty_mark; pm_run "$TY_S"
+echo 'permission-screen: off' > "$AK_R/.bionic/config.yaml"; seal_screen_yes "$AK_R"; ty_type "$ty_w off"; ty_put "$ty_w off2"; TY_GOT="$(ty_n "use=$TY_U|")"; ty_mark; pm_run "$TY_S"
 expect_eq "t9: with the screen off the lead's typed command records, and a script does not" "1 0" "$TY_GOT $(ty_n)"
 rm "$AK_R/.bionic/config.yaml"
 chmod a-w "$RS_LOG" "$AK_R/.bionic/tmp"; ty_mark; ak_wall 'git status'; TY_GOT="$AK_RC"; ak_wall "$FC_SP sitrep"; TY_GOT="$TY_GOT $AK_RC"; ak_wall "$ty_w unkept"; TY_GOT="$TY_GOT $AK_RC"; pm_run "$ty_w unkept"
