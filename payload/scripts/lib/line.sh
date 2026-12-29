@@ -1793,14 +1793,16 @@ command _line_command merge late"
 # line_checks_run <place> <a check's arguments>: every refusal is printed, each under a CHECK line, and LINE_RET_* names
 # the first and the rest for `_line_return`.
 line_checks_run() {  # -> 0 all passed · 1 one refused · 2 none refused and one could not run
-  local place="$1" row="$4" name fn at late rc all=0 names d
+  local place="$1" row="$4" name fn at late rc all=0 names d ear
   shift
   _line_why ""
+  _line_ear || return 2
+  ear="$LINE_EAR"
   while read -r name fn at late <&3; do
     case ",$at," in *",$place,"*) ;; *) continue ;; esac
     [ -z "$late" ] || [ "$all" = 0 ] || continue
     LINE_SAY_PARTS="" LINE_SAY_DETAIL="" LINE_SAY_LOG=""
-    _line_hear "$fn" "$@" 3<&-; rc=$?
+    _line_hear "$ear" "$fn" "$@" 3<&-; rc=$?
     if [ "$rc" != 0 ]; then
       names="$name"; [ -z "$LINE_SAY_PARTS" ] || names="$name:${LINE_SAY_PARTS//$'\n'/$'\n'$name:}"
       d=refused; [ "$rc" = 1 ] || d="could not run"
@@ -1816,16 +1818,20 @@ line_checks_run() {  # -> 0 all passed · 1 one refused · 2 none refused and on
     fi
     [ -z "$LINE_HEARD" ] || printf '%s\n' "$LINE_HEARD"
   done 3<<< "$LINE_CHECKS"
+  rm -f "$ear"
   return "$all"
 }
-# Runs a command in this shell, so what it sets stands, where `$( )` would lose it; LINE_HEARD is what it printed.
-_line_hear() {  # <command>... -> its exit; 2 no file to hear it in
-  local f rc
-  LINE_HEARD=""
-  f="$(mktemp "${TMPDIR:-/tmp}/line-hear.XXXXXX")" || { _wt_refuse "no-temporary-file under=${TMPDIR:-/tmp}"; return 2; }
+# Runs a command in this shell, so what it sets stands, where `$( )` would lose it; LINE_HEARD is what it printed. One
+# file hears every check of a walk, so a check starts no program to be heard.
+_line_hear() {  # <file> <command>... -> its exit
+  local f="$1" rc
+  shift
   "$@" > "$f" 2>&1; rc=$?
-  LINE_HEARD="$(cat "$f")"; rm -f "$f"
+  LINE_HEARD="$(< "$f")"
   return "$rc"
+}
+_line_ear() {  # -> 0 LINE_EAR a new file to hear in · 2 refused
+  LINE_EAR="$(mktemp "${TMPDIR:-/tmp}/line-hear.XXXXXX")" || { _wt_refuse "no-temporary-file under=${TMPDIR:-/tmp}"; return 2; }
 }
 _line_tree() {  # <root> -> 0 _LINE_LT held, taken once · 2 refused
   [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$1")" || { _LINE_LT=""; _wt_refuse "landing-tree-unavailable root=${1}"; return 2; }
@@ -2043,7 +2049,7 @@ _line_check_state() {
   line_event "$_LINE_CHECK_PLAN" check "state=$1" "${@:3}" ${2:+"why=$2"} >/dev/null 2>&1 || :
 }
 _line_check_carry() {
-  local plan="$1" rec="$2" root="$3" row="$4" name="$5" tr="$6" head com cand cbase br t c rc again onhead="" nb
+  local plan="$1" rec="$2" root="$3" row="$4" name="$5" tr="$6" head com cand cbase br t c rc again onhead="" nb ear
   again="$(_line_verb ready)"
   _LINE_KEY="$(_line_landing_key "$root" "$plan" "$row")"
   _line_lease_open "$row" || return 2
@@ -2084,8 +2090,11 @@ _line_check_carry() {
     esac
     _line_one_head || return 2
     _line_cause_put moved
-    _line_hear line_publish "$plan" "$row"
+    _line_ear || return 2
+    ear="$LINE_EAR"
+    _line_hear "$ear" line_publish "$plan" "$row"
     _line_answer $? "$row" "$LINE_HEARD"; rc=$?
+    rm -f "$ear"
     case $rc in
       0) _line_closed "$rec" "$row" "$name" "$plan" "$root" "$tr"; return $? ;;
       3) onhead=1 ;;
