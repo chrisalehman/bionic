@@ -254,12 +254,13 @@ expect_eq "DA-5b put back as approved, its ask closes; the close's drop of the r
 da_run doc-early 1; da_put step1; poke "$RD" approve step1; da_say ' twice'; da_put step1; da_log 'ev=step|n=2'
 da_put step2; DA_O="$(pa_open "$PD")"; poke "$RD" approve step2; da_log 'ev=step|n=3'; da_put plan; poke "$RD" approve plan
 expect_eq "DA-6 neither the design's put nor the plan's approval closes the requirements' ask" "$DA_K approve:step2|0|$DA_K" "$DA_O|$RC|$(pa_open "$PD")"
-da_run doc-design 2; da_put step2; poke "$RD" approve step2; DA_SUM="$(cksum < "$PD")"
+da_run doc-design 2; da_put step2; poke "$RD" approve step2
 pa_in "$DS" sed 's/^One design\.$/One smaller design./'; pa_put "$PD" "$PA_T3"; da_put step2
 expect_eq "DA-7 a design likewise, with its check's answer" "0|-One design.~+One smaller design.|1|approve:step2.amend" \
   "$RC|$(da_diff)|$(pa_out "the design's check: .* passes")|$(pa_open "$PD")"
-poke "$RD" approve step2
-expect_eq "DA-7b …approved (exit 0) as the design's, the plan kept as its last approval kept it" "0|1||$DA_SUM" "$RC|$(da_ap 2 "$DS")|$(pa_open "$PD")|$(pa_kept "$PD")"
+poke "$RD" approve step2; pa_keep "$PD"
+expect_eq "DA-7b …approved (exit 0) as the design's; an edited plan kept by hand still reads as none kept (2)" "0|1||2" \
+  "$RC|$(da_ap 2 "$DS")|$(pa_open "$PD")|$(pa_lib owed.sh -- 'owed_approved "$1" >/dev/null; echo $?' "$PD")"
 PATH="$DA_PATH"
 
 section "§LOGGED: the kept text is read as approved only while the standing approval names its sum (AC-20.2)"
