@@ -2271,6 +2271,8 @@ _proof_index_find() {  # <entry> -> 0 with _PROOF_HIT the fields of that entry o
 # version only prose follows: PROOF_OVER is its version, words, reason and name, \037 between; 1 when not, 2 unread. A
 # review's stands wherever its question's chain does.
 proof_over() {
+  # A caller reading a line on tabs hands its IFS down.
+  local IFS=$' \t\n'
   PROOF_OVER=""; _proof_index "$1" || return 2
   _proof_index_find G$'\037'"$2" || return 1
   PROOF_OVER="$_PROOF_HIT"
