@@ -791,6 +791,9 @@ expect_eq "GR-8d …and holds the release, in words" "missing the person has not
 poke "$RO_R" waive adversarial --why x; GC_S="$RC$(outg -c 'a cause with no call yet.*it waits on the ruling of D[12]\.')"
 expect_eq "GR-8f …the review's owed act is that ruling, and waiving the review is refused with it" "ruling of D|11" \
   "$(gc_owed owed_review_act adversarial "$PG" "$RO_R" | cut -c1-11)|$GC_S"
+cp "$LG" "$TMPROOT/gc.log"; poke "$RO_R" decisions rule D1 --reframe 'ask it another way'
+expect_eq "GR-8g …while beside the one asked a cause has no call, the review waits on the orchestrator's weighing first" "unweighed,asked|unweighed" "$(gc_state)|$(gc_judged)"
+cp "$TMPROOT/gc.log" "$LG"; seal_fixture "$PG" "$LG"
 GC_M="$(cksum < "$LG")"; GC_S=""
 for g in two.md#7 none.md#1; do gc_put D3 $g; GC_S="$GC_S$RC$(outg -c REFUSED)"; done
 gc_put D1 two.md#1 --grants "1=finding:$GC_D/two.md#1:fix" --changed x; GC_S="$GC_S$RC$(outg -c REFUSED)"
@@ -2612,7 +2615,8 @@ section "§RELEASE-OVER: only the person's yes at Claude Code's prompt releases 
 # fails-when: a verb the lead types, waive, approve or a ruling with no open ask, writes a waiver (RO-3, RO-4); a way to
 # rule skips the prompt, or the prompt hides the version or a result (RO-5); a waiver stands with no yes (RO-6), or on a
 # report that is not the lead's (RO-7); a result is left without one (RO-8); a red the prompt did not show is ruled (RO-9, RO-9b); the screen off
-# or a standing permission is a yes (RO-10, RO-11); the put grants over a result still missing (RO-1).
+# or a standing permission is a yes (RO-10, RO-11); the put grants over a result still missing
+# (RO-1), or beside a call on a cause (RO-1b).
 bound 180; RO_R="$RCK"
 ro_red() { printf 'run/v1|ev=follow|head=%s|result=red|log=record/w35/f.log|red=%s|at=2026-10-12T12:50:00Z' "$CK_C" "$1"; }
 ro_log() { [ -z "${1:-}" ] || echo "$1" >> "$RO_L"; seal_fixture "$PCK" "$RO_L"; }
@@ -2627,6 +2631,12 @@ ro_world "$RO_READS"; ro_put
 expect_eq "RO-1 with nothing bad, or a result still missing, the put is refused, the missing one named and nothing written" "1|1|1|1|0" \
   "$RO|$RC|$(outg -c 'missing: .*the follower not started')|$(/usr/bin/grep -c '|ev=decision|' "$RO_L")"
 ro_world "$RO_READS" "$(ro_red a.test.sh)"; cp "$RO_L" "$TMPROOT/ro-log"
+RO_REC="$RCK/.bionic/docs/record/w35/adversarial.md"; mkdir -p "${RO_REC%/*}"; fr_causes "$CK_B" "$CK_C" adversarial fail piece 'S3 off yes lib/a.sh:1' > "$RO_REC"
+ro_log "$(fr_call record/w35/adversarial.md#1 fix orchestrator 2026-10-12T12:30:00Z)"; ro_put; RO="$RC"; cp "$TMPROOT/ro-log" "$RO_L"; ro_log "$(fr_call record/w35/adversarial.md#1 fix orchestrator 2026-10-12T12:30:00Z)"
+ro_put D1 --grants "2=finding:record/w35/adversarial.md#1:defer"
+expect_eq "RO-1b one decision never releases over the results and calls a cause: put alone the first is taken, with the second it is refused, nothing written" "0|1|1|0" \
+  "$RO|$RC|$(outg -c 'put the cause first')|$(/usr/bin/grep -c '|ev=decision|' "$RO_L")"
+rm "$RO_REC"; cp "$TMPROOT/ro-log" "$RO_L"; ro_log
 for f in 'waive adversarial' 'waive all' 'waive whole' 'waive timed'; do ro_yes "$f --why 'ship it'"
   expect_eq "RO-3 $f is refused and names the decision, no waiver written" "1|1|0" "$RC|$(outg -c 'grants <k>=release-over')|$(ro_n)"; done
 for f in whole timed; do ro_yes "approve $f"
