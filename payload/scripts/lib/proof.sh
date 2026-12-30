@@ -819,17 +819,28 @@ finding_question() {  # <variable> <plan> <record> -> it, the question <record> 
   while IFS=$'\t' read -r _ r _ a _ _ b _; do [ "$r" != "$3" ] || printf -v "$1" %s "${b:-$a}"; done <<< "$_PROOF_REVIEWS"
   [ -n "${!1}" ]
 }
+# fix_cost_said <check> <run> <read> <shared>, as a call holds them -> FM_LEAST, the least that fix costs in words: the sum
+# of the figures, then each part; empty when the call holds no part.
+fix_cost_said() {
+  local k n v w sum="" out=""
+  for k in "check:$1" "run:$2" "read:$3"; do
+    v="${k#*:}"; k="${k%%:*}"
+    case "$k" in check) n='merge check' ;; run) n='whole run' ;; *) n=read ;; esac
+    case "$v" in '') continue ;; none) v='not taken yet' ;; *[!0-9]*) v='not read' ;; *) sum=$(( ${sum:-0} + v )); v="$v s" ;; esac
+    w=" $4"; case "$w" in *" $k:"*) w="${w##* "$k:"}"; v="$v, owed already by ${w%% *}" ;; esac
+    out="$out, $n $v"
+  done
+  FM_LEAST="${out:+${sum:-not taken yet}${sum:+ s} (${out#, })}"
+}
 finding_cost() {  # <plan> <record>#<n> -> FM_COST, the call's cost fields, and FM_LEAST, the words; 2 unread
-  local q k v s w c shared
-  FM_COST=() FM_LEAST="" shared=""
+  local q k v s c shared="" part=()
+  FM_COST=()
   finding_question q "$1" "${2%#*}" && bionic_need units.sh fix_cost_now && c="$(fix_cost_now "$1" "$q" "$2")" || return 2
   while IFS=$'\t' read -r k v s; do
-    case "$v" in 'not taken yet') w=none ;; 'not read') w=unread ;; *) w="$v"; v="$v s" ;; esac
-    if [ "$k" = 'the least' ]; then FM_LEAST="$v (${FM_LEAST#, })"; continue; fi
-    FM_COST+=("$k=$w"); shared="$shared${s:+${shared:+ }$k:$s}"
-    case "$k" in check) k='merge check' ;; run) k='whole run' ;; esac
-    FM_LEAST="$FM_LEAST, $k $v${s:+, owed already by $s}"
+    case "$v" in 'not taken yet') v=none ;; 'not read') v=unread ;; esac
+    part+=("$v"); FM_COST+=("$k=$v"); shared="$shared${s:+${shared:+ }$k:$s}"
   done <<< "$c"
+  fix_cost_said "${part[@]}" "$shared"
   [ -z "$shared" ] || FM_COST+=("shared=$shared")
 }
 # finding_call <plan> <root> <record>#<n> <fix|defer> <who> <why> <sentence> [<field>=<value>...], after finding_read -> the

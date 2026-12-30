@@ -328,10 +328,10 @@ $(wg_call 3 defer orchestrator 'a cause since changed' 'of=S4 no|check=1')"
 fc_plan "$WG_EVS"; fc_page --preview
 WG_WHO='met by: a person saving twice loses the second save'
 expect_eq "WG-1 a cause that ships: its rating, its sentence, who meets it, the call, the reason, the least a fix cost and the command that turns it round" \
-  "$WG#1 · S2 · A save can be lost. · $WG_WHO · the run's call: ship it as a known limit — because nobody saves twice · a fix costs at least 1020 s: merge check 120 s, whole run 900 s owed already by T9, read not read · to turn it round: session-poker.sh finding-move $WG#1 fix --why '<why>' --starter person" \
+  "$WG#1 · S2 · A save can be lost. · $WG_WHO · the run's call: ship it as a known limit — because nobody saves twice · the least a fix cost then: 1020 s (merge check 120 s, whole run 900 s, owed already by T9, read not read) · to turn it round: session-poker.sh finding-move $WG#1 fix --why '<why>' --starter person" \
   "$(wg 1)"
 expect_eq "WG-2 a cause called to fix is listed too, and the person's call is said to be theirs" \
-  "$WG#2 · S1 · A save can be lost. · $WG_WHO · your call: fix it first — because it loses \"work\" · a fix costs at least 360 s: merge check 60 s, whole run not taken yet, read 300 s · to turn it round: session-poker.sh finding-move $WG#2 defer --why '<why>' --starter person" \
+  "$WG#2 · S1 · A save can be lost. · $WG_WHO · your call: fix it first — because it loses \"work\" · the least a fix cost then: 360 s (merge check 60 s, whole run not taken yet, read 300 s) · to turn it round: session-poker.sh finding-move $WG#2 defer --why '<why>' --starter person" \
   "$(wg 2)"
 expect_eq "WG-3 the cause whose call was held to what it no longer is has none: it is in no line of the calls, and the page says so beside it, asks no release and puts it to nobody" "3||1|1|0" \
   "$(fc_facts weighed | gc .)|$(wg 3)|$(fc_sdec | gc 'A save can be lost (no call yet)')|$(fc_decision 'is not asked: ' | gc -F "$WG#3 has no call yet: ")|$(fc_facts decision | gc -F ' · finding:')"

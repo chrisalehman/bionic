@@ -1277,22 +1277,22 @@ fc_log() {  # <none|all> [<event> <hh:mm:ss>]... -> the log: no part taken, or e
 fc_cost() { call fix_cost_now "$RF_P" "$@" | sed "s#$RF_EV#EV#g" | tr '\t\n' ':;'; }   # <question> [<the cause weighed>]
 fr_page "$RF_B" F1 lib/f1.sh F2 lib/f2.sh > "$RF_P"
 fc_log all
-expect_eq "FC-1 the newest of each, 64 s, 4562 s and 703 s, and their sum" "check:64:;run:4562:;read:703:;the least:5329:" "$(fc_cost adversarial)"
-expect_eq "FC-2 a question never read: its part and the sum say so" \
-  "check:64:;run:4562:;read:not taken yet:;the least:4626:leaves out read" "$(fc_cost evidence)"
+expect_eq "FC-1 the newest of each, 64 s, 4562 s and 703 s" "check:64:;run:4562:;read:703:" "$(fc_cost adversarial)"
+expect_eq "FC-2 a question never read: its part says so" \
+  "check:64:;run:4562:;read:not taken yet:" "$(fc_cost evidence)"
 fc_log none
 expect_eq "FC-3 a run that has taken none gives no figure" \
-  "check:not taken yet:;run:not taken yet:;read:not taken yet:;the least:not taken yet:leaves out check, run, read" "$(fc_cost adversarial)"
+  "check:not taken yet:;run:not taken yet:;read:not taken yet:" "$(fc_cost adversarial)"
 fc_log all "follow|head=$RF_F2|result=red|log=${RF_EV%/*}/w3.log|red=a.test.sh" 10:00:00
 expect_eq "FC-4 the newest whole run's log cannot be read" \
-  "check:64:;run:not read:;read:703:;the least:767:leaves out run" "$(fc_cost adversarial)"
+  "check:64:;run:not read:;read:703:" "$(fc_cost adversarial)"
 fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00 "finding|ref=$RF_EV#2|to=fix|by=orchestrator|why=w" 10:00:01
 expect_eq "FC-5 an open fix and a cause called to fix owe the whole run and their question's read; the cause weighed is left out" \
   "run:4562:F1,EV#2;read:703:F1,EV#2; run:4562:F1,EV#2;read:not taken yet:; run:4562:F1;read:703:F1;" \
   "$(for a in adversarial evidence "adversarial $RF_EV#2"; do fc_cost $a | cut -d';' -f2,3 | sed 's/$/;/'; done | paste -sd' ' -)"
 fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00 'born|row=F2|reason=regression a.test.sh' 10:00:01 "published|row=F1|commit=$RF_F1|kind=land" 10:01:00
 expect_eq "FC-5b a landed fix owes neither, a fix of a red run a run alone" \
-  "check:64:;run:4562:F2;read:703:;the least:5329:" "$(fc_cost adversarial)"
+  "check:64:;run:4562:F2;read:703:" "$(fc_cost adversarial)"
 # fails-when: a figure on the call's event is not the function's, or one not read is written as never taken.
 bound_marker "$RF" rf-sid "$RF_P"
 fc_call() {  # -> the least the call on the second cause says, then the cost its event holds
@@ -1302,7 +1302,7 @@ fc_call() {  # -> the least the call on the second cause says, then the cost its
 }
 fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00 "finding|ref=$RF_EV#2|to=fix|by=orchestrator|why=w" 10:00:01
 expect_eq "FC-8 AC-4.2 a call writes and says the function's figures, and which fix owes each already" \
-  "5329 s;check=64|run=4562|read=703|shared=run:F1 read:F1 check:64:;run:4562:F1;read:703:F1;the least:5329:;" "$(fc_call | paste -sd';' -) $(fc_cost adversarial "$RF_EV#2");"
+  "5329 s;check=64|run=4562|read=703|shared=run:F1 read:F1 check:64:;run:4562:F1;read:703:F1;" "$(fc_call | paste -sd';' -) $(fc_cost adversarial "$RF_EV#2");"
 fc_log none "follow|head=$RF_F2|result=red|log=${RF_EV%/*}/w3.log|red=a.test.sh" 10:00:00
 fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T10:01:00Z >> "$(run_log "$RF_P")"; seal_fixture "$RF_P" "$(run_log "$RF_P")"
 expect_eq "FC-8b a part never taken is none, one not read unread" "not taken yet;check=none|run=unread|read=none" "$(fc_call | paste -sd';' -)"

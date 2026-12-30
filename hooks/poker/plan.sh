@@ -107,12 +107,6 @@ run_weighed() (
     reader_kinds "$(reader_log "$1")" finding 1; } | awk -F'|' -v d="$docs/" -v u="$3" "$_READER_AWK"'
     function newest(i,   k) { while ((i in N) && k++ < 32) i = N[i]; return i }
     function plain(w) { gsub(/\\"/, "\"", w); gsub(/\\\\/, "\\", w); return w }
-    function cost(   i, k, v, s, w, t, a, b) {
-      k = split(line_kv("shared"), a, " "); for (i = 1; i <= k; i++) { v = index(a[i], ":"); b[substr(a[i], 1, v - 1)] = " owed already by " substr(a[i], v + 1) }
-      for (i = 1; i <= 3; i++) if ((v = line_kv(P[i])) != "") { if (v ~ /^[0-9]+$/) { t += v; s = 1; v = v " s" b[P[i]] }
-        w = w (w == "" ? "" : ", ") L[i] " " (v == "none" ? "not taken yet" : v == "unread" ? "not read" : v) }
-      return w == "" ? "what a fix cost is not recorded" : "a fix costs " (s ? "at least " t " s: " : "what is not known: ") w }
-    BEGIN { split("check run read", P, " "); split("merge check,whole run,read", L, ",") }
     $0 == "\034" { part++; next }
     part < 4 { split($0, f, part == 2 ? " " : "\t") }
     !part { if (f[1] ~ /^[RP]$/) Q[f[2]] = f[f[1] == "R" ? 7 : 4]; next }
@@ -125,12 +119,15 @@ run_weighed() (
       if (c !~ /^(fix|defer)$/ || (w = plain(line_kv("why"))) == "" && line_kv("severity") == "" && C[i] == c) next
       if (!(i in C)) o[++n] = i
       b = line_kv("by"); C[i] = c; Y[i] = (b == "" || b == "orchestrator" ? "the run\047s" : "your") " call: " (c == "fix" ? "fix it first" : "ship it as a known limit")
-      B[i] = " — because " (w == "" ? "no reason was recorded" : w); G[i] = cost() }
+      B[i] = " — because " (w == "" ? "no reason was recorded" : w); G[i] = line_kv("check") "\034" line_kv("run") "\034" line_kv("read") "\034" line_kv("shared") }
     END { for (j = 1; j <= n; j++) { i = o[j]; c = C[i]; s = S[i]; if (s ~ /^(unweighed|asked)$/ || (i in K) && z[K[i], c]++) continue
-        l = "weighed\t" i "\t" R[i] "\t" T[i] "\t" (W[i] ~ /^-?$/ ? "" : "met by: " W[i]) "\t" Y[i] (s == c ? "" : " (" (s == "" ? "settled since" : s) ")") B[i] "\t" G[i]
+        l = "weighed\t" i "\t" R[i] "\t" T[i] "\t" (W[i] ~ /^-?$/ ? "" : "met by: " W[i]) "\t" Y[i] (s == c ? "" : " (" (s == "" ? "settled since" : s) ")") B[i] "\034" G[i] "\034"
         if (s == c) l = l "\tto turn it round: session-poker.sh finding-move " i " " (c == "fix" ? "defer" : "fix") " --why \047<why>\047 --starter person"
         if (c == "fix") x = x l "\n"; else printf "%s\n", l }
-      printf "%s", x }' || return 2
+      printf "%s", x }' | while IFS=$'\034' read -r l check run read shared back; do
+    fix_cost_said "$check" "$run" "$read" "$shared"
+    printf '%s\tthe least a fix cost then: %s%s\n' "$l" "${FM_LEAST:-not recorded}" "$back"
+  done || return 2
 )
 _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed closes, then the amendments
   _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
@@ -760,18 +757,11 @@ EOF
   ta_said() { clean "$(printf '%s' "$1" | sed 's/\\\(.\)/\1/g')"; }  # <a logged field> -> it as typed
   # ta_call_said -> the call ta_called read: who made it, why, and the least a fix cost then, each part as the call holds it.
   ta_call_said() {
-    local by why shared k v w sum="" parts=""
+    local by why check run read shared
     line_field_v by "$_PROOF_ITEM" mby; line_field_v why "$_PROOF_ITEM" mwhy; line_field_v shared "$_PROOF_ITEM" mshared
-    why="$(ta_said "$why")"
-    for k in "check merge check" "run whole run" "read read"; do
-      line_field_v v "$_PROOF_ITEM" "m${k%% *}"
-      case "$v" in '') continue ;; none) v="not taken yet" ;; *[!0-9]*) v="not read" ;; *) sum=$(( ${sum:-0} + v )); v="$v s" ;; esac
-      w=" $shared"
-      case "$w" in *" ${k%% *}:"*) w="${w##* "${k%% *}":}"; v="$v, owed already by ${w%% *}" ;; esac
-      parts="$parts, ${k#* } $v"
-    done
-    printf 'Called to be fixed by %s: %s.' "$by" "${why%.}"
-    [ -z "$parts" ] || printf ' The least a fix cost then: %s (%s).' "${sum:-not known}${sum:+ s}" "${parts#, }"
+    line_field_v check "$_PROOF_ITEM" mcheck; line_field_v run "$_PROOF_ITEM" mrun; line_field_v read "$_PROOF_ITEM" mread
+    why="$(ta_said "$why")"; fix_cost_said "$check" "$run" "$read" "$shared"
+    printf 'Called to be fixed by %s: %s.%s' "$by" "${why%.}" "${FM_LEAST:+ The least a fix cost then: $FM_LEAST.}"
   }
 
   # task-add --findings <record>: a cause called to be fixed is born once a row's section answers it, as start births
