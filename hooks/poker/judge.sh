@@ -175,7 +175,7 @@ COVER_JUDGED
   done <<COVER_FAILED
 $(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $5 == "failing" && !s[$2]++ { print $2 }')
 COVER_FAILED
-  die "Take the review or the regression run each line names and record it with proof-add, or waive a question: waive <question> --why '<why>', on the person's word; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
+  die "Take the review or the regression run each line names and record it with proof-add, or release over a red one by a decision: session-poker.sh $OWED_OVER; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
   exit 1
 }
 

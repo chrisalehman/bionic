@@ -10,6 +10,7 @@
 #   §TWICE
 #   §FIGURES
 #   §ENTRY-FIGURES
+#   §RELEASED-OVER
 #   §COPIES
 #   §LIMITS
 #   §ONE-COUNT
@@ -381,6 +382,36 @@ ef_edit ef4 '/^figure: tests-characters/ { sub(/ · now .*/, " · now -") } /^fi
 LC_ALL=C sed "s/^## $RC_V /## 2.12.0 /; /^figure: /d" "$P/CHANGELOG.md" > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam old; rc_run C
 expect_eq "(ef5) an entry of a release before 2.13.0 is asked for no figure" "0" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -c 'hold no figure \|^figures-stated: ')"
 P="$EF_P" RC_PLAN="$EF_PLAN"
+
+section "§RELEASED-OVER: a bad result the person released over is refused when the entry's reviews leave it out"
+# fails-when: an entry whose reviews lack the result or the reason passes (ov2, ov3), or one with none written passes once the
+# release is approved (ov4); a run that released over none, or one not approved yet, is refused (ov0, ov1); a state that
+# cannot be read passes (ov6).
+OV_P="$P" OV_PLAN="$RC_PLAN"
+cp -R "$P" "$RC_ROOT/project-7" && P="$RC_ROOT/project-7" && RC_PLAN="$P/${OV_PLAN#"$OV_P"/}"
+OV_LOG="$(plan_fixture_log "$RC_PLAN")" OV_C="$(git -C "$P" rev-parse HEAD)" OV_R="the whole run is red at ${OV_C:0:8} on a.test.sh"
+ov_run() { rc_run C; echo "$RC_RC$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^released-over: \|bad result released over: \|released over (' | sed 's/^/|/')"; }
+ov_part() {  # <bullet> -> the entry with a reviews part of that bullet, committed over the fixture's as its writer does
+  git -C "$P" reset -q --hard "$OV_C"; LC_ALL=C awk -v b="$1" '/^### Known limits/ { print "### The reviews\n\n" b "\n" } 1' "$P/CHANGELOG.md" > "$P/c.n" && mv "$P/c.n" "$P/CHANGELOG.md" && git -C "$P" commit -qam part
+  printf 'run/v1|ev=published|part=reviews|commit=%s|at=2026-12-06T12:00:00Z\n' "$(git -C "$P" rev-parse HEAD)" >> "$OV_LOG"; seal_fixture "$RC_PLAN" "$OV_LOG"
+}
+expect_eq "(ov0) a run that released over nothing is asked for no line" "0" "$(ov_run)"
+printf 'run/v1|ev=%s|at=2026-12-06T%s\n' "follow|head=$OV_C|result=red|log=x.log|red=a.test.sh" 11:00:00Z "decision|d=D3|verb=put|over1=whole $OV_R" 11:01:00Z \
+  "waiver|ground=whole|head=$OV_C|by=Pat|why=a waits on a vendor|via=D3" 11:02:00Z >> "$OV_LOG"; seal_fixture "$RC_PLAN" "$OV_LOG"
+expect_eq "(ov1) released over and not approved yet, an entry with no reviews passes: release writes them" \
+  "0|released-over: $RC_V — its entry lists no reviews yet; release $RC_V writes them, each bad result released over among them" "$(ov_run)"
+ov_no() { echo "1|release-check: The reviews of $RC_V omit a bad result released over: Released over: $OV_R — a waits on a vendor; release $RC_V, or once approved reviews-part <the integrate row>, writes it"; }
+ov_part "- adversarial review: pass"
+expect_eq "(ov2) an entry whose reviews leave it out is refused, by its words and the reason" "$(ov_no)" "$(ov_run)"
+ov_part "- Released over: $OV_R"; expect_eq "(ov3) …and one that names the result and not the reason" "$(ov_no)" "$(ov_run)"
+ov_part "- Released over: $OV_R — a waits on a vendor"
+expect_eq "(ov5) one that names both passes" "0|released-over: $RC_V names each bad result released over, with the person's reason" "$(ov_run)"
+git -C "$P" reset -q --hard "$OV_C"; rc_lib proof_approval_event "$RC_PLAN" release by=Pat "head=$OV_C" said=approved; seal_fixture "$RC_PLAN" "$OV_LOG"
+expect_eq "(ov4) the release approved, an entry with no reviews is refused the same way" "$(ov_no)" "$(ov_run)"
+cp "$J/payload/scripts/lib/proof.sh" "$RC_ROOT/proof.sh.real"; echo 'release_over() { return 2; }' >> "$J/payload/scripts/lib/proof.sh"
+expect_eq "(ov6) a state that cannot be read is no answer: exit 2" "2|release-check: $RC_V could not read what the person released over (the run's kept state is unread)" "$(ov_run)"
+mv "$RC_ROOT/proof.sh.real" "$J/payload/scripts/lib/proof.sh"
+P="$OV_P" RC_PLAN="$OV_PLAN"
 
 section "§COPIES: a copy the check refuses names the one home and the command that puts it to the person, and opens no ask"
 # fails-when: the check opens an ask for a copy's approval, or its line names no command that puts the copy to the person.
