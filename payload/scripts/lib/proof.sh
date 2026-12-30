@@ -2604,10 +2604,10 @@ proof_merge_ask() {
 }
 
 # release_grounds <plan> <head> [<tree>] -> what holds a release at <head>, a commit in full: `<red|missing><TAB><name><TAB><words>`
-# each, `whole`, `timed`, `range:<question>`, `review:<question>` or `cause`, one that waits on a call or on its fix. A red is a result
-# that failed, in words that name nothing that moves, off the list once released over (`proof_over`); missing is a result still
-# owed. Exit 0 some, 1 none, 2 unreadable. `facts_state` judges the whole run and the reviews, lib/follow.sh the timed files; a
-# commit of prose or of the release's own documents owes the release check, which is asked apart.
+# each, `whole`, `timed`, `range:<question>`, `review:<question>` or `cause`, one waiting on a call or its fix. A red is a
+# result that failed, in words that name nothing that moves, off the list once released over (`proof_over`); missing is one
+# still owed. Exit 0 some, 1 none, 2 unreadable. `facts_state` judges the whole run and the reviews, lib/follow.sh the timed
+# files; a commit of prose or of the release's own documents owes the release check, asked apart.
 release_grounds() {
   local t="${3:-}" fs st q k x s e w l id c red m rg bad="" out="" IFS=$' \t\n' nl=$'\n' tab=$'\t'
   [ -n "$t" ] || t="$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)"
