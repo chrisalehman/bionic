@@ -188,18 +188,8 @@ s7_transcript() {  # <file> <tick output> [extra assistant tool_use name]
   } > "$f"
 }
 
-s7_fire() {  # <project> <transcript>
-  local home
-  home=$(cd "$(mktemp -d)" && pwd -P)
-  local payload
-  payload=$(jq -nc --arg c "$1" --arg t "$2" --arg s "$SID" --argjson a "${S7_ACTIVE:-false}" \
-    '{session_id:$s,transcript_path:$t,cwd:$c,hook_event_name:"Stop",stop_hook_active:$a,background_tasks:[]}')
-  STOP_D="$1"; STOP_SID="$SID"
-  STOP_OUT=$(env HOME="$home" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" \
-    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 \
-    bash "$HOOK" <<< "$payload" 2>"$STOP_ERRFILE")
-  STOP_RC=$?
-  STOP_ERR=$(cat "$STOP_ERRFILE" 2>/dev/null)
+s7_fire() {  # <project> <transcript> — a plain Stop over that transcript
+  fire "$1" Stop "${S7_ACTIVE:-false}" "$(jq -nc --arg t "$2" '{transcript_path:$t}')"
 }
 
 require_helpers s7_fixture s7_transcript s7_fire
