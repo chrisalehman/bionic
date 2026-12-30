@@ -936,11 +936,11 @@ expect_eq "GR-10d the person's waiver of the question answers a call to fix made
   "rc=1||missing cause $GR_EV#1 is called to fix and no fix of it has landed|rc=0|" "$(gr_waived 45)|$(gr_waived 55)"
 # fails-when: a cause of an older reading called to fix is listed missing once a newer reading of its question fails, so the
 # bad result it is part of cannot be released over; the review's words leave it out; one the person waived holds.
-gr_older() { fr_causes "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece "S3 on no lib/y.sh:1" | sed 's/writer 1 drops its error/a reader hangs/; s/A save can/A read can/' > "$FC_REC/older.md"
+gr_older() { fr_causes "${FC_B:0:10}" "${FC_C:0:10}" "${2:-adversarial}" fail piece "S3 on no lib/y.sh:1" | sed 's/writer 1 drops its error/a reader hangs/; s/A save can/A read can/' > "$FC_REC/older.md"
   gr_review "$(gr_call 1 fix)
 $(gr_call 2 defer)${1:+
-$1}" "$(fr_proof "$FC_C" record/wave-x/older.md adversarial fail piece 2026-10-12T12:20:00Z)
-$(fr_call record/wave-x/older.md#1 fix orchestrator 2026-10-12T12:21:00Z "" "Older fails.")"; gr "$FC_R"; }  # [<later event>] -> the list
+$1}" "$(fr_proof "$FC_C" record/wave-x/older.md "${2:-adversarial}" fail piece "2026-10-12T${3:-12:20}:00Z")
+$(fr_call record/wave-x/older.md#1 fix orchestrator 2026-10-12T12:21:00Z "" "Older fails.")"; gr "$FC_R"; }  # [<later event> [<question> <hour:minute of the older reading>]] -> the list
 expect_eq "GR-10e a cause of an older reading called to fix is part of what its failing question found, until the person waives it" \
   "red $GR_ADV the adversarial review found: Writer 1 fails; Older fails|rc=0||rc=1|" \
   "$(gr_older)|$(gr_older "run/v1|ev=waiver|question=adversarial|head=$FC_R|by=Pat|why=w|at=2026-10-12T12:50:00Z")"
@@ -952,6 +952,10 @@ $(gr_call 2 defer)"; gr "$FC_R"; fi; }
 expect_eq "GR-10f the first registered question failed: the cause of its newest reading is named, and an older reading's with it" \
   "red $GR_ADV the adversarial review found: Writer 1 fails|rc=0||red $GR_ADV the adversarial review found: Writer 1 fails; Older fails|rc=0|adversarial" \
   "$(gr_first)|$(gr_first older)$(gr_first >/dev/null; fc_lib '_proof_reviews_load "$2"; printf "%s\n" "${_PROOF_REVIEWS%%$'\''\n'\''*}"' | cut -f7)"
+# fails-when: a cause another question found is told as part of what the failing one found.
+expect_eq "GR-10g a cause of another question, which has passed since, is listed on its own" \
+  "red $GR_ADV the adversarial review found: Writer 1 fails|missing cause record/wave-x/older.md#1 is called to fix and no fix of it has landed|rc=0|" \
+  "$(gr_older "" structure 11:20)"
 fc_unpage "$FC_REC/older.md"
 fc_published T6 "$FC_F6" > "$FC_SEED"
 gr_review "$(gr_call 1 fix)
