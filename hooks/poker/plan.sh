@@ -28,7 +28,8 @@ poker_say_notes() {
 # run_calls <plan> <project root> <until> [<units_growth lines>] -> the hand-holds line over the window from the plan's approval
 # to <until>, then the calls the release approval prints: a `call` fact per call, amendment and raise of the person's, with its
 # minutes (its event's, else its row's size, else "-"), an amendment's words those its ask's close holds; then an
-# `overrun`, `waiver`, `instruction` or `repeat` line per overrun, waiver, standing instruction and repeat of the person's. A fact written after <until> is not read; 2 when the run's facts cannot be read.
+# `overrun`, `waiver`, `instruction` or `repeat` line per overrun, waiver, standing instruction and repeat of the person's, then
+# run_weighed's. A fact written after <until> is not read; 2 when the run's facts cannot be read.
 run_calls() {
   local plan="$1" root="$2" until="$3" since hh calls="" callp="" ruled a growth
   bionic_need proof.sh _proof_ask && bionic_need worktree.sh _wt_proofs_path && bionic_need units.sh units_growth \
@@ -91,7 +92,43 @@ run_calls() {
         else if (!(r in ANY)) call("born", r ", added to the plan after its approval", "-", c, "-", row_mins(r)) }
       for (i = 1; i <= nj; i++) call("born", jo[i] ", born of a finding the fix policy leaves out", "-", J[jo[i]], "-", row_mins(jo[i]))
       printf "%s", o }'
+  run_weighed "$plan" "$root" "$until"
 }
+# run_weighed <plan> <project root> <until> -> a `weighed` line per cause called to ship, then per cause called to fix: the
+# cause, its rating, its sentence, who meets it, the call, whose and why, the least a fix cost then, and the command that turns
+# round a call that stands. A cause two reads registered is listed once, by its newest id; one whose call no longer stands is
+# not. 2 unread.
+run_weighed() (
+  set -o pipefail
+  bionic_need owed.sh owed_findings_said && st="$(owed_findings_said "$1" "$2")" && _proof_restated_load "$1" "$2" || return 2
+  docs="$(docs_root "$2")"; _proof_heads "$docs"
+  { printf '%s\n\034\n' "$_PROOF_REVIEWS" "$_PROOF_RESTATED" "$st"
+    PROOF_AT="$_PROOF_AT" proof_findings_each ${_PROOF_RECS[@]+"${_PROOF_RECS[@]}"}; printf '\034\n'
+    reader_kinds "$(reader_log "$1")" finding 1; } | awk -F'|' -v d="$docs/" -v u="$3" "$_READER_AWK"'
+    function newest(i,   k) { while ((i in N) && k++ < 32) i = N[i]; return i }
+    function plain(w) { gsub(/\\"/, "\"", w); gsub(/\\\\/, "\\", w); return w }
+    $0 == "\034" { part++; next }
+    part < 4 { split($0, f, part == 2 ? " " : "\t") }
+    !part { if (f[1] ~ /^[RP]$/) Q[f[2]] = f[f[1] == "R" ? 7 : 4]; next }
+    part == 1 { if (f[2] != "") N[f[2]] = f[1]; next }
+    part == 2 { S[f[1]] = f[4]; next }
+    part == 3 { r = substr(f[1], length(d) + 1); i = r "#" f[2]; R[i] = f[3]; K[i] = Q[r] "|" f[7]; T[i] = f[8] == "" ? f[7] : f[8]; W[i] = f[12]; next }
+    line_kv("at") > u { next }
+    { i = newest(line_kv("ref")); c = line_kv("to"); sub(/^deferred$/, "defer", c); if ((w = line_kv("stated")) != "") T[i] = plain(w)
+      # A sentence given again repeats where the cause stands, and is no call.
+      if (c !~ /^(fix|defer)$/ || (w = plain(line_kv("why"))) == "" && line_kv("severity") == "" && C[i] == c) next
+      if (!(i in C)) o[++n] = i
+      b = line_kv("by"); C[i] = c; Y[i] = (b == "" || b == "orchestrator" ? "the run\047s" : "your") " call: " (c == "fix" ? "fix it first" : "ship it as a known limit")
+      B[i] = " — because " (w == "" ? "no reason was recorded" : w); G[i] = line_kv("check") "\034" line_kv("run") "\034" line_kv("read") "\034" line_kv("shared") }
+    END { for (j = 1; j <= n; j++) { i = o[j]; c = C[i]; s = S[i]; if (s ~ /^(unweighed|asked)$/ || (i in K) && z[K[i], c]++) continue
+        l = "weighed\t" i "\t" R[i] "\t" T[i] "\t" (W[i] ~ /^-?$/ ? "" : "met by: " W[i]) "\t" Y[i] (s == c ? "" : " (" (s == "" ? "settled since" : s) ")") B[i] "\034" G[i] "\034"
+        if (s == c) l = l "\tto turn it round: session-poker.sh finding-move " i " " (c == "fix" ? "defer" : "fix") " --why \047<why>\047 --starter person"
+        if (c == "fix") x = x l "\n"; else printf "%s\n", l }
+      printf "%s", x }' | while IFS=$'\034' read -r l check run read shared back; do
+    fix_cost_said "$check" "$run" "$read" "$shared"
+    printf '%s\tthe least a fix cost then: %s%s\n' "$l" "${FM_LEAST:-not recorded}" "$back"
+  done || return 2
+)
 _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed closes, then the amendments
   _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
   _reader_of "$1" waiver,raise,repeat,born,ruling
@@ -720,18 +757,11 @@ EOF
   ta_said() { clean "$(printf '%s' "$1" | sed 's/\\\(.\)/\1/g')"; }  # <a logged field> -> it as typed
   # ta_call_said -> the call ta_called read: who made it, why, and the least a fix cost then, each part as the call holds it.
   ta_call_said() {
-    local by why shared k v w sum="" parts=""
+    local by why check run read shared
     line_field_v by "$_PROOF_ITEM" mby; line_field_v why "$_PROOF_ITEM" mwhy; line_field_v shared "$_PROOF_ITEM" mshared
-    why="$(ta_said "$why")"
-    for k in "check merge check" "run whole run" "read read"; do
-      line_field_v v "$_PROOF_ITEM" "m${k%% *}"
-      case "$v" in '') continue ;; none) v="not taken yet" ;; *[!0-9]*) v="not read" ;; *) sum=$(( ${sum:-0} + v )); v="$v s" ;; esac
-      w=" $shared"
-      case "$w" in *" ${k%% *}:"*) w="${w##* "${k%% *}":}"; v="$v, owed already by ${w%% *}" ;; esac
-      parts="$parts, ${k#* } $v"
-    done
-    printf 'Called to be fixed by %s: %s.' "$by" "${why%.}"
-    [ -z "$parts" ] || printf ' The least a fix cost then: %s (%s).' "${sum:-not known}${sum:+ s}" "${parts#, }"
+    line_field_v check "$_PROOF_ITEM" mcheck; line_field_v run "$_PROOF_ITEM" mrun; line_field_v read "$_PROOF_ITEM" mread
+    why="$(ta_said "$why")"; fix_cost_said "$check" "$run" "$read" "$shared"
+    printf 'Called to be fixed by %s: %s.%s' "$by" "${why%.}" "${FM_LEAST:+ The least a fix cost then: $FM_LEAST.}"
   }
 
   # task-add --findings <record>: a cause called to be fixed is born once a row's section answers it, as start births
@@ -1828,11 +1858,7 @@ RR_MATRIX
     [ "$RR_PREVIEW" = yes ] || exit 1
   }
   rr_unstated() {
-    if proof_findings_standing "$PV_PLAN" 2>/dev/null | /usr/bin/grep "^$2 S1 " >/dev/null; then
-      rr_gap "$1, and its finding ($2) is an S1, never waived" "brief <review row>" "fix it with a row, then draw its reader with that command,"
-    else
-      rr_gap "$1, and no finding${2:+ ($2)} states what you would see go wrong if it is waived" "finding-move ${2:-<record>#<n>} stated '<what goes wrong>'"
-    fi
+    rr_gap "$1, and no finding${2:+ ($2)} states what you would see go wrong if it is waived" "finding-move ${2:-<record>#<n>} stated '<what goes wrong>'"
   }
   # An early draw withdraws the newest unanswered page and closes its asks.
   rr_withdraw() {
@@ -1881,7 +1907,7 @@ RR_MATRIX
       done
     done
     [ "$n" -eq "$RR_N" ] || return 0
-    for a in KIND KEY DO ELSE WHYS SUBJ DLAB OLAB DDO ODO PICK STATED; do
+    for a in KIND KEY DO ELSE WHYS SUBJ DLAB OLAB DDO ODO PICK; do
       eval 'for ((i = 0; i < RR_N; i++)); do tmp[i]="${RR_'"$a"'[${ord[i]}]:-}"; done
             for ((i = 0; i < RR_N; i++)); do RR_'"$a"'[i]="${tmp[i]}"; done'
     done
@@ -1996,8 +2022,9 @@ RR_MATRIX
     rr_verdict
     rr_fact title "$RR_PROJ" "$RR_REL" "$(sitrep_date "$(sitrep_now)" '%A %-I:%M %p')" "head $RR_H8" \
       "$([ "$RR_TOTAL" -eq 0 ] || printf '%d of %d tasks landed' "$RR_LANDED" "$RR_TOTAL")${RR_DROPPED:+, $RR_DROPPED dropped}"
-    # What a yes stands for: each waiver, each raised limit, then each other call with its reason and the minutes it adds.
-    all="$(printf '%s\n' "${RR_CALLF:-}" | awk -F'\t' '$1 == "waiver" { print; next } $1 != "call" { next }
+    # What a yes stands for: each waiver, each raised limit, then each other call with its reason and the minutes it adds,
+    # and each cause weighed.
+    all="$(printf '%s\n' "${RR_CALLF:-}" | awk -F'\t' '$1 == "waiver" { print; next } $1 == "weighed" { c = c $0 "\n"; next } $1 != "call" { next }
       { e = $3 (($4 != "" && $4 != "-") ? ": " $4 : "") (($5 != "" && $5 != "-") ? " — because " $5 : " — no reason recorded")
         e = e (($6 != "" && $6 != "-") ? " · " $6 : "") (($7 ~ /^[0-9]+$/) ? " · adds " $7 " min" : " · adds not recorded")
         e = "call\t" $2 "\t" e "\n"; if ($2 ~ /raise$/) r = r e; else c = c e }
@@ -2039,7 +2066,7 @@ RR_MATRIX
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
-    printf '%s\n' "${RR_CALLF:-}" | awk -F'\t' 'NF && $1 != "call" && $1 != "waiver"'
+    printf '%s\n' "${RR_CALLF:-}" | awk -F'\t' 'NF && $1 !~ /^(call|waiver|weighed)$/'
     printf '%s\n' "$RR_GROWTH" | units_growth_said | awk 'NR == 1 { print "tasks\t" $0; next } NF { print "own\t" $0 }'
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
     awk -F'|' "$_READER_AWK"'ev() == "asked" && line_kv("permit") != "" {
@@ -2127,9 +2154,8 @@ RR_MATRIX
       printf '%s\n\n## Replay\n\n' "$1"
       printf 'release-approval/v1|plan=%s|head=%s|at=%s|decisions=%s\n' "$PV_PLAN" "$RR_HEAD" "${RR_AT:-$(iso_now)}" "$RR_N"
       for ((i = 0; i < RR_N; i++)); do
-        printf 'release-approval/v1|dec=%s|key=%s|default=%s|other=%s|pick=%s|choices=%s/%s|why=%s%s\n' "$((i + 1))" "${RR_KEY[$i]}" \
-          "${RR_DO[$i]}" "${RR_ELSE[$i]}" "${RR_PICK[$i]}" "$(rr_word "${RR_DLAB[$i]}")" "$(rr_word "${RR_OLAB[$i]}")" "${RR_WHYS[$i]}" \
-          "${RR_STATED[$i]:+|stated=${RR_STATED[$i]}}"
+        printf 'release-approval/v1|dec=%s|key=%s|default=%s|other=%s|pick=%s|choices=%s/%s|why=%s\n' "$((i + 1))" "${RR_KEY[$i]}" \
+          "${RR_DO[$i]}" "${RR_ELSE[$i]}" "${RR_PICK[$i]}" "$(rr_word "${RR_DLAB[$i]}")" "$(rr_word "${RR_OLAB[$i]}")" "${RR_WHYS[$i]}"
       done
       printf '%s' "$RR_CARRY" | while IFS= read -r i; do [ -z "$i" ] || printf 'carried: %s\n' "$i"; done
     } >| "$BIONIC_NEW" 2>/dev/null && mv -f "$BIONIC_NEW" "$f" 2>/dev/null
@@ -2138,7 +2164,7 @@ RR_MATRIX
   }
 
   poker_verb_release_approval() {
-    local wv nm line key reply ac tier st au ruled person owes why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again fo fw fs fd ad od mk fk ftl u ua ub uc
+    local wv nm line key reply ac tier st au ruled person owes why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again ad od mk fk ftl u ua ub uc
     if ! bionic_need proof.sh proof_last_line || ! _proof_reader_load; then
       poker_unloaded "lib/proof.sh or lib/reader.sh" "release-approval with the same arguments"
     fi
@@ -2204,7 +2230,7 @@ RR_MATRIX
     case "$RR_HH" in *$'\n'*) RR_CALLF="${RR_HH#*$'\n'}"; RR_HH="${RR_HH%%$'\n'*}" ;; esac
 
     RR_N=0; RR_ASIDE=""; RR_FASKS=""
-    RR_KIND=(); RR_KEY=(); RR_DO=(); RR_ELSE=(); RR_WHYS=(); RR_SUBJ=(); RR_DLAB=(); RR_OLAB=(); RR_DDO=(); RR_ODO=(); RR_PICK=(); RR_STATED=()
+    RR_KIND=(); RR_KEY=(); RR_DO=(); RR_ELSE=(); RR_WHYS=(); RR_SUBJ=(); RR_DLAB=(); RR_OLAB=(); RR_DDO=(); RR_ODO=(); RR_PICK=()
 
     # Waivers: the run's open waive: asks, then the ones the red check owes, each once, never the regression; one
     # another session raised is owed too. A gate's ask is an aside in its own words (`owed_list_plan`).
@@ -2226,15 +2252,17 @@ RR_OWED
         [ "$RR_PREVIEW" = yes ] || poker_owed_close "$PV_REPO" "$key" "passing reading"
         continue
       fi
-      line="$(proof_last_line "$PV_PLAN" review "$q" 2>/dev/null)"; why="not held at this head"; fid=""
+      line="$(proof_last_line "$PV_PLAN" review "$q" 2>/dev/null)"; why="not held at this head"; fid=""; wv="waive $q"
       # A failing review's waiver is the sentence of the worst cause it still owes.
-      ev="$(printf '%s\n' "$RR_JUDGED" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $5 == "failing" { print $6; exit }')"
-      if [ -n "$ev" ]; then why="failing at this head"
+      IFS=$'\t' read -r ev reply <<< "$(printf '%s\n' "$RR_JUDGED" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $5 == "failing" { print $6 "\t" $7; exit }')"
+      # One held by its causes with no call alone waits on those, and one that failed is released over by a decision.
+      case "$reply" in unweighed|asked) continue ;; esac
+      if [ -n "$ev" ]; then why="failing at this head"; [ -n "$reply" ] || wv="$OWED_OVER"
         fid="$(proof_findings_standing "$PV_PLAN" 2>/dev/null | awk -v e="$ev#" \
-          'index($1, e) == 1 && $4 ~ /^(fix|unweighed)$/ && (f == "" || $2 < b) { f = $1; b = $2 } END { print f }')"; fi
+          'index($1, e) == 1 && $4 ~ /^(fix|unweighed|asked)$/ && (f == "" || $2 < b) { f = $1; b = $2 } END { print f }')"; fi
       sent="$(proof_finding_stated "$PV_PLAN" "$fid")"; sent="${sent%.}"
       [ -z "$fid" ] || [ -n "$sent" ] || rr_unstated "the $q review fails at this head" "$fid"
-      rr_add waive "$key" "waive $q" "-" "-" "${sent:-The $q review, $why}." waive withhold \
+      rr_add waive "$key" "$wv" "-" "-" "${sent:-The $q review, $why}." waive withhold \
         "the release goes without a passing $q review at this head, and the waiver is recorded as yours" \
         "the $q review must pass at this head before the release"
     done <<RR_WAIVES
@@ -2250,6 +2278,7 @@ RR_WAIVES
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}")"; then
       poker_unread "each matrix row's ruling (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
+    poker_fold_ask RR_REFD "$RR_AGAIN" "$PV_PLAN" reader_refuted
     if ! RR_MEASURES="$(rr_measures "$PV_PLAN")"; then
       poker_unread "each measure row's record (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
@@ -2278,15 +2307,17 @@ RR_WAIVES
         continue
       fi
       if [ "$st" != pending ]; then RR_ACU[g]=$((RR_ACU[g] + 1)); else RR_ACR[g]=$((RR_ACR[g] + 1)); fi
+      behind=""; case "$au"$'\n'"$RR_REFD" in REFUTED*|*$'\n'"$ac"$'\t'*) behind=yes ;; esac
       if [ "$au" = REFUTED ]; then why="refuted by the auditor"
+      elif [ -n "$behind" ]; then why="refuted by a review"
       elif [ -n "$owes" ]; then why="which still owes $owes"
       elif [ "$st" != discharged ]; then why="not run on this release"
       else why="not confirmed by the auditor on this release"; fi
       sent=""; wv="waive $ac"
-      if [ "$au" = REFUTED ]; then
-        fid="$(rr_ref "$ac" 2)"; [ -z "$fid" ] || sent="$(proof_finding_stated "$PV_PLAN" "$fid")"
+      if [ -n "$behind" ]; then
+        # A refutation is waived by the person's call on its cause, and by nothing else.
+        fid="$(rr_ref "$ac" 2)"; [ -z "$fid" ] || { sent="$(proof_finding_stated "$PV_PLAN" "$fid")"; wv="finding-move $fid defer --why '<why>' --starter person"; }
         [ -n "$sent" ] || rr_unstated "$ac is refuted" "$fid"
-        case "$(proof_finding_sentence "$PV_PLAN" "$fid" 2>/dev/null)" in offered$'\t'*) wv="finding-move $fid defer" ;; esac
       fi
       sent="${sent:-$(rr_criterion_says "$ac" "$why")}"
       rr_add row "row:$ac" "$wv" "-" "$why" "${sent%.}." waive "run it" \
@@ -2317,11 +2348,8 @@ RR_ROWS_EOF
       RR_TACC="$RR_TACC acceptance — $x"
     fi
 
-    # Findings: one fact each, a decision only when one awaits the person; one that owes a sentence and has none is counted by its title.
+    # Findings: one fact each, no decision but to take back a carry; one that owes a sentence and has none is counted by its title.
     RR_FLINES=""; RR_FIDS=""; RR_CARRY=""; RR_FKEYS=""
-    poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_findings
-    RR_RFIND="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'
-      NF > 1 { print line_kv("ref") "\t" line_kv("to") }')"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
     RR_QOF="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'
       line_kv("ev") == "proof" { print line_kv("evidence") "\t" line_kv("question") }')"
@@ -2340,7 +2368,6 @@ RR_ROWS_EOF
       sent="${stated:-$(rr_field "$line" sentence)}"; sent="${sent%.}"; ftl="$(rr_field "$line" title)"
       fk=""; [ -n "$sent" ] || { sent="${ftl%.}"
         case "$(proof_finding_sentence "$PV_PLAN" "$fid" 2>/dev/null)" in never$'\t'*) ;; *) fk=finding-unstated ;; esac; }
-      IFS='	' read -r _ to <<< "$(printf '%s\n' "$RR_RFIND" | awk -F'\t' -v f="$fid" '$1 == f { l = $0 } END { print l }')"
       q="$(printf '%s\n' "$RR_QOF" | awk -F'\t' -v e="$ev" '$1 == e { q = $2 } END { print q }')"; num="${fid##*#}"
       RR_FIDS="${RR_FIDS}finding:$fid"$'\n'
       [ "$state" != deferred ] || RR_CARRY="${RR_CARRY}$fid"$'\n'
@@ -2359,26 +2386,13 @@ RR_ROWS_EOF
       elif [ "$state" = waived ]; then grp=A
       elif for ac in $(rr_ref "$fid" 1); do ! dec="$(rr_dec_of "row:$ac")" || break; done; [ -n "$dec" ]; then
         grp=A
-      elif [ "$state" = open ] && case "${to:-}" in ''|defer|deferred) ;; fix) ! _proof_fix_ruled "$PV_PLAN" "$fid" ;; *) false ;; esac && ! rr_dec_of "waive:$q" >/dev/null; then
-        # A finding open with no row and no move of the person's is a numbered decision, the policy's fix first. An S1
-        # is never carried. A waiver of its question on the page answers it, so it waits on that decision.
-        fs=""
-        if [ "$sev" = S1 ]; then fo="-"; fw="hold"; fd="nothing moves, and the release waits until it is fixed"
-        else fo="finding-move $fid defer"; fw="carry"; fs="$(proof_finding_sentence "$PV_PLAN" "$fid" 2>/dev/null)"
-          case "$fs" in offered$'\t'*) fs="${fs#*$'\t'}" ;; *) fs="" ;; esac
-          fd="it ships as a known limit of this release${fs:+, which reads: $fs}"; fi
-        rr_add finding "finding:$fid" "finding-move $fid fix" "$fo" "the release approval: fixed" "$sent (${q:-a review} #$num)." \
-          "fix now, one row" "$fw" "a row is added to fix it, and the release waits until that row lands" "$fd"
-        RR_STATED[RR_N - 1]="$fs"
-        ! printf '%s' "$RR_AGAINST" | /usr/bin/grep -qxF -- "finding:$fid" || RR_PICK[RR_N - 1]=other
-        grp=A; dec="$RR_N"
-      elif printf '%s' "$RR_AGAINST" | /usr/bin/grep -qxF -- "finding:$fid" && ! rr_carried "$RR_DIR" "$fid"; then
-        rr_add finding "finding:$fid" "-" "finding-move $fid fix" "the release approval: fixed instead of carried" \
+      elif [ "$state" = deferred ] && printf '%s' "$RR_AGAINST" | /usr/bin/grep -qxF -- "finding:$fid" && ! rr_carried "$RR_DIR" "$fid"; then
+        rr_add finding "finding:$fid" "-" "finding-move $fid fix --why '<why>' --starter person" "the release approval: fixed instead of carried" \
           "$sent (${q:-a review} #$num)." carry "fix now, one row" "it stays carried as a known limit of this release" \
           "a row is added to fix it, and the release waits until that row lands"
         grp=A; dec="$RR_N"
-      elif [ "$state" = open ]; then
-        grp=A; dec="$(rr_dec_of "waive:$q")" || dec=""
+      elif case "$state" in unweighed) line="no call yet" ;; asked) line="asked of you" ;; fix) line="called to fix" ;; *) false ;; esac; then
+        grp=A; dec="$(rr_dec_of "waive:$q")" || { dec=""; sent="$sent ($line)"; }
       fi
       case "$grp" in
         F) [ -n "$fk" ] || fk=finding-fixed; ftl="${q:-a review} #$num${rows:+ · fixed by $(printf '%s' "$rows" | sed 's/,/, /g')}" ;;
@@ -2448,7 +2462,7 @@ RR_DISP_EOF
     # Every ask waiting on the person (`ask_waits_on`) is on the page: one not numbered above is an aside in its own
     # words. Never the regression's waiver.
     while IFS='	' read -r key _ ttl line; do
-      case "$key" in ''|gate:*|waive:regression|decide:goal:*) continue ;; esac
+      case "$key" in ''|gate:*|finding:*|waive:regression|decide:goal:*) continue ;; esac
       rr_dec_of "$key" >/dev/null && continue
       case $'\n'"$RR_FASKS" in *$'\n'"$key"$'\n'*) continue ;; esac
       { declare -F ask_waits_on >/dev/null 2>&1 && [ "$(ask_waits_on "$key" "$PV_PLAN" "$PV_REPO")" = user ]; } || continue

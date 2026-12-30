@@ -2492,8 +2492,8 @@ units_fix_forecast() {
 }
 
 # fix_cost_now <plan> <question> [<record>#<n>] -> the least a fix costs now, in seconds by the run's own record (lib/past.sh):
-# `check`, `run` and `read`, the newest merge check, whole run and read of <question>, each `<part>\t<seconds>\t<shared>`, then
-# `the least\t<their sum>\t<leaves out …>`. A part never taken reads `not taken yet` and one unread `not read`, never 0. <shared>:
+# `check`, `run` and `read`, the newest merge check, whole run and read of <question>, each `<part>\t<seconds>\t<shared>`.
+# A part never taken reads `not taken yet` and one unread `not read`, never 0. <shared>:
 # the other open fixes that owe the part already, a row, or a cause called to fix that no row has yet; the merge check is each
 # fix's own, and <record>#<n>, the cause weighed, is no other. The writer's own time is in none of it. 2 unread.
 fix_cost_now() {
@@ -2515,8 +2515,7 @@ fix_cost_now() {
       n = split($3, f, ","); r = o = 0; for (i = 1; i <= n; i++) { had[f[i]]; r += asks(f[i]); o += f[i] == own }
       if (!o) owe($1, r); next }
     part == 2 { split($0, f, " "); if (f[4] == "fix" && f[1] != own && !(f[1] in had)) owe(f[1], asks(f[1])); next }
-    { print $0 "\t" S[$1]; if ($2 ~ /^[0-9]+$/) { sum += $2; some = 1 } else out = out (out == "" ? "leaves out " : ", ") $1 }
-    END { print "the least\t" (some ? sum : "not taken yet") "\t" out }'
+    { print $0 "\t" S[$1] }'
 }
 
 # units_growth <plan> [<its units_rows>] -> `<id>\t<planned|added>\t<cause>\t<class>` per row; rc 1 when no rows read.
