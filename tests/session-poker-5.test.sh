@@ -2237,9 +2237,10 @@ sa_row() { ta_put "$PSR" "| T7 | 4 | build | Start the row. One verb starts it. 
 sa_approved() { bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$SP_SCR/lib" "$PSR"; }
 sa_keep() { rm -rf "$TMPROOT/$1"; cp -Rp "$RSR" "$TMPROOT/$1"; }
 sa_back() { chmod -R u+w "$RSR/.bionic"; rm -rf "$RSR"; cp -Rp "$TMPROOT/$1" "$RSR"; SA_ARGS=(T7); SA_AT="$RSR"; SA_ENV=(SA=1); }
+sa_first() { case "$1" in budget|whole-run|start-*) ;; *) return 1 ;; esac; }  # <ground> -> 0 when start asks it before it makes anything
 sa_set() {  # <ground> -> the world where that ground alone stands, SA_ARGS, SA_AT and SA_ENV: what start is given, where, under what
   local t="$RSR/.bionic/tmp" art=record/wave-01-fixture/T7.md
-  case "$1" in whole-run|start-*|budget|no-reuse|worktree) sa_back sa-new ;; *) sa_back sa-born ;; esac
+  sa_back sa-born; case "$1" in no-reuse|worktree) sa_back sa-new ;; *) ! sa_first "$1" || sa_back sa-new ;; esac
   case "$1" in
     deadline) SA_ENV=(BIONIC_DEADLINE_S=1 PATH="$SA_JQ:$PATH") ;;
     attest-failed) rm -f "$t/preflight-$SID.state"; mkdir "$t/preflight-$SID.state" ;;
@@ -2284,10 +2285,10 @@ while IFS=$'\t' read -r sa_g sa_w sa_s; do
   sa_set "$sa_g"; sa_n="$(so_made "$RSR" T7)"; sa_start; SA_GOT="$RC"
   case "$OUT" in *"${sa_s:-$sa_w}"*) SA_GOT="$SA_GOT said" ;; *) printf '%s\n' "$OUT" | tail -12 | sed 's/^/    start: /' ;; esac
   case "$OUT" in *'start — dispatch: {'*) SA_GOT="$SA_GOT called" ;; esac
-  case "$sa_g" in whole-run|start-*|budget) SA_GOT="$SA_GOT, made $(( $(so_made "$RSR" T7) - sa_n ))" ;; esac
+  ! sa_first "$sa_g" || SA_GOT="$SA_GOT, made $(( $(so_made "$RSR" T7) - sa_n ))"
   SA_SAID="$(sa_wall; cat "$TMPROOT/sa-err")"
   case "$SA_SAID" in *"$sa_w"*) SA_GOT="$SA_GOT; the wall too" ;; *) printf '%s\n' "$SA_SAID" | cut -c1-600 | sed 's/^/    wall: /' ;; esac
-  case "$sa_g" in whole-run|start-*|budget) sa_n="1 said, made 0; the wall too" ;; *) sa_n="1 said; the wall too" ;; esac
+  sa_n="1 said; the wall too"; ! sa_first "$sa_g" || sa_n="1 said, made 0; the wall too"
   expect_eq "SA-3 AC-25.2 $sa_g: start is refused in the wall's words, with no call printed" "$sa_n" "$SA_GOT"
 done <<< "$SA_CASES"
 
