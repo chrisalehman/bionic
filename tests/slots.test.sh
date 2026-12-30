@@ -1028,7 +1028,8 @@ expect_eq "o-m.2 under the mutant the early hold reads held, so o3b fails" \
 section "ONE-PASS — which names are writers is asked once, whatever the number held"
 
 # The turn end's two slot reads, roster_slot_writers and fill_gate_owed over its answer, on rosters of 1, 2 and 10
-# writers held since their patrol orders, beside a running writer and a read-only role. PATH shims log every program
+# writers held since their patrol orders, each bound to a task that writes, beside a running writer, a read-only role and
+# a walk's agent under a role that can write. PATH shims log every program
 # the libraries start by name; a per-name question shows as starts that grow with the number held.
 OP_SHIM="$TMPROOT/one-pass-shim"
 mkdir -p "$OP_SHIM"
@@ -1040,10 +1041,13 @@ op_world() {  # <held> -> the folder holding the roster, ack ledger and orders
   local d="$TMPROOT/one-pass-$1" i=1
   mkdir -p "$d"
   : > "$d/led"
+  printf '%s\n' '## Tasks' '' '| id | step | kind | task | waits-on | size | serves | files | artifact |' '|---|---|---|---|---|---|---|---|---|' \
+    '| T1 | 4 | build | Build it. | — | 30 | REQ-1 | lib/a.sh | — |' '| T2 | 4 | walk | Walk it. | — | 30 | REQ-1 | .bionic/docs/record/w.md | — |' > "$d/p.plan.md"
   {
+    own_row name=W-walk agent_id=b3 plan="$d/p.plan.md" row=T2
     while [ "$i" -le "$1" ]; do
-      own_row name="W-$i" agent_id="a$i"
-      own_row name="W-$i" agent_id="a$i" "held=2026-12-07T10:06:00Z kept fp=f$i"
+      own_row name="W-$i" agent_id="a$i" plan="$d/p.plan.md" row=T1
+      own_row name="W-$i" agent_id="a$i" "held=2026-12-07T10:06:00Z kept fp=f$i" plan="$d/p.plan.md" row=T1
       i=$((i + 1))
     done
     own_row name=W-run agent_id=b1
@@ -1065,7 +1069,7 @@ op_read() {  # <lib dir> <world> -> `<writers>|<owed>|<starts>`
 OP_LIB="$REPO_ROOT/payload/scripts/lib"
 OP_W1="$(op_world 1)"; OP_W2="$(op_world 2)"; OP_W10="$(op_world 10)"
 OP_1="$(op_read "$OP_LIB" "$OP_W1")"; OP_2="$(op_read "$OP_LIB" "$OP_W2")"; OP_10="$(op_read "$OP_LIB" "$OP_W10")"
-expect_eq "op1 one held: the held writer and the running one are the writers, both owed" "W-1 W-run|2" "${OP_1%|*}"
+expect_eq "op1 one held: the held writer and the running one are the writers, both owed, the walk's agent none" "W-1 W-run|2" "${OP_1%|*}"
 expect_eq "op2 ten held: the ten and the running one, in roster order, all owed" \
   "W-1 W-2 W-3 W-4 W-5 W-6 W-7 W-8 W-9 W-10 W-run|11" "${OP_10%|*}"
 expect_true "op3 precondition: the shims counted the reads' program starts" test "${OP_1##*|}" -gt 0

@@ -24,14 +24,15 @@ role_is_readonly() {  # <subagent_type> -> 0 a read-only role · 1 anything else
   return 1
 }
 
-# By the latest row's `subagent_type=`; no row, an empty or unknown type or an unreadable roster is a writer.
+# The names that take a writer's place, by the task, plan and role of the latest row (lib/fill.sh `fill_takes_room`); no
+# row, an empty or unknown role or an unreadable roster is a writer.
 roster_writer_names() {  # <roster file>; stdin: names, one a line -> the writers among them, in order
-  local f="${1:-}" names="" nm types type nn=0 nt=0 out="" ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
+  local f="${1:-}" names="" nm types type row plan nn=0 nt=0 out="" ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
   while IFS= read -r nm || [ -n "$nm" ]; do
     case "$nm" in *[![:space:]]*) names="${names}${nm}"$'\n'; nn=$((nn + 1)) ;; esac
   done
   [ "$nn" -gt 0 ] || return 0
-  if [ -z "$f" ] || [ ! -f "$f" ] || [ -L "$f" ] || [ ! -r "$f" ]; then
+  if [ -z "$f" ] || [ ! -f "$f" ] || [ -L "$f" ] || [ ! -r "$f" ] || ! bionic_need fill.sh fill_takes_room; then
     printf '%s' "$names"
     return 0
   fi
@@ -42,19 +43,21 @@ roster_writer_names() {  # <roster file>; stdin: names, one a line -> the writer
       f = ENVIRON["ROSTER_BOW_F"]
       while ((getline line < f) > 0) {
         if (index(line, rpfx) != 1) continue
-        np = split(line, p, "|"); nm = ""; st = ""
+        np = split(line, p, "|"); nm = ""; st = ""; rw = ""; pl = ""
         for (i = 1; i <= np; i++) {
           if (substr(p[i], 1, 5) == "name=") nm = substr(p[i], 6)
+          else if (substr(p[i], 1, 4) == "row=") rw = substr(p[i], 5)
+          else if (substr(p[i], 1, 5) == "plan=") pl = substr(p[i], 6)
           else if (substr(p[i], 1, 14) == "subagent_type=") st = substr(p[i], 15)
         }
-        if (nm in want) last[nm] = st
+        if (nm in want) last[nm] = st "|" rw "|" pl
       }
       close(f)
       for (i = 1; i <= nn; i++) if (ask[i] != "") print "T:" ((ask[i] in last) ? last[ask[i]] : "")
     }' </dev/null 2>/dev/null)"
-  while IFS= read -r nm <&3 && IFS= read -r type; do
+  while IFS= read -r nm <&3 && IFS='|' read -r type row plan; do
     case "$type" in T:*) nt=$((nt + 1)) ;; *) break ;; esac
-    role_is_readonly "${type#T:}" || out="${out}${nm}"$'\n'
+    ! fill_takes_room "$plan" "${row:-$nm}" "${type#T:}" || out="${out}${nm}"$'\n'
   done 3<<ROSTER_WN_NAMES <<ROSTER_WN_TYPES
 $names
 ROSTER_WN_NAMES

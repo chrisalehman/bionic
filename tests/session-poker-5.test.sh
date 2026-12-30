@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §PERSON-OWES, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §DESIGN-CHANGED, §ITEM, §PARTS,
-# §START, §START-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -544,7 +544,7 @@ so_call() {
       '{session_id: $s, transcript_path: $t, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Agent", tool_use_id: "toolu_so",
         tool_input: {name: $n, subagent_type: $r, description: "the row", prompt: ($b + "\nRead the brief first."), run_in_background: true}}' \
     | ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WALL_VERBOSE=1 bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 ))"
-  case "$out" in *'no room for one more writer'*) printf room ;; *"places are taken"*) printf batch ;; *) printf -- - ;; esac
+  case "$out" in *'no room for one more writer'*) printf room ;; *"places are taken"*) printf batch ;; *"the run's writer budget"*) printf cap ;; *) printf -- - ;; esac
   printf '%s' "$out" > "$TMPROOT/so-said"
 }
 section "§YES-NO: one act that waits on a go-ahead is put and ruled as yes or no, in the same frame; a no grants nothing"
@@ -2011,7 +2011,7 @@ so_fill() { forget_digest "$RSR"; poke "$RSR" tick; printf '%s|%s' "$(printf '%s
 
 section "§START-ROOM: a writer starts beside another agent only where the machine has room for it, at the start and at the dispatch wall; alone it starts, and a reader starts (AC-28.2)"
 # fails-when: the start or the wall lets a writer in beside an agent on a full machine, or says no cores in use or share; either
-# refuses a writer that would work alone, or a reader; the tick offers what they refuse, or offers none where they start it.
+# refuses a writer that would work alone, or the wall a reader with no task; the tick offers what they refuse, or offers none where they start it.
 bound 240
 sr_world start-room; new_roster "$RSR"; so_landed 2
 SR_M="$TMPROOT/holds-T7"; mkdir -p "$SR_M/.bionic/docs/record/wave-01-fixture/briefs/" "$SR_M/.worktrees/99-01-T70"
@@ -2020,25 +2020,25 @@ mkdir "$SR_M/.worktrees/99-01-T7"; : > "$SR_M/.bionic/docs/record/wave-01-fixtur
 expect_eq "SR-0 what a start made is counted by the row's own names, in a folder whose path holds the id (another row's|its own)" \
   "0|2" "$SR_M0|$(so_made "$SR_M" T7)"
 export BIONIC_PROBE_BUSY_CORES=5.0
-add_row "$RSR" name=res-1 agent_id=ares1 subagent_type=bionic:researcher plan="$PSR"
-expect_eq "SR-1 5 of 8 cores busy, a task costing 2, the share 80% less one core: with a researcher at work a writer's start is refused and makes nothing (rc|why)" \
+add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"
+expect_eq "SR-1 5 of 8 cores busy, a task costing 2, the share 80% less one core: with another writer at work a writer's start is refused and makes nothing (rc|why)" \
   "1 room" "$(so_start "$RSR" T7)"
 expect_contains "SR-1b …it states the cores in use, the share and who is at work" "5.0 of 8 cores are in use" "$(cat "$TMPROOT/so-out")"
 expect_contains "SR-1c …" "the share is 80%" "$(cat "$TMPROOT/so-out")"
-expect_contains "SR-1d …" "at work: res-1" "$(cat "$TMPROOT/so-out")"
-expect_eq "SR-1e …and the tick offers no writer" "|the gate gives no room (its line above); 2 writer row(s) wait." "$(so_fill)"
+expect_contains "SR-1d …" "at work: T1" "$(cat "$TMPROOT/so-out")"
+expect_eq "SR-1e …and the tick offers no writer" "|the gate gives no room (its line above); 1 writer row(s) wait." "$(so_fill)"
 so_fill > /dev/null; expect_contains "SR-1f …whose gate line says the cores, those in use, what is promised and not in use yet, those held back and those free" \
-  "cores=8 busy=5.0 promised=0 held=2.6 free=0.4 " "$(s47_lines gate)"
+  "cores=8 busy=5.0 promised=2 held=2.6 free=0 " "$(s47_lines gate)"
 expect_eq "SR-2 the same room, asked by the dispatch wall: a writer is refused" "room" "$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
 expect_contains "SR-2b …stating the cores in use and the share" "5.0 of 8 cores are in use" "$(cat "$TMPROOT/so-said")"
-expect_eq "SR-3 a reader is not refused for room there, nor at its start (wall|start)" "-|0 -" "$(so_call "$RSR" "$PSR" T7 bionic:researcher)|$(so_start "$RSR" T7 bionic:researcher)"
+expect_eq "SR-3 an agent with no task, whose role only reads, is not refused for room there" "-" "$(so_call "$RSR" "$PSR" res-9 bionic:researcher)"
 new_roster "$RSR"
 expect_eq "SR-4 no agent at work, the machine as busy: the tick offers one writer, and start and wall let it in" "T1||0 -|-" \
   "$(so_fill)|$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
-add_row "$RSR" name=res-2 agent_id=ares2 subagent_type=bionic:researcher plan="$PSR"
+add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"
 export BIONIC_PROBE_BUSY_CORES=1.0
-expect_eq "SR-5 the cores free again, the agent still at work: both let the writer in" "0 -|-" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
-add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; add_row "$RSR" name=T5 row=T5 agent_id=at5 plan="$PSR"
+expect_eq "SR-5 the cores free again, one other writer at work: both let the writer in" "0 -|-" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+add_row "$RSR" name=T5 row=T5 agent_id=at5 plan="$PSR"
 expect_eq "SR-6 idle, with two writers that have asked for no run yet: what they are promised is held for them, and both refuse a third" \
   "1 room|room" "$(so_start "$RSR" T7)|$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
 rm -f "$BIONIC_GATE_DIR/cost/agents"
@@ -2067,6 +2067,59 @@ expect_eq "SR-8e …the same run another agent's: T1 has had none, and both refu
 export BIONIC_GATE_DIR="$SP_GATE_DIR"
 unbound
 
+section "§READER-NO-ROOM: a task that only reads needs no room and no writer's place, whatever role runs it, and with only readers at work a first writer starts (AC-26.2, AC-26.3)"
+# fails-when: a reader at work keeps a first writer out; a site that asks who needs room reads the role of an agent with a task;
+# one that asks what an agent may do reads its task.
+bound 240
+sr_world reader-room; new_roster "$RSR"; so_landed 2; export BIONIC_PROBE_BUSY_CORES=5.0
+rr_both() { printf '%s|%s' "$(so_start "$RSR" "$1" "$2")" "$(so_call "$RSR" "$PSR" "$1" "$2")"; }
+rr_open() {  # <name>:<role>... -> the roster holds these alone, each name that is a task's bound to it
+  local a n; new_roster "$RSR"
+  for a in "$@"; do
+    n="${a%%:*}"; set -- plan="$PSR" agent_id="a$n" name="$n" subagent_type="bionic:${a#*:}"
+    [ "$n" = "${n#T}" ] || set -- "$@" row="$n"
+    add_row "$RSR" "$@"
+  done
+}
+# Both writers' files are documents, since a walk waits on each open task that writes a tracked path.
+ta_put "$PSR" '| T1 | 4 | build | The first build. It lands. | — | 30 | REQ-1 | .bionic/docs/specs/a.md | — |
+| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | .bionic/docs/specs/s.md | — |'
+seal_fixture "$PSR" "$SR_LOG"
+rr_open res-1:researcher res-2:researcher
+expect_eq "RR-1 AC-26.2 two readers at work, the machine full: the tick offers a first writer, and the start and the wall let it in" \
+  "T1||0 -|-" "$(so_fill)|$(rr_both T7 bionic:senior-implementor)"
+ta_put "$PSR" '| T8 | 4 | walk | Walk the change. It is seen to work. | approval:plan | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T8.md | .bionic/docs/record/wave-01-fixture/T8.md |'
+seal_fixture "$PSR" "$SR_LOG"
+rr_open T8:implementor
+expect_eq "RR-2 the one at work runs a walk under a role that can write: it is no writer, and a first writer goes in" \
+  "T1||0 -|-" "$(so_fill)|$(rr_both T7 bionic:senior-implementor)"
+rr_open T1:implementor
+expect_eq "RR-3 AC-26.3 beside a writer, the machine full: a ready walk is offered, and the start and the wall let it in under a role that can write" \
+  "T8||0 -|-" "$(so_fill)|$(rr_both T8 bionic:implementor)"
+expect_eq "RR-3b …where a writer is refused by both" "1 room|room" "$(rr_both T7 bionic:senior-implementor)"
+expect_eq "RR-4 a task that writes needs room under a role that only reads, too (start|wall)" "1 room|room" \
+  "$(rr_both T7 bionic:researcher)"
+ta_put "$PSR" '| T9 | 4 | verify | Check the change. It holds. | approval:plan | 30 | REQ-1 | lib/z.sh | — |'; seal_fixture "$PSR" "$SR_LOG"
+expect_eq "RR-4b …and so does one whose kind only reads and whose files write a tracked path (start|wall)" "1 room|room" \
+  "$(rr_both T9 bionic:implementor)"
+export BIONIC_PROBE_BUSY_CORES=1.0
+sed 's/^parallel-budget: .*/parallel-budget: writers=1 source=user/' "$PSR" > "$PSR.t" && mv "$PSR.t" "$PSR"; seal_fixture "$PSR" "$SR_LOG"
+rr_open T1:implementor
+expect_eq "RR-5 a person's limit of one writer, taken: a writer is refused by it, a walk is not" "cap|-" "$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)|$(so_call "$RSR" "$PSR" T8 bionic:implementor)"
+rr_open T8:implementor
+expect_eq "RR-5b …and an open walk takes none of it" "-" "$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"
+rr_open T8:implementor res-1:researcher
+for l in T8 res-1; do swept_marker_write "$(roster_of "$RSR")" "$(iso_ago 30)" "$SID" "$l" "a$l" UNMET; done
+poke "$RSR" tick
+expect_eq "RR-6 what an agent may do is still asked by its role: a walk's agent that ended with nothing written owes it, a researcher does not" \
+  "1|1" "$(outg -c "UNMET T8 .*contract is unmet$")|$(outg -c "UNMET res-1 .*its role writes nothing")"
+jq -cn --arg s "$SID" --arg c "$RSR" --arg t "$TMPROOT/so-none.jsonl" '{session_id: $s, transcript_path: $t, cwd: $c, hook_event_name: "PreToolUse",
+  tool_name: "SendMessage", tool_use_id: "toolu_rr", tool_input: {to: "T8", message: "Walk the second page too."}}' \
+  | ( cd "$RSR" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" > /dev/null 2>&1 )
+expect_eq "RR-6b …and a message to it is kept as its ruling" "1" "$(/usr/bin/grep '|ev=ruling|' "$SR_LOG" | /usr/bin/grep -c '|writer=T8|.*Walk the second page too')"
+export BIONIC_PROBE_BUSY_CORES=3.0; rm -f "$BIONIC_GATE_DIR/cost/agents"
+unbound
+
 section "§START-BATCH: a task that starts takes a place in the batch, beside the versions that stand unproven, and has it back at a whole run's result (AC-28.5)"
 # fails-when: the count reads the landed versions alone; a landed writer holds two places, or a reader one; the refusal
 # names no batch; versions that owe no whole run hold places; the tick offers a task past the last place; a whole run's result gives no place back; `regression: end`
@@ -2087,7 +2140,8 @@ expect_contains "SB-2b …naming the batch, what stands and which task holds a p
   "the batch's 3 places are taken: 2 versions stand unproven and these tasks are open: T1" "$(cat "$TMPROOT/so-out")"
 expect_contains "SB-2c …the dispatch wall in the same words" "the batch's 3 places are taken: 2 versions stand unproven and these tasks are open: T1" "$(cat "$TMPROOT/so-said")"
 expect_contains "SB-2d …and so does the tick, which offers no writer" "|the batch's 3 places are taken: 2 versions stand unproven and these tasks are open: T1" "$(so_fill)"
-expect_eq "SB-3 a reader takes no place: it starts" "0 -|-" "$(so_start "$RSR" T7 bionic:researcher)|$(so_call "$RSR" "$PSR" T7 bionic:researcher)"
+ta_put "$PSR" '| T8 | 4 | walk | Walk the change. It is seen to work. | approval:plan | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T8.md | — |'; sb_set 3
+expect_eq "SB-3 a task that only reads takes no place: the wall lets its agent in under a role that can write" "-" "$(so_call "$RSR" "$PSR" T8 bionic:implementor)"
 expect_eq "SB-4 the task that holds the place is not refused by itself: its next agent is let in" "-" "$(so_call "$RSR" "$PSR" T1 bionic:implementor)"
 SB_H="$(git -C "$RSR" rev-parse HEAD)"
 printf 'run/v1|ev=follow|head=%s|result=red|at=2026-10-25T09:00:00Z\n' "$SB_H" >> "$SR_LOG"; seal_fixture "$PSR" "$SR_LOG"

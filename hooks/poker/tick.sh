@@ -406,8 +406,8 @@ TICK_WAIT
 # TICK_ROOM_OWN when the log is no newer than BIONIC_WATCH_STAMP.
 tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   local n m ids chain split cur last log own="" wkey=""
-  read -r n m ids <<< "$(printf '%s\n' "$SCHED_WAITING" | awk -F'\t' -v ro=" $(fill_readonly_ids "$SCHED_PLAN" 2>/dev/null) " '
-    $1 == "" || index(ro, " " $1 " ") { next }
+  read -r n m ids <<< "$(printf '%s\n' "$SCHED_WAITING" | awk -F'\t' -v rooms="$(fill_rooms "$SCHED_PLAN")" '
+    $1 == "" || index(rooms, " " $1 "=r ") { next }
     !($1 in w) { id[++n] = $1; w[$1] = 1 }
     $2 !~ /^approval:/ { c[$1] = 1 }
     END { for (k = 1; k <= n; k++) if (c[id[k]]) { m++; a = a "," id[k] }
@@ -753,23 +753,20 @@ tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end sin
 # An agent the session stopped since its last start owes no UNMET: the stop is the act UNMET names, and a stop's own
 # turn end, judged before its report is read, is no news of it. Nor one a later message or its live run set to work.
 tick_unmet_ends() {  # -> UNMET owed per unacked name whose turn ended unmet, keyed on its at
-  local n at st ends stopped="" sent="" writers said
+  local n id at st ends stopped="" sent="" said
   ends="$(roster_turn_ends "$ROSTER_FILE")"
   case "$ends" in *$'\t'UNMET*) ;; *) return 0 ;; esac
-  writers=$'\n'"$(roster_writer_names "$ROSTER_FILE" <<< "$TICK_UNACKED_NAMES")"$'\n'
   [ -n "${TICK_TR:-}" ] || TICK_TR="$(session_transcript "$SESSION_ID")" || TICK_TR=""
   [ -z "$TICK_TR" ] || { stopped="$(tick_stopped_since_start "$(live_stops "$TICK_TR")")"; sent="$(live_messages "$TICK_TR")"; }
-  while IFS=$'\t' read -r n _ at st; do
+  while IFS=$'\t' read -r n id at st; do
     n="$(clean "$n")"
     case "$stopped" in *"|$n|"*) continue ;; esac
     case "${TICK_RUNS_KEY:-}" in "RUNNING $n "*|*$'\n'"RUNNING $n "*) continue ;; esac
     printf '%s\n' "$sent" | awk -v n="$n" -v at="$(_la_norm_ts "$at")" '$1 == n && $2 > at { f = 1 } END { exit !f }' && continue
     case "$st|"$'\n'"$TICK_UNACKED_NAMES" in UNMET\|*$'\n'"$n"$'\n'*) ;; *) continue ;; esac
     said="UNMET $n — its turn ended at $at and its contract is unmet"
-    case "$writers" in
-      *$'\n'"$n"$'\n'*) tick_owe UNMET "$n" "stopped without its deliverable: send it the UNMET line, or stop it" "$said" "$at" ;;
-      *) say "$said; its role writes nothing, so it owes nothing" ;;
-    esac
+    if role_is_readonly "$(line_field "$(roster_row_for_id "$ROSTER_FILE" "$id")" subagent_type)"; then say "$said; its role writes nothing, so it owes nothing"
+    else tick_owe UNMET "$n" "stopped without its deliverable: send it the UNMET line, or stop it" "$said" "$at"; fi
   done <<< "$ends"
 }
 # tick_stopped_since_start <live_stops lines> -> `|<name>|...` for each roster name a TaskStop named, by name, address or
