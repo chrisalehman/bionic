@@ -56,7 +56,7 @@ fc_crit() {  # <name> <question> <record>... -> a critic's roster row pushed the
 }
 section "§SENTENCE: a carry holds its sentence: stated before the page, drawn on it, carried by its move, refused at the page when missing"
 # fails-when: the page renders over a carry with no sentence or puts its approval first; or the Known limits refuse
-# after the carry's move, or the carry waits on nothing the person can name.
+# after the carry's move, or the carry waits on nothing the person can name; or a cause a decision asks is asked twice (SENT-5).
 FC_SA=record/wave-x/structure.md#1; FC_SB=record/wave-x/structure-whole.md#1; FC_SC=record/wave-x/adversarial-whole.md#1
 fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a name could be clearer\nsentence: 1 a name you read is unclear'
 fc_record structure-whole structure whole $'finding: 1 S3 on lib/x.sh:1 a word could be plainer\nsentence: 1 a word you read is hard'
@@ -76,6 +76,10 @@ expect_eq "SENT-2b …drawing each carried finding under Findings in its sentenc
   "$(fc_has "$(fc_carried)" "The sentence of structure.md#1.")|$(fc_has "$(fc_carried)" "The sentence of structure-whole.md#1.")|$(fc_under Findings | gc 'carried as known limit')"
 FC_SN="$(fc_said "$FC_SC")"; fc_page
 FC_S4="$FC_SN|$(fc_sdec | gc 'a path you use could break (no call yet)')|$(fc_keys | gc finding:)|$(fc_decision 'is not asked: ' | gc -F "$FC_SC has no call yet: session-poker.sh finding-move $FC_SC fix|defer --why '<why>'")"
+cp "$FC_LOG" "$TMPROOT/sent.log"; poke "$RFC" decisions put next 'whether it ships' --holds none "${PUT_PARTS[@]}" --grants "1=finding:$FC_SC:defer"; FC_SN="$RC"; fc_page
+expect_eq "SENT-5 a cause an open decision asks opens no question of its own beside it: the page says it is asked, shows that decision, and asks no release until it is answered" "0|0|1|0|1|1|1|0" \
+  "$FC_SN|$FC_RC|$(gc '|ev=ask|key=decide:' "$FC_LOG")|$(gc '|ev=ask|key=finding:' "$FC_LOG")|$(fc_sdec | gc 'a path you use could break (asked of you)')|$(fc_facts aside | gc 'whether it ships')|$(fc_decision 'is not asked: ' | gc "$FC_SC waits on the person's answer to D[0-9]")|$(fc_keys | gc approve:release)"
+cp "$TMPROOT/sent.log" "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
 fr_call "$FC_SC" defer orchestrator 2026-10-12T15:00:00Z >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"; fc_page
 expect_eq "SENT-4 a cause with no call is no decision of the person's: the page names its command and asks no release; once it is called to ship, the release is asked" \
   "0|1|0|1|approve:release approve:merge" "$FC_S4|$(fc_keys | fc_flat)"
