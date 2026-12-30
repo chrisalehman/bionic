@@ -486,7 +486,7 @@ cr_rec() { local f="$1"; shift; printf '%s\n' "$@" > "$CR_DIR/$f.md"; }  # <name
 cr_add() {
   local n; n="$(cksum < "$CR_LOG")"
   pah_poke "$PAH_P" pah-cr proof-add criterion "$1" "record/wave-01-fixture/$2.md"
-  printf '%s|%s|%s' "$PAH_RC" "$([ "$n" = "$(cksum < "$CR_LOG")" ] && echo same || echo grew)" "$(sed -n 's/^.*REFUSED — //p' <<< "$PAH_OUT" | sed "s#^the record record/wave-01-fixture/$2.md ##")"
+  printf '%s|%s|%s' "$PAH_RC" "$([ "$n" = "$(cksum < "$CR_LOG")" ] && echo same || echo grew)" "$(sed -n 's/^.*REFUSED — //p' <<< "$PAH_OUT" | sed "s#^the record record/wave-01-fixture/$2.md ##; s/ Fix: measure or correct it, then bash .*proof-add criterion <AC-id> <record>$//")"
 }
 CR_WAS="$(cr_cells)"
 expect_contains "CR-0 precondition: the four measured criteria wait" "AC-9.1=pending: AC-9.2=pending: AC-9.3=pending: AC-9.4=pending:" "$CR_WAS"
@@ -505,7 +505,7 @@ cr_bad() {
   expect_eq "$what" "1|same|$want" "$(cr_add "$ac" bad)"
 }
 cr_bad "CR-2 AC-12.2 a record of a version code changed since is refused, nothing written" AC-9.2 \
-  "measured $CR_OLD, and the working head $(fixture_git "$PAH_P-wave" rev-parse --short=12 HEAD) does not stand on it: code changed since, or it is no commit of the branch. Measure the working head in a new record. Nothing is written." "head: $CR_OLD"
+  "measured $CR_OLD, and the working head $(fixture_git "$PAH_P-wave" rev-parse --short=12 HEAD) does not stand on it: code changed since, or it is no commit of the branch. Nothing is written." "head: $CR_OLD"
 cr_bad "CR-3 AC-12.2 …one that names no criterion" AC-9.2 "carries no criterion: line. Nothing is written." "criterion: "
 cr_bad "CR-3b …one that names another" AC-9.2 "names the criterion AC-9.1, not AC-9.2. Nothing is written." "criterion: AC-9.1"
 cr_bad "CR-4 AC-12.2 …one whose measurement misses its target, as it says" AC-9.2 "misses its target: measured 1,500 s, target under 1,490 s. Nothing is written." "measured: 1,500 s" "result: missed"
@@ -527,12 +527,12 @@ cr_two() { cr_cells | tr ' ' '\n' | /usr/bin/grep -E '^AC-9\.[12]=' | paste -sd'
 expect_eq "CR-10 a review refutes both: the proven one reads refuted" "AC-9.1=refuted:record/wave-01-fixture/good.md AC-9.2=pending:" "$(cr_two)"
 cr_ruled() { bash -c '. "$1/walls.sh" && DOCS_ROOT="$2" && matrix_row_ruled TM "$3" REFUTED "" 0 record/wave-01-fixture/good.md; echo $?' _ "$PAH_LIB" "$PAH_P/.bionic/docs" "$1"; }
 expect_eq "CR-10b the gate takes a measure's record for its ruling, and never one a review refuted" "0|1" "$(cr_ruled discharged)|$(cr_ruled refuted)"
-CR_OUT="it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move record/wave-01-fixture/ev-cr.md#<n> defer --why '<why>' --starter person. Nothing is written."
+CR_OUT="Nothing is written. Fix: it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move record/wave-01-fixture/ev-cr.md#<n> defer --why '<why>' --starter person."
 expect_eq "CR-11 AC-12.2 a full record for a criterion a review refuted is refused, naming what ends it, nothing written" \
-  "1|same|AC-9.1 stands refuted by record/wave-01-fixture/ev-cr.md; $CR_OUT" "$(cr_add AC-9.1 good)"
+  "1|same|AC-9.1 stands refuted by record/wave-01-fixture/ev-cr.md. $CR_OUT" "$(cr_add AC-9.1 good)"
 cr_sum() { /usr/bin/grep -v '^run/v1|ev=asked|' "$CR_LOG" | cksum; }   # the prompt the person sees leaves its own line
 CR_SUM="$(cr_sum)"; pah_poke "$PAH_P" pah-cr waive AC-9.1 --why 'it is close enough'
-expect_eq "CR-12 …and so is its waiver" "1|$CR_SUM|yes" "$PAH_RC|$(cr_sum)|$(/usr/bin/grep -qF "REFUSED — AC-9.1 stands refuted by record/wave-01-fixture/ev-cr.md; $CR_OUT" <<< "$PAH_OUT" && echo yes)"
+expect_eq "CR-12 …and so is its waiver" "1|$CR_SUM|yes" "$PAH_RC|$(cr_sum)|$(/usr/bin/grep -qF "REFUSED — AC-9.1 stands refuted by record/wave-01-fixture/ev-cr.md. $CR_OUT" <<< "$PAH_OUT" && echo yes)"
 { printf '# the walk\n\nhead: %s\n\n| AC | verdict | why |\n|---|---|---|\n' "$CR_H"
   tr ' ' '\n' <<< "$CR_WAS" | sed 's/=.*//' | awk 'NF { print "| " $0 " | " ($0 == "AC-9.3" || $0 == "AC-9.4" ? "UNVERIFIABLE" : "CONFIRMED") " | seen |" }'; printf '\nverdict: CONFIRMED — seen\n'; } > "$CR_DIR/walk-cr.md"
 pah_poke "$PAH_P" pah-cr proof-add walk record/wave-01-fixture/walk-cr.md

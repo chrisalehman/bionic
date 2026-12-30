@@ -1448,25 +1448,24 @@ PF_PAIRS_LIST
     poker_need walls.sh matrix_refuted_exit "$2"
     l="$(_proof_ask "$PV_PLAN" reader_refuted "$PV_PLAN")" || [ $? = 1 ] || poker_fold_unread "$2"
     l="$(awk -F'\t' -v c="$1" '$1 == c { print $2; exit }' <<< "$l")"; [ -n "$l" ] || return 0
-    die "REFUSED — $1 stands refuted by $(clean "$l"); $(matrix_refuted_exit "$(clean "$l")"). Nothing is written."
+    die "REFUSED — $1 stands refuted by $(clean "$l"). Nothing is written. Fix: $(matrix_refuted_exit "$(clean "$l")")."
     exit 1
+  }
+  criterion_no() {  # <why>
+    die "REFUSED — $1. Nothing is written. Fix: measure or correct it, then bash ${HOOK_DIR}/session-poker.sh proof-add criterion <AC-id> <record>"; exit 1
   }
   # criterion_add: `proof ac= head= evidence= target= measured= result=met`, one criterion from one record (`plan_record_judge`).
   criterion_add() {
     local again="proof-add criterion with the same arguments" cell got h t m
     poker_need plan-read.sh plan_read_criterion "$again"; poker_need plan.sh plan_record_judge "$again"
-    if ! cell="$(plan_read_criterion "$PV_PLAN" "$PF_AC")"; then
-      die "REFUSED — $PV_PLAN names no criterion $(clean "$PF_AC"). Nothing is written."; exit 1
-    fi
+    cell="$(plan_read_criterion "$PV_PLAN" "$PF_AC")" || criterion_no "$PV_PLAN names no criterion $(clean "$PF_AC")"
     refuted_refuse "$PF_AC" "$again"
-    if ! got="$(plan_record_judge "$PF_AC" "$(sed -n 's/^test=//p' <<< "$cell")" "$PF_REAL")"; then
-      die "REFUSED — the record $PF_REL $(clean_whole "$got"). Nothing is written."; exit 1
-    fi
+    got="$(plan_record_judge "$PF_AC" "$(sed -n 's/^test=//p' <<< "$cell")" "$PF_REAL")" || criterion_no "the record $PF_REL $(clean_whole "$got")"
     IFS=$'\t' read -r h t m <<< "$got"
     got="$(commit_on "$h" "$PV_REPO" "$PF_HEAD")" && facts_cover "$PV_PLAN" "$got" "$PF_HEAD" >/dev/null 2>&1
     case $? in
       0) ;;
-      1) die "REFUSED — the record $PF_REL measured $(clean "$h"), and the working head ${PF_HEAD:0:12} does not stand on it: code changed since, or it is no commit of the branch. Measure the working head in a new record. Nothing is written."; exit 1 ;;
+      1) criterion_no "the record $PF_REL measured $(clean "$h"), and the working head ${PF_HEAD:0:12} does not stand on it: code changed since, or it is no commit of the branch" ;;
       *) poker_fold_unread "$again" ;;
     esac
     proof_event "$PV_PLAN" "ac=$PF_AC" "head=$got" "evidence=$PF_REL" "target=$t" "measured=$m" result=met \

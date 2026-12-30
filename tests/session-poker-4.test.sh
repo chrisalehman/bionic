@@ -660,7 +660,7 @@ expect_eq "CU-1 an adversarial review whose cause refutes it registers (exit 0),
   "0|1|refuted  record/wave-01-fixture/walk-two.md|$CU_BY" "$RC|$(wk_ev proof | /usr/bin/grep -c '|kind=review|.*st-cu.md|.*|refutes=AC-1.1|')|$(wk_cell AC-1.1 AC-1.3)"
 poke "$RWK" waive AC-1.1 --why 'close enough'
 expect_eq "CU-2 the lead's waive is refused, naming the review and the person's call" "1|1" \
-  "$RC|$(/usr/bin/grep -c "AC-1.1 stands refuted by $CU_REL; .*finding-move $CU_REL#<n> defer --why '<why>' --starter person" <<< "$OUT")"
+  "$RC|$(/usr/bin/grep -c "AC-1.1 stands refuted by $CU_REL\. .*finding-move $CU_REL#<n> defer --why '<why>' --starter person" <<< "$OUT")"
 cp "$WK_LOG" "$TMPROOT/cu.log"
 poke "$RWK" finding-move "$CU_REL#1" defer --why 'it ships as a known limit' --starter person
 expect_eq "CU-3 the person's call to ship the cause rules it: waived" "0|discharged waiver " "$RC|$(wk_cell AC-1.1)"
