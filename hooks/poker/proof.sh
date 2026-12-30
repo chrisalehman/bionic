@@ -1637,8 +1637,8 @@ PF_PAIRS_LIST
       fi
       proof_finding_event "$PV_PLAN" "${FM_F[@]}"
     fi || { die "REFUSED — the move of $(clean "$FM_ID") could not be written to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."; exit 2; }
-    # The person's carry accepts the limit: each criterion its finding refutes is waived with it.
-    [ "$FM_TO:${FM_SAID:+1}" != defer:1 ] || for FM_A in $FM_AC; do waive_write "$FM_A" "$FM_WHO" "${FM_WHY:-$FM_SAID}" "finding-move with the same arguments"; done
+    # The person's carry accepts the limit: each criterion its finding refutes is waived with it. The orchestrator's was refused above.
+    [ "$FM_TO" != defer ] || for FM_A in $FM_AC; do waive_write "$FM_A" "$FM_WHO" "${FM_WHY:-$FM_SAID}" "finding-move with the same arguments"; done
     proof_owed close "$(carry_owed_key "$FM_ID")" "finding-move $FM_TO"
     # A DEFERRAL IS THE USER'S ANSWER, NOT THE END OF THE ASK: the finding is carried, so its item stays open answered
     # carry and waits on the release approval, whose reply closes it. The orchestrator's is no answer of theirs: it closes.

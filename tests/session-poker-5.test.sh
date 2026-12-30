@@ -2258,11 +2258,13 @@ seal_fixture "$PBM" "$BM_L"
 bm() { poke "$RBM" finding-move "$BM_D/$1" "${@:2}"; }   # <record>#<n> <operand>...
 bm_n() { log_untag < "$BM_L" | /usr/bin/grep -c -- "$1" || :; }
 bm_ev() { log_untag < "$BM_L" | /usr/bin/grep -F "|ref=$BM_D/$1|" | tail -1 | tr '|' '\n' | /usr/bin/grep -E "^($2)=" | paste -sd'|' -; }
+OWED_ROOT="$RBM" OWED_PLAN="$PBM" bash -c '. "$1/owed.sh"; for i in 2 4; do owed_open --answers "carry;fix" "$(finding_owed_key "$2#$i")" t r; done' _ "$SP_SCR/lib" $BM_D/new.md >/dev/null
+bm_asks() { bash "$SP_SCR/reader.sh" "$PBM" asks | /usr/bin/grep -oE 'answer=[a-z]*|new.md:.' | paste -sd' ' -; }   # -> the causes still asked, each after its answer
 bm_says() { outg -cF -- "$1" || :; }
 bm new.md#4 defer --why 'the "retry" covers it'
-expect_eq "BM-1 the orchestrator ships a cause, with its reason, the cost, what it was made on and the reviewer's sentence" \
-  "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|check=none|run=none|read=none|of=S2 on no|stated=A save can be lost.|1" \
-  "$RC|$(bm_ev new.md#4 'to|by|why|check|run|read|shared|of|said|stated')|$(bm_says 'the least a fix costs now: not taken yet')"
+expect_eq "BM-1 the orchestrator ships a cause, with its reason, the cost, what it was made on and the reviewer's sentence, and asks no more of it" \
+  "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|check=none|run=none|read=none|of=S2 on no|stated=A save can be lost.|1|new.md:2" \
+  "$RC|$(bm_ev new.md#4 'to|by|why|check|run|read|shared|of|said|stated')|$(bm_says 'the least a fix costs now: not taken yet')|$(bm_asks)"
 BM_P=' an agent could do this harm by plain mistake'
 for c in "new.md#1|says$BM_P" 'new.md#2|is rated S1' 'new.md#3|says AC-1.1 is not met' "old.md#1|does not say whether$BM_P"; do
   bm "${c%|*}" defer --why x
@@ -2275,8 +2277,8 @@ expect_eq "BM-2c a fix is the orchestrator's, held to the cause's files" "0|to=f
 bm new.md#2 defer --said 'ship it'; BM_S="$RC|$(bm_ev new.md#2 'to|by|said|stated')"
 bm new.md#3 defer --why rare --said 'ship "it"' 'My own words.'
 expect_eq "BM-3 the person ships an S1, and with it an unmet criterion, waived in their name" \
-  "0|to=defer|by=$GIT_AUTHOR_NAME|said=ship it|stated=A save can be lost.|0|to=defer|by=$GIT_AUTHOR_NAME|said=ship \\\"it\\\"|title='a' drops its error|stated=My own words.|1" \
-  "$BM_S|$RC|$(bm_ev new.md#3 'to|by|said|title|stated')|$(bm_n "ev=waiver|ac=AC-1.1|.*by=$GIT_AUTHOR_NAME|why=rare|")"
+  "0|to=defer|by=$GIT_AUTHOR_NAME|said=ship it|stated=A save can be lost.|0|to=defer|by=$GIT_AUTHOR_NAME|said=ship \\\"it\\\"|title='a' drops its error|stated=My own words.|1|answer=carry new.md:2" \
+  "$BM_S|$RC|$(bm_ev new.md#3 'to|by|said|title|stated')|$(bm_n "ev=waiver|ac=AC-1.1|.*by=$GIT_AUTHOR_NAME|why=rare|")|$(bm_asks)"
 bm new.md#2 fixed T1; bm new.md#1 fix --said 'fix it'; BM_N="$(bm_n 'ev=finding')"; BM_S=""
 for c in '3 fix' '2 defer' '2 fix' '1 defer' '1 fix'; do bm new.md#$c --why x; BM_S="$BM_S$RC$(bm_says "; the person's call stands")"; done
 expect_eq "BM-4 the orchestrator's call never replaces the person's, either way and past a move to a row" "1111111111|$BM_N" "$BM_S|$(bm_n 'ev=finding')"
@@ -2286,7 +2288,7 @@ bm_back() { ( cd "$RBM" && eval "$(outg '^poker: finding-move — undo: ' | sed 
 bm new.md#4 fix --why x; bm_back; BM_S="$?|$(bm_ev new.md#4 'to|by|why|said')"
 bm new.md#4 fix --said x; bm_back
 expect_eq "BM-6 the way back runs as printed: the old reason, and the person's word once their call stands" \
-  "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|0|to=defer|by=$GIT_AUTHOR_NAME|why=the \\\"retry\\\" covers it|said=back" "$BM_S|$?|$(bm_ev new.md#4 'to|by|why|said')"
+  "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|0|to=defer|by=$GIT_AUTHOR_NAME|why=the \\\"retry\\\" covers it|said=back" "$BM_S|$?|$(bm_ev new.md#4 'to|by|why|said|stated')"
 unbound
 
 section "§TURN-SHARE: the tick's status line and the situation report give one share of the turn ends that ran out of time, a killed one counted"

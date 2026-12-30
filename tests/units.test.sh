@@ -1300,7 +1300,7 @@ fc_call() {  # -> the least the call on the second cause says, then the cost its
     | sed -n 's/.*the least a fix costs now: \([^(]*\) (.*/\1/p'
   /usr/bin/grep "|ref=$RF_EV#2|to=fix|" "$(run_log "$RF_P")" | tail -1 | tr '|' '\n' | /usr/bin/grep -E '^(check|run|read|shared)=' | sed "s#$RF_EV#EV#g" | paste -sd'|' -
 }
-fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00
+fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00 "finding|ref=$RF_EV#2|to=fix|by=orchestrator|why=w" 10:00:01
 expect_eq "FC-8 AC-4.2 a call writes and says the function's figures, and which fix owes each already" \
   "5329 s;check=64|run=4562|read=703|shared=run:F1 read:F1 check:64:;run:4562:F1;read:703:F1;the least:5329:;" "$(fc_call | paste -sd';' -) $(fc_cost adversarial "$RF_EV#2");"
 fc_log none "follow|head=$RF_F2|result=red|log=${RF_EV%/*}/w3.log|red=a.test.sh" 10:00:00
