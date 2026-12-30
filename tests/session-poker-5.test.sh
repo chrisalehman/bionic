@@ -686,11 +686,27 @@ expect_eq "HR-2 a review that passed owes no read: nothing moves" "0|0|1" "$(hr_
 hr_world held-review-dropped fail "drop|row=T3|why=not wanted"
 expect_eq "HR-2b …nor one dropped" "0|0|1" "$(hr_put)"
 
+# The lead's command as Claude Code runs it, in RO_R: the gate that asks, the command, then the hook after a call that ran.
+RO_N=0
+ro_hook() {  # <hook> <event> [<agent>] -> RO_ASK, what it asks the person of the command RO_C
+  RO_ASK="$(jq -n --arg s "$SID" --arg d "$RO_R" --arg e "$2" --arg c "$RO_C" --arg u "toolu_ro$RO_N" --arg a "${3:-}" \
+    '{session_id:$s, cwd:$d, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$c}, tool_use_id:$u, tool_response:{}} + (if $a == "" then {} else {agent_id:$a} end)' \
+    | ( cd "$RO_R" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/$1" 2>/dev/null ) | jq -r '.hookSpecificOutput.permissionDecisionReason // ""')"
+}
+ro_type() { RO_N=$((RO_N + 1)); RO_C="${RO_PRE:-}bash $POKER $*"; ro_hook bash-walls.sh PreToolUse; }  # as far as the prompt
+ro_run() { OUT="$(cd "$RO_R" && CLAUDE_CODE_SESSION_ID="$SID" bash -c "$RO_C" 2>&1)"; RC=$?; }
+ro_ran() { ro_hook execution-recorder.sh PostToolUse "$@"; }
+ro_yes() { ro_type "$@"; ro_run; ro_ran; }
+require_helpers ro_hook ro_type ro_run ro_ran ro_yes
+
 section "§GRANTS: a decision's ask states its options; decisions rule takes the person's option on the command, and a granted approval keeps the grant's text under its own field"
 # fails-when: the ask states an answer twice; the rule takes words, rules with no option or one its ask lacks; an
 # approval is written for another option or the orchestrator's call; the grant's text is recorded as the person's word;
 # a second approve size-room replaces the standing room, so the room is raised with no prompt (GR-7b); a decision's
-# grant replaces it the same way (GR-7c), or a raise by either path fails to move it (GR-7d).
+# grant replaces it the same way (GR-7c), or a raise by either path fails to move it (GR-7d); a cause asked already is
+# asked again under its second name and place, or another at its place is not (GR-8b, GR-8c); an open decision is not what
+# its review waits on (GR-8f), or its old call stands (GR-9e); the ruling writes the
+# call itself, with no yes, twice, or without whose, why or by what decision (GR-9 to GR-9c).
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room, approval:merge | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
 gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" "${PUT_PARTS[@]}"; GR_P=$RC; }
@@ -745,6 +761,59 @@ for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b' '1=size-room
   GR_SUM="$(cksum < "$LG")"; gr_put D5 "$g"
   expect_eq "GR-5 a grant malformed or of no approval a row reads ($g) is refused, the log unchanged" "1|1|$GR_SUM" "$RC|$(grep -c -- '--grants takes' <<< "$OUT")|$(cksum < "$LG")"
 done
+
+# Two readings of one question: the second finds the first's cause 1 again at another place, and cause 2 is new where cause 1 stood.
+RO_R="$(make_repo one-cause)"; git -C "$RO_R" commit -q --allow-empty -m init
+PG="$(s42_plan "$RO_R" 6 "  worktree: .worktrees/01-fixture
+  base-sha: $(git -C "$RO_R" rev-parse --short=8 HEAD)
+  branch: wave/01-fixture")"; git -C "$RO_R" branch -q wave/01-fixture; GC_H="$(git -C "$RO_R" rev-parse HEAD)"
+LG="$(plan_fixture_log "$PG")"; GC_D=record/wave-01-fixture; mkdir -p "$RO_R/.bionic/docs/$GC_D"
+fr_causes "$GC_H" "$GC_H" adversarial flag piece 'S3 off yes lib/a.sh:1' > "$RO_R/.bionic/docs/$GC_D/one.md"
+{ fr_causes "$GC_H" "$GC_H" adversarial flag piece 'S3 off yes lib/z.sh:9' 'S3 off yes lib/a.sh:1'; echo "restates: 1 $GC_D/one.md#1"; } > "$RO_R/.bionic/docs/$GC_D/two.md"
+for c in one two; do fr_proof "$GC_H" $GC_D/$c.md adversarial flag piece 2026-11-02T00:02:00Z; done >> "$LG"; seal_fixture "$PG" "$LG"
+gc_put() { poke "$RO_R" decisions put "$1" "whether cause ${2##*/} ships" --holds none "${PUT_PARTS[@]}" --grants "1=finding:$GC_D/$2:defer" --grants "2=finding:$GC_D/$2:fix" "${@:3}"; }
+gc_n() { /usr/bin/grep -c -- "$1" "$LG" || :; }
+gc_state() { pa_lib proof_findings_standing "$PG" "$RO_R" | awk -v e="$GC_D/two.md#" 'index($1, e) == 1 { print $4 }' | paste -sd, -; }
+gc_judged() { pa_lib facts_state "$PG" "$GC_H" 2>/dev/null | awk -F'\t' '$2 == "adversarial" && $5 == "failing" { print $7; exit }'; }
+gc_owed() { bash -c '. "$1/run.sh" && . "$1/owed.sh" || exit 9; shift; "$@"' _ "$PA_LIB" "$@"; }
+require_helpers gc_put gc_n gc_state gc_judged gc_owed
+GC_S="$(gc_state)|$(gc_judged)"; gc_put D1 two.md#1
+expect_eq "GR-8 a cause nobody called is put as one decision (exit 0), its frame naming the cause, its rating and each option's call; it reads asked, and the review waits on that" \
+  "unweighed,unweighed|unweighed|0|1|1|asked,unweighed|unweighed" \
+  "$GC_S|$RC|$(outg -c "A yes also grants: .*$GC_D/two.md#1, rated S3, .*A save can be lost.*: it ships")|$(outg -c "A yes also grants: .*$GC_D/two.md#1, rated S3, .*A save can be lost.*: it is fixed first")|$(gc_state)|$(gc_judged)"
+GC_M="$(cksum < "$LG")"; gc_put D2 one.md#1
+expect_eq "GR-8b a second put for that cause, by the name and the place its first reading gave it, is refused (exit 1) naming D1, and writes nothing" \
+  "1|1|$GC_M" "$RC|$(outg -c 'REFUSED .*asked as D1.*decisions rule D1 --option <k>')|$(cksum < "$LG")"
+gc_put D2 two.md#2
+expect_eq "GR-8c …while another cause, at the place the first one had, is put; then the review waits on the person alone" "0|asked,asked|asked" "$RC|$(gc_state)|$(gc_judged)"
+expect_eq "GR-8d …and holds the release, in words" "missing the person has not ruled on a cause its review found" \
+  "$(pa_lib release_grounds "$PG" "$GC_H" "$RO_R" 2>/dev/null | awk -F'\t' '$2 == "review:adversarial" { print $1 " " $3 }')"
+poke "$RO_R" waive adversarial --why x; GC_S="$RC$(outg -c 'a cause with no call yet.*it waits on the ruling of D[12]\.')"
+expect_eq "GR-8f …the review's owed act is that ruling, and waiving the review is refused with it" "ruling of D|11" \
+  "$(gc_owed owed_review_act adversarial "$PG" "$RO_R" | cut -c1-11)|$GC_S"
+cp "$LG" "$TMPROOT/gc.log"; poke "$RO_R" decisions rule D1 --reframe 'ask it another way'
+expect_eq "GR-8g …while beside the one asked a cause has no call, the review waits on the orchestrator's weighing first" "unweighed,asked|unweighed" "$(gc_state)|$(gc_judged)"
+cp "$TMPROOT/gc.log" "$LG"; seal_fixture "$PG" "$LG"
+GC_M="$(cksum < "$LG")"; GC_S=""
+for g in two.md#7 none.md#1; do gc_put D3 $g; GC_S="$GC_S$RC$(outg -c REFUSED)"; done
+gc_put D1 two.md#1 --grants "1=finding:$GC_D/two.md#1:fix" --changed x; GC_S="$GC_S$RC$(outg -c REFUSED)"
+gc_put D1 two.md#1 --grants 1=release-over --changed x; GC_S="$GC_S$RC$(outg -c REFUSED)"
+expect_eq "GR-8e a cause no registered review holds, both calls by one option, and one beside a release over bad results: each refused, nothing written" "11111111|$GC_M" "$GC_S|$(cksum < "$LG")"
+ro_type decisions rule D1 --option 1
+expect_eq "GR-9 the ruling asks at Claude Code's prompt, which shows the cause, its rating and the call" "1|1" \
+  "$(/usr/bin/grep -c 'Record this as your call?' <<< "$RO_ASK")|$(/usr/bin/grep -c "D1, $GC_D/two.md#1, rated S3, .*A save can be lost.*: it ships" <<< "$RO_ASK")"
+ro_run; GC_S="$RC|$(outg -c 'stands once this call returns')|$(gc_n '|ev=finding|')"; ro_ran agent-gc; GC_S="$GC_S|$(gc_n '|ev=finding|')"; ro_ran; ro_ran
+expect_eq "GR-9b the verb writes no call, nor does an agent's report; the lead's writes one, once: the person's, by their reply, that option's reason and that decision" "0|1|0|0|1|1" \
+  "$GC_S|$(gc_n '|ev=finding|')|$(gc_n "|ev=finding|ref=$GC_D/two.md#1|to=defer|by=$GIT_AUTHOR_NAME|.*said=1|via=D1|.*why=it holds|")"
+ro_type decisions rule D2 --option 1; gc_put D2 two.md#2 --changed x --grants "1=finding:$GC_D/two.md#1:defer"; ro_run; ro_ran
+expect_eq "GR-9c a call the prompt did not show is not ruled by its yes: refused, D2 left open" "1|1|1|0" \
+  "$RC|$(outg -c 'prompt did not show')|$(gc_n '|ev=finding|')|$(gc_n '|d=D2|verb=ruled|')"
+gc_put D2 two.md#2 --changed again; ro_yes decisions rule --all D2.3=2
+expect_eq "GR-9d by the answer to all of them too, its second option writing a call to fix in that option's words, and D1's cause defers" "0|1|defer,fix" \
+  "$RC|$(gc_n "|ref=$GC_D/two.md#2|to=fix|by=$GIT_AUTHOR_NAME|.*|why=the second way|")|$(gc_state)"
+gc_called() { gc_owed owed_findings_settled "$PG" "$RO_R" | /usr/bin/grep -c "^$GC_D/two.md#2.*moved to fix" || :; }
+GC_S="$(gc_called)"; gc_put next two.md#2
+expect_eq "GR-9e a cause they called may be put again: while that is open the old call settles nothing" "1|0|0|defer,asked" "$GC_S|$RC|$(gc_called)|$(gc_state)"
 
 section "§RECOMMEND: a decision put with its recommended option asks it first, and ruling an option performs every grant it carries, a raise by naming its command, which asks"
 # fails-when: the recommended option is not the ask's first answer; the option performs one grant of several, or none;
@@ -1470,7 +1539,7 @@ printf 'owed_open --answers - "zzz-new:$1" "title" "question"\n' > "$CL_PLANT/ho
 expect_eq "CL-2b control: a kind opened with no row is found lacking (the scan reads a planted source, the table is the real one)" "zzz-new" \
   "$(cl_lacking "$(cl_kinds "$CL_PLANT")" | paste -sd' ' -)"
 expect_eq "CL-3 each kind's row names the whole command that closes it, its options and placeholders as typed" \
-  "release <version>|approve plan|approve step3|approve copy:c1|approve AC-1.1 or waive AC-1.1 --why '<why>'|waive AC-1 --why '<why>'|decisions put next '<what is decided>' … --grants <k>=release-over|finding-move <record>#<n> <defer --why '<why>'|fix>|decisions rule D4 --option <k>|approve raise overrun-b --to <n> --adds <minutes>" \
+  "release <version>|approve plan|approve step3|approve copy:c1|approve AC-1.1 or waive AC-1.1 --why '<why>'|waive AC-1 --why '<why>'|decisions put next '<what is decided>' … --grants <k>=release-over|finding-move <record>#<n> <fix|defer> --why '<why>' --starter person|decisions rule D4 --option <k>|approve raise overrun-b --to <n> --adds <minutes>" \
   "$(cl_closer approve:release)|$(cl_closer approve:amend)|$(cl_closer approve:step3)|$(cl_closer approve:copy:c1)|$(cl_closer row:AC-1.1)|$(cl_closer waive:AC-1)|$(cl_closer waive:structure)|$(cl_closer finding:r:1)|$(cl_closer decide:D4)|$(cl_closer budget:b)"
 expect_eq "CL-3b a key no row names gets the command that closes any question, and the status 1" "asks close zzz:1 --why '<reason>'|1" \
   "$(cl_closer zzz:1)|$(cl_closer zzz:1 >/dev/null; echo $?)"
@@ -2566,13 +2635,15 @@ unbound
 
 section "§BY-MISTAKE: a call to ship is the person's for the top rating, a plain mistake or an unmet criterion, and theirs is never replaced (AC-5.6)"
 # fails-when: the rating is read where by-mistake: decides, or no decision named (BM-2); the orchestrator's call waives a criterion
-# or signs the person's name (BM-1, BM-2); theirs is replaced, or is past a move to a row (BM-4); the way back is refused (BM-6).
+# or signs the person's name (BM-1, BM-2); theirs is replaced, or is past a move to a row (BM-4); the way back is refused (BM-6);
+# their call is written with no yes at the prompt, by a script, an agent or the screen's switch (BM-7 to BM-7d); a refuted
+# criterion is waived past them, or asked beside the open decision (BM-8, BM-8b).
 bound 180
-RBM="$(make_repo by-mistake)"; PBM="$(s42_plan "$RBM" 6)"; git -C "$RBM" branch -q wave/01-fixture; BM_H="$(git -C "$RBM" rev-parse HEAD)"
+RBM="$(make_repo by-mistake)"; RO_R="$RBM"; PBM="$(s42_plan "$RBM" 6)"; git -C "$RBM" branch -q wave/01-fixture; BM_H="$(git -C "$RBM" rev-parse HEAD)"
 BM_L="$(plan_fixture_log "$PBM")"; BM_D=record/wave-01-fixture; BM_R="$RBM/.bionic/docs/$BM_D"; mkdir -p "$BM_R"
 { fr_causes "$BM_H" "$BM_H" adversarial flag piece 'S4 off yes lib/a.sh:1' 'S1 on no lib/b.sh:2' 'S3 on no lib/d.sh:4' 'S2 on no -'; echo 'refutes: 3 AC-1.1'; } | sed 's/ writer 3/ "a"/' > "$BM_R/new.md"
 fr_record "$BM_H" "$BM_H" structure flag piece 1 > "$BM_R/old.md"
-for c in new.md\ adversarial old.md\ structure; do fr_proof "$BM_H" $BM_D/$c flag piece 2026-11-02T00:02:00Z; done >> "$BM_L"
+for c in new.md\ adversarial old.md\ structure; do fr_proof "$BM_H" $BM_D/$c flag piece 2026-11-02T00:02:00Z; done | sed '/new.md/s/$/|refutes=AC-1.1/' >> "$BM_L"
 seal_fixture "$PBM" "$BM_L"
 bm() { poke "$RBM" finding-move "$BM_D/$1" "${@:2}"; }   # <record>#<n> <operand>...
 bm_n() { log_untag < "$BM_L" | /usr/bin/grep -c -- "$1" || :; }
@@ -2588,9 +2659,19 @@ BM_P=' an agent could do this harm by plain mistake'
 for c in "new.md#1|says$BM_P" 'new.md#2|is rated S1' 'new.md#3|says AC-1.1 is not met' "old.md#1|does not say whether$BM_P"; do
   bm "${c%|*}" defer --why x
   expect_eq "BM-2 ${c#*|}: refused, the decision to put and the person's call named" "1|1|1|1" \
-    "$RC|$(bm_says "$BM_D/${c%|*} ${c#*|}")|$(bm_says 'decisions put next ')|$(bm_says "finding-move $BM_D/${c%|*} <fix|defer> --why '<why>' --starter person")"
+    "$RC|$(bm_says "$BM_D/${c%|*} ${c#*|}")|$(bm_says "--grants 1=finding:$BM_D/${c%|*}:fix --grants 2=finding:$BM_D/${c%|*}:defer")|$(bm_says "finding-move $BM_D/${c%|*} <fix|defer> --why '<why>' --starter person")"
 done
 expect_eq "BM-2b …nothing written, no criterion waived" "1|0" "$(bm_n 'ev=finding')|$(bm_n 'ev=waiver')"
+poke "$RBM" waive AC-1.1 --why x
+expect_eq "BM-8 waive refuses a criterion a cause says is not met, naming that cause and the decision that rules it" "1|1|1|0" \
+  "$RC|$(bm_says "the cause is $BM_D/new.md#3, and to rule it: ")|$(bm_says "--grants 2=finding:$BM_D/new.md#3:defer")|$(bm_n 'ev=waiver')"
+poke "$RBM" decisions put D1 'whether it ships' --holds none "${PUT_PARTS[@]}" --grants "1=finding:$BM_D/new.md#3:defer"
+poke "$RBM" waive AC-1.1 --why x; BM_S="$RC$(bm_says 'decisions rule D1 --option <k>')"
+for c in 'fix' 'defer' 'fix --starter person' 'defer --starter person'; do bm new.md#3 $c --why x; BM_S="$BM_S $RC$(bm_says 'decisions rule D1 --option <k>')"; done
+expect_eq "BM-8b while their decision is open, neither a waiver nor a call typed beside it is taken, whoever's: each names D1" "11 11 11 11 11|0|0" \
+  "$BM_S|$(bm_n 'ref=.*new.md#3')|$(bm_n 'ev=waiver')"
+poke "$RBM" decisions rule D1 --reframe 'ask it another way'
+expect_eq "BM-8c …and once they reject the question the cause is called again" "0|unweighed" "$RC|$(pa_lib proof_findings_standing "$PBM" "$RBM" | awk -v f="$BM_D/new.md#3" '$1 == f { print $4 }')"
 bm new.md#2 fix --why x
 expect_eq "BM-2c a fix is the orchestrator's, held to the cause's files" "0|to=fix|by=orchestrator|of=S1 on no lib/b.sh" "$RC|$(bm_ev new.md#2 'to|by|of')"
 bm new.md#2 defer --starter person --why seen; BM_S="$RC|$(bm_ev new.md#2 'to|by|why|stated')"
@@ -2608,36 +2689,46 @@ bm new.md#4 fix --why x; bm_back; BM_S="$?|$(bm_ev new.md#4 'to|by|why')"
 bm new.md#4 fix --why x --starter person; bm_back
 expect_eq "BM-6 the way back runs as printed: the old reason, and the person's mark once their call stands" \
   "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|0|to=defer|by=$GIT_AUTHOR_NAME|why=the \\\"retry\\\" covers it" "$BM_S|$?|$(bm_ev new.md#4 'to|by|why|stated')"
+BM_N="$(bm_n 'ev=finding')"; BM_C="finding-move $BM_D/new.md#2 fix --why 'mend it' --starter person"
+ro_type "$BM_C"; BM_S="$(/usr/bin/grep -c "Record this as your call? ($BM_D/new.md#2, rated S1, .*A save can be lost.*: it is fixed first)" <<< "$RO_ASK")"
+expect_eq "BM-7 the person's call is asked at the prompt, which shows the cause, its rating and the call; a No, so nothing ran, writes none" "1|$BM_N" "$BM_S|$(bm_n 'ev=finding')"
+ro_run; BM_S="$RC|$(bm_says 'stands once this call returns')|$(bm_n 'ev=finding')"; ro_ran agent-bm; BM_S="$BM_S|$(bm_n 'ev=finding')"; ro_ran; ro_ran
+expect_eq "BM-7b the verb writes nothing, nor does an agent's report; the lead's writes the call, once" "0|1|$BM_N|$BM_N|$((BM_N + 1))|to=fix|by=$GIT_AUTHOR_NAME|why=mend it" \
+  "$BM_S|$(bm_n 'ev=finding')|$(bm_ev new.md#2 'to|by|why')"
+echo "bash $POKER $BM_C" > "$TMPROOT/bm-word.sh"; RO_N=$((RO_N + 1)); RO_C="bash $TMPROOT/bm-word.sh"; ro_hook bash-walls.sh PreToolUse; ro_run; ro_ran
+expect_eq "BM-7c a script that types it is asked nothing, refused, and writes none" "|1|$((BM_N + 1))" "$RO_ASK|$RC|$(bm_n 'ev=finding')"
+echo 'permission-screen: off' > "$RBM/.bionic/config.yaml"; seal_screen_yes "$RBM"
+ro_type "$BM_C"; BM_S="$(/usr/bin/grep -c 'Record this as your call?' <<< "$RO_ASK")"; ro_yes "standing permit 'ship' --act 'session-poker.sh finding-move --starter person' --on 'x'"
+expect_eq "BM-7d the screen off asks it all the same, and no standing permission covers it" "1|1" "$BM_S|$(bm_says 'is no act a permission covers')"
+rm "$RBM/.bionic/config.yaml"
 unbound
 
 section "§RELEASE-OVER: only the person's yes at Claude Code's prompt releases over a bad result"
 # fails-when: a verb the lead types, waive, approve or a ruling with no open ask, writes a waiver (RO-3, RO-4); a way to
 # rule skips the prompt, or the prompt hides the version or a result (RO-5); a waiver stands with no yes (RO-6), or on a
 # report that is not the lead's (RO-7); a result is left without one (RO-8); a red the prompt did not show is ruled (RO-9, RO-9b); the screen off
-# or a standing permission is a yes (RO-10, RO-11); the put grants over a result still missing (RO-1).
-bound 180; RO_N=0
+# or a standing permission is a yes (RO-10, RO-11); the put grants over a result still missing
+# (RO-1), or beside a call on a cause (RO-1b).
+bound 180; RO_R="$RCK"
 ro_red() { printf 'run/v1|ev=follow|head=%s|result=red|log=record/w35/f.log|red=%s|at=2026-10-12T12:50:00Z' "$CK_C" "$1"; }
 ro_log() { [ -z "${1:-}" ] || echo "$1" >> "$RO_L"; seal_fixture "$PCK" "$RO_L"; }
 ro_world() { ck_plan 6 "$1" ${RO_ROW:+"$RO_ROW"}; RO_L="$(plan_fixture_log "$PCK")"; ro_log "${2:-}"; }  # <proofs> [<event>]
 ro_put() { poke "$RCK" decisions put "${1:-D1}" 'whether the red goes out' --holds none "${PUT_PARTS[@]}" --grants 1=release-over "${@:2}"; }
-ro_hook() {  # <hook> <event> [<agent>] -> RO_ASK, what it asks the person of the command RO_C
-  RO_ASK="$(jq -n --arg s "$SID" --arg d "$RCK" --arg e "$2" --arg c "$RO_C" --arg u "toolu_ro$RO_N" --arg a "${3:-}" \
-    '{session_id:$s, cwd:$d, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$c}, tool_use_id:$u, tool_response:{}} + (if $a == "" then {} else {agent_id:$a} end)' \
-    | ( cd "$RCK" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/$1" 2>/dev/null ) | jq -r '.hookSpecificOutput.permissionDecisionReason // ""')"
-}
-ro_type() { RO_N=$((RO_N + 1)); RO_C="${RO_PRE:-}bash $POKER $*"; ro_hook bash-walls.sh PreToolUse; }  # the lead's command, as far as the prompt
-ro_run() { OUT="$(cd "$RCK" && CLAUDE_CODE_SESSION_ID="$SID" bash -c "$RO_C" 2>&1)"; RC=$?; }
-ro_ran() { ro_hook execution-recorder.sh PostToolUse "$@"; }
-ro_yes() { ro_type "$@"; ro_run; ro_ran; }
 ro_n() { /usr/bin/grep -c '|ev=waiver|' "$RO_L"; }
 ro_shown() { local w r=""; for w in 'Release over these bad results?' "${CK_C:0:12}" 'red at .* on a.test.sh' 'the adversarial review found'; do r="$r$(/usr/bin/grep -c -- "$w" <<< "$1")"; done; printf %s "$r"; }
-require_helpers ro_red ro_log ro_world ro_put ro_hook ro_type ro_run ro_ran ro_yes ro_n ro_shown
+require_helpers ro_red ro_log ro_world ro_put ro_n ro_shown
 RO_READS="$(ck_reads "$CK_C" fail)"
 ro_world "$CK_GOOD"; ro_put; RO="$RC|$(outg -c 'no bad result holds')"
 ro_world "$RO_READS"; ro_put
 expect_eq "RO-1 with nothing bad, or a result still missing, the put is refused, the missing one named and nothing written" "1|1|1|1|0" \
   "$RO|$RC|$(outg -c 'missing: .*the follower not started')|$(/usr/bin/grep -c '|ev=decision|' "$RO_L")"
 ro_world "$RO_READS" "$(ro_red a.test.sh)"; cp "$RO_L" "$TMPROOT/ro-log"
+RO_REC="$RCK/.bionic/docs/record/w35/adversarial.md"; mkdir -p "${RO_REC%/*}"; fr_causes "$CK_B" "$CK_C" adversarial fail piece 'S3 off yes lib/a.sh:1' > "$RO_REC"
+ro_log "$(fr_call record/w35/adversarial.md#1 fix orchestrator 2026-10-12T12:30:00Z)"; ro_put; RO="$RC"; cp "$TMPROOT/ro-log" "$RO_L"; ro_log "$(fr_call record/w35/adversarial.md#1 fix orchestrator 2026-10-12T12:30:00Z)"
+ro_put D1 --grants "2=finding:record/w35/adversarial.md#1:defer"
+expect_eq "RO-1b one decision never releases over the results and calls a cause: put alone the first is taken, with the second it is refused, nothing written" "0|1|1|0" \
+  "$RO|$RC|$(outg -c 'put the cause first')|$(/usr/bin/grep -c '|ev=decision|' "$RO_L")"
+rm "$RO_REC"; cp "$TMPROOT/ro-log" "$RO_L"; ro_log
 for f in 'waive adversarial' 'waive all' 'waive whole' 'waive timed'; do ro_yes "$f --why 'ship it'"
   expect_eq "RO-3 $f is refused and names the decision, no waiver written" "1|1|0" "$RC|$(outg -c 'grants <k>=release-over')|$(ro_n)"; done
 for f in whole timed; do ro_yes "approve $f"

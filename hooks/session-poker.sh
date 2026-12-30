@@ -132,7 +132,7 @@ poker_unloaded() {  # <the library or libraries> <verb and arguments to run agai
 poker_need() { bionic_need "$1" "$2" || poker_unloaded "lib/$1" "$3" "${4:-2}"; }  # <lib> <function> <verb to run again> [exit code]
 
 # Every argument error exits 2. RA_USAGE is the verb's usage line, said by `usage` and `release-approval --help`.
-DC_FORM="decisions put <D<n>|next> '<what is decided>' <row>…|--holds none --easy|--costly|--never '<why>' [--principle '<line>', left out only with --easy] --fact '<line>'…|--facts none --measure '<name>'… --option|--patch '<idea>' --answer '<answer>'… --recommends <k> --why '<line>' [--changed '<line>'] [--grants <k>=<approval>:<words>|<k>=raise:<allowance>:<n>|<k>=plan|<k>=release-over]…"
+DC_FORM="decisions put <D<n>|next> '<what is decided>' <row>…|--holds none --easy|--costly|--never '<why>' [--principle '<line>', left out only with --easy] --fact '<line>'…|--facts none --measure '<name>'… --option|--patch '<idea>' --answer '<answer>'… --recommends <k> --why '<line>' [--changed '<line>'] [--grants <k>=<approval>:<words>|<k>=raise:<allowance>:<n>|<k>=plan|<k>=release-over|<k>=finding:<record>#<n>:<fix|defer>]…"
 DC_YN="--yes '<what a yes does>' --no '<what a no leaves>' --recommends yes|no"
 DC_YN_FORM="${DC_FORM%%--measure*}$DC_YN --why '<line>' [--changed '<line>'] [--grants yes=<grant>]…"
 RA_USAGE="release-approval [--preview] [--against <key>]... [<plan>]   the release approval of the bound run: its decisions, then its facts, one a line; --against names a decision or finding the orchestrator recommends against its default, or a row or criterion it would fix first; --preview renders it whatever the facts and records nothing"
@@ -186,10 +186,10 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh measure-again   measure the time limits the proven version missed again, once, in pairs with the last release; the tick does it otherwise"
   die "  bash ${HOOK_DIR}/session-poker.sh record-check <record> [<evidence|adversarial|structure>]   hold a review, walk or verdict record to the form proof-add holds it to, or a cuts record (record/<wave>/cuts.md) to its cut and rewrite lines' forms and red logs, and write nothing: a path, or one under the docs root (record/<wave>/<file>.md); the question defaults to the record's own question: line; a review's reader, head and calls, and a walk's criteria, are held only at registration"
   die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all> --why '<reason>'   waive that question, or all three, at the working head, one waiver event each in the run's log, on the person's word; one whose review found a fault is released over by a decision, --grants <k>=release-over"
-  die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> --why '<reason>'   waive that criterion: one waiver event naming it in the run's log, which discharges it; it goes on the person's word"
+  die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> --why '<reason>'   waive that criterion: one waiver event naming it in the run's log, which discharges it; it goes on the person's word; one a cause says is not met goes by their ruling on that cause"
   die "  bash ${HOOK_DIR}/session-poker.sh release-check   run .bionic/config.yaml's release-check: command from the last release to the working head; record its log and a kind=check proof line, result=fail on a non-zero exit"
   die "  bash ${HOOK_DIR}/session-poker.sh regression-run   the follower's state: the newest version, the newest proven one and the follower that runs the project's whole run (the whole suite, or its regression-command) when regression: says; it starts nothing (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <fix|defer> --why '<why>' ['<sentence>'] [--starter person]   call a cause to be fixed or to ship, a finding event in the run's log with the least a fix costs now; yours, or with --starter person theirs, who alone ship an S1, a harm by plain mistake or an unmet criterion; it prints the move back"
+  die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <fix|defer> --why '<why>' ['<sentence>'] [--starter person]   call a cause to be fixed or to ship, a finding event in the run's log with the least a fix costs now; yours, or with --starter person theirs, who alone ship an S1, a harm by plain mistake or an unmet criterion, asked at Claude Code's prompt and written once the call returns; it prints the move back"
   die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> fixed <row>   name the ## Tasks row that fixed a finding, landed before the review or after it, as a finding event in the run's log"
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report [--rows] [--hand-holds [--since <ISO>] [--until <ISO>]] [<plan>]   the run's landings, waits and runs, folded from its landing record and the gate's requests; --rows adds a line per landed row; --hand-holds adds the count of escape-hatch uses by kind, folded from the lines their verbs wrote, over the window from the plan's approval to delivered:, or the window --since and --until name, and the window's two ends"
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report --scorecard [<plan>]   the run's scorecard: human stops on the autonomous half, agent minutes after the final reply, the widest landing and human-wait minutes, each against its target, then the sheet's pace, correctness and waste (read-only)"
@@ -1449,40 +1449,6 @@ PV_ID_ALNUM='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 plan_verb_id_ok() {
   case "$1" in ["$PV_ID_ALNUM"]*) : ;; *) return 1 ;; esac
   case "$1" in *[!"$PV_ID_ALNUM"._-]*) return 1 ;; esac
-  return 0
-}
-
-# finding_read <plan> <repo> <record>#<n> -> 0 with the finding in FR_S, FR_R (the reader's rating), FR_P (its
-# state, lib/proof.sh `cause_state`), FR_W (its <path>:<line> or -), FR_T (its title), FR_SAY (its sentence), FR_M (its by-mistake
-# answer or -) and _PROOF_CAUSE_OF (what a call is made on), from the reading of the record the log registers
-# (`proof_registered`); 1 with FR_WHY, one clause naming what is missing and the call that supplies it, 2 when the
-# run's facts are unread. Its readers: `task-add` and `finding-move`.
-finding_read() {
-  local plan="$1" id="$3" rec="${3%#*}" n="${3##*#}" k l held="" add
-  FR_S=""; FR_R=""; FR_P=""; FR_W=""; FR_T=""; FR_WHY=""
-  if ! bionic_need proof.sh cause_state; then
-    FR_WHY="the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB"; return 1
-  fi
-  add="proof-add review $(clean "$rec") --question <question> --reader <name>"
-  proof_registered "$plan" "$(docs_root "$2")" "$rec"
-  case $? in
-    1) FR_WHY="$(clean "$_PROOF_GOT")"; return 1 ;;
-    2) FR_WHY="the run's facts cannot be read, so whether $(clean "$rec") is a registered review is not known; run it again"; return 2 ;;
-    3) FR_WHY="$(clean "$rec") is no review the run registered (no review proof names it as its evidence); register it first: $add"; return 1 ;;
-  esac
-  while IFS= read -r l; do
-    IFS=$'\037' read -r k FR_S FR_R FR_W _ FR_T FR_SAY _ _ FR_M _ <<< "${l//$'\t'/$'\037'}"
-    [ "$k" != "$n" ] || break
-    FR_S=""
-    held="$held${held:+, }$k"
-  done <<< "$_PROOF_GOT"
-  if [ -z "$FR_S" ]; then
-    FR_WHY="the review $(clean "$rec") holds no finding $n (it holds ${held:-none})"
-    [ -z "$_PROOF_NEWER" ] || FR_WHY="$FR_WHY; its newest reading is not registered, and a finding of it is taken once it is: $add"
-    return 1
-  fi
-  _proof_calls_load "$plan" "$2" || { FR_WHY="the run's facts could not be read, so the calls on $(clean "$id") are not known"; return 2; }
-  cause_state "$id" "$l"; FR_P="$_PROOF_STATE"; _proof_cause_of_var "$l"
   return 0
 }
 
