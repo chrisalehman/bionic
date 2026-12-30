@@ -352,10 +352,10 @@ expect_eq "8g: AC-16.1 a correction's tree counted from its recorded base: only 
 
 section "9: the fill refusal's headline names only the rows the turn left out (wave-20 T11b; review R4; wave-36 T32)"
 
-# reader_at_work <project> <plan> -> a researcher at work for the run: with no agent at work a writer needs no room.
-reader_at_work() {
-  roster_row_fixture session="$SID" name=res-1 agent_id=ares1 launched_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" duration="4 hours" \
-    subagent_type=bionic:researcher deliverable= plan="$2" >> "$1/.bionic/tmp/roster-$SID.state"
+# writer_at_work <project> <plan> -> a writer at work for the run: with none at work a first writer needs no room.
+writer_at_work() {
+  roster_row_fixture session="$SID" name=wrt-1 agent_id=awrt1 launched_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" duration="4 hours" \
+    subagent_type=bionic:implementor deliverable= plan="$2" >> "$1/.bionic/tmp/roster-$SID.state"
 }
 # A launched row stays in the ready set until ledgered `active`, so the refusal subtracts the turn's launches by dispatch name.
 s9_fixture() {  # [<row>] [<working branch>] -> project dir; a page at 15 with T13, T14 and <row> pending, writers=8
@@ -453,7 +453,7 @@ expect_contains "9m: …while the reason names every row" "T106" "$(reason_of)"
 
 # 8.0 busy cores of 8 is over the gate's width at any share below 100 (92 x 8 / 100 less the reserve of 1 = 6.36): the
 # wall owes no row, and no ready row is idle while no slot is free.
-S9_DG="$(s9_fixture)"; reader_at_work "$S9_DG" "$S9_DG/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
+S9_DG="$(s9_fixture)"; writer_at_work "$S9_DG" "$S9_DG/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
 S9_TXG="$(mktemp)"; s9_transcript "$S9_TXG"
 BIONIC_PROBE_BUSY_CORES=8.0 s7_fire "$S9_DG" "$S9_TXG"
 S9_LEDG="$(stop_led "$S9_DG/.bionic/docs/record/wave-09-fixture")"
@@ -517,7 +517,7 @@ gap_tick() {  # <project> <busy cores> -> the real tick's output on that reading
 gap_led() { stop_led "$1/.bionic/docs/record/wave-37-fixture"; }
 require_helpers gap_fixture gap_tick gap_led s7_transcript s7_fire s9_headline
 
-GAP_D1="$(gap_fixture)"; reader_at_work "$GAP_D1" "$GAP_D1/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
+GAP_D1="$(gap_fixture)"; writer_at_work "$GAP_D1" "$GAP_D1/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
 GAP_T1="$(gap_tick "$GAP_D1" 8.0)"
 GAP_X1="$(mktemp)"; s7_transcript "$GAP_X1" "$GAP_T1"
 BIONIC_PROBE_BUSY_CORES=8.0 s7_fire "$GAP_D1" "$GAP_X1"
