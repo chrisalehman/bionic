@@ -1299,6 +1299,8 @@ continuation_template() {
   # The regression: the whole pass's state at the working head (proof_whole_text), the proof's instant and log.
   if [ "$(proof_regression "$PLAN")" = no ]; then
     regress='the regression was not owed (regression: no)'
+  elif proof_over "$PLAN" whole "$(proof_branch_head "$PLAN" "$ROOT")"; then
+    regress="the regression: $(co_run_name) $(proof_whole_text "$PLAN" "$ROOT")"
   else
     line="$(proof_last_line "$PLAN" regression)"
     if [ -z "$line" ]; then
@@ -1838,8 +1840,8 @@ facts_judge() {
        FACTS_WHY="the judge could not deal this plan (facts_state exit 2), so the facts the run owes cannot be judged; what the judge said is printed with this line" ;;
     *) FACTS_RC=1
        FACTS_LINES="$(printf '%s\n' "$out" | awk -F'\t' '$NF != "covered"')"
-       FACTS_WHY="the facts the run owes do not all hold at the working head $FACTS_HEAD (facts_state); record each with proof-add, or have the user waive a question"
-       # A merge no whole run proved waits on the follower's whole run, which no word of the person's settles; the sentence names it.
+       FACTS_WHY="the facts the run owes do not all hold at the working head $FACTS_HEAD (facts_state); record each with proof-add, or have the person release over a red one by a decision"
+       # A merge with no whole run waits on the follower's, and only a red one is released over; the sentence names it.
        ah="$(printf '%s\n' "$FACTS_LINES" | awk -F'\t' '$1 == "regression" && $2 == "unproved" { print $4; exit }')"
        [ -z "$ah" ] || FACTS_WHY="$FACTS_WHY; the $(co_run_name) has not run at this head: $ah"
        [[ $FACTS_LINES != *check$'\t'* ]] || FACTS_WHY+="; run: bash $(co_poker) release-check"
