@@ -90,7 +90,7 @@ page() {
   local v="$1" l; shift
   printf -- '---\ngoverning-skill: canonical-sdlc\nsdlc-step: 4\nepic: epic-01-demo\nwave: wave-01-x\n'
   printf 'canonical_sdlc_version: %s\nintent: build\nrigor: double\nscale: wave\n' "$v"
-  printf 'cleanup_on_finish: true\nuse_worktree: false\nsurface_type: cli-plugin\nlanguage: bash\n'
+  printf 'surface_type: cli-plugin\nlanguage: bash\n'
   printf 'has_ui: false\nmulti_agent: true\ndeploy_target: n/a\nmodel_plan: orchestrator=a; implementor=b\n'
   for l in "$@"; do printf '%s\n' "$l"; done
   printf -- '---\n\n## Goal\n\nA plan written by a person.\n\n'
@@ -220,7 +220,7 @@ for q in evidence adversarial structure; do
 done
 
 P2="$PD/wave-02-y.plan.md"; L2="$(run_log "$P2")"; mkdir -p "$R/.bionic/docs/specs" "${L2%/*}"; : > "$R/.bionic/docs/specs/r.md"
-{ printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nmulti_agent: true\ndeploy_target: none\nuse_worktree: false\nhas_ui: false\nwalk: exempt\n---\n\n## Tasks\n\n'
+{ printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nmulti_agent: true\ndeploy_target: none\nhas_ui: false\nwalk: exempt\n---\n\n## Tasks\n\n'
   printf '| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | One. | — | 30 | REQ-1 | a.sh | — |\n\n'
   printf '## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n| REQ-1 | x | AC-1 | unit | e | a planted defect |\n\n'
 } > "$P2"; pp_bind "$P2"

@@ -186,7 +186,7 @@ db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> th
     "$h" "$h" > "$1/.bionic/docs/$DB_CARRIED/critic.md"
   {
     printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: bugfix\n'
-    printf 'rigor: double\nfix-cap: %s\n%sscale: wave\nmulti_agent: true\nuse_worktree: true\nhas_ui: false\n' "$2" "${5:+$5
+    printf 'rigor: double\nfix-cap: %s\n%sscale: wave\nmulti_agent: true\nhas_ui: false\n' "$2" "${5:+$5
 }"
     printf 'walk: exempt\ndeploy_target: n/a\nworking-branch: wave/01-debt\nbase-sha: abc1234\n'
     printf 'parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user\n---\n\n# fixture wave\n\n## Tasks\n\n'

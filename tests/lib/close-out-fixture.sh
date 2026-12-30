@@ -59,7 +59,6 @@ intent: bugfix
 rigor: single
 scale: wave
 deploy_target: n/a
-use_worktree: false
 has_ui: false
 multi_agent: false
 walk: exempt
