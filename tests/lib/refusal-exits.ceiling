@@ -4,7 +4,7 @@
 hooks/poker/judge.sh 4 # lowered when a failed read, write or load took one helper
 hooks/poker/line.sh 29 # lowered when a failed read, write or load took one helper
 hooks/poker/plan.sh 28 # lowered when the verbs' openings became one function
-hooks/poker/proof.sh 42 # lowered when finding-move took its finding from the one read of a finding
+hooks/poker/proof.sh 41 # lowered when the refusal of a call to ship took the one that names whose call it is
 hooks/poker/roster.sh 11 # lowered when the verbs' openings became one function
 hooks/poker/sitrep.sh 17 # lowered when the checks of a put's parts became one function, which returns its refusals
 hooks/poker/tick.sh 4 # lowered when the verbs' openings became one function

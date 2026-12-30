@@ -1293,6 +1293,19 @@ expect_eq "FC-5 an open fix and a cause called to fix owe the whole run and thei
 fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00 'born|row=F2|reason=regression a.test.sh' 10:00:01 "published|row=F1|commit=$RF_F1|kind=land" 10:01:00
 expect_eq "FC-5b a landed fix owes neither, a fix of a red run a run alone" \
   "check:64:;run:4562:F2;read:703:;the least:5329:" "$(fc_cost adversarial)"
+# fails-when: a figure on the call's event is not the function's, or one not read is written as never taken.
+bound_marker "$RF" rf-sid "$RF_P"
+fc_call() {  # -> the least the call on the second cause says, then the cost its event holds
+  ( cd "$RF" && CLAUDE_CODE_SESSION_ID=rf-sid bash "$REPO_ROOT/tests/lib/typed.sh" "$REPO_ROOT/hooks/session-poker.sh" finding-move "$RF_EV#2" fix --why w 2>&1 ) \
+    | sed -n 's/.*the least a fix costs now: \([^(]*\) (.*/\1/p'
+  /usr/bin/grep "|ref=$RF_EV#2|to=fix|" "$(run_log "$RF_P")" | tail -1 | tr '|' '\n' | /usr/bin/grep -E '^(check|run|read|shared)=' | sed "s#$RF_EV#EV#g" | paste -sd'|' -
+}
+fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00
+expect_eq "FC-8 AC-4.2 a call writes and says the function's figures, and which fix owes each already" \
+  "5329 s;check=64|run=4562|read=703|shared=run:F1 read:F1 check:64:;run:4562:F1;read:703:F1;the least:5329:;" "$(fc_call | paste -sd';' -) $(fc_cost adversarial "$RF_EV#2");"
+fc_log none "follow|head=$RF_F2|result=red|log=${RF_EV%/*}/w3.log|red=a.test.sh" 10:00:00
+fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T10:01:00Z >> "$(run_log "$RF_P")"; seal_fixture "$RF_P" "$(run_log "$RF_P")"
+expect_eq "FC-8b a part never taken is none, one not read unread" "not taken yet;check=none|run=unread|read=none" "$(fc_call | paste -sd';' -)"
 sed '/^rigor: /s/$/\
 goals: speed · the whole run under 90 min (run log)/' "$RF_P" > "$RF_P.n" && mv "$RF_P.n" "$RF_P"
 fc_log all "proof|kind=regression|head=$RF_F1|evidence=${RF_EV%/*}/w2.log|rc=0" 10:00:00

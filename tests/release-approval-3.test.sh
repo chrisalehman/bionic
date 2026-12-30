@@ -84,7 +84,7 @@ poke "$RFC" known-limits-part T3
 expect_eq "SENT-6 with the carry's move and the release approved, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \
   "$RC|$(git -C "$RFC" show HEAD:CHANGELOG.md | /usr/bin/grep '^- The sentence' | paste -sd'|' -)"
 FC_SK="$(fc_on_log finding_owed_key "$FC_SA")"; fc_on_log owed_open --answers "carry;fix" "$FC_SK" "a finding" "r" >/dev/null
-poke "$RFC" finding-move "$FC_SA" defer --why 'carry it | the cache waits'
+poke "$RFC" finding-move "$FC_SA" defer --why 'carry it | the cache waits' --said 'carry it'
 expect_eq "SENT-6b a move to defer with its why, which holds a bar, is written (exit 0), its bar as ¦" "0|1" "$RC|$(gc "|ref=$FC_SA|to=defer|.*|why=carry it ¦ the cache waits|" "$FC_LOG")"
 FC_WAIT="$(fc_on_log ask_waits_on "$FC_SK" "$PFC" "$RFC")"; fc_inplace "$FC_LOG" sed 's/|event=release approval|/|event=release card|/'; seal_fixture "$PFC" "$FC_LOG"
 expect_eq "SENT-6c the finding carried waits on the release approval, and an older log's own word for it is still read" "event release approval|event release card" \
@@ -118,7 +118,7 @@ poke "$RFC" finding-move "$ST_ID" stated "$ST_SAID"; ST_RC="$RC"
 fc_page --preview
 expect_eq "STATED-1 the carried finding's sentence is stated (exit 0) and written; the page (exit 0) draws it under Findings word for word, and no count of carried findings" \
   "0|2|0|1|0" "$ST_RC|$(st_stated)|$FC_RC|$(fc_carried | gc -F "S3 · $ST_SAID · ")|$(fc_under Findings | gc 'carried as known limit')"
-poke "$RFC" finding-move "$FC_FID" fix; poke "$RFC" finding-move "$FC_FID" stated 'A fix no page shows.'; ST_RN="$RC"; ST_ON="$OUT"
+poke "$RFC" finding-move "$FC_FID" fix --said 'fix it'; poke "$RFC" finding-move "$FC_FID" stated 'A fix no page shows.'; ST_RN="$RC"; ST_ON="$OUT"
 poke "$RFC" finding-move record/wave-x/adversarial-whole.md#1 stated 'An S1 no release carries.'; ST_R1="$RC"; ST_O1="$OUT"
 expect_eq "STATED-2 a sentence for a finding the person moved to fix, and one for an open S1, is refused (exit 1 each) naming the finding and why; the log holds no sentence of theirs" \
   "1|yes|yes|1|yes|yes|2" \
@@ -168,7 +168,7 @@ WW_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"; WW_D="$(fc_decision "$
 expect_eq "WW-2 stated (exit 0), the page renders (exit 0): the waiver's decision reads the sentence, refuted by the auditor, carries the finding, and is the finding's one decision" \
   "0|0|yes|yes|yes|" "$WW_RC|$FC_RC|$(fc_has "${WW_D%%$'\n'*}" "$WW_SAID")|$(fc_has "$WW_T" '|why=refuted by the auditor')|$(fc_has "$WW_T" "|default=finding-move $WW_ID defer|")|$(fc_has "$WW_T" 'not run on this release')$(fc_keys | /usr/bin/grep -xF "finding:$WW_ID")"
 expect_eq "WW-3 …its heading names no criterion and no file" "0" "$(printf '%s\n' "${WW_D%%$'\n'*}" | gc -E 'AC-[0-9]|[a-z]+\.(sh|md)')"
-poke "$RFC" finding-move "$WW_ID" defer --why 'the person carries it'; WW_RC="$RC"; fc_page
+poke "$RFC" finding-move "$WW_ID" defer --said 'the person carries it'; WW_RC="$RC"; fc_page
 expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the page (exit 0) lists the limit carried and waived, and puts neither again, by number or as an open ask" \
   "0|1|0|1|yes|11" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -F "S2 · $WW_SAID · ")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out /usr/bin/grep -v '^word: ' | gc -F 'AC-1.2')$(fc_facts waiver | gc '^AC-1.2 ')"
 fc_record evidence evidence piece; fc_unpage
