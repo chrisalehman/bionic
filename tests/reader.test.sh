@@ -1232,12 +1232,12 @@ expect_eq "FU-3 a flagged follow-up read at a later head it covers leaves the re
 expect_eq "FU-4 a criterion neither record names reads pending with no auditor word, beside one the first record named" \
   "AC-1.3=pending:UNVERIFIABLE AC-1.4=pending:" "$(printf '%s\n' "${FU_PASS#*|}" | tr ' ' '\n' | /usr/bin/grep -E '^AC-1\.[34]=' | paste -sd' ' -)"
 s57_commit "$RF/.worktrees/01-fixture" lib/a.sh FU-none >/dev/null
-expect_eq "FU-5 at a code change no record covers, no earlier record's verdict counts, and a proof still discharges" \
-  "AC-1.1=discharged: AC-1.2=pending: AC-1.3=pending: AC-1.4=pending:" "$(fu_cells)"
+expect_eq "FU-5 at a code change no record covers, an earlier record's verdict counts only where it refutes, and no landing lifts that" \
+  "AC-1.1=refuted:REFUTED AC-1.2=pending: AC-1.3=pending: AC-1.4=pending:" "$(fu_cells)"
 # A head whose lines all precede the judged head's newest review with no verdict decides no cell, so it is not walked.
 SK=(); for x in a b w; do SK+=("$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md "SK-$x")"); done
-printf 'run/v1|ev=proof|kind=%s|head=%s|evidence=%s|question=evidence|result=%s|ac=%s|verdict=REFUTED|at=2026\n' \
-  review ${SK[0]} a flag '' verdict ${SK[0]} a '' AC-1.1 review ${SK[2]} w pass '' review ${SK[1]} b flag '' verdict ${SK[1]} b '' AC-1.2 >> "$RFL"; seal_fixture "$PF" "$RFL"
+printf 'run/v1|ev=proof|kind=%s|head=%s|evidence=%s|question=evidence|result=%s|ac=%s|verdict=%s|at=2026\n' \
+  review ${SK[0]} a flag '' '' verdict ${SK[0]} a '' AC-1.1 REFUTED review ${SK[2]} w pass '' '' review ${SK[1]} b flag '' '' verdict ${SK[1]} b '' AC-1.2 UNVERIFIABLE >> "$RFL"; seal_fixture "$PF" "$RFL"
 sk_cells() {  # [<sed expression>] -> each head walked, then each cell's auditor word, _reader_covered edited by it
   bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && _proof_reader_load
     [ -z "$2" ] || eval "$(declare -f _reader_covered | sed "$2")"
@@ -1245,12 +1245,14 @@ sk_cells() {  # [<sed expression>] -> each head walked, then each cell's auditor
     matrix_load "$3"; cut -d"$4" -f6 <<< "$MATRIX_CELLS" | paste -sd, -' _ "$AL" "${1:-}" "$PF" $'\037' 3>&1
 }
 expect_eq "SK-1 only the head with a later verdict is walked, deciding its cell" \
-  "${SK[1]} CONFIRMED,REFUTED,CONFIRMED,CONFIRMED" "$(sk_cells)"
+  "${SK[1]} CONFIRMED,UNVERIFIABLE,CONFIRMED,CONFIRMED" "$(sk_cells)"
 expect_eq "SK-2 MUTANT every older head skipped loses it" "CONFIRMED,CONFIRMED,CONFIRMED,CONFIRMED" "$(sk_cells 's/x == h || at.*> s) print/x == h) print/')"
 
 section "REFUTED"
 # fails-when: a cell ignores the auditor's word, or a caller must hand the reader the reviewed commits; the count holds a refuted
-# criterion as met; a proof given again, or a section read green, takes no place in the order; or a newer failed proof changes nothing.
+# criterion as met; a newer proof, a measure's record, a waiver that rules nothing or a landed fix nobody read ends a refutation;
+# a reading of an older version does; one that confirms it, one that passes the whole or the person's ruling does not; or a
+# newer failed proof changes nothing.
 RU="$(cd "$(mktemp -d)" && pwd -P)"; RUD="$RU/.bionic/docs"; RUP="$RUD/plans/epic-x/ref.plan.md"; RUL="$RUD/record/ref/run.log"
 mkdir -p "$RUD/plans/epic-x" "$RUD/record/ref" "$RU/tests"; printf 'section "§MET: the reader holds"\n' > "$RU/tests/x.test.sh"
 ru_git() { git -C "$RU" "$@"; }
@@ -1274,18 +1276,35 @@ expect_eq "RU-0 precondition: before the review each criterion reads discharged,
 ru "proof|kind=review|question=evidence|head=$RU_H|result=flag|evidence=r/ev.md"
 for k in 1 3 4 5 6; do ru "proof|kind=verdict|ac=AC-1.$k|verdict=REFUTED|head=$RU_H|evidence=r/ev.md"; done
 ru_git commit -q --allow-empty -m 'past the review, no code'
-expect_eq "RU-1 AC-6.1 a later review's REFUTED reads refuted and by nothing, over a proof, one the person approved and a section read green; the waiver and the measure stand" \
-  "1=refuted: 2=discharged:proof 3=refuted: 4=discharged:waiver 5=refuted: 6=discharged:proof" "$(ru_cells)"
+expect_eq "RU-1 AC-6.1 a later review's REFUTED reads refuted and by nothing, over a proof, one the person approved and a section read green and a measure's record; the waiver given before it stands" \
+  "1=refuted: 2=discharged:proof 3=refuted: 4=discharged:waiver 5=refuted: 6=refuted:" "$(ru_cells)"
 ru_n() { grep -c refuted; }
-expect_eq "RU-2 AC-6.1 every caller reads it, handing in no commit: the cell question, the gate's matrix, the plan's figures, a held command" "state=refuted|3|3|3" \
+expect_eq "RU-2 AC-6.1 every caller reads it, handing in no commit: the cell question, the gate's matrix, the plan's figures, a held command" "state=refuted|4|4|4" \
   "$(bash "$READER" "$RUP" cell AC-1.1)|$(ru_lib 'matrix_load "$2"; matrix_table_rows' | ru_n)|$(ru_lib '_plan_matrix_acs "$2"' | ru_n)|$(
      ru_lib 'proof_hold_begin; _proof_ask "$2" reader_cells "$2" >/dev/null; _proof_ask "$2" reader_cells "$2"; proof_hold_end' | ru_n)"
 ru_count() { ru_lib '. "'"$BIONIC_HOOKS_DIR"'/poker/plan.sh"; run_counts "$2" "$PWD" "'"${1:-}"'" "" ""' | grep -o ' met=.* · calls' | sed 's/^ //; s/ · calls//; s/yours-//g'; }
-expect_eq "RU-3 AC-6.1 the run's count leaves the three out, and holds them at an instant before the review" \
-  "met=2 waived=1 yours=1 met=0 waived=0|met=4 waived=1 yours=1 met=1 waived=0" "$(ru_count)|$(ru_count 2026-11-01T00:00:07Z)"
-ru 'proof|ac=AC-1.1|evidence=r/walk.md'; ru_run run-2
-expect_eq "RU-4 a proof given again in the same words, and a whole run, each past the word, meet their criteria again; the third keeps it" \
-  "1=discharged:proof 3=refuted: 5=discharged:proof" "$(ru_cells | tr ' ' '\n' | grep '^[135]=' | paste -sd' ' -)"
+expect_eq "RU-3 AC-6.1 the run's count leaves the four out, and holds them at an instant before the review" \
+  "met=1 waived=1 yours=1 met=0 waived=0|met=4 waived=1 yours=1 met=1 waived=0" "$(ru_count)|$(ru_count 2026-11-01T00:00:07Z)"
+RU_ALL="1=refuted: 2=discharged:proof 3=refuted: 4=discharged:waiver 5=refuted: 6=refuted:"
+ru 'proof|ac=AC-1.1|evidence=r/walk.md'; ru_run run-2; ru 'proof|ac=AC-1.6|evidence=r/clock.md|result=met'; ru 'waiver|ac=AC-1.3|by=me'
+expect_eq "RU-4 no newer proof ends it: one given again, a whole run, a measure's record, a waiver that names nothing it rules" "$RU_ALL" "$(ru_cells)"
+# ru_read <head> <record> <result> <criterion>=<verdict>...: an evidence review and its rows
+ru_read() { local h="$1" e="$2" v; ru "proof|kind=review|question=evidence|head=$h|result=$3|evidence=$e"; shift 3
+  for v; do ru "proof|kind=verdict|ac=AC-1.${v%=*}|verdict=${v#*=}|head=$h|evidence=$e"; done; }
+RU_OLD="$(ru_git rev-parse HEAD~1)"; ru_git commit -q --allow-empty -m 'one more'; ru_read "$(ru_git rev-parse HEAD)" r/ev2.md flag 6=REFUTED
+echo two > "$RU/a.sh"; ru_git add a.sh; ru_git commit -qm 'the fix'
+expect_eq "RU-6 a landed fix no review has read ends none" "$RU_ALL" "$(ru_cells)"
+ru_read "$(ru_git rev-parse HEAD)" r/ev3.md flag 1=CONFIRMED; ru_read "$RU_OLD" r/ev4.md flag 6=CONFIRMED
+expect_eq "RU-7 the review of the fix ends the one it confirms, and a review of a version before the refuted one ends none" \
+  "${RU_ALL/1=refuted:/1=discharged:proof}" "$(ru_cells)"
+expect_eq "RU-7b each that stands is named with the review that refuted it" "AC-1.3 r/ev.md,AC-1.5 r/ev.md,AC-1.6 r/ev2.md" "$(ru_lib 'reader_refuted "$2"' | tr '\t' ' ' | paste -sd, -)"
+echo three > "$RU/a.sh"; ru_git add a.sh; ru_git commit -qm 'code past the review of the fix'
+ru 'waiver|ac=AC-1.3|by=me|via=r/ev.md#1'
+expect_eq "RU-8 code past the review of the fix brings none back, and a waiver naming what it rules ends its own" \
+  "1=discharged:proof 2=discharged:proof 3=discharged:waiver 4=discharged:waiver 5=refuted: 6=refuted:" "$(ru_cells)"
+ru_read "$(ru_git rev-parse HEAD)" r/ev5.md pass
+expect_eq "RU-9 a review that passes the whole ends what stands" \
+  "1=discharged:proof 2=discharged:proof 3=discharged:waiver 4=discharged:waiver 5=discharged:proof 6=discharged:proof" "$(ru_cells)"
 ru "proof|kind=eval|head=$RU_H|ac=AC-1.2|rc=1"; for k in 4 5; do ru "proof|ac=AC-1.$k|evidence=r/walk.md|result=fail"; done
 expect_eq "RU-5 a failed proof newer than another kind's proof, or than a section read green, takes it back, and never the waiver" \
   "2=pending: 4=discharged:waiver 5=pending:" "$(ru_cells | tr ' ' '\n' | grep '^[245]=' | paste -sd' ' -)"

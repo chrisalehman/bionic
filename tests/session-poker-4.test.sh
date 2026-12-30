@@ -12,6 +12,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 
 # W2_POKER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
@@ -645,6 +646,33 @@ expect_eq "TT-2 AC-2.2 …and a review's registers its second table's verdicts, 
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 wk_rec walk-twice 'verdict: CONFIRMED — all' - "$(tt_rows CONFIRMED CONFIRMED CONFIRMED)"; echo 'verdict: REFUTED — or not' >> "$WK_DIR/walk-twice.md"
 wk_add walk-twice; expect_eq "TT-3 one table with two verdict: lines is refused still" "1|1" "$RC|$(/usr/bin/grep -c 'gives 2 verdict: lines' <<< "$OUT")"
+
+section "§CAUSE-REFUTES: a criterion a cause of any review says is not met stays refuted until the cause's fix is read, or the person rules it"
+# fails-when: only the evidence review's rows refute; a landed fix nobody read ends it; a review of another question does; the
+# lead's waive does; or the person's call on the cause does not.
+CU_REL=record/wave-01-fixture/st-cu.md; CU_BY="discharged proof record/wave-01-fixture/walk-two.md"
+printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=w-cu agent_id=a-w-cu subagent_type=bionic:critic files=.bionic/docs/$CU_REL,.bionic/docs/record/wave-01-fixture/st-cu2.md)" >> "$(roster_of "$RWK")"
+cu_read() { poke "$RWK" proof-add review "record/wave-01-fixture/$1.md" --question adversarial --reader w-cu; [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"; }
+{ fr_causes "$WK_B" "$WK_C" adversarial fail whole 'S2 on no lib/c.sh:1'; echo 'refutes: 1 AC-1.1'; } > "$WK_DIR/st-cu.md"
+expect_eq "CU-0 precondition: the criterion reads met" "$CU_BY" "$(wk_cell AC-1.1)"
+cu_read st-cu
+expect_eq "CU-1 an adversarial review whose cause refutes it registers (exit 0), its proof naming the criterion, which reads refuted; the others stand" \
+  "0|1|refuted  record/wave-01-fixture/walk-two.md|$CU_BY" "$RC|$(wk_ev proof | /usr/bin/grep -c '|kind=review|.*st-cu.md|.*|refutes=AC-1.1|')|$(wk_cell AC-1.1 AC-1.3)"
+poke "$RWK" waive AC-1.1 --why 'close enough'
+expect_eq "CU-2 the lead's waive is refused, naming the review and the person's call" "1|1" \
+  "$RC|$(/usr/bin/grep -c "AC-1.1 stands refuted by $CU_REL; .*finding-move $CU_REL#<n> defer --why '<why>' --starter person" <<< "$OUT")"
+cp "$WK_LOG" "$TMPROOT/cu.log"
+poke "$RWK" finding-move "$CU_REL#1" defer --why 'it ships as a known limit' --starter person
+expect_eq "CU-3 the person's call to ship the cause rules it: waived" "0|discharged waiver " "$RC|$(wk_cell AC-1.1)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+cp "$TMPROOT/cu.log" "$WK_LOG"
+awk -v r="$(fr_row T9 lib/c.sh)" '/^\| T1 \|/ && !d { print; print r; d = 1; next } { print }' "$PWK" > "$PWK.t" && mv "$PWK.t" "$PWK"
+CU_F="$(s57_commit "$WK_WT" lib/c.sh 'the fix')"
+{ fr_born T9 "$CU_REL#1" 2026-11-02T00:01:00Z; fr_landed T9 "$CU_F" 20; } >> "$WK_LOG"; seal_fixture "$PWK" "$WK_LOG"
+expect_eq "CU-4 its fix landed and no review has read it: refuted still" "fixed|refuted  record/wave-01-fixture/walk-two.md" \
+  "$(bash -c '. "$1/proof.sh" && proof_findings_standing "$2"' _ "${S46_LIB%/*}" "$PWK" | awk -v i="$CU_REL#1" '$1 == i { print $4 }')|$(wk_cell AC-1.1)"
+fr_record "$WK_C" "$CU_F" adversarial pass piece > "$WK_DIR/st-cu2.md"; cu_read st-cu2
+expect_eq "CU-5 a later review of the same question over the fix ends it" "0|$CU_BY" "$RC|$(wk_cell AC-1.1)"
 
 POKE_BOUND="$WK_BOUND_WAS"
 
