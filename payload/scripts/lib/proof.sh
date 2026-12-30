@@ -2210,7 +2210,7 @@ proof_chain_head() {
 }
 
 proof_floor_absent() {
-  [ -n "$(proof_last "${1:-}" regression)" ] && return 1
+  [ -f "${1:-}" ] && _proof_index "$1" && { _proof_index_find L$'\037'regression$'\037' || _proof_index_find G$'\037'whole; } && return 1
   printf '%s' 'no regression proof on this plan yet'
 }
 
@@ -2232,16 +2232,20 @@ PROOF_HIT
 # _proof_index <plan> -> 0 with _PROOF_INDEX, made once per facts key, entries' fields after \037: `L kind question`
 # the newest proof's head, owed=, evidence= and line; `C head` the newest check there, its place, 1 for a fail, its
 # evidence; `H question` its chain's last link; `A key` the newest approval's head; `P` the newest step
-# key's sum; `W` a waiver is newer than a reading of its question; `V` each waived criterion and when.
+# key's sum; `W` a waiver is newer than a reading of its question; `V` each waived criterion and when; `G ground` the bad
+# result the person released over: its version, words, reason and name, until a newer result of its kind.
 _PROOF_INDEX=""; _PROOF_HIT=""
 _proof_index() {
   proof_facts_at "$1" || return 2
   _PROOF_INDEX=$'\n'"$(_proof_derive proof_index "$1" _proof_index_made)"$'\n' || return 2
 }
 _proof_index_made() {
-  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
+  _proof_reader_load
+  _proof_facts_awk -F'|' "$(proof_fact_awk)$_READER_WHOLE_AWK"'
     BEGIN { S = "\037" }
+    whole_result() { delete G["whole"] }
     proof_fact() {
+      if (PROOF_KIND == "timed") delete G["timed"]; else delete G[PROOF_KIND ":" PROOF_QUESTION]
       n++; v = PROOF_HEAD S PROOF_OWED S PROOF_EVIDENCE S proof_fact_line(); L[PROOF_KIND S] = v
       if (PROOF_QUESTION != "") L[PROOF_KIND S PROOF_QUESTION] = v
       if (PROOF_KIND == "check") C[PROOF_HEAD] = n S (PROOF_RESULT == "fail") S PROOF_EVIDENCE
@@ -2249,10 +2253,12 @@ _proof_index_made() {
         H[PROOF_QUESTION] = PROOF_HEAD " proof"; of[PROOF_EVIDENCE] = PROOF_QUESTION; at[PROOF_EVIDENCE] = NR }
       next
     }
+    ev() == "decision" && line_kv("verb") == "put" { for (k = 1; (v = line_kv("over" k)) != ""; k++) { g = substr(v, 1, index(v " ", " ") - 1); O[line_kv("d"), g] = substr(v, length(g) + 2) } }
+    ev() == "waiver" && (g = line_kv("ground")) != "" { G[g] = line_kv("head") S O[line_kv("via"), g] S line_kv("why") S line_kv("by") }
     (q = proof_waiver()) != "" { H[q] = line_kv("head") " waiver " line_kv("at"); w[q] = NR; next }
     ev() == "waiver" && line_kv("ac") != "" { crit = crit " " line_kv("ac") " " ((v = line_kv("at")) == "" ? "-" : v) }
     ev() == "approval" { ak = line_kv("key"); A[ak] = line_kv("head"); if (ak ~ /^step[0-3]$/ && ak >= am) { am = ak; as = line_kv("sum") } }
-    END { for (k in L) print "L" S k S L[k]; for (k in C) print "C" S k S C[k]; for (k in H) print "H" S k S H[k]; for (k in A) print "A" S k S A[k]; if (as != "") print "P" S as
+    END { for (k in L) print "L" S k S L[k]; for (k in C) print "C" S k S C[k]; for (k in H) print "H" S k S H[k]; for (k in A) print "A" S k S A[k]; for (k in G) print "G" S k S G[k]; if (as != "") print "P" S as
       for (e in at) if (w[of[e]] > at[e]) wv = 1
       if (wv) print "W" S 1; if (crit != "") print "V" S crit }'
 }
@@ -2260,6 +2266,28 @@ _proof_index_find() {  # <entry> -> 0 with _PROOF_HIT the fields of that entry o
   local i="${_PROOF_INDEX#*$'\n'"$1"$'\037'}"
   _PROOF_HIT=""; [ "$i" != "$_PROOF_INDEX" ] || return 1
   _PROOF_HIT="${i%%$'\n'*}"
+}
+# proof_over <plan> <ground> <head> -> 0 when the person released over that bad result of `release_grounds`, at <head> or at a
+# version only prose follows: PROOF_OVER is its version, words, reason and name, \037 between; 1 when not, 2 unread. A
+# review's stands wherever its question's chain does.
+proof_over() {
+  PROOF_OVER=""; _proof_index "$1" || return 2
+  _proof_index_find G$'\037'"$2" || return 1
+  PROOF_OVER="$_PROOF_HIT"
+  case "$2:$_PROOF_HIT" in review:*|"$2:$3"$'\037'*) return 0 ;; esac
+  proof_prose_past "$1" "${_PROOF_HIT%%$'\037'*}" "$3"
+}
+# release_over <plan> <head> -> `- Released over: <the result> — <the person's reason>` per bad result a release at <head>
+# goes over, for every place that lists what it shipped with; 1 none, 2 unread.
+release_over() {
+  local q x out="" IFS=$' \t\n'
+  for q in whole timed $PROOF_QUESTIONS; do
+    case "$q" in whole|timed) ;; *) q="review:$q" ;; esac
+    proof_over "$1" "$q" "$2"; case $? in 0) ;; 2) return 2 ;; *) continue ;; esac
+    IFS=$'\037' read -r _ q x _ <<< "$PROOF_OVER"
+    out="$out- Released over: $q — $x"$'\n'
+  done
+  [ -n "$out" ] && printf '%s' "$out"
 }
 
 # proof_pass_conflict <plan> <record path> <head> -> `head <h>` when the path's newest reading stands at another head
@@ -2431,7 +2459,8 @@ proof_branch_head() {
 
 # proof_stands <plan> <tree> [<head>] -> `<state>\t<F>\t<n>\t<detail>`, no field empty: F the newest regression proof
 # on the head's first-parent chain, <n> commits past it; red (owed still open), covered by `_proof_past_f`
-# (`moved-no-code`, `-`), uncovered (the commits left) or none (`failed`, `passed`, `absent`). 2 unreadable.
+# (`moved-no-code`, `-`) or by the person's release over the red run at F (`ruled`), uncovered (the commits left) or none
+# (`failed`, `passed`, `absent`). 2 unreadable.
 proof_stands() {
   local h="${3:-}"
   [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
@@ -2454,6 +2483,10 @@ _proof_stands_made() {
   local plan="$1" tree="$2" c="" runs f o fc n=-1 newest="" newest_owed="" walk x
   [ -z "${3:-}" ] || c="$(git -C "$tree" rev-parse --verify -q "${3}^{commit}" 2>/dev/null)" || c=""
   runs="$(_proof_whole_runs "$plan")" || return 2
+  if [ -n "$c" ] && proof_over "$plan" whole "$c"; then
+    f="${PROOF_OVER%%$'\037'*}"; n="$(git -C "$tree" rev-list --first-parent --count "$f..$c" 2>/dev/null)" || return 2
+    printf 'covered\t%s\t%s\truled\n' "$f" "$n"; return 0
+  fi
   while IFS=$'\t' read -r f o; do
     [ -n "$f" ] || continue
     [ "$o" != - ] || o=""
@@ -2505,6 +2538,10 @@ _proof_whole_made() {
   if [ "$n" = 1 ]; then l='1 landing'; else l="$n landings"; fi
   case "$st" in
     covered|red)
+      if [ "$d" = ruled ]; then
+        proof_over "$1" whole "$3"; [ "$n" != 0 ] && l=", $l since" || l=""
+        printf 'red at %.8s%s, released over by %s\n' "$f" "$l" "${PROOF_OVER##*$'\037'}"; return 0
+      fi
       x="$(_proof_last_read "$1" regression head)"
       if [ -n "$x" ] && [ "${f#"$x"}" != "$f" ]; then
         ev="$(_proof_last_read "$1" regression evidence)"
@@ -2559,9 +2596,9 @@ proof_merge_ask() {
 
 # release_grounds <plan> <head> [<tree>] -> what holds a release at <head>, a commit in full: `<red|missing><TAB><name><TAB><words>`
 # each, `whole`, `timed`, `range:<question>` or `review:<question>`. A red is a result that failed, in words that name
-# nothing that moves; missing is a result still owed. Exit 0 some, 1 none, 2 unreadable. `facts_state` judges the whole run
-# and the reviews, lib/follow.sh the timed files; a commit of prose or of the release's own documents owes the release
-# check, which is asked apart.
+# nothing that moves, and is off the list once the person releases over it (`proof_over`); missing is a result still owed.
+# Exit 0 some, 1 none, 2 unreadable. `facts_state` judges the whole run and the reviews, lib/follow.sh the timed files; a
+# commit of prose or of the release's own documents owes the release check, which is asked apart.
 release_grounds() {
   local t="${3:-}" fs st q k x s e w l id c red m rg out="" IFS=$' \t\n' nl=$'\n' tab=$'\t'
   [ -n "$t" ] || t="$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)"
@@ -2569,7 +2606,9 @@ release_grounds() {
   _proof_roots_load
   case "$nl$fs" in
     *"${nl}regression${tab}covered"*)
-      if bionic_need follow.sh follow_timed_said; then out="$(follow_timed_said "$1" "$t" "$2" 2>/dev/null)"
+      if bionic_need follow.sh follow_timed_said; then
+        out="$(follow_timed_said "$1" "$t" "$2" 2>/dev/null)"
+        case "$out" in red*) ! proof_over "$1" timed "$2" || out="" ;; esac
       else out="missing${tab}timed$tab$(bionic_unread "the timed run's result")"; fi ;;
     *"${nl}regression$tab"*)
       k=""; ! bionic_need follow.sh follow_result || IFS=$tab read -r k l x <<< "$(follow_result "$1" "$2" 2>/dev/null)"

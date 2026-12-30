@@ -346,7 +346,7 @@ _follow_due() {
   _follow_command "$2" "$h" || return 1
   follow_result "$1" "$h" "$(_wt_proofs_path "$2" "$1")" >/dev/null; rc=$?
   case "$rc" in
-    0) case "$FOLLOW_GOT" in green$'\t'*) FOLLOW_AT="$h" ;; *) return 1 ;; esac ;;
+    0) case "$FOLLOW_GOT" in green$'\t'*) FOLLOW_AT="$h" ;; *) _follow_proven_at "$1" "$2" "$h" || return 1 ;; esac ;;
     1) _follow_proven_at "$1" "$2" "$h" || { printf 'whole %s' "$h"; return 0; }
        [ -n "$FOLLOW_AT" ] || return 1
        [ "$FOLLOW_AT" = "$h" ] || FOLLOW_TIMED_AT='?' ;;

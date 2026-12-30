@@ -902,6 +902,58 @@ expect_regex "GR-13 a question never read: refused, with the command" \
 fc_plan "$FC_GOOD" '/^base-sha: /d'; fc_release
 expect_eq "GR-14 facts unread" "rc=2|0|1|0" \
   "$(gr "$FC_R")$(fc_lib 'proof_unproven "$2" "$3" "$4" >/dev/null; echo "$?"' "$FC_R")|$((RC != 0))|$(fc_nrel)"
+# fails-when: a bad result the person released over still holds the release (GR-15 to GR-17), the step or the commit gate (GR-18),
+# or one on a later version of code (GR-19); another result of its kind passes under the old yes (GR-20); a missing result is
+# let go with it (GR-21, GR-22); a red nobody released over is due a timed run, or one they did is not (GR-22, GR-23).
+gr_over() {  # <ground> <head> <minute> -> the decision that showed that bad result, and the waiver its yes wrote
+  printf 'run/v1|ev=decision|d=D%s|verb=put|over1=%s %s failed|at=2026-10-12T13:%s:00Z\n' "$3" "$1" "${1#review:}" "$3"
+  printf 'run/v1|ev=waiver|ground=%s|%shead=%s|by=Pat|why=we ship it|via=D%s|at=2026-10-12T13:%s:30Z\n' "$1" "$(case "$1" in (review:*) echo "question=${1#*:}|" ;; esac)" "$2" "$3" "$3"
+}
+gr_goes() { fc_release; echo "$(gr "$1")$(pv_has "$OUT" 'no remote named origin')"; }  # <head> -> the list, and whether release goes on to the push
+GR_RED="$(fc_floor "$FC_B")
+$(fc_reads "$FC_C")
+$FC_PVF"
+fc_plan "$GR_RED"; GR_OUT="$(fc_lib 'proof_whole_text "$2" "$3" "$4"' "$FC_R")"
+expect_eq "GR-15 a red whole run holds the release until the person releases over it, and then release goes on" "red whole|rc=0|no|rc=1|yes" \
+  "$(gr_names "$FC_R")$(fc_release; pv_has "$OUT" 'no remote named origin')|$(fc_plan "$GR_RED
+$(gr_over whole "$FC_R" 01)"; gr_goes "$FC_R")"
+gr_review "$(gr_call 1 fix)
+$(gr_call 2 defer)
+$(gr_over "$GR_ADV" "$FC_R" 02)"
+expect_eq "GR-16 …a failed review the same" "rc=1|yes" "$(gr_goes "$FC_R")"
+git -C "$RFC" reset -q --hard "$FC_T"; fc_plan "$PV_T
+$(pv_timed 1 t.test.sh)
+$(gr_over timed "$FC_T" 03)"
+expect_eq "GR-17 …and a red timed run" "rc=1|yes" "$(gr_goes "$FC_T")"
+fc_reset
+GR_NEVER="$(fc_reads "$FC_C")
+$FC_PVF"
+gr_state() { fc_lib 'facts_state "$2" "$4" | sed -n "s/^regression.//p"; proof_floor_absent "$2" || echo ran; proof_whole_text "$2" "$3" "$4"' "$1" | tr '\t\n' ' |'; }  # <head> -> the regression, whether a run is on record, its words
+fc_plan "$GR_NEVER"; GR_OUT="$(gr_state "$FC_R")"; fc_plan "$GR_NEVER
+$(gr_over whole "$FC_R" 01)"
+expect_eq "GR-18 released over, the whole run holds no step and no commit, though none ever passed, and is said red" \
+  "absent|no regression proof on this plan yetnone||covered|ran|red at ${FC_R:0:8}, released over by Pat|" "$GR_OUT|$(gr_state "$FC_R")"
+GR_DOC="$(s57_commit "$RFC" README.md 'a note')"; GR_X="$(s57_commit "$RFC" lib/x.sh 'T7: more code')"
+expect_eq "GR-19 prose past that version keeps the yes, and code past it does not" "|missing whole|missing range:evidence|missing range:adversarial|missing range:structure" \
+  "$(gr_names "$GR_DOC" | /usr/bin/grep -o whole)|$(gr_names "$GR_X" | sed 's/|rc=0|$//')"
+fc_reset; fc_plan "$GR_RED
+$(gr_over whole "$FC_R" 01)
+${FC_PVF/red=a.test.sh|at=2026-10-12T12:50/red=b.test.sh|at=2026-10-12T13:10}"
+expect_eq "GR-20 another red result after the yes is not covered by it" "red whole|rc=0|" "$(gr_names "$FC_R")"
+fc_plan "$(printf '%s\n' "$GR_RED" | /usr/bin/grep -v '|question=structure|')
+$(gr_over whole "$FC_R" 01)"; fc_release
+expect_eq "GR-21 a review never read holds the release beside a result released over" "missing review:structure|rc=0|1|0" "$(gr_names "$FC_R")$RC|$(fc_nrel)"
+git -C "$RFC" reset -q --hard "$FC_T"
+gr_due() { fc_lib '. "$1/follow.sh"; _follow_due "$2" "$3" || echo none'; }  # -> the run the follower owes
+GR_RED="$(fc_floor "$FC_B")
+$(fc_reads "$FC_T")
+${FC_PVF//$FC_R/$FC_T}"
+fc_plan "$GR_RED"; GR_OUT="$(gr_due)"; fc_plan "$GR_RED
+$(gr_over whole "$FC_T" 01)"; fc_release
+expect_eq "GR-22 past a red whole run released over, the timed files with no result hold the release, and are due their run" \
+  "missing timed|rc=0|1|0|timed $FC_T" "$(gr_names "$FC_T")$RC|$(fc_nrel)|$(gr_due)"
+expect_eq "GR-23 …and are due none past a red one nobody released over" none "$GR_OUT"
+fc_reset
 fc_unpage "$FC_REC/weighed.md"
 
 section "§NUMBERS-AS-PRINTED: the release's numbers are printed by release-approval and the print's first line says to show them as printed (REQ-29 AC-29.2)"
