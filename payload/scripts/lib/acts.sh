@@ -40,6 +40,7 @@ session-poker.sh diagnose	lead	none: a call stands as recorded	-
 session-poker.sh answer	lead	none needed: the next change of its facts raises it again	-
 session-poker.sh current	lead	session-poker.sh current <the step before>	-
 session-poker.sh proof-add	lead	a later proof of the same row	-
+session-poker.sh test-place	lead	session-poker.sh test-place <AC-id> with the test the design names	-
 session-poker.sh measure-again	lead	none needed: its result stands beside the first red	-
 session-poker.sh release-check	lead	none needed: it writes only its record	-
 session-poker.sh finding-move	lead	session-poker.sh finding-move <id> <its old place>	-

@@ -2044,6 +2044,11 @@ RR_MATRIX
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
     awk -F'|' "$_READER_AWK"'ev() == "asked" && line_kv("permit") != "" {
       print "permitted\t" line_kv("act") " on " line_kv("object") "\t" line_kv("permit") ", " line_kv("said") "\t" substr(line_kv("at"), 1, 10) }' <<< "$RR_EVS"
+    # Every correction of a criterion's test, the last of each as it stands.
+    [ -z "${RR_PLACES:-}" ] || P="$RR_PLACES" awk -F'|' "$_READER_AWK"'
+      BEGIN { for (i = split(ENVIRON["P"], L, "\n"); i; i--) { split(L[i], f, "\t"); S[f[1]] = f[4] } }
+      ev() == "place" { a[++n] = line_kv("ac"); last[a[n]] = n; w[n] = line_kv("was") " is corrected to " line_kv("test"); y[n] = line_kv("by") ", " substr(line_kv("at"), 1, 10) "\t" line_kv("why") }
+      END { for (i = 1; i <= n; i++) print "corrected\t" a[i] ": " w[i] "\t" (last[a[i]] == i ? S[a[i]] : "replaced by a later correction") "\t" y[i] }' <<< "$RR_EVS"
     # A record in the person's name rests on the call it holds only when the gate's event of that call stands.
     person_name "$PV_REPO" || PERSON_NAME=-
     W="$PERSON_NAME" awk -F'|' "$_READER_AWK"'{ t = ev(); b = line_kv("by"); u = line_kv("use"); v = "" }
@@ -2250,6 +2255,8 @@ RR_WAIVES
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}")"; then
       poker_unread "each matrix row's ruling (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
+    RR_PLACES=""; case "$RR_EVS" in *'|ev=place|'*) RR_PLACES="$(_proof_ask "$PV_PLAN" reader_places "$PV_PLAN")" || [ $? = 1 ] || poker_fold_unread "$RR_AGAIN" ;; esac
+    RR_WAITS=" "; while IFS=$'\t' read -r ac _ _ st; do [ "$st" != waiting ] || RR_WAITS="$RR_WAITS$ac "; done <<< "$RR_PLACES"
     if ! RR_MEASURES="$(rr_measures "$PV_PLAN")"; then
       poker_unread "each measure row's record (lib/walls.sh, over the run's facts)" "$RR_AGAIN"
     fi
@@ -2280,6 +2287,7 @@ RR_WAIVES
       if [ "$st" != pending ]; then RR_ACU[g]=$((RR_ACU[g] + 1)); else RR_ACR[g]=$((RR_ACR[g] + 1)); fi
       if [ "$au" = REFUTED ]; then why="refuted by the auditor"
       elif [ -n "$owes" ]; then why="which still owes $owes"
+      elif [ "$st" = pending ] && case "$RR_WAITS" in *" $ac "*) ;; *) false ;; esac; then why="its corrected test waits for the evidence review to confirm it"
       elif [ "$st" != discharged ]; then why="not run on this release"
       else why="not confirmed by the auditor on this release"; fi
       sent=""; wv="waive $ac"

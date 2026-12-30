@@ -251,6 +251,13 @@ proof_verdicts() {
   printf '%s; a record carries %s' "$m" "$PROOF_RECORD_SHAPE"
   return 1
 }
+# proof_row_names <record> <criterion> <test> -> 0 when a line giving that criterion a verdict names that test whole.
+proof_row_names() {
+  PR_AC="$2" PR_TEST="$3" awk 'BEGIN { a = ENVIRON["PR_AC"]; t = ENVIRON["PR_TEST"] }
+    { gsub(/`/, ""); s = $0; gsub(/[ \t]*\|[ \t]*/, "|", s) }
+    index(s, "|" a "|") || index(s, a ":") == 1 { while (i = index(s, t)) { s = substr(s, i + length(t)); if (s !~ /^[A-Za-z0-9_-]/) { f = 1; exit } } }
+    END { exit !f }' "$1"
+}
 # proof_row_verdicts <record> -> `<AC><TAB><VERDICT>` per row of that table, then of `<AC>: <VERDICT>` lines; no refusal.
 proof_row_verdicts() { awk -v each=1 "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null; }
 
@@ -1391,9 +1398,17 @@ PF_PAIRS_LIST
       [ "$_pf_live" = " " ] || PF_NONE="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v ids="$_pf_live" '
         index(ids, " " $1 " ") { printf "%s%s (%s)", (n++ ? ", " : ""), $1, $9 }')"
     fi
+    PF_PLACES=""
+    [ "$PF_KIND:$PF_QUESTION" != review:evidence ] || PF_PLACES="$(_proof_ask "$PV_PLAN" reader_places "$PV_PLAN")" || [ $? = 1 ] \
+      || poker_fold_unread "proof-add with the same arguments" 1
     pf_append || exit 2
     [ "$PF_KIND:$PF_QUESTION" != review:evidence ] || while IFS='	' read -r _pf_ac _pf_v; do
-      [ -z "$_pf_ac" ] || proof_event "$PV_PLAN" kind=verdict "ac=$_pf_ac" "verdict=$_pf_v" "head=$PF_HEAD" "evidence=$PF_REL" \
+      # A verdict confirms a corrected test only when its row names it: a row that does not may have read the design's.
+      _pf_t=""; [ "$_pf_v" != CONFIRMED ] || [ -z "$PF_PLACES" ] || _pf_t="$(awk -F'\t' -v c="$_pf_ac" '$1 == c && $4 !~ /design$/ { print $3 }' <<< "$PF_PLACES")"
+      if [ -n "$_pf_t" ] && ! proof_row_names "$PF_REAL" "$_pf_ac" "$_pf_t"; then
+        say "proof-add — $_pf_ac: its row does not name the corrected test $(clean "$_pf_t"), so this reading confirms no correction."; _pf_t=""
+      fi
+      [ -z "$_pf_ac" ] || proof_event "$PV_PLAN" kind=verdict "ac=$_pf_ac" "verdict=$_pf_v" "head=$PF_HEAD" "evidence=$PF_REL" ${_pf_t:+"test=$_pf_t"} \
         || say "proof-add — the review is written, and the verdict of $(clean "$_pf_ac") could not be appended to the run's log: run the same proof-add again."
     done <<< "$(proof_row_verdicts "$PF_REAL")"
     _pf_ids="$PF_BACK"; PF_BACK=""
@@ -1459,6 +1474,33 @@ PF_PAIRS_LIST
     proof_event "$PV_PLAN" "ac=$PF_AC" "head=$got" "evidence=$PF_REL" "target=$t" "measured=$m" result=met \
       || poker_unwritten "the proof of $PF_AC in the run's log of $PV_PLAN" "$again"
     say "proof-add — $PF_AC is met: measured $(clean "$m"), target $(clean "$t"), at ${got:0:12}; its proof names $PF_REL."
+    exit 0
+  }
+
+  # test-place: `place ac= was= test= by= why=`, `was` the approved design's test: what counts of it is lib/reader.sh's.
+  poker_verb_test_place() {
+    local again="test-place with the same arguments" cell h was now f t log
+    place_no() { die "REFUSED — $1. Nothing is written. Fix: $2: session-poker.sh $TP_USAGE."; exit 1; }
+    poker_need plan-read.sh plan_read_criterion "$again"; poker_need scale.sh scale_tier_awk "$again"; poker_need log.sh log_append "$again"
+    poker_need proof.sh proof_sections_absent "$again"; _proof_reader_load || poker_unloaded lib/reader.sh "$again"
+    plan_verb_open test-place
+    cell="$(plan_read_criterion "$PV_PLAN" "$TP_AC")" || place_no "$PV_PLAN names no criterion $(clean "$TP_AC")" "name one it holds"
+    refuted_refuse "$TP_AC" "$again"
+    IFS=$'\t' read -r was f t <<< "$(printf '%s\ngiven=%s\n' "$cell" "$TP_TEST" | awk "$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
+      { k = substr($0, 1, index($0, "=") - 1); v = substr($0, length(k) + 2) }
+      k == "test-type" { p = tier_of(v) } k == "test" && test_named(v) { w = TN_FILE " § " TN_TITLE } k == "given" { test_named(v) }
+      END { print (w == "" || p == "T4" || p == "TM" ? "-" : w) "\t" TN_FILE "\t" TN_TITLE }')"
+    [ "$was" != - ] || place_no "the approved Test design row of $TP_AC names no suite's section to correct: a person's check and a measurement are proved as the row says" "name a criterion whose Test cell names a file and a section"
+    [ -n "$t" ] || place_no "'$(clean "$TP_TEST")' names no test file and section" "write both"
+    now="$f § $t"
+    log="$(_proof_ask "$PV_PLAN" reader_places "$PV_PLAN")" || poker_fold_unread "$again"
+    [ "$was" != "$now" ] || case $'\n'"$log" in *$'\n'"$TP_AC"$'\t'*) ;; *) place_no "the approved Test cell of $TP_AC names $(clean "$now") already" "name the section that proves it" ;; esac
+    h="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || place_no "the plan's working branch names no commit in $PV_REPO" "mend its working-branch: line, then"
+    case "$f" in tests/*.test.sh) cell="$(printf '%s\t%s\t%s\n' "$TP_AC" "$f" "$t" | proof_sections_absent "$PV_REPO" "$h")" || poker_unread "the suites' sections at ${h:0:12}" "$again" ;; esac
+    [ -z "$cell" ] || place_no "$(clean "$f") holds no section $(clean "$t") at ${h:0:12}" "name a section a suite holds at the working head"
+    log="$(reader_log "$PV_PLAN")" && RUN_LOG="$log" log_append place "ac=$TP_AC" "was=$was" "test=$now" by=orchestrator "why=$(log_text "$(deferral_fold "$TP_WHY")")" \
+      || poker_unwritten "the corrected test of $TP_AC in the run's log of $PV_PLAN" "$again"
+    say "test-place — $TP_AC: $(clean "$was") is corrected to $(clean "$now"), the design left as it is. The correction waits, and $TP_AC is owed, until the evidence review confirms $TP_AC on a row that names $(clean "$now"), or the person approves the design amended to name it."
     exit 0
   }
 
