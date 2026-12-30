@@ -1505,7 +1505,7 @@ PF_PAIRS_LIST
     for _wv_q in $WV_QS; do
       case "$WV_G" in *$'\n'"red	review:$_wv_q	"*) over_only "$_wv_q" red ;;
         *$'\n'"missing	review:$_wv_q	$(facts_failing_words unweighed)"*)
-          die "REFUSED — the $_wv_q review found a cause with no call yet, so nobody can say what a waiver lets go; nothing is written. $(owed_review_said "$_wv_q" "$PV_PLAN" "$PV_REPO")"; exit 1 ;; esac
+          die "REFUSED — the $_wv_q review found a cause with no call yet, so nobody can say what a waiver lets go; nothing is written. Fix: give it one; $(owed_review_said "$_wv_q" "$PV_PLAN" "$PV_REPO")"; exit 1 ;; esac
     done
     WV_READS="$(review_readings "$PV_PLAN")" \
       || poker_fold_unread "waive $WV_Q"
