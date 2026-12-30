@@ -2270,10 +2270,10 @@ sitrep_tick_line() {
         continue
       fi
       case "$g" in *'|'*|*';'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
-      case "$h" in plan|release|release-over|step[0-3]|D[1-9]*) h="" ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
+      case "$h" in plan|release|release-over|step[0-3]|D[1-9]*) h="" ;; finding) case "$g" in *:fix|*:defer) decisions_cause_ok "$plan" "$d" "$g" "$gl" ;; *) h="" ;; esac ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
         *) case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac ;; esac
       if [ -z "$h" ]; then
-        die "REFUSED — --grants takes $gk=<approval a row reads>:<words>, $gk=raise:<allowance the plan states>:<number>, $gk=plan, $gk=release-over, no | ; or line break; nothing is written. Fix: --grants ${gk/<option>/1}=<approval>:<words>, in $cmd"
+        die "REFUSED — --grants takes $gk=<approval a row reads>:<words>, $gk=raise:<allowance the plan states>:<number>, $gk=plan, $gk=release-over, $gk=finding:<record>#<n>:<fix|defer>, no | ; or line break; nothing is written. Fix: --grants ${gk/<option>/1}=<approval>:<words>, in $cmd"
         exit 1
       fi
       if [ "$h" = size-room ] && ! sitrep_number "${g#*:}" "${g#*:}" >/dev/null; then
@@ -2282,6 +2282,8 @@ sitrep_tick_line() {
       fi
       gl="${gl:+$gl;}$g"
     done <<< "$gs"
+    case "$gl" in *=finding:*=release-over:*|*=release-over:*=finding:*)
+      die "REFUSED — a cause the person has yet to call is no result known yet, so $d cannot call it and release over bad results; nothing is written. Fix: put the cause first"; exit 1 ;; esac
     # a row's id is its `id` cell as `units_field_v` gives it: no second reading of the table
     rows="$(units_rows "$plan" 2>/dev/null)"
     while IFS= read -r r; do
@@ -2314,6 +2316,19 @@ sitrep_tick_line() {
     ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
     echo; decision_frame "$led" "$d" "$plan"
     exit 0
+  }
+
+  # decisions_cause_ok <plan> <D<n>> <option>=finding:<record>#<n>:<fix|defer> <the grants before it> -> 0 when that
+  # option may call that cause: a registered review holds it, unfixed, and no other open decision asks it.
+  decisions_cause_ok() {
+    local id="${3#*=finding:}" w=""
+    id="${id%:*}"
+    if ! finding_read "$1" "$REPO_REAL" "$id"; then w="$FR_WHY"
+    elif [ "$FR_P" = asked ] && [ "$_PROOF_ASKED" != "$2" ]; then w="$id is asked as $_PROOF_ASKED: $(finding_decide "$id")"
+    elif ! w="$(proof_findings_standing "$1" "$REPO_REAL" 2>/dev/null)"; then w="$(bionic_unread "the causes that stand")"
+    else case $'\n'"$w" in *$'\n'"$id "*" fixed \""*) w="$id is fixed" ;; *) w="" ;; esac; fi
+    case ";$4;" in *";${3%:*}:fix;"*|*";${3%:*}:defer;"*) w="${w:-one option makes one call on $id}" ;; esac
+    [ -z "$w" ] || { die "REFUSED — $w; nothing is written. Fix: name a cause that stands, once an option, in $cmd"; exit 1; }
   }
 
   # decisions_over_shown <plan> <root> -> the working head and the sum of its bad results, `<head>:<sum>`, then each,
@@ -2355,6 +2370,7 @@ sitrep_tick_line() {
           print "the release of " h " over: " substr(s, 3) }' <<< "$2" ;;
         raise:*) a="${v#raise:}"; decisions_room "$1" "${a%%:*}" "${a#*:}" ;;
         size-room:*) decisions_room "$1" size-room "${v#*:}" ;;
+        finding:*) FINDING_SAYS="${v#finding:}"; finding_says "$1" "$REPO_REAL" "${FINDING_SAYS%:*}" "${v##*:}"; printf '%s\n' "$FINDING_SAYS" ;;
         *) printf 'approval %s\n' "${v%%:*}" ;;
       esac
     done <<< "${gs//;/$'\n'}"
@@ -2453,8 +2469,12 @@ sitrep_tick_line() {
         return 1 ;;
       release-over:*) st="$(decisions_over_shown "$plan" "$root")"
         [ "release-over:${st%%$'\n'*}" = "$gn" ] || { die "REFUSED — the version or its bad results are not those $d was put with; $d is not ruled. Fix: session-poker.sh decisions put $d again"; return 1; }
-        acts_over_asked "$plan" "$d:${gn##*:}" || { die "REFUSED — Claude Code's prompt did not show the person this release, so no yes to it is known; $d is not ruled. Fix: type the ruling again, alone"; return 1; }
-        continue ;; esac
+        st="over $d:${gn##*:}" ;;
+      finding:*) st="calls $d:${gn#*:}" ;; *) st="" ;; esac
+      if [ -n "$st" ]; then
+        acts_shown "$plan" "${st%% *}" "${st#* }" && continue
+        die "REFUSED — Claude Code's prompt did not show the person what this answer does, so no yes to it is known; $d is not ruled. Fix: type the ruling again, alone"; return 1
+      fi
       proof_room_standing "$plan" "${gn%%:*}"; [ $? -ne 1 ] || continue
       die "${PROOF_ROOM_WORDS:-REFUSED — the size room of the run could not be read.} $d is not ruled. Fix: answer otherwise, session-poker.sh decisions rule $d $way"
       return 1
@@ -2558,6 +2578,7 @@ sitrep_tick_line() {
       [ -n "$g" ] || continue
       case "$g" in
         release-over:*) DG_SAID="${DG_SAID:+$DG_SAID$'\n'}release over: each bad result shown is waived once this call returns" ;;
+        finding:*) DG_SAID="${DG_SAID:+$DG_SAID$'\n'}call: ${g#*:} stands once this call returns" ;;
         raise:*) a="${g#raise:}"; a="${a%%:*}"
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raise: $a to $n · via $3, asked as a raise is: bash ${HOOK_DIR}/session-poker.sh approve raise $a --to $n --adds 0" ;;
         plan:*) a="$(VERB=approve; AP_NAME=plan; AP_REPLY="$3: ${5#"$3: "}"; AP_WHY=""; AP_RAISE=""; AP_UNDO=""; AP_OPT=""; AP_NUM=""

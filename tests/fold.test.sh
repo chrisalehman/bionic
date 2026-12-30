@@ -1064,7 +1064,7 @@ rm -rf "$AK_HOME" "$AK_R"
 section "RAISE: a raise of spending is recorded by the call that asked, and by no other run of the verb"
 # fails-when: a script's run of the verb records one (r2, r3), or no report of the asking call, a No (r4); that call records
 # none, two or another figure (r5), or one the verb refused (r6); a permission's or another allowance's is lost (r7, r8);
-# the screen off changes who may (r9, r11, r12); a fourth verb asks (r10).
+# the screen off changes who may (r9, r11, r12); another verb asks (r10).
 . "${0%/*}/lib/plan-fixture.sh"
 AK_HOME="$(mktemp -d)"; AK_R="$(cd "$(mktemp -d)" && pwd -P)"; AK_SID="a5k0wall-1111-2222-3333-444444444444"
 git -C "$AK_R" init -q -b main 2>/dev/null && git -C "$AK_R" commit -q --allow-empty -m seed && git -C "$AK_R" checkout -q -b wave/01-fixture 2>/dev/null
@@ -1148,8 +1148,8 @@ expect_eq "r12b: …where one given at the prompt is, so the same reader sees a 
 chmod 000 "$RS_LOG"; rs_run "$(rs_cmd 960)"; chmod 600 "$RS_LOG"
 expect_eq "r13: an allowance that cannot be read refuses the raise, saying so" "1|1" \
   "$RS_RC|$(printf '%s' "$RS_OUT" | /usr/bin/grep -c 'no allowance is read')"
-expect_eq "r10: the verbs of the tool that ask are these three, each recorded by the call that asked" \
-  "session-poker.sh approve raise live-spend|session-poker.sh decisions rule release-over|session-poker.sh standing permit" \
+expect_eq "r10: the verbs of the tool that ask are these five, each recorded by the call that asked" \
+  "session-poker.sh approve raise live-spend|session-poker.sh decisions rule finding|session-poker.sh decisions rule release-over|session-poker.sh finding-move --starter person|session-poker.sh standing permit" \
   "$(fc_do 'acts_names ask' | /usr/bin/grep -E '^[a-z-]+\.sh ' | LC_ALL=C sort | paste -sd'|' -)"
 
 section "TYPED: the person's word is recorded by a command the lead typed, and by no script"
@@ -1178,7 +1178,8 @@ done
 for ty_d in D11 "D12 --grants 1=go:go" D13; do pm_run "$FC_SP decisions put ${ty_d%% *} 'the way' --holds none $(ty_o="${ty_d#* }"; [ "$ty_o" = "$ty_d" ] || printf '%s ' "$ty_o"; printf '%q ' "${PUT_PARTS[@]}")"; [ "$AK_RC" = 0 ] || echo "setup: $AK_OUT"; done
 pm_run "$FC_SP standing give approval:deploy"; TY_GIVEN="$(printf '%s' "$AK_OUT" | sed -n 's/.*\(standing\.[0-9]*\).*/\1/p' | head -n 1)"
 ty_lib line_ready_event "$RS_P" row=T3 name=dw-T3 "commit=$TY_H" branch=wt/t3 tree=/nowhere debt=- carrier=-
-# `<operands>#<what its record holds>`; one with no record there is refused from a script here, and typed in its own suite.
+# `<operands>#<what its record holds>`; one with no record there is refused from a script here, and typed in its own suite,
+# as the person's call on a cause is, which the hook after it writes.
 TY_ROWS="approve raise passes --to 9 --adds 60#ev=raise.allowance=passes.*to=9.
 approve deploy#ev=approval.key=deploy.
 approve size-room --to 50000#ev=approval.key=size-room.
@@ -1195,8 +1196,7 @@ order lift#ev=order.act=lifted.
 standing rule 'never ask about copies'#ev=approval.key=standing.*scope=ruling.
 instruct 'keep replies short' --starter person#ev=instruct.act=given.
 rule dw-T1 'use tabs' --cause c --belongs b --adds 0 --starter person#ev=ruling.
-finding-move record/wave-01-fixture/critic.md@1 defer --why 'the person carries it' 'A known limit.' --starter person#ev=finding.*to=defer.*by=$GIT_AUTHOR_NAME.
-finding-move record/wave-01-fixture/critic.md@2 fix --why 'it loses data'#ev=finding.*to=fix.
+finding-move record/wave-01-fixture/critic.md@1 defer --why 'the person carries it' 'A known limit.' --starter person#
 asks close waive:evidence --why 'done'#ev=ask.*key=waive:evidence.
 withdraw T3#ev=[a-z]*.*row=T3.
 task-add T3 --drop --why 'not wanted'#ev=drop.

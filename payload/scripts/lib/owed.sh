@@ -68,6 +68,12 @@ finding_owed_key() {
   printf 'finding:%s' "${1//[!A-Za-z0-9._-]/:}"
 }
 
+# carry_owed_key <record>#<n> -> the key of a carry no person ruled, apart from the finding's own.
+carry_owed_key() {
+  local k; k="$(finding_owed_key "$1")"
+  printf 'carry:%s' "${k#finding:}"
+}
+
 _owed_key_ok() {  # <key>
   case "${1:-}" in
     ''|*[!A-Za-z0-9:._-]*) return 1 ;;
@@ -416,7 +422,7 @@ approve:*|approve <id>
 row:*|approve <id> or waive <id> --why '<why>'
 waive:AC-*|waive <id> --why '<why>'
 waive:*|$OWED_OVER
-finding:* carry:*|finding-move <record>#<n> <defer --why '<why>'|fix>
+finding:* carry:*|finding-move <record>#<n> <fix|defer> --why '<why>' --starter person
 decide:goal:*|asks close <key> --why '<reason>'
 decide:*|decisions rule <id> --option <k>
 budget:passes|approve raise passes --to <n> --adds <minutes>
@@ -651,17 +657,17 @@ _owed_findings_settled_made() {
   _proof_findings_load "$1" "${2:-}" && born="$(units_born_findings "$1")" && crit="$(proof_findings_waived "$1" "${2:-}")" \
     && revs="$(proof_waived "$1")" || return 2
   case "$born$_PROOF_FINDINGS" in *$'\tlanded\t'*|*"|mto=fixed"*) fixed="$(proof_fixed "$1" "${2:-}")" || return 2 ;; esac
-  case "$_PROOF_FINDINGS" in *"|mof="[!'|']*) held=1 ;; esac
+  case $'\n'"$_PROOF_FINDINGS" in *"|mof="[!'|']*|*$'\n'"asked|"*) held=1 ;; esac
   [ -z "$revs$fixed$held" ] || stood="$(proof_findings_standing "$1" "${2:-}")" || return 2
   [ -n "$born$_PROOF_FINDINGS$crit$stood" ] || return 0
   printf '%s\n\034\n' "$stood" "$fixed" "$born" "$_PROOF_FINDINGS" "$revs" "$crit" | awk "$(proof_bind_awk)"'
     $0 == "\034" { if (++part == 5) for (i = 1; i <= n; i++) { r = id[i]; sub(/#[0-9]+$/, "", r)
         if (of[r] != "" && !(to[id[i]] == "fix" && mt[id[i]] >= wt[r])) print id[i] "\t-\treview waived, " of[r] }; next }
-    !part { if (NF) { id[++n] = $1; st[$1] = $4; owes[$1] = $4 ~ /^(fix|unweighed)$/ }; next }
+    !part { if (NF) { id[++n] = $1; st[$1] = $4; owes[$1] = $4 ~ /^(fix|unweighed|asked)$/ }; next }
     { split($0, b, "\t") }
     part == 1 { failed[b[1], b[2]] = owes[b[1]]; next }
     part == 2 { if (b[3] != "" && b[2] != "dropped" && !failed[b[3], b[1]]) print b[3] "\t" b[1] "\ttask-add " b[1]; next }
-    part == 3 { if ((m = proof_move_of($0)) == "" || st[proof_bound($0)] == "unweighed") next
+    part == 3 { if ((m = proof_move_of($0)) == "" || st[proof_bound($0)] ~ /^(unweighed|asked)$/) next
       f = proof_bound($0); to[f] = m; mt[f] = proof_fkv($0, "mat"); r = proof_move_row($0); if (!failed[f, r]) print f "\t" (r == "" ? "-" : r) "\tmoved to " m; next }
     part == 4 { of[b[2]] = b[1]; wt[b[2]] = b[3]; next }
     NF { print b[1] "\t-\twaived " b[2] }'
@@ -678,7 +684,7 @@ owed_findings_said() {
     $0 == "\034" { said = 1; next }
     !said { if ($2 != "-") row[$1]; last[$1] = $3; next }
     { split($0, f, " ") }
-    !(f[1] in row) && last[f[1]] ~ /^(review )?waived/ { sub(/ (fix|unweighed) "/, " waived \"") }
+    !(f[1] in row) && last[f[1]] ~ /^(review )?waived/ { sub(/ (fix|unweighed|asked) "/, " waived \"") }
     1'
 }
 
@@ -734,13 +740,17 @@ owed_unanswered() {
 }
 
 # decision_over <plan> <D<n>> <option> -> `<version> TAB <sum> TAB <its reason>`, then `<ground> <words>` a line, when that
-# option of the newest put releases over bad results; 1 not.
+# option of the newest put releases over bad results; `call TAB <record>#<n> TAB <fix|defer> TAB <its reason>` per cause it
+# calls; 1 neither.
 decision_over() {
   bionic_need reader.sh reader_filter && reader_filter "$1" decision lists -v d="$2" -v o="$3" '
     $1 == "decision" && line_kv("d") == d && line_kv("verb") == "put" { l = $0 }
     END { $0 = l; n = split(line_kv("grants"), g, ";")
+      why = line_kv("rec") == o ? line_kv("why") : line_kv("opt" o) line_kv(o)
+      for (i = 1; i <= n; i++) if (index(g[i], o "=finding:") == 1) { k = 1; w = substr(g[i], length(o) + 10)
+        c = w; sub(/:[a-z]*$/, "", w); print "call\t" w "\t" substr(c, length(w) + 2) "\t" why }
       for (i = 1; i <= n && !k; i++) if (index(g[i], o "=release-over:") == 1) { split(g[i], v, ":")
-        print v[2] "\t" v[3] "\t" (line_kv("rec") == o ? line_kv("why") : line_kv("opt" o) line_kv(o))
+        print v[2] "\t" v[3] "\t" why
         for (k = 1; (w = line_kv("over" k)) != ""; k++) print w }
       exit !k }' 2>/dev/null </dev/null
 }
@@ -794,16 +804,18 @@ owed_review_act() {
     $1 == "R" { if ($3 != "pass") R[$2] = 1; rec = $2; read = $3 !~ /^(fail|unweighed)$/ && ac !~ /^AC-/ }
     $1 == "S" { S[$2] = $3; if ($4 != "") by = $4 }
     $1 == "H" { H[$2] = $3 }
+    $1 == "Q" { Q[$2] = $3 }
     $1 == "L" && $4 != "dropped" { held = H[$2] }
     $1 == "B" { if ($3 != "-") { if (S[$3] != "dropped") B[$2] = B[$2] " " $3 } else if ($4 ~ /^(waived|review waived)/) W[$2] = 1 }
     $1 != "F" { next }
     { r = $2; sub(/#[0-9]+$/, "", r); if (!(r in R)) next }
     $3 == "fixed" { read = 1 }
+    $3 == "asked" { ask = Q[$2]; next }
     $3 !~ /^(fix|unweighed)$/ { next }
     !($2 in B) { if ($2 in W) read = 1; else if ($3 == "unweighed") weigh = weigh (weigh == "" ? "" : ", ") $2; else if (new == "") new = r; next }
     { n = split(B[$2], b, " "); for (i = 1; i <= n; i++) if (!seen[b[i]]++) {
         if (S[b[i]] == "landed") land = land (land == "" ? "" : ", ") b[i]; else open = open (open == "" ? "" : ", ") b[i] } }
-    END { if (un != "") print un; else if (weigh != "") print "weigh\t" weigh; else if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (read && held != "") print "held\t" held; else if (read) print "read\t" rec "\t" by
+    END { if (un != "") print un; else if (weigh != "") print "weigh\t" weigh; else if (new != "") print "new\t" new; else if (open != "") print "open\t" open; else if (land != "") print "land\t" land; else if (ask != "") print "held\t" ask; else if (read && held != "") print "held\t" held; else if (read) print "read\t" rec "\t" by
       else if (rec == "") print "unread" }')"
   case "$k" in
     weigh) printf 'weighing of %s\tweigh each cause with no call, %s: session-poker.sh finding-move <record>#<n> fix|defer --why '"'<why>'"'\n' "$q" "$v" ;;
@@ -832,6 +844,8 @@ _owed_review_facts() {
   units_rows "$1" 2>/dev/null | awk -F'\t' -v q="$2," '{ t = $4 ","; e = $3 == "review" && $10 == "active" ? index(t, " · questions: ") : 0
     print "S\t" $1 "\t" $10 "\t" (e && index(substr(t, e), q) ? $5 : "") }'
   owed_findings_settled "$1" "$3" 2>/dev/null | sed 's/^/B	/'
+  _proof_calls_load "$1" "$3" 2>/dev/null
+  case $'\n'"$_PROOF_FINDINGS" in *$'\n'"asked|"*) sed -n $'s/^asked|ref=\\(.*\\)|d=\\(D[0-9]*\\)|$/Q\t\\1\t\\2/p' <<< "$_PROOF_FINDINGS" ;; esac
   proof_findings_standing "$1" "$3" 2>/dev/null | awk '{ print "F\t" $1 "\t" $4 }'
 }
 owed_reading_act() {  # <first|confirming> <record> <question> <reader> -> the act a written reading owes
