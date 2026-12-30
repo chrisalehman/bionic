@@ -451,6 +451,8 @@ WATCH_FAILS_OWED=3
 
 # Kinds owing no act before the next turn: they are handed over with the acts, and none alone makes a pass owed.
 WATCH_NEWS="LANDED STANDDOWN OVERDUE BUSY WIDTH restart"
+# Kinds the pass raises and a tick of the session's own cannot see.
+WATCH_PASS_KINDS="MERGED watch-interval FAILED PLAN"
 WATCH_FACT_MAX=40
 
 _WATCH_KEY_AWK='
@@ -677,13 +679,14 @@ _watch_keep() {  # <root> <sid> <pid> [same] -> the record rewritten from _WR_
     "at=$at" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 
-# watch_turn_end <root> <sid> <epoch> -> watch-<sid>.ended, apart from the record.
-watch_turn_end() {
+# watch_turn <root> <sid> <begun|ended> <epoch> -> watch-<sid>.<word>, apart from the record: a turn last seen, or ended.
+watch_turn() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
-  case "${3:-}" in ''|*[!0-9]*) return 1 ;; esac
-  _watch_write "${f%.state}.ended" "${f%/*}/.watch-$2.ended" "$3"
+  case "${4:-}" in ''|*[!0-9]*) return 1 ;; esac
+  _watch_write "${f%.state}.$3" "${f%/*}/.watch-$2.$3" "$4"
 }
+_watch_turn_at() { local e=0; { read -r e < "$1"; } 2>/dev/null; case "$e" in ''|*[!0-9]*) e=0 ;; esac; printf '%s\n' "$e"; }
 
 repeat_gap() {  # <first> <max> <n> -> <first> doubled n-1 times to <max>
   local g="$1" n="$3"
@@ -715,13 +718,17 @@ _watch_mark() {
 
 # watch_owed <root> <sid> <pid> <acts> -> the pass's acts, `watch_owed_acts`' lines, on the record: `owed=` the key,
 # `owed_at=` when it was first named; a key not given leaves. One handed over since the pass before was owed by then, and
-# one that pass left out is owed anew. An act owed WATCH_GAP_MAX, handed to a turn that has ended since, is phoned once.
+# one that pass left out is owed anew. An act is phoned once: owed WATCH_IDLE_MAX with no turn seen since, or owed
+# WATCH_GAP_MAX and handed to a turn that has ended. A turn shows nothing during a call and an interrupted one stamps no
+# end, so one with no end is taken for idle WATCH_CALL_MAX, a call's longest, after it was last seen.
 WATCH_GAP_MAX=3600
+WATCH_IDLE_MAX=600
+WATCH_CALL_MAX=1800
 watch_owed() {
-  local f e=0 now k w at p keep="" ph="" marks nl=$'\n'
+  local f b e now k w at p keep="" ph="" idle="" from=0 marks nl=$'\n'
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 0
   f="$(watch_record_path "$1" "$2")"; f="${f%.state}"
-  { read -r e < "$f.ended"; } 2>/dev/null; case "$e" in ''|*[!0-9]*) e=0 ;; esac
+  b="$(_watch_turn_at "$f.begun")"; e="$(_watch_turn_at "$f.ended")"; [ "$b" -le "$e" ] || from=$(( b + WATCH_CALL_MAX ))
   now="$(date +%s)"; marks="$(cat "$f.handed" 2>/dev/null)"
   while IFS=$'\t' read -r k w; do
     [ -n "$k" ] || continue
@@ -732,24 +739,31 @@ watch_owed() {
     case "$k" in decide:*'>'*|approve:*'>'*) ;; *)
       if [ -z "$p" ] && [ "$now" -ge $(( at + WATCH_GAP_MAX )) ] && _watch_mark "$marks" "$k" && [ "$e" -gt "${_WM%% *}" ]; then
         p=1; ph="$ph${ph:+; }$w"
+      elif [ -z "$p" ] && [ "$b" -lt "$at" ] && [ "$now" -ge $(( (at > from ? at : from) + WATCH_IDLE_MAX )) ]; then
+        p=1; idle="$idle${idle:+; }$w"
       fi ;;
     esac
     keep="$keep${keep:+$nl}$k $at${p:+ $p}"
   done <<< "${4:-}"
   [ "$keep" = "$_WR_OWED" ] || { _WR_OWED="$keep"; _watch_keep "$1" "$2" "$3"; }
-  [ -z "$ph" ] || watch_phone "$1" "$2" "watch: an act still owed" \
-    "bionic watch: $ph; owed $(( WATCH_GAP_MAX / 60 )) min and handed to a turn that has ended, it is still owed: look at the session"
+  [ -z "$idle" ] || watch_phone "$1" "$2" "an act no turn has taken" \
+    "$idle; due $(( WATCH_IDLE_MAX / 60 )) min and no turn has started since: look at the session"
+  [ -z "$ph" ] || watch_phone "$1" "$2" "an act still owed" \
+    "$ph; owed $(( WATCH_GAP_MAX / 60 )) min and handed to a turn that has ended, it is still owed: look at the session"
 }
 
 # watch_hand <root> <sid> -> the words of each act and news on the list that is due, one a line; rc 1, none. Its mark,
 # `<key> <handed at> <times>` in `watch-<sid>.handed`, is written here alone. Due is never handed, or its repeat_gap past
 # the mark, or owed anew since it (watch_owed); one an open question holds is handed once, since its question is put
 # again. A key an older mark's covers is that act. The file is written each time, so a list newer than it is unread.
+# Only a turn asks, so each ask stamps one seen.
 watch_hand() {
-  local f iv now marks k w at n out="" keep=()
-  f="$(watch_record_path "${1:-}" "${2:-}")" && f="${f%.state}" && [ -s "$f.owed" ] || return 1
+  local f iv now marks k w at n out="" keep=() given=()
+  f="$(watch_record_path "${1:-}" "${2:-}")" && f="${f%.state}" || return 1
+  now="$(date +%s)"; watch_turn "$1" "$2" begun "$now"
+  [ -s "$f.owed" ] || return 1
   _watch_read "$f.state"; iv="$_WR_PASS_IV"; case "$iv" in ''|*[!0-9]*) iv="$WATCH_INTERVAL_DEFAULT" ;; esac
-  now="$(date +%s)"; marks="$(cat "$f.handed" 2>/dev/null)"
+  marks="$(cat "$f.handed" 2>/dev/null)"
   while IFS=$'\t' read -r k w; do
     at=""; n=""; ! _watch_mark "$marks" "$k" || read -r at n <<< "$_WM"
     case "$at,$n" in ,*|*,|*[!0-9,]*) at="" ;; esac
@@ -757,17 +771,51 @@ watch_hand() {
     [ -n "$at" ] || n=0
     if [ -z "$at" ] || case "$k" in decide:*'>'*|approve:*'>'*) false ;; *) [ "$now" -ge $(( at + $(repeat_gap "$iv" "$WATCH_GAP_MAX" "$n") )) ] ;; esac; then
       at="$now"; n=$(( n + 1 )); out="$out- $w"$'\n'
+      case " $WATCH_NEWS " in *" ${w%% *} "*) _watch_mark "$_WR_OWED" "$k" ;; esac && given+=("$k")
     fi
     keep+=("$k $at $n")
   done < <(watch_owed_acts "$f.owed" "")
   _watch_write "$f.handed" "${f%/*}/.watch-$2.handed" ${keep[@]+"${keep[@]}"}
+  [ "${#given[@]}" = 0 ] || watch_wake "$1" "$2" handed "${given[@]}" >/dev/null 2>&1
   [ -n "$out" ] && printf '%s' "$out"
 }
 
-watch_phone() {  # <root> <sid> <title> <body> -> one ask, sent
-  local OWED_ROOT="$1" OWED_SID="$2"
+# watch_wake <root> <sid> <asked|handed> <key>... -> one `wake` line on the run's log; the keys wait, each beside its
+# log, in `watch-<sid>.wakes` for the session's next tick.
+watch_wake() {
+  local f log how="${3:-}" kinds="" k IFS=' '
+  f="$(watch_record_path "${1:-}" "${2:-}")" && f="${f%.state}.wakes" && [ ! -L "$f" ] && log="$(_watch_log "$1" "$2")" || return 1
+  shift 3
+  for k; do k="${k##*>}"; k="${k%%:*}"; case ",$kinds," in *",$k,"*) ;; *) kinds="$kinds${kinds:+,}$k" ;; esac; done
+  bionic_need log.sh log_append && RUN_LOG="$log" log_append wake "how=$how" "kind=$kinds" "keys=${*//|/?}" || return 1
+  for k; do printf '%s\t%s\n' "$log" "$k"; done >> "$f"
+}
+_watch_log() {  # <root> <sid> -> its run's log
+  local p
+  bionic_need run.sh session_plan && bionic_need reader.sh reader_log && p="$(session_plan "$1" "$2")" && reader_log "$p"
+}
+# watch_wake_answer <root> <sid> <list> -> `wake-answer` for the keys that wait: `owed=yes` with those on the tick's list,
+# or on the record for WATCH_PASS_KINDS, `owed=no` with the rest. A question put or ruled leaves an act the same.
+watch_wake_answer() {
+  local f w log now l k yes="" no=""
+  f="$(watch_record_path "${1:-}" "${2:-}")" && w="${f%.state}.wakes" && [ -s "$w" ] && log="$(_watch_log "$1" "$2" 2>/dev/null)" || return 0
+  _watch_read "$f"; f="$w"; w="$(<"$f")"; rm -f "$f"
+  now="$(watch_owed_acts "$3" "" | cut -f1 | sed 's/.*>//'; /usr/bin/grep -E "^(${WATCH_PASS_KINDS// /|}):" <<< "$_WR_OWED")"
+  while IFS=$'\t' read -r l k; do
+    [ "$l" = "$log" ] || continue
+    case " $yes $no " in *" $k "*) continue ;; esac
+    if _watch_mark "$now" "${k##*>}"; then yes="$yes${yes:+ }$k"; else no="$no${no:+ }$k"; fi
+  done <<< "$w"
+  bionic_need log.sh log_append || return 0
+  [ -z "$yes" ] || RUN_LOG="$log" log_append wake-answer "keys=${yes//|/?}" owed=yes
+  [ -z "$no" ] || RUN_LOG="$log" log_append wake-answer "keys=${no//|/?}" owed=no
+}
+
+watch_phone() {  # <root> <sid> <what> <body> -> one ask naming the run, sent
+  local OWED_ROOT="$1" OWED_SID="$2" run
   bionic_need owed.sh owed_open && notify_declared || return 0
-  owed_open --answers - "watch:$2" "$3" "$4" || return 0
+  run="$(reader_slug "$(session_plan "$1" "$2" 2>/dev/null)" 2>/dev/null)" || run="session $2"
+  owed_open --answers - "watch:$2" "watch: $run: $3" "bionic watch: $run: $4" || return 0
   owed_send watch:
   owed_close "watch:$2" witness
 }

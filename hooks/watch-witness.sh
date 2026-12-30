@@ -20,8 +20,7 @@ while alive_run "$W_PID" "$W_START"; do
   sleep "$W_POLL"
 done
 
-W_RUN="$(reader_slug "$(session_plan "$W_ROOT" "$W_SID" 2>/dev/null)" 2>/dev/null)" || W_RUN="session $W_SID"
 [ -z "${BIONIC_COUNT:-}" ] || echo "check watch_witness $W_PID" >>"$BIONIC_COUNT"
-[ "$(watch_witness "$W_ROOT" "$W_SID" "$W_PID")" != gone ] || watch_phone "$W_ROOT" "$W_SID" "watch: $W_RUN loop gone" \
-  "bionic watch: $W_RUN: the watcher ended with no rest, so the loop is gone: look at the session"
+[ "$(watch_witness "$W_ROOT" "$W_SID" "$W_PID")" != gone ] || watch_phone "$W_ROOT" "$W_SID" "loop gone" \
+  "the watcher ended with no rest, so the loop is gone: look at the session"
 exit 0

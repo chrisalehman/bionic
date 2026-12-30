@@ -1140,7 +1140,8 @@ tick_watch_facts() {  # <file>
           || die "WARN — the restart record could not be written; the next tick raises it again."
       fi
       if [ -n "$TICK_LIST" ]; then
-        [ "$rc" -le 1 ] && mv -f "$BIONIC_WATCH_OWED" "$TICK_LIST" 2>/dev/null || rm -f "$BIONIC_WATCH_OWED"
+        if [ "$rc" -le 1 ] && mv -f "$BIONIC_WATCH_OWED" "$TICK_LIST" 2>/dev/null; then watch_wake_answer "$REPO_REAL" "$SESSION_ID" "$TICK_LIST"
+        else rm -f "$BIONIC_WATCH_OWED"; fi
       fi
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${TICK_DECIDED:-}" ] || tick_reach_say
@@ -2221,7 +2222,7 @@ EOF
     if watch_pass_kept; then root="$WP_ROOT"
       # No tick runs: the last list stands, less what this pass, or a failed one, puts on it.
       kl="$(watch_owed_list "$root" "${CLAUDE_CODE_SESSION_ID:-}")" && [ ! -L "$kl" ] && [ -s "$kl" ] \
-        && /usr/bin/grep -vE '^(MERGED|watch-interval|FAILED)' "$kl" > "$out" 2>/dev/null
+        && /usr/bin/grep -vE "^(${WATCH_PASS_KINDS// /|})"$'\t' "$kl" > "$out" 2>/dev/null
       acts="$(watch_owed_acts "$out")"
       pr="$WL_PR"; rest="$WL_REST"; pr_root="$WL_REPO"; pr_plan="$WL_PLAN"; mf="$WL_MERGE"
     else
