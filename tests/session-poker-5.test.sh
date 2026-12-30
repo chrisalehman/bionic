@@ -2307,7 +2307,7 @@ bound 180; RO_N=0
 ro_red() { printf 'run/v1|ev=follow|head=%s|result=red|log=record/w35/f.log|red=%s|at=2026-10-12T12:50:00Z' "$CK_C" "$1"; }
 ro_log() { [ -z "${1:-}" ] || echo "$1" >> "$RO_L"; seal_fixture "$PCK" "$RO_L"; }
 ro_world() { ck_plan 6 "$1" ${RO_ROW:+"$RO_ROW"}; RO_L="$(plan_fixture_log "$PCK")"; ro_log "${2:-}"; }  # <proofs> [<event>]
-ro_put() { poke "$RCK" decisions put "${1:-D1}" 'whether the red goes out' --holds none "${PUT_PARTS[@]}" --grants 1=release-over; }
+ro_put() { poke "$RCK" decisions put "${1:-D1}" 'whether the red goes out' --holds none "${PUT_PARTS[@]}" --grants 1=release-over "${@:2}"; }
 ro_hook() {  # <hook> <event> [<agent>] -> RO_ASK, what it asks the person of the command RO_C
   RO_ASK="$(jq -n --arg s "$SID" --arg d "$RCK" --arg e "$2" --arg c "$RO_C" --arg u "toolu_ro$RO_N" --arg a "${3:-}" \
     '{session_id:$s, cwd:$d, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$c}, tool_use_id:$u, tool_response:{}} + (if $a == "" then {} else {agent_id:$a} end)' \
@@ -2349,7 +2349,7 @@ ro_again() { ro_world "$RO_READS" "$(ro_red a.test.sh)"; ro_put; }
 ro_again; ro_log "$(ro_red b.test.sh)"; ro_yes decisions rule D1 --option 1
 expect_eq "RO-9 a bad result other than the one shown refuses the ruling, the decision left open" "1|1|0|0" \
   "$RC|$(outg -c 'put D1 again')|$(ro_n)|$(/usr/bin/grep -c '|verb=ruled|' "$RO_L")"
-ro_again; ro_type decisions rule D1 --option 1; ro_log "$(ro_red b.test.sh)"; ro_put; ro_run; ro_ran
+ro_again; ro_type decisions rule D1 --option 1; ro_log "$(ro_red b.test.sh)"; ro_put D1 --changed "b.test.sh is red"; ro_run; ro_ran
 expect_eq "RO-9b …and one put again with the new result while the prompt stood is not ruled by its yes" "1|1|0|0" \
   "$RC|$(outg -c 'prompt did not show')|$(ro_n)|$(/usr/bin/grep -c '|verb=ruled|' "$RO_L")"
 echo 'permission-screen: off' > "$RCK/.bionic/config.yaml"; seal_screen_yes "$RCK"
