@@ -1,8 +1,8 @@
 #!/bin/bash
 # payload/scripts/lib/fill.sh — the one answer to "which rows may be dispatched now", which the tick prints and the
 # stop wall refuses by; readiness is a property of the row, never of the scale.
-# The width and the occupancy are the caller's, since the tick and the stop wall count them differently; the
-# ready set is not. lib/units.sh is the one table parser. Silent when sourced; bash 3.2.
+# The width and the occupancy are the caller's, since the tick and the stop wall count them differently.
+# lib/units.sh is the one table parser. Silent when sourced; bash 3.2.
 #
 # [WALL: tests/session-poker.test.sh]
 # [WALL: tests/patrol-duties-gate.test.sh]
@@ -106,7 +106,7 @@ _fill_current_field() {  # <plan path> -> the raw current: value, or ""
 }
 
 # fill_ledger_live <plan> -> 0 live · 1 not: approved, and a numeric step of 4 or later, so an approved plan still
-# in planning dispatches nothing. Whether there is room is the caller's.
+# in planning dispatches nothing.
 fill_ledger_live() {
   local step
   fill_plan_approved "${1:-}" || return 1
@@ -141,7 +141,7 @@ fill_step_token() {
 }
 
 # fill_ready_set <plan> <rung> <open> -> the ids dispatchable now, one per line: read-only rows whatever the gap,
-# writers trimmed to it in chain order. The trim is here, so the tick and the wall agree.
+# writers trimmed to it in chain order, here, so the tick and the wall agree.
 fill_ready_set() {
   local plan="${1:-}" rung="${2:-}" open="${3:-}" gap rows
   fill_ledger_live "$plan" || return 0
@@ -186,8 +186,8 @@ FILL_READY_ROWS
 }
 
 # fill_chain_order <plan> <ids> -> the ids, longest remaining chain first: a row's size plus the heaviest path of
-# open rows waiting on it (units_edges), ties by the number of one prefix, else as given. One id, or a table that
-# does not parse, comes back as given.
+# open rows waiting on it (units_edges), ties by the number of one prefix, else as given; one id,
+# or a table that does not parse, as given.
 fill_chain_order() {
   local plan="${1:-}" ids="${2:-}" rows
   case "$ids" in *$'\n'*) ;; *) printf '%s\n' "$ids"; return 0 ;; esac
@@ -322,16 +322,16 @@ fill_ready_ids() {
   while IFS=$'\t' read -r id _; do printf '%s\n' "$id"; done < <(fill_ready_tagged "${1:-}" all)
 }
 
-# fill_rooms <plan> -> ` <id>=w ` for each task that needs a writer's place and room, ` <id>=r ` for each that only reads:
-# a read-only kind whose Files write no head. The kind, never the agent cell, which is free text.
+# fill_rooms <plan> -> ` <id>=w ` per task that needs a writer's place and room, ` <id>=r ` per one that only reads: its
+# kind, never its free-text agent cell, is read-only, and its Files write no head.
 fill_rooms() {
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v ro="$(units_kinds slot readonly)" "$(_units_files_awk)"'
     BEGIN { m = split(ro, r, " "); for (i = 1; i <= m; i++) rk[r[i]] = 1 }
     $1 != "" { printf " %s=%s ", $1, ((($3 in rk) && !writes_head($9)) ? "r" : "w") }'
 }
 
-# fill_takes_room <plan> <task> <role> -> 0 when an agent needs a writer's place and room. Its task answers; its role does
-# where it has none, or none that <plan>, read once a shell, is seen to hold.
+# fill_takes_room <plan> <task> <role> -> 0 when an agent needs a writer's place and room: by its task, or by its role
+# where <plan>, read once a shell, holds none.
 fill_takes_room() {
   if [ -n "${2:-}" ]; then
     [ "$1" = "$_FILL_ROOMS_PLAN" ] || { _FILL_ROOMS="$(fill_rooms "$1" </dev/null)"; _FILL_ROOMS_PLAN="$1"; }
@@ -341,7 +341,7 @@ fill_takes_room() {
 }
 
 # fill_name <roster> <task id> -> the id, or the first `<id>-r<n>` no row of this session's roster carries: a
-# closed row's name is spent too. The dispatch wall reads names the same way.
+# closed row's name is spent too, as the dispatch wall reads names.
 fill_name() {
   local f="$1" id="$2" n=2 cand
   [ -n "$id" ] || return 0
@@ -400,7 +400,7 @@ fill_launched_rows() {  # <roster> <session id> <names, comma-joined> -> the nam
 
 # fill_roster_walk <state dir> [<skip sid>] -> sid TAB roster TAB ack ledger, per regular, unlinked
 # `roster-<sid>.state`, its `sweeper-<sid>.state` beside it or empty. An unreadable roster is named on stderr and
-# holds nothing. A row any roster holds open is never offered, whosever the roster.
+# holds nothing. A row any roster holds open is never offered.
 fill_roster_walk() {
   local d="${1:-}" skip="${2:-}" rf sid led
   [ -n "$d" ] && [ -d "$d" ] || return 0
@@ -420,8 +420,8 @@ fill_roster_walk() {
   return 0
 }
 
-# adopt_cross_acks <state dir> -> `<name> TAB <at> TAB <ids> TAB <sid>` per ack in any ledger, since an ack is
-# often taken in another session; <ids> is empty, `=<id>` when every row of the name has that id, else `*`.
+# adopt_cross_acks <state dir> -> `<name> TAB <at> TAB <ids> TAB <sid>` per ack in any ledger, since another
+# session often takes the ack; <ids> is empty, `=<id>` when every row of the name has that id, else `*`.
 # adopt_acked_elsewhere closes a row only on an empty or its own <ids>.
 adopt_cross_acks() {  # <state dir> -> one line per ack in any ledger of the root
   local d="$1" l
@@ -463,12 +463,12 @@ adopt_acked_elsewhere() {  # <cross acks> <origin sid> <name> <id> <launched ISO
 
 # The one closure rule, which the hold and adopt both ask of a row its roster reads open.
 #   roster_closure_begin <state dir> [<live ids> [<window s> [<now epoch>]]]: the acks of every ledger, and the
-#     live ids, window and clock, each read on first need when not given; a session is live to itself.
+#     live ids, window and clock, each read when needed and not given; a session is live to itself.
 #   roster_row_open <sid> <name> <agent id> <launched ISO> [<row plan>] -> 0 open · 1 closed · 2 neither;
 #     ROSTER_ROW_WHY is `swept`, `plan-closed` or `acked` on 1, the plan's path on 2. Swept: the session is dead
-#     and every one of its state files older than the sweep's window (both, since a `/clear` leaves its
-#     predecessor dead with the freshest roster). 2: the row's plan cannot be read. Plan-closed: its run is
-#     closed. Acked: in another session after the launch. A fact this process cannot read is never guessed.
+#     and all its state files older than the sweep's window (both, since a `/clear` leaves its predecessor
+#     dead with the freshest roster). 2: the row's plan cannot be read. Acked: in another session after the
+#     launch. A fact this process cannot read is never guessed.
 _RRO_DIR=""; _RRO_ROOT=""; _RRO_XACKS=""; _RRO_LIVE=""; _RRO_LIVE_READ=no; _RRO_WINDOW=""; _RRO_NOW=""
 _RRO_SWEPT="|"; _RRO_KEPT="|"; _RRO_PLAN=""; _RRO_PLAN_RC=""
 roster_closure_begin() {
@@ -585,7 +585,7 @@ _fill_plan_key() {
 }
 
 # fill_roster_holds <state dir> [<plan>] -> sid TAB name TAB row TAB end TAB role TAB bound per name a roster holds open,
-# less those roster_row_open closes: <row> is the latest `row=`, else the name; <end> its ENDED state and <role> its
+# less those roster_row_open closes: <row> is the latest `row=`, else the name; <end> its ENDED state, <role> its
 # `subagent_type=`, else `-`; <bound> that `row=` alone. Given <plan>, only names dispatched under it.
 fill_roster_holds() {
   local d="${1:-}" plan="${2:-}" root pkey="" sid rf led open name id launched hasplan rplan row rpa end role
@@ -656,7 +656,7 @@ fill_merge_hold() {
   t="$(owed_list_plan "$plan" "$root" 2>/dev/null | awk -F'\t' '$1 == "hold:merge" { print $3; f = 1; exit } END { exit !f }')" || return 1
   printf '%s\n' "$t"
 }
-# fill_merge_hold_keep <plan>: asks once and keeps it for this shell; only a command that writes no hold keeps one.
+# fill_merge_hold_keep <plan>: asks once and keeps it for this shell; only for a command that writes no hold.
 fill_merge_hold_keep() {
   [ -n "${1:-}" ] && [ "${_FILL_MH_PLAN:-}" != "$1" ] || return 0
   _FILL_MH_RC=1; _FILL_MH="$(fill_merge_hold "$1")" && _FILL_MH_RC=0
