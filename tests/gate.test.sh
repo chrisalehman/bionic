@@ -788,8 +788,8 @@ section "§WHOLE-HOLDER — a whole run holds the machine: admitted alone, nothi
 # The follower asks once, as kind whole. The fixture is a real repository; the askers are real processes asking from
 # inside it, and WH.7's later work ask comes from another directory, as another project's does.
 # fails-when: a whole ask admitted beside another run (WH.3, WH.7); a work ask or a landing admitted beside a whole run
-# (WH.2, WH.2f), or ahead of one that waits (WH.7) or that looks and finds no room (WH.8); a file of the run filing a
-# request of its own (WH.6).
+# (WH.2, WH.2f), or ahead of one that waits (WH.7) or that looks and finds no room (WH.8); a file of the run waiting on
+# the run itself, or filing a request that is not under it (WH.6).
 fresh whole-holder
 world_machine 8 8192 30 0.3
 world_cost h 30
@@ -820,6 +820,8 @@ release wl
 AGENT=regression_0123abcd ask_fg wh3 whole tests/run.sh 0 >/dev/null
 expect_eq "WH.4 the landing ended: the same whole ask is admitted" "0" "$(rc_of wh3)"
 ( . "$GATE_LIB" 2>/dev/null; gate_end "$(id_of wh3)" 0 ) >/dev/null 2>&1
+# under_run <asker> <run> -> yes when the asker's own request is marked a file of the run's admission.
+under_run() { [ -n "$(id_of "$2")" ] && [ "$(field "$(id_of "$1")" under)" = "$(id_of "$2")" ] && echo yes || echo no; }
 # A suite of the whole run, asked by its own name, runs under the run's admission: here the id is not handed down
 # (CHILD_ADMIT=-) and the worker is the holder's own child. fails-when: the worker files a request of its own, which
 # waits behind its own run.
@@ -828,8 +830,8 @@ for WS in stop.test.sh runner-width.test.sh; do
   AGENT=regression_0123abcd HOLD=1 CHILD="$WSN" CHILD_KIND=work CHILD_KEY="$WS" CHILD_ADMIT=- \
     ask_bg "$WSN-run" whole tests/run.sh 0
   wait_for 20 has "$WSN.rc"
-  expect_eq "WH.6 $WS, asked by its name inside regression@<h8>'s whole run with no id believed, runs under the run's admission (run rc|suite rc|suite's id is the run's)" \
-    "0|0|yes" "$(rc_of "$WSN-run")|$(rc_of "$WSN")|$([ -n "$(id_of "$WSN")" ] && [ "$(id_of "$WSN")" = "$(id_of "$WSN-run")" ] && echo yes || echo no)"
+  expect_eq "WH.6 $WS, asked by its name inside regression@<h8>'s whole run with no id believed, runs under the run's admission (run rc|suite rc|suite's request is under the run's)" \
+    "0|0|yes" "$(rc_of "$WSN-run")|$(rc_of "$WSN")|$(under_run "$WSN" "$WSN-run")"
   release "$WSN-run"
 done
 HOLD=1 ask_bg r1 work h 0; wait_for 20 has r1.rc; HOLD=1 ask_bg r2 work k 0; wait_for 20 has r2.rc
@@ -935,8 +937,8 @@ AGENT=regression_89abcdef BIONIC_GATE_LOCK_TRIES=25 HOLD=1 CHILD=ca1 CHILD_KEY=s
   CHILD_WAIT="$D/lk1.held" ask_bg ca1-run work a.test.sh 0
 wait_for 20 has ca1-run.rc; lock_hold lk1
 wait_for 30 ca_missed ca1; touch "$D/lk1.go"; wait_for 30 has ca1.rc
-expect_eq "CA.1 a worker that misses the lock's bound keeps asking, and once it has the lock runs under its run's admission (run rc|suite rc|suite's id is the run's|requests filed)" \
-  "0|0|yes|$((CA_N + 1))" "$(rc_of ca1-run)|$(rc_of ca1)|$([ -n "$(id_of ca1)" ] && [ "$(id_of ca1)" = "$(id_of ca1-run)" ] && echo yes || echo no)|$(nreq)"
+expect_eq "CA.1 a worker that misses the lock's bound keeps asking, and once it has the lock runs under its run's admission (run rc|suite rc|suite's request is under the run's|requests filed)" \
+  "0|0|yes|$((CA_N + 2))" "$(rc_of ca1-run)|$(rc_of ca1)|$(under_run ca1 ca1-run)|$(nreq)"
 expect_contains "CA.1b …having said once on stderr that it missed the bound" \
   "admission $(id_of ca1-run): the gate's lock was not had in its bound" "$(cat "$D/ca1.err" 2>/dev/null)"
 release ca1-run
@@ -976,6 +978,86 @@ wait_for 20 has ca6.rc
 expect_eq "CA.5 control: a worker carrying an ended admission asks as any other and is admitted on a request it holds itself (run rc|suite rc|not the run's id|held by the worker)" \
   "0|0|yes|yes" "$(rc_of ca6-run)|$(rc_of ca6)|$([ -n "$(id_of ca6)" ] && [ "$(id_of ca6)" != "$(id_of ca6-run)" ] && echo yes || echo no)|$(resumed "$(id_of ca6)" ca6 && echo yes || echo no)"
 cd "$CA_HERE" || exit 1
+reap
+
+section "§FILES — under one admission a run's first file goes in and each later one passes the cores and memory test (AC-28.6)"
+# run-of.sh stands for a runner: under the admission of its parent asker it starts one asker a file, each holding until
+# <file>.go. The machine is read at 30% and 0.3 cores when the run is admitted, and as each row plants it when its files ask.
+# fails-when: a file is let in on the admission alone (FL.1, FL.2, FL.5, FL.6); the run's own promise counts against its
+# files, or a file admitted in the same second is not counted (FL.3); a run waits on itself (FL.4) or on another run's
+# waiting file (FL.7); a whole ask that waits for the run holds its files back (FL.8); a waiting file is refused for the
+# time it waited (FL.9).
+cat > "$WORLD_ROOT/run-of.sh" <<'RUNOF'
+d="$1"; run="$2"; shift 2
+unset WORK CHILD AGENT
+[ "${NO_ID:-}" = 1 ] && unset BIONIC_GATE_ADMIT || export BIONIC_GATE_ADMIT="$(cat "$d/$run.id")"
+for f in "$@"; do HOLD=1 bash "$WORLD_ROOT/asker.sh" "$d" "$f" work "$f.test.sh" "${WITHIN-600}" >/dev/null 2>&1 & done
+wait
+RUNOF
+run_of() {  # <run> <kind> <env words> <file>... -> an admitted <run> whose files ask under <env words>
+  local run="$1" kind="$2" envs="$3"; shift 3
+  HOLD=1 WORK="env $envs bash '$WORLD_ROOT/run-of.sh' '$D' $run $*" ask_bg "$run" "$kind" tests/run.sh 0
+  wait_for 20 has "$run.rc"
+}
+fl_in() { local f o=''; for f in "$@"; do [ "$(rc_of "$f")" != 0 ] || has "$f.go" || o="$o$f "; done; printf '%s' "$o"; }  # files running
+fl_n() { fl_in "$@" | wc -w | tr -d ' '; }
+fl_is() { local n="$1"; shift; [ "$(fl_n "$@")" = "$n" ]; }
+fl_settle() { local f; for f in "$@"; do wait_for 20 asked_by "$f"; done; world_tick 1; wait_for 20 looked "$@"; }
+fl_drain() {  # <file>... -> each running file released in turn until none is left; `<most at once> <ended 0>`
+  local f most=0 n i=0
+  while [ "$i" -lt 8 ]; do
+    n="$(fl_n "$@")"; [ "$n" -gt "$most" ] && most="$n"
+    for f in $(fl_in "$@"); do release "$f"; break; done
+    world_tick 1; wait_for 20 looked "$@"; i=$((i + 1))
+  done
+  n=0; for f in "$@"; do [ "$(cat "$D/$f.endrc" 2>/dev/null)" != 0 ] || n=$((n + 1)); done
+  printf '%s %s' "$most" "$n"
+}
+FL_HERE="$(pwd -P)"; cd "$WH_P" || exit 1
+
+fresh fl-mem; world_machine 8 8192 30 0.3
+run_of run whole 'BIONIC_PROBE_USED_PCT=99 WITHIN=' f1 f2 f3 f4; fl_settle f1 f2 f3 f4
+expect_eq "FL.1 a whole run admitted, memory then at 99% used: of four files one runs and three wait (run rc|running|waiting)" \
+  "0|1|3" "$(rc_of run)|$(fl_n f1 f2 f3 f4)|$(st_f waiting)"
+world_tick 86400; wait_for 20 looked f1 f2 f3 f4
+expect_eq "FL.9 …and no limit counts a file's wait: after a day by the planted clock the three still wait, none refused (running|waiting|refused)" \
+  "1|3|0" "$(fl_n f1 f2 f3 f4)|$(st_f waiting)|$(grep -l '^75$' "$D"/f?.rc 2>/dev/null | grep -c .)"
+expect_eq "FL.4 …and the run never waits on itself: as each file ends the next goes in, all four ran, one at a time (most|ended 0)" \
+  "1 4" "$(fl_drain f1 f2 f3 f4)"
+
+fresh fl-cores; world_machine 8 8192 30 0.3
+run_of run whole 'BIONIC_PROBE_BUSY_CORES=16' f1 f2 f3; fl_settle f1 f2 f3
+expect_eq "FL.2 …the same with 16 cores in use of 8: one file runs, two wait (running|waiting)" \
+  "1|2" "$(fl_n f1 f2 f3)|$(st_f waiting)"
+
+fresh fl-same; world_machine 8 8192 30 0.3
+run_of run whole 'BIONIC_PROBE_BUSY_CORES=3.0' f1 f2 f3 f4; fl_settle f1 f2 f3 f4
+FL3="$(fl_n f1 f2 f3 f4)"; world_tick 10; wait_for 20 fl_is 4 f1 f2 f3 f4
+expect_eq "FL.3 room for two at 3.0 cores in use, four files asking in one second: two run, each counted at its promise from its admission; once a reading shows them the other two go in (in one second|after the reading)" \
+  "2|4" "$FL3|$(fl_n f1 f2 f3 f4)"
+
+fresh fl-work; world_machine 8 8192 30 0.3
+run_of run work 'BIONIC_PROBE_USED_PCT=99' f1 f2 f3; fl_settle f1 f2 f3
+expect_eq "FL.5 an agent's run, admitted as work, is held to the same: one file runs, two wait (running|waiting)" \
+  "1|2" "$(fl_n f1 f2 f3)|$(st_f waiting)"
+
+fresh fl-noid; world_machine 8 8192 30 0.3
+run_of run whole 'BIONIC_PROBE_USED_PCT=99 NO_ID=1' f1 f2 f3; fl_settle f1 f2 f3
+expect_eq "FL.6 files that carry no id and are found under the run by their ancestry are held to the same (running|waiting)" \
+  "1|2" "$(fl_n f1 f2 f3)|$(st_f waiting)"
+
+fresh fl-two; world_machine 8 8192 30 0.3
+run_of ra work 'BIONIC_PROBE_USED_PCT=99' a1 a2; run_of rb work 'BIONIC_PROBE_USED_PCT=99' b1; fl_settle a1 a2 b1
+expect_eq "FL.7 two runs at 99% used: the second run's first file goes in past the first run's waiting file (running of the first|of the second)" \
+  "1|1" "$(fl_n a1 a2)|$(fl_n b1)"
+
+fresh fl-whole; world_machine 8 8192 30 0.3
+HOLD=1 WORK="until [ -e '$D/go-files' ]; do sleep 0.05; done; bash '$WORLD_ROOT/run-of.sh' '$D' run f1 f2" \
+  ask_bg run work tests/run.sh 0; wait_for 20 has run.rc
+HOLD=1 ask_bg wq whole tests/run.sh 600; wait_for 20 asked_by wq; : > "$D/go-files"; fl_settle f1 f2
+expect_eq "FL.8 a whole ask that waits for this run does not hold back its files (running|the whole ask)" \
+  "2|none" "$(fl_n f1 f2)|$(rc_of wq)"
+cd "$FL_HERE" || exit 1
 reap
 
 section "§COST — a run's cores ride its cost line, and the next ask is promised them (AC-3.1 to AC-3.5)"
@@ -1131,7 +1213,7 @@ SUITE
 }
 gq_run() {  # <dir> — the nested runner over its one suite, git's own environment cleared first; prints rc|loose commits maintenances
   ( cd "$1" && env -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS -u BIONIC_GATE_ADMIT -u BIONIC_GATE_DIR \
-      BIONIC_PRESSURE_RING="$1/ring" bash tests/run.sh --only gq.test.sh >"$1/out" 2>&1 ); local rc=$?
+      BIONIC_BUSY_DIR="$1" bash tests/run.sh --only gq.test.sh >"$1/out" 2>&1 ); local rc=$?
   printf '%s|%s' "$rc" "$(cat "$1/repo.seen" 2>/dev/null)"
 }
 GQ_LINE='export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0'
@@ -1477,7 +1559,7 @@ expect_eq "GQ.5 a share of 98 and no reserve leaves a part of a core, 0.16 of ei
 expect_eq "GQ.6 the default share and reserve leave 2.12 of fourteen cores, more than one, and that is the bound (2.1|2.2)" \
   "0:|$(gq_said 2.2 2.1)" "$(gq_at 14 - - 2.1)|$(gq_at 14 - - 2.2)"
 gq_bin iostat "exit 1"
-gq_unread() { gq_bin uname "echo $1"; ( export BIONIC_PRESSURE_RING="$D/$1/ring" BIONIC_PROBE_PROC="$D/none"; gq_idle "" ); }   # <system>
+gq_unread() { gq_bin uname "echo $1"; ( export BIONIC_BUSY_DIR="$D/$1" BIONIC_PROBE_PROC="$D/none"; gq_idle "" ); }   # <system>
 expect_eq "GQ.2 a machine whose cores in use cannot be read is not quiet, whatever its programs add up to (macOS|Linux)" \
   "1:the load cannot be read|1:the load cannot be read" "$(gq_unread Darwin)|$(gq_unread Linux)"
 
@@ -1554,7 +1636,7 @@ section "§ONE-READING — the cores in use are measured once for all who ask wi
 # took the claim, or took it over, is measured again or written over (OR.6); of two who find one claim stale, the later
 # drops the claim the first has just taken (OR.7).
 fresh one; world_machine 10 8192 30 9; world_cost k 30
-or_ask() { ( . "$GATE_LIB" 2>/dev/null; unset BIONIC_PROBE_BUSY_CORES; PATH="$D/bin:$PATH"; export BIONIC_PRESSURE_RING="$D/m/ring" BIONIC_PROBE_PROC="$D"; "$@" ); }
+or_ask() { ( . "$GATE_LIB" 2>/dev/null; unset BIONIC_PROBE_BUSY_CORES; PATH="$D/bin:$PATH"; export BIONIC_BUSY_DIR="$D/m" BIONIC_PROBE_PROC="$D"; "$@" ); }
 or_quiet() { gate_idle; printf '%s' "${GATE_BUSY%% where*}"; }
 gq_ps "echo 100.0 x"; gq_bin uname "echo Darwin"
 # Each measuring finds three cores more in use than the last, from four.
@@ -1595,7 +1677,7 @@ expect_eq "OR.4 the claim of a dead maker is taken over, and one a live maker ha
   "4.00 busy|4.00 busy" "$(or_left 99999999)|$(or_left $$ old)"
 rm -r "$D/m"
 expect_eq "OR.5 a pinned figure spans the two seconds to now, and nothing is kept" "3 1001 1003|no" \
-  "$(BIONIC_PRESSURE_RING="$D/m/ring" BIONIC_PROBE_BUSY_CORES=3 _res_busy)|$([ -e "$D/m" ] && echo kept || echo no)"
+  "$(BIONIC_BUSY_DIR="$D/m" BIONIC_PROBE_BUSY_CORES=3 _res_busy)|$([ -e "$D/m" ] && echo kept || echo no)"
 or_late() { eval "or_claim() $(declare -f _slots_claim | sed 1d)"; _slots_claim() { echo "5 1003 1003" > "$D/m/busy"; or_claim "$@"; }; _res_busy_cores; }
 or_lost() { _res_busy_measure() { echo 1 > "$D/m/busy.lock/pid"; echo "6 1003 1003" > "$D/m/busy"; echo 4; }; _res_busy_cores; }
 OR_K="$(or_ask or_late)"; rm -r "$D/m"
@@ -1848,7 +1930,7 @@ fc_hold() { cat "$BIONIC_GATE_DIR/hold"; }
 # FC.1 measures, as a pinned figure would stand in for the load too.
 fresh fc1; fc_share 92 1; world_machine 14 8192 30 9; HOLD=1 ask_bg f0 work k 0; wait_for 20 has f0.rc; world_tick 60
 gq_bin uname "echo Darwin"; gq_bin iostat "printf ' cpu\n us sy id\n 90 10  0\n 64  0 36\n'"
-fc_real() { ( unset BIONIC_PROBE_BUSY_CORES; export BIONIC_PROBE_LOAD_1M=28 BIONIC_PRESSURE_RING="$D/m/ring" PATH="$D/bin:$PATH"; "$@" ); }
+fc_real() { ( unset BIONIC_PROBE_BUSY_CORES; export BIONIC_PROBE_LOAD_1M=28 BIONIC_BUSY_DIR="$D/m" PATH="$D/bin:$PATH"; "$@" ); }
 FC_R="$(fc_real room)"; fc_real ask_fg f1a work k 0 > "$D/f1a"
 expect_eq "FC.1 the load at 28 and 9 of 14 cores in use, a file running: an agent and a file both go in (running|agent|file|cores in use)" \
   "0|promised=0 room=yes|0|8.96" "$(rc_of f0)|$FC_R|$(tail -n 1 "$D/f1a")|$(field "$(id_of f1a)" load)"

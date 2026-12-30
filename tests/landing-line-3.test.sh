@@ -1479,8 +1479,8 @@ section "§FOLLOW-FILES: a whole run asks the queue once and holds the machine; 
 # fails-when: the files run one at a time on a queue with room (FF1); a file has no row of its own, or the run is not
 # the version's proof (FF2); a red names no file (FF3); a failed file starts a second time (FF4); a project that
 # declares no files runs other than its one command (FF5); the break search starts a declared file as `bash <file>`,
-# or files of one name are read as one: by the red, a debt, the search (FF6, FF8), an inherited red or its log (FF9); in any of the three ways of running the run asks more than once or as a request that shares the machine, so a
-# test asked while it runs is admitted (FF7).
+# or files of one name are read as one: by the red, a debt, the search (FF6, FF8), an inherited red or its log (FF9); in any of the three ways of running the run asks for itself more than once or as a request that shares the machine, so a
+# test asked while it runs is admitted, or a declared file's request is not under the run's (FF7).
 ff_world() {  # [d's text] -> a world declaring t/a..d.test.mjs, run by ci/one.sh, which notes each start and end
   local r f
   r="$(ll_world)" && fw_gone "$r" && mkdir -p "$r/t" "$r/ci" || maker_stop ff_world "no world"
@@ -1536,19 +1536,19 @@ expect_eq "(FF9) each runs at the base by the declared command into its own log;
   sed -n 's/^command: bash ci.one.sh //p' "$RFK"/.bionic/docs/record/wave-x/inherited-* | LC_ALL=C sort | paste -sd, -)"
 
 ff_probe() { bash -c '. "$1"; gate_ask_here p work probe --within 0 2>/dev/null; r=$?; [ "$r" != 0 ] || gate_end "$GATE_ASK_ID" 0; echo "$r"' _ "$REPO/payload/scripts/lib/gate.sh"; }   # -> a test's ask, its rc
-ff_alone() {  # <root> <what its runner notes> -> <kinds asked for the run>|<a test's ask while it is held>|<after it>
+ff_alone() {  # <root> <what its runner notes> -> <kinds asked for the run, `under` for a file of it>|<a test's ask while it is held>|<after it>
   local top beside; top="$(fw_top)"; : > "$FW_SIG/hold"
   follow_ensure "$(ll_plan "$1")"; fw_mine "$1"; wait_for 30 test -s "$FW_SIG/$2"; beside="$(ff_probe)"
   rm -f "$FW_SIG/hold"; wait_for 60 fw_has "$1" follow 1; wait_for 30 fw_idle "$1"
   printf '%s|%s|%s' "$(for f in "$BIONIC_GATE_DIR"/requests/[0-9]*; do
-    [ "${f##*/}" -le "$top" ] || /usr/bin/grep -qx key=probe "$f" || sed -n 's/^kind=//p' "$f"; done | paste -sd, -)" "$beside" "$(ff_probe)"
+    [ "${f##*/}" -le "$top" ] || /usr/bin/grep -qx key=probe "$f" || awk -F= '$1 == "kind" { k = $2 } $1 == "under" { k = k " under" } END { print k }' "$f"; done | paste -sd, -)" "$beside" "$(ff_probe)"
 }
 fw_sig ff-e; RFE="$(ff_world)"; FF7="$(ff_alone "$RFE" files)"
 fw_sig ff-f; RFP="$(fw_world)"; fw_runner "$RFP" ci/check.sh project >/dev/null
 printf 'regression-command: bash ci/check.sh\n' > "$RFP/.bionic/config.yaml"; FF7="$FF7 $(ff_alone "$RFP" project.runs)"
 fw_sig ff-g; RFO="$(fw_world)"; FF7="$FF7 $(ff_alone "$RFO" runner.runs)"
-expect_eq "(FF7) AC-33.5 declared files, a project's one command and this tool's runner: each run asks once, as kind whole, and a test asked while it runs waits, where one asked after it is admitted (asked|beside|after)" \
-  "whole|75|0 whole|75|0 whole|75|0" "$FF7"
+expect_eq "(FF7) AC-33.5 declared files, a project's one command and this tool's runner: each run asks for itself once, as kind whole, each declared file under it, and a test asked while it runs waits, where one asked after it is admitted (asked|beside|after)" \
+  "whole,work under,work under,work under,work under|75|0 whole|75|0 whole|75|0" "$FF7"
 
 section "§CONFIG-REGRESSION: a project's standing regression: value prints with its source, and the plan alone sets the run's (AC-20.2)"
 # fails-when: the configuration facts leave the project's value out or print it with no source; lib/run.sh

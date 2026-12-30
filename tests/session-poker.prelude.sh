@@ -29,14 +29,11 @@ TMPROOT="$(sp_t="${TMPDIR:-/tmp}"; mktemp -d "${sp_t%/}/sp.XXXXXX")" && [ -n "$T
 export BIONIC_PLUGINS_DIR="$TMPROOT/no-plugins"
 mkdir -p "$BIONIC_PLUGINS_DIR"
 
-# The machine is fixture data: the tick takes its fill width from `pressure_level`, so unpinned, a busy fleet would
-# change a FILL. The pins are lib/resources.sh's BIONIC_PROBE_* seams plus a ring path under $TMPROOT. Cases that need
-# a band override the two percentages and take a ring of their own (`poke_rung`).
-export BIONIC_PRESSURE_RING="$TMPROOT/pressure.ring"
+# The machine is fixture data: the tick takes its fill width from the gate, so unpinned, a busy fleet would change a
+# FILL. The pins are lib/resources.sh's BIONIC_PROBE_* seams.
 export BIONIC_PROBE_FREE_MB=8192
 export BIONIC_PROBE_LOAD_1M=1.0
 export BIONIC_PROBE_FREE_PCT=60
-export BIONIC_PROBE_SWAP_PCT=0
 # The gate is fixture data too: 8 cores, 30% used, load 1.0, one run on record at 0.1 core. §11 plants its own per case.
 export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 SP_GATE_DIR="$TMPROOT/gate"
@@ -288,7 +285,6 @@ wave_plan_at() {  # <repo> <path under <docs-root>/plans> <budget or "-"> <table
   printf '%s' "$f"
 }
 
-# The pressure knobs are exported for one invocation and unset after.
 # plant_answer: any project directory of CLAUDE_CONFIG_DIR, file `<session-id>.jsonl`; the body is composed by
 # tests/lib/live-answer.sh from the committed corpus, never hand-typed.
 plant_answer() {  # <transcript file> <state: fresh|stale|none> <name[:status]>...
@@ -314,7 +310,7 @@ plant_answer() {  # <transcript file> <state: fresh|stale|none> <name[:status]>.
   return 0
 }
 
-poke_pressure() {
+poke_pressure() {  # <repo> <free MB> <load> <verb>... — the two readings pinned for one call
   local repo="$1" free="$2" load="$3"; shift 3
   BIONIC_PROBE_FREE_MB="$free" BIONIC_PROBE_LOAD_1M="$load" poke "$repo" "$@"
 }

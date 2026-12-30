@@ -7,7 +7,7 @@
 #     back: holder=- left=; class=; want= of `_gate_want`; admitted: admitted= promise=<mem>:<cores>:<seconds>
 #     load=<the cores in use> cpu0=; ended: ended=
 #     rc=<n|gone>, and by= why= from stop-run; looked=<now> looks=<n> while waiting; passed=<id> each passed over;
-#     run=<epoch>:<run> by each asking run (BIONIC_GATE_RUN). An unknown line is ignored.
+#     run=<epoch>:<run> by each asking run (BIONIC_GATE_RUN); under=<id> THE FILES. An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>:<record>:<its epoch>, newest last
 #     (`/` in the key written `%`); the record, a day's fastest pass, is on each since only three stay.
 #   cost/agents    `gate_landed`'s lines, newest last: <cores> <seconds> <epoch> <agent> <plan>
@@ -35,7 +35,7 @@
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
 # BIONIC_GATE_KEEP (seconds a closed request is kept, 86400), BIONIC_GATE_LOCK_TRIES (500 × 0.02 s).
 #
-# Admission takes the head of the order (whole, then landing, then work and follow by asked, then id) while gate_usage
+# Admission takes the head of the order (THE FILES, whole, landing, then work and follow by asked, then id) while gate_usage
 # fits the share and `_gate_free` covers its promise; one untaken is passed over (THE TURN). A whole request, the whole
 # suite's run, is admitted alone: while it waits nothing else is, so what is admitted ends. Follow is how release 2.13.0
 # asks for one file of that run. Unknown memory or cores in use admit only into an idle gate. Bash 3.2.
@@ -51,6 +51,7 @@ bionic_need time.sh _time_epoch
 
 _GATE_KEEP_DEFAULT=86400
 _GD=""        # the store, set by each verb
+_G_UNDER=''   # the admission this shell's ask is a file of
 _GATE_ME=""   # the pid of the shell taking the lock (a `$( )` subshell is not `$$`)
 
 gate_dir() {
@@ -67,7 +68,6 @@ gate_share() {
   printf '%s\n' "$v"
 }
 
-# _gate_cores — the cores `_res_cores` reads, at least 1.
 _gate_cores() {
   local c
   c="$(_res_cores)"
@@ -124,7 +124,6 @@ _gate_free() {
     END { printf "%.10g", n; if (b ~ /^[0-9]+(\.[0-9]+)?$/) { x = sprintf("%.6f", c - b - n - h); printf " %.10g", (x > 0 ? x : 0) } }')"
 }
 
-# gate_width — `_gate_share_cores` floored, at least 1.
 gate_width() {
   awk -v l="$(_gate_share_cores)" 'BEGIN { w = int(l); if (w < 1) w = 1; print w }'
 }
@@ -224,6 +223,7 @@ _gate_read() {  # <file> — sets _R_<field> from its lines (a later line wins);
       class=*) _R_class="${l#class=}" ;;
       cpu0=*) _R_cpu0="${l#cpu0=}" ;;
       want=*) _R_want="${l#want=}" ;;
+      under=*) _R_under="${l#under=}" ;;
     esac
   done < "$1"
 }
@@ -232,7 +232,7 @@ _gate_read() {  # <file> — sets _R_<field> from its lines (a later line wins);
 _gate_pass() {  # <path>... -> _G_ROWS
   _G_ROWS=''
   [ -e "${1:-}" ] || return 0
-  _G_ROWS="$(printf '%s\n' "$@" | awk -v F='key kind who tree asked holder admitted promise ended rc landing within record left load class cpu0 want' '
+  _G_ROWS="$(printf '%s\n' "$@" | awk -v F='key kind who tree asked holder admitted promise ended rc landing within record left load class cpu0 want under' '
     BEGIN { n = split(F, k, " "); for (i = 1; i <= n; i++) at[k[i]] = i }
     { f = $0; split("", v); r = (getline l < f); if (r < 0) { print f; next }
       while (r > 0) { j = index(l, "="); if (j > 1 && (substr(l, 1, j - 1) in at)) v[at[substr(l, 1, j - 1)]] = substr(l, j + 1); r = (getline l < f) }
@@ -240,7 +240,7 @@ _gate_pass() {  # <path>... -> _G_ROWS
 }
 _gate_take() {  # <row> -> rc 0, _G_FILE and the _R_ fields set; rc 1 for no fields
   IFS=$'\037' read -r _G_FILE _R_key _R_kind _R_who _R_tree _R_asked _R_holder _R_admitted _R_promise _R_ended _R_rc \
-    _R_landing _R_within _R_record _R_left _R_load _R_class _R_cpu0 _R_want <<< "$1"
+    _R_landing _R_within _R_record _R_left _R_load _R_class _R_cpu0 _R_want _R_under <<< "$1"
   case "$1" in *$'\037'*) ;; *) return 1 ;; esac
 }
 
@@ -461,13 +461,13 @@ _gate_record() {
 
 # _gate_scan — under the lock: tallies open requests and held leases. Sets
 #   _G_UNF   admitted and unfinished         _G_WHOLE  one of them is whole
-#   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines
+#   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines; a run with a file running counts as its files
 #   _G_WAIT  waiting, _G_WAITED s; _G_RAN s run      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
 #   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"
 #   _G_LASTIN, _G_LASTOUT  the newest admitted=, and ended= of one admitted
 # It removes spent leases, reaps, ends finished landing requests, prunes closed ones past the keep.
 _gate_scan() {
-  local f id row keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=() ids=''
+  local f id row keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=() ids='' held=() q
   if _gate_num "$keep"; then
     keep="$_G_NUM"
   else
@@ -477,7 +477,7 @@ _gate_scan() {
     fi
     keep="$_GATE_KEEP_DEFAULT"
   fi
-  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_WAIT=0 _G_WAITED=0 _G_RAN=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE='' _G_LASTOUT=0
+  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_FILING=' ' _G_WAIT=0 _G_WAITED=0 _G_RAN=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE='' _G_LASTOUT=0
   ! _gate_num "$(_res_now)" || now="$_G_NUM"
   _gate_reach "${now:--}" "$keep"
   if [ -d "$_GD/leases" ]; then
@@ -520,16 +520,21 @@ _gate_scan() {
     if [ -n "$_R_admitted" ]; then
       _G_UNF=$((_G_UNF + 1)); [ -z "$now" ] || ! _gate_num "$_R_admitted" || _G_RAN=$((_G_RAN + now - _G_NUM))
       [ "$_R_kind" != whole ] || _G_WHOLE=1
-      _G_PROM="${_G_PROM}${_R_promise}:${_R_admitted}
-"
+      held[${#held[@]}]="$id ${_R_promise}:${_R_admitted}"
+      [ -z "$_R_under" ] || _G_FILING="${_G_FILING}${_R_under} "
     else
       _G_WAIT=$((_G_WAIT + 1)); [ -z "$now" ] || ! _gate_num "$_R_asked" || _G_WAITED=$((_G_WAITED + now - _G_NUM))
       [ "$_R_kind" != landing ] || _G_LWAIT=$((_G_LWAIT + 1))
-      _G_QUEUE="${_G_QUEUE}${_R_kind} ${_R_asked} ${id} ${_R_key}
+      q="$_R_kind"; [ -z "$_R_under" ] || q=file
+      _G_QUEUE="${_G_QUEUE}${q} ${_R_asked} ${id} ${_R_key}
 "
     fi
   done 3<<< "$_G_ROWS"
   _G_SEEN=''
+  for row in ${held[@]+"${held[@]}"}; do
+    case "$_G_FILING" in *" ${row%% *} "*) ;; *) _G_PROM="${_G_PROM}${row#* }
+" ;; esac
+  done
   [ "${#old[@]}" -eq 0 ] || printf '%s\0' "${old[@]}" | xargs -0 rm -f
   [ -z "$now" ] || printf '%s\n%s\n%s\n%s\n' "$_G_LASTIN" "${_G_FULL:-$now}" "$_G_T0" "${ids# }" > "$_GD/.reach.new" \
     && mv "$_GD/.reach.new" "$_GD/reach"
@@ -607,7 +612,7 @@ EOF
 # _gate_head [<passed>] — the id the serve order admits next, from the last scan; nothing with none.
 _gate_head() {
   printf '%s' "$_G_QUEUE" | awk -v skip=" ${1:-} " '
-    NF >= 3 && !index(skip, " " $3 " ") { print ($1 == "whole" ? 0 : ($1 == "landing" ? 1 : 2)), $2, $3 }
+    NF >= 3 && !index(skip, " " $3 " ") { print ($1 == "file" ? -1 : ($1 == "whole" ? 0 : ($1 == "landing" ? 1 : 2))), $2, $3 }
     ' | sort -n -k1,1 -k2,2 -k3,3 | awk 'NR == 1 { print $3 }'
 }
 
@@ -641,9 +646,12 @@ gate_usage() {
     }'
 }
 
+# THE FILES. An ask under an admission files its own request under it. With none of its run's files running it goes in
+# whatever is read, so a run never waits on itself; else it passes the limits, ahead of all, as what waits for the run waits for it.
+
 # _gate_decide <id> — under the lock: rc 0 when it admitted <id>; else _G_LOOK (THE TURN).
 _gate_decide() {
-  local reading h
+  local reading h under
   _G_LOOK=''
   reading="$(_gate_reading)"
   _gate_scan
@@ -652,7 +660,12 @@ _gate_decide() {
   h="$(_gate_head "$_G_PASS")"; _G_HD="$h"
   if [ "$h" != "$1" ] && [ "$_G_UNF" -eq 0 ] && [ -n "$h" ] && _gate_fits "$1" "$reading"; then _G_LOOK="$h"; fi
   _gate_head_put "$h" "$_G_UNF"
-  [ "$h" = "$1" ] && [ "$_G_WHOLE" -eq 0 ] && _gate_fits "$1" "$reading" || return 1
+  _gate_read "$_GD/requests/$1"; under="$_R_under"
+  if [ -n "$under" ] && case "$_G_FILING" in *" $under "*) false ;; esac; then
+    _gate_fits "$1" "$reading" || :   # works out its promise
+  else
+    [ "$h" = "$1" ] && { [ -n "$under" ] || [ "$_G_WHOLE" -eq 0 ]; } && _gate_fits "$1" "$reading" || return 1
+  fi
   printf 'admitted=%s\npromise=%s\n' "$_G_NOW" "$_G_P" >> "$_GD/requests/$1"
   case "$_G_BUSY" in ''|.|*.*.*|*[!0-9.]*) : ;; *) printf 'load=%s\n' "$_G_BUSY" >> "$_GD/requests/$1" ;; esac
   _gate_head_put "$(_gate_head "$1")" $((_G_UNF + 1))   # so the next looks at its next poll
@@ -667,14 +680,13 @@ _gate_fits() {
   _gate_read "$_GD/requests/$1" && [ -n "$_R_want" ] || return 1
   _G_NOW="$(_res_now)"
   _gate_free
-  if [ "$_G_UNF" -gt 0 ]; then
-    [ "$2" -ge 0 ] && [ "$_R_kind" != whole ] || return 1
-  elif [ -n "$_G_FREE" ] && [ "$_G_LASTOUT" -lt "$_G_FROM" ]; then
+  if [ "$_G_UNF" -eq 0 ] && [ -n "$_G_FREE" ] && [ "$_G_LASTOUT" -lt "$_G_FROM" ]; then
     printf '%s %s %s\n' "$_G_HOLD" "$_G_HOLD_AT" "$_G_BUSY" > "$_GD/hold.new" && mv "$_GD/hold.new" "$_GD/hold"
   fi
   p="${_R_want%%:*}"
   [ "$p" != - ] || { p="${_G_FREE%%.*}"; [ "${p:-0}" -ge 1 ] || p=1; }
   _R_want="${_R_want#*:}" _G_P="0:$p:${_R_want%%:*}"
+  [ "$_G_UNF" -eq 0 ] || { [ "$2" -ge 0 ] && [ "$_R_kind" != whole ]; } || return 1
   awk -v r="$2" -v u="$(gate_usage "$2")" -v share="$(gate_share)" -v free="$_G_FREE" -v p="$p" -v unf="$_G_UNF" "$_GATE_FITS_AWK"'
     BEGIN {
       if (r >= 0 && !fits(u, share)) exit 1
@@ -693,8 +705,8 @@ _gate_behind() {
 }
 
 # _gate_enter <kind> <key> <who> [<landing> <within> <record> <class> <run>] — under the lock, _GATE_ID: an admitted
-# request held by this process or an ancestor (_GATE_LINEAGE=1, nothing filed), else the same who, key, kind and
-# landing's cleared one, else a new number; one never admitted of that who and key, its holder dead, is ended rc=gone.
+# request held by this process or an ancestor (_GATE_LINEAGE=1, nothing filed; work and follow are its files), else the
+# cleared one of the same who, key, kind, landing and _G_UNDER, else a new number; a dead one never admitted is ended rc=gone.
 _gate_enter() {
   local id row max=0 holder tree now hps='' pairs='' i gone='' w=''
   holder="$$:$(_slots_since "$$")"
@@ -720,7 +732,7 @@ _gate_enter() {
       if [ "$_R_holder" != - ]; then
         gone="$gone $id"
       elif [ -z "$_GATE_ID" ] && [ "$_R_kind" = "$1" ]; then
-        [ "$_R_landing" != "${4:-}" ] || _GATE_ID="$id"
+        [ "$_R_landing|$_R_under" != "${4:-}|$_G_UNDER" ] || _GATE_ID="$id"
       fi
     fi
   done 3<<< "$_G_ROWS"
@@ -729,13 +741,13 @@ _gate_enter() {
     for i in $gone; do printf 'ended=%s\nrc=gone\n' "$now" >> "$_GD/requests/$i"; done
   fi
   # shellcheck disable=SC2086  # the holder pids, one word each
-  if [ -n "$hps" ] && _gate_ancestor $hps; then
+  if [ -z "$_G_UNDER" ] && [ -n "$hps" ] && _gate_ancestor $hps; then
     for i in $pairs; do   # one holder with two live admissions runs under the newer
       [ "${i%%:*}" = "$_G_ANC" ] || continue
       [ -n "$_GATE_ID" ] && [ "$_GATE_LINEAGE" = 1 ] && [ "${i#*:}" -lt "$_GATE_ID" ] && continue
       _GATE_ID="${i#*:}" _GATE_LINEAGE=1
     done
-    return 0
+    case "$1" in work|follow) _G_UNDER="$_GATE_ID" _GATE_ID='' _GATE_LINEAGE=0 ;; *) return 0 ;; esac
   fi
   if [ -n "$_GATE_ID" ]; then
     _gate_holder "$_GATE_ID" "$holder"
@@ -763,6 +775,7 @@ _gate_enter() {
     [ -z "$w" ] || printf 'within=%s\n' "$w"
     [ -z "${4:-}" ] || [ -z "${6:-}" ] || printf 'record=%s\n' "$6"
     [ -z "${7:-}" ] || printf 'class=%s\n' "$7"
+    [ -z "$_G_UNDER" ] || printf 'under=%s\n' "$_G_UNDER"
     printf 'want=%s\n' "$(_gate_want "$2" "$tree" "$1" "${7:-}")"
     [ -z "${8:-}" ] || printf 'run=%s:%s\n' "$now" "$8"
   } > "$_GD/requests/$_GATE_ID"
@@ -910,7 +923,11 @@ gate_settled() {
   _gate_plan "${1:-}" && [ -n "$_G_PLAN" ] && bionic_need proof.sh proof_head_state && bionic_need units.sh units_rows || return 1
   [ "$(git -C "$_G_ROOT" symbolic-ref -q HEAD 2>/dev/null)" = "refs/heads/$(plan_working_branch "$_G_PLAN")" ] || return 1
   if [ -n "${BIONIC_GATE_ADMIT:-}" ] && _gate_store 2>/dev/null && _gate_lock; then
-    ! _gate_believe "$BIONIC_GATE_ADMIT" || k="$_R_kind"; _gate_unlock
+    if _gate_believe "$BIONIC_GATE_ADMIT"; then   # a file answers as its run
+      while [ -n "$_R_under" ] && _gate_read "$_GD/requests/$_R_under"; do :; done
+      k="$_R_kind"
+    fi
+    _gate_unlock
     case "$k" in landing|whole) return 1 ;; esac
   fi
   ! gate_mark_held || return 1
@@ -1071,9 +1088,12 @@ gate_ask() {
   [ -n "$key" ] || { echo "gate: gate_ask needs a command key" >&2; return 2; }
   _gate_store || return 2
 
+  _G_UNDER=''
   if [ -n "${BIONIC_GATE_ADMIT:-}" ]; then
     _gate_admit "$kind" "$key" "$within"; rc=$?
-    if [ "$rc" -eq 0 ]; then printf '%s\n' "$BIONIC_GATE_ADMIT"; return 0; fi
+    if [ "$rc" -eq 0 ]; then
+      case "$kind" in work|follow) _G_UNDER="$BIONIC_GATE_ADMIT" ;; *) printf '%s\n' "$BIONIC_GATE_ADMIT"; return 0 ;; esac
+    fi
     if [ "$rc" -eq 75 ]; then printf '%s\n' "$_GATE_REFUSED_LINE" >&2; return 75; fi
   fi
   _GATE_PLACED=0; _gate_who
@@ -1101,6 +1121,7 @@ gate_ask() {
       return 2
     fi
     b=2; [ -z "$id" ] || { _gate_behind "$id"; b=$?; }
+    [ -z "$_G_UNDER" ] || [ "$b" -ne 0 ] || b=1
     polls=$((polls + 1))
     # Unlocked, so an append: gate_end --by appends too.
     if [ "$b" -eq 0 ] || { [ "$b" -eq 1 ] && [ $(((polls + 10#$id) % every)) -ne 0 ]; }; then
@@ -1115,7 +1136,7 @@ gate_ask() {
       fi
       now="$(_res_now)"
       [ -z "$prev" ] || [ $((now - prev)) -le "$_G_GAP" ] || _G_GAP=$((now - prev)); prev="$now"
-      if [ -n "$old" ] && _gate_behind "$id"; then rc=1
+      if [ -n "$old" ] && [ -z "$_G_UNDER" ] && _gate_behind "$id"; then rc=1
       else
         _gate_decide "$id"; rc=$?
         [ "$rc" -eq 0 ] || ! _gate_ahead "$id" "$now" || { _gate_decide "$id"; rc=$?; }
