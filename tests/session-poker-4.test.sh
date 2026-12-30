@@ -411,8 +411,8 @@ printf 'timed\n' > "$ST_DIR/follow.lock/kind"; poke "$RST" regression-run
 expect_contains "WR-1b AC-33.8 regression-run says the same of a timed run" "a whole run has the machine: the follower runs at ${ST_H1:0:8} (for 3h 0m)" "$OUT"
 unset BIONIC_NOW_EPOCH; rm -f "$ST_CTL/hold"; st_until 30 eval '! st_following'
 expect_eq "WR-2-pre the run's result is written" "1" "$(/usr/bin/grep -c "|ev=follow|head=$ST_H1|result=green|" "$(st_rec)")"
-awk 'NR == 2 { print "regression: 2" } { print } /^\| T5 \| 5 \| verify/ { print "| T9 | 4 | build | the work past the batch | — | 30 | REQ-1 | lib/z.sh | — |" }' "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
-plan_fixture_reuse "$PST" T9
+awk 'NR == 2 { print "regression: 2" } { print } /^\| T5 \| 5 \| verify/ { print "| T9 | 4 | build | the work past the batch | — | 30 | REQ-1 | lib/z.sh, record/wave-01-fixture/T9.md | — |" }' "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
+plan_fixture_reuse "$PST" T9; watch_rested "$RST" "$SID"
 seal_fixture "$PST" "$(st_rec)"
 s57_commit "$ST_WT" lib/a.sh N1 >/dev/null; st_tick
 expect_eq "WR-2 AC-33.6 one version past the result, the batch two: the task is offered" "T9" "$(st_fill)"
@@ -750,9 +750,9 @@ RCG="$(make_repo cause-growth)"
 ( cd "$RCG" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
 PCG="$(plan_fixture "$RCG/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
   "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |" \
-  "| T2 | 4 | build | The second build. It lands. · complexity: complex | — | — | — | 30 | REQ-1 | lib/b.sh | — | — | pending |")"
+  "| T2 | 4 | build | The second build. It lands. · complexity: complex | — | — | — | 30 | REQ-1 | lib/b.sh, record/wave-01-fixture/T2.md | — | — | pending |")"
 awk '/^fix-forecast: / { print "fix-forecast: 0"; next } { print }' "$PCG" > "$PCG.n" && mv "$PCG.n" "$PCG"
-CG_LOG="$(run_log "$PCG")"; seal_fixture "$PCG" "$CG_LOG"; bind_marker "$RCG" "$PCG"
+CG_LOG="$(run_log "$PCG")"; seal_fixture "$PCG" "$CG_LOG"; bind_marker "$RCG" "$PCG"; watch_rested "$RCG" "$SID"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG"
 cg_born() { /usr/bin/grep -c "|ev=born|row=$1|" "$CG_LOG"; }
 cg_cause() { printf '\n## %s — %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$1" "$2" | plan_fixture_add "$PCG"; }

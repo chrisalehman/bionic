@@ -1622,9 +1622,13 @@ BRF_EOF
       done <<< "$(proof_unregistered "$PV_PLAN" "$(units_questions "$(printf '%s\t%s\t%s\t%s' "$ST_ID" "$ST_STEP" "$ST_KIND" "$ST_TASK")")")"
     fi
     case "$ST_ROLE" in *:*) : ;; *) ST_ROLE="bionic:$ST_ROLE" ;; esac
-    ST_SID="$(session_id)"
-    if fill_takes_room "$PV_PLAN" "$ST_ID" "$ST_ROLE" && ! fill_start_free "$PV_PLAN" "$ST_ID" "$(roster_path "$PV_REPO" "$ST_SID")" "$ST_SID" "$(session_transcript "$ST_SID")"; then
-      die_run "REFUSED — $(clean_whole "$FILL_SAID"). Row $ST_ID is ready: the tick offers it once it may start. Nothing was done." "$ST_AGAIN"
+    ST_SID="$(session_id)"; ST_TR="$(session_transcript "$ST_SID")"
+    if fill_takes_room "$PV_PLAN" "$ST_ID" "$ST_ROLE" \
+      && ! fill_start_free "$PV_PLAN" "$ST_ID" "$(roster_path "$PV_REPO" "$ST_SID")" "$ST_SID" "$ST_TR" "$HOOK_DIR"; then
+      ST_SAID="$(clean_whole "$FILL_SAID")"; DISPATCH_DETAIL=""
+      [ -z "${FILL_BUDGET:-}" ] || ! bionic_need dispatch.sh dispatch_say \
+        || { dispatch_say budget "${FILL_BUDGET[@]}"; ST_SAID="$ST_SAID${ST_SAID:+; }$DISPATCH_FACT ($DISPATCH_FIX)"; }
+      die_run "REFUSED — $ST_SAID. Row $ST_ID is ready: the tick offers it once it may start. Nothing was done.${DISPATCH_DETAIL:+$'\n'$DISPATCH_DETAIL}" "$ST_AGAIN"
       exit 1
     fi
     [ -n "$ST_NAME" ] || ST_NAME="$(fill_name "$(roster_path "$PV_REPO" "$(session_id)")" "$ST_ID")"
@@ -1701,6 +1705,13 @@ BRF_EOF
          '{name: $n, subagent_type: $r, description: $d, prompt: $p, run_in_background: true}' 2>/dev/null)"; then
       die "REFUSED — the call cannot be printed (no jq on PATH); the birth, the brief and the tree stand. Install jq, then start again."
       exit 2
+    fi
+    # The dispatch wall judges the call as it will meet it, so its checks are listed there alone.
+    if ! ST_SAID="$(jq -cn --arg s "$ST_SID" --arg t "$ST_TR" --arg c "$PWD" --argjson i "$ST_CALL" '{session_id: $s, transcript_path: $t, cwd: $c,
+         hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: $i}' | bash "$HOOK_DIR/dispatch-preflight.sh" --judge 2>&1 >/dev/null)"; then
+      [ -z "$ST_BORN_NOW" ] || say "start — owed: add the task-list entry $ST_STEP/$ST_ID: $ST_TITLE at the end of the list."
+      die_run "REFUSED — the dispatch of $ST_NAME would be refused, so no call is printed; its birth, its brief and any tree stand. Start again once this is mended:"$'\n'"${ST_SAID:-the dispatch check gave no answer}" "$ST_AGAIN"
+      exit 1
     fi
     say "start — dispatch: $ST_CALL"
     if [ -n "$ST_BORN_NOW" ]; then

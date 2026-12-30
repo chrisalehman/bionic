@@ -132,8 +132,8 @@ sp_ready_setup() {
   plan_fixture_reuse "$pl" "T$n" || return 1
   _fx_seal "$p/payload/scripts/lib" "$pl" "$l"
   sp_bind "$d"
-  sp_env "$d" "$SP_BASH" hooks/session-poker.sh start "T$n" > "$d/out/start.out" 2>&1
   printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$p/.bionic/tmp/watch-$SP_SID.state"
+  sp_env "$d" "$SP_BASH" hooks/session-poker.sh start "T$n" > "$d/out/start.out" 2>&1
   ti="$(/usr/bin/grep -o 'dispatch: {.*}' "$d/out/start.out" | sed 's/^dispatch: //')"
   [ -n "$ti" ] || { echo "speed.sh: start printed no dispatch: $(tail -3 "$d/out/start.out")" >&2; return 1; }
   jq -n --arg s "$SP_SID" --arg cwd "$p" --argjson ti "$ti" \

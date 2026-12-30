@@ -305,9 +305,9 @@ section "§READERS: an amendment moves no stated allowance, and after one every 
 RR="$(make_repo readers)"; ( cd "$RR" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
 PR="$RR/$PA_REL"
 pa_plan "$PR" $'overrun-code: 100\n' \
-  $'| T1 | 4 | build | The changed row. Its section changes after approval. | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n| T2 | 4 | build | the row left | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |' \
+  $'| T1 | 4 | build | The changed row. Its section changes after approval. | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh, record/wave-01-fixture/T1.md | — |\n| T2 | 4 | build | the row left | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |' \
   $'\n## T1 — the changed row\n\nRulings: the approved words.\n'
-pa_run "$PR"
+pa_run "$PR"; watch_rested "$RR" "$SID"
 pa_in "$PR" sed -e 's/^overrun-code: 100$/overrun-code: 200/' -e 's/^Rulings: the approved words\.$/Rulings: the amended words./'
 pa_bud() { pa_lib plan-read.sh -- 'allowance_value "$1" overrun-code' "$PR"; }
 pa_kept_check() { pa_lib units.sh -- 'units_section_kept "$1" "$2"; echo "$?:$UNITS_KEPT"' "$PR" "$1"; }
@@ -467,7 +467,7 @@ frozen_run "$RO"; RO_LOG="$(_fr_env "$RO" bash -c '. "$1/tests/lib/run-log.sh" &
 RO_CUT="$(/usr/bin/grep -n '^run/v1|ev=step|n=4|' "$RO_LOG" | head -1 | cut -d: -f1)"
 # Cut back, so no whole run is due.
 git -C "$RO/bionic" checkout -q -B "$FR_BRANCH" "$FR_BASE"
-head -n "$RO_CUT" "$RO_LOG" > "$RO_LOG.cut" && mv "$RO_LOG.cut" "$RO_LOG" && _fr_env "$RO" bash -c '. "$1/tests/lib/seal-fixture.sh" && seal_fixture "$PWD/$2"' _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL"
+head -n "$RO_CUT" "$RO_LOG" > "$RO_LOG.cut" && mv "$RO_LOG.cut" "$RO_LOG" && plan_fixture_reuse "$RO/bionic/$FR_PLAN_REL" T1 T5 && pa_keep "$RO/bionic/$FR_PLAN_REL" && watch_rested "$RO/bionic" "$FR_SID" && _fr_env "$RO" bash -c '. "$1/tests/lib/seal-fixture.sh" && seal_fixture "$PWD/$2"' _ "$BIONIC_SCRIPTS_DIR" "$FR_PLAN_REL"
 expect_eq "O-0 setup: the cut log ends at Step 4, its one plan approval 2.9.0's, naming no version" "1|0|run/v1|ev=step|n=4" \
   "$(/usr/bin/grep -c '|ev=approval|key=step3|' "$RO_LOG")|$(/usr/bin/grep -c '|ev=approval|.*|v=' "$RO_LOG")|$(tail -1 "$RO_LOG" | cut -d'|' -f1-3)"
 RO_OUT="$TMPROOT/older.out"
