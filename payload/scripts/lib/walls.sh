@@ -867,6 +867,11 @@ matrix_live_row_exit() {  # <AC> -> the repair prose of a live row's evidence re
   printf '%s' "the row is live past the step that owes it: if the walk proved it, register its record: session-poker.sh proof-add walk <its record>; if its test cannot fire, needs: the user — its ## Test design row changed; otherwise needs: the user — a waiver, their answer to its ask: session-poker.sh waive $1 '<why>'."
 }
 
+# matrix_refuted_exit [<record>] -> what ends a refutation: no proof does, and no waiver but the person's on its cause.
+matrix_refuted_exit() {
+  printf '%s' "it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move ${1:-<record>}#<n> defer --why '<why>' --starter person"
+}
+
 # matrix_table_rows -> AC 037 tier 037 status 037 evidence 037 auditor 037 confirmed 037 waiver per criterion.
 # The status is discharged, waived, refuted or pending; a waiver is the event naming the criterion.
 matrix_table_rows() {
@@ -968,12 +973,12 @@ matrix_row_has_verdict() {
 }
 
 # matrix_row_ruled <tier> <status> <auditor> <confirmed> <waiver> [<evidence>] -> 0 when waived with its waiver,
-# CONFIRMED, a measure record stands, or a tier-4 row has an attributed confirmation, its auditor cell empty.
+# CONFIRMED, a measure record stands no review refuted, or a tier-4 row has an attributed confirmation, its auditor cell empty.
 matrix_row_ruled() {
   local aud
   aud="$(placeholder_cell "$3")"
   [ "$2" = waived ] && [ "$5" = 1 ] && return 0
-  [ "$1" = TM ] && matrix_measure_read "${6:-}" >/dev/null && return 0
+  [ "$1" = TM ] && [ "$aud" != REFUTED ] && matrix_measure_read "${6:-}" >/dev/null && return 0
   [ "$1" = T4 ] && [ -z "$4" ] && return 1
   [ "$aud" = CONFIRMED ] && return 0
   [ "$1" = T4 ] && [ -z "$aud" ] && user_confirmed_attributed "$4"
@@ -1980,7 +1985,7 @@ _eg_matrix_once() {
 }
 
 validate_matrix() {
-  local rows ac tier status ev aud key val deferred row_is_waived ev_abs ucv owed live_exit
+  local rows ac tier status ev aud key val deferred row_is_waived ev_abs ucv owed out live_exit
 
   if ! _eg_matrix_once; then
     block_matrix "$(bionic_unread "the run's facts")" "run the commit again" \
@@ -2096,12 +2101,14 @@ validate_matrix() {
     # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
     if matrix_auditor_required \
        && owed=$(matrix_row_owes "$CURRENT" "$tier" "$status" "$aud" "$ucv" "$row_is_waived" "$deferred" "$ev"); then
+      out="needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'"
+      [ "$aud" != REFUTED ] || out="$(matrix_refuted_exit)"
       if [ "$tier" = "T4" ]; then
         if user_confirmed_attributed "$ucv"; then
-          _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — the auditor's finding on ${ac} stands ('${aud}'); settle it with the auditor, or waive the row: session-poker.sh waive ${ac} --why '<why>'"
+          _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — the auditor's finding on ${ac} stands ('${aud}'); settle it with the auditor, or $out"
           block_matrix "the auditor's finding on ${ac} stands" "settle it with the auditor" \
             "matrix row '${ac}' (T4) carries a well-formed 'user-confirmed:', but the independent auditor's standing verdict on it is '${aud}', at step ${CURRENT}." \
-            "a user's confirmation does not overturn an auditor's finding — it replaces the WAIVER a T4 row used to need, not the audit. Resolve the '${aud}' verdict (re-run the audit and record CONFIRMED, or clear the cell if the finding was withdrawn), or waive the row."
+            "a user's confirmation does not overturn an auditor's finding — it replaces the WAIVER a T4 row used to need, not the audit. Resolve the '${aud}' verdict (re-run the audit and record CONFIRMED), or $out."
         fi
         block_matrix "${ac} says confirmed but names nobody" "name who confirmed it, and when" \
           "matrix row '${ac}' (T4) auditor verdict is '${aud:-empty}', not CONFIRMED, and its 'user-confirmed:' names no attributed user, at step ${CURRENT}." \
@@ -2114,7 +2121,7 @@ validate_matrix() {
       fi
       block_matrix "the auditor has not confirmed ${ac}" "get the auditor to confirm it" \
         "matrix row '${ac}' auditor verdict is '${aud:-empty}', not CONFIRMED, at step ${CURRENT}." \
-        "from Step 8 every row is ruled: the independent auditor CONFIRMS it, the row is waived (the release approval puts it), or a T4 row carries its user's attributed confirmation. Short of a CONFIRMED verdict, needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'."
+        "from Step 8 every row is ruled: the independent auditor CONFIRMS it, the row is waived (the release approval puts it), or a T4 row carries its user's attributed confirmation. Short of a CONFIRMED verdict, $out."
     fi
   done <<< "$rows"
 
