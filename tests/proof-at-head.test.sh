@@ -497,7 +497,7 @@ expect_eq "CR-1b AC-12.1 …that criterion reads met by the record, and no other
   "${CR_WAS/AC-9.1=pending:/AC-9.1=discharged:record/wave-01-fixture/good.md}" "$(cr_cells)"
 expect_eq "CR-1c …by one proof holding the criterion, the version, the record and the figures" "1" \
   "$(/usr/bin/grep -c "^run/v1|ev=proof|ac=AC-9.1|head=$CR_H|evidence=record/wave-01-fixture/good.md|target=at most 5 programs|measured=4 programs|result=met|at=" "$CR_LOG")"
-# cr_bad <label> <criterion> <the refusal> <line>...: the good record of AC-9.2 with those lines in place of its own, refused so, nothing written
+# cr_bad <label> <criterion> <the refusal> <line>...: the second criterion's good record with those lines in place of its own, refused so, nothing written
 cr_bad() {
   local what="$1" ac="$2" want="$3" l k r="criterion: AC-9.2|head: $CR_H|target: under 1,490 s|measured: 1,480 s|result: met|"; shift 3
   for l; do k="${l%%:*}"; r="|$r"; r="${r%%"|$k: "*}|${l#-*}|${r#*"|$k: "*|}"; r="${r#|}"; done
