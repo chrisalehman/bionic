@@ -505,6 +505,7 @@ expect_eq "ET-7 AC-12.3 …and the criterion is still owed, though the whole run
   "AC-9.2|pending|||state=pending correction=tests/x.test.sh § MET (waiting)" "$(et_was)|$(in_fixture "$PAH_P" && bash "$REPO_ROOT/payload/scripts/reader.sh" "$PAH_PLAN" cell AC-9.2 | paste -sd' ' -)"
 expect_eq "ET-7b …and the release's facts list it as waiting" \
   "AC-9.2: tests/x.test.sh § LATER is corrected to tests/x.test.sh § MET~waiting~orchestrator, <date>~the design was written before the suite" "$(et_facts | sed 's/, 20[0-9-]*~/, <date>~/')"
+expect_eq "ET-7c …and its page says why the criterion is owed" "1" "$(/usr/bin/grep -c 'AC-9.2.*its corrected test waits for the evidence review to confirm it' "$SANDBOX/pah-poker")"
 expect_eq "ET-8 a review that confirms the criterion and names another section of like name leaves it waiting, and says so" "0|AC-9.2|pending|||1" \
   "$(et_review 'tests/x.test.sh § METHOD read')|$(et_was)|$(/usr/bin/grep -c 'AC-9.2: its row does not name the corrected test tests/x.test.sh § MET, so this reading confirms no correction' "$SANDBOX/pah-poker")"
 expect_eq "ET-9 AC-12.3 one whose row names the corrected section confirms it: the criterion is met by the whole run's log" \

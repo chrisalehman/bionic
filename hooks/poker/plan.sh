@@ -2287,7 +2287,7 @@ RR_WAIVES
       if [ "$st" != pending ]; then RR_ACU[g]=$((RR_ACU[g] + 1)); else RR_ACR[g]=$((RR_ACR[g] + 1)); fi
       if [ "$au" = REFUTED ]; then why="refuted by the auditor"
       elif [ -n "$owes" ]; then why="which still owes $owes"
-      elif [ "$st" = pending ] && case "$RR_WAITS" in *" $ac "*) ;; *) false ;; esac; then why="its corrected test waits for the evidence review to confirm it"
+      elif [[ "$st$RR_WAITS" == pending*" $ac "* ]]; then why="its corrected test waits for the evidence review to confirm it"
       elif [ "$st" != discharged ]; then why="not run on this release"
       else why="not confirmed by the auditor on this release"; fi
       sent=""; wv="waive $ac"
