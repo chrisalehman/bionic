@@ -819,9 +819,7 @@ finding_question() {  # <variable> <plan> <record> -> it, the question <record> 
   while IFS=$'\t' read -r _ r _ a _ _ b _; do [ "$r" != "$3" ] || printf -v "$1" %s "${b:-$a}"; done <<< "$_PROOF_REVIEWS"
   [ -n "${!1}" ]
 }
-# fix_cost_said <check> <run> <read> <shared>, as a call holds them -> FM_LEAST, the least that fix costs in words: the sum
-# of the figures, then each part; empty when the call holds no part.
-fix_cost_said() {
+fix_cost_said() {  # <check> <run> <read> <shared>, as a call holds them -> FM_LEAST, the least that fix costs, or empty
   local k n v w sum="" out=""
   for k in "check:$1" "run:$2" "read:$3"; do
     v="${k#*:}"; k="${k%%:*}"
@@ -2621,7 +2619,7 @@ release_grounds() {
     out="$out${rg:+${nl}missing${tab}range:$q$tab$rg}${red:+${nl}red${tab}review:$q${tab}the $q review found: $red}"
     [ -z "$m" ] || out="$out${nl}missing${tab}review:$q$tab$(facts_failing_words "$m")"
   done
-  # A cause no newer reading raises again waits too: a clean reading is no call on it, and no fix of it.
+  # A clean later reading of a question is no call on its cause, and no fix of it.
   [ -z "$rs" ] || while read -r id _ _ c _; do
     case "$c" in
       unweighed) w="has no call yet: session-poker.sh finding-move $id fix|defer --why '<why>'" ;;
