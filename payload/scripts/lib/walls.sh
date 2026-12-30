@@ -1437,7 +1437,7 @@ ${_eg_debts}"
   while IFS=$'\t' read -r _ _eg_q _eg_ev; do
     [ -n "$_eg_q" ] || continue
     _eg_fix="record or pass each review"
-    _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review has not passed (evidence=${_eg_ev}), and no waiver is newer; waive it: session-poker.sh waive ${_eg_q} --why '<why>'"
+    _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review has not passed (evidence=${_eg_ev}), and no waiver is newer; a decision releases over it: session-poker.sh decisions put, its --grants <k>=release-over"
   done <<< "$(printf '%s\n' "$gaps" | awk -F'\t' '$1 == "failing"')"
   _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step 6 each question the dealing owes at review rigor $(rigor_level "$2" || printf '%s' "$2") needs a review whose newest has passed, or a newer waiver:
 ${lines}
@@ -2672,7 +2672,7 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   fi
   by="$(bionic_jq .agent_id)"
   if bionic_need seal.sh screen_state; then
-    ! screen_state "$BIONIC_ROOT" || [ -n "$by" ] || return 0
+    ! screen_state "$BIONIC_ROOT" || [ -n "$by$ACTS_ALWAYS" ] || return 0
     [ "$SCREEN_STATE" != on ] || seal_screen_drop "$BIONIC_ROOT"
   fi
   if [ -n "$ACTS_UNREAD" ]; then

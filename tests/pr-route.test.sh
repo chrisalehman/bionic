@@ -166,7 +166,7 @@ expect_eq "UC-2 …before any network: the bare remote holds main alone, the sta
   fr_proof "$UC_F" "${UC_EV%.md}-2.md" adversarial fail piece 2026-11-02T00:06:00Z
   fr_call "${UC_EV%.md}-2.md#1" fix orchestrator 2026-11-02T00:07:00Z; } >> "$L"
 cp "$R/.bionic/docs/$UC_EV" "$R/.bionic/docs/${UC_EV%.md}-2.md"; seal_fixture "$P" "$L"; prr_publish
-expect_contains "UC-2b its passes spent: the waiver is offered" "No work of yours passes adversarial: waive it" "$DOOR_OUT"
+expect_contains "UC-2b its passes spent: the decision that rules it is named" "No work of yours passes adversarial: release over it by a decision" "$DOOR_OUT"
 printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=fixture|said=ship it|at=2026-11-02T00:05:00Z\n' "$UC_F" >> "$L"; seal_fixture "$P" "$L"
 prr_publish
 expect_eq "UC-3 the person's waiver of the question passes it: publish exits 0, the remote holds the working head and the run's log the request" \

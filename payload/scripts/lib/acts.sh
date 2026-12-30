@@ -12,6 +12,7 @@ pushes to the integration branch	permanent	-	a push=gate:* approve:push	Push str
 rewrites or deletes	permanent	-	a rewrite of history=gate:* approve:rewrite	Rewrite or delete this on the host, where nothing here brings it back?
 leaves the machine	permanent	-	-	Run this, a change on the host the table has no row for?
 session-poker.sh approve raise live-spend	paid	-	-	Raise what this run may spend, in dollars?
+session-poker.sh decisions rule release-over	public	none: no verb lifts a waiver	-	Release over these bad results?
 pushes a tag	public	-	a tag=gate:* approve:tag	Put this tag on the host, where everyone sees it?
 publishes	public	-	-	Publish this release or package?
 changes protection	protection	-	-	Change who can see or reach this on the host, or its secrets or settings?
@@ -118,7 +119,7 @@ ACTS_TAB=$'\t'
 # Said on the screen and in its record, and looked for by acts_yes.
 ACTS_TAG_SAYS="pushes tag "; ACTS_ASKED_SAYS="asked by Claude Code's prompt and not yet run: "
 ACTS_FILES="session-poker.sh close-out.sh spawn-worktree.sh"
-ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_OFF=""; SCREEN_STATE=on
+ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_OFF=""; ACTS_ALWAYS=""; SCREEN_STATE=on
 
 # acts_row <name> -> 0 with ACTS_KIND, ACTS_UNDO, ACTS_KEEPS, ACTS_QUESTION; 1 no row.
 acts_row() {
@@ -371,11 +372,38 @@ _acts_bionic() {
     # One the verb refuses is not asked.
     if acts_permit "${@:2}"; then _ACTS_OBJECT="$ACTS_P_SAYS"; else _ACTS_NAME="$ACTS_SCRIPT $ACTS_VERB"; fi
   fi
+  _acts_over
   _acts_placed || return 1
 }
 
 ACTS_PERMIT_ROW="session-poker.sh standing permit"
 ACTS_RAISE_ROW="session-poker.sh approve raise live-spend"
+ACTS_OVER_ROW="session-poker.sh decisions rule release-over"
+# _acts_over: a ruling of an option that releases over bad results, by any of its three commands, is ACTS_OVER_ROW, its
+# object the version and each result as the decision was put. The verb refuses one this did not see (acts_over_asked).
+_acts_over() {
+  local p l n
+  case "$ACTS_VERB:$ACTS_ARGS" in decisions:rule*|approve:D*) ;; *) return ;; esac
+  [ -n "${BIONIC_BOUND_PLAN:-}" ] && bionic_need owed.sh decision_over || return
+  git_argv_split_on
+  # shellcheck disable=SC2086  # deliberate split on US with globbing disabled
+  set -- ${ACTS_ARGS#rule"$GIT_ARGV_US"}
+  git_argv_split_off
+  case "${2:-}" in --option) set -- "$1.=${3:-}" ;; --yes) set -- "$1.=yes" ;; esac
+  for p in "$@"; do
+    l="$(decision_over "$BIONIC_BOUND_PLAN" "${p%%.*}" "${p#*=}")" || continue
+    p="${p%%.*}"; _ACTS_NAME="$ACTS_OVER_ROW"; _ACTS_OBJECT="$p, version ${l:0:12}"
+    while read -r n; do _ACTS_OBJECT="$_ACTS_OBJECT; ${n#* }"; done <<< "${l#*$'\n'}"
+    l="${l%%$'\n'*}"; l="${l%"$ACTS_TAB"*}"; _ACTS_COMMIT="${l%"$ACTS_TAB"*}$ACTS_TAB$p:${l#*"$ACTS_TAB"}"
+    return
+  done
+}
+# acts_over_asked <plan> <D<n>>:<sum> -> 0 when the lead was asked at the prompt, by the very call that runs this, to
+# release as that sum was shown.
+acts_over_asked() {
+  [ -n "${LOG_USE:-}" ] && bionic_need reader.sh reader_kinds && [ -n "$(reader_kinds "$(reader_log "$1")" asked -v u="$LOG_USE" -v o="$2" '
+    line_kv("use") == u && line_kv("over") == o && line_kv("by") == "lead" && line_kv("permit") line_kv("screen") == ""' 2>/dev/null)" ]
+}
 acts_scope() { printf 'act %s on %s' "$1" "$2"; }  # <act> <thing> -> what a permission covers, as the log keeps it
 # acts_permit <words> --act <act> --on <thing> -> 0 with ACTS_P_SAID, ACTS_P_ACT, ACTS_P_SCOPE and ACTS_P_SAYS, what the
 # screen shows; 1 with ACTS_P_WHY. A thing the shell fills in is no one thing, and one the screen cuts is not shown.
@@ -384,8 +412,8 @@ acts_permit() {
   [ "$#:${2:-}:${4:-}" = 5:--act:--on ] && [ -n "${1// /}" ] && [ -n "${5// /}" ] || return 1
   case "$1$3$5" in *[$'\t\r\n']*) return 1 ;; esac
   ACTS_P_SAID="$1"; ACTS_P_ACT="$3"; ACTS_P_SCOPE="$(acts_scope "$3" "$5")"; ACTS_P_SAYS="$3 on $5, in your words: $1"
-  if ! acts_row "$3" || [ -z "$ACTS_QUESTION" ] || [ "$ACTS_KIND" = '!' ] || [ "$3" = "$ACTS_PERMIT_ROW" ]; then
-    ACTS_P_WHY="'$3' is no act a permission covers; these are: $(acts_names ask | /usr/bin/grep -vxF "$ACTS_PERMIT_ROW" | paste -sd, -)"; return 1
+  if ! acts_row "$3" || [ -z "$ACTS_QUESTION" ] || [ "$ACTS_KIND" = '!' ] || [ "$3" = "$ACTS_PERMIT_ROW" ] || [ "$3" = "$ACTS_OVER_ROW" ]; then
+    ACTS_P_WHY="'$3' is no act a permission covers; these are: $(acts_names ask | /usr/bin/grep -vxF "$ACTS_PERMIT_ROW"$'\n'"$ACTS_OVER_ROW" | paste -sd, -)"; return 1
   fi
   ACTS_P_WHY="'$5' holds a variable or a pattern, so it names no one thing"
   case "$5" in *[\$\`*?[]*) return 1 ;; esac
@@ -777,7 +805,7 @@ _acts_text() {
 _ACTS_CMD=""
 acts_ask() {
   local line segs="${2-}" say="" have=" " yes=""
-  ACTS_ASKS=""; ACTS_SAY=""; ACTS_BAD=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_BRANCH=""; _ACTS_MOVED=""; _ACTS_SET=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
+  ACTS_ASKS=""; ACTS_ALWAYS=""; ACTS_SAY=""; ACTS_BAD=""; ACTS_UNKNOWN=""; ACTS_LEAD=""; ACTS_UNREAD=""; ACTS_UNNAMED=""; ACTS_PERMIT=""; ACTS_REFUSED=""; ACTS_BRANCH=""; _ACTS_MOVED=""; _ACTS_SET=""; _ACTS_CMD="${1:-}"; _ACTS_LN=0; _ACTS_FEDS=()
   acts_screen "${1:-}" && bionic_need git-argv.sh git_argv_expand || return 1
   [ $# -ge 2 ] || segs="$(git_argv_expand "${1:-}")"
   while IFS= read -r line; do
@@ -924,9 +952,10 @@ _acts_add() {
   acts_row "$_ACTS_NAME" || { ACTS_UNREAD="${ACTS_UNREAD:-$_ACTS_OBJECT}"; return 0; }
   [ "$ACTS_KIND" != '!' ] || { ACTS_BAD="${ACTS_BAD:-$ACTS_QUESTION}"; return 0; }
   if [ "$_ACTS_NAME" = "$ACTS_PERMIT_ROW" ]; then _ACTS_COMMIT="$ACTS_P_SCOPE$ACTS_TAB$ACTS_P_ACT$ACTS_TAB$ACTS_P_SAID"
+  elif [ "$_ACTS_NAME" = "$ACTS_OVER_ROW" ]; then ACTS_ALWAYS=1
   elif [ "$_ACTS_NAME" != "gh pr merge" ]; then _ACTS_COMMIT=""
   elif [ -z "$_ACTS_COMMIT" ]; then ACTS_UNNAMED="${ACTS_UNNAMED:-$_ACTS_PR$ACTS_TAB$_ACTS_MERGE}"; fi
-  _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//$'\035'/ }"
+  [ -n "$ACTS_ALWAYS" ] || _ACTS_OBJECT="${_ACTS_OBJECT:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//$'\035'/ }"
   case "$have" in *" $_ACTS_NAME|$_ACTS_OBJECT "*) return 0 ;; esac
   have="$have$_ACTS_NAME|$_ACTS_OBJECT "
   ACTS_ASKS="${ACTS_ASKS:+$ACTS_ASKS
@@ -955,6 +984,7 @@ acts_record_asked() {
     [ -n "$name" ] || continue
     acts_key "$name"; acts_row "$name" || :
     own=(${at:+"commit=$at"}); [ -z "$act" ] || own=("scope=$(log_text "$at")" "covers=$(log_text "$act")" "said=$(log_text "$said")")
+    [ "$name" != "$ACTS_OVER_ROW" ] || own=("commit=$at" "over=$act")
     # With the screen off the hook's two acts alone leave an event. A figure the shell fills in was shown to nobody.
     [ -z "$ACTS_OFF" ] || [ "$name" = "$ACTS_RAISE_ROW" ] || [ "$name" = "$ACTS_PERMIT_ROW" ] || continue
     [ "$name" != "$ACTS_RAISE_ROW" ] || [[ ! $obj =~ $raise ]] || own=("allowance=${name##* }" "to=${BASH_REMATCH[1]}" "adds=${BASH_REMATCH[3]:-0}")
@@ -991,23 +1021,29 @@ acts_asker() {
   ACTS_USE=""; [[ $BIONIC_INPUT =~ $re ]] && ACTS_USE="${BASH_REMATCH[1]}"
   ACTS_BY="$(bionic_jq .agent_id)"; ACTS_BY="${ACTS_BY:+agent $ACTS_BY}"; ACTS_BY="${ACTS_BY:-lead}"
 }
-# acts_ran: this call ran, so each permission and raise of spending it asked for is recorded, from the log: the asker's
-# next call may have closed the question. The command alone is matched: its output may hold any word.
+# acts_ran: this call ran, so each permission, raise of spending and release over bad results it asked for is recorded, from
+# the log: the asker's next call may have closed the question. The command alone is matched: its output may hold any word.
 acts_ran() {
-  local p n k way a b c w re='"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*(permit|live-spend)'
-  case $BIONIC_INPUT in *permit*|*live-spend*) [[ $BIONIC_INPUT =~ $re ]] || return 0 ;; *) return 0 ;; esac
+  local p n k way a b c w re='"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*(permit|live-spend|(rule|approve)([^"\\]|\\.)*D[1-9])'
+  case $BIONIC_INPUT in *permit*|*live-spend*|*D[1-9]*) [[ $BIONIC_INPUT =~ $re ]] || return 0 ;; *) return 0 ;; esac
   p="$(session_run "$BIONIC_ROOT" "$BIONIC_SID")"
   case "$p" in 'bound-open '*) p="${p#* }" ;; *) return ;; esac
   acts_asker
   bionic_need reader.sh reader_events && w="$(reader_events "$p")" || return 1
-  awk -F'|' -v u="$ACTS_USE" -v b="$ACTS_BY" "$_READER_AWK"'line_kv("use") != u { next }
+  awk -F'|' -v u="$ACTS_USE" -v b="$ACTS_BY" "$_READER_AWK"'
+    ev() == "decision" { d = line_kv("d"); v = line_kv("said"); sub(/^D[0-9]+: /, "", v)
+      r[d] = line_kv("verb") == "ruled" && line_kv("use") == u ? v "\t" line_kv("by") : "" }
+    line_kv("use") != u { next }
+    ev() == "waiver" { split("", over) }
     ev() == "approval" && line_kv("covers") != "" { o = "" }
     ev() != "asked" || line_kv("by") != b { next }
     { way = line_kv("screen") == "off" ? "screen-off" : "prompt"; if (line_kv("permit") != "") way = line_kv("permit") }
     line_kv("covers") != "" { o = o "permit\t" way "\t" line_kv("scope") "\t" line_kv("covers") "\t" line_kv("said") "\n" }
     line_kv("allowance") != "" { o = o "raise\t" way "\t" line_kv("allowance") "\t" line_kv("to") "\t" line_kv("adds") "\n" }
-    END { printf "%s", o }' <<< "$w" | while IFS="$ACTS_TAB" read -r k way a b c; do
+    line_kv("over") != "" && way == "prompt" { over[line_kv("over")] }
+    END { printf "%s", o; for (v in over) if (r[d = substr(v, 1, index(v, ":") - 1)] != "") print "over\t" v "\t" r[d] }' <<< "$w" | while IFS="$ACTS_TAB" read -r k way a b c; do
       case "$k" in
+        over) _acts_over_waive "$p" "$way" "$a" "$b" ;;
         raise) _acts_raise "$p" "$a" "$b" "$c" "$way" ;;
         permit) [ "$way" = screen-off ] || way=""
           bionic_need proof.sh proof_standing && n="$(proof_standing_next "$p")" \
@@ -1029,6 +1065,19 @@ acts_screen_ran() {
       line_kv("use") == u && line_kv("by") == "lead" && line_kv("act") == "changes the screen" && line_kv("permit") == ""' 2>/dev/null)" ] \
     && seal_screen_put "$BIONIC_ROOT"
   return 0
+}
+# _acts_over_waive <plan> <D<n>>:<sum> <option> <person>: a waiver of each bad result the prompt showed, under the reason
+# the decision gave; a review's names its question too, which every reader of the reviews takes as waived.
+_acts_over_waive() {
+  local l v s w n q d="${2%%:*}" OWED_ROOT="$BIONIC_ROOT" OWED_PLAN="$1"
+  bionic_need proof.sh proof_waiver_event && bionic_need owed.sh decision_over && l="$(decision_over "$1" "$d" "$3")" || return 1
+  { IFS="$ACTS_TAB" read -r v s w; [ "$s" = "${2#*:}" ] || return 1
+    while read -r n _; do
+      q=""; [ "${n#review:}" = "$n" ] || q="${n#review:}"
+      proof_waiver_event "$1" "ground=$n" ${q:+"question=$q"} "head=$v" "by=$4" "why=$w" "via=$d" "sum=$s" "use=$ACTS_USE" || return 1
+      [ -z "$q" ] || owed_close "waive:$q" "$d" </dev/null
+    done; } <<< "$l"
+  owed_settle "$1" "$BIONIC_ROOT"
 }
 # _acts_raise <plan> <allowance> <to> <adds> <via>: judged again, as a command may exit 0 past the verb's refusal.
 _acts_raise() {
@@ -1056,7 +1105,7 @@ acts_put() {
 acts_permitted() {
   [ "$BIONIC_FOLD_BLOCKS" = 0 ] || return 0
   acts_typed "$COMMAND"
-  [ -n "$ACTS_PERMIT" ] || { [ -n "${ACTS_ASKS:-}" ] && bionic_need seal.sh screen_state && screen_state "$BIONIC_ROOT" && ACTS_OFF=1; } \
+  [ -n "$ACTS_PERMIT" ] || { [ -n "${ACTS_ASKS:-}" ] && [ -z "$ACTS_ALWAYS" ] && bionic_need seal.sh screen_state && screen_state "$BIONIC_ROOT" && ACTS_OFF=1; } \
     || return 0
   case "$BIONIC_SID" in planverb-*) return 0 ;; esac
   acts_asker

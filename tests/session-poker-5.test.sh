@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §PERSON-OWES, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §DESIGN-CHANGED, §ITEM, §PARTS,
-# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §BY-MISTAKE. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -1453,8 +1453,8 @@ printf 'owed_open --answers - "zzz-new:$1" "title" "question"\n' > "$CL_PLANT/ho
 expect_eq "CL-2b control: a kind opened with no row is found lacking (the scan reads a planted source, the table is the real one)" "zzz-new" \
   "$(cl_lacking "$(cl_kinds "$CL_PLANT")" | paste -sd' ' -)"
 expect_eq "CL-3 each kind's row names the whole command that closes it, its options and placeholders as typed" \
-  "release <version>|approve plan|approve step3|approve copy:c1|approve AC-1.1 or waive AC-1.1 --why '<why>'|waive Q1 --why '<why>'|finding-move <record>#<n> <defer --why '<why>'|fix>|decisions rule D4 --option <k>|approve raise overrun-b --to <n> --adds <minutes>" \
-  "$(cl_closer approve:release)|$(cl_closer approve:amend)|$(cl_closer approve:step3)|$(cl_closer approve:copy:c1)|$(cl_closer row:AC-1.1)|$(cl_closer waive:Q1)|$(cl_closer finding:r:1)|$(cl_closer decide:D4)|$(cl_closer budget:b)"
+  "release <version>|approve plan|approve step3|approve copy:c1|approve AC-1.1 or waive AC-1.1 --why '<why>'|waive AC-1 --why '<why>'|decisions put next '<what is decided>' … --grants <k>=release-over|finding-move <record>#<n> <defer --why '<why>'|fix>|decisions rule D4 --option <k>|approve raise overrun-b --to <n> --adds <minutes>" \
+  "$(cl_closer approve:release)|$(cl_closer approve:amend)|$(cl_closer approve:step3)|$(cl_closer approve:copy:c1)|$(cl_closer row:AC-1.1)|$(cl_closer waive:AC-1)|$(cl_closer waive:structure)|$(cl_closer finding:r:1)|$(cl_closer decide:D4)|$(cl_closer budget:b)"
 expect_eq "CL-3b a key no row names gets the command that closes any question, and the status 1" "asks close zzz:1 --why '<reason>'|1" \
   "$(cl_closer zzz:1)|$(cl_closer zzz:1 >/dev/null; echo $?)"
 bound 180
@@ -2343,6 +2343,72 @@ bm new.md#4 fix --why x; bm_back; BM_S="$?|$(bm_ev new.md#4 'to|by|why')"
 bm new.md#4 fix --why x --starter person; bm_back
 expect_eq "BM-6 the way back runs as printed: the old reason, and the person's mark once their call stands" \
   "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|0|to=defer|by=$GIT_AUTHOR_NAME|why=the \\\"retry\\\" covers it" "$BM_S|$?|$(bm_ev new.md#4 'to|by|why|stated')"
+unbound
+
+section "§RELEASE-OVER: only the person's yes at Claude Code's prompt releases over a bad result"
+# fails-when: a verb the lead types, waive, approve or a ruling with no open ask, writes a waiver (RO-3, RO-4); a way to
+# rule skips the prompt, or the prompt hides the version or a result (RO-5); a waiver stands with no yes (RO-6), or on a
+# report that is not the lead's (RO-7); a result is left without one (RO-8); a red the prompt did not show is ruled (RO-9, RO-9b); the screen off
+# or a standing permission is a yes (RO-10, RO-11); the put grants over a result still missing (RO-1).
+bound 180; RO_N=0
+ro_red() { printf 'run/v1|ev=follow|head=%s|result=red|log=record/w35/f.log|red=%s|at=2026-10-12T12:50:00Z' "$CK_C" "$1"; }
+ro_log() { [ -z "${1:-}" ] || echo "$1" >> "$RO_L"; seal_fixture "$PCK" "$RO_L"; }
+ro_world() { ck_plan 6 "$1" ${RO_ROW:+"$RO_ROW"}; RO_L="$(plan_fixture_log "$PCK")"; ro_log "${2:-}"; }  # <proofs> [<event>]
+ro_put() { poke "$RCK" decisions put "${1:-D1}" 'whether the red goes out' --holds none "${PUT_PARTS[@]}" --grants 1=release-over "${@:2}"; }
+ro_hook() {  # <hook> <event> [<agent>] -> RO_ASK, what it asks the person of the command RO_C
+  RO_ASK="$(jq -n --arg s "$SID" --arg d "$RCK" --arg e "$2" --arg c "$RO_C" --arg u "toolu_ro$RO_N" --arg a "${3:-}" \
+    '{session_id:$s, cwd:$d, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$c}, tool_use_id:$u, tool_response:{}} + (if $a == "" then {} else {agent_id:$a} end)' \
+    | ( cd "$RCK" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/$1" 2>/dev/null ) | jq -r '.hookSpecificOutput.permissionDecisionReason // ""')"
+}
+ro_type() { RO_N=$((RO_N + 1)); RO_C="${RO_PRE:-}bash $POKER $*"; ro_hook bash-walls.sh PreToolUse; }  # the lead's command, as far as the prompt
+ro_run() { OUT="$(cd "$RCK" && CLAUDE_CODE_SESSION_ID="$SID" bash -c "$RO_C" 2>&1)"; RC=$?; }
+ro_ran() { ro_hook execution-recorder.sh PostToolUse "$@"; }
+ro_yes() { ro_type "$@"; ro_run; ro_ran; }
+ro_n() { /usr/bin/grep -c '|ev=waiver|' "$RO_L"; }
+ro_shown() { local w r=""; for w in 'Release over these bad results?' "${CK_C:0:12}" 'red at .* on a.test.sh' 'the adversarial review found'; do r="$r$(/usr/bin/grep -c -- "$w" <<< "$1")"; done; printf %s "$r"; }
+require_helpers ro_red ro_log ro_world ro_put ro_hook ro_type ro_run ro_ran ro_yes ro_n ro_shown
+RO_READS="$(ck_reads "$CK_C" fail)"
+ro_world "$CK_GOOD"; ro_put; RO="$RC|$(outg -c 'no bad result holds')"
+ro_world "$RO_READS"; ro_put
+expect_eq "RO-1 with nothing bad, or a result still missing, the put is refused, the missing one named and nothing written" "1|1|1|1|0" \
+  "$RO|$RC|$(outg -c 'missing: .*the follower not started')|$(/usr/bin/grep -c '|ev=decision|' "$RO_L")"
+ro_world "$RO_READS" "$(ro_red a.test.sh)"; cp "$RO_L" "$TMPROOT/ro-log"
+for f in 'waive adversarial' 'waive all' 'waive whole' 'waive timed'; do ro_yes "$f --why 'ship it'"
+  expect_eq "RO-3 $f is refused and names the decision, no waiver written" "1|1|0" "$RC|$(outg -c 'grants <k>=release-over')|$(ro_n)"; done
+for f in whole timed; do ro_yes "approve $f"
+  expect_eq "RO-3b approve $f is refused and names the decision" "1|1|0" "$RC|$(outg -c 'grants <k>=release-over')|$(/usr/bin/grep -c "|key=$f|" "$RO_L")"; done
+ro_yes decisions rule D1 --option 1; expect_eq "RO-4 a ruling with no open ask is refused" "1|0" "$RC|$(ro_n)"
+ro_yes "waive structure --why 'read by me'"; expect_eq "RO-4b a question with no bad result is waived as before" "0|1" "$RC|$(ro_n)"
+ro_world "$RO_READS" "$(ro_red a.test.sh)"; ro_put
+expect_eq "RO-2 the frame shows the version and each bad result beside the option that releases over them" "0|1" \
+  "$RC|$(outg -c "^- A yes also grants: the release of ${CK_C:0:12} over: the whole run is red at .* on a.test.sh.*; the adversarial review found: ")"
+for f in 'decisions rule D1 --option 1' 'decisions rule --all D1.1=1' 'approve D1 --option 1'; do ro_type "$f"
+  expect_eq "RO-5 $f asks, the prompt showing the version and each bad result" 1111 "$(ro_shown "$RO_ASK")"; done
+ro_type decisions rule D1 --option 2; expect_eq "RO-5b …the option that releases nothing does not" "" "$RO_ASK"
+expect_eq "RO-6 a No, so nothing ran: no waiver" 0 "$(ro_n)"
+ro_type decisions rule D1 --option 1; ro_run; RO="$RC|$(outg -c 'once this call returns')|$(ro_n)"; ro_ran agent-ro
+expect_eq "RO-7 the verb writes no waiver itself, and an agent's report under the same call adds none" "0|1|0|0" "$RO|$(ro_n)"
+ro_ran; ro_ran
+expect_eq "RO-8 the lead's report writes one waiver a bad result, once, each with the version, the person, the reason and the decision" "2|1|1" \
+  "$(ro_n)|$(/usr/bin/grep -c "|ev=waiver|ground=whole|head=$CK_C|by=$GIT_AUTHOR_NAME|why=it holds|via=D1|sum=[0-9]*|" "$RO_L")|$(/usr/bin/grep -c "|ev=waiver|ground=review:adversarial|question=adversarial|head=$CK_C|" "$RO_L")"
+expect_eq "RO-8b …and the question reads covered at that version" covered "$(pa_lib facts_state "$PCK" "$CK_C" 2>/dev/null | awk -F'\t' '$1 " " $2 == "review adversarial" { print $5; exit }')"
+ro_again() { ro_world "$RO_READS" "$(ro_red a.test.sh)"; ro_put; }
+ro_again; ro_log "$(ro_red b.test.sh)"; ro_yes decisions rule D1 --option 1
+expect_eq "RO-9 a bad result other than the one shown refuses the ruling, the decision left open" "1|1|0|0" \
+  "$RC|$(outg -c 'put D1 again')|$(ro_n)|$(/usr/bin/grep -c '|verb=ruled|' "$RO_L")"
+ro_again; ro_type decisions rule D1 --option 1; ro_log "$(ro_red b.test.sh)"; ro_put D1 --changed "b.test.sh is red"; ro_run; ro_ran
+expect_eq "RO-9b …and one put again with the new result while the prompt stood is not ruled by its yes" "1|1|0|0" \
+  "$RC|$(outg -c 'prompt did not show')|$(ro_n)|$(/usr/bin/grep -c '|verb=ruled|' "$RO_L")"
+echo 'permission-screen: off' > "$RCK/.bionic/config.yaml"; seal_screen_yes "$RCK"
+RO_ROW='| T3 | 8 | integrate | merge | orchestrator | approval:D1 | | 10 | REQ-1 | — | — | — | pending |'
+for f in 'approve D1 --option 1' 'decisions rule --all D1.1=1'; do
+  ro_again; ro_type "$f"; RO="$(ro_shown "$RO_ASK")"; ro_run; ro_ran
+  expect_eq "RO-10 with the screen off $f is still asked, and its yes writes both" "1111|0|2|0" "$RO|$RC|$(ro_n)|$(/usr/bin/grep -c 'screen=off' "$RO_L")"
+done
+rm "$RCK/.bionic/config.yaml"
+ro_again; ro_yes "standing permit 'ship' --act 'session-poker.sh decisions rule release-over' --on 'D1'"
+RO="$RC|$(outg -c 'is no act a permission covers')"; RO_PRE='BIONIC_RULING=standing.1 '; ro_yes decisions rule D1 --option 1; RO_PRE=""
+expect_eq "RO-11 no standing permission covers the ruling, and one named in its command writes nothing" "1|1|0" "$RO|$(ro_n)"
 unbound
 
 section "§TURN-SHARE: the tick's status line and the situation report give one share of the turn ends that ran out of time, a killed one counted"

@@ -859,9 +859,8 @@ expect_eq "(ba4) T1 answered the finding and no reading came after, so the quest
 expect_eq "(ba5) AC-3.1 AC-3.3 with both fixes landed and no whole run past them, the judge reads the question failing, no fix confirmed, and the waiver's ask opened before them is still open" \
   "failing|record/wave-x/rev.md||1" "$(ba_judged)|$(ba_asks)"
 qa_verb "$RB" waive structure --why 'the fixture takes the finding'
-expect_eq "(ba6) AC-3.3 the person's waiver, with its why, is recorded (exit 0), the judge reads the question covered and the ask is closed (ba5's extractors)" \
-  "0|covered|||0" "$QA_RC|$(ba_judged)|$(ba_asks)"
-[ "$QA_RC" = 0 ] || printf '      the waive verb said: %s\n' "$QA_OUT"
+expect_eq "(ba6) AC-3.3 a waive of it is refused (exit 1), naming the decision, the question still failing and its ask open (ba5's extractors)" \
+  "1|1|failing|record/wave-x/rev.md||1" "$QA_RC|$(/usr/bin/grep -c 'grants <k>=release-over' <<< "$QA_OUT")|$(ba_judged)|$(ba_asks)"
 sed -i.b "/: 1 /d; s/^findings: 2/findings: 1/; s/fail$/flag/; s/[.][.].*/..$(ll_head "$RB")/" "$BA_D/rev.md"; ba_read rev structure flag
 expect_eq "(ba8) a passing reading that names the second finding as not fixed covers the question" "covered||" "$(ba_judged)"
 # A landing's mark on a fault it left makes the passing reading fail, so the person can take the mark back.

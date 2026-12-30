@@ -405,6 +405,8 @@ owed_approved_ready() {
 # owed_approval_answers <name> -> an approval ask's answers; a size room's holds a number.
 owed_approval_answers() { case "${1:-}" in size-room) printf 'size-room <n>' ;; *) printf approved ;; esac; }
 
+# The one way over a bad result, said by every verb that will not take it.
+OWED_OVER="decisions put next '<what is decided>' … --grants <k>=release-over"
 # Each kind's closing command: `<key globs>|<command>`, the first row a key matches.
 OWED_CLOSERS="approve:release|release <version>
 approve:amend|approve plan
@@ -412,7 +414,8 @@ approve:step1.amend|approve step1
 approve:step2.amend|approve step2
 approve:*|approve <id>
 row:*|approve <id> or waive <id> --why '<why>'
-waive:*|waive <id> --why '<why>'
+waive:AC-*|waive <id> --why '<why>'
+waive:*|$OWED_OVER
 finding:* carry:*|finding-move <record>#<n> <defer --why '<why>'|fix>
 decide:goal:*|asks close <key> --why '<reason>'
 decide:*|decisions rule <id> --option <k>
@@ -614,6 +617,10 @@ _owed_settled() {
           line_kv("key") == k && !((r = line_kv("round")) in s) { s[r]; a = 0 }
           END { exit !a }' && e="approved ${key#approve:}"
       else ids="$(owed_waiting "$plan" 2>/dev/null | awk -F'\t' -v k="${key#approve:}" '$1 == k { print $2 }')"; fi ;;
+    budget:passes)
+      bionic_need units.sh units_loop_stop || return 1
+      for f in $PROOF_QUESTIONS; do ! units_loop_stop "$plan" "$f" || [ -n "$UNITS_LOOP_WAIVED" ] || return 1; done
+      e="no question is past its passes" ;;
     budget:*) ids="$(owed_budget_row "$key" "$plan" "${3:-}")" ;;
     finding:*)
       # A deferral's ask stays, answered carry, until the release approval.
@@ -724,6 +731,18 @@ owed_unanswered() {
   [ "$w" = " " ] || for d in $(owed_refused "$1"); do w="${w/ $d / }"; done
   [ "$w" != " " ] || { while IFS= read -r d; do printf '%s\n' "$d"; done; return 0; }
   awk -F'\t' -v OFS='\t' -v w="$w" 'index(w, " " $1 " ") { $3 = "open" } { print }'
+}
+
+# decision_over <plan> <D<n>> <option> -> `<version> TAB <sum> TAB <its reason>`, then `<ground> <words>` a line, when that
+# option of the newest put releases over bad results; 1 not.
+decision_over() {
+  bionic_need reader.sh reader_filter && reader_filter "$1" decision lists -v d="$2" -v o="$3" '
+    $1 == "decision" && line_kv("d") == d && line_kv("verb") == "put" { l = $0 }
+    END { $0 = l; n = split(line_kv("grants"), g, ";")
+      for (i = 1; i <= n && !k; i++) if (index(g[i], o "=release-over:") == 1) { split(g[i], v, ":")
+        print v[2] "\t" v[3] "\t" (line_kv("rec") == o ? line_kv("why") : line_kv("opt" o) line_kv(o))
+        for (k = 1; (w = line_kv("over" k)) != ""; k++) print w }
+      exit !k }' 2>/dev/null </dev/null
 }
 
 # owed_held_by <plan> [all] -> `<row> TAB D<n>` per row an open or refused decision's newest put holds, or any one's; 2 unread. Kept
