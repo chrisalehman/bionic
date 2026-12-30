@@ -1308,6 +1308,38 @@ expect_eq "RU-9 a review that passes the whole ends what stands" \
 ru "proof|kind=eval|head=$RU_H|ac=AC-1.2|rc=1"; for k in 4 5; do ru "proof|ac=AC-1.$k|evidence=r/walk.md|result=fail"; done
 expect_eq "RU-5 a failed proof newer than another kind's proof, or than a section read green, takes it back, and never the waiver" \
   "2=pending: 4=discharged:waiver 5=pending:" "$(ru_cells | tr ' ' '\n' | grep '^[245]=' | paste -sd' ' -)"
+
+section "CORRECTED"
+# fails-when: a correction counts with no word on it, on a confirmation that names another section, or on the one the last
+# correction had; an amendment that leaves the criterion's row alone, or one nobody approved, confirms it; the amended
+# design's word does not stand over an older correction; or the design's own section, given back, still waits.
+printf '| REQ-1 | fixture | AC-1.%s | hermetic | `tests/x.test.sh` § %s | it reds |\n' 7 GONE 8 MET >> "$RUP"
+RUS="$RUD/specs/epic-x/ref.spec.md"; mkdir -p "${RUS%/*}"; sed -n '/^## Test design/,$p' "$RUP" > "$RUS"
+sed '/^## Test design/,$d; s|^rigor: double|&\nspec: specs/epic-x/ref.spec.md|' "$RUP" > "$RUP.n" && mv "$RUP.n" "$RUP"
+pc_amend() { ru "approval|key=step$1|by=me|via=amend|doc=$(cksum < "$2")"; }  # <step> <its document>
+pc_put() { ru "place|ac=AC-1.$1|was=tests/x.test.sh § $2|test=tests/x.test.sh § $3|by=orchestrator|why=w"; }  # <n> <was> <test>
+pc_said() { ru "proof|kind=verdict|ac=AC-1.7|verdict=CONFIRMED|head=$RU_H|evidence=r/$1.md${2:+|test=tests/x.test.sh § $2}"; }  # <record> [<section>]
+pc() {  # <n> -> the criterion's state, and its correction's
+  printf '%s:%s' "$(ru_cells | tr ' ' '\n' | sed -n "s/^$1=\([a-z]*\):.*/\1/p")" "$(ru_lib 'reader_places "$2"' | awk -F'\t' -v c="AC-1.$1" '$1 == c { print $4 }')"
+}
+expect_eq "PC-0 precondition: the design's section that stands is met, the one that does not is owed, and neither is corrected" "pending:|discharged:" "$(pc 7)|$(pc 8)"
+pc_put 7 GONE MET; PC_W="$(pc 7)"; pc_said ev6; PC_W="$PC_W|$(pc 7)"; pc_said ev7 ELSE
+expect_eq "PC-1 AC-12.3 a correction waits, whatever confirms the criterion and does not name the corrected section" "pending:waiting|pending:waiting|pending:waiting" "$PC_W|$(pc 7)"
+pc_said ev8 MET
+expect_eq "PC-2 AC-12.3 …and counts once a confirmation names it, the record kept" "discharged:confirmed by r/ev8.md" "$(pc 7)"
+pc_put 7 GONE ELSE
+expect_eq "PC-3 a newer correction waits for its own" "pending:waiting" "$(pc 7)"
+pc_put 7 GONE MET; pc_amend 2 "$RUS"; PC_W="$(pc 7)"
+sed 's/§ GONE/§ MET/' "$RUS" > "$RUS.n" && mv "$RUS.n" "$RUS"; pc_amend 3 "$RUP"
+expect_eq "PC-4 an amendment that leaves the row alone confirms nothing, nor does the row changed with nobody's word, the plan alone approved since" "pending:waiting|pending:waiting" "$PC_W|$(pc 7)"
+pc_amend 2 "$RUS"
+expect_eq "PC-5 AC-12.3 the person's approval of the design amended to name it confirms it" "discharged:approved in the design" "$(pc 7)"
+pc_put 7 MET ELSE; pc_said ev9 ELSE; PC_W="$(pc 7)"; sed '/AC-1.7/s/§ MET/§ GONE/' "$RUS" > "$RUS.n" && mv "$RUS.n" "$RUS"; PC_W="$PC_W|$(pc 7)"; pc_amend 2 "$RUS"
+expect_eq "PC-6 …and stands, once approved, over a correction confirmed before it, which names another" "pending:confirmed by r/ev9.md|pending:confirmed by r/ev9.md|pending:replaced by the design" "$PC_W|$(pc 7)"
+pc_put 8 MET ELSE; PC_W="$(pc 8)"; pc_put 8 MET MET
+expect_eq "PC-7 the design's own section given back needs nobody's word" "pending:waiting|discharged:replaced by the design" "$PC_W|$(pc 8)"
+cat "$RUS" >> "$RUP"; pc_put 7 GONE MET; sed 's/§ GONE/§ MET/' "$RUP" > "$RUP.n" && mv "$RUP.n" "$RUP"; PC_W="$(pc 7)"; pc_amend 3 "$RUP"
+expect_eq "PC-8 rows that stand in the plan are confirmed by the plan's own amendment" "pending:waiting|discharged:approved in the design" "$PC_W|$(pc 7)"
 rm -rf "$RU"
 
 section "ASKED-FORM"
