@@ -35,6 +35,8 @@ reader_identity ask key round
 # `part=` tells a release part from a row's landing at the same commit.
 reader_identity published row commit part
 reader_identity override setting
+# The newest correction of a criterion's test stands.
+reader_identity place ac
 
 # The record's name, the one rule: the plan's file name less .plan.md; an `epic.plan.md` is named for its folder.
 _reader_slug() {  # <plan folder, resolved> <file name> -> READER_SLUG
@@ -1076,12 +1078,12 @@ reader_q_criterion() {  # <plan> <id> -> its criteria row as key=value; 1 none
 }
 
 reader_question cell value reader_q_cell
-reader_q_cell() {  # <plan> <criterion> -> state=, and by= what discharges it; 1 not in the plan
+reader_q_cell() {  # <plan> <criterion> -> state=, by= what discharges it, correction= its test's; 1 not in the plan
   _reader_needs cell '<criterion>' "${2:-}" || return 2
   local all
-  all="$(reader_cells "$1")" || return
+  all="$(_RC_ASK=cell reader_cells "$1")" || return
   printf '%s\n' "$all" | awk -F'\037' -v c="$2" '
-    $1 == c { print "state=" $2; if ($3 != "") print "by=" $3; f = 1; exit }
+    $1 == c { print "state=" $2; if ($3 != "") print "by=" $3; if ($9 != "") print "correction=" $9; f = 1; exit }
     END { exit !f }'
 }
 
@@ -1305,7 +1307,7 @@ _reader_facts3() {  # <plan>
 # that gives another word or passes the whole; for a cause, with a reading after its fix landed; or with the person's
 # ruling: a waiver given before it, or after it one that names what it rules (`via=`, `said=`). 1 for none.
 reader_cells() {
-  local _rc_plan="$1" _rc_heads _rc_test _rc_facts _rc_suite _rc_out _rc_past="" _rc_cause="" a b
+  local _rc_plan="$1" _rc_heads _rc_test _rc_facts _rc_suite _rc_out _rc_past="" _rc_cause="" _rc_moved="" a b
   _rc_test="$(plan_read_criteria "$_rc_plan" 2>/dev/null)" || _rc_test=""
   [ -n "$_rc_test" ] || return 1
   _rc_facts="$(reader_facts "$_rc_plan")" || return
@@ -1313,6 +1315,9 @@ reader_cells() {
   # The suite is read only when the fold asks for it: a criterion naming a section still waits beside a whole run's proof.
   _rc_suite=""; case "$_rc_facts" in *kind=regression*) _rc_suite="?" ;; esac
   case "$_rc_facts" in *'|refutes='*) _rc_cause="$(_reader_causes "$_rc_plan")" || return 2 ;; esac
+  # A row counts over a correction of it only in the document as approved, the plan when that holds the rows itself.
+  case "$_rc_facts" in *'|ev=place|'*) a=2; ! plan_read_heading "$_rc_plan" "$PLAN_READ_CRITERIA" >/dev/null || a=3
+    bionic_need plan.sh plan_step_changed && ! plan_step_changed "$_rc_plan" "$a" && [ -n "$PLAN_STEP_WAS" ] || _rc_moved=1 ;; esac
   while _rc_out="$(_reader_cells_fold)" || return; do
     case "$_rc_out" in
       $'\034need') _rc_suite=""; ! bionic_need proof.sh proof_suite_met || _rc_suite="$(proof_suite_met "$_rc_plan")" ;;
@@ -1325,6 +1330,9 @@ reader_cells() {
 }
 # reader_refuted <plan> -> `<criterion> TAB <record>` per criterion that stands refuted, <record> what refuted it.
 reader_refuted() { _RC_ASK=1 reader_cells "$1"; }
+# reader_places <plan> -> `<criterion> TAB <the design's test> TAB <the corrected one> TAB <how it stands>` per criterion whose
+# test is corrected on the record: waiting, confirmed by <record>, approved in the design, or replaced by the design.
+reader_places() { _RC_ASK=place reader_cells "$1"; }
 # _reader_causes <plan> -> ` <record>:<criterion>` per criterion a standing cause refutes, but one whose landed fix a later
 # reading of its question holds; 2 unread.
 _reader_causes() {
@@ -1370,7 +1378,7 @@ _reader_covered_made() {  # <plan> <working head> <review's head>… -> those th
   printf '%s' "$hs"
 }
 _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034need line when the suite must be read first, one \034past when git must
-  printf 'E\n%s\nM\n%s\nF\n%s\n' "$_rc_test" "$_rc_suite" "$_rc_facts" | awk -F'|' -v hs="$_rc_heads" -v anc="$_rc_past " -v cause="$_rc_cause " -v ask="${_RC_ASK:-}" "$_READER_AWK$_READER_WHOLE_AWK$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
+  printf 'E\n%s\nM\n%s\nF\n%s\n' "$_rc_test" "$_rc_suite" "$_rc_facts" | awk -F'|' -v hs="$_rc_heads" -v anc="$_rc_past " -v cause="$_rc_cause " -v ask="${_RC_ASK:-}" -v moved="$_rc_moved" "$_READER_AWK$_READER_WHOLE_AWK$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
     function cell(s, k,   n, i, c) { n = split(s, c, "\t"); for (i = 1; i <= n; i++) if (index(c[i], k "=") == 1) return substr(c[i], length(k) + 2); return "" }
     function held(c) { return (by[c] != "waiver" && lost[c] > met[c]) ? "" : by[c] }
     # later(c, y): a reading at y lifts the refutation of c only from the version refuted on.
@@ -1379,6 +1387,15 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
       if (!index(anc, " " x ":" y "=") && past == "") past = x " " y; return 0
     }
     function stands(c, at, pre) { return at && !pre && rv[c] < at }
+    function same(a, b) { return index(a, b) == 1 && length(a) == length(b) }
+    # placed(c): how the correction of the test of c stands, empty for none. It counts once confirmed: by a CONFIRMED verdict
+    # that names its test, or by the approved design amended to name it. An amended row is newer than what it replaces.
+    function placed(c,   d, own) {
+      if (!(c in pn)) return ""
+      d = tf[c] " § " tt[c]; own = same(pw[c], pl[c])
+      if (own || !moved && !same(d, pw[c])) return !own && same(d, pl[c]) ? "approved in the design" : "replaced by the design"
+      return pv[c] == "" ? "waiting" : "confirmed by " pv[c]
+    }
     BEGIN { nh = split(hs, hl, " "); for (i = 1; i <= nh; i++) cov[hl[i]] = 1 }
     $0 == "E" || $0 == "M" || $0 == "F" { part = $0; next }
     $0 == "" { next }
@@ -1389,6 +1406,7 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
       if (m[1] == "V") { sver = m[2]; slog = m[3] } else if (m[1] == "G") green[m[2]] = 1; else if (m[1] == "S") { sec[m[2], m[3]] = 1; sec[m[2], section_key(m[3])] = 1 }
       next }
     { e = ev(); c = (e == "approval") ? line_kv("key") : line_kv("ac") }
+    e == "place" { pn[c] = NR; pw[c] = line_kv("was"); pl[c] = line_kv("test"); next }
     e == "proof" && line_kv("kind") == "regression" { whole = 1 }
     whole_result() { ran[line_kv("head")] = NR }
     # A review and its verdicts share a head and a record, the review first. A flag names no criterion it holds back.
@@ -1398,6 +1416,7 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
     e == "proof" && line_kv("kind") == "review" && line_kv("question") == "evidence" && (line_kv("head") in cov) { r = line_kv("result")
       rk = line_kv("head") SUBSEP line_kv("evidence"); rseq[rk] = NR; rres[rk] = (r == "pass") ? "CONFIRMED" : (r == "flag") ? "" : "REFUTED" }
     e == "proof" && line_kv("kind") == "verdict" { x = line_kv("head"); said[x, line_kv("evidence")] = 1
+      if ((c in pn) && line_kv("verdict") == "CONFIRMED" && same(line_kv("test"), pl[c])) pv[c] = line_kv("evidence")
       if (c in seen) { if (line_kv("verdict") == "REFUTED") { rs[c] = NR; rh[c] = x; rr[c] = line_kv("evidence"); rp[c] = (by[c] == "waiver") } else if (rs[c] && later(c, x)) rs[c] = 0 }
       if (x in cov) { if (c in seen) { vd[c] = line_kv("verdict"); vseq[c] = NR } }; next }
     c == "" || !(c in seen) { next }
@@ -1409,6 +1428,10 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
     e == "waiver" || e == "proof" {
       by[c] = e; met[c] = NR; ev_[c] = line_kv("evidence"); aud[c] = line_kv("auditor"); at_[c] = line_kv("at") }
     END {
+      for (i = 1; i <= n; i++) if ((x = placed(c = ord[i])) != "") {
+        if (ask == "place") print c "\t" pw[c] "\t" pl[c] "\t" x; else if (ask == "cell") at[c] = "\037" pl[c] " (" x ")"
+        if (x !~ /design$/) { tf[c] = tt[c] = ""; if (x != "waiting" && test_named(pl[c])) { tf[c] = TN_FILE; tt[c] = TN_TITLE } } }
+      if (ask == "place") exit
       for (i = 1; i <= np; i++) if (!((ph[i], pk[i]) in said)) for (c in rs) if (rs[c] && ps[i] > rs[c] && later(c, ph[i])) rs[c] = 0
       if (past != "") { print "\034past " past; exit }
       for (rk in rseq) if (!(rk in said) && rseq[rk] > wseq) { wseq = rseq[rk]; review = rres[rk] }
@@ -1424,9 +1447,9 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
         no = stands(c, rs[c], rp[c]) ? rr[c] : ""
         for (k = split(cr[c], m, "\t"); k > 1 && no == ""; k--) if (stands(c, cs[c, m[k]], cp[c, m[k]])) no = m[k]
         if (no != "") a = "REFUTED"
-        if (ask) { if (no != "") print c "\t" no; continue }
+        if (ask == 1) { if (no != "") print c "\t" no; continue }
         st = (b == "") ? "pending" : (no != "" || a == "REFUTED" && w > met[c] && b != "waiver" && tier[c] != "TM") ? "refuted" : "discharged"
-        print c "\037" st "\037" (st == "refuted" ? "" : b) "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c]
+        print c "\037" st "\037" (st == "refuted" ? "" : b) "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c] at[c]
       }
     }'
 }

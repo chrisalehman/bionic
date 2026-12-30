@@ -18,7 +18,8 @@
 # §IFS   under a tab as the caller's only separator the fold's key still covers the log, and a rating and a verdict read
 #        as they do under the default
 # §EXISTING-TEST a criterion naming a section the whole run at a proven version read green is met from its log, with
-#        nothing registered; one to be written there, or of a file the run never read, waits
+#        nothing registered; one to be written there, or of a file the run never read, waits; a corrected section
+#        counts once the evidence review names it, and the release's facts list it
 # §CRITERION-RECORD a record of one criterion, its figures compared with the approved target, meets that one alone; each
 #        bad record is refused with its own reason; no record, waiver or walk meets one a review refuted
 # §PROVEN-READ the version the follower names proven is read off the one list of whole runs, inherited reds out
@@ -465,6 +466,56 @@ expect_eq "ET-1 the section that stands in a file the run read green is met, by 
 AC-9.2|pending||
 AC-9.3|pending||" "$(et_cells)"
 expect_eq "ET-2 …and nothing was registered for the met criterion" "0" "$(/usr/bin/grep -c 'ac=AC-9.1' "$(co_log "$PAH_P")")"
+# A design that names the wrong section: the right one is given on the record, counts once the evidence review names it,
+# and the release's facts list it. fails-when: the reader ignores the correction, or takes it before the review does; a
+# review that confirms the criterion and does not name the corrected section confirms it; or a refusal writes a line.
+awk '{ print } index($0, "| AC-9.3 |") { p = "| REQ-9 | the suite | AC-9."
+    print p "4 | human | `tests/x.test.sh` § MET, shown to them | it reds |"; print p "5 | measure | `tools/speed.sh` → at most 5 programs | it reds |" }' \
+  "$PAH_PLAN" > "$PAH_PLAN.n" && mv "$PAH_PLAN.n" "$PAH_PLAN"
+ET_LOG="$(co_log "$PAH_P")"; ET_REC=record/wave-01-fixture/ev-et.md
+printf 'run/v1|ev=dispatch|row=R9|name=w-et|role=bionic:auditor|questions=evidence|deliverable=.bionic/docs/%s|at=2026-10-04T15:10:00Z\n' "$ET_REC" >> "$ET_LOG"
+seal_fixture "$PAH_PLAN" "$ET_LOG"; ( in_fixture "$PAH_P" || exit 1; bound_marker "$PAH_P" pah-et "$PAH_PLAN" )
+et_was() { et_cells | /usr/bin/grep '^AC-9\.2|'; }
+# et_place <criterion> <test> [<why>] -> its exit, whether the run's log grew, and the refusal
+et_place() {
+  local n; n="$(/usr/bin/grep -c . "$ET_LOG")"
+  pah_poke "$PAH_P" pah-et test-place "$1" "$2" --why "${3:-the design was written before the suite}"
+  printf '%s|%s|%s' "$PAH_RC" "$(($(/usr/bin/grep -c . "$ET_LOG") - n))" "$(sed -n 's/^.*REFUSED — //p' <<< "$PAH_OUT")"
+}
+# et_review <what its row for the second criterion says> -> the evidence review registered: its exit
+et_review() {
+  { fr_record "$PAH_F" "$ET_H" evidence flag piece; printf '| AC | verdict | why |\n|---|---|---|\n| AC-9.2 | CONFIRMED | %s |\n\nverdict: CONFIRMED — read\n' "$1"; } > "$PAH_P/.bionic/docs/$ET_REC"
+  pah_poke "$PAH_P" pah-et proof-add review "$ET_REC" --question evidence --reader w-et; printf '%s' "$PAH_RC"
+}
+et_facts() { pah_poke "$PAH_P" pah-et release-approval --preview "$PAH_PLAN"; printf '%s\n' "$PAH_OUT" | sed -n 's/^corrected: //p' | sed 's/ · /~/g'; }
+expect_eq "ET-3 AC-12.3 a section the suite does not hold at the working head is refused, nothing written" \
+  "1|0|tests/x.test.sh holds no section GONE at ${ET_H:0:12}. Nothing is written. Fix: name a section a suite holds at the working head: session-poker.sh test-place <AC-id> '<file> § <TITLE>' --why '<why>'." "$(et_place AC-9.2 'x.test.sh § GONE')"
+expect_contains "ET-3b …and words that name no section" "1|0|'x.test.sh' names no test file and section." "$(et_place AC-9.2 x.test.sh)"
+expect_contains "ET-3c …and the section the design itself names" "1|0|the approved Test cell of AC-9.2 names tests/x.test.sh § LATER already." "$(et_place AC-9.2 'tests/x.test.sh § LATER')"
+for k in "4 a person's check, though its cell names a section" "5 a measurement"; do
+  expect_contains "ET-4 AC-12.3 …and ${k#* }" "1|0|the approved Test design row of AC-9.${k%% *} names no suite's section to correct" "$(et_place "AC-9.${k%% *}" 'x.test.sh § MET')"
+done
+for k in "kind=review question=evidence reader=et result=flag scope=piece" "kind=verdict ac=AC-9.3 verdict=REFUTED"; do
+  bash -c '. "$1/proof.sh"; LOG_AT=2026-10-04T15:20:00Z proof_event "$2" "${@:3}"' _ "$PAH_LIB" "$PAH_PLAN" "head=$ET_H" evidence=record/wave-01-fixture/ev-no.md $k; done
+expect_contains "ET-5 AC-12.3 …and any test for a criterion a review refuted" "1|0|AC-9.3 stands refuted by record/wave-01-fixture/ev-no.md. Nothing is written." "$(et_place AC-9.3 'x.test.sh § MET')"
+expect_eq "ET-6 the criterion whose design names a section the suite lacks is owed; the right section is taken (exit 0), one line" "AC-9.2|pending|||0|1|" "$(et_was)|$(et_place AC-9.2 '`x.test.sh` § MET')"
+expect_eq "ET-6b AC-12.3 …which says who corrected it, from what to what, and why" "1" \
+  "$(/usr/bin/grep -c '^run/v1|ev=place|ac=AC-9.2|was=tests/x.test.sh § LATER|test=tests/x.test.sh § MET|by=orchestrator|why=the design was written before the suite|at=' "$ET_LOG")"
+expect_eq "ET-7 AC-12.3 …and the criterion is still owed, though the whole run read that section green, its correction waiting" \
+  "AC-9.2|pending|||state=pending correction=tests/x.test.sh § MET (waiting)" "$(et_was)|$(in_fixture "$PAH_P" && bash "$REPO_ROOT/payload/scripts/reader.sh" "$PAH_PLAN" cell AC-9.2 | paste -sd' ' -)"
+expect_eq "ET-7b …and the release's facts list it as waiting" \
+  "AC-9.2: tests/x.test.sh § LATER is corrected to tests/x.test.sh § MET~waiting~orchestrator, <date>~the design was written before the suite" "$(et_facts | sed 's/, 20[0-9-]*~/, <date>~/')"
+expect_eq "ET-7c …and its page says why the criterion is owed" "1" "$(/usr/bin/grep -c 'AC-9.2.*its corrected test waits for the evidence review to confirm it' "$SANDBOX/pah-poker")"
+expect_eq "ET-8 a review that confirms the criterion and names another section of like name leaves it waiting, and says so" "0|AC-9.2|pending|||1" \
+  "$(et_review 'tests/x.test.sh § METHOD read')|$(et_was)|$(/usr/bin/grep -c 'AC-9.2: its row does not name the corrected test tests/x.test.sh § MET, so this reading confirms no correction' "$SANDBOX/pah-poker")"
+expect_eq "ET-9 AC-12.3 one whose row names the corrected section confirms it: the criterion is met by the whole run's log" \
+  "0|AC-9.2|discharged|proof|$ET_REL" "$(et_review 'read `tests/x.test.sh` § MET: it proves the criterion')|$(et_was)"
+expect_contains "ET-9a …and the facts say which record confirmed it" "~confirmed by $ET_REC~orchestrator, " "$(et_facts)"
+et_place AC-9.2 'x.test.sh § MET' 'said again' >/dev/null
+expect_eq "ET-9b AC-12.3 …and the facts list every correction, the one a later one replaced and the one that waits" \
+  "AC-9.2: tests/x.test.sh § LATER is corrected to tests/x.test.sh § MET~replaced by a later correction~the design was written before the suite
+AC-9.2: tests/x.test.sh § LATER is corrected to tests/x.test.sh § MET~waiting~said again" "$(et_facts | cut -d'~' -f1,2,4)"
+expect_eq "ET-10 the approved plan is as it was: its row names the section it named" "1" "$(/usr/bin/grep -c 'AC-9.2 .* new § LATER' "$PAH_PLAN")"
 
 section "§CRITERION-RECORD: one record proves one criterion, and none turns a refuted one back to met"
 # fails-when: the proof is written without the criterion's id; the record's own word is taken for its figures, or a target

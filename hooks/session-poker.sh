@@ -136,6 +136,7 @@ DC_FORM="decisions put <D<n>|next> '<what is decided>' <row>…|--holds none --e
 DC_YN="--yes '<what a yes does>' --no '<what a no leaves>' --recommends yes|no"
 DC_YN_FORM="${DC_FORM%%--measure*}$DC_YN --why '<line>' [--changed '<line>'] [--grants yes=<grant>]…"
 RA_USAGE="release-approval [--preview] [--against <key>]... [<plan>]   the release approval of the bound run: its decisions, then its facts, one a line; --against names a decision or finding the orchestrator recommends against its default, or a row or criterion it would fix first; --preview renders it whatever the facts and records nothing"
+TP_USAGE="test-place <AC-id> '<file> § <TITLE>' --why '<why>'"
 usage() {  # [message]
   [ $# -gt 0 ] && die "$1"
   die "Usage:"
@@ -183,6 +184,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add review <record> --question <evidence|adversarial|structure> --reader <roster name>   record a review: the review proof with the question, reviewer, result and scope"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add walk <record>   register the walk: its | AC | verdict | why | table and one verdict: line, read as the critic's; one walk proof and one proof naming each CONFIRMED criterion go to the run's log, the plan unwritten; a record that leaves out a criterion the standing walk confirms is refused; one ev=walk line goes to the landing record"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add criterion <AC-id> <record>   prove one criterion from one record: its flush-left criterion:, head:, target:, measured: and result: lines, the figures compared with the approved Test design row's target"
+  die "  bash ${HOOK_DIR}/session-poker.sh $TP_USAGE   correct a wrongly named test on the record, the approved design left as it is; it counts once the evidence review's row names that test, or the person approves the design amended to name it"
   die "  bash ${HOOK_DIR}/session-poker.sh measure-again   measure the time limits the proven version missed again, once, in pairs with the last release; the tick does it otherwise"
   die "  bash ${HOOK_DIR}/session-poker.sh record-check <record> [<evidence|adversarial|structure>]   hold a review, walk or verdict record to the form proof-add holds it to, or a cuts record (record/<wave>/cuts.md) to its cut and rewrite lines' forms and red logs, and write nothing: a path, or one under the docs root (record/<wave>/<file>.md); the question defaults to the record's own question: line; a review's reader, head and calls, and a walk's criteria, are held only at registration"
   die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all> --why '<reason>'   waive that question, or all three, at the working head, one waiver event each in the run's log, on the person's word; one whose review found a fault is released over by a decision, --grants <k>=release-over"
@@ -558,6 +560,10 @@ case "$VERB" in
     case "$1$3" in *$'\n'*|*$'\r'*|*'|'*) usage "bypass takes one line, no '|'." ;; esac
     BY_ACT="$1"; BY_WHY="$3"
     ;;
+  test-place)
+    case "$#:${3:-}:$*" in *$'\n'*|*$'\r'*) usage "test-place takes one line." ;; 4:--why:*) ;; *) usage "$TP_USAGE" ;; esac
+    [ -n "${4//[[:space:]]/}" ] || usage "$TP_USAGE"
+    TP_AC="$1"; TP_TEST="$2"; TP_WHY="$4" ;;
   measure-again)
     [ $# -eq 0 ] || usage "measure-again takes no words: the tool reads the times itself."
     ;;
@@ -1800,6 +1806,7 @@ case "$VERB" in
   instruct) poker_verb_instruct ;;
   standing) poker_verb_standing ;;
   proof-add) poker_verb_proof_add "$@" ;;
+  test-place) poker_verb_test_place ;;
   measure-again) poker_verb_measure_again ;;
   waive) poker_verb_waive "$@" ;;
   finding-move) poker_verb_finding_move "$@" ;;
