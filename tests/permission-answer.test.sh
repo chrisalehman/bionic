@@ -130,11 +130,6 @@ log_of() {
 log_lines() { local f; f="$(log_of "$1")"; if [ -f "$f" ]; then wc -l < "$f" | tr -d ' '; else printf 0; fi; }
 gate_of() { printf '%s/.bionic/tmp/gate-%s.state' "$1" "$SID"; }
 
-if [ -r "$LIBDIR/resources.sh" ]; then
-  _pl="$(bash -c '. "$1" >/dev/null 2>&1 && pressure_level 8' _ "$LIBDIR/resources.sh" 2>/dev/null)" || _pl=""
-  echo "pressure at suite start: ${_pl:-unread}"
-fi
-
 section "§A2 a subagent's and a teammate's question are answered for THAT asker's workspace"
 
 A2P="$(make_project a2 bound)"
