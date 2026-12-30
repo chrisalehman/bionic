@@ -201,6 +201,7 @@ db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> th
       "proof|kind=review|head=$h|evidence=$DB_CARRIED/critic.md|question=adversarial|reader=w-adv|result=fail|scope=piece" \
       'dispatch|row=T1|name=implementor' 'published|row=T1' 'dispatch|row=T2|name=w-T2' 'tree|row=T2|path=.worktrees/01-T2'
     [ -z "$4" ] || printf '%s\n' "$4"
+    printf 'finding|ref=%s/critic.md#%s|to=fix|by=orchestrator|why=w\n' "$DB_CARRIED" 1 "$DB_CARRIED" 2
   } | while IFS= read -r e; do n=$((n + 1)); printf 'run/v1|ev=%s|at=2026-10-20T00:00:%02dZ\n' "$e" "$n"; done > "$(db_log "$1")"
   bound_marker "$1" "$DB_SID" "$f" >/dev/null 2>&1 || :
   printf '%s' "$f"
@@ -214,9 +215,8 @@ db_repo() {  # <label> -> a fresh repository with one commit, engaged by DB_SID
 }
 db_row() { printf '| %s | 4 | build | fix %s | — | 30 | REQ-1 | %s | — |' "$1" "$1" "$2"; }
 db_led() {
-  local r="${2%% of=*}" f="" m=""; [ "$r" = "$2" ] || { f="${2#* of=}"; f="${f%% *}"; }
-  case "$2" in *' promoted') m='|promoted=yes' ;; esac
-  printf 'born|row=%s|reason=%s%s%s' "$1" "$r" "${f:+|finding=$f}" "$m"
+  local r="${2%% of=*}" f=""; [ "$r" = "$2" ] || { f="${2#* of=}"; f="${f%% *}"; }
+  printf 'born|row=%s|reason=%s%s' "$1" "$r" "${f:+|finding=$f}"
 }
 db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 build row an edit adds, then task-add of it as DB_SID
   local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
@@ -815,7 +815,7 @@ $(db_led T6 'review S2 on')")"
 rt_add() {  # <poker> <section line>... -> DB_OUT, DB_RC: T7 on lib/x.sh with its section holding the lines, RT_ARGS after --born
   local p="$1"; shift
   rt_sec "$RT_P" T7 "$@" 'changes: none'
-  db_poke "$p" "$RT_R" T7 lib/x.sh 'review S2 on' ${RT_ARGS[@]+"${RT_ARGS[@]}"}
+  db_poke "$p" "$RT_R" T7 lib/x.sh "$DB_CARRIED/critic.md#1" ${RT_ARGS[@]+"${RT_ARGS[@]}"}
 }
 rt_born() { /usr/bin/grep -c '|ev=born|row=T7|' "$(db_log "$RT_R")" || :; }
 rt_rulings() { /usr/bin/grep -c '|ev=ruling|' "$(db_log "$RT_R")" || :; }
@@ -1586,11 +1586,11 @@ expect_eq "CN-1 the plan's put passes the sound plan, and with the check stubbed
 cn_repo cn-amend; sed 's/| The first build. One script is written. |/| The first build. One script is written twice. |/' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
 cn_amend "$CN_M/hooks/session-poker.sh"; CN_A="$(cn_said)"; cn_amend "$DB_POKER"
 expect_eq "CN-2 a change to the plan is refused naming the stubbed fault, and asked by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
-cn_repo cn-add; db_poke "$CN_M/hooks/session-poker.sh" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"; CN_A="$(cn_said)"
-db_ta "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"
+cn_repo cn-add; db_poke "$CN_M/hooks/session-poker.sh" "$CN_R" T6 lib/z.sh "$DB_CARRIED/critic.md#1"; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"; CN_A="$(cn_said)"
+db_ta "$DB_POKER" "$CN_R" T6 lib/z.sh "$DB_CARRIED/critic.md#1"; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"
 expect_eq "CN-3 a task added later is refused naming the stubbed fault, and born by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
 CN_R="$(db_repo cn-since)"; db_plan "$CN_R" 2 "" "" 'fix-forecast: 1' >/dev/null
-db_poke "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'
+db_poke "$DB_POKER" "$CN_R" T6 lib/z.sh "$DB_CARRIED/critic.md#1"
 expect_eq "CN-4 a task added beside an approved row whose Files name no record is born (exit 0), that fault printed as a note" "0|1" \
   "$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'note — .*T5: a verify row.s Files name no record')"
 section "§OWN-PUBLISH — the publishing row the orchestrator holds is one function's answer, asked of the plan and the log"

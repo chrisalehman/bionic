@@ -802,6 +802,7 @@ for i in "$(grep '^U1: ' <<< "$RU_PUT")" "$RU_WR"; do
 done
 i="$(grep -v '^| T[23] |' "$FCP")"; printf '%s\n' "$i" > "$FCP"
 i="$(run_log "$FCP")"; k="$(grep -v 'ev=born' "$i")"; printf '%s\n' "$k" > "$i"
+for k in 1 2; do fr_call "$FC_EV#$k" fix orchestrator 2026-10-04T12:05:00Z; done >> "$i"
 poke "$FC" task-add --findings "$FC_EV"; RU_G="$(grep -cFx "$RU_F reused <site>" <<< "$OUT")"
 ta_put "$FCP" "$(grep '^| T' <<< "$OUT")"; awk '/^## T/ { f = 1 } /^poker:/ { f = 0 } f' <<< "$OUT" >> "$FCP"
 poke "$FC" task-add --findings "$FC_EV"

@@ -602,6 +602,7 @@ fx_waive structure; expect_eq "AK-9b precondition: the yes records the waiver (e
 expect_eq "AK-9 AC-4.2 releasing over structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
 expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|by=review waived, structure|" "$(nt_owed "$RFW" owed_lines)"
 # WAIVING ALL A FINDING REFUTES SETTLES THE FINDING, wherever it is asked about.
+for i in adv.md#1 st.md#1 st.md#2; do st_log "$RFW" "$(fr_call "$FP_REC/$i" fix orchestrator 2026-10-04T12:05:00Z)"; done
 expect_eq "AK-11 precondition: each criterion a finding refutes is read, however written; adversarial's item is open" \
   "adv.md#1 AC-1.1,st.md#1 AC-1.1,st.md#1 AC-7,st.md#1 AC-8,st.md#1 AC-9|$FW_KA" \
   "$(bash -c '. "$1/loader.sh" && bionic_need roots.sh docs_root && bionic_need proof.sh proof_refutes && proof_refutes "$2"' _ "$NT_LIB" "$(fp_plan_path "$RFW")" | sed 's/.*e.//' | sort | paste -sd, -)|$(cw_open "$RFW")"
@@ -618,7 +619,8 @@ fx_waive structure; POKE_BOUND=180 poke "$RFW" release-approval
 expect_contains "AK-11e …the page says so" "structure #1 · waived by you" "$OUT"
 expect_eq "AK-11f its review's waiver settles them" "|0 0|event confirming read of structure" \
   "$(cw_open "$RFW")|$(fx_fix)|$(nt_owed "$RFW" ask_waits_on waive:AC-7)"
-cp "$(run_log "$(fp_plan_path "$RFW")")" "$TMPROOT/fw.waived"
+# The copy is the log of a world where nobody has called the findings.
+/usr/bin/grep -v '|to=fix|' "$(run_log "$(fp_plan_path "$RFW")")" > "$TMPROOT/fw.waived"
 POKE_BOUND=180 poke "$RFW" finding-move "$FP_REC/st.md#1" fix --why x
 expect_eq "AK-11g …a move to fix keeps its task" "1 1" "$(fx_fix)"
 st_log "$RFW" "$(fp_proved "$FW_C1" st.md structure pass)"
