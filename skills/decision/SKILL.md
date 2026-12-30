@@ -8,8 +8,6 @@ loading: deferred
 
 # Decision
 
-One page holds the rule for asking: whose call it is, the frame it is put in, and how many at a time.
-
 Typed as `/bionic:decision` with no argument, it puts what was last under discussion to the user. With an argument, it puts that. Two arguments show a list instead:
 
 - `/bionic:decision --open`: run `bash <plugin-root>/hooks/session-poker.sh decisions open`, every open decision in its frame, those that hold work first.
@@ -19,19 +17,20 @@ Show either print whole and put no decision: `--open` as formatted text, `--all`
 
 ## Whose call it is
 
-The acts listed below under "Always the person's" are a floor: no judgment lifts one. Above it stands one test: a call is the person's when a reasonable user, looking back, would have wanted to reverse the orchestrator's call. How hard the call is to undo, judged from the person's seat, is the weight inside that test: the harder, the less doubt it takes to ask. Every other call is the orchestrator's: it makes the call, records its reason and the minutes it adds, and the release's facts list it for the person to object to. No other page states a test of its own.
+The acts listed below under "Always the person's" are a floor: no judgment lifts one. Above it stands one test: a call is the person's when a reasonable user, looking back, would have wanted to reverse the orchestrator's call. How hard the call is to undo, judged from the person's seat, is the weight inside that test: the harder, the less doubt it takes to ask. Every other call is the orchestrator's: it makes the call, records its reason and the minutes it adds, and the release's facts list it for the person to object to.
 
 - **A fix to a review finding on the working branch is the orchestrator's.**
 - **A question from the person is never a ruling.** The orchestrator answers it and changes nothing.
 - **An unattended run grants nothing new.** The orchestrator never waits on a call that is its own. When it meets one that is the person's, the run does not stop: it starts everything that is ready first, then runs the command that asks, carries on with whatever the question does not hold, and brings the person each waiting call once.
-- **A review the decision holds waits for it.** The put names the review's row, and no repeat review is started while the decision is open: that is not work around it.
+- **A review the decision holds waits for it.** The put names the review's row, and no repeat review is started while the decision is open.
 - **Allowances.** No count of fixes holds a fix: the run states its added tasks by their cause. Room for size and for a budget's overrun is raised only by the person. The limit on program starts is never raised mid-run.
-- **Always the person's:** a command whose harm they cannot undo from their seat asks by Claude Code's prompt. `permission-screen: off` in `.bionic/config.yaml` opens none; the lead runs it only on their word in chat. One not read whole, or a bionic verb with no row in `lib/acts.sh`, is refused unasked. Its rows that ask:
+- **Always the person's:** a command whose harm they cannot undo from their seat asks by Claude Code's prompt. `permission-screen: off` in `.bionic/config.yaml` opens none but a release over bad results; the lead runs it only on their word in chat. One not read whole, or a bionic verb with no row in `lib/acts.sh`, is refused unasked. Its rows that ask:
   - `gh pr merge`: Merge this pull request?
   - `pushes to the integration branch`: Push straight to the integration branch?
   - `rewrites or deletes`: Rewrite or delete this on the host, where nothing here brings it back?
   - `leaves the machine`: Run this, a change on the host the table has no row for?
   - `session-poker.sh approve raise live-spend`: Raise what this run may spend, in dollars?
+  - `session-poker.sh decisions rule release-over`: Release over these bad results?
   - `pushes a tag`: Put this tag on the host, where everyone sees it?
   - `publishes`: Publish this release or package?
   - `changes protection`: Change who can see or reach this on the host, or its secrets or settings?
@@ -45,8 +44,8 @@ Which of the orchestrator's own calls is right is decided by **The clean design 
 - A fix the orchestrator makes is a row born on its own call, inside the files the plan's rows name: `task-add <id> --born own`, once its section's first sentence says what is decided and it holds the line `cause: <the cause> · belongs: <where the thing belongs>`; or `--born <record>#<n> --judged '<why>'` for a finding outside `fix-policy:`. An own task is registered and reported, never put through an amended plan: the situation report tells the person the task, its cause and the minutes it adds (`own:`). Its landing draws on the room the approved plan states, each budget's net and its overrun rule; past that room the landing asks the person's raise. A row for files outside the plan's is refused by `task-add`, which names `plan-amend`: that asks the person. A fix it recommends but does not make goes in the release's facts as `release-approval --against row:<id>`, which recommends withholding the approvals until it is made.
 - A second return of one fault is the orchestrator's as a recorded call: a fix whose section says `follows: <row>`, a fix that itself follows one, is refused until its section holds `cause:` and `remedy:`. `task-add <id> --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'`, once the second opinion is asked, registers it and closes the question the refusal opened.
 - The person raises `size-room:`, by `approve size-room --to <n>`; `passes:`, every question's further review passes, none until a raise grants them; each budget's overrun, `overrun-code:`, `overrun-comment:`, `overrun-tests:` and `overrun-tools:`; and `live-spend:`, in dollars, by the prompt above. The command, `approve raise <allowance> --to <n> --adds <minutes>`, runs on their word in chat; dollars take no minutes. No verb moves a stated `starts-raise:` within the run; an amendment adds one the plan never stated.
-- A diagnosis is the orchestrator's recorded call (`diagnose <question> …`, once the second opinion is asked). Past three diagnoses of one question its next pass or its waiver is the person's.
-- A waiver the tool opens is the orchestrator's to close by work. It becomes the person's only when it is put to them, and then it is `waive <question|criterion> --why '<reason>'`.
+- A diagnosis is the orchestrator's recorded call (`diagnose <question> …`, once the second opinion is asked). Past three diagnoses of one question its next pass or a release over it is the person's.
+- A waiver the tool opens is the orchestrator's to close by work. Put to the person, a criterion's is `waive <criterion> --why '<reason>'`, a failed review's the decision that grants `release-over`.
 - The situation report prints each open question's closing command beside it; `asks close <key> --why '<reason>'` closes any kind nothing else ends.
 - A correction that touches only the release's documents and makes their text accurate is the orchestrator's, born on its own call.
 
@@ -119,7 +118,7 @@ During a run, a decision is put with one command, and you show what it prints fr
 - two to four `--measure`; two or more `--option`, `--patch` for one that patches, each with an `--answer` per measure, in order;
 - `--principle`, unless `--easy`; from the second round, `--changed '<what changed>'`, 60 characters at most.
 
-A part holds no Markdown mark, and 160 characters or the project's `decision-line:`. An option that grants an approval a row reads is put with `--grants <option>=<approval>:<words>`, one that raises an allowance with `--grants <option>=raise:<allowance>:<n>`, one that changes the approved plan with `--grants <option>=plan`, the change written and shown by `plan-amend --why '<why>'` first, so one reply adopts both; ruling it performs it, a raise by printing its command, which asks, and your own ruling grants nothing. The put goes to the run's log (`bash <plugin-root>/scripts/reader.sh <plan> log`, cited `record/<wave>/run.log:<n>`). It prints `ran:` lines, what has run at the working head, and a `wait:` line, what an hour's wait changes. With no run open, nothing is written.
+A part holds no Markdown mark, and 160 characters or the project's `decision-line:`. An option that grants an approval a row reads is put with `--grants <option>=<approval>:<words>`, one that raises an allowance with `--grants <option>=raise:<allowance>:<n>`, one that changes the approved plan with `--grants <option>=plan`, the change written and shown by `plan-amend --why '<why>'` first, one that releases over bad results with `--grants <option>=release-over`, which shows each with the version; ruling it performs it, a release at a yes to the prompt, a raise by printing its command, which asks, and your own ruling grants nothing. The put goes to the run's log. It prints `ran:` lines, what has run at the working head, and a `wait:` line, what an hour's wait changes. With no run open, nothing is written.
 
 No program reads the person's message; you name their choice: `decisions rule D<n> --option <k>` rules option `k` and approves it, as `approve D<n> --option <k>` does, `--reframe <words>` rejects the question, put again in new words, `approve <name>` records an approval and `approve <name> --undo` takes it back, and `waive` and `approve raise` carry their reasons and amounts. A `yes` to a proposal is the option proposed; `D3: 2` is option 2 of D3. A reply to the whole list is one command, which `decisions open` prints.
 

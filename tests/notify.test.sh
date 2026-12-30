@@ -536,8 +536,12 @@ expect_regex "AK-8b …its one fact a waiver event naming the criterion and its 
   "$(cat "$(run_log "$EG6_PAGE")" | grep '|ev=waiver|ac=')"
 expect_eq "AK-8a …and no other: the question's and the other row's stay open" "waive:AC-2,waive:structure" "$(cw_open "$RCW")"
 
-# WAIVING A QUESTION SETTLES ITS FINDINGS: `waive <question>` closes the `finding:<record>#<n>` items of that question's
+# RELEASING OVER A QUESTION SETTLES ITS FINDINGS: the yes closes the `finding:<record>#<n>` items of that question's
 # readings with `waive:<question>`; a finding of another question stays open.
+fx_waive() {  # <question> -> what the hook writes after the person's yes to a decision that releases over it
+  st_log "$RFW" "run/v1|ev=decision|entry=L901|d=D99|verb=put|rec=1|why=x|grants=1=release-over:$FW_C1:7|over1=review:$1 it failed|at=2026-11-01T00:00:00Z" 'run/v1|ev=decision|entry=L902|d=D99|verb=ruled|said=1|by=p|at=2026-11-01T00:00:00Z'
+  BIONIC_ROOT="$RFW" BIONIC_SID="$SID" bash -c '. "$1/loader.sh"; . "$1/acts.sh"; ACTS_USE=toolu_o; _acts_over_waive "$2" D99:7 1 p' _ "$NT_LIB" "$(fp_plan_path "$RFW")"
+}
 fp_repo() {
   local r="$FP_ROOT/$1"
   mkdir -p "$r"
@@ -594,11 +598,9 @@ expect_eq "AK-9 precondition: disposition exits 0" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9a precondition: it opens one item per finding needing the person: two of structure, one of adversarial" \
   "$FW_KA,$FW_K1,$FW_K2" "$(cw_open "$RFW")"
-POKE_BOUND=180 poke "$RFW" waive structure --why 'ship it as it stands'
-expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
-[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
-expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
-expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
+fx_waive structure; expect_eq "AK-9b precondition: the yes records the waiver (exit 0)" "0" "$?"
+expect_eq "AK-9 AC-4.2 releasing over structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
+expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|by=review waived, structure|" "$(nt_owed "$RFW" owed_lines)"
 # WAIVING ALL A FINDING REFUTES SETTLES THE FINDING, wherever it is asked about.
 expect_eq "AK-11 precondition: each criterion a finding refutes is read, however written; adversarial's item is open" \
   "adv.md#1 AC-1.1,st.md#1 AC-1.1,st.md#1 AC-7,st.md#1 AC-8,st.md#1 AC-9|$FW_KA" \
@@ -608,7 +610,6 @@ expect_eq "AK-11 AC-2.2 waiving AC-1.1 closes the item of the finding that refut
 expect_contains "AK-11a …closed by the waiver" "|key=$FW_KA|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
 expect_eq "AK-11b …its review waits on no fix" "event confirming read of adversarial" "$(nt_owed "$RFW" ask_waits_on waive:adversarial)"
 poke "$RFW" task-add --findings "$FP_REC/adv.md"; expect_eq "AK-11c …no fix task is owed" 0 "$RC"
-fx_waive() { POKE_BOUND=180 poke "$RFW" waive "$1" --why x; }
 fx_fix() { poke "$RFW" task-add --findings "$FP_REC/st.md"; echo "$RC $(/usr/bin/grep -c '^| T' <<< "$OUT")"; }
 FX_W="$(fp_proved "$FW_C1" st2.md structure fail)"; st_log "$RFW" "${FX_W/scope=piece/scope=whole}"
 fx_waive evidence; fx_waive adversarial
@@ -761,7 +762,7 @@ FX_Y="yes,2,waiver,covered 1"; FX_F="no,0,proof,failing 0"
 fx_again() { st_log "$RFW" "${FX_W/scope=piece|/scope=whole|n=2|}"; fx_says; fx_waive structure; fx_says; }
 cp "$TMPROOT/fw.waived" "$(run_log "$(fp_plan_path "$RFW")")"; seal_fixture "$(fp_plan_path "$RFW")" "$(run_log "$(fp_plan_path "$RFW")")"
 expect_eq "WO-1 AC-1.1 waived to every reader; failed again, to none; waived again in the same words, to every one" "$FX_Y $FX_F $FX_Y" "$(echo $(fx_says; fx_again))"
-POKE_BOUND=180 poke "$RFW" waive structure --why y; st_log "$RFW" "$(fp_proved "$FW_C1" x.md structure fail)"
+fx_waive structure; st_log "$RFW" "$(fp_proved "$FW_C1" x.md structure fail)"
 expect_eq "WO-2 …failed once more: a record replaced since has its causes to weigh again" 2 \
   "$(bash -c '. "$1/proof.sh"; proof_findings_standing "$2"' _ "$NT_LIB" "$(fp_plan_path "$RFW")" 2>/dev/null | /usr/bin/grep -c 'st.md#. .* unweighed ')"
 

@@ -311,8 +311,8 @@ poke "$RSEV" current 8
 s42_unchanged "SEV-cur §CUR8-sev AC-8.5 the newest adversarial fact holds a cause called to fix: current 8" 1 "$PSEV"
 expect_contains "SEV-cur2 …naming that reading failing" \
   "$(printf 'review\tadversarial\tbionic:critic\tpiece\tfailing\trecord/wave-01-fixture/c-fix.md')" "$OUT"
-# The registration of a reading that owes a call opens `waive:<question>`, the key the waive verb closes; a refusal keeps its one open
-# round, the waive verb closes it, a refusal after the waiver is taken back opens none, and once the question holds,
+# The registration of a reading that owes a call opens `waive:<question>`; a refusal keeps its one open
+# round, a waive is refused and leaves it, a refusal once it is closed opens none, and once the question holds,
 # current 8 closes an item still open.
 sev_owed() { ( cd "$RSEV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_list' _ "${SEV_LIB%/*}" ) 2>/dev/null; }
 sev_store() { ( cd "$RSEV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_lines' _ "${SEV_LIB%/*}" ) 2>/dev/null; }
@@ -326,14 +326,11 @@ SEV_AW="$(sev_store | /usr/bin/grep "|key=waive:adversarial|")"; poke "$RSEV" cu
 expect_eq "AW-2 a second refusal on the same failing question opens nothing new: one open round, the key's rounds unchanged" "1|1|same" \
   "$RC|$(sev_store | /usr/bin/grep -c '|key=waive:adversarial|state=open|')|$([ "$(sev_store | /usr/bin/grep '|key=waive:adversarial|')" = "$SEV_AW" ] && echo same)"
 poke "$RSEV" waive adversarial --why 'the fixture takes the finding'
-expect_eq "AW-3 the waive verb, with its why and no message to read, records the waiver the refusal asked for (exit 0)" "0" "$RC"
-verb_said
-expect_contains "AW-3a …and closes the item it answers" "|key=waive:adversarial|state=closed|by=waive|" "$(sev_store)"
-# The waiver taken back where it stands: no verb takes one back, so its event comes out of the run's log by hand.
-AW_LOG="$(run_log "$PSEV")"
-/usr/bin/grep -v '^run/v1|ev=waiver|question=adversarial|' "$AW_LOG" > "$TMPROOT/aw-log"; cat "$TMPROOT/aw-log" > "$AW_LOG"; seal_fixture "$PSEV" "$AW_LOG"
+expect_eq "AW-3 the waive verb, its cause called to fix, is refused (exit 1) and names the decision, the item open" "1|1|1" \
+  "$RC|$(/usr/bin/grep -c 'grants <k>=release-over' <<< "$OUT")|$(sev_owed | cut -f1 | /usr/bin/grep -cx waive:adversarial)"
+( cd "$RSEV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_close waive:adversarial D1' _ "${SEV_LIB%/*}" ) >/dev/null 2>&1
 poke "$RSEV" current 8
-expect_eq "AW-4 the waiver taken back out of the run's log, the refused advance opens no item (AW-1's reader)" "1|" \
+expect_eq "AW-4 the item closed, the refused advance opens none (AW-1's reader)" "1|" \
   "$RC|$(sev_owed | cut -f1 | /usr/bin/grep '^waive:')"
 sev_cur 4
 sev_rec c-later flag "causes: 2" "$(sev_c 1 S2 off 'a side path still wrong')" "$(sev_c 2 S4 off 'a comment misstates it')"
