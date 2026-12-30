@@ -905,9 +905,10 @@ $(pv_timed 1 t.test.sh)"
 expect_contains "GR-8 …no pairs can answer: a red" "$GR_TOLD/timed-$FC_T.log): $GR_MISS; they are not measured again" "$(gr "$FC_T")"
 rm -f "$GR_LOG"
 expect_contains "GR-8b …its log gone: said" "): their seconds could not be read; " "$(gr "$FC_T")"
-gr_review() {  # <calls and later events> -> PFC, adversarial's newest reading of two causes, its reviewer's word fail
+gr_review() {  # <calls and later events> [<events before it>] -> PFC, adversarial's newest reading of two causes, its reviewer's word fail
   fr_causes "${FC_B:0:10}" "${FC_C:0:10}" adversarial flag piece "S2 on no lib/x.sh:1" "S2 on no lib/x.sh:2" | sed 's/^result: .*/result: fail/' > "$FC_REC/weighed.md"
-  fc_plan "$FC_GOOD
+  fc_plan "$FC_GOOD${2:+
+$2}
 $(fr_proof "$FC_C" "$GR_EV" adversarial fail piece 2026-10-12T12:30:00Z)
 $1" "" fc_t6_row
 }
@@ -929,6 +930,17 @@ run/v1|ev=finding|ref=$GR_EV#1|to=fix|by=orchestrator|why=w|at=2026-10-12T12:$1:
 run/v1|ev=waiver|question=adversarial|head=$FC_R|by=Pat|why=w|at=2026-10-12T12:50:00Z"; gr "$FC_R"; }  # <minute of the call to fix> -> the list
 expect_eq "GR-10d the person's waiver of the question answers a call to fix made before it, and none made after it" \
   "rc=1||missing cause $GR_EV#1 is called to fix and no fix of it has landed|rc=0|" "$(gr_waived 45)|$(gr_waived 55)"
+# fails-when: a cause of an older reading called to fix is listed missing once a newer reading of its question fails, so the
+# bad result it is part of cannot be released over; the review's words leave it out; one the person waived holds.
+gr_older() { fr_causes "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece "S3 on no lib/y.sh:1" | sed 's/writer 1 drops its error/a reader hangs/; s/A save can/A read can/' > "$FC_REC/older.md"
+  gr_review "$(gr_call 1 fix)
+$(gr_call 2 defer)${1:+
+$1}" "$(fr_proof "$FC_C" record/wave-x/older.md adversarial fail piece 2026-10-12T12:20:00Z)
+$(fr_call record/wave-x/older.md#1 fix orchestrator 2026-10-12T12:21:00Z "" "Older fails.")"; gr "$FC_R"; }  # [<later event>] -> the list
+expect_eq "GR-10e a cause of an older reading called to fix is part of what its failing question found, until the person waives it" \
+  "red $GR_ADV the adversarial review found: Writer 1 fails; Older fails|rc=0||rc=1|" \
+  "$(gr_older)|$(gr_older "run/v1|ev=waiver|question=adversarial|head=$FC_R|by=Pat|why=w|at=2026-10-12T12:50:00Z")"
+fc_unpage "$FC_REC/older.md"
 fc_published T6 "$FC_F6" > "$FC_SEED"
 gr_review "$(gr_call 1 fix)
 $(fr_born T6 "$GR_EV#1" 2026-10-12T12:45:00Z)
