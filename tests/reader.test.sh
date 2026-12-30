@@ -1334,11 +1334,11 @@ sed 's/§ GONE/§ MET/' "$RUS" > "$RUS.n" && mv "$RUS.n" "$RUS"; pc_amend 3 "$RU
 expect_eq "PC-4 an amendment that leaves the row alone confirms nothing, nor does the row changed with nobody's word, the plan alone approved since" "pending:waiting|pending:waiting" "$PC_W|$(pc 7)"
 pc_amend 2 "$RUS"
 expect_eq "PC-5 AC-12.3 the person's approval of the design amended to name it confirms it" "discharged:approved in the design" "$(pc 7)"
-pc_put 7 GONE ELSE; pc_said ev9 ELSE; PC_W="$(pc 7)"; pc_amend 2 "$RUS"
-expect_eq "PC-6 …and stands over a correction confirmed before it, which names another" "pending:confirmed by r/ev9.md|discharged:replaced by the design" "$PC_W|$(pc 7)"
+pc_put 7 MET ELSE; pc_said ev9 ELSE; PC_W="$(pc 7)"; sed '/AC-1.7/s/§ MET/§ GONE/' "$RUS" > "$RUS.n" && mv "$RUS.n" "$RUS"; PC_W="$PC_W|$(pc 7)"; pc_amend 2 "$RUS"
+expect_eq "PC-6 …and stands, once approved, over a correction confirmed before it, which names another" "pending:confirmed by r/ev9.md|pending:confirmed by r/ev9.md|pending:replaced by the design" "$PC_W|$(pc 7)"
 pc_put 8 MET ELSE; PC_W="$(pc 8)"; pc_put 8 MET MET
 expect_eq "PC-7 the design's own section given back needs nobody's word" "pending:waiting|discharged:replaced by the design" "$PC_W|$(pc 8)"
-sed 's/§ MET/§ GONE/' "$RUS" >> "$RUP"; pc_put 7 GONE MET; PC_W="$(pc 7)"; sed 's/§ GONE/§ MET/' "$RUP" > "$RUP.n" && mv "$RUP.n" "$RUP"; pc_amend 3 "$RUP"
+cat "$RUS" >> "$RUP"; pc_put 7 GONE MET; sed 's/§ GONE/§ MET/' "$RUP" > "$RUP.n" && mv "$RUP.n" "$RUP"; PC_W="$(pc 7)"; pc_amend 3 "$RUP"
 expect_eq "PC-8 rows that stand in the plan are confirmed by the plan's own amendment" "pending:waiting|discharged:approved in the design" "$PC_W|$(pc 7)"
 rm -rf "$RU"
 

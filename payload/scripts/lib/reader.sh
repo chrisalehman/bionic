@@ -1308,7 +1308,7 @@ _reader_facts3() {  # <plan>
 # that gives another word or passes the whole; for a cause, with a reading after its fix landed; or with the person's
 # ruling: a waiver given before it, or after it one that names what it rules (`via=`, `said=`). 1 for none.
 reader_cells() {
-  local _rc_plan="$1" _rc_heads _rc_test _rc_facts _rc_suite _rc_out _rc_past="" _rc_cause="" _rc_step="" a b
+  local _rc_plan="$1" _rc_heads _rc_test _rc_facts _rc_suite _rc_out _rc_past="" _rc_cause="" _rc_moved="" a b
   _rc_test="$(plan_read_criteria "$_rc_plan" 2>/dev/null)" || _rc_test=""
   [ -n "$_rc_test" ] || return 1
   _rc_facts="$(reader_facts "$_rc_plan")" || return
@@ -1316,7 +1316,9 @@ reader_cells() {
   # The suite is read only when the fold asks for it: a criterion naming a section still waits beside a whole run's proof.
   _rc_suite=""; case "$_rc_facts" in *kind=regression*) _rc_suite="?" ;; esac
   case "$_rc_facts" in *'|refutes='*) _rc_cause="$(_reader_causes "$_rc_plan")" || return 2 ;; esac
-  case "$_rc_facts" in *'|ev=place|'*) case "$_rc_facts" in *'|via=amend'*) _rc_step="$(_reader_design_step "$_rc_plan" "$_rc_test")" ;; esac ;; esac
+  # A row counts over a correction of it only in the document as approved, the plan when that holds the rows itself.
+  case "$_rc_facts" in *'|ev=place|'*) a=2; ! plan_read_heading "$_rc_plan" "$PLAN_READ_CRITERIA" >/dev/null || a=3
+    bionic_need plan.sh plan_step_changed && ! plan_step_changed "$_rc_plan" "$a" && [ -n "$PLAN_STEP_WAS" ] || _rc_moved=1 ;; esac
   while _rc_out="$(_reader_cells_fold)" || return; do
     case "$_rc_out" in
       $'\034need') _rc_suite=""; ! bionic_need proof.sh proof_suite_met || _rc_suite="$(proof_suite_met "$_rc_plan")" ;;
@@ -1332,16 +1334,6 @@ reader_refuted() { _RC_ASK=1 reader_cells "$1"; }
 # reader_places <plan> -> `<criterion> TAB <the design's test> TAB <the corrected one> TAB <how it stands>` per criterion whose
 # test is corrected on the record: waiting, confirmed by <record>, approved in the design, or replaced by the design.
 reader_places() { _RC_ASK=place reader_cells "$1"; }
-# _reader_design_step <plan> <its criteria> -> `step2` or `step3`, whose approval holds the document those rows stand in;
-# nothing when that document is not the one approved.
-_reader_design_step() {
-  local s=3 d
-  bionic_need plan.sh plan_step_changed || return 0
-  if ! plan_read_heading "$1" "$PLAN_READ_CRITERIA" >/dev/null; then
-    s=2; d="$(plan_step_document "$1" 2)"; [ "$(plan_read_criteria "$d" 2>/dev/null)" = "$2" ] || return 0
-  fi
-  plan_step_changed "$1" "$s" || [ -z "$PLAN_STEP_WAS" ] || printf 'step%s' "$s"
-}
 # _reader_causes <plan> -> ` <record>:<criterion>` per criterion a standing cause refutes, but one whose landed fix a later
 # reading of its question holds; 2 unread.
 _reader_causes() {
@@ -1387,7 +1379,7 @@ _reader_covered_made() {  # <plan> <working head> <review's head>… -> those th
   printf '%s' "$hs"
 }
 _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034need line when the suite must be read first, one \034past when git must
-  printf 'E\n%s\nM\n%s\nF\n%s\n' "$_rc_test" "$_rc_suite" "$_rc_facts" | awk -F'|' -v hs="$_rc_heads" -v anc="$_rc_past " -v cause="$_rc_cause " -v ask="${_RC_ASK:-}" -v design="$_rc_step" "$_READER_AWK$_READER_WHOLE_AWK$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
+  printf 'E\n%s\nM\n%s\nF\n%s\n' "$_rc_test" "$_rc_suite" "$_rc_facts" | awk -F'|' -v hs="$_rc_heads" -v anc="$_rc_past " -v cause="$_rc_cause " -v ask="${_RC_ASK:-}" -v moved="$_rc_moved" "$_READER_AWK$_READER_WHOLE_AWK$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
     function cell(s, k,   n, i, c) { n = split(s, c, "\t"); for (i = 1; i <= n; i++) if (index(c[i], k "=") == 1) return substr(c[i], length(k) + 2); return "" }
     function held(c) { return (by[c] != "waiver" && lost[c] > met[c]) ? "" : by[c] }
     # later(c, y): a reading at y lifts the refutation of c only from the version refuted on.
@@ -1398,11 +1390,11 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
     function stands(c, at, pre) { return at && !pre && rv[c] < at }
     function same(a, b) { return index(a, b) == 1 && length(a) == length(b) }
     # placed(c): how the correction of the test of c stands, empty for none. It counts once confirmed: by a CONFIRMED verdict
-    # that names its test, or by an approved amendment whose row names it. An amended row is newer than what it replaces.
+    # that names its test, or by the approved design amended to name it. An amended row is newer than what it replaces.
     function placed(c,   d, own) {
       if (!(c in pn)) return ""
       d = tf[c] " § " tt[c]; own = same(pw[c], pl[c])
-      if (own || am > pn[c] && !same(d, pw[c])) return !own && same(d, pl[c]) ? "approved in the design" : "replaced by the design"
+      if (own || !moved && !same(d, pw[c])) return !own && same(d, pl[c]) ? "approved in the design" : "replaced by the design"
       return pv[c] == "" ? "waiting" : "confirmed by " pv[c]
     }
     BEGIN { nh = split(hs, hl, " "); for (i = 1; i <= nh; i++) cov[hl[i]] = 1 }
@@ -1415,7 +1407,6 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
       if (m[1] == "V") { sver = m[2]; slog = m[3] } else if (m[1] == "G") green[m[2]] = 1; else if (m[1] == "S") { sec[m[2], m[3]] = 1; sec[m[2], section_key(m[3])] = 1 }
       next }
     { e = ev(); c = (e == "approval") ? line_kv("key") : line_kv("ac") }
-    e == "approval" && c == design && line_kv("via") == "amend" { am = NR }
     e == "place" { pn[c] = NR; pw[c] = line_kv("was"); pl[c] = line_kv("test"); pv[c] = ""; next }
     e == "proof" && line_kv("kind") == "regression" { whole = 1 }
     whole_result() { ran[line_kv("head")] = NR }
