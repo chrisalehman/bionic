@@ -2574,14 +2574,14 @@ unbound
 section "§WEIGHED: a fix task is born only of a cause called to be fixed, whatever its rating and whatever the plan's fix-policy: says (AC-5.1)"
 # fails-when: an S1 with no call is born, or the refusal names no call to make (WE-1); the log loses the call's reason or cost,
 # or the birth says it was judged or promoted (WE-2); a cause that ships, one a row is named to fix with no call, or one
-# changed since the orchestrator's call is born, by either command (WE-3), or one uncalled beside a called one (WE-4); a
+# changed since the orchestrator's call is born, by either command (WE-3), or one an open decision asks the person (WE-8), or one uncalled beside a called one (WE-4); a
 # rating or a judgment typed is taken (WE-5); a called S3 is refused for the policy or for its question's full reads (WE-6).
 bound 300
 sr_world weighed; RWE="$RSR"; PWE="$PSR"; WE_H="$(git -C "$RWE" rev-parse HEAD)"; WE_L="$(plan_fixture_log "$PWE")"
 awk '{ print } /^rigor: / && !d { d = 1; print "fix-policy: S1" }' "$PWE" > "$PWE.n" && mv "$PWE.n" "$PWE"
 WE_R="record/wave-01-fixture/critic-adversarial.md"; mkdir -p "$RWE/.bionic/docs/record/wave-01-fixture"
 fr_causes "$WE_H" "$WE_H" adversarial flag whole 'S1 on yes lib/w1.sh:1' 'S3 off no lib/w2.sh:1' 'S2 on no lib/w3.sh:1' 'S2 on no lib/w4.sh:1' \
-  'S2 on no lib/w5.sh:1' 'S2 on no lib/w6.sh:1' > "$RWE/.bionic/docs/$WE_R"
+  'S2 on no lib/w5.sh:1' 'S2 on no lib/w6.sh:1' 'S2 on no lib/w7.sh:1' > "$RWE/.bionic/docs/$WE_R"
 { fr_proof "$WE_H" "$WE_R" adversarial flag whole 2026-10-20T00:00:00Z
   fr_call "$WE_R#3" defer orchestrator 2026-10-20T01:00:00Z; fr_call "$WE_R#4" defer "$GIT_AUTHOR_NAME" 2026-10-20T01:00:00Z
   printf 'run/v1|ev=finding|ref=%s#5|to=fixed|row=T1|by=orchestrator|at=2026-10-20T01:00:00Z\n' "$WE_R"
@@ -2622,6 +2622,14 @@ poke "$RWE" finding-move "$WE_R#2" fix --why 'cheap beside the others'; we_add T
 expect_eq "WE-6 a cause rated S3 off, its question read in full twice and the plan's fix-policy: S1, is born once called to be fixed" \
   "2|0|row=T31|reason=review S3 off|finding=$WE_R#2" \
   "$(bash -c '. "$1/loader.sh"; . "$1/units.sh"; units_full_reads "$2" adversarial; echo "$UNITS_FULL"' _ "$SP_SCR/lib" "$PWE")|$RC|$(we_born T31)"
+# The seventh cause is called to be fixed by the orchestrator, then put to the person: while they are asked, that call does not stand.
+poke "$RWE" finding-move "$WE_R#7" fix --why 'a small fix'; WE_S="$RC"
+poke "$RWE" decisions put D1 'whether cause 7 ships' --holds none "${PUT_PARTS[@]}" --grants "1=finding:$WE_R#7:fix" --grants "2=finding:$WE_R#7:defer"; WE_S="$WE_S$RC"
+we_add T32 lib/w7.sh "$WE_R#7"; WE_M="session-poker.sh decisions rule D1 --option <k>, or"
+WE_S="$WE_S|$RC|$(we_born T32)|$(outg -c "$WE_R#7 is asked as D1; nothing is born. To fix it: bash .*$WE_M" || :)"
+poke "$RWE" task-add --findings "$WE_R"
+expect_eq "WE-8 a cause called to be fixed, then put to the person, is refused (exit 1), unborn, and left by --findings, each naming the ruling of that decision" \
+  "00|1||1|1" "$WE_S|$(outg -c "left $WE_R#7: asked as D1; to fix it, bash .*$WE_M" || :)"
 # Every verb a refusal of the add names, found after `it: `, `then ` or `; or ` and before its operand, or after the poker's own path.
 WE_VERBS="$(awk '/ta_called\(\)/ { on = 1 } on && /die \"task-add refused|TA_MAKE=/ { s = $0
   while (match(s, /(it: |then |; or |TA_MAKE=")[a-z][a-z-]* (\$|<|again)|session-poker\.sh [a-z][a-z-]*/)) { w = substr(s, RSTART, RLENGTH); sub(/^(it: |then |; or |TA_MAKE="|session-poker\.sh )/, "", w); sub(/ .*$/, "", w); print w; s = substr(s, RSTART + RLENGTH) } }' \

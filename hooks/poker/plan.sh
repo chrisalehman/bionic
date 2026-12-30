@@ -711,7 +711,7 @@ EOF
     case "$FR_P:$call" in
       fix:fix:*) return 0 ;;
       unweighed:*|fix:) return 1 ;;
-      asked:*) TA_NOT="asked as $_PROOF_ASKED"; TA_MAKE="decisions rule $_PROOF_ASKED --option <k>"; return 1 ;;
+      asked:*) TA_NOT="asked as $_PROOF_ASKED"; TA_MAKE="$(finding_decide "$1")"; return 1 ;;
     esac
     TA_NOT="called to ship${call:+, by ${call#*:}}${why:+: $(ta_said "$why")}"
     case "${call#*:}" in ''|orchestrator) ;; *) TA_MAKE="$TA_MAKE --starter person" ;; esac
