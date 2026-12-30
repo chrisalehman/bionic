@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §PERSON-OWES, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §DESIGN-CHANGED, §ITEM, §PARTS,
-# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §WEIGHED, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -1325,12 +1325,21 @@ RCP="$(made_repo cap)"
 PCP="$(s34_plan "$RCP" 5)"
 CP_T40="Forty columns of title, and none of it cut"; CP_T40="${CP_T40:0:40}"
 cp_row() { /usr/bin/grep "^| $1 |" "$PCP"; }
+# called_cause <repo> <plan> <file> -> CC_ID: the one cause, S2 on, of a registered reading, called to be fixed
+called_cause() {
+  local h l; h="$(git -C "$1" rev-parse HEAD)"; l="$(plan_fixture_log "$2")"; CC_ID="record/wave-01-fixture/$3#1"
+  mkdir -p "$1/.bionic/docs/record/wave-01-fixture"
+  fr_causes "$h" "$h" evidence flag piece 'S2 on no lib/cc.sh:1' > "$1/.bionic/docs/${CC_ID%#1}"
+  { fr_proof "$h" "${CC_ID%#1}" evidence flag piece 2026-10-20T00:00:00Z; fr_call "$CC_ID" fix orchestrator 2026-10-20T00:30:00Z; } >> "$l"
+  seal_fixture "$2" "$l"
+}
 expect_eq "CAP-0 precondition: the title is 40 columns" "40" "${#CP_T40}"
 
 ta_add "$RCP" T7 7 doc "${CP_T40}. The fixture ships as one release." bionic:implementor 'T5' 30 REQ-1 '—'
 expect_eq "CAP-1 task-add writes a title of 40 columns (exit 0)" "0" "$RC"
 expect_contains "CAP-1b …the cell as typed" "| T7 | 7 | doc | ${CP_T40}. The fixture ships as one release. |" "$(cp_row T7)"
-ta_add "$RCP" T8 7 doc "${CP_T40}. The fixture ships as one release." bionic:implementor 'T5' 30 REQ-1 '—' --born 'review S2 on'
+called_cause "$RCP" "$PCP" cap.md
+ta_add "$RCP" T8 7 doc "${CP_T40}. The fixture ships as one release." bionic:implementor 'T5' 30 REQ-1 '—' --born "$CC_ID"
 expect_eq "CAP-3d the same cell with the born tag is admitted (exit 0)" "0" "$RC"
 CP_BORN_LAST="$(printf '%s\n' "$OUT" | tail -1)"
 expect_contains "CAP-3e …with the tag written after the sentence" "| T8 | 7 | doc | ${CP_T40}. The fixture ships as one release. · born: review" "$(cp_row T8)"
@@ -1347,15 +1356,15 @@ expect_eq "OWED-2 a born row (CAP-3d's T8) ends on the same line, its title with
 ta_add "$RCP" T11 7 doc "Make it. It is made. · born: review" bionic:implementor 'T5' 30 REQ-1 '—'
 expect_eq "OWED-3 a refused task-add (a born tag with no --born) says nothing is owed" "1|0" "$RC|$(outg -c 'owed:')"
 unbound
-section "§FIX-BORN: review-born rows register by their finding however many there are, each born event carrying its rating, the carried record and a promotion; a fix whose section follows a fix that itself follows one is a second return, which the orchestrator's call admits once the second opinion is asked"
-# fails-when: a row past the count a 2.13.0 plan's fix-cap: 2 states is refused; a promoted or a carried row's born event
-# loses its marker; task-add's line names a count.
+section "§FIX-BORN: review-born rows register by their cause however many there are, each born event carrying its rating and its record, a carried one too; a fix whose section follows a fix that itself follows one is a second return, which the orchestrator's call admits once the second opinion is asked"
+# fails-when: a row past the count a 2.13.0 plan's fix-cap: 2 states is refused; a carried row's born event loses its record,
+# or one says it was promoted; task-add's line names a count.
 bound 180
 REX="$(made_repo exempt)"
 PEX="$(s34_plan "$REX" 4)"; EX_H="$(git -C "$REX" rev-parse HEAD)"
 EX_OWN="record/wave-01-fixture/rev.md"; EX_CARRIED="record/wave-00-prior/critic.md"
 mkdir -p "$REX/.bionic/docs/record/wave-01-fixture" "$REX/.bionic/docs/record/wave-00-prior"
-printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 3\nfinding: 1 S3 on lib/p1.sh:1 the first promoted defect\nfinding: 2 S3 on lib/p2.sh:1 the second promoted defect\nfinding: 3 S3 on lib/p3.sh:1 the third promoted defect\nshown: 1 cat lib/p1.sh\nshown: 2 cat lib/p2.sh\nshown: 3 cat lib/p3.sh\nsentence: 1 the first defect you meet\nsentence: 2 the second defect you meet\nsentence: 3 the third defect you meet\n' \
+printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 3\nfinding: 1 S3 on lib/p1.sh:1 the first own defect\nfinding: 2 S3 on lib/p2.sh:1 the second own defect\nfinding: 3 S3 on lib/p3.sh:1 the third own defect\nshown: 1 cat lib/p1.sh\nshown: 2 cat lib/p2.sh\nshown: 3 cat lib/p3.sh\nsentence: 1 the first defect you meet\nsentence: 2 the second defect you meet\nsentence: 3 the third defect you meet\n' \
   "$EX_H" "$EX_H" > "$REX/.bionic/docs/$EX_OWN"
 printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S2 on lib/c1.sh:1 the carried defect\nshown: 1 cat lib/c1.sh\nsentence: 1 the carried defect reaches you\n' \
   "$EX_H" "$EX_H" > "$REX/.bionic/docs/$EX_CARRIED"
@@ -1365,34 +1374,39 @@ for ex_r in "$EX_OWN structure w-rev" "$EX_CARRIED adversarial w-adv"; do set --
 for ex_i in 1 2 3; do
   printf 'run/v1|ev=finding|ref=%s#%s|to=fix|by='"$GIT_AUTHOR_NAME"'|words=fix it in this wave|why=the user ruled it|at=2026-10-20T01:00:00Z\n' "$EX_OWN" "$ex_i"
 done >> "$(plan_fixture_log "$PEX")"
-seal_fixture "$PEX" "$(plan_fixture_log "$PEX")"
+fr_call "$EX_CARRIED#1" fix orchestrator 2026-10-20T01:00:00Z >> "$(plan_fixture_log "$PEX")"
+called_cause "$REX" "$PEX" called.md
 ex_add() {
   ta_add "$REX" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "$2" --born "$3"
 }
 ex_born_line() { outg 'is review-born' || :; }
 ex_mark() { bash -c '. "$1/units.sh" >/dev/null 2>&1; _units_born_facts "$2"' _ "$SP_SCR/lib" "$PEX" | awk -F'\t' -v r="$1" '$1 == r { print "born: " $2 ($3 != "" ? " of=" $3 : "") ($4 != "" ? " promoted" : "") }'; }
-expect_eq "EX-0 precondition: the plan reads fix-cap: 2 and no fix-policy: (the default, S1,S2-on), and both findings are read" \
-  "2||3|1" "$(sed -n 's/^fix-cap: //p' "$PEX")|$(sed -n 's/^fix-policy: //p' "$PEX")|$(/usr/bin/grep -c '^finding: ' "$REX/.bionic/docs/$EX_OWN")|$(/usr/bin/grep -c '^finding: ' "$REX/.bionic/docs/$EX_CARRIED")"
+expect_eq "EX-0 precondition: the plan reads fix-cap: 2, and both records' findings are read" \
+  "2|3|1" "$(sed -n 's/^fix-cap: //p' "$PEX")|$(/usr/bin/grep -c '^finding: ' "$REX/.bionic/docs/$EX_OWN")|$(/usr/bin/grep -c '^finding: ' "$REX/.bionic/docs/$EX_CARRIED")"
 
-ex_add T6 lib/e6.sh 'review S2 on'
-expect_eq "EX-1 the first row born review S2 on lands (exit 0)" "0" "$RC"
-ex_add T7 lib/e7.sh 'review S2 on'
+ex_add T6 lib/e6.sh "$CC_ID"
+expect_eq "EX-1 the first row born of a cause called to be fixed lands (exit 0)" "0" "$RC"
+ex_add T7 lib/e7.sh "$CC_ID"
 expect_eq "EX-2 the second lands (exit 0)" "0" "$RC"
-ex_add T8 lib/e8.sh 'review S2 on'
+ex_add T8 lib/e8.sh "$CC_ID"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
-expect_eq "EX-3 the third born review S2 on row lands, the plan stating fix-cap: 2 (exit 0)" "0" "$RC"
+expect_eq "EX-3 the third such row lands, the plan stating fix-cap: 2 (exit 0)" "0" "$RC"
 EX_LINE="$(ex_born_line)"
 expect_contains "EX-3b …its line says it is review-born and owed a line in the disposition" "T8 is review-born (review S2 on); say so in the review findings disposition." "$EX_LINE"
 expect_absent "EX-3c …and names no count (AC-17.1)" "count" "$EX_LINE"
-expect_eq "EX-3d …its born event carries the plain rating" "born: review S2 on" "$(ex_mark T8)"
+expect_eq "EX-3d …its born event carries its cause's rating" "born: review S2 on of=$CC_ID" "$(ex_mark T8)"
 ex_add T9 lib/c1.sh "$EX_CARRIED#1"
 expect_eq "EX-4 a finding carried from another plan's record lands (exit 0)" "0" "$RC"
 expect_eq "EX-4c …its born event names the carried record" "born: review S2 on of=$EX_CARRIED#1" "$(ex_mark T9)"
 ex_add T10 lib/p1.sh "$EX_OWN#1"
 expect_eq "EX-5 a finding rated S3 on that the person moved to fix lands (exit 0)" "0" "$RC"
-expect_eq "EX-5c …its born event says it was promoted" "born: review S3 on of=$EX_OWN#1 promoted" "$(ex_mark T10)"
+expect_eq "EX-5c …its born event carries that rating and no promotion" "born: review S3 on of=$EX_OWN#1" "$(ex_mark T10)"
 ex_add T11 lib/p2.sh "$EX_OWN#2"
-expect_eq "EX-6 a sixth review-born row, promoted from S3 on, lands too (exit 0) (AC-17.1)" "0|born: review S3 on of=$EX_OWN#2 promoted" "$RC|$(ex_mark T11)"
+expect_eq "EX-6 a sixth review-born row lands too (exit 0) (AC-17.1)" "0|born: review S3 on of=$EX_OWN#2" "$RC|$(ex_mark T11)"
+cp "$(plan_fixture_log "$PEX")" "$TMPROOT/ex.log"
+printf 'run/v1|ev=born|row=T12|reason=review S3 on|finding=%s#3|promoted=yes|by=orchestrator|judged=cheap|at=2026-10-20T02:00:00Z\n' "$EX_OWN" >> "$(plan_fixture_log "$PEX")"
+expect_eq "EX-7 an older log's birth, judged and marked promoted, is read as before" "born: review S3 on of=$EX_OWN#3 promoted" "$(ex_mark T12)"
+cp "$TMPROOT/ex.log" "$(plan_fixture_log "$PEX")"
 xr_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
 xr_born_n() { xr_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
 xr_unborn_n() { xr_log | /usr/bin/grep -c "|ev=unborn|row=$1|" || :; }
@@ -1407,7 +1421,7 @@ seal_screen_yes "$REX"
 expect_eq "XR-2u …and one the person said yes to as confirmed" "permission-screen: off · from config.yaml · confirmed" "$(xr_screen | head -n 1)"
 rm "$REX/.bionic/config.yaml"; [ ! -f "$REX/xr.keep" ] || mv "$REX/xr.keep" "$REX/.bionic/config.yaml"
 RT_N="$(xr_born_n T6)"
-ex_add T6 lib/e6.sh 'review S2 on'
+ex_add T6 lib/e6.sh "$CC_ID"
 expect_eq "RT-1 AC-22.1 task-add on a row already registered is refused (exit 1) and the log still holds its one born line, and no unborn event" "1|1|1|0" "$RT_N|$RC|$(xr_born_n T6)|$(xr_unborn_n T6)"
 expect_contains "RT-1b …naming the row as registered already" "T6 is registered already" "$OUT"
 expect_contains "RT-1c …and saying to change it with plan-amend" "plan-amend" "$OUT"
@@ -1421,12 +1435,12 @@ fx_sec() {  # <id> <line>... -> the row's section in the plan, as an edit of it 
 }
 FC_REM='each caller reads its own part'
 fx_sec T22 'follows: T21'
-for RG_I in 1 2 3; do ex_add T2$RG_I "tests/CENSUS.md,lib/r$RG_I.sh,lib/shared.sh" 'review S2 on'; done
-ex_add T24 "tests/CENSUS.md,lib/r4.sh" 'review S2 on'
-ex_add T29 "lib/shared.sh" 'review S2 on'
+for RG_I in 1 2 3; do ex_add T2$RG_I "tests/CENSUS.md,lib/r$RG_I.sh,lib/shared.sh" "$CC_ID"; done
+ex_add T24 "tests/CENSUS.md,lib/r4.sh" "$CC_ID"
+ex_add T29 "lib/shared.sh" "$CC_ID"
 expect_eq "RG-1 AC-14.1 a fourth born row on lib/shared.sh, tied to no earlier fix, is admitted (exit 0), three rows already fixing it" "0" "$RC"
 fx_sec T25 'follows: T22'
-ex_add T25 "tests/CENSUS.md,lib/shared.sh" 'review S2 on'
+ex_add T25 "tests/CENSUS.md,lib/shared.sh" "$CC_ID"
 expect_eq "RG-2 control: T25 follows T22, which follows T21: a second return, refused (exit 1) for its section's missing remedy" "1" "$RC"
 expect_contains "RG-2a …naming the chain and the line it lacks" "a second return of one fault: T25 follows T22, which follows T21, and its section states no remedy line" "$OUT"
 unbound
@@ -1439,18 +1453,18 @@ unbound
 # the line saying it is a second return is gone.
 bound 180
 FC_CALL='the shared helper is split, so each caller owns its part'
-fc_call() { poke "$REX" task-add "$1" --born 'review S2 on' --call "$FC_CALL" --cause 'four fixes on one helper' --belongs 'lib/shared.sh' "${@:2}"; }
+fc_call() { poke "$REX" task-add "$1" --born "$CC_ID" --call "$FC_CALL" --cause 'four fixes on one helper' --belongs 'lib/shared.sh' "${@:2}"; }
 fc_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
 fc_born() { fc_log | /usr/bin/grep -c "ev=born|row=$1|" || :; }
 fc_ruling() { fc_log | /usr/bin/grep -E "ev=ruling\|id=[^|]*\|row=$1\|" || :; }
 op_reply '{\"ok\": true}'
 fx_sec T27 'follows: T22' "remedy: $FC_REM"
-ex_add T27 lib/shared.sh 'review S2 on'
+ex_add T27 lib/shared.sh "$CC_ID"
 expect_eq "FC-1 a second return with neither a call nor a ruling is refused (exit 1): nothing born, no opinion asked" "1|0|0" "$RC|$(fc_born T27)|$(op_count)"
 expect_contains "FC-1b …naming the fix it follows and the one that fix follows" "a second return of one fault: T27 follows T22, which follows T21" "$OUT"
 expect_contains "FC-1c …and the call that registers it" "--call '<what changed in the approach>' --cause '<why>' --belongs '<where>'" "$OUT"
 expect_absent "FC-1d …and asks no one to stop the run" "stop the run" "$OUT"
-poke "$REX" task-add T27 --born 'review S2 on' --call "$FC_CALL" --belongs 'lib/shared.sh'
+poke "$REX" task-add T27 --born "$CC_ID" --call "$FC_CALL" --belongs 'lib/shared.sh'
 expect_eq "FC-2 --call with no --cause is the usage error (exit 2): nothing born, no opinion asked" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
 op_reply '{\"ok\": false, \"reason\": \"split the helper before another fix\"}'
 fc_call T27
@@ -1462,7 +1476,7 @@ fc_call T27 --kept 'the split is the next wave'
 expect_eq "FC-4 the call kept over the objection: born (exit 0), no opinion asked again" "0|1|0" "$RC|$(fc_born T27)|$(op_count)"
 expect_contains "FC-4b …its ruling names the objection kept and why" "|answer=object|kept=over-objection|fallback=the split is the next wave|" "$(fc_ruling T27)"
 fx_sec T28 'follows: T27' "remedy: $FC_REM"
-ex_add T28 lib/shared.sh 'review S2 on'
+ex_add T28 lib/shared.sh "$CC_ID"
 FC_CALL='the shared helper goes, so each caller owns its part'   # an objection stands against the words it was made on
 op_reply '{\"ok\": true}'
 fc_call T28
@@ -1471,7 +1485,7 @@ expect_contains "FC-5b …the tool says it is a second return, naming the chain"
 expect_regex "FC-5c …and the call is one ruling of the row, written as a fourth fix's: its cause, where it belongs, the opinion's answer and the call's words with the remedy the section states" \
   "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|adds=30\|opinion=o[^|]+\|answer=pass\|by=fourth-fix\|text=$FC_CALL — remedy: $FC_REM\|" "$(fc_ruling T28)"
 fx_sec T30 'follows: T27'
-ex_add T30 lib/shared.sh 'review S2 on'
+ex_add T30 lib/shared.sh "$CC_ID"
 op_reply '{\"ok\": true}'
 fc_call T30
 expect_eq "FC-5d AC-14.3 a call on a second return whose section states no remedy is refused (exit 1): nothing born, no opinion asked" "1|0|0" "$RC|$(fc_born T30)|$(op_count)"
@@ -1539,7 +1553,7 @@ cl_reg() {  # <row> -> `<questions on the register>:<those naming the row>`
     awk -F'\t' -v r="$1" 'NF { n++ } index($0, r) { m++ } END { printf "%d:%d", n, m }'
 }
 fx_sec T31 'follows: T28' "remedy: $FC_REM"
-ex_add T31 lib/shared.sh 'review S2 on'; CL_1C="$RC|$(cl_reg T31)"
+ex_add T31 lib/shared.sh "$CC_ID"; CL_1C="$RC|$(cl_reg T31)"
 op_reply '{\"ok\": true}'; fc_call T31; CL_1C="$CL_1C|$RC|$(fc_born T31)|$(cl_reg T31)"
 expect_eq "CL-1c a returning fix added with no call is refused (exit 1), then born on the call (exit 0); after each the register holds its one question, watch:x, and none for the fix" \
   "1|1:0|0|1|1:0" "$CL_1C"
@@ -1576,7 +1590,7 @@ unbound
 
 section "§SHARED-NAMES: a fix says which shared functions it changes, or none, and is born only when its Files hold every file that uses each"
 # FIXTURE FIDELITY: a committed tree where lib/shared.sh defines shared_fn, lib/a.sh:3 and lib/b.sh:7 call it, lib/c.sh
-# holds only shared_fn_x, and a tracked record under the docs root names it; the real verb; a review rating as the birth.
+# holds only shared_fn_x, and a tracked record under the docs root names it; the real verb; a cause called to be fixed as the birth.
 # fails-when: a fix states neither a changes line nor none and is born; a malformed line or a name no file holds is
 # born; the search reads only the files the row names, so lib/b.sh is never asked for; a part of a longer word or a
 # docs-root file is asked for; a row its Files cover, by name or glob, or one saying none, is refused; a row born of
@@ -1591,7 +1605,7 @@ printf 'shared_fn_x is another word\n' > "$RSN/lib/c.sh"
 printf 'other_fn() { :; }\n' > "$RSN/lib/o.sh"
 printf 'shared_fn is named in the record\n' > "$RSN/.bionic/docs/record/wave-01-fixture/notes.md"
 git -C "$RSN" add lib && git -C "$RSN" add -f .bionic/docs/record/wave-01-fixture/notes.md && git -C "$RSN" commit -q -m tree
-PSN="$(s34_plan "$RSN" 4)"
+PSN="$(s34_plan "$RSN" 4)"; called_cause "$RSN" "$PSN" called.md
 sn_add() { ta_add "$RSN" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "$2" ${3:+--born "$3"}; }
 sn_born() { log_untag < "$(plan_fixture_log "$PSN")" | /usr/bin/grep -c "ev=born|row=$1|" || :; }
 sn_unborn() { log_untag < "$(plan_fixture_log "$PSN")" | /usr/bin/grep -c "ev=unborn|row=$1|" || :; }
@@ -1599,27 +1613,27 @@ expect_eq "SN-0 precondition: git finds shared_fn as a whole word in lib/shared.
   "$(printf '%s\n' .bionic/docs/record/wave-01-fixture/notes.md:1 lib/a.sh:3 lib/b.sh:7 lib/shared.sh:1)" \
   "$(git -C "$RSN" grep -n -w shared_fn | cut -d: -f1,2)"
 
-TA_CHANGES=- sn_add T7 lib/shared.sh 'review S2 on'
+TA_CHANGES=- sn_add T7 lib/shared.sh "$CC_ID"
 expect_eq "SN-1 AC-1.1 a review-born fix whose section states no changes line is refused (exit 1): nothing born, one unborn event" "1|0|1" "$RC|$(sn_born T7)|$(sn_unborn T7)"
 expect_contains "SN-1b …naming the line that names the shared functions" "changes: <function>[, <function>]" "$OUT"
 expect_contains "SN-1c …and the line that says it changes none" "changes: none" "$OUT"
-TA_CHANGES='shared_fn and the rest' sn_add T7 lib/shared.sh 'review S2 on'
+TA_CHANGES='shared_fn and the rest' sn_add T7 lib/shared.sh "$CC_ID"
 expect_eq "SN-2 a changes line that is neither none nor a list of function names is refused (exit 1), nothing born" "1|0" "$RC|$(sn_born T7)"
 expect_contains "SN-2b …quoting the line it read" "changes: shared_fn and the rest" "$OUT"
-TA_CHANGES='shared_fx' sn_add T8 lib/shared.sh 'review S2 on'
+TA_CHANGES='shared_fx' sn_add T8 lib/shared.sh "$CC_ID"
 expect_eq "SN-3 a name no tracked file holds is refused as a misspelling (exit 1), nothing born" "1|0" "$RC|$(sn_born T8)"
 expect_contains "SN-3b …naming it" "no tracked file outside the docs root holds shared_fx" "$OUT"
-TA_CHANGES='shared_fn' sn_add T9 'lib/shared.sh, lib/a.sh' 'review S2 on'
+TA_CHANGES='shared_fn' sn_add T9 'lib/shared.sh, lib/a.sh' "$CC_ID"
 expect_eq "SN-4 AC-1.2 a fix naming shared_fn whose Files lack lib/b.sh is refused (exit 1), nothing born" "1|0" "$RC|$(sn_born T9)"
 expect_contains "SN-4b …naming lib/b.sh and the use there by line" "lib/b.sh (shared_fn at lib/b.sh:7)" "$OUT"
 SN_MISSING="$(printf '%s\n' "$OUT" | sed -n 's/.*Files do not hold: //p')"
 expect_eq "SN-4c …and the list of files it lacks is lib/b.sh alone: not lib/a.sh, which the Files hold, not lib/c.sh's longer word, not the docs root's record" \
   "lib/b.sh (shared_fn at lib/b.sh:7)" "${SN_MISSING%%;*}"
-TA_CHANGES='shared_fn' sn_add T9 'lib/shared.sh, lib/a.sh, lib/b.sh' 'review S2 on'
+TA_CHANGES='shared_fn' sn_add T9 'lib/shared.sh, lib/a.sh, lib/b.sh' "$CC_ID"
 expect_eq "SN-5 the same fix with lib/b.sh added to its Files is born (exit 0)" "0|1" "$RC|$(sn_born T9)"
-TA_CHANGES='`shared_fn`, other_fn' sn_add T10 'lib/*.sh' 'review S2 on'
+TA_CHANGES='`shared_fn`, other_fn' sn_add T10 'lib/*.sh' "$CC_ID"
 expect_eq "SN-6 two names, backticked or not, are each covered by a glob: born (exit 0)" "0|1" "$RC|$(sn_born T10)"
-sn_add T11 lib/o.sh 'review S2 on'
+sn_add T11 lib/o.sh "$CC_ID"
 expect_eq "SN-7 a fix saying changes: none is born with no search asked of it (exit 0)" "0|1" "$RC|$(sn_born T11)"
 TA_CHANGES=- sn_add T12 lib/o.sh
 expect_eq "SN-8 a row added after the approval and born of no review states no changes line and is born all the same (exit 0)" "0|1" "$RC|$(sn_born T12)"
@@ -2488,50 +2502,62 @@ expect_eq "LF-4 reviews-part, which names no row, still takes the working branch
 expect_contains "LF-4b …and its part line names the working branch and the checkout holding it" \
   "|ev=published|part=reviews|commit=$LF_T4|branch=wave/01-fixture|tree=$RLF|by=T4|at=" "$(lf_ev reviews)"
 
-section "§FIX-ALL: task-add --findings <record> writes no plan: it prints a row and section for each finding the policy makes a task and no row answers, is refused until they are in the plan, then births each of its finding alone; the rest are left with a reason (REQ-18 AC-18.1)"
-# fails-when: the command writes the plan; a deferred or out-of-policy finding gets a row; two findings share one row;
-# a pasted row is not born of its finding; a third call changes anything; a record no review registered is read.
+section "§FIX-ALL: task-add --findings <record> writes no plan: it prints one row and one section for each cause called to be fixed that no row answers, naming every place, the reason and the cost, is refused until they are in the plan, then births each of its cause alone; the rest are left with a reason (REQ-18 AC-18.1, AC-5.5)"
+# fails-when: the command writes the plan; one row is printed per place (FA-1c), or a section leaves out a place, the call's
+# reason or its cost (FA-2b, FA-2c); a cause with no call, or one that ships, gets a row, or is left with no reason (FA-1d);
+# two causes share one row; a pasted row is not born of its cause; a third call changes anything; a row already born is
+# taken for the next fix of its cause (FA-6); a record no review registered is read.
 bound 300
 sr_world fix-all; RFA="$RSR"; PFA="$PSR"; FA_H="$(git -C "$RFA" rev-parse HEAD)"
 FA_REC="record/wave-01-fixture/critic-adversarial.md"; mkdir -p "$RFA/.bionic/docs/record/wave-01-fixture"
-{ printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 5\n' "$FA_H" "$FA_H"
-  for fa_i in "1 S2" "2 S1" "3 S3" "4 S2" "5 S3"; do set -- $fa_i; printf 'finding: %s %s on lib/f%s.sh:3 the defect number %s\n' "$1" "$2" "$1" "$1"; done
-  for fa_i in 1 2 3 4 5; do printf 'shown: %s cat lib/f%s.sh\nsentence: %s the defect %s reaches you\n' "$fa_i" "$fa_i" "$fa_i" "$fa_i"; done
-} > "$RFA/.bionic/docs/$FA_REC"
-sp_fact "$PFA" "proved: kind=review head=$FA_H at=2026-10-20T00:00:00Z evidence=$FA_REC question=adversarial reader=w-adv result=fail scope=piece"
-for fa_m in 4:defer 5:fix; do
-  printf 'run/v1|ev=finding|ref=%s#%s|to=%s|by=%s|words=as ruled|why=the user ruled it|at=2026-10-20T01:00:00Z\n' "$FA_REC" "${fa_m%:*}" "${fa_m#*:}" "$GIT_AUTHOR_NAME"
-done >> "$(plan_fixture_log "$PFA")"
+fr_causes "$FA_H" "$FA_H" adversarial flag piece 'S2 on no lib/f1.sh:3 lib/f1b.sh:9 lib/f1.sh:20' 'S1 on no lib/f2.sh:3' 'S3 on no lib/f3.sh:3' \
+  'S2 on no lib/f4.sh:3' 'S3 on no - lib/f5.sh:3' 'S3 on no lib/f6.sh:3' > "$RFA/.bionic/docs/$FA_REC"
+{ fr_proof "$FA_H" "$FA_REC" adversarial flag piece 2026-10-20T00:00:00Z
+  printf 'run/v1|ev=finding|ref=%s#1|to=fix|by=orchestrator|why=a \\"lost\\" save|check=97|run=5704|read=none|shared=run:T7,x.md#2|at=2026-10-20T01:00:00Z\n' "$FA_REC"
+  fr_call "$FA_REC#2" fix orchestrator 2026-10-20T01:00:00Z; fr_call "$FA_REC#4" defer orchestrator 2026-10-20T01:00:00Z
+  fr_call "$FA_REC#5" fix "$GIT_AUTHOR_NAME" 2026-10-20T01:00:00Z
+  printf 'run/v1|ev=finding|ref=%s#6|to=fixed|row=T7|by=orchestrator|at=2026-10-20T01:00:00Z\n' "$FA_REC"
+} >> "$(plan_fixture_log "$PFA")"
 seal_fixture "$PFA" "$(plan_fixture_log "$PFA")"
 fa_born() { bash -c '. "$1/units.sh" >/dev/null 2>&1; _units_born_facts "$2"' _ "$SP_SCR/lib" "$PFA" | awk -F'\t' '{ printf "%s%s=%s", (n++ ? ";" : ""), $1, $3 }'; }
-fa_section() { awk -v h="## $1 — " 'index($0, h) == 1 { f = 1; next } f && /^## / { exit } f && NF { print; exit }' "$PFA"; }
-expect_eq "FA-0 precondition: the record holds five findings, none born" "5|" "$(/usr/bin/grep -c '^finding: ' "$RFA/.bionic/docs/$FA_REC")|$(fa_born)"
+fa_section() { awk -v h="## $1 — " 'index($0, h) == 1 { f = 1; next } f && /^## / { exit } f && NF { if (++n == k) { print; exit } }' k="${2:-1}" "$PFA"; }
+fa_rows() { printf '%s\n' "$OUT" | sed -n 's/^| \(T[0-9]*\) |.*/\1/p' | paste -sd' ' -; }
+fa_paste() {  # <row>... -> what the command printed put in the plan, as an edit does
+  ta_put "$PFA" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"
+  printf '\n%s\n' "$(printf '%s\n' "$OUT" | awk '/^poker:/ { if (f) exit; next } /^## T/ { f = 1 } f')" >> "$PFA"
+  plan_fixture_reuse "$PFA" "$@"
+}
+expect_eq "FA-0 precondition: the record holds six causes, one of them in three places, none born" "6|3|" \
+  "$(/usr/bin/grep -c '^cause: ' "$RFA/.bionic/docs/$FA_REC")|$(/usr/bin/grep -c '^finding: 1 ' "$RFA/.bionic/docs/$FA_REC")|$(fa_born)"
 cp "$PFA" "$TMPROOT/fa-before"
 poke "$RFA" task-add --findings "$FA_REC"
 expect_eq "FA-1 with no row answering them, the command is refused (exit 1), births nothing and leaves the plan as it was" "1|" "$RC|$(fa_born)"
 expect_true "FA-1b …byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
-expect_eq "FA-1c …it prints a row and a section for findings 1, 2 and 5 alone, one each" "T8 T9 T10|#1;#2;#5" \
-  "$(printf '%s\n' "$OUT" | sed -n 's/^| \(T[0-9]*\) |.*/\1/p' | paste -sd' ' -)|$(printf '%s\n' "$OUT" | sed -n "s/^.*It answers [^ ,]*\(#[0-9]*\)[,.].*/\1/p" | paste -sd';' -)"
+expect_eq "FA-1c AC-5.5 …it prints one row and one section for each of causes 1, 2 and 5, the three places of cause 1 in one" "T8 T9 T10|#1;#2;#5" \
+  "$(fa_rows)|$(printf '%s\n' "$OUT" | sed -n "s/^.*It answers [^ ,]*\(#[0-9]*\)[,.].*/\1/p" | paste -sd';' -)"
 # fails-when: a printed row lacks its complexity or its artifact (FA-1f), so as pasted it does not start (FA-5).
-fa_rec() { printf 'lib/f%s.sh, record/wave-01-fixture/T%s.md|record/wave-01-fixture/T%s.md' "$1" "$2" "$2"; }
-expect_eq "FA-1f …each with the complexity of its severity, and its record as artifact and in Files" \
-  "complex|$(fa_rec 1 8);complex|$(fa_rec 2 9);standard|$(fa_rec 5 10)" \
+fa_rec() { printf '%s, record/wave-01-fixture/T%s.md|record/wave-01-fixture/T%s.md' "$1" "$2" "$2"; }
+expect_eq "FA-1f …each with the complexity of its severity, every file of its places once, and its record as artifact and in Files" \
+  "complex|$(fa_rec 'lib/f1.sh, lib/f1b.sh' 8);complex|$(fa_rec lib/f2.sh 9);standard|$(fa_rec lib/f5.sh 10)" \
   "$(printf '%s\n' "$OUT" | sed -n 's/^| T.* complexity: \([a-z]*\) .*| \(lib[^|]*\) | \([^|]*\) |$/\1|\2|\3/p' | paste -sd';' -)"
-expect_contains "FA-1d …it names the deferred finding it left and why" "$FA_REC#4: moved to defer" "$OUT"
-expect_contains "FA-1e …and the finding outside the policy" "$FA_REC#3: S3 on is outside fix-policy" "$OUT"
-ta_put "$PFA" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"
-printf '\n%s\n' "$(printf '%s\n' "$OUT" | awk '/^poker:/ { if (f) exit; next } /^## T/ { f = 1 } f')" >> "$PFA"
-plan_fixture_reuse "$PFA" T8 T9 T10
+expect_eq "FA-1d …and says of each other cause why there is no row: unweighed with the call to make, shipped, named fixed" \
+  "$FA_REC#3: unweighed: no call says it is fixed or ships; to fix it, finding-move $FA_REC#3 fix --why '<why>'.;$FA_REC#4: called to ship, by orchestrator: weighed; to fix it, finding-move $FA_REC#4 fix --why '<why>'.;$FA_REC#6: T7 is named as its fix." \
+  "$(printf '%s\n' "$OUT" | sed -n 's/^poker: task-add — left //p' | paste -sd';' -)"
+fa_paste T8 T9 T10
 poke "$RFA" task-add --findings "$FA_REC"
 [ "$RC" = 0 ] || show_out 8
-expect_eq "FA-2 the rows pasted, the same command births each of its finding alone (exit 0)" \
+expect_eq "FA-2 the rows pasted, the same command births each of its cause alone (exit 0)" \
   "0|T8=$FA_REC#1;T9=$FA_REC#2;T10=$FA_REC#5" "$RC|$(fa_born)"
-expect_eq "FA-2b the row's section opens on the finding's title and holds its reference" "The defect number 1. It answers $FA_REC#1, at lib/f1.sh:3." "$(fa_section T8)"
+expect_eq "FA-2b AC-5.5 the row's section opens on the cause, its reference and all three places" \
+  "Writer 1 drops its error. It answers $FA_REC#1, at lib/f1.sh:3, lib/f1b.sh:9, lib/f1.sh:20." "$(fa_section T8)"
+expect_eq "FA-2c …then says who called the fix, the reason and what a fix cost at the call; one with no figure recorded says none, the person's names them" \
+  "Called to be fixed by orchestrator: a \"lost\" save. The least a fix cost then: 5801 s (merge check 97 s, whole run 5704 s, owed already by T7,x.md#2, read not taken yet).|Called to be fixed by $GIT_AUTHOR_NAME: weighed." \
+  "$(fa_section T8 2)|$(fa_section T10 2)"
 FA_BORN="$(fa_born)"; cp "$PFA" "$TMPROOT/fa-before"
 poke "$RFA" task-add --findings "$FA_REC"
 expect_eq "FA-3 a third call births nothing and leaves the plan as it was (exit 0)" "0|$FA_BORN" "$RC|$(fa_born)"
 expect_true "FA-3b …byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" "$PFA"
-expect_contains "FA-3c …naming each finding born already and its row" "$FA_REC#1: born already, as T8" "$OUT"
+expect_contains "FA-3c …naming each cause born already and its row" "$FA_REC#1: born already, as T8" "$OUT"
 cp "$RFA/.bionic/docs/$FA_REC" "$RFA/.bionic/docs/record/wave-01-fixture/critic-structure.md"
 poke "$RFA" task-add --findings record/wave-01-fixture/critic-structure.md
 expect_eq "FA-4 a record no review registered is refused (exit 1), nothing born" "1|$FA_BORN" "$RC|$(fa_born)"
@@ -2539,6 +2565,80 @@ expect_true "FA-4b …the plan byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" 
 poke "$RFA" start T8
 expect_eq "FA-5 a row pasted as printed starts: the senior builder, its brief naming its record" "0|1|record/wave-01-fixture/T8.md" \
   "$RC|$(outg 'dispatch:' | /usr/bin/grep -c bionic:senior-implementor)|$(sed -n 's/^Expected artifact: //p' "$RFA/.bionic/docs/record/wave-01-fixture/briefs/T8.md")"
+poke "$RFA" task-add T10 --drop --why 'the fix is made another way'
+poke "$RFA" task-add --findings "$FA_REC"
+expect_eq "FA-6 the row of cause 5 dropped, its section still in the plan: a new row is printed for it, and the dropped one is not born again" \
+  "1|T11|0" "$RC|$(fa_rows)|$(outg -c 'registered already' || :)"
+unbound
+
+section "§WEIGHED: a fix task is born only of a cause called to be fixed, whatever its rating and whatever the plan's fix-policy: says (AC-5.1)"
+# fails-when: an S1 with no call is born, or the refusal names no call to make (WE-1); the log loses the call's reason or cost,
+# or the birth says it was judged or promoted (WE-2); a cause that ships, one a row is named to fix with no call, or one
+# changed since the orchestrator's call is born, by either command (WE-3), or one an open decision asks the person (WE-8), or one uncalled beside a called one (WE-4); a
+# rating or a judgment typed is taken (WE-5); a called S3 is refused for the policy or for its question's full reads (WE-6).
+bound 300
+sr_world weighed; RWE="$RSR"; PWE="$PSR"; WE_H="$(git -C "$RWE" rev-parse HEAD)"; WE_L="$(plan_fixture_log "$PWE")"
+awk '{ print } /^rigor: / && !d { d = 1; print "fix-policy: S1" }' "$PWE" > "$PWE.n" && mv "$PWE.n" "$PWE"
+WE_R="record/wave-01-fixture/critic-adversarial.md"; mkdir -p "$RWE/.bionic/docs/record/wave-01-fixture"
+fr_causes "$WE_H" "$WE_H" adversarial flag whole 'S1 on yes lib/w1.sh:1' 'S3 off no lib/w2.sh:1' 'S2 on no lib/w3.sh:1' 'S2 on no lib/w4.sh:1' \
+  'S2 on no lib/w5.sh:1' 'S2 on no lib/w6.sh:1' 'S2 on no lib/w7.sh:1' > "$RWE/.bionic/docs/$WE_R"
+{ fr_proof "$WE_H" "$WE_R" adversarial flag whole 2026-10-20T00:00:00Z
+  fr_call "$WE_R#3" defer orchestrator 2026-10-20T01:00:00Z; fr_call "$WE_R#4" defer "$GIT_AUTHOR_NAME" 2026-10-20T01:00:00Z
+  printf 'run/v1|ev=finding|ref=%s#5|to=fixed|row=T1|by=orchestrator|at=2026-10-20T01:00:00Z\n' "$WE_R"
+  fr_call "$WE_R#6" fix orchestrator 2026-10-20T01:00:00Z 'S3 on no lib/w6.sh'; } >> "$WE_L"
+seal_fixture "$PWE" "$WE_L"
+we_add() { ta_add "$RWE" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "$2" --born "$3"; }
+we_born() { log_untag < "$WE_L" | /usr/bin/grep "|ev=born|row=$1|" | sed 's/|sum=.*//; s/.*|row=/row=/' || :; }
+we_says() { outg -cF -- "$1" || :; }
+WE_N="unweighed: no call says it is fixed or ships"
+we_add T8 lib/w1.sh "$WE_R#1"
+expect_eq "WE-1 AC-5.1 an S1 with no call is refused (exit 1), unborn, and the refusal prints the call that makes it a fix" "1||1" \
+  "$RC|$(we_born T8)|$(we_says "$WE_R#1 is $WE_N; nothing is born. To fix it: finding-move $WE_R#1 fix --why '<why>', then task-add T8 again.")"
+poke "$RWE" task-add --findings "$WE_R"
+expect_eq "WE-1b …and --findings prints no row, for it or for any other, naming the same call" "0||1" \
+  "$RC|$(outg -o '^| T[0-9]*' | paste -sd' ' -)|$(we_says "left $WE_R#1: $WE_N; to fix it, finding-move $WE_R#1 fix --why '<why>'")"
+poke "$RWE" finding-move "$WE_R#1" fix --why 'a save is lost'
+poke "$RWE" task-add T8 --born "$WE_R#1"
+expect_eq "WE-2 AC-5.1 called to be fixed, the same row is born (exit 0) and the log holds the call's reason and cost, the birth its rating and cause alone" \
+  "0|row=T8|reason=review S1 on|finding=$WE_R#1|to=fix|by=orchestrator|why=a save is lost|check=none|run=none|read=none" \
+  "$RC|$(we_born T8)|$(log_untag < "$WE_L" | /usr/bin/grep "|ev=finding|ref=$WE_R#1|" | tail -1 | tr '|' '\n' | /usr/bin/grep -E '^(to|by|why|check|run|read)=' | paste -sd'|' -)"
+WE_F="finding-move $WE_R"
+for c in "3~is called to ship, by orchestrator: weighed~$WE_F#3 fix --why '<why>'" \
+  "4~is called to ship, by $GIT_AUTHOR_NAME: weighed~$WE_F#4 fix --why '<why>' --starter person" \
+  "5~is $WE_N~$WE_F#5 fix --why '<why>'" "6~is $WE_N~$WE_F#6 fix --why '<why>'"; do
+  IFS='~' read -r k w m <<< "$c"; we_add "T2$k" "lib/w$k.sh" "$WE_R#$k"
+  expect_eq "WE-3 cause $k, $w: refused (exit 1), unborn, its own call named" "1||1" "$RC|$(we_born "T2$k")|$(we_says "$WE_R#$k $w; nothing is born. To fix it: $m, then")"
+done
+we_add T30 "lib/w1.sh,lib/w2.sh" "$WE_R#1,$WE_R#2"
+expect_eq "WE-4 one row for a called cause and one with no call is refused for the second" "1||1" "$RC|$(we_born T30)|$(we_says "$WE_R#2 is $WE_N")"
+WE_S=""; for c in "--born 'review S1 on'" "--born 'review S3 off'" "--born '$WE_R#2' --judged cheap" "--judged cheap" "--born '$WE_R#2' --judged"; do
+  eval "poke \"\$RWE\" task-add T30 $c"; WE_S="$WE_S$RC"; done
+expect_eq "WE-5 a rating typed, or a judgment, is the usage error (exit 2), nothing born" "22222|" "$WE_S|$(we_born T30)"
+poke "$RWE" task-add T30 --born 'review S1 on'
+expect_contains "WE-5b …the rating told to name its cause" "--born 'review S1 on' names no cause; write <record>#<n>" "$OUT"
+# A second full read at a later head, passing, so the question is read in full twice.
+WE_H2="$(s57_commit "$RWE" lib/w9.sh H2)"; { fr_proof "$WE_H2" record/wave-01-fixture/full-2.md adversarial pass whole 2026-10-20T00:01:00Z; } >> "$WE_L"; seal_fixture "$PWE" "$WE_L"
+poke "$RWE" finding-move "$WE_R#2" fix --why 'cheap beside the others'; we_add T31 lib/w2.sh "$WE_R#2"
+expect_eq "WE-6 a cause rated S3 off, its question read in full twice and the plan's fix-policy: S1, is born once called to be fixed" \
+  "2|0|row=T31|reason=review S3 off|finding=$WE_R#2" \
+  "$(bash -c '. "$1/loader.sh"; . "$1/units.sh"; units_full_reads "$2" adversarial; echo "$UNITS_FULL"' _ "$SP_SCR/lib" "$PWE")|$RC|$(we_born T31)"
+# The seventh cause is called to be fixed by the orchestrator, then put to the person: while they are asked, that call does not stand.
+poke "$RWE" finding-move "$WE_R#7" fix --why 'a small fix'; WE_S="$RC"
+poke "$RWE" decisions put D1 'whether cause 7 ships' --holds none "${PUT_PARTS[@]}" --grants "1=finding:$WE_R#7:fix" --grants "2=finding:$WE_R#7:defer"; WE_S="$WE_S$RC"
+we_add T32 lib/w7.sh "$WE_R#7"; WE_M="session-poker.sh decisions rule D1 --option <k>, or"
+WE_S="$WE_S|$RC|$(we_born T32)|$(outg -c "$WE_R#7 is asked as D1; nothing is born. To fix it: bash .*$WE_M" || :)"
+poke "$RWE" task-add --findings "$WE_R"
+expect_eq "WE-8 a cause called to be fixed, then put to the person, is refused (exit 1), unborn, and left by --findings, each naming the ruling of that decision" \
+  "00|1||1|1" "$WE_S|$(outg -c "left $WE_R#7: asked as D1; to fix it, bash .*$WE_M" || :)"
+# Every verb a refusal of the add names, found after `it: `, `then ` or `; or ` and before its operand, or after the poker's own path.
+WE_VERBS="$(awk '/ta_called\(\)/ { on = 1 } on && /die \"task-add refused|TA_MAKE=/ { s = $0
+  while (match(s, /(it: |then |; or |TA_MAKE=")[a-z][a-z-]* (\$|<|again)|session-poker\.sh [a-z][a-z-]*/)) { w = substr(s, RSTART, RLENGTH); sub(/^(it: |then |; or |TA_MAKE="|session-poker\.sh )/, "", w); sub(/ .*$/, "", w); print w; s = substr(s, RSTART + RLENGTH) } }' \
+  "${BIONIC_HOOKS_DIR}/poker/plan.sh" | sort -u | paste -sd, -)"
+expect_eq "WE-7 the verbs the refusals name are read (finding-move, task-add and proof-add among them)" " finding-move proof-add task-add" \
+  "$(for v in finding-move proof-add task-add; do case ",$WE_VERBS," in (*",$v,"*) printf ' %s' "$v" ;; esac; done)"
+WE_S=""
+for v in $(printf '%s' "$WE_VERBS" | tr ',' ' '); do poke "$RWE" "$v"; case "$OUT" in *"unknown verb"*) WE_S="$WE_S $v" ;; esac; done
+expect_eq "WE-7b …and each dispatches: none answers unknown verb" "" "${WE_S# }"
 unbound
 
 section "§BY-MISTAKE: a call to ship is the person's for the top rating, a plain mistake or an unmet criterion, and theirs is never replaced (AC-5.6)"

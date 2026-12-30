@@ -700,16 +700,48 @@ EOF
     exit 0
   }
 
-  # ta_policy_admits -> 0 when finding_read's finding is a fix by fix-policy: or the person's move to fix.
-  ta_policy_admits() { [ "$FR_P" = fix ] || fix_policy_covers "$TA_POL" "$FR_S" "$FR_R"; }
+  # ta_called <record>#<n>, after finding_read -> 0 when that cause is called to be fixed; 1 with TA_NOT, why it is not, and
+  # TA_MAKE, the call that makes it so; 2 unread. A move that only names the row of a fix is no call.
+  ta_called() {
+    local call why
+    _proof_finding_item "$TA_PLAN" "$1" || return 2
+    line_field_v call "$_PROOF_ITEM" mcall; line_field_v why "$_PROOF_ITEM" mwhy
+    TA_NOT="unweighed: no call says it is fixed or ships"
+    TA_MAKE="finding-move $(clean "$1") fix --why '<why>'"
+    case "$FR_P:$call" in
+      fix:fix:*) return 0 ;;
+      unweighed:*|fix:) return 1 ;;
+      asked:*) TA_NOT="asked as $_PROOF_ASKED"; TA_MAKE="$(finding_decide "$1")"; return 1 ;;
+    esac
+    TA_NOT="called to ship${call:+, by ${call#*:}}${why:+: $(ta_said "$why")}"
+    case "${call#*:}" in ''|orchestrator) ;; *) TA_MAKE="$TA_MAKE --starter person" ;; esac
+    return 1
+  }
+  ta_said() { clean "$(printf '%s' "$1" | sed 's/\\\(.\)/\1/g')"; }  # <a logged field> -> it as typed
+  # ta_call_said -> the call ta_called read: who made it, why, and the least a fix cost then, each part as the call holds it.
+  ta_call_said() {
+    local by why shared k v w sum="" parts=""
+    line_field_v by "$_PROOF_ITEM" mby; line_field_v why "$_PROOF_ITEM" mwhy; line_field_v shared "$_PROOF_ITEM" mshared
+    why="$(ta_said "$why")"
+    for k in "check merge check" "run whole run" "read read"; do
+      line_field_v v "$_PROOF_ITEM" "m${k%% *}"
+      case "$v" in '') continue ;; none) v="not taken yet" ;; *[!0-9]*) v="not read" ;; *) sum=$(( ${sum:-0} + v )); v="$v s" ;; esac
+      w=" $shared"
+      case "$w" in *" ${k%% *}:"*) w="${w##* "${k%% *}":}"; v="$v, owed already by ${w%% *}" ;; esac
+      parts="$parts, ${k#* } $v"
+    done
+    printf 'Called to be fixed by %s: %s.' "$by" "${why%.}"
+    [ -z "$parts" ] || printf ' The least a fix cost then: %s (%s).' "${sum:-not known}${sum:+ s}" "${parts#, }"
+  }
 
-  # task-add --findings <record>: a finding the policy admits is born once a row's section answers it, as start births
-  # a row; for one no row answers, the row and section to paste are printed and the verb exits 1. The printed row holds
-  # every cell a start reads: a complexity, which names its role, and its own record as artifact and among its Files. A
-  # fix of an S1 or S2 is complex, since harm or a broken core function wants the senior builder; a milder one is standard.
+  # task-add --findings <record>: a cause called to be fixed is born once a row's section answers it, as start births
+  # a row; for one no row answers, one row and one section to paste are printed, every place in them, and the verb exits 1.
+  # The printed row holds every cell a start reads: a complexity, which names its role, and its own record as artifact and
+  # among its Files. A fix of an S1 or S2 is complex, since harm or a broken core function wants the senior builder; a
+  # milder one is standard. A cause left without a row is named with the reason.
   # The findings are the registered reading's (`proof_registered`), and a newer one is named.
   poker_verb_task_findings() {
-    local rec="$TA_FINDINGS" got n w t f at b cx art settled keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
+    local rec="$TA_FINDINGS" got n w t f at b cx art settled born keep="" id ids="" k m ans rows owed="" again="task-add --findings $TA_FINDINGS"
     bionic_need owed.sh owed_findings_settled || poker_unloaded owed.sh "$again"
     proof_registered "$TA_PLAN" "$(docs_root "$REPO_REAL")" "$rec"
     case $? in
@@ -718,26 +750,39 @@ EOF
       *) die "task-add refused — $(clean "${_PROOF_GOT:-$rec is no review the run registered: proof-add review $rec --question <question> --reader <name>}"); nothing is born. Fix: bash ${HOOK_DIR}/session-poker.sh task-add --findings <a review's record>"; exit 1 ;;
     esac
     [ -z "$_PROOF_NEWER" ] || say "task-add — the newest reading in $(clean "$rec") is not registered, so its findings are left out: proof-add review $(clean "$rec") --question <question> --reader <name>."
-    TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
-    settled="$(owed_findings_settled "$TA_PLAN" "$REPO_REAL")" || poker_fold_unread "$again"
+    settled="$(owed_findings_settled "$TA_PLAN" "$REPO_REAL")" && born=$'\n'"$(_units_born_firsts "$TA_PLAN")" || poker_fold_unread "$again"
     for n in $(printf '%s\n' "$got" | cut -f1); do
       id="$rec#$n"
       finding_read "$TA_PLAN" "$REPO_REAL" "$id" || { die "task-add refused — $FR_WHY; nothing is born, so run again: bash ${HOOK_DIR}/session-poker.sh $again"; exit 1; }
-      # A finding moved to fix is settled, and its fix task is what that move asks for.
-      w="$(printf '%s\n' "$settled" | awk -F'\t' -v f="$id" '$1 == f && $3 != "moved to fix" { print $3; exit }')"
-      if [ -n "$w" ]; then case "$w" in "task-add "*) w="born already, as ${w#task-add }" ;; "waived "*) w="what it refutes is waived, ${w#waived }" ;; esac
-      elif ! ta_policy_admits; then w="$FR_S $FR_R is outside fix-policy: $TA_POL"
-      else
-        cx=standard; case "$FR_S" in S[12]) cx=complex ;; esac
-        keep="$keep$n	$FR_W	$cx	$FR_T"$'\n'; continue
-      fi
+      # A move to fix or defer is the call itself, which ta_called reads.
+      IFS=$'\t' read -r k w <<< "$(printf '%s\n' "$settled" | awk -F'\t' -v f="$id" '$1 == f && $3 !~ /^moved to (fix|defer)$/ { print $2 "\t" $3; exit }')"
+      case "$w" in
+        '') ta_called "$id"
+            case $? in
+              0) cx=standard; case "$FR_S" in S[12]) cx=complex ;; esac
+                 # Its places: the first, then every further one, and each file of them once.
+                 f=""; at=""
+                 for w in $FR_W $(printf '%s\n' "$got" | awk -F'\t' -v n="$n" '$1 == n { print $9 }'); do
+                   [ "$w" != - ] || continue
+                   at="$at, $w"; case ", $f, " in *", ${w%:*}, "*) ;; *) f="$f${f:+, }${w%:*}" ;; esac
+                 done
+                 keep="$keep$n	$cx	${f:-$rec}	${at:+, at ${at#, }}.	$FR_T	$(ta_call_said)"$'\n'; continue ;;
+              1) w="$TA_NOT; to fix it, $TA_MAKE" ;;
+              *) poker_fold_unread "$again" ;;
+            esac ;;
+        "task-add "*) w="born already, as ${w#task-add }" ;;
+        "waived "*) w="what it refutes is waived, ${w#waived }" ;;
+        "moved to fixed") [ "$k" = - ] || w="$k is named as its fix" ;;
+      esac
       say "task-add — left $(clean "$id"): $w."
     done
     rows="$(plan_read_rows "$TA_PLAN" Tasks id 2>/dev/null | sed -n 's/^id=\([^	]*\).*/\1/p')"
     m="$(printf '%s\n' "$rows" | sed -n 's/^T\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)"
-    ans="$(for k in $rows; do plan_read_section "$TA_PLAN" "$k" 2>/dev/null | sed -n "s/.*It answers \([^ ,]*#[0-9][0-9]*\)[,.].*/\1	$k/p"; done)"
+    # The section says what it answers before anything else, and a row born already is no answer: it was dropped or it landed.
+    ans="$(for k in $rows; do case "$born" in (*$'\n'"$k"$'\t'*) continue ;; esac
+      plan_read_section "$TA_PLAN" "$k" 2>/dev/null | sed -n "s/.*It answers \([^ ,]*#[0-9][0-9]*\)[,.].*/\1	$k/p" | head -1; done)"
     b="${rec##*/}"; b="Fix ${b%.md}#"
-    while IFS='	' read -r n w cx t; do
+    while IFS='	' read -r n cx f at t w; do
       [ -n "$n" ] || continue
       id="$(printf '%s\n' "$ans" | awk -F'\t' -v f="$rec#$n" '$1 == f { print $2; exit }')"
       if [ -n "$id" ]; then
@@ -747,15 +792,14 @@ EOF
       fi
       m=$((m + 1)); id="T$m"
       t="${t//\`/}"; t="${t// · /, }"; t="${t%.}"; t="$(printf '%s' "${t:0:1}" | tr '[:lower:]' '[:upper:]')${t:1}"
-      f="${w%:*}" at=", at $w"; [ "$w" != - ] || { f="$rec"; at=""; }
       art="record/$(proof_plan_slug "$TA_PLAN")/$id.md"
       set --
       for k in $(plan_read_rows "$TA_PLAN" Tasks id 2>/dev/null | sed -n '1{s/=[^	]*//g;p;}'); do
-        case "$k" in id) w="$id" ;; step) w="$TA_CUR" ;; kind) w=build ;; task) w="$b$n. $t. · complexity: $cx · born: review" ;; files) w="$f, $art" ;;
-          artifact) w="$art" ;; size) w=30 ;; status) w=pending ;; *) w='—' ;; esac
-        set -- "$@" "$k=$w"
+        case "$k" in id) k="id=$id" ;; step) k="step=$TA_CUR" ;; kind) k=kind=build ;; task) k="task=$b$n. $t. · complexity: $cx · born: review" ;; files) k="files=$f, $art" ;;
+          artifact) k="artifact=$art" ;; size) k=size=30 ;; status) k=status=pending ;; *) k="$k=—" ;; esac
+        set -- "$@" "$k"
       done
-      owed="$owed$(ta_line "${rows%%$'\n'*}" "$@")"$'\n'"## $id — $b$n"$'\n\n'"$t. It answers $rec#$n$at."$'\n\n'"cause: $t · belongs: $f"$'\n'"changes: none"$'\n'"${UNITS_REUSE_FORMS%%$'\n'*}"$'\n\n'"Fill reuse:, or end it none fits: <why>. Set changes: and the row's deps before start when two fixes touch one function."$'\n\n'
+      owed="$owed$(ta_line "${rows%%$'\n'*}" "$@")"$'\n'"## $id — $b$n"$'\n\n'"$t. It answers $rec#$n$at"$'\n\n'"$w"$'\n\n'"cause: $t · belongs: $f"$'\n'"changes: none"$'\n'"${UNITS_REUSE_FORMS%%$'\n'*}"$'\n\n'"Fill reuse:, or end it none fits: <why>. Set changes: and the row's deps before start when two fixes touch one function."$'\n\n'
     done <<< "$keep"
     say "task-add — born of $(clean "$rec"):${ids:- none}."
     [ -n "$owed" ] || exit 0
@@ -818,7 +862,7 @@ EOF
     esac
     case "$TA_TAG:${TA_BORN}${TA_BORN_IDS}:$TA_BORN_SUITE" in
       'born: '*'::')
-        die "REFUSED — the task cell of $TA_ID says $TA_TAG, and task-add names no --born: name what it was born of (--born <record>#<n>, 'review S<n> <on|off>', own or regression:<name>), or take the tag out of the cell. Nothing is born."
+        die "REFUSED — the task cell of $TA_ID says $TA_TAG, and task-add names no --born: name what it was born of (--born <record>#<n>, own or regression:<name>), or take the tag out of the cell. Nothing is born."
         exit 1 ;;
     esac
     # A row born of anything but a regression (its suite is its cause), or added after approval, states its cause:
@@ -826,7 +870,6 @@ EOF
     TA_OF=""
     if [ -n "$TA_BORN_IDS" ]; then TA_OF="born of $TA_BORN_IDS"
     elif [ "$TA_BORN" = own ]; then TA_OF="born of the orchestrator's own call"
-    elif [ -n "$TA_BORN" ]; then TA_OF="born of $TA_BORN"
     elif [ -z "$TA_BORN_SUITE" ]; then
       if [ -z "${ST_ID:-}" ] || owed_plan_rows "$TA_PLAN" 2>/dev/null | awk -F'\t' -v r="$TA_ID" '$1 == r && $2 == "added" { f = 1 } END { exit !f }'; then
         TA_OF="added to the plan after its approval"
@@ -837,7 +880,7 @@ EOF
       die "REFUSED — $TA_ID is $TA_OF, and its section states no cause line. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words, then task-add $TA_ID again:"$'\n'"cause: <the cause> · belongs: <where the thing belongs> · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
       exit 1
     fi
-    # A fix, born of a finding, a rating or the orchestrator's own call, says which shared functions its change alters
+    # A fix, born of a finding or the orchestrator's own call, says which shared functions its change alters
     # the meaning of, or none, so every file that uses one is in its Files (searched below, once they are final). A
     # regression-born row is bounded by its suite. An absent line is never read as none.
     TA_CHANGES=""
@@ -914,14 +957,11 @@ EOF
       fi
     fi
 
-    # A review-born row passes two guards or is refused with the plan unchanged: (1) `ta_policy_admits` (S1,S2-on when
-    # no `fix-policy:`); (2) a fix whose section names the fix it follows (`units_returns`) is held at a fault's second
-    # return. No count of fixes holds a fix: a run states its added tasks by cause. In-diff and never-re-read are not
-    # this verb's. Each finding is read from a registered reading's record (`finding_read`); the rating is the gravest,
-    # lowest S then on before off; a promotion keeps the reader's.
-    TA_BORN_MARK=""; TA_OFF=""; TA_OFF_RATING=""; TA_RETURN=""; TA_REMEDY=""; TA_CALL_ID=""; TA_DIAG=""
-    TA_POL="$(units_fix_policy "$TA_PLAN")" || TA_POL=""
-    # A finding the person moved to defer is born no row, whatever its rating; the refusal names the move.
+    # A review-born row passes two guards or is refused with the plan unchanged: (1) each cause it answers is called to be
+    # fixed (`ta_called`), whatever its rating; (2) a fix whose section names the fix it follows (`units_returns`) is held at
+    # a fault's second return. No count of fixes holds a fix: a run states its added tasks by cause. Each finding is read
+    # from a registered reading's record (`finding_read`); the rating is the gravest, lowest S then on before off.
+    TA_RETURN=""; TA_REMEDY=""; TA_CALL_ID=""; TA_DIAG=""
     if [ -n "$TA_BORN_IDS" ]; then
       TA_BEST=""
       for TA_BID in $(printf '%s' "$TA_BORN_IDS" | tr ',' ' '); do
@@ -929,12 +969,13 @@ EOF
           die "task-add refused — $FR_WHY; nothing is born."
           exit 1
         fi
-        TA_MV="$(_proof_moved_to "$TA_PLAN" "$TA_BID")" \
-          || poker_fold_unread "task-add $TA_ID with the same arguments"
-        if [ "$TA_MV" = defer ]; then
-          die "task-add refused — $(clean "$TA_BID") was moved to defer, and its newest move stands: $(clean "$(proof_move_line "$TA_PLAN" "$TA_BID")"); $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix, then task-add again."
-          exit 1
-        fi
+        ta_called "$TA_BID"
+        case $? in
+          0) ;;
+          1) die "task-add refused — $(clean "$TA_BID") is $TA_NOT; nothing is born. To fix it: $TA_MAKE, then task-add $TA_ID again."
+             exit 1 ;;
+          *) poker_fold_unread "task-add $TA_ID with the same arguments" ;;
+        esac
         # An S1, rated by finding_read above, is born whatever the passes, with no diagnosis past them.
         units_loop_stop "$TA_PLAN" "${TA_BID%#*}"; TA_LS=$?
         if [ "$TA_LS" = 0 ] && [ "$FR_S" != S1 ]; then
@@ -952,38 +993,10 @@ EOF
         esac
         TA_RANK="${FR_S#S}$( [ "$FR_R" = on ] && printf 0 || printf 1 )"
         if [ -z "$TA_BEST" ] || [ "$TA_RANK" -lt "$TA_BEST" ]; then TA_BEST="$TA_RANK"; TA_BORN="review $FR_S $FR_R"; fi
-        if ! ta_policy_admits; then
-          [ -n "$TA_OFF" ] || { TA_OFF="$TA_BID"; TA_OFF_RATING="review $FR_S $FR_R"; }
-          # From a question's second full read on, a finding of the third severity or lower ships as a stated limit,
-          # so no fix of one is opened on the orchestrator's judgment alone.
-          case "$FR_S:${TA_JUDGED:+j}" in S[34]:j)
-            units_full_reads "$TA_PLAN" "${TA_BID%#*}" || poker_fold_unread "task-add $TA_ID with the same arguments"
-            if [ "$UNITS_FULL" -ge "$UNITS_FULL_READS" ]; then
-              die "task-add refused — $(clean "$TA_BID") is $FR_S $FR_R, outside fix-policy: $TA_POL, and $UNITS_FULL_Q is read in full $UNITS_FULL times: it ships as a stated limit, opening no fix on your judgment; $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix, the person's choice, then task-add again."
-              exit 1
-            fi ;;
-          esac
-        fi
-      done
-      TA_BORN_MARK=" of=$TA_BORN_IDS"
-      if [ -n "$TA_OFF" ] && [ -z "${TA_JUDGED:-}" ]; then
-        die "task-add refused — born: $TA_OFF_RATING is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; the finding goes to the review findings disposition (AC-10.3). To fix $(clean "$TA_OFF") anyway: finding-move $(clean "$TA_OFF") fix, the person's choice, then task-add again; or task-add $TA_ID --born $(clean "$TA_OFF") --judged '<why>' (yours)."
-        exit 1
-      fi
-      # A gravest rating outside the policy got here by a move to fix or by the orchestrator's judgment: a move marks
-      # the row promoted, a judgment does not.
-      TA_RATING="${TA_BORN#review }"
-      fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }" || [ -n "${TA_JUDGED:-}" ] || TA_BORN_MARK="$TA_BORN_MARK promoted"
-    elif [ -n "$TA_BORN" ] && [ "$TA_BORN" != own ]; then
-      # A typed rating names no question: while one owes a diagnosis, the fix names its finding.
-      for TA_Q in $PROOF_QUESTIONS; do
-        units_loop_stop "$TA_PLAN" "$TA_Q" || [ $? = 1 ] || poker_fold_unread "task-add $TA_ID --born '$TA_BORN'"
-        [ -z "$UNITS_DIAG_Q" ] || [ -n "$UNITS_DIAG" ] || { die "task-add refused — $TA_BORN names no finding, while $TA_Q ${UNITS_LOOP_FULL:+is past its cap and }owes a diagnosis: task-add $TA_ID --born <record>#<n>. Nothing is born."; exit 1; }
       done
     fi
-    TA_CELL_TASK="$TA_TASK"; TA_BY=""; [ -z "${TA_JUDGED:-}" ] || TA_BY=orchestrator
+    TA_CELL_TASK="$TA_TASK"; TA_BY=""
     if [ -n "$TA_BORN$TA_BORN_SUITE" ]; then
-      TA_RATING="${TA_BORN#review }"; [ -z "$TA_BORN_SUITE" ] || TA_RATING=regression
       # A row on the orchestrator's own call stays before the release approval and inside the files the other rows
       # name, its tests aside: any tests/<name>.test.sh and any file under tests/lib/ is the fix's own to name. Past
       # either the fix is the person's.
@@ -1010,9 +1023,6 @@ EOF
           die "task-add refused — born: own names files outside the plan's: $TA_OUT, so it changes what the release contains, the person's to approve: take ' · born: own' out of $TA_ID's task cell, show the change with bash ${HOOK_DIR}/session-poker.sh plan-amend, and on the person's approve plan, task-add $TA_ID again. $TA_ID stands in the plan unborn until then. A fix born of a failed whole run is born of it: end its task cell with ' · born: regression' and run: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID --born regression:${TA_RED%%,*}"
           exit 1
         fi
-      elif [ -z "$TA_BORN_IDS$TA_BORN_SUITE" ] && ! fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }"; then
-        die "task-add refused — born: $TA_BORN is outside fix-policy: $TA_POL; $TA_ID stands in the plan unborn, the person's to remove; a typed rating carries no finding to judge: to fix one anyway: task-add $TA_ID --born <record>#<n> --judged '<why>' (yours)."
-        exit 1
       fi
       TA_RETURN=""; TA_REMEDY=""
       # A fix's section may say `follows: <row>`, the earlier fix it answers; the fixes it names in turn make the chain.
@@ -1105,7 +1115,6 @@ EOF
     fi
     poker_say_notes "judged at the plan's approval, so not refused" "$TA_FAULTS"
 
-    case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
     TA_MIN=""
     if [ "$TA_BORN" = own ] || { [ -n "${TA_CALL:-}" ] && [ -n "$TA_RETURN" ]; }; then
       TA_MIN="$(plan_row_minutes "$TA_PLAN" "$TA_ID")" || {
@@ -1124,8 +1133,8 @@ EOF
         || { TA_RC=$?; DIE_SAID="— its call on a second return is not recorded"; exit "$TA_RC"; }
     fi
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
-         "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
-         "" "$(units_section_sum "$TA_PLAN" "$TA_ID")" "$TA_DIAG"; then
+         "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" \
+         "$(units_section_sum "$TA_PLAN" "$TA_ID")" "$TA_DIAG"; then
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi

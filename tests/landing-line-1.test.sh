@@ -435,7 +435,8 @@ RK9="$(kl_world)"; PK9="$(ll_plan "$RK9")"; ww_poke "$RK9" known-limits-part T3 
 awk '{ print } /^working-branch: / && !d { print "fix-cap: 3"; d = 1 }' "$PK9" > "$PK9.n" && mv "$PK9.n" "$PK9"
 awk '{ print } /^\| T3 \| 7 \|/ { print "| T6 | 4 | build | the first limit. The stale entry is fixed. · born: review | — | 10 | REQ-1 | lib/x.sh | — |" }' "$PK9" > "$PK9.n" && mv "$PK9.n" "$PK9"
 printf '\n## T6 — the first limit\n\ncause: the first deferral is cheap to fix · removed by: the row\nchanges: none\n' | plan_fixture_add "$PK9"
-KL9_ADD="$(ww_poke "$RK9" task-add T6 --born record/wave-x/critic.md#1 --judged 'the first limit is cheap to fix')"; KL9_RC=$?
+ww_put "$RK9" 2026-10-20T00:00:03Z proof_finding_event ref=record/wave-x/critic.md#1 to=fix by=orchestrator "why=the first limit is cheap to fix"
+KL9_ADD="$(ww_poke "$RK9" task-add T6 --born record/wave-x/critic.md#1)"; KL9_RC=$?
 printf 'fixed\n' > "$RK9/fix.txt"; git -C "$RK9" add fix.txt && git -C "$RK9" commit --quiet -m 'T6: the first limit fixed'
 KL9_C="$(kl_tip "$RK9")"; KL9_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 printf 'run/v1|ev=dispatch|row=T6|name=implementor|at=%s\nrun/v1|ev=verdict|row=T6|commit=%s|suite=a.test.sh|result=green|log=/fixture/T6.log|at=%s\nrun/v1|ev=published|row=T6|commit=%s|kind=land|by=-|why=-|at=%s\n' \
@@ -448,10 +449,10 @@ ww_poke "$RK9" known-limits-part T3 >/dev/null; KL9_KRC=$?
 expect_eq "(k9) the born-landed finding reads fixed and Known limits omits its sentence" \
   "record/wave-x/critic.md#1 fixed|record/wave-x/critic.md#3 defer|0|- $KL_S2" \
   "$(kl_lib proof_findings_standing "$PK9" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')|$KL9_KRC|$(kl_part "$RK9" | /usr/bin/grep '^- ' | paste -sd'|' -)"
-# The mutant reads the move events alone, so a finding no move fixed stays deferred after its row landed.
+# The mutant reads the move events alone, so a finding no move fixed stays called to fix after its row landed.
 KL9_M="$WORLD_ROOT/kl9-mut"; cp -R "$REPO/payload/scripts/lib" "$KL9_M"
 sed 's/ || git -C "\$4" merge-base --is-ancestor "\$3" "\$c" 2>\/dev\/null || continue$/ || continue/' "$REPO/payload/scripts/lib/proof.sh" > "$KL9_M/proof.sh"
-expect_eq "(k9-m) the plant reads moves alone, and under it the born-landed finding reads defer" "1|record/wave-x/critic.md#1 defer" \
+expect_eq "(k9-m) the plant reads moves alone, and under it the born-landed finding reads fix" "1|record/wave-x/critic.md#1 fix" \
   "$(cmp -s "$REPO/payload/scripts/lib/proof.sh" "$KL9_M/proof.sh" && echo 0 || echo 1)|$(kl_lib_at "$KL9_M" proof_findings_standing "$PK9" | awk 'NR == 1 { print $1, $4 }')"
 # The release approval, the sitrep and the tick read the same standing findings over the same world.
 # fails-when: the release approval prints the born-landed finding carried, the sitrep's open count is not the standing fix and defer

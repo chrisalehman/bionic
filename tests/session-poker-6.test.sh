@@ -912,9 +912,6 @@ expect_contains "RF-10b2 …naming the words" "questions: style, which is no lis
 ta_add "$VD" T16 6 review "the audit. The auditor reads it." w01-audit — 30 REQ-1 — --questions evidence,evidence
 s42_unchanged "RF-10c a question named twice is refused" 1 "$VD_P"
 expect_contains "RF-10c2 …naming them" "questions: evidence,evidence, which is no list of questions" "$OUT"
-ta_add "$VD" T16 6 review "the audit. The auditor reads it." w01-audit — 30 REQ-1 — --questions evidence --born 'review S3 off'
-s42_unchanged "RF-10e a declared question and a born rating outside the plan's fix-policy: refused by the policy" 1 "$VD_P"
-expect_contains "RF-10e2 …by the policy" "fix-policy" "$OUT"
 
 s42_snap "$VC" "$VC_P"
 poke "$VC" amend w-T3 --files+ lib/c3.sh --reason 'the closed contract'
