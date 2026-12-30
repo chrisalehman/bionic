@@ -328,10 +328,10 @@ $(wg_call 3 defer orchestrator 'a cause since changed' 'of=S4 no|check=1')"
 fc_plan "$WG_EVS"; fc_page --preview
 WG_WHO='met by: a person saving twice loses the second save'
 expect_eq "WG-1 a cause that ships: its rating, its sentence, who meets it, the call, the reason, the least a fix cost and the command that turns it round" \
-  "$WG#1 · S2 · A save can be lost. · $WG_WHO · the run's call: ship it as a known limit — because nobody saves twice · a fix costs at least 1020 s: merge check 120 s, whole run 900 s owed already by T9, read not read · to turn it round: session-poker.sh finding-move $WG#1 fix --why '<why>' --starter person" \
+  "$WG#1 · S2 · A save can be lost. · $WG_WHO · the run's call: ship it as a known limit — because nobody saves twice · the least a fix cost then: 1020 s (merge check 120 s, whole run 900 s, owed already by T9, read not read) · to turn it round: session-poker.sh finding-move $WG#1 fix --why '<why>' --starter person" \
   "$(wg 1)"
 expect_eq "WG-2 a cause called to fix is listed too, and the person's call is said to be theirs" \
-  "$WG#2 · S1 · A save can be lost. · $WG_WHO · your call: fix it first — because it loses \"work\" · a fix costs at least 360 s: merge check 60 s, whole run not taken yet, read 300 s · to turn it round: session-poker.sh finding-move $WG#2 defer --why '<why>' --starter person" \
+  "$WG#2 · S1 · A save can be lost. · $WG_WHO · your call: fix it first — because it loses \"work\" · the least a fix cost then: 360 s (merge check 60 s, whole run not taken yet, read 300 s) · to turn it round: session-poker.sh finding-move $WG#2 defer --why '<why>' --starter person" \
   "$(wg 2)"
 expect_eq "WG-3 the cause whose call was held to what it no longer is has none: it is in no line of the calls, and the page says so beside it, asks no release and puts it to nobody" "3||1|1|0" \
   "$(fc_facts weighed | gc .)|$(wg 3)|$(fc_sdec | gc 'A save can be lost (no call yet)')|$(fc_decision 'is not asked: ' | gc -F "$WG#3 has no call yet: ")|$(fc_facts decision | gc -F ' · finding:')"
@@ -936,14 +936,26 @@ expect_eq "GR-10d the person's waiver of the question answers a call to fix made
   "rc=1||missing cause $GR_EV#1 is called to fix and no fix of it has landed|rc=0|" "$(gr_waived 45)|$(gr_waived 55)"
 # fails-when: a cause of an older reading called to fix is listed missing once a newer reading of its question fails, so the
 # bad result it is part of cannot be released over; the review's words leave it out; one the person waived holds.
-gr_older() { fr_causes "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece "S3 on no lib/y.sh:1" | sed 's/writer 1 drops its error/a reader hangs/; s/A save can/A read can/' > "$FC_REC/older.md"
+gr_older() { fr_causes "${FC_B:0:10}" "${FC_C:0:10}" "${2:-adversarial}" fail piece "S3 on no lib/y.sh:1" | sed 's/writer 1 drops its error/a reader hangs/; s/A save can/A read can/' > "$FC_REC/older.md"
   gr_review "$(gr_call 1 fix)
 $(gr_call 2 defer)${1:+
-$1}" "$(fr_proof "$FC_C" record/wave-x/older.md adversarial fail piece 2026-10-12T12:20:00Z)
-$(fr_call record/wave-x/older.md#1 fix orchestrator 2026-10-12T12:21:00Z "" "Older fails.")"; gr "$FC_R"; }  # [<later event>] -> the list
+$1}" "$(fr_proof "$FC_C" record/wave-x/older.md "${2:-adversarial}" fail piece "2026-10-12T${3:-12:20}:00Z")
+$(fr_call record/wave-x/older.md#1 fix orchestrator 2026-10-12T12:21:00Z "" "Older fails.")"; gr "$FC_R"; }  # [<later event> [<question> <hour:minute of the older reading>]] -> the list
 expect_eq "GR-10e a cause of an older reading called to fix is part of what its failing question found, until the person waives it" \
   "red $GR_ADV the adversarial review found: Writer 1 fails; Older fails|rc=0||rc=1|" \
   "$(gr_older)|$(gr_older "run/v1|ev=waiver|question=adversarial|head=$FC_R|by=Pat|why=w|at=2026-10-12T12:50:00Z")"
+# fails-when: a cause called to fix is left out of the bad result, or listed missing, when its question was the run's first registered.
+gr_first() {  # [older] -> GR-10e's list, or the newest reading's alone, adversarial's first reading registered before any other question's
+  local FC_GOOD="$(sed '/|evidence=record\/wave-x\/adversarial\.md|/s/T12:00:00Z$/T11:30:00Z/' <<< "$FC_GOOD")"
+  if [ -n "${1:-}" ]; then gr_older; else gr_review "$(gr_call 1 fix)
+$(gr_call 2 defer)"; gr "$FC_R"; fi; }
+expect_eq "GR-10f the first registered question failed: the cause of its newest reading is named, and an older reading's with it" \
+  "red $GR_ADV the adversarial review found: Writer 1 fails|rc=0||red $GR_ADV the adversarial review found: Writer 1 fails; Older fails|rc=0|adversarial" \
+  "$(gr_first)|$(gr_first older)$(gr_first >/dev/null; fc_lib '_proof_reviews_load "$2"; printf "%s\n" "${_PROOF_REVIEWS%%$'\''\n'\''*}"' | cut -f7)"
+# fails-when: a cause another question found is told as part of what the failing one found.
+expect_eq "GR-10g a cause of another question, which has passed since, is listed on its own" \
+  "red $GR_ADV the adversarial review found: Writer 1 fails|missing cause record/wave-x/older.md#1 is called to fix and no fix of it has landed|rc=0|" \
+  "$(gr_older "" structure 11:20)"
 fc_unpage "$FC_REC/older.md"
 fc_published T6 "$FC_F6" > "$FC_SEED"
 gr_review "$(gr_call 1 fix)

@@ -819,17 +819,26 @@ finding_question() {  # <variable> <plan> <record> -> it, the question <record> 
   while IFS=$'\t' read -r _ r _ a _ _ b _; do [ "$r" != "$3" ] || printf -v "$1" %s "${b:-$a}"; done <<< "$_PROOF_REVIEWS"
   [ -n "${!1}" ]
 }
+fix_cost_said() {  # <check> <run> <read> <shared>, as a call holds them -> FM_LEAST, the least that fix costs, or empty
+  local k n v w sum="" out=""
+  for k in "check:$1" "run:$2" "read:$3"; do
+    v="${k#*:}"; k="${k%%:*}"
+    case "$k" in check) n='merge check' ;; run) n='whole run' ;; *) n=read ;; esac
+    case "$v" in '') continue ;; none) v='not taken yet' ;; *[!0-9]*) v='not read' ;; *) sum=$(( ${sum:-0} + v )); v="$v s" ;; esac
+    w=" $4"; case "$w" in *" $k:"*) w="${w##* "$k:"}"; v="$v, owed already by ${w%% *}" ;; esac
+    out="$out, $n $v"
+  done
+  FM_LEAST="${out:+${sum:-not taken yet}${sum:+ s} (${out#, })}"
+}
 finding_cost() {  # <plan> <record>#<n> -> FM_COST, the call's cost fields, and FM_LEAST, the words; 2 unread
-  local q k v s w c shared
-  FM_COST=() FM_LEAST="" shared=""
+  local q k v s c shared="" part=()
+  FM_COST=()
   finding_question q "$1" "${2%#*}" && bionic_need units.sh fix_cost_now && c="$(fix_cost_now "$1" "$q" "$2")" || return 2
   while IFS=$'\t' read -r k v s; do
-    case "$v" in 'not taken yet') w=none ;; 'not read') w=unread ;; *) w="$v"; v="$v s" ;; esac
-    if [ "$k" = 'the least' ]; then FM_LEAST="$v (${FM_LEAST#, })"; continue; fi
-    FM_COST+=("$k=$w"); shared="$shared${s:+${shared:+ }$k:$s}"
-    case "$k" in check) k='merge check' ;; run) k='whole run' ;; esac
-    FM_LEAST="$FM_LEAST, $k $v${s:+, owed already by $s}"
+    case "$v" in 'not taken yet') v=none ;; 'not read') v=unread ;; esac
+    part+=("$v"); FM_COST+=("$k=$v"); shared="$shared${s:+${shared:+ }$k:$s}"
   done <<< "$c"
+  fix_cost_said "${part[@]}" "$shared"
   [ -z "$shared" ] || FM_COST+=("shared=$shared")
 }
 # finding_call <plan> <root> <record>#<n> <fix|defer> <who> <why> <sentence> [<field>=<value>...], after finding_read -> the
@@ -2563,14 +2572,13 @@ proof_merge_ask() {
 # and the reviews, lib/follow.sh the timed files; a commit of prose or of the release's own documents owes the release
 # check, which is asked apart.
 release_grounds() {
-  local t="${3:-}" fs st q k x s e w l id c red m rg rs="" bad="" out="" IFS=$' \t\n' nl=$'\n' tab=$'\t'
+  local t="${3:-}" fs st q k x s e w l id c red m rg bad="" out="" IFS=$' \t\n' nl=$'\n' tab=$'\t'
   [ -n "$t" ] || t="$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)"
   fs="$(facts_state "$1" "$2")"; [ "$?" != 2 ] && st="$(proof_findings_standing "$1" "$t")" || return 2
   _proof_roots_load
   # The person's waiver of a question answers the calls made on its causes before it.
   case "$st" in *' unweighed "'*|*' asked "'*|*' fix "'*)
-    bionic_need owed.sh owed_findings_said && st="$(owed_findings_said "$1" "$t")" && _proof_calls_load "$1" "$t" && _proof_reviews_load "$1" || return 2
-    rs="$nl$(awk -F'\t' '$1 ~ /^[RP]$/ { print $($1 == "R" ? 7 : 4) " " $2 }' <<< "$_PROOF_REVIEWS")$nl" ;;
+    bionic_need owed.sh owed_findings_said && st="$(owed_findings_said "$1" "$t")" && _proof_calls_load "$1" "$t" || return 2 ;;
   esac
   case "$nl$fs" in
     *"${nl}regression${tab}covered"*)
@@ -2594,8 +2602,11 @@ release_grounds() {
         failing:)
           while read -r id _ _ c x; do
             case "$c $id" in "unweighed $e#"*) m=unweighed ;; "asked $e#"*) m="${m:-asked}" ;; esac
-            # What a failing question found is each cause still to fix, whichever of its readings raised it.
-            case "$c$rs" in "fix$nl"*"$nl$q ${id%#*}$nl"*) bad="$bad ${id%#*}#" ;; *) continue ;; esac
+            # A failing question found each cause called to fix, whichever of its readings raised it.
+            [ "$c" = fix ] || continue
+            finding_question k "$1" "${id%#*}" || [ "$?" = 1 ] || return 2
+            [ "$k" = "$q" ] || continue
+            bad="$bad ${id%#*}#"
             l="$(proof_finding_stated "$1" "$id")"; [ "$?" != 2 ] || return 2
             l="${l:-$x}"; l="${l%.}"
             case "; $red; " in *"; $l; "*) ;; *) red="$red${red:+; }$l" ;; esac
@@ -2610,8 +2621,8 @@ release_grounds() {
     out="$out${rg:+${nl}missing${tab}range:$q$tab$rg}${red:+${nl}red${tab}review:$q${tab}the $q review found: $red}"
     [ -z "$m" ] || out="$out${nl}missing${tab}review:$q$tab$(facts_failing_words "$m")"
   done
-  # A cause no newer reading raises again waits too: a clean reading is no call on it, and no fix of it.
-  [ -z "$rs" ] || while read -r id _ _ c _; do
+  # A clean later reading of a question is no call on its cause, and no fix of it.
+  while read -r id _ _ c _; do
     case "$c" in
       unweighed) w="has no call yet: session-poker.sh finding-move $id fix|defer --why '<why>'" ;;
       asked) w="$nl$_PROOF_CALLS"; w="${w#*"$nl$id$tab"}"; w="waits on the person's answer to ${w%%"$tab"*}" ;;
