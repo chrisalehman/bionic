@@ -925,7 +925,8 @@ section "§LOG-REVIEW: waive, the release approval and finding-move read a run's
 # fails-when: a reader under hooks/poker reads the plan's proved: lines. The log's lines are by hand.
 LR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RLR="$(make_repo s-log-review)"; ( cd "$RLR" && git commit -q --allow-empty -m init )
-PLR="$(s42_plan "$RLR" 6)"; git -C "$RLR" branch -q wave/01-fixture
+PLR="$(s42_plan "$RLR" 6 "  base-sha: $(git -C "$RLR" rev-parse HEAD)
+  branch: wave/01-fixture")"; git -C "$RLR" branch -q wave/01-fixture
 LR_H="$(git -C "$RLR" rev-parse wave/01-fixture)"; LR_REC="record/wave-01-fixture/adv-log.md"
 LR_DIR="$RLR/.bionic/docs/record/wave-01-fixture"
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/a.sh:1 data lost\nshown: 1 bash lib/a.sh\nsentence: 1 your data is lost\n' "$LR_H" "$LR_H" > "$LR_DIR/adv-log.md"
@@ -935,24 +936,15 @@ lr_review() {
     "$1" "$2" >> "$4"; seal_fixture "$3" "$4"
 }
 lr_review "$LR_REC" "$LR_H" "$PLR" "$(run_log "$PLR")"
-lr_reg() {
-  bash -c '. "$1/roots.sh"; . "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4"; export OWED_ROOT OWED_PLAN OWED_SID
-    shift 4; "$@"' _ "${S46_LIB%/*}" "$RLR" "$PLR" "$SID" "$@"
-}
-lr_owed() { lr_reg owed_list 2>/dev/null | cut -f1; }
 expect_eq "LR-0 precondition: the plan holds no proved: line, and the reader holds the log's review proof" "0|1" \
   "$(/usr/bin/grep -c '^proved:' "$PLR")|$(bash "${S46_LIB%/lib/*}/reader.sh" "$PLR" reviews | /usr/bin/grep -c "|evidence=$LR_REC|")"
 poke "$RLR" release-approval --preview
 expect_contains "LR-1 the release approval lists the finding of the review the log alone holds" "your data is lost" "$OUT"
 poke "$RLR" finding-move "$LR_REC#9" fixed T1
 expect_contains "LR-3 finding-move takes the record as registered, and refuses only the finding it lacks" "holds no finding 9" "$OUT"
-lr_reg owed_open finding:record:wave-01-fixture:adv-log.md:1 'fixture: the finding' 'poker: fixture item' >/dev/null 2>&1
-expect_contains "LR-4a precondition: the finding's item is open before the waiver" \
-  "finding:record:wave-01-fixture:adv-log.md:1" "$(lr_owed)"
 poke "$RLR" waive adversarial --why 'the log holds it'
-expect_eq "LR-4 waive writes the waiver (exit 0)" "0" "$RC"
-expect_absent "LR-4b …and closes the finding's item of the review the log alone holds (LR-4a read the same register)" \
-  "finding:record:wave-01-fixture:adv-log.md:1" "$(lr_owed)"
+expect_eq "LR-4 waive reads the cause of the review the log alone holds, which has no call, and is refused (exit 1), nothing written" "1|1|0" \
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'found a cause with no call yet')|$(/usr/bin/grep -c '|ev=waiver|' "$(run_log "$PLR")")"
 POKE_BOUND="$LR_BOUND_WAS"
 
 section "§WHO: a decision is ruled on the person's option given on the command, an option its ask does not state refused, and the orchestrator's own ruling has its own form"

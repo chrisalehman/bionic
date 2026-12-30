@@ -364,8 +364,9 @@ fc_plan "$FC_GOOD
 $WC_FAIL"; wc_ask; fc_page; fc_c8; WC_A="structure failed and is yours to pass"; WC_T="task-add --findings record/wave-x/structure-fail.md"
 expect_eq "WC-E1 failed once, a fix possible: no page, its early line and current 8 both naming the act" "yes|yes||yes" \
   "$(fc_has "$FC_ERR" "RELEASE-EARLY — $WC_A")|$(fc_has "$FC_ERR" "$WC_T")|$(fc_pages)|$(fc_has "$OUT" "$WC_A")"
-poke "$RFC" waive structure --why 'ship it'; WC_P="$RC"; fc_page
-expect_eq "WC-E2 the person's waive passes there, and the page draws" "0|0|yes" "$WC_P|$FC_RC|$(fc_has "$(fc_pages)" "$FC_H8")"
+poke "$RFC" waive structure --why 'ship it'; WC_P="$RC"
+printf 'run/v1|ev=waiver|ground=review:structure|question=structure|head=%s|by=Pat|why=w|via=D1|sum=7|at=2026-10-12T15:00:00Z\n' "$FC_R" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"; fc_page
+expect_eq "WC-E2 waive is refused there; once the person rules a decision that releases over it, the page draws" "1|0|yes" "$WC_P|$FC_RC|$(fc_has "$(fc_pages)" "$FC_H8")"
 WC_FAIL="$(fc_spent structure)
 $WC_FAIL"
 fc_plan "$FC_GOOD

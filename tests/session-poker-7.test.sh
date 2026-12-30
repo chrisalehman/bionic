@@ -134,14 +134,14 @@ expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 appr
 
 # SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the
 # line it read, so the zero is read through an extractor that found the line. The waiver's value is its why.
-poke "$RSR" waive adversarial --why "a why${RS_B}with a byte"; RS_W="$RC"; RS_WOUT="$OUT"
+poke "$RSR" waive AC-1.1 --why "a why${RS_B}with a byte"; RS_W="$RC"; RS_WOUT="$OUT"
 poke "$RSR" task-add T5 --drop --why "drop${RS_B}T5"; RS_D="$RC"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need line.sh line_hand_event && line_hand_event "$2" amend "$3"' _ "$RS_LIB" "$RSP" "an amend${RS_B}for a reason"; RS_H="$?"
 bash -c '. "$1/proof.sh" >/dev/null 2>&1; proof_finding_event "$2" "ref=rec#1" to=defer "title=$3"' _ "$RS_LIB" "$RSP" "A title${RS_B}of a finding"; RS_F="$?"
 expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the finding" "0 0 0 0" "$RS_W $RS_D $RS_H $RS_F"
 [ "$RS_W" = 0 ] || printf '%s\n' "$RS_WOUT" | head -3
 expect_eq "SA-RS2b …and each is in the log with a space where the byte was: waiver, drop, hand act, finding" "1 1 1 1" \
-  "$(rs_n '|ev=waiver|question=adversarial|.*|why=a why with a byte|') $(rs_n '|ev=drop|row=T5|why=drop T5|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
+  "$(rs_n '|ev=waiver|ac=AC-1.1|.*|why=a why with a byte|') $(rs_n '|ev=drop|row=T5|why=drop T5|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
 expect_eq "SA-RS2c …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
@@ -711,11 +711,17 @@ LS_S3=record/wave-01-fixture/critic-structure-3.md; ls_plant "$LS_S3" 2099-01-01
 ls_add T44 lib/s1.sh "$LS_S3#1"
 expect_eq "LS-12 AC-15.2 structure past its passes too: its fix is refused (exit 1) and the one passes ask stands, no round of another key" \
   "1|0|2|2" "$RC|$(ls_born T44)|$(ls_opens)|$(ls_log | /usr/bin/grep -c '|ev=ask|.*|answers=passes <n>' || :)"
-ls_waivers() { ls_log | /usr/bin/grep -c "|ev=waiver|question=${1:-adversarial}|" || :; }
-poke "$RLS" waive adversarial --why 'the person waives it'; LS_RC="$RC|$(ls_waivers)|$(ls_ans waive:adversarial)|$(ls_ans)"
-poke "$RLS" waive structure --why 'the person waives it'
-expect_eq "LS-13 waive takes each question (exit 0): adversarial's waiver leaves the passes ask while structure is stopped, structure's closes it" \
-  "0|1||passes <n>|0|1|" "$LS_RC|$RC|$(ls_waivers structure)|$(ls_ans)"
+# ls_over <question> -> what the hook writes after the person's yes to a decision that releases over it
+ls_over() {
+  printf 'run/v1|ev=decision|entry=L90%s|at=2099-01-02T00:00:00Z\n' "1|d=D99|verb=put|rec=1|why=w|grants=1=release-over:$LS_H:7|over1=review:$1 it failed" '2|d=D99|verb=ruled|said=1|by=p' >> "$LLS"; seal_fixture "$PLS" "$LLS"
+  BIONIC_ROOT="$RLS" BIONIC_SID="$SID" bash -c '. "$1/loader.sh"; . "$1/acts.sh"; ACTS_USE=toolu_o; _acts_over_waive "$2" D99:7 1 p' _ "$SP_SCR/lib" "$PLS"
+}
+ls_waivers() { ls_log | /usr/bin/grep -c "|ev=waiver|.*question=${1:-adversarial}|" || :; }
+poke "$RLS" waive adversarial --why 'the person waives it'; LS_RC="$RC|$(ls_waivers)|$(ls_ans waive:adversarial)"
+expect_eq "LS-13 waive is refused (exit 1), nothing written, the ask open" "1|0|waive" "$LS_RC"
+ls_over adversarial; LS_RC="$(ls_waivers)|$(ls_ans waive:adversarial)|$(ls_ans)"; ls_over structure
+expect_eq "LS-13b released over by decision, adversarial's waiver leaves the passes ask while structure is stopped, structure's closes it" \
+  "1||passes <n>|1|" "$LS_RC|$(ls_waivers structure)|$(ls_ans)"
 : > "$OP_DIR/count"; ls_diag; LS_RC="$RC"; LS_OUT="$OUT"
 ls_add T34 lib/f1.sh "$(ls_rec 9)#1"
 expect_eq "LS-14 after the waiver, a diagnosis and a fix of the newer reading are refused (exit 1 each) and put the ask no second time: no opinion asked, two rounds, none open" \

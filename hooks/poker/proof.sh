@@ -127,10 +127,10 @@ proof_owed() {
   return 0
 }
 finding_ask_open() {
-  local dec="the person's: fix it, defer it, or waive $5" ans="fix;defer"
-  [ "$2" != S1 ] || { dec="the person's: fix it or waive $5 (an S1 is never deferred)"; ans=fix; }
+  local dec="the person's: fix it or defer it" ans="fix;defer"
+  [ "$2" != S1 ] || { dec="the person's: fix it (an S1 is never deferred)"; ans=fix; }
   OWED_ROOT="$PV_REPO" owed_open --answers "$ans" "$(finding_owed_key "$1")" "Finding $2 needs a ruling" \
-    "$(clean "$1") $2 $3: $(clean "$4") — $dec" ${6:+"$6"} >/dev/null 2>&1 || :
+    "$(clean "$1") $2 $3: $(clean "$4") — $dec" >/dev/null 2>&1 || :
 }
 proof_waive_close() {  # <question> <closer> -> its waive ask closed once the judge reads the question covered at the head
   local js wh
@@ -538,6 +538,11 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   }
   approval_keep() { bionic_need owed.sh owed_approved_keep && owed_approved_keep "$@"; }
   approve_done() { say "approve — $AP_NAME: already done: the run of $PV_PLAN holds it, its document unchanged; nothing was appended."; exit 0; }
+  over_only() {  # <word> [red] -> exit 1 for a bad result, which no word of the lead's alone releases over
+    case "$1${2:-}" in whole|timed|*red) ;; *) return 0 ;; esac
+    die "REFUSED — a bad result ($1) is released over by a decision alone, which shows it with the version and takes the person's yes at Claude Code's prompt; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh $OWED_OVER"
+    exit 1
+  }
   approve_lines() {
     # Whether an approval already stands is judged on a fill no older than the log (lib/proof.sh `_PROOF_FRESH`).
     local _PROOF_FRESH=1
@@ -545,6 +550,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     approval_one_field "$AP_REPLY" "$AP_WHY"
     plan_verb_open approve
     [ -z "${AP_RAISE:-}" ] || { raise_lines; return; }
+    over_only "$AP_NAME"
     approval_who
     [ -z "${AP_UNDO:-}" ] || approve_undo
     AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_ST=""; AP_STF=(); AP_AMEND=""; AP_CHANGE=""; AM_FIELDS=()
@@ -1407,7 +1413,7 @@ PF_PAIRS_LIST
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT$PF_OWES" in
         fail|*1) proof_owed open --answers waive "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
-                "proof-add: the $PF_QUESTION review $PF_REL has not passed at ${PF_HEAD:0:12}: $([ -z "$PF_WEIGH" ] && echo 'fix it' || echo 'weigh its causes'), or waive $PF_QUESTION"
+                "proof-add: the $PF_QUESTION review $PF_REL has not passed at ${PF_HEAD:0:12}: $([ -z "$PF_WEIGH" ] && echo 'fix it' || echo 'weigh its causes'), or release over it by a decision"
               ! units_loop_stop "$PV_PLAN" "$PF_QUESTION" || poker_loop_ask "$PV_PLAN" "$PV_REPO" ;;
         *) proof_waive_close "$PF_QUESTION" "passing reading" ;;
       esac
@@ -1462,7 +1468,8 @@ PF_PAIRS_LIST
   #   waiver question=<q> head=<working head> by=<git user.name> why=<why>
   #
   # covering the question up to the working branch's head, the one the judge asks about; a fact after it in the log is
-  # newer. `waive all` writes evidence, adversarial and structure, in that order. The regression is never waived.
+  # newer. `waive all` writes evidence, adversarial and structure, in that order. The regression is never waived, nor a
+  # question whose review found a cause to fix or one with no call: nothing the lead types releases over a bad result.
   #
   # A criterion of the plan is waived by the same writer:
   #
@@ -1476,6 +1483,7 @@ PF_PAIRS_LIST
        || ! declare -F proof_waiver_event >/dev/null 2>&1; then
       poker_unloaded "lib/proof.sh" "waive $WV_Q"
     fi
+    over_only "$WV_Q"
     if ! proof_question_ok "$WV_Q" waive; then
       waive_criterion
       exit $?
@@ -1493,6 +1501,12 @@ PF_PAIRS_LIST
         exit 1 ;;
     esac
     WV_WHY="$(log_text "$(deferral_fold "$WV_WHY_RAW")")"
+    WV_G=$'\n'"$(release_grounds "$PV_PLAN" "$WV_HEAD" "$PV_REPO" 2>/dev/null)"; [ $? -ne 2 ] || poker_fold_unread "waive $WV_Q"
+    for _wv_q in $WV_QS; do
+      case "$WV_G" in *$'\n'"red	review:$_wv_q	"*) over_only "$_wv_q" red ;;
+        *$'\n'"missing	review:$_wv_q	$(facts_failing_words unweighed)"*)
+          die "REFUSED — the $_wv_q review found a cause with no call yet, so nobody can say what a waiver lets go; nothing is written. $(owed_review_said "$_wv_q" "$PV_PLAN" "$PV_REPO")"; exit 1 ;; esac
+    done
     WV_READS="$(review_readings "$PV_PLAN")" \
       || poker_fold_unread "waive $WV_Q"
     for _wv_q in $WV_QS; do
@@ -1503,13 +1517,6 @@ PF_PAIRS_LIST
       say "waive — question=$_wv_q head=$WV_HEAD by $WV_WHO: written to the run's log."
     done
     [ "$WV_Q" != all ] || poker_owed_close "$PV_REPO" waive:all "waive"
-    # The passes ask covers every question, so it closes once no question past its passes stands unwaived; the log
-    # read here does not yet hold the waivers just written.
-    for _wv_q in $PROOF_QUESTIONS; do
-      case " $WV_QS " in *" $_wv_q "*) continue ;; esac
-      ! units_loop_stop "$PV_PLAN" "$_wv_q" || [ -n "$UNITS_LOOP_WAIVED" ] || exit 0
-    done
-    poker_owed_close "$PV_REPO" budget:passes "waive"
     exit 0
   }
 
@@ -1687,7 +1694,7 @@ PF_PAIRS_LIST
           fix|unweighed)
             # A cause with no call is the orchestrator's to weigh, so nobody else is asked of it.
             DSP_STATE=open
-            [ "$DSP_P" = unweighed ] || [ -n "$DSP_ROWS$DSP_SET" ] || finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" "$DSP_Q" ;;
+            [ "$DSP_P" = unweighed ] || [ -n "$DSP_ROWS$DSP_SET" ] || finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" ;;
           defer)
             DSP_STATE=deferred
             # An unruled deferral is a carry the run chose, an ask until the release's approval; a settled one owes

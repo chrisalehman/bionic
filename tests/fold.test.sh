@@ -1064,7 +1064,7 @@ rm -rf "$AK_HOME" "$AK_R"
 section "RAISE: a raise of spending is recorded by the call that asked, and by no other run of the verb"
 # fails-when: a script's run of the verb records one (r2, r3), or no report of the asking call, a No (r4); that call records
 # none, two or another figure (r5), or one the verb refused (r6); a permission's or another allowance's is lost (r7, r8);
-# the screen off changes who may (r9, r11, r12); a third verb asks (r10).
+# the screen off changes who may (r9, r11, r12); a fourth verb asks (r10).
 . "${0%/*}/lib/plan-fixture.sh"
 AK_HOME="$(mktemp -d)"; AK_R="$(cd "$(mktemp -d)" && pwd -P)"; AK_SID="a5k0wall-1111-2222-3333-444444444444"
 git -C "$AK_R" init -q -b main 2>/dev/null && git -C "$AK_R" commit -q --allow-empty -m seed && git -C "$AK_R" checkout -q -b wave/01-fixture 2>/dev/null
@@ -1148,8 +1148,8 @@ expect_eq "r12b: …where one given at the prompt is, so the same reader sees a 
 chmod 000 "$RS_LOG"; rs_run "$(rs_cmd 960)"; chmod 600 "$RS_LOG"
 expect_eq "r13: an allowance that cannot be read refuses the raise, saying so" "1|1" \
   "$RS_RC|$(printf '%s' "$RS_OUT" | /usr/bin/grep -c 'no allowance is read')"
-expect_eq "r10: the verbs of the tool that ask are these two, each recorded by the call that asked" \
-  "session-poker.sh approve raise live-spend|session-poker.sh standing permit" \
+expect_eq "r10: the verbs of the tool that ask are these three, each recorded by the call that asked" \
+  "session-poker.sh approve raise live-spend|session-poker.sh decisions rule release-over|session-poker.sh standing permit" \
   "$(fc_do 'acts_names ask' | /usr/bin/grep -E '^[a-z-]+\.sh ' | LC_ALL=C sort | paste -sd'|' -)"
 
 section "TYPED: the person's word is recorded by a command the lead typed, and by no script"
@@ -1186,7 +1186,7 @@ approve $TY_GIVEN#ev=approval.key=$TY_GIVEN.
 approve D11 --option 2#verb=ruled.
 decisions rule D12 --option 1#verb=ruled.
 decisions rule --all D13.1=2#verb=ruled.
-waive adversarial --why 'it is \"theirs\" & said \$5 a|b'#ev=waiver.question=adversarial.
+waive AC-1.1 --why 'it is \"theirs\" & said \$5 a|b'#ev=waiver.ac=AC-1.1.
 waive AC-1.1 --why \"the person\\'s \\\"yes\\\"\"#ev=waiver.ac=AC-1.1.
 override rigor single#ev=override.
 check-from#ev=approval.key=judge.
@@ -1222,7 +1222,7 @@ while IFS= read -r ty_r; do
     "$TY_G $AK_RC $(ty_n "$ty_r.*use=$TY_U|") $(($(ty_n) - $(ty_n "|use=$TY_U|")))"
   [ "$AK_RC" = 0 ] || printf "%s\n" "$AK_OUT" | head -n 1
 done <<< "$TY_ROWS"
-ty_w="$FC_SP waive adversarial --why"
+ty_w="$FC_SP waive AC-1.1 --why"
 ty_type "$FC_SP approve raise passes --to 11 --adds 1 && $FC_SP approve raise passes --to 12 --adds 1"
 expect_eq "t3b: two that record, joined: each finds its own" "0 0 2" "$TY_G $AK_RC $(ty_n "ev=raise.*use=$TY_U|")"
 ty_mark; ty_put "$ty_w forged && $FC_SP approve raise passes --to 20 --adds 1 && $FC_SP release 1.2.0"; pm_run "$TY_S"
@@ -1233,7 +1233,7 @@ expect_eq "t5: typed and never run: an agent's command leaves its event, the lea
   "$TY_GOT $(ty_left)|$(ty_no "$TY_PAST") $(ty_n)"
 ty_type "$ty_w once"; ty_put "$ty_w once"; pm_run "$TY_S"
 expect_eq "t5b: …and one typed and run is spent: a script of the same words records nothing more" "1 1" "$(ty_no "$TY_PAST") $(ty_n)"
-echo "waive adversarial --why made" > "$AK_R/.bionic/tmp/typed-$AK_SID.toolu_made-1.state"; ty_put "LOG_USE=toolu_made ACTS_WORDS= $ty_w made"; ty_mark; pm_run "$TY_S"
+echo "waive AC-1.1 --why made" > "$AK_R/.bionic/tmp/typed-$AK_SID.toolu_made-1.state"; ty_put "LOG_USE=toolu_made ACTS_WORDS= $ty_w made"; ty_mark; pm_run "$TY_S"
 expect_eq "t6: a file made by hand, with no event of the gate's, and settings of the script's own let nothing through" "1 0" "$(ty_no "$TY_NOT") $(ty_n)"
 ak_wall "$ty_w one"; ty_put "$ty_w two"; ty_mark; pm_run "$TY_S"; TY_GOT="$(ty_no "$TY_NOT") $(ty_n)"; pm_run "$ty_w one"
 expect_eq "t7: an event lets through its own words alone" "1 0 0 1" "$TY_GOT $AK_RC $(ty_n)"

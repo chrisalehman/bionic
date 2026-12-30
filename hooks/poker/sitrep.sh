@@ -2227,7 +2227,7 @@ sitrep_tick_line() {
   # read, so the put names them), its wait line and grants, then an ask on the register; prints the frame last.
   # REFUSED (1), nothing written: a bad part, grant or number, no such row, a live writer and no row named.
   decisions_put() {  # <plan> <ledger> <D<n>|next> <title> <rows, space-separated> <grants, a line each> <option recommended> [<part>=<words>]…
-    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" gs="${6:-}" rec="${7:-}" round g wait r ids=" " h rows live none="" cmd ans="" i gl=""
+    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" gs="${6:-}" rec="${7:-}" round g wait r ids=" " h rows live none="" cmd ans="" i gl="" ov=""
     [ "$d" != next ] || d="$(decision_next "$plan" "$REPO_REAL")" || poker_unread "the numbers the run's log holds" "decisions with the same arguments" 1
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
@@ -2263,11 +2263,17 @@ sitrep_tick_line() {
         case ";$gl;" in *";$g:$i;"*) ;; *) gl="${gl:+$gl;}$g:$i" ;; esac
         continue
       fi
+      if [ -n "$h" ] && [ "${g#*=}" = release-over ]; then
+        [ -n "$ov" ] || ov="$(decisions_over_shown "$plan" "$REPO_REAL")" || {
+          die "REFUSED — no option can release over a bad result: $ov; nothing is written. Fix: put $d again once that has changed: $cmd"; exit 1; }
+        case ";$gl;" in *";$g:"*) ;; *) gl="${gl:+$gl;}$g:${ov%%$'\n'*}" ;; esac
+        continue
+      fi
       case "$g" in *'|'*|*';'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
-      case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
+      case "$h" in plan|release|release-over|step[0-3]|D[1-9]*) h="" ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
         *) case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac ;; esac
       if [ -z "$h" ]; then
-        die "REFUSED — --grants takes $gk=<approval a row reads>:<words>, $gk=raise:<allowance the plan states>:<number>, $gk=plan, no | ; or line break; nothing is written. Fix: --grants ${gk/<option>/1}=<approval>:<words>, in $cmd"
+        die "REFUSED — --grants takes $gk=<approval a row reads>:<words>, $gk=raise:<allowance the plan states>:<number>, $gk=plan, $gk=release-over, no | ; or line break; nothing is written. Fix: --grants ${gk/<option>/1}=<approval>:<words>, in $cmd"
         exit 1
       fi
       if [ "$h" = size-room ] && ! sitrep_number "${g#*:}" "${g#*:}" >/dev/null; then
@@ -2293,6 +2299,7 @@ sitrep_tick_line() {
       die "REFUSED — ${live//$'\n'/ } has a live writer and $d names no row it holds; nothing is written; needs: the orchestrator — its rows, or --holds none, in $cmd"
       exit 1
     fi
+    i=0; while IFS= read -r g; do i=$((i + 1)); [ "$i" -lt 2 ] || set -- "$@" "over$((i - 1))=$(log_text "$g")"; done <<< "$ov"
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
     # A put asks anew, so the approval the last answer wrote goes first: no task starts on it while the question is open.
     ! proof_approved "$plan" "$d" || proof_approval_cancel "$plan" "$d" by=orchestrator \
@@ -2307,6 +2314,20 @@ sitrep_tick_line() {
     ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
     echo; decision_frame "$led" "$d" "$plan"
     exit 0
+  }
+
+  # decisions_over_shown <plan> <root> -> the working head and the sum of its bad results, `<head>:<sum>`, then each,
+  # `<ground> <words>`; 1 with why none can be released over, one still missing among them: a yes covers what is shown.
+  decisions_over_shown() {
+    local h l rc
+    h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || { echo "the working branch names no version"; return 1; }
+    l="$(release_grounds "$1" "$h" "$2" 2>/dev/null)"; rc=$?
+    case "$rc:"$'\n'"$l" in
+      1:*) echo "no bad result holds ${h:0:12}"; return 1 ;;
+      0:*$'\n'missing*) printf '%s has results missing: %s\n' "${h:0:12}" "$(sed -n $'s/^missing\t[^\t]*\t//p' <<< "$l" | paste -sd';' -)"; return 1 ;;
+      0:*) l="$(sed $'s/^red\t//; s/\t/ /' <<< "$l")"; rc="$(cksum <<< "$l")"; printf '%s:%s\n%s\n' "$h" "${rc%% *}" "$l" ;;
+      *) echo "what holds ${h:0:12} could not be read"; return 1 ;;
+    esac
   }
 
   # decisions_room <plan> <allowance> <to> -> in words, the room a grant moves: what it stands at, when the plan states
@@ -2330,6 +2351,8 @@ sitrep_tick_line() {
       v="${g#*=}"; printf '%s\t' "${g%%=*}"
       case "$v" in
         plan:*) printf '%s\n' "the plan's change" ;;
+        release-over:*) awk -F'|' -v h="${v:13:12}" "$_READER_AWK"'{ for (k = 1; (w = line_kv("over" k)) != ""; k++) { sub(/^[^ ]* /, "", w); s = s "; " w }
+          print "the release of " h " over: " substr(s, 3) }' <<< "$2" ;;
         raise:*) a="${v#raise:}"; decisions_room "$1" "${a%%:*}" "${a#*:}" ;;
         size-room:*) decisions_room "$1" size-room "${v#*:}" ;;
         *) printf 'approval %s\n' "${v%%:*}" ;;
@@ -2427,7 +2450,11 @@ sitrep_tick_line() {
       [ -n "$gn" ] || continue
       case "$gn" in plan:*) [ "$(decisions_plan_shown "$plan" "$root")" != "${gn#*:}" ] || continue
         die "REFUSED — the plan is not the text whose change $d was put with, so option $opt would adopt words the person was not shown; $d is not ruled. Fix: show the change, session-poker.sh plan-amend --why '<reason>', then session-poker.sh decisions put $d again"
-        return 1 ;; esac
+        return 1 ;;
+      release-over:*) st="$(decisions_over_shown "$plan" "$root")"
+        [ "release-over:${st%%$'\n'*}" = "$gn" ] || { die "REFUSED — the version or its bad results are not those $d was put with; $d is not ruled. Fix: session-poker.sh decisions put $d again"; return 1; }
+        acts_over_asked "$plan" "$d:${gn##*:}" || { die "REFUSED — Claude Code's prompt did not show the person this release, so no yes to it is known; $d is not ruled. Fix: type the ruling again, alone"; return 1; }
+        continue ;; esac
       proof_room_standing "$plan" "${gn%%:*}"; [ $? -ne 1 ] || continue
       die "${PROOF_ROOM_WORDS:-REFUSED — the size room of the run could not be read.} $d is not ruled. Fix: answer otherwise, session-poker.sh decisions rule $d $way"
       return 1
@@ -2487,7 +2514,7 @@ sitrep_tick_line() {
       all="$all$g"$'\n'
     done
     # The first of two such grants written would refuse the second.
-    if g="$(cut -d: -f1 <<< "$all" | sort | uniq -d | /usr/bin/grep -xE 'size-room|plan')"; then
+    if g="$(cut -d: -f1 <<< "$all" | sort | uniq -d | /usr/bin/grep -xE 'size-room|plan|release-over')"; then
       die "REFUSED — two answers grant $g, which one can; nothing is written. Fix: answer one otherwise"
       return 1
     fi
@@ -2530,6 +2557,7 @@ sitrep_tick_line() {
     while IFS=$'\t' read -r g n; do
       [ -n "$g" ] || continue
       case "$g" in
+        release-over:*) DG_SAID="${DG_SAID:+$DG_SAID$'\n'}release over: each bad result shown is waived once this call returns" ;;
         raise:*) a="${g#raise:}"; a="${a%%:*}"
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raise: $a to $n · via $3, asked as a raise is: bash ${HOOK_DIR}/session-poker.sh approve raise $a --to $n --adds 0" ;;
         plan:*) a="$(VERB=approve; AP_NAME=plan; AP_REPLY="$3: ${5#"$3: "}"; AP_WHY=""; AP_RAISE=""; AP_UNDO=""; AP_OPT=""; AP_NUM=""
@@ -2554,11 +2582,11 @@ sitrep_tick_line() {
     while IFS= read -r l; do
       case "$l" in title=*) t="${l#*=}" ;; holds=*) h="${l#*=}" ;; grants=*) g="${l#*=}" ;; rec=*) r="${l#*=}" ;; ?*) a+=("$l") ;; esac
     done <<< "$(_sitrep_ledger_facts "$2" | awk -F'|' -v d="$3" "$_READER_AWK"'line_kv("d") == d && line_kv("verb") == "put" { l = $0 }
-      END { $0 = l; if (line_kv("opt1") line_kv("yes") != "") for (i = 2; i <= NF; i++) if ($i !~ /^(ev|entry|d|verb|by|wait|changed|at)=/) print $i }')"
+      END { $0 = l; if (line_kv("opt1") line_kv("yes") != "") for (i = 2; i <= NF; i++) if ($i !~ /^(ev|entry|d|verb|by|wait|changed|at|over[0-9]+)=/) print $i }')"
     [ -n "$t" ] || { die "REFUSED — no put of $(clean "$3") holds its parts, so it cannot be put again; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh ${DC_FORM/"<D<n>|next>"/$3}"; exit 1; }
     [ "$(decisions_rounds "$2" | awk -F'\t' -v d="$3" '$1 == d { print $3 }')" = open ] || why="its ruling is undone"
     # A plan's change adopted already is no option's to adopt.
-    g="$(printf '%s\n' "${g//;/$'\n'}" | sed 's/=plan:.*/=plan/')"
+    g="$(printf '%s\n' "${g//;/$'\n'}" | sed 's/=plan:.*/=plan/; s/=release-over:.*/=release-over/')"
     decisions_plan_shown "$1" "$REPO_REAL" >/dev/null || g="$(sed '/=plan$/d' <<< "$g")"
     decisions_put "$1" "$2" "$3" "$t" "${h:---holds none}" "$g" "$r" "${a[@]}" "changed=$why"
   }
