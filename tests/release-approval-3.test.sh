@@ -944,6 +944,14 @@ $(fr_call record/wave-x/older.md#1 fix orchestrator 2026-10-12T12:21:00Z "" "Old
 expect_eq "GR-10e a cause of an older reading called to fix is part of what its failing question found, until the person waives it" \
   "red $GR_ADV the adversarial review found: Writer 1 fails; Older fails|rc=0||rc=1|" \
   "$(gr_older)|$(gr_older "run/v1|ev=waiver|question=adversarial|head=$FC_R|by=Pat|why=w|at=2026-10-12T12:50:00Z")"
+# fails-when: a cause called to fix is left out of the bad result, or listed missing, when its question was the run's first registered.
+gr_first() {  # [older] -> GR-10e's list, or the newest reading's alone, adversarial's first reading registered before any other question's
+  local FC_GOOD="$(sed '/|evidence=record\/wave-x\/adversarial\.md|/s/T12:00:00Z$/T11:30:00Z/' <<< "$FC_GOOD")"
+  if [ -n "${1:-}" ]; then gr_older; else gr_review "$(gr_call 1 fix)
+$(gr_call 2 defer)"; gr "$FC_R"; fi; }
+expect_eq "GR-10f the first registered question failed: the cause of its newest reading is named, and an older reading's with it" \
+  "red $GR_ADV the adversarial review found: Writer 1 fails|rc=0||red $GR_ADV the adversarial review found: Writer 1 fails; Older fails|rc=0|adversarial" \
+  "$(gr_first)|$(gr_first older)$(gr_first >/dev/null; fc_lib '_proof_reviews_load "$2"; printf "%s\n" "${_PROOF_REVIEWS%%$'\''\n'\''*}"' | cut -f7)"
 fc_unpage "$FC_REC/older.md"
 fc_published T6 "$FC_F6" > "$FC_SEED"
 gr_review "$(gr_call 1 fix)

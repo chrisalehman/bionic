@@ -2572,14 +2572,13 @@ proof_merge_ask() {
 # and the reviews, lib/follow.sh the timed files; a commit of prose or of the release's own documents owes the release
 # check, which is asked apart.
 release_grounds() {
-  local t="${3:-}" fs st q k x s e w l id c red m rg rs="" bad="" out="" IFS=$' \t\n' nl=$'\n' tab=$'\t'
+  local t="${3:-}" fs st q k x s e w l id c red m rg bad="" out="" IFS=$' \t\n' nl=$'\n' tab=$'\t'
   [ -n "$t" ] || t="$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)"
   fs="$(facts_state "$1" "$2")"; [ "$?" != 2 ] && st="$(proof_findings_standing "$1" "$t")" || return 2
   _proof_roots_load
   # The person's waiver of a question answers the calls made on its causes before it.
   case "$st" in *' unweighed "'*|*' asked "'*|*' fix "'*)
-    bionic_need owed.sh owed_findings_said && st="$(owed_findings_said "$1" "$t")" && _proof_calls_load "$1" "$t" && _proof_reviews_load "$1" || return 2
-    rs="$nl$(awk -F'\t' '$1 ~ /^[RP]$/ { print $($1 == "R" ? 7 : 4) " " $2 }' <<< "$_PROOF_REVIEWS")$nl" ;;
+    bionic_need owed.sh owed_findings_said && st="$(owed_findings_said "$1" "$t")" && _proof_calls_load "$1" "$t" || return 2 ;;
   esac
   case "$nl$fs" in
     *"${nl}regression${tab}covered"*)
@@ -2604,7 +2603,10 @@ release_grounds() {
           while read -r id _ _ c x; do
             case "$c $id" in "unweighed $e#"*) m=unweighed ;; "asked $e#"*) m="${m:-asked}" ;; esac
             # What a failing question found is each cause still to fix, whichever of its readings raised it.
-            case "$c$rs" in "fix$nl"*"$nl$q ${id%#*}$nl"*) bad="$bad ${id%#*}#" ;; *) continue ;; esac
+            [ "$c" = fix ] || continue
+            finding_question k "$1" "${id%#*}" || [ "$?" = 1 ] || return 2
+            [ "$k" = "$q" ] || continue
+            bad="$bad ${id%#*}#"
             l="$(proof_finding_stated "$1" "$id")"; [ "$?" != 2 ] || return 2
             l="${l:-$x}"; l="${l%.}"
             case "; $red; " in *"; $l; "*) ;; *) red="$red${red:+; }$l" ;; esac
@@ -2620,7 +2622,7 @@ release_grounds() {
     [ -z "$m" ] || out="$out${nl}missing${tab}review:$q$tab$(facts_failing_words "$m")"
   done
   # A clean later reading of a question is no call on its cause, and no fix of it.
-  [ -z "$rs" ] || while read -r id _ _ c _; do
+  while read -r id _ _ c _; do
     case "$c" in
       unweighed) w="has no call yet: session-poker.sh finding-move $id fix|defer --why '<why>'" ;;
       asked) w="$nl$_PROOF_CALLS"; w="${w#*"$nl$id$tab"}"; w="waits on the person's answer to ${w%%"$tab"*}" ;;
