@@ -505,7 +505,7 @@ cr_bad() {
   expect_eq "$what" "1|same|$want" "$(cr_add "$ac" bad)"
 }
 cr_bad "CR-2 AC-12.2 a record of a version code changed since is refused, nothing written" AC-9.2 \
-  "measured $CR_OLD, and the working head $(fixture_git "$PAH_P-wave" rev-parse --short=12 HEAD) does not stand on it: code changed since, or it is no commit of the branch. Measure the working head and write a new record. Nothing is written." "head: $CR_OLD"
+  "measured $CR_OLD, and the working head $(fixture_git "$PAH_P-wave" rev-parse --short=12 HEAD) does not stand on it: code changed since, or it is no commit of the branch. Measure the working head in a new record. Nothing is written." "head: $CR_OLD"
 cr_bad "CR-3 AC-12.2 …one that names no criterion" AC-9.2 "carries no criterion: line. Nothing is written." "criterion: "
 cr_bad "CR-3b …one that names another" AC-9.2 "names the criterion AC-9.1, not AC-9.2. Nothing is written." "criterion: AC-9.1"
 cr_bad "CR-4 AC-12.2 …one whose measurement misses its target, as it says" AC-9.2 "misses its target: measured 1,500 s, target under 1,490 s. Nothing is written." "measured: 1,500 s" "result: missed"
@@ -525,6 +525,8 @@ cr_ev kind=review "head=$CR_H" evidence=record/wave-01-fixture/ev-cr.md question
 for k in 1 2; do cr_ev kind=verdict "ac=AC-9.$k" verdict=REFUTED "head=$CR_H" evidence=record/wave-01-fixture/ev-cr.md; done; seal_fixture "$PAH_PLAN" "$CR_LOG"
 cr_two() { cr_cells | tr ' ' '\n' | /usr/bin/grep -E '^AC-9\.[12]=' | paste -sd' ' -; }
 expect_eq "CR-10 a review refutes both: the proven one reads refuted" "AC-9.1=refuted:record/wave-01-fixture/good.md AC-9.2=pending:" "$(cr_two)"
+cr_ruled() { bash -c '. "$1/walls.sh" && DOCS_ROOT="$2" && matrix_row_ruled TM "$3" REFUTED "" 0 record/wave-01-fixture/good.md; echo $?' _ "$PAH_LIB" "$PAH_P/.bionic/docs" "$1"; }
+expect_eq "CR-10b the gate takes a measure's record for its ruling, and never one a review refuted" "0|1" "$(cr_ruled discharged)|$(cr_ruled refuted)"
 CR_OUT="it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move record/wave-01-fixture/ev-cr.md#<n> defer --why '<why>' --starter person. Nothing is written."
 expect_eq "CR-11 AC-12.2 a full record for a criterion a review refuted is refused, naming what ends it, nothing written" \
   "1|same|AC-9.1 stands refuted by record/wave-01-fixture/ev-cr.md; $CR_OUT" "$(cr_add AC-9.1 good)"

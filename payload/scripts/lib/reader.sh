@@ -1297,7 +1297,8 @@ _reader_facts3() {  # <plan>
 # of those that wrote no verdict (pass CONFIRMED, fail REFUTED, flag none). A criterion whose Test cell names a
 # section is met, as a proof, by the whole run's log at a proven version that reads its file green while its suite
 # holds the section there (lib/proof.sh `proof_suite_met`): nothing is registered for it. A failed proof newer than
-# what met it leaves it pending, save over a waiver.
+# what met it leaves it pending, save over a waiver; a failed review with no verdict rows reads it refuted until a newer
+# proof, save a waived one or a measure, whose own record holds its figures.
 # A criterion a reading refuted, by a REFUTED row or by a cause of it (`refutes=` on the review's proof), stays refuted
 # whatever proof is newer, by nothing, its evidence kept (`pending` with none), and its auditor REFUTED: a proof is the
 # word of the run that was refuted. It ends with a later reading of it, at the version refuted or one that stands on it,
@@ -1424,7 +1425,7 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
         for (k = split(cr[c], m, "\t"); k > 1 && no == ""; k--) if (stands(c, cs[c, m[k]], cp[c, m[k]])) no = m[k]
         if (no != "") a = "REFUTED"
         if (ask) { if (no != "") print c "\t" no; continue }
-        st = (b == "") ? "pending" : (no != "" || a == "REFUTED" && w > met[c] && b != "waiver") ? "refuted" : "discharged"
+        st = (b == "") ? "pending" : (no != "" || a == "REFUTED" && w > met[c] && b != "waiver" && tier[c] != "TM") ? "refuted" : "discharged"
         print c "\037" st "\037" (st == "refuted" ? "" : b) "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c]
       }
     }'

@@ -978,7 +978,7 @@ matrix_row_ruled() {
   local aud
   aud="$(placeholder_cell "$3")"
   [ "$2" = waived ] && [ "$5" = 1 ] && return 0
-  [ "$1" = TM ] && [ "$aud" != REFUTED ] && matrix_measure_read "${6:-}" >/dev/null && return 0
+  [ "$1" = TM ] && [ "$2" != refuted ] && matrix_measure_read "${6:-}" >/dev/null && return 0
   [ "$1" = T4 ] && [ -z "$4" ] && return 1
   [ "$aud" = CONFIRMED ] && return 0
   [ "$1" = T4 ] && [ -z "$aud" ] && user_confirmed_attributed "$4"

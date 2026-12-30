@@ -431,21 +431,21 @@ plan_record_judge() {
       while (match(s, /[0-9],[0-9][0-9][0-9]([^0-9]|$)/)) s = substr(s, 1, RSTART) substr(s, RSTART + 2)
       return s
     }
-    function number(s) { VAL = s + 0; sub(/^-?[0-9.]+ */, "", s); UNIT = s }
-    # targets(s) -> how many comparisons s states; OP, VAL and UNIT the last, the word after its number.
-    function targets(s,   n, w, a, b, had) {
+    function number(s) { VAL = s + 0; sub(/^-?[0-9.]+ */, "", s); UNIT = s }   # -> VAL and UNIT, the word after it
+    # targets(s) -> how many comparisons s states; OP, VAL and UNIT the last.
+    function targets(s,   n, w, a, b) {
       s = plain(s)
       gsub(/(no|not) (more|higher|greater|longer) than|at or (under|below)|up to|<=|≤/, "at most", s)
       gsub(/(no|not) (less|fewer|lower) than|at or (over|above)|>=|≥/, "at least", s)
       gsub(/(less|fewer|lower) than|below/, "under", s); gsub(/(more|higher|greater) than|above/, "over", s)
       while (match(s, /-?[0-9][0-9.]*( [a-z%]+)? or (under|less|fewer|lower|over|more|higher)/)) {
         b = substr(s, 1, RSTART - 1); w = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH); split(w, a, " or ")
-        s = b (a[2] ~ /^(over|more|higher)$/ ? "at least " : "at most ") a[1] s
+        s = b (a[2] ~ /^[omh]/ ? "at least " : "at most ") a[1] s
       }
       for (b = ""; match(s, /(at most|at least|under|over) -?[0-9]+(\.[0-9]+)?( ?[a-z%]+)?/); b = b w) {
         b = b substr(s, 1, RSTART - 1); w = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
-        if (b ~ /[a-z]$/ || s ~ /^[.,-]?[0-9]/ || (w in had)) continue
-        had[w] = 1; if (b ~ /(^|[^a-z])(no|not|never|none|nothing)( [^.;:,]*)?$/) n++
+        if (b ~ /[a-z]$/ || s ~ /^[.,-]?[0-9]/) continue
+        if (b ~ /(^|[^a-z])(no|not|never|none|nothing)( [^.;:,]*)?$/) n++
         n++; match(w, / -?[0-9]/); OP = substr(w, 1, RSTART - 1); number(substr(w, RSTART + 1))
       }
       return n + 0

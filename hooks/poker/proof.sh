@@ -297,7 +297,7 @@ walk_settle() {
   WALK_DONE=""; WALK_HELD=""; WALK_REFUTED=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
   _proof_reader_load && known="$(reader_criteria "$plan" 2>/dev/null)" || known=""
   proof_facts_at "$(proof_run_plan "$plan")" || { WALK_WHY="the run's facts cannot be read, so the standing walk cannot be judged"; return 1; }
-  held="$(_proof_ask "$plan" reader_refuted "$plan")" || [ $? = 1 ] || { WALK_WHY="the run's facts cannot be read for what stands refuted"; return 1; }
+  held="$(_proof_ask "$plan" reader_refuted "$plan")" || [ $? = 1 ] || { WALK_WHY="$(bionic_unread "the run's facts")"; return 1; }
   walked="$(_proof_facts_awk -F'|' "$(proof_fact_awk)"'ev() == "proof" { k = line_kv("kind"); e = line_kv("evidence"); a = line_kv("ac")
       if (k == "walk") w[e] = 1; else if (k == "" && a != "") { if (line_kv("result") == "fail") delete by[a]; else by[a] = e } }
     END { for (a in by) if (by[a] in w) print a }')"
@@ -1466,7 +1466,7 @@ PF_PAIRS_LIST
     got="$(commit_on "$h" "$PV_REPO" "$PF_HEAD")" && facts_cover "$PV_PLAN" "$got" "$PF_HEAD" >/dev/null 2>&1
     case $? in
       0) ;;
-      1) die "REFUSED — the record $PF_REL measured $(clean "$h"), and the working head ${PF_HEAD:0:12} does not stand on it: code changed since, or it is no commit of the branch. Measure the working head and write a new record. Nothing is written."; exit 1 ;;
+      1) die "REFUSED — the record $PF_REL measured $(clean "$h"), and the working head ${PF_HEAD:0:12} does not stand on it: code changed since, or it is no commit of the branch. Measure the working head in a new record. Nothing is written."; exit 1 ;;
       *) poker_fold_unread "$again" ;;
     esac
     proof_event "$PV_PLAN" "ac=$PF_AC" "head=$got" "evidence=$PF_REL" "target=$t" "measured=$m" result=met \
