@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §PERSON-OWES, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §DESIGN-CHANGED, §ITEM, §PARTS,
-# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §BY-MISTAKE. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -9,6 +9,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/session-poker-5.prelude.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 CK_LIB="$SP_SCR/lib"
 RCK="$(make_repo check)"
 printf '.bionic\n' > "$RCK/.gitignore"
@@ -2468,6 +2469,52 @@ expect_true "FA-4b …the plan byte for byte (cmp)" cmp -s "$TMPROOT/fa-before" 
 poke "$RFA" start T8
 expect_eq "FA-5 a row pasted as printed starts: the senior builder, its brief naming its record" "0|1|record/wave-01-fixture/T8.md" \
   "$RC|$(outg 'dispatch:' | /usr/bin/grep -c bionic:senior-implementor)|$(sed -n 's/^Expected artifact: //p' "$RFA/.bionic/docs/record/wave-01-fixture/briefs/T8.md")"
+unbound
+
+section "§BY-MISTAKE: a call to ship is the person's for the top rating, a plain mistake or an unmet criterion, and theirs is never replaced (AC-5.6)"
+# fails-when: the rating is read where by-mistake: decides, or no decision named (BM-2); the orchestrator's call waives a criterion
+# or signs the person's name (BM-1, BM-2); theirs is replaced, or is past a move to a row (BM-4); the way back is refused (BM-6).
+bound 180
+RBM="$(make_repo by-mistake)"; PBM="$(s42_plan "$RBM" 6)"; git -C "$RBM" branch -q wave/01-fixture; BM_H="$(git -C "$RBM" rev-parse HEAD)"
+BM_L="$(plan_fixture_log "$PBM")"; BM_D=record/wave-01-fixture; BM_R="$RBM/.bionic/docs/$BM_D"; mkdir -p "$BM_R"
+{ fr_causes "$BM_H" "$BM_H" adversarial flag piece 'S4 off yes lib/a.sh:1' 'S1 on no lib/b.sh:2' 'S3 on no lib/d.sh:4' 'S2 on no -'; echo 'refutes: 3 AC-1.1'; } | sed 's/ writer 3/ "a"/' > "$BM_R/new.md"
+fr_record "$BM_H" "$BM_H" structure flag piece 1 > "$BM_R/old.md"
+for c in new.md\ adversarial old.md\ structure; do fr_proof "$BM_H" $BM_D/$c flag piece 2026-11-02T00:02:00Z; done >> "$BM_L"
+seal_fixture "$PBM" "$BM_L"
+bm() { poke "$RBM" finding-move "$BM_D/$1" "${@:2}"; }   # <record>#<n> <operand>...
+bm_n() { log_untag < "$BM_L" | /usr/bin/grep -c -- "$1" || :; }
+bm_ev() { log_untag < "$BM_L" | /usr/bin/grep -F "|ref=$BM_D/$1|" | tail -1 | tr '|' '\n' | /usr/bin/grep -E "^($2)=" | paste -sd'|' -; }
+OWED_ROOT="$RBM" OWED_PLAN="$PBM" bash -c '. "$1/owed.sh"; for i in 2 4; do owed_open --answers "carry;fix" "$(finding_owed_key "$2#$i")" t r; done' _ "$SP_SCR/lib" $BM_D/new.md >/dev/null
+bm_asks() { bash "$SP_SCR/reader.sh" "$PBM" asks | /usr/bin/grep -oE 'answer=[a-z]*|new.md:.' | paste -sd' ' -; }   # -> the causes still asked, each after its answer
+bm_says() { outg -cF -- "$1" || :; }
+bm new.md#4 defer --why 'the "retry" covers it'
+expect_eq "BM-1 the orchestrator ships a cause, with its reason, the cost, what it was made on and the reviewer's sentence, and asks no more of it" \
+  "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|check=none|run=none|read=none|of=S2 on no|stated=A save can be lost.|1|new.md:2" \
+  "$RC|$(bm_ev new.md#4 'to|by|why|check|run|read|shared|of|stated')|$(bm_says 'the least a fix costs now: not taken yet')|$(bm_asks)"
+BM_P=' an agent could do this harm by plain mistake'
+for c in "new.md#1|says$BM_P" 'new.md#2|is rated S1' 'new.md#3|says AC-1.1 is not met' "old.md#1|does not say whether$BM_P"; do
+  bm "${c%|*}" defer --why x
+  expect_eq "BM-2 ${c#*|}: refused, the decision to put and the person's call named" "1|1|1|1" \
+    "$RC|$(bm_says "$BM_D/${c%|*} ${c#*|}")|$(bm_says 'decisions put next ')|$(bm_says "finding-move $BM_D/${c%|*} <fix|defer> --why '<why>' --starter person")"
+done
+expect_eq "BM-2b …nothing written, no criterion waived" "1|0" "$(bm_n 'ev=finding')|$(bm_n 'ev=waiver')"
+bm new.md#2 fix --why x
+expect_eq "BM-2c a fix is the orchestrator's, held to the cause's files" "0|to=fix|by=orchestrator|of=S1 on no lib/b.sh" "$RC|$(bm_ev new.md#2 'to|by|of')"
+bm new.md#2 defer --starter person --why seen; BM_S="$RC|$(bm_ev new.md#2 'to|by|why|stated')"
+bm new.md#3 defer --why rare 'My own words.' --starter person
+expect_eq "BM-3 the person ships an S1, and with it an unmet criterion, waived in their name" \
+  "0|to=defer|by=$GIT_AUTHOR_NAME|why=seen|stated=A save can be lost.|0|to=defer|by=$GIT_AUTHOR_NAME|why=rare|title='a' drops its error|stated=My own words.|1|answer=carry new.md:2" \
+  "$BM_S|$RC|$(bm_ev new.md#3 'to|by|why|title|stated')|$(bm_n "ev=waiver|ac=AC-1.1|.*by=$GIT_AUTHOR_NAME|why=rare|")|$(bm_asks)"
+bm new.md#2 fixed T1; bm new.md#1 fix --why x --starter person; BM_N="$(bm_n 'ev=finding')"; BM_S=""
+for c in '3 fix' '2 defer' '2 fix' '1 defer' '1 fix'; do bm new.md#$c --why x; BM_S="$BM_S$RC$(bm_says "; the person's call stands")"; done
+expect_eq "BM-4 the orchestrator's call never replaces the person's, either way and past a move to a row" "1111111111|$BM_N" "$BM_S|$(bm_n 'ev=finding')"
+BM_S=""; for c in fix "defer x" "defer --starter person" "fix --why x --starter me" "fix --why ''" "fix --why x x" "defer --why x --why y" "defer --cost 9 --why x"; do eval "bm new.md#4 $c"; BM_S="$BM_S$RC"; done
+expect_eq "BM-5 no reason, another starter, a sentence to fix, a flag twice or a typed cost is the usage error" "22222222|$BM_N" "$BM_S|$(bm_n 'ev=finding')"
+bm_back() { ( cd "$RBM" && eval "$(outg '^poker: finding-move — undo: ' | sed "s/.* undo: bash/CLAUDE_CODE_SESSION_ID=$SID bash \"\$BIONIC_SCRIPTS_DIR\/tests\/lib\/typed.sh\"/")" >/dev/null ); }
+bm new.md#4 fix --why x; bm_back; BM_S="$?|$(bm_ev new.md#4 'to|by|why')"
+bm new.md#4 fix --why x --starter person; bm_back
+expect_eq "BM-6 the way back runs as printed: the old reason, and the person's mark once their call stands" \
+  "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|0|to=defer|by=$GIT_AUTHOR_NAME|why=the \\\"retry\\\" covers it" "$BM_S|$?|$(bm_ev new.md#4 'to|by|why|stated')"
 unbound
 
 section "§TURN-SHARE: the tick's status line and the situation report give one share of the turn ends that ran out of time, a killed one counted"

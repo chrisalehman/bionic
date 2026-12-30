@@ -1288,13 +1288,13 @@ poke "$FR" order 'hold the suites'; FR_O="$RC|$(bash "$FR_R" "$FRP" order | /usr
 expect_eq "FREE-4 order records its words (exit 0) with no message read; its way back lifts it" \
   "0|1|0|1" "$FR_O|$?|$(bash "$FR_R" "$FRP" order | /usr/bin/grep -c 'order=none')"
 FR="$RVG"; FRL="$VG_LOG"; RS_F="record/wave-01-fixture/past-waiver.md#1"
-printf 'findings: 1\nfinding: 1 S3 off lib/a.sh:1 a side path\n' >> "$VG_DIR/past-waiver.md"; poke "$RVG" finding-move "$RS_F" defer --why 'carried this release'
+printf 'findings: 1\nfinding: 1 S3 off lib/a.sh:1 a side path\n' >> "$VG_DIR/past-waiver.md"; poke "$RVG" finding-move "$RS_F" defer --why 'carried this release' --starter person
 fr_to() { bash -c '. "$1"; proof_move_line "$2" "$3"' _ "$S46_LIB" "$PVG" "$RS_F" | /usr/bin/grep -o '|to=[a-z]*|'; }
 FR_W="$(fr_to)"; FR_N="$(fr_n "|ev=finding|ref=$RS_F|")"; poke "$RVG" finding-move "$RS_F" defer
 expect_eq "FREE-5a a move to defer with no --why is the usage error (exit 2), and writes no move" "2|$FR_N|1" \
-  "$RC|$(fr_n "|ev=finding|ref=$RS_F|")|$(printf '%s' "$OUT" | /usr/bin/grep -c -- "defer, --why")"
-poke "$RVG" finding-move "$RS_F" fix; FR_F="$RC|$(fr_to)"; fr_back
-expect_eq "FREE-5 finding-move to fix, with no why and no message, moves it (exit 0); its way back moves it to its old place, with its why" \
+  "$RC|$(fr_n "|ev=finding|ref=$RS_F|")|$(printf '%s' "$OUT" | /usr/bin/grep -c -- "fix or defer, --why")"
+poke "$RVG" finding-move "$RS_F" fix --why 'fix it' --starter person; FR_F="$RC|$(fr_to)"; fr_back
+expect_eq "FREE-5 finding-move to fix by the person, with no message to read, moves it (exit 0); its way back moves it to its old place, with its why" \
   "|to=defer||0||to=fix||0||to=defer|" "$FR_W|$FR_F|$?|$(fr_to)"
 
 finish

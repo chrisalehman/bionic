@@ -618,7 +618,7 @@ expect_contains "AK-11e …the page says so" "structure #1 · waived by you" "$O
 expect_eq "AK-11f its review's waiver settles them" "|0 0|event confirming read of structure" \
   "$(cw_open "$RFW")|$(fx_fix)|$(nt_owed "$RFW" ask_waits_on waive:AC-7)"
 cp "$(run_log "$(fp_plan_path "$RFW")")" "$TMPROOT/fw.waived"
-POKE_BOUND=180 poke "$RFW" finding-move "$FP_REC/st.md#1" fix
+POKE_BOUND=180 poke "$RFW" finding-move "$FP_REC/st.md#1" fix --why x
 expect_eq "AK-11g …a move to fix keeps its task" "1 1" "$(fx_fix)"
 st_log "$RFW" "$(fp_proved "$FW_C1" st.md structure pass)"
 expect_eq "AK-11h …a later record is asked" "1 2" "$(fx_fix)"
@@ -706,7 +706,7 @@ expect_eq "AK-10i4 …task-add makes no fix task of it and names proof-add" "0|2
   "$RC|$(/usr/bin/grep -c 'born already, as T[23]' <<< "$OUT")|$(/usr/bin/grep -c 'not registered.*proof-add review' <<< "$OUT")"
 # fails-when: a command takes the reading no proof registered: it refuses a registered finding or moves the other, or the
 # reader's brief or the release page loses the findings that stand.
-fx_move() { poke "$RFX" finding-move "$FP_REC/st.md#$1" defer --why later; printf '%s|%s|%s;' "$RC" \
+fx_move() { poke "$RFX" finding-move "$FP_REC/st.md#$1" defer --why later --starter person; printf '%s|%s|%s;' "$RC" \
   "$(/usr/bin/grep -c "#$1|to=defer|" "$(run_log "$FX_P")")" "$(/usr/bin/grep -c 'no finding 3 .*not registered.*proof-add review' <<< "$OUT")"; }
 fx_moves() { fx_move 1; fx_move 3; }
 expect_eq "AK-10o …finding-move moves a registered finding and refuses the new one as not registered" "0|1|0;1|0|1;" "$(fx_keep fx_moves)"
