@@ -2602,7 +2602,7 @@ release_grounds() {
         failing:)
           while read -r id _ _ c x; do
             case "$c $id" in "unweighed $e#"*) m=unweighed ;; "asked $e#"*) m="${m:-asked}" ;; esac
-            # What a failing question found is each cause still to fix, whichever of its readings raised it.
+            # A failing question found each cause called to fix, whichever of its readings raised it.
             [ "$c" = fix ] || continue
             finding_question k "$1" "${id%#*}" || [ "$?" = 1 ] || return 2
             [ "$k" = "$q" ] || continue
