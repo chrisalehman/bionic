@@ -2301,7 +2301,7 @@ unbound
 section "§RELEASE-OVER: only the person's yes at Claude Code's prompt releases over a bad result"
 # fails-when: a verb the lead types, waive, approve or a ruling with no open ask, writes a waiver (RO-3, RO-4); a way to
 # rule skips the prompt, or the prompt hides the version or a result (RO-5); a waiver stands with no yes (RO-6), or on a
-# report that is not the lead's (RO-7); a result is left without one (RO-8); a changed red is ruled (RO-9); the screen off
+# report that is not the lead's (RO-7); a result is left without one (RO-8); a red the prompt did not show is ruled (RO-9, RO-9b); the screen off
 # or a standing permission is a yes (RO-10, RO-11); the put grants over a result still missing (RO-1).
 bound 180; RO_N=0
 ro_red() { printf 'run/v1|ev=follow|head=%s|result=red|log=record/w35/f.log|red=%s|at=2026-10-12T12:50:00Z' "$CK_C" "$1"; }
@@ -2349,6 +2349,9 @@ ro_again() { ro_world "$RO_READS" "$(ro_red a.test.sh)"; ro_put; }
 ro_again; ro_log "$(ro_red b.test.sh)"; ro_yes decisions rule D1 --option 1
 expect_eq "RO-9 a bad result other than the one shown refuses the ruling, the decision left open" "1|1|0|0" \
   "$RC|$(outg -c 'put D1 again')|$(ro_n)|$(/usr/bin/grep -c '|verb=ruled|' "$RO_L")"
+ro_again; ro_type decisions rule D1 --option 1; ro_log "$(ro_red b.test.sh)"; ro_put; ro_run; ro_ran
+expect_eq "RO-9b …and one put again with the new result while the prompt stood is not ruled by its yes" "1|1|0|0" \
+  "$RC|$(outg -c 'prompt did not show')|$(ro_n)|$(/usr/bin/grep -c '|verb=ruled|' "$RO_L")"
 echo 'permission-screen: off' > "$RCK/.bionic/config.yaml"; seal_screen_yes "$RCK"
 RO_ROW='| T3 | 8 | integrate | merge | orchestrator | approval:D1 | | 10 | REQ-1 | — | — | — | pending |'
 for f in 'approve D1 --option 1' 'decisions rule --all D1.1=1'; do
