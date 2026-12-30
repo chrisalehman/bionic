@@ -943,7 +943,7 @@ CONT_LINE=""
 co_deferrals() {  # -> the lines, or nothing
   local id s r p t st
   while read -r id s r p t; do
-    st="$(proof_finding_sentence "$PLAN" "$id" "$s" "$p")" || return 2
+    st="$(proof_finding_sentence "$PLAN" "$id" "$p")" || return 2
     st="${st#*$'\t'}"
     printf 'deferred: %s %s %s %s stated="%s" from=%s\n' "$id" "$s" "$r" "$t" "${st:--}" "$WAVE_SLUG"
   done < <(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')

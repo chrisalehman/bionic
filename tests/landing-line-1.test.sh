@@ -8,6 +8,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/landing-line.prelude.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 
 ll_carrier_env
 
@@ -374,14 +375,14 @@ expect_eq "(k0) precondition: the standing findings read two deferrals, and the 
   "$(kl_lib proof_findings_standing "$PK" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')|$(/usr/bin/grep -F 'critic.md#3|' "$(ll_log "$RK")" | sed -n 's/^.*|stated=\([^|]*\)|.*$/\1/p')"
 expect_eq "(k0b) …and the entry on the branch carries the hand's limit" "- a limit typed by hand" "$(kl_part "$RK" | /usr/bin/grep '^- ')"
 # `proof_finding_sentence` is the one reader of a finding's stated sentence and of where it is shown: carried at defer,
-# offered short of S1 while it waits on a call or the orchestrator called it to fix, never otherwise. #9 is a finding no
+# offered at any rating while it waits on a call or the orchestrator called it to fix, never otherwise. #9 is a finding no
 # event names.
-# fails-when: a carried finding's sentence reads never shown, or escaped; a fixed one or an S1 reads shown, or one still open never shown.
+# fails-when: a carried finding's sentence reads never shown, or escaped; a fixed one reads shown, or one still open never shown.
 kl_where() { kl_lib proof_finding_sentence "$PK" "record/wave-x/critic.md#$1" "${@:2}" | tr '\t' '>'; }
-expect_eq "(k0c) a carried finding's sentence is shown carried, unescaped, by the rating given or read from the standing" \
-  "carried>$KL_S1|carried>$KL_S2" "$(kl_where 1 S3 defer)|$(kl_where 3)"
-expect_eq "(k0d) …an open finding short of S1, with no call or called to fix, is offered; an S1 and a fixed one are never shown" \
-  "offered>|offered>|never>|never>" "$(kl_where 9 S2 unweighed)|$(kl_where 9 S2 fix)|$(kl_where 9 S1 fix)|$(kl_where 9 S3 fixed)"
+expect_eq "(k0c) a carried finding's sentence is shown carried, unescaped, by the state given or read from the standing" \
+  "carried>$KL_S1|carried>$KL_S2" "$(kl_where 1 defer)|$(kl_where 3)"
+expect_eq "(k0d) …an open finding, with no call, asked or called to fix, is offered; a fixed one is never shown" \
+  "offered>|offered>|offered>|never>" "$(kl_where 9 unweighed)|$(kl_where 9 asked)|$(kl_where 9 fix)|$(kl_where 9 fixed)"
 KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 KL_T="$(kl_tip "$RK")"
 expect_eq "(k1) known-limits-part renders the part: exit 0, a commit by the checkout's own author on the old head" "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$KL_H" \
@@ -427,7 +428,17 @@ kl_rec "$RK" 1 3 4 5 6
 ww_put "$RK" 2026-10-20T00:00:03Z proof_finding_event ref=record/wave-x/critic.md#4 severity=S3 reach=on to=deferred "title=an unstated one"
 KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 expect_eq "(k11) a deferral with no stated sentence is refused, the branch unmoved" "1|$KL_T" "$([ "$KL_RC" -ne 0 ] && echo 1)|$(kl_tip "$RK")"
-expect_contains "(k11b) …naming the finding and the verb that states it" "finding-move record/wave-x/critic.md#4 defer" "$KL_OUT"
+expect_contains "(k11b) …naming the finding and the verb that states it" "finding-move record/wave-x/critic.md#4 stated '<sentence>'" "$KL_OUT"
+# A cause called to ship with no sentence typed carries its reviewer's.
+# fails-when: a call to ship drops the reviewer's sentence: line, so the part refuses, or prints the cause's title or twice.
+fr_causes "${WW_D:0:10}" "${WW_C:0:10}" structure flag piece "S2 on no lib/x.sh:1" > "$RK/.bionic/docs/record/wave-x/ships.md"
+ww_put "$RK" 2026-10-20T00:00:06Z proof_finding_event ref=record/wave-x/critic.md#4 to=defer by=x why=w "stated=$KL_S3"
+ww_put "$RK" 2026-10-20T00:00:07Z proof_event kind=review "head=$KL_T" evidence=record/wave-x/ships.md question=structure reader=w-crit result=flag scope=piece
+KL_OUT="$(ww_poke "$RK" finding-move record/wave-x/ships.md#1 defer --why 'nobody saves twice')"; KL_RC=$?
+ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC="$KL_RC$?"
+expect_eq "(k13) a cause called to ship with no sentence typed (exit 0) stands under Known limits once, in its reviewer's sentence (exit 0)" "00|1" \
+  "$KL_RC|$(kl_part "$RK" | /usr/bin/grep -cxF -- '- A save can be lost.')"
+[ "$KL_RC" = 00 ] || printf '%s\n' "$KL_OUT" | sed 's/^/    | /' | head -6
 # A deferral that a row born of it answers: the row born by `task-add --born`, then landed green past the reading's head.
 # fails-when: the born-landed finding reads deferred after the landing, or its sentence, drawn before, stays under Known limits.
 kl_lib_at() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$@"; }

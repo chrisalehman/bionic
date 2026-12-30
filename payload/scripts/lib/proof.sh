@@ -734,14 +734,14 @@ proof_refutes() {
   [ -z "$f" ] || { _proof_heads "${d%/}"; PROOF_AT="$_PROOF_AT" _proof_findings_awk 3 $f; } | ST="$st" awk -F'\t' -v d="$d" 'BEGIN { n = split(ENVIRON["ST"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], w, " "); s[w[1]] } }
       NF == 3 && (r = substr($1, length(d) + 1) "#" $2) in s { print (k == "" ? r " " $3 : r == k ? $3 : "") }' k="${2:-}" | awk NF
 }
-# proof_finding_sentence <plan> <record>#<n> [<S> <state>] -> `<where><TAB><sentence>`: the finding's newest stated
+# proof_finding_sentence <plan> <record>#<n> [<state>] -> `<where><TAB><sentence>`: the finding's newest stated
 # sentence and where it is shown, by its state (read when not given):
 #   carried  at defer: the approval, the release entry's Known limits and the pull request; with none, one is owed
-#   offered  short of S1, unweighed or the orchestrator's to fix: the approval's carry answer
+#   offered  unweighed, asked or the orchestrator's to fix: a call to ship carries it
 #   never    otherwise: no page draws it
 # 2 unread.
 proof_finding_sentence() {
-  local s="${3:-}" p="${4:-}" st w=never id="$2" l="" n=0
+  local p="${3:-}" st w=never id="$2" l="" n=0
   if [ -z "$p" ]; then
     st="$(proof_findings_standing "$1")" && _proof_restated_load "$1" || return 2
     # An id a later pass restates stands as the restating id.
@@ -749,12 +749,12 @@ proof_finding_sentence() {
       l="$(printf '%s\n' "$st" | awk -v id="$id" '$1 == id { print; exit }')"; [ -z "$l" ] || break
       id="$(printf '%s\n' "$_PROOF_RESTATED" | awk -F'\t' -v e="$id" '$2 == e { print $1; exit }')"; n=$((n + 1))
     done
-    read -r _ s _ p _ <<< "$l"
+    read -r _ _ _ p _ <<< "$l"
   fi
   st="$(proof_finding_stated "$1" "$2")"; [ "$?" -ne 2 ] || return 2
   case "$p" in
     defer) w=carried ;;
-    unweighed|fix) [ "$s" = S1 ] || { [ "$p" = fix ] && _proof_fix_ruled "$1" "$2"; } || w=offered ;;
+    unweighed|asked|fix) { [ "$p" = fix ] && _proof_fix_ruled "$1" "$2"; } || w=offered ;;
   esac
   printf '%s\t%s\n' "$w" "$st"
 }
@@ -847,7 +847,7 @@ _proof_findings_standing_made() {
       if [ "$k" = P ]; then
         case "$_PROOF_RESTATED" in *"$tab$rec#$n$nl"*) continue ;; esac
         [ -z "$f" ] || continue
-        c="$nl$_PROOF_CALLS"; case "$c" in *"$nl$rec#$n$tab"*) c="${c#*"$nl$rec#$n$tab"}"; case "${c%%"$nl"*}" in fixed"$tab"*|*"$tab"1) continue ;; esac ;; esac
+        c="$nl$_PROOF_CALLS"; case "$c" in *"$nl$rec#$n$tab"*) c="${c#*"$nl$rec#$n$tab"}"; case "${c%%"$nl"*}" in fixed"$tab"*|defer"$tab"*"$tab"1) continue ;; esac ;; esac
         case "$waived" in *"$tab$rec$tab"*) continue ;; esac
       fi
       cause_state "$rec#$n" "$l" "${f:+$rec#$n$tab}"
@@ -2445,12 +2445,12 @@ proof_merge_ask() {
 }
 
 # release_grounds <plan> <head> [<tree>] -> what holds a release at <head>, a commit in full: `<red|missing><TAB><name><TAB><words>`
-# each, `whole`, `timed`, `range:<question>` or `review:<question>`. A red is a result that failed, in words that name
+# each, `whole`, `timed`, `range:<question>`, `review:<question>` or `cause`, one that waits on a call or on its fix. A red is a result that failed, in words that name
 # nothing that moves; missing is a result still owed. Exit 0 some, 1 none, 2 unreadable. `facts_state` judges the whole run
 # and the reviews, lib/follow.sh the timed files; a commit of prose or of the release's own documents owes the release
 # check, which is asked apart.
 release_grounds() {
-  local t="${3:-}" fs st q k x s e w l id c red m rg out="" IFS=$' \t\n' nl=$'\n' tab=$'\t'
+  local t="${3:-}" fs st q k x s e w l id c red m rg bad="" out="" IFS=$' \t\n' nl=$'\n' tab=$'\t'
   [ -n "$t" ] || t="$(git -C "${1%/*}" rev-parse --show-toplevel 2>/dev/null)"
   fs="$(facts_state "$1" "$2")"; [ "$?" != 2 ] && st="$(proof_findings_standing "$1" "$t")" || return 2
   _proof_roots_load
@@ -2468,6 +2468,7 @@ release_grounds() {
     red=""; m=""; rg=""
     while IFS=$tab read -r k x _ _ s e w; do
       [ "$k $x" = "review $q" ] || continue
+      [ "$s" != failing ] || bad="$bad $e#"
       case "$s:$w" in
         covered:*|uncovered:check) ;;
         uncovered:*) _proof_path_walk "$t" "${e%%..*}" "${e##*..}" && case "$_PROOF_WALK$nl" in *"${tab}0$nl"*) false ;; esac \
@@ -2490,14 +2491,27 @@ release_grounds() {
     out="$out${rg:+${nl}missing${tab}range:$q$tab$rg}${red:+${nl}red${tab}review:$q${tab}the $q review found: $red}"
     [ -z "$m" ] || out="$out${nl}missing${tab}review:$q$tab$(facts_failing_words "$m")"
   done
+  # A cause no newer reading raises again waits too: a clean reading is no call on it, and no fix of it.
+  case "$st" in *' unweighed "'*|*' asked "'*|*' fix "'*)
+    bionic_need owed.sh owed_findings_said && st="$(owed_findings_said "$1" "$t")" && _proof_calls_load "$1" "$t" || return 2
+    while read -r id _ _ c _; do
+      case "$c" in
+        unweighed) w="has no call yet: session-poker.sh finding-move $id fix|defer --why '<why>'" ;;
+        asked) w="$nl$_PROOF_CALLS"; w="${w#*"$nl$id$tab"}"; w="waits on the person's answer to ${w%%"$tab"*}" ;;
+        fix) case "$bad" in *" ${id%#*}#"*) continue ;; esac; w="is called to fix and no fix of it has landed" ;;
+        *) continue ;;
+      esac
+      out="$out${nl}missing${tab}cause$tab$id $w"
+    done <<< "$st" ;;
+  esac
   out="${out#"$nl"}"
   [ -n "$out" ] && printf '%s\n' "$out"
 }
-# proof_unproven <plan> <tree> <head> -> exit 0, printing why and what is next, when the whole run, a timed file or an unread
-# range holds a release at <head> (`release_grounds`), or that cannot be read; 1 when none does. A question that failed or
+# proof_unproven <plan> <tree> <head> -> exit 0, printing why and what is next, when the whole run, a timed file, an unread
+# range or a cause holds a release at <head> (`release_grounds`), or that cannot be read; 1 when none does. A question that failed or
 # was never read is left to `release`, which names the act it waits on: the page puts its waiver beside the approval.
 proof_unproven() {
-  local g k n w u=""
+  local g k n w u="" c=""
   g="$(release_grounds "$1" "$3" "$2" 2>/dev/null)" || {
     [ "$?" = 2 ] || return 1
     printf 'the version %.8s is not proven: %s; ask again\n' "$3" "$(bionic_unread "the run's facts")"; return 0; }
@@ -2506,10 +2520,11 @@ proof_unproven() {
       whole|timed) [ "$k" != red ] || w="$w; fix what it names, and the next version is run"
         printf 'the version %.8s is not proven: %s\n' "$3" "$w"; return 0 ;;
       range:*) u="$u${u:+; }$w" ;;
+      cause) c="$c${c:+; }$w" ;;
     esac
   done <<< "$g"
-  [ -n "$u" ] || return 1
-  printf 'a change is unread: %s; its reviewer reads that range alone and adds it to the record\n' "$u"
+  [ -z "$u" ] || u="a change is unread: $u; its reviewer reads that range alone and adds it to the record"
+  [ -n "$u$c" ] && printf '%s\n' "$u${u:+${c:+; }}$c"
 }
 # _proof_follow_words <plan> <tree> <head> -> the follower's state at <head> and the next step, in one line.
 _proof_follow_words() {
