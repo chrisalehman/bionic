@@ -12,8 +12,8 @@ HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 PREFLIGHT_CMD="bash ${HOOK_DIR}/preflight-probe.sh"
 
 # --admitted-before-approval: prints, one a line, what the approval arm admits: each read-only role, `kind:<k>`.
-# --judge: judges the launch on stdin and records nothing. The same arms refuse in the same words, whole on stderr and
-# with exit 2; exit 0 with nothing printed is a launch the hook would admit. Every arm that writes asks DP_JUDGE first.
+# --judge: the launch on stdin judged by the same arms, nothing recorded: exit 2 with the refusal whole on stderr, or
+# exit 0 and no word. An arm that writes asks DP_JUDGE first.
 DP_ADMITTED_ONLY=""; DP_JUDGE=""
 case "${1:-}" in --admitted-before-approval) DP_ADMITTED_ONLY=1 ;; --judge) DP_JUDGE=1; BIONIC_WALL_VERBOSE=1 ;; esac
 DP_PREAPPROVAL_KINDS="prototype"
@@ -140,7 +140,7 @@ dp_deadline_stop() {
     { printf '%s\n' "${ROW/|status=launching|/|status=refused|}" >> "$ROSTER_FILE"; } 2>/dev/null
     roster_dispatch_event "$ROW" cancel
   fi
-  # A judgment that ended any other way than admitted is a refusal, a cut one too.
+  # A judgment that did not end admitted is refused, a cut one too.
   [ -z "$DP_JUDGE" ] || [ -n "$DP_ADMITTED" ] || exit 2
   return 0
 }
@@ -631,8 +631,7 @@ if ! is_agent_context && git_tree_lease "$BIONIC_CWD" "$BIONIC_ROOT"; then
 fi
 
 # A whole run due or running has the machine to itself, so it refuses every role, and an agent's own dispatch too. Else a
-# task that takes room, or a role that writes where there is no task, needs what `start` asks for (`fill_start_free`): a
-# place in the batch, room on the machine beside another writer, and a slot under the limit on writers.
+# task that takes room, or a role that writes where there is no task, needs what `start` asks for (`fill_start_free`).
 if [ -n "$PLAN" ] && bionic_need follow.sh follow_hold && follow_hold "$PLAN"; then
   dispatch_finding whole-run "$(follow_hold_said "$PLAN")" "$HOOK_DIR"
 elif [ -n "$PLAN" ] && ! is_agent_context && bionic_need fill.sh fill_start_free && fill_takes_room "$PLAN" "$DP_BOUND_ROW" "$DP_SUBAGENT" \
@@ -821,7 +820,7 @@ if [ -n "${DP_ASKED:-}" ]; then
 ${DP_ASKED%$'\n'}"; else _DISPATCH_LINES="${_DISPATCH_LINES}${DP_ASKED}"; fi
 fi
 dispatch_refuse_findings
-# What follows is the admitted launch's own record and words.
+# Below is the admitted launch's own record.
 [ -z "$DP_JUDGE" ] || { bionic_deadline_disarm; DP_ADMITTED=1; exit 0; }
 
 # == WHAT AN ADMITTED DISPATCH IS TOLD

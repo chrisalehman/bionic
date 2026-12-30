@@ -229,8 +229,8 @@ fill_chain_order() {
     }'
 }
 
-# fill_start_free <plan> <task> <roster> <sid> <transcript> <hook dir> -> 0 when one more writer may start, else 1 with every
-# ground: FILL_WHY, `batch` or `room`, in FILL_SAID's words, and FILL_BUDGET, the facts lib/dispatch.sh words `budget` from.
+# fill_start_free <plan> <task> <roster> <sid> <transcript> <hook dir> -> 0 when one more writer may start, else 1 with each
+# ground: FILL_WHY, `batch` or `room`, in FILL_SAID's words; FILL_BUDGET, the limit's, as lib/dispatch.sh `budget` takes it.
 fill_start_free() {
   local d="${3%/*}" slot w open=0 cap src=person rows=""
   FILL_WHY="" FILL_SAID="" FILL_BUDGET=()
@@ -240,7 +240,6 @@ fill_start_free() {
   cap="$(fill_cap "$1")"
   [ -z "$w" ] || { open="${w//[!$'\n']/}"; open=$((${#open} + 1)); }
   if [ -n "$cap" ] && [ "$open" -ge "$cap" ]; then
-    # Each holder with the last task its roster rows name.
     rows="$(roster_slot_holders "${slot[@]}" | while IFS=$'\t' read -r nm st _; do
       [[ $'\n'$w$'\n' == *$'\n'"$nm"$'\n'* ]] || continue
       r="$(/usr/bin/grep -F "|name=$nm|" "$3" | /usr/bin/grep -o '|row=[^|]*' | tail -1)"; r="${r#*=}"
@@ -253,8 +252,8 @@ fill_start_free() {
   fi
   [ -z "$FILL_WHY${FILL_BUDGET:-}" ]
 }
-# _fill_place_free <plan> <task> <roster> <sid> <writers> -> FILL_WHY and FILL_SAID. With no other writer at work there is room
-# for a start, or a busy machine would stop the run.
+# _fill_place_free <plan> <task> <roster> <sid> <writers> -> FILL_WHY, FILL_SAID. A lone writer
+# has room, or a busy machine would stop the run.
 _fill_place_free() {
   local n
   fill_ledger_live "$1" && bionic_need follow.sh follow_places || return 0
