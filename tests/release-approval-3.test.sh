@@ -903,7 +903,7 @@ fc_plan "$FC_GOOD" '/^base-sha: /d'; fc_release
 expect_eq "GR-14 facts unread" "rc=2|0|1|0" \
   "$(gr "$FC_R")$(fc_lib 'proof_unproven "$2" "$3" "$4" >/dev/null; echo "$?"' "$FC_R")|$((RC != 0))|$(fc_nrel)"
 # fails-when: a bad result the person released over still holds the release (GR-15 to GR-17), the step or the commit gate (GR-18),
-# or one on a later version of code (GR-19); another result of its kind passes under the old yes (GR-20); a missing result is
+# or one on a later version of code (GR-19); another result of its kind passes under the old yes (GR-20, GR-24); a missing result is
 # let go with it (GR-21, GR-22); a red nobody released over is due a timed run, or one they did is not (GR-22, GR-23).
 gr_over() {  # <ground> <head> <minute> -> the decision that showed that bad result, and the waiver its yes wrote
   printf 'run/v1|ev=decision|d=D%s|verb=put|over1=%s %s failed|at=2026-10-12T13:%s:00Z\n' "$3" "$1" "${1#review:}" "$3"
@@ -940,6 +940,17 @@ fc_reset; fc_plan "$GR_RED
 $(gr_over whole "$FC_R" 01)
 ${FC_PVF/red=a.test.sh|at=2026-10-12T12:50/red=b.test.sh|at=2026-10-12T13:10}"
 expect_eq "GR-20 another red result after the yes is not covered by it" "red whole|rc=0|" "$(gr_names "$FC_R")"
+git -C "$RFC" reset -q --hard "$FC_T"; GR_TWO="$PV_T
+$(pv_timed 1 t.test.sh)
+$(gr_over timed "$FC_T" 03)
+$(gr_over "$GR_ADV" "$FC_T" 02)"
+gr_ship() { fc_lib 'release_over "$2" "$4"' "$FC_T" | sed 's/ — .*//' | tr '\n' '|'; }  # -> each bad result a release at FC_T names
+fc_plan "$GR_TWO"; GR_OUT="$(gr_ship)"; fc_plan "$GR_TWO
+$(fc_line timed "$FC_T" 2026-10-12T14:00:00Z "record/wave-x/timed-2.log|rc=1|owed=u.test.sh")
+$(fc_line review "$FC_T" 2026-10-12T14:01:00Z record/wave-x/adversarial-2.md adversarial w-read pass whole)"
+expect_eq "GR-24 …nor another timed run or reading: the red run holds the release again, and neither is named as shipped with" \
+  "- Released over: timed failed|- Released over: adversarial failed|/red timed|rc=0|/" "$GR_OUT/$(gr_names "$FC_T")/$(gr_ship)"
+fc_reset
 fc_plan "$(printf '%s\n' "$GR_RED" | /usr/bin/grep -v '|question=structure|')
 $(gr_over whole "$FC_R" 01)"; fc_release
 expect_eq "GR-21 a review never read holds the release beside a result released over" "missing review:structure|rc=0|1|0" "$(gr_names "$FC_R")$RC|$(fc_nrel)"
