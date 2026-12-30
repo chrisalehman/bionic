@@ -706,7 +706,7 @@ nc_write() {  # <plan text> -> the governing hook's exit code for a Write of it 
 }
 # The written plan carries the Step 0 flags and the Goal section the write requires of every plan, so the cap is the
 # only line the gate could refuse.
-NC_TEXT="$(awk '{ print } /^fix-cap: lots$/ { print "cleanup_on_finish: true"; print "surface_type: none"; print "language: bash"; print "model_plan: orchestrator" }
+NC_TEXT="$(awk '{ print } /^fix-cap: lots$/ { print "surface_type: none"; print "language: bash"; print "model_plan: orchestrator" }
   /^# fixture wave$/ { print ""; print "## Goal"; print ""; print "The fixture fixes two defects." }' "$NC_P")"
 expect_eq "NC-6 the write of a plan stating fix-cap: lots is admitted (exit 0), while the same plan with fix-policy: zz is refused (exit 2)" \
   "0|2" "$(nc_write "$NC_TEXT")|$(nc_write "$(printf '%s\n' "$NC_TEXT" | awk '{ print } /^fix-cap: lots$/ { print "fix-policy: zz" }')")"

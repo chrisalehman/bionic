@@ -654,10 +654,11 @@ expect_regex "…as plain lines, the version line aside" '^[1-9][0-9]*\|0\|0$' "
 
 section "FACT-GROUPS"
 # fails-when: a setting leaves the reader's list, so a plan without it prints no line for it; an unset one prints nothing or an
-# empty value; a flag the write hook requires is in no group; the rigor prints without the reviewers it means.
+# empty value; a flag the write hook requires is in no group; the rigor prints without the reviewers it means; a setting
+# nothing reads any more prints from an old plan, or a page still teaches it.
 FG_SET="epic wave intent rigor regression review-cadence fix-policy scale scale-recommendation release seed goals forecast fix-forecast passes tests-growth-reason
  overrun-code overrun-comment overrun-tests overrun-tools working-branch base-sha integration-branch archive-root requirements spec adrs
- surface_type language has_ui multi_agent deploy_target use_worktree cleanup_on_finish environments parallel-budget walk design-interview"
+ surface_type language has_ui multi_agent deploy_target environments parallel-budget walk design-interview"
 # fg_plan <file> <header lines> -> a plan holding those lines alone
 fg_plan() { printf -- '---\n%s\n---\n\n## Goal\n\nThe goal.\n' "$2" > "$1"; }
 # fg_lost <pattern after the key> -> each setting with no line, or more than one, reading so
@@ -669,8 +670,17 @@ fg_all() { local k v; for k in $FG_SET; do
   printf '%s: %s\n' "$k" "$v"; done; }
 fg_plan "$PFP" "$(fg_all)
 model_plan: orchestrator=a-model; researcher = b-high; retired-role=c
+cleanup_on_finish: true
+use_worktree: true
 odd-key: kept"
 pf step0
+expect_eq "FG-7 AC-32.3 an old plan's use_worktree and cleanup_on_finish print no line, while another key that is no setting does" "0|1" \
+  "$(printf '%s\n' "$PFO" | /usr/bin/grep -cE 'use_worktree|cleanup_on_finish')|$(pf_has 'odd-key: kept · from the plan')"
+# fg_pages <pattern> -> the pages the tool loads or shows that hold it, one a line
+fg_pages() { (cd "$FG_TOP" && /usr/bin/grep -rlE -- "$1" skills agents agents-src payload/context payload/commands README.md); }
+FG_TOP="$(cd "$BIONIC_HOOKS_DIR/.." && pwd -P)"
+expect_nonempty "FG-8 precondition: the search of the pages reads them, a flag still asked for being found" "$(fg_pages 'multi_agent' | /usr/bin/grep -x 'skills/canonical-sdlc/steps/0.md')"
+expect_eq "FG-8 AC-32.3 no page names either setting" "" "$(fg_pages 'use_worktree|cleanup_on_finish|opt-in flag')"
 expect_eq "FG-1 the configuration's facts print under the six groups, in order, then the document" "0|Run Branches Paths Shape Gates Models Document" \
   "$PFX|$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
 expect_eq "FG-2 every setting a plan holds prints once, with its value and source" "" "$(fg_lost '[^ ].* · from the plan')"
@@ -691,8 +701,8 @@ expect_eq "…those six printing their value: the default with where it comes fr
   "$(pf_has "rigor: single · from the plan · one independent reviewer · not the scale's default, which is double")|$(pf_has 'regression: 10 · not declared')|$(pf_has 'review-cadence: once · from the rigor')|$(pf_has 'fix-policy: S1,S2-on · from the rigor')|$(pf_has 'scale: wave · from the plan')|$(pf_has "archive-root: $HOME_DIR/bionic-archive · by default")"
 expect_eq "…and the orchestrator's model among the undeclared, an interview nobody waived required" "1|1" \
   "$(pf_has 'model orchestrator: not declared')|$(pf_has 'design-interview: not declared · required')"
-FG_ASK="$(sed -nE 's/^REQUIRED_(OPT_IN|DISCRIMINATORS)=\((.*)\)$/\2/p' "$HOOK" | tr -d '"' | paste -sd' ' -)"
-expect_eq "FG-6 every flag the write hook requires of a plan is a setting the facts print" "7|" \
+FG_ASK="$(sed -nE 's/^REQUIRED_DISCRIMINATORS=\((.*)\)$/\1/p' "$HOOK" | tr -d '"' | paste -sd' ' -)"
+expect_eq "FG-6 every flag the write hook requires of a plan is a setting the facts print" "5|" \
   "$(wc -w <<< "$FG_ASK" | tr -d ' ')|$(for k in $FG_ASK; do [ -n "$(fg_at "$k")" ] || printf '%s ' "$k"; done)"
 
 section "FACTS-REQUIREMENTS"

@@ -200,6 +200,34 @@ rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 
 # Two open plans per root, so the newest and the session's disagree; 35b's evidence is on the older.
 
+section "§RETIRED-SETTINGS: a commit is judged alike whatever its plan says of a worktree, and an old document that says it is written again"
+# fails-when: the commit check reads use_worktree, so a plan that says true is judged on more than one that says false;
+# or the write hook refuses a document for a setting nothing reads.
+# rs_judged <step> <a header line, or none> -> RS_J, `<exit>|<its words>` of a commit in the main checkout, over a double run
+# at that step whose T1 was dispatched to a name on no roster
+rs_judged() {
+  local h p; h=$(make_home); eg_head_repo "$h"
+  p="$(plan_fixture --current "$1" "$h/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave "$(eg_pf_row T1 w-ghost active)")"
+  awk -v l="$2" '/^rigor: /{ $0 = "rigor: double" } /^multi_agent: /{ $0 = "multi_agent: true"; if (l != "") $0 = $0 "\n" l } { print }' "$p" > "$p.t" && mv "$p.t" "$p"
+  roster_row_fixture session="$EG_SID" agent_id=another name=w-another > "$h/.bionic/tmp/roster-$EG_SID.state"
+  seal_fixture "$p"; run_hook "$h" 'git commit -m "x"'
+  RS_J="$HOOK_EXIT|$HOOK_STDERR"
+}
+rs_judged 5 ''
+expect_eq "RS-3 precondition: the task is unlaunched, for at Step 5 the commit is refused for it" \
+  "2|bionic: commit refused — 1 active task names no launched agent (write the roster name as agent)" "${RS_J%%$'\n'*}"
+rs_judged 4 'use_worktree: true'; RS_T="$RS_J"; rs_judged 4 'use_worktree: false'; RS_F="$RS_J"; rs_judged 4 ''
+expect_eq "RS-4 AC-32.2 at Step 4 the commit is admitted with no word, under use_worktree: true, under false and under no line" "0|;0|;0|" "$RS_T;$RS_F;$RS_J"
+rs_written() {  # <file under the docs root> <document> -> the write hook's exit for a Write of it
+  printf '%s' "$2" | jq -Rs --arg p "$RS_H/.bionic/docs/$1" --arg s "$EG_SID" '{session_id: $s, tool_name: "Write", tool_input: {file_path: $p, content: .}}' \
+    | HOME="$RS_H" CLAUDE_CODE_SESSION_ID="$EG_SID" bash "${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh" >/dev/null 2>&1 && printf 0 || printf '%s' "$?"
+}
+RS_H=$(make_home); eg_head_repo "$RS_H"
+RS_OLD="$(awk '/^surface_type: /{ print "cleanup_on_finish: true"; print "use_worktree: true" } /^walk: /{ print "design-waived: fixture 2026-11-01 one line" } { print }' "$(eg_page "$RS_H" 4)")"
+RS_DOC="$(printf '%s\n' "$RS_OLD" | awk '/^## Tasks/{ exit } { print }')"
+expect_eq "RS-5 AC-32.2 an old plan, design and requirements file, each carrying both lines, are written again (exit 0); the plan without its language is refused" \
+  "2|000|2" "$(printf '%s\n' "$RS_DOC" | /usr/bin/grep -cE '^(use_worktree|cleanup_on_finish): true$')|$(rs_written plans/epic-99-fixture/wave-01-fixture.plan.md "$RS_OLD")$(rs_written specs/epic-99-fixture/wave-01-fixture.spec.md "$RS_DOC")$(rs_written specs/epic-99-fixture/wave-01-fixture.requirements.md "$RS_DOC")|$(rs_written plans/epic-99-fixture/wave-01-fixture.plan.md "$(printf '%s\n' "$RS_OLD" | /usr/bin/grep -v '^language: ')")"
+
 section "§SCHEDULE-WALL: the commit refused for want of a regression proof says when the plan's setting has the whole suite run, in the one clause (AC-20.4)"
 # fails-when: the Fix line words the schedule of its own, so a refusal at end says the whole suite follows the merges.
 sw_fix() {  # <setting> -> SW_FIX, the clause the Fix line opens with, at 7 with no regression proof
@@ -250,7 +278,7 @@ od_plan() {  # <current> <log lines> <row>... -> OD_PLAN at 15, bound to this se
   # The page's own events are dropped; a published line naming a commit is a landing of the run's, so it is kept.
   [ ! -f "${OD_LOG:-}" ] || keep="$(awk '!/^run\/v1\|ev=(step|approval|proof|dispatch|tree)\|/ && !(/^run\/v1\|ev=published\|/ && !/\|commit=/)' "$OD_LOG")"
   plan_fixture --current "$cur" "$OD_PLAN" wave "$@" > /dev/null; OD_LOG="$(run_log "$OD_PLAN")"
-  awk -v b="$OD_B" '/^rigor: single$/ { $0 = "rigor: double" } /^use_worktree: true$/ { $0 = "use_worktree: false" }
+  awk -v b="$OD_B" '/^rigor: single$/ { $0 = "rigor: double" }
     /^base-sha: / { print "base-sha: " b; print "integration-branch: main"; print "adrs: none — no decision this run"; next } { print }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN"
   { [ -z "$keep" ] || printf '%s\n' "$keep"; printf 'run/v1|ev=proof|ac=AC-1.1|evidence=%s/generic-evidence.md|at=2026-10-04T01:00:00Z\n' "$OD_RL"
     [ -z "$sd" ] || printf '%s\n' "$sd"; } >> "$OD_LOG"
