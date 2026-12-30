@@ -1623,7 +1623,7 @@ BRF_EOF
     fi
     case "$ST_ROLE" in *:*) : ;; *) ST_ROLE="bionic:$ST_ROLE" ;; esac
     ST_SID="$(session_id)"
-    if ! role_is_readonly "$ST_ROLE" && ! fill_start_free "$PV_PLAN" "$ST_ID" "$(roster_path "$PV_REPO" "$ST_SID")" "$ST_SID" "$(session_transcript "$ST_SID")"; then
+    if fill_takes_room "$PV_PLAN" "$ST_ID" "$ST_ROLE" && ! fill_start_free "$PV_PLAN" "$ST_ID" "$(roster_path "$PV_REPO" "$ST_SID")" "$ST_SID" "$(session_transcript "$ST_SID")"; then
       die_run "REFUSED — $(clean_whole "$FILL_SAID"). Row $ST_ID is ready: the tick offers it once it may start. Nothing was done." "$ST_AGAIN"
       exit 1
     fi

@@ -98,8 +98,10 @@ dp_message() {
   hit="$(/usr/bin/grep -m1 -F -e "|name=${to}|" -e "|agent_id=${to}|" "$f" 2>/dev/null)" || return 0
   case "$hit" in *"|name=${to}|"*) ;; *) hit="$(roster_row_for_id "$f" "$to")" || return 0
     to="${hit#*|name=}"; to="${to%%|*}" ;; esac
-  /usr/bin/grep -qxF -- "$to" <<< "$(roster_slot_writers "$f" "$d/sweeper-${BIONIC_SID}.state" "$BIONIC_SID" \
-    "$d/stop-orders-${BIONIC_SID}.state" "$(dp_stops)")" || return 0
+  # Asked by role: a message binds any agent that may write, whatever its task takes of the machine.
+  ! role_is_readonly "$(line_field "$hit" subagent_type)" || return 0
+  case $'\n'"$(roster_slot_holders "$f" "$d/sweeper-${BIONIC_SID}.state" "$BIONIC_SID" \
+    "$d/stop-orders-${BIONIC_SID}.state" "$(dp_stops)")" in *$'\n'"$to"$'\t'hold*|*$'\n'"$to"$'\t'held*) ;; *) return 0 ;; esac
   case "$b" in
     *$'\n'*) ;;
     "UNMET $to "?*) return 0 ;;
@@ -619,10 +621,13 @@ if ! is_agent_context && git_tree_lease "$BIONIC_CWD" "$BIONIC_ROOT"; then
 fi
 
 # A whole run due or running has the machine to itself, so it refuses every role, and an agent's own dispatch too. Else a
-# writer needs what `start` asks for: a place in the batch and, beside another agent, room on the machine.
+# task that takes room, or a role that writes where there is no task, needs what `start` asks for: a place in the batch and,
+# beside another writer, room on the machine.
+DP_ROOM=1
+! bionic_need fill.sh fill_takes_room || fill_takes_room "$PLAN" "$DP_BOUND_ROW" "$DP_SUBAGENT" || DP_ROOM=0
 if [ -n "$PLAN" ] && bionic_need follow.sh follow_hold && follow_hold "$PLAN"; then
   dispatch_finding whole-run "$(follow_hold_said "$PLAN")" "$HOOK_DIR"
-elif [ -n "$PLAN" ] && ! is_agent_context && ! role_is_readonly "$DP_SUBAGENT" && bionic_need fill.sh fill_start_free \
+elif [ -n "$PLAN" ] && ! is_agent_context && [ "$DP_ROOM" = 1 ] && bionic_need fill.sh fill_start_free \
      && ! fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$(bionic_jq .transcript_path)"; then
   dispatch_finding "start-$FILL_WHY" "$FILL_SAID"
 fi
@@ -645,9 +650,7 @@ if [ -n "$DP_BUDGET_WRITERS" ]; then
   BUDGET_OPEN_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
   BUDGET_OPEN=0
   if [ -n "$BUDGET_OPEN_NAMES" ]; then _dp_nl="${BUDGET_OPEN_NAMES//[!$'\n']/}"; BUDGET_OPEN=$(( ${#_dp_nl} + 1 )); fi
-  BUDGET_ASK=1
-  role_is_readonly "$DP_SUBAGENT" && BUDGET_ASK=0
-  if [ $(( BUDGET_OPEN + BUDGET_ASK )) -gt "$DP_BUDGET_WRITERS" ]; then
+  if [ $(( BUDGET_OPEN + DP_ROOM )) -gt "$DP_BUDGET_WRITERS" ]; then
     # Each holding writer as `<name>\t<row or ->\t<holds|held>`, its row the last one its live rows name.
     DP_HOLDERS="$(roster_slot_holders "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
     DP_HOLDERS="$(DP_BH_F="$ROSTER_FILE" DP_BH_W="$BUDGET_OPEN_NAMES" DP_BH_H="$DP_HOLDERS" /usr/bin/awk \
@@ -667,7 +670,7 @@ if [ -n "$DP_BUDGET_WRITERS" ]; then
         for (i = 1; i <= n; i++) if (split(h[i], q, "\t") >= 2 && (q[1] in want))
           printf "%s\t%s\t%s\n", q[1], ((q[1] in row) ? row[q[1]] : "-"), q[2]
       }' </dev/null 2>/dev/null)"
-    dispatch_finding budget "$DP_BUDGET_WRITERS" "$BUDGET_OPEN" "$(( BUDGET_OPEN + BUDGET_ASK ))" "$DP_HOLDERS" \
+    dispatch_finding budget "$DP_BUDGET_WRITERS" "$BUDGET_OPEN" "$(( BUDGET_OPEN + DP_ROOM ))" "$DP_HOLDERS" \
       "$(refuse_shell_word "${HOOK_DIR}/session-sweeper.sh")" "$PARALLEL_BUDGET" "$PLAN" "$DP_BUDGET_SOURCE" "$DP_SCALE" \
       "$HOOK_DIR"
   fi
