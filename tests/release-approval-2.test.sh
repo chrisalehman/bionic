@@ -373,7 +373,7 @@ fc_plan "$FC_GOOD
 $WC_FAIL"; wc_ask; fc_page --preview; WC_P="$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")"; fc_page
 expect_eq "WC-0 no sentence: the draw (exit 1) and its preview (exit 0) name its command" "1yes|0yes" "$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")|$WC_P"
 sed -i '' 's/ S2 on / S1 on /' "$FC_REC/structure-fail.md"; fc_page
-expect_eq "WC-0b an S1 finding: the draw (exit 1) names a fix drawn by brief, and no command that states it" "1yes|" "$FC_RC$(fc_has "$FC_ERR" "brief <review row>")|$(fc_has "$FC_ERR" "$WC_RUN")"
+expect_eq "WC-0b an S1 finding is stated as any other: the draw (exit 1) names its command" "1yes" "$FC_RC$(fc_has "$FC_ERR" "$WC_RUN")"
 sed -i '' 's/ S1 on / S2 on /' "$FC_REC/structure-fail.md"
 wc_draw() {  # <events> -> `<waive:structure decisions on the page>|<waive:structure asks open after the draw>`
   fc_plan "$1"; wc_ask; poke "$RFC" finding-move record/wave-x/structure-fail.md#1 stated "$WC_S"
@@ -383,6 +383,9 @@ wc_draw() {  # <events> -> `<waive:structure decisions on the page>|<waive:struc
 expect_eq "WC-1 the control: with the failed reading newest, the ask is open, the page puts its waiver decision and the ask stays open" \
   "1|1|1|1" "$(wc_draw "$FC_GOOD
 $WC_FAIL")"
+# fails-when: the replay table holds a command the tool refuses: `waive` over a review that failed.
+expect_eq "WC-1b …its replay line names the decision that releases over a failed review, never waive, which refuses it" "1|0" \
+  "$(fc_table | gc '|key=waive:structure|default=decisions put .*release-over|')|$(fc_table | gc '|default=waive structure|')"
 expect_eq "WC-2 AC-28.1 a passing reading after it at the head: the open ask gets no waiver decision on the page (WC-1's extractor), and no such ask is open after it" \
   "1|0|0|0" "$(wc_draw "$FC_GOOD
 $WC_FAIL
@@ -545,7 +548,8 @@ section "§TASK: a run with no release row is asked the release approval at the 
 # fails-when: the release is put with no number, or a new one when its page is drawn again; current 8 or the close admits the run with its page unanswered, or refuses after the typed reply; or the page's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
 fc_task_plan() {  # <rigor> -> PFC: the task-scale run at <rigor>
   local q; FC_RIGOR="$1"
-  fc_plan "$(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read "$([ "$q" = evidence ] && echo flag || echo pass)" whole; done)" "" fc_task
+  fc_plan "$(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read "$([ "$q" = evidence ] && echo flag || echo pass)" whole; done
+    fr_call "$FC_FID" defer orchestrator 2026-10-12T12:01:00Z "" "A message could be clearer.")" "" fc_task
 }
 fc_owes() {  # -> the page's owed rows|the rows the gate's two asks at 8 name
   printf '%s|' "$(fc_keys | sed -n 's/^row://p' | sort | paste -sd' ' -)"

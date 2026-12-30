@@ -122,12 +122,6 @@ proof_owed() {
   esac
   return 0
 }
-finding_ask_open() {
-  local dec="the person's: fix it or defer it" ans="fix;defer"
-  [ "$2" != S1 ] || { dec="the person's: fix it (an S1 is never deferred)"; ans=fix; }
-  OWED_ROOT="$PV_REPO" owed_open --answers "$ans" "$(finding_owed_key "$1")" "Finding $2 needs a ruling" \
-    "$(clean "$1") $2 $3: $(clean "$4") — $dec" >/dev/null 2>&1 || :
-}
 # finding_called <plan> <repo> <record> -> the asks a call on a cause of <record> moves, once it is written: the review's
 # passes, when it fails past them, and its question's waive ask.
 finding_called() {
@@ -155,7 +149,7 @@ release_deferrals() {
   [ -f "$cl" ] && DS_CL="$(deferral_fold "$(cat "$cl")")"
   proof_findings_standing "$plan" 2>/dev/null | while read -r _id _s _r _p _t; do
     [ -n "$_id" ] || continue
-    if ! DS_ST="$(proof_finding_sentence "$plan" "$_id" "$_s" "$_p")"; then say "release-check — deferral $(clean "$_id"): unread"; continue; fi
+    if ! DS_ST="$(proof_finding_sentence "$plan" "$_id" "$_p")"; then say "release-check — deferral $(clean "$_id"): unread"; continue; fi
     [ "${DS_ST%%$'\t'*}" = carried ] || continue
     DS_ANS=unstated; DS_ST="$(deferral_fold "${DS_ST#*$'\t'}")"
     [ -n "$DS_ST" ] && case "$DS_CL" in *"$DS_ST"*) DS_ANS=stated ;; esac
@@ -1635,7 +1629,7 @@ PF_PAIRS_LIST
         die "REFUSED — $(clean "$FM_ID") stands moved to $FM_STAND, and a Known-limits sentence is a carried finding's; nothing is written. A move to fix or to a row is no carry: state the sentence of a deferred finding, or move this one again with finding-move."; exit 1; }
       FM_SHOWN="$(proof_finding_sentence "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same sentence"
       if [ "${FM_SHOWN%%$'\t'*}" = never ] && [ -z "$FM_AC" ]; then
-        die "REFUSED — $(clean "$FM_ID") is rated $FM_S $FM_R and stands $FR_P, and no page shows a Known-limits sentence for it: the release approval, the Known limits and the pull request print a carried finding's, and the approval's carry answer an open one's short of S1; nothing is written. Fix: once the person defers it, the sentence goes with that move: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$FM_ID") defer --why '<why>' '<sentence>'"
+        die "REFUSED — $(clean "$FM_ID") is rated $FM_S $FM_R and stands $FR_P, and no page shows a Known-limits sentence for it: they print one that ships; nothing is written. Fix: once the person calls it to ship, the sentence goes with that call: bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$FM_ID") defer --why '<why>' '<sentence>' --starter person"
         exit 1
       fi
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" ${FM_STAND:+"to=$FM_STAND"} "stated=$FM_SENT" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"} \
@@ -1695,11 +1689,10 @@ PF_PAIRS_LIST
   # finding_disposition: one line per standing finding (`proof_findings_standing`), in its order:
   #
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
-  #           state=<open|waived|fixed|deferred> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
+  #           state=<fix|unweighed|asked|waived|fixed|deferred> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
-  # state is the owner's: fixed fixed, waived (`owed_findings_said`), fix, unweighed and asked open, defer deferred. One
-  # `owed_findings_settled` leaves out gets one owed item: `finding_owed_key` open, its carry's deferred. The plan is not written;
-  # unread facts are said on stderr, and the return is 2.
+  # state is the owner's (`owed_findings_said`), defer said deferred. A deferral `owed_findings_settled` leaves out gets one
+  # owed item, its carry's. The plan is not written; unread facts are said on stderr, and the return is 2.
   finding_disposition() {
     bionic_need proof.sh proof_registered && bionic_need owed.sh owed_findings_said \
       || poker_unloaded "lib/proof.sh or lib/owed.sh" release-approval
@@ -1730,12 +1723,9 @@ PF_PAIRS_LIST
           case "$DSP_MV,$DSP_ROWS," in -,*|*",$DSP_MV,"*) ;; *) DSP_ROWS="${DSP_ROWS:+$DSP_ROWS,}$DSP_MV" ;; esac
         done <<< "$DSP_BY"
         DSP_STATED=""
+        # A cause with no call is the orchestrator's to weigh, and one asked has its decision, so nobody is asked here.
+        DSP_STATE="$DSP_P"
         case "$DSP_P" in
-          fixed|waived) DSP_STATE="$DSP_P" ;;
-          fix|unweighed|asked)
-            # A cause with no call is the orchestrator's to weigh, and one asked has its decision, so nobody is asked here.
-            DSP_STATE=open
-            [ "$DSP_P" != fix ] || [ -n "$DSP_ROWS$DSP_SET" ] || finding_ask_open "$DSP_FID" "$DSP_S" "$DSP_R" "$DSP_T" ;;
           defer)
             DSP_STATE=deferred
             # An unruled deferral is a carry the run chose, an ask until the release's approval; a settled one owes
@@ -1743,7 +1733,7 @@ PF_PAIRS_LIST
             [ -n "$DSP_SET" ] \
               || proof_owed open --answers - "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
                    "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval rules it"
-            DSP_STATED="$(proof_finding_sentence "$PV_PLAN" "$DSP_FID" "$DSP_S" "$DSP_P")" || DSP_STATED=""
+            DSP_STATED="$(proof_finding_sentence "$PV_PLAN" "$DSP_FID" "$DSP_P")" || DSP_STATED=""
             DSP_STATED="${DSP_STATED#carried$'\t'}" ;;
         esac
         DSP_LINE="finding $DSP_FID $DSP_S user-facing=$DSP_R record=$DSP_EV at=$DSP_W row=${DSP_ROWS:-—} state=$DSP_STATE"

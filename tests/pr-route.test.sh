@@ -179,7 +179,7 @@ expect_eq "UC-2 …before any network: the bare remote holds main alone, the sta
   fr_call "${UC_EV%.md}-2.md#1" fix orchestrator 2026-11-02T00:07:00Z; } >> "$L"
 cp "$R/.bionic/docs/$UC_EV" "$R/.bionic/docs/${UC_EV%.md}-2.md"; seal_fixture "$P" "$L"; prr_publish
 expect_contains "UC-2b its passes spent: the decision that rules it is named" "No work of yours passes adversarial: release over it by a decision" "$DOOR_OUT"
-printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=fixture|said=ship it|at=2026-11-02T00:05:00Z\n' "$UC_F" >> "$L"; seal_fixture "$P" "$L"
+printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=fixture|said=ship it|at=2026-11-02T00:08:00Z\n' "$UC_F" >> "$L"; seal_fixture "$P" "$L"
 prr_publish
 expect_eq "UC-3 the person's waiver of the question passes it: publish exits 0, the remote holds the working head and the run's log the request" \
   "0|$UC_F|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_pr_events)"
@@ -887,7 +887,7 @@ hd_no HD-3b "another version" 1 "release: is $HD_V" release 9.9.9 --by-hand "$HD
 hd_no HD-4 "an address a shell would split" 2 "--by-hand takes" release "$HD_V" --by-hand "$HD_U;x"
 cp "$L" "$L.ok"; fr_record "$(prr_head | cut -c1-10)" "$(prr_head | cut -c1-10)" adversarial fail whole 1 > "$R/.bionic/docs/record/wave-x/bad.md"
 fr_proof "$(prr_head)" record/wave-x/bad.md adversarial fail whole 2026-11-02T00:02:00Z >> "$L"; seal_fixture "$P" "$L"
-hd_no HD-5 "a failing review" 1 "the review question adversarial" release "$HD_V" --by-hand "$HD_U"
+hd_no HD-5 "a failing review" 1 "#1 has no call yet: session-poker.sh finding-move" release "$HD_V" --by-hand "$HD_U"
 hd_word() {  # <verdict on the criterion>
   printf 'run/v1|ev=proof|kind=verdict|head=%s|evidence=record/wave-x/v.md|ac=AC-1.1|verdict=%s|at=2026-11-02T00:03:00Z\n' "$(prr_head)" "$1" >> "$L"; seal_fixture "$P" "$L"
 }
