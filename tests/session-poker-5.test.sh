@@ -2540,7 +2540,7 @@ RBM="$(make_repo by-mistake)"; RO_R="$RBM"; PBM="$(s42_plan "$RBM" 6)"; git -C "
 BM_L="$(plan_fixture_log "$PBM")"; BM_D=record/wave-01-fixture; BM_R="$RBM/.bionic/docs/$BM_D"; mkdir -p "$BM_R"
 { fr_causes "$BM_H" "$BM_H" adversarial flag piece 'S4 off yes lib/a.sh:1' 'S1 on no lib/b.sh:2' 'S3 on no lib/d.sh:4' 'S2 on no -'; echo 'refutes: 3 AC-1.1'; } | sed 's/ writer 3/ "a"/' > "$BM_R/new.md"
 fr_record "$BM_H" "$BM_H" structure flag piece 1 > "$BM_R/old.md"
-for c in new.md\ adversarial old.md\ structure; do fr_proof "$BM_H" $BM_D/$c flag piece 2026-11-02T00:02:00Z; done >> "$BM_L"
+for c in new.md\ adversarial old.md\ structure; do fr_proof "$BM_H" $BM_D/$c flag piece 2026-11-02T00:02:00Z; done | sed '/new.md/s/$/|refutes=AC-1.1/' >> "$BM_L"
 seal_fixture "$PBM" "$BM_L"
 bm() { poke "$RBM" finding-move "$BM_D/$1" "${@:2}"; }   # <record>#<n> <operand>...
 bm_n() { log_untag < "$BM_L" | /usr/bin/grep -c -- "$1" || :; }
@@ -2561,7 +2561,7 @@ done
 expect_eq "BM-2b …nothing written, no criterion waived" "1|0" "$(bm_n 'ev=finding')|$(bm_n 'ev=waiver')"
 poke "$RBM" waive AC-1.1 --why x
 expect_eq "BM-8 waive refuses a criterion a cause says is not met, naming that cause and the decision that rules it" "1|1|1|0" \
-  "$RC|$(bm_says "$BM_D/new.md#3 says AC-1.1 is not met")|$(bm_says "--grants 2=finding:$BM_D/new.md#3:defer")|$(bm_n 'ev=waiver')"
+  "$RC|$(bm_says "the cause is $BM_D/new.md#3, and to rule it: ")|$(bm_says "--grants 2=finding:$BM_D/new.md#3:defer")|$(bm_n 'ev=waiver')"
 poke "$RBM" decisions put D1 'whether it ships' --holds none "${PUT_PARTS[@]}" --grants "1=finding:$BM_D/new.md#3:defer"
 poke "$RBM" waive AC-1.1 --why x; BM_S="$RC$(bm_says 'decisions rule D1 --option <k>')"
 for c in 'fix' 'defer' 'fix --starter person' 'defer --starter person'; do bm new.md#3 $c --why x; BM_S="$BM_S $RC$(bm_says 'decisions rule D1 --option <k>')"; done

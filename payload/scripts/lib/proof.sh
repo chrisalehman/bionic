@@ -856,7 +856,7 @@ finding_ruled() {
     if [ "$to" = defer ]; then
       h="$(proof_branch_head "$p" "$2" 2>/dev/null)" || h=""
       for a in $a; do
-        proof_waiver_event "$p" "ac=$a" ${h:+"head=$h"} "by=$5" "why=$why"
+        proof_waiver_event "$p" "ac=$a" ${h:+"head=$h"} "by=$5" "why=$why" "via=$id"
         owed_close "waive:$a" waive; owed_close "row:$a" waive
       done
       # The finding is carried, so its item stays open until the release approval's reply closes it.

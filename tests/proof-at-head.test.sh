@@ -19,6 +19,8 @@
 #        as they do under the default
 # §EXISTING-TEST a criterion naming a section the whole run at a proven version read green is met from its log, with
 #        nothing registered; one to be written there, or of a file the run never read, waits
+# §CRITERION-RECORD a record of one criterion, its figures compared with the approved target, meets that one alone; each
+#        bad record is refused with its own reason; no record, waiver or walk meets one a review refuted
 # §PROVEN-READ the version the follower names proven is read off the one list of whole runs, inherited reds out
 # §LOAD  an open debt reads the same whether the record's fields were loaded before proof.sh or not
 # Fixture fidelity: close-out's own project at Step 8; `pah_world` lays the proof and landings as the real writers do.
@@ -463,6 +465,80 @@ expect_eq "ET-1 the section that stands in a file the run read green is met, by 
 AC-9.2|pending||
 AC-9.3|pending||" "$(et_cells)"
 expect_eq "ET-2 …and nothing was registered for the met criterion" "0" "$(/usr/bin/grep -c 'ac=AC-9.1' "$(co_log "$PAH_P")")"
+
+section "§CRITERION-RECORD: one record proves one criterion, and none turns a refuted one back to met"
+# fails-when: the proof is written without the criterion's id; the record's own word is taken for its figures, or a target
+# for the approved one; a record of another version is taken; or a walk, a waiver or a record meets a criterion a review refuted.
+pah_world criterion "" 0; CR_DIR="$PAH_P/.bionic/docs/record/wave-01-fixture"; CR_LOG="$(co_log "$PAH_P")"
+pah_past lib/cr.sh; CR_OLD="$(fixture_git "$PAH_P-wave" rev-parse HEAD~1)"; CR_H="$PAH_H"; pah_past docs/cr.md
+awk '{ print } index($0, "| Requirement | Approach | Criterion |") == 1 { h = 1; next }
+  h == 1 && /^\|---/ { h = 2
+    print "| REQ-9 | the clock | AC-9.1 | measure | `tools/speed.sh` → a tick starts at or under 5 programs | it reds |"
+    print "| REQ-9 | the clock | AC-9.2 | measure | `tools/speed.sh` → every case under 1,490 s | it reds |"
+    print "| REQ-9 | the clock | AC-9.3 | measure | `tools/speed.sh` → no case runs over 300 s | it reds |"
+    print "| REQ-9 | the clock | AC-9.4 | measure | `tools/speed.sh` → the wait is short | it reds |" }' \
+  "$PAH_PLAN" > "$PAH_PLAN.n" && mv "$PAH_PLAN.n" "$PAH_PLAN"
+seal_fixture "$PAH_PLAN" "$CR_LOG"; ( in_fixture "$PAH_P" || exit 1; bound_marker "$PAH_P" pah-cr "$PAH_PLAN" )
+cr_ev() { LOG_AT=2026-10-04T16:00:00Z bash -c '. "$1/proof.sh"; p="$2"; shift 2; proof_event "$p" "$@"' _ "$PAH_LIB" "$PAH_PLAN" "$@"; }
+cr_cells() { ( in_fixture "$PAH_P" || exit 9; pah_fn "$PAH_LIB" _proof_ask "$PAH_PLAN" reader_cells "$PAH_PLAN" ) | awk -F'\037' '{ printf "%s%s=%s:%s", (n++ ? " " : ""), $1, $2, $5 }'; }
+cr_rec() { local f="$1"; shift; printf '%s\n' "$@" > "$CR_DIR/$f.md"; }  # <name> <line>...
+# cr_add <criterion> <name> -> its exit, whether the run's log grew, and the refusal between the record's name and its end
+cr_add() {
+  local n; n="$(cksum < "$CR_LOG")"
+  pah_poke "$PAH_P" pah-cr proof-add criterion "$1" "record/wave-01-fixture/$2.md"
+  printf '%s|%s|%s' "$PAH_RC" "$([ "$n" = "$(cksum < "$CR_LOG")" ] && echo same || echo grew)" "$(sed -n 's/^.*REFUSED — //p' <<< "$PAH_OUT" | sed "s#^the record record/wave-01-fixture/$2.md ##; s/ Fix: measure or correct it, then bash .*proof-add criterion <AC-id> <record>$//")"
+}
+CR_WAS="$(cr_cells)"
+expect_contains "CR-0 precondition: the four measured criteria wait" "AC-9.1=pending: AC-9.2=pending: AC-9.3=pending: AC-9.4=pending:" "$CR_WAS"
+cr_rec good "What was measured." "criterion: AC-9.1" "head: $CR_H" "target: at most 5 programs" "measured: 4 programs" "result: met"
+expect_eq "CR-1 AC-12.1 a full record is taken (exit 0) at the version it measured, documents alone past it" "0|grew|" "$(cr_add AC-9.1 good)"
+[ "$PAH_RC" = 0 ] || printf '      the verb said: %s\n' "$PAH_OUT"
+expect_eq "CR-1b AC-12.1 …that criterion reads met by the record, and no other changes" \
+  "${CR_WAS/AC-9.1=pending:/AC-9.1=discharged:record/wave-01-fixture/good.md}" "$(cr_cells)"
+expect_eq "CR-1c …by one proof holding the criterion, the version, the record and the figures" "1" \
+  "$(/usr/bin/grep -c "^run/v1|ev=proof|ac=AC-9.1|head=$CR_H|evidence=record/wave-01-fixture/good.md|target=at most 5 programs|measured=4 programs|result=met|at=" "$CR_LOG")"
+# cr_bad <label> <criterion> <the refusal> <line>...: the second criterion's good record with those lines in place of its own, refused so, nothing written
+cr_bad() {
+  local what="$1" ac="$2" want="$3" l k r="criterion: AC-9.2|head: $CR_H|target: under 1,490 s|measured: 1,480 s|result: met|"; shift 3
+  for l; do k="${l%%:*}"; r="|$r"; r="${r%%"|$k: "*}|${l#-*}|${r#*"|$k: "*|}"; r="${r#|}"; done
+  tr '|' '\n' <<< "$r" > "$CR_DIR/bad.md"
+  expect_eq "$what" "1|same|$want" "$(cr_add "$ac" bad)"
+}
+cr_bad "CR-2 AC-12.2 a record of a version code changed since is refused, nothing written" AC-9.2 \
+  "measured $CR_OLD, and the working head $(fixture_git "$PAH_P-wave" rev-parse --short=12 HEAD) does not stand on it: code changed since, or it is no commit of the branch. Nothing is written." "head: $CR_OLD"
+cr_bad "CR-3 AC-12.2 …one that names no criterion" AC-9.2 "carries no criterion: line. Nothing is written." "criterion: "
+cr_bad "CR-3b …one that names another" AC-9.2 "names the criterion AC-9.1, not AC-9.2. Nothing is written." "criterion: AC-9.1"
+cr_bad "CR-4 AC-12.2 …one whose measurement misses its target, as it says" AC-9.2 "misses its target: measured 1,500 s, target under 1,490 s. Nothing is written." "measured: 1,500 s" "result: missed"
+cr_bad "CR-4b …under is not at: the target's own number misses it" AC-9.2 "misses its target: measured 1490 s, target under 1,490 s. Nothing is written." "measured: 1490 s" "result: missed"
+cr_bad "CR-5 AC-12.2 …one whose result: says met beside figures that miss" AC-9.2 "says result: met, and its measured 1,500 s misses the target under 1,490 s. Nothing is written." "measured: 1,500 s"
+cr_bad "CR-6 …one whose target is not the approved row's" AC-9.2 'gives the target "under 1,600 s", and the approved Test design row says under 1490 s. Nothing is written.' "target: under 1,600 s"
+cr_bad "CR-6b …nor is another comparison with the same number" AC-9.2 'gives the target "at most 1490 s", and the approved Test design row says under 1490 s. Nothing is written.' "target: at most 1490 s"
+cr_bad "CR-7 …a target that is no comparison" AC-9.2 'gives the target "1,490 s", which cannot be compared: write at most, at least, under or over, and one number. Nothing is written.' "target: 1,490 s"
+cr_bad "CR-7b …a measured value in another unit" AC-9.2 'gives the measured value "24 min", which cannot be compared with its target: write one number, in the unit of the target. Nothing is written.' "measured: 24 min"
+cr_bad "CR-7c …a row that states its target in the negative" AC-9.3 "has no approved target to meet: the Test design row of AC-9.3 states more than one, or one in the negative. Nothing is written." \
+  "criterion: AC-9.3" "target: over 300 s" "measured: 310 s"
+cr_bad "CR-7d …a row that states none" AC-9.4 "has no approved target to meet: the Test design row of AC-9.4 states none. Nothing is written." "criterion: AC-9.4"
+cr_bad "CR-8 …one with no head:" AC-9.2 "carries no head: line. Nothing is written." "head: "
+expect_eq "CR-9 …and after them all only the first criterion reads met" "${CR_WAS/AC-9.1=pending:/AC-9.1=discharged:record/wave-01-fixture/good.md}" "$(cr_cells)"
+
+cr_ev kind=review "head=$CR_H" evidence=record/wave-01-fixture/ev-cr.md question=evidence reader=cr result=flag scope=piece
+for k in 1 2; do cr_ev kind=verdict "ac=AC-9.$k" verdict=REFUTED "head=$CR_H" evidence=record/wave-01-fixture/ev-cr.md; done; seal_fixture "$PAH_PLAN" "$CR_LOG"
+cr_two() { cr_cells | tr ' ' '\n' | /usr/bin/grep -E '^AC-9\.[12]=' | paste -sd' ' -; }
+expect_eq "CR-10 a review refutes both: the proven one reads refuted" "AC-9.1=refuted:record/wave-01-fixture/good.md AC-9.2=pending:" "$(cr_two)"
+cr_ruled() { bash -c '. "$1/walls.sh" && DOCS_ROOT="$2" && matrix_row_ruled TM "$3" REFUTED "" 0 record/wave-01-fixture/good.md; echo $?' _ "$PAH_LIB" "$PAH_P/.bionic/docs" "$1"; }
+expect_eq "CR-10b the gate takes a measure's record for its ruling, and never one a review refuted" "0|1" "$(cr_ruled discharged)|$(cr_ruled refuted)"
+CR_OUT="Nothing is written. Fix: it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move record/wave-01-fixture/ev-cr.md#<n> defer --why '<why>' --starter person."
+expect_eq "CR-11 AC-12.2 a full record for a criterion a review refuted is refused, naming what ends it, nothing written" \
+  "1|same|AC-9.1 stands refuted by record/wave-01-fixture/ev-cr.md. $CR_OUT" "$(cr_add AC-9.1 good)"
+cr_sum() { /usr/bin/grep -v '^run/v1|ev=asked|' "$CR_LOG" | cksum; }   # the prompt the person sees leaves its own line
+CR_SUM="$(cr_sum)"; pah_poke "$PAH_P" pah-cr waive AC-9.1 --why 'it is close enough'
+expect_eq "CR-12 …and so is its waiver" "1|$CR_SUM|yes" "$PAH_RC|$(cr_sum)|$(/usr/bin/grep -qF "REFUSED — AC-9.1 stands refuted by record/wave-01-fixture/ev-cr.md. $CR_OUT" <<< "$PAH_OUT" && echo yes)"
+{ printf '# the walk\n\nhead: %s\n\n| AC | verdict | why |\n|---|---|---|\n' "$CR_H"
+  tr ' ' '\n' <<< "$CR_WAS" | sed 's/=.*//' | awk 'NF { print "| " $0 " | " ($0 == "AC-9.3" || $0 == "AC-9.4" ? "UNVERIFIABLE" : "CONFIRMED") " | seen |" }'; printf '\nverdict: CONFIRMED — seen\n'; } > "$CR_DIR/walk-cr.md"
+pah_poke "$PAH_P" pah-cr proof-add walk record/wave-01-fixture/walk-cr.md
+expect_eq "CR-13 AC-12.2 a walk that confirms both registers (exit 0) and leaves them refuted" \
+  "0|AC-9.1=refuted:record/wave-01-fixture/walk-cr.md AC-9.2=refuted:record/wave-01-fixture/walk-cr.md" "$PAH_RC|$(cr_two)"
+expect_contains "CR-13b …and says so" "; confirmed here and still refuted, as a review found: AC-9.1; AC-9.2; it reads met once a fix has landed" "$PAH_OUT"
 
 section "§PROVEN-READ: the version the follower names proven is read off the one list of whole runs, inherited reds out"
 # fails-when: follow_proven keeps a list of its own, so it passes over a run whose only red is inherited, or takes one

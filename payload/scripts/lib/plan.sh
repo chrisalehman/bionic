@@ -420,6 +420,60 @@ plan_goal_verdict() {
     sub(/^[a-z]+:[ \t]*/, "", s); print (s ~ /^(reached|pass|met)/) ? "reached" : "missed"; r = 0; exit } END { exit r }' "$1"
 }
 
+# plan_record_judge <AC> <its approved Test cell> <record> -> `<head> TAB <target> TAB <measured>` of a record whose five
+# lines prove <AC>; 1 with why not. The figures are compared here, never taken from its `result:`. The cell states its
+# target in prose, so its spellings are read; none, two, or one under a "not" is compared with nothing.
+plan_record_judge() {
+  PRJ_AC="$1" PRJ_CELL="$2" PRJ_W="$(plan_goal_verdict "$3")" LC_ALL=C awk '
+    function no(w) { if (why == "") why = w }
+    function plain(s) {
+      s = tolower(s); gsub(/[`*]/, "", s)
+      while (match(s, /[0-9],[0-9][0-9][0-9]([^0-9]|$)/)) s = substr(s, 1, RSTART) substr(s, RSTART + 2)
+      return s
+    }
+    function number(s) { VAL = s + 0; sub(/^-?[0-9.]+ */, "", s); UNIT = s }   # -> VAL and UNIT, the word after it
+    # targets(s) -> how many comparisons s states; OP, VAL and UNIT the last.
+    function targets(s,   n, w, a, b) {
+      s = plain(s)
+      gsub(/(no|not) (more|higher|greater|longer) than|at or (under|below)|up to|<=|≤/, "at most", s)
+      gsub(/(no|not) (less|fewer|lower) than|at or (over|above)|>=|≥/, "at least", s)
+      gsub(/(less|fewer|lower) than|below/, "under", s); gsub(/(more|higher|greater) than|above/, "over", s)
+      while (match(s, /-?[0-9][0-9.]*( [a-z%]+)? or (under|less|fewer|lower|over|more|higher)/)) {
+        b = substr(s, 1, RSTART - 1); w = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH); split(w, a, " or ")
+        s = b (a[2] ~ /^[omh]/ ? "at least " : "at most ") a[1] s
+      }
+      for (b = ""; match(s, /(at most|at least|under|over) -?[0-9]+(\.[0-9]+)?( ?[a-z%]+)?/); b = b w) {
+        b = b substr(s, 1, RSTART - 1); w = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+        if (b ~ /[a-z]$/ || s ~ /^[.,-]?[0-9]/) continue
+        if (b ~ /(^|[^a-z])(no|not|never|none|nothing)( [^.;:,]*)?$/) n++
+        n++; match(w, / -?[0-9]/); OP = substr(w, 1, RSTART - 1); number(substr(w, RSTART + 1))
+      }
+      return n + 0
+    }
+    /^(criterion|head|target|measured|result):/ {
+      k = $0; sub(/:.*/, "", k); if (k in v) no("gives " k ": twice")
+      v[k] = $0; sub(/^[^:]*:[ \t]*/, "", v[k]); sub(/[ \t\r]+$/, "", v[k])
+    }
+    END {
+      ac = ENVIRON["PRJ_AC"]; n = split("criterion head target measured result", key, " ")
+      for (i = 1; i <= n; i++) if (v[key[i]] == "") no("carries no " key[i] ": line")
+      if (v["criterion"] != ac) no("names the criterion " v["criterion"] ", not " ac)
+      t = v["target"]; if (targets(t) != 1 || plain(t) !~ /^[a-z<>=≤≥ ]+ -?[0-9]+(\.[0-9]+)?( ?[a-z%]+)?$/)
+        no("gives the target \"" t "\", which cannot be compared: write at most, at least, under or over, and one number")
+      op = OP; x = VAL; u = UNIT; n = ENVIRON["PRJ_CELL"]; if (i = index(n, " → ")) n = substr(n, i)
+      i = targets(n); if (i != 1) no("has no approved target to meet: the Test design row of " ac " states " (i ? "more than one, or one in the negative" : "none"))
+      if (op != OP || x != VAL || (u != UNIT && (u != "" || UNIT ~ /^(ms|s|secs?|seconds?|m|mins?|minutes?|h|hours?|days?|%|percent|[kmg]?i?b|bytes?)$/)))
+        no("gives the target \"" t "\", and the approved Test design row says " OP " " VAL (UNIT == "" ? "" : " " UNIT))
+      m = plain(v["measured"]); ok = m ~ /^-?[0-9]+(\.[0-9]+)?( ?[a-z%]+)?$/; number(m)
+      if (!ok || UNIT != u) no("gives the measured value \"" v["measured"] "\", which cannot be compared with its target: write one number, in the unit of the target")
+      met = op == "at most" ? VAL <= x : op == "at least" ? VAL >= x : op == "under" ? VAL < x : VAL > x
+      if (met != (ENVIRON["PRJ_W"] == "reached")) no("says result: " v["result"] ", and its measured " v["measured"] " " (met ? "meets" : "misses") " the target " t)
+      if (!met) no("misses its target: measured " v["measured"] ", target " t)
+      if (why != "") { print why; exit 1 }
+      print v["head"] "\t" t "\t" v["measured"]
+    }' "$3"
+}
+
 # plan_goal_records <plan> -> `<theme><TAB>record/<path>` per goal read from a record.
 plan_goal_records() {
   local t m r
