@@ -1202,7 +1202,8 @@ git init -q "$R" && mkdir "$R/w" && for i in $(seq 1 300); do echo "$i" > "$R/w/
 git -C "$R" add -A && GIT_TRACE2_EVENT="$R.trace" git -C "$R" \
   -c commit.gpgsign=false commit -qm gq
 L="$(git -C "$R" count-objects -v | sed -n 's/^count: //p')"
-T="$(awk '/"event":"start"/ && /"argv":\["git","-C",[^]]*"commit"/ { c++ } /"event":"child_start"/ && /"argv":\["git","maintenance"/ { m++ }
+# git is known by the last part of its path: a start line may record the program in full (Apple's git does).
+T="$(awk '/"event":"start"/ && /"argv":\["([^"]*\/)?git","-C",[^]]*"commit"/ { c++ } /"event":"child_start"/ && /"argv":\["([^"]*\/)?git","maintenance"/ { m++ }
   END { printf "%d %d", c, m }' "$R.trace")"
 case "$T" in *' 0') ;; *) n=0; until [ -n "$(ls "$R/.git/objects/pack/" 2>/dev/null)" ] && [ ! -e "$R/.git/objects/maintenance.lock" ] \
   || [ "$n" -ge 100 ]; do sleep 0.1; n=$((n+1)); done ;; esac
