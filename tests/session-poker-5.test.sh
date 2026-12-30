@@ -704,8 +704,9 @@ section "§GRANTS: a decision's ask states its options; decisions rule takes the
 # approval is written for another option or the orchestrator's call; the grant's text is recorded as the person's word;
 # a second approve size-room replaces the standing room, so the room is raised with no prompt (GR-7b); a decision's
 # grant replaces it the same way (GR-7c), or a raise by either path fails to move it (GR-7d); a cause asked already is
-# asked again under its second name and place, or another at its place is not (GR-8b, GR-8c); the ruling writes the call
-# itself, with no yes, twice, or without whose, why or by what decision (GR-9 to GR-9c).
+# asked again under its second name and place, or another at its place is not (GR-8b, GR-8c); an open decision is not what
+# its review waits on (GR-8f), or its old call stands (GR-9e); the ruling writes the
+# call itself, with no yes, twice, or without whose, why or by what decision (GR-9 to GR-9c).
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room, approval:merge | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
 gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" "${PUT_PARTS[@]}"; GR_P=$RC; }
@@ -774,7 +775,8 @@ gc_put() { poke "$RO_R" decisions put "$1" "whether cause ${2##*/} ships" --hold
 gc_n() { /usr/bin/grep -c -- "$1" "$LG" || :; }
 gc_state() { pa_lib proof_findings_standing "$PG" "$RO_R" | awk -v e="$GC_D/two.md#" 'index($1, e) == 1 { print $4 }' | paste -sd, -; }
 gc_judged() { pa_lib facts_state "$PG" "$GC_H" 2>/dev/null | awk -F'\t' '$2 == "adversarial" && $5 == "failing" { print $7; exit }'; }
-require_helpers gc_put gc_n gc_state gc_judged
+gc_owed() { bash -c '. "$1/run.sh" && . "$1/owed.sh" || exit 9; shift; "$@"' _ "$PA_LIB" "$@"; }
+require_helpers gc_put gc_n gc_state gc_judged gc_owed
 GC_S="$(gc_state)|$(gc_judged)"; gc_put D1 two.md#1
 expect_eq "GR-8 a cause nobody called is put as one decision (exit 0), its frame naming the cause, its rating and each option's call; it reads asked, and the review waits on that" \
   "unweighed,unweighed|unweighed|0|1|1|asked,unweighed|unweighed" \
@@ -786,6 +788,9 @@ gc_put D2 two.md#2
 expect_eq "GR-8c …while another cause, at the place the first one had, is put; then the review waits on the person alone" "0|asked,asked|asked" "$RC|$(gc_state)|$(gc_judged)"
 expect_eq "GR-8d …and holds the release, in words" "missing the person has not ruled on a cause its review found" \
   "$(pa_lib release_grounds "$PG" "$GC_H" "$RO_R" 2>/dev/null | awk -F'\t' '$2 == "review:adversarial" { print $1 " " $3 }')"
+poke "$RO_R" waive adversarial --why x; GC_S="$RC$(outg -c 'a cause with no call yet.*it waits on the ruling of D[12]\.')"
+expect_eq "GR-8f …the review's owed act is that ruling, and waiving the review is refused with it" "ruling of D|11" \
+  "$(gc_owed owed_review_act adversarial "$PG" "$RO_R" | cut -c1-11)|$GC_S"
 GC_M="$(cksum < "$LG")"; GC_S=""
 for g in two.md#7 none.md#1; do gc_put D3 $g; GC_S="$GC_S$RC$(outg -c REFUSED)"; done
 gc_put D1 two.md#1 --grants "1=finding:$GC_D/two.md#1:fix" --changed x; GC_S="$GC_S$RC$(outg -c REFUSED)"
@@ -803,6 +808,9 @@ expect_eq "GR-9c a call the prompt did not show is not ruled by its yes: refused
 gc_put D2 two.md#2 --changed again; ro_yes decisions rule --all D2.3=2
 expect_eq "GR-9d by the answer to all of them too, its second option writing a call to fix in that option's words, and D1's cause defers" "0|1|defer,fix" \
   "$RC|$(gc_n "|ref=$GC_D/two.md#2|to=fix|by=$GIT_AUTHOR_NAME|.*|why=the second way|")|$(gc_state)"
+gc_called() { gc_owed owed_findings_settled "$PG" "$RO_R" | /usr/bin/grep -c "^$GC_D/two.md#2.*moved to fix" || :; }
+GC_S="$(gc_called)"; gc_put next two.md#2
+expect_eq "GR-9e a cause they called may be put again: while that is open the old call settles nothing" "1|0|0|defer,asked" "$GC_S|$RC|$(gc_called)|$(gc_state)"
 
 section "§RECOMMEND: a decision put with its recommended option asks it first, and ruling an option performs every grant it carries, a raise by naming its command, which asks"
 # fails-when: the recommended option is not the ask's first answer; the option performs one grant of several, or none;

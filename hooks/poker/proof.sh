@@ -1408,7 +1408,7 @@ PF_PAIRS_LIST
     PF_WEIGH=""; PF_OWES=""
     while read -r _pf_fid _ _ _pf_p _; do
       [ "${_pf_fid%#*}" = "$PF_REL" ] || continue
-      case "$_pf_p" in unweighed) PF_WEIGH="$PF_WEIGH${PF_WEIGH:+, }${_pf_fid##*#}"; PF_OWES=1 ;; fix|asked) PF_OWES=1 ;; esac
+      case "$_pf_p" in unweighed) PF_WEIGH="$PF_WEIGH${PF_WEIGH:+, }${_pf_fid##*#}"; PF_OWES=1 ;; fix) PF_OWES=1 ;; esac
     done <<< "$([ "$PF_KIND" != review ] || proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT$PF_OWES" in

@@ -56,7 +56,7 @@ fc_crit() {  # <name> <question> <record>... -> a critic's roster row pushed the
 }
 section "§SENTENCE: a carry holds its sentence: stated before the page, drawn on it, carried by its move, refused at the page when missing"
 # fails-when: the page renders over a carry with no sentence or puts its approval first; or the Known limits refuse
-# after the carry's move, or the carry waits on nothing the person can name.
+# after the carry's move, or the carry waits on nothing the person can name; or a cause a decision asks is asked twice (SENT-5).
 FC_SA=record/wave-x/structure.md#1; FC_SB=record/wave-x/structure-whole.md#1; FC_SC=record/wave-x/adversarial-whole.md#1
 fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a name could be clearer\nsentence: 1 a name you read is unclear'
 fc_record structure-whole structure whole $'finding: 1 S3 on lib/x.sh:1 a word could be plainer\nsentence: 1 a word you read is hard'
@@ -77,6 +77,9 @@ expect_eq "SENT-2b …drawing each carried finding under Findings in its sentenc
 FC_SN="$(fc_said "$FC_SC")"; fc_page
 expect_eq "SENT-4 stated, the decision's carry answer draws the sentence it carries, and its replay line holds it" "0|yes|yes" \
   "$FC_SN|$(fc_has "$(fc_answers "$(fc_decision 'a path you use could break')" | /usr/bin/grep '^carry')" "it ships as a known limit of this release, which reads: The sentence of adversarial-whole.md#1.")|$(fc_has "$(fc_table)" "|key=finding:$FC_SC|default=finding-move $FC_SC fix|other=finding-move $FC_SC defer|pick=default|choices=fix/carry|why=the release approval: fixed|stated=The sentence of adversarial-whole.md#1.")"
+cp "$FC_LOG" "$TMPROOT/sent.log"; poke "$RFC" decisions put next 'whether it ships' --holds none "${PUT_PARTS[@]}" --grants "1=finding:$FC_SC:defer"; FC_SN="$RC"; fc_page
+expect_eq "SENT-5 a cause an open decision asks opens no question of its own beside it" "0|0|1|0" "$FC_SN|$FC_RC|$(gc '|ev=ask|key=decide:' "$FC_LOG")|$(gc '|ev=ask|key=finding:' "$FC_LOG")"
+cp "$TMPROOT/sent.log" "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
 fc_approved
 printf 'run/v1|ev=finding|ref=%s|to=defer|by=fixture|words=carry|why=carried|stated=The sentence of adversarial-whole.md#1.|at=2026-10-12T15:00:00Z\n' "$FC_SC" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
 fc_changelog
