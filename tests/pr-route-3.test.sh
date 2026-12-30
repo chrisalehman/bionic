@@ -26,7 +26,7 @@ section "§MERGE-OUT: with the merge seen and a close row's writer live, the pas
 # §MERGE-NAMED's world plus the close row, its writer a roster row launched a minute ago with four hours to run.
 # Every pass reads a machine with room: over the gate's share the tick stands the newest live writer down for load, which would decide what this section checks.
 MO_ROOM=(BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=16384 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_FREE_PCT=70 BIONIC_PROBE_FREE_MB=11468
-  BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_SWAP_PCT=0)
+  BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0)
 prr_watch_world mergeout
 awk '{ print } /^\| T3 \|/ { print "| T4 | 9 | close | the close | T3 | 10 | REQ-1 | .bionic/docs/record/wave-x/continuation.md | — |" }' "$P" > "$P.n" \
   && mv "$P.n" "$P"

@@ -1,10 +1,10 @@
 # payload/scripts/lib/resources.sh — one reader for how much machine there is and how much is left:
 #   resources_probe                          what this machine is      (facts)
 #   resources_budget <cores> <mem> <disk>    how wide a wave may run   (a ceiling, pure)
-#   pressure_level <ceiling>                 how it is doing now       (a live reading)
+#   _res_used_pct, _res_busy                 how it is doing now       (live readings, judged in lib/gate.sh alone)
 # Memory is hard and compute soft: over-subscribed memory is a kernel SIGKILL, over-subscribed cores only time. The
-# ceiling is derived once from facts and read, never re-derived; pressure only holds or sizes down within it. Every
-# constant carries its datum. No floats in bash: constants become hundredths (`_res_hundredths`). bash 3.2.
+# ceiling is derived once from facts and read, never re-derived. Every constant carries its datum.
+# No floats in bash: constants become hundredths (`_res_hundredths`). bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 # time.sh is soft: a copy read away from its directory still loads.
@@ -32,19 +32,6 @@ WORKTREES_MAX=32       # datum: a sprawl guard
 
 WRITERS_MIN=2          # datum: one writer is no fan-out
 WRITERS_MAX=32         # datum: the returns one reader can read
-
-HOLD_LOAD_FACTOR=1.5   # datum: sustained, not a burst
-
-# Pressure bands, constants and never a knob:
-BAND_FREE_EMERGENCY_PCT=5   # swapping to stay alive
-BAND_FREE_CRITICAL_PCT=12   # swap climbed while free MB read ok
-BAND_FREE_WARNING_PCT=25    # above the 44 % idle
-BAND_SWAP_CRITICAL_PCT=92   # preceded the kill
-BAND_SWAP_WARNING_PCT=80    # 84 % was the real signal
-PRESSURE_WINDOW_S=300       # a spike sets no width
-
-# Ring lines before a prune, far above a window's worth.
-PRESSURE_RING_MAX_LINES=512
 
 _res_hundredths() {  # <decimal> -> hundredths ("1.2" -> 120)
   local v="$1" int frac
@@ -86,9 +73,7 @@ _res_load_1m() {
   esac
 }
 
-# The percentage readings are -1 when unreadable, never 0, so a missing sensor drops out of the bands.
-
-_res_free_pct() {  # free memory %, or -1
+_res_free_pct() {  # free memory %, or -1 when unreadable, never 0
   if [ -n "${BIONIC_PROBE_FREE_PCT:-}" ]; then
     printf '%s' "${BIONIC_PROBE_FREE_PCT}"
     return 0
@@ -118,59 +103,6 @@ _res_free_pct() {  # free memory %, or -1
   esac
   _res_is_uint "$v" || v=-1
   printf '%s' "$v"
-}
-
-_res_swap_pct() {  # swap used %, or -1
-  if [ -n "${BIONIC_PROBE_SWAP_PCT:-}" ]; then
-    printf '%s' "${BIONIC_PROBE_SWAP_PCT}"
-    return 0
-  fi
-  local v=''
-  case "$(uname -s 2>/dev/null)" in
-    Darwin)
-      # by keyword, unit parsed: macOS prints G past a gigabyte
-      v="$(sysctl vm.swapusage 2>/dev/null | awk '
-        function mb(s,   n, u) {
-          n = s; sub(/[A-Za-z]+$/, "", n)
-          u = s; sub(/^[0-9.]+/, "", u)
-          if (u ~ /^[Gg]/) return (n + 0) * 1024
-          if (u ~ /^[Kk]/) return (n + 0) / 1024
-          return n + 0
-        }
-        {
-          for (i = 1; i <= NF; i++) {
-            if ($i == "total" && $(i + 1) == "=") total = mb($(i + 2))
-            if ($i == "used"  && $(i + 1) == "=") used  = mb($(i + 2))
-          }
-        }
-        END {
-          if (total == "") exit 1
-          if (total + 0 == 0) { printf "0"; exit 0 }
-          if (used == "") exit 1
-          printf "%d", (used * 100) / total
-        }')" || v=''
-      ;;
-    Linux)
-      v="$(awk '
-        /^SwapTotal:/ { total = $2 }
-        /^SwapFree:/  { free = $2 }
-        END {
-          if (total == "" || free == "") exit 1
-          if (total + 0 == 0) { printf "0"; exit 0 }
-          printf "%d", ((total - free) * 100) / total
-        }' "${BIONIC_PROBE_PROC:-/proc}/meminfo" 2>/dev/null)" || v=''
-      ;;
-  esac
-  _res_is_uint "$v" || v=-1
-  printf '%s' "$v"
-}
-
-_res_is_pct() {  # a percentage or -1
-  case "${1:-}" in
-    -1)          return 0 ;;
-    ''|*[!0-9]*) return 1 ;;
-    *)           return 0 ;;
-  esac
 }
 
 # _res_cores: the host count, at least 1, bounded by a cgroup CPU quota; a planted count only by a planted root.
@@ -258,7 +190,7 @@ _res_used_pct() {
 
 # _res_busy [kept] -> `<cores in use> <from> <to>`; rc 1 unknown, or with `kept` when a figure would have to be measured.
 # One asker measures, under the claim `busy.lock`.
-# Kept two seconds in `busy` beside the ring: the queue asks at every look, and a measuring each would hold every request.
+# Kept two seconds in `_res_busy_dir`/busy: the queue asks at every look, and a measuring each would hold every request.
 _res_busy() {
   local d l me at='' end=$((SECONDS + 10)) c from to
   if [ -n "${_RES_BUSY_ONCE:-}" ]; then
@@ -270,7 +202,7 @@ _res_busy() {
     return
   fi
   bionic_need gate.sh _gate_steal && bionic_need root.sh bionic_id && bionic_id || return 1
-  me="${BIONIC_ID%%.*}" d="$(dirname "$(_pressure_ring_path)")"; l="$d/busy.lock"
+  me="${BIONIC_ID%%.*}" d="$(_res_busy_dir)"; l="$d/busy.lock"
   if [ "${1:-}" = kept ]; then _res_busy_kept && [ "$c" != - ] && echo "$c $from $to"; return; fi
   mkdir -p "$d" 2>/dev/null || return 1
   while ! _res_busy_kept; do
@@ -286,6 +218,8 @@ _res_busy() {
   done
   [ "$c" != - ] && echo "$c $from $to"
 }
+
+_res_busy_dir() { printf '%s' "${BIONIC_BUSY_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic}"; }
 
 # _res_busy_once: the figure every later ask of this shell is given. A caller that asks several times over takes it first,
 # or it would wait for a measuring each time the kept figure lapsed.
@@ -439,152 +373,3 @@ resources_budget() {
   printf 'writers=%s suites=%s worktrees=%s test_jobs=%s\n' \
     "$writers" "$suites" "$worktrees" "$test_jobs"
 }
-
-# The ring: machine-scoped readings every session appends; `pressure_level` takes their median and stores nothing.
-# The rung: clear the whole ceiling, warning half, critical a quarter, emergency 1, rounded up.
-
-_pressure_ring_path() {  # BIONIC_PRESSURE_RING overrides
-  if [ -n "${BIONIC_PRESSURE_RING:-}" ]; then
-    printf '%s' "${BIONIC_PRESSURE_RING}"
-    return 0
-  fi
-  printf '%s/bionic/pressure.ring' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-}
-
-# _pressure_window_lines <ring> <now>: the in-window samples, one rule for the prune and the read.
-_pressure_window_lines() {
-  local ring="$1" now="$2"
-  [ -r "$ring" ] || return 0
-  awk -F'|' -v now="$now" -v w="$PRESSURE_WINDOW_S" '
-    (NF == 5 || NF == 6) && $1 ~ /^[0-9]+$/ && ($1 + 0) >= (now - w) && ($1 + 0) <= (now + w) { print }
-  ' "$ring" 2>/dev/null
-}
-
-_pressure_ring_lines() {
-  local n
-  n="$(wc -l < "$1" 2>/dev/null)" || n=0
-  case "${n:-}" in ''|*[!0-9\ \	]*) n=0 ;; esac
-  printf '%s' "$(( n + 0 ))"
-}
-
-# pressure_sample [<cores>]: the one writer, one O_APPEND line a sample; a prune past PRESSURE_RING_MAX_LINES is
-# renamed only if no line came meanwhile, so the ring is never shorter than the window.
-pressure_sample() {
-  local cores="${1:-}"
-  [ -n "$cores" ] || cores="$(_res_cores)"
-  if ! _res_is_uint "$cores" || [ "$cores" -lt 1 ]; then
-    printf 'pressure_sample: need <cores> as a positive integer, got: %s\n' "${1:-}" >&2
-    return 2
-  fi
-
-  local ring now free_pct swap_pct busy=0 dir tmp
-  ring="$(_pressure_ring_path)"
-  now="$(_res_now)"
-  if ! _res_is_uint "$now"; then
-    printf 'pressure_sample: unreadable clock, got: %s\n' "${now:-}" >&2
-    return 2
-  fi
-
-  free_pct="$(_res_free_pct)"
-  swap_pct="$(_res_swap_pct)"
-  # Under a quota the host's load is every tenant's.
-  _res_quota_bound >/dev/null || busy="$(_res_load_1m)"
-  _res_is_pct "$free_pct" || free_pct=-1
-  _res_is_pct "$swap_pct" || swap_pct=-1
-  case "${busy:-}" in ''|*[!0-9.]*) busy=0 ;; esac
-
-  dir="$(dirname "$ring")"
-  if ! mkdir -p "$dir" 2>/dev/null; then
-    printf 'pressure_sample: cannot create the ring directory %s\n' "$dir" >&2
-    return 2
-  fi
-  printf '%s|%s|%s|%s|%s\n' "$now" "$free_pct" "$swap_pct" "$busy" "$cores" >> "$ring" || {
-    printf 'pressure_sample: cannot append to %s\n' "$ring" >&2
-    return 2
-  }
-
-  local n1 n2
-  n1="$(_pressure_ring_lines "$ring")"
-  [ "$n1" -gt "$PRESSURE_RING_MAX_LINES" ] || return 0
-
-  tmp="$(mktemp "${dir}/pressure.ring.prune.XXXXXX" 2>/dev/null)" || return 0
-  [ -n "$tmp" ] || return 0
-  if _pressure_window_lines "$ring" "$now" > "$tmp" 2>/dev/null; then
-    n2="$(_pressure_ring_lines "$ring")"
-    if [ "$n2" -eq "$n1" ]; then
-      mv -f "$tmp" "$ring" 2>/dev/null || rm -f "$tmp"
-    else
-      rm -f "$tmp"
-    fi
-  else
-    rm -f "$tmp"
-  fi
-  return 0
-}
-
-# pressure_level <ceiling> -> the rung on stdout, its reasons on stderr; samples once on an empty ring. An even count
-# takes the higher middle band.
-pressure_level() {
-  local ceiling="${1:-}"
-  if ! _res_is_uint "$ceiling" || [ "$ceiling" -lt 1 ]; then
-    printf 'pressure_level: need <ceiling> as a positive integer, got: %s\n' "${1:-}" >&2
-    return 2
-  fi
-
-  local ring now lines
-  ring="$(_pressure_ring_path)"
-  now="$(_res_now)"
-  _res_is_uint "$now" || now=0
-  lines="$(_pressure_window_lines "$ring" "$now")"
-  if [ -z "$lines" ]; then
-    pressure_sample >/dev/null 2>&1
-    now="$(_res_now)"
-    _res_is_uint "$now" || now=0
-    lines="$(_pressure_window_lines "$ring" "$now")"
-  fi
-
-  local n=0 ranks=''
-  if [ -n "$lines" ]; then
-    ranks="$(printf '%s\n' "$lines" | LC_ALL=C awk -F'|' \
-      -v fe="$BAND_FREE_EMERGENCY_PCT" -v fc="$BAND_FREE_CRITICAL_PCT" \
-      -v fw="$BAND_FREE_WARNING_PCT"   -v sc="$BAND_SWAP_CRITICAL_PCT" \
-      -v sw="$BAND_SWAP_WARNING_PCT"   -v lf="$HOLD_LOAD_FACTOR" '
-      # -1 is unreadable: guarded, so a missing sensor drops out
-      function ispct(v) { return (v == "-1") || (v ~ /^[0-9]+$/) }
-      $0 == "" { next }
-      !ispct($2) || !ispct($3) { next }
-      $4 == "" || $4 !~ /^[0-9.]+$/ { next }
-      $5 !~ /^[0-9]+$/ || ($5 + 0) < 1 { next }
-      {
-        f = $2 + 0; s = $3 + 0; l = $4 + 0; c = $5 + 0
-        if (f >= 0 && f < fe)                                  { print 3; next }
-        if ((f >= 0 && f < fc) || (s >= 0 && s >= sc))         { print 2; next }
-        if ((f >= 0 && f < fw) || (s >= 0 && s >= sw) || (l > c * lf)) { print 1; next }
-        print 0
-      }
-    ')" || ranks=""
-    n="$(printf '%s' "$ranks" | grep -c . 2>/dev/null)" || n=0
-    case "${n:-}" in ''|*[!0-9]*) n=0 ;; esac
-  fi
-
-  # No evidence degrades to clear.
-  local rank=0
-  if [ "$n" -gt 0 ]; then
-    rank="$(printf '%s' "$ranks" | sort -n | awk -v k="$n" 'NR == int(k / 2) + 1 { print; exit }')"
-  fi
-  case "${rank:-0}" in 0|1|2|3) : ;; *) rank=0 ;; esac
-
-  local band rung
-  case "$rank" in
-    3) band=emergency; rung=1 ;;
-    2) band=critical;  rung=$(( (ceiling + 3) / 4 )) ;;
-    1) band=warning;   rung=$(( (ceiling + 1) / 2 )) ;;
-    *) band=clear;     rung="$ceiling" ;;
-  esac
-  if [ "$rung" -lt 1 ]; then rung=1; fi
-  if [ "$rung" -gt "$ceiling" ]; then rung="$ceiling"; fi
-
-  printf 'rung=%s/%s band=%s samples=%s\n' "$rung" "$ceiling" "$band" "$n" >&2
-  printf '%s\n' "$rung"
-}
-
