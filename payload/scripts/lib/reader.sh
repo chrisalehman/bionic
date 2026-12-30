@@ -1406,7 +1406,7 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
       if (m[1] == "V") { sver = m[2]; slog = m[3] } else if (m[1] == "G") green[m[2]] = 1; else if (m[1] == "S") { sec[m[2], m[3]] = 1; sec[m[2], section_key(m[3])] = 1 }
       next }
     { e = ev(); c = (e == "approval") ? line_kv("key") : line_kv("ac") }
-    e == "place" { pn[c] = NR; pw[c] = line_kv("was"); pl[c] = line_kv("test"); pv[c] = ""; next }
+    e == "place" { pn[c] = NR; pw[c] = line_kv("was"); pl[c] = line_kv("test"); next }
     e == "proof" && line_kv("kind") == "regression" { whole = 1 }
     whole_result() { ran[line_kv("head")] = NR }
     # A review and its verdicts share a head and a record, the review first. A flag names no criterion it holds back.
