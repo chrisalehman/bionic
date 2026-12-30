@@ -268,15 +268,19 @@ proof_verdicts() {
 # proof_row_verdicts <record> -> `<AC><TAB><VERDICT>` per row of that table, then of `<AC>: <VERDICT>` lines; no refusal.
 proof_row_verdicts() { awk -v each=1 "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null; }
 
+# commit_on <commit> <repository> <working head> -> its 40 hex, when it is on the working head's history; 1 when not.
+commit_on() {
+  local h=""
+  case "$1" in *[!0-9a-fA-F]*) : ;; ?????*) h="$(git -C "$2" rev-parse --verify -q "$1^{commit}" 2>/dev/null)" ;; esac
+  [ -n "$h" ] && git -C "$2" merge-base --is-ancestor "$h" "$3" 2>/dev/null && printf '%s' "$h"
+}
 # walk_head <record> <repository> <working head> -> the 40-hex head; exit 1 printing the refusal. A flush-left
 # `head: <sha>` line outside fences, the last, names it and must be on the working branch's history; none is the working head.
 walk_head() {
   local h hh
   h="$(awk '/^[ \t]*```/ { f = !f; next } !f && /^head:[ \t]/ { sub(/^head:[ \t]+/, ""); sub(/[ \t].*$/, ""); h = $0 } END { if (h != "") print h }' "$1" 2>/dev/null)"
   if [ -z "$h" ]; then printf '%s' "$3"; return 0; fi
-  hh=""
-  case "$h" in *[!0-9a-fA-F]*) : ;; ?????*) hh="$(git -C "$2" rev-parse --verify -q "$h^{commit}" 2>/dev/null)" ;; esac
-  if [ -z "$hh" ] || ! git -C "$2" merge-base --is-ancestor "$hh" "$3" 2>/dev/null; then
+  if ! hh="$(commit_on "$h" "$2" "$3")"; then
     printf 'the walk record %s says head: %s, which is no commit on the working branch (at %s); write the head the walk read, or no head: line for the working head' \
       "$1" "$h" "${3:0:12}"
     return 1
@@ -284,15 +288,16 @@ walk_head() {
   printf '%s' "$hh"
 }
 
-# walk_settle <plan> <evidence> < verdicts -> WALK_DONE, WALK_REFUTED, WALK_LEFT (ids a line: a name may hold spaces),
-# WALK_WAVE; exit 1 with WALK_WHY. In the caller's shell. A CONFIRMED row naming a plan criterion is a proof, a REFUTED one
+# walk_settle <plan> <evidence> < verdicts -> WALK_DONE, WALK_HELD (confirmed, and still refuted by a reading), WALK_REFUTED,
+# WALK_LEFT (ids a line: a name may hold spaces), WALK_WAVE; exit 1 with WALK_WHY. A CONFIRMED row is a proof, a REFUTED one
 # a failed proof, taking the earlier back; the record holds every plan criterion a standing walk proof confirms, read
 # before the new walk is pending, so none is taken from under one.
 walk_settle() {
-  local plan="$1" ev="$2" ac v known facts walked named=$'\n' left=""
-  WALK_DONE=""; WALK_REFUTED=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
+  local plan="$1" ev="$2" ac v known facts walked held named=$'\n' left=""
+  WALK_DONE=""; WALK_HELD=""; WALK_REFUTED=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
   _proof_reader_load && known="$(reader_criteria "$plan" 2>/dev/null)" || known=""
   proof_facts_at "$(proof_run_plan "$plan")" || { WALK_WHY="the run's facts cannot be read, so the standing walk cannot be judged"; return 1; }
+  held="$(_proof_ask "$plan" reader_refuted "$plan")" || [ $? = 1 ] || { WALK_WHY="$(bionic_unread "the run's facts")"; return 1; }
   walked="$(_proof_facts_awk -F'|' "$(proof_fact_awk)"'ev() == "proof" { k = line_kv("kind"); e = line_kv("evidence"); a = line_kv("ac")
       if (k == "walk") w[e] = 1; else if (k == "" && a != "") { if (line_kv("result") == "fail") delete by[a]; else by[a] = e } }
     END { for (a in by) if (by[a] in w) print a }')"
@@ -306,7 +311,7 @@ walk_settle() {
     esac
     named="$named$ac"$'\n'
     case "$v" in
-      CONFIRMED) WALK_DONE="${WALK_DONE:+$WALK_DONE$'\n'}$ac" ;;
+      CONFIRMED) case $'\n'"$held" in *$'\n'"$ac"$'\t'*) WALK_HELD="${WALK_HELD:+$WALK_HELD$'\n'}$ac" ;; *) WALK_DONE="${WALK_DONE:+$WALK_DONE$'\n'}$ac" ;; esac ;;
       REFUTED) WALK_REFUTED="${WALK_REFUTED:+$WALK_REFUTED$'\n'}$ac" ;;
       *) WALK_LEFT="${WALK_LEFT:+$WALK_LEFT$'\n'}$ac" ;;
     esac
@@ -350,7 +355,7 @@ walk_append() {
     [ -n "$ac" ] || continue
     proof_event "$WALK_PLAN" "ac=$ac" "evidence=$WALK_REL" ${r:+"$r"} \
       || say "the walk is registered, but the proof of $ac could not be appended to the run's log: register the walk again."
-  done <<< "$WALK_DONE"$'\n'"$(printf '%s\n' "$WALK_REFUTED" | awk 'NF { print $0 "\tresult=fail" }')"
+  done <<< "$WALK_DONE"$'\n'"$WALK_HELD"$'\n'"$(printf '%s\n' "$WALK_REFUTED" | awk 'NF { print $0 "\tresult=fail" }')"
   proof_pending
 }
 # walk_recorded: one `ev=walk` line naming the record and how many criteria it discharged, after the proofs; the
@@ -363,6 +368,7 @@ walk_recorded() {  # <plan> <record docs-relative>
 walk_said() {  # <record docs-relative> -> what the registration discharged, one line, each list's ids joined by "; "
   printf 'the walk discharged %s (%s); refuted: %s; left as they stood: %s; record: %s; verdict: %s' \
     "$(_walk_ids "${WALK_DONE:-no criterion}")" "${WALK_N:-0}" "$(_walk_ids "${WALK_REFUTED:-none}")" "$(_walk_ids "${WALK_LEFT:-none}")" "$1" "$WALK_WAVE"
+  [ -z "$WALK_HELD" ] || printf '; confirmed here and still refuted, as a review found: %s; %s' "$(_walk_ids "$WALK_HELD")" "$(matrix_refuted_exit)"
 }
 _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $0 }'; }   # <ids, one per line> -> one line
 
@@ -1022,8 +1028,8 @@ command: %s
       say "proof-add — inherited: $PF_SUITE red at the base ${PF_BASEH:0:12} (rc=$PF_RC) and at the regression's head ${PF_FHEAD:0:12}; written to the run's log, its log $PF_REL; the regression stands on the rest."
       exit 0
     fi
-    if ! proof_kind_ok "$PF_KIND"; then
-      die "REFUSED — '$(clean "$PF_KIND")' is not a proof kind: name regression, review, task or walk (or proof-add inherited <suite>). The plan is unchanged."
+    if [ "$PF_KIND" != criterion ] && ! proof_kind_ok "$PF_KIND"; then
+      die "REFUSED — '$(clean "$PF_KIND")' is not a proof kind: name regression, review, task, walk or criterion (or proof-add inherited <suite>). The plan is unchanged."
       exit 1
     fi
     if [ "$PF_KIND" = check ]; then
@@ -1259,7 +1265,9 @@ PF_OTHER_LIST
         die "REFUSED — working-branch $(clean "$PF_WB") names no commit in $PV_REPO, so its head cannot be read; name a branch that exists as working-branch: in the plan's header and run proof-add again. The plan is unchanged."
         exit 1 ;;
     esac
+    [ "$PF_KIND" != criterion ] || criterion_add
     if [ "$PF_KIND" = walk ]; then
+      poker_need walls.sh matrix_refuted_exit "proof-add with the same arguments"
       if ! walk_register "$PV_PLAN" "$PF_REAL" "$PF_REL" "$PF_HEAD" "$PV_REPO"; then
         die "REFUSED — $(clean_whole "$WALK_WHY"), then proof-add walk again. The plan is unchanged."
         exit 1
@@ -1355,6 +1363,8 @@ PF_PAIRS_LIST
     PF_EV=("kind=$PF_KIND" "head=$PF_HEAD" "evidence=$PF_REL")
     [ -z "$PF_QUESTION" ] || PF_EV+=("question=$PF_QUESTION" "reader=$PF_READER" "result=$PF_RESULT" "scope=$PF_SCOPE" "from=$PF_FROMH")
     [ -z "${PF_CALLS:-}" ] || PF_EV+=("calls=$PF_CALLS")
+    [ -z "$PF_QUESTION" ] || PF_REFS="$(_proof_findings_awk 3 "$PF_REAL" | awk -F'\t' '!s[$3]++ { printf "%s%s", (n++ ? "," : ""), $3 }')"
+    [ -z "${PF_REFS:-}" ] || PF_EV+=("refutes=$PF_REFS")
     # A red whole run's reds ride on its proof as owed=; evidence= is its logs, comma-joined; run= names the run it read.
     if [ "$PF_KIND" = regression ]; then
       [ -z "$PF_OWED" ] || PF_EV+=("owed=$PF_OWED")
@@ -1433,10 +1443,41 @@ PF_PAIRS_LIST
     exit 0
   }
 
-  waive_write() {  # <criterion> <by> <why> <rerun>
+  refuted_refuse() {  # <criterion> <verb and arguments to run again> -> 0 when it does not stand refuted, else refused naming the ways out
+    local l
+    poker_need walls.sh matrix_refuted_exit "$2"
+    l="$(_proof_ask "$PV_PLAN" reader_refuted "$PV_PLAN")" || [ $? = 1 ] || poker_fold_unread "$2"
+    l="$(awk -F'\t' -v c="$1" '$1 == c { print $2; exit }' <<< "$l")"; [ -n "$l" ] || return 0
+    die "REFUSED — $1 stands refuted by $(clean "$l"). Nothing is written. Fix: $(matrix_refuted_exit "$(clean "$l")")."
+    exit 1
+  }
+  criterion_no() {  # <why>
+    die "REFUSED — $1. Nothing is written. Fix: measure or correct it, then bash ${HOOK_DIR}/session-poker.sh proof-add criterion <AC-id> <record>"; exit 1
+  }
+  # criterion_add: `proof ac= head= evidence= target= measured= result=met`, one criterion from one record (`plan_record_judge`).
+  criterion_add() {
+    local again="proof-add criterion with the same arguments" cell got h t m
+    poker_need plan-read.sh plan_read_criterion "$again"; poker_need plan.sh plan_record_judge "$again"
+    cell="$(plan_read_criterion "$PV_PLAN" "$PF_AC")" || criterion_no "$PV_PLAN names no criterion $(clean "$PF_AC")"
+    refuted_refuse "$PF_AC" "$again"
+    got="$(plan_record_judge "$PF_AC" "$(sed -n 's/^test=//p' <<< "$cell")" "$PF_REAL")" || criterion_no "the record $PF_REL $(clean_whole "$got")"
+    IFS=$'\t' read -r h t m <<< "$got"
+    got="$(commit_on "$h" "$PV_REPO" "$PF_HEAD")" && facts_cover "$PV_PLAN" "$got" "$PF_HEAD" >/dev/null 2>&1
+    case $? in
+      0) ;;
+      1) criterion_no "the record $PF_REL measured $(clean "$h"), and the working head ${PF_HEAD:0:12} does not stand on it: code changed since, or it is no commit of the branch" ;;
+      *) poker_fold_unread "$again" ;;
+    esac
+    proof_event "$PV_PLAN" "ac=$PF_AC" "head=$got" "evidence=$PF_REL" "target=$t" "measured=$m" result=met \
+      || poker_unwritten "the proof of $PF_AC in the run's log of $PV_PLAN" "$again"
+    say "proof-add — $PF_AC is met: measured $(clean "$m"), target $(clean "$t"), at ${got:0:12}; its proof names $PF_REL."
+    exit 0
+  }
+
+  waive_write() {  # <criterion> <by> <why> <rerun> [<the cause it rules>]
     local h f c
     h="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || h=""; case "$h" in *[!0-9a-f]*) h="" ;; esac
-    proof_waiver_event "$PV_PLAN" "ac=$1" ${h:+"head=$h"} "by=$2" ${3:+"why=$3"} \
+    proof_waiver_event "$PV_PLAN" "ac=$1" ${h:+"head=$h"} "by=$2" ${3:+"why=$3"} ${5:+"via=$5"} \
       || poker_unwritten "the waiver of $1 in the run's log of $PV_PLAN" "$4"
     poker_owed_close "$PV_REPO" "waive:$1" "waive"; poker_owed_close "$PV_REPO" "row:$1" "waive"
     # A finding whose last criterion this waives is settled by it, so its ask closes here; one of several stays asked.
@@ -1461,6 +1502,7 @@ PF_PAIRS_LIST
       *) die "REFUSED — '$(clean "$ac")' is neither a question to waive (evidence, adversarial, structure or all) nor a criterion $PV_PLAN names; nothing is written."
          return 1 ;;
     esac
+    refuted_refuse "$ac" "waive $WV_Q"
     person_name "$PV_REPO" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
     why="$(log_text "$(deferral_fold "$WV_WHY_RAW")")"
     waive_write "$ac" "$who" "$why" "waive $WV_Q"
@@ -1642,7 +1684,7 @@ PF_PAIRS_LIST
       proof_finding_event "$PV_PLAN" "${FM_F[@]}"
     fi || { die "REFUSED — the move of $(clean "$FM_ID") could not be written to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)."; exit 2; }
     # The person's carry accepts the limit: each criterion its finding refutes is waived with it. The orchestrator's was refused above.
-    [ "$FM_TO" != defer ] || for FM_A in $FM_AC; do waive_write "$FM_A" "$FM_WHO" "$FM_WHY" "finding-move with the same arguments"; done
+    [ "$FM_TO" != defer ] || for FM_A in $FM_AC; do waive_write "$FM_A" "$FM_WHO" "$FM_WHY" "finding-move with the same arguments" "$FM_ID"; done
     proof_owed close "$(carry_owed_key "$FM_ID")" "finding-move $FM_TO"
     # A DEFERRAL IS THE USER'S ANSWER, NOT THE END OF THE ASK: the finding is carried, so its item stays open answered
     # carry and waits on the release approval, whose reply closes it. The orchestrator's is no answer of theirs: it closes.
