@@ -310,8 +310,8 @@ expect_eq "CA-10 a diagnosis is printed in a sort of its own, with its question 
 
 # Each cause is weighed once, whoever called it: three of one review, beside the one the covered world ships.
 # fails-when: a cause called to fix is left out, or one whose fix has landed; a line drops who meets it, the reason or the
-# cost, or does not say the person's call is theirs; the command beside it is one the tool refuses; a cause with no call is
-# listed as called, or the release is asked past it; a listed cause is counted a call of the scorecard's.
+# cost, or does not say the person's call is theirs; the command beside it is one the tool refuses; a cause whose call no
+# longer stands is listed as called, or the release is asked past it; a listed cause is counted a call of the scorecard's.
 WG=record/wave-x/weighed.md
 fr_causes "${FC_B:0:10}" "${FC_C:0:10}" adversarial flag piece "S2 on no lib/x.sh:1" "S1 on yes lib/x.sh:2" "S3 off no -" > "$FC_REC/weighed.md"
 wg_call() { printf 'run/v1|ev=finding|ref=%s|to=%s|by=%s|why=%s|%s|at=2026-10-12T12:4%s:00Z\n' "$WG#$1" "$2" "$3" "$4" "$5" "$1"; }  # <n> <fix|defer> <by> <why> <its cost fields>
@@ -319,7 +319,8 @@ wg() { fc_facts weighed | /usr/bin/grep -F "$WG#$1 " || true; }  # <n> -> the li
 WG_EVS="$FC_GOOD
 $(fr_proof "$FC_C" "$WG" adversarial flag piece 2026-10-12T12:30:00Z)
 $(wg_call 1 defer orchestrator 'nobody saves twice' 'check=120|run=900|read=unread|shared=run:T9')
-$(wg_call 2 fix Pat 'it loses \"work\"' 'check=60|run=none|read=300')"
+$(wg_call 2 fix Pat 'it loses \"work\"' 'check=60|run=none|read=300')
+$(wg_call 3 defer orchestrator 'a cause since changed' 'of=S4 no|check=1')"
 fc_plan "$WG_EVS"; fc_page --preview
 WG_WHO='met by: a person saving twice loses the second save'
 expect_eq "WG-1 a cause that ships: its rating, its sentence, who meets it, the call, the reason, the least a fix cost and the command that turns it round" \
@@ -328,7 +329,7 @@ expect_eq "WG-1 a cause that ships: its rating, its sentence, who meets it, the 
 expect_eq "WG-2 a cause called to fix is listed too, and the person's call is said to be theirs" \
   "$WG#2 · S1 · A save can be lost. · $WG_WHO · your call: fix it first — because it loses \"work\" · a fix costs at least 360 s: merge check 60 s, whole run not taken yet, read 300 s · to turn it round: session-poker.sh finding-move $WG#2 defer --why '<why>' --starter person" \
   "$(wg 2)"
-expect_eq "WG-3 the cause with no call is in no line of the calls: the page says so beside it, asks no release and puts it to nobody" "3||1|1|0" \
+expect_eq "WG-3 the cause whose call was held to what it no longer is has none: it is in no line of the calls, and the page says so beside it, asks no release and puts it to nobody" "3||1|1|0" \
   "$(fc_facts weighed | gc .)|$(wg 3)|$(fc_sdec | gc 'A save can be lost (no call yet)')|$(fc_decision 'is not asked: ' | gc -F "$WG#3 has no call yet: ")|$(fc_facts decision | gc -F ' · finding:')"
 fc_seed_wg() { fc_published T6 "$FC_F6" > "$FC_SEED"; }
 fc_seed_wg; fc_plan "$WG_EVS
