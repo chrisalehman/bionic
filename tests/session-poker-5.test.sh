@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §PERSON-OWES, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §DESIGN-CHANGED, §ITEM, §PARTS,
-# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -71,9 +71,9 @@ sr_world() {  # <label> -> RSR, PSR
   ( cd "$RSR" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
   PSR="$(plan_fixture "$RSR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
     "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
-  ta_put "$PSR" '| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/s.sh, tests/s.test.sh | — |'
+  ta_put "$PSR" '| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/s.sh, tests/s.test.sh | record/wave-01-fixture/T7.md |'
   plan_fixture_reuse "$PSR" T7
-  SR_LOG="$(plan_fixture_log "$PSR")"; seal_fixture "$PSR" "$SR_LOG"; bind_marker "$RSR" "$PSR"
+  SR_LOG="$(plan_fixture_log "$PSR")"; seal_fixture "$PSR" "$SR_LOG"; bind_marker "$RSR" "$PSR"; watch_rested "$RSR" "$SID"
 }
 section "§CHECK: current <N> --check runs what current <N> runs before it writes, writes nothing, and answers as the advance would, exiting 0 on either answer"
 # fails-when: the check and the advance disagree on a fixture; the check writes a byte anywhere in the
@@ -539,13 +539,16 @@ for f in release step2; do or_put D90 "1=$f"; OR_P="$RC"; or_put D90 "1=$f:go"; 
 # so_call <repo> <plan> <row> <role> -> what the dispatch wall says of that row's agent: `room`, `batch` or `-` for neither,
 # its whole answer in $TMPROOT/so-said. The payload is the call `start` prints; its other faults are not read here.
 so_call() {
-  local out
+  local out f; f="$(roster_of "$1")"; cp "$f" "$TMPROOT/so-roster"; cp "$(run_log "$2")" "$TMPROOT/so-log"
   out="$(jq -cn --arg s "$SID" --arg c "$1" --arg n "$3" --arg r "$4" --arg t "$TMPROOT/so-none.jsonl" --arg b ".bionic/docs/record/wave-01-fixture/briefs/$3.md" \
       '{session_id: $s, transcript_path: $t, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Agent", tool_use_id: "toolu_so",
         tool_input: {name: $n, subagent_type: $r, description: "the row", prompt: ($b + "\nRead the brief first."), run_in_background: true}}' \
     | ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WALL_VERBOSE=1 bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 ))"
   case "$out" in *'no room for one more writer'*) printf room ;; *"places are taken"*) printf batch ;; *"the run's writer budget"*) printf cap ;; *) printf -- - ;; esac
   printf '%s' "$out" > "$TMPROOT/so-said"
+  # A launch let in is on the roster and in the log: both are put back, so the next case asks of the same world.
+  case "$out" in *'dispatch refused'*) return ;; esac
+  cp "$TMPROOT/so-roster" "$f"; cat "$TMPROOT/so-log" > "$(run_log "$2")"; seal_fixture "$2" "$(run_log "$2")"
 }
 section "§YES-NO: one act that waits on a go-ahead is put and ruled as yes or no, in the same frame; a no grants nothing"
 # fails-when: a part is missing or out of order; a half or mixed form is written; the wrong ruling word, or a script's,
@@ -2083,7 +2086,7 @@ rr_open() {  # <name>:<role>... -> the roster holds these alone, each name that 
 }
 # Both writers' files are documents, since a walk waits on each open task that writes a tracked path.
 ta_put "$PSR" '| T1 | 4 | build | The first build. It lands. | — | 30 | REQ-1 | .bionic/docs/specs/a.md | — |
-| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | .bionic/docs/specs/s.md | — |'
+| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | .bionic/docs/specs/s.md | record/wave-01-fixture/T7.md |'
 seal_fixture "$PSR" "$SR_LOG"
 rr_open res-1:researcher res-2:researcher
 expect_eq "RR-1 AC-26.2 two readers at work, the machine full: the tick offers a first writer, and the start and the wall let it in" \
@@ -2159,6 +2162,175 @@ expect_eq "SB-9 the count reached and no whole run owed, the version holding no 
 sb_set end; SB_END="$(so_start "$RSR" T7)"; sb_set no
 expect_eq "SB-8 set to end, or to no, there is no count and no place: the same writer starts (end|no)" "0 -|0 -" "$SB_END|$(so_start "$RSR" T7)"
 rm -f "$BIONIC_GATE_DIR/cost/agents"
+unbound
+
+section "§START-ASKS-ALL: start is refused on every ground the dispatch wall has, in the wall's words, and for the limit on writers before anything is made"
+# fails-when: the wall has a ground neither a case nor a reason here names; start prints a call the wall refuses, in other
+# words or none; the limit on writers is asked after a tree stands; the wall's judgment alone writes, or answers another way.
+# One ground a line: its key, the wall's words for it, and start's own where start refuses it by its own check first.
+SA_CASES="deadline	the wall ran out of time
+attest-failed	the environment check ran and did not pass
+watch-never	this session was never watched
+watch-stopped	the watch stopped without a word
+reviewer-retired	bionic:reviewer is retired
+unapproved	the plan this writer builds is unapproved	waits on approval:plan
+unbound	this session is bound to no run	no bound open run
+approval-waits	waits for approval:web	waits on approval:web
+worktree	this dispatch came from a worktree
+whole-run	a whole run is due
+start-batch	the batch's 2 places are taken
+start-room	no room for one more writer
+budget	the run's writer budget
+in-flight	that name is in flight
+live-writer	row T7 has a live writer T7-r2
+roster-link	the roster path is a symbolic link
+roster-unwritable	the roster cannot be written
+deliverable-outside	the deliverable is outside this repository
+no-deliverable	this brief names no deliverable
+duration	duration cannot be read
+files-unread	is no path
+brief-slot	the brief file has a slot left
+no-reuse	names no search for reuse"
+# What no call of start's can meet, with the reason.
+SA_NEVER="nested-writer	start's call is the main thread's, and carries no agent id
+name-ambiguous	start takes one row and writes its Row: line
+row-unknown	start stops first at a row the plan does not hold
+row-mismatch	start writes the Row: line of the row it was given
+proto-row	start's brief has no Kind: line, so its call is no prototype's
+proto-tree	start's brief has no Kind: line, so its call is no prototype's
+proto-path	start's brief has no Kind: line, so its call is no prototype's
+plan-unreadable	start reads the plan first and stops there
+facts-unread	start reads the run's facts first and stops there
+waits-unread	start reads the row's waits first and stops there
+approval-unread	start reads the row's waits first and stops there
+fill-missing	a library gone from the install stops start itself
+attest-none	a script gone from the install; the ground beside it, attest-failed, has a case
+row-unbuilt	the launch's own line failed to build, a fault in the wall
+brief-unreadable	start wrote the brief in the same act
+brief-unnamed	start's call names its brief
+brief-outside	start writes its brief in the run's own record
+brief-absent	start wrote the brief in the same act
+brief-unrendered	start rendered the brief in the same act
+brief-unsummed	start rendered the brief in the same act
+brief-unsummable	start rendered the brief in the same act
+brief-edited	start rendered the brief in the same act
+brief-other-name	start rendered the brief for the name in its call
+brief-other-row	start rendered the brief for the row in its call"
+sa_grounds() {  # <the wall> -> each ground it refuses on, read from its own calls and from the words it builds a ground of
+  { /usr/bin/grep -oE 'dispatch_(finding|refuse (deny|exit2)) [a-z][a-z-]*' "$1" | awk '{ print $NF }'
+    /usr/bin/grep -oE '_bf_key=brief-[a-z-]+' "$1" | cut -d= -f2
+    sed -n 's/^ *\([a-z|]*\)) _bf_key="brief-\$DP_BRIEF_STATE".*/\1/p' "$1" | tr '|' '\n' | sed 's/^/brief-/'
+    /usr/bin/grep -oE 'FILL_WHY=[a-z]+' "$SP_SCR/lib/fill.sh" | sed 's/.*=/start-/'; } | LC_ALL=C sort -u
+}
+SA_WALL="$BIONIC_HOOKS_DIR/dispatch-preflight.sh"
+expect_eq "SA-1 AC-25.2 every ground the wall refuses on has a case here or the reason start cannot meet it, and no line here names another" \
+  "$(sa_grounds "$SA_WALL")" "$(printf '%s\n%s\n' "$SA_CASES" "$SA_NEVER" | cut -f1 | LC_ALL=C sort)"
+expect_eq "SA-1b …and the two grounds the wall names by a word it builds are the two read above" \
+  "\"\$_bf_key\" \"start-\$FILL_WHY\"" "$(/usr/bin/grep -oE 'dispatch_finding "[^ ]*"' "$SA_WALL" | cut -d' ' -f2 | LC_ALL=C sort | paste -sd' ' -)"
+
+bound 300
+sr_world asks; new_roster "$RSR"; so_landed 2
+SA_JQ="$TMPROOT/sa-jq"; mkdir -p "$SA_JQ"  # a jq that is late once, at the wall's read of the call
+printf '#!/bin/sh\ncase "$*" in *".tool_use_id]"*) sleep 4 ;; esac\nexec "%s" "$@"\n' "$(command -v jq)" > "$SA_JQ/jq"; chmod +x "$SA_JQ/jq"
+sa_row() { ta_put "$PSR" "| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | ${4:-—} | $3 | REQ-1 | $1 | $2 |"; seal_fixture "$PSR" "$SR_LOG"; }  # <files> <artifact> <size> [<deps>]
+sa_approved() { bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$SP_SCR/lib" "$PSR"; }
+sa_keep() { rm -rf "$TMPROOT/$1"; cp -Rp "$RSR" "$TMPROOT/$1"; }
+sa_back() { chmod -R u+w "$RSR/.bionic"; rm -rf "$RSR"; cp -Rp "$TMPROOT/$1" "$RSR"; SA_ARGS=(T7); SA_AT="$RSR"; SA_ENV=(SA=1); }
+sa_set() {  # <ground> -> the world where that ground alone stands, SA_ARGS, SA_AT and SA_ENV: what start is given, where, under what
+  local t="$RSR/.bionic/tmp" art=record/wave-01-fixture/T7.md
+  case "$1" in whole-run|start-*|budget|no-reuse|worktree) sa_back sa-new ;; *) sa_back sa-born ;; esac
+  case "$1" in
+    deadline) SA_ENV=(BIONIC_DEADLINE_S=1 PATH="$SA_JQ:$PATH") ;;
+    attest-failed) rm -f "$t/preflight-$SID.state"; mkdir "$t/preflight-$SID.state" ;;
+    watch-never) rm "$t/watch-$SID.state" ;;
+    watch-stopped) printf 'state=watching\npid=99999999\n' > "$t/watch-$SID.state" ;;
+    reviewer-retired) SA_ARGS=(T7 --role bionic:reviewer) ;;
+    unapproved) /usr/bin/grep -v 'key=step3' "$SR_LOG" > "$SR_LOG.n"; mv "$SR_LOG.n" "$SR_LOG"; seal_fixture "$PSR" "$SR_LOG" ;;
+    unbound) engage "$RSR" ;;
+    approval-waits) sa_row lib/s.sh "$art" 30 approval:web ;;
+    worktree) sa_row .bionic/docs/specs/s.md "$art" 30; SA_AT="$RSR/.worktrees/by"; git -C "$RSR" worktree add -q -b by "$SA_AT" ;;
+    whole-run|start-batch) SB_BASE="$(git -C "$RSR" rev-parse HEAD)"; mkdir -p "$RSR/tests"; printf 'exit 0\n' > "$RSR/tests/run.sh"; sb_version one
+      if [ "$1" = whole-run ]; then sb_set 1; else sb_set 2; add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; fi ;;
+    start-room) SA_ENV=(BIONIC_PROBE_BUSY_CORES=5.0); add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR" ;;
+    budget) sed 's/^parallel-budget: .*/parallel-budget: writers=1 source=user/' "$PSR" > "$PSR.t"; mv "$PSR.t" "$PSR"; seal_fixture "$PSR" "$SR_LOG"
+      add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR" ;;
+    in-flight) add_row "$RSR" name=T7-r2 row=T7 agent_id=a7 plan="$PSR"; SA_ARGS=(T7 T7-r2) ;;
+    live-writer) add_row "$RSR" name=T7-r2 row=T7 agent_id=a7 plan="$PSR" ;;
+    roster-link) rm "$(roster_of "$RSR")"; ln -s "$TMPROOT/sa-elsewhere" "$(roster_of "$RSR")" ;;
+    roster-unwritable) chmod 400 "$(roster_of "$RSR")" ;;
+    deliverable-outside) sa_row lib/s.sh ../../../out.md 30 ;;
+    no-deliverable) sa_row lib/s.sh — 30 ;;
+    duration|brief-slot) sa_row lib/s.sh "$art" soon ;;
+    files-unread) sa_row 'lib/s.sh, the whole lib' "$art" 30 ;;
+    # An older version approved the row with no such line, so its birth is not refused for it.
+    no-reuse) sed '/^reuse: /d' "$PSR" > "$PSR.t"; mv "$PSR.t" "$PSR"; seal_fixture "$PSR" "$SR_LOG"; sa_approved ;;
+  esac
+}
+sa_start() { OUT="$( cd "$SA_AT" && env CLAUDE_CODE_SESSION_ID="$SID" "${SA_ENV[@]}" bash "$POKER" start "${SA_ARGS[@]}" 2>&1 )"; RC=$?; }
+sa_call() {  # -> the launch start would print for that world, as the host hands it to the wall
+  local n="${SA_ARGS[1]:-T7}" r=bionic:senior-implementor; case "$n" in --role) n=T7; r="${SA_ARGS[2]}" ;; esac
+  jq -cn --arg s "$SID" --arg c "$SA_AT" --arg n "$n" --arg r "$r" --arg t "$TMPROOT/so-none.jsonl" --arg b ".bionic/docs/record/wave-01-fixture/briefs/$n.md" \
+    '{session_id: $s, transcript_path: $t, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Agent", tool_use_id: "toolu_sa",
+      tool_input: {name: $n, subagent_type: $r, description: "the row", prompt: ($b + "\nRead the brief first."), run_in_background: true}}'
+}
+sa_wall() { sa_call | ( cd "$SA_AT" && env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WALL_VERBOSE=1 "${SA_ENV[@]}" bash "$SA_WALL" "$@" 2> "$TMPROOT/sa-err" ); }  # [--judge] -> its stdout
+sa_reason() { jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null; }
+sa_keep sa-new; sa_back sa-new; sa_start
+expect_eq "SA-2 precondition: with nothing in the way start (exit 0) prints the call, and the wall admits it" "0|1|" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'start — dispatch: {')|$(sa_wall | sa_reason)"
+sa_back sa-new; sa_start; sa_keep sa-born
+while IFS=$'\t' read -r sa_g sa_w sa_s; do
+  sa_set "$sa_g"; sa_n="$(so_made "$RSR" T7)"; sa_start; SA_GOT="$RC"
+  case "$OUT" in *"${sa_s:-$sa_w}"*) SA_GOT="$SA_GOT said" ;; *) printf '%s\n' "$OUT" | tail -12 | sed 's/^/    start: /' ;; esac
+  case "$OUT" in *'start — dispatch: {'*) SA_GOT="$SA_GOT called" ;; esac
+  case "$sa_g" in whole-run|start-*|budget) SA_GOT="$SA_GOT, made $(( $(so_made "$RSR" T7) - sa_n ))" ;; esac
+  SA_SAID="$(sa_wall; cat "$TMPROOT/sa-err")"
+  case "$SA_SAID" in *"$sa_w"*) SA_GOT="$SA_GOT; the wall too" ;; *) printf '%s\n' "$SA_SAID" | cut -c1-600 | sed 's/^/    wall: /' ;; esac
+  case "$sa_g" in whole-run|start-*|budget) sa_n="1 said, made 0; the wall too" ;; *) sa_n="1 said; the wall too" ;; esac
+  expect_eq "SA-3 AC-25.2 $sa_g: start is refused in the wall's words, with no call printed" "$sa_n" "$SA_GOT"
+done <<< "$SA_CASES"
+
+sa_set watch-stopped; sa_start; sa_wall > "$TMPROOT/sa-out"
+expect_eq "SA-4 what start prints of the refusal is the wall's whole answer, and it says what stands" "$(sa_reason < "$TMPROOT/sa-out")|1"   "$(printf '%s
+' "$OUT" | sed '1,/^poker: REFUSED — /d; /^run: /d')|$(printf '%s
+' "$OUT" | /usr/bin/grep -c 'its birth, its brief and any tree stand')"
+# A machine that is full and a limit that is reached are two grounds, each said, as is each agent that holds a place.
+sa_set budget; SA_ENV=(BIONIC_PROBE_BUSY_CORES=5.0); sa_start
+expect_eq "SA-5 the limit reached on a full machine: start says both, names who holds the place and its row, and makes nothing (rc|room|limit|holder|made)"   "1|1|1|1|0" "$RC|$(printf '%s
+' "$OUT" | /usr/bin/grep -c 'no room for one more writer')|$(printf '%s
+' "$OUT" | /usr/bin/grep -c "the run's writer budget")|$(printf '%s
+' "$OUT" | /usr/bin/grep -c 'T1 .*T1')|$(so_made "$RSR" T7)"
+
+# The judgment alone. Each world makes the wall write all it can: no attestation, no roster, a dead session's two beside them.
+# The step kept beside the log (lib/keys.sh) is left out: whoever reads the log first writes it.
+sa_files() { ( cd "$RSR" && find . "$BIONIC_GATE_DIR" ! -name '*.keys' -print -type f -exec cksum {} + ) 2>&1 | LC_ALL=C sort; }
+sa_judged() {  # -> <the judgment's rc>|<moved or same>|<the answers' likeness>|<the wall itself: moved or same>
+  local was said rc now real
+  was="$(sa_files)"; said="$(sa_wall --judge)"; rc=$?; [ "$rc" = 0 ] || said=""; said="$said$(cat "$TMPROOT/sa-err")"; now="$(sa_files)"
+  [ "$was" = "$now" ] && now=same || { diff <(printf '%s
+' "$was") <(printf '%s
+' "$now") >&2; now=moved; }
+  real="$(sa_wall | sa_reason | sed '/^Asked the person (/d')"  # the wall says what it asked; the judgment asks nothing
+  [ "$said" = "$real" ] && real=alike || { printf '%s
+---
+%s
+' "$said" "$real" >&2; real=apart; }
+  printf '%s|%s|%s|%s' "$rc" "$now" "$real" "$([ "$was" = "$(sa_files)" ] && echo same || echo moved)"
+}
+sa_bare() {
+  local t="$RSR/.bionic/tmp" dead=00000000-0000-4000-8000-00000000dead.state
+  rm -f "$t"/preflight-* "$(roster_of "$RSR")"; roster_header > "$t/roster-$dead"; echo old > "$t/preflight-$dead"
+}
+sa_set plain; sa_bare
+expect_eq "SA-6 a launch the wall admits: the judgment passes it (exit 0), prints nothing and changes no file, where the wall itself does" "0|same|alike|moved" "$(sa_judged)"
+sa_set approval-waits; sa_bare; printf 'state=watching
+pid=99999999
+start=1
+' > "$RSR/.bionic/tmp/watch-$SID.state"
+expect_eq "SA-7 one it refuses, on an approval the wall asks the person for and a watch it mends: the judgment refuses it (exit 2) in the same words and changes no file"   "2|same|alike|moved" "$(sa_judged)"
+sa_set live-writer
+sa_message() { sa_call | jq -c '.tool_name = "SendMessage" | .tool_input = {to: "T7-r2", message: "Take the other road."}' | ( cd "$RSR" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SA_WALL" "$@" >/dev/null 2>&1 ); /usr/bin/grep -c 'Take the other road' "$SR_LOG"; }
+expect_eq "SA-8 a message to an open writer is no launch: the judgment records no ruling of it, and the wall one" "0|1" "$(sa_message --judge)|$(sa_message)"
 unbound
 
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"

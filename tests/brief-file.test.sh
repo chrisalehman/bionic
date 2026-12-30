@@ -242,7 +242,7 @@ for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$n
 printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\n' >> "$(run_log "$NP")"
 printf 'version=1\nkind=preflight-attestation\nsession_id=%s\nwritten_at=1785790000\nrepo=%s\n' "$SID" "$NR" > "$NR/.bionic/tmp/preflight-$SID.state"
 chmod 600 "$NR/.bionic/tmp/preflight-$SID.state"
-printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$NR/.bionic/tmp/watch-$SID.state"
+watch_rested "$NR" "$SID"
 : > "$TMPROOT/wall.jsonl"
 WALL="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 # No reader counts the wall's `launching` and `refused` lines, so WROW reads past them.
@@ -671,7 +671,7 @@ RVP="$(plan_fixture --current 6 "$RV/.bionic/docs/plans/epic-99-fixture/wave-01-
 awk -F'|' -v OFS='|' -v b="$RV_BASE" '/^rigor: / { print "rigor: double"; next } /^base-sha: / { print "base-sha: " b; next }
   $2 ~ /^ T[1-3] $/ { a = $9; sub(/,.*/, "", a); sub(/^ +/, "", a); $10 = " " a " " } { print }' "$RVP" > "$RVP.n" && mv "$RVP.n" "$RVP"
 printf '\n## T1 — The critic reads it\n\nRead the build.\n\n## T2 — The auditor reads it\n\nRead the proof.\n\n## T3 — Both read it\n\nRead both.\n' >> "$RVP"
-seal_fixture "$RVP" "$(run_log "$RVP")"; bind_marker "$RV" "$RVP"
+seal_fixture "$RVP" "$(run_log "$RVP")"; bind_marker "$RV" "$RVP"; watch_rested "$RV" "$SID"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$RVP"
 RV_SUM="$(cksum < "$RVP")"; RVBD="$RV/.bionic/docs/$RV_REC/briefs"
 rv_type() { printf '%s\n' "$OUT" | sed -n 's/.*"subagent_type": *"\([^"]*\)".*/\1/p' | head -1; }

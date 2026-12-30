@@ -12,6 +12,7 @@
 #     cores=   mem_gb=   disk_free_gb=   load_1m=   os=   budget=writers=N suites=N worktrees=N test_jobs=N source=probe
 #                                                                               (v2; the budget caps nothing)
 # `session_id` is the payload field the gate reads. `--read <file>` prints an attestation's key lines, writing nothing.
+# `--judge` asks the blocking probes alone and leaves every file as it is: exit 0 when the check would pass.
 #
 #   exit 0 — this session's attestation is on disk
 #   exit 1 — a blocking probe failed; none usable on disk (a prior one deleted or emptied, else the message names it)
@@ -85,6 +86,8 @@ if [ "${1:-}" = "--read" ]; then
   exit 0
 fi
 
+PROBE_JUDGE=""; [ "${1:-}" != "--judge" ] || PROBE_JUDGE=1
+
 # Fail open: without the resources library a machine still attests, at version 1.
 RESOURCES_LIB=""
 for _cand in "$HOOK_DIR/../scripts/lib/resources.sh" \
@@ -157,21 +160,23 @@ fail_probe() {  # <message>
 }
 pass_probe() { printf 'preflight: ok    %s\n' "$1"; }
 
-# The repo, proven writable by writing, not by mode bits.
-_probe_file="$(mktemp "$REPO_REAL/.preflight-write-check.XXXXXX" 2>/dev/null)"
-if [ -n "$_probe_file" ] && [ -f "$_probe_file" ]; then
-  rm -f "$_probe_file"
+# takes_a_file <folder>: proven by writing, not by mode bits; a judgment, which touches nothing, asks the system's access.
+takes_a_file() {
+  if [ -n "$PROBE_JUDGE" ]; then [ -w "$1" ] && [ -x "$1" ]; return; fi
+  _probe_file="$(mktemp "$1/.preflight-write-check.XXXXXX" 2>/dev/null)"
+  [ -n "$_probe_file" ] && [ -f "$_probe_file" ] && rm -f "$_probe_file"
+}
+
+if takes_a_file "$REPO_REAL"; then
   pass_probe "repo writable ($REPO_REAL)"
 else
   fail_probe "repo NOT writable ($REPO_REAL)"
 fi
 
 # The state directory, made if absent, then proven by writing.
-mkdir -p "$STATE_DIR" 2>/dev/null
+[ -n "$PROBE_JUDGE" ] || mkdir -p "$STATE_DIR" 2>/dev/null
 if [ -d "$STATE_DIR" ]; then
-  _probe_file="$(mktemp "$STATE_DIR/.preflight-write-check.XXXXXX" 2>/dev/null)"
-  if [ -n "$_probe_file" ] && [ -f "$_probe_file" ]; then
-    rm -f "$_probe_file"
+  if takes_a_file "$STATE_DIR"; then
     pass_probe "state dir writable ($STATE_DIR)"
   else
     STATE_DIR_OK=0
@@ -192,6 +197,12 @@ if [ "$STATE_DIR_OK" -eq 1 ]; then
       exit 2
       ;;
   esac
+fi
+
+if [ -n "$PROBE_JUDGE" ]; then
+  if [ -L "$STATE_FILE" ]; then die "REFUSED — the attestation path is a symbolic link ($STATE_FILE)."; exit 2; fi
+  if [ -d "$STATE_FILE" ]; then die "REFUSED — the attestation path is occupied by a directory ($STATE_FILE)."; exit 2; fi
+  exit "$BLOCKING_FAILED"
 fi
 
 # With a usable state directory, prune the legacy single-slot file and each attestation whose

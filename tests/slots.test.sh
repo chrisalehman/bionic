@@ -1147,12 +1147,10 @@ rn_case mutant "$2"
 rn_case pooled "$RN_REAL" "Your task: review the wave.
 Expected duration: 20 minutes"
 RN_EOF
-mkdir -p "$ROW/mutant-hooks"
-ln -s "$REPO_ROOT"/hooks/* "$ROW/mutant-hooks/" && ln -s "$REPO_ROOT/payload" "$ROW/payload"
-rm -f "$ROW/mutant-hooks/dispatch-preflight.sh"
-sed 's/BUDGET_OPEN_NAMES="$(roster_slot_writers /BUDGET_OPEN_NAMES="$(roster_open_names /' \
-  "$REPO_ROOT/hooks/dispatch-preflight.sh" > "$ROW/mutant-hooks/dispatch-preflight.sh"
-( cd "$ROW" && env -u GIT_CEILING_DIRECTORIES bash rn.sh "$ROOM_TESTS" "$ROW/mutant-hooks/dispatch-preflight.sh" > rn.out 2> rn.err ); RN_RC=$?
+RN_M="$(mutant_tree refusal-mutant)"; mkdir -p "$RN_M/hooks"
+ln -s "$REPO_ROOT"/hooks/* "$RN_M/hooks/" && ln -s "$REPO_ROOT/payload" "$RN_M/payload"
+sed 's/^  w="$(roster_slot_writers /  w="$(roster_open_names /' "$REPO_ROOT/payload/scripts/lib/fill.sh" > "$RN_M/scripts/lib/fill.sh"
+( cd "$ROW" && env -u GIT_CEILING_DIRECTORIES bash rn.sh "$ROOM_TESTS" "$RN_M/hooks/dispatch-preflight.sh" > rn.out 2> rn.err ); RN_RC=$?
 rn_get() { sed -n "s/^$1=//p" "$ROW/rn.out" | head -1; }
 expect_status "RN.0 the wall child ran to the end" 0 "$RN_RC"
 expect_eq "RN.1 one holding writer at a cap of one: a writer dispatch is denied" deny "$(rn_get real.verdict)"
@@ -1166,8 +1164,8 @@ expect_eq "RN.3b …the brief's fault rides beside it, so the refusal is pooled"
 expect_eq "RN.3c …and names each holder, as the lone budget fault does" \
   "W-A (row T1, holds);W-C (row T3, held);" "$(rn_get pooled.open)"
 expect_eq "RN.3d …with no Fix: block for any fault" 0 "$(rn_get pooled.fixes)"
-expect_ne "RN-m.0 the mutant differs from the wall" "$(cksum < "$REPO_ROOT/hooks/dispatch-preflight.sh")" \
-  "$(cksum < "$ROW/mutant-hooks/dispatch-preflight.sh")"
+expect_ne "RN-m.0 the mutant differs from the count the wall asks" "$(cksum < "$REPO_ROOT/payload/scripts/lib/fill.sh")" \
+  "$(cksum < "$RN_M/scripts/lib/fill.sh")"
 expect_eq "RN-m.1 the mutant runs: it denies too" deny "$(rn_get mutant.verdict)"
 expect_ne "RN-m.2 counting roster_open_names without the owner names the ordered W-B, so RN.2 fails under it" \
   "W-A (row T1, holds);W-C (row T3, held);" "$(rn_get mutant.open)"

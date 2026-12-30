@@ -229,19 +229,41 @@ fill_chain_order() {
     }'
 }
 
-# With no other writer at work there is room for a start, or a busy machine would stop the run.
+# fill_start_free <plan> <task> <roster> <sid> <transcript> <hook dir> -> 0 when one more writer may start, else 1 with every
+# ground: FILL_WHY, `batch` or `room`, in FILL_SAID's words, and FILL_BUDGET, the facts lib/dispatch.sh words `budget` from.
 fill_start_free() {
-  local owed n d="${3%/*}"
+  local d="${3%/*}" slot w open=0 cap src=person rows=""
+  FILL_WHY="" FILL_SAID="" FILL_BUDGET=()
+  slot=("$3" "$d/sweeper-$4.state" "$4" "$d/stop-orders-$4.state" "$(bionic_need agents.sh live_stops && live_stops "$5")")
+  w="$(roster_slot_writers "${slot[@]}")"
+  _fill_place_free "$1" "$2" "$3" "$4" "$w"
+  cap="$(fill_cap "$1")"
+  [ -z "$w" ] || { open="${w//[!$'\n']/}"; open=$((${#open} + 1)); }
+  if [ -n "$cap" ] && [ "$open" -ge "$cap" ]; then
+    # Each holder with the last task its roster rows name.
+    rows="$(roster_slot_holders "${slot[@]}" | while IFS=$'\t' read -r nm st _; do
+      [[ $'\n'$w$'\n' == *$'\n'"$nm"$'\n'* ]] || continue
+      r="$(/usr/bin/grep -F "|name=$nm|" "$3" | /usr/bin/grep -o '|row=[^|]*' | tail -1)"; r="${r#*=}"
+      printf '%s\t%s\t%s\n' "$nm" "${r:--}" "$st"
+    done)"
+    [ -n "$(budget_cap "$1")" ] || src=scale
+    bionic_need refuse.sh refuse_shell_word
+    FILL_BUDGET=("$cap" "$open" "$((open + 1))" "$rows" "$(refuse_shell_word "${6:-}/session-sweeper.sh")" "$(plan_budget_line "$1")" "$1" \
+      "$src" "$(plan_frontmatter_get "$1" scale)" "${6:-}")
+  fi
+  [ -z "$FILL_WHY${FILL_BUDGET:-}" ]
+}
+# _fill_place_free <plan> <task> <roster> <sid> <writers> -> FILL_WHY and FILL_SAID. With no other writer at work there is room
+# for a start, or a busy machine would stop the run.
+_fill_place_free() {
+  local n
   fill_ledger_live "$1" && bionic_need follow.sh follow_places || return 0
   follow_rows "$1" "$2"
-  if [ -n "$2" ] && follow_places "$1" && [ "$FOLLOW_FREE" -eq 0 ]; then FILL_WHY=batch FILL_SAID="$(follow_places_said)"; return 1; fi
+  if [ -n "$2" ] && follow_places "$1" && [ "$FOLLOW_FREE" -eq 0 ]; then FILL_WHY=batch FILL_SAID="$(follow_places_said)"; return; fi
   [ -n "$FOLLOW_WRITERS" ] || return 0
-  owed="$(roster_slot_writers "$3" "$d/sweeper-$4.state" "$4" "$d/stop-orders-$4.state" \
-    "$(bionic_need agents.sh live_stops && live_stops "$5")" | fill_gate_owed "$1" "$3" "$4")"
-  n="$(gate_room --plan "$1" --owed "$owed" 2>/dev/null)" && return 0
+  n="$(gate_room --plan "$1" --owed "$(fill_gate_owed "$1" "$3" "$4" <<< "$5")" 2>/dev/null)" && return
   n="${n// /|}" FILL_WHY=room
   FILL_SAID="no room for one more writer: $(line_field "$n" busy) of $(line_field "$n" cores) cores are in use, $(line_field "$n" promised) promised to what is open and does not show yet, $(line_field "$n" held) held back and $(line_field "$n" free) free, where it needs $(line_field "$n" needs); the share is $(gate_share)%; tests in line have waited $(line_field "$n" waited) s, those running have run $(line_field "$n" ran) s, and none starts while the wait is the longer; at work: $FOLLOW_WRITERS"
-  return 1
 }
 
 fill_writers_open() {

@@ -1131,7 +1131,7 @@ section "§HELD-BY-DECISION: start and the dispatch wall refuse a task an open d
 HD_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 s59_world held "proved: kind=review head=@A at=2026-10-04T10:01:00Z evidence=record/wave-01-fixture/T3.md question=structure reader=critic result=fail scope=whole" \
   "$S60_T1" "$(s59w_q T3 structure)" "$(s59w_q T4 structure)" "${S60_T7/b.sh/a.sh}" "| T9 | 4 | build | free | implementor | — | 30 | REQ-1 | $S59_REL/T9.md | — | — | pending |  |"
-HD_L="$(run_log "$P59W")"; HD_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; mkdir -p "$R59W/$S59_REL"
+watch_rested "$R59W" "$SID"; HD_L="$(run_log "$P59W")"; HD_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; mkdir -p "$R59W/$S59_REL"
 fr_record "$(git -C "$R59W" rev-parse --short=10 "$S59W_A~1")" "${S59W_A:0:10}" structure fail whole 1 > "$R59W/$S59_REL/T3.md"
 { printf 'run/v1|ev=%s|at=2026-10-04T1%s:00Z\n' "drop|row=T4|why=twice" 0:00 "dispatch|row=T3|name=critic" 0:01 "published|row=T3|commit=$S59W_A|kind=record|by=-|why=-" 0:02
   fr_born T7 record/wave-01-fixture/T3.md#1 2026-10-04T10:03:00Z; fr_landed T7 "$S59W_B" 04
@@ -1170,12 +1170,12 @@ section "§RULED: a decision the person ruled frees the task that waits on its a
 # question again (RU-2); an own ruling frees the task, closes the person's question or hides it from the status (RU-3 to
 # RU-5); the person cannot answer over an own ruling by both commands (RU-6); a decision put again leaves its approval
 # standing (RU-7); a ruling with no approval beside it is asked at each pass, or said by nobody (RU-9); an early yes is taken for a decision, which it never answers (RU-8).
-ru_row() { printf '| %s | 4 | build | %s. It builds. | implementor | approval:%s | 30 | REQ-x | lib/%s.sh | pending | — |\n' "$1" "the build $1" "$2" "$1"; }
+ru_row() { printf '| %s | 4 | build | %s. It builds. | implementor | approval:%s | 30 | REQ-x | lib/%s.sh, record/wave-01-fixture/%s.md | pending | — |\n' "$1" "the build $1" "$2" "$1" "$1"; }
 ru_world() {  # <repo name> [<row>…] -> RU, RU_P, RU_L: T1 waits on D1 and T2 on D2, each put with two options
   RU="$(make_repo "$1")"; git -C "$RU" commit -q --allow-empty -m i; git -C "$RU" checkout -q -b wave/01-fixture; new_roster "$RU"
   RU_P="$(s47_plan "$RU" 8 "$(ru_row T1 D1)" "$(ru_row T2 D2)" "${@:2}")"; RU_L="$(run_log "$RU_P")"
   sed 's|^governing-skill: .*|&\nworking-branch: wave/01-fixture|' "$RU_P" > "$RU_P.t"; mv "$RU_P.t" "$RU_P"; seal_fixture "$RU_P" "$RU_L"
-  printf '\n## %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' T1 T2 | plan_fixture_add "$RU_P"; seal_fixture "$RU_P" "$RU_L"
+  printf '\n## %s\n\ncause: the defect it answers · belongs: lib · removed by: the fix\nchanges: none\n' T1 T2 | plan_fixture_add "$RU_P"; plan_fixture_reuse "$RU_P" T1 T2; seal_fixture "$RU_P" "$RU_L"
   bound_marker "$RU" "$SID" "$RU_P" >/dev/null 2>&1
   poke "$RU" decisions put D1 'the word it says' T1 "${PUT_PARTS[@]}"; poke "$RU" decisions put D2 'the colour it has' T2 "${PUT_PARTS[@]}"
 }
@@ -1189,7 +1189,7 @@ ru_owes() { bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$RU_P" asks 
 ru_said() { poke "$RU" sitrep; printf '%s\n' "$OUT" | /usr/bin/grep -c "^ask: key=decide:$1 .*holds=.*waits=user" || :; }
 ru_status() { poke "$RU" sitrep --line; printf '%s\n' "$OUT" | sed -n 's/.*owed: \([0-9]*\) on you.*/\1/p' | head -1; }
 
-ru_world ruled
+ru_world ruled; watch_rested "$RU" "$SID"
 expect_eq "RU-0 precondition: T1 and T2 wait on their decisions: neither ready, start refused on the approval, two asked of the person" \
   "|1|1|2|1" "$(ru_ready)|$(ru_start T1)|$(ru_status)|$(ru_said D1)"
 poke "$RU" decisions rule D1 --option 2; RU_1="$RC|$(ru_ready)|$(ru_owes D1)"

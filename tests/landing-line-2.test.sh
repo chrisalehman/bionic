@@ -386,9 +386,9 @@ section "§NO-SUITE-DRIVE: a task naming no shell suite goes from start to its l
 # fails-when: a step of the drive needs the plan or the brief edited by hand, or the landed line says a suite ran.
 nd_world() {  # -> a world whose approved plan holds T3, a library row naming no suite, not yet started
   local r p
-  r="$(ll_world)" || return 1; p="$(ll_plan "$r")"
+  r="$(ll_world)" || return 1; p="$(ll_plan "$r")"; . "$BIONIC_SCRIPTS_DIR/tests/lib/bound-marker.sh"
   printf '| T3 | 4 | build | A library file. It names no suite. · complexity: standard | — | 10 | REQ-1 | lib/x.sh, record/wave-x/T3.md | — |\n' >> "$p" \
-    && plan_fixture_reuse "$p" T3 && seal_fixture "$p" "$(ll_log "$r")" && landed_cost 0.1 "$r" && printf '%s' "$r"
+    && plan_fixture_reuse "$p" T3 && seal_fixture "$p" "$(ll_log "$r")" && landed_cost 0.1 "$r" && watch_rested "$r" "$WORLD_SID" && printf '%s' "$r"
 }
 RND="$(nd_world)"; PND="$(ll_plan "$RND")"
 expect_nonempty "(nd0) the world holds the unstarted row T3" "$RND"

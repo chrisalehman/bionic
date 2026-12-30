@@ -491,9 +491,9 @@ done
 CR_F="$CR_F"$'\n'"run/v1|ev=proof|kind=regression|head=$CR_W|evidence=$OD_RL/generic-evidence.md|at=2026-10-04T02:02:00Z"
 CR_F="$CR_F"$'\n'"run/v1|ev=proof|kind=walk|head=$CR_W|evidence=$OD_RL/generic-evidence.md|at=2026-10-04T02:02:00Z"
 CR_F="$CR_F"$'\n'"run/v1|ev=approval|key=release|by=f|head=$CR_W|said=approved|at=2026-10-04T02:03:00Z"
-od_plan 8 "$CR_F" "$(od_rows landed landed landed; od_row T6 8 correction 'a correction. One line. · complexity: standard' implementor lib/b.sh pending T5)"
+od_plan 8 "$CR_F" "$(od_rows landed landed landed; od_row T6 8 correction 'a correction. One line. · complexity: standard' implementor 'lib/b.sh, record/w/T6.md' pending T5)"
 printf '\n## T6 — a correction\n\ncause: the person asked for one line more after the merge · belongs: lib/b.sh · removed by: the row\n' | plan_fixture_add "$OD_PLAN"
-seal_fixture "$OD_PLAN" "$OD_LOG"
+plan_fixture_reuse "$OD_PLAN" T6; seal_fixture "$OD_PLAN" "$OD_LOG"; watch_rested "$OD" "$OD_SID"
 cr_wall() {  # <dir> -> CR_RC and CR_SAID: the commit wall's answer on `git commit` run from <dir>
   local in; in="$(jq -n --arg c "git commit -m fix" --arg cwd "$1" --arg s "$OD_SID" '{session_id: $s, tool_input: {command: $c}, cwd: $cwd}')"
   CR_RC=0; CR_SAID="$(cd "$1" && HOME="$OD_ROOT/home" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$OD_SID" BIONIC_WALL_VERBOSE=1 bash "$HOOK" <<< "$in" 2>&1 >/dev/null)" || CR_RC=$?

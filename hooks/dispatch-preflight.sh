@@ -12,7 +12,10 @@ HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 PREFLIGHT_CMD="bash ${HOOK_DIR}/preflight-probe.sh"
 
 # --admitted-before-approval: prints, one a line, what the approval arm admits: each read-only role, `kind:<k>`.
-DP_ADMITTED_ONLY=""; [ "${1:-}" = "--admitted-before-approval" ] && DP_ADMITTED_ONLY=1
+# --judge: judges the launch on stdin and records nothing. The same arms refuse in the same words, whole on stderr and
+# with exit 2; exit 0 with nothing printed is a launch the hook would admit. Every arm that writes asks DP_JUDGE first.
+DP_ADMITTED_ONLY=""; DP_JUDGE=""
+case "${1:-}" in --admitted-before-approval) DP_ADMITTED_ONLY=1 ;; --judge) DP_JUDGE=1; BIONIC_WALL_VERBOSE=1 ;; esac
 DP_PREAPPROVAL_KINDS="prototype"
 if [ -n "$DP_ADMITTED_ONLY" ]; then BIONIC_INPUT=""; else BIONIC_INPUT=$(cat); fi
 _jq() { printf '%s' "$BIONIC_INPUT" | jq -r "$1 // empty" 2>/dev/null; }
@@ -20,6 +23,7 @@ _jq() { printf '%s' "$BIONIC_INPUT" | jq -r "$1 // empty" 2>/dev/null; }
 DP_NOTHING=""; [ -n "$BIONIC_INPUT$DP_ADMITTED_ONLY" ] || DP_NOTHING=1
 TOOL_NAME=$(_jq '.tool_name') || DP_NOTHING=1
 case "$TOOL_NAME" in Agent) ;; SendMessage)
+  [ -z "$DP_JUDGE" ] || exit 0
   IFS=$'\037' read -r -d '' DP_MSG_FROM DP_MSG_TO DP_MSG_BODY < <(printf '%s' "$BIONIC_INPUT" | jq -j '[.agent_id,
     .tool_input.to, (.tool_input.message | strings)] | map(. // "" | tostring) | join("\u001f")' 2>/dev/null)
   DP_MSG_TO="${DP_MSG_TO%% \[*}"
@@ -136,8 +140,11 @@ dp_deadline_stop() {
     { printf '%s\n' "${ROW/|status=launching|/|status=refused|}" >> "$ROSTER_FILE"; } 2>/dev/null
     roster_dispatch_event "$ROW" cancel
   fi
+  # A judgment that ended any other way than admitted is a refusal, a cut one too.
+  [ -z "$DP_JUDGE" ] || [ -n "$DP_ADMITTED" ] || exit 2
   return 0
 }
+dp_note() { [ -n "$DP_JUDGE" ] || printf 'dispatch-preflight: %s\n' "$1" >&2; }
 bionic_deadline_arm dispatch dp_deadline_hit
 trap dp_deadline_stop EXIT
 trap 'exit 143' TERM HUP INT
@@ -149,16 +156,16 @@ PLAN="$BIONIC_RUN_PLAN"
 case "$BIONIC_RUN_WORD" in
   bound-open) : ;;
   fallback)
-    run_unbound_advisory "$PLAN" >&2
+    [ -n "$DP_JUDGE" ] || run_unbound_advisory "$PLAN" >&2
     DP_UNBOUND_PLAN="$PLAN"
     PLAN=""
     ;;
   bound-closed)
-    echo "dispatch-preflight: bound plan closed — $PLAN; this session has no open run" >&2
+    dp_note "bound plan closed — $PLAN; this session has no open run"
     PLAN=""
     ;;
   bound-unreadable)
-    echo "dispatch-preflight: bound plan unreadable — $PLAN" >&2
+    dp_note "bound plan unreadable — $PLAN"
     DP_PLAN_UNREADABLE="$PLAN"
     PLAN=""
     ;;
@@ -200,15 +207,14 @@ dp_probe() {
   fi
 
   PROBE_OUT=$(cd "$BIONIC_ROOT" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$BIONIC_SID" \
-                bash "$PROBE_SCRIPT" 2>&1)
+                bash "$PROBE_SCRIPT" ${DP_JUDGE:+--judge} 2>&1)
   PROBE_ST=$?
 
-  if [ "$PROBE_ST" -ne 0 ] || ! attested; then
+  if [ "$PROBE_ST" -ne 0 ] || { [ -z "$DP_JUDGE" ] && ! attested; }; then
     dispatch_refuse exit2 attest-failed "$PROBE_OUT" "$PREFLIGHT_CMD"
   fi
 
-  printf 'dispatch-preflight: no this-session attestation was present; the environment check was run automatically and passed (%s)\n' \
-    "$STATE_FILE" >&2
+  dp_note "no this-session attestation was present; the environment check was run automatically and passed ($STATE_FILE)"
 }
 
 # == THE RECORD, BEFORE ANY JUDGMENT
@@ -475,18 +481,22 @@ DP_BOUND_TREE=""; DP_LIVE_WRITER=""; DP_LIVE_SID=""
 if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ] && [ -n "$AGENT_NAME" ] && ! role_is_readonly "$DP_SUBAGENT"; then
   dp_live_writer
 fi
+dp_record() {  # -> the launch on the roster; judging, whether one could be put there
+  if [ -z "$DP_JUDGE" ]; then printf '%s\n' "$ROW" >> "$ROSTER_FILE"
+  elif [ -e "$ROSTER_FILE" ]; then : >> "$ROSTER_FILE"
+  else [ -w "$STATE_DIR" ] || { echo "its folder cannot be written"; return 1; }; fi
+}
 if ! is_agent_context && [ -z "$DP_INFLIGHT$DP_LIVE_WRITER" ]; then
   [ ! -L "$ROSTER_FILE" ] || dispatch_refuse deny roster-link "$ROSTER_FILE"
   [ -n "$ROW" ] || dispatch_refuse deny row-unbuilt "$ROSTER_FILE"
-  if [ ! -e "$ROSTER_FILE" ]; then
+  if [ -z "$DP_JUDGE" ] && [ ! -e "$ROSTER_FILE" ]; then
     # Two launches racing here may both write the header; readers skip comment lines.
     { roster_header >> "$ROSTER_FILE"; } 2>/dev/null && chmod 600 "$ROSTER_FILE" 2>/dev/null
   fi
   # One O_APPEND write under a pipe buffer is not interleaved, so no lock.
-  DP_WERR=$( { printf '%s\n' "$ROW" >> "$ROSTER_FILE"; } 2>&1 ) \
+  DP_WERR=$( dp_record 2>&1 ) \
     || dispatch_refuse deny roster-unwritable "$ROSTER_FILE" "${DP_WERR##*: }" "$STATE_DIR"
-  DP_RECORDED=1
-  roster_dispatch_event "$ROW"
+  [ -n "$DP_JUDGE" ] || { DP_RECORDED=1; roster_dispatch_event "$ROW"; }
 fi
 dp_probe
 
@@ -508,7 +518,7 @@ if [ "$DP_PATROL" != no ]; then
   if [ -n "$DP_MARK" ] && [ -f "$DP_MARK" ] && [ ! -L "$DP_MARK" ]; then
     DP_ENGAGED_AT="$(sed -n 's/^engaged_at=//p' "$DP_MARK" 2>/dev/null | head -1 | tr -d '\r')"
   fi
-  watch_mend "$BIONIC_ROOT" "$BIONIC_SID" || :
+  [ -n "$DP_JUDGE" ] || watch_mend "$BIONIC_ROOT" "$BIONIC_SID" || :
   DP_WATCH="$(watch_verdict "$BIONIC_ROOT" "$BIONIC_SID" "$DP_ENGAGED_AT" "$(bionic_jq .transcript_path)")"
   case "$DP_WATCH" in
     never)
@@ -516,7 +526,7 @@ if [ "$DP_PATROL" != no ]; then
     stopped\ *)
       dispatch_finding watch-stopped "${DP_WATCH#stopped }" "$(watch_record_path "$BIONIC_ROOT" "$BIONIC_SID")" ;;
     unstarted)
-      echo "dispatch-preflight: no watch record yet — this session engaged in this turn, and this turn's end starts the first watch." >&2 ;;
+      dp_note "no watch record yet — this session engaged in this turn, and this turn's end starts the first watch." ;;
   esac
 fi
 
@@ -588,7 +598,7 @@ if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
         continue
       fi
       dispatch_say approval-waits "$DP_AW_ID" "$DP_AW_NAME" "$DP_ROW_NAME" "$PLAN" "$HOOK_DIR"
-      if declare -F owed_open >/dev/null 2>&1 && bionic_need owed.sh owed_approval_answers; then
+      if [ -z "$DP_JUDGE" ] && declare -F owed_open >/dev/null 2>&1 && bionic_need owed.sh owed_approval_answers; then
         OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" owed_open --answers "$(owed_approval_answers "$DP_AW_NAME")" "approve:${DP_AW_NAME}" "approval: ${DP_AW_NAME}" \
           "${DISPATCH_FACT} (${DISPATCH_FIX})" >/dev/null 2>&1 || :
       fi
@@ -621,59 +631,14 @@ if ! is_agent_context && git_tree_lease "$BIONIC_CWD" "$BIONIC_ROOT"; then
 fi
 
 # A whole run due or running has the machine to itself, so it refuses every role, and an agent's own dispatch too. Else a
-# task that takes room, or a role that writes where there is no task, needs what `start` asks for: a place in the batch and,
-# beside another writer, room on the machine.
-DP_ROOM=1
-! bionic_need fill.sh fill_takes_room || fill_takes_room "$PLAN" "$DP_BOUND_ROW" "$DP_SUBAGENT" || DP_ROOM=0
+# task that takes room, or a role that writes where there is no task, needs what `start` asks for (`fill_start_free`): a
+# place in the batch, room on the machine beside another writer, and a slot under the limit on writers.
 if [ -n "$PLAN" ] && bionic_need follow.sh follow_hold && follow_hold "$PLAN"; then
   dispatch_finding whole-run "$(follow_hold_said "$PLAN")" "$HOOK_DIR"
-elif [ -n "$PLAN" ] && ! is_agent_context && [ "$DP_ROOM" = 1 ] && bionic_need fill.sh fill_start_free \
-     && ! fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$(bionic_jq .transcript_path)"; then
-  dispatch_finding "start-$FILL_WHY" "$FILL_SAID"
-fi
-
-# A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`); no plan, none.
-PARALLEL_BUDGET=""
-[ -n "$PLAN" ] && PARALLEL_BUDGET="$(plan_budget_line "$PLAN")"
-bionic_need fill.sh fill_cap
-DP_BUDGET_WRITERS=""
-if [ -n "$PLAN" ]; then
-  if declare -F fill_cap >/dev/null 2>&1; then DP_BUDGET_WRITERS="$(fill_cap "$PLAN")"
-  else DP_BUDGET_WRITERS="$(budget_cap "$PLAN")"; DP_BUDGET_WRITERS="${DP_BUDGET_WRITERS#writers=}"; fi
-fi
-DP_BUDGET_SOURCE=person
-[ -n "$DP_BUDGET_WRITERS" ] && [ -z "$(budget_cap "$PLAN")" ] && DP_BUDGET_SOURCE=scale
-
-if [ -n "$DP_BUDGET_WRITERS" ]; then
-  # The owner is given no panel: a writer holds its slot until it is ordered, stopped or acked, idle or not.
-  DP_ORDERS_FILE="$STATE_DIR/stop-orders-${BIONIC_SID}.state"; DP_STOPS="$(dp_stops)"
-  BUDGET_OPEN_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
-  BUDGET_OPEN=0
-  if [ -n "$BUDGET_OPEN_NAMES" ]; then _dp_nl="${BUDGET_OPEN_NAMES//[!$'\n']/}"; BUDGET_OPEN=$(( ${#_dp_nl} + 1 )); fi
-  if [ $(( BUDGET_OPEN + DP_ROOM )) -gt "$DP_BUDGET_WRITERS" ]; then
-    # Each holding writer as `<name>\t<row or ->\t<holds|held>`, its row the last one its live rows name.
-    DP_HOLDERS="$(roster_slot_holders "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
-    DP_HOLDERS="$(DP_BH_F="$ROSTER_FILE" DP_BH_W="$BUDGET_OPEN_NAMES" DP_BH_H="$DP_HOLDERS" /usr/bin/awk \
-      -v sid="$BIONIC_SID" -v rpfx="roster-state/${ROSTER_VERSION}|" "$_ROSTER_OPEN_AWK"'
-      BEGIN {
-        n = split(ENVIRON["DP_BH_W"], w, "\n"); for (i = 1; i <= n; i++) if (w[i] != "") want[w[i]] = 1
-        f = ENVIRON["DP_BH_F"]
-        while ((getline line < f) > 0) {
-          if (index(line, rpfx) != 1 || !_roster_live(_roster_kv(line, "status"))) continue
-          rs = _roster_kv(line, "session"); if (sid != "" && rs != "" && rs != sid) continue
-          k = _roster_kv(line, "name"); if (k == "") k = "(unnamed)"
-          gsub(/\t/, " ", k); r = _roster_kv(line, "row")
-          if ((k in want) && r != "") row[k] = r
-        }
-        close(f)
-        n = split(ENVIRON["DP_BH_H"], h, "\n")
-        for (i = 1; i <= n; i++) if (split(h[i], q, "\t") >= 2 && (q[1] in want))
-          printf "%s\t%s\t%s\n", q[1], ((q[1] in row) ? row[q[1]] : "-"), q[2]
-      }' </dev/null 2>/dev/null)"
-    dispatch_finding budget "$DP_BUDGET_WRITERS" "$BUDGET_OPEN" "$(( BUDGET_OPEN + DP_ROOM ))" "$DP_HOLDERS" \
-      "$(refuse_shell_word "${HOOK_DIR}/session-sweeper.sh")" "$PARALLEL_BUDGET" "$PLAN" "$DP_BUDGET_SOURCE" "$DP_SCALE" \
-      "$HOOK_DIR"
-  fi
+elif [ -n "$PLAN" ] && ! is_agent_context && bionic_need fill.sh fill_start_free && fill_takes_room "$PLAN" "$DP_BOUND_ROW" "$DP_SUBAGENT" \
+     && ! fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$(bionic_jq .transcript_path)" "$HOOK_DIR"; then
+  [ -z "$FILL_WHY" ] || dispatch_finding "start-$FILL_WHY" "$FILL_SAID"
+  [ -z "${FILL_BUDGET:-}" ] || dispatch_finding budget "${FILL_BUDGET[@]}"
 fi
 
 warn() { printf 'dispatch-preflight: WARN %s\n' "$1" >&2; }
@@ -856,6 +821,8 @@ if [ -n "${DP_ASKED:-}" ]; then
 ${DP_ASKED%$'\n'}"; else _DISPATCH_LINES="${_DISPATCH_LINES}${DP_ASKED}"; fi
 fi
 dispatch_refuse_findings
+# What follows is the admitted launch's own record and words.
+[ -z "$DP_JUDGE" ] || { bionic_deadline_disarm; DP_ADMITTED=1; exit 0; }
 
 # == WHAT AN ADMITTED DISPATCH IS TOLD
 # The twins its Files gained are said by `dp_tell_admitted` only once the launch is admitted.
