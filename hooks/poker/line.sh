@@ -1026,7 +1026,7 @@ known_limits_part() {  # <plan> -> the part, heading to its closing blank line; 
   owed="$(proof_findings_standing "$plan" 2>/dev/null)" || return 2
   while read -r id s r p t; do
     [ -n "$id" ] || continue
-    st="$(proof_finding_sentence "$plan" "$id" "$s" "$p")" || return 2
+    st="$(proof_finding_sentence "$plan" "$id" "$p")" || return 2
     w="${st%%$'\t'*}"; st="${st#*$'\t'}"
     [ "$w" = carried ] || continue
     if [ -z "$st" ] || [ "$st" = - ]; then KL_UNSTATED="$id"; return 1; fi
@@ -1079,7 +1079,7 @@ poker_verb_known_limits_part() {
     rm -rf "$tmp"; poker_fold_unread "known-limits-part $PV_ID"
   elif [ "$n" -ne 0 ]; then
     rm -rf "$tmp"
-    die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it with the person's deferral, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") defer --why '<why>' '<sentence>', then render again. Nothing was rendered."
+    die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") stated '<sentence>', then render again. Nothing was rendered."
     exit 2
   fi
   n="$(/usr/bin/grep -c '^- ' "$tmp/part" | tr -d ' ')"
