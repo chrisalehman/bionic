@@ -828,7 +828,7 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 #   Testing           the whole run of the version (lib/follow.sh `follow_result`), else the one standing for it
 #                     (`proof_stands`), its files as its log counts them, or none; the tasks landed and by
 #                     cause with the own ones (`units_growth_said`); the run's counts (`run_counts`)
-#   Review            each question's newest review proof or waiver
+#   Review            each question's newest review proof or waiver, then each bad result the person released over
 #   Known limits      each carried finding's stated sentence (`known_limits_part`)
 #   Decision records  each ADR whose `wave:` is the run's (`decisions_all`)
 # A count is written `<n> of <m>`: publish refuses a summary stating a count the facts do not, one with a written
@@ -837,11 +837,11 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 # A project that names a template (`pr-template:`, lib/roots.sh `pr_template`) gets that template's sections in its
 # order in place of the seven: the summary writes each but `## Proof`, which the tool fills from the facts, and a
 # section the summary leaves unwritten is left out, as a template's optional sections are. The title is the same. A
-# template with no Proof ends the body with `## Known limits` when a finding is carried.
+# template with no Proof ends the body with what the release goes over, and `## Known limits` when a finding is carried.
 PR_WRITTEN='Summary|What changed|Upgrade notes'
 PR_KL_NONE='- None deferred.'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
-  local plan="$1" rv kl slug adr rc t c st h w log n=0 counts said
+  local plan="$1" rv kl slug adr rc t c st h w log n=0 counts said over
   { _line_load_proof && _proof_reader_load && bionic_need follow.sh follow_result; } >/dev/null 2>&1 || return 2
   rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
     || return 2
@@ -851,6 +851,7 @@ pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothi
   said="$(units_growth "$plan" 2>/dev/null | units_growth_said)"
   # The version's own run, green or red, else the run that stands for it with only prose landed since.
   h="$(proof_branch_head "$plan" "$3")" || h=""
+  over="$(release_over "$plan" "$h")" || [ "$?" = 1 ] || return 2
   w="$(follow_result "$plan" "$h")"; rc=$?
   if [ "$rc" = 1 ]; then
     st="$(proof_stands "$plan" "$3" "$h" 2>/dev/null)" || return 2
@@ -880,7 +881,7 @@ pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothi
   rv="$(printf '%s\n' "$rv" | awk -F'|' "$_READER_AWK"'
     { q = line_kv("question"); if (q == "") next; if (!(q in r)) o[++n] = q
       r[q] = (ev() == "waiver") ? "waived" : line_kv("result") " by " line_kv("reader") ", " line_kv("evidence") }
-    END { if (!n) print "- No review is recorded."; for (i = 1; i <= n; i++) print "- " o[i] ": " r[o[i]] }')"
+    END { if (!n) print "- No review is recorded."; for (i = 1; i <= n; i++) print "- " o[i] ": " r[o[i]] }')${over:+$'\n'$over}"
   adr="$(decisions_all "$2" | awk -v s="$slug ADR-" 'index($0, s) == 1 { print "- " substr($0, length(s) - 3); f = 1 } END { if (!f) print "- None written." }')"
   c="$(printf '%s\n' "$kl" | /usr/bin/grep '^- ')" || c="$PR_KL_NONE"
   printf '## Testing\n\n%s\n\n## Review\n\n%s\n\n## Known limits\n\n%s\n\n## Decision records\n\n%s\n' "$t" "$rv" "$c" "$adr"
@@ -973,10 +974,13 @@ PR_TABLE
   c="$(comm -23 <(printf '%s\n' "$out" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) \
                 <(printf '%s\n' "$facts" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) | head -1)"
   [ -z "$c" ] || { printf "the summary %s states '%s', a count the facts pr-facts prints do not state" "$sum" "$c"; return 1; }
-  # A template with no Proof takes no facts, but a known limit is the person's to read wherever the body is shaped.
+  # A template with no Proof takes no facts, but what the release goes over and a known limit are the person's to read
+  # wherever the body is shaped.
   if [ -n "$tpl" ] && [ -z "$fill" ]; then
-    c="$(printf '%s\n' "$facts" | awk -v none="$PR_KL_NONE" '/^## / { on = ($0 == "## Known limits"); next } on && /^- / && $0 != none')"
-    [ -z "$c" ] || out="$out"$'\n\n'"## Known limits"$'\n\n'"$c"
+    c="$(printf '%s\n' "$facts" | awk -v none="$PR_KL_NONE" '/^## / { h = $0; next }
+      h == "## Review" ? !/^- Released over: / : h != "## Known limits" || !/^- / || $0 == none { next }
+      { printf "%s%s\n", (h == s ? "" : "\n" h "\n\n"), $0; s = h }')"
+    [ -z "$c" ] || out="$out"$'\n\n'"${c#$'\n'}"
   fi
   if [ -n "$tpl" ]; then printf '%s\n' "$out"; else printf '%s\n%s\n' "$out" "$facts"; fi
 }

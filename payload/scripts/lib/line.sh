@@ -815,11 +815,11 @@ _line_numbers() {  # <plan> <record> <root> <row> <candidate> -> 0 LINE_NUMBERS 
 }
 
 # THE REVIEWS PART: a fixed first line, then a bullet per review proof and waiver the reader holds, in its order.
-line_reviews_part() {  # <plan> -> the rendered part, heading to its closing blank line; nothing when it lists nothing; 2 unread
-  local f
+line_reviews_part() {  # <plan> <root> -> the rendered part, heading to its closing blank line; nothing when it lists nothing; 2 unread
+  local f o
   bionic_need proof.sh _proof_records || return 1
-  f="$(_proof_ask "$1" reader_q_reviews "$1")" || return 2
-  printf '%s\n' "$f" | awk -F'|' "$(proof_fact_awk)"'
+  f="$(_proof_ask "$1" reader_q_reviews "$1")" && o="$(release_over "$1" "$(proof_branch_head "$1" "$2")" || [ "$?" = 1 ])" || return 2
+  printf '%s\n' "$f" | OVER="$o" awk -F'|' "$(proof_fact_awk)"'
     function base(p,   n, e) { n = split(p, e, "/"); return e[n] }
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" {
       at = line_kv("at")
@@ -834,6 +834,7 @@ line_reviews_part() {  # <plan> -> the rendered part, heading to its closing bla
         (at != "" ? ", " at : ""), (said != "" ? ": \"" said "\"" : ""))
     }
     END {
+      if (ENVIRON["OVER"] != "") b[++n] = ENVIRON["OVER"]
       if (!n) exit
       print "### The reviews"; print ""
       # the first line is kept word for word: a part already committed stays byte-equal to its render
@@ -875,7 +876,7 @@ line_reviews_state() {
   if ! /usr/bin/grep -q "^## ${LINE_RV_VER} " "$tmp/old"; then
     rm -rf "$tmp"; LINE_RV_SAID="CHANGELOG.md on $nm holds no ## $LINE_RV_VER entry"; return 0
   fi
-  line_reviews_part "$plan" > "$tmp/part"; case $? in
+  line_reviews_part "$plan" "$root" > "$tmp/part"; case $? in
     0) ;;
     2) rm -rf "$tmp"; LINE_RV_SAID="$(bionic_unread "the run's facts"), so its reviews are not rendered; run again"; return 1 ;;
     *) rm -rf "$tmp"; LINE_RV_SAID="$(bionic_unloaded lib/proof.sh)"; return 1 ;;

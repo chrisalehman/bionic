@@ -55,7 +55,7 @@ run_calls() {
     ev() == "born" && line_kv("reason") == "own" { ANY[line_kv("row")] = 1 }
     (t = line_kv("at")) != "" && t > u { next }
     ev() == "overrun" { r = row_of(line_kv("row")); printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), (r == "" ? "no row" : "row " r) }
-    ev() == "waiver" { r = line_kv("ac"); if (r == "") r = "the " line_kv("question") " review at " substr(line_kv("head"), 1, 8)
+    ev() == "waiver" { r = line_kv("ac"); if (r == "") { q = line_kv("ground"); r = "the " (q ~ /^(whole|timed)$/ ? q " run" : line_kv("question") " review") " at " substr(line_kv("head"), 1, 8) }
       printf "waiver\t%s\t%s: %s%s\n", r, line_kv("by"), line_kv("why"), line_kv("said") }
     ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
     ev() == "raise" { w = raise_of() " " line_kv("from") " to " line_kv("to"); r = row_of(line_kv("row"))
@@ -1174,7 +1174,7 @@ EOF
     fi
     if [ "$DG_RC" = 0 ]; then
       poker_loop_ask "$PV_PLAN" "$PV_REPO" diagnose
-      die "REFUSED — $POKER_LOOP_SAID Nothing was written. needs: the person — their grant of passes or the waiver."
+      die "REFUSED — $POKER_LOOP_SAID Nothing was written. needs: the person — their grant of passes, or their release over the failed review."
       exit 1
     elif [ -n "$UNITS_LOOP_FULL" ]; then
       die "REFUSED — the passes of $DG_Q are full: $UNITS_LOOP_N diagnoses, the cap of $UNITS_LOOP_CAP. Nothing was written. The fixes of ${UNITS_DIAG%%$'\t'*} go ahead: bash ${HOOK_DIR}/session-poker.sh task-add --findings <record>; if the next reading fails, the person is asked."
@@ -1204,9 +1204,9 @@ EOF
       index(rs, " " r " ") && $4 !~ /^(fixed|waived)$/ { t = $0; sub(/^[^"]*"/, "", t); sub(/"$/, "", t); printf "%s%s %s %s %s", (n++ ? "; " : ""), $1, $2, $3, t }')"
     ds="$(printf '%s\n' "$UNITS_LOOP" | awk -F'\t' 'NF { printf "%s%s (%s)", (n++ ? "; " : ""), $1, $4 }')"
     OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers "passes <n>" budget:passes "passes of the review loop" \
-      "$q failed again at $UNITS_DIAG_REC, the review's passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP). Diagnoses: ${ds:-none}. Open findings: ${fs:-none}. More passes for every question of the review, or waive $q?" >/dev/null 2>&1
+      "$q failed again at $UNITS_DIAG_REC, the review's passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP). Diagnoses: ${ds:-none}. Open findings: ${fs:-none}. More passes for every question of the review, or a release over the failed $q review?" >/dev/null 2>&1
     said="$(OWED_ROOT="$2" OWED_PLAN="$1" owed_said budget:passes)" || said=""
-    POKER_LOOP_SAID="The review's passes are spent: $UNITS_DIAG_REC failed past the cap of $UNITS_LOOP_CAP.${said:+ $said} The grant: bash ${HOOK_DIR}/session-poker.sh approve raise passes --to <n> --adds <minutes>; or the waiver: bash ${HOOK_DIR}/session-poker.sh waive $q --why '<reason>'."
+    POKER_LOOP_SAID="The review's passes are spent: $UNITS_DIAG_REC failed past the cap of $UNITS_LOOP_CAP.${said:+ $said} The grant: bash ${HOOK_DIR}/session-poker.sh approve raise passes --to <n> --adds <minutes>; or a release over it: bash ${HOOK_DIR}/session-poker.sh $OWED_OVER."
     [ -n "${3:-}" ] || say "$POKER_LOOP_SAID"
   }
 
