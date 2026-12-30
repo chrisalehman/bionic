@@ -154,7 +154,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh extend <name> <reason> [--to <duration>]   re-open a MET row for <name>, or give a live one more time: a fresh row goes on the roster, launched now, so the next tick reads it live again; --to sets the expected time from now (90m, 2h), and without it the old time runs again from now"
   die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why the design it names does not fit>'] [--starter person]]   record a binding call for a live writer once the second opinion is asked, --adds the whole minutes it adds to the run (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --starter person records it in the person's name, with how to undo it"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW); task-add --findings <record> births a row per finding of one review the policy makes a fix, once its section answers it, and prints the rows still owed: the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop --why '<why>' says that a pending row's work is no longer owed: one drop event with the why given, the plan not written"
+  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW); task-add --findings <record> births a row per cause of one review called to be fixed, once its section answers it, and prints the rows still owed: the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the causes the row fixes, each called to be fixed first; --born regression:<name> marks a row born of the regression's red in that test; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop --why '<why>' says that a pending row's work is no longer owed: one drop event with the why given, the plan not written"
   die "  bash ${HOOK_DIR}/session-poker.sh diagnose <question> '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes> [--kept '<why the design it names does not fit>']   record the orchestrator's diagnosis of a question whose confirming read failed, once the second opinion is asked (an objection refuses it): the fixes of that read's findings are born only after it, and each carries it; past the loop's passes the next is the person's approve raise passes --to <n>"
   die "  bash ${HOOK_DIR}/session-poker.sh start <id> [<name>] [--role <role>]   start row <id>, written into the bound plan first: its birth (as task-add), its brief (as brief) and its tree (spawn-worktree.sh create --for the name), then the Agent call printed whole and the one task-list entry it owes; an act that stands is kept, and a tree the row recorded is marked for the name"
   die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... --reason <why>   widen a live row's contract: a successor row, judged by the dispatch grammar, and a grant of the added files with its reason, which every later brief of the row carries"
@@ -337,11 +337,11 @@ case "$VERB" in
     done
     [ -n "$DG_MISSED" ] || usage "diagnose takes --missed '<why the last attempt missed it>'."
     ;;
-  # task-add <id>: the row an edit wrote first, read back. --born, last, names what it was born of: `review S<n>
-  # <on|off>`; `<record>#<n>[,…]`, the findings it answers; `own`; or `regression:<name>`. A malformed value is
-  # the usage error; whether the birth is admitted is the verb's refusal (1).
+  # task-add <id>: the row an edit wrote first, read back. --born, last, names what it was born of: `<record>#<n>[,…]`,
+  # the causes it fixes; `own`; or `regression:<name>`. A malformed value is the usage error; whether the birth is
+  # admitted is the verb's refusal (1).
   task-add)
-    TA_BORN=""; TA_BORN_IDS=""; TA_BORN_SUITE=""; TA_DROP=""; TA_JUDGED=""; TA_CALL=""; TA_CALL_FACTS=(); TA_WHY=""; TA_FINDINGS=""
+    TA_BORN=""; TA_BORN_IDS=""; TA_BORN_SUITE=""; TA_DROP=""; TA_CALL=""; TA_CALL_FACTS=(); TA_WHY=""; TA_FINDINGS=""
     case "${1:-}" in --findings) [ $# -eq 2 ] && [ -n "$2" ] || usage "task-add --findings takes one review record."
       TA_FINDINGS="$2"; set -- "$2" ;; esac
     # --call '<what changed in the approach>' with --cause, --belongs and, over an objection, --kept, anywhere: the
@@ -366,50 +366,42 @@ case "$VERB" in
     elif [ "${#TA_CALL_FACTS[@]}" -gt 0 ]; then
       usage "task-add: --cause, --belongs and --kept go with --call '<what changed in the approach>'."
     fi
-    # --judged, last, takes the orchestrator's why for a finding outside fix-policy:.
-    case "${*: -1}" in --judged) usage "task-add: --judged takes the orchestrator's why: the call that fixes a finding outside fix-policy:." ;; esac
-    if [ $# -ge 2 ] && [ "${*: -2:1}" = "--judged" ]; then
-      TA_JUDGED="${*: -1}"
-      case "$TA_JUDGED" in ''|*'|'*|*$'\n'*|*$'\r'*) usage "task-add: --judged takes the orchestrator's why, not empty and holding no | or line break." ;; esac
-      set -- "${@:1:$(($# - 2))}"
-    fi
     # --drop, last: the run's log keeps why the work is no longer owed, so it takes --why.
     if [ $# -ge 2 ] && [ "${*: -1}" = "--drop" ]; then
       TA_DROP=yes
       [ -n "$TA_WHY" ] || usage "task-add --drop takes --why '<why>': why the row's work is no longer owed."
       set -- "${@:1:$(($# - 1))}"
     fi
-    case "${*: -1}" in --born) usage "task-add: --born takes a value: the findings the row answers, <record>#<n>[,<record>#<n>…], 'review S<n> <on|off>', the reviewer's rating, own, the orchestrator's own call, or regression:<name>, the test whose regression red the row fixes." ;; esac
+    case "${*: -1}" in --born) usage "task-add: --born takes a value: the causes the row fixes, <record>#<n>[,<record>#<n>…], own, the orchestrator's own call, or regression:<name>, the test whose regression red the row fixes." ;; esac
     if [ $# -ge 2 ] && [ "${*: -2:1}" = "--born" ]; then
       TA_BORN="${*: -1}"
       case "$TA_BORN" in *:*) if declare -F alias_gone >/dev/null 2>&1 && alias_gone born-operand "${TA_BORN%%:*}:"; then die "REFUSED — $ALIAS_GONE_SAID. The plan is unchanged."; exit 1; fi ;; esac
       case "$TA_BORN" in
-        'review S'[1-4]' on'|'review S'[1-4]' off'|own) : ;;
+        own) : ;;
         regression:*)
           TA_BORN_SUITE="${TA_BORN#regression:}"; TA_BORN=""
           case "$TA_BORN_SUITE" in *[[:cntrl:]]*) TA_BORN_SUITE="" ;; esac
           [ -n "$TA_BORN_SUITE" ] || usage "task-add: --born '${*: -1}' names no test; write regression:<name>, the test's name as written, with no control character, whose regression red the row fixes." ;;
         *)
-          TA_BORN_IDS="$TA_BORN"; TA_BORN=""
+          TA_BORN_IDS="$TA_BORN"; TA_BORN=""; TA_SAID="task-add: --born '$TA_BORN_IDS' names no cause; write <record>#<n>[,<record>#<n>…]."
           case "$TA_BORN_IDS" in
-            *[[:space:]]*|,*|*,|*,,*) usage "task-add: --born '$TA_BORN_IDS' is neither findings nor a rating; write <record>#<n>[,<record>#<n>…], or 'review S<n> <on|off>', n 1 to 4." ;;
+            *[[:space:]]*|,*|*,|*,,*) usage "$TA_SAID" ;;
           esac
           for TA_BID in $(printf '%s' "$TA_BORN_IDS" | tr ',' ' '); do
             case "$TA_BID" in
               ?*#[1-9]|?*#[1-9]*[0-9]) case "${TA_BID##*#}" in *[!0123456789]*) TA_BID="" ;; esac ;;
               *) TA_BID="" ;;
             esac
-            [ -n "$TA_BID" ] || usage "task-add: --born '$TA_BORN_IDS' is neither findings nor a rating; write <record>#<n>[,<record>#<n>…], or 'review S<n> <on|off>', n 1 to 4."
+            [ -n "$TA_BID" ] || usage "$TA_SAID"
           done ;;
       esac
       set -- "${@:1:$(($# - 2))}"
     fi
     [ -z "$TA_WHY" ] || [ -n "$TA_DROP" ] || usage "task-add: --why gives a drop's reason: write it with --drop."
     [ -z "$TA_CALL" ] || [ -n "$TA_BORN$TA_BORN_IDS$TA_BORN_SUITE" ] \
-      || usage "task-add: --call admits a fourth fix: write it with --born <record>#<n>[,…], 'review S<n> <on|off>', own or regression:<name>."
-    [ -z "$TA_JUDGED" ] || [ -n "$TA_BORN_IDS" ] || usage "task-add: --judged names a finding the row fixes: write it with --born <record>#<n>[,<record>#<n>…]."
+      || usage "task-add: --call admits a fourth fix: write it with --born <record>#<n>[,…], own or regression:<name>."
     if [ $# -ne 1 ]; then
-      usage "task-add takes the id of a row an edit of the plan has written ($PLAN_EDIT_HOW), then optionally --born <record>#<n>[,…], --born 'review S<n> <on|off>', --born own or --born regression:<name>. A review row's questions are written in its task cell, ' · questions: <q>[,<q>]'."
+      usage "task-add takes the id of a row an edit of the plan has written ($PLAN_EDIT_HOW), then optionally --born <record>#<n>[,…], --born own or --born regression:<name>. A review row's questions are written in its task cell, ' · questions: <q>[,<q>]'."
     fi
     TA_ID="$1"
     ;;

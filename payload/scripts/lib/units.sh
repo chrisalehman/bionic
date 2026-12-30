@@ -207,13 +207,12 @@ units_record_stands() {
   return 1
 }
 
-# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] [<sum>]
-# [<diagnoses>] -> the row's one `born` event, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to
-# write.
+# units_born_event <plan> <row> [<reason>] [<finding>] [<rows>] [<by>] [<sum>] [<diagnoses>] -> the row's one `born` event,
+# the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"} ${12:+"diag=${12}"}
+  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+"rows=$5"} ${6:+"by=$6"} ${7:+"sum=$7"} ${8:+"diag=$8"}
 }
 
 # A question's first failed reading is fixed directly; one after an earlier failed reading of it is a failed confirming
@@ -274,10 +273,10 @@ units_loop_stop() {
 # proof with no from=, written before the start was kept, is full when whole. Each granted pass admits one more.
 UNITS_FULL_READS=2
 # units_full_reads <plan> <record|question> [<from> <head>] -> UNITS_FULL the question's full reads, a reading of
-# <from>..<head> counted last, UNITS_FULL_NEW yes when it is a new one; UNITS_FULL_Q, UNITS_FULL_CAP. 2 unread.
+# <from>..<head> counted last, UNITS_FULL_NEW yes when it is a new one; UNITS_FULL_CAP. 2 unread.
 units_full_reads() {
   local got
-  UNITS_FULL=0; UNITS_FULL_Q=""; UNITS_FULL_NEW=""; UNITS_FULL_CAP=""
+  UNITS_FULL=0; UNITS_FULL_NEW=""; UNITS_FULL_CAP=""
   bionic_need reader.sh reader_q_reviews || return 2
   got="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" -v f="${3:-}" -v h="${4:-}" "$_LINE_FIELDS_AWK"'
     function full(a, s,   i) { if (a == "") return s == "whole"; for (i in X) if (index(X[i], a) == 1) return 0; return 1 }
@@ -286,8 +285,8 @@ units_full_reads() {
     END { if (q == "") q = r
       for (i = 1; i <= n; i++) if (Q[i] == q) { if (full(F[i], S[i]) && !(H[i] in C)) { C[H[i]]; c++ }; X[i] = H[i] }
       if (f != "" && full(f) && !(h in C)) { c++; new = "yes" }
-      print q "\t" c + 0 "\t" new }')" || return 2
-  IFS=$'\t' read -r UNITS_FULL_Q UNITS_FULL UNITS_FULL_NEW <<< "$got"
+      print c + 0 "\t" new }')" || return 2
+  IFS=$'\t' read -r UNITS_FULL UNITS_FULL_NEW <<< "$got"
   bionic_need plan-read.sh allowance_value && allowance_value "$1" passes >/dev/null || return 2
   UNITS_FULL_CAP=$(( UNITS_FULL_READS + ALLOWANCE_N ))
 }

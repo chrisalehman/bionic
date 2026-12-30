@@ -733,42 +733,6 @@ expect_eq "BR-9 an empty name and one with a control character are refused, and 
   "$([ "$BR_E1" -ne 0 ] && echo 1)|$([ "$BR_E2" -ne 0 ] && echo 1)|$(/usr/bin/grep -c '|ev=born|row=T12|' "$BR_LOG")"
 POKE_BOUND="$BR_BOUND_WAS"
 
-section "§JUDGED: task-add --judged admits a finding outside fix-policy on the orchestrator's call, never promoted; each refusal of the add names a verb that dispatches"
-# fails-when: the policy guard ignores --judged (JG-2), the born event drops the why or marks it promoted (JG-2), or a refusal of the add names a verb the poker does not know (JG-4).
-JG_WAS="$POKE_BOUND"; POKE_BOUND=180
-RJG="$(make_repo judged)"; ( cd "$RJG" && git commit -q --allow-empty -m init )
-PJG="$(s34_plan "$RJG" 4)"; JG_H="$(git -C "$RJG" rev-parse HEAD)"; JG_REC="record/wave-01-fixture/rev.md"
-mkdir -p "$RJG/.bionic/docs/record/wave-01-fixture"
-printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S3 on lib/j1.sh:1 a plain defect\nfinding: 2 S3 on lib/j2.sh:1 another plain defect\nshown: 1 cat lib/j1.sh\nshown: 2 cat lib/j2.sh\nsentence: 1 a defect you meet\nsentence: 2 another defect you meet\n' \
-  "$JG_H" "$JG_H" > "$RJG/.bionic/docs/$JG_REC"
-sp_fact "$PJG" "proved: kind=review head=$JG_H at=2026-10-20T00:00:00Z evidence=$JG_REC question=structure reader=w-rev result=fail scope=piece"
-jg_add() { ta_add "$RJG" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/j$2.sh" --born "$JG_REC#$2"; }
-jg_born() { /usr/bin/grep -c "$1" "$(plan_fixture_log "$PJG")" || :; }
-jg_add T6 1
-expect_eq "JG-1 a finding rated S3 on, outside the default policy, with no move to fix: refused (exit 1), unborn" "1|0" "$RC|$(jg_born '|ev=born|row=T6|')"
-poke "$RJG" task-add T6 --born "$JG_REC#1" --judged 'a plain defect'
-expect_eq "JG-2 the same row with --judged '<why>' is born (exit 0): by the orchestrator, the why on the event, and not promoted" "0|1|0" \
-  "$RC|$(jg_born "|ev=born|row=T6|reason=review S3 on|finding=$JG_REC#1|by=orchestrator|judged=a plain defect|sum=")|$(jg_born '|ev=born|row=T6|.*promoted=')"
-# Every verb a refusal of the add names, found after `anyway: `, `then ` or `; or ` and before its operand, or after the poker's own path.
-JG_VERBS="$(awk '/poker_verb_task_add\(\)/ { on = 1 } on && index($0, "die \"task-add refused") { s = $0
-  while (match(s, /(anyway: |then |; or )[a-z][a-z-]* (\$|<|again)|session-poker\.sh [a-z][a-z-]*/)) { w = substr(s, RSTART, RLENGTH); sub(/^(anyway: |then |; or |session-poker\.sh )/, "", w); sub(/ .*$/, "", w); print w; s = substr(s, RSTART + RLENGTH) } }' \
-  "${BIONIC_HOOKS_DIR}/poker/plan.sh" | sort -u | paste -sd, -)"
-expect_eq "JG-4a the refusals' verbs are read (finding-move, task-add and proof-add among them)" " finding-move proof-add task-add" \
-  "$(for v in finding-move proof-add task-add; do case ",$JG_VERBS," in (*",$v,"*) printf ' %s' "$v" ;; esac; done)"
-JG_UNKNOWN=""
-for JG_V in $(printf '%s' "$JG_VERBS" | tr ',' ' '); do poke "$RJG" "$JG_V"; case "$OUT" in *"unknown verb"*) JG_UNKNOWN="$JG_UNKNOWN $JG_V" ;; esac; done
-expect_eq "JG-4 …and each dispatches: none answers unknown verb" "" "${JG_UNKNOWN# }"
-# From a question's second full read on, an S3 finding opens no fix on the orchestrator's judgment.
-sed -i '' 's/^fix-cap: 1$/fix-cap: 9/' "$PJG"; JG_H2="$(s57_commit "$RJG" lib/j1.sh H2)"
-for JG_X in "$JG_H" "$JG_H2"; do sp_fact "$PJG" "proved: kind=review head=$JG_X at=2026-10-20T00:01:00Z evidence=record/wave-01-fixture/full-$JG_X.md question=structure reader=w-rev result=pass scope=whole"; done
-jg_add T8 2; poke "$RJG" task-add T8 --born "$JG_REC#2" --judged 'another'
-expect_eq "JG-5 structure read in full twice: a judged fix of its S3 finding is refused (exit 1), unborn, naming the reads" "1|0|1" \
-  "$RC|$(jg_born '|ev=born|row=T8|')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'read in full 2 times')"
-sed -i '' '/full-.*question=structure/s/question=structure/question=adversarial/' "$(plan_fixture_log "$PJG")"; seal_fixture "$PJG" "$(plan_fixture_log "$PJG")"
-poke "$RJG" task-add T8 --born "$JG_REC#2" --judged 'another'
-expect_eq "JG-5b …with those reads another question's, the same judged fix is born (exit 0)" "0|1" "$RC|$(jg_born '|ev=born|row=T8|')"
-POKE_BOUND="$JG_WAS"
-
 section "§CAUSE-GROWTH: the forecast refuses no row; a task-add after the approval states a cause, and start holds to one only a row the approved text lacks (AC-20.2, AC-20.3)"
 # fails-when: task-add compares the rows with fix-forecast: (CG-1); a plain task-add after the approval with no cause:
 # is born (CG-2); start holds a row the approved text has to a cause (CG-3), or births a row that text lacks with none (CG-4);
@@ -823,6 +787,7 @@ mkdir -p "$RRP/.bionic/docs/record/wave-01-fixture"
 { printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 6\n' "$RP_C1" "$RP_C1"
   for n in 1 2 3 4 5 6; do printf 'finding: %s S1 on lib/r%s.sh:1 a defect you meet\nshown: %s cat lib/r%s.sh\nsentence: %s a defect you meet\n' "$n" "$n" "$n" "$n" "$n"; done; } > "$RRP/.bionic/docs/$RP_REC"
 sp_fact "$PRP" "proved: kind=review head=$RP_C1 at=2026-10-20T00:00:00Z evidence=$RP_REC question=structure reader=w-rev result=fail scope=piece"
+for n in 1 2 3 4 5 6; do printf 'run/v1|ev=finding|ref=%s#%s|to=fix|by=orchestrator|why=a save is lost|at=2026-10-20T00:00:00Z\n' "$RP_REC" "$n" >> "$RP_LOG"; done; seal_fixture "$PRP" "$RP_LOG"
 for n in 1 2 3 4 5 6; do ta_add "$RRP" "T$((n + 5))" 4 build "Fix $n. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/r$n.sh" --born "$RP_REC#$n"; done
 rp_ev() { printf 'run/v1|ev=%s|at=2026-10-20T00:00:00Z\n' "$1" >> "$RP_LOG"; }
 rp_green() { rp_ev "verdict|row=$1|commit=$2|suite=a.test.sh|result=green|log=-"; }                # <row> <commit>

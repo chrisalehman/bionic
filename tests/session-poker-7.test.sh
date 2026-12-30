@@ -502,8 +502,8 @@ section "§DIAGNOSE: a failed confirming read's findings are fixed only after a 
 # fails-when: the first failed reading's fix is refused or asked for a diagnosis (DG-1, DG-2); a fix of the confirming
 # read's finding is born with no diagnosis, or one older than that read admits it (DG-3); a diagnosis is recorded with no
 # opinion asked, or over an objection (DG-4); its record lacks the question, what was missed, the opinion's id or answer
-# (DG-5); the fix born after it does not name it (DG-6); a diagnosis missing a fact is taken (DG-7); a typed rating's
-# fix is born while one is owed (DG-3c); two readings in one record are read as one (DG-9, DG-10), or one as two (DG-8).
+# (DG-5); the fix born after it does not name it (DG-6); a diagnosis missing a fact is taken (DG-7); two readings in
+# one record are read as one (DG-9, DG-10), or one as two (DG-8).
 bound 180
 . "$(dirname "$0")/lib/fixed-reading.sh"
 RDG="$(made_repo diagnose)"; PDG="$(s34_plan "$RDG" 4)"; LDG="$(plan_fixture_log "$PDG")"
@@ -526,8 +526,6 @@ dg_add T31 lib/f1.sh "$DG_R1#1"
 expect_eq "DG-1 AC-5.1 a fix of the question's first failed reading is born (exit 0), and no diagnosis is in the log" "0|1|0" \
   "$RC|$(dg_born T31 | /usr/bin/grep -c .)|$(dg_calls)"
 expect_absent "DG-1b …its born event names no diagnosis (DG-1 read the line)" "diag=" "$(dg_born T31)"
-dg_add T35 lib/f2.sh 'review S2 on'
-expect_eq "DG-1c a typed rating's fix, no diagnosis owed, is born (exit 0)" "0|1" "$RC|$(dg_born T35 | /usr/bin/grep -c .)"
 dg_diag --missed 'each fix read one writer'
 expect_eq "DG-2 a diagnosis with no failed confirming read is refused (exit 1), no opinion asked, nothing recorded" "1|0|0" \
   "$RC|$(op_count)|$(dg_calls)"
@@ -541,9 +539,6 @@ expect_eq "DG-3 AC-5.2 a fix of the failed confirming read's finding, a diagnosi
   "1|0|1" "$RC|$(dg_born T32 | /usr/bin/grep -c .)|$(dg_log | /usr/bin/grep -c 'ev=unborn|row=T32|' || :)"
 expect_contains "DG-3b …naming the diagnose verb and each fact it takes" \
   "diagnose adversarial '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes>" "$OUT"
-dg_add T36 lib/f3.sh 'review S2 on'
-expect_eq "DG-3c …one while it is owed is refused (exit 1): nothing born" "1|0" "$RC|$(dg_born T36 | /usr/bin/grep -c .)"
-expect_regex "DG-3d …told to name its finding" "names no finding, while adversarial owes a diagnosis.*task-add T36 --born <record>#<n>" "$OUT"
 
 op_reply '{\"ok\": false, \"reason\": \"merge the writers first\"}'
 dg_diag --missed 'each fix read one writer'
@@ -561,8 +556,6 @@ dg_add T32 lib/f1.sh "$DG_R2#1"
 expect_eq "DG-6 AC-5.4 the fix of the confirming read's finding is born now (exit 0)" "0|1" "$RC|$(dg_born T32 | /usr/bin/grep -c .)"
 expect_contains "DG-6b …its born event names the newest diagnosis since that read, never the older one" "|diag=$DG_ID|" "$(dg_born T32)"
 expect_contains "DG-6c …and task-add says so" "task-add — T32 carries the diagnosis $DG_ID" "$OUT"
-dg_add T36 lib/f3.sh 'review S2 on'
-expect_eq "DG-6d …and born once it is recorded (exit 0)" "0|1" "$RC|$(dg_born T36 | /usr/bin/grep -c .)"
 poke "$RDG" diagnose adversarial 'x' --cause c --belongs b --adds 5
 expect_eq "DG-7 a diagnosis with no --missed is the usage error (exit 2), nothing recorded" "2|2" "$RC|$(dg_calls)"
 expect_contains "DG-7b …naming it" "--missed" "$OUT"
@@ -600,7 +593,7 @@ section "§LOOP-STOP: past its passes a question takes no diagnosis and no fix, 
 # refused or asks (LS-9); the spent grant asks no more, or wants other words (LS-10); the grant is read for one question
 # only (LS-11); a second stopped question opens an ask of its own (LS-12); a waiver closes the ask while another question
 # is stopped, or leaves it open once none is (LS-13); a refusal after the waiver does not say the question is waived
-# (LS-14); the ask does not open again at the next failure (LS-15); a typed rating's fix is born (LS-5c).
+# (LS-14); the ask does not open again at the next failure (LS-15).
 bound 300
 . "$(dirname "$0")/lib/fixed-reading.sh"
 LS_ADV="$S59_REL/critic-adversarial.md"
@@ -674,9 +667,6 @@ ls_add T33 lib/f1.sh "$(ls_rec 5)#1"
 expect_eq "LS-5 AC-5.6 a fix of the failed reading's finding is refused (exit 1): nothing born, one unborn event" "1|0|1" \
   "$RC|$(ls_born T33)|$(ls_log | /usr/bin/grep -c '|ev=unborn|row=T33|' || :)"
 expect_contains "LS-5b …naming the cap and the ask" "passes are spent" "$OUT"
-ls_add T37 lib/f3.sh 'review S2 on'
-expect_eq "LS-5c …and of a typed rating, told to name its finding: no second round" "1|0|1|1" \
-  "$RC|$(ls_born T37)|$(ls_opens)|$(outg -c 'names no finding, while adversarial is past its cap')"
 ls_add T33 lib/f1.sh "$(ls_rec 5)#1"
 expect_eq "LS-6 AC-15.2 a second refusal leaves the one round, its answer kept" "1|1|passes <n>" "$RC|$(ls_opens)|$(ls_ans)"
 LS_S=record/wave-01-fixture/critic-structure.md; ls_plant "$LS_S" 2026-11-02T00:30:00Z
