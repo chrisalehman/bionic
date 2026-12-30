@@ -1081,11 +1081,10 @@ reader_question cell value reader_q_cell
 reader_q_cell() {  # <plan> <criterion> -> state=, by= what discharges it, correction= its test's; 1 not in the plan
   _reader_needs cell '<criterion>' "${2:-}" || return 2
   local all
-  all="$(reader_cells "$1")" || return
+  all="$(_RC_ASK=cell reader_cells "$1")" || return
   printf '%s\n' "$all" | awk -F'\037' -v c="$2" '
-    $1 == c { print "state=" $2; if ($3 != "") print "by=" $3; f = 1; exit }
-    END { exit !f }' || return
-  reader_places "$1" | awk -F'\t' -v c="$2" '$1 == c { print "correction=" $3 " (" $4 ")" }'
+    $1 == c { print "state=" $2; if ($3 != "") print "by=" $3; if ($9 != "") print "correction=" $9; f = 1; exit }
+    END { exit !f }'
 }
 
 # A step's facts, one `key: value` a line in the document's own words: no column padded, no line folded or cut. The
@@ -1430,7 +1429,7 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
       by[c] = e; met[c] = NR; ev_[c] = line_kv("evidence"); aud[c] = line_kv("auditor"); at_[c] = line_kv("at") }
     END {
       for (i = 1; i <= n; i++) if ((x = placed(c = ord[i])) != "") {
-        if (ask == "place") print c "\t" pw[c] "\t" pl[c] "\t" x
+        if (ask == "place") print c "\t" pw[c] "\t" pl[c] "\t" x; else if (ask == "cell") at[c] = "\037" pl[c] " (" x ")"
         if (x !~ /design$/) { tf[c] = tt[c] = ""; if (x != "waiting" && test_named(pl[c])) { tf[c] = TN_FILE; tt[c] = TN_TITLE } } }
       if (ask == "place") exit
       for (i = 1; i <= np; i++) if (!((ph[i], pk[i]) in said)) for (c in rs) if (rs[c] && ps[i] > rs[c] && later(c, ph[i])) rs[c] = 0
@@ -1448,9 +1447,9 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
         no = stands(c, rs[c], rp[c]) ? rr[c] : ""
         for (k = split(cr[c], m, "\t"); k > 1 && no == ""; k--) if (stands(c, cs[c, m[k]], cp[c, m[k]])) no = m[k]
         if (no != "") a = "REFUTED"
-        if (ask) { if (no != "") print c "\t" no; continue }
+        if (ask == 1) { if (no != "") print c "\t" no; continue }
         st = (b == "") ? "pending" : (no != "" || a == "REFUTED" && w > met[c] && b != "waiver" && tier[c] != "TM") ? "refuted" : "discharged"
-        print c "\037" st "\037" (st == "refuted" ? "" : b) "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c]
+        print c "\037" st "\037" (st == "refuted" ? "" : b) "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c] at[c]
       }
     }'
 }
