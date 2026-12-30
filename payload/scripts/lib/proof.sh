@@ -2232,8 +2232,8 @@ PROOF_HIT
 # _proof_index <plan> -> 0 with _PROOF_INDEX, made once per facts key, entries' fields after \037: `L kind question`
 # the newest proof's head, owed=, evidence= and line; `C head` the newest check there, its place, 1 for a fail, its
 # evidence; `H question` its chain's last link; `A key` the newest approval's head; `P` the newest step
-# key's sum; `W` a waiver is newer than a reading of its question; `V` each waived criterion and when; `G ground` the bad
-# result the person released over: its version, words, reason and name, until a newer result of its kind.
+# key's sum; `W` a waiver is newer than a reading of its question; `V` each waived criterion and when; `G ground` a
+# result released over, until a newer one of its kind: version, words, reason, name.
 _PROOF_INDEX=""; _PROOF_HIT=""
 _proof_index() {
   proof_facts_at "$1" || return 2
@@ -2267,11 +2267,10 @@ _proof_index_find() {  # <entry> -> 0 with _PROOF_HIT the fields of that entry o
   _PROOF_HIT=""; [ "$i" != "$_PROOF_INDEX" ] || return 1
   _PROOF_HIT="${i%%$'\n'*}"
 }
-# proof_over <plan> <ground> <head> -> 0 when the person released over that bad result of `release_grounds`, at <head> or at a
-# version only prose follows: PROOF_OVER is its version, words, reason and name, \037 between; 1 when not, 2 unread. A
-# review's stands wherever its question's chain does.
+# proof_over <plan> <ground> <head> -> 0 when the person released over that result of `release_grounds`, at <head> or a version
+# only prose follows; a review's stands with its chain. PROOF_OVER is the index's `G` fields; 1 not, 2 unread.
 proof_over() {
-  # A caller reading a line on tabs hands its IFS down.
+  # A caller's IFS reaches here.
   local IFS=$' \t\n'
   PROOF_OVER=""; _proof_index "$1" || return 2
   _proof_index_find G$'\037'"$2" || return 1
@@ -2279,8 +2278,7 @@ proof_over() {
   case "$2:$_PROOF_HIT" in review:*|"$2:$3"$'\037'*) return 0 ;; esac
   proof_prose_past "$1" "${_PROOF_HIT%%$'\037'*}" "$3"
 }
-# release_over <plan> <head> -> `- Released over: <the result> — <the person's reason>` per bad result a release at <head>
-# goes over, for every place that lists what it shipped with; 1 none, 2 unread.
+# release_over <plan> <head> -> `- Released over: <result> — <reason>` per bad result a release there goes over; 1 none, 2 unread.
 release_over() {
   local q x out="" IFS=$' \t\n'
   for q in whole timed $PROOF_QUESTIONS; do
@@ -2461,7 +2459,7 @@ proof_branch_head() {
 
 # proof_stands <plan> <tree> [<head>] -> `<state>\t<F>\t<n>\t<detail>`, no field empty: F the newest regression proof
 # on the head's first-parent chain, <n> commits past it; red (owed still open), covered by `_proof_past_f`
-# (`moved-no-code`, `-`) or by the person's release over the red run at F (`ruled`), uncovered (the commits left) or none
+# (`moved-no-code`, `-`) or a release over the red run at F (`ruled`), uncovered (the commits left) or none
 # (`failed`, `passed`, `absent`). 2 unreadable.
 proof_stands() {
   local h="${3:-}"
@@ -2598,7 +2596,7 @@ proof_merge_ask() {
 
 # release_grounds <plan> <head> [<tree>] -> what holds a release at <head>, a commit in full: `<red|missing><TAB><name><TAB><words>`
 # each, `whole`, `timed`, `range:<question>` or `review:<question>`. A red is a result that failed, in words that name
-# nothing that moves, and is off the list once the person releases over it (`proof_over`); missing is a result still owed.
+# nothing that moves, off the list once released over (`proof_over`); missing is a result still owed.
 # Exit 0 some, 1 none, 2 unreadable. `facts_state` judges the whole run and the reviews, lib/follow.sh the timed files; a
 # commit of prose or of the release's own documents owes the release check, which is asked apart.
 release_grounds() {

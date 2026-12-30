@@ -81,11 +81,14 @@ prr_ran() {  # <head> <the Gating line> -> the log of the follower's run at <hea
   local l="$R/.bionic/docs/record/wave-x/follow-$1.log"
   sed "s/^Gating: .*/$2/" "$l" > "$l.n" && mv "$l.n" "$l"
 }
-prr_over() {  # <head> <the person's reason> -> <head>'s whole run red in place of its green, and released over: the decision that showed it and what the yes writes
+prr_red() {  # <head> -> its whole run ended red on c.test.sh, as the follower leaves one
   local log="record/wave-x/follow-$1.log"
-  awk '!/[|]ev=follow[|]/ && !/[|]kind=regression[|]/' "$L" > "$L.n" && cat "$L.n" > "$L" && rm "$L.n" && seal_fixture "$P" "$L"
   printf 'head=%s dirty=0\nGating: 2 passed, 1 failed\nFailed:\n    - c.test.sh\nrc=1\n' "$1" > "$R/.bionic/docs/$log"
   prr_put line_event follow "head=$1" result=red "log=$log" red=c.test.sh
+}
+prr_over() {  # <head> <the person's reason> -> <head>'s whole run red in place of its green, and released over: the decision that showed it and what the yes writes
+  awk '!/[|]ev=follow[|]/ && !/[|]kind=regression[|]/' "$L" > "$L.n" && cat "$L.n" > "$L" && rm "$L.n" && seal_fixture "$P" "$L"
+  prr_red "$1"
   prr_put proof_decision_event d=D7 verb=put "over1=whole the whole run is red at ${1:0:8} on c.test.sh" "over2=review:structure the structure review found: a cap"
   prr_put proof_waiver_event ground=whole "head=$1" by=fixture "why=$2" via=D7
 }
@@ -350,8 +353,7 @@ expect_eq "BD-H2 a prose landing past it: the same run, the landings since named
 prr_code; BH_G="$(prr_head)"
 expect_eq "BD-H3 a landing of code past it: no run has a result at the version, the older run not printed as its own" \
   "- No whole run of this version has a result." "$(bh_line)"
-printf 'head=%s dirty=0\nGating: 2 passed, 1 failed\nFailed:\n    - c.test.sh\nrc=1\n' "$BH_G" > "$R/.bionic/docs/record/wave-x/follow-$BH_G.log"
-prr_put line_event follow "head=$BH_G" result=red "log=record/wave-x/follow-$BH_G.log" red=c.test.sh
+prr_red "$BH_G"
 expect_eq "BD-H4 the follower's red there, which leaves no proof line: the run failed, and the files that passed of those run" \
   "- The whole run at $(bh_c "$BH_G"): it failed, 2 of 3 test files green." "$(bh_line)"
 prr_code; BH_K="$(prr_head)"; rh_prove "$P" "$BH_K"; prr_ran "$BH_K" 'the tool prints no count'
