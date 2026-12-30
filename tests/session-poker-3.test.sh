@@ -987,7 +987,7 @@ who_act 42:30 rule D13 --option 2
 expect_eq "GRANT-2 …and D13's, its 2" "0|1" "$RC|$(who_grant room-d D13)"
 # The person signs an act only on a flag or a why of theirs (tests/lib/identity.sh). All but the last act run under
 # CLAUDECODE=1.
-# fails-when: finding-move stated, or a move to a row, signs the git name; a defer is signed without its why; a hand
+# fails-when: finding-move stated, or a move to a row, signs the git name; one marked as theirs does not; a hand
 # landing under Claude Code signs the git name without --starter person, or takes words passed to it.
 RWF="$(make_repo who-findings)"; ( cd "$RWF" && git commit -q --allow-empty -m init )
 PWF="$(s42_plan "$RWF" 6)"; git -C "$RWF" branch -q wave/01-fixture
@@ -1005,8 +1005,8 @@ expect_eq "WHO-7 AC-9.1 finding-move … stated by orchestrator session=<id>: th
 wf_move "$WF_REC#2" fixed T1
 expect_eq "WHO-8 …and a move to a row, which takes no words, by orchestrator session=<id> (exit 0)" \
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#2|")"
-wf_move "$WF_REC#3" defer --why 'it waits on the cache rewrite'
-expect_eq "WHO-9 a defer with its why is the person's, beside the why (exit 0)" \
+wf_move "$WF_REC#3" defer --starter person --why 'it waits on the cache rewrite'
+expect_eq "WHO-9 a call marked as the person's is theirs, beside its why (exit 0)" \
   "0|by=$GIT_AUTHOR_NAME|1" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#3|")|$(log_untag < "$WF_LOG" | /usr/bin/grep -F "|ref=$WF_REC#3|" | /usr/bin/grep -cF '|why=it waits on the cache rewrite|')"
 WL="$TMPROOT/who-land"; mkdir -p "$WL/.bionic/docs/plans/epic-x" "$WL/.bionic/docs/record/wave-x" "$WL/.bionic/tmp"
 git -C "$WL" init -q; git -C "$WL" symbolic-ref HEAD refs/heads/main
