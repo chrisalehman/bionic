@@ -2318,31 +2318,31 @@ bm_says() { outg -cF -- "$1" || :; }
 bm new.md#4 defer --why 'the "retry" covers it'
 expect_eq "BM-1 the orchestrator ships a cause, with its reason, the cost, what it was made on and the reviewer's sentence, and asks no more of it" \
   "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|check=none|run=none|read=none|of=S2 on no|stated=A save can be lost.|1|new.md:2" \
-  "$RC|$(bm_ev new.md#4 'to|by|why|check|run|read|shared|of|said|stated')|$(bm_says 'the least a fix costs now: not taken yet')|$(bm_asks)"
+  "$RC|$(bm_ev new.md#4 'to|by|why|check|run|read|shared|of|stated')|$(bm_says 'the least a fix costs now: not taken yet')|$(bm_asks)"
 BM_P=' an agent could do this harm by plain mistake'
 for c in "new.md#1|says$BM_P" 'new.md#2|is rated S1' 'new.md#3|says AC-1.1 is not met' "old.md#1|does not say whether$BM_P"; do
   bm "${c%|*}" defer --why x
   expect_eq "BM-2 ${c#*|}: refused, the decision to put and the person's call named" "1|1|1|1" \
-    "$RC|$(bm_says "$BM_D/${c%|*} ${c#*|}")|$(bm_says 'decisions put next ')|$(bm_says "finding-move $BM_D/${c%|*} <fix|defer> --said ")"
+    "$RC|$(bm_says "$BM_D/${c%|*} ${c#*|}")|$(bm_says 'decisions put next ')|$(bm_says "finding-move $BM_D/${c%|*} <fix|defer> --why '<why>' --starter person")"
 done
 expect_eq "BM-2b …nothing written, no criterion waived" "1|0" "$(bm_n 'ev=finding')|$(bm_n 'ev=waiver')"
 bm new.md#2 fix --why x
-expect_eq "BM-2c a fix is the orchestrator's, held to the cause's files" "0|to=fix|by=orchestrator|of=S1 on no lib/b.sh" "$RC|$(bm_ev new.md#2 'to|by|of|said')"
-bm new.md#2 defer --said 'ship it'; BM_S="$RC|$(bm_ev new.md#2 'to|by|said|stated')"
-bm new.md#3 defer --why rare --said 'ship "it"' 'My own words.'
+expect_eq "BM-2c a fix is the orchestrator's, held to the cause's files" "0|to=fix|by=orchestrator|of=S1 on no lib/b.sh" "$RC|$(bm_ev new.md#2 'to|by|of')"
+bm new.md#2 defer --starter person --why seen; BM_S="$RC|$(bm_ev new.md#2 'to|by|why|stated')"
+bm new.md#3 defer --why rare 'My own words.' --starter person
 expect_eq "BM-3 the person ships an S1, and with it an unmet criterion, waived in their name" \
-  "0|to=defer|by=$GIT_AUTHOR_NAME|said=ship it|stated=A save can be lost.|0|to=defer|by=$GIT_AUTHOR_NAME|said=ship \\\"it\\\"|title='a' drops its error|stated=My own words.|1|answer=carry new.md:2" \
-  "$BM_S|$RC|$(bm_ev new.md#3 'to|by|said|title|stated')|$(bm_n "ev=waiver|ac=AC-1.1|.*by=$GIT_AUTHOR_NAME|why=rare|")|$(bm_asks)"
-bm new.md#2 fixed T1; bm new.md#1 fix --said 'fix it'; BM_N="$(bm_n 'ev=finding')"; BM_S=""
+  "0|to=defer|by=$GIT_AUTHOR_NAME|why=seen|stated=A save can be lost.|0|to=defer|by=$GIT_AUTHOR_NAME|why=rare|title='a' drops its error|stated=My own words.|1|answer=carry new.md:2" \
+  "$BM_S|$RC|$(bm_ev new.md#3 'to|by|why|title|stated')|$(bm_n "ev=waiver|ac=AC-1.1|.*by=$GIT_AUTHOR_NAME|why=rare|")|$(bm_asks)"
+bm new.md#2 fixed T1; bm new.md#1 fix --why x --starter person; BM_N="$(bm_n 'ev=finding')"; BM_S=""
 for c in '3 fix' '2 defer' '2 fix' '1 defer' '1 fix'; do bm new.md#$c --why x; BM_S="$BM_S$RC$(bm_says "; the person's call stands")"; done
 expect_eq "BM-4 the orchestrator's call never replaces the person's, either way and past a move to a row" "1111111111|$BM_N" "$BM_S|$(bm_n 'ev=finding')"
-BM_S=""; for c in fix "defer x" "defer --said" "fix --why ''" "fix --why x x" "defer --why x --why y" "defer --cost 9 --why x"; do eval "bm new.md#4 $c"; BM_S="$BM_S$RC"; done
-expect_eq "BM-5 no reason or words, a sentence to fix, a flag twice or a typed cost is the usage error" "2222222|$BM_N" "$BM_S|$(bm_n 'ev=finding')"
-bm_back() { ( cd "$RBM" && eval "$(outg '^poker: finding-move — undo: ' | sed "s/.* undo: bash/CLAUDE_CODE_SESSION_ID=$SID bash \"\$BIONIC_SCRIPTS_DIR\/tests\/lib\/typed.sh\"/; s/'<their words>'/back/")" >/dev/null ); }
-bm new.md#4 fix --why x; bm_back; BM_S="$?|$(bm_ev new.md#4 'to|by|why|said')"
-bm new.md#4 fix --said x; bm_back
-expect_eq "BM-6 the way back runs as printed: the old reason, and the person's word once their call stands" \
-  "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|0|to=defer|by=$GIT_AUTHOR_NAME|why=the \\\"retry\\\" covers it|said=back" "$BM_S|$?|$(bm_ev new.md#4 'to|by|why|said|stated')"
+BM_S=""; for c in fix "defer x" "defer --starter person" "fix --why x --starter me" "fix --why ''" "fix --why x x" "defer --why x --why y" "defer --cost 9 --why x"; do eval "bm new.md#4 $c"; BM_S="$BM_S$RC"; done
+expect_eq "BM-5 no reason, another starter, a sentence to fix, a flag twice or a typed cost is the usage error" "22222222|$BM_N" "$BM_S|$(bm_n 'ev=finding')"
+bm_back() { ( cd "$RBM" && eval "$(outg '^poker: finding-move — undo: ' | sed "s/.* undo: bash/CLAUDE_CODE_SESSION_ID=$SID bash \"\$BIONIC_SCRIPTS_DIR\/tests\/lib\/typed.sh\"/")" >/dev/null ); }
+bm new.md#4 fix --why x; bm_back; BM_S="$?|$(bm_ev new.md#4 'to|by|why')"
+bm new.md#4 fix --why x --starter person; bm_back
+expect_eq "BM-6 the way back runs as printed: the old reason, and the person's mark once their call stands" \
+  "0|to=defer|by=orchestrator|why=the \\\"retry\\\" covers it|0|to=defer|by=$GIT_AUTHOR_NAME|why=the \\\"retry\\\" covers it" "$BM_S|$?|$(bm_ev new.md#4 'to|by|why|stated')"
 unbound
 
 section "§TURN-SHARE: the tick's status line and the situation report give one share of the turn ends that ran out of time, a killed one counted"

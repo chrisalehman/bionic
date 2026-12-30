@@ -188,7 +188,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> --why '<reason>'   waive that criterion: one waiver event naming it in the run's log, which discharges it; it goes on the person's word"
   die "  bash ${HOOK_DIR}/session-poker.sh release-check   run .bionic/config.yaml's release-check: command from the last release to the working head; record its log and a kind=check proof line, result=fail on a non-zero exit"
   die "  bash ${HOOK_DIR}/session-poker.sh regression-run   the follower's state: the newest version, the newest proven one and the follower that runs the project's whole run (the whole suite, or its regression-command) when regression: says; it starts nothing (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <fix|defer> --why '<why>' ['<sentence>'] [--said '<their words>']   call a cause to be fixed or to ship, a finding event in the run's log with the least a fix costs now; yours, or with --said the person's, who alone ship an S1, a harm by plain mistake or an unmet criterion; it prints the move back"
+  die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <fix|defer> --why '<why>' ['<sentence>'] [--starter person]   call a cause to be fixed or to ship, a finding event in the run's log with the least a fix costs now; yours, or with --starter person theirs, who alone ship an S1, a harm by plain mistake or an unmet criterion; it prints the move back"
   die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> fixed <row>   name the ## Tasks row that fixed a finding, landed before the review or after it, as a finding event in the run's log"
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report [--rows] [--hand-holds [--since <ISO>] [--until <ISO>]] [<plan>]   the run's landings, waits and runs, folded from its landing record and the gate's requests; --rows adds a line per landed row; --hand-holds adds the count of escape-hatch uses by kind, folded from the lines their verbs wrote, over the window from the plan's approval to delivered:, or the window --since and --until name, and the window's two ends"
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report --scorecard [<plan>]   the run's scorecard: human stops on the autonomous half, agent minutes after the final reply, the widest landing and human-wait minutes, each against its target, then the sheet's pace, correctness and waste (read-only)"
@@ -646,22 +646,22 @@ $1"; shift ;;
       || usage "waive takes the question (evidence, adversarial, structure or all) or a criterion, then --why '<reason>'."
     WV_Q="$1"; WV_WHY_RAW="$3"
     ;;
-  # finding-move <record>#<n> fix|defer --why <why> [<sentence>] [--said <the person's words>], the sentence a deferral's;
+  # finding-move <record>#<n> fix|defer --why <why> [<sentence>] [--starter person], the sentence a deferral's;
   # fixed|carried <row>, the row that fixed it or whose landing closes it; stated <sentence>, which moves nothing.
   # Any other shape is the usage error; a row the table does not carry is the verb's refusal (1).
   finding-move)
-    FM_USAGE="finding-move takes <record>#<n>, fix or defer, --why '<reason>', --said '<the person's words>' or both, and for defer optionally its sentence; or <record>#<n>, fixed, and the row that fixed it; or <record>#<n>, carried, and the row whose landing closes it; or <record>#<n>, stated, and its Known-limits sentence."
-    FM_ROW=""; FM_SENT_RAW=""; FM_WHY_RAW=""; FM_SAID_RAW=""
+    FM_USAGE="finding-move takes <record>#<n>, fix or defer, --why '<reason>', for defer optionally its sentence, and --starter person for the person's call; or <record>#<n>, fixed, and the row that fixed it; or <record>#<n>, carried, and the row whose landing closes it; or <record>#<n>, stated, and its Known-limits sentence."
+    FM_ROW=""; FM_SENT_RAW=""; FM_WHY_RAW=""; FM_BY=orchestrator
     case "${2:-}" in
       stated) [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] || usage "$FM_USAGE"; FM_SENT_RAW="$3"; set -- "$1" "$2" ;;
       defer|fix)
         FM_ID="$1"; FM_TO="$2"; shift 2
         while [ $# -gt 0 ]; do
-          case "$1" in --why) FM_K=FM_WHY_RAW; shift ;; --said) FM_K=FM_SAID_RAW; shift ;; --*) usage "$FM_USAGE" ;; *) FM_K=FM_SENT_RAW ;; esac
+          case "$1" in --why) FM_K=FM_WHY_RAW; shift ;; --starter) [ "${2:-}" = person ] || usage "$FM_USAGE"; FM_BY=""; shift 2; continue ;; --*) usage "$FM_USAGE" ;; *) FM_K=FM_SENT_RAW ;; esac
           [ $# -gt 0 ] && [ -n "${1//[[:space:]]/}" ] && [ -z "${!FM_K}" ] && [ "$FM_K:$FM_TO" != FM_SENT_RAW:fix ] || usage "$FM_USAGE"
           printf -v "$FM_K" %s "$1"; shift
         done
-        [ -n "$FM_WHY_RAW$FM_SAID_RAW" ] || usage "$FM_USAGE"
+        [ -n "$FM_WHY_RAW" ] || usage "$FM_USAGE"
         set -- "$FM_ID" "$FM_TO" ;;
       fixed|carried)
         [ $# -eq 3 ] || usage "$FM_USAGE"

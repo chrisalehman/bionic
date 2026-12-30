@@ -706,7 +706,7 @@ expect_eq "AK-10i4 …task-add makes no fix task of it and names proof-add" "0|2
   "$RC|$(/usr/bin/grep -c 'born already, as T[23]' <<< "$OUT")|$(/usr/bin/grep -c 'not registered.*proof-add review' <<< "$OUT")"
 # fails-when: a command takes the reading no proof registered: it refuses a registered finding or moves the other, or the
 # reader's brief or the release page loses the findings that stand.
-fx_move() { poke "$RFX" finding-move "$FP_REC/st.md#$1" defer --said later; printf '%s|%s|%s;' "$RC" \
+fx_move() { poke "$RFX" finding-move "$FP_REC/st.md#$1" defer --why later --starter person; printf '%s|%s|%s;' "$RC" \
   "$(/usr/bin/grep -c "#$1|to=defer|" "$(run_log "$FX_P")")" "$(/usr/bin/grep -c 'no finding 3 .*not registered.*proof-add review' <<< "$OUT")"; }
 fx_moves() { fx_move 1; fx_move 3; }
 expect_eq "AK-10o …finding-move moves a registered finding and refuses the new one as not registered" "0|1|0;1|0|1;" "$(fx_keep fx_moves)"

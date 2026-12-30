@@ -140,12 +140,12 @@ proof_waiver_line() {
 #
 #   waiver   question=<q> head=<sha> by=<who> said=<the reply>
 #   finding  ref=<record>#<n> severity=<S> reach=<on|off> to=deferred title=<title>       the registration's deferral
-#   finding  ref=<record>#<n> to=<defer|fix> by=<who> [session= why= said=<their words>] check= run= read= [shared=] of=<cause>
+#   finding  ref=<record>#<n> to=<defer|fix> by=<who> [session=] why= check= run= read= [shared=] of=<cause>
 #            [severity= reach= title= stated=<the sentence>]                              a call
 #   finding  ref=<record>#<n> to=<fixed|carried> row=<T> by=<who> [landing=<commit>]       a move to a row
 #   finding  ref=<record>#<n> [to=<deferred|defer>] stated=<the sentence> by=<who>          no move
 #
-# said, why and stated hold `\` and `"` escaped. Exit 0 appended; 1 the write failed; 2 no record or appender, or a
+# why and stated hold `\` and `"` escaped. Exit 0 appended; 1 the write failed; 2 no record or appender, or a
 # refused value.
 _proof_event_load() {  # -> 0 once the reader and the appender are loaded in this shell; 2 when either cannot be
   _proof_reader_load && bionic_need log.sh log_append || return 2

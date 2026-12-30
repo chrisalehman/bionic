@@ -870,7 +870,7 @@ ba_move() { qa_verb "$RB" finding-move record/wave-x/rev.md#2 "$@"; }
 BA_WAS="$(ba_judged)"; ba_move fixed T3
 expect_eq "(ba9) a wrong mark reads the question failing, and a move to a row is refused, naming the landing and the form that takes it back" \
   "failing|record/wave-x/rev.md||1|yes|yes" "$BA_WAS|$QA_RC|$(qa_says 'settled by the landing of T1')|$(qa_says "<fix|defer> --why '<why>'")"
-ba_move defer --why 'T1 left it' --said 'ship it'
+ba_move defer --why 'T1 left it' --starter person
 expect_eq "(ba10) by the person's call the mark is taken back (exit 0), the reason is in the log and the question reads covered" "0|T1 left it|covered||" \
   "$QA_RC|$(ll_field "$(ll_ev "$RB" finding | grep -F 'rev.md#2|to=defer|' | tail -1)" why)|$(ba_judged)"
 ba_move fixed T3

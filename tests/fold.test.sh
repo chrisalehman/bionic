@@ -1195,7 +1195,7 @@ order lift#ev=order.act=lifted.
 standing rule 'never ask about copies'#ev=approval.key=standing.*scope=ruling.
 instruct 'keep replies short' --starter person#ev=instruct.act=given.
 rule dw-T1 'use tabs' --cause c --belongs b --adds 0 --starter person#ev=ruling.
-finding-move record/wave-01-fixture/critic.md@1 defer --why 'the person carries it' 'A known limit.' --said 'ship it'#ev=finding.*to=defer.*said=ship it.
+finding-move record/wave-01-fixture/critic.md@1 defer --why 'the person carries it' 'A known limit.' --starter person#ev=finding.*to=defer.*by=$GIT_AUTHOR_NAME.
 finding-move record/wave-01-fixture/critic.md@2 fix --why 'it loses data'#ev=finding.*to=fix.
 asks close waive:evidence --why 'done'#ev=ask.*key=waive:evidence.
 withdraw T3#ev=[a-z]*.*row=T3.
