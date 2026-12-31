@@ -109,7 +109,7 @@ w_wait() {
   while [ -z "$W_GOT" ]; do W_HIT=""; wait "$1" 2>/dev/null; W_GOT=$?; [ -z "$W_HIT" ] || [ "$W_GOT" -le 128 ] || W_GOT=""; done
 }
 
-w_sleep() {  # <seconds>, or until poked; a child still forking can lose its kill
+w_sleep() {  # <seconds>, or until poked; a forking child can lose its kill
   [ -z "$W_POKED" ] || return 0
   sleep "$1" &
   W_SLEEP=$!
@@ -163,7 +163,7 @@ while :; do
   watch_wait "$W_ROOT" "$W_SID" "$$" "$W_WAIT" >/dev/null 2>&1
 
   W_REST="$W_IV"; [ "$W_RC" = 124 ] || [ "$W_TOOK" -le "$W_REST" ] || W_REST="$W_TOOK"
-  # An ask waits out the join, not a pass.
+  # An ask waits the join, not a pass.
   if [ "$W_RC" = "$WATCH_RC_OWED" ] && [ "$W_REST" -gt "$WATCH_JOIN" ]; then
     w_sleep "$WATCH_JOIN"; W_REST=$(( W_REST - WATCH_JOIN ))
   fi
