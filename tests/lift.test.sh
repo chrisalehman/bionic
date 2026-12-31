@@ -43,7 +43,7 @@ run/v1|ev=approval|key=release|head=$FC_R|by=me|said=ship|at=2026-10-12T14:00:00
 section "§VERB: a verb's refusal is lifted once, on the person's yes at Claude Code's prompt, at one head"
 # fails-when: `die` reads no lift or prints no line (V1, V2); a lift opens a second act or another head (V1, V3); a
 # refusal no word can supply prints one (V4); an agent's lift is taken (V5); the facts
-# leave the lift out (V6); or a check spends one (V7).
+# leave the lift out (V6); a check spends one (V7); or one nobody was asked about is taken (V9).
 lf_unproven
 lf_once "V1 release of a version not proven" 4 "no remote named origin" fc_release
 LF_V1="$LF_K"
@@ -64,6 +64,8 @@ expect_eq "V4 a malformed call is refused with no lift line, its usage printed" 
 OUT="$( cd "$RFC" && CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" lift commit.V5 2>&1 )"; RC=$?
 expect_eq "V5 a lift the lead did not type is refused, writes nothing and names no lift" "1||" "$RC|$(lf_events commit.V5)|$(lf_key "$OUT")"
 expect_contains "V5 …saying whose word it is" "only a command the lead typed records the person's word" "$OUT"
+TYPED_THEN="sed -i '' '/question=Let this through once/d' '$FC_LOG'" lf_lift commit.V9
+expect_eq "V9 a yes the prompt never asked for lifts nothing" "1||yes" "$RC|$(lf_events commit.V9)|$(fc_has "$OUT" 'prompt did not show the person this lift')"
 lf_gate "bash $POKER lift commit.this-plan-is-old"
 expect_contains "V8 the prompt asks in the refusal's own words, and says what a yes and a no do" \
   "Let this through once? bionic refused the commit: this plan is old. It runs once if you approve, and stays refused if you decline." "$OUT"
@@ -88,7 +90,7 @@ lf_write() { lf_hook canonical-sdlc-governing-skill.sh Write "$(jq -n --arg p "$
 lf_once "W1 a plan at a version no longer read" 0 "lifted once, on the person's yes" lf_write
 
 section "§STANDS: a lift opens its own act alone: at its head, in its repository, run and session, while the log holds it"
-# fails-when: lib/acts.sh `lift_stands` takes the file for the lift (ST-3), the log's lack of an answer for a yes (ST-1, ST-4),
+# fails-when: lib/acts.sh `lift_stands` takes the file for the lift (ST-3), the log's lack of an answer for a yes (ST-1, ST-1b, ST-4),
 # another head's, reason's, session's, run's or repository's lift for this one (ST-2, ST-5 to ST-7), or a torn file for a whole one (ST-8).
 fc_plan "$FC_GOOD" "" fc_owed_now
 st_act() { lf_gate 'git commit --allow-empty -m x'; printf '%s' "$RC"; }
@@ -101,13 +103,16 @@ ST_W="${LF_K#commit.}"; ST_W="${ST_W//-/ }"
 expect_eq "ST-0 the lift stands where it was given" yes "$(st_lib "$SID" "$PFC" "$ST_W")"
 rm -f "$FC_LOG"; ST="$(st_act)"; lf_write; ST="$ST$RC"; lf_gate "bash $POKER nosuch"; ST="$ST$RC"; fc_release; [ "$RC" = 0 ] || ST="$ST:release refused"
 expect_eq "ST-1 a run with a plan and no log: a commit, a write, a command and a verb are each refused, the lift's file standing" "222:release refused" "$ST"; st_back
-( cd "$RFC" && git commit -q --allow-empty -m later ); expect_eq "ST-2 at another head it is refused" 2 "$(st_act)"; st_back
+( cd "$RFC" && git commit -q --allow-empty -m later ); ST="$(st_act)"; git -C "$RFC" rev-parse HEAD > "$ST_F"
+expect_eq "ST-2 at another head it is refused, and with that head written in the file too" 22 "$ST$(st_act)"; st_back
 /usr/bin/grep -v '|what=lift|' "$TMPROOT/st.log" > "$FC_LOG"; expect_eq "ST-3 the file with no event of this run's log is no lift" 2 "$(st_act)"; st_back
 chmod 000 "$FC_LOG"; expect_eq "ST-4 a log that cannot be read is no lift" 2 "$(st_act)"; st_back
 expect_eq "ST-5 it opens no other reason's refusal" "" "$(st_lib "$SID" "$PFC" "$ST_W too")"
 cp "$ST_F" "$RFC/.bionic/tmp/lift-other.$LF_K.state"
 expect_eq "ST-6 in another session it is no lift, even beside a file of that session's name" "" "$(st_lib other "$PFC" "$ST_W")"
-ST_P="${PFC%/*}/wave-z.plan.md"; cp "$PFC" "$ST_P"; ST_L="$(run_log "$ST_P")"; /usr/bin/grep -v '|what=lift|' "$TMPROOT/st.log" > "$ST_L"
+ST_P="${PFC%/*}/wave-z.plan.md"; cp "$PFC" "$ST_P"; ST_L="$(run_log "$ST_P")"; rm -f "$ST_L"
+expect_eq "ST-1b …and a run that never had a log holds no lift" "" "$(st_lib "$SID" "$ST_P" "$ST_W")"
+/usr/bin/grep -v '|what=lift|' "$TMPROOT/st.log" > "$ST_L"
 expect_eq "ST-7 in another run of the repository it is no lift" "" "$(st_lib "$SID" "$ST_P" "$ST_W")"
 git clone -q "$RFC" "$TMPROOT/st-r"; git -C "$TMPROOT/st-r" branch -q -f "$(git -C "$RFC" branch --show-current)" "$(cat "$ST_F")" 2>/dev/null
 mkdir -p "$TMPROOT/st-r/.bionic/docs/plans" "$TMPROOT/st-r/.bionic/tmp"; cp "$PFC" "$TMPROOT/st-r/.bionic/docs/plans/"; cp "$ST_F" "$TMPROOT/st-r/.bionic/tmp/"
