@@ -259,22 +259,11 @@ describe("PAGES", () => {
 });
 
 describe("DIFFERENCES", () => {
-  const PLACES = "The places a function stands in for another";
-
-  /** Where the translation puts one function in the place of another, as its declarations say it. */
-  const standIns = (files: ReadonlyMap<string, string>): readonly string[] => [...files.values()].flatMap((text) => {
-    const shell = /^\/\/ (\S+\.sh) as a module\.$/m.exec(text)?.[1] ?? "?";
-    return [...text.matchAll(/^\/\*\* Takes the place of (\w+) while (\w+) runs\.[^\n]*\*\/\nexport (?:async )?function (\w+)/gm)].map(([, of = "", inside = "", as = ""]) => `${shell} ${inside} ${of} ${as}`);
-  });
-
-  /** What is wrong with the record, against the places the translation has. */
-  function recordFaults(record: string, places: readonly string[]): readonly string[] {
+  /** What is wrong with the record, against the map of functions. */
+  function recordFaults(record: string, map: string): readonly string[] {
     const found: string[] = [];
-    const states = (what: string, count: number): void => {
-      if (!new RegExp(`^${what}: ${count}$`, "m").test(record)) found.push(`it does not state ${what}: ${count}`);
-    };
     const rows = table(record, "Differences");
-    states("Differences", rows.length);
+    if (!new RegExp(`^Differences: ${rows.length}$`, "m").test(record)) found.push(`it does not state Differences: ${rows.length}`);
     const what = new Map(rows.map(([name = "", text = ""]) => [name, text]));
     if (what.size !== rows.length) found.push("a name stands twice");
     for (const [name = "", text = "", reason = ""] of rows) {
@@ -282,13 +271,12 @@ describe("DIFFERENCES", () => {
       // One difference has another reason than the language: the refusal that keeps a removal inside its owner.
       if (!(name === "folder-removal" ? /^REQ-20: \S/ : /^language: \S/).test(reason)) found.push(`${name}: its reason cannot be this: ${reason}`);
     }
-    for (const needed of ["folder-removal", "judge-clock", "stand-ins"]) if (!what.has(needed)) found.push(`${needed}: not listed`);
+    for (const needed of ["folder-removal", "judge-clock"]) if (!what.has(needed)) found.push(`${needed}: not listed`);
     if (!(what.get("judge-clock") ?? "").includes("BIONIC_CLOCK_EPOCH")) found.push("judge-clock: does not name the variable");
 
-    const listed = table(record, PLACES).map((cells) => cells.join(" ").replaceAll("`", ""));
-    states("Places", listed.length);
-    found.push(...places.filter((one) => !listed.includes(one)).map((one) => `not listed: ${one}`));
-    found.push(...listed.filter((one) => !places.includes(one)).map((one) => `no such place: ${one}`));
+    // A function that stands in for another is in the map under a name that is not its own.
+    const standsIn = map.split("\n").map((line) => line.split("\t")).some(([file = "", name, , as]) => file.endsWith(".sh") && name !== as);
+    if (what.has("stand-ins") !== standsIn) found.push(standsIn ? "stand-ins: not listed, and the map has a function under another name" : "stand-ins: listed, and the map has no function under another name");
 
     for (const [file = "", , , reason = ""] of table(record, CHANGED)) {
       if (!isPage(file) && !REGISTRATIONS.includes(file)) found.push(`${file}: is no page and no registration`);
@@ -297,26 +285,25 @@ describe("DIFFERENCES", () => {
     return found;
   }
 
-  const places = (): readonly string[] => standIns(sources("payload/ts", "tools/ts"));
-
-  test("the record states its count, gives each difference a reason it may have, and lists every place a function stands in for another", () => {
-    expect(places().length).toBeGreaterThan(20);
+  test("the record states its count, gives each difference a reason it may have, and names the stand-ins the map holds", () => {
     expect(textOf("payload/ts/kit/clock.ts")).toContain("BIONIC_CLOCK_EPOCH");
-    expect(recordFaults(textOf(RECORD), places())).toEqual([]);
+    expect(recordFaults(textOf(RECORD), textOf(MAP))).toEqual([]);
   });
 
-  test("it finds a difference or a place that the record does not list, and a reason it may not have", () => {
-    const record = textOf(RECORD);
+  test("it finds a difference that the record does not list, a reason it may not have, and stand-ins that the map does not bear out", () => {
+    const [record, map] = [textOf(RECORD), textOf(MAP)];
     const rows = table(record, "Differences").length;
-    const planted = (from: string | RegExp, to: string): readonly string[] => recordFaults(record.replace(from, to), places());
+    const planted = (from: string | RegExp, to: string): readonly string[] => recordFaults(record.replace(from, to), map);
+    const unlisted = /\n\| stand-ins \|[^\n]*/;
+    /** The map with every function under its own name. */
+    const own = map.replace(/^([^\t\n]*\t([^\t\n]*)\t[^\t\n]*\t).*$/gm, "$1$2");
+    expect(planted(unlisted, "")).toEqual([`it does not state Differences: ${rows - 1}`, "stand-ins: not listed, and the map has a function under another name"]);
+    expect(recordFaults(record, own)).toEqual(["stand-ins: listed, and the map has no function under another name"]);
+    expect(recordFaults(record.replace(unlisted, ""), own)).toEqual([`it does not state Differences: ${rows - 1}`]);
     expect(planted(/\n\| folder-removal \|[^\n]*/, "")).toEqual([`it does not state Differences: ${rows - 1}`, "folder-removal: not listed"]);
     expect(planted(/(\| folder-removal \|.*\| )REQ-20: /, "$1language: ")[0]).toStartWith("folder-removal: its reason cannot be this: language: ");
     expect(planted(/(\| judge-clock \|.*\| )language: /, "$1REQ-20: ")[0]).toStartWith("judge-clock: its reason cannot be this: REQ-20: ");
     expect(planted("BIONIC_CLOCK_EPOCH", "a variable")).toEqual(["judge-clock: does not name the variable"]);
-    const another = "// hooks/another.sh as a module.\n\n/** Takes the place of said while ask runs. */\nexport function ask__said(st: State): Prints {\n";
-    expect(standIns(new Map([["a.ts", another]]))).toEqual(["hooks/another.sh ask said ask__said"]);
-    expect(recordFaults(record, [...places(), ...standIns(new Map([["a.ts", another]]))])).toEqual(["not listed: hooks/another.sh ask said ask__said"]);
-    expect(recordFaults(record, places().slice(1))).toEqual([`no such place: ${places()[0]}`]);
     expect(planted(`## ${CHANGED}\n`, `## ${CHANGED}\n\n| file | was | is | reason |\n|---|---|---|---|\n| agents/critic.md | \`"a"\` | \`"b"\` | it reads better |\n`)).toEqual(["agents/critic.md: a changed line has no reason of the language"]);
   });
 

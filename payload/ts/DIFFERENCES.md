@@ -6,7 +6,8 @@ of language forces it. One difference has another reason: the folder removal ref
 that nothing bionic runs may delete outside its own folder (REQ-20).
 
 Add a line with each new difference, and change the count with it. `tests/shape.test.ts`, section DIFFERENCES, checks the
-count, the reasons and the places of the second table.
+count and the reasons, and that `payload/ts/MAP.tsv` holds a function under another name if, and only if, `stand-ins` is
+listed.
 
 Differences: 27
 
@@ -16,16 +17,16 @@ Differences: 27
 |---|---|---|
 | folder-removal | A folder is removed with its contents only by a call that names its owner. An empty path, the root, `.`, `..`, the home or a folder that holds it, a path outside the owner, and an owner that is the root or holds the home are refused: nothing is removed, one line names the path and the owner, and the program ends with 99. A link handed over with a slash after it is removed itself, where `rm -rf` empties what it points at. | REQ-20: nothing bionic runs may delete outside its own folder. |
 | judge-clock | The judge alone sets `BIONIC_CLOCK_EPOCH`, the second at which the program's clock starts; it runs on from there. | language: the program asks the system for the time, so the stand-in `date` on the search path, which pins the shell's clock, does not reach it. |
-| stand-ins | A function the shell defines again for a while, over one that is there, is an entry of the state that the replaced function runs first. The places are listed below. | language: an imported function cannot be defined again. |
-| launchers | Each script a person or the host starts is a launcher that starts the one program; the libraries that were only sourced are gone. | language: the logic is TypeScript, which does not run as the script at that path. |
+| stand-ins | A function the shell defines again for a while, over one that is there, is an entry of the state that the replaced function runs first. Each place is a row of `payload/ts/MAP.tsv` whose name differs from its function. | language: an imported function cannot be defined again. |
+| launchers | Each script a person or the host starts is a launcher that starts the one program, a row of `tools/launchers/doors.tsv` with `program`; the libraries that were only sourced are gone. | language: the logic is TypeScript, which does not run as the script at that path. |
 | first-build | The first call after an install or an update builds the program on the machine before it answers. | language: TypeScript is built into a program, and shell was run as it stood. |
-| broken-program | Where the program is missing, cut short, dies, or has not answered 3 seconds before the host's limit, the launcher gives the answer its script gives without its library, and says in one line what is wrong. | language: a built program can be missing or cut short, or die, apart from the script that stands for it. |
+| broken-program | Where the program is missing, cut short, dies, or has not answered the margin `SC_MARGIN_S` before the host's limit, which `tools/ts/launchers.ts` takes from the recorded commit, the launcher gives the answer its script gives without its library, and says in one line what is wrong. | language: a built program can be missing or cut short, or die, apart from the script that stands for it. |
 | crash-code | A fault of the program itself, or a start it cannot read, ends it with 99, which no shell file exits with, and prints what went wrong. | language: a program can fail where bash says so and goes on. |
 | older-version | An older version of the plugin left in the cache is named in the refusal and its shell library is never used. | language: that version holds no program that this launcher can start. |
 | interrupt-without-perl | Under bash 3.2 on a machine with no `perl`, a call with no registered limit does not hear a terminal's INT or QUIT. | language: the launcher stays to answer for the program, so it starts it behind `&`, and bash 3.2 cannot undo what that ignores. |
-| setup-bun | Setup offers Bun, one pinned version checked against its published sum, as it offers git and jq. | language: the program is built with Bun. |
+| setup-bun | Setup offers Bun, the version `payload/ts/BUN` pins, checked against its published sum, as it offers git and jq. | language: the program is built with Bun. |
 | setup-first-step | Setup's script keeps a first step in shell, written by hand, which obtains Bun, builds the program and hands over to it. | language: a machine with no Bun cannot start the program. |
-| wall-lets-bun-through | While the program cannot start, the wall on shell commands lets through one more line, as one whole string: setup's line with the yes for Bun alone. | language: without it no session could obtain the Bun the program is built with. |
+| wall-lets-bun-through | While the program cannot start, the wall on shell commands lets through one more line, as one whole string: setup's line with the yes for Bun alone (`bun` in the `passes` column of `tools/launchers/doors.tsv`). | language: without it no session could obtain the Bun the program is built with. |
 | remover | The script that removes bionic stays shell, and can remove two more things: the built program and the Bun setup fetched. | language: both exist only because the program is built with Bun. |
 | text-tools | The program does the work of awk, sed, grep, tr, jq, cut, sort and their kind itself and starts none of them. | language: the program does its own text work. |
 | tool-errors | What bash or a text tool itself writes to standard error, such as `cd: no such file`, is not copied. | language: the program runs neither bash's own commands nor those tools, so their words are not there. |
@@ -42,46 +43,12 @@ Differences: 27
 | workshop-size | The release check counts TypeScript where it counted shell. | language: the source is TypeScript. |
 | workshop-tests | The project's test command starts the judge, and the old test files leave the branch. | language: the old tests call shell functions, which the program does not have. |
 
-## The places a function stands in for another
-
-Places: 27
-
-| shell file | inside | in the place of | its name in the translation |
-|---|---|---|---|
-| `hooks/poker/judge.sh` | `cur7_judge` | `owed_list` | `cur7_judge__owed_list` |
-| `hooks/poker/judge.sh` | `cur7_judge` | `poker_owed_close` | `cur7_judge__poker_owed_close` |
-| `hooks/poker/plan.sh` | `run_counts` | `reader_events` | `run_counts__reader_events` |
-| `hooks/poker/plan.sh` | `run_counts` | `reader_facts` | `run_counts__reader_facts` |
-| `hooks/poker/proof.sh` | `poker_held` | `_log_put` | `poker_held___log_put` |
-| `hooks/poker/sitrep.sh` | `_sitrep_ledger_facts` | `reader_facts` | `_sitrep_ledger_facts__reader_facts` |
-| `hooks/poker/sitrep.sh` | `_sitrep_ledger_facts` | `reader_facts` | `_sitrep_ledger_facts__reader_facts_2` |
-| `hooks/poker/sitrep.sh` | `_sitrep_ask` | `reader_facts` | `_sitrep_ask__reader_facts` |
-| `hooks/session-start.sh` | `ss_ask` | `reader_facts` | `ss_ask__reader_facts` |
-| `payload/scripts/close-out.sh` | `co_close_archived` | `reader_events` | `co_close_archived__reader_events` |
-| `payload/scripts/lib/owed.sh` | `owed_open` | `_log_put` | `owed_open___log_put` |
-| `payload/scripts/lib/plan-read.sh` | `plan_step_past` | `reader_facts` | `plan_step_past__reader_facts` |
-| `payload/scripts/lib/plan.sh` | `_plan_matrix_acs` | `reader_facts` | `_plan_matrix_acs__reader_facts` |
-| `payload/scripts/lib/proof.sh` | `_proof_facts_out` | `reader_events` | `_proof_facts_out__reader_events` |
-| `payload/scripts/lib/proof.sh` | `proof_step_held` | `reader_facts` | `proof_step_held__reader_facts` |
-| `payload/scripts/lib/proof.sh` | `_proof_ask` | `reader_facts` | `_proof_ask__reader_facts` |
-| `payload/scripts/lib/reader.sh` | `_reader_answer` | `reader_facts` | `_reader_answer__reader_facts` |
-| `payload/scripts/lib/reader.sh` | `reader_criteria` | `reader_facts` | `reader_criteria__reader_facts` |
-| `payload/scripts/lib/units.sh` | `_units_place` | `reader_facts` | `_units_place__reader_facts` |
-| `payload/scripts/lib/units.sh` | `units_runnable` | `_units_live` | `units_runnable___units_live` |
-| `payload/scripts/lib/units.sh` | `units_runnable` | `_units_held_cmd` | `units_runnable___units_held_cmd` |
-| `payload/scripts/lib/units.sh` | `_units_statuses` | `reader_facts` | `_units_statuses__reader_facts` |
-| `payload/scripts/lib/walls.sh` | `wall_evidence_gate` | `refuse` | `wall_evidence_gate__refuse` |
-| `payload/scripts/lib/walls.sh` | `wall_gate_judge_steps` | `refuse` | `wall_gate_judge_steps__refuse` |
-| `payload/scripts/lib/walls.sh` | `matrix_person_owes` | `plan_read_criteria` | `matrix_person_owes__plan_read_criteria` |
-| `payload/scripts/lib/walls.sh` | `_eg_prelude` | `bionic_finding_root` | `_eg_prelude__bionic_finding_root` |
-| `payload/scripts/lib/walls.sh` | `wall_background_suite_guard` | `bionic_finding_root` | `wall_background_suite_guard__bionic_finding_root` |
-
 ## Fields the comparison does not hold to the byte
 
 The fields the judge does not compare are listed with their reasons in `tools/record/cannot-repeat.tsv`.
 
 ## Changed lines of a page or a registration
 
-None. The registrations and every skill, role, command and context page are the recorded commit's. A changed line is a row of
-a table here: the file, the line as it was and the line as it is, each a JSON string between backticks (`-` for a line taken
-out), and the reason.
+Sections REGISTRATIONS and PAGES of `tests/shape.test.ts` hold every registration and every skill, role, command and context
+page to the recorded commit's, but for the rows of a table here. There is no row. A row is the file, the line as it was and the
+line as it is, each a JSON string between backticks (`-` for a line taken out), and the reason.
