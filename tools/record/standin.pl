@@ -29,16 +29,18 @@ if ($me eq 'sleep') {
   # half, for a test may hold the door for five seconds with a deadline of three.
   # And where a test looks again and again for what a door does, so many times and no more, its looks are three times as far
   # apart. A script of the test's own that sleeps a second, so as to be found at work, is at work for three.
-  my $by = $n >= 1 && ($n == 1 || !$ENV{REC_IN}) ? `/bin/ps -o args= -p @{[getppid]}` : '';
+  my $by = $n == 1 ?`/bin/ps -o args= -p @{[getppid]}` : '';
   my $own = $by =~ m{^\S*sh [^-\s]} && $by !~ m{\.test\.sh\b|/(?:hooks|payload/scripts)/};
   my $lasts = $n > 0 && $n eq ($ENV{BIONIC_DEADLINE_S} // '') ? $n + ($n < 1.5 ? $n : 1.5) : $n < 1 && !$ENV{REC_IN} || $n == 1 && $own ? 3 * $n : $n;
-  # Outside a door only the test's own shell moves the clock: another program it runs beside itself may be going round and
-  # round until it is ended, and how often it has done so by then does not repeat.
-  # A second slept in a line given to a shell with -c, and in no loop, is there for the time to pass, inside a door too.
-  # Half a minute or more is slept only to keep a process alive, or as a door's deadline. No test waits for its end, but a
-  # slow run may live to see it. And a program beside the test that sleeps more than two seconds is not looking at anything.
-  my $moves = $ENV{REC_IN} ? $n > 1 || $by =~ /^\S*sh -c / && $by !~ /\b(?:while|until|for)\b/ : $by =~ /\.test\.sh\b/;
-  if ($moves) { World::sleeps($n, $lasts) if $n < 30 } elsif ($n > 0 && $n <= 2) { World::nap($n) }
+  # A sleep moves the clock when it runs to its end, whoever sleeps, and does not when it is ended before that. Two kinds do run
+  # to their end, and yet how many have done so when the test looks does not repeat:
+  #  - a second or less, which is one look of many. The stand-in runner of landing-line.prelude.sh sleeps a second over and over
+  #    until it is ended. One second counts all the same where the test's own shell sleeps it, or, inside a door, a line given
+  #    to a shell with -c that has no loop: there it is slept once, for the time to pass.
+  #  - half a minute or more, which only keeps a process alive or is a door's deadline. The `sleep 600` that ql_sleeper of
+  #    session-poker-5.test.sh leaves behind lives to its end where the run is slow, and is ended before it where it is not.
+  my $moves = $n > 1 || ($ENV{REC_IN} ? $by =~ /^\S*sh -c / && $by !~ /\b(?:while|until|for)\b/ : $by =~ /\.test\.sh\b/);
+  if (!$moves) { World::nap($n) if $n > 0 } elsif ($n < 30) { World::sleeps($n, $lasts) }
   go($lasts > $n ? $lasts : @ARGV);
 }
 if ($me eq 'git') {

@@ -142,11 +142,13 @@ sub given { my ($t) = @_; for (@PAIRS[0 .. $#PAIRS - 1]) { my ($a, $b) = @$_; $t
 sub fields { my ($list) = @_; map { [split /\t/] } grep { /\S/ && !/^#/ } split /\n/, slurp($list // $INC{'World.pm'} =~ s{[^/]*$}{cannot-repeat.tsv}r) }
 # A sum taken of a text whose fixed form differs: its own fixed form is the sum of that text. o/sums keeps both with the text.
 # It keeps the sum of a text with a field that cannot repeat too, for that sum cannot either, and only its text says why.
+# A door takes most of its sums again and again, of the same texts, and some of those are the program's own files, long ones.
+# So each text is searched once: o/plain holds the sums of those that need no keeping.
 sub summed {
   my ($kind, $sum, $text) = @_;
-  return if exists sums()->{$sum};   # a door takes most of its sums again and again, of the same text
+  return if exists sums()->{$sum} || index("\n" . slurp("$W/o/plain"), "\n$sum\n") >= 0;
   my $f = fixed($text);
-  return if $f eq $text && !grep { $_->[1] eq 'text' && $text =~ /$_->[2]/m } fields();
+  return append("$W/o/plain", "$sum\n") if $f eq $text && !grep { $_->[1] eq 'text' && $text =~ /$_->[2]/m } fields();
   my $fsum = $kind eq 'sha256' ? Digest::SHA::sha256_hex($f) : cksum($f);
   my $id = keep($f);
   append("$W/o/sums", "$sum\t$fsum\t$kind\t$id\n" . ($kind eq 'cksum' ? sprintf("%08x\t%08x\tcksum-hex\t%s\n", $sum, $fsum, $id) : ''));

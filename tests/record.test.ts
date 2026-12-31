@@ -301,19 +301,20 @@ describe("TWICE", () => {
   }, 300_000);
 
   /** What the pinned clock says after a sleep of three seconds that was ended early, and after one of two that ran out. */
-  function clock(name: string, tools: string): readonly number[] {
+  function clock(name: string, tools: string, file = "a.test.sh"): readonly number[] {
     const world = join(TMP, name, "r01");
     mkdirSync(world, { recursive: true });
     expect(start(tools, ["stand-ins", world, "1800032400"]).rc).toBe(0);
     // It is ended once it has said when it would end, which on a busy machine takes a while.
     const script = `sleep 3 & p=$!; until [ -s '${world}/o/clock' ]; do /bin/sleep 0.05; done; kill $p; /bin/sleep 3.2; date +%s; sleep 2; date +%s\n`;
-    // Outside a door only a test file's own shell moves the clock.
-    writeFileSync(join(world, "a.test.sh"), script);
-    const heard = spawnSync("/bin/bash", [join(world, "a.test.sh")], { encoding: "utf8", env: { ...process.env, PATH: `${join(world, "b")}:/usr/bin:/bin` } });
+    writeFileSync(join(world, file), script);
+    const heard = spawnSync("/bin/bash", [join(world, file)], { encoding: "utf8", env: { ...process.env, PATH: `${join(world, "b")}:/usr/bin:/bin` } });
     return heard.stdout.trim().split("\n").map(Number);
   }
   test("a sleep moves the clock at its end, and one ended early never does", () => {
     expect(clock("clock", RECORD)).toEqual([1800032400, 1800032402]);
+    // The same of a program beside the test: a script of its own may sleep, and then ask how long it took.
+    expect(clock("clock-beside", RECORD, "planted.sh")).toEqual([1800032400, 1800032402]);
     repository("late-clock");
     const tools = join(TMP, "late-clock/tools/record");
     const world = readFileSync(join(tools, "World.pm"), "utf8");
@@ -322,13 +323,13 @@ describe("TWICE", () => {
   }, 60_000);
 
   test("a sleep that only keeps a process alive never moves the clock, in a test, in a door and beside them", () => {
-    const world = join(TMP, "alive", "r01");
-    mkdirSync(world, { recursive: true });
-    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
-    const said = join(world, "o/clock");
-    // What a sleep of <n> seconds says of the clock at its start: the pinned second it would move it to, and how many looks it counts.
+    // What a sleep of <n> seconds says of the clock at its start: the pinned second it would move it to, and how many looks it
+    // counts. Each has a world of its own, for a sleep that is ended writes in its world's clock a moment later.
     const says = (name: string, n: number, env: Readonly<Record<string, string>> = {}): readonly [string, string] => {
-      for (const one of [said, join(world, "o/naps")]) writeFileSync(one, "");
+      const world = join(TMP, `alive-${name}-${n}`, "r01");
+      mkdirSync(world, { recursive: true });
+      expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+      const said = join(world, "o/clock");
       writeFileSync(join(world, name), `sleep ${n} & p=$!; for i in {1..30}; do [ -s o/clock ] || [ -s o/naps ] || /bin/sleep 0.1; done; kill $p\n`);
       expect(spawnSync("/bin/bash", [name], { cwd: world, env: { PATH: `${join(world, "b")}:/usr/bin:/bin`, ...env } }).status).toBe(0);
       const naps = join(world, "o/naps");
@@ -336,7 +337,8 @@ describe("TWICE", () => {
     };
     expect([says("a.test.sh", 5), says("a.test.sh", 600)]).toEqual([["1800032405", ""], ["", ""]]);
     expect([says("door.sh", 5, { REC_IN: "0001" }), says("door.sh", 60, { REC_IN: "0001" })]).toEqual([["1800032405", ""], ["", ""]]);
-    expect([says("other.sh", 2), says("other.sh", 25)]).toEqual([["", "0 2"], ["", ""]]);
+    // A stand-in runner sleeps a second over and over until it is ended, so a second beside the test is a look.
+    expect([says("other.sh", 1), says("other.sh", 2), says("other.sh", 12), says("other.sh", 600)]).toEqual([["", "0 1"], ["1800032402", ""], ["1800032412", ""], ["", ""]]);
   }, 60_000);
 
   test("a random number of a test is the world's next, in a prelude too, and is taken out again of what is kept", () => {
@@ -400,6 +402,24 @@ describe("TWICE", () => {
     const heard = spawnSync("/bin/bash", ["-c", line], { cwd: world, encoding: "utf8", env: { PATH: `${join(world, "b")}:/usr/bin:/bin` } });
     expect(heard.stdout.trim()).toBe("3");
     expect(lines(join(world, "o/sums")).map((one) => one.split("\t")[2])).toEqual(["cksum", "cksum-hex", "cksum", "cksum-hex"]);
+  }, 60_000);
+
+  test("a text is searched once for what cannot repeat, whether it holds such a field or not", () => {
+    const world = join(TMP, "searched", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    // Each sum is taken in a process of its own, as a door's are; each search of a text asks for the fields once.
+    const searches = (kind: string, sum: string, text: string): string[] => [1, 2, 3].map(() => {
+      const program = "my $n = 0; { no warnings; my $f = \\&World::fields; *World::fields = sub { $n++; $f->() } } World::enter(shift); World::summed(@ARGV); print $n";
+      const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, "-MWorld", "-e", program, world, kind, sum, text], { encoding: "utf8" });
+      expect(heard).toMatchObject({ status: 0, stderr: "" });
+      return heard.stdout;
+    });
+    expect(searches("cksum", "1001", "a run of pid 4711")).toEqual(["1", "0", "0"]);
+    expect(searches("cksum", "1002", "a script that holds no such field")).toEqual(["1", "0", "0"]);
+    expect(searches("sha256", "ab".repeat(32), "another text that holds none")).toEqual(["1", "0", "0"]);
+    // Only the text with the field is noted, so what is kept of a run is the same as if every text were searched each time.
+    expect(lines(join(world, "o/sums")).map((one) => one.split("\t")[0])).toEqual(["1001", "000003e9"]);
   }, 60_000);
 
   test("a world's store of git is the same where the repository borrows its objects from one the fence closes", () => {
