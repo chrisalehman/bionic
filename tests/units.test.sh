@@ -710,8 +710,8 @@ nc_write() {  # <plan text> -> the governing hook's exit code for a Write of it 
 NC_TEXT="$(awk '{ print } /^fix-cap: lots$/ { print "surface_type: none"; print "language: bash"; print "model_plan: orchestrator" }
   /^# fixture wave$/ { print ""; print "## Goal"; print ""; print "The fixture fixes two defects." }' "$NC_P")"
 nc_with() { printf '%s\n' "$NC_TEXT" | awk -v l="$1" '{ print } /^fix-cap: lots$/ { print l }'; }  # <header line> -> the plan holding it too
-expect_eq "NC-6 the write of a plan stating fix-cap: lots is admitted (exit 0), and so is one stating fix-policy: zz too, while a header line the gate does judge, review-cadence: zz, is refused (exit 2)" \
-  "0|0|2" "$(nc_write "$NC_TEXT")|$(nc_write "$(nc_with 'fix-policy: zz')")|$(nc_write "$(nc_with 'review-cadence: zz')")"
+expect_eq "NC-6 the write of a plan stating fix-cap: lots is admitted (exit 0), and so are those stating fix-policy: zz too, or an empty fix-policy:, while a header line the gate does judge, review-cadence: zz, is refused (exit 2)" \
+  "0|0|0|2" "$(nc_write "$NC_TEXT")|$(nc_write "$(nc_with 'fix-policy: zz')")|$(nc_write "$(nc_with 'fix-policy:')")|$(nc_write "$(nc_with 'review-cadence: zz')")"
 
 section "§OWN — a row born on the orchestrator's own call is taken inside the plan's files before the release approval, and refused outside either"
 # The plan's files are the Files cells of its other rows; the cell carries ` · born: own` as an edit writes it.
