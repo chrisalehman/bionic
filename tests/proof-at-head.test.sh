@@ -519,7 +519,8 @@ expect_eq "ET-10 the approved plan is as it was: its row names the section it na
 
 section "§CRITERION-RECORD: one record proves one criterion, and none turns a refuted one back to met"
 # fails-when: the proof is written without the criterion's id; the record's own word is taken for its figures, or a target
-# for the approved one; a record of another version is taken; or a walk, a waiver or a record meets a criterion a review refuted.
+# for the approved one; a record of another version is taken; a walk, a waiver or a record meets a
+# criterion a review refuted; or the command a refusal names rules nothing.
 pah_world criterion "" 0; CR_DIR="$PAH_P/.bionic/docs/record/wave-01-fixture"; CR_LOG="$(co_log "$PAH_P")"
 pah_past lib/cr.sh; CR_OLD="$(fixture_git "$PAH_P-wave" rev-parse HEAD~1)"; CR_H="$PAH_H"; pah_past docs/cr.md
 awk '{ print } index($0, "| Requirement | Approach | Criterion |") == 1 { h = 1; next }
@@ -578,7 +579,7 @@ cr_two() { cr_cells | tr ' ' '\n' | /usr/bin/grep -E '^AC-9\.[12]=' | paste -sd'
 expect_eq "CR-10 a review refutes both: the proven one reads refuted" "AC-9.1=refuted:record/wave-01-fixture/good.md AC-9.2=pending:" "$(cr_two)"
 cr_ruled() { bash -c '. "$1/walls.sh" && DOCS_ROOT="$2" && matrix_row_ruled TM "$3" REFUTED "" 0 record/wave-01-fixture/good.md; echo $?' _ "$PAH_LIB" "$PAH_P/.bionic/docs" "$1"; }
 expect_eq "CR-10b the gate takes a measure's record for its ruling, and never one a review refuted" "0|1" "$(cr_ruled discharged)|$(cr_ruled refuted)"
-CR_OUT="Nothing is written. Fix: it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move record/wave-01-fixture/ev-cr.md#<n> defer --why '<why>' --starter person."
+CR_OUT="Nothing is written. Fix: it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move record/wave-01-fixture/ev-cr.md#AC-9.1 defer --why '<why>' --starter person."
 expect_eq "CR-11 AC-12.2 a full record for a criterion a review refuted is refused, naming what ends it, nothing written" \
   "1|same|AC-9.1 stands refuted by record/wave-01-fixture/ev-cr.md. $CR_OUT" "$(cr_add AC-9.1 good)"
 cr_sum() { /usr/bin/grep -v '^run/v1|ev=asked|' "$CR_LOG" | cksum; }   # the prompt the person sees leaves its own line
@@ -589,6 +590,19 @@ expect_eq "CR-12 …and so is its waiver" "1|$CR_SUM|yes" "$PAH_RC|$(cr_sum)|$(/
 pah_poke "$PAH_P" pah-cr proof-add walk record/wave-01-fixture/walk-cr.md
 expect_eq "CR-13 AC-12.2 a walk that confirms both registers (exit 0) and leaves them refuted" \
   "0|AC-9.1=refuted:record/wave-01-fixture/walk-cr.md AC-9.2=refuted:record/wave-01-fixture/walk-cr.md" "$PAH_RC|$(cr_two)"
+CR_SAID="$PAH_OUT"
+pah_poke "$PAH_P" pah-cr waive AC-9.1 --why 'it is close enough'
+CR_CMD="$(sed -n "s/.*session-poker.sh \(finding-move .*\) --why '<why>' --starter person\.$/\1/p" <<< "$PAH_OUT")"; read -ra CR_CMD <<< "$CR_CMD"
+CR_SUM="$(cr_sum)"; CR_NO=""
+for k in "defer --why x" "fix --why x --starter person"; do pah_poke "$PAH_P" pah-cr finding-move "${CR_CMD[1]:-none}" $k; CR_NO="$CR_NO$PAH_RC "; done
+pah_poke "$PAH_P" pah-cr finding-move "${CR_CMD[1]%AC-9.1}AC-9.3" defer --why x --starter person
+expect_eq "CR-14 the ruling the refusal names is the person's alone and on that criterion alone: the lead's word, a call to fix and one on a criterion it did not refute are refused, nothing written" \
+  "2 2 1|$CR_SUM" "$CR_NO$PAH_RC|$(cr_sum)"
+pah_poke "$PAH_P" pah-cr "${CR_CMD[@]}" --why 'the clock is close enough' --starter person
+expect_eq "CR-15 …and typed as it reads, it ends the refutation: that criterion is waived naming what it rules, the other stands refuted" \
+  "0|AC-9.1=discharged: AC-9.2=refuted:record/wave-01-fixture/walk-cr.md|1" "$PAH_RC|$(cr_two)|$(/usr/bin/grep -c '|ev=waiver|ac=AC-9.1|.*|why=the clock is close enough|via=record/wave-01-fixture/ev-cr.md#AC-9.1|' "$CR_LOG")"
+[ "$PAH_RC" = 0 ] || printf '      the verb said: %s\n' "$PAH_OUT"
+PAH_OUT="$CR_SAID"
 expect_contains "CR-13b …and says so" "; confirmed here and still refuted, as a review found: AC-9.1; AC-9.2; it reads met once a fix has landed" "$PAH_OUT"
 
 section "§PROVEN-READ: the version the follower names proven is read off the one list of whole runs, inherited reds out"

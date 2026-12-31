@@ -799,7 +799,7 @@ expect_contains "a round drawn at a sum carries it by name on its line" "|key=ap
 
 section "ASK-DOORS"
 # fails-when: a passing reading leaves its waiver open; the Stop closes a step ask, which only its answer closes.
-. "$(dirname "$0")/lib/bound-marker.sh"; . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/bound-marker.sh"; . "$(dirname "$0")/lib/roster-row.sh"; . "$(dirname "$0")/lib/fixed-reading.sh"
 POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"; S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"; . "$(dirname "$0")/session-poker.prelude.sh"
 AL="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; POKE_BOUND=180
 al() { bash -c '. "$1/run.sh" && . "$1/binding.sh" && . "$1/owed.sh" && shift && "$@"' _ "$AL" "$@" 2>/dev/null; }
@@ -1187,23 +1187,26 @@ expect_eq "FL-3 the gate's matrix at a later head the flag review covers rules t
 printf 'result: flag\nauditor-wave: CONFIRMED\nAC-1.1: CONFIRMED — red, then green\nAC-1.2: unverifiable\nAC-1.3: shown\n' > "$RF_DIR/lines.md"
 expect_eq "FL-4 a record's AC-x: VERDICT lines are its row verdicts too; the wave's line and a word outside the four are not" "AC-1.1=CONFIRMED AC-1.2=UNVERIFIABLE" \
   "$(bash -c '. "$1" && proof_row_verdicts "$2"' _ "$BIONIC_HOOKS_DIR/poker/proof.sh" "$RF_DIR/lines.md" | tr '\t' '=' | paste -sd' ' -)"
-# fu_rec <record> <head> <result> <AC=VERDICT>... -> proof-add's exit, the record registered as an evidence review by w-fu
+# fu_rec <record> <head> <result> <AC=VERDICT>... -> proof-add's exit, the record registered as an evidence review by w-fu, a
+# cause of it naming each criterion it gives REFUTED
 printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-fu agent_id=a-w-fu subagent_type=bionic:auditor files="$(printf \
   '.bionic/docs/record/wave-01-fixture/%s,' ev-flag2.md ev-form.md fu-{a,b}-pass-same.md fu-{a,b}-flag-same.md fu-{a,b}-flag-later.md | sed 's/,$//')")" >> "$(roster_of "$RF")"
 # Its range starts at the newest evidence reading's head, so it reads the fixes since and is no further full reading.
 fu_from() { /usr/bin/grep '^run/v1|ev=proof|kind=review|' "$RFL" | /usr/bin/grep '|question=evidence|' | sed -n 's/.*|head=\([0-9a-f]*\)|.*/\1/p' | tail -n 1; }
+fu_cause() { printf '\ncauses: 1\n'; fr_cause 1 S3 on no "the test of $1 cannot fail"; printf 'sentence: 1 A test cannot fail.\nrefutes: 1 %s\n' "$1"; }  # <criterion>
 fu_rec() {
   local r from
   from="$(fu_from)"
   [ -n "$from" ] || printf 'fu_rec %s: no earlier evidence reading in the log\n' "$1" >&2
   rec "$1" "$2" "$3" "$from"; printf '| AC | verdict | why |\n|---|---|---|\n' >> "$RF_DIR/$1"
-  for r in "${@:4}"; do printf '| %s | %s | read |\n' "${r%=*}" "${r#*=}" >> "$RF_DIR/$1"; done
+  for r in "${@:4}"; do printf '| %s | %s | read |\n' "${r%=*}" "${r#*=}"; done >> "$RF_DIR/$1"
+  for r in "${@:4}"; do case "$r" in *=REFUTED) fu_cause "${r%=*}" ;; esac; done >> "$RF_DIR/$1"
   poke "$RF" proof-add review "record/wave-01-fixture/$1" --question evidence --reader w-fu; printf '%s' "$RC"
   [ "$RC" = 0 ] || printf 'fu_rec %s: %s\n' "$1" "$OUT" >&2
 }
 s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md D2 >/dev/null
 expect_eq "FL-5 after a second flag review, at a later covered head, names one row, the gate's matrix still rules the rows the first confirmed, and the named row takes its newer word" \
-  "0|ruled AC-1.1:CONFIRMED ruled AC-1.2:CONFIRMED not AC-1.3:REFUTED" "$(fu_rec ev-flag2.md "$FL_D" flag AC-1.3=REFUTED)|$(fl_ruled)"
+  "0|ruled AC-1.1:CONFIRMED ruled AC-1.2:CONFIRMED not AC-1.3:WAIVED" "$(fu_rec ev-flag2.md "$FL_D" flag AC-1.3=WAIVED)|$(fl_ruled)"
 
 section "FOLLOW-UP"
 # fails-when: a verdict counts only at the judged head, so a follow-up record's unnamed criteria read its whole result,
@@ -1216,7 +1219,7 @@ fu_cells() { bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "
 fu_case() {
   local a d ra rb fx="$RF/.worktrees/01-fixture"
   a="$(s57_commit "$fx" lib/a.sh "FU-$1-$2")"
-  ra="$(fu_rec "fu-a-$1-$2.md" "$a" flag AC-1.1=CONFIRMED AC-1.2=REFUTED AC-1.3=UNVERIFIABLE)"
+  ra="$(fu_rec "fu-a-$1-$2.md" "$a" flag AC-1.1=CONFIRMED AC-1.2=UNVERIFIABLE AC-1.3=UNVERIFIABLE)"
   d="$(s57_commit "$fx" .bionic/docs/record/wave-01-fixture/note.md "FU-$1-$2")"
   rb="$(fu_rec "fu-b-$1-$2.md" "$d" "$1" AC-1.1=REFUTED AC-1.2=CONFIRMED)"
   [ "$2" = same ] || s57_commit "$fx" .bionic/docs/record/wave-01-fixture/note.md "FU-$1-$2 later" >/dev/null
@@ -1237,22 +1240,22 @@ expect_eq "FU-5 at a code change no record covers, an earlier record's verdict c
 # A head whose lines all precede the judged head's newest review with no verdict decides no cell, so it is not walked.
 SK=(); for x in a b w; do SK+=("$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md "SK-$x")"); done
 printf 'run/v1|ev=proof|kind=%s|head=%s|evidence=%s|question=evidence|result=%s|ac=%s|verdict=%s|at=2026\n' \
-  review ${SK[0]} a flag '' '' verdict ${SK[0]} a '' AC-1.1 REFUTED review ${SK[2]} w pass '' '' review ${SK[1]} b flag '' '' verdict ${SK[1]} b '' AC-1.2 UNVERIFIABLE >> "$RFL"; seal_fixture "$PF" "$RFL"
-sk_cells() {  # [<sed expression>] -> each head walked, then each cell's auditor word, _reader_covered edited by it
-  bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && _proof_reader_load
+  review ${SK[0]} a flag '' '' verdict ${SK[0]} a '' AC-1.3 WAIVED review ${SK[2]} w pass '' '' review ${SK[1]} b flag '' '' verdict ${SK[1]} b '' AC-1.2 UNVERIFIABLE >> "$RFL"; seal_fixture "$PF" "$RFL"
+sk_cells() {  # [<sed expression>] -> each of those heads walked, then each cell's auditor word, _reader_covered edited by it
+  _SK="${SK[*]}" bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && _proof_reader_load
     [ -z "$2" ] || eval "$(declare -f _reader_covered | sed "$2")"
-    eval "_sk_$(declare -f facts_cover)"; facts_cover() { printf "%s " "$2" >&3; _sk_facts_cover "$@"; }
+    eval "_sk_$(declare -f facts_cover)"; facts_cover() { case "$_SK" in *"$2"*) printf "%s " "$2" >&3 ;; esac; _sk_facts_cover "$@"; }
     matrix_load "$3"; cut -d"$4" -f6 <<< "$MATRIX_CELLS" | paste -sd, -' _ "$AL" "${1:-}" "$PF" $'\037' 3>&1
 }
 expect_eq "SK-1 only the head with a later verdict is walked, deciding its cell" \
-  "${SK[1]} CONFIRMED,UNVERIFIABLE,CONFIRMED,CONFIRMED" "$(sk_cells)"
-expect_eq "SK-2 MUTANT every older head skipped loses it" "CONFIRMED,CONFIRMED,CONFIRMED,CONFIRMED" "$(sk_cells 's/x == h || at.*> s) print/x == h) print/')"
+  "${SK[1]} REFUTED,UNVERIFIABLE,CONFIRMED,CONFIRMED" "$(sk_cells)"
+expect_eq "SK-2 MUTANT every older head skipped loses it" "REFUTED,CONFIRMED,CONFIRMED,CONFIRMED" "$(sk_cells 's/x == h || at.*> s) print/x == h) print/')"
 
 section "REFUTED"
 # fails-when: a cell ignores the auditor's word, or a caller must hand the reader the reviewed commits; the count holds a refuted
 # criterion as met; a newer proof, a measure's record, a waiver that rules nothing or a landed fix nobody read ends a refutation;
-# a reading of an older version does; one that confirms it, one that passes the whole or the person's ruling does not; or a
-# newer failed proof changes nothing.
+# a reading of an older version does, or one with no code between; a failed review refutes a criterion it does not judge; one
+# that confirms it, one that passes the whole or the person's ruling does not; or a newer failed proof changes nothing.
 RU="$(cd "$(mktemp -d)" && pwd -P)"; RUD="$RU/.bionic/docs"; RUP="$RUD/plans/epic-x/ref.plan.md"; RUL="$RUD/record/ref/run.log"
 mkdir -p "$RUD/plans/epic-x" "$RUD/record/ref" "$RU/tests"; printf 'section "§MET: the reader holds"\n' > "$RU/tests/x.test.sh"
 ru_git() { git -C "$RU" "$@"; }
@@ -1291,7 +1294,19 @@ expect_eq "RU-4 no newer proof ends it: one given again, a whole run, a measure'
 # ru_read <head> <record> <result> <criterion>=<verdict>...: an evidence review and its rows
 ru_read() { local h="$1" e="$2" v; ru "proof|kind=review|question=evidence|head=$h|result=$3|evidence=$e"; shift 3
   for v; do ru "proof|kind=verdict|ac=AC-1.${v%=*}|verdict=${v#*=}|head=$h|evidence=$e"; done; }
-RU_OLD="$(ru_git rev-parse HEAD~1)"; ru_git commit -q --allow-empty -m 'one more'; ru_read "$(ru_git rev-parse HEAD)" r/ev2.md flag 6=REFUTED
+# ru_try <what ru_read takes> -> the cells with that reading added, the log put back after
+ru_try() { cp "$RUL" "$RUL.was"; ru_read "$@"; ru_cells; echo; mv "$RUL.was" "$RUL"; }
+RU_OLD="$(ru_git rev-parse HEAD~1)"; RU_PAST="$(ru_git rev-parse HEAD)"
+expect_eq "RU-10 a second review with no code between ends none, whatever its word, at the version refuted or past it by a record, by a new record or the same one" \
+  "12 $RU_ALL" "$(for h in "$RU_H" "$RU_PAST"; do for e in r/again.md r/ev.md; do for k in UNVERIFIABLE WAIVED CONFIRMED; do ru_try "$h" "$e" flag 1=$k 3=$k 5=$k 6=$k; done; done; done | sort | uniq -c | sed 's/^ *//')"
+expect_eq "RU-10b …nor one that passes the whole and judges none by name" "$RU_ALL" "$(ru_try "$RU_PAST" r/again.md pass)"
+RU_WORD="$(cp "$RUL" "$RUL.was"; ru_read "$RU_PAST" r/again.md flag 6=CONFIRMED; ru_lib 'matrix_unruled "$2" 8' | grep 'AC-1[.][36]' | paste -sd' ' -; mv "$RUL.was" "$RUL")"
+expect_eq "RU-10c …and the gate still owes a ruling on the measured one beside it" "AC-1.3 AC-1.6" "$RU_WORD"
+expect_eq "RU-11 a failed review that names no criterion refutes none, and the one it does not judge stands after a second review at its version" \
+  "$RU_ALL|$RU_ALL" "$(ru_try "$RU_PAST" r/fail.md fail | paste -sd'|' -)|$(cp "$RUL" "$RUL.two"; ru_read "$RU_PAST" r/fail.md fail; ru_try "$RU_PAST" r/again.md flag 1=CONFIRMED; mv "$RUL.two" "$RUL")"
+expect_eq "RU-11b …its word is the auditor's alone, so the gate rules neither met" "AC-1.2" \
+  "$(cp "$RUL" "$RUL.was"; ru_read "$RU_PAST" r/fail.md fail; ru_lib 'reader_cells "$2"' | awk -F'\037' '$2 == "discharged" && $3 == "proof" && $6 == "REFUTED" { print $1 }'; mv "$RUL.was" "$RUL")"
+ru_git commit -q --allow-empty -m 'one more'; ru_read "$(ru_git rev-parse HEAD)" r/ev2.md flag 6=REFUTED
 echo two > "$RU/a.sh"; ru_git add a.sh; ru_git commit -qm 'the fix'
 expect_eq "RU-6 a landed fix no review has read ends none" "$RU_ALL" "$(ru_cells)"
 ru_read "$(ru_git rev-parse HEAD)" r/ev3.md flag 1=CONFIRMED; ru_read "$RU_OLD" r/ev4.md flag 6=CONFIRMED
@@ -1302,6 +1317,8 @@ echo three > "$RU/a.sh"; ru_git add a.sh; ru_git commit -qm 'code past the revie
 ru 'waiver|ac=AC-1.3|by=me|via=r/ev.md#1'
 expect_eq "RU-8 code past the review of the fix brings none back, and a waiver naming what it rules ends its own" \
   "1=discharged:proof 2=discharged:proof 3=discharged:waiver 4=discharged:waiver 5=refuted: 6=refuted:" "$(ru_cells)"
+expect_eq "RU-8b a criterion the person let ship stays waived when a later review refutes it again" \
+  "1=discharged:proof 2=discharged:proof 3=discharged:waiver 4=discharged:waiver 5=refuted: 6=refuted:" "$(ru_try "$(ru_git rev-parse HEAD)" r/late.md flag 3=REFUTED 4=REFUTED)"
 ru_read "$(ru_git rev-parse HEAD)" r/ev5.md pass
 expect_eq "RU-9 a review that passes the whole ends what stands" \
   "1=discharged:proof 2=discharged:proof 3=discharged:waiver 4=discharged:waiver 5=discharged:proof 6=discharged:proof" "$(ru_cells)"
@@ -1348,10 +1365,10 @@ printf '| REQ-1 | fixture | AC-1.5 | human | their eyes | the fixture is wrong |
 AF="$(sed -n 's/.*table `proof-add \([a-z]*\)` reads, `\([^`]*\)`.*/\1 \2/p' "$BIONIC_SCRIPTS_DIR/payload/context/checks-evidence.md")"
 AF_C="$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh AF)"; rec ev-form.md "$AF_C" flag "$(fu_from)"
 { printf '%s\n|---|---|\n' "${AF#* }"; printf '| AC-1.%s |\n' '1 | CONFIRMED' '2 | REFUTED' '3 | UNVERIFIABLE' '4 | WAIVED' '5 | CONFIRMED'
-  printf '\nauditor-wave: CONFIRMED\n'; } >> "$RF_DIR/ev-form.md"
+  printf '\nauditor-wave: CONFIRMED\n'; fu_cause AC-1.2; } >> "$RF_DIR/ev-form.md"
 poke "$RF" proof-add "${AF%% *}" record/wave-01-fixture/ev-form.md --question evidence --reader w-fu
-expect_eq "AF-1 a record in the page's form registers by the verb it names (exit 0), each verdict counted, the person's unapproved AC-1.5 among them" \
-  "review | AC | verdict ||0|AC-1.1=discharged:CONFIRMED AC-1.2=pending:REFUTED AC-1.3=pending:UNVERIFIABLE AC-1.4=pending:WAIVED AC-1.5=pending:CONFIRMED" "$AF|$RC|$(fu_cells)"
+expect_eq "AF-1 a record in the page's form registers by the verb it names (exit 0), each verdict counted, the person's unapproved AC-1.5 among them, and AC-1.1 refuted by an earlier cause still" \
+  "review | AC | verdict ||0|AC-1.1=refuted:REFUTED AC-1.2=pending:REFUTED AC-1.3=pending:UNVERIFIABLE AC-1.4=pending:WAIVED AC-1.5=pending:CONFIRMED" "$AF|$RC|$(fu_cells)"
 
 section "PR"
 # fails-when: `pr` answers a request the log lacks, an older one over the newest, or lets a request at the reviews commit replace that part's fact.

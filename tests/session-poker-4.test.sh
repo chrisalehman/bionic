@@ -649,7 +649,8 @@ wk_add walk-twice; expect_eq "TT-3 one table with two verdict: lines is refused 
 
 section "§CAUSE-REFUTES: a criterion a cause of any review says is not met stays refuted until the cause's fix is read, or the person rules it"
 # fails-when: only the evidence review's rows refute; a landed fix nobody read ends it; a review of another question does; the
-# lead's waive does; or the person's call on the cause does not.
+# lead's waive does; the person's call on the cause does not; or a row no cause refutes is registered, or its record read again
+# takes it back.
 CU_REL=record/wave-01-fixture/st-cu.md; CU_BY="discharged proof record/wave-01-fixture/walk-two.md"
 printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=w-cu agent_id=a-w-cu subagent_type=bionic:critic files=.bionic/docs/$CU_REL,.bionic/docs/record/wave-01-fixture/st-cu2.md)" >> "$(roster_of "$RWK")"
 cu_read() { poke "$RWK" proof-add review "record/wave-01-fixture/$1.md" --question adversarial --reader w-cu; [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"; }
@@ -673,6 +674,26 @@ expect_eq "CU-4 its fix landed and no review has read it: refuted still" "fixed|
   "$(bash -c '. "$1/proof.sh" && proof_findings_standing "$2"' _ "${S46_LIB%/*}" "$PWK" | awk -v i="$CU_REL#1" '$1 == i { print $4 }')|$(wk_cell AC-1.1)"
 fr_record "$WK_C" "$CU_F" adversarial pass piece > "$WK_DIR/st-cu2.md"; cu_read st-cu2
 expect_eq "CU-5 a later review of the same question over the fix ends it" "0|$CU_BY" "$RC|$(wk_cell AC-1.1)"
+printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-cu3 agent_id=a-w-cu3 subagent_type=bionic:auditor files=.bionic/docs/record/wave-01-fixture/ev-cu.md)" >> "$(roster_of "$RWK")"
+CU_EV=record/wave-01-fixture/ev-cu.md
+cu_ev() { { fr_causes "$1" "$2" evidence flag piece 'S3 on no -'; printf '%s' "$4"; printf '\n| AC | verdict | why |\n|---|---|---|\n| AC-1.3 | %s | read |\n' "$3"; } > "$WK_DIR/ev-cu.md"; }  # <from> <head> <verdict> <refutes: line>
+cu_add() { poke "$RWK" proof-add review "$CU_EV" --question evidence --reader w-cu3; }
+CU_WHY="gives AC-1.3 REFUTED, and no cause it rates says so; write refutes: <n> <criterion>"
+cu_ev "$WK_C" "$CU_F" REFUTED ''; CU_SUM="$(cksum < "$WK_LOG")"; poke "$RWK" record-check "$CU_EV" evidence; CU_CK="$RC|$(/usr/bin/grep -c "$CU_WHY" <<< "$OUT")"; cu_add
+expect_eq "CU-6 an evidence review that gives a criterion REFUTED and rates no cause of it is refused by the check and by its registration, each saying the line to add, nothing written" \
+  "1|1|1|1|$CU_SUM" "$CU_CK|$RC|$(/usr/bin/grep -c "$CU_WHY" <<< "$OUT")|$(cksum < "$WK_LOG")"
+cu_ev "$WK_C" "$CU_F" REFUTED $'refutes: 1 AC-1.3\n'; poke "$RWK" record-check "$CU_EV" evidence; CU_CK="$RC"; cu_add; [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+expect_eq "CU-7 …with that line both take it, and the criterion reads refuted" "0|0|refuted  record/wave-01-fixture/walk-two.md" "$CU_CK|$RC|$(wk_cell AC-1.3)"
+cu_ev "$WK_C" "$CU_F" CONFIRMED ''; cu_add; CU_CK="$RC|$(wk_cell AC-1.3)"
+CU_D="$(s57_commit "$WK_WT" .bionic/docs/record/wave-01-fixture/note.md 'a record')"; cu_ev "$CU_F" "$CU_D" CONFIRMED ''; cu_add
+expect_eq "CU-8 the same record read again with the cause gone and the word changed, at the version refuted and past a record alone, leaves it refuted" \
+  "0|refuted  record/wave-01-fixture/walk-two.md|0|refuted  record/wave-01-fixture/walk-two.md" "$CU_CK|$RC|$(wk_cell AC-1.3)"
+cu_closer() { bash -c '. "$1/owed.sh" && owed_closer "waive:$3" "$2"' _ "${S46_LIB%/*}" "$PWK" "$1"; }
+expect_eq "CU-9 the open question of a refuted criterion names the ruling that ends it, and one of any other the waive" \
+  "finding-move $CU_EV#AC-1.3 defer --why '<why>' --starter person|1" "$(cu_closer AC-1.3)|$(cu_closer AC-1.2 | /usr/bin/grep -c '^waive ')"
+CU_C="$(s57_commit "$WK_WT" lib/c.sh 'more code')"; cu_ev "$CU_D" "$CU_C" CONFIRMED ''; cu_add
+expect_eq "CU-10 a reading past code that confirms it ends it" "0|discharged proof record/wave-01-fixture/walk-two.md" "$RC|$(wk_cell AC-1.3)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 
 POKE_BOUND="$WK_BOUND_WAS"
 

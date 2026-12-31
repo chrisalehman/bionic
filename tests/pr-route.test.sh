@@ -891,7 +891,7 @@ hd_no HD-5 "a failing review" 1 "#1 has no call yet: session-poker.sh finding-mo
 hd_word() {  # <verdict on the criterion>
   printf 'run/v1|ev=proof|kind=verdict|head=%s|evidence=record/wave-x/v.md|ac=AC-1.1|verdict=%s|at=2026-11-02T00:03:00Z\n' "$(prr_head)" "$1" >> "$L"; seal_fixture "$P" "$L"
 }
-cp "$L.ok" "$L"; hd_word REFUTED
+cp "$L.ok" "$L"; hd_word UNVERIFIABLE
 hd release "$HD_V" --by-hand "$HD_U"; hd_ok HD-6 "the release declared" "$HD_V"
 hd current 8
 expect_eq "HD-7 an open criterion still holds the step" "1|yes|n=7 state=open" \

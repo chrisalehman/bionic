@@ -671,10 +671,11 @@ $1"; shift ;;
       *) usage "$FM_USAGE" ;;
     esac
     case "$1" in
-      *?#[0123456789]*) : ;;
+      *?#?*) : ;;
       *) usage "finding-move: '$1' is not <record>#<n>." ;;
     esac
-    case "${1##*#}" in *[!0123456789]*) usage "finding-move: '$1' is not <record>#<n>." ;; esac
+    # A criterion a review refuted with no cause is the person's to let ship, by its own name.
+    case "${1##*#}" in *[!0123456789]*) [ "$2$FM_BY$FM_SENT_RAW" = defer ] || usage "finding-move: '$1' is not <record>#<n>; <record>#<criterion> takes defer --why '<why>' --starter person alone." ;; esac
     FM_ID="$1"; FM_TO="$2"
     ;;
   # record-check <record> [<question>]: the record's form is the verb's refusal (1).
