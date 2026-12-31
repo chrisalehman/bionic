@@ -21,6 +21,7 @@ lf_gate() { lf_hook bash-walls.sh Bash "$(jq -n --arg c "$1" '{command:$c}')" "$
 lf_key() { printf '%s\n' "$1" | sed -n "s/^.*to lift this once, on the person.s yes at .* lift \([^ ]*\)$/\1/p" | tail -1; }  # <output> -> the key its lift line names
 lf_events() { /usr/bin/grep "|act=$1|" "${2:-$FC_LOG}" | /usr/bin/grep -oE 'ev=hand[|]what=lift|ev=lifted' | paste -sd' ' -; }  # <key> [<log>]
 lf_lift() { poke "$RFC" lift "$1"; }
+lf_yes() { LF_K="$(lf_key "$OUT")"; lf_lift "$LF_K"; }
 lf_bad() { fc_line review "$FC_R" "2026-10-12T1$2:00:00Z" "record/wave-x/$1.md" "$1" w-read fail piece >> "$FC_LOG"; }  # <question> <hour> -> it failed at the head
 # lf_once <what> <exit once opened> <what it prints then> <act>... -> the act refused with its lift line, lifted, through once
 # and refused again; LF_K the key
@@ -75,18 +76,18 @@ expect_contains "V8 the prompt shows the act and the refusal whole, and says wha
 lf_gate "bash $POKER lift $LF_K" a-1
 expect_eq "V8 …and an agent's is refused, asking nobody" "2|" "$RC|$(fc_has "$OUT" '"permissionDecision": "ask"')"
 expect_eq "V8 a long refusal is cut, with the count of lines left out" "(cut here; lines not shown: 500)" \
-  "$(bash -c '. "$1/loader.sh"; . "$1/acts.sh"; _lift_shown "$(seq 1001 1900)"; tail -1 <<< "$_LIFT_T"' _ "$FC_LIB")"
+  "$(fc_lib '. "$1/acts.sh"; _lift_shown "$(seq 1001 1900)"; tail -1 <<< "$_LIFT_T"')"
 printf . >> "$RFC/.bionic/tmp/lift-$SID.$LF_K.said.state"; lf_lift "$LF_K"
 expect_eq "V9 …nor does one whose kept refusal is not the one said" "1||yes" "$RC|$(lf_events "$LF_K")|$(fc_has "$OUT" 'prompt did not show the person this lift')"
 
-lf_unproven; poke "$RFC" current 7; LF_K="$(lf_key "$OUT")"; lf_lift "$LF_K"; poke "$RFC" current 8
+lf_unproven; poke "$RFC" current 7; lf_yes; poke "$RFC" current 8
 expect_eq "V7 a yes to the step to 7 opens no step to 8, and stays unspent" "1|yes|ev=hand|what=lift" \
   "$RC|$(fc_has "$OUT" 'REFUSED — current: 8')|$(lf_events "$LF_K")"
 poke "$RFC" current 7 --check
 expect_eq "V7 a check of a lifted act spends no lift: the act's own call does" "ev=hand|what=lift, then ev=hand|what=lift ev=lifted" \
   "$(lf_events "$LF_K"), then $(poke "$RFC" current 7; lf_events "$LF_K")"
 
-fc_plan "$FC_GOOD"; lf_bad evidence 5; fc_release; LF_K="$(lf_key "$OUT")"; lf_lift "$LF_K"; lf_bad structure 6; fc_release
+fc_plan "$FC_GOOD"; lf_bad evidence 5; fc_release; lf_yes; lf_bad structure 6; fc_release
 expect_eq "V10 a yes to one failing review passes no other, and stays unspent" "1|yes|ev=hand|what=lift" \
   "$RC|$(fc_has "$OUT" 'structure (')|$(lf_events "$LF_K")"
 
@@ -96,29 +97,33 @@ expect_contains "V11 the pull request says a review stands on a lift" "- evidenc
 section "§GATE: a command's refusal is lifted once; what Claude Code's prompt guards still goes to it"
 # fails-when: the fold reads no lift (G1, G2), or a lift lets a merge or an unread command run unasked (G3, G4).
 fc_plan "$FC_GOOD" "" fc_owed_now
-lf_once "G1 the lead's commit past a step" 0 "lifted once, on the person's yes" lf_gate 'git commit --allow-empty -m x'
-lf_once "G2 an unknown verb" 0 "lifted once, on the person's yes" lf_gate "bash $POKER nosuch"
+lf_once "G1 the lead's commit past a step" 0 "lifted once," lf_gate 'git commit --allow-empty -m x'
+lf_once "G2 an unknown verb" 0 "lifted once," lf_gate "bash $POKER nosuch"
 lf_once "G3 a merge" 0 '"permissionDecision": "ask"' lf_gate 'gh pr merge 1'
 lf_once "G4 a command not read whole" 0 '"permissionDecision": "ask"' lf_gate 'git push $X'
 
-section "§WRITE: a write the gate refuses is lifted once"
-# fails-when: `write_gate_refuse` reads no lift, or spends none.
-lf_write() { lf_hook canonical-sdlc-governing-skill.sh Write "$(jq -n --arg p "$RFC/.bionic/docs/plans/wave-y.plan.md" '{file_path:$p, content:"---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 3\n---\n# plan\n"}')"; }
-lf_once "W1 a plan at a version no longer read" 0 "lifted once, on the person's yes" lf_write
+section "§WRITE: a yes opens one broken rule of a write, not the next"
+# fails-when: `write_gate_refuse` reads no lift, spends none, or ends the check.
+lf_write() { lf_hook canonical-sdlc-governing-skill.sh Write "$(jq -n --arg p "$PFC" --arg c "$(sed "$1" "$PFC")" '{file_path:$p, content:$c}')"; }
+lf_once "W1 a plan with no flags" 0 "lifted once," lf_write 's/: wave$/: task/'
+for w in " the-first-section-is-not-Goal" "s/build$/z/;s/double$/z/ that-rigor-is-not-single-or-double"; do
+  lf_write "${w% *}"; lf_yes; lf_write "${w% *}"; k="$(lf_key "$OUT")"
+  expect_eq "W2 a second" "2|write.${w#* }" "$RC|${k%.*}"
+done
 
 section "§STANDS: a lift opens its own act alone: at its head, in its repository, run and session, while the log holds it"
 # fails-when: lib/acts.sh `lift_stands` takes the file for the lift (ST-3), the log's lack of an answer for a yes (ST-1, ST-1b, ST-4),
 # another head's, act's, session's, run's or repository's lift for this one (ST-2, ST-5 to ST-7), or a torn file for a whole one (ST-8).
 fc_plan "$FC_GOOD" "" fc_owed_now
 st_act() { lf_gate 'git commit --allow-empty -m x'; printf '%s' "$RC"; }
-st_act >/dev/null; LF_K="$(st_act >/dev/null; lf_gate 'git commit --allow-empty -m x'; lf_key "$OUT")"; lf_lift "$LF_K"
+st_act >/dev/null; lf_yes
 ST_F="$RFC/.bionic/tmp/lift-$SID.$LF_K.state"; cp "$ST_F" "$TMPROOT/st.f"; cp "$FC_LOG" "$TMPROOT/st.log"
 st_back() { chmod 644 "$ST_F" "$FC_LOG" 2>/dev/null; rm -rf "$ST_F"; cp "$TMPROOT/st.f" "$ST_F"; cp "$TMPROOT/st.log" "$FC_LOG"; fc_reset; }
 # st_lib <session> <plan> [<act>] -> yes when the lift of that commit stands there
 ST_T="$RFC/.bionic/tmp/lift-$SID.$LF_K.said.state"; ST_A="$(cut -d$'\035' -f1 "$ST_T" | head -1)"; ST_W="$(sed $'1s/.*\035//' "$ST_T")"; ST_Y="${LF_K#commit.}"; ST_Y="${ST_Y%.*}"
 st_lib() { ( cd "$RFC" && BIONIC_SID="$1" bash -c '. "$1/loader.sh"; . "$1/acts.sh"; lift_stands "$2" "$3" "$4" commit "$5" && echo yes' _ "$FC_LIB" "$2" "${3:-$ST_A}" "$ST_W" "${ST_Y//-/ }" ) 2>/dev/null; }
 expect_eq "ST-0 the lift stands where it was given" yes "$(st_lib "$SID" "$PFC")"
-rm -f "$FC_LOG"; ST="$(st_act)"; lf_write; ST="$ST$RC"; lf_gate "bash $POKER nosuch"; ST="$ST$RC"; fc_release; [ "$RC" = 0 ] || ST="$ST:release refused"
+rm -f "$FC_LOG"; ST="$(st_act)"; lf_write ""; ST="$ST$RC"; lf_gate "bash $POKER nosuch"; ST="$ST$RC"; fc_release; [ "$RC" = 0 ] || ST="$ST:release refused"
 expect_eq "ST-1 a run with a plan and no log: a commit, a write, a command and a verb are each refused, the lift's file standing" "222:release refused" "$ST"; st_back
 ( cd "$RFC" && git commit -q --allow-empty -m later ); ST="$(st_act)"; git -C "$RFC" rev-parse HEAD > "$ST_F"
 expect_eq "ST-2 at another head it is refused, and with that head written in the file too" 22 "$ST$(st_act)"; st_back
@@ -140,6 +145,9 @@ expect_eq "ST-7 …where the event itself would make it one, so the log is what 
 : > "$ST_F"; ST="$(st_act)"; st_back; chmod 000 "$ST_F"; ST="$ST$(st_act)"; st_back; rm -f "$ST_F"; ST="$ST$(st_act)"
 expect_eq "ST-8 a file empty, unreadable or gone is no lift" 222 "$ST"; st_back
 expect_eq "ST-9 …and after all of these the lift is unspent: the act goes through, once" "02|ev=hand|what=lift ev=lifted" "$(st_act)$(st_act)|$(lf_events "$LF_K")"
+lf_low() { : $((LF_N++)); OUT="$(BIONIC_PROBE_DISK_FREE_KB=$LF_N BIONIC_PROBE_TREE_KB=999 fc_in "$FC_LIB/../spawn-worktree.sh" create HEAD d .. 2>&1)"; RC=$?; }
+lf_once "ST-10 a full disk, read afresh" 2 parent-traversal lf_low
+expect_eq "ST-11 a run's age" 672233992-3 "$(fc_lib '. "$1/acts.sh"; _lift_sum "$(printf "\035x (for 3m 2s)")"')"
 
 section "§LAND: a landing past judgment is lifted once"
 # fails-when: `_wt_refuse` reads no lift, or the landing's caller stops at the refusal a lift opened.
