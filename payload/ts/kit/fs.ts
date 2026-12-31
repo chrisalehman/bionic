@@ -254,7 +254,7 @@ export function put(st: Shell, path: string, how: "w" | "a" | "wx", bytes: Uint8
     closeSync(fd);
   }
 }
-/** `mv -f <from> <to>`: a rename in place; into `to` when that is a folder. A file goes to another disk as a copy; a folder does not, and gives 1. */
+/** `mv -f <from> <to>`: a rename in place; into `to` when that is a folder. A file goes to another disk as a copy; a folder or a link does not, and gives 1. */
 export function moveInto(st: Shell, from: string, to: string): 0 | 1 {
   const target = within(st, from, to);
   if (target !== to && areSame(stats(st, from, false), stats(st, target, false))) return 1;

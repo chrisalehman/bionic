@@ -3,8 +3,9 @@
 // anything; REMOVES removes for real, in folders it made itself. LOCKS puts a shell with bionic's own functions on one side
 // of a lock and the kit's acts on the other.
 import "./preload.ts";
-import { afterAll, afterEach, describe, expect, setDefaultTimeout, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, setDefaultTimeout, setSystemTime, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -387,6 +388,23 @@ echo ro > ro; chmod 444 ro; echo no > noread; chmod 000 noread; echo r > run; ch
     expect([writeWhole(st, "gone/f", "new"), [...walk(st, ".")].length]).toEqual([1, 4]);
     setMode(st, "500", "to"); // the new file is made beside it, and cannot go in
     expect([writeWhole(st, "to", "new"), [...walk(st, ".")].length]).toEqual([1, 4]);
+  });
+
+  test("a file goes to another disk as a copy with its time and mode, a folder or a link does not go", () => {
+    const folder = laid("echo a > a; chmod 640 a; touch -t 202001010000 a; echo old > b; chmod 444 b; mkdir d; echo x > d/x; ln -s a la; cp -p a like; echo x > stays");
+    const st = under(folder);
+    const real = { ...fs };
+    const other = Object.assign(new Error("cross-device link"), { code: "EXDEV" });
+    void mock.module("node:fs", () => ({ ...real, renameSync: () => { throw other; } }));
+    try {
+      expect([moveInto(st, "la", "l2"), moveInto(st, "d", "stays"), moveInto(st, "none", "n"), moveInto(st, "a", "b")]).toEqual([1, 1, 1, 0]);
+    } finally {
+      void mock.module("node:fs", () => real);
+    }
+    const facts = (path: string) => { const { mode, mtime } = fileFacts(st, path) ?? { mode: "", mtime: 0 }; return { mode, mtime, text: readText(st, path) }; };
+    expect(facts("b")).toEqual(facts("like"));
+    expect(["a", "l2", "d/x", "stays"].map((path) => exists(st, path))).toEqual([false, false, true, true]);
+    expect([moveInto(st, "d", "e"), exists(st, "e/x")]).toEqual([0, true]);
   });
 
   test("a copy is new, whatever the age of what it was made from, and holds bytes that are no text", () => {
