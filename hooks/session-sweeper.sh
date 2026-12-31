@@ -349,8 +349,7 @@ row_still_live() {  # <claims> <progress> <cadence> <launched_at> <roster row>
   return 0
 }
 
-# Notes are no life once the turn ended: the landing arm names its agent, or a turn-end line follows the launch. An end
-# UNJUDGED is no verdict: the agent may rest between turns, so its notes still speak.
+# Notes are no life once a turn ended judged: the landing arm names its agent, or the roster holds that end (UNJUDGED: a rest).
 TURN_ENDS_READ=""; TURN_ENDS=""
 row_turn_ended() {
   local id="" name=""

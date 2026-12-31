@@ -278,9 +278,9 @@ SWEEPER="${_STOP_HOOK_DIR_ABS}/session-sweeper.sh"
 [ -f "$SWEEPER" ] || return 0
 
 # One pass over the roster, folded as `latest_rows` folds it. It prints <agent_id> TAB <name> TAB <kind> [TAB <files>],
-# kind `verdict` (a first answer), `recheck` (a supersession), `again` (an end after one answered), `end` (judged only),
-# `rest` (written, for the sweep to judge) or `none`; then, its row in place of <files>, `close` for an open row whose
-# agent ended met (`roster_ended`), `closing` for one just judged.
+# kind `verdict` (a first answer), `recheck` (a supersession), `again` (a later end), `end` (judged only), `rest` (the
+# sweep judges it) or `none`; then, its row for <files>, `close` for an open row whose agent ended met (`roster_ended`),
+# `closing` for one just judged.
 CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEMA}|" -v sid="$BIONIC_SID" \
                  -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" "$_ROSTER_OPEN_AWK"'
   # A closed agent is judged no more, till a launch starts it again.
@@ -365,7 +365,7 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
       }
       if (!(nm in agent)) continue          # never confirmed: cannot be placed
       if (dl[nm] == "") continue            # declares nothing; MET vacuously either way
-      if ((agent[nm] in swept) && ENDED[nm] != "UNJUDGED") continue   # answered for, till it ends again
+      if ((agent[nm] in swept) && ENDED[nm] != "UNJUDGED") continue   # answered, till it ends again
       printf "%s\t%s\t%s\t%s\n", agent[nm], nm, ((agent[nm] in swept) ? "again" : "verdict"), fl[nm]
       close_line(nm, "closing")
     }

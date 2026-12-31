@@ -274,7 +274,7 @@ _ROSTER_OPEN_AWK="$_LINE_FIELDS_AWK"'
   }
   # roster_ended(line), fed a roster in order -> the name of the line, its ENDED the state its last turn ended in, absent at
   # work, ENDED_AT and ENDED_ID that end. The one test of ended. An open agent returns to work by a `duplicate-start` copy
-  # of its row, its start time unmoved. No teammate: it ends at its swept mark.
+  # of its row, its start time unmoved. No teammate: a swept mark ends it too.
   function roster_ended(line,   nm, b) {
     if (line !~ /^(roster-state|turn-end|landing-swept)\//) return ""
     nm = _roster_kv(line, "name")
