@@ -1151,11 +1151,12 @@ _acts_over_waive() {
 _acts_call() {
   local p="$1" d="${2%%:*}" id="${2#*:}" to why="$3" said="${4:-}" LOG_USE
   to="${id##*:}"; id="${id%:*}"; shift 4
-  bionic_need log.sh log_append && bionic_need owed.sh decision_over && bionic_need proof.sh finding_ruled && person_name "$BIONIC_ROOT" || return 1
+  bionic_need log.sh log_append && bionic_need owed.sh decision_over && bionic_need roots.sh plugin_root && bionic_need proof.sh finding_ruled && person_name "$BIONIC_ROOT" || return 1
   LOG_USE="$ACTS_USE"   # set once the library that clears it is loaded, so each event below holds it
   if [ "$d" != - ]; then set -- "said=$why" "via=$d"; said=""; IFS="$ACTS_TAB" read -r _ _ _ why <<< "$(decision_over "$p" "$d" "$why")"; fi
   [ -n "$why" ] || return 1
   finding_ruled "$p" "$BIONIC_ROOT" "$id" "$to" "$PERSON_NAME" "$why" "$said" "$@"
+  [ "$?" = 0 ] || return 1; CLAUDE_CODE_SESSION_ID="$BIONIC_SID" bash "$_ROOTS_PAYLOAD_DIR/hooks/session-poker.sh" known-limits-part --called </dev/null >/dev/null 2>&1 || :
 }
 # _acts_raise <plan> <allowance> <to> <adds> <via>: judged again, as a command may exit 0 past the verb's refusal.
 _acts_raise() {
