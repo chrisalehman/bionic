@@ -39,8 +39,8 @@ lets that act through.
 - **A command that a merge's check refuses now ends with exit code 1.** Change any script of yours that reads the old code.
 - **Update with no agent at work, then restart Claude Code.** The plan format stays at `canonical_sdlc_version: 15`.
 
-**What this release leaves out.** The plan held 94 tasks and grew to 121. The maintainer then cut the scope: 57 tasks were
-dropped, and 52 of the 113 criteria were waived with them. The reason is one: bionic is about to be ported from shell to
+**What this release leaves out.** The plan held 94 tasks and grew to 122. On the way the maintainer cut the scope: 57 tasks
+were dropped, and 52 of the 113 criteria were waived with them. The reason is one: bionic is about to be ported from shell to
 TypeScript, and what is missing below is better built once, there. Whether each goes into the port is not decided here.
 - **The writer's own check.** A writer that says it is ready still does not run the merge's checks first, so a fault that
   only the merge sees comes back minutes later. The question about a change that grew too large is still asked after the
@@ -99,8 +99,8 @@ They were read on 31 December, before the release's last checks.
 
 | Measure | 2.15.0 | 2.16.0 |
 |---|---|---|
-| Tasks planned, and in all | 60 and 94, two of them dropped | 94 and 121, 57 of them dropped |
-| Work landed | 84 landings, none by hand | 54 landings, none by hand |
+| Tasks planned, and in all | 60 and 94, two of them dropped | 94 and 122, 57 of them dropped |
+| Work landed | 84 landings, none by hand | 55 landings, none by hand |
 | The first full read of the code's structure | failed, 5 findings | 1 finding, not serious |
 | The first full adversarial read | failed, 11 findings | 4 findings, none of the two worst ratings |
 | Whole runs, and how many failed | 9, 3 failed | 4, 1 failed |
@@ -114,7 +114,7 @@ The tool could not register that run as the release's proof, because the run's o
 release goes out on that run by the maintainer's explicit override (decision D249). The tool offers no such override itself,
 and issue 248 asks for one. Only documents and the files that carry the version changed after the run.
 
-**Tasks added after the plan's approval.** 27: 17 for a change to the design the maintainer ruled, and 10 on the
+**Tasks added after the plan's approval.** 28: 17 for a change to the design the maintainer ruled, and 11 on the
 orchestrator's own call. Each of the last is an `own:` line of The landing numbers, with its cause.
 
 **Issues.** This release is built to answer 219, 230, 234 and 245. It answers in part, and leaves open, 202, 206, 221, 222,
@@ -198,11 +198,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at 50e7c13e285284e823e425fbeade6be033b7d424 on 2026-12-31T16:46:23Z:
+`landing-report --rows` at 7f1431a8098810eefd173de3825c1e8ced1ca436 on 2026-12-31T17:43:03Z:
 
 ```
-landings: queue=54 hand=0 git=0 · ready-to-landed median=2.4m p75=30.6m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=543 absent=0 reused=0 · waited median=1s · killed=27
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.2m p75=3.3m · rework median=0.0m p75=28.4m
+landings: queue=55 hand=0 git=0 · ready-to-landed median=2.6m p75=30.5m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=550 absent=0 reused=0 · waited median=1s · killed=34
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.2m p75=3.3m · rework median=0.0m p75=28.3m
 T51 queue ready=2026-12-28T17:32:34Z landed=2026-12-28T17:34:37Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=0.6 width=- held-by=- test-wait room=446s run=3100s
 T66 queue ready=2026-12-28T19:30:29Z landed=2026-12-28T19:32:17Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=2516s run=3055s
 T1 queue ready=2026-12-28T20:05:10Z landed=2026-12-28T20:32:18Z minutes=27.1 runs=0 queued=0.0 gate=0.0 suites=4.0 rework=23.1 width=- held-by=- test-wait room=6383s run=6366s
@@ -257,8 +257,9 @@ T119 queue ready=2026-12-31T12:29:21Z landed=2026-12-31T12:30:51Z minutes=1.5 ru
 T65 queue ready=2026-12-31T12:30:57Z landed=2026-12-31T12:33:34Z minutes=2.6 runs=0 queued=0.0 gate=0.0 suites=2.6 rework=0.0 width=- held-by=- test-wait room=169s run=1586s
 T120 queue ready=2026-12-31T13:54:23Z landed=2026-12-31T14:44:41Z minutes=50.3 runs=0 queued=0.0 gate=0.0 suites=4.1 rework=46.2 width=- held-by=- test-wait room=390s run=6886s
 T121 queue ready=2026-12-31T15:26:34Z landed=2026-12-31T15:28:21Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=173s run=1299s
-run: tasks=121 landed=56 dropped=57 planned=94 added=27 · full-runs=3 · criteria=109 met=58 waived=50 yours=4 yours-met=0 yours-waived=2 · calls=51 amend=12 born=10 design=27 person-raise=2
-tasks: 94 planned, 121 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 10 on the orchestrator's own call
+T92 queue ready=2026-12-31T17:13:07Z landed=2026-12-31T17:19:00Z minutes=5.9 runs=0 queued=0.0 gate=0.0 suites=5.9 rework=0.0 width=- held-by=- test-wait room=- run=-
+run: tasks=122 landed=58 dropped=57 planned=94 added=28 · full-runs=3 · criteria=109 met=58 waived=50 yours=4 yours-met=0 yours-waived=2 · calls=52 amend=12 born=11 design=27 person-raise=2
+tasks: 94 planned, 122 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 11 on the orchestrator's own call
 own: T107 · the reader that times past runs runs its reads in new shells and programs on every status check
 own: T110 · the change that made the end of a turn count over the state it keeps (commit 016f45055) left the hook reading none of the log, and the check still demands one byte or more of every command
 own: T114 · a whole run on a second Mac, with `CLAUDE_CONFIG_DIR` set and only Apple's git installed, failed four files that pass on the machine the suite was written on; the runner clears host tokens and not that setting, and tests/gate.test.sh matches the trace's first word as exactly `git`
@@ -269,12 +270,13 @@ own: T118 · commit ab9dd18c7 made every end of a turn write a begin line and an
 own: T119 · tests/session-poker.prelude.sh near line 62, tests/close-out.prelude.sh near line 130, tests/lib/close-out-fixture.sh near line 157 and tests/lib/fixture-run.sh near line 36 make a repository with a plain `git init`, which names the first branch from the person's `init.defaultBranch`; a machine with none set gets `master`, and release-approval-3.test.sh §ONE-SCREEN then fails with `couldn't find remote ref refs/heads/main`; the machine this run is built on sets `main` globally, which hid it
 own: T120 · `lift_stands` in payload/scripts/lib/acts.sh builds the key from the refusal's first clause, cut at the first colon, semicolon, comma or bracket, so the refusals at hooks/poker/judge.sh near 113, 120, 149 and 154 all become `current.current`, the person is asked only "bionic refused the current: current", and an unused yes given for one step also opens the next at that head
 own: T121 · `write_gate_refuse` in payload/scripts/lib/write-gate.sh near line 331 ends the hook with `exit 0` once a lift stands, so no later rule of the write is read, and `wall_lift` in payload/scripts/lib/walls.sh near line 3487 adds the sentence `LIFT_FIRST` for a commit for the same reason; `wt_lift` in payload/scripts/lib/worktree.sh near line 202 passes the refusal whole to the key, and `disk_room_refusal` in payload/scripts/spawn-worktree.sh near line 181 puts `free_kb=` from `df` in it, so the key moves with the disk
+own: T122 · README.md lines 276 and 277, written by the documents task, name `fix-policy:`, `use_worktree` and `cleanup_on_finish`; tests/plan-page.test.sh lines 682 to 687 (FG-8, FG-10) search README.md with the tool's other pages and require that none names them. No test file that reads the README has run on the new text. The person ruled D249: the release stands on the whole run that passed at the final code, and the entry and the pull request say so; the entry does not say it yet.
 figure: run-seconds · 2.12.0 1846 · now 2580
 figure: file-seconds · 2.12.0 21088 · now 20664
 figure: files-over-300 · 2.12.0 25 · now 22
 figure: tests-characters · 2.12.0 3683271 · now 4432295
-figure: alerts-answered · 2.12.0 43 · now 39
-figure: fix-to-ready-seconds · 2.12.0 1163 · now 4682
+figure: alerts-answered · 2.12.0 43 · now 40
+figure: fix-to-ready-seconds · 2.12.0 1163 · now 6286
 ```
 
 ## 2.15.1 — 2026-12-28
