@@ -22,7 +22,7 @@ export function padEnd(v: string, width: number): string {
 export function padStart(v: string, width: number): string {
   return unwritten("padStart");
 }
-/** `%q`: the text as a word that a shell reads back. Such a word is run later, so it is the shell's byte for byte. */
+/** `%q`: the text as a word that a shell reads back. Such a word is run later, so it is the shell's byte for byte: bash 3.2 leaves `~a` as it is, and in a UTF-8 locale a byte that is no character; 5.3 gives `\~a` and `$'\377'`. */
 export function quoteForShell(loc: Locale, v: string): string {
   return unwritten("quoteForShell");
 }

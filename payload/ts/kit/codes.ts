@@ -1,6 +1,6 @@
 // Statuses, the end of the program, and traps.
 import { unwritten } from "./unwritten.ts";
-import type { Answer, Options, Said, Shell, TrapName, TrapWork } from "../shapes.ts";
+import type { Answer, BashVersion, Options, Said, Shell, TrapName, TrapWork } from "../shapes.ts";
 
 /** The code of a program that broke. No script exits with it, so a launcher can tell it from an answer. */
 export const CRASH = 99;
@@ -50,9 +50,20 @@ export function withOptions<T>(st: Shell, options: Partial<Options>, run: () => 
 export function withOptions<T>(st: Shell, options: Partial<Options>, run: () => T): T {
   return unwritten("withOptions");
 }
-/** `$NAME` of a name that may be unset, with no `:-`: an empty text, or under `set -u` the end of the script. */
+/** `$NAME` of a name that may be unset, with no `:-`: an empty text, or under `set -u` the end of the script, or of the subshell, with 1. */
 export function bound(st: Shell, name: string, value: string | undefined): string {
   return unwritten("bound");
+}
+
+/** `[ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -ge … ]`: whether a script's bash is this version or a later one. */
+export function atLeast(bash: BashVersion, major: number, minor: number): boolean {
+  return bash.major > major || (bash.major === major && bash.minor >= minor);
+}
+
+/** A call of a function that nothing defines: bash says so and goes on. `file` is `$BASH_SOURCE` at the call and `line` its line there. */
+export function notFound(st: Shell, file: string, line: number, name: string): 127 {
+  st.err(`${file}: line ${line}: ${name}: command not found\n`);
+  return 127;
 }
 
 /** `trap <work> <name>`; `undefined` is `trap - <name>`. A later trap takes the place of the one before it. */
@@ -68,7 +79,7 @@ export function trapOf(st: Shell, name: TrapName): TrapWork | undefined {
 
 /**
  * Runs a script's lines, or a subshell's, to the end: an `exit` at any depth becomes the code, then the EXIT trap runs
- * once and may end with a code of its own. A fault of the program runs the trap too and is thrown on.
+ * once, handed that code, and may end with one of its own. A fault of the program runs the trap too and is thrown on.
  */
 export async function settle(st: Shell, run: () => number | Promise<number>): Promise<number> {
   const ended = async (work: () => number | Promise<number>): Promise<number> => {
@@ -82,7 +93,7 @@ export async function settle(st: Shell, run: () => number | Promise<number>): Pr
   const atEnd = async (code: number): Promise<number> => {
     const work = st.traps.EXIT;
     trap(st, "EXIT", undefined);
-    return work === undefined ? code : ended(async () => { await work(); return code; });
+    return work === undefined ? code : ended(async () => { await work(code); return code; });
   };
   let code: number;
   try {
