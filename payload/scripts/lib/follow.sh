@@ -257,8 +257,8 @@ _follow_stood() {
 }
 # _follow_open <plan> -> FOLLOW_OPEN and FOLLOW_ENDED, the writers of this run at work and ended (`follow_rows`, its caller's
 # answer kept): a reader, or an agent of another run, changes no version, and the load it makes is `gate_idle`'s to
-# judge. A roster that cannot be read counts as one at work. FOLLOW_PASSED: those that have met their
-# contract and wait on a whole run's proof (`units_state`), so the run they would hold is the one that brings it.
+# judge. A roster that cannot be read counts as one at work. FOLLOW_PASSED: those that have met their contract and wait
+# on a whole run's proof (`units_state`), so the run they would hold is the one that brings it.
 _follow_open() {
   local d f r e o="" w="" FOLLOW_ROWS FOLLOW_WRITERS FOLLOW_LEFT
   FOLLOW_OPEN="the rosters (cannot be read)" FOLLOW_ENDED="" FOLLOW_PASSED=""
@@ -268,17 +268,17 @@ _follow_open() {
     { [ ! -e "$f" ] && [ ! -L "$f" ]; } || { [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; } || o="$o, ${f##*/} (cannot be read)"
   done
   follow_rows "$1" 2>/dev/null
-  while IFS=$'\t' read -r f r e; do
-    [ -n "$f" ] || continue
+  while IFS=$'\t' read -r _ f r e; do
+    [ "${e:--}" != - ] || continue
+    case ", $FOLLOW_LEFT, " in *", $f, "*) ;; *) continue ;; esac
     if [ "$e" = MET ] && [ "$(units_state "$1" "$r")" = "waiting proven" ]; then FOLLOW_PASSED="$FOLLOW_PASSED${FOLLOW_PASSED:+, }$f"
     else w="$w, $f"; fi
-  done <<< "$FOLLOW_LEFT"
+  done <<< "$FOLLOW_ROWS"
   o="$o${FOLLOW_WRITERS:+, $FOLLOW_WRITERS}" FOLLOW_OPEN="${o#, }" FOLLOW_ENDED="${w#, }"
 }
 # follow_rows <plan> [<task>] -> FOLLOW_ROWS, the names any session's roster holds open for this run, one `<sid> TAB <name>
-# TAB <task>` each, `-` for a name bound to no task, readers too, and FOLLOW_WRITERS, those at work that take a writer's
-# place (`fill_takes_room`), and FOLLOW_LEFT, those that have ended, one `<name> TAB <task> TAB <end word>` each; less
-# <task>'s own.
+# TAB <task> TAB <end word>` each, `-` for a name bound to no task or at work, readers too, and FOLLOW_WRITERS, those at
+# work that take a writer's place (`fill_takes_room`), and FOLLOW_LEFT, those that have ended; less <task>'s own.
 follow_rows() {
   local s n r e t b id ids=""
   FOLLOW_ROWS="" FOLLOW_WRITERS="" FOLLOW_LEFT=""
@@ -290,8 +290,8 @@ follow_rows() {
       [ -n "$ids" ] || ids="$(units_rows "$1" 2>/dev/null)"$'\n'
       while IFS=$'\t' read -r id _; do ! fill_row_launched "$id" "$n" || { b="$id"; break; }; done <<< "$ids"
     fi
-    FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"${b:--}"$'\n'
-    ! fill_takes_room "$1" "$b" "$t" || case "$e" in -) FOLLOW_WRITERS="$FOLLOW_WRITERS${FOLLOW_WRITERS:+, }$n" ;; *) FOLLOW_LEFT="$FOLLOW_LEFT$n"$'\t'"${b:--}"$'\t'"$e"$'\n' ;; esac
+    FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"${b:--}"$'\t'"$e"$'\n'
+    ! fill_takes_room "$1" "$b" "$t" || case "$e" in -) FOLLOW_WRITERS="$FOLLOW_WRITERS${FOLLOW_WRITERS:+, }$n" ;; *) FOLLOW_LEFT="$FOLLOW_LEFT${FOLLOW_LEFT:+, }$n" ;; esac
   done < <(fill_plan_holds "$1")
 }
 # follow_places <plan> -> 0 with FOLLOW_FREE, the places left in the batch, and FOLLOW_TAKEN, the open tasks that hold
@@ -307,7 +307,7 @@ follow_places() {
     done="$s"
     w=$'\n'"$(while IFS=$'\t' read -r r n _; do [ "$r" != "$s" ] || printf '%s\n' "$n"; done <<< "$FOLLOW_ROWS" \
       | fill_writers_open "$(fill_state_dir "$1")/roster-$s.state")"$'\n'
-    while IFS=$'\t' read -r e n r; do
+    while IFS=$'\t' read -r e n r _; do
       [ "$e" = "$s" ] && [ "$r" != - ] || continue
       case "$w" in *$'\n'"$n"$'\n'*) ;; *) continue ;; esac
       case ", $FOLLOW_TAKEN, " in *", $r, "*) continue ;; esac

@@ -263,7 +263,7 @@ _fill_rows() {
   follow_rows "$@"; fill_started "$1"
   while IFS=$'\t' read -r s n r _; do
     [ -n "$n" ] && [ "$r" != "${2:-}" ] || continue
-    FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"$r"$'\n' FOLLOW_WRITERS="$FOLLOW_WRITERS${FOLLOW_WRITERS:+, }$n (started, not dispatched)"
+    FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"$r"$'\t-\n' FOLLOW_WRITERS="$FOLLOW_WRITERS${FOLLOW_WRITERS:+, }$n (started, not dispatched)"
   done <<< "$FILL_STARTED"
 }
 
