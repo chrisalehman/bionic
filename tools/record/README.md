@@ -45,7 +45,7 @@ Only a test file that passes is recorded from. `ran.tsv` has a line for each: na
 | `cannot-repeat.tsv` | The fields that cannot repeat, as they were when it was made. |
 | `began` | The commit, written first: what `--after` goes by. |
 | `made-in` | Three lines: the fixed run folder, the locale, the time zone. |
-| `unended.tsv` | Calls that never ended, because their test killed them and all around them. They have no recording. |
+| `unended.tsv` | Calls that never ended, because their test killed them and all around them. They have no recording. One may have ended just before that in another making: the comparison says so and does not count it. |
 | `traced.tsv` | Calls the recorder left alone, since it starts a door's bash a second time: those with a `BASH_ENV` or under bash's trace, by which a test counts what that bash does, and those of a copy with a line of the test's own ahead of the recorder's. They have no recording. |
 | `logs/` | What the runner said of each test file, in the kept folder only. |
 
@@ -84,7 +84,7 @@ A folder is a content too: a line for each name, `<kind> <mode> <time> <id> <nam
 
 **The clock stands still.** It moves on by a second when a test starts a door, and by a sleep's length when the sleep runs to its end, whoever sleeps. A sleep ended early does not move it. Two kinds of sleep never do, for how many of them end before the test looks does not repeat. A sleep of a second or less is one look of many at something, unless the test's own shell sleeps that second; only a loop that waits for the clock itself moves it by such looks. And a sleep of half a minute or more only keeps a process alive, or is a door's deadline.
 
-**The Mac shows through in places.** The search path is the system's and Homebrew's, so the doctor's answers say which of Homebrew's programs this Mac had. The person's home, settings and git configuration do not.
+**The Mac shows through in places.** The search path is the system's and Homebrew's, so the doctor's answers say which of Homebrew's programs this Mac had. Where a script writes a path with `%` for each `/`, or cuts one short, the path keeps this Mac's own temp folder in place of the fixed one. The person's home, settings and git configuration do not.
 
 ## What the recorder does to a test
 

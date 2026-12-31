@@ -288,6 +288,40 @@ describe("TWICE", () => {
     });
   }
 
+  test("a call that its test killed in one making is said and shifts no other", () => {
+    const made = copy("killed", second);
+    replace(made, "log", 2, () => undefined);
+    appendFileSync(join(made, "unended.tsv"), "log\t3\n");
+    const heard = same(first, made);
+    expect(heard).toMatchObject({ rc: 0, err: "" });
+    expect(heard.out).toMatch(/^log call 3 .*: not ended in the second, for its test killed it$/m);
+    expect(same(made, first).out).toMatch(/^log call 3 .*: not ended in the first, for its test killed it$/m);
+    // A call that is gone and was not killed is one difference, and the calls after it are still held to their own.
+    const gone = copy("gone", second);
+    replace(gone, "log", 2, () => undefined);
+    expect(same(first, gone).out).toMatch(/^log: \d+ calls, 1 differ$/m);
+  });
+
+  test("calls compared without times may differ in a time that stands in a name, and in no other number", () => {
+    const list = join(TMP, "loose.tsv");
+    writeFileSync(list, "beside\ttest\tlog .*\tthe test starts several at once\n");
+    const answering = (name: string, text: string): string => {
+      const made = copy(`loose-${name}`, second);
+      const [, , call] = calls(made, "log");
+      if (call === undefined) throw new Error("no third call");
+      const id = put(made, text);
+      replace(made, "log", 2, (line) => line.replace(`"out":{"id":"${call.out}"`, `"out":{"id":"${id}"`));
+      return made;
+    };
+    const loosely = (a: string, b: string): Heard => {
+      const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, join(RECORD, "finish.pl"), "same", a, b, list], { encoding: "utf8" });
+      return { rc: heard.status ?? -1, out: heard.stdout, err: heard.stderr };
+    };
+    const one = answering("one", "ruling r1800032409 of claim_1800032409.state\n");
+    expect(loosely(one, answering("two", "ruling r1800032412 of claim_1800032411.state\n"))).toMatchObject({ rc: 0, err: "" });
+    expect(loosely(one, answering("three", "ruling r2800032409 of claim_1800032409.state\n")).out).toMatch(/^log call 3 .*: out$/m);
+  });
+
   test("without the stand-in clock two makings differ", () => {
     const tools = join(TMP, "real-clock/tools/record");
     repository("real-clock");

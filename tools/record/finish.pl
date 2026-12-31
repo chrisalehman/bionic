@@ -20,6 +20,9 @@ sub reader {
   sub { my ($id) = @_; $got{$id} //= do { my $at = $i->{$id} or die "$kept holds no content $id\n"; seek $h, $at->[0], 0; read $h, my $z, $at->[1]; my $t = Compress::Zlib::uncompress($z); defined $t ? $t : die "$kept: content $id cannot be read\n" } };
 }
 sub calls_of { my ($kept, $test) = @_; map { JSON::PP::decode_json($_) } split /\n/, World::slurp("$kept/calls/$test.jsonl") }
+sub numbered { my ($kept, $test) = @_; +{ map { ($_->{n} => $_) } calls_of($kept, $test) } }
+sub killed_of { my ($kept, $test) = @_; +{ map { ($_ => 1) } map { split / / } World::slurp("$kept/unended.tsv") =~ /^\Q$test\E\t(.*)$/mg } }
+sub in_order { sort { $a <=> $b } @_ }
 sub tests_of { my ($kept) = @_; map { m{([^/]+)\.jsonl$} } sort glob "$kept/calls/*.jsonl" }
 
 sub world {
@@ -122,9 +125,9 @@ sub sums_of {
 }
 sub same {
   my ($a, $b, $list) = @_;
-  # A time of the pinned clock or, under a newer bash, of the system's, how long something has gone on, and the name of a
-  # commit, which holds its time.
-  my $time = qr/\b20[0-9]{2}-[0-9]{2}-[0-9]{2}(?:T[0-9:]{8}Z)?|\b1[78][0-9]{8}\b|\b[0-9]{1,2}:[0-9]{2} [AP]M\b|\belapsed=[0-9]+s|\b(?:[0-9]+m )?[0-9]+s\b|\b[0-9a-f]{40}\b/;
+  # A time of the pinned clock or, under a newer bash, of the system's, alone or in a name, how long something has gone on, and
+  # the name of a commit, which holds its time.
+  my $time = qr/\b20[0-9]{2}-[0-9]{2}-[0-9]{2}(?:T[0-9:]{8}Z)?|(?<![0-9])1[78][0-9]{8}(?![0-9])|\b[0-9]{1,2}:[0-9]{2} [AP]M\b|\belapsed=[0-9]+s|\b(?:[0-9]+m )?[0-9]+s\b|\b[0-9a-f]{40}\b/;
   # cannot-repeat.tsv: <name> TAB <text|line|file|time|test> TAB <pattern> TAB <reason>. In a text the first group stays and the rest goes.
   for (World::fields($list)) {
     my ($name, $in, $re) = @$_;
@@ -135,14 +138,16 @@ sub same {
   my %in_b = map { $_ => 1 } tests_of($b); my @both = grep { $in_b{$_} } tests_of($a);
   @both or die "same: the two share no test file\n";
   for my $test (@both) {
-    my @x = calls_of($a, $test); my @y = calls_of($b, $test); my $differ = 0;
+    # A call goes by its number. One that its test killed has no recording, and it may have ended just before that in one making.
+    my ($x, $y) = (numbered($a, $test), numbered($b, $test)); my ($killed_x, $killed_y) = (killed_of($a, $test), killed_of($b, $test)); my $differ = 0;
     my $loose; my $text = sub { $loose ? masked(@_) =~ s/$time/<time>/gr : masked(@_) }; my $these = 0;
-    for my $i (0 .. ($#x > $#y ? $#x : $#y)) {
-      $all++; $loose = grep { my $re = $_; ("$test " . ($i + 1)) =~ $re } @TESTS; $these++ if $loose;
-      my ($p, $q) = ($x[$i], $y[$i]); my @why;
+    for my $n (in_order(keys %{{ %$x, %$y }})) {
+      my ($p, $q) = ($x->{$n}, $y->{$n}); my @why;
+      if ($p ? !$q && $killed_y->{$n} : $killed_x->{$n}) { printf "%s call %d %s: not ended in the %s, for its test killed it\n", $test, $n, ($p // $q)->{door}, $p ? 'second' : 'first'; next }
+      $all++; $loose = grep { "$test $n" =~ $_ } @TESTS; $these++ if $loose;
       if (!$p || !$q) { @why = ('call') }
       else {
-        push @why, $_ for grep { ($p->{$_} // '-') ne ($q->{$_} // '-') } qw(commit test n door bash umask code signal), $loose ? () : qw(clock line);
+        push @why, $_ for grep { ($p->{$_} // '-') ne ($q->{$_} // '-') } qw(commit test door bash umask code signal), $loose ? () : qw(clock line);
         for my $k (qw(args script cwd env)) { push @why, $k if $text->(World::json($p->{$k}), $sa) ne $text->(World::json($q->{$k}), $sb) }
         for my $k ($loose ? () : 'stdin', qw(out err)) {
           my ($i, $j) = ($p->{$k}{id}, $q->{$k}{id});
@@ -152,9 +157,9 @@ sub same {
       }
       next unless @why;
       $bad++; $differ++; $kinds{(split / /)[0]}++ for @why;
-      printf "%s call %d %s: %s\n", $test, $i + 1, ($p // $q)->{door} . ' ' . join(' ', (@{($p // $q)->{args}})[0 .. 0]) x !!@{($p // $q)->{args}}, join ', ', @why;
+      printf "%s call %d %s: %s\n", $test, $n, ($p // $q)->{door} . ' ' . join(' ', (@{($p // $q)->{args}})[0 .. 0]) x !!@{($p // $q)->{args}}, join ', ', @why;
     }
-    printf "%s: %d calls, %d differ%s\n", $test, scalar @x, $differ, $these ? " ($these of them without times, lines, input and folders)" : '';
+    printf "%s: %d calls, %d differ%s\n", $test, scalar keys %$x, $differ, $these ? " ($these of them without times, lines, input and folders)" : '';
     $loosely += $these;
   }
   printf "all: %d calls, %d the same, %d of them without times, lines, input and folders, %d differ%s\n", $all, $all - $bad, $loosely, $bad, %kinds ? ' in ' . join(', ', map { "$_ $kinds{$_}" } sort keys %kinds) : '';
