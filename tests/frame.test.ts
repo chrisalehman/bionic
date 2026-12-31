@@ -435,7 +435,7 @@ describe("GUIDE", () => {
     const blocks = [...guide.matchAll(/(?:<!-- with: ([\s\S]*?) -->\n)?```ts\n([\s\S]*?)```/g)];
     expect(blocks.length).toBeGreaterThan(18);
     const from = new Map<string, string[]>();
-    for (const [name, file] of [...kit, ...exported(FRAME)].filter(([, file]) => file !== "main.ts")) from.set(file, [...(from.get(file) ?? []), name]);
+    for (const [name, file] of [...kit, ...exported(FRAME)].filter(([, file]) => file !== "main.ts" && file !== "state.ts")) from.set(file, [...(from.get(file) ?? []), name]);
     const types = new Set([...readdirSync(join(FRAME, "kit")).map((name) => `kit/${name}`), "shapes.ts"]
       .flatMap((name) => [...readFileSync(join(FRAME, name), "utf8").matchAll(/^export (?:type|interface) (\w+)/gm)].map((one) => one[1])));
     const imports = [...from].map(([file, names]) => `import { ${names.map((name) => (types.has(name) ? `type ${name}` : name)).join(", ")} } from "${FRAME}/${file === "shapes.ts" ? file : `kit/${file}`}";`);
