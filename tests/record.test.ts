@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 import { REFUSED, ROOT } from "../tools/ts/fenced.ts";
 
@@ -139,6 +139,16 @@ describe("COMMIT", () => {
     expect(kept).toBe(shell);
   });
 
+  test("each call says how many lines its test had written, so it stands between two known checks", () => {
+    const said = readFileSync(join(first, "output/log.txt"), "utf8").split("\n");
+    const at = calls(first, "log").map((one) => Number(field(one.line, /"line":(\d+)/)));
+    expect(said.filter((one) => one.startsWith("PASS: ")).length).toBeGreaterThan(100);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    const between = (n: number): readonly (string | undefined)[] => [said[(at[n - 1] ?? 0) - 1], said[at[n - 1] ?? 0]].map((one) => one?.slice(0, 12));
+    // Two calls, each made for the check that comes after it.
+    expect({ eighth: between(8), eleventh: between(11) }).toEqual({ eighth: ["PASS: MV-4 c", "PASS: MV-4 A"], eleventh: ["PASS: MV-5 t", "PASS: MV-6 p"] });
+  });
+
   test("a commit the repository does not hold is refused, and nothing is recorded", () => {
     const repo = repository("other-commit");
     writeFileSync(join(repo, "tools/record/COMMIT"), `${"0".repeat(40)}\n`);
@@ -153,7 +163,8 @@ describe("COMMIT", () => {
     const stopped = copy("stopped");
     const row = lines(join(stopped, "ran.tsv")).find((one) => one.startsWith("doctor\t")) ?? "";
     writeFileSync(join(stopped, "ran.tsv"), `${row}\n`);
-    writeFileSync(join(stopped, "calls/log.jsonl"), "{\"cut");
+    // The file under way when it stopped: three whole calls of it, and no word that it ended.
+    writeFileSync(join(stopped, "calls/log.jsonl"), calls(first, "log").slice(0, 3).map((one) => `${one.line}\n`).join(""));
     rmSync(join(stopped, "commit"));
     const made = record("gone-on", RECORD, ["--after", stopped, "log.test.sh", "doctor.test.sh"]);
     expect(lines(join(made, "ran.tsv")).find((one) => one.startsWith("doctor\t"))).toBe(row);
@@ -234,8 +245,10 @@ describe("TWICE", () => {
     mkdirSync(world, { recursive: true });
     expect(start(tools, ["stand-ins", world, "1800032400"]).rc).toBe(0);
     // It is ended once it has said when it would end, which on a busy machine takes a while.
-    const script = `sleep 3 & p=$!; until [ -s '${world}/o/clock' ]; do /bin/sleep 0.05; done; kill $p; /bin/sleep 3.2; date +%s; sleep 2; date +%s`;
-    const heard = spawnSync("/bin/bash", ["-c", script], { encoding: "utf8", env: { ...process.env, PATH: `${join(world, "b")}:/usr/bin:/bin` } });
+    const script = `sleep 3 & p=$!; until [ -s '${world}/o/clock' ]; do /bin/sleep 0.05; done; kill $p; /bin/sleep 3.2; date +%s; sleep 2; date +%s\n`;
+    // Outside a door only a test file's own shell moves the clock.
+    writeFileSync(join(world, "a.test.sh"), script);
+    const heard = spawnSync("/bin/bash", [join(world, "a.test.sh")], { encoding: "utf8", env: { ...process.env, PATH: `${join(world, "b")}:/usr/bin:/bin` } });
     return heard.stdout.trim().split("\n").map(Number);
   }
   test("a sleep moves the clock at its end, and one ended early never does", () => {
@@ -247,11 +260,41 @@ describe("TWICE", () => {
     expect(clock("late", tools)).toEqual([1800032403, 1800032405]);
   }, 60_000);
 
+  test("git's first branch is main in every home, unless the test itself says otherwise", () => {
+    const world = join(TMP, "branch", "r01");
+    mkdirSync(join(world, "empty"), { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    const branch = (name: string, env: Readonly<Record<string, string>>): string => {
+      const path = `${join(world, "b")}:/usr/bin:/bin`;
+      return spawnSync("/bin/bash", ["-c", `git init -q '${world}/${name}' && git -C '${world}/${name}' symbolic-ref --short HEAD`], { encoding: "utf8", env: { PATH: path, HOME: join(world, "empty"), ...env } }).stdout.trim();
+    };
+    writeFileSync(join(world, "trunk.config"), "[init]\n\tdefaultBranch = trunk\n");
+    expect([branch("none", {}), branch("own", { GIT_CONFIG_GLOBAL: join(world, "trunk.config") }), branch("off", { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" })]).toEqual(["main", "trunk", "master"]);
+  }, 60_000);
+
+  test("what git stores holds neither the run's path nor the recorder's words, and gives both back", () => {
+    const world = join(TMP, "stored", "r01");
+    const door = "#!/bin/bash\n# a door\necho $PPID.json\n";
+    mkdirSync(join(world, "p/hooks"), { recursive: true });
+    writeFileSync(join(world, "p/hooks/door.sh"), door);
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    const heard = spawnSync("/bin/bash", ["-c", `cd '${world}' && git init -q r && git init -q r2 && cd r && mkdir hooks && cp ../p/hooks/door.sh hooks/ && echo 'at ${world}/r' > plan
+      git config user.name a; git config user.email a@example.invalid; git add . && git commit -qm 'in ${world}' && git worktree add -q ../w 2>/dev/null; cd ../w || exit 1
+      git status --porcelain; cat plan hooks/door.sh; echo ==; git show HEAD:plan; git log --format=%s; echo ==; /usr/bin/git show HEAD:plan HEAD:hooks/door.sh; /usr/bin/git log --format=%s`],
+      { encoding: "utf8", env: { ...process.env, PATH: `${join(world, "b")}:/usr/bin:/bin` } });
+    const [files, printed, stored] = heard.stdout.split("==\n");
+    const tapped = door.replace("echo $PPID.json", `[ "\${BASH_SOURCE[0]}" != "$0" ] || . ${world}/o/tap.sh; echo \${REC_PPID:-$PPID}.json`);
+    const run = dirname(world);
+    const fixed = readFileSync(join(world, "o/clock.start"), "utf8").split("\n")[2] ?? "";
+    expect({ files, printed, err: heard.stderr }).toEqual({ files: `at ${world}/r\n${tapped}`, printed: `at ${world}/r\nin ${world}\n`, err: "" });
+    expect(stored).toBe(`at ${world}/r\n${door}in ${world}\n`.replaceAll(run, fixed));
+  });
+
   test("each listed field has a pattern the judge can read, and its reason", () => {
     const rows = lines(join(RECORD, "cannot-repeat.tsv")).filter((one) => !one.startsWith("#")).map((one) => one.split("\t"));
     expect(rows.length).toBeGreaterThan(3);
     for (const [name, where, pattern, reason, more] of rows) {
-      expect({ name, where: ["text", "line", "file", "test"].includes(where ?? ""), more }).toEqual({ name, where: true, more: undefined });
+      expect({ name, where: ["text", "line", "file", "time", "test"].includes(where ?? ""), more }).toEqual({ name, where: true, more: undefined });
       expect(() => new RegExp(pattern ?? "(", "gm")).not.toThrow();
       expect(reason ?? "").toMatch(/\w+ \w+ \w+/);
     }

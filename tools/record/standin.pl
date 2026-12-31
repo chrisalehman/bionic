@@ -25,14 +25,28 @@ if ($me eq 'sleep') {
   for (@ARGV) { $n += $1 * $unit{$2} if /^([0-9]+\.?[0-9]*|\.[0-9]+)([smhd]?)$/ }
   # Every program a door starts is slower under the recorder, so where a test lowers a door's deadline to a second or two, and
   # looks for what the door did before it, the deadline comes at twice that.
-  my $lasts = $n > 0 && $n eq ($ENV{BIONIC_DEADLINE_S} // '') ? 2 * $n : $n;
-  if ($n > 1 || $n == 1 && !$ENV{REC_IN}) { World::sleeps($n, $lasts) } elsif ($n > 0) { World::nap($n) }
+  # And where a test looks again and again for what a door does, so many times and no more, its looks are three times as far apart.
+  my $lasts = $n > 0 && $n eq ($ENV{BIONIC_DEADLINE_S} // '') ? 2 * $n : $n < 1 && !$ENV{REC_IN} ? 3 * $n : $n;
+  # Outside a door only the test's own shell moves the clock: another program it runs beside itself may be going round and
+  # round until it is ended, and how often it has done so by then does not repeat.
+  my $moves = $ENV{REC_IN} ? $n > 1 : $n >= 1 && `/bin/ps -o args= -p @{[getppid]}` =~ /\.test\.sh\b/;
+  if ($moves) { World::sleeps($n, $lasts) } elsif ($n > 0) { World::nap($n) }
   go($lasts > $n ? $lasts : @ARGV);
 }
 if ($me eq 'git') {
   my $now = int World::now();
   $ENV{$_} //= $now for qw(GIT_AUTHOR_DATE GIT_COMMITTER_DATE GIT_TEST_DATE_NOW);
-  go(@ARGV);
+  my $i = 0; while ($i < @ARGV && $ARGV[$i] =~ /^-/) { $i += $ARGV[$i] =~ /^(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env))$/ ? 2 : 1 }
+  # No configuration of the person's or of this Mac's is read. Where a test names none of its own, git finds the recorder's.
+  $ENV{GIT_CONFIG_SYSTEM} //= "$world/o/gitconfig" unless defined $ENV{GIT_CONFIG_NOSYSTEM};
+  my $verb = $ARGV[$i] // ''; go(@ARGV) if $verb eq '' || $verb eq 'config';
+  if ($verb =~ /^(?:commit|commit-tree|tag|merge|notes|stash)$/) { for ($i + 1 .. $#ARGV) { $ARGV[$_] = World::stored($ARGV[$_]) if $ARGV[$_] =~ /^--message=|^-m./ || $ARGV[$_ - 1] =~ /^(?:-[a-z]*m|--message)$/ } }
+  # What is stored holds no path of the run: filter.pl. A verb that prints what is stored gives the paths back.
+  my $dir = $INC{'World.pm'} =~ s{/[^/]*$}{}r;
+  my @with = ('-c', 'pack.threads=1', '-c', "core.attributesFile=$world/o/attributes", '-c', "filter.rec.process=/usr/bin/perl -I'$dir' '$dir/filter.pl' '$world'", '-c', 'filter.rec.required=true');
+  go(@with, @ARGV) unless $verb =~ /^(?:show|cat-file|diff|diff-tree|diff-index|diff-files|log|format-patch|blame|stash|grep)$/ && !($verb eq 'cat-file' && $ARGV[$i + 1] =~ /^-[est]$/);
+  open my $h, '-|', $REAL{git}, @with, @ARGV or go(@with, @ARGV); binmode $h; binmode STDOUT;
+  my $t = do { local $/; <$h> } // ''; close $h; my $rc = $?; print World::given($t); close STDOUT; exit($rc & 127 ? 128 + ($rc & 127) : $rc >> 8);
 }
 if ($me eq 'touch') {
   my $rc = system { $REAL{touch} } 'touch', @ARGV;

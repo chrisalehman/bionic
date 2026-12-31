@@ -26,10 +26,10 @@ say() { printf 'record: %s\n' "$*" >&2; }
 put() {  # <kept folder>
   local to="$COMMON/../.bionic/recordings/$COMMIT" f
   [ "$(tr -d '[:space:]' < "$1/commit" 2>/dev/null)" = "$COMMIT" ] || { say "$1 holds no finished recording of $COMMIT"; return 1; }
-  mkdir -p "$to/calls" && to="$(cd "$to" && pwd -P)" || return 1
+  mkdir -p "$to/calls" "$to/output" && to="$(cd "$to" && pwd -P)" || return 1
   # The name of the commit goes last: a folder without it is a copy that did not end.
   : > "$to/commit"
-  for f in "$1"/calls/*.jsonl; do cp "$f" "$to/calls/" || return 1; done
+  cp "$1"/calls/*.jsonl "$to/calls/" && cp "$1"/output/*.txt "$to/output/" || return 1
   for f in "$1"/*; do [ -d "$f" ] || [ "${f##*/}" = commit ] || cp "$f" "$to/" || return 1; done
   # What may differ is said by the list of today, not by the one of the day it was made.
   cp "$HERE/cannot-repeat.tsv" "$to/" || return 1
@@ -40,11 +40,12 @@ put() {  # <kept folder>
 # The stand-in programs of a world, and its clock, which starts now at the pinned second named.
 stand_ins() {  # <world> <pinned second>
   local w="$1" d
-  mkdir -p "$w/b" "$w/o" || return 1
+  mkdir -p "$w/b/real" "$w/o" && ln -sf /bin/sleep "$w/b/real/sleep" || return 1
   for d in date sleep touch stat mktemp git cksum shasum sysctl memory_pressure df node npm npx; do
     printf '#!%s\nBEGIN { unshift @INC, "%s" } @ARGV = ("%s", "%s", @ARGV); do "%s/standin.pl"; die $@ if $@;\n' "$PERL" "$HERE" "$w" "$d" "$HERE" > "$w/b/$d"; chmod +x "$w/b/$d"
   done
-  printf '%s' "$GIT" > "$w/o/git"; : > "$w/o/clock"
+  printf '%s' "$GIT" > "$w/o/git"; : > "$w/o/clock"; echo '* filter=rec' > "$w/o/attributes"
+  printf '[init]\n\tdefaultBranch = main\n' > "$w/o/gitconfig"
   printf '%s\n%s\n%s' "$(/bin/date +%s)" "$2" "$FIXED" > "$w/o/clock.start"
 }
 
@@ -56,31 +57,33 @@ world() {  # <number> <test file>
   mkdir -p "$w/t" "$w/h" "$w/b" "$w/o/calls" "$w/o/open" "$w/o/gate" \
     && GIT_COMMITTER_NAME=Recorder GIT_COMMITTER_EMAIL=recorder@example.invalid GIT_COMMITTER_DATE="$((CLOCK - 3600))" git clone -q --shared "$RUN/g" "$w/p" 2>/dev/null || { printf '%s\tnot-recorded\t0\t0\tits world could not be made\n' "$name" >> "$KEEP/ran.tsv"; say "no world for $2"; return 1; }
   printf '%s' "$COMMIT" > "$w/o/commit"; printf '%s' "$name" > "$w/o/test"
-  # One pack thread, so the same objects always give the same pack.
-  printf '[user]\n\tname = Recorder\n\temail = recorder@example.invalid\n[init]\n\tdefaultBranch = main\n[pack]\n\tthreads = 1\n' > "$w/h/.gitconfig"
-  # Sourced at the head of every door's first line of code, on that line, so that no line has another number than the
-  # shell's own. A door inside a recorded call is only noted. So is one started with a BASH_ENV, by which a test counts what
-  # the door's own bash does: the recorder would start that bash twice.
+  printf '[user]\n\tname = Recorder\n\temail = recorder@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$w/h/.gitconfig"
+  # The gate gives a request the next number after the highest it holds. On a Mac in use that is no small one, so a test's
+  # own gate, which begins at 1, never meets the number its test file itself was let in by.
+  mkdir -p "$w/o/gate/requests"; printf 'key=before\nkind=work\nended=%s\nrc=0\n' "$((CLOCK - 3600))" > "$w/o/gate/requests/4711"
+  # Sourced at the head of every door's first line of code: World.pm puts it there. A door inside a recorded call is only noted. So is one started with a BASH_ENV, by which a test counts what
+  # the door's own bash does, or with bash told to trace: the recorder would start that bash twice.
   printf '%s\n' "if [ -n \"\${REC_GO:-}\" ]; then unset REC_GO; [ -z \"\${REC_CODE:-}\" ] || { _REC_CODE=\"\$REC_CODE\"; unset REC_CODE; exit() { local c=\"\${1:-\$?}\"; [ \"\$BASH_SUBSHELL\" -gt 0 ] || printf '%s\\n' \"\$c\" > \"\$_REC_CODE\"; builtin exit \"\$c\"; }; }" \
     "elif [ -n \"\${REC_IN:-}\" ]; then printf '%s\\t%s\\n' \"\$REC_IN\" \"\${0##*/} \${1:-}\" >> '$w/o/inner' 2>/dev/null" \
-    "elif [ -n \"\${BASH_ENV:-}\" ]; then printf '%s\\t%s\\n' '$name' \"\${0##*/} \${1:-}\" >> '$w/o/traced' 2>/dev/null" \
-    "else REC_PPID=\"\$PPID\" exec $PERL -I'$HERE' '$HERE/tap.pl' '$w' \"\$BASH\" \"\$-\" \"\$0\" \"\$@\"; fi" > "$w/o/tap.sh"
-  for f in "$w"/p/hooks/*.sh "$w"/p/payload/scripts/*.sh; do
-    $PERL -i -pe 'BEGIN { $l = shift } if (!$d && !/^\s*(#|$)/) { print $l; $d = 1 } s/\$PPID\.json/\${REC_PPID:-\$PPID}.json/' \
-      "[ \"\${BASH_SOURCE[0]}\" != \"\$0\" ] || . $w/o/tap.sh; " "$f"
-  done
-  # One test names the system's stat by its whole path to read a real time, which is not the pinned clock's.
-  for f in "$w"/p/tests/*.test.sh; do ! grep -q /usr/bin/stat "$f" || $PERL -i -pe 'BEGIN { $w = shift } s{/usr/bin/stat\b}{$w/b/stat}g' "$w" "$f"; done
-  # What was there before the clock starts is an hour old by it.
+    "elif [ -n \"\${BASH_ENV:-}\" ] || case \$- in *x*) ;; *) false ;; esac; then printf '%s\\t%s\\n' '$name' \"\${0##*/} \${1:-}\" >> '$w/o/traced' 2>/dev/null" \
+    "else REC_PPID=\"\$PPID\" exec $PERL -I'$HERE' '$HERE/tap.pl' '$w' \"\$BASH\" \"\$0\" \"\$@\"; fi" > "$w/o/tap.sh"
   stand_ins "$w" "$CLOCK"; t="$(head -1 "$w/o/clock.start")"
+  $PERL -I"$HERE" -MWorld -MDigest::SHA=sha1_hex -e 'World::enter(shift); for my $f (@ARGV) { my $t = World::slurp($f); World::append("$World::W/o/shipped", $f =~ s{.*/}{}r . " " . sha1_hex($t) . "\n"); my $n = World::tapped($t, $f); next if $n eq $t; open my $h, ">:raw", $f or die "no $f: $!"; print $h $n; close $h or die }' \
+    "$w" "$w"/p/hooks/*.sh "$w"/p/payload/scripts/*.sh "$w"/p/tests/*.test.sh || return 1
+  "$w/b/git" -C "$w/p" add -u   # the tapped scripts are what git has: the index is to say so
+  # What was there before the clock starts is an hour old by it.
   $PERL -MFile::Find -e 'my $t = shift; finddepth({ no_chdir => 1, wanted => sub { utime $t, $t, $_ unless -l $_ } }, @ARGV)' "$((t - 3600))" "$w/p" "$w/h" "$w/t"
   find "$w/p" -type l -exec touch -h -t "$(/bin/date -r "$((t - 3600))" +%Y%m%d%H%M.%S)" {} +
 
+  # The runner writes what the test says to a file, and takes it away at its end. A second name for it keeps it.
+  ( while [ ! -e "$w/o/output" ] && [ -d "$w/o" ] && [ ! -e "$w/o/over" ]; do ln "$w"/t/*/"$2.out" "$w/o/output" 2>/dev/null || /bin/sleep 0.05; done ) &
   ( cd "$w/p" && exec env -i PATH="$w/b:$SYSTEM_PATH" HOME="$w/h" TMPDIR="$w/t" TMPPREFIX="$w/t/zsh" USER="${USER:-}" LOGNAME="${USER:-}" SHELL=/bin/zsh TERM=dumb LANG="$LOCALE" \
       BIONIC_GATE_DIR="$w/o/gate" CLAUDE_CODE_SESSION_ID=00000000-0000-4000-8000-00000000c0de \
       $PERL -MPOSIX -e 'my $n = shift; my $p = fork; if (!$p) { POSIX::setsid(); exec @ARGV; exit 127 } local $SIG{ALRM} = sub { kill "KILL", -$p; print "record: stopped at its limit\n"; exit 124 }; alarm $n; waitpid $p, 0; exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' \
       "$LIMIT" /bin/bash tests/run.sh --only "$2" ) > "$KEEP/logs/$name.log" 2>&1 < /dev/null
   rc=$?
+  : > "$w/o/over"
+  $PERL -I"$HERE" -MWorld -e 'World::enter(shift); print World::fixed(World::slurp("$World::W/o/output"))' "$w" > "$KEEP/output/$name.txt"
   # A recording made beside its call may still be writing; then whatever a test left running in this world is ended.
   for d in 1 2 3 4 5 6 7 8 9 10; do [ -n "$(ls "$w/o/open")" ] || break; /bin/sleep 0.5; done
   # It names the world in its line, or stands in one of its folders.
@@ -152,12 +155,12 @@ fi
 [ "$(git -C "$RUN/g" rev-parse main)" = "$COMMIT" ] || { say "this run of the fence has recorded another commit than $COMMIT; start a new one"; exit 2; }
 KEEP="$(mktemp -d "$BIONIC_FENCE_KEEP/recording.XXXXXX")" || exit 2
 export RUN KEEP FIXED GIT LOCALE SYSTEM_PATH LIMIT
-mkdir -p "$KEEP/logs" "$KEEP/calls"; : > "$KEEP/ran.tsv"; printf '%s' "$COMMIT" > "$KEEP/began"
+mkdir -p "$KEEP/logs" "$KEEP/calls" "$KEEP/output"; : > "$KEEP/ran.tsv"; printf '%s' "$COMMIT" > "$KEEP/began"
 # A test file is whole when its line in ran.tsv says it is recorded, for that line is written last.
 if [ -n "$AFTER" ]; then
   awk -F'\t' '$2 == "recorded"' "$AFTER/ran.tsv" > "$KEEP/ran.tsv"
   for f in objects objects.idx sums.tsv traced.tsv unended.tsv; do [ ! -f "$AFTER/$f" ] || cp "$AFTER/$f" "$KEEP/$f" || exit 2; done
-  while read -r t _; do cp "$AFTER/calls/$t.jsonl" "$KEEP/calls/" && cp "$AFTER/logs/$t.log" "$KEEP/logs/" || exit 2; done < "$KEEP/ran.tsv"
+  while read -r t _; do cp "$AFTER/calls/$t.jsonl" "$KEEP/calls/" && cp "$AFTER/logs/$t.log" "$KEEP/logs/" && cp "$AFTER/output/$t.txt" "$KEEP/output/" || exit 2; done < "$KEEP/ran.tsv"
 fi
 git -C "$RUN/g" ls-tree --name-only "$COMMIT:tests/" | grep '\.test\.sh$' > "$KEEP/roster" || exit 2
 for t in ${TESTS+"${TESTS[@]}"}; do grep -qxF "$t" "$KEEP/roster" || { say "no test file $t at $COMMIT"; exit 2; }; done

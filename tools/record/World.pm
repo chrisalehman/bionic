@@ -127,6 +127,10 @@ sub fixed {
   $t =~ s/(?<![0-9A-Za-z])([0-9a-f]{64}|[0-9a-f]{8}|[0-9]{5,10})(?![0-9A-Za-z])/exists $s->{$1} ? $s->{$1} : $1/ge if %$s;
   $t;
 }
+# What git stores of a text, and gives back: see filter.pl. The folder's name alone is left as it is, for its fixed form, ten
+# zeros, may stand in a text for something else.
+sub stored { my ($t) = @_; for (@PAIRS[0 .. $#PAIRS - 1]) { my ($a, $b) = @$_; $t =~ s/\Q$a\E/$b/g } $t }
+sub given { my ($t) = @_; for (@PAIRS[0 .. $#PAIRS - 1]) { my ($a, $b) = @$_; $t =~ s/\Q$b\E/$a/g } $t }
 # A sum taken of a text whose fixed form differs: its own fixed form is the sum of that text. o/sums keeps both with the text.
 sub summed {
   my ($kind, $sum, $text) = @_;
@@ -181,22 +185,37 @@ sub walk {
     my ($p, $r) = ("$path/$name", $rel eq '' ? $name : "$rel/$name");
     next if $r =~ $RUNNERS;
     my @s = Time::HiRes::lstat($p) or next;
-    my ($kind, $id);
+    my ($kind, $id); my $index = $name eq 'index' && $path =~ m{/\.git(?:/|$)};
     if (S_ISDIR($s[2])) { $id = walk($p, $r); $kind = $id =~ s/!$// ? 'u' : 'd' }
     elsif (S_ISLNK($s[2])) { $kind = 'l'; $id = keep(fixed(readlink($p) // '')) }
     elsif (S_ISREG($s[2])) {
       my $key = join '-', @s[1, 7], sprintf('%.7f-%.7f', @s[9, 10]);
       $kind = 'f'; $id = $KNOWN{$key};
       unless (defined $id) {
-        if (sysopen my $h, $p, O_RDONLY) { binmode $h; local $/; my $t = <$h>; $id = keep(fixed(untapped($t // ''))) }
+        if (sysopen my $h, $p, O_RDONLY) { binmode $h; local $/; my $t = <$h>; $id = keep($index && ($t // '') =~ /^DIRC/ ? plain_index($t) : fixed(untapped($t // ''))) }
         else { ($kind, $id) = ('u', '-') }
       }
       $NEW{$key} = $id if $kind eq 'f';
     }
     else { ($kind, $id) = ('x', '-') }
-    push @rows, [fixed($name), sprintf('%s %04o %s %s', $kind, S_IMODE($s[2]), stamp($s[9]), $id)];
+    push @rows, [fixed($name), sprintf('%s %04o %s %s', $kind, S_IMODE($s[2]), $index ? '0.000000' : stamp($s[9]), $id)];
   }
   keep(join '', map { "$_->[1] $_->[0]\n" } sort { $a->[0] cmp $b->[0] } @rows);
+}
+# git's index keeps each file's disk number, times and size, by which git knows that it has not changed. They are kept as
+# zeros, for they are other ones in every run. git then looks at the file itself, which is right wherever the folder is put.
+# What follows the files there is git's own shortcuts, and is left out. The index has no time of its own either: git writes
+# it anew when a mere look at the files took place within a second of their writing.
+sub plain_index {
+  my ($t) = @_; my ($version, $count) = unpack 'x4 N N', $t; return $t if $version > 3;
+  my $at = 12;
+  for (1 .. $count) {
+    return $t if $at + 62 > length $t;
+    substr($t, $at, 24) = "\0" x 24; substr($t, $at + 28, 12) = "\0" x 12;
+    my $flags = unpack 'n', substr $t, $at + 60, 2; my $head = $flags & 0x4000 ? 64 : 62;
+    my $end = index $t, "\0", $at + $head; $at += int(($end - $at) / 8) * 8 + 8;
+  }
+  my $body = substr $t, 0, $at; $body . Digest::SHA::sha1($body);
 }
 my %STAMP;
 sub stamp {
@@ -207,8 +226,25 @@ sub stamp {
     sprintf '%d.%06d', $v, $f;
   };
 }
-# What record.sh put before a script's first line of code is the recorder's, and the script is kept without it.
-sub untapped { my ($t) = @_; $t =~ s{^\[ "\$\{BASH_SOURCE\[0\]\}" != "\$0" \] \|\| \. \S*/o/tap\.sh; }{}mg; $t =~ s/\$\{REC_PPID:-\$PPID\}/\$PPID/g; $t }
+# What `tapped` puts in a script is the recorder's, and the script is kept without it.
+sub untapped {
+  my ($t) = @_;
+  $t =~ s{^\[ "\$\{BASH_SOURCE\[0\]\}" != "\$0" \] \|\| \. \S*/o/tap\.sh; }{}mg; $t =~ s/\$\{REC_PPID:-\$PPID\}/\$PPID/g; $t =~ s{\Q$W\E/b/stat\b}{/usr/bin/stat}g; $t =~ s{\Q$W\E/b/real/sleep\b}{sleep}g;
+  $t;
+}
+# A door gets the tap at the head of its first line of code, on that line, so that no line has another number than the
+# shell's own. A test's own stub of a door, known by its head, gets none. In a test file two things go another way: the
+# system's stat, named by its whole path, would read a real time, which is not the pinned clock's; and a sleep started under
+# another name must be the system's own, for a stand-in is a script and loses that name.
+sub tapped {
+  my ($t, $path) = @_;
+  if ($path =~ m{(?:^|/)((?:hooks|payload/scripts)/[^/]+\.sh)$} && substr($t, 0, 200) eq substr(untapped(slurp("$W/p/$1")), 0, 200)) {
+    my $tap = "[ \"\${BASH_SOURCE[0]}\" != \"\$0\" ] || . $W/o/tap.sh; ";
+    $t =~ s/^(?!\s*(?:#|$))/$tap/m; $t =~ s/\$PPID\.json/\${REC_PPID:-\$PPID}.json/g;
+  }
+  elsif ($path =~ m{(?:^|/)tests/[^/]+\.test\.sh$}) { $t =~ s{/usr/bin/stat\b}{$W/b/stat}g; $t =~ s{\b(exec -a (?:'[^']*'|"[^"]*") )sleep\b}{$1$W/b/real/sleep}g }
+  $t;
+}
 
 # ---- JSON
 

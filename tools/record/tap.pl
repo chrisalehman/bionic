@@ -1,4 +1,4 @@
-# Records one call of a door: tap.pl <world> <bash> <its options> <script> [argument …]
+# Records one call of a door: tap.pl <world> <bash> <script> [argument …]
 # It stands where the script would have started, runs the script with the same shell, arguments, streams and folder, passes
 # everything through unchanged, and writes o/calls/<n>.json: the call, its answer, and the folder before and after.
 use strict;
@@ -8,7 +8,7 @@ use Cwd ();
 use Fcntl qw(:mode :seek F_GETFL F_SETFL F_SETFD FD_CLOEXEC O_NONBLOCK O_APPEND);
 use POSIX ();
 
-my ($world, $bash, $options, $script, @args) = @ARGV;
+my ($world, $bash, $script, @args) = @ARGV;
 World::enter($world);
 $0 = 'bionic-tap';   # a test that looks for the script's process by its line must find one, not two
 my $o = "$world/o";
@@ -21,6 +21,7 @@ opendir my $open, "$o/open"; my @beside = sort { $a <=> $b } grep { /^\d+$/ && k
 World::append("$o/open/$id", $$);
 World::move(0, 1);
 my $clock = int World::now();
+my $line = World::slurp("$o/output") =~ tr/\n//;   # how many lines the test had written when it started this
 my $before = World::folder($world, qw(t h p));
 my %env = %ENV;
 @ENV{qw(REC_GO REC_IN)} = ($id, $id);
@@ -36,9 +37,12 @@ sub rest { my ($h, $from) = @_; from_file(dup_read(fd_path($h)), $from) }
 my $input = '';
 if ($kind[0] eq 'file') { while (sysread STDIN, my $b, 65536) { $input .= $b } sysseek STDIN, $from[0], SEEK_SET }
 sub fd_path { my ($h) = @_; my $b = "\0" x 1024; fcntl($h, 50, $b) or return undef; $b =~ s/\0.*//s; $b }   # 50 is macOS's F_GETPATH
-my %call = (commit => World::slurp("$o/commit") =~ s/\s//gr, test => World::slurp("$o/test") =~ s/\s//gr, n => \$n);
+# A test may start its own copy of a door, with a fault planted in it: then the answer is not the shipped script's.
+my ($file) = $script =~ m{([^/]+)$};
+my $changed = index("\n" . World::slurp("$o/shipped"), "\n$file " . Digest::SHA::sha1_hex(World::untapped(World::slurp($script))) . "\n") < 0;
+my %call = (commit => World::slurp("$o/commit") =~ s/\s//gr, test => World::slurp("$o/test") =~ s/\s//gr, n => \$n, line => \$line);
 
-sub start_script { exec { $bash } $bash, ($options =~ /x/ ? '-x' : ()), $script, @args or do { print STDERR "$bash: $!\n"; POSIX::_exit(127) } }
+sub start_script { exec { $bash } $bash, $script, @args or do { print STDERR "$bash: $!\n"; POSIX::_exit(127) } }
 
 # The watcher is known to its tests by its process number and its children, so it keeps the process the test started and the
 # recording is made beside it. Its exit code comes from the `exit` that tap.sh gives it.
@@ -157,6 +161,7 @@ sub finish {
     out => { kind => $kind[1], id => World::keep($f->($out->[0] // '')) },
     err => $one ? { kind => 'out' } : { kind => $kind[2], id => World::keep($f->($out->[1] // '')) },
     # bash from 4.2 on reads the system's clock itself, which nothing here can pin.
+    ($changed ? (changed => \'true') : ()),
     ($bash =~ m{^/(?:opt/homebrew|usr/local)/} ? (own_clock => \'true') : ()), before => $before, after => $after, ms => \int(1000 * (Time::HiRes::time() - $began)));
   # The calls that ran at the same time: those open when this one began, and those that began before it ended.
   $call{beside} = [map { my $b = $_ + 0; \$b } @beside, $n + 1 .. -s "$o/calls.n"];

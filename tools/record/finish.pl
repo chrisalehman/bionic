@@ -107,15 +107,15 @@ sub doors {
 
 # ---- the comparison
 
-my (@FIELDS, @FILES, @LINES, @TESTS);
+my (@FIELDS, @FILES, @TIMES, @LINES, @TESTS);
 sub masked { my ($t) = @_; $t =~ s/$_//g for @LINES; for my $f (@FIELDS) { my ($re, $to) = @$f; $t =~ s/$re/my $p = $1 \/\/ ''; "$p<$to>"/ge } $t }
 sub same {
   my ($a, $b, $list) = @_;
   my $time = qr/\b2027-01-1[56]T[0-9:]{8}Z|\b18000[3-9][0-9]{4}\b|\b[0-9]{1,2}:[0-9]{2} [AP]M\b|\belapsed=[0-9]+s/;   # one of the pinned clock
-  # cannot-repeat.tsv: <name> TAB <text|line|file|test> TAB <pattern> TAB <reason>. In a text the first group stays and the rest goes.
+  # cannot-repeat.tsv: <name> TAB <text|line|file|time|test> TAB <pattern> TAB <reason>. In a text the first group stays and the rest goes.
   for (grep { /\S/ && !/^#/ } split /\n/, World::slurp($list)) {
     my ($name, $in, $re) = split /\t/;
-    if ($in eq 'text') { push @FIELDS, [qr/$re/m, $name] } elsif ($in eq 'line') { push @LINES, qr/^(?:$re).*\n/m } elsif ($in eq 'file') { push @FILES, qr/$re/ } elsif ($in eq 'test') { push @TESTS, qr/^(?:$re)$/ } else { die "cannot-repeat.tsv: neither text, line, file nor test: $in\n" }
+    if ($in eq 'text') { push @FIELDS, [qr/$re/m, $name] } elsif ($in eq 'line') { push @LINES, qr/^(?:$re).*\n/m } elsif ($in eq 'file') { push @FILES, qr/$re/ } elsif ($in eq 'time') { push @TIMES, qr/$re/ } elsif ($in eq 'test') { push @TESTS, qr/^(?:$re)$/ } else { die "cannot-repeat.tsv: neither text, line, file, time nor test: $in\n" }
   }
   my ($ra, $rb) = (reader($a), reader($b)); my ($all, $bad, $loosely, %kinds) = (0, 0, 0);
   for (['commit', "$a/commit", "$b/commit"], ['made-in', "$a/made-in", "$b/made-in"]) { my ($n, $x, $y) = @$_; die "same: the two differ in $n\n" if World::slurp($x) ne World::slurp($y) }
@@ -123,13 +123,13 @@ sub same {
   @both or die "same: the two share no test file\n";
   for my $test (@both) {
     my @x = calls_of($a, $test); my @y = calls_of($b, $test); my $differ = 0;
-    my $loose = grep { $test =~ $_ } @TESTS; my $text = $loose ? sub { masked($_[0]) =~ s/$time/<time>/gr } : \&masked;
+    my $loose; my $text = sub { $loose ? masked($_[0]) =~ s/$time/<time>/gr : masked($_[0]) }; my $these = 0;
     for my $i (0 .. ($#x > $#y ? $#x : $#y)) {
-      $all++;
+      $all++; $loose = grep { my $re = $_; ("$test " . ($i + 1)) =~ $re } @TESTS; $these++ if $loose;
       my ($p, $q) = ($x[$i], $y[$i]); my @why;
       if (!$p || !$q) { @why = ('call') }
       else {
-        push @why, $_ for grep { ($p->{$_} // '-') ne ($q->{$_} // '-') } qw(commit test n door bash umask code signal), $loose ? () : 'clock';
+        push @why, $_ for grep { ($p->{$_} // '-') ne ($q->{$_} // '-') } qw(commit test n door bash umask code signal), $loose ? () : qw(clock line);
         for my $k (qw(args script cwd env)) { push @why, $k if $text->(World::json($p->{$k})) ne $text->(World::json($q->{$k})) }
         for my $k ($loose ? () : 'stdin', qw(out err)) {
           my ($i, $j) = ($p->{$k}{id}, $q->{$k}{id});
@@ -141,10 +141,10 @@ sub same {
       $bad++; $differ++; $kinds{(split / /)[0]}++ for @why;
       printf "%s call %d %s: %s\n", $test, $i + 1, ($p // $q)->{door} . ' ' . join(' ', (@{($p // $q)->{args}})[0 .. 0]) x !!@{($p // $q)->{args}}, join ', ', @why;
     }
-    printf "%s: %d calls, %d differ%s\n", $test, scalar @x, $differ, $loose ? ' (without its times, input and folders)' : '';
-    $loosely += @x if $loose;
+    printf "%s: %d calls, %d differ%s\n", $test, scalar @x, $differ, $these ? " ($these of them without times, lines, input and folders)" : '';
+    $loosely += $these;
   }
-  printf "all: %d calls, %d the same, %d of them without times, input and folders, %d differ%s\n", $all, $all - $bad, $loosely, $bad, %kinds ? ' in ' . join(', ', map { "$_ $kinds{$_}" } sort keys %kinds) : '';
+  printf "all: %d calls, %d the same, %d of them without times, lines, input and folders, %d differ%s\n", $all, $all - $bad, $loosely, $bad, %kinds ? ' in ' . join(', ', map { "$_ $kinds{$_}" } sort keys %kinds) : '';
   exit($bad ? 1 : 0);
 }
 # The names at which two folders differ.
@@ -157,10 +157,10 @@ sub tree {
   my %all = map { $_ => 1 } map { keys %$_ } @t;
   for my $name (sort keys %all) {
     my ($p, $q) = map { $_->{$name} } @t;
-    if (!$p || !$q) { push @names, $name . ($p ? ' (in the first alone)' : ' (in the second alone)'); next }
     next if grep { "$at$name" =~ $_ } @FILES;
+    if (!$p || !$q) { push @names, $name . ($p ? ' (in the first alone)' : ' (in the second alone)'); next }
     if ($p->[0] ne $q->[0] || $p->[1] ne $q->[1]) { push @names, "$name (kind or mode)"; next }
-    if ($p->[2] ne $q->[2]) { push @names, "$name (time)"; next }
+    if ($p->[2] ne $q->[2] && !grep { "$at$name" =~ $_ } @TIMES) { push @names, "$name (time)"; next }
     next if $p->[3] eq $q->[3];
     if ($p->[0] eq 'd') { push @names, map { "$name/$_" } tree($ra, $rb, $p->[3], $q->[3], "$at$name/") }
     elsif (masked($ra->($p->[3])) ne masked($rb->($q->[3]))) { push @names, $name }
