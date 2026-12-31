@@ -392,6 +392,16 @@ describe("TWICE", () => {
     expect(same(one, summed("sum-three", "a job of pid 4711")).out).toMatch(/^a call 1 .*: out, before \(p\/hooks\/door\.sh\), after \(p\/hooks\/door\.sh and 2 more\)$/m);
   }, 60_000);
 
+  test("a sum taken again of the same text is noted once", () => {
+    const world = join(TMP, "sums-twice", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    const line = "for i in 1 2 3; do echo \"in $PWD\" | cksum; echo pid 4711 | cksum; echo plain | cksum; done | sort -u | grep -c .";
+    const heard = spawnSync("/bin/bash", ["-c", line], { cwd: world, encoding: "utf8", env: { PATH: `${join(world, "b")}:/usr/bin:/bin` } });
+    expect(heard.stdout.trim()).toBe("3");
+    expect(lines(join(world, "o/sums")).map((one) => one.split("\t")[2])).toEqual(["cksum", "cksum-hex", "cksum", "cksum-hex"]);
+  }, 60_000);
+
   test("a world's store of git is the same where the repository borrows its objects from one the fence closes", () => {
     const repo = repository("borrower");
     writeFileSync(join(repo, ".git/objects/info/alternates"), `${spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: ROOT, encoding: "utf8" }).stdout.trim()}/objects\n`);

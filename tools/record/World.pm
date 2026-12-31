@@ -144,6 +144,7 @@ sub fields { my ($list) = @_; map { [split /\t/] } grep { /\S/ && !/^#/ } split 
 # It keeps the sum of a text with a field that cannot repeat too, for that sum cannot either, and only its text says why.
 sub summed {
   my ($kind, $sum, $text) = @_;
+  return if exists sums()->{$sum};   # a door takes most of its sums again and again, of the same text
   my $f = fixed($text);
   return if $f eq $text && !grep { $_->[1] eq 'text' && $text =~ /$_->[2]/m } fields();
   my $fsum = $kind eq 'sha256' ? Digest::SHA::sha256_hex($f) : cksum($f);

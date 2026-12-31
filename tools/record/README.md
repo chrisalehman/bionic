@@ -22,7 +22,9 @@ It records only inside the fence, and starts itself through `tools/ts/fenced.ts`
 - `line`: a line that begins so may be there or not.
 - `file`: a file at such a path may differ, or be there or not.
 - `time`: when the file or folder at such a path was last written may differ.
-- `test`: of the calls the pattern names, by test file and number, the shell itself runs several processes at once, and it does not fix their order. So the times, the `line`, the input of each call and the folders may differ. The doors, their order, arguments, answers and codes may not.
+- `test`: of the calls the pattern names, by test file and number, the shell itself runs several processes at once and does not fix their order, or it reads the system's clock. So the times, the names of commits (which hold a time), the `line`, the input of each call and the folders may differ. The doors, their order, arguments, answers and codes may not.
+
+A sum of a text that holds such a field cannot repeat either. The recorder keeps that text in `sums.tsv`, and the comparison goes by the text without its fields, not by the sum.
 
 The judge uses the same list. For a call of a `test` row it can hold the program to its answer and its code, and to no time, and to a folder only where the call had none beside it.
 
@@ -38,7 +40,7 @@ Only a test file that passes is recorded from. `ran.tsv` has a line for each: na
 | `calls/<test>.jsonl` | One call a line, in the order they were started. |
 | `objects`, `objects.idx` | Each content once, deflated. A line of the index is `<id> <start> <length>` in `objects`; the id is the SHA-1 of the content. |
 | `output/<test>.txt` | All that a test file wrote, each check line in its place, of the files that failed too. |
-| `sums.tsv` | Sums the shell took of a text that holds a path of the run: sum, kind, id of the text. |
+| `sums.tsv` | Sums the shell took of a text that holds a path of the run or a field that cannot repeat: sum, kind, id of the text. |
 | `doors.tsv` | Each door and how many recordings it has. |
 | `cannot-repeat.tsv` | The fields that cannot repeat, as they were when it was made. |
 | `began` | The commit, written first: what `--after` goes by. |
@@ -80,13 +82,19 @@ A folder is a content too: a line for each name, `<kind> <mode> <time> <id> <nam
 
 **Start the stand-ins.** `record.sh stand-ins <world> <second>` puts in `<world>/b` the programs the recording ran with: a clock pinned at that second, git's dates, numbered temporary names, a calm machine, an `npm` that always answers the same. They also pin git's configuration. The person's and this Mac's are never read: a world's home has a `.gitconfig` with a name, an address and the first branch `main`, and where a test sets another home and names no configuration, git still finds `init.defaultBranch=main` in `<world>/o/gitconfig`. What a test sets itself stands. Git packs with one thread, so the same objects always give the same pack. `b` comes before the system's programs in the recorded search path, and a test's own folder of links points to it.
 
-**The clock stands still.** It moves on by a second when a test starts a door, and to its end when a sleep of a second or more ends. A sleep ended early does not move it. A shorter sleep, or one of a second inside a door, is a look at something and does not move it either, but for a loop that waits for the clock itself.
+**The clock stands still.** It moves on by a second when a test starts a door, and to its end when a sleep of a second or more ends. A sleep ended early does not move it. A shorter sleep, or one of a second inside a door, is a look at something and does not move it either, but for a loop that waits for the clock itself. Nor does one of half a minute or more, which only keeps a process alive or is a door's deadline.
 
 **The Mac shows through in places.** The search path is the system's and Homebrew's, so the doctor's answers say which of Homebrew's programs this Mac had. The person's home, settings and git configuration do not.
 
 ## What the recorder does to a test
 
-It changes three things in its copy of a test file: the system's `stat`, named by its whole path, becomes the stand-in; a `sleep` started under another name becomes the system's own; a folder made in `/tmp`, which the fence closes, is made in the world's temp folder. They are taken out again of what is kept.
+It changes five things in its copy of a test file or its prelude. They are taken out again of what is kept.
+
+- The system's `stat`, named by its whole path, becomes the stand-in.
+- A `sleep` started under another name becomes the system's own.
+- A folder made in `/tmp`, which the fence closes, is made in the world's temp folder.
+- Bash's `$RANDOM` becomes the world's next number, from 10001 on. A test writes it into files it commits, and so into the name of every commit after it.
+- The two builds `time-target` starts at once go one after the other.
 
 Every program is slower under the recorder. So that a test does not fail for that, its own short looks are three times as far apart, a deadline it lowers comes up to a second and a half later, and a script of its own that sleeps a second sleeps three. The pinned clock counts what was asked for.
 
