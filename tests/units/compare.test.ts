@@ -93,7 +93,7 @@ const asks = (): string => readFileSync(0, "utf8").replace(/^/gm, "got ").replac
 const EVERY_BYTE = Array.from({ length: 255 }, (_, i) => (i < 127 ? String.fromCharCode(i + 1) : String.fromCharCode(0xdc01 + i))).join("");
 
 const cases: readonly Case[] = [
-  { name: "says", said: { args: ["é", ""] }, right: (_, a, b) => `${a}|${b || "none"}\n`, wrong: [["printed", (_, a, b) => `${a}|${b || "none"}`], ["printed", (_, a) => `${a}|\n`]] },
+  { name: "says", said: { args: ["é", ""] }, right: (_, a, b) => `${a}|${b || "none"}\n`, wrong: [["printed", (_, a, b) => `${a}|${b || "none"}`], ["printed", (_, a) => `${a}|\n`], ["TOY_ROW", (st, a) => { st.TOY_ROW = a; return `${a}|none\n`; }]] },
   { name: "bytes_of", said: { args: [EVERY_BYTE] }, right: (_, a) => a, wrong: [["printed", (_, a) => a.slice(0, -1)]] },
   {
     name: "complains", said: { args: ["x"] }, right: (st, a) => { st.err(`no: ${a}\n`); return 3; },
@@ -188,6 +188,10 @@ describe("CALLS", () => {
     const notes: Translated<Toy> = (st, v) => { seen.push(`${st.bash.major} ${st.env["LANG"]}`); return range(st, v); };
     await told(toy, [["range", notes, { args: ["b"], locale: "C", bash: ["/bin/bash", "/bin/bash"] }]]);
     expect(seen).toEqual(["3 C"]);
+    seen.length = 0;
+    await told(toy, [["range", notes, { args: ["b"], locale: "C" }]]);
+    const majors = ["/bin/bash", "bash"].map((bash) => spawnSync(bash, ["-c", "echo ${BASH_VERSINFO[0]} C"], { encoding: "utf8" }).stdout.trim());
+    expect(seen).toEqual([...new Set(majors)]);
   }, 60_000);
 
   test("a name of the environment is there while the libraries load", async () => {
@@ -232,6 +236,9 @@ describe("CALLS", () => {
     const nothing = (): Said => 127;
     expect((await told(toy, [["not_a_function", nothing, { bash: PLAIN }]]))[0]).toContain("command not found");
     expect((await told({ ...toy, load: [join(place, "none.sh")] }, [["says", nothing, { bash: PLAIN }]]))[0]).toContain("no such file: ");
+    const broken = join(place, "broken.sh");
+    writeFileSync(broken, "says() { echo a; }\nif then\n");
+    expect((await told({ ...toy, load: [broken] }, [["says", () => "a\n", { bash: PLAIN }]]))[0]).toContain("syntax error");
   }, 60_000);
 });
 
