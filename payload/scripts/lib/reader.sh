@@ -1108,7 +1108,7 @@ _READER_CONFIG="Run: name seed intent rigor regression whole-run project-regress
  $_READER_BRANCHES Paths: project docs tmp archive-root requirements spec adrs
  Shape: surface_type language has_ui multi_agent deploy_target environments parallel-budget
  Gates: walk architecture architecture-reason design-interview permission-answers permission-screen screen-commands notify Models: model_plan"
-# Names an older header may hold that no program reads: the facts pass over them, so nobody is shown a setting with no effect.
+# Names an old header may hold that no program reads, so the facts pass over them.
 _READER_RETIRED="use_worktree cleanup_on_finish"
 _reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <what it means>]`, or `not declared`
   local h k v s w root lvl

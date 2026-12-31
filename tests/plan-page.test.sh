@@ -677,9 +677,8 @@ pf step0
 expect_eq "FG-7 AC-32.3 an old plan's use_worktree and cleanup_on_finish print no line, while another key that is no setting does" "0|1" \
   "$(printf '%s\n' "$PFO" | /usr/bin/grep -cE 'use_worktree|cleanup_on_finish')|$(pf_has 'odd-key: kept · from the plan')"
 # fg_pages <pattern> -> the pages the tool loads or shows that hold it, one a line
-fg_pages() { (cd "$FG_TOP" && /usr/bin/grep -rlE -- "$1" skills agents agents-src payload/context payload/commands README.md); }
-FG_TOP="$(cd "$BIONIC_HOOKS_DIR/.." && pwd -P)"
-expect_nonempty "FG-8 precondition: the search of the pages reads them, a flag still asked for being found" "$(fg_pages 'multi_agent' | /usr/bin/grep -x 'skills/canonical-sdlc/steps/0.md')"
+fg_pages() { (cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE -- "$1" skills agents agents-src payload/context payload/commands README.md); }
+expect_contains "FG-8 precondition: the same search finds a flag still asked for" "skills/canonical-sdlc/steps/0.md" "$(fg_pages multi_agent)"
 expect_eq "FG-8 AC-32.3 no page names either setting" "" "$(fg_pages 'use_worktree|cleanup_on_finish|opt-in flag')"
 expect_eq "FG-1 the configuration's facts print under the six groups, in order, then the document" "0|Run Branches Paths Shape Gates Models Document" \
   "$PFX|$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
