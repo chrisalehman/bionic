@@ -206,7 +206,7 @@ current_admit() {
 # Appends nothing. Reads PV_* as `plan_verb_open` set them.
 advance_judge() {
   local out rc PV_KEY="$1" PV_CHECK=1
-  out="$(current_admit 2>&1)"; rc=$?
+  out="$(exec 2>&1; trap 'run_last $?' EXIT; current_admit)"; rc=$?
   if [ "$rc" -eq 0 ]; then
     say "current $PV_KEY --check: would advance"
     [ -z "$out" ] || printf '%s\n' "$out"

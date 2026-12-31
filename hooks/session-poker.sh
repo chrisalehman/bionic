@@ -109,7 +109,10 @@ say()  { printf 'poker: %s\n' "$1"; }
 # fact no word supplies.
 die()  {
   printf 'poker: %s\n' "$1" >&2; DIE_SAID="${DIE_SAID:-$1}"
-  case "${FUNCNAME[1]:-}:$1" in poker_un*|*"— ${ACTS_WORD_SAID:-|}") LIFT_SAID="" ;; *":REFUSED — "*) ! bionic_need acts.sh lift_typed || ! lift_typed "$VERB ${1#*— }" || lift_arm 1 ;; esac
+  case "${FUNCNAME[1]:-}:$1" in
+    poker_un*|*"— ${ACTS_WORD_SAID:-|}"|*" would be refused, so no call is printed"*) LIFT_SAID="" ;;
+    *":REFUSED — "*) ! bionic_need acts.sh lift_typed || [ "$VERB" = lift ] || ! lift_typed "$VERB" "${1#*— }" || [ -n "${PV_CHECK:-}" ] || lift_arm 1 ;;
+  esac
 }
 # THE LAST LINE OF A REFUSAL OF START, RULE AND AMEND IS `run: <command>`: the one a person pastes. A refusal that knows
 # a better command than the verb's own form says it with die_run; the exit trap adds the form to any other non-zero exit.
@@ -178,7 +181,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> | <setting> --undo   record the person's choice of a setting on the lead's word: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend --why '<reason>'   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
-  die "  bash ${HOOK_DIR}/session-poker.sh lift <reason> --why '<the person's words>'   on the person's word, open the one act that was refused for that reason, once, at the head it was refused at; each refusal ends with its own lift line; an act that asks by Claude Code's prompt still asks"
+  die "  bash ${HOOK_DIR}/session-poker.sh lift <key>   open the one act a refusal's last line names, once, at this head, on the person's yes: run it straight away and ask nothing in chat, since Claude Code's prompt asks them; an act that asks there still asks"
   die "  bash ${HOOK_DIR}/session-poker.sh end   end the bound run: one abandon event, which asks nothing, since reopen undoes it"
   die "  bash ${HOOK_DIR}/session-poker.sh reopen   open this session's ended run again: each end cancelled, so it reads as before"
   die "  bash ${HOOK_DIR}/session-poker.sh withdraw <row>   take the row's landing off the line, with who took it off; it does not land"
@@ -563,10 +566,13 @@ case "$VERB" in
   plan-amend)
     { [ $# -eq 2 ] && [ "$1" = --why ] && [ -n "$2" ] && AM_WHY="$2"; } || usage "plan-amend takes --why '<reason>' and no other words: it shows the change and asks it; the person's reply, typed after that, is recorded by approve plan."
     ;;
-  bypass|lift)
+  lift)
+    case "$#:${1:-}" in 1:|1:*[!A-Za-z0-9.+-]*|[!1]*) usage "lift takes the key alone, as the refusal's last line prints it." ;; esac
+    LF_KEY="$1" ;;
+  bypass)
     [ $# -eq 3 ] && [ "$2" = --why ] && [ -n "${1//[[:space:]]/}" ] && [ -n "${3//[[:space:]]/}" ] \
-      || usage "$VERB takes '<$([ "$VERB" = lift ] && echo "the reason, as the refusal's lift line prints it" || echo "what was done")>' --why '<reason>'."
-    case "$1$3" in *$'\n'*|*$'\r'*|*'|'*) usage "$VERB takes one line, no '|'." ;; esac
+      || usage "bypass takes '<what was done>' --why '<reason>'."
+    case "$1$3" in *$'\n'*|*$'\r'*|*'|'*) usage "bypass takes one line, no '|'." ;; esac
     BY_ACT="$1"; BY_WHY="$3"
     ;;
   test-place)
@@ -1808,7 +1814,8 @@ case "$VERB" in
   override) poker_verb_override ;;
   plan-amend) poker_verb_plan_amend ;;
   check-from) poker_verb_check_from ;;
-  bypass|lift) poker_verb_bypass ;;
+  bypass) poker_verb_bypass ;;
+  lift) poker_verb_lift ;;
   end) poker_verb_end ;;
   reopen) poker_verb_reopen ;;
   withdraw) poker_verb_queue ;;

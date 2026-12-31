@@ -9,16 +9,16 @@ declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${
 # `<what>=<register keys>` joined by `;`, or `-`. A row with a question asks. A lead row is the lead's alone.
 ACTS_TABLE='gh pr merge	permanent	-	a merge=hold:merge approve:merge	Merge this pull request?
 pushes to the integration branch	permanent	-	a push=gate:* approve:push	Push straight to the integration branch?
-rewrites or deletes	permanent	-	a rewrite of history=gate:* approve:rewrite	Rewrite or delete this on the host, where nothing here brings it back?
-leaves the machine	permanent	-	-	Run this, a change on the host the table has no row for?
+rewrites or deletes	permanent	-	a rewrite of history=gate:* approve:rewrite	Rewrite or delete this on the code host, with no way back?
+leaves the machine	permanent	-	-	Run this? It changes something on the code host.
 session-poker.sh approve raise live-spend	paid	-	-	Raise what this run may spend, in dollars?
 session-poker.sh decisions rule release-over	public	none: no verb lifts a waiver	-	Release over these bad results?
 session-poker.sh decisions rule finding	protection	session-poker.sh decisions put <D> again	-	Record this as your call?
 session-poker.sh finding-move --starter person	protection	session-poker.sh finding-move <id> <its old place>	-	Record this as your call?
-pushes a tag	public	-	a tag=gate:* approve:tag	Put this tag on the host, where everyone sees it?
+pushes a tag	public	-	a tag=gate:* approve:tag	Put this tag on the code host, where everyone sees it?
 publishes	public	-	-	Publish this release or package?
-changes protection	protection	-	-	Change who can see or reach this on the host, or its secrets or settings?
-changes the screen	protection	-	-	Change this screen?
+changes protection	protection	-	-	Change who can see or reach this on the code host, or its secrets or settings?
+changes the screen	protection	-	-	Change when this screen asks?
 session-poker.sh standing permit	protection	session-poker.sh standing lift <n>	-	Give this permission?
 git push	lead	-	-
 git tag	lead	-	-
@@ -53,7 +53,7 @@ session-poker.sh reviews-part	lead	git revert <the commit>	-
 session-poker.sh decisions	lead	session-poker.sh decisions put <D> again	-
 session-poker.sh asks	lead	none needed: the question opens again at its next act	-
 session-poker.sh bypass	lead	none: the record stands	-
-session-poker.sh lift	lead	none needed: it opens one act, at one head	-
+session-poker.sh lift	protection	none needed: it opens one act, at one head	-	Let this through once?
 session-poker.sh end	lead	session-poker.sh reopen	-
 session-poker.sh reopen	lead	session-poker.sh end	-
 session-poker.sh instruct	lead	session-poker.sh instruct lift <I>	-
@@ -384,12 +384,14 @@ ACTS_PERMIT_ROW="session-poker.sh standing permit"
 ACTS_RAISE_ROW="session-poker.sh approve raise live-spend"
 ACTS_OVER_ROW="session-poker.sh decisions rule release-over"
 ACTS_RULE_ROW="session-poker.sh decisions rule finding"
+ACTS_LIFT_ROW="session-poker.sh lift"
 ACTS_CALL_ROW="session-poker.sh finding-move --starter person"
 # No permission covers one of these, and each but the first is asked whatever the screen's switch says.
 ACTS_EACH="$ACTS_PERMIT_ROW
 $ACTS_OVER_ROW
 $ACTS_RULE_ROW
-$ACTS_CALL_ROW"
+$ACTS_CALL_ROW
+$ACTS_LIFT_ROW"
 # _acts_over: a ruling of an option that releases over bad results, by any of its three commands, is ACTS_OVER_ROW, its
 # object the version and each result as the decision was put; one that calls a cause is ACTS_RULE_ROW, and the person's
 # call typed ACTS_CALL_ROW, the object each cause, its rating and the call. The verb refuses one this did not see (acts_shown).
@@ -440,7 +442,7 @@ acts_permit() {
   ACTS_P_WHY="standing permit takes <words> --act <act> --on <thing>, each one quoted word, on one line"
   [ "$#:${2:-}:${4:-}" = 5:--act:--on ] && [ -n "${1// /}" ] && [ -n "${5// /}" ] || return 1
   case "$1$3$5" in *[$'\t\r\n']*) return 1 ;; esac
-  ACTS_P_SAID="$1"; ACTS_P_ACT="$3"; ACTS_P_SCOPE="$(acts_scope "$3" "$5")"; ACTS_P_SAYS="$3 on $5, in your words: $1"
+  ACTS_P_SAID="$1"; ACTS_P_ACT="$3"; ACTS_P_SCOPE="$(acts_scope "$3" "$5")"; ACTS_P_SAYS="${3/#leaves the machine/a change on the code host}: $5, in your words: $1"
   if ! acts_row "$3" || [ -z "$ACTS_QUESTION" ] || [ "$ACTS_KIND" = '!' ] || _acts_each "$3"; then
     ACTS_P_WHY="'$3' is no act a permission covers; these are: $(acts_names ask | /usr/bin/grep -vxF "$ACTS_EACH" | paste -sd, -)"; return 1
   fi
@@ -504,6 +506,25 @@ _acts_push() {
   _ACTS_OBJECT="${refs:0:300} to ${GIT_REMOTE:-its upstream}"
   for _ACTS_NAME in "${del:+rewrites or deletes}" "${main:+pushes to the integration branch}" "${tag:+pushes a tag}" \
     "${other:+leaves the machine}" "git push"; do [ -z "$_ACTS_NAME" ] || break; done
+  _acts_push_said "$other"
+}
+
+# _acts_push_said <1 when no branch here holds what it pushes> -> _ACTS_AT, the code host by its name, and _ACTS_SAID, the
+# question, in the words of what the push does there. One git does not show whole keeps its row's.
+_acts_push_said() {
+  local n="$refs" k=""
+  case "$GIT_REMOTE $(_acts_ref remote get-url "${GIT_REMOTE:-origin}")" in *github.com*) _ACTS_AT=GitHub ;; *gitlab.com*) _ACTS_AT=GitLab ;; *bitbucket.org*) _ACTS_AT=Bitbucket ;; esac
+  case "$n" in *"$GIT_PUSH_UNNAMED"*) return ;; esac
+  case "$GIT_REFSPECS:$n" in :*|*:HEAD|*:@) n="${ACTS_BRANCH:-the current branch}" ;; esac
+  case "$n" in *'*'*) n="every branch" ;; *tag,\ *) n="${n//tag, /}"; k="the tag " ;; *refs/*|"the current branch") ;; *) k="the branch " ;; esac
+  case "$_ACTS_NAME" in
+    "rewrites or deletes") _ACTS_SAID="$([ "$GIT_FORCE$GIT_DELETE" = 01 ] && printf Delete || printf Overwrite) $k$n on the code host, with no way back?" ;;
+    "pushes to the integration branch") _ACTS_SAID="Push straight to $n on the code host?" ;;
+    "pushes a tag") n="the tag $n"; [ "$GIT_TAGS" = 0 ] || n="every tag you have"; _ACTS_SAID="Put $n on the code host, where everyone sees it?" ;;
+    "leaves the machine")
+      [ -z "$k" ] || [ -z "$1" ] || _acts_ref show-ref -q --verify "refs/remotes/${GIT_REMOTE:-origin}/$n" || k="the new branch "
+      _ACTS_SAID="Push $k$n to the code host?" ;;
+  esac
 }
 
 # _acts_sent -> 0 when an earlier part, a file it writes, a function or a setting may move the push, or git cannot say.
@@ -627,6 +648,7 @@ _acts_host() {
   local u="$GIT_ARGV_US"
   bionic_need grant.sh grant_host_change && grant_host_change "$1" || return 1
   grant_gh_call "$1"; _git_argv_skip "$1"
+  case "$GIT_ARGV_REST" in gh"$u"*) _ACTS_AT=GitHub ;; esac
   _ACTS_NAME="${GRANT_PLACE:-leaves the machine}"; _ACTS_OBJECT="${GIT_ARGV_REST:0:300}"; _ACTS_OBJECT="${_ACTS_OBJECT//"$u"/ }"
   case "$GRANT_GH_SUB:$GRANT_GH_VERB:$u$GIT_ARGV_REST$u" in
     pr:merge:*) _ACTS_NAME="gh pr merge"; _acts_merge ;;
@@ -763,6 +785,7 @@ _acts_arms() {
 }
 _acts_arm() {
   local g
+  _ACTS_SAID=""; _ACTS_AT=""
   if acts_call "$1"; then [ -z "${2:-}" ] || local ACTS_UNKNOWN; _acts_bionic; return; fi
   _acts_git "$1"; g=$?
   [ "$g" != 1 ] || { _acts_host "$1"; g=$?; }
@@ -845,9 +868,10 @@ acts_ask() {
     [ "$_ACTS_VARS" = "$line" ] || { _acts_fed; ! _acts_seg "$_ACTS_VARS$_ACTS_FED" || continue; [ -n "$_ACTS_LATER" ] || continue; }
     ! _acts_arms "$line" || _acts_add
   done <<< "$segs"
-  ! _acts_settings || { _acts_add; yes=", and if the file then says off, this yes confirms it"; }
+  _ACTS_SAID=""; ! _acts_settings || { _acts_add; yes=" If that turns this screen off, approving confirms it."; }
   [ -n "$ACTS_ASKS" ] || return 1
-  ACTS_SAY="$say Yes runs it once$yes; No leaves it not run."
+  ACTS_SAY="$say It runs once if you approve, and not at all if you decline.$yes"
+  [ "${ACTS_ASKS%%"$ACTS_TAB"*}" != "$ACTS_LIFT_ROW" ] || ACTS_SAY="${ACTS_SAY/not at all/stays refused}"
   case "$_ACTS_CMD" in *BIONIC_RULING=*) ! _acts_cited || return 1 ;; esac
   return 0
 }
@@ -933,8 +957,8 @@ acts_ask_write() {
   _acts_setting
   [ "$EDIT_APPLIED" = 1 ] && [ "$_ACTS_OBJECT" != "$old" ] || return 1
   _acts_rows "$CONFIG_VALUE"
-  _ACTS_NAME="changes the screen"; _acts_add
-  ACTS_SAY="$say Yes changes it; No leaves it. With nobody here to answer, it is not changed."
+  _ACTS_NAME="changes the screen"; _ACTS_SAID=""; _acts_add
+  ACTS_SAY="$say It changes if you approve, and stays as it is if you decline."
 }
 _acts_setting() {  # [<state>] -> _ACTS_OBJECT, the switch and the list in CONTENT; the switch on, where <state> is not off
   config_read permission-screen /dev/stdin <<< "$CONTENT"
@@ -945,19 +969,17 @@ _acts_setting() {  # [<state>] -> _ACTS_OBJECT, the switch and the list in CONTE
   _ACTS_OBJECT="$_ACTS_OBJECT; screen-commands: ${CONFIG_VALUE:-none}"
 }
 
-# acts_fold_ask [<words after ACTS_SAY>]: every screen opens here, on ACTS_NUM: the run's next decision number, else why
-# there is none. A number not read never lets the act run unasked.
+# acts_fold_ask: every screen opens here, its number ACTS_NUM, the run's next, for the log alone. A number not read never
+# lets the act run unasked.
 ACTS_NUM=""
 acts_fold_ask() {
   local kept=""
-  [ "$SCREEN_STATE" != unconfirmed ] || kept=" The settings say off and no yes to it is kept, so the screen is on."
+  [ "$SCREEN_STATE" != unconfirmed ] || kept=" The settings turn this screen off, but no yes to it is kept, so it still asks."
   ACTS_NUM=""
   if bionic_need owed.sh decision_next && OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${BIONIC_BOUND_PLAN:-}" _owed_at; then
-    if [ -n "$_OWED_P" ]; then ACTS_NUM="$(decision_next "$_OWED_P" "$_OWED_R")" || ACTS_NUM=""
-    elif [ -z "${BIONIC_BOUND_PLAN:-}" ]; then ACTS_NUM="No run, so no number"; fi
+    [ -z "$_OWED_P" ] || ACTS_NUM="$(decision_next "$_OWED_P" "$_OWED_R")" || ACTS_NUM=""
   fi
-  [ -n "$ACTS_NUM" ] || ACTS_NUM="The run's log is unread, so no number"
-  fold_ask "$ACTS_NUM · $ACTS_SAY$kept${1:-}"
+  fold_ask "$ACTS_SAY$kept"
 }
 
 # acts_wall_write: a Write or Edit of TOOL on FILE_PATH, asked about as walls.sh's wall_ask asks about a command.
@@ -976,8 +998,10 @@ acts_whole() {
   return 2
 }
 
-# _acts_add: acts_ask's record of the act _acts_arms found, in its ACTS_ASKS, say and have, once per act and object.
+# _acts_add: acts_ask's record of the act _acts_arms found, in its ACTS_ASKS, say and have, once per act and object. The
+# screen shows the command itself, so say names the thing where a row knows it and never repeats the command.
 _acts_add() {
+  local q o
   acts_row "$_ACTS_NAME" || { ACTS_UNREAD="${ACTS_UNREAD:-$_ACTS_OBJECT}"; return 0; }
   [ "$ACTS_KIND" != '!' ] || { ACTS_BAD="${ACTS_BAD:-$ACTS_QUESTION}"; return 0; }
   if [ "$_ACTS_NAME" = "$ACTS_PERMIT_ROW" ]; then _ACTS_COMMIT="$ACTS_P_SCOPE$ACTS_TAB$ACTS_P_ACT$ACTS_TAB$ACTS_P_SAID"
@@ -989,7 +1013,15 @@ _acts_add() {
   have="$have$_ACTS_NAME|$_ACTS_OBJECT "
   ACTS_ASKS="${ACTS_ASKS:+$ACTS_ASKS
 }$_ACTS_NAME$ACTS_TAB$_ACTS_OBJECT${_ACTS_COMMIT:+$ACTS_TAB$_ACTS_COMMIT}"
-  say="${say:+$say }$ACTS_QUESTION${_ACTS_OBJECT:+ ($_ACTS_OBJECT)}"
+  q="${_ACTS_SAID:-$ACTS_QUESTION}"; o="$_ACTS_OBJECT"
+  while [[ $o =~ (^|\;\ )D[0-9]+,\  ]]; do o="${o/"${BASH_REMATCH[0]}"/${BASH_REMATCH[1]}}"; done
+  case "$_ACTS_NAME:$o" in
+    "gh pr merge:"*"pull request"*) q="Merge ${o%%; the close*}?"; [ "$o" = "${o#*; the close then }" ] || q="$q The run's close then ${o#*; the close then }." ;;
+    "$ACTS_RAISE_ROW:--to "[0-9]*) o="${o#--to }"; q="Raise what this run may spend to ${o%% *} dollars?" ;;
+    "$ACTS_LIFT_ROW:"?*) lift_words "$o"; q="$LIFT_WORDS" ;;
+    "session-poker.sh "*:?*|"changes the screen:"*) q="$q ($o)" ;;
+  esac
+  say="${say:+$say }${q//the code host/${_ACTS_AT:-the code host}}"
 }
 
 # An ask's question is open only while its asker is at the prompt: the hook after a call that ran closes it, and,
@@ -1239,25 +1271,49 @@ _acts_typed_in() {
     line_kv("object") == ENVIRON["_ACTS_T"] && line_kv("by") == "lead" && (u == "" || line_kv("use") == u) { f = 1 } END { exit !f }' 2>/dev/null
 }
 
-# A LIFT opens one refused act, once, on the person's word: a hand event keyed `<reason>@<working head>`, its use a `lifted` one.
+# A LIFT opens one refused act, once, on the person's yes at Claude Code's prompt: a hand event of the key, `<what was
+# refused>.<why>`, with the session and the working head it was given at, its use a `lifted` one. The session's file holds
+# the head of an unused one, so a refusal with none starts no program. A read that fails is no lift.
 LIFT_KEY=""; LIFT_SAID=""; LIFT_PLAN=""; LIFT_ARM=""
-# <plan> <reason> -> 0 an unused one stands; 1 none, LIFT_SAID the line that opens it, empty with no run
+# <plan> <what> <why> [<what> <why>]... -> 0 an unused one stands; 1 none, LIFT_SAID the line that asks for it, empty with no run
 lift_stands() {
-  local LC_ALL=C h r
-  LIFT_PLAN="$1"; LIFT_SAID=""
-  [ -f "$1" ] && bionic_need line.sh line_head && bionic_need reader.sh reader_kinds && bionic_need roots.sh plugin_root || return 1
-  h="$(line_head "$1" 2>/dev/null)" || h="$(git rev-parse HEAD 2>/dev/null)"
-  r="$(printf '%s\n' "$2" | sed -e '1!d;s/[:;,(].*//;s/\. .*//;s|[^ ]*/||g;s/[^A-Za-z0-9]\{1,\}/-/g;s/^-//;s/-$//')"
-  LIFT_KEY="$r@${h:0:8}"
-  LIFT_SAID="lift it once, on the person's word: bash $(printf %q "$(plugin_root)/hooks/session-poker.sh") lift $LIFT_KEY --why '<their words>'"
-  reader_kinds "$(line_record "$1")" hand,lifted -v k="$LIFT_KEY" 'line_kv("act") == k { n += line_kv("ev") == "lifted" ? -1 : line_kv("what") == "lift" } END { exit n < 1 }'
+  local LC_ALL=C r w f h="" IFS=$' \t\n'; local -a a
+  LIFT_PLAN="$1"; LIFT_SAID=""; LIFT_KEY=""; shift
+  [ -f "$LIFT_PLAN" ] && _lift_file || return 1
+  while [ $# -gt 1 ]; do
+    r="${2%%$'\n'*}"; r="${r%%[:;,(]*}"; r="${r%%. *}"; r="${r//\'/}"; read -ra a <<< "$r"; f=""
+    for w in ${a[@]+"${a[@]}"}; do f="$f ${w##*/}"; done
+    f="${f//[!A-Za-z0-9]/-}"; while case "$f" in *--*) ;; *) false ;; esac; do f="${f//--/-}"; done
+    f="${f#-}"; LIFT_KEY="$LIFT_KEY${LIFT_KEY:++}$1.${f%-}"; shift 2
+  done
+  LIFT_KEY="${LIFT_KEY:0:180}"; _lift_file; printf -v r %q "$_ROOTS_PAYLOAD_DIR/hooks/session-poker.sh"
+  LIFT_SAID="lift it once (run this straight away: Claude Code's prompt asks the person): bash $r lift $LIFT_KEY"
+  { [ -f "$_LIFT_F" ] && IFS= read -r h < "$_LIFT_F"; } 2>/dev/null
+  [ -n "$h" ] && bionic_need line.sh line_head && bionic_need reader.sh reader_kinds && _LIFT_HEAD="$(line_head "$LIFT_PLAN")" && [ "$_LIFT_HEAD" = "$h" ] \
+    && [ "$(reader_kinds "$(line_record "$LIFT_PLAN")" hand,lifted -v k="$LIFT_KEY" -v h="$_LIFT_HEAD" -v s="$_LIFT_SID" '
+      line_kv("act") == k && line_kv("head") == h && line_kv("by") == s { n += line_kv("ev") == "lifted" ? -1 : line_kv("what") == "lift" }
+      END { if (n > 0) print "stands" }' 2>/dev/null)" = stands ]
 }
-lift_typed() {
+_lift_file() {  # LIFT_PLAN, LIFT_KEY -> _LIFT_F and _LIFT_SID; 1 with no session, or a plan of no project
+  _LIFT_SID="${BIONIC_SID:-${CLAUDE_CODE_SESSION_ID:-}}"; _LIFT_F="${LIFT_PLAN%%/.bionic/docs/*}"
+  [ -n "$_LIFT_SID" ] && [ "$_LIFT_F" != "$LIFT_PLAN" ] && bionic_need roots.sh plugin_root || return 1
+  case "$_LIFT_SID" in planverb-*) return 1 ;; esac
+  _LIFT_F="$_LIFT_F/.bionic/tmp/lift-$_LIFT_SID.$LIFT_KEY.state"
+}
+lift_words() {  # <key> -> LIFT_WORDS, the question the person answers
+  local k="+$1"
+  k="${k//+ask./+command.}"; k="${k//./: }"; k="${k//+/; the }"
+  k="${k#; }"; LIFT_WORDS="Let this through once? bionic refused ${k//-/ }."
+}
+lift_typed() {  # <what> <why> -> lift_stands for the session's open run
   local r
   r="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"
-  case "$r" in 'bound-open '*) lift_stands "${r#* }" "$1" ;; *) LIFT_SAID=""; return 1 ;; esac
+  case "$r" in 'bound-open '*) lift_stands "${r#* }" "$@" ;; *) LIFT_SAID=""; return 1 ;; esac
 }
-lift_spend() { line_event "$LIFT_PLAN" lifted "act=$LIFT_KEY" && LIFT_SAID="" && printf "lifted once, on the person's word: %s\n" "$LIFT_KEY" >&2; }
+lift_spend() {
+  rm "$_LIFT_F" 2>/dev/null && line_event "$LIFT_PLAN" lifted "act=$LIFT_KEY" "head=$_LIFT_HEAD" "by=$_LIFT_SID" && LIFT_SAID="" \
+    && printf "lifted once, on the person's yes: %s\n" "$LIFT_KEY" >&2
+}
 # <codes> -> the refusing caller's next `exit` or `return` with one of them is skipped, so the act goes on past it. Any
 # other way out ends the arming and the refusal stands, as it does when the use cannot be logged.
 lift_arm() {

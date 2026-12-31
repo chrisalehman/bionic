@@ -1146,7 +1146,7 @@ os_do "$(printf '%s\n' "$FC_OUT" | sed -n 's/.*\(gh pr merge .*\)/\1/p')"
 expect_eq "OS-1 every command went through, the last a merge" "000000000|1" \
   "$OS_RCS|$(git -C "$TMPROOT/os.git" rev-list --count --merges main)"
 expect_eq "OS-2 the merge alone opened a screen, and a raise in dollars opens one" "|yes|yes" \
-  "$OS_REL|$(fc_has "$OS_ASKED" 'Merge this pull request?')|$(fc_has "$(os_gate "$OS_P approve raise live-spend --to 500")" 'in dollars?')"
+  "$OS_REL|$(fc_has "$OS_ASKED" 'Merge pull request')|$(fc_has "$(os_gate "$OS_P approve raise live-spend --to 500")" 'to 500 dollars?')"
 FC_OUT="$OS_PAGE"
 expect_eq "OS-3 the waivers, the raises, then each other call, all before the first decision, and the yes stands for them" \
   "waiver no host,waiver read by hand,raise 2 to 3,person-raise 10000 to 12000,person-raise 12000 to 13000,repeat,fourth-fix,born,born,decision|1" \

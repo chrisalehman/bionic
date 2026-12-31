@@ -806,7 +806,7 @@ gc_put D1 two.md#1 --grants 1=release-over --changed x; GC_S="$GC_S$RC$(outg -c 
 expect_eq "GR-8e a cause no registered review holds, both calls by one option, and one beside a release over bad results: each refused, nothing written" "11111111|$GC_M" "$GC_S|$(cksum < "$LG")"
 ro_type decisions rule D1 --option 1
 expect_eq "GR-9 the ruling asks at Claude Code's prompt, which shows the cause, its rating and the call" "1|1" \
-  "$(/usr/bin/grep -c 'Record this as your call?' <<< "$RO_ASK")|$(/usr/bin/grep -c "D1, $GC_D/two.md#1, rated S3, .*A save can be lost.*: it ships" <<< "$RO_ASK")"
+  "$(/usr/bin/grep -c 'Record this as your call?' <<< "$RO_ASK")|$(/usr/bin/grep -c "($GC_D/two.md#1, rated S3, .*A save can be lost.*: it ships" <<< "$RO_ASK")"
 ro_run; GC_S="$RC|$(outg -c 'stands once this call returns')|$(gc_n '|ev=finding|')"; ro_ran agent-gc; GC_S="$GC_S|$(gc_n '|ev=finding|')"; ro_ran; ro_ran
 expect_eq "GR-9b the verb writes no call, nor does an agent's report; the lead's writes one, once: the person's, by their reply, that option's reason and that decision" "0|1|0|0|1|1" \
   "$GC_S|$(gc_n '|ev=finding|')|$(gc_n "|ev=finding|ref=$GC_D/two.md#1|to=defer|by=$GIT_AUTHOR_NAME|.*said=1|via=D1|.*why=it holds|")"

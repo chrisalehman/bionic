@@ -757,11 +757,23 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     exit 0
   }
 
-  # bypass, lift: one hand event, `what=<verb> act=<act or key> why=<reason>`, in the open run's log.
+  # bypass: one hand event, `what=bypass act=<what was done> why=<reason>`, in the bound open run's log.
   poker_verb_bypass() {
     poker_needs_open_run "to record it in"
-    poker_hand "$VERB" "$BY_WHY" "act=$BY_ACT" 2>/dev/null || poker_unwritten "the $VERB in the run's log" "$VERB with the same arguments" 1
-    say "$VERB — $(clean "$BY_ACT"): one hand event in the run's log."
+    poker_hand bypass "$BY_WHY" "act=$BY_ACT" 2>/dev/null || poker_unwritten "the bypass in the run's log" "bypass with the same arguments" 1
+    say "bypass — $(clean "$BY_ACT"): one hand event in the run's log."
+    exit 0
+  }
+  # lift: one hand event of the key at the working head, and the session's file that says it is unused (lib/acts.sh, A LIFT).
+  poker_verb_lift() {
+    local h
+    poker_needs_open_run "to record it in"
+    acts_shown "$POKER_RUN_PLAN" object "$LF_KEY" || { die "REFUSED — Claude Code's prompt did not show the person this lift, so no yes to it is known; nothing is lifted. Fix: type it again, alone"; exit 1; }
+    h="$(line_head "$POKER_RUN_PLAN" 2>/dev/null)" && [ -n "$h" ] || { die "REFUSED — the run's working branch names no commit here, so nothing is lifted"; exit 1; }
+    lift_words "$LF_KEY"; LIFT_PLAN="$POKER_RUN_PLAN"; LIFT_KEY="$LF_KEY"
+    _lift_file && poker_hand lift "yes at Claude Code's prompt to: $LIFT_WORDS" "act=$LF_KEY" "head=$h" 2>/dev/null && printf '%s\n' "$h" > "$_LIFT_F" \
+      || poker_unwritten "the lift in the run's log" "lift $LF_KEY" 1
+    say "lift — $LF_KEY: its act goes through once at ${h:0:8}. Run it again now."
     exit 0
   }
 

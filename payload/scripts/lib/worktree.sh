@@ -200,7 +200,7 @@ wt_lift() {  # <refusal> -> 0 a lift of its reason stands; 1 none, WT_LIFT_SAID 
   WT_LIFT_SAID=""
   case "$WT_LIFTS" in *" ${1%% *} "*) ;; *) return 1 ;; esac
   bionic_need acts.sh lift_typed || return 1
-  lift_typed "${1%% *}" || { WT_LIFT_SAID="${LIFT_SAID:+ · $LIFT_SAID}"; return 1; }
+  lift_typed worktree "${1%% *}" || { WT_LIFT_SAID="${LIFT_SAID:+ · $LIFT_SAID}"; return 1; }
 }
 _wt_refuse() {
   local rc=2

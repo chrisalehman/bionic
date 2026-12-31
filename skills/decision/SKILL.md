@@ -27,16 +27,16 @@ The acts listed below under "Always the person's" are a floor: no judgment lifts
 - **Always the person's:** a command whose harm they cannot undo from their seat asks by Claude Code's prompt. `permission-screen: off` in `.bionic/config.yaml` opens none but a release over bad results and their call on a cause; the lead runs it only on their word in chat. One not read whole, or a bionic verb with no row in `lib/acts.sh`, is refused unasked. Its rows that ask:
   - `gh pr merge`: Merge this pull request?
   - `pushes to the integration branch`: Push straight to the integration branch?
-  - `rewrites or deletes`: Rewrite or delete this on the host, where nothing here brings it back?
-  - `leaves the machine`: Run this, a change on the host the table has no row for?
+  - `rewrites or deletes`: Rewrite or delete this on the code host, with no way back?
+  - `leaves the machine`: Run this? It changes something on the code host.
   - `session-poker.sh approve raise live-spend`: Raise what this run may spend, in dollars?
   - `session-poker.sh decisions rule release-over`: Release over these bad results?
   - `session-poker.sh decisions rule finding`: Record this as your call?
   - `session-poker.sh finding-move --starter person`: Record this as your call?
-  - `pushes a tag`: Put this tag on the host, where everyone sees it?
+  - `pushes a tag`: Put this tag on the code host, where everyone sees it?
   - `publishes`: Publish this release or package?
-  - `changes protection`: Change who can see or reach this on the host, or its secrets or settings?
-  - `changes the screen`: Change this screen?
+  - `changes protection`: Change who can see or reach this on the code host, or its secrets or settings?
+  - `changes the screen`: Change when this screen asks?
   - `session-poker.sh standing permit`: Give this permission?
   A standing permission covers one act on one thing: one opening on `BIONIC_RULING=standing.<n>` runs unasked until `standing lift <n>` ends it. Git identity, their home configuration, secrets, billing and production are theirs too. Any other act runs at once, printing its undo. A No holds until they say so.
 

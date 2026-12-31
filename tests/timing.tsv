@@ -41,6 +41,7 @@ landing-gate.test.sh	18
 landing-line-1.test.sh	110
 landing-line-2.test.sh	115
 landing-line-3.test.sh	166
+lift.test.sh	60
 live-agents.test.sh	11
 loader.test.sh	6
 log.test.sh	9
