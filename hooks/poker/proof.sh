@@ -1728,6 +1728,9 @@ PF_PAIRS_LIST
       say "finding-move — $(clean "$FM_ID") to $FM_TO, by $(clean "$FM_WHO"): its move is in the run's log."
     fi
     [ -z "$FM_LEAST" ] || say "finding-move — the least a fix costs now: $FM_LEAST."
+    [ "$FM_TO" != defer ] || for FM_T in $(units_born_findings "$PV_PLAN" 2>/dev/null | awk -F'\t' -v f="$FM_ID" '$3 == f && $2 !~ /^(landed|dropped)$/ { print $1 }'); do
+      say "finding-move — $FM_T is its open fix task, and this call drops none: bash ${HOOK_DIR}/session-poker.sh task-add $FM_T --drop --why '<why>'"
+    done
     [ "$FM_OLD" != deferred ] || FM_OLD=defer
     # The way back from the person's call is theirs too, whoever made the old one.
     line_field_v FM_W "$_PROOF_ITEM" mwhy
