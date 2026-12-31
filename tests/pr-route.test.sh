@@ -15,7 +15,8 @@
 #             written sections then the four `pr-facts` prints, each count the reader's; a summary with an empty
 #             section, or a count the facts do not state, is refused before the push.
 #             The Testing line states the follower's result at the release head and the files its log counts, or the run
-#             that stands for it with the landings since, or that none has a result; an older commit's run is not the
+#             that stands for it with the landings since, or that none has a result; Review and the entry name each bad
+#             result the person released over with their reason; an older commit's run is not the
 #             release's. A decision record whose header states no status shows the one its body states.
 #   §CAUSES   pr-facts' Testing states the tasks landed, then the planned, the now and each added task under its five
 #             causes, and lists each own task with its cause; release-note's block states the same line and tasks.
@@ -79,6 +80,17 @@ prr_deferred() {  # <head> <sentence> [<base>] -> a passing review of <base>..<h
 prr_ran() {  # <head> <the Gating line> -> the log of the follower's run at <head> (`rh_prove`) closing on that line
   local l="$R/.bionic/docs/record/wave-x/follow-$1.log"
   sed "s/^Gating: .*/$2/" "$l" > "$l.n" && mv "$l.n" "$l"
+}
+prr_red() {  # <head> -> its whole run ended red on c.test.sh, as the follower leaves one
+  local log="record/wave-x/follow-$1.log"
+  printf 'head=%s dirty=0\nGating: 2 passed, 1 failed\nFailed:\n    - c.test.sh\nrc=1\n' "$1" > "$R/.bionic/docs/$log"
+  prr_put line_event follow "head=$1" result=red "log=$log" red=c.test.sh
+}
+prr_over() {  # <head> <the person's reason> -> <head>'s whole run red in place of its green, and released over: the decision that showed it and what the yes writes
+  awk '!/[|]ev=follow[|]/ && !/[|]kind=regression[|]/' "$L" > "$L.n" && cat "$L.n" > "$L" && rm "$L.n" && seal_fixture "$P" "$L"
+  prr_red "$1"
+  prr_put proof_decision_event d=D7 verb=put "over1=whole the whole run is red at ${1:0:8} on c.test.sh" "over2=review:structure the structure review found: a cap"
+  prr_put proof_waiver_event ground=whole "head=$1" by=fixture "why=$2" via=D7
 }
 bd_part() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && /^- /' "$HD/bin/gh.body"; }   # <heading> -> its bullets
 tp_world() {  # <case> <the path the setting names> -> the case with its create captured, its facts planted, approved
@@ -341,13 +353,34 @@ expect_eq "BD-H2 a prose landing past it: the same run, the landings since named
 prr_code; BH_G="$(prr_head)"
 expect_eq "BD-H3 a landing of code past it: no run has a result at the version, the older run not printed as its own" \
   "- No whole run of this version has a result." "$(bh_line)"
-printf 'head=%s dirty=0\nGating: 2 passed, 1 failed\nFailed:\n    - c.test.sh\nrc=1\n' "$BH_G" > "$R/.bionic/docs/record/wave-x/follow-$BH_G.log"
-prr_put line_event follow "head=$BH_G" result=red "log=record/wave-x/follow-$BH_G.log" red=c.test.sh
+prr_red "$BH_G"
 expect_eq "BD-H4 the follower's red there, which leaves no proof line: the run failed, and the files that passed of those run" \
   "- The whole run at $(bh_c "$BH_G"): it failed, 2 of 3 test files green." "$(bh_line)"
 prr_code; BH_K="$(prr_head)"; rh_prove "$P" "$BH_K"; prr_ran "$BH_K" 'the tool prints no count'
 expect_eq "BD-H5 a green whose log counts no files: its result, and no count" \
   "- The whole run at $(bh_c "$BH_K"): it passed, its log holds no count of files." "$(bh_line)"
+
+# fails-when: a bad result the person released over is left out of the request, with a template or without, or of the entry the
+# release writes; one is named with no reason; or a request with none released over holds the words (BD-3 reads the whole of one).
+bo_case() {  # <name> -> a run at Step 8 whose entry stands and whose red whole run at its head, BO_H, the person released over
+  prr_case8 "$1" && prr_capture && printf '# Changelog\n\n## %s — 2026-12-15\n\nThe work.\n' "$DOOR_VERSION" > "$R/CHANGELOG.md" && git -C "$R" commit --quiet -am "the entry" || return 1
+  BO_H="$(prr_head)"; prr_owed; prr_over "$BO_H" "the fixture ships as it is"
+}
+bo_over() { /usr/bin/grep '^- Released over: '; }
+bo_case body-over
+prr_publish
+expect_eq "BD-10 precondition: release opens the request over the red whole run" "0|1" "$DOOR_RC|$(prr_pr_events)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+BO_W="- Released over: the whole run is red at ${BO_H:0:8} on c.test.sh — the fixture ships as it is"
+expect_eq "BD-10a the request's Review names the bad result and the person's reason, and Testing says that run failed" "$BO_W|1" \
+  "$(bd_part Review | bo_over)|$(bd_part Testing | /usr/bin/grep -c 'it failed, 2 of 3 test files green\.$' | tr -d ' ')"
+expect_eq "BD-11 …and the entry the release wrote on the branch it pushed names both too" "$BO_W" \
+  "$(git -C "$B" show "refs/heads/$DOOR_BRANCH:CHANGELOG.md" | awk '/^### / { on = ($0 == "### The reviews") } on' | bo_over)"
+prr_put proof_waiver_event ground=review:structure question=structure "head=$BO_H" by=fixture "why=the cap is known" via=D7
+door_run "$R" bash "$DOOR_POKER" pr-facts
+expect_eq "BD-12 a failed review released over is named beside it, each on its own line under Review" \
+  "$BO_W|- Released over: the structure review found: a cap — the cap is known" \
+  "$(printf '%s\n' "$DOOR_OUT" | sed -n '/^## Review$/,/^## Known limits$/p' | bo_over | paste -sd'|' -)"
 
 section "§CAUSES: the pull request's facts and the release note state the tasks planned, the tasks now and each added task under its cause, and list each own task with its cause"
 # fails-when: the line prints planned and added alone, a break a merge let through or a ruled row is counted as the
@@ -443,6 +476,11 @@ prr_publish
 expect_eq "TP-16 …a finding carried: exit 0, Known limits last, holding its sentence word for word" \
   "0|Why|Known limits|- The cap is not measured; a long run may stop." "$DOOR_RC|$(tp_heads)|$(tp_sec 'Known limits')"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+
+tp_world tpl-over .github/pr.md; mkdir -p "$R/.github"; printf '## Why\n\n<why>\n' > "$R/.github/pr.md"
+printf '# One idea\n\n## Why\n\nBecause.\n' > "$TP_S"; prr_over "$TP_H" "the fixture ships as it is"; prr_publish
+expect_eq "TP-17 …a bad result released over: exit 0, a Review last that holds its line alone" \
+  "0|Why|Review|- Released over: the whole run is red at ${TP_H:0:8} on c.test.sh — the fixture ships as it is" "$DOOR_RC|$(tp_heads)|$(tp_sec Review)"
 
 tp_world tpl-guide '~/.claude/pr-template.md'
 TP_HOME="${R%/project}/home"; mkdir -p "$TP_HOME/.claude"
