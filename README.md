@@ -165,10 +165,10 @@ captured measurements, and a named root cause, each one written down before the 
 
 ### `decision` — every decision in one shape
 
-Puts a decision to you in one short form: a numbered heading that states the choice, how hard it is to
-undo, the principle behind the answer, the options, the recommendation with its reason, and the reply,
-such as `Reply 1 or 2`. Two or three options stand side by side in a small table, measured on the same
-things. One act that waits for your go-ahead is asked as yes or no.
+Puts a decision to you in one short form: a numbered heading that states the choice, the options as a
+list, the recommendation with its reason, then the context, with the principle behind the answer and how
+hard the choice is to undo, and last the reply, such as `Reply 1 or 2`. One act that waits for your
+go-ahead is asked as yes or no.
 
 Claude reaches for it on its own whenever it hands you a choice, at any step of a lifecycle run or with
 none open, framed as ideas and never as the files and functions the work touches. It asks one question at
@@ -202,8 +202,11 @@ you are not using:
 - An act you could not undo from your own seat opens Claude Code's permission prompt, with a number and a
   question: a merge, a push to the integration branch, a tag, a published package, a deletion on the
   host, a change of protection. An agent's is refused. A project lists its own under `screen-commands:`
-  and switches the prompt off with `permission-screen: off`, both in `.bionic/config.yaml`. It guards
-  against a mistake and is not a sandbox: a script run by its name is not read.
+  and switches the prompt off with `permission-screen: off`, both in `.bionic/config.yaml`. The switch
+  counts only once you have confirmed it at the prompt. It guards against a mistake and is not a sandbox:
+  a script run by its name is not read.
+- When bionic refuses an act that breaks one of its rules, the refusal ends with a command that asks you
+  at the same prompt. Your yes lets that one act through, once.
 - A commit is refused while the plan carries no evidence for the step it says it is on.
 - A plan, spec or decision record will not write without complete frontmatter, and a
   wave-sized spec will not write without a design behind it.
@@ -261,22 +264,23 @@ DevTools server, the design skill, an animation package — are never asked abou
 offered once, with one question, the first time something actually reaches for it, and
 declining degrades that route rather than breaking the session.
 
-## Upgrading to 2.15.0
+## Upgrading to 2.16.0
 
 Update with no agent at work, then restart Claude Code. The [changelog](CHANGELOG.md) has each of these in
-full, with the known limits.
+full, with what the release leaves out and the known limits.
 
-- The permission prompt above is on unless your project switches it off.
-- A merge names its commit: `gh pr merge <n> --merge --match-head-commit <commit>`.
-- A run no longer closes itself after the merge. The orchestrator runs `close-out.sh run`.
-- A task that writes code needs its `reuse:` line, saying what existing code it uses or why none fits.
-- A decision is put by its parts, and `--options` is gone.
-- A fresh model reads each design before you approve it and each finished change before it merges. An ask
-  cost about 2 dollars for a large design and 43 cents for a change while this release was built.
-- A notification channel set up before reads as unconfirmed until you type back the word its test message
-  carries: run `/bionic:setup`.
-- An approval shows every fact and ends by sending you the document.
-- A new run's configuration says whether the work owes a stated architecture, with the reason.
+- If your project switched the permission prompt off, the prompt is on again after the update. To confirm
+  the switch, have Claude write the settings file again with `permission-screen: off`, and answer yes once
+  at the prompt. A project that is not in git can keep no yes, so its prompt stays on.
+- A review rates the cause of a fault and lists its places. A rating no longer makes a fix, and the setting
+  `fix-policy:` is gone. Older plans and reviews are still read.
+- The settings `use_worktree` and `cleanup_on_finish` are gone. A document that carries them is still read.
+- The watcher writes nothing in your chat. An idle session that owes something is given a turn, which shows
+  as Claude Code's own line and one sentence.
+- A timed test that something disturbed is measured again, and reads "not measured" if the machine stays
+  busy.
+- A decision shows its choices first, then the recommendation, then the facts. The table is gone.
+- A command that a merge's check refuses ends with exit code 1.
 
 ## Reinstalling for auto-update
 
