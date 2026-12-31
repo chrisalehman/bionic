@@ -415,8 +415,10 @@ expect_eq "N2 a writer landed and met, no row waiting for its place: the pass is
 poke "$RNS" tick
 expect_contains "N2.a …and the next tick tells it" "STANDDOWN w-1" "$OUT"
 
-section "§HANG: an agent that hangs, listed on the panel, is owed once past its time"
-# fails-when: its silence past its time goes quiet with the kind of one at work (HG2).
+section "§HANG: an agent that hangs, listed on the panel, is owed once past its time, and an idle session is asked for a turn within 42 minutes of its last sign of work (AC-37.4)"
+# fails-when: its silence past its time goes quiet with the kind of one at work (HG2); its rest is taken for a stop, so its
+# silence is never owed (HG4); a late agent is counted as news, so no turn is asked for (HG5); the turn is asked for a pass
+# late, not once the join is over (HG5); one is asked for twice, or while a turn is under way (HG6, HG7).
 RHG="$(make_repo wp-hang)"; new_roster "$RHG"; bound_ago "$RHG"
 wave_plan_at "$RHG" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
   "| T1 | 4 | build | the writer's row | implementor | — | 60 | REQ-x | a.sh | active |" > /dev/null
@@ -425,11 +427,51 @@ add_row "$RHG" name=h1 agent_id=ah1 deliverable="$RHG/absent-h1.md" duration="1 
   launched_at="$(iso_ago 10800)" progress="$RHG/progress-h1.md" cadence="5 minutes"
 plant_answer "$WP_TR" fresh "h1:running"; wp_pass "$RHG"
 expect_regex "HG2 silent past its time, it is owed" "^$WP_OWED[|]NOTIFY h1 - past its duration" "$WP_RC|$WP_ACTS"
+HG_R="$RHG/.bionic/tmp/roster-$SID.state"; cp "$HG_R" "$TMPROOT/hg.roster"
+hg_end() { printf 'turn-end/v1|at=%s|session=%s|name=h1|agent_id=ah1|state=%s\n' "$(iso_ago "$2")" "$SID" "$1" >> "$HG_R"; wp_pass "$RHG"; HG_E="$HG_E$(printf '%s\n' "$WP_ACTS" | cut -d' ' -f1-4 | tr '\n' ',')|"; }
+HG_E=""; hg_end UNJUDGED 9000; hg_end UNMET 8000; cp "$TMPROOT/hg.roster" "$HG_R"
+expect_eq "HG4 an agent at rest, its end judged by none, is owed as past its time once silent; judged unmet, it stopped" \
+  "NOTIFY h1 - past,|UNMET h1 - stopped,|" "$HG_E"
 touch "$RHG/progress-h1.md"; wh_fast "$RHG"; wh_start "$RHG" Stop; wh_up "$RHG" 1; HG_O="$(wh_field "$RHG" owed)|$WH_UP"
 hg_owed() { [ "$(wh_field "$RHG" owed)" = NOTIFY:h1 ]; }
 backdate "$RHG/progress-h1.md" 9000; wait_for "$WH_BOUND" hg_owed; wh_up "$RHG" 1; wh_kill; rm -f "$RHG/.bionic/config.yaml"
 expect_eq "HG3 a hung agent ends no turn, so the watcher that saw it at work is the one that sees it hang: up, silent, the act on its record" \
   "|up NOTIFY:h1|up|" "$HG_O $(wh_field "$RHG" owed)|$WH_UP|$WH_OUT$WH_ERR"
+
+HG_T="$RHG/.bionic/tmp/watch-$SID.turn"; HG_A="${WP_TR%.jsonl}/subagents/agent-ah1.jsonl"; mkdir -p "${HG_A%/*}"; rm -f "$RHG/.bionic/tmp/watch-$SID".*
+hg_moved() { printf '{}\n' > "$HG_A"; backdate "$HG_A" $(( $1 * 60 )); }  # <minutes since the agent's last sign of work>
+hg_sleeps() { HG_S="$(pgrep -P "$WH_PID" -f "^sleep $1\$")"; }
+hg_past() { wait_for "$WH_BOUND" hg_sleeps "$1"; kill "$HG_S" 2>/dev/null; }  # <s> -> that sleep of the watcher's is over
+hg_state() { printf '%s passes, %s|' "$(wp_ran "$TMPROOT/wh.count")" "$([ -e "$HG_T" ] && sed 1d "$HG_T" || echo no turn)"; }
+hg_older() { perl -pi -e "s/^(owed_at=)(\\d+)/\$1.(\$2-$1)/e" "$(wh_rec "$RHG")"; }  # <s>
+: > "$TMPROOT/wh.count"; hg_moved 30; wh_start "$RHG" Stop BASH_MAX_TIMEOUT_MS=1800000
+wait_for "$WH_BOUND" hg_sleeps 300; HG_1="$(hg_state)"; hg_moved 36; hg_past 300; wait_for "$WH_BOUND" hg_sleeps 60; HG_1="$HG_1$(hg_state)"
+hg_older 60; hg_past 60; wait_for "$WH_BOUND" hg_sleeps 240
+expect_eq "HG5 no turn is asked for at minute 30; past 35 the next pass owes it, and a minute on, no pass between, the turn is asked for in words the person can read; the watcher is up, silent" \
+  "1 passes, no turn|2 passes, no turn|2 passes, h1 is past its time and shows no work. Checking on it.|up|" "$HG_1$(hg_state)$(kill -0 "$WH_PID" 2>/dev/null && echo up)|$(cat "$TMPROOT/wh.out" "$TMPROOT/wh.err")"
+HG_I="$(head -1 "$HG_T")"; hg_past 240; hg_past 60; wait_for "$WH_BOUND" hg_sleeps 240
+HG_J="$(head -1 "$HG_T")"; wp_hand "$RHG" >/dev/null
+expect_eq "HG6 one request stands until a turn starts: the next pass leaves it, the turn's prompt takes it" "$HG_I|3 passes, no turn|" "$HG_J|$(hg_state)"; wh_kill
+# hg_ask [<s>] -> what stands once a new watcher has asked; with <s>, once it has asked again, its acts <s> younger
+hg_ask() {
+  bash -c 'for l in root alive time patrol; do . "$0/$l.sh"; done; watch_claim "$1" "$2" $$ >/dev/null; [ ! -e "${3%.state}.turn" ] || echo left; watch_ask "$1" "$2" $$
+    [ -z "$4" ] || { [ -e "${3%.state}.turn" ] && printf "asked, "; perl -pi -e "s/^(owed_at=)(\\d+)/\$1.(\$2+$4)/e" "$3"; watch_ask "$1" "$2" $$; }' "$WP_LIB" "$RHG" "$SID" "$(wh_rec "$RHG")" "${1:-}"; hg_state
+}
+hg_world() {  # <list> -> it, owed two minutes and handed to no turn, the last turn ended an hour ago
+  cp "$TMPROOT/hg.tr" "$WP_TR"; echo old > "$HG_T"; rm -f "${HG_T%turn}handed"; printf "$1\n" > "${HG_T%turn}owed"; date -v-1H +%s > "${HG_T%turn}ended"
+  { printf 'state=resting\n'; bash -c '. "$0/patrol.sh"; watch_owed_acts "$1"' "$WP_LIB" "${HG_T%turn}owed" | cut -f1 | while read -r k; do printf 'owed=%s\nowed_at=%s\n' "$k" $(( $(date +%s) - 120 )); done; } > "$(wh_rec "$RHG")"
+}
+: > "$TMPROOT/wh.count"; HG_L='FILL\tT3 T7\tstart it\nBREAK\tb.test.sh\tfix it\te1'
+cp "$WP_TR" "$TMPROOT/hg.tr"; hg_turn() { jq -nc --arg t "$(iso_ago "$1")" '{type:"assistant",timestamp:$t,message:{}}' >> "$WP_TR"; }
+hg_world "$HG_L"; hg_turn 60; HG_1="$(hg_ask)"; date +%s > "${HG_T%turn}ended"
+expect_eq "HG7 two acts due: none is asked for while a turn is under way; once it has ended, one turn for both" \
+  "0 passes, no turn|0 passes, Ready to start: T3 T7. Starting now. 1 more due.|" "$HG_1$(hg_ask)"
+hg_world 'STUCK\tT9\tmove it'; HG_1="$(hg_ask)"; HG_2="$(hg_ask 90)"
+expect_eq "HG8 an act of any other kind is named by its subject; one owed under a minute is not asked for yet, and the request standing goes, as a dead watcher's does" \
+  "0 passes, The run needs its next act: T9. Taking it up.|asked, 0 passes, no turn|" "$HG_1$HG_2"
+hg_world 'GONE\tT4\tclose its row\t\tdecide:D7\nLANDED\tT1\tmark it'
+expect_eq "HG9 an act a question to the person holds, and news, start no turn" "0 passes, no turn|" "$(hg_ask)"
+cp "$TMPROOT/hg.tr" "$WP_TR"; rm -f "$HG_A"
 
 section "§NO-ACT: a kind that needs no act is owed by no pass, and the next tick prints it (AC-19.1, AC-19.2)"
 # fails-when: a quiet kind leaves WATCH_NEWS (NA0 to NA3); the pass writes the session's marks (NA1.a, NA2.a); a silent
@@ -637,8 +679,8 @@ expect_eq "NT6 the watcher replaced at minute 9 and minute 11 of the act: the th
 expect_regex "NT6.a …naming the run and the act" 'bionic watch: wave-01-fixture: FILL T3 .*no turn has taken it' "$(cat "$TMPROOT/nr.calls")"
 rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
 
-section "§WAKE-COUNT: each hand-over of an act is one line of the run's log, with its kinds, and the session's next tick says there which of its acts were still owed (AC-17.4)"
-# fails-when: the hand-over returns before it writes (WC1); news alone counted a turn (WC4); the watcher's pass answers (WC2);
+section "§WAKE-COUNT: each hand-over of an act, and each turn asked for, is one line of the run's log, with its kinds, and the session's next tick says there which of its acts were still owed (AC-17.4)"
+# fails-when: the hand-over, or the watcher's ask, returns before it writes (WC1, WC6); news alone counted a turn (WC4); the watcher's pass answers (WC2);
 # an act answered by another's fact, or one the tick cannot see taken for settled (WC3, WC5).
 RWC="$(wh_fill wake-count)"; WC_P="$(ls "$RWC"/.bionic/docs/plans/*/*.plan.md)"; WC_F="$RWC/.bionic/tmp/watch-$SID"; : > "$TMPROOT/wc.old"
 wc_log() { bash -c '. "$1/reader.sh"; reader_lines "$(reader_log "$2")"' _ "$WP_LIB" "$WC_P" | sed -n "s/^run\/v1|ev=\(w[ao]ke.*\)|at=.*/\1/p" ; }
@@ -655,6 +697,15 @@ printf 'LANDED\tT1\tmark it\n' > "$WC_F.owed"; rm -f "$WC_F.handed"; WC_O="$(wp_
 expect_eq "WC4 news handed alone is no turn an act asked for" "0|LANDED T1 - mark it||" "$WC_O|$(wc_new)"
 printf 'MERGED\t\tclose the run\n' > "$WC_F.owed"; printf 'state=resting\nowed=MERGED:\nowed_at=%s\n' "$(date +%s)" > "$WC_F.state"; wp_hand "$RWC" >/dev/null; WC_1="$(wc_new)"; poke "$RWC" tick
 expect_eq "WC5 an act that only the watcher's pass can see is answered by the pass's record" "wake|how=handed|kind=MERGED|keys=MERGED: woke|keys=MERGED:|owed=yes" "$WC_1 $(wc_new)"
+
+wc_ask() {  # <list> -> its acts, owed two minutes and handed to no turn, asked for by the watcher's own call
+  rm -f "$WC_F.handed" "$WC_F.turn"; printf "$1\n" > "$WC_F.owed"; printf 'state=resting\nowed=%s\nowed_at=%s\n' "$2" $(( $(date +%s) - 120 )) > "$WC_F.state"
+  ( cd "$RWC" && CLAUDE_CODE_SESSION_ID="$SID" bash -c 'for l in root alive time run patrol; do . "$0/$l.sh"; done; watch_claim "$1" "$2" $$ >/dev/null; watch_ask "$1" "$2" $$; watch_ask "$1" "$2" $$' "$WP_LIB" "$RWC" "$SID" )
+}
+wc_ask 'FILL\tT3\tstart it' FILL:T3; WC_1="$(wc_new)"; poke "$RWC" tick; WC_1="$WC_1 / $(wc_new)"
+wc_ask 'GONE\tT4\tclose its row' GONE:T4; WC_1="$WC_1 / $(wc_new)"; poke "$RWC" tick
+expect_eq "WC6 two asked turns are two lines, each with its kind, one a request however often it is looked at; the tick after each says one act still owed, one not" \
+  "wake|how=asked|kind=FILL|keys=FILL:T3 / woke|keys=FILL:T3|owed=yes / wake|how=asked|kind=GONE|keys=GONE:T4 / woke|keys=GONE:T4|owed=no" "$WC_1 / $(wc_new)"
 
 section "§OWN-IDLE: an idle agent this session started before the run was bound raises no DUPLICATE-SESSION; a running one on no roster still does (AC-2.4)"
 ROI="$(wp_quiet_world wp-own-idle)"
