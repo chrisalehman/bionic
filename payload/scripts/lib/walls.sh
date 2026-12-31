@@ -3476,8 +3476,8 @@ wall_commit_unjudged() {  # <event> -> 0 nothing · 2 block
   return 2
 }
 
-# wall_lift, folded after every wall: an unused lift of the reasons this command is refused for clears them. An act that
-# asks, a command not read whole and a statement no undo follows go to Claude Code's prompt, never past it.
+# Folded after every wall it opens. An act that asks, a command not read whole and a statement no undo follows go to
+# Claude Code's prompt on a lift, never past it.
 wall_lift() {  # <event> -> 0
   local i r=""
   [ "$BIONIC_FOLD_BLOCKS" -gt 0 ] && bionic_need acts.sh lift_stands || return 0

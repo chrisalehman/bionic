@@ -194,8 +194,7 @@ NESTED
 # lease hands one out. The branch is never deleted: the tree is the lease, the branch the work.
 _wt_say() { printf '%s: %s\n' "${WORKTREE_CONTRACT_PROG:-spawn-worktree}" "$*"; }
 WT_REFUSED=""   # the last refusal
-# The reasons that are rules, each asked once an act: a lift opens these. Any other names a thing the act lacks, is
-# asked at more than one place of a landing, or guards what no undo restores: a protected branch, a tree's own changes.
+# The reasons a lift opens. Any other names a thing the act lacks, is asked twice in a landing, or guards what no undo restores.
 WT_LIFTS=" past-judgment integrate-row unjudged goal-unverdicted disk-low brief-unrendered "
 wt_lift() {  # <refusal> -> 0 a lift of its reason stands; 1 none, WT_LIFT_SAID what the refusal ends with
   WT_LIFT_SAID=""

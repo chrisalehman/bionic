@@ -105,8 +105,8 @@ ADOPT_TAIL_MIN=400
 ADOPT_TAIL_CAP=2000
 
 say()  { printf 'poker: %s\n' "$1"; }
-# DIE_SAID: the first refusal said. A refusal that exits 1 broke a rule, which a lift opens; any other code, and
-# poker_un*, lacks a fact the act needs, and no word of the person's supplies it; nor is the lead's own typing lifted.
+# DIE_SAID: the first refusal said. One that exits 1 broke a rule, which a lift opens; any other, and poker_un*, lacks a
+# fact no word supplies.
 die()  {
   printf 'poker: %s\n' "$1" >&2; DIE_SAID="${DIE_SAID:-$1}"
   case "${FUNCNAME[1]:-}:$1" in poker_un*|*"— ${ACTS_WORD_SAID:-|}") LIFT_SAID="" ;; *":REFUSED — "*) ! bionic_need acts.sh lift_typed || ! lift_typed "$VERB ${1#*— }" || lift_arm 1 ;; esac

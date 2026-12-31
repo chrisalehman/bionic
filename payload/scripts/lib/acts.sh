@@ -1239,10 +1239,9 @@ _acts_typed_in() {
     line_kv("object") == ENVIRON["_ACTS_T"] && line_kv("by") == "lead" && (u == "" || line_kv("use") == u) { f = 1 } END { exit !f }' 2>/dev/null
 }
 
-# A LIFT opens one refused act, once, on the person's word. Its key is the reason the refusal says and the working head
-# it was refused at, `<reason>@<head>`. The run's log holds the lift as a hand event and its use as a `lifted` one.
+# A LIFT opens one refused act, once, on the person's word: a hand event keyed `<reason>@<working head>`, its use a `lifted` one.
 LIFT_KEY=""; LIFT_SAID=""; LIFT_PLAN=""; LIFT_ARM=""
-# lift_stands <plan> <reason> -> 0 an unused one stands; 1 none, LIFT_SAID the line that opens it, empty with no run.
+# <plan> <reason> -> 0 an unused one stands; 1 none, LIFT_SAID the line that opens it, empty with no run
 lift_stands() {
   local LC_ALL=C h r
   LIFT_PLAN="$1"; LIFT_SAID=""
@@ -1253,16 +1252,14 @@ lift_stands() {
   LIFT_SAID="lift it once, on the person's word: bash $(printf %q "$(plugin_root)/hooks/session-poker.sh") lift $LIFT_KEY --why '<their words>'"
   reader_kinds "$(line_record "$1")" hand,lifted -v k="$LIFT_KEY" 'line_kv("act") == k { n += line_kv("ev") == "lifted" ? -1 : line_kv("what") == "lift" } END { exit n < 1 }'
 }
-# lift_typed <reason> -> lift_stands, for the open run of the session whose shell typed the command.
 lift_typed() {
   local r
   r="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"
   case "$r" in 'bound-open '*) lift_stands "${r#* }" "$1" ;; *) LIFT_SAID=""; return 1 ;; esac
 }
-# lift_spend -> 0 its use is in the log; an act whose use cannot be kept stays refused.
 lift_spend() { line_event "$LIFT_PLAN" lifted "act=$LIFT_KEY" && LIFT_SAID="" && printf "lifted once, on the person's word: %s\n" "$LIFT_KEY" >&2; }
-# lift_arm <codes> -> the refusing caller's own next `exit` or `return` with one of <codes> is skipped, so the act goes on past it. Any other way
-# out, or a loop left or a code kept for later, ends the arming and the refusal stands.
+# <codes> -> the refusing caller's next `exit` or `return` with one of them is skipped, so the act goes on past it. Any
+# other way out ends the arming and the refusal stands, as it does when the use cannot be logged.
 lift_arm() {
   LIFT_ARM="$1"; shopt -s extdebug; set +T
   trap 'if [ -n "$LIFT_ARM" ]; then lift_next "$BASH_COMMAND"; else trap - DEBUG; shopt -u extdebug; fi' DEBUG
