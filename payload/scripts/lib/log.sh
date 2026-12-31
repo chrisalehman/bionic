@@ -46,6 +46,8 @@ log_append() {
     line="${line}|${f}"
   done
   [ -z "$LOG_USE" ] || case "$line" in *"|use="*) ;; *) line="${line}|use=${LOG_USE}" ;; esac
+  # What an act writes past a lifted refusal says so, in `lift=`: `lifted` is the end of a standing permission.
+  line="$line${LIFT_USED:+|lift=$LIFT_USED}"
   mkdir -p "${RUN_LOG%/*}" 2>/dev/null || return 1
   _log_put "$RUN_LOG" "${line}|at=${at}" || return 1
 }

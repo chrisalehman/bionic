@@ -195,15 +195,15 @@ NESTED
 _wt_say() { printf '%s: %s\n' "${WORKTREE_CONTRACT_PROG:-spawn-worktree}" "$*"; }
 WT_REFUSED=""   # the last refusal
 WT_LIFTS=" past-judgment integrate-row unjudged goal-unverdicted disk-low brief-unrendered "
-wt_lift() {
+wt_lift() {  # <refusal> -> 0 when a lift of it stands, for the act as WT_ACT holds it; else 1, WT_LIFT_SAID its lift line
   WT_LIFT_SAID=""
   case "$WT_LIFTS" in *" ${1%% *} "*) ;; *) return 1 ;; esac
   bionic_need acts.sh lift_typed || return 1
-  lift_typed worktree "${1%% *}" || { WT_LIFT_SAID="${LIFT_SAID:+ · $LIFT_SAID}"; return 1; }
+  lift_typed "${WT_ACT:-}" "REFUSED reason=$1" worktree "${1%% *}" || { WT_LIFT_SAID="${LIFT_SAID:+ · $LIFT_SAID}"; return 1; }
 }
 _wt_refuse() {
   local rc=2
-  WT_REFUSED="$*"; ! wt_lift "$1" || rc=0; _wt_say "REFUSED reason=$*$WT_LIFT_SAID"
+  WT_REFUSED="$*"; ! wt_lift "$*" || rc=0; _wt_say "REFUSED reason=$*$WT_LIFT_SAID"
   [ "$rc" = 0 ] || return 2
   lift_arm 12
 }

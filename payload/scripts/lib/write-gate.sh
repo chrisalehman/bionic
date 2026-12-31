@@ -328,7 +328,8 @@ write_gate_refuse() {
   write_gate_say "$@" || { WG_FACT="this write breaks the rule ${1:-?}"; WG_FIX="repair each line named"
     WG_DETAIL="canonical-sdlc '${2-}' breaks the rule '${1:-?}', which has no words of its own:"$'\n'"${*:4}"$'\n'"Path: ${3-}"; }
   LIFT_SAID=""
-  ! bionic_need acts.sh lift_stands || ! lift_stands "$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" write "$WG_FACT" || ! lift_spend || exit 0
+  ! bionic_need acts.sh lift_stands || ! lift_stands "$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" \
+    $'\036'"$(jq -c .tool_input <<< "$BIONIC_INPUT" | cksum)"$'\036'"${TOOL-} $3" "bionic: write refused — $WG_FACT ($WG_FIX)"$'\n'"$WG_DETAIL$LIFT_FIRST" write "$WG_FACT" || ! lift_spend || exit 0
   ( refuse exit2 write "$WG_FACT" "$WG_FIX" "$WG_DETAIL" ) || :
   [ -z "$LIFT_SAID" ] || printf '%s\n' "$LIFT_SAID" >&2
   exit 2

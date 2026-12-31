@@ -106,12 +106,14 @@ ADOPT_TAIL_CAP=2000
 
 say()  { printf 'poker: %s\n' "$1"; }
 # DIE_SAID: the first refusal said. One that exits 1 broke a rule, which a lift opens; any other, and poker_un*, lacks a
-# fact no word supplies.
-die()  {
+# fact no word supplies, and past one said with `no` the verb would do another act than the one typed: its exit says why. A
+# refusal is said whole in one call, with each fault it lists, so the question of its lift shows them all. A check reads
+# no lift, since it writes nothing, not even the refusal kept for the question.
+die()  {  # <refusal> [no]
   printf 'poker: %s\n' "$1" >&2; DIE_SAID="${DIE_SAID:-$1}"
-  case "${FUNCNAME[1]:-}:$1" in
+  case "${2:+poker_un}${FUNCNAME[1]:-}:$1" in
     poker_un*|*"— ${ACTS_WORD_SAID:-|}"|*" would be refused, so no call is printed"*) LIFT_SAID="" ;;
-    *":REFUSED — "*) ! bionic_need acts.sh lift_typed || [ "$VERB" = lift ] || ! lift_typed "$VERB" "${1#*— }" || [ -n "${PV_CHECK:-}" ] || lift_arm 1 ;;
+    *":REFUSED — "*) [ -n "${PV_CHECK:-}" ] || ! bionic_need acts.sh lift_typed || [ "$VERB" = lift ] || ! lift_typed "$POKER_ACT" "$1" "$VERB" "${1#*— }" || lift_arm 1 ;;
   esac
 }
 # THE LAST LINE OF A REFUSAL OF START, RULE AND AMEND IS `run: <command>`: the one a person pastes. A refusal that knows
@@ -180,7 +182,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> | <setting> --undo   record the person's choice of a setting on the lead's word: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend --why '<reason>'   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
-  die "  bash ${HOOK_DIR}/session-poker.sh lift <key>   open the one act a refusal's last line names, once, at this head, on the person's yes: run it straight away and ask nothing in chat, since Claude Code's prompt asks them; an act that asks there still asks"
+  die "  bash ${HOOK_DIR}/session-poker.sh lift <key>   open the one refusal whose last line names it, once, at this head, on the person's yes at Claude Code's prompt, which shows them both; the next rule still holds, and an act that asks there still asks"
   die "  bash ${HOOK_DIR}/session-poker.sh end   end the bound run: one abandon event, which asks nothing, since reopen undoes it"
   die "  bash ${HOOK_DIR}/session-poker.sh reopen   open this session's ended run again: each end cancelled, so it reads as before"
   die "  bash ${HOOK_DIR}/session-poker.sh withdraw <row>   take the row's landing off the line, with who took it off; it does not land"
@@ -238,14 +240,14 @@ ruling_flags() {  # <args>... -> RULE_PARTS, RULE_REST; lib/roster.sh `ruling_ca
 
 [ $# -ge 1 ] || usage "a verb is required."
 # A verb's old spelling is refused; lib/alias.sh names the new one.
-POKER_ARGS=("$@")
+POKER_ARGS=("$@"); printf -v POKER_ACT '%s\037' "$@"
 VERB="$1"; shift
 case "$VERB" in
   start) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh start <id>" ;;
   rule) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' --cause '<why>' --belongs '<where>' --adds <minutes>" ;;
   amend) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh amend <name> --files+ <path> --reason '<why>'" ;;
 esac
-if declare -F alias_gone >/dev/null 2>&1 && alias_gone verb "$VERB"; then die "REFUSED — $ALIAS_GONE_SAID. Nothing was run."; exit 1; fi
+if declare -F alias_gone >/dev/null 2>&1 && alias_gone verb "$VERB"; then die "REFUSED — $ALIAS_GONE_SAID. Nothing was run." no; exit 1; fi  # no lift: the old spelling does nothing
 # The verb's old name runs as release-approval and says so. RR_OLD_VERB is the one spelling of the old name, which
 # the readers of pages written under it use.
 RR_OLD_VERB="review-results"
@@ -388,7 +390,7 @@ case "$VERB" in
     case "${*: -1}" in --born) usage "task-add: --born takes a value: the causes the row fixes, <record>#<n>[,<record>#<n>…], own, the orchestrator's own call, or regression:<name>, the test whose regression red the row fixes." ;; esac
     if [ $# -ge 2 ] && [ "${*: -2:1}" = "--born" ]; then
       TA_BORN="${*: -1}"
-      case "$TA_BORN" in *:*) if declare -F alias_gone >/dev/null 2>&1 && alias_gone born-operand "${TA_BORN%%:*}:"; then die "REFUSED — $ALIAS_GONE_SAID. The plan is unchanged."; exit 1; fi ;; esac
+      case "$TA_BORN" in *:*) if declare -F alias_gone >/dev/null 2>&1 && alias_gone born-operand "${TA_BORN%%:*}:"; then die "REFUSED — $ALIAS_GONE_SAID. The plan is unchanged." no; exit 1; fi ;; esac  # no lift: the old spelling does nothing
       case "$TA_BORN" in
         own) : ;;
         regression:*)
@@ -632,7 +634,7 @@ case "$VERB" in
     # Several logs, each its own operand, newline-joined in PF_EVIDS.
     PF_AC=""; if [ "$1" = criterion ]; then [ $# -eq 3 ] || usage "$PF_USAGE"; PF_AC="$2"; set -- "$1" "$3"; fi
     PF_KIND="$1"; PF_EVID="$2"; PF_EVIDS="$2"; PF_QUESTION=""; PF_READER=""; PF_ENVS=""; shift 2
-    if declare -F alias_gone >/dev/null 2>&1 && alias_gone proof-kind "$PF_KIND"; then die "REFUSED — $ALIAS_GONE_SAID. No proof was written."; exit 1; fi
+    if declare -F alias_gone >/dev/null 2>&1 && alias_gone proof-kind "$PF_KIND"; then die "REFUSED — $ALIAS_GONE_SAID. No proof was written." no; exit 1; fi  # no lift: the old spelling does nothing
     while [ $# -gt 0 ]; do
       case "$1" in
         --question) [ $# -ge 2 ] && [ -n "$2" ] && [ -z "$PF_QUESTION" ] || usage "$PF_USAGE"; PF_QUESTION="$2"; shift 2 ;;
@@ -1620,7 +1622,7 @@ plan_verb_open() {
 # plan_verb_dry <verb> <what changed> <step> -> the dry commit through the real gate, <step> pending in its facts
 # (BIONIC_DRY_STEP); exits 1 on its refusal, 2 when it cannot run. The gate is asked in a subshell of this process.
 plan_verb_dry() {
-  local verb="$1" what="$2" step="$3" err rc
+  local verb="$1" what="$2" step="$3" err rc miss=""
   if [ ! -f "$BIONIC_LIB/walls.sh" ] || [ -z "$PV_MARK" ] || ! command -v jq >/dev/null 2>&1; then
     die "REFUSED — the dry commit cannot be run (no lib/walls.sh beside this script, no marker path, or no jq); the plan is unchanged."
     exit 2
@@ -1635,9 +1637,8 @@ plan_verb_dry() {
   rc=$?
   rm -f "$PV_MARK"
   if [ "$rc" -ne 0 ]; then
-    [ -n "$err" ] && printf '%s\n' "$err" >&2
-    die "REFUSED — the commit gate refused the plan with $what (rc=$rc); the plan is unchanged."
-    [ "$verb" = current ] && die "missing: $(pv_missing "$err")"
+    [ "$verb" != current ] || miss=$'\n'"missing: $(pv_missing "$err")"
+    die "REFUSED — the commit gate refused the plan with $what (rc=$rc); the plan is unchanged.${err:+$'\n'$err}$miss"
     exit 1
   fi
 }
@@ -1746,8 +1747,8 @@ case "$VERB" in
            else SH_N=$((10#$SH_ARG)); if [ "$SH_N" -ge 1 ] && [ "$SH_N" -le 100 ]; then SH_BAD=no; else SH_BAD=yes; fi; fi ;;
       esac
       if [ "$SH_BAD" = yes ]; then
-        die "REFUSED — share $(printf '%q' "${SH_ARG:0:20}") is not a whole number from 1 to 100; the share is unchanged."
-        exit 1
+        die "REFUSED — share $(printf '%q' "${SH_ARG:0:20}") is not a whole number from 1 to 100; the share is unchanged." no
+        exit 1  # no lift: the gate reads no such share
       fi
     fi
     if [ "$SH_RSET" = yes ] && ! gate_reserve_ok "$SH_RES"; then
