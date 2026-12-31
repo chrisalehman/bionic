@@ -869,9 +869,8 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
   # Every ready row, read-only ones included; the trim to the free slots is below.
   ready="$(UNITS_LIVE_HEAD="$_ST_LIVE_HEAD" UNITS_FACTS_STATE="$_ST_FACTS" fill_ready_tagged "$_ST_PLAN" 2>/dev/null)"
 
-  # The width, asked as the tick asks it, so both name the same rows, and only where a ready row waits: the machine's
-  # reading takes 2 s. Room for one is all that is read here. Counted in this shell, never in $( ): bash 3.2 reads a case
-  # pattern's ) there as the end.
+  # Room for one, asked as the tick asks it, where a ready row waits. Counted in this shell, never in $( ): bash 3.2
+  # reads a case pattern's ) there as the end.
   want=""
   while IFS=$'\t' read -r rest slot; do
     [ -n "$rest" ] && ! fill_row_launched "$rest" "$_ST_LAUNCHED" || continue

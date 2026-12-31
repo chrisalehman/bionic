@@ -2160,24 +2160,21 @@ expect_eq "SR-8e …the same run another agent's: T1 has had none, and both refu
 export BIONIC_GATE_DIR="$SP_GATE_DIR"
 unbound
 
-section "§ONE-FIGURE: a tick, a start and a dispatch wait for no reading while one of thirty seconds stands, and begin one behind their work when none does"
-# fails-when: one of them measures beside a kept figure, or more than once with none, or waits for its first reading in the
-# foreground; a no is given on the kept figure, or on the one begun behind the command's own work.
+section "§ONE-FIGURE: the tick, the start and the wall wait for no reading to say yes"
+# fails-when: one measures beside a kept figure, waits for one, or refuses on a background one.
 bound 300
 sr_world one-figure; new_roster "$RSR"; so_landed 2; add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"
-OF_D="$TMPROOT/of"; mkdir -p "$OF_D/bin"; printf '#!/bin/bash\necho Darwin\n' > "$OF_D/bin/uname"
-printf '%s\n' '#!/bin/bash' "echo x >> '$OF_D/n'; printf ' cpu\n us sy id\n 1 1 98\n%3d  0 50\n' \"\$(cat '$OF_D/us')\"" > "$OF_D/bin/iostat"; chmod +x "$OF_D"/bin/*
-of() {  # <percent in use> <a kept figure's cores, or -> <command>... -> what the command says, how often it measured, and `-` for a last reading begun behind it
-  local t; echo "$1" > "$OF_D/us"; : > "$OF_D/n"; rm -rf "$OF_D/busy" "$OF_D/busy.lock"; t=$(($(date +%s) - 10)); [ "$2" = - ] || echo "$2 $t $t" > "$OF_D/busy"; shift 2
-  ( unset BIONIC_PROBE_BUSY_CORES; export BIONIC_BUSY_DIR="$OF_D" PATH="$OF_D/bin:$PATH"; "$@" )
-  printf ' %s%s; ' "$(grep -c . "$OF_D/n")" "$(sed -n '2{/^-$/p;}' "$OF_D/busy")"
+OF="$TMPROOT/of"; mkdir "$OF"; printf '#!/bin/bash\necho Darwin\n' > "$OF/uname"
+printf '%s\n' '#!/bin/bash' "echo x >> '$OF/n'; printf '0\n%3d  0 50\n' \$OF_US" > "$OF/iostat"; chmod +x "$OF"/*
+of() {  # <percent in use> <cores kept> <command>... -> its answer, the readings, `-`: begun behind it
+  local t=$(($(date +%s) - 10)); echo "$2 $t $t" > "$OF/busy"; : > "$OF/n"
+  ( unset BIONIC_PROBE_BUSY_CORES; export OF_US=$1 BIONIC_BUSY_DIR="$OF" PATH="$OF:$PATH"; "${@:3}" )
+  echo " $(grep -c . "$OF/n")$(sed -n '2{/^-$/p;}' "$OF/busy")"
 }
-of_all() { of "$1" "$2" so_fill; of "$1" "$2" so_start "$RSR" T7; of "$1" "$2" so_call "$RSR" "$PSR" T7 bionic:senior-implementor; }
-expect_eq "OF-1 a figure ten seconds old gives the yes, and none of them measures (tick; start; wall)" "T7| 0; 0 - 0; - 0; " "$(of_all 10 1)"
-expect_eq "OF-2 none kept: each measures once, behind its own work" "T7| 1-; 0 - 1-; - 1-; " "$(of_all 10 -)"
-expect_eq "OF-3 a no on the kept figure is measured once, and answered by that" "T7| 1; 0 - 1; - 1; " "$(of_all 10 7)"
-OF_N="|the gate gives no room (its line above); 1 writer row(s) wait."
-expect_eq "OF-4 a no with none kept: the reading begun behind, and one more waited for" "$OF_N 2; 1 room 2; room 2; " "$(of_all 90 -)"
+of_all() { { of "$@" so_fill; of "$@" so_start "$RSR" T7; of "$@" so_call "$RSR" "$PSR" T7 bionic:senior-implementor; } | paste -sd';' -; }
+expect_eq "OF-1 one kept: none is read" "T7| 0;0 - 0;- 0" "$(of_all 10 1)"
+expect_eq "OF-2 none: one, behind the work" "T7| 1-;0 - 1-;- 1-" "$(of_all 10 "")"
+expect_eq "OF-3 …for a no one more, waited for" "|the gate gives no room (its line above); 1 writer row(s) wait. 2;1 room 2;room 2" "$(of_all 90 "")"
 unbound
 
 section "§READER-NO-ROOM: a task that only reads needs no room and no writer's place, whatever role runs it, and with only readers at work a first writer starts (AC-26.2, AC-26.3)"

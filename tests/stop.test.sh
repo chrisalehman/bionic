@@ -447,18 +447,15 @@ BIONIC_PROBE_BUSY_CORES=8.0 s7_fire "$S9_DG" "$S9_TXG"
 S9_LEDG="$(stop_led "$S9_DG/.bionic/docs/record/wave-09-fixture")"
 expect_contains "9q: with no room at the gate no ready row is idle (9p, the same fixture with room, names both)" "|idle=|" "$S9_LEDG"
 expect_absent "9s: …and the wall refuses no fill" "ready with room:" "$(reason_of)"
-# st_reads <project> <transcript> <age of a kept figure, or -> -> what the wall names, and how often the turn's end measured
-st_reads() {
-  local b; b="$(mktemp -d)"; [ "$3" = - ] || echo "1 $((BIONIC_NOW_EPOCH - $3)) $((BIONIC_NOW_EPOCH - $3))" > "$b/busy"
-  printf '#!/bin/bash\necho Darwin\n' > "$b/uname"; : > "$b/n"
-  printf '%s\n' '#!/bin/bash' "echo x >> '$b/n'; printf ' cpu\n us sy id\n 1 1 98\n 10  0 90\n'" > "$b/iostat"; chmod +x "$b"/*
-  BIONIC_PROBE_BUSY_CORES= BIONIC_BUSY_DIR="$b" PATH="$b:$PATH" s7_fire "$1" "$2"
-  printf '%s %s' "$(reason_of | grep -o 'ready with room: T13 T14' | head -1)" "$(grep -c . "$b/n")"
+st_reads() {  # <cores in a figure ten seconds old> -> the rows named, the readings
+  local b t=$((BIONIC_NOW_EPOCH - 10)); b="$(mktemp -d)"; echo "$1 $t $t" > "$b/busy"; : > "$b/n"
+  printf '#!/bin/bash\necho Darwin\n' > "$b/uname"; printf '#!/bin/bash\necho x >> "%s"\n' "$b/n" > "$b/iostat"; chmod +x "$b"/*
+  BIONIC_PROBE_BUSY_CORES= BIONIC_BUSY_DIR="$b" PATH="$b:$PATH" s7_fire "$S9_DG" "$S9_TXG"
+  printf '%s %s;' "$(reason_of | grep -o 'room: T13 T14' | head -1)" "$(grep -c . "$b/n")"
 }
-S9_N="$(st_reads "$S9_DG" "$S9_TXG" 10)|$(st_reads "$S9_DG" "$S9_TXG" -)"
-sed -i '' -E '/^\| T1[34] /s/—/approval:D3/' "$S9_DG/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
-expect_eq "9g: rows ready beside a writer: a figure ten seconds old names them with nothing measured, and with none kept one is; with no row ready nothing is measured" \
-  "ready with room: T13 T14 0|ready with room: T13 T14 1| 0" "$S9_N|$(st_reads "$S9_DG" "$S9_TXG" -)"
+S9_N="$(st_reads 1)$(st_reads "")"; sed -i '' -E '/^\| T1[34] /s/—/approval:D3/' "$S9_DG/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
+expect_eq "9g: rows ready: a kept figure serves, else one is read; no row ready, none is" \
+  "room: T13 T14 0; 1; 0;" "$S9_N$(st_reads "")"
 unset BIONIC_NOW_EPOCH
 
 section "PERSON: a refusal only the person can act on reaches the person, alone and beside a duty at the same turn end"

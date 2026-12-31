@@ -27,7 +27,7 @@
 #       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= busy= promised= held= free=;
-#       busy= and free= `-` where no figure is kept
+#       busy= and free= `-` unless kept
 #   gate_room [--plan <plan>] [--owed <n>]...   THE WRITER'S PROMISE
 #   gate_idle    rc 0: what runs fits the cores the share leaves other programs, never under one, as no reading fits
 #       none; rc 1: not, or unread, GATE_BUSY saying what runs. Asked with no agent open: the queue's own work counts.
@@ -110,8 +110,8 @@ _gate_hold() {  # -> _G_HOLD _G_HOLD_AT _G_REST
   _G_HOLD_AT=0 _G_HOLD="$(awk -v c="$(_gate_cores)" -v s="$(_gate_share_cores)" 'BEGIN { printf "%.10g", c - s }')"
 }
 
-# _gate_busy <as _res_busy> -> _G_BUSY the cores in use, _G_FROM when that reading began, _G_BY who waited for it, empty
-# unread. Asked before the lock: it can take 2 s.
+# _gate_busy <as _res_busy> -> _G_BUSY the cores in use, _G_FROM its start, _G_BY who waited; empty unread.
+# Asked before the lock: it takes 2 s.
 _G_BUSY='' _G_FROM='' _G_BY=''
 _gate_busy() { IFS=' ' read -r _G_BUSY _G_FROM _ _G_BY <<< "$(_res_busy "$@" 2>/dev/null)"; }
 
@@ -1329,7 +1329,7 @@ gate_owed() {
     END { n = split(ENVIRON["GATE_WHO"], w, " "); for (i = 1; i <= n; i++) o += !(w[i] in had); printf "%d", o }'
 }
 
-# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room, 3 for want of cores alone
+# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 room, 3 short of cores alone
 _gate_room_line() {
   _gate_free; gate_places
   GATE_PLAN="$(_gate_plan_key "${3:-}")" GATE_AGENTS="$_GD/cost/agents" GATE_HELD="$GATE_PLACES" \
@@ -1350,9 +1350,8 @@ _gate_room_line() {
     }'
 }
 
-# _gate_roomed <owed> <plan> [<others>] -> _G_LINE the room line, rc 0 for room, the lock kept; _G_LINE empty, the lock not
-# had. A yes takes a figure up to ROOM_FIGURE_AGE old; a no for want of cores is given only on a reading this command waited
-# for, taken once. <others> as gate_place's.
+# _gate_roomed <owed> <plan> [<others>] -> _G_LINE and the lock, rc 0 for room; empty, neither. A no for want of cores is
+# given only on a reading this command waited for.
 _gate_roomed() {
   local rc age="$ROOM_FIGURE_AGE"
   _res_asked
@@ -1367,7 +1366,7 @@ _gate_roomed() {
 }
 
 # gate_room [--plan <plan>] [--owed <n>]... — may one more writer start beside <n> promises? One line, rc 0 for yes; its
-# own promise is in the answer, not in `promised=`.
+# own promise is not in `promised=`.
 gate_room() {
   local owed='' plan='' rc
   while [ "$#" -gt 0 ]; do
@@ -1542,7 +1541,7 @@ gate_width_ask() {
   printf '%s\n' "${out%% *}"
 }
 
-# _gate_width <landing> [<seconds>] — "<answer> - <held>" (the middle kept for the readers), rc 0; rc 2 the store, rc 1 the lock.
+# _gate_width <landing> [<seconds>] — "<answer> - <held>" (the middle for the readers).
 _gate_width() {
   local land="$1" reading
   _gate_scanned "${2:-2}" || return

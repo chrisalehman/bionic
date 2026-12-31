@@ -188,13 +188,12 @@ _res_used_pct() {
   fi
 }
 
-ROOM_FIGURE_AGE=30     # seconds a yes on room may look back: the gate charges its own runs and places in full on top of
-                       # any reading, so an older figure can miss only another program starting or stopping
+ROOM_FIGURE_AGE=30     # seconds a yes on room looks back: the gate charges its own runs and places on top of a
+                       # reading, so age hides only other programs
 
-# _res_busy [kept] [<seconds>|fresh] -> `<cores in use> <from> <to> <by>`; rc 1 unknown, or with `kept` when a figure would
-# have to be measured. The asker says how old a figure it takes, 2 s when it says nothing; `fresh`, only one `_res_busy_waited`.
-# One asker measures, under the claim `busy.lock`, and keeps its figure in `_res_busy_dir`/busy, <by> on a second line: the
-# command that waited for the reading, none where nobody says, `-` for one begun in the background.
+# _res_busy [kept] [<seconds>|fresh] -> `<cores in use> <from> <to> <by>`; rc 1 unknown, or with `kept` when one would have
+# to be measured. One asker measures, under the claim `busy.lock`, and keeps it in `_res_busy_dir`/busy; <by>, its line two:
+# the command that waited, `-` for one begun in the background.
 _res_busy() {
   local d l me at='' end=$((SECONDS + 10)) c from to by kept='' age
   [ "${1:-}" != kept ] || { kept=1; shift; }
@@ -226,21 +225,19 @@ _res_busy() {
 
 _res_busy_dir() { printf '%s' "${BIONIC_BUSY_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic}"; }
 
-# _res_asked: marks when this command first asked for room. In the main shell, or each `$( )` would mark its own.
+# _res_asked: when this command first asked, marked in its main shell.
 _res_asked() { [ -n "${_RES_ASKED:-}${BIONIC_PROBE_BUSY_CORES:-}" ] || _RES_ASKED="$(_res_now)"; }
 
-# _res_busy_waited <by> <from> -> 0 for a reading this command waited for, or another began after this one asked. One begun
-# in the background holds its starter's own work, so it is neither.
+# _res_busy_waited <by> <from> -> 0: this command waited for it, or another has since this one asked. One begun in the
+# background holds its starter's work.
 _res_busy_waited() {
   [ -n "${BIONIC_PROBE_BUSY_CORES:-}" ] || [ "$1" = $$ ] || { [ "$1" != - ] && [ "$2" -gt "${_RES_ASKED:-$2}" ]; }
 }
 
-# _res_busy_once: the figure every later ask of this shell for room is given. A caller that asks several times over takes it
-# first, or it would wait for a measuring each time the kept figure lapsed.
+# _res_busy_once: every later ask for room takes this figure, or each would wait once it lapsed.
 _res_busy_once() { _res_asked; [ -n "${_RES_BUSY_ONCE:-}" ] || _RES_BUSY_ONCE="$(_res_busy "$ROOM_FIGURE_AGE" || echo -)"; }
 
-# _res_busy_begin: a reading begun in the background, for a command that will ask for room further on: that ask waits only for
-# what is left of it. It holds none of its starter's output, so no host waits for it.
+# _res_busy_begin: the reading of a later ask for room, begun in the background.
 _res_busy_begin() {
   local d c from to by age="$ROOM_FIGURE_AGE"
   [ -z "${BIONIC_PROBE_BUSY_CORES:-}" ] && bionic_need gate.sh _gate_stale || return 0
@@ -250,8 +247,8 @@ _res_busy_begin() {
   disown "$!" 2>/dev/null || :
 }
 
-# _res_busy_kept -> rc 0 with a figure good at the caller's age in its c (`-` unknown), from, to and by: this shell's own, unless
-# the command has waited for one since, else the one in the caller's d.
+# _res_busy_kept -> rc 0 with a figure good at the caller's age in its c (`-` unknown), from, to and by: the shell's, unless
+# the command waited for one since.
 _res_busy_kept() {
   local f='' b='' now
   { read -r f; read -r b; } 2>/dev/null < "$d/busy"
