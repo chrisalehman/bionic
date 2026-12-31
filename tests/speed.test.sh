@@ -27,17 +27,21 @@ for k in wall stop recorder ruling guard engage opening permission session-start
   expect_eq "B-SHELL $k: the time line names the shell its hook's first line names, $(head -1 "$BIONIC_HOOKS_DIR/$bs_f")" \
     "$(sed -n '1s/^#!//p' "$BIONIC_HOOKS_DIR/$bs_f" | sed 's/ .*//')" "$(bs_kv shell "$bs_l")"
 done
-BS_HELD=""
+BS_HELD=""; BS_RE='^[1-9][0-9]* [1-9][0-9]* [0-9.]+$'; BS_R0='^0 0 [0-9.]+$'
 for c in tick card check resume sitrep stop wall; do
   bs_l="$(bs_time "$c")"; bs_c="$(SPEED_DIR="$SPB" bash "$SPT" count "$c" 2>/dev/null | sed -n '/^starts=/p')"; bs_n="$(bs_held "$c")"
   bs_g="$(bs_kv loaded "$bs_c")"; bs_r="$(bs_kv log_read "$bs_c")"
+  # The tool's stop payload names no transcript, so the hook leaves each duty that reads before it reads: both figures are 0.
+  bs_p="$BS_RE"; [ "$c" != stop ] || bs_p="$BS_R0"
   expect_regex "B-SHELL-1 meta: $c's count line prints loaded= and log_read=, and its time line wall=" \
-    '^[1-9][0-9]* [1-9][0-9]* [0-9.]+$' "${bs_g:-x} ${bs_r:-x} $(bs_kv wall "$bs_l")"
+    "$bs_p" "${bs_g:-x} ${bs_r:-x} $(bs_kv wall "$bs_l")"
   expect_eq "B-SHELL-1 $c: loaded= is log_read= and the hold's facts read (loaded ${bs_g:-?}, log_read ${bs_r:-?}, facts ${bs_n:-?})" \
     "${bs_g:-x}" "$(( ${bs_r:-0} + ${bs_n:-0} ))"
   [ "${bs_n:-0}" -eq 0 ] || BS_HELD="$BS_HELD $c"
 done
 expect_nonempty "B-SHELL-1 meta: a count reads the hold's facts file, so log_read= is seen to leave it out" "$BS_HELD"
+expect_eq "B-SHELL-1 meta: figures with one missing (x), one that is no number, or no wall pass neither pattern" 0 \
+  "$(printf '%s\n' 'x 5 0.1' '5 x 0.1' '0 x 0.1' '5 n 0.1' '5 5 ' | grep -cE "$BS_RE|$BS_R0")"
 
 # bs_plant <hook> -> the hook's second line appends the bash version it runs under to the file BS_VF
 BS_VF="$SPD/bs-version"; export BS_VF; : > "$BS_VF"
