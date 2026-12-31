@@ -728,6 +728,7 @@ EOF
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_WHY" "" "${PK_FIELDS[@]}" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     owed_settle "$TA_PLAN" "$PV_REPO"
+    fill_started "$TA_PLAN"   # ends its place
     say "task-add — $TA_ID is dropped: its drop is in the run's log with its why, and $TA_PLAN is unchanged."
     poker_undo_say
     if tree="$(_wt_cell_tree "$PV_REPO" "$tree")" && [ -d "$tree" ]; then
@@ -1662,19 +1663,21 @@ BRF_EOF
     fi
     case "$ST_ROLE" in *:*) : ;; *) ST_ROLE="bionic:$ST_ROLE" ;; esac
     ST_SID="$(session_id)"; ST_TR="$(session_transcript "$ST_SID")"
+    [ -n "$ST_NAME" ] || ST_NAME="$(fill_name "$(roster_path "$PV_REPO" "$ST_SID")" "$ST_ID")"
+    if ! plan_verb_id_ok "$ST_NAME" || ! fill_row_launched "$ST_ID" "$ST_NAME"; then
+      die_run "REFUSED — '$(clean "$ST_NAME")' is not a name of row $ST_ID: the dispatch wall binds a name to the row it ends with (the id, or <prefix>-$ST_ID, with -r<n> for a re-dispatch). Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_ID"
+      exit 1
+    fi
+    # A start that stops before the wall's judgment gives back the place it took here.
     if fill_takes_room "$PV_PLAN" "$ST_ID" "$ST_ROLE" \
-      && ! fill_start_free "$PV_PLAN" "$ST_ID" "$(roster_path "$PV_REPO" "$ST_SID")" "$ST_SID" "$ST_TR" "$HOOK_DIR"; then
+      && ! fill_start_free "$PV_PLAN" "$ST_ID" "$(roster_path "$PV_REPO" "$ST_SID")" "$ST_SID" "$ST_TR" "$HOOK_DIR" "$ST_NAME" "$(iso_now)"; then
       ST_SAID="$(clean_whole "$FILL_SAID")"; DISPATCH_DETAIL=""
       [ -z "${FILL_BUDGET:-}" ] || ! bionic_need dispatch.sh dispatch_say \
         || { dispatch_say budget "${FILL_BUDGET[@]}"; ST_SAID="$ST_SAID${ST_SAID:+; }$DISPATCH_FACT ($DISPATCH_FIX)"; }
       die_run "REFUSED — $ST_SAID. Row $ST_ID is ready: the tick offers it once it may start. Nothing was done.${DISPATCH_DETAIL:+$'\n'$DISPATCH_DETAIL}" "$ST_AGAIN"
       exit 1
     fi
-    [ -n "$ST_NAME" ] || ST_NAME="$(fill_name "$(roster_path "$PV_REPO" "$(session_id)")" "$ST_ID")"
-    if ! plan_verb_id_ok "$ST_NAME" || ! fill_row_launched "$ST_ID" "$ST_NAME"; then
-      die_run "REFUSED — '$(clean "$ST_NAME")' is not a name of row $ST_ID: the dispatch wall binds a name to the row it ends with (the id, or <prefix>-$ST_ID, with -r<n> for a re-dispatch). Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_ID" 
-      exit 1
-    fi
+    trap 'run_last $?; [ -z "${FILL_PLACED:-}" ] || gate_place_end "$FILL_PLACED"' EXIT
 
     poker_fold_ask ST_ANS "start $ST_ID $ST_NAME" "$PV_PLAN" _reader_of born row "$ST_ID"
     ST_BORN_NOW=""
@@ -1746,6 +1749,7 @@ BRF_EOF
       exit 2
     fi
     # The dispatch wall judges the call as it will meet it, so its checks are listed there alone.
+    FILL_PLACED=""
     if ! ST_SAID="$(jq -cn --arg s "$ST_SID" --arg t "$ST_TR" --arg c "$PWD" --argjson i "$ST_CALL" '{session_id: $s, transcript_path: $t, cwd: $c,
          hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: $i}' | bash "$HOOK_DIR/dispatch-preflight.sh" --judge 2>&1 >/dev/null)"; then
       [ -z "$ST_BORN_NOW" ] || say "start — owed: add the task-list entry $ST_STEP/$ST_ID: $ST_TITLE at the end of the list."

@@ -160,6 +160,18 @@ sched_owed() {
   printf '%s' "${TICK_OCC_NAMES:-}" | fill_gate_owed "${SCHED_PLAN:-}" "${ROSTER_FILE:-}" "${SESSION_ID:-}"
 }
 
+# tick_started -> an act owed for each started task never dispatched: its place stands until then.
+tick_started() {
+  local s n r at c way
+  fill_started "${SCHED_PLAN:-}"
+  while IFS=$'\t' read -r s n r at c; do
+    [ -n "$n" ] || continue
+    way="dispatch its agent under that name"
+    [ "$r" = - ] || way="dispatch it (session-poker.sh start $r $n prints the call), or drop the task (task-add $r --drop --why '<why>')"
+    tick_owe UNDISPATCHED "$n" "$way" "UNDISPATCHED $n — started at $(time_local "$(iso_epoch "$at")" '%-I:%M %p') and no agent dispatched, its place holds $c cores: $way"
+  done <<< "$FILL_STARTED"
+}
+
 # --- the plan report
 # The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn_holds`) lines, said once by every arm that
 # decides; the step holds stay in `SCHED_HOLDS` for the no-FILL line. An unborn row that holds a row or was refused is
@@ -1952,6 +1964,7 @@ EOF
     gate_report "$REPO_REAL" "$SESSION_ID"
     # This tick's acks and orders are written, so its rosters are read once for every fill below.
     [ -z "${SCHED_PLAN:-}" ] || fill_plan_holds "$SCHED_PLAN" keep
+    tick_started
 
     tick_plan_report
 
@@ -2013,8 +2026,8 @@ EOF
         SCHED_READY=""; TICK_ROOM_WAITS=1
         if [ "${FOLLOW_FREE:-}" = 0 ]; then
           say "no FILL — $(clean_whole "$(follow_places_said)")."
-        elif [ -n "$SCHED_CAP" ] && [ "$TICK_OCCUPIED" -ge "$SCHED_CAP" ]; then
-          say "no FILL — the cap writers=${SCHED_CAP} is reached by ${TICK_OCCUPIED} unacked roster row(s); ${SCHED_READY_W} writer row(s) wait."
+        elif [ -n "$SCHED_CAP" ] && [ $((TICK_OCCUPIED + FILL_STARTED_N)) -ge "$SCHED_CAP" ]; then
+          say "no FILL — the cap writers=${SCHED_CAP} is reached by ${TICK_OCCUPIED} unacked roster row(s) and ${FILL_STARTED_N} started task(s); ${SCHED_READY_W} writer row(s) wait."
         else
           say "no FILL — the gate gives no room (its line above); ${SCHED_READY_W} writer row(s) wait."
         fi
