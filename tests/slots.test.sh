@@ -1076,6 +1076,14 @@ expect_true "op3 precondition: the shims counted the reads' program starts" test
 expect_eq "op4 the starts are the same at one, two and ten held" \
   "${OP_1##*|} ${OP_1##*|} ${OP_1##*|}" "${OP_1##*|} ${OP_2##*|} ${OP_10##*|}"
 
+# An agent that has ended still holds its slot, and is owed nothing till it is sent back.
+op_end() { printf 'turn-end/v1|at=2026-12-07T10:20:00Z|session=%s|name=%s|agent_id=a|state=UNJUDGED\n' "$OWN_SID" "$2" >> "$1/roster"; }  # <world> <name>
+for i in 1 2 3; do op_end "$OP_W10" "W-$i"; done; OP_E10="$(op_read "$OP_LIB" "$OP_W10")"
+expect_eq "op4b three of the ten ended: the same writers hold a slot, three fewer are owed, and the starts are the same" "${OP_10%%|*}|8|${OP_10##*|}" "$OP_E10"
+/usr/bin/grep '|name=W-3|' "$OP_W10/roster" | /usr/bin/grep '^roster-state/' | tail -1 | sed 's/|status=[^|]*/|status=duplicate-start/' >> "$OP_W10/roster"
+expect_eq "op4c …one of them back at work: owed again" "${OP_10%%|*}|9|${OP_10##*|}" "$(op_read "$OP_LIB" "$OP_W10")"
+rm -r "$OP_W10"; OP_W10="$(op_world 10)"
+
 # The edge answers stay: with no roster to read every name is a writer, and no names print none.
 op_edge() {  # <roster path> <names> -> the names form, space-joined
   bash -c '. "$1/roster.sh"; printf "%s" "$3" | roster_writer_names "$2" | tr "\n" " "' _ "$OP_LIB" "$1" "$2" 2>/dev/null
