@@ -406,7 +406,8 @@ const STATE = 3;
  * `f … &`, `( … ) &` and `exec 3< <( f … )` for a function: a program cannot split in two, so it starts itself again on
  * that function, named in the entry's table of parts, with a copy of the state. What it sets is lost, as in the shell.
  * The words after `PART` are those a launcher gives: the part's name, a `$0`, which is empty, the version of bash, the
- * parent of the script where the state knows it, the arguments. A stand-in is a function and cannot be handed over, so a part started while one is set is a fault.
+ * script's parent, the arguments. A stand-in is a function and cannot be handed over, so a part started while one is set
+ * is a fault.
  */
 export function startPart(st: Shell & Voice, part: string, args: readonly string[], options: StartOptions = {}): Job {
   const [standIn] = Object.keys(st.standIns);
@@ -414,7 +415,7 @@ export function startPart(st: Shell & Voice, part: string, args: readonly string
   // A built program stands in no file of its own; one run from its source is Bun, handed that source.
   const [, source = ""] = process.argv;
   const self = source.startsWith("/$bunfs/") ? [process.execPath] : [process.execPath, source];
-  const words = [...self, PART, part, "", `${st.bash.major}.${st.bash.minor}`, ...("ppid" in st ? [String(st.ppid)] : []), ...args];
+  const words = [...self, PART, part, "", `${st.bash.major}.${st.bash.minor}`, String(st.ppid), ...args];
   const env: Record<string, string> = { ...st.env };
   for (const name of options.unset ?? []) delete env[name];
   const state = { ...st, env: { ...env, ...options.env }, PWD: options.cwd === undefined ? st.PWD : resolve(st.PWD, options.cwd) };
