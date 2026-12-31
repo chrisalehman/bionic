@@ -27,7 +27,7 @@ A test is started as `bun tools/ts/fenced.ts bun test <file>`, with the file's p
 |---|---|
 | a variable that functions share, `OBS_ROW` | `st.OBS_ROW`, the same name in capitals |
 | an exported variable, `$HOME`, `${BIONIC_X:-}` | `st.env["BIONIC_X"] ?? ""` |
-| `$PWD`, `$IFS`, `$$` | `st.PWD`, `st.IFS`, `st.pid` |
+| `$PWD`, `$IFS`, `$$`, `$PPID` | `st.PWD`, `st.IFS`, `st.pid`, `st.ppid` |
 | `set -o pipefail`, `set -u`, `set -f`, `shopt -s nocasematch` | `st.options` |
 | `${BASH_VERSINFO[0]}` | `st.bash`, asked by `atLeast(st.bash, 4, 2)` |
 | `f() { …; }` over a function that is there | `st.standIns.f` |
@@ -289,7 +289,7 @@ export function show(st: Shell, v: string): Prints {
 | `f >file`, `f 2>&1`, `1>&3` | `redirect(st, { out: … }, () => …)`; a `Sink` is `"null"`, `"out"`, `"err"` or a function |
 | `f 2>/dev/null` | `quiet(st, () => …)` |
 
-`fork(st)` is the copy that these make, for a call that needs only that. A pipe's own text is whole text, with no newline dropped. Inside `redirect`, what is set is kept: it is the same shell. A stream the shell kept open under a number, `exec 3>&1`, is `st.out` kept in a constant, or in the state when another function writes to it.
+`fork(st)` is the copy that these make, for a call that needs only that; `st.subshell` is true in it. A pipe's own text is whole text, with no newline dropped. Inside `redirect`, what is set is kept: it is the same shell. What a caller fed by `|`, `<` or `<<<` is the argument `input`, right after `st`: `f <<< "$v"` is `f(st, `${v}\n`)`. Where it is `undefined`, the function reads the file it is told of. A function whose comment says "Reads standard input." has the program's own, by `stdinText` or `stdinLine`. A stream the shell kept open under a number, `exec 3>&1`, is `st.out` kept in a constant, or in the state when another function writes to it.
 
 ### Habit 2. Trimming is matching, and case is by the locale
 
@@ -312,11 +312,14 @@ export function parts(st: Shell, path: string, v: string, id: string, l: string)
 }
 ```
 
-- **Copy a pattern; do not write it over.** `glob`, `ere` and `bre` take the shell's own text and mean what it meant: the longest match, where JavaScript takes the first alternative that fits, and `[a-z]` by the locale. A JavaScript expression, `/…/`, stays out of a module.
+- **Copy a pattern; do not write it over.** `glob`, `ere`, `bre` and their sisters take the shell's own text and mean what it meant: the longest match, where JavaScript takes the first alternative that fits, and `[a-z]` by the locale. A JavaScript expression, `/…/`, stays out of a module.
 - A pattern that is fixed text needs none: `case` arms `x)`, `x*)`, `*x)` and `*x*)` are `===`, `startsWith`, `endsWith` and `includes`, unless `nocasematch` can be on.
 - A quoted value in a pattern is fixed text: `*"$x"*` is `v.includes(x)`, or `quoteGlob(x)` and `quoteEre(x)` inside a longer one.
 - Keep the arms in their order. The first that fits wins.
 - A text without the separator comes back whole from `beforeFirst` and its sisters.
+- The locale says whose expression it is. `ere(bashLocale(st), …)` is that of `[[ =~ ]]`; `ere` and `bre` with `toolLocale(st)` or `C` are grep's. **sed's are `sedEre` and `sedBre`, and awk's is `awkEre`**: each tool reads `\s`, `\t`, `\+` and a `$` in its own way, and only these two go into `sub` and `gsub`.
+- **Where awk, sed or grep stops, the kit throws, and the program ends as at a fault.** They stop at an expression they refuse. awk and sed stop too, in a UTF-8 locale, at a text with a byte that is no character. The shell went on after the bad status, with what the tool had printed. Where your line can come to this, with an expression made of a person's words or a text that may hold such a byte, say so in your record and ask for the operation it needs; do not catch it. bash's own `[[ =~ ]]` goes on, and there such an expression, and any expression beside such a text, fits nothing. grep passes such a text over.
+- An expression the kit does not hold, as one with `\1` in it or awk's with one `$` behind another, is refused by name when it is made. No line of the shell had one.
 - New text in `sub` and `gsub` is taken as it stands. In `replaceFirst`, `replaceAll` and `replaceGlob` it is so under bash 3.2, and under 5.3 an `&` in it is what was replaced: the kit reads which from `bashLocale(st)`. JavaScript's `replace` would read `$&` in it.
 
 Which locale: `bashLocale(st)` for what bash does itself, `toolLocale(st)` for what awk, sed, grep, tr, cut or sort did, `C` where the line has `LC_ALL=C`. They differ when a script sets `LC_ALL` and does not export it.
@@ -376,7 +379,7 @@ export function said(v: string, a: string, n: string, sha: string, list: readonl
 
 - `printf %d` of a text that is no number prints 0 and gives a bad status; `%.8s` and `%-12s` count **bytes**; `%.1f` rounds as C does (`fmtFixed`, `fmtGeneral`, `padStart`); `%q` is `quoteForShell`.
 - A here-document is a template with a newline at its end.
-- Which tool adds a missing last newline: awk, grep, cut and sort do; sed, head and tail do not.
+- Which tool adds a missing last newline: awk, grep and sort do; sed, head and tail do not; cut does for a line it cut, and not for one without the separator. `joinWith` always ends with one, where `paste -s` does so only for a text that did.
 
 ### Habit 5. Nothing stops at a failure
 
@@ -417,7 +420,7 @@ export function count_rows(st: Shell, w: string, f: string): Prints {
   let name = "";
   for (const line of lines(readText(st, f) ?? "")) {
     const row = fields(line, "\t");
-    if (awkEqual(row.get(1), want)) {
+    if (awkEqual(toolLocale(st), row.get(1), want)) {
       n += 1;
       name = awkSubstr(row.get(2), 1, 8);
     }
@@ -426,8 +429,8 @@ export function count_rows(st: Shell, w: string, f: string): Prints {
 }
 ```
 
-- **Places are bytes**: `bytes`, `awkSubstr`, `awkIndex`, `awkMatch`. bash's are characters: `chars`, `sliceChars`. Never `v.length` or `v.slice(n)` on text that a person wrote. Where a program only cuts at a place it found, `match(…)` with `before`, `text` and `after` needs no counting at all.
-- **Two values that both came from input** (a field, a `-v` value, a line, a piece of `split`) compare as numbers when both look like numbers: `awkEqual`, `awkLess`. Beside a text written in the program it is plain `===`. `x + 0` is `awkNumber(x)`; a number joined to text is `awkText(n)`.
+- **Places are bytes**: `bytes`, `awkSubstr`, `awkIndex`, `awkMatch`. bash's are characters: `chars`, `sliceChars`. Never `v.length` or `v.slice(n)` on text that a person wrote. Where a program only cuts at a place it found, `match(…)` with `before`, `text` and `after` needs no counting at all. **awk's expressions, `tolower` and `toupper` go by character** in a UTF-8 locale all the same: `.` takes a whole `é`, and `awkMatch` then gives its two bytes as the length.
+- **Two values that both came from input** (a field, a `-v` value, a line, a piece of `split`) compare as numbers when both look like numbers, else in the order of the locale: `awkEqual`, `awkLess`. Beside a text written in the program both are texts: `$1 == "x"` is `compare(toolLocale(st), a, "x") === 0`. `===` is the same only where the line has `LC_ALL=C`; see habit 9 for what else is equal. `x + 0` is `awkNumber(x)`; a number joined to text is `awkText(n)`.
 - **An array is an `AwkMap`** where the program reads elements that may not be there, or runs `for (k in a)`: reading makes the element, and the loop has an order of its own that the shell's output shows. Elsewhere a `Map` or a `Set` will do.
 - A field past the end is empty; `setField` puts the line together again. Letters: `awkLower`, `awkUpper`; `sprintf("%c", 7)` is `awkChar(7)`; two keys are joined by `SUBSEP`; new text that is a value goes through `awkBy`.
 - `next` is `continue`; `exit` in a rule still runs `END`; a missing file is an empty input here and a bad status there.
@@ -507,6 +510,8 @@ export function sizes(st: Shell, v: string, list: string, a: string, b: string):
 }
 ```
 
+**In en_US.UTF-8 two texts that are not the same can be equal.** The locale has no place in its order for `✓`, `✗`, `→`, an emoji and many other marks, so awk's `==` and `<`, and `[[ a < b ]]` of bash 5.3, pass over them: `$1 == "✓"` is true of `✗` too, and `x✓` equals `x`. sort goes by the length after that. `==` in `[[ ]]`, `case` and `[ ]` are not touched by it. The kit keeps this, `compare` and `awkEqual` among it. So never write `===` for awk's `==` beside such a mark.
+
 A text that is not UTF-8 is kept: the kit reads each bad byte as one mark and writes the same byte back (`decode`, `encode`). Never `.sort()`, `<` or `localeCompare` on text: `compareBytes` or `compare`. Upper and lower case differ by tool: `translate(loc, v, "[:upper:]", "[:lower:]")` for `tr`.
 
 ### Habit 10. Locks, moves and signals
@@ -533,8 +538,10 @@ A shell session may hold or want the same lock at the same moment. So take it by
 - An added line is one `appendText`, so two sessions never mix.
 - `takeLock` is one try. How long to wait, and when a dead holder's lock is taken, differs from lock to lock: write out the loop of the shell's own function.
 - `dropLock(st, store, path, fresh)` moves the lock into `fresh`, a new folder in `store`, and removes that. `store` is the removal's owner: the folder the shell made both in.
-- `$$` in a subshell is the main shell's. `ownId(st)` is what `$BASHPID` gave.
-- A trap runs where the program waits: `pause`, `waitFor`, `withDeadline`. `sleep` is for a short wait where no trap is set.
+- `$$` in a subshell is the main shell's: `st.pid`. `ownId(st)` is this process's id, which stands where the shell wrote `$BASHPID` beside a number drawn by chance.
+- A trap runs where the program waits, `pause`, `waitFor` and `withDeadline`, and at its end. A signal that comes in `waitFor` ends the wait with 128 and its number, as it ends `wait`; in `pause` and `withDeadline` the wait goes on. `sleep` is for a short wait where no trap is set.
+- A signal with no trap ends the program. Where that finds it waiting, the EXIT trap runs first, as in the shell. Where it is working, the system ends it at once and no trap runs: so a script that must clean up after a signal has a trap for it, or waits.
+- `kill` goes to one process or, with a negative number, to one group. `signal` to 0 or to -1 is a fault.
 
 ## 4. Other shapes you will meet
 
@@ -607,6 +614,8 @@ export function programs(st: Shell & Voice, d: string, g: string, input: string)
 - git, gh, claude, ps, a project's own commands and `bash -c` are started as today, with the same words. Where the shell read a list from `<`, or a person answers on standard input, a program started inside must not eat it: `input: "null"`.
 - Another script of bionic that a line starts with `bash x.sh` is started as today too: it has its own environment, traps and end.
 - Output that must appear while a program runs is `runThrough`, never `run` and then a print.
+- `exec cmd` is `replaceProcess`. It comes back only where a file for a stream cannot be opened: the script then goes on, as in the shell.
+- `IFS= read -r line` from standard input is `stdinLine()`: its `rc` is 1 at the end, where `out` holds what stood there with no newline. A loop `while IFS= read -r line` stops at that 1, and `|| [ -n "$line" ]` beside it is `rc === 0 || out !== ""`.
 
 ### In the background, and a time limit
 
@@ -650,7 +659,7 @@ export function said_by(line: string): Prints {
 }
 ```
 
-`jq -R 'fromjson? | …'` over a transcript is `perLine(eachLine(st, path), (v, print) => …)`: a line that is no JSON is passed over. `null | .x` is null and no fault; `false // x` is `x`; `0` and `""` are true. jq prints one value on several lines when the text has newlines, so `tail -1` after it takes the last line, not the last value. jq's own expressions, in `test` and `sub`, are not POSIX: put each to `ere` only when it means the same there, and ask when it does not.
+`jq -R 'fromjson? | …'` over a transcript is `perLine(eachLine(st, path), (v, print) => …)`: a line that is no JSON is passed over. `null | .x` is null and no fault; `false // x` is `x`; `0` and `""` are true. A number that was read keeps the text it was written with, `1.0`, and one that a filter made does not. jq prints one value on several lines when the text has newlines, so `tail -1` after it takes the last line, not the last value. jq's own expressions, in `test` and `sub`, are not POSIX: put each to `ere` only when it means the same there, and ask when it does not.
 
 ## 5. What each operation stands for
 
@@ -666,13 +675,13 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `text.ts`, fixed text | `beforeFirst`, `beforeLast`, `afterFirst`, `afterLast`, `stripPrefix`, `stripSuffix`, `replaceFirst`, `replaceAll`, `trimStart`, `trimEnd`, `trim` |
 | `text.ts`, tr | `translate`, `drop`, `keepOnly`, `squeeze` |
 | `text.ts`, comparing | `compareBytes`, `compare`, `int`, `arith` |
-| `pattern.ts` | `glob`, `quoteGlob`, `dropStart`, `dropStartLongest`, `dropEnd`, `dropEndLongest`, `replaceGlob`; `ere`, `bre`, `quoteEre`, `test`, `match`, `sub`, `gsub`, with `Expression`, `Match`, `Replaced`; `grepLines`, `grepOnly`, `fixed` |
+| `pattern.ts` | `glob`, `quoteGlob`, `dropStart`, `dropStartLongest`, `dropEnd`, `dropEndLongest`, `replaceGlob`; `ere`, `bre`, `sedEre`, `sedBre`, `awkEre`, `quoteEre`, `test`, `match`, `sub`, `gsub`, with `Expression`, `Match`, `Replaced`; `grepLines`, `grepOnly`, `fixed` |
 | `printf.ts` | `fmtInt`, `fmtFixed`, `fmtGeneral`, `padEnd`, `padStart`, `quoteForShell` |
 | `awk.ts` | `fields`, `awkSplit`, `setField`, `Cells`; `awkSubstr`, `awkIndex`, `awkMatch`, `awkLower`, `awkUpper`, `awkChar`, `awkBy`; `awkVar`, `awkNumber`, `awkText`, `awkEqual`, `awkLess`; `AwkMap`, `SUBSEP` |
 | `jq.ts` | `fromJson`, `values`, `perLine`, `get`, `maybe`, `or`, `truthy`, `kindOf`, `items`, `keys`, `length`, `equal`, `order`, `join`, `object`, `rawText`, `toJson`, `tsv`; `Json`, `JsonNumber`, `JsonObject`, `JqError` |
 | `out.ts` | `cap`, `fork`, `capture`, `piped`, `subshell`, `redirect`, `Sink`, `quiet`; `stdinText`, `stdinLine`, `isTerminal` |
 | `codes.ts` | `exit`, `Exit`, `ok`, `rcOf`, `status`, `pipeStatus`, `setOptions`, `withOptions`, `bound`, `atLeast`, `notFound`, `trap`, `trapOf`, `settle`, `CRASH` |
-| `proc.ts`, programs | `run`, `runThrough`, `RunOptions`, `replaceProcess` (`exec`), `hasProgram`, `which` (`command -v`) |
+| `proc.ts`, programs | `run`, `runThrough`, `RunOptions`, `ThroughOptions`, `replaceProcess` (`exec`), `hasProgram`, `which` (`command -v`) |
 | `proc.ts`, jobs | `start`, `startPart`, `startDetached`, `StartOptions`, `Job`, `waitFor`, `ended`, `withDeadline`, `pause`, `sleep` |
 | `proc.ts`, processes | `signal` and `Signal` (`kill`), `isAlive`, `processInfo`, `allProcesses`, `startOf`, `childSeconds` (`times`), `ownId` |
 | `proc.ts`, names | `exportVar`, `unexport`, `withEnv`, `random`, `randomHex` |
@@ -683,7 +692,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `lock.ts` | `makeFolderOnly`, `createOnly`, `linkInto`, `takeLock`, `dropLock`, `holderAlive`, `olderThan` |
 | `clock.ts` | `now`, `pinnedNow`, `utcText`, `localText`, `seconds` |
 
-The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`; the kit alone uses `put` and `at`. `unwritten` is the body of an operation still to come.
+The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `toEnd`, `orSignal`, `noReader`, `streamOf`, `codeOf`, `put` and `at`, and of `text.ts` `isWide`, `Range`, `merged`, `classOf`, `lowerOf`, `upperOf`, `casesOf`, `byteText`, `fromByteText`, `isAscii`, `badByte`, `stopAtBadByte`, `pointsOf`, `LETTERS`, `unescaped` and `orderOf`, and of `pattern.ts` `between`. `unwritten` is the body of an operation still to come.
 
 ## 6. Forms that are written out by hand, in place
 
@@ -695,7 +704,7 @@ Each stands at a few places, and an operation would cost more to explain than to
 | awk `getline` for the next line, `cmd \| getline` | a loop with its own index over `lines(…)`; `run` before the loop |
 | awk `NF = n`, `ARGV`, a format made at run time | `setField`, a list of paths, a small switch over the formats that occur |
 | awk `delete a`, `split("", a)` | `clear` of its `AwkMap` |
-| sed with a block or an address, `1d`, `/x/d`, `2,5p`, `1{s/…//;p;}` | `mapLines`, whose second argument is the line's number |
+| sed with a block or an address, `1d`, `/x/d`, `2,5p`, `1{s/…//;p;}` | `mapLines`, whose second argument is the line's number; `test(sedBre(…), line)` for `/x/` |
 | sed `&` and `\1` | the function form of `sub`: `(m) => m.groups[1] ?? ""` |
 | `grep -r`, `-l`, `-n`, `-H`, `-h`, `--include` | `walk`, then `grepLines` over each file, the name or number put in front |
 | `uniq -d`, `comm -23`, `fold -s -w`, `wc -w`, `sort -V`, `sort -z` | a loop over `lines(…)`, or over `splitNul(…)` |

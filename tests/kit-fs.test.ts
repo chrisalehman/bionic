@@ -163,7 +163,7 @@ describe("REFUSES", () => {
     let err = "";
     const st: Shell & Voice = { ...shell(own, home), err: (text) => { err += text; } };
     taken = [];
-    const rc = await enter(new Map([["a", (st: Shell) => { removeTree(st, own, ["/"], record); }]]), ["a", "a", "3.2"], st);
+    const rc = await enter(new Map([["a", (st: Shell) => { removeTree(st, own, ["/"], record); }]]), ["a", "a", "3.2", "7"], st);
     expect({ rc, taken, first: err.split("\n")[0] }).toEqual({ rc: CRASH, taken: [], first: `bionic: a removal was refused: '/' ${FIXED}; its owner is '${own}'` });
   });
 });

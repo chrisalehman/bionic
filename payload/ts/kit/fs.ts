@@ -388,7 +388,7 @@ function seen(path: string): Stats | undefined {
     return undefined;
   }
 }
-function codeOf(error: unknown): unknown {
+export function codeOf(error: unknown): unknown {
   return error instanceof Error && "code" in error ? error.code : undefined;
 }
 /** `mkdir -p <path>`; a lock uses `makeFolderOnly`. */

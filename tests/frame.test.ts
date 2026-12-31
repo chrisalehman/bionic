@@ -110,7 +110,7 @@ async function forms(project: Project, path: string, file: SourceFile): Promise<
     if (inFrame) {
       if (is.isImportDeclaration(node) || is.isExportDeclaration(node)) {
         const from = node.moduleSpecifier !== undefined && is.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : "./";
-        if (!from.startsWith(".") && !(inKit && from.startsWith("node:"))) say(node, "only the kit reaches the machine");
+        if (!from.startsWith(".") && !(inKit && /^(node:|bun$|bun:)/.test(from))) say(node, "only the kit reaches the machine");
         if (from.startsWith(".") && !join(dirname(path), from).startsWith("payload/ts/")) say(node, "a module from outside the program's folder is not in the sum that names a build");
       }
       if (is.isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) say(node, "an import made while running");
@@ -131,7 +131,7 @@ async function forms(project: Project, path: string, file: SourceFile): Promise<
   names.forEach((node, i) => {
     const text = node.getText(file);
     const outside = text === "globalThis" || symbols[i]?.declarations.some((one) => one.path.includes("/node_modules/") || one.path.includes("bundled:")) === true;
-    if (outside && (inKit ? text === "Bun" || text === "globalThis" : !LANGUAGE.has(text))) say(node, inKit ? "Node has no such name" : "only the kit reaches the machine");
+    if (outside && (inKit ? text === "globalThis" : !LANGUAGE.has(text))) say(node, inKit ? "a name is taken from where it is, not from the global object" : "only the kit reaches the machine");
   });
   file.text.split("\n").forEach((line, i) => {
     if (/^\s*(\/\/|\/?\*+)\s*@ts-/.test(line)) faults.push(`${path}:${i + 1}: a comment turns the compiler off: ${line.trim()}`);
@@ -237,18 +237,23 @@ export async function waits(run: () => Promise<number>): Promise<boolean> { awai
     expect(faults.filter((one) => !one.startsWith("payload/ts/case"))).toEqual([]);
   });
 
-  test("the kit may reach Node and nothing that Node lacks", async () => {
+  test("the kit may reach what is built into Bun, and nothing else may", async () => {
     const { faults } = await read(plant({
       "payload/ts/kit/good.ts": "import { readFileSync } from \"node:fs\";\nexport const a = (): number => readFileSync(\"b\").length + process.pid;\n",
-      "payload/ts/kit/bad.ts": "export const a = (): string => Bun.version;\n",
-      "payload/ts/kit/worse.ts": "import { file } from \"bun\";\nexport const a = (): unknown => file(\"b\");\n",
+      "payload/ts/kit/bun.ts": "import { dlopen } from \"bun:ffi\";\nimport { file } from \"bun\";\nexport const a = (): readonly unknown[] => [Bun.version, dlopen, file(\"b\")];\n",
+      "payload/ts/kit/bad.ts": "export const a = (): unknown => globalThis;\n",
+      "payload/ts/kit/worse.ts": "import { API } from \"typescript/async\";\nexport const a = (): unknown => API;\n",
+      "payload/ts/module.ts": "import { dlopen } from \"bun:ffi\";\nexport const a = (): unknown => dlopen;\nexport const b = (): string => Bun.version;\n",
       "payload/ts/kit/far.ts": "import { b } from \"../../../tests/b.ts\";\nexport const a = (): number => b;\n",
       "tests/b.ts": "export const b = 1;\n",
     }));
     expect(faults).toEqual([
-      "payload/ts/kit/bad.ts:1: Node has no such name: Bun",
+      "payload/ts/kit/worse.ts:1: TS2307: Cannot find module 'typescript/async' or its corresponding type declarations.",
+      "payload/ts/module.ts:1: only the kit reaches the machine: import { dlopen } from \"bun:ffi\";",
+      "payload/ts/module.ts:3: only the kit reaches the machine: Bun",
+      "payload/ts/kit/bad.ts:1: a name is taken from where it is, not from the global object: globalThis",
       "payload/ts/kit/far.ts:1: a module from outside the program's folder is not in the sum that names a build: import { b } from \"../../../tests/b.ts\";",
-      "payload/ts/kit/worse.ts:1: only the kit reaches the machine: import { file } from \"bun\";",
+      "payload/ts/kit/worse.ts:1: only the kit reaches the machine: import { API } from \"typescript/async\";",
     ]);
   });
 });
@@ -297,28 +302,36 @@ async function call(doors: Readonly<Record<string, Door<Shell>>>, ...words: stri
   return { rc, out, err };
 }
 /** A door as a launcher under bash 3.2 starts it, with no argument. */
-const start = (doors: Readonly<Record<string, Door<Shell>>>, name: string): Promise<Heard> => call(doors, name, name, "3.2");
+const start = (doors: Readonly<Record<string, Door<Shell>>>, name: string): Promise<Heard> => call(doors, name, name, "3.2", "7");
 
 describe("ENTRY", () => {
-  test("the first word chooses the module, the second is its $0, the third its bash, the rest its arguments as they came", async () => {
+  test("the first word chooses the module, the second is its $0, the third its bash, the fourth its parent, the rest its arguments as they came", async () => {
     const doors = {
       "hooks/a.sh": (_: Shell, self: string, args: readonly string[]) => `${JSON.stringify([self, args])}\n`,
       "hooks/b.sh": () => 1,
     };
-    expect(await call(doors, "hooks/a.sh", "/x/a.sh", "3.2", "", "two words", "-n", "é\n")).toEqual({ rc: 0, out: "[\"/x/a.sh\",[\"\",\"two words\",\"-n\",\"é\\n\"]]\n", err: "" });
-    expect((await call(doors, "hooks/b.sh", "/x/b.sh", "3.2")).rc).toBe(1);
+    expect(await call(doors, "hooks/a.sh", "/x/a.sh", "3.2", "7", "", "two words", "-n", "é\n")).toEqual({ rc: 0, out: "[\"/x/a.sh\",[\"\",\"two words\",\"-n\",\"é\\n\"]]\n", err: "" });
+    expect((await call(doors, "hooks/b.sh", "/x/b.sh", "3.2", "7")).rc).toBe(1);
   });
 
   test("the version of bash its launcher ran under is in the state, and a start that names none is refused", async () => {
     const doors: Record<string, Door<Shell>> = { a: (st) => `${st.bash.major} ${st.bash.minor}\n` };
     for (const [said, heard] of [["3.2", "3 2\n"], ["5.3", "5 3\n"], ["4.10", "4 10\n"]] as const) {
-      expect(await call(doors, "a", "a", said, "5.9")).toEqual({ rc: 0, out: heard, err: "" });
+      expect(await call(doors, "a", "a", said, "7", "5.9")).toEqual({ rc: 0, out: heard, err: "" });
     }
     for (const said of [[], [""], ["5"], ["5.3.15"], ["five.3"], ["-c", "3.2"]]) {
       expect(await call(doors, "a", "a", ...said)).toEqual({ rc: CRASH, out: "", err: `bionic: 'a' was started with no version of bash but '${said[0] ?? ""}'\n` });
     }
     const asked = ([[3, 2], [4, 1], [4, 2], [4, 10], [5, 3]] as const).map(([major, minor]) => atLeast({ major, minor }, 4, 2));
     expect(asked).toEqual([false, false, true, true, true]);
+  });
+
+  test("the parent its launcher had is in the state, and a start that names none is refused", async () => {
+    const doors: Record<string, Door<Shell>> = { a: (st, _, args) => `${st.ppid} ${args.length}\n` };
+    expect(await call(doors, "a", "a", "3.2", "4321", "8")).toEqual({ rc: 0, out: "4321 1\n", err: "" });
+    for (const said of [[], [""], ["-1"], ["12x", "7"], ["--root", "7"]]) {
+      expect(await call(doors, "a", "a", "3.2", ...said)).toEqual({ rc: CRASH, out: "", err: `bionic: 'a' was started with no parent's number but '${said[0] ?? ""}'\n` });
+    }
   });
 
   test("a call of a function nothing defines says what bash says and gives 127", async () => {
@@ -390,7 +403,7 @@ import { enter } from "${FRAME}/main.ts";
 const doors = new Map([["a", (st, self, args) => { st.out("\\udcff\\u00e9" + args[0] + st.PWD); st.err(String(st.pid)); return 6; }]]);
 endProcess(await enter(doors, process.argv.slice(2), thisShell()));
 `);
-    const run = spawnSync(process.execPath, [main, "a", "a", "3.2", "-n"], { cwd: dirname(main), env: { PATH: "/usr/bin:/bin" } });
+    const run = spawnSync(process.execPath, [main, "a", "a", "3.2", "7", "-n"], { cwd: dirname(main), env: { PATH: "/usr/bin:/bin" } });
     expect(run.stdout.toString("latin1")).toBe(`\u00ff\u00c3\u00a9-n${dirname(main)}`);
     expect({ rc: run.status, pid: run.stderr.toString() }).toEqual({ rc: 6, pid: String(run.pid) });
     const real = spawnSync(process.execPath, [join(FRAME, "main.ts"), "none.sh", "none.sh"], { env: { PATH: "/usr/bin:/bin" } });
@@ -422,7 +435,7 @@ describe("GUIDE", () => {
     const blocks = [...guide.matchAll(/(?:<!-- with: ([\s\S]*?) -->\n)?```ts\n([\s\S]*?)```/g)];
     expect(blocks.length).toBeGreaterThan(18);
     const from = new Map<string, string[]>();
-    for (const [name, file] of [...kit, ...exported(FRAME)].filter(([, file]) => file !== "main.ts")) from.set(file, [...(from.get(file) ?? []), name]);
+    for (const [name, file] of [...kit, ...exported(FRAME)].filter(([, file]) => file !== "main.ts" && file !== "state.ts")) from.set(file, [...(from.get(file) ?? []), name]);
     const types = new Set([...readdirSync(join(FRAME, "kit")).map((name) => `kit/${name}`), "shapes.ts"]
       .flatMap((name) => [...readFileSync(join(FRAME, name), "utf8").matchAll(/^export (?:type|interface) (\w+)/gm)].map((one) => one[1])));
     const imports = [...from].map(([file, names]) => `import { ${names.map((name) => (types.has(name) ? `type ${name}` : name)).join(", ")} } from "${FRAME}/${file === "shapes.ts" ? file : `kit/${file}`}";`);
