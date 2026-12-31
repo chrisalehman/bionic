@@ -273,8 +273,9 @@ full, with what the release leaves out and the known limits.
   the switch, have Claude write the settings file again with `permission-screen: off`, and answer yes once
   at the prompt. A project that is not in git can keep no yes, so its prompt stays on.
 - A review rates the cause of a fault and lists its places. A rating no longer makes a fix, and the setting
-  `fix-policy:` is gone. Older plans and reviews are still read.
-- The settings `use_worktree` and `cleanup_on_finish` are gone. A document that carries them is still read.
+  that made fixes out of ratings is gone. Older plans and reviews are still read.
+- Two settings about worktrees that no plan needs are gone. The changelog names them. A document that carries
+  them is still read.
 - The watcher writes nothing in your chat. An idle session that owes something is given a turn, which shows
   as Claude Code's own line and one sentence.
 - A timed test that something disturbed is measured again, and reads "not measured" if the machine stays
