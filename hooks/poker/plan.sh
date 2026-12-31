@@ -1611,6 +1611,7 @@ BRF_EOF
   poker_verb_start() {
     ST_AGAIN="bash ${HOOK_DIR}/session-poker.sh start $(clean "$ST_ID")${ST_NAME:+ $(clean "$ST_NAME")}"; RUN_DEFAULT="$ST_AGAIN"
     plan_verb_open start
+    _res_busy_begin
     if ! plan_verb_id_ok "$ST_ID" || ! ST_ROW="$(plan_read_row "$PV_PLAN" Tasks id "$ST_ID" 2>/dev/null)"; then
       if [[ "$ST_ID" =~ ^(T[0-9]+)-r[0-9]+$ ]] && ST_B="${BASH_REMATCH[1]}" && plan_read_row "$PV_PLAN" Tasks id "$ST_B" >/dev/null 2>&1; then
         die_run "REFUSED — $ST_ID is a name, not a row: start $ST_B $ST_ID starts row $ST_B under that name. Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_B $ST_ID"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §PERSON-OWES, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §DESIGN-CHANGED, §ITEM, §PARTS,
-# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §PLACE-HELD, §ENDED-NO-ROOM, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §WEIGHED, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §START-ROOM, §ONE-FIGURE, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §PLACE-HELD, §ENDED-NO-ROOM, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §WEIGHED, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -2158,6 +2158,23 @@ expect_eq "SR-8d …the run ended and none since: both still let it in" "-|0 -" 
 cp "$TMPROOT/sr-t5" "$BIONIC_GATE_DIR/requests/1"
 expect_eq "SR-8e …the same run another agent's: T1 has had none, and both refuse" "room|1 room" "$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)|$(so_start "$RSR" T7)"
 export BIONIC_GATE_DIR="$SP_GATE_DIR"
+unbound
+
+section "§ONE-FIGURE: the tick, the start and the wall wait for no reading to say yes"
+# fails-when: one measures beside a kept figure, waits for one, or refuses on a background one.
+bound 300
+sr_world one-figure; new_roster "$RSR"; so_landed 2; add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"
+OF="$TMPROOT/of"; mkdir "$OF"; printf '#!/bin/bash\necho Darwin\n' > "$OF/uname"
+printf '%s\n' '#!/bin/bash' "echo x >> '$OF/n'; printf '0\n%3d  0 50\n' \$OF_US" > "$OF/iostat"; chmod +x "$OF"/*
+of() {  # <percent in use> <cores kept> <command>... -> its answer, the readings, `-`: begun behind it
+  local t=$(($(date +%s) - 10)); echo "$2 $t $t" > "$OF/busy"; : > "$OF/n"
+  ( unset BIONIC_PROBE_BUSY_CORES; export OF_US=$1 BIONIC_BUSY_DIR="$OF" PATH="$OF:$PATH"; "${@:3}" )
+  echo " $(grep -c . "$OF/n")$(sed -n '2{/^-$/p;}' "$OF/busy")"
+}
+of_all() { { of "$@" so_fill; of "$@" so_start "$RSR" T7; of "$@" so_call "$RSR" "$PSR" T7 bionic:senior-implementor; } | paste -sd';' -; }
+expect_eq "OF-1 one kept: none is read" "T7| 0;0 - 0;- 0" "$(of_all 10 1)"
+expect_eq "OF-2 none: one, behind the work" "T7| 1-;0 - 1-;- 1-" "$(of_all 10 "")"
+expect_eq "OF-3 …for a no one more, waited for" "|the gate gives no room (its line above); 1 writer row(s) wait. 2;1 room 2;room 2" "$(of_all 90 "")"
 unbound
 
 section "§READER-NO-ROOM: a task that only reads needs no room and no writer's place, whatever role runs it, and with only readers at work a first writer starts (AC-26.2, AC-26.3)"

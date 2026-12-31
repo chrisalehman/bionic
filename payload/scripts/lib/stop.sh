@@ -869,23 +869,24 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
   # Every ready row, read-only ones included; the trim to the free slots is below.
   ready="$(UNITS_LIVE_HEAD="$_ST_LIVE_HEAD" UNITS_FACTS_STATE="$_ST_FACTS" fill_ready_tagged "$_ST_PLAN" 2>/dev/null)"
 
-  # The width, asked as the tick asks it, so both name the same rows. Counted in this shell, never in $( ): bash 3.2
+  # Room for one, asked as the tick asks it, where a ready row waits. Counted in this shell, never in $( ): bash 3.2
   # reads a case pattern's ) there as the end.
-  want=0
+  want=""
   while IFS=$'\t' read -r rest slot; do
-    [ "$slot" = w ] || continue
-    fill_row_launched "$rest" "$_ST_LAUNCHED" && continue
-    want=$((want + 1))
+    [ -n "$rest" ] && ! fill_row_launched "$rest" "$_ST_LAUNCHED" || continue
+    want="${want:-0}"; [ "$slot" != w ] || want=1
   done <<ST_WANT
 $ready
 ST_WANT
   cap="$_ST_CEILING"
-  owed="$(printf '%s' "$writers" | fill_gate_owed "$_ST_PLAN" "$_ST_ROSTER" "$BIONIC_SID")"
-  _ST_WIDTH="$(fill_gate_width "$_ST_OPEN" "$owed" "$want" "$cap")"
+  if [ -n "$want" ]; then
+    owed="$(printf '%s' "$writers" | fill_gate_owed "$_ST_PLAN" "$_ST_ROSTER" "$BIONIC_SID")"
+    _ST_WIDTH="$(fill_gate_width "$_ST_OPEN" "$owed" "$want" "$cap")"
+  fi
   case "$_ST_WIDTH" in ''|*[!0-9]*) _ST_WIDTH="$_ST_OPEN" ;; esac
   _ST_FREE=$(( _ST_WIDTH - _ST_OPEN ))
   [ "$_ST_FREE" -ge 0 ] || _ST_FREE=0
-  if [ "$want" -gt 0 ] && [ "$_ST_FREE" -eq 0 ] && { [ -z "$cap" ] || [ "$_ST_OPEN" -lt "$cap" ]; }; then
+  if [ "$want" = 1 ] && [ "$_ST_FREE" -eq 0 ] && { [ -z "$cap" ] || [ "$_ST_OPEN" -lt "$cap" ]; }; then
     _ST_STATE=hold
   fi
   gap=0; rgap=0

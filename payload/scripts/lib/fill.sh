@@ -329,21 +329,21 @@ fill_writers_open() {
   done
 }
 
-# fill_gate_width <open> <owed> <ready writers> [<cap>]: with no writer at work the first ready row is a yes.
+# fill_gate_width <open> <owed> <ready writers> [<cap>]: with no writer at work the first ready row is a yes, unasked.
 fill_gate_width() {
   local open="${1:-0}" owed="${2:-0}" want="${3:-0}" cap="${4:-}" k=0
   case "$open" in ''|*[!0-9]*) open=0 ;; esac
   case "$want" in ''|*[!0-9]*) want=0 ;; esac
   case "$cap" in *[!0-9]*) cap="" ;; esac
   if declare -F gate_room >/dev/null 2>&1; then
-    ! bionic_need resources.sh _res_busy_once || _res_busy_once
     fill_started "$_FILL_ORDER_PLAN"
     while [ "$k" -lt "$((want ? want : 1))" ]; do
       if [ -n "$cap" ] && [ $((open + FILL_STARTED_N + k)) -ge "$cap" ]; then break; fi
       [ "$k" -lt "${FOLLOW_FREE:-99999}" ] || break
-      gate_room --plan "$_FILL_ORDER_PLAN" --owed "$owed" --owed "$k" >/dev/null 2>&1 \
-        || { [ "$want" -gt 0 ] && [ "$k" -eq 0 ] && [ -z "${FOLLOW_WRITERS:-}" ] && bionic_need follow.sh follow_rows \
-             && _fill_rows "$_FILL_ORDER_PLAN" && [ -z "$FOLLOW_WRITERS" ]; } || break
+      { [ "$want" -gt 0 ] && [ "$k" -eq 0 ] && [ -z "${FOLLOW_WRITERS:-}" ] && bionic_need follow.sh follow_rows \
+          && _fill_rows "$_FILL_ORDER_PLAN" && [ -z "$FOLLOW_WRITERS" ]; } \
+        || { ! bionic_need resources.sh _res_busy_once || _res_busy_once
+             gate_room --plan "$_FILL_ORDER_PLAN" --owed "$owed" --owed "$k" >/dev/null 2>&1; } || break
       k=$((k + 1))
     done
   fi

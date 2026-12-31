@@ -1675,14 +1675,39 @@ or_three() {   # the queue, the room for an agent and the quiet check, in that o
 rm -r "$D/m" "$D/n"; OR_T="$(or_ask or_three)"; world_tick 3; OR_T="$OR_T$(or_ask or_three)"
 expect_eq "OR.2 the figure moves by three at each measuring: the queue, the room for an agent and the quiet check give one, and one again three seconds on (AC-28.6)" \
   "4.00 4.00 4.0, 7.00 7.00 7.0, |2" "$OR_T|$(grep -c . "$D/n")"
-or_once() {   # the kept figure has lapsed by each later ask
+or_once() {   # two seconds pass before each later ask
   . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; _res_busy_once
-  world_tick 9; gate_room > "$D/room"; world_tick 9; fill_gate_width 1 0 2 >/dev/null; world_tick 9; gate_width_ask l >/dev/null; world_tick 9
+  world_tick 9; gate_room > "$D/room"; world_tick 9; fill_gate_width 1 0 2 >/dev/null; world_tick 9; gate_width_ask l >/dev/null
   printf '%s|%s|%s' "$(sed 's/.* busy=\([^ ]*\).*/\1/' "$D/room")" "$(gate_state | sed 's/.* busy=\([^ ]*\).*/\1/')" "$(or_quiet)"
 }
 rm -r "$D/m" "$D/n"
-expect_eq "OR.2b a shell that takes the figure first gives it to every later ask, however long they take; one that did not states it as unread and measures nothing" \
-  "4.00|4.00|4.0 cores are in use|1 -|1" "$(or_ask or_once)|$(grep -c . "$D/n") $(or_ask gate_state | sed 's/.* busy=\([^ ]*\).*/\1/')|$(grep -c . "$D/n")"
+OR_T="$(or_ask or_once)"; world_tick 31
+expect_eq "OR.2b a shell that takes the figure first gives it to every later ask for room alone; one that did not states it as unread and measures nothing" \
+  "4.00|4.00|7.0 cores are in use|2 -|2" "$OR_T|$(grep -c . "$D/n") $(or_ask gate_state | sed 's/.* busy=\([^ ]*\).*/\1/')|$(grep -c . "$D/n")"
+
+# fails-when: a yes refuses a figure thirty seconds old or takes an older; a no rests on that or a background one, or each measures.
+fa() {  # <cores> <age> <commands>: over that kept figure; the readings
+  rm -rf "$D/m"; mkdir "$D/m"; echo "$1 $((1100 - $2)) $((1100 - $2))" > "$D/m/busy"; : > "$D/n"
+  env -u BIONIC_PROBE_BUSY_CORES PATH="$D/bin:$PATH" BIONIC_BUSY_DIR="$D/m" D="$D" bash -c '. "$GATE_LIB"
+    r() { gate_room | sed -E "s/room=([a-z]*) busy=([^ ]*).*/\2 \1/"; }
+    b() { _res_busy_begin; for i in {1..200}; do [ -s "$D/m/busy" ] || sleep 0.05; done; }; '"$3" | paste -sd, - | tr '\n' ' '
+  echo "$(grep -c . "$D/n");"
+}
+world_clock 1100; FA_N='rm $D/m/busy; '
+expect_eq "FA.1 a yes takes a figure thirty seconds old, none older" "5 yes 0;4.00 yes 1;" "$(fa 5 30 r)$(fa 5 31 r)"
+expect_eq "FA.2 a no on a kept figure is read afresh" "4.00 yes 1;" "$(fa 9 10 r)"
+expect_eq "FA.3 a no for memory reads nothing" "9 no 0;" "$(BIONIC_PROBE_USED_PCT=90 fa 9 10 r)"
+expect_eq "FA.4 a background one gives a yes; its no is read afresh, once for two; the quiet check reads its own" \
+  "4.00 yes 1;10.00 no,10.00 no 3;7.0 2;" "$(fa 5 31 "$FA_N b; r")$(fa 5 31 "$FA_N echo x > \$D/n; b; r; r")$(fa 5 31 "$FA_N b; gate_idle; echo \${GATE_BUSY%% *}")"
+FA_B='_res_busy_begin; echo ${!:-none}'
+expect_eq "FA.5 none is begun beside a figure or a claim; one begun holds no output" "none 0;none 0;free " \
+  "$(fa 5 10 "$FA_B")$(fa 5 31 "mkdir \$D/m/busy.lock; echo $$ > \$D/m/busy.lock/pid; $FA_B")$(fa 5 31 "$FA_N"'x="$(_res_busy_begin)"; [ -s $D/m/busy ] || echo free' | sed 's/[0-9];//')"
+fresh aged; world_machine 10 8192 30 0; gq_bin iostat "echo x >> '$D/n'"; world_clock 1090
+bash -c '. "$GATE_LIB"; gate_place "$1" a T /p 0 0 x' _ "$WORLD_SID" > "$D/a"; plant 1 work k "$$"
+printf 'admitted=1090\npromise=0:1.5:9\n' >> "$BIONIC_GATE_DIR/requests/1"; world_clock 1100
+expect_eq "FA.6 a place given and a run let in since an older figure are charged" \
+  "promised=3.11 held=2 free=2.89 0;" "$(fa 2 20 'gate_room | cut -d" " -f4-6')"
+D="$WORLD_ROOT/rows/one"; export BIONIC_GATE_DIR="$D/gate"
 world_clock 1003
 rm -r "$D/m"; gq_bin iostat "printf ' cpu\n us sy id\n 90 10  0\n  0  0100  9.00\n'"; OR_I="$(or_ask _res_busy_cores)"
 gq_bin uname "echo Linux"; gq_bin sleep "[ \$1 != 2 ] || cp '$D'/then/* '$D'"; mkdir "$D/then"

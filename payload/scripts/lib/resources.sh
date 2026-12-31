@@ -188,47 +188,81 @@ _res_used_pct() {
   fi
 }
 
-# _res_busy [kept] -> `<cores in use> <from> <to>`; rc 1 unknown, or with `kept` when a figure would have to be measured.
-# One asker measures, under the claim `busy.lock`.
-# Kept two seconds in `_res_busy_dir`/busy: the queue asks at every look, and a measuring each would hold every request.
+ROOM_FIGURE_AGE=30     # seconds a yes on room looks back: the gate charges its own runs and places on top of a
+                       # reading, so age hides only other programs
+
+# _res_busy [kept] [<seconds>|fresh] -> `<cores in use> <from> <to> <by>`; rc 1 unknown, or with `kept` when one would have
+# to be measured. One asker measures, under the claim `busy.lock`, and keeps it in `_res_busy_dir`/busy; <by>, its line two:
+# the command that waited, `-` for one begun in the background.
 _res_busy() {
-  local d l me at='' end=$((SECONDS + 10)) c from to
-  if [ -n "${_RES_BUSY_ONCE:-}" ]; then
-    [ "$_RES_BUSY_ONCE" != - ] && echo "$_RES_BUSY_ONCE"
-    return
-  fi
+  local d l me at='' end=$((SECONDS + 10)) c from to by kept='' age
+  [ "${1:-}" != kept ] || { kept=1; shift; }
+  age="${1:-2}"
+  [ "${_RES_BUSY_ONCE:-}" != - ] || return 1
   if [ -n "${BIONIC_PROBE_BUSY_CORES:-}" ]; then
-    to="$(_res_now)"; echo "$BIONIC_PROBE_BUSY_CORES $((to - 2)) $to"
+    to="$(_res_now)"; echo "${_RES_BUSY_ONCE:-$BIONIC_PROBE_BUSY_CORES $((to - 2)) $to}"
     return
   fi
-  bionic_need gate.sh _gate_steal && bionic_need root.sh bionic_id && bionic_id || return 1
-  me="${BIONIC_ID%%.*}" d="$(_res_busy_dir)"; l="$d/busy.lock"
-  if [ "${1:-}" = kept ]; then _res_busy_kept && [ "$c" != - ] && echo "$c $from $to"; return; fi
-  mkdir -p "$d" 2>/dev/null || return 1
+  d="$(_res_busy_dir)"; l="$d/busy.lock"
+  if ! _res_busy_kept; then
+    [ -z "$kept" ] && bionic_need gate.sh _gate_steal && bionic_need root.sh bionic_id && bionic_id || return 1
+    me="${BIONIC_ID%%.*}"
+    mkdir -p "$d" 2>/dev/null || return 1
+  fi
   while ! _res_busy_kept; do
     [ "$SECONDS" -lt "$end" ] || return 1
     [ "$SECONDS" != "$at" ] || { sleep 0.1; continue; }
     at="$SECONDS"
     _slots_claim "$l" "$me" || { _gate_stale "$l" && _gate_steal "$l"; continue; }
     # The last maker may have kept its figure since the look.
-    _res_busy_kept || { from="$(_res_now)"; c="$(_res_busy_measure)"; : "${c:=-}"; to="$(_res_now)"; }
+    _res_busy_kept || { from="$(_res_now)"; c="$(_res_busy_measure)"; : "${c:=-}"; to="$(_res_now)"; by="${_RES_BUSY_BY:-$$}"; }
     [ "$(_slots_pid_of "$l")" = "$me" ] || continue
-    echo "$c $from $to" > "$l/new" && mv "$l/new" "$d/busy"
+    printf '%s\n%s\n' "$c $from $to" "$by" > "$l/new" && mv "$l/new" "$d/busy"
     rm -rf "$l"
   done
-  [ "$c" != - ] && echo "$c $from $to"
+  [ "$c" != - ] && echo "$c $from $to $by"
 }
 
 _res_busy_dir() { printf '%s' "${BIONIC_BUSY_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic}"; }
 
-# _res_busy_once: the figure every later ask of this shell is given. A caller that asks several times over takes it first,
-# or it would wait for a measuring each time the kept figure lapsed.
-_res_busy_once() { [ -n "${_RES_BUSY_ONCE:-}" ] || _RES_BUSY_ONCE="$(_res_busy || echo -)"; }
+# _res_asked: when this command first asked, marked in its main shell.
+_res_asked() { [ -n "${_RES_ASKED:-}${BIONIC_PROBE_BUSY_CORES:-}" ] || _RES_ASKED="$(_res_now)"; }
 
-# _res_busy_kept -> rc 0 with the figure in the caller's d still good, in its c (`-` unknown), from and to.
+# _res_busy_waited <by> <from> -> 0: this command waited for it, or another has since this one asked. One begun in the
+# background holds its starter's work.
+_res_busy_waited() {
+  [ -n "${BIONIC_PROBE_BUSY_CORES:-}" ] || [ "$1" = $$ ] || { [ "$1" != - ] && [ "$2" -gt "${_RES_ASKED:-$2}" ]; }
+}
+
+# _res_busy_once: every later ask for room takes this figure, or each would wait once it lapsed.
+_res_busy_once() { _res_asked; [ -n "${_RES_BUSY_ONCE:-}" ] || _RES_BUSY_ONCE="$(_res_busy "$ROOM_FIGURE_AGE" || echo -)"; }
+
+# _res_busy_begin: the reading of a later ask for room, begun in the background.
+_res_busy_begin() {
+  local d c from to by age="$ROOM_FIGURE_AGE"
+  [ -z "${BIONIC_PROBE_BUSY_CORES:-}" ] && bionic_need gate.sh _gate_stale || return 0
+  d="$(_res_busy_dir)"
+  ! _res_busy_kept && { [ ! -e "$d/busy.lock" ] || _gate_stale "$d/busy.lock"; } || return 0
+  ( trap - EXIT; _RES_BUSY_BY=-; _res_busy "$age" ) </dev/null >/dev/null 2>&1 76>&- 77>&- 78>&- &
+  disown "$!" 2>/dev/null || :
+}
+
+# _res_busy_kept -> rc 0 with a figure good at the caller's age in its c (`-` unknown), from, to and by: the shell's, unless
+# the command waited for one since.
 _res_busy_kept() {
-  { read -r c from to < "$d/busy"; } 2>/dev/null && _res_is_uint "$to" &&
-  case $(($(_res_now) - to)) in 0|1|2) ;; *) false ;; esac
+  local f='' b='' now
+  { read -r f; read -r b; } 2>/dev/null < "$d/busy"
+  now="$(_res_now)"
+  { [ "$b" != $$ ] && _res_busy_good "${_RES_BUSY_ONCE:-}"; } || _res_busy_good "$f $b"
+} 2>/dev/null
+_res_busy_good() {  # <figure>
+  local lim="$age"
+  read -r c from to by <<< "$1"
+  _res_is_uint "$to" || return 1
+  if [ "$age" = fresh ]; then _res_busy_waited "$by" "$from" || return 1; lim="$ROOM_FIGURE_AGE"; fi
+  [ "$by" != - ] || [ "$lim" -gt 2 ] || return 1
+  [ "$c" != - ] || lim=2
+  [ "$to" -le "$now" ] && [ $((now - to)) -le "$lim" ]
 }
 
 # iostat's first line is the average since the start; its columns touch at 100, so they are cut by place.
