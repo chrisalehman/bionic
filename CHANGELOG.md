@@ -211,8 +211,11 @@ setting for a release's tag) were not begun. The close closes each issue whose c
 - A decision is refused when its facts open with a capital letter, because they are set inside a sentence.
 
 **The machine is filled by what is free.**
-- A test file or an agent is let in when the processors measured free over the last two seconds cover what it is expected to
-  use. The load average no longer decides anything. Memory is still a hard limit.
+- A test file is let in when the processors measured free over the last two seconds cover what it is expected to use. An
+  agent is let in on the same kind of reading, and a yes for it may rest on one up to thirty seconds old; a no is given only
+  on a reading taken afresh. So for up to thirty seconds a yes can miss another program that has just started, and the
+  agent's tests then wait in the test queue, which always reads afresh. The load average no longer decides anything. Memory
+  is still a hard limit.
 - Room is held for a writing agent only until its first test. An agent that only reads needs none, and one that has ended holds
   none.
 - `start` refuses all that the start of the agent would refuse a moment later, holds its place until the agent is out, and names
@@ -240,6 +243,10 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - In a project with no earlier run on record, nothing tells you that a time estimate is only the plan's own guess.
 - Nobody has measured whether this version still cancels the start of an agent for lack of room; the one count made after the change was made by the version before it.
 - Closing a run does not write down where its time went; you must ask for that yourself with session-poker.sh account.
+- For up to thirty seconds an agent can be given room on an older reading of the machine than the test queue uses; its tests still wait in the queue on a fresh reading.
+- One check of the test queue in tests/gate.test.sh, QU.4, failed once on a busy machine and nobody knows why; it has passed every run made on a quiet one.
+- The end of a turn still waits about two seconds for a reading of the machine when the only task ready to start needs no room; with no task ready it waits for none.
+- The counts of tasks and landings in this entry were drawn before the commit that wrote them had landed.
 
 ### The landing numbers
 
