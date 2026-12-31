@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "bun install --frozen-lockfile --silent && bun test tests/frame.test.ts"
+    "check": "\"$npm_execpath\" tools/ts/fenced.ts bun test tests/frame.test.ts"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",

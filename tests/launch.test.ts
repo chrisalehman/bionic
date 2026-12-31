@@ -1,6 +1,7 @@
 // How bionic's program comes to stand on a machine: the pinned Bun, the one build, and the place it is put.
 // Run one file: <bun> test tests/launch.test.ts. The Bun that runs the tests is the Bun that builds, so it must be
 // the pinned one. Every home, plugin and project here is a folder made for one test; nothing is fetched.
+import "./preload.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

@@ -1,5 +1,6 @@
 // The frame: the types of the whole tree, the forms the compiler lets through and this program does not, the entry, and
 // the guide's own examples. `bun run check` runs this file: it is what a change passes before it is handed in.
+import "./preload.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";

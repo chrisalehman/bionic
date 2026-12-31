@@ -1,7 +1,8 @@
 // Files and folders. Nothing here throws: a failure is the status or the empty text the shell got, and says nothing.
 // A relative path is taken from `$PWD`, so each takes the state first.
-import { statSync } from "node:fs";
-import { isAbsolute, normalize } from "node:path/posix";
+import { type Stats, lstatSync, realpathSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { homedir, userInfo } from "node:os";
+import { basename as lastPart, dirname as folderOf, isAbsolute, join, normalize } from "node:path/posix";
 import type { Shell } from "../shapes.ts";
 import type { Locale } from "./text.ts";
 import { unwritten } from "./unwritten.ts";
@@ -129,13 +130,99 @@ export function link(st: Shell, target: string, path: string, options?: { readon
 export function readLink(st: Shell, path: string): string | undefined {
   return unwritten("readLink");
 }
-/** `rm -f <path> …`: a path that is not there is no failure. */
+/** `rm -f <path> …`: a path that is not there is no failure, a folder is one and stays. */
 export function removeFile(st: Shell, ...paths: readonly string[]): 0 | 1 {
-  return unwritten("removeFile");
+  let rc: 0 | 1 = 0;
+  for (const path of paths) {
+    if (path === "") continue;
+    try {
+      const full = fromPwd(st, path);
+      if (lstatSync(full).isDirectory()) rc = 1;
+      else unlinkSync(full);
+    } catch (error) {
+      if (codeOf(error) !== "ENOENT") rc = 1;
+    }
+  }
+  return rc;
 }
-/** `rm -rf <path> …`: a link is removed, not followed. */
-export function removeTree(st: Shell, ...paths: readonly string[]): 0 | 1 {
-  return unwritten("removeTree");
+
+/**
+ * `rm -rf <path> …`: a link is removed, not followed. `owner` is the folder the shell built the paths under. A path that is
+ * not in it, and one that no script may remove whoever owns it, is a fault of the program: the whole call is refused before
+ * the disk is touched. The links of the folder a path sits in are followed to tell where it is, and never the path's last part.
+ */
+export function removeTree(st: Shell, owner: string, paths: readonly string[], remove: (path: string) => void = removeWhole): 0 | 1 {
+  const homes = [st.env["HOME"] ?? "", homedir(), userInfo().homedir].filter((home) => home !== "").map((home) => placed(fromPwd(st, home)).path);
+  const place = owner === "" ? "/" : placed(fromPwd(st, owner)).path;
+  const refuse = (path: string, why: string): never => {
+    throw new Error(`a removal was refused: '${path}' ${why}; its owner is '${owner}'`);
+  };
+  const found = paths.map((path) => {
+    const bare = path.replace(/\/+$/, "");
+    const last = lastPart(bare);
+    if (bare === "" || last === "." || last === "..") return refuse(path, "is empty, the root, `.` or `..`");
+    const parent = placed(folderOf(fromPwd(st, bare)));
+    const full = join(parent.path, last);
+    if (homes.some((home) => holds(full, home))) return refuse(path, "is the home or holds it");
+    if (place === "/" || homes.some((home) => holds(place, home))) return refuse(path, "cannot be removed: its owner is no folder a removal may work in");
+    if (!isIn(place, parent.path)) return refuse(path, "is not in its owner");
+    const facts = seen(full);
+    return { full, there: parent.there && facts !== undefined && !(path !== bare && facts.isFile()) }; // `file/` names nothing
+  });
+  let rc: 0 | 1 = 0;
+  for (const { full, there } of found) {
+    if (!there) continue; // `rm -rf` says 0 for a path it cannot come to, whatever the reason
+    try {
+      remove(full);
+    } catch {
+      rc = 1;
+    }
+  }
+  return rc;
+}
+/** The one place where a folder goes with all it holds. */
+function removeWhole(path: string): void {
+  rmSync(path, { recursive: true, force: true });
+}
+
+/** The path as the system would take it: from `$PWD`, with no `..` worked out, since `..` after a link leads elsewhere. */
+function fromPwd(st: Shell, path: string): string {
+  return isAbsolute(path) ? path : `${st.PWD}/${path}`;
+}
+/** Where a folder is, every link in it followed; what is not there is taken as written, after the part that is. */
+function placed(folder: string): { readonly path: string; readonly there: boolean } {
+  try {
+    return { path: realpathSync.native(folder), there: true };
+  } catch {
+    const up = folderOf(folder);
+    return { path: up === folder ? folder : join(placed(up).path, lastPart(folder)), there: false };
+  }
+}
+/** Whether `path` is `folder` or lies in it, by their names. */
+function isIn(folder: string, path: string): boolean {
+  return path === folder || path.startsWith(`${folder}/`);
+}
+/** Whether `folder` is `home` or a folder above it, by name or as the same folder under another one. */
+function holds(folder: string, home: string): boolean {
+  if (isIn(folder, home)) return true;
+  const known = seen(folder);
+  if (known === undefined) return false;
+  for (let at = home; at !== folderOf(at); at = folderOf(at)) {
+    const one = seen(at);
+    if (one !== undefined && one.dev === known.dev && one.ino === known.ino) return true;
+  }
+  return false;
+}
+/** What stands at a path, a link not followed; undefined when nothing does or it cannot be reached. */
+function seen(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch {
+    return undefined;
+  }
+}
+function codeOf(error: unknown): unknown {
+  return error instanceof Error && "code" in error ? error.code : undefined;
 }
 /** `mkdir -p <path>`; a lock uses `makeFolderOnly`. */
 export function makeFolders(st: Shell, path: string): 0 | 1 {
