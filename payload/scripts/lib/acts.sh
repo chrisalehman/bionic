@@ -1277,7 +1277,7 @@ _acts_typed_in() {
 # A LIFT opens one refused act, once, on the person's yes at Claude Code's prompt: a hand event of the key, with the
 # session and the working head it was given at, its use a `lifted` one. The key is `<what was refused>.<its first
 # words>.<sum>`, the sum of the act as typed and of the whole refusal, so a yes to one refusal is none to another. The
-# session's `.state` file holds the head of an unused lift, and its `.asks.state` file the act and the refusal, read for
+# session's `.state` file holds the head of an unused lift, and its `.said.state` file the act and the refusal, read for
 # the question alone: with none that sums to the key nothing can be shown, so no lift is offered or given. A read that
 # fails is no lift. Of the tree command's reasons WT_LIFTS holds those a lift opens; any other names a thing the act lacks,
 # is asked twice in a landing, or guards what no undo restores.
@@ -1306,7 +1306,7 @@ _lift_file() {  # LIFT_PLAN, LIFT_KEY -> _LIFT_F, _LIFT_ASKS and _LIFT_SID; 1 wi
   _LIFT_SID="${BIONIC_SID:-${CLAUDE_CODE_SESSION_ID:-}}"; _LIFT_F="${LIFT_PLAN%%/.bionic/docs/*}"
   [ -n "$_LIFT_SID" ] && [ "$_LIFT_F" != "$LIFT_PLAN" ] && bionic_need roots.sh plugin_root || return 1
   case "$_LIFT_SID" in planverb-*|closeout-*) return 1 ;; esac
-  _LIFT_F="$_LIFT_F/.bionic/tmp/lift-$_LIFT_SID.$LIFT_KEY"; _LIFT_ASKS="$_LIFT_F.asks.state"; _LIFT_F="$_LIFT_F.state"
+  _LIFT_F="$_LIFT_F/.bionic/tmp/lift-$_LIFT_SID.$LIFT_KEY"; _LIFT_ASKS="$_LIFT_F.said.state"; _LIFT_F="$_LIFT_F.state"
 }
 lift_words() {  # <plan> <key> -> LIFT_WORDS, the question the person answers; 1 when no kept refusal sums to the key
   local t=""

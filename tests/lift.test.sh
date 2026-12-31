@@ -76,7 +76,7 @@ lf_gate "bash $POKER lift $LF_K" a-1
 expect_eq "V8 …and an agent's is refused, asking nobody" "2|" "$RC|$(fc_has "$OUT" '"permissionDecision": "ask"')"
 expect_eq "V8 a long refusal is cut, with the count of lines left out" "(cut here; lines not shown: 500)" \
   "$(bash -c '. "$1/loader.sh"; . "$1/acts.sh"; _lift_shown "$(seq 1001 1900)"; tail -1 <<< "$_LIFT_T"' _ "$FC_LIB")"
-printf . >> "$RFC/.bionic/tmp/lift-$SID.$LF_K.asks.state"; lf_lift "$LF_K"
+printf . >> "$RFC/.bionic/tmp/lift-$SID.$LF_K.said.state"; lf_lift "$LF_K"
 expect_eq "V9 …nor does one whose kept refusal is not the one said" "1||yes" "$RC|$(lf_events "$LF_K")|$(fc_has "$OUT" 'prompt did not show the person this lift')"
 
 lf_unproven; poke "$RFC" current 7; LF_K="$(lf_key "$OUT")"; lf_lift "$LF_K"; poke "$RFC" current 8
@@ -115,7 +115,7 @@ st_act >/dev/null; LF_K="$(st_act >/dev/null; lf_gate 'git commit --allow-empty 
 ST_F="$RFC/.bionic/tmp/lift-$SID.$LF_K.state"; cp "$ST_F" "$TMPROOT/st.f"; cp "$FC_LOG" "$TMPROOT/st.log"
 st_back() { chmod 644 "$ST_F" "$FC_LOG" 2>/dev/null; rm -rf "$ST_F"; cp "$TMPROOT/st.f" "$ST_F"; cp "$TMPROOT/st.log" "$FC_LOG"; fc_reset; }
 # st_lib <session> <plan> [<act>] -> yes when the lift of that commit stands there
-ST_T="$RFC/.bionic/tmp/lift-$SID.$LF_K.asks.state"; ST_A="$(cut -d$'\035' -f1 "$ST_T" | head -1)"; ST_W="$(sed $'1s/.*\035//' "$ST_T")"; ST_Y="${LF_K#commit.}"; ST_Y="${ST_Y%.*}"
+ST_T="$RFC/.bionic/tmp/lift-$SID.$LF_K.said.state"; ST_A="$(cut -d$'\035' -f1 "$ST_T" | head -1)"; ST_W="$(sed $'1s/.*\035//' "$ST_T")"; ST_Y="${LF_K#commit.}"; ST_Y="${ST_Y%.*}"
 st_lib() { ( cd "$RFC" && BIONIC_SID="$1" bash -c '. "$1/loader.sh"; . "$1/acts.sh"; lift_stands "$2" "$3" "$4" commit "$5" && echo yes' _ "$FC_LIB" "$2" "${3:-$ST_A}" "$ST_W" "${ST_Y//-/ }" ) 2>/dev/null; }
 expect_eq "ST-0 the lift stands where it was given" yes "$(st_lib "$SID" "$PFC")"
 rm -f "$FC_LOG"; ST="$(st_act)"; lf_write; ST="$ST$RC"; lf_gate "bash $POKER nosuch"; ST="$ST$RC"; fc_release; [ "$RC" = 0 ] || ST="$ST:release refused"
