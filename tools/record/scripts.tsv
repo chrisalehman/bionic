@@ -1,0 +1,18 @@
+# The scripts of the recorded commit that a person or an agent starts by name, one a line. A script that only a registration of
+# hooks/hooks.json starts is not here: the recorder counts it by its registrations.
+hooks/preflight-probe.sh
+hooks/session-poker.sh
+hooks/session-sweeper.sh
+hooks/stop-check.sh
+hooks/stop-orders.sh
+hooks/watch-witness.sh
+payload/scripts/booked.sh
+payload/scripts/close-out.sh
+payload/scripts/doctor.sh
+payload/scripts/one-reader-check.sh
+payload/scripts/reader.sh
+payload/scripts/readings.sh
+payload/scripts/remove.sh
+payload/scripts/setup.sh
+payload/scripts/spawn-worktree.sh
+payload/scripts/version.sh

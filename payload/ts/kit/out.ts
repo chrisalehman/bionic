@@ -1,9 +1,8 @@
-// What a function prints: caught, sent elsewhere, or written; and the state a subshell takes with it.
+// What a function prints: caught or written; and the state a program starts with.
 import { dlopen, read } from "bun:ffi";
-import { readFileSync, readSync, writeSync } from "node:fs";
-import { isatty } from "node:tty";
-import type { Answer, Said, Shell, Voice } from "../shapes.ts";
-import { during, noReader, rcOf, toEnd } from "./codes.ts";
+import { readFileSync, writeSync } from "node:fs";
+import type { Shell, Voice } from "../shapes.ts";
+import { noReader } from "./codes.ts";
 import { codeOf, firstPwd } from "./fs.ts";
 import { sleep } from "./proc.ts";
 import { decode, encode } from "./text.ts";
@@ -13,136 +12,11 @@ export function cap(printed: string): string {
   return printed.replaceAll("\0", "").replace(/\n+$/, "");
 }
 
-/**
- * The copy of the state a subshell works in. What is set in it is lost. It starts with no traps, and with every function
- * that stands in the place of another. A trap for a signal set in a copy that none of the operations below made stays for
- * good, since nothing says when that copy ends.
- */
-export function fork<S extends Shell>(st: S): S {
-  return { ...st, traps: {}, subshell: true };
-}
-
-/** Runs `run` in `own`, a subshell's state, writes what it returned, and hands on what is left of it. */
-function inSubshell<S extends Shell & Voice, Left>(own: S, run: (st: S) => Said | Promise<Said>, left: (rc: number) => Left): Left | Promise<Left> {
-  const heard = (said: Said): number => {
-    if (typeof said === "string") own.out(said);
-    else if (typeof said === "object") own.out(said.out);
-    return rcOf(said);
-  };
-  let waits = false;
-  const rc = toEnd(own, () => {
-    const said = run(own);
-    if (!(said instanceof Promise)) return heard(said);
-    waits = true;
-    return said.then(heard);
-  });
-  if (!(rc instanceof Promise)) return left(rc & 255);
-  if (waits) return rc.then((code) => left(code & 255));
-  void rc.catch(() => {});
-  throw new Error("the EXIT trap of a subshell waits, and the subshell is called as one that does not");
-}
-
-/**
- * `$( f … )` for a function of any shape: it runs in a copy of the state with its output caught, an `exit` inside ends
- * only it, and its EXIT trap runs at its end. `out` is the text without trailing newlines, `rc` is `$?`.
- */
-export function capture<S extends Shell>(st: S, run: (st: S & Voice) => never): Answer;
-export function capture<S extends Shell>(st: S, run: (st: S & Voice) => Promise<Said>): Promise<Answer>;
-export function capture<S extends Shell>(st: S, run: (st: S & Voice) => Said): Answer;
-export function capture<S extends Shell>(st: S, run: (st: S & Voice) => Said | Promise<Said>): Answer | Promise<Answer> {
-  let text = "";
-  return inSubshell({ ...fork(st), out: (more: string) => { text += more; } }, run, (rc) => ({ out: cap(text), rc }));
-}
-
-/** The left side of a pipe, and `<( f … )`: as `capture`, with every byte of the text kept. */
-export function piped<S extends Shell>(st: S, run: (st: S & Voice) => never): Answer;
-export function piped<S extends Shell>(st: S, run: (st: S & Voice) => Promise<Said>): Promise<Answer>;
-export function piped<S extends Shell>(st: S, run: (st: S & Voice) => Said): Answer;
-export function piped<S extends Shell>(st: S, run: (st: S & Voice) => Said | Promise<Said>): Answer | Promise<Answer> {
-  let text = "";
-  return inSubshell({ ...fork(st), out: (more: string) => { text += more; } }, run, (rc) => ({ out: text, rc }));
-}
-
-/** `( f … )`: as `capture`, with what is printed written on, not caught. The status is what is left. */
-export function subshell<S extends Shell & Voice>(st: S, run: (st: S) => never): number;
-export function subshell<S extends Shell & Voice>(st: S, run: (st: S) => Promise<Said>): Promise<number>;
-export function subshell<S extends Shell & Voice>(st: S, run: (st: S) => Said): number;
-export function subshell<S extends Shell & Voice>(st: S, run: (st: S) => Said | Promise<Said>): number | Promise<number> {
-  return inSubshell(fork(st), run, (rc) => rc);
-}
-
-/** Where a stream is sent: nowhere (`/dev/null`), to the other stream as it stands now, or to a function. */
-export type Sink = "null" | "out" | "err" | ((text: string) => void);
-const nowhere = (): void => {};
 /** The stream of this process that a writer writes to. */
 const streams = new WeakMap<(text: string) => void, 1 | 2>();
 /** Where a writer's text goes, so that a program started now is given that very stream; undefined when a function takes it. */
-export function streamOf(write: (text: string) => void): 1 | 2 | "null" | undefined {
-  return write === nowhere ? "null" : streams.get(write);
-}
-
-/** `f … >… 2>…` in the same shell: what `run` sets is kept, and both streams are put back however it ends. */
-export function redirect<S extends Shell & Voice>(st: S, to: { readonly out?: Sink; readonly err?: Sink }, run: () => never): never;
-export function redirect<S extends Shell & Voice, T>(st: S, to: { readonly out?: Sink; readonly err?: Sink }, run: () => Promise<T>): Promise<T>;
-export function redirect<S extends Shell & Voice, T>(st: S, to: { readonly out?: Sink; readonly err?: Sink }, run: () => T): T;
-export function redirect(st: Shell & Voice, to: { readonly out?: Sink; readonly err?: Sink }, run: () => unknown): unknown {
-  const { out, err } = st;
-  const place = (sink: Sink): ((text: string) => void) => (sink === "null" ? nowhere : sink === "out" ? out : sink === "err" ? err : sink);
-  st.out = place(to.out ?? "out");
-  st.err = place(to.err ?? "err");
-  return during(run, () => { st.out = out; st.err = err; });
-}
-
-/** `f … 2>/dev/null` in the same shell. */
-export function quiet(st: Shell, run: () => never): never;
-export function quiet<T>(st: Shell, run: () => Promise<T>): Promise<T>;
-export function quiet<T>(st: Shell, run: () => T): T;
-export function quiet(st: Shell, run: () => unknown): unknown {
-  const err = st.err;
-  st.err = nowhere;
-  return during(run, () => { st.err = err; });
-}
-
-/** The next bytes of standard input, at most as many as `into` holds; 0 at its end, or where it cannot be read. */
-function readInput(into: Uint8Array): number {
-  for (;;) {
-    try {
-      return readSync(0, into);
-    } catch (error) {
-      if (codeOf(error) !== "EAGAIN") return 0;
-      sleep(0.005); // a stream that does not wait, and has nothing yet
-    }
-  }
-}
-
-/** All that is left of standard input: `$(cat)`, `IFS= read -r -d ''`. A second call finds nothing. */
-export function stdinText(): string {
-  const parts: Uint8Array[] = [];
-  for (;;) {
-    const part = new Uint8Array(65536);
-    const n = readInput(part);
-    if (n === 0) return decode(Buffer.concat(parts));
-    parts.push(part.subarray(0, n));
-  }
-}
-
-/**
- * `IFS= read -r` from the person or from what is piped in: one line without its newline, and nothing read past it, since a
- * program started next reads on from there. At the end the status is 1 beside what stood there with no newline.
- */
-export function stdinLine(): Answer<0 | 1> {
-  const line: number[] = [];
-  const one = new Uint8Array(1);
-  while (readInput(one) === 1) {
-    if (one[0] === 10) return { out: decode(Uint8Array.from(line)), rc: 0 };
-    line.push(one[0] ?? 0);
-  }
-  return { out: decode(Uint8Array.from(line)), rc: 1 };
-}
-
-/** `[ -t <fd> ]` */
-export function isTerminal(fd: 0 | 1 | 2): boolean {
-  return isatty(fd);
+export function streamOf(write: (text: string) => void): 1 | 2 | undefined {
+  return streams.get(write);
 }
 
 /** Writes all of the text at once, so the two streams keep their order. Where the reader has gone, the script or the subshell that writes ends as SIGPIPE ends it. */

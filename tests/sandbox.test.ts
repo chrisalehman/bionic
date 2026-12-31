@@ -1,5 +1,5 @@
-// The fence: what a run cannot do inside it, and what refuses to go on when it is not there.
-// An attempt outside the run's folder is made only after the check has said again that the fence is up, and only on a file
+// The sandbox: what a run cannot do inside it, and what refuses to go on when it is not there.
+// An attempt outside the run's folder is made only after the check has said again that the sandbox is up, and only on a file
 // whose loss costs nothing: one that git holds, and one of a program's cache.
 import "./preload.ts";
 import { afterAll, describe, expect, test } from "bun:test";
@@ -11,10 +11,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { FENCE, HOME, placesOf, putUp, REFUSED, ROOT, SELF, whyNoFence, type Places } from "../tools/ts/fenced.ts";
+import { HOME, placesOf, PROFILE, putUp, REFUSED, ROOT, SELF, whyNoSandbox, type Places } from "../tools/ts/sandbox.ts";
 
 const RUN = process.env["BIONIC_FENCE_RUN"] ?? "";
-const TMP = realpathSync(mkdtempSync(join(tmpdir(), "fence-")));
+const TMP = realpathSync(mkdtempSync(join(tmpdir(), "sandbox-")));
 afterAll(() => { rmSync(TMP, { recursive: true, force: true }); });
 
 function fresh(name: string): string {
@@ -123,10 +123,10 @@ function cacheFile(): string {
       continue;
     }
   }
-  throw new Error(`no small file of a cache under ${caches} to try the fence on`);
+  throw new Error(`no small file of a cache under ${caches} to try the sandbox on`);
 }
 
-describe("FENCE", () => {
+describe("REFUSED", () => {
   const outside: readonly (readonly [string, string, () => string])[] = [
     ["the repository", ROOT, () => join(ROOT, "LICENSE")],
     ["the person's home", HOME, cacheFile],
@@ -135,11 +135,11 @@ describe("FENCE", () => {
     for (const [where, place, find] of outside) {
       test(`${way} can write nothing in ${where}`, () => {
         const target = find();
-        const other = join(place, `.fence-test-${randomUUID()}`);
+        const other = join(place, `.sandbox-test-${randomUUID()}`);
         const before = readFileSync(target);
         const came: Record<string, Came> = {};
         for (const [name, act] of Object.entries(acts)) {
-          expect(whyNoFence(RUN)).toBeUndefined();
+          expect(whyNoSandbox(RUN)).toBeUndefined();
           came[name] = act(place, target, other);
           expect(existsSync(other)).toBe(false);
         }
@@ -170,13 +170,13 @@ describe("FENCE", () => {
     expect(lstatSync(`${RUN}.mark`).size).toBeGreaterThan(0);
     expect(() => readFileSync(`${RUN}.mark`)).toThrow("EPERM");
     expect(readdirSync(dirname(RUN))).toContain(`${RUN}.mark`.slice(dirname(RUN).length + 1));
-    expect(readFileSync(FENCE, "utf8")).toContain("(deny file-write*)");
+    expect(readFileSync(PROFILE, "utf8")).toContain("(deny file-write*)");
   });
 });
 
 // ---- what refuses to go on
 
-/** A folder and a mark as the fenced start makes them, with no fence round them. */
+/** A folder and a mark as the tool makes them, with no sandbox round them. */
 function pretended(): string {
   const run = join(fresh("pretended"), "run");
   mkdirSync(run);
@@ -189,7 +189,7 @@ describe("CHECK", () => {
     expect(placesOf(RUN)).toEqual({ mark: `${RUN}.mark`, repository: ROOT, home: HOME, beside: dirname(RUN), inside: RUN });
     expect(process.env["HOME"]).not.toBe(HOME);
     expect(existsSync(join(HOME, "Library"))).toBe(true);
-    expect(whyNoFence(RUN)).toBeUndefined();
+    expect(whyNoSandbox(RUN)).toBeUndefined();
   });
 
   const doctored: readonly (readonly [string, () => Partial<Places>, string])[] = [
@@ -204,33 +204,33 @@ describe("CHECK", () => {
   for (const [name, places, why] of doctored) {
     test(`it refuses ${name}, and leaves no file of the trial`, () => {
       const changed = places();
-      expect(whyNoFence(RUN, { ...placesOf(RUN), ...changed })).toContain(why);
+      expect(whyNoSandbox(RUN, { ...placesOf(RUN), ...changed })).toContain(why);
       for (const folder of [changed.repository, changed.home, changed.beside]) {
         if (folder !== undefined && existsSync(folder)) expect(readdirSync(folder)).toEqual([]);
       }
-      expect(readdirSync(RUN).filter((one) => one.startsWith(".fence-trial"))).toEqual([]);
+      expect(readdirSync(RUN).filter((one) => one.startsWith(".sandbox-trial"))).toEqual([]);
     });
   }
 
   test("it refuses a run's folder that is not named, is not a whole path, or lies in the repository or the home", () => {
-    expect(whyNoFence(undefined)).toContain("BIONIC_FENCE_RUN");
-    expect(whyNoFence("")).toContain("BIONIC_FENCE_RUN");
-    expect(whyNoFence("run")).toContain("whole path");
-    expect(whyNoFence(`${RUN}/`)).toContain("whole path");
-    expect(whyNoFence(join(TMP, "none"))).toContain("whole path");
-    expect(whyNoFence(RUN, { ...placesOf(RUN), repository: dirname(RUN) })).toContain("lies in");
-    expect(whyNoFence(RUN, { ...placesOf(RUN), home: RUN })).toContain("lies in");
+    expect(whyNoSandbox(undefined)).toContain("BIONIC_FENCE_RUN");
+    expect(whyNoSandbox("")).toContain("BIONIC_FENCE_RUN");
+    expect(whyNoSandbox("run")).toContain("whole path");
+    expect(whyNoSandbox(`${RUN}/`)).toContain("whole path");
+    expect(whyNoSandbox(join(TMP, "none"))).toContain("whole path");
+    expect(whyNoSandbox(RUN, { ...placesOf(RUN), repository: dirname(RUN) })).toContain("lies in");
+    expect(whyNoSandbox(RUN, { ...placesOf(RUN), home: RUN })).toContain("lies in");
   });
 });
 
 describe("START", () => {
-  const KEPT = `fenced: what the run kept is in ${RUN}/keep\n`;
+  const KEPT = `sandbox: what the run kept is in ${RUN}/keep\n`;
   /** What was said beside that line, which comes whenever something is kept, as the log of this very run may be. */
   const others = (heard: Heard): string => heard.err.replace(KEPT, "");
   const started = (words: readonly string[], env: Readonly<Record<string, string | undefined>> = {}, cwd = TMP): Heard =>
     call([process.execPath, SELF, ...words], cwd, env);
 
-  test("inside the fence it starts the program in the repository, with every written place inside the run's folder", () => {
+  test("inside the sandbox it starts the program in the repository, with every written place inside the run's folder", () => {
     const heard = started(["/bin/sh", "-c", 'pwd; env; mkdir "$TMPDIR/x"; exit 7'], { CLAUDE_CODE_SESSION_ID: "s", GIT_DIR: "/g", XDG_CACHE_HOME: "/c", BUN_INSTALL_CACHE_DIR: "/b", BIONIC_CLAUDE_HOME: "/h", BIONIC_EXPECT: "red" });
     expect({ rc: heard.rc, err: others(heard) }).toEqual({ rc: 7, err: "" });
     const [folder, ...rest] = heard.out.trimEnd().split("\n");
@@ -238,9 +238,9 @@ describe("START", () => {
     const env = new Map(rest.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
     const place = dirname(env.get("HOME") ?? "");
     expect(dirname(place)).toBe(RUN);
-    expect(Object.fromEntries(["HOME", "CLAUDE_CONFIG_DIR", "BIONIC_GATE_DIR", "TMPDIR", "BIONIC_FENCE_RUN", "BIONIC_FENCE_KEEP", "BIONIC_EXPECT"].map((name) => [name, env.get(name)]))).toEqual({
+    expect(Object.fromEntries(["HOME", "CLAUDE_CONFIG_DIR", "BIONIC_GATE_DIR", "TMPDIR", "BIONIC_FENCE_RUN", "BIONIC_SANDBOX_KEEP", "BIONIC_EXPECT"].map((name) => [name, env.get(name)]))).toEqual({
       HOME: `${place}/home`, CLAUDE_CONFIG_DIR: `${place}/config`, BIONIC_GATE_DIR: `${place}/gate`, TMPDIR: `${place}/tmp`,
-      BIONIC_FENCE_RUN: RUN, BIONIC_FENCE_KEEP: `${RUN}/keep`, BIONIC_EXPECT: "red",
+      BIONIC_FENCE_RUN: RUN, BIONIC_SANDBOX_KEEP: `${RUN}/keep`, BIONIC_EXPECT: "red",
     });
     expect(["CLAUDE_CODE_SESSION_ID", "GIT_DIR", "XDG_CACHE_HOME", "BUN_INSTALL_CACHE_DIR", "BIONIC_CLAUDE_HOME"].filter((name) => env.has(name))).toEqual([]);
     expect(existsSync(place)).toBe(false);
@@ -255,7 +255,7 @@ describe("START", () => {
 
   test("what the run keeps stays, and the rest of what it wrote goes", () => {
     const name = `kept-${randomUUID()}`;
-    const heard = started(["/bin/sh", "-c", 'echo "$HOME"; mkdir -p "$HOME/deep/er" "$BIONIC_FENCE_KEEP/$1"; echo text > "$BIONIC_FENCE_KEEP/$1/a"', "sh", name]);
+    const heard = started(["/bin/sh", "-c", 'echo "$HOME"; mkdir -p "$HOME/deep/er" "$BIONIC_SANDBOX_KEEP/$1"; echo text > "$BIONIC_SANDBOX_KEEP/$1/a"', "sh", name]);
     expect({ rc: heard.rc, err: heard.err }).toEqual({ rc: 0, err: KEPT });
     expect(readFileSync(join(RUN, "keep", name, "a"), "utf8")).toBe("text\n");
     expect(existsSync(dirname(heard.out.trimEnd()))).toBe(false);
@@ -276,7 +276,7 @@ describe("START", () => {
     expect({ rc: started(words).rc, ran: existsSync(witness) }).toEqual({ rc: 0, ran: true });
   });
 
-  test("inside no fence it makes the run's folder and the mark, and starts itself under the profile", () => {
+  test("outside the sandbox it makes the run's folder and the mark, and starts itself under the profile", () => {
     const temp = fresh("temp");
     let seen: { readonly program: string; readonly words: readonly string[]; readonly run: string | undefined } | undefined;
     const rc = putUp(["bun", "test", "a"], (program, words, env) => {
@@ -286,13 +286,13 @@ describe("START", () => {
     const run = seen?.run ?? "";
     expect({ rc, seen }).toEqual({
       rc: 5,
-      seen: { program: "/usr/bin/sandbox-exec", words: ["-f", FENCE, "-D", `RUN=${run}`, process.execPath, SELF, "bun", "test", "a"], run },
+      seen: { program: "/usr/bin/sandbox-exec", words: ["-f", PROFILE, "-D", `RUN=${run}`, process.execPath, SELF, "bun", "test", "a"], run },
     });
     expect(readdirSync(temp).sort()).toEqual([relative(temp, run), `${relative(temp, run)}.mark`]);
     expect({ folder: lstatSync(run).isDirectory(), mode: lstatSync(`${run}.mark`).mode & 0o777, size: lstatSync(`${run}.mark`).size > 0 }).toEqual({ folder: true, mode: 0o600, size: true });
   });
 
-  test("where the system will not put the fence up nothing starts", () => {
+  test("where the system will not put the sandbox up nothing starts", () => {
     const witness = join(TMP, `witness-${randomUUID()}`);
     const heard = started(["/usr/bin/touch", witness], { BIONIC_FENCE_RUN: undefined });
     expect({ rc: heard.rc, ran: existsSync(witness) }).toEqual({ rc: 71, ran: false });
@@ -300,9 +300,9 @@ describe("START", () => {
   });
 
   test("with no program, or one that is not there, it says so and does not end well", () => {
-    expect(started([])).toEqual({ rc: REFUSED, out: "", err: "fenced: usage: bun tools/ts/fenced.ts <program> [argument …]\n" });
+    expect(started([])).toEqual({ rc: REFUSED, out: "", err: "sandbox: usage: bun tools/ts/sandbox.ts <program> [argument …]\n" });
     const heard = started(["/no/such/program"]);
-    expect({ rc: heard.rc, err: heard.err.startsWith("fenced: /no/such/program did not start") }).toEqual({ rc: REFUSED, err: true });
+    expect({ rc: heard.rc, err: heard.err.startsWith("sandbox: /no/such/program did not start") }).toEqual({ rc: REFUSED, err: true });
   });
 });
 
@@ -310,7 +310,7 @@ describe("FIRST", () => {
   const probe = (witness: string, head = ""): string =>
     `${head}import { test } from "bun:test";\nimport { writeFileSync } from "node:fs";\ntest("it ran", () => { writeFileSync(${JSON.stringify(witness)}, ""); });\n`;
 
-  test("`bun test <file>`, typed plainly in the repository, runs the file's tests when the fence is up and none when it is not", () => {
+  test("`bun test <file>`, typed plainly in the repository, runs the file's tests when the sandbox is up and none when it is not", () => {
     const folder = fresh("probe");
     const file = join(folder, "a.test.ts");
     const witness = join(folder, "witness");
@@ -323,7 +323,7 @@ describe("FIRST", () => {
 
   test("where a file can be made in the repository it removes the file and ends the run before any test", () => {
     const plant = fresh("plant");
-    for (const path of ["tools/ts/fenced.ts", "tests/fence.sb", "tests/preload.ts", "bunfig.toml", "package.json", "payload/ts"]) {
+    for (const path of ["tools/ts/sandbox.ts", "tests/fence.sb", "tests/preload.ts", "bunfig.toml", "package.json", "payload/ts"]) {
       cpSync(join(ROOT, path), join(plant, path), { recursive: true });
     }
     const witness = join(fresh("probe"), "witness");
@@ -334,7 +334,7 @@ describe("FIRST", () => {
     expect(heard.err).toContain(`a file could be made in ${plant}`);
   });
 
-  test("a run the fenced start did not start, its home still the person's, is ended too", () => {
+  test("a run the tool did not start, its home still the person's, is ended too", () => {
     const folder = fresh("probe");
     const file = join(folder, "a.test.ts");
     writeFileSync(file, probe(join(folder, "witness")));
@@ -355,8 +355,8 @@ describe("FIRST", () => {
 
   test("so every test file imports it before anything else", () => {
     const first = (text: string): string | undefined => /^import .*$/m.exec(text)?.[0];
-    const files = readdirSync(join(ROOT, "tests")).filter((name) => name.endsWith(".test.ts"));
-    expect(files).toContain("fence.test.ts");
-    expect(files.filter((name) => first(readFileSync(join(ROOT, "tests", name), "utf8")) !== 'import "./preload.ts";')).toEqual([]);
+    const files = readdirSync(join(ROOT, "tests"), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".test.ts"));
+    for (const one of ["sandbox.test.ts", "units/compare.test.ts"]) expect(files).toContain(one);
+    expect(files.filter((name) => first(readFileSync(join(ROOT, "tests", name), "utf8")) !== `import "${name.includes("/") ? "../" : "./"}preload.ts";`)).toEqual([]);
   });
 });

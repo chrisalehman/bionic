@@ -46,11 +46,6 @@ export function status(truth: boolean): 0 | 1 {
   return truth ? 0 : 1;
 }
 
-/** `$?` after a pipe: the last part's status, or under `pipefail` the last that is not 0. Every part's is given, first to last. */
-export function pipeStatus(st: Shell, ...parts: readonly number[]): number {
-  return (st.options.pipefail ? parts.findLast((rc) => rc !== 0) : parts.at(-1)) ?? 0;
-}
-
 /** `set -o pipefail`, `set -u`, `set -f`, `shopt -s nocasematch`, and the same turned off: from here on. */
 export function setOptions(st: Shell, options: Partial<Options>): void {
   st.options = { ...st.options, ...options };
@@ -79,13 +74,6 @@ function chain<A, B>(work: () => A | Promise<A>, next: (value: A) => B | Promise
   return value instanceof Promise ? value.then(next, fail) : next(value);
 }
 
-/** `$NAME` of a name that may be unset, with no `:-`: an empty text, or under `set -u` the end of the script, or of the subshell, with 1. */
-export function bound(st: Shell, name: string, value: string | undefined): string {
-  if (value !== undefined || !st.options.nounset) return value ?? "";
-  st.err(`${name}: unbound variable\n`);
-  return exit(1);
-}
-
 /** `[ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -ge … ]`: whether a script's bash is this version or a later one. */
 export function atLeast(bash: BashVersion, major: number, minor: number): boolean {
   return bash.major > major || (bash.major === major && bash.minor >= minor);
@@ -97,68 +85,29 @@ export function notFound(st: Shell, file: string, line: number, name: string): 1
   return 127;
 }
 
-// ---- where a tool stops
-
-/** The status each tool ends with where it comes to a text or an expression it does not take. */
-export const STOPPED = { awk: 2, sed: 1, grep: 2, sort: 2, cut: 1, tr: 1 } as const;
-
-/** Thrown where a tool stops. It ends the tool's program and not the script's, so it is no `Exit`; where no `asTool` takes it, it is a fault. */
-export class ToolStop extends Error {
-  readonly rc: 1 | 2;
-  /** What an operation over many lines had made before the stop, which the tool had printed by then. */
-  printed = "";
-  /** `why` says what the tool stops at. */
-  constructor(tool: "awk" | "sed" | "grep", why: string) {
-    super(`${tool} stops at ${why}, and the kit with it: the program is not run by asTool`);
-    this.rc = STOPPED[tool];
-  }
-}
-
-/**
- * One awk, sed or grep, its whole program as `run`: what it printed and its status. Where the tool stops, that is what was
- * printed by then and the tool's bad status, and nothing behind that place runs, awk's END neither. `run` gives awk's own
- * `exit <n>`, or grep's status; with none it is 0. What the program found leaves it only through `print`, since awk's variables
- * end with it, and an expression is made inside it, since a refused one is a stop.
- */
-export function asTool<Rc extends number = 0>(run: (print: (text: string) => void) => Rc | void): Answer<Rc | 0 | 1 | 2> {
-  let out = "";
-  try {
-    const rc = run((text) => { out += text; });
-    return { out, rc: typeof rc === "number" ? rc : 0 };
-  } catch (error) {
-    if (!(error instanceof ToolStop)) throw error;
-    return { out: out + error.printed, rc: error.rc };
-  }
-}
-
 // ---- traps
-// The system hands a signal to this program between two of its steps, never in the middle of one, so a trap runs where the
-// program waits and at its end. A signal that no trap is set for keeps the system's own answer, which is to end the program
-// at once. Only while it waits is such a signal caught, so that the EXIT trap runs first, as bash runs it.
+// The system hands a signal to this program between two of its steps, never in the middle of one, so a trap runs at the
+// program's end. A signal that no trap is set for keeps the system's own answer, which is to end the program at once.
 
 type Caught = Exclude<TrapName, "EXIT">;
 /** In the order bash runs them when several have come. */
 const SIGNALS: readonly Caught[] = (["HUP", "INT", "QUIT", "ALRM", "TERM", "USR1"] as const).toSorted((a, b) => numberOf(a) - numberOf(b));
-/** Those bash runs the EXIT trap for before it dies of them. */
-const DEADLY: readonly Caught[] = SIGNALS.filter((name) => name !== "QUIT");
 function numberOf(name: Caught): number {
   return constants.signals[`SIG${name}`];
 }
 
 /** How many states now have a trap for a signal: a subshell's copy has its own. */
 const trapped = new Map<Caught, number>();
-/** How many reasons there are to catch a signal: its traps, and the waits that must hear it. */
+/** How many reasons there are to catch a signal: its traps. */
 const listened = new Map<Caught, number>();
 /** The signals that came and were not answered yet. */
 const came = new Set<Caught>();
-const wakers = new Set<() => void>();
 /** The script's own state, whose EXIT trap runs when a signal ends the program. */
 let main: Shell | undefined;
 
 function hear(signal: NodeJS.Signals): void {
   const name = SIGNALS.find((one) => `SIG${one}` === signal);
   if (name !== undefined) came.add(name);
-  for (const wake of wakers) wake();
 }
 function add(counts: Map<Caught, number>, name: Caught, more: 1 | -1): number {
   const now = (counts.get(name) ?? 0) + more;
@@ -182,11 +131,6 @@ export function trap(st: Shell, name: TrapName, work: TrapWork | undefined): voi
   if (name === "EXIT" || (before === undefined) === (work === undefined)) return;
   add(trapped, name, work === undefined ? -1 : 1);
   listen(name, work === undefined ? -1 : 1);
-}
-
-/** `trap -p <name>`: the work now set, to be put back later with `trap`. */
-export function trapOf(st: Shell, name: TrapName): TrapWork | undefined {
-  return st.traps[name];
 }
 
 /** Thrown where a signal with no trap ends the program: it goes through every subshell, as the end of the whole script does. */
@@ -213,30 +157,6 @@ async function answered(st: Shell): Promise<number | undefined> {
     await work(128 + last);
   }
   return last;
-}
-
-/**
- * Waits for `what`, or for a signal: one with a trap in `st` ends a `wait` at once, after the trap ran, and lets a `sleep`
- * go on to its end; one with no trap ends the program.
- */
-export async function orSignal<T>(st: Shell, kind: "wait" | "sleep", what: Promise<T>): Promise<{ readonly value: T } | { readonly signal: number }> {
-  await answered(st);
-  const ends = st.traps.EXIT !== undefined || main?.traps.EXIT !== undefined;
-  const deadly = ends ? DEADLY.filter((name) => !trapped.has(name)) : [];
-  for (const name of deadly) listen(name, 1);
-  let wake = (): void => {};
-  const woken = new Promise<undefined>((resolve) => {
-    wake = () => { if ([...came].some((name) => !trapped.has(name) || (kind === "wait" && st.traps[name] !== undefined))) resolve(undefined); };
-  });
-  wakers.add(wake);
-  try {
-    const got = await Promise.race([what.then((value) => ({ value })), woken]);
-    const last = await answered(st);
-    return got ?? { signal: 128 + (last ?? 0) };
-  } finally {
-    wakers.delete(wake);
-    for (const name of deadly) listen(name, -1);
-  }
 }
 
 /**

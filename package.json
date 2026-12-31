@@ -3,12 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "\"$npm_execpath\" tools/ts/fenced.ts bun test tests/frame.test.ts"
+    "check": "\"$npm_execpath\" tools/ts/sandbox.ts bun test ./tests/"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
-    "mvdan-sh": "0.10.1",
     "typescript": "7.1.2"
   }
 }
