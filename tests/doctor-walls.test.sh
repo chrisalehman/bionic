@@ -304,12 +304,12 @@ ha() {  # <command> [<agent id>] -> the real hook's answer to a text it never ru
   for n in 1 2 3; do rc=0; o="$(jq -nc --arg c "$1" --arg a "${2:-}" --arg d "$ha_r" '{session_id: "ha", cwd: $d, hook_event_name: "PreToolUse", tool_name: "Bash",
     tool_input: {command: $c}} + (if $a == "" then {} else {agent_id: $a} end)' | (cd "$ha_r" && HOME="$ha_h" PATH="$ha_h/bin:$PATH" \
     CLAUDE_CONFIG_DIR="$ha_h" CLAUDE_CODE_SESSION_ID=ha bash "$BIONIC_HOOKS_DIR/bash-walls.sh" 2>&1))" || rc=$?; case "$o" in *"command late"*) ;; *) break ;; esac; done
-  o="${o##*Reason\": \"}"; o="${o%% Yes runs*}"; printf '%s %s' "$rc" "${o%%$'\n'*}"
+  o="${o##*Reason\": \"}"; o="${o%% It runs once*}"; printf '%s %s' "$rc" "${o%%$'\n'*}"
 }
 ha_same() { expect_eq "$1" "$(ha "$2" "${4:-}")" "$(ha "$3" "${4:-}")"; }  # plain, hidden
 ha_p='git push origin main'; ha_m="gh pr merge 5 --match-head-commit $(printf '%040d' 7)"
 expect_match "HA-0 a plain push is refused" "2 *main is a protected branch*" "$(ha "$ha_p")"
-expect_match "HA-0 a plain merge is asked" "0 *Merge this pull request?*" "$(ha "$ha_m")"
+expect_match "HA-0 a plain merge is asked" "0 *Merge pull request 5 at *" "$(ha "$ha_m")"
 expect_match "HA-0 …and an agent's plain tag is refused" "2 *an agent's command*" "$(ha 'git tag v9' a1)"
 for e in on off; do
   echo "permission-screen: $e" > "$ha_r/.bionic/config.yaml"; [ "$e" = on ] || seal_screen_yes "$ha_r"

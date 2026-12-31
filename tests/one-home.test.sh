@@ -396,14 +396,14 @@ expect_eq "(s4c) a call naming no verb runs unasked and unnamed, whatever redire
 expect_eq "(s4d) …a verb with no row is named without the redirection, before or after it" \
   "free||session-poker.sh frobnicate;free||session-poker.sh frobnicate;free||session-poker.sh frobnicate" \
   "$(oh_ask 'bash hooks/session-poker.sh frobnicate 2>&1');$(oh_ask 'bash hooks/session-poker.sh 2>&1 frobnicate');$(oh_ask 'bash hooks/session-poker.sh frobnicate > out.txt')"
-expect_contains "(s4e) …a verb whose row asks still asks, its object the new sum and no redirection" "in dollars? (--to 500) Yes runs it once" \
+expect_contains "(s4e) …a verb whose row asks still asks, its object the new sum and no redirection" "spend to 500 dollars? It runs once if you approve" \
   "$(oh_ask 'bash hooks/session-poker.sh approve raise live-spend --to 500 2>&1')"
-expect_eq "(s4h) …the prompt says what Yes and No do and promises nothing of what follows a No" \
-  "ask|Merge this pull request? (pull request 5) Yes runs it once; No leaves it not run.|" \
+expect_eq "(s4h) …the prompt says what each answer does and promises nothing of what follows a No" \
+  "ask|Merge pull request 5? It runs once if you approve, and not at all if you decline.|" \
   "$(oh_ask 'gh pr merge 5 2>&1')"
-expect_eq "(s4f) …a push, a tag and a merge name no redirection in their object" \
-  "main to origin|tag, v1 to origin|pull request 5" \
-  "$(for oh_f in 'git push origin main' 'git push origin tag v1' 'gh pr merge 5'; do printf '%s\n' "$(oh_ask "$oh_f 2>&1" | sed -n 's/.*? (\(.*\)) Yes.*/\1/p')"; done | paste -sd'|' -)"
+expect_eq "(s4f) …a push, a tag and a merge name no redirection in their words" \
+  "Push straight to main|Put the tag v1|Merge pull request 5" \
+  "$(for oh_f in 'git push origin main' 'git push origin tag v1' 'gh pr merge 5'; do printf '%s\n' "$(oh_ask "$oh_f 2>&1" | sed 's/^ask|//; s/?.*//; s/ on .*//')"; done | paste -sd'|' -)"
 oh_wall() {  # <command> -> `<wall_ask's answer>|<the block it staged: verb>|<its fact>`, in a project that sets nothing
   bash -c '. "$1/loader.sh" >/dev/null 2>&1; . "$1/git-argv.sh"; . "$1/fold.sh"; . "$1/walls.sh"
     BIONIC_ROOT="$3"; COMMAND="$2"; wall_ask x >/dev/null 2>&1; printf "%s|%s|%s" "$?" "${_BF_PEND_VERB:-}" "${_BF_PEND_FACT:-}"' _ "$OH_LIB" "$1" "$SANDBOX/on"
@@ -478,13 +478,13 @@ expect_eq "(s7) …a page cut of one command's line differs from the table by th
   "$(diff <(oh_asks) <(oh_listed "$SANDBOX/decision.md") | sed -n 's/^< .*`\(gh pr merge\)`.*/\1/p')"
 oh_c=""; oh_r=""
 for oh_f in 'gh api -X POST repos/o/r/git/refs -f ref=refs/tags/v1 -f sha=abc' 'gh label create x' 'git subtree push --prefix x origin main'; do
-  case "$(oh_ask "$oh_f")" in "ask|"*"the table has no row for? ($oh_f)"*) ;; *) oh_c="$oh_c$oh_f;" ;; esac
+  case "$(oh_ask "$oh_f")" in "ask|"*"Run this? It changes something on "*) ;; *) oh_c="$oh_c$oh_f;" ;; esac
 done
 for oh_f in 'gh pr view 3' 'gh pr list' 'gh pr checks 3' 'gh pr diff 3' 'gh issue view 4' 'gh release view v1' 'gh repo view' \
             'gh api repos/o/r/pulls/3'; do
   [ "$(oh_ask "$oh_f")" = "free||" ] || oh_r="$oh_r$oh_f;"
 done
-expect_eq "(s9) each host change no other row places asks under one row, its words naming the command" "" "$oh_c"
+expect_eq "(s9) each host change no other row places asks under one row" "" "$oh_c"
 expect_eq "(s9b) …and each that only reads the host runs unasked" "" "$oh_r"
 oh_planted() {  # <command> -> ask or free, as acts_ask reads it with grant.sh planted to read `frob` as a change on the host
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" && . "$1/grant.sh" || exit 9
@@ -526,7 +526,7 @@ expect_eq "(s14) close-out run stays free, and its undo puts a deleted branch ba
 oh_act() {  # <command> -> the questions acts_ask puts to the person, what it could not read, or free
   local s; s="$(oh_ask "$1")"
   case "$s" in free\|*) printf free; return 0 ;; unread\|*) s="${s#*|}"; printf 'unread: %s' "${s%|*}"; return 0 ;; esac
-  s="${s#ask|}"; printf '%s' "${s%% Yes runs it once; No leaves it not run.|*}"
+  s="${s#ask|}"; printf '%s' "${s%% It runs once if you approve*}"
 }
 require_helpers oh_act
 OH_ACTS=('git push origin main' 'gh release create v1.0.0' 'gh pr merge 5' 'git tag v9 && git push origin --tags')

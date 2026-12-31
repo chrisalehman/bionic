@@ -2690,7 +2690,7 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
     #   The contract-verb wall judges a bionic verb: it admits a writer's own calls.
     case "$ACTS_ASKS|$ACTS_LEAD" in '|'*.sh\ *) return 0 ;; esac
     local _s
-    [ -n "$ACTS_SAY" ] && _s="it asks: ${ACTS_SAY%% Yes runs it once*}" || _s="$ACTS_LEAD is the lead's alone."
+    [ -n "$ACTS_SAY" ] && _s="it asks: ${ACTS_SAY%% It runs once if*}" || _s="$ACTS_LEAD is the lead's alone."
     fold_block exit2 ask "an agent's command never goes to the person" "send it to your lead" \
       "It did not run; $_s If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
     return 2
@@ -2710,7 +2710,7 @@ $_n"
     return 2
   fi
   [ -n "$ACTS_ASKS" ] && [ -z "$ACTS_PERMIT" ] || return 0
-  acts_fold_ask " With nobody here to answer, it does not run; to run it yourself: ${COMMAND:0:300}"
+  acts_fold_ask
   BIONIC_WALL_ASKS="$ACTS_ASKS"
   return 3
 }
@@ -3474,4 +3474,19 @@ wall_commit_unjudged() {  # <event> -> 0 nothing · 2 block
   fold_block exit2 commit "a commit in the range is unjudged" "commit it again, or bypass it" \
     "unjudged commit $c: no wall admitted it. $(line_unjudged_fix "$c")"
   return 2
+}
+
+# Folded after every wall it opens. An act that asks, a command not read whole and a statement no undo follows go to
+# Claude Code's prompt on a lift, never past it.
+wall_lift() {  # <event> -> 0
+  local i r=""; local -a a
+  [ "$BIONIC_FOLD_BLOCKS" -gt 0 ] && bionic_need acts.sh lift_stands || return 0
+  for ((i = 0; i < BIONIC_FOLD_BLOCKS; i++)); do r="$r ${_FB_VERB[$i]} ${_FB_FACT[$i]%%[:;,.(]*}"; a+=("${_FB_VERB[$i]}" "${_FB_FACT[$i]}"); done
+  if ! lift_stands "${BIONIC_BOUND_PLAN:-}" "${a[@]}" || ! lift_spend; then
+    case " $BIONIC_FOLD_MODES " in *" deny "*) [ -z "$LIFT_SAID" ] || _FB_DETAIL[$((i - 1))]="${_FB_DETAIL[$((i - 1))]}"$'\n'"$LIFT_SAID" ;; esac
+    return 0
+  fi
+  BIONIC_FOLD_BLOCKS=0
+  case "${ACTS_ASKS:-}${ACTS_UNREAD:-}$r" in "$r") case "$r" in *" cannot read all "*|*" sql "*) ;; *) return 0 ;; esac ;; esac
+  BIONIC_FOLD_ASK="${BIONIC_FOLD_ASK:-Run this? bionic refused it (${r# }), and that refusal is lifted. It runs once if you approve, and not at all if you decline.}"
 }
