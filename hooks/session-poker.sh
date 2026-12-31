@@ -105,13 +105,21 @@ ADOPT_TAIL_MIN=400
 ADOPT_TAIL_CAP=2000
 
 say()  { printf 'poker: %s\n' "$1"; }
-die()  { printf 'poker: %s\n' "$1" >&2; DIE_SAID="${DIE_SAID:-$1}"; }  # DIE_SAID: the first refusal said
+# DIE_SAID: the first refusal said. A refusal that exits 1 broke a rule, which a lift opens; any other code, and
+# poker_un*, lacks a fact the act needs, and no word of the person's supplies it; nor is the lead's own typing lifted.
+die()  {
+  printf 'poker: %s\n' "$1" >&2; DIE_SAID="${DIE_SAID:-$1}"
+  case "${FUNCNAME[1]:-}:$1" in poker_un*|*"— ${ACTS_WORD_SAID:-|}") LIFT_SAID="" ;; *":REFUSED — "*) ! bionic_need acts.sh lift_typed || ! lift_typed "$VERB ${1#*— }" || lift_arm 1 ;; esac
+}
 # THE LAST LINE OF A REFUSAL OF START, RULE AND AMEND IS `run: <command>`: the one a person pastes. A refusal that knows
 # a better command than the verb's own form says it with die_run; the exit trap adds the form to any other non-zero exit.
 RUN_SAID=""; RUN_DEFAULT=""
-run_line() { RUN_SAID=1; printf 'run: %s\n' "$1" >&2; }
-die_run() { die "$1"; run_line "$2"; }  # <the refusal> <the command to type>
-run_last() { [ "$1" -eq 0 ] || [ -n "$RUN_SAID" ] || [ -z "$RUN_DEFAULT" ] || run_line "$RUN_DEFAULT"; }  # <exit status>
+die_run() { die "$1"; RUN_SAID="$2"; }  # <the refusal> <the command to type>
+run_last() {  # <exit status>
+  [ "$1" -ne 0 ] || return 0
+  [ "$1" != 1 ] || [ -z "${LIFT_SAID:-}" ] || printf '%s\n' "$LIFT_SAID" >&2
+  RUN_SAID="${RUN_SAID:-$RUN_DEFAULT}"; [ -z "$RUN_SAID" ] || printf 'run: %s\n' "$RUN_SAID" >&2
+}
 trap 'run_last $?' EXIT
 # A record that cannot be read or written, or a library that cannot be loaded, is refused in one form by every verb, so
 # each names what failed and the whole command to run again the same way. Each exits with its site's code, else 2.
@@ -170,6 +178,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> | <setting> --undo   record the person's choice of a setting on the lead's word: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend --why '<reason>'   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
+  die "  bash ${HOOK_DIR}/session-poker.sh lift <reason> --why '<the person's words>'   on the person's word, open the one act that was refused for that reason, once, at the head it was refused at; each refusal ends with its own lift line; an act that asks by Claude Code's prompt still asks"
   die "  bash ${HOOK_DIR}/session-poker.sh end   end the bound run: one abandon event, which asks nothing, since reopen undoes it"
   die "  bash ${HOOK_DIR}/session-poker.sh reopen   open this session's ended run again: each end cancelled, so it reads as before"
   die "  bash ${HOOK_DIR}/session-poker.sh withdraw <row>   take the row's landing off the line, with who took it off; it does not land"
@@ -554,10 +563,10 @@ case "$VERB" in
   plan-amend)
     { [ $# -eq 2 ] && [ "$1" = --why ] && [ -n "$2" ] && AM_WHY="$2"; } || usage "plan-amend takes --why '<reason>' and no other words: it shows the change and asks it; the person's reply, typed after that, is recorded by approve plan."
     ;;
-  bypass)
+  bypass|lift)
     [ $# -eq 3 ] && [ "$2" = --why ] && [ -n "${1//[[:space:]]/}" ] && [ -n "${3//[[:space:]]/}" ] \
-      || usage "bypass takes '<what was done>' --why '<reason>'."
-    case "$1$3" in *$'\n'*|*$'\r'*|*'|'*) usage "bypass takes one line, no '|'." ;; esac
+      || usage "$VERB takes '<$([ "$VERB" = lift ] && echo "the reason, as the refusal's lift line prints it" || echo "what was done")>' --why '<reason>'."
+    case "$1$3" in *$'\n'*|*$'\r'*|*'|'*) usage "$VERB takes one line, no '|'." ;; esac
     BY_ACT="$1"; BY_WHY="$3"
     ;;
   test-place)
@@ -1799,7 +1808,7 @@ case "$VERB" in
   override) poker_verb_override ;;
   plan-amend) poker_verb_plan_amend ;;
   check-from) poker_verb_check_from ;;
-  bypass) poker_verb_bypass ;;
+  bypass|lift) poker_verb_bypass ;;
   end) poker_verb_end ;;
   reopen) poker_verb_reopen ;;
   withdraw) poker_verb_queue ;;

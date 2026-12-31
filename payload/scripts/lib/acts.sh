@@ -53,6 +53,7 @@ session-poker.sh reviews-part	lead	git revert <the commit>	-
 session-poker.sh decisions	lead	session-poker.sh decisions put <D> again	-
 session-poker.sh asks	lead	none needed: the question opens again at its next act	-
 session-poker.sh bypass	lead	none: the record stands	-
+session-poker.sh lift	lead	none needed: it opens one act, at one head	-
 session-poker.sh end	lead	session-poker.sh reopen	-
 session-poker.sh reopen	lead	session-poker.sh end	-
 session-poker.sh instruct	lead	session-poker.sh instruct lift <I>	-
@@ -104,6 +105,7 @@ decisions rule*--no
 decisions rule*--reframe
 waive
 override
+lift
 correction
 release
 check-from
@@ -1235,4 +1237,39 @@ acts_word() {
 _acts_typed_in() {
   bionic_need reader.sh reader_kinds && _ACTS_T="$_ACTS_T" reader_kinds "$_OWED_F" asked -v u="$1" '
     line_kv("object") == ENVIRON["_ACTS_T"] && line_kv("by") == "lead" && (u == "" || line_kv("use") == u) { f = 1 } END { exit !f }' 2>/dev/null
+}
+
+# A LIFT opens one refused act, once, on the person's word. Its key is the reason the refusal says and the working head
+# it was refused at, `<reason>@<head>`. The run's log holds the lift as a hand event and its use as a `lifted` one.
+LIFT_KEY=""; LIFT_SAID=""; LIFT_PLAN=""; LIFT_ARM=""
+# lift_stands <plan> <reason> -> 0 an unused one stands; 1 none, LIFT_SAID the line that opens it, empty with no run.
+lift_stands() {
+  local LC_ALL=C h r
+  LIFT_PLAN="$1"; LIFT_SAID=""
+  [ -f "$1" ] && bionic_need line.sh line_head && bionic_need reader.sh reader_kinds && bionic_need roots.sh plugin_root || return 1
+  h="$(line_head "$1" 2>/dev/null)" || h="$(git rev-parse HEAD 2>/dev/null)"
+  r="$(printf '%s\n' "$2" | sed -e '1!d;s/[:;,(].*//;s/\. .*//;s|[^ ]*/||g;s/[^A-Za-z0-9]\{1,\}/-/g;s/^-//;s/-$//')"
+  LIFT_KEY="$r@${h:0:8}"
+  LIFT_SAID="lift it once, on the person's word: bash $(printf %q "$(plugin_root)/hooks/session-poker.sh") lift $LIFT_KEY --why '<their words>'"
+  reader_kinds "$(line_record "$1")" hand,lifted -v k="$LIFT_KEY" 'line_kv("act") == k { n += line_kv("ev") == "lifted" ? -1 : line_kv("what") == "lift" } END { exit n < 1 }'
+}
+# lift_typed <reason> -> lift_stands, for the open run of the session whose shell typed the command.
+lift_typed() {
+  local r
+  r="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"
+  case "$r" in 'bound-open '*) lift_stands "${r#* }" "$1" ;; *) LIFT_SAID=""; return 1 ;; esac
+}
+# lift_spend -> 0 its use is in the log; an act whose use cannot be kept stays refused.
+lift_spend() { line_event "$LIFT_PLAN" lifted "act=$LIFT_KEY" && LIFT_SAID="" && printf "lifted once, on the person's word: %s\n" "$LIFT_KEY" >&2; }
+# lift_arm <codes> -> the refusing caller's own next `exit` or `return` with one of <codes> is skipped, so the act goes on past it. Any other way
+# out, or a loop left or a code kept for later, ends the arming and the refusal stands.
+lift_arm() {
+  LIFT_ARM="$1"; shopt -s extdebug; set +T
+  trap 'if [ -n "$LIFT_ARM" ]; then lift_next "$BASH_COMMAND"; else trap - DEBUG; shopt -u extdebug; fi' DEBUG
+}
+lift_next() {
+  case "$1" in
+    "exit "[$LIFT_ARM]|"return "[$LIFT_ARM]) LIFT_ARM=""; ! lift_spend ;;
+    exit*|return*|break*|continue*|rc=*) LIFT_ARM="" ;;
+  esac
 }

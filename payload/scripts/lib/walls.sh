@@ -3475,3 +3475,18 @@ wall_commit_unjudged() {  # <event> -> 0 nothing · 2 block
     "unjudged commit $c: no wall admitted it. $(line_unjudged_fix "$c")"
   return 2
 }
+
+# wall_lift, folded after every wall: an unused lift of the reasons this command is refused for clears them. An act that
+# asks, a command not read whole and a statement no undo follows go to Claude Code's prompt, never past it.
+wall_lift() {  # <event> -> 0
+  local i r=""
+  [ "$BIONIC_FOLD_BLOCKS" -gt 0 ] && bionic_need acts.sh lift_stands || return 0
+  for ((i = 0; i < BIONIC_FOLD_BLOCKS; i++)); do r="$r ${_FB_VERB[$i]} ${_FB_FACT[$i]%%[:;,.(]*}"; done
+  if ! lift_stands "${BIONIC_BOUND_PLAN:-}" "$r" || ! lift_spend; then
+    case " $BIONIC_FOLD_MODES " in *" deny "*) [ -z "$LIFT_SAID" ] || _FB_DETAIL[$((i - 1))]="${_FB_DETAIL[$((i - 1))]}"$'\n'"$LIFT_SAID" ;; esac
+    return 0
+  fi
+  BIONIC_FOLD_BLOCKS=0
+  case "${ACTS_ASKS:-}${ACTS_UNREAD:-}$r" in "$r") case "$r" in *" cannot read all "*|*" sql "*) ;; *) return 0 ;; esac ;; esac
+  BIONIC_FOLD_ASK="${BIONIC_FOLD_ASK:-The refusal ($r ) is lifted. Yes runs this once; No leaves it not run: ${COMMAND:0:300}}"
+}

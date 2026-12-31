@@ -676,6 +676,13 @@ landing-line-3.test.sh | §CHANGE-NOTED | keep | payload/scripts/lib/line.sh lin
 landing-line-3.test.sh | §WORLD | keep | tests/lib/world.sh: a world inside a checkout refused with a return to the suite that sourced it, which goes on with an empty world path and commits the checkout's tracked change (WORLD-1) | none (searched 'lies inside a git checkout' in tests/)
 landing-line-3.test.sh | §LANDING-TIMES | keep | tests/lib/landing-times.sh: a probe, carried or regression verdict counted as test time, so B's tests and the summary's run count rise; "(LT-1)" and "(LT-3)" go red (the section's own mutant); a row that landed twice counted twice, or one never made ready counted, so "(LT-2)" and the summary's landing count go red; the wait naming a suite that did not overlap the gate, or the median not interpolated as the landing report does | none (searched 'landing-times' and 'slowest-wait' in tests/)
 
+## lift.test.sh
+
+lift.test.sh | §VERB | keep | hooks/session-poker.sh die: the `lift_typed` read or run_last's lift line dropped, so no lift opens a verb's refusal (V1, V2); payload/scripts/lib/acts.sh lift_spend: its event dropped, so one lift opens every later act (V1); lift_stands: the head left out of the key, so a lift opens the same act at a later head (V3); `lift` out of ACTS_WORDS, so an agent's own is taken (V5) | none (searched 'lift_stands' and 'ev=lifted' in tests/)
+lift.test.sh | §GATE | keep | payload/scripts/lib/walls.sh wall_lift: dropped from the fold, so the commit gate and an unknown verb cannot be opened (G1, G2); its last line dropped, so a refused merge or a command not read whole runs unasked on a lift (G3, G4) | none (searched 'wall_lift' in tests/)
+lift.test.sh | §WRITE | keep | payload/scripts/lib/write-gate.sh write_gate_refuse: the lift's read dropped, so a write is refused whatever the person says (W1) | none (searched 'lift' in tests/write-gate*.test.sh and tests/governing-skill*.test.sh)
+lift.test.sh | §LAND | keep | payload/scripts/lib/worktree.sh _wt_refuse: its `lift_arm` dropped, so the landing's caller stops at the refusal the lift opened (L1), or the use unwritten, so the next landing past judgment goes in too (L2) | none (searched 'past-judgment@' in tests/; landing-line-2 §BORN-AT-8 reads the refusal alone)
+
 ## live-agents.test.sh
 
 live-agents.test.sh | §A | duplicate | payload/scripts/lib/agents.sh: the file stops parsing, loses live_agents or live_agents_status, or writes to stderr when sourced | live-agents.test.sh §B

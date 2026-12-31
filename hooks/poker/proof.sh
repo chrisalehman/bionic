@@ -757,11 +757,11 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     exit 0
   }
 
-  # bypass: one hand event, `what=bypass act=<what was done> why=<reason>`, in the bound open run's log.
+  # bypass, lift: one hand event, `what=<verb> act=<act or key> why=<reason>`, in the bound open run's log.
   poker_verb_bypass() {
     poker_needs_open_run "to record it in"
-    poker_hand bypass "$BY_WHY" "act=$BY_ACT" 2>/dev/null || poker_unwritten "the bypass in the run's log" "bypass with the same arguments" 1
-    say "bypass — $(clean "$BY_ACT"): one hand event in the run's log."
+    poker_hand "$VERB" "$BY_WHY" "act=$BY_ACT" 2>/dev/null || poker_unwritten "the $VERB in the run's log" "$VERB with the same arguments" 1
+    say "$VERB — $(clean "$BY_ACT"): one hand event in the run's log."
     exit 0
   }
 
@@ -1289,6 +1289,7 @@ PF_OTHER_LIST
         if ! _pf_h="$(proof_attested regression "$_pf_real" "$PV_REPO" "$PV_PLAN" "" "$PV_REPO" "$PF_HEAD")"; then
           die "REFUSED — $(clean_whole "$_pf_h"). The plan is unchanged."
           exit 1
+          _pf_h="$PF_HEAD"  # a lift stands for the log
         fi
         _pf_run="$(proof_floor_run "$_pf_real" "$PV_PLAN" "$PV_REPO")" || _pf_run=""
         PF_RUNAT="${PF_RUNAT:+$PF_RUNAT,}$(printf '%s' "$_pf_run" | cut -d' ' -f1)"
@@ -1311,6 +1312,7 @@ PF_PAIRS_LIST
     elif ! PF_HEAD="$(proof_attested "$PF_KIND" "$PF_REAL" "$PV_REPO" "$PV_PLAN" "$PF_QUESTION" "$PV_REPO" "$PF_HEAD")"; then
       die "REFUSED — $(clean_whole "$PF_HEAD"). The plan is unchanged."
       exit 1
+      PF_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO")"
     fi
     # A record registered at one head registers again at a later one when its newest range starts at that head: the
     # range read since, added to the same record, whose findings keep their numbers and so their events

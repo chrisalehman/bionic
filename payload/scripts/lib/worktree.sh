@@ -194,7 +194,21 @@ NESTED
 # lease hands one out. The branch is never deleted: the tree is the lease, the branch the work.
 _wt_say() { printf '%s: %s\n' "${WORKTREE_CONTRACT_PROG:-spawn-worktree}" "$*"; }
 WT_REFUSED=""   # the last refusal
-_wt_refuse() { WT_REFUSED="$*"; _wt_say "REFUSED reason=$*"; return 2; }
+# The reasons that are rules, each asked once an act: a lift opens these. Any other names a thing the act lacks, is
+# asked at more than one place of a landing, or guards what no undo restores: a protected branch, a tree's own changes.
+WT_LIFTS=" past-judgment integrate-row unjudged goal-unverdicted disk-low brief-unrendered "
+wt_lift() {  # <refusal> -> 0 a lift of its reason stands; 1 none, WT_LIFT_SAID what the refusal ends with
+  WT_LIFT_SAID=""
+  case "$WT_LIFTS" in *" ${1%% *} "*) ;; *) return 1 ;; esac
+  bionic_need acts.sh lift_typed || return 1
+  lift_typed "${1%% *}" || { WT_LIFT_SAID="${LIFT_SAID:+ · $LIFT_SAID}"; return 1; }
+}
+_wt_refuse() {
+  local rc=2
+  WT_REFUSED="$*"; ! wt_lift "$1" || rc=0; _wt_say "REFUSED reason=$*$WT_LIFT_SAID"
+  [ "$rc" = 0 ] || return 2
+  lift_arm 12
+}
 
 # <root> -> `<ref>TAB<path>` per checkout git lists, the main first, the ref `-` when detached; rc 1 when none.
 _wt_checkouts() {
