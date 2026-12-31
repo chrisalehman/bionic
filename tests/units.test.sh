@@ -670,7 +670,8 @@ section "§NO-CAP — no count of fixes holds a fix: a fix past any count regist
 # `task-add --born` writes them; every verb is the real one, run as a session bound to the plan; the write is the
 # governing hook's, fed the Write payload the harness sends.
 # fails-when: a fix past a count is refused or raises a cap (NC-1..NC-3); `approve raise fix-cap` is accepted (NC-4); a
-# plan whose fix-cap: is no number is refused by the plan's check or by the write (NC-5, NC-6).
+# plan whose fix-cap: is no number is refused by the plan's check or by the write (NC-5, NC-6); the write gate judges the
+# word of a `fix-policy:` line an old plan carries (NC-6).
 nc_raises() { /usr/bin/grep -c '|ev=raise|' "$(db_log "$1")" 2>/dev/null || true; }
 nc_born() { /usr/bin/grep -c "|ev=born|row=$2|" "$(db_log "$1")" 2>/dev/null || true; }
 NC_R="$(db_repo nc-person)"
@@ -705,11 +706,12 @@ nc_write() {  # <plan text> -> the governing hook's exit code for a Write of it 
   ( cd "$NC_R" && printf '%s' "$in" | HOME="$DB_ROOT/home" CLAUDE_CODE_SESSION_ID="$DB_SID" bash "${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh" >/dev/null 2>&1 ); echo "$?"
 }
 # The written plan carries the Step 0 flags and the Goal section the write requires of every plan, so the cap is the
-# only line the gate could refuse.
+# line under judgment.
 NC_TEXT="$(awk '{ print } /^fix-cap: lots$/ { print "surface_type: none"; print "language: bash"; print "model_plan: orchestrator" }
   /^# fixture wave$/ { print ""; print "## Goal"; print ""; print "The fixture fixes two defects." }' "$NC_P")"
-expect_eq "NC-6 the write of a plan stating fix-cap: lots is admitted (exit 0), while the same plan with fix-policy: zz is refused (exit 2)" \
-  "0|2" "$(nc_write "$NC_TEXT")|$(nc_write "$(printf '%s\n' "$NC_TEXT" | awk '{ print } /^fix-cap: lots$/ { print "fix-policy: zz" }')")"
+nc_with() { printf '%s\n' "$NC_TEXT" | awk -v l="$1" '{ print } /^fix-cap: lots$/ { print l }'; }  # <header line> -> the plan holding it too
+expect_eq "NC-6 the write of a plan stating fix-cap: lots is admitted (exit 0), and so is one stating fix-policy: zz too, while a header line the gate does judge, review-cadence: zz, is refused (exit 2)" \
+  "0|0|2" "$(nc_write "$NC_TEXT")|$(nc_write "$(nc_with 'fix-policy: zz')")|$(nc_write "$(nc_with 'review-cadence: zz')")"
 
 section "§OWN — a row born on the orchestrator's own call is taken inside the plan's files before the release approval, and refused outside either"
 # The plan's files are the Files cells of its other rows; the cell carries ` · born: own` as an edit writes it.
@@ -936,9 +938,6 @@ printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%sZ\n' 'step|n=6' 1 'approval|key=step
 ak_ready() { ( export UNITS_READINGS_STATE="$1"; call units_ready "$AK_J" 6 ); }
 expect_eq "ASK-3 the floor row with the reviews covered at the head is ready; past the proof at an older head it is not" "T3|" \
   "$(ak_ready covered)|$(ak_ready 'review adversarial critic piece uncovered')"
-printf -- '---\nrigor: double\n---\n\n# p\n\nfix-policy: S1\n' > "$AK_P"
-expect_eq "ASK-4 a fix-policy: line below the header is not the plan's policy: the default answers" "S1,S2-on" \
-  "$(bash -c '. "$1/units.sh" && . "$1/run.sh" && units_fix_policy "$2"' _ "${LIB%/*}" "$AK_P" 2>/dev/null)"
 
 section "§LIVE — a row's state and agent are the run's: a launch in the log, on the plan and its dry copy"
 lv_world

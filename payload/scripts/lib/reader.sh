@@ -1103,13 +1103,13 @@ reader_q_facts() {  # <plan> <step0|step1|step2|step3> -> the facts; 2 a usage, 
 # The settings a step's facts print: a `<Name>:` word opens a group, each other word is a setting. `marks` stands for the
 # header's lines that are no setting, and the recorded overrides.
 _READER_BRANCHES="Branches: working-branch base-sha integration-branch merges"
-_READER_CONFIG="Run: name seed intent rigor regression whole-run project-regression review-cadence fix-policy scale scale-recommendation
+_READER_CONFIG="Run: name seed intent rigor regression whole-run project-regression review-cadence scale scale-recommendation
  epic wave release goals forecast fix-forecast passes overrun-${PLAN_BUDGETS// / overrun-} tests-growth-reason marks
  $_READER_BRANCHES Paths: project docs tmp archive-root requirements spec adrs
  Shape: surface_type language has_ui multi_agent deploy_target environments parallel-budget
  Gates: walk architecture architecture-reason design-interview permission-answers permission-screen screen-commands notify Models: model_plan"
 # Names an old header may hold that no program reads, so the facts pass over them.
-_READER_RETIRED="use_worktree cleanup_on_finish"
+_READER_RETIRED="use_worktree cleanup_on_finish fix-policy"
 _reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <what it means>]`, or `not declared`
   local h k v s w root lvl
   h=$'\n'"$(plan_read_header "$1")"$'\n'; root="$(plan_read_root "$1")"
@@ -1128,7 +1128,6 @@ _reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <wh
       whole-run:) k="whole run"; v="$(plan_regression_clause "$(plan_regression_at "$1")" "$root")"; s="" ;;
       project-regression:) k="project regression"; v="$(config_value "$root" regression "")"; s="from config.yaml" ;;
       review-cadence:) v="${lvl:+$REVIEW_CADENCE_DEFAULT}"; s="from the rigor" ;;
-      fix-policy:) v="${lvl:+$FIX_POLICY_DEFAULT}"; s="from the rigor" ;;
       marks:) _reader_marks "$1" "$h"; continue ;;
       merges:) k="Step 8 merges into"; v="$(plan_integration_branch "$1")"; s="" ;;
       project:) v="$root"; s="" ;;

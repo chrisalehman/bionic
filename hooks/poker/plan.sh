@@ -90,7 +90,7 @@ run_calls() {
       for (i = 1; i <= nr; i++) { r = ro[i]; c = (BC[r] != "") ? BC[r] : CA[r]; sub(/ · .*/, "", c)
         if (r in OWN) call("born", r ", born on its own call", BT[r], c, "-", (mins(BA[r]) != "-" ? BA[r] : row_mins(r)))
         else if (!(r in ANY)) call("born", r ", added to the plan after its approval", "-", c, "-", row_mins(r)) }
-      for (i = 1; i <= nj; i++) call("born", jo[i] ", born of a finding the fix policy leaves out", "-", J[jo[i]], "-", row_mins(jo[i]))
+      for (i = 1; i <= nj; i++) call("born", jo[i] ", born of a finding on the orchestrator'"'"'s judgment", "-", J[jo[i]], "-", row_mins(jo[i]))
       printf "%s", o }'
   run_weighed "$plan" "$root" "$until"
 }

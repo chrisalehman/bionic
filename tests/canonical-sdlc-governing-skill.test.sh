@@ -372,6 +372,20 @@ assert_eq "RS-1 AC-32.1 the plan, the design and the requirements file are each 
 run_write "$project/.bionic/docs/plans/epic-01-demo/retired.plan.md" "$(build_plan omit=surface_type)"
 assert_eq "RS-2 a plan with no surface_type is refused, the refusal listing the five flags owed and neither setting" "2|1|0" \
   "$HOOK_EXIT|$(/usr/bin/grep -c '^Required discriminator flags: surface_type language has_ui multi_agent deploy_target$' <<< "$HOOK_VSTDERR")|$(/usr/bin/grep -cE 'use_worktree|cleanup_on_finish' <<< "$HOOK_VSTDERR")"
+section "RETIRED-FIX-POLICY: an old plan, design or requirements file that carries a fix-policy: line is written and edited, whatever its value"
+# fails-when: the write hook judges the word of a fix-policy: line, at a Write or at an Edit, on any of the three.
+RS=""
+for rs in plans/epic-01-demo/old.plan.md specs/epic-01-demo/old.spec.md specs/epic-01-demo/old.requirements.md; do
+  for rs_v in ' zz' '' ' S1,S2-on'; do
+    run_write "$project/.bionic/docs/$rs" "$(build_plan override="fix-policy:$rs_v" waived="$SPEC_DESIGN_WAIVER")"; RS="$RS$HOOK_EXIT"
+  done
+done
+assert_eq "RS-6 each of the three documents is written with each of the three fix-policy: lines (exit 0 nine times)" 000000000 "$RS"
+RS_P="$project/.bionic/docs/plans/epic-01-demo/old-edit.plan.md"; mkdir -p "${RS_P%/*}"; build_plan override='fix-policy: zz' > "$RS_P"
+run_edit "$RS_P" 'fix-policy: zz' 'fix-policy: S9,,'
+assert_eq "RS-7 an Edit of that line to another word is admitted (exit 0)" 0 "$HOOK_EXIT"
+run_edit "$RS_P" 'fix-policy: zz' 'review-cadence: zz'
+assert_eq "RS-8 …and an Edit that writes a header word the hook does judge is refused (exit 2)" 2 "$HOOK_EXIT"
 
 # `walk:` may be absent here; present, only `required` and `exempt` are legal.
 
@@ -711,7 +725,9 @@ assert_contains "WG-2 a frame key renders the path under the artifact" "invalid 
 Path: /p/x.plan.md" "$(wg bad-scale x.plan.md /p/x.plan.md huge)"
 wh() { bash -c '. "$1"; . "$2"; shift 2; write_gate_header_fault "$@"; echo "rc=$? ${WG_FAULT[*]}"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/run.sh" "$WG" "$@"; }
 assert_eq "WG-4 the header's first fault is named; a whole header has none" "rc=0 bad-scale huge|rc=0 mode|rc=1 " \
-  "$(wh '' build double huge '' 0 '' 0 '')|$(wh x build double wave '' 0 '' 0 '')|$(wh '' build double wave '' 0 '' 0 '')"
+  "$(wh '' build double huge '' 0 '')|$(wh x build double wave '' 0 '')|$(wh '' build double wave '' 0 '')"
+assert_eq "WG-6 the regression: and architecture: values are read in their places" "rc=0 bad-regression ned|rc=0 bad-owed architecture nah|rc=1 " \
+  "$(wh '' build double wave '' 0 '' ned)|$(wh '' build double wave '' 0 '' '' nah)|$(wh '' build double wave '' 0 '' end required)"
 assert_eq "WG-3 a key that is none of these says nothing, rc 2" "2 " "$(wg nope x /p >/dev/null; echo "$?") $(wg nope x /p 2>/dev/null)"
 WRC=0; WR="$(bash -c '. "$1"; . "$2"; write_gate_refuse zz-rule x.plan.md /p/x.plan.md "T1: its line"' _ "$WG" "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/refuse.sh" 2>&1)" || WRC=$?
 assert_eq "WG-5 a rule with no words of its own is refused, naming the rule and its line" "2|1|1" "$WRC|$(grep -c "rule 'zz-rule'" <<< "$WR")|$(grep -c 'T1: its line' <<< "$WR")"

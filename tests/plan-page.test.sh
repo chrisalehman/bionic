@@ -629,8 +629,8 @@ pf_has() { printf '%s\n' "$PFO" | /usr/bin/grep -cxF -- "$1"; }   # <line> -> ho
 # pf_plain -> `<lines>|<lines not key: value>|<lines holding a padded column>`
 pf_plain() { printf '%s\n' "$1" | awk '{ n++ } !/^[^ :][^:]*: [^ ]/ { k++ } /[^ ]  +[^ ]/ { p++ } END { printf "%d|%d|%d", n, k, p }'; }
 pf step0
-expect_eq "PF-0 the configuration's facts: the plan's goal, each header key with its source, a default with its own, a role file's model" "0|1|1|1|1|1" \
-  "$PFX|$(pf_has 'goal: A plan written by a person.')|$(pf_has 'intent: build · from the plan')|$(pf_has 'review-cadence: once · from the rigor')|$(pf_has 'fix-policy: S1,S2-on · from the rigor')|$(printf '%s\n' "$PFO" | /usr/bin/grep -c '^model researcher: .* · from the role file$')"
+expect_eq "PF-0 the configuration's facts: the plan's goal, each header key with its source, a default with its own, a role file's model" "0|1|1|1|1" \
+  "$PFX|$(pf_has 'goal: A plan written by a person.')|$(pf_has 'intent: build · from the plan')|$(pf_has 'review-cadence: once · from the rigor')|$(printf '%s\n' "$PFO" | /usr/bin/grep -c '^model researcher: .* · from the role file$')"
 expect_regex "…as plain lines: no line that is not key: value, none with a padded column" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
 pf step1
 expect_eq "PF-1 the requirements' facts are read from the requirements file the plan finds: its goal, not the plan's" "0|1|1|0" \
@@ -656,7 +656,7 @@ section "FACT-GROUPS"
 # fails-when: a setting leaves the reader's list, so a plan without it prints no line for it; an unset one prints nothing or an
 # empty value; a flag the write hook requires is in no group; the rigor prints without the reviewers it means; a setting
 # nothing reads any more prints from an old plan, or a page still teaches it.
-FG_SET="epic wave intent rigor regression review-cadence fix-policy scale scale-recommendation release seed goals forecast fix-forecast passes tests-growth-reason
+FG_SET="epic wave intent rigor regression review-cadence scale scale-recommendation release seed goals forecast fix-forecast passes tests-growth-reason
  overrun-code overrun-comment overrun-tests overrun-tools working-branch base-sha integration-branch archive-root requirements spec adrs
  surface_type language has_ui multi_agent deploy_target environments parallel-budget walk design-interview"
 # fg_plan <file> <header lines> -> a plan holding those lines alone
@@ -672,14 +672,18 @@ fg_plan "$PFP" "$(fg_all)
 model_plan: orchestrator=a-model; researcher = b-high; retired-role=c
 cleanup_on_finish: true
 use_worktree: true
+fix-policy: zz
 odd-key: kept"
 pf step0
 expect_eq "FG-7 AC-32.3 an old plan's use_worktree and cleanup_on_finish print no line, while another key that is no setting does" "0|1" \
   "$(printf '%s\n' "$PFO" | /usr/bin/grep -cE 'use_worktree|cleanup_on_finish')|$(pf_has 'odd-key: kept · from the plan')"
+expect_eq "FG-9 an old plan's fix-policy: line prints nothing, whatever its value" "0" "$(printf '%s\n' "$PFO" | /usr/bin/grep -c 'fix-policy')"
 # fg_pages <pattern> -> the pages the tool loads or shows that hold it, one a line
 fg_pages() { (cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE -- "$1" skills agents agents-src payload/context payload/commands README.md); }
 expect_contains "FG-8 precondition: the same search finds a flag still asked for" "skills/canonical-sdlc/steps/0.md" "$(fg_pages multi_agent)"
 expect_eq "FG-8 AC-32.3 no page names either setting" "" "$(fg_pages 'use_worktree|cleanup_on_finish|opt-in flag')"
+expect_contains "FG-10 precondition: the same search finds the review setting still taught" "skills/canonical-sdlc/steps/0.md" "$(fg_pages 'review-cadence:')"
+expect_eq "FG-10 no page names fix-policy:, or teaches that a rating makes a row" "" "$(fg_pages 'fix-policy|fix_policy|becomes a row unasked')"
 expect_eq "FG-1 the configuration's facts print under the six groups, in order, then the document" "0|Run Branches Paths Shape Gates Models Document" \
   "$PFX|$(printf '%s\n' "$PFO" | sed -n 's/^group: //p' | paste -sd' ' -)"
 expect_eq "FG-2 every setting a plan holds prints once, with its value and source" "" "$(fg_lost '[^ ].* · from the plan')"
@@ -692,12 +696,13 @@ expect_eq "FG-4 each role's model has a line of its own, one with no role file a
 expect_regex "…as plain lines" '^[1-9][0-9]*\|0\|0$' "$(pf_plain "$PFO")"
 fg_plan "$PFP" 'scale: wave
 rigor: single
-release:'
+release:
+fix-policy:'
 pf step0
-expect_eq "FG-5 a setting the plan leaves out, or leaves empty, prints as not declared, but for the ones with a default and the three it holds" \
-  "0|rigor regression review-cadence fix-policy scale archive-root " "$PFX|$(fg_lost 'not declared( · |$)')"
-expect_eq "…those six printing their value: the default with where it comes from" "1|1|1|1|1|1" \
-  "$(pf_has "rigor: single · from the plan · one independent reviewer · not the scale's default, which is double")|$(pf_has 'regression: 10 · not declared')|$(pf_has 'review-cadence: once · from the rigor')|$(pf_has 'fix-policy: S1,S2-on · from the rigor')|$(pf_has 'scale: wave · from the plan')|$(pf_has "archive-root: $HOME_DIR/bionic-archive · by default")"
+expect_eq "FG-5 a setting the plan leaves out, or leaves empty, prints as not declared, but for the ones with a default and the three it holds, and an empty fix-policy: line prints none" \
+  "0|rigor regression review-cadence scale archive-root |0" "$PFX|$(fg_lost 'not declared( · |$)')|$(printf '%s\n' "$PFO" | /usr/bin/grep -c 'fix-policy')"
+expect_eq "…those five printing their value: the default with where it comes from" "1|1|1|1|1" \
+  "$(pf_has "rigor: single · from the plan · one independent reviewer · not the scale's default, which is double")|$(pf_has 'regression: 10 · not declared')|$(pf_has 'review-cadence: once · from the rigor')|$(pf_has 'scale: wave · from the plan')|$(pf_has "archive-root: $HOME_DIR/bionic-archive · by default")"
 expect_eq "…and the orchestrator's model among the undeclared, an interview nobody waived required" "1|1" \
   "$(pf_has 'model orchestrator: not declared')|$(pf_has 'design-interview: not declared · required')"
 FG_ASK="$(sed -nE 's/^REQUIRED_DISCRIMINATORS=\((.*)\)$/\1/p' "$HOOK" | tr -d '"' | paste -sd' ' -)"

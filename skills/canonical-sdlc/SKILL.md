@@ -70,7 +70,7 @@ Triple not yet declared → say so and list the axes. Invoked as `help` → rend
 plan mode serves them better than any row in this table, `spike` included: its
 writeup is timeboxed research.
 
-**rigor** — how many independent minds answer the questions: `single` (one) or `double` (two). A level sets three things, each the user's to set at Step 0: the reviewers, `review-cadence:` and `fix-policy:`.
+**rigor** — how many independent minds answer the questions: `single` (one) or `double` (two). A level sets two things, each the user's to set at Step 0: the reviewers and `review-cadence:`.
 
 Every run that ships code answers four questions, at every rigor. The first, does it do what was asked, is answered by TDD RED→GREEN, the matrix discharged at each row's tier and the regression: the follower's whole run of the version to be released. The other three are read by independent minds: `evidence`, is the proof honest; `adversarial`, what is wrong that nobody asked about; `structure`, is it built from what exists, and shaped well.
 
@@ -82,7 +82,6 @@ Machine checks run early and often, mind checks on the settled whole and its fix
 |---|---|---|
 | reviewers | one: the critic holds every question | two: the auditor takes `evidence` |
 | when (`review-cadence:`) | once, at Step 6, on the settled whole | once, at Step 6 |
-| becomes a row unasked (`fix-policy:`) | S1 + S2-on, in-diff | S1 + S2-on, in-diff |
 
 `steps/6.md` holds the review findings disposition and turns a review into a fact.
 

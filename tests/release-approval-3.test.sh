@@ -297,8 +297,8 @@ ca_sorts() { fc_facts call | awk -F' · ' '{ print $1 }' | LC_ALL=C sort | uniq 
 fc_plan "$CA_EVS"; fc_page
 expect_eq "CA-5 AC-19.1 AC-35.1 the print lists the three with their reasons and the minutes each adds" "1|1|1" \
   "$(fc_calls fourth-fix | gc -x 'T7: split the reader — because three rows fix lib/x.sh · opinion pass · adds 20 min')|$(fc_calls raise | gc -x 'T7: fix-cap 2 to 3 — because the fourth fix is owed past the cap · adds 30 min')|$(fc_calls repeat | gc -x "at ${FC_R:0:8}: a full run again, past ${FC_C:0:8} — because code landed past the full run · adds 45 min")"
-expect_eq "CA-6 AC-35.1 a task born on its own call and one born of a finding the policy leaves out are listed with their reasons and minutes, the second naming no row of the plan; a review-born one is not" "1|1|0" \
-  "$(fc_calls born | gc -x 'T5, born on its own call: Read the row. — because the tick misreads a row · adds 25 min')|$(fc_calls born | gc -x 'T6, born of a finding the fix policy leaves out — because a leftover in code this run opened · adds not recorded')|$(fc_calls born | gc '^T7')"
+expect_eq "CA-6 AC-35.1 a task born on its own call and one born of a finding on the orchestrator's judgment are listed with their reasons and minutes, the second naming no row of the plan; a review-born one is not" "1|1|0" \
+  "$(fc_calls born | gc -x 'T5, born on its own call: Read the row. — because the tick misreads a row · adds 25 min')|$(fc_calls born | gc -x 'T6, born of a finding on the orchestrator'\''s judgment — because a leftover in code this run opened · adds not recorded')|$(fc_calls born | gc '^T7')"
 expect_eq "CA-7 AC-35.1 the person's raise is printed as theirs with its minutes, and leaves the record; their repeat is no call" "1|0|1|0" \
   "$(fc_calls person-raise | gc -xF 'overrun-tests 10000 to 12000 — because Pat raised it: "raise tests to 12000" · adds 10 min')|$(fc_facts raise | gc 'overrun-tests 10000 to 12000')|$(fc_facts repeat | gc 'run it once more')|$(fc_calls repeat | gc 'run it once more')"
 expect_eq "CA-7b AC-35.1 every call printed ends in its minutes, or says none is recorded" "6|6" \
