@@ -2434,14 +2434,6 @@ _units_born_rows() {
 }
 _UNITS_REVIEW_AWK='{ split($2, w, " "); r = (w[1] == "review" && w[2] ~ /^S[0-9]+$/ && w[3] ~ /^o(n|ff)$/) ? w[2] " " w[3] : "" }'
 
-# units_fix_policy <plan> -> the header's `fix-policy:` verbatim, else FIX_POLICY_DEFAULT (lib/run.sh); an empty field
-# covers nothing. rc 1 without lib/run.sh.
-units_fix_policy() {
-  local v
-  declare -F fix_policy_covers >/dev/null 2>&1 || return 1
-  if v="$(plan_read_header "${1:-}" fix-policy)"; then printf '%s' "${v#*=}"; else printf '%s' "$FIX_POLICY_DEFAULT"; fi
-}
-
 # _units_cell_prose <prose list> <Files cell> -> 0 when the cell names a path and every path it names is prose.
 _units_cell_prose() {
   local e n=1

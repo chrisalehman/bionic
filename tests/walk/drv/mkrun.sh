@@ -26,7 +26,6 @@ wave: wave-01-walk
 intent: build
 rigor: single
 review-cadence: once
-fix-policy: S1,S2-on
 fix-cap: ${FIXCAP:-10%}
 fix-forecast: 3
 scale: wave
