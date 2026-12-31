@@ -27,6 +27,7 @@ detach_start() {
   local log="$1" i=0 pid
   shift
   DETACH_PID=""
+  : > "$log.pid" || return 1   # an earlier start's pid is not this one's
   # shellcheck disable=SC2016  # perl's own variables, not the shell's
   perl -MPOSIX -e '
     my ($log, $scrub) = splice(@ARGV, 0, 2);
