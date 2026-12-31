@@ -1,5 +1,5 @@
 // Writes the declarations of the translation from the table of functions: one module for each shell file, with every
-// function declared in its shape and an empty body; the state's type, with every variable functions share, and the functions
+// function declared in its shape and an empty body; the state's type, with every variable that outlives a call, and the functions
 // each file defines; and the entry's lists of doors and parts.
 //
 //   bun tools/ts/declare.ts [--settled <answers.tsv>] [<commit>]
@@ -8,6 +8,7 @@
 // place, and a declaration that is another now is named and left as it stands, because callers are written against it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import type { Shell, Voice } from "../../payload/ts/shapes.ts";
 import { ROOT } from "./fenced.ts";
 import { recordedCommit } from "./recorded.ts";
 import { type Fn, type GlobalRow, type Row, shellAt, type Table, tableOf } from "./table.ts";
@@ -56,8 +57,8 @@ interface Head {
 const RC = "<Rc extends number>";
 const hand = (params: string, shape: string, more: { readonly voice?: true; readonly later?: true; readonly types?: string } = {}): Head => ({ params, shape, voice: more.voice ?? false, later: more.later ?? false, types: more.types ?? "" });
 /**
- * The functions whose arguments the shell passed by name: a function to run, a program for awk, a variable to set. Here they
- * take the function itself, and give back what they set. `Rc` is the status of the function they are handed.
+ * The functions whose arguments the shell passed by name: a function to run, a program for awk, a variable to set; and one that
+ * sets a name the state has for its own use. Here they take the function itself, and give back what they set. `Rc` is the status of the function they are handed.
  */
 const HEADS: ReadonlyMap<string, Head> = new Map(Object.entries({
   [`${POKER("proof")} poker_held`]: hand("lines: Handed, ...args: string[]", "PrintsStatus<number>", { later: true }),
@@ -88,6 +89,7 @@ const HEADS: ReadonlyMap<string, Head> = new Map(Object.entries({
   [`${LIB("roster")} opinion_held`]: hand("plan: string, sum: string, kept: string, ask: Handed, ...args: string[]", 'SetsStatus<"HELD_ANSWER" | "HELD_BUILT" | "HELD_ID" | "HELD_REASON", 0 | 1 | 2 | 3>', { later: true }),
   [`${LIB("fields")} line_field_v`]: hand("line: string, key: string", "PrintsStatus"),
   [`${LIB("units")} units_field_v`]: hand("record: string, column: string", "PrintsStatus"),
+  [`${LIB("proof")} _proof_restated_chain`]: hand("", "Prints"),
   [`${LIB("proof")} proof_finding_key`]: hand("round: string, id: string", "Prints"),
   [`${LIB("line")} landing_key`]: hand("text: string", "Prints"),
   [`${LIB("reader")} reader_kinds`]: hand("file: string, events: string, program: Filter", "PrintsStatus<number>"),
@@ -117,6 +119,10 @@ const OWNERS: ReadonlyMap<string, string> = new Map(Object.entries({
   observe: "OBSERVE_ROSTER", fill: "_FILL_BUILD _FILL_HOLD _FILL_HOLD_PLAN", gate: "_G_ROWS", proof: "_PROOF_FRESH",
 }).flatMap(([lib, names]) => names.split(" ").map((name) => [name, LIB(lib)] as const)));
 const EACH_ITS_OWN = "several scripts, each for itself";
+/** What the state has under a name of its own, which a variable of that name would take the place of. */
+const STATES_OWN: Readonly<Record<keyof (Shell & Voice), true>> = {
+  env: true, ownLocale: true, options: true, bash: true, IFS: true, PWD: true, pid: true, ppid: true, subshell: true, loaded: true, traps: true, standIns: true, err: true, out: true,
+};
 
 // ---- where each function goes
 
@@ -445,7 +451,8 @@ function ownerOf(row: GlobalRow, setters: readonly string[], holders: readonly s
   return one[0] ?? setters.find((file) => file === "hooks/session-poker.sh") ?? EACH_ITS_OWN;
 }
 
-function fieldsOf(table: Table): readonly Field[] {
+/** The fields of the state: each variable of the table, but for the environment's and those given for one call and read in it alone. */
+export function fieldsOf(table: Table): readonly Field[] {
   const rows = new Map(functionsOf(table).map((fn, i) => [fn, table.rows[i]] as const));
   const given = (fn: Fn): readonly string[] => listed(rows.get(fn)?.names_given_for_one_call ?? "-");
   const readers = new Map<string, Fn[]>();
@@ -465,6 +472,11 @@ function fieldsOf(table: Table): readonly Field[] {
     // One that is only ever given for one call is an argument, and no more, where the functions it is given to are all that read it.
     const to = givenTo.get(row.name) ?? [];
     if (row.kind === "given for one call" && read.every((fn) => to.includes(fn)) && to.every((fn) => read.includes(fn))) return [];
+    if (Object.hasOwn(STATES_OWN, row.name)) {
+      const users = table.program.fns.filter((fn) => fn.file !== STAYS && [...fn.sets, ...fn.reads].some((one) => one.name === row.name)).map(keyOf);
+      if (users.every((one) => HEADS.has(one))) return [];
+      throw new Error(`${row.name} is the state's own, so it can hold no variable of that name: say by hand how these give it back:\n${users.join("\n")}`);
+    }
     const owner = ownerOf(row, setters, [...(holders.get(row.name) ?? []), ...to.map((fn) => fn.file)]);
     const loaded = listed(row.functions_assigning).some((one) => one.endsWith(":load") && !one.startsWith(STAYS));
     const [type, start] = row.holds === "list" ? ["readonly string[]", "[]"] : row.holds === "number" ? (loaded ? ["number", "0"] : ['number | ""', '""']) : ["string", `env["${row.name}"] ?? ""`];
@@ -491,8 +503,8 @@ function stateText(fields: readonly Field[], standIns: ReadonlyMap<string, Decla
   for (const [, { fn, as }] of stands) { const at = `./${relative("payload/ts", moduleOf(fn.file))}`; originals.set(at, [...(originals.get(at) ?? []), as]); }
   const local = (file: string): string => `load_${file.replace(/^payload\/scripts\/|^hooks\/|\.sh$/g, "").replaceAll(/\W/g, "_")}`;
   return `// Written by tools/ts/declare.ts from the shell, never by hand. What a running script holds: the shell's own state, and every
-// variable that functions of the shell share, under its own name. Each stands with the script or library that owns it: the
-// one that sets it, or the one the others set it for.
+// variable that functions of the shell share, or that one of them keeps from call to call, under its own name. Each stands with
+// the script or library that owns it: the one that sets it, or the one the others set it for.
 import type { Answer, Said, Shell, StandIns, StatusOnly, Voice } from "./shapes.ts";
 ${[...originals].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, names]) => `import type { ${names.sort().join(", ")} } from "${path}";\n`).join("")}${libraries.map((file) => `import { load as ${local(file)} } from "./${relative("payload/ts", moduleOf(file))}";\n`).join("")}
 /** A question of the reader, or another function whose text and status are both passed on by what runs it. */

@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import { declare, type Place, places } from "../tools/ts/declare.ts";
+import { declare, fieldsOf, type Place, places } from "../tools/ts/declare.ts";
 import { MAP, mapText } from "../tools/ts/map.ts";
 import { fileAt, filesAt, recordedCommit } from "../tools/ts/recorded.ts";
 import { shellAt, tableOf } from "../tools/ts/table.ts";
@@ -157,11 +157,14 @@ describe("REMOVAL", () => {
   });
 });
 
+// Reading the whole shell takes about fifteen seconds, and several times that on a busy machine, so it is read once.
+const WHOLE_SHELL = 240_000;
+let read: ReturnType<typeof tableOf> | undefined;
+const wholeShell = (): ReturnType<typeof tableOf> => (read ??= tableOf(shellAt(recordedCommit())));
+
 describe("MAP", () => {
-  // Reading the whole shell takes about fifteen seconds, and several times that on a busy machine.
-  const LONG = 240_000;
-  let kept: readonly Place[] | undefined;
-  const all = (): readonly Place[] => (kept ??= places(tableOf(shellAt(recordedCommit()))));
+  const LONG = WHOLE_SHELL;
+  const all = (): readonly Place[] => places(wholeShell());
 
   /** The functions with no entry at the place that is theirs: an exported function of a module, or the shell file that stays. */
   function without(found: readonly Place[], read: (path: string) => string): readonly string[] {
@@ -440,6 +443,50 @@ SM_WAY=quick sm_way
     const main = files.get("payload/ts/main.ts") ?? "";
     expect(main).toContain(`  ["${HOOK}", door_hooks_small],\n`);
     expect(main.startsWith("// The entry.\n") && main.endsWith("\n// What follows is written by hand.\nrun();\n")).toBe(true);
+  });
+
+  /** The variables the state holds, as its type declares them. */
+  const fieldsIn = (state = ""): readonly string[] => [...(/^export interface State extends Shell \{\n([^}]*)^\}/m.exec(state)?.[1] ?? "").matchAll(/(?<=^  |; )\w+: (?:readonly string\[\]|string|number(?: \| "")?);/gm)].map(([one]) => one).sort();
+  const kept = (lib: string, hook = ""): readonly string[] => fieldsIn(made(new Map([[LIB, `${lib}\n`], [HOOK, `. "$BIONIC_LIB/small.sh"\n${hook}\n`]])).files.get("payload/ts/state.ts"));
+
+  test("the state holds every variable that outlives a call of the recorded shell, one that a single function names among them", () => {
+    const held = fieldsIn(textOf("payload/ts/state.ts"));
+    expect(held).toContain("_LC_ASKED: string;");
+    expect(held).toEqual(fieldsOf(wholeShell()).map(({ name, type }) => `${name}: ${type};`).sort());
+  }, WHOLE_SHELL);
+
+  test("it refuses a variable that has the name of what the state holds for itself or of its voice", () => {
+    for (const name of ["out", "err", "loaded", "env"]) expect(() => kept(`k() { ${name}="$${name}$1"; }\nk a`)).toThrow(`${name} is the state's own, so it can hold no variable of that name: say by hand how these give it back:\n${LIB} k`);
+    expect(() => kept(`k() { echo "$out"; }\ng() { local out=1; k; }\ng`)).toThrow("out is the state's own");
+    expect(kept(`k() { outs="$outs$1"; }\nk a`)).toEqual(["outs: string;"]);
+  });
+
+  test("a name one function alone assigns is a field where some way reads it before that call has assigned it", () => {
+    expect(kept(`k() { [ "$A" != "$1" ] || return 0; A="$1"; }\nk a`)).toEqual(["A: string;"]);
+    expect(kept(`k() { N=$((N + 1)); echo "$1"; }\nk a`)).toEqual(["N: string;"]);
+    expect(kept(`k() { [ -z "$1" ] || A=1; echo "$A"; }\nk a`)).toEqual(['A: number | "";']);
+    // An empty list assigns nothing, and an element leaves the others as they were.
+    expect(kept(`k() { for V in $1; do :; done; echo "$V"; }\nk a`)).toEqual(["V: string;"]);
+    expect(kept(`k() { L[1]="$1"; echo "\${L[0]}"; }\nk a`)).toEqual(["L: readonly string[];"]);
+    // A library's own lines run again each time it is loaded.
+    expect(kept(`[ -z "$DONE" ] || return 0\nDONE=1`)).toEqual(["DONE: number;"]);
+  });
+
+  test("a name every way assigns before it reads, or that is assigned in a subshell alone, is no field", () => {
+    expect(kept(`k() { A="$1"; echo "$A"; }\nk a`)).toEqual([]);
+    expect(kept(`k() { if [ -n "$1" ]; then A=1; else A=2; fi; echo "$A"; }\nk a`)).toEqual([]);
+    expect(kept(`k() { for V in a $1; do :; done; echo "$V"; }\nk a`)).toEqual([]);
+    expect(kept(`k() { L=(); L[1]="$1"; echo "\${L[0]}"; }\nk a`)).toEqual([]);
+    const adds = `A="$A$1"; echo "$A"`;
+    expect([kept(`k() { ${adds}; }\nk a`), kept(`k() { ( ${adds} ); }\nk a`), kept(`k() { echo "$(${adds})"; }\nk a`)]).toEqual([["A: string;"], [], []]);
+    // A script's own lines run once, so nothing of theirs is there for a second time.
+    expect(kept("", `[ -z "$DONE" ] || exit 0; DONE=1`)).toEqual([]);
+  });
+
+  test("a name one function assigns for a caller that holds it as its own is a field where the caller reads it afterwards", () => {
+    const k = `k() { A="$1"; }`;
+    expect(kept(`${k}\ng() { local A; k a; echo "$A"; }\ng`)).toEqual(["A: string;"]);
+    expect(kept(`${k}\ng() { local A; k a; }\ng`)).toEqual([]);
   });
 
   test("what waits is a promise, and so is all that calls it; what it starts beside itself makes nobody wait", () => {

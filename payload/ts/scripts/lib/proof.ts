@@ -564,7 +564,7 @@ export function _proof_restated_load(st: State, arg1: string, k = ""): SetsStatu
   return unwritten("_proof_restated_load");
 }
 
-export function _proof_restated_chain(st: State): Sets<"out"> {
+export function _proof_restated_chain(st: State): Prints {
   return unwritten("_proof_restated_chain");
 }
 

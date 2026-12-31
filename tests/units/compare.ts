@@ -18,8 +18,9 @@
 // holds the disk's own numbers, the work of a trap that did not run, and functions the shell defined.
 //
 // While a translation runs, or the unit makes a call's state, a function of another module whose body is not written yet is
-// answered by the same function of the recorded shell, and so are a library's own lines. A written body is always called as it is, so nothing in a test changes when one lands. The run prints which
-// functions the shell answered for, and `await time.stoodIn()` gives them.
+// answered by the same function of the recorded shell, and so are a library's own lines. A written body is always called as it
+// is, so nothing in a test changes when one lands. The run prints which functions the shell answered for, and
+// `await time.stoodIn()` gives them.
 import "../preload.ts";
 import { expect, setSystemTime, spyOn, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
@@ -620,8 +621,8 @@ async function tsSide<S extends Shell>(unit: Unit<S>, one: Ready<S>, loaded: Loa
   let out = "";
   let err = "";
   const [major = "", minor = ""] = (loaded?.bash ?? "").split(".");
-  // As the shell's side does it: the libraries load first, in the batch's folder and with nothing of the call, and the call's
-  // own folder and exported names come after. A state that loads its libraries so meets what is not written as a call does.
+  // As on the shell's side, the libraries load in the batch's folder and with nothing of the call; its own folder and exported
+  // names come after. What is not written is answered from here on, since a state may load its libraries.
   callees.begin(one, loaded ?? NONE);
   const st = unit.state({
     ...thisShell(), env: { ...exportedAtLoad(one.start, batch), PWD: batch }, PWD: batch, pid: loaded?.pid ?? 0, bash: { major: Number(major), minor: Number(minor) },
