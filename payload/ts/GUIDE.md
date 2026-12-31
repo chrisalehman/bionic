@@ -289,7 +289,7 @@ export function show(st: Shell, v: string): Prints {
 | `f >file`, `f 2>&1`, `1>&3` | `redirect(st, { out: … }, () => …)`; a `Sink` is `"null"`, `"out"`, `"err"` or a function |
 | `f 2>/dev/null` | `quiet(st, () => …)` |
 
-`fork(st)` is the copy that these make, for a call that needs only that. A pipe's own text is whole text, with no newline dropped. Inside `redirect`, what is set is kept: it is the same shell. A stream the shell kept open under a number, `exec 3>&1`, is `st.out` kept in a constant, or in the state when another function writes to it.
+`fork(st)` is the copy that these make, for a call that needs only that; `st.subshell` is true in it. A pipe's own text is whole text, with no newline dropped. Inside `redirect`, what is set is kept: it is the same shell. A stream the shell kept open under a number, `exec 3>&1`, is `st.out` kept in a constant, or in the state when another function writes to it.
 
 ### Habit 2. Trimming is matching, and case is by the locale
 
@@ -531,8 +531,10 @@ A shell session may hold or want the same lock at the same moment. So take it by
 
 - A finished file appears by a move: keep the shell's own temporary name where a line has one, `writeWhole` where the name is any.
 - An added line is one `appendText`, so two sessions never mix.
-- `$$` in a subshell is the main shell's. `ownId(st)` is what `$BASHPID` gave.
-- A trap runs where the program waits: `pause`, `waitFor`, `withDeadline`. `sleep` is for a short wait where no trap is set.
+- `$$` in a subshell is the main shell's: `st.pid`. `ownId(st)` is this process's id, which stands where the shell wrote `$BASHPID` beside a number drawn by chance.
+- A trap runs where the program waits, `pause`, `waitFor` and `withDeadline`, and at its end. A signal that comes in `waitFor` ends the wait with 128 and its number, as it ends `wait`; in `pause` and `withDeadline` the wait goes on. `sleep` is for a short wait where no trap is set.
+- A signal with no trap ends the program. Where that finds it waiting, the EXIT trap runs first, as in the shell. Where it is working, the system ends it at once and no trap runs: so a script that must clean up after a signal has a trap for it, or waits.
+- `kill` goes to one process or, with a negative number, to one group. `signal` to 0 or to -1 is a fault.
 
 ## 4. Other shapes you will meet
 
@@ -605,6 +607,8 @@ export function programs(st: Shell & Voice, d: string, g: string, input: string)
 - git, gh, claude, ps, a project's own commands and `bash -c` are started as today, with the same words. Where the shell read a list from `<`, or a person answers on standard input, a program started inside must not eat it: `input: "null"`.
 - Another script of bionic that a line starts with `bash x.sh` is started as today too: it has its own environment, traps and end.
 - Output that must appear while a program runs is `runThrough`, never `run` and then a print.
+- `exec cmd` is `replaceProcess`. It comes back only where a file for a stream cannot be opened: the script then goes on, as in the shell.
+- `IFS= read -r line` from standard input is `stdinLine()`: its `rc` is 1 at the end, where `out` holds what stood there with no newline. A loop `while IFS= read -r line` stops at that 1, and `|| [ -n "$line" ]` beside it is `rc === 0 || out !== ""`.
 
 ### In the background, and a time limit
 
@@ -670,7 +674,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `jq.ts` | `fromJson`, `values`, `perLine`, `get`, `maybe`, `or`, `truthy`, `kindOf`, `items`, `keys`, `length`, `equal`, `order`, `join`, `object`, `rawText`, `toJson`, `tsv`; `Json`, `JsonNumber`, `JsonObject`, `JqError` |
 | `out.ts` | `cap`, `fork`, `capture`, `piped`, `subshell`, `redirect`, `Sink`, `quiet`; `stdinText`, `stdinLine`, `isTerminal` |
 | `codes.ts` | `exit`, `Exit`, `ok`, `rcOf`, `status`, `pipeStatus`, `setOptions`, `withOptions`, `bound`, `atLeast`, `notFound`, `trap`, `trapOf`, `settle`, `CRASH` |
-| `proc.ts`, programs | `run`, `runThrough`, `RunOptions`, `replaceProcess` (`exec`), `hasProgram`, `which` (`command -v`) |
+| `proc.ts`, programs | `run`, `runThrough`, `RunOptions`, `ThroughOptions`, `replaceProcess` (`exec`), `hasProgram`, `which` (`command -v`) |
 | `proc.ts`, jobs | `start`, `startPart`, `startDetached`, `StartOptions`, `Job`, `waitFor`, `ended`, `withDeadline`, `pause`, `sleep` |
 | `proc.ts`, processes | `signal` and `Signal` (`kill`), `isAlive`, `processInfo`, `allProcesses`, `startOf`, `childSeconds` (`times`), `ownId` |
 | `proc.ts`, names | `exportVar`, `unexport`, `withEnv`, `random`, `randomHex` |
@@ -681,7 +685,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `lock.ts` | `makeFolderOnly`, `createOnly`, `linkInto`, `takeLock`, `dropLock`, `holderAlive`, `olderThan` |
 | `clock.ts` | `now`, `pinnedNow`, `utcText`, `localText`, `seconds` |
 
-The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. `unwritten` is the body of an operation still to come.
+The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `toEnd`, `orSignal`, `noReader`, `streamOf` and `codeOf`. `unwritten` is the body of an operation still to come.
 
 ## 6. Forms that are written out by hand, in place
 
