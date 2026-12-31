@@ -1,0 +1,610 @@
+# How a shell file of bionic becomes a TypeScript module
+
+For the writer of a module. The shell is the definition of right: the module prints the same bytes, ends with the same code, and leaves the same files, for the same input. Nothing is improved on the way. A fault of the shell is copied and written down.
+
+Read the first three parts whole. The tables at the end say which kit operation stands for which shell form.
+
+## 1. The frame of a module
+
+- **One shell file is one module, one shell function is one exported function with the same name**, in the same order. `hooks/stop.sh` is `payload/ts/hooks/stop.ts`; `payload/scripts/lib/time.sh` is `payload/ts/scripts/lib/time.ts`. The shell file's own lines, those outside any function, are its door: one function that takes `(st, self, args)`, where `self` is `$0`.
+- **The declarations are written for you, with empty bodies.** You fill bodies. A declaration that is wrong is reported, not changed: other writers call it.
+- **A module reaches files, programs, the clock and chance only through the kit**, `payload/ts/kit/`. It imports the kit, `shapes.ts`, `state.ts` and other modules, nothing else.
+- **No code runs when a module loads.** Only constants stand outside functions, because the libraries import one another in circles.
+- **The text that a person or a caller sees is copied, never typed anew.**
+- **An operation the kit lacks is asked for.** Say which shell line needs it. Do not write it in your module: the next writer would write it again, differently.
+- **A name that a shell variable had stays its name.** A comment says why the code is so, and names no task and no document of the work.
+
+`bun run check` passes before you hand in. It checks the types of the whole tree. It also refuses what the compiler lets through: a value with no type, `as` and `!` (save on `JSON.parse`), a number asked as true or false, a promise nobody awaits, and a module that reaches past the kit. The compiler is needed only for this check, never to build or to run the program.
+
+### The state
+
+`st` is the first argument of every function that reads or sets a shared variable, or reaches the environment, the folder, the clock or a stream, or calls one that does. It holds what the shell held:
+
+| Shell | State |
+|---|---|
+| a variable that functions share, `OBS_ROW` | `st.OBS_ROW`, the same name in capitals |
+| an exported variable, `$HOME`, `${BIONIC_X:-}` | `st.env["BIONIC_X"] ?? ""` |
+| `$PWD`, `$IFS`, `$$` | `st.PWD`, `st.IFS`, `st.pid` |
+| `set -o pipefail`, `set -u`, `set -f`, `shopt -s nocasematch` | `st.options` |
+| `declare -F f`, `type -t f`, "is this library loaded" | `st.loaded.has("agents.sh")` |
+| `>&2`, standard output | `st.err(…)`, `st.out(…)` |
+
+A list in the state is replaced, never changed in place: `st.LIST = [...st.LIST, x]`. A subshell's copy shares it.
+
+`st.loaded` matters because one program holds every library, while a script had only those it loaded, and some functions answer differently for that. The door adds each library its script loads.
+
+## 2. The eight ways a function answers
+
+A shell function can print, set variables, give a status, or end the program. Its declaration says which, and the type of `st` says whether it may write: **a function that returns its text takes a state without `st.out`**, so the compiler refuses a stray write.
+
+A function returns exactly what the shell printed, the last newline included. The caller trims, where the shell had `$( )`.
+
+### Answer 1. It prints, and nobody reads its status: `Prints`
+
+```sh
+fmt_mark() { printf '%s: %s\n' "$1" "${2:-none}"; }
+```
+```ts
+export function fmt_mark(name: string, value = ""): Prints {
+  return `${name}: ${value || "none"}\n`;
+}
+```
+
+A long printer collects: `let out = ""; … out += …; return out;`. A function that may call `exit` half way writes with `st.out` as it goes instead, or what it had printed is lost; its declaration then has `Shell & Voice` and `Acts`.
+
+### Answer 2. It prints and gives a status: `PrintsStatus`
+
+```sh
+first_row() { local r; r="$(head -1 "$1" 2>/dev/null)"; [ -n "$r" ] || return 1; printf '%s\n' "$r"; }
+row="$(first_row "$f")" || row=none
+```
+```ts
+export function first_row(st: Shell, f: string): PrintsStatus {
+  const r = firstLine(st, f);
+  return r === "" ? { out: "", rc: 1 } : { out: `${r}\n`, rc: 0 };
+}
+export function use(st: Shell, f: string): Prints {
+  const answer = first_row(st, f);
+  const row = ok(answer) ? cap(answer.out) : "none";
+  return `row ${row}\n`;
+}
+```
+
+With no `return` of its own, a function's status is that of its last command: `printf` gives 0, `[ … ]` gives `status(truth)`, `[ … ] && x` gives 1 when the test fails.
+
+### Answer 3. It answers by its status alone: `StatusOnly`
+
+```sh
+is_open() { [ -f "$1/open" ]; }
+if is_open "$d"; then …
+```
+```ts
+export function is_open(st: Shell, d: string): StatusOnly {
+  return status(isFile(st, `${d}/open`));
+}
+export const asked = (st: Shell, d: string): boolean => ok(is_open(st, d));
+```
+
+A status is a number, and 0 is yes. JavaScript reads it the other way round, so it is asked only as `ok(f())` or `f() === 3`; the check refuses `if (f())` and `!f()`. Its values stand in the type: `StatusOnly<0 | 1 | 75>`. `number` is the type where a program outside gives it.
+
+### Answer 4. It sets shared variables: `Sets<…>`
+
+```sh
+OBS_ROW=""; OBS_OK=0
+observe() { OBS_ROW="$1"; OBS_OK=1; }
+```
+```ts
+export function observe(st: State, row: string): Sets<"OBS_ROW" | "OBS_OK"> {
+  st.OBS_ROW = row;
+  st.OBS_OK = 1;
+}
+```
+
+The names in the type are the answer; the caller reads them from the `st` it gave. `printf -v "$1"`, where the caller names the variable, returns the value instead, and `undefined` where the shell gave a bad status.
+
+### Answer 5. It sets shared variables and gives a status: `SetsStatus<…>`
+
+```sh
+pick() { OBS_ROW=""; [ -n "$1" ] || return 2; OBS_ROW="$1"; }
+```
+```ts
+export function pick(st: State, v: string): SetsStatus<"OBS_ROW", 0 | 2> {
+  st.OBS_ROW = "";
+  if (v === "") return 2;
+  st.OBS_ROW = v;
+  return 0;
+}
+```
+
+### Answer 6. It prints and sets shared variables: `PrintsSets<…>`
+
+```sh
+count() { OBS_OK=$((OBS_OK + 1)); echo "seen $1"; }
+count a; n="$(count b)"
+```
+```ts
+export function count(st: State, v: string): PrintsSets<"OBS_OK"> {
+  st.OBS_OK += 1;
+  return { out: `seen ${v}\n`, rc: 0 };
+}
+export function twice(st: State & Voice): Acts {
+  st.out(count(st, "a").out);
+  const n = capture(st, (st) => count(st, "b")).out;
+  st.out(`${n}\n`);
+}
+```
+
+The second call stood in `$( )`, so the shell lost what it set: `OBS_OK` grows by one here, not by two. `capture` runs it on a copy. This is the one place where a plain call would be wrong and look right.
+
+### Answer 7. It always ends the program: `Ends`
+
+```sh
+refuse() { echo "no: $1" >&2; exit 2; }
+```
+```ts
+export function refuse(st: Shell, why: string): Ends {
+  st.err(`no: ${why}\n`);
+  return exit(2);
+}
+```
+
+`exit` throws `Exit`; the entry turns it into the code. Never catch it: a `try` in a module hides the end of the program. The kit catches it where the shell did, at `$( )`, `( )` and a pipe.
+
+### Answer 8. It acts, and nobody reads anything: `Acts`
+
+```sh
+note() { echo "$1" >> "$LOG" 2>/dev/null; }
+```
+```ts
+export function note(st: Shell, log: string, v: string): Acts {
+  appendText(st, log, echo(v));
+}
+```
+
+A function that speaks to the person as it goes takes `Shell & Voice` and is `Acts` or a status.
+
+### A function that waits: `Later<…>`
+
+Any shape may be `Later`, a promise of it. JavaScript runs a trap only while the program waits at an `await`, so a function that waits where a trap is set, or watches a program it started, is `async`; so is every caller, and each call has `await` before it. All others are plain.
+
+```sh
+rest() { local i=0; while [ "$i" -lt 3 ]; do kill -0 "$P" 2>/dev/null || return 0; sleep 1; i=$((i + 1)); done; return 1; }
+```
+```ts
+export async function rest(st: Shell, P: number): Later<StatusOnly> {
+  for (let i = 0; i < 3; i++) {
+    if (!isAlive(P)) return 0;
+    await pause(st, 1);
+  }
+  return 1;
+}
+```
+
+### A function that runs the function it is handed
+
+It has the answer of what it is given. Say so with a type parameter, not with every value today's callers can get. A detector, a filter that was an awk program, and a `refuse` that a caller puts in place for one call are handed over the same way, as an argument.
+
+```sh
+held() { local rc; ( "$@" ); rc=$?; [ "$rc" -ne 9 ] || echo "held"; return "$rc"; }
+ask() { "$@"; }
+```
+```ts
+export function held(st: Shell & Voice, f: (st: Shell & Voice) => Said): Status<number> {
+  const rc = subshell(st, f);
+  if (rc === 9) st.out("held\n");
+  return rc;
+}
+export function ask<Answered extends Said>(st: State, f: (st: State) => Answered): Answered {
+  return f(st);
+}
+export type Refuse = (st: Shell, why: string) => Ends;
+export function judge(st: Shell, v: string, refuse: Refuse): Acts {
+  if (v === "") refuse(st, "nothing was given");
+}
+```
+
+In `held` the function may be `Ends`: its `exit` ends the subshell alone and comes back as the status.
+
+## 3. The ten habits
+
+These are the shell's ways that a line-for-line writer gets wrong.
+
+### Habit 1. `$( … )` drops trailing newlines, NUL bytes, and everything that was set
+
+```sh
+age="$(fmt_mark age "$v")"
+echo "  ($age)"
+lines_of_f | while read -r l; do n=$((n + 1)); done
+```
+<!-- with: declare function fmt_mark(name: string, value?: string): Prints; declare function lines_of_f(st: Shell): Prints; -->
+```ts
+export function show(st: Shell, v: string): Prints {
+  const age = cap(fmt_mark("age", v));
+  let out = `  (${age})\n`;
+  let n = 0;
+  for (const _ of readLines(lines_of_f(st))) n += 1; // the shell lost this count: it stood behind a pipe
+  n = 0;
+  return `${out}${n}\n`;
+}
+```
+
+| Shell | TypeScript |
+|---|---|
+| `$( f )`, `f` returns its text and sets nothing | `cap(f(…))` |
+| `$( f )`, any other `f`, or more than one command | `capture(st, (st) => …)`, an `Answer` already trimmed |
+| `f \| g`, `<( f )` | `g(f(…))`, or `piped(st, (st) => …).out` where `f` sets or ends |
+| `( … )` | `subshell(st, (st) => …)`, the status |
+| `f >file`, `f 2>&1`, `1>&3` | `redirect(st, { out: … }, () => …)`; a `Sink` is `"null"`, `"out"`, `"err"` or a function |
+| `f 2>/dev/null` | `quiet(st, () => …)` |
+
+`fork(st)` is the copy that these make, for a call that needs only that. A pipe's own text is whole text, with no newline dropped. Inside `redirect`, what is set is kept: it is the same shell. A stream the shell kept open under a number, `exec 3>&1`, is `st.out` kept in a constant, or in the state when another function writes to it.
+
+### Habit 2. Trimming is matching, and case is by the locale
+
+```sh
+name="${path##*/}"; base="${name%.md}"
+v="${v#"${v%%[![:space:]]*}"}"
+case "$id" in ''|*[!0-9]*) return 1 ;; T[1-9]*) kind=row ;; esac
+[[ "$l" =~ ^([a-z]+)=(.*)$ ]] && k="${BASH_REMATCH[1]}"
+```
+```ts
+export function parts(st: Shell, path: string, v: string, id: string, l: string): PrintsStatus {
+  const loc = bashLocale(st);
+  const name = afterLast(path, "/");
+  const base = stripSuffix(name, ".md");
+  const left = trimStart(loc, v, "[:space:]");
+  if (glob(loc, id, "", "*[!0-9]*")) return { out: "", rc: 1 };
+  const kind = glob(loc, id, "T[1-9]*") ? "row" : "";
+  const k = match(ere(loc, "^([a-z]+)=(.*)$"), l)?.groups[1] ?? "";
+  return { out: `${base} ${left} ${kind} ${k}\n`, rc: 0 };
+}
+```
+
+- **Copy a pattern; do not write it over.** `glob`, `ere` and `bre` take the shell's own text and mean what it meant: the longest match, where JavaScript takes the first alternative that fits, and `[a-z]` by the locale. A JavaScript expression, `/…/`, stays out of a module.
+- A pattern that is fixed text needs none: `case` arms `x)`, `x*)`, `*x)` and `*x*)` are `===`, `startsWith`, `endsWith` and `includes`, unless `nocasematch` can be on.
+- A quoted value in a pattern is fixed text: `*"$x"*` is `v.includes(x)`, or `quoteGlob(x)` and `quoteEre(x)` inside a longer one.
+- Keep the arms in their order. The first that fits wins.
+- A text without the separator comes back whole from `beforeFirst` and its sisters.
+- New text in `replaceFirst`, `replaceAll`, `sub` and `gsub` is taken as it stands. JavaScript's `replace` would read `$&` in it.
+
+Which locale: `bashLocale(st)` for what bash does itself, `toolLocale(st)` for what awk, sed, grep, tr, cut or sort did, `C` where the line has `LC_ALL=C`. They differ when a script sets `LC_ALL` and does not export it.
+
+### Habit 3. Unset, empty and default
+
+```sh
+a="${1:-none}"; b="${2-none}"; [ -n "${BIONIC_X:-}" ] && c="${BIONIC_X:+set}"
+list="${list:+$list,}$a"; d="$HOME"
+```
+```ts
+export function defaults(st: Shell, list: string, one?: string, two?: string): Prints {
+  const a = one || "none"; // `:-`: unset or empty
+  const b = two ?? "none"; // `-`: unset only
+  const c = (st.env["BIONIC_X"] ?? "") === "" ? "" : "set";
+  const joined = `${list === "" ? "" : `${list},`}${a}`;
+  const d = bound(st, "HOME", st.env["HOME"]);
+  return `${a} ${b} ${c} ${joined} ${d}\n`;
+}
+```
+
+A shared variable starts as `""`, `0` or `[]`, as its script sets it. `$NAME` with no default is `bound(…)` only where the name can be unset: under `set -u` it ends the script. An unquoted empty value is no argument at all, a quoted one is an empty argument: `f ${v:+"$v"}` is `f(...(v === "" ? [] : [v]))`.
+
+### Habit 4. `echo`, `printf` and the last newline
+
+```sh
+echo "$v"; echo "row $v"; printf '%s\n' "$v"; printf '%-12s|%05d|%.8s\n' "$a" "$n" "$sha"
+grep -q x <<< "$v"
+printf '%s\n' "${list[@]}"
+```
+```ts
+export function said(v: string, a: string, n: string, sha: string, list: readonly string[]): Prints {
+  let out = echo(v); // a bare value: `-n` is an option to echo
+  out += `row ${v}\n${v}\n`;
+  out += `${padEnd(a, 12)}|${fmtInt(int(n) ?? 0, { width: 5, zero: true })}|${firstBytes(sha, 8)}\n`;
+  const here = `${v}\n`; // `<<<` adds one newline
+  out += String(here.includes("x"));
+  return out + (list.length === 0 ? "\n" : list.map((one) => `${one}\n`).join("")); // the format runs again for each value, and once for none
+}
+```
+
+- `printf %d` of a text that is no number prints 0 and gives a bad status; `%.8s` and `%-12s` count **bytes**; `%.1f` rounds as C does (`fmtFixed`, `fmtGeneral`, `padStart`); `%q` is `quoteForShell`.
+- A here-document is a template with a newline at its end.
+- Which tool adds a missing last newline: awk, grep, cut and sort do; sed, head and tail do not.
+
+### Habit 5. Nothing stops at a failure
+
+```sh
+cd "$d" 2>/dev/null
+x="$(cat "$f" 2>/dev/null)"
+rm -f "$tmp"; mv "$a" "$b" || return 1
+[ "$n" -gt 5 ] && big=1
+```
+```ts
+export function goes_on(st: Shell, d: string, f: string, tmp: string, a: string, b: string, n: string): PrintsStatus {
+  cd(st, d); // where it fails the script goes on, in the old folder
+  const x = cap(readText(st, f) ?? "");
+  removeFile(st, tmp);
+  if (!ok(moveInto(st, a, b))) return { out: "", rc: 1 };
+  const number = int(n);
+  const big = number !== undefined && number > 5 ? "1" : "";
+  return { out: `${x}${big}\n`, rc: 0 };
+}
+```
+
+- No script here has `set -e`. The kit's operations never throw for a file or a program that is not there: they give a status, `undefined` or an empty text. Go on where the shell went on.
+- `[ "$n" -gt 5 ]` with a text that is no number fails, and so does `[ "$n" -le 5 ]`: `int(n)` is `undefined`, and each test is written with that in mind.
+- `$(( ))` cuts towards 0: `Math.trunc(a / b)`. `$((v))` of a text is `arith(v)`.
+- What bash or a tool itself writes to standard error, such as `cd: no such file`, is not copied, since nearly every line sends it to `/dev/null`. Where a line does not, list it.
+
+### Habit 6. awk counts bytes, and its numbers are text
+
+```sh
+awk -F'\t' -v want="$w" '
+  $1 == want { n++; name = substr($2, 1, 8) }
+  END { printf "%d %s\n", n, name }' "$f"
+```
+```ts
+export function count_rows(st: Shell, w: string, f: string): Prints {
+  const want = awkVar(w); // `-v` turns `\t` and `\n` in the value into characters
+  let n = 0;
+  let name = "";
+  for (const line of lines(readText(st, f) ?? "")) {
+    const row = fields(line, "\t");
+    if (awkEqual(row.get(1), want)) {
+      n += 1;
+      name = awkSubstr(row.get(2), 1, 8);
+    }
+  }
+  return `${fmtInt(n)} ${name}\n`;
+}
+```
+
+- **Places are bytes**: `bytes`, `awkSubstr`, `awkIndex`, `awkMatch`. bash's are characters: `chars`, `sliceChars`. Never `v.length` or `v.slice(n)` on text that a person wrote. Where a program only cuts at a place it found, `match(…)` with `before`, `text` and `after` needs no counting at all.
+- **Two values that both came from input** (a field, a `-v` value, a line, a piece of `split`) compare as numbers when both look like numbers: `awkEqual`, `awkLess`. Beside a text written in the program it is plain `===`. `x + 0` is `awkNumber(x)`; a number joined to text is `awkText(n)`.
+- **An array is an `AwkMap`** where the program reads elements that may not be there, or runs `for (k in a)`: reading makes the element, and the loop has an order of its own that the shell's output shows. Elsewhere a `Map` or a `Set` will do.
+- A field past the end is empty; `setField` puts the line together again. Letters: `awkLower`, `awkUpper`; `sprintf("%c", 7)` is `awkChar(7)`; two keys are joined by `SUBSEP`; new text that is a value goes through `awkBy`.
+- `next` is `continue`; `exit` in a rule still runs `END`; a missing file is an empty input here and a bad status there.
+- One long program is one function with its helpers beside it. A function that several programs shared becomes one exported function.
+
+### Habit 7. A status is a number with a meaning of its own, and `exit` works from any depth
+
+```sh
+f; rc=$?
+case "$rc" in 0) ;; 3) stale=1 ;; *) exit "$rc" ;; esac
+git log | grep -q x; rc=$?
+trap 'rm -f "$tmp"' EXIT
+```
+<!-- with: declare function f(st: Shell): StatusOnly<0 | 3 | 4>; declare function git_log(st: Shell): Answer; -->
+```ts
+export function codes(st: Shell, tmp: string): PrintsStatus<number> {
+  const rc = f(st);
+  let stale = 0;
+  if (rc === 3) stale = 1;
+  else if (!ok(rc)) exit(rc);
+  const log = git_log(st);
+  const found = grepLines(log.out, (line) => line.includes("x"));
+  const piped_rc = pipeStatus(st, log.rc, found.rc);
+  trap(st, "EXIT", () => { removeFile(st, tmp); });
+  return { out: `${stale}\n`, rc: piped_rc };
+}
+```
+
+- **The status of a pipe depends on who runs the script.** Some doors turn `pipefail` on and some do not, and one library serves both. Wherever the shell reads the status of a pipe, also as the last line of a function or in an `if`, write `pipeStatus(st, …)` with every part's status in order. It reads the option from the state. A part that cannot fail is 0. `rcOf` gives the status of an answer of any shape.
+- **Each door sets what its script sets**, with `setOptions(st, { pipefail: true, nounset: true })`, and never what the other doors set. An option turned on for a few lines is `withOptions(st, { nocasematch: true }, () => …)`: it holds in the functions called there too, since `bashLocale(st)` reads it.
+- `local x="$(f)"` hides the status of `f`; `x="$(f)"` keeps it.
+- An EXIT trap is replaced by a later one, not added to. `trapOf` gives the one now set. `settle` runs it at the end of the program and of a subshell, once.
+- `CRASH` is the code of a program that broke. No script uses it.
+
+### Habit 8. Variables are answers, and a capital `local` is seen below
+
+```sh
+outer() { local LIST=(a b); inner; }
+VERBOSE=1 inner
+```
+<!-- with: declare function inner(st: State, options?: { readonly VERBOSE?: string }): Acts; -->
+```ts
+export function outer(st: State): Acts {
+  const kept = st.LIST;
+  st.LIST = ["a", "b"];
+  try {
+    inner(st);
+  } finally {
+    st.LIST = kept;
+  }
+}
+export const loud = (st: State): Acts => inner(st, { VERBOSE: "1" });
+```
+
+- A `local` that no function called below reads is a `const` or a `let`. One that is read below is a field, saved, set and put back in `finally`.
+- A name given for one call is an argument. One given to a program is `env` in its options, or `withEnv` around a function that starts several.
+- A function put in the place of another for one call is an argument too.
+- Read each name's row before you call: a function that sets what your function also uses is the shell's own trap, and it is kept.
+
+### Habit 9. Bytes, characters and order
+
+```sh
+short="${v:0:60}"; size="$(printf '%s' "$v" | wc -c | tr -d ' ')"
+ls_sorted="$(printf '%s\n' "$list" | LC_ALL=C sort -u)"
+[ "$a" \> "$b" ] && late=1
+```
+```ts
+export function sizes(st: Shell, v: string, list: string, a: string, b: string): Prints {
+  const short = sliceChars(bashLocale(st), v, 0, 60);
+  const size = bytes(v);
+  const ls_sorted = cap(sortLines(C, `${list}\n`, { unique: true }));
+  const late = compare(bashLocale(st), a, b) > 0 ? "1" : "";
+  return `${short} ${size} ${ls_sorted} ${late}\n`;
+}
+```
+
+A text that is not UTF-8 is kept: the kit reads each bad byte as one mark and writes the same byte back (`decode`, `encode`). Never `.sort()`, `<` or `localeCompare` on text: `compareBytes` or `compare`. Upper and lower case differ by tool: `translate(loc, v, "[:upper:]", "[:lower:]")` for `tr`.
+
+### Habit 10. Locks, moves and signals
+
+```sh
+mkdir "$lock" 2>/dev/null || return 75
+( set -C; echo "$me" > "$claim" ) 2>/dev/null || return 75
+printf '%s\n' "$v" > "$f.tmp" && mv -f "$f.tmp" "$f"
+while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+```
+```ts
+export async function claim(st: Shell, lock: string, held: string, me: string, f: string, v: string, pid: number): Later<StatusOnly<0 | 75>> {
+  if (!makeFolderOnly(st, lock)) return 75;
+  if (!createOnly(st, held, `${me}\n`)) return 75;
+  if (ok(writeText(st, `${f}.tmp`, `${v}\n`))) moveInto(st, `${f}.tmp`, f);
+  while (isAlive(pid)) await pause(st, 0.1);
+  return 0;
+}
+```
+
+A shell session may hold or want the same lock at the same moment. So take it by the same act, under the same path, with the same text in it, written in the same order. The acts are `makeFolderOnly`, `createOnly` and `linkInto`; the common lock is `takeLock` and `dropLock`; `holderAlive` and `olderThan` tell a dead holder. Never ask "is it there" and then make it: between the two another takes it.
+
+- A finished file appears by a move: keep the shell's own temporary name where a line has one, `writeWhole` where the name is any.
+- An added line is one `appendText`, so two sessions never mix.
+- `$$` in a subshell is the main shell's. `ownId(st)` is what `$BASHPID` gave.
+- A trap runs where the program waits: `pause`, `waitFor`, `withDeadline`. `sleep` is for a short wait where no trap is set.
+
+## 4. Other shapes you will meet
+
+### Splitting
+
+Four tools cut one line in four ways. Use the one the shell used.
+
+```sh
+while IFS=$'\t' read -r id state rest; do …; done < "$f"
+IFS=','; set -f; set -- $names; set +f
+for w in $words; do …; done
+```
+```ts
+export function split(st: Shell, f: string, names: string, words: string): Prints {
+  let out = "";
+  for (const line of readLines(readText(st, f) ?? "")) {
+    const [id, state, rest] = readFields(line, "\t", 3); // tabs merge: an empty middle field is lost
+    out += `${id} ${state} ${rest}\n`;
+  }
+  for (const name of splitIfs(names, ",")) out += `${name}\n`;
+  for (const w of expandWords(bashLocale(st), st, words)) out += `${w}\n`; // no `set -f`: file names too
+  return out;
+}
+```
+
+### Starting a program
+
+```sh
+head="$(git -C "$d" rev-parse HEAD 2>/dev/null)" || head=""
+printf '%s\n' "$in" | GIT_DIR="$g" git hash-object --stdin
+npm install
+```
+```ts
+export function programs(st: Shell & Voice, d: string, g: string, input: string): Status<number> {
+  const head = run(st, ["git", "-C", d, "rev-parse", "HEAD"], { err: "null" });
+  st.out(ok(head) ? cap(head.out) : "");
+  st.out(run(st, ["git", "hash-object", "--stdin"], { env: { GIT_DIR: g }, input: { text: `${input}\n` } }).out);
+  return runThrough(st, ["npm", "install"]);
+}
+```
+
+- Text tools are never started: awk, sed, grep, tr, cut, sort, head, tail, wc, paste, cat, date, dirname, basename, stat, find and their kind are the kit's. **One exception:** `diff -u`, at the two places that print it for a person to read.
+- git, gh, claude, ps, a project's own commands and `bash -c` are started as today, with the same words. Where the shell read a list from `<`, or a person answers on standard input, a program started inside must not eat it: `input: "null"`.
+- Another script of bionic that a line starts with `bash x.sh` is started as today too: it has its own environment, traps and end.
+- Output that must appear while a program runs is `runThrough`, never `run` and then a print.
+
+### In the background, and a time limit
+
+A program cannot split in two as the shell does. A function run with `&`, or read through `<( )` while it works, is a part: it is named in the entry's table of parts, and `startPart` starts this program again on it with a copy of the state. What it sets is lost, as in the shell.
+
+```sh
+exec 3< <( body "$x" ); … ; wait
+```
+```ts
+export async function bounded(st: Shell & Voice, x: string): Later<StatusOnly<0 | 1>> {
+  const job = startPart(st, "body", [x], { out: "keep", group: true });
+  const answer = await withDeadline(st, job, 30);
+  if (answer === undefined) return 1;
+  st.out(answer.out);
+  return 0;
+}
+```
+
+### The clock
+
+`now(st)` is `date +%s`. Only the lines that obey `BIONIC_NOW_EPOCH` today use `pinnedNow(st)`. A time printed is `utcText` or `localText`, with the shell's own form. `seconds(st)` is `$SECONDS`. No other reading of a clock exists.
+
+### jq
+
+A filter becomes plain code. Where jq stops with a fault, the kit throws `JqError`, and nothing after it in that filter is printed.
+
+```sh
+jq -r 'select(.type == "user") | .message.content // empty' <<< "$line"
+```
+```ts
+export function said_by(line: string): Prints {
+  let out = "";
+  for (const v of values(line)) {
+    if (get(v, "type") !== "user") continue;
+    const content = or(get(get(v, "message"), "content"), null);
+    if (content !== null) out += `${rawText(content)}\n`;
+  }
+  return out;
+}
+```
+
+`jq -R 'fromjson? | …'` over a transcript is `perLine(eachLine(st, path), (v, print) => …)`: a line that is no JSON is passed over. `null | .x` is null and no fault; `false // x` is `x`; `0` and `""` are true. jq prints one value on several lines when the text has newlines, so `tail -1` after it takes the last line, not the last value. jq's own expressions, in `test` and `sub`, are not POSIX: put each to `ere` only when it means the same there, and ask when it does not.
+
+## 5. What each operation stands for
+
+Each has a comment in its file with the shell form and its edges. `Locale` is `loc` below.
+
+| File | Operations |
+|---|---|
+| `text.ts`, the locale | `bashLocale`, `toolLocale`, `C`, `withLocale` (`local LC_ALL=C`), `Locale` |
+| `text.ts`, bytes | `bytes`, `firstBytes`, `lastBytes`, `fromByte`, `cksum`, `sha256`, `decode`, `encode` |
+| `text.ts`, characters | `chars`, `sliceChars`, `cutChars` |
+| `text.ts`, lines | `echo`, `lines`, `readLines`, `mapLines` (sed), `firstLines` (head), `lastLines`, `fromLine` (tail), `countLines` (wc), `joinWith` (paste), `sortLines` |
+| `text.ts`, splitting | `readFields` and its type `Names`, `readArray`, `splitIfs`, `splitWords`, `splitNul`, `cutFields` |
+| `text.ts`, fixed text | `beforeFirst`, `beforeLast`, `afterFirst`, `afterLast`, `stripPrefix`, `stripSuffix`, `replaceFirst`, `replaceAll`, `trimStart`, `trimEnd`, `trim` |
+| `text.ts`, tr | `translate`, `drop`, `keepOnly`, `squeeze` |
+| `text.ts`, comparing | `compareBytes`, `compare`, `int`, `arith` |
+| `pattern.ts` | `glob`, `quoteGlob`, `dropStart`, `dropStartLongest`, `dropEnd`, `dropEndLongest`, `replaceGlob`; `ere`, `bre`, `quoteEre`, `test`, `match`, `sub`, `gsub`, with `Expression`, `Match`, `Replaced`; `grepLines`, `grepOnly`, `fixed` |
+| `printf.ts` | `fmtInt`, `fmtFixed`, `fmtGeneral`, `padEnd`, `padStart`, `quoteForShell` |
+| `awk.ts` | `fields`, `awkSplit`, `setField`, `Cells`; `awkSubstr`, `awkIndex`, `awkMatch`, `awkLower`, `awkUpper`, `awkChar`, `awkBy`; `awkVar`, `awkNumber`, `awkText`, `awkEqual`, `awkLess`; `AwkMap`, `SUBSEP` |
+| `jq.ts` | `fromJson`, `values`, `perLine`, `get`, `maybe`, `or`, `truthy`, `kindOf`, `items`, `keys`, `length`, `equal`, `order`, `join`, `object`, `rawText`, `toJson`, `tsv`; `Json`, `JsonNumber`, `JsonObject`, `JqError` |
+| `out.ts` | `cap`, `fork`, `capture`, `piped`, `subshell`, `redirect`, `Sink`, `quiet`; `stdinText`, `stdinLine`, `isTerminal` |
+| `codes.ts` | `exit`, `Exit`, `ok`, `rcOf`, `status`, `pipeStatus`, `setOptions`, `withOptions`, `bound`, `trap`, `trapOf`, `settle`, `CRASH` |
+| `proc.ts`, programs | `run`, `runThrough`, `RunOptions`, `replaceProcess` (`exec`), `hasProgram`, `which` (`command -v`) |
+| `proc.ts`, jobs | `start`, `startPart`, `startDetached`, `StartOptions`, `Job`, `waitFor`, `ended`, `withDeadline`, `pause`, `sleep` |
+| `proc.ts`, processes | `signal` and `Signal` (`kill`), `isAlive`, `processInfo`, `allProcesses`, `startOf`, `childSeconds` (`times`), `ownId` |
+| `proc.ts`, names | `exportVar`, `unexport`, `withEnv`, `random`, `randomHex` |
+| `fs.ts`, tests | `isFile`, `isDir`, `isLink`, `exists`, `hasContent`, `isReadable`, `isWritable`, `isRunnable`, `ownedByMe`, `isNewer`, `isOlder`, `sameFile`, `sameBytes`, `fileFacts` and `Facts` (`stat`) |
+| `fs.ts`, reading | `readText`, `eachLine`, `tailLines`, `firstLine` |
+| `fs.ts`, writing | `writeText`, `appendText`, `writeWhole`, `moveInto`, `copy`, `link`, `readLink`, `removeFile`, `removeTree`, `makeFolders`, `removeEmpty`, `touch`, `setMode`, `withMask`, `tempFile`, `tempFolder` |
+| `fs.ts`, names | `globUnder`, `expandWords`, `walk` and `Found` (`find`), `list` (`ls`), `dirname`, `basename`, `cd`, `cdPwd`, `physical` |
+| `lock.ts` | `makeFolderOnly`, `createOnly`, `linkInto`, `takeLock`, `dropLock`, `holderAlive`, `olderThan` |
+| `clock.ts` | `now`, `pinnedNow`, `utcText`, `localText`, `seconds` |
+
+The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. `unwritten` is the body of an operation still to come.
+
+## 6. Forms that are written out by hand, in place
+
+Each stands at a few places, and an operation would cost more to explain than to write. Work them out from the kit's own operations.
+
+| Shell | By hand |
+|---|---|
+| awk `RS`, `ORS`, `FS` or `OFS` set in the program | split the whole text by the new mark first, join with it last |
+| awk `getline` for the next line, `cmd \| getline` | a loop with its own index over `lines(…)`; `run` before the loop |
+| awk `NF = n`, `ARGV`, a format made at run time | `setField`, a list of paths, a small switch over the formats that occur |
+| sed with a block or an address, `1d`, `/x/d`, `2,5p`, `1{s/…//;p;}` | `mapLines`, whose second argument is the line's number |
+| sed `&` and `\1` | the function form of `sub`: `(m) => m.groups[1] ?? ""` |
+| `grep -r`, `-l`, `-n`, `-H`, `-h`, `--include` | `walk`, then `grepLines` over each file, the name or number put in front |
+| `uniq -d`, `comm -23`, `fold -s -w`, `wc -w`, `sort -V`, `sort -z` | a loop over `lines(…)`, or over `splitNul(…)` |
+| `find` with its other tests, `-exec`, `-print -quit` | the body of a loop over `walk(…)`, `break` for `-quit` |
+| `ls -ld`, `ls -t`, `touch -r`, `cp -n` | `fileFacts`, `list` with `newest`, `touch` with `like`, `copy` with `fresh` |
+| perl that lists the changes of the time zone | a search over `localText(st, at, "%z")` |
+| `${v:=w}`, `${v:?w}`, `${v/#p/r}` | an `if`, an `if` with `exit`, `startsWith` |
+| `printf %b`, `printf '%(…)T'` | the escapes that occur, `localText` |
+| `read -d` with byte 31 | `v.split("\x1f")`, a last piece with no mark lost |
+| `eval`, `${!v}`, `compgen`, a function's name made at run time | a table from each name that occurs to its field or function |
+| streams 75, 76 and 77 of a time limit | `startPart` and `withDeadline` |
+
+## 7. What you write down
+
+In your own record, not in the code: each fault of the shell you copied, each line where bash's or a tool's own error text is not copied, each place where a value is lost behind a pipe and matters, and each place where two readings were possible and which one you took. Where bash 3.2 and a newer bash differ, the one that the script's first line or its registration starts today is right.

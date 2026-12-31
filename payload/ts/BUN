@@ -1,0 +1,9 @@
+# The one version of Bun that builds bionic's program, and the sum its release publishes for each machine's archive
+# (SHASUMS256.txt of https://github.com/oven-sh/bun/releases/tag/bun-v<version>).
+# A machine's row: what `uname -s` and `uname -m` answer there, the archive's name, its sha256. The baseline archives
+# run on every x64 processor, so no processor is asked what it can do.
+version 1.5.0
+Darwin arm64 bun-darwin-aarch64 f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67
+Darwin x86_64 bun-darwin-x64-baseline 4a680c67c2534ead464546ef32f541a74de6559790ff9876e029e937d0dfc4ec
+Linux aarch64 bun-linux-aarch64 24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159
+Linux x86_64 bun-linux-x64-baseline 95e57eecbe15d4570b0353bad0e9eee33656c8a4e533aee867781adbe2da701d
