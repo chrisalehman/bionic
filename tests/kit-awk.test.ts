@@ -4,17 +4,21 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   awkBy, awkChar, awkEqual, awkIndex, awkLess, awkLower, AwkMap, awkMatch, awkNumber, awkSplit, awkSubstr, awkText, awkUpper, awkVar, fields, setField, SUBSEP,
 } from "../payload/ts/kit/awk.ts";
+import { asTool } from "../payload/ts/kit/codes.ts";
 import { awkEre, gsub, sub, test as fits } from "../payload/ts/kit/pattern.ts";
-import { bytes, C, compare, type Locale } from "../payload/ts/kit/text.ts";
-import { BAD, type Cases, crossed, eachTool, orStops, some, stopping, TEXTS } from "./real.ts";
+import { bytes, C, compare, lines as linesOf, type Locale } from "../payload/ts/kit/text.ts";
+import { BAD, type Cases, crossed, eachTool, real, some, stopping, TEXTS } from "./real.ts";
 
 setDefaultTimeout(180_000);
 
 /** A text of the environment reaches awk as it stands, which one given with -v does not. */
 const awk = (program: string, options = ""): string => `a="$1" b="$2" c="$3" awk ${options} 'BEGIN { a = ENVIRON["a"]; b = ENVIRON["b"]; c = ENVIRON["c"]; ${program} }'`;
-/** Holds the kit to awk where awk may stop: at a byte that is no character in a UTF-8 locale, and at an expression it refuses. */
+/** Holds the kit to awk, its status too, where awk may stop: at a byte that is no character in a UTF-8 locale, and at an expression it refuses. */
 function eachAwk(cases: Cases, body: string, kit: (loc: Locale, ...fields: string[]) => string): void {
-  eachTool(cases, orStops(body), (loc, ...fields) => stopping(() => kit(loc, ...fields)));
+  eachTool(cases, `${body}; printf ' %s' $?`, (loc, ...fields) => {
+    const { out, rc } = asTool((print) => { print(kit(loc, ...fields)); });
+    return `${out} ${rc}`;
+  });
 }
 
 describe("FIELDS", () => {
@@ -113,6 +117,52 @@ describe("NEW TEXT", () => {
     for (const source of ["a$$", "(a$|b)$", "(a|b$){2}", "b$x*$", "a\\", "[[:nope:]]", "[z-a]"]) expect(() => awkEre(C, source)).toThrow("the kit does not hold");
     for (const source of ["(^a|b$)", "a$|b$", "(a$)?", "(a|b$)+", "[$]$", "\\$$"]) expect(awkEre(C, source).source).toBe(source);
     eachAwk(crossed(["ab", "b", "ba", "abb", ""], ["(a|b$)+", "(b$)*", "$*", "(a|$)+", "(b$)?"]), awk('gsub(b, "<&>", a); printf "%s", a'), (loc, v, source) => gsub(awkEre(loc, source), (m) => `<${m.text}>`, v).text);
+  });
+});
+
+describe("STOPS", () => {
+  const texts = ["", "a\n", "a\nb\nc\n", `a\n${BAD}\nb\n`, `b\na${BAD}`, `a${BAD}\nb\n`];
+  const said = ({ out, rc }: { readonly out: string; readonly rc: number }): string => out + String(rc);
+  const rows = (loc: Locale, v: string, source: string, code: string): { readonly out: string; readonly rc: number } => asTool((print) => {
+    let [NR, rc] = [0, 0];
+    for (const line of linesOf(v)) {
+      print(`row ${NR += 1}\n`);
+      if (!fits(awkEre(loc, source), line)) continue;
+      print("fits\n");
+      if (code === "") continue;
+      rc = Number(code);
+      break;
+    }
+    print(`end ${NR}\n`);
+    return rc;
+  });
+  test("what was printed before a stop and 2, with no END; an exit of the program's own runs END and gives its status", () => {
+    const program = '{ print "row " NR; if ($0 ~ ENVIRON["e"]) { print "fits"; if (ENVIRON["x"] != "") exit ENVIRON["x"] + 0 } } END { print "end " NR }';
+    eachTool(crossed(texts, ["b", "a", "q", "(a", "[b"], ["", "0", "3"]), `printf '%s' "$1" | e="$2" x="$3" awk '${program}'; printf '%s' $?`, (loc, v, source, code) => said(rows(loc, v, source, code)));
+    const wide: Locale = { ...C, ctype: "en_US.UTF-8" };
+    expect(rows(wide, `a\n${BAD}\nb\n`, "q", "")).toEqual({ out: "row 1\nrow 2\n", rc: 2 });
+    expect(rows(wide, "a\nb\n", "a", "3")).toEqual({ out: "row 1\nfits\nend 1\n", rc: 3 });
+  });
+  test("a stop inside END", () => {
+    eachTool([...texts, "aq\n"].map((v) => [v]), `printf '%s' "$1" | awk '{ l = $0 } END { print "end"; if (l ~ /q/) print "yes"; print "after" }'; printf '%s' $?`, (loc, v = "") => said(asTool((print) => {
+      const e = awkEre(loc, "q");
+      const l = linesOf(v).at(-1) ?? "";
+      print("end\n");
+      if (fits(e, l)) print("yes\n");
+      print("after\n");
+    })));
+  });
+  test("an expression written in the program is refused before BEGIN prints, and with no line to read", () => {
+    eachTool(crossed(texts, ["a", "(a", "[b"]), `printf '%s' "$1" | awk 'BEGIN { print "begin" } /'"$2"'/ { print "fits" } END { print "end" }'; printf '%s' $?`, (loc, v, source) => said(asTool((print) => {
+      const e = awkEre(loc, source);
+      print("begin\n");
+      for (const line of linesOf(v)) if (fits(e, line)) print("fits\n");
+      print("end\n");
+    })));
+  });
+  test("a separator that is one byte of several is refused by name, since awk cuts inside a character there", () => {
+    expect(real([["aéb"]], `printf '%s\\n' "$1" | awk -F"$(printf '\\303')" '{ printf "%d", NF }'`, { locale: "C" })).toEqual(["2"]);
+    for (const sep of ["\udcc3", BAD]) for (const cut of [fields, awkSplit]) expect(() => cut("aéb", sep)).toThrow(`the kit does not hold a separator outside ASCII: ${sep}`);
   });
 });
 

@@ -4,6 +4,7 @@
 import "./preload.ts";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { asTool, CRASH, exit, Exit, pipeStatus } from "../payload/ts/kit/codes.ts";
 import { thisShell } from "../payload/ts/kit/out.ts";
 import {
   awkEre, bre, dropEnd, dropEndLongest, dropStart, dropStartLongest, ere, type Expression, fixed, glob, grepLines, grepOnly, gsub, match, quoteEre, quoteGlob, replaceGlob, sedBre, sedEre, sub,
@@ -13,8 +14,9 @@ import { fmtFixed, fmtGeneral, fmtInt, padEnd, padStart, quoteForShell } from ".
 import {
   afterFirst, afterLast, arith, bashLocale, beforeFirst, beforeLast, bytes, C, chars, cksum, compare, compareBytes, countLines, cutChars, cutFields, drop, echo, firstBytes, firstLines,
   fromByte, fromLine, int, joinWith, keepOnly, lastBytes, lastLines, lines, type Locale, mapLines, readArray, readFields, readLines, replaceAll, replaceFirst, sha256, sliceChars, sortLines,
-  splitIfs, splitNul, splitWords, squeeze, stripPrefix, stripSuffix, toolLocale, translate, trim, trimEnd, trimStart, withLocale,
+  splitIfs, splitNul, splitWords, squeeze, stopStatus, stripPrefix, stripSuffix, toolLocale, translate, trim, trimEnd, trimStart, withLocale,
 } from "../payload/ts/kit/text.ts";
+import { enter } from "../payload/ts/main.ts";
 import type { BashVersion, LocaleName, Shell } from "../payload/ts/shapes.ts";
 import { BAD, BASHES, crossed, eachBash, eachTool, orStops, real, some, stopping, TEXTS } from "./real.ts";
 
@@ -167,11 +169,9 @@ describe("SPLITTING", () => {
     ...some(21, 160, (pick, below) => [Array.from({ length: below(9) }, () => pick(["a", "bc", "é", "\t", "\t", "|", "|", " ", " ", ",", ":", BAD])).join("")]),
     [""], ["|"], ["||"], ["a|"], ["a|b|"], ["a|b||"], ["a||b"], [" a | b "], ["\t\t"], ["a\tb\t\t"], ["a|b|c|d|"], ["|a"],
   ];
-  const separators: readonly (readonly [string, string])[] = [["\\t", "\t"], ["|", "|"], [",", ","], [" \\t\\n", " \t\n"], ["| ", "| "], ["", ""], [": |", ": |"], ["\\037", "\x1f"], ["é", "é"]];
+  const separators: readonly (readonly [string, string])[] = [["\\t", "\t"], ["|", "|"], [",", ","], [" \\t\\n", " \t\n"], ["| ", "| "], ["", ""], [": |", ": |"], ["\\037", "\x1f"]];
   test("read into names", () => {
     for (const [written, ifs] of separators) {
-      // A `read` with an IFS of several bytes is a thing of no script, and cuts by byte in 3.2.
-      if (ifs === "é") continue;
       const set = `IFS=$'${written}'`;
       eachBash(rows, `${set}
         read -r a <<< "$1"; printf '%s\\n' "$a."; read -r a b <<< "$1"; printf '%s\\n' "$a;$b"; read -r a b c d <<< "$1"; printf '%s\\n' "$a;$b;$c;$d"
@@ -183,11 +183,26 @@ describe("SPLITTING", () => {
   });
   test("an unquoted value", () => {
     for (const [written, ifs] of separators) {
-      if (ifs === "é") continue;
       eachBash(rows, `set -f; IFS=$'${written}'; for w in $1; do printf '<%s>' "$w"; done; set -- $1; printf '%s' "$#"`, (_, v) => {
         const list = ifs === " \t\n" ? splitWords(v ?? "") : ifs.trim() === ifs ? splitIfs(v ?? "", ifs) : splitWords(v ?? "", ifs);
         return `${list.map((one) => `<${one}>`).join("")}${list.length}`;
       });
+    }
+  });
+  test("a separator outside ASCII is refused by name, since the shell takes each of its bytes for one in the C locale", () => {
+    for (const { path: bash } of BASHES) {
+      const words = (locale: string): readonly string[] => real([["aÃb"], ["aéb"]], `set -f; IFS=é; set -- $1; printf '%s' "$#"`, { locale, bash });
+      expect([words("C"), words("en_US.UTF-8")]).toEqual([["2", "3"], ["1", "2"]]);
+    }
+    for (const mark of ["é", "|é", "é ", "€", BAD, "\udcc3"]) {
+      const cuts: Readonly<Record<string, (sep: string) => unknown>> = {
+        "IFS": (sep) => readFields("a b", sep, 2), "IFS of a list": (sep) => readArray("a b", sep), "IFS of a value": (sep) => splitIfs("a b", sep), "IFS of words": (sep) => splitWords("", sep),
+        "cut": (sep) => cutFields(C, "a b\n", "1", sep), "sort": (sep) => sortLines(C, "a b\n", { sep, keys: ["1,1"] }), "paste": (sep) => joinWith(["a", "b"], sep),
+      };
+      for (const [name, cut] of Object.entries(cuts)) {
+        expect(() => cut(mark), name).toThrow(`the kit does not hold a separator outside ASCII: ${mark}`);
+        expect(() => cut("|"), name).not.toThrow();
+      }
     }
   });
   test("the pieces before each NUL", () => {
@@ -401,6 +416,69 @@ describe("EXPRESSIONS", () => {
     expect(shown(ere(C, "[a ]+(b|b end)"), long).length).toBe(long.length + 2);
     expect(match(ere(C, "(.*) (e|en)(nd|d)"), long)?.groups.slice(2)).toEqual(["en", "d"]);
     expect(performance.now() - start).toBeLessThan(20_000);
+  });
+});
+
+// ---- where a tool stops
+
+describe("STOPS", () => {
+  const texts = ["", "a", "ab\nb\nc\n", "ab\nb", `ab\na${BAD}\nb\n`, `${BAD}\nab\n`, `b\nab\n${BAD}`, "é\nb\n"];
+  test("sed gives the lines before the bad one and 1; with an expression it refuses, nothing and 1, with no line to read too", () => {
+    const cases = crossed(texts, ["b", "(b", "[b", "é"]);
+    const program = (change: (e: Expression<"sedEre">, line: string, n: number) => string | undefined) => (loc: Locale, v: string, source: string): string => {
+      const { out, rc } = asTool((print) => {
+        const e = sedEre(loc, source);
+        print(mapLines(v, (line, n) => change(e, line, n)));
+      });
+      return out + String(rc);
+    };
+    eachTool(cases, `printf '%s' "$1" | sed -E "s/$2/<&>/"; printf '%s' $?`, program((e, line) => sub(e, (m) => `<${m.text}>`, line).text));
+    eachTool(cases, `printf '%s' "$1" | sed -E "/$2/d"; printf '%s' $?`, program((e, line) => (fits(e, line) ? undefined : line)));
+    eachTool(cases, `printf '%s' "$1" | sed -E "2,\\$s/$2/<&>/"; printf '%s' $?`, program((e, line, n) => (n < 2 ? line : sub(e, (m) => `<${m.text}>`, line).text)));
+  });
+  test("grep refuses an expression with 2 and prints nothing, and its own 0 and 1 come through", () => {
+    eachTool(crossed(texts, ["b", "(b", "[b", "é", "q", BAD]), `printf '%s' "$1" | grep -E -- "$2"; printf '%s' $?`, (loc, v, source) => {
+      const { out, rc } = asTool((print) => {
+        const e = ere(loc, source);
+        const found = grepLines(v, (line) => fits(e, line));
+        print(found.out);
+        return found.rc;
+      });
+      return out + String(rc);
+    });
+  });
+  test("the status of sort, cut and tr", () => {
+    const each = texts.map((v) => [v]);
+    eachTool(each, `printf '%s' "$1" | sort; printf '%s' $?`, (loc, v = "") => sortLines(loc, v) + String(stopStatus(loc, v, "sort")));
+    eachTool(each, `printf '%s' "$1" | cut -c1; printf '%s' $?`, (loc, v = "") => cutChars(loc, v, "1") + String(stopStatus(loc, v, "cut")));
+    eachTool(each, `printf '%s' "$1" | cut -da -f2; printf '%s' $?`, (loc, v = "") => cutFields(loc, v, "2", "a") + String(stopStatus(loc, v, "cut")));
+    eachTool(each, `printf '%s' "$1" | tr a x; printf '%s' $?`, (loc, v = "") => translate(loc, v, "a", "x") + String(stopStatus(loc, v, "tr")));
+  });
+  test("a pipe reads each part's status by the option, and goes on with what a part had printed", () => {
+    for (const pipefail of [false, true]) {
+      const st: Shell = { ...thisShell(), options: { ...thisShell().options, pipefail } };
+      eachTool(crossed(texts, ["b", "(b"]), `${pipefail ? "set -o pipefail; " : ""}printf '%s' "$1" | sed -E "s/$2/<&>/" | cut -c1-2 | tr a x; printf '%s' $?`, (loc, v, source) => {
+        const changed = asTool((print) => { const e = sedEre(loc, source); print(mapLines(v, (line) => sub(e, (m) => `<${m.text}>`, line).text)); });
+        const short = cutChars(loc, changed.out, "1-2");
+        return translate(loc, short, "a", "x") + String(pipeStatus(st, 0, changed.rc, stopStatus(loc, changed.out, "cut"), stopStatus(loc, short, "tr")));
+      });
+    }
+  });
+  test("what is no stop goes through: a refusal of the kit, the end of the script, and a fault", () => {
+    expect(() => asTool(() => { sedEre(C, "(a)\\1"); })).toThrow("the kit does not hold");
+    expect(() => asTool(() => exit(4))).toThrow(Exit);
+    expect(() => asTool(() => { throw new Error("broken"); })).toThrow("broken");
+  });
+  test("a stop that nothing takes ends the program with 99, and says which tool stopped", async () => {
+    const heard = { out: "", err: "" };
+    const st = { ...thisShell(), out: (text: string) => { heard.out += text; }, err: (text: string) => { heard.err += text; } };
+    const door = (st: Shell & { out(text: string): void }): string => {
+      st.out("before\n");
+      return mapLines("ok\n", (line) => sub(sedEre(C, "(a"), "", line).text);
+    };
+    const rc = await enter(new Map([["a", door]]), ["a", "a", "3.2", "7"], st);
+    expect({ rc, out: heard.out, err: heard.err.split("\n")[0] }).toEqual({ rc: CRASH, out: "before\n", err: "bionic: sed stops at the expression '(a', which it refuses, and the kit with it: the program is not run by asTool" });
+    expect(CRASH).toBe(99);
   });
 });
 

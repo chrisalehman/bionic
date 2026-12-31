@@ -1,7 +1,7 @@
 // Patterns, in the shell's own text. A pattern is copied from the shell as it stands and means here what it meant there:
 // the longest match at the first place, classes by the locale, and a shell pattern's ranges by the locale and the bash. None is written over as a JavaScript one.
 import type { Answer } from "../shapes.ts";
-import { atLeast } from "./codes.ts";
+import { atLeast, ToolStop } from "./codes.ts";
 import type { Locale, Range } from "./text.ts";
 import { badByte, beforeFirst, byteText, casesOf, classOf, fromByteText, isAscii, isWide, LETTERS, lines, lowerOf, merged, orderOf, pointsOf, stopAtBadByte, upperOf } from "./text.ts";
 
@@ -398,9 +398,10 @@ type Changing = Exclude<Kind, "ere" | "bre">;
 /**
  * A POSIX expression as one tool reads it. It is made ready once for each text and locale, so it may be asked for inside a loop.
  *
- * awk, sed and grep stop at an expression they refuse, and the kit throws where one is made. bash goes on, and there it fits
- * nothing. In a UTF-8 locale sed stops at a text with a byte that is no character, and awk where it comes to that byte before
- * it has its answer: the kit throws there. grep and bash pass such a text over, and no expression fits it.
+ * awk, sed and grep stop at an expression they refuse, and the kit throws a `ToolStop` where one is made, for `asTool` to take.
+ * bash goes on, and there it fits nothing. In a UTF-8 locale sed stops at a text with a byte that is no character, and awk where
+ * it comes to that byte before it has its answer: the same is thrown there. grep and bash pass such a text over, and no
+ * expression fits it.
  */
 export interface Expression<K extends Kind = Kind> {
   readonly source: string;
@@ -464,7 +465,7 @@ const expression = kept((loc, asked): Ready => {
   if (tool === "sed" && source === "") lack("what an empty text is to sed, the one used last,", source);
   const refused = tool === "bash" && (source === "" || (isWide(loc) && badByte(source) !== -1));
   const read = refused ? undefined : readExpression(kind, loc, pointsOf(isWide(loc) ? source : byteText(source)));
-  if (read === undefined && tool !== "bash") throw new Error(`${tool} stops at an expression it refuses, and the kit with it: ${source}`);
+  if (read === undefined && tool !== "bash") throw new ToolStop(tool, `the expression '${source}', which it refuses`);
   if (tool === "awk" && read !== undefined && endsIn(read.part) > 1) lack("a $ behind another", source);
   return {
     source, kind, loc, part: read?.part, groups: read?.groups ?? 0,
@@ -852,7 +853,7 @@ class Search implements Look {
     return at + ((this.text.codePointAt(at) ?? 0) > 0xffff ? 2 : 1);
   }
   stop(): never {
-    throw new Error("awk stops at a byte that is no character, and the kit with it");
+    throw new ToolStop("awk", "a byte that is no character");
   }
 }
 /** A fit. Its texts are cut out when they are asked for, since most callers want one of them. */
@@ -895,7 +896,7 @@ function* fits(search: Search, how?: "anew" | "by byte"): Iterable<Fit> {
     if (fit === undefined) return;
     const empty = fit.end === fit.start;
     if (!empty || fit.start !== behind) yield fit;
-    if (how === "by byte" && empty && search.wide && (search.text.codePointAt(fit.end) ?? 0) > 127) throw new Error(`awk stops inside a character behind a fit of nothing, and the kit with it: ${search.own.source}`);
+    if (how === "by byte" && empty && search.wide && (search.text.codePointAt(fit.end) ?? 0) > 127) throw new ToolStop("awk", `the inside of a character behind a fit of nothing of '${search.own.source}'`);
     if (how === "anew" && search.own.hasEdge) search.text = BEHIND.repeat(fit.end) + search.text.slice(fit.end);
     if (!empty) behind = fit.end;
     at = empty ? search.behind(fit.end) : fit.end;
