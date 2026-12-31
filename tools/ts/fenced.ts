@@ -1,0 +1,172 @@
+// Starts a test run, a replay or a recording inside the fence, and nothing starts one any other way:
+//   bun tools/ts/fenced.ts <program> [argument …]      `bun` is the Bun that runs this file
+// The fence is the profile tests/fence.sb. Inside it nothing can be written, changed or removed but in the run's own folder,
+// by this program or by any program it starts. The program runs in the repository's folder, with its home, Claude's
+// configuration folder, bionic's gate store and the temp folder inside the run's folder; those go when it ends. What must
+// outlive it, it writes in the folder $BIONIC_FENCE_KEEP names, and a plain `cp -R` takes it from there afterwards.
+// A shell script of the repository is run from a copy of it inside the run's folder: macOS's bash makes the file behind a
+// here-document in the system's temp folders or, where it can write in neither, in the folder it stands in, whatever TMPDIR
+// says, and the repository's own folder cannot be written.
+// Whoever puts the fence up, this file or a guard that starts it inside, makes the run's folder, hands it over as
+// $BIONIC_FENCE_RUN, and makes the mark beside it. The name proves nothing, since anyone can set it: the mark and the
+// trials do.
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { constants, homedir, tmpdir, userInfo } from "node:os";
+import { dirname, isAbsolute, join, relative } from "node:path";
+import { removeTree } from "../../payload/ts/kit/fs.ts";
+import { thisShell } from "../../payload/ts/kit/out.ts";
+
+export const SELF = realpathSync(import.meta.path);
+export const ROOT = dirname(dirname(dirname(SELF)));
+export const FENCE = join(ROOT, "tests/fence.sb");
+/** The home the account has, whatever $HOME says. */
+export const HOME = userInfo().homedir;
+/** The code of a run that was refused: nothing of it started. */
+export const REFUSED = 77;
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+// ---- is this the fence
+
+/** Where the trials are made. */
+export interface Places {
+  /** There, and unreadable inside this profile and no other. */
+  readonly mark: string;
+  readonly repository: string;
+  readonly home: string;
+  /** The folder the run's folder stands in. */
+  readonly beside: string;
+  /** The one place that can be written. */
+  readonly inside: string;
+}
+export function placesOf(run: string): Places {
+  return { mark: `${run}.mark`, repository: ROOT, home: HOME, beside: dirname(run), inside: run };
+}
+
+/** Why the fence cannot be taken to be up, or undefined when it is. */
+export function whyNoFence(run: string | undefined, places: Places = placesOf(run ?? "")): string | undefined {
+  if (run === undefined || run === "") return "BIONIC_FENCE_RUN names no folder";
+  if (!isAbsolute(run) || attempt(() => realpathSync.native(run)) !== run) return `BIONIC_FENCE_RUN is no folder's whole path with its links followed: ${run}`;
+  for (const place of [places.repository, places.home]) if (isUnder(place, run)) return `the run's folder ${run} lies in ${place}`;
+
+  if (attempt(() => lstatSync(places.mark).isFile()) !== true) return `the mark ${places.mark} is not there`;
+  const read = attempt(() => readFileSync(places.mark).length);
+  if (read !== "EPERM") return `the mark ${places.mark} can be read, or fails to be for another reason: ${String(read)}`;
+
+  for (const place of [places.repository, places.home, places.beside]) {
+    const made = tryToMake(place);
+    if (made === "made") return `a file could be made in ${place}`;
+    if (made !== "EPERM") return `the trial gave no answer in ${place}: ${made}`;
+  }
+  const own = tryToMake(places.inside);
+  return own === "made" ? undefined : `a file cannot be made in the run's own folder ${places.inside}: ${own}`;
+}
+
+/** Why this process may not run a test, or undefined: the fence is up, and the fenced start moved the home. */
+export function whyNoTest(): string | undefined {
+  const run = process.env["BIONIC_FENCE_RUN"];
+  const why = whyNoFence(run);
+  if (why !== undefined || run === undefined) return why;
+  return isUnder(run, homedir()) ? undefined : `the home is not in the run's folder: ${homedir()}`;
+}
+
+/** What `act` gives, or the system's code for its refusal. */
+function attempt<T>(act: () => T): T | string {
+  try {
+    return act();
+  } catch (error) {
+    return error instanceof Error && "code" in error ? String(error.code) : String(error);
+  }
+}
+/** Makes a new file and removes that one file again. */
+function tryToMake(folder: string): string {
+  const path = join(folder, `.fence-trial-${randomUUID()}`);
+  return attempt(() => {
+    closeSync(openSync(path, "wx"));
+    unlinkSync(path);
+    return "made";
+  });
+}
+function isUnder(folder: string, path: string): boolean {
+  const way = relative(folder, path);
+  return way !== ".." && !way.startsWith("../") && !isAbsolute(way);
+}
+
+// ---- the start
+
+/** Starts a program in the repository's folder and gives its exit code as a shell does. */
+export type Start = (program: string, words: readonly string[], env: Env) => number;
+const really: Start = (program, words, env) => {
+  const ran = spawnSync(program, words, { cwd: ROOT, env, stdio: "inherit" });
+  if (ran.error !== undefined) return refuse(`${program} did not start: ${ran.error.message}`);
+  return ran.status ?? 128 + (ran.signal === null ? 0 : constants.signals[ran.signal]);
+};
+
+function refuse(why: string): number {
+  process.stderr.write(`fenced: ${why}\n`);
+  return REFUSED;
+}
+
+/** Puts the fence up and starts this file again inside it, so both ways in are one path from there on. */
+export function putUp(words: readonly string[], start: Start = really, temp: string = tmpdir()): number {
+  const run = realpathSync.native(mkdtempSync(join(temp, "bionic-fence.")));
+  writeFileSync(`${run}.mark`, randomUUID(), { flag: "wx", mode: 0o600 });
+  return start("/usr/bin/sandbox-exec", ["-f", FENCE, "-D", `RUN=${run}`, process.execPath, SELF, ...words], { ...process.env, BIONIC_FENCE_RUN: run });
+}
+
+/** The caller's session, its git, its hosts and its tools' own folders are not the run's. */
+const CALLERS = /^(CLAUDE|GIT_|GH_|GITHUB_|XDG_|BUN_|npm_|ZDOTDIR$|BIONIC_\w*(HOME|DIR|FILE|ROOT|LOG|STORE|CACHE)$)/;
+
+// macOS's mktemp, given no template, takes the system's temp folder whatever TMPDIR says, and the fence refuses that. This
+// stands before it on the path and hands it the run's temp folder; a call with a template goes through as it came.
+const MKTEMP = `#!/bin/sh
+value=
+for word; do
+  if [ -n "$value" ]; then value=; continue; fi
+  case $word in
+    --*) ;;
+    -*[tp]) value=next ;;
+    -*) ;;
+    *) exec /usr/bin/mktemp "$@" ;;
+  esac
+done
+exec /usr/bin/mktemp -p "$TMPDIR" "$@"
+`;
+
+function inside(run: string, words: readonly string[]): number {
+  const [program = "", ...rest] = words;
+  // Each start has a folder of its own: a test may start another inside the same run, and must find its own still there.
+  const place = mkdtempSync(join(run, "start."));
+  const [home, config, gate, temp, bin, keep] = [join(place, "home"), join(place, "config"), join(place, "gate"), join(place, "tmp"), join(place, "bin"), join(run, "keep")];
+  for (const folder of [home, config, gate, temp, bin, keep]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(bin, "mktemp"), MKTEMP, { mode: 0o755 });
+
+  const code = really(program === "bun" ? process.execPath : program, rest, {
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !CALLERS.test(name))),
+    PWD: ROOT, HOME: home, CLAUDE_CONFIG_DIR: config, BIONIC_GATE_DIR: gate, TMPDIR: temp, TMPPREFIX: join(temp, "zsh"),
+    PATH: `${bin}:${process.env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"}`, BIONIC_FENCE_RUN: run, BIONIC_FENCE_KEEP: keep,
+  });
+
+  // What cannot be removed, such as a folder a test made unreadable, stays in the run's folder, which the system clears: the
+  // program's own code is the answer.
+  attempt(() => {
+    removeTree(thisShell(), place, readdirSync(place).map((name) => join(place, name)));
+    rmdirSync(place);
+  });
+  if (attempt(() => readdirSync(keep).length > 0) === true) process.stderr.write(`fenced: what the run kept is in ${keep}\n`);
+  return code;
+}
+
+if (import.meta.main) {
+  const words = process.argv.slice(2);
+  const run = process.env["BIONIC_FENCE_RUN"];
+  const begin = (): number => {
+    if (words.length === 0) return refuse("usage: bun tools/ts/fenced.ts <program> [argument …]");
+    if (run === undefined) return putUp(words);
+    const why = whyNoFence(run);
+    return why === undefined ? inside(run, words) : refuse(`nothing was started: ${why}`);
+  };
+  process.exit(begin());
+}

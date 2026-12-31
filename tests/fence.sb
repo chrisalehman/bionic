@@ -1,0 +1,17 @@
+(version 1)
+; The fence a test run starts inside. The run may read everything but its mark and may start any program.
+; It may write only inside the one folder it is handed, and to device files.
+; Parameter RUN: the run's folder, as an absolute path with every link resolved.
+(allow default)
+
+; Removal is a kind of writing: a run that can write nowhere else can delete nowhere else.
+(deny file-write*)
+(allow file-write*
+  (subpath (param "RUN"))
+  (subpath "/dev"))
+
+; The mark beside the run's folder exists and cannot be read. A program that can read it is not inside this fence.
+(deny file-read-data (literal (string-append (param "RUN") ".mark")))
+
+; macOS starts no setuid program inside a profile. The shell's liveness checks call ps, which writes no file.
+(allow process-exec* (literal "/bin/ps") (with no-sandbox))

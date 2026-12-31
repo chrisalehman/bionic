@@ -16,6 +16,8 @@ Read the first three parts whole. The tables at the end say which kit operation 
 
 `bun run check` passes before you hand in. It checks the types of the whole tree. It also refuses what the compiler lets through: a value with no type, `as` and `!` (save on `JSON.parse`), a number asked as true or false, a promise nobody awaits, and a module that reaches past the kit. The compiler is needed only for this check, never to build or to run the program.
 
+A test is started as `bun tools/ts/fenced.ts bun test <file>`, with the file's path in the repository, and in no other way: the system then refuses every write outside the run's own folder. The first import of a test file is `"./preload.ts"`, which ends a run that is not inside that fence. The packages are fetched before, outside it, with `bun install --frozen-lockfile`.
+
 ### The state
 
 `st` is the first argument of every function that reads or sets a shared variable, or reaches the environment, the folder, the clock or a stream, or calls one that does. It holds what the shell held:
@@ -464,6 +466,33 @@ A shell session may hold or want the same lock at the same moment. So take it by
 - A trap runs where the program waits: `pause`, `waitFor`, `withDeadline`. `sleep` is for a short wait where no trap is set.
 
 ## 4. Other shapes you will meet
+
+### Removing a folder
+
+```sh
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/bionic.XXXXXX")" || return 1
+rm -rf "$tmp"
+[ -z "$_KEYS_HOME" ] || rm -rf "$_KEYS_HOME/.reap"
+```
+<!-- with: declare const _KEYS_HOME: string; -->
+```ts
+export function clears(st: Shell): StatusOnly {
+  const temp = st.env["TMPDIR"] || "/tmp";
+  const tmp = tempFolder(st, `${temp}/bionic.XXXXXX`);
+  if (tmp === "") return 1;
+  removeTree(st, temp, [tmp]);
+  return _KEYS_HOME === "" ? 0 : removeTree(st, _KEYS_HOME, [`${_KEYS_HOME}/.reap`]);
+}
+```
+
+`removeTree` is the only way a folder goes with what it holds. Its second argument is **the owner: the folder the shell built the path under**. You name it at each of the 59 places where the shell runs `rm -rf`.
+
+- Read the owner off the line that made the path, never off the path: `dirname(tmp)` is right for every path there is, so it refuses nothing.
+- Name the nearest one. The folder a path sits in must be the owner or lie in it, so the owner itself is never removed.
+- The whole call is refused, and the program ends as a fault does, when a path is empty, is the root, is or ends in `.` or `..`, is the home or holds it, or is not in the owner; and when the owner is empty, the root, the home or a folder that holds it.
+- The shell's `rm -rf ""` did nothing and went on. Where the shell could come to a removal with an empty path, ask first: `if (tmp !== "") removeTree(…)`.
+- A link goes and what it points at stays. `removeFile` is `rm -f`: it leaves a folder and gives 1.
+- Where a removal has no folder that bionic made or was handed above it, stop and ask for its owner.
 
 ### Splitting
 
