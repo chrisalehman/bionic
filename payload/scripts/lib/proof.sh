@@ -735,6 +735,14 @@ proof_refutes() {
   [ -z "$f" ] || { _proof_heads "${d%/}"; PROOF_AT="$_PROOF_AT" _proof_findings_awk 3 $f; } | ST="$st" awk -F'\t' -v d="$d" 'BEGIN { n = split(ENVIRON["ST"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], w, " "); s[w[1]] } }
       NF == 3 && (r = substr($1, length(d) + 1) "#" $2) in s { print (k == "" ? r " " $3 : r == k ? $3 : "") }' k="${2:-}" | awk NF
 }
+# refuted_ref <plan> <criterion> -> what the person rules to end its refutation, `<record>#<n>`, its cause, or `<record>#<criterion>`; 1 none, 2 unread
+refuted_ref() {
+  local l r
+  l="$(_proof_ask "$1" reader_refuted "$1")" || return
+  l="$(awk -F'\t' -v c="$2" '$1 == c { print $2; exit }' <<< "$l")"; [ -n "$l" ] || return 1
+  r="$(proof_refutes "$1" 2>/dev/null)" || return 2
+  C="$2" awk -v r="$l#" 'BEGIN { c = ENVIRON["C"] } index($0, r) == 1 && substr($0, length($1) + 2) == c { c = substr($1, length(r) + 1); exit } END { print r c }' <<< "$r"
+}
 # proof_finding_sentence <plan> <record>#<n> [<state>] -> `<where><TAB><sentence>`: the finding's newest stated
 # sentence and where it is shown, by its state (read when not given):
 #   carried  at defer: the approval, the release entry's Known limits and the pull request; with none, one is owed
@@ -779,6 +787,10 @@ _proof_finding_item() {
 finding_read() {
   local plan="$1" id="$3" rec="${3%#*}" n="${3##*#}" k l held="" add s="${3//[[:cntrl:]|]/ }"
   FR_S=""; FR_R=""; FR_P=""; FR_W=""; FR_T=""; FR_WHY=""; s="${s%#*}"
+  case "$n" in *[!0-9]*)
+    k="$(refuted_ref "$plan" "$n")"; case "$?:$k" in "0:$id") FR_SAY=""; return 0 ;; 2:*) FR_WHY="$(bionic_unread "the run's facts")"; return 2 ;; esac
+    FR_WHY="${k:+$n is ruled by its cause, $k: }$s refutes no $n that stands with no cause to name"; return 1 ;;
+  esac
   _proof_roots_load; add="proof-add review $s --question <question> --reader <name>"
   proof_registered "$plan" "$(docs_root "$2")" "$rec"
   case $? in
@@ -807,6 +819,7 @@ finding_says() {
   finding_read "$1" "$2" "$3" || return
   case "$4" in defer) w="it ships as a known limit" ;; fix) ;; *) return 1 ;; esac
   [ "${FR_SAY:--}" != - ] || FR_SAY="$FR_T"
+  [ -n "$FR_S" ] || { FINDING_SAYS="$3, a criterion that review refuted: it ships not met"; [ "$4" = defer ]; return; }
   FINDING_SAYS="$3, rated $FR_S, \"$FR_SAY\": $w"
 }
 deferral_escape() {  # <folded sentence> -> as the log holds it: \ for a backslash, \" for a quote
@@ -860,14 +873,14 @@ finding_ruled() {
   local p="$1" id="$3" to="$4" why q="" a h OWED_ROOT="$2" OWED_PLAN="$1"
   bionic_need owed.sh owed_settle && why="$(finding_text "$6")" && a="$(proof_refutes "$p" "$id" "$2")" \
     && finding_read "$p" "$2" "$id" && [ "$FR_P" != asked ] || return 1
-  finding_call "$p" "$2" "$id" "$to" "$5" "$why" "$(finding_text "$7")" "${@:8}" || return 1
+  if [ -z "$FR_S" ]; then a="${id##*#}"; else finding_call "$p" "$2" "$id" "$to" "$5" "$why" "$(finding_text "$7")" "${@:8}" || return 1; fi
   { owed_close "$(carry_owed_key "$id")" "finding-move $to"
     if [ "$to" = defer ]; then
       h="$(proof_branch_head "$p" "$2" 2>/dev/null)" || h=""
-      for a in $a; do
+      while IFS= read -r a; do [ -n "$a" ] || continue
         proof_waiver_event "$p" "ac=$a" ${h:+"head=$h"} "by=$5" "why=$why" "via=$id"
-        owed_close "waive:$a" waive; owed_close "row:$a" waive
-      done
+        owed_close "waive:$a" waive </dev/null; owed_close "row:$a" waive </dev/null
+      done <<< "$a"
       # The finding is carried, so its item stays open until the release approval's reply closes it.
       owed_answer "$(finding_owed_key "$id")" carry "release approval"
     fi

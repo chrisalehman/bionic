@@ -158,8 +158,8 @@ _READER_FACTS_AWK="$_READER_VERDICT_AWK$_READER_FIRST_AWK"'
     if (named in idk) { m = split(idk[named], ik, ","); for (i = 1; i < m; i++) id = id SUBSEP ik[i] "=" f[ik[i]] }
     else id = id SUBSEP body
     if (t == "tree" && f["at"] == "") id = id SUBSEP body
-    # two review records are two readings
-    if (named == "proof" && f["kind"] == "review") id = id SUBSEP "evidence=" f["evidence"]
+    # two review records are two readings, each with its own verdicts, and one given again takes back nothing it refuted
+    if (named == "proof" && f["kind"] ~ /^(review|verdict)$/) id = id SUBSEP "evidence=" f["evidence"] SUBSEP f["refutes"] SUBSEP (f["verdict"] == "REFUTED")
     # a counted hand is one fact, a timed one keyed by its time; a cancel hits each
     if (t == "hand" && f["n"] != "") id = t SUBSEP "n"
     else if (t == "hand" && f["at"] != "") { act[id SUBSEP "at=" f["at"]] = id; id = id SUBSEP "at=" f["at"] }
@@ -1301,33 +1301,29 @@ _reader_facts3() {  # <plan>
 # of those that wrote no verdict (pass CONFIRMED, fail REFUTED, flag none). A criterion whose Test cell names a
 # section is met, as a proof, by the whole run's log at a proven version that reads its file green while its suite
 # holds the section there (lib/proof.sh `proof_suite_met`): nothing is registered for it. A failed proof newer than
-# what met it leaves it pending, save over a waiver; a failed review with no verdict rows reads it refuted until a newer
-# proof, save a waived one or a measure, whose own record holds its figures.
+# what met it leaves it pending, save over a waiver.
 # A criterion a reading refuted, by a REFUTED row or by a cause of it (`refutes=` on the review's proof), stays refuted
-# whatever proof is newer, by nothing, its evidence kept (`pending` with none), and its auditor REFUTED: a proof is the
-# word of the run that was refuted. It ends with a later reading of it, at the version refuted or one that stands on it,
-# that gives another word or passes the whole; for a cause, with a reading after its fix landed; or with the person's
-# ruling: a waiver given before it, or after it one that names what it rules (`via=`, `said=`). 1 for none.
+# whatever proof or reading is newer, by nothing, its evidence kept (`pending` with none), and its auditor REFUTED: a proof
+# is the word of the run that was refuted. It ends one way, a reading after its fix landed (`_reader_causes`), or with the
+# person's ruling: a waiver given before it, or after it one that names what it rules (`via=`, `said=`). A failed review
+# that names no criterion refutes none: its word is the auditor's alone. 1 for none.
 reader_cells() {
-  local _rc_plan="$1" _rc_heads _rc_test _rc_facts _rc_suite _rc_out _rc_past="" _rc_cause="" _rc_moved="" a b
+  local _rc_plan="$1" _rc_heads _rc_test _rc_facts _rc_suite _rc_out _rc_cause="" _rc_moved="" a
   _rc_test="$(plan_read_criteria "$_rc_plan" 2>/dev/null)" || _rc_test=""
   [ -n "$_rc_test" ] || return 1
   _rc_facts="$(reader_facts "$_rc_plan")" || return
   _rc_heads="$(_reader_covered "$_rc_plan" "$_rc_facts")" || return 2
   # The suite is read only when the fold asks for it: a criterion naming a section still waits beside a whole run's proof.
   _rc_suite=""; case "$_rc_facts" in *kind=regression*) _rc_suite="?" ;; esac
-  case "$_rc_facts" in *'|refutes='*) _rc_cause="$(_reader_causes "$_rc_plan")" || return 2 ;; esac
+  case "$_rc_facts" in *'|refutes='*|*'|verdict=REFUTED|'*) _rc_cause="$(_reader_causes "$_rc_plan" "$_rc_facts")" || return 2 ;; esac
   # A row counts over a correction of it only in the document as approved, the plan when that holds the rows itself.
   case "$_rc_facts" in *'|ev=place|'*) a=2; ! plan_read_heading "$_rc_plan" "$PLAN_READ_CRITERIA" >/dev/null || a=3
     bionic_need plan.sh plan_step_changed && ! plan_step_changed "$_rc_plan" "$a" && [ -n "$PLAN_STEP_WAS" ] || _rc_moved=1 ;; esac
-  while _rc_out="$(_reader_cells_fold)" || return; do
-    case "$_rc_out" in
-      $'\034need') _rc_suite=""; ! bionic_need proof.sh proof_suite_met || _rc_suite="$(proof_suite_met "$_rc_plan")" ;;
-      $'\034past '*) read -r _ a b <<< "$_rc_out"
-        git -C "$(dirname "$(proof_run_plan "$_rc_plan")")" merge-base --is-ancestor "$a" "$b" 2>/dev/null; _rc_past="$_rc_past $a:$b=$?" ;;
-      *) break ;;
-    esac
-  done
+  _rc_out="$(_reader_cells_fold)" || return
+  if [ "$_rc_out" = $'\034need' ]; then
+    _rc_suite=""; ! bionic_need proof.sh proof_suite_met || _rc_suite="$(proof_suite_met "$_rc_plan")"
+    _rc_out="$(_reader_cells_fold)" || return
+  fi
   [ -z "$_rc_out" ] || printf '%s\n' "$_rc_out"
 }
 # reader_refuted <plan> -> `<criterion> TAB <record>` per criterion that stands refuted, <record> what refuted it.
@@ -1335,22 +1331,41 @@ reader_refuted() { _RC_ASK=1 reader_cells "$1"; }
 # reader_places <plan> -> `<criterion> TAB <the design's test> TAB <the corrected one> TAB <how it stands>` per criterion whose
 # test is corrected on the record: waiting, confirmed by <record>, approved in the design, or replaced by the design.
 reader_places() { _RC_ASK=place reader_cells "$1"; }
-# _reader_causes <plan> -> ` <record>:<criterion>` per criterion a standing cause refutes, but one whose landed fix a later
-# reading of its question holds; 2 unread.
+# _reader_causes <plan> <facts> -> ` <record>:<criterion>` per criterion a review refuted that no reading has cleared since; 2
+# unread. A reading clears it when it stands past the version refuted with code between, holds the landed fix of each cause that
+# names it, and, where the review gave it a row, gives it another word or passes the whole. With no cause to name the fix,
+# the code between is it.
 _reader_causes() {
-  local plan tree refs st fixed id c h k e q a b _
+  local plan tree refs fixed e x hs ys c h y seen=" "
   bionic_need proof.sh proof_refutes && plan="$(proof_run_plan "$1")" && tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)" || return 2
-  refs="$(proof_refutes "$plan" "" "$tree")" && st="$(proof_findings_standing "$plan" "$tree")" && fixed=$'\n'"$(proof_fixed "$plan" "$tree")" && _proof_reviews_load "$plan" || return 2
-  while read -r id c; do
-    case "$(awk -v i="$id" '$1 == i { print $4 }' <<< "$st")$fixed" in fixed*$'\n'"$id"$'\t'*)
-      h="${fixed#*$'\n'"$id"$'\t'*$'\t'}"; h="${h%%$'\t'*}"
-      q="$(awk -F'\t' -v e="${id%#*}" '$2 == e && $1 == "R" { print $7; exit }' <<< "$_PROOF_REVIEWS")"
-      while IFS=$'\t' read -r k e _ a _ _ b _; do
-        [ "$k" != R ] || [ "$b" != "$q" ] || [ "$e" = "${id%#*}" ] || ! git -C "$tree" merge-base --is-ancestor "$h" "$a" 2>/dev/null || continue 2
-      done <<< "$_PROOF_REVIEWS" ;;
-    esac
-    [ -z "$id" ] || printf ' %s:%s' "${id%#*}" "$c"
-  done <<< "$refs"
+  refs="$(proof_refutes "$plan" "" "$tree" 2>/dev/null)" && fixed="$(proof_fixed "$plan" "$tree")" || return 2
+  while IFS=$'\t' read -r e x hs ys c; do
+    [ -n "$c" ] || continue
+    for y in ${ys//,/ }; do
+      case "$seen" in *" $x:$y="*) ;; *)
+        git -C "$tree" merge-base --is-ancestor "$x" "$y" 2>/dev/null && { facts_cover "$plan" "$x" "$y" >/dev/null 2>&1; [ $? = 1 ]; }
+        seen="$seen$x:$y=$? " ;; esac
+      case "$seen" in *" $x:$y=0 "*) ;; *) continue ;; esac
+      for h in ${hs//,/ }; do [ "$h" = - ] || git -C "$tree" merge-base --is-ancestor "$h" "$y" 2>/dev/null || continue 2; done
+      continue 2
+    done
+    printf ' %s:%s' "$e" "$c"
+  done <<< "$(printf '%s\n\034\n%s\n\034\n%s\n' "$refs" "$fixed" "$2" | awk -F'|' "$_READER_AWK"'
+    function refute(c, x, q) { if (!((e, c) in at)) { ord[++n] = e SUBSEP c; Q[e, c] = q }; at[e, c] = x }
+    $0 == "\034" { part++; next }
+    $0 == "" { next }
+    !part { i = index($0, " "); id = e = substr($0, 1, i - 1); sub(/#[0-9]+$/, "", e); ids[e, substr($0, i + 1)] = ids[e, substr($0, i + 1)] " " id; next }
+    part == 1 { split($0, b, "\t"); fix[b[1]] = b[3]; next }
+    ev() != "proof" { next }
+    { k = line_kv("kind"); e = line_kv("evidence"); x = line_kv("head") }
+    k == "review" && (q = line_kv("question")) != "" { rq[++r] = q; rh[r] = x; re[r] = e; whole[r] = line_kv("result") == "pass" && line_kv("scope") != "piece"
+      for (i = split(line_kv("refutes"), m, ","); i; i--) refute(m[i], x, q) }
+    k == "verdict" { said[x, e]; c = line_kv("ac"); if (line_kv("verdict") == "REFUTED") { refute(c, x, "evidence"); row[e, c] } else word[c] = word[c] "," x }
+    END { for (i = 1; i <= n; i++) { split(ord[i], m, SUBSEP); e = m[1]; c = m[2]; hs = ys = ""
+        for (j = split(ids[e, c], b, " "); j; j--) hs = hs "," (b[j] in fix ? fix[b[j]] : "open")
+        if (hs !~ /open/) { ys = (e, c) in row ? word[c] : ""
+          for (j = 1; j <= r; j++) if (rq[j] == Q[e, c] && !(re[j] == e && rh[j] == at[e, c]) && (!((e, c) in row) || whole[j] && !((rh[j], re[j]) in said))) ys = ys "," rh[j] }
+        print e "\t" at[e, c] "\t" (hs == "" ? "-" : substr(hs, 2)) "\t" (ys == "" ? "-" : substr(ys, 2)) "\t" c } }')"
 }
 # _reader_covered <plan> <facts> -> the evidence reviews' heads that cover the working branch's (lib/proof.sh `facts_cover`):
 # worked out here, so no caller can leave them out. One whose lines precede that head's newest review with no verdict
@@ -1379,15 +1394,12 @@ _reader_covered_made() {  # <plan> <working head> <review's head>… -> those th
   for x; do [ "$x" != "$h" ] && ! facts_cover "$plan" "$x" "$h" >/dev/null 2>&1 || hs="${hs:+$hs }$x"; done
   printf '%s' "$hs"
 }
-_reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034need line when the suite must be read first, one \034past when git must
-  printf 'E\n%s\nM\n%s\nF\n%s\n' "$_rc_test" "$_rc_suite" "$_rc_facts" | awk -F'|' -v hs="$_rc_heads" -v anc="$_rc_past " -v cause="$_rc_cause " -v ask="${_RC_ASK:-}" -v moved="$_rc_moved" "$_READER_AWK$_READER_WHOLE_AWK$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
+_reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034need line when the suite must be read first
+  printf 'E\n%s\nM\n%s\nF\n%s\n' "$_rc_test" "$_rc_suite" "$_rc_facts" | awk -F'|' -v hs="$_rc_heads" -v cause="$_rc_cause " -v ask="${_RC_ASK:-}" -v moved="$_rc_moved" "$_READER_AWK$_READER_WHOLE_AWK$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
     function cell(s, k,   n, i, c) { n = split(s, c, "\t"); for (i = 1; i <= n; i++) if (index(c[i], k "=") == 1) return substr(c[i], length(k) + 2); return "" }
     function held(c) { return (by[c] != "waiver" && lost[c] > met[c]) ? "" : by[c] }
-    # later(c, y): a reading at y lifts the refutation of c only from the version refuted on.
-    function later(c, y,   x) {
-      x = rh[c]; if (x == y || index(anc, " " x ":" y "=0 ")) return 1
-      if (!index(anc, " " x ":" y "=") && past == "") past = x " " y; return 0
-    }
+    # refute(c, rk): the review rk refutes c, from the first line that says it.
+    function refute(c, rk) { if ((c, rk) in cs) return; cs[c, rk] = NR; cp[c, rk] = (by[c] == "waiver"); if (index(cause, " " rk ":" c " ")) cr[c] = cr[c] "\t" rk }
     function stands(c, at, pre) { return at && !pre && rv[c] < at }
     function same(a, b) { return index(a, b) == 1 && length(a) == length(b) }
     # placed(c): how the correction of the test of c stands, empty for none. It counts once confirmed: by a CONFIRMED verdict
@@ -1412,14 +1424,12 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
     e == "proof" && line_kv("kind") == "regression" { whole = 1 }
     whole_result() { ran[line_kv("head")] = NR }
     # A review and its verdicts share a head and a record, the review first. A flag names no criterion it holds back.
-    e == "proof" && line_kv("kind") == "review" && (x = line_kv("refutes")) != "" { rk = line_kv("evidence")
-      for (i = split(x, m, ","); i; i--) if (!((k = m[i]) SUBSEP rk in cs)) { cs[k, rk] = NR; cp[k, rk] = (by[k] == "waiver"); if (index(cause, " " rk ":" k " ")) cr[k] = cr[k] "\t" rk } }
-    e == "proof" && line_kv("kind") == "review" && line_kv("question") == "evidence" && line_kv("result") == "pass" && line_kv("scope") != "piece" { ps[++np] = NR; ph[np] = line_kv("head"); pk[np] = line_kv("evidence") }
+    e == "proof" && line_kv("kind") == "review" && (x = line_kv("refutes")) != "" { for (i = split(x, m, ","); i; i--) refute(m[i], line_kv("evidence")) }
     e == "proof" && line_kv("kind") == "review" && line_kv("question") == "evidence" && (line_kv("head") in cov) { r = line_kv("result")
       rk = line_kv("head") SUBSEP line_kv("evidence"); rseq[rk] = NR; rres[rk] = (r == "pass") ? "CONFIRMED" : (r == "flag") ? "" : "REFUTED" }
     e == "proof" && line_kv("kind") == "verdict" { x = line_kv("head"); said[x, line_kv("evidence")] = 1
       if ((c in pn) && line_kv("verdict") == "CONFIRMED" && same(line_kv("test"), pl[c])) pv[c] = line_kv("evidence")
-      if (c in seen) { if (line_kv("verdict") == "REFUTED") { rs[c] = NR; rh[c] = x; rr[c] = line_kv("evidence"); rp[c] = (by[c] == "waiver") } else if (rs[c] && later(c, x)) rs[c] = 0 }
+      if (line_kv("verdict") == "REFUTED") refute(c, line_kv("evidence"))
       if (x in cov) { if (c in seen) { vd[c] = line_kv("verdict"); vseq[c] = NR } }; next }
     c == "" || !(c in seen) { next }
     e == "approval" { g = line_kv("by"); gsub(/[^A-Za-z0-9._-]+/, "-", g); sub(/^-+/, "", g); sub(/-+$/, "", g)
@@ -1434,8 +1444,6 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
         if (ask == "place") print c "\t" pw[c] "\t" pl[c] "\t" x; else if (ask == "cell") at[c] = "\037" pl[c] " (" x ")"
         if (x !~ /design$/) { tf[c] = tt[c] = ""; if (x != "waiting" && test_named(pl[c])) { tf[c] = TN_FILE; tt[c] = TN_TITLE } } }
       if (ask == "place") exit
-      for (i = 1; i <= np; i++) if (!((ph[i], pk[i]) in said)) for (c in rs) if (rs[c] && ps[i] > rs[c] && later(c, ph[i])) rs[c] = 0
-      if (past != "") { print "\034past " past; exit }
       for (rk in rseq) if (!(rk in said) && rseq[rk] > wseq) { wseq = rseq[rk]; review = rres[rk] }
       if (probe && whole) for (i = 1; i <= n; i++) { c = ord[i]; if (tf[c] != "" && held(c) == "") { print "\034need"; exit } }
       for (i = 1; i <= n; i++) {
@@ -1443,14 +1451,12 @@ _reader_cells_fold() {  # -> reader_cells' rows over its _rc_* inputs; one \034n
         if (b == "" && slog != "" && (f in green) && ((tf[c], tt[c]) in sec) && ran[sver] + 0 >= lost[c] + 0) {
           b = "proof"; met[c] = ran[sver]; ev_[c] = slog; aud[c] = "" }
         ev1 = (b == "proof" || b == "waiver") ? ev_[c] : ""
-        if (b == "proof" && at_[c] == "" && aud[c] != "") { a = aud[c]; w = met[c] + 1 }
-        else if (c in vd && vseq[c] > wseq) { a = vd[c]; w = vseq[c] }
-        else { a = review; w = wseq }
-        no = stands(c, rs[c], rp[c]) ? rr[c] : ""
-        for (k = split(cr[c], m, "\t"); k > 1 && no == ""; k--) if (stands(c, cs[c, m[k]], cp[c, m[k]])) no = m[k]
+        a = (b == "proof" && at_[c] == "") ? aud[c] : ""; old = (a == "REFUTED" && tier[c] != "TM")
+        if (a == "") a = (c in vd && vseq[c] > wseq) ? vd[c] : review
+        no = ""; for (k = split(cr[c], m, "\t"); k > 1 && no == ""; k--) if (stands(c, cs[c, m[k]], cp[c, m[k]])) no = m[k]
         if (no != "") a = "REFUTED"
         if (ask == 1) { if (no != "") print c "\t" no; continue }
-        st = (b == "") ? "pending" : (no != "" || a == "REFUTED" && w > met[c] && b != "waiver" && tier[c] != "TM") ? "refuted" : "discharged"
+        st = (b == "") ? "pending" : (no != "" || old) ? "refuted" : "discharged"
         print c "\037" st "\037" (st == "refuted" ? "" : b) "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c] at[c]
       }
     }'
