@@ -159,10 +159,10 @@
   <text class="hook-entry" data-event="UserPromptSubmit" data-matcher="" data-guard="" data-hook="watch.sh" data-arg="--hand" x="300" y="876" font-size="9.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#2b3138"><tspan fill="#8b949e">plugin</tspan> UserPromptSubmit · --hand</text>
   <rect x="566" y="809" width="126" height="20" rx="4" fill="#eff8ff" stroke="#175cd3" stroke-width="1.2"/>
   <text x="629" y="823" font-size="10" font-weight="600" fill="#175cd3" text-anchor="middle">CONTEXT</text>
-  <text x="706" y="818" font-size="10.5" fill="#3a424c">The watcher: one a session, it runs the tick's pass with no model and writes what is owed to a list. Being async, it can</text>
-  <text x="706" y="834" font-size="10.5" fill="#3a424c">neither wake the session nor print in the chat. With --hand it gives that list to the orchestrator with the prompt, as</text>
+  <text x="706" y="818" font-size="10.5" fill="#3a424c">The watcher: one a session, it runs the tick's pass with no model and writes what is owed to a list. Being async, it does</text>
+  <text x="706" y="834" font-size="10.5" fill="#3a424c">not print in the chat. With --hand it gives that list to the orchestrator with the prompt, as</text>
   <text x="706" y="850" font-size="10.5" fill="#3a424c">context the person does not see; ruling-push.sh runs it after a tool call, for a turn that no prompt started. An act</text>
-  <text x="706" y="866" font-size="10.5" fill="#3a424c">handed over is not handed again inside its gap.</text>
+  <text x="706" y="866" font-size="10.5" fill="#3a424c">handed over is not handed again inside its gap. An act due with no turn under way has scripts/watch.ts start one.</text>
   <line x1="40" y1="890" x2="1360" y2="890" stroke="#c9ced6" stroke-width="1.2"/>
 
   <!-- ============================ the two ladders ============================ -->
