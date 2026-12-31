@@ -614,13 +614,13 @@ NT_A='BREAK\tb.test.sh\tstart its fix\te1\nFILL\tT3\tstart it'
 expect_eq "NT1 two acts due and no turn: nothing at minute 9, one message at minute 11 for both, none at the next passes; a fact moved is sent anew, alone" \
   "0 1 1 2|BREAK b.test.sh - start its fix; FILL T3 - start it|BREAK b.test.sh - start its fix" "$(nt_n "PASS $NT_A" "AGE 520" "PASS $NT_A") $(nt_n "PASS $NT_A" "AGE 640" "PASS $NT_A") $(nt_n "PASS $NT_A" "AGE 640" "PASS $NT_A" "AGE 640" "PASS $NT_A"
     ) $(nt_n "PASS $NT_A" "AGE 640" "PASS $NT_A" "PASS ${NT_A/e1/e2}" "AGE 640" "PASS ${NT_A/e1/e2}")|$(sed 's/; due .*//' "$TMPROOT/owl/phoned" | paste -sd'|' -)"
-expect_eq "NT2 a turn that started at minute 5 and has not ended: nothing at minute 11, nor at minute 30" "0" \
-  "$(nt_n "PASS $NT_A" "AGE 280" "TICK $NT_A" "AGE 340" "PASS $NT_A" "AGE 1140" "PASS $NT_A")"
+expect_eq "NT2 a turn that started at minute 5 and has not ended: nothing at minute 11, nor at minute 50, past any call's length" "0" \
+  "$(nt_n "PASS $NT_A" "AGE 280" "TICK $NT_A" "AGE 340" "PASS $NT_A" "AGE 2340" "PASS $NT_A")"
 expect_eq "NT3 an act due in a turn under way: nothing while its longest call can run, then one; the turn ended first: one at minute 11" "0 1 1" \
   "$(nt_n 'TICK LANDED\tT1' "AGE 900" "PASS $NT_A" "AGE 640" "PASS $NT_A") $(nt_n 'TICK LANDED\tT1' "AGE 900" "PASS $NT_A" "AGE 640" "PASS $NT_A" "AGE 900" "PASS $NT_A"
     ) $(nt_n 'TICK LANDED\tT1' END "AGE 900" "PASS $NT_A" "AGE 640" "PASS $NT_A")"
-NT_H="$NT_A\tdecide:D7"; expect_eq "NT4 of two acts, the one a question to the person holds is left to that question's own repeat" "1|BREAK" \
-  "$(nt_n "PASS $NT_H" "AGE 640" "PASS $NT_H")|$(cut -d' ' -f1 "$TMPROOT/owl/phoned")"
+NT_H="$NT_A\t\tdecide:D7"; expect_eq "NT4 of two acts, the one a question to the person holds is left to that question's own repeat" "BREAK b.test.sh - start its fix" \
+  "$(nt_n "PASS $NT_H" "AGE 640" "PASS $NT_H" >/dev/null; sed 's/; due .*//' "$TMPROOT/owl/phoned")"
 NT_E="$RWN/.bionic/tmp/watch-$SID.ended"; rm -f "$NT_E"; WH_HOOK="$OW_H/watch.sh" wh_start "$RWN" StopFailure OW_Q=1; wh_up "$RWN" 1; wh_kill
 expect_regex "NT5 a turn that died of an error has ended" '^[0-9]{10}$' "$(cat "$NT_E" 2>/dev/null)"
 RNT="$(wh_fill wn-no-turn)"; RWN="$RNT"; : > "$TMPROOT/nr.calls"
