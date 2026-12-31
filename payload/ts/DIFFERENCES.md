@@ -6,7 +6,7 @@ of language forces it. One difference has another reason: the folder removal ref
 that nothing bionic runs may delete outside its own folder (REQ-20).
 
 Add a line with each new difference, and change the count with it. `tests/shape.test.ts`, section DIFFERENCES, checks the
-count, the reasons, the places of the third part, and the fields of the fourth.
+count, the reasons and the places of the second table.
 
 Differences: 27
 
@@ -78,27 +78,7 @@ Places: 27
 
 ## Fields the comparison does not hold to the byte
 
-These are no differences of the program: two runs of the shell itself do not give them the same. `tools/record/cannot-repeat.tsv`
-says where each stands.
-
-| field | why it cannot repeat |
-|---|---|
-| unique-id | Made of the process number, a random number and a count. |
-| pid | The machine numbers each process. |
-| pid-name | A session file is named by the number of its process. |
-| holder | The process that holds a lock is named by its number. |
-| process-start | `ps` says when a process started by the system's clock, which nothing can pin. |
-| seconds | The shell's own counter of seconds reads the real clock. |
-| bash-clock | Under a newer bash a hook takes the time of its log line from the system's clock. |
-| start-cost | The doctor measures how long this machine takes to start a program. |
-| cpu | The processor time a run has used so far. |
-| killed-sleep | bash says that a sleep was ended, with its process number, once for each look the watcher took. |
-| progress | How many looks see a run at work depends on the machine. |
-| git-index | git keeps the disk number and the change time of each file in it. |
-| pid-file | The file holds a process number alone. |
-| bash-trace | A test's own trace of the lines a hook ran holds process numbers, and is no answer of the hook. |
-| watcher | The watcher goes on beside its test, so how often it has looked when the test comes back depends on the machine. |
-| at-once | One test starts eight calls of one hook at once, and which is first is not fixed. |
+The fields the judge does not compare are listed with their reasons in `tools/record/cannot-repeat.tsv`.
 
 ## Changed lines of a page or a registration
 

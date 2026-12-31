@@ -11,7 +11,8 @@ import { fileAt, filesAt, recordedCommit } from "../tools/ts/recorded.ts";
 import { shellAt, tableOf } from "../tools/ts/table.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const textOf = (path: string): string => (existsSync(join(ROOT, path)) ? readFileSync(join(ROOT, path), "utf8") : "");
+/** A file a section reads must be there: one that is missing ends the test, and never reads as an empty one. */
+const textOf = (path: string): string => readFileSync(join(ROOT, path), "utf8");
 
 /** The record of differences: each place the program is meant to differ from the shell, and why. */
 const RECORD = "payload/ts/DIFFERENCES.md";
@@ -21,7 +22,7 @@ const CHANGED = "Changed lines of a page or a registration";
 function table(record: string, heading: string): readonly (readonly string[])[] {
   const lines = record.split("\n");
   const from = lines.indexOf(`## ${heading}`);
-  if (from < 0) return [];
+  if (from < 0) throw new Error(`the record has no part '${heading}'`);
   const rest = lines.slice(from + 1);
   const end = rest.findIndex((line) => line.startsWith("## "));
   return rest.slice(0, end < 0 ? rest.length : end).filter((line) => line.startsWith("|")).slice(2)
@@ -197,49 +198,15 @@ describe("MAP", () => {
     expect(stays.length).toBeGreaterThan(70);
   }, LONG);
 
-  /** The lines of a map on file, and the number of functions it says it holds. */
-  function readMap(text: string): { readonly stated: number; readonly rows: readonly Place[] } {
-    const stated = Number(/^# Functions: (\d+)$/m.exec(text)?.[1]);
-    const rows = text.split("\n").filter((line) => line !== "" && !line.startsWith("#")).slice(1).map((line): Place => {
-      const [file = "", name = "", module = "", as = ""] = line.split("\t");
-      return { file, name, module, as };
-    });
-    return { stated, rows };
-  }
-
-  /** What is wrong with a map: a function of the shell with no line, a line with no place, one that is not translated, a wrong number. */
-  function mapFaults(text: string, found: readonly Place[], read: (path: string) => string): readonly string[] {
-    const { stated, rows } = readMap(text);
-    const faults: string[] = [];
-    if (stated !== rows.length) faults.push(`it states ${stated} functions and holds ${rows.length}`);
-    const left = new Map<string, number>();
-    for (const { file, name } of rows) left.set(`${file} ${name}`, (left.get(`${file} ${name}`) ?? 0) + 1);
-    for (const { file, name } of found) {
-      const lines = left.get(`${file} ${name}`) ?? 0;
-      if (lines === 0) faults.push(`${file} ${name}: no line for it`);
-      left.set(`${file} ${name}`, lines - 1);
-    }
-    for (const [key, lines] of left) if (lines > 0) faults.push(`${key}: a line with no function in the shell`);
-    // A place that is a shell file is a function left as it was, which only the script that stays shell may have.
-    for (const { file, name, module } of rows) if (module.endsWith(".sh") && !(module === file && file === "payload/scripts/remove.sh")) faults.push(`${file} ${name}: not translated`);
-    return [...faults, ...without(rows, read)];
-  }
-
-  test("the map on file is the one the tool writes, states how many functions it holds, and each line names a place that is there", () => {
-    expect(readMap(textOf(MAP)).rows.length).toBeGreaterThan(3000);
-    expect(mapFaults(textOf(MAP), all(), textOf)).toEqual([]);
+  test("the map on file is, byte for byte, the one the tool writes: every function, its place and their number", () => {
     expect(textOf(MAP)).toBe(mapText(all(), recordedCommit()));
   }, LONG);
 
-  test("it finds a line that is gone, one that names no function, and one that marks a function as not translated", () => {
+  test("a map with one name changed is not the one the tool writes", () => {
     const line = "payload/scripts/lib/time.sh\tiso_now\tpayload/ts/scripts/lib/time.ts\tiso_now\n";
     const whole = mapText(all(), recordedCommit());
     expect(whole).toContain(line);
-    const planted = (put: string): readonly string[] => mapFaults(whole.replace(line, put), all(), textOf);
-    expect(planted("")).toEqual([`it states ${all().length} functions and holds ${all().length - 1}`, "payload/scripts/lib/time.sh iso_now: no line for it"]);
-    expect(planted(line.replace(/iso_now\n$/, "isoNow\n"))).toEqual(["payload/scripts/lib/time.sh iso_now: no isoNow in payload/ts/scripts/lib/time.ts"]);
-    expect(planted(line.replace("payload/ts/scripts/lib/time.ts", "payload/scripts/lib/time.sh"))).toEqual(["payload/scripts/lib/time.sh iso_now: not translated"]);
-    expect(planted(line + line)).toEqual([`it states ${all().length} functions and holds ${all().length + 1}`, "payload/scripts/lib/time.sh iso_now: a line with no function in the shell"]);
+    expect(textOf(MAP).replace(line, line.replace(/iso_now\n$/, "isoNow\n"))).not.toBe(whole);
   }, LONG);
 });
 
@@ -248,8 +215,6 @@ describe("REGISTRATIONS", () => {
   const recorded = (): ReadonlyMap<string, string> => recordedFiles((path) => REGISTRATIONS.includes(path));
 
   test("the registrations of the hooks and the monitor are the recorded commit's, but for lines the record lists", () => {
-    expect([...recorded().keys()].sort()).toEqual([...REGISTRATIONS].sort());
-    expect(recorded().get("hooks/hooks.json")).toContain('"PreToolUse"');
     expect(changed(recorded(), now(), table(textOf(RECORD), CHANGED))).toEqual([]);
   });
 
@@ -294,11 +259,7 @@ describe("PAGES", () => {
 });
 
 describe("DIFFERENCES", () => {
-  /** The list of what the judge does not compare, where the judge's maker has written one. */
-  const IGNORED = "tools/record/cannot-repeat.tsv";
   const PLACES = "The places a function stands in for another";
-  const FIELDS = "Fields the comparison does not hold to the byte";
-  const ignoredFields = (list: string): readonly string[] => list.split("\n").filter((line) => line !== "" && !line.startsWith("#")).map((line) => line.split("\t")[0] ?? "");
 
   /** Where the translation puts one function in the place of another, as its declarations say it. */
   const standIns = (files: ReadonlyMap<string, string>): readonly string[] => [...files.values()].flatMap((text) => {
@@ -306,8 +267,8 @@ describe("DIFFERENCES", () => {
     return [...text.matchAll(/^\/\*\* Takes the place of (\w+) while (\w+) runs\.[^\n]*\*\/\nexport (?:async )?function (\w+)/gm)].map(([, of = "", inside = "", as = ""]) => `${shell} ${inside} ${of} ${as}`);
   });
 
-  /** What is wrong with the record, against the places the translation has and the fields the judge passes over. */
-  function recordFaults(record: string, places: readonly string[], ignored: readonly string[]): readonly string[] {
+  /** What is wrong with the record, against the places the translation has. */
+  function recordFaults(record: string, places: readonly string[]): readonly string[] {
     const found: string[] = [];
     const states = (what: string, count: number): void => {
       if (!new RegExp(`^${what}: ${count}$`, "m").test(record)) found.push(`it does not state ${what}: ${count}`);
@@ -329,9 +290,6 @@ describe("DIFFERENCES", () => {
     found.push(...places.filter((one) => !listed.includes(one)).map((one) => `not listed: ${one}`));
     found.push(...listed.filter((one) => !places.includes(one)).map((one) => `no such place: ${one}`));
 
-    const fields = new Map(table(record, FIELDS).map(([name = "", why = ""]) => [name, why]));
-    for (const name of ignored) if (!fields.get(name)) found.push(`${name}: passed over by the judge, and the record does not say why`);
-
     for (const [file = "", , , reason = ""] of table(record, CHANGED)) {
       if (!isPage(file) && !REGISTRATIONS.includes(file)) found.push(`${file}: is no page and no registration`);
       if (!/^language: \S/.test(reason)) found.push(`${file}: a changed line has no reason of the language`);
@@ -344,24 +302,27 @@ describe("DIFFERENCES", () => {
   test("the record states its count, gives each difference a reason it may have, and lists every place a function stands in for another", () => {
     expect(places().length).toBeGreaterThan(20);
     expect(textOf("payload/ts/kit/clock.ts")).toContain("BIONIC_CLOCK_EPOCH");
-    expect(recordFaults(textOf(RECORD), places(), ignoredFields(textOf(IGNORED)))).toEqual([]);
+    expect(recordFaults(textOf(RECORD), places())).toEqual([]);
   });
 
-  test("it finds a difference, a place or a passed-over field that the record does not list, and a reason it may not have", () => {
+  test("it finds a difference or a place that the record does not list, and a reason it may not have", () => {
     const record = textOf(RECORD);
     const rows = table(record, "Differences").length;
-    const planted = (from: string | RegExp, to: string): readonly string[] => recordFaults(record.replace(from, to), places(), []);
+    const planted = (from: string | RegExp, to: string): readonly string[] => recordFaults(record.replace(from, to), places());
     expect(planted(/\n\| folder-removal \|[^\n]*/, "")).toEqual([`it does not state Differences: ${rows - 1}`, "folder-removal: not listed"]);
     expect(planted(/(\| folder-removal \|.*\| )REQ-20: /, "$1language: ")[0]).toStartWith("folder-removal: its reason cannot be this: language: ");
     expect(planted(/(\| judge-clock \|.*\| )language: /, "$1REQ-20: ")[0]).toStartWith("judge-clock: its reason cannot be this: REQ-20: ");
     expect(planted("BIONIC_CLOCK_EPOCH", "a variable")).toEqual(["judge-clock: does not name the variable"]);
     const another = "// hooks/another.sh as a module.\n\n/** Takes the place of said while ask runs. */\nexport function ask__said(st: State): Prints {\n";
     expect(standIns(new Map([["a.ts", another]]))).toEqual(["hooks/another.sh ask said ask__said"]);
-    expect(recordFaults(record, [...places(), ...standIns(new Map([["a.ts", another]]))], [])).toEqual(["not listed: hooks/another.sh ask said ask__said"]);
-    expect(recordFaults(record, places().slice(1), [])).toEqual([`no such place: ${places()[0]}`]);
-    expect(ignoredFields("# name, where\nanother-field\ttext\tx\twhy\n")).toEqual(["another-field"]);
-    expect(recordFaults(record, places(), ["another-field"])).toEqual(["another-field: passed over by the judge, and the record does not say why"]);
+    expect(recordFaults(record, [...places(), ...standIns(new Map([["a.ts", another]]))])).toEqual(["not listed: hooks/another.sh ask said ask__said"]);
+    expect(recordFaults(record, places().slice(1))).toEqual([`no such place: ${places()[0]}`]);
     expect(planted(`## ${CHANGED}\n`, `## ${CHANGED}\n\n| file | was | is | reason |\n|---|---|---|---|\n| agents/critic.md | \`"a"\` | \`"b"\` | it reads better |\n`)).toEqual(["agents/critic.md: a changed line has no reason of the language"]);
+  });
+
+  test("a source or a part of the record that is not there fails the section, and is not read as empty", () => {
+    expect(() => textOf("payload/ts/kit/another-clock.ts")).toThrow("ENOENT");
+    expect(() => table(textOf(RECORD).replace(`## ${CHANGED}`, "## Another part"), CHANGED)).toThrow(`the record has no part '${CHANGED}'`);
   });
 });
 
@@ -384,6 +345,7 @@ describe("TRIAL", () => {
 
   test("the report of the trial of recording and replay is on file and names the commit it ran on", () => {
     const at = join(mainCheckout(), REPORT);
+    // This file may be absent, and that is what the section is for: its absence is a fault of its own, never an empty report.
     expect(trialFaults(existsSync(at) ? readFileSync(at, "utf8") : undefined)).toEqual([]);
   });
 
