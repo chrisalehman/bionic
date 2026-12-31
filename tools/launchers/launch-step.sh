@@ -4,13 +4,10 @@
 
 # --- the recorded loader stands here
 
-# Seconds for the launcher's own answer: a dozen programs.
-_LAUNCH_MARGIN_S=3
+# --- the recorded margin stands here
 
-# Loaded again once the program has failed: an older library is then named, never used.
-if [ -n "${_launch_why:-}" ]; then
-  _bl_try() { [ -z "${1:-}" ] || BIONIC_LIB_CANDS="${BIONIC_LIB_CANDS:+$BIONIC_LIB_CANDS, }$1"; return 1; }
-fi
+# Once the program has failed, an older library is named, never used: none holds this name.
+[ -z "${_launch_why:-}" ] || BIONIC_LIB_WANT="${BIONIC_LIB_WANT:-} loader.sh/none"
 
 # In a `$( )`: it sets names a caller may have exported.
 _launch_ready() {  # -> the program's path, or why none and rc 1

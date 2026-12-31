@@ -1,76 +1,70 @@
 // Writes the launchers: the shell file that stands at each script's path and starts bionic's program in its name.
 //   bun tools/ts/launchers.ts write <folder>   writes each launcher, and the two files they share, at its path under <folder>
-//   bun tools/ts/launchers.ts take             prints the table with each script's own lines copied from the recorded commit
-// The table is tools/launchers/doors.tsv, a row for each script a person or the host starts. Its columns:
+// What today's shell says is taken from the recorded commit as it is written, and kept nowhere else. The table is
+// tools/launchers/doors.tsv, a row for each script a person or the host starts. Its columns:
 //   path     the script, by its path in the repository
 //   start    `program` for bionic's built program; a file of tools/ts/ for a workshop tool, whose launcher is not written here
 //   codes    the codes the script ends with; `any` where those are open; `command` where it hands on a command's code
-//   after    the code when the lines in `text` come to their end
-//   early    the line `first` stops before, or empty: lines that ask the shell alone, so a call they end starts no program
-//   until    the line `text` stops before: the first that needs the library
-//   also     lines run ahead of `text`, which the script does not have
-//   first, text   the script's lines, word for word
-// In a cell a newline is \n, a tab \t and a backslash \\.
+//   after    the code when the script's lines come to their end
+//   early    the beginning of a line, or empty: those above it ask the shell alone, so a call they end starts no program
+//   until    the beginning of the first line that needs the library
+//   passes   what this launcher lets through and its script does not: a word of PASSES, or empty
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { ROOT } from "./fenced.ts";
 import { fileAt, recordedCommit } from "./recorded.ts";
 
 export const TABLE = "tools/launchers/doors.tsv";
 const LOADER = "payload/scripts/lib/loader.sh";
+const CEILINGS = "payload/scripts/lib/ceilings.sh";
+const STEP = "tools/launchers/launch-step.sh";
 /** Where the shared files stand once written, and what each is made from. */
 export const SHARED: ReadonlyMap<string, string> = new Map([
-  [LOADER, "tools/launchers/launch-step.sh"],
+  [LOADER, STEP],
   ["payload/scripts/lib/build.sh", "tools/launchers/build-step.sh"],
 ]);
 
-const COLUMNS = ["path", "start", "codes", "after", "early", "until", "also", "first", "text"] as const;
+/** A file's path in an install, whose root is the repository's payload/. */
+const inPlugin = (path: string): string => path.replace(/^payload\//, "");
+
+const COLUMNS = ["path", "start", "codes", "after", "early", "until", "passes"] as const;
 export type Row = Readonly<Record<(typeof COLUMNS)[number], string>>;
-/** The table: the lines ahead of its rows, and the rows. */
-export interface Table {
-  readonly head: string;
-  readonly rows: readonly Row[];
-}
 
-const cell = (text: string): string => text.replaceAll("\\", "\\\\").replaceAll("\n", "\\n").replaceAll("\t", "\\t");
-const uncell = (cell: string): string => cell.replace(/\\(.)/g, (_, c: string) => (c === "n" ? "\n" : c === "t" ? "\t" : c));
-
-export function readTable(text: string): Table {
+export function readTable(text: string): readonly Row[] {
   const lines = text.split("\n");
   const at = lines.indexOf(COLUMNS.join("\t"));
   if (at < 0 || lines.at(-1) !== "") throw new Error(`${TABLE}: its columns or its last newline is missing`);
-  const rows = lines.slice(at + 1, -1).map((line): Row => {
+  return lines.slice(at + 1, -1).map((line): Row => {
     const cells = line.split("\t");
     if (cells.length !== COLUMNS.length) throw new Error(`${TABLE}: ${cells[0] ?? ""} has ${cells.length} cells, not ${COLUMNS.length}`);
-    const [path = "", start = "", codes = "", after = "", early = "", until = "", also = "", first = "", body = ""] = cells.map(uncell);
-    return { path, start, codes, after, early, until, also, first, text: body };
+    const [path = "", start = "", codes = "", after = "", early = "", until = "", passes = ""] = cells;
+    return { path, start, codes, after, early, until, passes };
   });
-  return { head: lines.slice(0, at).join("\n"), rows };
 }
 
-export function writeTable(table: Table): string {
-  const rows = table.rows.map((row) => COLUMNS.map((name) => cell(row[name])).join("\t"));
-  return `${[table.head, COLUMNS.join("\t"), ...rows].join("\n")}\n`;
+/** Where the one line that begins with a mark stands: a mark found twice, or nowhere, would cut in the wrong place. */
+function only(lines: readonly string[], mark: string, file: string): number {
+  const found = lines.flatMap((line, at) => (mark !== "" && line.startsWith(mark) ? [at] : []));
+  const [at] = found;
+  if (at === undefined || found.length > 1) throw new Error(`${file} has ${found.length} lines that begin '${mark}', not one`);
+  return at;
 }
 
-/** The script's own lines: from the first that is no comment up to the row's marks, blank lines and comments at the end left out. */
-export function take(row: Row, script: string): Row {
-  if (row.start !== "program") return row;
+/** The script's own lines, above and below `early`: from the first that is no comment up to `until`, blank lines and comments at the end left out. */
+export function take(row: Row, script: string): { readonly first: string; readonly text: string } {
   const lines = script.split("\n");
   const idle = (line: string | undefined): boolean => line !== undefined && /^\s*(#.*)?$/.test(line);
-  const find = (mark: string): number => {
-    const at = lines.indexOf(mark);
-    if (mark === "" || at < 0) throw new Error(`${row.path} has no line '${mark}'`);
-    return at;
-  };
   const cut = (from: number, to: number): string => {
     let [a, b] = [from, to];
     while (a < b && idle(lines[a])) a += 1;
     while (b > a && idle(lines[b - 1])) b -= 1;
     return lines.slice(a, b).map((line) => `${line}\n`).join("");
   };
-  const middle = row.early === "" ? 0 : find(row.early);
-  return { ...row, first: cut(0, middle), text: cut(middle, find(row.until)) };
+  const middle = row.early === "" ? 0 : only(lines, row.early, row.path);
+  const end = only(lines, row.until, row.path);
+  const text = cut(middle, end);
+  if (text === "") throw new Error(`${row.path} has no line of its own before '${row.until}'`);
+  return { first: cut(0, middle), text };
 }
 
 interface Registered {
@@ -99,29 +93,37 @@ function limitArms(calls: ReadonlyMap<string, number> | undefined): string {
   return arms.length === 0 ? "_launch_limit=-" : `case "$*" in ${arms.join("")}*) _launch_limit=- ;; esac`;
 }
 
-const START = '[ ! -r "$_launch_lib/loader.sh" ] || { . "$_launch_lib/loader.sh"; launch "$@"; }';
-/** Starts the program by the shared file, looked for where the script looks for its library. */
+/** The lines that let a call through ahead of the script's own, by the table's word for them. */
+const PASSES: ReadonlyMap<string, string> = new Map([
+  ["", ""],
+  ["bun", `# Setup's line with the yes for Bun: without it no session could obtain the Bun the program is built with.
+_launch_root="$(cd "$_launch_dir/.." 2>/dev/null && pwd -P)" || _launch_root="$_launch_dir/.."
+[ "$(printf '%s' "\${_launch_in:-}" | jq -r '.tool_input.command // empty' 2>/dev/null)" != "printf 'y\\\\n' | bash $_launch_root/scripts/setup.sh --only tool:bun" ] || exit 0
+`],
+]);
+
+/** Starts the program by the shared file, looked for where it stands from the script: in an install, then in the repository. */
 function begin(path: string): string {
-  if (!path.startsWith("hooks/")) return `_launch_lib="$_launch_dir/lib"\n# shellcheck source=/dev/null\n${START}`;
-  return `for _launch_lib in "$_launch_dir/../scripts/lib" "$_launch_dir/../payload/scripts/lib"; do\n  # shellcheck source=/dev/null\n  ${START}\ndone`;
+  const from = (one: (path: string) => string): string => relative(dirname(one(path)), dirname(one(LOADER)));
+  return [...new Set([from(inPlugin), from((one) => one)])].map((lib) => `_launch_lib="$_launch_dir/${lib}"
+# shellcheck source=/dev/null
+[ ! -r "$_launch_lib/loader.sh" ] || { . "$_launch_lib/loader.sh"; launch "$@"; }`).join("\n");
 }
 
-const HERE = "# --- the recorded loader stands here\n";
 /**
- * The shared step with the loader's block in the place its mark holds. The block finds the library, and has one home, the
- * recorded shell, as each script's own lines have.
+ * The shared step with the recorded shell's words in the places its marks hold: the loader's block, which finds the library,
+ * and the seconds a wall keeps for its own answer.
  */
-export function filled(step: string, loader: string): string {
-  const only = (text: string, line: string, file: string): number => {
-    const at = `\n${text}`.split(`\n${line}`);
-    if (at.length !== 2) throw new Error(`${file} holds the line '${line.trim()}' ${at.length - 1} times, not once`);
-    return at[0]?.length ?? 0;
-  };
-  const end = "# --- bionic-loader/v2 END\n";
-  const [from, to] = [only(loader, "# --- bionic-loader/v2 BEGIN\n", LOADER), only(loader, end, LOADER)];
+export function filled(step: string, loader: string, ceilings: string): string {
+  const [block, limits] = [loader.split("\n"), ceilings.split("\n")];
+  const [from, to] = [only(block, "# --- bionic-loader/v2 BEGIN", LOADER), only(block, "# --- bionic-loader/v2 END", LOADER)];
   if (to < from) throw new Error(`${LOADER} ends its block before it begins`);
-  const at = only(step, HERE, "tools/launchers/launch-step.sh");
-  return step.slice(0, at) + loader.slice(from, to + end.length) + step.slice(at + HERE.length);
+  const margin = limits[only(limits, "SC_MARGIN_S=", CEILINGS)] ?? "";
+  if (!/=\d+$/.test(margin)) throw new Error(`${CEILINGS} gives no number of seconds: ${margin}`);
+  const lines = step.split("\n");
+  lines.splice(only(lines, "# --- the recorded loader stands here", STEP), 1, ...block.slice(from, to + 1));
+  lines.splice(only(lines, "# --- the recorded margin stands here", STEP), 1, margin.replace("SC", "_LAUNCH"));
+  return lines.join("\n");
 }
 
 /**
@@ -135,13 +137,16 @@ export function filled(step: string, loader: string): string {
  *   _launch_lib      the folder of the shared step
  *   _launch_why      empty, until the program has failed
  */
-export function launcher(row: Row, limits: Limits): string {
-  const script = row.path.replace(/^payload\//, "");
+export function launcher(row: Row, recorded: string, limits: Limits): string {
+  const script = inPlugin(row.path);
+  const { first, text } = take(row, recorded);
+  const passes = PASSES.get(row.passes);
+  if (passes === undefined) throw new Error(`${TABLE}: ${row.path} passes '${row.passes}', which is no word for a call`);
   return `#!/bin/bash
-# tools/ts/launchers.ts writes this from ${TABLE}: change those.
-${row.first}launch_door() {
-${row.also}${row.text}}
-_launch_script=${script} _launch_codes="${row.codes}" _launch_after=${row.after} _launch_search=${row.text.includes("bionic_load") ? "yes" : "no"} _launch_why=
+# tools/ts/launchers.ts writes this from ${TABLE} and the recorded script: change those.
+${first}launch_door() {
+${passes}${text}}
+_launch_script=${script} _launch_codes="${row.codes}" _launch_after=${row.after} _launch_search=${text.includes("bionic_load") ? "yes" : "no"} _launch_why=
 case "$0" in */*) _launch_dir="\${0%/*}" ;; *) _launch_dir="." ;; esac
 ${limitArms(limits.get(script))}
 ${begin(row.path)}
@@ -153,20 +158,21 @@ exit ${row.after}
 }
 
 /** Every file the generator writes, by its path. */
-export function launchers(root: string = ROOT): ReadonlyMap<string, string> {
-  const read = (path: string): string => readFileSync(join(root, path), "utf8");
+export function launchers(): ReadonlyMap<string, string> {
+  const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+  const commit = recordedCommit();
   const limits = readLimits(read("hooks/hooks.json"));
-  const { rows } = readTable(read(TABLE));
-  const known = new Set(rows.map((row) => row.path.replace(/^payload\//, "")));
+  const rows = readTable(read(TABLE));
+  const known = new Set(rows.map((row) => inPlugin(row.path)));
   for (const script of limits.keys()) if (!known.has(script)) throw new Error(`${script} is registered and has no row in ${TABLE}`);
   return new Map([
-    ...rows.filter((row) => row.start === "program").map((row): [string, string] => [row.path, launcher(row, limits)]),
-    ...[...SHARED].map(([to, from]): [string, string] => [to, to === LOADER ? filled(read(from), fileAt(recordedCommit(), LOADER)) : read(from)]),
+    ...rows.filter((row) => row.start === "program").map((row): [string, string] => [row.path, launcher(row, fileAt(commit, row.path), limits)]),
+    ...[...SHARED].map(([to, from]): [string, string] => [to, to === LOADER ? filled(read(from), fileAt(commit, LOADER), fileAt(commit, CEILINGS)) : read(from)]),
   ]);
 }
 
-export function writeAll(folder: string, root: string = ROOT): void {
-  for (const [path, text] of launchers(root)) {
+export function writeAll(folder: string): void {
+  for (const [path, text] of launchers()) {
     const to = join(folder, path);
     mkdirSync(dirname(to), { recursive: true });
     writeFileSync(to, text);
@@ -175,13 +181,10 @@ export function writeAll(folder: string, root: string = ROOT): void {
 }
 
 if (import.meta.main) {
-  const [verb, what, ...more] = process.argv.slice(2);
-  if (verb === "write" && what !== undefined && more.length === 0) writeAll(what);
-  else if (verb === "take" && what === undefined) {
-    const table = readTable(readFileSync(join(ROOT, TABLE), "utf8"));
-    process.stdout.write(writeTable({ ...table, rows: table.rows.map((row) => take(row, row.start === "program" ? fileAt(recordedCommit(), row.path) : "")) }));
-  } else {
-    process.stderr.write("usage: launchers.ts write <folder> | take\n");
+  const [verb, folder, ...more] = process.argv.slice(2);
+  if (verb !== "write" || folder === undefined || more.length > 0) {
+    process.stderr.write("usage: launchers.ts write <folder>\n");
     process.exit(2);
   }
+  writeAll(folder);
 }

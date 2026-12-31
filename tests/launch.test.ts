@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { filled, launcher, launchers, readLimits, readTable, type Row, SHARED, TABLE, take, writeAll, writeTable } from "../tools/ts/launchers.ts";
+import { filled, launcher, launchers, readLimits, readTable, type Row, SHARED, TABLE, take, writeAll } from "../tools/ts/launchers.ts";
 import { fileAt, filesAt, recordedCommit } from "../tools/ts/recorded.ts";
 
 const REPO = join(import.meta.dir, "..");
@@ -525,7 +525,7 @@ while [ $# -gt 0 ]; do [ "$1" = -o ] && cp "${zip}" "$2"; shift; done
 
 const recorded = (path: string): string => fileAt(recordedCommit(), path);
 const DOORS = readTable(readFileSync(join(REPO, TABLE), "utf8"));
-const ROWS = DOORS.rows.filter((row) => row.start === "program");
+const ROWS = DOORS.filter((row) => row.start === "program");
 const row = (path: string): Row => {
   const found = ROWS.find((one) => one.path === path);
   if (found === undefined) throw new Error(`${path} has no row`);
@@ -1112,7 +1112,7 @@ describe("LAUNCH — neither side sees the launcher", () => {
     const more = { BIONIC_PLUGINS_DIR: plugins };
     const call = (): Answer => ask(c, "hooks/bash-walls.sh", { input: line("git push"), env: more });
     // An older version, whose library is shell and which holds no program, is named and not used.
-    const [, want = ""] = /BIONIC_LIB_WANT="([^"]+)"/.exec(row("hooks/bash-walls.sh").text) ?? [];
+    const [, want = ""] = /BIONIC_LIB_WANT="([^"]+)"/.exec(recorded("hooks/bash-walls.sh")) ?? [];
     expect(want).toContain("context.sh");
     for (const name of ["loader.sh", ...want.split(" ")]) put(join(plugins, "cache/fork/bionic/2.15.1/scripts/lib", name), "exit 7\n");
     refused(call(), "bash-walls", /its source is in none of .*cache\/fork\/bionic\/2\.15\.1\/scripts\/lib/);
@@ -1150,19 +1150,58 @@ describe("LAUNCH — neither side sees the launcher", () => {
 });
 
 describe("TABLE — one row for each script, its words the script's own", () => {
-  test("each row's text is what its script says at the recorded commit", () => {
-    for (const one of ROWS) expect(take(one, recorded(one.path))).toEqual(one);
-    expect(writeTable(DOORS)).toBe(readFileSync(join(REPO, TABLE), "utf8"));
-    const wall = row("hooks/bash-walls.sh");
-    expect(take(wall, recorded(wall.path).replace("exit 0", "exit 1"))).not.toEqual(wall);
-    expect(() => take({ ...wall, until: "no such line" }, "a\n")).toThrow("has no line");
+  test("each written launcher holds its script's own lines up to its mark, whole, in order and once", () => {
+    for (const one of ROWS) {
+      const [, first = "", text = ""] = /^#!.*\n#.*\n([\s\S]*?)launch_door\(\) \{\n(?:# Setup's line .*\n_launch_root=.*\n.*tool:bun.*\n)?([\s\S]*?)\}\n_launch_script=/.exec(WRITTEN.get(one.path) ?? "") ?? [];
+      const script = `\n${recorded(one.path)}`;
+      const above = script.slice(0, script.indexOf(`\n${one.until}`) + 1);
+      const early = one.early === "" ? 0 : above.indexOf(`\n${one.early}`) + 1;
+      expect([one.path, first !== "", text.startsWith(one.early) && text !== ""]).toEqual([one.path, one.early !== "", true]);
+      for (const [part, own] of [[above.slice(0, early), first], [above.slice(early), text]] as const) {
+        const at = part.indexOf(own);
+        expect([one.path, at >= 0]).toEqual([one.path, true]);
+        // What is left out on either side says nothing to bash, and neither end of what is kept is such a line.
+        expect(`${part.slice(0, at)}${part.slice(at + own.length)}`).toMatch(/^(\s*(#.*)?\n)*$/);
+        if (own !== "") expect(own).toMatch(/^[^\s#][\s\S]*\n[^#\n]*[^\s#][^\n]*\n$|^[^\s#][^\n]*\n$/);
+      }
+    }
+  });
+
+  test("the walls' launcher alone carries setup's line for Bun, and a word the generator does not know is refused", () => {
+    expect(ROWS.filter((one) => one.passes !== "").map((one) => [one.path, one.passes])).toEqual([["hooks/bash-walls.sh", "bun"]]);
+    expect([...WRITTEN].filter(([, text]) => text.includes("tool:bun")).map(([path]) => path)).toEqual(["hooks/bash-walls.sh"]);
+    const [stop, script] = [row("hooks/stop.sh"), recorded("hooks/stop.sh")];
+    expect(launcher({ ...stop, passes: "bun" }, script, new Map())).toContain("--only tool:bun");
+    expect(launcher(stop, script, new Map())).not.toContain("tool:bun");
+    expect(() => launcher({ ...stop, passes: "jq" }, script, new Map())).toThrow("passes 'jq', which is no word for a call");
+  });
+
+  test("a mark that does not stand once in its script is refused by name", () => {
+    const [push, script] = [row("hooks/ruling-push.sh"), recorded("hooks/ruling-push.sh")];
+    expect(take(push, script).text).toStartWith(push.early);
+    for (const mark of [push.early, push.until]) {
+      expect(() => take(push, script.replaceAll(`\n${mark}`, "\n: "))).toThrow(`${push.path} has 0 lines that begin '${mark}', not one`);
+      expect(() => take(push, `${script}${mark}\n`)).toThrow(`${push.path} has 2 lines that begin '${mark}', not one`);
+    }
+    expect(() => take({ ...push, until: "" }, script)).toThrow("has 0 lines that begin ''");
+    expect(() => take({ ...push, early: push.until, until: push.early }, script)).toThrow("has no line of its own before");
+  });
+
+  test("no line of the recorded shell is kept by the table, the step or the generator", () => {
+    const shell = new Set(filesAt(recordedCommit()).filter((path) => /^(hooks|payload)\/.*\.sh$/.test(path)).flatMap((path) => recorded(path).split("\n").map((one) => one.trim())));
+    // A shorter line is any script's: a trap, a test for digits.
+    const kept = (text: string): readonly string[] => text.split(/[\n\t]/).map((one) => one.trim()).filter((one) => one.length > 32 && shell.has(one));
+    const ours = [TABLE, "tools/launchers/launch-step.sh", "tools/ts/launchers.ts"].map((path) => readFileSync(join(REPO, path), "utf8")).join("\n");
+    expect(kept(ours)).toEqual([]);
+    const copied = 'for _bl_f in $_bl_want; do [ -r "$1/$_bl_f" ] || return 1; done';
+    expect(kept(`${ours}\n  ${copied}\n`)).toEqual([copied]);
   });
 
   test("every script that is started has a row; setup and the remover have none, and a workshop tool's is not written here", () => {
     const shipped = filesAt(recordedCommit()).filter((path) => /^(hooks|payload\/scripts)\/[^/]+\.sh$/.test(path));
     expect(shipped).toHaveLength(27);
     expect(ROWS.map((one) => one.path)).toEqual(shipped.filter((path) => !/\/(setup|remove)\.sh$/.test(path)));
-    const tools = DOORS.rows.filter((one) => one.start !== "program").map((one) => [one.path, one.start]);
+    const tools = DOORS.filter((one) => one.start !== "program").map((one) => [one.path, one.start]);
     expect(tools).toEqual([
       ["agents-src/render.sh", "tools/ts/render.ts"], ["tests/lib/lint.sh", "tools/ts/lint.ts"], ["tests/lib/release-check.sh", "tools/ts/release-check.ts"], ["tests/run.sh", "tools/ts/run.ts"],
     ]);
@@ -1170,37 +1209,36 @@ describe("TABLE — one row for each script, its words the script's own", () => 
   });
 
   test("a script that refuses without its library ends in a refusal whatever is left of it", () => {
-    const closed = ROWS.filter((one) => /\bloader_fail_closed "/.test(one.text));
+    const closed = ROWS.filter((one) => /\bloader_fail_closed "/.test(WRITTEN.get(one.path) ?? ""));
     expect(closed.map((one) => one.path)).toEqual([...new Set(REFUSED.map((one) => one.script))].sort());
     for (const one of closed) expect([one.codes, one.after]).toEqual(["0 2", "2"]);
     for (const one of ROWS) if (/^\d/.test(one.codes)) expect(one.codes.split(" ")).toContain(one.after);
   });
 
-  test("the written step holds the recorded loader's block, whole and once, and a mark or a block that is not there once is refused", () => {
-    const [path, from] = ["payload/scripts/lib/loader.sh", "tools/launchers/launch-step.sh"];
+  test("the written step holds the recorded loader's block and margin, and a mark or a source that is not there once is refused", () => {
+    const [path, from, limits] = ["payload/scripts/lib/loader.sh", "tools/launchers/launch-step.sh", "payload/scripts/lib/ceilings.sh"];
     const block = (text: string): readonly string[] => text.match(/^# --- bionic-loader\/v2 BEGIN\n[\s\S]*?^# --- bionic-loader\/v2 END\n/gm) ?? [];
-    const [loader, step, written] = [recorded(path), readFileSync(join(REPO, from), "utf8"), WRITTEN.get(path) ?? ""];
+    const margin = (text: string): readonly string[] => text.match(/^(SC|_LAUNCH)_MARGIN_S=.*$/gm) ?? [];
+    const [loader, ceilings, step, written] = [recorded(path), recorded(limits), readFileSync(join(REPO, from), "utf8"), WRITTEN.get(path) ?? ""];
     expect(block(loader)).toHaveLength(1);
     expect(block(loader)[0]).toContain("\nbionic_load() {\n");
     expect([block(step), block(written)]).toEqual([[], block(loader)]);
-    const mark = "# --- the recorded loader stands here\n";
-    expect([step.split(mark).length, written.includes(mark)]).toEqual([2, false]);
+    const seconds = /^SC_MARGIN_S=(\d+)$/m.exec(ceilings)?.[1] ?? "none";
+    expect([margin(step), margin(written)]).toEqual([[], [`_LAUNCH_MARGIN_S=${seconds}`]]);
+    expect(margin(filled(step, loader, ceilings.replace(/^SC_MARGIN_S=/m, "$&1")))).toEqual([`_LAUNCH_MARGIN_S=1${seconds}`]);
+    const [mark, kept] = ["# --- the recorded loader stands here\n", "# --- the recorded margin stands here\n"];
     // Nothing else of the step is changed.
-    expect(written.replace(block(loader)[0] ?? "", mark)).toBe(step);
-    const [begin, end] = ["# --- bionic-loader/v2 BEGIN\n", "# --- bionic-loader/v2 END\n"];
-    for (const [ours, theirs, why] of [
-      [step.replace(mark, ""), loader, `${from} holds the line '${mark.trim()}' 0 times`], [step + mark, loader, `${from} holds the line '${mark.trim()}' 2 times`],
-      [step, loader.replace(begin, ""), `${path} holds the line '${begin.trim()}' 0 times`], [step, loader.replace(end, ""), `${path} holds the line '${end.trim()}' 0 times`],
-      [step, loader + begin, `${path} holds the line '${begin.trim()}' 2 times`], [step, `${end}${loader.replace(end, "")}`, "ends its block before it begins"],
-    ] as const) expect(() => filled(ours, theirs)).toThrow(why);
-  });
-
-  test("the launchers keep as much of the host's limit as the shell's walls do", () => {
-    const margin = (text: string): string => /^(?:SC|_LAUNCH)_MARGIN_S=(\d+)$/m.exec(text)?.[1] ?? "none";
-    const [ours, theirs] = [readFileSync(join(REPO, "tools/launchers/launch-step.sh"), "utf8"), recorded("payload/scripts/lib/ceilings.sh")];
-    expect(margin(theirs)).toMatch(/^\d+$/);
-    expect(margin(ours)).toBe(margin(theirs));
-    expect(margin(ours.replace(/^_LAUNCH_MARGIN_S=/m, "$&1"))).not.toBe(margin(theirs));
+    expect(written.replace(block(loader)[0] ?? "", mark).replace(`${margin(written)[0] ?? ""}\n`, kept)).toBe(step);
+    const [begin, end, source] = ["# --- bionic-loader/v2 BEGIN\n", "# --- bionic-loader/v2 END\n", `SC_MARGIN_S=${seconds}\n`];
+    const files = [step, loader, ceilings] as const;
+    for (const [i, file, one] of [[0, from, mark], [0, from, kept], [1, path, begin], [1, path, end], [2, limits, source]] as const) {
+      for (const [count, text] of [[0, files[i].replace(one, "")], [2, files[i] + one]] as const) {
+        const [a, b, c] = files.map((was, at) => (at === i ? text : was));
+        expect(() => filled(a ?? "", b ?? "", c ?? "")).toThrow(`${file} has ${String(count)} lines that begin '${one.trim().replace(/\d+$/, "")}', not one`);
+      }
+    }
+    expect(() => filled(step, `${end}${loader.replace(end, "")}`, ceilings)).toThrow("ends its block before it begins");
+    expect(() => filled(step, loader, ceilings.replace(source, "SC_MARGIN_S=few\n"))).toThrow("gives no number of seconds");
   });
 
   test("each registered call's limit is the registrations' own", () => {
@@ -1208,7 +1246,7 @@ describe("TABLE — one row for each script, its words the script's own", () => 
     const limits = readLimits(hooks);
     expect([limits.get("hooks/bash-walls.sh")?.get(""), limits.get("hooks/execution-recorder.sh")?.get("build")]).toEqual([60, 10]);
     for (const [script, calls] of limits) for (const [args, limit] of calls) expect(WRITTEN.get(script)).toMatch(new RegExp(`'${args}'(\\|'[^']*')*\\) _launch_limit=${String(limit)} ;;`));
-    expect(launcher(row("hooks/bash-walls.sh"), readLimits(hooks.replace('"timeout": 60', '"timeout": 30')))).toContain("_launch_limit=30");
+    expect(launcher(row("hooks/bash-walls.sh"), recorded("hooks/bash-walls.sh"), readLimits(hooks.replace('"timeout": 60', '"timeout": 30')))).toContain("_launch_limit=30");
   });
 
   test("the generator writes every file at its path, each launcher ready to run", () => {
