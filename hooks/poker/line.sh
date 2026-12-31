@@ -1025,7 +1025,8 @@ poker_verb_pr_facts() {
 # known_limits_called <plan> <root>, once a call on a cause is written: the integrate row renders the list again where
 # the entry is written, and with no entry nothing is done. A part is no landing, so the entry's numbers stand and no task
 # is born. A list that changed is not the one an approved release showed, so that approval is cancelled, to be asked
-# again. A render refused is said, and the call stands.
+# again. A render refused is said, and the call stands. `known-limits-part --called` runs it for the bound plan: the hook
+# after the person's yes writes their call in a process of its own (lib/acts.sh `_acts_call`), and starts this one.
 KL_UNSTATED=""
 known_limits_part() {  # <plan> -> the part, heading to its closing blank line; nothing when no deferral is owed.
   # rc 1, KL_UNSTATED naming it, at the first open deferral that states no sentence; rc 2 when the run's facts cannot
@@ -1050,6 +1051,7 @@ KL_OWED
 }
 poker_verb_known_limits_part() {
   local row kind status head ver tmp n call="bash $HOOK_DIR/session-poker.sh"
+  [ "$PV_ID" != --called ] || { plan_verb_open known-limits-part; known_limits_called "$PV_PLAN" "$PV_REPO"; exit 0; }
   if ! plan_verb_id_ok "$PV_ID"; then
     die "REFUSED — '$(clean "$PV_ID")' is not one row id; nothing was rendered."
     exit 1
