@@ -503,13 +503,13 @@ s57_commit "$RNB" lib/a.sh N1 >/dev/null; NB_H="$(s57_commit "$RNB" lib/a.sh N2)
 s42_builds_landed "$NB_P"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:31:00Z\n' >> "$(plan_fixture_log "$NB_P")"; seal_fixture "$NB_P" "$(plan_fixture_log "$NB_P")"
 export BIONIC_PROBE_BUSY_CORES=5.0; wp_pass "$RNB"
 expect_eq "NA3 a due whole run, the machine busy: quiet, on the list" "$WP_QUIET||BUSY ${NB_H:0:8}" "$(na "$RNB" BUSY)"
-printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=rev-b agent_id=arev-b teammate_id=t subagent_type=bionic:critic \
-  deliverable=.bionic/docs/record/q.md launched_at="$(iso_ago 60)" duration="4 hours")" >> "$(roster_of "$RNB")"
-plant_answer "$WP_TR" fresh "rev-b:running"
-expect_eq "NA3.b an agent at work holds the run: quiet, on the list" "$WP_QUIET||BUSY rev-b" "$(na "$RNB" BUSY)"
-echo q > "$RNB/.bionic/docs/record/q.md"; turn_end_write "$(roster_of "$RNB")" "$(iso_ago 5)" "$SID" rev-b arev-b MET
+roster_row_fixture session="$SID" name=bld-b agent_id=abld-b teammate_id=t subagent_type=bionic:implementor plan="$NB_P" \
+  deliverable=.bionic/docs/record/q.md launched_at="$(iso_ago 60)" duration="4 hours" >> "$(roster_of "$RNB")"
+plant_answer "$WP_TR" fresh "bld-b:running"
+expect_eq "NA3.b a builder at work holds the run: quiet, on the list" "$WP_QUIET||BUSY bld-b" "$(na "$RNB" BUSY)"
+echo q > "$RNB/.bionic/docs/record/q.md"; turn_end_write "$(roster_of "$RNB")" "$(iso_ago 5)" "$SID" bld-b abld-b MET
 wp_pass "$RNB"
-expect_regex "NA4 that agent ended, its reading unregistered: it is owed" "^$WP_OWED[|]BUSY rev-b - ended, holds the due whole run" "$WP_RC|$WP_ACTS"
+expect_regex "NA4 that builder ended, its work not landed: it is owed" "^$WP_OWED[|]BUSY bld-b - ended, holds the due whole run" "$WP_RC|$WP_ACTS"
 export BIONIC_PROBE_BUSY_CORES=1.0; POKE_BOUND="$NB_BOUND"
 # fails-when: a late agent whose transcript moved inside the limit is owed, with no task row or its transcript under an
 # earlier session (NA5), or is not printed (NA5.a); a fresh file in its tree, or another agent's transcript, keeps quiet

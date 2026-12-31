@@ -753,8 +753,8 @@ FW_RUN
 }
 FW_SID=99999999-2222-4333-8444-555555555555   # another session of the same project
 fw_gone() { local f; for f in "$1"/.bionic/tmp/roster-*.state; do chmod 644 "$f" && : > "$f"; done; }   # <root> — no agent open in any session
-fw_agent() {  # <root> <name> — a researcher with no task, open in another session
-  roster_row_fixture session="$FW_SID" name="$2" agent_id="a-$2" subagent_type=researcher >> "$1/.bionic/tmp/roster-$FW_SID.state"
+fw_agent() {  # <root> <name> — a builder of this run with no task, open in another session
+  roster_row_fixture session="$FW_SID" name="$2" agent_id="a-$2" subagent_type=bionic:implementor plan="$(ll_plan "$1")" >> "$1/.bionic/tmp/roster-$FW_SID.state"
 }
 fw_sig() { export FW_SIG="$WORLD_ROOT/$1"; mkdir -p "$FW_SIG"; }   # <name> — the signal directory the runners note in
 fw_world() {  # -> a world whose working branch holds tests/run.sh, no agent open
@@ -771,7 +771,11 @@ fw_follow() { ll_ev "$1" follow | sed -n "${2}p" | log_untag | sed -E 's/[|]at=[
 fw_measured() { ll_ev "$1" follow | sed -n "${2}p" | sed -nE 's/.*[|]secs=[0-9]+(([|]width=[0-9]+)?)[|]at=.*/secs\1/p'; }  # <root> <n> -> `secs`, then its width
 fw_proof() { ll_ev "$1" proof | /usr/bin/grep -F '|kind=regression|' | /usr/bin/grep -F "|head=$2|"; }   # <root> <head>
 fw_lock() { _follow_lock "$1/.bionic/docs/record/wave-x/run.log"; }                   # <root> -> the follower's lock
-fw_idle() { ! _line_held_live "$(fw_lock "$1")" && ! kill -0 "$(cat "$1/.bionic/docs/record/wave-x/line/follow.log.pid" 2>/dev/null)" 2>/dev/null; }   # <root> -> no follower lives
+fw_idle() {  # <root> -> no follower lives, and none is starting: one that starts empties the pid file, then fills it
+  local p="$1/.bionic/docs/record/wave-x/line/follow.log.pid" n=""
+  [ ! -e "$p" ] || { n="$(cat "$p")" && [ -n "$n" ]; } || return 1
+  ! _line_held_live "$(fw_lock "$1")" && ! kill -0 "$n" 2>/dev/null && [ "$n" = "$(cat "$p" 2>/dev/null)" ]
+}
 fw_mine() {  # <root> — the follower's pid joins the world's, so the suite's end stops a run left going
   local p
   p="$(cat "$1/.bionic/docs/record/wave-x/line/follow.log.pid" 2>/dev/null)"
@@ -884,7 +888,7 @@ follow_ensure "$PT"; FT_RC=$?
 expect_eq "(FT1) AC-4.2 the version proven green while build rows are open: no timed run starts (rc 1), only the whole run ran there" \
   "1|-|0" "$FT_RC|$(fw_targs "$RT" "$HT")|$(fw_timed "$RT" "$HT" | awk 'END { print NR }')"
 expect_regex "(FT2) AC-4.2 …and the release is refused over it, naming its timed files and when they run" \
-  "^the version ${HT:0:8} is not proven: its timed files have no run at ${HT:0:8}; they run alone on a quiet machine once no build task is open, no task is active and no agent is open; .* rc=0 $" \
+  "^the version ${HT:0:8} is not proven: its timed files have no run at ${HT:0:8}; they run alone on a quiet machine once no build task is open, no task is active and no agent that writes to this run is open; .* rc=0 $" \
   "$(fw_unp "$RT" "$HT" | tr '\n' ' ')"
 fw_drop "$RT"; follow_ensure "$PT"; FT_RC=$?; fw_mine "$RT"
 expect_true "(FT3-pre) the build quiet, the timed run's result is written" wait_for 30 fw_tdone "$RT" "$HT"
@@ -1159,7 +1163,7 @@ expect_eq "(BK17a) …greet ran alone at the whole run's version, green in its o
 expect_eq "(BK18) AC-3.1 a file the second merge added and the third broke: it ran at the head's whole run, then at the merge that added it and the next" \
   "$KG4 $KG2 $KG3|$KG2:green $KG3:red" "$(fw_runs h)|$(bk_probes "$RG" h.test.sh)"
 
-section "§FOLLOW-END: a whole run is due once a batch of versions stands past the newest result, or at end once the last build task has merged; it starts with no agent open on a quiet machine, and its red names its merge (AC-20.1, AC-20.2, AC-20.3, AC-20.4, AC-33.4, AC-33.7)"
+section "§FOLLOW-END: a whole run is due once a batch of versions stands past the newest result, or at end once the last build task has merged; it starts with no writer of the run open on a quiet machine, and its red names its merge (AC-20.1, AC-20.2, AC-20.3, AC-20.4, AC-33.4, AC-33.7)"
 # fails-when: the count runs from the newest green, so a fix past a red is never offered (HD3); a prose commit holds
 # starts nobody can end (HD6); the hold outlives the result (HD4, HD5); a run starts beside a researcher of another
 # session, a roster nobody can read, a ready task or a busy machine (HD7 to HD12). At regression: end a whole run starts while a build task is open, none once the last has merged, or a
@@ -1171,13 +1175,13 @@ fw_late() { ( POKER_RUN_PLAN="$(ll_plan "$1")" REPO_REAL="$1"; . "$BIONIC_HOOKS_
 fw_sig fe-a; RE="$(fw_world)"; PE="$(ll_plan "$RE")"; HE0="$(ll_head "$RE")"; fw_set "$RE" regression end; fw_judged "$RE" "$HE0"
 follow_ensure "$PE"; FE_RC=$?
 expect_eq "(FE1) AC-20.1 at regression: end with both build tasks open nothing starts (rc 1), nothing runs, the report says what the whole run waits for, not late" \
-  "1||newest ${HE0:0:8} · proven none · the follower not started; the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open (regression: end, Step 0)|1" \
+  "1||newest ${HE0:0:8} · proven none · the follower not started; the whole suite runs alone on a quiet machine once the last build task has merged and no agent that writes to this run is open (regression: end, Step 0)|1" \
   "$FE_RC|$(fw_runs)|$(fw_said "$RE")|$(fw_late "$RE")"
 expect_regex "(FE1a) AC-20.3 …and the release is refused over the unproven version, saying when it runs" \
-  "^the version ${HE0:0:8} is not proven: .*the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open \(regression: end, Step 0\); .*ask again once it has run rc=0 \$" \
+  "^the version ${HE0:0:8} is not proven: .*the whole suite runs alone on a quiet machine once the last build task has merged and no agent that writes to this run is open \(regression: end, Step 0\); .*ask again once it has run rc=0 \$" \
   "$(fw_unp "$RE" "$HE0" | tr '\n' ' ')"
 expect_eq "(FE2) AC-20.4 AC-19.2 the first step's facts show the setting, where a plan that sets nothing owes whole runs and shows not declared" \
-  "regression: end · from the plan whole run: the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open|regression: 10 · not declared whole run: the whole suite runs alone on a quiet machine: at 10 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start" \
+  "regression: end · from the plan whole run: the whole suite runs alone on a quiet machine once the last build task has merged and no agent that writes to this run is open|regression: 10 · not declared whole run: the whole suite runs alone on a quiet machine: at 10 unproven merges no new task starts until it has run; sooner, when no agent that writes to this run is open and no task can start" \
   "$(fw_card "$RE")|$(fw_card "$RF")"
 fw_head() {  # <plan> <scale> <regression|-> — both lines set, sealed
   awk -v s="$2" -v v="$3" '/^---$/ { d++ } d == 1 && /^(scale|regression):/ { next } { print } NR == 1 { print "scale: " s; if (v != "-") print "regression: " v }' \
@@ -1203,8 +1207,8 @@ follow_ensure "$PE"; FE_RC=$?
 expect_eq "(FE3) AC-20.1 T1 merged and T2 open: the merge's publish and a start after it run nothing (rc 1)" "0:$KE1|1|" \
   "$LL_RC:$(ll_head "$RE")|$FE_RC|$(fw_runs)"
 ll_ready "$RE" T2 "$(ll_carrier)" >/dev/null; KE2="$(ll_cand "$RE" T2 "$KE1")"; ll_green "$RE" T2 "$KE2"; ll_pub "$RE" T2
-fw_agent "$RE" res-e; follow_ensure "$PE"; FE_RC=$?; fw_gone "$RE"; follow_ensure "$PE"
-expect_eq "(FE4a) AC-33.7 the last build task merged with a researcher open starts nothing (rc 1); the researcher gone, a start does (rc 0)" "1|0" "$FE_RC|$?"
+fw_agent "$RE" bld-e; follow_ensure "$PE"; FE_RC=$?; fw_gone "$RE"; follow_ensure "$PE"
+expect_eq "(FE4a) AC-33.7 the last build task merged with a builder of this run open starts nothing (rc 1); the builder gone, a start does (rc 0)" "1|0" "$FE_RC|$?"
 expect_true "(FE4-pre) AC-20.1 …the whole run at the last build task's version" wait_for 30 fw_ran "$KE2"
 fw_mine "$RE"
 expect_true "(FE4-pre2) …whose result is written, and the follower ends" wait_for 30 fw_has "$RE" follow 1
@@ -1241,25 +1245,21 @@ expect_eq "(HD1) AC-33.4 nine versions past the plan's base read nine: starts ar
 expect_eq "(HD7) AC-33.7 …no batch and no agent open, but a task can start: no run does (rc 1)" "1|" "$(fw_go "$RQ")"
 fw_ten "$RQ" 1; HQ="$(ll_head "$RQ")"
 expect_eq "(HD2) AC-33.4 AC-33.6 ten read ten: a whole run is due and no task is ready" "0|due|10|" "$(fw_hold "$RQ")|$(fw_ready "$RQ")"
-fw_agent "$RQ" res-q
-expect_eq "(HD8) AC-33.7 due, a researcher with no task open in another session: nothing starts (rc 1)" "1|" "$(fw_go "$RQ")"
+fw_agent "$RQ" bld-q
+expect_eq "(HD8) AC-33.7 due, a builder of this run with no task open in another session: nothing starts (rc 1)" "1|" "$(fw_go "$RQ")"
 expect_contains "(HD8a) AC-33.8 …and the report says a run is due, the count and who is open" \
-  "the follower not started; a whole run is due: 10 merges stand unproven; it starts once these agents have ended: res-q" "$(fw_said "$RQ")"
+  "the follower not started; a whole run is due: 10 merges stand unproven; it starts once these agents have ended: bld-q" "$(fw_said "$RQ")"
 fw_tick() { ( SCHED_PLAN="$(ll_plan "${1:-$RQ}")" REPO_REAL="${1:-$RQ}" BIONIC_WATCH_OWED="$FW_SIG/owed"; : > "$BIONIC_WATCH_OWED"
   . "$BIONIC_HOOKS_DIR/poker/tick.sh"; say() { echo "$1"; }; clean() { echo "$1"; }; tick_follow; cat "$BIONIC_WATCH_OWED" ) 2>&1 | tr '\t\n' '  '; }
-expect_regex "(HD8b) tick and watch name it" "^BUSY res-q — .*ended: res-q BUSY res-q holds .*ListAgents " "$(fw_tick)"
+expect_regex "(HD8b) tick and watch name it" "^BUSY bld-q — .*ended: bld-q BUSY bld-q holds .*ListAgents " "$(fw_tick)"
 fw_gone "$RQ"; chmod 000 "$RQ/.bionic/tmp/roster-$FW_SID.state"
 expect_eq "(HD9) AC-33.7 a roster nobody can read counts as an agent open: nothing starts (rc 1), and it is named" "1||1" \
   "$(fw_go "$RQ")|$(fw_said "$RQ" | /usr/bin/grep -c "roster-$FW_SID.state (cannot be read)")"
 fw_gone "$RQ"
-# fails-when: a reviewer that ended holds the run once its reading is registered, or not before.
-printf '%s|questions=evidence\n' "$(roster_row_fixture session="$WORLD_SID" name=rev-q agent_id=a-q teammate_id=t subagent_type=bionic:critic \
-  deliverable=.bionic/docs/record/q.md)" >> "$RQ/.bionic/tmp/roster-$WORLD_SID.state"; echo q > "$RQ/.bionic/docs/record/q.md"
-fw_stop() { printf '{"session_id":"%s","cwd":"%s","agent_id":"a-q","background_tasks":[],"hook_event_name":"%s"}' "$WORLD_SID" "$RQ" "$1" \
-  | bash "$BIONIC_HOOKS_DIR/stop.sh" >/dev/null 2>&1; }
-fw_stop SubagentStop
-expect_regex "(HD9a) ended, its reading unregistered: held, named" "^BUSY rev-q — .*registered.*: rev-q BUSY rev-q ended, " "$(fw_tick)"
-proof_event "$PQ" kind=review head="$HQ" question=evidence evidence=record/q.md result=pass; fw_stop Stop
+# fails-when: a builder that ended with its work not landed no longer holds the run, or is said to be at work.
+fw_agent "$RQ" bld-q; printf 'turn-end/v1|at=2026-10-05T00:00:00Z|name=bld-q|agent_id=a-bld-q|state=MET\n' >> "$RQ/.bionic/tmp/roster-$FW_SID.state"
+expect_regex "(HD9a) a builder ended, its work not landed: held, named" "^BUSY bld-q — .*landed or .*: bld-q BUSY bld-q ended, " "$(fw_tick)"
+fw_gone "$RQ"
 expect_eq "(HD10) AC-33.7 no agent open, the machine over what the share leaves (2.6 cores): nothing starts (rc 1)" "1|" "$(BIONIC_PROBE_BUSY_CORES=2.7 fw_go "$RQ")"
 : > "$FW_SIG/hold"; : > "$FW_SIG/red"
 expect_eq "(HD11) AC-33.7 …both clear, the next start does (rc 0)" "0" "$(BIONIC_PROBE_BUSY_CORES=2.5 fw_go "$RQ" | cut -d'|' -f1)"
@@ -1289,8 +1289,8 @@ fw_held() {  # <signal> -> the hold as a timed run starts, as its lock goes, and
   ll_field "$(fw_timed "$RV" "$(ll_head "$RV")")" rc
 }
 expect_eq "(HD13) AC-33.4 a timed run holds starts until its result, green or red" "0|running|1||00 0|running|1||01" "$(fw_held x) $(fw_held timed-red)"
-fw_sig fe-i; RI="$(fw_world)"; fw_set "$RI" base-sha "$(ll_head "$RI")"; fw_ten "$RI" 1; fw_agent "$RI" res-i; FI="$(fw_go "$RI")"; fw_gone "$RI"
-expect_eq "(HD12) AC-33.7 one version, no batch: a researcher open, nothing starts; no agent open and no task ready, the run does" "1| 0" \
+fw_sig fe-i; RI="$(fw_world)"; fw_set "$RI" base-sha "$(ll_head "$RI")"; fw_ten "$RI" 1; fw_agent "$RI" bld-i; FI="$(fw_go "$RI")"; fw_gone "$RI"
+expect_eq "(HD12) AC-33.7 one version, no batch: a builder of this run open, nothing starts; no agent open and no task ready, the run does" "1| 0" \
   "$FI $(fw_go "$RI" | cut -d'|' -f1)"
 wait_for 30 fw_has "$RI" follow 1; wait_for 10 fw_idle "$RI"
 # fails-when: a reader folds ends of its own, or a return to work or a swept mark is missed.
@@ -1316,16 +1316,53 @@ expect_eq "(FA3) AC-33.5 the queue's store cannot be written, no build task open
 fw_go "$RW" >/dev/null; wait_for 30 fw_has "$RW" follow 1; wait_for 10 fw_idle "$RW"
 expect_eq "(FA3b) …and once it can, the next start runs the same version" "$HW|1" "$(fw_runs)|$(fw_n "$RW" follow)"
 
-section "§TIMED-QUIET: a due timed run waits while an agent is open or the machine is loaded, holds new starts, then runs (AC-5.1)"
-# fails-when: the free-machine test is asked for a whole run alone, so a timed file runs beside an agent or a busy machine;
+section "§WAITS-PROOF: a reader, an agent of another run, and an ended check task that waits on the whole run itself hold no due whole run; any other agent of this run holds it, at work or ended"
+# fails-when: the due run waits for a walk nobody has proved (WP2, WP4), or for the check task that waits on that run (WP3,
+# WP4), for a reader (WP9) or for another run's writer (WP10); or it starts past this run's writer at work (WP1, WP6, WP9), a
+# tree returned for a failed check (WP7), a check task that has a tree or has not met its contract (WP8, WP8a).
+fw_sig wp-a; RWP="$(fw_world)"; PWP="$(ll_plan "$RWP")"; WPD=.bionic/docs/record/wave-x; WPR="$RWP/.bionic/tmp/roster-$WORLD_SID.state"
+printf '| %s | 4 | %s | reads | — | 10 | REQ-1 | %s/%s.md | — |\n' W1 walk "$WPD" W1 K1 test "$WPD" K1 >> "$PWP"
+for t in W1 K1; do echo read > "$RWP/$WPD/$t.md"; printf 'run/v1|ev=dispatch|row=%s|name=wx-%s|at=2026-10-04T00:11:00Z\n' $t $t >> "$(ll_log "$RWP")"; done
+fw_set "$RWP" base-sha "$(ll_head "$RWP")"; fw_set "$RWP" regression 1; fw_ten "$RWP" 1; HWP="$(ll_head "$RWP")"
+wp_on() {  # <task>:<its end, - at work>[:<field>=<value>] ... — the roster holds these agents alone
+  local a t e f; : > "$WPR"
+  for a; do IFS=: read -r t e f <<< "$a"
+    ll_launch "$RWP" "$t" "" status=confirmed teammate_id=t deliverable="$WPD/$t.md" ${f:+"$f"}
+    [ "$e" = - ] || printf 'turn-end/v1|at=2026-10-05T00:00:00Z|name=wx-%s|agent_id=b00%s|state=%s\n' "$t" "$t" "$e" >> "$WPR"; done
+}
+wp() { wp_on "$@"; follow_hold "$PWP"; printf '%s|%s|%s' "${FOLLOW_OPEN:-}" "${FOLLOW_ENDED:-}" "${FOLLOW_PASSED:-}"; }   # -> at work|ended and holding|passed over
+expect_eq "(WP1) this run's builder and check at work: both hold the due run" "wx-T1, wx-K1||" "$(wp T1:- K1:-)"
+expect_eq "(WP9) this run's readers at work, by the task's kind and by the role of one with no task: none holds it, and a builder beside them does" \
+  "||;||;wx-T1||" "$(wp W1:-);$(wp R9:-:subagent_type=bionic:researcher);$(wp W1:- T1:- R9:-:subagent_type=bionic:researcher)"
+expect_eq "(WP10) a builder of another run, and one of no run: neither holds it, at work or ended" "||;||;||" \
+  "$(wp "T1:-:plan=$RWP/.bionic/docs/plans/other.plan.md");$(wp T1:-:plan=none);$(wp T1:MET:plan=none)"
+expect_eq "(WP2) the walk ended, no proof of it: it holds nothing" "||" "$(wp W1:MET)"
+expect_eq "(WP3) the check task ended, waiting on this very run: it holds nothing" "||wx-K1" "$(wp K1:MET)"
+expect_eq "(WP6) the check task sent back to work: it holds the run" "wx-K1||" "$(wp_on K1:MET; sed -n '/^roster/s/confirmed/duplicate-start/p' "$WPR" >> "$WPR"; follow_hold "$PWP"; echo "$FOLLOW_OPEN|$FOLLOW_ENDED|${FOLLOW_PASSED:-}")"
+line_returned_event "$PWP" row=T1 why=check-failed "commit=$(git -C "$RWP/.worktrees/T1" rev-parse HEAD)" >/dev/null
+expect_eq "(WP7) a build task ended, returned for a failed check: it holds the run beside the walk that does not" "|wx-T1|" "$(wp T1:MET W1:MET)"
+expect_eq "(WP8) a check task that ended unmet holds the run" "|wx-K1|" "$(wp K1:UNMET)"
+wp_on W1:MET K1:MET
+WP_T="$(cd "$RWP" && BIONIC_PROBE_BUSY_CORES=2.7 CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick 2>&1)"
+expect_eq "(WP2a) the landing's own refusals, for want of each proof" "1 1" \
+  "$(/usr/bin/grep -c 'NOT-LANDED W1 .*no walk proof names its record' <<< "$WP_T") $(/usr/bin/grep -c ' K1 .*no whole run.s proof stands' <<< "$WP_T")"
+expect_contains "(WP2b) …and the line of the due run says the check waits on it" "a whole run is due: 1 merge stands unproven; ended, waiting on its proof: wx-K1; no other agent that writes to this run is open" "$WP_T"
+expect_eq "(WP4) both ended and the machine quiet: the run starts (rc 0)" "0" "$(fw_go "$RWP" | cut -d'|' -f1)"
+expect_true "(WP4a) …at the newest version" wait_for 30 fw_ran "$HWP"; wait_for 30 fw_has "$RWP" follow 1; wait_for 10 fw_idle "$RWP"
+fw_ten "$RWP" 1
+printf 'run/v1|ev=tree|row=K1|path=.worktrees/T2|at=2026-10-04T00:12:00Z\n' >> "$(ll_log "$RWP")"
+expect_eq "(WP8a) a check task with a tree lands through ready: it holds the run" "|wx-K1|" "$(wp K1:MET)"
+
+section "§TIMED-QUIET: a due timed run waits while an agent that writes to this run is open or the machine is loaded, holds new starts, then runs (AC-5.1)"
+# fails-when: the free-machine test is asked for a whole run alone, so a timed file runs beside a writer or on a busy machine;
 # or a due timed run holds no start, so agents started one after another keep it waiting for ever.
 fw_sig tq-a; RTQ="$(fw_world)"; fw_mark "$RTQ" >/dev/null; HTQ="$(ll_head "$RTQ")"; fw_go "$RTQ" >/dev/null
 expect_true "(TQ0-pre) the version is proven while the build is open" wait_for 30 fw_has "$RTQ" follow 1; wait_for 10 fw_idle "$RTQ"
 expect_eq "(TQ0) …so no timed run is due and starts are free" "1||0" "$(fw_hold "$RTQ")"
-fw_drop "$RTQ"; fw_agent "$RTQ" res-t
-expect_eq "(TQ1) AC-5.1 the build quiet and a researcher open: a timed run is due and holds new starts, and none runs (rc 1)" "0|due|0|1|-" \
+fw_drop "$RTQ"; fw_agent "$RTQ" bld-t
+expect_eq "(TQ1) AC-5.1 the build quiet and a builder of this run open: a timed run is due and holds new starts, and none runs (rc 1)" "0|due|0|1|-" \
   "$(fw_hold "$RTQ")|$(fw_go "$RTQ" | cut -d'|' -f1)|$(fw_targs "$RTQ" "$HTQ")"
-expect_regex "(TQ1a) …the tick names who holds it" "^BUSY res-t — .*a timed run is due: .*ended: res-t BUSY res-t holds the due timed run .*ListAgents " "$(fw_tick "$RTQ")"
+expect_regex "(TQ1a) …the tick names who holds it" "^BUSY bld-t — .*a timed run is due: .*ended: bld-t BUSY bld-t holds the due timed run .*ListAgents " "$(fw_tick "$RTQ")"
 fw_gone "$RTQ"
 tq_busy() { export BIONIC_PROBE_BUSY_CORES=2.7; fw_go "$RTQ" | cut -d'|' -f1; fw_tick "$RTQ"; }
 TQ_B="$(tq_busy)"
@@ -1409,7 +1446,7 @@ pr_pairs() { ll_ev "$RPR" measured | /usr/bin/grep -F "|head=$HPR|" | log_untag 
 pr_held() { fw_unp "$RPR" "$HPR"; }
 fw_sig pr-a; RPR="$(pr_world)" || maker_stop pr_world "no world with a timed file that reads planted figures"; HPR="$(ll_head "$RPR")"; PR_V1="$(git -C "$RPR" rev-parse v1)"; fw_judged "$RPR" "$HPR"
 printf 'tick 10.47 10.4 past\nwall 5.0 5.7 ok\nchain 2 <2 past\nask 1.9 <2 ok\n' > "$FW_SIG/first"
-printf 'cat >> "%s" <<R\n%s\nR\n' "$RPR/.bionic/tmp/roster-$FW_SID.state" "$(roster_row_fixture session="$FW_SID" name=res-p agent_id=a-p subagent_type=researcher)" > "$FW_SIG/then"
+printf 'cat >> "%s" <<R\n%s\nR\n' "$RPR/.bionic/tmp/roster-$FW_SID.state" "$(roster_row_fixture session="$FW_SID" name=bld-p agent_id=a-p subagent_type=bionic:implementor plan="$(ll_plan "$RPR")")" > "$FW_SIG/then"
 { pr_five tick 10.4 "10.1 10.0 10.6 10.2 10.3" "10.5 10.9 10.39 10.7 10.6"; pr_five chain "<2" "1.9 1.9 1.9 1.9 1.9" "2 2 1.95 2 2"; } > "$FW_SIG/pairs"
 uq_go "$RPR" >/dev/null; PR_LOG="record/wave-x/timed-$HPR.log"; PR_RED="run/v1|ev=proof|kind=timed|head=$HPR|evidence=$PR_LOG|rc=1|owed=t.test.sh|missed=tick,chain"
 expect_eq "(PR1) a timed run whose only reds are limits names each it missed, one met at its limit and one that must stay under it read by their own rule" \
@@ -1423,7 +1460,7 @@ PR_WAS="$(ll_all "$RPR" | cksum)"; PR_T=""; cp "$RPR/.bionic/docs/$PR_LOG" "$RPR
 for a in "proof-add timed record/wave-x/typed.log" "proof-add timed 9.9" "measure-again 9.9" "measure-again tick 9.9"; do PR_O="$(pr_poke $a)"; PR_T="$PR_T${PR_O##*rc=} "; done
 expect_eq "(PR3a) AC-9.3 a figure offered by proof-add or by the verb is refused, nothing is written and the version stays red" "1 1 2 2 |same|$PR_U" \
   "$PR_T|$([ "$(ll_all "$RPR" | cksum)" = "$PR_WAS" ] && echo same)|$(pr_held)"
-expect_regex "(PR3b) beside them the verb alone, an agent open, starts nothing and names who it waits for" "res-p.*rc=1\$" "$(pr_poke measure-again | tr '\n' ' ' | sed 's/ $//')"
+expect_regex "(PR3b) beside them the verb alone, an agent open, starts nothing and names who it waits for" "bld-p.*rc=1\$" "$(pr_poke measure-again | tr '\n' ' ' | sed 's/ $//')"
 expect_eq "(PR3c) …and nothing has run" "-|--timed" "$(fw_targs "$RPR" "$HPR")"
 fw_gone "$RPR"; PR_O="$(pr_poke measure-again)"
 expect_eq "(PR4-pre) no agent open, the verb starts the pairs (exit 0)" "0" "${PR_O##*rc=}"

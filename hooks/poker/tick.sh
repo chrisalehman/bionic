@@ -688,8 +688,8 @@ tick_check_revive() {
 $TICK_CARRIERS
 EOF
 }
-# Starts the due run once it may start (lib/follow.sh `follow_ensure`), which needs nobody, so it says nothing. BUSY: an
-# agent open holds a run that is due, or none is and two looks in a row found the machine busy. TICK_WHOLE: the run is
+# Starts the due run once it may start (lib/follow.sh `follow_ensure`), which needs nobody, so it says nothing. BUSY: a
+# writer open holds a run that is due, or none is and two looks in a row found the machine busy. TICK_WHOLE: the run is
 # started, due or running, or waits.
 tick_follow() {
   local who act
@@ -698,10 +698,10 @@ tick_follow() {
   if follow_hold "$SCHED_PLAN"; then
     TICK_WHOLE=1; who="${FOLLOW_ENDED:-$FOLLOW_OPEN}"
     act="holds the due $FOLLOW_KIND run until it ends: if it may be gone, ListAgents"
-    [ -z "$FOLLOW_ENDED" ] || act="ended, holds the due $FOLLOW_KIND run: register its work, or close its row"
+    [ -z "$FOLLOW_ENDED" ] || act="ended, holds the due $FOLLOW_KIND run: land its work, or close its row"
     [ -z "$who" ] || tick_owe BUSY "${who//, / }" "$act" "BUSY $who — $act; $(follow_hold_said "$SCHED_PLAN")"
   fi
-  # A run takes no machine an agent shares: with one open here, nothing is asked further.
+  # While a writer of this run is open the machine is not asked.
   if follow_ensure "$SCHED_PLAN" >/dev/null 2>&1 || [ -n "$FOLLOW_WAITS" ]; then TICK_WHOLE=1; fi
   [ -z "$FOLLOW_BUSY" ] || tick_owe BUSY "${FOLLOW_WAITS:0:8}" "the $FOLLOW_KIND run waits for a quiet machine" \
     "BUSY ${FOLLOW_WAITS:0:8} — the $FOLLOW_KIND run waits for a quiet machine: $(clean "$FOLLOW_BUSY")" "${FOLLOW_WAITS:0:12}"
@@ -1461,7 +1461,7 @@ EOF
     TICK_ACKED_NAMES="|"
     OPEN_NAMES=""
     # Every row not acked, the stop wall's predicate. `OPEN` drops a met row whose agent has ended (lib/fill.sh
-    # `fill_open_agents`), kept in TICK_LEFT: it does no work, and holds a due whole run until its work is registered.
+    # `fill_open_agents`), kept in TICK_LEFT: it does no work, and may hold a due whole run until its work has landed.
     TICK_LEFT=""
     TICK_AT="$(fill_open_agents "$ROSTER_FILE" "$REPO_REAL/.bionic/tmp/sweeper-$SESSION_ID.state" "$SESSION_ID")"
     TICK_UNACKED_NAMES=""
@@ -1962,8 +1962,8 @@ EOF
     # Run under one parse of the table, in this shell.
     tick_schedule() {
     gate_report "$REPO_REAL" "$SESSION_ID"
-    # This tick's acks and orders are written, so its rosters are read once for every fill below.
-    [ -z "${SCHED_PLAN:-}" ] || fill_plan_holds "$SCHED_PLAN" keep
+    # This tick's acks and orders are written, so its rosters, and the hold they make, are read once for every fill below.
+    [ -z "${SCHED_PLAN:-}" ] || { fill_plan_holds "$SCHED_PLAN" keep; _fill_held "$SCHED_PLAN"; }
     tick_started
 
     tick_plan_report

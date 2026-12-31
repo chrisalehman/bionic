@@ -844,10 +844,11 @@ room_wall three "$(room_wall_repo room-three 3 "")"
 room_wall person "$(room_wall_repo room-person 3 "writers=5 source=user")"
 BIONIC_COUNT="$SANDBOX/reads" room_wall reads "$(room_wall_repo room-reads 1 "")"
 printf 'reads.log=%s\n' "$(/usr/bin/grep -c '^log reader_events' "$SANDBOX/reads")"
-# room_due: a plan whose setting names three, that many versions past its base, one agent open.
+# room_due: a plan whose setting names three, that many versions past its base, one of its own builders open.
 room_due() {  # <name> <versions> -> its repo
   local r p i=0
   r="$(room_wall_repo "$1" 1 "writers=9 source=user")"; p="$r/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md"
+  sed "s#|name=W-1|#&plan=$p|#" "$(roster_path "$r" "$SID_A")" > "$p.r" && mv "$p.r" "$(roster_path "$r" "$SID_A")"
   mkdir -p "$r/tests"; printf 'exit 0\n' > "$r/tests/run.sh"; git -C "$r" add tests/run.sh; git -C "$r" commit -qm runner
   awk -v b="$(git -C "$r" rev-parse HEAD)" -v w="$(git -C "$r" symbolic-ref --short HEAD)" \
     '/^(working-branch|base-sha|regression):/ { next } { print } NR == 1 { print "working-branch: " w; print "base-sha: " b; print "regression: 3" }' "$p" > "$p.tmp" && mv "$p.tmp" "$p"
