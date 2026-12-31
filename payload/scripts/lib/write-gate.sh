@@ -141,12 +141,6 @@ Fix: leave 'canonical_sdlc_version: 15' as it stands, and write the change in th
     bad-cadence)  # <review-cadence>
       _write_gate_frame "that review-cadence is not once" "use once" \
         "invalid review-cadence: '$1' — allowed: once" ;;
-    policy-empty)  # <fix-policy vocabulary, space-joined>
-      _write_gate_frame "this fix-policy names no rating" "${1// /,}" \
-        "invalid fix-policy: '' — it names no rating; allowed, comma-joined: $1" ;;
-    policy-word)  # <fix-policy> <the word that is no rating> <vocabulary>
-      _write_gate_frame "a fix-policy word is no rating" "${3// /,}" \
-        "invalid fix-policy: '$1' — '$2' is no rating; allowed, comma-joined: $3" ;;
     bad-owed)  # <walk or architecture> <its value>
       _write_gate_frame "that $1 is not required or exempt" "use required or exempt" \
         "invalid $1: '$2' — allowed: required|exempt" ;;
@@ -243,13 +237,13 @@ Fix: group the REQs under three to six '## <theme>' sections, each opening on on
   esac
 }
 
-# write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> [<regression>] [<architecture>]
+# write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> [<regression>] [<architecture>]
 #     The header refusals, in this order: a declared `mode:`; the triple missing, then outside its sets; a
-#     present review-cadence: or fix-policy: outside lib/run.sh's vocabulary; a walk:, architecture: or
+#     present review-cadence: outside lib/run.sh's vocabulary; a walk:, architecture: or
 #     regression: not its words. rc 0 with WG_FAULT the refusal key and its facts, for write_gate_refuse; rc 1 and WG_FAULT empty when
 #     the header holds none.
 write_gate_header_fault() {
-  local mode="$1" intent="$2" rigor="$3" scale="$4" walk="$5" cad="$7" pol="$9" reg="${10:-}" set bad w
+  local mode="$1" intent="$2" rigor="$3" scale="$4" walk="$5" cad="$7" reg="${8:-}" set w
   WG_FAULT=()
   [ -z "$mode" ] || { WG_FAULT=(mode); return 0; }
   [ -n "$intent" ] || { WG_FAULT=(no-intent); return 0; }
@@ -263,14 +257,8 @@ write_gate_header_fault() {
   if [ "$6" = 1 ]; then
     review_cadence_level "$cad" >/dev/null || { WG_FAULT=(bad-cadence "$cad"); return 0; }
   fi
-  if [ "$8" = 1 ]; then
-    if bad=$(fix_policy_bad "$pol"); then :
-    elif [ -z "${pol//[[:space:]]/}" ]; then WG_FAULT=(policy-empty "$FIX_POLICY_VOCAB"); return 0
-    else WG_FAULT=(policy-word "$pol" "$bad" "$FIX_POLICY_VOCAB"); return 0
-    fi
-  fi
   [ -z "$walk" ] || plan_owed_word "$walk" || { WG_FAULT=(bad-owed walk "$walk"); return 0; }
-  [ -z "${11:-}" ] || plan_owed_word "${11}" || { WG_FAULT=(bad-owed architecture "${11}"); return 0; }
+  [ -z "${9:-}" ] || plan_owed_word "$9" || { WG_FAULT=(bad-owed architecture "$9"); return 0; }
   [ -z "$reg" ] || plan_regression_ok "$reg" || { WG_FAULT=(bad-regression "$reg"); return 0; }
   return 1
 }
