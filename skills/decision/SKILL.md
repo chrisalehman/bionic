@@ -37,8 +37,8 @@ The acts below under "Always the person's" are a floor: no judgment lifts one. A
   - `publishes`: Publish this release or package?
   - `changes protection`: Change who can see or reach this on the code host, or its secrets or settings?
   - `changes the screen`: Change when this screen asks?
-  - `session-poker.sh lift`: Let this through once?
   - `session-poker.sh standing permit`: Give this permission?
+  - `session-poker.sh lift`: Let this through once?
   A standing permission covers one act on one thing: one opening on `BIONIC_RULING=standing.<n>` runs unasked until `standing lift <n>` ends it. Git identity, their home configuration, secrets, billing and production are theirs too. Any other act runs at once, printing its undo. A No holds until they say so.
 
 Which of the orchestrator's own calls is right is decided by **The clean design first** on the `canonical-sdlc` skill's page. The cases this page settles, and the verb that records each:
