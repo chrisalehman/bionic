@@ -145,6 +145,9 @@ describe("the status", () => {
   test("a status written at the end of a text and cut from it is followed", () => {
     expect(status(`local t; t="$(g; printf 'x%s' "$?")"; return "\${t##*x}"`)).toBe("0 7");
   });
+  test("an argument handed on to a function of the same line is followed", () => {
+    expect(row(`f() { return "$1"; }; g() { f "$1"; }\ng 3`).status_values).toBe("3");
+  });
   test("a pipe can give the status of each part, as under pipefail", () => {
     expect(status("g | :")).toBe("0 7");
   });
@@ -167,6 +170,13 @@ describe("the end of the program", () => {
   test("nothing after an end is read", () => {
     expect(row(`f() { exit 1; echo a; }\nf`).answers).toBe("exit");
     expect(row(`f() { [ -n "$1" ] || exit 1; echo a; }\nf a`).answers).toBe("prints,exit");
+  });
+  test("a call comes back or not by the function its own caller means", () => {
+    const inner = `f() { stop() { exit 2; }; stop; echo never; }\ng() { stop() { return 0; }; stop; echo after; }\nf\ng`;
+    expect([row(inner, "f").answers, row(inner, "g").answers]).toEqual(["exit-via", "prints"]);
+    const placed = `stop() { exit 2; }\ng() { ( stop() { return 0; }; stop; echo after ); }\ng\nstop`;
+    // What follows the call is read; the status may still be either function's.
+    expect(row(placed, "g").answers).toBe("prints,status");
   });
   test("a trap's function ends with the code the program had", () => {
     const one = row(`f() { local rc=$?; rm -f a; exit "$rc"; }\ntrap f EXIT`);
@@ -269,6 +279,63 @@ describe("answers settled by a reader", () => {
     expect(read(text, line({ read: "-" })).refused).toEqual([`line 1: ${LIB} f answers: the tool reads 'prints?' now, not '-'`]);
     expect(read(text, `${line()}\n${line()}`).refused).toEqual([`line 2: ${LIB} f answers: settled twice`]);
     expect([line({ why: "" }), line({ by: "" }), line({ column: "nothing" })].map((one) => read(text, one).refused[0])).toEqual([`line 1: ${LIB} f answers: not a whole line`, `line 1: ${LIB} f answers: not a whole line`, `line 1: ${LIB} f nothing: not a whole line`]);
+  });
+  test("of two functions that start on one line, an answer for one is not the other's", () => {
+    const pair = `f() { eval "$1"; }; h() { eval "$1"; }\ng() { h a; }\ng`;
+    const { rows, open, refused } = read(pair, `${line({}, pair)}\n${line({ column: "status_values", read: "?", answer: "0 3" }, pair)}`);
+    expect(refused).toEqual([]);
+    expect(rows.map((one) => [one.function, one.answers, one.status_values, one.settled_by])).toEqual([["f", "-", "0 3", "me"], ["h", "prints?", "?", "-"], ["g", "prints?", "?", "-"]]);
+    expect(open).toEqual(read(pair).open.filter((one) => !one.includes(" f ")));
+  });
+  test("of two functions that start on one line, one's input is not the other's", () => {
+    const pair = `f() { [ -n "$IN" ] || cat; }; h() { cat; }\ng() { h; }\ng`;
+    const own = line({ column: "reads_stdin", read: "yes", answer: "yes, callers no" }, pair);
+    expect([row(pair, "h", own), row(pair, "g", own)].map((one) => [one.reads_stdin, one.settled_by])).toEqual([["yes", "-"], ["yes", "-"]]);
+  });
+  test("an answer that no longer fits one of the functions it names is used for none of them", () => {
+    const twice = `g() {\nf() { eval "$1"; }\nf a\n}\nh() {\nf() { eval "$1"; }\n}\ng\nh`;
+    const { rows, refused } = read(twice, line({ column: "how_called", read: "direct=1", answer: "once" }, twice));
+    expect(rows.filter((one) => one.function === "f").map((one) => [one.how_called, one.settled_by])).toEqual([["direct=1", "-"], ["-", "-"]]);
+    expect(refused).toEqual([`line 1: ${LIB} f how_called: the tool reads '-' now, not 'direct=1'`]);
+  });
+
+  // It prints for one word of its first argument and not for the other: a refusal, by its channel.
+  const modes = `refuse() { if [ "$1" = exit2 ]; then echo "$2" >&2; else echo "$2"; fi; exit 2; }\nf() { refuse exit2 a; }\nh() { refuse json a; }\nk() { refuse "$1" a; }\nf\nh\nk exit2`;
+  const quiet = (shell = modes): string => line({ function: "refuse", sum: row(shell, "refuse").sum, read: "prints,exit", answer: "prints,exit; with exit2: exit" }, shell);
+  const answers = (rows: readonly Row[]): readonly (readonly string[])[] => rows.map((one) => [one.function, one.answers]);
+  test("what a function does for one first argument is settled for the callers that give it", () => {
+    const { rows, refused } = read(modes, quiet());
+    expect(refused).toEqual([]);
+    expect(answers(rows)).toEqual([["refuse", "prints,exit"], ["f", "exit-via"], ["h", "prints,exit-via"], ["k", "prints,exit-via"]]);
+    expect(rows[0]).toMatchObject({ settled_by: "me", why: "answers was prints,exit, is prints,exit; with exit2: exit: It runs a silent text." });
+  });
+  test("it is settled for a function of any name and a word of any kind", () => {
+    const other = modes.replaceAll("refuse", "tell").replaceAll("exit2", "quiet");
+    const own = line({ function: "tell", sum: row(other, "tell").sum, read: "prints,exit", answer: "prints,exit; with quiet: exit" }, other);
+    expect(answers(read(other, own).rows).slice(0, 3)).toEqual([["tell", "prints,exit"], ["f", "exit-via"], ["h", "prints,exit-via"]]);
+  });
+  test("without that answer every caller prints", () => {
+    expect(answers(read(modes).rows)).toEqual([["refuse", "prints,exit"], ["f", "prints,exit-via"], ["h", "prints,exit-via"], ["k", "prints,exit-via"]]);
+  });
+  test("when that function changes, its answer is refused by name and its callers are not called silent", () => {
+    const changed = modes.replace(`echo "$2" >&2`, `echo "$2"`);
+    const { rows, refused } = read(changed, quiet());
+    expect(refused).toEqual([`line 1: ${LIB} refuse answers: the function's text is another now, or it is gone`]);
+    expect(answers(rows)).toEqual(answers(read(changed).rows));
+    expect(answers(rows)[1]).toEqual(["f", "prints,exit-via"]);
+  });
+  test("another function in its place for one subshell has not its answer", () => {
+    const placed = `${modes}\nw() { ( refuse() { echo "$2"; exit 3; }; refuse exit2 a ); }\nw`;
+    // The answer names the function outside, so it fits that one alone.
+    const { rows, refused } = read(placed, line({ function: "refuse", sum: read(placed).rows[0]?.sum ?? "", read: "prints,exit", answer: "prints,exit; with exit2: exit" }, placed));
+    expect(refused).toEqual([]);
+    expect(answers(rows).filter(([name]) => name === "f" || name === "w")).toEqual([["f", "exit-via"], ["w", "prints,status"]]);
+  });
+  test("an answer for a first argument is refused where it is not whole or is another column's", () => {
+    const at = `line 1: ${LIB} refuse`;
+    for (const answer of ["prints,exit; with : exit", "prints,exit; with exit2:", "prints,exit; exit2: exit", "prints,exit; with exit2: exit; with exit2: prints"]) expect(read(modes, quiet().replace("prints,exit; with exit2: exit", answer)).refused).toEqual([`${at} answers: not a whole line`]);
+    const other = line({ function: "refuse", sum: row(modes, "refuse").sum, column: "status_values", read: "-", answer: "0; with exit2: 2" }, modes);
+    expect(read(modes, other).refused).toEqual([`${at} status_values: not a whole line`]);
   });
   test("a reader that reads for some callers alone is settled for itself", () => {
     const some = `f() { [ -n "$IN" ] || cat; }\ng() { f; }\ng`;

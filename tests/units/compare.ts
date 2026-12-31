@@ -29,6 +29,8 @@ import { thisShell } from "../../payload/ts/kit/out.ts";
 import { decode, encode } from "../../payload/ts/kit/text.ts";
 import type { LocaleName, Options, Said, Shell, Voice } from "../../payload/ts/shapes.ts";
 import { ROOT } from "../../tools/ts/fenced.ts";
+import { recordedCommit } from "../../tools/ts/recorded.ts";
+export { recordedCommit };
 
 // ---- what a writer says
 
@@ -120,13 +122,6 @@ export interface Wanted<S extends Shell> {
 }
 
 // ---- the shell's copy
-
-/** The commit whose shell is the definition of right. */
-export function recordedCommit(): string {
-  const commit = readFileSync(join(ROOT, "tools/record/COMMIT"), "utf8").trim();
-  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`tools/record/COMMIT names no commit: ${commit}`);
-  return commit;
-}
 
 /**
  * The repository at that commit, in bionic's folder of the person, which the fenced start has put in the run's folder. It is

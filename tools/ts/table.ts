@@ -7,13 +7,14 @@
 // A cell the text does not settle holds "?". A person reads the function and writes the answer in the settled file, one cell
 // a line: file, function, the sum of its text, column, what the tool read, the answer, who settled it, why. A line whose
 // function has another text by now, or of which the tool now reads another thing, is refused by name and not applied: it is
-// read again.
+// read again. Where a function does another thing for one word of its first argument, the answer to `answers` says so after its
+// own: `prints,exit; with exit2: exit`. The row keeps the first part, and a caller that gives that word is judged by the second.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-
-const ROOT = join(import.meta.dir, "../..");
+import { ROOT } from "./fenced.ts";
+import { recordedCommit } from "./recorded.ts";
 
 // ---- the shell's text as a tree
 
@@ -263,8 +264,6 @@ interface Site {
   readonly out: Where;
   readonly err: Where;
   readonly input: Where;
-  /** Its mode writes to standard error alone, unless another function stands in the place of the one it names. */
-  readonly silent: boolean;
   readonly given: readonly string[];
   readonly locals: ReadonlyMap<string, boolean>;
   /** Its caller reads its status. */
@@ -328,8 +327,6 @@ const FILTERS = new Map<string, readonly [string, number]>([
   ["fold", ["w", 0]], ["sed", ["ef", 1]], ["grep", ["efmABC", 1]], ["cksum", ["", 0]], ["shasum", ["a", 0]], ["sha256sum", ["", 0]], ["od", ["ANtj", 0]], ["tee", ["", 9]], ["xargs", ["PnI", 9]],
 ]);
 const GIT_QUIET = /^(add|branch -\S*D|check-ref-format|check-ignore .*-q|checkout .*-q|clean .*-\w*q|clone .*-q|commit .*-\w*q|cat-file -e|diff .*--quiet|diff-index .*--quiet|fetch .*-(q|-quiet)|grep .*-\w*q|init .*-q|merge-base --is-ancestor|push .*-(q|-quiet)|read-tree|reset .*-q|show-ref .*--quiet|update-index|update-ref|worktree (add|remove|prune)|symbolic-ref (-\S+ )*\S+ \S+$|config (-\S+ )*\S+ \S+$|remote (set-url|add))/;
-/** `refuse exit2` writes to standard error alone; its other modes write to standard output. */
-const SILENT_MODE: ReadonlyMap<string, string> = new Map([["refuse", "exit2"]]);
 /** Words that name a function to ask whether it is loaded, or to load it. They do not run it. */
 const MARKERS = new Set(["bionic_need", "poker_need", "wall_libs"]);
 
@@ -372,9 +369,9 @@ class Walk {
 
   private readonly file: string;
   private readonly names: ReadonlySet<string>;
-  private readonly about: (name: string, file: string) => Called;
+  private readonly about: (name: string, from: Fn) => Called;
 
-  constructor(file: string, body: readonly Stmt[], names: ReadonlySet<string>, about: (name: string, file: string) => Called) {
+  constructor(file: string, body: readonly Stmt[], names: ReadonlySet<string>, about: (name: string, from: Fn) => Called) {
     this.file = file;
     this.names = names;
     this.about = about;
@@ -831,11 +828,11 @@ class Walk {
     this.known(name, rest, assigns, at.line);
   }
 
-  private site(target: string | readonly Value[], args: readonly Word[], assigns: readonly Assign[], line: number, silent = false): Site {
+  private site(target: string | readonly Value[], args: readonly Word[], assigns: readonly Assign[], line: number): Site {
     const { how } = this;
     this.order += 1;
     const site: Site = {
-      by: this.fn, line, order: this.order, target, args: args.map((one) => this.argOf(one)), how, silent, captured: this.captured, lost: this.lost, loop: this.loop > 0, out: this.where(1), err: this.where(2),
+      by: this.fn, line, order: this.order, target, args: args.map((one) => this.argOf(one)), how, captured: this.captured, lost: this.lost, loop: this.loop > 0, out: this.where(1), err: this.where(2),
       input: this.where(0), given: assigns.map((one) => one.name), locals: this.locals, tested: false, to: [],
     };
     this.fn.sites.push(site);
@@ -940,13 +937,13 @@ class Walk {
       default:
     }
     if (MARKERS.has(name) || said.some((one) => one.endsWith(".sh"))) for (const one of said) if (/^[\w-]+\.sh$/.test(one)) this.load(one, line);
-    if (this.names.has(name)) { this.afterCall(name, this.site(name, args, assigns, line, first !== undefined && SILENT_MODE.get(name) === first)); return; }
+    if (this.names.has(name)) { this.afterCall(name, this.site(name, args, assigns, line)); return; }
     this.program(name, args, line);
   }
   private load(file: string, line: number): void { if (!this.fn.loads.has(file)) this.fn.loads.set(file, line); }
   private afterCall(name: string, site: Site): void {
     this.last = [{ k: "call", site, not0: false }];
-    const { back, outs } = this.about(name, this.file);
+    const { back, outs } = this.about(name, this.fn);
     for (const i of outs) {
       const arg = site.args[i - 1];
       if (arg?.k === "text" && /^[A-Za-z_]\w*$/.test(arg.v)) this.set(arg.v, [{ k: "unknown" }], {});
@@ -1180,8 +1177,16 @@ interface Handed { readonly fn: Fn; readonly way: readonly Site[]; /** Read out 
 interface Effect { prints: Sure; errs: Sure; reads: Sure; ends: boolean }
 
 /** What a person settled of one function, for the functions that call it. */
-export interface Answer { readonly prints?: Sure; readonly reads?: Sure; readonly ends?: boolean; readonly status?: ReadonlySet<string> }
-const placeOf = (file: string, first: number | string): string => `${file}:${first}`;
+export interface Answer {
+  readonly prints?: Sure;
+  readonly reads?: Sure;
+  readonly ends?: boolean;
+  readonly status?: ReadonlySet<string>;
+  /** What it does instead for a caller that gives this word as its first argument. */
+  readonly given?: ReadonlyMap<string, { readonly prints: Sure; readonly ends: boolean }>;
+}
+/** One function of all: two can start on one line, so its file and line do not tell it from another. */
+const placeOf = (fn: { readonly file: string; readonly name: string; readonly first: number | string; readonly last: number | string }): string => `${fn.file}:${fn.first}-${fn.last} ${fn.name}`;
 
 export class Program {
   readonly fns: readonly Fn[];
@@ -1208,7 +1213,7 @@ export class Program {
     let known = new Map<string, Called>();
     let fns: readonly Fn[] = [];
     for (;;) {
-      fns = [...files].flatMap(([file, body]) => new Walk(file, body, names, (name, from) => known.get(`${from} ${name}`) ?? { back: true, outs: new Set() }).found);
+      fns = [...files].flatMap(([file, body]) => new Walk(file, body, names, (name, from) => known.get(`${placeOf(from)} ${name}`) ?? { back: true, outs: new Set() }).found);
       this.byName.clear();
       for (const fn of fns) if (fn.name !== "") this.byName.set(fn.name, [...(this.byName.get(fn.name) ?? []), fn]);
       this.loadsOf(fns);
@@ -1216,9 +1221,10 @@ export class Program {
       for (const fn of fns) {
         for (const site of fn.sites) {
           if (typeof site.target !== "string") continue;
-          const to = this.resolve(site.target, fn);
+          // One that stands in another's place for a subshell of this function may be the one called.
+          const to = [...this.resolve(site.target, fn), ...(this.byName.get(site.target) ?? []).filter((some) => some.brief !== undefined && some.outer === fn)];
           const one: Called = { back: to.length === 0 || to.some((some) => !some.always), outs: new Set(to.flatMap((some) => [...some.outs])) };
-          if (!one.back || one.outs.size > 0) now.set(`${fn.file} ${site.target}`, one);
+          if (!one.back || one.outs.size > 0) now.set(`${placeOf(fn)} ${site.target}`, one);
         }
       }
       const same = now.size === known.size && [...now].every(([call, one]) => known.get(call)?.back === one.back && known.get(call)?.outs.size === one.outs.size);
@@ -1453,12 +1459,12 @@ export class Program {
       if (site.how === "trap" || site.how === "bash -c") continue;
       const next = [...way, site];
       for (const to of typeof site.target === "string" ? site.to : this.reachedBy(site, way)) {
-        const one = typeof site.target === "string" && this.runner(to) && next.length < 7 ? this.effectOf(to, next) : this.effects.get(to);
-        if (one === undefined) continue;
-        const out = site.silent && to.brief === undefined ? "gone" : site.out;
-        if (out === "out") sum.prints = either(sum.prints, one.prints);
+        const always = typeof site.target === "string" && this.runner(to) && next.length < 7 ? this.effectOf(to, next) : this.effects.get(to);
+        if (always === undefined) continue;
+        const one: Effect = { ...always, ...this.givenTo(to, site) };
+        if (site.out === "out") sum.prints = either(sum.prints, one.prints);
         if (site.err === "out") sum.prints = either(sum.prints, one.errs);
-        if (out === "err") sum.errs = either(sum.errs, one.prints);
+        if (site.out === "err") sum.errs = either(sum.errs, one.prints);
         if (site.err === "err") sum.errs = either(sum.errs, one.errs);
         if (site.input === "in") sum.reads = either(sum.reads, this.namesInput(site, to) ? "yes" : one.reads);
         if (!site.lost && one.ends) sum.ends = true;
@@ -1471,6 +1477,11 @@ export class Program {
     }
     return this.known(fn, sum);
   }
+  /** What a person settled of a function for the first argument this call gives it. */
+  private givenTo(to: Fn, site: Site): Partial<Effect> {
+    const [first] = site.args;
+    return (typeof site.target === "string" && first?.k === "text" ? this.settled.get(placeOf(to))?.given?.get(first.v) : undefined) ?? {};
+  }
   /** What a call of a variable's value runs when its function was reached by these calls. */
   private reachedBy(site: Site, way: readonly Site[]): readonly Fn[] {
     const fits = (one: Handed): boolean => one.listed || way.every((step, i) => one.way[one.way.length - way.length + i] === step);
@@ -1479,7 +1490,7 @@ export class Program {
 
   /** Whether a call names its own input as the file the function reads, or names no file of all it could. */
   private namesInput(site: Site, to: Fn): boolean {
-    if (this.settled.get(placeOf(to.file, to.first))?.reads !== undefined) return false;
+    if (this.settled.get(placeOf(to))?.reads !== undefined) return false;
     const input = (arg: Arg | undefined): boolean => arg?.values.some((v) => v.k === "text" && (v.v === "-" || v.v === "/dev/stdin")) ?? false;
     return to.asks.some(({ i, rest }) => (rest ? site.args.slice(i - 1).some(input) || (site.args.length < i && site.args.every((arg) => arg.k !== "rest")) : input(site.args[i - 1])));
   }
@@ -1501,7 +1512,7 @@ export class Program {
 
   /** What a person settled stands over what the tool works out. */
   private known(fn: Fn, one: Effect): Effect {
-    const said = this.settled.get(placeOf(fn.file, fn.first));
+    const said = this.settled.get(placeOf(fn));
     return { ...one, prints: said?.prints ?? one.prints, reads: said?.reads ?? one.reads, ends: said?.ends ?? one.ends };
   }
 
@@ -1528,7 +1539,7 @@ export class Program {
     until((fn) => {
       const [codes, said] = [this.endCodes.get(fn), this.status.get(fn)];
       const ended = this.codes(fn, fn.ended, []);
-      const status = this.settled.get(placeOf(fn.file, fn.first))?.status ?? this.codes(fn, fn.status, []);
+      const status = this.settled.get(placeOf(fn))?.status ?? this.codes(fn, fn.status, []);
       this.endCodes.set(fn, ended);
       this.status.set(fn, status);
       return ended.size !== codes?.size || status.size !== said?.size;
@@ -1559,7 +1570,7 @@ export class Program {
         const fixed = typeof site.target === "string";
         for (const to of fixed ? site.to : this.reachedBy(site, way)) {
           const next = [...way, site];
-          const settled = one.k === "call" ? this.settled.get(placeOf(to.file, to.first))?.status : undefined;
+          const settled = one.k === "call" ? this.settled.get(placeOf(to))?.status : undefined;
           const apart = fixed && this.runner(to) && next.length < 7;
           const reached = apart ? this.codes(to, one.k === "call" ? to.status : to.ended, next) : (one.k === "call" ? this.status : this.endCodes).get(to);
           const codes = settled ?? reached ?? [];
@@ -1570,7 +1581,7 @@ export class Program {
     return out;
   }
   private valueCodes(fn: Fn, v: Value, way: readonly Site[], seen: ReadonlySet<string>): ReadonlySet<string> {
-    const mark = `${fn.file}:${fn.first} ${v.k === "param" ? v.i : v.k === "name" ? v.name : ""}`;
+    const mark = `${placeOf(fn)} ${v.k === "param" ? v.i : v.k === "name" ? v.name : ""}`;
     if ((v.k === "param" || v.k === "name") && seen.has(mark)) return new Set();
     const next = new Set([...seen, mark]);
     if (v.k === "text") return new Set(/^\d+$/.test(v.v) ? [v.v] : v.v === "" ? [] : ["?"]);
@@ -1851,7 +1862,7 @@ export function globalsOf(program: Program): GlobalRow[] {
 // ---- what a person settled
 
 export const SETTLED_COLUMNS = ["file", "function", "sum", "column", "read", "answer", "by", "why"] as const;
-interface Settled { readonly row: Row; readonly column: Column; readonly read: string; readonly answer: string; readonly by: string; readonly why: string }
+interface Settled { readonly place: string; readonly column: Column; readonly read: string; readonly answer: string; readonly by: string; readonly why: string }
 /** The settled answers that fit the rows the tool reads alone, and, by name, each line that no longer fits the shell. */
 export function settle(rows: readonly Row[], settled: string): { readonly fits: readonly Settled[]; readonly refused: readonly string[] } {
   const refused: string[] = [];
@@ -1862,24 +1873,39 @@ export function settle(rows: readonly Row[], settled: string): { readonly fits: 
     const cells = line.split("\t");
     const [file = "", name = "", sum = "", column = "", read = "", answer = "", by = "", why = ""] = cells;
     const refuse = (what: string): void => { refused.push(`line ${i + 1}: ${file} ${name} ${column}: ${what}`); };
-    if (cells.length !== SETTLED_COLUMNS.length || !isColumn(column) || answer === "" || by === "" || why === "") { refuse("not a whole line"); return; }
+    if (cells.length !== SETTLED_COLUMNS.length || !isColumn(column) || partsOf(column, answer) === undefined || by === "" || why === "") { refuse("not a whole line"); return; }
     const mine = rows.filter((row) => row.file === file && row.function === name && row.sum === sum);
     if (mine.length === 0) { refuse("the function's text is another now, or it is gone"); return; }
     if (done.has(`${file} ${name} ${sum} ${column}`)) { refuse("settled twice"); return; }
     done.add(`${file} ${name} ${sum} ${column}`);
-    for (const row of mine) {
-      if (row[column] === read) fits.push({ row, column, read, answer, by, why });
-      else refuse(`the tool reads '${row[column]}' now, not '${read}'`);
-    }
+    // A line that names more than one function of the same text fits them all or is not used.
+    const other = mine.find((row) => row[column] !== read);
+    if (other !== undefined) { refuse(`the tool reads '${other[column]}' now, not '${read}'`); return; }
+    for (const place of new Set(mine.map(rowPlace))) fits.push({ place, column, read, answer, by, why });
   });
   return { fits, refused };
 }
+const rowPlace = (row: Row): string => placeOf({ file: row.file, name: row.function, first: row.first_line, last: row.last_line });
+/** An answer's own part and, by the first argument, what `; with <word>: <answer>` says after it. */
+function partsOf(column: Column, answer: string): { readonly own: string; readonly given: ReadonlyMap<string, string> } | undefined {
+  const [own = "", ...rest] = answer.split(";");
+  const given = new Map<string, string>();
+  for (const one of rest) {
+    const [, word, said] = /^ with (\S+): (\S+)$/.exec(one) ?? [];
+    if (column !== "answers" || word === undefined || said === undefined || given.has(word)) return undefined;
+    given.set(word, said);
+  }
+  return own === "" ? undefined : { own, given };
+}
+const doneBy = (answers: string): { readonly prints: Sure; readonly ends: boolean } => ({ prints: answers.split(",").includes("prints") ? "yes" : "no", ends: /\bexit\b/.test(answers) });
 /** The answers that also decide what a caller does. */
 function carried(fits: readonly Settled[]): ReadonlyMap<string, Answer> {
   const found = new Map<string, Answer>();
-  for (const { row, column, answer } of fits) {
-    const place = placeOf(row.file, row.first_line);
-    const one = column === "status_values" ? { status: new Set(answer.split(" ")) } : column === "reads_stdin" ? { reads: answer === FOR_ITSELF ? "no" : sureOf(answer) } : column === "answers" ? { prints: sureOf(answer.split(",").includes("prints") ? "yes" : "no"), ends: /\bexit\b/.test(answer) } : {};
+  for (const { place, column, answer } of fits) {
+    const { own = answer, given = new Map<string, string>() } = partsOf(column, answer) ?? {};
+    const one: Answer = column === "status_values" ? { status: new Set(own.split(" ")) }
+      : column === "reads_stdin" ? { reads: own === FOR_ITSELF ? "no" : sureOf(own) }
+      : column === "answers" ? { ...doneBy(own), given: new Map([...given].map(([word, said]) => [word, doneBy(said)])) } : {};
     found.set(place, { ...found.get(place), ...one });
   }
   return found;
@@ -1903,13 +1929,13 @@ export function tableOf(texts: ReadonlyMap<string, string>, settled = ""): Table
   if (fits.length > 0) {
     program = new Program(files, carried(fits));
     rows = rowsOf(program, texts);
-    const at = new Map(rows.map((row) => [placeOf(row.file, row.first_line), row]));
-    for (const { row: { file, first_line }, column, read, answer, by, why } of fits) {
-      const row = at.get(placeOf(file, first_line));
-      if (row === undefined) continue;
-      row[column] = answer === FOR_ITSELF ? "yes" : answer;
-      row.settled_by = row.settled_by === "-" ? by : words([...row.settled_by.split(" "), by]);
-      row.why = `${row.why === "-" ? "" : `${row.why}; `}${column} was ${read}: ${why}`;
+    for (const row of rows) {
+      for (const { column, read, answer, by, why } of fits.filter((one) => one.place === rowPlace(row))) {
+        const { own = answer } = partsOf(column, answer) ?? {};
+        row[column] = own === FOR_ITSELF ? "yes" : own;
+        row.settled_by = row.settled_by === "-" ? by : words([...row.settled_by.split(" "), by]);
+        row.why = `${row.why === "-" ? "" : `${row.why}; `}${column} was ${read}${own === answer ? "" : `, is ${answer}`}: ${why}`;
+      }
     }
   }
   const open = rows.flatMap((row) => COLUMNS.filter((one) => one !== "why" && one !== "notes" && row[one].includes("?")).map((one) => `${row.file}:${row.first_line} ${row.function} ${one}: ${row[one]}`));
@@ -1928,12 +1954,11 @@ if (import.meta.main) {
   const option = (name: string): string | undefined => { const i = given.indexOf(name); return i < 0 ? undefined : given.splice(i, 2)[1]; };
   const [asked, settledAt] = [option("--commit"), option("--settled")];
   const [folder] = given;
-  const named = join(ROOT, "tools/record/COMMIT");
-  const commit = asked ?? (existsSync(named) ? readFileSync(named, "utf8").trim() : undefined);
-  if (folder === undefined || given.length !== 1 || commit === undefined) {
-    process.stderr.write("usage: bun tools/ts/table.ts <folder> [--commit <sha>] [--settled <file>]; with no tools/record/COMMIT the commit is given\n");
+  if (folder === undefined || given.length !== 1) {
+    process.stderr.write("usage: bun tools/ts/table.ts <folder> [--commit <sha>] [--settled <file>]\n");
     process.exit(2);
   }
+  const commit = asked ?? recordedCommit();
   const texts = new Map(git("ls-tree", "-r", "--name-only", commit).split("\n").filter(isShipped).map((path) => [path, git("show", `${commit}:${path}`)]));
   const { rows, globals, refused, open } = tableOf(texts, settledAt === undefined ? "" : readFileSync(settledAt, "utf8"));
   writeFileSync(join(folder, "signatures-final.tsv"), tsv(COLUMNS, rows));
