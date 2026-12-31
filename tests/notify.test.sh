@@ -560,7 +560,7 @@ fp_plan_path() { printf '%s/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.p
 fp_plan() {
   local p r="$1" b="$2"; shift 2
   p="$(plan_fixture "$(fp_plan_path "$r")" wave "${FP_ROW:-| T1 | 4 | build | the first build | implementor | — | — | 30 | REQ-1 | a.sh | — | — | landed |}")" || return 1
-  awk -v b="$b" '/^rigor: /{ print "rigor: double\nreview-cadence: once\nfix-policy: S1,S2-on\nfix-cap: 4"; next }
+  awk -v b="$b" '/^rigor: /{ print "rigor: double\nreview-cadence: once\nfix-cap: 4"; next }
     /^multi_agent: /{ $0 = "multi_agent: true" } /^base-sha: /{ $0 = "base-sha: " b } { print }' "$p" > "$p.t" && mv "$p.t" "$p"
   printf '%s\n' "$@" >> "$(run_log "$p")"
   seal_fixture "$p" "$(run_log "$p")"
