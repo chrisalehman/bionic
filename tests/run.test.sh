@@ -371,14 +371,14 @@ cf_run() {  # <dir> [--serial] — the setting exported as <dir>, no gate store 
       bash tests/run.sh ${2:+"$2"} --only cf.test.sh >"$1.out" 2>&1 ); local rc=$?
   printf '%s|%s|%s' "$rc" "$(cat "$W/cf.log" 2>/dev/null)" "$(grep -qs 'key=cf.test.sh' "$1"/bionic/gate/requests/* && echo filed || echo none)"
 }
-CF="$TMPROOT/cf"; mkdir "$CF"; CF_LINE='export -n CLAUDE_CONFIG_DIR'
+CF="$TMPROOT/cf"; mkdir "$CF"; CF_LIB="$W/payload/scripts/lib/suite.sh"
 expect_eq "CF1 the setting exported: a queued file and a --serial one find it unset, and each ask is filed under it (rc|seen|asks)" \
   "0|unset|filed 0|unset|filed" "$(cf_run "$CF/a") $(cf_run "$CF/b" --serial)"
-# The mutant keeps the name run.sh: lib/resolve-roots.sh starts any other name again under the pin, with the roster as its words.
-cp "$W/tests/run.sh" "$CF/run.sh"; grep -vxF "$CF_LINE" "$CF/run.sh" > "$W/tests/run.sh"
-expect_eq "CF2 anchor: the runner clears the setting on one line, which the mutant lacks (runner|mutant)" "1|0" \
-  "$(grep -cxF "$CF_LINE" "$CF/run.sh")|$(grep -cxF "$CF_LINE" "$W/tests/run.sh")"
-expect_eq "CF3 mutant: the runner without that line hands the setting to the file" "0|$CF/m|filed" "$(cf_run "$CF/m")"
-cp "$CF/run.sh" "$W/tests/run.sh"
+cp "$CF_LIB" "$CF/suite.sh"; sed '/^BIONIC_SUITE_SCRUB=/s/ CLAUDE_CONFIG_DIR / /' "$CF/suite.sh" > "$CF_LIB"
+expect_eq "CF2 anchor: the one list of names a suite does not inherit holds the setting, and the mutant's lacks it (list|mutant)" "1|0" \
+  "$(grep -c '^BIONIC_SUITE_SCRUB=.* CLAUDE_CONFIG_DIR ' "$CF/suite.sh")|$(grep -c '^BIONIC_SUITE_SCRUB=.* CLAUDE_CONFIG_DIR ' "$CF_LIB")"
+expect_eq "CF3 mutant: with the name out of the list, a queued file and a --serial one are handed the setting" \
+  "0|$CF/m|filed 0|$CF/n|filed" "$(cf_run "$CF/m") $(cf_run "$CF/n" --serial)"
+cp "$CF/suite.sh" "$CF_LIB"
 
 finish

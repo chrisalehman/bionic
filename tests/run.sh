@@ -18,8 +18,6 @@ export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=f
 # A test file reaches no host: git moves local repositories only, no host token is inherited, and a refusing gh sits behind the pin (a stand-in a test puts ahead on its PATH wins).
 export GIT_ALLOW_PROTOCOL=file
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN
-# Nor does it learn where the person's Claude keeps its files: a hook under test writes only under the home its test gave it. The value stays in this shell, unexported, so the runner's own asks of the gate still go where the person's setting says; the queue hands it to each worker, which runs this line again.
-export -n CLAUDE_CONFIG_DIR
 
 # THE GATE. Every suite asks the machine's one gate (lib/gate.sh) for itself, as work, and the runner holds nothing. The follower (lib/follow.sh) asks once for its whole run, alone on the machine, and starts this runner under that admission: each suite then asks under it, the first let in at once and each later one when its cores and memory fit. A tree without the library runs its suites without asking; a store that cannot be written runs them unadmitted, the gate's line saying so.
 # The word BIONIC_TEST_FOLLOW marks this file as the tool's own runner: lib/line.sh reads it to know the runner's grammar and its door.
@@ -93,7 +91,7 @@ if [ "${1:-}" = "--one" ]; then
     exit 0
   fi
   _one_start="$(date +%s)"
-  # The worker keeps BIONIC_GATE_DIR for its own ask and end; the suite runs without it and lib/suite.sh's list, so it reads neither the run's store, the hook's project, a command's hold nor the watch's. A suite that wants one sets it; --serial too.
+  # The worker keeps BIONIC_GATE_DIR and CLAUDE_CONFIG_DIR for its own ask and end; the suite runs without lib/suite.sh's list, so it reads neither the run's store, the person's Claude folder, the hook's project, a command's hold nor the watch's. A suite that wants one sets it; --serial too.
   # With the plugin library present the suite runs through lib/suite.sh `bionic_suite_exec`, the one way a landing starts a suite too; the queued string is a roster line's own words, `bash tests/<name>`.
   _one_suite="${_one_cmd#bash }"
   if [ "$_one_suite" != "$_one_cmd" ] && [ -n "$_one_suite" ] && [ "${_one_suite#* }" = "$_one_suite" ] && _suite_load; then
@@ -548,7 +546,7 @@ if [ "$SERIAL" -eq 0 ]; then
     printf '%s\n' "$label" >>"$LAUNCH"
   done <"$QUEUE"
   _order_labels <"$LAUNCH" | cut -f1 >"$LAUNCH.ordered" && mv "$LAUNCH.ordered" "$LAUNCH"
-  [ -s "$LAUNCH" ] && CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR-}" xargs -P "$JOBS" -n1 bash "$SELF" --one <"$LAUNCH"
+  [ -s "$LAUNCH" ] && xargs -P "$JOBS" -n1 bash "$SELF" --one <"$LAUNCH"
   _RUN_T1="$(date +%s)"
   while IFS="$(printf '\t')" read -r label _queued_cmd; do
     [ -n "$label" ] || continue
