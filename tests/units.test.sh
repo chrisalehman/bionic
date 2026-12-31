@@ -186,7 +186,7 @@ db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> th
     "$h" "$h" > "$1/.bionic/docs/$DB_CARRIED/critic.md"
   {
     printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: bugfix\n'
-    printf 'rigor: double\nfix-cap: %s\n%sscale: wave\nmulti_agent: true\nuse_worktree: true\nhas_ui: false\n' "$2" "${5:+$5
+    printf 'rigor: double\nfix-cap: %s\n%sscale: wave\nmulti_agent: true\nhas_ui: false\n' "$2" "${5:+$5
 }"
     printf 'walk: exempt\ndeploy_target: n/a\nworking-branch: wave/01-debt\nbase-sha: abc1234\n'
     printf 'parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user\n---\n\n# fixture wave\n\n## Tasks\n\n'
@@ -706,7 +706,7 @@ nc_write() {  # <plan text> -> the governing hook's exit code for a Write of it 
 }
 # The written plan carries the Step 0 flags and the Goal section the write requires of every plan, so the cap is the
 # only line the gate could refuse.
-NC_TEXT="$(awk '{ print } /^fix-cap: lots$/ { print "cleanup_on_finish: true"; print "surface_type: none"; print "language: bash"; print "model_plan: orchestrator" }
+NC_TEXT="$(awk '{ print } /^fix-cap: lots$/ { print "surface_type: none"; print "language: bash"; print "model_plan: orchestrator" }
   /^# fixture wave$/ { print ""; print "## Goal"; print ""; print "The fixture fixes two defects." }' "$NC_P")"
 expect_eq "NC-6 the write of a plan stating fix-cap: lots is admitted (exit 0), while the same plan with fix-policy: zz is refused (exit 2)" \
   "0|2" "$(nc_write "$NC_TEXT")|$(nc_write "$(printf '%s\n' "$NC_TEXT" | awk '{ print } /^fix-cap: lots$/ { print "fix-policy: zz" }')")"

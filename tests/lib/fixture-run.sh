@@ -78,7 +78,7 @@ _fx_plan() {
     printf -- '---\ngoverning-skill: superpowers:writing-plans\nsdlc-step: 3\nepic: %s\nwave: %s\n' "$FX_EPIC" "$FX_NAME"
     printf 'intent: build\nrigor: double\nreview-cadence: once\nfix-policy: S1,S2-on\nfix-cap: 10%%\nfix-forecast: 3\nscale: wave\n'
     printf 'canonical_sdlc_version: 15\nsurface_type: cli-plugin\nlanguage: bash\nhas_ui: false\nmulti_agent: true\n'
-    printf 'deploy_target: n/a\ncleanup_on_finish: true\nuse_worktree: false\nwalk: required\ndesign-interview: true\n'
+    printf 'deploy_target: n/a\nwalk: required\ndesign-interview: true\n'
     printf 'model_plan: orchestrator=fixture-high; implementor=fixture-high; critic=fixture-high\n'
     printf 'working-branch: %s\nintegration-branch: main\nbase-sha: %s\n' "$FX_BRANCH" "$FX_BASE"
     printf 'requirements: specs/%s/%s.requirements.md\nspec: specs/%s/%s.spec.md\n' "$FX_EPIC" "$FX_NAME" "$FX_EPIC" "$FX_NAME"

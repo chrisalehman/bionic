@@ -36,8 +36,6 @@ language: $LANGUAGE
 has_ui: false
 multi_agent: true
 deploy_target: n/a
-cleanup_on_finish: false
-use_worktree: false
 walk: exempt
 architecture: exempt
 architecture-reason: small
