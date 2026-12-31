@@ -9,12 +9,10 @@
 // function has another text by now, or of which the tool now reads another thing, is refused by name and not applied: it is
 // read again. Where a function does another thing for one word of its first argument, the answer to `answers` says so after its
 // own: `prints,exit; with exit2: exit`. The row keeps the first part, and a caller that gives that word is judged by the second.
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT } from "./fenced.ts";
-import { recordedCommit } from "./recorded.ts";
+import { fileAt, filesAt, recordedCommit } from "./recorded.ts";
 
 // ---- the shell's text as a tree
 
@@ -1938,7 +1936,7 @@ export const isShipped = (path: string): boolean => path.endsWith(".sh") && !/^(
 
 /** The shell as git holds it at a commit, by path. */
 export function shellAt(commit: string): ReadonlyMap<string, string> {
-  return new Map(git("ls-tree", "-r", "--name-only", commit).split("\n").filter(isShipped).map((path) => [path, git("show", `${commit}:${path}`)]));
+  return new Map(filesAt(commit).filter(isShipped).map((path) => [path, fileAt(commit, path)]));
 }
 
 export interface Table { readonly rows: Row[]; readonly globals: GlobalRow[]; readonly refused: readonly string[]; readonly open: readonly string[]; /** What the rows were read from; a row stands at the place of its function among those with a name. */ readonly program: Program }
@@ -1964,12 +1962,6 @@ export function tableOf(texts: ReadonlyMap<string, string>, settled = ""): Table
   return { rows, globals: globalsOf(program), refused, open, program };
 }
 const tsv = (columns: readonly string[], rows: readonly Readonly<Record<string, string>>[]): string => `${[columns, ...rows.map((row) => columns.map((one) => row[one] ?? ""))].map((cells) => cells.join("\t")).join("\n")}\n`;
-
-function git(...args: readonly string[]): string {
-  const ran = spawnSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 });
-  if (ran.status !== 0) throw new Error(`git ${args.join(" ")}: ${ran.stderr}`);
-  return ran.stdout;
-}
 
 if (import.meta.main) {
   const given = process.argv.slice(2);

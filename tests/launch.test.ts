@@ -12,8 +12,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { launcher, launchers, readLimits, readTable, recordedScript, type Row, SHARED, TABLE, take, writeAll, writeTable } from "../tools/ts/launchers.ts";
-import { recordedCommit } from "../tools/ts/recorded.ts";
+import { launcher, launchers, readLimits, readTable, type Row, SHARED, TABLE, take, writeAll, writeTable } from "../tools/ts/launchers.ts";
+import { fileAt, filesAt, recordedCommit } from "../tools/ts/recorded.ts";
 
 const REPO = join(import.meta.dir, "..");
 const STEP = join(REPO, "tools/launchers/build-step.sh");
@@ -523,6 +523,7 @@ while [ $# -gt 0 ]; do [ "$1" = -o ] && cp "${zip}" "$2"; shift; done
 
 // ---- the launchers
 
+const recorded = (path: string): string => fileAt(recordedCommit(), path);
 const DOORS = readTable(readFileSync(join(REPO, TABLE), "utf8"));
 const ROWS = DOORS.rows.filter((row) => row.start === "program");
 const row = (path: string): Row => {
@@ -618,6 +619,9 @@ function begin(b: Box, script: string, c: Call = {}): { readonly pid: number; re
 
 const json = (value: object): string => JSON.stringify(value);
 const line = (text: string): string => json({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: text } });
+/** Every process below that one. */
+const kin = (pid: string): readonly string[] => spawnSync("/bin/ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }).stdout.split("\n")
+  .map((one) => one.trim().split(/\s+/)).filter((one) => one[1] === pid).flatMap((one) => [one[0] ?? "", ...kin(one[0] ?? "")]);
 const gone = (pid: string): boolean => spawnSync("/bin/kill", ["-0", pid]).status !== 0;
 
 // A call each refusing script refuses when its library is missing.
@@ -760,8 +764,8 @@ describe("MISSING — a program that cannot start, or that dies, never opens a w
   test.each(ROWS.map(({ path }) => ({ script: inPlugin(path), path })))("$script answers as the script itself does without its library", ({ script, path }) => {
     const calls = asked[script] ?? [];
     expect(calls.length).toBeGreaterThan(0);
-    const old = recordedScript(path);
-    const loader = recordedScript("payload/scripts/lib/loader.sh");
+    const old = recorded(path);
+    const loader = recorded("payload/scripts/lib/loader.sh");
     const b = install("none");
     put(join(b.project, "attest"), "version=2\n# a comment\nhost=x\n");
     put(join(b.project, "bare"), "host=x\n");
@@ -794,8 +798,6 @@ describe("MISSING — a program that cannot start, or that dies, never opens a w
   test("the monitor's own call idles where there is no program, as its script does, and a signal ends it", async () => {
     const relay = begin(install("none"), "hooks/watch.sh", { args: ["--relay"] });
     // The idling sleep outlives a killed shell, as it does today, and holds the output: it is found by its parent.
-    const kin = (pid: string): readonly string[] => spawnSync("/bin/ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }).stdout.split("\n")
-      .map((one) => one.trim().split(/\s+/)).filter((one) => one[1] === pid).flatMap((one) => [one[0] ?? "", ...kin(one[0] ?? "")]);
     await until("the call idles", () => kin(String(relay.pid)).length > 1);
     const below = kin(String(relay.pid));
     process.kill(relay.pid, "SIGTERM");
@@ -847,12 +849,15 @@ describe("MISSING — a program that cannot start, or that dies, never opens a w
 
   test("where the system refuses the program a process group, one that hangs still ends in time, and an answered call is not held", async () => {
     // Bash goes on without a group when the system refuses it one, which leaves the program where a shell with no job control does.
-    const b = install();
+    const [b, waiting] = [install(), install()];
     built(b);
-    const step = join(b.plugin, "scripts/lib/loader.sh");
-    const whole = readFileSync(step, "utf8");
-    expect(whole.split("    set -m\n")).toHaveLength(2);
-    writeFileSync(step, whole.replace("    set -m\n", ""));
+    put(join(lock(waiting), "pid"), `${String(process.pid)}\n`);
+    for (const { plugin } of [b, waiting]) {
+      const step = join(plugin, "scripts/lib/loader.sh");
+      const whole = readFileSync(step, "utf8");
+      expect(whole.split("    set -m\n")).toHaveLength(2);
+      writeFileSync(step, whole.replace("    set -m\n", ""));
+    }
     const bin = join(b.dir, "bin");
     const clocks = join(b.dir, "clocks");
     put(join(bin, "sleep"), `#!/bin/bash\necho $$ >> "${clocks}"\nexec /bin/sleep "$@"\n`, 0o755);
@@ -867,12 +872,19 @@ describe("MISSING — a program that cannot start, or that dies, never opens a w
       const group = spawnSync("/bin/ps", ["-o", "pgid=", "-p", pid], { encoding: "utf8" }).stdout.trim();
       expect(group).toMatch(/^\d+$/);
       expect(group).not.toBe(pid);
-      const left = setTimeout(() => { for (const one of [pid, held]) spawnSync("/bin/kill", ["-9", one]); }, 12_000);
+      // One that still waits for a build is several processes deep, and has none of the program's.
+      const kept = begin(waiting, script, { bash, input });
+      await until("it waits for the build", () => kin(String(kept.pid)).length > 3);
+      const below = kin(String(kept.pid));
+      const left = setTimeout(() => { for (const one of [pid, held, ...below]) spawnSync("/bin/kill", ["-9", one]); }, 12_000);
       const a = await hung.done;
-      clearTimeout(left);
       expect(a.took).toBeLessThan(9800);
       refused(a, name, LATE);
-      for (const one of [pid, held]) await until(`${one} is gone`, () => gone(one));
+      const late = await kept.done;
+      clearTimeout(left);
+      expect(late.took).toBeLessThan(9800);
+      refused(late, name, LATE);
+      for (const one of [pid, held, ...below]) await until(`${one} is gone`, () => gone(one));
 
       rmSync(clocks, { force: true });
       const answered = await begin(b, script, { bash, input, env: { PATH, DO: "late", SAW: clocks } }).done;
@@ -1139,16 +1151,15 @@ describe("LAUNCH — neither side sees the launcher", () => {
 
 describe("TABLE — one row for each script, its words the script's own", () => {
   test("each row's text is what its script says at the recorded commit", () => {
-    for (const one of ROWS) expect(take(one, recordedScript(one.path))).toEqual(one);
+    for (const one of ROWS) expect(take(one, recorded(one.path))).toEqual(one);
     expect(writeTable(DOORS)).toBe(readFileSync(join(REPO, TABLE), "utf8"));
     const wall = row("hooks/bash-walls.sh");
-    expect(take(wall, recordedScript(wall.path).replace("exit 0", "exit 1"))).not.toEqual(wall);
+    expect(take(wall, recorded(wall.path).replace("exit 0", "exit 1"))).not.toEqual(wall);
     expect(() => take({ ...wall, until: "no such line" }, "a\n")).toThrow("has no line");
   });
 
   test("every script that is started has a row; setup and the remover have none, and a workshop tool's is not written here", () => {
-    const listed = spawnSync("git", ["-C", REPO, "ls-tree", "--name-only", recordedCommit(), "hooks/", "payload/scripts/"], { encoding: "utf8" }).stdout;
-    const shipped = listed.split("\n").filter((path) => path.endsWith(".sh"));
+    const shipped = filesAt(recordedCommit()).filter((path) => /^(hooks|payload\/scripts)\/[^/]+\.sh$/.test(path));
     expect(shipped).toHaveLength(27);
     expect(ROWS.map((one) => one.path)).toEqual(shipped.filter((path) => !/\/(setup|remove)\.sh$/.test(path)));
     const tools = DOORS.rows.filter((one) => one.start !== "program").map((one) => [one.path, one.start]);
@@ -1167,14 +1178,14 @@ describe("TABLE — one row for each script, its words the script's own", () => 
 
   test("the search the launchers share is the loader's, word for word", () => {
     const part = (text: string): string => /^# --- bionic-loader\/v2 BEGIN\n[\s\S]*?^# --- bionic-loader\/v2 END$/m.exec(text)?.[0] ?? "";
-    const loader = part(recordedScript("payload/scripts/lib/loader.sh"));
+    const loader = part(recorded("payload/scripts/lib/loader.sh"));
     expect(loader).toContain("bionic_load() {");
     expect(part(readFileSync(join(REPO, "tools/launchers/launch-step.sh"), "utf8"))).toBe(loader);
   });
 
   test("the launchers keep as much of the host's limit as the shell's walls do", () => {
     const margin = (text: string): string => /^(?:SC|_LAUNCH)_MARGIN_S=(\d+)$/m.exec(text)?.[1] ?? "none";
-    const [ours, theirs] = [readFileSync(join(REPO, "tools/launchers/launch-step.sh"), "utf8"), recordedScript("payload/scripts/lib/ceilings.sh")];
+    const [ours, theirs] = [readFileSync(join(REPO, "tools/launchers/launch-step.sh"), "utf8"), recorded("payload/scripts/lib/ceilings.sh")];
     expect(margin(theirs)).toMatch(/^\d+$/);
     expect(margin(ours)).toBe(margin(theirs));
     expect(margin(ours.replace(/^_LAUNCH_MARGIN_S=/m, "$&1"))).not.toBe(margin(theirs));

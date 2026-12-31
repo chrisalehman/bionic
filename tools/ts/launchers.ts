@@ -11,11 +11,10 @@
 //   also     lines run ahead of `text`, which the script does not have
 //   first, text   the script's lines, word for word
 // In a cell a newline is \n, a tab \t and a backslash \\.
-import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ROOT } from "./fenced.ts";
-import { recordedCommit } from "./recorded.ts";
+import { fileAt, recordedCommit } from "./recorded.ts";
 
 export const TABLE = "tools/launchers/doors.tsv";
 /** Where the shared files stand once written, and what each is a copy of. */
@@ -71,14 +70,6 @@ export function take(row: Row, script: string): Row {
   };
   const middle = row.early === "" ? 0 : find(row.early);
   return { ...row, first: cut(0, middle), text: cut(middle, find(row.until)) };
-}
-
-/** What a script is in the shell that is the definition of right. */
-export function recordedScript(path: string): string {
-  const commit = recordedCommit();
-  const ran = spawnSync("git", ["-C", ROOT, "show", `${commit}:${path}`], { encoding: "utf8", maxBuffer: 1 << 26 });
-  if (ran.status !== 0) throw new Error(`git cannot show ${path} at ${commit}: ${ran.stderr}`);
-  return ran.stdout;
 }
 
 interface Registered {
@@ -159,7 +150,7 @@ if (import.meta.main) {
   if (verb === "write" && what !== undefined && more.length === 0) writeAll(what);
   else if (verb === "take" && what === undefined) {
     const table = readTable(readFileSync(join(ROOT, TABLE), "utf8"));
-    process.stdout.write(writeTable({ ...table, rows: table.rows.map((row) => take(row, row.start === "program" ? recordedScript(row.path) : "")) }));
+    process.stdout.write(writeTable({ ...table, rows: table.rows.map((row) => take(row, row.start === "program" ? fileAt(recordedCommit(), row.path) : "")) }));
   } else {
     process.stderr.write("usage: launchers.ts write <folder> | take\n");
     process.exit(2);
