@@ -757,7 +757,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     exit 0
   }
 
-  # bypass, lift: one hand event, `what=<verb> act=<act or key> why=<reason>`, in the bound open run's log.
+  # bypass, lift: one hand event, `what=<verb> act=<act or key> why=<reason>`, in the open run's log.
   poker_verb_bypass() {
     poker_needs_open_run "to record it in"
     poker_hand "$VERB" "$BY_WHY" "act=$BY_ACT" 2>/dev/null || poker_unwritten "the $VERB in the run's log" "$VERB with the same arguments" 1
@@ -1289,7 +1289,7 @@ PF_OTHER_LIST
         if ! _pf_h="$(proof_attested regression "$_pf_real" "$PV_REPO" "$PV_PLAN" "" "$PV_REPO" "$PF_HEAD")"; then
           die "REFUSED — $(clean_whole "$_pf_h"). The plan is unchanged."
           exit 1
-          _pf_h="$PF_HEAD"  # a lift stands for the log
+          _pf_h="$PF_HEAD"  # lifted
         fi
         _pf_run="$(proof_floor_run "$_pf_real" "$PV_PLAN" "$PV_REPO")" || _pf_run=""
         PF_RUNAT="${PF_RUNAT:+$PF_RUNAT,}$(printf '%s' "$_pf_run" | cut -d' ' -f1)"
