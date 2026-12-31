@@ -474,12 +474,54 @@ describe("CALLEES", () => {
       { name: "reads", calls: [{ args: ["{shell}", "a|k=w|"], bash: PLAIN }], call: (st, _, line) => line_value(st, line, "k") },
     ], stoodIn);
     expect(said.map((one) => one.join("\n"))).toEqual(["", "", ""]);
-    // Once these are written nothing stands in for them, and each is then what adds its own library.
+    // Once these are written nothing stands in for them.
     const empty = (module: string, name: string): readonly string[] => (emptyBodies(readFileSync(join(ROOT, module), "utf8")).some((one) => one.name === name) ? [`${module} ${name}`] : []);
-    const [load, need, value] = [empty("payload/ts/scripts/lib/keys.ts", "load"), empty("payload/ts/scripts/lib/loader.ts", "bionic_need"), empty("payload/ts/scripts/lib/fields.ts", "line_value")];
+    const [load, need, value] = [empty("payload/ts/scripts/lib/keys.ts", "load"), empty("payload/ts/scripts/lib/fields.ts", "load"), empty("payload/ts/scripts/lib/fields.ts", "line_value")];
     expect([...stoodIn].sort()).toEqual([...load, ...need, ...value].sort());
     if (load.length > 0) expect(loaded).toContain(keys);
-    if (need.length > 0) expect(loaded).toContain("payload/scripts/lib/fields.sh");
+    expect(loaded).toContain("payload/scripts/lib/fields.sh");
+  }, 60_000);
+
+  test("a unit makes its state by loading its libraries, one that is not written among them, as the shell loaded them", async () => {
+    const [owning, needing, showing, log] = [join(place, "owning.sh"), join(place, "needing.sh"), join(place, "showing.sh"), join(place, "loads.log")];
+    // What a library's own lines meet: the batch's folder, no home of the call, and what stood before them.
+    writeFileSync(owning, `echo owning >> '${log}'
+CAL_ROW="$CAL_ROW, in \${PWD##*/}, home \${HOME-none}, sent \${CAL_SENT-}, given \${CAL_GIVEN-none}"; CAL_N=$((CAL_N + 5)); CAL_LIST=(x "y z")
+owns() { :; }
+`);
+    writeFileSync(showing, `shows() { echo "$CAL_ROW|$CAL_N|\${#CAL_LIST[@]}|\${CAL_LIST[1]-}|$PWD|$HOME|$CAL_GIVEN|$OBSERVE_ROSTER"; }
+`);
+    writeFileSync(needing, `CAL_ROW=first; . '${owning}'; CAL_ROW="$CAL_ROW, and after"\nneeds_it() { :; }\n`);
+    const module = join(place, "owning.ts");
+    writeFileSync(module, declared(module, ["function owns(st: State): Acts", "function load(st: State): Acts"]));
+    const shown: Translated<Cal> = (st) => `${st.CAL_ROW}|${st.CAL_N}|${st.CAL_LIST.length}|${st.CAL_LIST[1] ?? ""}|${st.PWD}|${st.env["HOME"]}|${st.env["CAL_GIVEN"]}|${st.OBSERVE_ROSTER}\n`;
+    const calls = ["shows", "shows", "shows"].map((name) => ({ name, call: shown, calls: [{ bash: PLAIN, env: { CAL_SENT: "sent", CAL_GIVEN: "{here}/given", OBSERVE_ROSTER: "{here}/roster" } }] }));
+    const made = async (library: string, run: (st: Cal) => void): Promise<readonly string[]> => {
+      const state = (shell: Shell & Voice): Cal & Voice => { const st = { ...startState(shell), CAL_ROW: "", CAL_N: 0, CAL_LIST: [] }; expect(st.loaded.size).toBe(0); run(st); return st; };
+      return (await differences({ ...cal, load: [library, showing], state, callees: [{ module, shell: owning }] }, calls)).map((one) => one.join("\n"));
+    };
+    expect(await made(owning, (st) => { LIBRARIES.get(owning)?.(st); expect(st.loaded.has(owning)).toBe(true); })).toEqual(["", "", ""]);
+    // Once as the shell loaded it, and once for the three states, which are made alike.
+    expect(readFileSync(log, "utf8")).toBe("owning\nowning\n");
+
+    // A written library that needs one that is not: it counts as loaded while its own lines still run, and the other is still seen to load.
+    Reflect.apply(Map.prototype.set, LIBRARIES, [needing, (st: Cal) => {
+      st.loaded = new Set([...st.loaded, needing]);
+      st.CAL_ROW = "first";
+      LIBRARIES.get(owning)?.(st);
+      st.CAL_ROW += ", and after";
+    }]);
+    try {
+      expect(await made(needing, (st) => { LIBRARIES.get(needing)?.(st); expect([...st.loaded].sort()).toEqual([needing, owning]); })).toEqual(["", "", ""]);
+    } finally {
+      Reflect.apply(Map.prototype.delete, LIBRARIES, [needing]);
+    }
+  }, 60_000);
+
+  test("a script whose functions are taken is among the loaded files, so its functions are there to be asked for", async () => {
+    let loaded: ReadonlySet<string> = new Set();
+    expect(await told({ ...toy, take: [script] }, [["first", (st, a) => { loaded = st.loaded; return `first ${a}\n`; }, { args: ["a"], bash: PLAIN }]])).toEqual([""]);
+    expect([...loaded].sort()).toEqual([script, library].sort());
   }, 60_000);
 
   test("no module of the program or of the workshop reads the comparison", () => {

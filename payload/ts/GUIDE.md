@@ -31,12 +31,15 @@ A test is started as `bun tools/ts/fenced.ts bun test <file>`, with the file's p
 | `set -o pipefail`, `set -u`, `set -f`, `shopt -s nocasematch` | `st.options` |
 | `${BASH_VERSINFO[0]}` | `st.bash`, asked by `atLeast(st.bash, 4, 2)` |
 | `f() { …; }` over a function that is there | `st.standIns.f` |
-| `declare -F f`, `type -t f`, "is this library loaded" | `st.loaded.has("payload/scripts/lib/agents.sh")` |
+| `declare -F f`, `type -t f` | `isDefined(st, "f")`, imported from `state.ts` |
+| `bionic_need lib.sh f` | `bionic_need(st, "lib.sh", "f")`, of `scripts/lib/loader.ts` |
 | `>&2`, standard output | `st.err(…)`, `st.out(…)` |
 
 A list in the state is replaced, never changed in place: `st.LIST = [...st.LIST, x]`. A subshell's copy shares it.
 
-`st.loaded` matters because one program holds every library, while a script had only those it loaded, and some functions answer differently for that. The door adds each library its script loads. Each is named by its path in the repository, as `MAP.tsv` writes it, because two files can have one base name: `payload/scripts/lib/line.sh` and `hooks/poker/line.sh` hold other functions.
+One program holds every function, while a script had only its own and those of the libraries it loaded, and some functions answer differently for that. `isDefined` is the one question: it is yes where any file in `st.loaded` defines the function, and where `st.standIns` holds it. Do not look up which file defines a function, and do not ask `st.loaded` for it: `bionic_need run.sh plan_read_header` loads nothing where `plan-read.sh`, which defines it, is there.
+
+The door puts its own script and each library its script loads into `st.loaded`; a library loaded by `bionic_need` is put there by it, and one loaded by `.` by the line that runs its `load`. Each is named by its path in the repository, as `MAP.tsv` writes it, because two files can have one base name: `payload/scripts/lib/line.sh` and `hooks/poker/line.sh` hold other functions. `unset -f f` takes the file out again.
 
 ## 2. The eight ways a function answers
 
@@ -773,6 +776,8 @@ The recorded calls are too gentle to be the only judge: with `>` changed to `>=`
 - the locales `C`, `C.UTF-8` and `en_US.UTF-8`, where a class, a range, an order or a length decides.
 
 `tests/units/compare.ts` makes the comparison: one line for a function, `same("<name>", <function>, …calls)`, and its first lines say the rest. Starting the shell is what costs, so one start serves many calls.
+
+A unit's state is made as a script makes its own, by the lines that load: `state: (shell) => { const st = startState(shell); load(st); return st; }`. The comparison starts it with nothing loaded, and the shell answers for each library's lines that are not written.
 
 A function may call one of another unit whose body is not written yet. You ask for nothing: while your function runs, the comparison has such a callee answered by the same function of the recorded shell, with your state's variables handed over, and puts what it printed, returned and set back into your state. A written body is always called as it is, so the stand-in is gone the day the body lands.
 

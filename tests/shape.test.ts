@@ -437,6 +437,9 @@ SM_WAY=quick sm_way
     expect(state).toContain("  said: typeof said;\n");
     expect(state).not.toContain("SM_WAY");
     expect(state).toContain(`  ["${LIB}", load_lib_small],\n`);
+    // What a file defines as it loads: not what a function makes as it runs, nor what a subshell alone has.
+    const made_later = made(shell(`${SMALL}  sm_in() { sm_inner() { :; }; }\nx="$( sm_gone() { :; }; sm_gone )"\nif [ -n "$x" ]; then sm_two() { :; }; else sm_two() { echo; }; fi\n`, `${SCRIPT}hook_own() { :; }\nhook_own\n`)).files.get("payload/ts/state.ts") ?? "";
+    expect(made_later).toContain(`new Map([\n  ["${HOOK}", new Set([\n    "hook_own",\n  ])],\n  ["${LIB}", new Set([\n    "said", "sm_mark", "sm_has", "sm_set", "sm_last", "sm_count", "sm_stop", "sm_try", "sm_over", "sm_in", "sm_two", "sm_way",\n  ])],\n]);\n`);
     const main = files.get("payload/ts/main.ts") ?? "";
     expect(main).toContain(`  ["${HOOK}", door_hooks_small],\n`);
     expect(main.startsWith("// The entry.\n") && main.endsWith("\n// What follows is written by hand.\nrun();\n")).toBe(true);
