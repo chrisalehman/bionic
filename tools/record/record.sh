@@ -41,7 +41,7 @@ put() {  # <kept folder>
 stand_ins() {  # <world> <pinned second>
   local w="$1" d
   mkdir -p "$w/b/real" "$w/o/calls" "$w/o/open" && ln -sf /bin/sleep "$w/b/real/sleep" || return 1
-  for d in date sleep touch stat mktemp git cksum shasum sysctl memory_pressure df node npm npx; do
+  for d in date sleep touch stat mktemp random git cksum shasum sysctl memory_pressure df node npm npx; do
     printf '#!%s\nBEGIN { unshift @INC, "%s" } @ARGV = ("%s", "%s", @ARGV); do "%s/standin.pl"; die $@ if $@;\n' "$PERL" "$HERE" "$w" "$d" "$HERE" > "$w/b/$d"; chmod +x "$w/b/$d"
   done
   printf '%s' "$GIT" > "$w/o/git"; : > "$w/o/clock"; echo '* filter=rec' > "$w/o/attributes"
@@ -73,7 +73,7 @@ world() {  # <number> <test file>
   mkdir -p "$w/o/gate/requests"; printf 'key=before\nkind=work\nended=%s\nrc=0\n' "$((CLOCK - 3600))" > "$w/o/gate/requests/4711"
   stand_ins "$w" "$CLOCK"; t="$(head -1 "$w/o/clock.start")"
   $PERL -I"$HERE" -MWorld -MDigest::SHA=sha1_hex -e 'World::enter(shift); for my $f (@ARGV) { my $t = World::slurp($f); World::append("$World::W/o/shipped", $f =~ s{.*/}{}r . " " . sha1_hex($t) . "\n"); my $n = World::tapped($t, $f); next if $n eq $t; open my $h, ">:raw", $f or die "no $f: $!"; print $h $n; close $h or die }' \
-    "$w" "$w"/p/hooks/*.sh "$w"/p/payload/scripts/*.sh "$w"/p/tests/*.test.sh || return 1
+    "$w" "$w"/p/hooks/*.sh "$w"/p/payload/scripts/*.sh "$w"/p/tests/*.test.sh "$w"/p/tests/*.prelude.sh || return 1
   "$w/b/git" -C "$w/p" add -u   # the tapped scripts are what git has: the index is to say so
   # What was there before the clock starts is an hour old by it.
   $PERL -MFile::Find -e 'my $t = shift; finddepth({ no_chdir => 1, wanted => sub { utime $t, $t, $_ unless -l $_ } }, @ARGV)' "$((t - 3600))" "$w/p" "$w/h" "$w/t"
@@ -155,13 +155,16 @@ GIT="$(command -v git)"; LOCALE=C.UTF-8
 SYSTEM_PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 if [ "${1:-}" = stand-ins ]; then [ $# -eq 3 ] || { say "stand-ins takes a world and a second"; exit 2; }; stand_ins "$2" "$3"; exit; fi
 
-# The commit's repository: its objects, one branch at the commit and the tags it holds. A world is a clone of it, so no
-# branch of today is seen in one, and no world can write in it.
+# The commit's repository: one branch at the commit, the tags it holds, and their objects. A world is a clone of it, so no
+# branch of today is seen in one, and no world can write in it. The objects are its own, not borrowed from this repository:
+# the fence lets no world mark an object there as used, and git then stores it again in the world, or does not, by the second
+# in which the clone ended. And git gives a commit's short name the length that the number of objects asks for.
 if [ ! -d "$RUN/g" ]; then
-  git init -q --bare "$RUN/g" && cp -Rc "$COMMON/objects/" "$RUN/g/objects/" || exit 2
+  git init -q --bare "$RUN/g" && printf '%s\n' "$COMMON/objects" > "$RUN/g/objects/info/alternates" || exit 2
   git -C "$RUN/g" cat-file -e "$COMMIT^{commit}" 2>/dev/null || { say "this repository does not hold the commit $COMMIT"; rm -rf "$RUN/g"; exit 2; }
   git -C "$COMMON" tag --merged "$COMMIT" --format='create %(refname) %(objectname)' | git -C "$RUN/g" update-ref --stdin
-  git -C "$RUN/g" update-ref refs/heads/main "$COMMIT" && git -C "$RUN/g" symbolic-ref HEAD refs/heads/main && chmod -R a-w "$RUN/g" || exit 2
+  git -C "$RUN/g" update-ref refs/heads/main "$COMMIT" && git -C "$RUN/g" symbolic-ref HEAD refs/heads/main \
+    && git -C "$RUN/g" repack -adq && rm "$RUN/g/objects/info/alternates" && chmod -R a-w "$RUN/g" || exit 2
 fi
 [ "$(git -C "$RUN/g" rev-parse main)" = "$COMMIT" ] || { say "this run of the fence has recorded another commit than $COMMIT; start a new one"; exit 2; }
 KEEP="$(mktemp -d "$BIONIC_FENCE_KEEP/recording.XXXXXX")" || exit 2

@@ -5,7 +5,7 @@ import "./preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
@@ -32,10 +32,10 @@ function start(tools: string, words: readonly string[], env: Readonly<Record<str
 }
 
 /** A recording of the test files named, in a folder of its own. */
-function record(name: string, tools: string, tests: readonly string[]): string {
+function record(name: string, tools: string, tests: readonly string[], env: Readonly<Record<string, string>> = {}): string {
   const keep = join(TMP, name);
   mkdirSync(keep);
-  const heard = start(tools, tests, { BIONIC_FENCE_KEEP: keep });
+  const heard = start(tools, tests, { BIONIC_FENCE_KEEP: keep, ...env });
   const made = readdirSync(keep).find((one) => one.startsWith("recording."));
   if (heard.rc !== 0 || made === undefined) throw new Error(`the recorder ended with ${String(heard.rc)}: ${heard.err}`);
   return join(keep, made);
@@ -320,6 +320,98 @@ describe("TWICE", () => {
     writeFileSync(join(tools, "World.pm"), world.replace('"x $who\\n"', '""'));
     expect(clock("late", tools)).toEqual([1800032403, 1800032405]);
   }, 60_000);
+
+  test("a sleep that only keeps a process alive never moves the clock, in a test, in a door and beside them", () => {
+    const world = join(TMP, "alive", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    const said = join(world, "o/clock");
+    // What a sleep of <n> seconds says of the clock at its start: the pinned second it would move it to, and how many looks it counts.
+    const says = (name: string, n: number, env: Readonly<Record<string, string>> = {}): readonly [string, string] => {
+      for (const one of [said, join(world, "o/naps")]) writeFileSync(one, "");
+      writeFileSync(join(world, name), `sleep ${n} & p=$!; for i in {1..30}; do [ -s o/clock ] || [ -s o/naps ] || /bin/sleep 0.1; done; kill $p\n`);
+      expect(spawnSync("/bin/bash", [name], { cwd: world, env: { PATH: `${join(world, "b")}:/usr/bin:/bin`, ...env } }).status).toBe(0);
+      const naps = join(world, "o/naps");
+      return [/^\d+\.\d+ (\d+)\./.exec(readFileSync(said, "utf8"))?.[1] ?? "", existsSync(naps) ? readFileSync(naps, "utf8").trim() : ""];
+    };
+    expect([says("a.test.sh", 5), says("a.test.sh", 600)]).toEqual([["1800032405", ""], ["", ""]]);
+    expect([says("door.sh", 5, { REC_IN: "0001" }), says("door.sh", 60, { REC_IN: "0001" })]).toEqual([["1800032405", ""], ["", ""]]);
+    expect([says("other.sh", 2), says("other.sh", 25)]).toEqual([["", "0 2"], ["", ""]]);
+  }, 60_000);
+
+  test("a random number of a test is the world's next, in a prelude too, and is taken out again of what is kept", () => {
+    const text = 'echo "a$RANDOM" $RANDOM "b\\$RANDOM" $(echo "$RANDOM") "$(bash -c \'echo $RANDOM\')"\n';
+    const heard = (name: string): readonly string[] => {
+      const world = join(TMP, name, "r01");
+      mkdirSync(world, { recursive: true });
+      expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+      const perl = (what: string, input: string): string => spawnSync("/usr/bin/perl", [`-I${RECORD}`, "-MWorld", "-e", `World::enter(shift); local $/; print World::${what}`, world], { encoding: "utf8", input }).stdout;
+      const tapped = perl('tapped(<STDIN>, "p/tests/a.prelude.sh")', text);
+      expect(perl("untapped(<STDIN>)", tapped)).toBe(text);
+      return spawnSync("/bin/bash", ["-c", tapped], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }).stdout.trim().split(" ");
+    };
+    const one = heard("random-one");
+    expect(one).toEqual(["a10001", "10002", "b$RANDOM", "10003", "10004"]);
+    expect(heard("random-two")).toEqual(one);
+  }, 60_000);
+
+  test("two builds a test starts at once go one after the other, and the text kept says what the test says", () => {
+    const world = join(TMP, "builds", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    const text = "x\ntt_build 1900 & tt_build 11700 & wait\ny & z & wait\n";
+    const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, "-MWorld", "-e", 'World::enter(shift); my $t = World::tapped(shift, "p/tests/a.test.sh"); print $t, "==\\n", World::untapped($t)', world, text], { encoding: "utf8" });
+    expect(heard.stdout.split("==\n")).toEqual(["x\ntt_build 1900; tt_build 11700\ny & z & wait\n", text]);
+  }, 60_000);
+
+  test("a sum of a text with a field that cannot repeat is compared by that text", () => {
+    // A door that prints a sum, its length and a file's name made of it, recorded alone in a world of its own.
+    const summed = (name: string, text: string): string => {
+      const world = join(TMP, name, "r01");
+      for (const one of ["p/hooks", "t", "h", "o"]) mkdirSync(join(world, one), { recursive: true });
+      const door = join(world, "p/hooks/door.sh");
+      const body = `s="$(printf '%s' "${text}" | cksum | tr ' ' -)"; echo "digest=$s"; : > "$TMPDIR/claim-of-\${s%-*}"\n`;
+      writeFileSync(door, `#!/bin/bash\n${body}`);
+      for (const [file, holds] of [["test", "a"], ["commit", COMMIT]] as const) writeFileSync(join(world, "o", file), holds);
+      expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+      writeFileSync(door, `#!/bin/bash\n[ "\${BASH_SOURCE[0]}" != "$0" ] || . ${world}/o/tap.sh; ${body}`);
+      expect(spawnSync("/bin/bash", [door], { cwd: world, env: { PATH: `${join(world, "b")}:/usr/bin:/bin`, TMPDIR: join(world, "t") } }).status).toBe(0);
+      const kept = join(TMP, `${name}-kept`);
+      mkdirSync(join(kept, "calls"), { recursive: true });
+      expect(spawnSync("/usr/bin/perl", [`-I${RECORD}`, join(RECORD, "finish.pl"), "world", world, kept, "a"], { encoding: "utf8" })).toMatchObject({ status: 0, stderr: "" });
+      for (const file of ["commit", "made-in"]) writeFileSync(join(kept, file), COMMIT);
+      return kept;
+    };
+    const one = summed("sum-one", "a run of pid 4711");
+    const out = content(one, calls(one, "a")[0]?.out ?? "");
+    expect(out).toMatch(/^digest=\d+-17\n$/);
+    const other = summed("sum-two", "a run of pid 53280");
+    expect(content(other, calls(other, "a")[0]?.out ?? "")).toMatch(/^digest=\d+-18\n$/);
+    expect(same(one, other)).toMatchObject({ rc: 0 });
+    // Another text is another sum: in the answer, and in the name of the file beside the door's own text.
+    expect(same(one, summed("sum-three", "a job of pid 4711")).out).toMatch(/^a call 1 .*: out, before \(p\/hooks\/door\.sh\), after \(p\/hooks\/door\.sh and 2 more\)$/m);
+  }, 60_000);
+
+  test("a world's store of git is the same where the repository borrows its objects from one the fence closes", () => {
+    const repo = repository("borrower");
+    writeFileSync(join(repo, ".git/objects/info/alternates"), `${spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: ROOT, encoding: "utf8" }).stdout.trim()}/objects\n`);
+    const tags = spawnSync("git", ["for-each-ref", "--format=create %(refname) %(objectname)", "refs/tags"], { cwd: ROOT, encoding: "utf8" }).stdout;
+    expect(spawnSync("git", ["update-ref", "--stdin"], { cwd: repo, input: tags }).status).toBe(0);
+    // A run of the fence makes the commit's repository once. Without it, this one is made from the repository that borrows.
+    const own = join(process.env["BIONIC_FENCE_RUN"] ?? "", "g");
+    const aside = `${own}.aside`;
+    const open = (at: string): void => { expect(spawnSync("/bin/chmod", ["-R", "u+w", at]).status).toBe(0); };
+    open(own);
+    renameSync(own, aside);
+    let heard: Heard;
+    try {
+      heard = same(first, record("borrowed", join(repo, "tools/record"), ["log.test.sh"]));
+    } finally {
+      if (existsSync(own)) { open(own); rmSync(own, { recursive: true }); }
+      renameSync(aside, own);
+    }
+    expect({ rc: heard.rc, out: heard.rc === 0 ? "" : heard.out }).toEqual({ rc: 0, out: "" });
+  }, 300_000);
 
   test("a script of the test's own that sleeps a second to be found at work is found for three", () => {
     const world = join(TMP, "work", "r01");

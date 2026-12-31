@@ -138,11 +138,14 @@ sub fixed {
 # zeros, may stand in a text for something else.
 sub stored { my ($t) = @_; for (@PAIRS[0 .. $#PAIRS - 1]) { my ($a, $b) = @$_; $t =~ s/\Q$a\E/$b/g } $t }
 sub given { my ($t) = @_; for (@PAIRS[0 .. $#PAIRS - 1]) { my ($a, $b) = @$_; $t =~ s/\Q$b\E/$a/g } $t }
+# The rows of cannot-repeat.tsv: name, kind, pattern, reason.
+sub fields { my ($list) = @_; map { [split /\t/] } grep { /\S/ && !/^#/ } split /\n/, slurp($list // $INC{'World.pm'} =~ s{[^/]*$}{cannot-repeat.tsv}r) }
 # A sum taken of a text whose fixed form differs: its own fixed form is the sum of that text. o/sums keeps both with the text.
+# It keeps the sum of a text with a field that cannot repeat too, for that sum cannot either, and only its text says why.
 sub summed {
   my ($kind, $sum, $text) = @_;
   my $f = fixed($text);
-  return if $f eq $text;
+  return if $f eq $text && !grep { $_->[1] eq 'text' && $text =~ /$_->[2]/m } fields();
   my $fsum = $kind eq 'sha256' ? Digest::SHA::sha256_hex($f) : cksum($f);
   my $id = keep($f);
   append("$W/o/sums", "$sum\t$fsum\t$kind\t$id\n" . ($kind eq 'cksum' ? sprintf("%08x\t%08x\tcksum-hex\t%s\n", $sum, $fsum, $id) : ''));
@@ -237,20 +240,25 @@ sub stamp {
 sub untapped {
   my ($t) = @_;
   $t =~ s{^\[ "\$\{BASH_SOURCE\[0\]\}" != "\$0" \] \|\| \. \S*/o/tap\.sh; }{}mg; $t =~ s/\$\{REC_PPID:-\$PPID\}/\$PPID/g; $t =~ s{\Q$W\E/b/stat\b}{/usr/bin/stat}g; $t =~ s{\Q$W\E/b/real/sleep\b}{sleep}g; $t =~ s{\b(mktemp -d )\Q$W\E/t/}{$1/tmp/}g;
+  $t =~ s{\$\(\Q$W\E/b/random\)}{\$RANDOM}g; $t =~ s{^(tt_build \d+); (tt_build \d+)$}{$1 & $2 & wait}mg;
   $t;
 }
 # A door gets the tap at the head of its first line of code, on that line, so that no line has another number than the
-# shell's own. A test's own stub of a door, known by its head, gets none. In a test file three things go another way: the
-# system's stat, named by its whole path, would read a real time, which is not the pinned clock's; a sleep started under
-# another name must be the system's own, for a stand-in is a script and loses that name; and a folder made in /tmp, which
-# the fence closes, is made in the world's temp folder.
+# shell's own. A test's own stub of a door, known by its head, gets none. In a test file and its prelude five things go
+# another way: the system's stat, named by its whole path, would read a real time, which is not the pinned clock's; a sleep
+# started under another name must be the system's own, for a stand-in is a script and loses that name; a folder made in /tmp,
+# which the fence closes, is made in the world's temp folder; bash's random number, which a test may write into a file it
+# commits, is the world's next; and the two builds time-target starts at once go one after the other, so that their calls do.
 sub tapped {
   my ($t, $path) = @_;
   if ($path =~ m{(?:^|/)((?:hooks|payload/scripts)/[^/]+\.sh)$} && substr($t, 0, 200) eq substr(untapped(slurp("$W/p/$1")), 0, 200)) {
     my $tap = "[ \"\${BASH_SOURCE[0]}\" != \"\$0\" ] || . $W/o/tap.sh; ";
     $t =~ s/^(?!\s*(?:#|$))/$tap/m; $t =~ s/\$PPID\.json/\${REC_PPID:-\$PPID}.json/g;
   }
-  elsif ($path =~ m{(?:^|/)tests/[^/]+\.test\.sh$}) { $t =~ s{/usr/bin/stat\b}{$W/b/stat}g; $t =~ s{\b(exec -a (?:'[^']*'|"[^"]*") )sleep\b}{$1$W/b/real/sleep}g; $t =~ s{\b(mktemp -d )/tmp/}{$1$W/t/}g }
+  elsif ($path =~ m{(?:^|/)tests/[^/]+\.(?:test|prelude)\.sh$}) {
+    $t =~ s{/usr/bin/stat\b}{$W/b/stat}g; $t =~ s{\b(exec -a (?:'[^']*'|"[^"]*") )sleep\b}{$1$W/b/real/sleep}g; $t =~ s{\b(mktemp -d )/tmp/}{$1$W/t/}g;
+    $t =~ s{(?<!\\)\$RANDOM\b}{\$($W/b/random)}g; $t =~ s{^(tt_build \d+) & (tt_build \d+) & wait$}{$1; $2}mg;
+  }
   $t;
 }
 

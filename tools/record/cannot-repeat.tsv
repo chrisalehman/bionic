@@ -1,19 +1,24 @@
 # The fields of a recording that cannot repeat, for `record.sh same` and for the judge: name, where, pattern, reason, a tab between.
 # text: in any text or name of a recording what the pattern finds may differ, but for its first group. line: a line that begins so may be there or not. file: a file at such a path of a kept folder may differ, or be there or not. time: when the file or folder at such a path was last written may differ. test: of the calls so named, by test file and number, the times, the line, the input and the folders may differ, for the shell itself runs several processes at once there; the doors, their order, their arguments, answers and codes may not.
 unique-id	text	(\b[a-z]?[0-9]{9,10})-[0-9]+-[0-9]+-[0-9]+	made of the process number, a random number and a count, so that no two are the same
-pid	text	("[A-Z_]*PID":"|"pid": ?|\bpid=|\bholder=|\blost=|\bsaid=|\brun=[0-9]+:|\bpid |\bclaim-(?:marker-)?|\bcarrier=|\bbionic-held-|\btoolu_typed|^check watch_witness )[0-9]+	the machine numbers each process
+pid	text	("(?:[A-Z_]*PID|SPY_HOLD)":"|"pid": ?|\bpid=|\bholder=|\blost=|\bsaid=|\brun=[0-9]+:|\bpid |\bclaim-(?:marker-)?|\bcarrier=|\bbionic-held-|\btoolu_typed|\bfixture-|^check watch_witness )[0-9]+	the machine numbers each process
 pid-name	text	^()[0-9]{2,6}(?=\.json$)	the session file is named by the number of its process
-holder	text	^()[0-9]+(?=:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) )	the process that holds a lock, by its number
+pid-column	text	^()[0-9]{2,6}(?=\tfixture-)	the doctor's line for a session begins with the number of its process
+short-path	text	( on · lo)(?:g |…)(?=~/)	the doctor shortens a line that is too long, and this one holds a sum of the run's folder, which has one digit more or less in another run
+holder	text	^()[0-9]+(?=:$|[:\n](?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) )	the process that holds a lock, by its number
+new-name	text	()(?:\.[0-9]+){3}$	a file is written under a name made of the process number, a random number and a count, and then takes its own
+look-token	text	^(token=)[0-9]+-[0-9]+$	a sum the watcher takes of when files were written, to a fraction of a second
 process-start	text	\b()(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}\b	ps says when a process started by the system's clock, which nothing here can pin
-seconds	text	(\bsecs=|\bpass_s=)[0-9]+	the shell's own counter of seconds reads the real clock
+seconds	text	(\bsecs=|\bseconds=|\bpass_s=|\bdesign check took: |^  rc=[0-9]+  \(.*, )[0-9]+	the shell's own counter of seconds reads the real clock
 bash-clock	text	^(- )(?!2027-01-1[56]T)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z(?= (?:evidence-gate|farm-out) )	under a newer bash a hook takes the time of its log line from the system's clock, which nothing here can pin; a line with a pinned time is compared
 start-cost	text	(starts +)[0-9.]+(?= ms)	the doctor measures how long this machine takes to start a program
 cpu	text	(^cpu0=|\bpromised=)[0-9.]+	processor time a run has used so far, and what the gate reckons from it
 killed-sleep	line	[^\n]*\.sh: line [0-9]+: +[0-9]+ Terminated: 15 	bash says that a sleep was ended, once for each look the watcher took, with its process number
 progress	line	booked: progress 	a run is looked at while it goes on, so how many looks see it at work depends on the machine
-pid-file	file	(^|/)([^/]+\.log|[^/]+\.lock/)\.?pid$	holds a process number alone
+pid-file	file	(^|/)([^/]*\.)?pid$	holds a process number alone
 bash-trace	file	(^|/)\.trace$	a test's own trace of the lines of bash a hook ran, with process numbers; no answer of the hook
 watcher	test	(patrol-revive|watch|watch-hook|watch-wake) .*	the watcher goes on beside its test, so how often it has looked and rested when the test comes back depends on the machine
+own-clock	test	(speed|time-target) .*	the test runs the doors under a newer bash, which takes the time from the system's clock itself, and with Homebrew's git before the stand-in
 at-once	test	inbox ([6-9]|[1-9][0-9]+)	the test starts eight calls of one hook at once, and which of them takes the ruling is the first to come; a judgement in the background then holds up the clock
 git-object-time	time	(^|/)\.git/objects/	git gives an object it already holds a new time when the same content is stored again, and leaves that out when it thinks it needless
 gate-time	time	(^|/)gate(/[^/]+)?$	runs that wait at the gate look at it again and again, and write there each time

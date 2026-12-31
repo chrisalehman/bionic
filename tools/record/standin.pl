@@ -1,7 +1,8 @@
 # The stand-ins that make a recording repeat: date, sleep, touch and stat answer from the pinned clock, git takes its dates
-# from it, mktemp numbers its names, cksum and shasum note each sum of a text that holds a path of the run, and sysctl,
-# memory_pressure and df answer for a calm machine, node, npm and npx for a machine with none of its own. Each is a file of two lines in the world's folder b, first on the path,
-# which names its world and itself in @ARGV and runs this. A call this has no answer for goes to the system's own program.
+# from it, mktemp numbers its names, random gives a test the next number for bash's own, cksum and shasum note each sum of a
+# text that holds a path of the run, and sysctl, memory_pressure and df answer for a calm machine, node, npm and npx for a
+# machine with none of its own. Each is a file of two lines in the world's folder b, first on the path, which names its world
+# and itself in @ARGV and runs this. A call this has no answer for goes to the system's own program.
 use strict;
 use warnings;
 use World;
@@ -34,8 +35,10 @@ if ($me eq 'sleep') {
   # Outside a door only the test's own shell moves the clock: another program it runs beside itself may be going round and
   # round until it is ended, and how often it has done so by then does not repeat.
   # A second slept in a line given to a shell with -c, and in no loop, is there for the time to pass, inside a door too.
+  # Half a minute or more is slept only to keep a process alive, or as a door's deadline. No test waits for its end, but a
+  # slow run may live to see it. And a program beside the test that sleeps more than two seconds is not looking at anything.
   my $moves = $ENV{REC_IN} ? $n > 1 || $by =~ /^\S*sh -c / && $by !~ /\b(?:while|until|for)\b/ : $by =~ /\.test\.sh\b/;
-  if ($moves) { World::sleeps($n, $lasts) } elsif ($n > 0) { World::nap($n) }
+  if ($moves) { World::sleeps($n, $lasts) if $n < 30 } elsif ($n > 0 && $n <= 2) { World::nap($n) }
   go($lasts > $n ? $lasts : @ARGV);
 }
 if ($me eq 'git') {
@@ -74,6 +77,8 @@ if ($me eq 'stat') {
   $t =~ s/\x01([0-9.]+)\x02/int World::pinned($1)/ge;
   print $t; exit $rc;
 }
+sub next_of { my ($f) = @_; World::locked('names', sub { my $n = (-s $f // 0) + 1; World::append($f, '.'); $n }) }
+if ($me eq 'random') { print 10000 + next_of("$world/o/random"), "\n"; exit 0 }
 if ($me eq 'mktemp') {
   my ($dir, $prefix, $quiet, $dry, $in, @templates) = (0, undef, 0, 0);
   for (my $i = 0; $i < @ARGV; $i++) {
@@ -90,7 +95,7 @@ if ($me eq 'mktemp') {
   for my $t (@templates) {
     my ($head, $x) = $t =~ /^(.*?)(X*)$/s; my $made;
     for (1 .. 1000) {
-      my $n = World::locked('names', sub { my $f = "$world/o/names$call"; my $n = (-s $f // 0) + 1; World::append($f, '.'); $n });
+      my $n = next_of("$world/o/names$call");
       my $name = length $x ? $head . substr(('0' x length $x) . ($call eq '' ? $n : $call . sprintf('%03d', $n)), -length $x) : $t;
       if ($dry) { $made = $name unless -e $name } elsif ($dir) { $made = $name if mkdir $name, 0700 } elsif (sysopen my $h, $name, World::O_WRONLY | World::O_CREAT | World::O_EXCL, 0600) { $made = $name }
       last if defined $made || !length $x || !$!{EEXIST};
