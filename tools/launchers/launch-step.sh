@@ -3,14 +3,13 @@
 # scripts/lib/loader.sh, where a launcher and its script's own lines look for it. Sourced, never executed. Bash 3.2.
 #
 # A launcher sets, before it calls `launch "$@"`:
-#   _launch_script  the script's path in the plugin       _launch_dir   the folder it was run from
-#   _launch_limit   the seconds its registration gives, or `-` for a call the host did not register
-#   _launch_codes   the codes its script ends with, `any`, or `command` where it hands on the code of a command it ran
-#   _launch_after   the code when launch_door ends nothing  _launch_lib  the folder of this file
-#   _launch_why     empty
+#   _launch_script  the script's path in the plugin   _launch_dir  the folder it was run from
+#   _launch_limit   the seconds its registration gives, or `-` for a call that has none
+#   _launch_codes, _launch_after   those columns of tools/launchers/doors.tsv
 #   _launch_search  `yes` where its script searches the marketplace and the cache
-# and defines launch_door, its script's lines up to the first use of the library. Every name here begins with _launch,
-# since a name the caller exported would reach the program changed.
+#   _launch_lib     the folder of this file           _launch_why  empty
+# and defines launch_door, its script's lines up to the first use of the library. Every name here begins with _launch:
+# another could be one the caller exported, and would reach the program changed.
 
 # --- bionic-loader/v2 BEGIN
 _bl_try() {
@@ -93,17 +92,17 @@ BIONIC_LOADER_REFUSE
 }
 # --- bionic-loader/v2 END
 
-# The seconds left of the host's limit when the launcher answers in the program's place: its answer starts a dozen
-# programs, and on a busy machine those take two seconds.
+# What is left of the host's limit for the launcher's own answer, which starts a dozen programs: two seconds' work on a
+# busy machine.
 _LAUNCH_MARGIN_S=3
 
-# The script's lines load this file again once the program has failed them: no place then holds the library, so an older
-# version's in the cache is named and never used.
+# The script's lines load this file again once the program has failed: an older library in the cache is then named and
+# never used.
 if [ -n "${_launch_why:-}" ]; then
   _bl_try() { [ -z "${1:-}" ] || BIONIC_LIB_CANDS="${BIONIC_LIB_CANDS:+$BIONIC_LIB_CANDS, }$1"; return 1; }
 fi
 
-# In a `$( )`: finding and building set names a caller may have exported.
+# Called in a `$( )`, since finding and building set names a caller may have exported.
 _launch_ready() {  # -> the program's path; or why there is none, and rc 1
   local plugin
   BIONIC_LIB="$_launch_lib"
@@ -120,7 +119,7 @@ _launch_ready() {  # -> the program's path; or why there is none, and rc 1
   printf '%s' "$BUILD_PLACE"
 }
 
-# An executable has a NUL byte within its first few. Bash runs a file that has none as a script, and an empty one ends 0.
+# Bash runs a file with no NUL byte near its start as a script, and an empty one ends 0.
 _launch_whole() { IFS= read -r -d '' _ 2>/dev/null < "$1"; }
 
 _launch_say() {
@@ -128,8 +127,8 @@ _launch_say() {
   [ "$rc" -eq 0 ] && [ -z "${BIONIC_LIB_MISSING:-}" ] || printf 'bionic: %s was answered without its program: %s\n' "$_launch_script" "$_launch_why" >&2
 }
 
-# The script's own answer, in this process, so that a signal ends it as it ended the script. What is wrong is said
-# after it: when it fails, and when it came as far as its library.
+# The script's own answer, in this process, so that a signal ends it as it ended the script. After it, what is wrong is
+# said where it failed or came as far as its library.
 _launch_broken() {  # <why> [argument …] -> ends the process
   _launch_why="$1"; shift
   trap - HUP INT QUIT TERM
@@ -146,7 +145,7 @@ _launch_start() {  # [argument …] -> becomes the program
   # Either would have the program run as Bun, or run code of the caller's first.
   unset BUN_BE_BUN BUN_OPTIONS
   if [ -n "$_launch_end" ]; then
-    # A second less than the launcher's own, so a program that is only late answers in its own words.
+    # A second less, so a program that is only late answers in its own words.
     BIONIC_DEADLINE_S=$((_launch_end - SECONDS - 1))
     [ "$BIONIC_DEADLINE_S" -ge 1 ] || BIONIC_DEADLINE_S=1
     export BIONIC_DEADLINE_S
@@ -166,8 +165,8 @@ _launch_heard() {  # <signal>; a terminal sends INT and QUIT to the program itse
   kill -"$1" "$_launch_pid" 2>/dev/null
 }
 
-# The program has a process group of its own where there is a deadline, so that what it started ends with it and none
-# is left holding the host's output. Elsewhere it stays in the caller's, and may read the terminal.
+# Under a deadline the program has its own process group, so that nothing it started outlives it and holds the host's
+# output. Else it stays in the caller's, and may read the terminal.
 _launch_child() {  # [argument …] -> _launch_pid, _launch_clock
   if [ -z "$_launch_end" ]; then
     if { : <&0; } 2>/dev/null; then _launch_start "$@" <&0 & else _launch_start "$@" & fi
@@ -190,7 +189,7 @@ _launch_answered() {  # <code> -> rc 0 when the program chose it
     any) [ "$1" -lt 126 ] && [ "$1" -ne 99 ] || [ "$1" -eq 127 ] || [ "$1" -eq 141 ] ;;
     command)
       [ "$1" -lt 126 ] && [ "$1" -ne 99 ] && return 0
-      # A program that starts ends with 99 when it is given no name: then the code is the command's.
+      # A sound program ends with 99 when it is given no name.
       ( unset BUN_BE_BUN BUN_OPTIONS; at="$(_launch_ready)" && "$at" ) </dev/null >/dev/null 2>&1
       [ $? -eq 99 ] ;;
     *) case " $_launch_codes " in *" $1 "*) ;; *) return 1 ;; esac ;;
@@ -212,7 +211,7 @@ launch() {  # [argument …] -> ends the process
     _launch_in="$(cat 2>/dev/null; printf x)"; _launch_in="${_launch_in%x}"; _launch_kept=yes
   fi
   trap '_launch_heard HUP' HUP; trap '_launch_heard INT' INT; trap '_launch_heard QUIT' QUIT; trap '_launch_heard TERM' TERM
-  # A signal the caller had ignored takes no trap, and stays ignored.
+  # A signal the caller had ignored takes no trap and stays so.
   [ -n "$_launch_end" ] || [ "${BASH_VERSINFO[0]}" -ge 5 ] || ! command -v perl >/dev/null 2>&1 ||
     case "$(trap -p INT)" in *_launch_heard*) _launch_deaf=yes ;; esac
   _launch_child "$@"

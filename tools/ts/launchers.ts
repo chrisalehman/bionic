@@ -114,18 +114,18 @@ function begin(path: string): string {
   return `for _launch_lib in "$_launch_dir/../scripts/lib" "$_launch_dir/../payload/scripts/lib"; do\n  # shellcheck source=/dev/null\n  ${START}\ndone`;
 }
 
+/** The file at a script's path. `launch_door` is the script's own answer to an install whose library is missing. */
 export function launcher(row: Row, limits: Limits): string {
   const script = row.path.replace(/^payload\//, "");
   return `#!/bin/bash
-# ${row.path} — starts bionic's program in this script's name. tools/ts/launchers.ts writes it from ${TABLE}:
-# change those. launch_door holds the script's own answer to an install whose library is missing.
+# tools/ts/launchers.ts writes this from ${TABLE}: change those.
 ${row.first}launch_door() {
 ${row.also}${row.text}}
 _launch_script=${script} _launch_codes="${row.codes}" _launch_after=${row.after} _launch_search=${row.text.includes("bionic_load") ? "yes" : "no"} _launch_why=
 case "$0" in */*) _launch_dir="\${0%/*}" ;; *) _launch_dir="." ;; esac
 ${limitArms(limits.get(script))}
 ${begin(row.path)}
-# The shared file is missing, or too damaged to run: the library counts as missing, whatever is left of it.
+# No sound shared file: the library counts as missing.
 BIONIC_LIB="" BIONIC_LIB_MISSING=loader.sh
 launch_door "$@"
 exit ${row.after}
