@@ -318,7 +318,7 @@ export function parts(st: Shell, path: string, v: string, id: string, l: string)
 - Keep the arms in their order. The first that fits wins.
 - A text without the separator comes back whole from `beforeFirst` and its sisters.
 - The locale says whose expression it is. `ere(bashLocale(st), …)` is that of `[[ =~ ]]`; `ere` and `bre` with `toolLocale(st)` or `C` are grep's. **sed's are `sedEre` and `sedBre`, and awk's is `awkEre`**: each tool reads `\s`, `\t`, `\+` and a `$` in its own way, and only these two go into `sub` and `gsub`.
-- **Where awk, sed or grep stops, the kit throws, and the program ends as at a fault.** They stop at an expression they refuse. awk and sed stop too, in a UTF-8 locale, at a text with a byte that is no character. The shell went on after the bad status, with what the tool had printed. Where your line can come to this, with an expression made of a person's words or a text that may hold such a byte, say so in your record and ask for the operation it needs; do not catch it. bash's own `[[ =~ ]]` goes on, and there such an expression, and any expression beside such a text, fits nothing. grep passes such a text over.
+- **Where awk, sed or grep stops, the kit throws, and `asTool` gives back what the shell got**: what was printed by then, and the bad status. Part 4 says which programs go inside it. bash's own `[[ =~ ]]` goes on, and there an expression it refuses, and any expression beside a text with a byte that is no character, fits nothing. grep passes such a text over.
 - An expression the kit does not hold, as one with `\1` in it or awk's with one `$` behind another, is refused by name when it is made. No line of the shell had one.
 - New text in `sub` and `gsub` is taken as it stands. In `replaceFirst`, `replaceAll` and `replaceGlob` it is so under bash 3.2, and under 5.3 an `&` in it is what was replaced: the kit reads which from `bashLocale(st)`. JavaScript's `replace` would read `$&` in it.
 
@@ -572,9 +572,51 @@ export function clears(st: Shell): StatusOnly {
 - A link goes and what it points at stays. `removeFile` is `rm -f`: it leaves a folder and gives 1.
 - Where a removal has no folder that bionic made or was handed above it, stop and ask for its owner.
 
+### A tool that stops
+
+awk, sed and grep end by themselves at an expression they refuse. awk and sed do so too, in a UTF-8 locale, at a text with a byte that is no character. The shell went on with what was printed by then, and with the tool's status: 2 for awk, 1 for sed, 2 for grep. `asTool` runs the body of one such program and gives both.
+
+```sh
+names="$(awk -v want="$want" '$0 ~ want { print "row " NR; exit 3 } END { print "end" }' "$f")"
+printf '%s' "$names"
+sed -E "s/$want/<&>/" "$f" | cut -c1-9 || return 2
+```
+```ts
+export function marked(st: Shell, want: string, f: string): PrintsStatus<0 | 2> {
+  const loc = toolLocale(st);
+  const text = readText(st, f) ?? "";
+  const names = cap(asTool((print) => { // the line does not ask for the status, so it takes the text alone
+    let NR = 0;
+    let rc: 0 | 3 = 0;
+    for (const line of lines(text)) {
+      NR += 1;
+      if (!test(awkEre(loc, awkVar(want)), line)) continue;
+      print(`row ${NR}\n`);
+      rc = 3;
+      break; // `exit 3` in a rule: END still runs, which it does not after a stop
+    }
+    print("end\n");
+    return rc;
+  }).out);
+  const changed = asTool((print) => {
+    const e = sedEre(loc, want);
+    print(mapLines(text, (line) => sub(e, (m) => `<${m.text}>`, line).text));
+  });
+  const out = `${names}${cutChars(loc, changed.out, "1-9")}`;
+  return ok(pipeStatus(st, changed.rc, stopStatus(loc, changed.out, "cut"))) ? { out, rc: 0 } : { out, rc: 2 };
+}
+```
+
+- **Inside it goes every awk, sed or grep whose expression holds a value, and every awk or sed that lays an expression on a text from outside the script**, a file, a person's words or another program's output. `trimStart` and its sisters where they stand for sed, `awkLower` and `awkUpper` count as an expression.
+- **One `asTool` is one tool.** Two in a pipe are two, and the second reads the `out` of the first.
+- **A value leaves the program only through `print`.** awk's variables end with it, so nothing set outside the body is changed in it.
+- **An expression is made inside the body.** One written in the program is made first, before anything is printed: the tool refuses it before it reads a line. One that awk takes from a variable or a field is made where it is used.
+- A line that ignored the status takes `out`, one that tested it reads `rc`, and one in a pipe hands `rc` to `pipeStatus`. sort, cut and tr stop at such a byte too: their operations give what was printed, and `stopStatus` the status, for the lines that read it.
+- A stop outside `asTool` ends the program with 99 and names the tool. So does what the kit refuses by name, inside it as well: that is a lack of the kit, and you ask for it.
+
 ### Splitting
 
-Four tools cut one line in four ways. Use the one the shell used.
+Four tools cut one line in four ways. Use the one the shell used. A separator outside ASCII is refused by name: the C locale takes each byte of it for one.
 
 ```sh
 while IFS=$'\t' read -r id state rest; do …; done < "$f"
@@ -670,7 +712,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `text.ts`, the locale | `bashLocale`, `toolLocale`, `C`, `withLocale` (`local LC_ALL=C`), `Locale` |
 | `text.ts`, bytes | `bytes`, `firstBytes`, `lastBytes`, `fromByte`, `cksum`, `sha256`, `decode`, `encode` |
 | `text.ts`, characters | `chars`, `sliceChars`, `cutChars` |
-| `text.ts`, lines | `echo`, `lines`, `readLines`, `mapLines` (sed), `firstLines` (head), `lastLines`, `fromLine` (tail), `countLines` (wc), `joinWith` (paste), `sortLines` |
+| `text.ts`, lines | `echo`, `lines`, `readLines`, `mapLines` (sed), `firstLines` (head), `lastLines`, `fromLine` (tail), `countLines` (wc), `joinWith` (paste), `sortLines`, `stopStatus` (of sort, cut and tr) |
 | `text.ts`, splitting | `readFields` and its type `Names`, `readArray`, `splitIfs`, `splitWords`, `splitNul`, `cutFields` |
 | `text.ts`, fixed text | `beforeFirst`, `beforeLast`, `afterFirst`, `afterLast`, `stripPrefix`, `stripSuffix`, `replaceFirst`, `replaceAll`, `trimStart`, `trimEnd`, `trim` |
 | `text.ts`, tr | `translate`, `drop`, `keepOnly`, `squeeze` |
@@ -680,7 +722,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `awk.ts` | `fields`, `awkSplit`, `setField`, `Cells`; `awkSubstr`, `awkIndex`, `awkMatch`, `awkLower`, `awkUpper`, `awkChar`, `awkBy`; `awkVar`, `awkNumber`, `awkText`, `awkEqual`, `awkLess`; `AwkMap`, `SUBSEP` |
 | `jq.ts` | `fromJson`, `values`, `perLine`, `get`, `maybe`, `or`, `truthy`, `kindOf`, `items`, `keys`, `length`, `equal`, `order`, `join`, `object`, `rawText`, `toJson`, `tsv`; `Json`, `JsonNumber`, `JsonObject`, `JqError` |
 | `out.ts` | `cap`, `fork`, `capture`, `piped`, `subshell`, `redirect`, `Sink`, `quiet`; `stdinText`, `stdinLine`, `isTerminal` |
-| `codes.ts` | `exit`, `Exit`, `ok`, `rcOf`, `status`, `pipeStatus`, `setOptions`, `withOptions`, `bound`, `atLeast`, `notFound`, `trap`, `trapOf`, `settle`, `CRASH` |
+| `codes.ts` | `exit`, `Exit`, `ok`, `rcOf`, `status`, `pipeStatus`, `asTool` (awk, sed and grep), `setOptions`, `withOptions`, `bound`, `atLeast`, `notFound`, `trap`, `trapOf`, `settle`, `CRASH` |
 | `proc.ts`, programs | `run`, `runThrough`, `RunOptions`, `ThroughOptions`, `replaceProcess` (`exec`), `hasProgram`, `which` (`command -v`) |
 | `proc.ts`, jobs | `start`, `startPart`, `startDetached`, `StartOptions`, `Job`, `waitFor`, `ended`, `withDeadline`, `pause`, `sleep` |
 | `proc.ts`, processes | `signal` and `Signal` (`kill`), `isAlive`, `processInfo`, `allProcesses`, `startOf`, `childSeconds` (`times`), `ownId` |
@@ -692,7 +734,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `lock.ts` | `makeFolderOnly`, `createOnly`, `linkInto`, `takeLock`, `dropLock`, `holderAlive`, `olderThan` |
 | `clock.ts` | `now`, `pinnedNow`, `utcText`, `localText`, `zoneOffset`, `seconds` |
 
-The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `toEnd`, `orSignal`, `noReader`, `streamOf`, `codeOf`, `put` and `at`, and of `text.ts` `isWide`, `Range`, `merged`, `classOf`, `lowerOf`, `upperOf`, `casesOf`, `byteText`, `fromByteText`, `isAscii`, `badByte`, `stopAtBadByte`, `pointsOf`, `LETTERS`, `unescaped` and `orderOf`, and of `pattern.ts` `between`. `unwritten` is the body of an operation still to come.
+The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `ToolStop`, `STOPPED`, `toEnd`, `orSignal`, `noReader`, `streamOf`, `codeOf`, `put` and `at`, and of `text.ts` `isWide`, `Range`, `merged`, `classOf`, `lowerOf`, `upperOf`, `casesOf`, `byteText`, `fromByteText`, `isAscii`, `badByte`, `stopAtBadByte`, `asciiMarks`, `pointsOf`, `LETTERS`, `unescaped` and `orderOf`, and of `pattern.ts` `between`. `unwritten` is the body of an operation still to come.
 
 ## 6. Forms that are written out by hand, in place
 

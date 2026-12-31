@@ -2,7 +2,7 @@
 // and `print` ends with a newline whatever the input did.
 import { between, type Expression, match } from "./pattern.ts";
 import { fmtGeneral } from "./printf.ts";
-import { bytes, byteText, compare, decode, encode, fromByteText, isWide, LETTERS, type Locale, lowerOf, stopAtBadByte, upperOf } from "./text.ts";
+import { asciiMarks, bytes, byteText, compare, decode, encode, fromByteText, isWide, LETTERS, type Locale, lowerOf, stopAtBadByte, upperOf } from "./text.ts";
 
 // ---- fields
 
@@ -17,7 +17,7 @@ function cells(list: readonly string[]): Cells {
 }
 /**
  * `$1 … $NF` of a line. A `sep` of one blank, as with no `-F`, is any run of blanks, the ends trimmed; any other single
- * character is itself, `|` too, and a newline beside it; an empty one parts every byte. One of more than a byte is an expression to
+ * ASCII character is itself, `|` too, and a newline beside it; an empty one parts every byte. One of more than a byte is an expression to
  * awk, `é` too, and given as `awkEre(loc, …)`. `-F` reads its escapes first, so `-F'\\|'` is `awkVar("\\\\|")`. An empty line has no field.
  */
 export function fields(line: string, sep: string | Expression<"awkEre"> = " "): Cells {
@@ -26,6 +26,7 @@ export function fields(line: string, sep: string | Expression<"awkEre"> = " "): 
   if (sep === "") return cells([...byteText(line)].map(fromByteText));
   if (typeof sep !== "string") return cells(between(sep, line));
   if (bytes(sep) > 1) throw new Error(`a separator of more than a byte is an expression, awkEre(loc, …), and was given as a text: ${sep}`);
+  asciiMarks(sep);
   return cells(line.replaceAll("\n", () => sep).split(sep));
 }
 /** `n = split(text, a, sep)`: the same kinds of `sep`; an empty text gives none. */

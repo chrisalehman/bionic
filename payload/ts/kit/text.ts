@@ -5,7 +5,7 @@ import { Buffer, isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { BashVersion, LocaleName, Shell } from "../shapes.ts";
-import { atLeast, during } from "./codes.ts";
+import { atLeast, during, STOPPED, ToolStop } from "./codes.ts";
 import { dropEndLongest, dropStartLongest, quoteGlob, replaceGlob } from "./pattern.ts";
 
 // ---- the locale
@@ -246,12 +246,23 @@ export function isAscii(v: string): boolean {
 export function badByte(v: string): number {
   return v.search(/[\u{dc80}-\u{dcff}]/u);
 }
+/** In a UTF-8 locale awk, sed and grep stop at a byte that is no character, with a bad status and no more output. */
+export function stopAtBadByte(loc: Locale, v: string, tool: "awk" | "sed" | "grep"): void {
+  if (isWide(loc) && badByte(v) !== -1) throw new ToolStop(tool, "a byte that is no character");
+}
 /**
- * In a UTF-8 locale some tools stop at a byte that is no character, with a bad status and no more output. The program that asked
- * goes on from there in the shell; here it ends, since an answer could not say that the tool gave none.
+ * The status of `sort`, `cut -f`, `cut -c` or `tr` over this text, for a line that reads it, alone or as a part of a pipe: they too
+ * stop at such a byte. `sortLines`, `cutFields`, `cutChars` and tr's operations give what they had printed, and not this.
  */
-export function stopAtBadByte(loc: Locale, v: string, tool: string): void {
-  if (isWide(loc) && badByte(v) !== -1) throw new Error(`${tool} stops at a byte that is no character, and the kit with it`);
+export function stopStatus(loc: Locale, v: string, tool: "sort" | "cut" | "tr"): 0 | 1 | 2 {
+  return isWide(loc) && badByte(v) !== -1 ? STOPPED[tool] : 0;
+}
+/**
+ * Refuses the marks a text is to be cut or joined at where one is outside ASCII: a tool that counts bytes takes each byte of it
+ * for a mark of its own, or refuses it, and the kit cuts by character.
+ */
+export function asciiMarks(marks: string): void {
+  if (!isAscii(marks)) throw new Error(`the kit does not hold a separator outside ASCII: ${marks}`);
 }
 /** The numbers of a text's characters. */
 export const pointsOf = (text: string): readonly number[] => [...text].map((char) => char.codePointAt(0) ?? 0);
@@ -376,14 +387,19 @@ export function lines(text: string): readonly string[] {
 export function readLines(text: string): readonly string[] {
   return text.split("\n").slice(0, -1);
 }
-/** sed over a text: each line changed, and dropped where `change` gives undefined. A missing last newline stays missing; awk adds one. */
+/** sed over a text: each line changed, and dropped where `change` gives undefined. A missing last newline stays missing; awk adds one. Where sed stops, the lines before that one go with the stop. */
 export function mapLines(text: string, change: (line: string, n: number) => string | undefined): string {
   const all = lines(text);
   let out = "";
-  all.forEach((line, i) => {
-    const changed = change(line, i + 1);
-    if (changed !== undefined) out += i === all.length - 1 && !text.endsWith("\n") ? changed : `${changed}\n`;
-  });
+  try {
+    all.forEach((line, i) => {
+      const changed = change(line, i + 1);
+      if (changed !== undefined) out += i === all.length - 1 && !text.endsWith("\n") ? changed : `${changed}\n`;
+    });
+  } catch (error) {
+    if (error instanceof ToolStop) error.printed = out;
+    throw error;
+  }
   return out;
 }
 /** The place behind the next mark, or the end. */
@@ -413,20 +429,22 @@ export function countLines(text: string): number {
   for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) n += 1;
   return n;
 }
-/** `paste -sd<sep>`: these lines as one, with its newline; no lines give nothing at all. Several marks in `sep` take turns. `"$*"` is `list.join(" ")`. */
+/** `paste -sd<sep>`: these lines as one, with its newline; no lines give nothing at all. Several marks in `sep` take turns, each of them ASCII. `"$*"` is `list.join(" ")`. */
 export function joinWith(list: readonly string[], sep: string): string {
+  asciiMarks(sep);
   const marks = [...sep];
   let out = "";
   list.forEach((one, i) => { out += i === 0 || marks.length === 0 ? one : `${marks[(i - 1) % marks.length] ?? ""}${one}`; });
   return list.length === 0 ? "" : `${out}\n`;
 }
-/** `sort`: `keys` are the words after each `-k`, as `2,2n`, and `sep` the one after `-t`. Every line is given a newline. */
+/** `sort`: `keys` are the words after each `-k`, as `2,2n`, and `sep` the one after `-t`, in ASCII. Every line is given a newline. */
 export function sortLines(loc: Locale, text: string, options?: {
   readonly unique?: boolean; readonly numeric?: boolean; readonly stable?: boolean; readonly keys?: readonly string[]; readonly sep?: string;
 }): string {
+  const { unique = false, numeric = false, stable = false, keys = [], sep } = options ?? {};
+  asciiMarks(sep ?? "");
   // In a UTF-8 locale sort stops at a byte that is no character, before it prints a line.
   if (isWide(loc) && badByte(text) !== -1) return "";
-  const { unique = false, numeric = false, stable = false, keys = [], sep } = options ?? {};
   // Texts that differ only in characters the locale has no place for go by their length.
   const byLength = orderOf(loc.collate) !== undefined;
   const compareText = (a: string, b: string): number => {
@@ -460,12 +478,11 @@ function sortKey(loc: Locale, key: string, numeric: boolean, sep: string | undef
   const [, from, fromChar, how = "", to, toChar, how2 = ""] = /^(\d+)(?:\.(\d+))?([nrb]*)(?:,(\d+)(?:\.(\d+))?([nrb]*))?$/.exec(key) ?? [];
   if (from === undefined) throw new Error(`the kit does not hold the key '${key}' of sort`);
   const said = how + how2;
-  const mark = sep === undefined || isWide(loc) ? sep : byteText(sep);
   const place = (line: string, field: number, char: number, skip: boolean): number => {
     let at = 0;
     for (let i = 1; i < field; i++) {
-      if (mark === undefined) at += /^[ \t]*[^ \t]*/.exec(line.slice(at))?.[0].length ?? 0;
-      else at = behind(line, mark, at);
+      if (sep === undefined) at += /^[ \t]*[^ \t]*/.exec(line.slice(at))?.[0].length ?? 0;
+      else at = behind(line, sep, at);
     }
     if (skip) at += /^[ \t]*/.exec(line.slice(at))?.[0].length ?? 0;
     return Math.min(char === 1 ? at : at + [...line.slice(at)].slice(0, char - 1).join("").length, line.length);
@@ -478,7 +495,7 @@ function sortKey(loc: Locale, key: string, numeric: boolean, sep: string | undef
       const start = place(line, Number(from), Number(fromChar ?? 1), how.includes("b"));
       if (to === undefined) return line.slice(start);
       const last = place(line, Number(to), Number(toChar ?? 1), how2.includes("b"));
-      const end = mark === undefined ? place(line, Number(to) + 1, 1, false) : line.indexOf(mark, last);
+      const end = sep === undefined ? place(line, Number(to) + 1, 1, false) : line.indexOf(sep, last);
       return line.slice(start, Math.max(Number(toChar ?? 0) > 0 ? last + 1 : end === -1 ? line.length : end, start));
     },
   };
@@ -505,9 +522,11 @@ export type Names<N extends number, Have extends readonly string[] = readonly []
 /**
  * `IFS=<ifs> read -r a b c` on one line: a text for each name, empty when there is nothing left. Blanks, tabs and
  * newlines in `ifs` merge and are trimmed, so an empty middle field is lost; any other mark does not merge. The last
- * name takes the rest of the line. An empty `ifs` cuts nothing.
+ * name takes the rest of the line. An empty `ifs` cuts nothing. A mark outside ASCII is refused, here and in the three below:
+ * bash takes each of its bytes for a mark in the C locale.
  */
 export function readFields<N extends number>(line: string, ifs: string, count: N): Names<N> {
+  asciiMarks(ifs);
   const out: string[] = [];
   let rest = line.slice(blanksAt(line, 0, ifs));
   while (out.length < count - 1) {
@@ -556,6 +575,7 @@ export function splitIfs(v: string, sep: string): readonly string[] {
 export function splitWords(v: string, ifs?: string): readonly string[] {
   const out: string[] = [];
   const marks = ifs ?? " \t\n";
+  asciiMarks(marks);
   let rest = v.slice(blanksAt(v, 0, marks));
   while (rest !== "") {
     const [word, next] = nextWord(rest, marks);
@@ -568,8 +588,9 @@ export function splitWords(v: string, ifs?: string): readonly string[] {
 export function splitNul(text: string): readonly string[] {
   return text.split("\0").slice(0, -1);
 }
-/** `cut -d<sep> -f<list>` over every line: a line with no `sep` comes back whole, and stays without a last newline; one that is cut is given it. In a UTF-8 locale cut stops at a line with a byte that is no character. */
+/** `cut -d<sep> -f<list>` over every line: a line with no `sep` comes back whole, and stays without a last newline; one that is cut is given it. `sep` is ASCII. In a UTF-8 locale cut stops at a line with a byte that is no character. */
 export function cutFields(loc: Locale, text: string, list: string, sep = "\t"): string {
+  asciiMarks(sep);
   const { has } = cutList(list);
   const good = beforeBad(loc, text);
   return cutEach(good === text ? text : text.slice(0, good.lastIndexOf("\n") + 1), (line) => {
