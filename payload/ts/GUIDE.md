@@ -27,7 +27,7 @@ A test is started as `bun tools/ts/fenced.ts bun test <file>`, with the file's p
 |---|---|
 | a variable that functions share, `OBS_ROW` | `st.OBS_ROW`, the same name in capitals |
 | an exported variable, `$HOME`, `${BIONIC_X:-}` | `st.env["BIONIC_X"] ?? ""` |
-| `$PWD`, `$IFS`, `$$` | `st.PWD`, `st.IFS`, `st.pid` |
+| `$PWD`, `$IFS`, `$$`, `$PPID` | `st.PWD`, `st.IFS`, `st.pid`, `st.ppid` |
 | `set -o pipefail`, `set -u`, `set -f`, `shopt -s nocasematch` | `st.options` |
 | `${BASH_VERSINFO[0]}` | `st.bash`, asked by `atLeast(st.bash, 4, 2)` |
 | `f() { …; }` over a function that is there | `st.standIns.f` |

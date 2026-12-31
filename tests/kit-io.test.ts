@@ -52,8 +52,7 @@ function said(program: string, words: readonly string[], how: { readonly cwd?: s
   return { out: ran.stdout.toString("latin1"), err: ran.stderr.toString("latin1"), rc: ran.status ?? 128 + (ran.signal === "SIGTERM" ? 15 : ran.signal === "SIGKILL" ? 9 : ran.signal === "SIGPIPE" ? 13 : 99) };
 }
 /** The words a launcher gives before the script's own arguments. */
-const launched = (door: string, bash: string): readonly string[] => [door, "self", bash, ...PARENT];
-const PARENT: readonly string[] = "ppid" in thisShell() ? ["7"] : [];
+const launched = (door: string, bash: string): readonly string[] => [door, "self", bash, "7"];
 const latin = (text: string): string => Buffer.from(encode(text)).toString("latin1");
 /** Bash runs a script from a file, as it runs every script this program stands in for: with `-c` some of its statuses differ. */
 function script(text: string): string {
@@ -977,7 +976,7 @@ test("all of a text reaches a slow reader of a stream that does not wait", () =>
 describe("PARTS", () => {
   const main = program(`
 more.parts.count = async (st, self, args) => {
-  st.out(JSON.stringify({ self, args, pid: st.pid !== process.pid, own: ownId(st) === String(process.pid), parent: String(st.ppid), bash: st.bash, OBS: st.OBS, LIST: st.LIST, SEEN: [...st.SEEN], AT: [...st.AT], GONE: st.GONE === undefined && "GONE" in st, FAR: st.FAR,
+  st.out(JSON.stringify({ self, args, pid: st.pid !== process.pid, own: ownId(st) === String(process.pid), parent: st.ppid, bash: st.bash, OBS: st.OBS, LIST: st.LIST, SEEN: [...st.SEEN], AT: [...st.AT], GONE: st.GONE === undefined && "GONE" in st, FAR: st.FAR,
     loaded: [...st.loaded], options: st.options, IFS: st.IFS, PWD: st.PWD, A: st.env.A, B: st.env.B, traps: Object.keys(st.traps), sub: st.subshell }) + "\\n");
   st.err("aside\\n");
   st.OBS = "lost";
@@ -1004,7 +1003,7 @@ more.doors.none = async (st) => { st.out(String((await waitFor(st, startPart(st,
   mkdirSync(temp);
   const door = (name: string, input = ""): Heard => said(process.execPath, [main, ...launched(name, "5.3")], { input, env: { TMPDIR: temp } });
   const whole_state = {
-    self: "", args: ["", "a b"], pid: true, own: true, parent: String(PARENT[0]), bash: { major: 5, minor: 3 }, OBS: "\u00c3\u00a9\udcff\0", LIST: ["a", ["b"], { c: null }], SEEN: ["x"], AT: [["k", [1]]], GONE: true, FAR: null,
+    self: "", args: ["", "a b"], pid: true, own: true, parent: 7, bash: { major: 5, minor: 3 }, OBS: "\u00c3\u00a9\udcff\0", LIST: ["a", ["b"], { c: null }], SEEN: ["x"], AT: [["k", [1]]], GONE: true, FAR: null,
     loaded: ["a.sh"], options: { pipefail: true, nounset: false, noglob: false, nocasematch: false }, IFS: ",", PWD: "/", A: "1", B: "2", traps: [], sub: false,
   };
 
@@ -1015,6 +1014,13 @@ more.doors.none = async (st) => { st.out(String((await waitFor(st, startPart(st,
     const { B: _, ...before } = whole_state;
     expect(JSON.parse(door("sub").out) as unknown).toEqual({ ...before, args: [], OBS: "sub", PWD: "/usr" });
     expect(readdirSync(temp)).toEqual([]);
+  }, SLOW);
+
+  test("it is told the script's own parent, and its arguments stand in their places", () => {
+    // The shell is the launcher here, so its parent is the script's: neither the program's own nor the part's.
+    const heard = said("/bin/bash", ["-c", '"$@" "$PPID"; exit $?', "launcher", process.execPath, main, "state", "self", "3.2"], { env: { TMPDIR: temp } });
+    const [first = ""] = heard.out.split("\n");
+    expect(JSON.parse(first) as unknown).toMatchObject({ self: "", args: ["", "a b"], parent: process.pid, bash: { major: 3, minor: 2 } });
   }, SLOW);
 
   test("it hears a signal, ends with its group at a limit, and is a process with an id of its own", () => {
@@ -1034,7 +1040,7 @@ more.doors.none = async (st) => { st.out(String((await waitFor(st, startPart(st,
       expect({ rc: heard.rc, said: heard.err.includes(why) }).toEqual({ rc: CRASH, said: true });
     }
     expect(door("none").out).toBe(String(CRASH));
-    const bare = said(process.execPath, [main, "--part", "bytes", "", "3.2", ...PARENT]);
+    const bare = said(process.execPath, [main, "--part", "bytes", "", "3.2", "7"]);
     expect({ rc: bare.rc, said: bare.err.includes("no state") }).toEqual({ rc: CRASH, said: true });
   }, SLOW);
 });

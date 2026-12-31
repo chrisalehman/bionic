@@ -302,28 +302,36 @@ async function call(doors: Readonly<Record<string, Door<Shell>>>, ...words: stri
   return { rc, out, err };
 }
 /** A door as a launcher under bash 3.2 starts it, with no argument. */
-const start = (doors: Readonly<Record<string, Door<Shell>>>, name: string): Promise<Heard> => call(doors, name, name, "3.2");
+const start = (doors: Readonly<Record<string, Door<Shell>>>, name: string): Promise<Heard> => call(doors, name, name, "3.2", "7");
 
 describe("ENTRY", () => {
-  test("the first word chooses the module, the second is its $0, the third its bash, the rest its arguments as they came", async () => {
+  test("the first word chooses the module, the second is its $0, the third its bash, the fourth its parent, the rest its arguments as they came", async () => {
     const doors = {
       "hooks/a.sh": (_: Shell, self: string, args: readonly string[]) => `${JSON.stringify([self, args])}\n`,
       "hooks/b.sh": () => 1,
     };
-    expect(await call(doors, "hooks/a.sh", "/x/a.sh", "3.2", "", "two words", "-n", "é\n")).toEqual({ rc: 0, out: "[\"/x/a.sh\",[\"\",\"two words\",\"-n\",\"é\\n\"]]\n", err: "" });
-    expect((await call(doors, "hooks/b.sh", "/x/b.sh", "3.2")).rc).toBe(1);
+    expect(await call(doors, "hooks/a.sh", "/x/a.sh", "3.2", "7", "", "two words", "-n", "é\n")).toEqual({ rc: 0, out: "[\"/x/a.sh\",[\"\",\"two words\",\"-n\",\"é\\n\"]]\n", err: "" });
+    expect((await call(doors, "hooks/b.sh", "/x/b.sh", "3.2", "7")).rc).toBe(1);
   });
 
   test("the version of bash its launcher ran under is in the state, and a start that names none is refused", async () => {
     const doors: Record<string, Door<Shell>> = { a: (st) => `${st.bash.major} ${st.bash.minor}\n` };
     for (const [said, heard] of [["3.2", "3 2\n"], ["5.3", "5 3\n"], ["4.10", "4 10\n"]] as const) {
-      expect(await call(doors, "a", "a", said, "5.9")).toEqual({ rc: 0, out: heard, err: "" });
+      expect(await call(doors, "a", "a", said, "7", "5.9")).toEqual({ rc: 0, out: heard, err: "" });
     }
     for (const said of [[], [""], ["5"], ["5.3.15"], ["five.3"], ["-c", "3.2"]]) {
       expect(await call(doors, "a", "a", ...said)).toEqual({ rc: CRASH, out: "", err: `bionic: 'a' was started with no version of bash but '${said[0] ?? ""}'\n` });
     }
     const asked = ([[3, 2], [4, 1], [4, 2], [4, 10], [5, 3]] as const).map(([major, minor]) => atLeast({ major, minor }, 4, 2));
     expect(asked).toEqual([false, false, true, true, true]);
+  });
+
+  test("the parent its launcher had is in the state, and a start that names none is refused", async () => {
+    const doors: Record<string, Door<Shell>> = { a: (st, _, args) => `${st.ppid} ${args.length}\n` };
+    expect(await call(doors, "a", "a", "3.2", "4321", "8")).toEqual({ rc: 0, out: "4321 1\n", err: "" });
+    for (const said of [[], [""], ["-1"], ["12x", "7"], ["--root", "7"]]) {
+      expect(await call(doors, "a", "a", "3.2", ...said)).toEqual({ rc: CRASH, out: "", err: `bionic: 'a' was started with no parent's number but '${said[0] ?? ""}'\n` });
+    }
   });
 
   test("a call of a function nothing defines says what bash says and gives 127", async () => {
@@ -395,7 +403,7 @@ import { enter } from "${FRAME}/main.ts";
 const doors = new Map([["a", (st, self, args) => { st.out("\\udcff\\u00e9" + args[0] + st.PWD); st.err(String(st.pid)); return 6; }]]);
 endProcess(await enter(doors, process.argv.slice(2), thisShell()));
 `);
-    const run = spawnSync(process.execPath, [main, "a", "a", "3.2", "-n"], { cwd: dirname(main), env: { PATH: "/usr/bin:/bin" } });
+    const run = spawnSync(process.execPath, [main, "a", "a", "3.2", "7", "-n"], { cwd: dirname(main), env: { PATH: "/usr/bin:/bin" } });
     expect(run.stdout.toString("latin1")).toBe(`\u00ff\u00c3\u00a9-n${dirname(main)}`);
     expect({ rc: run.status, pid: run.stderr.toString() }).toEqual({ rc: 6, pid: String(run.pid) });
     const real = spawnSync(process.execPath, [join(FRAME, "main.ts"), "none.sh", "none.sh"], { env: { PATH: "/usr/bin:/bin" } });
