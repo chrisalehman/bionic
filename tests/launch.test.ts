@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { launcher, launchers, readLimits, readTable, type Row, SHARED, TABLE, take, writeAll, writeTable } from "../tools/ts/launchers.ts";
+import { filled, launcher, launchers, readLimits, readTable, type Row, SHARED, TABLE, take, writeAll, writeTable } from "../tools/ts/launchers.ts";
 import { fileAt, filesAt, recordedCommit } from "../tools/ts/recorded.ts";
 
 const REPO = join(import.meta.dir, "..");
@@ -1176,11 +1176,23 @@ describe("TABLE — one row for each script, its words the script's own", () => 
     for (const one of ROWS) if (/^\d/.test(one.codes)) expect(one.codes.split(" ")).toContain(one.after);
   });
 
-  test("the search the launchers share is the loader's, word for word", () => {
-    const part = (text: string): string => /^# --- bionic-loader\/v2 BEGIN\n[\s\S]*?^# --- bionic-loader\/v2 END$/m.exec(text)?.[0] ?? "";
-    const loader = part(recorded("payload/scripts/lib/loader.sh"));
-    expect(loader).toContain("bionic_load() {");
-    expect(part(readFileSync(join(REPO, "tools/launchers/launch-step.sh"), "utf8"))).toBe(loader);
+  test("the written step holds the recorded loader's block, whole and once, and a mark or a block that is not there once is refused", () => {
+    const [path, from] = ["payload/scripts/lib/loader.sh", "tools/launchers/launch-step.sh"];
+    const block = (text: string): readonly string[] => text.match(/^# --- bionic-loader\/v2 BEGIN\n[\s\S]*?^# --- bionic-loader\/v2 END\n/gm) ?? [];
+    const [loader, step, written] = [recorded(path), readFileSync(join(REPO, from), "utf8"), WRITTEN.get(path) ?? ""];
+    expect(block(loader)).toHaveLength(1);
+    expect(block(loader)[0]).toContain("\nbionic_load() {\n");
+    expect([block(step), block(written)]).toEqual([[], block(loader)]);
+    const mark = "# --- the recorded loader stands here\n";
+    expect([step.split(mark).length, written.includes(mark)]).toEqual([2, false]);
+    // Nothing else of the step is changed.
+    expect(written.replace(block(loader)[0] ?? "", mark)).toBe(step);
+    const [begin, end] = ["# --- bionic-loader/v2 BEGIN\n", "# --- bionic-loader/v2 END\n"];
+    for (const [ours, theirs, why] of [
+      [step.replace(mark, ""), loader, `${from} holds the line '${mark.trim()}' 0 times`], [step + mark, loader, `${from} holds the line '${mark.trim()}' 2 times`],
+      [step, loader.replace(begin, ""), `${path} holds the line '${begin.trim()}' 0 times`], [step, loader.replace(end, ""), `${path} holds the line '${end.trim()}' 0 times`],
+      [step, loader + begin, `${path} holds the line '${begin.trim()}' 2 times`], [step, `${end}${loader.replace(end, "")}`, "ends its block before it begins"],
+    ] as const) expect(() => filled(ours, theirs)).toThrow(why);
   });
 
   test("the launchers keep as much of the host's limit as the shell's walls do", () => {

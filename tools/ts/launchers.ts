@@ -17,9 +17,10 @@ import { ROOT } from "./fenced.ts";
 import { fileAt, recordedCommit } from "./recorded.ts";
 
 export const TABLE = "tools/launchers/doors.tsv";
-/** Where the shared files stand once written, and what each is a copy of. */
+const LOADER = "payload/scripts/lib/loader.sh";
+/** Where the shared files stand once written, and what each is made from. */
 export const SHARED: ReadonlyMap<string, string> = new Map([
-  ["payload/scripts/lib/loader.sh", "tools/launchers/launch-step.sh"],
+  [LOADER, "tools/launchers/launch-step.sh"],
   ["payload/scripts/lib/build.sh", "tools/launchers/build-step.sh"],
 ]);
 
@@ -105,7 +106,35 @@ function begin(path: string): string {
   return `for _launch_lib in "$_launch_dir/../scripts/lib" "$_launch_dir/../payload/scripts/lib"; do\n  # shellcheck source=/dev/null\n  ${START}\ndone`;
 }
 
-/** The file at a script's path. `launch_door` is the script's own answer to an install whose library is missing. */
+const HERE = "# --- the recorded loader stands here\n";
+/**
+ * The shared step with the loader's block in the place its mark holds. The block finds the library, and has one home, the
+ * recorded shell, as each script's own lines have.
+ */
+export function filled(step: string, loader: string): string {
+  const only = (text: string, line: string, file: string): number => {
+    const at = `\n${text}`.split(`\n${line}`);
+    if (at.length !== 2) throw new Error(`${file} holds the line '${line.trim()}' ${at.length - 1} times, not once`);
+    return at[0]?.length ?? 0;
+  };
+  const end = "# --- bionic-loader/v2 END\n";
+  const [from, to] = [only(loader, "# --- bionic-loader/v2 BEGIN\n", LOADER), only(loader, end, LOADER)];
+  if (to < from) throw new Error(`${LOADER} ends its block before it begins`);
+  const at = only(step, HERE, "tools/launchers/launch-step.sh");
+  return step.slice(0, at) + loader.slice(from, to + end.length) + step.slice(at + HERE.length);
+}
+
+/**
+ * The file at a script's path. It defines `launch_door`, its script's lines up to the first use of the library, and sets, before
+ * it calls the shared step's `launch`:
+ *   _launch_script   the script's path in the plugin
+ *   _launch_dir      the folder it was run from
+ *   _launch_limit    the seconds its registration gives, or `-` for a call that has none
+ *   _launch_codes, _launch_after   those columns of the table
+ *   _launch_search   `yes` where its script searches the marketplace and the cache
+ *   _launch_lib      the folder of the shared step
+ *   _launch_why      empty, until the program has failed
+ */
 export function launcher(row: Row, limits: Limits): string {
   const script = row.path.replace(/^payload\//, "");
   return `#!/bin/bash
@@ -132,7 +161,7 @@ export function launchers(root: string = ROOT): ReadonlyMap<string, string> {
   for (const script of limits.keys()) if (!known.has(script)) throw new Error(`${script} is registered and has no row in ${TABLE}`);
   return new Map([
     ...rows.filter((row) => row.start === "program").map((row): [string, string] => [row.path, launcher(row, limits)]),
-    ...[...SHARED].map(([to, from]): [string, string] => [to, read(from)]),
+    ...[...SHARED].map(([to, from]): [string, string] => [to, to === LOADER ? filled(read(from), fileAt(recordedCommit(), LOADER)) : read(from)]),
   ]);
 }
 
