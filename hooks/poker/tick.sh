@@ -1461,7 +1461,7 @@ EOF
     TICK_ACKED_NAMES="|"
     OPEN_NAMES=""
     # Every row not acked, the stop wall's predicate. `OPEN` drops a met row whose agent has ended (lib/fill.sh
-    # `fill_open_agents`), kept in TICK_LEFT: it does no work, and may hold a due whole run until its work is registered.
+    # `fill_open_agents`), kept in TICK_LEFT: it does no work, and may hold a due whole run until its work has landed.
     TICK_LEFT=""
     TICK_AT="$(fill_open_agents "$ROSTER_FILE" "$REPO_REAL/.bionic/tmp/sweeper-$SESSION_ID.state" "$SESSION_ID")"
     TICK_UNACKED_NAMES=""
