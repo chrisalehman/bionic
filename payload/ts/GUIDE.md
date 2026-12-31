@@ -685,7 +685,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `lock.ts` | `makeFolderOnly`, `createOnly`, `linkInto`, `takeLock`, `dropLock`, `holderAlive`, `olderThan` |
 | `clock.ts` | `now`, `pinnedNow`, `utcText`, `localText`, `seconds` |
 
-The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `toEnd`, `orSignal`, `noReader` and `streamOf`. `unwritten` is the body of an operation still to come.
+The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `toEnd`, `orSignal`, `noReader`, `streamOf` and `codeOf`. `unwritten` is the body of an operation still to come.
 
 ## 6. Forms that are written out by hand, in place
 

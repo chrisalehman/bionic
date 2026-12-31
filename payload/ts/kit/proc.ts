@@ -7,6 +7,7 @@ import { constants as system } from "node:os";
 import { isAbsolute, resolve } from "node:path/posix";
 import type { Answer, BashVersion, LocaleName, Shell, TrapName, Voice } from "../shapes.ts";
 import { atLeast, CRASH, during, exit, ok, orSignal, trap } from "./codes.ts";
+import { codeOf } from "./fs.ts";
 import { endProcess, streamOf } from "./out.ts";
 import { decode, encode } from "./text.ts";
 
@@ -233,9 +234,6 @@ function byBash(st: Shell, one: Ready): Ready {
   const at = "at" in bash ? bash.at : "/bin/bash";
   return { ...one, file: isAbsolute(at) ? at : `${st.PWD}/${at}`, name: "bash", args: [one.file, ...one.args] };
 }
-function codeOf(error: unknown): unknown {
-  return error instanceof Error && "code" in error ? error.code : undefined;
-}
 function statusOf(code: number | null, signal: NodeJS.Signals | null): number {
   return code ?? 128 + (signal === null ? 0 : system.signals[signal]);
 }
@@ -339,7 +337,8 @@ export interface StartOptions extends Omit<RunOptions, "within"> {
   readonly group?: boolean;
 }
 interface Held {
-  readonly group: boolean;
+  /** What a signal is sent to: the job, or the group it leads. Undefined once nothing of it is left, since the system gives the number to another program then. */
+  reach: number | undefined;
   /** Its status once it has ended. */
   rc: number | undefined;
   readonly gone: Promise<void>;
@@ -371,13 +370,21 @@ function startReady(st: Shell, one: Ready | number, group: boolean): Job {
   child.stdin?.on("error", () => {}); // one that ended before it read all of its input
   child.stdin?.end(one.input);
 
+  const { pid } = child;
   const held: Held = {
-    group,
+    reach: group ? -pid : pid,
     rc: undefined,
-    gone: new Promise((resolve) => { child.on("exit", (code, signal) => { held.rc = statusOf(code, signal); resolve(); }); }),
+    gone: new Promise((resolve) => {
+      child.on("exit", (code, signal) => {
+        held.rc = statusOf(code, signal);
+        // The number of a group is kept from others while one program is in it.
+        if (!group || !isAlive(-pid)) held.reach = undefined;
+        resolve();
+      });
+    }),
     done: new Promise((resolve) => { child.on("close", (code, signal) => { resolve({ out: decode(Buffer.concat(parts)), rc: statusOf(code, signal) }); }); }),
   };
-  const job = { pid: child.pid };
+  const job = { pid };
   jobs.set(job, held);
   return job;
 }
@@ -512,7 +519,7 @@ export async function ended(job: Job): Promise<number | undefined> {
   if (held !== undefined) return held.rc;
   return isAlive(job.pid) ? undefined : 127;
 }
-/** The hand-made time limits: waits for the job, and at the limit ends its group with TERM and then KILL and gives undefined. A trap whose signal comes meanwhile runs, and the wait goes on. */
+/** The hand-made time limits: waits for the job, and at the limit ends it, or the group it leads, with TERM and then KILL and gives undefined. What has ended by itself is sent nothing, also where a program it started still holds its output. A trap whose signal comes meanwhile runs, and the wait goes on. */
 export async function withDeadline(st: Shell, job: Job, seconds: number): Promise<Answer | undefined> {
   const held = jobs.get(job);
   if (held === undefined) return { out: "", rc: 127 };
@@ -528,11 +535,17 @@ export async function withDeadline(st: Shell, job: Job, seconds: number): Promis
   } finally {
     limit.drop();
   }
-  const all = held.group ? -job.pid : job.pid;
-  const there = (): boolean => held.rc === undefined || (held.group && isAlive(all));
-  signal("TERM", all);
-  for (let tries = 0; tries < 20 && there(); tries += 1) await after(0.05).done;
-  if (there()) signal("KILL", all);
+  const left = (): number | undefined => {
+    if (held.rc !== undefined && held.reach !== undefined && !isAlive(held.reach)) held.reach = undefined;
+    return held.reach;
+  };
+  const end = (name: Signal): void => {
+    const reach = left();
+    if (reach !== undefined) signal(name, reach);
+  };
+  end("TERM");
+  for (let tries = 0; tries < 20 && left() !== undefined; tries += 1) await after(0.05).done;
+  end("KILL");
   await held.gone;
   return undefined;
 }

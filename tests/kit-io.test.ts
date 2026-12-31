@@ -1,7 +1,7 @@
 // The kit's output, statuses and processes, held to bash itself: each case is a piece of shell and the same piece written
 // with the kit, run under both versions of bash the scripts meet, and what each prints and ends with must be equal.
 import "./preload.ts";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +13,7 @@ import {
   runThrough, signal, sleep, start, startDetached, startOf, unexport, waitFor, which, withDeadline, withEnv,
 } from "../payload/ts/kit/proc.ts";
 import { encode } from "../payload/ts/kit/text.ts";
+import type { Job } from "../payload/ts/kit/proc.ts";
 import type { Answer, BashVersion, Said, Shell, StandIns, Voice } from "../payload/ts/shapes.ts";
 
 const ROOT = realpathSync(join(import.meta.dir, ".."));
@@ -685,6 +686,37 @@ describe("JOBS, beside the shell", () => {
     const alone = start(st, ["sleep", "30"]);
     expect(await withDeadline(st, alone, 0.1)).toBeUndefined();
     expect(isAlive(alone.pid)).toBe(false);
+  }, SLOW);
+
+  test("a deadline signals nothing that has gone: a number given back may be another's by then", async () => {
+    const { st } = state();
+    const kill = process.kill.bind(process);
+    const sent: string[] = [];
+    let taken = 0; // the number of the job or of its group, held by some other program now
+    const spy = spyOn(process, "kill").mockImplementation((pid, signal) => {
+      if (signal !== 0) sent.push(`${String(signal)} ${pid}`);
+      return pid === taken ? true : kill(pid, signal);
+    });
+    try {
+      const hold = async (text: string, group: boolean, again = false): Promise<{ readonly job: Job; readonly said: readonly string[] }> => {
+        const job = start(st, ["/bin/bash", "-c", text], { out: "keep", group });
+        if (text.endsWith("&")) while (await ended(job) === undefined) await pause(st, 0.02);
+        if (again) taken = group ? -job.pid : job.pid;
+        sent.length = 0;
+        expect(await withDeadline(st, job, 0.3)).toBeUndefined();
+        return { job, said: [...sent] };
+      };
+      const alive = await hold("sleep 2; :", false);
+      expect(alive.said).toEqual([`SIGTERM ${alive.job.pid}`]);
+      const led = await hold("sleep 2 &", true); // its first program has ended, and one it started is still of the group
+      expect(led.said).toEqual([`SIGTERM ${-led.job.pid}`]);
+      expect((await hold("sleep 2 &", false)).said).toEqual([]);
+      expect((await hold("set -m; sleep 2 &", true)).said).toEqual([]); // what is left has a group of its own
+      expect((await hold("sleep 2 &", false, true)).said).toEqual([]);
+      expect((await hold("set -m; sleep 2 &", true, true)).said).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
   }, SLOW);
 
   test("a program set free leads a session, hears INT, reads nothing, writes to its log and leaves its id", async () => {

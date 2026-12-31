@@ -4,7 +4,7 @@ import { readFileSync, readSync, writeSync } from "node:fs";
 import { isatty } from "node:tty";
 import type { Answer, Said, Shell, Voice } from "../shapes.ts";
 import { during, noReader, rcOf, toEnd } from "./codes.ts";
-import { firstPwd } from "./fs.ts";
+import { codeOf, firstPwd } from "./fs.ts";
 import { sleep } from "./proc.ts";
 import { decode, encode } from "./text.ts";
 
@@ -109,7 +109,7 @@ function readInput(into: Uint8Array): number {
     try {
       return readSync(0, into);
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "EAGAIN")) return 0;
+      if (codeOf(error) !== "EAGAIN") return 0;
       sleep(0.005); // a stream that does not wait, and has nothing yet
     }
   }
@@ -154,7 +154,7 @@ function writer(fd: 1 | 2): (text: string) => void {
       try {
         at += writeSync(fd, bytes, at);
       } catch (error) {
-        const code = error instanceof Error && "code" in error ? error.code : undefined;
+        const code = codeOf(error);
         if (code === "EPIPE") noReader();
         if (code !== "EAGAIN") return;
         sleep(0.001); // a stream that does not wait, and is full
