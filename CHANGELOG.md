@@ -243,11 +243,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at c5139992464cc51e63b8b7189f0e0c42a0ce4950 on 2026-12-31T19:03:11Z:
+`landing-report --rows` at f420c2b74d1c9467d1dadb1c9039811bbb6b6c6e on 2026-12-31T22:13:21Z:
 
 ```
-landings: queue=56 hand=0 git=0 · ready-to-landed median=2.4m p75=30.3m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=552 absent=0 reused=0 · waited median=1s · killed=34
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.2m p75=3.3m · rework median=0.0m p75=28.1m
+landings: queue=57 hand=0 git=0 · ready-to-landed median=2.2m p75=30.1m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=569 absent=0 reused=0 · waited median=1s · killed=34
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.1m p75=3.3m · rework median=0.0m p75=27.9m
 T51 queue ready=2026-12-28T17:32:34Z landed=2026-12-28T17:34:37Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=0.6 width=- held-by=- test-wait room=446s run=3100s
 T66 queue ready=2026-12-28T19:30:29Z landed=2026-12-28T19:32:17Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=2516s run=3055s
 T1 queue ready=2026-12-28T20:05:10Z landed=2026-12-28T20:32:18Z minutes=27.1 runs=0 queued=0.0 gate=0.0 suites=4.0 rework=23.1 width=- held-by=- test-wait room=6383s run=6366s
@@ -304,8 +304,9 @@ T120 queue ready=2026-12-31T13:54:23Z landed=2026-12-31T14:44:41Z minutes=50.3 r
 T121 queue ready=2026-12-31T15:26:34Z landed=2026-12-31T15:28:21Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=173s run=1299s
 T92 queue ready=2026-12-31T17:13:07Z landed=2026-12-31T17:19:00Z minutes=5.9 runs=0 queued=0.0 gate=0.0 suites=5.9 rework=0.0 width=- held-by=- test-wait room=- run=-
 T122 queue ready=2026-12-31T17:46:23Z landed=2026-12-31T17:47:31Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=0s run=134s
-run: tasks=123 landed=62 dropped=57 planned=94 added=29 · full-runs=3 · criteria=109 met=57 waived=50 yours=4 yours-met=2 yours-waived=2 · calls=53 amend=12 born=12 design=27 person-raise=2
-tasks: 94 planned, 123 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 12 on the orchestrator's own call
+T123 queue ready=2026-12-31T19:04:50Z landed=2026-12-31T19:05:56Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=- run=-
+run: tasks=125 landed=63 dropped=57 planned=94 added=31 · full-runs=3 · criteria=109 met=57 waived=50 yours=4 yours-met=2 yours-waived=2 · calls=56 amend=12 born=14 design=27 person-raise=3
+tasks: 94 planned, 125 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 14 on the orchestrator's own call
 own: T107 · the reader that times past runs runs its reads in new shells and programs on every status check
 own: T110 · the change that made the end of a turn count over the state it keeps (commit 016f45055) left the hook reading none of the log, and the check still demands one byte or more of every command
 own: T114 · a whole run on a second Mac, with `CLAUDE_CONFIG_DIR` set and only Apple's git installed, failed four files that pass on the machine the suite was written on; the runner clears host tokens and not that setting, and tests/gate.test.sh matches the trace's first word as exactly `git`
@@ -318,10 +319,12 @@ own: T120 · `lift_stands` in payload/scripts/lib/acts.sh builds the key from th
 own: T121 · `write_gate_refuse` in payload/scripts/lib/write-gate.sh near line 331 ends the hook with `exit 0` once a lift stands, so no later rule of the write is read, and `wall_lift` in payload/scripts/lib/walls.sh near line 3487 adds the sentence `LIFT_FIRST` for a commit for the same reason; `wt_lift` in payload/scripts/lib/worktree.sh near line 202 passes the refusal whole to the key, and `disk_room_refusal` in payload/scripts/spawn-worktree.sh near line 181 puts `free_kb=` from `df` in it, so the key moves with the disk
 own: T122 · README.md lines 276 and 277, written by the documents task, name `fix-policy:`, `use_worktree` and `cleanup_on_finish`; tests/plan-page.test.sh lines 682 to 687 (FG-8, FG-10) search README.md with the tool's other pages and require that none names them. No test file that reads the README has run on the new text. The person ruled D249: the release stands on the whole run that passed at the final code, and the entry and the pull request say so; the entry does not say it yet.
 own: T123 · the walk, the live look and the timed comparison finished after the documents task wrote CHANGELOG.md, and the person ruled D250, D251 and D252 after it; the entry's Known limits hold none of issues 249, 250 and 251, and its counts of tasks and landings were drawn before T122 and this row.
+own: T124 · `_res_busy_measure` in payload/scripts/lib/resources.sh near line 237 blocks two seconds in `iostat -n0 -w 2 -c 2`, `_res_busy_kept` near line 229 keeps the figure for two seconds only, and every asker, among them the tick's report, the end of a turn and the dispatch wall, waits for a reading of its own; commit 0ad602d10 introduced the reading and 2.15.0 measured nothing
+own: T125 · the loop in `_proof_calls_load`, payload/scripts/lib/proof.sh near lines 708 to 715, added by commit 752a96f0e, calls `line_field_v` five or six times for each of a run's findings, about 37,400 shell steps and 0.13 s a load on a run of 97 findings, and check, sitrep, tick and card load once, twice, three and four times a run
 figure: run-seconds · 2.12.0 1846 · now 2580
 figure: file-seconds · 2.12.0 21088 · now 20664
 figure: files-over-300 · 2.12.0 25 · now 22
-figure: tests-characters · 2.12.0 3683271 · now 4432295
+figure: tests-characters · 2.12.0 3683271 · now 4435791
 figure: alerts-answered · 2.12.0 43 · now 41
 figure: fix-to-ready-seconds · 2.12.0 1163 · now 6286
 ```
