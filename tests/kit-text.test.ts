@@ -6,7 +6,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { thisShell } from "../payload/ts/kit/out.ts";
 import { glob } from "../payload/ts/kit/pattern.ts";
-import { bashLocale, beforeFirst, bytes, C, compare, compareBytes, isWide, type Locale, lowerOf, readFields, splitWords, toolLocale } from "../payload/ts/kit/text.ts";
+import { bashLocale, bytes, C, compare, compareBytes, isWide, type Locale, lowerOf, readFields, splitWords, toolLocale } from "../payload/ts/kit/text.ts";
 import type { BashVersion, LocaleName, Shell } from "../payload/ts/shapes.ts";
 import { BAD, BASHES, crossed, eachBash, eachTool, real, some, TEXTS } from "./real.ts";
 
@@ -109,13 +109,6 @@ describe("SPLITTING", () => {
       }
     }
   });
-});
-
-describe("FIXED TEXT", () => {
-  const values = [...TEXTS, "a.b.c", "/", "a/b", "::", "a::b::c", "aaa"];
-  const marks = ["/", ".", "::", "a", "é", "=", "*", "[c]", "\\", "aa", "?", "", " "];
-  const pairs = crossed(values, marks);
-  test("what stands before the first of a text", () => eachBash(pairs, `printf '%s' "\${1%%"$2"*}"`, (_, v, sep) => beforeFirst(v, sep)));
 });
 
 // ---- pattern.ts

@@ -315,14 +315,6 @@ export function splitWords(v: string, ifs?: string): readonly string[] {
   return out;
 }
 
-// ---- cutting at a fixed text. A text without it comes back whole.
-
-/** `${v%%<sep>*}` */
-export function beforeFirst(v: string, sep: string): string {
-  const at = v.indexOf(sep);
-  return at === -1 ? v : v.slice(0, at);
-}
-
 // ---- comparing
 
 /** Below 0, 0 or above 0: by byte, as `[ a \> b ]` always does, and `sort` under `LC_ALL=C`. */
