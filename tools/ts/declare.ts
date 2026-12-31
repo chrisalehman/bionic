@@ -1,6 +1,6 @@
 // Writes the declarations of the translation from the table of functions: one module for each shell file, with every
-// function declared in its shape and an empty body; the state's type, with every variable functions share; and the entry's
-// lists of doors and parts.
+// function declared in its shape and an empty body; the state's type, with every variable functions share, and the functions
+// each file defines; and the entry's lists of doors and parts.
 //
 //   bun tools/ts/declare.ts [--settled <answers.tsv>] [<commit>]
 //
@@ -483,7 +483,7 @@ function wrapped(pieces: readonly string[]): string {
   return lines.map((line) => `  ${line}\n`).join("");
 }
 
-function stateText(fields: readonly Field[], standIns: ReadonlyMap<string, Declared>, libraries: readonly string[]): string {
+function stateText(fields: readonly Field[], standIns: ReadonlyMap<string, Declared>, libraries: readonly string[], defines: ReadonlyMap<string, readonly string[]>): string {
   const owners = [...[...new Set(fields.map(({ owner }) => owner))].filter((one) => one !== EACH_ITS_OWN).sort(), EACH_ITS_OWN];
   const by = (piece: (one: Field) => string): string => owners.map((owner) => `  // ${owner}\n${wrapped(fields.filter((one) => one.owner === owner).map(piece))}`).join("");
   const stands = [...standIns].sort(([a], [b]) => (a < b ? -1 : 1));
@@ -536,7 +536,27 @@ ${by(({ name, start }) => `${name}: ${start},`).replaceAll(/^/gm, "  ").replace(
 /** The own lines of every library, by its path in the repository: what \`.\` of that file runs. */
 export const LIBRARIES: ReadonlyMap<string, (st: State) => void> = new Map([
 ${libraries.map((file) => `  ["${file}", ${local(file)}],\n`).join("")}]);
+
+/** The functions a script has once it has loaded each file, or runs it. One that another function makes as it runs is not here. */
+const DEFINES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+${[...defines].map(([file, names]) => `  ["${file}", new Set([\n${wrapped(names.map((name) => `"${name}",`)).replaceAll(/^/gm, "  ").replace(/ +$/, "")}  ])],\n`).join("")}]);
+/**
+ * \`declare -F <name>\`, \`type -t <name>\`: whether the script has that function now, by its name in the shell. It has those of
+ * each file in \`st.loaded\`, whichever file that is, and each that it put in the place of another.
+ */
+export function isDefined(st: Shell, name: string): boolean {
+  return Object.hasOwn(st.standIns, name) || [...st.loaded].some((file) => DEFINES.get(file)?.has(name) === true);
+}
 `;
+}
+/** The functions that each file of the program defines by itself: not one made in a function, nor one that a subshell alone has. */
+function definesOf(table: Table): ReadonlyMap<string, readonly string[]> {
+  const found = new Map<string, readonly string[]>();
+  for (const fn of functionsOf(table)) {
+    if (fn.brief !== undefined || inside(fn) !== "" || !isShippedModule(moduleOf(fn.file))) continue;
+    found.set(fn.file, [...new Set([...(found.get(fn.file) ?? []), fn.name])]);
+  }
+  return new Map([...found].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 // ---- the entry
@@ -613,7 +633,7 @@ export function declare(texts: ReadonlyMap<string, string>, settled: string, the
     differs.push(...other);
   }
   const fields = fieldsOf(table);
-  files.set("payload/ts/state.ts", stateText(fields, all.standIns, shell.filter((file) => !isScript(file))));
+  files.set("payload/ts/state.ts", stateText(fields, all.standIns, shell.filter((file) => !isScript(file)), definesOf(table)));
   const main = "payload/ts/main.ts";
   files.set(main, mainText(there(main) ?? "", shell.filter((file) => isScript(file) && isShippedModule(moduleOf(file))), partsOf(table, all)));
   return { files, differs, functions: all.byFn.size, fields: fields.length };

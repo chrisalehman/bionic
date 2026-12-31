@@ -9,7 +9,7 @@ Add a line with each new difference, and change the count with it. `tests/shape.
 count and the reasons, and that `payload/ts/MAP.tsv` holds a function under another name if, and only if, `stand-ins` is
 listed.
 
-Differences: 27
+Differences: 28
 
 ## Differences
 
@@ -38,6 +38,7 @@ Differences: 27
 | one-process | A subshell is no process, so it has the main program's process id. | language: a program cannot fork. |
 | unbound-line | The line for an unbound variable names the variable without the file and line. | language: the program has no shell file or line to name. |
 | failed-write | Text that could not be written is not printed again at the next write elsewhere, as bash 3.2 does. | language: the kit holds no buffer of bash's kind. |
+| library-folder | A library is never taken from a folder. Where the folder `BIONIC_LIB` names, or the loader's own, holds another text under a library's name, the program runs its own; where the file is missing there, its functions are there all the same. | language: the program holds every library, so a folder can neither give it another text nor take one away. |
 | environment-bytes | A value of the environment with bytes that are no text reaches the program, and what it starts, with the mark Bun puts in their place. | language: Bun reads the environment as text. |
 | folder-gone | A program started from a folder that has gone is started in `/`, with `PWD` as it was. | language: the call that starts a program from JavaScript needs a folder that is there. |
 | workshop-size | The release check counts TypeScript where it counted shell. | language: the source is TypeScript. |
