@@ -128,6 +128,7 @@ const cases: readonly Case[] = [
     name: "where", said: { args: ["{here}/f"], files: { f: "{here} {shell}\n" } }, right: (st, f) => `${st.PWD} ${st.env["HOME"]} ${st.env["TMPDIR"]}\n${readFileSync(f, "utf8")}`,
     wrong: [["printed", (st, f) => `${st.PWD} ${st.env["HOME"]} ${st.env["PWD"]}\n${readFileSync(f, "utf8")}`]],
   },
+  { name: "where", said: { args: ["f"], files: { f: "" }, env: { TMPDIR: "/else/where" } }, right: (st) => `${st.PWD} ${st.PWD}/home /else/where\n`, wrong: [] },
   { name: "called", said: { named: { WORD: "w x" }, call: () => "w x\n" }, right: () => "never called", wrong: [] },
   { name: "clock", said: { at: 1_800_000_000 }, right: () => `${Math.floor(Date.now() / 1000)}\n1970\n`, wrong: [["printed", () => "1800000001\n1970\n"]] },
   { name: "other", said: { args: ["x"], before: { shell: "stand_in() { echo \"stood in for $1\"; }", ts: (st) => { st.TOY_ROW = ""; } } }, right: (_, a) => `stood in for ${a}\n`, wrong: [["printed", (_, a) => a]] },
@@ -249,9 +250,8 @@ describe("COPY", () => {
     expect(shellCopy()).toBe(copy);
     const path = join(copy, "README.md");
     const kept = readFileSync(path);
-    appendFileSync(path, "x");
     let said = "";
-    await told(toy, [["says", () => "a|none\n", { args: ["a"], bash: PLAIN }]]).catch((error: unknown) => { said = String(error); });
+    await told(toy, [["says", () => { appendFileSync(path, "x"); }, { args: ["a"], bash: PLAIN }]]).catch((error: unknown) => { said = String(error); });
     writeFileSync(path, kept);
     expect(said).toContain("changed the shell's copy");
     expect(said).toContain("README.md");

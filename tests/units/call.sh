@@ -1,6 +1,12 @@
 #!/bin/bash
 # tests/units/call.sh — the shell's side of a comparison. compare.ts writes a file of calls for each start of the shell, and
 # that file loads this one first. Every name here begins with `_call_`, so none can stand for one of bionic's. Bash 3.2.
+#   . call.sh <mark>
+# All calls of one start answer in three files, handed over open as 3, 4 and 5 and kept as 17 (output), 18 (error) and 19
+# (state), numbers no function uses. The mark and the call's number tell the answers apart. Opening a file for each would
+# cost more than the call itself.
+_call_mark="$1"
+exec 17>&3 18>&4 19>&5 3>&- 4>&- 5>&-
 
 # _call_take < <script> -> its functions without its own lines, which would run it; rc 1 when one has no end. A definition
 # ends at the margin where bash can read it whole: a brace at the margin may stand in a here-document or an awk program.
@@ -33,7 +39,7 @@ _call_state() {
   printf '%s\0' "$(compgen -e)"
   for _call_n in $(compgen -v); do
     case "$_call_n" in _|_call_*|BASH*|COMP_*|DIRSTACK|EPOCH*|FUNCNAME|GROUPS|HISTCMD|LINENO|OLDPWD|PIPESTATUS|PPID|PWD|RANDOM|SECONDS|SHELLOPTS|SHLVL|SRANDOM) continue ;; esac
-    eval "printf '%s\\0' $_call_n \"\${#$_call_n[@]}\" \"\${$_call_n[@]}\""
+    eval "printf '%s\\0' $_call_n \"\${#${_call_n}[@]}\" \"\${${_call_n}[@]}\""
   done
 }
 
@@ -44,11 +50,17 @@ _call_loaded() {
   ( printf '%s\0' "$$" "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}" "$(shopt -s extdebug; declare -F $_call_f)"; _call_state ) > "$1"
 }
 
-# _call_end <status> <file> -> ends the subshell of a call that came back, its state written; one that ended writes none.
+# _call_end <status> <number> -> ends the subshell of a call that came back, its traps and its state written. A call that
+# ended the script never comes here, and so has no state.
 _call_end() {
-  trap -p >| "$2.traps"
-  ( _call_state ) >| "$2.after"
+  { printf '%s\0' "$_call_mark$2 after"; trap -p; printf '\0'; ( _call_state ); } >&19
   exit "$1"
+}
+# _call_done <status> <number> -> after the subshell of every call: its status, and the end of what it printed.
+_call_done() {
+  printf '%s\0' "$_call_mark$2 status" "$1" >&19
+  printf '%s' "$_call_mark$2 " >&17
+  printf '%s' "$_call_mark$2 " >&18
 }
 
 # _call_clock <epoch> -> `printf '%(…)T' … -1` tells that second. Bash 3.2 has no such form, and asks the stand-in `date`.

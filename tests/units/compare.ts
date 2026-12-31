@@ -19,6 +19,7 @@
 import "../preload.ts";
 import { expect, setSystemTime, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -129,7 +130,7 @@ export function recordedCommit(): string {
 
 /**
  * The repository at that commit, in bionic's folder of the person, which the fenced start has put in the run's folder. It is
- * made once in a run and never changed: `whole` is asked after every batch.
+ * made once in a run and never changed: a batch that changes it is a fault.
  */
 export function shellCopy(): string {
   const commit = recordedCommit();
@@ -146,9 +147,14 @@ export function shellCopy(): string {
   }
   return folder;
 }
-function whole(copy: string): void {
-  const changed = git("--no-optional-locks", "-C", copy, "status", "--porcelain");
-  if (changed !== "") throw new Error(`a call changed the shell's copy, and every later one would see it:\n${changed}`);
+/** Every file of the copy with its size and time, which is quick to take and different after any write. */
+function sizes(copy: string): ReadonlyMap<string, string> {
+  const found = new Map<string, string>();
+  for (const path of readdirSync(copy, { recursive: true, encoding: "utf8" })) {
+    const facts = lstatSync(join(copy, path));
+    if (!facts.isDirectory()) found.set(path, `${facts.size} ${facts.mtimeMs} ${facts.mode}`);
+  }
+  return found;
 }
 function git(...words: readonly string[]): string {
   const ran = spawnSync("git", words, { encoding: "utf8" });
@@ -189,6 +195,7 @@ const OLD = 1_767_225_600;
 export async function differences<S extends Shell>(unit: Unit<S>, wanted: readonly Wanted<S>[]): Promise<readonly (readonly string[])[]> {
   const began = Math.floor(Date.now() / 1000);
   const copy = shellCopy();
+  const whole = sizes(copy);
   const batch = realpathSync(mkdtempSync(join(tmpdir(), "compare.")));
   const work = join(batch, "work");
   const starts = new Map<string, Start>();
@@ -225,11 +232,18 @@ export async function differences<S extends Shell>(unit: Unit<S>, wanted: readon
   });
 
   // Both sides get a copy of the same folders, at the same path, one after the other.
-  mkdirSync(work);
-  for (const one of calls) prepare(one);
   const fresh = join(batch, "fresh");
-  const copied = spawnSync("/bin/cp", ["-Rp", work, fresh], { encoding: "utf8" });
-  if (copied.status !== 0) throw new Error(`the folders could not be copied: ${copied.stderr}`);
+  for (const folder of [work, fresh]) mkdirSync(folder);
+  for (const one of calls) {
+    const other = join(fresh, String(one.n));
+    prepare(one, one.here);
+    if (one.said.build === undefined) prepare(one, other);
+    else {
+      one.said.build(one.here);
+      const copied = spawnSync("/bin/cp", ["-Rp", one.here, other], { encoding: "utf8" });
+      if (copied.status !== 0) throw new Error(`what \`build\` made could not be copied: ${copied.stderr}`);
+    }
+  }
 
   const modes = (): void => {
     for (const { said, here } of calls) {
@@ -245,7 +259,7 @@ export async function differences<S extends Shell>(unit: Unit<S>, wanted: readon
       ran.set(n, await shellSide(unit, copy, batch, start, calls.filter((one) => one.start.n === n)));
     }
   }));
-  const shell = calls.map((one) => shellAnswer(one, batch, ran, began));
+  const shell = calls.map((one) => shellAnswer(one, ran.get(one.start.n), began));
   renameSync(work, join(batch, "shell"));
   renameSync(fresh, work);
   modes();
@@ -257,7 +271,9 @@ export async function differences<S extends Shell>(unit: Unit<S>, wanted: readon
     const said = typeof right === "string" ? [right] : apart(one, right, await tsSide(unit, one, ran.get(one.start.n), batch, began), unit.leaks ?? []);
     if (said.length > 0) found[one.owner]?.push(`${one.label}\n${said.map((line) => `  ${line}`).join("\n")}`);
   }
-  whole(copy);
+  const now = sizes(copy);
+  const touched = [...new Set([...whole.keys(), ...now.keys()])].filter((path) => whole.get(path) !== now.get(path));
+  if (touched.length > 0) throw new Error(`a call changed the shell's copy, and every later one would see it: ${touched.join(", ")}`);
   return found;
 }
 
@@ -290,10 +306,11 @@ for word; do case $word in +*) ;; -*[rdjsfv]*) exec /bin/date "$@" ;; esac; done
   return folder;
 }
 
-function prepare<S extends Shell>({ said, here, fill }: Ready<S>): void {
-  for (const name of ["home", "tmp", "bin"]) mkdirSync(join(here, name), { recursive: true });
+/** Lays out what a call asks for in a folder: its own, or the one that takes its place for the second side. */
+function prepare<S extends Shell>({ said, fill }: Ready<S>, folder: string): void {
+  for (const name of ["home", "tmp", "bin"]) mkdirSync(join(folder, name), { recursive: true });
   for (const [name, given] of Object.entries(said.files ?? {})) {
-    const path = join(here, name);
+    const path = join(folder, name);
     mkdirSync(name.endsWith("/") ? path : dirname(path), { recursive: true });
     if (name.endsWith("/")) continue;
     if (typeof given === "object" && "link" in given) {
@@ -304,7 +321,6 @@ function prepare<S extends Shell>({ said, here, fill }: Ready<S>): void {
     const at = typeof given === "string" ? OLD : given.at ?? OLD;
     utimesSync(path, at, at);
   }
-  said.build?.(here);
 }
 
 // ---- the shell's side
@@ -319,6 +335,15 @@ interface Loaded {
   readonly held: Held;
   /** What the shell itself said, outside any call. */
   readonly said: string;
+  readonly answers: ReadonlyMap<number, Answered>;
+}
+/** What a call left in the files of its start. */
+interface Answered {
+  readonly out: string;
+  readonly err: string;
+  readonly rc: number;
+  /** Its traps and its state, where it came back. */
+  readonly after?: string;
 }
 /** What a shell, or a state, holds. */
 interface Held {
@@ -333,27 +358,27 @@ const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
 
 async function shellSide<S extends Shell>(unit: Unit<S>, copy: string, batch: string, start: Start, calls: readonly Ready<S>[]): Promise<Loaded> {
   const base = join(batch, `start-${start.n}`);
-  const none: Loaded = { pid: 0, bash: "", files: new Set(), held: heldOf(""), said: "" };
+  const none: Loaded = { pid: 0, bash: "", files: new Set(), held: heldOf(""), said: "", answers: new Map() };
   const sources = [...(unit.take ?? []), ...(unit.load ?? [])].map((path) => resolve(copy, path));
   const missing = sources.find((path) => !existsSync(path));
   if (missing !== undefined) return { ...none, fault: `the shell has no such file: ${missing}` };
   const lines = [
-    `. ${quoted(join(ROOT, "tests/units/call.sh"))}`,
+    `. ${quoted(join(ROOT, "tests/units/call.sh"))} ${quoted(MARK)}`,
     "set --",
     "{",
     ...(unit.load ?? []).map((path) => `. ${quoted(resolve(copy, path))}`),
     ...(unit.take ?? []).map((path) => `_call_take < ${quoted(resolve(copy, path))} || echo ${quoted(`${path}: a function has no end`)} >&2`),
     `} > ${quoted(`${base}.load`)} 2>&1`,
     `_call_loaded ${quoted(`${base}.loaded`)}`,
-    ...calls.map((one) => callText(one, join(batch, String(one.n)))),
+    ...calls.map((one) => callText(one, inputOf(batch, one))),
   ];
   writeFileSync(`${base}.sh`, encode(`${lines.join("\n")}\n`));
-  for (const one of calls) writeFileSync(join(batch, `${one.n}.in`), encode(one.fill(one.said.input ?? "")));
+  for (const one of calls) if (one.said.input !== undefined) writeFileSync(inputOf(batch, one), encode(one.fill(one.said.input)));
 
   const env = { ...Object.fromEntries(Object.entries(start.env).filter(([, value]) => !value.includes(HERE))), TMPDIR: batch, PATH: process.env["PATH"] ?? "/usr/bin:/bin" };
-  const said = openSync(`${base}.said`, "w");
-  const child = spawn(start.bash, ["-c", ". \"$1\"", sources[0] ?? "bash", `${base}.sh`], { cwd: batch, env, detached: true, stdio: ["ignore", said, said] });
-  closeSync(said);
+  const [said, ...answers] = ["said", "out", "err", "state"].map((name) => openSync(`${base}.${name}`, "a"));
+  const child = spawn(start.bash, ["-c", ". \"$1\"", sources[0] ?? "bash", `${base}.sh`], { cwd: batch, env, detached: true, stdio: ["ignore", said, said, ...answers] });
+  for (const file of [said, ...answers]) if (file !== undefined) closeSync(file);
   const limit = unit.limit ?? LIMIT;
   let late = "";
   // The whole group goes, at the limit and after the end, so that nothing a call started runs on.
@@ -379,12 +404,37 @@ async function shellSide<S extends Shell>(unit: Unit<S>, copy: string, batch: st
   if (loading !== "" || !existsSync(`${base}.loaded`)) return { ...none, fault: `the shell did not load: ${loading}${words}` };
   const [pid = "", bash = "", names = "", ...rest] = readText(`${base}.loaded`).split("\0");
   const files = new Set(names.split("\n").flatMap((line) => /^\S+ \d+ (.*)$/.exec(line)?.[1] ?? []).map((path) => basename(path)).filter((name) => name !== "call.sh"));
-  return { pid: Number(pid), bash, files, held: heldOf(rest.join("\0")), said: words };
+  return { pid: Number(pid), bash, files, held: heldOf(rest.join("\0")), said: words, answers: answersOf(base) };
 }
 
-function callText<S extends Shell>(one: Ready<S>, out: string): string {
+/** Where a call's standard input is. */
+function inputOf<S extends Shell>(batch: string, one: Ready<S>): string {
+  return one.said.input === undefined ? "/dev/null" : join(batch, `${one.n}.in`);
+}
+
+/** What no answer holds: it tells one answer in a file from the next. */
+const MARK = `\u0001${randomUUID()} `;
+function answersOf(base: string): ReadonlyMap<number, Answered> {
+  const [outs, errs] = ["out", "err"].map((name) => readText(`${base}.${name}`).split(MARK));
+  const afters = new Map<string, string>();
+  const found = new Map<number, Answered>();
+  // A text of the two streams stands before its own number, and after the number of the one before it.
+  const text = (list: readonly string[] | undefined, i: number): string => (list?.[i] ?? "").slice(i === 0 ? 0 : (list?.[i] ?? "").indexOf(" ") + 1);
+  for (const part of readText(`${base}.state`).split(MARK).slice(1)) {
+    const [, n = "", kind = "", rest = ""] = /^(\d+) (\w+)\0([\s\S]*)$/.exec(part) ?? [];
+    if (kind === "after") {
+      afters.set(n, rest);
+      continue;
+    }
+    const after = afters.get(n);
+    found.set(Number(n), { out: text(outs, found.size), err: text(errs, found.size), rc: Number.parseInt(rest, 10), ...(after === undefined ? {} : { after }) });
+  }
+  return found;
+}
+
+function callText<S extends Shell>(one: Ready<S>, input: string): string {
   const { said, name } = one;
-  const exported = Object.entries(one.start.env).filter(([key, value]) => value.includes(HERE) || key === "PATH").map(([key]) => `export ${key}=${quoted(one.env[key] ?? "")}`);
+  const exported = Object.entries(one.start.env).filter(([key, value]) => value.includes(HERE) || key === "PATH" || key === "TMPDIR").map(([key]) => `export ${key}=${quoted(one.env[key] ?? "")}`);
   const named = Object.entries(said.named ?? {}).map(([key, value]) => `${key}=${quoted(one.fill(value))} `).join("");
   const command = name.includes("/") ? `exec "$BASH" ${quoted(resolve(one.fill("{shell}"), name))}` : name;
   return [
@@ -397,9 +447,9 @@ function callText<S extends Shell>(one: Ready<S>, out: string): string {
     ...(said.options?.nocasematch === true ? ["shopt -s nocasematch"] : []),
     ...(said.before === undefined ? [] : [one.fill(said.before.shell)]),
     `${named}${command} ${one.args.map(quoted).join(" ")}`,
-    `_call_end $? ${quoted(out)}`,
-    `) < ${quoted(`${out}.in`)} > ${quoted(`${out}.out`)} 2> ${quoted(`${out}.err`)}`,
-    `printf %s $? > ${quoted(`${out}.rc`)}`,
+    `_call_end $? ${one.n}`,
+    `) < ${quoted(input)} >&17 2>&18 17>&- 18>&-`,
+    `_call_done $? ${one.n}`,
   ].join("\n");
 }
 /** A list is set one value at a time: bash 3.2 doubles the bytes 1 and 127 of a value in `NAME=( … )`. */
@@ -449,11 +499,10 @@ interface Heard {
 }
 
 /** The answer, or why there is none. */
-function shellAnswer<S extends Shell>(one: Ready<S>, batch: string, ran: ReadonlyMap<number, Loaded>, began: number): Heard | string {
-  const loaded = ran.get(one.start.n);
+function shellAnswer<S extends Shell>(one: Ready<S>, loaded: Loaded | undefined, began: number): Heard | string {
   if (loaded === undefined || loaded.fault !== undefined) return loaded?.fault ?? "the shell did not start";
-  const at = join(batch, String(one.n));
-  if (!existsSync(`${at}.rc`)) return `the shell made no such call, or did not come to its end: ${loaded.said}`;
+  const answer = loaded.answers.get(one.n);
+  if (answer === undefined) return `the shell made no such call, or did not come to its end: ${loaded.said}`;
   const held = loaded.held;
   const env = new Map([...held.env, ...Object.entries(one.env)]);
   const vars = new Map(held.vars);
@@ -461,11 +510,12 @@ function shellAnswer<S extends Shell>(one: Ready<S>, batch: string, ran: Readonl
     if (value === undefined) vars.delete(name);
     else vars.set(name, valuesOf(value));
   }
-  const after = existsSync(`${at}.after`) && !one.name.includes("/")
-    ? { ...heldOf(readText(`${at}.after`)), traps: [...readText(`${at}.traps`).matchAll(/^(?:trap -- .*|.*') (?:SIG)?(EXIT|HUP|INT|QUIT|TERM|USR1|ALRM)$/gm)].map((found) => found[1] ?? "").sort() }
+  const [traps = "", ...state] = (answer.after ?? "").split("\0");
+  const after = answer.after !== undefined && !one.name.includes("/")
+    ? { ...heldOf(state.join("\0")), traps: [...traps.matchAll(/^(?:trap -- .*|.*') (?:SIG)?(EXIT|HUP|INT|QUIT|TERM|USR1|ALRM)$/gm)].map((found) => found[1] ?? "").sort() }
     : undefined;
   return {
-    out: readText(`${at}.out`), err: readText(`${at}.err`), rc: Number(readText(`${at}.rc`)), files: left(one.here, began),
+    out: answer.out, err: answer.err, rc: answer.rc, files: left(one.here, began),
     before: { ...held, env, vars }, ...(after === undefined ? {} : { after }),
   };
 }
@@ -492,7 +542,7 @@ async function tsSide<S extends Shell>(unit: Unit<S>, one: Ready<S>, loaded: Loa
   const before = hold();
   let after: ReturnType<typeof hold> | undefined;
   let rc = -1;
-  const input = openSync(join(batch, `${one.n}.in`), "r");
+  const input = openSync(inputOf(batch, one), "r");
   if (one.said.at !== undefined) setSystemTime(new Date(one.said.at * 1000));
   try {
     rc = await withInput(input, () => settle(st, async () => {
