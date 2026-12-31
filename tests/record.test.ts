@@ -13,6 +13,7 @@ import { REFUSED, ROOT } from "../tools/ts/fenced.ts";
 
 const RECORD = join(ROOT, "tools/record");
 const COMMIT = readFileSync(join(RECORD, "COMMIT"), "utf8").trim();
+const SCRIPTS = "tools/launchers/doors.tsv";
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "record-")));
 afterAll(() => {
   spawnSync("/bin/chmod", ["-R", "u+rwX", TMP]);
@@ -48,6 +49,8 @@ function repository(name: string): string {
   cpSync(RECORD, join(repo, "tools/record"), { recursive: true });
   mkdirSync(join(repo, "tests"));
   symlinkSync(join(ROOT, "tests/preload.ts"), join(repo, "tests/preload.ts"));
+  mkdirSync(join(repo, "tools/launchers"));
+  cpSync(join(ROOT, SCRIPTS), join(repo, SCRIPTS));
   return repo;
 }
 
@@ -132,10 +135,39 @@ describe("COMMIT", () => {
     const hooks = spawnSync("git", ["-C", ROOT, "show", `${COMMIT}:hooks/hooks.json`], { encoding: "utf8" }).stdout;
     const registered = [...hooks.matchAll(/"command": "/g)].length;
     const of = (kind: string): number => doors.filter(([name]) => name?.startsWith(`${kind} `)).length;
-    expect({ registered, verbs: of("verb"), monitor: of("monitor"), scripts: of("script"), all: doors.length }).toEqual({ registered: 25, verbs: 51, monitor: 1, scripts: 11, all: 88 });
+    expect({ registered, verbs: of("verb"), monitor: of("monitor"), scripts: of("script"), all: doors.length }).toEqual({ registered: 25, verbs: 51, monitor: 1, scripts: 16, all: 93 });
     const started = calls(first, "doctor").filter((one) => one.door === "payload/scripts/doctor.sh").length;
     expect(started).toBeGreaterThan(0);
     expect(doors.find(([name]) => name === "script payload/scripts/doctor.sh")?.[1]).toBe(String(started));
+  });
+
+  test("a script of the launchers' table with no recording needs a reason, and a table that names none is refused", () => {
+    const made = copy("owed");
+    const shell = (path: string): string => spawnSync("git", ["-C", ROOT, "show", `${COMMIT}:${path}`], { encoding: "utf8" }).stdout;
+    writeFileSync(join(made, "hooks.json"), shell("hooks/hooks.json"));
+    writeFileSync(join(made, "verbs.sh"), shell("hooks/session-poker.sh"));
+    const list = join(TMP, "owed.tsv");
+    const table = join(TMP, "scripts.tsv");
+    const counted = (): Heard => {
+      const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, join(RECORD, "finish.pl"), "doors", made, list, table, "whole"], { encoding: "utf8" });
+      return { rc: heard.status, out: heard.stdout, err: heard.stderr };
+    };
+    writeFileSync(list, "");
+    writeFileSync(table, `${readFileSync(join(ROOT, SCRIPTS), "utf8")}payload/scripts/planted.sh\tprogram\tany\t0\t\tx\t\n`);
+    const owed = [...counted().err.matchAll(/^record: no recording of: (.*), and unrecorded\.tsv does not say why$/gm)].map((one) => one[1] ?? "");
+    expect(owed).toContain("script payload/scripts/planted.sh");
+    expect(owed).toContain("script payload/scripts/booked.sh");
+    writeFileSync(list, owed.filter((one) => !one.endsWith("planted.sh")).map((one) => `${one}\tno test here starts it\n`).join(""));
+    const without = counted();
+    expect(without.rc).toBe(1);
+    expect(without.err).toContain("no recording of: script payload/scripts/planted.sh, and unrecorded.tsv does not say why");
+    appendFileSync(list, "script payload/scripts/planted.sh\tno test here starts it\n");
+    expect(counted().rc).toBe(0);
+    // Everything else has its reason by now, so what is refused below is the table alone.
+    writeFileSync(table, "path\tstart\nhooks/stop.sh\tprogram\ntests/run.sh\ttools/ts/run.ts\n");
+    expect(counted()).toEqual({ rc: 1, out: "", err: `record: no script to count is named in ${table}\n` });
+    rmSync(table);
+    expect(counted()).toEqual({ rc: 1, out: "", err: `record: the table of scripts cannot be read: ${table}\n` });
   });
 
   test("a call holds the script's own text and none of the recorder's", () => {

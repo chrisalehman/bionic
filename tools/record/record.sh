@@ -184,7 +184,7 @@ done < "$KEEP/order"
 rm -f "$KEEP/roster" "$KEEP/timing" "$KEEP/order" "$KEEP/.lock"
 cp "$HERE/cannot-repeat.tsv" "$KEEP/" && printf '%s\n%s\n%s\n' "$FIXED" "$LOCALE" "$(readlink /etc/localtime | sed 's|.*/zoneinfo/||')" > "$KEEP/made-in"
 git -C "$RUN/g" show "$COMMIT:hooks/hooks.json" > "$KEEP/hooks.json" && git -C "$RUN/g" show "$COMMIT:hooks/session-poker.sh" > "$KEEP/verbs.sh"
-$PERL -I"$HERE" "$HERE/finish.pl" doors "$KEEP" "$HERE/unrecorded.tsv" "$([ "${#TESTS[@]}" -eq 0 ] && echo whole)"; rc=$?
+$PERL -I"$HERE" "$HERE/finish.pl" doors "$KEEP" "$HERE/unrecorded.tsv" "$TREE/tools/launchers/doors.tsv" "$([ "${#TESTS[@]}" -eq 0 ] && echo whole)"; rc=$?
 rm -f "$KEEP/hooks.json" "$KEEP/verbs.sh"
 printf '%s\n' "$COMMIT" > "$KEEP/commit"
 say "kept in $KEEP"

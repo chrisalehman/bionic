@@ -57,11 +57,18 @@ sub world {
 
 # ---- the doors
 
-# The registrations, each named `<event>[<matcher>] <script> <arguments>`; the verbs; and the scripts run by name.
-sub scripts { (qw(payload/scripts/setup.sh payload/scripts/remove.sh payload/scripts/doctor.sh payload/scripts/version.sh payload/scripts/spawn-worktree.sh payload/scripts/reader.sh payload/scripts/close-out.sh),
-  qw(hooks/stop-orders.sh hooks/session-sweeper.sh hooks/stop-check.sh hooks/preflight-probe.sh)) }
+# The scripts started by name: those of the launchers' table that start the program and that no registration starts, and the
+# two that have no launcher, since they put the plugin in place and take it away. An empty list would owe no recording.
+sub scripts {
+  my ($table, %registered) = @_;
+  open my $h, '<', $table or do { print STDERR "record: the table of scripts cannot be read: $table\n"; exit 1 };
+  my @named = grep { !$registered{$_} } map { /^([^#\t]+)\tprogram(?:\t|$)/ ? $1 : () } <$h>;
+  @named or do { print STDERR "record: no script to count is named in $table\n"; exit 1 };
+  (@named, qw(payload/scripts/setup.sh payload/scripts/remove.sh));
+}
+# The registrations, each named `<event>[<matcher>] <script> <arguments>`; the verbs; and the scripts started by name.
 sub doors {
-  my ($kept, $listed, $whole) = @_;
+  my ($kept, $listed, $table, $whole) = @_;
   my $hooks = JSON::PP::decode_json(World::slurp("$kept/hooks.json"))->{hooks};
   my (@doors, @reg, %n);
   for my $event (sort keys %$hooks) { for my $group (@{$hooks->{$event}}) { for my $h (@{$group->{hooks}}) {
@@ -72,14 +79,15 @@ sub doors {
   my $code = World::slurp("$kept/verbs.sh"); my %verb;
   for ($code =~ /^  ([a-z|-]+)\) (?:poker_verb_\w+|if \[ "\$\{1:-\}" = --watch \])/mg) { $verb{$_} = 1 for split /\|/ }
   $verb{$_} = 1 for qw(duty interval share);
-  push @doors, map { "verb $_" } sort keys %verb; push @doors, 'monitor hooks/watch.sh --relay', map { "script $_" } scripts();
+  my %script = map { $_ => 1 } scripts($table, map { $_->[3] => 1 } @reg);
+  push @doors, map { "verb $_" } sort keys %verb; push @doors, 'monitor hooks/watch.sh --relay', map { "script $_" } sort keys %script;
 
   my $read = -e "$kept/objects" ? reader($kept) : undef; my %other;
   for my $test (tests_of($kept)) { for my $c (calls_of($kept, $test)) {
     my ($door, @a) = ($c->{door}, @{$c->{args}}); my $hit = 0;
     if ($door eq 'hooks/session-poker.sh') { my $v = $a[0] // ''; if ($verb{$v}) { $n{"verb $v"}++; $hit = 1 } }
     if ($door eq 'hooks/watch.sh' && ($a[0] // '') eq '--relay') { $n{'monitor hooks/watch.sh --relay'}++; $hit = 1 }
-    if (grep { $_ eq $door } scripts()) { $n{"script $door"}++; $hit = 1 }
+    if ($script{$door}) { $n{"script $door"}++; $hit = 1 }
     if (!$hit && $c->{stdin}{id}) {
       my $in = eval { JSON::PP::decode_json($read->($c->{stdin}{id})) };
       if (ref $in eq 'HASH' && defined $in->{hook_event_name} && !ref $in->{hook_event_name}) {

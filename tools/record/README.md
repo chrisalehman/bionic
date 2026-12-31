@@ -43,7 +43,7 @@ Only a test file that passes is recorded from. `ran.tsv` has a line for each: na
 | `objects`, `objects.idx` | Each content once, deflated. A line of the index is `<id> <start> <length>` in `objects`; the id is the SHA-1 of the content. |
 | `output/<test>.txt` | All that a test file wrote, each check line in its place, of the files that failed too. |
 | `sums.tsv` | Sums the shell took of a text that holds a path of the run or a field that cannot repeat: sum, kind, id of the text. |
-| `doors.tsv` | Each door and how many recordings it has. |
+| `doors.tsv` | Each door and how many recordings it has. The scripts among them come from the launchers' table, `tools/launchers/doors.tsv`. |
 | `cannot-repeat.tsv` | The fields that cannot repeat, as this folder named them when the recordings were put there. |
 | `began` | The commit, written first: what `--after` goes by. |
 | `made-in` | Three lines: the fixed run folder, the locale, the time zone. |
