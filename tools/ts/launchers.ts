@@ -1,6 +1,6 @@
 // Writes the launchers: the shell file that stands at each script's path and starts bionic's program in its name.
 //   bun tools/ts/launchers.ts write <folder>   writes each launcher, and the two files they share, at its path under <folder>
-//   bun tools/ts/launchers.ts take <commit>    prints the table with each script's own lines copied from that commit
+//   bun tools/ts/launchers.ts take             prints the table with each script's own lines copied from the recorded commit
 // The table is tools/launchers/doors.tsv, a row for each script a person or the host starts. Its columns:
 //   path     the script, by its path in the repository
 //   start    `program` for bionic's built program; a file of tools/ts/ for a workshop tool, whose launcher is not written here
@@ -14,8 +14,9 @@
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { ROOT } from "./fenced.ts";
+import { recordedCommit } from "./recorded.ts";
 
-export const ROOT = dirname(dirname(import.meta.dir));
 export const TABLE = "tools/launchers/doors.tsv";
 /** Where the shared files stand once written, and what each is a copy of. */
 export const SHARED: ReadonlyMap<string, string> = new Map([
@@ -25,10 +26,9 @@ export const SHARED: ReadonlyMap<string, string> = new Map([
 
 const COLUMNS = ["path", "start", "codes", "after", "early", "until", "also", "first", "text"] as const;
 export type Row = Readonly<Record<(typeof COLUMNS)[number], string>>;
-/** The table: the lines ahead of its rows, the commit its text was copied from, and the rows. */
+/** The table: the lines ahead of its rows, and the rows. */
 export interface Table {
   readonly head: string;
-  readonly commit: string;
   readonly rows: readonly Row[];
 }
 
@@ -38,15 +38,14 @@ const uncell = (cell: string): string => cell.replace(/\\(.)/g, (_, c: string) =
 export function readTable(text: string): Table {
   const lines = text.split("\n");
   const at = lines.indexOf(COLUMNS.join("\t"));
-  const commit = /^# commit ([0-9a-f]{40})$/m.exec(text)?.[1];
-  if (at < 0 || commit === undefined || lines.at(-1) !== "") throw new Error(`${TABLE}: its commit, its columns or its last newline is missing`);
+  if (at < 0 || lines.at(-1) !== "") throw new Error(`${TABLE}: its columns or its last newline is missing`);
   const rows = lines.slice(at + 1, -1).map((line): Row => {
     const cells = line.split("\t");
     if (cells.length !== COLUMNS.length) throw new Error(`${TABLE}: ${cells[0] ?? ""} has ${cells.length} cells, not ${COLUMNS.length}`);
     const [path = "", start = "", codes = "", after = "", early = "", until = "", also = "", first = "", body = ""] = cells.map(uncell);
     return { path, start, codes, after, early, until, also, first, text: body };
   });
-  return { head: lines.slice(0, at).join("\n"), commit, rows };
+  return { head: lines.slice(0, at).join("\n"), rows };
 }
 
 export function writeTable(table: Table): string {
@@ -74,8 +73,9 @@ export function take(row: Row, script: string): Row {
   return { ...row, first: cut(0, middle), text: cut(middle, find(row.until)) };
 }
 
-/** What a script was at a commit. */
-export function scriptAt(commit: string, path: string): string {
+/** What a script is in the shell that is the definition of right. */
+export function recordedScript(path: string): string {
+  const commit = recordedCommit();
   const ran = spawnSync("git", ["-C", ROOT, "show", `${commit}:${path}`], { encoding: "utf8", maxBuffer: 1 << 26 });
   if (ran.status !== 0) throw new Error(`git cannot show ${path} at ${commit}: ${ran.stderr}`);
   return ran.stdout;
@@ -156,17 +156,12 @@ export function writeAll(folder: string, root: string = ROOT): void {
 
 if (import.meta.main) {
   const [verb, what, ...more] = process.argv.slice(2);
-  if (what === undefined || more.length > 0 || (verb !== "write" && verb !== "take")) {
-    process.stderr.write("usage: launchers.ts write <folder> | take <commit>\n");
-    process.exit(2);
-  }
-  if (verb === "write") writeAll(what);
-  else {
+  if (verb === "write" && what !== undefined && more.length === 0) writeAll(what);
+  else if (verb === "take" && what === undefined) {
     const table = readTable(readFileSync(join(ROOT, TABLE), "utf8"));
-    const named = spawnSync("git", ["-C", ROOT, "rev-parse", "--verify", `${what}^{commit}`], { encoding: "utf8" });
-    if (named.status !== 0) throw new Error(`git knows no commit ${what}`);
-    const commit = named.stdout.trim();
-    const rows = table.rows.map((row) => take(row, row.start === "program" ? scriptAt(commit, row.path) : ""));
-    process.stdout.write(writeTable({ head: table.head.replace(/^# commit .*$/m, `# commit ${commit}`), commit, rows }));
+    process.stdout.write(writeTable({ ...table, rows: table.rows.map((row) => take(row, row.start === "program" ? recordedScript(row.path) : "")) }));
+  } else {
+    process.stderr.write("usage: launchers.ts write <folder> | take\n");
+    process.exit(2);
   }
 }

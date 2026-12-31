@@ -12,7 +12,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { launcher, launchers, readLimits, readTable, type Row, scriptAt, SHARED, TABLE, take, writeAll, writeTable } from "../tools/ts/launchers.ts";
+import { launcher, launchers, readLimits, readTable, recordedScript, type Row, SHARED, TABLE, take, writeAll, writeTable } from "../tools/ts/launchers.ts";
+import { recordedCommit } from "../tools/ts/recorded.ts";
 
 const REPO = join(import.meta.dir, "..");
 const STEP = join(REPO, "tools/launchers/build-step.sh");
@@ -759,8 +760,8 @@ describe("MISSING — a program that cannot start, or that dies, never opens a w
   test.each(ROWS.map(({ path }) => ({ script: inPlugin(path), path })))("$script answers as the script itself does without its library", ({ script, path }) => {
     const calls = asked[script] ?? [];
     expect(calls.length).toBeGreaterThan(0);
-    const old = scriptAt(DOORS.commit, path);
-    const loader = scriptAt(DOORS.commit, "payload/scripts/lib/loader.sh");
+    const old = recordedScript(path);
+    const loader = recordedScript("payload/scripts/lib/loader.sh");
     const b = install("none");
     put(join(b.project, "attest"), "version=2\n# a comment\nhost=x\n");
     put(join(b.project, "bare"), "host=x\n");
@@ -1098,16 +1099,16 @@ describe("LAUNCH — neither side sees the launcher", () => {
 });
 
 describe("TABLE — one row for each script, its words the script's own", () => {
-  test("each row's text is what its script says at the commit the table names", () => {
-    for (const one of ROWS) expect(take(one, scriptAt(DOORS.commit, one.path))).toEqual(one);
+  test("each row's text is what its script says at the recorded commit", () => {
+    for (const one of ROWS) expect(take(one, recordedScript(one.path))).toEqual(one);
     expect(writeTable(DOORS)).toBe(readFileSync(join(REPO, TABLE), "utf8"));
     const wall = row("hooks/bash-walls.sh");
-    expect(take(wall, scriptAt(DOORS.commit, wall.path).replace("exit 0", "exit 1"))).not.toEqual(wall);
+    expect(take(wall, recordedScript(wall.path).replace("exit 0", "exit 1"))).not.toEqual(wall);
     expect(() => take({ ...wall, until: "no such line" }, "a\n")).toThrow("has no line");
   });
 
   test("every script that is started has a row; setup and the remover have none, and a workshop tool's is not written here", () => {
-    const listed = spawnSync("git", ["-C", REPO, "ls-tree", "--name-only", DOORS.commit, "hooks/", "payload/scripts/"], { encoding: "utf8" }).stdout;
+    const listed = spawnSync("git", ["-C", REPO, "ls-tree", "--name-only", recordedCommit(), "hooks/", "payload/scripts/"], { encoding: "utf8" }).stdout;
     const shipped = listed.split("\n").filter((path) => path.endsWith(".sh"));
     expect(shipped).toHaveLength(27);
     expect(ROWS.map((one) => one.path)).toEqual(shipped.filter((path) => !/\/(setup|remove)\.sh$/.test(path)));
@@ -1127,9 +1128,17 @@ describe("TABLE — one row for each script, its words the script's own", () => 
 
   test("the search the launchers share is the loader's, word for word", () => {
     const part = (text: string): string => /^# --- bionic-loader\/v2 BEGIN\n[\s\S]*?^# --- bionic-loader\/v2 END$/m.exec(text)?.[0] ?? "";
-    const loader = part(scriptAt(DOORS.commit, "payload/scripts/lib/loader.sh"));
+    const loader = part(recordedScript("payload/scripts/lib/loader.sh"));
     expect(loader).toContain("bionic_load() {");
     expect(part(readFileSync(join(REPO, "tools/launchers/launch-step.sh"), "utf8"))).toBe(loader);
+  });
+
+  test("the launchers keep as much of the host's limit as the shell's walls do", () => {
+    const margin = (text: string): string => /^(?:SC|_LAUNCH)_MARGIN_S=(\d+)$/m.exec(text)?.[1] ?? "none";
+    const [ours, theirs] = [readFileSync(join(REPO, "tools/launchers/launch-step.sh"), "utf8"), recordedScript("payload/scripts/lib/ceilings.sh")];
+    expect(margin(theirs)).toMatch(/^\d+$/);
+    expect(margin(ours)).toBe(margin(theirs));
+    expect(margin(ours.replace(/^_LAUNCH_MARGIN_S=/m, "$&1"))).not.toBe(margin(theirs));
   });
 
   test("each registered call's limit is the registrations' own", () => {
