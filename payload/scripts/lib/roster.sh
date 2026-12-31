@@ -25,8 +25,9 @@ role_is_readonly() {  # <subagent_type> -> 0 a read-only role · 1 anything else
 }
 
 # The names that take a writer's place, by the task, plan and role of the latest row (lib/fill.sh `fill_takes_room`); no
-# row, an empty or unknown role or an unreadable roster is a writer.
-roster_writer_names() {  # <roster file>; stdin: names, one a line -> the writers among them, in order
+# row, an empty or unknown role or an unreadable roster is a writer. Given `working`, less each that has ended
+# (`roster_ended`): it starts no test, so it is promised no room.
+roster_writer_names() {  # <roster file> [working]; stdin: names, one a line -> the writers among them, in order
   local f="${1:-}" names="" nm types type row plan nn=0 nt=0 out="" ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
   while IFS= read -r nm || [ -n "$nm" ]; do
     case "$nm" in *[![:space:]]*) names="${names}${nm}"$'\n'; nn=$((nn + 1)) ;; esac
@@ -36,12 +37,13 @@ roster_writer_names() {  # <roster file>; stdin: names, one a line -> the writer
     printf '%s' "$names"
     return 0
   fi
-  types="$(ROSTER_BOW_NAMES="$names" ROSTER_BOW_F="$f" awk -v rpfx="roster-state/${ver}|" '
+  types="$(ROSTER_BOW_NAMES="$names" ROSTER_BOW_F="$f" awk -v rpfx="roster-state/${ver}|" -v working="${2:-}" "$_ROSTER_OPEN_AWK"'
     BEGIN {
       nn = split(ENVIRON["ROSTER_BOW_NAMES"], ask, "\n")
       for (i = 1; i <= nn; i++) want[ask[i]] = 1
       f = ENVIRON["ROSTER_BOW_F"]
       while ((getline line < f) > 0) {
+        if (working != "") roster_ended(line)
         if (index(line, rpfx) != 1) continue
         np = split(line, p, "|"); nm = ""; st = ""; rw = ""; pl = ""
         for (i = 1; i <= np; i++) {
@@ -53,10 +55,10 @@ roster_writer_names() {  # <roster file>; stdin: names, one a line -> the writer
         if (nm in want) last[nm] = st "|" rw "|" pl
       }
       close(f)
-      for (i = 1; i <= nn; i++) if (ask[i] != "") print "T:" ((ask[i] in last) ? last[ask[i]] : "")
+      for (i = 1; i <= nn; i++) if (ask[i] != "") print ((ask[i] in ENDED) ? "X:" : "T:") ((ask[i] in last) ? last[ask[i]] : "")
     }' </dev/null 2>/dev/null)"
   while IFS= read -r nm <&3 && IFS='|' read -r type row plan; do
-    case "$type" in T:*) nt=$((nt + 1)) ;; *) break ;; esac
+    case "$type" in T:*) nt=$((nt + 1)) ;; X:*) nt=$((nt + 1)); continue ;; *) break ;; esac
     ! fill_takes_room "$plan" "${row:-$nm}" "${type#T:}" || out="${out}${nm}"$'\n'
   done 3<<ROSTER_WN_NAMES <<ROSTER_WN_TYPES
 $names

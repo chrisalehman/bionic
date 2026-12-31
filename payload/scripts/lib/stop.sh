@@ -278,8 +278,9 @@ SWEEPER="${_STOP_HOOK_DIR_ABS}/session-sweeper.sh"
 [ -f "$SWEEPER" ] || return 0
 
 # One pass over the roster, folded as `latest_rows` folds it. It prints <agent_id> TAB <name> TAB <kind> [TAB <files>],
-# kind `verdict` (a first answer), `recheck` (a supersession), `end` (judged only) or `none`; then, its row in place of
-# <files>, `close` for an open row whose agent ended met (`roster_ended`), `closing` for one just judged.
+# kind `verdict` (a first answer), `recheck` (a supersession), `again` (an end after one answered), `end` (judged only),
+# `rest` (written, for the sweep to judge) or `none`; then, its row in place of <files>, `close` for an open row whose
+# agent ended met (`roster_ended`), `closing` for one just judged.
 CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEMA}|" -v sid="$BIONIC_SID" \
                  -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" "$_ROSTER_OPEN_AWK"'
   # A closed agent is judged no more, till a launch starts it again.
@@ -330,7 +331,6 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
       # By id: the recorder fills the payload id onto the row at SubagentStart.
       for (i = 1; i <= n; i++) {
         k = order[i]
-        if (tm[k] == "") continue
         if ((k in agent) && agent[k] != "" && agent[k] == pid) nm = k
       }
       if (nm == "" && atype != "" && (atype in seen) && tm[atype] != "") nm = atype
@@ -339,6 +339,7 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
       a = ((nm in agent) && agent[nm] != "") ? agent[nm] : pid
       # Both keys: the marker may carry the row id or the payload id.
       k = (reentry || (a in swept) || (pid in swept)) ? "end" : "verdict"
+      if (tm[nm] == "") k = "rest"
       if (dl[nm] == "") k = "none"
       printf "%s\t%s\t%s\t%s\n", a, nm, k, fl[nm]
       close_line(nm, "closing")
@@ -364,8 +365,8 @@ CANDIDATES=$(LG_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-$BIONIC_SID.state" awk -v
       }
       if (!(nm in agent)) continue          # never confirmed: cannot be placed
       if (dl[nm] == "") continue            # declares nothing; MET vacuously either way
-      if (agent[nm] in swept) continue      # already answered for, once and for all
-      printf "%s\t%s\t%s\t%s\n", agent[nm], nm, "verdict", fl[nm]
+      if ((agent[nm] in swept) && ENDED[nm] != "UNJUDGED") continue   # answered for, till it ends again
+      printf "%s\t%s\t%s\t%s\n", agent[nm], nm, ((agent[nm] in swept) ? "again" : "verdict"), fl[nm]
       close_line(nm, "closing")
     }
   }
@@ -391,7 +392,7 @@ while IFS=$'\t' read -r AID NAME KIND CFILES; do
   # Still in flight: no verdict and no marker, its one answer still owed.
   case "$LIVE_IDS" in *"|$AID|"*) continue ;; esac
   TE_NAME="$NAME" TE_STATE=""
-  [ "$KIND" = none ] && { TE_STATE=NONE; continue; }
+  case "$KIND" in none) TE_STATE=NONE; continue ;; rest) TE_STATE=UNJUDGED; continue ;; esac
 
   _lg_verdict "$NAME" || continue
   line_field_v STATE "$LINE" state || :
@@ -406,8 +407,8 @@ while IFS=$'\t' read -r AID NAME KIND CFILES; do
   # Marked per row, so a sweep killed mid-loop keeps every verdict it reached.
   swept_marker_write "$ROSTER_FILE" "$NOW" "$BIONIC_SID" "$NAME" "$AID" "$STATE"
 
-  # A supersession never speaks: the row was refused once, and the gate blocks once.
-  [ "$KIND" = "recheck" ] && continue
+  # A later answer never speaks: the gate blocks once.
+  case "$KIND" in recheck|again) continue ;; esac
 
   if [ -n "$CFILES" ]; then
     LG_WT=$(_lg_worktree_for_name "$BIONIC_ROOT" "$NAME")
