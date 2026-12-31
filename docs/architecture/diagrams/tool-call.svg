@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 566" role="img" aria-labelledby="title desc"
+     font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="title">How one of bionic's tools learns who is calling</title>
+  <desc id="desc">A sequence in seven steps between the caller, the harness and bionic's core. The caller calls a tool. The harness first reports the event before the call, which carries the call's id, the session and the agent's id and type. The core checks who may call and writes one file named by the call's id in its protected store, then answers with no objection or with a question for the principal; a refusal ends the call. The harness then hands over the tool call, which carries the call's id and nothing that says who calls. The core claims the file once and reads the caller, the session and the run from it alone, then answers. A call with no file, a second claim of one id, or a file that holds a refusal is refused by one named rule with no override.</desc>
+  <!--
+    Composed by hand. This file is the source and there is no export step, so the
+    facts drawn here are kept in step by hand with docs/architecture/README.md.
+    Colors are fixed for a light page and set again for a dark one, because the
+    picture is shown as an image and cannot read the page's own styles.
+  -->
+  <style>
+    .bg { fill: #ffffff; stroke: #dde1e6; }
+    text { fill: #16191d; font-size: 12px; }
+    .t { font-size: 14px; font-weight: 600; }
+    .b { font-weight: 600; }
+    .sub { fill: #4a5560; }
+    .box { fill: #f6f7f9; stroke: #c9ced6; }
+    .core { fill: #ecfdf3; stroke: #067647; }
+    .no { fill: #fef3f2; stroke: #b42318; }
+    .no-t { fill: #b42318; }
+    .life { fill: none; stroke: #8b949e; stroke-dasharray: 3 5; }
+    .line { fill: none; stroke: #626b76; stroke-width: 1.4; }
+    .head { fill: #626b76; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #12161c; stroke: #3b4450; }
+      text { fill: #e6e9ee; }
+      .sub { fill: #a3adb8; }
+      .box { fill: #1a2028; stroke: #3b4450; }
+      .core { fill: #11291f; stroke: #47b881; }
+      .no { fill: #2e1614; stroke: #f97066; }
+      .no-t { fill: #fda29b; }
+      .life { stroke: #7b8591; }
+      .line { stroke: #a3adb8; }
+      .head { fill: #a3adb8; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path class="head" d="M0 0L10 5L0 10z"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0.5" y="0.5" width="719" height="565" rx="10"/>
+
+  <!-- the three parties -->
+  <path class="life" d="M110 64V476"/>
+  <path class="life" d="M330 64V476"/>
+  <path class="life" d="M589 64V476"/>
+
+  <rect class="box" x="24" y="18" width="172" height="46" rx="8"/>
+  <text class="t" x="110" y="38" text-anchor="middle">The caller</text>
+  <text class="sub" x="110" y="55" text-anchor="middle">a session or an agent</text>
+
+  <rect class="box" x="244" y="18" width="172" height="46" rx="8"/>
+  <text class="t" x="330" y="38" text-anchor="middle">The harness</text>
+  <text class="sub" x="330" y="55" text-anchor="middle">Claude Code</text>
+
+  <rect class="core" x="470" y="18" width="238" height="46" rx="8"/>
+  <text class="t" x="589" y="38" text-anchor="middle">bionic's core</text>
+  <text class="sub" x="589" y="55" text-anchor="middle">and its protected store</text>
+
+  <!-- 1 -->
+  <text x="220" y="98" text-anchor="middle">1 · calls one of bionic's tools</text>
+  <path class="line" d="M110 108H328" marker-end="url(#arrow)"/>
+
+  <!-- 2 -->
+  <text x="459" y="140" text-anchor="middle">2 · the event before the call: its id,</text>
+  <text x="459" y="156" text-anchor="middle">the session, the agent's id and type</text>
+  <path class="line" d="M330 166H587" marker-end="url(#arrow)"/>
+
+  <!-- 3 -->
+  <rect class="core" x="470" y="180" width="238" height="66" rx="6"/>
+  <text x="482" y="201">3 · checks who may call, then</text>
+  <text x="482" y="218">writes one file named by the</text>
+  <text x="482" y="235">call's id, in the protected store</text>
+
+  <!-- 4 -->
+  <text x="459" y="266" text-anchor="middle">4 · no objection, or a question the</text>
+  <text x="459" y="282" text-anchor="middle">principal answers at the prompt</text>
+  <path class="line" d="M589 292H332" marker-end="url(#arrow)"/>
+  <text class="no-t" x="459" y="310" text-anchor="middle">a refusal ends the call here</text>
+
+  <!-- 5 -->
+  <text x="459" y="336" text-anchor="middle">5 · the tool call itself: the call's id,</text>
+  <text x="459" y="352" text-anchor="middle">and nothing that says who calls</text>
+  <path class="line" d="M330 362H587" marker-end="url(#arrow)"/>
+
+  <!-- 6 -->
+  <rect class="core" x="470" y="376" width="238" height="66" rx="6"/>
+  <text x="482" y="397">6 · claims that file, once, and</text>
+  <text x="482" y="414">reads the caller, the session</text>
+  <text x="482" y="431">and the run from it alone</text>
+
+  <!-- 7 -->
+  <text x="220" y="456" text-anchor="middle">7 · the tool's answer</text>
+  <path class="line" d="M589 466H112" marker-end="url(#arrow)"/>
+
+  <!-- what is refused -->
+  <rect class="no" x="16" y="492" width="688" height="58" rx="8"/>
+  <text class="b no-t" x="360" y="515" text-anchor="middle">Refused by one named rule, with no override</text>
+  <text x="360" y="535" text-anchor="middle">a call with no file · a second claim of one id · a file that holds a refusal</text>
+</svg>

@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 486" role="img" aria-labelledby="title desc"
+     font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="title">Who may call which of bionic's tools</title>
+  <desc id="desc">A run's record names one orchestrator session. The orchestrator, which is the main thread of that session, may call all 102 tools and starts the agents. An agent joined to its entry has what the entry grants and may call the 43 tools for anyone and the 2 for the agent itself. An agent bionic cannot identify reads and writes as any agent and may call the 43 tools for anyone, and has no task and no worktree of its own. The main thread of any other session may call only the 32 tools that only read. Several runs go on at once, each with its own orchestrator session, working branch, landing queue and folder, and they share only admission control. Who may call is enforced at the event before the call.</desc>
+  <!--
+    Composed by hand. This file is the source and there is no export step, so the
+    facts drawn here are kept in step by hand with docs/architecture/README.md.
+    Colors are fixed for a light page and set again for a dark one, because the
+    picture is shown as an image and cannot read the page's own styles.
+  -->
+  <style>
+    .bg { fill: #ffffff; stroke: #dde1e6; }
+    text { fill: #16191d; font-size: 12px; }
+    .t { font-size: 14px; font-weight: 600; }
+    .b { font-weight: 600; }
+    .sub { fill: #4a5560; }
+    .box { fill: #f6f7f9; stroke: #c9ced6; }
+    .frame { fill: none; stroke: #8b949e; stroke-dasharray: 2 4; }
+    .core { fill: #ecfdf3; stroke: #067647; }
+    .warn { fill: #fffaeb; stroke: #b54708; stroke-dasharray: 6 4; }
+    .later { fill: none; stroke: #8b949e; stroke-dasharray: 4 4; }
+    .line { fill: none; stroke: #626b76; stroke-width: 1.4; }
+    .head { fill: #626b76; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #12161c; stroke: #3b4450; }
+      text { fill: #e6e9ee; }
+      .sub { fill: #a3adb8; }
+      .box { fill: #1a2028; stroke: #3b4450; }
+      .frame { stroke: #7b8591; }
+      .core { fill: #11291f; stroke: #47b881; }
+      .warn { fill: #2c2110; stroke: #f0a13a; }
+      .later { stroke: #7b8591; }
+      .line { stroke: #a3adb8; }
+      .head { fill: #a3adb8; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path class="head" d="M0 0L10 5L0 10z"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0.5" y="0.5" width="719" height="485" rx="10"/>
+
+  <!-- one run -->
+  <rect class="frame" x="14" y="14" width="468" height="378" rx="10"/>
+  <text class="b" x="28" y="36">One run</text>
+  <text class="sub" x="84" y="36">its record names one orchestrator session</text>
+
+  <rect class="core" x="28" y="48" width="440" height="84" rx="8"/>
+  <text class="t" x="248" y="72" text-anchor="middle">The orchestrator</text>
+  <text class="sub" x="248" y="94" text-anchor="middle">the main thread of the one session the run's record names</text>
+  <text class="sub" x="248" y="112" text-anchor="middle">may call all 102 tools · directs the run and starts its agents</text>
+
+  <path class="line" d="M134 132V168" marker-end="url(#arrow)"/>
+  <text class="sub" x="144" y="155">starts, in the background</text>
+
+  <rect class="box" x="28" y="170" width="212" height="128" rx="8"/>
+  <text class="t" x="134" y="193" text-anchor="middle">An agent with its entry</text>
+  <text class="sub" x="134" y="215" text-anchor="middle">joined to its entry at its start;</text>
+  <text class="sub" x="134" y="232" text-anchor="middle">the entry grants its task and,</text>
+  <text class="sub" x="134" y="249" text-anchor="middle">for a writing role, a worktree;</text>
+  <text class="sub" x="134" y="266" text-anchor="middle">may call the 43 tools for anyone</text>
+  <text class="sub" x="134" y="283" text-anchor="middle">and 2 for the agent itself</text>
+
+  <rect class="warn" x="256" y="170" width="212" height="128" rx="8"/>
+  <text class="t" x="362" y="193" text-anchor="middle">An unidentified agent</text>
+  <text class="sub" x="362" y="215" text-anchor="middle">no joined entry: a helper, or</text>
+  <text class="sub" x="362" y="232" text-anchor="middle">one whose report was lost;</text>
+  <text class="sub" x="362" y="249" text-anchor="middle">reads and writes as any agent;</text>
+  <text class="sub" x="362" y="266" text-anchor="middle">may call the 43 tools for anyone;</text>
+  <text class="sub" x="362" y="283" text-anchor="middle">no task, no worktree of its own</text>
+
+  <text class="b" x="28" y="324">For every agent</text>
+  <text class="sub" x="28" y="343">The protected store refuses its writes. A rule about a role reads the</text>
+  <text class="sub" x="28" y="360">agent's type from the event, so a read-only role changes no file.</text>
+  <text class="sub" x="28" y="377">A foreground start of one of bionic's own agents is refused.</text>
+
+  <!-- another session -->
+  <rect class="box" x="496" y="14" width="210" height="132" rx="8"/>
+  <text class="t" x="601" y="38" text-anchor="middle">Another session</text>
+  <text class="sub" x="601" y="60" text-anchor="middle">the main thread of any session</text>
+  <text class="sub" x="601" y="77" text-anchor="middle">the run does not name</text>
+  <text class="sub" x="601" y="100" text-anchor="middle">may call the 32 tools that</text>
+  <text class="sub" x="601" y="117" text-anchor="middle">only read, and none that</text>
+  <text class="sub" x="601" y="134" text-anchor="middle">changes the run</text>
+
+  <!-- several runs -->
+  <rect class="later" x="496" y="160" width="210" height="232" rx="8"/>
+  <text class="t" x="601" y="184" text-anchor="middle">Several runs at once</text>
+  <text class="sub" x="601" y="208" text-anchor="middle">each run names its own</text>
+  <text class="sub" x="601" y="225" text-anchor="middle">orchestrator session, and has</text>
+  <text class="sub" x="601" y="242" text-anchor="middle">its own working branch,</text>
+  <text class="sub" x="601" y="259" text-anchor="middle">landing queue and folder</text>
+  <text class="sub" x="601" y="288" text-anchor="middle">a session is the orchestrator</text>
+  <text class="sub" x="601" y="305" text-anchor="middle">of at most one open run</text>
+  <text class="sub" x="601" y="334" text-anchor="middle">two runs share only</text>
+  <text class="sub" x="601" y="351" text-anchor="middle">admission control</text>
+
+  <!-- where it is enforced -->
+  <rect class="box" x="14" y="406" width="692" height="64" rx="8"/>
+  <text class="b" x="360" y="431" text-anchor="middle">Enforced once for every caller, at the event before the call</text>
+  <text class="sub" x="360" y="452" text-anchor="middle">A caller the table of tools does not allow is refused by a named rule that says who may call.</text>
+</svg>

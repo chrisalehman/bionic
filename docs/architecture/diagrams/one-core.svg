@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 576" role="img" aria-labelledby="title desc"
+     font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="title">bionic 3.0.0: one core, and a thin plugin for each harness</title>
+  <desc id="desc">Each harness loads a thin bionic plugin that holds pages, tools and events and no logic of its own. This release has the plugin for Claude Code, which runs by itself or inside T3 Code; plugins for Codex and Antigravity come later. Every plugin connects to one core program in two ways: Claude calls a tool, and the harness reports an event. The core is TypeScript run by Bun. It starts two workers, and the core and the workers keep plain files in the store. Nothing reaches the core through the shell tool.</desc>
+  <!--
+    Composed by hand. This file is the source and there is no export step, so the
+    facts drawn here are kept in step by hand with docs/architecture/README.md.
+    Colors are fixed for a light page and set again for a dark one, because the
+    picture is shown as an image and cannot read the page's own styles.
+  -->
+  <style>
+    .bg { fill: #ffffff; stroke: #dde1e6; }
+    text { fill: #16191d; font-size: 12px; }
+    .t { font-size: 14px; font-weight: 600; }
+    .b { font-weight: 600; }
+    .sub { fill: #4a5560; }
+    .box { fill: #f6f7f9; stroke: #c9ced6; }
+    .card { fill: #ffffff; stroke: #c9ced6; }
+    .frame { fill: none; stroke: #8b949e; stroke-dasharray: 2 4; }
+    .plug { fill: #eff6ff; stroke: #175cd3; stroke-dasharray: 6 4; }
+    .plug-t { fill: #175cd3; }
+    .core { fill: #ecfdf3; stroke: #067647; }
+    .later { fill: none; stroke: #8b949e; stroke-dasharray: 4 4; }
+    .line { fill: none; stroke: #626b76; stroke-width: 1.4; }
+    .dash { stroke-dasharray: 4 4; }
+    .head { fill: #626b76; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #12161c; stroke: #3b4450; }
+      text { fill: #e6e9ee; }
+      .sub { fill: #a3adb8; }
+      .box { fill: #1a2028; stroke: #3b4450; }
+      .card { fill: #222a34; stroke: #3b4450; }
+      .frame { stroke: #7b8591; }
+      .plug { fill: #15233a; stroke: #6aa5f8; }
+      .plug-t { fill: #8ab8fa; }
+      .core { fill: #11291f; stroke: #47b881; }
+      .later { stroke: #7b8591; }
+      .line { stroke: #a3adb8; }
+      .head { fill: #a3adb8; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path class="head" d="M0 0L10 5L0 10z"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0.5" y="0.5" width="719" height="575" rx="10"/>
+
+  <!-- the harnesses -->
+  <rect class="frame" x="14" y="14" width="692" height="254" rx="10"/>
+  <text class="sub" x="28" y="35">The harnesses · Claude Code runs by itself or inside T3 Code</text>
+
+  <rect class="box" x="28" y="46" width="468" height="210" rx="8"/>
+  <text class="t" x="42" y="69">Claude Code</text>
+  <text class="sub" x="140" y="69">this release</text>
+
+  <rect class="plug" x="40" y="82" width="444" height="162" rx="8"/>
+  <text class="b plug-t" x="52" y="103">bionic's plugin for Claude Code · thin, no logic of its own</text>
+
+  <rect class="card" x="52" y="114" width="136" height="118" rx="8"/>
+  <text class="t" x="120" y="137" text-anchor="middle">Pages</text>
+  <text class="sub" x="120" y="159" text-anchor="middle">skills and agent</text>
+  <text class="sub" x="120" y="176" text-anchor="middle">definitions that tell</text>
+  <text class="sub" x="120" y="193" text-anchor="middle">Claude which tool</text>
+  <text class="sub" x="120" y="210" text-anchor="middle">to call, and when</text>
+
+  <rect class="card" x="196" y="114" width="136" height="118" rx="8"/>
+  <text class="t" x="264" y="137" text-anchor="middle">Tools</text>
+  <text class="sub" x="264" y="159" text-anchor="middle">102 tools: one for</text>
+  <text class="sub" x="264" y="176" text-anchor="middle">each job, with typed</text>
+  <text class="sub" x="264" y="193" text-anchor="middle">arguments and a</text>
+  <text class="sub" x="264" y="210" text-anchor="middle">stated caller</text>
+
+  <rect class="card" x="340" y="114" width="136" height="118" rx="8"/>
+  <text class="t" x="408" y="137" text-anchor="middle">Events</text>
+  <text class="sub" x="408" y="159" text-anchor="middle">17 kinds of event.</text>
+  <text class="sub" x="408" y="176" text-anchor="middle">Before a tool call</text>
+  <text class="sub" x="408" y="193" text-anchor="middle">the harness asks the</text>
+  <text class="sub" x="408" y="210" text-anchor="middle">core: a guardrail</text>
+
+  <rect class="later" x="510" y="46" width="182" height="98" rx="8"/>
+  <text class="t sub" x="601" y="82" text-anchor="middle">Codex</text>
+  <text class="sub" x="601" y="104" text-anchor="middle">a thin plugin of its own,</text>
+  <text class="sub" x="601" y="121" text-anchor="middle">in a later release</text>
+
+  <rect class="later" x="510" y="158" width="182" height="98" rx="8"/>
+  <text class="t sub" x="601" y="194" text-anchor="middle">Antigravity</text>
+  <text class="sub" x="601" y="216" text-anchor="middle">a thin plugin of its own,</text>
+  <text class="sub" x="601" y="233" text-anchor="middle">in a later release</text>
+
+  <!-- the two connections -->
+  <path class="line" d="M264 232V334" marker-end="url(#arrow)"/>
+  <path class="line" d="M408 232V334" marker-end="url(#arrow)"/>
+  <path class="line dash" d="M601 256V334" marker-end="url(#arrow)"/>
+  <text class="b" x="254" y="296" text-anchor="end">connection 1</text>
+  <text class="sub" x="254" y="313" text-anchor="end">Claude calls a tool</text>
+  <text class="b" x="418" y="290">connection 2</text>
+  <text class="sub" x="418" y="307">the harness reports</text>
+  <text class="sub" x="418" y="324">an event</text>
+  <text class="sub" x="611" y="307">later</text>
+
+  <!-- the core -->
+  <rect class="core" x="28" y="336" width="664" height="88" rx="8"/>
+  <text class="t" x="360" y="361" text-anchor="middle">bionic's core · one program, the same for every harness</text>
+  <text class="sub" x="360" y="383" text-anchor="middle">TypeScript, run by Bun · started by the harness with the session, never by Claude</text>
+  <text class="sub" x="360" y="402" text-anchor="middle">every tool call and every event: gather the facts → decide with pure functions → apply the changes</text>
+
+  <path class="line" d="M232 424V452" marker-end="url(#arrow)"/>
+  <path class="line" d="M582 424V452" marker-end="url(#arrow)"/>
+  <text class="sub" x="592" y="442">starts</text>
+
+  <!-- the store and the workers -->
+  <rect class="box" x="28" y="454" width="408" height="78" rx="8"/>
+  <text class="t" x="232" y="478" text-anchor="middle">The store</text>
+  <text class="sub" x="232" y="499" text-anchor="middle">plain files with no lock, which any program can read</text>
+  <text class="sub" x="232" y="516" text-anchor="middle">each record an append-only immutable log</text>
+
+  <rect class="box" x="472" y="454" width="220" height="78" rx="8"/>
+  <text class="t" x="582" y="478" text-anchor="middle">Two workers</text>
+  <text class="sub" x="582" y="499" text-anchor="middle">the monitor · the merge watcher</text>
+  <text class="sub" x="582" y="516" text-anchor="middle">bionic's own code and git only</text>
+  <path class="line" d="M472 493H438" marker-end="url(#arrow)"/>
+
+  <text class="b" x="360" y="558" text-anchor="middle">Nothing reaches the core through the shell tool.</text>
+</svg>

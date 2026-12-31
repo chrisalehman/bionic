@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 452" role="img" aria-labelledby="title desc"
+     font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="title">The two ways bionic's store is changed</title>
+  <desc id="desc">The store is plain files with no lock of bionic's own, and it is changed in two ways only. The first way adds an entry at the end of a record, in one write. A record is an append-only immutable log: no entry is changed or removed while its run or session is open, and a value several processes may change, such as a count or who is admitted, is worked out from the entries and stored nowhere. The second way claims a name that must not exist yet. Of two processes that try the same name one wins and the file holds its whole content; the other is refused, and a claimed name is never taken back.</desc>
+  <!--
+    Composed by hand. This file is the source and there is no export step, so the
+    facts drawn here are kept in step by hand with docs/architecture/README.md.
+    Colors are fixed for a light page and set again for a dark one, because the
+    picture is shown as an image and cannot read the page's own styles.
+  -->
+  <style>
+    .bg { fill: #ffffff; stroke: #dde1e6; }
+    text { fill: #16191d; font-size: 12px; }
+    .t { font-size: 14px; font-weight: 600; }
+    .b { font-weight: 600; }
+    .sub { fill: #4a5560; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .box { fill: #f6f7f9; stroke: #c9ced6; }
+    .card { fill: #ffffff; stroke: #c9ced6; }
+    .rule { fill: none; stroke: #c9ced6; }
+    .core { fill: #ecfdf3; stroke: #067647; }
+    .ok-t { fill: #067647; }
+    .no-t { fill: #b42318; }
+    .line { fill: none; stroke: #626b76; stroke-width: 1.4; }
+    .win { fill: none; stroke: #067647; stroke-width: 1.6; }
+    .lose { fill: none; stroke: #b42318; stroke-width: 1.6; stroke-dasharray: 4 4; }
+    .head { fill: #626b76; }
+    .head-win { fill: #067647; }
+    .head-lose { fill: #b42318; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #12161c; stroke: #3b4450; }
+      text { fill: #e6e9ee; }
+      .sub { fill: #a3adb8; }
+      .box { fill: #1a2028; stroke: #3b4450; }
+      .card { fill: #222a34; stroke: #3b4450; }
+      .rule { stroke: #3b4450; }
+      .core { fill: #11291f; stroke: #47b881; }
+      .ok-t { fill: #6fcf9b; }
+      .no-t { fill: #fda29b; }
+      .line { stroke: #a3adb8; }
+      .win { stroke: #47b881; }
+      .lose { stroke: #f97066; }
+      .head { fill: #a3adb8; }
+      .head-win { fill: #47b881; }
+      .head-lose { fill: #f97066; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path class="head" d="M0 0L10 5L0 10z"/>
+    </marker>
+    <marker id="arrow-win" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path class="head-win" d="M0 0L10 5L0 10z"/>
+    </marker>
+    <marker id="arrow-lose" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path class="head-lose" d="M0 0L10 5L0 10z"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0.5" y="0.5" width="719" height="451" rx="10"/>
+
+  <!-- way 1: add an entry -->
+  <rect class="box" x="14" y="14" width="338" height="330" rx="8"/>
+  <text class="t" x="28" y="38">1 · Add an entry at the end</text>
+  <text class="sub" x="28" y="57">of a record, in one write</text>
+
+  <rect class="card" x="28" y="72" width="186" height="150" rx="6"/>
+  <path class="rule" d="M28 102H214M28 132H214M28 162H214"/>
+  <text class="mono sub" x="40" y="92">run begun</text>
+  <text class="mono sub" x="40" y="122">step taken</text>
+  <text class="mono sub" x="40" y="152">slot asked</text>
+  <text class="mono sub" x="40" y="182">slot given back</text>
+  <rect class="core" x="28" y="192" width="186" height="30" rx="6"/>
+  <text class="mono b" x="40" y="212">slot asked</text>
+
+  <text class="sub" x="228" y="96">never changed</text>
+  <text class="sub" x="228" y="113">or removed while</text>
+  <text class="sub" x="228" y="130">its run or its</text>
+  <text class="sub" x="228" y="147">session is open</text>
+  <text class="b ok-t" x="234" y="198">added at the end</text>
+  <path class="win" d="M338 207H218" marker-end="url(#arrow-win)"/>
+
+  <text class="b" x="28" y="252">Worked out, never stored</text>
+  <text class="sub" x="28" y="272">A value several processes may change, such</text>
+  <text class="sub" x="28" y="289">as a count, a last value or who is admitted,</text>
+  <text class="sub" x="28" y="306">is worked out from the record's entries.</text>
+  <text class="sub" x="28" y="329">No writer waits for another.</text>
+
+  <!-- way 2: claim a name -->
+  <rect class="box" x="368" y="14" width="338" height="330" rx="8"/>
+  <text class="t" x="382" y="38">2 · Claim a name</text>
+  <text class="sub" x="382" y="57">that must not exist yet</text>
+
+  <rect class="card" x="382" y="72" width="120" height="34" rx="6"/>
+  <text x="442" y="94" text-anchor="middle">process A</text>
+  <rect class="card" x="572" y="72" width="120" height="34" rx="6"/>
+  <text x="632" y="94" text-anchor="middle">process B</text>
+
+  <path class="win" d="M442 106L500 160" marker-end="url(#arrow-win)"/>
+  <path class="lose" d="M632 106L574 160" marker-end="url(#arrow-lose)"/>
+  <text class="b ok-t" x="456" y="140" text-anchor="end">wins</text>
+  <text class="b no-t" x="618" y="140">refused</text>
+
+  <rect class="core" x="452" y="162" width="170" height="56" rx="6"/>
+  <text class="b" x="537" y="185" text-anchor="middle">the claimed name</text>
+  <text class="sub" x="537" y="204" text-anchor="middle">holds A's whole content</text>
+
+  <text class="b" x="382" y="252">Used once, by exactly one</text>
+  <text class="sub" x="382" y="272">For a change only one may make: the file of</text>
+  <text class="sub" x="382" y="289">a tool call, the use of an override or of a</text>
+  <text class="sub" x="382" y="306">waiting reply, the beginning of a run.</text>
+  <text class="sub" x="382" y="329">A claimed name is never taken back.</text>
+
+  <!-- no third way -->
+  <rect class="box" x="14" y="358" width="692" height="78" rx="8"/>
+  <text class="b" x="360" y="382" text-anchor="middle">Two ways to change the store, and no third</text>
+  <text class="sub" x="360" y="402" text-anchor="middle">Plain files that any program can read, with no lock of bionic's own.</text>
+  <text class="sub" x="360" y="419" text-anchor="middle">No value that several processes may change is read, changed and written back.</text>
+</svg>

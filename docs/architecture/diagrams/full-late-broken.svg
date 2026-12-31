@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 422" role="img" aria-labelledby="title desc"
+     font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="title">What bionic answers when the machine is full, when a check is late, and when a file is broken</title>
+  <desc id="desc">A timeline of a heavy command in three cases. When there is room, the command runs as typed at once. When room opens within 20 seconds, the guardrail holds its answer until then and the command runs as typed. When there is still no room at 20 seconds, the command is refused, and the refusal says there is no room and when to try again. Below the timeline, two further cases. A guardrail whose check is not finished when its time is up refuses and never answers no objection late. When a file of bionic's does not load, the core still runs and answers every tool call and every event with one refusal that names the file; with Bun missing or the entry file broken there is no core, and the harness blocks the guarded tools.</desc>
+  <!--
+    Composed by hand. This file is the source and there is no export step, so the
+    facts drawn here are kept in step by hand with docs/architecture/README.md.
+    Colors are fixed for a light page and set again for a dark one, because the
+    picture is shown as an image and cannot read the page's own styles.
+  -->
+  <style>
+    .bg { fill: #ffffff; stroke: #dde1e6; }
+    text { fill: #16191d; font-size: 12px; }
+    .t { font-size: 14px; font-weight: 600; }
+    .b { font-weight: 600; }
+    .sub { fill: #4a5560; }
+    .box { fill: #f6f7f9; stroke: #c9ced6; }
+    .hold { fill: #ffffff; stroke: #8b949e; stroke-dasharray: 4 3; }
+    .ok { fill: #ecfdf3; stroke: #067647; }
+    .ok-t { fill: #067647; }
+    .no { fill: #fef3f2; stroke: #b42318; }
+    .no-t { fill: #b42318; }
+    .guide { fill: none; stroke: #8b949e; stroke-dasharray: 2 4; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #12161c; stroke: #3b4450; }
+      text { fill: #e6e9ee; }
+      .sub { fill: #a3adb8; }
+      .box { fill: #1a2028; stroke: #3b4450; }
+      .hold { fill: #222a34; stroke: #7b8591; }
+      .ok { fill: #11291f; stroke: #47b881; }
+      .ok-t { fill: #6fcf9b; }
+      .no { fill: #2e1614; stroke: #f97066; }
+      .no-t { fill: #fda29b; }
+      .guide { stroke: #7b8591; }
+    }
+  </style>
+
+  <rect class="bg" x="0.5" y="0.5" width="719" height="421" rx="10"/>
+
+  <!-- a heavy command: three cases on one time axis -->
+  <rect class="box" x="14" y="14" width="692" height="244" rx="8"/>
+  <text class="t" x="28" y="38">A heavy command when the machine is full</text>
+  <text class="sub" x="28" y="57">The guardrail holds its answer for at most 20 seconds. The command that runs is always what Claude typed.</text>
+
+  <path class="guide" d="M262 70V198M542 70V198"/>
+  <text class="sub" x="262" y="214" text-anchor="middle">0 s</text>
+  <text class="sub" x="542" y="214" text-anchor="middle">20 s</text>
+
+  <text x="28" y="95">There is room</text>
+  <rect class="ok" x="262" y="78" width="200" height="26" rx="4"/>
+  <text class="b ok-t" x="362" y="95" text-anchor="middle">runs as typed</text>
+
+  <text x="28" y="135">Room opens within 20 seconds</text>
+  <rect class="hold" x="262" y="118" width="140" height="26" rx="4"/>
+  <text class="sub" x="332" y="135" text-anchor="middle">answer held</text>
+  <rect class="ok" x="402" y="118" width="200" height="26" rx="4"/>
+  <text class="b ok-t" x="502" y="135" text-anchor="middle">runs as typed</text>
+
+  <text x="28" y="175">Still no room at 20 seconds</text>
+  <rect class="hold" x="262" y="158" width="280" height="26" rx="4"/>
+  <text class="sub" x="402" y="175" text-anchor="middle">answer held</text>
+  <rect class="no" x="542" y="158" width="150" height="26" rx="4"/>
+  <text class="b no-t" x="617" y="175" text-anchor="middle">refused</text>
+
+  <text class="sub" x="28" y="240">The refusal says in one sentence that there is no room, and when to try again.</text>
+
+  <!-- a late check -->
+  <rect class="box" x="14" y="272" width="338" height="136" rx="8"/>
+  <text class="t" x="28" y="296">A check that is late</text>
+  <text class="sub" x="28" y="318">A guardrail whose check is not finished when</text>
+  <text class="sub" x="28" y="335">its time is up refuses, in its own words.</text>
+  <text class="sub" x="28" y="352">It never answers no objection late.</text>
+  <text class="sub" x="28" y="375">The late refusal is kept as a pending action,</text>
+  <text class="sub" x="28" y="392">so the principal hears of it.</text>
+
+  <!-- a broken file -->
+  <rect class="box" x="368" y="272" width="338" height="136" rx="8"/>
+  <text class="t" x="382" y="296">A file of bionic's that does not load</text>
+  <text class="sub" x="382" y="318">The core still runs. It answers every tool call</text>
+  <text class="sub" x="382" y="335">and every event with one refusal that names</text>
+  <text class="sub" x="382" y="352">the file.</text>
+  <text class="sub" x="382" y="375">With Bun missing or the entry file broken there</text>
+  <text class="sub" x="382" y="392">is no core, and the harness blocks guarded tools.</text>
+</svg>
