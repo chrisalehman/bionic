@@ -82,6 +82,16 @@ A folder is a content too: a line for each name, `<kind> <mode> <time> <id> <nam
 
 **The clock stands still.** It moves on by a second when a test starts a door, and to its end when a sleep of a second or more ends. A sleep ended early does not move it. A shorter sleep, or one of a second inside a door, is a look at something and does not move it either, but for a loop that waits for the clock itself.
 
+**The Mac shows through in places.** The search path is the system's and Homebrew's, so the doctor's answers say which of Homebrew's programs this Mac had. The person's home, settings and git configuration do not.
+
+## What the recorder does to a test
+
+It changes three things in its copy of a test file: the system's `stat`, named by its whole path, becomes the stand-in; a `sleep` started under another name becomes the system's own; a folder made in `/tmp`, which the fence closes, is made in the world's temp folder. They are taken out again of what is kept.
+
+Every program is slower under the recorder. So that a test does not fail for that, its own short looks are three times as far apart, a deadline it lowers comes up to a second and a half later, and a script of its own that sleeps a second sleeps three. The pinned clock counts what was asked for.
+
+Five test files cannot pass here and are not recorded. Four need a path outside the fence: `one-home` (`/dev/fd/<n>`), `grant` and `detect-probes` (the system's folder for here-documents), `walk-kit` (the system's own `mktemp`). `time-target-2` holds each door to a number of seconds.
+
 ## The other files here
 
 `World.pm` holds the clock, the fixed form and the store. `tap.pl` records one call: one line, put before the first line of code of every door in the clone, hands the call to it. `standin.pl` is every stand-in. `filter.pl` keeps the run's path out of what git stores. `finish.pl` gathers, counts the doors and compares. `disturbed.tsv` lists the checks that fail only because their file is recorded. `unrecorded.tsv` lists the doors with no recording, each with its reason. They are shell and Perl, not TypeScript, because they last only as long as there is shell to record.
