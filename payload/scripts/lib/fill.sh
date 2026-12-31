@@ -232,13 +232,13 @@ fill_chain_order() {
 }
 
 # fill_started <plan> [<roster> <sid> <its writers>] -> FILL_STARTED, `<sid> <agent> <task> <at> <cores>` a place whose agent
-# was never dispatched. Ends the place of a task landed or dropped and, given the roster, of an agent no writer there.
+# was never dispatched. Ends the place of a task landed or dropped and, given the roster, of an agent no writer at work there.
 fill_started() {
   local who row at cores sid nm d re rows="" open=""
   FILL_STARTED="" FILL_STARTED_N=0
   [ -n "$1" ] && declare -F gate_places >/dev/null 2>&1 && gate_places "$1" && [ -n "$GATE_PLACES" ] || return 0
   d="$(fill_state_dir "$1")"; rows=$'\n'"$(units_rows "$1" 2>/dev/null)"
-  [ -z "${2:-}" ] || open=$'\n'"$(fill_writers_open "$2" <<< "$4")"$'\n'
+  [ -z "${2:-}" ] || open=$'\n'"$(fill_writers_open "$2" working <<< "$4")"$'\n'
   while IFS=$'\t' read -r who row at cores; do
     [ -n "$who" ] || continue
     sid="${who%%:*}" nm="${who#*:}"
@@ -315,13 +315,13 @@ _fill_place_free() {
     n="$(gate_place "$4" "$6" "$2" "$1" "$7" "$owed" "${FOLLOW_WRITERS:-$seen}" 2>/dev/null)" && { FILL_PLACED="$4:$6"; return; }
   else [ -n "$FOLLOW_WRITERS" ] || return 0; n="$(gate_room --plan "$1" --owed "$owed" 2>/dev/null)" && return; fi
   n="${n// /|}" FILL_WHY=room
-  FILL_SAID="no room for one more writer: $(line_field "$n" busy) of $(line_field "$n" cores) cores are in use, $(line_field "$n" promised) promised to what is open and does not show yet, $(line_field "$n" held) held back and $(line_field "$n" free) free, where it needs $(line_field "$n" needs); the share is $(gate_share)%; tests in line have waited $(line_field "$n" waited) s, those running have run $(line_field "$n" ran) s, and none starts while the wait is the longer; at work: $FOLLOW_WRITERS"
+  FILL_SAID="no room for one more writer: $(line_field "$n" busy) of $(line_field "$n" cores) cores are in use, $(line_field "$n" promised) promised to what is open and does not show yet, $(line_field "$n" held) held back and $(line_field "$n" free) free, where it needs $(line_field "$n" needs); the share is $(gate_share)%; tests in line have waited $(line_field "$n" waited) s, those running have run $(line_field "$n" ran) s, and none starts while the wait is the longer; at work: $FOLLOW_WRITERS${FOLLOW_LEFT:+; ended, holding no room: $FOLLOW_LEFT}"
 }
 
 fill_writers_open() {
   local f="${1:-}" nm all="" re
   { [ ! -f "$f" ] || [ -L "$f" ] || ! all="$(<"$f")"; } 2>/dev/null
-  if declare -F roster_writer_names >/dev/null 2>&1; then roster_writer_names "$f"; else cat; fi | while IFS= read -r nm; do
+  if declare -F roster_writer_names >/dev/null 2>&1; then roster_writer_names "$f" "${2:-}"; else cat; fi | while IFS= read -r nm; do
     [ -n "$nm" ] || continue
     re="\|name=$nm\|[^"$'\n'"]*\|landed="
     ! [[ "$all" =~ $re ]] || ! roster_landed "$f" "$nm" >/dev/null || continue
@@ -342,7 +342,7 @@ fill_gate_width() {
       if [ -n "$cap" ] && [ $((open + FILL_STARTED_N + k)) -ge "$cap" ]; then break; fi
       [ "$k" -lt "${FOLLOW_FREE:-99999}" ] || break
       gate_room --plan "$_FILL_ORDER_PLAN" --owed "$owed" --owed "$k" >/dev/null 2>&1 \
-        || { [ "$want" -gt 0 ] && [ $((open + k)) -eq 0 ] && bionic_need follow.sh follow_rows \
+        || { [ "$want" -gt 0 ] && [ "$k" -eq 0 ] && [ -z "${FOLLOW_WRITERS:-}" ] && bionic_need follow.sh follow_rows \
              && _fill_rows "$_FILL_ORDER_PLAN" && [ -z "$FOLLOW_WRITERS" ]; } || break
       k=$((k + 1))
     done
@@ -373,7 +373,7 @@ fill_cap() {
 fill_gate_owed() {
   local nm who=()
   nm="$(</dev/stdin)"; fill_started "$1" "$2" "$3" "$nm"
-  while IFS= read -r nm; do who+=("$3:$nm"); done < <(fill_writers_open "$2" <<< "$nm")
+  while IFS= read -r nm; do who+=("$3:$nm"); done < <(fill_writers_open "$2" working <<< "$nm")
   gate_owed ${who[@]+"${who[@]}"}
 }
 
