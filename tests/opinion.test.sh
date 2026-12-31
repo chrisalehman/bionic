@@ -308,7 +308,7 @@ expect_eq "O-8: the figure leaves the eval's latest alone" "A-1.tsv B-1.tsv C-1.
 expect_eq "O-8: …and what it cost is in the record, with nothing scored" "2 with no right answer known|not scored|0.0330" "$(rows 8 9 10 | tail -1)"
 
 section "CEILING — the live runs of a plan spend no more than its live-spend: allows"
-planned 'fix-policy: S1,S2-on'; exam quarter 1; NONE="$RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
+planned ''; exam quarter 1; NONE="$RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
 expect_contains "O-14: a plan that states none is told so" "states no live-spend:" "$OUT"
 planned 'live-spend: 1'; approve plan --undo; NONE="$NONE $RC"; exam quarter 1
 expect_eq "O-14: with none stated, or the approval taken back, nothing is asked (exit 2) and no row is written" "2|0|0 0 2|0|0" "$NONE $RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
