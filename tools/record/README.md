@@ -1,0 +1,81 @@
+# The recorder
+
+It runs the shell's old test files at the commit named in `COMMIT`, once, and writes down what every hook, verb and script answered: the call, its answer, and the folder before and after. The judge replays these recordings against the TypeScript program.
+
+## Making them
+
+```
+bun install --frozen-lockfile                          # first, outside the fence
+bash tools/record/record.sh                            # all test files, four at once
+bash tools/record/record.sh stop-check.test.sh         # or those named
+```
+
+It records only inside the fence, and starts itself through `tools/ts/fenced.ts` when it is started outside. The result goes to the project's untracked `.bionic/recordings/<commit>/`, which every tree finds through git's common folder. Where a guard has put the fence up already, there are two commands: `bun tools/ts/fenced.ts /bin/bash tools/record/record.sh` inside it, then `bash tools/record/record.sh put <the folder it names>` outside.
+
+`record.sh same <a> <b>` compares two recordings, apart from the fields `cannot-repeat.tsv` names. It prints each call that differs and where, and ends with 1 if there is one.
+
+## What cannot repeat
+
+`cannot-repeat.tsv` names every field that two makings of the same commit may differ in, each with its reason. A row is a name, a kind, a pattern and the reason:
+
+- `text`: what the pattern finds may differ, apart from its first group. Most are process numbers and readings of the real clock.
+- `line`: a line that begins so may be there or not.
+- `file`: the content of a file at such a path may differ.
+- `test`: in such a test file the shell itself runs several processes at once, and it does not fix their order. So the times, the input of each call and the folders may differ. The doors, their order, arguments, answers and codes may not.
+
+The judge uses the same list. For a call of a `test` row it can hold the program to its answer and its code, and to no time, and to a folder only where the call had none beside it.
+
+`--width <n>` says how many test files run at once; it is 4 unless said. A whole making takes hours, so one that is stopped can be gone on with: `--after <its kept folder>` takes over each test file it has whole and runs only the rest. The same makes a failed file again.
+
+Only a test file that passes is recorded from. `ran.tsv` has a line for each: name, `recorded` or `not-recorded`, calls, seconds, reason.
+
+## What a recording holds
+
+| File | Content |
+|---|---|
+| `commit` | The commit, written last. A folder where it is empty or missing is not whole. |
+| `calls/<test>.jsonl` | One call a line, in the order they were started. |
+| `objects`, `objects.idx` | Each content once, deflated. A line of the index is `<id> <start> <length>` in `objects`; the id is the SHA-1 of the content. |
+| `sums.tsv` | Sums the shell took of a text that holds a path of the run: sum, kind, id of the text. |
+| `doors.tsv` | Each door and how many recordings it has. |
+| `cannot-repeat.tsv` | The fields that cannot repeat, as they were when it was made. |
+| `began` | The commit, written first: what `--after` goes by. |
+| `made-in` | Three lines: the fixed run folder, the locale, the time zone. |
+| `unended.tsv` | Calls that never ended, because their test killed them and all around them. They have no recording. |
+| `traced.tsv` | Calls started with a `BASH_ENV`, by which a test counts what the door's own bash does. They ran untouched and have no recording. |
+| `logs/` | Each test file's output, in the kept folder only. |
+
+A call has these fields:
+
+| Field | Meaning |
+|---|---|
+| `commit`, `test`, `n` | Where it comes from; `n` is its number in its test file. |
+| `door`, `script`, `args` | The shipped script, the path it was started by (which may be a test's own copy), its arguments. |
+| `bash`, `cwd`, `env`, `umask` | The shell that ran it, its folder, its whole environment. |
+| `clock` | The second the pinned clock stood at when it began. |
+| `stdin`, `out`, `err` | `kind` (`file`, `pipe`, `null`, `tty`, `closed`) and `id`, the content. An `err` of kind `out` went to the same place as the output and is inside it. |
+| `code` or `signal` | How it ended. A `code` of null: a watcher killed outright. |
+| `before`, `after` | The id of the world's folder. |
+| `inner` | Doors it started itself. They are noted, not recorded. |
+| `node` | What it asked of `node`, `npm` or `npx`, a line each. The stand-ins answered; no Node was started. |
+| `beside` | Calls that ran at the same moment. Its answer may depend on which came first. |
+| `left` | It left a job running that still held its output. |
+| `kept` | The watcher, which kept its own process: the folder after it was kept a moment late. |
+| `own_clock` | It ran under a bash that reads the system's clock itself, so its times are real ones. |
+| `ms` | How long it took, the recorder included. |
+
+A folder is a content too: a line for each name, `<kind> <mode> <time> <id> <name>`. The kinds are `d` folder, `f` file, `l` link (its id is that of what it says), `u` unreadable, `x` neither. The time is a pinned one. Its fraction only keeps the order in which files of one second were written.
+
+## Replaying one
+
+**Put the paths back.** A run's folder has a new random name each time, so a recording is written as if it had been made in the folder `made-in` names, a path of the same length. A world is `<run>/r<nn>`, with `t` the temp folder, `h` the home and `p` the plugin, a clone of `<run>/g`. To replay in another run's folder, replace the fixed path by it in every text, name and link. It occurs in four forms: whole, without `/private`, each of those with every other character than a letter or a digit turned into `-`, and the last part of its name alone.
+
+**Put the sums back.** The shell names files by the sum of a path. Those sums too are written as they would be in the fixed folder. For each line of `sums.tsv`, put the paths back in the text and take its sum: that is what the fixed sum becomes. The kinds are `cksum`, `cksum-hex` (the same number as eight hexadecimal digits) and `sha256`. A text may hold an earlier sum of the list, so go in the list's order.
+
+**Start the stand-ins.** `record.sh stand-ins <world> <second>` puts in `<world>/b` the programs the recording ran with: a clock pinned at that second, git's dates, numbered temporary names, a calm machine, an `npm` that always answers the same. `b` comes before the system's programs in the recorded search path, and a test's own folder of links points to it.
+
+**The clock stands still.** It moves on by a second when a test starts a door, and to its end when a sleep of a second or more ends. A sleep ended early does not move it. A shorter sleep, or one of a second inside a door, is a look at something and does not move it either, but for a loop that waits for the clock itself.
+
+## The other files here
+
+`World.pm` holds the clock, the fixed form and the store. `tap.pl` records one call: one line, put before the first line of code of every door in the clone, hands the call to it. `standin.pl` is every stand-in. `finish.pl` gathers, counts the doors and compares. `unrecorded.tsv` lists the doors with no recording, each with its reason. They are shell and Perl, not TypeScript, because they last only as long as there is shell to record.

@@ -1,0 +1,282 @@
+// The recorder of the shell's answers, tools/record: that one command makes the recordings of the named commit, that two makings
+// are the same but for the listed fields, and that the comparison which says so sees a difference where there is one.
+// Two old test files stand for all of them: log.test.sh, whose calls hold no field of the list, and doctor.test.sh, whose do.
+import "./preload.ts";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deflateSync, inflateSync } from "node:zlib";
+import { REFUSED, ROOT } from "../tools/ts/fenced.ts";
+
+const RECORD = join(ROOT, "tools/record");
+const COMMIT = readFileSync(join(RECORD, "COMMIT"), "utf8").trim();
+const TMP = realpathSync(mkdtempSync(join(tmpdir(), "record-")));
+afterAll(() => {
+  spawnSync("/bin/chmod", ["-R", "u+rwX", TMP]);
+  rmSync(TMP, { recursive: true, force: true });
+});
+
+interface Heard {
+  readonly rc: number | null;
+  readonly out: string;
+  readonly err: string;
+}
+function start(tools: string, words: readonly string[], env: Readonly<Record<string, string>> = {}): Heard {
+  const ran = spawnSync("/bin/bash", [join(tools, "record.sh"), ...words], {
+    cwd: ROOT, env: { ...process.env, BIONIC_WORKSHOP_BUN: process.execPath, ...env }, encoding: "utf8", maxBuffer: 1 << 28,
+  });
+  return { rc: ran.status, out: ran.stdout, err: ran.stderr };
+}
+
+/** A recording of the test files named, in a folder of its own. */
+function record(name: string, tools: string, tests: readonly string[]): string {
+  const keep = join(TMP, name);
+  mkdirSync(keep);
+  const heard = start(tools, tests, { BIONIC_FENCE_KEEP: keep });
+  const made = readdirSync(keep).find((one) => one.startsWith("recording."));
+  if (heard.rc !== 0 || made === undefined) throw new Error(`the recorder ended with ${String(heard.rc)}: ${heard.err}`);
+  return join(keep, made);
+}
+
+/** A new repository that holds the recorder, for a test that changes one of its files. The check of the fence stays the tree's own: it tries to write where it stands. */
+function repository(name: string): string {
+  const repo = join(TMP, name);
+  expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
+  cpSync(RECORD, join(repo, "tools/record"), { recursive: true });
+  mkdirSync(join(repo, "tests"));
+  symlinkSync(join(ROOT, "tests/preload.ts"), join(repo, "tests/preload.ts"));
+  return repo;
+}
+
+// ---- reading a recording
+
+interface Call {
+  readonly line: string;
+  readonly commit: string | undefined;
+  readonly door: string;
+  readonly out: string;
+  readonly after: string;
+}
+function lines(path: string): readonly string[] {
+  return readFileSync(path, "utf8").split("\n").filter((one) => one !== "");
+}
+function field(line: string, pattern: RegExp): string {
+  const found = pattern.exec(line)?.[1];
+  if (found === undefined) throw new Error(`no ${pattern.source} in ${line.slice(0, 200)}`);
+  return found;
+}
+function calls(made: string, name: string): readonly Call[] {
+  return lines(join(made, "calls", `${name}.jsonl`)).map((line) => ({
+    line, commit: /"commit":"([0-9a-f]+)"/.exec(line)?.[1], door: field(line, /"door":"([^"]+)"/),
+    out: field(line, /"out":\{"id":"([0-9a-f]{40})"/), after: field(line, /"after":"([0-9a-f]{40})"/),
+  }));
+}
+function content(made: string, id: string): string {
+  const at = lines(join(made, "objects.idx")).find((one) => one.startsWith(id))?.split(" ").map(Number);
+  if (at?.[1] === undefined || at[2] === undefined) throw new Error(`no content ${id}`);
+  return inflateSync(readFileSync(join(made, "objects")).subarray(at[1], at[1] + at[2])).toString("latin1");
+}
+/** Puts a content in a recording as finish.pl does, and gives its id. */
+function put(made: string, text: string): string {
+  const id = createHash("sha1").update(text, "latin1").digest("hex");
+  const deflated = deflateSync(Buffer.from(text, "latin1"));
+  const from = readFileSync(join(made, "objects")).length;
+  appendFileSync(join(made, "objects"), deflated);
+  appendFileSync(join(made, "objects.idx"), `${id} ${from} ${deflated.length}\n`);
+  return id;
+}
+/** The calls of a recording that do not name the commit. */
+function unnamed(made: string): readonly string[] {
+  return readdirSync(join(made, "calls")).flatMap((file) => calls(made, file.replace(".jsonl", "")).filter((one) => one.commit !== COMMIT).map((one) => `${file}: ${one.door}`));
+}
+
+let first = "";
+let second = "";
+beforeAll(() => {
+  first = record("first", RECORD, ["log.test.sh", "doctor.test.sh"]);
+  second = record("second", RECORD, ["log.test.sh", "doctor.test.sh"]);
+}, 600_000);
+
+/** A copy of a recording, to plant a difference in. */
+function copy(name: string, from: string = first): string {
+  const to = join(TMP, name);
+  cpSync(from, to, { recursive: true });
+  return to;
+}
+function replace(made: string, name: string, at: number, change: (line: string) => string | undefined): void {
+  const all = lines(join(made, "calls", `${name}.jsonl`)).flatMap((line, i) => (i === at ? (change(line) ?? []) : line));
+  writeFileSync(join(made, "calls", `${name}.jsonl`), all.map((line) => `${line}\n`).join(""));
+}
+
+describe("COMMIT", () => {
+  test("one command records the shell of the named commit, and each recording names it", () => {
+    expect(readFileSync(join(first, "commit"), "utf8").trim()).toBe(COMMIT);
+    expect(lines(join(first, "ran.tsv")).map((one) => one.split("\t").slice(0, 2).join(" ")).sort()).toEqual(["doctor recorded", "log recorded"]);
+    expect(calls(first, "doctor").length).toBeGreaterThan(4);
+    expect(calls(first, "log").length).toBeGreaterThan(10);
+    expect(unnamed(first)).toEqual([]);
+    expect(readFileSync(join(first, "logs/log.log"), "utf8")).toContain(`head=${COMMIT} `);
+  });
+
+  test("a recording that leaves the commit out is seen", () => {
+    const made = copy("no-commit");
+    replace(made, "log", 2, (line) => line.replace(`"commit":"${COMMIT}",`, ""));
+    expect(unnamed(made).length).toBe(1);
+  });
+
+  test("a call holds the script's own text and none of the recorder's", () => {
+    const [door] = calls(first, "doctor");
+    const folder = (id: string, name: string): string => {
+      const line = content(first, id).split("\n").find((one) => one.endsWith(` ${name}`));
+      return line?.split(" ")[3] ?? "";
+    };
+    const kept = content(first, folder(folder(folder(door?.after ?? "", "p"), "hooks"), "session-start.sh"));
+    const shell = spawnSync("git", ["-C", ROOT, "show", `${COMMIT}:hooks/session-start.sh`], { encoding: "latin1", maxBuffer: 1 << 26 }).stdout;
+    expect(shell.length).toBeGreaterThan(1000);
+    expect(kept).toBe(shell);
+  });
+
+  test("a commit the repository does not hold is refused, and nothing is recorded", () => {
+    const repo = repository("other-commit");
+    writeFileSync(join(repo, "tools/record/COMMIT"), `${"0".repeat(40)}\n`);
+    const keep = join(TMP, "other-keep");
+    mkdirSync(keep);
+    const heard = start(join(repo, "tools/record"), ["log.test.sh"], { BIONIC_FENCE_KEEP: keep });
+    expect(heard.err).toMatch(/does not hold the commit|has recorded another commit/);
+    expect({ rc: heard.rc, kept: readdirSync(keep) }).toEqual({ rc: 2, kept: [] });
+  });
+
+  test("a making that was stopped is gone on with: what it has whole is taken over, the rest is recorded", () => {
+    const stopped = copy("stopped");
+    const row = lines(join(stopped, "ran.tsv")).find((one) => one.startsWith("doctor\t")) ?? "";
+    writeFileSync(join(stopped, "ran.tsv"), `${row}\n`);
+    writeFileSync(join(stopped, "calls/log.jsonl"), "{\"cut");
+    rmSync(join(stopped, "commit"));
+    const made = record("gone-on", RECORD, ["--after", stopped, "log.test.sh", "doctor.test.sh"]);
+    expect(lines(join(made, "ran.tsv")).find((one) => one.startsWith("doctor\t"))).toBe(row);
+    expect(readFileSync(join(made, "calls/doctor.jsonl"), "utf8")).toBe(readFileSync(join(first, "calls/doctor.jsonl"), "utf8"));
+    expect(start(RECORD, ["same", first, made])).toMatchObject({ rc: 0 });
+    expect(start(RECORD, ["--after", join(TMP, "nowhere"), "log.test.sh"]).rc).toBe(2);
+  }, 300_000);
+
+  test("outside the fence nothing is recorded, whatever the environment says", () => {
+    const keep = join(TMP, "no-fence");
+    mkdirSync(keep);
+    const heard = start(RECORD, ["log.test.sh"], { BIONIC_FENCE_KEEP: keep, BIONIC_FENCE_RUN: TMP });
+    expect(heard.rc).toBe(REFUSED);
+    expect(heard.err).toContain("not inside the fence");
+    expect(readdirSync(keep)).toEqual([]);
+  });
+});
+
+describe("TWICE", () => {
+  const same = (a: string, b: string): Heard => start(RECORD, ["same", a, b]);
+  const all = /^all: (\d+) calls, (\d+) the same, 0 of them [a-z, ]+, (\d+) differ/m;
+
+  test("two makings differ in the listed fields and in nothing else", () => {
+    const heard = same(first, second);
+    expect(heard.out).toMatch(all);
+    const [, made, alike] = all.exec(heard.out) ?? [];
+    expect(Number(made)).toBe(calls(first, "log").length + calls(first, "doctor").length);
+    expect({ alike, rc: heard.rc, out: heard.rc === 0 ? "" : heard.out }).toEqual({ alike: made, rc: 0, out: "" });
+  });
+
+  const planted: readonly (readonly [string, (made: string) => void, RegExp])[] = [
+    ["a changed word of an answer", (made) => {
+      const [, , call] = calls(made, "log");
+      if (call === undefined) throw new Error("no third call");
+      const id = put(made, `${content(made, call.out)}x`);
+      replace(made, "log", 2, (line) => line.replace(`"out":{"id":"${call.out}"`, `"out":{"id":"${id}"`));
+    }, /^log call 3 .*: out$/m],
+    ["a changed exit code", (made) => { replace(made, "log", 2, (line) => line.replace(/"code":\d+/, '"code":97')); }, /^log call 3 .*: code$/m],
+    ["a file more in the folder after", (made) => {
+      const [, , call] = calls(made, "log");
+      if (call === undefined) throw new Error("no third call");
+      const id = put(made, `f 0644 1800032400.000000 ${put(made, "new\n")} a-new-file\n${content(made, call.after)}`);
+      replace(made, "log", 2, (line) => line.replace(`"after":"${call.after}"`, `"after":"${id}"`));
+    }, /^log call 3 .*: after \(a-new-file/m],
+    ["a file's time", (made) => {
+      const [, , call] = calls(made, "log");
+      if (call === undefined) throw new Error("no third call");
+      const id = put(made, content(made, call.after).replace(/^(d \d+ )(\d+)/, (_, head: string, time: string) => `${head}${Number(time) + 1}`));
+      replace(made, "log", 2, (line) => line.replace(`"after":"${call.after}"`, `"after":"${id}"`));
+    }, /^log call 3 .*: after \(h \(time\)/m],
+    ["a call left out", (made) => { replace(made, "log", calls(made, "log").length - 1, () => undefined); }, /^log call \d+ .*: call$/m],
+  ];
+  for (const [name, plant, seen] of planted) {
+    test(`the comparison sees ${name}`, () => {
+      const made = copy(`plant-${name.replaceAll(/\W/g, "-")}`, second);
+      plant(made);
+      const heard = same(first, made);
+      expect(heard.out).toMatch(seen);
+      expect(heard.rc).toBe(1);
+    });
+  }
+
+  test("without the stand-in clock two makings differ", () => {
+    const tools = join(TMP, "real-clock/tools/record");
+    repository("real-clock");
+    const standIn = readFileSync(join(tools, "standin.pl"), "utf8");
+    const real = standIn.replace("  go('-r', int(World::now()), @ARGV);", "  go(@ARGV);");
+    expect(real).not.toBe(standIn);
+    writeFileSync(join(tools, "standin.pl"), real);
+    const heard = same(first, record("third", tools, ["log.test.sh"]));
+    expect(heard.rc).toBe(1);
+    expect(Number(all.exec(heard.out)?.[3])).toBeGreaterThan(0);
+  }, 300_000);
+
+  /** What the pinned clock says after a sleep of three seconds that was ended early, and after one of two that ran out. */
+  function clock(name: string, tools: string): readonly number[] {
+    const world = join(TMP, name, "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(tools, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    // It is ended once it has said when it would end, which on a busy machine takes a while.
+    const script = `sleep 3 & p=$!; until [ -s '${world}/o/clock' ]; do /bin/sleep 0.05; done; kill $p; /bin/sleep 3.2; date +%s; sleep 2; date +%s`;
+    const heard = spawnSync("/bin/bash", ["-c", script], { encoding: "utf8", env: { ...process.env, PATH: `${join(world, "b")}:/usr/bin:/bin` } });
+    return heard.stdout.trim().split("\n").map(Number);
+  }
+  test("a sleep moves the clock at its end, and one ended early never does", () => {
+    expect(clock("clock", RECORD)).toEqual([1800032400, 1800032402]);
+    repository("late-clock");
+    const tools = join(TMP, "late-clock/tools/record");
+    const world = readFileSync(join(tools, "World.pm"), "utf8");
+    writeFileSync(join(tools, "World.pm"), world.replace('"x $who\\n"', '""'));
+    expect(clock("late", tools)).toEqual([1800032403, 1800032405]);
+  }, 60_000);
+
+  test("each listed field has a pattern the judge can read, and its reason", () => {
+    const rows = lines(join(RECORD, "cannot-repeat.tsv")).filter((one) => !one.startsWith("#")).map((one) => one.split("\t"));
+    expect(rows.length).toBeGreaterThan(3);
+    for (const [name, where, pattern, reason, more] of rows) {
+      expect({ name, where: ["text", "line", "file", "test"].includes(where ?? ""), more }).toEqual({ name, where: true, more: undefined });
+      expect(() => new RegExp(pattern ?? "(", "gm")).not.toThrow();
+      expect(reason ?? "").toMatch(/\w+ \w+ \w+/);
+    }
+  });
+});
+
+describe("PUT", () => {
+  const repo = join(TMP, "put");
+  const tools = join(repo, "tools/record");
+  const at = join(repo, ".bionic/recordings", COMMIT);
+  beforeAll(() => { repository("put"); });
+
+  test("a whole recording is copied to the project's own folder, named by the commit", () => {
+    const heard = start(tools, ["put", first]);
+    expect({ rc: heard.rc, err: heard.err }).toEqual({ rc: 0, err: `record: the recordings are in ${at}\n` });
+    expect(start(tools, ["same", first, at]).rc).toBe(0);
+    expect(readFileSync(join(at, "commit"), "utf8").trim()).toBe(COMMIT);
+  });
+
+  test("one that did not end is refused and changes nothing", () => {
+    const broken = copy("broken");
+    rmSync(join(broken, "commit"));
+    const heard = start(tools, ["put", broken]);
+    expect(heard.rc).toBe(1);
+    expect(existsSync(join(at, "commit"))).toBe(true);
+    expect(readFileSync(join(at, "commit"), "utf8").trim()).toBe(COMMIT);
+  });
+});

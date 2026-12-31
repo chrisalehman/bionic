@@ -1,0 +1,170 @@
+# What is done with recordings once made:
+#   finish.pl world <world> <kept> <test>        one test file's calls and contents go into the kept folder
+#   finish.pl doors <kept> <unrecorded.tsv> [whole]   counts the recordings of each door; of a whole recording, unrecorded.tsv
+#                                                must list the doors with none and no other
+#   finish.pl same <a> <b> <cannot-repeat.tsv>   compares two recordings of the same test files
+use strict;
+use warnings;
+use World;
+use Fcntl qw(:flock);
+use Compress::Zlib ();
+use JSON::PP ();
+
+my $what = shift @ARGV;
+({ world => \&world, doors => \&doors, same => \&same }->{$what // ''} or die "finish: world, doors or same\n")->(@ARGV);
+
+# ---- the contents: <kept>/objects holds each once, deflated; <kept>/objects.idx has a line for each, `<id> <start> <length>`
+sub index_of { my ($kept) = @_; my %i; for (split /\n/, World::slurp("$kept/objects.idx")) { my ($id, @at) = split / /; $i{$id} = \@at } \%i }
+sub reader {
+  my ($kept) = @_; my $i = index_of($kept); open my $h, '<:raw', "$kept/objects" or die "no $kept/objects\n"; my %got;
+  sub { my ($id) = @_; $got{$id} //= do { my $at = $i->{$id} or die "$kept holds no content $id\n"; seek $h, $at->[0], 0; read $h, my $z, $at->[1]; my $t = Compress::Zlib::uncompress($z); defined $t ? $t : die "$kept: content $id cannot be read\n" } };
+}
+sub calls_of { my ($kept, $test) = @_; map { JSON::PP::decode_json($_) } split /\n/, World::slurp("$kept/calls/$test.jsonl") }
+sub tests_of { my ($kept) = @_; map { m{([^/]+)\.jsonl$} } sort glob "$kept/calls/*.jsonl" }
+
+sub world {
+  my ($w, $kept, $test) = @_;
+  my @inner; for (split /\n/, World::slurp("$w/o/inner")) { my ($n, $door) = split /\t/; push @{$inner[$n]}, $door }
+  my @node; for (split /\n/, World::slurp("$w/o/node")) { my ($n, $line) = split /\t/, $_, 2; push @{$node[$n]}, World::fixed($line) }
+  my @open = grep { !/^\./ } do { opendir my $h, "$w/o/open" or die; readdir $h };
+  my @lines;
+  for my $file (sort glob "$w/o/calls/*.json") {
+    my $line = World::slurp($file); my ($n) = $file =~ /(\d+)\.json$/;
+    for (['inner', $inner[$n]], ['node', $node[$n]]) { my ($k, $v) = @$_; $v or next; my $j = World::json($v); $line =~ s/\}\n\z/,"$k":$j}\n/ }
+    push @lines, $line;
+  }
+  open my $lock, '>>', "$kept/.lock" or die; flock $lock, LOCK_EX;
+  my $have = index_of($kept); my $at = -s "$kept/objects" // 0;
+  open my $in, '<:raw', "$w/o/objects" or @lines == 0 or die "no contents in $w\n";
+  open my $out, '>>:raw', "$kept/objects" or die; my $idx = '';
+  while ($in && defined(my $head = <$in>)) {
+    my ($id, $length) = $head =~ /^([0-9a-f]{40}) (\d+)\n\z/ or die "the contents of $test are broken\n";
+    my $t = ''; $length == 0 or read($in, $t, $length) == $length or die "the contents of $test end early\n"; read $in, my $end, 1;
+    next if $have->{$id}++;
+    my $z = Compress::Zlib::compress($t, 6); print $out $z; $idx .= "$id $at " . length($z) . "\n"; $at += length $z;
+  }
+  # The index last, so that a making that is stopped here names no content it does not hold.
+  close $out or die; World::append("$kept/objects.idx", $idx);
+  # The sums the shell took of a text that holds a path of the run: fixed sum, kind, and the text it is the sum of.
+  open my $sums, '>>', "$kept/sums.tsv" or die; my %s; for (split /\n/, World::slurp("$w/o/sums")) { my @f = split /\t/; my $l = join "\t", @f[1, 2, 3]; print $sums "$l\n" unless $s{$l}++ } close $sums;
+  open my $h, '>:raw', "$kept/calls/$test.jsonl" or die; print $h @lines; close $h or die;
+  if (my $t = World::slurp("$w/o/traced")) { open my $u, '>>', "$kept/traced.tsv" or die; print $u $t; close $u }
+  if (@open) { open my $u, '>>', "$kept/unended.tsv" or die; print $u "$test\t" . join(' ', map { $_ + 0 } sort @open) . "\n"; close $u }
+}
+
+# ---- the doors
+
+# The registrations, each named `<event>[<matcher>] <script> <arguments>`; the verbs; and the scripts run by name.
+my @SCRIPTS = (qw(payload/scripts/setup.sh payload/scripts/remove.sh payload/scripts/doctor.sh payload/scripts/version.sh payload/scripts/spawn-worktree.sh payload/scripts/reader.sh payload/scripts/close-out.sh),
+  qw(hooks/stop-orders.sh hooks/session-sweeper.sh hooks/stop-check.sh hooks/preflight-probe.sh));
+sub doors {
+  my ($kept, $listed, $whole) = @_;
+  my $hooks = JSON::PP::decode_json(World::slurp("$kept/hooks.json"))->{hooks};
+  my (@doors, @reg, %n);
+  for my $event (sort keys %$hooks) { for my $group (@{$hooks->{$event}}) { for my $h (@{$group->{hooks}}) {
+    my ($script, $args) = $h->{command} =~ m{^\$\{CLAUDE_PLUGIN_ROOT\}/(hooks/\S+) ?(.*)$} or die "a registration that starts no script of hooks/: $h->{command}\n";
+    my $m = $group->{matcher}; my $name = $event . (defined $m ? "[$m]" : '') . " $script" . ($args eq '' ? '' : " $args");
+    push @reg, [$name, $event, $m, $script, $args]; push @doors, $name;
+  } } }
+  my $code = World::slurp("$kept/verbs.sh"); my %verb;
+  for ($code =~ /^  ([a-z|-]+)\) (?:poker_verb_\w+|if \[ "\$\{1:-\}" = --watch \])/mg) { $verb{$_} = 1 for split /\|/ }
+  $verb{$_} = 1 for qw(duty interval share);
+  push @doors, map { "verb $_" } sort keys %verb; push @doors, 'monitor hooks/watch.sh --relay', map { "script $_" } @SCRIPTS;
+
+  my $read = -e "$kept/objects" ? reader($kept) : undef; my %other;
+  for my $test (tests_of($kept)) { for my $c (calls_of($kept, $test)) {
+    my ($door, @a) = ($c->{door}, @{$c->{args}}); my $hit = 0;
+    if ($door eq 'hooks/session-poker.sh') { my $v = $a[0] // ''; if ($verb{$v}) { $n{"verb $v"}++; $hit = 1 } }
+    if ($door eq 'hooks/watch.sh' && ($a[0] // '') eq '--relay') { $n{'monitor hooks/watch.sh --relay'}++; $hit = 1 }
+    if (grep { $_ eq $door } @SCRIPTS) { $n{"script $door"}++; $hit = 1 }
+    if (!$hit && $c->{stdin}{id}) {
+      my $in = eval { JSON::PP::decode_json($read->($c->{stdin}{id})) };
+      if (ref $in eq 'HASH' && defined $in->{hook_event_name} && !ref $in->{hook_event_name}) {
+        my $of = $in->{hook_event_name} eq 'SessionStart' ? $in->{source} : $in->{hook_event_name} eq 'UserPromptExpansion' ? $in->{command_name} : $in->{tool_name}; $of = '' if !defined $of || ref $of;
+        for my $r (@reg) {
+          my ($name, $event, $m, $script, $args) = @$r;
+          next if $event ne $in->{hook_event_name} || $script ne $door || $args ne join ' ', @a;
+          next if defined $m && $m ne '*' && $of !~ /^(?:$m)$/;
+          $n{$name}++; $hit = 1;
+        }
+      }
+    }
+    $other{$door}++ unless $hit;
+  } }
+  my %why = map { my ($d, $w) = split /\t/, $_, 2; ($d => $w // '') } grep { /\S/ && !/^#/ } split /\n/, World::slurp($listed);
+  open my $t, '>', "$kept/doors.tsv" or die;
+  print $t "$_\t" . ($n{$_} // 0) . "\n" for @doors;
+  print $t "no door named: $_\t$other{$_}\n" for sort keys %other;
+  close $t;
+  my @none = grep { !$n{$_} } @doors; my @unsaid = grep { ($why{$_} // '') !~ /\S/ } @none;
+  printf STDERR "record: %d doors: %d recorded, %d not\n", scalar @doors, @doors - @none, scalar @none;
+  return unless $whole;
+  my %door = map { $_ => 1 } @doors; my @wrong = grep { $n{$_} || !$door{$_} } sort keys %why;
+  print STDERR "record: no recording of: $_" . (($why{$_} // '') =~ /\S/ ? " ($why{$_})" : ', and unrecorded.tsv does not say why') . "\n" for @none;
+  print STDERR "record: unrecorded.tsv lists what is recorded or no door: $_\n" for @wrong;
+  exit(@unsaid || @wrong ? 1 : 0);
+}
+
+# ---- the comparison
+
+my (@FIELDS, @FILES, @LINES, @TESTS);
+sub masked { my ($t) = @_; $t =~ s/$_//g for @LINES; for my $f (@FIELDS) { my ($re, $to) = @$f; $t =~ s/$re/my $p = $1 \/\/ ''; "$p<$to>"/ge } $t }
+sub same {
+  my ($a, $b, $list) = @_;
+  my $time = qr/\b2027-01-1[56]T[0-9:]{8}Z|\b18000[3-9][0-9]{4}\b|\b[0-9]{1,2}:[0-9]{2} [AP]M\b|\belapsed=[0-9]+s/;   # one of the pinned clock
+  # cannot-repeat.tsv: <name> TAB <text|line|file|test> TAB <pattern> TAB <reason>. In a text the first group stays and the rest goes.
+  for (grep { /\S/ && !/^#/ } split /\n/, World::slurp($list)) {
+    my ($name, $in, $re) = split /\t/;
+    if ($in eq 'text') { push @FIELDS, [qr/$re/m, $name] } elsif ($in eq 'line') { push @LINES, qr/^(?:$re).*\n/m } elsif ($in eq 'file') { push @FILES, qr/$re/ } elsif ($in eq 'test') { push @TESTS, qr/^(?:$re)$/ } else { die "cannot-repeat.tsv: neither text, line, file nor test: $in\n" }
+  }
+  my ($ra, $rb) = (reader($a), reader($b)); my ($all, $bad, $loosely, %kinds) = (0, 0, 0);
+  for (['commit', "$a/commit", "$b/commit"], ['made-in', "$a/made-in", "$b/made-in"]) { my ($n, $x, $y) = @$_; die "same: the two differ in $n\n" if World::slurp($x) ne World::slurp($y) }
+  my %in_b = map { $_ => 1 } tests_of($b); my @both = grep { $in_b{$_} } tests_of($a);
+  @both or die "same: the two share no test file\n";
+  for my $test (@both) {
+    my @x = calls_of($a, $test); my @y = calls_of($b, $test); my $differ = 0;
+    my $loose = grep { $test =~ $_ } @TESTS; my $text = $loose ? sub { masked($_[0]) =~ s/$time/<time>/gr } : \&masked;
+    for my $i (0 .. ($#x > $#y ? $#x : $#y)) {
+      $all++;
+      my ($p, $q) = ($x[$i], $y[$i]); my @why;
+      if (!$p || !$q) { @why = ('call') }
+      else {
+        push @why, $_ for grep { ($p->{$_} // '-') ne ($q->{$_} // '-') } qw(commit test n door bash umask code signal), $loose ? () : 'clock';
+        for my $k (qw(args script cwd env)) { push @why, $k if $text->(World::json($p->{$k})) ne $text->(World::json($q->{$k})) }
+        for my $k ($loose ? () : 'stdin', qw(out err)) {
+          my ($i, $j) = ($p->{$k}{id}, $q->{$k}{id});
+          push @why, $k if $p->{$k}{kind} ne $q->{$k}{kind} || defined $i != defined $j || (defined $i && $i ne $j && $text->($ra->($i)) ne $text->($rb->($j)));
+        }
+        for my $k ($loose ? () : qw(before after)) { my @at = tree($ra, $rb, $p->{$k}, $q->{$k}, ''); push @why, "$k ($at[0]" . (@at > 1 ? ' and ' . (@at - 1) . ' more' : '') . ')' if @at }
+      }
+      next unless @why;
+      $bad++; $differ++; $kinds{(split / /)[0]}++ for @why;
+      printf "%s call %d %s: %s\n", $test, $i + 1, ($p // $q)->{door} . ' ' . join(' ', (@{($p // $q)->{args}})[0 .. 0]) x !!@{($p // $q)->{args}}, join ', ', @why;
+    }
+    printf "%s: %d calls, %d differ%s\n", $test, scalar @x, $differ, $loose ? ' (without its times, input and folders)' : '';
+    $loosely += @x if $loose;
+  }
+  printf "all: %d calls, %d the same, %d of them without times, input and folders, %d differ%s\n", $all, $all - $bad, $loosely, $bad, %kinds ? ' in ' . join(', ', map { "$_ $kinds{$_}" } sort keys %kinds) : '';
+  exit($bad ? 1 : 0);
+}
+# The names at which two folders differ.
+my %TREE;
+sub tree {
+  my ($ra, $rb, $x, $y, $at) = @_;
+  return () if $x eq $y;
+  return @{$TREE{"$x $y"}} if $TREE{"$x $y"};
+  my @names; my @t = map { my ($r, $id) = @$_; my %n; for (split /\n/, $r->($id)) { my ($kind, $mode, $time, $of, $name) = split / /, $_, 5; $time =~ s/\..*//; my $m = masked($name); $m .= '+' while $n{$m}; $n{$m} = [$kind, $mode, $time, $of, $name] } \%n } [$ra, $x], [$rb, $y];
+  my %all = map { $_ => 1 } map { keys %$_ } @t;
+  for my $name (sort keys %all) {
+    my ($p, $q) = map { $_->{$name} } @t;
+    if (!$p || !$q) { push @names, $name . ($p ? ' (in the first alone)' : ' (in the second alone)'); next }
+    next if grep { "$at$name" =~ $_ } @FILES;
+    if ($p->[0] ne $q->[0] || $p->[1] ne $q->[1]) { push @names, "$name (kind or mode)"; next }
+    if ($p->[2] ne $q->[2]) { push @names, "$name (time)"; next }
+    next if $p->[3] eq $q->[3];
+    if ($p->[0] eq 'd') { push @names, map { "$name/$_" } tree($ra, $rb, $p->[3], $q->[3], "$at$name/") }
+    elsif (masked($ra->($p->[3])) ne masked($rb->($q->[3]))) { push @names, $name }
+  }
+  $TREE{"$x $y"} = \@names;
+  @names;
+}
