@@ -414,7 +414,7 @@ export function ere(loc: Locale, source: string): Expression {
 export function bre(loc: Locale, source: string): Expression {
   return expression(loc, `bre:${source}`);
 }
-/** One of awk's: an extended one whose `\t`, `\"`, `\/`, `\\` and octal codes are characters inside a list too. */
+/** One of awk's: an extended one, with nothing before a `^` and one `$` at most on the way through it, whose `\t`, `\"`, `\/`, `\\` and octal codes are characters inside a list too. */
 export function awkEre(loc: Locale, source: string): Expression {
   return expression(loc, `awk:${source}`);
 }
@@ -517,6 +517,8 @@ function readExpression(kind: Expression["kind"], loc: Locale, all: readonly num
     if (mark === "\\") return escaped();
     at += 1;
     if (mark === ".") return ANY;
+    // awk takes a `^` for a fault where anything stands before it.
+    if (mark === "^" && kind === "awk" && !start) return undefined;
     if (mark === "^" && (!basic || start)) return { kind: "start" };
     if (mark === "$" && (!basic || at === all.length || special(")") || special("|"))) return { kind: "end" };
     const isCount = basic ? mark === "*" && !first : "*+?".includes(mark) || (mark === "{" && /[0-9]/.test(char(at)));

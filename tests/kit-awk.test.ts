@@ -5,16 +5,22 @@ import {
   awkBy, awkChar, awkEqual, awkIndex, awkLess, awkLower, AwkMap, awkMatch, awkNumber, awkSplit, awkSubstr, awkText, awkUpper, awkVar, fields, setField, SUBSEP,
 } from "../payload/ts/kit/awk.ts";
 import { awkEre, gsub, sub, test as fits } from "../payload/ts/kit/pattern.ts";
-import { bytes, compare, isAscii, isWide } from "../payload/ts/kit/text.ts";
-import { BAD, type Cases, crossed, eachTool, some, TEXTS } from "./real.ts";
+import { bytes, C, compare, isAscii, type Locale } from "../payload/ts/kit/text.ts";
+import { BAD, type Case, type Cases, crossed, eachTool, held, real, some, TEXTS } from "./real.ts";
 
 setDefaultTimeout(180_000);
 
 /** A text of the environment reaches awk as it stands, which one given with -v does not. */
 const awk = (program: string, options = ""): string => `a="$1" b="$2" c="$3" awk ${options} 'BEGIN { a = ENVIRON["a"]; b = ENVIRON["b"]; c = ENVIRON["c"]; ${program} }'`;
 const good = (cases: Cases): Cases => cases.filter((fields) => fields.every((one) => !/[\udc80-\udcff]/.test(one)));
-/** What a UTF-8 locale makes awk stop at is left to the C locale. */
-const orStop = (isStop: boolean, text: string): string => (isStop ? "" : text);
+/** In a UTF-8 locale awk stops when it comes to a byte that is no character, so a text with one is held to it in the C locale alone. */
+function eachAwk(cases: Cases, body: string, kit: (loc: Locale, ...fields: string[]) => string): void {
+  eachTool(good(cases), body, kit);
+  const inC = (...fields: string[]): string => kit(C, ...fields);
+  held(cases, real(cases, body, { locale: "C" }), inC, "C");
+}
+/** Whether awk ends at an expression: one with a `^` that something stands before. */
+const isFault = (source: string): boolean => /[^(|]\^/.test(source.replace(/\\./g, "x").replace(/\[\^?\]?[^\]]*\]/g, "L"));
 
 describe("FIELDS", () => {
   const lines: Cases = [
@@ -26,9 +32,9 @@ describe("FIELDS", () => {
   test("$1 to $NF, for each kind of separator", () => {
     eachTool(lines, `printf '%s\\n' "$1" | awk '{ ${show} }'`, (_, line) => shown(fields(line ?? "")));
     for (const sep of ["|", ":", ",", "x", "\t", "é"]) eachTool(lines, `printf '%s\\n' "$1" | awk -F'${sep}' '{ ${show} }'`, (_, line) => shown(fields(line ?? "", sep)));
-    for (const sep of ["::", ", ", "[|:]", " *\\| *", "x+", "[ \\t]+", "x*", "(a|:)", "\\|", "[^a]"]) {
-      eachTool(lines, `printf '%s\\n' "$1" | awk -F'${sep}' '{ ${show} }'`, (loc, line) => shown(fields(line ?? "", awkEre(loc, sep))));
-      if (isAscii(sep) && !sep.includes("^")) eachTool(lines, `printf '%s\\n' "$1" | awk -F'${sep}' '{ ${show} }'`, (_, line) => shown(fields(line ?? "", sep)));
+    for (const sep of ["::", ", ", "[|:]", " *\\| *", "x+", "[ \\t]+", "x*", "(a|:)", "\\|", "\\\\|", "a\\\\|", "[^a]"]) {
+      if (awkVar(sep).length > 1) eachTool(lines, `printf '%s\\n' "$1" | awk -F'${sep}' '{ ${show} }'`, (loc, line) => shown(fields(line ?? "", awkEre(loc, awkVar(sep)))));
+      if (isAscii(sep) && !sep.includes("^")) eachTool(lines, `printf '%s\\n' "$1" | awk -F'${sep}' '{ ${show} }'`, (_, line) => shown(fields(line ?? "", awkVar(sep))));
     }
   });
   test("split, of a text with newlines too", () => {
@@ -54,8 +60,7 @@ describe("PLACES", () => {
   });
   test("match", () => {
     for (const source of ["b", "é", "x*", ".", "^.", "[a-z]+$", "a|ab", "[^a]", "(ab|a)(c|bcd)?", "\\*", "[\\t ]+", "[[:alpha:]]+", "\\.", "a\\/b", "\\x62", "\\142"]) {
-      eachTool([...TEXTS, "abcd", "xabcdx"].map((v) => [v]), awk(`match(a, /${source}/); printf "%d %d", RSTART, RLENGTH`), (loc, v = "") => {
-        if (isWide(loc) && /[\udc80-\udcff]/.test(v)) return "";
+      eachAwk([...TEXTS, "abcd", "xabcdx", "a.b"].map((v) => [v]), awk(`match(a, /${source}/); printf "%d %d", RSTART, RLENGTH`), (loc, v = "") => {
         const { RSTART, RLENGTH } = awkMatch(v, awkEre(loc, source));
         expect(fits(awkEre(loc, source), v)).toBe(RSTART > 0);
         return `${RSTART} ${RLENGTH}`;
@@ -63,7 +68,7 @@ describe("PLACES", () => {
     }
   });
   test("tolower and toupper", () => {
-    eachTool([...TEXTS, "ÀÉÎ", "straße", "ΣΑς", "ǅ", "ŸÿKİı"].map((v) => [v]), awk('printf "%s;%s", tolower(a), toupper(a)'), (loc, v = "") => orStop(isWide(loc) && /[\udc80-\udcff]/.test(v), `${awkLower(loc, v)};${awkUpper(loc, v)}`));
+    eachAwk([...TEXTS, "ÀÉÎ", "straße", "ΣΑς", "ǅ", "ŸÿKİı"].map((v) => [v]), awk('printf "%s;%s", tolower(a), toupper(a)'), (loc, v = "") => `${awkLower(loc, v)};${awkUpper(loc, v)}`);
   });
   test("%c of a number", () => {
     eachTool(["65", "10", "127", "128", "233", "255", "256", "300", "0", "-1", "3.7"].map((n) => [n]), awk('printf "[%c]", a + 0'), (_, n) => `[${awkChar(Number(n))}]`);
@@ -72,8 +77,10 @@ describe("PLACES", () => {
 
 describe("NEW TEXT", () => {
   test("sub and gsub with a value for the new text", () => {
-    const cases = crossed(["abcab", "é a é", "", "a\\b", "xéx"], ["&", "<&>", "\\&", "\\\\&", "\\\\\\&", "\\n", "\\\\n", "\\\\", "é", "", "$1", "\\", "&&\\&&"]);
+    const by = ["&", "<&>", "\\&", "\\\\&", "\\\\\\&", "\\n", "\\\\n", "\\\\", "é", "", "$1", "\\", "&&\\&&"];
     for (const source of ["a", "[ab]+", "x*", "é", "b$", "^a", "."]) {
+      // Behind a match of nothing awk goes on by one byte, and so stops inside a character of several.
+      const cases = crossed(["abcab", "", "a\\b", "xax", ...(source === "x*" ? [] : ["é a é", "xéx"])], by);
       eachTool(cases, awk(`s = a; n = sub(/${source}/, b, s); t = a; m = gsub(/${source}/, b, t); printf "%s;%d;%s;%d", s, n, t, m`), (loc, v, by) => {
         const e = awkEre(loc, source);
         const [once, all] = [sub(e, awkBy(by), v), gsub(e, awkBy(by), v)];
@@ -87,16 +94,18 @@ describe("NEW TEXT", () => {
       Array.from({ length: below(9) }, () => pick(["a", "a", "b", "b", "ab", "c", "é", "É", " ", "-", ".", "1", "bcd", "\t", "{2}", "aa", "]"])).join(""),
       Array.from({ length: 1 + below(4) }, () => pick(pieces)).join(""),
     ]);
-    eachTool(cases, awk('s = a; gsub(b, "<&>", s); printf "%s;%d", s, a ~ b'), (loc, v, source) => {
+    const takesNothing = ([v = "", source = ""]: Case): boolean => !isAscii(v) && fits(awkEre(C, source), "");
+    // A `$` of awk's takes the end of the text with it, so a second one never fits. The kit does not follow it there.
+    eachTool(cases.filter((fields) => !takesNothing(fields) && !/\$.*\$/.test(fields[1] ?? "")), awk('s = a; gsub(b, "<&>", s); printf "%s;%d", s, a ~ b'), (loc, v, source) => {
       const e = awkEre(loc, source);
-      return `${gsub(e, (m) => `<${m.text}>`, v).text};${fits(e, v) ? 1 : 0}`;
+      return isFault(source) ? "" : `${gsub(e, (m) => `<${m.text}>`, v).text};${fits(e, v) ? 1 : 0}`;
     });
   });
 });
 
 const NUMBERS = [
   "", "0", "1", "01", "1.0", "-0", "+5", ".5", ".5.", "5.", "1e2", "1e", "1e+", "1E3x", "0x1f", "-0x1f", "0x", "0xg", "0x1.8", "0x1p3", "nan", "-nan", "+nan", "nancy", "inf", "-inf", "infinity", "info", "i", "n", "a", "1_0", "\t3", "\v4", " 7", "7 ", "7\t \n", "7\r", "7x", "--1", "- 1",
-  "0b1", "1e400", "123456789012345678901234567890", "0.1", "1/3", "é", "１", "1,5", "010", "100", "-3", "abc", "ABC", "b", "✓", "✗", "✓a", "—", "-", "3.14159265",
+  "0b1", "1e400", "-1e400", "1e-400", "+inf", "7\v", "nan(1)", "123456789012345678901234567890", "0.1", "1/3", "é", "１", "1,5", "010", "100", "-3", "abc", "ABC", "b", "✓", "✗", "✓a", "—", "-", "3.14159265",
 ];
 describe("VALUES", () => {
   test("-v x=", () => {
@@ -109,14 +118,14 @@ describe("VALUES", () => {
       return `${[n, n, n * 2.5, -n, Math.trunc(n)].map(awkText).join("\n")}\n`;
     });
     eachTool(["1/3", "2^53", "2^63", "2^64", "-2^63", "1e15+0.5", "1234567.5", "1e-5", "100000*10", "0.1+0.2", "1e30", "-0.00001234", "1e6", "999999.9"].map((v) => [v]), `awk "BEGIN { print $1 }"`, (_, v = "") => {
-      const [a = "", sign = "", b = ""] = /^(-?[^-+*/^]*(?:e-)?\d*)([-+*/^]?)(.*)$/.exec(v)?.slice(1) ?? [];
+      const [a = "", sign = "", b = ""] = /^(-?\d[\d.]*(?:e-?\d+)?)([-+*/^]?)(.*)$/.exec(v)?.slice(1) ?? [];
       const [x, y] = [Number(a), Number(b)];
       return `${awkText(sign === "/" ? x / y : sign === "^" ? Math.sign(x) * Math.abs(x) ** y : sign === "*" ? x * y : sign === "+" ? x + y : x)}\n`;
     });
   });
   test("== and < between fields, and with a text of the program", () => {
     const pairs = crossed(NUMBERS, NUMBERS).filter((fields) => fields.every((one) => !one.includes("\n") && !one.includes("|")));
-    eachTool(pairs, `printf '%s|%s\\n' "$1" "$2" | awk -F'|' '{ printf "%d%d%d", $1 == $2, $1 < $2, $1 "" == "✓" }'`, (loc, a, b) => `${awkEqual(loc, a, b) ? 1 : 0}${awkLess(loc, a, b) ? 1 : 0}${compare(loc, a, "✓") === 0 ? 1 : 0}`);
+    eachTool(pairs, `printf '%s|%s\\n' "$1" "$2" | awk -F'|' '{ printf "%d%d%d", ($1 == $2), ($1 < $2), ($1 == "✓") }'`, (loc, a, b) => `${awkEqual(loc, a, b) ? 1 : 0}${awkLess(loc, a, b) ? 1 : 0}${compare(loc, a, "✓") === 0 ? 1 : 0}`);
   });
 });
 

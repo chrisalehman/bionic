@@ -52,7 +52,7 @@ describe("LOCALE", () => {
   });
 
   test("with no name set, bash 5.3 takes the language of the Mac and 3.2 takes C", () => {
-    for (const [, path, version] of BASHES) {
+    for (const { path, version } of BASHES) {
       const said = spawnSync(path, ["-c", "v=é; echo ${#v}; [[ a < B ]] && echo before"], { env: { PATH: "/usr/bin:/bin" } }).stdout.toString();
       const loc = bashLocale(shell({}, {}, version));
       expect(`${chars(loc, "é")}\n${compare(loc, "a", "B") < 0 ? "before\n" : ""}`).toBe(said);
@@ -260,7 +260,7 @@ describe("NUMBERS", () => {
     const small = texts.filter((v) => !/\d{17}/.test(v));
     eachBash(small.map((v) => [v]), `v=$1; n=$((v)) && printf '%s' "$n"`, (_, v) => String(arith(v ?? "") ?? ""));
     // The two versions differ here, and a module asks which it stands for.
-    const said = BASHES.map(([, bash]) => real([[""], ["7\n"]], `v=$1; printf '%s;' "$((10#$v))"; [ "$1" -eq 7 ] && printf seven`, { locale: "C", bash }));
+    const said = BASHES.map(({ path: bash }) => real([[""], ["7\n"]], `v=$1; printf '%s;' "$((10#$v))"; [ "$1" -eq 7 ] && printf seven`, { locale: "C", bash }));
     expect(said).toEqual([["0;", "7;"], ["", "7;seven"]]);
     expect([arith("10#"), arith("10#7\n"), int("7\n")]).toEqual([0, 7, undefined]);
     eachBash(["8", "08", "010", "x"].map((v) => [v]), `v=$1; printf '%s' "$((10#$v))"`, (_, v) => String(arith(`10#${v}`) ?? ""));

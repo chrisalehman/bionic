@@ -1,19 +1,21 @@
-// The real tool beside the kit: one run of a shell answers many cases, in each of three locales, and its bytes are held to what the
-// kit gives. A test names the cases, the shell text that answers one of them, and the kit's own answer.
+// The real tool beside the kit: a test names many cases, the shell text that answers one of them, and the kit's own answer. Where
+// `comparison` of units/compare.ts calls a function of a shell file and its translation, each in a folder and a state of its own,
+// this holds the raw bytes of a tool of the system to one operation of the kit, thousands of cases to one start of the shell.
 import { expect } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { decode, encode, type Locale } from "../payload/ts/kit/text.ts";
 import type { BashVersion } from "../payload/ts/shapes.ts";
+import { EVERYWHERE } from "./units/compare.ts";
 
 export type Case = readonly string[];
 export type Cases = readonly Case[];
 
-export const LOCALES = ["C", "C.UTF-8", "en_US.UTF-8"] as const;
-export const BASHES: readonly (readonly [string, string, BashVersion])[] = [
-  ["3.2", "/bin/bash", { major: 3, minor: 2 }],
-  ["5.3", "/opt/homebrew/bin/bash", { major: 5, minor: 3 }],
-];
+/** Each bash of `EVERYWHERE`: its path and what it says its version is. */
+export const BASHES: readonly { readonly path: string; readonly version: BashVersion }[] = EVERYWHERE.bash.map((bash) => {
+  const [path = "", major, minor] = spawnSync(bash, ["-c", 'echo "$BASH ${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}"'], { encoding: "utf8" }).stdout.trim().split(" ");
+  return { path, version: { major: Number(major), minor: Number(minor) } };
+});
 const tools = (name: string, nocase = false): Locale => ({ ctype: name, collate: name, nocase });
 
 /**
@@ -46,14 +48,14 @@ export function held(cases: Cases, answers: readonly string[], kit: (...fields: 
 }
 /** The same in each locale. */
 export function eachTool(cases: Cases, body: string, kit: (loc: Locale, ...fields: string[]) => string): void {
-  for (const locale of LOCALES) held(cases, real(cases, body, { locale }), (...fields) => kit(tools(locale), ...fields), locale);
+  for (const locale of EVERYWHERE.locale) held(cases, real(cases, body, { locale }), (...fields) => kit(tools(locale), ...fields), locale);
 }
 /** The same in each locale and in both versions of bash. */
 export function eachBash(cases: Cases, body: string, kit: (loc: Locale, ...fields: string[]) => string, options: { readonly nocase?: boolean; readonly setup?: string } = {}): void {
   const setup = `${options.setup ?? ""}${options.nocase === true ? "\nshopt -s nocasematch" : ""}`;
-  for (const locale of LOCALES) {
-    for (const [version, bash, asked] of BASHES) {
-      held(cases, real(cases, body, { locale, bash, setup }), (...fields) => kit({ ...tools(locale, options.nocase === true), bash: asked }, ...fields), `${locale} bash ${version}`);
+  for (const locale of EVERYWHERE.locale) {
+    for (const { path, version } of BASHES) {
+      held(cases, real(cases, body, { locale, bash: path, setup }), (...fields) => kit({ ...tools(locale, options.nocase === true), bash: version }, ...fields), `${locale} bash ${version.major}.${version.minor}`);
     }
   }
 }

@@ -17,13 +17,13 @@ function cells(list: readonly string[]): Cells {
 }
 /**
  * `$1 … $NF` of a line. A `sep` of one blank, as with no `-F`, is any run of blanks, the ends trimmed; any other single
- * character is itself, `|` too; an empty one parts every byte; a longer one is an expression, given as `awkEre(…)` where the locale
- * counts in it. An empty line has no field.
+ * character is itself, `|` too, and a newline beside it; an empty one parts every byte; a longer one is an expression, given as
+ * `awkEre(…)` where the locale counts in it. `-F` reads its escapes first, so `-F'\\|'` is `awkVar("\\\\|")`. An empty line has no field.
  */
 export function fields(line: string, sep: string | Expression = " "): Cells {
   if (line === "") return cells([]);
   if (sep === " ") return cells(line.split(/[ \t\n]+/).filter((one) => one !== ""));
-  if (typeof sep === "string" && [...sep].length === 1) return cells(line.split(sep));
+  if (typeof sep === "string" && bytes(sep) === 1) return cells(line.replaceAll("\n", () => sep).split(sep));
   if (sep === "") return cells([...byteText(line)].map(fromByteText));
   // No text of awk's holds a NUL. A match of nothing parts nothing.
   return cells(gsub(typeof sep === "string" ? awkEre(C, sep) : sep, (m) => (m.text === "" ? "" : "\0"), line).text.split("\0"));
@@ -44,9 +44,9 @@ export function awkSubstr(v: string, m: number, n = Infinity): string {
   const from = Math.max(Math.trunc(m), 1) - 1;
   return fromByteText(byteText(v).slice(from, from + Math.max(Math.trunc(n), 0)));
 }
-/** `index(v, part)`: 0 when it is not there, and for an empty `part`. */
+/** `index(v, part)`: 0 when it is not there. An empty `part` is at 1 of every text but the empty one. */
 export function awkIndex(v: string, part: string): number {
-  return part === "" ? 0 : byteText(v).indexOf(byteText(part)) + 1;
+  return v === "" ? 0 : byteText(v).indexOf(byteText(part)) + 1;
 }
 /** `match(v, e)`: 0 and -1 when it does not fit. */
 export function awkMatch(v: string, e: Expression): { readonly RSTART: number; readonly RLENGTH: number } {
@@ -65,9 +65,10 @@ function inCase(loc: Locale, v: string, other: (loc: Locale, c: number) => numbe
   const to = (text: string): string => [...text].map((char) => String.fromCodePoint(other(loc, char.codePointAt(0) ?? 0))).join("");
   return isWide(loc) ? to(v) : fromByteText(to(byteText(v)));
 }
-/** `sprintf("%c", n)` of a number: one byte. */
+/** `sprintf("%c", n)` of a number: one byte; nothing for 256 and its multiples, though 0 is a NUL. */
 export function awkChar(n: number): string {
-  return decode(Uint8Array.of(Math.trunc(n) & 255));
+  const byte = Math.trunc(n) & 255;
+  return byte === 0 && Math.trunc(n) !== 0 ? "" : decode(Uint8Array.of(byte));
 }
 /** New text for `sub` and `gsub` that is a value of the program: a `&` in it is the match, `\\&` a plain one. */
 export function awkBy(v: string): (m: { readonly text: string }) => string {
@@ -81,8 +82,8 @@ export function awkBy(v: string): (m: { readonly text: string }) => string {
 export function awkVar(v: string): string {
   if (!v.includes("\\")) return v;
   const letters: Readonly<Record<string, string>> = { a: "\x07", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" };
-  return fromByteText(byteText(v).replace(/\\(?:([0-7]{1,3})|([^]))/g, (_, octal: string | undefined, letter = "") =>
-    octal === undefined ? letters[String(letter)] ?? String(letter) : String.fromCharCode(Number.parseInt(octal, 8) & 255)));
+  return fromByteText(byteText(v).replace(/\\(?:([0-7]{1,3})|([^]))/g, (_, octal: string | undefined, letter: string) =>
+    octal === undefined ? letters[letter] ?? letter : String.fromCharCode(Number.parseInt(octal, 8) & 255)));
 }
 /** What a text starts with as a number, and what stands behind it. */
 function leading(v: string): readonly [number, string] | undefined {
@@ -100,10 +101,12 @@ export function awkNumber(v: string): number {
 export function awkText(n: number): string {
   return n === 0 ? "0" : fmtGeneral(n, Number.isInteger(n) ? 30 : 6);
 }
-/** The number a text of the input is, when nothing but blanks stands behind it. */
+/** The number a text of the input is, when nothing but blanks stands behind it. One too large or too small to hold is a text, and so is `inf`; `-inf` and `nan` are numbers. */
 function asNumber(v: string): number | undefined {
-  const [n, rest] = leading(v) ?? [];
-  return n !== undefined && /^[ \t\n]*$/.test(rest ?? "") ? n : undefined;
+  const [n, rest = ""] = leading(v) ?? [];
+  if (n === undefined || n === Infinity || !/^[ \t\n\r]*$/.test(rest)) return undefined;
+  const isLost = (n === 0 && /^[^eExX]*[1-9]/.test(v)) || (n === -Infinity && !/inf/i.test(v));
+  return isLost ? undefined : n;
 }
 /**
  * `a == b` where both came from input: as numbers when both look like one, so `1` equals `01`, else in the locale's order, where two
@@ -119,7 +122,7 @@ export function awkLess(loc: Locale, a: string, b: string): boolean {
 function awkOrder(loc: Locale, a: string, b: string): number {
   const [x, y] = [asNumber(a), asNumber(b)];
   if (x === undefined || y === undefined) return compare(loc, a, b);
-  // `nan` is neither before nor behind anything.
+  // `nan` is neither before nor behind a number, and so equal to each.
   return x < y ? -1 : x > y ? 1 : 0;
 }
 

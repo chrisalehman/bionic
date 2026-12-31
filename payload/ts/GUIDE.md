@@ -317,6 +317,7 @@ export function parts(st: Shell, path: string, v: string, id: string, l: string)
 - A quoted value in a pattern is fixed text: `*"$x"*` is `v.includes(x)`, or `quoteGlob(x)` and `quoteEre(x)` inside a longer one.
 - Keep the arms in their order. The first that fits wins.
 - A text without the separator comes back whole from `beforeFirst` and its sisters.
+- The locale says whose expression it is. `ere(bashLocale(st), …)` is that of `[[ =~ ]]`; `ere` and `bre` with `toolLocale(st)` or `C` are grep's, whose `\s`, `\w`, `\b` and `\<` sed does not have; **awk's is `awkEre(toolLocale(st), …)`**. One that the tool refuses fits nothing, and so does each in a UTF-8 locale beside a text with a byte that is no character, which grep and bash pass over.
 - New text in `sub` and `gsub` is taken as it stands. In `replaceFirst`, `replaceAll` and `replaceGlob` it is so under bash 3.2, and under 5.3 an `&` in it is what was replaced: the kit reads which from `bashLocale(st)`. JavaScript's `replace` would read `$&` in it.
 
 Which locale: `bashLocale(st)` for what bash does itself, `toolLocale(st)` for what awk, sed, grep, tr, cut or sort did, `C` where the line has `LC_ALL=C`. They differ when a script sets `LC_ALL` and does not export it.
@@ -376,7 +377,7 @@ export function said(v: string, a: string, n: string, sha: string, list: readonl
 
 - `printf %d` of a text that is no number prints 0 and gives a bad status; `%.8s` and `%-12s` count **bytes**; `%.1f` rounds as C does (`fmtFixed`, `fmtGeneral`, `padStart`); `%q` is `quoteForShell`.
 - A here-document is a template with a newline at its end.
-- Which tool adds a missing last newline: awk, grep, cut and sort do; sed, head and tail do not.
+- Which tool adds a missing last newline: awk, grep and sort do; sed, head and tail do not; cut does for a line it cut, and not for one without the separator. `joinWith` always ends with one, where `paste -s` does so only for a text that did.
 
 ### Habit 5. Nothing stops at a failure
 
@@ -417,7 +418,7 @@ export function count_rows(st: Shell, w: string, f: string): Prints {
   let name = "";
   for (const line of lines(readText(st, f) ?? "")) {
     const row = fields(line, "\t");
-    if (awkEqual(row.get(1), want)) {
+    if (awkEqual(toolLocale(st), row.get(1), want)) {
       n += 1;
       name = awkSubstr(row.get(2), 1, 8);
     }
@@ -426,8 +427,8 @@ export function count_rows(st: Shell, w: string, f: string): Prints {
 }
 ```
 
-- **Places are bytes**: `bytes`, `awkSubstr`, `awkIndex`, `awkMatch`. bash's are characters: `chars`, `sliceChars`. Never `v.length` or `v.slice(n)` on text that a person wrote. Where a program only cuts at a place it found, `match(…)` with `before`, `text` and `after` needs no counting at all.
-- **Two values that both came from input** (a field, a `-v` value, a line, a piece of `split`) compare as numbers when both look like numbers: `awkEqual`, `awkLess`. Beside a text written in the program it is plain `===`. `x + 0` is `awkNumber(x)`; a number joined to text is `awkText(n)`.
+- **Places are bytes**: `bytes`, `awkSubstr`, `awkIndex`, `awkMatch`. bash's are characters: `chars`, `sliceChars`. Never `v.length` or `v.slice(n)` on text that a person wrote. Where a program only cuts at a place it found, `match(…)` with `before`, `text` and `after` needs no counting at all. **awk's expressions, `tolower` and `toupper` go by character** in a UTF-8 locale all the same: `.` takes a whole `é`, and `awkMatch` then gives its two bytes as the length.
+- **Two values that both came from input** (a field, a `-v` value, a line, a piece of `split`) compare as numbers when both look like numbers, else in the order of the locale: `awkEqual`, `awkLess`. Beside a text written in the program both are texts: `$1 == "x"` is `compare(toolLocale(st), a, "x") === 0`. `===` is the same only where the line has `LC_ALL=C`; see habit 9 for what else is equal. `x + 0` is `awkNumber(x)`; a number joined to text is `awkText(n)`.
 - **An array is an `AwkMap`** where the program reads elements that may not be there, or runs `for (k in a)`: reading makes the element, and the loop has an order of its own that the shell's output shows. Elsewhere a `Map` or a `Set` will do.
 - A field past the end is empty; `setField` puts the line together again. Letters: `awkLower`, `awkUpper`; `sprintf("%c", 7)` is `awkChar(7)`; two keys are joined by `SUBSEP`; new text that is a value goes through `awkBy`.
 - `next` is `continue`; `exit` in a rule still runs `END`; a missing file is an empty input here and a bad status there.
@@ -506,6 +507,8 @@ export function sizes(st: Shell, v: string, list: string, a: string, b: string):
   return `${short} ${size} ${ls_sorted} ${late}${after}\n`;
 }
 ```
+
+**In en_US.UTF-8 two texts that are not the same can be equal.** The locale has no place in its order for `✓`, `✗`, `→`, an emoji and many other marks, so awk's `==` and `<`, and `[[ a < b ]]` of bash 5.3, pass over them: `$1 == "✓"` is true of `✗` too, and `x✓` equals `x`. sort goes by the length after that. `==` in `[[ ]]`, `case` and `[ ]` are not touched by it. The kit keeps this, `compare` and `awkEqual` among it. So never write `===` for awk's `==` beside such a mark.
 
 A text that is not UTF-8 is kept: the kit reads each bad byte as one mark and writes the same byte back (`decode`, `encode`). Never `.sort()`, `<` or `localeCompare` on text: `compareBytes` or `compare`. Upper and lower case differ by tool: `translate(loc, v, "[:upper:]", "[:lower:]")` for `tr`.
 
@@ -652,7 +655,7 @@ export function said_by(line: string): Prints {
 }
 ```
 
-`jq -R 'fromjson? | …'` over a transcript is `perLine(eachLine(st, path), (v, print) => …)`: a line that is no JSON is passed over. `null | .x` is null and no fault; `false // x` is `x`; `0` and `""` are true. jq prints one value on several lines when the text has newlines, so `tail -1` after it takes the last line, not the last value. jq's own expressions, in `test` and `sub`, are not POSIX: put each to `ere` only when it means the same there, and ask when it does not.
+`jq -R 'fromjson? | …'` over a transcript is `perLine(eachLine(st, path), (v, print) => …)`: a line that is no JSON is passed over. `null | .x` is null and no fault; `false // x` is `x`; `0` and `""` are true. A number that was read keeps the text it was written with, `1.0`, and one that a filter made does not. jq prints one value on several lines when the text has newlines, so `tail -1` after it takes the last line, not the last value. jq's own expressions, in `test` and `sub`, are not POSIX: put each to `ere` only when it means the same there, and ask when it does not.
 
 ## 5. What each operation stands for
 
@@ -668,7 +671,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `text.ts`, fixed text | `beforeFirst`, `beforeLast`, `afterFirst`, `afterLast`, `stripPrefix`, `stripSuffix`, `replaceFirst`, `replaceAll`, `trimStart`, `trimEnd`, `trim` |
 | `text.ts`, tr | `translate`, `drop`, `keepOnly`, `squeeze` |
 | `text.ts`, comparing | `compareBytes`, `compare`, `int`, `arith` |
-| `pattern.ts` | `glob`, `quoteGlob`, `dropStart`, `dropStartLongest`, `dropEnd`, `dropEndLongest`, `replaceGlob`; `ere`, `bre`, `quoteEre`, `test`, `match`, `sub`, `gsub`, with `Expression`, `Match`, `Replaced`; `grepLines`, `grepOnly`, `fixed` |
+| `pattern.ts` | `glob`, `quoteGlob`, `dropStart`, `dropStartLongest`, `dropEnd`, `dropEndLongest`, `replaceGlob`; `ere`, `bre`, `awkEre`, `quoteEre`, `test`, `match`, `sub`, `gsub`, with `Expression`, `Match`, `Replaced`; `grepLines`, `grepOnly`, `fixed` |
 | `printf.ts` | `fmtInt`, `fmtFixed`, `fmtGeneral`, `padEnd`, `padStart`, `quoteForShell` |
 | `awk.ts` | `fields`, `awkSplit`, `setField`, `Cells`; `awkSubstr`, `awkIndex`, `awkMatch`, `awkLower`, `awkUpper`, `awkChar`, `awkBy`; `awkVar`, `awkNumber`, `awkText`, `awkEqual`, `awkLess`; `AwkMap`, `SUBSEP` |
 | `jq.ts` | `fromJson`, `values`, `perLine`, `get`, `maybe`, `or`, `truthy`, `kindOf`, `items`, `keys`, `length`, `equal`, `order`, `join`, `object`, `rawText`, `toJson`, `tsv`; `Json`, `JsonNumber`, `JsonObject`, `JqError` |
@@ -685,7 +688,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `lock.ts` | `makeFolderOnly`, `createOnly`, `linkInto`, `takeLock`, `dropLock`, `holderAlive`, `olderThan` |
 | `clock.ts` | `now`, `pinnedNow`, `utcText`, `localText`, `seconds` |
 
-The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `toEnd`, `orSignal`, `noReader`, `streamOf` and `codeOf`. `unwritten` is the body of an operation still to come.
+The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `toEnd`, `orSignal`, `noReader`, `streamOf` and `codeOf`, and of `text.ts` `isWide`, `Range`, `merged`, `classOf`, `lowerOf`, `upperOf`, `casesOf`, `byteText`, `fromByteText`, `isAscii`, `badByte`, `unescaped` and `orderOf`. `unwritten` is the body of an operation still to come.
 
 ## 6. Forms that are written out by hand, in place
 

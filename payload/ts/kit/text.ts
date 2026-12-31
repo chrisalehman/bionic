@@ -385,10 +385,15 @@ export function mapLines(text: string, change: (line: string, n: number) => stri
   });
   return out;
 }
+/** The place behind the next mark, or the end. */
+function behind(text: string, mark: string, from: number): number {
+  const at = text.indexOf(mark, from);
+  return at === -1 ? text.length : at + mark.length;
+}
 /** `head -n <n>` */
 export function firstLines(text: string, n: number): string {
   let at = 0;
-  for (let i = 0; i < n && at < text.length; i++) at = text.indexOf("\n", at) + 1 || text.length;
+  for (let i = 0; i < n && at < text.length; i++) at = behind(text, "\n", at);
   return text.slice(0, at);
 }
 /** `tail -n <n>` */
@@ -459,7 +464,7 @@ function sortKey(loc: Locale, key: string, numeric: boolean, sep: string | undef
     let at = 0;
     for (let i = 1; i < field; i++) {
       if (mark === undefined) at += /^[ \t]*[^ \t]*/.exec(line.slice(at))?.[0].length ?? 0;
-      else at = line.indexOf(mark, at) + 1 || line.length + 1;
+      else at = behind(line, mark, at);
     }
     if (skip) at += /^[ \t]*/.exec(line.slice(at))?.[0].length ?? 0;
     return Math.min(char === 1 ? at : at + [...line.slice(at)].slice(0, char - 1).join("").length, line.length);
@@ -672,7 +677,7 @@ const trSets = once((ctype) => once((set): TrSet => {
   let at = 0;
   const one = (): number => {
     const [form = "", octal, letter] = /^\\(?:([0-7]{1,3})|([\s\S]))/.exec(text.slice(at, at + 4)) ?? [];
-    at += form.length || 1;
+    at += Math.max(form.length, 1);
     if (octal !== undefined) return Number.parseInt(octal, 8) & 255;
     return letter === undefined || letter === "\x80" ? all[at - 1] ?? 0 : ({ a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11 } as const)[letter] ?? letter.charCodeAt(0);
   };
