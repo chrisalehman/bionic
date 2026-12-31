@@ -1,0 +1,33 @@
+# The scripts a person or the host starts, one a line. tools/ts/launchers.ts writes each script's launcher from its row, and says
+# what each column holds. No line of a script is kept here: `early` and `until` are the beginnings of the lines at which the
+# generator cuts the script, which it reads at the commit tools/record/COMMIT names.
+path	start	codes	after	early	until	passes
+agents-src/render.sh	tools/ts/render.ts	any	2			
+hooks/bash-walls.sh	program	0 2	2		. "$BIONIC_LIB/context.sh"	bun
+hooks/canonical-sdlc-governing-skill.sh	program	0 2	2		. "$BIONIC_LIB/context.sh"	
+hooks/dispatch-preflight.sh	program	0 2	2		. "$BIONIC_LIB/context.sh"	
+hooks/engage.sh	program	0 2	0		. "$BIONIC_LIB/root.sh"	
+hooks/execution-recorder.sh	program	0	0		. "$BIONIC_LIB/context.sh"	
+hooks/opening-line.sh	program	0	0		LINE=	
+hooks/permission-answer.sh	program	0 2	2		. "$BIONIC_LIB/context.sh"	
+hooks/preflight-probe.sh	program	any	0		. "$BIONIC_LIB/root.sh"	
+hooks/ruling-push.sh	program	0	0	command -v jq	. "$_rp_lib/roster.sh"	
+hooks/session-poker.sh	program	any	0		. "$BIONIC_LIB/root.sh"	
+hooks/session-start.sh	program	0	0		SS_STANDING=	
+hooks/session-sweeper.sh	program	any	0		. "$BIONIC_LIB/roots.sh"	
+hooks/stop-check.sh	program	any	0		. "$BIONIC_LIB/roots.sh"	
+hooks/stop-orders.sh	program	any	0		. "$BIONIC_LIB/root.sh"	
+hooks/stop.sh	program	0 2	2		. "$BIONIC_LIB/context.sh"	
+hooks/watch-witness.sh	program	0	0		cd "$W_ROOT"	
+hooks/watch.sh	program	0 2	0		W_POKER=	
+payload/scripts/booked.sh	program	command	2		. "$BOOKED_SELF_DIR/lib/gate.sh"	
+payload/scripts/close-out.sh	program	any	2		. "${CO_LIB}/loader.sh"	
+payload/scripts/doctor.sh	program	any	2		. "${DOCTOR_LIB}/detect.sh"	
+payload/scripts/one-reader-check.sh	program	any	2		log_table=	
+payload/scripts/reader.sh	program	any	2		reader_main	
+payload/scripts/readings.sh	program	any	2		echo "rev=	
+payload/scripts/spawn-worktree.sh	program	any	2		contract()	
+payload/scripts/version.sh	program	any	2		. "${VERSION_LIB}/detect.sh"	
+tests/lib/lint.sh	tools/ts/lint.ts	any	2			
+tests/lib/release-check.sh	tools/ts/release-check.ts	any	2			
+tests/run.sh	tools/ts/run.ts	any	2			
