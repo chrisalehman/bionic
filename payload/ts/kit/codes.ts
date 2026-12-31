@@ -217,7 +217,6 @@ export function toEnd(st: Shell, run: () => number | Promise<number>): number | 
   };
   const atEnd = (code: number, handed = code): number | Promise<number> => {
     const work = st.traps.EXIT;
-    trap(st, "EXIT", undefined);
     return work === undefined ? code : chain(() => work(handed), () => code, caught);
   };
   const broken = (fault: unknown): number | Promise<number> => {

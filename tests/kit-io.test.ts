@@ -50,6 +50,8 @@ function said(program: string, words: readonly string[], how: { readonly cwd?: s
   const ran = spawnSync(program, words, { cwd: how.cwd ?? TMP, input: how.input ?? "", env: { ...process.env, ...how.env }, maxBuffer: Infinity, timeout: SLOW });
   return { out: ran.stdout.toString("latin1"), err: ran.stderr.toString("latin1"), rc: ran.status ?? 128 + (ran.signal === "SIGTERM" ? 15 : ran.signal === "SIGKILL" ? 9 : ran.signal === "SIGPIPE" ? 13 : 99) };
 }
+/** The words a launcher gives before the script's own arguments. */
+const launched = (door: string, bash: string): readonly string[] => [door, "self", bash];
 const latin = (text: string): string => Buffer.from(encode(text)).toString("latin1");
 /** Bash runs a script from a file, as it runs every script this program stands in for: with `-c` some of its statuses differ. */
 function script(text: string): string {
@@ -637,10 +639,11 @@ cases("JOBS", {
     },
   },
   "in the background it reads nothing and is deaf to INT and QUIT; leading its own group it hears them": {
-    sh: `/bin/bash -c 'trap -p' & wait $!; set -m; /bin/bash -c 'trap -p; ps -o pgid= -p $$ | tr -d " \\n" | grep -qx $$ && echo leads' & wait $!; set +m`,
+    sh: `/bin/bash -c 'kill -INT $$; kill -QUIT $$; echo deaf' & wait $!; set -m; /bin/bash -c 'kill -INT $$; echo deaf' & wait $!; echo $?; /bin/bash -c 'ps -o pgid= -p $$ | tr -d " \\n" | grep -qx $$ && echo leads' & wait $!; set +m`,
     kit: async (st) => {
-      await waitFor(st, start(st, ["/bin/bash", "-c", "trap -p"]));
-      await waitFor(st, start(st, ["/bin/bash", "-c", "trap -p; ps -o pgid= -p $$ | tr -d ' \\n' | grep -qx $$ && echo leads"], { group: true }));
+      await waitFor(st, start(st, ["/bin/bash", "-c", "kill -INT $$; kill -QUIT $$; echo deaf"]));
+      st.out(`${(await waitFor(st, start(st, ["/bin/bash", "-c", "kill -INT $$; echo deaf"], { group: true }))).rc}\n`);
+      await waitFor(st, start(st, ["/bin/bash", "-c", "ps -o pgid= -p $$ | tr -d ' \\n' | grep -qx $$ && echo leads"], { group: true }));
     },
   },
   "two at once, each waited for by its own": {
@@ -794,8 +797,8 @@ const whole: Readonly<Record<string, Whole>> = {
     },
   },
   "a signal with no trap ends the script in a `wait`, the EXIT trap run and its own `exit` of no account": {
-    sh: `trap 'echo E; exit 7' EXIT; (sleep 0.3; kill -TERM $$) & sleep 5 & wait $!; echo on`,
-    kit: async (st) => { trap(st, "EXIT", () => { st.out("E\n"); exit(7); }); start(st, later(0.3, "TERM")); await waitFor(st, start(st, ["sleep", "2"])); st.out("on\n"); },
+    sh: `trap 'echo E $?; exit 7' EXIT; (sleep 0.3; kill -TERM $$) & sleep 5 & wait $!; echo on`,
+    kit: async (st) => { trap(st, "EXIT", (rc) => { st.out(`E ${rc}\n`); exit(7); }); start(st, later(0.3, "TERM")); await waitFor(st, start(st, ["sleep", "2"])); st.out("on\n"); },
   },
   "and in a `sleep`": {
     sh: `trap 'echo E' EXIT; (sleep 0.3; kill -HUP $$) & sleep 2; echo on`,
@@ -813,6 +816,20 @@ const whole: Readonly<Record<string, Whole>> = {
   "a trap of a subshell goes with it": {
     sh: `trap 'echo main' USR1; ( trap 'echo sub' USR1 ); (sleep 0.3; kill -USR1 $$) & sleep 2 & wait $!; echo $?`,
     kit: async (st) => { trap(st, "USR1", () => { st.out("main\n"); }); subshell(st, (st) => { trap(st, "USR1", () => { st.out("sub\n"); }); }); start(st, later(0.3, "USR1")); st.out(`${(await waitFor(st, start(st, ["sleep", "2"]))).rc}\n`); },
+  },
+  "a trap set only in a subshell leaves the signal to the system after it": {
+    sh: `( trap 'echo sub' TERM ); (sleep 0.3; kill -TERM $$) & sleep 2 & wait $!; echo on`,
+    kit: async (st) => { subshell(st, (st) => { trap(st, "TERM", () => { st.out("sub\n"); }); }); start(st, later(0.3, "TERM")); await waitFor(st, start(st, ["sleep", "2"])); st.out("on\n"); },
+  },
+  "a job reads nothing of the script's input, and one with a group of its own reads it": {
+    input: "one\ntwo\n",
+    sh: `/bin/cat & wait $!; IFS= read -r a; echo "$a"; set -m; /bin/cat & wait $!; set +m; IFS= read -r a; echo $?`,
+    kit: async (st) => {
+      await waitFor(st, start(st, ["/bin/cat"]));
+      st.out(`${stdinLine().out}\n`);
+      await waitFor(st, start(st, ["/bin/cat"], { group: true }));
+      st.out(`${stdinLine().rc}\n`);
+    },
   },
   "a trap whose signal came while the script worked runs before it ends": {
     sh: `trap 'echo T; exit 5' TERM; kill -TERM $$; :`,
@@ -898,12 +915,19 @@ describe("PROGRAM", () => {
           return { out: heard.stdout.toString("latin1"), err: heard.stderr.toString("latin1").split("\n").filter((line) => !/^under: line|^\/.*: line \d+: +\d+ |Terminated: 15|Interrupt: 2|User defined|^\/.*: (?:write error|No such file)/.test(line)).join("\n"), rc: heard.status ?? -1 };
         };
         const shell = ran([bash, script(one.sh)]);
-        const kit = ran([process.execPath, main, name, "self", `${version.major}.${version.minor}`]);
+        const kit = ran([process.execPath, main, ...launched(name, `${version.major}.${version.minor}`)]);
         expect(kit).toEqual(shell);
       }, SLOW);
     }
   }
 });
+
+test("all of a text reaches a slow reader of a stream that does not wait", () => {
+  const main = program(`more.doors.long = (st) => { st.out("x".repeat(1000000)); st.err("whole"); };`);
+  const free = "use Fcntl; fcntl(STDOUT, F_SETFL, O_NONBLOCK) or die; exec @ARGV";
+  const heard = said("/bin/bash", ["-c", `/usr/bin/perl -e '${free}' "$@" | { sleep 0.5; wc -c | tr -d ' '; }`, "under", process.execPath, main, ...launched("long", "3.2")]);
+  expect(heard).toEqual({ out: "1000000\n", err: "whole", rc: 0 });
+}, SLOW);
 
 describe("PARTS", () => {
   const main = program(`
@@ -933,7 +957,7 @@ more.doors.none = async (st) => { st.out(String((await waitFor(st, startPart(st,
 `);
   const temp = join(TMP, "parts-temp");
   mkdirSync(temp);
-  const door = (name: string, input = ""): Heard => said(process.execPath, [main, name, "self", "5.3"], { input, env: { TMPDIR: temp } });
+  const door = (name: string, input = ""): Heard => said(process.execPath, [main, ...launched(name, "5.3")], { input, env: { TMPDIR: temp } });
   const whole_state = {
     self: "", args: ["", "a b"], pid: true, own: true, bash: { major: 5, minor: 3 }, OBS: "\u00c3\u00a9\udcff\0", LIST: ["a", ["b"], { c: null }], SEEN: ["x"], AT: [["k", [1]]], GONE: true, FAR: null,
     loaded: ["a.sh"], options: { pipefail: true, nounset: false, noglob: false, nocasematch: false }, IFS: ",", PWD: "/", A: "1", B: "2", traps: [], sub: false,
@@ -992,7 +1016,7 @@ more.doors.time = (st) => { const at = Number(childSeconds()); run(st, ["/bin/ba
     const started = (words: readonly string[]): readonly string[] => spawnSync(words[0] ?? "", words.slice(1), { cwd: project, env, encoding: "latin1" }).stdout.split("\n").sort();
     // The script's own shell counts itself in SHLVL; the launcher between is that shell.
     const shell = started(["/bin/bash", "-c", "/usr/bin/env; echo undefined"]).filter((line) => line !== "" && !line.startsWith("SHLVL="));
-    const kit = (door: string): readonly string[] => started([built, door, "self", "3.2"]).filter((line) => line !== "" && !line.startsWith("SHLVL="));
+    const kit = (door: string): readonly string[] => started([built, ...launched(door, "3.2")]).filter((line) => line !== "" && !line.startsWith("SHLVL="));
     expect(kit("env")).toEqual(shell);
     const part = kit("part");
     expect(part.slice(0, -1)).toEqual(shell);
@@ -1002,7 +1026,7 @@ more.doors.time = (st) => { const at = Number(childSeconds()); run(st, ["/bin/ba
   test("every case of a program of its own holds for the built one", () => {
     chmodSync(built, 0o755);
     const [name = "", one] = Object.entries(whole).find(([name]) => name.startsWith("`exec`: the program")) ?? [];
-    const heard = said("/bin/bash", ["-c", `"$@"; exit $?`, "under", built, name, "self", "3.2"], { input: one?.input ?? "" });
+    const heard = said("/bin/bash", ["-c", `"$@"; exit $?`, "under", built, ...launched(name, "3.2")], { input: one?.input ?? "" });
     expect({ out: heard.out, rc: heard.rc }).toEqual({ out: "same\nname 1 2 /\nin\n", rc: 141 });
   }, SLOW);
 });

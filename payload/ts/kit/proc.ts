@@ -2,8 +2,8 @@
 import { dlopen } from "bun:ffi";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes, randomInt } from "node:crypto";
-import { accessSync, closeSync, constants as access, fstatSync, openSync, readFileSync, readSync, statSync, unlinkSync, writeSync } from "node:fs";
-import { constants } from "node:os";
+import { accessSync, closeSync, constants, fstatSync, openSync, readFileSync, readSync, statSync, unlinkSync, writeSync } from "node:fs";
+import { constants as system } from "node:os";
 import { isAbsolute, resolve } from "node:path/posix";
 import type { Answer, BashVersion, LocaleName, Shell, TrapName, Voice } from "../shapes.ts";
 import { atLeast, CRASH, during, exit, ok, orSignal, trap } from "./codes.ts";
@@ -57,7 +57,7 @@ function runs(path: string): "yes" | "no" | "none" {
     return "none";
   }
   try {
-    accessSync(path, access.X_OK);
+    accessSync(path, constants.X_OK);
     return "yes";
   } catch {
     return "no";
@@ -237,7 +237,7 @@ function codeOf(error: unknown): unknown {
   return error instanceof Error && "code" in error ? error.code : undefined;
 }
 function statusOf(code: number | null, signal: NodeJS.Signals | null): number {
-  return code ?? 128 + (signal === null ? 0 : constants.signals[signal]);
+  return code ?? 128 + (signal === null ? 0 : system.signals[signal]);
 }
 
 // ---- running one, and waiting for its end
