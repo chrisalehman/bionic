@@ -30,7 +30,14 @@ sub enter {
 
 sub slurp { my ($p) = @_; open my $h, '<:raw', $p or return ''; local $/; my $t = <$h>; defined $t ? $t : '' }
 sub append { my ($p, $t) = @_; sysopen my $h, $p, O_WRONLY | O_CREAT | O_APPEND or return; syswrite $h, $t; close $h }
-sub locked { my ($name, $act) = @_; open my $h, '>>', "$W/o/$name.lock" or die "no lock $name: $!"; flock $h, LOCK_EX; my @r = $act->(); close $h; wantarray ? @r : $r[0] }
+# A test may stop a process for good while it holds a lock. So a lock is waited for no longer than ten seconds, or $within,
+# and then gone past: each guards one short write, but for the look at a folder, which may take its time.
+sub locked {
+  my ($name, $act, $within) = @_; $within //= $name eq 'folder' ? 9e9 : 10;
+  open my $h, '>>', "$W/o/$name.lock" or die "no lock $name: $!"; my $until = Time::HiRes::time() + $within;
+  until (flock $h, LOCK_EX | LOCK_NB) { last if Time::HiRes::time() > $until; Time::HiRes::sleep(0.005) }
+  my @r = $act->(); close $h; wantarray ? @r : $r[0];
+}
 
 # ---- the clock
 # The pinned clock stands still. It moves on by one second when a test calls a door, and to a sleep's end when the sleep
@@ -86,7 +93,7 @@ sub nap {
     my $asked = slurp("$W/o/asked"); my $waits = $asked =~ /\b$shell\b/ ? 1 : 0; unlink "$W/o/asked" if $waits;
     append("$W/o/naps", "$waits $n\n"); my @sum = (0, 0); for (split /\n/, slurp("$W/o/naps")) { my ($k, $t) = split / /; $sum[$k] += $t }
     move($n, $sum[1]) if $sum[1] >= 5; move($n, $sum[0]) if $sum[1] < 5 && $sum[0] >= 120;
-  });
+  }, 1);
 }
 
 # A file's time is a real one on the disk. `pinned` says what it is on the pinned clock, and `real` where to put a pinned one.

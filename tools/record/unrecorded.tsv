@@ -1,1 +1,9 @@
 # The doors with no recording, each with its reason, a tab between. record.sh names a door that has neither.
+PreToolUse[Skill] hooks/opening-line.sh	No old test starts it.
+UserPromptExpansion[^(bionic:)?canonical-sdlc$] hooks/opening-line.sh	No old test starts it.
+verb promote	No old test starts it.
+SubagentStart hooks/execution-recorder.sh evidence	No old test starts it with this argument.
+SubagentStart hooks/execution-recorder.sh adversarial	No old test starts it with this argument.
+SubagentStart hooks/execution-recorder.sh structure	No old test starts it with this argument.
+SubagentStart hooks/execution-recorder.sh severity	No old test starts it with this argument.
+SubagentStart hooks/execution-recorder.sh build	Only one-home.test.sh starts it with this argument, and that file is not recorded: one of its checks compares two pipes by name, /dev/fd/<n>, which the fence does not let a program open.

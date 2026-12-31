@@ -37,36 +37,40 @@ put() {  # <kept folder>
   cp "$1/commit" "$to/commit" && say "the recordings are in $to"
 }
 
-# The stand-in programs of a world, and its clock, which starts now at the pinned second named.
+# The stand-in programs of a world, what a tapped door sources, and the world's clock, which starts now at the pinned second named.
 stand_ins() {  # <world> <pinned second>
   local w="$1" d
-  mkdir -p "$w/b/real" "$w/o" && ln -sf /bin/sleep "$w/b/real/sleep" || return 1
+  mkdir -p "$w/b/real" "$w/o/calls" "$w/o/open" && ln -sf /bin/sleep "$w/b/real/sleep" || return 1
   for d in date sleep touch stat mktemp git cksum shasum sysctl memory_pressure df node npm npx; do
     printf '#!%s\nBEGIN { unshift @INC, "%s" } @ARGV = ("%s", "%s", @ARGV); do "%s/standin.pl"; die $@ if $@;\n' "$PERL" "$HERE" "$w" "$d" "$HERE" > "$w/b/$d"; chmod +x "$w/b/$d"
   done
   printf '%s' "$GIT" > "$w/o/git"; : > "$w/o/clock"; echo '* filter=rec' > "$w/o/attributes"
   printf '[init]\n\tdefaultBranch = main\n' > "$w/o/gitconfig"
   printf '%s\n%s\n%s' "$(/bin/date +%s)" "$2" "$FIXED" > "$w/o/clock.start"
+  # Sourced at the head of every door's first line of code: World.pm puts it there. A door inside a recorded call is only
+  # noted. Three kinds of door run as if they had no tap, for the recorder starts a door's bash a second time: one started
+  # with a BASH_ENV, by which a test counts what that bash does, one whose bash is told to trace, and one with a line of the
+  # test's own before the tap, which has then run already. o/traced has a line for each.
+  # Printed, not a here-document: bash would put that in the folder it stands in, which the fence may have closed.
+  printf '%s\n' "_rec_first() { local l; while IFS= read -r l; do l=\"\${l#\"\${l%%[![:space:]]*}\"}\"; case \"\$l\" in ''|'#'*) ;; *'/o/tap.sh; '*) return 0 ;; *) return 1 ;; esac; done < \"\$0\"; }" \
+    "if [ -n \"\${REC_GO:-}\" ]; then unset REC_GO; [ -z \"\${REC_CODE:-}\" ] || { _REC_CODE=\"\$REC_CODE\"; unset REC_CODE; exit() { local c=\"\${1:-\$?}\"; [ \"\$BASH_SUBSHELL\" -gt 0 ] || printf '%s\\n' \"\$c\" > \"\$_REC_CODE\"; builtin exit \"\$c\"; }; }" \
+    "elif [ -n \"\${REC_IN:-}\" ]; then printf '%s\\t%s\\n' \"\$REC_IN\" \"\${0##*/} \${1:-}\" >> '$w/o/inner' 2>/dev/null" \
+    "elif [ -n \"\${BASH_ENV:-}\" ] || case \$- in *x*) ;; *) false ;; esac || ! _rec_first; then printf '%s\\t%s\\n' '$(cat "$w/o/test" 2>/dev/null)' \"\${0##*/} \${1:-}\" >> '$w/o/traced' 2>/dev/null" \
+    "else REC_PPID=\"\$PPID\" exec $PERL -I'$HERE' '$HERE/tap.pl' '$w' \"\$BASH\" \"\$0\" \"\$@\"; fi" "unset -f _rec_first" > "$w/o/tap.sh"
 }
 
 # ---- one test file, in a world of its own
 
 world() {  # <number> <test file>
-  local w="$RUN/r$1" name="${2%.test.sh}" d f rc began t why="" calls
+  local w="$RUN/r$1" name="${2%.test.sh}" d f rc began t why="" fails calls
   began="$(/bin/date +%s)"
-  mkdir -p "$w/t" "$w/h" "$w/b" "$w/o/calls" "$w/o/open" "$w/o/gate" \
+  mkdir -p "$w/t" "$w/h" "$w/o/gate" \
     && GIT_COMMITTER_NAME=Recorder GIT_COMMITTER_EMAIL=recorder@example.invalid GIT_COMMITTER_DATE="$((CLOCK - 3600))" git clone -q --shared "$RUN/g" "$w/p" 2>/dev/null || { printf '%s\tnot-recorded\t0\t0\tits world could not be made\n' "$name" >> "$KEEP/ran.tsv"; say "no world for $2"; return 1; }
   printf '%s' "$COMMIT" > "$w/o/commit"; printf '%s' "$name" > "$w/o/test"
   printf '[user]\n\tname = Recorder\n\temail = recorder@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$w/h/.gitconfig"
   # The gate gives a request the next number after the highest it holds. On a Mac in use that is no small one, so a test's
   # own gate, which begins at 1, never meets the number its test file itself was let in by.
   mkdir -p "$w/o/gate/requests"; printf 'key=before\nkind=work\nended=%s\nrc=0\n' "$((CLOCK - 3600))" > "$w/o/gate/requests/4711"
-  # Sourced at the head of every door's first line of code: World.pm puts it there. A door inside a recorded call is only noted. So is one started with a BASH_ENV, by which a test counts what
-  # the door's own bash does, or with bash told to trace: the recorder would start that bash twice.
-  printf '%s\n' "if [ -n \"\${REC_GO:-}\" ]; then unset REC_GO; [ -z \"\${REC_CODE:-}\" ] || { _REC_CODE=\"\$REC_CODE\"; unset REC_CODE; exit() { local c=\"\${1:-\$?}\"; [ \"\$BASH_SUBSHELL\" -gt 0 ] || printf '%s\\n' \"\$c\" > \"\$_REC_CODE\"; builtin exit \"\$c\"; }; }" \
-    "elif [ -n \"\${REC_IN:-}\" ]; then printf '%s\\t%s\\n' \"\$REC_IN\" \"\${0##*/} \${1:-}\" >> '$w/o/inner' 2>/dev/null" \
-    "elif [ -n \"\${BASH_ENV:-}\" ] || case \$- in *x*) ;; *) false ;; esac; then printf '%s\\t%s\\n' '$name' \"\${0##*/} \${1:-}\" >> '$w/o/traced' 2>/dev/null" \
-    "else REC_PPID=\"\$PPID\" exec $PERL -I'$HERE' '$HERE/tap.pl' '$w' \"\$BASH\" \"\$0\" \"\$@\"; fi" > "$w/o/tap.sh"
   stand_ins "$w" "$CLOCK"; t="$(head -1 "$w/o/clock.start")"
   $PERL -I"$HERE" -MWorld -MDigest::SHA=sha1_hex -e 'World::enter(shift); for my $f (@ARGV) { my $t = World::slurp($f); World::append("$World::W/o/shipped", $f =~ s{.*/}{}r . " " . sha1_hex($t) . "\n"); my $n = World::tapped($t, $f); next if $n eq $t; open my $h, ">:raw", $f or die "no $f: $!"; print $h $n; close $h or die }' \
     "$w" "$w"/p/hooks/*.sh "$w"/p/payload/scripts/*.sh "$w"/p/tests/*.test.sh || return 1
@@ -74,6 +78,9 @@ world() {  # <number> <test file>
   # What was there before the clock starts is an hour old by it.
   $PERL -MFile::Find -e 'my $t = shift; finddepth({ no_chdir => 1, wanted => sub { utime $t, $t, $_ unless -l $_ } }, @ARGV)' "$((t - 3600))" "$w/p" "$w/h" "$w/t"
   find "$w/p" -type l -exec touch -h -t "$(/bin/date -r "$((t - 3600))" +%Y%m%d%H%M.%S)" {} +
+
+  # The first look at the world reads every file in it. It is made here, so that no door has to wait for it.
+  $PERL -I"$HERE" -MWorld -e 'World::enter(shift); World::folder($World::W, qw(t h p))' "$w"
 
   # The runner writes what the test says to a file, and takes it away at its end. A second name for it keeps it.
   ( while [ ! -e "$w/o/output" ] && [ -d "$w/o" ] && [ ! -e "$w/o/over" ]; do ln "$w"/t/*/"$2.out" "$w/o/output" 2>/dev/null || /bin/sleep 0.05; done ) &
@@ -89,13 +96,17 @@ world() {  # <number> <test file>
   # It names the world in its line, or stands in one of its folders.
   pkill -KILL -f "$w/" 2>/dev/null
   /usr/sbin/lsof -w -a -u "$(id -u)" -d cwd -Fpn 2>/dev/null | awk -v w="$w/" '/^p/ { p = substr($0, 2) } /^n/ && index($0 "/", w) == 2 { print p }' | xargs kill -KILL 2>/dev/null
-  if [ "$rc" -eq 0 ] && grep -q '^Gating: 1 passed, 0 failed$' "$KEEP/logs/$name.log"; then
+  # A check that fails only because the file is recorded, by disturbed.tsv, leaves the recording whole.
+  fails="$(sed -n 's/^FAIL: //p' "$KEEP/output/$name.txt")"
+  if { [ "$rc" -eq 0 ] && grep -q '^Gating: 1 passed, 0 failed$' "$KEEP/logs/$name.log"; } \
+    || { [ -n "$fails" ] && grep -q "^$name.test.sh: .* failed  sections=[0-9]* setup=0$" "$KEEP/output/$name.txt" && [ -z "$(printf '%s\n' "$fails" | grep -vE "$(awk -F'\t' -v t="$name" '$1 == t { print $2 } END { print "^$" }' "$HERE/disturbed.tsv")")" ]; }; then
     $PERL -I"$HERE" "$HERE/finish.pl" world "$w" "$KEEP" "$name" || why="its recording could not be kept"
   elif [ "$rc" -eq 124 ]; then why="stopped at its limit of $LIMIT s"
   else why="$(grep -aE '^ *(FAIL|✗)|not ok|command not found' "$KEEP/logs/$name.log" | head -3 | cut -c1-200 | tr '\n\t' ';  ')"; why="failed: ${why:-exit $rc}"; fi
   calls="$(ls "$w/o/calls" | grep -c '\.json$')"
+  t="$([ -z "$why" ] && echo recorded || echo not-recorded)"; [ -n "$why" ] || [ -z "$fails" ] || why="recorded, though it fails $(printf '%s\n' "$fails" | wc -l | tr -d ' ') checks of disturbed.tsv"
   # A name of the run's own folder is no part of a reason.
-  printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$([ -z "$why" ] && echo recorded || echo not-recorded)" "$calls" "$(( $(/bin/date +%s) - began ))" "${why//$RUN/$FIXED}" >> "$KEEP/ran.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$t" "$calls" "$(( $(/bin/date +%s) - began ))" "${why//$RUN/$FIXED}" >> "$KEEP/ran.tsv"
   say "$name: ${why:-recorded}, $calls calls, $(( $(/bin/date +%s) - began )) s"
   [ -n "${REC_KEEP_WORLD:-}" ] || { chmod -R u+rwX "$w" 2>/dev/null; rm -rf "$w"; }
 }

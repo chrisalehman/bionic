@@ -173,6 +173,39 @@ describe("COMMIT", () => {
     expect(start(RECORD, ["--after", join(TMP, "nowhere"), "log.test.sh"]).rc).toBe(2);
   }, 300_000);
 
+  test("a file that fails a check is recorded only where each such check is listed as the recorder's own doing", () => {
+    // Inside the fence this file fails many checks and starts one door: it writes in the system's own temp folder.
+    const row = (name: string, listed: string): readonly string[] => {
+      const tools = join(repository(name), "tools/record");
+      writeFileSync(join(tools, "disturbed.tsv"), listed);
+      const made = record(name.replace("lists", "made"), tools, ["doctor-restart.test.sh"]);
+      return [...(lines(join(made, "ran.tsv"))[0] ?? "").split("\t").slice(0, 3), String(existsSync(join(made, "calls/doctor-restart.jsonl")))];
+    };
+    expect(row("lists-some", "doctor-restart\t^[1-3]: \ta reason\nlog\t.\tanother\n")).toEqual(["doctor-restart", "not-recorded", "1", "false"]);
+    expect(row("lists-all", "doctor-restart\t^[0-9A-Za-z-]+:? \ta reason\n")).toEqual(["doctor-restart", "recorded", "1", "true"]);
+  }, 300_000);
+
+  test("a door is started once: one with a line of the test's own before the tap runs untouched and is noted", () => {
+    const world = join(TMP, "door", "r01");
+    for (const one of ["p/hooks", "t", "h"]) mkdirSync(join(world, one), { recursive: true });
+    const door = "#!/bin/bash\n# a door\n\n  # and what it does\necho door >> \"$1\"\n";
+    mkdirSync(join(world, "o"));
+    writeFileSync(join(world, "p/hooks/door.sh"), door);
+    writeFileSync(join(world, "o/test"), "a");
+    writeFileSync(join(world, "o/commit"), COMMIT);
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    const tapped = door.replace("echo", `[ "\${BASH_SOURCE[0]}" != "$0" ] || . ${world}/o/tap.sh; echo`);
+    const run = (name: string, text: string): { readonly said: string; readonly recorded: number; readonly traced: string } => {
+      writeFileSync(join(world, "p/hooks/door.sh"), text);
+      const out = join(world, "t", name);
+      expect(spawnSync("/bin/bash", [join(world, "p/hooks/door.sh"), out], { cwd: world, env: { PATH: `${join(world, "b")}:/usr/bin:/bin` } }).status).toBe(0);
+      const traced = join(world, "o/traced");
+      return { said: readFileSync(out, "utf8"), recorded: readdirSync(join(world, "o/calls")).length, traced: existsSync(traced) ? readFileSync(traced, "utf8") : "" };
+    };
+    expect(run("one", tapped)).toEqual({ said: "door\n", recorded: 1, traced: "" });
+    expect(run("two", tapped.replace("# a door", 'echo plant >> "$1"'))).toEqual({ said: "plant\ndoor\n", recorded: 1, traced: `a\tdoor.sh ${join(world, "t/two")}\n` });
+  }, 60_000);
+
   test("outside the fence nothing is recorded, whatever the environment says", () => {
     const keep = join(TMP, "no-fence");
     mkdirSync(keep);
@@ -258,6 +291,51 @@ describe("TWICE", () => {
     const world = readFileSync(join(tools, "World.pm"), "utf8");
     writeFileSync(join(tools, "World.pm"), world.replace('"x $who\\n"', '""'));
     expect(clock("late", tools)).toEqual([1800032403, 1800032405]);
+  }, 60_000);
+
+  test("a script of the test's own that sleeps a second to be found at work is found for three", () => {
+    const world = join(TMP, "work", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    writeFileSync(join(world, "one.sh"), "sleep 1\n");
+    const took = (words: readonly string[]): number => {
+      const began = performance.now();
+      expect(spawnSync("/bin/bash", words, { cwd: world, env: { PATH: `${join(world, "b")}:/usr/bin:/bin` } }).status).toBe(0);
+      return performance.now() - began;
+    };
+    expect(took(["one.sh"])).toBeGreaterThan(3000);
+    expect(took(["-c", "sleep 1; :"])).toBeLessThan(2900);
+  }, 60_000);
+
+  test("a process stopped for good while it holds a lock keeps no other waiting", () => {
+    const world = join(TMP, "stopped-lock", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    const held = `/usr/bin/perl -MFcntl=:flock -e 'open my $h, ">>", "o/naps.lock" or die; flock $h, LOCK_EX; print "held\\n"; close STDOUT; sleep 60' > held & h=$!
+      until [ -s held ]; do /bin/sleep 0.05; done; kill -STOP $h; sleep 0.1; echo $?; kill -KILL $h`;
+    const began = performance.now();
+    const heard = spawnSync("/bin/bash", ["-c", held], { cwd: world, encoding: "utf8", env: { PATH: `${join(world, "b")}:/usr/bin:/bin` }, timeout: 20_000 });
+    expect({ out: heard.stdout, quick: performance.now() - began < 8000 }).toEqual({ out: "0\n", quick: true });
+  }, 60_000);
+
+  test("a second slept in a line given to a shell moves the clock inside a door, and one in a loop does not", () => {
+    const world = join(TMP, "line", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    const said = (line: string): number => {
+      const heard = spawnSync("/bin/bash", ["-c", line], { cwd: world, encoding: "utf8", env: { PATH: `${join(world, "b")}:/usr/bin:/bin`, REC_IN: "0001" } });
+      return Number(heard.stdout.trim()) - 1800032400;
+    };
+    expect([said("for i in 1 2; do sleep 1; done; date +%s"), said("sleep 1; date +%s")]).toEqual([0, 1]);
+  }, 60_000);
+
+  test("a trace of git begins with the words the test gave it", () => {
+    const world = join(TMP, "traced-git", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    const line = "git init -q r && GIT_TRACE2_EVENT=$PWD/trace git -C r status --porcelain && git -C r log --oneline; cat trace";
+    const heard = spawnSync("/bin/bash", ["-c", line], { cwd: world, encoding: "utf8", env: { PATH: `${join(world, "b")}:/usr/bin:/bin`, HOME: world } });
+    expect(heard.stdout).toMatch(/"argv":\["git","-C","r",.*"status","--porcelain"\]/);
   }, 60_000);
 
   test("git's first branch is main in every home, unless the test itself says otherwise", () => {

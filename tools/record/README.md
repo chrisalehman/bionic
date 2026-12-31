@@ -28,7 +28,7 @@ The judge uses the same list. For a call of a `test` row it can hold the program
 
 `--width <n>` says how many test files run at once; it is 4 unless said. A whole making takes hours, so one that is stopped can be gone on with: `--after <its kept folder>` takes over each test file it has whole and runs only the rest. The same makes a failed file again.
 
-Only a test file that passes is recorded from. `ran.tsv` has a line for each: name, `recorded` or `not-recorded`, calls, seconds, reason.
+Only a test file that passes is recorded from. `ran.tsv` has a line for each: name, `recorded` or `not-recorded`, calls, seconds, reason. The recorder slows every program a door starts, so a check that counts or times programs may fail for that alone. `disturbed.tsv` names such checks, each with its reason. A file that fails no other is recorded, and its line says how many it failed.
 
 ## What a recording holds
 
@@ -44,7 +44,7 @@ Only a test file that passes is recorded from. `ran.tsv` has a line for each: na
 | `began` | The commit, written first: what `--after` goes by. |
 | `made-in` | Three lines: the fixed run folder, the locale, the time zone. |
 | `unended.tsv` | Calls that never ended, because their test killed them and all around them. They have no recording. |
-| `traced.tsv` | Calls started with a `BASH_ENV` or under bash's trace, by which a test counts what the door's own bash does. They ran untouched and have no recording. |
+| `traced.tsv` | Calls the recorder left alone, since it starts a door's bash a second time: those with a `BASH_ENV` or under bash's trace, by which a test counts what that bash does, and those of a copy with a line of the test's own ahead of the recorder's. They have no recording. |
 | `logs/` | What the runner said of each test file, in the kept folder only. |
 
 A call has these fields:
@@ -84,4 +84,4 @@ A folder is a content too: a line for each name, `<kind> <mode> <time> <id> <nam
 
 ## The other files here
 
-`World.pm` holds the clock, the fixed form and the store. `tap.pl` records one call: one line, put before the first line of code of every door in the clone, hands the call to it. `standin.pl` is every stand-in. `filter.pl` keeps the run's path out of what git stores. `finish.pl` gathers, counts the doors and compares. `unrecorded.tsv` lists the doors with no recording, each with its reason. They are shell and Perl, not TypeScript, because they last only as long as there is shell to record.
+`World.pm` holds the clock, the fixed form and the store. `tap.pl` records one call: one line, put before the first line of code of every door in the clone, hands the call to it. `standin.pl` is every stand-in. `filter.pl` keeps the run's path out of what git stores. `finish.pl` gathers, counts the doors and compares. `disturbed.tsv` lists the checks that fail only because their file is recorded. `unrecorded.tsv` lists the doors with no recording, each with its reason. They are shell and Perl, not TypeScript, because they last only as long as there is shell to record.
