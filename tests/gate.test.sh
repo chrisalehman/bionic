@@ -1217,7 +1217,7 @@ gq_run() {  # <dir> [<bin>] — the nested runner over its one suite, git's own 
       BIONIC_BUSY_DIR="$1" PATH="${2:+$2:}$PATH" bash tests/run.sh --only gq.test.sh >"$1/out" 2>&1 ); local rc=$?
   printf '%s|%s' "$rc" "$(cat "$1/repo.seen" 2>/dev/null)"
 }
-GQ_LINE='export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0'
+GQ_LINE='export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0 GIT_CONFIG_KEY_2=init.defaultBranch GIT_CONFIG_VALUE_2=main'
 gq_tree "$WORLD_ROOT/gq" "$REPO_ROOT/tests/run.sh"
 # This git starts the real one by its full path, as Apple's does, so the count is held to a full path on every machine.
 mkdir "$WORLD_ROOT/gq-bin" && printf '#!/bin/bash\nexec "%s" "$@"\n' "$(command -v git)" > "$WORLD_ROOT/gq-bin/git" && chmod +x "$WORLD_ROOT/gq-bin/git"
@@ -1229,6 +1229,25 @@ expect_eq "GQ.2 anchor: the runner states the setting on one line, which the mut
 gq_tree "$WORLD_ROOT/gq-mutant" "$WORLD_ROOT/run.mutant.sh"
 expect_eq "GQ.3 mutant: the runner without that line runs the suite, and its commit starts git maintenance (rc|commits maintenances)" \
   "0|1 1" "$(gq_run "$WORLD_ROOT/gq-mutant" | sed 's/|[0-9]* /|/')"
+# fails-when: the runner leaves a new repository's first branch to the person's git settings, so a plain `git init` under settings that name trunk makes trunk.
+gq_branch() {  # <dir> <runner> — a scratch tree whose one suite makes a repository by a plain git init where the person's settings name trunk, and records its first branch
+  gq_tree "$1" "$2"
+  cat > "$1/tests/gq.test.sh" <<'SUITE'
+#!/bin/bash
+set -uo pipefail
+. "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/assert.sh"
+R="$(cd "$(dirname "$0")/.." && pwd -P)/repo"
+git config --file "$R.gitconfig" init.defaultBranch trunk
+export GIT_CONFIG_GLOBAL="$R.gitconfig" GIT_CONFIG_NOSYSTEM=1
+git init -q "$R" && git -C "$R" symbolic-ref --short HEAD > "$R.seen"
+expect_eq "the repository was made" 0 "$?"
+finish
+SUITE
+}
+gq_branch "$WORLD_ROOT/gq-branch" "$REPO_ROOT/tests/run.sh"; gq_branch "$WORLD_ROOT/gq-branch-mutant" "$WORLD_ROOT/run.mutant.sh"
+expect_eq "GQ.4 a repository a plain git init makes under the runner has main as its first branch where the person's settings name trunk, and trunk under the runner without that line (runner|mutant)" \
+  "0|main|0|trunk" "$(gq_run "$WORLD_ROOT/gq-branch")|$(gq_run "$WORLD_ROOT/gq-branch-mutant")"
 
 section "§RUN-TIMES — each request names the run that asked it and when, and the gate reads a run's ask and admission back"
 # fails-when: a resumed request's run is read at the request's own asked= (RT.4 reads 1000); a run with a request never

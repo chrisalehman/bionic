@@ -13,8 +13,8 @@ unset _BIONIC_RUN_SIGDFL
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
-# No git maintenance or gc in a suite's repository: a detached repack races a copy.
-export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0
+# No git maintenance or gc in a suite's repository: a detached repack races a copy. A repository a suite makes names its first branch main whatever the person's git settings say: a suite fetches and pushes that branch by name.
+export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0 GIT_CONFIG_KEY_2=init.defaultBranch GIT_CONFIG_VALUE_2=main
 # A test file reaches no host: git moves local repositories only, no host token is inherited, and a refusing gh sits behind the pin (a stand-in a test puts ahead on its PATH wins).
 export GIT_ALLOW_PROTOCOL=file
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN
