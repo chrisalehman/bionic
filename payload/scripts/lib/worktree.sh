@@ -194,9 +194,8 @@ NESTED
 # lease hands one out. The branch is never deleted: the tree is the lease, the branch the work.
 _wt_say() { printf '%s: %s\n' "${WORKTREE_CONTRACT_PROG:-spawn-worktree}" "$*"; }
 WT_REFUSED=""   # the last refusal
-# The reasons a lift opens. Any other names a thing the act lacks, is asked twice in a landing, or guards what no undo restores.
 WT_LIFTS=" past-judgment integrate-row unjudged goal-unverdicted disk-low brief-unrendered "
-wt_lift() {  # <refusal> -> 0 a lift of its reason stands; 1 none, WT_LIFT_SAID what the refusal ends with
+wt_lift() {
   WT_LIFT_SAID=""
   case "$WT_LIFTS" in *" ${1%% *} "*) ;; *) return 1 ;; esac
   bionic_need acts.sh lift_typed || return 1

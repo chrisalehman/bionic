@@ -1273,7 +1273,8 @@ _acts_typed_in() {
 
 # A LIFT opens one refused act, once, on the person's yes at Claude Code's prompt: a hand event of the key, `<what was
 # refused>.<why>`, with the session and the working head it was given at, its use a `lifted` one. The session's file holds
-# the head of an unused one, so a refusal with none starts no program. A read that fails is no lift.
+# the head of an unused one, so a refusal with none starts no program. A read that fails is no lift. Of the tree command's reasons WT_LIFTS holds those a lift
+# opens; any other names a thing the act lacks, is asked twice in a landing, or guards what no undo restores.
 LIFT_KEY=""; LIFT_SAID=""; LIFT_PLAN=""; LIFT_ARM=""
 # <plan> <what> <why> [<what> <why>]... -> 0 an unused one stands; 1 none, LIFT_SAID the line that asks for it, empty with no run
 lift_stands() {

@@ -769,7 +769,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     local h
     poker_needs_open_run "to record it in"
     acts_shown "$POKER_RUN_PLAN" object "$LF_KEY" || { die "REFUSED — Claude Code's prompt did not show the person this lift, so no yes to it is known; nothing is lifted. Fix: type it again, alone"; exit 1; }
-    h="$(line_head "$POKER_RUN_PLAN" 2>/dev/null)" && [ -n "$h" ] || { die "REFUSED — the run's working branch names no commit here, so nothing is lifted"; exit 1; }
+    h="$(line_head "$POKER_RUN_PLAN" 2>/dev/null)" && [ -n "$h" ] || { die "REFUSED — the run's working branch names no commit here, so nothing is lifted. Fix: bind the run in its own repository: session-poker.sh bind <plan>"; exit 1; }
     lift_words "$LF_KEY"; LIFT_PLAN="$POKER_RUN_PLAN"; LIFT_KEY="$LF_KEY"
     _lift_file && poker_hand lift "yes at Claude Code's prompt to: $LIFT_WORDS" "act=$LF_KEY" "head=$h" 2>/dev/null && printf '%s\n' "$h" > "$_LIFT_F" \
       || poker_unwritten "the lift in the run's log" "lift $LF_KEY" 1
