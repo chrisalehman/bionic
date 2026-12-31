@@ -754,8 +754,8 @@ row_at_work() {
   watch_at_work "$t" && ROW_WORK="its transcript moved $(fmt_age "$t") ago"
 }
 
-tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end since its last (re)start, read once a tick
-  [ "$TICK_ENDED_READ" = yes ] || { TICK_ENDED="|$(roster_turn_ends "$ROSTER_FILE" | awk -F'\t' '{ printf "%s|", $1 }')"; TICK_ENDED_READ=yes; }
+tick_turn_ended() {  # <name> -> 0 when its turn ended judged (UNJUDGED: a rest) since its last (re)start, read once a tick
+  [ "$TICK_ENDED_READ" = yes ] || { TICK_ENDED="|$(roster_turn_ends "$ROSTER_FILE" | awk -F'\t' '$4 != "UNJUDGED" { printf "%s|", $1 }')"; TICK_ENDED_READ=yes; }
   case "$TICK_ENDED" in *"|$1|"*) return 0 ;; esac
   return 1
 }

@@ -416,9 +416,9 @@ poke "$RNS" tick
 expect_contains "N2.a …and the next tick tells it" "STANDDOWN w-1" "$OUT"
 
 section "§HANG: an agent that hangs, listed on the panel, is owed once past its time, and an idle session is asked for a turn within 42 minutes of its last sign of work (AC-37.4)"
-# fails-when: its silence past its time goes quiet with the kind of one at work (HG2); a late agent is counted as news, so no
-# turn is asked for (HG5); the turn is asked for a pass late, not once the join is over (HG5); one is asked for twice, or
-# while a turn is under way (HG6, HG7).
+# fails-when: its silence past its time goes quiet with the kind of one at work (HG2); its rest is taken for a stop, so its
+# silence is never owed (HG4); a late agent is counted as news, so no turn is asked for (HG5); the turn is asked for a pass
+# late, not once the join is over (HG5); one is asked for twice, or while a turn is under way (HG6, HG7).
 RHG="$(make_repo wp-hang)"; new_roster "$RHG"; bound_ago "$RHG"
 wave_plan_at "$RHG" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
   "| T1 | 4 | build | the writer's row | implementor | — | 60 | REQ-x | a.sh | active |" > /dev/null
@@ -427,6 +427,11 @@ add_row "$RHG" name=h1 agent_id=ah1 deliverable="$RHG/absent-h1.md" duration="1 
   launched_at="$(iso_ago 10800)" progress="$RHG/progress-h1.md" cadence="5 minutes"
 plant_answer "$WP_TR" fresh "h1:running"; wp_pass "$RHG"
 expect_regex "HG2 silent past its time, it is owed" "^$WP_OWED[|]NOTIFY h1 - past its duration" "$WP_RC|$WP_ACTS"
+HG_R="$RHG/.bionic/tmp/roster-$SID.state"; cp "$HG_R" "$TMPROOT/hg.roster"
+hg_end() { printf 'turn-end/v1|at=%s|session=%s|name=h1|agent_id=ah1|state=%s\n' "$(iso_ago "$2")" "$SID" "$1" >> "$HG_R"; wp_pass "$RHG"; HG_E="$HG_E$(printf '%s\n' "$WP_ACTS" | cut -d' ' -f1-4 | tr '\n' ',')|"; }
+HG_E=""; hg_end UNJUDGED 9000; hg_end UNMET 8000; cp "$TMPROOT/hg.roster" "$HG_R"
+expect_eq "HG4 an agent at rest, its end judged by none, is owed as past its time once silent; judged unmet, it stopped" \
+  "NOTIFY h1 - past,|UNMET h1 - stopped,|" "$HG_E"
 touch "$RHG/progress-h1.md"; wh_fast "$RHG"; wh_start "$RHG" Stop; wh_up "$RHG" 1; HG_O="$(wh_field "$RHG" owed)|$WH_UP"
 hg_owed() { [ "$(wh_field "$RHG" owed)" = NOTIFY:h1 ]; }
 backdate "$RHG/progress-h1.md" 9000; wait_for "$WH_BOUND" hg_owed; wh_up "$RHG" 1; wh_kill; rm -f "$RHG/.bionic/config.yaml"
