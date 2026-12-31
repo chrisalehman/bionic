@@ -7,10 +7,9 @@
 #
 # Each loop: the record mine, the CLI alive and the conversation this process's, then one
 # `session-poker.sh tick --watch` pass; by its code:
-#   owed    -> the acts on the record (watch_owed); a minute on, a turn asked for if none is under way (watch_ask);
-#              sleep the rest of the interval, pass again
-#   wait    -> waits only on the person: record wait=person, sleep the interval, pass again
-#   quiet   -> sleep the interval, pass again
+#   owed    -> the acts on the record (watch_owed); a minute on, a turn asked for (watch_ask); sleep, pass again
+#   wait    -> waits only on the person: record wait=person, sleep, pass again
+#   quiet   -> sleep, pass again
 #   other   -> `fails=` one more, sleep, pass again; the third in a row puts FAILED on the list
 # It ends when the conversation is cleared, the session's run is delivered or the CLI is gone.
 # A pass is a child ended past its limit (WATCH_PASS_MIN; BIONIC_WATCH_PASS_LIMIT seconds), which fails it. A signal
@@ -110,8 +109,7 @@ w_wait() {
   while [ -z "$W_GOT" ]; do W_HIT=""; wait "$1" 2>/dev/null; W_GOT=$?; [ -z "$W_HIT" ] || [ "$W_GOT" -le 128 ] || W_GOT=""; done
 }
 
-# w_sleep <seconds> -> slept, or poked. A poke already here starts no sleep: a child still forking can lose its kill.
-w_sleep() {
+w_sleep() {  # <seconds>, or until poked; a child still forking can lose its kill
   [ -z "$W_POKED" ] || return 0
   sleep "$1" &
   W_SLEEP=$!
@@ -165,7 +163,7 @@ while :; do
   watch_wait "$W_ROOT" "$W_SID" "$$" "$W_WAIT" >/dev/null 2>&1
 
   W_REST="$W_IV"; [ "$W_RC" = 124 ] || [ "$W_TOOK" -le "$W_REST" ] || W_REST="$W_TOOK"
-  # What this pass named is asked for once the join is over, not a pass later; an agent's end meanwhile is passed over first.
+  # An ask waits out the join, not a pass.
   if [ "$W_RC" = "$WATCH_RC_OWED" ] && [ "$W_REST" -gt "$WATCH_JOIN" ]; then
     w_sleep "$WATCH_JOIN"; W_REST=$(( W_REST - WATCH_JOIN ))
   fi

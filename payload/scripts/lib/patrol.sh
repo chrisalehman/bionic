@@ -595,7 +595,7 @@ $_WR_OWED
 EOF
 }
 
-# watch_claim <root> <sid> <pid> -> `_patrol_claim`'s answers, a live watcher the holder. The last one's ask for a turn goes.
+# watch_claim <root> <sid> <pid> -> `_patrol_claim`'s answers, a live watcher the holder.
 watch_claim() {
   local f s
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 2
@@ -778,9 +778,9 @@ _watch_due() {  # <key> -> 0 when a hand-over gives the act now, by its caller's
   [ "$now" -ge $(( at + $(repeat_gap "$iv" "$WATCH_GAP_MAX" "$n") )) ]
 }
 
-# watch_ask <root> <sid> <pid> -> a turn asked for: an act on the record WATCH_JOIN seconds that a hand-over would give, no
-# question holding it, and no turn under way. The ask is `watch-<sid>.turn`, its time, then the words the person sees; watch.ts
-# submits it, and watch_hand takes it. One stands at a time, and goes when nothing is due.
+# watch_ask <root> <sid> <pid> -> a turn asked for: an act on the record WATCH_JOIN seconds that a hand-over would give, held
+# by no question, and no turn under way. `watch-<sid>.turn`, its time, then the person's words, stands until watch_hand
+# takes it or nothing is due; watch.ts submits it.
 WATCH_JOIN=60
 watch_ask() {
   local f iv now marks k w at n said="" keys=()
@@ -811,8 +811,7 @@ _watch_said() {  # <an act's words> -> what is happening, for the person
 # watch_hand <root> <sid> -> the words of each act and news on the list that is due, one a line; rc 1, none. Its mark,
 # `<key> <handed at> <times>` in `watch-<sid>.handed`, is written here alone. Due is never handed, or its repeat_gap past
 # the mark, or owed anew since it (watch_owed); one an open question holds is handed once, since its question is put
-# again. A key an older mark's covers is that act. The file is written each time, so a list newer than it is unread. The
-# turn that was asked for has started, so its ask goes.
+# again. A key an older mark's covers is that act. The file is written each time, so a list newer than it is unread.
 watch_hand() {
   local f iv now marks k w at n out="" keep=() given=()
   f="$(watch_record_path "${1:-}" "${2:-}")" && f="${f%.state}" && rm -f "$f.turn" && [ -s "$f.owed" ] || return 1
