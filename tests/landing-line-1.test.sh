@@ -485,6 +485,10 @@ kl_hook PreToolUse bash-walls.sh; KL_OUT="$KL_OUT$(ww_poke "$RK" decisions rule 
 expect_eq "(k16) a cause called to fix by the option of a decision the person rules (put and ruled, exit 0 each): its sentence leaves the same way" \
   "00|0|part=known-limits|by=T9|1" "$KL_RC|$(kl_drawn "$KL_S1")"
 [ "$KL_RC" = 00 ] || printf '%s\n' "$KL_OUT" | sed 's/^/    | /' | head -8
+# fails-when: the hook of a copy laid out as an install is, hooks and scripts at its root, finds no verb to draw the list.
+cp -RL "$REPO/payload/." "$WORLD_ROOT/kl-inst"
+( BIONIC_HOOKS_DIR="$WORLD_ROOT/kl-inst/hooks"; kl_typed finding-move record/wave-x/critic.md#3 defer --why w --starter person ) >/dev/null; KL_RC=$?
+expect_eq "(k17) the person's call from an installed copy (exit 0) puts the sentence back" "0|1" "$KL_RC|$(kl_part "$RK" | /usr/bin/grep -cxF -- "- $KL_S2")"
 # A deferral that a row born of it answers: the row born by `task-add --born`, then landed green past the reading's head.
 # fails-when: the born-landed finding reads deferred after the landing, or its sentence, drawn before, stays under Known limits.
 kl_lib_at() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$@"; }
