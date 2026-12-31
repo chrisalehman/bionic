@@ -679,14 +679,28 @@ _watch_keep() {  # <root> <sid> <pid> [same] -> the record rewritten from _WR_
     "at=$at" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 
-# watch_turn <root> <sid> <begun|ended> <epoch> -> watch-<sid>.<word>, apart from the record: a turn last seen, or ended.
-watch_turn() {
+# watch_turn_end <root> <sid> <epoch> -> watch-<sid>.ended, apart from the record.
+watch_turn_end() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
-  case "${4:-}" in ''|*[!0-9]*) return 1 ;; esac
-  _watch_write "${f%.state}.$3" "${f%/*}/.watch-$2.$3" "$4"
+  case "${3:-}" in ''|*[!0-9]*) return 1 ;; esac
+  _watch_write "${f%.state}.ended" "${f%/*}/.watch-$2.ended" "$3"
 }
-_watch_turn_at() { local e=0; { read -r e < "$1"; } 2>/dev/null; case "$e" in ''|*[!0-9]*) e=0 ;; esac; printf '%s\n' "$e"; }
+# watch_at_work <seconds> -> 0 when a transcript still that long may be in one call: BASH_MAX_TIMEOUT_MS and an interval.
+watch_at_work() {
+  local ms="${BASH_MAX_TIMEOUT_MS:-600000}"; case "$ms" in *[!0-9]*) ms=600000 ;; esac
+  [ "$1" -le $(( ms / 1000 + WATCH_INTERVAL_DEFAULT )) ]
+}
+# watch_turn_over <sid> <last turn end> <now> -> 0 when the session is in no turn: none of a turn's own entries is newer
+# than the end, or the newest is past a call's length, as an interrupted turn records no end. The file's own time says
+# nothing here: a message queued for a session that takes no turn moves it.
+watch_turn_over() {
+  local at
+  at="$(tail -n "$PATROL_VERDICT_SCAN_LINES" "$(patrol_transcript "$1")" 2>/dev/null | jq -Rr '(fromjson? // empty)
+    | select((.type == "assistant" or .type == "user") and .isSidechain != true) | .timestamp // empty | .[0:19] + "Z"' 2>/dev/null | LC_ALL=C sort | tail -n 1)"
+  at="$(_time_epoch "$at" 2>/dev/null)" || return 0
+  [ "$at" -le "$2" ] || ! watch_at_work $(( $3 - at ))
+}
 
 repeat_gap() {  # <first> <max> <n> -> <first> doubled n-1 times to <max>
   local g="$1" n="$3"
@@ -718,17 +732,15 @@ _watch_mark() {
 
 # watch_owed <root> <sid> <pid> <acts> -> the pass's acts, `watch_owed_acts`' lines, on the record: `owed=` the key,
 # `owed_at=` when it was first named; a key not given leaves. One handed over since the pass before was owed by then, and
-# one that pass left out is owed anew. An act is phoned once: owed WATCH_IDLE_MAX with no turn seen since, or owed
-# WATCH_GAP_MAX and handed to a turn that has ended. A turn shows nothing during a call and an interrupted one stamps no
-# end, so one with no end is taken for idle WATCH_CALL_MAX, a call's longest, after it was last seen.
+# one that pass left out is owed anew. An act is phoned once, with no turn under way: owed WATCH_IDLE_MAX and handed to no
+# turn, or WATCH_GAP_MAX and handed to one.
 WATCH_GAP_MAX=3600
 WATCH_IDLE_MAX=600
-WATCH_CALL_MAX=1800
 watch_owed() {
-  local f b e now k w at p keep="" ph="" idle="" from=0 marks nl=$'\n'
+  local f e=0 now k w at m p keep="" ph="" idle="" over="" marks nl=$'\n'
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 0
   f="$(watch_record_path "$1" "$2")"; f="${f%.state}"
-  b="$(_watch_turn_at "$f.begun")"; e="$(_watch_turn_at "$f.ended")"; [ "$b" -le "$e" ] || from=$(( b + WATCH_CALL_MAX ))
+  { read -r e < "$f.ended"; } 2>/dev/null; case "$e" in ''|*[!0-9]*) e=0 ;; esac
   now="$(date +%s)"; marks="$(cat "$f.handed" 2>/dev/null)"
   while IFS=$'\t' read -r k w; do
     [ -n "$k" ] || continue
@@ -737,33 +749,30 @@ watch_owed() {
       ! _watch_mark "$marks" "$k" || [ "${_WM%% *}" -lt "${_WR_PASS_AT:-0}" ] || at="${_WM%% *}" ;;
     esac
     case "$k" in decide:*'>'*|approve:*'>'*) ;; *)
-      if [ -z "$p" ] && [ "$now" -ge $(( at + WATCH_GAP_MAX )) ] && _watch_mark "$marks" "$k" && [ "$e" -gt "${_WM%% *}" ]; then
-        p=1; ph="$ph${ph:+; }$w"
-      elif [ -z "$p" ] && [ "$b" -lt "$at" ] && [ "$now" -ge $(( (at > from ? at : from) + WATCH_IDLE_MAX )) ]; then
-        p=1; idle="$idle${idle:+; }$w"
+      m=0; ! _watch_mark "$marks" "$k" || m="${_WM%% *}"
+      if [ -z "$p" ] && [ "$now" -ge $(( at + (m < at ? WATCH_IDLE_MAX : WATCH_GAP_MAX) )) ]; then
+        [ -n "$over" ] || { watch_turn_over "$2" "$e" "$now"; over=$?; }
+        if [ "$over" != 0 ]; then :; elif [ "$m" -lt "$at" ]; then p=1; idle="$idle${idle:+; }$w"; else p=1; ph="$ph${ph:+; }$w"; fi
       fi ;;
     esac
     keep="$keep${keep:+$nl}$k $at${p:+ $p}"
   done <<< "${4:-}"
   [ "$keep" = "$_WR_OWED" ] || { _WR_OWED="$keep"; _watch_keep "$1" "$2" "$3"; }
   [ -z "$idle" ] || watch_phone "$1" "$2" "an act no turn has taken" \
-    "$idle; due $(( WATCH_IDLE_MAX / 60 )) min and no turn has started since: look at the session"
+    "$idle; due $(( WATCH_IDLE_MAX / 60 )) min and no turn has taken it: look at the session"
   [ -z "$ph" ] || watch_phone "$1" "$2" "an act still owed" \
-    "$ph; owed $(( WATCH_GAP_MAX / 60 )) min and handed to a turn that has ended, it is still owed: look at the session"
+    "$ph; owed $(( WATCH_GAP_MAX / 60 )) min and handed to a turn that is over, it is still owed: look at the session"
 }
 
 # watch_hand <root> <sid> -> the words of each act and news on the list that is due, one a line; rc 1, none. Its mark,
 # `<key> <handed at> <times>` in `watch-<sid>.handed`, is written here alone. Due is never handed, or its repeat_gap past
 # the mark, or owed anew since it (watch_owed); one an open question holds is handed once, since its question is put
 # again. A key an older mark's covers is that act. The file is written each time, so a list newer than it is unread.
-# Only a turn asks, so each ask stamps one seen.
 watch_hand() {
   local f iv now marks k w at n out="" keep=() given=()
-  f="$(watch_record_path "${1:-}" "${2:-}")" && f="${f%.state}" || return 1
-  now="$(date +%s)"; watch_turn "$1" "$2" begun "$now"
-  [ -s "$f.owed" ] || return 1
+  f="$(watch_record_path "${1:-}" "${2:-}")" && f="${f%.state}" && [ -s "$f.owed" ] || return 1
   _watch_read "$f.state"; iv="$_WR_PASS_IV"; case "$iv" in ''|*[!0-9]*) iv="$WATCH_INTERVAL_DEFAULT" ;; esac
-  marks="$(cat "$f.handed" 2>/dev/null)"
+  now="$(date +%s)"; marks="$(cat "$f.handed" 2>/dev/null)"
   while IFS=$'\t' read -r k w; do
     at=""; n=""; ! _watch_mark "$marks" "$k" || read -r at n <<< "$_WM"
     case "$at,$n" in ,*|*,|*[!0-9,]*) at="" ;; esac

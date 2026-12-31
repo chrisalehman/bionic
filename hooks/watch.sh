@@ -78,7 +78,7 @@ $W_ACTS" '{hookSpecificOutput: {hookEventName: $e, additionalContext: $c}}'
 fi
 
 W_BORN="$(date +%s)"
-case "$W_EV" in Stop|StopFailure) watch_turn "$W_ROOT" "$W_SID" ended "$W_BORN" ;; esac
+case "$W_EV" in Stop|StopFailure) watch_turn_end "$W_ROOT" "$W_SID" "$W_BORN" ;; esac
 W_SLEEP=""; W_POKED=""
 trap 'W_POKED=1; W_HIT=1; [ -z "$W_SLEEP" ] || kill "$W_SLEEP" 2>/dev/null' USR1
 if [ "$W_EV" = SubagentStop ]; then
