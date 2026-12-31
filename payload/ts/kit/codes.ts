@@ -97,6 +97,40 @@ export function notFound(st: Shell, file: string, line: number, name: string): 1
   return 127;
 }
 
+// ---- where a tool stops
+
+/** The status each tool ends with where it comes to a text or an expression it does not take. */
+export const STOPPED = { awk: 2, sed: 1, grep: 2, sort: 2, cut: 1, tr: 1 } as const;
+
+/** Thrown where a tool stops. It ends the tool's program and not the script's, so it is no `Exit`; where no `asTool` takes it, it is a fault. */
+export class ToolStop extends Error {
+  readonly rc: 1 | 2;
+  /** What an operation over many lines had made before the stop, which the tool had printed by then. */
+  printed = "";
+  /** `why` says what the tool stops at. */
+  constructor(tool: "awk" | "sed" | "grep", why: string) {
+    super(`${tool} stops at ${why}, and the kit with it: the program is not run by asTool`);
+    this.rc = STOPPED[tool];
+  }
+}
+
+/**
+ * One awk, sed or grep, its whole program as `run`: what it printed and its status. Where the tool stops, that is what was
+ * printed by then and the tool's bad status, and nothing behind that place runs, awk's END neither. `run` gives awk's own
+ * `exit <n>`, or grep's status; with none it is 0. What the program found leaves it only through `print`, since awk's variables
+ * end with it, and an expression is made inside it, since a refused one is a stop.
+ */
+export function asTool<Rc extends number = 0>(run: (print: (text: string) => void) => Rc | void): Answer<Rc | 0 | 1 | 2> {
+  let out = "";
+  try {
+    const rc = run((text) => { out += text; });
+    return { out, rc: typeof rc === "number" ? rc : 0 };
+  } catch (error) {
+    if (!(error instanceof ToolStop)) throw error;
+    return { out: out + error.printed, rc: error.rc };
+  }
+}
+
 // ---- traps
 // The system hands a signal to this program between two of its steps, never in the middle of one, so a trap runs where the
 // program waits and at its end. A signal that no trap is set for keeps the system's own answer, which is to end the program
