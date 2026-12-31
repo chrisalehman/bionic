@@ -363,6 +363,7 @@ assert_contains "blocks_missing_model_plan names model_plan" "model_plan" "$HOOK
 
 section "RETIRED-SETTINGS: a plan, a design and a requirements file are written with no line on a worktree or on the cleanup"
 # fails-when: use_worktree or cleanup_on_finish is asked of a document, or named among the flags a refusal lists.
+echo "a document with neither line, where the old check blocked for missing an opt-in flag → allow"
 RS=""
 for rs in plans/epic-01-demo/retired.plan.md specs/epic-01-demo/retired.spec.md specs/epic-01-demo/retired.requirements.md; do
   run_write "$project/.bionic/docs/$rs" "$(build_plan waived="$SPEC_DESIGN_WAIVER")"; RS="$RS$HOOK_EXIT"
