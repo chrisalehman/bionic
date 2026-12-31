@@ -1913,7 +1913,7 @@ expect_eq "HE.7c three agents past their first test, the processor 61% idle, a t
 printf '%s\n' "$HD_SET" > "$CLAUDE_CONFIG_DIR/bionic/reserve"
 R="$BIONIC_GATE_DIR/requests"; rm "$R"/* "$BIONIC_GATE_DIR"/cost/*; world_clock 1000; hd_run 1 w___ 1000 1060 2; hd_run 2 w___ 1000 - 9; world_clock 1060
 NM="$(export LC_ALL=en_US.UTF-8 BIONIC_GATE_AGENT='w é'; . "$GATE"; hd_landed "$HP" 'w é'; cut -d' ' -f4 "$BIONIC_GATE_DIR/cost/agents"
-  gate_owed "$HP" "$WORLD_SID:w é"; BIONIC_GATE_MARK="$(gate_mark_put 'w é')" gate_mark_held; echo " $?"
+  gate_owed "$WORLD_SID:w é"; BIONIC_GATE_MARK="$(gate_mark_put 'w é')" gate_mark_held; echo " $?"
   rm "$R"/*; gate_ask work k --within 0 >/dev/null; sed -n s/^who=//p "$R"/*)"
 expect_eq "NM.1 one name" "w___ 0 0 $WORLD_SID:w___" "$(echo $NM)"
 reap
