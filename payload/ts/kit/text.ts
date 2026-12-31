@@ -5,7 +5,7 @@ import { Buffer, isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { BashVersion, LocaleName, Shell } from "../shapes.ts";
-import { atLeast } from "./codes.ts";
+import { atLeast, during } from "./codes.ts";
 import { dropEndLongest, dropStartLongest, quoteGlob, replaceGlob } from "./pattern.ts";
 
 // ---- the locale
@@ -41,30 +41,20 @@ export function toolLocale(st: Shell): Locale {
 /** `local LC_ALL=C` and its kind, for as long as `run` runs. A name already exported stays exported, so the tools obey it too. */
 export function withLocale<T>(st: Shell, names: Readonly<Partial<Record<LocaleName, string>>>, run: () => Promise<T>): Promise<T>;
 export function withLocale<T>(st: Shell, names: Readonly<Partial<Record<LocaleName, string>>>, run: () => T): T;
-export function withLocale<T>(st: Shell, names: Readonly<Partial<Record<LocaleName, string>>>, run: () => T | Promise<T>): T | Promise<T> {
+export function withLocale(st: Shell, names: Readonly<Partial<Record<LocaleName, string>>>, run: () => unknown): unknown {
   const { env, ownLocale } = st;
   for (const [name, value] of Object.entries(names)) {
     if (env[name] === undefined) st.ownLocale = { ...st.ownLocale, [name]: value };
     else st.env = { ...st.env, [name]: value };
   }
   // Only these names go back: whatever else `run` set stays.
-  const back = (): void => {
+  return during(run, () => {
     const mine = ([name]: readonly [string, string]): boolean => name in names;
     const restored = (now: Readonly<Record<string, string>>, was: Readonly<Record<string, string>>): Record<string, string> =>
       Object.fromEntries([...Object.entries(now).filter((one) => !mine(one)), ...Object.entries(was).filter(mine)]);
     st.env = restored(st.env, env);
     st.ownLocale = restored(st.ownLocale, ownLocale);
-  };
-  let answer: T | Promise<T>;
-  try {
-    answer = run();
-  } catch (error) {
-    back();
-    throw error;
-  }
-  if (answer instanceof Promise) return answer.finally(back);
-  back();
-  return answer;
+  });
 }
 
 /** The two names in force. A name the system does not know leaves the whole program in the C locale. */
@@ -256,6 +246,17 @@ export function isAscii(v: string): boolean {
 export function badByte(v: string): number {
   return v.search(/[\u{dc80}-\u{dcff}]/u);
 }
+/**
+ * In a UTF-8 locale some tools stop at a byte that is no character, with a bad status and no more output. The program that asked
+ * goes on from there in the shell; here it ends, since an answer could not say that the tool gave none.
+ */
+export function stopAtBadByte(loc: Locale, v: string, tool: string): void {
+  if (isWide(loc) && badByte(v) !== -1) throw new Error(`${tool} stops at a byte that is no character, and the kit with it`);
+}
+/** The numbers of a text's characters. */
+export const pointsOf = (text: string): readonly number[] => [...text].map((char) => char.codePointAt(0) ?? 0);
+/** What a letter behind a `\` stands for, in echo, tr, awk and an expression: each of them reads some of these. */
+export const LETTERS: Readonly<Record<string, number>> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11 };
 /** The characters of a text here: bytes in the C locale. */
 function points(loc: Locale, v: string): readonly string[] {
   return isWide(loc) ? [...v] : [...byteText(v)];
@@ -350,7 +351,7 @@ export function echo(...words: readonly string[]): string {
   return unescaped(kept, /\\(?:0([0-7]{0,3})|x([0-9a-fA-F]{1,2})|([abeEfnrtv\\]))/g) + (cut === null ? end : "");
 }
 const ESCAPES: ReadonlyMap<string, string> = new Map([
-  ["a", "\x07"], ["b", "\b"], ["e", "\x1b"], ["E", "\x1b"], ["f", "\f"], ["n", "\n"], ["r", "\r"], ["t", "\t"], ["v", "\v"], ["\\", "\\"],
+  ...Object.entries(LETTERS).map(([letter, c]) => [letter, String.fromCharCode(c)] as const), ["e", "\x1b"], ["E", "\x1b"], ["\\", "\\"],
 ]);
 /** A text whose escapes became characters. `forms` finds one: its groups are an octal number, a hexadecimal one, and a letter. */
 export function unescaped(text: string, forms: RegExp): string {
@@ -646,12 +647,14 @@ export function replaceFirst(loc: Locale, v: string, old: string, by: string): s
 export function replaceAll(loc: Locale, v: string, old: string, by: string): string {
   return replaceGlob(loc, v, quoteGlob(old), by);
 }
-/** `${v#"${v%%[!<set>]*}"}`, `sed 's/^[<set>]*//'`. `set` is what stands in the brackets: `[:space:]`, ` \t`, or ` `. */
+/** `${v#"${v%%[!<set>]*}"}`, and `sed 's/^[<set>]*//'` where the locale is a tool's. `set` is what stands in the brackets: `[:space:]`, ` \t`, or ` `. */
 export function trimStart(loc: Locale, v: string, set: string): string {
+  if (loc.bash === undefined) stopAtBadByte(loc, v, "sed");
   return v.slice(dropEndLongest(loc, v, `[!${set}]*`).length);
 }
 /** `${v%"${v##*[!<set>]}"}`, `sed 's/[<set>]*$//'` */
 export function trimEnd(loc: Locale, v: string, set: string): string {
+  if (loc.bash === undefined) stopAtBadByte(loc, v, "sed");
   return v.slice(0, v.length - dropStartLongest(loc, v, `*[!${set}]`).length);
 }
 /** Both. */
@@ -670,7 +673,7 @@ interface TrSet {
 const trSet = (loc: Locale, set: string): TrSet => trSets(isWide(loc) ? loc.ctype : "C")(set);
 const trSets = once((ctype) => once((set): TrSet => {
   const loc: Locale = { ...C, ctype };
-  const all = points(loc, set).map((char) => char.codePointAt(0) ?? 0);
+  const all = pointsOf(isWide(loc) ? set : byteText(set));
   const text = all.map((c) => (c < 128 ? String.fromCharCode(c) : "\x80")).join("");
   const list: number[] = [];
   const cases: { at: number; name: string }[] = [];
@@ -679,7 +682,7 @@ const trSets = once((ctype) => once((set): TrSet => {
     const [form = "", octal, letter] = /^\\(?:([0-7]{1,3})|([\s\S]))/.exec(text.slice(at, at + 4)) ?? [];
     at += Math.max(form.length, 1);
     if (octal !== undefined) return Number.parseInt(octal, 8) & 255;
-    return letter === undefined || letter === "\x80" ? all[at - 1] ?? 0 : ({ a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11 } as const)[letter] ?? letter.charCodeAt(0);
+    return letter === undefined || letter === "\x80" ? all[at - 1] ?? 0 : LETTERS[letter] ?? letter.charCodeAt(0);
   };
   while (at < all.length) {
     const named = /^\[:([a-z]+):\]/.exec(text.slice(at, at + 12));

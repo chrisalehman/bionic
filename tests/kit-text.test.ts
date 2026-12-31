@@ -6,7 +6,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { thisShell } from "../payload/ts/kit/out.ts";
 import {
-  awkEre, bre, dropEnd, dropEndLongest, dropStart, dropStartLongest, ere, type Expression, fixed, glob, grepLines, grepOnly, gsub, match, quoteEre, quoteGlob, replaceGlob, sub,
+  awkEre, bre, dropEnd, dropEndLongest, dropStart, dropStartLongest, ere, type Expression, fixed, glob, grepLines, grepOnly, gsub, match, quoteEre, quoteGlob, replaceGlob, sedBre, sedEre, sub,
   test as fits,
 } from "../payload/ts/kit/pattern.ts";
 import { fmtFixed, fmtGeneral, fmtInt, padEnd, padStart, quoteForShell } from "../payload/ts/kit/printf.ts";
@@ -16,7 +16,7 @@ import {
   splitIfs, splitNul, splitWords, squeeze, stripPrefix, stripSuffix, toolLocale, translate, trim, trimEnd, trimStart, withLocale,
 } from "../payload/ts/kit/text.ts";
 import type { BashVersion, LocaleName, Shell } from "../payload/ts/shapes.ts";
-import { BAD, BASHES, crossed, eachBash, eachTool, real, some, TEXTS } from "./real.ts";
+import { BAD, BASHES, crossed, eachBash, eachTool, orStops, real, some, stopping, TEXTS } from "./real.ts";
 
 setDefaultTimeout(180_000);
 
@@ -222,6 +222,11 @@ describe("FIXED TEXT", () => {
     for (const [shell, set] of [["[:space:]", "[:space:]"], [" $'\\t'", " \t"], ["\" \"", " "], ["[:blank:]-", "[:blank:]-"], ["[:cntrl:]", "[:cntrl:]"]] as const) {
       eachBash(cases, `a="\${1#"\${1%%[!${shell}]*}"}"; b="\${1%"\${1##*[!${shell}]}"}"; c="\${a%"\${a##*[!${shell}]}"}"; printf '%s;%s;%s' "$a" "$b" "$c"`, (loc, v) =>
         [trimStart(loc, v ?? "", set), trimEnd(loc, v ?? "", set), trim(loc, v ?? "", set)].join(";"));
+      if (!shell.startsWith("[:")) continue;
+      const lines = cases.filter(([v]) => v?.includes("\n") === false);
+      for (const [script, cut] of [[`s/^[${shell}]*//`, trimStart], [`s/[${shell}]*$//`, trimEnd]] as const) {
+        eachTool(lines, orStops(`printf '%s' "$1" | sed '${script}'`), (loc, v) => stopping(() => cut(loc, v ?? "", set)));
+      }
     }
   });
 });
@@ -308,10 +313,12 @@ describe("SHELL PATTERNS", () => {
 /** Expressions made by chance. `awk` ones leave out what awk reads in another way. */
 const PIECES: Readonly<Record<string, readonly string[]>> = {
   ere: ["a", "b", "ab", "é", ".", "[a-z]", "[^a]", "[[:alpha:]]", "[[:space:]]", "[0-9]", "a*", "b+", "a?", ".*", "(a|ab)", "(ab|a)", "(a|b)*", "(a*)(b*)", "([a-z]+)", "(a|ab)(c|bcd)?", "a{2}", "b{1,2}", "a{0,1}", "$", "^", "(^a|b$)", "()", "[]a]", "\\.", "(é|a)+", "((a)|b)+", "c", "-", " "],
+  sedEre: ["a", "b", "é", ".", "[^a]", "a*", "b+", "(a|ab)", "(a|b)*", "$", "^", "\\t", "[\\t]", "\\x41", "\\s", "\\w", "\\b", "\\<", "\\d", "\\.", "a**", "a+?", "(b", "[a", "[[:nope:]]"],
+  sedBre: ["a", "b", "é", ".", "[^a]", "a*", "\\(a\\)", "\\(ab*\\)*", "$", "^", "\\t", "\\s", "\\|", "\\+", "\\?", "a\\+", "a\\{2\\}", "\\{", "+", "|", "*", "\\.", "\\(b"],
   bre: ["a", "b", "é", ".", "[a-z]", "[^a]", "[[:alpha:]]", "a*", ".*", "\\(a\\)", "\\([a-z]*\\)", "\\(a*\\)\\(b*\\)", "a\\{2\\}", "b\\{1,2\\}", "+", "?", "|", "(", ")", "{", "*", "$", "^", "\\.", "\\(ab*\\)*", "c", "[]a]", "-", " "],
 };
 const expressions = (seed: number, count: number, kind: string): readonly (readonly string[])[] => some(seed, count, (pick, below) => [
-  Array.from({ length: below(9) }, () => pick(["a", "a", "b", "b", "ab", "c", "é", "É", " ", "-", ".", "1", "bcd", "+", "😀"])).join(""),
+  Array.from({ length: below(9) }, () => pick(["a", "a", "b", "b", "ab", "c", "é", "É", " ", "-", ".", "1", "bcd", "+", "*", "|", "😀"])).join(""),
   (below(6) === 0 ? "^" : "") + Array.from({ length: 1 + below(4) }, () => pick(PIECES[kind] ?? [])).join("") + (below(6) === 0 ? "$" : ""),
 ]);
 const shown = (e: Expression, v: string): string => { const found = match(e, v); return found === undefined ? "none" : `${found.before}<${found.text}>${found.after}`; };
@@ -334,22 +341,23 @@ describe("EXPRESSIONS", () => {
     }
   });
   test("sed -E, once and at every place, with a group and the whole match put back", () => {
-    const cases = expressions(53, 900, "ere").filter(([v, e]) => !/\//.test(`${v}${e}`));
+    const cases = [...expressions(53, 900, "ere"), ...expressions(54, 500, "sedEre"), ...withBad].filter(([v, e]) => !/\//.test(`${v}${e}`));
     // A back reference to a group that is not there is a fault to sed, so each expression begins with one of its own.
-    const body = `printf '%s\\n' "$1" | sed -E "s/($2)/<\\1&>/"; printf '%s\\n' "$1" | sed -E "s/($2)/<\\1>/g"`;
-    eachTool(cases, body, (loc, v, source) => {
-      const e = ere(loc, `(${source})`);
+    const body = `printf '%s\\n' "$1" | sed -E "s/($2)/<\\1&>/" && printf '%s\\n' "$1" | sed -E "s/($2)/<\\1>/g"`;
+    eachTool(cases, orStops(body), (loc, v, source) => stopping(() => {
+      const e = sedEre(loc, `(${source})`);
       if (source.startsWith("^") && source.length === 1) return `${sub(e, "<>", v).text}\n${gsub(e, "<>", v).text}\n`;
       return `${sub(e, (m) => `<${m.groups[1]}${m.text}>`, v).text}\n${gsub(e, (m) => `<${m.groups[1]}>`, v).text}\n`;
-    });
+    }));
+    eachTool([["a\nb"], ["a\nc"], ["ab\nd"]], `printf '%s\\n' "$1" | sed -E 'N;s/a\\nb|b\\n/X/'`, (loc, v) => `${sub(sedEre(loc, "a\\nb|b\\n"), "X", v ?? "").text}\n`);
   });
+  const withBad = crossed(["a", `a${BAD}`, BAD, "\ta", "sA"], ["a", ".", BAD, "x"]);
   test("sed with a basic expression", () => {
-    const cases = expressions(57, 900, "bre").filter(([v, e]) => !/\//.test(`${v}${e}`));
-    eachTool(cases, `printf '%s\\n' "$1" | sed "s/$2/<&>/"; printf '%s\\n' "$1" | sed "s/$2/<&>/g"`, (loc, v, source) => {
-      const e = bre(loc, source);
-      const known = spawnSync("/usr/bin/sed", [`s/${source}/<&>/`], { input: "", env: { LC_ALL: loc.ctype } }).status === 0;
-      return known ? `${sub(e, (m) => `<${m.text}>`, v).text}\n${gsub(e, (m) => `<${m.text}>`, v).text}\n` : "";
-    });
+    const cases = [...expressions(57, 900, "bre"), ...expressions(58, 500, "sedBre"), ...withBad].filter(([v, e]) => !/\//.test(`${v}${e}`));
+    eachTool(cases, orStops(`printf '%s\\n' "$1" | sed "s/$2/<&>/" && printf '%s\\n' "$1" | sed "s/$2/<&>/g"`), (loc, v, source) => stopping(() => {
+      const e = sedBre(loc, source);
+      return `${sub(e, (m) => `<${m.text}>`, v).text}\n${gsub(e, (m) => `<${m.text}>`, v).text}\n`;
+    }));
   }, 60_000);
   test("grep, with its own letters, -i, -x by hand, -v, -o, -c and -m, and its status", () => {
     const texts = ["foo bar\nFOO\nbar_1\n", "a b\nab\n\n", `x${BAD}y\nxy\n`, "é\nÉ\nE", "", "aab\nb", "psql \nmysqlx\n"];
@@ -363,32 +371,33 @@ describe("EXPRESSIONS", () => {
       };
       eachTool(crossed(texts, patterns), `printf '%s' "$1" | grep ${options}-E -- "$2"; printf '%s;' $?; printf '%s' "$1" | grep ${options}-c -E -- "$2"; printf ';'; printf '%s' "$1" | grep ${options}-m1 -E -- "$2"`, say);
     }
-    eachTool([...crossed(texts, patterns), ...expressions(59, 500, "ere")].filter(([, e]) => !/^\^?\$?$/.test(e ?? "")), `printf '%s' "$1" | grep -oE -- "$2"; printf '%s' $?`, (loc, v, source) => {
+    eachTool([...crossed(texts, patterns), ...expressions(59, 500, "ere")].filter(([, e]) => !/^\^?\$?$/.test(e ?? "")), `printf '%s' "$1" | grep -oE -- "$2"; printf '%s' $?`, (loc, v, source) => stopping(() => {
       const answer = grepOnly(v, ere(loc, source));
-      return answer.out + (answer.rc === 1 && !accepted(source) ? "2" : String(answer.rc));
-    });
-    const basic = ["a\\|b", "ab\\+", "fo\\?", "^b", "*", "a*b", "\\(foo\\) b", "[[:upper:]]", "a.", "o\\{2\\}"];
-    eachTool(crossed(texts, basic), `printf '%s' "$1" | grep -- "$2"; printf '%s' $?`, (loc, v, source) => { const e = bre(loc, source); const answer = grepLines(v, (line) => fits(e, line)); return answer.out + String(answer.rc); });
+      return answer.out + String(answer.rc);
+    }, "2"));
+    const basic = ["a\\|b", "ab\\+", "fo\\?", "^b", "*", "a*b", "\\(foo\\) b", "[[:upper:]]", "a.", "o\\{2\\}", "[a", "\\(a", "a**", "o\\{2", BAD];
+    eachTool(crossed(texts, basic), `printf '%s' "$1" | grep -- "$2"; printf '%s' $?`, (loc, v, source) => stopping(() => { const e = bre(loc, source); const answer = grepLines(v, (line) => fits(e, line)); return answer.out + String(answer.rc); }, "2"));
   });
-  const accepted = (source: string): boolean => spawnSync("/usr/bin/grep", ["-E", "--", source], { input: "" }).status !== 2;
   test("grep -F: whole lines, several patterns, an empty one, -i", () => {
-    const cases = crossed(["ab\nb\nAB\n", "a.b\nacb\n", "", "\n\nx\n", `é\nÉ\n${BAD}b\n`, "aéb"], ["b", "ab", "a.b", "", "x\nb", "b\n", "É", "ab\nAB", "\n"]);
+    const cases = crossed(["ab\nb\nAB\n", "a.b\nacb\n", "", "\n\nx\n", `é\nÉ\n${BAD}b\n`, "aéb"], ["b", "ab", "a.b", "", "x\nb", "b\n", "É", "ab\nAB", "\n", BAD]);
     for (const [options, whole, nocase] of [["", false, false], ["-x ", true, false], ["-i ", false, true], ["-ix ", true, true]] as const) {
-      eachTool(cases, `printf '%s' "$1" | grep ${options}-F -- "$2"; printf '%s' $?`, (loc, v, patterns) => { const answer = grepLines(v, fixed({ ...loc, nocase }, patterns, { whole })); return answer.out + String(answer.rc); });
+      eachTool(cases, `printf '%s' "$1" | grep ${options}-F -- "$2"; printf '%s' $?`, (loc, v, patterns) => stopping(() => { const answer = grepLines(v, fixed({ ...loc, nocase }, patterns, { whole })); return answer.out + String(answer.rc); }, "2"));
     }
   });
   test("a value taken as it stands", () => {
     for (const v of ["a.b", "a*b", "[x]", "(a|b)", "a\\b", "$1^", "{2}", "é+?"]) {
-      for (const e of [ere(C, `^x${quoteEre(v)}y$`), ere({ ...C, bash: { major: 3, minor: 2 } }, `^x${quoteEre(v)}y$`), awkEre(C, `^x${quoteEre(v)}y$`)]) expect([fits(e, `x${v}y`), fits(e, `x${v}zy`)]).toEqual([true, false]);
+      for (const e of [ere(C, `^x${quoteEre(v)}y$`), ere({ ...C, bash: { major: 3, minor: 2 } }, `^x${quoteEre(v)}y$`), sedEre(C, `^x${quoteEre(v)}y$`), awkEre(C, `^x${quoteEre(v)}y$`)]) expect([fits(e, `x${v}y`), fits(e, `x${v}zy`)]).toEqual([true, false]);
     }
   });
-  test("what grep has and the kit does not is said, not guessed", () => {
+  test("what grep and sed have and the kit does not is said, not guessed", () => {
     for (const source of ["(a)\\1", "a+?", "(?:a)"]) expect(() => ere(C, source)).toThrow("the kit does not hold");
+    for (const source of ["(a)\\1", "\\x4", ""]) expect(() => sedEre(C, source)).toThrow("the kit does not hold");
+    expect(() => sedBre(C, "\\(a\\)\\1")).toThrow("the kit does not hold");
   });
   test("a long text costs a time that grows with its length alone", () => {
     const long = `${"a b ".repeat(50_000)}end`;
     const start = performance.now();
-    expect(gsub(ere(C, "(a|a b) "), "", long).text).toBe("end");
+    expect(gsub(sedEre(C, "(a|a b) "), "", long).text).toBe("end");
     expect(shown(ere(C, "[a ]+(b|b end)"), long).length).toBe(long.length + 2);
     expect(match(ere(C, "(.*) (e|en)(nd|d)"), long)?.groups.slice(2)).toEqual(["en", "d"]);
     expect(performance.now() - start).toBeLessThan(20_000);

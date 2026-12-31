@@ -3,7 +3,7 @@
 import type { Answer } from "../shapes.ts";
 import { atLeast } from "./codes.ts";
 import type { Locale, Range } from "./text.ts";
-import { badByte, byteText, casesOf, classOf, fromByteText, isAscii, isWide, lines, lowerOf, merged, orderOf, upperOf } from "./text.ts";
+import { badByte, beforeFirst, byteText, casesOf, classOf, fromByteText, isAscii, isWide, LETTERS, lines, lowerOf, merged, orderOf, pointsOf, stopAtBadByte, upperOf } from "./text.ts";
 
 // ---- what a pattern is made of. A shell pattern and an expression are read into the same parts, and one matcher serves both.
 
@@ -26,7 +26,6 @@ const one = (c: number): Part => chars(false, [[c, c]]);
 const ANY: Part = chars(true, []);
 const NEVER: Part = chars(false, []);
 const STAR: Part = { kind: "times", part: ANY, least: 0, most: Infinity };
-const codes = (text: string): readonly number[] => [...text].map((char) => char.codePointAt(0) ?? 0);
 
 const LAST = 0x10ffff;
 /** What a text is laid out as before a pattern is laid on it. */
@@ -162,7 +161,7 @@ interface ListRules {
 interface List {
   readonly part: Part;
   readonly next: number;
-  /** A range from a later character to an earlier one. A shell pattern has it for one of nothing. */
+  /** A range from a later character to an earlier one. A shell pattern and awk have it for one of nothing. */
   readonly fault: boolean;
   /** What stood before the first class that is none, where there is one. */
   readonly beforeUnknown: Part | undefined;
@@ -219,7 +218,7 @@ function readList(all: readonly number[], from: number, rules: ListRules, isClas
 const GLOB: ListRules = { bang: true, escape: (all, at) => { const c = all[at + 1]; return c === undefined ? undefined : [c, at + 2]; } };
 const isOld = (loc: Locale): boolean => loc.bash !== undefined && !atLeast(loc.bash, 5, 0);
 const globPart = kept((loc, pattern): Part => {
-  const all = codes(pattern);
+  const all = pointsOf(pattern);
   const parts: Part[] = [];
   let at = 0;
   while (at < all.length) {
@@ -245,7 +244,7 @@ function inOneCase(loc: Locale, part: Part): Part {
 /** A shell pattern as an expression over the whole text, its start, its end behind a first group, or any place in it. */
 type Way = "whole" | "start" | "shortest start" | "end" | "shortest end" | "place";
 const inWay = kept((loc, asked): ((ground: Ground) => RegExp) => {
-  const way = beforeColon(asked);
+  const way = beforeFirst(asked, ":");
   const part = globPart(loc, asked.slice(way.length + 1));
   const ready = new Map<number, RegExp>();
   const [before, after] = { "start": ["^", ""], "shortest start": ["^", ""], "end": ["^([^]*?)", "$"], "shortest end": ["^([^]*)", "$"], "place": ["", ""] }[way] ?? ["^", "$"];
@@ -256,10 +255,9 @@ const inWay = kept((loc, asked): ((ground: Ground) => RegExp) => {
     return made;
   };
 });
-const beforeColon = (text: string): string => text.slice(0, text.indexOf(":"));
 /** The characters a pattern is asked about: those of the text in both cases, and its own. */
 function seenIn(loc: Locale, pattern: string, text: string): readonly number[] {
-  const all = codes(text + pattern);
+  const all = pointsOf(text + pattern);
   return loc.nocase ? [...new Set([...all, ...all.map((c) => lowerOf(loc, c))])] : [...new Set(all)];
 }
 /** The pattern and the text made ready for each other. Where one of them holds a byte that is no character, bash goes by bytes. */
@@ -393,37 +391,60 @@ function newText(loc: Locale, by: string, matched: string): string {
 
 // ---- expressions
 
+const KINDS = ["ere", "bre", "sedEre", "sedBre", "awkEre"] as const;
+type Kind = (typeof KINDS)[number];
+/** Those that put new text in the place of what fits. */
+type Changing = Exclude<Kind, "ere" | "bre">;
 /**
- * A POSIX expression made ready. It is made once for each text and locale, so it may be asked for inside a loop. One the
- * tool refuses fits nothing. In a UTF-8 locale none fits a text with a byte that is no character: grep and bash pass such a
- * text over, and sed and awk end there.
+ * A POSIX expression as one tool reads it. It is made ready once for each text and locale, so it may be asked for inside a loop.
+ *
+ * awk, sed and grep stop at an expression they refuse, and the kit throws where one is made. bash goes on, and there it fits
+ * nothing. In a UTF-8 locale sed stops at a text with a byte that is no character, and awk where it comes to that byte before
+ * it has its answer: the kit throws there. grep and bash pass such a text over, and no expression fits it.
  */
-export interface Expression {
+export interface Expression<K extends Kind = Kind> {
   readonly source: string;
-  readonly kind: "ere" | "bre" | "awk";
+  readonly kind: K;
   readonly loc: Locale;
 }
+function made<K extends Kind>(kind: K, loc: Locale, source: string): Expression<K> {
+  const e = { source, kind, loc };
+  ready(e);
+  return e;
+}
 /**
- * An extended one: `grep -E`, `sed -E`, and `[[ =~ ]]` where the locale is bash's. `^` and `$` are the ends of the text given.
- * grep's `\s`, `\w`, `\d`, `\b`, `\<` and `\t` are read; bash takes each for the letter alone, and so does sed but for `\t`.
+ * An extended one: `grep -E`, and `[[ =~ ]]` where the locale is bash's. `^` and `$` are the ends of the text given.
+ * grep's `\s`, `\w`, `\d`, `\b`, `\<` and `\t` are read; bash takes each for the letter alone.
  */
-export function ere(loc: Locale, source: string): Expression {
-  return expression(loc, `ere:${source}`);
+export function ere(loc: Locale, source: string): Expression<"ere"> {
+  return made("ere", loc, source);
 }
-/** A basic one: `grep` and `sed` with no `-E`. `\(`, `\)`, `\{` and `\}` are the special ones; `+`, `?` and `|` are themselves. */
-export function bre(loc: Locale, source: string): Expression {
-  return expression(loc, `bre:${source}`);
+/** A basic one of `grep` with no `-E`. `\(`, `\)`, `\{`, `\}`, `\|`, `\+` and `\?` are the special ones; without the `\` each is itself. */
+export function bre(loc: Locale, source: string): Expression<"bre"> {
+  return made("bre", loc, source);
 }
-/** One of awk's: an extended one, with nothing before a `^` and one `$` at most on the way through it, whose `\t`, `\"`, `\/`, `\\` and octal codes are characters inside a list too. */
-export function awkEre(loc: Locale, source: string): Expression {
-  return expression(loc, `awk:${source}`);
+/** `sed -E`. `\t`, `\r`, `\n` and `\x41` are characters outside a list; `\s`, `\w` and `\b` are the letters alone. */
+export function sedEre(loc: Locale, source: string): Expression<"sedEre"> {
+  return made("sedEre", loc, source);
+}
+/** `sed` with no `-E`. `\(`, `\)`, `\{` and `\}` are the special ones; `\|`, `\+` and `\?` are characters. */
+export function sedBre(loc: Locale, source: string): Expression<"sedBre"> {
+  return made("sedBre", loc, source);
+}
+/** One of awk's: an extended one, with nothing before a `^`, whose `\t`, `\"`, `\/`, `\\` and octal codes are characters inside a list too. A second `$` on the way through it is refused: awk's takes the end of the text with it. */
+export function awkEre(loc: Locale, source: string): Expression<"awkEre"> {
+  return made("awkEre", loc, source);
 }
 /** A value inside an expression, taken as it stands. */
 export function quoteEre(v: string): string {
   return v.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 }
 
-/** An expression read into its parts: `part` is not there when the tool refuses it. */
+/** What the kit does not do is said, and not guessed. */
+function lack(what: string, source: string): never {
+  throw new Error(`the kit does not hold ${what} in an expression: ${source}`);
+}
+/** An expression read into its parts: `part` is not there when bash refuses it. */
 interface Ready extends Expression {
   readonly part: Part | undefined;
   readonly groups: number;
@@ -435,22 +456,35 @@ interface Ready extends Expression {
   readonly forms: Map<number, readonly [RegExp, Map<Part, readonly Range[]>]>;
 }
 const expression = kept((loc, asked): Ready => {
-  const word = beforeColon(asked);
-  const kind = word === "bre" || word === "awk" ? word : "ere";
+  const word = beforeFirst(asked, ":");
+  const kind = KINDS.find((one) => one === word) ?? "ere";
   const source = asked.slice(word.length + 1);
-  const refused = (isWide(loc) && badByte(source) !== -1) || (source === "" && loc.bash !== undefined);
-  const read = refused ? undefined : readExpression(kind, loc, codes(isWide(loc) ? source : byteText(source)));
+  const tool = kind === "awkEre" ? "awk" : isSed(kind) ? "sed" : loc.bash === undefined ? "grep" : "bash";
+  if (tool !== "bash") stopAtBadByte(loc, source, tool);
+  if (tool === "sed" && source === "") lack("what an empty text is to sed, the one used last,", source);
+  const refused = tool === "bash" && (source === "" || (isWide(loc) && badByte(source) !== -1));
+  const read = refused ? undefined : readExpression(kind, loc, pointsOf(isWide(loc) ? source : byteText(source)));
+  if (read === undefined && tool !== "bash") throw new Error(`${tool} stops at an expression it refuses, and the kit with it: ${source}`);
+  if (tool === "awk" && read !== undefined && endsIn(read.part) > 1) lack("a $ behind another", source);
   return {
     source, kind, loc, part: read?.part, groups: read?.groups ?? 0,
     sure: read !== undefined && isSure(read.part), hasChoice: read !== undefined && holds(read.part, "either"), hasEdge: read !== undefined && holds(read.part, "edge"), forms: new Map(),
   };
 });
+const isSed = (kind: Kind): boolean => kind === "sedEre" || kind === "sedBre";
+/** How often one way through a part asks for the end of the text. A turn that need not be taken adds none: behind the end it finds nothing more. */
+function endsIn(part: Part): number {
+  if (part.kind === "end") return 1;
+  if (part.kind === "group") return endsIn(part.part);
+  if (part.kind === "times") return endsIn(part.part) * Math.max(part.least, 1);
+  if (part.kind === "all") return part.parts.reduce((n, each) => n + endsIn(each), 0);
+  return part.kind === "either" ? Math.max(...part.parts.map(endsIn)) : 0;
+}
 /** What stands behind an expression is found again by its text. */
 const ready = (e: Expression): Ready => expression(e.loc, `${e.kind}:${e.source}`);
 
 const PLAIN: ListRules = { bang: false, escape: () => undefined };
 const AWK: ListRules = { bang: false, escape: awkEscape };
-const LETTERS: Readonly<Record<string, number>> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11 };
 /** `\t`, `\"`, `\101`, `\x41` in awk: the character, and where the next one is. */
 function awkEscape(all: readonly number[], at: number): readonly [number, number] | undefined {
   const text = String.fromCodePoint(...all.slice(at + 1, at + 4).map((c) => (c < 128 ? c : 128)));
@@ -470,16 +504,18 @@ const SHORT: ReadonlyMap<string, Part> = new Map<string, Part>([
 
 /** Reads an expression; undefined where the tool refuses it. */
 function readExpression(kind: Expression["kind"], loc: Locale, all: readonly number[]): { readonly part: Part; readonly groups: number } | undefined {
-  const basic = kind === "bre";
-  const forGrep = kind !== "awk" && loc.bash === undefined;
+  const basic = kind === "bre" || kind === "sedBre";
+  const forSed = isSed(kind);
+  const forAwk = kind === "awkEre";
+  const forGrep = !forAwk && !forSed && loc.bash === undefined;
   const char = (i: number): string => { const c = all[i]; return c === undefined ? "" : String.fromCodePoint(c); };
   let at = 0;
   let groups = 0;
   let depth = 0;
   /** Whether a special mark stands here: in a basic expression it has a `\` before it. */
-  const special = (mark: string): boolean => (basic ? char(at) === "\\" && char(at + 1) === mark : char(at) === mark);
+  const special = (mark: string): boolean => (basic ? char(at) === "\\" && char(at + 1) === mark && !(forSed && "|+?".includes(mark)) : char(at) === mark);
   const size = basic ? 2 : 1;
-  const lack = (what: string): never => { throw new Error(`the kit does not hold ${what} in an expression: ${String.fromCodePoint(...all)}`); };
+  const missing = (what: string): never => lack(what, String.fromCodePoint(...all));
 
   const either = (): Part | undefined => {
     const parts: Part[] = [];
@@ -509,8 +545,11 @@ function readExpression(kind: Expression["kind"], loc: Locale, all: readonly num
     if (special("(")) return group();
     const mark = char(at);
     if (mark === "[") {
-      const list = readList(all, at + 1, kind === "awk" ? AWK : PLAIN, (name) => classOf(loc, name) !== undefined);
-      if (list === undefined || list.fault || list.beforeUnknown !== undefined) return undefined;
+      const list = readList(all, at + 1, forAwk ? AWK : PLAIN, (name) => classOf(loc, name) !== undefined);
+      if (forAwk && list?.beforeUnknown !== undefined) missing("a class that is none");
+      if (forAwk && list?.fault === true && list.part.kind === "chars" && !list.part.chars.not && list.part.chars.classes.length === 0 && list.part.chars.ranges.every(([first, end]) => first > end)) missing("a list of nothing");
+      // To awk a range from a later character to an earlier one is one of nothing; the others refuse it.
+      if (list === undefined || (list.fault && !forAwk) || list.beforeUnknown !== undefined) return undefined;
       at = list.next;
       return list.part;
     }
@@ -518,7 +557,7 @@ function readExpression(kind: Expression["kind"], loc: Locale, all: readonly num
     at += 1;
     if (mark === ".") return ANY;
     // awk takes a `^` for a fault where anything stands before it.
-    if (mark === "^" && kind === "awk" && !start) return undefined;
+    if (mark === "^" && forAwk && !start) return undefined;
     if (mark === "^" && (!basic || start)) return { kind: "start" };
     if (mark === "$" && (!basic || at === all.length || special(")") || special("|"))) return { kind: "end" };
     const isCount = basic ? mark === "*" && !first : "*+?".includes(mark) || (mark === "{" && /[0-9]/.test(char(at)));
@@ -526,7 +565,7 @@ function readExpression(kind: Expression["kind"], loc: Locale, all: readonly num
   };
   const group = (): Part | undefined => {
     at += size;
-    if (char(at) === "?" && forGrep && !basic) lack("(?");
+    if (char(at) === "?" && forGrep && !basic) missing("(?");
     groups += 1;
     const n = groups;
     depth += 1;
@@ -537,22 +576,24 @@ function readExpression(kind: Expression["kind"], loc: Locale, all: readonly num
     return { kind: "group", n, part };
   };
   const escaped = (): Part | undefined => {
-    if (kind === "awk") {
+    if (forAwk) {
       const [c, next] = awkEscape(all, at) ?? [];
-      if (c === undefined || next === undefined) return undefined;
+      if (c === undefined || next === undefined) return missing("a \\ at the end");
       at = next;
       return one(c);
     }
     const letter = char(at + 1);
-    if (letter === "" || (basic && "{+?".includes(letter))) return undefined;
+    if (letter === "" || (basic && (forSed ? "{" : "{+?").includes(letter))) return undefined;
     at += 2;
-    if (!forGrep) return one(letter.codePointAt(0) ?? 0);
-    if (/[0-9]/.test(letter)) lack(`\\${letter}`);
+    if (!forGrep && !forSed) return one(letter.codePointAt(0) ?? 0);
+    if (/[0-9]/.test(letter)) missing(`\\${letter}`);
     const hex = letter === "x" ? /^[0-9a-fA-F]{2}/.exec(char(at) + char(at + 1)) : null;
     if (hex !== null) {
       at += 2;
       return one(Number.parseInt(hex[0], 16));
     }
+    if (forSed && letter === "x") missing("a \\x with no two digits behind it");
+    if (forSed) return one(("nrt".includes(letter) ? LETTERS[letter] : letter.codePointAt(0)) ?? 0);
     return SHORT.get(letter) ?? one(("afnrt".includes(letter) ? LETTERS[letter] : letter.codePointAt(0)) ?? 0);
   };
   /** The part with the counts behind it. */
@@ -560,7 +601,8 @@ function readExpression(kind: Expression["kind"], loc: Locale, all: readonly num
     let counted = part;
     for (let more = 0; ; more++) {
       let [least, most] = [0, Infinity];
-      if (char(at) === "*") at += 1;
+      // In a basic expression a `*` behind the start is itself.
+      if (char(at) === "*" && !(basic && part.kind === "start")) at += 1;
       else if (special("+")) [least, at] = [1, at + size];
       else if (special("?")) [most, at] = [1, at + size];
       else if (special("{") && (basic || /[0-9]/.test(char(at + 1)))) {
@@ -570,9 +612,12 @@ function readExpression(kind: Expression["kind"], loc: Locale, all: readonly num
         most = comma === "" ? least : to === "" ? Infinity : Number(to);
         if (least > 255 || most < least || (most > 255 && most !== Infinity)) return undefined;
         at += form.length;
-      } else return counted;
+      } else {
+        // sed takes a `\+` for a plus sign, and yet refuses it right behind a `*`.
+        return forSed && basic && more > 0 && char(at - 1) === "*" && char(at) === "\\" && char(at + 1) === "+" ? undefined : counted;
+      }
       // awk alone takes a count behind a count, or behind a `^`.
-      if (kind !== "awk" && (more > 0 || part.kind === "start")) return forGrep && !basic && char(at - 1) === "?" ? lack("a count with a ? behind it") : undefined;
+      if (!forAwk && (more > 0 || part.kind === "start")) return forGrep && !basic && char(at - 1) === "?" ? missing("a count with a ? behind it") : undefined;
       counted = { kind: "times", part: counted, least, most };
     }
   };
@@ -628,12 +673,16 @@ function holds(part: Part, kind: Part["kind"]): boolean {
 interface Look {
   readonly text: string;
   readonly wide: boolean;
+  /** The place of the first byte that is no character, or -1, and whether a way through came to it. */
+  readonly bad: number;
+  met: boolean;
   takes(part: Part, c: number): boolean;
 }
 type Places = ReadonlySet<number>;
 const NONE: Places = new Set();
 function through(part: Part, from: Places, step: 1 | -1, look: Look): Places {
   const { text } = look;
+  if (from.has(look.bad)) look.met = true;
   switch (part.kind) {
     case "chars": {
       const to = new Set<number>();
@@ -733,8 +782,9 @@ function groupsOf(part: Part, from: number, to: number, look: Look, groups: stri
 /** The text laid out for an expression, and what finds its fits there; undefined where it can have none. */
 function searched(e: Expression, v: string): Search | undefined {
   const own = ready(e);
+  if (isSed(own.kind)) stopAtBadByte(own.loc, v, "sed");
   // An expression of nothing is not laid on the text: grep has it in every line.
-  if (own.part === undefined || (own.source !== "" && isWide(own.loc) && badByte(v) !== -1)) return undefined;
+  if (own.part === undefined || (own.kind !== "awkEre" && own.source !== "" && isWide(own.loc) && badByte(v) !== -1)) return undefined;
   const laid = lay(own.loc, v);
   let form = own.forms.get(laid.ground.last);
   if (form === undefined) {
@@ -751,6 +801,8 @@ class Search implements Look {
   readonly wide: boolean;
   readonly form: RegExp;
   readonly lists: Map<Part, readonly Range[]>;
+  readonly bad: number;
+  met = false;
   constructor(own: Ready, part: Part, laid: Laid, form: RegExp, lists: Map<Part, readonly Range[]>) {
     this.own = own;
     this.part = part;
@@ -759,6 +811,7 @@ class Search implements Look {
     this.wide = laid.ground.last === LAST;
     this.form = form;
     this.lists = lists;
+    this.bad = own.kind === "awkEre" && this.wide ? badByte(laid.text) : -1;
   }
   takes(part: Part, c: number): boolean {
     if (part.kind !== "chars") return false;
@@ -770,17 +823,36 @@ class Search implements Look {
     return within(list, c);
   }
   has(): boolean {
+    // awk asks for the end that comes first, wherever it starts, and is content with it.
+    for (let at = 0; at <= this.bad; at = this.behind(at)) {
+      for (const end of through(this.part, new Set([at]), 1, this)) if (end <= this.bad) return true;
+    }
+    if (this.bad !== -1) this.stop();
     this.form.lastIndex = 0;
     return this.form.test(this.text);
   }
   /** The first fit from a place on. */
   from(at: number): Fit | undefined {
+    // awk reads on from each place in turn for as long as a longer fit may come.
+    for (let start = at; start <= this.bad; start = this.behind(start)) {
+      this.met = false;
+      const ends = through(this.part, new Set([start]), 1, this);
+      if (this.met || ends.has(this.bad)) this.stop();
+      if (ends.size > 0) return new Fit(this, start, last(ends, start), undefined);
+    }
     this.form.lastIndex = at;
     const found = this.form.exec(this.text);
     if (found === null) return undefined;
     const first = found.index + found[0].length;
     const end = this.own.sure ? first : last(through(this.part, new Set([found.index]), 1, this), first);
     return new Fit(this, found.index, end, first === end && !this.own.hasChoice ? found : undefined);
+  }
+  /** The place behind the character that stands at this one. */
+  behind(at: number): number {
+    return at + ((this.text.codePointAt(at) ?? 0) > 0xffff ? 2 : 1);
+  }
+  stop(): never {
+    throw new Error("awk stops at a byte that is no character, and the kit with it");
   }
 }
 /** A fit. Its texts are cut out when they are asked for, since most callers want one of them. */
@@ -812,17 +884,21 @@ class Fit implements Match {
     return groups.map((each) => laid.back(each));
   }
 }
-/** Each fit in turn. One of nothing, right behind another, does not count. `anew`: the next search begins behind a fit, and does not see it. */
-function* fits(search: Search, anew = false): Iterable<Fit> {
+/**
+ * Each fit in turn. One of nothing, right behind another, does not count. `anew`: the next search begins behind a fit, and does
+ * not see it. `by byte`: behind a fit of nothing the next search begins one byte on, and awk stops where that is inside a character.
+ */
+function* fits(search: Search, how?: "anew" | "by byte"): Iterable<Fit> {
   let behind = -1;
   for (let at = 0; at <= search.text.length;) {
     const fit = search.from(at);
     if (fit === undefined) return;
     const empty = fit.end === fit.start;
     if (!empty || fit.start !== behind) yield fit;
-    if (anew && search.own.hasEdge) search.text = BEHIND.repeat(fit.end) + search.text.slice(fit.end);
+    if (how === "by byte" && empty && search.wide && (search.text.codePointAt(fit.end) ?? 0) > 127) throw new Error(`awk stops inside a character behind a fit of nothing, and the kit with it: ${search.own.source}`);
+    if (how === "anew" && search.own.hasEdge) search.text = BEHIND.repeat(fit.end) + search.text.slice(fit.end);
     if (!empty) behind = fit.end;
-    at = empty ? fit.end + ((search.text.codePointAt(fit.end) ?? 0) > 0xffff ? 2 : 1) : fit.end;
+    at = empty ? search.behind(fit.end) : fit.end;
   }
 }
 
@@ -849,22 +925,36 @@ export interface Replaced {
   readonly text: string;
   readonly n: number;
 }
+/** The pieces of a text between the fits of an expression, as awk parts a line. A fit of nothing parts nothing. */
+export function between(e: Expression<"awkEre">, v: string): readonly string[] {
+  const search = searched(e, v);
+  if (search === undefined) return [v];
+  const { laid, text } = search;
+  const out: string[] = [];
+  let at = 0;
+  for (const fit of fits(search)) {
+    if (fit.end === fit.start) continue;
+    out.push(laid.back(text.slice(at, fit.start)));
+    at = fit.end;
+  }
+  return [...out, laid.back(text.slice(at))];
+}
 /** `s/<e>/<by>/`, awk's `sub`. A text is put in as it stands; `&` and `\1` are a function's work: `(m) => m.groups[1] ?? ""`. */
-export function sub(e: Expression, by: string | ((m: Match) => string), v: string): Replaced {
+export function sub(e: Expression<Changing>, by: string | ((m: Match) => string), v: string): Replaced {
   return replaced(e, by, v, false);
 }
 /** `s/<e>/<by>/g`, awk's `gsub`. */
-export function gsub(e: Expression, by: string | ((m: Match) => string), v: string): Replaced {
+export function gsub(e: Expression<Changing>, by: string | ((m: Match) => string), v: string): Replaced {
   return replaced(e, by, v, true);
 }
-function replaced(e: Expression, by: string | ((m: Match) => string), v: string, every: boolean): Replaced {
+function replaced(e: Expression<Changing>, by: string | ((m: Match) => string), v: string, every: boolean): Replaced {
   const search = searched(e, v);
   if (search === undefined) return { text: v, n: 0 };
   const { laid, text } = search;
   let out = "";
   let at = 0;
   let n = 0;
-  for (const fit of fits(search)) {
+  for (const fit of fits(search, e.kind === "awkEre" ? "by byte" : undefined)) {
     // Put together as bytes where the text is, so two halves of a character that meet are one again.
     out += text.slice(at, fit.start) + laid.into(typeof by === "string" ? by : by(fit));
     at = fit.end;
@@ -889,13 +979,13 @@ export function grepLines(text: string, passes: (line: string) => boolean, optio
   return { out, rc: n > 0 ? 0 : 1 };
 }
 /** `grep -o`: each match on a line of its own. */
-export function grepOnly(text: string, e: Expression): Answer<0 | 1> {
+export function grepOnly(text: string, e: Expression<"ere" | "bre">): Answer<0 | 1> {
   let out = "";
   let rc: 0 | 1 = 1;
   for (const line of lines(text)) {
     const search = searched(e, line);
     if (search === undefined) continue;
-    for (const fit of fits(search, true)) {
+    for (const fit of fits(search, "anew")) {
       rc = 0;
       if (fit.end > fit.start) out += `${fit.text}\n`;
     }
@@ -904,7 +994,8 @@ export function grepOnly(text: string, e: Expression): Answer<0 | 1> {
 }
 /** `grep -F <patterns>` as the test of one line: a newline in `patterns` parts them, an empty one is in every line. `whole` is `-x`. */
 export function fixed(loc: Locale, patterns: string, options?: { readonly whole?: boolean }): (line: string) => boolean {
-  const plain = (v: string): string => (loc.nocase ? codes(v).map((c) => String.fromCodePoint(lowerOf(loc, c))).join("") : v);
+  stopAtBadByte(loc, patterns, "grep");
+  const plain = (v: string): string => (loc.nocase ? pointsOf(v).map((c) => String.fromCodePoint(lowerOf(loc, c))).join("") : v);
   const wanted = plain(patterns).split("\n");
   const every = options?.whole !== true && wanted.includes("");
   return (line) => {

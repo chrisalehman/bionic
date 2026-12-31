@@ -5,37 +5,33 @@ import {
   awkBy, awkChar, awkEqual, awkIndex, awkLess, awkLower, AwkMap, awkMatch, awkNumber, awkSplit, awkSubstr, awkText, awkUpper, awkVar, fields, setField, SUBSEP,
 } from "../payload/ts/kit/awk.ts";
 import { awkEre, gsub, sub, test as fits } from "../payload/ts/kit/pattern.ts";
-import { bytes, C, compare, isAscii, type Locale } from "../payload/ts/kit/text.ts";
-import { BAD, type Case, type Cases, crossed, eachTool, held, real, some, TEXTS } from "./real.ts";
+import { bytes, C, compare, type Locale } from "../payload/ts/kit/text.ts";
+import { BAD, type Cases, crossed, eachTool, orStops, some, stopping, TEXTS } from "./real.ts";
 
 setDefaultTimeout(180_000);
 
 /** A text of the environment reaches awk as it stands, which one given with -v does not. */
 const awk = (program: string, options = ""): string => `a="$1" b="$2" c="$3" awk ${options} 'BEGIN { a = ENVIRON["a"]; b = ENVIRON["b"]; c = ENVIRON["c"]; ${program} }'`;
-const good = (cases: Cases): Cases => cases.filter((fields) => fields.every((one) => !/[\udc80-\udcff]/.test(one)));
-/** In a UTF-8 locale awk stops when it comes to a byte that is no character, so a text with one is held to it in the C locale alone. */
+/** Holds the kit to awk where awk may stop: at a byte that is no character in a UTF-8 locale, and at an expression it refuses. */
 function eachAwk(cases: Cases, body: string, kit: (loc: Locale, ...fields: string[]) => string): void {
-  eachTool(good(cases), body, kit);
-  const inC = (...fields: string[]): string => kit(C, ...fields);
-  held(cases, real(cases, body, { locale: "C" }), inC, "C");
+  eachTool(cases, orStops(body), (loc, ...fields) => stopping(() => kit(loc, ...fields)));
 }
-/** Whether awk ends at an expression: one with a `^` that something stands before. */
-const isFault = (source: string): boolean => /[^(|]\^/.test(source.replace(/\\./g, "x").replace(/\[\^?\]?[^\]]*\]/g, "L"));
 
 describe("FIELDS", () => {
   const lines: Cases = [
     ...some(3, 120, (pick, below) => [Array.from({ length: below(12) }, () => pick(["a", "bc", "é", " ", " ", "\t", "|", "|", ":", "::", ", ", ",", "x", "1", "€"])).join("")]),
-    [""], [" "], ["  a  b  "], ["|a|b|"], ["||"], ["a"], ["::a::"], ["xax"],
+    [""], [" "], ["  a  b  "], ["|a|b|"], ["||"], ["a"], ["::a::"], ["xax"], [`a|${BAD} b`], [`${BAD}`], [`xx${BAD}:é::`],
   ];
   const shown = (cells: { readonly n: number; get(i: number): string }): string => `${cells.n}${Array.from({ length: cells.n + 1 }, (_, i) => `<${cells.get(i + 1)}>`).join("")}`;
   const show = "printf \"%d\", NF; for (i = 1; i <= NF + 1; i++) printf \"<%s>\", $i";
   test("$1 to $NF, for each kind of separator", () => {
     eachTool(lines, `printf '%s\\n' "$1" | awk '{ ${show} }'`, (_, line) => shown(fields(line ?? "")));
-    for (const sep of ["|", ":", ",", "x", "\t", "é"]) eachTool(lines, `printf '%s\\n' "$1" | awk -F'${sep}' '{ ${show} }'`, (_, line) => shown(fields(line ?? "", sep)));
-    for (const sep of ["::", ", ", "[|:]", " *\\| *", "x+", "[ \\t]+", "x*", "(a|:)", "\\|", "\\\\|", "a\\\\|", "[^a]"]) {
-      if (awkVar(sep).length > 1) eachTool(lines, `printf '%s\\n' "$1" | awk -F'${sep}' '{ ${show} }'`, (loc, line) => shown(fields(line ?? "", awkEre(loc, awkVar(sep)))));
-      if (isAscii(sep) && !sep.includes("^")) eachTool(lines, `printf '%s\\n' "$1" | awk -F'${sep}' '{ ${show} }'`, (_, line) => shown(fields(line ?? "", awkVar(sep))));
+    for (const sep of ["|", ":", ",", "x", "\t"]) eachTool(lines, `printf '%s\\n' "$1" | awk -F'${sep}' '{ ${show} }'`, (_, line) => shown(fields(line ?? "", sep)));
+    for (const sep of ["::", ", ", "é", "[|:]", " *\\| *", "x+", "[ \\t]+", "x*", "(a|:)", "\\|", "\\\\|", "a\\\\|", "[^a]"]) {
+      const read = awkVar(sep);
+      eachAwk(lines, `printf '%s\\n' "$1" | awk -F'${sep}' '{ ${show} }'`, (loc, line) => shown(fields(line ?? "", bytes(read) === 1 ? read : awkEre(loc, read))));
     }
+    for (const sep of ["::", "é"]) expect(() => fields("a", sep)).toThrow("was given as a text");
   });
   test("split, of a text with newlines too", () => {
     const texts: Cases = [...lines, ["a\nb c\n"], ["\n"], ["a|b\n|c"]];
@@ -43,7 +39,7 @@ describe("FIELDS", () => {
     eachTool(texts, body('" "'), (_, text) => shown(awkSplit(text ?? "")));
     eachTool(texts, body('"|"'), (_, text) => shown(awkSplit(text ?? "", "|")));
     eachTool(texts, body('""'), (_, text) => shown(awkSplit(text ?? "", "")));
-    eachTool(texts, body("/[|:]+/"), (loc, text) => shown(awkSplit(text ?? "", awkEre(loc, "[|:]+"))));
+    eachAwk(texts, body("/[|:]+/"), (loc, text) => shown(awkSplit(text ?? "", awkEre(loc, "[|:]+"))));
   });
   test("a field set anew", () => {
     eachTool(crossed(["a b c", "  a   b ", "", "é|b", "a\tb"], ["1", "2", "3", "5"], ["Z", "", "é&"]), `printf '%s\\n' "$1" | i=$2 v=$3 awk '{ $(ENVIRON["i"] + 0) = ENVIRON["v"]; printf "%s", $0 }'`, (_, line, i, v) => setField(fields(line), Number(i), v));
@@ -78,29 +74,45 @@ describe("PLACES", () => {
 describe("NEW TEXT", () => {
   test("sub and gsub with a value for the new text", () => {
     const by = ["&", "<&>", "\\&", "\\\\&", "\\\\\\&", "\\n", "\\\\n", "\\\\", "é", "", "$1", "\\", "&&\\&&"];
-    for (const source of ["a", "[ab]+", "x*", "é", "b$", "^a", "."]) {
-      // Behind a match of nothing awk goes on by one byte, and so stops inside a character of several.
-      const cases = crossed(["abcab", "", "a\\b", "xax", ...(source === "x*" ? [] : ["é a é", "xéx"])], by);
-      eachTool(cases, awk(`s = a; n = sub(/${source}/, b, s); t = a; m = gsub(/${source}/, b, t); printf "%s;%d;%s;%d", s, n, t, m`), (loc, v, by) => {
-        const e = awkEre(loc, source);
-        const [once, all] = [sub(e, awkBy(by), v), gsub(e, awkBy(by), v)];
-        return `${once.text};${once.n};${all.text};${all.n}`;
-      });
+    for (const source of ["a", "[ab]+", "x*", "^x*", "x*$", "é", "b$", "^a", "."]) {
+      // Behind a match of nothing gsub goes on by one byte, and so stops inside a character of several in a UTF-8 locale.
+      const cases = crossed(["abcab", "", "a\\b", "xax", "é a é", "xéx", "ab😀", `a${BAD}b`], by);
+      for (const [name, change] of [["sub", sub], ["gsub", gsub]] as const) {
+        eachAwk(cases, awk(`n = ${name}(/${source}/, b, a); printf "%s;%d", a, n`), (loc, v, by) => {
+          const made = change(awkEre(loc, source), awkBy(by), v);
+          return `${made.text};${made.n}`;
+        });
+      }
     }
   });
   test("expressions made by chance", () => {
-    const pieces = ["a", "b", "ab", "é", ".", "[a-z]", "[^a]", "[[:alpha:]]", "[0-9]", "a*", "b+", "a?", ".*", "(a|ab)", "(ab|a)", "(a|b)*", "([a-z]+)", "(a|ab)(c|bcd)?", "$", "^", "(^a|b$)", "[]a]", "\\.", "(é|a)+", "c", "-", " ", "\\t", "[\\t ]", "[\\]a]", "\\\"", "a**", "\\/", "a{2}", "[a\\-z]"];
-    const cases = some(17, 700, (pick, below) => [
-      Array.from({ length: below(9) }, () => pick(["a", "a", "b", "b", "ab", "c", "é", "É", " ", "-", ".", "1", "bcd", "\t", "{2}", "aa", "]"])).join(""),
+    const pieces = ["a", "b", "ab", "é", ".", "[a-z]", "[^a]", "[[:alpha:]]", "[0-9]", "a*", "b+", "a?", ".*", "(a|ab)", "(ab|a)", "(a|b)*", "([a-z]+)", "(a|ab)(c|bcd)?", "$", "^", "(^a|b$)", "[]a]", "\\.", "(é|a)+", "c", "-", " ", "\\t", "[\\t ]", "[\\]a]", "\\\"", "a**", "\\/", "a{2}", "[a\\-z]", "()", "(a", "[b", "+"];
+    const cases = some(17, 1400, (pick, below) => [
+      Array.from({ length: below(9) }, () => pick(["a", "a", "b", "b", "ab", "c", "é", "É", " ", "-", ".", "1", "bcd", "\t", "{2}", "aa", "]"])).join("") + (below(8) === 0 ? BAD + pick(["", "a", "b", "é"]) : ""),
       Array.from({ length: 1 + below(4) }, () => pick(pieces)).join(""),
     ]);
-    const takesNothing = ([v = "", source = ""]: Case): boolean => !isAscii(v) && fits(awkEre(C, source), "");
-    // A `$` of awk's takes the end of the text with it, so a second one never fits. The kit does not follow it there.
-    eachTool(cases.filter((fields) => !takesNothing(fields) && !/\$.*\$/.test(fields[1] ?? "")), awk('s = a; gsub(b, "<&>", s); printf "%s;%d", s, a ~ b'), (loc, v, source) => {
-      const e = awkEre(loc, source);
-      if (isFault(source)) return fits(e, v) ? "a fit" : "";
-      return `${gsub(e, (m) => `<${m.text}>`, v).text};${fits(e, v) ? 1 : 0}`;
-    });
+    // A `$` of awk's takes the end of the text with it, so one behind another never fits. The kit refuses such an expression.
+    const beyond = (source: string): boolean => {
+      try {
+        return stopping(() => awkEre(C, source).source) === "";
+      } catch (error) {
+        expect(String(error)).toContain("the kit does not hold a $ behind another");
+        expect(source).toMatch(/\$.*\$/);
+        return true;
+      }
+    };
+    const [refused, asked] = [cases.filter(([, source = ""]) => beyond(source)), cases.filter(([, source = ""]) => !beyond(source))];
+    expect(refused.length).toBeGreaterThan(5);
+    expect(asked.length).toBeGreaterThan(1300);
+    eachAwk(asked, awk('printf "%d", a ~ b'), (loc, v, source) => (fits(awkEre(loc, source), v) ? "1" : "0"));
+    eachAwk(asked, awk('match(a, b); printf "%d %d", RSTART, RLENGTH'), (loc, v, source) => { const { RSTART, RLENGTH } = awkMatch(v, awkEre(loc, source)); return `${RSTART} ${RLENGTH}`; });
+    eachAwk(asked, awk('gsub(b, "<&>", a); printf "%s", a'), (loc, v, source) => gsub(awkEre(loc, source), (m) => `<${m.text}>`, v).text);
+  });
+  test("an expression awk refuses ends the kit, and one the kit does not hold is refused by name", () => {
+    eachAwk(crossed(["ab", "a{2", ""], ["(a", "[a", "*a", "+a", "a|", "|a", "a{2", "a{3,2}", "a^b", BAD, `[${BAD}]`, "a)", "()", "a{", "b$", "[z-ab]", "[^z-a]", ""]), awk('printf "%d", a ~ b'), (loc, v, source) => (fits(awkEre(loc, source), v) ? "1" : "0"));
+    for (const source of ["a$$", "(a$|b)$", "(a|b$){2}", "b$x*$", "a\\", "[[:nope:]]", "[z-a]"]) expect(() => awkEre(C, source)).toThrow("the kit does not hold");
+    for (const source of ["(^a|b$)", "a$|b$", "(a$)?", "(a|b$)+", "[$]$", "\\$$"]) expect(awkEre(C, source).source).toBe(source);
+    eachAwk(crossed(["ab", "b", "ba", "abb", ""], ["(a|b$)+", "(b$)*", "$*", "(a|$)+", "(b$)?"]), awk('gsub(b, "<&>", a); printf "%s", a'), (loc, v, source) => gsub(awkEre(loc, source), (m) => `<${m.text}>`, v).text);
   });
 });
 
@@ -166,6 +178,6 @@ describe("ARRAYS", () => {
     expect(maybe.has("k")).toBe(true);
   });
   test("texts with a byte that is no character are taken by byte", () => {
-    eachTool(good([["a", "b"]]).concat([[`${BAD}a`, `a${BAD}`]]), awk('printf "%s%s", substr(a, 1, 1), index(b, substr(b, 2))'), (_, a, b) => `${awkSubstr(a, 1, 1)}${awkIndex(b, awkSubstr(b, 2))}`);
+    eachTool([["a", "b"], [`${BAD}a`, `a${BAD}`]], awk('printf "%s%s", substr(a, 1, 1), index(b, substr(b, 2))'), (_, a, b) => `${awkSubstr(a, 1, 1)}${awkIndex(b, awkSubstr(b, 2))}`);
   });
 });

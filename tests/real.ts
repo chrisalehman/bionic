@@ -46,6 +46,17 @@ export function held(cases: Cases, answers: readonly string[], kit: (...fields: 
   expect(wrong.slice(0, 12)).toEqual([]);
   expect(new Set(answers).size).toBeGreaterThan(1);
 }
+/** A command whose output counts only where it ended well, and is `stops` where the tool gave a bad status. */
+export const orStops = (command: string): string => `out=$(${command}; rc=$?; printf .; exit $rc) && printf '%s' "\${out%.}" || printf stops`;
+/** The kit's answer, or `said` where it ends as the tool does. A refusal of what the kit does not hold is none, and goes on. */
+export function stopping(kit: () => string, said = "stops"): string {
+  try {
+    return kit();
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("and the kit with it")) return said;
+    throw error;
+  }
+}
 /** The same in each locale. */
 export function eachTool(cases: Cases, body: string, kit: (loc: Locale, ...fields: string[]) => string): void {
   for (const locale of EVERYWHERE.locale) held(cases, real(cases, body, { locale }), (...fields) => kit(tools(locale), ...fields), locale);

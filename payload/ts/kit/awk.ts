@@ -1,8 +1,8 @@
 // awk's own ways: fields, bytes, numbers that are text, and its array. A main loop is `for (const line of lines(text))`,
 // and `print` ends with a newline whatever the input did.
-import { awkEre, type Expression, gsub, match } from "./pattern.ts";
+import { between, type Expression, match } from "./pattern.ts";
 import { fmtGeneral } from "./printf.ts";
-import { bytes, byteText, C, compare, decode, encode, fromByteText, isWide, type Locale, lowerOf, upperOf } from "./text.ts";
+import { bytes, byteText, compare, decode, encode, fromByteText, isWide, LETTERS, type Locale, lowerOf, stopAtBadByte, upperOf } from "./text.ts";
 
 // ---- fields
 
@@ -17,19 +17,19 @@ function cells(list: readonly string[]): Cells {
 }
 /**
  * `$1 … $NF` of a line. A `sep` of one blank, as with no `-F`, is any run of blanks, the ends trimmed; any other single
- * character is itself, `|` too, and a newline beside it; an empty one parts every byte; a longer one is an expression, given as
- * `awkEre(…)` where the locale counts in it. `-F` reads its escapes first, so `-F'\\|'` is `awkVar("\\\\|")`. An empty line has no field.
+ * character is itself, `|` too, and a newline beside it; an empty one parts every byte. One of more than a byte is an expression to
+ * awk, `é` too, and given as `awkEre(loc, …)`. `-F` reads its escapes first, so `-F'\\|'` is `awkVar("\\\\|")`. An empty line has no field.
  */
-export function fields(line: string, sep: string | Expression = " "): Cells {
+export function fields(line: string, sep: string | Expression<"awkEre"> = " "): Cells {
   if (line === "") return cells([]);
   if (sep === " ") return cells(line.split(/[ \t\n]+/).filter((one) => one !== ""));
-  if (typeof sep === "string" && bytes(sep) === 1) return cells(line.replaceAll("\n", () => sep).split(sep));
   if (sep === "") return cells([...byteText(line)].map(fromByteText));
-  // No text of awk's holds a NUL. A match of nothing parts nothing.
-  return cells(gsub(typeof sep === "string" ? awkEre(C, sep) : sep, (m) => (m.text === "" ? "" : "\0"), line).text.split("\0"));
+  if (typeof sep !== "string") return cells(between(sep, line));
+  if (bytes(sep) > 1) throw new Error(`a separator of more than a byte is an expression, awkEre(loc, …), and was given as a text: ${sep}`);
+  return cells(line.replaceAll("\n", () => sep).split(sep));
 }
 /** `n = split(text, a, sep)`: the same kinds of `sep`; an empty text gives none. */
-export function awkSplit(text: string, sep?: string | Expression): Cells {
+export function awkSplit(text: string, sep?: string | Expression<"awkEre">): Cells {
   return fields(text, sep);
 }
 /** `$i = v; print`: the line put together again with `ofs`, empty fields added when `i` is past the end. */
@@ -49,7 +49,7 @@ export function awkIndex(v: string, part: string): number {
   return v === "" ? 0 : byteText(v).indexOf(byteText(part)) + 1;
 }
 /** `match(v, e)`: 0 and -1 when it does not fit. */
-export function awkMatch(v: string, e: Expression): { readonly RSTART: number; readonly RLENGTH: number } {
+export function awkMatch(v: string, e: Expression<"awkEre">): { readonly RSTART: number; readonly RLENGTH: number } {
   const found = match(e, v);
   return found === undefined ? { RSTART: 0, RLENGTH: -1 } : { RSTART: bytes(found.before) + 1, RLENGTH: bytes(found.text) };
 }
@@ -62,6 +62,7 @@ export function awkUpper(loc: Locale, v: string): string {
   return inCase(loc, v, upperOf);
 }
 function inCase(loc: Locale, v: string, other: (loc: Locale, c: number) => number): string {
+  stopAtBadByte(loc, v, "awk");
   const to = (text: string): string => [...text].map((char) => String.fromCodePoint(other(loc, char.codePointAt(0) ?? 0))).join("");
   return isWide(loc) ? to(v) : fromByteText(to(byteText(v)));
 }
@@ -81,9 +82,8 @@ export function awkBy(v: string): (m: { readonly text: string }) => string {
 /** `-v x="$v"`: `\t`, `\n`, `\\` and octal codes in it become characters, and any other `\` goes. A value from ENVIRON does not go through this. */
 export function awkVar(v: string): string {
   if (!v.includes("\\")) return v;
-  const letters: Readonly<Record<string, string>> = { a: "\x07", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" };
   return fromByteText(byteText(v).replace(/\\(?:([0-7]{1,3})|([^]))/g, (_, octal: string | undefined, letter: string) =>
-    octal === undefined ? letters[letter] ?? letter : String.fromCharCode(Number.parseInt(octal, 8) & 255)));
+    String.fromCharCode(octal === undefined ? LETTERS[letter] ?? letter.charCodeAt(0) : Number.parseInt(octal, 8) & 255)));
 }
 /** What a text starts with as a number, and what stands behind it. */
 function leading(v: string): readonly [number, string] | undefined {

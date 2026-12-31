@@ -312,12 +312,14 @@ export function parts(st: Shell, path: string, v: string, id: string, l: string)
 }
 ```
 
-- **Copy a pattern; do not write it over.** `glob`, `ere` and `bre` take the shell's own text and mean what it meant: the longest match, where JavaScript takes the first alternative that fits, and `[a-z]` by the locale. A JavaScript expression, `/…/`, stays out of a module.
+- **Copy a pattern; do not write it over.** `glob`, `ere`, `bre` and their sisters take the shell's own text and mean what it meant: the longest match, where JavaScript takes the first alternative that fits, and `[a-z]` by the locale. A JavaScript expression, `/…/`, stays out of a module.
 - A pattern that is fixed text needs none: `case` arms `x)`, `x*)`, `*x)` and `*x*)` are `===`, `startsWith`, `endsWith` and `includes`, unless `nocasematch` can be on.
 - A quoted value in a pattern is fixed text: `*"$x"*` is `v.includes(x)`, or `quoteGlob(x)` and `quoteEre(x)` inside a longer one.
 - Keep the arms in their order. The first that fits wins.
 - A text without the separator comes back whole from `beforeFirst` and its sisters.
-- The locale says whose expression it is. `ere(bashLocale(st), …)` is that of `[[ =~ ]]`; `ere` and `bre` with `toolLocale(st)` or `C` are grep's, whose `\s`, `\w`, `\b` and `\<` sed does not have; **awk's is `awkEre(toolLocale(st), …)`**. One that the tool refuses fits nothing, and so does each in a UTF-8 locale beside a text with a byte that is no character, which grep and bash pass over.
+- The locale says whose expression it is. `ere(bashLocale(st), …)` is that of `[[ =~ ]]`; `ere` and `bre` with `toolLocale(st)` or `C` are grep's. **sed's are `sedEre` and `sedBre`, and awk's is `awkEre`**: each tool reads `\s`, `\t`, `\+` and a `$` in its own way, and only these two go into `sub` and `gsub`.
+- **Where awk, sed or grep stops, the kit throws, and the program ends as at a fault.** They stop at an expression they refuse. awk and sed stop too, in a UTF-8 locale, at a text with a byte that is no character. The shell went on after the bad status, with what the tool had printed. Where your line can come to this, with an expression made of a person's words or a text that may hold such a byte, say so in your record and ask for the operation it needs; do not catch it. bash's own `[[ =~ ]]` goes on, and there such an expression, and any expression beside such a text, fits nothing. grep passes such a text over.
+- An expression the kit does not hold, as one with `\1` in it or awk's with one `$` behind another, is refused by name when it is made. No line of the shell had one.
 - New text in `sub` and `gsub` is taken as it stands. In `replaceFirst`, `replaceAll` and `replaceGlob` it is so under bash 3.2, and under 5.3 an `&` in it is what was replaced: the kit reads which from `bashLocale(st)`. JavaScript's `replace` would read `$&` in it.
 
 Which locale: `bashLocale(st)` for what bash does itself, `toolLocale(st)` for what awk, sed, grep, tr, cut or sort did, `C` where the line has `LC_ALL=C`. They differ when a script sets `LC_ALL` and does not export it.
@@ -671,7 +673,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `text.ts`, fixed text | `beforeFirst`, `beforeLast`, `afterFirst`, `afterLast`, `stripPrefix`, `stripSuffix`, `replaceFirst`, `replaceAll`, `trimStart`, `trimEnd`, `trim` |
 | `text.ts`, tr | `translate`, `drop`, `keepOnly`, `squeeze` |
 | `text.ts`, comparing | `compareBytes`, `compare`, `int`, `arith` |
-| `pattern.ts` | `glob`, `quoteGlob`, `dropStart`, `dropStartLongest`, `dropEnd`, `dropEndLongest`, `replaceGlob`; `ere`, `bre`, `awkEre`, `quoteEre`, `test`, `match`, `sub`, `gsub`, with `Expression`, `Match`, `Replaced`; `grepLines`, `grepOnly`, `fixed` |
+| `pattern.ts` | `glob`, `quoteGlob`, `dropStart`, `dropStartLongest`, `dropEnd`, `dropEndLongest`, `replaceGlob`; `ere`, `bre`, `sedEre`, `sedBre`, `awkEre`, `quoteEre`, `test`, `match`, `sub`, `gsub`, with `Expression`, `Match`, `Replaced`; `grepLines`, `grepOnly`, `fixed` |
 | `printf.ts` | `fmtInt`, `fmtFixed`, `fmtGeneral`, `padEnd`, `padStart`, `quoteForShell` |
 | `awk.ts` | `fields`, `awkSplit`, `setField`, `Cells`; `awkSubstr`, `awkIndex`, `awkMatch`, `awkLower`, `awkUpper`, `awkChar`, `awkBy`; `awkVar`, `awkNumber`, `awkText`, `awkEqual`, `awkLess`; `AwkMap`, `SUBSEP` |
 | `jq.ts` | `fromJson`, `values`, `perLine`, `get`, `maybe`, `or`, `truthy`, `kindOf`, `items`, `keys`, `length`, `equal`, `order`, `join`, `object`, `rawText`, `toJson`, `tsv`; `Json`, `JsonNumber`, `JsonObject`, `JqError` |
@@ -688,7 +690,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `lock.ts` | `makeFolderOnly`, `createOnly`, `linkInto`, `takeLock`, `dropLock`, `holderAlive`, `olderThan` |
 | `clock.ts` | `now`, `pinnedNow`, `utcText`, `localText`, `seconds` |
 
-The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `toEnd`, `orSignal`, `noReader`, `streamOf` and `codeOf`, and of `text.ts` `isWide`, `Range`, `merged`, `classOf`, `lowerOf`, `upperOf`, `casesOf`, `byteText`, `fromByteText`, `isAscii`, `badByte`, `unescaped` and `orderOf`. `unwritten` is the body of an operation still to come.
+The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `toEnd`, `orSignal`, `noReader`, `streamOf` and `codeOf`, and of `text.ts` `isWide`, `Range`, `merged`, `classOf`, `lowerOf`, `upperOf`, `casesOf`, `byteText`, `fromByteText`, `isAscii`, `badByte`, `stopAtBadByte`, `pointsOf`, `LETTERS`, `unescaped` and `orderOf`, and of `pattern.ts` `between`. `unwritten` is the body of an operation still to come.
 
 ## 6. Forms that are written out by hand, in place
 
@@ -700,7 +702,7 @@ Each stands at a few places, and an operation would cost more to explain than to
 | awk `getline` for the next line, `cmd \| getline` | a loop with its own index over `lines(…)`; `run` before the loop |
 | awk `NF = n`, `ARGV`, a format made at run time | `setField`, a list of paths, a small switch over the formats that occur |
 | awk `delete a`, `split("", a)` | `clear` of its `AwkMap` |
-| sed with a block or an address, `1d`, `/x/d`, `2,5p`, `1{s/…//;p;}` | `mapLines`, whose second argument is the line's number |
+| sed with a block or an address, `1d`, `/x/d`, `2,5p`, `1{s/…//;p;}` | `mapLines`, whose second argument is the line's number; `test(sedBre(…), line)` for `/x/` |
 | sed `&` and `\1` | the function form of `sub`: `(m) => m.groups[1] ?? ""` |
 | `grep -r`, `-l`, `-n`, `-H`, `-h`, `--include` | `walk`, then `grepLines` over each file, the name or number put in front |
 | `uniq -d`, `comm -23`, `fold -s -w`, `wc -w`, `sort -V`, `sort -z` | a loop over `lines(…)`, or over `splitNul(…)` |
