@@ -89,7 +89,7 @@ function writer(fd: number): (text: string) => void {
   };
 }
 
-/** The shell this process starts as: its environment, folder, id and streams, with nothing loaded and no trap set. The entry puts the launcher's bash in. */
+/** The shell this process starts as: its environment, folder, id and streams, with nothing loaded and no trap set. The entry puts the launcher's bash and parent in. */
 export function thisShell(): Shell & Voice {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined) env[name] = value;
@@ -97,7 +97,7 @@ export function thisShell(): Shell & Voice {
   return {
     env: { ...env, PWD }, ownLocale: {}, IFS: " \t\n",
     options: { pipefail: false, nounset: false, noglob: false, nocasematch: false },
-    bash: { major: 3, minor: 2 }, PWD, pid: process.pid, loaded: new Set(), traps: {}, standIns: {},
+    bash: { major: 3, minor: 2 }, PWD, pid: process.pid, ppid: process.ppid, loaded: new Set(), traps: {}, standIns: {},
     out: writer(1), err: writer(2),
   };
 }

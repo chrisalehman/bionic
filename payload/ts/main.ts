@@ -1,4 +1,4 @@
-// The entry: `bionic <script it stands in for> <the path that was run, its $0> <its bash, major.minor> [argument …]`.
+// The entry: `bionic <script it stands in for> <the path that was run, its $0> <its bash, major.minor> <its parent, $PPID> [argument …]`.
 import { CRASH, rcOf, settle } from "./kit/codes.ts";
 import { endProcess, programWords, thisShell } from "./kit/out.ts";
 import { PART, partOf } from "./kit/proc.ts";
@@ -12,7 +12,7 @@ const PARTS: ReadonlyMap<string, Door<Shell>> = new Map();
 
 /** Runs the script the first word names and gives its exit code. */
 export async function enter<S extends Shell>(doors: ReadonlyMap<string, Door<S>>, words: readonly string[], st: S & Voice): Promise<number> {
-  const [name = "", self = "", version = "", ...args] = words;
+  const [name = "", self = "", version = "", parent = "", ...args] = words;
   const door = doors.get(name);
   if (door === undefined) {
     st.err(`bionic: no script is named '${name}'\n`);
@@ -23,7 +23,12 @@ export async function enter<S extends Shell>(doors: ReadonlyMap<string, Door<S>>
     st.err(`bionic: '${name}' was started with no version of bash but '${version}'\n`);
     return CRASH;
   }
+  if (!/^\d+$/.test(parent)) {
+    st.err(`bionic: '${name}' was started with no parent's number but '${parent}'\n`);
+    return CRASH;
+  }
   st.bash = { major: Number(major), minor: Number(minor) };
+  st.ppid = Number(parent);
   try {
     return (await settle(st, async () => {
       const said = await door(st, self, args);

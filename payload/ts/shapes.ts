@@ -54,6 +54,8 @@ export interface Shell {
   PWD: string;
   /** `$$`: the main shell's id, the same in a subshell. */
   readonly pid: number;
+  /** `$PPID`: the process that started the script. Its launcher says which, since the launcher is this program's own parent. */
+  ppid: number;
   /** The libraries this script loaded: `declare -F` and `type -t` ask this, since the program holds every one. */
   loaded: ReadonlySet<string>;
   /** The traps now set. A subshell starts with none, as in bash. */

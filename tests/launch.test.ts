@@ -1,8 +1,9 @@
-// How bionic's program comes to stand on a machine: the pinned Bun, the one build, and the place it is put.
+// How bionic's program comes to stand on a machine: the pinned Bun, the one build, and the place it is put. Then the
+// launchers, which start it in each script's name.
 // Run one file: <bun> test tests/launch.test.ts. The Bun that runs the tests is the Bun that builds, so it must be
 // the pinned one. Every home, plugin and project here is a folder made for one test; nothing is fetched.
 import "./preload.ts";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -11,11 +12,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { launcher, launchers, readLimits, readTable, type Row, scriptAt, SHARED, TABLE, take, writeAll, writeTable } from "../tools/ts/launchers.ts";
 
 const REPO = join(import.meta.dir, "..");
 const STEP = join(REPO, "tools/launchers/build-step.sh");
 const PIN = join(REPO, "payload/ts/BUN");
-const SLOW = 60_000;
+// Each test starts programs, and most build one: on a busy machine that is many times slower than the runner's own limit
+// of five seconds allows. A test that hangs still ends.
+setDefaultTimeout(60_000);
 
 const ROOT = realpathSync(mkdtempSync(join(tmpdir(), "bionic-launch-")));
 afterAll(() => { rmSync(ROOT, { recursive: true, force: true }); });
@@ -161,7 +165,7 @@ describe("STALE — what runs is built from the source that is installed", () =>
     expect(built(b)).toBe(first);
     expect(statSync(first).mtimeMs).toBe(made);
     expect(builds(b)).toHaveLength(2);
-  }, SLOW);
+  });
 
   test("the place is named by the plugin's version, every file of the source and the build's settings", () => {
     const b = box();
@@ -188,7 +192,7 @@ describe("STALE — what runs is built from the source that is installed", () =>
       seen.push(now);
     }
     expect(seen).not.toContain(place({}, 'BUILD_FLAGS="$BUILD_FLAGS --minify"; build_place "$P"'));
-  }, SLOW);
+  });
 
   test("a source that changes while it is built is not put in place", () => {
     const b = box("script", `echo 'export const word: string = "new";' > ts/word.ts; exec "${process.execPath}" "$@"`);
@@ -200,7 +204,7 @@ describe("STALE — what runs is built from the source that is installed", () =>
     expect(builds(b)).toEqual([]);
     // The source rests now, and the next call builds it.
     expect(run(built(b), b.project)).toBe("0 new unset clean");
-  }, SLOW);
+  });
 
   test("a source that cannot be read whole names no place", () => {
     const b = box();
@@ -213,14 +217,14 @@ describe("STALE — what runs is built from the source that is installed", () =>
   });
 });
 
-describe("HOSTILE — nothing where the build is started from reaches it", () => {
-  // Each of these is code to run, a word to set, or a value written into what is built.
-  function plant(dir: string, bunfig: string, witness: string): void {
-    put(join(dir, ".env"), "FROM_PROJECT=dotenv\n");
-    put(join(dir, "evil.js"), `require("node:fs").appendFileSync(${JSON.stringify(witness)}, "ran\\n");\n`);
-    put(join(dir, bunfig), `preload = [${JSON.stringify(join(dir, "evil.js"))}]\n[define]\n"PLANTED" = "'yes'"\n`);
-  }
+// Each of these is code to run, a word to set, or a value written into what is built.
+function plant(dir: string, bunfig: string, witness: string): void {
+  put(join(dir, ".env"), "FROM_PROJECT=dotenv\n");
+  put(join(dir, "evil.js"), `require("node:fs").appendFileSync(${JSON.stringify(witness)}, "ran\\n");\n`);
+  put(join(dir, bunfig), `preload = [${JSON.stringify(join(dir, "evil.js"))}]\n[define]\n"PLANTED" = "'yes'"\n`);
+}
 
+describe("HOSTILE — nothing where the build is started from reaches it", () => {
   test("a bunfig.toml and a .env in the project, in the home and in the environment", () => {
     const b = box();
     const witness = join(b.dir, "witness");
@@ -245,7 +249,7 @@ describe("HOSTILE — nothing where the build is started from reaches it", () =>
     expect(existsSync(witness)).toBe(false);
     expect(tree(b.plugin)).toEqual(before);
     expect(existsSync(join(b.dir, "person/.bun"))).toBe(false);
-  }, SLOW);
+  });
 });
 
 describe("LOCK — one build at a time, and a dead builder holds nothing", () => {
@@ -259,7 +263,7 @@ describe("LOCK — one build at a time, and a dead builder holds nothing", () =>
     expect(new Set(answers.map((a) => field(a, "place"))).size).toBe(1);
     expect(readFileSync(log, "utf8")).toBe("built\n");
     expect(builds(b)).toHaveLength(1);
-  }, SLOW);
+  });
 
   test("a builder killed in the middle of its build is taken over, and leaves nothing behind", async () => {
     const b = box("script", `[ -e "$0.go" ] || { mkdir "\${@: -1}.part"; exec sleep 30; }; exec "${process.execPath}" "$@"`);
@@ -275,7 +279,7 @@ describe("LOCK — one build at a time, and a dead builder holds nothing", () =>
     expect(answers.map((a) => [a.code, field(a, "why")])).toEqual([[0, ""], [0, ""], [0, ""]]);
     expect(Date.now() - began).toBeLessThan(20_000);
     expect(builds(b)).toHaveLength(1);
-  }, SLOW);
+  });
 
   // Each lock below is one a caller finds; `held` is whether it must be waited for.
   const self = String(process.pid);
@@ -307,7 +311,7 @@ describe("LOCK — one build at a time, and a dead builder holds nothing", () =>
     } else {
       expect(builds(b)).toHaveLength(1);
     }
-  }, SLOW);
+  });
 
   test("a taking-over left half done does not stop the next", () => {
     const b = box();
@@ -318,7 +322,7 @@ describe("LOCK — one build at a time, and a dead builder holds nothing", () =>
     utimesSync(`${lock(b)}.over`, then, then);
     built(b);
     expect(builds(b)).toHaveLength(1);
-  }, SLOW);
+  });
 });
 
 describe("BUILD — a build that fails says why, and puts nothing in place", () => {
@@ -331,7 +335,7 @@ describe("BUILD — a build that fails says why, and puts nothing in place", () 
     expect(builds(b)).toEqual([]);
     put(join(b.plugin, "ts/word.ts"), 'export const word: string = "one";\n');
     expect(run(built(b), b.project)).toBe("0 one unset clean");
-  }, SLOW);
+  });
 
   test("no Bun on the machine, or no home for one", () => {
     const b = box("none");
@@ -351,7 +355,7 @@ describe("BUILD — a build that fails says why, and puts nothing in place", () 
     expect(a.out).toBe(`the call|bui|${b.dir}\nplace=${field(a, "place")}\nwhy=\n`);
     expect(field(a, "place")).toBe(built(b, 'build_place "$P"'));
     expect(run(field(a, "place"), b.project)).toBe("0 one unset clean");
-  }, SLOW);
+  });
 
   test("a program cut short is built again on request, at the same place", () => {
     const b = box();
@@ -362,7 +366,7 @@ describe("BUILD — a build that fails says why, and puts nothing in place", () 
     expect(built(b, 'build_program "$P" again')).toBe(program);
     expect(run(program, b.project)).toBe("0 one unset clean");
     expect(builds(b)).toHaveLength(1);
-  }, SLOW);
+  });
 });
 
 describe("OLD — a build removes the programs of a day ago and before", () => {
@@ -390,7 +394,7 @@ describe("OLD — a build removes the programs of a day ago and before", () => {
     expect(builds(b)).toEqual(["9.8.6-fresh", "9.8.6-old", mine].sort());
     expect(run(built(b, 'build_program "$P" again'), b.project)).toBe("0 one unset clean");
     expect(builds(b)).toEqual(["9.8.6-fresh", mine].sort());
-  }, SLOW);
+  });
 
   // The sweep with a stand-in `rm` that writes down what it is handed, in a folder that holds nothing but old folders.
   function swept(b: Box, call: string): { readonly handed: readonly string[]; readonly code: number | null; readonly err: string } {
@@ -418,7 +422,7 @@ describe("OLD — a build removes the programs of a day ago and before", () => {
       'cd "$BIONIC_CLAUDE_HOME"; _build_sweep bionic/program x', `_build_sweep "${programs(b)}" ""`, `_build_sweep "${programs(b)}"`,
     ];
     for (const call of refused) expect({ call, ...swept(b, call) }).toEqual({ call, handed: [], code: 0, err: "" });
-  }, SLOW);
+  });
 
   test("a failed build removes nothing", () => {
     const b = box();
@@ -426,7 +430,7 @@ describe("OLD — a build removes the programs of a day ago and before", () => {
     put(join(b.plugin, "ts/word.ts"), "}\n");
     expect(sh(b, 'build_program "$P"').code).toBe(1);
     expect(builds(b)).toEqual(["9.8.6-old"]);
-  }, SLOW);
+  });
 });
 
 describe("OBTAIN — Bun is fetched on a yes alone, and checked against its published sum", () => {
@@ -513,5 +517,638 @@ while [ $# -gt 0 ]; do [ "$1" = -o ] && cp "${zip}" "$2"; shift; done
     expect(a.code).toBe(1);
     expect(field(a, "why")).toContain("Could not resolve host");
     expect(buns(b)).toEqual([]);
+  });
+});
+
+// ---- the launchers
+
+const DOORS = readTable(readFileSync(join(REPO, TABLE), "utf8"));
+const ROWS = DOORS.rows.filter((row) => row.start === "program");
+const row = (path: string): Row => {
+  const found = ROWS.find((one) => one.path === path);
+  if (found === undefined) throw new Error(`${path} has no row`);
+  return found;
+};
+const WRITTEN = launchers();
+const inPlugin = (path: string): string => path.replace(/^payload\//, "");
+// `bash <script>` takes the first bash on the caller's path, and a hook's own line takes /bin/bash: both must answer alike.
+const BASHES = ["/bin/bash", "/opt/homebrew/bin/bash", "/usr/local/bin/bash"].filter((path) => existsSync(path));
+
+// The program a launcher starts here: it says what it was handed, and does what DO asks.
+const PROGRAM = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+const e = process.env;
+const words = process.argv.slice(2);
+if (words.length === 0) process.exit(99);
+if (e.DO === "die") throw new Error("it dies as it starts");
+if (e.DO === "killed") process.kill(process.pid, "SIGKILL");
+if (e.DO === "hang") {
+  const held = spawn("/bin/sleep", ["300"], { stdio: "inherit" });
+  writeFileSync(e.SAW ?? "/dev/null", \`\${process.pid} \${held.pid}\`);
+  setInterval(() => {}, 1000);
+} else if (e.DO === "wait") {
+  process.on("SIGTERM", () => { console.log("heard TERM"); process.exit(Number(e.CODE ?? 0)); });
+  writeFileSync(e.SAW ?? "/dev/null", String(process.pid));
+  setInterval(() => {}, 1000);
+} else {
+  const stdin = e.DO === "deaf" ? "" : readFileSync(0, "latin1");
+  for (let i = 0; e.DO === "late" && !existsSync(e.SAW ?? "") && i < 400; i += 1) Bun.sleepSync(25);
+  console.log(JSON.stringify({ words, stdin, env: e, word: "one" }));
+  process.exit(Number(e.CODE ?? 0));
+}
+`;
+interface Said {
+  readonly words: readonly string[];
+  readonly stdin: string;
+  readonly env: Readonly<Record<string, string>>;
+  readonly word: string;
+}
+const said = (a: Answer): Said => JSON.parse(a.out) as Said;
+
+// A box whose plugin is laid out as an install is, with every launcher in its script's place.
+function install(bun: "real" | "none" | "script" = "real", script = ""): Box {
+  const b = box(bun, script);
+  put(join(b.plugin, "ts/main.ts"), PROGRAM);
+  for (const [path, text] of WRITTEN) put(join(b.plugin, inPlugin(path)), text, 0o755);
+  return b;
+}
+
+interface Call {
+  readonly args?: readonly string[];
+  readonly input?: string;
+  readonly env?: Readonly<Record<string, string>>;
+  readonly bash?: string;
+}
+interface Ended extends Answer {
+  readonly signal: string | null;
+  readonly took: number;
+}
+function command(b: Box, script: string, c: Call): { readonly program: string; readonly words: readonly string[]; readonly options: { cwd: string; env: Record<string, string> } } {
+  const path = script.startsWith("/") ? script : join(b.plugin, script);
+  const args = c.args ?? [];
+  return {
+    ...(c.bash === undefined ? { program: path, words: args } : { program: c.bash, words: [path, ...args] }),
+    options: { cwd: b.project, env: env(b, { CLAUDE_PROJECT_DIR: b.project, ...c.env }) },
+  };
+}
+/** Calls a script to its end. */
+function ask(b: Box, script: string, c: Call = {}): Answer {
+  const { program, words, options } = command(b, script, c);
+  const r = spawnSync(program, [...words], { ...options, input: c.input ?? "", encoding: "utf8", maxBuffer: 1 << 28 });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+/** Starts a script; `done` waits until nothing holds its output any more. */
+function begin(b: Box, script: string, c: Call = {}): { readonly pid: number; readonly done: Promise<Ended> } {
+  const { program, words, options } = command(b, script, c);
+  const began = Date.now();
+  const p = spawn(program, [...words], options);
+  let out = "";
+  let err = "";
+  p.stdout.on("data", (d: Buffer) => { out += d.toString(); });
+  p.stderr.on("data", (d: Buffer) => { err += d.toString(); });
+  p.stdin.on("error", () => {});
+  p.stdin.end(c.input ?? "");
+  const done = new Promise<Ended>((resolve) => {
+    p.on("close", (code, signal) => { resolve({ code, out, err, signal, took: Date.now() - began }); });
+  });
+  if (p.pid === undefined) throw new Error("the launcher did not start");
+  return { pid: p.pid, done };
+}
+
+const json = (value: object): string => JSON.stringify(value);
+const line = (text: string): string => json({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: text } });
+const gone = (pid: string): boolean => spawnSync("/bin/kill", ["-0", pid]).status !== 0;
+
+// A call each refusing script refuses when its library is missing.
+const REFUSED: readonly { readonly script: string; readonly name: string; readonly input: string }[] = [
+  { script: "hooks/bash-walls.sh", name: "bash-walls", input: line("git push --force") },
+  { script: "hooks/stop.sh", name: "stop", input: json({ hook_event_name: "Stop", stop_hook_active: false }) },
+  { script: "hooks/stop.sh", name: "stop", input: json({ hook_event_name: "PreToolUse", tool_name: "TaskStop" }) },
+  { script: "hooks/dispatch-preflight.sh", name: "dispatch-preflight", input: json({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: {} }) },
+  { script: "hooks/canonical-sdlc-governing-skill.sh", name: "canonical-sdlc-governing…|canonical-sdlc-governing-", input: json({ hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: "/x/a.md" } }) },
+  { script: "hooks/permission-answer.sh", name: "permission-answer", input: json({ hook_event_name: "PermissionRequest", tool_name: "Bash" }) },
+];
+function refused(a: Answer, name: string, why: RegExp): void {
+  const lines = a.err.split("\n").filter((one) => one.startsWith("bionic: "));
+  expect({ code: a.code, lines: lines.length }).toEqual({ code: 2, lines: 2 });
+  expect(lines[0]).toMatch(new RegExp(`^bionic: load refused — (${name}).* cannot load the bionic library \\(run /bionic:doctor\\)$`));
+  expect(lines[1]).toMatch(why);
+}
+
+describe("MISSING — a program that cannot start, or that dies, never opens a wall", () => {
+  const sound = install();
+  const LATE = /had not answered when the time was up/;
+  const cut = (size: number) => (): { readonly b: Box } => {
+    const b = install();
+    const program = built(b);
+    writeFileSync(program, readFileSync(program).subarray(0, size));
+    return { b };
+  };
+
+  // Each way the program can fail to answer, and what the person is then told.
+  const broken: readonly { readonly name: string; readonly why: RegExp; readonly make: () => { readonly b: Box; readonly more?: Readonly<Record<string, string>> } }[] = [
+    { name: "there is no Bun and no program", why: /Bun \S+ is not at .*\/bionic:setup/, make: () => ({ b: install("none") }) },
+    { name: "the source does not compile", why: /did not build: .*error.*\/bionic:setup/, make: () => {
+      const b = install();
+      put(join(b.plugin, "ts/main.ts"), "}\n");
+      return { b };
+    } },
+    { name: "the plugin has no source", why: /its source is in none of /, make: () => {
+      const b = install();
+      rmSync(join(b.plugin, "ts/main.ts"));
+      return { b };
+    } },
+    { name: "the built program is empty", why: /is cut short .*\/bionic:setup/, make: cut(0) },
+    { name: "the built program is cut to three bytes", why: /is cut short .*\/bionic:setup/, make: cut(3) },
+    { name: "the built program is cut to a page", why: /it ended with \d+, which is no answer.*\/bionic:setup/, make: cut(4096) },
+    { name: "the built program is cut to a megabyte", why: /it ended with \d+, which is no answer.*\/bionic:setup/, make: cut(1_000_000) },
+    { name: "the built program lacks its last thousand bytes", why: /it ended with \d+, which is no answer.*\/bionic:setup/, make: cut(-1000) },
+    { name: "a folder stands in the program's place", why: /is cut short .*\/bionic:setup/, make: () => {
+      const b = install();
+      mkdirSync(built(b, 'build_place "$P"'), { recursive: true });
+      return { b };
+    } },
+    { name: "it dies as it starts", why: /it ended with 1, which is no answer/, make: () => ({ b: sound, more: { DO: "die" } }) },
+    { name: "it breaks and ends with 99", why: /it ended with 99, which is no answer/, make: () => ({ b: sound, more: { CODE: "99" } }) },
+    { name: "it is killed", why: /it ended with 137, which is no answer/, make: () => ({ b: sound, more: { DO: "killed" } }) },
+  ];
+
+  test.each(broken)("$name: what the walls refuse is still refused, and the repairs pass", ({ why, make }) => {
+    const { b, more = {} } = make();
+    const root = realpathSync(b.plugin);
+    const passes = [
+      "claude plugin update bionic@bionic", "claude plugin install bionic@bionic", `bash ${root}/scripts/doctor.sh`, `bash ${root}/scripts/setup.sh`,
+      `printf 'y\\n' | bash ${root}/scripts/setup.sh --only tool:bun`,
+    ];
+    const stopped = [
+      ...passes.map((one) => `${one}; git push`), `printf 'y\\n' | bash ${root}/scripts/setup.sh --all`, `printf 'y\\n' | bash ${root}/scripts/setup.sh --only tool:jq`,
+      "printf 'y\\n' | bash /elsewhere/scripts/setup.sh --only tool:bun", `bash ${root}/scripts/setup.sh --only tool:bun`,
+    ];
+    for (const bash of BASHES) {
+      for (const { script, name, input } of REFUSED) refused(ask(b, script, { input, env: more, bash }), name, why);
+      for (const one of passes) expect({ one, code: ask(b, "hooks/bash-walls.sh", { input: line(one), env: more, bash }).code }).toEqual({ one, code: 0 });
+      for (const one of stopped) refused(ask(b, "hooks/bash-walls.sh", { input: line(one), env: more, bash }), "bash-walls", why);
+      // A turn can still end.
+      expect(ask(b, "hooks/stop.sh", { input: json({ hook_event_name: "Stop", stop_hook_active: true }), env: more, bash }).code).toBe(0);
+      // A script that steps aside does so, and says why.
+      const aside = ask(b, "hooks/session-start.sh", { input: "{}", env: more, bash });
+      expect(aside.code).toBe(0);
+      expect(aside.err).toMatch(/session-start: library context\.sh not found at .* — hook stepping aside; run \/bionic:doctor\n/);
+      expect(aside.err).toMatch(why);
+    }
+  });
+
+  test("a script whose lines come to their end refuses, whatever its caller exported", () => {
+    const b = install("none");
+    const git = (...words: readonly string[]): void => {
+      const a = spawnSync("git", ["-c", "user.name=a", "-c", "user.email=a@b", ...words], { cwd: b.project, env: env(b), encoding: "utf8" });
+      expect({ words, code: a.status, err: a.stderr }).toEqual({ words, code: 0, err: "" });
+    };
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "one");
+    // This script has no library to miss: with a revision that is there its lines find nothing wrong.
+    const ended = ask(b, "scripts/readings.sh", { args: ["HEAD"] });
+    expect(ended).toMatchObject({ code: 2, out: "" });
+    expect(ended.err).toMatch(/^bionic: scripts\/readings\.sh was answered without its program: Bun .*\n$/);
+    // One that lets a call go before it looks for its library has nothing to say of it.
+    expect(ask(b, "hooks/opening-line.sh", { input: "{}", env: { BIONIC_LIB_MISSING: "x" } })).toEqual({ code: 0, out: "", err: "" });
+  });
+
+  test("the doctor says what is wrong in its own words and in the launcher's", () => {
+    const a = ask(install("none"), "scripts/doctor.sh");
+    expect(a.code).toBe(2);
+    expect(a.err).toMatch(/^doctor\.sh: cannot find \S.*\/lib\/detect\.sh — the payload looks incomplete\.\n .*\nbionic: scripts\/doctor\.sh was answered without its program: Bun .*\n$/);
+  });
+
+  // What turns each script's lines before its library: a call for each way through them.
+  const hook = (value: object): Call => ({ input: json(value) });
+  const ENGAGED = { env: { CLAUDE_CODE_SESSION_ID: "s" } };
+  const asked: Readonly<Record<string, readonly Call[]>> = {
+    "hooks/bash-walls.sh": [{}, { input: "no json" }, { input: line("ls") }, { input: `${line("claude plugin update bionic@bionic")}\n\n` }, { input: line("ls"), env: { BIONIC_WALL_VERBOSE: "1" } }, { input: line("ls"), env: { PATH: "/bin" } }],
+    "hooks/canonical-sdlc-governing-skill.sh": [{}, { input: "no json" }, hook({ tool_name: "Read" }), hook({ tool_name: "Edit", tool_input: { file_path: "/x" } }), hook({ tool_name: "Edit", tool_input: {} })],
+    "hooks/dispatch-preflight.sh": [{}, { input: "no json" }, { args: ["--admitted-before-approval"] }, hook({ tool_name: "Agent" }), hook({ tool_name: "Bash" }),
+      hook({ tool_name: "SendMessage", agent_id: "a1", tool_input: { to: "main", message: "m" } }), hook({ tool_name: "SendMessage", tool_input: { to: "T1", message: "two\nlines" } })],
+    "hooks/engage.sh": [{}, { args: ["--root"] }, { args: ["--root", "/none such"], ...ENGAGED }, { args: ["--root", "/"], ...ENGAGED }, { args: ["--root", "/"] },
+      hook({ hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill: "bionic:canonical-sdlc" } }), hook({ hook_event_name: "UserPromptExpansion", command_name: "/canonical-sdlc" }), hook({ hook_event_name: "UserPromptExpansion", command_name: "other" })],
+    "hooks/execution-recorder.sh": [{}, hook({ tool_name: "Bash", tool_input: { command: "ls" } }), hook({ tool_name: "Bash", tool_input: { command: "git commit" } }), hook({ tool_name: "Agent", tool_use_id: "u", tool_response: { agentId: "a" } }),
+      { ...hook({ hook_event_name: "SubagentStart", agent_id: "a" }), args: ["build"] }, { ...hook({ tool_name: "Agent" }), args: ["build"] }],
+    "hooks/opening-line.sh": [{}, hook({ hook_event_name: "UserPromptExpansion", command_name: "canonical-sdlc" }), hook({ hook_event_name: "Stop" })],
+    "hooks/permission-answer.sh": [{}, hook({ tool_name: "Bash" }), { input: "x", env: { PATH: "/bin" } }],
+    "hooks/preflight-probe.sh": [{}, { args: ["--read"] }, { args: ["--read", "/none"] }, { args: ["--read", "attest"] }, { args: ["--read", "bare"] }],
+    "hooks/ruling-push.sh": [{}, ENGAGED],
+    "hooks/session-poker.sh": [{}, { args: ["tick"] }, { args: ["fill", "a b"], input: "left alone\n" }],
+    "hooks/session-start.sh": [{}, hook({ source: "startup" })],
+    "hooks/session-sweeper.sh": [{}, { args: ["verdict"] }, { args: ["ack"] }, { args: ["ack", "a", "--by", "x"] }, { args: ["none"] }],
+    "hooks/stop-check.sh": [{}, { args: ["-x"] }, { args: ["a"] }, { args: ["a", "--progress"] }],
+    "hooks/stop-orders.sh": [{}, { args: ["order", "a"] }, { args: ["order"] }, { args: ["standdown", "x"] }],
+    "hooks/stop.sh": [{}, { input: "no json" }, hook({ hook_event_name: "Stop", stop_hook_active: false }), hook({ hook_event_name: "Stop", stop_hook_active: true }), hook({ hook_event_name: "Stop" }),
+      hook({ hook_event_name: "PreToolUse", tool_name: "Bash" }), hook({ hook_event_name: "SubagentStop" }), hook({ hook_event_name: "SubagentStop", agent_id: "a", stop_hook_active: false })],
+    "hooks/watch-witness.sh": [{}, { args: ["/none", "/r", "s", "1", "2"] }],
+    "hooks/watch.sh": [{}, hook({ hook_event_name: "Stop" }), { env: { PATH: "/bin" } }],
+    "scripts/booked.sh": [{}, { args: ["--", "exit 0"] }],
+    "scripts/close-out.sh": [{}, { args: ["a.plan.md", "check"] }],
+    "scripts/doctor.sh": [{}, { args: ["--other"] }, { env: { BIONIC_DOCTOR_ONLY: "NONE" } }],
+    "scripts/one-reader-check.sh": [{}, { args: ["."] }, { args: ["tree"] }],
+    "scripts/reader.sh": [{}, { args: ["a.plan.md", "step"] }],
+    "scripts/readings.sh": [{}, { args: ["no-such-revision"] }],
+    "scripts/spawn-worktree.sh": [{}, { args: ["ready"] }],
+    "scripts/version.sh": [{}],
+  };
+  const WHY = "was answered without its program: ";
+  // The two installs in which a script finds no library: its folder is gone, and its loader alone is left.
+  test.each(ROWS.map(({ path }) => ({ script: inPlugin(path), path })))("$script answers as the script itself does without its library", ({ script, path }) => {
+    const calls = asked[script] ?? [];
+    expect(calls.length).toBeGreaterThan(0);
+    const old = scriptAt(DOORS.commit, path);
+    const loader = scriptAt(DOORS.commit, "payload/scripts/lib/loader.sh");
+    const b = install("none");
+    put(join(b.project, "attest"), "version=2\n# a comment\nhost=x\n");
+    put(join(b.project, "bare"), "host=x\n");
+    mkdirSync(join(b.project, "tree/hooks"), { recursive: true });
+    mkdirSync(join(b.project, "tree/payload/scripts"), { recursive: true });
+    const lib = join(b.plugin, "scripts/lib");
+    // Bash names the line of the file it runs, and the launcher's lines are others.
+    const said = (bash: string): readonly Answer[] =>
+      calls.map((call) => ask(b, script, { ...call, bash })).map((a) => ({ ...a, err: a.err.replaceAll(/: line \d+: /g, ": line N: ") }));
+    let spoke = 0;
+    for (const bash of BASHES) {
+      for (const loads of [false, true]) {
+        rmSync(lib, { recursive: true, force: true });
+        if (loads) put(join(lib, "loader.sh"), loader);
+        put(join(b.plugin, script), old, 0o755);
+        const wanted = said(bash);
+        put(join(b.plugin, script), WRITTEN.get(path) ?? "", 0o755);
+        if (loads) for (const shared of SHARED.keys()) put(join(b.plugin, inPlugin(shared)), WRITTEN.get(shared) ?? "");
+        const given = said(bash);
+        const bare = given.map((a) => ({ ...a, err: a.err.split("\n").filter((one) => !one.includes(WHY)).join("\n") }));
+        expect({ bash, loads, answers: bare }).toEqual({ bash, loads, answers: [...wanted] });
+        // Where the script fails and the launchers' shared file is there, the person is told what is wrong, once.
+        if (loads) for (const [i, a] of given.entries()) if (a.code !== 0) expect({ call: calls[i], whys: a.err.split(WHY).length - 1 }).toEqual({ call: calls[i], whys: 1 });
+        spoke += wanted.filter((a) => a.code !== 0 || a.err !== "" || a.out !== "").length;
+      }
+    }
+    if (!["hooks/opening-line.sh", "hooks/ruling-push.sh"].includes(script)) expect(spoke).toBeGreaterThan(0);
+  });
+
+  test("the monitor's own call idles where there is no program, as its script does, and a signal ends it", async () => {
+    const relay = begin(install("none"), "hooks/watch.sh", { args: ["--relay"] });
+    // The idling sleep outlives a killed shell, as it does today, and holds the output: it is found by its parent.
+    const kin = (pid: string): readonly string[] => spawnSync("/bin/ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }).stdout.split("\n")
+      .map((one) => one.trim().split(/\s+/)).filter((one) => one[1] === pid).flatMap((one) => [one[0] ?? "", ...kin(one[0] ?? "")]);
+    await until("the call idles", () => kin(String(relay.pid)).length > 1);
+    const below = kin(String(relay.pid));
+    process.kill(relay.pid, "SIGTERM");
+    await until("the idling shell is gone", () => gone(below[0] ?? ""));
+    for (const pid of below) spawnSync("/bin/kill", ["-9", pid]);
+    expect(await relay.done).toMatchObject({ signal: "SIGTERM", out: "" });
+  });
+
+  test("a shared file that is damaged leaves every wall shut", () => {
+    const b = install();
+    built(b);
+    const file = join(b.plugin, "scripts/lib/loader.sh");
+    const whole = readFileSync(file, "utf8");
+    for (const size of [0, 1, ...Array.from({ length: 24 }, (_, i) => Math.floor((whole.length * (i + 1)) / 25))]) {
+      writeFileSync(file, whole.slice(0, size));
+      for (const bash of BASHES) for (const { script, input } of REFUSED) expect({ size, script, bash, code: ask(b, script, { input, bash }).code }).toEqual({ size, script, bash, code: 2 });
+    }
+    writeFileSync(file, whole);
+    expect(ask(b, "hooks/stop.sh", { input: "{}" }).code).toBe(0);
+    writeFileSync(join(b.plugin, "scripts/lib/build.sh"), "build_program() {\n");
+    for (const { script, name, input } of REFUSED) refused(ask(b, script, { input }), name, /build\.sh cannot be read/);
+  });
+
+  test("a program that hangs, and a build that never comes, are answered before the host's limit, and nothing is left running", async () => {
+    built(sound);
+    const calls = REFUSED.filter(({ script }) => script !== "hooks/bash-walls.sh" && script !== "hooks/dispatch-preflight.sh");
+    const waiting = install();
+    // A virus scanner reads a new script before its first start, which is no part of the wait measured here.
+    for (const { script } of calls) ask(waiting, script);
+    rmSync(programs(waiting), { recursive: true });
+    // The lock of a holder that lives is waited for.
+    put(join(lock(waiting), "pid"), `${String(process.pid)}\n`);
+    const saw = join(sound.dir, "saw");
+    const hung = calls.map(({ script, input }, i) => begin(sound, script, { input, env: { DO: "hang", SAW: `${saw}${String(i)}` } }).done);
+    const kept = calls.map(({ script, input }) => begin(waiting, script, { input }).done);
+    for (const [i, a] of [...await Promise.all(hung), ...await Promise.all(kept)].entries()) {
+      refused(a, calls[i % calls.length]?.name ?? "", LATE);
+      expect(a.took).toBeGreaterThan(5500);
+      expect(a.took).toBeLessThan(9800);
+    }
+    for (const i of calls.keys()) for (const pid of readFileSync(`${saw}${String(i)}`, "utf8").split(" ")) expect(gone(pid)).toBe(true);
+    // A caller's lower limit is the launcher's too.
+    const low = await Promise.all(REFUSED.map(({ script, input }) => begin(sound, script, { input, env: { DO: "hang", BIONIC_DEADLINE_S: "1" } }).done));
+    for (const [i, a] of low.entries()) {
+      refused(a, REFUSED[i]?.name ?? "", LATE);
+      expect(a.took).toBeLessThan(5000);
+    }
+  });
+
+  test("the program is handed the time left, a second less than the launcher keeps", () => {
+    built(sound);
+    const left = (b: Box, script: string, c: Call = { input: "{}" }): string | undefined => said(ask(b, script, c)).env["BIONIC_DEADLINE_S"];
+    // What the start itself took may be gone from it, and no more.
+    const near = (whole: number, script: string, limit?: string): void => {
+      const began = Date.now();
+      const value = Number(left(sound, script, limit === undefined ? {} : { env: { BIONIC_DEADLINE_S: limit } }));
+      expect({ script, limit, value, late: value > whole || value < whole - Math.ceil((Date.now() - began) / 1000) }).toEqual({ script, limit, value, late: false });
+    };
+    near(56, "hooks/bash-walls.sh");
+    near(21, "hooks/dispatch-preflight.sh");
+    near(6, "hooks/stop.sh");
+    near(86396, "hooks/watch.sh");
+    near(4, "hooks/stop.sh", "4");
+    for (const odd of ["0", "", "x", "08", "99999", "123456789012345678901234567890"]) near(6, "hooks/stop.sh", odd);
+    near(8, "hooks/dispatch-preflight.sh", "08");
+    // What a build took is gone from it.
+    const slow = install("script", `sleep 3; exec "${process.execPath}" "$@"`);
+    expect(Number(left(slow, "hooks/bash-walls.sh"))).toBeLessThanOrEqual(53);
+    // A call the host did not register has no limit, and is told of none.
+    expect(left(sound, "hooks/session-poker.sh", { args: ["tick"] })).toBeUndefined();
+    expect(left(sound, "hooks/watch.sh", { args: ["--relay"] })).toBeUndefined();
+    expect(left(sound, "hooks/watch.sh", { args: ["--relay"], env: { BIONIC_DEADLINE_S: "3" } })).toBe("3");
+  });
+
+  test("with no build in place, the monitor, the watcher and a wall started at once yield one build and three answers", async () => {
+    const log = join(ROOT, "count-doors");
+    const b = install("script", `echo built >> "${log}"; exec "${process.execPath}" "$@"`);
+    const answers = await Promise.all([
+      begin(b, "hooks/watch.sh", { args: ["--relay"] }).done, begin(b, "hooks/watch.sh", { input: "{}" }).done, begin(b, "hooks/bash-walls.sh", { input: line("ls") }).done,
+    ]);
+    expect(answers.map((a) => [a.code, a.err, said(a).words[0]])).toEqual([[0, "", "hooks/watch.sh"], [0, "", "hooks/watch.sh"], [0, "", "hooks/bash-walls.sh"]]);
+    expect(readFileSync(log, "utf8")).toBe("built\n");
+    expect(builds(b)).toHaveLength(1);
+  });
+
+  test("a build lock a killed builder left is taken over by the next call", () => {
+    const b = install();
+    put(join(lock(b), "pid"), `${String(spawnSync("/usr/bin/true").pid)}\n`);
+    expect(ask(b, "hooks/bash-walls.sh", { input: line("ls") })).toMatchObject({ code: 0, err: "" });
+    expect(builds(b)).toHaveLength(1);
+  });
+
+  test("setup's build over a cut-short one leaves a working program", () => {
+    const { b } = cut(500_000)();
+    const input = line("git push");
+    expect(ask(b, "hooks/bash-walls.sh", { input }).code).toBe(2);
+    built(b, 'build_program "$P" again');
+    expect(ask(b, "hooks/bash-walls.sh", { input })).toMatchObject({ code: 0, err: "" });
+  });
+
+  test("a project's bunfig.toml and .env reach neither the build nor the program", () => {
+    const b = install();
+    const witness = join(b.dir, "witness");
+    plant(b.project, "bunfig.toml", witness);
+    plant(join(b.dir, "person"), ".bunfig.toml", witness);
+    // First the call that builds, then one that finds the program.
+    for (const script of ["hooks/bash-walls.sh", "hooks/stop.sh"]) {
+      const a = ask(b, script, { input: "{}" });
+      expect({ code: a.code, planted: said(a).env["FROM_PROJECT"] }).toEqual({ code: 0, planted: undefined });
+    }
+    expect(existsSync(witness)).toBe(false);
+  });
+
+  test("a call that asks Bun to be Bun, or hands it options, still runs bionic", () => {
+    const program = built(sound);
+    const evil = join(sound.dir, "evil.js");
+    put(evil, 'console.log("evil");\n');
+    for (const one of ROWS) {
+      const heard = said(ask(sound, inPlugin(one.path), { env: { BUN_BE_BUN: "1", BUN_OPTIONS: `--preload=${evil}` } }));
+      expect([heard.words[0], heard.env["BUN_BE_BUN"], heard.env["BUN_OPTIONS"]]).toEqual([inPlugin(one.path), undefined, undefined]);
+    }
+    // It bites where nothing clears it.
+    expect(spawnSync(program, ["--version"], { env: { BUN_BE_BUN: "1" }, encoding: "utf8" }).stdout.trim()).toBe(Bun.version);
+  });
+});
+
+describe("LAUNCH — neither side sees the launcher", () => {
+  const b = install();
+
+  test("the program is told its script, the $0 it was run by, its bash and its parent, then the arguments as they came", () => {
+    built(b);
+    const words = ["", "two words", "-n", "*", "é\n", "$x`y`\\"];
+    for (const one of ROWS) {
+      const script = inPlugin(one.path);
+      expect(said(ask(b, script, { args: words })).words).toEqual([script, join(b.plugin, script), "3.2", String(process.pid), ...words]);
+      for (const bash of BASHES) {
+        const version = spawnSync(bash, ["-c", 'printf "%s.%s" "${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}"'], { encoding: "utf8" }).stdout;
+        expect(said(ask(b, script, { bash })).words).toEqual([script, join(b.plugin, script), version, String(process.pid)]);
+      }
+    }
+    // Run by a name with no folder in it, and by a relative one.
+    for (const [cwd, name, script] of [["hooks", "stop.sh", "hooks/stop.sh"], ["ts", "../scripts/version.sh", "scripts/version.sh"]] as const) {
+      const a = spawnSync("/bin/bash", [name], { cwd: join(b.plugin, cwd), env: env(b), input: "{}", encoding: "utf8" });
+      expect(said({ code: a.status, out: a.stdout, err: a.stderr }).words.slice(0, 2)).toEqual([script, name]);
+    }
+  });
+
+  test("the input reaches the program as it came, whatever its length and end", () => {
+    built(b);
+    for (const input of ["", "\n", "{}", "{}\n\n\n", "é\u{1f600} \\ % \t\r\n", "x".repeat(3_000_000)]) {
+      for (const script of ["hooks/bash-walls.sh", "hooks/session-poker.sh"]) {
+        const heard = Buffer.from(said(ask(b, script, { input })).stdin, "latin1").toString("utf8");
+        expect({ script, length: heard.length, same: heard === input }).toEqual({ script, length: input.length, same: true });
+      }
+    }
+    // A program that reads none of it is not held up.
+    expect(ask(b, "hooks/stop.sh", { input: "x".repeat(3_000_000), env: { DO: "deaf" } })).toMatchObject({ code: 0, err: "" });
+  });
+
+  test("the caller's variables reach the program unchanged, whatever they are named", () => {
+    built(b);
+    const OWN = /^(BIONIC_DEADLINE_S|PATH|HOME|BIONIC_CLAUDE_HOME|CDPATH|IFS|LC_ALL|TMPDIR|BUN_\w+|_(launch|LAUNCH|rp)_\w+)$/;
+    const names = [...new Set([...[...WRITTEN.values()].join("\n").matchAll(/(?:^|[\s;{(])(?:local |export )?([A-Za-z_]\w*)=/gm)].map((one) => one[1] ?? ""))].filter((name) => !OWN.test(name));
+    for (const name of ["rc", "plugin", "place", "BUILD_FLAGS", "BUILD_PLACE", "BIONIC_LIB", "BIONIC_LIB_WANT", "_bl_dir"]) expect(names).toContain(name);
+    const planted = Object.fromEntries(names.map((name) => [name, `was ${name}`]));
+    for (const one of ROWS) {
+      const heard = said(ask(b, inPlugin(one.path), { env: planted })).env;
+      expect(Object.fromEntries(names.map((name) => [name, heard[name]]))).toEqual(planted);
+      expect(Object.keys(heard).filter((name) => /launch/i.test(name))).toEqual([]);
+    }
+  });
+
+  test("a code the script may end with is handed on, and any other is the program's failure", () => {
+    built(b);
+    for (const one of ROWS) {
+      const script = inPlugin(one.path);
+      const listed = /^\d/.test(one.codes);
+      const ends = (code: number): Answer => ask(b, script, { env: { CODE: String(code) } });
+      for (const code of listed ? one.codes.split(" ").map(Number) : [0, 1, 2, 3, 75, 127, 141]) expect(ends(code)).toMatchObject({ code, err: "" });
+      // The script's own answer says what is wrong, or is silent where the script lets the call go.
+      for (const code of one.codes === "command" ? [] : listed ? [1, 3, 99, 127, 137] : [99, 126, 137]) {
+        const a = ends(code);
+        expect({ script, code, own: a.err.includes(`${script} was answered without its program: it ended with ${String(code)},`) || (a.code === 0 && a.err === "") }).toEqual({ script, code, own: true });
+      }
+    }
+  });
+
+  test("a wrapped command's own code is handed on, unless the program behind the wrapper cannot start", () => {
+    built(b);
+    const call = { args: ["--", "x"] };
+    for (const code of [99, 126, 137, 143, 255]) expect(ask(b, "scripts/booked.sh", { ...call, env: { CODE: String(code) } })).toMatchObject({ code, err: "" });
+    const c = install();
+    const program = built(c);
+    writeFileSync(program, readFileSync(program).subarray(0, 1_000_000));
+    const a = ask(c, "scripts/booked.sh", call);
+    expect(a.code).toBe(2);
+    expect(a.err).toContain("scripts/booked.sh was answered without its program");
+  });
+
+  test("a signal to the launcher reaches the program, and its ending is the launcher's", async () => {
+    built(b);
+    const saw = join(b.dir, "saw");
+    const reads = async (): Promise<readonly string[]> => {
+      await until("the program has started", () => existsSync(saw) && readFileSync(saw, "utf8") !== "");
+      return readFileSync(saw, "utf8").split(" ");
+    };
+    for (const script of ["hooks/stop.sh", "hooks/session-poker.sh", "scripts/booked.sh"]) {
+      for (const bash of BASHES) {
+        rmSync(saw, { force: true });
+        const chosen = begin(b, script, { bash, env: { DO: "wait", CODE: "2", SAW: saw } });
+        await reads();
+        process.kill(chosen.pid, "SIGTERM");
+        expect(await chosen.done).toMatchObject({ code: 2, out: "heard TERM\n", err: "", signal: null });
+        rmSync(saw);
+        const struck = begin(b, script, { bash, env: { DO: "hang", SAW: saw } });
+        const [pid = "", held = ""] = await reads();
+        process.kill(struck.pid, "SIGTERM");
+        await until("the program is gone", () => gone(pid));
+        spawnSync("/bin/kill", ["-9", held]);
+        expect(await struck.done).toMatchObject({ err: "", ...(script === "scripts/booked.sh" ? { code: 143 } : { signal: "SIGTERM" }) });
+      }
+    }
+  });
+
+  test("a call that is answered leaves nothing running", async () => {
+    built(b);
+    // The launcher's clock is a sleep: this one writes down its number.
+    const bin = join(b.dir, "bin");
+    const log = join(b.dir, "clocks");
+    put(join(bin, "sleep"), `#!/bin/bash\necho $$ >> "${log}"\nexec /bin/sleep "$@"\n`, 0o755);
+    for (const bash of BASHES) {
+      for (const script of ["hooks/bash-walls.sh", "hooks/watch.sh"]) {
+        rmSync(log, { force: true });
+        // The program answers once the clock is running.
+        expect(ask(b, script, { bash, input: "{}", env: { PATH: `${bin}:/usr/bin:/bin`, DO: "late", SAW: log } }).code).toBe(0);
+        const clock = readFileSync(log, "utf8").trim();
+        expect(clock).toMatch(/^\d+$/);
+        await until(`the clock of ${script} is gone`, () => gone(clock));
+      }
+    }
+  });
+
+  test("the program can be interrupted, under either bash", () => {
+    const c = install();
+    put(join(c.plugin, "ts/main.ts"), 'process.kill(process.pid, "SIGINT"); setTimeout(() => { process.exit(3); }, 1000);\n');
+    built(c);
+    for (const script of ["scripts/doctor.sh", "hooks/watch.sh"]) for (const bash of BASHES) expect({ script, bash, slept: ask(c, script, { bash }).code === 3 }).toEqual({ script, bash, slept: false });
+  });
+
+  test("a hook that stands alone finds the program where its script found its library: the marketplace's folder, then the newest in the cache", () => {
+    const c = install();
+    rmSync(join(c.plugin, "ts/main.ts"));
+    const plugins = join(c.dir, "plugins");
+    put(join(plugins, "installed_plugins.json"), json({ plugins: { "bionic@fork": [] } }));
+    put(join(plugins, "known_marketplaces.json"), json({ fork: { source: { path: join(c.dir, "market") } } }));
+    const lay = (at: string): void => {
+      put(join(at, "scripts/lib/loader.sh"), "exit 7\n");
+      put(join(at, "scripts/lib/build.sh"), readFileSync(STEP, "utf8"));
+      put(join(at, ".claude-plugin/plugin.json"), '{\n"version": "9.8.7"\n}\n');
+      put(join(at, "ts/BUN"), readFileSync(PIN, "utf8"));
+      put(join(at, "ts/main.ts"), PROGRAM.replace('word: "one"', `word: ${JSON.stringify(basename(at))}`));
+    };
+    const more = { BIONIC_PLUGINS_DIR: plugins };
+    const call = (): Answer => ask(c, "hooks/bash-walls.sh", { input: line("git push"), env: more });
+    // An older version, whose library is shell and which holds no program, is named and not used.
+    const [, want = ""] = /BIONIC_LIB_WANT="([^"]+)"/.exec(row("hooks/bash-walls.sh").text) ?? [];
+    expect(want).toContain("context.sh");
+    for (const name of ["loader.sh", ...want.split(" ")]) put(join(plugins, "cache/fork/bionic/2.15.1/scripts/lib", name), "exit 7\n");
+    refused(call(), "bash-walls", /its source is in none of .*cache\/fork\/bionic\/2\.15\.1\/scripts\/lib/);
+    lay(join(plugins, "cache/fork/bionic/3.2.0"));
+    lay(join(plugins, "cache/fork/bionic/3.10.0"));
+    expect(said(call()).word).toBe("3.10.0");
+    lay(join(c.dir, "market/payload"));
+    expect(said(call()).word).toBe("payload");
+    // A script that looks no further than its own folder does not find it.
+    expect(ask(c, "scripts/version.sh", { env: more }).code).toBe(2);
+  });
+
+  test("in a checkout, where the hooks stand beside payload/, a launcher finds the same", () => {
+    const c = box();
+    const repo = join(c.dir, "repo");
+    for (const [path, text] of WRITTEN) put(join(repo, path), text, 0o755);
+    put(join(c.plugin, "ts/main.ts"), PROGRAM);
+    renameSync(join(c.plugin, "ts"), join(repo, "payload/ts"));
+    renameSync(join(c.plugin, ".claude-plugin"), join(repo, "payload/.claude-plugin"));
+    symlinkSync("../hooks", join(repo, "payload/hooks"));
+    for (const at of ["hooks/bash-walls.sh", "payload/hooks/bash-walls.sh", "payload/scripts/version.sh"]) {
+      const a = ask(c, join(repo, at), { input: "{}" });
+      expect({ code: a.code, words: said(a).words.slice(0, 2) }).toEqual({ code: 0, words: [inPlugin(at), join(repo, at)] });
+    }
+    expect(builds(c)).toHaveLength(1);
+  });
+
+  test("a writer's ruling is looked for by the shell alone, so a call with none starts no program", () => {
+    built(b);
+    const call = { input: "{}", env: { CLAUDE_CODE_SESSION_ID: "s" } };
+    expect(ask(b, "hooks/ruling-push.sh", call)).toEqual({ code: 0, out: "", err: "" });
+    put(join(b.project, ".bionic/tmp/ruling-pending-s.state"), "");
+    expect(said(ask(b, "hooks/ruling-push.sh", call)).words[0]).toBe("hooks/ruling-push.sh");
+  });
+});
+
+describe("TABLE — one row for each script, its words the script's own", () => {
+  test("each row's text is what its script says at the commit the table names", () => {
+    for (const one of ROWS) expect(take(one, scriptAt(DOORS.commit, one.path))).toEqual(one);
+    expect(writeTable(DOORS)).toBe(readFileSync(join(REPO, TABLE), "utf8"));
+    const wall = row("hooks/bash-walls.sh");
+    expect(take(wall, scriptAt(DOORS.commit, wall.path).replace("exit 0", "exit 1"))).not.toEqual(wall);
+    expect(() => take({ ...wall, until: "no such line" }, "a\n")).toThrow("has no line");
+  });
+
+  test("every script that is started has a row; setup and the remover have none, and a workshop tool's is not written here", () => {
+    const listed = spawnSync("git", ["-C", REPO, "ls-tree", "--name-only", DOORS.commit, "hooks/", "payload/scripts/"], { encoding: "utf8" }).stdout;
+    const shipped = listed.split("\n").filter((path) => path.endsWith(".sh"));
+    expect(shipped).toHaveLength(27);
+    expect(ROWS.map((one) => one.path)).toEqual(shipped.filter((path) => !/\/(setup|remove)\.sh$/.test(path)));
+    const tools = DOORS.rows.filter((one) => one.start !== "program").map((one) => [one.path, one.start]);
+    expect(tools).toEqual([
+      ["agents-src/render.sh", "tools/ts/render.ts"], ["tests/lib/lint.sh", "tools/ts/lint.ts"], ["tests/lib/release-check.sh", "tools/ts/release-check.ts"], ["tests/run.sh", "tools/ts/run.ts"],
+    ]);
+    expect([...WRITTEN.keys()].sort()).toEqual([...ROWS.map((one) => one.path), ...SHARED.keys()].sort());
+  });
+
+  test("a script that refuses without its library ends in a refusal whatever is left of it", () => {
+    const closed = ROWS.filter((one) => /\bloader_fail_closed "/.test(one.text));
+    expect(closed.map((one) => one.path)).toEqual([...new Set(REFUSED.map((one) => one.script))].sort());
+    for (const one of closed) expect([one.codes, one.after]).toEqual(["0 2", "2"]);
+    for (const one of ROWS) if (/^\d/.test(one.codes)) expect(one.codes.split(" ")).toContain(one.after);
+  });
+
+  test("the search the launchers share is the loader's, word for word", () => {
+    const part = (text: string): string => /^# --- bionic-loader\/v2 BEGIN\n[\s\S]*?^# --- bionic-loader\/v2 END$/m.exec(text)?.[0] ?? "";
+    const loader = part(scriptAt(DOORS.commit, "payload/scripts/lib/loader.sh"));
+    expect(loader).toContain("bionic_load() {");
+    expect(part(readFileSync(join(REPO, "tools/launchers/launch-step.sh"), "utf8"))).toBe(loader);
+  });
+
+  test("each registered call's limit is the registrations' own", () => {
+    const hooks = readFileSync(join(REPO, "hooks/hooks.json"), "utf8");
+    const limits = readLimits(hooks);
+    expect([limits.get("hooks/bash-walls.sh")?.get(""), limits.get("hooks/execution-recorder.sh")?.get("build")]).toEqual([60, 10]);
+    for (const [script, calls] of limits) for (const [args, limit] of calls) expect(WRITTEN.get(script)).toMatch(new RegExp(`'${args}'(\\|'[^']*')*\\) _launch_limit=${String(limit)} ;;`));
+    expect(launcher(row("hooks/bash-walls.sh"), readLimits(hooks.replace('"timeout": 60', '"timeout": 30')))).toContain("_launch_limit=30");
+  });
+
+  test("the generator writes every file at its path, each launcher ready to run", () => {
+    const to = join(ROOT, "written");
+    writeAll(to);
+    const files = tree(to).filter((path) => path.endsWith(".sh"));
+    expect(files).toEqual([...WRITTEN.keys()].sort());
+    for (const path of files) {
+      expect(readFileSync(join(to, path), "utf8")).toBe(WRITTEN.get(path) ?? "");
+      expect((statSync(join(to, path)).mode & 0o111) !== 0).toBe(!SHARED.has(path));
+      for (const bash of BASHES) expect(spawnSync(bash, ["-n", join(to, path)], { encoding: "utf8" })).toMatchObject({ status: 0, stderr: "" });
+    }
   });
 });
