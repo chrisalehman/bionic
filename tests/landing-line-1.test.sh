@@ -439,6 +439,52 @@ ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC="$KL_RC$?"
 expect_eq "(k13) a cause called to ship with no sentence typed (exit 0) stands under Known limits once, in its reviewer's sentence (exit 0)" "00|1" \
   "$KL_RC|$(kl_part "$RK" | /usr/bin/grep -cxF -- '- A save can be lost.')"
 [ "$KL_RC" = 00 ] || printf '%s\n' "$KL_OUT" | sed 's/^/    | /' | head -6
+# A call made after the entry's numbers draws the list again, a part of the integrate row's and no landing. The numbers
+# are a stand-in verb's, which the release check runs.
+# fails-when: the old sentence stays, the numbers or the plan change, the commit is another row's or a landing, the release
+# check refuses, the release stays approved, a failed commit is not said, or a move to a row leaves the list as it was.
+awk '{ print } /^\| T3 \| 7 \|/ { print "| T9 | 8 | integrate | the release. It is merged. | — | 10 | REQ-1 | — | — |" }' "$PK" > "$PK.n" && mv "$PK.n" "$PK"
+printf '\n## T9 — the release\n\ncause: unmerged · removed by: the row\n' >> "$PK"; ww_poke "$RK" task-add T9 >/dev/null
+mkdir "$RK/hooks" && printf '%s\n' 'printf "\`landing-report --rows\` at %s on %s:\n\n\`\`\`\nrows 0\n\`\`\`\n" "$3" "$5"' > "$RK/hooks/session-poker.sh"
+KL_N="$(bash "$RK/hooks/session-poker.sh" release-note --at "$(kl_tip "$RK")" --on 2026-10-24T00:00:00Z)"
+N="$KL_N" awk '$0 == "the numbers" { $0 = ENVIRON["N"] } 1' "$RK/CHANGELOG.md" > "$RK/CHANGELOG.md.n" && mv "$RK/CHANGELOG.md.n" "$RK/CHANGELOG.md"
+git -C "$RK" add -A && git -C "$RK" commit -qm numbers; KL_T="$(kl_tip "$RK")"; KL_SUM="$(cksum < "$PK")"; : > "$WORLD_ROOT/kl-names"
+kl_check() { ( cd "$RK" && unset BIONIC_CHECK_BASE BIONIC_CHECK_HEAD BIONIC_CHECK_RELEASE BIONIC_CHECK_TREE && BIONIC_CHECK_PROJECT="$RK" bash "$REPO/tests/lib/release-check.sh" "$WORLD_ROOT/kl-names" 2>&1 ) | /usr/bin/grep -oE '^(known-limits|landing-numbers): 9\.9\.9 [a-z]+' | paste -sd'|' -; }
+kl_lib proof_approval_event "$PK" release by=x "head=$KL_T"
+KL_OUT="$(ww_poke "$RK" finding-move record/wave-x/ships.md#1 stated 'A save made twice can be lost.')"; KL_RC=$?; KL_U="$(kl_tip "$RK")"
+expect_eq "(k14) a sentence stated after the numbers (exit 0): it alone changes in the entry, by a part of the integrate row's; no new task" \
+  "0|-- A save can be lost.|+- A save made twice can be lost.|$KL_SUM|part=known-limits|commit=$KL_U|by=T9" \
+  "$KL_RC|$(git -C "$RK" diff -U0 "$KL_T" "$KL_U" | sed 1,5d | paste -sd'|' -)|$(cksum < "$PK")|$(ll_ev "$RK" published | log_untag | tail -n 1 | /usr/bin/grep -oE '(part|commit|by|row)=[^|]*' | paste -sd'|' -)"
+expect_eq "(k14c) …the approved release is asked again, its approval cancelled and the call saying so; the release check holds list and numbers" \
+  "1|1|known-limits: 9.9.9 carries|landing-numbers: 9.9.9 agrees" "$(kl_lib proof_approved "$PK" release; echo $?)|$(/usr/bin/grep -c 'approval is cancelled' <<< "$KL_OUT")|$(kl_check)"
+echo x >> "$RK/CHANGELOG.md"
+KL_OUT="$(ww_poke "$RK" finding-move record/wave-x/ships.md#1 fix --why cheap)"; KL_RC="$?|$(kl_tip "$RK")|$(kl_lib proof_findings_standing "$PK" | awk '$1 ~ /ships.md#1$/ { print $4 }')"
+git -C "$RK" checkout -q CHANGELOG.md; ww_poke "$RK" finding-move record/wave-x/ships.md#1 fixed T1 >/dev/null
+expect_eq "(k14e) a commit that fails is said, the branch unmoved, and the call stands (exit 0); the next move, to a row, takes the sentence out" \
+  "0|$KL_U|fix|1|0" "$KL_RC|$(/usr/bin/grep -c 'CHANGELOG.md is changed in' <<< "$KL_OUT")|$(kl_part "$RK" | /usr/bin/grep -c twice)"
+# The person's own call is written by the hook after their yes, and it draws the list as the orchestrator's does: typed at
+# the prompt, or ruled as the option of a decision that grants it.
+# The typed call's ask took D1, so the decision is D2.
+# fails-when: after either the entry keeps the sentence of the cause they called to fix, the commit is no part of the
+# integrate row's, or a release approved before their call stays approved.
+kl_typed() { ( cd "$RK" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$REPO/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" 2>&1 ); }
+kl_hook() {  # <event> <hook> -> the hook run over the command KL_C, as Claude Code runs it around a call of the lead's
+  jq -n --arg s "$WORLD_SID" --arg d "$RK" --arg e "$1" --arg c "$KL_C" '{session_id:$s, cwd:$d, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$c}, tool_use_id:"toolu_kl", tool_response:{}}' \
+    | ( cd "$RK" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/$2" >/dev/null 2>&1 )
+}
+kl_drawn() {  # <sentence> -> whether the entry holds it, the newest published line's part and row, and the commits since KL_T
+  printf '%s|%s|%s' "$(kl_part "$RK" | /usr/bin/grep -cxF -- "- $1")" "$(ll_ev "$RK" published | log_untag | tail -n 1 | /usr/bin/grep -oE '(part|by|row)=[^|]*' | paste -sd'|' -)" "$(git -C "$RK" rev-list --count "$KL_T..wave/x")"
+}
+KL_T="$(kl_tip "$RK")"; kl_lib proof_approval_event "$PK" release by=x "head=$KL_T"
+kl_typed finding-move record/wave-x/critic.md#3 fix --why 'my word' --starter person >/dev/null; KL_RC=$?
+expect_eq "(k15) a cause the person calls to fix at the prompt (exit 0): the hook after their yes takes its sentence out, one commit, a part of the integrate row's, and the approved release is asked again" \
+  "0|0|part=known-limits|by=T9|1|1" "$KL_RC|$(kl_drawn "$KL_S2")|$(kl_lib proof_approved "$PK" release; echo $?)"
+KL_OUT="$(ww_poke "$RK" decisions put next 'whether the first limit ships' --holds none "${PUT_PARTS[@]}" --grants '1=finding:record/wave-x/critic.md#1:fix' --grants '2=finding:record/wave-x/critic.md#1:defer')"; KL_RC=$?
+KL_T="$(kl_tip "$RK")"; KL_C="bash $BIONIC_HOOKS_DIR/session-poker.sh decisions rule D2 --option 1"
+kl_hook PreToolUse bash-walls.sh; KL_OUT="$KL_OUT$(ww_poke "$RK" decisions rule D2 --option 1)"; KL_RC="$KL_RC$?"; kl_hook PostToolUse execution-recorder.sh
+expect_eq "(k16) a cause called to fix by the option of a decision the person rules (put and ruled, exit 0 each): its sentence leaves the same way" \
+  "00|0|part=known-limits|by=T9|1" "$KL_RC|$(kl_drawn "$KL_S1")"
+[ "$KL_RC" = 00 ] || printf '%s\n' "$KL_OUT" | sed 's/^/    | /' | head -8
 # A deferral that a row born of it answers: the row born by `task-add --born`, then landed green past the reading's head.
 # fails-when: the born-landed finding reads deferred after the landing, or its sentence, drawn before, stays under Known limits.
 kl_lib_at() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$@"; }

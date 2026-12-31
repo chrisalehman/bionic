@@ -1156,6 +1156,7 @@ _acts_call() {
   if [ "$d" != - ]; then set -- "said=$why" "via=$d"; said=""; IFS="$ACTS_TAB" read -r _ _ _ why <<< "$(decision_over "$p" "$d" "$why")"; fi
   [ -n "$why" ] || return 1
   finding_ruled "$p" "$BIONIC_ROOT" "$id" "$to" "$PERSON_NAME" "$why" "$said" "$@"
+  [ "$?" = 0 ] || return 1; CLAUDE_CODE_SESSION_ID="$BIONIC_SID" bash "$BIONIC_LIB/../../hooks/session-poker.sh" known-limits-part --called >/dev/null 2>&1 || :
 }
 # _acts_raise <plan> <allowance> <to> <adds> <via>: judged again, as a command may exit 0 past the verb's refusal.
 _acts_raise() {
