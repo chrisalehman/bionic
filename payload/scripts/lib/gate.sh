@@ -27,7 +27,7 @@
 #       if never admitted. --by: stop-run's end, admitted or not, no seconds.
 #   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= busy= promised= held= free=;
-#       busy= and free= `-` unless just measured
+#       busy= and free= `-` where no figure is kept
 #   gate_room [--plan <plan>] [--owed <n>]...   THE WRITER'S PROMISE
 #   gate_idle    rc 0: what runs fits the cores the share leaves other programs, never under one, as no reading fits
 #       none; rc 1: not, or unread, GATE_BUSY saying what runs. Asked with no agent open: the queue's own work counts.
@@ -110,10 +110,10 @@ _gate_hold() {  # -> _G_HOLD _G_HOLD_AT _G_REST
   _G_HOLD_AT=0 _G_HOLD="$(awk -v c="$(_gate_cores)" -v s="$(_gate_share_cores)" 'BEGIN { printf "%.10g", c - s }')"
 }
 
-# _gate_busy [kept] -> _G_BUSY the cores in use, _G_FROM when that reading began, empty unread. Asked before the lock:
-# it takes 2 s.
-_G_BUSY='' _G_FROM=''
-_gate_busy() { IFS=' ' read -r _G_BUSY _G_FROM _ <<< "$(_res_busy "$@" 2>/dev/null)"; }
+# _gate_busy <as _res_busy> -> _G_BUSY the cores in use, _G_FROM when that reading began, _G_BY who waited for it, empty
+# unread. Asked before the lock: it can take 2 s.
+_G_BUSY='' _G_FROM='' _G_BY=''
+_gate_busy() { IFS=' ' read -r _G_BUSY _G_FROM _ _G_BY <<< "$(_res_busy "$@" 2>/dev/null)"; }
 
 # _gate_free — after a scan: _G_FREE, empty unread: the cores less those in use, _G_NEW, promised to what no reading shows
 # yet, and those held back. A file shows in full in a reading begun three seconds on.
@@ -170,7 +170,7 @@ _gate_steal() {
 _gate_held() { _gate_lock && return 0; echo "gate: the lock could not be had" >&2; return 1; }
 
 # _gate_scanned -> _G_READING; rc 2 the store, rc 1 the lock; _gate_looked keeps the lock
-_gate_looked() {  # [kept]
+_gate_looked() {  # <as _res_busy>
   _gate_store || return 2
   _gate_busy "$@"
   _gate_held || return 1
@@ -1246,7 +1246,7 @@ gate_end() {
 }
 
 gate_state() {
-  _gate_scanned kept || return
+  _gate_scanned kept "$ROOM_FIGURE_AGE" || return
   _gate_free
   printf 'share=%s reserve=%s used=%s admitted=%s waiting=%s landing-waiting=%s busy=%s promised=%s held=%s free=%s\n' \
     "$(gate_share)" "$(gate_reserve)" "$(gate_usage "$_G_READING")" "$_G_UNF" "$_G_WAIT" "$_G_LWAIT" \
@@ -1329,7 +1329,7 @@ gate_owed() {
     END { n = split(ENVIRON["GATE_WHO"], w, " "); for (i = 1; i <= n; i++) o += !(w[i] in had); printf "%d", o }'
 }
 
-# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room
+# _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room, 3 for want of cores alone
 _gate_room_line() {
   _gate_free; gate_places
   GATE_PLAN="$(_gate_plan_key "${3:-}")" GATE_AGENTS="$_GD/cost/agents" GATE_HELD="$GATE_PLACES" \
@@ -1341,20 +1341,35 @@ _gate_room_line() {
       for (k = split(owed, o, " "); k > 0; k--) n += o[k]
       for (k = split(ENVIRON["GATE_HELD"], o, "\n"); k > 0; k--) if (split(o[k], q, "\t") > 3) put += q[4]
       left = free - n * most - put; if (left < 0) left = 0
-      room = left >= most - 1e-6
-      if (free == "" || r < 0) room = (unf == 0 && !n && !put && (free == "" || room))
-      if (r >= 0 && !fits(used, share)) room = 0
-      if (waited + 0 > ran + 0) room = 0
+      room = left >= most - 1e-6; else_ok = free != ""
+      if (free == "" || r < 0) { if (unf || n || put) room = else_ok = 0; else if (free == "") room = 1 }
+      if (r >= 0 && !fits(used, share) || waited + 0 > ran + 0) room = else_ok = 0
       printf "room=%s busy=%s cores=%d promised=%g held=%g free=%s needs=%g waiting=%d waited=%d ran=%d\n", (room ? "yes" : "no"), b, cores,
         new + n * most + put, hold, (free == "" ? "-" : sprintf("%g", left)), most, wait, waited, ran
-      exit !room
+      exit room ? 0 : else_ok ? 3 : 1
     }'
+}
+
+# _gate_roomed <owed> <plan> [<others>] -> _G_LINE the room line, rc 0 for room, the lock kept; _G_LINE empty, the lock not
+# had. A yes takes a figure up to ROOM_FIGURE_AGE old; a no for want of cores is given only on a reading this command waited
+# for, taken once. <others> as gate_place's.
+_gate_roomed() {
+  local rc age="$ROOM_FIGURE_AGE"
+  _res_asked
+  while :; do
+    _G_LINE=''; _gate_looked "$age" || return
+    _G_LINE="$(_gate_room_line "$_G_READING" "$1" "$2")"; rc=$?
+    [ "$rc" = 0 ] || [ -z "${3:-}" ] || { gate_places "$2"; [ "$3" != "=$GATE_PLACES" ] || rc=0; }
+    [ "$rc" = 3 ] && [ "$age" != fresh ] && ! _res_busy_waited "$_G_BY" "$_G_FROM" || break
+    _gate_unlock; age=fresh
+  done
+  [ "$rc" = 0 ]
 }
 
 # gate_room [--plan <plan>] [--owed <n>]... — may one more writer start beside <n> promises? One line, rc 0 for yes; its
 # own promise is in the answer, not in `promised=`.
 gate_room() {
-  local owed='' reading plan=''
+  local owed='' plan='' rc
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --plan) plan="${2:-}"; shift 2 2>/dev/null || shift ;;
@@ -1363,9 +1378,9 @@ gate_room() {
       *) echo "gate: usage: gate_room [--plan <plan>] [--owed <n>]..." >&2; return 2 ;;
     esac
   done
-  _gate_scanned || return
-  reading="$_G_READING"
-  _gate_room_line "$reading" "$owed" "$plan"
+  _gate_roomed "$owed" "$plan"; rc=$?
+  [ -z "$_G_LINE" ] || { _gate_unlock; printf '%s\n' "$_G_LINE"; }
+  return "$rc"
 }
 
 # THE PLACE: a started agent's promise, <row> <at> <cores> <plan>, held from its start to its first run let in, so no two
@@ -1389,15 +1404,15 @@ gate_places() {  # [<plan>] -> GATE_PLACES: <sid>:<agent> <row> <at> <cores>
 # gate_place <sid> <agent> <row> <plan> <at> <owed> <others> -> the room line, rc 0 the place written. <others>: who is at work,
 # or `=` and the plan's places as read: with nobody at work only a newer place asks for room.
 gate_place() {
-  local line c rc=0
-  _gate_looked || return
+  local c rc
+  _gate_roomed "$6" "$4" "$7"; rc=$?
+  [ -n "$_G_LINE" ] || return "$rc"
   gate_name "$1" "$2"
-  line="$(_gate_room_line "$_G_READING" "$6" "$4")" || { gate_places "$4"; [ "$7" = "=$GATE_PLACES" ] || rc=1; }
-  c="${line##* needs=}"
+  c="${_G_LINE##* needs=}"
   [ "$rc" -ne 0 ] || { mkdir -p "$_GD/places" && printf '%s\t%s\t%s\t%s\n' "${3:--}" "$5" "${c%% *}" "$(_gate_plan_key "$4")" > "$_GD/place.new" \
     && mv "$_GD/place.new" "$_GD/places/$GATE_NAME"; } || rc=2
   _gate_unlock
-  printf '%s\n' "$line"
+  printf '%s\n' "$_G_LINE"
   return "$rc"
 }
 
@@ -1523,14 +1538,14 @@ gate_width_ask() {
     echo "gate: usage: gate_width_ask <landing key>" >&2
     return 2
   fi
-  out="$(_gate_width "$1")" || return $?
+  out="$(_gate_width "$1" "$ROOM_FIGURE_AGE")" || return $?
   printf '%s\n' "${out%% *}"
 }
 
-# _gate_width <landing> — "<answer> - <held>" (the middle kept for the readers), rc 0; rc 2 the store, rc 1 the lock.
+# _gate_width <landing> [<seconds>] — "<answer> - <held>" (the middle kept for the readers), rc 0; rc 2 the store, rc 1 the lock.
 _gate_width() {
   local land="$1" reading
-  _gate_scanned || return
+  _gate_scanned "${2:-2}" || return
   reading="$_G_READING"
   _gate_free
   printf '%s' "$_G_LAND" | awk -v land="$land" \

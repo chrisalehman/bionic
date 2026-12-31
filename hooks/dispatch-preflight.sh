@@ -261,6 +261,10 @@ ROSTER_FILE="$STATE_DIR/${ROSTER_PREFIX}${BIONIC_SID}${ROSTER_SUFFIX}"
 ACK_LEDGER_FILE="$STATE_DIR/sweeper-${BIONIC_SID}.state"
 
 AGENT_NAME=$(dp_clean "$DP_ROW_NAME" 200)
+# An agent whose `start` left it a place is asked for no room below, so nothing is read for it.
+if [ -n "$PLAN" ] && ! is_agent_context && bionic_need gate.sh gate_name; then
+  gate_name "$BIONIC_SID" "$AGENT_NAME"; [ -f "$(gate_dir)/places/$GATE_NAME" ] || _res_busy_begin
+fi
 SUBAGENT_TYPE=$(dp_clean "$DP_SUBAGENT" 200)
 AGENT_MODEL=$(dp_clean "$_dp_model" 200)
 # The model is journalled `<model>-<effort>`, the effort from the role file; a call naming no model takes the

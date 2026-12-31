@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §PERSON-OWES, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §DESIGN-CHANGED, §ITEM, §PARTS,
-# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §PLACE-HELD, §ENDED-NO-ROOM, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §WEIGHED, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §START-ROOM, §ONE-FIGURE, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §PLACE-HELD, §ENDED-NO-ROOM, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §WEIGHED, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -2158,6 +2158,26 @@ expect_eq "SR-8d …the run ended and none since: both still let it in" "-|0 -" 
 cp "$TMPROOT/sr-t5" "$BIONIC_GATE_DIR/requests/1"
 expect_eq "SR-8e …the same run another agent's: T1 has had none, and both refuse" "room|1 room" "$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)|$(so_start "$RSR" T7)"
 export BIONIC_GATE_DIR="$SP_GATE_DIR"
+unbound
+
+section "§ONE-FIGURE: a tick, a start and a dispatch wait for no reading while one of thirty seconds stands, and begin one behind their work when none does"
+# fails-when: one of them measures beside a kept figure, or more than once with none, or waits for its first reading in the
+# foreground; a no is given on the kept figure, or on the one begun behind the command's own work.
+bound 300
+sr_world one-figure; new_roster "$RSR"; so_landed 2; add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"
+OF_D="$TMPROOT/of"; mkdir -p "$OF_D/bin"; printf '#!/bin/bash\necho Darwin\n' > "$OF_D/bin/uname"
+printf '%s\n' '#!/bin/bash' "echo x >> '$OF_D/n'; printf ' cpu\n us sy id\n 1 1 98\n%3d  0 50\n' \"\$(cat '$OF_D/us')\"" > "$OF_D/bin/iostat"; chmod +x "$OF_D"/bin/*
+of() {  # <percent in use> <a kept figure's cores, or -> <command>... -> what the command says, how often it measured, and `-` for a last reading begun behind it
+  local t; echo "$1" > "$OF_D/us"; : > "$OF_D/n"; rm -rf "$OF_D/busy" "$OF_D/busy.lock"; t=$(($(date +%s) - 10)); [ "$2" = - ] || echo "$2 $t $t" > "$OF_D/busy"; shift 2
+  ( unset BIONIC_PROBE_BUSY_CORES; export BIONIC_BUSY_DIR="$OF_D" PATH="$OF_D/bin:$PATH"; "$@" )
+  printf ' %s%s; ' "$(grep -c . "$OF_D/n")" "$(sed -n '2{/^-$/p;}' "$OF_D/busy")"
+}
+of_all() { of "$1" "$2" so_fill; of "$1" "$2" so_start "$RSR" T7; of "$1" "$2" so_call "$RSR" "$PSR" T7 bionic:senior-implementor; }
+expect_eq "OF-1 a figure ten seconds old gives the yes, and none of them measures (tick; start; wall)" "T7| 0; 0 - 0; - 0; " "$(of_all 10 1)"
+expect_eq "OF-2 none kept: each measures once, behind its own work" "T7| 1-; 0 - 1-; - 1-; " "$(of_all 10 -)"
+expect_eq "OF-3 a no on the kept figure is measured once, and answered by that" "T7| 1; 0 - 1; - 1; " "$(of_all 10 7)"
+OF_N="|the gate gives no room (its line above); 1 writer row(s) wait."
+expect_eq "OF-4 a no with none kept: the reading begun behind, and one more waited for" "$OF_N 2; 1 room 2; room 2; " "$(of_all 90 -)"
 unbound
 
 section "§READER-NO-ROOM: a task that only reads needs no room and no writer's place, whatever role runs it, and with only readers at work a first writer starts (AC-26.2, AC-26.3)"

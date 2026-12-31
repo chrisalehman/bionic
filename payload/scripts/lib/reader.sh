@@ -1251,7 +1251,7 @@ _reader_lead() {  # <plan> -> the work on its base since the last release
 }
 # `fill_gate_width` answers one for a gate it cannot ask, so the gate is asked first.
 _reader_room() {  # <plan> <peak>
-  bionic_need fill.sh fill_gate_width && [ -n "$(gate_room --plan "$1" 2>/dev/null)" ] || { echo 'room not measured'; return; }
+  bionic_need fill.sh fill_gate_width && _res_busy_once && [ -n "$(gate_room --plan "$1" 2>/dev/null)" ] || { echo 'room not measured'; return; }
   fill_facts_load "$1"; echo "room for $(fill_gate_width 0 0 "$2") now"
 }
 _reader_facts3() {  # <plan>

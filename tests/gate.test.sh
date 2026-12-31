@@ -1675,14 +1675,45 @@ or_three() {   # the queue, the room for an agent and the quiet check, in that o
 rm -r "$D/m" "$D/n"; OR_T="$(or_ask or_three)"; world_tick 3; OR_T="$OR_T$(or_ask or_three)"
 expect_eq "OR.2 the figure moves by three at each measuring: the queue, the room for an agent and the quiet check give one, and one again three seconds on (AC-28.6)" \
   "4.00 4.00 4.0, 7.00 7.00 7.0, |2" "$OR_T|$(grep -c . "$D/n")"
-or_once() {   # the kept figure has lapsed by each later ask
+or_once() {   # two seconds have passed by each later ask, thirty by none
   . "$REPO_ROOT/payload/scripts/lib/fill.sh" 2>/dev/null; _res_busy_once
-  world_tick 9; gate_room > "$D/room"; world_tick 9; fill_gate_width 1 0 2 >/dev/null; world_tick 9; gate_width_ask l >/dev/null; world_tick 9
+  world_tick 9; gate_room > "$D/room"; world_tick 9; fill_gate_width 1 0 2 >/dev/null; world_tick 9; gate_width_ask l >/dev/null
   printf '%s|%s|%s' "$(sed 's/.* busy=\([^ ]*\).*/\1/' "$D/room")" "$(gate_state | sed 's/.* busy=\([^ ]*\).*/\1/')" "$(or_quiet)"
 }
 rm -r "$D/m" "$D/n"
-expect_eq "OR.2b a shell that takes the figure first gives it to every later ask, however long they take; one that did not states it as unread and measures nothing" \
-  "4.00|4.00|4.0 cores are in use|1 -|1" "$(or_ask or_once)|$(grep -c . "$D/n") $(or_ask gate_state | sed 's/.* busy=\([^ ]*\).*/\1/')|$(grep -c . "$D/n")"
+OR_T="$(or_ask or_once)"; world_tick 31
+expect_eq "OR.2b a shell that takes the figure first gives it to every later ask for room, and the quiet check, the figure past two seconds old, takes its own; a shell with none states it as unread and measures nothing" \
+  "4.00|4.00|7.0 cores are in use|2 -|2" "$OR_T|$(grep -c . "$D/n") $(or_ask gate_state | sed 's/.* busy=\([^ ]*\).*/\1/')|$(grep -c . "$D/n")"
+
+# fails-when: a yes waits for a reading while one of thirty seconds stands, or takes an older one (FA.1); a no rests on an older
+# figure, or a command measures for each no (FA.2); a no no reading can turn measures (FA.3); a reading begun in the background
+# answers a no, the quiet check or the queue, or is taken twice (FA.4); one is begun beside a figure, a claim or a pin, or
+# holds its starter's output (FA.5); what the gate let in since the reading is not charged on top of it (FA.6).
+fa_kept() { rm -rf "$D/m"; mkdir "$D/m"; : > "$D/n"; [ -z "${1:-}" ] || echo "$1 $((1100 - $2)) $((1100 - $2))" > "$D/m/busy"; }   # <cores> <age>
+fa() {  # <commands> -> what a command of its own says, and how often it measured; r is the room question
+  env -u BIONIC_PROBE_BUSY_CORES ${FA_ENV:-} PATH="$D/bin:$PATH" BIONIC_BUSY_DIR="$D/m" bash -c '. "$GATE_LIB"
+    r() { gate_room | sed -E "s/room=([a-z]*) busy=([^ ]*).*/\2 \1/"; }
+    begun() { _res_busy_begin; for i in {1..200}; do [ ! -s "$BIONIC_BUSY_DIR/busy" ] || break; sleep 0.05; done; }; '"$1" | paste -sd, - | tr '\n' '|'
+  grep -c . "$D/n"
+}
+world_clock 1100
+expect_eq "FA.1 a yes takes a kept figure of thirty seconds and measures nothing; at thirty-one it is measured" \
+  "5 yes|0 4.00 yes|1" "$(fa_kept 5 30; fa r) $(fa_kept 5 31; fa r)"
+expect_eq "FA.2 a no on a figure ten seconds old is measured afresh and answered by that; a command that asks twice and is told no measures once" \
+  "4.00 yes|1 7.00 no,7.00 no|1" "$(fa_kept 9 10; fa r) $(fa_kept 9 10; fa 'echo x > "$BIONIC_BUSY_DIR/../n"; r; r' | awk -F'|' '{ print $1 "|" $2 - 1 }')"
+expect_eq "FA.3 a no for the memory in use measures nothing" "9 no|0" "$(fa_kept 9 10; FA_ENV=BIONIC_PROBE_USED_PCT=90 fa r)"
+expect_eq "FA.4 a reading begun in the background gives a yes; a no on it is measured once more, whoever asks again; the quiet check takes its own" \
+  "4.00 yes,4.00 yes|1 10.00 no,10.00 no|3 7.0|2" "$(fa_kept; fa 'begun; r; r') $(fa_kept; echo x > "$D/n"; fa 'begun; r; r') $(fa_kept; fa 'begun; gate_idle; echo ${GATE_BUSY%% *}')"
+FA_B='_res_busy_begin; echo ${!:-none}'
+expect_eq "FA.5 none is begun beside a kept figure, a live claim or a pin, and one begun leaves its starter's output free" \
+  "none|0 none|0 none|0 free|0" "$(fa_kept 5 10; fa "$FA_B") $(fa_kept; mkdir "$D/m/busy.lock"; echo $$ > "$D/m/busy.lock/pid"; fa "$FA_B"
+  ) $(fa_kept; fa "BIONIC_PROBE_BUSY_CORES=1; $FA_B") $(fa_kept; fa 'x="$(_res_busy_begin)"; [ -s "$BIONIC_BUSY_DIR/busy" ] || echo free' | sed 's/|.*/|0/')"
+fresh aged; world_machine 10 8192 30 0; gq_bin iostat "echo x >> '$D/n'"; world_clock 1090
+bash -c '. "$GATE_LIB"; gate_place "$1" a T /p 2020 0 x' _ "$WORLD_SID" > /dev/null; plant 1 work k "$$"
+printf 'admitted=1090\npromise=0:1.5:9\n' >> "$BIONIC_GATE_DIR/requests/1"; world_clock 1100; fa_kept 2 20
+expect_eq "FA.6 on a figure twenty seconds old, a place given and a run let in ten seconds ago are charged in full, and nothing is measured" \
+  "promised=3.11 held=2 free=2.89|0" "$(fa 'gate_room | cut -d" " -f4-6')"
+D="$WORLD_ROOT/rows/one"; export BIONIC_GATE_DIR="$D/gate"
 world_clock 1003
 rm -r "$D/m"; gq_bin iostat "printf ' cpu\n us sy id\n 90 10  0\n  0  0100  9.00\n'"; OR_I="$(or_ask _res_busy_cores)"
 gq_bin uname "echo Linux"; gq_bin sleep "[ \$1 != 2 ] || cp '$D'/then/* '$D'"; mkdir "$D/then"
