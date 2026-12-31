@@ -243,11 +243,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at f420c2b74d1c9467d1dadb1c9039811bbb6b6c6e on 2026-12-31T22:13:21Z:
+`landing-report --rows` at c34ef652a3738d2d921aa409070d21e1480818ab on 2026-12-31T22:30:49Z:
 
 ```
-landings: queue=57 hand=0 git=0 · ready-to-landed median=2.2m p75=30.1m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=569 absent=0 reused=0 · waited median=1s · killed=34
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.1m p75=3.3m · rework median=0.0m p75=27.9m
+landings: queue=58 hand=0 git=0 · ready-to-landed median=2.2m p75=29.6m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=570 absent=0 reused=0 · waited median=1s · killed=34
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.1m p75=3.3m · rework median=0.0m p75=27.0m
 T51 queue ready=2026-12-28T17:32:34Z landed=2026-12-28T17:34:37Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=0.6 width=- held-by=- test-wait room=446s run=3100s
 T66 queue ready=2026-12-28T19:30:29Z landed=2026-12-28T19:32:17Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=2516s run=3055s
 T1 queue ready=2026-12-28T20:05:10Z landed=2026-12-28T20:32:18Z minutes=27.1 runs=0 queued=0.0 gate=0.0 suites=4.0 rework=23.1 width=- held-by=- test-wait room=6383s run=6366s
@@ -305,7 +305,8 @@ T121 queue ready=2026-12-31T15:26:34Z landed=2026-12-31T15:28:21Z minutes=1.8 ru
 T92 queue ready=2026-12-31T17:13:07Z landed=2026-12-31T17:19:00Z minutes=5.9 runs=0 queued=0.0 gate=0.0 suites=5.9 rework=0.0 width=- held-by=- test-wait room=- run=-
 T122 queue ready=2026-12-31T17:46:23Z landed=2026-12-31T17:47:31Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=0s run=134s
 T123 queue ready=2026-12-31T19:04:50Z landed=2026-12-31T19:05:56Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=- run=-
-run: tasks=125 landed=63 dropped=57 planned=94 added=31 · full-runs=3 · criteria=109 met=57 waived=50 yours=4 yours-met=2 yours-waived=2 · calls=56 amend=12 born=14 design=27 person-raise=3
+T124 queue ready=2026-12-31T22:12:42Z landed=2026-12-31T22:14:45Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=2.0 rework=0.0 width=- held-by=- test-wait room=537s run=5037s
+run: tasks=125 landed=64 dropped=57 planned=94 added=31 · full-runs=3 · criteria=109 met=57 waived=50 yours=4 yours-met=2 yours-waived=2 · calls=56 amend=12 born=14 design=27 person-raise=3
 tasks: 94 planned, 125 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 14 on the orchestrator's own call
 own: T107 · the reader that times past runs runs its reads in new shells and programs on every status check
 own: T110 · the change that made the end of a turn count over the state it keeps (commit 016f45055) left the hook reading none of the log, and the check still demands one byte or more of every command
@@ -324,9 +325,9 @@ own: T125 · the loop in `_proof_calls_load`, payload/scripts/lib/proof.sh near 
 figure: run-seconds · 2.12.0 1846 · now 2580
 figure: file-seconds · 2.12.0 21088 · now 20664
 figure: files-over-300 · 2.12.0 25 · now 22
-figure: tests-characters · 2.12.0 3683271 · now 4435791
+figure: tests-characters · 2.12.0 3683271 · now 4436194
 figure: alerts-answered · 2.12.0 43 · now 41
-figure: fix-to-ready-seconds · 2.12.0 1163 · now 6286
+figure: fix-to-ready-seconds · 2.12.0 1163 · now 964
 ```
 
 ## 2.15.1 — 2026-12-28
