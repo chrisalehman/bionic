@@ -6,11 +6,11 @@ import "./preload.ts";
 import { afterAll, afterEach, describe, expect, mock, setDefaultTimeout, setSystemTime, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
-import { localText, now, pinnedNow, utcText } from "../payload/ts/kit/clock.ts";
-import { CRASH, status, withOptions } from "../payload/ts/kit/codes.ts";
+import { localText, now, pinnedNow, utcText, zoneOffset } from "../payload/ts/kit/clock.ts";
+import { atLeast, CRASH, status, withOptions } from "../payload/ts/kit/codes.ts";
 import {
   appendText, basename, cd, cdPwd, copy, dirname, eachLine, exists, expandWords, fileFacts, firstLine, globUnder, hasContent, isDir, isFile, isLink, isNewer, isOlder,
   isReadable, isRunnable, isWritable, link, list, makeFolders, moveInto, newerThan, ownedByMe, physical, readText, removeEmpty, removeFile, removeTree, sameBytes,
@@ -18,10 +18,11 @@ import {
 } from "../payload/ts/kit/fs.ts";
 import { createOnly, dropLock, holderAlive, linkInto, makeFolderOnly, olderThan, takeLock } from "../payload/ts/kit/lock.ts";
 import { thisShell } from "../payload/ts/kit/out.ts";
-import { startOf } from "../payload/ts/kit/proc.ts";
+import { startOf, unexport } from "../payload/ts/kit/proc.ts";
 import { bashLocale, encode, readFields, toolLocale } from "../payload/ts/kit/text.ts";
 import { enter } from "../payload/ts/main.ts";
 import type { BashVersion, Shell, Voice } from "../payload/ts/shapes.ts";
+import { BASHES } from "./real.ts";
 
 setDefaultTimeout(60_000); // most start shells and other programs, which a busy machine makes slow
 
@@ -29,7 +30,7 @@ const TMP = realpathSync(mkdtempSync(join(tmpdir(), "kit-fs-")));
 afterAll(() => {
   spawnSync("/bin/chmod", ["-R", "u+rwx", TMP]);
   rmSync(TMP, { recursive: true, force: true });
-});
+}, 60_000); // it removes thousands of files, and the limit above does not hold for a hook
 
 /** A state that stands in `folder`, with `home` for its home. */
 function shell(folder: string, home: string): Shell & Voice {
@@ -210,9 +211,7 @@ chmod 500 half/b; chmod 000 shut`;
 
 // ---- the same act by the shell and by the kit
 
-/** The two on this machine: `/bin/bash`, which runs a script by its first line, and the one `bash x.sh` finds. */
 const OLD_BASH = "/bin/bash";
-const BASHES = ([[OLD_BASH, { major: 3, minor: 2 }], ["/opt/homebrew/bin/bash", { major: 5, minor: 3 }]] as const).filter(([path]) => existsSync(path));
 const LANG = "en_US.UTF-8";
 
 /** What a shell prints for a script, its errors dropped; `$0` is `x` and the words follow it. */
@@ -233,9 +232,6 @@ function under(folder: string, bash: BashVersion = { major: 3, minor: 2 }, env: 
   const st = shell(folder, `${TMP}/home`);
   return { ...st, bash, env: { ...st.env, LC_ALL: LANG, ...env } };
 }
-function without(env: Readonly<Record<string, string>>, gone: string): Record<string, string> {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => name !== gone));
-}
 /** Every path of a folder with its kind, mode, link and content. */
 function holding(folder: string): string {
   return said(OLD_BASH, folder, `find . -exec stat -f '%N %HT %Lp %Y' {} + | sort; chmod -R u+rwx . ; find . -type f -exec cksum {} + | sort`);
@@ -250,7 +246,7 @@ describe("ASKS", () => {
   ];
   test("each file test answers as `[` does", () => {
     const folder = laid(LAY_TESTS);
-    for (const [bash, version] of BASHES) {
+    for (const { path: bash, version } of BASHES) {
       const theirs = said(bash, folder, `for p; do for o in ${TESTS.map(([option]) => option).join(" ")}; do [ $o "$p" ] && printf 1 || printf 0; done; echo; done`, PATHS);
       const st = under(folder, version);
       const ours = PATHS.map((path) => `${TESTS.map(([, ask]) => (ask(st, path) ? "1" : "0")).join("")}\n`).join("");
@@ -264,7 +260,7 @@ describe("ASKS", () => {
     for (const [name, time] of [["a", 1700000000.25], ["b", 1700000000.75], ["c", 1700000001.25], ["d", 1700000000.25], ["dir", 1700000000.5]] as const) utimesSync(join(folder, name), time, time);
     const all = ["a", "b", "c", "d", "lc", "la", "dead", "hard", "none", "dir", "", "before"];
     const pairs = all.flatMap((a) => all.map((b) => [a, b] as const));
-    for (const [bash, version] of BASHES) {
+    for (const { path: bash, version } of BASHES) {
       const st = under(folder, version);
       const theirs = said(bash, folder, `while [ $# -gt 1 ]; do for o in -nt -ot -ef; do [ "$1" $o "$2" ] && printf 1 || printf 0; done; [ -n "$(find "$1" -maxdepth 0 -newer "$2" 2>/dev/null)" ] && echo 1 || echo 0; shift 2; done`, pairs.flat());
       const ours = pairs.map(([a, b]) => `${[isNewer, isOlder, sameFile, newerThan].map((ask) => (ask(st, a, b) ? "1" : "0")).join("")}\n`).join("");
@@ -350,7 +346,9 @@ echo ro > ro; chmod 444 ro; echo no > noread; chmod 000 noread; echo r > run; ch
       .map(([from, to]) => [`ln -s '${from}' '${to}'`, (st: Shell) => link(st, from, to, { symbolic: true })] as const),
     ...["new", "new/deep/er", "d", "ld", "a", "a/x", "dead", "", "new/", "shut/x", "new/../other"].map((path) => [`mkdir -p '${path}'`, (st: Shell) => makeFolders(st, path)] as const),
     ...["e", "d", "a", "ld", "none", "", "e/"].map((path) => [`rmdir '${path}'`, (st: Shell) => removeEmpty(st, path)] as const),
-    ...["new", "gone/x", "a", "e", "dead", "ro", "noread", "", "shut/x"].map((path) => [`touch '${path}'`, (st: Shell) => touch(st, path)] as const),
+    ...["new", "gone/x", "a", "e", "dead", "ro", "noread", "", "shut/x"].flatMap((path) => [
+      [`touch -t 202001010000.00 '${path}'`, (st: Shell) => touch(st, path, { at: 1577836800 })] as const, [`touch -r d/a '${path}'`, (st: Shell) => touch(st, path, { like: "d/a" })] as const,
+    ]),
     ...([["600", "a"], ["0755", "b"], ["1755", "e"], ["9", "a"], ["", "a"], ["600", "none"], ["600", "dead"], ["400", "la"], ["44", "ro"]] as const)
       .map(([mode, path]) => [`chmod '${mode}' '${path}'`, (st: Shell) => setMode(st, mode, path)] as const),
     ...["new", "a", "e", "dead", "deeper", "ro", "gone/x", "la", "", "shut/x", "/dev/null"].flatMap((path) => [
@@ -367,19 +365,23 @@ echo ro > ro; chmod 444 ro; echo no > noread; chmod 000 noread; echo r > run; ch
   test.each(CASES)("%s: the kit leaves the same and gives the same status", (command, kit) => {
     const [theirs, ours] = [laid(LAY), laid(LAY)];
     const rc = spawnSync(OLD_BASH, ["-c", command], { cwd: theirs }).status;
-    // `mv` gives 2 where the file is the one that is there already: a failure like the others.
-    expect({ rc: kit(under(ours)), left: holding(ours) }).toEqual({ rc: Math.min(rc ?? -1, 1), left: holding(theirs) });
+    expect({ rc: kit(under(ours)), left: holding(ours) }).toEqual({ rc: rc ?? -1, left: holding(theirs) });
   });
 
-  test("a time given is the time set, and `like` takes another file's to a millionth of a second", () => {
-    const folder = laid("echo a > a; echo b > b");
+  test("the time a file is given is touch's, to the last of its digits", () => {
+    const folder = laid("echo a > a; sleep 0.01; echo b > b; for f in to-r kit-r to-t kit-t; do echo x > $f; done; touch -r b to-r; touch -r a new-r; TZ=UTC0 touch -t 202311142213.21 to-t");
     const st = under(folder);
-    expect([touch(st, "a", { at: 1700000001 }), fileFacts(st, "a")?.mtimeExact]).toEqual([0, "1700000001.000000000"]);
-    expect([touch(st, "new", { like: "b" }), touch(st, "x", { like: "none" }), exists(st, "x")]).toEqual([0, 1, false]);
-    expect(Math.abs(Number(fileFacts(st, "new")?.mtimeExact) - Number(fileFacts(st, "b")?.mtimeExact))).toBeLessThan(1e-6);
-    const before = Date.now() / 1000;
-    touch(st, "a");
-    expect(Number(fileFacts(st, "a")?.mtimeExact)).toBeGreaterThan(before - 1);
+    expect([touch(st, "kit-r", { like: "b" }), touch(st, "kit-new", { like: "a" }), touch(st, "kit-t", { at: 1700000001 }), touch(st, "x", { like: "none" }), exists(st, "x")]).toEqual([0, 0, 0, 1, false]);
+    const times = (...paths: readonly string[]): readonly string[] => said(OLD_BASH, folder, "stat -f '%Fa %Fm' \"$@\"", paths).trimEnd().split("\n");
+    expect(times("kit-r", "kit-new", "kit-t")).toEqual(times("to-r", "new-r", "to-t"));
+    expect(new Set(times("to-r", "new-r", "to-t")).size).toBe(3);
+  });
+
+  test("the mask holds until work that waits has ended", async () => {
+    const st = under(laid(":"));
+    const before = process.umask();
+    expect(await withMask("077", async () => { await Bun.sleep(1); return writeText(st, "a", "x"); })).toBe(0);
+    expect([fileFacts(st, "a")?.mode, process.umask()]).toEqual(["600", before]);
   });
 
   test("a failed writeWhole leaves the old file and no other", () => {
@@ -390,21 +392,20 @@ echo ro > ro; chmod 444 ro; echo no > noread; chmod 000 noread; echo r > run; ch
     expect([writeWhole(st, "to", "new"), [...walk(st, ".")].length]).toEqual([1, 4]);
   });
 
-  test("a file goes to another disk as a copy with its time and mode, a folder or a link does not go", () => {
-    const folder = laid("echo a > a; chmod 640 a; touch -t 202001010000 a; echo old > b; chmod 444 b; mkdir d; echo x > d/x; ln -s a la; cp -p a like; echo x > stays");
-    const st = under(folder);
+  test("where the system will not rename across two disks, mv itself moves", () => {
+    const moves = [["la", "l2"], ["d", "stays"], ["none", "n"], ["a", "b"], ["e", "e2"], ["ro", "e2"], ["shut/x", "y"]] as const;
+    const [theirs, ours] = [laid(LAY), laid(LAY)];
+    const st = under(ours);
     const real = { ...fs };
     const other = Object.assign(new Error("cross-device link"), { code: "EXDEV" });
     void mock.module("node:fs", () => ({ ...real, renameSync: () => { throw other; } }));
     try {
-      expect([moveInto(st, "la", "l2"), moveInto(st, "d", "stays"), moveInto(st, "none", "n"), moveInto(st, "a", "b")]).toEqual([1, 1, 1, 0]);
+      expect(moves.map(([from, to]) => moveInto(st, from, to))).toEqual(moves.map(([from, to]) => spawnSync("/bin/mv", ["-f", from, to], { cwd: theirs }).status ?? -1));
     } finally {
       void mock.module("node:fs", () => real);
     }
-    const facts = (path: string) => { const { mode, mtime } = fileFacts(st, path) ?? { mode: "", mtime: 0 }; return { mode, mtime, text: readText(st, path) }; };
-    expect(facts("b")).toEqual(facts("like"));
-    expect(["a", "l2", "d/x", "stays"].map((path) => exists(st, path))).toEqual([false, false, true, true]);
-    expect([moveInto(st, "d", "e"), exists(st, "e/x")]).toEqual([0, true]);
+    expect(holding(ours)).toBe(holding(theirs));
+    expect(exists(st, "e2/ro")).toBe(true);
   });
 
   test("a copy is new, whatever the age of what it was made from, and holds bytes that are no text", () => {
@@ -464,7 +465,7 @@ ln -s a p/la; ln -s none p/dead.md; mkdir shut; touch shut/x; chmod 000 shut`;
   test("a file pattern gives what bash gives, in its order", () => {
     const folder = laid(LAY);
     const patterns = ["*", "*.md", "*/", "*/*.md", "*/f.md", "a/*.md", ".*", ".[!.]*", ".[!.]*/", "*.none", "[a-z]*", "[A-Z]*", "[0-9]*", "?", "*/c/*", "la/*", "dead*", "é*", "[é]*", "*/none.md", "f", "*//f.md", "?????", "[!a-z]*", "[[:upper:]]*", "*[", "a*/", "*/*/*"];
-    for (const [bash, version] of BASHES) {
+    for (const { path: bash, version } of BASHES) {
       for (const locale of ["C", LANG]) {
         const st = under(folder, version, { LC_ALL: locale });
         const theirs = said(bash, folder, patterns.map((pattern) => `printf '%s|' "$PWD/p"/${pattern}; echo`).join("\n"), [], { LC_ALL: locale });
@@ -476,7 +477,7 @@ ln -s a p/la; ln -s none p/dead.md; mkdir shut; touch shut/x; chmod 000 shut`;
   test("an unquoted value is split and its patterns opened, but for `set -f`", () => {
     const folder = laid(LAY);
     const values = ["p/*.txt  .h*", "*", "st*r q?", "b[1]", "b[2]", " p/a/f.md\tnone ", "", "/usr/bin/tru? x", "p/none* *.no", "shut/*", "two words/*", "./z*", "b\\1", "p/*/f.md:z", ".*", "p//*/f.md", "p/*//f.md", "p/*//", "//usr//bi?//"];
-    for (const [bash, version] of BASHES) {
+    for (const { path: bash, version } of BASHES) {
       const st = under(folder, version);
       const theirs = said(bash, folder, `for v; do printf '%s|' $v; echo; done; set -f; for v; do printf '%s|' $v; echo; done; set +f; IFS=:; for v; do printf '%s|' $v; echo; done`, values);
       const ours = (words: (value: string) => readonly string[]): string => values.map((value) => `${words(value).join("|")}|\n`).join("");
@@ -519,19 +520,24 @@ ln -s a p/la; ln -s none p/dead.md; mkdir shut; touch shut/x; chmod 000 shut`;
     }
   });
 
-  test("cd, `cd && pwd` and `cd && pwd -P` go where bash goes", () => {
-    const folder = laid(`mkdir -p a/b B 'two words' shut; ln -s a/b lab; ln -s ../B a/up; ln -s "$PWD/a" all; ln -s "/$PWD/a" all2; echo x > f; chmod 600 shut`);
-    const paths = ["a", "a/b", "./a//b/", "..", "../it/a", "a/..", "lab", "lab/..", "a/up", "a/up/..", "a/up/../b", "all", "all/b/..", "all2/b", "LAB", "none", "none/..", "f", "f/..", "shut", "", ".", "/", "//", "///usr//bin/", "//usr", "//tmp", "//usr/..", "/usr/..", "/../..", "b", "two words", "A", "lab/../../it"];
-    for (const [bash, version] of BASHES) {
-      const theirs = said(bash, folder, `for p; do ( cd "$p" 2>/dev/null; echo "$?|$PWD|$OLDPWD|$(printenv PWD)|$(printenv OLDPWD)" ); echo "$(cd "$p" 2>/dev/null && pwd)|$(cd "$p" 2>/dev/null && pwd -P)"; done`, paths);
-      const ours = paths.map((path) => {
-        const st = under(folder, version);
-        st.env = without(st.env, "OLDPWD");
-        const [pwd, real] = [cdPwd(st, path), physical(st, path)];
-        const rc = cd(st, path);
-        return `${rc}|${st.PWD}|${st.env["OLDPWD"] ?? ""}|${st.env["PWD"]}|${st.env["OLDPWD"] ?? ""}\n${pwd}|${real}\n`;
-      }).join("");
-      expect(ours.split("\n")).toEqual(theirs.split("\n"));
+  test("cd, `cd && pwd` and `cd && pwd -P` go where bash goes and print what it prints, whatever CDPATH holds", () => {
+    const folder = laid(`mkdir -p a/b B 'two words' shut home/b '~nobody-here/b' B/b/b 'two words/b' a/.hid; ln -s a/b lab; ln -s ../B a/up; ln -s "$PWD/a" all; ln -s "/$PWD/a" all2; echo x > f; chmod 600 shut`);
+    const paths = ["a", "a/b", "./a//b/", "..", "../it/a", "a/..", "lab", "lab/..", "a/up", "a/up/..", "a/up/../b", "all", "all/b/..", "all2/b", "LAB", "none", "none/..", "f", "f/..", "shut", "", ".", "/", "//", "///usr//bin/", "//usr", "//tmp", "//usr/..", "/usr/..", "/../..", "b", "two words", "A", "lab/../../it", "b/", "b//..", "...", ".hid", ".hid/..", "lab/../.hid", "lab/../up/b", "LAB/../.HID", "a/up/../none", "db", "tmp", "~"];
+    const places = [undefined, "", ":", "a", `${folder}/a`, "none:B", "B:a", ":a", "a:", ".", "a::B", "./a/", "two words", "lab/..", "~", "~/", "~nobody-here", "~root/..", "/", "//", "/private:/usr", "a//", "../it/B:~:"];
+    for (const { path: bash, version } of BASHES) {
+      for (const place of places) {
+        const env = { HOME: `${folder}/home`, ...(place === undefined ? {} : { CDPATH: place }) };
+        const theirs = said(bash, folder, `for p; do ( cd "$p" 2>/dev/null; echo "$?|$PWD|$OLDPWD|$(printenv PWD)|$(printenv OLDPWD)" ); echo "$(cd "$p" 2>/dev/null && pwd)|$(cd "$p" 2>/dev/null && pwd -P)"; done`, paths, env);
+        const ours = paths.map((path) => {
+          let printed = "";
+          const st: Shell & Voice = { ...under(folder, version, env), out: (text) => { printed += text; } };
+          unexport(st, "OLDPWD");
+          const [pwd, real] = [cdPwd(st, path), physical(st, path)];
+          const rc = cd(st, path);
+          return `${printed}${rc}|${st.PWD}|${st.env["OLDPWD"] ?? ""}|${st.env["PWD"]}|${st.env["OLDPWD"] ?? ""}\n${pwd}|${real}\n`;
+        }).join("");
+        expect(`${version} ${place}\n${ours}`.split("\n")).toEqual(`${version} ${place}\n${theirs}`.split("\n"));
+      }
     }
   });
 });
@@ -577,35 +583,85 @@ describe("CLOCK", () => {
     }
   });
 
-  const TIMES = [0, 1, -1, 951782399, 951782400, 1709164800, 1709251199, 1735689599, 1735689600, 1767225599, 1767225600, 1798687783, 1773046799, 1773050399, 1773050400, 1793523599, 1793523600, 1793527199, 1793527200,
-    1774745999, 1774746000, 1792889999, 1792890000, 2114380800, 2172204000, 3500000000, 4102444800, 4118040000, 4138992000, 4139078400, 7263129600, 7263216000, 13574563200, 253402300799, 253402300800, 1767000000000];
+  const TIMES: readonly (number | bigint)[] = [0, 1, 951782399, 951782400, 1709164800, 1709251199, 1735689599, 1735689600, 1767225599, 1767225600, 1798687783, 1773046799, 1773050399, 1773050400, 1793523599, 1793523600, 1793527199, 1793527200,
+    1774745999, 1774746000, 1792889999, 1792890000, 2114380800, 2172204000, 3500000000, 4102444800, 2208000000, 1143953999, 1143954000, 1162094399, 1162094400, 4107542400, 18918316800, 18949852800, 253386403200, 4118040000, 4138992000, 4139078400, 7263129600, 7263216000, 13574563200, 253402300799, 253402300800, 1767000000000,
+    // Before 1970, before 1900, before the year 1 and before the year 0.
+    -3, -86401, -15724800, -100000000, -2147483648, -2147483649, -2208988800, -2208988801, -2208960000, -3000000000, -5000000000, -62135596801, -62167219200, -62167219201, -62482752000, -99999999999,
+    // Past what a number holds, about the last year the system counts, and at the ends of 64 bits.
+    9007199254740993n, 67767976233446400n, 67768036191676799n, 67768036191676800n, 67768040609740800n, -67768040609740800n, -67768040609740801n, 9223372036854775807n, 9223372036854775808n, -9223372036854775808n];
   const FORM = "%Y-%m-%dT%H:%M:%SZ|%Y%m%d%H%M.%S|%-I:%M %p|%I|%A|%Z|%s|%%|%-m/%-d %-H";
-  test("a time in UTC is date's", () => {
-    const theirs = said(OLD_BASH, TMP, `for t; do date -u -r "$t" '+${FORM}'; done`, TIMES.map(String));
-    expect(TIMES.map((time) => `${utcText(pinned({}), time, FORM).out}\n`).join("").split("\n")).toEqual(theirs.split("\n"));
-    expect([utcText(pinned({}), 1.5, "%s"), utcText(pinned({}), 1e300, "%s"), utcText(pinned({}), NaN, "%s")]).toEqual(Array.from({ length: 3 }, () => ({ out: "", rc: 1 })));
+  /** Every time in every zone, as time.sh has it: `date` prints it under bash 3.2, and bash itself from 4.2 on. */
+  const inBash = { old: `t="$(date -r "$t" '+${FORM}' 2>/dev/null)" || t=none; echo "$t"`, later: `printf -v v '%(${FORM})T' "$t" 2>/dev/null || v=none; echo "$v"` };
+  const inKit = (answer: { readonly out: string; readonly rc: number }): string => (answer.rc === 0 ? answer.out : "none");
+  const zonesSaid = (bash: string, how: string, zones: readonly string[], names: Readonly<Record<string, string>> = {}): readonly string[] =>
+    said(bash, TMP, `n=$1; shift; z=("\${@:1:n}"); shift $n; for TZ in "\${z[@]}"; do export TZ; [ "$TZ" != unset ] || unset TZ; for t; do ${how}; done; done`, [String(zones.length), ...zones, ...TIMES.map(String)], names).slice(0, -1).split("\n");
+  const NAMED = ["unset", "", "UTC0", "UTC", "America/Los_Angeles", ":Europe/Paris", "Australia/Lord_Howe", "Asia/Kolkata", "America/Sao_Paulo", "Europe/Dublin", "Africa/Casablanca", "Asia/Tokyo", "Nope/Zone", "EST5EDT", "PST8PDT,M3.2.0,M11.1.0",
+    "<+03>-3", "XXX-1:30", "AAA3BBB,J60/0,J300/3:30", "AAA-10BBB,M10.1.0,M4.1.0/3", "AAA4BBB,M10.1.0,M4.1.0/3", "AAA0BBB-2,59/2,299", "CET-1CEST,M3.5.0,M10.5.0/3", "/var/db/timezone/zoneinfo/Asia/Tokyo", "../../../../etc/hosts",
+    "AAA3BBB", "AAA-3BBB1", "CET-1CEST", "AAA167BBB", "AAA168BBB", "AAA2:59:60", "AAA2:60", "AAA2BBB,M3.5.0/-1,M10.5.0/0", "AAA2BBB,M3.5.0/167,M10.5.0/0", "AAA2BBB,M3.5.0/168,M10.5.0", "AAA2BBB,M13.5.0,M10.5.0", "AAA2BBB,M3.6.0,M10.5.0",
+    "AAA2BBB,J0,J300", "AAA2BBB,J365,J300", "AAA2BBB,J366,J300", "AAA2BBB,0,365", "AAA2BBB,366,300", "AAA2BBB;M3.2.0,M11.1.0", "AAA2BBB,", "AAA2BBB,M3.2.0", "AAA2x", "AA+2", "3", "<>3", "<A", "AAA3<BB", "AAA 3", "é3", "A*A3",
+    "AAA3,", "AAA3BBB1", "AAA2BBB,M10.1.0,M4.1.0", "<A\t(B>2", "<A>B>2", `${"A".repeat(256)}2`, `${"A".repeat(511)}2`, `${"A".repeat(512)}2`, `${"A".repeat(255)}2${"B".repeat(255)},M3.2.0,M11.1.0`, `${"A".repeat(255)}2${"B".repeat(256)},M3.2.0,M11.1.0`,
+    ":AAA3", "::UTC", "Etc", "utc", "UTC+3", "America/Nuuk"];
+  const everyZone = said(OLD_BASH, "/usr/share/zoneinfo", "find . -type f -name '[A-Z]*' | cut -c3- | sort").trimEnd().split("\n");
+  const kitSaid = (version: BashVersion, zones: readonly string[]): readonly string[] => zones.flatMap((zone) => {
+    const st = under(TMP, version, { TZ: zone });
+    if (zone === "unset") unexport(st, "TZ");
+    return TIMES.map((time) => inKit(localText(st, time, FORM)));
   });
-  test("a time in a zone is date's: the machine's, a named one, a rule, and none", () => {
-    const zones = [undefined, "", "UTC0", "UTC", "America/Los_Angeles", ":Europe/Paris", "Australia/Lord_Howe", "Asia/Kolkata", "America/Sao_Paulo", "Europe/Dublin", "Africa/Casablanca", "Asia/Tokyo", "Nope/Zone", "EST5EDT", "PST8PDT,M3.2.0,M11.1.0",
-      "<+03>-3", "XXX-1:30", "AAA3BBB,J60/0,J300/3:30", "AAA-10BBB,M10.1.0,M4.1.0/3", "AAA0BBB-2,59/2,299", "CET-1CEST,M3.5.0,M10.5.0/3", "/var/db/timezone/zoneinfo/Asia/Tokyo", "../../../../etc/hosts"];
-    for (const zone of zones) {
-      const env: Record<string, string> = zone === undefined ? {} : { TZ: zone };
-      const times = TIMES.filter((time) => time > 1 || !(zone ?? "").includes(",")); // the system's rules begin with their first change of 1970
-      const theirs = said(OLD_BASH, TMP, `${zone === undefined ? "unset TZ; " : ""}for t; do date -r "$t" '+${FORM}'; done`, times.map(String), env);
-      const st = pinned(env);
-      if (zone === undefined) st.env = without(st.env, "TZ");
-      expect({ zone, said: times.map((time) => localText(st, time, FORM).out) }).toEqual({ zone, said: theirs.trimEnd().split("\n") });
+  /** The first few that differ, each with what it is. */
+  function sameTimes(zones: readonly string[], ours: readonly string[], theirs: readonly string[]): void {
+    expect(ours.flatMap((line, i) => (line === theirs[i] ? [] : [{ zone: zones[Math.floor(i / TIMES.length)], time: TIMES[i % TIMES.length], line, theirs: theirs[i] }])).slice(0, 12)).toEqual([]);
+    expect(theirs.length).toBe(zones.length * TIMES.length);
+  }
+  for (const { path: bash, version } of BASHES) {
+    const own = atLeast(version, 4, 2);
+    const how = own ? inBash.later : inBash.old;
+    // `date` is a program to start for each time, so only bash's own printing is asked for every zone there is.
+    test(`a time in a zone is what bash ${version.major}.${version.minor} has: the machine's, a named one, a rule, and none`, () => {
+      if (own) expect(everyZone.length).toBeGreaterThan(400);
+      // macOS mistakes an empty TZ for an earlier one of the same process, so each of these has a bash of its own that starts with it.
+      sameTimes(NAMED, kitSaid(version, NAMED), NAMED.flatMap((zone) => zonesSaid(bash, how, [zone], zone === "unset" ? {} : { TZ: zone })));
+      if (own) sameTimes(everyZone, kitSaid(version, everyZone), zonesSaid(bash, how, everyZone));
+    });
+    test(`a time in UTC is what bash ${version.major}.${version.minor} has`, () => {
+      const st = under(TMP, version, { TZ: "Asia/Tokyo" });
+      sameTimes(["UTC0"], TIMES.map((time) => inKit(utcText(st, time, FORM))), zonesSaid(bash, how, ["UTC0"]));
+      expect([1.5, 1e300, NaN, Infinity].map((time) => utcText(st, time, "%s"))).toEqual(Array.from({ length: 4 }, () => ({ out: "", rc: 1 })));
+    });
+  }
+  test("-1 is now and -2 the start of the program where bash prints a time itself, and a time like another where date does", () => {
+    for (const { path: bash, version } of BASHES) {
+      const st = under(TMP, version);
+      const own = atLeast(version, 4, 2);
+      const theirs = own ? said(bash, TMP, "printf '%(%s)T %(%s)T' -1 -2") : said(bash, TMP, 'echo "$(date -r -1 +%s) $(date -r -2 +%s)"');
+      const [last = 0, first = 0] = theirs.split(" ").map(Number);
+      setSystemTime(new Date(1900000000_000));
+      const ours = [utcText(st, -1, "%s").out, utcText(st, -2, "%s").out].map(Number);
+      setSystemTime();
+      expect(own ? [last > 1700000000, first > 1700000000] : [last, first]).toEqual(own ? [true, true] : [-1, -2]);
+      expect(ours).toEqual(own ? [1900000000, Math.floor(performance.timeOrigin / 1000)] : [-1, -2]);
     }
   });
-  test("%z is the offset perl's localtime has, in every zone of this machine", () => {
-    const zones = said(OLD_BASH, "/usr/share/zoneinfo", "find . -type f -name '[A-Z]*' | cut -c3- | sort").trimEnd().split("\n");
-    expect(zones.length).toBeGreaterThan(400);
-    const perl = 'use POSIX qw(strftime tzset); use Time::Local qw(timegm); chomp(my @z = <STDIN>); for my $z (@z) { $ENV{TZ} = $z; tzset(); for my $t (@ARGV) { my @l = localtime($t); my $o = timegm(@l[0 .. 4], $l[5] + 1900) - $t; my $a = abs $o; printf "%s %s %s%02d%02d %s\\n", $z, $t, $o < 0 ? "-" : "+", $a / 3600, $a / 60 % 60, strftime("%Z", @l) } }';
-    const times = TIMES.filter((time) => time >= 0 && time < 4e9);
-    const theirs = spawnSync("/usr/bin/perl", ["-e", perl, ...times.map(String)], { input: `${zones.join("\n")}\n`, encoding: "utf8", maxBuffer: 1 << 28 }).stdout.trimEnd().split("\n");
-    const ours = zones.flatMap((zone) => times.map((time) => `${zone} ${time} ${localText(pinned({ TZ: zone }), time, "%z %Z").out}`));
-    expect(ours.filter((line, i) => line !== theirs[i])).toEqual([]);
-    expect(theirs.length).toBe(ours.length);
+  test("a text too long for bash's own printing is empty, one that date prints is whole, and one that date cuts is refused", () => {
+    for (const { path: bash, version } of BASHES) {
+      const own = atLeast(version, 4, 2);
+      for (const form of [`%Y${"x".repeat(123)}`, `%Y${"x".repeat(124)}`, `%Y${"é".repeat(61)}x`, `%Y${"é".repeat(62)}`]) {
+        expect({ version, form, said: inKit(utcText(under(TMP, version, {}), 0, form)) }).toEqual({ version, form, said: said(bash, TMP, own ? `printf '%(${form})T' 0` : `printf %s "$(date -r 0 '+${form}')"`, [], { TZ: "UTC0" }) });
+      }
+      if (!own) expect(() => utcText(under(TMP, version, {}), 0, "x".repeat(1024))).toThrow("1023 bytes");
+    }
+  });
+  test("a zone whose summer has no name is refused, where the system takes a name of another zone for it", () => {
+    for (const zone of ["AAA3,M3.2.0,M11.1.0", "AAA3<>,M3.2.0,M11.1.0", "AAA3<>2", "AAA3-4"]) {
+      expect(() => localText(pinned({ TZ: zone }), 1782864000, "%Z")).toThrow("summer has no name");
+      expect(said(OLD_BASH, TMP, "date -r 1782864000 +%Z", [], { TZ: zone })).toBe("EDT\n");
+    }
+  });
+  test("zoneOffset is perl's, in every zone of this machine", () => {
+    const perl = 'use POSIX qw(tzset); use Time::Local qw(timegm); chomp(my @z = <STDIN>); for my $z (@z) { $ENV{TZ} = $z; tzset(); for my $t (@ARGV) { my @l = localtime($t); print "$z $t ", timegm(@l[0 .. 4], $l[5] + 1900) - $t, "\\n" } }';
+    const times = [0, 951782400, 1709251199, 1773050399, 1773050400, 1793523599, 1793527200, 1798687783, 2000000000];
+    const theirs = spawnSync("/usr/bin/perl", ["-e", perl, ...times.map(String)], { input: `${everyZone.join("\n")}\n`, encoding: "utf8", maxBuffer: 1 << 28 }).stdout.trimEnd().split("\n");
+    expect(everyZone.flatMap((zone) => times.map((time) => `${zone} ${time} ${zoneOffset(pinned({ TZ: zone }), time)}`))).toEqual([...theirs]);
+    expect(theirs.length).toBeGreaterThan(4000);
   });
   test("the names of days are the locale's: date's by what is exported, bash's own from 4.2 on by the script's names too", () => {
     const times = Array.from({ length: 7 }, (_, i) => i * 90000);
@@ -618,6 +674,7 @@ describe("CLOCK", () => {
   });
   test("a mark no form of the shell holds is a fault, and not a wrong word", () => {
     expect(() => utcText(pinned({}), 0, "%Q")).toThrow("%Q");
+    expect(() => localText(pinned({}), 0, "%z")).toThrow("%z");
   });
 });
 

@@ -8,8 +8,8 @@ import {
 } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename as lastPart, dirname as folderOf, isAbsolute, join, normalize } from "node:path/posix";
-import type { Shell } from "../shapes.ts";
-import { atLeast, ok } from "./codes.ts";
+import type { Shell, Voice } from "../shapes.ts";
+import { atLeast, during, ok } from "./codes.ts";
 import { glob } from "./pattern.ts";
 import { run } from "./proc.ts";
 import { compare, decode, encode, type Locale, splitWords } from "./text.ts";
@@ -254,16 +254,15 @@ export function put(st: Shell, path: string, how: "w" | "a" | "wx", bytes: Uint8
     closeSync(fd);
   }
 }
-/** `mv -f <from> <to>`: a rename in place; into `to` when that is a folder. A file goes to another disk as a copy; a folder or a link does not, and gives 1. */
-export function moveInto(st: Shell, from: string, to: string): 0 | 1 {
+/** `mv -f <from> <to>`: a rename in place; into `to` when that is a folder. To another disk `mv` itself is started, which copies and removes. */
+export function moveInto(st: Shell, from: string, to: string): number {
   const target = within(st, from, to);
-  if (target !== to && areSame(stats(st, from, false), stats(st, target, false))) return 1;
+  if (target !== to && areSame(stats(st, from, false), stats(st, target, false))) return 2;
   try {
     renameSync(at(st, from), at(st, target));
     return 0;
   } catch (error) {
-    return codeOf(error) === "EXDEV" && isFile(st, from) && !isLink(st, from) && ok(removeFile(st, target)) && ok(copy(st, from, target))
-      && ok(touch(st, target, { like: from })) ? removeFile(st, from) : 1;
+    return codeOf(error) === "EXDEV" ? run(st, ["mv", "-f", from, to], { err: "null" }).rc : 1;
   }
 }
 /** `cp <from> <to>`, one file: into `to` when that is a folder. A new file gets the mode of `from`, one that is there keeps its own. */
@@ -400,27 +399,26 @@ export function removeEmpty(st: Shell, path: string): 0 | 1 {
   const folder = at(st, path);
   return done(() => rmdirSync(folder));
 }
-/** `touch [-t … | -r <like>] <path>`: with no time, now by the machine's clock. `like` is within a millionth of a second, where touch is exact. */
-export function touch(st: Shell, path: string, options?: { readonly at?: number; readonly like?: string }): 0 | 1 {
-  const like = options?.like === undefined ? undefined : stats(st, options.like);
-  if (options?.like !== undefined && like === undefined) return 1;
+/**
+ * `touch -t <time> <path>` and `touch -r <like> <path>`: a file that is not there is made. The program is started for `like`:
+ * a time set from here goes through a number that is exact to a ten-millionth of a second, and a file's is finer.
+ */
+export function touch(st: Shell, path: string, to: { readonly at: number } | { readonly like: string }): 0 | 1 {
+  if ("like" in to) return ok(run(st, ["touch", "-r", to.like, path], { err: "null" })) ? 0 : 1;
   if (!exists(st, path) && !ok(appendText(st, path, ""))) return 1;
-  const time = options?.at ?? new Date();
-  const seconds = (ns: bigint): number => Number(ns / SECOND) + Number(ns % SECOND) / 1e9;
-  return done(() => (like === undefined ? utimesSync(at(st, path), time, time) : utimesSync(at(st, path), seconds(like.atimeNs), seconds(like.mtimeNs))));
+  return done(() => utimesSync(at(st, path), to.at, to.at));
 }
 /** `chmod <mode> <path>`, the mode in octal. */
 export function setMode(st: Shell, mode: string, path: string): 0 | 1 {
   return /^[0-7]+$/.test(mode) ? done(() => chmodSync(at(st, path), parseInt(mode, 8))) : 1;
 }
 /** `umask <mask>` while `run` runs: `077` makes files that only the owner reads. */
-export function withMask<T>(mask: string, run: () => T): T {
-  const kept = process.umask(parseInt(mask, 8));
-  try {
-    return run();
-  } finally {
-    process.umask(kept);
-  }
+export function withMask(mask: string, run: () => never): never;
+export function withMask<T>(mask: string, run: () => Promise<T>): Promise<T>;
+export function withMask<T>(mask: string, run: () => T): T;
+export function withMask(mask: string, run: () => unknown): unknown {
+  const before = process.umask(parseInt(mask, 8));
+  return during(run, () => { process.umask(before); });
 }
 /**
  * `mktemp <template>`: the new file's path, the `X`s at its end replaced; an empty text when it cannot be made. With no
@@ -585,25 +583,30 @@ export function basename(path: string, suffix = ""): string {
 
 // ---- the folder
 
-/** `cd <path>`: sets `$PWD` and `OLDPWD`, links kept; 1 when it cannot be entered. An empty path stays, and is a failure from bash 5.3 on. */
-export function cd(st: Shell, path: string): 0 | 1 {
+/**
+ * `cd <path>`: sets `$PWD` and `OLDPWD`, links kept; 1 when it cannot be entered. A path that begins with a name is looked
+ * for in the folders of CDPATH first, and where one of them has it `cd` prints the folder it came to.
+ */
+export function cd(st: Shell & Voice, path: string): 0 | 1 {
   const to = entered(st, path);
   if (to === undefined) return 1;
-  st.env = { ...st.env, OLDPWD: st.PWD, PWD: to };
-  st.PWD = to;
+  st.env = { ...st.env, OLDPWD: st.PWD, PWD: to.folder };
+  st.PWD = to.folder;
+  st.out(to.said);
   return 0;
 }
-/** `$( cd <path> 2>/dev/null && pwd )`: the logical path, empty when it cannot be entered. */
+/** `$( cd <path> 2>/dev/null && pwd )`: the logical path, after what `cd` printed of it; empty when it cannot be entered. */
 export function cdPwd(st: Shell, path: string): string {
-  return entered(st, path) ?? "";
+  const to = entered(st, path);
+  return to === undefined ? "" : to.said + to.folder;
 }
-/** `$( cd <path> 2>/dev/null && pwd -P )`: the path with every link followed, empty when it cannot be entered. */
+/** `$( cd <path> 2>/dev/null && pwd -P )`: the same with every link of the path followed. */
 export function physical(st: Shell, path: string): string {
   const to = entered(st, path);
   if (to === undefined) return "";
   const names: string[] = [];
-  let root = rootOf(to);
-  const left = to.split("/");
+  let root = rootOf(to.folder);
+  const left = to.folder.split("/");
   for (let name = left.shift(); name !== undefined; name = left.shift()) {
     if (name === "..") names.pop();
     if (name === "" || name === "." || name === "..") continue;
@@ -616,16 +619,41 @@ export function physical(st: Shell, path: string): string {
     root = rootOf(link);
     names.length = 0;
   }
-  return root + names.join("/");
+  return to.said + root + names.join("/");
 }
 /** Two slashes at the start of a path, and no more, are kept by bash. */
 function rootOf(path: string): "/" | "//" {
   return /^\/\/(?!\/)/.test(path) ? "//" : "/";
 }
-/** What `$PWD` is after `cd <path>`. A `..` takes away the name before it, link or not, once that is a folder. */
-function entered(st: Shell, path: string): string | undefined {
-  if (path === "") return atLeast(st.bash, 5, 3) ? undefined : st.PWD;
+/** Where `cd <path>` goes and what it prints. An empty path is a failure from bash 5.3 on; before, the folder of CDPATH or this one. */
+function entered(st: Shell, path: string): { readonly folder: string; readonly said: string } | undefined {
+  if (path === "" && atLeast(st.bash, 5, 3)) return undefined;
+  const places = st.env["CDPATH"] ?? "";
+  if (places !== "" && !/^(\/|\.\.?(\/|$))/.test(path)) {
+    for (const place of places.split(":")) {
+      const folder = folderAt(st, `${(ofHome(st, place) || st.PWD).replace(/\/?$/, "/")}${path}`);
+      if (folder !== undefined) return { folder, said: place === "" ? "" : `${folder}\n` };
+    }
+  }
+  const folder = folderAt(st, path);
+  return folder === undefined ? undefined : { folder, said: "" };
+}
+/** A leading `~` or `~name` replaced by that person's home; one of a name nobody has stays. */
+function ofHome(st: Shell, path: string): string {
+  const [tilde = "", name = ""] = /^~([^/]*)/.exec(path) ?? [];
+  if (tilde === "") return path;
+  const home = name === "" ? st.env["HOME"] ?? userInfo().homedir : /^[\w.-]+$/.test(name) ? run(st, ["/bin/sh", "-c", `printf %s ~${name}`]).out : tilde;
+  return home + path.slice(tilde.length);
+}
+/** What `$PWD` is in the folder at a path. Where the names do not lead to one, bash asks the system, to which `link/..` is above the link's end. */
+function folderAt(st: Shell, path: string): string | undefined {
   const full = fromPwd(st, path);
+  const named = byName(st, full);
+  if (named !== undefined) return named;
+  return isDir(st, full) && isRunnable(st, full) ? decode(realpathSync.native(at(st, full), "buffer")) : undefined;
+}
+/** A `..` takes away the name before it, link or not, once that is a folder. */
+function byName(st: Shell, full: string): string | undefined {
   const root = rootOf(full);
   const names: string[] = [];
   for (const name of full.split("/")) {

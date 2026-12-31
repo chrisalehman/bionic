@@ -390,7 +390,7 @@ rm -f "$tmp"; mv "$a" "$b" || return 1
 [ "$n" -gt 5 ] && big=1
 ```
 ```ts
-export function goes_on(st: Shell, d: string, f: string, tmp: string, a: string, b: string, n: string): PrintsStatus {
+export function goes_on(st: Shell & Voice, d: string, f: string, tmp: string, a: string, b: string, n: string): PrintsStatus {
   cd(st, d); // where it fails the script goes on, in the old folder
   const x = cap(readText(st, f) ?? "");
   removeFile(st, tmp);
@@ -610,7 +610,7 @@ export function programs(st: Shell & Voice, d: string, g: string, input: string)
 }
 ```
 
-- Text tools are never started: awk, sed, grep, tr, jq, perl, cut, sort, head, tail, wc, paste, cat, date, dirname, basename, stat, find and their kind are the kit's. **One exception:** `diff -u`, at the two places that print it for a person to read. `diff -q` asks only whether two files differ: `sameBytes`.
+- Text tools are never started: awk, sed, grep, tr, jq, perl, cut, sort, head, tail, wc, paste, cat, date, dirname, basename, stat, find and their kind are the kit's. **One exception:** `diff -u`, at the two places that print it for a person to read. `diff -q` asks only whether two files differ: `sameBytes`. The kit itself starts three programs of the system, where nothing else can give their answer: `mktemp` with no template, `touch -r`, and `mv` to another disk.
 - git, gh, claude, ps, a project's own commands and `bash -c` are started as today, with the same words. Where the shell read a list from `<`, or a person answers on standard input, a program started inside must not eat it: `input: "null"`.
 - Another script of bionic that a line starts with `bash x.sh` is started as today too: it has its own environment, traps and end.
 - Output that must appear while a program runs is `runThrough`, never `run` and then a print.
@@ -690,7 +690,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `fs.ts`, writing | `writeText`, `appendText`, `writeWhole`, `moveInto`, `copy`, `link`, `readLink`, `removeFile`, `removeTree`, `makeFolders`, `removeEmpty`, `touch`, `setMode`, `withMask`, `tempFile`, `tempFolder` |
 | `fs.ts`, names | `globUnder`, `expandWords`, `walk` and `Found` (`find`), `list` (`ls`, `ls -t`), `dirname`, `basename`, `cd`, `cdPwd`, `physical` |
 | `lock.ts` | `makeFolderOnly`, `createOnly`, `linkInto`, `takeLock`, `dropLock`, `holderAlive`, `olderThan` |
-| `clock.ts` | `now`, `pinnedNow`, `utcText`, `localText`, `seconds` |
+| `clock.ts` | `now`, `pinnedNow`, `utcText`, `localText`, `zoneOffset`, `seconds` |
 
 The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `toEnd`, `orSignal`, `noReader`, `streamOf`, `codeOf`, `put` and `at`, and of `text.ts` `isWide`, `Range`, `merged`, `classOf`, `lowerOf`, `upperOf`, `casesOf`, `byteText`, `fromByteText`, `isAscii`, `badByte`, `stopAtBadByte`, `pointsOf`, `LETTERS`, `unescaped` and `orderOf`, and of `pattern.ts` `between`. `unwritten` is the body of an operation still to come.
 
@@ -711,7 +711,7 @@ Each stands at a few places, and an operation would cost more to explain than to
 | `find` with its other tests, `-exec`, `-print -quit` | the body of a loop over `walk(…)`: `glob` for `-name`, `newerThan` for `-newer`, `olderThan` for `-mmin +n`, `break` for `-quit` |
 | `ls -t`, `touch -r`, `read -r v < f` | `list` with `newest`, `touch` with `like`, `readFields(firstLine(st, f), st.IFS, 1)`: only `IFS= read -r` keeps the blanks at the ends |
 | `ls -ld` whose own line is printed | `run` starts `ls`: no operation gives the names of owner and group |
-| perl that lists the changes of the time zone | a search over `localText(st, at, "%z")` |
+| perl that lists the changes of the time zone | a search over `zoneOffset(st, at)` and `localText(st, at, "%Z")` |
 | `${v:=w}`, `${v:?w}`, `${v/#p/r}` | an `if`, an `if` with `exit`, `startsWith` |
 | `printf %b`, `printf '%(…)T'` | the escapes that occur, `localText` |
 | `read -d` with byte 31 | `v.split("\x1f")`, a last piece with no mark lost |
