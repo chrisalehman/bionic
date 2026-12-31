@@ -119,9 +119,8 @@ die()  {
 RUN_SAID=""; RUN_DEFAULT=""
 die_run() { die "$1"; RUN_SAID="$2"; }  # <the refusal> <the command to type>
 run_last() {  # <exit status>
-  [ "$1" -ne 0 ] || return 0
   [ "$1" != 1 ] || [ -z "${LIFT_SAID:-}" ] || printf '%s\n' "$LIFT_SAID" >&2
-  RUN_SAID="${RUN_SAID:-$RUN_DEFAULT}"; [ -z "$RUN_SAID" ] || printf 'run: %s\n' "$RUN_SAID" >&2
+  [ "$1" -eq 0 ] || RUN_SAID="${RUN_SAID:-$RUN_DEFAULT}"; [ -z "$RUN_SAID" ] || printf 'run: %s\n' "$RUN_SAID" >&2
 }
 trap 'run_last $?' EXIT
 # A record that cannot be read or written, or a library that cannot be loaded, is refused in one form by every verb, so

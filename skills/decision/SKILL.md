@@ -17,14 +17,14 @@ Show either print whole and put no decision: `--open` as formatted text, `--all`
 
 ## Whose call it is
 
-The acts listed below under "Always the person's" are a floor: no judgment lifts one. Above it stands one test: a call is the person's when a reasonable user, looking back, would have wanted to reverse the orchestrator's call. How hard the call is to undo, judged from the person's seat, is the weight inside that test: the harder, the less doubt it takes to ask. Every other call is the orchestrator's: it makes the call, records its reason and the minutes it adds, and the release's facts list it for the person to object to.
+The acts below under "Always the person's" are a floor: no judgment lifts one. Above it is one test: a call is the person's when a reasonable user, looking back, would have reversed the orchestrator's call. How hard the call is to undo from the person's seat is the weight inside that test: the harder, the less doubt it takes to ask. Every other call is the orchestrator's: it decides, records its reason and the minutes it adds, and the release's facts list it for the person to object to.
 
 - **A fix to a review finding on the working branch is the orchestrator's.**
 - **A question from the person is never a ruling.** The orchestrator answers it and changes nothing.
-- **An unattended run grants nothing new.** The orchestrator never waits on a call that is its own. When it meets one that is the person's, the run does not stop: it starts everything that is ready first, then runs the command that asks, carries on with whatever the question does not hold, and brings the person each waiting call once.
+- **An unattended run grants nothing new.** The orchestrator never waits on a call that is its own. At one that is the person's, the run does not stop: it starts everything ready first, then runs the command that asks, carries on with whatever the question does not hold, and brings the person each waiting call once.
 - **A review the decision holds waits for it.** The put names the review's row, and no repeat review is started while the decision is open.
 - **Allowances.** No count of fixes holds a fix: the run states its added tasks by their cause. Room for size and for a budget's overrun is raised only by the person. The limit on program starts is never raised mid-run.
-- **Always the person's:** a command whose harm they cannot undo from their seat asks by Claude Code's prompt. `permission-screen: off` in `.bionic/config.yaml` opens none but a release over bad results and their call on a cause; the lead runs it only on their word in chat. One not read whole, or a bionic verb with no row in `lib/acts.sh`, is refused unasked. Its rows that ask:
+- **Always the person's:** a command whose harm they cannot undo from their seat asks by Claude Code's prompt. `permission-screen: off` in `.bionic/config.yaml` opens none but a release over bad results, their call on a cause and a lift; the lead runs it only on their word in chat. One not read whole, or a bionic verb `lib/acts.sh` lacks, is refused unasked. Its rows that ask:
   - `gh pr merge`: Merge this pull request?
   - `pushes to the integration branch`: Push straight to the integration branch?
   - `rewrites or deletes`: Rewrite or delete this on the code host, with no way back?
@@ -37,6 +37,7 @@ The acts listed below under "Always the person's" are a floor: no judgment lifts
   - `publishes`: Publish this release or package?
   - `changes protection`: Change who can see or reach this on the code host, or its secrets or settings?
   - `changes the screen`: Change when this screen asks?
+  - `session-poker.sh lift`: Let this through once?
   - `session-poker.sh standing permit`: Give this permission?
   A standing permission covers one act on one thing: one opening on `BIONIC_RULING=standing.<n>` runs unasked until `standing lift <n>` ends it. Git identity, their home configuration, secrets, billing and production are theirs too. Any other act runs at once, printing its undo. A No holds until they say so.
 

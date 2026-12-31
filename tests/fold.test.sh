@@ -1157,8 +1157,8 @@ expect_eq "r12b: …where one given at the prompt is, so the same reader sees a 
 chmod 000 "$RS_LOG"; rs_run "$(rs_cmd 960)"; chmod 600 "$RS_LOG"
 expect_eq "r13: an allowance that cannot be read refuses the raise, saying so" "1|1" \
   "$RS_RC|$(printf '%s' "$RS_OUT" | /usr/bin/grep -c 'no allowance is read')"
-expect_eq "r10: the verbs of the tool that ask are these five, each recorded by the call that asked" \
-  "session-poker.sh approve raise live-spend|session-poker.sh decisions rule finding|session-poker.sh decisions rule release-over|session-poker.sh finding-move --starter person|session-poker.sh standing permit" \
+expect_eq "r10: the verbs of the tool that ask are these six, each recorded by the call that asked" \
+  "session-poker.sh approve raise live-spend|session-poker.sh decisions rule finding|session-poker.sh decisions rule release-over|session-poker.sh finding-move --starter person|session-poker.sh lift|session-poker.sh standing permit" \
   "$(fc_do 'acts_names ask' | /usr/bin/grep -E '^[a-z-]+\.sh ' | LC_ALL=C sort | paste -sd'|' -)"
 
 section "TYPED: the person's word is recorded by a command the lead typed, and by no script"

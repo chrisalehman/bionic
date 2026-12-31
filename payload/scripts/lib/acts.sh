@@ -1311,7 +1311,7 @@ lift_typed() {  # <what> <why> -> lift_stands for the session's open run
   case "$r" in 'bound-open '*) lift_stands "${r#* }" "$@" ;; *) LIFT_SAID=""; return 1 ;; esac
 }
 lift_spend() {
-  rm "$_LIFT_F" 2>/dev/null && line_event "$LIFT_PLAN" lifted "act=$LIFT_KEY" "head=$_LIFT_HEAD" "by=$_LIFT_SID" && LIFT_SAID="" \
+  rm "$_LIFT_F" 2>/dev/null && line_event "$LIFT_PLAN" lifted "act=$LIFT_KEY" "head=$_LIFT_HEAD" "by=$_LIFT_SID" && LIFT_SAID="" RUN_SAID="" \
     && printf "lifted once, on the person's yes: %s\n" "$LIFT_KEY" >&2
 }
 # <codes> -> the refusing caller's next `exit` or `return` with one of them is skipped, so the act goes on past it. Any
