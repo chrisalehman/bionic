@@ -298,6 +298,7 @@ describe("READS", () => {
   const TEXTS: Readonly<Record<string, Uint8Array>> = Object.fromEntries(Object.entries({
     empty: "", newline: "\n", bare: "a", one: "a\n", gap: "a\n\nb\n\n", blanks: " \t two  words \t\nnext\n", open: "a\nb\nlast é", long: `x${long}y\n${long}end`,
     many: Array.from({ length: 30000 }, (_, i) => `line ${i} ${"z".repeat(i % 7)}\n`).join(""), zero: "a\0b\nc\n",
+    late: "\nb\n", wide: `a\n${long}`, // its last block begins inside the last line
   }).map(([name, text]) => [name, Buffer.from(text)]));
   const files: Readonly<Record<string, Uint8Array>> = { ...TEXTS, bad: Buffer.from([0x61, 0xff, 0x0a, 0xc3, 0x0a, 0xe2, 0x82]) };
   const folder = join(TMP, "reads");
@@ -335,7 +336,7 @@ describe("WRITES", () => {
 echo ro > ro; chmod 444 ro; echo no > noread; chmod 000 noread; echo r > run; chmod 777 run; ln a hard; echo same > d/a; mkdir e; chmod 500 shut`;
   const CASES: readonly (readonly [string, (st: Shell) => number])[] = [
     ...([["a", "b"], ["a", "a"], ["a", "new"], ["a", "d"], ["a", "d/"], ["a", "ld"], ["la", "b"], ["none", "x"], ["full", "d"], ["e", "a"], ["d", "d"], ["d", "d/full"], ["a", "dead"], ["a", "gone/x"],
-      ["d/a", "new/"], ["", "x"], ["a", ""], ["e/", "e2"], ["ld/", "e3"], ["d/a", "ro"], ["a", "shut/x"], ["shut", "e"], ["a", "hard"], ["b", "é ü"], ["dead", "e"]] as const)
+      ["d/a", "new/"], ["", "x"], ["a", ""], ["e/", "e2"], ["ld/", "e3"], ["d/a", "ro"], ["a", "shut/x"], ["shut", "e"], ["a", "hard"], ["b", "é ü"], ["dead", "e"], ["d/a", "d"], ["d/a", "ld"]] as const)
       .map(([from, to]) => [`mv -f '${from}' '${to}'`, (st: Shell) => moveInto(st, from, to)] as const),
     ...([["a", "b"], ["a", "new"], ["d", "x"], ["a", "e"], ["a", "e/"], ["a", "a"], ["a", "hard"], ["a", "dead"], ["a", "deeper"], ["none", "y"], ["a", "gone/x"], ["la", "y"], ["a", "ro"], ["noread", "z"], ["", "z"],
       ["run", "z"], ["a", "new/"], ["a", "shut/x"], ["b", "la"]] as const)
@@ -353,6 +354,7 @@ echo ro > ro; chmod 444 ro; echo no > noread; chmod 000 noread; echo r > run; ch
       [`printf 'é\\n' > '${path}'`, (st: Shell) => writeText(st, path, "é\n")] as const,
       [`printf 'é\\n' >> '${path}'`, (st: Shell) => appendText(st, path, "é\n")] as const,
       [`( umask 077; printf x > '${path}' )`, (st: Shell) => withMask("077", () => writeText(st, path, "x"))] as const,
+      [`( umask 027; printf x > '${path}' ); printf x > after`, (st: Shell) => (withMask("027", () => writeText(st, path, "x")), writeText(st, "after", "x"))] as const,
       [`( set -C; printf x > '${path}' )`, (st: Shell) => status(createOnly(st, path, "x"))] as const,
       [`mkdir '${path}'`, (st: Shell) => status(makeFolderOnly(st, path))] as const,
       [`ln b '${path}'`, (st: Shell) => status(linkInto(st, "b", path))] as const,
@@ -381,6 +383,8 @@ echo ro > ro; chmod 444 ro; echo no > noread; chmod 000 noread; echo r > run; ch
     const folder = laid("mkdir to; mkdir to/f; echo x > to/f/x");
     const st = under(folder);
     expect([writeWhole(st, "gone/f", "new"), [...walk(st, ".")].length]).toEqual([1, 4]);
+    setMode(st, "500", "to"); // the new file is made beside it, and cannot go in
+    expect([writeWhole(st, "to", "new"), [...walk(st, ".")].length]).toEqual([1, 4]);
   });
 
   test("a copy is new, whatever the age of what it was made from, and holds bytes that are no text", () => {
@@ -554,7 +558,7 @@ describe("CLOCK", () => {
   });
 
   const TIMES = [0, 1, -1, 951782399, 951782400, 1709164800, 1709251199, 1735689599, 1735689600, 1767225599, 1767225600, 1798687783, 1773046799, 1773050399, 1773050400, 1793523599, 1793523600, 1793527199, 1793527200,
-    1774745999, 1774746000, 1792889999, 1792890000, 2114380800, 2172204000, 3500000000, 4102444800, 4118040000, 253402300799, 253402300800, 1767000000000];
+    1774745999, 1774746000, 1792889999, 1792890000, 2114380800, 2172204000, 3500000000, 4102444800, 4118040000, 4138992000, 4139078400, 7263129600, 7263216000, 13574563200, 253402300799, 253402300800, 1767000000000];
   const FORM = "%Y-%m-%dT%H:%M:%SZ|%Y%m%d%H%M.%S|%-I:%M %p|%I|%A|%Z|%s|%%|%-m/%-d %-H";
   test("a time in UTC is date's", () => {
     const theirs = said(OLD_BASH, TMP, `for t; do date -u -r "$t" '+${FORM}'; done`, TIMES.map(String));
