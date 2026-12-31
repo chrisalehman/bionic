@@ -1,65 +1,81 @@
 // Files and folders. Nothing here throws: a failure is the status or the empty text the shell got, and says nothing.
-// A relative path is taken from `$PWD`, so each takes the state first.
-import { type Stats, lstatSync, realpathSync, rmSync, statSync, unlinkSync } from "node:fs";
+// A relative path is taken from `$PWD`, so each takes the state first; an empty one is a path to nothing, as in the shell.
+import { Buffer } from "node:buffer";
+import { randomInt } from "node:crypto";
+import {
+  type BigIntStats, type Stats, accessSync, chmodSync, closeSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync,
+  readFileSync, readlinkSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeSync,
+} from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename as lastPart, dirname as folderOf, isAbsolute, join, normalize } from "node:path/posix";
 import type { Shell } from "../shapes.ts";
-import type { Locale } from "./text.ts";
-import { unwritten } from "./unwritten.ts";
+import { atLeast, ok } from "./codes.ts";
+import { glob } from "./pattern.ts";
+import { run } from "./proc.ts";
+import { compare, decode, encode, type Locale, splitWords } from "./text.ts";
 
 // ---- tests
 
 /** `[ -f <path> ]`: a link is followed. */
 export function isFile(st: Shell, path: string): boolean {
-  return unwritten("isFile");
+  return stats(st, path)?.isFile() ?? false;
 }
 /** `[ -d <path> ]`: a link is followed. */
 export function isDir(st: Shell, path: string): boolean {
-  return unwritten("isDir");
+  return stats(st, path)?.isDirectory() ?? false;
 }
 /** `[ -L <path> ]` */
 export function isLink(st: Shell, path: string): boolean {
-  return unwritten("isLink");
+  return stats(st, path, false)?.isSymbolicLink() ?? false;
 }
 /** `[ -e <path> ]`: a link to nothing does not exist. */
 export function exists(st: Shell, path: string): boolean {
-  return unwritten("exists");
+  return stats(st, path) !== undefined;
 }
 /** `[ -s <path> ]` */
 export function hasContent(st: Shell, path: string): boolean {
-  return unwritten("hasContent");
+  return (stats(st, path)?.size ?? 0n) > 0n;
 }
 /** `[ -r <path> ]` */
 export function isReadable(st: Shell, path: string): boolean {
-  return unwritten("isReadable");
+  return may(st, path, constants.R_OK);
 }
 /** `[ -w <path> ]` */
 export function isWritable(st: Shell, path: string): boolean {
-  return unwritten("isWritable");
+  return may(st, path, constants.W_OK);
 }
 /** `[ -x <path> ]` */
 export function isRunnable(st: Shell, path: string): boolean {
-  return unwritten("isRunnable");
+  return may(st, path, constants.X_OK);
 }
 /** `[ -O <path> ]` */
 export function ownedByMe(st: Shell, path: string): boolean {
-  return unwritten("ownedByMe");
+  return stats(st, path)?.uid === BigInt(process.geteuid?.() ?? -1);
 }
-/** `[ <a> -nt <b> ]`: true too when only `a` exists. Bash 3.2 compares whole seconds, later ones fractions too. */
+/** `[ <a> -nt <b> ]`: true too when only `a` exists. Bash 3.2 compares whole seconds, later ones fractions too; find's `-newer` is `newerThan`. */
 export function isNewer(st: Shell, a: string, b: string): boolean {
-  return unwritten("isNewer");
+  return isLater(stats(st, a), stats(st, b), atLeast(st.bash, 4, 0));
 }
 /** `[ <a> -ot <b> ]`: true too when only `b` exists. */
 export function isOlder(st: Shell, a: string, b: string): boolean {
-  return unwritten("isOlder");
+  return isNewer(st, b, a);
+}
+/** `find <path> -newer <than>` for the path itself: fractions of a second count, whatever bash runs. A link at `path` is not followed, one at `than` is. */
+export function newerThan(st: Shell, path: string, than: string): boolean {
+  const reference = stats(st, than);
+  return reference !== undefined && isLater(stats(st, path, false), reference, true);
 }
 /** `[ <a> -ef <b> ]` */
 export function sameFile(st: Shell, a: string, b: string): boolean {
-  return unwritten("sameFile");
+  return areSame(stats(st, a), stats(st, b));
 }
 /** `cmp -s <a> <b>`: 2 when one cannot be read. */
 export function sameBytes(st: Shell, a: string, b: string): 0 | 1 | 2 {
-  return unwritten("sameBytes");
+  try {
+    return readFileSync(at(st, a)).equals(readFileSync(at(st, b))) ? 0 : 1;
+  } catch {
+    return 2;
+  }
 }
 
 /** What `stat` prints. */
@@ -67,6 +83,8 @@ export interface Facts {
   readonly size: number;
   /** `%m`: whole seconds. */
   readonly mtime: number;
+  /** `%Fm`: the seconds with their nine decimals, as text: a number does not hold them. */
+  readonly mtimeExact: string;
   /** `%B`: when it was made, in whole seconds. */
   readonly birth: number;
   /** `%i`, as text: it may be larger than a number holds. */
@@ -76,59 +94,208 @@ export interface Facts {
   /** `%Lp`: the permissions in octal, as `600`. */
   readonly mode: string;
 }
-/** `stat`: a link is not followed, unlike `[ -f ]`; `follow` is `-L`. Undefined when the path is not there. */
+/** `stat`: a link is not followed, unlike `[ -f ]`; `follow` is `-L`, which gives a link to nothing its own facts. Undefined when the path is not there. */
 export function fileFacts(st: Shell, path: string, options?: { readonly follow?: boolean }): Facts | undefined {
-  return unwritten("fileFacts");
+  const facts = stats(st, path, options?.follow ?? false, true);
+  if (facts === undefined) return undefined;
+  const { mtimeNs, birthtimeNs } = facts;
+  return {
+    size: Number(facts.size), mtime: Number(mtimeNs / SECOND), mtimeExact: `${mtimeNs / SECOND}.${String(mtimeNs % SECOND).padStart(9, "0")}`,
+    birth: Number(birthtimeNs / SECOND), inode: String(facts.ino), device: String(facts.dev), owner: Number(facts.uid), mode: (facts.mode & 0o777n).toString(8),
+  };
+}
+const SECOND = 1_000_000_000n;
+
+/** What stands at a path, its times and numbers whole; undefined when nothing does or it cannot be reached. `orLink`: a link to nothing is itself. */
+function stats(st: Shell, path: string, follow = true, orLink = false): BigIntStats | undefined {
+  try {
+    return follow ? statSync(at(st, path), { bigint: true }) : lstatSync(at(st, path), { bigint: true });
+  } catch (error) {
+    return follow && orLink && codeOf(error) === "ENOENT" ? stats(st, path, false) : undefined;
+  }
+}
+function areSame(a: BigIntStats | undefined, b: BigIntStats | undefined): boolean {
+  return a !== undefined && b !== undefined && a.dev === b.dev && a.ino === b.ino;
+}
+function isLater(a: BigIntStats | undefined, b: BigIntStats | undefined, fractions: boolean): boolean {
+  if (a === undefined || b === undefined) return a !== undefined;
+  return fractions ? a.mtimeNs > b.mtimeNs : a.mtimeNs / SECOND > b.mtimeNs / SECOND;
+}
+function may(st: Shell, path: string, what: number): boolean {
+  try {
+    accessSync(at(st, path), what);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // ---- reading
 
 /** `cat <path>` and `$(<path)` before trimming; undefined when it cannot be read. */
 export function readText(st: Shell, path: string): string | undefined {
-  return unwritten("readText");
+  try {
+    return decode(readFileSync(at(st, path)));
+  } catch {
+    return undefined;
+  }
 }
 /** Each line of a file, held one at a time: for a transcript or a log too large to hold. A last line with no newline is given; none when it cannot be read. */
 export function eachLine(st: Shell, path: string): Iterable<string> {
-  return unwritten("eachLine");
+  return linesOf(st, path);
+}
+function* linesOf(st: Shell, path: string): Generator<string, void> {
+  const fd = opened(st, path);
+  if (fd === undefined) return;
+  try {
+    const block = Buffer.allocUnsafe(BLOCK);
+    let rest: Buffer[] = []; // the start of a line whose end is still to come
+    for (;;) {
+      const read = block.subarray(0, readAt(fd, block, null));
+      if (read.length === 0) break;
+      const end = read.lastIndexOf(NEWLINE);
+      if (end < 0) {
+        rest.push(Buffer.from(read));
+        continue;
+      }
+      const text = decode(Buffer.concat([...rest, read.subarray(0, end)]));
+      rest = [Buffer.from(read.subarray(end + 1))];
+      yield* text.split("\n");
+    }
+    const last = Buffer.concat(rest);
+    if (last.length > 0) yield decode(last);
+  } finally {
+    closeSync(fd);
+  }
 }
 /** `tail -<n> <path>`, as lines, without holding the file. */
 export function tailLines(st: Shell, path: string, n: number): readonly string[] {
-  return unwritten("tailLines");
+  const fd = opened(st, path);
+  if (fd === undefined) return [];
+  try {
+    const parts: Buffer[] = [];
+    // One newline more than the lines asked for: the last ends the last line, the first ends the line before them.
+    for (let from = Number(fstatSync(fd).size), newlines = 0; from > 0 && newlines <= n;) {
+      const block = Buffer.alloc(Math.min(BLOCK, from));
+      from -= block.length;
+      const read = block.subarray(0, readAt(fd, block, from));
+      parts.unshift(read);
+      for (const byte of read) if (byte === NEWLINE) newlines += 1;
+    }
+    const all = decode(Buffer.concat(parts)).split("\n");
+    if (all.at(-1) === "") all.pop();
+    return all.slice(Math.max(0, all.length - n));
+  } finally {
+    closeSync(fd);
+  }
 }
-/** `read -r v < <path>`: the first line, an empty text when there is none or it cannot be read. */
+/**
+ * `head -n 1 <path>` and `IFS= read -r v < <path>`: the first line as it stands, an empty text when there is none or it
+ * cannot be read. A plain `read -r v < <path>` cuts the blanks of `$IFS` off it: `readFields(firstLine(st, path), st.IFS, 1)[0]`.
+ */
 export function firstLine(st: Shell, path: string): string {
-  return unwritten("firstLine");
+  for (const line of eachLine(st, path)) return line;
+  return "";
+}
+const BLOCK = 65536;
+const NEWLINE = 10;
+
+function opened(st: Shell, path: string): number | undefined {
+  try {
+    return openSync(at(st, path), "r");
+  } catch {
+    return undefined;
+  }
+}
+/** How many bytes came: none at the end, and none from a folder, which opens and cannot be read. */
+function readAt(fd: number, into: Buffer, from: number | null): number {
+  try {
+    return readSync(fd, into, 0, into.length, from);
+  } catch {
+    return 0;
+  }
 }
 
 // ---- writing. Each gives the command's status.
 
 /** `… > <path>`: the file is emptied, then written. Another reader can see it half written, as in the shell. */
 export function writeText(st: Shell, path: string, text: string): 0 | 1 {
-  return unwritten("writeText");
+  return put(st, path, "w", encode(text));
 }
 /** `… >> <path>`: one write for the whole text, so two sessions' lines do not mix. */
 export function appendText(st: Shell, path: string, text: string): 0 | 1 {
-  return unwritten("appendText");
+  return put(st, path, "a", encode(text));
 }
-/** The text put under a fresh name in the same folder, then moved over `<path>`: a reader sees the old file or the new one. */
+/**
+ * `t="$(mktemp <path>.XXXXXX)" && … > "$t" && mv -f "$t" <path>`: a reader sees the old file or the new one. The new one is
+ * mktemp's, so only the owner may read it. Where the shell made its temporary file otherwise, write the three acts out.
+ */
 export function writeWhole(st: Shell, path: string, text: string): 0 | 1 {
-  return unwritten("writeWhole");
+  const temp = tempFile(st, `${path}.XXXXXX`);
+  if (temp === "") return 1;
+  if (ok(writeText(st, temp, text)) && ok(moveInto(st, temp, path))) return 0;
+  removeFile(st, temp);
+  return 1;
 }
-/** `mv -f <from> <to>`: a rename in place; into `to` when that is a folder. */
+/** Opens as asked, writes every byte and closes: `wx` makes the file or fails. */
+export function put(st: Shell, path: string, how: "w" | "a" | "wx", bytes: Uint8Array, mode = 0o666): 0 | 1 {
+  let fd: number;
+  try {
+    fd = openSync(at(st, path), how, mode);
+  } catch {
+    return 1;
+  }
+  try {
+    for (let done = 0; done < bytes.length;) done += writeSync(fd, bytes, done);
+    return 0;
+  } catch {
+    return 1;
+  } finally {
+    closeSync(fd);
+  }
+}
+/** `mv -f <from> <to>`: a rename in place; into `to` when that is a folder. A file goes to another disk as a copy; a folder does not, and gives 1. */
 export function moveInto(st: Shell, from: string, to: string): 0 | 1 {
-  return unwritten("moveInto");
+  const target = within(st, from, to);
+  if (target !== to && areSame(stats(st, from, false), stats(st, target, false))) return 1;
+  try {
+    renameSync(at(st, from), at(st, target));
+    return 0;
+  } catch (error) {
+    return codeOf(error) === "EXDEV" && isFile(st, from) && !isLink(st, from) && ok(removeFile(st, target)) && ok(copy(st, from, target))
+      && ok(touch(st, target, { like: from })) ? removeFile(st, from) : 1;
+  }
 }
-/** `cp [-p] [-R] [-n] <from> <to>`: `keep` is `-p`, `tree` is `-R`, `fresh` is `-n`. */
-export function copy(st: Shell, from: string, to: string, options?: { readonly keep?: boolean; readonly tree?: boolean; readonly fresh?: boolean }): 0 | 1 {
-  return unwritten("copy");
+/** `cp <from> <to>`, one file: into `to` when that is a folder. A new file gets the mode of `from`, one that is there keeps its own. */
+export function copy(st: Shell, from: string, to: string): 0 | 1 {
+  const target = within(st, from, to);
+  const facts = stats(st, from);
+  if (facts === undefined || areSame(facts, stats(st, target))) return 1;
+  try {
+    return put(st, target, "w", readFileSync(at(st, from)), Number(facts.mode & 0o777n));
+  } catch {
+    return 1;
+  }
 }
-/** `ln [-s] <target> <path>` where the name need not be won: a lock uses `linkInto`. */
+/** `ln [-s] <target> <path>` where the name need not be won: a lock uses `linkInto`. Into `path` when that is a folder. */
 export function link(st: Shell, target: string, path: string, options?: { readonly symbolic?: boolean }): 0 | 1 {
-  return unwritten("link");
+  return done(() => {
+    const name = at(st, within(st, target, path));
+    if (options?.symbolic === true) symlinkSync(asGiven(target), name);
+    else linkSync(at(st, target), name);
+  });
+}
+/** Where mv, cp and ln put `from`: at `to`, or under its own name in it when it is a folder. */
+function within(st: Shell, from: string, to: string): string {
+  return isDir(st, to) ? `${to}/${basename(from)}` : to;
 }
 /** `readlink <path>`; undefined when it is no link. */
 export function readLink(st: Shell, path: string): string | undefined {
-  return unwritten("readLink");
+  try {
+    return decode(readlinkSync(at(st, path), { encoding: "buffer" }));
+  } catch {
+    return undefined;
+  }
 }
 /** `rm -f <path> …`: a path that is not there is no failure, a folder is one and stays. */
 export function removeFile(st: Shell, ...paths: readonly string[]): 0 | 1 {
@@ -226,31 +393,83 @@ function codeOf(error: unknown): unknown {
 }
 /** `mkdir -p <path>`; a lock uses `makeFolderOnly`. */
 export function makeFolders(st: Shell, path: string): 0 | 1 {
-  return unwritten("makeFolders");
+  return done(() => mkdirSync(at(st, path), { recursive: true }));
 }
 /** `rmdir <path>` */
 export function removeEmpty(st: Shell, path: string): 0 | 1 {
-  return unwritten("removeEmpty");
+  return done(() => rmdirSync(at(st, path)));
 }
-/** `touch [-t … | -r <like>] <path>`: with no time, now by the machine's clock. */
+/** `touch [-t … | -r <like>] <path>`: with no time, now by the machine's clock. `like` is within a millionth of a second, where touch is exact. */
 export function touch(st: Shell, path: string, options?: { readonly at?: number; readonly like?: string }): 0 | 1 {
-  return unwritten("touch");
+  const like = options?.like === undefined ? undefined : stats(st, options.like);
+  if (options?.like !== undefined && like === undefined) return 1;
+  if (!exists(st, path) && !ok(appendText(st, path, ""))) return 1;
+  const time = options?.at ?? new Date();
+  const seconds = (ns: bigint): number => Number(ns / SECOND) + Number(ns % SECOND) / 1e9;
+  return done(() => (like === undefined ? utimesSync(at(st, path), time, time) : utimesSync(at(st, path), seconds(like.atimeNs), seconds(like.mtimeNs))));
 }
-/** `chmod <mode> <path>`, the mode in octal or as `u+x`. */
+/** `chmod <mode> <path>`, the mode in octal. */
 export function setMode(st: Shell, mode: string, path: string): 0 | 1 {
-  return unwritten("setMode");
+  return /^[0-7]+$/.test(mode) ? done(() => chmodSync(at(st, path), parseInt(mode, 8))) : 1;
 }
 /** `umask <mask>` while `run` runs: `077` makes files that only the owner reads. */
 export function withMask<T>(mask: string, run: () => T): T {
-  return unwritten("withMask");
+  const kept = process.umask(parseInt(mask, 8));
+  try {
+    return run();
+  } finally {
+    process.umask(kept);
+  }
 }
-/** `mktemp <template>`: the new file's path, its `X`s replaced; an empty text when it cannot be made. With no template, a name in `TMPDIR`. */
+/**
+ * `mktemp <template>`: the new file's path, the `X`s at its end replaced; an empty text when it cannot be made. With no
+ * template macOS's mktemp takes the system's own temp folder, whatever TMPDIR says, and Linux's takes TMPDIR. Only the
+ * program knows that folder, so it is started for this one form.
+ */
 export function tempFile(st: Shell, template?: string): string {
-  return unwritten("tempFile");
+  if (template === undefined) return printed(st, ["mktemp"]);
+  return fresh(template, (path) => closeSync(openSync(at(st, path), "wx", 0o600)));
 }
-/** `mktemp -d <template>` */
+/** `mktemp -d <template>`: the same for a folder. */
 export function tempFolder(st: Shell, template?: string): string {
-  return unwritten("tempFolder");
+  if (template === undefined) return printed(st, ["mktemp", "-d"]);
+  return fresh(template, (path) => mkdirSync(at(st, path), 0o700));
+}
+function printed(st: Shell, words: readonly string[]): string {
+  const answer = run(st, words, { err: "null" });
+  return ok(answer) ? answer.out.replace(/\n+$/, "") : "";
+}
+function fresh(template: string, make: (path: string) => void): string {
+  const stem = template.replace(/X+$/, "");
+  const marks = template.length - stem.length;
+  for (let tries = 0; tries < 100; tries++) {
+    let path = stem;
+    for (let i = 0; i < marks; i++) path += LETTERS[randomInt(LETTERS.length)] ?? "";
+    try {
+      make(path);
+      return path;
+    } catch (error) {
+      if (codeOf(error) !== "EEXIST" || marks === 0) return "";
+    }
+  }
+  return "";
+}
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+function done(act: () => void): 0 | 1 {
+  try {
+    act();
+    return 0;
+  } catch {
+    return 1;
+  }
+}
+/** The path a call of the system is handed. A name that is not UTF-8 is handed over by its bytes. */
+export function at(st: Shell, path: string): string | Buffer {
+  return asGiven(path === "" ? "" : fromPwd(st, path));
+}
+function asGiven(path: string): string | Buffer {
+  return path.isWellFormed() ? path : Buffer.from(encode(path));
 }
 
 // ---- names
@@ -258,14 +477,53 @@ export function tempFolder(st: Shell, template?: string): string {
 /**
  * An unquoted file pattern: `"$d"/roster-*.state` is `globUnder(loc, st, d, "roster-*.state")`; the folder is taken as it
  * stands. The paths in the locale's order, a leading dot passed over unless the pattern writes it, and the pattern itself
- * when nothing fits. `.*` gives `.` and `..` under bash 3.2 and not under 5.3.
+ * when nothing fits or under `set -f`. One that ends in `/` finds folders, and keeps the slash. `.*` gives `.` and `..`
+ * under bash 3.2 and not under 5.3.
  */
 export function globUnder(loc: Locale, st: Shell, folder: string, pattern: string): readonly string[] {
-  return unwritten("globUnder");
+  return expanded(loc, st, `${folder}/`, pattern);
 }
-/** An unquoted `$v` with no `set -f`: split as `splitWords` does, then each word that is a pattern replaced by the names it fits. */
-export function expandWords(loc: Locale, st: Shell, value: string, ifs?: string): readonly string[] {
-  return unwritten("expandWords");
+/** An unquoted `$v`: split as `splitWords` does, then, but for `set -f`, each word that is a pattern replaced by the names it fits. */
+export function expandWords(loc: Locale, st: Shell, value: string, ifs: string = st.IFS): readonly string[] {
+  return splitWords(value, ifs).flatMap((word) => expanded(loc, st, "", word));
+}
+function expanded(loc: Locale, st: Shell, start: string, pattern: string): readonly string[] {
+  if (st.options.noglob || !isPattern(pattern)) return [start + pattern];
+  let found: readonly string[] = [start];
+  const parts = pattern.split("/");
+  for (const [i, part] of parts.entries()) {
+    const last = i === parts.length - 1;
+    // Slashes past the first are kept after a plain name and not after a pattern, as in bash.
+    if (part === "") found = last || isPattern(parts[i - 1] ?? "") ? found : found.map((base) => `${base}/`);
+    else {
+      const names = found.flatMap((base) => fitting(loc, st, base, part).map((name) => base + name));
+      found = last ? names : names.filter((path) => isDir(st, path)).map((path) => `${path}/`);
+    }
+  }
+  // The order is the locale's in every bash, where `[[ a < b ]]` goes by byte in 3.2.
+  const order: Locale = { ctype: loc.ctype, collate: loc.collate, nocase: false };
+  return found.length === 0 ? [start + pattern] : [...found].sort((a, b) => compare(order, a, b));
+}
+/** The names in the folder `base` that one part of a pattern fits. `nocasematch` does not reach file names. */
+function fitting(loc: Locale, st: Shell, base: string, part: string): readonly string[] {
+  if (!isPattern(part)) {
+    const name = part.replace(/\\(.)/g, "$1");
+    return stats(st, base + name, false) === undefined ? [] : [name];
+  }
+  const hidden = /^\\?\./.test(part);
+  const names = [...(hidden && !atLeast(st.bash, 5, 2) ? [".", ".."] : []), ...namesIn(st, base === "" ? "." : base)];
+  return names.filter((name) => (hidden || !name.startsWith(".")) && glob({ ...loc, nocase: false }, name, part));
+}
+function isPattern(text: string): boolean {
+  return /[*?]|\[.*\]/s.test(text.replace(/\\./gs, ""));
+}
+/** The names in a folder in the disk's own order, which is find's; none when it cannot be read. */
+function namesIn(st: Shell, folder: string): readonly string[] {
+  try {
+    return readdirSync(at(st, folder), { encoding: "buffer" }).map((name) => decode(name));
+  } catch {
+    return [];
+  }
 }
 
 /** One path `find` came to, below or at the path it was given, as it prints it. */
@@ -277,38 +535,106 @@ export interface Found {
 }
 /**
  * `find <path>`: every path, itself first, in the order find gives them. `into` false is `-prune`: the folder is given,
- * not entered. `follow` is `-L`. Its other tests, `-name`, `-newer`, `-mmin`, are the loop's: `glob`, `isNewer`, `olderThan`.
+ * not entered. `follow` is `-L`. Its other tests, `-name`, `-newer`, `-mmin`, are the loop's: `glob`, `newerThan`, `olderThan`.
  */
-export function walk(st: Shell, path: string, options?: { readonly mindepth?: number; readonly maxdepth?: number; readonly into?: (found: Found) => boolean; readonly follow?: boolean }): Iterable<Found> {
-  return unwritten("walk");
+export function walk(st: Shell, path: string, options: { readonly mindepth?: number; readonly maxdepth?: number; readonly into?: (found: Found) => boolean; readonly follow?: boolean } = {}): Iterable<Found> {
+  const { mindepth = 0, maxdepth = Infinity, into = () => true, follow = false } = options;
+  function* from(path: string, name: string, depth: number, above: readonly BigIntStats[]): Generator<Found, void> {
+    const facts = (follow ? stats(st, path) : undefined) ?? stats(st, path, false);
+    // macOS's find leaves out a folder it was handed and may not enter, and gives one it comes to.
+    if (facts === undefined || (depth === 0 && facts.isDirectory() && !isRunnable(st, path))) return;
+    const found: Found = { path, name, depth, kind: facts.isDirectory() ? "dir" : facts.isFile() ? "file" : facts.isSymbolicLink() ? "link" : "other" };
+    if (depth >= mindepth) yield found;
+    // A link followed back to a folder it lies in is given and not entered.
+    if (found.kind !== "dir" || depth >= maxdepth || above.some((one) => areSame(one, facts)) || (depth >= mindepth && !into(found))) return;
+    const base = path.endsWith("/") ? path : `${path}/`;
+    for (const next of namesIn(st, path)) yield* from(base + next, next, depth + 1, [...above, facts]);
+  }
+  return from(path, basename(path), 0, []);
 }
-/** `ls [-A] [-t] <folder>`: names in the locale's order, or newest first. */
-export function list(loc: Locale, st: Shell, path: string, options?: { readonly hidden?: boolean; readonly newest?: boolean }): readonly string[] {
-  return unwritten("list");
+/**
+ * `ls [-t] <path> …`: the paths that are there, in the locale's order, or newest first. One folder alone gives the names in
+ * it, but for those that begin with a dot.
+ */
+export function list(loc: Locale, st: Shell, paths: readonly string[], options?: { readonly newest?: boolean }): readonly string[] {
+  const [folder = ""] = paths;
+  const inside = paths.length === 1 && isDir(st, folder);
+  const names = inside ? namesIn(st, folder).filter((name) => !name.startsWith(".")) : paths;
+  const found = names.flatMap((name) => {
+    const facts = inside ? stats(st, `${folder}/${name}`, false) : stats(st, name) ?? stats(st, name, false);
+    return facts === undefined ? [] : [{ name, time: options?.newest === true ? facts.mtimeNs : 0n }];
+  });
+  return found.sort((a, b) => (a.time === b.time ? compare(loc, a.name, b.name) : a.time < b.time ? 1 : -1)).map(({ name }) => name);
 }
 
 /** The program `dirname`, without its newline. */
 export function dirname(path: string): string {
-  return unwritten("dirname");
+  const bare = path.replace(/\/+$/, "");
+  if (bare === "") return path === "" ? "." : "/";
+  const cut = bare.lastIndexOf("/");
+  return cut < 0 ? "." : bare.slice(0, cut).replace(/\/+$/, "") || "/";
 }
 /** The program `basename <path> [<suffix>]`, without its newline. */
-export function basename(path: string, suffix?: string): string {
-  return unwritten("basename");
+export function basename(path: string, suffix = ""): string {
+  const bare = path.replace(/\/+$/, "");
+  if (bare === "") return path === "" ? "" : "/";
+  const name = bare.slice(bare.lastIndexOf("/") + 1);
+  return suffix !== "" && name !== suffix && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
 }
 
 // ---- the folder
 
-/** `cd <path>`: sets `$PWD` and `OLDPWD`, links kept; 1 when it cannot be entered. */
+/** `cd <path>`: sets `$PWD` and `OLDPWD`, links kept; 1 when it cannot be entered. An empty path stays, and is a failure from bash 5.3 on. */
 export function cd(st: Shell, path: string): 0 | 1 {
-  return unwritten("cd");
+  const to = entered(st, path);
+  if (to === undefined) return 1;
+  st.env = { ...st.env, OLDPWD: st.PWD, PWD: to };
+  st.PWD = to;
+  return 0;
 }
 /** `$( cd <path> 2>/dev/null && pwd )`: the logical path, empty when it cannot be entered. */
 export function cdPwd(st: Shell, path: string): string {
-  return unwritten("cdPwd");
+  return entered(st, path) ?? "";
 }
 /** `$( cd <path> 2>/dev/null && pwd -P )`: the path with every link followed, empty when it cannot be entered. */
 export function physical(st: Shell, path: string): string {
-  return unwritten("physical");
+  const to = entered(st, path);
+  if (to === undefined) return "";
+  const names: string[] = [];
+  let root = rootOf(to);
+  const left = to.split("/");
+  for (let name = left.shift(); name !== undefined; name = left.shift()) {
+    if (name === "..") names.pop();
+    if (name === "" || name === "." || name === "..") continue;
+    names.push(name); // as it was written: a disk that ignores letter case is not asked for its own
+    const link = readLink(st, root + names.join("/"));
+    if (link === undefined) continue;
+    left.unshift(...link.split("/"));
+    names.pop();
+    if (!link.startsWith("/")) continue;
+    root = rootOf(link);
+    names.length = 0;
+  }
+  return root + names.join("/");
+}
+/** Two slashes at the start of a path, and no more, are kept by bash. */
+function rootOf(path: string): "/" | "//" {
+  return /^\/\/(?!\/)/.test(path) ? "//" : "/";
+}
+/** What `$PWD` is after `cd <path>`. A `..` takes away the name before it, link or not, once that is a folder. */
+function entered(st: Shell, path: string): string | undefined {
+  if (path === "") return atLeast(st.bash, 5, 3) ? undefined : st.PWD;
+  const full = fromPwd(st, path);
+  const root = rootOf(full);
+  const names: string[] = [];
+  for (const name of full.split("/")) {
+    if (name === "" || name === ".") continue;
+    if (name !== "..") names.push(name);
+    else if (isDir(st, root + names.join("/"))) names.pop();
+    else return undefined;
+  }
+  const to = root + names.join("/");
+  return isDir(st, to) && isRunnable(st, to) ? to : undefined;
 }
 
 /** `$PWD` at the start: the one handed on when it is a clean path that still names this folder, else the physical one. */
