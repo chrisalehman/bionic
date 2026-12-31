@@ -1,5 +1,5 @@
 // Patterns, in the shell's own text. A pattern is copied from the shell as it stands and means here what it meant there:
-// the longest match at the first place, classes and ranges by the locale. None is written over as a JavaScript one.
+// the longest match at the first place, classes by the locale, and a shell pattern's ranges by the locale and the bash. None is written over as a JavaScript one.
 import type { Answer } from "../shapes.ts";
 import type { Locale } from "./text.ts";
 import { unwritten } from "./unwritten.ts";
@@ -30,7 +30,7 @@ export function dropEnd(loc: Locale, v: string, pattern: string): string {
 export function dropEndLongest(loc: Locale, v: string, pattern: string): string {
   return unwritten("dropEndLongest");
 }
-/** `${v//<pattern>/<by>}`; `first` is `${v/…}`. The new text is taken as it stands. */
+/** `${v//<pattern>/<by>}`; `first` is `${v/…}`. `by` is read as in `replaceFirst`. */
 export function replaceGlob(loc: Locale, v: string, pattern: string, by: string, options?: { readonly first?: boolean }): string {
   return unwritten("replaceGlob");
 }

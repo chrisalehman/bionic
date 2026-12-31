@@ -1,4 +1,5 @@
-// The one clock. Every reading of now comes through `now`, so the judge's one variable, BIONIC_CLOCK_EPOCH, fixes all.
+// The one clock. Every reading of now comes through `now`, so the judge's one variable moves all: BIONIC_CLOCK_EPOCH is the
+// second this program's clock starts at, and it runs on from there.
 import type { Answer, Shell } from "../shapes.ts";
 import { unwritten } from "./unwritten.ts";
 

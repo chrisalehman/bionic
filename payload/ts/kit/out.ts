@@ -89,19 +89,20 @@ function writer(fd: number): (text: string) => void {
   };
 }
 
-/** The shell this process starts as: its environment, folder, id and streams, with nothing loaded and no trap set. */
+/** The shell this process starts as: its environment, folder, id and streams, with nothing loaded and no trap set. The entry puts the launcher's bash in. */
 export function thisShell(): Shell & Voice {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined) env[name] = value;
   const PWD = firstPwd(env["PWD"], process.cwd());
   return {
     env: { ...env, PWD }, ownLocale: {}, IFS: " \t\n",
-    options: { pipefail: false, nounset: false, noglob: false, nocasematch: false }, PWD, pid: process.pid, loaded: new Set(), traps: {},
+    options: { pipefail: false, nounset: false, noglob: false, nocasematch: false },
+    bash: { major: 3, minor: 2 }, PWD, pid: process.pid, loaded: new Set(), traps: {}, standIns: {},
     out: writer(1), err: writer(2),
   };
 }
 
-/** The words this program was started with: the script's name, its `$0`, its arguments. */
+/** The words this program was started with: the script's name, its `$0`, the version of its bash, its arguments. */
 export function programWords(): readonly string[] {
   return process.argv.slice(2);
 }

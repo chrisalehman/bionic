@@ -2,7 +2,7 @@
 // U+DC80 to U+DCFF, so what is read and written back keeps its bytes. bash counts characters and orders by a locale;
 // most tools count bytes. Each name says which.
 import { Buffer, isUtf8 } from "node:buffer";
-import type { LocaleName, Shell } from "../shapes.ts";
+import type { BashVersion, LocaleName, Shell } from "../shapes.ts";
 import { unwritten } from "./unwritten.ts";
 
 // ---- the locale
@@ -11,14 +11,20 @@ import { unwritten } from "./unwritten.ts";
 export interface Locale {
   /** LC_CTYPE as it stands in force: what a character is, `[[:alpha:]]`, upper and lower case. */
   readonly ctype: string;
-  /** LC_COLLATE as it stands in force: order, and `[a-z]` in a pattern. */
+  /** LC_COLLATE as it stands in force: order. An expression's `[a-z]` does not follow it: it is a to z in each locale. */
   readonly collate: string;
   /** Upper and lower case are the same: `nocasematch`, `grep -i`. */
   readonly nocase: boolean;
+  /**
+   * The bash that asks; not there for a tool. Under 3.2 a shell pattern's `[a-z]` follows `collate`, so `B` and `é` are in it
+   * in en_US.UTF-8, `[[ a < b ]]` goes by byte, and new text put in by `${v/…}` is taken as it stands. Under 5.3 the
+   * range is a to z, `[[ a < b ]]` follows `collate`, and an `&` in the new text is what was replaced.
+   */
+  readonly bash?: BashVersion;
 }
 /** `LC_ALL=C` */
 export const C: Locale = { ctype: "C", collate: "C", nocase: false };
-/** What bash itself obeys now: the script's own names as well as the exported ones, and `nocasematch`. */
+/** What bash itself obeys now: the script's own names as well as the exported ones, `nocasematch`, and its version. */
 export function bashLocale(st: Shell): Locale {
   return unwritten("bashLocale");
 }
@@ -212,12 +218,15 @@ export function stripPrefix(v: string, start: string): string {
 export function stripSuffix(v: string, end: string): string {
   return unwritten("stripSuffix");
 }
-/** `${v/<old>/<by>}`: both as they stand. JavaScript's own `replace` reads `$&` in the new text. */
-export function replaceFirst(v: string, old: string, by: string): string {
+/**
+ * `${v/<old>/<by>}`, `old` a fixed text. `by` is a value or a text with no quotes: from bash 5.2 on, an `&` in it is what was
+ * replaced and `\&` a plain one. `nocasematch` counts under 5.3 and not under 3.2.
+ */
+export function replaceFirst(loc: Locale, v: string, old: string, by: string): string {
   return unwritten("replaceFirst");
 }
-/** `${v//<old>/<by>}` */
-export function replaceAll(v: string, old: string, by: string): string {
+/** `${v//<old>/<by>}`: the same, at every place. */
+export function replaceAll(loc: Locale, v: string, old: string, by: string): string {
   return unwritten("replaceAll");
 }
 /** `${v#"${v%%[!<set>]*}"}`, `sed 's/^[<set>]*//'`. `set` is what stands in the brackets: `[:space:]`, ` \t`, or ` `. */
@@ -255,11 +264,11 @@ export function squeeze(loc: Locale, text: string, set: string): string {
 
 // ---- comparing
 
-/** Below 0, 0 or above 0: by byte, as `sort` does under `LC_ALL=C`. */
+/** Below 0, 0 or above 0: by byte, as `[ a \> b ]` always does, and `sort` under `LC_ALL=C`. */
 export function compareBytes(a: string, b: string): number {
   return unwritten("compareBytes");
 }
-/** `[ a \> b ]`, `[[ a < b ]]`, sort and `ls`: in the locale's own order. */
+/** `[[ a < b ]]`, sort, `ls` and awk: in the locale's own order, but by byte for bash 3.2. `[ a \> b ]` is `compareBytes`, in every bash. */
 export function compare(loc: Locale, a: string, b: string): number {
   return unwritten("compare");
 }

@@ -109,8 +109,14 @@ _build_under_lock() {  # <plugin> [again] -> BUILD_WHY printed, in a `$( )`
   [ "$BUILD_PLACE" = "$place" ] || { printf "bionic's source at %s/ts changed while it was built" "$1"; return 1; }
   # By rename: a door finds all of it or none.
   mkdir -p "${place%/*}" && mv -f "$work/bionic" "$place" || { printf '%s cannot be written' "$place"; return 1; }
-  # Programs a day old; whoever needs one builds it again. The lock and this one are new.
-  find "$store" -mindepth 1 -maxdepth 1 -type d -mmin +1440 -exec rm -rf {} + 2>/dev/null || :
+  line="${place%/*}"; _build_sweep "$store" "${line##*/}"
+}
+
+# Removes the others built over a day ago. The store must be named whole, so an empty name removes nothing. A dot
+# begins a lock's name.
+_build_sweep() {  # <store> <own name>
+  case "${1:-}" in /*/bionic/program) [ -n "${2:-}" ] || return 0 ;; *) return 0 ;; esac
+  find "$1" -mindepth 1 -maxdepth 1 -type d ! -name '.*' ! -name "$2" -mmin +1440 -exec rm -rf {} + 2>/dev/null || :
 }
 
 # The lock is a folder, made by one mkdir, with its holder's pid and start: a reused pid holds nothing.

@@ -18,7 +18,21 @@ export interface Options {
 
 /** The signals a script traps, and `EXIT`, the end of the script. */
 export type TrapName = "EXIT" | "HUP" | "INT" | "QUIT" | "TERM" | "USR1" | "ALRM";
-export type TrapWork = () => void | Promise<void>;
+/** The work of a trap, handed `$?`: for `EXIT`, the status the script is ending with. */
+export type TrapWork = (rc: number) => void | Promise<void>;
+
+/** `${BASH_VERSINFO[0]}` and `${BASH_VERSINFO[1]}`. */
+export interface BashVersion {
+  readonly major: number;
+  readonly minor: number;
+}
+
+/**
+ * The functions now standing in the place of others, by name, each of the type of the one it stands for. The generated
+ * state names every function that some script replaces. The replaced one looks here first, so the stand-in is met at any
+ * depth, and one set in a subshell is lost at its end.
+ */
+export type StandIns<Replaced extends object = object> = Readonly<Partial<Replaced>>;
 
 /**
  * What the shell itself holds, before any variable of a script. Everything but the functions is plain data, so a copy
@@ -32,6 +46,8 @@ export interface Shell {
   ownLocale: Readonly<Partial<Record<LocaleName, string>>>;
   /** The options `set` and `shopt` turned on. They hold for every function called while they are on. */
   options: Readonly<Options>;
+  /** The bash that runs this script today: its launcher says which. The answers of 3.2 and of later ones differ in places. */
+  bash: BashVersion;
   /** `$IFS`, which an unquoted value is split by. */
   IFS: string;
   /** `$PWD`: the logical folder. The process's own folder is never changed. */
@@ -42,6 +58,8 @@ export interface Shell {
   loaded: ReadonlySet<string>;
   /** The traps now set. A subshell starts with none, as in bash. */
   traps: Readonly<Partial<Record<TrapName, TrapWork>>>;
+  /** `f() { …; }` over a function that is there. A state names in its own type those it may hold. */
+  standIns: StandIns;
   /** Writes to standard error, at once. */
   err: (text: string) => void;
 }
