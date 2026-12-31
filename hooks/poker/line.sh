@@ -1021,6 +1021,11 @@ poker_verb_pr_facts() {
 # the run's log gains `ev=published|part=known-limits|commit=<c>|branch=<b>|tree=<t>|by=<row>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
+#
+# known_limits_called <plan> <root>, once a call on a cause is written: the integrate row renders the list again where
+# the entry is written, and with no entry nothing is done. A part is no landing, so the entry's numbers stand and no task
+# is born. A list that changed is not the one an approved release showed, so that approval is cancelled, to be asked
+# again. A render refused is said, and the call stands.
 KL_UNSTATED=""
 known_limits_part() {  # <plan> -> the part, heading to its closing blank line; nothing when no deferral is owed.
   # rc 1, KL_UNSTATED naming it, at the first open deferral that states no sentence; rc 2 when the run's facts cannot
@@ -1073,6 +1078,7 @@ poker_verb_known_limits_part() {
     exit 0
   fi
   part_target "$PV_PLAN" "$PV_REPO" "$row"; head="$PT_HEAD"
+  [ -z "${KL_CALL:-}" ] || { [ -n "$head" ] && git -C "$PT_TREE" show "$head:CHANGELOG.md" 2>/dev/null | /usr/bin/grep "^## $ver " >/dev/null; } || exit 0
   if [ -z "$head" ]; then
     die "REFUSED — $PT_SAID; nothing was rendered."
     exit 2
@@ -1103,6 +1109,17 @@ poker_verb_known_limits_part() {
     "known-limits-part: $PV_ID" "$tmp"
   say "known-limits-part — $n deferred sentences rendered under ### Known limits of the $ver entry, committed ${LINE_RV_COMMIT:0:12} on $PT_BRANCH in $PT_TREE."
   exit 0
+}
+known_limits_called() {
+  local id out
+  bionic_need units.sh units_rows && bionic_need proof.sh proof_approved || return 0
+  id="$(units_rows "$1" 2>/dev/null | awk -F'\t' '$3 == "integrate" && $10 ~ /^(pending|active)$/ { print $1; exit }')"
+  [ -n "$id" ] || return 0
+  out="$(PV_ID="$id" KL_CALL=1; poker_verb_known_limits_part 2>&1)" \
+    || { say "finding-move — the call stands, and the entry's Known limits are not rendered again: ${out#poker: }"; return 0; }
+  case "$out" in *' committed '*) printf '%s\n' "$out" ;; *) return 0 ;; esac
+  proof_approved "$1" release && proof_approval_cancel "$1" release by=orchestrator || return 0
+  say "finding-move — the release was approved over the list as it stood, so that approval is cancelled; ask it again: bash $HOOK_DIR/session-poker.sh release-approval"
 }
 
 # release-note [--at <commit>] [--on <instant>] [<plan>] prints the entry's `### The landing numbers` block: one line
