@@ -175,6 +175,18 @@ expect_eq "WW-3 …its heading names no criterion and no file" "0" "$(printf '%s
 poke "$RFC" finding-move "$WW_ID" defer --why 'the person carries it' --starter person; WW_RC="$RC"; fc_page
 expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the page (exit 0) lists the limit carried and waived, and puts neither again, by number or as an open ask" \
   "0|1|0|1|yes|11" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -F "S2 · $WW_SAID · ")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out /usr/bin/grep -v '^word: ' | gc -F 'AC-1.2')$(fc_facts waiver | gc '^AC-1.2 ')"
+# A refutation registered with no cause has no sentence to state: the page asks for the criterion by its own words.
+fc_record evidence evidence piece
+fc_plan "$FC_GOOD
+$(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read flag piece)
+run/v1|ev=proof|kind=verdict|ac=AC-1.2|verdict=REFUTED|head=$FC_R|evidence=record/wave-x/evidence.md|at=2026-10-12T14:10:00Z" "" fc_owed_now; fc_page
+WW_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"; WW_ID="$(sed -n "s/.*|default=finding-move \([^ |]*\) defer --why '<why>' --starter person|.*/\1/p" <<< "$WW_T")"
+expect_eq "WW-5 a refutation no cause names: the page renders (exit 0), refused for no sentence, and its waiver is the person's call on the criterion" \
+  "0||record/wave-x/evidence.md#AC-1.2" "$FC_RC|$(fc_has "$FC_ERR" REFUSED)|$WW_ID"
+[ "$FC_RC" = 0 ] || printf '      the page said: %s\n' "$FC_ERR"
+poke "$RFC" finding-move "${WW_ID:-none}" defer --why 'the person carries it' --starter person; WW_RC="$RC"; fc_page
+expect_eq "WW-6 …which, typed, waives it (exit 0), and the page (exit 0) does not put it again" "0|0|yes|" \
+  "$WW_RC|$FC_RC|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2')"
 fc_record evidence evidence piece; fc_unpage
 
 section "§RUNS: the scorecard counts the narrow minutes from the room events"

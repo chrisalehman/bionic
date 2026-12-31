@@ -2,7 +2,7 @@
 # hooks/watch.sh — the watcher: the tick's pass looped with no model. It says nothing: what is owed goes on the
 # session's list, and `--hand` gives that list to the orchestrator's own turn, where the person does not see it.
 # Started async on Stop, StopFailure, SessionStart and SubagentStop, so no exit code or output of it reaches the chat.
-# One a session: the record is the lock (watch_claim). A Stop stamps its end before the claim. Once stop.sh beside
+# One a session: the record is the lock (watch_claim). A turn's end is stamped before the claim. Once stop.sh beside
 # it writes the turn end, an agent's stop pokes a live holder (USR1): it passes now, or at once after the pass under way.
 #
 # Each loop: the record mine, the CLI alive and the conversation this process's, then one
@@ -78,7 +78,7 @@ $W_ACTS" '{hookSpecificOutput: {hookEventName: $e, additionalContext: $c}}'
 fi
 
 W_BORN="$(date +%s)"
-[ "$W_EV" != Stop ] || watch_turn_end "$W_ROOT" "$W_SID" "$W_BORN"
+case "$W_EV" in Stop|StopFailure) watch_turn_end "$W_ROOT" "$W_SID" "$W_BORN" ;; esac
 W_SLEEP=""; W_POKED=""
 trap 'W_POKED=1; W_HIT=1; [ -z "$W_SLEEP" ] || kill "$W_SLEEP" 2>/dev/null' USR1
 if [ "$W_EV" = SubagentStop ]; then

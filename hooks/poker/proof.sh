@@ -255,6 +255,17 @@ proof_row_names() {
 # proof_row_verdicts <record> -> `<AC><TAB><VERDICT>` per row of that table, then of `<AC>: <VERDICT>` lines; no refusal.
 proof_row_verdicts() { awk -v each=1 "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null; }
 
+# proof_refuted_held <record> <question> -> 1 with the refusal when a row its newest table gives REFUTED is refuted by no cause.
+proof_refuted_held() {
+  local v
+  [ "$2" = evidence ] || return 0
+  v="$({ _proof_findings_awk 3 "$1" | cut -f3 | tr '\n' ' '; echo; proof_row_verdicts "$1"; } | awk -F'\t' 'NR == 1 { r = " " $0; next }
+    $2 == "REFUTED" && !index(r, " " $1 " ") { printf "%s%s", (n++ ? ", " : ""), $1 }')"
+  [ -z "$v" ] && return
+  printf 'the review %s gives %s REFUTED, and no cause it rates says so; write refutes: <n> <criterion> for each, <n> the cause: that shows it is not met, rating one where none does' "$1" "$v"
+  return 1
+}
+
 # commit_on <commit> <repository> <working head> -> its 40 hex, when it is on the working head's history; 1 when not.
 commit_on() {
   local h=""
@@ -1094,7 +1105,7 @@ command: %s
 $PF_EVIDS
 PF_EVIDS_LIST
     # `proof_reading` holds the record to one pass, its checks and the calls since approval; its start comes back.
-    PF_RESULT=""; PF_SCOPE=""; PF_FROM=""; PF_ROLE=""; PF_SEV=""
+    PF_RESULT=""; PF_BARE=""; PF_SCOPE=""; PF_FROM=""; PF_ROLE=""; PF_SEV=""
     if [ -n "$PF_QUESTION" ]; then
       # A reader pushed the severity scale (the `pushed=` of the last row naming it, dealt this question, past
       # `intended`) carries its findings, and its result is the one they derive (`proof_pushed_severity`).
@@ -1124,8 +1135,8 @@ PF_EVIDS_LIST
         fi
       fi
       if ! PF_RS="$(proof_reading "$PF_REAL" "$PF_QUESTION" "$BIONIC_LIB/../../context/checks-structure.md" "$PF_SEV" "$PF_CALLS" \
-        && printf '\n=%s' "$PROOF_CALLS")"; then
-        die "REFUSED — $(clean_whole "$PF_RS"). The plan is unchanged."
+        && printf '\n=%s' "$PROOF_CALLS")" || ! PF_BARE="$(proof_refuted_held "$PF_REAL" "$PF_QUESTION")"; then
+        die "REFUSED — $(clean_whole "${PF_BARE:-$PF_RS}"). The plan is unchanged."
         exit 1
       fi
       PF_CALLS="${PF_RS#*$'\n='}"; PF_RS="${PF_RS%%$'\n='*}"
@@ -1439,13 +1450,11 @@ PF_PAIRS_LIST
   }
 
   refuted_refuse() {  # <criterion> <verb and arguments to run again> -> 0 when it does not stand refuted, else refused naming the ways out
-    local l f
+    local l f=""
     poker_need walls.sh matrix_refuted_exit "$2"
-    l="$(_proof_ask "$PV_PLAN" reader_refuted "$PV_PLAN")" || [ $? = 1 ] || poker_fold_unread "$2"
-    l="$(awk -F'\t' -v c="$1" '$1 == c { print $2; exit }' <<< "$l")"; [ -n "$l" ] || return 0
-    f="$(proof_refutes "$PV_PLAN" "" "$PV_REPO" | awk -v c="$1" -v r="$l#" '$2 == c && index($1, r) == 1 { print $1; exit }')"
-    [ -z "$f" ] || { finding_read "$PV_PLAN" "$PV_REPO" "$f" && f="; the cause is $(clean "$f"), and to rule it: $(finding_decide "$f")"; } || f=""
-    die "REFUSED — $1 stands refuted by $(clean "$l"). Nothing is written. Fix: $(matrix_refuted_exit "$(clean "$l")")$f."
+    l="$(refuted_ref "$PV_PLAN" "$1")"; case $? in 0) ;; 1) return 0 ;; *) poker_fold_unread "$2" ;; esac
+    case "${l##*#}" in *[!0-9]*) ;; *) ! finding_read "$PV_PLAN" "$PV_REPO" "$l" || f="; the cause is $(clean "$l"), and to rule it: $(finding_decide "$l")"; l="${l%#*}#<n>" ;; esac
+    die "REFUSED — $1 stands refuted by $(clean "${l%#*}"). Nothing is written. Fix: $(matrix_refuted_exit "$(clean "$l")")$f."
     exit 1
   }
   criterion_no() {  # <why>
@@ -1685,7 +1694,7 @@ PF_PAIRS_LIST
       # The person's call is theirs once they said yes to it at the prompt, so the hook after this call writes it.
       if [ -z "$FM_BY" ]; then
         acts_shown "$PV_PLAN" calls "-:$FM_ID:$FM_TO" || { die "REFUSED — Claude Code's prompt did not show the person this call on $(clean "$FM_ID"), so no yes to it is known; nothing is written. Fix: type it again, alone"; exit 1; }
-        finding_cost "$PV_PLAN" "$FM_ID" || poker_fold_unread "finding-move with the same arguments"
+        FM_LEAST=""; [ -z "$FM_S" ] || finding_cost "$PV_PLAN" "$FM_ID" || poker_fold_unread "finding-move with the same arguments"
         say "finding-move — $(clean "$FM_ID") to $FM_TO, by $(clean "$FM_WHO"): the call stands once this call returns, on their yes to it at Claude Code's prompt; this verb wrote nothing."
       else finding_call "$PV_PLAN" "$PV_REPO" "$FM_ID" "$FM_TO" "$FM_WHO" "$FM_WHY" "$FM_SENT" ${FM_SES:+"session=$FM_SES"}
         case $? in 0) ;; 2) poker_fold_unread "finding-move with the same arguments" ;; *) false ;; esac
@@ -1718,7 +1727,7 @@ PF_PAIRS_LIST
       poker_then finding_called "$PV_PLAN" "$PV_REPO" "${FM_ID%#*}"
       say "finding-move — $(clean "$FM_ID") to $FM_TO, by $(clean "$FM_WHO"): its move is in the run's log."
     fi
-    say "finding-move — the least a fix costs now: $FM_LEAST."
+    [ -z "$FM_LEAST" ] || say "finding-move — the least a fix costs now: $FM_LEAST."
     [ "$FM_OLD" != deferred ] || FM_OLD=defer
     # The way back from the person's call is theirs too, whoever made the old one.
     line_field_v FM_W "$_PROOF_ITEM" mwhy
@@ -1955,7 +1964,7 @@ DSP_READINGS
     if [ "$kind" = review ]; then
       [ -n "$q" ] || q="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n && /^question:/ { sub(/^question:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit }' "$real" 2>/dev/null)"
       case "$q" in adversarial|structure) sev=1 ;; *) ! /usr/bin/grep -qE '^(causes?|findings?):[ \t]+[0-9]' "$real" || sev=1 ;; esac
-      rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")" || bad="$(clean_whole "$rs")."
+      rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")" && rs="$(proof_refuted_held "$real" "$q")" || bad="$(clean_whole "$rs")."
       [ -z "$bad" ] || {
         die "REFUSED — $bad Nothing was written. $(record_form "$repo" "$real" "$q"); fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
         exit 1; }

@@ -169,7 +169,7 @@ expect_eq "HA1 the first prompt's context names all three, each with its verb, a
   "0|BREAK b.test.sh - open the fix task it names
 NOTIFY w-s - end the run it left with session-poker.sh stop-run
 UNMET w-u - stopped without its deliverable: send it the UNMET line, or stop it|" "$HA_1"
-expect_eq "HA1.b …no pass ran for it" "" "$(cat "$TMPROOT/ha.count" 2>/dev/null)"
+expect_eq "HA1.b …no pass ran for it, and its one line is all it asked of the run's log" "append _log_put" "$(cat "$TMPROOT/ha.count" 2>/dev/null)"
 expect_eq "HA2 the second prompt's names none, and says nothing" "0||0" "$(ha)$(wc -c < "$TMPROOT/ha.out" | tr -d ' ')"
 # The next pass writes the list again: one act come since, and a mark one gap old.
 ha_mark() { sed -E "s/^($1[^ ]*) [0-9]+ /\\1 $(( $(date +%s) - $2 )) /" "$HA_M" > "$TMPROOT/ha.m" && cat "$TMPROOT/ha.m" > "$HA_M"; }
