@@ -109,6 +109,11 @@ They were read on 31 December, before the release's last checks.
 The maintainer let a whole run wait for twenty merges instead of ten. The run that failed did so on two test files that had not
 kept up with changes to the code. Both were mended, and the next whole run passed.
 
+**The whole run this release stands on.** The whole suite passed at `50e7c13e2` on 31 December 2026: 100 passed, 0 failed.
+The tool could not register that run as the release's proof, because the run's output had been sent to another file. The
+release goes out on that run by the maintainer's explicit override (decision D249). The tool offers no such override itself,
+and issue 248 asks for one. Only documents and the files that carry the version changed after the run.
+
 **Tasks added after the plan's approval.** 27: 17 for a change to the design the maintainer ruled, and 10 on the
 orchestrator's own call. Each of the last is an `own:` line of The landing numbers, with its cause.
 
