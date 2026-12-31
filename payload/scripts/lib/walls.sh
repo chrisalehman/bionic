@@ -867,9 +867,10 @@ matrix_live_row_exit() {  # <AC> -> the repair prose of a live row's evidence re
   printf '%s' "the row is live past the step that owes it: if the walk proved it, register its record: session-poker.sh proof-add walk <its record>; if its test cannot fire, needs: the user — its ## Test design row changed; otherwise needs: the user — a waiver, their answer to its ask: session-poker.sh waive $1 '<why>'."
 }
 
-# matrix_refuted_exit [<record>] -> what ends a refutation: no proof does, and no waiver but the person's on its cause.
+# matrix_refuted_exit [<lib/proof.sh `refuted_ref`>] -> what ends a refutation: no proof does, and no waiver but the person's
+# on its cause, or on the criterion where no cause names it.
 matrix_refuted_exit() {
-  printf '%s' "it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move ${1:-<record>}#<n> defer --why '<why>' --starter person"
+  printf '%s' "it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move ${1:-<record>#<n, or the criterion where no cause names it>} defer --why '<why>' --starter person"
 }
 
 # matrix_table_rows -> AC 037 tier 037 status 037 evidence 037 auditor 037 confirmed 037 waiver per criterion.
@@ -1985,7 +1986,7 @@ _eg_matrix_once() {
 }
 
 validate_matrix() {
-  local rows ac tier status ev aud key val deferred row_is_waived ev_abs ucv owed out live_exit
+  local rows ac tier status ev aud key val deferred row_is_waived ev_abs ucv owed out ref live_exit
 
   if ! _eg_matrix_once; then
     block_matrix "$(bionic_unread "the run's facts")" "run the commit again" \
@@ -2102,7 +2103,7 @@ validate_matrix() {
     if matrix_auditor_required \
        && owed=$(matrix_row_owes "$CURRENT" "$tier" "$status" "$aud" "$ucv" "$row_is_waived" "$deferred" "$ev"); then
       out="needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'"
-      [ "$aud" != REFUTED ] || out="$(matrix_refuted_exit)"
+      [ "$aud" != REFUTED ] || ! ref="$(refuted_ref "$PLAN" "$ac")" || out="$(matrix_refuted_exit "$ref")"
       if [ "$tier" = "T4" ]; then
         if user_confirmed_attributed "$ucv"; then
           _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — the auditor's finding on ${ac} stands ('${aud}'); settle it with the auditor, or $out"

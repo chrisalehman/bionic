@@ -2323,9 +2323,9 @@ RR_WAIVES
       else why="not confirmed by the auditor on this release"; fi
       sent=""; wv="waive $ac"
       if [ -n "$behind" ]; then
-        # A refutation is waived by the person's call on its cause, and by nothing else.
-        fid="$(rr_ref "$ac" 2)"; [ -z "$fid" ] || { sent="$(proof_finding_stated "$PV_PLAN" "$fid")"; wv="finding-move $fid defer --why '<why>' --starter person"; }
-        [ -n "$sent" ] || rr_unstated "$ac is refuted" "$fid"
+        # A refutation is waived by the person's call on its cause, or on the criterion where no cause names it, and by nothing else.
+        fid="$(refuted_ref "$PV_PLAN" "$ac")" || fid="$(rr_ref "$ac" 2)"; [ -z "$fid" ] || { sent="$(proof_finding_stated "$PV_PLAN" "$fid")"; wv="finding-move $fid defer --why '<why>' --starter person"; }
+        case "$sent${fid##*#}" in ''|*[!0-9]*) ;; *) rr_unstated "$ac is refuted" "$fid" ;; esac
       fi
       sent="${sent:-$(rr_criterion_says "$ac" "$why")}"
       rr_add row "row:$ac" "$wv" "-" "$why" "${sent%.}." waive "run it" \

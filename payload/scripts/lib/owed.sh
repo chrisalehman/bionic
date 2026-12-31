@@ -249,7 +249,7 @@ owed_question() {
   if r="$(owed_reply_line "$a")"; then
     case "$q" in *"$r") ;; *) q="${q:+$q }$r" ;; esac
   else
-    q="${q:+$q }Close it: $(owed_closer "$key")."
+    q="${q:+$q }Close it: $(owed_closer "$key" "${2:-}")."
   fi
   case "$key" in waive:*) if r="$(owed_review_said "${key#waive:}" "${2:-}" "${3:-}")"; then printf 'Not asked of the person (%s): %s\n' "$key" "$r"; return 0; fi ;; esac
   printf 'Asked the person (%s): %s\n' "$key" "$q"
@@ -430,9 +430,13 @@ budget:*|approve raise overrun-<id> --to <n> --adds <minutes>
 gate:* ruling:* watch:* hold:* delivered:* pr*:*|asks close <key> --why '<reason>'"
 OWED_CLOSER_ANY="asks close <key> --why '<reason>'"
 
-# owed_closer <key> -> its command; rc 1 and the generic one when no row names the kind.
+# owed_closer <key> [<plan>] -> its command, a refuted criterion's the ruling that ends it; rc 1 and the generic one when no row names the kind.
 owed_closer() {
   local k="${1:-}" g c rc=0 p gs hit="" pk='<key>' pi='<id>'
+  case "$k" in waive:AC-*|row:AC-*)
+    p="${2:-}"; [ -n "$p" ] || { _owed_at && p="$_OWED_P"; }
+    if [ -f "$p" ] && bionic_need proof.sh refuted_ref && p="$(refuted_ref "$p" "${k#*:}")"; then printf "finding-move %s defer --why '<why>' --starter person\n" "$p"; return 0; fi ;;
+  esac
   while IFS='|' read -r g c; do
     read -ra gs <<< "$g"
     for p in "${gs[@]}"; do case "$k" in $p) hit=1 ;; esac; done
