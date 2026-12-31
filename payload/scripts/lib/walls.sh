@@ -3488,5 +3488,5 @@ wall_lift() {  # <event> -> 0
   fi
   BIONIC_FOLD_BLOCKS=0
   case "${ACTS_ASKS:-}${ACTS_UNREAD:-}$r" in "$r") case "$r" in *" cannot read all "*|*" sql "*) ;; *) return 0 ;; esac ;; esac
-  BIONIC_FOLD_ASK="${BIONIC_FOLD_ASK:-The refusal ($r ) is lifted. Yes runs this once; No leaves it not run: ${COMMAND:0:300}}"
+  BIONIC_FOLD_ASK="${BIONIC_FOLD_ASK:-Run this once? bionic refused it (${r# }), and that refusal is lifted. Yes runs it once; No leaves it not run: ${COMMAND:0:300}}"
 }
