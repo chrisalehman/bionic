@@ -1,5 +1,4 @@
 # The doors with no recording, each with its reason, a tab between. record.sh names a door that has neither.
-PreToolUse[Skill] hooks/opening-line.sh	No old test starts it.
 UserPromptExpansion[^(bionic:)?canonical-sdlc$] hooks/opening-line.sh	No old test starts it.
 verb promote	No old test starts it.
 SubagentStart hooks/execution-recorder.sh evidence	No old test starts it with this argument.
