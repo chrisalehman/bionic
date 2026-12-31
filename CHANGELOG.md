@@ -244,7 +244,7 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - Nobody has measured whether this version still cancels the start of an agent for lack of room; the one count made after the change was made by the version before it.
 - Closing a run does not write down where its time went; you must ask for that yourself with session-poker.sh account.
 - For up to thirty seconds an agent can be given room on an older reading of the machine than the test queue uses; its tests still wait in the queue on a fresh reading.
-- One check of the test queue in tests/gate.test.sh, QU.4, failed once on a busy machine and nobody knows why; it has passed every run made on a quiet one.
+- One check of the test queue in tests/gate.test.sh, QU.4, has failed now and then on busy machines and nobody knows why; it has passed every run made on a quiet one.
 - The end of a turn still waits about two seconds for a reading of the machine when the only task ready to start needs no room; with no task ready it waits for none.
 - The counts of tasks and landings in this entry were drawn before the commit that wrote them had landed.
 
