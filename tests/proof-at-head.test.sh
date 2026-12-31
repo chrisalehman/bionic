@@ -640,4 +640,10 @@ ld_read() { bash -c '[ -z "$3" ] || . "$1/fields.sh"; . "$1/run.sh" && . "$1/pro
 expect_eq "LD-1 precondition: the open debt reads with proof.sh loaded first" "a.test.sh	approval:go	2026-12-01T00:00:00Z" "$(ld_read)"
 expect_eq "LD-2 …and the same with fields.sh loaded before it" "$(ld_read)" "$(ld_read fields)"
 
+section "§FIELDS: several keys of a line are read in one walk by the one-key reader's rule"
+# fails-when: line_fields_v leaves an absent key set, takes a later field, skips the first, cuts a value at its second =,
+# or a newline does not split.
+LF="$(. "$PAH_LIB/fields.sh"; X_a=old; line_fields_v X_ $'k=1|e=\nv=a=b|k=2' k e v a; echo "$X_k|${X_e-no}|$X_v|${X_a-no}")"
+expect_eq "LF-1 first field and match, empty apart from absent, = kept, newline splits" "1||a=b|no" "$LF"
+
 finish
