@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §PERSON-OWES, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §DESIGN-CHANGED, §ITEM, §PARTS,
-# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §PLACE-HELD, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §WEIGHED, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §PLACE-HELD, §ENDED-NO-ROOM, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §WEIGHED, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -2510,6 +2510,77 @@ for l in T1 T7 T8 T9 T10; do ta_put "$PSR" "| $l | 4 | build | Start the row. It
 ta_put "$PSR" '| T11 | 4 | walk | Walk the change. It is seen to work. | approval:plan | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T11.md | .bionic/docs/record/wave-01-fixture/T11.md |'; seal_fixture "$PSR" "$SR_LOG"
 expect_eq "PH-11 a task that takes no room takes no place, where a writer takes one" "0 -||0 -|T7" "$(ph_start "$RSR" T11 bionic:implementor)|$(ph_held)|$(ph_start "$RSR" T7)|$(ph_held)"
 rm -rf "$BIONIC_GATE_DIR/places" "$BIONIC_GATE_DIR/cost/agents"; export BIONIC_PROBE_BUSY_CORES=3.0
+unbound
+
+section "§ENDED-NO-ROOM: an agent that has ended holds no room: a start typed in the turn its end woke is let in, and the refusal names it apart; back at work it counts again (AC-28.2)"
+# fails-when: a background agent's own stop leaves no mark, or only its first, or none where it declares nothing; the room or a
+# place counts a writer that has ended, or not one sent back; the refusal names it as at work, or not at all; the tick, the wall
+# or the start tells another tale; the limit or the batch gives up an ended task's place.
+bound 300
+sr_world ended; new_roster "$RSR"; so_landed 2; export BIONIC_PROBE_BUSY_CORES=2.0 BIONIC_GATE_DIR="$TMPROOT/gate-ended"
+mkdir -p "$BIONIC_GATE_DIR/requests"; so_landed 2
+for l in T8 T9; do
+  ta_put "$PSR" "| $l | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/$l.sh | record/wave-01-fixture/$l.md |"; plan_fixture_reuse "$PSR" "$l"
+done
+seal_fixture "$PSR" "$SR_LOG"
+en_row() { local n="$1"; shift; add_row "$RSR" status=identified name="$n" row="$n" agent_id="a$n" plan="$PSR" launched_at="$(iso_ago 600)" "$@"; }  # <task> [<key=value>...]
+en_hook() {  # <event> <task> <hook> -> the host's own event of that agent, through the shipped hook
+  jq -cn --arg s "$SID" --arg c "$RSR" --arg a "a$2" --arg e "$1" '{session_id: $s, transcript_path: "/nowhere.jsonl", cwd: $c, hook_event_name: $e, agent_id: $a,
+    agent_type: "bionic:implementor", stop_hook_active: false} + (if $e == "Stop" then {background_tasks: []} else {} end) | if $e == "Stop" then del(.agent_id) else . end' | ( cd "$RSR" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/$3" > /dev/null 2>&1 )
+}
+en_ends() { en_hook SubagentStop "$1" stop.sh; }; en_back() { en_hook SubagentStart "$1" execution-recorder.sh; }
+en_ran() {  # <task>: its first test let in two minutes ago and ended, so nothing is owed it
+  local at=$(( $(date +%s) - 120 ))
+  printf 'key=k\nkind=work\nwho=%s:%s\ntree=%s\nasked=%s\nholder=1:1\nadmitted=%s\npromise=0:1:60\nended=%s\nrc=0\n' "$SID" "$1" "$RSR" "$at" "$at" "$((at + 60))" > "$BIONIC_GATE_DIR/requests/1"
+}
+en_all() { printf '%s|%s|%s' "$(so_fill)" "$(so_start "$RSR" T7)" "$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"; }  # the tick, the start, the wall
+EN_NO="|the gate gives no room (its line above); 2 writer row(s) wait.|1 room|room"
+en_row T8 deliverable=never.md; en_ran T8; en_row T1 deliverable=never.md
+expect_eq "EN-1 room for one writer, T8 past its first test and T1 at work with none run: T1 is promised that room, and all three refuse (tick|start|wall)" "$EN_NO" "$(en_all)"
+en_ends T1
+expect_eq "EN-2 T1's turn ends, and the orchestrator's goes on: T1 is promised nothing, and all three let the writer in" "T7-r2||0 -|-" "$(en_all)"
+export BIONIC_PROBE_BUSY_CORES=4.0; so_start "$RSR" T7 > /dev/null
+expect_contains "EN-3 the machine full: the refusal names T8 as at work, and T1 apart" "; at work: T8; ended, holding no room: T1. Row T7" "$(cat "$TMPROOT/so-out")"
+so_call "$RSR" "$PSR" T7 bionic:senior-implementor > /dev/null
+expect_contains "EN-3b …the wall in the same words" "; at work: T8; ended, holding no room: T1" "$(cat "$TMPROOT/so-said")"
+export BIONIC_PROBE_BUSY_CORES=2.0; en_back T1
+expect_eq "EN-4 T1 is sent back to work: it is promised its room again" "$EN_NO" "$(en_all)"
+expect_contains "EN-4b …and named as at work" "at work: T8, T1. Row T7" "$(cat "$TMPROOT/so-out")"
+en_ends T1
+expect_eq "EN-5 …and it ends a second time: nothing" "T7-r2||0 -|-" "$(en_all)"
+new_roster "$RSR"; en_row T8 deliverable=never.md; en_row T1
+EN_L="$(so_start "$RSR" T7)"; en_ends T1
+expect_eq "EN-6 an agent that declares no deliverable, at work and ended" "1 room|0 -" "$EN_L|$(so_start "$RSR" T7)"
+
+# A place T1's start took and its agent, dispatched to it, never used.
+new_roster "$RSR"; en_row T8 deliverable=never.md
+bash -c '. "$1/gate.sh"; gate_place "$2" T1 T1 "$3" "$4" 0 =' _ "$SP_SCR/lib" "$SID" "$PSR" "$(iso_ago 700)" > /dev/null; en_row T1 deliverable=never.md
+EN_L="$(so_start "$RSR" T7)|$(ls "$BIONIC_GATE_DIR/places")"; en_ends T1
+expect_eq "EN-7 T1 holds its start's place, ran no test and ends: its place ends with it, and the writer goes in" "1 room|$SID:T1|0 -|$SID:T7" \
+  "$EN_L|$(ph_start "$RSR" T7)|$(ls "$BIONIC_GATE_DIR/places")"
+rm -rf "$BIONIC_GATE_DIR/places"
+
+# With only ended writers open nobody is at work, so a first writer starts on any machine.
+new_roster "$RSR"; en_row T1 deliverable=never.md; export BIONIC_PROBE_BUSY_CORES=8.0; EN_L="$(en_all)"; en_ends T1
+expect_eq "EN-8 T1 alone, the machine full: at work it keeps a writer out, ended it does not, and the tick offers what the start lets in" \
+  "|the gate gives no room (its line above); 3 writer row(s) wait.|1 room|room / T7-r2||0 -|-" "$EN_L / $(en_all)"
+export BIONIC_PROBE_BUSY_CORES=0.0; cp "$PSR" "$TMPROOT/en-plan"
+sed 's/^parallel-budget: .*/parallel-budget: writers=1 source=user/' "$PSR" > "$PSR.t" && mv "$PSR.t" "$PSR"; seal_fixture "$PSR" "$SR_LOG"
+EN_L="$(so_call "$RSR" "$PSR" T7 bionic:senior-implementor)"; cp "$TMPROOT/en-plan" "$PSR"
+SB_BASE="$(git -C "$RSR" rev-parse HEAD)"; mkdir -p "$RSR/tests"; printf 'exit 0\n' > "$RSR/tests/run.sh"; sb_version one; sb_set 2
+expect_eq "EN-9 T1 ended and not landed: its task still counts for a limit of one writer, and for the batch's last place" "cap|1 batch" "$EN_L|$(so_start "$RSR" T7)"
+sb_set no
+# An agent that rests between two turns, its notes fresh and its work not yet written, is news to nobody.
+EN_TR="$CLAUDE_CONFIG_DIR/projects/ended/$SID.jsonl"; plant_answer "$EN_TR" fresh T1
+en_acts() { rm -f "$TMPROOT/en-owed"; forget_digest "$RSR"; ( cd "$RSR" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WATCH_OWED="$TMPROOT/en-owed" bash "$POKER" tick ) > "$TMPROOT/en-tick" 2>&1; cut -f1,2 "$TMPROOT/en-owed" | /usr/bin/grep -E '^(UNMET|GONE.?|OVERDUE)' | tr '\t\n' ' ;'; }
+en_rest() {  # <seconds since its notes changed> -> the acts owed of T1 as it ends, and once the orchestrator's turn ends
+  new_roster "$RSR"; echo note > "$RSR/T1.notes"; backdate "$RSR/T1.notes" "$1"; en_row T1 deliverable=never.md progress=T1.notes cadence='5 minutes'
+  en_ends T1; printf '%s|' "$(en_acts)"; en_hook Stop T1 stop.sh; en_acts
+}
+expect_eq "EN-10 its end raises no UNMET, no GONE and no OVERDUE, at its stop or at the orchestrator's; with its notes long still, the second stop owes UNMET (fresh / still)" \
+  "| / |UNMET T1;" "$(en_rest 10) / $(en_rest 900)"
+rm -rf "${EN_TR%/*}"
+export BIONIC_GATE_DIR="$SP_GATE_DIR" BIONIC_PROBE_BUSY_CORES=3.0; rm -f "$BIONIC_GATE_DIR/cost/agents"
 unbound
 
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"
