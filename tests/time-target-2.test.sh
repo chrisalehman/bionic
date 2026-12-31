@@ -99,6 +99,16 @@ in="$(sp_input "$d" ask)"
 s="$( { time sp_env "$d" env LANG=en_US.UTF-8 LC_ALL= "$SP_SHELL" hooks/permission-answer.sh < "$in" > "$d/ask.out" 2>/dev/null; } 2>&1 )"
 echo "answer=$(jq -r .hookSpecificOutput.decision.behavior "$d/ask.out") s=$s"
 PA
+# added.sh time …: the tool's `time`, and each try's change to the copy's log, read before it is put back.
+cat > "$SANDBOX/added.sh" <<'AD'
+. "$BIONIC_SCRIPTS_DIR/tools/speed.sh"; shift
+eval "$(declare -f sp_restore | sed '1s/sp_restore/sp_put_back/')"
+sp_restore() {
+  [ ! -f "$0.was" ] || diff "$0.was" "$(sp_log "$1")" | awk -F'|' '/^[<>]/ { printf "%s|%s%s;", $1, $2, ($2 == "ev=begin" ? "|" $3 : "") } END { print "" }' >> "$0.out"
+  sp_put_back "$1" && cp "$(sp_log "$1")" "$0.was"
+}
+sp_time "$@"
+AD
 PA_MAX="$(sed -n 's/^PA_EFFECTS_MAX=\([0-9][0-9]*\)$/\1/p' "$BIONIC_HOOKS_DIR/permission-answer.sh")"
 pa_rm() { awk -v n="$1" 'BEGIN { s = "rm -f"; for (i = 1; i <= n; i++) s = s " f" i; printf "%s", s }'; }
 # tt_read <key> <copies> -> one quiet run of what the key limits, on the copies of either version: TT_S its seconds, TT_M its limit,
@@ -187,7 +197,7 @@ LR="$(tt_copies long-wall)" || no "LONG meta: the copy is built" "$(fl_why 20000
 lr_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | xargs; }
 lr_run() {  # <command> [<label>]
   local t="${2:-$1}" m; m="$(tt_lim "long-$t")"
-  LR_O="$(SPEED_DIR="$LR" bash "$SPT" time "$1" 3 2>/dev/null)"; tt_quiet "$LR_O"; tt_tell "long-$t" "$(lr_kv median "$LR_O")" "$m"
+  LR_O="$(SPEED_DIR="$LR" "$NEWEST_BASH" "$SPT" time "$1" 3 2>/dev/null)"; tt_quiet "$LR_O"; tt_tell "long-$t" "$(lr_kv median "$LR_O")" "$m"
   expect_eq "LONG $t: three runs, each under /bin/bash" "/bin/bash /bin/bash /bin/bash" "$(lr_kv shell "$LR_O")"
   expect_seconds "LONG $t: the median of the three" "$(lr_kv median "$LR_O")" under "$m"
 }
@@ -197,10 +207,11 @@ expect_eq "LONG-RUN the probe commit is judged and refused each run" "2 2 2" "$(
 LR_E="$(cat "$LR"/plain/out/wall-[123].err)"
 expect_eq "LONG-RUN …the refusal names the missing fact each time" 3 "$(printf '%s\n' "$LR_E" | /usr/bin/grep -c 'a fact this step owes is missing')"
 expect_absent "LONG-RUN …and not the time" "ran out of time" "$LR_E"
-lr_run stop
+SPT="$SANDBOX/added.sh" lr_run stop
 expect_eq "L-STOP the turn end exits 0 each run" "0 0 0" "$(lr_kv rc "$LR_O")"
 expect_regex "L-STOP the log's sum is read before each run" '^[0-9]+:[0-9]+ [0-9]+:[0-9]+ [0-9]+:[0-9]+$' "$(lr_kv log-before "$LR_O")"
-expect_eq "L-STOP …and no line is added" "$(lr_kv log-before "$LR_O")" "$(lr_kv log-after "$LR_O")"
+expect_eq "L-STOP …and no line is added but the turn's own begin and stop, in that order, by each run" "yes > run/v1|ev=begin|what=stop;> run/v1|ev=stop;" \
+  "$([ "$(/usr/bin/grep -c '' "$SANDBOX/added.sh.out")" -ge 3 ] && echo yes) $(sort -u "$SANDBOX/added.sh.out")"
 # fails-when: the turn end sends the person's asks again, so a send that hangs spends its 5 s inside the turn end's bar.
 lr_hang "$LR/plain"
 expect_eq "L-HANG meta: the copy holds the person's ask unsent, the one the turn end once sent" "approve:hang" "$(lr_unsent "$LR/plain")"
