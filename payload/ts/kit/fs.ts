@@ -397,7 +397,8 @@ export function makeFolders(st: Shell, path: string): 0 | 1 {
 }
 /** `rmdir <path>` */
 export function removeEmpty(st: Shell, path: string): 0 | 1 {
-  return done(() => rmdirSync(at(st, path)));
+  const folder = at(st, path);
+  return done(() => rmdirSync(folder));
 }
 /** `touch [-t … | -r <like>] <path>`: with no time, now by the machine's clock. `like` is within a millionth of a second, where touch is exact. */
 export function touch(st: Shell, path: string, options?: { readonly at?: number; readonly like?: string }): 0 | 1 {

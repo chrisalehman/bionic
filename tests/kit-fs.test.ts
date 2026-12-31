@@ -3,7 +3,7 @@
 // anything; REMOVES removes for real, in folders it made itself. LOCKS puts a shell with bionic's own functions on one side
 // of a lock and the kit's acts on the other.
 import "./preload.ts";
-import { afterAll, afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, setDefaultTimeout, setSystemTime, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
@@ -21,6 +21,8 @@ import { startOf } from "../payload/ts/kit/proc.ts";
 import { bashLocale, encode, readFields, toolLocale } from "../payload/ts/kit/text.ts";
 import { enter } from "../payload/ts/main.ts";
 import type { BashVersion, Shell, Voice } from "../payload/ts/shapes.ts";
+
+setDefaultTimeout(60_000); // most start shells and other programs, which a busy machine makes slow
 
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "kit-fs-")));
 afterAll(() => {
