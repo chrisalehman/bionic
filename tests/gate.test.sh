@@ -1202,7 +1202,8 @@ git init -q "$R" && mkdir "$R/w" && for i in $(seq 1 300); do echo "$i" > "$R/w/
 git -C "$R" add -A && GIT_TRACE2_EVENT="$R.trace" git -C "$R" \
   -c commit.gpgsign=false commit -qm gq
 L="$(git -C "$R" count-objects -v | sed -n 's/^count: //p')"
-T="$(awk '/"event":"start"/ && /"argv":\["git","-C",[^]]*"commit"/ { c++ } /"event":"child_start"/ && /"argv":\["git","maintenance"/ { m++ }
+# git is known by the last part of its path: a start line may record the program in full (Apple's git does).
+T="$(awk '/"event":"start"/ && /"argv":\["([^"]*\/)?git","-C",[^]]*"commit"/ { c++ } /"event":"child_start"/ && /"argv":\["([^"]*\/)?git","maintenance"/ { m++ }
   END { printf "%d %d", c, m }' "$R.trace")"
 case "$T" in *' 0') ;; *) n=0; until [ -n "$(ls "$R/.git/objects/pack/" 2>/dev/null)" ] && [ ! -e "$R/.git/objects/maintenance.lock" ] \
   || [ "$n" -ge 100 ]; do sleep 0.1; n=$((n+1)); done ;; esac
@@ -1211,15 +1212,17 @@ expect_eq "the commit ran" 0 0
 finish
 SUITE
 }
-gq_run() {  # <dir> — the nested runner over its one suite, git's own environment cleared first; prints rc|loose commits maintenances
+gq_run() {  # <dir> [<bin>] — the nested runner over its one suite, git's own environment cleared first and <bin> ahead on the path; prints rc|loose commits maintenances
   ( cd "$1" && env -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS -u BIONIC_GATE_ADMIT -u BIONIC_GATE_DIR \
-      BIONIC_BUSY_DIR="$1" bash tests/run.sh --only gq.test.sh >"$1/out" 2>&1 ); local rc=$?
+      BIONIC_BUSY_DIR="$1" PATH="${2:+$2:}$PATH" bash tests/run.sh --only gq.test.sh >"$1/out" 2>&1 ); local rc=$?
   printf '%s|%s' "$rc" "$(cat "$1/repo.seen" 2>/dev/null)"
 }
 GQ_LINE='export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0'
 gq_tree "$WORLD_ROOT/gq" "$REPO_ROOT/tests/run.sh"
+# This git starts the real one by its full path, as Apple's does, so the count is held to a full path on every machine.
+mkdir "$WORLD_ROOT/gq-bin" && printf '#!/bin/bash\nexec "%s" "$@"\n' "$(command -v git)" > "$WORLD_ROOT/gq-bin/git" && chmod +x "$WORLD_ROOT/gq-bin/git"
 expect_eq "GQ.1 under the runner a suite's commit writes 303 loose objects, past git's threshold, and starts no maintenance (rc|loose commits maintenances)" \
-  "0|303 1 0" "$(gq_run "$WORLD_ROOT/gq")"
+  "0|303 1 0" "$(gq_run "$WORLD_ROOT/gq" "$WORLD_ROOT/gq-bin")"
 grep -vxF "$GQ_LINE" "$REPO_ROOT/tests/run.sh" > "$WORLD_ROOT/run.mutant.sh"
 expect_eq "GQ.2 anchor: the runner states the setting on one line, which the mutant lacks (runner|mutant)" "1|0" \
   "$(grep -cxF "$GQ_LINE" "$REPO_ROOT/tests/run.sh")|$(grep -cxF "$GQ_LINE" "$WORLD_ROOT/run.mutant.sh")"
