@@ -56,6 +56,8 @@ export interface Shell {
   readonly pid: number;
   /** `$PPID`: the process that started the script. Its launcher says which, since the launcher is this program's own parent. */
   ppid: number;
+  /** Whether this is the copy a subshell works in, made inside this process: `exec` and `exit` end that alone. */
+  readonly subshell: boolean;
   /** The libraries this script loaded: `declare -F` and `type -t` ask this, since the program holds every one. */
   loaded: ReadonlySet<string>;
   /** The traps now set. A subshell starts with none, as in bash. */
