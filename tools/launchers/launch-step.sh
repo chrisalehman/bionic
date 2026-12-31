@@ -92,12 +92,10 @@ BIONIC_LOADER_REFUSE
 }
 # --- bionic-loader/v2 END
 
-# What is left of the host's limit for the launcher's own answer, which starts a dozen programs: two seconds' work on a
-# busy machine.
+# What the launcher's own answer has of the host's limit: it starts a dozen programs, two seconds' work on a busy machine.
 _LAUNCH_MARGIN_S=3
 
-# The script's lines load this file again once the program has failed: an older library in the cache is then named and
-# never used.
+# The script's lines load this file again once the program has failed: an older library is then named, never used.
 if [ -n "${_launch_why:-}" ]; then
   _bl_try() { [ -z "${1:-}" ] || BIONIC_LIB_CANDS="${BIONIC_LIB_CANDS:+$BIONIC_LIB_CANDS, }$1"; return 1; }
 fi
@@ -142,7 +140,7 @@ _launch_broken() {  # <why> [argument …] -> ends the process
 _launch_start() {  # [argument …] -> becomes the program
   trap - HUP INT QUIT TERM
   _launch_place="$(_launch_ready)" || _launch_broken "$_launch_place (run /bionic:setup)" "$@"
-  # Either would have the program run as Bun, or run code of the caller's first.
+  # Either would run the program as Bun, or the caller's code first.
   unset BUN_BE_BUN BUN_OPTIONS
   if [ -n "$_launch_end" ]; then
     # A second less, so a program that is only late answers in its own words.
@@ -165,6 +163,13 @@ _launch_heard() {  # <signal>; a terminal sends INT and QUIT to the program itse
   kill -"$1" "$_launch_pid" 2>/dev/null
 }
 
+# The system can refuse `set -m` its group: then the job and all below it are ended one by one.
+_launch_kill() {  # <pid>
+  # shellcheck disable=SC2046
+  kill -KILL -- "-$1" || kill -KILL "$1" $(ps -Ao pid=,ppid= | awk -v top="$1" '{ up[$1] = $2 }
+    END { for (p in up) { q = up[p]; for (n = 0; q in up && q != top && n < 99; n++) q = up[q]; if (q == top) print p } }')
+} 2>/dev/null
+
 # Under a deadline the program has its own process group, so that nothing it started outlives it and holds the host's
 # output. Else it stays in the caller's, and may read the terminal.
 _launch_child() {  # [argument …] -> _launch_pid, _launch_clock
@@ -178,7 +183,7 @@ _launch_child() {  # [argument …] -> _launch_pid, _launch_clock
     set -m
     _launch_start "$@" < <(printf '%s' "$_launch_in") 2>&9 9>&- &
     _launch_pid=$!
-    ( sleep "$_launch_left"; kill -KILL -- "-$_launch_pid" ) </dev/null >/dev/null 2>&1 9>&- &
+    ( sleep "$_launch_left"; _launch_kill "$_launch_pid" ) </dev/null >/dev/null 2>&1 9>&- &
     _launch_clock=$!
     set +m
   } 9>&2 2>/dev/null
@@ -222,7 +227,7 @@ launch() {  # [argument …] -> ends the process
     [ -n "$_launch_got" ] || break
     _launch_sent="$_launch_got"
   done
-  [ -z "$_launch_clock" ] || { kill -KILL -- "-$_launch_clock"; wait "$_launch_clock"; } 2>/dev/null
+  [ -z "$_launch_clock" ] || { _launch_kill "$_launch_clock"; wait "$_launch_clock"; } 2>/dev/null
   if [ -n "$_launch_sent" ]; then
     trap - HUP INT QUIT TERM
     [ "$_launch_rc" -le 128 ] || [ "$_launch_codes" = command ] || kill -"$_launch_sent" $$

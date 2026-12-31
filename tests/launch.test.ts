@@ -845,6 +845,45 @@ describe("MISSING — a program that cannot start, or that dies, never opens a w
     }
   });
 
+  test("where the system refuses the program a process group, one that hangs still ends in time, and an answered call is not held", async () => {
+    // Bash goes on without a group when the system refuses it one, which leaves the program where a shell with no job control does.
+    const b = install();
+    built(b);
+    const step = join(b.plugin, "scripts/lib/loader.sh");
+    const whole = readFileSync(step, "utf8");
+    expect(whole.split("    set -m\n")).toHaveLength(2);
+    writeFileSync(step, whole.replace("    set -m\n", ""));
+    const bin = join(b.dir, "bin");
+    const clocks = join(b.dir, "clocks");
+    put(join(bin, "sleep"), `#!/bin/bash\necho $$ >> "${clocks}"\nexec /bin/sleep "$@"\n`, 0o755);
+    const PATH = `${bin}:/usr/bin:/bin`;
+    const { script, name, input } = REFUSED[1] ?? { script: "", name: "", input: "" };
+    expect(script).toBe("hooks/stop.sh");
+    for (const bash of BASHES) {
+      const saw = join(b.dir, `groupless${bash.replaceAll("/", "-")}`);
+      const hung = begin(b, script, { bash, input, env: { PATH, DO: "hang", SAW: saw } });
+      await until("the program hangs", () => existsSync(saw) && readFileSync(saw, "utf8") !== "");
+      const [pid = "", held = ""] = readFileSync(saw, "utf8").split(" ");
+      const group = spawnSync("/bin/ps", ["-o", "pgid=", "-p", pid], { encoding: "utf8" }).stdout.trim();
+      expect(group).toMatch(/^\d+$/);
+      expect(group).not.toBe(pid);
+      const left = setTimeout(() => { for (const one of [pid, held]) spawnSync("/bin/kill", ["-9", one]); }, 12_000);
+      const a = await hung.done;
+      clearTimeout(left);
+      expect(a.took).toBeLessThan(9800);
+      refused(a, name, LATE);
+      for (const one of [pid, held]) await until(`${one} is gone`, () => gone(one));
+
+      rmSync(clocks, { force: true });
+      const answered = await begin(b, script, { bash, input, env: { PATH, DO: "late", SAW: clocks } }).done;
+      expect({ code: answered.code, err: answered.err }).toEqual({ code: 0, err: "" });
+      const clock = readFileSync(clocks, "utf8").trim();
+      expect(clock).toMatch(/^\d+$/);
+      expect(answered.took).toBeLessThan(5500);
+      await until("the clock is gone", () => gone(clock));
+    }
+  });
+
   test("the program is handed the time left, a second less than the launcher keeps", () => {
     built(sound);
     const left = (b: Box, script: string, c: Call = { input: "{}" }): string | undefined => said(ask(b, script, c)).env["BIONIC_DEADLINE_S"];
