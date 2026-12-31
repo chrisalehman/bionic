@@ -110,7 +110,9 @@ w_wait() {
   while [ -z "$W_GOT" ]; do W_HIT=""; wait "$1" 2>/dev/null; W_GOT=$?; [ -z "$W_HIT" ] || [ "$W_GOT" -le 128 ] || W_GOT=""; done
 }
 
-w_sleep() {  # <seconds>, or until poked
+# w_sleep <seconds> -> slept, or poked. A poke already here starts no sleep: a child still forking can lose its kill.
+w_sleep() {
+  [ -z "$W_POKED" ] || return 0
   sleep "$1" &
   W_SLEEP=$!
   [ -z "$W_POKED" ] || kill "$W_SLEEP" 2>/dev/null
