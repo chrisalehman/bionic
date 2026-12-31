@@ -96,18 +96,7 @@ AC-1:
   printf 'generic fixture proof — this suite tests the tail, not the artifact.\n' \
     > "$p/.bionic/docs/record/generic-evidence.md"
   cat > "$p/.bionic/docs/plans/epic-fx/wave-01-fixture.plan.md" <<PLAN_CENSUS
----
-governing-skill: canonical-sdlc
-canonical_sdlc_version: 14
-intent: bugfix
-rigor: single
-scale: wave
-deploy_target: n/a
-has_ui: false
-multi_agent: false
-walk: exempt
-archive-root: ${aroot}
----
+$(fixture_plan_header "$aroot")
 
 # fixture register plan — ${title}
 
