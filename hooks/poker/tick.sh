@@ -744,15 +744,14 @@ row_live_run() {  # <roster-state row> -> 0 when the row's agent has a live land
   gate_asked <<< "$names" >/dev/null 2>&1
 }
 # row_at_work <roster-state row> -> 0, ROW_WORK saying what shows it, when the row's agent has a live run, or its transcript
-# moved inside the longest one command may run plus a watch interval: a working agent's rests no longer than that.
+# moved within a call's length (`watch_at_work`).
 row_at_work() {
-  local f t ms
+  local f t
   ! row_live_run "$1" || { ROW_WORK="its run is live"; return 0; }
   f="$(agent_log_newest "$(line_field "$1" agent_id)" "$(agent_project_dir_for "$SESSION_ID")")" || return 1
   t="$(file_mtime "$f")" || return 1
-  ms="${BASH_MAX_TIMEOUT_MS:-600000}"; case "$ms" in *[!0-9]*) ms=600000 ;; esac
   t=$(( $(now_epoch) - t ))
-  [ "$t" -le $(( ms / 1000 + WATCH_INTERVAL_DEFAULT )) ] && ROW_WORK="its transcript moved $(fmt_age "$t") ago"
+  watch_at_work "$t" && ROW_WORK="its transcript moved $(fmt_age "$t") ago"
 }
 
 tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end since its last (re)start, read once a tick
@@ -1152,7 +1151,8 @@ tick_watch_facts() {  # <file>
           || die "WARN — the restart record could not be written; the next tick raises it again."
       fi
       if [ -n "$TICK_LIST" ]; then
-        [ "$rc" -le 1 ] && mv -f "$BIONIC_WATCH_OWED" "$TICK_LIST" 2>/dev/null || rm -f "$BIONIC_WATCH_OWED"
+        if [ "$rc" -le 1 ] && mv -f "$BIONIC_WATCH_OWED" "$TICK_LIST" 2>/dev/null; then watch_wake_answer "$REPO_REAL" "$SESSION_ID" "$TICK_LIST"
+        else rm -f "$BIONIC_WATCH_OWED"; fi
       fi
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${TICK_DECIDED:-}" ] || tick_reach_say
@@ -2234,7 +2234,7 @@ EOF
     if watch_pass_kept; then root="$WP_ROOT"
       # No tick runs: the last list stands, less what this pass, or a failed one, puts on it.
       kl="$(watch_owed_list "$root" "${CLAUDE_CODE_SESSION_ID:-}")" && [ ! -L "$kl" ] && [ -s "$kl" ] \
-        && /usr/bin/grep -vE '^(MERGED|watch-interval|FAILED)' "$kl" > "$out" 2>/dev/null
+        && /usr/bin/grep -vE "^(${WATCH_PASS_KINDS// /|})"$'\t' "$kl" > "$out" 2>/dev/null
       acts="$(watch_owed_acts "$out")"
       pr="$WL_PR"; rest="$WL_REST"; pr_root="$WL_REPO"; pr_plan="$WL_PLAN"; mf="$WL_MERGE"
     else

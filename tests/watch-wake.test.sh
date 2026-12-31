@@ -1,6 +1,7 @@
 #!/bin/bash
 # Tests for what a pass owes: the acts it names (§WAKE to §UNMET-ROLE), what is remembered of an act owed and handed over
-# (§OWED, §HELD), and what the person's phone hears when a watcher dies or an act stays owed (§WITNESS).
+# (§OWED, §HELD), what the person's phone hears when a watcher dies or an act stays owed (§WITNESS), and what the run's
+# log says of each hand-over (§WAKE-COUNT).
 # The fixtures are tests/watch.prelude.sh's, shared with tests/watch.test.sh and tests/watch-hook.test.sh.
 # Usage: bash tests/watch-wake.test.sh
 
@@ -555,16 +556,19 @@ expect_eq "OW2 …which two more passes over it do not move" "FILL:T3|$OW_A" "$(
 expect_true "OW14.b a Stop's watcher stamps the turn's end" test "$(cat "$RWD/.bionic/tmp/watch-$SID.ended" 2>/dev/null)" -ge "$OW_E"
 # ow_seq <step>... -> what each hand-over gives, `;` after each, ten seconds between steps: a list, passed over by the watcher
 # and handed; `TICK <list>`, listed by the session's own tick, no pass; `PASS <list>`, passed over and not handed;
-# `AGE <s>`, that much older; `END`, a turn's end
+# `AGE <s>`, that much older; `END`, a turn's end; `SEEN`, a turn's own entry in the transcript, where one more message is
+# queued at every step, as builders' are while a session takes no turn. OW_CALL is the longest a call may run, in ms
 ow_seq() {
-  rm -rf "$TMPROOT/owl"; mkdir -p "$TMPROOT/owl/.bionic/tmp"; : > "$TMPROOT/owl/phoned"
-  bash -c 'for l in root alive patrol; do . "$0/$l.sh"; done; R="$1"; f="$R/.bionic/tmp/watch-o"; shift
+  rm -rf "$TMPROOT/owl"; mkdir -p "$TMPROOT/owl/.bionic/tmp" "$TMPROOT/owl/projects/p"; : > "$TMPROOT/owl/phoned"
+  CLAUDE_CONFIG_DIR="$TMPROOT/owl" BASH_MAX_TIMEOUT_MS="${OW_CALL:-1800000}" bash -c 'for l in root alive time patrol; do . "$0/$l.sh"; done; R="$1"; f="$R/.bionic/tmp/watch-o"; shift
     watch_phone() { printf "%s\n" "$4" >> "$R/phoned"; }
-    age() { perl -pi -e "s/^(owed_at=|pass_at=|)(\\d{10})\$/\$1.(\$2-$1)/e; s/ (\\d{10}) / q( ).(\$1-$1).q( )/e" "$f.state" "$f.handed" "$f.ended" 2>/dev/null; }
+    age() { perl -pi -e "s/^(owed_at=|pass_at=|)(\\d{10})\$/\$1.(\$2-$1)/e; s/ (\\d{10}) / q( ).(\$1-$1).q( )/e" "$f.state" "$f.handed" "$f.ended" "$R/seen" 2>/dev/null; }
     watch_claim "$R" o $$ >/dev/null
-    for x; do age 10
+    for x; do age 10; [ "$x" != SEEN ] || date +%s > "$R/seen"
+      { [ ! -s "$R/seen" ] || printf "{\"type\":\"assistant\",\"timestamp\":\"%s\",\"message\":{}}\n" "$(epoch_iso "$(cat "$R/seen")")"
+        printf "{\"type\":\"queue-operation\",\"operation\":\"enqueue\",\"timestamp\":\"%s\"}\n" "$(iso_now)"; } > "$R/projects/p/o.jsonl"
       case "$x" in
-        END) watch_turn_end "$R" o "$(date +%s)"; continue ;; AGE\ *) age "${x#* }"; continue ;;
+        SEEN) continue ;; END) watch_turn_end "$R" o "$(date +%s)"; continue ;; AGE\ *) age "${x#* }"; continue ;;
         TICK\ *) printf "%b\n" "${x#* }" > "$f.owed" ;;
         *) printf "%b\n" "${x#PASS }" > "$f.owed"; watch_owed "$R" o $$ "$(watch_owed_acts "$f.owed")"; watch_pass "$R" o $$ "$(date +%s)" 0 600 ;;
       esac
@@ -589,9 +593,11 @@ printf 'state=resting\nowed=FILL:T3\nowed_at=%s\n' "$(date +%s)" > "$(wh_rec "$R
 WH_HOOK="$OW_H/watch.sh" wh_start "$RFL" Stop OW_Q=1; wh_up "$RFL" 1
 expect_eq "OW13 the watcher's quiet pass settles the record's act" "FILL:T3|1|up|" "$OW_O|$WH_SEEN|$WH_UP|$(wh_field "$RFL" owed)"; wh_kill
 
-section "§WITNESS: a killed watcher is sent to the phone once; an act a turn was handed and left owed an hour is sent once"
+section "§WITNESS: a killed watcher is sent to the phone once; so is an act no turn has started for in ten minutes, and one a turn was handed and left owed an hour"
 wp_ntfy_stub
-# fails-when: a watcher killed unsaid not read (WN3); an act sent at every pass, or one no turn was handed (W-ONCE).
+# fails-when: a watcher killed unsaid not read (WN3); an act sent at every pass (W-ONCE, NT1, NT6); the ten minutes counted
+# from the watcher's start or end (NT6); a turn in a long call taken for none, or a queued message for a turn's own sign
+# (NT3); a turn with no end trusted for good (NT7); a turn that was handed nothing taken for one that took the act (NT8).
 wn_ended() { ! pgrep -f "watch-witness.sh .* $SID $1" >/dev/null; }  # <watcher pid>
 wn_n() { wait_for "$WH_BOUND" wn_ended "$2"; grep -c "$1" "$TMPROOT/nr.calls"; }  # <pattern> <watcher pid> -> its sends
 RWN="$(wh_fill wn-alone)"; : > "$TMPROOT/nr.calls"
@@ -607,7 +613,48 @@ expect_eq "W-ONCE an act handed to a turn that ended, owed two hours: three pass
   "0|3|up||1" "$WN_O|$WH_SEEN|$WH_UP|$WH_OUT$WH_ERR|$(grep -c 'FILL T3.*still owed' "$TMPROOT/nr.calls")"
 expect_eq "W-ONCE.a …the record marks it phoned" "FILL:T3|1" "$(wh_field "$RWN" owed)|$(wh_field "$RWN" owed_phoned)"
 wh_kill
+nt_n() { ow_seq "$@" >/dev/null; grep -c 'no turn has taken it' "$TMPROOT/owl/phoned"; }  # <step>... -> the messages of ow_seq's steps
+NT_A='BREAK\tb.test.sh\tstart its fix\te1\nFILL\tT3\tstart it'
+expect_eq "NT1 two acts due and no turn: nothing at minute 9, one message at minute 11 for both, none at the next passes; a fact moved is sent anew, alone" \
+  "0 1 1 2|BREAK b.test.sh - start its fix; FILL T3 - start it|BREAK b.test.sh - start its fix" "$(nt_n "PASS $NT_A" "AGE 520" "PASS $NT_A") $(nt_n "PASS $NT_A" "AGE 640" "PASS $NT_A") $(nt_n "PASS $NT_A" "AGE 640" "PASS $NT_A" "AGE 640" "PASS $NT_A"
+    ) $(nt_n "PASS $NT_A" "AGE 640" "PASS $NT_A" "PASS ${NT_A/e1/e2}" "AGE 640" "PASS ${NT_A/e1/e2}")|$(sed 's/; due .*//' "$TMPROOT/owl/phoned" | paste -sd'|' -)"
+expect_eq "NT2 a turn that was handed them at minute 5 and has not ended: nothing at minute 11, nor at minute 50, past any call's length" "0" \
+  "$(nt_n "PASS $NT_A" "AGE 280" SEEN "TICK $NT_A" "AGE 340" "PASS $NT_A" "AGE 2340" "PASS $NT_A")"
+expect_eq "NT3 acts due while a turn that was handed nothing is in one call: nothing while the call can run, by the setting, then one message; the turn ended first: one at minute 11" "0 1 0 1" \
+  "$(nt_n SEEN "AGE 900" "PASS $NT_A" "AGE 640" "PASS $NT_A") $(nt_n SEEN "AGE 900" "PASS $NT_A" "AGE 1300" "PASS $NT_A"
+    ) $(OW_CALL=3600000 nt_n SEEN "AGE 900" "PASS $NT_A" "AGE 1300" "PASS $NT_A") $(nt_n SEEN END "AGE 900" "PASS $NT_A" "AGE 640" "PASS $NT_A")"
+expect_eq "NT7 an act handed to a turn that was then interrupted, and so has no end: one message past the hour" "1" \
+  "$(nt_n SEEN "TICK $NT_A" "PASS $NT_A" "AGE 3700" "PASS $NT_A" "PASS $NT_A" >/dev/null; grep -c 'still owed' "$TMPROOT/owl/phoned")"
+expect_eq "NT8 an act that came due as a turn wrote its last words, handed to nobody: one at minute 11" "1" "$(nt_n "PASS $NT_A" SEEN END "AGE 620" "PASS $NT_A")"
+NT_H="$NT_A\t\tdecide:D7"; expect_eq "NT4 of two acts, the one a question to the person holds is left to that question's own repeat" "BREAK b.test.sh - start its fix" \
+  "$(nt_n "PASS $NT_H" "AGE 640" "PASS $NT_H" >/dev/null; sed 's/; due .*//' "$TMPROOT/owl/phoned")"
+NT_E="$RWN/.bionic/tmp/watch-$SID.ended"; rm -f "$NT_E"; WH_HOOK="$OW_H/watch.sh" wh_start "$RWN" StopFailure OW_Q=1; wh_up "$RWN" 1; wh_kill
+expect_regex "NT5 a turn that died of an error has ended" '^[0-9]{10}$' "$(cat "$NT_E" 2>/dev/null)"
+RNT="$(wh_fill wn-no-turn)"; RWN="$RNT"; : > "$TMPROOT/nr.calls"
+nt_go() { wn_go; wh_up "$RNT" 2; NT_O="$NT_O$WH_UP$WH_OUT$WH_ERR $(grep -c . "$TMPROOT/nr.calls") "; wh_kill; perl -pi -e "s/^(owed_at=)(\\d+)/\$1.(\$2-$1)/e" "$(wh_rec "$RNT")"; }  # <s> -> two passes, then its act <s> older
+NT_O=""; nt_go 540; wait_for "$WH_BOUND" wn_ended "$WH_PID"; : > "$TMPROOT/nr.calls"; nt_go 120; wait_for "$WH_BOUND" wn_ended "$WH_PID"; : > "$TMPROOT/nr.calls"; nt_go 0
+expect_eq "NT6 the watcher replaced at minute 9 and minute 11 of the act: the third watcher sends once, silent in the chat" "up 0 up 0 up 1 " "$NT_O"
+expect_regex "NT6.a …naming the run and the act" 'bionic watch: wave-01-fixture: FILL T3 .*no turn has taken it' "$(cat "$TMPROOT/nr.calls")"
 rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
+
+section "§WAKE-COUNT: each hand-over of an act is one line of the run's log, with its kinds, and the session's next tick says there which of its acts were still owed (AC-17.4)"
+# fails-when: the hand-over returns before it writes (WC1); news alone counted a turn (WC4); the watcher's pass answers (WC2);
+# an act answered by another's fact, or one the tick cannot see taken for settled (WC3, WC5).
+RWC="$(wh_fill wake-count)"; WC_P="$(ls "$RWC"/.bionic/docs/plans/*/*.plan.md)"; WC_F="$RWC/.bionic/tmp/watch-$SID"; : > "$TMPROOT/wc.old"
+wc_log() { bash -c '. "$1/reader.sh"; reader_lines "$(reader_log "$2")"' _ "$WP_LIB" "$WC_P" | sed -n "s/^run\/v1|ev=\(w[ao]ke.*\)|at=.*/\1/p" ; }
+wc_new() { wc_log > "$TMPROOT/wc.now"; tail -n +$(( $(wc -l < "$TMPROOT/wc.old") + 1 )) "$TMPROOT/wc.now" | paste -sd' ' -; mv "$TMPROOT/wc.now" "$TMPROOT/wc.old"; }  # -> the lines since the last ask
+poke "$RWC" tick; expect_contains "WC0 precondition: the tick's list owes the ready row" "FILL"$'\t'"T3" "$(cat "$WC_F.owed")"
+WC_0="$(wc_new)"; wp_hand "$RWC" >/dev/null; wp_hand "$RWC" >/dev/null
+expect_eq "WC1 before a hand-over no line; the act handed is one line, and a second prompt inside its gap is none" "|wake|how=handed|kind=FILL|keys=FILL:T3" "$WC_0|$(wc_new)"
+wp_pass "$RWC"; WC_0="$(wc_new)"; poke "$RWC" tick; WC_1="$(wc_new)"; poke "$RWC" tick
+expect_eq "WC2 the watcher's pass answers nothing; the session's next tick says it is still owed, once" "|woke|keys=FILL:T3|owed=yes|" "$WC_0|$WC_1|$(wc_new)"
+printf 'GONE\tT4\tclose its row\nLANDED\tT1\tmark it\nBREAK\tb.test.sh\tfix it\te1\n' >> "$WC_F.owed"; rm -f "$WC_F.handed"; wp_hand "$RWC" >/dev/null; WC_1="$(wc_new)"; poke "$RWC" tick
+expect_eq "WC3 three acts and a piece of news handed at once: one line, the news left out; the tick finds one act owed and two gone" \
+  "wake|how=handed|kind=FILL,GONE,BREAK|keys=FILL:T3 GONE:T4 BREAK:b.test.sh@e1 / woke|keys=FILL:T3|owed=yes woke|keys=GONE:T4 BREAK:b.test.sh@e1|owed=no" "$WC_1 / $(wc_new)"
+printf 'LANDED\tT1\tmark it\n' > "$WC_F.owed"; rm -f "$WC_F.handed"; WC_O="$(wp_hand "$RWC")"
+expect_eq "WC4 news handed alone is no turn an act asked for" "0|LANDED T1 - mark it||" "$WC_O|$(wc_new)"
+printf 'MERGED\t\tclose the run\n' > "$WC_F.owed"; printf 'state=resting\nowed=MERGED:\nowed_at=%s\n' "$(date +%s)" > "$WC_F.state"; wp_hand "$RWC" >/dev/null; WC_1="$(wc_new)"; poke "$RWC" tick
+expect_eq "WC5 an act that only the watcher's pass can see is answered by the pass's record" "wake|how=handed|kind=MERGED|keys=MERGED: woke|keys=MERGED:|owed=yes" "$WC_1 $(wc_new)"
 
 section "§OWN-IDLE: an idle agent this session started before the run was bound raises no DUPLICATE-SESSION; a running one on no roster still does (AC-2.4)"
 ROI="$(wp_quiet_world wp-own-idle)"
