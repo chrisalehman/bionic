@@ -803,7 +803,7 @@ _watch_log() {  # <root> <sid> -> its run's log
   local p
   bionic_need run.sh session_plan && bionic_need reader.sh reader_log && p="$(session_plan "$1" "$2")" && reader_log "$p"
 }
-# watch_wake_answer <root> <sid> <list> -> `wake-answer` for the keys that wait: `owed=yes` with those on the tick's list,
+# watch_wake_answer <root> <sid> <list> -> `woke` for the keys that wait: `owed=yes` with those on the tick's list,
 # or on the record for WATCH_PASS_KINDS, `owed=no` with the rest. A question put or ruled leaves an act the same.
 watch_wake_answer() {
   local f w log now l k yes="" no=""
@@ -816,8 +816,8 @@ watch_wake_answer() {
     if _watch_mark "$now" "${k##*>}"; then yes="$yes${yes:+ }$k"; else no="$no${no:+ }$k"; fi
   done <<< "$w"
   bionic_need log.sh log_append || return 0
-  [ -z "$yes" ] || RUN_LOG="$log" log_append wake-answer "keys=${yes//|/?}" owed=yes
-  [ -z "$no" ] || RUN_LOG="$log" log_append wake-answer "keys=${no//|/?}" owed=no
+  [ -z "$yes" ] || RUN_LOG="$log" log_append woke "keys=${yes//|/?}" owed=yes
+  [ -z "$no" ] || RUN_LOG="$log" log_append woke "keys=${no//|/?}" owed=no
 }
 
 watch_phone() {  # <root> <sid> <what> <body> -> one ask naming the run, sent

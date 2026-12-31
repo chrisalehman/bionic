@@ -647,14 +647,14 @@ poke "$RWC" tick; expect_contains "WC0 precondition: the tick's list owes the re
 WC_0="$(wc_new)"; wp_hand "$RWC" >/dev/null; wp_hand "$RWC" >/dev/null
 expect_eq "WC1 before a hand-over no line; the act handed is one line, and a second prompt inside its gap is none" "|wake|how=handed|kind=FILL|keys=FILL:T3" "$WC_0|$(wc_new)"
 wp_pass "$RWC"; WC_0="$(wc_new)"; poke "$RWC" tick; WC_1="$(wc_new)"; poke "$RWC" tick
-expect_eq "WC2 the watcher's pass answers nothing; the session's next tick says it is still owed, once" "|wake-answer|keys=FILL:T3|owed=yes|" "$WC_0|$WC_1|$(wc_new)"
+expect_eq "WC2 the watcher's pass answers nothing; the session's next tick says it is still owed, once" "|woke|keys=FILL:T3|owed=yes|" "$WC_0|$WC_1|$(wc_new)"
 printf 'GONE\tT4\tclose its row\nLANDED\tT1\tmark it\nBREAK\tb.test.sh\tfix it\te1\n' >> "$WC_F.owed"; rm -f "$WC_F.handed"; wp_hand "$RWC" >/dev/null; WC_1="$(wc_new)"; poke "$RWC" tick
 expect_eq "WC3 three acts and a piece of news handed at once: one line, the news left out; the tick finds one act owed and two gone" \
-  "wake|how=handed|kind=FILL,GONE,BREAK|keys=FILL:T3 GONE:T4 BREAK:b.test.sh@e1 / wake-answer|keys=FILL:T3|owed=yes wake-answer|keys=GONE:T4 BREAK:b.test.sh@e1|owed=no" "$WC_1 / $(wc_new)"
+  "wake|how=handed|kind=FILL,GONE,BREAK|keys=FILL:T3 GONE:T4 BREAK:b.test.sh@e1 / woke|keys=FILL:T3|owed=yes woke|keys=GONE:T4 BREAK:b.test.sh@e1|owed=no" "$WC_1 / $(wc_new)"
 printf 'LANDED\tT1\tmark it\n' > "$WC_F.owed"; rm -f "$WC_F.handed"; WC_O="$(wp_hand "$RWC")"
 expect_eq "WC4 news handed alone is no turn an act asked for" "0|LANDED T1 - mark it||" "$WC_O|$(wc_new)"
 printf 'MERGED\t\tclose the run\n' > "$WC_F.owed"; printf 'state=resting\nowed=MERGED:\nowed_at=%s\n' "$(date +%s)" > "$WC_F.state"; wp_hand "$RWC" >/dev/null; WC_1="$(wc_new)"; poke "$RWC" tick
-expect_eq "WC5 an act that only the watcher's pass can see is answered by the pass's record" "wake|how=handed|kind=MERGED|keys=MERGED: wake-answer|keys=MERGED:|owed=yes" "$WC_1 $(wc_new)"
+expect_eq "WC5 an act that only the watcher's pass can see is answered by the pass's record" "wake|how=handed|kind=MERGED|keys=MERGED: woke|keys=MERGED:|owed=yes" "$WC_1 $(wc_new)"
 
 section "§OWN-IDLE: an idle agent this session started before the run was bound raises no DUPLICATE-SESSION; a running one on no roster still does (AC-2.4)"
 ROI="$(wp_quiet_world wp-own-idle)"
