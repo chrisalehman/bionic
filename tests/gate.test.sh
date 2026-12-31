@@ -982,7 +982,8 @@ reap
 
 section "§FILES — under one admission a run's first file goes in and each later one passes the cores and memory test (AC-28.6)"
 # run-of.sh stands for a runner: under the admission of its parent asker it starts one asker a file, each holding until
-# <file>.go. The machine is read at 30% and 0.3 cores when the run is admitted, and as each row plants it when its files ask.
+# <file>.go, once the file AFTER names is there. The machine is read at 30% and 0.3 cores when the run is admitted, and
+# as each row plants it when its files ask.
 # fails-when: a file is let in on the admission alone (FL.1, FL.2, FL.5, FL.6); the run's own promise counts against its
 # files, or a file admitted in the same second is not counted (FL.3); a run waits on itself (FL.4) or on another run's
 # waiting file (FL.7); a whole ask that waits for the run holds its files back (FL.8); a waiting file is refused for the
@@ -991,6 +992,7 @@ cat > "$WORLD_ROOT/run-of.sh" <<'RUNOF'
 d="$1"; run="$2"; shift 2
 unset WORK CHILD AGENT
 [ "${NO_ID:-}" = 1 ] && unset BIONIC_GATE_ADMIT || export BIONIC_GATE_ADMIT="$(cat "$d/$run.id")"
+until [ -e "$d/$AFTER" ]; do sleep 0.05; done
 for f in "$@"; do HOLD=1 bash "$WORLD_ROOT/asker.sh" "$d" "$f" work "$f.test.sh" "${WITHIN-600}" >/dev/null 2>&1 & done
 wait
 RUNOF
@@ -1047,14 +1049,15 @@ expect_eq "FL.6 files that carry no id and are found under the run by their ance
   "1|2" "$(fl_n f1 f2 f3)|$(st_f waiting)"
 
 fresh fl-two; world_machine 8 8192 30 0.3
-run_of ra work 'BIONIC_PROBE_USED_PCT=99' a1 a2; run_of rb work 'BIONIC_PROBE_USED_PCT=99' b1; fl_settle a1 a2 b1
+# A waiting file goes ahead of a run's own ask too, so both runs are in first.
+run_of rb work 'BIONIC_PROBE_USED_PCT=99 AFTER=go' b1; run_of ra work 'BIONIC_PROBE_USED_PCT=99' a1 a2
+fl_settle a1 a2; : > "$D/go"; fl_settle b1
 expect_eq "FL.7 two runs at 99% used: the second run's first file goes in past the first run's waiting file (running of the first|of the second)" \
   "1|1" "$(fl_n a1 a2)|$(fl_n b1)"
 
 fresh fl-whole; world_machine 8 8192 30 0.3
-HOLD=1 WORK="until [ -e '$D/go-files' ]; do sleep 0.05; done; bash '$WORLD_ROOT/run-of.sh' '$D' run f1 f2" \
-  ask_bg run work tests/run.sh 0; wait_for 20 has run.rc
-HOLD=1 ask_bg wq whole tests/run.sh 600; wait_for 20 asked_by wq; : > "$D/go-files"; fl_settle f1 f2
+run_of run work AFTER=go f1 f2
+HOLD=1 ask_bg wq whole tests/run.sh 600; wait_for 20 asked_by wq; : > "$D/go"; fl_settle f1 f2
 expect_eq "FL.8 a whole ask that waits for this run does not hold back its files (running|the whole ask)" \
   "2|none" "$(fl_n f1 f2)|$(rc_of wq)"
 cd "$FL_HERE" || exit 1
@@ -1686,11 +1689,11 @@ expect_eq "OR.2b a shell that takes the figure first gives it to every later ask
   "4.00|4.00|7.0 cores are in use|2 -|2" "$OR_T|$(grep -c . "$D/n") $(or_ask gate_state | sed 's/.* busy=\([^ ]*\).*/\1/')|$(grep -c . "$D/n")"
 
 # fails-when: a yes refuses a figure thirty seconds old or takes an older; a no rests on that or a background one, or each measures.
-fa() {  # <cores> <age> <commands>: over that kept figure; the readings
+fa() {  # <cores> <age> <commands>: over that kept figure; the readings, all ended, as each holds the pipe on 9
   rm -rf "$D/m"; mkdir "$D/m"; echo "$1 $((1100 - $2)) $((1100 - $2))" > "$D/m/busy"; : > "$D/n"
   env -u BIONIC_PROBE_BUSY_CORES PATH="$D/bin:$PATH" BIONIC_BUSY_DIR="$D/m" D="$D" bash -c '. "$GATE_LIB"
     r() { gate_room | sed -E "s/room=([a-z]*) busy=([^ ]*).*/\2 \1/"; }
-    b() { _res_busy_begin; for i in {1..200}; do [ -s "$D/m/busy" ] || sleep 0.05; done; }; '"$3" | paste -sd, - | tr '\n' ' '
+    b() { _res_busy_begin; for i in {1..200}; do [ -s "$D/m/busy" ] || sleep 0.05; done; }; '"$3" 9>&1 | paste -sd, - | tr '\n' ' '
   echo "$(grep -c . "$D/n");"
 }
 world_clock 1100; FA_N='rm $D/m/busy; '
@@ -1700,8 +1703,8 @@ expect_eq "FA.3 a no for memory reads nothing" "9 no 0;" "$(BIONIC_PROBE_USED_PC
 expect_eq "FA.4 a background one gives a yes; its no is read afresh, once for two; the quiet check reads its own" \
   "4.00 yes 1;10.00 no,10.00 no 3;7.0 2;" "$(fa 5 31 "$FA_N b; r")$(fa 5 31 "$FA_N echo x > \$D/n; b; r; r")$(fa 5 31 "$FA_N b; gate_idle; echo \${GATE_BUSY%% *}")"
 FA_B='_res_busy_begin; echo ${!:-none}'
-expect_eq "FA.5 none is begun beside a figure or a claim; one begun holds no output" "none 0;none 0;free " \
-  "$(fa 5 10 "$FA_B")$(fa 5 31 "mkdir \$D/m/busy.lock; echo $$ > \$D/m/busy.lock/pid; $FA_B")$(fa 5 31 "$FA_N"'x="$(_res_busy_begin)"; [ -s $D/m/busy ] || echo free' | sed 's/[0-9];//')"
+expect_eq "FA.5 none is begun beside a figure or a claim; one begun holds no output" "none 0;none 0;free 1;" \
+  "$(fa 5 10 "$FA_B")$(fa 5 31 "mkdir \$D/m/busy.lock; echo $$ > \$D/m/busy.lock/pid; $FA_B")$(fa 5 31 "$FA_N"'x="$(_res_busy_begin)"; [ -s $D/m/busy ] || echo free')"
 fresh aged; world_machine 10 8192 30 0; gq_bin iostat "echo x >> '$D/n'"; world_clock 1090
 bash -c '. "$GATE_LIB"; gate_place "$1" a T /p 0 0 x' _ "$WORLD_SID" > "$D/a"; plant 1 work k "$$"
 printf 'admitted=1090\npromise=0:1.5:9\n' >> "$BIONIC_GATE_DIR/requests/1"; world_clock 1100
