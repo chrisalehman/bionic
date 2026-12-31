@@ -8,9 +8,7 @@
 #   bash tools/record/record.sh same <a> <b>      compares two recordings, apart from the fields cannot-repeat.tsv names
 #   bash tools/record/record.sh stand-ins <world> <second>   the stand-in programs of a world, <run>/r<nn>, its clock starting
 #                                                 now at that second: for the judge, which replays under the same ones
-# It records only inside the fence. Started outside, it goes through the fenced start and then puts what was kept. Where a
-# guard puts the fence up, the first form is started inside it by tools/ts/fenced.ts, and `put` is a second, plain command.
-# README.md, beside this file, says what a recording holds.
+# It records only inside the fence; README.md, beside this file, says how it starts there and what a recording holds.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 TREE="$(cd "$HERE/../.." && pwd -P)"
@@ -47,10 +45,8 @@ stand_ins() {  # <world> <pinned second>
   printf '%s' "$GIT" > "$w/o/git"; : > "$w/o/clock"; echo '* filter=rec' > "$w/o/attributes"
   printf '[init]\n\tdefaultBranch = main\n' > "$w/o/gitconfig"
   printf '%s\n%s\n%s' "$(/bin/date +%s)" "$2" "$FIXED" > "$w/o/clock.start"
-  # Sourced at the head of every door's first line of code: World.pm puts it there. A door inside a recorded call is only
-  # noted. Three kinds of door run as if they had no tap, for the recorder starts a door's bash a second time: one started
-  # with a BASH_ENV, by which a test counts what that bash does, one whose bash is told to trace, and one with a line of the
-  # test's own before the tap, which has then run already. o/traced has a line for each.
+  # A door sources this at its first line of code (World.pm). One inside a recorded call is only noted. The recorder starts a
+  # door's bash a second time, so a door with a BASH_ENV, a trace or a test's line before the tap runs untapped, in o/traced.
   # Printed, not a here-document: bash would put that in the folder it stands in, which the fence may have closed.
   printf '%s\n' "_rec_first() { local l; while IFS= read -r l; do l=\"\${l#\"\${l%%[![:space:]]*}\"}\"; case \"\$l\" in ''|'#'*) ;; *'/o/tap.sh; '*) return 0 ;; *) return 1 ;; esac; done < \"\$0\"; }" \
     "if [ -n \"\${REC_GO:-}\" ]; then unset REC_GO; [ -z \"\${REC_CODE:-}\" ] || { _REC_CODE=\"\$REC_CODE\"; unset REC_CODE; exit() { local c=\"\${1:-\$?}\"; [ \"\$BASH_SUBSHELL\" -gt 0 ] || printf '%s\\n' \"\$c\" > \"\$_REC_CODE\"; builtin exit \"\$c\"; }; }" \
@@ -68,8 +64,7 @@ world() {  # <number> <test file>
     && GIT_COMMITTER_NAME=Recorder GIT_COMMITTER_EMAIL=recorder@example.invalid GIT_COMMITTER_DATE="$((CLOCK - 3600))" git clone -q --shared "$RUN/g" "$w/p" 2>/dev/null || { printf '%s\tnot-recorded\t0\t0\tits world could not be made\n' "$name" >> "$KEEP/ran.tsv"; say "no world for $2"; return 1; }
   printf '%s' "$COMMIT" > "$w/o/commit"; printf '%s' "$name" > "$w/o/test"
   printf '[user]\n\tname = Recorder\n\temail = recorder@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$w/h/.gitconfig"
-  # The gate gives a request the next number after the highest it holds. On a Mac in use that is no small one, so a test's
-  # own gate, which begins at 1, never meets the number its test file itself was let in by.
+  # A gate numbers on from its highest request, and a test's own gate begins at 1: this one starts high, so the two never meet.
   mkdir -p "$w/o/gate/requests"; printf 'key=before\nkind=work\nended=%s\nrc=0\n' "$((CLOCK - 3600))" > "$w/o/gate/requests/4711"
   stand_ins "$w" "$CLOCK"; t="$(head -1 "$w/o/clock.start")"
   $PERL -I"$HERE" -MWorld -MDigest::SHA=sha1_hex -e 'World::enter(shift); for my $f (@ARGV) { my $t = World::slurp($f); World::append("$World::W/o/shipped", $f =~ s{.*/}{}r . " " . sha1_hex($t) . "\n"); my $n = World::tapped($t, $f); next if $n eq $t; open my $h, ">:raw", $f or die "no $f: $!"; print $h $n; close $h or die }' \
@@ -79,7 +74,7 @@ world() {  # <number> <test file>
   $PERL -MFile::Find -e 'my $t = shift; finddepth({ no_chdir => 1, wanted => sub { utime $t, $t, $_ unless -l $_ } }, @ARGV)' "$((t - 3600))" "$w/p" "$w/h" "$w/t"
   find "$w/p" -type l -exec touch -h -t "$(/bin/date -r "$((t - 3600))" +%Y%m%d%H%M.%S)" {} +
 
-  # The first look at the world reads every file in it. It is made here, so that no door has to wait for it.
+  # The first look reads every file of the world. It is made here, so that no door waits for it.
   $PERL -I"$HERE" -MWorld -e 'World::enter(shift); World::folder($World::W, qw(t h p))' "$w"
 
   # The runner writes what the test says to a file, and takes it away at its end. A second name for it keeps it.
@@ -91,9 +86,8 @@ world() {  # <number> <test file>
   rc=$?
   : > "$w/o/over"
   $PERL -I"$HERE" -MWorld -e 'World::enter(shift); print World::fixed(World::slurp("$World::W/o/output"))' "$w" > "$KEEP/output/$name.txt"
-  # A recording made beside its call may still be writing; then whatever a test left running in this world is ended.
+  # A recording made beside its call may still be writing. Then what names the world, or stands in it, is ended.
   for d in 1 2 3 4 5 6 7 8 9 10; do [ -n "$(ls "$w/o/open")" ] || break; /bin/sleep 0.5; done
-  # It names the world in its line, or stands in one of its folders.
   pkill -KILL -f "$w/" 2>/dev/null
   /usr/sbin/lsof -w -a -u "$(id -u)" -d cwd -Fpn 2>/dev/null | awk -v w="$w/" '/^p/ { p = substr($0, 2) } /^n/ && index($0 "/", w) == 2 { print p }' | xargs kill -KILL 2>/dev/null
   # A check that fails only because the file is recorded, by disturbed.tsv, leaves the recording whole.
@@ -155,10 +149,9 @@ GIT="$(command -v git)"; LOCALE=C.UTF-8
 SYSTEM_PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 if [ "${1:-}" = stand-ins ]; then [ $# -eq 3 ] || { say "stand-ins takes a world and a second"; exit 2; }; stand_ins "$2" "$3"; exit; fi
 
-# The commit's repository: one branch at the commit, the tags it holds, and their objects. A world is a clone of it, so no
-# branch of today is seen in one, and no world can write in it. The objects are its own, not borrowed from this repository:
-# the fence lets no world mark an object there as used, and git then stores it again in the world, or does not, by the second
-# in which the clone ended. And git gives a commit's short name the length that the number of objects asks for.
+# The commit's repository: one branch at the commit, its tags, and objects of its own. A world is a clone of it and sees no
+# branch of today. Borrowed objects would not do: the fence lets no world mark one as used, so git would store it again or
+# not by the clock, and git makes a commit's short name as long as the number of objects asks for.
 if [ ! -d "$RUN/g" ]; then
   git init -q --bare "$RUN/g" && printf '%s\n' "$COMMON/objects" > "$RUN/g/objects/info/alternates" || exit 2
   git -C "$RUN/g" cat-file -e "$COMMIT^{commit}" 2>/dev/null || { say "this repository does not hold the commit $COMMIT"; rm -rf "$RUN/g"; exit 2; }
