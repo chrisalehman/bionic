@@ -537,7 +537,7 @@ A shell session may hold or want the same lock at the same moment. So take it by
 - A finished file appears by a move: keep the shell's own temporary name where a line has one, `writeWhole` where the name is any.
 - An added line is one `appendText`, so two sessions never mix.
 - `takeLock` is one try. How long to wait, and when a dead holder's lock is taken, differs from lock to lock: write out the loop of the shell's own function.
-- `dropLock(st, store, path, fresh)` moves the lock into `fresh`, a new folder in `store`, and removes that. `store` is the removal's owner: the folder the shell made both in.
+- `dropLock(st, store, path)` is `_slots_drop`: it makes its own new folder in `store`, moves the lock there and removes both. Where that folder cannot be made the lock stays, and nothing is said. `store` is the removal's owner: a lock that is not in it is refused before it is moved.
 - `$$` in a subshell is the main shell's: `st.pid`. `ownId(st)` is this process's id, which stands where the shell wrote `$BASHPID` beside a number drawn by chance.
 - A trap runs where the program waits, `pause`, `waitFor` and `withDeadline`, and at its end. A signal that comes in `waitFor` ends the wait with 128 and its number, as it ends `wait`; in `pause` and `withDeadline` the wait goes on. `sleep` is for a short wait where no trap is set.
 - A signal with no trap ends the program. Where that finds it waiting, the EXIT trap runs first, as in the shell. Where it is working, the system ends it at once and no trap runs: so a script that must clean up after a signal has a trap for it, or waits.
@@ -734,7 +734,7 @@ Each has a comment in its file with the shell form and its edges. `Locale` is `l
 | `lock.ts` | `makeFolderOnly`, `createOnly`, `linkInto`, `takeLock`, `dropLock`, `holderAlive`, `olderThan` |
 | `clock.ts` | `now`, `pinnedNow`, `utcText`, `localText`, `zoneOffset`, `seconds` |
 
-The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `ToolStop`, `STOPPED`, `toEnd`, `orSignal`, `noReader`, `streamOf`, `codeOf`, `put` and `at`, and of `text.ts` `isWide`, `Range`, `merged`, `classOf`, `lowerOf`, `upperOf`, `casesOf`, `byteText`, `fromByteText`, `isAscii`, `badByte`, `stopAtBadByte`, `asciiMarks`, `pointsOf`, `LETTERS`, `unescaped` and `orderOf`, and of `pattern.ts` `between`. `unwritten` is the body of an operation still to come.
+The entry alone uses `enter`, `programWords`, `thisShell`, `endProcess`, `partOf`, `PART` and `firstPwd`. The kit alone uses `during`, `ToolStop`, `STOPPED`, `toEnd`, `orSignal`, `noReader`, `streamOf`, `codeOf`, `put`, `at` and `removable`, and of `text.ts` `LOCALES`, `timeLocale`, `isWide`, `Range`, `merged`, `classOf`, `lowerOf`, `upperOf`, `casesOf`, `byteText`, `fromByteText`, `isAscii`, `badByte`, `stopAtBadByte`, `asciiMarks`, `pointsOf`, `LETTERS`, `unescaped` and `orderOf`, and of `pattern.ts` `between`. `unwritten` is the body of an operation still to come.
 
 ## 6. Forms that are written out by hand, in place
 

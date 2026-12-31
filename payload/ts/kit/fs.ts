@@ -10,6 +10,7 @@ import { homedir, userInfo } from "node:os";
 import { basename as lastPart, dirname as folderOf, isAbsolute, join, normalize } from "node:path/posix";
 import type { Shell, Voice } from "../shapes.ts";
 import { atLeast, during, ok } from "./codes.ts";
+import { cap } from "./out.ts";
 import { glob } from "./pattern.ts";
 import { run } from "./proc.ts";
 import { compare, decode, encode, type Locale, splitWords } from "./text.ts";
@@ -318,12 +319,25 @@ export function removeFile(st: Shell, ...paths: readonly string[]): 0 | 1 {
  * the disk is touched. The links of the folder a path sits in are followed to tell where it is, and never the path's last part.
  */
 export function removeTree(st: Shell, owner: string, paths: readonly string[], remove: (path: string) => void = removeWhole): 0 | 1 {
+  let rc: 0 | 1 = 0;
+  for (const { full, there } of removable(st, owner, paths)) {
+    if (!there) continue; // `rm -rf` says 0 for a path it cannot come to, whatever the reason
+    try {
+      remove(full);
+    } catch {
+      rc = 1;
+    }
+  }
+  return rc;
+}
+/** Where each path is and whether it is there, once all of them may be removed for that owner: the refusal of `removeTree`, for one who must know it before it moves a thing. */
+export function removable(st: Shell, owner: string, paths: readonly string[]): readonly { readonly full: string; readonly there: boolean }[] {
   const homes = [st.env["HOME"] ?? "", homedir(), userInfo().homedir].filter((home) => home !== "").map((home) => placed(fromPwd(st, home)).path);
   const place = owner === "" ? "/" : placed(fromPwd(st, owner)).path;
   const refuse = (path: string, why: string): never => {
     throw new Error(`a removal was refused: '${path}' ${why}; its owner is '${owner}'`);
   };
-  const found = paths.map((path) => {
+  return paths.map((path) => {
     const bare = path.replace(/\/+$/, "");
     const last = lastPart(bare);
     if (bare === "" || last === "." || last === "..") return refuse(path, "is empty, the root, `.` or `..`");
@@ -335,16 +349,6 @@ export function removeTree(st: Shell, owner: string, paths: readonly string[], r
     const facts = seen(full);
     return { full, there: parent.there && facts !== undefined && !(path !== bare && facts.isFile()) }; // `file/` names nothing
   });
-  let rc: 0 | 1 = 0;
-  for (const { full, there } of found) {
-    if (!there) continue; // `rm -rf` says 0 for a path it cannot come to, whatever the reason
-    try {
-      remove(full);
-    } catch {
-      rc = 1;
-    }
-  }
-  return rc;
 }
 /** The one place where a folder goes with all it holds. */
 function removeWhole(path: string): void {
@@ -436,7 +440,7 @@ export function tempFolder(st: Shell, template?: string): string {
 }
 function printed(st: Shell, words: readonly string[]): string {
   const answer = run(st, words, { err: "null" });
-  return ok(answer) ? answer.out.replace(/\n+$/, "") : "";
+  return ok(answer) ? cap(answer.out) : "";
 }
 function fresh(template: string, make: (path: string) => void): string {
   const stem = template.replace(/X+$/, "");

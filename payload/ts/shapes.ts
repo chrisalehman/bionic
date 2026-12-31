@@ -2,7 +2,7 @@
 // its own, so every caller reads the answer the way the shell did.
 
 /** A name of the environment a locale is read from. */
-export type LocaleName = "LC_ALL" | "LC_COLLATE" | "LC_CTYPE" | "LANG";
+export type LocaleName = "LC_ALL" | "LC_COLLATE" | "LC_CTYPE" | "LC_TIME" | "LANG";
 
 /** The options whose value a function can feel. Each door sets the ones its script sets. */
 export interface Options {

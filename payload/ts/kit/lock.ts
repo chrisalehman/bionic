@@ -4,8 +4,8 @@ import { mkdirSync } from "node:fs";
 import type { Shell } from "../shapes.ts";
 import { now } from "./clock.ts";
 import { ok } from "./codes.ts";
-import { at, fileFacts, link, moveInto, put, removeEmpty, removeTree, writeText } from "./fs.ts";
-import { isAlive, startOf } from "./proc.ts";
+import { at, fileFacts, isDir, link, moveInto, put, removable, removeEmpty, removeTree, writeText } from "./fs.ts";
+import { isAlive, random, startOf } from "./proc.ts";
 import { encode } from "./text.ts";
 
 /** `mkdir <path> 2>/dev/null`, with no `-p`: true for the one asker that made it. */
@@ -39,12 +39,20 @@ export function takeLock(st: Shell, path: string, holder: { readonly pid: string
   return true;
 }
 /**
- * Gives the common lock back: renamed into `fresh`, a new folder the caller made in the lock's `store`, and then deleted
- * with it, so nobody meets it half gone. One that is already gone leaves only `fresh` to remove.
+ * `_slots_drop <store> <path>`: gives the common lock back. It is renamed into a new folder of its store, `.gone.` and a name
+ * by chance, and deleted with that, so nobody meets it half gone. Where no folder can be made there, the lock stays and
+ * nothing is said, as in the shell. A lock that is not in its store is a fault of the program, refused before it is moved.
  */
-export function dropLock(st: Shell, store: string, path: string, fresh: string): void {
-  if (ok(moveInto(st, path, `${fresh}/d`))) removeTree(st, store, [fresh]);
-  else removeEmpty(st, fresh);
+export function dropLock(st: Shell, store: string, path: string): void {
+  if (path === "" || !isDir(st, store)) return;
+  removable(st, store, [path]);
+  for (let tries = 0; tries < 32; tries++) {
+    const fresh = `${store}/.gone.${st.pid}.${random()}.${tries}`;
+    if (!makeFolderOnly(st, fresh)) continue;
+    if (ok(moveInto(st, path, `${fresh}/d`))) removeTree(st, store, [fresh]);
+    else removeEmpty(st, fresh);
+    return;
+  }
 }
 /**
  * Whether the process that wrote `<pid>` and its start still lives: false when the id is free or now another's. With no

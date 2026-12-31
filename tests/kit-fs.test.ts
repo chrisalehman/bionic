@@ -3,7 +3,7 @@
 // anything; REMOVES removes for real, in folders it made itself. LOCKS puts a shell with bionic's own functions on one side
 // of a lock and the kit's acts on the other.
 import "./preload.ts";
-import { afterAll, afterEach, describe, expect, mock, setDefaultTimeout, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, setDefaultTimeout, setSystemTime, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -665,12 +665,43 @@ describe("CLOCK", () => {
   });
   test("the names of days are the locale's: date's by what is exported, bash's own from 4.2 on by the script's names too", () => {
     const times = Array.from({ length: 7 }, (_, i) => i * 90000);
-    for (const env of [{ LC_ALL: "fr_FR.UTF-8" }, { LC_ALL: "", LC_TIME: "ja_JP.UTF-8", LANG: "fr_FR.UTF-8" }, { LC_ALL: "", LC_TIME: "", LANG: "de_DE.ISO8859-1" }, { LC_ALL: "C" }, { LC_ALL: "nn_XX" }, { LC_ALL: "../fr_FR.UTF-8" }, { LC_ALL: "", LC_TIME: "", LANG: "" }]) {
+    for (const env of [{ LC_ALL: "fr_FR.UTF-8" }, { LC_ALL: "", LC_TIME: "ja_JP.UTF-8", LANG: "fr_FR.UTF-8" }, { LC_ALL: "", LC_TIME: "", LANG: "de_DE.ISO8859-1" }, { LC_ALL: "C" }, { LC_ALL: "nn_XX" }, { LC_ALL: "../locale/fr_FR.UTF-8" }, { LC_ALL: "", LC_TIME: "", LANG: "" }]) {
       const theirs = bytesSaid(OLD_BASH, TMP, `for t; do date -r "$t" '+%A %p'; done`, times.map(String), { TZ: "UTC0", ...env });
       expect(Buffer.from(encode(times.map((time) => `${localText(pinned({ TZ: "UTC0", ...env }), time, "%A %p").out}\n`).join(""))).equals(theirs)).toBe(true);
     }
-    const own = { ...under(TMP, { major: 5, minor: 3 }, { LC_ALL: "", LANG: "" }), ownLocale: { LC_ALL: "fr_FR.UTF-8" } };
-    expect([localText(own, 0, "%A").out, localText({ ...own, bash: { major: 3, minor: 2 } }, 0, "%A").out]).toEqual(["mercredi", "Wednesday"]);
+  });
+  test("bash's own printing obeys its own names before the exported ones, passes an unknown LC_TIME over, and with no name set takes the language of the Mac", () => {
+    const wants: readonly (readonly [string, Readonly<Record<string, string>>, Shell["ownLocale"]])[] = [
+      ["", {}, {}], ["", { LC_ALL: "", LANG: "", LC_TIME: "" }, {}], ["", { LC_TIME: "fr_FR.UTF-8", LANG: "de_DE.UTF-8" }, {}], ["", { LC_TIME: "xx", LANG: "de_DE.UTF-8" }, {}], ["", { LC_TIME: "xx", LANG: "xx" }, {}],
+      ["", { LC_ALL: "xx", LANG: "de_DE.UTF-8" }, {}], ["", { LC_CTYPE: "xx", LC_COLLATE: "xx", LANG: "de_DE.UTF-8" }, {}], ["", { LC_CTYPE: "fr_FR.UTF-8" }, {}], ["", { LANG: "C.UTF-8", LC_TIME: "ja_JP.UTF-8" }, {}],
+      ["LC_ALL=fr_FR.UTF-8", {}, { LC_ALL: "fr_FR.UTF-8" }], ["LC_ALL=C", { LANG: "fr_FR.UTF-8", LC_TIME: "de_DE.UTF-8" }, { LC_ALL: "C" }], ["LANG=fr_FR.UTF-8", { LC_TIME: "C" }, { LANG: "fr_FR.UTF-8" }], ["LC_CTYPE=C", { LANG: "fr_FR.UTF-8" }, { LC_CTYPE: "C" }],
+    ];
+    const answers = new Set<string>();
+    for (const { path: bash, version } of BASHES) {
+      for (const [set, env, ownLocale] of wants) {
+        const own = atLeast(version, 4, 2);
+        const theirs = spawnSync(bash, ["-c", `${set}\n${own ? "printf '%(%A %p)T' 0" : 'printf %s "$(date -r 0 "+%A %p")"'}`], { env: { PATH: "/usr/bin:/bin", TZ: "UTC0", ...env }, encoding: "utf8" }).stdout;
+        const st: Shell = { ...under(TMP, version), env: { TZ: "UTC0", ...env }, ownLocale };
+        const ours = localText(st, 0, "%A %p").out;
+        expect({ version, set, env, said: ours }).toEqual({ version, set, env, said: theirs });
+        answers.add(`${version.major} ${ours}`);
+      }
+    }
+    expect(answers.size).toBeGreaterThan(5);
+  });
+  test("a bash 5 on a Mac whose language is French names the days in French when no name is set, and date does not", () => {
+    const language = spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(() => ({ locale: "fr-FR", calendar: "gregory", numberingSystem: "latn", timeZone: "UTC" }));
+    try {
+      const [none, french] = [{ TZ: "UTC0" }, { TZ: "UTC0", LANG: "fr_FR.UTF-8" }];
+      for (const { path: bash, version } of BASHES) {
+        const own = atLeast(version, 5, 0);
+        const theirs = spawnSync(bash, ["-c", own ? "printf '%(%A %p)T' 0" : 'printf %s "$(date -r 0 "+%A %p")"'], { env: { PATH: "/usr/bin:/bin", ...(own ? french : none) }, encoding: "utf8" }).stdout;
+        expect({ version, said: localText({ ...under(TMP, version), env: none, ownLocale: {} }, 0, "%A %p").out }).toEqual({ version, said: theirs });
+        expect(theirs.startsWith("jeudi")).toBe(own);
+      }
+    } finally {
+      language.mockRestore();
+    }
   });
   test("a mark no form of the shell holds is a fault, and not a wrong word", () => {
     expect(() => utcText(pinned({}), 0, "%Q")).toThrow("%Q");
@@ -714,7 +745,7 @@ function reaps(path: string): (st: Shell, me: Me) => boolean {
   return (st, me) => {
     const [pid, since] = [firstLine(st, `${path}/pid`), firstLine(st, `${path}/since`)];
     if (holderAlive(st, pid, since) || !makeFolderOnly(st, ".reap")) return false;
-    dropLock(st, ".", path, tempFolder(st, "./.gone.XXXXXX"));
+    dropLock(st, ".", path);
     removeTree(st, ".", [".reap"]);
     return takeLock(st, path, { ...me, what: "w" });
   };
@@ -722,7 +753,7 @@ function reaps(path: string): (st: Shell, me: Me) => boolean {
 const common = (path: string, more: Omit<Partial<Kind>, "path"> & Pick<Kind, "name" | "load" | "take" | "give">): Kind => ({
   path,
   kitTakes: (st, me) => takeLock(st, path, { ...me, what: "w" }),
-  kitGives: (st) => { dropLock(st, ".", path, tempFolder(st, "./.gone.XXXXXX")); },
+  kitGives: (st) => { dropLock(st, ".", path); },
   kitSteals: reaps(path),
   holds: { since: "START\n", pid: "PID\n", what: "w\n" },
   ...more,
@@ -762,7 +793,7 @@ const KINDS: readonly Kind[] = [
     kitGives: (st) => { removeTree(st, ".", [".reap"]); },
     kitSteals: (st, me) => {
       if (holderAlive(st, firstLine(st, ".reap/pid"), "")) return false;
-      dropLock(st, ".", ".reap", tempFolder(st, "./.gone.XXXXXX"));
+      dropLock(st, ".", ".reap");
       return makeFolderOnly(st, ".reap") && writeText(st, ".reap/pid", `${me.pid}\n`) === 0;
     },
     holds: { pid: "PID\n" },
@@ -886,8 +917,48 @@ describe("LOCKS", () => {
     appendText(st, "l/pid", "stale\n");
     makeFolderOnly(st, "m");
     expect(takeLock(st, "m", { pid: "77", start: "s" })).toBe(false);
-    dropLock(st, ".", "none", tempFolder(st, "./.gone.XXXXXX"));
+    dropLock(st, ".", "none");
     expect(holding(ours)).toBe(holding(theirs));
+  });
+
+  test("a lock is given back inside its store and nowhere else: where no folder can be made there, it stays", () => {
+    const lay = "mkdir -p store/l other/l; echo 7 > store/l/pid; echo 8 > other/l/pid";
+    const cases = [["store", "store/l"], ["./store/", "store//l"], ["store", "store/none"], ["store", ""], ["", "store/l"], ["", ""], ["none", "store/l"], ["store/l/pid", "store/l"], ["shut", "store/l"]] as const;
+    const real = { ...fs };
+    for (const [store, path] of cases) {
+      const shut = store === "shut";
+      const [theirs, ours] = [laid(lay), laid(lay)];
+      for (const folder of [theirs, ours]) if (shut) chmodSync(join(folder, "store"), 0o500);
+      const from = shut ? "store" : store;
+      const names = said(OLD_BASH, theirs, `${SLOTS}; bionic_need root.sh bionic_new; mkdir() { echo "$1"; command mkdir "$@"; }; _slots_drop "$1" "$2"; echo "$?"`, [from, path]).replace(/(?<=\.gone\.)\d+\.\d+/g, "ID.CHANCE").split("\n");
+      const made: string[] = [];
+      const named: string[] = [];
+      const seen = <A extends readonly unknown[], R>(call: (...args: A) => R) => (...args: A): R => { named.push(...args.filter((one) => typeof one === "string")); return call(...args); };
+      void mock.module("node:fs", () => ({ ...real, mkdirSync: (name: string) => { made.push(name); named.push(name); return real.mkdirSync(name); },
+        renameSync: seen(real.renameSync), rmSync: seen(real.rmSync), rmdirSync: seen(real.rmdirSync), unlinkSync: seen(real.unlinkSync) }));
+      try {
+        dropLock(under(ours), from, path);
+      } finally {
+        void mock.module("node:fs", () => real);
+      }
+      for (const folder of [theirs, ours]) if (shut) chmodSync(join(folder, "store"), 0o700);
+      expect({ store, path, left: holding(ours) }).toEqual({ store, path, left: holding(theirs) });
+      const place = `${ours}/${from}`;
+      const tries = made.map((name) => name.slice(ours.length + 1).replace(new RegExp(`(?<=\\.gone\\.)${process.pid}\\.\\d+`), "ID.CHANCE"));
+      if (path !== "") expect([...tries, "0", ""]).toEqual(names);
+      expect(named.filter((name) => from === "" || !name.startsWith(`${place}/`) && !name.startsWith(`${ours}/store/`))).toEqual([]);
+      if (store === "store" && path === "store/l") expect([named.length > 2, holding(ours).includes("store/l")]).toEqual([true, false]);
+      if (shut) expect([made.length, holding(ours).includes("store/l/pid")]).toEqual([32, true]);
+    }
+  });
+  test("a lock that is not in its store, and a store no removal may work in, are refused before anything is touched", () => {
+    const folder = laid("mkdir -p store/l other/l home/l; echo 7 > store/l/pid; echo 8 > other/l/pid; ln -s ../other store/out; chmod -R u+rwx .");
+    const st = shell(folder, join(folder, "home"));
+    const before = holding(folder);
+    for (const [store, path] of [["store", "other/l"], ["store", "store"], ["store", "store/../other/l"], ["store", "store/out/l"], ["store", "."], ["store", "/none"], ["/", "store/l"], ["home", "home/l"], [".", "home"]] as const) {
+      expect(() => { dropLock(st, store, path); }).toThrow("a removal was refused");
+      expect({ store, path, left: holding(folder) }).toEqual({ store, path, left: before });
+    }
   });
 
   test("an age in minutes is find's, to the second, of the path itself", () => {

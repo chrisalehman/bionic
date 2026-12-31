@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import type { Answer, Shell } from "../shapes.ts";
 import { atLeast } from "./codes.ts";
-import { decode, encode } from "./text.ts";
+import { decode, encode, LOCALES, timeLocale } from "./text.ts";
 
 /** `date +%s`: now, in whole seconds. It does not obey BIONIC_NOW_EPOCH. */
 export function now(st: Shell): number {
@@ -118,17 +118,10 @@ function yearDay(year: number): number {
   return before * 365 + Math.floor(before / 4) - Math.floor(before / 100) + Math.floor(before / 400) - 719162;
 }
 
-/**
- * The names of days and of the halves of the day. macOS keeps a locale's in a file of lines, days from line 32 and halves
- * from line 42. Where there is none, as in `C`, they are English. bash prints a time itself from 4.2 on, by its own names
- * of the locale too; before that `date` does, which sees the exported ones.
- */
+/** The names of days and of the halves of the day. macOS keeps a locale's in a file of lines, days from line 32 and halves from line 42. Where there is none, as in `C`, they are English. */
 function names(st: Shell): { readonly days: readonly string[]; readonly halves: readonly string[] } {
-  const own = atLeast(st.bash, 4, 2) ? st.ownLocale : {};
-  const locale = own.LC_ALL || st.env["LC_ALL"] || st.env["LC_TIME"] || own.LANG || st.env["LANG"] || "C";
   try {
-    if (locale.includes("/")) throw new Error("no locale");
-    const lines = decode(readFileSync(`/usr/share/locale/${locale}/LC_TIME`)).split("\n");
+    const lines = decode(readFileSync(`${LOCALES}/${timeLocale(st)}/LC_TIME`)).split("\n");
     return { days: lines.slice(31, 38), halves: lines.slice(41, 43) };
   } catch {
     return { days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], halves: ["AM", "PM"] };

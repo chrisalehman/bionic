@@ -29,14 +29,17 @@ export interface Locale {
 export const C: Locale = { ctype: "C", collate: "C", nocase: false };
 /** What bash itself obeys now: the script's own names as well as the exported ones, `nocasematch`, and its version. */
 export function bashLocale(st: Shell): Locale {
-  const named = (name: LocaleName): string => st.ownLocale[name] ?? st.env[name] ?? "";
-  // A bash 5 for the Mac carries GNU's own reader of these names, which takes the person's language when none is set.
-  const none = process.platform === "darwin" && atLeast(st.bash, 5, 0) ? macLanguage() : "C";
-  return { ...inForce(named, none), nocase: st.options.nocasematch, bash: st.bash };
+  return { ...inForce(st, "bash"), nocase: st.options.nocasematch, bash: st.bash };
 }
 /** What a program started now would obey, awk, sed, grep, tr and sort among them: exported names only. */
 export function toolLocale(st: Shell): Locale {
-  return { ...inForce((name) => st.env[name] ?? "", "C"), nocase: false };
+  return { ...inForce(st, "tool"), nocase: false };
+}
+/** The locale whose names of days a time is printed in. bash prints one itself from 4.2 on, and passes over an LC_TIME the system does not know; before that `date` does. */
+export function timeLocale(st: Shell): string {
+  const who = atLeast(st.bash, 4, 2) ? "bash" : "tool";
+  const name = named(st, who, (one) => who === "tool" || isKnown(one, "LC_TIME"))("LC_TIME");
+  return isKnown(name, "LC_TIME") ? name : "C";
 }
 /** `local LC_ALL=C` and its kind, for as long as `run` runs. A name already exported stays exported, so the tools obey it too. */
 export function withLocale<T>(st: Shell, names: Readonly<Partial<Record<LocaleName, string>>>, run: () => Promise<T>): Promise<T>;
@@ -58,13 +61,20 @@ export function withLocale(st: Shell, names: Readonly<Partial<Record<LocaleName,
 }
 
 /** The two names in force. A name the system does not know leaves the whole program in the C locale. */
-function inForce(named: (name: LocaleName) => string, none: string): Pick<Locale, "ctype" | "collate"> {
-  const of = (name: LocaleName): string => named("LC_ALL") || named(name) || named("LANG") || none;
-  const ctype = of("LC_CTYPE");
-  const collate = of("LC_COLLATE");
+function inForce(st: Shell, who: "bash" | "tool"): Pick<Locale, "ctype" | "collate"> {
+  const of = named(st, who);
+  const [ctype, collate] = [of("LC_CTYPE"), of("LC_COLLATE")];
   return isKnown(ctype, "LC_CTYPE") && isKnown(collate, "LC_COLLATE") ? { ctype, collate } : { ctype: "C", collate: "C" };
 }
-function isKnown(name: string, part: "LC_CTYPE" | "LC_COLLATE"): boolean {
+type Part = "LC_CTYPE" | "LC_COLLATE" | "LC_TIME";
+/** The name given for a part of the locale: LC_ALL, then the part's own where it counts, then LANG. bash hears the script's own names too. */
+function named(st: Shell, who: "bash" | "tool", counts: (name: string) => boolean = () => true): (part: Part) => string {
+  const given = (name: LocaleName): string => (who === "bash" ? st.ownLocale[name] : undefined) ?? st.env[name] ?? "";
+  // A bash 5 for the Mac carries GNU's own reader of these names, which takes the person's language when none is set.
+  const none = who === "bash" && process.platform === "darwin" && atLeast(st.bash, 5, 0) ? macLanguage : (): string => "C";
+  return (part) => given("LC_ALL") || (counts(given(part)) ? given(part) : "") || given("LANG") || none();
+}
+function isKnown(name: string, part: Part): boolean {
   if (isPlain(name) || /^C\.UTF-?8$/i.test(name)) return true;
   if (process.platform !== "darwin") return /\.UTF-?8$/i.test(name);
   return !name.includes("/") && existsSync(`${LOCALES}/${name}/${part}`);
@@ -76,7 +86,7 @@ function macLanguage(): string {
 
 // The tables of a locale are the system's own, the ones its tools read: which character is a letter, what its other case
 // is, and what comes before what. A system that keeps none in this form is answered from the tables of JavaScript.
-const LOCALES = "/usr/share/locale";
+export const LOCALES = "/usr/share/locale";
 const isPlain = (name: string): boolean => name === "" || name === "C" || name === "POSIX";
 
 /** What a call gave for a name, kept: a table is read once. */

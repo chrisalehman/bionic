@@ -54,8 +54,10 @@ describe("LOCALE", () => {
     expect(bashLocale({ ...st, options: { ...st.options, nocasematch: true } })).toEqual({ ctype: "C", collate: "C", nocase: true, bash: { major: 3, minor: 2 } });
   });
 
-  test("with no name set, bash 5.3 takes the language of the Mac and 3.2 takes C", () => {
+  test("with no name set, bash 5.3 takes the language of the Mac, and 3.2 and every tool take C", () => {
     for (const { path, version } of BASHES) {
+      const sort = spawnSync(path, ["-c", "printf 'B\\na\\n' | sort"], { env: { PATH: "/usr/bin:/bin" } }).stdout.toString();
+      expect(sortLines(toolLocale(shell({}, {}, version)), "B\na\n")).toBe(sort);
       const said = spawnSync(path, ["-c", "v=é; echo ${#v}; [[ a < B ]] && echo before"], { env: { PATH: "/usr/bin:/bin" } }).stdout.toString();
       const loc = bashLocale(shell({}, {}, version));
       expect(`${chars(loc, "é")}\n${compare(loc, "a", "B") < 0 ? "before\n" : ""}`).toBe(said);
