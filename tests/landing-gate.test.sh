@@ -338,6 +338,26 @@ te_stop "$RTE5" te-none
 expect_eq "TE-5: a row that declares nothing writes state=NONE" \
   "pass|turn-end/v1|at=ISO|session=$SID|name=te-none|agent_id=$AID_A|state=NONE" "$(lg_verdict)|$(te_shape "$RTE5")"
 
+# A background agent, whose row names no teammate: its own stop records its end and judges nothing; the orchestrator's stop judges.
+# fails-when: its stop writes no line, a marker or a refusal; an end after a resume is left unjudged, or refuses the
+# orchestrator a second time; an end nobody judged stills fresh notes.
+bg_seen() { printf '%s|%s|%s' "$(lg_verdict)" "$(te_lines "$1" | sed 's/.*|//' | xargs)" "$(swept_lines "$1" | sed 's/.*|//' | xargs)"; }  # -> the stop's answer, the ends' states, the marks'
+bg_back() { tail -n 1 <<< "$(/usr/bin/grep '^roster-state/' "$(roster_of "$1")")" | sed 's/|status=[^|]*/|status=duplicate-start/' >> "$(roster_of "$1")"; }
+bg_sweep() { run_gate "$GATE" "$(stop_payload "$1" "$SID" false)"; }
+RBG="$(make_wave_repo rbg)"; add_row "$RBG" name=bg agent_id="$AID_A" launched_at="$(iso_ago 600)" deliverable=.bionic/docs/record/bg.md
+te_stop "$RBG" general-purpose; BG_L="$(bg_seen "$RBG")"; bg_sweep "$RBG"
+expect_eq "TE-6: a background agent's stop passes and writes its end, judged by nobody; the orchestrator's stop judges it and refuses (its stop / the orchestrator's)" \
+  "pass|state=UNJUDGED| / duty|state=UNJUDGED|state=UNMET" "$BG_L / $(bg_seen "$RBG")"
+bg_back "$RBG"; bg_sweep "$RBG"; BG_L="$(bg_seen "$RBG")"; te_stop "$RBG" general-purpose; bg_sweep "$RBG"; BG_L="$BG_L / $(bg_seen "$RBG")"; bg_sweep "$RBG"
+expect_eq "TE-7: sent back, it is judged at no stop until it ends again; that end is written and judged once, and refuses nothing more" \
+  "pass|state=UNJUDGED|state=UNMET / pass|state=UNJUDGED state=UNJUDGED|state=UNMET state=UNMET / pass|state=UNJUDGED state=UNJUDGED|state=UNMET state=UNMET" "$BG_L / $(bg_seen "$RBG")"
+RBN="$(make_wave_repo rbn)"; add_row "$RBN" name=bn agent_id="$AID_A" launched_at="$(iso_ago 600)"; te_stop "$RBN" general-purpose
+expect_eq "TE-8: one that declares nothing writes its end too, as a teammate does" "pass|state=NONE|" "$(bg_seen "$RBN")"
+RBF="$(make_wave_repo rbf)"; echo note > "$RBF/bf.md"
+add_row "$RBF" name=bf agent_id="$AID_A" launched_at="$(iso_ago 600)" deliverable=.bionic/docs/record/bf.md progress=bf.md cadence="5 minutes"
+te_stop "$RBF" general-purpose; bg_sweep "$RBF"
+expect_eq "TE-9: one that rests with fresh notes is no contract unmet: the orchestrator's stop passes and marks it live" "pass|state=UNJUDGED|state=STILL-LIVE" "$(bg_seen "$RBF")"
+
 # fails-when: a met, ended row stays open, or closes before its tree lands or its turn ends.
 RCL="$(make_wave_repo rcl)"; CLR="$(roster_of "$RCL")"; CLD=.bionic/docs/record/c.md
 cl_open() { roster_open_names "$CLR" "$RCL/.bionic/tmp/sweeper-$SID.state" | xargs; }
