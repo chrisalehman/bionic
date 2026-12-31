@@ -173,13 +173,12 @@ see it until the lease ends.
 
 Fix: write the plan from $3. A dispatched agent working in its own tree
 may write there — this refusal is the main thread's alone." ;;
-    missing-flags)  # <missing flags> <opt-in flags> <discriminator flags>
+    missing-flags)  # <missing flags> <discriminator flags>
       WG_FACT="this plan is missing frontmatter flags"; WG_FIX="run Step 0 to set them"
       WG_DETAIL="canonical-sdlc plan '$BASENAME' is missing required frontmatter flags: $1
 Path: $FILE_PATH
 Fix: run Step 0 (Configure) to set these explicitly. See SKILL.md §Step 0.
-Required opt-in flags:        $2
-Required discriminator flags: $3
+Required discriminator flags: $2
 Required:                     model_plan" ;;
     tasks-invalid)  # <sdlc-step> <the violations> [1 at version 15]
       WG_FACT="this plan's Tasks table is invalid"; WG_FIX="fix the row the detail names"

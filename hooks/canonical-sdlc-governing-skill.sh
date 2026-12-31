@@ -626,11 +626,10 @@ esac
 
 # ---------- required frontmatter flags + model_plan ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-REQUIRED_OPT_IN=("cleanup_on_finish" "use_worktree")
 REQUIRED_DISCRIMINATORS=("surface_type" "language" "has_ui" "multi_agent" "deploy_target")
 
 MISSING=()
-for flag in "${REQUIRED_OPT_IN[@]}" "${REQUIRED_DISCRIMINATORS[@]}"; do
+for flag in "${REQUIRED_DISCRIMINATORS[@]}"; do
   if ! gs_has_key "$flag"; then
     MISSING+=("$flag")
   fi
@@ -641,7 +640,7 @@ if ! gs_has_key model_plan; then
 fi
 
 if [ "${#MISSING[@]}" -gt 0 ]; then
-  _gs_refuse missing-flags "${MISSING[*]}" "${REQUIRED_OPT_IN[*]}" "${REQUIRED_DISCRIMINATORS[*]}"
+  _gs_refuse missing-flags "${MISSING[*]}" "${REQUIRED_DISCRIMINATORS[*]}"
 fi
 
 # ---------- a version-15 plan holds only what a person wrote ----------
