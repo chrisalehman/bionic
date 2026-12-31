@@ -405,7 +405,7 @@ export interface Expression {
 }
 /**
  * An extended one: `grep -E`, `sed -E`, and `[[ =~ ]]` where the locale is bash's. `^` and `$` are the ends of the text given.
- * grep's `\\s`, `\\w`, `\\d`, `\\b`, `\\<` and `\\t` are read; bash and sed take all but sed's `\\t` for the letter alone.
+ * grep's `\s`, `\w`, `\d`, `\b`, `\<` and `\t` are read; bash takes each for the letter alone, and so does sed but for `\t`.
  */
 export function ere(loc: Locale, source: string): Expression {
   return expression(loc, `ere:${source}`);

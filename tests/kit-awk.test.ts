@@ -98,7 +98,8 @@ describe("NEW TEXT", () => {
     // A `$` of awk's takes the end of the text with it, so a second one never fits. The kit does not follow it there.
     eachTool(cases.filter((fields) => !takesNothing(fields) && !/\$.*\$/.test(fields[1] ?? "")), awk('s = a; gsub(b, "<&>", s); printf "%s;%d", s, a ~ b'), (loc, v, source) => {
       const e = awkEre(loc, source);
-      return isFault(source) ? "" : `${gsub(e, (m) => `<${m.text}>`, v).text};${fits(e, v) ? 1 : 0}`;
+      if (isFault(source)) return fits(e, v) ? "a fit" : "";
+      return `${gsub(e, (m) => `<${m.text}>`, v).text};${fits(e, v) ? 1 : 0}`;
     });
   });
 });

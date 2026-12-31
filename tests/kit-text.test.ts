@@ -30,6 +30,7 @@ describe("LOCALE", () => {
       {}, { LC_ALL: "" }, { LC_ALL: "C" }, { LC_ALL: "en_US.UTF-8" }, { LANG: "en_US.UTF-8" }, { LC_ALL: "", LANG: "en_US.UTF-8" }, { LC_CTYPE: "en_US.UTF-8" }, { LC_COLLATE: "en_US.UTF-8" },
       { LC_ALL: "C.UTF-8" }, { LC_ALL: "POSIX", LANG: "en_US.UTF-8" }, { LC_ALL: "xx_XX.UTF-8" }, { LC_ALL: "xx", LANG: "en_US.UTF-8" }, { LC_CTYPE: "xx", LANG: "en_US.UTF-8" }, { LANG: "xx", LC_CTYPE: "en_US.UTF-8" },
       { LANG: "xx", LC_ALL: "en_US.UTF-8" }, { LC_ALL: "en_US" }, { LC_ALL: "UTF-8" }, { LC_CTYPE: "UTF-8" }, { LC_ALL: "en_US.utf-8" }, { LC_ALL: "en_US.utf8" }, { LC_COLLATE: "C", LANG: "en_US.UTF-8" }, { LC_ALL: "../locale/en_US.UTF-8" },
+      { LC_ALL: "C", LC_CTYPE: "en_US.UTF-8", LC_COLLATE: "en_US.UTF-8" }, { LC_ALL: "en_US.UTF-8", LC_CTYPE: "C", LC_COLLATE: "C" },
     ];
     const answers = envs.map((env) => {
       const tr = spawnSync("/usr/bin/tr", ["[:upper:]", "[:lower:]"], { input: "É", env });
@@ -110,6 +111,7 @@ describe("LINES", () => {
     const words = [...TEXTS, "-e", "-E", "-ne", "-nx", "-en", "-", "--", "a\\tb", "\\x41\\0101\\101\\c no", "a\\\\nb", "\\e[1m\\a\\b\\f\\v\\r\\z", "\\x", "\\0", "a\\", "\\xe9\\0303\\0251"];
     eachBash(crossed(words, ["", "-e", "x\\ny", "é"]), `echo "$1" "$2"`, (_, a, b) => echo(a ?? "", b ?? ""));
     eachBash(words.map((word) => [word]), `echo "$1"`, (_, a) => echo(a ?? ""));
+    eachBash(crossed(["-e", "-E", "-eE", "-Ee", "-eEe", "-n", "-nE", "x"], ["-e", "-E", "-n", "-z", ""]), `echo "$1" "$2" 'a\\tb'`, (_, a, b) => echo(a ?? "", b ?? "", "a\\tb"));
     expect(echo()).toBe("\n");
   });
   test("the lines awk and sort see, and the lines a plain read sees", () => {
@@ -153,7 +155,7 @@ describe("SORT", () => {
     }
   });
   test("[[ a < b ]] and [ a \\< b ]", () => {
-    const pairs = [...some(11, 300, (pick) => [pick(words), pick(words)]), [BAD, "a"], ["a", BAD], ["é", BAD], [`${BAD}a`, `${BAD}b`], ["\ue000", "😀"], ["same", "same"]];
+    const pairs = [...some(11, 300, (pick) => [pick(words), pick(words)]), ["", "日本"], ["😀", ""], ["", ""], [BAD, "a"], ["a", BAD], ["é", BAD], [`${BAD}a`, `${BAD}b`], ["\ue000", "😀"], ["same", "same"]];
     const said = (n: number): string => (n < 0 ? "<" : n > 0 ? ">" : "=");
     eachBash(pairs, `if [[ $1 < $2 ]]; then printf '<'; elif [[ $1 > $2 ]]; then printf '>'; else printf '='; fi`, (loc, a, b) => said(compare(loc, a, b)));
     eachBash(pairs, `if [ "$1" \\< "$2" ]; then printf '<'; elif [ "$1" \\> "$2" ]; then printf '>'; else printf '='; fi`, (_, a, b) => said(compareBytes(a, b)));
@@ -225,13 +227,13 @@ describe("FIXED TEXT", () => {
 });
 
 describe("TR", () => {
-  const texts = [...TEXTS, "Hello World\n", "aabbcc  dd", "ÀÉ éà ß Σς", "a-b_c.d:9", "x\ny\n\nz\n", "()\"'`"];
+  const texts = [...TEXTS, "Hello World\n", "aabbcc  dd", "ÀÉ éà ß Σς", "a-b_c.d:9", "x\ny\n\nz\n", "()\"'`", "\x01\x02\x03\x04a"];
   test("one character for another, and what is not in the set", () => {
     for (const [from, to] of [
       ["[:upper:]", "[:lower:]"], ["[:lower:]", "[:upper:]"], ["\\n", " "], [",", "\\n"], ["\\t\\n", "  "], ["A-Z", "a-z"], ["\\n\\r\\t", "   "], ["\\t", "\\037"], ["\\r\\n", "  "], ["a-c", "xy"], ["abc", "x-z"], ["é", "e"], ["a", "é"], ["a[:upper:]", "b[:lower:]"],
       ["[:lower:]a", "[:upper:]b"], ["[a-c]", "<x-z>"], ["\\141", "Q"], ["a-", "xy"], ["-a", "xy"], ["\\\\", "/"], ["[:space:]", "_"],
     ] as const) eachTool(texts.map((v) => [v]), `printf '%s' "$1" | tr -- '${from}' '${to}'`, (loc, v) => translate(loc, v ?? "", from, to));
-    for (const [from, to] of [["0-9\\n", "-"], ["a-z0-9", "-"], ["A-Za-z0-9._-", ":"], [" -~", "?"], ["[:alnum:]", "_"], ["[:alpha:]\\n", " "]] as const) {
+    for (const [from, to] of [["0-9\\n", "-"], ["b-y", "1234"], ["[:alnum:]\\n", "\\t+"], ["a-z0-9", "-"], ["A-Za-z0-9._-", ":"], [" -~", "?"], ["[:alnum:]", "_"], ["[:alpha:]\\n", " "]] as const) {
       eachTool(texts.map((v) => [v]), `printf '%s' "$1" | tr -c '${from}' '${to}'`, (loc, v) => translate(loc, v ?? "", from, to, { others: true }));
       eachTool(texts.map((v) => [v]), `printf '%s' "$1" | tr -cs '${from}' '${to}'`, (loc, v) => translate(loc, v ?? "", from, to, { others: true, squeeze: true }));
     }

@@ -289,7 +289,7 @@ export function show(st: Shell, v: string): Prints {
 | `f >file`, `f 2>&1`, `1>&3` | `redirect(st, { out: … }, () => …)`; a `Sink` is `"null"`, `"out"`, `"err"` or a function |
 | `f 2>/dev/null` | `quiet(st, () => …)` |
 
-`fork(st)` is the copy that these make, for a call that needs only that; `st.subshell` is true in it. A pipe's own text is whole text, with no newline dropped. Inside `redirect`, what is set is kept: it is the same shell. A stream the shell kept open under a number, `exec 3>&1`, is `st.out` kept in a constant, or in the state when another function writes to it.
+`fork(st)` is the copy that these make, for a call that needs only that; `st.subshell` is true in it. A pipe's own text is whole text, with no newline dropped. Inside `redirect`, what is set is kept: it is the same shell. What a caller fed by `|`, `<` or `<<<` is the argument `input`, right after `st`: `f <<< "$v"` is `f(st, `${v}\n`)`. Where it is `undefined`, the function reads the file it is told of. A function whose comment says "Reads standard input." has the program's own, by `stdinText` or `stdinLine`. A stream the shell kept open under a number, `exec 3>&1`, is `st.out` kept in a constant, or in the state when another function writes to it.
 
 ### Habit 2. Trimming is matching, and case is by the locale
 
