@@ -282,10 +282,10 @@ _follow_open() {
 }
 # follow_rows <plan> [<task>] -> FOLLOW_ROWS, the names any session's roster holds open for this run, one `<sid> TAB <name>
 # TAB <task>` each, `-` for a name bound to no task, readers too, and FOLLOW_WRITERS, those at work that take a writer's
-# place (`fill_takes_room`); less <task>'s own.
+# place (`fill_takes_room`), and FOLLOW_LEFT, those that have ended; less <task>'s own.
 follow_rows() {
   local s n r e t b id ids=""
-  FOLLOW_ROWS="" FOLLOW_WRITERS=""
+  FOLLOW_ROWS="" FOLLOW_WRITERS="" FOLLOW_LEFT=""
   bionic_need fill.sh fill_roster_holds || return 0
   while IFS=$'\t' read -r s n r e t b; do
     [ -n "$n" ] || continue
@@ -295,7 +295,7 @@ follow_rows() {
       while IFS=$'\t' read -r id _; do ! fill_row_launched "$id" "$n" || { b="$id"; break; }; done <<< "$ids"
     fi
     FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"${b:--}"$'\n'
-    [ "$e" != - ] || ! fill_takes_room "$1" "$b" "$t" || FOLLOW_WRITERS="$FOLLOW_WRITERS${FOLLOW_WRITERS:+, }$n"
+    ! fill_takes_room "$1" "$b" "$t" || case "$e" in -) FOLLOW_WRITERS="$FOLLOW_WRITERS${FOLLOW_WRITERS:+, }$n" ;; *) FOLLOW_LEFT="$FOLLOW_LEFT${FOLLOW_LEFT:+, }$n" ;; esac
   done < <(fill_plan_holds "$1")
 }
 # follow_places <plan> -> 0 with FOLLOW_FREE, the places left in the batch, and FOLLOW_TAKEN, the open tasks that hold

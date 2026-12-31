@@ -359,4 +359,26 @@ HO_OUT="$(export PATH="$HO:$PATH" HO GH_TOKEN=x GITHUB_TOKEN=x GH_ENTERPRISE_TOK
 expect_eq "HO1 in order: allow=file and no token; gh release create, gh pr list: the door's refusal (1); git ls-remote by https, by ssh: git's own rule (128); clone by path, by file://, push to a bare repository: work; the file's own gh wins" \
   "file uuu 1door 1door 128git 128git 0- 0- 0- 0own " "$HO_OUT"
 
+section "§CONFIG: a test file finds no CLAUDE_CONFIG_DIR; the runner's own asks still go where it says"
+# fails-when: a test file inherits the setting, so a hook under test writes under the person's folder; or a runner process
+# that asks the gate loses it, so the runner's own state leaves that folder.
+printf '%s\n' '#!/bin/bash' '. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"' \
+  'printf "%s\n" "${CLAUDE_CONFIG_DIR-unset}" > "$(dirname "$0")/../cf.log"' 'expect_eq "cf runs" 1 1' 'finish' > "$W/tests/cf.test.sh"
+( cd "$W" && git add -A && git commit -qm config ) >/dev/null 2>&1
+cf_run() {  # <dir> [--serial] — the setting exported as <dir>, no gate store named; prints rc|what the file saw|whether the gate filed there
+  mkdir -p "$1/bionic/gate/cost" "$1.home"; printf '80\n' > "$1/bionic/share"; printf '1:0.1:1:1700000000\n' > "$1/bionic/gate/cost/seed"; rm -f "$W/cf.log"
+  ( cd "$W" && env "${RT_ENV[@]}" env -u BIONIC_GATE_DIR HOME="$1.home" CLAUDE_CONFIG_DIR="$1" CLAUDE_CODE_SESSION_ID="$SID" \
+      bash tests/run.sh ${2:+"$2"} --only cf.test.sh >"$1.out" 2>&1 ); local rc=$?
+  printf '%s|%s|%s' "$rc" "$(cat "$W/cf.log" 2>/dev/null)" "$(grep -qs 'key=cf.test.sh' "$1"/bionic/gate/requests/* && echo filed || echo none)"
+}
+CF="$TMPROOT/cf"; mkdir "$CF"; CF_LIB="$W/payload/scripts/lib/suite.sh"
+expect_eq "CF1 the setting exported: a queued file and a --serial one find it unset, and each ask is filed under it (rc|seen|asks)" \
+  "0|unset|filed 0|unset|filed" "$(cf_run "$CF/a") $(cf_run "$CF/b" --serial)"
+cp "$CF_LIB" "$CF/suite.sh"; sed '/^BIONIC_SUITE_SCRUB=/s/ CLAUDE_CONFIG_DIR / /' "$CF/suite.sh" > "$CF_LIB"
+expect_eq "CF2 anchor: the one list of names a suite does not inherit holds the setting, and the mutant's lacks it (list|mutant)" "1|0" \
+  "$(grep -c '^BIONIC_SUITE_SCRUB=.* CLAUDE_CONFIG_DIR ' "$CF/suite.sh")|$(grep -c '^BIONIC_SUITE_SCRUB=.* CLAUDE_CONFIG_DIR ' "$CF_LIB")"
+expect_eq "CF3 mutant: with the name out of the list, a queued file and a --serial one are handed the setting" \
+  "0|$CF/m|filed 0|$CF/n|filed" "$(cf_run "$CF/m") $(cf_run "$CF/n" --serial)"
+cp "$CF/suite.sh" "$CF_LIB"
+
 finish
