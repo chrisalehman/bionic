@@ -106,7 +106,7 @@ ADOPT_TAIL_CAP=2000
 
 say()  { printf 'poker: %s\n' "$1"; }
 # DIE_SAID: the first refusal said. One that exits 1 broke a rule, which a lift opens; any other, and poker_un*, lacks a
-# fact no word supplies, and past one said with `no` the verb would do another act than the one typed: its exit says why. A
+# fact no word supplies, and past one said with `no` the verb would do another act than the one typed. A
 # refusal is said whole in one call, with each fault it lists, so the question of its lift shows them all. A check reads
 # no lift, since it writes nothing, not even the refusal kept for the question.
 die()  {  # <refusal> [no]

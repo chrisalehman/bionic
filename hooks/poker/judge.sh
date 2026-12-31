@@ -101,8 +101,8 @@ cur8_approved_head() {
 }
 
 # cur7_judge <7|8> -> returns when lib/proof.sh `facts_state` says every fact the plan owes holds at the working
-# branch's ref (`proof_branch_head`, never a checkout's head), set in PV_HEAD8; otherwise refuses `current <step>`,
-# exit 1, printing each owed line that does not hold. At 8 every matrix row must be ruled, and a plan that integrates
+# branch's ref (`proof_branch_head`, never a checkout's head), set in PV_HEAD8; else refuses `current <step>`,
+# exit 1, printing each owed line that does not hold. At 8 every matrix row is ruled, and a plan that integrates
 # (`units_release_asked`) also needs the release approval to hold at that head.
 # It judges on a fill no older than the log (`_PROOF_FRESH`).
 cur7_judge() {
@@ -111,14 +111,14 @@ cur7_judge() {
   wb="$(plan_working_branch "$PV_PLAN")"
   if [ -z "$wb" ]; then
     die "REFUSED — current: $step is admitted on the facts the run owes at the working head, and the plan names no working-branch:, so the regression is uncovered; add 'working-branch: <branch>' to the plan's header; the plan is unchanged." no
-    exit 1  # no lift: there is no head to judge
+    exit 1
   fi
   PV_HEAD8="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || PV_HEAD8=""
   case "$PV_HEAD8" in
     [0-9a-f]*) : ;;
     *)
       die "REFUSED — current: $step is admitted on the facts the run owes at the working head, and the working branch $wb names no commit here, so the regression is uncovered (there is no head to judge); the plan is unchanged." no
-      exit 1 ;;  # no lift: there is no head to judge
+      exit 1 ;;
   esac
   PV_ORDER="$(units_order "$PV_PLAN" 2>/dev/null)" || PV_ORDER=""
   PV_INTEG=""; ! units_release_asked "$PV_PLAN" 2>/dev/null || PV_INTEG=yes
@@ -147,7 +147,6 @@ cur7_judge() {
     exit 1
   fi
   if [ "$rc" -eq 2 ]; then
-    # No lift: the facts that do not hold are not known, so a yes would cover some nobody was shown.
     die "REFUSED — current: $step is admitted on the facts the run owes, and the judge could not deal this plan (facts_state exit 2); the plan is unchanged. The judge said:${err:+$'\n'$err}${out:+$'\n'$out}$said" no
     exit 1
   fi
@@ -175,8 +174,7 @@ $(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $5 == "failing" && !s[$2]
 COVER_FAILED
   die "REFUSED — current: $step is admitted only when every fact the run owes holds at the working head $PV_HEAD8, and these do not (facts_state):$said"$'\n'"Take the review or the regression run each line names and record it with proof-add, or release over a red one by a decision: session-poker.sh $OWED_OVER; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
   exit 1
-  # Lifted: the approval is a rule of its own.
-  [ "$step" != 8 ] || [ -z "$PV_INTEG" ] || cur8_approved_head
+  [ "$step" != 8 ] || [ -z "$PV_INTEG" ] || cur8_approved_head  # lifted
 }
 
 # current_admit -> everything `current <N>` asks before it appends, shared with `--check` so the two answer alike:

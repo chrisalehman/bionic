@@ -195,7 +195,7 @@ NESTED
 _wt_say() { printf '%s: %s\n' "${WORKTREE_CONTRACT_PROG:-spawn-worktree}" "$*"; }
 WT_REFUSED=""   # the last refusal
 WT_LIFTS=" past-judgment integrate-row unjudged goal-unverdicted disk-low brief-unrendered "
-wt_lift() {  # <refusal> -> 0 when a lift of it stands, for the act as WT_ACT holds it; else 1, WT_LIFT_SAID its lift line
+wt_lift() {
   WT_LIFT_SAID=""
   case "$WT_LIFTS" in *" ${1%% *} "*) ;; *) return 1 ;; esac
   bionic_need acts.sh lift_typed || return 1
