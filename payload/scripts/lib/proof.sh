@@ -700,18 +700,20 @@ cause_state() {
 # _proof_calls_load <plan> [<tree>] -> _PROOF_CALLS, `<record>#<n><TAB><newest whole call><TAB><held to><TAB><1 when stated>` per
 # finding, an older log's deferral a call; the decision that asks it, `<record>#<n><TAB><D<n>>`, comes first; 2 unread.
 _PROOF_CALLS=""; _PROOF_CALLS_IN=""
+# Each line is read in one walk, in the shell, so a load starts no program in a hook. An empty `mto=` is a call; only
+# an absent one leaves a deferral to say it.
 _proof_calls_load() {
-  local l id to d by of said
   _proof_findings_load "$1" "${2:-}" && _proof_fields || return 2
   [ "$_PROOF_CALLS_IN" != "$_PROOF_FINDINGS" ] || return 0
+  local l of _pc_ref _pc_d _pc_mto _pc_deferred _pc_mby _pc_mof _pc_said
   _PROOF_CALLS=""
   while IFS= read -r l; do
-    line_field_v id "$l" ref || continue
-    case "$l" in asked\|*) line_field_v d "$l" d; _PROOF_CALLS="$id"$'\t'"$d"$'\t\t\n'"$_PROOF_CALLS"; continue ;; esac
-    line_field_v to "$l" mto || { line_field_v d "$l" deferred && to=defer; }
-    line_field_v by "$l" mby; line_field_v of "$l" mof; line_field_v said "$l" said
-    [ "$by" = orchestrator ] || of=""
-    _PROOF_CALLS="$_PROOF_CALLS$id"$'\t'"$to"$'\t'"$of"$'\t'"${said:+1}"$'\n'
+    unset _pc_ref _pc_d _pc_mto _pc_deferred _pc_mby _pc_mof _pc_said
+    line_fields_v _pc_ "$l" ref d mto deferred mby mof said
+    [ -n "${_pc_ref+x}" ] || continue
+    case "$l" in asked\|*) _PROOF_CALLS="$_pc_ref"$'\t'"${_pc_d-}"$'\t\t\n'"$_PROOF_CALLS"; continue ;; esac
+    of=""; [ "${_pc_mby-}" != orchestrator ] || of="${_pc_mof-}"
+    _PROOF_CALLS="$_PROOF_CALLS$_pc_ref"$'\t'"${_pc_mto-${_pc_deferred+defer}}"$'\t'"$of"$'\t'"${_pc_said:+1}"$'\n'
   done <<< "$_PROOF_FINDINGS"
   _PROOF_CALLS_IN="$_PROOF_FINDINGS"
 }
