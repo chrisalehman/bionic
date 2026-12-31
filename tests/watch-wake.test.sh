@@ -641,7 +641,7 @@ section "§WAKE-COUNT: each hand-over of an act is one line of the run's log, wi
 # fails-when: the hand-over returns before it writes (WC1); news alone counted a turn (WC4); the watcher's pass answers (WC2);
 # an act answered by another's fact, or one the tick cannot see taken for settled (WC3, WC5).
 RWC="$(wh_fill wake-count)"; WC_P="$(ls "$RWC"/.bionic/docs/plans/*/*.plan.md)"; WC_F="$RWC/.bionic/tmp/watch-$SID"; : > "$TMPROOT/wc.old"
-wc_log() { bash -c '. "$1/reader.sh"; reader_lines "$(reader_log "$2")"' _ "$WP_LIB" "$WC_P" | sed -n "s/^run\/v1|ev=\(wake.*\)|at=.*/\1/p" ; }
+wc_log() { bash -c '. "$1/reader.sh"; reader_lines "$(reader_log "$2")"' _ "$WP_LIB" "$WC_P" | sed -n "s/^run\/v1|ev=\(w[ao]ke.*\)|at=.*/\1/p" ; }
 wc_new() { wc_log > "$TMPROOT/wc.now"; tail -n +$(( $(wc -l < "$TMPROOT/wc.old") + 1 )) "$TMPROOT/wc.now" | paste -sd' ' -; mv "$TMPROOT/wc.now" "$TMPROOT/wc.old"; }  # -> the lines since the last ask
 poke "$RWC" tick; expect_contains "WC0 precondition: the tick's list owes the ready row" "FILL"$'\t'"T3" "$(cat "$WC_F.owed")"
 WC_0="$(wc_new)"; wp_hand "$RWC" >/dev/null; wp_hand "$RWC" >/dev/null
