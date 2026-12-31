@@ -250,7 +250,7 @@ export async function differences<S extends Shell>(unit: Unit<S>, wanted: readon
   renameSync(fresh, work);
   modes();
 
-  const found: string[][] = wanted.map(() => []);
+  const found: string[][] = wanted.map((one) => (one.calls.length === 0 ? [`${one.name}: no call of it is given, so nothing is shown`] : []));
   for (const [i, one] of calls.entries()) {
     const right = shell[i];
     if (right === undefined) continue;

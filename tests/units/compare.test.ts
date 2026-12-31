@@ -227,7 +227,8 @@ describe("CALLS", () => {
     expect(said[2]).toContain("the shell made no such call");
   }, 60_000);
 
-  test("a function or a library that is not there is told of, and never passes", async () => {
+  test("a function with no call, and one or a library that is not there, is told of and never passes", async () => {
+    expect((await differences(toy, [{ name: "says", call: () => {}, calls: [] }]))[0]?.[0]).toContain("no call of it is given");
     const nothing = (): Said => 127;
     expect((await told(toy, [["not_a_function", nothing, { bash: PLAIN }]]))[0]).toContain("command not found");
     expect((await told({ ...toy, load: [join(place, "none.sh")] }, [["says", nothing, { bash: PLAIN }]]))[0]).toContain("no such file: ");
