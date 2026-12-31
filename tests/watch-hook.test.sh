@@ -214,4 +214,34 @@ expect_eq "HC2 the CLI gone, its file left behind: the watcher exits 0, silent, 
   "$WH_RC|$WH_OUT$WH_ERR|$(wh_field "$RHC" state)|$(wh_field "$RHC" why)"
 rm -f "$WP_CFG/sessions/$WH_CLI.json"
 
+section "§ASKED-TURN: the module that starts a turn is inside the plugin's own folder; in a real idle session an agent that hangs starts one, with nothing typed (AC-37.4)"
+# fails-when: the module is registered through the linked hooks folder, which Claude Code refuses in a checkout (AT0); its
+# timer is removed, so no turn starts (AT1); the turn starts and is not handed the act (AT2).
+# AT1 and AT2 run a real session and cost a few cents, so they run only where BIONIC_WALK_STAGED names the folder
+# tests/walk/stage.sh staged: BIONIC_WALK_STAGED=<W> bash tests/run.sh --only watch-hook.test.sh
+AT_M="$(jq -r '.modules[]' "$BIONIC_HOOKS_DIR/hooks.json")"; AT_F="$BIONIC_SCRIPTS_DIR/payload/${AT_M#../}"
+expect_eq "AT0 one module, a file of the plugin's own folder and no link, which reads the watcher's ask" "../scripts/watch.ts|file|1" \
+  "$AT_M|$([ -f "$AT_F" ] && [ ! -L "$AT_F" ] && echo file)|$(grep -c 'watch-\${await \$.session.id()}.turn' "$AT_F")"
+if [ -z "${BIONIC_WALK_STAGED:-}" ]; then echo "  AT1, AT2 not run: BIONIC_WALK_STAGED names no staged walk"
+else
+  . "$BIONIC_WALK_STAGED/drv/env.sh" || exit 1
+  SID="$(uuidgen | tr 'A-Z' 'a-z')"; RAT="$(make_repo wh-asked)"; new_roster "$RAT"; bound_ago "$RAT"; wh_fast "$RAT"
+  AT_P="$(wave_plan_at "$RAT" 'epic-99-fixture/wave-01-fixture.plan.md' "-" "| T1 | 4 | build | the writer's row | implementor | — | 60 | REQ-x | a.sh | active |")"; bind_marker "$RAT" "$AT_P"
+  at_turns() { jq -r 'select(.type == "result") | .origin.kind // "typed"' "$TMPROOT/at.jsonl" | paste -sd' ' -; }
+  at_took() { [ "$(at_turns)" = "$1" ]; }
+  mkfifo "$TMPROOT/at.in"
+  ( cd "$RAT" && exec env -i "${NESTED_ENV[@]}" "$BIONIC_WALK_CLAUDE" -p --session-id "$SID" "${NESTED_FLAGS[@]}" --input-format stream-json \
+      --output-format stream-json --verbose --debug-file "$W/cap/debug-asked-turn.log" < "$TMPROOT/at.in" > "$TMPROOT/at.jsonl" 2> "$TMPROOT/at.err" ) &
+  AT_PID=$!; exec 9> "$TMPROOT/at.in"
+  jq -nc '{type:"user",message:{role:"user",content:"Reply with the one word: ready"}}' >&9
+  wait_for 90 at_took typed; AT_1="$(at_turns)"
+  add_row "$RAT" name=h1 agent_id=ah1 deliverable="$RAT/absent-h1.md" duration="1 hour" launched_at="$(iso_ago 10800)"
+  wait_for 240 at_took "typed plugin"
+  expect_eq "AT1 one prompt typed; the session idle, the hung agent alone starts the second turn" "typed|typed plugin" "$AT_1|$(at_turns)"
+  expect_match "AT2 …which was asked for once, and was handed the act" "*how=asked|kind=NOTIFY|keys=NOTIFY:h1*how=handed|kind=NOTIFY|keys=NOTIFY:h1*" \
+    "$(grep -h '|ev=wake|' "$(plan_fixture_log "$AT_P")" | paste -sd' ' -)"
+  exec 9>&-; kill "$AT_PID" 2>/dev/null; wait "$AT_PID" 2>/dev/null
+  cp "$TMPROOT/at.jsonl" "$W/cap/asked-turn.jsonl"
+fi
+
 finish
