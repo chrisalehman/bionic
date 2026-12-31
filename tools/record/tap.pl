@@ -14,13 +14,12 @@ $0 = 'bionic-tap';   # a test that looks for the script's process by its line mu
 my $o = "$world/o";
 my $began = Time::HiRes::time();
 
-my $n = World::locked('calls', sub { World::append("$o/calls.n", '.'); -s "$o/calls.n" });
+# A call's number and its second are taken together, so that calls started at once count for a second each, in their order.
+my ($n, $clock) = World::locked('calls', sub { World::append("$o/calls.n", '.'); (-s "$o/calls.n", int((World::move(0, 1))[1])) });
 my $id = sprintf '%04d', $n;
 # The calls open now, but for those whose caller was killed outright with them: each says its own process.
 opendir my $open, "$o/open"; my @beside = sort { $a <=> $b } grep { /^\d+$/ && kill 0, World::slurp("$o/open/$_") || 0 } readdir $open; closedir $open;
 World::append("$o/open/$id", $$);
-World::move(0, 1);
-my $clock = int World::now();
 my $line = World::slurp("$o/output") =~ tr/\n//;   # how many lines the test had written when it started this
 my $before = World::folder($world, qw(t h p));
 my %env = %ENV;

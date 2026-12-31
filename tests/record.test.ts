@@ -217,6 +217,21 @@ describe("COMMIT", () => {
     expect(run("two", tapped.replace("# a door", 'echo plant >> "$1"'))).toEqual({ said: "plant\ndoor\n", recorded: 1, traced: `a\tdoor.sh ${join(world, "t/two")}\n` });
   }, 60_000);
 
+  test("doors started at once move the clock by a second each, in the order of their numbers", () => {
+    const world = join(TMP, "at-once", "r01");
+    for (const one of ["p/hooks", "t", "h", "o"]) mkdirSync(join(world, one), { recursive: true });
+    writeFileSync(join(world, "p/hooks/door.sh"), "#!/bin/bash\n");
+    writeFileSync(join(world, "o/test"), "a");
+    writeFileSync(join(world, "o/commit"), COMMIT);
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    writeFileSync(join(world, "p/hooks/door.sh"), `#!/bin/bash\n[ "\${BASH_SOURCE[0]}" != "$0" ] || . ${world}/o/tap.sh; :\n`);
+    const all = "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do /bin/bash p/hooks/door.sh & done; wait";
+    expect(spawnSync("/bin/bash", ["-c", all], { cwd: world, env: { PATH: `${join(world, "b")}:/usr/bin:/bin` } }).status).toBe(0);
+    const said = readdirSync(join(world, "o/calls")).filter((one) => one.endsWith(".json")).sort().map((one) => readFileSync(join(world, "o/calls", one), "utf8"));
+    expect(said.map((one) => [Number(field(one, /"n":([0-9]+)/)), Number(field(one, /"clock":([0-9]+)/))]))
+      .toEqual(Array.from({ length: 16 }, (_, i) => [i + 1, 1800032401 + i]));
+  }, 60_000);
+
   test("what a door asked of npm is kept with its call, in the fixed form", () => {
     const world = join(TMP, "asked-of-npm", "r01");
     for (const one of ["p/hooks", "t", "h", "o"]) mkdirSync(join(world, one), { recursive: true });
@@ -302,7 +317,7 @@ describe("TWICE", () => {
     expect(same(first, gone).out).toMatch(/^log: \d+ calls, 1 differ$/m);
   });
 
-  test("calls compared without times may differ in a time that stands in a name, and in no other number", () => {
+  test("calls compared without times may differ in a time that stands in a name and in a commit's short name, and in no other number", () => {
     const list = join(TMP, "loose.tsv");
     writeFileSync(list, "beside\ttest\tlog .*\tthe test starts several at once\n");
     const answering = (name: string, text: string): string => {
@@ -320,6 +335,62 @@ describe("TWICE", () => {
     const one = answering("one", "ruling r1800032409 of claim_1800032409.state\n");
     expect(loosely(one, answering("two", "ruling r1800032412 of claim_1800032411.state\n"))).toMatchObject({ rc: 0, err: "" });
     expect(loosely(one, answering("three", "ruling r2800032409 of claim_1800032409.state\n")).out).toMatch(/^log call 3 .*: out$/m);
+    // A commit's name holds its time, and an answer often gives the first seven or twelve digits of it alone.
+    const landed = answering("landed", "landed @ efb3d21, tag at efb3d21883da, 1234567 bytes, defaced\n");
+    expect(loosely(landed, answering("later", "landed @ 78152ba, tag at 78152babf24b, 1234567 bytes, defaced\n"))).toMatchObject({ rc: 0, err: "" });
+    expect(loosely(landed, answering("longer", "landed @ efb3d21, tag at efb3d21883da, 1234568 bytes, defaced\n")).out).toMatch(/^log call 3 .*: out$/m);
+    expect(loosely(landed, answering("worded", "landed @ efb3d21, tag at efb3d21883da, 1234567 bytes, effaced\n")).out).toMatch(/^log call 3 .*: out$/m);
+  });
+
+  test("a call whose input is a word drawn at random is still held to all it answers and does", () => {
+    const list = join(TMP, "input.tsv");
+    writeFileSync(list, "typed\tinput\tlog 3\tthe test types back a word that is drawn at random\n");
+    const given = (name: string, at: number, text: string): string => {
+      const made = copy(`input-${name}`, second);
+      const id = put(made, text);
+      replace(made, "log", at, (line) => line.replace(/"stdin":\{[^}]*\}/, `"stdin":{"id":"${id}","kind":"pipe"}`));
+      expect(calls(made, "log")[at]?.line).toContain(id);
+      return made;
+    };
+    const held = (a: string, b: string): Heard => {
+      const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, join(RECORD, "finish.pl"), "same", a, b, list], { encoding: "utf8" });
+      expect(heard.stderr).toBe("");
+      expect(heard.stdout).toMatch(/^log: 14 calls, /m);
+      return { rc: heard.status ?? -1, out: heard.stdout, err: heard.stderr };
+    };
+    const one = given("one", 2, "cbkfjl\n");
+    const two = given("two", 2, "odcjej\n");
+    expect(held(one, two).out).not.toMatch(/^log call 3 .*\bstdin\b/m);
+    expect(held(given("fourth", 3, "cbkfjl\n"), given("fourth-too", 3, "odcjej\n")).out).toMatch(/^log call 4 .*\bstdin\b/m);
+    const other = put(two, `f 0644 1800032400.000000 ${put(two, "x\n")} beside\n`);
+    replace(two, "log", 2, (line) => line.replace(/"after":"[0-9a-f]{40}"/, `"after":"${other}"`));
+    expect(held(one, two).out).toMatch(/^log call 3 .*\bafter\b/m);
+  });
+
+  test("where a commit holds the run's own path its name may differ, in an answer and in a folder, and nothing beside it", () => {
+    const list = join(TMP, "linked.tsv");
+    writeFileSync(list, "linked\tcommit\tlog 3\tthe test commits a link that names a folder by its whole path\n");
+    const linked = (name: string, at: number, commit: string, clock: string, mode = "0644"): string => {
+      const made = copy(`linked-${name}`, second);
+      const entry = (kind: string, how: string, text: string, called: string): string => `${kind} ${how} 1800032400.000000 ${put(made, text)} ${called}\n`;
+      const git = entry("d", "0755", entry("d", "0755", entry("f", "0444", `the object ${commit}`, commit), "objects") + entry("f", "0644", Buffer.from(commit, "hex").toString("latin1"), "index"), ".git");
+      const after = put(made, git + entry("f", mode, `${commit} ${clock}\n`, "ref"));
+      const out = put(made, `kept commit=${commit.slice(0, 12)} at ${clock}\n`);
+      replace(made, "log", at, (line) => line.replace(/"out":\{"id":"[0-9a-f]{40}"/, `"out":{"id":"${out}"`).replace(/"after":"[0-9a-f]{40}"/, `"after":"${after}"`));
+      return made;
+    };
+    const held = (a: string, b: string): string => {
+      const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, join(RECORD, "finish.pl"), "same", a, b, list], { encoding: "utf8" });
+      expect(heard.stderr).toBe("");
+      expect(heard.stdout).toMatch(/^log: 14 calls, /m);
+      return /^log call .*$/m.exec(heard.stdout)?.[0] ?? "";
+    };
+    const [x, y] = ["a12247d578dbcaea6fd89db4fb65124136e57939", "a73970e09d5314b4ac1e203daf4e0d6e82c67947"] as const;
+    const one = linked("one", 2, x, "1800032410");
+    expect(held(one, linked("two", 2, y, "1800032410"))).toBe("");
+    expect(held(one, linked("later", 2, y, "1800032411"))).toMatch(/^log call 3 .*: out, after \(ref\)$/);
+    expect(held(one, linked("open", 2, y, "1800032410", "0666"))).toMatch(/^log call 3 .*: after \(ref \(kind or mode\)\)$/);
+    expect(held(linked("fourth", 3, x, "1800032410"), linked("fourth-too", 3, y, "1800032410"))).toMatch(/^log call 4 .*: out, after \(/);
   });
 
   test("without the stand-in clock two makings differ", () => {
@@ -556,7 +627,7 @@ describe("TWICE", () => {
     const rows = lines(join(RECORD, "cannot-repeat.tsv")).filter((one) => !one.startsWith("#")).map((one) => one.split("\t"));
     expect(rows.length).toBeGreaterThan(3);
     for (const [name, where, pattern, reason, more] of rows) {
-      expect({ name, where: ["text", "line", "file", "time", "test"].includes(where ?? ""), more }).toEqual({ name, where: true, more: undefined });
+      expect({ name, where: ["text", "line", "file", "time", "input", "commit", "test"].includes(where ?? ""), more }).toEqual({ name, where: true, more: undefined });
       expect(() => new RegExp(pattern ?? "(", "gm")).not.toThrow();
       expect(reason ?? "").toMatch(/\w+ \w+ \w+/);
     }

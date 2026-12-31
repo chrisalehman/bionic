@@ -22,6 +22,8 @@ It records only inside the fence, and starts itself through `tools/ts/fenced.ts`
 - `line`: a line that begins so may be there or not.
 - `file`: a file at such a path may differ, or be there or not.
 - `time`: when the file or folder at such a path was last written may differ.
+- `input`: of the calls the pattern names, by test file and number, the standard input may differ and nothing else.
+- `commit`: of the calls the pattern names, by test file and number, the names of commits may differ, in the answers and in the folders, and git's own store with them. The test commits something that holds a path of the run, so the commit has another name in each run.
 - `test`: of the calls the pattern names, by test file and number, the shell itself runs several processes at once and does not fix their order, or it reads the system's clock. So the times, the names of commits (which hold a time), the `line`, the input of each call and the folders may differ. The doors, their order, arguments, answers and codes may not.
 
 A sum of a text that holds such a field cannot repeat either. The recorder keeps that text in `sums.tsv`, and the comparison goes by the text without its fields, not by the sum.
@@ -42,7 +44,7 @@ Only a test file that passes is recorded from. `ran.tsv` has a line for each: na
 | `output/<test>.txt` | All that a test file wrote, each check line in its place, of the files that failed too. |
 | `sums.tsv` | Sums the shell took of a text that holds a path of the run or a field that cannot repeat: sum, kind, id of the text. |
 | `doors.tsv` | Each door and how many recordings it has. |
-| `cannot-repeat.tsv` | The fields that cannot repeat, as they were when it was made. |
+| `cannot-repeat.tsv` | The fields that cannot repeat, as this folder named them when the recordings were put there. |
 | `began` | The commit, written first: what `--after` goes by. |
 | `made-in` | Three lines: the fixed run folder, the locale, the time zone. |
 | `unended.tsv` | Calls that never ended, because their test killed them and all around them. They have no recording. One may have ended just before that in another making: the comparison says so and does not count it. |

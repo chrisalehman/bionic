@@ -1,5 +1,5 @@
 # The fields of a recording that cannot repeat, for `record.sh same` and for the judge: name, where, pattern, reason, a tab between.
-# text: in any text or name of a recording what the pattern finds may differ, but for its first group. line: a line that begins so may be there or not. file: a file at such a path of a kept folder may differ, or be there or not. time: when the file or folder at such a path was last written may differ. test: of the calls so named, by test file and number, the times, the line, the input and the folders may differ, for the shell itself runs several processes at once there; the doors, their order, their arguments, answers and codes may not.
+# text: in any text or name of a recording what the pattern finds may differ, but for its first group. line: a line that begins so may be there or not. file: a file at such a path of a kept folder may differ, or be there or not. time: when the file or folder at such a path was last written may differ. input: of the calls so named, by test file and number, the standard input may differ and nothing else. test: of the calls so named, the times, the line, the input and the folders may differ, for the shell itself runs several processes at once there; the doors, their order, their arguments, answers and codes may not.
 unique-id	text	(\b[a-z]?[0-9]{9,10})-[0-9]+-[0-9]+-[0-9]+	made of the process number, a random number and a count, so that no two are the same
 pid	text	("(?:[A-Z_]*PID|SPY_HOLD)":"|"pid": ?|\b(?:run_)?pid=|→ kill |: its holder |\bis not this process \(|^pd-call\.|\bholder=|\blost=|\bsaid=|\brun=[0-9]+:|\bpid |\bclaim-(?:marker-)?|\bcarrier=|\bbionic-held-|\btoolu_typed|\bfixture-|^check watch_witness )[0-9]+	the machine numbers each process
 pid-name	text	^()[0-9]{2,6}(?=\.json$)	the session file is named by the number of its process
@@ -12,6 +12,9 @@ process-start	text	\b()(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} [ 0-9][0-9]
 seconds	text	(\bsecs=|\bseconds=|\bpass_s=|\bdesign check took: |^  rc=[0-9]+  \(.*, )[0-9]+	the shell's own counter of seconds reads the real clock
 bash-clock	text	^(- )(?!2027-01-1[56]T)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z(?= (?:evidence-gate|farm-out|notify) )	under a newer bash a hook takes the time of its log line from the system's clock, which nothing here can pin; a line with a pinned time is compared
 asked-word	text	^(asked=)(?!18000)[0-9]{8,10}$	the sum of a word that setup draws at random for the person to type back
+drawn-word	text	(\bThe word: )[a-p]{6}\b	that word, as the message to the person carries it
+typed-word	input	notify (200|202|203|205)	that word, as the test types it back
+real-path	text	^(p-)[0-9]{6,10}$	notify's test runs setup with the system's own programs alone, so this folder is named by the sum of the plugin's path as it really was
 ledger-clock	text	(\|(?:sent|at)=)(?!2027-01-1[56]T)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z(?=\|at=|$)	a test calls the ledger under the newest bash this Mac has, which takes the time of a line from the system's clock too; a line with a pinned time is compared
 ledger-age	text	( open )[0-9]+d [0-9]+h(?=, holds nothing)	how long a request with such a time has been open
 run-id	text	(\bid=|\bdebt )[0-9]+\.[0-9]+\.[0-9]+\b	the program names a run by its process number, a random number of the shell's and a count
@@ -19,7 +22,8 @@ detached-pid	text	^()[0-9]+\|[0-9]+(?=\|kept\|)	a program the test leaves runnin
 exam-name	text	(\b2027-01-15T[0-9]{6}Z)-[0-9]+\b	the opinion's exam names a run by the second and its process number
 exam-runs	file	(^|/)bionic-opinion-exam/	the runs of one second stand in the order of those numbers, and each says how many seconds its asks took
 log-length	text	(%2F[^ /]*\.log )[0-9]+	the length of a log that holds process numbers, which have one digit more or less in another run
-one-of-many	text	^(res\.)[0-9]+$	a test starts many processes at one claim, and each writes a file named by its number
+claim-race	file	^t/slots-test\.[0-9]+/l2$	the test sets six processes at one claim, and which wins, in which order they write and under which number is what it tries out; no recorded call works there
+killed-run	file	^t/slots-test\.[0-9]+/b4b/(k\.out|store/requests/1)$	the test kills a run outright, and whether the run's sampler says so before the next call or after it depends on the machine
 gate-order	file	^t/run-test\.[0-9]+/gate/requests/	the test asks for many runs at once, and which gets which number depends on the machine
 gate-mark	text	(\bBIONIC_GATE_MARK=|^)[0-9a-f]{24}(?= |$)	twelve bytes of the system's random device, so that no one can guess them
 shell-times	text	()(?<![0-9])[0-9]+m[0-9]+\.[0-9]{3}s	the shell's own count of the processor time it has used
@@ -30,22 +34,29 @@ progress	line	booked: progress 	a run is looked at while it goes on, so how many
 check-start	line	run/v1\|ev=check\|state=start\|	`ready` starts the row's check beside itself and does not wait for it, so whether the check has said that it began when the call ends depends on the machine
 check-beside	file	(^|/)(gate/leases(/.*)?|record/[^/]+/(check-[^/]+\.lock|line/[^/]+\.check\.log))$	what that check has written when the call ends
 check-folder	time	(^|/)(lw\.[0-9]+/repo\.[0-9]+|release-waiting/project)$	that check makes files in the project's folder, and may have done so or not when the call ends
-follower-start	file	^t/sp\.[0-9]+/starter/\.git/worktrees/	a tick starts the follower beside itself, which takes a checkout of its own, and may have done so or not when the tick ends
-follower-folder	time	^t/sp\.[0-9]+/starter$	and it makes that checkout's folder in the project's
+check-call	test	(pr-route-2 50|rehearsal-failed-review 66|landing-line-2 44)	in these calls that check has come so far that it has made its own folder in the project's, or it has not
+follower-folder	time	^t/sp\.[0-9]+/starter$	a tick starts the follower beside itself, which makes a file in the project's folder when it comes to it
+plugin-folder	time	^p$	the fence closes the system's temp folder, so bash makes the file behind a here-document in the folder it stands in, and a program that goes on beside its test does so whenever it comes to one
 python-tests	text	(^Ran [0-9]+ tests? in )[0-9.]+(?=s$)	Python's own tests say how long they took
 pid-file	file	(^|/)([^/]*\.)?pid$	holds a process number alone
 own-pids	file	(^|/)(pids|cmd\.kid|kid\.kid|ctl\.up|ds\.pid-answer)$	a test's own note of the processes it started, by number and start
 run-cost	file	(^|/)(gate|store)/(cost/[^/]+|factor)$	the processor time the gate has seen a run take, by which it judges the next
 linked-commit	file	(^|/)r6b/\.git$	spawn-worktree's test commits a link that names a folder by its whole path. git keeps a link's words as they are, so the name of the run's folder is in the commit's name. The folder beside this one is compared
-linked-create	test	spawn-worktree 30	the call that is given that commit by its name
+linked-name	commit	(spawn-worktree 30|landing-line-1 (1[1-9]|[2-9][0-9])|landing-line-3 ([89]|[1-9][0-9]))	the call that is given that commit by its name; and in these two files the test commits such a link too, and keeps that repository to its end
+publish-race	file	^t/world\.[0-9]+/(p5-[^/]*|lw\.000015/repo\.000005/\.git)$	landing-line-3 lets two processes publish at once before its fourth call, and which comes first is what it tries out; no recorded call works there
+start-cost-twenty	text	^(starts=)[0-9]+$	how long this machine takes to start twenty programs, as the runner measures it
 bash-trace	file	(^|/)\.trace$	a test's own trace of the lines of bash a hook ran, with process numbers; no answer of the hook
 watcher	test	(patrol-revive|watch|watch-hook|watch-wake) .*	the watcher goes on beside its test, so how often it has looked and rested when the test comes back depends on the machine
+follower-start	test	session-poker-4 32	this tick starts the follower beside itself, which asks the gate and takes a checkout of its own, and how far it has come when the tick ends depends on the machine
+run-end	text	^(key=cl-full\n(?:.*\n)*?ended=)[0-9]+	pr-route-2 leaves a run going beside its next call, and whether it ends before that call or after it depends on the machine
+witness	test	(pr-route (19[7-9]|20[0-9]|210)|doctor-restart 4[45])	the test starts the real watcher, whose witness goes on after it and sleeps ten seconds at a time; each such sleep moves the clock at its end, and whether that comes before the next call or after it depends on the machine
 own-clock	test	(speed|time-target) .*	the test runs the doors under a newer bash, which takes the time from the system's clock itself, and with Homebrew's git before the stand-in
+detached	test	booked .*	the test detaches its runs and goes on, so which second each is let in, writes and ends in depends on the machine
 at-once	test	inbox ([6-9]|[1-9][0-9]+)	the test starts eight calls of one hook at once, and which of them takes the ruling is the first to come; a judgement in the background then holds up the clock
 git-object-time	time	(^|/)\.git/objects/	git gives an object it already holds a new time when the same content is stored again, and leaves that out when it thinks it needless
-gate-time	time	(^|/)(gate|store)(/[^/]+)?$	runs that wait at the gate look at it again and again, and write there each time
+gate-time	time	(^|/)(gate|store)(/[^/]+|/requests/[0-9]+)?$	runs that wait at the gate look at it again and again, and write there each time, in their own requests too
 gate-looks	text	^(looks=)[0-9]+	how many times a waiting run has looked at the gate
-gate-notes	file	(^|/)(gate|store)/(lock|reach|\.reach\.ref|idle)$	the gate's lock while a look is under way, and its notes of who looked last
+gate-notes	file	(^|/)(gate|store)/(lock|reach|\.reach\.ref|idle|head)$	the gate's lock while a look is under way, and its notes of who looked last, who stands first and how many were in then
 deadline-race	file	^t/hook-timeout-test\.[0-9]+/late/\.git/bionic-seal/[^/]+\.log$	the test gives a hook one second, and whether the hook is done before that depends on the machine: its log has a line more when it is not
 gate-number	text	(\bstop-run[ \t]+|\brequest |\badmission )[0-9]+	the test names its own requests by the length of a list of process numbers, and the gate counts on from there
 gate-asks	test	gate 7	before this call the gate's own test has asked the gate many times at once by its functions, and which ask got which number, after how many looks, depends on the machine

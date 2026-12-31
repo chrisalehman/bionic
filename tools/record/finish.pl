@@ -110,7 +110,11 @@ sub doors {
 
 # ---- the comparison
 
-my (@FIELDS, @FILES, @TIMES, @LINES, @TESTS);
+my (@FIELDS, @FILES, @TIMES, @LINES, @INPUTS, @COMMITS, @TESTS);
+# The name of a commit, whole or cut short: it has both digits and letters, as a count or a word has not. $NAMES says that the
+# call in hand is one where such names may differ.
+my ($COMMIT, $NAMES); BEGIN { $COMMIT = qr/\b(?=[a-f]*[0-9])(?=[0-9]*[a-f])[0-9a-f]{7,40}\b/ }
+sub text_of { my $t = masked(@_); $t =~ s/$COMMIT/<commit>/g if $NAMES; $t }
 # A text without the fields that cannot repeat. A sum of a text goes by that text without them, and the text's length with it.
 sub masked {
   my ($t, $sums) = @_;
@@ -121,17 +125,17 @@ sub masked {
 # Each sum of a recording as [the sum of its text without those fields, the text's length].
 sub sums_of {
   my ($kept, $read) = @_; my (%id, %of); for (split /\n/, World::slurp("$kept/sums.tsv")) { my ($s, undef, $id) = split /\t/; $id{$s} //= $id }
-  my $self; $self = sub { my ($s) = @_; my $id = $id{$s} or return; $of{$s} //= do { my $t = $read->($id); $of{$s} = ['itself', 0]; [Digest::SHA::sha1_hex(masked($t, $self)), length $t] } };
+  my $self; $self = sub { my ($s) = @_; my $id = $id{$s} or return; my $k = $NAMES ? "$s named" : $s; $of{$k} //= do { my $t = $read->($id); $of{$k} = ['itself', 0]; [Digest::SHA::sha1_hex(text_of($t, $self)), length $t] } };
 }
 sub same {
   my ($a, $b, $list) = @_;
   # A time of the pinned clock or, under a newer bash, of the system's, alone or in a name, how long something has gone on, and
   # the name of a commit, which holds its time.
-  my $time = qr/\b20[0-9]{2}-[0-9]{2}-[0-9]{2}(?:T[0-9:]{8}Z)?|(?<![0-9])1[78][0-9]{8}(?![0-9])|\b[0-9]{1,2}:[0-9]{2} [AP]M\b|\belapsed=[0-9]+s|\b(?:[0-9]+m )?[0-9]+s\b|\b[0-9a-f]{40}\b/;
-  # cannot-repeat.tsv: <name> TAB <text|line|file|time|test> TAB <pattern> TAB <reason>. In a text the first group stays and the rest goes.
+  my $time = qr/\b20[0-9]{2}-[0-9]{2}-[0-9]{2}(?:T[0-9:]{8}Z)?|(?<![0-9])1[78][0-9]{8}(?![0-9])|\b[0-9]{1,2}:[0-9]{2} [AP]M\b|\belapsed=[0-9]+s|\b(?:[0-9]+m )?[0-9]+s\b|$COMMIT/;
+  # cannot-repeat.tsv: <name> TAB <text|line|file|time|input|commit|test> TAB <pattern> TAB <reason>. In a text the first group stays and the rest goes.
   for (World::fields($list)) {
     my ($name, $in, $re) = @$_;
-    if ($in eq 'text') { push @FIELDS, [qr/$re/m, $name] } elsif ($in eq 'line') { push @LINES, qr/^(?:$re).*\n/m } elsif ($in eq 'file') { push @FILES, qr/$re/ } elsif ($in eq 'time') { push @TIMES, qr/$re/ } elsif ($in eq 'test') { push @TESTS, qr/^(?:$re)$/ } else { die "cannot-repeat.tsv: neither text, line, file, time nor test: $in\n" }
+    if ($in eq 'text') { push @FIELDS, [qr/$re/m, $name] } elsif ($in eq 'line') { push @LINES, qr/^(?:$re).*\n/m } elsif ($in eq 'file') { push @FILES, qr/$re/ } elsif ($in eq 'time') { push @TIMES, qr/$re/ } elsif ($in eq 'input') { push @INPUTS, qr/^(?:$re)$/ } elsif ($in eq 'commit') { push @COMMITS, qr/^(?:$re)$/ } elsif ($in eq 'test') { push @TESTS, qr/^(?:$re)$/ } else { die "cannot-repeat.tsv: neither text, line, file, time, input, commit nor test: $in\n" }
   }
   my ($ra, $rb) = (reader($a), reader($b)); my ($sa, $sb) = (sums_of($a, $ra), sums_of($b, $rb)); my ($all, $bad, $loosely, %kinds) = (0, 0, 0);
   for (['commit', "$a/commit", "$b/commit"], ['made-in', "$a/made-in", "$b/made-in"]) { my ($n, $x, $y) = @$_; die "same: the two differ in $n\n" if World::slurp($x) ne World::slurp($y) }
@@ -140,16 +144,16 @@ sub same {
   for my $test (@both) {
     # A call goes by its number. One that its test killed has no recording, and it may have ended just before that in one making.
     my ($x, $y) = (numbered($a, $test), numbered($b, $test)); my ($killed_x, $killed_y) = (killed_of($a, $test), killed_of($b, $test)); my $differ = 0;
-    my $loose; my $text = sub { $loose ? masked(@_) =~ s/$time/<time>/gr : masked(@_) }; my $these = 0;
+    my $loose; my $text = sub { $loose ? text_of(@_) =~ s/$time/<time>/gr : text_of(@_) }; my $these = 0;
     for my $n (in_order(keys %{{ %$x, %$y }})) {
       my ($p, $q) = ($x->{$n}, $y->{$n}); my @why;
       if ($p ? !$q && $killed_y->{$n} : $killed_x->{$n}) { printf "%s call %d %s: not ended in the %s, for its test killed it\n", $test, $n, ($p // $q)->{door}, $p ? 'second' : 'first'; next }
-      $all++; $loose = grep { "$test $n" =~ $_ } @TESTS; $these++ if $loose;
+      $all++; $loose = grep { "$test $n" =~ $_ } @TESTS; $these++ if $loose; $NAMES = grep { "$test $n" =~ $_ } @COMMITS;
       if (!$p || !$q) { @why = ('call') }
       else {
         push @why, $_ for grep { ($p->{$_} // '-') ne ($q->{$_} // '-') } qw(commit test door bash umask code signal), $loose ? () : qw(clock line);
         for my $k (qw(args script cwd env)) { push @why, $k if $text->(World::json($p->{$k}), $sa) ne $text->(World::json($q->{$k}), $sb) }
-        for my $k ($loose ? () : 'stdin', qw(out err)) {
+        for my $k ($loose || (grep { "$test $n" =~ $_ } @INPUTS) ? () : 'stdin', qw(out err)) {
           my ($i, $j) = ($p->{$k}{id}, $q->{$k}{id});
           push @why, $k if $p->{$k}{kind} ne $q->{$k}{kind} || defined $i != defined $j || (defined $i && $i ne $j && $text->($ra->($i), $sa) ne $text->($rb->($j), $sb));
         }
@@ -170,19 +174,19 @@ my %TREE;
 sub tree {
   my ($one, $other, $x, $y, $at) = @_;   # a recording is its reader and its sums
   return () if $x eq $y;
-  return @{$TREE{"$x $y"}} if $TREE{"$x $y"};
-  my @names; my @t = map { my ($r, $s, $id) = @$_; my %n; for (split /\n/, $r->($id)) { my ($kind, $mode, $time, $of, $name) = split / /, $_, 5; $time =~ s/\..*//; my $m = masked($name, $s); $m .= '+' while $n{$m}; $n{$m} = [$kind, $mode, $time, $of, $name] } \%n } [@$one, $x], [@$other, $y];
+  my $key = "$x $y $NAMES"; return @{$TREE{$key}} if $TREE{$key};
+  my @names; my @t = map { my ($r, $s, $id) = @$_; my %n; for (split /\n/, $r->($id)) { my ($kind, $mode, $time, $of, $name) = split / /, $_, 5; $time =~ s/\..*//; my $m = text_of($name, $s); $m .= '+' while $n{$m}; $n{$m} = [$kind, $mode, $time, $of, $name] } \%n } [@$one, $x], [@$other, $y];
   my %all = map { $_ => 1 } map { keys %$_ } @t;
   for my $name (sort keys %all) {
     my ($p, $q) = map { $_->{$name} } @t;
-    next if grep { "$at$name" =~ $_ } @FILES;
+    next if grep { "$at$name" =~ $_ } @FILES, $NAMES ? qr{(?:^|/)\.git/(?:objects|(?:worktrees/[^/]+/)?index)$} : ();   # git's store and its index name each object by what it holds
     if (!$p || !$q) { push @names, $name . ($p ? ' (in the first alone)' : ' (in the second alone)'); next }
     if ($p->[0] ne $q->[0] || $p->[1] ne $q->[1]) { push @names, "$name (kind or mode)"; next }
     if ($p->[2] ne $q->[2] && !grep { "$at$name" =~ $_ } @TIMES) { push @names, "$name (time)"; next }
     next if $p->[3] eq $q->[3];
     if ($p->[0] eq 'd') { push @names, map { "$name/$_" } tree($one, $other, $p->[3], $q->[3], "$at$name/") }
-    elsif (masked($one->[0]->($p->[3]), $one->[1]) ne masked($other->[0]->($q->[3]), $other->[1])) { push @names, $name }
+    elsif (text_of($one->[0]->($p->[3]), $one->[1]) ne text_of($other->[0]->($q->[3]), $other->[1])) { push @names, $name }
   }
-  $TREE{"$x $y"} = \@names;
+  $TREE{$key} = \@names;
   @names;
 }

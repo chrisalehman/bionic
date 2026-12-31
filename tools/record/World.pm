@@ -65,13 +65,14 @@ sub at {
   wantarray ? @{$m->[$lo]}[1, 2] : $m->[$lo][1];
 }
 sub now { scalar at(Time::HiRes::time()) }
-sub move { my ($after, $by) = @_; my $t = Time::HiRes::time(); append("$W/o/clock", sprintf("%.6f %.3f %s\n", $t + $after, scalar(at($t)) + $by, "$$-$t")); unlink "$W/o/naps"; "$$-$t" }
+# Gives who said it and the pinned time it moves to.
+sub move { my ($after, $by) = @_; my $t = Time::HiRes::time(); my $to = at($t) + $by; append("$W/o/clock", sprintf("%.6f %.3f %s\n", $t + $after, $to, "$$-$t")); unlink "$W/o/naps"; ("$$-$t", $to) }
 # A sleep moves the clock at its end, and only if it is not ended before: a shell that waits no more than ten seconds for
 # something kills its sleep when that comes. The process stays the system's own sleep, so a process of no kin watches it, by
 # a pipe that closes when it ends, and holds nothing else of it.
 sub sleeps {
   my ($n, $lasts) = @_;
-  my $end = Time::HiRes::time() + $lasts; my $who = move($lasts, $n);
+  my $end = Time::HiRes::time() + $lasts; my ($who) = move($lasts, $n);
   local $^F = 1000; pipe my $r, my $w or return;
   if (my $p = fork // return) { waitpid $p, 0; close $r; POSIX::dup(fileno $w); return }
   POSIX::setsid(); POSIX::_exit(0) if fork;
