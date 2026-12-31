@@ -31,12 +31,12 @@ A test is started as `bun tools/ts/fenced.ts bun test <file>`, with the file's p
 | `set -o pipefail`, `set -u`, `set -f`, `shopt -s nocasematch` | `st.options` |
 | `${BASH_VERSINFO[0]}` | `st.bash`, asked by `atLeast(st.bash, 4, 2)` |
 | `f() { …; }` over a function that is there | `st.standIns.f` |
-| `declare -F f`, `type -t f`, "is this library loaded" | `st.loaded.has("agents.sh")` |
+| `declare -F f`, `type -t f`, "is this library loaded" | `st.loaded.has("payload/scripts/lib/agents.sh")` |
 | `>&2`, standard output | `st.err(…)`, `st.out(…)` |
 
 A list in the state is replaced, never changed in place: `st.LIST = [...st.LIST, x]`. A subshell's copy shares it.
 
-`st.loaded` matters because one program holds every library, while a script had only those it loaded, and some functions answer differently for that. The door adds each library its script loads.
+`st.loaded` matters because one program holds every library, while a script had only those it loaded, and some functions answer differently for that. The door adds each library its script loads. Each is named by its path in the repository, as `MAP.tsv` writes it, because two files can have one base name: `payload/scripts/lib/line.sh` and `hooks/poker/line.sh` hold other functions.
 
 ## 2. The eight ways a function answers
 
@@ -772,7 +772,13 @@ The recorded calls are too gentle to be the only judge: with `>` changed to `>=`
 - each bound of a comparison: one below, the same, one above, and two that are equal;
 - the locales `C`, `C.UTF-8` and `en_US.UTF-8`, where a class, a range, an order or a length decides.
 
-Starting the shell is what costs. One start serves many calls: a script loads the library once, runs every call in a subshell and marks where each answer ends.
+`tests/units/compare.ts` makes the comparison: one line for a function, `same("<name>", <function>, …calls)`, and its first lines say the rest. Starting the shell is what costs, so one start serves many calls.
+
+A function may call one of another unit whose body is not written yet. You ask for nothing: while your function runs, the comparison has such a callee answered by the same function of the recorded shell, with your state's variables handed over, and puts what it printed, returned and set back into your state. A written body is always called as it is, so the stand-in is gone the day the body lands.
+
+- The run prints which functions the shell answered for, and `await <comparison>.stoodIn()` gives the list for the test file. Put it in your record: that much of your proof rests on the shell's own callee.
+- A function of the module you compare is never stood in for. A unit hands in with every body of its own written, and its callees either written or stood in for.
+- A callee that is handed a function, that sets a trap, or that is called while `st.standIns` holds one, cannot be asked of the shell. The call fails and names it. Compare such a function when its callee is written, or write the callee's answer by hand in that one call, and say so in your record.
 
 A fault planted in your own module, one for each function, shows whether a call would catch it.
 
