@@ -1316,6 +1316,40 @@ expect_eq "(FA3) AC-33.5 the queue's store cannot be written, no build task open
 fw_go "$RW" >/dev/null; wait_for 30 fw_has "$RW" follow 1; wait_for 10 fw_idle "$RW"
 expect_eq "(FA3b) …and once it can, the next start runs the same version" "$HW|1" "$(fw_runs)|$(fw_n "$RW" follow)"
 
+section "§WAITS-PROOF: an ended task whose landing waits on a proof it cannot bring, a walk's own or the whole run's, holds no due whole run and is said apart; any other ended task holds it"
+# fails-when: the due run waits for a walk nobody has proved (WP2, WP4), or for the check task that waits on that run (WP3,
+# WP4); or it starts past an agent at work (WP1, WP6), a proved walk (WP5), a tree returned for a failed check (WP7), a
+# walk that has a tree, has not met its contract or is another plan's (WP8).
+fw_sig wp-a; RWP="$(fw_world)"; PWP="$(ll_plan "$RWP")"; WPD=.bionic/docs/record/wave-x; WPR="$RWP/.bionic/tmp/roster-$WORLD_SID.state"
+printf '| %s | 4 | %s | reads | — | 10 | REQ-1 | %s/%s.md | — |\n' W1 walk "$WPD" W1 K1 test "$WPD" K1 >> "$PWP"
+for t in W1 K1; do echo read > "$RWP/$WPD/$t.md"; printf 'run/v1|ev=dispatch|row=%s|name=wx-%s|at=2026-10-04T00:11:00Z\n' $t $t >> "$(ll_log "$RWP")"; done
+fw_set "$RWP" base-sha "$(ll_head "$RWP")"; fw_set "$RWP" regression 1; fw_ten "$RWP" 1; HWP="$(ll_head "$RWP")"
+wp_on() {  # <task>:<its end, - at work>[:<field>=<value>] ... — the roster holds these agents alone
+  local a t e f; : > "$WPR"
+  for a; do IFS=: read -r t e f <<< "$a"
+    ll_launch "$RWP" "$t" "" status=confirmed teammate_id=t deliverable="$WPD/$t.md" ${f:+"$f"}
+    [ "$e" = - ] || printf 'turn-end/v1|at=2026-10-05T00:00:00Z|name=wx-%s|agent_id=b00%s|state=%s\n' "$t" "$t" "$e" >> "$WPR"; done
+}
+wp() { wp_on "$@"; follow_hold "$PWP"; printf '%s|%s|%s' "${FOLLOW_OPEN:-}" "${FOLLOW_ENDED:-}" "${FOLLOW_PASSED:-}"; }   # -> at work|ended and holding|passed over
+expect_eq "(WP1) both at work: both hold the due run" "wx-W1, wx-K1||" "$(wp W1:- K1:-)"
+expect_eq "(WP2) the walk ended, no proof of it: it holds nothing" "||wx-W1 on walk proof" "$(wp W1:MET)"
+expect_eq "(WP3) the check task ended, waiting on this very run: it holds nothing" "||wx-K1 on proven" "$(wp K1:MET)"
+expect_eq "(WP6) the walk sent back to work: it holds the run" "wx-W1||" "$(wp_on W1:MET; sed -n '/^roster/s/confirmed/duplicate-start/p' "$WPR" >> "$WPR"; follow_hold "$PWP"; echo "$FOLLOW_OPEN|$FOLLOW_ENDED|${FOLLOW_PASSED:-}")"
+line_returned_event "$PWP" row=T1 why=check-failed "commit=$(git -C "$RWP/.worktrees/T1" rev-parse HEAD)" >/dev/null
+expect_eq "(WP7) a build task ended, returned for a failed check: it holds the run beside the walk that does not" "|wx-T1|wx-W1 on walk proof" "$(wp T1:MET W1:MET)"
+expect_eq "(WP8) a walk that ended unmet, and one of another plan: each holds the run" "|wx-W1| |wx-W1|" "$(wp W1:UNMET) $(wp W1:MET:plan=none)"
+wp_on W1:MET K1:MET
+WP_T="$(cd "$RWP" && BIONIC_PROBE_BUSY_CORES=2.7 CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick 2>&1)"
+expect_eq "(WP2a) the landing's own refusals, for want of each proof" "1 1" \
+  "$(/usr/bin/grep -c 'NOT-LANDED W1 .*no walk proof names its record' <<< "$WP_T") $(/usr/bin/grep -c ' K1 .*no whole run.s proof stands' <<< "$WP_T")"
+expect_contains "(WP2b) …and the tick says both apart" "ended, holding nothing: wx-W1 on walk proof, wx-K1 on proven; no other agent is open" "$WP_T"
+expect_eq "(WP4) both ended and the machine quiet: the run starts (rc 0)" "0" "$(fw_go "$RWP" | cut -d'|' -f1)"
+expect_true "(WP4a) …at the newest version" wait_for 30 fw_ran "$HWP"; wait_for 30 fw_has "$RWP" follow 1; wait_for 10 fw_idle "$RWP"
+fw_ten "$RWP" 1; proof_event "$PWP" kind=walk head="$HWP" "evidence=record/wave-x/W1.md"
+expect_eq "(WP5) the walk proved: its landing is this session's, and it holds the next run" "|wx-W1|" "$(wp W1:MET)"
+printf 'run/v1|ev=tree|row=K1|path=.worktrees/T2|at=2026-10-04T00:12:00Z\n' >> "$(ll_log "$RWP")"
+expect_eq "(WP8a) a check task with a tree lands through ready: it holds the run" "|wx-K1|" "$(wp K1:MET)"
+
 section "§TIMED-QUIET: a due timed run waits while an agent is open or the machine is loaded, holds new starts, then runs (AC-5.1)"
 # fails-when: the free-machine test is asked for a whole run alone, so a timed file runs beside an agent or a busy machine;
 # or a due timed run holds no start, so agents started one after another keep it waiting for ever.

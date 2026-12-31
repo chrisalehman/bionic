@@ -889,6 +889,8 @@ tick_review_act() {
 tick_waits() {
   local s ev act="" q
   case " ${TICK_WAITED:-} " in *" $1 "*) return 0 ;; esac
+  # A walk owes its registration, which its refusal names.
+  s=$'\n'"$1"$'\t[^\t]*\twalk\t'; [[ ! $'\n'"$(units_rows "$POKER_RUN_PLAN")" =~ $s ]] || return 1
   s="$(units_state "$POKER_RUN_PLAN" "$1" 2>/dev/null)"
   case "$s" in "waiting "*) ev="${s#waiting }"; TICK_WAITED="${TICK_WAITED:-} $1" ;; *) return 1 ;; esac
   tick_late "$ev" || { say "WAITING $1 on $ev — $2"; return 0; }
@@ -1461,7 +1463,7 @@ EOF
     TICK_ACKED_NAMES="|"
     OPEN_NAMES=""
     # Every row not acked, the stop wall's predicate. `OPEN` drops a met row whose agent has ended (lib/fill.sh
-    # `fill_open_agents`), kept in TICK_LEFT: it does no work, and holds a due whole run until its work is registered.
+    # `fill_open_agents`), kept in TICK_LEFT: it does no work, and may hold a due whole run until its work is registered.
     TICK_LEFT=""
     TICK_AT="$(fill_open_agents "$ROSTER_FILE" "$REPO_REAL/.bionic/tmp/sweeper-$SESSION_ID.state" "$SESSION_ID")"
     TICK_UNACKED_NAMES=""
@@ -1962,8 +1964,8 @@ EOF
     # Run under one parse of the table, in this shell.
     tick_schedule() {
     gate_report "$REPO_REAL" "$SESSION_ID"
-    # This tick's acks and orders are written, so its rosters are read once for every fill below.
-    [ -z "${SCHED_PLAN:-}" ] || fill_plan_holds "$SCHED_PLAN" keep
+    # This tick's acks and orders are written, so its rosters, and the hold they make, are read once for every fill below.
+    [ -z "${SCHED_PLAN:-}" ] || { fill_plan_holds "$SCHED_PLAN" keep; _fill_held "$SCHED_PLAN"; }
     tick_started
 
     tick_plan_report
