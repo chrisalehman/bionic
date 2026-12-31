@@ -167,8 +167,6 @@ rigor: double
 scale: wave
 working-branch: wave/01-x
 base-sha: abc1234
-cleanup_on_finish: true
-use_worktree: false
 surface_type: none
 language: none
 has_ui: false
