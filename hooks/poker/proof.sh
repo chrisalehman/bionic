@@ -1728,7 +1728,7 @@ PF_PAIRS_LIST
       say "finding-move — $(clean "$FM_ID") to $FM_TO, by $(clean "$FM_WHO"): its move is in the run's log."
     fi
     [ -z "$FM_LEAST" ] || say "finding-move — the least a fix costs now: $FM_LEAST."
-    # A drop ends the fix of every cause its task was born of, so the others are named beside it.
+    # A drop ends the fix of every cause its task was born of, so the others are named.
     [ "$FM_TO" != defer ] || while IFS=$'\t' read -r FM_T FM_O; do
       [ -z "$FM_T" ] || say "finding-move — $FM_T is its open fix task${FM_O:+, which fixes $(clean "$FM_O") too}, and this call drops none: bash ${HOOK_DIR}/session-poker.sh task-add $FM_T --drop --why '<why>'"
     done <<< "$(units_born_findings "$PV_PLAN" 2>/dev/null | awk -F'\t' -v f="$FM_ID" '$2 ~ /^(landed|dropped)$/ { next } $3 == f { t[++n] = $1; next }

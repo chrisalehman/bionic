@@ -1052,9 +1052,9 @@ fc_unpage "$FC_REC/weighed.md"
 section "§OVERTURNED: the person's word turns a call round: a cause they call to fix holds the release, and one they call to ship joins the Known limits (AC-6.2)"
 # fails-when: a cause the person calls to fix still ships, or no fix row is printed for it; one they call to ship stays out of the
 # Known limits, or its open fix task is dropped, or not named with the command that drops it and each other cause it fixes; a later call of the orchestrator's replaces theirs.
-ov_kl() { fc_in "$POKER" pr-facts 2>/dev/null | gc -x -- '- Writer 1 fails.'; }  # -> 1 when the Known limits hold the cause's sentence
-ov_n() { gc "|ev=finding|ref=$GR_EV#1|" "$FC_LOG"; }  # -> the calls the log holds on the cause
-ov_turn() {  # <fix|defer> -> the person's call on the cause, typed at the prompt: OV_SAID its words, OV_T its exit and the log's line of it; OV_L each later call of the orchestrator's, and the lines those wrote
+ov_kl() { fc_in "$POKER" pr-facts 2>/dev/null | gc -x -- '- Writer 1 fails.'; }  # -> 1 when the Known limits hold its sentence
+ov_n() { gc "|ev=finding|ref=$GR_EV#1|" "$FC_LOG"; }  # -> the calls on it
+ov_turn() {  # <fix|defer> -> the person's call, typed at the prompt: OV_SAID its words, OV_T its exit and its log line; OV_L each later call of the orchestrator's, and the lines those wrote
   local c n
   poke "$RFC" finding-move "$GR_EV#1" "$1" --why 'my word' --starter person; OV_SAID="$OUT"
   OV_T="$RC|$(gc "|ref=$GR_EV#1|to=$1|by=$GIT_AUTHOR_NAME|" "$FC_LOG")"; n="$(ov_n)"; OV_L=""
@@ -1064,17 +1064,17 @@ ov_turn() {  # <fix|defer> -> the person's call on the cause, typed at the promp
 gr_review "$(gr_call 1 defer)
 $(gr_call 2 defer)"
 OV_B="$(gr "$FC_R")$(ov_kl)"; ov_turn fix; OV_G="$(gr "$FC_R")$(ov_kl)"; poke "$RFC" task-add --findings "$GR_EV"; OV_ROW="$(printf '%s\n' "$OUT" | gc '^| T7 | .* Fix weighed#1\. ')"; fc_release
-expect_eq "OT-1 shipped to fix: a cause that shipped, in the Known limits, is called to fix by the person (exit 0, the call theirs): its review fails again, its sentence leaves the Known limits, a fix row is printed, and the release is refused" \
+expect_eq "OT-1 shipped to fix by the person: its review fails again, its sentence leaves the Known limits, a fix row is printed, and the release is refused" \
   "rc=1|1~0|1~red $GR_ADV the adversarial review found: Writer 1 fails|rc=0|0~1~1yes" \
   "$OV_B~$OV_T~$OV_G~$OV_ROW~$RC$(fc_has "$OUT" 'REFUSED — the review question adversarial ')"
-expect_eq "OT-2 …and a later call of the orchestrator's, to fix it or to ship it, is refused (exit 1) naming the person's, and writes nothing" "1yes|1yes|0" "$OV_L"
+expect_eq "OT-2 …and a later call of the orchestrator's, either way, is refused naming the person's, and writes nothing" "1yes|1yes|0" "$OV_L"
 ov_fix() { gr_review "$(gr_call 1 fix)
 $(fr_born T6 "$GR_EV#1" 2026-10-12T12:45:00Z)
 $(gr_call 2 defer)${1:+
-$1}"; }  # [<later event>] -> the cause called to fix by the orchestrator, T6 its fix task
-ov_named() { printf '%s\n' "$OV_SAID" | gc "T6 is its open fix task${1:-}, and this call drops none: .*session-poker.sh task-add T6 --drop --why '<why>'"; }  # [<words on its other causes>] -> 1 when the call names T6 so
+$1}"; }  # [<later event>] -> the cause called to fix, T6 its fix task
+ov_named() { printf '%s\n' "$OV_SAID" | gc "T6 is its open fix task${1:-}, and this call drops none: .*session-poker.sh task-add T6 --drop --why '<why>'"; }  # [<its other causes>]
 ov_fix; OV_B="$(gr_names "$FC_R")$(ov_kl)"; ov_turn defer
-expect_eq "OT-3 fix to shipped: a cause held to its open fix task is called to ship by the person (exit 0, the call theirs): it joins the Known limits and holds no release, and the call names that task with the command that drops it, and drops none" \
+expect_eq "OT-3 fix to shipped by the person: the cause joins the Known limits and holds no release, and the call names its open fix task with the command that drops it, and drops none" \
   "red $GR_ADV|rc=0|0~0|1~rc=1|1~1~0" "$OV_B~$OV_T~$(gr "$FC_R")$(ov_kl)~$(ov_named)~$(gc '|ev=drop|' "$FC_LOG")"
 expect_eq "OT-4 …and a later call of the orchestrator's is refused there too" "1yes|1yes|0" "$OV_L"
 ov_fix 'run/v1|ev=drop|row=T6|why=w|at=2026-10-12T12:46:00Z'; ov_turn defer
@@ -1082,7 +1082,7 @@ expect_eq "OT-5 a fix task dropped already is not named" "0|1~0" "$OV_T~$(ov_nam
 gr_review "$(gr_call 1 fix)
 $(gr_call 2 fix)
 $(fr_born T6 "$GR_EV#1,$GR_EV#2" 2026-10-12T12:45:00Z)"; ov_turn defer
-expect_eq "OT-6 a fix task born of two causes is named with the other one, which holds the release still" "0|1~1~red $GR_ADV|rc=0|" \
+expect_eq "OT-6 a fix task born of two causes is named with the other, which still holds the release" "0|1~1~red $GR_ADV|rc=0|" \
   "$OV_T~$(ov_named ", which fixes $GR_EV#2 too")~$(gr_names "$FC_R")"
 fc_unpage "$FC_REC/weighed.md"
 
