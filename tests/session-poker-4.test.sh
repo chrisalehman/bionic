@@ -417,15 +417,15 @@ plan_fixture_reuse "$PST" T9; watch_rested "$RST" "$SID"
 seal_fixture "$PST" "$(st_rec)"
 s57_commit "$ST_WT" lib/a.sh N1 >/dev/null; st_tick
 expect_eq "WR-2 AC-33.6 one version past the result, the batch two: the task is offered" "T9" "$(st_fill)"
-ST_N2="$(s57_commit "$ST_WT" lib/a.sh N2)"; add_row "$RST" name=res-1 agent_id=ares1 subagent_type=researcher; rm -f "$ST_CTL/ran"; st_tick
+ST_N2="$(s57_commit "$ST_WT" lib/a.sh N2)"; add_row "$RST" name=bld-1 agent_id=abld1 subagent_type=bionic:implementor plan="$PST"; rm -f "$ST_CTL/ran"; st_tick
 # Counted by the task's own whole names: a path may hold "T9" by chance, as the brief planted for another task does.
 mkdir -p "$ST_DIR/briefs"; : > "$ST_DIR/briefs/T90.md"
 st_start() {  # -> rc, refusal, what it made
   poke "$RST" start T9 --role bionic:implementor
   echo "$RC $(printf '%s\n' "$OUT" | sed -n 's/.*REFUSED — \([^:]*\).*/\1/p') $( { git -C "$RST" worktree list --porcelain | /usr/bin/grep '^worktree .*/99-01-T9$'; ls "$ST_DIR/briefs/T9.md"; /usr/bin/grep '|ev=born|row=T9|' "$(st_rec)"; } 2>/dev/null | /usr/bin/grep -c .)"
 }
-expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the agent open, and starts none; start refuses" \
-  "a whole run is due: 2 merges stand unproven; it starts once these agents have ended: res-1; no new task starts until it has a result||no|1 a whole run is due 0" \
+expect_eq "WR-3 AC-33.6 AC-33.8 two: no task is offered, the tick says a run is due and names the builder open, and starts none; start refuses" \
+  "a whole run is due: 2 merges stand unproven; it starts once these agents have ended: bld-1; no new task starts until it has a result||no|1 a whole run is due 0" \
   "$(st_nofill)|$(st_fill)|$(st_following && echo yes || echo no)|$(st_start)"
 new_roster "$RST"; ST_BIN="$TMPROOT/st-bin"; mkdir -p "$ST_BIN"
 printf '#!/bin/bash\ncase "$*" in *pcpu=*comm=*) printf " 410.0 /Applications/Big Render.app/bigrender\\n 90.5 /usr/bin/indexer\\n 0.0 idle\\n" ;; *) exec /bin/ps "$@" ;; esac\n' > "$ST_BIN/ps"; chmod +x "$ST_BIN/ps"

@@ -71,8 +71,8 @@ plan_regression_clause() {
   w="$(follow_run_words "${2:-}")"
   case "${1:-}" in
     no)  printf 'no %s runs\n' "$w" ;;
-    end) printf 'the %s runs alone on a quiet machine once the last build task has merged and no agent is open\n' "$w" ;;
-    *)   printf 'the %s runs alone on a quiet machine: at %s unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start\n' "$w" "${1:-$PLAN_REGRESSION_BATCH}" ;;
+    end) printf 'the %s runs alone on a quiet machine once the last build task has merged and no agent that writes to this run is open\n' "$w" ;;
+    *)   printf 'the %s runs alone on a quiet machine: at %s unproven merges no new task starts until it has run; sooner, when no agent that writes to this run is open and no task can start\n' "$w" "${1:-$PLAN_REGRESSION_BATCH}" ;;
   esac
 }
 

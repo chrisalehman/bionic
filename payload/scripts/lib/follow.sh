@@ -185,14 +185,14 @@ follow_timed_said() {
   elif [ "$r" = red ]; then
     k=missing; _follow_again_owed "$1" "$2" "$FOLLOW_AT"
     case $? in
-      0) FOLLOW_NOT="the limits missed, ${FOLLOW_MISSED//,/, }, are measured again once, beside the last release (${FOLLOW_LAST:0:8}), when no build task is open, no task is active and no agent is open; session-poker.sh measure-again asks for it then" ;;
+      0) FOLLOW_NOT="the limits missed, ${FOLLOW_MISSED//,/, }, are measured again once, beside the last release (${FOLLOW_LAST:0:8}), when no build task is open, no task is active and no agent that writes to this run is open; session-poker.sh measure-again asks for it then" ;;
       1) k=red ;;
     esac
     bionic_need roots.sh docs_root && s="$(awk "$_FOLLOW_LIMIT_AWK"'/^timed: / && NF == 4 && !follow_met($3, $4) { printf "%s%s took %s s, its limit %s", (n++ ? "; " : ": "), $2, $3, $4 }' \
       "$(docs_root "$2")/$FOLLOW_FIRST" 2>/dev/null)" || s=": $(bionic_unread "their seconds")"
     printf '%s\ttimed\tits timed files ran red at %.8s on %s (%s)%s; %s\n' "$k" "$FOLLOW_AT" "${f//,/, }" "$l" "$s" "$FOLLOW_NOT"
   else
-    printf 'missing\ttimed\tits timed files have no run at %.8s; they run alone on a quiet machine once no build task is open, no task is active and no agent is open; ask again once they have run\n' "$FOLLOW_AT"
+    printf 'missing\ttimed\tits timed files have no run at %.8s; they run alone on a quiet machine once no build task is open, no task is active and no agent that writes to this run is open; ask again once they have run\n' "$FOLLOW_AT"
   fi
 }
 
@@ -200,8 +200,8 @@ follow_timed_said() {
 # dispatch wall, the tick and the reports read. FOLLOW_HOLD is `running` from a whole or timed run's start to its result,
 # or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version once no build task
 # is open), or a timed run is owed, else new agents hold it for ever. FOLLOW_KIND is `whole`, `timed` or `pairs`, FOLLOW_DUE
-# `_follow_due`'s answer (`-` none), FOLLOW_OPEN the agents at work it waits for, FOLLOW_ENDED those ended whose work is
-# not registered, FOLLOW_PASSED those it does not wait for. It asks the rosters and git, never the queue or the load: a
+# `_follow_due`'s answer (`-` none), FOLLOW_OPEN the agents at work it waits for, FOLLOW_ENDED those ended whose work has
+# not landed, FOLLOW_PASSED those it does not wait for. It asks the rosters and git, never the queue or the load: a
 # turn's end reads it. Kept for a process whose caller loaded the run's facts (lib/fill.sh).
 follow_hold() {
   bionic_need fill.sh fill_facts_load && bionic_need run.sh plan_regression_at || return 1
@@ -255,28 +255,29 @@ _follow_stood() {
   done < <(git -C "$2" rev-list --first-parent "refs/heads/$(plan_working_branch "$1")" ${b:+"^$b"} 2>/dev/null)
   [ -n "$b" ] && FOLLOW_STOOD=$n
 }
-# _follow_open <plan> -> FOLLOW_OPEN and FOLLOW_ENDED, each agent any session's roster holds open, whatever its role, with
-# a task or none; a roster that cannot be read counts as one at work. FOLLOW_PASSED, `<name> on <event>` each: ended with
-# its contract met, its landing waiting on its walk's proof or a whole run's (`units_state`), which moves no version, so the
-# run it would hold may be the one that brings the proof.
+# _follow_open <plan> -> FOLLOW_OPEN and FOLLOW_ENDED, each agent that writes to this run (`fill_takes_room`) and any
+# session's roster holds open: a reader, or an agent of another run, changes no version, and the load it makes is
+# `gate_idle`'s to judge. A roster that cannot be read counts as one at work. FOLLOW_PASSED, `<name> on <event>` each: ended
+# with its contract met, its landing waiting on its walk's proof or a whole run's (`units_state`), which moves no version, so
+# the run it would hold may be the one that brings the proof.
 _follow_open() {
-  local d s f r e o="" w="" re
+  local d s f r e t o="" w="" re
   FOLLOW_OPEN="the rosters (cannot be read)" FOLLOW_ENDED="" FOLLOW_PASSED=""
   bionic_need roster.sh roster_open_names && bionic_need fill.sh fill_roster_holds || return 0
   d="$(fill_state_dir "$1")"
   for f in "$d"/roster-*.state; do
     { [ ! -e "$f" ] && [ ! -L "$f" ]; } || { [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; } || o="$o, ${f##*/} (cannot be read)"
   done
-  while IFS=$'\t' read -r s f r e _; do
+  while IFS=$'\t' read -r s f r e t _; do
     [ -n "$f" ] || continue
-    [ "$e" != - ] || { o="$o, $f"; continue; }
     re=$'\n'"$r"$'\t[^\t]*\t(walk|test)\t'
-    if [ "$e" = MET ] && [[ $'\n'"$(units_rows "$1")" =~ $re && $'\n'"$(fill_plan_holds "$1")" == *$'\n'"$s"$'\t'"$f"$'\t'* ]]; then
+    if [ "$e" = MET ] && [[ $'\n'"$(units_rows "$1")" =~ $re ]]; then
       s="$(units_state "$1" "$r")"
       case "$s" in *" walk proof"|*" proven") FOLLOW_PASSED="$FOLLOW_PASSED${FOLLOW_PASSED:+, }$f on ${s#* }"; continue ;; esac
     fi
-    w="$w, $f"
-  done < <(fill_roster_holds "$d" 2>/dev/null)
+    fill_takes_room "$1" "$r" "$t" || continue
+    if [ "$e" = - ]; then o="$o, $f"; else w="$w, $f"; fi
+  done < <(fill_plan_holds "$1" 2>/dev/null)
   FOLLOW_OPEN="${o#, }" FOLLOW_ENDED="${w#, }"
 }
 # follow_rows <plan> [<task>] -> FOLLOW_ROWS, the names any session's roster holds open for this run, one `<sid> TAB <name>
@@ -339,10 +340,10 @@ follow_hold_said() {
   else printf 'a whole run is due: %s merge%s %s unproven; ' "$FOLLOW_STOOD" "$s" "$v"; fi
   [ -z "$FOLLOW_PASSED" ] || printf 'ended, holding nothing: %s; ' "$FOLLOW_PASSED"
   if [ -n "$FOLLOW_ENDED" ]; then
-    printf 'it starts once %sthe work of these, which have ended, is registered (a reading by proof-add, a tree by its landing) or their rows are closed: %s\n' \
+    printf 'it starts once %sthe work of these, which have ended, has landed or their rows are closed: %s\n' \
       "${FOLLOW_OPEN:+these agents have ended: $FOLLOW_OPEN; and }" "$FOLLOW_ENDED"
   elif [ -n "$FOLLOW_OPEN" ]; then printf 'it starts once these agents have ended: %s\n' "$FOLLOW_OPEN"
-  else printf 'no %sagent is open, and it starts once the machine is quiet\n' "${FOLLOW_PASSED:+other }"; fi
+  else printf 'no %sagent that writes to this run is open, and it starts once the machine is quiet\n' "${FOLLOW_PASSED:+other }"; fi
 }
 
 # _follow_due <plan> <root> -> `whole <head>` when the newest version is unproven; else `timed <F>` when it is proven at F,
@@ -372,9 +373,9 @@ _follow_due() {
 }
 
 # _follow_clear <plan> <run log> <head> -> 0 when the due run may start: it holds starts (follow_hold), or
-# no task can start and at `end` no build task is open; no agent is open; and the machine is quiet. FOLLOW_WAITS names the
-# version that waits for a quiet machine alone, FOLLOW_BUSY what the machine runs from the second look in a row that
-# found it busy: one reading may miss by a hair. The first look is remembered in the follower's own words.
+# no task can start and at `end` no build task is open; `_follow_open` finds no agent; and the machine is quiet.
+# FOLLOW_WAITS names the version that waits for a quiet machine alone, FOLLOW_BUSY what the machine runs from the second
+# look in a row that found it busy: one reading may miss by a hair. The first look is remembered in the follower's own words.
 _follow_clear() {
   local w l="" at="follow: $3 waits for a quiet machine"
   if ! follow_hold "$1"; then

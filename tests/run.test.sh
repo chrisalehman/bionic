@@ -321,13 +321,13 @@ rt_says() {
     "$(rt_run; printf '%s\n' "$OUT" | sed -n 's/^.*prints its state; \(.*\)), any run in a row.*/\1/p')" \
     "$(rt_lib follow.sh follow_said "$P" "$W" | sed -n 's/^.* no follower: \(.*\) (regression: no, Step 0)$/\1/p')"
 }
-SC_Y="the whole suite runs alone on a quiet machine: at 7 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start"; SC_N="no whole suite runs"; SC_E="the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open"
+SC_Y="the whole suite runs alone on a quiet machine: at 7 unproven merges no new task starts until it has run; sooner, when no agent that writes to this run is open and no task can start"; SC_N="no whole suite runs"; SC_E="the whole suite runs alone on a quiet machine once the last build task has merged and no agent that writes to this run is open"
 expect_eq "SC1 AC-20.4 AC-33.6 at a number, no and end the function's clause, the merge's line, the facts, the sheet and the door's refusal say the same words, and the follower's report says them at no" \
   "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
   "$(rt_says 7);$(rt_says no);$(rt_says end)"
 printf 'regression-command: bash ci/check.sh\n' > "$W/.bionic/config.yaml"
 SC_C='the regression-command `bash ci/check.sh`'
-SC_Y="$SC_C runs alone on a quiet machine: at 7 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start"; SC_N="no ${SC_C#the } runs"; SC_E="$SC_C runs alone on a quiet machine once the last build task has merged and no agent is open"
+SC_Y="$SC_C runs alone on a quiet machine: at 7 unproven merges no new task starts until it has run; sooner, when no agent that writes to this run is open and no task can start"; SC_N="no ${SC_C#the } runs"; SC_E="$SC_C runs alone on a quiet machine once the last build task has merged and no agent that writes to this run is open"
 expect_eq "SC2 AC-21.1 with the project's own command set, the same surfaces name that command at a number, no and end, never the whole suite" \
   "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
   "$(rt_says 7);$(rt_says no);$(rt_says end)"
