@@ -216,6 +216,16 @@ describe("the shared variables", () => {
     expect([first(`echo "$V"; V=1`), first(`[ -z "$1" ] || V=1; echo "$V"; V=2`), first(`[ -n "$1" ] || return; V="\${V:-a}"`)]).toEqual(["V", "V", "V"]);
     expect([first(`V=1; echo "$V"`), first(`if [ -n "$1" ]; then V=1; else V=2; fi; echo "$V"`), first(`V=1 && echo "$V"`), first(`read -r V <<< a && echo "$V"; V=2`)]).toEqual(["-", "-", "-", "-"]);
   });
+  test("the name of a loop is surely set only where its list holds a fixed word, and an element set leaves the list's others", () => {
+    const first = (body: string): string => row(`f() { ${body}; }\nf a; echo "$V"`).globals_read_then_assigned;
+    expect([first(`for V in $1; do :; done; echo "$V"`), first(`for V; do :; done; echo "$V"`), first(`V[1]=a; echo "\${V[0]}"`)]).toEqual(["V", "V", "V"]);
+    expect([first(`for V in $1 b; do :; done; echo "$V"`), first(`for V in $1; do echo "$V"; done`), first(`V=(); V[1]=a; echo "\${V[0]}"`)]).toEqual(["-", "-", "-"]);
+  });
+  test("one function's own name is a variable where its value is met again after the call", () => {
+    const names = (text: string): readonly string[] => read(text).globals.map((one) => one.name);
+    expect([names(`f() { [ "$V" = "$1" ] || V="$1"; }\nf a`), names(`f() { V="$1"; }\ng() { local V; f a; echo "$V"; }\ng`)]).toEqual([["V"], ["V"]]);
+    expect([names(`f() { V="$1"; echo "$V"; }\nf a`), names(`f() { V="$1"; }\ng() { local V; f a; }\ng`)]).toEqual([[], []]);
+  });
   test("names given for one call are the called function's, and nobody's shared variable", () => {
     const { rows, globals } = read(`f() { echo "$ONE"; }\nONE=1 f`);
     expect(rows[0]).toMatchObject({ names_given_for_one_call: "ONE", globals_read_only: "ONE" });

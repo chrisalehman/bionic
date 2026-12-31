@@ -1,5 +1,5 @@
 // Writes the table every declaration of the translation is made from: one row for each function of the shipped shell, and
-// one for each variable its functions share.
+// one for each variable that outlives a call: its functions share it, or one of them finds it again.
 //   bun tools/ts/table.ts <folder> [--commit <sha>] [--settled <file>]
 // It reads the shell as git holds it at the commit tools/record/COMMIT names, or the one given, so the tree may hold
 // anything. Nothing of the shell is run: a parser reads it, a walk follows each function in the order the shell runs it, and a
@@ -539,8 +539,10 @@ class Walk {
         for (const one of cmd.items ?? []) this.word(one);
         if (cmd.name !== "" && cmd.items?.length === 0) this.all(1);
         for (const one of cmd.sums) this.sum(one);
+        const before = this.knownNow();
         if (cmd.name !== "") this.set(cmd.name, (cmd.items ?? []).flatMap((one) => this.valuesOf(one)).map((v): Value => (v.k === "param" ? { k: "params", i: v.i } : v)), {});
-        this.ways([() => { this.last = ZERO; this.stmts(cmd.body); }], ZERO);
+        // A list with a fixed word in it is not empty. Any other may be, and then the name keeps what it held.
+        this.ways([() => { this.last = ZERO; this.stmts(cmd.body); }], ZERO, cmd.items?.some((one) => plain(one) !== undefined) === true ? undefined : before);
         this.breaks = outerBreaks;
         this.loop -= 1;
         return;
@@ -641,13 +643,14 @@ class Walk {
     if (this.lost && this.written.has(name) && !this.fn.sets.some((one) => one.name === name)) return;
     this.fn.reads.push({ name, line: 0, order: this.order });
   }
-  private set(name: string, values: readonly Value[], more: { readonly list?: boolean; readonly sum?: boolean; readonly exported?: boolean; readonly unset?: boolean; readonly add?: boolean }): void {
+  private set(name: string, values: readonly Value[], more: { readonly list?: boolean; readonly sum?: boolean; readonly exported?: boolean; readonly unset?: boolean; readonly add?: boolean; readonly part?: boolean }): void {
     if (name === "" || SPECIAL.test(name)) return;
     this.order += 1;
     if (more.add === true) this.read(name);
     const known = this.fn.values.get(name) ?? [];
     this.fn.values.set(name, [...known, ...values]);
-    this.written = new Set([...this.written, name]);
+    // An element set leaves the list's others as they were.
+    if (more.part !== true) this.written = new Set([...this.written, name]);
     const local = this.locals.get(name);
     if (local === true || this.lost || BASH_OWN.test(name)) return;
     this.fn.sets.push({ name, line: 0, order: this.order, values, list: more.list ?? false, sum: more.sum ?? false, maybeLocal: local === false, exported: more.exported ?? false, unset: more.unset ?? false });
@@ -823,7 +826,7 @@ class Walk {
         this.last = before;
         const values = this.assignValue(one);
         if (!holdsSubst(one)) this.last = kept;
-        this.set(one.name, values, { list: one.list !== undefined || one.index !== undefined, add: one.add });
+        this.set(one.name, values, { list: one.list !== undefined || one.index !== undefined, add: one.add, part: one.index !== undefined });
       }
       return;
     }
@@ -1707,6 +1710,14 @@ export class Program {
     }
     return [...found].sort();
   }
+  /**
+   * Whether what a function sets in a name is met again after the call: by the function's next call, where some way reads the
+   * name before it is set, or by a caller that holds the name as its own. A program's own lines run once and have no next call; a
+   * library's run each time it is loaded.
+   */
+  outlives(fn: Fn, name: string): boolean {
+    return (fn.readFirst.has(name) && (fn.name !== "" || !this.programs.includes(fn.file))) || this.answeredIn(fn).includes(name);
+  }
 }
 
 /** Every function written in a text, those inside another among them. */
@@ -1826,7 +1837,7 @@ export function rowsOf(program: Program, texts: ReadonlyMap<string, string>): Ro
   });
 }
 
-// ---- the variables that functions share
+// ---- the variables that outlive a call
 
 export const GLOBAL_COLUMNS = ["name", "kind", "crosses", "holds", "files_assigning", "files_reading", "functions_assigning", "functions_reading", "exported", "unset", "given_for_one_call"] as const;
 export type GlobalRow = Record<(typeof GLOBAL_COLUMNS)[number], string>;
@@ -1852,8 +1863,8 @@ export function globalsOf(program: Program): GlobalRow[] {
     const readers = [...(reads.get(name) ?? [])];
     const [setting, reading] = [new Set(setters.map(({ fn }) => fn.file)), new Set(readers.map((fn) => fn.file))];
     const functions = new Set([...setters.map(({ fn }) => fn), ...readers]);
-    // One function's own name, or a file's own line's, is shared with nobody.
-    if (functions.size < 2 && setters.length > 0) return [];
+    // One function's own name, or a file's own line's, is a variable of the program only where its value is met again after the call.
+    if (functions.size < 2 && setters.length > 0 && !setters.some(({ fn }) => program.outlives(fn, name))) return [];
     const values = setters.flatMap(({ set }) => set.values);
     const atLoad = setters.filter(({ fn }) => fn.name === "");
     const mine = setters.filter(({ set }) => !set.exported || set.values.length > 0);

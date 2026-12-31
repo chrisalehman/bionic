@@ -1,6 +1,6 @@
 // Written by tools/ts/declare.ts from the shell, never by hand. What a running script holds: the shell's own state, and every
-// variable that functions of the shell share, under its own name. Each stands with the script or library that owns it: the
-// one that sets it, or the one the others set it for.
+// variable that functions of the shell share, or that one of them keeps from call to call, under its own name. Each stands with
+// the script or library that owns it: the one that sets it, or the one the others set it for.
 import type { Answer, Said, Shell, StandIns, StatusOnly, Voice } from "./shapes.ts";
 import type { bionic_finding_root } from "./hooks/canonical-sdlc-governing-skill.ts";
 import type { poker_owed_close } from "./hooks/session-poker.ts";
@@ -120,7 +120,7 @@ export interface Replaced {
 export interface State extends Shell {
   standIns: StandIns<Replaced>;
   // agents-src/render.sh
-  BLOCK_DIR: string; FP_TOKEN: string; HOW_PLACEHOLDER: string; MANIFEST: string; MANIFEST_REL: string; MODE: string; OPINION_LIB: string;
+  BLOCK_DIR: string; FILLED: string; FP_TOKEN: string; HOW_PLACEHOLDER: string; MANIFEST: string; MANIFEST_REL: string; MODE: string; OPINION_LIB: string;
   OPINION_LIB_REL: string; OUT_ROOT: string; PLAN_LIB: string; PLAN_LIB_REL: string; PLUGIN_JSON: string; PLUGIN_JSON_REL: string; ROLES: string;
   SRC_DIR: string; SRC_ROOT: string; VERSION_PLACEHOLDER: string;
   // hooks/bash-walls.sh
@@ -136,6 +136,7 @@ export interface State extends Shell {
   // hooks/execution-recorder.sh
   BIONIC_START_PUSH_MAX: number; START_CLOCK_KEEP_S: number; START_CLOCK_SHARE_S: number; START_CONTEXT_DIR: string; START_ID: string; START_IN: string;
   START_IN_Q: string; START_JOIN_WINDOW_S: number; START_NOW: string; START_TYPE: string; TERMS_DELIVERED: string; TERMS_NAME: string;
+  _ROSTER_SH_LOADED: number | "";
   // hooks/permission-answer.sh
   PA_ANSWERED: number; PA_ASKER: string; PA_FACTS: readonly string[]; PA_HEAD: string; PA_NL: string; PA_STAGE: string; PA_TOOL: string;
   // hooks/poker/judge.sh
@@ -156,42 +157,45 @@ export interface State extends Shell {
   RR_TR: string; RR_TREG: string; RR_UNP: string; RR_WHYS: readonly string[]; ST_ANS: string; ST_ROW: string; TA_CUR: string; TA_PLAN: string; TA_POL: string;
   TA_RC: string; TA_ROW: string; cut: string; got: string; owes: string;
   // hooks/poker/proof.sh
-  AM_FIELDS: readonly string[]; AM_KEPT: string; AP_RK: string; AP_STF: readonly string[]; AP_WHO: string; PF_BR: string; PF_EV: readonly string[];
-  PF_PARENT: string; PF_SW: string; PF_WT: string; POKER_HOLD: string; PROOF_RECORD_SHAPE: string; WALK_DONE: string; WALK_EV: readonly string[];
-  WALK_HEAD: string; WALK_LEFT: string; WALK_N: string; WALK_PLAN: string; WALK_REFUTED: string; WALK_REL: string; WALK_WAVE: string; WALK_WHY: string;
+  AM_FIELDS: readonly string[]; AM_KEPT: string; AP_N: string; AP_RK: string; AP_STF: readonly string[]; AP_WHO: string; FM_AC: string; FM_OLD: string;
+  FM_W: string; PF_BR: string; PF_CALLS: string; PF_EV: readonly string[]; PF_FROMH: string; PF_PARENT: string; PF_RUNAT: string; PF_RUNRC: string;
+  PF_SW: string; PF_WT: string; POKER_HOLD: string; PROOF_RECORD_SHAPE: string; WALK_DONE: string; WALK_EV: readonly string[]; WALK_HEAD: string;
+  WALK_LEFT: string; WALK_N: string; WALK_PLAN: string; WALK_REFUTED: string; WALK_REL: string; WALK_WAVE: string; WALK_WHY: string;
   _PROOF_VERDICTS_AWK: string;
   // hooks/poker/roster.sh
   ADOPT_WROTE: string; AGENT_RUNS: string; SR_RC: string;
   // hooks/poker/sitrep.sh
-  DF_WAY: string; DG_SAID: string; DP_OPTS: string; HO_AGENTS: string; HO_CLOSED: string; HO_E: string; HO_HEADS: string; HO_MODE: string; HO_NOROWS: string;
-  HO_NOW: string; HO_N_AG: string; HO_N_RUN: string; HO_PATROL: string; HO_PLAN_REL: string; HO_ROWS: string; HO_RUNS: string; HO_SLUG: string;
-  HO_TREE: string; HO_VER: string; RS_RECAP: string; RS_RECAP_REL: string; SCL_HEAD: string; SCL_LOG: string; SG_ASKS: string; SG_BASIS: string;
-  SG_CORRECT: string; SG_C_APPR: string; SG_C_EL: string; SG_C_FC: string; SG_C_FCW: string; SG_C_NOW: string; SG_C_SHARE: string; SG_FALSE: string;
-  SG_GOAL: string; SG_GOAL_LINES: string; SG_K_CHAIN: string; SG_K_UNSCALED: string; SG_K_WAITS: string; SG_LAST: string; SG_LINE_CLOSE: string;
-  SG_NAME: string; SG_NOWW: string; SG_PACE: string; SG_PREDICTED: string; SG_PROJECT: string; SG_P_TIME: string; SG_P_WORK: string; SG_QUEUE: string;
-  SG_RELEASE: string; SG_REVIEWS: string; SG_SO_FAR: string; SG_STARTED: string; SG_STEP: string; SG_STEPS: string; SG_STOPS: string; SG_TASKCOUNT: string;
-  SG_TASKS: string; SG_T_CAP: string; SG_T_FINDINGS: string; SG_T_NAME: string; SG_T_REVIEWS: string; SG_T_REVIEWS_UNIT: string; SG_T_REVIEWS_WHAT: string;
-  SG_T_RUN: string; SG_T_SCHEDULE: string; SG_T_STANDING: string; SG_T_TOTAL: string; SG_T_VERSIONS: string; SG_T_WHOLE: string; SG_UNCHECKED: string;
-  SG_UNREAD: string; SG_WASTE: string; SG_WAVE: string; SG_W_ADDED: string; SG_W_CAUSES: string; SG_W_DROPPED: string; SG_W_LANDED: string; SG_W_LEFT: string;
-  SG_W_PLANNED: string; SG_W_TT: string; SG_W_WIDTH: string; SG_X_FAILED: string; SG_X_IDLE: string; SG_X_NARROW: string; SG_X_RUNS: string; SG_X_WAIT: string;
-  SITREP_LINE_FACTS: string; SITREP_RED_TABLE: string; SITREP_SHEET_HEAD: string; SITREP_STEP_NAMES: string; SR_FC: string; SR_FCLASS: string; SR_FI: string;
-  SR_FLAST: string; SR_FSEG: string; SR_FT: string; SR_FX: string; _SITREP_EPOCH_AWK: string; _SITREP_FACTS: string; _SITREP_FACTS_FILE: string;
-  _SITREP_FACTS_PLAN: string; _SITREP_LANDED_AWK: string; _SITREP_NUM_AWK: string; _SITREP_QUEUE_AWK: string; nl: string; tab: string;
+  DF_WAY: string; DG_SAID: string; DP_OPTS: string; HO_AGENTS: string; HO_CLOSED: string; HO_E: string; HO_HEADS: string; HO_LEDGER: string; HO_MODE: string;
+  HO_NOROWS: string; HO_NOW: string; HO_N_AG: string; HO_N_RUN: string; HO_PATROL: string; HO_PLAN_REL: string; HO_ROWS: string; HO_RUNS: string;
+  HO_SLUG: string; HO_TREE: string; HO_VER: string; RS_RECAP: string; RS_RECAP_REL: string; SCL_HEAD: string; SCL_LOG: string; SG_ASKS: string;
+  SG_BASIS: string; SG_CORRECT: string; SG_C_APPR: string; SG_C_EL: string; SG_C_FC: string; SG_C_FCW: string; SG_C_NOW: string; SG_C_SHARE: string;
+  SG_FALSE: string; SG_GOAL: string; SG_GOAL_LINES: string; SG_K_CHAIN: string; SG_K_UNSCALED: string; SG_K_WAITS: string; SG_LAST: string;
+  SG_LINE_CLOSE: string; SG_NAME: string; SG_NOWW: string; SG_PACE: string; SG_PREDICTED: string; SG_PROJECT: string; SG_P_TIME: string; SG_P_WORK: string;
+  SG_QUEUE: string; SG_RELEASE: string; SG_REVIEWS: string; SG_SO_FAR: string; SG_STARTED: string; SG_STEP: string; SG_STEPS: string; SG_STOPS: string;
+  SG_TASKCOUNT: string; SG_TASKS: string; SG_TICK_PLAN: string; SG_T_CAP: string; SG_T_FINDINGS: string; SG_T_NAME: string; SG_T_REVIEWS: string;
+  SG_T_REVIEWS_UNIT: string; SG_T_REVIEWS_WHAT: string; SG_T_RUN: string; SG_T_SCHEDULE: string; SG_T_STANDING: string; SG_T_TOTAL: string;
+  SG_T_VERSIONS: string; SG_T_WHOLE: string; SG_UNCHECKED: string; SG_UNREAD: string; SG_WASTE: string; SG_WAVE: string; SG_W_ADDED: string;
+  SG_W_CAUSES: string; SG_W_DROPPED: string; SG_W_LANDED: string; SG_W_LEFT: string; SG_W_PLANNED: string; SG_W_TT: string; SG_W_WIDTH: string;
+  SG_X_FAILED: string; SG_X_IDLE: string; SG_X_NARROW: string; SG_X_RUNS: string; SG_X_WAIT: string; SITREP_LINE_FACTS: string; SITREP_RED_TABLE: string;
+  SITREP_SHEET_HEAD: string; SITREP_STEP_NAMES: string; SR_FC: string; SR_FCLASS: string; SR_FI: string; SR_FLAST: string; SR_FSEG: string; SR_FT: string;
+  SR_FX: string; _SITREP_EPOCH_AWK: string; _SITREP_FACTS: string; _SITREP_FACTS_FILE: string; _SITREP_FACTS_PLAN: string; _SITREP_LANDED_AWK: string;
+  _SITREP_NUM_AWK: string; _SITREP_QUEUE_AWK: string; led: string; nl: string; opt: string; reply: string; tab: string; who: string;
   // hooks/poker/tick.sh
   BIONIC_WATCH_OWED: string; BS_OUT: string; BS_WHY: string; LEASE_TREES: string; LT_EV: string; LT_REC: string; LT_TOLD: string; NOTIFY_ROWS: string;
   OPEN: string; OPEN_NAMES: string; OPEN_ROSTER: string; ORDERS: string; ROW_WORK: string; RUN_STATE_RAW: string; SCHED_BEHIND: string; SCHED_CHAIN: string;
   SCHED_FILL: string; SCHED_GAP: string; SCHED_GATE_ROOM: string; SCHED_IDLE_AT: string; SCHED_OFFERED: string; SCHED_OVER: string; SCHED_OWED: string;
-  SCHED_READY: string; SCHED_READY_ALL: string; SCHED_READY_W: string; SCHED_STEP: string; SCHED_WAITING: string; SD_ORDER_NAMES: string;
-  TICK_ACKED_NAMES: string; TICK_ACT: string; TICK_ANSWERED: string; TICK_BUF: string; TICK_CHANGE: string; TICK_CHANGE_STORE: string; TICK_DECIDED: string;
-  TICK_DECISION: string; TICK_DIGEST: string; TICK_DIGEST_FILE: string; TICK_DUTY: string; TICK_ENTRIES: string; TICK_FAULT: string; TICK_GATE_FIELD: string;
-  TICK_GATE_KEYS: string; TICK_GATE_NEW: string; TICK_HELD: string; TICK_HELD_KINDS: string; TICK_HOLDERS: string; TICK_LANDINGS: string; TICK_MARKS: string;
-  TICK_NOTIFY_ARMS: string; TICK_OCCUPIED: string; TICK_OCC_NAMES: string; TICK_ONYOU: string; TICK_ONYOU_KEY: string; TICK_ORPHANS: string;
-  TICK_PANEL_AT: string; TICK_PLAN_CUR: string; TICK_PLAN_IDS: string; TICK_PLAN_ROWS: string; TICK_RECONCILE: string; TICK_RESTART: string;
-  TICK_RESTART_FILES: string; TICK_RESTART_KEY: string; TICK_RESTART_ROOT: string; TICK_REST_WHY: string; TICK_RETURNS: string; TICK_ROOM_OWN: string;
-  TICK_ROOM_WAITS: number | ""; TICK_ROOT: string; TICK_RUNS_KEY: string; TICK_RUNS_LINES: string; TICK_RUN_ROOT: string; TICK_SINCE: string;
-  TICK_STANDING_NAMED: string; TICK_STEP: string; TICK_TR: string; TICK_UNACKED_NAMES: string; TICK_UNCHANGED: string; TICK_WAIT: string; TICK_WHOLE: string;
-  TOTAL: string; US_NOTIFY_IDS: string; VERDICT_OUT: string; WL_MERGE: string; WL_PLAN: string; WL_PR: string; WL_REPO: string; WL_REST: string;
-  WL_TOKEN: string; WP_ROOT: string; _TICK_PUB_AWK: string; _UNITS_MEMO_FLOOR: string; _WL_STAT: string;
+  SCHED_READY: string; SCHED_READY_ALL: string; SCHED_READY_W: string; SCHED_STEP: string; SCHED_WAITING: string; SD_LRC: string; SD_ORDER_NAMES: string;
+  SD_STOPS: string; TICK_ACKED_NAMES: string; TICK_ACT: string; TICK_ACTS: string; TICK_ANSWERED: string; TICK_BUF: string; TICK_CHANGE: string;
+  TICK_CHANGE_STORE: string; TICK_DECIDED: string; TICK_DECISION: string; TICK_DIGEST: string; TICK_DIGEST_FILE: string; TICK_DUTY: string;
+  TICK_ENTRIES: string; TICK_FAULT: string; TICK_GATE_FIELD: string; TICK_GATE_KEYS: string; TICK_GATE_NEW: string; TICK_HELD: string; TICK_HELD_KINDS: string;
+  TICK_HOLDERS: string; TICK_HOLDS: string; TICK_LANDINGS: string; TICK_MARKS: string; TICK_NOTIFY_ARMS: string; TICK_OCCUPIED: string; TICK_OCC_NAMES: string;
+  TICK_ONYOU: string; TICK_ONYOU_KEY: string; TICK_ORPHANS: string; TICK_PANEL_AT: string; TICK_PLAN_CUR: string; TICK_PLAN_IDS: string;
+  TICK_PLAN_ROWS: string; TICK_RECONCILE: string; TICK_RESTART: string; TICK_RESTART_FILES: string; TICK_RESTART_KEY: string; TICK_RESTART_ROOT: string;
+  TICK_REST_WHY: string; TICK_RETURNS: string; TICK_ROOM_OWN: string; TICK_ROOM_WAITS: number | ""; TICK_ROOT: string; TICK_RUNS_KEY: string;
+  TICK_RUNS_LINES: string; TICK_RUN_ROOT: string; TICK_RUN_STATE: string; TICK_SINCE: string; TICK_STANDING_NAMED: string; TICK_STEP: string; TICK_TR: string;
+  TICK_UNACKED_NAMES: string; TICK_UNCHANGED: string; TICK_WAIT: string; TICK_WAITED: string; TICK_WHOLE: string; TOTAL: string; US_NOTIFY_IDS: string;
+  VERDICT_OUT: string; WL_MERGE: string; WL_PLAN: string; WL_PR: string; WL_REPO: string; WL_REST: string; WL_TOKEN: string; WP_KEPT: number | "";
+  WP_ROOT: string; _TICK_PUB_AWK: string; _UNITS_MEMO_FLOOR: string; _WL_STAT: string;
   // hooks/preflight-probe.sh
   ATTESTATION_VERSIONS_SUPPORTED: string; BLOCKING_FAILED: number; LEGACY_STATE_FILE: string; LOCK_DIR: string; LOCK_HELD: number;
   STATE_BASENAME_PREFIX: string; STATE_BASENAME_SUFFIX: string; _probe_line: string; tmp: string;
@@ -216,13 +220,14 @@ export interface State extends Shell {
   RR_ARG: string; RR_OLD_VERB: string; RR_PREVIEW: string; RS_ARG: string; RULE_PARTS: readonly string[]; RULE_PERSON: string; RULE_REST: readonly string[];
   RULE_TEXT: string; RULE_WRITER: string; RUN_DEFAULT: string; RUN_ELAPSED: string; RUN_ID: string; RUN_LAST_WRITTEN: string; RUN_NAME: string;
   RUN_OUT: string; RUN_PID: string; RUN_PROGRESS: string; RUN_RC: string; RUN_ROSTER: string; RUN_ROW_RC: string; RUN_SAID: string; RUN_STARTED: string;
-  RUN_STATE: string; SCHED_HOLDS: string; SCHED_PLAN: string; SESSION_ID: string; SG_ACT: string; SG_ARG: string; SG_OPS: readonly string[];
-  SITREP_MARK_NONE: string; SITREP_MARK_OVER: string; SITREP_MARK_WITHIN: string; SR_ARG: string; SR_LINE: string; SR_MACHINE: string; SR_REPORT_ONLY: string;
-  SR_WHY: string; ST_ID: string; ST_NAME: string; ST_ROLE: string; SWEEP_REPORT_ONLY: string; SWEEP_SCHEMA: string; SWEEP_WINDOWED: string; TA_BID: string;
-  TA_BORN: string; TA_BORN_IDS: string; TA_BORN_SUITE: string; TA_CALL: string; TA_CALL_FACTS: readonly string[]; TA_DROP: string; TA_FINDINGS: string;
-  TA_ID: string; TA_JUDGED: string; TA_WHY: string; TICK_CARRIERS: string; TICK_CARRIERS_READ: string; TICK_ENDED: string; TICK_ENDED_READ: string;
-  UNITS_FACTS_STATE: string; UNITS_LIVE_HEAD: string; UNITS_READINGS_STATE: string; VERB: string; WV_Q: string; WV_WHY_RAW: string; _HANDOFF_ISO_RE: string;
-  _ROW_SHORT_AWK: string; _SITREP_DAYS: string; _SITREP_LOCAL: string; _SITREP_ZONE: string; _bl_l: string; droot: string; p: string;
+  RUN_STATE: string; SCHED_FACTS_PLAN: string; SCHED_HOLDS: string; SCHED_LIVE_PLAN: string; SCHED_PLAN: string; SESSION_ID: string; SG_ACT: string;
+  SG_ARG: string; SG_OPS: readonly string[]; SITREP_MARK_NONE: string; SITREP_MARK_OVER: string; SITREP_MARK_WITHIN: string; SR_ARG: string; SR_LINE: string;
+  SR_MACHINE: string; SR_REPORT_ONLY: string; SR_WHY: string; ST_ID: string; ST_NAME: string; ST_ROLE: string; SWEEP_REPORT_ONLY: string; SWEEP_SCHEMA: string;
+  SWEEP_WINDOWED: string; TA_BID: string; TA_BORN: string; TA_BORN_IDS: string; TA_BORN_SUITE: string; TA_CALL: string; TA_CALL_FACTS: readonly string[];
+  TA_DROP: string; TA_FINDINGS: string; TA_ID: string; TA_JUDGED: string; TA_WHY: string; TICK_CARRIERS: string; TICK_CARRIERS_READ: string;
+  TICK_ENDED: string; TICK_ENDED_READ: string; UNITS_FACTS_STATE: string; UNITS_LIVE_HEAD: string; UNITS_READINGS_STATE: string; VERB: string; WV_Q: string;
+  WV_WHY_RAW: string; _HANDOFF_ISO_RE: string; _ROW_SHORT_AWK: string; _SITREP_DAYS: string; _SITREP_LOCAL: string; _SITREP_ZONE: string; _bl_l: string;
+  droot: string; p: string;
   // hooks/session-start.sh
   DOCS: string; HOOK_ROOT: string; QUIET: string; RUN_LIST_CAP: number; SS_ANSWER: string; SS_FACTS: string; SS_FACTS_PLAN: string;
   SS_POLL_TICKS_PER_SEC: number; SS_UNREAD: string;
@@ -277,7 +282,7 @@ export interface State extends Shell {
   ACTS_UNREAD: string; ACTS_USE: string; ACTS_VERB: string; ACTS_WORDS: string; ACTS_WORD_SAID: string; OWED_PLAN: string; _ACTS_AF: string; _ACTS_CMD: string;
   _ACTS_COMMIT: string; _ACTS_FED: string; _ACTS_FEDS: readonly string[]; _ACTS_LATER: string; _ACTS_LN: string; _ACTS_MERGE: string; _ACTS_MOVED: string;
   _ACTS_NAME: string; _ACTS_OBJECT: string; _ACTS_OWN: string; _ACTS_OWN_OF: string; _ACTS_PR: string; _ACTS_SET: string; _ACTS_T: string; _ACTS_TF: string;
-  _ACTS_V: string; _ACTS_VARS: string; _ACTS_WORD: string; segs: string;
+  _ACTS_V: string; _ACTS_VARS: string; _ACTS_WORD: string; have: string; say: string; segs: string;
   // payload/scripts/lib/agents.sh
   _LA_CACHE_ANS_TS: string; _LA_CACHE_ERR: string; _LA_CACHE_KEY: string; _LA_CACHE_OUT: string; _LA_CACHE_RC: number; _LA_JQ_TOOL_USES: string;
   _LA_MSGS_OUT: string; _LA_NTS_AWK: string; _LA_ROW_CLOSED_STATUS: string; _LA_STATUS_WORD: string; _LA_STOPS_KEY: string; _LA_STOPS_OUT: string;
@@ -312,6 +317,7 @@ export interface State extends Shell {
   _BIONIC_DEADLINE_RUN: readonly string[]; _BIONIC_JQ_AGENTID: string; _BIONIC_JQ_AGENTTYPE: string; _BIONIC_JQ_BG: string; _BIONIC_JQ_BTIDS: string;
   _BIONIC_JQ_CWD: string; _BIONIC_JQ_END: string; _BIONIC_JQ_EVENT: string; _BIONIC_JQ_HASBT: string; _BIONIC_JQ_SID: string; _BIONIC_JQ_STATE: string;
   _BIONIC_JQ_STOPACT: string; _BIONIC_JQ_TIMEOUT: string; _BIONIC_JQ_TOOL: string; _BIONIC_JQ_TRANSCR: string; _BIONIC_LATE_F: string; _BIONIC_LATE_N: string;
+  _BIONIC_WALK_ANSWER: string; _BIONIC_WALK_DIR: string; _BIONIC_WALK_GIT: string; _BIONIC_WALK_REPORT: string; _BIONIC_WALK_WT: string;
   // payload/scripts/lib/deps.sh
   BIONIC_DEFAULT_PERMISSION_MODE: string; BIONIC_DEP_TABLE: string; BIONIC_PERMISSION_MODE_RC_NOTE: string; SETUP_PLUGIN_CHANGED: string;
   // payload/scripts/lib/detach.sh
@@ -332,10 +338,10 @@ export interface State extends Shell {
   _LINE_FIELDS_AWK: string;
   // payload/scripts/lib/fill.sh
   FILL_SAID: string; FILL_WHY: string; ROSTER_ROW_WHY: string; _FILL_APPROVED: string; _FILL_BUILD: string; _FILL_CURRENT_PLAN: string;
-  _FILL_CURRENT_VALUE: string; _FILL_HOLD: number | ""; _FILL_HOLDS_PLAN: string; _FILL_HOLD_PLAN: string; _FILL_MH: string; _FILL_MH_PLAN: string;
-  _FILL_MH_RC: number | ""; _FILL_ORDER: string; _FILL_ORDER_PLAN: string; _FILL_PLACES_PLAN: string; _FILL_REVIEW_AT: string; _FILL_UNREAD: string;
-  _FILL_WHOLE: string; _RRO_DIR: string; _RRO_KEPT: string; _RRO_LIVE: string; _RRO_LIVE_READ: string; _RRO_NOW: string; _RRO_PLAN: string;
-  _RRO_PLAN_RC: string; _RRO_ROOT: string; _RRO_SWEPT: string; _RRO_WINDOW: string; _RRO_XACKS: string;
+  _FILL_CURRENT_VALUE: string; _FILL_HOLD: number | ""; _FILL_HOLDS: string; _FILL_HOLDS_PLAN: string; _FILL_HOLD_PLAN: string; _FILL_MH: string;
+  _FILL_MH_PLAN: string; _FILL_MH_RC: number | ""; _FILL_ORDER: string; _FILL_ORDER_PLAN: string; _FILL_PLACES_PLAN: string; _FILL_REVIEW_AT: string;
+  _FILL_UNREAD: string; _FILL_WHOLE: string; _RRO_DIR: string; _RRO_KEPT: string; _RRO_LIVE: string; _RRO_LIVE_READ: string; _RRO_NOW: string;
+  _RRO_PLAN: string; _RRO_PLAN_RC: string; _RRO_ROOT: string; _RRO_SWEPT: string; _RRO_WINDOW: string; _RRO_XACKS: string;
   // payload/scripts/lib/fold.sh
   BIONIC_DUTY: string; BIONIC_FOLD_ASKED: number | ""; BIONIC_FOLD_BLOCKS: string; _BF_PEND_ASK: string; _BF_PEND_CONTEXT: string; _BF_PEND_DETAIL: string;
   _BF_PEND_FACT: string; _BF_PEND_FIX: string; _BF_PEND_MODE: string; _BF_PEND_UPDATED_INPUT: string; _BF_PEND_VERB: string;
@@ -348,32 +354,33 @@ export interface State extends Shell {
   // payload/scripts/lib/gate.sh
   BIONIC_GATE_LANDING: string; BIONIC_GATE_RECORD: string; GATE_ASK_FILE: string; GATE_ASK_ID: string; GATE_BUSY: string; GATE_NAME: string;
   _GATE_AGENT: string; _GATE_COMMON: string; _GATE_FITS_AWK: string; _GATE_GITDIR: string; _GATE_ID: string; _GATE_KEEP_DEFAULT: number;
-  _GATE_LINEAGE: number | ""; _GATE_MARK_KEEP: number; _GATE_ME: string; _GATE_PICK_AWK: string; _GATE_PLACED: number; _GATE_REFUSED_FOR: string;
-  _GATE_REFUSED_LINE: string; _GATE_TERMED: number; _GATE_TERM_ARMED: number; _GATE_TERM_WAS: string; _GATE_TREE: string; _GATE_WINDOW_DEFAULT: number;
-  _GATE_WRITER_AWK: string; _GD: string; _G_ADMIT_T0: string; _G_AHEAD: string; _G_ANC: string; _G_BUSY: string; _G_CARRIER: string; _G_CPU: string;
-  _G_DONE: string; _G_DONE_FOR: string; _G_EBB: string; _G_FILE: string; _G_FIRST: string; _G_FULL: string; _G_GAP: string; _G_HD: string; _G_HN: string;
-  _G_HP: string; _G_HPID: string; _G_IDLE: string; _G_IDLE_LOAD: string; _G_LAND: string; _G_LASTIN: string; _G_LEG: string; _G_LOOK: string; _G_LOOKS: string;
-  _G_LWAIT: string; _G_MARK: string; _G_MK: string; _G_NOW: string; _G_NUM: string; _G_P: string; _G_PASS: string; _G_PATHS: readonly string[];
-  _G_PLAN: string; _G_PROM: string; _G_QUEUE: string; _G_RAN: string; _G_READING: string; _G_ROOT: string; _G_ROWS: string; _G_SEEN: string; _G_SINCE: string;
-  _G_T0: string; _G_UNF: string; _G_UNIT: string; _G_WAIT: string; _G_WAITED: string; _G_WALK: string; _G_WHOLE: number | ""; _L_carrier: string;
-  _L_first: string; _L_landing: string; _L_seq: string; _L_span: string; _L_state: string; _R_admitted: string; _R_asked: string; _R_class: string;
-  _R_cpu0: string; _R_ended: string; _R_holder: string; _R_key: string; _R_kind: string; _R_landing: string; _R_left: string; _R_load: string;
-  _R_promise: string; _R_rc: string; _R_record: string; _R_state: string; _R_tree: string; _R_who: string; _R_within: string; new: string;
+  _GATE_KEEP_SAID: number | ""; _GATE_LINEAGE: number | ""; _GATE_MARK_KEEP: number; _GATE_ME: string; _GATE_PICK_AWK: string; _GATE_PLACED: number;
+  _GATE_REFUSED_FOR: string; _GATE_REFUSED_LINE: string; _GATE_TERMED: number; _GATE_TERM_ARMED: number; _GATE_TERM_WAS: string; _GATE_TREE: string;
+  _GATE_WINDOW_DEFAULT: number; _GATE_WRITER_AWK: string; _GD: string; _G_ADMIT_T0: string; _G_AHEAD: string; _G_ANC: string; _G_BUSY: string;
+  _G_CARRIER: string; _G_CPU: string; _G_DONE: string; _G_DONE_FOR: string; _G_EBB: string; _G_FILE: string; _G_FIRST: string; _G_FULL: string; _G_GAP: string;
+  _G_HD: string; _G_HN: string; _G_HP: string; _G_HPID: string; _G_IDLE: string; _G_IDLE_LOAD: string; _G_LAND: string; _G_LASTIN: string; _G_LEG: string;
+  _G_LOOK: string; _G_LOOKS: string; _G_LWAIT: string; _G_MARK: string; _G_MK: string; _G_NOW: string; _G_NUM: string; _G_P: string; _G_PASS: string;
+  _G_PATHS: readonly string[]; _G_PLAN: string; _G_PROM: string; _G_QUEUE: string; _G_RAN: string; _G_READING: string; _G_ROOT: string; _G_ROWS: string;
+  _G_SEEN: string; _G_SINCE: string; _G_T0: string; _G_UNF: string; _G_UNIT: string; _G_WAIT: string; _G_WAITED: string; _G_WALK: string;
+  _G_WHOLE: number | ""; _L_carrier: string; _L_first: string; _L_landing: string; _L_seq: string; _L_span: string; _L_state: string; _R_admitted: string;
+  _R_asked: string; _R_class: string; _R_cpu0: string; _R_ended: string; _R_holder: string; _R_key: string; _R_kind: string; _R_landing: string;
+  _R_left: string; _R_load: string; _R_promise: string; _R_rc: string; _R_record: string; _R_state: string; _R_tree: string; _R_who: string; _R_within: string;
+  new: string; reading: string;
   // payload/scripts/lib/git-argv.sh
   CMD_WORD_FOLDED: string; GIT_ARGS: string; GIT_ARGV_AWK: string; GIT_ARGV_ENV_CHDIR: string; GIT_ARGV_ENV_SPLIT: string; GIT_ARGV_FED_TEXT: string;
   GIT_ARGV_FEEDERS: string; GIT_ARGV_FEEDS_RE: string; GIT_ARGV_FRONT: string; GIT_ARGV_HOSTS: string; GIT_ARGV_INNER: string; GIT_ARGV_INTERPS: string;
-  GIT_ARGV_LANG: string; GIT_ARGV_LAUNCH: string; GIT_ARGV_PRINT_RE: string; GIT_ARGV_RAN: string; GIT_ARGV_REDIR_AWK: string; GIT_ARGV_REST: string;
-  GIT_ARGV_RS: string; GIT_ARGV_RUNS_RE: string; GIT_ARGV_SHELLS: string; GIT_ARGV_SSH: string; GIT_ARGV_US: string; GIT_ARGV_WORD: string;
-  GIT_ARGV_WORDS: readonly string[]; GIT_ARGV_XI: string; GIT_DELETE: number | ""; GIT_DRY: number | ""; GIT_FILLED: number | ""; GIT_FORCE: number | "";
-  GIT_OPTS: string; GIT_PUSH_LONG: string; GIT_PUSH_SUBS: string; GIT_PUSH_UNNAMED: string; GIT_REFSPECS: string; GIT_REMOTE: string; GIT_SUB: string;
-  GIT_TAGS: number | ""; _GIT_ARGV_SAVED_F: number; _GIT_ARGV_SAVED_IFS: string; _GIT_ARGV_TOOL: readonly string[];
+  GIT_ARGV_LANG: string; GIT_ARGV_LAUNCH: string; GIT_ARGV_LIB_LOADED: number; GIT_ARGV_PRINT_RE: string; GIT_ARGV_RAN: string; GIT_ARGV_REDIR_AWK: string;
+  GIT_ARGV_REST: string; GIT_ARGV_RS: string; GIT_ARGV_RUNS_RE: string; GIT_ARGV_SHELLS: string; GIT_ARGV_SSH: string; GIT_ARGV_US: string;
+  GIT_ARGV_WORD: string; GIT_ARGV_WORDS: readonly string[]; GIT_ARGV_XI: string; GIT_DELETE: number | ""; GIT_DRY: number | ""; GIT_FILLED: number | "";
+  GIT_FORCE: number | ""; GIT_OPTS: string; GIT_PUSH_LONG: string; GIT_PUSH_SUBS: string; GIT_PUSH_UNNAMED: string; GIT_REFSPECS: string; GIT_REMOTE: string;
+  GIT_SUB: string; GIT_TAGS: number | ""; _GIT_ARGV_SAVED_F: number; _GIT_ARGV_SAVED_IFS: string; _GIT_ARGV_TOOL: readonly string[]; _fed: string;
   // payload/scripts/lib/grant.sh
   GRANT_BEFORE: string; GRANT_CREDENTIAL_STORES: string; GRANT_DELETE_ROOTS: string; GRANT_DENY_CATEGORY: string; GRANT_DENY_MESSAGE: string;
   GRANT_DENY_REASON: string; GRANT_FAIL_MESSAGE: string; GRANT_FAIL_REASON: string; GRANT_GH_ARGS: string; GRANT_GH_SUB: string; GRANT_GH_VERB: string;
-  GRANT_MAIN_ROOT: string; GRANT_NL: string; GRANT_PASS_GEM: string; GRANT_PASS_NPM: string; GRANT_PLACE: string; GRANT_READ_SUBS: string; GRANT_ROWS: string;
-  GRANT_SIGNS: string; GRANT_STATE_CLASSES: string; GRANT_TAB: string; GRANT_WRITES_CARGO: string; GRANT_WRITES_NPM: string; GRANT_WRITE_ROOTS: string;
-  _GRANT_CAT: string; _GRANT_CRED_RE: string; _GRANT_CRED_SCREEN: string; _GRANT_P: string; _GRANT_RC_DIR: string; _GRANT_RC_REAL: string;
-  _GRANT_READS: string; _GRANT_RESOLVED: string; _GRANT_SCREEN_RE: string;
+  GRANT_LIB_LOADED: number; GRANT_MAIN_ROOT: string; GRANT_NL: string; GRANT_PASS_GEM: string; GRANT_PASS_NPM: string; GRANT_PLACE: string;
+  GRANT_READ_SUBS: string; GRANT_ROWS: string; GRANT_SIGNS: string; GRANT_STATE_CLASSES: string; GRANT_TAB: string; GRANT_WRITES_CARGO: string;
+  GRANT_WRITES_NPM: string; GRANT_WRITE_ROOTS: string; _GRANT_CAT: string; _GRANT_CRED_RE: string; _GRANT_CRED_SCREEN: string; _GRANT_P: string;
+  _GRANT_RC_DIR: string; _GRANT_RC_REAL: string; _GRANT_READS: string; _GRANT_RESOLVED: string; _GRANT_SCREEN_RE: string;
   // payload/scripts/lib/handoff.sh
   HANDOFF_HOME: string; HANDOFF_SECTIONS: string;
   // payload/scripts/lib/host.sh
@@ -389,18 +396,19 @@ export interface State extends Shell {
   LINE_PROBE: string; LINE_PROMISED: string; LINE_PUBLISHED: string; LINE_PUBLISHED_SUITES: string; LINE_RC: string; LINE_RES: string; LINE_RESULT: string;
   LINE_RETURN_LOG: string; LINE_RP: string; LINE_RUN_BY: string; LINE_RUN_ONTO: string; LINE_RUN_PLAN: string; LINE_RUN_WHY: string; LINE_RV_COMMIT: string;
   LINE_RV_N: string; LINE_RV_SAID: string; LINE_RV_STATE: string; LINE_RV_VER: string; LINE_SETTLED_F: string; LINE_SHARED: string; LINE_SID: string;
-  LINE_STARTS: string; LINE_SUITE_BAR: string; LINE_UNWRITTEN: string; LINE_WHY: string; LINE_WIDTH: string; LINE_WRITER: string; LOG_AT: string; U: string;
-  WORKTREE_CONTRACT_PROG: string; _LINE_ADDS_AWK: string; _LINE_ASKED_AT: string; _LINE_CHECKED: string; _LINE_CHECK_COM: string; _LINE_CHECK_HELD: string;
-  _LINE_CHECK_PLAN: string; _LINE_CHECK_ROW: string; _LINE_CHECK_WHY: string; _LINE_CITES_AWK: string; _LINE_CODE_AT: string; _LINE_CODE_REF: string;
-  _LINE_FIRST: string; _LINE_GRANT: string; _LINE_GREEN_AWK: string; _LINE_HELD: string; _LINE_JUDGED: string; _LINE_KEY: string; _LINE_LEASED: string;
-  _LINE_LEX_AWK: string; _LINE_LIB_DIR: string; _LINE_LT: string; _LINE_LWAIT: string; _LINE_OVER: string; _LINE_SELF: string; _LINE_SHAPES_AWK: string;
-  _LINE_WAITED: string; _LINE_WHY: string;
+  LINE_STARTS: string; LINE_SUITE_BAR: string; LINE_UNWRITTEN: string; LINE_WHY: string; LINE_WIDTH: string; LINE_WRITER: string; LM_ASK: string;
+  LM_BASE: string; LM_BRANCH: string; LM_COMMIT: string; LM_URL: string; LOG_AT: string; U: string; V: readonly string[]; WORKTREE_CONTRACT_PROG: string;
+  _LINE_ADDS_AWK: string; _LINE_ASKED_AT: string; _LINE_CHECKED: string; _LINE_CHECK_COM: string; _LINE_CHECK_HELD: string; _LINE_CHECK_PLAN: string;
+  _LINE_CHECK_ROW: string; _LINE_CHECK_WHY: string; _LINE_CITES_AWK: string; _LINE_CODE_AT: string; _LINE_CODE_REF: string; _LINE_FIRST: string;
+  _LINE_GRANT: string; _LINE_GREEN_AWK: string; _LINE_HELD: string; _LINE_JUDGED: string; _LINE_KEY: string; _LINE_LEASED: string; _LINE_LEX_AWK: string;
+  _LINE_LIB_DIR: string; _LINE_LT: string; _LINE_LWAIT: string; _LINE_OVER: string; _LINE_SELF: string; _LINE_SHAPES_AWK: string; _LINE_WAITED: string;
+  _LINE_WHY: string;
   // payload/scripts/lib/loader.sh
   BIONIC_LIB: string; BIONIC_LIB_CANDS: string; BIONIC_LIB_MISSING: string; PERSON_NAME: string; PERSON_SAID: string; _bionic_loader_dir: string;
   _bl_dir: string; _bl_want: string;
   // payload/scripts/lib/log.sh
-  LOG_COPY_LOG: string; LOG_COPY_REC: string; LOG_COPY_WHY: string; LOG_STALE: string; LOG_TYPES: string; LOG_USE: string; _LB: string; _LC_COPY: string;
-  _LC_HOME: string; _LC_LOG: string; _LOG_CTL: string; _LOG_FILE: string; _LOG_PLAN: string;
+  LOG_COPY_LOG: string; LOG_COPY_REC: string; LOG_COPY_WHY: string; LOG_STALE: string; LOG_TYPES: string; LOG_USE: string; _LB: string; _LC_ASKED: string;
+  _LC_COPY: string; _LC_HOME: string; _LC_LOG: string; _LOG_CTL: string; _LOG_FILE: string; _LOG_PLAN: string;
   // payload/scripts/lib/notify.sh
   NOTIFY_KEY: string; NOTIFY_RC: number;
   // payload/scripts/lib/observe.sh
@@ -461,7 +469,7 @@ export interface State extends Shell {
   _PROOF_PLACE_MEMO: string; _PROOF_PLACE_MEMO_KEY: string; _PROOF_PLACE_ORDER: string; _PROOF_PLACE_SESSIONS: string; _PROOF_RATING: string;
   _PROOF_RECS: readonly string[]; _PROOF_RESTATED: string; _PROOF_RESTATED_OF: string; _PROOF_RESULT: string; _PROOF_REVIEWS: string;
   _PROOF_REVIEWS_AT: string; _PROOF_RF_IX: string; _PROOF_TAKE_AWK: string; _PROOF_TEST_ID_AWK: string; _PROOF_TEXT_IX: string; _PROOF_TREE_KEY: string;
-  _PROOF_WALK: string; _PROOF_WALK_HEADS: string; _READER_FILE: string; cq: string; g: string; k: string; n: string;
+  _PROOF_WALK: string; _PROOF_WALK_HEADS: string; _READER_FILE: string; a: string; cq: string; g: string; k: string; n: string; s: string;
   // payload/scripts/lib/reader.sh
   READER_FOLD: string; READER_FOLD_HOT: string; READER_FOLD_SRC: string; READER_HELD_FILE: string; READER_HELD_KEY: string; READER_HOLD_IDS: string;
   READER_IDENTITY: string; READER_LATE: string; READER_QUESTIONS: string; READER_SLUG: string; READER_STEP: string; READER_STEP_FIELDS: string;
@@ -483,7 +491,7 @@ export interface State extends Shell {
   WRITERS_EXTRA: number; WRITERS_MAX: number; WRITERS_MIN: number; _RES_CPU_MIN_S: number;
   // payload/scripts/lib/root.sh
   BIONIC_GIT_ALSO: string; BIONIC_GIT_COMMON: string; BIONIC_ID: string; BIONIC_LEASE_MAIN: string; BIONIC_LEASE_TOP: string; BIONIC_NEW: string;
-  PATH_NORMAL: string; _BIONIC_GIT_HELD: string; _BIONIC_ROOT_ANSWER: string; _BIONIC_ROOT_GIT: string; _BIONIC_ROOT_REPORT: string;
+  PATH_NORMAL: string; _BIONIC_GIT_HELD: string; _BIONIC_ID_N: string; _BIONIC_ROOT_ANSWER: string; _BIONIC_ROOT_GIT: string; _BIONIC_ROOT_REPORT: string;
   _BIONIC_ROOT_START: string;
   // payload/scripts/lib/roots.sh
   CONFIG_VALUE: string; SCRATCH_HOME: string; SCRATCH_SESSION: string; _ROOTS_PAYLOAD_DIR: string;
@@ -497,7 +505,7 @@ export interface State extends Shell {
   // payload/scripts/lib/scale.sh
   SCALE_COLUMNS: string; SCALE_ROWS: string; SCALE_TABLE: string; SCALE_TEST_TIERS: string;
   // payload/scripts/lib/seal.sh
-  SEAL_HOME_NAME: string; _SB_COMMON: string; _SB_FILE: string; _SB_STATE: string; _SB_SUM: string; _SEAL_FILE: string; _SEAL_HOME: string;
+  SEAL_HOME_NAME: string; _SB_COMMON: string; _SB_FILE: string; _SB_ROOT: string; _SB_STATE: string; _SB_SUM: string; _SEAL_FILE: string; _SEAL_HOME: string;
   // payload/scripts/lib/slots.sh
   SLOTS_ORPHAN_MIN: number; SLOTS_TAKING_SEC: number; _SLOTS_PID: string; _SLOTS_SINCE: string; _SLOTS_SINCE_PID: string;
   // payload/scripts/lib/stop.sh
@@ -507,9 +515,10 @@ export interface State extends Shell {
   ROW_WITH_ID: string; SCAN_WINDOW_LINES: number; SG_DETAIL: string; SG_FACT: string; SG_FIX: string; SG_HOOK_DIR: string; SG_ORDER_HONOURED: string;
   SG_ORDER_SCHEMA: string; SG_ORDER_TTL_S: number; SG_UNROSTERED_SCHEMA: string; STOP_AGENT_ID: string; SWEEPER: string; SWEPT_SCHEMA: string;
   TRANSCRIPT: string; TURN_END_SCHEMA: string; UNROSTERED_WHY: string; VERDICT_RC: string; V_ACKED: string; V_DETAIL: string; V_STATE: string;
-  V_TAKEN: number | ""; _STOP_HOOK_DIR_ABS: string; _STOP_HOOK_DIR_RAW: string; _ST_ACKS: string; _ST_CEILING: string; _ST_CURRENT: string; _ST_FREE: string;
-  _ST_GAP: string; _ST_LAUNCHED: string; _ST_LIVE: number | ""; _ST_MISSED: string; _ST_NAMED: string; _ST_OPEN: string; _ST_ORDERS: string; _ST_PLAN: string;
-  _ST_PREV_END: string; _ST_READY: string; _ST_ROSTER: string; _ST_STATE: string; _ST_STOPS: string; _ST_STREAM: string; _ST_TURN: string; _ST_WIDTH: string;
+  V_TAKEN: number | ""; _LG_ROW_BASE: string; _LG_ROW_ID: string; _STOP_FACTS_DONE: number | ""; _STOP_HOOK_DIR_ABS: string; _STOP_HOOK_DIR_RAW: string;
+  _ST_ACKS: string; _ST_CEILING: string; _ST_CURRENT: string; _ST_DONE: number | ""; _ST_FREE: string; _ST_GAP: string; _ST_LAUNCHED: string;
+  _ST_LIVE: number | ""; _ST_MISSED: string; _ST_NAMED: string; _ST_OPEN: string; _ST_ORDERS: string; _ST_PLAN: string; _ST_PREV_END: string;
+  _ST_RC: number | ""; _ST_READY: string; _ST_ROSTER: string; _ST_STATE: string; _ST_STOPS: string; _ST_STREAM: string; _ST_TURN: string; _ST_WIDTH: string;
   // payload/scripts/lib/suite.sh
   BIONIC_JOB_PID: string; BIONIC_SUITE_NAME_AWK: string; BIONIC_SUITE_PID: string; BIONIC_SUITE_SCRUB: string; _BIONIC_SUITE_ADMIT: string;
   _BIONIC_SUITE_SHIFT: number | "";
@@ -588,11 +597,11 @@ export function startState<S extends Shell>(shell: S): S & State {
     ...shell,
     standIns: {},
     // agents-src/render.sh
-    BLOCK_DIR: env["BLOCK_DIR"] ?? "", FP_TOKEN: env["FP_TOKEN"] ?? "", HOW_PLACEHOLDER: env["HOW_PLACEHOLDER"] ?? "", MANIFEST: env["MANIFEST"] ?? "",
-    MANIFEST_REL: env["MANIFEST_REL"] ?? "", MODE: env["MODE"] ?? "", OPINION_LIB: env["OPINION_LIB"] ?? "", OPINION_LIB_REL: env["OPINION_LIB_REL"] ?? "",
-    OUT_ROOT: env["OUT_ROOT"] ?? "", PLAN_LIB: env["PLAN_LIB"] ?? "", PLAN_LIB_REL: env["PLAN_LIB_REL"] ?? "", PLUGIN_JSON: env["PLUGIN_JSON"] ?? "",
-    PLUGIN_JSON_REL: env["PLUGIN_JSON_REL"] ?? "", ROLES: env["ROLES"] ?? "", SRC_DIR: env["SRC_DIR"] ?? "", SRC_ROOT: env["SRC_ROOT"] ?? "",
-    VERSION_PLACEHOLDER: env["VERSION_PLACEHOLDER"] ?? "",
+    BLOCK_DIR: env["BLOCK_DIR"] ?? "", FILLED: env["FILLED"] ?? "", FP_TOKEN: env["FP_TOKEN"] ?? "", HOW_PLACEHOLDER: env["HOW_PLACEHOLDER"] ?? "",
+    MANIFEST: env["MANIFEST"] ?? "", MANIFEST_REL: env["MANIFEST_REL"] ?? "", MODE: env["MODE"] ?? "", OPINION_LIB: env["OPINION_LIB"] ?? "",
+    OPINION_LIB_REL: env["OPINION_LIB_REL"] ?? "", OUT_ROOT: env["OUT_ROOT"] ?? "", PLAN_LIB: env["PLAN_LIB"] ?? "", PLAN_LIB_REL: env["PLAN_LIB_REL"] ?? "",
+    PLUGIN_JSON: env["PLUGIN_JSON"] ?? "", PLUGIN_JSON_REL: env["PLUGIN_JSON_REL"] ?? "", ROLES: env["ROLES"] ?? "", SRC_DIR: env["SRC_DIR"] ?? "",
+    SRC_ROOT: env["SRC_ROOT"] ?? "", VERSION_PLACEHOLDER: env["VERSION_PLACEHOLDER"] ?? "",
     // hooks/bash-walls.sh
     BIONIC_BOUND_PLAN: env["BIONIC_BOUND_PLAN"] ?? "", BIONIC_DEADLINE_SOFT: env["BIONIC_DEADLINE_SOFT"] ?? "", BIONIC_SEAL_HIT: env["BIONIC_SEAL_HIT"] ?? "",
     BIONIC_SEAL_HOME: env["BIONIC_SEAL_HOME"] ?? "", BIONIC_STASH_RUN: env["BIONIC_STASH_RUN"] ?? "", BIONIC_UNJUDGED: env["BIONIC_UNJUDGED"] ?? "",
@@ -611,7 +620,7 @@ export function startState<S extends Shell>(shell: S): S & State {
     // hooks/execution-recorder.sh
     BIONIC_START_PUSH_MAX: 0, START_CLOCK_KEEP_S: 0, START_CLOCK_SHARE_S: 0, START_CONTEXT_DIR: env["START_CONTEXT_DIR"] ?? "", START_ID: env["START_ID"] ?? "",
     START_IN: env["START_IN"] ?? "", START_IN_Q: env["START_IN_Q"] ?? "", START_JOIN_WINDOW_S: 0, START_NOW: env["START_NOW"] ?? "",
-    START_TYPE: env["START_TYPE"] ?? "", TERMS_DELIVERED: env["TERMS_DELIVERED"] ?? "", TERMS_NAME: env["TERMS_NAME"] ?? "",
+    START_TYPE: env["START_TYPE"] ?? "", TERMS_DELIVERED: env["TERMS_DELIVERED"] ?? "", TERMS_NAME: env["TERMS_NAME"] ?? "", _ROSTER_SH_LOADED: "",
     // hooks/permission-answer.sh
     PA_ANSWERED: 0, PA_ASKER: env["PA_ASKER"] ?? "", PA_FACTS: [], PA_HEAD: env["PA_HEAD"] ?? "", PA_NL: env["PA_NL"] ?? "", PA_STAGE: env["PA_STAGE"] ?? "",
     PA_TOOL: env["PA_TOOL"] ?? "",
@@ -640,19 +649,21 @@ export function startState<S extends Shell>(shell: S): S & State {
     TA_PLAN: env["TA_PLAN"] ?? "", TA_POL: env["TA_POL"] ?? "", TA_RC: env["TA_RC"] ?? "", TA_ROW: env["TA_ROW"] ?? "", cut: env["cut"] ?? "",
     got: env["got"] ?? "", owes: env["owes"] ?? "",
     // hooks/poker/proof.sh
-    AM_FIELDS: [], AM_KEPT: env["AM_KEPT"] ?? "", AP_RK: env["AP_RK"] ?? "", AP_STF: [], AP_WHO: env["AP_WHO"] ?? "", PF_BR: env["PF_BR"] ?? "", PF_EV: [],
-    PF_PARENT: env["PF_PARENT"] ?? "", PF_SW: env["PF_SW"] ?? "", PF_WT: env["PF_WT"] ?? "", POKER_HOLD: env["POKER_HOLD"] ?? "",
-    PROOF_RECORD_SHAPE: env["PROOF_RECORD_SHAPE"] ?? "", WALK_DONE: env["WALK_DONE"] ?? "", WALK_EV: [], WALK_HEAD: env["WALK_HEAD"] ?? "",
-    WALK_LEFT: env["WALK_LEFT"] ?? "", WALK_N: env["WALK_N"] ?? "", WALK_PLAN: env["WALK_PLAN"] ?? "", WALK_REFUTED: env["WALK_REFUTED"] ?? "",
-    WALK_REL: env["WALK_REL"] ?? "", WALK_WAVE: env["WALK_WAVE"] ?? "", WALK_WHY: env["WALK_WHY"] ?? "", _PROOF_VERDICTS_AWK: env["_PROOF_VERDICTS_AWK"] ?? "",
+    AM_FIELDS: [], AM_KEPT: env["AM_KEPT"] ?? "", AP_N: env["AP_N"] ?? "", AP_RK: env["AP_RK"] ?? "", AP_STF: [], AP_WHO: env["AP_WHO"] ?? "",
+    FM_AC: env["FM_AC"] ?? "", FM_OLD: env["FM_OLD"] ?? "", FM_W: env["FM_W"] ?? "", PF_BR: env["PF_BR"] ?? "", PF_CALLS: env["PF_CALLS"] ?? "", PF_EV: [],
+    PF_FROMH: env["PF_FROMH"] ?? "", PF_PARENT: env["PF_PARENT"] ?? "", PF_RUNAT: env["PF_RUNAT"] ?? "", PF_RUNRC: env["PF_RUNRC"] ?? "",
+    PF_SW: env["PF_SW"] ?? "", PF_WT: env["PF_WT"] ?? "", POKER_HOLD: env["POKER_HOLD"] ?? "", PROOF_RECORD_SHAPE: env["PROOF_RECORD_SHAPE"] ?? "",
+    WALK_DONE: env["WALK_DONE"] ?? "", WALK_EV: [], WALK_HEAD: env["WALK_HEAD"] ?? "", WALK_LEFT: env["WALK_LEFT"] ?? "", WALK_N: env["WALK_N"] ?? "",
+    WALK_PLAN: env["WALK_PLAN"] ?? "", WALK_REFUTED: env["WALK_REFUTED"] ?? "", WALK_REL: env["WALK_REL"] ?? "", WALK_WAVE: env["WALK_WAVE"] ?? "",
+    WALK_WHY: env["WALK_WHY"] ?? "", _PROOF_VERDICTS_AWK: env["_PROOF_VERDICTS_AWK"] ?? "",
     // hooks/poker/roster.sh
     ADOPT_WROTE: env["ADOPT_WROTE"] ?? "", AGENT_RUNS: env["AGENT_RUNS"] ?? "", SR_RC: env["SR_RC"] ?? "",
     // hooks/poker/sitrep.sh
     DF_WAY: env["DF_WAY"] ?? "", DG_SAID: env["DG_SAID"] ?? "", DP_OPTS: env["DP_OPTS"] ?? "", HO_AGENTS: env["HO_AGENTS"] ?? "",
-    HO_CLOSED: env["HO_CLOSED"] ?? "", HO_E: env["HO_E"] ?? "", HO_HEADS: env["HO_HEADS"] ?? "", HO_MODE: env["HO_MODE"] ?? "",
-    HO_NOROWS: env["HO_NOROWS"] ?? "", HO_NOW: env["HO_NOW"] ?? "", HO_N_AG: env["HO_N_AG"] ?? "", HO_N_RUN: env["HO_N_RUN"] ?? "",
-    HO_PATROL: env["HO_PATROL"] ?? "", HO_PLAN_REL: env["HO_PLAN_REL"] ?? "", HO_ROWS: env["HO_ROWS"] ?? "", HO_RUNS: env["HO_RUNS"] ?? "",
-    HO_SLUG: env["HO_SLUG"] ?? "", HO_TREE: env["HO_TREE"] ?? "", HO_VER: env["HO_VER"] ?? "", RS_RECAP: env["RS_RECAP"] ?? "",
+    HO_CLOSED: env["HO_CLOSED"] ?? "", HO_E: env["HO_E"] ?? "", HO_HEADS: env["HO_HEADS"] ?? "", HO_LEDGER: env["HO_LEDGER"] ?? "",
+    HO_MODE: env["HO_MODE"] ?? "", HO_NOROWS: env["HO_NOROWS"] ?? "", HO_NOW: env["HO_NOW"] ?? "", HO_N_AG: env["HO_N_AG"] ?? "",
+    HO_N_RUN: env["HO_N_RUN"] ?? "", HO_PATROL: env["HO_PATROL"] ?? "", HO_PLAN_REL: env["HO_PLAN_REL"] ?? "", HO_ROWS: env["HO_ROWS"] ?? "",
+    HO_RUNS: env["HO_RUNS"] ?? "", HO_SLUG: env["HO_SLUG"] ?? "", HO_TREE: env["HO_TREE"] ?? "", HO_VER: env["HO_VER"] ?? "", RS_RECAP: env["RS_RECAP"] ?? "",
     RS_RECAP_REL: env["RS_RECAP_REL"] ?? "", SCL_HEAD: env["SCL_HEAD"] ?? "", SCL_LOG: env["SCL_LOG"] ?? "", SG_ASKS: env["SG_ASKS"] ?? "",
     SG_BASIS: env["SG_BASIS"] ?? "", SG_CORRECT: env["SG_CORRECT"] ?? "", SG_C_APPR: env["SG_C_APPR"] ?? "", SG_C_EL: env["SG_C_EL"] ?? "",
     SG_C_FC: env["SG_C_FC"] ?? "", SG_C_FCW: env["SG_C_FCW"] ?? "", SG_C_NOW: env["SG_C_NOW"] ?? "", SG_C_SHARE: env["SG_C_SHARE"] ?? "",
@@ -662,20 +673,21 @@ export function startState<S extends Shell>(shell: S): S & State {
     SG_PROJECT: env["SG_PROJECT"] ?? "", SG_P_TIME: env["SG_P_TIME"] ?? "", SG_P_WORK: env["SG_P_WORK"] ?? "", SG_QUEUE: env["SG_QUEUE"] ?? "",
     SG_RELEASE: env["SG_RELEASE"] ?? "", SG_REVIEWS: env["SG_REVIEWS"] ?? "", SG_SO_FAR: env["SG_SO_FAR"] ?? "", SG_STARTED: env["SG_STARTED"] ?? "",
     SG_STEP: env["SG_STEP"] ?? "", SG_STEPS: env["SG_STEPS"] ?? "", SG_STOPS: env["SG_STOPS"] ?? "", SG_TASKCOUNT: env["SG_TASKCOUNT"] ?? "",
-    SG_TASKS: env["SG_TASKS"] ?? "", SG_T_CAP: env["SG_T_CAP"] ?? "", SG_T_FINDINGS: env["SG_T_FINDINGS"] ?? "", SG_T_NAME: env["SG_T_NAME"] ?? "",
-    SG_T_REVIEWS: env["SG_T_REVIEWS"] ?? "", SG_T_REVIEWS_UNIT: env["SG_T_REVIEWS_UNIT"] ?? "", SG_T_REVIEWS_WHAT: env["SG_T_REVIEWS_WHAT"] ?? "",
-    SG_T_RUN: env["SG_T_RUN"] ?? "", SG_T_SCHEDULE: env["SG_T_SCHEDULE"] ?? "", SG_T_STANDING: env["SG_T_STANDING"] ?? "", SG_T_TOTAL: env["SG_T_TOTAL"] ?? "",
-    SG_T_VERSIONS: env["SG_T_VERSIONS"] ?? "", SG_T_WHOLE: env["SG_T_WHOLE"] ?? "", SG_UNCHECKED: env["SG_UNCHECKED"] ?? "", SG_UNREAD: env["SG_UNREAD"] ?? "",
-    SG_WASTE: env["SG_WASTE"] ?? "", SG_WAVE: env["SG_WAVE"] ?? "", SG_W_ADDED: env["SG_W_ADDED"] ?? "", SG_W_CAUSES: env["SG_W_CAUSES"] ?? "",
-    SG_W_DROPPED: env["SG_W_DROPPED"] ?? "", SG_W_LANDED: env["SG_W_LANDED"] ?? "", SG_W_LEFT: env["SG_W_LEFT"] ?? "", SG_W_PLANNED: env["SG_W_PLANNED"] ?? "",
-    SG_W_TT: env["SG_W_TT"] ?? "", SG_W_WIDTH: env["SG_W_WIDTH"] ?? "", SG_X_FAILED: env["SG_X_FAILED"] ?? "", SG_X_IDLE: env["SG_X_IDLE"] ?? "",
-    SG_X_NARROW: env["SG_X_NARROW"] ?? "", SG_X_RUNS: env["SG_X_RUNS"] ?? "", SG_X_WAIT: env["SG_X_WAIT"] ?? "",
-    SITREP_LINE_FACTS: env["SITREP_LINE_FACTS"] ?? "", SITREP_RED_TABLE: env["SITREP_RED_TABLE"] ?? "", SITREP_SHEET_HEAD: env["SITREP_SHEET_HEAD"] ?? "",
-    SITREP_STEP_NAMES: env["SITREP_STEP_NAMES"] ?? "", SR_FC: env["SR_FC"] ?? "", SR_FCLASS: env["SR_FCLASS"] ?? "", SR_FI: env["SR_FI"] ?? "",
-    SR_FLAST: env["SR_FLAST"] ?? "", SR_FSEG: env["SR_FSEG"] ?? "", SR_FT: env["SR_FT"] ?? "", SR_FX: env["SR_FX"] ?? "",
-    _SITREP_EPOCH_AWK: env["_SITREP_EPOCH_AWK"] ?? "", _SITREP_FACTS: env["_SITREP_FACTS"] ?? "", _SITREP_FACTS_FILE: env["_SITREP_FACTS_FILE"] ?? "",
-    _SITREP_FACTS_PLAN: env["_SITREP_FACTS_PLAN"] ?? "", _SITREP_LANDED_AWK: env["_SITREP_LANDED_AWK"] ?? "", _SITREP_NUM_AWK: env["_SITREP_NUM_AWK"] ?? "",
-    _SITREP_QUEUE_AWK: env["_SITREP_QUEUE_AWK"] ?? "", nl: env["nl"] ?? "", tab: env["tab"] ?? "",
+    SG_TASKS: env["SG_TASKS"] ?? "", SG_TICK_PLAN: env["SG_TICK_PLAN"] ?? "", SG_T_CAP: env["SG_T_CAP"] ?? "", SG_T_FINDINGS: env["SG_T_FINDINGS"] ?? "",
+    SG_T_NAME: env["SG_T_NAME"] ?? "", SG_T_REVIEWS: env["SG_T_REVIEWS"] ?? "", SG_T_REVIEWS_UNIT: env["SG_T_REVIEWS_UNIT"] ?? "",
+    SG_T_REVIEWS_WHAT: env["SG_T_REVIEWS_WHAT"] ?? "", SG_T_RUN: env["SG_T_RUN"] ?? "", SG_T_SCHEDULE: env["SG_T_SCHEDULE"] ?? "",
+    SG_T_STANDING: env["SG_T_STANDING"] ?? "", SG_T_TOTAL: env["SG_T_TOTAL"] ?? "", SG_T_VERSIONS: env["SG_T_VERSIONS"] ?? "",
+    SG_T_WHOLE: env["SG_T_WHOLE"] ?? "", SG_UNCHECKED: env["SG_UNCHECKED"] ?? "", SG_UNREAD: env["SG_UNREAD"] ?? "", SG_WASTE: env["SG_WASTE"] ?? "",
+    SG_WAVE: env["SG_WAVE"] ?? "", SG_W_ADDED: env["SG_W_ADDED"] ?? "", SG_W_CAUSES: env["SG_W_CAUSES"] ?? "", SG_W_DROPPED: env["SG_W_DROPPED"] ?? "",
+    SG_W_LANDED: env["SG_W_LANDED"] ?? "", SG_W_LEFT: env["SG_W_LEFT"] ?? "", SG_W_PLANNED: env["SG_W_PLANNED"] ?? "", SG_W_TT: env["SG_W_TT"] ?? "",
+    SG_W_WIDTH: env["SG_W_WIDTH"] ?? "", SG_X_FAILED: env["SG_X_FAILED"] ?? "", SG_X_IDLE: env["SG_X_IDLE"] ?? "", SG_X_NARROW: env["SG_X_NARROW"] ?? "",
+    SG_X_RUNS: env["SG_X_RUNS"] ?? "", SG_X_WAIT: env["SG_X_WAIT"] ?? "", SITREP_LINE_FACTS: env["SITREP_LINE_FACTS"] ?? "",
+    SITREP_RED_TABLE: env["SITREP_RED_TABLE"] ?? "", SITREP_SHEET_HEAD: env["SITREP_SHEET_HEAD"] ?? "", SITREP_STEP_NAMES: env["SITREP_STEP_NAMES"] ?? "",
+    SR_FC: env["SR_FC"] ?? "", SR_FCLASS: env["SR_FCLASS"] ?? "", SR_FI: env["SR_FI"] ?? "", SR_FLAST: env["SR_FLAST"] ?? "", SR_FSEG: env["SR_FSEG"] ?? "",
+    SR_FT: env["SR_FT"] ?? "", SR_FX: env["SR_FX"] ?? "", _SITREP_EPOCH_AWK: env["_SITREP_EPOCH_AWK"] ?? "", _SITREP_FACTS: env["_SITREP_FACTS"] ?? "",
+    _SITREP_FACTS_FILE: env["_SITREP_FACTS_FILE"] ?? "", _SITREP_FACTS_PLAN: env["_SITREP_FACTS_PLAN"] ?? "",
+    _SITREP_LANDED_AWK: env["_SITREP_LANDED_AWK"] ?? "", _SITREP_NUM_AWK: env["_SITREP_NUM_AWK"] ?? "", _SITREP_QUEUE_AWK: env["_SITREP_QUEUE_AWK"] ?? "",
+    led: env["led"] ?? "", nl: env["nl"] ?? "", opt: env["opt"] ?? "", reply: env["reply"] ?? "", tab: env["tab"] ?? "", who: env["who"] ?? "",
     // hooks/poker/tick.sh
     BIONIC_WATCH_OWED: env["BIONIC_WATCH_OWED"] ?? "", BS_OUT: env["BS_OUT"] ?? "", BS_WHY: env["BS_WHY"] ?? "", LEASE_TREES: env["LEASE_TREES"] ?? "",
     LT_EV: env["LT_EV"] ?? "", LT_REC: env["LT_REC"] ?? "", LT_TOLD: env["LT_TOLD"] ?? "", NOTIFY_ROWS: env["NOTIFY_ROWS"] ?? "", OPEN: env["OPEN"] ?? "",
@@ -684,28 +696,29 @@ export function startState<S extends Shell>(shell: S): S & State {
     SCHED_FILL: env["SCHED_FILL"] ?? "", SCHED_GAP: env["SCHED_GAP"] ?? "", SCHED_GATE_ROOM: env["SCHED_GATE_ROOM"] ?? "",
     SCHED_IDLE_AT: env["SCHED_IDLE_AT"] ?? "", SCHED_OFFERED: env["SCHED_OFFERED"] ?? "", SCHED_OVER: env["SCHED_OVER"] ?? "",
     SCHED_OWED: env["SCHED_OWED"] ?? "", SCHED_READY: env["SCHED_READY"] ?? "", SCHED_READY_ALL: env["SCHED_READY_ALL"] ?? "",
-    SCHED_READY_W: env["SCHED_READY_W"] ?? "", SCHED_STEP: env["SCHED_STEP"] ?? "", SCHED_WAITING: env["SCHED_WAITING"] ?? "",
-    SD_ORDER_NAMES: env["SD_ORDER_NAMES"] ?? "", TICK_ACKED_NAMES: env["TICK_ACKED_NAMES"] ?? "", TICK_ACT: env["TICK_ACT"] ?? "",
-    TICK_ANSWERED: env["TICK_ANSWERED"] ?? "", TICK_BUF: env["TICK_BUF"] ?? "", TICK_CHANGE: env["TICK_CHANGE"] ?? "",
-    TICK_CHANGE_STORE: env["TICK_CHANGE_STORE"] ?? "", TICK_DECIDED: env["TICK_DECIDED"] ?? "", TICK_DECISION: env["TICK_DECISION"] ?? "",
-    TICK_DIGEST: env["TICK_DIGEST"] ?? "", TICK_DIGEST_FILE: env["TICK_DIGEST_FILE"] ?? "", TICK_DUTY: env["TICK_DUTY"] ?? "",
-    TICK_ENTRIES: env["TICK_ENTRIES"] ?? "", TICK_FAULT: env["TICK_FAULT"] ?? "", TICK_GATE_FIELD: env["TICK_GATE_FIELD"] ?? "",
-    TICK_GATE_KEYS: env["TICK_GATE_KEYS"] ?? "", TICK_GATE_NEW: env["TICK_GATE_NEW"] ?? "", TICK_HELD: env["TICK_HELD"] ?? "",
-    TICK_HELD_KINDS: env["TICK_HELD_KINDS"] ?? "", TICK_HOLDERS: env["TICK_HOLDERS"] ?? "", TICK_LANDINGS: env["TICK_LANDINGS"] ?? "",
-    TICK_MARKS: env["TICK_MARKS"] ?? "", TICK_NOTIFY_ARMS: env["TICK_NOTIFY_ARMS"] ?? "", TICK_OCCUPIED: env["TICK_OCCUPIED"] ?? "",
-    TICK_OCC_NAMES: env["TICK_OCC_NAMES"] ?? "", TICK_ONYOU: env["TICK_ONYOU"] ?? "", TICK_ONYOU_KEY: env["TICK_ONYOU_KEY"] ?? "",
-    TICK_ORPHANS: env["TICK_ORPHANS"] ?? "", TICK_PANEL_AT: env["TICK_PANEL_AT"] ?? "", TICK_PLAN_CUR: env["TICK_PLAN_CUR"] ?? "",
-    TICK_PLAN_IDS: env["TICK_PLAN_IDS"] ?? "", TICK_PLAN_ROWS: env["TICK_PLAN_ROWS"] ?? "", TICK_RECONCILE: env["TICK_RECONCILE"] ?? "",
-    TICK_RESTART: env["TICK_RESTART"] ?? "", TICK_RESTART_FILES: env["TICK_RESTART_FILES"] ?? "", TICK_RESTART_KEY: env["TICK_RESTART_KEY"] ?? "",
-    TICK_RESTART_ROOT: env["TICK_RESTART_ROOT"] ?? "", TICK_REST_WHY: env["TICK_REST_WHY"] ?? "", TICK_RETURNS: env["TICK_RETURNS"] ?? "",
-    TICK_ROOM_OWN: env["TICK_ROOM_OWN"] ?? "", TICK_ROOM_WAITS: "", TICK_ROOT: env["TICK_ROOT"] ?? "", TICK_RUNS_KEY: env["TICK_RUNS_KEY"] ?? "",
-    TICK_RUNS_LINES: env["TICK_RUNS_LINES"] ?? "", TICK_RUN_ROOT: env["TICK_RUN_ROOT"] ?? "", TICK_SINCE: env["TICK_SINCE"] ?? "",
+    SCHED_READY_W: env["SCHED_READY_W"] ?? "", SCHED_STEP: env["SCHED_STEP"] ?? "", SCHED_WAITING: env["SCHED_WAITING"] ?? "", SD_LRC: env["SD_LRC"] ?? "",
+    SD_ORDER_NAMES: env["SD_ORDER_NAMES"] ?? "", SD_STOPS: env["SD_STOPS"] ?? "", TICK_ACKED_NAMES: env["TICK_ACKED_NAMES"] ?? "",
+    TICK_ACT: env["TICK_ACT"] ?? "", TICK_ACTS: env["TICK_ACTS"] ?? "", TICK_ANSWERED: env["TICK_ANSWERED"] ?? "", TICK_BUF: env["TICK_BUF"] ?? "",
+    TICK_CHANGE: env["TICK_CHANGE"] ?? "", TICK_CHANGE_STORE: env["TICK_CHANGE_STORE"] ?? "", TICK_DECIDED: env["TICK_DECIDED"] ?? "",
+    TICK_DECISION: env["TICK_DECISION"] ?? "", TICK_DIGEST: env["TICK_DIGEST"] ?? "", TICK_DIGEST_FILE: env["TICK_DIGEST_FILE"] ?? "",
+    TICK_DUTY: env["TICK_DUTY"] ?? "", TICK_ENTRIES: env["TICK_ENTRIES"] ?? "", TICK_FAULT: env["TICK_FAULT"] ?? "",
+    TICK_GATE_FIELD: env["TICK_GATE_FIELD"] ?? "", TICK_GATE_KEYS: env["TICK_GATE_KEYS"] ?? "", TICK_GATE_NEW: env["TICK_GATE_NEW"] ?? "",
+    TICK_HELD: env["TICK_HELD"] ?? "", TICK_HELD_KINDS: env["TICK_HELD_KINDS"] ?? "", TICK_HOLDERS: env["TICK_HOLDERS"] ?? "",
+    TICK_HOLDS: env["TICK_HOLDS"] ?? "", TICK_LANDINGS: env["TICK_LANDINGS"] ?? "", TICK_MARKS: env["TICK_MARKS"] ?? "",
+    TICK_NOTIFY_ARMS: env["TICK_NOTIFY_ARMS"] ?? "", TICK_OCCUPIED: env["TICK_OCCUPIED"] ?? "", TICK_OCC_NAMES: env["TICK_OCC_NAMES"] ?? "",
+    TICK_ONYOU: env["TICK_ONYOU"] ?? "", TICK_ONYOU_KEY: env["TICK_ONYOU_KEY"] ?? "", TICK_ORPHANS: env["TICK_ORPHANS"] ?? "",
+    TICK_PANEL_AT: env["TICK_PANEL_AT"] ?? "", TICK_PLAN_CUR: env["TICK_PLAN_CUR"] ?? "", TICK_PLAN_IDS: env["TICK_PLAN_IDS"] ?? "",
+    TICK_PLAN_ROWS: env["TICK_PLAN_ROWS"] ?? "", TICK_RECONCILE: env["TICK_RECONCILE"] ?? "", TICK_RESTART: env["TICK_RESTART"] ?? "",
+    TICK_RESTART_FILES: env["TICK_RESTART_FILES"] ?? "", TICK_RESTART_KEY: env["TICK_RESTART_KEY"] ?? "", TICK_RESTART_ROOT: env["TICK_RESTART_ROOT"] ?? "",
+    TICK_REST_WHY: env["TICK_REST_WHY"] ?? "", TICK_RETURNS: env["TICK_RETURNS"] ?? "", TICK_ROOM_OWN: env["TICK_ROOM_OWN"] ?? "", TICK_ROOM_WAITS: "",
+    TICK_ROOT: env["TICK_ROOT"] ?? "", TICK_RUNS_KEY: env["TICK_RUNS_KEY"] ?? "", TICK_RUNS_LINES: env["TICK_RUNS_LINES"] ?? "",
+    TICK_RUN_ROOT: env["TICK_RUN_ROOT"] ?? "", TICK_RUN_STATE: env["TICK_RUN_STATE"] ?? "", TICK_SINCE: env["TICK_SINCE"] ?? "",
     TICK_STANDING_NAMED: env["TICK_STANDING_NAMED"] ?? "", TICK_STEP: env["TICK_STEP"] ?? "", TICK_TR: env["TICK_TR"] ?? "",
     TICK_UNACKED_NAMES: env["TICK_UNACKED_NAMES"] ?? "", TICK_UNCHANGED: env["TICK_UNCHANGED"] ?? "", TICK_WAIT: env["TICK_WAIT"] ?? "",
-    TICK_WHOLE: env["TICK_WHOLE"] ?? "", TOTAL: env["TOTAL"] ?? "", US_NOTIFY_IDS: env["US_NOTIFY_IDS"] ?? "", VERDICT_OUT: env["VERDICT_OUT"] ?? "",
-    WL_MERGE: env["WL_MERGE"] ?? "", WL_PLAN: env["WL_PLAN"] ?? "", WL_PR: env["WL_PR"] ?? "", WL_REPO: env["WL_REPO"] ?? "", WL_REST: env["WL_REST"] ?? "",
-    WL_TOKEN: env["WL_TOKEN"] ?? "", WP_ROOT: env["WP_ROOT"] ?? "", _TICK_PUB_AWK: env["_TICK_PUB_AWK"] ?? "", _UNITS_MEMO_FLOOR: env["_UNITS_MEMO_FLOOR"] ?? "",
-    _WL_STAT: env["_WL_STAT"] ?? "",
+    TICK_WAITED: env["TICK_WAITED"] ?? "", TICK_WHOLE: env["TICK_WHOLE"] ?? "", TOTAL: env["TOTAL"] ?? "", US_NOTIFY_IDS: env["US_NOTIFY_IDS"] ?? "",
+    VERDICT_OUT: env["VERDICT_OUT"] ?? "", WL_MERGE: env["WL_MERGE"] ?? "", WL_PLAN: env["WL_PLAN"] ?? "", WL_PR: env["WL_PR"] ?? "",
+    WL_REPO: env["WL_REPO"] ?? "", WL_REST: env["WL_REST"] ?? "", WL_TOKEN: env["WL_TOKEN"] ?? "", WP_KEPT: "", WP_ROOT: env["WP_ROOT"] ?? "",
+    _TICK_PUB_AWK: env["_TICK_PUB_AWK"] ?? "", _UNITS_MEMO_FLOOR: env["_UNITS_MEMO_FLOOR"] ?? "", _WL_STAT: env["_WL_STAT"] ?? "",
     // hooks/preflight-probe.sh
     ATTESTATION_VERSIONS_SUPPORTED: env["ATTESTATION_VERSIONS_SUPPORTED"] ?? "", BLOCKING_FAILED: 0, LEGACY_STATE_FILE: env["LEGACY_STATE_FILE"] ?? "",
     LOCK_DIR: env["LOCK_DIR"] ?? "", LOCK_HELD: 0, STATE_BASENAME_PREFIX: env["STATE_BASENAME_PREFIX"] ?? "",
@@ -747,19 +760,20 @@ export function startState<S extends Shell>(shell: S): S & State {
     RUN_ID: env["RUN_ID"] ?? "", RUN_LAST_WRITTEN: env["RUN_LAST_WRITTEN"] ?? "", RUN_NAME: env["RUN_NAME"] ?? "", RUN_OUT: env["RUN_OUT"] ?? "",
     RUN_PID: env["RUN_PID"] ?? "", RUN_PROGRESS: env["RUN_PROGRESS"] ?? "", RUN_RC: env["RUN_RC"] ?? "", RUN_ROSTER: env["RUN_ROSTER"] ?? "",
     RUN_ROW_RC: env["RUN_ROW_RC"] ?? "", RUN_SAID: env["RUN_SAID"] ?? "", RUN_STARTED: env["RUN_STARTED"] ?? "", RUN_STATE: env["RUN_STATE"] ?? "",
-    SCHED_HOLDS: env["SCHED_HOLDS"] ?? "", SCHED_PLAN: env["SCHED_PLAN"] ?? "", SESSION_ID: env["SESSION_ID"] ?? "", SG_ACT: env["SG_ACT"] ?? "",
-    SG_ARG: env["SG_ARG"] ?? "", SG_OPS: [], SITREP_MARK_NONE: env["SITREP_MARK_NONE"] ?? "", SITREP_MARK_OVER: env["SITREP_MARK_OVER"] ?? "",
-    SITREP_MARK_WITHIN: env["SITREP_MARK_WITHIN"] ?? "", SR_ARG: env["SR_ARG"] ?? "", SR_LINE: env["SR_LINE"] ?? "", SR_MACHINE: env["SR_MACHINE"] ?? "",
-    SR_REPORT_ONLY: env["SR_REPORT_ONLY"] ?? "", SR_WHY: env["SR_WHY"] ?? "", ST_ID: env["ST_ID"] ?? "", ST_NAME: env["ST_NAME"] ?? "",
-    ST_ROLE: env["ST_ROLE"] ?? "", SWEEP_REPORT_ONLY: env["SWEEP_REPORT_ONLY"] ?? "", SWEEP_SCHEMA: env["SWEEP_SCHEMA"] ?? "",
-    SWEEP_WINDOWED: env["SWEEP_WINDOWED"] ?? "", TA_BID: env["TA_BID"] ?? "", TA_BORN: env["TA_BORN"] ?? "", TA_BORN_IDS: env["TA_BORN_IDS"] ?? "",
-    TA_BORN_SUITE: env["TA_BORN_SUITE"] ?? "", TA_CALL: env["TA_CALL"] ?? "", TA_CALL_FACTS: [], TA_DROP: env["TA_DROP"] ?? "",
-    TA_FINDINGS: env["TA_FINDINGS"] ?? "", TA_ID: env["TA_ID"] ?? "", TA_JUDGED: env["TA_JUDGED"] ?? "", TA_WHY: env["TA_WHY"] ?? "",
-    TICK_CARRIERS: env["TICK_CARRIERS"] ?? "", TICK_CARRIERS_READ: env["TICK_CARRIERS_READ"] ?? "", TICK_ENDED: env["TICK_ENDED"] ?? "",
-    TICK_ENDED_READ: env["TICK_ENDED_READ"] ?? "", UNITS_FACTS_STATE: env["UNITS_FACTS_STATE"] ?? "", UNITS_LIVE_HEAD: env["UNITS_LIVE_HEAD"] ?? "",
-    UNITS_READINGS_STATE: env["UNITS_READINGS_STATE"] ?? "", VERB: env["VERB"] ?? "", WV_Q: env["WV_Q"] ?? "", WV_WHY_RAW: env["WV_WHY_RAW"] ?? "",
-    _HANDOFF_ISO_RE: env["_HANDOFF_ISO_RE"] ?? "", _ROW_SHORT_AWK: env["_ROW_SHORT_AWK"] ?? "", _SITREP_DAYS: env["_SITREP_DAYS"] ?? "",
-    _SITREP_LOCAL: env["_SITREP_LOCAL"] ?? "", _SITREP_ZONE: env["_SITREP_ZONE"] ?? "", _bl_l: env["_bl_l"] ?? "", droot: env["droot"] ?? "", p: env["p"] ?? "",
+    SCHED_FACTS_PLAN: env["SCHED_FACTS_PLAN"] ?? "", SCHED_HOLDS: env["SCHED_HOLDS"] ?? "", SCHED_LIVE_PLAN: env["SCHED_LIVE_PLAN"] ?? "",
+    SCHED_PLAN: env["SCHED_PLAN"] ?? "", SESSION_ID: env["SESSION_ID"] ?? "", SG_ACT: env["SG_ACT"] ?? "", SG_ARG: env["SG_ARG"] ?? "", SG_OPS: [],
+    SITREP_MARK_NONE: env["SITREP_MARK_NONE"] ?? "", SITREP_MARK_OVER: env["SITREP_MARK_OVER"] ?? "", SITREP_MARK_WITHIN: env["SITREP_MARK_WITHIN"] ?? "",
+    SR_ARG: env["SR_ARG"] ?? "", SR_LINE: env["SR_LINE"] ?? "", SR_MACHINE: env["SR_MACHINE"] ?? "", SR_REPORT_ONLY: env["SR_REPORT_ONLY"] ?? "",
+    SR_WHY: env["SR_WHY"] ?? "", ST_ID: env["ST_ID"] ?? "", ST_NAME: env["ST_NAME"] ?? "", ST_ROLE: env["ST_ROLE"] ?? "",
+    SWEEP_REPORT_ONLY: env["SWEEP_REPORT_ONLY"] ?? "", SWEEP_SCHEMA: env["SWEEP_SCHEMA"] ?? "", SWEEP_WINDOWED: env["SWEEP_WINDOWED"] ?? "",
+    TA_BID: env["TA_BID"] ?? "", TA_BORN: env["TA_BORN"] ?? "", TA_BORN_IDS: env["TA_BORN_IDS"] ?? "", TA_BORN_SUITE: env["TA_BORN_SUITE"] ?? "",
+    TA_CALL: env["TA_CALL"] ?? "", TA_CALL_FACTS: [], TA_DROP: env["TA_DROP"] ?? "", TA_FINDINGS: env["TA_FINDINGS"] ?? "", TA_ID: env["TA_ID"] ?? "",
+    TA_JUDGED: env["TA_JUDGED"] ?? "", TA_WHY: env["TA_WHY"] ?? "", TICK_CARRIERS: env["TICK_CARRIERS"] ?? "",
+    TICK_CARRIERS_READ: env["TICK_CARRIERS_READ"] ?? "", TICK_ENDED: env["TICK_ENDED"] ?? "", TICK_ENDED_READ: env["TICK_ENDED_READ"] ?? "",
+    UNITS_FACTS_STATE: env["UNITS_FACTS_STATE"] ?? "", UNITS_LIVE_HEAD: env["UNITS_LIVE_HEAD"] ?? "", UNITS_READINGS_STATE: env["UNITS_READINGS_STATE"] ?? "",
+    VERB: env["VERB"] ?? "", WV_Q: env["WV_Q"] ?? "", WV_WHY_RAW: env["WV_WHY_RAW"] ?? "", _HANDOFF_ISO_RE: env["_HANDOFF_ISO_RE"] ?? "",
+    _ROW_SHORT_AWK: env["_ROW_SHORT_AWK"] ?? "", _SITREP_DAYS: env["_SITREP_DAYS"] ?? "", _SITREP_LOCAL: env["_SITREP_LOCAL"] ?? "",
+    _SITREP_ZONE: env["_SITREP_ZONE"] ?? "", _bl_l: env["_bl_l"] ?? "", droot: env["droot"] ?? "", p: env["p"] ?? "",
     // hooks/session-start.sh
     DOCS: env["DOCS"] ?? "", HOOK_ROOT: env["HOOK_ROOT"] ?? "", QUIET: env["QUIET"] ?? "", RUN_LIST_CAP: 0, SS_ANSWER: env["SS_ANSWER"] ?? "",
     SS_FACTS: env["SS_FACTS"] ?? "", SS_FACTS_PLAN: env["SS_FACTS_PLAN"] ?? "", SS_POLL_TICKS_PER_SEC: 0, SS_UNREAD: env["SS_UNREAD"] ?? "",
@@ -848,7 +862,7 @@ export function startState<S extends Shell>(shell: S): S & State {
     _ACTS_MERGE: env["_ACTS_MERGE"] ?? "", _ACTS_MOVED: env["_ACTS_MOVED"] ?? "", _ACTS_NAME: env["_ACTS_NAME"] ?? "", _ACTS_OBJECT: env["_ACTS_OBJECT"] ?? "",
     _ACTS_OWN: env["_ACTS_OWN"] ?? "", _ACTS_OWN_OF: env["_ACTS_OWN_OF"] ?? "", _ACTS_PR: env["_ACTS_PR"] ?? "", _ACTS_SET: env["_ACTS_SET"] ?? "",
     _ACTS_T: env["_ACTS_T"] ?? "", _ACTS_TF: env["_ACTS_TF"] ?? "", _ACTS_V: env["_ACTS_V"] ?? "", _ACTS_VARS: env["_ACTS_VARS"] ?? "",
-    _ACTS_WORD: env["_ACTS_WORD"] ?? "", segs: env["segs"] ?? "",
+    _ACTS_WORD: env["_ACTS_WORD"] ?? "", have: env["have"] ?? "", say: env["say"] ?? "", segs: env["segs"] ?? "",
     // payload/scripts/lib/agents.sh
     _LA_CACHE_ANS_TS: env["_LA_CACHE_ANS_TS"] ?? "", _LA_CACHE_ERR: env["_LA_CACHE_ERR"] ?? "", _LA_CACHE_KEY: env["_LA_CACHE_KEY"] ?? "",
     _LA_CACHE_OUT: env["_LA_CACHE_OUT"] ?? "", _LA_CACHE_RC: 0, _LA_JQ_TOOL_USES: env["_LA_JQ_TOOL_USES"] ?? "", _LA_MSGS_OUT: env["_LA_MSGS_OUT"] ?? "",
@@ -897,6 +911,8 @@ export function startState<S extends Shell>(shell: S): S & State {
     _BIONIC_JQ_HASBT: env["_BIONIC_JQ_HASBT"] ?? "", _BIONIC_JQ_SID: env["_BIONIC_JQ_SID"] ?? "", _BIONIC_JQ_STATE: env["_BIONIC_JQ_STATE"] ?? "",
     _BIONIC_JQ_STOPACT: env["_BIONIC_JQ_STOPACT"] ?? "", _BIONIC_JQ_TIMEOUT: env["_BIONIC_JQ_TIMEOUT"] ?? "", _BIONIC_JQ_TOOL: env["_BIONIC_JQ_TOOL"] ?? "",
     _BIONIC_JQ_TRANSCR: env["_BIONIC_JQ_TRANSCR"] ?? "", _BIONIC_LATE_F: env["_BIONIC_LATE_F"] ?? "", _BIONIC_LATE_N: env["_BIONIC_LATE_N"] ?? "",
+    _BIONIC_WALK_ANSWER: env["_BIONIC_WALK_ANSWER"] ?? "", _BIONIC_WALK_DIR: env["_BIONIC_WALK_DIR"] ?? "", _BIONIC_WALK_GIT: env["_BIONIC_WALK_GIT"] ?? "",
+    _BIONIC_WALK_REPORT: env["_BIONIC_WALK_REPORT"] ?? "", _BIONIC_WALK_WT: env["_BIONIC_WALK_WT"] ?? "",
     // payload/scripts/lib/deps.sh
     BIONIC_DEFAULT_PERMISSION_MODE: env["BIONIC_DEFAULT_PERMISSION_MODE"] ?? "", BIONIC_DEP_TABLE: env["BIONIC_DEP_TABLE"] ?? "",
     BIONIC_PERMISSION_MODE_RC_NOTE: env["BIONIC_PERMISSION_MODE_RC_NOTE"] ?? "", SETUP_PLUGIN_CHANGED: env["SETUP_PLUGIN_CHANGED"] ?? "",
@@ -924,12 +940,13 @@ export function startState<S extends Shell>(shell: S): S & State {
     // payload/scripts/lib/fill.sh
     FILL_SAID: env["FILL_SAID"] ?? "", FILL_WHY: env["FILL_WHY"] ?? "", ROSTER_ROW_WHY: env["ROSTER_ROW_WHY"] ?? "", _FILL_APPROVED: env["_FILL_APPROVED"] ?? "",
     _FILL_BUILD: env["_FILL_BUILD"] ?? "", _FILL_CURRENT_PLAN: env["_FILL_CURRENT_PLAN"] ?? "", _FILL_CURRENT_VALUE: env["_FILL_CURRENT_VALUE"] ?? "",
-    _FILL_HOLD: "", _FILL_HOLDS_PLAN: env["_FILL_HOLDS_PLAN"] ?? "", _FILL_HOLD_PLAN: env["_FILL_HOLD_PLAN"] ?? "", _FILL_MH: env["_FILL_MH"] ?? "",
-    _FILL_MH_PLAN: env["_FILL_MH_PLAN"] ?? "", _FILL_MH_RC: "", _FILL_ORDER: env["_FILL_ORDER"] ?? "", _FILL_ORDER_PLAN: env["_FILL_ORDER_PLAN"] ?? "",
-    _FILL_PLACES_PLAN: env["_FILL_PLACES_PLAN"] ?? "", _FILL_REVIEW_AT: env["_FILL_REVIEW_AT"] ?? "", _FILL_UNREAD: env["_FILL_UNREAD"] ?? "",
-    _FILL_WHOLE: env["_FILL_WHOLE"] ?? "", _RRO_DIR: env["_RRO_DIR"] ?? "", _RRO_KEPT: env["_RRO_KEPT"] ?? "", _RRO_LIVE: env["_RRO_LIVE"] ?? "",
-    _RRO_LIVE_READ: env["_RRO_LIVE_READ"] ?? "", _RRO_NOW: env["_RRO_NOW"] ?? "", _RRO_PLAN: env["_RRO_PLAN"] ?? "", _RRO_PLAN_RC: env["_RRO_PLAN_RC"] ?? "",
-    _RRO_ROOT: env["_RRO_ROOT"] ?? "", _RRO_SWEPT: env["_RRO_SWEPT"] ?? "", _RRO_WINDOW: env["_RRO_WINDOW"] ?? "", _RRO_XACKS: env["_RRO_XACKS"] ?? "",
+    _FILL_HOLD: "", _FILL_HOLDS: env["_FILL_HOLDS"] ?? "", _FILL_HOLDS_PLAN: env["_FILL_HOLDS_PLAN"] ?? "", _FILL_HOLD_PLAN: env["_FILL_HOLD_PLAN"] ?? "",
+    _FILL_MH: env["_FILL_MH"] ?? "", _FILL_MH_PLAN: env["_FILL_MH_PLAN"] ?? "", _FILL_MH_RC: "", _FILL_ORDER: env["_FILL_ORDER"] ?? "",
+    _FILL_ORDER_PLAN: env["_FILL_ORDER_PLAN"] ?? "", _FILL_PLACES_PLAN: env["_FILL_PLACES_PLAN"] ?? "", _FILL_REVIEW_AT: env["_FILL_REVIEW_AT"] ?? "",
+    _FILL_UNREAD: env["_FILL_UNREAD"] ?? "", _FILL_WHOLE: env["_FILL_WHOLE"] ?? "", _RRO_DIR: env["_RRO_DIR"] ?? "", _RRO_KEPT: env["_RRO_KEPT"] ?? "",
+    _RRO_LIVE: env["_RRO_LIVE"] ?? "", _RRO_LIVE_READ: env["_RRO_LIVE_READ"] ?? "", _RRO_NOW: env["_RRO_NOW"] ?? "", _RRO_PLAN: env["_RRO_PLAN"] ?? "",
+    _RRO_PLAN_RC: env["_RRO_PLAN_RC"] ?? "", _RRO_ROOT: env["_RRO_ROOT"] ?? "", _RRO_SWEPT: env["_RRO_SWEPT"] ?? "", _RRO_WINDOW: env["_RRO_WINDOW"] ?? "",
+    _RRO_XACKS: env["_RRO_XACKS"] ?? "",
     // payload/scripts/lib/fold.sh
     BIONIC_DUTY: env["BIONIC_DUTY"] ?? "", BIONIC_FOLD_ASKED: "", BIONIC_FOLD_BLOCKS: env["BIONIC_FOLD_BLOCKS"] ?? "", _BF_PEND_ASK: env["_BF_PEND_ASK"] ?? "",
     _BF_PEND_CONTEXT: env["_BF_PEND_CONTEXT"] ?? "", _BF_PEND_DETAIL: env["_BF_PEND_DETAIL"] ?? "", _BF_PEND_FACT: env["_BF_PEND_FACT"] ?? "",
@@ -949,7 +966,7 @@ export function startState<S extends Shell>(shell: S): S & State {
     BIONIC_GATE_LANDING: env["BIONIC_GATE_LANDING"] ?? "", BIONIC_GATE_RECORD: env["BIONIC_GATE_RECORD"] ?? "", GATE_ASK_FILE: env["GATE_ASK_FILE"] ?? "",
     GATE_ASK_ID: env["GATE_ASK_ID"] ?? "", GATE_BUSY: env["GATE_BUSY"] ?? "", GATE_NAME: env["GATE_NAME"] ?? "", _GATE_AGENT: env["_GATE_AGENT"] ?? "",
     _GATE_COMMON: env["_GATE_COMMON"] ?? "", _GATE_FITS_AWK: env["_GATE_FITS_AWK"] ?? "", _GATE_GITDIR: env["_GATE_GITDIR"] ?? "",
-    _GATE_ID: env["_GATE_ID"] ?? "", _GATE_KEEP_DEFAULT: 0, _GATE_LINEAGE: "", _GATE_MARK_KEEP: 0, _GATE_ME: env["_GATE_ME"] ?? "",
+    _GATE_ID: env["_GATE_ID"] ?? "", _GATE_KEEP_DEFAULT: 0, _GATE_KEEP_SAID: "", _GATE_LINEAGE: "", _GATE_MARK_KEEP: 0, _GATE_ME: env["_GATE_ME"] ?? "",
     _GATE_PICK_AWK: env["_GATE_PICK_AWK"] ?? "", _GATE_PLACED: 0, _GATE_REFUSED_FOR: env["_GATE_REFUSED_FOR"] ?? "",
     _GATE_REFUSED_LINE: env["_GATE_REFUSED_LINE"] ?? "", _GATE_TERMED: 0, _GATE_TERM_ARMED: 0, _GATE_TERM_WAS: env["_GATE_TERM_WAS"] ?? "",
     _GATE_TREE: env["_GATE_TREE"] ?? "", _GATE_WINDOW_DEFAULT: 0, _GATE_WRITER_AWK: env["_GATE_WRITER_AWK"] ?? "", _GD: env["_GD"] ?? "",
@@ -969,25 +986,25 @@ export function startState<S extends Shell>(shell: S): S & State {
     _R_ended: env["_R_ended"] ?? "", _R_holder: env["_R_holder"] ?? "", _R_key: env["_R_key"] ?? "", _R_kind: env["_R_kind"] ?? "",
     _R_landing: env["_R_landing"] ?? "", _R_left: env["_R_left"] ?? "", _R_load: env["_R_load"] ?? "", _R_promise: env["_R_promise"] ?? "",
     _R_rc: env["_R_rc"] ?? "", _R_record: env["_R_record"] ?? "", _R_state: env["_R_state"] ?? "", _R_tree: env["_R_tree"] ?? "", _R_who: env["_R_who"] ?? "",
-    _R_within: env["_R_within"] ?? "", new: env["new"] ?? "",
+    _R_within: env["_R_within"] ?? "", new: env["new"] ?? "", reading: env["reading"] ?? "",
     // payload/scripts/lib/git-argv.sh
     CMD_WORD_FOLDED: env["CMD_WORD_FOLDED"] ?? "", GIT_ARGS: env["GIT_ARGS"] ?? "", GIT_ARGV_AWK: env["GIT_ARGV_AWK"] ?? "",
     GIT_ARGV_ENV_CHDIR: env["GIT_ARGV_ENV_CHDIR"] ?? "", GIT_ARGV_ENV_SPLIT: env["GIT_ARGV_ENV_SPLIT"] ?? "", GIT_ARGV_FED_TEXT: env["GIT_ARGV_FED_TEXT"] ?? "",
     GIT_ARGV_FEEDERS: env["GIT_ARGV_FEEDERS"] ?? "", GIT_ARGV_FEEDS_RE: env["GIT_ARGV_FEEDS_RE"] ?? "", GIT_ARGV_FRONT: env["GIT_ARGV_FRONT"] ?? "",
     GIT_ARGV_HOSTS: env["GIT_ARGV_HOSTS"] ?? "", GIT_ARGV_INNER: env["GIT_ARGV_INNER"] ?? "", GIT_ARGV_INTERPS: env["GIT_ARGV_INTERPS"] ?? "",
-    GIT_ARGV_LANG: env["GIT_ARGV_LANG"] ?? "", GIT_ARGV_LAUNCH: env["GIT_ARGV_LAUNCH"] ?? "", GIT_ARGV_PRINT_RE: env["GIT_ARGV_PRINT_RE"] ?? "",
-    GIT_ARGV_RAN: env["GIT_ARGV_RAN"] ?? "", GIT_ARGV_REDIR_AWK: env["GIT_ARGV_REDIR_AWK"] ?? "", GIT_ARGV_REST: env["GIT_ARGV_REST"] ?? "",
-    GIT_ARGV_RS: env["GIT_ARGV_RS"] ?? "", GIT_ARGV_RUNS_RE: env["GIT_ARGV_RUNS_RE"] ?? "", GIT_ARGV_SHELLS: env["GIT_ARGV_SHELLS"] ?? "",
-    GIT_ARGV_SSH: env["GIT_ARGV_SSH"] ?? "", GIT_ARGV_US: env["GIT_ARGV_US"] ?? "", GIT_ARGV_WORD: env["GIT_ARGV_WORD"] ?? "", GIT_ARGV_WORDS: [],
-    GIT_ARGV_XI: env["GIT_ARGV_XI"] ?? "", GIT_DELETE: "", GIT_DRY: "", GIT_FILLED: "", GIT_FORCE: "", GIT_OPTS: env["GIT_OPTS"] ?? "",
-    GIT_PUSH_LONG: env["GIT_PUSH_LONG"] ?? "", GIT_PUSH_SUBS: env["GIT_PUSH_SUBS"] ?? "", GIT_PUSH_UNNAMED: env["GIT_PUSH_UNNAMED"] ?? "",
-    GIT_REFSPECS: env["GIT_REFSPECS"] ?? "", GIT_REMOTE: env["GIT_REMOTE"] ?? "", GIT_SUB: env["GIT_SUB"] ?? "", GIT_TAGS: "", _GIT_ARGV_SAVED_F: 0,
-    _GIT_ARGV_SAVED_IFS: env["_GIT_ARGV_SAVED_IFS"] ?? "", _GIT_ARGV_TOOL: [],
+    GIT_ARGV_LANG: env["GIT_ARGV_LANG"] ?? "", GIT_ARGV_LAUNCH: env["GIT_ARGV_LAUNCH"] ?? "", GIT_ARGV_LIB_LOADED: 0,
+    GIT_ARGV_PRINT_RE: env["GIT_ARGV_PRINT_RE"] ?? "", GIT_ARGV_RAN: env["GIT_ARGV_RAN"] ?? "", GIT_ARGV_REDIR_AWK: env["GIT_ARGV_REDIR_AWK"] ?? "",
+    GIT_ARGV_REST: env["GIT_ARGV_REST"] ?? "", GIT_ARGV_RS: env["GIT_ARGV_RS"] ?? "", GIT_ARGV_RUNS_RE: env["GIT_ARGV_RUNS_RE"] ?? "",
+    GIT_ARGV_SHELLS: env["GIT_ARGV_SHELLS"] ?? "", GIT_ARGV_SSH: env["GIT_ARGV_SSH"] ?? "", GIT_ARGV_US: env["GIT_ARGV_US"] ?? "",
+    GIT_ARGV_WORD: env["GIT_ARGV_WORD"] ?? "", GIT_ARGV_WORDS: [], GIT_ARGV_XI: env["GIT_ARGV_XI"] ?? "", GIT_DELETE: "", GIT_DRY: "", GIT_FILLED: "",
+    GIT_FORCE: "", GIT_OPTS: env["GIT_OPTS"] ?? "", GIT_PUSH_LONG: env["GIT_PUSH_LONG"] ?? "", GIT_PUSH_SUBS: env["GIT_PUSH_SUBS"] ?? "",
+    GIT_PUSH_UNNAMED: env["GIT_PUSH_UNNAMED"] ?? "", GIT_REFSPECS: env["GIT_REFSPECS"] ?? "", GIT_REMOTE: env["GIT_REMOTE"] ?? "", GIT_SUB: env["GIT_SUB"] ?? "",
+    GIT_TAGS: "", _GIT_ARGV_SAVED_F: 0, _GIT_ARGV_SAVED_IFS: env["_GIT_ARGV_SAVED_IFS"] ?? "", _GIT_ARGV_TOOL: [], _fed: env["_fed"] ?? "",
     // payload/scripts/lib/grant.sh
     GRANT_BEFORE: env["GRANT_BEFORE"] ?? "", GRANT_CREDENTIAL_STORES: env["GRANT_CREDENTIAL_STORES"] ?? "", GRANT_DELETE_ROOTS: env["GRANT_DELETE_ROOTS"] ?? "",
     GRANT_DENY_CATEGORY: env["GRANT_DENY_CATEGORY"] ?? "", GRANT_DENY_MESSAGE: env["GRANT_DENY_MESSAGE"] ?? "",
     GRANT_DENY_REASON: env["GRANT_DENY_REASON"] ?? "", GRANT_FAIL_MESSAGE: env["GRANT_FAIL_MESSAGE"] ?? "", GRANT_FAIL_REASON: env["GRANT_FAIL_REASON"] ?? "",
-    GRANT_GH_ARGS: env["GRANT_GH_ARGS"] ?? "", GRANT_GH_SUB: env["GRANT_GH_SUB"] ?? "", GRANT_GH_VERB: env["GRANT_GH_VERB"] ?? "",
+    GRANT_GH_ARGS: env["GRANT_GH_ARGS"] ?? "", GRANT_GH_SUB: env["GRANT_GH_SUB"] ?? "", GRANT_GH_VERB: env["GRANT_GH_VERB"] ?? "", GRANT_LIB_LOADED: 0,
     GRANT_MAIN_ROOT: env["GRANT_MAIN_ROOT"] ?? "", GRANT_NL: env["GRANT_NL"] ?? "", GRANT_PASS_GEM: env["GRANT_PASS_GEM"] ?? "",
     GRANT_PASS_NPM: env["GRANT_PASS_NPM"] ?? "", GRANT_PLACE: env["GRANT_PLACE"] ?? "", GRANT_READ_SUBS: env["GRANT_READ_SUBS"] ?? "",
     GRANT_ROWS: env["GRANT_ROWS"] ?? "", GRANT_SIGNS: env["GRANT_SIGNS"] ?? "", GRANT_STATE_CLASSES: env["GRANT_STATE_CLASSES"] ?? "",
@@ -1021,7 +1038,8 @@ export function startState<S extends Shell>(shell: S): S & State {
     LINE_RV_SAID: env["LINE_RV_SAID"] ?? "", LINE_RV_STATE: env["LINE_RV_STATE"] ?? "", LINE_RV_VER: env["LINE_RV_VER"] ?? "",
     LINE_SETTLED_F: env["LINE_SETTLED_F"] ?? "", LINE_SHARED: env["LINE_SHARED"] ?? "", LINE_SID: env["LINE_SID"] ?? "", LINE_STARTS: env["LINE_STARTS"] ?? "",
     LINE_SUITE_BAR: env["LINE_SUITE_BAR"] ?? "", LINE_UNWRITTEN: env["LINE_UNWRITTEN"] ?? "", LINE_WHY: env["LINE_WHY"] ?? "",
-    LINE_WIDTH: env["LINE_WIDTH"] ?? "", LINE_WRITER: env["LINE_WRITER"] ?? "", LOG_AT: env["LOG_AT"] ?? "", U: env["U"] ?? "",
+    LINE_WIDTH: env["LINE_WIDTH"] ?? "", LINE_WRITER: env["LINE_WRITER"] ?? "", LM_ASK: env["LM_ASK"] ?? "", LM_BASE: env["LM_BASE"] ?? "",
+    LM_BRANCH: env["LM_BRANCH"] ?? "", LM_COMMIT: env["LM_COMMIT"] ?? "", LM_URL: env["LM_URL"] ?? "", LOG_AT: env["LOG_AT"] ?? "", U: env["U"] ?? "", V: [],
     WORKTREE_CONTRACT_PROG: env["WORKTREE_CONTRACT_PROG"] ?? "", _LINE_ADDS_AWK: env["_LINE_ADDS_AWK"] ?? "", _LINE_ASKED_AT: env["_LINE_ASKED_AT"] ?? "",
     _LINE_CHECKED: env["_LINE_CHECKED"] ?? "", _LINE_CHECK_COM: env["_LINE_CHECK_COM"] ?? "", _LINE_CHECK_HELD: env["_LINE_CHECK_HELD"] ?? "",
     _LINE_CHECK_PLAN: env["_LINE_CHECK_PLAN"] ?? "", _LINE_CHECK_ROW: env["_LINE_CHECK_ROW"] ?? "", _LINE_CHECK_WHY: env["_LINE_CHECK_WHY"] ?? "",
@@ -1037,8 +1055,9 @@ export function startState<S extends Shell>(shell: S): S & State {
     _bl_dir: env["_bl_dir"] ?? "", _bl_want: env["_bl_want"] ?? "",
     // payload/scripts/lib/log.sh
     LOG_COPY_LOG: env["LOG_COPY_LOG"] ?? "", LOG_COPY_REC: env["LOG_COPY_REC"] ?? "", LOG_COPY_WHY: env["LOG_COPY_WHY"] ?? "", LOG_STALE: env["LOG_STALE"] ?? "",
-    LOG_TYPES: env["LOG_TYPES"] ?? "", LOG_USE: env["LOG_USE"] ?? "", _LB: env["_LB"] ?? "", _LC_COPY: env["_LC_COPY"] ?? "", _LC_HOME: env["_LC_HOME"] ?? "",
-    _LC_LOG: env["_LC_LOG"] ?? "", _LOG_CTL: env["_LOG_CTL"] ?? "", _LOG_FILE: env["_LOG_FILE"] ?? "", _LOG_PLAN: env["_LOG_PLAN"] ?? "",
+    LOG_TYPES: env["LOG_TYPES"] ?? "", LOG_USE: env["LOG_USE"] ?? "", _LB: env["_LB"] ?? "", _LC_ASKED: env["_LC_ASKED"] ?? "", _LC_COPY: env["_LC_COPY"] ?? "",
+    _LC_HOME: env["_LC_HOME"] ?? "", _LC_LOG: env["_LC_LOG"] ?? "", _LOG_CTL: env["_LOG_CTL"] ?? "", _LOG_FILE: env["_LOG_FILE"] ?? "",
+    _LOG_PLAN: env["_LOG_PLAN"] ?? "",
     // payload/scripts/lib/notify.sh
     NOTIFY_KEY: env["NOTIFY_KEY"] ?? "", NOTIFY_RC: 0,
     // payload/scripts/lib/observe.sh
@@ -1136,7 +1155,7 @@ export function startState<S extends Shell>(shell: S): S & State {
     _PROOF_REVIEWS: env["_PROOF_REVIEWS"] ?? "", _PROOF_REVIEWS_AT: env["_PROOF_REVIEWS_AT"] ?? "", _PROOF_RF_IX: env["_PROOF_RF_IX"] ?? "",
     _PROOF_TAKE_AWK: env["_PROOF_TAKE_AWK"] ?? "", _PROOF_TEST_ID_AWK: env["_PROOF_TEST_ID_AWK"] ?? "", _PROOF_TEXT_IX: env["_PROOF_TEXT_IX"] ?? "",
     _PROOF_TREE_KEY: env["_PROOF_TREE_KEY"] ?? "", _PROOF_WALK: env["_PROOF_WALK"] ?? "", _PROOF_WALK_HEADS: env["_PROOF_WALK_HEADS"] ?? "",
-    _READER_FILE: env["_READER_FILE"] ?? "", cq: env["cq"] ?? "", g: env["g"] ?? "", k: env["k"] ?? "", n: env["n"] ?? "",
+    _READER_FILE: env["_READER_FILE"] ?? "", a: env["a"] ?? "", cq: env["cq"] ?? "", g: env["g"] ?? "", k: env["k"] ?? "", n: env["n"] ?? "", s: env["s"] ?? "",
     // payload/scripts/lib/reader.sh
     READER_FOLD: env["READER_FOLD"] ?? "", READER_FOLD_HOT: env["READER_FOLD_HOT"] ?? "", READER_FOLD_SRC: env["READER_FOLD_SRC"] ?? "",
     READER_HELD_FILE: env["READER_HELD_FILE"] ?? "", READER_HELD_KEY: env["READER_HELD_KEY"] ?? "", READER_HOLD_IDS: env["READER_HOLD_IDS"] ?? "",
@@ -1166,8 +1185,9 @@ export function startState<S extends Shell>(shell: S): S & State {
     // payload/scripts/lib/root.sh
     BIONIC_GIT_ALSO: env["BIONIC_GIT_ALSO"] ?? "", BIONIC_GIT_COMMON: env["BIONIC_GIT_COMMON"] ?? "", BIONIC_ID: env["BIONIC_ID"] ?? "",
     BIONIC_LEASE_MAIN: env["BIONIC_LEASE_MAIN"] ?? "", BIONIC_LEASE_TOP: env["BIONIC_LEASE_TOP"] ?? "", BIONIC_NEW: env["BIONIC_NEW"] ?? "",
-    PATH_NORMAL: env["PATH_NORMAL"] ?? "", _BIONIC_GIT_HELD: env["_BIONIC_GIT_HELD"] ?? "", _BIONIC_ROOT_ANSWER: env["_BIONIC_ROOT_ANSWER"] ?? "",
-    _BIONIC_ROOT_GIT: env["_BIONIC_ROOT_GIT"] ?? "", _BIONIC_ROOT_REPORT: env["_BIONIC_ROOT_REPORT"] ?? "", _BIONIC_ROOT_START: env["_BIONIC_ROOT_START"] ?? "",
+    PATH_NORMAL: env["PATH_NORMAL"] ?? "", _BIONIC_GIT_HELD: env["_BIONIC_GIT_HELD"] ?? "", _BIONIC_ID_N: env["_BIONIC_ID_N"] ?? "",
+    _BIONIC_ROOT_ANSWER: env["_BIONIC_ROOT_ANSWER"] ?? "", _BIONIC_ROOT_GIT: env["_BIONIC_ROOT_GIT"] ?? "",
+    _BIONIC_ROOT_REPORT: env["_BIONIC_ROOT_REPORT"] ?? "", _BIONIC_ROOT_START: env["_BIONIC_ROOT_START"] ?? "",
     // payload/scripts/lib/roots.sh
     CONFIG_VALUE: env["CONFIG_VALUE"] ?? "", SCRATCH_HOME: env["SCRATCH_HOME"] ?? "", SCRATCH_SESSION: env["SCRATCH_SESSION"] ?? "",
     _ROOTS_PAYLOAD_DIR: env["_ROOTS_PAYLOAD_DIR"] ?? "",
@@ -1186,8 +1206,8 @@ export function startState<S extends Shell>(shell: S): S & State {
     SCALE_COLUMNS: env["SCALE_COLUMNS"] ?? "", SCALE_ROWS: env["SCALE_ROWS"] ?? "", SCALE_TABLE: env["SCALE_TABLE"] ?? "",
     SCALE_TEST_TIERS: env["SCALE_TEST_TIERS"] ?? "",
     // payload/scripts/lib/seal.sh
-    SEAL_HOME_NAME: env["SEAL_HOME_NAME"] ?? "", _SB_COMMON: env["_SB_COMMON"] ?? "", _SB_FILE: env["_SB_FILE"] ?? "", _SB_STATE: env["_SB_STATE"] ?? "",
-    _SB_SUM: env["_SB_SUM"] ?? "", _SEAL_FILE: env["_SEAL_FILE"] ?? "", _SEAL_HOME: env["_SEAL_HOME"] ?? "",
+    SEAL_HOME_NAME: env["SEAL_HOME_NAME"] ?? "", _SB_COMMON: env["_SB_COMMON"] ?? "", _SB_FILE: env["_SB_FILE"] ?? "", _SB_ROOT: env["_SB_ROOT"] ?? "",
+    _SB_STATE: env["_SB_STATE"] ?? "", _SB_SUM: env["_SB_SUM"] ?? "", _SEAL_FILE: env["_SEAL_FILE"] ?? "", _SEAL_HOME: env["_SEAL_HOME"] ?? "",
     // payload/scripts/lib/slots.sh
     SLOTS_ORPHAN_MIN: 0, SLOTS_TAKING_SEC: 0, _SLOTS_PID: env["_SLOTS_PID"] ?? "", _SLOTS_SINCE: env["_SLOTS_SINCE"] ?? "",
     _SLOTS_SINCE_PID: env["_SLOTS_SINCE_PID"] ?? "",
@@ -1203,10 +1223,11 @@ export function startState<S extends Shell>(shell: S): S & State {
     SG_UNROSTERED_SCHEMA: env["SG_UNROSTERED_SCHEMA"] ?? "", STOP_AGENT_ID: env["STOP_AGENT_ID"] ?? "", SWEEPER: env["SWEEPER"] ?? "",
     SWEPT_SCHEMA: env["SWEPT_SCHEMA"] ?? "", TRANSCRIPT: env["TRANSCRIPT"] ?? "", TURN_END_SCHEMA: env["TURN_END_SCHEMA"] ?? "",
     UNROSTERED_WHY: env["UNROSTERED_WHY"] ?? "", VERDICT_RC: env["VERDICT_RC"] ?? "", V_ACKED: env["V_ACKED"] ?? "", V_DETAIL: env["V_DETAIL"] ?? "",
-    V_STATE: env["V_STATE"] ?? "", V_TAKEN: "", _STOP_HOOK_DIR_ABS: env["_STOP_HOOK_DIR_ABS"] ?? "", _STOP_HOOK_DIR_RAW: env["_STOP_HOOK_DIR_RAW"] ?? "",
-    _ST_ACKS: env["_ST_ACKS"] ?? "", _ST_CEILING: env["_ST_CEILING"] ?? "", _ST_CURRENT: env["_ST_CURRENT"] ?? "", _ST_FREE: env["_ST_FREE"] ?? "",
-    _ST_GAP: env["_ST_GAP"] ?? "", _ST_LAUNCHED: env["_ST_LAUNCHED"] ?? "", _ST_LIVE: "", _ST_MISSED: env["_ST_MISSED"] ?? "", _ST_NAMED: env["_ST_NAMED"] ?? "",
-    _ST_OPEN: env["_ST_OPEN"] ?? "", _ST_ORDERS: env["_ST_ORDERS"] ?? "", _ST_PLAN: env["_ST_PLAN"] ?? "", _ST_PREV_END: env["_ST_PREV_END"] ?? "",
+    V_STATE: env["V_STATE"] ?? "", V_TAKEN: "", _LG_ROW_BASE: env["_LG_ROW_BASE"] ?? "", _LG_ROW_ID: env["_LG_ROW_ID"] ?? "", _STOP_FACTS_DONE: "",
+    _STOP_HOOK_DIR_ABS: env["_STOP_HOOK_DIR_ABS"] ?? "", _STOP_HOOK_DIR_RAW: env["_STOP_HOOK_DIR_RAW"] ?? "", _ST_ACKS: env["_ST_ACKS"] ?? "",
+    _ST_CEILING: env["_ST_CEILING"] ?? "", _ST_CURRENT: env["_ST_CURRENT"] ?? "", _ST_DONE: "", _ST_FREE: env["_ST_FREE"] ?? "", _ST_GAP: env["_ST_GAP"] ?? "",
+    _ST_LAUNCHED: env["_ST_LAUNCHED"] ?? "", _ST_LIVE: "", _ST_MISSED: env["_ST_MISSED"] ?? "", _ST_NAMED: env["_ST_NAMED"] ?? "",
+    _ST_OPEN: env["_ST_OPEN"] ?? "", _ST_ORDERS: env["_ST_ORDERS"] ?? "", _ST_PLAN: env["_ST_PLAN"] ?? "", _ST_PREV_END: env["_ST_PREV_END"] ?? "", _ST_RC: "",
     _ST_READY: env["_ST_READY"] ?? "", _ST_ROSTER: env["_ST_ROSTER"] ?? "", _ST_STATE: env["_ST_STATE"] ?? "", _ST_STOPS: env["_ST_STOPS"] ?? "",
     _ST_STREAM: env["_ST_STREAM"] ?? "", _ST_TURN: env["_ST_TURN"] ?? "", _ST_WIDTH: env["_ST_WIDTH"] ?? "",
     // payload/scripts/lib/suite.sh
