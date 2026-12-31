@@ -127,6 +127,17 @@ describe("COMMIT", () => {
     expect(unnamed(made).length).toBe(1);
   });
 
+  test("every door is counted: the registrations, the verbs, the monitor and the scripts run by name", () => {
+    const doors = lines(join(first, "doors.tsv")).map((one) => one.split("\t")).filter(([name]) => name?.startsWith("no door named") === false);
+    const hooks = spawnSync("git", ["-C", ROOT, "show", `${COMMIT}:hooks/hooks.json`], { encoding: "utf8" }).stdout;
+    const registered = [...hooks.matchAll(/"command": "/g)].length;
+    const of = (kind: string): number => doors.filter(([name]) => name?.startsWith(`${kind} `)).length;
+    expect({ registered, verbs: of("verb"), monitor: of("monitor"), scripts: of("script"), all: doors.length }).toEqual({ registered: 25, verbs: 51, monitor: 1, scripts: 11, all: 88 });
+    const started = calls(first, "doctor").filter((one) => one.door === "payload/scripts/doctor.sh").length;
+    expect(started).toBeGreaterThan(0);
+    expect(doors.find(([name]) => name === "script payload/scripts/doctor.sh")?.[1]).toBe(String(started));
+  });
+
   test("a call holds the script's own text and none of the recorder's", () => {
     const [door] = calls(first, "doctor");
     const folder = (id: string, name: string): string => {
@@ -174,15 +185,15 @@ describe("COMMIT", () => {
   }, 300_000);
 
   test("a file that fails a check is recorded only where each such check is listed as the recorder's own doing", () => {
-    // Inside the fence this file fails many checks and starts one door: it writes in the system's own temp folder.
+    // Inside the fence this file fails eight checks: it empties its environment, and bash then writes where the fence is closed.
     const row = (name: string, listed: string): readonly string[] => {
       const tools = join(repository(name), "tools/record");
       writeFileSync(join(tools, "disturbed.tsv"), listed);
-      const made = record(name.replace("lists", "made"), tools, ["doctor-restart.test.sh"]);
-      return [...(lines(join(made, "ran.tsv"))[0] ?? "").split("\t").slice(0, 3), String(existsSync(join(made, "calls/doctor-restart.jsonl")))];
+      const made = record(name.replace("lists", "made"), tools, ["detect-probes.test.sh"]);
+      return [...(lines(join(made, "ran.tsv"))[0] ?? "").split("\t").slice(0, 3), String(existsSync(join(made, "calls/detect-probes.jsonl")))];
     };
-    expect(row("lists-some", "doctor-restart\t^[1-3]: \ta reason\nlog\t.\tanother\n")).toEqual(["doctor-restart", "not-recorded", "1", "false"]);
-    expect(row("lists-all", "doctor-restart\t^[0-9A-Za-z-]+:? \ta reason\n")).toEqual(["doctor-restart", "recorded", "1", "true"]);
+    expect(row("lists-some", "detect-probes\t^the planted registry\ta reason\nlog\t.\tanother\n")).toEqual(["detect-probes", "not-recorded", "0", "false"]);
+    expect(row("lists-all", "detect-probes\t.\ta reason\n")).toEqual(["detect-probes", "recorded", "0", "true"]);
   }, 300_000);
 
   test("a door is started once: one with a line of the test's own before the tap runs untouched and is noted", () => {
@@ -204,6 +215,23 @@ describe("COMMIT", () => {
     };
     expect(run("one", tapped)).toEqual({ said: "door\n", recorded: 1, traced: "" });
     expect(run("two", tapped.replace("# a door", 'echo plant >> "$1"'))).toEqual({ said: "plant\ndoor\n", recorded: 1, traced: `a\tdoor.sh ${join(world, "t/two")}\n` });
+  }, 60_000);
+
+  test("what a door asked of npm is kept with its call, in the fixed form", () => {
+    const world = join(TMP, "asked-of-npm", "r01");
+    for (const one of ["p/hooks", "t", "h", "o"]) mkdirSync(join(world, one), { recursive: true });
+    writeFileSync(join(world, "p/hooks/door.sh"), "#!/bin/bash\n");
+    writeFileSync(join(world, "o/test"), "a");
+    writeFileSync(join(world, "o/commit"), COMMIT);
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    writeFileSync(join(world, "p/hooks/door.sh"), `#!/bin/bash\n[ "\${BASH_SOURCE[0]}" != "$0" ] || . ${world}/o/tap.sh; npm root "$PWD"\n`);
+    expect(spawnSync("/bin/bash", [join(world, "p/hooks/door.sh")], { cwd: world, env: { PATH: `${join(world, "b")}:/usr/bin:/bin` } }).status).toBe(1);
+    const kept = join(TMP, "npm-kept");
+    mkdirSync(join(kept, "calls"), { recursive: true });
+    const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, join(RECORD, "finish.pl"), "world", world, kept, "a"], { encoding: "utf8" });
+    expect({ rc: heard.status, err: heard.stderr }).toEqual({ rc: 0, err: "" });
+    const fixed = readFileSync(join(world, "o/clock.start"), "utf8").split("\n")[2] ?? "";
+    expect(field(calls(kept, "a")[0]?.line ?? "", /"node":\["([^"]*)"/)).toBe(`npm root ${world.replace(dirname(world), fixed)}`);
   }, 60_000);
 
   test("outside the fence nothing is recorded, whatever the environment says", () => {

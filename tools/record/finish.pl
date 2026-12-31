@@ -23,7 +23,7 @@ sub calls_of { my ($kept, $test) = @_; map { JSON::PP::decode_json($_) } split /
 sub tests_of { my ($kept) = @_; map { m{([^/]+)\.jsonl$} } sort glob "$kept/calls/*.jsonl" }
 
 sub world {
-  my ($w, $kept, $test) = @_;
+  my ($w, $kept, $test) = @_; World::enter($w);
   my @inner; for (split /\n/, World::slurp("$w/o/inner")) { my ($n, $door) = split /\t/; push @{$inner[$n]}, $door }
   my @node; for (split /\n/, World::slurp("$w/o/node")) { my ($n, $line) = split /\t/, $_, 2; push @{$node[$n]}, World::fixed($line) }
   my @open = grep { !/^\./ } do { opendir my $h, "$w/o/open" or die; readdir $h };
@@ -55,8 +55,8 @@ sub world {
 # ---- the doors
 
 # The registrations, each named `<event>[<matcher>] <script> <arguments>`; the verbs; and the scripts run by name.
-my @SCRIPTS = (qw(payload/scripts/setup.sh payload/scripts/remove.sh payload/scripts/doctor.sh payload/scripts/version.sh payload/scripts/spawn-worktree.sh payload/scripts/reader.sh payload/scripts/close-out.sh),
-  qw(hooks/stop-orders.sh hooks/session-sweeper.sh hooks/stop-check.sh hooks/preflight-probe.sh));
+sub scripts { (qw(payload/scripts/setup.sh payload/scripts/remove.sh payload/scripts/doctor.sh payload/scripts/version.sh payload/scripts/spawn-worktree.sh payload/scripts/reader.sh payload/scripts/close-out.sh),
+  qw(hooks/stop-orders.sh hooks/session-sweeper.sh hooks/stop-check.sh hooks/preflight-probe.sh)) }
 sub doors {
   my ($kept, $listed, $whole) = @_;
   my $hooks = JSON::PP::decode_json(World::slurp("$kept/hooks.json"))->{hooks};
@@ -69,14 +69,14 @@ sub doors {
   my $code = World::slurp("$kept/verbs.sh"); my %verb;
   for ($code =~ /^  ([a-z|-]+)\) (?:poker_verb_\w+|if \[ "\$\{1:-\}" = --watch \])/mg) { $verb{$_} = 1 for split /\|/ }
   $verb{$_} = 1 for qw(duty interval share);
-  push @doors, map { "verb $_" } sort keys %verb; push @doors, 'monitor hooks/watch.sh --relay', map { "script $_" } @SCRIPTS;
+  push @doors, map { "verb $_" } sort keys %verb; push @doors, 'monitor hooks/watch.sh --relay', map { "script $_" } scripts();
 
   my $read = -e "$kept/objects" ? reader($kept) : undef; my %other;
   for my $test (tests_of($kept)) { for my $c (calls_of($kept, $test)) {
     my ($door, @a) = ($c->{door}, @{$c->{args}}); my $hit = 0;
     if ($door eq 'hooks/session-poker.sh') { my $v = $a[0] // ''; if ($verb{$v}) { $n{"verb $v"}++; $hit = 1 } }
     if ($door eq 'hooks/watch.sh' && ($a[0] // '') eq '--relay') { $n{'monitor hooks/watch.sh --relay'}++; $hit = 1 }
-    if (grep { $_ eq $door } @SCRIPTS) { $n{"script $door"}++; $hit = 1 }
+    if (grep { $_ eq $door } scripts()) { $n{"script $door"}++; $hit = 1 }
     if (!$hit && $c->{stdin}{id}) {
       my $in = eval { JSON::PP::decode_json($read->($c->{stdin}{id})) };
       if (ref $in eq 'HASH' && defined $in->{hook_event_name} && !ref $in->{hook_event_name}) {

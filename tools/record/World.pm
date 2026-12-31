@@ -236,20 +236,21 @@ sub stamp {
 # What `tapped` puts in a script is the recorder's, and the script is kept without it.
 sub untapped {
   my ($t) = @_;
-  $t =~ s{^\[ "\$\{BASH_SOURCE\[0\]\}" != "\$0" \] \|\| \. \S*/o/tap\.sh; }{}mg; $t =~ s/\$\{REC_PPID:-\$PPID\}/\$PPID/g; $t =~ s{\Q$W\E/b/stat\b}{/usr/bin/stat}g; $t =~ s{\Q$W\E/b/real/sleep\b}{sleep}g;
+  $t =~ s{^\[ "\$\{BASH_SOURCE\[0\]\}" != "\$0" \] \|\| \. \S*/o/tap\.sh; }{}mg; $t =~ s/\$\{REC_PPID:-\$PPID\}/\$PPID/g; $t =~ s{\Q$W\E/b/stat\b}{/usr/bin/stat}g; $t =~ s{\Q$W\E/b/real/sleep\b}{sleep}g; $t =~ s{\b(mktemp -d )\Q$W\E/t/}{$1/tmp/}g;
   $t;
 }
 # A door gets the tap at the head of its first line of code, on that line, so that no line has another number than the
-# shell's own. A test's own stub of a door, known by its head, gets none. In a test file two things go another way: the
-# system's stat, named by its whole path, would read a real time, which is not the pinned clock's; and a sleep started under
-# another name must be the system's own, for a stand-in is a script and loses that name.
+# shell's own. A test's own stub of a door, known by its head, gets none. In a test file three things go another way: the
+# system's stat, named by its whole path, would read a real time, which is not the pinned clock's; a sleep started under
+# another name must be the system's own, for a stand-in is a script and loses that name; and a folder made in /tmp, which
+# the fence closes, is made in the world's temp folder.
 sub tapped {
   my ($t, $path) = @_;
   if ($path =~ m{(?:^|/)((?:hooks|payload/scripts)/[^/]+\.sh)$} && substr($t, 0, 200) eq substr(untapped(slurp("$W/p/$1")), 0, 200)) {
     my $tap = "[ \"\${BASH_SOURCE[0]}\" != \"\$0\" ] || . $W/o/tap.sh; ";
     $t =~ s/^(?!\s*(?:#|$))/$tap/m; $t =~ s/\$PPID\.json/\${REC_PPID:-\$PPID}.json/g;
   }
-  elsif ($path =~ m{(?:^|/)tests/[^/]+\.test\.sh$}) { $t =~ s{/usr/bin/stat\b}{$W/b/stat}g; $t =~ s{\b(exec -a (?:'[^']*'|"[^"]*") )sleep\b}{$1$W/b/real/sleep}g }
+  elsif ($path =~ m{(?:^|/)tests/[^/]+\.test\.sh$}) { $t =~ s{/usr/bin/stat\b}{$W/b/stat}g; $t =~ s{\b(exec -a (?:'[^']*'|"[^"]*") )sleep\b}{$1$W/b/real/sleep}g; $t =~ s{\b(mktemp -d )/tmp/}{$1$W/t/}g }
   $t;
 }
 
