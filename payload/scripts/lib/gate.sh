@@ -12,6 +12,7 @@
 #     (`/` in the key written `%`); the record, a day's fastest pass, is on each since only three stay.
 #   cost/agents    `gate_landed`'s lines, newest last: <cores> <seconds> <epoch> <agent> <plan>
 #   leases/<landing>.lease, leases/seq   THE LEASE
+#   places/<sid>:<agent>   THE PLACE
 #   idle, lock/    the memory in use with nothing admitted; the lock every decision is under
 #   hold           THE HELD-BACK CORES
 #   head           the id the last decision found next, then how many were admitted
@@ -168,17 +169,16 @@ _gate_steal() {
 
 _gate_held() { _gate_lock && return 0; echo "gate: the lock could not be had" >&2; return 1; }
 
-# _gate_scanned -> _G_READING; rc 2 the store, rc 1 the lock
-_gate_scanned() {  # [kept]
+# _gate_scanned -> _G_READING; rc 2 the store, rc 1 the lock; _gate_looked keeps the lock
+_gate_looked() {  # [kept]
   _gate_store || return 2
   _gate_busy "$@"
   _gate_held || return 1
-  reading="$(_gate_reading)"
+  _G_READING="$(_gate_reading)"
   _gate_scan
-  _gate_idle "$reading"
-  _gate_unlock
-  _G_READING="$reading"
+  _gate_idle "$_G_READING"
 }
+_gate_scanned() { _gate_looked "$@" || return; _gate_unlock; }
 
 _gate_unlock() {
   [ "$(_slots_pid_of "$_GD/lock")" = "$_GATE_ME" ] && rm -rf "$_GD/lock"
@@ -669,6 +669,7 @@ _gate_decide() {
   printf 'admitted=%s\npromise=%s\n' "$_G_NOW" "$_G_P" >> "$_GD/requests/$1"
   case "$_G_BUSY" in ''|.|*.*.*|*[!0-9.]*) : ;; *) printf 'load=%s\n' "$_G_BUSY" >> "$_GD/requests/$1" ;; esac
   _gate_head_put "$(_gate_head "$1")" $((_G_UNF + 1))   # so the next looks at its next poll
+  _gate_place_rm "$_R_who"
   return 0
 }
 _gate_head_put() { printf '%s\n%s\n' "$1" "$2" > "$_GD/head.new" && mv "$_GD/head.new" "$_GD/head"; }
@@ -758,7 +759,7 @@ _gate_enter() {
     return 0
   fi
   _GATE_ID=$((max + 1))
-  _gate_place; tree="$_GATE_TREE"
+  _gate_git_folder; tree="$_GATE_TREE"
   [ -n "$tree" ] || tree="$(pwd -P)"
   now="$(_res_now)"
   # A landing's run records its window (its live lease's span, else --within) and its record.
@@ -843,13 +844,13 @@ _gate_store() {  # sets _GD and makes the store; rc 2, one line, when it cannot 
   fi
 }
 
-# THE PLACE: who asks. BIONIC_GATE_AGENT, else the `bionic-agent` marker in the tree's own git
+# THE ASKER: who asks. BIONIC_GATE_AGENT, else the `bionic-agent` marker in the tree's own git
 # directory, else `main`.
-_GATE_PLACED=0 _GATE_COMMON="" _GATE_GITDIR="" _GATE_TREE="" _GATE_AGENT=""
-_gate_place() {  # once an ask: _GATE_COMMON, _GATE_GITDIR, _GATE_TREE, empty where git cannot say
+_GATE_FOLDER_READ=0 _GATE_COMMON="" _GATE_GITDIR="" _GATE_TREE="" _GATE_AGENT=""
+_gate_git_folder() {  # once an ask: _GATE_COMMON, _GATE_GITDIR, _GATE_TREE, empty where git cannot say
   local out
-  [ "$_GATE_PLACED" != 1 ] || return 0
-  _GATE_PLACED=1 _GATE_COMMON="" _GATE_GITDIR="" _GATE_TREE=""
+  [ "$_GATE_FOLDER_READ" != 1 ] || return 0
+  _GATE_FOLDER_READ=1 _GATE_COMMON="" _GATE_GITDIR="" _GATE_TREE=""
   _GATE_COMMON="$(_gate_common_dir "$PWD")" || _GATE_COMMON=""
   out="$(git rev-parse --path-format=absolute --git-dir --show-toplevel 2>/dev/null)"
   { IFS= read -r _GATE_GITDIR; IFS= read -r _GATE_TREE; } <<< "$out"
@@ -867,7 +868,7 @@ _gate_who() {
 }
 _gate_marker() {  # the marker's name into _GATE_AGENT
   local m=""
-  _gate_place
+  _gate_git_folder
   [ -n "$_GATE_GITDIR" ] && [ "$_GATE_GITDIR" != "$_GATE_COMMON" ] && [ -f "$_GATE_GITDIR/bionic-agent" ] || return 0
   IFS= read -r m < "$_GATE_GITDIR/bionic-agent" || [ -n "$m" ] || return 0
   _GATE_AGENT="$m"
@@ -1096,7 +1097,7 @@ gate_ask() {
     fi
     if [ "$rc" -eq 75 ]; then printf '%s\n' "$_GATE_REFUSED_LINE" >&2; return 75; fi
   fi
-  _GATE_PLACED=0; _gate_who
+  _GATE_FOLDER_READ=0; _gate_who
   gate_name "${CLAUDE_CODE_SESSION_ID:-none}" "$_GATE_AGENT"; who="$GATE_NAME"
   if [ "$kind" = landing ] && [ -n "${BIONIC_GATE_LANDING:-}" ]; then
     if _gate_landing_ok "$BIONIC_GATE_LANDING"; then land="$BIONIC_GATE_LANDING"
@@ -1308,7 +1309,7 @@ gate_landed() {
   local f got now from
   _GD="$(gate_dir)"; f="$_GD/cost/agents" now="$(_res_now)"; from="$(_time_epoch "${3:-}")"
   _gate_pass "$_GD"/requests/[0-9]*
-  gate_name "${2%%:*}" "${2#*:}"
+  gate_name "${2%%:*}" "${2#*:}"; _gate_place_rm "$GATE_NAME"
   got="$(printf '%s\n' "$_G_ROWS" | GATE_WHO="$GATE_NAME" awk -F'\037' -v s="$((now - ${from:-now}))" '
     $3 == "work" && $4 == ENVIRON["GATE_WHO"] && $8 != "" && $10 + 0 > $8 + 0 { split($9, p, ":"); c += p[2] * ($10 - $8) }
     END { if (c > 0) print (s > 0 ? sprintf("%.4g %d", c / s, s) : "-") }')"
@@ -1317,34 +1318,35 @@ gate_landed() {
     && mv "$f.new" "$f"
 } 2>/dev/null
 
-# gate_owed <plan> [<sid>:<agent>]... -> how many have had no run let in; the rest's tests count for them
+# gate_owed [<sid>:<agent>]... -> how many have no place and no run let in, which count for the rest
 gate_owed() {
   local w='' n
-  shift
-  [ "$#" -gt 0 ] || { printf 0; return 0; }
-  for n in "$@"; do gate_name "${n%%:*}" "${n#*:}"; w="$w$GATE_NAME "; done
-  _gate_pass "$(gate_dir)"/requests/[0-9]*
+  _GD="$(gate_dir)"
+  for n in "$@"; do gate_name "${n%%:*}" "${n#*:}"; [ -f "$_GD/places/$GATE_NAME" ] || w="$w$GATE_NAME "; done
+  [ -n "$w" ] || { printf 0; return 0; }
+  _gate_pass "$_GD"/requests/[0-9]*
   printf '%s\n' "$_G_ROWS" | GATE_WHO="$w" awk -F'\037' '$8 != "" { had[$4] = 1 }
     END { n = split(ENVIRON["GATE_WHO"], w, " "); for (i = 1; i <= n; i++) o += !(w[i] in had); printf "%d", o }'
 }
 
 # _gate_room_line <reading> <owed> [<plan>] — after a scan: the room line, rc 0 for room
 _gate_room_line() {
-  _gate_free
-  GATE_PLAN="$(_gate_plan_key "${3:-}")" GATE_AGENTS="$_GD/cost/agents" \
+  _gate_free; gate_places
+  GATE_PLAN="$(_gate_plan_key "${3:-}")" GATE_AGENTS="$_GD/cost/agents" GATE_HELD="$GATE_PLACES" \
   awk -v file="$(_gate_cores_for work)" -v r="$1" -v owed="$2" -v b="${_G_BUSY:--}" -v new="$_G_NEW" -v hold="$_G_HOLD" -v free="$_G_FREE" \
       -v share="$(gate_share)" -v cores="$(_gate_cores)" -v waited="$_G_WAITED" -v ran="$_G_RAN" \
       -v unf="$_G_UNF" -v wait="$_G_WAIT" -v used="$(gate_usage "$1")" "$_GATE_FITS_AWK$_GATE_WRITER_AWK"'
     BEGIN {
       most = writer(file)
       for (k = split(owed, o, " "); k > 0; k--) n += o[k]
-      left = free - n * most; if (left < 0) left = 0
+      for (k = split(ENVIRON["GATE_HELD"], o, "\n"); k > 0; k--) if (split(o[k], q, "\t") > 3) put += q[4]
+      left = free - n * most - put; if (left < 0) left = 0
       room = left >= most - 1e-6
-      if (free == "" || r < 0) room = (unf == 0 && !n && (free == "" || room))
+      if (free == "" || r < 0) room = (unf == 0 && !n && !put && (free == "" || room))
       if (r >= 0 && !fits(used, share)) room = 0
       if (waited + 0 > ran + 0) room = 0
       printf "room=%s busy=%s cores=%d promised=%g held=%g free=%s needs=%g waiting=%d waited=%d ran=%d\n", (room ? "yes" : "no"), b, cores,
-        new + n * most, hold, (free == "" ? "-" : sprintf("%g", left)), most, wait, waited, ran
+        new + n * most + put, hold, (free == "" ? "-" : sprintf("%g", left)), most, wait, waited, ran
       exit !room
     }'
 }
@@ -1364,6 +1366,39 @@ gate_room() {
   _gate_scanned || return
   reading="$_G_READING"
   _gate_room_line "$reading" "$owed" "$plan"
+}
+
+# THE PLACE: a started agent's promise, <row> <at> <cores> <plan>, held from its start to its first run let in, so no two
+# starts share it. No clock ends it.
+_gate_place_rm() { [ ! -f "$_GD/places/$1" ] || rm -f "$_GD/places/$1"; }
+gate_place_end() { _GD="$(gate_dir)"; _gate_place_rm "$1"; }
+gate_place_as() { gate_name "$2" "$3"; mv -f "$(gate_dir)/places/$1" "$(gate_dir)/places/$GATE_NAME"; }  # <sid>:<agent> <sid> <new name>
+
+gate_places() {  # [<plan>] -> GATE_PLACES: <sid>:<agent> <row> <at> <cores>
+  local f s r at c p key='' lives=' '
+  GATE_PLACES=''
+  for f in "$(gate_dir)"/places/*:*; do
+    { IFS=$'\t' read -r r at c p < "$f"; } 2>/dev/null || continue
+    s="${f##*/}"; s="${s%%:*}"
+    case "$lives" in *" $s "*) ;; *) alive_session "$s" || { rm -f "$f"; continue; }; lives="$lives$s " ;; esac
+    [ -z "${1:-}" ] || { [ -n "$key" ] || key="$(_gate_plan_key "$1")"; [ "$p" = "$key" ] || continue; }
+    GATE_PLACES="$GATE_PLACES${f##*/}"$'\t'"$r"$'\t'"$at"$'\t'"$c"$'\n'
+  done
+}
+
+# gate_place <sid> <agent> <row> <plan> <at> <owed> <others> -> the room line, rc 0 the place written. <others>: who is at work,
+# or `=` and the plan's places as read: with nobody at work only a newer place asks for room.
+gate_place() {
+  local line c rc=0
+  _gate_looked || return
+  gate_name "$1" "$2"
+  line="$(_gate_room_line "$_G_READING" "$6" "$4")" || { gate_places "$4"; [ "$7" = "=$GATE_PLACES" ] || rc=1; }
+  c="${line##* needs=}"
+  [ "$rc" -ne 0 ] || { mkdir -p "$_GD/places" && printf '%s\t%s\t%s\t%s\n' "${3:--}" "$5" "${c%% *}" "$(_gate_plan_key "$4")" > "$_GD/place.new" \
+    && mv "$_GD/place.new" "$_GD/places/$GATE_NAME"; } || rc=2
+  _gate_unlock
+  printf '%s\n' "$line"
+  return "$rc"
 }
 
 # THE LEASE: a landing's place in line, held by its carrier from its first ask until it publishes, is returned or

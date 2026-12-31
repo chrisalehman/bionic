@@ -76,7 +76,7 @@ fill_build() {
 _fill_held() { bionic_need follow.sh follow_hold && follow_hold "$1"; }
 
 fill_places() {
-  [ -n "$1" ] && [ "$1" = "$_FILL_PLACES_PLAN" ] || { bionic_need follow.sh follow_places && follow_rows "$1" && { follow_places "$1" || :; } && _FILL_PLACES_PLAN="$1"; }
+  [ -n "$1" ] && [ "$1" = "$_FILL_PLACES_PLAN" ] || { bionic_need follow.sh follow_places && _fill_rows "$1" && { follow_places "$1" || :; } && _FILL_PLACES_PLAN="$1"; }
   [ -n "${FOLLOW_FREE:-}" ]
 }
 
@@ -166,6 +166,8 @@ _fill_ready_rows() {
   held=" "
   while IFS=$'\t' read -r id _; do held="$held$id "; done < <(fill_held_ids "$plan" "$ready")
   rooms="$(fill_rooms "$plan")"
+  fill_started "$plan"
+  while IFS=$'\t' read -r _ _ id _; do rooms="$rooms $id=r "; done <<< "$FILL_STARTED"
   merge="$(fill_integrate_ids "$plan")"
   if [ -n "$merge" ] && fill_merge_hold "$plan" >/dev/null; then
     held="$held$merge "
@@ -229,18 +231,62 @@ fill_chain_order() {
     }'
 }
 
-# fill_start_free <plan> <task> <roster> <sid> <transcript> <hook dir> -> 0 when one more writer may start, else 1 with each
-# ground: FILL_WHY, `batch` or `room`, in FILL_SAID's words; FILL_BUDGET, the limit's, as lib/dispatch.sh `budget` takes it.
+# fill_started <plan> [<roster> <sid> <its writers>] -> FILL_STARTED, `<sid> <agent> <task> <at> <cores>` a place whose agent
+# was never dispatched. Ends the place of a task landed or dropped and, given the roster, of an agent no writer there.
+fill_started() {
+  local who row at cores sid nm d re rows="" open=""
+  FILL_STARTED="" FILL_STARTED_N=0
+  [ -n "$1" ] && declare -F gate_places >/dev/null 2>&1 && gate_places "$1" && [ -n "$GATE_PLACES" ] || return 0
+  d="$(fill_state_dir "$1")"; rows=$'\n'"$(units_rows "$1" 2>/dev/null)"
+  [ -z "${2:-}" ] || open=$'\n'"$(fill_writers_open "$2" <<< "$4")"$'\n'
+  while IFS=$'\t' read -r who row at cores; do
+    [ -n "$who" ] || continue
+    sid="${who%%:*}" nm="${who#*:}"
+    if _fill_dispatched "$d/roster-$sid.state" "$nm" "$at"; then
+      # An agent this roster adopted is counted by its row.
+      if [ "$sid" = "${3:-}" ]; then case "$open" in *$'\n'"$nm"$'\n'*) continue ;; esac
+      else [ -n "${2:-}" ] && /usr/bin/grep -qF "|name=$nm|" "$2" 2>/dev/null || continue; fi
+      gate_place_end "$who"; continue
+    fi
+    re=$'\n'"$row"$'\t([^\t]*\t){8}(landed|dropped)\t'
+    if [[ $rows =~ $re ]]; then gate_place_end "$who"
+    else FILL_STARTED="$FILL_STARTED$sid"$'\t'"$nm"$'\t'"$row"$'\t'"$at"$'\t'"$cores"$'\n' FILL_STARTED_N=$((FILL_STARTED_N + 1)); fi
+  done <<< "$GATE_PLACES"
+}
+_fill_dispatched() {  # <roster> <agent> <since>
+  [ -f "$1" ] && [ ! -L "$1" ] && awk -v n="$2" -v t="$3" -v p="roster-state/$ROSTER_SCHEMA_VERSION|" "$_ROSTER_OPEN_AWK"'
+    { nm = _roster_live_name($0, "", p); gsub(/[^A-Za-z0-9._+-]/, "_", nm); if (nm == n && _roster_occupied_at($0) "" >= t "") f = 1 }
+    END { exit !f }' "$1" 2>/dev/null
+}
+_fill_rows() {
+  local s n r
+  follow_rows "$@"; fill_started "$1"
+  while IFS=$'\t' read -r s n r _; do
+    [ -n "$n" ] && [ "$r" != "${2:-}" ] || continue
+    FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"$r"$'\n' FOLLOW_WRITERS="$FOLLOW_WRITERS${FOLLOW_WRITERS:+, }$n (started, not dispatched)"
+  done <<< "$FILL_STARTED"
+}
+
+# fill_start_free <plan> <task> <roster> <sid> <transcript> <hook dir> [<agent> [<at>]] -> 0 when one more writer may start, else
+# 1 with each ground: FILL_WHY, `batch` or `room`, in FILL_SAID's words; FILL_BUDGET, the limit's, as lib/dispatch.sh `budget`
+# takes it. Given <at> the agent takes its place, FILL_PLACED.
 fill_start_free() {
-  local d="${3%/*}" slot w open=0 cap src=person rows=""
-  FILL_WHY="" FILL_SAID="" FILL_BUDGET=()
+  local d="${3%/*}" slot w open=0 cap src=person rows="" held="" s n r at="${7:+${8:-}}"
+  FILL_WHY="" FILL_SAID="" FILL_BUDGET=() FILL_PLACED=""
   slot=("$3" "$d/sweeper-$4.state" "$4" "$d/stop-orders-$4.state" "$(bionic_need agents.sh live_stops && live_stops "$5")")
   w="$(roster_slot_writers "${slot[@]}")"
-  _fill_place_free "$1" "$2" "$3" "$4" "$w"
+  fill_started "$1" "$3" "$4" "$w"
   cap="$(fill_cap "$1")"
   [ -z "$w" ] || { open="${w//[!$'\n']/}"; open=$((${#open} + 1)); }
+  while IFS=$'\t' read -r s n r _; do
+    [ -n "$n" ] || continue
+    if [ -n "$2" ] && [ "$r" = "$2" ]; then held="$s:$n"; elif [ "$n" != "${7:-}" ]; then open=$((open + 1)) rows="$rows$n"$'\t'"$r"$'\t'"started, not dispatched"$'\n'; fi
+  done <<< "$FILL_STARTED"
+  gate_places "$1"; gate_name "$4" "${7:-}"
+  case $'\n'"$GATE_PLACES" in *$'\n'"$GATE_NAME"$'\t'*) held="$GATE_NAME" ;; esac
   if [ -n "$cap" ] && [ "$open" -ge "$cap" ]; then
-    rows="$(roster_slot_holders "${slot[@]}" | while IFS=$'\t' read -r nm st _; do
+    at=""
+    rows="$rows$(roster_slot_holders "${slot[@]}" | while IFS=$'\t' read -r nm st _; do
       [[ $'\n'$w$'\n' == *$'\n'"$nm"$'\n'* ]] || continue
       r="$(/usr/bin/grep -F "|name=$nm|" "$3" | /usr/bin/grep -o '|row=[^|]*' | tail -1)"; r="${r#*=}"
       printf '%s\t%s\t%s\n' "$nm" "${r:--}" "$st"
@@ -250,17 +296,24 @@ fill_start_free() {
     FILL_BUDGET=("$cap" "$open" "$((open + 1))" "$rows" "$(refuse_shell_word "${6:-}/session-sweeper.sh")" "$(plan_budget_line "$1")" "$1" \
       "$src" "$(plan_frontmatter_get "$1" scale)" "${6:-}")
   fi
+  if [ -z "$held" ]; then _fill_place_free "$1" "$2" "$3" "$4" "$w" "${7:-}" "$at"
+  elif [ -n "$at" ]; then [ "$held" = "$GATE_NAME" ] || gate_place_as "$held" "$4" "$7"; fi
   [ -z "$FILL_WHY${FILL_BUDGET:-}" ]
 }
-# _fill_place_free <plan> <task> <roster> <sid> <writers> -> FILL_WHY, FILL_SAID. A lone writer
+# _fill_place_free <plan> <task> <roster> <sid> <writers> <agent> <at> -> FILL_WHY, FILL_SAID, FILL_PLACED. A lone writer
 # has room, or a busy machine would stop the run.
 _fill_place_free() {
-  local n
+  local n owed seen
   fill_ledger_live "$1" && bionic_need follow.sh follow_places || return 0
-  follow_rows "$1" "$2"
+  gate_places "$1"; seen="=$GATE_PLACES"
+  _fill_rows "$1" "$2"
   if [ -n "$2" ] && follow_places "$1" && [ "$FOLLOW_FREE" -eq 0 ]; then FILL_WHY=batch FILL_SAID="$(follow_places_said)"; return; fi
-  [ -n "$FOLLOW_WRITERS" ] || return 0
-  n="$(gate_room --plan "$1" --owed "$(fill_gate_owed "$1" "$3" "$4" <<< "$5")" 2>/dev/null)" && return
+  [ -n "$FOLLOW_WRITERS$7" ] || return 0
+  owed="$(fill_gate_owed "$1" "$3" "$4" <<< "$5")"
+  # The dispatch wall refuses by name a task another agent has open.
+  if [ -n "$7" ] && [ -z "$(fill_held_ids "$1" "$2")" ]; then
+    n="$(gate_place "$4" "$6" "$2" "$1" "$7" "$owed" "${FOLLOW_WRITERS:-$seen}" 2>/dev/null)" && { FILL_PLACED="$4:$6"; return; }
+  else [ -n "$FOLLOW_WRITERS" ] || return 0; n="$(gate_room --plan "$1" --owed "$owed" 2>/dev/null)" && return; fi
   n="${n// /|}" FILL_WHY=room
   FILL_SAID="no room for one more writer: $(line_field "$n" busy) of $(line_field "$n" cores) cores are in use, $(line_field "$n" promised) promised to what is open and does not show yet, $(line_field "$n" held) held back and $(line_field "$n" free) free, where it needs $(line_field "$n" needs); the share is $(gate_share)%; tests in line have waited $(line_field "$n" waited) s, those running have run $(line_field "$n" ran) s, and none starts while the wait is the longer; at work: $FOLLOW_WRITERS"
 }
@@ -284,12 +337,13 @@ fill_gate_width() {
   case "$cap" in *[!0-9]*) cap="" ;; esac
   if declare -F gate_room >/dev/null 2>&1; then
     ! bionic_need resources.sh _res_busy_once || _res_busy_once
+    fill_started "$_FILL_ORDER_PLAN"
     while [ "$k" -lt "$((want ? want : 1))" ]; do
-      if [ -n "$cap" ] && [ $((open + k)) -ge "$cap" ]; then break; fi
+      if [ -n "$cap" ] && [ $((open + FILL_STARTED_N + k)) -ge "$cap" ]; then break; fi
       [ "$k" -lt "${FOLLOW_FREE:-99999}" ] || break
       gate_room --plan "$_FILL_ORDER_PLAN" --owed "$owed" --owed "$k" >/dev/null 2>&1 \
         || { [ "$want" -gt 0 ] && [ $((open + k)) -eq 0 ] && bionic_need follow.sh follow_rows \
-             && follow_rows "$_FILL_ORDER_PLAN" && [ -z "$FOLLOW_WRITERS" ]; } || break
+             && _fill_rows "$_FILL_ORDER_PLAN" && [ -z "$FOLLOW_WRITERS" ]; } || break
       k=$((k + 1))
     done
   fi
@@ -318,8 +372,9 @@ fill_cap() {
 
 fill_gate_owed() {
   local nm who=()
-  while IFS= read -r nm; do who+=("$3:$nm"); done < <(fill_writers_open "$2")
-  gate_owed "$1" ${who[@]+"${who[@]}"}
+  nm="$(</dev/stdin)"; fill_started "$1" "$2" "$3" "$nm"
+  while IFS= read -r nm; do who+=("$3:$nm"); done < <(fill_writers_open "$2" <<< "$nm")
+  gate_owed ${who[@]+"${who[@]}"}
 }
 
 # fill_ready_tagged <plan> [all] -> every ready id as `<id><TAB>w`, `r` or `o` (the orchestrator's), for the stop wall; the
