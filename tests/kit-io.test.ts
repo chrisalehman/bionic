@@ -832,6 +832,18 @@ const whole: Readonly<Record<string, Whole>> = {
       st.out(`${stdinLine().rc}\n`);
     },
   },
+  "a trap for QUIT, taken back later with the others": {
+    sh: `trap 'echo Q' QUIT; trap 'echo H' HUP; (sleep 0.3; kill -QUIT $$) & sleep 1 & wait $!; echo $?; trap - HUP INT QUIT TERM; trap; echo end`,
+    kit: async (st) => {
+      trap(st, "QUIT", () => { st.out("Q\n"); });
+      trap(st, "HUP", () => { st.out("H\n"); });
+      start(st, later(0.3, "QUIT"));
+      const job = start(st, ["sleep", "1"]);
+      st.out(`${(await waitFor(st, job)).rc}\n`);
+      for (const name of ["HUP", "INT", "QUIT", "TERM"] as const) trap(st, name, undefined);
+      st.out(`${Object.keys(st.traps).join("")}end\n`);
+    },
+  },
   "a trap whose signal came while the script worked runs before it ends": {
     sh: `trap 'echo T; exit 5' TERM; kill -TERM $$; :`,
     kit: (st) => { trap(st, "TERM", () => { st.out("T\n"); exit(5); }); signal("TERM", process.pid); },
