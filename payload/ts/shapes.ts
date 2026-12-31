@@ -54,6 +54,8 @@ export interface Shell {
   PWD: string;
   /** `$$`: the main shell's id, the same in a subshell. */
   readonly pid: number;
+  /** Whether this is the copy a subshell works in, made inside this process: `exec` and `exit` end that alone. */
+  readonly subshell: boolean;
   /** The libraries this script loaded: `declare -F` and `type -t` ask this, since the program holds every one. */
   loaded: ReadonlySet<string>;
   /** The traps now set. A subshell starts with none, as in bash. */
