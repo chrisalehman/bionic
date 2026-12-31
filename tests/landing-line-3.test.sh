@@ -1312,11 +1312,10 @@ expect_eq "(FA3) AC-33.5 the queue's store cannot be written, no build task open
 fw_go "$RW" >/dev/null; wait_for 30 fw_has "$RW" follow 1; wait_for 10 fw_idle "$RW"
 expect_eq "(FA3b) …and once it can, the next start runs the same version" "$HW|1" "$(fw_runs)|$(fw_n "$RW" follow)"
 
-section "§WAITS-PROOF: an ended task whose landing waits on a proof it cannot bring, a walk's own or the whole run's, holds no due whole run and is said apart; a reader, or an agent of another run, holds none either; any other ended task holds it"
+section "§WAITS-PROOF: a reader, an agent of another run, and an ended check task that waits on the whole run itself hold no due whole run; any other agent of this run holds it, at work or ended"
 # fails-when: the due run waits for a walk nobody has proved (WP2, WP4), or for the check task that waits on that run (WP3,
 # WP4), for a reader (WP9) or for another run's writer (WP10); or it starts past this run's writer at work (WP1, WP6, WP9), a
-# tree returned for a failed check (WP7), a check task that has a tree or has not met its contract (WP8, WP8a); or the walk's
-# word outlives its proof (WP5).
+# tree returned for a failed check (WP7), a check task that has a tree or has not met its contract (WP8, WP8a).
 fw_sig wp-a; RWP="$(fw_world)"; PWP="$(ll_plan "$RWP")"; WPD=.bionic/docs/record/wave-x; WPR="$RWP/.bionic/tmp/roster-$WORLD_SID.state"
 printf '| %s | 4 | %s | reads | — | 10 | REQ-1 | %s/%s.md | — |\n' W1 walk "$WPD" W1 K1 test "$WPD" K1 >> "$PWP"
 for t in W1 K1; do echo read > "$RWP/$WPD/$t.md"; printf 'run/v1|ev=dispatch|row=%s|name=wx-%s|at=2026-10-04T00:11:00Z\n' $t $t >> "$(ll_log "$RWP")"; done
@@ -1333,21 +1332,20 @@ expect_eq "(WP9) this run's readers at work, by the task's kind and by the role 
   "||;||;wx-T1||" "$(wp W1:-);$(wp R9:-:subagent_type=bionic:researcher);$(wp W1:- T1:- R9:-:subagent_type=bionic:researcher)"
 expect_eq "(WP10) a builder of another run, and one of no run: neither holds it, at work or ended" "||;||;||" \
   "$(wp "T1:-:plan=$RWP/.bionic/docs/plans/other.plan.md");$(wp T1:-:plan=none);$(wp T1:MET:plan=none)"
-expect_eq "(WP2) the walk ended, no proof of it: it holds nothing" "||wx-W1 on walk proof" "$(wp W1:MET)"
-expect_eq "(WP3) the check task ended, waiting on this very run: it holds nothing" "||wx-K1 on proven" "$(wp K1:MET)"
+expect_eq "(WP2) the walk ended, no proof of it: it holds nothing" "||" "$(wp W1:MET)"
+expect_eq "(WP3) the check task ended, waiting on this very run: it holds nothing" "||wx-K1" "$(wp K1:MET)"
 expect_eq "(WP6) the check task sent back to work: it holds the run" "wx-K1||" "$(wp_on K1:MET; sed -n '/^roster/s/confirmed/duplicate-start/p' "$WPR" >> "$WPR"; follow_hold "$PWP"; echo "$FOLLOW_OPEN|$FOLLOW_ENDED|${FOLLOW_PASSED:-}")"
 line_returned_event "$PWP" row=T1 why=check-failed "commit=$(git -C "$RWP/.worktrees/T1" rev-parse HEAD)" >/dev/null
-expect_eq "(WP7) a build task ended, returned for a failed check: it holds the run beside the walk that does not" "|wx-T1|wx-W1 on walk proof" "$(wp T1:MET W1:MET)"
+expect_eq "(WP7) a build task ended, returned for a failed check: it holds the run beside the walk that does not" "|wx-T1|" "$(wp T1:MET W1:MET)"
 expect_eq "(WP8) a check task that ended unmet holds the run" "|wx-K1|" "$(wp K1:UNMET)"
 wp_on W1:MET K1:MET
 WP_T="$(cd "$RWP" && BIONIC_PROBE_BUSY_CORES=2.7 CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick 2>&1)"
 expect_eq "(WP2a) the landing's own refusals, for want of each proof" "1 1" \
   "$(/usr/bin/grep -c 'NOT-LANDED W1 .*no walk proof names its record' <<< "$WP_T") $(/usr/bin/grep -c ' K1 .*no whole run.s proof stands' <<< "$WP_T")"
-expect_contains "(WP2b) …and the tick says both apart" "ended, holding nothing: wx-W1 on walk proof, wx-K1 on proven; no other agent that writes to this run is open" "$WP_T"
+expect_contains "(WP2b) …and the line of the due run says the check waits on it" "a whole run is due: 1 merge stands unproven; ended, waiting on its proof: wx-K1; no other agent that writes to this run is open" "$WP_T"
 expect_eq "(WP4) both ended and the machine quiet: the run starts (rc 0)" "0" "$(fw_go "$RWP" | cut -d'|' -f1)"
 expect_true "(WP4a) …at the newest version" wait_for 30 fw_ran "$HWP"; wait_for 30 fw_has "$RWP" follow 1; wait_for 10 fw_idle "$RWP"
-fw_ten "$RWP" 1; proof_event "$PWP" kind=walk head="$HWP" "evidence=record/wave-x/W1.md"
-expect_eq "(WP5) the walk proved: nothing of it is waited for, and it holds the next run no more" "||" "$(wp W1:MET)"
+fw_ten "$RWP" 1
 printf 'run/v1|ev=tree|row=K1|path=.worktrees/T2|at=2026-10-04T00:12:00Z\n' >> "$(ll_log "$RWP")"
 expect_eq "(WP8a) a check task with a tree lands through ready: it holds the run" "|wx-K1|" "$(wp K1:MET)"
 

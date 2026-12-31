@@ -889,8 +889,6 @@ tick_review_act() {
 tick_waits() {
   local s ev act="" q
   case " ${TICK_WAITED:-} " in *" $1 "*) return 0 ;; esac
-  # A walk owes its registration, which its refusal names.
-  s=$'\n'"$1"$'\t[^\t]*\twalk\t'; [[ ! $'\n'"$(units_rows "$POKER_RUN_PLAN")" =~ $s ]] || return 1
   s="$(units_state "$POKER_RUN_PLAN" "$1" 2>/dev/null)"
   case "$s" in "waiting "*) ev="${s#waiting }"; TICK_WAITED="${TICK_WAITED:-} $1" ;; *) return 1 ;; esac
   tick_late "$ev" || { say "WAITING $1 on $ev — $2"; return 0; }

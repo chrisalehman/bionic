@@ -755,9 +755,8 @@ units_proven() {
 
 # units_state <plan> <id> -> the task's one state: `done` (landed or dropped), `returned` (the line's last word on it),
 # `waiting <event>` once its record stands and it has no tree, `working` (active), else `pending`. The event is
-# `proven` for a check task, `walk proof` for a walk no proof names (lib/proof.sh `proof_run_owed`), `cover <q>[,<q>]` for a
-# live review, else its first read the judge holds unmet (`waits`): an approval, the reviews (`cover`), a whole run
-# (`proven`) or a task; an active task waits on no start read.
+# `proven` for a check task, `cover <q>[,<q>]` for a live review, else its first read the judge holds unmet (`waits`):
+# an approval, the reviews (`cover`), a whole run (`proven`) or a task; an active task waits on no start read.
 units_state() {
   local plan="${1:-}" id="${2:-}" kind files st wt root ev="" rec
   IFS=$'\t' read -r kind files st wt <<< "$(units_rows "$plan" 2>/dev/null | awk -F'\t' -v id="$id" '
@@ -772,7 +771,6 @@ units_state() {
      && { [ "$st" = active ] || units_orchestrator_rows "$plan" | awk -F'\t' -v id="$id" '$1 == id { f = 1 } END { exit !f }'; } \
      && units_record_stands "$plan" "$id" "$files" "$root" "$(docs_root "$root" 2>/dev/null)"; then
     [ "$kind" != test ] || units_proven "$plan" "$root" || ev=proven
-    [ "$kind" != walk ] || ! bionic_need proof.sh proof_run_owed || [[ $'\n'"$(proof_run_owed "$plan" "$root")" != *$'\n'"$id"$'\t'* ]] || ev="walk proof"
     [ -n "$ev" ] || { ev="$(units_live_held "$plan" "$id")"; [ $? = 1 ] && ev="cover$(printf '%s\n' "$ev" | awk 'NF == 2 { printf "%s%s", (n++ ? "," : " "), $1 }')" || ev=""; }
     [ -n "$ev" ] || ev="$(_units_sched waits "$plan" "$id" 2>/dev/null | awk -F'\t' -v act="$st" '
       $1 ~ /^live:/ { next }

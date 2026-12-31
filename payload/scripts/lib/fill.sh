@@ -401,6 +401,7 @@ fill_ready_ids() {
 # fill_rooms <plan> -> ` <id>=w ` per task that needs a writer's place and room, ` <id>=r ` per one that only reads: its
 # kind, never its free-text agent cell, is read-only, and its Files write no head.
 fill_rooms() {
+  [ -z "${1:-}" ] || [ "$1" != "$_FILL_ROOMS_PLAN" ] || { printf '%s' "$_FILL_ROOMS"; return 0; }
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v ro="$(units_kinds slot readonly)" "$(_units_files_awk)"'
     BEGIN { m = split(ro, r, " "); for (i = 1; i <= m; i++) rk[r[i]] = 1 }
     $1 != "" { printf " %s=%s ", $1, ((($3 in rk) && !writes_head($9)) ? "r" : "w") }'

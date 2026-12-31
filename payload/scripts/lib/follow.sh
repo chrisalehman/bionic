@@ -201,7 +201,7 @@ follow_timed_said() {
 # or `due` once a batch stands: FOLLOW_STOOD versions, FOLLOW_BATCH the setting (at `end`, one version once no build task
 # is open), or a timed run is owed, else new agents hold it for ever. FOLLOW_KIND is `whole`, `timed` or `pairs`, FOLLOW_DUE
 # `_follow_due`'s answer (`-` none), FOLLOW_OPEN the agents at work it waits for, FOLLOW_ENDED those ended whose work has
-# not landed, FOLLOW_PASSED those it does not wait for. It asks the rosters and git, never the queue or the load: a
+# not landed, FOLLOW_PASSED those that wait for it. It asks the rosters and git, never the queue or the load: a
 # turn's end reads it. Kept for a process whose caller loaded the run's facts (lib/fill.sh).
 follow_hold() {
   bionic_need fill.sh fill_facts_load && bionic_need run.sh plan_regression_at || return 1
@@ -257,26 +257,21 @@ _follow_stood() {
 }
 # _follow_open <plan> -> FOLLOW_OPEN and FOLLOW_ENDED, each agent that writes to this run (`fill_takes_room`) and any
 # session's roster holds open: a reader, or an agent of another run, changes no version, and the load it makes is
-# `gate_idle`'s to judge. A roster that cannot be read counts as one at work. FOLLOW_PASSED, `<name> on <event>` each: ended
-# with its contract met, its landing waiting on its walk's proof or a whole run's (`units_state`), which moves no version, so
-# the run it would hold may be the one that brings the proof.
+# `gate_idle`'s to judge. A roster that cannot be read counts as one at work. FOLLOW_PASSED: those that have met their
+# contract and wait on a whole run's proof (`units_state`), so the run they would hold is the one that brings it.
 _follow_open() {
-  local d s f r e t o="" w="" re
+  local d f r e t o="" w=""
   FOLLOW_OPEN="the rosters (cannot be read)" FOLLOW_ENDED="" FOLLOW_PASSED=""
   bionic_need roster.sh roster_open_names && bionic_need fill.sh fill_roster_holds || return 0
   d="$(fill_state_dir "$1")"
   for f in "$d"/roster-*.state; do
     { [ ! -e "$f" ] && [ ! -L "$f" ]; } || { [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; } || o="$o, ${f##*/} (cannot be read)"
   done
-  while IFS=$'\t' read -r s f r e t _; do
-    [ -n "$f" ] || continue
-    re=$'\n'"$r"$'\t[^\t]*\t(walk|test)\t'
-    if [ "$e" = MET ] && [[ $'\n'"$(units_rows "$1")" =~ $re ]]; then
-      s="$(units_state "$1" "$r")"
-      case "$s" in *" walk proof"|*" proven") FOLLOW_PASSED="$FOLLOW_PASSED${FOLLOW_PASSED:+, }$f on ${s#* }"; continue ;; esac
-    fi
-    fill_takes_room "$1" "$r" "$t" || continue
-    if [ "$e" = - ]; then o="$o, $f"; else w="$w, $f"; fi
+  while IFS=$'\t' read -r _ f r e t _; do
+    [ -n "$f" ] && fill_takes_room "$1" "$r" "$t" || continue
+    if [ "$e" = - ]; then o="$o, $f"
+    elif [ "$e" = MET ] && [ "$(units_state "$1" "$r")" = "waiting proven" ]; then FOLLOW_PASSED="$FOLLOW_PASSED${FOLLOW_PASSED:+, }$f"
+    else w="$w, $f"; fi
   done < <(fill_plan_holds "$1" 2>/dev/null)
   FOLLOW_OPEN="${o#, }" FOLLOW_ENDED="${w#, }"
 }
@@ -338,7 +333,7 @@ follow_hold_said() {
   if [ "$FOLLOW_KIND" = timed ]; then printf 'a timed run is due: the proven version has none; '
   elif [ "$FOLLOW_KIND" = pairs ]; then printf 'a run of pairs is due: the proven version missed a time limit, measured again beside the last release; '
   else printf 'a whole run is due: %s merge%s %s unproven; ' "$FOLLOW_STOOD" "$s" "$v"; fi
-  [ -z "$FOLLOW_PASSED" ] || printf 'ended, holding nothing: %s; ' "$FOLLOW_PASSED"
+  [ -z "$FOLLOW_PASSED" ] || printf 'ended, waiting on its proof: %s; ' "$FOLLOW_PASSED"
   if [ -n "$FOLLOW_ENDED" ]; then
     printf 'it starts once %sthe work of these, which have ended, has landed or their rows are closed: %s\n' \
       "${FOLLOW_OPEN:+these agents have ended: $FOLLOW_OPEN; and }" "$FOLLOW_ENDED"
