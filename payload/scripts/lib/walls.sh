@@ -1277,7 +1277,6 @@ frontmatter_get() { plan_header_value "$_EG_HEADER" "$1" || :; }
 
 DEPLOY_TARGET=$(frontmatter_get deploy_target)
 SDLC_VERSION=$(frontmatter_get canonical_sdlc_version)
-USE_WORKTREE=$(frontmatter_get use_worktree)
 SCALE=$(frontmatter_get scale)
 INTENT=$(frontmatter_get intent)
 RIGOR=$(frontmatter_get rigor)
@@ -1940,7 +1939,7 @@ validate_requirements_pointer() {
 
 validate_requirements_pointer
 
-# A pointer step records a link or a path and needs no shape check; Step 4 with use_worktree=true falls through.
+# A pointer step records a link or a path and needs no shape check.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 POINTER_STEPS="1 2 3 4"  # Step 6 must reach dispatch for the matrix prefix check
 
@@ -1958,8 +1957,8 @@ validate_net_zero
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 for _ps in $POINTER_STEPS; do
   [ "$CURRENT" = "$_ps" ] || continue
-  if [ "$_ps" = "4" ] && { [ "$USE_WORKTREE" = "true" ] || [ "${_EG_SUBSTITUTED:-0}" = "1" ]; }; then
-    break  # fall through to the Step-4 worktree shape check below
+  if [ "$_ps" = "4" ] && [ "${_EG_SUBSTITUTED:-0}" = "1" ]; then
+    break  # fall through to the task arms below
   fi
   _eg_v15_refuse
   exit 0

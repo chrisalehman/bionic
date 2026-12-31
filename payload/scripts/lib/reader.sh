@@ -1106,8 +1106,10 @@ _READER_BRANCHES="Branches: working-branch base-sha integration-branch merges"
 _READER_CONFIG="Run: name seed intent rigor regression whole-run project-regression review-cadence fix-policy scale scale-recommendation
  epic wave release goals forecast fix-forecast passes overrun-${PLAN_BUDGETS// / overrun-} tests-growth-reason marks
  $_READER_BRANCHES Paths: project docs tmp archive-root requirements spec adrs
- Shape: surface_type language has_ui multi_agent deploy_target use_worktree cleanup_on_finish environments parallel-budget
+ Shape: surface_type language has_ui multi_agent deploy_target environments parallel-budget
  Gates: walk architecture architecture-reason design-interview permission-answers permission-screen screen-commands notify Models: model_plan"
+# Names an old header may hold that no program reads, so the facts pass over them.
+_READER_RETIRED="use_worktree cleanup_on_finish"
 _reader_settings() {  # <plan> <list> -> `<setting>: <value> · <source>[ · <what it means>]`, or `not declared`
   local h k v s w root lvl
   h=$'\n'"$(plan_read_header "$1")"$'\n'; root="$(plan_read_root "$1")"
@@ -1153,7 +1155,7 @@ _reader_screen() {  # <root> -> what an off in its settings comes to; nothing fo
   [ "$SCREEN_STATE" != unconfirmed ] || echo "written but not confirmed: the screen is on; to confirm it, have Claude write the settings file again and answer yes at the prompt"
 }
 _reader_marks() {  # <plan> <header lines>
-  printf '%s' "$2" | awk -v known=" ${_READER_CONFIG//$'\n'/ } " '{ e = index($0, "="); k = substr($0, 1, e - 1) }
+  printf '%s' "$2" | awk -v known=" ${_READER_CONFIG//$'\n'/ } $_READER_RETIRED " '{ e = index($0, "="); k = substr($0, 1, e - 1) }
     e && !index(known, " " k " ") { print k ": " substr($0, e + 1) " · from the plan" }'
   _reader_of "$1" override | awk -F'|' "$_READER_AWK"'{ printf "override %s: %s · by %s · at %s\n", line_kv("setting"), line_kv("value"), line_kv("by"), line_kv("at") }'
 }
