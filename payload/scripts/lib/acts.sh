@@ -1282,7 +1282,7 @@ _acts_typed_in() {
 # fails is no lift. Of the tree command's reasons WT_LIFTS holds those a lift opens; any other names a thing the act lacks,
 # is asked twice in a landing, or guards what no undo restores.
 LIFT_KEY=""; LIFT_SAID=""; LIFT_PLAN=""; LIFT_ARM=""; LIFT_USED=""
-# Said to the person of a gate that stops at the first rule it finds broken: a commit's and a write's.
+# Said to the person of a commit, whose gate stops at the first rule it finds broken.
 LIFT_FIRST=$'\nThe check stopped at this rule: a yes passes the rules after it too, unread.'
 # <plan> <act> <refusal> <what> <why> -> 0 an unused one stands; 1 none, LIFT_SAID the line that asks for
 # it, empty with no run. The act's words are joined by US; what it opens with between two RS is summed and never shown.
@@ -1301,7 +1301,13 @@ lift_stands() {
       line_kv("act") == k && line_kv("head") == h && line_kv("by") == s { n += line_kv("ev") == "lifted" ? -1 : line_kv("what") == "lift" }
       END { if (n > 0) print "stands" }' 2>/dev/null)" = stands ]
 }
-_lift_sum() { local s; s="$(cksum <<< "$1")"; printf %s "${s// /-}"; }
+# <act and refusal> -> their sum. What a refusal reads afresh at each try is shown and left out of the sum, or no yes
+# would open the next one: free and used space, a run's age and the name of a log each try makes.
+_lift_sum() {
+  local m s="${1##*$'\035'}" re='_kb=[0-9]+| \(for [0-9]+[smhd]( [0-9]+[smhd])?\)|/inherited-[^ )]+\.log'
+  while [[ $s =~ $re ]]; do m="${BASH_REMATCH[0]}"; s=${s/"$m"/}; done
+  s="$(cksum <<< "${1%$'\035'*}"$'\035'"$s")"; printf %s "${s// /-}"
+}
 _lift_file() {  # LIFT_PLAN, LIFT_KEY -> _LIFT_F, _LIFT_ASKS and _LIFT_SID; 1 with no session, a dry run's, or a plan of no project
   _LIFT_SID="${BIONIC_SID:-${CLAUDE_CODE_SESSION_ID:-}}"; _LIFT_F="${LIFT_PLAN%%/.bionic/docs/*}"
   [ -n "$_LIFT_SID" ] && [ "$_LIFT_F" != "$LIFT_PLAN" ] && bionic_need roots.sh plugin_root || return 1
@@ -1326,7 +1332,7 @@ _lift_shown() {  # <text> -> _LIFT_T, whole, or a screen or so of it, cut betwee
 }
 lift_typed() {  # <act> <refusal> <what> <why> -> lift_stands for the session's open run
   local r
-  r="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"
+  bionic_need run.sh session_run; r="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"
   case "$r" in 'bound-open '*) lift_stands "${r#* }" "$@" ;; *) LIFT_SAID=""; return 1 ;; esac
 }
 lift_spend() {
