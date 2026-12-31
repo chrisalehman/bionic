@@ -311,6 +311,10 @@ export interface Fn {
   readonly mine: Set<string>;
   /** The libraries it loads, each with the first line that loads it. */
   readonly loads: Map<string, number>;
+  /** What it does with time: `sleep`, `wait` for a program it started, and `&` where it starts one. What a part it started waits for is that part's. */
+  readonly waits: Set<string>;
+  /** The arguments whose absence it tells from an empty text, by `${2+x}`, `${2-word}` or `$#`; for `$#` that is 0. */
+  readonly tellsAbsent: Set<number>;
   readonly notes: Set<string>;
 }
 
@@ -351,6 +355,8 @@ class Walk {
   private how: How = "direct";
   private captured = false;
   private lost = false;
+  /** Inside something started with `&`: it goes on beside the function. */
+  private beside = false;
   private loop = 0;
   private shift = 0;
   /** `set --` put other words in the place of the arguments. */
@@ -383,7 +389,7 @@ class Walk {
   private start(name: string, first: number, last: number, outer: Fn | undefined, brief: Brief | undefined): Fn {
     const fn: Fn = {
       file: this.file, name, first, last, outer, brief, highest: 0, allFrom: 0, ownPrints: "no", ownErrs: "no", ownReads: "no", ownEnds: false, always: false, awks: [], outs: new Set(), asks: [], sites: [], status: [],
-      ended: [], sets: [], reads: [], readFirst: new Set(), everRead: new Map(), values: new Map(), given: new Set(), mine: new Set(), loads: new Map(), notes: new Set(),
+      ended: [], sets: [], reads: [], readFirst: new Set(), everRead: new Map(), values: new Map(), given: new Set(), mine: new Set(), loads: new Map(), waits: new Set(), tellsAbsent: new Set(), notes: new Set(),
     };
     this.found.push(fn);
     return fn;
@@ -395,12 +401,13 @@ class Walk {
   }
 
   private define(name: string, body: Stmt, first: number): void {
-    const kept = { fn: this.fn, fds: this.fds, how: this.how, captured: this.captured, lost: this.lost, loop: this.loop, shift: this.shift, replaced: this.replaced, alive: this.alive, frame: this.frame, locals: this.locals, written: this.written, breaks: this.breaks };
+    const kept = { fn: this.fn, fds: this.fds, how: this.how, captured: this.captured, lost: this.lost, beside: this.beside, loop: this.loop, shift: this.shift, replaced: this.replaced, alive: this.alive, frame: this.frame, locals: this.locals, written: this.written, breaks: this.breaks };
     this.fn = this.start(name, first, body.last, kept.fn, kept.lost ? { calls: kept.frame.sites, from: kept.frame.sites.length } : undefined);
     this.fds = new Map<number, Where>([[0, "in"], [1, "out"], [2, "err"]]);
     this.how = "direct";
     this.captured = false;
     this.lost = false;
+    this.beside = false;
     this.loop = 0;
     this.shift = 0;
     this.replaced = false;
@@ -430,6 +437,7 @@ class Walk {
     this.here = undefined;
     this.redirect(one.redirs);
     if (one.background) {
+      this.fn.waits.add("&");
       this.apart("&", () => { if (cmd !== undefined) this.command(cmd, one); });
       this.last = ZERO;
     } else if (cmd !== undefined) this.command(cmd, one);
@@ -443,11 +451,12 @@ class Walk {
   }
   /** A part of the program in a process of its own: what it sets, and its end, stay in it. Gives its status. */
   private apart(how: How, run: () => void): readonly Item[] {
-    const kept = { how: this.how, captured: this.captured, lost: this.lost, frame: this.frame, locals: this.locals, written: this.written, fds: this.fds, alive: this.alive, shift: this.shift, replaced: this.replaced };
+    const kept = { how: this.how, captured: this.captured, lost: this.lost, beside: this.beside, frame: this.frame, locals: this.locals, written: this.written, fds: this.fds, alive: this.alive, shift: this.shift, replaced: this.replaced };
     const frame: Frame = { returns: [], ended: [], sites: [] };
     if (this.how !== "$()" && this.how !== "<()") this.how = how;
     this.captured = this.captured || how === "$()";
     this.lost = true;
+    this.beside = this.beside || how === "&";
     this.frame = frame;
     this.alive = true;
     run();
@@ -660,6 +669,12 @@ class Walk {
     else if (/^[1-9]\d*$/.test(name)) this.fn.highest = Math.max(this.fn.highest, Number(name) + this.shift);
   }
 
+  private absent(p: Extract<Part, { readonly k: "param" }>): void {
+    if (this.replaced) return;
+    if (p.name === "#") this.fn.tellsAbsent.add(0);
+    else if (/^[1-9]\d*$/.test(p.name) && (p.op === "+" || (/^[-?=]$/.test(p.op) && p.words.some((one) => plain(one) !== "")))) this.fn.tellsAbsent.add(Number(p.name) + this.shift);
+  }
+
   // -- words
 
   private word(w: Word): void { for (const one of w.parts) this.part(one); }
@@ -673,6 +688,7 @@ class Walk {
       case "param":
         if (p.name === "?") this.test(this.last);
         this.param(p.name, p.offset);
+        this.absent(p);
         this.read(p.name);
         if (p.indirect) this.fn.notes.add(`reads a variable named by ${p.name}`);
         if (p.index !== undefined) this.sum(p.index);
@@ -907,7 +923,7 @@ class Walk {
       case "pwd": case "times": case "jobs": this.prints("yes"); this.last = ZERO; return;
       case "type": case "compgen": this.prints("yes"); this.last = YES_NO; return;
       case "shopt": if (first === undefined || !/q|s|u/.test(first)) this.prints("yes"); this.last = YES_NO; return;
-      case "wait": case "disown": this.last = OUTSIDE; return;
+      case "wait": case "disown": if (name === "wait" && !this.beside) this.fn.waits.add(name); this.last = OUTSIDE; return;
       case "trap": this.trap(words, args); return;
       case ".": case "source": {
         const file = /[^/\u0000]*$/.exec(tailText(args[0]))?.[0] ?? "";
@@ -990,6 +1006,7 @@ class Walk {
       this.program(words[i] ?? "\u0000", args.slice(i + 1), line);
       return;
     }
+    if (name === "sleep" && !this.beside) this.fn.waits.add(name);
     this.grumbles();
     if (name === "awk") { this.awk(words, args, line); return; }
     const options = words.filter((one) => one.startsWith("-"));
@@ -1814,7 +1831,7 @@ export function rowsOf(program: Program, texts: ReadonlyMap<string, string>): Ro
 // ---- the variables that functions share
 
 export const GLOBAL_COLUMNS = ["name", "kind", "crosses", "holds", "files_assigning", "files_reading", "functions_assigning", "functions_reading", "exported", "unset", "given_for_one_call"] as const;
-type GlobalRow = Record<(typeof GLOBAL_COLUMNS)[number], string>;
+export type GlobalRow = Record<(typeof GLOBAL_COLUMNS)[number], string>;
 const FLAG = /^(|[01]|yes|no|on|off|true|false)$/;
 
 export function globalsOf(program: Program): GlobalRow[] {
@@ -1919,7 +1936,12 @@ const sureOf = (said: string): Sure => (said === "yes" || said === "no" ? said :
 /** The shell that is shipped or that makes what is shipped: every shell file but the tests and what the port adds. */
 export const isShipped = (path: string): boolean => path.endsWith(".sh") && !/^(tests|\.claude|tools\/launchers|tools\/record)\//.test(path);
 
-export interface Table { readonly rows: Row[]; readonly globals: GlobalRow[]; readonly refused: readonly string[]; readonly open: readonly string[] }
+/** The shell as git holds it at a commit, by path. */
+export function shellAt(commit: string): ReadonlyMap<string, string> {
+  return new Map(git("ls-tree", "-r", "--name-only", commit).split("\n").filter(isShipped).map((path) => [path, git("show", `${commit}:${path}`)]));
+}
+
+export interface Table { readonly rows: Row[]; readonly globals: GlobalRow[]; readonly refused: readonly string[]; readonly open: readonly string[]; /** What the rows were read from; a row stands at the place of its function among those with a name. */ readonly program: Program }
 export function tableOf(texts: ReadonlyMap<string, string>, settled = ""): Table {
   const files = new Map([...texts].map(([file, whole]) => [file, parse(whole, file)]));
   // The answers are held against what the tool reads by itself, and then the join is made once more with them in it.
@@ -1939,7 +1961,7 @@ export function tableOf(texts: ReadonlyMap<string, string>, settled = ""): Table
     }
   }
   const open = rows.flatMap((row) => COLUMNS.filter((one) => one !== "why" && one !== "notes" && row[one].includes("?")).map((one) => `${row.file}:${row.first_line} ${row.function} ${one}: ${row[one]}`));
-  return { rows, globals: globalsOf(program), refused, open };
+  return { rows, globals: globalsOf(program), refused, open, program };
 }
 const tsv = (columns: readonly string[], rows: readonly Readonly<Record<string, string>>[]): string => `${[columns, ...rows.map((row) => columns.map((one) => row[one] ?? ""))].map((cells) => cells.join("\t")).join("\n")}\n`;
 
@@ -1959,7 +1981,7 @@ if (import.meta.main) {
     process.exit(2);
   }
   const commit = asked ?? recordedCommit();
-  const texts = new Map(git("ls-tree", "-r", "--name-only", commit).split("\n").filter(isShipped).map((path) => [path, git("show", `${commit}:${path}`)]));
+  const texts = shellAt(commit);
   const { rows, globals, refused, open } = tableOf(texts, settledAt === undefined ? "" : readFileSync(settledAt, "utf8"));
   writeFileSync(join(folder, "signatures-final.tsv"), tsv(COLUMNS, rows));
   writeFileSync(join(folder, "globals.tsv"), tsv(GLOBAL_COLUMNS, globals));
