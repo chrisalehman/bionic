@@ -385,8 +385,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   approval_one_field() {  # <text>… -> exits refused when one carries a line break
     case "$*" in
       *$'\n'*|*$'\r'*)
-        die "REFUSED — an approval is one field of the run's log, and the reply carries a line break; give it on one line. Nothing was appended."
-        exit 1 ;;
+        die "REFUSED — an approval is one field of the run's log, and the reply carries a line break; give it on one line. Nothing was appended." no
+        exit 1 ;;  # no lift: the log could not hold the reply
     esac
   }
   approval_who() {  # -> AP_WHO, the project's git user, or exits refused
@@ -473,8 +473,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   put_checked() {
     local f
     f="$(plan_step_faults "$1" "$PV_PLAN")" || return 0
-    die "REFUSED — $(plan_step_document "$PV_PLAN" "$1") fails a check its approval needs, so $3. Fix: correct each fault below, then put it again: session-poker.sh put $2"
-    printf '%s\n' "$f" | sed 's/^/  /' >&2
+    die "REFUSED — $(plan_step_document "$PV_PLAN" "$1") fails a check its approval needs, so $3. Fix: correct each fault below, then put it again: session-poker.sh put $2"$'\n'"$(sed 's/^/  /' <<< "$f")"
     exit 1
   }
   approve_copy_said() {  # <key> <repo> <plan>
@@ -510,15 +509,15 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   amend_read() {
     local moved rows s l
     if ! proof_approved "$PV_PLAN" step3; then
-      die "REFUSED — the run of $PV_PLAN holds no approval of its plan, so there is none to amend; nothing was asked. Fix: the plan is approved first: session-poker.sh approve plan"
-      exit 1
+      die "REFUSED — the run of $PV_PLAN holds no approval of its plan, so there is none to amend; nothing was asked. Fix: the plan is approved first: session-poker.sh approve plan" no
+      exit 1  # no lift: the whole plan would be asked as one change
     fi
     { bionic_need owed.sh owed_plan_rows && bionic_need plan-read.sh allowance_amended; } \
         || poker_unloaded "lib/owed.sh or lib/plan-read.sh" plan-amend
     AM_KEPT="$(owed_approved "$PV_PLAN")" || AM_KEPT=""
     if [ -n "$AM_KEPT" ] && cmp -s "$AM_KEPT" "$PV_PLAN"; then
-      die "REFUSED — $PV_PLAN is as approved, so there is no change to ask; nothing was asked. Fix: edit the plan first, then run plan-amend."
-      exit 1
+      die "REFUSED — $PV_PLAN is as approved, so there is no change to ask; nothing was asked. Fix: edit the plan first, then run plan-amend." no
+      exit 1  # no lift: a change of nothing would be asked
     fi
     rows="$(owed_plan_rows "$PV_PLAN")" || rows=""
     # The change meets the plan card's own check before it is asked or adopted: a fault in a row it adds or changes,
@@ -527,8 +526,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       moved=""; [ -z "$AM_KEPT" ] || moved="$(units_runnable_of "$PV_PLAN" "$AM_KEPT")"
       l="$(printf '%s\n' "$l" | units_judged "$(printf '%s\n' "$rows" | awk -F'\t' '$2 == "added" || $2 == "changed" { printf "%s%s", (n++ ? "," : ""), $1 }')" "$moved")"
       if case "$l" in refuse*|*$'\n'refuse*) true ;; *) false ;; esac; then
-        die "REFUSED — the changed plan cannot run, so nothing was asked or adopted. Fix: correct each fault below, then run plan-amend again:"
-        printf '%s\n' "$l" | sed -n 's/^refuse\t//p' >&2
+        die "REFUSED — the changed plan cannot run, so nothing was asked or adopted. Fix: correct each fault below, then run plan-amend again:"$'\n'"$(sed -n 's/^refuse\t//p' <<< "$l")"
         exit 1
       fi
       printf '%s\n' "$l" | sed -n 's/^note\t//p' | while IFS= read -r s; do say "note — the approved plan already shows this, so it is not refused: $s"; done
@@ -549,8 +547,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   approve_done() { say "approve — $AP_NAME: already done: the run of $PV_PLAN holds it, its document unchanged; nothing was appended."; exit 0; }
   over_only() {  # <word> [red] -> exit 1 for a bad result, which no word of the lead's alone releases over
     case "$1${2:-}" in whole|timed|*red) ;; *) return 0 ;; esac
-    die "REFUSED — a bad result ($1) is released over by a decision alone, which shows it with the version and takes the person's yes at Claude Code's prompt; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh $OWED_OVER"
-    exit 1
+    die "REFUSED — a bad result ($1) is released over by a decision alone, which shows it with the version and takes the person's yes at Claude Code's prompt; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh $OWED_OVER" no
+    exit 1  # no lift: the bad results would go unshown
   }
   approve_lines() {
     # Whether an approval already stands is judged on a fill no older than the log (lib/proof.sh `_PROOF_FRESH`).
@@ -565,7 +563,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_ST=""; AP_STF=(); AP_AMEND=""; AP_CHANGE=""; AM_FIELDS=()
     case "$AP_NAME" in standing.[1-9]*)
       AP_ST="$(owed_standing_asked "${AP_NAME#standing.}" "$PV_PLAN" "$PV_REPO")" \
-        || { die "REFUSED — no ask of $AP_NAME is open. Fix: session-poker.sh standing give <scope> or lift <n>."; exit 1; }
+        || { die "REFUSED — no ask of $AP_NAME is open. Fix: session-poker.sh standing give <scope> or lift <n>." no; exit 1; }  # no lift: the yes would name nothing it covers
       IFS=" " read -ra AP_STF <<< "$AP_ST" ;;
     esac
     if [ "$AP_NAME" = size-room ]; then
@@ -626,7 +624,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     AP_D=""; AP_ASK="approve:$AP_KEY"; [ -z "$AP_TIER" ] || AP_ASK="row:$AP_NAME"
     case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
     AP_RK="$AP_ASK"; [ -z "$AP_D" ] || AP_RK="decide:$AP_NAME"; [ -z "$AP_AMEND" ] || AP_RK=approve:amend; [ -z "$AP_CHANGE" ] || AP_RK="$AP_ASK.amend"
-    if [ -n "$AP_D" ]; then [ -n "${AP_OPT:-}" ] || { die "REFUSED — a decision is approved on the person's option: session-poker.sh approve $AP_NAME --option <k>; a yes or no one by decisions rule $AP_NAME --yes|--no. Nothing was appended."; exit 1; }; AP_REPLY="$AP_OPT"
+    if [ -n "$AP_D" ]; then [ -n "${AP_OPT:-}" ] || { die "REFUSED — a decision is approved on the person's option: session-poker.sh approve $AP_NAME --option <k>; a yes or no one by decisions rule $AP_NAME --yes|--no. Nothing was appended." no; exit 1; }; AP_REPLY="$AP_OPT"  # no lift: no option is named
     else AP_N="$AP_NUM"; fi
     AP_REPLY="$(log_text "$AP_REPLY")"; AP_WHY="$(log_text "$AP_WHY")"
     # A step's or amendment's ask holds its document's sum as put: changed since, or failing a check, it is refused.
@@ -637,9 +635,9 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     [ "$AP_DOC" != "$PV_PLAN" ] || AP_DOC=""
     [ -z "$AP_CHANGE" ] || AP_NOW="$PLAN_STEP_SUM"
     if [ -n "$AP_SUM$AP_CHANGE" ] && [ "$AP_DSUM" != "$AP_SUM" ]; then
-      if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend --why '<reason>') and ask again."
-      else die "REFUSED — ${AP_DOC:-the plan} changed since it was put; nothing was appended. Put it again (session-poker.sh put $AP_NAME) and ask again."; fi
-      exit 1
+      if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend --why '<reason>') and ask again." no
+      else die "REFUSED — ${AP_DOC:-the plan} changed since it was put; nothing was appended. Put it again (session-poker.sh put $AP_NAME) and ask again." no; fi
+      exit 1  # no lift: the yes was to another text
     fi
     case "$AP_NAME" in plan|step[012]) [ -n "$AP_AMEND" ] || { poker_need plan-read.sh plan_step_faults "approve $AP_NAME"; put_checked "${AP_KEY#step}" "$AP_NAME" "nothing was appended"; } ;; esac
     AP_FIRST=""
@@ -654,8 +652,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       case "$AP_RC" in 0|3) ;; *) AP_RULED="${AP_RULED#poker: }"
         AP_FIX="name an option its ask states: session-poker.sh approve $AP_NAME --option <k>"
         case "$AP_RULED" in *"Fix: "*) AP_FIX="${AP_RULED#*Fix: }" ;; esac
-        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED%% Fix:*} Fix: $AP_FIX"
-        exit 1 ;;
+        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED%% Fix:*} Fix: $AP_FIX" no
+        exit 1 ;;  # no lift: the approval would stand with no ruling
       esac
     fi
     case "$AP_NAME" in plan|step[012]) { [ -n "$AP_CHANGE" ] || approval_keep "$PV_PLAN" "$AP_NOW" approving; } \
@@ -704,7 +702,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   # approve_undo: the standing approval of AP_NAME cancelled, its way back the approval again.
   approve_undo() {
     local k="$AP_NAME"; [ "$k" != plan ] || k=step3
-    proof_approved "$PV_PLAN" "$k" || { die "REFUSED — the run of $PV_PLAN holds no approval $AP_NAME to take back; nothing was appended. Fix: the approvals it holds are read by session-poker.sh sitrep."; exit 1; }
+    proof_approved "$PV_PLAN" "$k" || { die "REFUSED — the run of $PV_PLAN holds no approval $AP_NAME to take back; nothing was appended. Fix: the approvals it holds are read by session-poker.sh sitrep." no; exit 1; }  # no lift: nothing stands to take back
     proof_approval_cancel "$PV_PLAN" "$k" "by=$AP_WHO" || poker_unwritten "the cancel of $AP_NAME in the run's log of $PV_PLAN" "approve $AP_NAME --undo"
     say "approve — $AP_NAME: taken back by $AP_WHO, one cancel in the run's log of $PV_PLAN."
     say "approve — undo: bash ${HOOK_DIR}/session-poker.sh approve $AP_NAME"
@@ -717,12 +715,12 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     [ "$AP_RAISE" != live-spend ] || adds=""
     bionic_need plan-read.sh allowance_over && allowance_over "$PV_PLAN" "$AP_RAISE" "$AP_NUM" || rc=$?
     case "$rc" in 0) ;; 2)
-      die "REFUSED — $(budget_unkept "$PV_PLAN" "no allowance is read" "nothing was appended") Fix: $BUDGET_WAY_BACK"
-      exit 1 ;; 3)
+      die "REFUSED — $(budget_unkept "$PV_PLAN" "no allowance is read" "nothing was appended") Fix: $BUDGET_WAY_BACK" no
+      exit 1 ;; 3)  # no lift: the value to raise from is not known
       die "REFUSED — $AP_NUM is not above the value of $AP_RAISE, $ALLOWANCE_N; nothing was appended. Fix: session-poker.sh approve raise $AP_RAISE --to <a number above it>$adds"
       exit 1 ;; *)
-      die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
-      exit 1 ;; esac
+      die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first." no
+      exit 1 ;; esac  # no lift: there is no value to raise from
     approval_who
     if [ "$AP_RAISE" = live-spend ]; then
       say "approve raise — live-spend: $ALLOWANCE_N to $AP_NUM stands once this call returns, if its command names that figure; this verb wrote nothing."
@@ -744,7 +742,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     if [ -n "$OV_UNDO" ]; then
       poker_need reader.sh _reader_of "override $OV_SET --undo"
       [ -n "$(_reader_of "$PV_PLAN" override setting "$OV_SET")" ] \
-        || { die "REFUSED — the run of $PV_PLAN holds no override of $OV_SET to take back; nothing was appended. Fix: a line for $OV_SET stands only beside an event, so take it out, or record the person's choice with session-poker.sh override $OV_SET <value>."; exit 1; }
+        || { die "REFUSED — the run of $PV_PLAN holds no override of $OV_SET to take back; nothing was appended. Fix: a line for $OV_SET stands only beside an event, so take it out, or record the person's choice with session-poker.sh override $OV_SET <value>." no; exit 1; }  # no lift: nothing stands to take back
       units_cancel "$PV_PLAN" override "setting=$OV_SET" "by=$AP_WHO" || poker_unwritten "the cancel of the override of $OV_SET in the run's log of $PV_PLAN" "override $OV_SET --undo"
       say "override — $OV_SET: taken back by $AP_WHO, one cancel in the run's log of $PV_PLAN. Take its lines out of $f: the plan's shape refuses them now."
       exit 0
@@ -769,10 +767,9 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
   poker_verb_lift() {
     local h
     poker_needs_open_run "to record it in"
-    acts_shown "$POKER_RUN_PLAN" object "$LF_KEY" || { die "REFUSED — Claude Code's prompt did not show the person this lift, so no yes to it is known; nothing is lifted. Fix: type it again, alone"; exit 1; }
+    lift_words "$POKER_RUN_PLAN" "$LF_KEY" && acts_shown "$POKER_RUN_PLAN" object "$LF_KEY" || { die "REFUSED — Claude Code's prompt did not show the person this lift, so no yes to it is known; nothing is lifted. Fix: run the refused act again, then its last line, alone"; exit 1; }
     h="$(line_head "$POKER_RUN_PLAN" 2>/dev/null)" && [ -n "$h" ] || { die "REFUSED — the run's working branch names no commit here, so nothing is lifted. Fix: bind the run in its own repository: session-poker.sh bind <plan>"; exit 1; }
-    lift_words "$LF_KEY"; LIFT_PLAN="$POKER_RUN_PLAN"; LIFT_KEY="$LF_KEY"
-    _lift_file && poker_hand lift "yes at Claude Code's prompt to: $LIFT_WORDS" "act=$LF_KEY" "head=$h" 2>/dev/null && printf '%s\n' "$h" > "$_LIFT_F" \
+    poker_hand lift "yes at Claude Code's prompt to: $LIFT_WORDS" "act=$LF_KEY" "head=$h" 2>/dev/null && printf '%s\n' "$h" > "$_LIFT_F" \
       || poker_unwritten "the lift in the run's log" "lift $LF_KEY" 1
     say "lift — $LF_KEY: its act goes through once at ${h:0:8}. Run it again now."
     exit 0
@@ -805,8 +802,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     plan="$(session_plan "${REPO_REAL:-$(project_root "$PWD")}" "$sid" 2>/dev/null)" || plan=""
     f="$( [ -f "$plan" ] && sitrep_facts "$plan" abandon)" || f=""
     if [ -z "$f" ]; then
-      die "REFUSED — this session's run ${plan:-(none bound)} is not ended, so there is nothing to reopen; nothing was written. Fix: bind the ended run: bash $HOOK_DIR/session-poker.sh bind <its plan>"
-      exit 1
+      die "REFUSED — this session's run ${plan:-(none bound)} is not ended, so there is nothing to reopen; nothing was written. Fix: bind the ended run: bash $HOOK_DIR/session-poker.sh bind <its plan>" no
+      exit 1  # no lift: no end stands to cancel
     fi
     while IFS= read -r f; do
       f="${f#run/v1|ev=abandon|}"; f="${f%|at=*}"
@@ -838,8 +835,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     else
       n="$(reader_q_instructions "$plan" "$([ "$IN_ACT" = disposed ] && echo undisposed)")"
       case "$n" in *"|id=$IN_ID|"*) ;; *)
-        die "REFUSED — $IN_ID is no instruction standing$([ "$IN_ACT" = disposed ] && echo ' with no home') in the run of $plan; nothing was written. Fix: name one that stands, as resume lists them."
-        exit 1 ;;
+        die "REFUSED — $IN_ID is no instruction standing$([ "$IN_ACT" = disposed ] && echo ' with no home') in the run of $plan; nothing was written. Fix: name one that stands, as resume lists them." no
+        exit 1 ;;  # no lift: no instruction has that id
       esac
     fi
     PK_FIELDS=(); PK_UNDO=""
@@ -881,7 +878,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     fi
     if [ "$SG_ACT" = permit ]; then
       BIONIC_ROOT="$PV_REPO"; bionic_need acts.sh acts_permit; acts_screen "" || :
-      acts_permit ${SG_OPS[@]+"${SG_OPS[@]}"} || { die "REFUSED — $ACTS_P_WHY. Nothing was recorded. Fix: session-poker.sh standing permit with that mended."; exit 1; }
+      acts_permit ${SG_OPS[@]+"${SG_OPS[@]}"} || { die "REFUSED — $ACTS_P_WHY. Nothing was recorded. Fix: session-poker.sh standing permit with that mended." no; exit 1; }  # no lift: the hook that records it refused the same words
       say "standing — recorded once this call returns, unless a script ran it: session-poker.sh standing lists its <n>, and BIONIC_RULING=standing.<n> before that act alone, from $PV_REPO, runs it with no prompt."
       exit 0
     fi
@@ -895,23 +892,23 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
     fi
     if [ "$SG_ACT" = give ]; then
       case "$SG_ARG" in
-        budget:*) die "REFUSED — an early yes covers named approvals, never a budget: $SG_ARG. Fix: session-poker.sh standing give approval:<name>[,<name>…]."; exit 1 ;;
+        budget:*) die "REFUSED — an early yes covers named approvals, never a budget: $SG_ARG. Fix: session-poker.sh standing give approval:<name>[,<name>…]." no; exit 1 ;;  # no lift: it names no approval
         approval:?*) names="${SG_ARG#approval:}" ;;
         *) usage "standing give takes approval:<name>[,<name>…]." ;;
       esac
       case ",$names," in *[!A-Za-z0-9._,-]*|*,,*|*,[!A-Za-z0-9]*)
-        die "REFUSED — $SG_ARG is a pattern, and an early yes covers only the approvals it names. Fix: name each, as approval:deploy-db,deploy-web."; exit 1 ;;
+        die "REFUSED — $SG_ARG is a pattern, and an early yes covers only the approvals it names. Fix: name each, as approval:deploy-db,deploy-web." no; exit 1 ;;  # no lift: it names no approval
       esac
       rows="$(owed_waiting "$PV_PLAN")" || poker_unread "the Tasks table of $PV_PLAN" "standing give $SG_ARG"
       IFS=, read -ra w <<< "$names"
       for k in "${w[@]}"; do
         case ",$scope," in *",$k,"*) continue ;; esac
         if act="$(owed_never_covered "approve:$k")"; then
-          die "REFUSED — approval:$k reaches $act; needs: the person — always theirs."; exit 1
+          die "REFUSED — approval:$k reaches $act; needs: the person — always theirs." no; exit 1  # no lift: an act no undo restores keeps its own prompt
         fi
         t="$(printf '%s\n' "$rows" | awk -F'\t' -v k="$k" '$1 == k { r[++n] = $2 }
           END { for (i = 1; i <= n; i++) printf "%s%s", (i == 1 ? "" : i == n ? " and " : ", "), r[i]; if (n) printf " %s", (n == 1 ? "waits" : "wait") }')"
-        [ -n "$t" ] || { die "REFUSED — no row of the plan waits on approval:$k, so an early yes of it would cover nothing; nothing was asked. Fix: name an approval a row's deps cell reads."; exit 1; }
+        [ -n "$t" ] || { die "REFUSED — no row of the plan waits on approval:$k, so an early yes of it would cover nothing; nothing was asked. Fix: name an approval a row's deps cell reads." no; exit 1; }  # no lift: the yes would cover nothing
         covers="$covers$(printf '%s\n' "$rows" | awk -F'\t' -v k="$k" '$1 == k { printf ",%s:%s:%s", $1, $2, $3 }')"
         scope="${scope:+$scope,}$k"; asked="${asked:+$asked, and }approval $k, which $t on"
       done
@@ -919,7 +916,7 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       asked="give standing.$n: $asked, until lifted or the run ends? A row added or changed after it is asked about again."
     else
       IFS=$'\t' read -r _ scope _ w _ <<< "$(owed_standing "$PV_PLAN" | awk -F'\t' -v k="standing.$n" '$1 == k')"
-      [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand. Fix: session-poker.sh standing lift <n> of one that does."; exit 1; }
+      [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand. Fix: session-poker.sh standing lift <n> of one that does." no; exit 1; }  # no lift: nothing stands to lift
       title="$scope"; asked="lift standing.$n: $scope is asked about again from now on?"
       [ "$scope" != ruling ] || asked="lift standing.$n, the ruling: $w?"
     fi
@@ -958,8 +955,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       plan_verb_open proof-add
       PF_FHEAD="$(proof_last "$PV_PLAN" regression)"
       if [ -z "$PF_FHEAD" ]; then
-        die "REFUSED — $PV_PLAN carries no regression proof, so no whole run says $PF_SUITE is red at the head; run the regression and proof-add regression first. The plan is unchanged."
-        exit 1
+        die "REFUSED — $PV_PLAN carries no regression proof, so no whole run says $PF_SUITE is red at the head; run the regression and proof-add regression first. The plan is unchanged." no
+        exit 1  # no lift: there is no head to record the debt at
       fi
       PF_OWED="$(_proof_last_read "$PV_PLAN" regression owed)"
       case ",$PF_OWED," in
@@ -971,8 +968,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       PF_BASE="$(proof_plan_base "$PV_PLAN" "$PV_REPO")"; PF_BASEH=""
       proof_base_id "$PF_BASE" && PF_BASEH="$(git -C "$PV_REPO" rev-parse --verify -q "${PF_BASE}^{commit}" 2>/dev/null)"
       if [ -z "$PF_BASEH" ]; then
-        die "REFUSED — $PV_PLAN names no base-sha: that is a commit here${PF_BASE:+ (it says $(clean "$PF_BASE"))}, so there is no base to run $PF_SUITE at; add base-sha: <the commit the work started from>. The plan is unchanged."
-        exit 1
+        die "REFUSED — $PV_PLAN names no base-sha: that is a commit here${PF_BASE:+ (it says $(clean "$PF_BASE"))}, so there is no base to run $PF_SUITE at; add base-sha: <the commit the work started from>. The plan is unchanged." no
+        exit 1  # no lift: there is no commit to run it at
       fi
       PF_RECD="$(proof_debt_record "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; PF_RECD="${PF_RECD%/*}"
       PF_DOCS="$(cd "$(docs_root "$PV_REPO")" 2>/dev/null && pwd -P)"
@@ -1008,8 +1005,8 @@ _walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $
       fi
       if [ ! -f "$PF_WT/$PF_PATH" ]; then
         _pf_drop
-        die "REFUSED — $PF_SUITE is not at the base ${PF_BASEH:0:12}, so its red is this run's own, not inherited; fix it on a fix row. The plan is unchanged."
-        exit 1
+        die "REFUSED — $PF_SUITE is not at the base ${PF_BASEH:0:12}, so its red is this run's own, not inherited; fix it on a fix row. The plan is unchanged." no
+        exit 1  # no lift: it cannot run, and would be recorded as red
       fi
       # A declared file runs by the project's command; the runner's door takes a name in tests/ alone.
       PF_CMD=""; case "$PF_SUITE" in *.test.sh) ;; *) PF_CMD="$(test_command "$PV_REPO")" ;; esac
@@ -1040,16 +1037,16 @@ command: %s
       exit 0
     fi
     if [ "$PF_KIND" != criterion ] && ! proof_kind_ok "$PF_KIND"; then
-      die "REFUSED — '$(clean "$PF_KIND")' is not a proof kind: name regression, review, task, walk or criterion (or proof-add inherited <suite>). The plan is unchanged."
-      exit 1
+      die "REFUSED — '$(clean "$PF_KIND")' is not a proof kind: name regression, review, task, walk or criterion (or proof-add inherited <suite>). The plan is unchanged." no
+      exit 1  # no lift: no reader counts that kind
     fi
     if [ "$PF_KIND" = check ]; then
       die "REFUSED — a check proof is written by release-check, which runs the project's declared command and keeps its log; run release-check. The plan is unchanged."
       exit 1
     fi
     if [ -n "$PF_QUESTION" ] && ! proof_question_ok "$PF_QUESTION"; then
-      die "REFUSED — '$(clean "$PF_QUESTION")' is not a review question: name evidence, adversarial or structure. The plan is unchanged."
-      exit 1
+      die "REFUSED — '$(clean "$PF_QUESTION")' is not a review question: name evidence, adversarial or structure. The plan is unchanged." no
+      exit 1  # no lift: no judge reads that question
     fi
     # The reader's name is letters, digits, `_` and `-`, spelled out (PV_ID_ALNUM: a range collates under UTF-8), so
     # nothing in it decodes and the space-separated line holds it.
@@ -1080,12 +1077,12 @@ command: %s
     while IFS= read -r PF_EVID; do
       case "$PF_EVID" in
         *[[:space:]]*|*'|'*)
-          die "REFUSED — the evidence path '$(clean "$PF_EVID")' carries a space, a tab, a line break or a |, which the space-separated proof line cannot hold; rename the file. The plan is unchanged."
-          exit 1 ;;
+          die "REFUSED — the evidence path '$(clean "$PF_EVID")' carries a space, a tab, a line break or a |, which the space-separated proof line cannot hold; rename the file. The plan is unchanged." no
+          exit 1 ;;  # no lift: the log would name another file
         *,*)
           if [ "$PF_KIND" = regression ] && [ "$PF_EVIDS" != "$PF_EVID" ]; then
-            die "REFUSED — the evidence path '$(clean "$PF_EVID")' carries a comma, and a regression proof of several logs names them comma-joined on one evidence= field; rename the file. The plan is unchanged."
-            exit 1
+            die "REFUSED — the evidence path '$(clean "$PF_EVID")' carries a comma, and a regression proof of several logs names them comma-joined on one evidence= field; rename the file. The plan is unchanged." no
+            exit 1  # no lift: the log would name other files
           fi ;;
       esac
       case "$PF_EVID" in
@@ -1102,14 +1099,14 @@ command: %s
       [ -n "$PF_DOCS" ] && [ -f "$PF_ABS" ] \
         && _pf_real="$(cd "$(dirname "$PF_ABS")" 2>/dev/null && pwd -P)/$(basename "$PF_ABS")"
       if [ -z "$_pf_real" ]; then
-        die "REFUSED — the evidence file $(clean "$PF_EVID") does not exist (read as $(clean "$PF_ABS")); write the record first, then add its proof. The plan is unchanged."
-        exit 1
+        die "REFUSED — the evidence file $(clean "$PF_EVID") does not exist (read as $(clean "$PF_ABS")); write the record first, then add its proof. The plan is unchanged." no
+        exit 1  # no lift: there is no file to cite
       fi
       case "$_pf_real" in
         "$PF_DOCS"/record/*) _pf_rel="${_pf_real#"$PF_DOCS"/}" ;;
         *)
-          die "REFUSED — the evidence $(clean "$PF_EVID") is not under record/ of the docs root ($PF_DOCS/record/); a proof cites a record. The plan is unchanged."
-          exit 1 ;;
+          die "REFUSED — the evidence $(clean "$PF_EVID") is not under record/ of the docs root ($PF_DOCS/record/); a proof cites a record. The plan is unchanged." no
+          exit 1 ;;  # no lift: the proof would cite no file
       esac
       [ -n "$PF_REAL" ] || { PF_REAL="$_pf_real"; PF_REL="$_pf_rel"; }
       PF_PAIRS="$PF_PAIRS$_pf_real	$_pf_rel
@@ -1149,8 +1146,8 @@ PF_EVIDS_LIST
       fi
       if ! PF_RS="$(proof_reading "$PF_REAL" "$PF_QUESTION" "$BIONIC_LIB/../../context/checks-structure.md" "$PF_SEV" "$PF_CALLS" \
         && printf '\n=%s' "$PROOF_CALLS")" || ! PF_BARE="$(proof_refuted_held "$PF_REAL" "$PF_QUESTION")"; then
-        die "REFUSED — $(clean_whole "${PF_BARE:-$PF_RS}"). The plan is unchanged."
-        exit 1
+        die "REFUSED — $(clean_whole "${PF_BARE:-$PF_RS}"). The plan is unchanged." $([ -n "$PF_BARE" ] || echo no)
+        exit 1  # no lift, unless it is bare: the result is read from the record, which gave none
       fi
       PF_CALLS="${PF_RS#*$'\n='}"; PF_RS="${PF_RS%%$'\n='*}"
       PF_RESULT="${PF_RS%% *}"; PF_FROM="${PF_RS#* }"; PF_SCOPE="${PF_FROM%% *}"; PF_FROM="${PF_FROM#* }"
@@ -1203,17 +1200,17 @@ PF_EVIDS_LIST
 *}"
       case "$PF_ROLE" in
         none)
-          die "REFUSED — no roster row on this machine and no dispatch standing in the run's log names the reviewer $(clean "$PF_READER"), so nothing records it as a reviewer; register a review under the name its dispatch recorded. The plan is unchanged."
-          exit 1 ;;
+          die "REFUSED — no roster row on this machine and no dispatch standing in the run's log names the reviewer $(clean "$PF_READER"), so nothing records it as a reviewer; register a review under the name its dispatch recorded. The plan is unchanged." no
+          exit 1 ;;  # no lift: the review would be recorded under another name
         writer*)
-          die "REFUSED — the reviewer $(clean "$PF_READER") is recorded with role $(clean "${PF_ROLE#*	}"), which is not a reviewer role ($PROOF_READER_ROLES); a review is registered for a reviewer, never a writer. The plan is unchanged."
-          exit 1 ;;
+          die "REFUSED — the reviewer $(clean "$PF_READER") is recorded with role $(clean "${PF_ROLE#*	}"), which is not a reviewer role ($PROOF_READER_ROLES); a review is registered for a reviewer, never a writer. The plan is unchanged." no
+          exit 1 ;;  # no lift: the review would be recorded under another name
         undealt)
-          die "REFUSED — the reviewer $(clean "$PF_READER") was not dealt the $PF_QUESTION question (the questions= of its roster row or dispatch does not name it); register the review for the reviewer dealt it. The plan is unchanged."
-          exit 1 ;;
+          die "REFUSED — the reviewer $(clean "$PF_READER") was not dealt the $PF_QUESTION question (the questions= of its roster row or dispatch does not name it); register the review for the reviewer dealt it. The plan is unchanged." no
+          exit 1 ;;  # no lift: the review would be recorded under another name
         intended)
-          die "REFUSED — the reviewer $(clean "$PF_READER") dealt the $PF_QUESTION question has no roster row past status=intended: its launch was recorded and never started, so it read nothing; register the review once its agent has run. The plan is unchanged."
-          exit 1 ;;
+          die "REFUSED — the reviewer $(clean "$PF_READER") dealt the $PF_QUESTION question has no roster row past status=intended: its launch was recorded and never started, so it read nothing; register the review once its agent has run. The plan is unchanged." no
+          exit 1 ;;  # no lift: the review would be recorded under another name
       esac
       PF_TASK="${PF_ROLE##*	}"; PF_ROLE="${PF_ROLE%	*}"
       PF_OWN=""; _pf_cell=""
@@ -1265,23 +1262,23 @@ PF_OTHER_LIST
     fi
     PF_WB="$(plan_working_branch "$PV_PLAN")"
     if [ -z "$PF_WB" ]; then
-      die "REFUSED — $PV_PLAN names no working-branch:, so there is no checkout to read the head from; add 'working-branch: <branch>' to the plan's header. The plan is unchanged."
-      exit 1
+      die "REFUSED — $PV_PLAN names no working-branch:, so there is no checkout to read the head from; add 'working-branch: <branch>' to the plan's header. The plan is unchanged." no
+      exit 1  # no lift: there is no head to prove
     fi
     # The working head is the branch's ref (`proof_branch_head`), so a merged branch whose worktree is gone registers.
     PF_HEAD="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || PF_HEAD=""
     case "$PF_HEAD" in
       [0-9a-f]*) : ;;
       *)
-        die "REFUSED — working-branch $(clean "$PF_WB") names no commit in $PV_REPO, so its head cannot be read; name a branch that exists as working-branch: in the plan's header and run proof-add again. The plan is unchanged."
-        exit 1 ;;
+        die "REFUSED — working-branch $(clean "$PF_WB") names no commit in $PV_REPO, so its head cannot be read; name a branch that exists as working-branch: in the plan's header and run proof-add again. The plan is unchanged." no
+        exit 1 ;;  # no lift: there is no head to prove
     esac
     [ "$PF_KIND" != criterion ] || criterion_add
     if [ "$PF_KIND" = walk ]; then
       poker_need walls.sh matrix_refuted_exit "proof-add with the same arguments"
       if ! walk_register "$PV_PLAN" "$PF_REAL" "$PF_REL" "$PF_HEAD" "$PV_REPO"; then
-        die "REFUSED — $(clean_whole "$WALK_WHY"), then proof-add walk again. The plan is unchanged."
-        exit 1
+        die "REFUSED — $(clean_whole "$WALK_WHY"), then proof-add walk again. The plan is unchanged." no
+        exit 1  # no lift: the record gave no head or verdicts to register
       fi
       walk_append || exit 2
       walk_recorded "$PV_PLAN" "$PF_REL"
@@ -1318,8 +1315,8 @@ PF_OTHER_LIST
 $PF_PAIRS
 PF_PAIRS_LIST
       if [ -n "$PF_SPLIT" ]; then
-        die "REFUSED — the logs read different heads: $(clean "$PF_FHEADS"); a regression is the runs of one head, so run each at one head and cite those logs together. The plan is unchanged."
-        exit 1
+        die "REFUSED — the logs read different heads: $(clean "$PF_FHEADS"); a regression is the runs of one head, so run each at one head and cite those logs together. The plan is unchanged." no
+        exit 1  # no lift: one proof names one head
       fi
       PF_HEAD="$PF_FH"; PF_REL="$PF_FRELS"
     elif ! PF_HEAD="$(proof_attested "$PF_KIND" "$PF_REAL" "$PV_REPO" "$PV_PLAN" "$PF_QUESTION" "$PV_REPO" "$PF_HEAD")"; then
@@ -1386,8 +1383,8 @@ PF_PAIRS_LIST
     fi
     # THE PROOF IS READ AS STANDING BY EVERY READ BELOW, and appended only once nothing is left to refuse.
     if ! proof_pending "${PF_EV[@]}"; then
-      die "REFUSED — the proof's fields hold a | or a line break, which the run's log cannot hold; the plan is unchanged."
-      exit 1
+      die "REFUSED — the proof's fields hold a | or a line break, which the run's log cannot hold; the plan is unchanged." no
+      exit 1  # no lift: the log could not hold the proof
     fi
     PF_FINDS=""; [ "$PF_SEV" != 1 ] || PF_FINDS="$(proof_findings "$PF_REAL")"
     # A review proof returns to pending the one active `live:head` review row whose Files hold this evidence: with
@@ -1472,21 +1469,21 @@ PF_PAIRS_LIST
     die "REFUSED — $1 stands refuted by $(clean "${l%#*}"). Nothing is written. Fix: $(matrix_refuted_exit "$(clean "$l")")$f."
     exit 1
   }
-  criterion_no() {  # <why>
-    die "REFUSED — $1. Nothing is written. Fix: measure or correct it, then bash ${HOOK_DIR}/session-poker.sh proof-add criterion <AC-id> <record>"; exit 1
+  criterion_no() {  # <why> [no]
+    die "REFUSED — $1. Nothing is written. Fix: measure or correct it, then bash ${HOOK_DIR}/session-poker.sh proof-add criterion <AC-id> <record>" ${2:-}; exit 1
   }
   # criterion_add: `proof ac= head= evidence= target= measured= result=met`, one criterion from one record (`plan_record_judge`).
   criterion_add() {
     local again="proof-add criterion with the same arguments" cell got h t m
     poker_need plan-read.sh plan_read_criterion "$again"; poker_need plan.sh plan_record_judge "$again"
-    cell="$(plan_read_criterion "$PV_PLAN" "$PF_AC")" || criterion_no "$PV_PLAN names no criterion $(clean "$PF_AC")"
+    cell="$(plan_read_criterion "$PV_PLAN" "$PF_AC")" || criterion_no "$PV_PLAN names no criterion $(clean "$PF_AC")" no  # no lift: there is nothing by that name to prove
     refuted_refuse "$PF_AC" "$again"
-    got="$(plan_record_judge "$PF_AC" "$(sed -n 's/^test=//p' <<< "$cell")" "$PF_REAL")" || criterion_no "the record $PF_REL $(clean_whole "$got")"
+    got="$(plan_record_judge "$PF_AC" "$(sed -n 's/^test=//p' <<< "$cell")" "$PF_REAL")" || criterion_no "the record $PF_REL $(clean_whole "$got")" no  # no lift: the record gave no figures
     IFS=$'\t' read -r h t m <<< "$got"
     got="$(commit_on "$h" "$PV_REPO" "$PF_HEAD")" && facts_cover "$PV_PLAN" "$got" "$PF_HEAD" >/dev/null 2>&1
     case $? in
       0) ;;
-      1) criterion_no "the record $PF_REL measured $(clean "$h"), and the working head ${PF_HEAD:0:12} does not stand on it: code changed since, or it is no commit of the branch" ;;
+      1) criterion_no "the record $PF_REL measured $(clean "$h"), and the working head ${PF_HEAD:0:12} does not stand on it: code changed since, or it is no commit of the branch" $([ -n "$got" ] || echo no) ;;  # no lift of the last: there is no head to record it at
       *) poker_fold_unread "$again" ;;
     esac
     proof_event "$PV_PLAN" "ac=$PF_AC" "head=$got" "evidence=$PF_REL" "target=$t" "measured=$m" result=met \
@@ -1498,18 +1495,18 @@ PF_PAIRS_LIST
   # test-place: `place ac= was= test= by= why=`, `was` the approved design's test: what counts of it is lib/reader.sh's.
   poker_verb_test_place() {
     local again="test-place with the same arguments" cell h was now f t log
-    place_no() { die "REFUSED — $1. Nothing is written. Fix: $2: session-poker.sh $TP_USAGE."; exit 1; }
+    place_no() { die "REFUSED — $1. Nothing is written. Fix: $2: session-poker.sh $TP_USAGE." ${3:-}; exit 1; }
     poker_need plan-read.sh plan_read_criterion "$again"; poker_need scale.sh scale_tier_awk "$again"; poker_need log.sh log_append "$again"
     poker_need proof.sh proof_sections_absent "$again"; _proof_reader_load || poker_unloaded lib/reader.sh "$again"
     plan_verb_open test-place
-    cell="$(plan_read_criterion "$PV_PLAN" "$TP_AC")" || place_no "$PV_PLAN names no criterion $(clean "$TP_AC")" "name one it holds"
+    cell="$(plan_read_criterion "$PV_PLAN" "$TP_AC")" || place_no "$PV_PLAN names no criterion $(clean "$TP_AC")" "name one it holds" no  # no lift: there is nothing by that name to correct
     refuted_refuse "$TP_AC" "$again"
     IFS=$'\t' read -r was f t <<< "$(printf '%s\ngiven=%s\n' "$cell" "$TP_TEST" | awk "$(scale_tier_awk)$_PLAN_READ_TEST_AWK"'
       { k = substr($0, 1, index($0, "=") - 1); v = substr($0, length(k) + 2) }
       k == "test-type" { p = tier_of(v) } k == "test" && test_named(v) { w = TN_FILE " § " TN_TITLE } k == "given" { test_named(v) }
       END { print (w == "" || p == "T4" || p == "TM" ? "-" : w) "\t" TN_FILE "\t" TN_TITLE }')"
-    [ "$was" != - ] || place_no "the approved Test design row of $TP_AC names no suite's section to correct: a person's check and a measurement are proved as the row says" "name a criterion whose Test cell names a file and a section"
-    [ -n "$t" ] || place_no "'$(clean "$TP_TEST")' names no test file and section" "write both"
+    [ "$was" != - ] || place_no "the approved Test design row of $TP_AC names no suite's section to correct: a person's check and a measurement are proved as the row says" "name a criterion whose Test cell names a file and a section" no  # no lift: there is no test to correct
+    [ -n "$t" ] || place_no "'$(clean "$TP_TEST")' names no test file and section" "write both" no  # no lift: the correction would name no test
     now="$f § $t"
     log="$(_proof_ask "$PV_PLAN" reader_places "$PV_PLAN")" || poker_fold_unread "$again"
     [ "$was" != "$now" ] || case $'\n'"$log" in *$'\n'"$TP_AC"$'\t'*) ;; *) place_no "the approved Test cell of $TP_AC names $(clean "$now") already" "name the section that proves it" ;; esac
@@ -1547,8 +1544,8 @@ PF_PAIRS_LIST
     known="$(reader_criteria "$PV_PLAN" 2>/dev/null)"
     case $'\n'"$known"$'\n' in
       *$'\n'"$ac"$'\n'*) : ;;
-      *) die "REFUSED — '$(clean "$ac")' is neither a question to waive (evidence, adversarial, structure or all) nor a criterion $PV_PLAN names; nothing is written."
-         return 1 ;;
+      *) die "REFUSED — '$(clean "$ac")' is neither a question to waive (evidence, adversarial, structure or all) nor a criterion $PV_PLAN names; nothing is written." no
+         return 1 ;;  # no lift: there is nothing by that name to waive
     esac
     refuted_refuse "$ac" "waive $WV_Q"
     person_name "$PV_REPO" || { die "$PERSON_SAID"; return 1; }; who="$PERSON_NAME"
@@ -1591,8 +1588,8 @@ PF_PAIRS_LIST
     case "$WV_HEAD" in
       [0-9a-f]*) : ;;
       *)
-        die "REFUSED — the plan's working-branch ${WV_WB:-(none named)} names no commit in $PV_REPO, so there is no head to waive at; the plan is unchanged."
-        exit 1 ;;
+        die "REFUSED — the plan's working-branch ${WV_WB:-(none named)} names no commit in $PV_REPO, so there is no head to waive at; the plan is unchanged." no
+        exit 1 ;;  # no lift: the waiver would name no head
     esac
     WV_WHY="$(log_text "$(deferral_fold "$WV_WHY_RAW")")"
     WV_G=$'\n'"$(release_grounds "$PV_PLAN" "$WV_HEAD" "$PV_REPO" 2>/dev/null)"; [ $? -ne 2 ] || poker_fold_unread "waive $WV_Q"
@@ -1642,15 +1639,15 @@ PF_PAIRS_LIST
     fi
     FM_WHY="$(finding_text "$FM_WHY_RAW")"; FM_SENT="$(finding_text "$FM_SENT_RAW")"
     if [ "$FM_SENT" = "-" ]; then
-      die "REFUSED — '-' is what the continuation writes for a deferral with no sentence, so it cannot be one; nothing is written."
-      exit 1
+      die "REFUSED — '-' is what the continuation writes for a deferral with no sentence, so it cannot be one; nothing is written." no
+      exit 1  # no lift: it would be read as no sentence
     fi
     plan_verb_open finding-move
     finding_read "$PV_PLAN" "$PV_REPO" "$FM_ID"
     case $? in
       0) FM_S="$FR_S"; FM_R="$FR_R" ;;
       2) poker_fold_unread "finding-move with the same arguments" ;;
-      *) die "REFUSED — $FR_WHY; the plan is unchanged."; exit 1 ;;
+      *) die "REFUSED — $FR_WHY; the plan is unchanged." no; exit 1 ;;  # no lift: there is no finding to call
     esac
     _proof_finding_item "$PV_PLAN" "$FM_ID" && FM_AC="$(proof_refutes "$PV_PLAN" "$FM_ID")" || poker_fold_unread "finding-move with the same arguments"
     line_field_v FM_OLD "$_PROOF_ITEM" to; line_field_v FM_CALL "$_PROOF_ITEM" mcall
@@ -1709,7 +1706,7 @@ PF_PAIRS_LIST
     else
       # The person's call is theirs once they said yes to it at the prompt, so the hook after this call writes it.
       if [ -z "$FM_BY" ]; then
-        acts_shown "$PV_PLAN" calls "-:$FM_ID:$FM_TO" || { die "REFUSED — Claude Code's prompt did not show the person this call on $(clean "$FM_ID"), so no yes to it is known; nothing is written. Fix: type it again, alone"; exit 1; }
+        acts_shown "$PV_PLAN" calls "-:$FM_ID:$FM_TO" || { die "REFUSED — Claude Code's prompt did not show the person this call on $(clean "$FM_ID"), so no yes to it is known; nothing is written. Fix: type it again, alone" no; exit 1; }  # no lift: the hook writes the call from the yes to it
         FM_LEAST=""; [ -z "$FM_S" ] || finding_cost "$PV_PLAN" "$FM_ID" || poker_fold_unread "finding-move with the same arguments"
         say "finding-move — $(clean "$FM_ID") to $FM_TO, by $(clean "$FM_WHO"): the call stands once this call returns, on their yes to it at Claude Code's prompt; this verb wrote nothing."
       else finding_call "$PV_PLAN" "$PV_REPO" "$FM_ID" "$FM_TO" "$FM_WHO" "$FM_WHY" "$FM_SENT" ${FM_SES:+"session=$FM_SES"}
@@ -1846,8 +1843,8 @@ DSP_READINGS
     case "$RC_HEAD" in
       [0-9a-f]*) : ;;
       *)
-        die "REFUSED — no checkout of $PV_REPO has the plan's working-branch ${RC_WB:-(none named)} checked out, so there is no head to check; nothing was run and the plan is unchanged."
-        exit 1 ;;
+        die "REFUSED — no checkout of $PV_REPO has the plan's working-branch ${RC_WB:-(none named)} checked out, so there is no head to check; nothing was run and the plan is unchanged." no
+        exit 1 ;;  # no lift: there is no head to check
     esac
     # The command runs on the head alone, so it never reads uncommitted changes as the head's; the index is refreshed
     # first, so a stat-only change is no change.
@@ -1860,8 +1857,8 @@ DSP_READINGS
     release_base "$PV_PLAN" "$RC_CO" "$RC_HEAD"
     RC_IB="$RB_IB"; RC_BASE="$RB_BASE"; RC_FROM="$RB_FROM"; RC_BS="$RB_BS"
     if [ -z "$RC_BASE" ]; then
-      die "REFUSED — no tag reachable from the plan's integration-branch (${RC_IB:-none named}) is a proper ancestor of the working head and its base-sha (${RC_BS:-none}) is no commit here, so the release range has no start; nothing was run and the plan is unchanged."
-      exit 1
+      die "REFUSED — no tag reachable from the plan's integration-branch (${RC_IB:-none named}) is a proper ancestor of the working head and its base-sha (${RC_BS:-none}) is no commit here, so the release range has no start; nothing was run and the plan is unchanged." no
+      exit 1  # no lift: there is no range to check
     fi
     if [ "$(git -C "$RC_CO" rev-list --count "$RC_BASE..$RC_HEAD" 2>/dev/null)" = 0 ]; then
       die "REFUSED — the release range ${RC_BASE:0:12}..${RC_HEAD:0:12} ($RC_FROM) holds no commit, so there is nothing for the check to judge; name the last release as the plan's base-sha, or tag it. Nothing was run and the plan is unchanged."
@@ -1885,8 +1882,8 @@ DSP_READINGS
       RC_BY="$RC_BASE"; RC_WHO="$RC_FROM"
       case "$RC_KEY$RC_LIM" in release-check?*) RC_BY="$RC_HEAD"; RC_WHO="the head's own copy" ;; esac
       if ! worktree_check_run "$PV_REPO" "$PV_PLAN" "$RC_BY" "$RC_BASE" "$RC_HEAD" "$RC_CO" "" "$RC_KEY"; then
-        die "REFUSED — the declared $RC_KEY ($(clean "$WT_CHECK_CMD")) cannot be run as ${RC_BY:0:12} ($RC_WHO) holds it: $(clean "$WT_CHECK_OUT"). No proof was written; mend that and run release-check again."
-        exit 1
+        die "REFUSED — the declared $RC_KEY ($(clean "$WT_CHECK_CMD")) cannot be run as ${RC_BY:0:12} ($RC_WHO) holds it: $(clean "$WT_CHECK_OUT"). No proof was written; mend that and run release-check again." no
+        exit 1  # no lift: the check gave no result
       fi
       RC_OUT="${RC_OUT:+$RC_OUT$'\n'}$WT_CHECK_OUT"
       RC_BYS="${RC_BYS}judged-by=$WT_CHECK_JUDGE ($RC_WHO) rc=$WT_CHECK_RC"$'\n'"command: $WT_CHECK_CMD"$'\n'
@@ -1920,19 +1917,19 @@ DSP_READINGS
     fi
     if [ "$RC_RC" -ne 0 ] || [ -n "$RC_LEFT" ]; then
       if ! proof_event "$PV_PLAN" kind=check "head=$RC_HEAD" "evidence=$RC_REL" result=fail; then
-        die "REFUSED — the declared release-check ($(clean "$RC_CMD")) exited $RC_RC over ${RC_BASE:0:12}..${RC_HEAD:0:12} ($RC_FROM), and its failing fact could not be appended to the run's log of $PV_PLAN; its log is $RC_LOG.$RC_SAID"
-        exit 1
+        die "REFUSED — the declared release-check ($(clean "$RC_CMD")) exited $RC_RC over ${RC_BASE:0:12}..${RC_HEAD:0:12} ($RC_FROM), and its failing fact could not be appended to the run's log of $PV_PLAN; its log is $RC_LOG.$RC_SAID" no
+        exit 1  # no lift: the check failed, whatever is said of it
       fi
       if [ -n "$RC_LEFT" ]; then
-        die "REFUSED — check-dirtied: the declared release-check ($(clean "$RC_CMD")) $RC_LEFT, as land refuses a check that does; its log $RC_REL and a result=fail check fact at ${RC_HEAD:0:12} were written. Put back what it changed, make the check change nothing, and run release-check again.$RC_SAID"
-        exit 1
+        die "REFUSED — check-dirtied: the declared release-check ($(clean "$RC_CMD")) $RC_LEFT, as land refuses a check that does; its log $RC_REL and a result=fail check fact at ${RC_HEAD:0:12} were written. Put back what it changed, make the check change nothing, and run release-check again.$RC_SAID" no
+        exit 1  # no lift: its failing result is written already
       fi
-      die "REFUSED — $RC_BAD over ${RC_BASE:0:12}..${RC_HEAD:0:12} ($RC_FROM); its log $RC_REL and a result=fail check fact at that head were written. Fix what it names, commit, and run release-check again.$RC_SAID"
-      exit 1
+      die "REFUSED — $RC_BAD over ${RC_BASE:0:12}..${RC_HEAD:0:12} ($RC_FROM); its log $RC_REL and a result=fail check fact at that head were written. Fix what it names, commit, and run release-check again.$RC_SAID" no
+      exit 1  # no lift: its failing result is written already
     fi
     if ! RC_AT="$(proof_attested check "$RC_LOG" "$RC_CO")"; then
-      die "REFUSED — $(clean "$RC_AT"). The plan is unchanged."
-      exit 1
+      die "REFUSED — $(clean "$RC_AT"). The plan is unchanged." no
+      exit 1  # no lift: the log gave no head to prove
     fi
     if ! proof_event "$PV_PLAN" kind=check "head=$RC_AT" "evidence=$RC_REL"; then
       poker_unwritten "the check proof at ${RC_AT:0:12} in the run's log of $PV_PLAN (its log is $RC_LOG)" "release-check with the same arguments" 1
@@ -1971,13 +1968,13 @@ DSP_READINGS
     repo="$(project_root "$PWD")"
     if [ -f "$rec" ]; then real="$rec"; else real="$(docs_root "$repo")/$rec"; fi
     if [ ! -f "$real" ] || [ ! -r "$real" ]; then
-      die "REFUSED — the record $(clean "$rec") does not exist or cannot be read (looked at $(clean "$real")); name a path, or one under the docs root such as record/<wave>/<file>.md. Nothing was checked; run again: session-poker.sh record-check <a record that exists>"
-      exit 1
+      die "REFUSED — the record $(clean "$rec") does not exist or cannot be read (looked at $(clean "$real")); name a path, or one under the docs root such as record/<wave>/<file>.md. Nothing was checked; run again: session-poker.sh record-check <a record that exists>" no
+      exit 1  # no lift: there is no record to check
     fi
     if [ -z "$q" ] && [ "${real##*/}" = cuts.md ]; then
       rs="$(proof_cuts "$real" "$(docs_root "$repo")")" || {
-        die "REFUSED — the cuts record $(clean "$rec"), $(clean "$rs"). Nothing was written; fix the line, then run again: session-poker.sh record-check $RK_REC"
-        exit 1
+        die "REFUSED — the cuts record $(clean "$rec"), $(clean "$rs"). Nothing was written; fix the line, then run again: session-poker.sh record-check $RK_REC" no
+        exit 1  # no lift: the answer is the whole act, and a yes changes no record
       }
       say "record-check — $(clean "$rec"): the cuts record, form held ($rs lines in the forms; a cut's sections and gone-with code are held at the merge)."
       exit 0
@@ -1988,18 +1985,18 @@ DSP_READINGS
       case "$q" in adversarial|structure) sev=1 ;; *) ! /usr/bin/grep -qE '^(causes?|findings?):[ \t]+[0-9]' "$real" || sev=1 ;; esac
       rs="$(proof_reading "$real" "$q" "$BIONIC_LIB/../../context/checks-structure.md" "$sev" "")" && rs="$(proof_refuted_held "$real" "$q")" || bad="$(clean_whole "$rs")."
       [ -z "$bad" ] || {
-        die "REFUSED — $bad Nothing was written. $(record_form "$repo" "$real" "$q"); fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
-        exit 1; }
+        die "REFUSED — $bad Nothing was written. $(record_form "$repo" "$real" "$q"); fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}" no
+        exit 1; }  # no lift: the answer is the whole act, and a yes changes no record
       say "record-check — $(clean "$rec"): a review of $q, form held (its reader, head and calls are held at registration)."
       exit 0
     fi
     if ! rs="$(proof_verdicts "$real")"; then
-      die "REFUSED — $(clean_whole "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
-      exit 1
+      die "REFUSED — $(clean_whole "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}" no
+      exit 1  # no lift: the answer is the whole act, and a yes changes no record
     fi
     if ! rs="$(walk_head "$real" "$repo" "$(git -C "$repo" rev-parse HEAD 2>/dev/null)")"; then
-      die "REFUSED — $(clean_whole "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}"
-      exit 1
+      die "REFUSED — $(clean_whole "$rs"). Nothing was written; fix the record, then run again: session-poker.sh record-check $RK_REC${RK_Q:+ $RK_Q}" no
+      exit 1  # no lift: the answer is the whole act, and a yes changes no record
     fi
     say "record-check — $(clean "$rec"): a verdict record, form held (its criteria are held against the plan at registration)."
     exit 0

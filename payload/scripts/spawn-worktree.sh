@@ -15,6 +15,8 @@
 set -uo pipefail
 
 PROG="spawn-worktree"
+# The act as typed, which a lift of its refusal is bound to (lib/worktree.sh `wt_lift`).
+printf -v WT_ACT '%s\037' "$PROG.sh" "$@"
 
 # lib/worktree.sh: refused only by the verbs that use it.
 LIB_WORKTREE="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/lib/worktree.sh"

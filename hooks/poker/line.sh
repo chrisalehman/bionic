@@ -537,7 +537,7 @@ reviews_part_land() {
 poker_verb_reviews_part() {
   local row kind status ah call="bash $HOOK_DIR/session-poker.sh"
   if ! plan_verb_id_ok "$PV_ID"; then
-    die "REFUSED — '$(clean "$PV_ID")' is not one row id; nothing was rendered."
+    die "REFUSED — '$(clean "$PV_ID")' is not one row id; nothing was rendered." no
     exit 1
   fi
   plan_verb_open reviews-part
@@ -647,7 +647,7 @@ poker_verb_release() {
   if [ "$ver" != "$RL_VER" ] || [ -z "$ver$RL_URL" ]; then
     out="${ver:-<the version, once the plan names it>, or, opened by hand: release --by-hand <address>}"
     [ -z "$RL_URL" ] || out="${ver:+$ver }--by-hand $RL_URL"
-    die "REFUSED — release $RL_SAID is not the plan's version: its release: is ${ver:-none}, and the person's word is for the version it names. Nothing was written, pushed or opened. Fix: bash $HOOK_DIR/session-poker.sh release $out"
+    die "REFUSED — release $RL_SAID is not the plan's version: its release: is ${ver:-none}, and the person's word is for the version it names. Nothing was written, pushed or opened. Fix: bash $HOOK_DIR/session-poker.sh release $out" no
     exit 1
   fi
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
@@ -778,7 +778,7 @@ poker_verb_correction() {
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)" || ah=""
   ver="$(plan_frontmatter_get "$PV_PLAN" release)"
   if [ -z "$ah" ] || [ -z "$ver" ] || [ "$ah" = "$head" ] || ! git -C "$PV_REPO" merge-base --is-ancestor "$ah" "$head" 2>/dev/null; then
-    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the release first: bash $HOOK_DIR/session-poker.sh release ${ver:-<version>}"
+    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the release first: bash $HOOK_DIR/session-poker.sh release ${ver:-<version>}" no
     exit 1
   fi
   plist="$(prose_list "$PV_REPO" 2>/dev/null)"
@@ -790,7 +790,7 @@ poker_verb_correction() {
 $(git -C "$PV_REPO" log --format= --name-only --no-renames "$ah..$head" 2>/dev/null)
 CORRECTION_PATHS
   git -C "$PV_REPO" diff --quiet "$ah" "$head" -- CHANGELOG.md 2>/dev/null; case $? in
-    0) die "REFUSED — CHANGELOG.md is unchanged past the approved head ${ah:0:12}: there is nothing to correct, and prose past the approval keeps it already. Nothing was written. Fix: release it as it stands: bash $HOOK_DIR/session-poker.sh release $ver"; exit 1 ;;
+    0) die "REFUSED — CHANGELOG.md is unchanged past the approved head ${ah:0:12}: there is nothing to correct, and prose past the approval keeps it already. Nothing was written. Fix: release it as it stands: bash $HOOK_DIR/session-poker.sh release $ver" no; exit 1 ;;
     1) out="$(correction_outside "$ah" "$head" "$ver")" ;;
     *) false ;;
   esac || { die "REFUSED — git cannot read the change past ${ah:0:12}; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"; exit 2; }
@@ -880,7 +880,7 @@ pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothi
           printf "- The orchestrator'"'"'s calls: %s.", (c == "" ? "none" : c) }')"
   rv="$(printf '%s\n' "$rv" | awk -F'|' "$_READER_AWK"'
     { q = line_kv("question"); if (q == "") next; if (!(q in r)) o[++n] = q
-      r[q] = (ev() == "waiver") ? "waived" : line_kv("result") " by " line_kv("reader") ", " line_kv("evidence") }
+      r[q] = (ev() == "waiver") ? "waived" : line_kv("result") " by " line_kv("reader") ", " line_kv("evidence") (line_kv("lift") == "" ? "" : ", past a refusal the person lifted") }
     END { if (!n) print "- No review is recorded."; for (i = 1; i <= n; i++) print "- " o[i] ": " r[o[i]] }')${over:+$'\n'$over}"
   adr="$(decisions_all "$2" | awk -v s="$slug ADR-" 'index($0, s) == 1 { print "- " substr($0, length(s) - 3); f = 1 } END { if (!f) print "- None written." }')"
   c="$(printf '%s\n' "$kl" | /usr/bin/grep '^- ')" || c="$PR_KL_NONE"
@@ -1053,7 +1053,7 @@ poker_verb_known_limits_part() {
   local row kind status head ver tmp n call="bash $HOOK_DIR/session-poker.sh"
   [ "$PV_ID" != --called ] || { plan_verb_open known-limits-part; known_limits_called "$PV_PLAN" "$PV_REPO"; exit 0; }
   if ! plan_verb_id_ok "$PV_ID"; then
-    die "REFUSED — '$(clean "$PV_ID")' is not one row id; nothing was rendered."
+    die "REFUSED — '$(clean "$PV_ID")' is not one row id; nothing was rendered." no
     exit 1
   fi
   plan_verb_open known-limits-part
@@ -1209,9 +1209,9 @@ poker_verb_queue() {
   rc=$?
   case "$rc" in
     0) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
-    1) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." ;;
-    3) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." ;;
-    75) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." ;;
+    1) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." no ;;
+    3) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." no ;;
+    75) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." no ;;
     *) poker_unwritten "the $VERB in the run's log (make the record directory beside the plan writable)" "$VERB $QA_ROW" 1 ;;
   esac
   [ "$rc" = 0 ] || exit 1

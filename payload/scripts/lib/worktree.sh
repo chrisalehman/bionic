@@ -199,11 +199,11 @@ wt_lift() {
   WT_LIFT_SAID=""
   case "$WT_LIFTS" in *" ${1%% *} "*) ;; *) return 1 ;; esac
   bionic_need acts.sh lift_typed || return 1
-  lift_typed worktree "${1%% *}" || { WT_LIFT_SAID="${LIFT_SAID:+ · $LIFT_SAID}"; return 1; }
+  lift_typed "${WT_ACT:-}" "REFUSED reason=$1" worktree "${1%% *}" || { WT_LIFT_SAID="${LIFT_SAID:+ · $LIFT_SAID}"; return 1; }
 }
 _wt_refuse() {
   local rc=2
-  WT_REFUSED="$*"; ! wt_lift "$1" || rc=0; _wt_say "REFUSED reason=$*$WT_LIFT_SAID"
+  WT_REFUSED="$*"; ! wt_lift "$*" || rc=0; _wt_say "REFUSED reason=$*$WT_LIFT_SAID"
   [ "$rc" = 0 ] || return 2
   lift_arm 12
 }

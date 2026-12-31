@@ -1002,6 +1002,8 @@ acts_whole() {
 # screen shows the command itself, so say names the thing where a row knows it and never repeats the command.
 _acts_add() {
   local q o
+  # A lift whose refusal cannot be shown asks nothing, and the verb then refuses it.
+  [ "$_ACTS_NAME" != "$ACTS_LIFT_ROW" ] || lift_words "${BIONIC_BOUND_PLAN:-}" "$_ACTS_OBJECT" || return 0
   acts_row "$_ACTS_NAME" || { ACTS_UNREAD="${ACTS_UNREAD:-$_ACTS_OBJECT}"; return 0; }
   [ "$ACTS_KIND" != '!' ] || { ACTS_BAD="${ACTS_BAD:-$ACTS_QUESTION}"; return 0; }
   if [ "$_ACTS_NAME" = "$ACTS_PERMIT_ROW" ]; then _ACTS_COMMIT="$ACTS_P_SCOPE$ACTS_TAB$ACTS_P_ACT$ACTS_TAB$ACTS_P_SAID"
@@ -1018,7 +1020,7 @@ _acts_add() {
   case "$_ACTS_NAME:$o" in
     "gh pr merge:"*"pull request"*) q="Merge ${o%%; the close*}?"; [ "$o" = "${o#*; the close then }" ] || q="$q The run's close then ${o#*; the close then }." ;;
     "$ACTS_RAISE_ROW:--to "[0-9]*) o="${o#--to }"; q="Raise what this run may spend to ${o%% *} dollars?" ;;
-    "$ACTS_LIFT_ROW:"?*) lift_words "$o"; q="$LIFT_WORDS" ;;
+    "$ACTS_LIFT_ROW:"?*) q="$LIFT_WORDS" ;;
     "session-poker.sh "*:?*|"changes the screen:"*) q="$q ($o)" ;;
   esac
   say="${say:+$say }${q//the code host/${_ACTS_AT:-the code host}}"
@@ -1272,48 +1274,64 @@ _acts_typed_in() {
     line_kv("object") == ENVIRON["_ACTS_T"] && line_kv("by") == "lead" && (u == "" || line_kv("use") == u) { f = 1 } END { exit !f }' 2>/dev/null
 }
 
-# A LIFT opens one refused act, once, on the person's yes at Claude Code's prompt: a hand event of the key, `<what was
-# refused>.<why>`, with the session and the working head it was given at, its use a `lifted` one. The session's file holds
-# the head of an unused one, so a refusal with none starts no program. A read that fails is no lift. Of the tree command's reasons WT_LIFTS holds those a lift
-# opens; any other names a thing the act lacks, is asked twice in a landing, or guards what no undo restores.
-LIFT_KEY=""; LIFT_SAID=""; LIFT_PLAN=""; LIFT_ARM=""
-# <plan> <what> <why> [<what> <why>]... -> 0 an unused one stands; 1 none, LIFT_SAID the line that asks for it, empty with no run
+# A LIFT opens one refused act, once, on the person's yes at Claude Code's prompt: a hand event of the key, with the
+# session and the working head it was given at, its use a `lifted` one. The key is `<what was refused>.<its first
+# words>.<sum>`, the sum of the act as typed and of the whole refusal, so a yes to one refusal is none to another. The
+# session's `.state` file holds the head of an unused lift, and its `.said.state` file the act and the refusal, read for
+# the question alone: with none that sums to the key nothing can be shown, so no lift is offered or given. A read that
+# fails is no lift. Of the tree command's reasons WT_LIFTS holds those a lift opens; any other names a thing the act lacks,
+# is asked twice in a landing, or guards what no undo restores.
+LIFT_KEY=""; LIFT_SAID=""; LIFT_PLAN=""; LIFT_ARM=""; LIFT_USED=""
+# Said to the person of a gate that stops at the first rule it finds broken: a commit's and a write's.
+LIFT_FIRST=$'\nThe check stopped at this rule: a yes passes the rules after it too, unread.'
+# <plan> <act> <refusal> <what> <why> -> 0 an unused one stands; 1 none, LIFT_SAID the line that asks for
+# it, empty with no run. The act's words are joined by US; what it opens with between two RS is summed and never shown.
 lift_stands() {
-  local LC_ALL=C r w f h="" IFS=$' \t\n'; local -a a
-  LIFT_PLAN="$1"; LIFT_SAID=""; LIFT_KEY=""; shift
+  local LC_ALL=C r f="$4.${5//\'/}" h="" t
+  LIFT_PLAN="$1"; LIFT_SAID=""; t="$2"$'\035'"$3"
   [ -f "$LIFT_PLAN" ] && _lift_file || return 1
-  while [ $# -gt 1 ]; do
-    r="${2%%$'\n'*}"; r="${r%%[:;,(]*}"; r="${r%%. *}"; r="${r//\'/}"; read -ra a <<< "$r"; f=""
-    for w in ${a[@]+"${a[@]}"}; do f="$f ${w##*/}"; done
-    f="${f//[!A-Za-z0-9]/-}"; while case "$f" in *--*) ;; *) false ;; esac; do f="${f//--/-}"; done
-    f="${f#-}"; LIFT_KEY="$LIFT_KEY${LIFT_KEY:++}$1.${f%-}"; shift 2
-  done
-  LIFT_KEY="${LIFT_KEY:0:180}"; _lift_file; printf -v r %q "$_ROOTS_PAYLOAD_DIR/hooks/session-poker.sh"
-  LIFT_SAID="lift it once (run this straight away: Claude Code's prompt asks the person): bash $r lift $LIFT_KEY"
+  f="${f%%[:;,($'\n']*}"; f="${f//[!A-Za-z0-9.]/-}"; while case "$f" in *--*) ;; *) false ;; esac; do f="${f//--/-}"; done
+  f="${f:0:60}"; LIFT_KEY="${f%-}.$(_lift_sum "$t")"; _lift_file
+  { [ ! -L "$_LIFT_ASKS" ] && printf '%s' "$t" > "$_LIFT_ASKS"; } 2>/dev/null || return 1
+  printf -v r %q "$_ROOTS_PAYLOAD_DIR/hooks/session-poker.sh"
+  LIFT_SAID="to lift this once, on the person's yes at Claude Code's prompt: bash $r lift $LIFT_KEY"
   { [ -f "$_LIFT_F" ] && IFS= read -r h < "$_LIFT_F"; } 2>/dev/null
   [ -n "$h" ] && bionic_need line.sh line_head && bionic_need reader.sh reader_kinds && _LIFT_HEAD="$(line_head "$LIFT_PLAN")" && [ "$_LIFT_HEAD" = "$h" ] \
     && [ "$(reader_kinds "$(line_record "$LIFT_PLAN")" hand,lifted -v k="$LIFT_KEY" -v h="$_LIFT_HEAD" -v s="$_LIFT_SID" '
       line_kv("act") == k && line_kv("head") == h && line_kv("by") == s { n += line_kv("ev") == "lifted" ? -1 : line_kv("what") == "lift" }
       END { if (n > 0) print "stands" }' 2>/dev/null)" = stands ]
 }
-_lift_file() {  # LIFT_PLAN, LIFT_KEY -> _LIFT_F and _LIFT_SID; 1 with no session, or a plan of no project
+_lift_sum() { local s; s="$(cksum <<< "$1")"; printf %s "${s// /-}"; }
+_lift_file() {  # LIFT_PLAN, LIFT_KEY -> _LIFT_F, _LIFT_ASKS and _LIFT_SID; 1 with no session, a dry run's, or a plan of no project
   _LIFT_SID="${BIONIC_SID:-${CLAUDE_CODE_SESSION_ID:-}}"; _LIFT_F="${LIFT_PLAN%%/.bionic/docs/*}"
   [ -n "$_LIFT_SID" ] && [ "$_LIFT_F" != "$LIFT_PLAN" ] && bionic_need roots.sh plugin_root || return 1
-  case "$_LIFT_SID" in planverb-*) return 1 ;; esac
-  _LIFT_F="$_LIFT_F/.bionic/tmp/lift-$_LIFT_SID.$LIFT_KEY.state"
+  case "$_LIFT_SID" in planverb-*|closeout-*) return 1 ;; esac
+  _LIFT_F="$_LIFT_F/.bionic/tmp/lift-$_LIFT_SID.$LIFT_KEY"; _LIFT_ASKS="$_LIFT_F.said.state"; _LIFT_F="$_LIFT_F.state"
 }
-lift_words() {  # <key> -> LIFT_WORDS, the question the person answers
-  local k="+$1"
-  k="${k//+ask./+command.}"; k="${k//./: }"; k="${k//+/; the }"
-  k="${k#; }"; LIFT_WORDS="Let this through once? bionic refused ${k//-/ }."
+lift_words() {  # <plan> <key> -> LIFT_WORDS, the question the person answers; 1 when no kept refusal sums to the key
+  local t=""
+  LIFT_WORDS=""; LIFT_PLAN="$1"; LIFT_KEY="$2"
+  _lift_file || return 1
+  { IFS= read -r -d '' t < "$_LIFT_ASKS"; } 2>/dev/null
+  [ "$(_lift_sum "$t")" = "${LIFT_KEY##*.}" ] || return 1
+  _lift_shown "${t%%$'\035'*}"; LIFT_WORDS="Let this through once? bionic refused: $_LIFT_T"
+  _lift_shown "${t#*$'\035'}"; LIFT_WORDS+=$'\n'"$_LIFT_T"$'\n'
 }
-lift_typed() {  # <what> <why> -> lift_stands for the session's open run
+_lift_shown() {  # <text> -> _LIFT_T, whole, or a screen or so of it, cut between two words, with how many lines are not shown
+  local t="${1#$'\036'*$'\036'}" n
+  t="${t%$'\037'}"; t="${t//$'\037'/ }"; _LIFT_T="${t:0:2000}"
+  [ "$_LIFT_T" != "$t" ] || return 0
+  _LIFT_T="${_LIFT_T%[[:space:]]*}"; t="${t:${#_LIFT_T}}"; n="$(wc -l <<< "${t#$'\n'}")"
+  _LIFT_T+=$'\n'"(cut here; lines not shown: ${n// /})"
+}
+lift_typed() {  # <act> <refusal> <what> <why> -> lift_stands for the session's open run
   local r
   r="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"
   case "$r" in 'bound-open '*) lift_stands "${r#* }" "$@" ;; *) LIFT_SAID=""; return 1 ;; esac
 }
 lift_spend() {
   rm "$_LIFT_F" 2>/dev/null && line_event "$LIFT_PLAN" lifted "act=$LIFT_KEY" "head=$_LIFT_HEAD" "by=$_LIFT_SID" && LIFT_SAID="" RUN_SAID="" \
+    && LIFT_USED+="${LIFT_USED:+ }$LIFT_KEY" \
     && printf "lifted once, on the person's yes: %s\n" "$LIFT_KEY" >&2
 }
 # <codes> -> the refusing caller's next `exit` or `return` with one of them is skipped, so the act goes on past it. Any

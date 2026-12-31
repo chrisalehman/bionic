@@ -1563,9 +1563,10 @@ PROTO_TASKS
   return 0
 }
 
+# The session's own root is the answer whether it is a repository or not, so it starts no program.
 _eg_commit_repo() {
   _EG_REPO="${_EG_CWD:-}"
-  is_repo "$_EG_REPO" || _EG_REPO="$BIONIC_ROOT"
+  [ "$_EG_REPO" -ef "$BIONIC_ROOT" ] || is_repo "$_EG_REPO" || _EG_REPO="$BIONIC_ROOT"
 }
 
 # validate_net_zero: the loaded set at HEAD against the index (after what the call itself stages, on a copy).
@@ -3479,10 +3480,12 @@ wall_commit_unjudged() {  # <event> -> 0 nothing · 2 block
 # Folded after every wall it opens. An act that asks, a command not read whole and a statement no undo follows go to
 # Claude Code's prompt on a lift, never past it.
 wall_lift() {  # <event> -> 0
-  local i r=""; local -a a
+  local i r="" t=""
   [ "$BIONIC_FOLD_BLOCKS" -gt 0 ] && bionic_need acts.sh lift_stands || return 0
-  for ((i = 0; i < BIONIC_FOLD_BLOCKS; i++)); do r="$r ${_FB_VERB[$i]} ${_FB_FACT[$i]%%[:;,.(]*}"; a+=("${_FB_VERB[$i]}" "${_FB_FACT[$i]}"); done
-  if ! lift_stands "${BIONIC_BOUND_PLAN:-}" "${a[@]}" || ! lift_spend; then
+  for ((i = 0; i < BIONIC_FOLD_BLOCKS; i++)); do r="$r ${_FB_VERB[$i]} ${_FB_FACT[$i]%%[:;,.(]*}"
+    t+="${t:+$'\n'}bionic: ${_FB_VERB[$i]} refused — ${_FB_FACT[$i]} (${_FB_FIX[$i]})"$'\n'"${_FB_DETAIL[$i]}"; done
+  case "$r" in *" commit "*) t+="$LIFT_FIRST" ;; esac
+  if ! lift_stands "${BIONIC_BOUND_PLAN:-}" "${COMMAND/#$'\036'/ }" "$t" "$_FB_VERB" "$_FB_FACT" || ! lift_spend; then
     case " $BIONIC_FOLD_MODES " in *" deny "*) [ -z "$LIFT_SAID" ] || _FB_DETAIL[$((i - 1))]="${_FB_DETAIL[$((i - 1))]}"$'\n'"$LIFT_SAID" ;; esac
     return 0
   fi

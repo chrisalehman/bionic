@@ -101,23 +101,23 @@ cur8_approved_head() {
 }
 
 # cur7_judge <7|8> -> returns when lib/proof.sh `facts_state` says every fact the plan owes holds at the working
-# branch's ref (`proof_branch_head`, never a checkout's head), set in PV_HEAD8; otherwise refuses `current <step>`,
-# exit 1, printing each owed line that does not hold. At 8 every matrix row must be ruled, and a plan that integrates
+# branch's ref (`proof_branch_head`, never a checkout's head), set in PV_HEAD8; else refuses `current <step>`,
+# exit 1, printing each owed line that does not hold. At 8 every matrix row is ruled, and a plan that integrates
 # (`units_release_asked`) also needs the release approval to hold at that head.
 # It judges on a fill no older than the log (`_PROOF_FRESH`).
 cur7_judge() {
-  local step="$1" wb out rc err _PROOF_FRESH=1
+  local step="$1" wb out rc err said="" _PROOF_FRESH=1
   poker_need proof.sh facts_state "current $step"
   wb="$(plan_working_branch "$PV_PLAN")"
   if [ -z "$wb" ]; then
-    die "REFUSED — current: $step is admitted on the facts the run owes at the working head, and the plan names no working-branch:, so the regression is uncovered; add 'working-branch: <branch>' to the plan's header; the plan is unchanged."
+    die "REFUSED — current: $step is admitted on the facts the run owes at the working head, and the plan names no working-branch:, so the regression is uncovered; add 'working-branch: <branch>' to the plan's header; the plan is unchanged." no
     exit 1
   fi
   PV_HEAD8="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || PV_HEAD8=""
   case "$PV_HEAD8" in
     [0-9a-f]*) : ;;
     *)
-      die "REFUSED — current: $step is admitted on the facts the run owes at the working head, and the working branch $wb names no commit here, so the regression is uncovered (there is no head to judge); the plan is unchanged."
+      die "REFUSED — current: $step is admitted on the facts the run owes at the working head, and the working branch $wb names no commit here, so the regression is uncovered (there is no head to judge); the plan is unchanged." no
       exit 1 ;;
   esac
   PV_ORDER="$(units_order "$PV_PLAN" 2>/dev/null)" || PV_ORDER=""
@@ -140,18 +140,16 @@ cur7_judge() {
     [ "$step" != 8 ] || [ -z "$PV_INTEG" ] || cur8_approved_head
     return 0
   fi
-  for ac in $unruled; do printf '%s\n' "$(cur8_unruled_line "$ac")" >&2; done
+  for ac in $unruled; do said+=$'\n'"$(cur8_unruled_line "$ac")"; done
   if [ "$rc" -eq 0 ]; then
+    printf '%s\n' "${said#$'\n'}" >&2
     die "current: 8 waits on a ruling of each row above; settle each on the release approval, or waive it: waive <AC> --why '<why>', on the person's word. The plan is unchanged."
     exit 1
   fi
   if [ "$rc" -eq 2 ]; then
-    die "REFUSED — current: $step is admitted on the facts the run owes, and the judge could not deal this plan (facts_state exit 2); the plan is unchanged. The judge said:"
-    [ -z "$err" ] || printf '%s\n' "$err" >&2
-    [ -z "$out" ] || printf '%s\n' "$out" >&2
+    die "REFUSED — current: $step is admitted on the facts the run owes, and the judge could not deal this plan (facts_state exit 2); the plan is unchanged. The judge said:${err:+$'\n'$err}${out:+$'\n'$out}$said" no
     exit 1
   fi
-  die "REFUSED — current: $step is admitted only when every fact the run owes holds at the working head $PV_HEAD8, and these do not (facts_state):"
   # Under each `review <q> … uncovered <a>..<b>` line go the `cover <sha> <basis>` lines that say why.
   local cv_line cv_k cv_q cv_rest cv_st cv_rng cv_why
   while IFS= read -r cv_line; do
@@ -161,22 +159,22 @@ $cv_line
 COVER_LINE
     case "$cv_k:$cv_st:$cv_rng" in
       review:uncovered:?*..?*)
-        printf '%s\n' "$cv_line" >&2
-        cover_basis "$PV_PLAN" "${cv_rng%%..*}" "${cv_rng##*..}" >&2 || :
-        [ "$cv_why" != check ] || die "$cv_q owes no reading: run session-poker.sh release-check, which settles it" ;;
-      *) printf '%s\n' "$cv_line" >&2
-        [ "$cv_k" != check ] || die "run: bash ${HOOK_DIR}/session-poker.sh release-check" ;;
+        said+=$'\n'"$cv_line"$'\n'"$(cover_basis "$PV_PLAN" "${cv_rng%%..*}" "${cv_rng##*..}")"
+        [ "$cv_why" != check ] || said+=$'\n'"$cv_q owes no reading: run session-poker.sh release-check, which settles it" ;;
+      *) said+=$'\n'"$cv_line"
+        [ "$cv_k" != check ] || said+=$'\n'"poker: run: bash ${HOOK_DIR}/session-poker.sh release-check" ;;
     esac
   done <<COVER_JUDGED
 $(printf '%s\n' "$out" | awk -F'\t' '$NF != "covered"')
 COVER_JUDGED
   while IFS= read -r cv_q; do
-    [ -z "$cv_q" ] || ! cv_rest="$(owed_review_said "$cv_q" "$PV_PLAN" "$PV_REPO")" || die "$cv_rest"
+    [ -z "$cv_q" ] || ! cv_rest="$(owed_review_said "$cv_q" "$PV_PLAN" "$PV_REPO")" || said+=$'\n'"$cv_rest"
   done <<COVER_FAILED
 $(printf '%s\n' "$out" | awk -F'\t' '$1 == "review" && $5 == "failing" && !s[$2]++ { print $2 }')
 COVER_FAILED
-  die "Take the review or the regression run each line names and record it with proof-add, or release over a red one by a decision: session-poker.sh $OWED_OVER; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
+  die "REFUSED — current: $step is admitted only when every fact the run owes holds at the working head $PV_HEAD8, and these do not (facts_state):$said"$'\n'"Take the review or the regression run each line names and record it with proof-add, or release over a red one by a decision: session-poker.sh $OWED_OVER; the plan is unchanged. A red suite of the whole run is a fix row's: its own suites plus the red one."
   exit 1
+  [ "$step" != 8 ] || [ -z "$PV_INTEG" ] || cur8_approved_head  # lifted
 }
 
 # current_admit -> everything `current <N>` asks before it appends, shared with `--check` so the two answer alike:

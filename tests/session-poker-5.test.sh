@@ -103,8 +103,8 @@ ck_case() {
   else
     expect_true "$label — …the advance left the plan byte-identical (cmp)" cmp -s "$TMPROOT/ck-before" "$PCK"
     expect_contains "$label — …the advance refused in words (REFUSED)" "REFUSED" "$AD_OUT"
-    expect_eq "$label — …and the check's refusal text under its verdict is the advance's, line for line" \
-      "$(ck_unpid "$AD_OUT")" "$(printf '%s\n' "$CK_OUT" | tail -n +2 | ck_unpid)"
+    expect_eq "$label — …and the check's refusal text under its verdict is the advance's, line for line, but for the lift a check cannot offer" \
+      "$(ck_unpid "$AD_OUT" | /usr/bin/grep -v '^to lift this once')" "$(printf '%s\n' "$CK_OUT" | tail -n +2 | ck_unpid)"
   fi
 }
 expect_regex "CK-0 precondition: the working branch's head is C, a 40-hex commit" '^[0-9a-f]{40}$' "$CK_C"
