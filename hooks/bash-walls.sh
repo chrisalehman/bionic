@@ -91,6 +91,8 @@ bw_open_asks() {
   owed_unheard >&2 || :
 }
 
+bw_lift_line() { [ -z "${LIFT_SAID:-}" ] || printf '%s\n' "$LIFT_SAID" >&2; }
+
 # THE SEAL'S HOME (`<common git dir>/bionic-seal/`) is the tool's alone, for every session:
 # a command whose effects (`cmd_effects`) write or delete there is refused, each path
 # resolved where it lies (lib/grant.sh). A screen on `.git` or the home's name spares a fork.
@@ -109,7 +111,7 @@ if [ "$_bw_sh" = 1 ] && _run_seal && seal_binding_warm "$BIONIC_ROOT" 2>/dev/nul
 fi
 if [ -n "$BIONIC_SEAL_HIT" ]; then
   EVENT=$(bionic_jq .hook_event_name); [ -n "$EVENT" ] || EVENT="PreToolUse"
-  bionic_fold "$EVENT" wall_seal_home; exit $?
+  bionic_fold "$EVENT" wall_seal_home wall_lift || { bw_lift_line; exit 2; }
 fi
 
 # THE ENGAGEMENT GUARD, once for all walls: the unreadable reads as not engaged.
@@ -227,8 +229,10 @@ bionic_fold "$EVENT" \
   wall_stash \
   wall_ruling_unread \
   wall_commit_unjudged \
+  wall_lift \
   acts_permitted
 _bw_rc=$?
+[ "$_bw_rc" = 0 ] || bw_lift_line
 # The admit hooks/execution-recorder.sh reads.
 if [ "$_bw_rc" = 0 ]; then
   case "$COMMAND" in

@@ -133,7 +133,7 @@ expect_contains "W-3b …printing what changed against the kept copy" "+| T2 | 4
 cp "$PW" "$TMPROOT/pw.shown"; pa_put "$PW" "$PA_T3"
 pa_approve "$RW"
 expect_eq "W-6 a plan moved since the ask is refused (exit 1), naming plan-amend to show it again; the kept copy unchanged, the ask open" \
-  "1|1|$PW_KEPT|$(cksum < "$TMPROOT/pw.shown")" "$RC|$(pa_out 'plan-amend')|$(pa_kept "$PW")|$(pa_drawn "$PW")"
+  "1|1|$PW_KEPT|$(cksum < "$TMPROOT/pw.shown")" "$RC|$(pa_out '^poker: .*plan-amend')|$(pa_kept "$PW")|$(pa_drawn "$PW")"
 cp "$TMPROOT/pw.shown" "$PW"
 pa_approve "$RW"
 expect_eq "W-7 with the ask open, approve plan adopts the plan as shown (exit 0): the kept copy is the plan, the ask closed by it" \

@@ -107,7 +107,12 @@ USAGE
 
 # Exit 2 refused: a precondition said no and nothing was made. Exit 1 aborted: creation began, verification failed,
 # and it was undone. Named apart from lib/refuse.sh's five-argument `refuse`.
-_wt_refuse() { contract "FAIL reason=$1"; exit 2; }
+_wt_refuse() {
+  local s
+  # shellcheck source=/dev/null
+  s="$( . "$LIB_WORKTREE" 2>/dev/null || exit 1; if wt_lift "$1"; then lift_spend; exit; fi; printf '%s' "$WT_LIFT_SAID"; exit 1 )" && return 0
+  contract "FAIL reason=$1$s"; exit 2
+}
 
 main_root=""; wt=""; branch=""; created=0
 
