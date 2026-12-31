@@ -140,6 +140,7 @@ dp_deadline_stop() {
     { printf '%s\n' "${ROW/|status=launching|/|status=refused|}" >> "$ROSTER_FILE"; } 2>/dev/null
     roster_dispatch_event "$ROW" cancel
   fi
+  [ -n "$DP_ADMITTED" ] || [ -z "${FILL_PLACED:-}" ] || gate_place_end "$FILL_PLACED"
   # A judgment that did not end admitted is refused, a cut one too.
   [ -z "$DP_JUDGE" ] || [ -n "$DP_ADMITTED" ] || exit 2
   return 0
@@ -360,12 +361,13 @@ DP_BRIEF_REL=""; DP_BRIEF_SUM=""
 ROSTER_PLAN=$(dp_clean "$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" 400)
 [ -n "$ROSTER_PLAN" ] || ROSTER_PLAN="none"
 # The row's shape is `roster_row`'s, which `adopt` calls too; `files=` is always named, even empty.
+DP_AT="$(iso_now)"
 ROW=$(roster_row \
   status=launching \
   "session=${BIONIC_SID}" \
   "name=${AGENT_NAME}" \
   agent_id= \
-  "launched_at=$(iso_now)" \
+  "launched_at=${DP_AT}" \
   "subagent_type=${SUBAGENT_TYPE}" \
   "model=${AGENT_MODEL}" \
   "deliverable=${C_DELIVERABLE}" \
@@ -386,6 +388,7 @@ ROW=$(roster_row \
   ${DP_ROW:+"row=${DP_ROW}"} \
   ${DP_BRIEF_REL:+"brief=${DP_BRIEF_REL}"} \
   ${DP_BRIEF_SUM:+"brief_sum=${DP_BRIEF_SUM}"}) || ROW=""
+[ -z "$DP_JUDGE" ] || DP_AT=""
 # A name in flight and a row another open writer holds are read before the record, which they leave unwritten.
 # DP_MINE_AWK: `mine(id)`, 1 when the name `nm` is row <id>'s: the id or `<prefix>-<id>`, a `-r<n>` suffix off.
 DP_MINE_AWK='
@@ -635,7 +638,8 @@ fi
 if [ -n "$PLAN" ] && bionic_need follow.sh follow_hold && follow_hold "$PLAN"; then
   dispatch_finding whole-run "$(follow_hold_said "$PLAN")" "$HOOK_DIR"
 elif [ -n "$PLAN" ] && ! is_agent_context && bionic_need fill.sh fill_start_free && fill_takes_room "$PLAN" "$DP_BOUND_ROW" "$DP_SUBAGENT" \
-     && ! fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$(bionic_jq .transcript_path)" "$HOOK_DIR"; then
+     && ! fill_start_free "$PLAN" "$DP_BOUND_ROW" "$ROSTER_FILE" "$BIONIC_SID" "$(bionic_jq .transcript_path)" "$HOOK_DIR" \
+       "$AGENT_NAME" "$DP_AT"; then
   [ -z "$FILL_WHY" ] || dispatch_finding "start-$FILL_WHY" "$FILL_SAID"
   [ -z "${FILL_BUDGET:-}" ] || dispatch_finding budget "${FILL_BUDGET[@]}"
 fi

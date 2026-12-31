@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §FRAME, §FRAME-LOOK, §GRANTS, §RECOMMEND, §OPEN-LIST, §NO-ASK, §EARLY-TICK, §PERSON-OWES, §ORDER, §QUIET-LANDING,
 # §NOTREADY, §EARLY-CHANGE, §STEP, §TSENTENCE, §TASK-TITLE, §FIX-BORN, §SHARED-NAMES, §APPROVED-BY, §CHECKS-AT-APPROVAL, §ARCHITECTURE, §DESIGN-CHECKED, §DESIGN-CHANGED, §ITEM, §PARTS,
-# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §WEIGHED, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
+# §START, §START-ROOM, §READER-NO-ROOM, §START-BATCH, §START-ASKS-ALL, §PLACE-HELD, §GREW, §LIMITS-FIRST, §CLOSER, §FIX-ALL, §WEIGHED, §BY-MISTAKE, §RELEASE-OVER. The suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh,
 # this shard's setup in tests/session-poker-5.prelude.sh, shared with session-poker-7.test.sh.
 
 set -uo pipefail
@@ -75,6 +75,7 @@ sr_world() {  # <label> -> RSR, PSR
   ta_put "$PSR" '| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/s.sh, tests/s.test.sh | record/wave-01-fixture/T7.md |'
   plan_fixture_reuse "$PSR" T7
   SR_LOG="$(plan_fixture_log "$PSR")"; seal_fixture "$PSR" "$SR_LOG"; bind_marker "$RSR" "$PSR"; watch_rested "$RSR" "$SID"
+  rm -rf "$BIONIC_GATE_DIR/places"  # the store is the machine's: another world's places would hold its room
 }
 section "§CHECK: current <N> --check runs what current <N> runs before it writes, writes nothing, and answers as the advance would, exiting 0 on either answer"
 # fails-when: the check and the advance disagree on a fixture; the check writes a byte anywhere in the
@@ -537,17 +538,21 @@ echo last >> "$PO"; poke "$RO" plan-amend --why w; or_put D88; or_put D89; poke 
 expect_eq "ON-7 AC-16.3 two answers of one reply that each adopt the change are refused, neither written" "1|unadopted 1 2|0" "$RC|$(or_state)|$(grep -cE '\|d=D8[89]\|verb=ruled' "$LO")"
 for f in release step2; do or_put D90 "1=$f"; OR_P="$RC"; or_put D90 "1=$f:go"; expect_eq "ON-6 $f stays no option's to grant" "1|1|0" "$OR_P|$RC|$(grep -c '|d=D90|' "$LO")"; done
 
+# pl_keep, pl_back: the places held at the gate, kept and put back as they were.
+pl_keep() { rm -rf "$TMPROOT/pl-kept"; mkdir -p "$BIONIC_GATE_DIR/places"; cp -Rp "$BIONIC_GATE_DIR/places" "$TMPROOT/pl-kept"; }
+pl_back() { rm -rf "$BIONIC_GATE_DIR/places"; cp -Rp "$TMPROOT/pl-kept" "$BIONIC_GATE_DIR/places"; }
 # so_call <repo> <plan> <row> <role> -> what the dispatch wall says of that row's agent: `room`, `batch` or `-` for neither,
 # its whole answer in $TMPROOT/so-said. The payload is the call `start` prints; its other faults are not read here.
 so_call() {
-  local out f; f="$(roster_of "$1")"; cp "$f" "$TMPROOT/so-roster"; cp "$(run_log "$2")" "$TMPROOT/so-log"
+  local out f; f="$(roster_of "$1")"; pl_keep; cp "$f" "$TMPROOT/so-roster"; cp "$(run_log "$2")" "$TMPROOT/so-log"
   out="$(jq -cn --arg s "$SID" --arg c "$1" --arg n "$3" --arg r "$4" --arg t "$TMPROOT/so-none.jsonl" --arg b ".bionic/docs/record/wave-01-fixture/briefs/$3.md" \
       '{session_id: $s, transcript_path: $t, cwd: $c, hook_event_name: "PreToolUse", tool_name: "Agent", tool_use_id: "toolu_so",
         tool_input: {name: $n, subagent_type: $r, description: "the row", prompt: ($b + "\nRead the brief first."), run_in_background: true}}' \
     | ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WALL_VERBOSE=1 bash "$BIONIC_HOOKS_DIR/dispatch-preflight.sh" 2>&1 ))"
   case "$out" in *'no room for one more writer'*) printf room ;; *"places are taken"*) printf batch ;; *"the run's writer budget"*) printf cap ;; *) printf -- - ;; esac
   printf '%s' "$out" > "$TMPROOT/so-said"
-  # A launch let in is on the roster and in the log: both are put back, so the next case asks of the same world.
+  # A launch let in is on the roster and in the log, and holds a place: all are put back, so the next case asks of the same world.
+  pl_back
   case "$out" in *'dispatch refused'*) return ;; esac
   cp "$TMPROOT/so-roster" "$f"; cat "$TMPROOT/so-log" > "$(run_log "$2")"; seal_fixture "$2" "$(run_log "$2")"
 }
@@ -2086,7 +2091,8 @@ so_made() {  # <repo> <row> -> how many of the row's briefs, trees and born line
   { ls "$1/.bionic/docs/record/wave-01-fixture/briefs" | /usr/bin/grep -xE "$2(-r[0-9]+)?\.md"
     ls "$1/.worktrees" | /usr/bin/grep -xE ".*-$2"; /usr/bin/grep "|ev=born|row=$2|" "$SR_LOG"; } 2>/dev/null | /usr/bin/grep -c .
 }
-so_start() {  # <repo> <row> [<role>] -> the start's rc and what refused it, its words in $TMPROOT/so-out; `made` if a refusal made anything
+so_start() { pl_keep; ph_start "$@"; pl_back; }  # as ph_start, the place it took put back, so the next case asks of the same world
+ph_start() {  # <repo> <row> [<role>] -> the start's rc and what refused it, its words in $TMPROOT/so-out; `made` if a refusal made anything
   local w=- m
   m="$(so_made "$1" "$2")"; poke "$1" start "$2" ${3:+--role "$3"}; printf '%s' "$OUT" > "$TMPROOT/so-out"
   case "$OUT" in *'no room for one more writer'*) w=room ;; *"places are taken"*) w=batch ;; esac
@@ -2319,7 +2325,7 @@ printf '#!/bin/sh\ncase "$*" in *".tool_use_id]"*) sleep 4 ;; esac\nexec "%s" "$
 sa_row() { ta_put "$PSR" "| T7 | 4 | build | Start the row. One verb starts it. · complexity: complex | ${4:-—} | $3 | REQ-1 | $1 | $2 |"; seal_fixture "$PSR" "$SR_LOG"; }  # <files> <artifact> <size> [<deps>]
 sa_approved() { bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$SP_SCR/lib" "$PSR"; }
 sa_keep() { rm -rf "$TMPROOT/$1"; cp -Rp "$RSR" "$TMPROOT/$1"; }
-sa_back() { chmod -R u+w "$RSR/.bionic"; rm -rf "$RSR"; cp -Rp "$TMPROOT/$1" "$RSR"; SA_ARGS=(T7); SA_AT="$RSR"; SA_ENV=(SA=1); }
+sa_back() { rm -rf "$BIONIC_GATE_DIR/places"; chmod -R u+w "$RSR/.bionic"; rm -rf "$RSR"; cp -Rp "$TMPROOT/$1" "$RSR"; SA_ARGS=(T7); SA_AT="$RSR"; SA_ENV=(SA=1); }
 sa_first() { case "$1" in budget|whole-run|start-*) ;; *) return 1 ;; esac; }  # <ground> -> 0 when start asks it before it makes anything
 sa_set() {  # <ground> -> the world where that ground alone stands, SA_ARGS, SA_AT and SA_ENV: what start is given, where, under what
   local t="$RSR/.bionic/tmp" art=record/wave-01-fixture/T7.md
@@ -2416,6 +2422,94 @@ expect_eq "SA-7 one it refuses, on an approval the wall asks the person for and 
 sa_set live-writer
 sa_message() { sa_call | jq -c '.tool_name = "SendMessage" | .tool_input = {to: "T7-r2", message: "Take the other road."}' | ( cd "$RSR" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SA_WALL" "$@" >/dev/null 2>&1 ); /usr/bin/grep -c 'Take the other road' "$SR_LOG"; }
 expect_eq "SA-8 a message to an open writer is no launch: the judgment records no ruling of it, and the wall one" "0|1" "$(sa_message --judge)|$(sa_message)"
+unbound
+
+section "§PLACE-HELD: a started task holds its place until its agent begins: no second start shares it, its dispatch is asked for no room, and a start nobody dispatched is named (AC-25.1)"
+# fails-when: gate_place judges and does not write the place; the wall asks a holder for room, keeps the place of a launch it
+# refuses, or gives back the start's; the judgment takes one; a place outlives the first run, the landing, the row, the task or
+# the session, or ends by its age; one agent counts twice; the limit or the batch counts no place; the tick names none.
+bound 300
+sr_world held; new_roster "$RSR"; so_landed 2; export BIONIC_PROBE_BUSY_CORES=2.0
+for l in T8 T9 T10; do
+  ta_put "$PSR" "| $l | 4 | build | Start the row. One verb starts it. · complexity: complex | — | 30 | REQ-1 | lib/$l.sh | record/wave-01-fixture/$l.md |"; plan_fixture_reuse "$PSR" "$l"
+done
+seal_fixture "$PSR" "$SR_LOG"
+ph_held() { ls "$BIONIC_GATE_DIR/places" 2>/dev/null | sed 's/.*://' | sort | paste -sd' ' -; }  # -> the agents that hold a place
+ph_wall() { pl_keep; so_call "$RSR" "$PSR" "$1" bionic:senior-implementor; }
+ph_launch() {  # <row> [<name>] -> refused or in; a launch let in stays on the roster and holds what it took
+  SA_ARGS=("$1" "${2:-$1}"); SA_AT="$RSR"; SA_ENV=(PH=1)
+  case "$(sa_wall; cat "$TMPROOT/sa-err")" in *'dispatch refused'*) printf refused ;; *) printf in ;; esac
+}
+ph_acts() { rm -f "$TMPROOT/ph-owed"; forget_digest "$RSR"; ( cd "$RSR" && CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WATCH_OWED="$TMPROOT/ph-owed" bash "$POKER" tick ) > "$TMPROOT/ph-tick" 2>&1; cut -f1-3 "$TMPROOT/ph-owed" 2>/dev/null | /usr/bin/grep '^UNDISPATCHED'; }
+ph_lib() { ( cd "$RSR" && CLAUDE_CODE_SESSION_ID="${PH_SID:-$SID}" bash -c '. "$1/gate.sh" && . "$1/fill.sh" || exit 9; shift; "$@"' _ "$SP_SCR/lib" "$@" ); }
+ph_new() { rm -rf "$BIONIC_GATE_DIR/places"; new_roster "$RSR"; }
+expect_eq "PH-1 AC-25.1 room for one, nobody at work: of two starts the first is let in and holds its place, and the second is refused for room and makes nothing" \
+  "0 -|1 room|T7" "$(ph_start "$RSR" T7)|$(ph_start "$RSR" T8)|$(ph_held)"
+expect_contains "PH-1b …told that the first is started and not dispatched" "at work: T7 (started, not dispatched)" "$(cat "$TMPROOT/so-out")"
+expect_eq "PH-2 the tick names the started task as an act owed, once, with its two ways out" \
+  "UNDISPATCHED	T7	dispatch it (session-poker.sh start T7 T7 prints the call), or drop the task (task-add T7 --drop --why '<why>')" "$(ph_acts)"
+expect_eq "PH-2b …and its FILL line offers that task, whose room is held, and no other" "T7" "$(sed -n 's/^poker: FILL \(T.*\)/\1/p' "$TMPROOT/ph-tick")"
+export BIONIC_PROBE_BUSY_CORES=6.0
+expect_eq "PH-3 AC-25.1 the machine made busy since: the first's dispatch is let through, a task with no place is refused, and a second start of the first is let in" \
+  "-|room|0 -" "$(ph_wall T7)|$(ph_wall T8)|$(ph_start "$RSR" T7)"
+expect_eq "PH-3b …under another name too, and the place goes with the task" "0|T7-r2" "$(poke "$RSR" start T7 T7-r2; echo "$RC")|$(ph_held)"
+poke "$RSR" start T7 T7
+expect_eq "PH-4 the launch let in keeps the place, and the tick, which named the start, names it no more" "in|T7|" "$(ph_launch T7)|$(ph_held)|$(ph_acts)"
+export BIONIC_PROBE_BUSY_CORES=1.0; forget_digest "$RSR"; poke "$RSR" tick
+expect_contains "PH-5 an agent on the roster that holds a place is promised once" "busy=1.0 promised=2 " "$(s47_lines gate)"
+
+# Each end, on a place its agent was dispatched to or not; beside each, the place of another task, which stands.
+ph_two() { ph_new; ph_lib gate_place "$SID" T7 T7 "$PSR" "${1:-2020-01-01T00:00:00Z}" 0 = > /dev/null; ph_lib gate_place "$SID" T8 T8 "$PSR" 2020-01-01T00:00:00Z 0 = > /dev/null; ph_held; }
+export BIONIC_PROBE_BUSY_CORES=0.0
+expect_eq "PH-6 two places, years old: neither has ended by its age, at the tick or at a start" "T7 T8|T7 T8|T7 T8" "$(ph_two)|$(ph_acts > /dev/null; ph_held)|$(ph_start "$RSR" T7 > /dev/null; ph_held)"
+expect_eq "PH-6a the agent's first run let in ends its place" "T8" \
+  "$(PH_ID="$(BIONIC_GATE_AGENT=T7 ph_lib gate_ask work a.test.sh --within 5 2>/dev/null)"; ph_held; BIONIC_GATE_AGENT=T7 ph_lib gate_end "$PH_ID" 0 > /dev/null 2>&1)"
+rm -rf "$BIONIC_GATE_DIR/requests"; ph_two > /dev/null; ph_lib gate_landed "$PSR" "$SID:T7" 2020-01-01T00:00:00Z
+expect_eq "PH-6b …its landing" "T8" "$(ph_held)"
+ph_two "$(iso_ago 60)" > /dev/null; add_row "$RSR" name=T7 row=T7 agent_id=at7 plan="$PSR" launched_at="$(iso_ago 50)"
+ph_acts > /dev/null; PH_OPEN="$(ph_held)"
+printf 'sweeper-ledger/v1|event=ack|name=T7|at=%s\n' "$(iso_ago 5)" >> "$RSR/.bionic/tmp/sweeper-$SID.state"; ph_acts > /dev/null
+expect_eq "PH-6c …its row's close, where it stood while the row was open" "T7 T8|T8" "$PH_OPEN|$(ph_held)"
+rm -f "$RSR/.bionic/tmp/sweeper-$SID.state"; ph_two "$(iso_ago 60)" > /dev/null; poke "$RSR" task-add T8 --drop --why 'not needed'
+expect_eq "PH-6d …its task's drop (rc|held)" "0|T7" "$RC|$(ph_held)"
+mv "$BIONIC_GATE_DIR/places/$SID:T7" "$BIONIC_GATE_DIR/places/00000000-0000-4000-8000-00000000dead:T7"; ph_lib gate_place "$SID" T9 T9 "$PSR" 2020-01-01T00:00:00Z 0 = > /dev/null
+expect_eq "PH-6e …and its session's death" "T9" "$(ph_held)"
+
+ph_new; export BIONIC_PROBE_BUSY_CORES=1.0; add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"; sa_keep ph-one
+sa_judge() { SA_ARGS=("$1" "$1"); SA_AT="$RSR"; SA_ENV=(PH=1); sa_wall --judge > /dev/null; echo "$?"; }
+poke "$RSR" start T7; rm -rf "$BIONIC_GATE_DIR/places"
+expect_eq "PH-7 a dispatch with no start before it: the judgment admits it and takes no place, and the launch takes its own" "0||in|T7" \
+  "$(sa_judge T7)|$(ph_held)|$(ph_launch T7)|$(ph_held)"
+ph_new; rm -f "$RSR/.bionic/docs/record/wave-01-fixture/briefs/T7.md"
+expect_eq "PH-7b …one the wall refuses on another ground gives back the place it took" "refused|" "$(ph_launch T7)|$(ph_held)"
+poke "$RSR" start T7 T7; rm -f "$RSR/.bionic/docs/record/wave-01-fixture/briefs/T7.md"
+expect_eq "PH-7c …and leaves the one its start took, as the judgment does" "T7|refused|T7|2|T7" "$(ph_held)|$(ph_launch T7)|$(ph_held)|$(sa_judge T7)|$(ph_held)"
+ph_new; mv "$RSR/.bionic/docs/record/wave-01-fixture/briefs" "$TMPROOT/ph-briefs"; : > "$RSR/.bionic/docs/record/wave-01-fixture/briefs"
+expect_eq "PH-8 a start its brief stops gives its place back" "1|" "$(poke "$RSR" start T9; [ "$RC" = 0 ] || echo 1)|$(ph_held)"
+rm "$RSR/.bionic/docs/record/wave-01-fixture/briefs"; mv "$TMPROOT/ph-briefs" "$RSR/.bionic/docs/record/wave-01-fixture/briefs"
+mv "$RSR/.bionic/tmp/watch-$SID.state" "$TMPROOT/ph-watch"; poke "$RSR" start T9; PH_OPEN="$RC|$(ph_held)"
+mv "$TMPROOT/ph-watch" "$RSR/.bionic/tmp/watch-$SID.state"; export BIONIC_PROBE_BUSY_CORES=6.0
+expect_eq "PH-8b …one the wall's judgment stops keeps it, and starts again on a machine since filled" "1|T9|0 -" "$PH_OPEN|$(ph_start "$RSR" T9)"
+
+# Two scenes met in use: tasks started in one pass, then dispatched; and a task offered beside two agents whose tests then fill the machine.
+ph_new; export BIONIC_PROBE_BUSY_CORES=1.0; PH_L=""
+for l in T7 T9 T10; do PH_L="$PH_L$l $(ph_start "$RSR" "$l") "; done
+expect_eq "PH-9 three tasks started in one pass, with room for two: as many are let in as can be dispatched" "T7 0 - T9 0 - T10 1 room " "$PH_L"
+export BIONIC_PROBE_BUSY_CORES=8.0
+expect_eq "PH-9b …and each let in is dispatched, on a machine full since" "in in T7 T9" "$(ph_launch T7) $(ph_launch T9) $(ph_held)"
+ph_new; add_row "$RSR" name=T1 row=T1 agent_id=at1 plan="$PSR"
+ph_wide() { sed 's/^parallel-budget: .*/parallel-budget: writers='"$1"' source=user/' "$PSR" > "$PSR.t" && mv "$PSR.t" "$PSR"; seal_fixture "$PSR" "$SR_LOG"; }
+export BIONIC_PROBE_BUSY_CORES=0.0; ph_wide 2; PH_L="$(ph_start "$RSR" T7)"; poke "$RSR" start T9
+expect_eq "PH-10 a limit of two writers, one at work and one started: a third start is refused by it, naming the started one, whose own dispatch is let in" "0 -|1|1|in" \
+  "$PH_L|$RC|$(outg -c 'open: T7 (row T7, started, not dispatched)')|$(ph_launch T7)"
+ph_new; ph_wide 9; SB_BASE="$(git -C "$RSR" rev-parse HEAD)"; mkdir -p "$RSR/tests"; printf 'exit 0\n' > "$RSR/tests/run.sh"; sb_version one; sb_set 2
+expect_eq "PH-10b a batch with one place left, and a started task in it: the next start is refused by the batch" "0 -|1 batch" "$(ph_start "$RSR" T7)|$(ph_start "$RSR" T9)"
+sb_set no; ph_new
+# Their files are documents here, since a walk waits on each open task that writes a tracked path.
+for l in T1 T7 T8 T9 T10; do ta_put "$PSR" "| $l | 4 | build | Start the row. It lands. · complexity: complex | — | 30 | REQ-1 | .bionic/docs/specs/$l.md | record/wave-01-fixture/$l.md |"; done
+ta_put "$PSR" '| T11 | 4 | walk | Walk the change. It is seen to work. | approval:plan | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T11.md | .bionic/docs/record/wave-01-fixture/T11.md |'; seal_fixture "$PSR" "$SR_LOG"
+expect_eq "PH-11 a task that takes no room takes no place, where a writer takes one" "0 -||0 -|T7" "$(ph_start "$RSR" T11 bionic:implementor)|$(ph_held)|$(ph_start "$RSR" T7)|$(ph_held)"
+rm -rf "$BIONIC_GATE_DIR/places" "$BIONIC_GATE_DIR/cost/agents"; export BIONIC_PROBE_BUSY_CORES=3.0
 unbound
 
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"
