@@ -30,7 +30,7 @@ export function runThrough(st: Shell & Voice, words: readonly string[], options?
   return unwritten("runThrough");
 }
 
-/** `exec cmd …`: the program takes this one's place, so nothing after it runs and no EXIT trap does. */
+/** `exec cmd …`: the program takes this one's place, so nothing after it runs and no EXIT trap does. One that is not there ends the script: with 126 under bash 3.2, 127 later. */
 export function replaceProcess(st: Shell & Voice, words: readonly string[], options?: RunOptions): never {
   return unwritten("replaceProcess");
 }
@@ -61,6 +61,8 @@ export function start(st: Shell & Voice, words: readonly string[], options?: Sta
 /**
  * `f … &`, `( … ) &` and `exec 3< <( f … )` for a function: a program cannot split in two, so it starts itself again on
  * that function, named in the entry's table of parts, with a copy of the state. What it sets is lost, as in the shell.
+ * The words after `PART` are those a launcher gives: the part's name, a `$0`, which is empty, the version of bash, the
+ * arguments. A stand-in is a function and cannot be handed over, so a part started while one is set is a fault.
  */
 export function startPart(st: Shell & Voice, part: string, args: readonly string[], options?: StartOptions): Job {
   return unwritten("startPart");

@@ -392,6 +392,34 @@ describe("OLD — a build removes the programs of a day ago and before", () => {
     expect(builds(b)).toEqual(["9.8.6-fresh", mine].sort());
   }, SLOW);
 
+  // The sweep with a stand-in `rm` that writes down what it is handed, in a folder that holds nothing but old folders.
+  function swept(b: Box, call: string): { readonly handed: readonly string[]; readonly code: number | null; readonly err: string } {
+    const log = join(b.dir, "handed");
+    put(join(b.dir, "bin/rm"), `#!/bin/bash\nprintf '%s\\n' "$@" >> "${log}"\n`, 0o755);
+    writeFileSync(log, "");
+    const a = sh(b, call, { PATH: `${join(b.dir, "bin")}:/usr/bin:/bin:/usr/sbin:/sbin` });
+    return { handed: readFileSync(log, "utf8").split("\n").filter((l) => l !== "" && !l.startsWith("-")), code: a.code, err: a.err };
+  }
+
+  test("a store that is empty, unset or no store of programs is not swept", () => {
+    const b = box();
+    sibling(b, "9.8.6-old", 25);
+    sibling(b, "9.8.6-own", 25);
+    sibling(b, ".building", 25);
+    for (const at of [join(b.project, "a"), join(b.home, "9.8.6-x"), join(b.home, "bionic/9.8.6-y")]) {
+      mkdirSync(at, { recursive: true });
+      utimesSync(at, Date.now() / 1000 - 48 * HOUR, Date.now() / 1000 - 48 * HOUR);
+    }
+    // It works, and it spares its own folder however old, and the lock.
+    expect(swept(b, `_build_sweep "${programs(b)}" 9.8.6-own`)).toEqual({ handed: [join(programs(b), "9.8.6-old")], code: 0, err: "" });
+    const refused = [
+      '_build_sweep "" 9.8.6-own', "_build_sweep", 'unset store; set +u; _build_sweep "$store" x', '_build_sweep "/" x', '_build_sweep "." x',
+      '_build_sweep "$PWD" x', '_build_sweep "$BIONIC_CLAUDE_HOME" x', '_build_sweep "$BIONIC_CLAUDE_HOME/bionic" x',
+      'cd "$BIONIC_CLAUDE_HOME"; _build_sweep bionic/program x', `_build_sweep "${programs(b)}" ""`, `_build_sweep "${programs(b)}"`,
+    ];
+    for (const call of refused) expect({ call, ...swept(b, call) }).toEqual({ call, handed: [], code: 0, err: "" });
+  }, SLOW);
+
   test("a failed build removes nothing", () => {
     const b = box();
     sibling(b, "9.8.6-old", 25);

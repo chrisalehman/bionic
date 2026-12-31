@@ -45,7 +45,7 @@ export function isRunnable(st: Shell, path: string): boolean {
 export function ownedByMe(st: Shell, path: string): boolean {
   return unwritten("ownedByMe");
 }
-/** `[ <a> -nt <b> ]`: true too when only `a` exists. Whole seconds are compared, as the bash that runs the scripts does. */
+/** `[ <a> -nt <b> ]`: true too when only `a` exists. Bash 3.2 compares whole seconds, later ones fractions too. */
 export function isNewer(st: Shell, a: string, b: string): boolean {
   return unwritten("isNewer");
 }
@@ -258,7 +258,7 @@ export function tempFolder(st: Shell, template?: string): string {
 /**
  * An unquoted file pattern: `"$d"/roster-*.state` is `globUnder(loc, st, d, "roster-*.state")`; the folder is taken as it
  * stands. The paths in the locale's order, a leading dot passed over unless the pattern writes it, and the pattern itself
- * when nothing fits.
+ * when nothing fits. `.*` gives `.` and `..` under bash 3.2 and not under 5.3.
  */
 export function globUnder(loc: Locale, st: Shell, folder: string, pattern: string): readonly string[] {
   return unwritten("globUnder");
