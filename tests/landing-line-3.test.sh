@@ -771,7 +771,11 @@ fw_follow() { ll_ev "$1" follow | sed -n "${2}p" | log_untag | sed -E 's/[|]at=[
 fw_measured() { ll_ev "$1" follow | sed -n "${2}p" | sed -nE 's/.*[|]secs=[0-9]+(([|]width=[0-9]+)?)[|]at=.*/secs\1/p'; }  # <root> <n> -> `secs`, then its width
 fw_proof() { ll_ev "$1" proof | /usr/bin/grep -F '|kind=regression|' | /usr/bin/grep -F "|head=$2|"; }   # <root> <head>
 fw_lock() { _follow_lock "$1/.bionic/docs/record/wave-x/run.log"; }                   # <root> -> the follower's lock
-fw_idle() { ! _line_held_live "$(fw_lock "$1")" && ! kill -0 "$(cat "$1/.bionic/docs/record/wave-x/line/follow.log.pid" 2>/dev/null)" 2>/dev/null; }   # <root> -> no follower lives
+fw_idle() {  # <root> -> no follower lives, and none is starting: one that starts empties the pid file, then fills it
+  local p="$1/.bionic/docs/record/wave-x/line/follow.log.pid" n=""
+  [ ! -e "$p" ] || { n="$(cat "$p")" && [ -n "$n" ]; } || return 1
+  ! _line_held_live "$(fw_lock "$1")" && ! kill -0 "$n" 2>/dev/null && [ "$n" = "$(cat "$p" 2>/dev/null)" ]
+}
 fw_mine() {  # <root> — the follower's pid joins the world's, so the suite's end stops a run left going
   local p
   p="$(cat "$1/.bionic/docs/record/wave-x/line/follow.log.pid" 2>/dev/null)"
