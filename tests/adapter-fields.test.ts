@@ -327,14 +327,14 @@ describe("ANSWERS", () => {
 
   test("a raised time limit stands in the field the call's own tool has for it, where it is read from too", () => {
     const raised = joined({ ...SILENT, raisedTimeLimitMs: 600000 });
-    const watch = { command: "tail -f log", description: "Watch", timeout_ms: 1000 };
-    const written = write("before-shell-command", raised, call("Monitor", watch));
-    expect(written).toEqual(own("PreToolUse", { updatedInput: { ...watch, timeout_ms: 600000 } }));
-    for (const tool of toolsOf("shell-command")) {
-      const { hookSpecificOutput: { updatedInput } } = write("before-shell-command", raised, call(tool, { command: "ls" })) as { readonly hookSpecificOutput: { readonly updatedInput: unknown } };
-      expect([tool, field("before-shell-command", "shellCommand", call(tool, updatedInput)).timeLimitMs]).toEqual([tool, 600000]);
+    const fields = { Bash: "timeout", Monitor: "timeout_ms" };
+    expect(Object.keys(fields)).toEqual([...toolsOf("shell-command")]);
+    for (const [tool, member] of Object.entries(fields)) {
+      const changed = { command: "ls", description: "List", [member]: 600000 };
+      expect([tool, write("before-shell-command", raised, call(tool, { ...changed, [member]: 1000 }))]).toEqual([tool, own("PreToolUse", { updatedInput: changed })]);
+      expect([tool, field("before-shell-command", "shellCommand", call(tool, changed)).timeLimitMs]).toEqual([tool, 600000]);
     }
-    for (const tool of ["Write", "toString"]) expect(() => write("before-shell-command", raised, call(tool, watch))).toThrow("no time limit to raise");
+    for (const tool of ["Write", "toString"]) expect(() => write("before-shell-command", raised, call(tool, { command: "ls" }))).toThrow("no time limit to raise");
   });
 
   test("joined with a refusal, a raised time limit is gone and the answer is the refusal", async () => {
