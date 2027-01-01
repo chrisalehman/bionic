@@ -1,4 +1,5 @@
 // The pages an agent is told for its task.
-import type { Handler } from "./handler.ts";
+import { pagesForAgent } from "../operations/events/agent-start.ts";
+import { type Handler, SILENT } from "./handler.ts";
 
-export const agentStartTaskPages: Handler<"agent-start-task-pages"> = async () => "not-built";
+export const agentStartTaskPages: Handler<"agent-start-task-pages"> = async (input, course) => ({ ...SILENT, messages: await pagesForAgent("task", input, course) });
