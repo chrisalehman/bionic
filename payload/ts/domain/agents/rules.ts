@@ -3,13 +3,14 @@ import type { AgentStartCall } from "../../core/calls.ts";
 import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import type { ChangeResult } from "../../formats/change.ts";
+import { briefRules } from "./briefs.ts";
 import { filesAdded, isOpen, type LeftAgent, leftByOthers } from "./entries.ts";
+import { notKept } from "./not-kept.ts";
 import { isReadOnly, READ_ONLY_TYPES, roleOf } from "./roles.ts";
 import { isActive } from "./session-state.ts";
+import { stopRules } from "./stops.ts";
 import type { AgentEntry, AgentList, JoinedAgentEntry, Liveness, SessionState } from "./types.ts";
-
-/** Why a change to the store was not made, and null where it was. */
-const notKept = (result: ChangeResult): string | null => (result.gave === "done" ? null : result.gave === "failed" ? result.why : result.gave);
+import { worktreeRules } from "./worktrees.ts";
 
 // ---- a session and its activation
 
@@ -345,4 +346,5 @@ export const rules = [
   noWriterStartedByAgent, noAgentStartedFromWorktree, noNameInUse, oneWriterForTask, noForegroundStartOfRoleAgent, noAgentWorkWithoutEntry, agentListNotRead,
   noChangeToUnlistedAgent, noFilesForTaskNotStarted, noFilesForClosedEntry, noFilesAlreadyHeld,
   openAgentsTakenOver, deadSessionsCleanedUp, noCleanupWithNothingDead, agentsOfEarlierSessions,
+  ...briefRules, ...stopRules, ...worktreeRules,
 ] as const;

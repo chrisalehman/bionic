@@ -6,7 +6,7 @@ import type { AgentEntry, JoinedAgentEntry, SessionState } from "./types.ts";
 /** Nothing but a close ends an entry: an agent that has gone quiet, or whose turn has ended, still has its name and its task. */
 export const isOpen = ({ state }: AgentEntry): boolean => state.is === "starting" || state.is === "working";
 
-const isJoined = (entry: AgentEntry): entry is JoinedAgentEntry => entry.joined !== null;
+export const isJoined = (entry: AgentEntry): entry is JoinedAgentEntry => entry.joined !== null;
 
 /** The entry an agent is joined to. Null for one whose start is on no list, which no rule takes for an agent with a task. */
 export const entryOfAgent = (agent: AgentId, entries: Iterable<AgentEntry>): JoinedAgentEntry | null => [...entries].filter(isJoined).find(({ joined }) => joined.agent === agent) ?? null;

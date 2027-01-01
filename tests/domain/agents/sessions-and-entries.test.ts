@@ -2,11 +2,8 @@
 // its agents, with a case it speaks on and a case it lets pass.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { AgentStartCall } from "../../../payload/ts/core/calls.ts";
 import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../../payload/ts/core/ids.ts";
-import type { ConsultedRule, FactsShape } from "../../../payload/ts/core/rule.ts";
 import { type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import { agentOfMessage, entryOfAgent, filesAdded, isOpen } from "../../../payload/ts/domain/agents/entries.ts";
 import { isReadOnly, roleOf } from "../../../payload/ts/domain/agents/roles.ts";
@@ -17,8 +14,8 @@ import type { AgentJoin } from "../../../payload/ts/formats/claims/agent-join.ts
 import type { ChangeResult } from "../../../payload/ts/formats/change.ts";
 import type { SessionEntry } from "../../../payload/ts/formats/records/session-record.ts";
 import { wordings } from "../../../payload/ts/messages/rules/agents.ts";
-import { ROOT } from "../../../tools/ts/sandbox.ts";
 import { idOf } from "../../formats/samples.ts";
+import { faultsIn, type Place, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
 import { some } from "../../support/seeded.ts";
 import { valueOf } from "../../support/value-of.ts";
 
@@ -295,24 +292,7 @@ describe("ROLES", () => {
 
 // ---- the rules
 
-const tried = new Set<string>();
-/** Each case of one rule: what it speaks on, with the facts and words it gives, and what it lets pass. */
-function rule<Input, Facts extends FactsShape>(
-  one: ConsultedRule<Input> & { readonly decide: (input: Input) => Facts | null }, word: (facts: Facts) => string,
-  speaks: readonly (readonly [string, Input, Facts, readonly string[]])[], passes: readonly (readonly [string, Input])[],
-): void {
-  tried.add(one.name);
-  describe(one.name, () => {
-    for (const [what, input, facts, words] of speaks) {
-      test(`${one.says}s ${what}`, () => {
-        expect(one.consult(input)).toEqual({ rule: one.name, says: one.says, facts });
-        for (const each of words) expect(word(facts)).toContain(each);
-        expect(word(facts)).not.toMatch(/undefined|null|NaN|\[object/);
-      });
-    }
-    for (const [what, input] of passes) test(`lets pass ${what}`, () => expect(one.consult(input)).toBeNull());
-  });
-}
+const { rule, tried } = ruleCases();
 const brief = { raw: "do it" };
 const start = (more: Partial<Extract<AgentStartCall, { readonly how: "new" }>> = {}): AgentStartCall => ({
   kind: "agent-start", how: "new", agentType: "bionic:implementor", name: "writer", model: null, brief, background: true, ...more,
@@ -570,42 +550,31 @@ const OF_THIS_PART: Readonly<{ [file: string]: "all" | { readonly functions?: re
 };
 /** A place this part has read and that the other part of the module answers for. */
 const OF_THE_OTHER_PART = new Set(["hooks/poker/plan.sh 623", "hooks/session-sweeper.sh 276"]);
-const partHolds = (file: string, line: string, fn: string): boolean => {
+const isOfThisPart = ({ file, line, fn }: Place): boolean => {
   const part = OF_THIS_PART[file];
   if (part === undefined || OF_THE_OTHER_PART.has(`${file} ${line}`)) return false;
-  return part === "all" || (part.functions ?? []).includes(fn) || (part.lines ?? []).includes(Number(line));
+  return part === "all" || (part.functions ?? []).includes(fn) || (part.lines ?? []).includes(line);
 };
-const differences = Number(/^Differences: (\d+)$/m.exec(readFileSync(join(ROOT, "rules/differences.md"), "utf8"))?.[1]);
-/** What is wrong with what carries each place of this part. */
-function faultsIn(lines: readonly string[]): readonly string[] {
-  const names = new Set<string>(declared.rules.map(({ name }) => name));
-  return lines.flatMap((text) => {
-    const [file = "", line = "", fn = "", , , carried = ""] = text.split("\t");
-    if (!partHolds(file, line, fn)) return [];
-    const [word = "", ...rest] = carried.split(" ");
-    const sound = word === "no-rule" ? rest.length > 2 : word === "difference" ? rest.length === 1 && Number(rest[0]) >= 1 && Number(rest[0]) <= differences : rest.length === 0 && names.has(word);
-    return sound ? [] : [`${file} ${line}: ${carried === "" ? "nothing carries it" : carried}`];
-  });
-}
 describe("PLACES", () => {
-  const lines = readFileSync(join(ROOT, "rules/shell-places/agents.tsv"), "utf8").split("\n").filter((line) => line !== "");
+  const all = placesOf("agents");
+  const ofThisPart = all.filter(isOfThisPart);
 
   test("each place of this part has the rule that carries it, a reason for none, or the number of a difference", () => {
-    expect(faultsIn(lines)).toEqual([]);
+    expect(faultsIn(ofThisPart, declared.rules)).toEqual([]);
     // Each of its files and lines is met, so that no part of the list is a wrong name.
     for (const [file, part] of Object.entries(OF_THIS_PART)) {
-      const cells = lines.map((line) => line.split("\t")).filter(([of]) => of === file);
-      expect(cells.length).toBeGreaterThan(0);
-      for (const line of part === "all" ? [] : (part.lines ?? [])) expect(cells.map(([, at = ""]) => at)).toContain(`${line}`);
-      for (const fn of part === "all" ? [] : (part.functions ?? [])) expect(cells.map(([, , at = ""]) => at)).toContain(fn);
+      const ofFile = all.filter((place) => place.file === file);
+      expect(ofFile.length).toBeGreaterThan(0);
+      for (const line of part === "all" ? [] : (part.lines ?? [])) expect(ofFile.map((place) => place.line)).toContain(line);
+      for (const fn of part === "all" ? [] : (part.functions ?? [])) expect(ofFile.map((place) => place.fn)).toContain(fn);
     }
   });
 
   test("it finds an empty column, a rule the module does not have, a reason that is none and a number no difference has", () => {
-    const at = lines.findIndex((line) => line.startsWith("hooks/session-poker.sh\t1575\t"));
-    const withCarried = (carried: string): readonly string[] => lines.toSpliced(at, 1, [...(lines[at] ?? "").split("\t").slice(0, 5), carried].join("\t"));
-    for (const wrong of ["", "no-such-rule", "no-rule", "no-rule because", "difference", "difference 0", `difference ${differences + 1}`, "no-work-in-inactive-session twice"]) {
-      expect(faultsIn(withCarried(wrong))).toEqual([`hooks/session-poker.sh 1575: ${wrong === "" ? "nothing carries it" : wrong}`]);
+    const at = ofThisPart.findIndex(({ file, line }) => file === "hooks/session-poker.sh" && line === 1575);
+    for (const wrong of [...WRONG_CARRIERS, "no-work-in-inactive-session twice"]) {
+      const places = ofThisPart.map((place, index) => (index === at ? { ...place, carriedBy: wrong } : place));
+      expect(faultsIn(places, declared.rules)).toEqual([`hooks/session-poker.sh 1575: ${wrong === "" ? "nothing carries it" : wrong}`]);
     }
   });
 });

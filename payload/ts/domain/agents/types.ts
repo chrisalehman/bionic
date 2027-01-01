@@ -5,6 +5,7 @@ import type { StopRequestUse } from "../../formats/claims/stop-request-use.ts";
 import type { MonitorPass } from "../../formats/home-store/monitor-pass.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
 import type { WorktreeOwner } from "../../formats/records/worktree-owner.ts";
+import type { ReviewQuestion } from "../plan/types.ts";
 import type { EntryOf, OpenQuestion } from "../run/types.ts";
 
 /** A role whose agents may change files, each in a worktree of its own. */
@@ -65,13 +66,33 @@ export interface Brief {
   readonly progress: string | null;
   /** The file whose presence says the agent has ended its work. */
   readonly doneMarker: string | null;
+  /** What tells a process the agent waits for from any other: words of its command. */
+  readonly process: string | null;
   /** The only paths it may write. */
   readonly files: readonly string[];
-  readonly questions: string | null;
+  /** What a review is asked. */
+  readonly questions: readonly ReviewQuestion[];
   /** The tests it may leave failing, and the file that shows they failed before it began. */
   readonly failingTests: { readonly names: readonly string[]; readonly shownIn: string } | null;
+  /** What was searched for before something new is built, and what was found. */
   readonly reuse: string | null;
+  /** The work answers a question of the design and is then thrown away. */
+  readonly isPrototype: boolean;
+  /** The worktree such work is done in. */
+  readonly worktree: string | null;
+  /** What stands after a label and could not be read. The files are an empty list where nothing stands there. */
+  readonly notUnderstood: { readonly task: string | null; readonly minutes: string | null; readonly files: readonly string[] | null };
 }
+
+/** What is wrong with what stands where an agent's artifact is to be. */
+export type NotDelivered = "climbs-out" | "missing" | "empty" | "a-link" | "older-than-the-start" | "not-said";
+/** Whether an agent did what its brief asks. It is never closed for a message it has not answered. */
+export type Delivery =
+  | { readonly is: "waived"; readonly why: string }
+  /** Of a brief with no artifact the word of the agent is all there is. */
+  | { readonly is: "delivered"; readonly artifact: string | null }
+  | { readonly is: "waits-for-answer" }
+  | { readonly is: "at-work" | "owed"; readonly artifact: string | null; readonly because: NotDelivered };
 
 /** A request that an agent stop. For an agent that is on no list it lets one stop go on, and is then used. */
 export interface StopRequest extends EntryOf<SessionEntry, "stop-requested"> {
