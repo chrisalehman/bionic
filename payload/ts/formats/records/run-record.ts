@@ -2,7 +2,7 @@
 import { fixedName } from "../../core/ids.ts";
 import { type CopiedOut, idPart, type RecordFormat } from "../format.ts";
 import { agent, commit, decision, digest, direction, entryHead, overrideKey, session, task, worktree } from "../parts.ts";
-import { absolutePath, flag, id, listOf, maskedText, members, oneOf, orNull, text, type ValueOf, variants, wholeNumber } from "../shape.ts";
+import { absolutePath, flag, id, listOf, maskedText, members, oneOf, orNull, text, type ValueOf, variants, wholeNumber, wordedText } from "../shape.ts";
 
 const reply = id("reply");
 const instruction = id("instruction");
@@ -13,8 +13,8 @@ const question = id("open-question");
 const shape = members({
   ...entryHead,
   entry: variants("kind", {
-    /** The one session that directs the run from here on. */
-    "orchestrator-named": { session },
+    /** The one session that directs the run from here on. It is named only when the principal directs that the run begins or is resumed there. */
+    "orchestrator-named": { session, direction },
     "setting-chosen": { setting: text, value: text, direction },
     "step-taken": { step: wholeNumber },
 
@@ -22,9 +22,10 @@ const shape = members({
 
     /**
      * The sentence and the reply line are what the tool printed, to the letter: they are looked for in the turn's last message,
-     * and a reply counts only once both were found there. The digest is of every document and value the question names.
+     * and a reply counts only once both were found there. So neither may be empty, for that would be found in any message. The
+     * digest is of every document and value the question names.
      */
-    "reply-awaited": { reply, turn: wholeNumber, digest, replies: listOf(text), sentence: text, replyLine: text },
+    "reply-awaited": { reply, turn: wholeNumber, digest, replies: listOf(wordedText), sentence: wordedText, replyLine: wordedText },
     /** Added a second time it changes nothing. */
     "reply-shown": { reply },
     "approval-given": { of: text, documents: listOf(digest), early: flag, direction },

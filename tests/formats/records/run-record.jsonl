@@ -1,5 +1,5 @@
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0100","override":null,"entry":{"kind":"orchestrator-named","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0100","override":null,"entry":{"kind":"orchestrator-named","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","direction":{"how":"typed-command","said":"/bionic:canonical-sdlc payments"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:01:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0101","override":null,"entry":{"kind":"setting-chosen","setting":"rigor","value":"double","direction":{"how":"typed-command","said":"/bionic:approve plan"}}}
 
@@ -9,11 +9,15 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:04:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0104","override":null,"entry":{"kind":"reply-awaited","reply":"r-0007","turn":3,"digest":"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3","replies":["approve plan","change plan"],"sentence":"Is the plan “payments” approved as it stands?","replyLine":"Reply: approve plan · change plan"}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:05:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0105","override":null,"entry":{"kind":"reply-shown","reply":"r-0007"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:05:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":null,"override":null,"entry":{"kind":"reply-shown","reply":"r-0007"}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:06:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0106","override":null,"entry":{"kind":"reply-shown","reply":"r-0007"}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:06:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":null,"override":null,"entry":{"kind":"reply-shown","reply":"r-0007"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:07:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0107","override":null,"entry":{"kind":"reply-awaited","reply":"r-0008","turn":4,"digest":"d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4","replies":["1","2"],"sentence":"Which queue takes a failed charge?","replyLine":"Reply: 1 · 2"}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:07:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0161","override":null,"entry":{"kind":"reply-awaited","reply":"r-0009","turn":5,"digest":"5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c","replies":["approve release","change release"],"sentence":"Is the release 2.4.0 approved?\nIt holds 3 commits.","replyLine":"Reply: approve release · change release"}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:07:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":null,"override":null,"entry":{"kind":"reply-shown","reply":"r-0009"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:08:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0108","override":null,"entry":{"kind":"approval-given","of":"plan","documents":["c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3","d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"],"early":false,"direction":{"how":"waiting-reply","reply":"r-0007","said":"approve plan"}}}
 
@@ -119,4 +123,4 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:59:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0159","override":null,"entry":{"kind":"run-closed","how":"abandoned","reason":"the bank took its offer back\nand the work has no use"}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0160","override":null,"entry":{"kind":"run-closed","how":"finished","reason":null}}
+{"format":"run-record","version":1,"at":"2027-01-04T11:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0160","override":null,"entry":{"kind":"run-closed","how":"finished","reason":null}}
