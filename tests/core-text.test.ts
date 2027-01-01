@@ -6,12 +6,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RawText } from "../payload/ts/core/calls.ts";
 import type { FactValue } from "../payload/ts/core/rule.ts";
+import { commandsOf } from "../payload/ts/core/command-words.ts";
 import { maskCommand, type MaskedText } from "../payload/ts/core/mask.ts";
-import { columnsOf } from "../payload/ts/core/text/columns.ts";
 import { type Digest, digestOf, digestOfValue } from "../payload/ts/core/text/digest.ts";
 import { type Json, jsonFile, jsonLine } from "../payload/ts/core/text/json.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
+import { columnsOf } from "../payload/ts/system/bun.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { ROOT } from "../tools/ts/sandbox.ts";
 import { comparison } from "./compare/tool.ts";
@@ -41,6 +42,26 @@ describe("MASKED", () => {
     ["after an option for a secret key", `app --secret-key ${PLAIN} run`, "app --secret-key [masked] run"],
     ["after an option with capitals", `app --clientSecret ${PLAIN} run`, "app --clientSecret [masked] run"],
     ["after an option for a passphrase", `app --passphrase ${PLAIN} run`, "app --passphrase [masked] run"],
+    ["after an option cut by the line's end", `login --password\\\n ${PLAIN} now`, "login --password\\\n [masked] now"],
+    ["an option in a command in quotes, with quotes of its own", `out="$(login --password "${PLAIN} x" --user me)"`, "out=\"$(login --password [masked] --user me)\""],
+    ["curl's user in a command in quotes, with quotes of its own", `r="$(curl -s -u "me:${PLAIN}" https://host.invalid/a)"`, "r=\"$(curl -s -u [masked] https://host.invalid/a)\""],
+    ["an option in backquotes in quotes, with quotes of its own", `out="\`login --password "${PLAIN} x" --user me\`"`, "out=\"`login --password [masked] --user me`\""],
+    ["an option in backquotes in quotes, its quotes escaped", `out="\`login --password \\"a ${PLAIN}\\" --user me\`"`, "out=\"`login --password [masked] --user me`\""],
+    ["an option in a command in quotes, two deep", `a="$(b "$(login --password "a ${PLAIN}")" c)"`, "a=\"$(b \"$(login --password [masked])\" c)\""],
+    ["an option in backquotes in backquotes", `a=\`b \\\`login --password "a ${PLAIN}"\\\` c\``, "a=`b \\`login --password [masked]\\` c`"],
+    ["an option in a command for another shell, its quotes escaped", `bash -c "login --password \\"a ${PLAIN}\\" --user me"`, "bash -c \"login --password [masked] --user me\""],
+    ["an option in a variable's other value", `a="\${b:-$(login --password "a ${PLAIN}")}"`, "a=\"\${b:-$(login --password [masked])}\""],
+    ["an option after a bracket inside a command", `a="$( (b); login --password "a ${PLAIN}")"`, "a=\"$( (b); login --password [masked])\""],
+    ["an assignment from a command in quotes, with quotes of its own", `API_TOKEN="$(echo "a ${PLAIN}")" run`, "API_TOKEN=[masked] run"],
+    ["an authorization header from a command, with quotes of its own", `curl -H "Authorization: Bearer $(echo "a ${PLAIN}")" https://host.invalid/a`, "curl -H \"Authorization: [masked]\" https://host.invalid/a"],
+    ["an option in a command for another shell, in quotes side by side", `bash -c 'login --password '\\''a ${PLAIN}'\\'' b'`, "bash -c 'login --password '\\[masked]' b'"],
+    ["an option in quotes", `login "--password" ${PLAIN} now`, "login \"--password\" [masked] now"],
+    ["curl's user in quotes, its option with it", `curl "-ume:${PLAIN} x" https://host.invalid/a`, "curl \"-u[masked]\" https://host.invalid/a"],
+    ["an assignment in quotes", `run -e "API_TOKEN=a ${PLAIN}" b`, "run -e \"API_TOKEN=[masked]\" b"],
+    ["an assignment to a key in quotes", `run -e 'SIGNING_KEY=a ${PLAIN}' b`, "run -e 'SIGNING_KEY=[masked]' b"],
+    ["an assignment whose name is in pieces", `export API"_TOKEN"="a ${PLAIN}"`, "export [masked]"],
+    ["a header in quotes side by side", `curl -H "Authorization: token "'a ${PLAIN}' b`, "curl -H [masked] b"],
+    ["after an option, in quotes that hold an escape", `login --password $'a\\'${PLAIN} b' now`, "login --password [masked] now"],
     ["after an option, on the next line", `login --password \\\n  ${PLAIN} now`, "login --password \\\n  [masked] now"],
     ["an option's value of several quotings", `login --password ab"${PLAIN} c"'d e' now`, "login --password [masked] now"],
     ["an authorization header", `curl -H "Authorization: token ${PLAIN}" https://host.invalid/a`, "curl -H \"Authorization: [masked]\" https://host.invalid/a"],
@@ -67,10 +88,14 @@ describe("MASKED", () => {
     ["a credential in the query of an address", `curl 'https://host.invalid/a?authorization=${PLAIN}&b=1'`, "curl 'https://host.invalid/a?authorization=[masked]&b=1'"],
     ["a key in the query of an address", `curl 'https://host.invalid/a?key=${PLAIN}&b=1'`, "curl 'https://host.invalid/a?key=[masked]&b=1'"],
     ["a signature in the query of an address", `curl 'https://host.invalid/a?X-Amz-Signature=${PLAIN}&b=1'`, "curl 'https://host.invalid/a?X-Amz-Signature=[masked]&b=1'"],
-    ["a member of a JSON text", `curl -d '{"token":"${PLAIN} x","b":1}' https://host.invalid/a`, "curl -d '{\"token\":[masked],\"b\":1}' https://host.invalid/a"],
+    ["a member of a JSON text, and what follows it with no blank", `curl -d '{"token":"${PLAIN} x","b":1}' https://host.invalid/a`, "curl -d '{\"token\":[masked]}' https://host.invalid/a"],
     ["a member of a JSON text with its quotes escaped", `curl -d "{\\"password\\": \\"${PLAIN} x\\", \\"b\\": 1}"`, "curl -d \"{\\\"password\\\": [masked], \\\"b\\\": 1}\""],
     ["a member of a JSON text that is a key", `curl -d '{"SIGNING_KEY": "${PLAIN}"}'`, "curl -d '{\"SIGNING_KEY\": [masked]}'"],
     ["a line of a here-document, after an apostrophe", `cat > a.env <<END\n# don't\nAPI_TOKEN=${PLAIN}\nport=1\nEND`, "cat > a.env <<END\n# don't\nAPI_TOKEN=[masked]\nport=1\nEND"],
+    ["an assignment in lines of a command in quotes", `bash -c "API_TOKEN=${PLAIN}\nls -l"`, "bash -c [masked]\nls -l\""],
+    ["an assignment whose value is of several lines", `API_TOKEN="a\n${PLAIN}" run`, "API_TOKEN=[masked] run"],
+    ["a line of a command in quotes, after an apostrophe", `bash -c "# don't\nlogin --password 'a ${PLAIN}'"`, "bash -c \"# don't\nlogin --password [masked]"],
+    ["an authorization header in a line of a here-document", `cat <<END\nAuthorization: Basic ${PLAIN}\nport: 1\nEND`, "cat <<END\nAuthorization: [masked]\nport: 1\nEND"],
     ["a line of a here-document with a colon", `cat <<END\npassword: ${PLAIN}\nport: 1\nEND`, "cat <<END\npassword: [masked]\nport: 1\nEND"],
     ["a command in a quoted text", `ssh box "curl -u me:${PLAIN} https://host.invalid && login --password ${PLAIN}"`, "ssh box \"curl -u [masked] https://host.invalid && login --password [masked]\""],
     ["a private key", `printf '%s' "-----BEGIN OPENSSH PRIVATE KEY-----\n${PLAIN}\n-----END OPENSSH PRIVATE KEY-----" > id`, "printf '%s' \"[masked]\" > id"],
@@ -83,10 +108,31 @@ describe("MASKED", () => {
   /** What stands before the place and, for some, after it. */
   const ROUND: readonly (readonly [string, string, string?])[] = [
     ["a comment with an apostrophe before it", "# don't\n"], ["an apostrophe in quotes before it", "echo \"don't\"; "], ["a quoted text before it", "echo 'a b' \"c d\" && "], ["an escaped quote before it", "echo \\\" \\'; "], ["a here-document before it", "cat <<END\nit's\nEND\n"],
-    ["an apostrophe in the lines before and after it", "# don't\n", "\n# don't"], ["an opened group", "( cd a && "], ["a command whose output is taken", "x=$(", ")"], ["a command whose output is taken by old marks", "x=`", "`"], ["a pipe", "echo a | "], ["a line that goes on", "cd a && \\\n "],
+    ["an apostrophe in the lines before and after it", "# don't\n", "\n# don't"], ["a pipe", "echo a | "], ["a line that goes on", "cd a && \\\n "],
   ];
   test.each(ROUND.map(([what, before, after = ""]) => [what, before, after] as const))("in each place, with %s", (_, before, after) => {
     for (const [place, raw] of PLACES) expect([place, masked(before + raw + after).includes(PLAIN)]).toEqual([place, false]);
+  });
+
+  /** Each way one command stands inside another, as it is written, with what of it the writer has to escape. */
+  const escaped = (text: string, marks: RegExp): string => text.replace(marks, "\\$&");
+  const INSIDE: readonly ((command: string) => string)[] = [
+    (one) => `out=$(${one})`, (one) => `out="$(${one})"`, (one) => `a "b $(c; ${one}) d" e`, (one) => `( cd a && ${one} )`, (one) => `a "\${b:-$(${one})}"`, (one) => `a <(${one})`,
+    (one) => `out=\`${escaped(one, /[\\`$]/g)}\``, (one) => `out="\`${escaped(escaped(one, /[\\`$]/g), /["]/g)}\`"`, (one) => `bash -c "${escaped(one, /[\\"`$]/g)}"`, (one) => `bash -c '${one.replaceAll("'", "'\\''")}'`,
+  ];
+  test("however deep the command stands, and in whatever", () => {
+    const placed = [`login --password "a ${PLAIN}" --user me`, `curl -s -u "me:${PLAIN} b" https://host.invalid/a`, `API_TOKEN="a ${PLAIN}" run`, `curl -H "Authorization: token ${PLAIN}" b`, `login --password 'a "${PLAIN}' b`, `run -e "API_TOKEN=a ${PLAIN}" b`];
+    const deep = (commands: readonly string[], levels: number): readonly string[] => (levels === 0 ? commands : deep(commands.flatMap((one) => INSIDE.map((put) => put(one))), levels - 1));
+    expect(deep(PLACES.map(([, raw]) => raw), 1).filter((raw) => masked(raw).includes(PLAIN))).toEqual([]);
+    for (const levels of [1, 2, 3]) expect(deep(placed, levels).filter((raw) => masked(raw).includes(PLAIN))).toEqual([]);
+    expect(deep(placed, 3)).toHaveLength(6000);
+  });
+
+  test("deeper than anyone writes, all of it is covered", () => {
+    let raw = `echo ${PLAIN}`;
+    for (let i = 0; i < 30; i++) raw = `a $(${raw})`;
+    expect(masked(raw)).toContain("a $(a $([masked])");
+    expect(masked(raw)).not.toContain(PLAIN);
   });
 
   /** What a token looks like, by who gives it out, at the shortest the shell takes for one. */
@@ -111,7 +157,7 @@ describe("MASKED", () => {
   });
 
   test("masked text masked again is the same text, whatever stood in it", () => {
-    const parts = ["--token", "TOKEN=", "password", ":", "=", "==", " ", "\n", "\\", "\"", "'", "`", "$(", ")", "&", ";", "a", "curl", "-u", "://", "@", "/", "?", "key=", "Bearer ", "0123456789abcdef".repeat(2), "[masked]", "Authorization:", "-----BEGIN PRIVATE KEY-----", "é"];
+    const parts = ["--token", "TOKEN=", "password", ":", "=", "==", " ", "\n", "\\", "\"", "'", "`", "$(", ")", "&", ";", "a", "curl", "-u", "://", "@", "/", "?", "key=", "Bearer ", "0123456789abcdef".repeat(2), "[masked]", "Authorization:", "-----BEGIN PRIVATE KEY-----", "é", "[", "]", "{", "}", ",", "${", "$'", "\\\""];
     const draw = drawn(7);
     for (let i = 0; i < 20_000; i++) {
       const once = masked(Array.from({ length: 1 + draw(12) }, () => parts[draw(parts.length)]).join(""));
@@ -120,10 +166,18 @@ describe("MASKED", () => {
   });
 
   test("a long command costs no more than its length", () => {
-    for (const part of ["a", "token", "token ", "TOKEN=", "--token ", "\"", "'\"", "$(", "://", "https://localhost:", "?key", "-----BEGIN PRIVATE KEY-----", "eyJ.", "eyJa.", "sk-", "authorization ", "authorization:", "\\", "curl -u ", "Bearer "]) {
+    for (const part of ["a", "token", "token ", "TOKEN=", "--token ", "\"", "'\"", "$(", "://", "https://localhost:", "?key", "-----BEGIN PRIVATE KEY-----", "eyJ.", "eyJa.", "sk-", "authorization ", "authorization:", "\\", "curl -u ", "Bearer ", "`", "${", "\"$(", "\"`", "\\\"", "$'", "a(", "$(a \"b\") ", "TOKEN=$(", "'\\''", "\\\n", "\n", "a\n"]) {
       const before = performance.now();
       masked(part.repeat(Math.ceil(300_000 / part.length)));
       expect(`${part}: ${performance.now() - before < 2000}`).toBe(`${part}: true`);
+    }
+  });
+
+  test("nor does one long name or one long run of marks", () => {
+    for (const raw of [`${"token".repeat(60_000)}=a`, `${"token".repeat(60_000)}-=a`, `"${"token-".repeat(50_000)}: a"`, `a${"\\\\".repeat(150_000)}"b`, `"${"'".repeat(300_000)}"b`, `curl ${"/".repeat(300_000)}`, `--${"token".repeat(60_000)} a`]) {
+      const before = performance.now();
+      masked(raw);
+      expect(`${raw.slice(0, 9)}: ${performance.now() - before < 2000}`).toBe(`${raw.slice(0, 9)}: true`);
     }
   });
 
@@ -151,6 +205,64 @@ describe("MASKED", () => {
       ours: (raw) => [masked(raw) === raw || masked(raw).includes("hunter-two") ? "shown" : "hidden"],
       fault: () => ["shown"],
     });
+  });
+});
+
+// ---- the words of a command
+
+describe("WORDS", () => {
+  const words = (text: string): readonly (readonly string[])[] => commandsOf(text).map((command) => command.map((word) => word.text));
+
+  const COMMANDS: readonly (readonly [string, string, readonly (readonly string[])[]])[] = [
+    ["commands parted by each mark that ends one", "a b; c && d || e | f & g\nh", [["a", "b"], ["c"], ["d"], ["e"], ["f"], ["g"], ["h"]]],
+    ["a redirection, which ends no command", "a 2>&1 b &> c <&3 d", [["a", "2", "1", "b", "c", "3", "d"]]],
+    ["a group", "(a b) c", [["a", "b"], ["c"]]],
+    ["quotes side by side", "a b\"c d\"'e f'g h", [["a", "b\"c d\"'e f'g", "h"]]],
+    ["a command with quotes of its own", "a=\"$(b \"c d\" e)\" f", [["a=\"$(b \"c d\" e)\"", "f"]]],
+    ["a command two deep, each with quotes of its own", "a=\"$(b \"$(c \")\" d)\" e)\" f", [["a=\"$(b \"$(c \")\" d)\" e)\"", "f"]]],
+    ["an apostrophe between backquotes", "`a ' b` c", [["`a ' b`", "c"]]],
+    ["a bracket inside a command", "a=$( (b) c) d", [["a=$( (b) c)", "d"]]],
+    ["an escaped blank and an escaped quote", "a b\\ c \\\"d e", [["a", "b\\ c", "\\\"d", "e"]]],
+    ["a line that goes on", "a \\\n b", [["a", "b"]]],
+    ["a quote nothing closes", "a 'b c", [["a", "'b c"]]],
+    ["a mark at the end", "a \\", [["a"]]],
+    ["nothing", " ;\n", []],
+  ];
+  test.each(COMMANDS)("%s", (_, text, expected) => {
+    expect(words(text)).toEqual(expected);
+  });
+
+  test("each word, and each character that is read of it, has its place", () => {
+    const text = "ab c$(d 'e')\"f\\\"\"g";
+    const [, word] = commandsOf(text)[0] ?? [];
+    expect(word).toEqual({
+      from: 3, to: 18, text: text.slice(3), read: { text: "c$(d 'e')f\"g", places: [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17] },
+      holds: [{ by: "$(", read: { text: "d 'e'", places: [6, 7, 8, 9, 10] } }],
+    });
+  });
+
+  const READ: readonly (readonly [string, string, string])[] = [
+    ["single quotes, as it stands", "'a \\\" b'", "a \\\" b"],
+    ["double quotes, less one level", "\"a \\\"b\\\" \\$c \\d\\\ne\"", "a \"b\" $c \\de"],
+    ["double quotes, of three the last two", "\"a \\\\\\\"b\"", "a \\\"b"],
+    ["a command in double quotes, as it stands", "\"\\\" $(a \\\"b) \\\"\"", "\" $(a \\\"b) \""],
+    ["backquotes in double quotes, less those of a quote", "\"`a \\\"b \\\\\\\"c \\`d`\"", "`a \"b \\\\\"c \\`d`"],
+    ["an apostrophe in a variable's value in double quotes", "\"${a:-it's} b\"", "${a:-it's} b"],
+    ["backquotes in no quotes, as it stands", "`a \\`b`", "`a \\`b`"],
+    ["quotes that hold an escape", "$'a\\'b'", "a'b"],
+    ["quotes side by side, as one text", "'a '\\''b'\\'", "a 'b'"],
+    ["an escaped blank and a line that goes on", "a\\ b\\\nc", "a bc"],
+    ["a quote nothing closes", "\"a b\\", "a b\\"],
+  ];
+  test.each(READ)("what is read of %s", (_, text, expected) => {
+    expect(commandsOf(text).flat().map(({ read }) => read.text)).toEqual([expected]);
+    expect(commandsOf(text).flat().flatMap(({ read }) => read.places.map((at) => text[at])).join("")).toBe(expected);
+  });
+
+  test.each([
+    ["a command", "$(a \\\"b (c) \")\")", "$(", "a \\\"b (c) \")\""], ["a command between backquotes, less their own", "`a \\`b\\` \\\"c \\\\\\`d`", "`", "a `b` \\\"c \\`d"], ["a variable's value", "${a:-$(b \"}\")}", "${", "a:-$(b \"}\")"],
+  ])("what a word holds of %s", (_, text, by, expected) => {
+    expect(commandsOf(text).flat().flatMap(({ holds }) => holds.map((one) => [one.by, one.read.text]))).toEqual([[by, expected]]);
   });
 });
 
@@ -248,18 +360,6 @@ describe("COLUMNS", () => {
     expect(columnsOf(text)).toBe(columns);
   });
 
-  test("letters, marks and signs of every script take what Bun says a terminal gives them", () => {
-    const differ: string[] = [];
-    for (let code = 0x20; code < 0x3_0000; code++) {
-      const char = String.fromCodePoint(code);
-      // Three letters Bun holds for marks.
-      if (/[\u0980\u0c80\u0d3a]/u.test(char)) continue;
-      if (!/[\p{L}\p{N}\p{P}\p{Sm}\p{Sc}\p{Emoji_Presentation}]/u.test(char)) continue;
-      if (columnsOf(char) !== Bun.stringWidth(char)) differ.push(`${code.toString(16)} ${char} ${Bun.stringWidth(char)}`);
-    }
-    expect(differ).toEqual([]);
-  });
-
   describe("the shell's own marks take what the shell counts for them", () => {
     comparison<string, number>({
       commit: FINAL_BUILD,
@@ -333,14 +433,18 @@ describe("LIST", () => {
       return { helper, file, need };
     });
   }
-  /** Every function a file of the folder gives out, with its file. */
+  /** Every function a file of the folder gives out, with its file; and, of a file the list names outside the folder, each it names. */
   async function standing(): Promise<readonly string[]> {
     const files = readdirSync(join(ROOT, FOLDER)).filter((name) => name.endsWith(".ts"));
     const all = await Promise.all(files.map(async (file) => {
       const given: Readonly<Record<string, unknown>> = await import(join(ROOT, FOLDER, file));
       return Object.keys(given).map((name) => `${name} in ${file}`);
     }));
-    return all.flat();
+    const outside = await Promise.all(listed().filter(({ file }) => file.startsWith("../")).map(async ({ helper, file }) => {
+      const given: Readonly<Record<string, unknown>> = await import(join(ROOT, FOLDER, file));
+      return helper in given ? [`${helper} in ${file}`] : [];
+    }));
+    return [...all, ...outside].flat();
   }
   function faults(list: readonly Listed[], helpers: readonly string[]): readonly string[] {
     const names = list.map(({ helper, file }) => `${helper} in ${file}`);
