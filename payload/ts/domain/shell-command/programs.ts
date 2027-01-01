@@ -1,11 +1,11 @@
 // The programs that start another one, and those that run commands they are handed as text: the one table of them.
+import type { Options } from "./options.ts";
 
-/** How a program that is named in front of another is read, up to that other. */
-export interface Front {
-  /** Its options that take a value, in their own word or the next one. */
-  readonly takes: string;
-  /** Its options that take none. One in neither list may take the word after it, so what is started is then in doubt. */
-  readonly alone: string;
+/**
+ * How a program that is named in front of another is read, up to that other. An option of no list may take the word after it, so
+ * what is started is then in doubt.
+ */
+export interface Front extends Options {
   /** One of these has to come before the program it starts. */
   readonly verbs?: string;
   /** Its option that hands it a text in the program's place. What stands of the text in the option's own word comes after this. */
