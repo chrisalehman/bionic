@@ -5,6 +5,8 @@ import type { AgentEntry, JoinedAgentEntry, SessionState } from "./types.ts";
 
 /** Nothing but a close ends an entry: an agent that has gone quiet, or whose turn has ended, still has its name and its task. */
 export const isOpen = ({ state }: AgentEntry): boolean => state.is === "starting" || state.is === "working";
+/** The name it was started with. One that was given none is known by the call that started it. */
+export const agentName = ({ name, agentCall }: Pick<AgentEntry, "name" | "agentCall">): string => name ?? agentCall;
 
 export const isJoined = (entry: AgentEntry): entry is JoinedAgentEntry => entry.joined !== null;
 
