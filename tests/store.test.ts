@@ -316,7 +316,7 @@ describe("TWO-WAYS", () => {
   const STORE = "payload/ts/system/store.ts";
   const FILES = "payload/ts/system/files.ts";
   /** What a file may take of the system's calls for files: what only looks. */
-  const LOOKS = ["access", "constants", "existsSync", "lstat", "lstatSync", "readFile", "readFileSync", "readdir", "readdirSync", "readlink", "realpath", "realpathSync", "stat", "statSync"];
+  const LOOKS = ["access", "accessSync", "constants", "existsSync", "lstat", "lstatSync", "readFile", "readFileSync", "readdir", "readdirSync", "readlink", "readlinkSync", "realpath", "realpathSync", "stat", "statSync"];
   /** And the two files that change what is on the disk. A lock would need a call that is not here. */
   const CHANGES: Readonly<Record<string, readonly string[]>> = { [STORE]: ["link", "open"], [FILES]: "chmod mkdir rename rm unlink writeFile".split(" ") };
   /** The module, for the planted cases: its name is written nowhere else here, since a test that looks for removals reads this file too. */
@@ -366,7 +366,7 @@ describe("TWO-WAYS", () => {
     expect(faults(new Map([[path, text]])).filter((one) => one.startsWith(`${path}: `) && one.includes(why))).not.toEqual([]);
   });
   test("it lets pass a file that looks, and one that replaces a file of the person's", () => {
-    const text = `// as open and rename do\nimport { constants, type Stats } from "${FS}";\nimport { readFile } from "${FS}/promises";\nawait replaceFile(start, text);\n`;
+    const text = `// as open and rename do\nimport { constants, readlinkSync, type Stats } from "${FS}";\nimport { readFile } from "${FS}/promises";\nawait replaceFile(start, text);\n`;
     expect(faults(new Map([["payload/ts/operations/a.ts", text]]))).toEqual([]);
   });
 });
