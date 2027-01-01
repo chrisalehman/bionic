@@ -7,16 +7,10 @@ import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readdirSync, readFil
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { exit, notFound, trap } from "../../payload/ts/kit/codes.ts";
-import { capture, thisShell } from "../../payload/ts/kit/out.ts";
 import { encode } from "../../payload/ts/kit/text.ts";
-import { unwritten } from "../../payload/ts/kit/unwritten.ts";
-import { line_value } from "../../payload/ts/scripts/lib/fields.ts";
-import { bionic_need } from "../../payload/ts/scripts/lib/loader.ts";
-import type { Ends, Prints, PrintsStatus, Said, SetsStatus, Shell, StatusOnly, Voice } from "../../payload/ts/shapes.ts";
-import { type Filter, LIBRARIES, startState, type State } from "../../payload/ts/state.ts";
-import { moduleText } from "../../tools/ts/declare.ts";
-import { ROOT } from "../../tools/ts/fenced.ts";
-import { type Call, comparison, differences, emptyBodies, EVERYWHERE, type Module, recordedCommit, shellCopy, type Translated, type Unit } from "./compare.ts";
+import type { Said, Shell, Voice } from "../../payload/ts/shapes.ts";
+import { ROOT } from "../../tools/ts/sandbox.ts";
+import { type Call, comparison, differences, EVERYWHERE, recordedCommit, shellCopy, type Translated, type Unit } from "./compare.ts";
 
 const place = realpathSync(mkdtempSync(join(tmpdir(), "compare-test.")));
 afterAll(() => { rmSync(place, { recursive: true, force: true }); });
@@ -253,270 +247,6 @@ describe("CALLS", () => {
     writeFileSync(broken, "says() { echo a; }\nif then\n");
     expect((await told({ ...toy, load: [broken] }, [["says", () => "a\n", { bash: PLAIN }]]))[0]).toContain("syntax error");
   }, 60_000);
-});
-
-describe("COPY", () => {
-  test("the shell is that of the commit the one file names, and a call that changes it is told of", async () => {
-    const copy = shellCopy();
-    expect(spawnSync("git", ["-C", copy, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim()).toBe(recordedCommit());
-    expect(shellCopy()).toBe(copy);
-    const path = join(copy, "README.md");
-    const kept = readFileSync(path);
-    let said = "";
-    await told(toy, [["says", () => { appendFileSync(path, "x"); }, { args: ["a"], bash: PLAIN }]]).catch((error: unknown) => { said = String(error); });
-    writeFileSync(path, kept);
-    expect(said).toContain("changed the shell's copy");
-    expect(said).toContain("README.md");
-  }, 60_000);
-});
-
-// ---- a callee that is not written
-
-const answering = join(place, "callees.sh");
-const asking = join(place, "callers.sh");
-writeFileSync(answering, `answers() { echo "$CAL_ROW|$CAL_N|\${#CAL_LIST[@]}|\${CAL_LIST[1]-}|$1|\${2-none}|$PWD|$IFS|\${CAL_SENT-}|$-" | sed 's/[^f]*$/&/'; echo "err $1" >&2; CAL_ROW=lost; return 3; }
-hears() { echo "$1:"; cat; }
-puts() { hidden="$hidden+$1\${CAL_OLD-}"; CAL_ROW="$1$hidden"; CAL_N=$((CAL_N + 2)); DP_NAME_AMBIG_SAY=7; CAL_LIST[\${#CAL_LIST[@]}]="$1"; export CAL_SENT="$1"; unset CAL_OLD; cd sub 2>/dev/null; IFS=:; set -f; LC_TIME=C; return 3; }
-speaks() { echo "out $1"; echo "err $1" >&2; return 1; }
-called() { echo "\${CAL_WORD-none} $*"; }
-waits_for() { echo "waited for $1"; }
-ends_it() { echo "last words"; exit 7; }
-into() { printf -v "$1" '%s' "<$2>"; [ "$2" != none ]; }
-handed() { awk "$1"; }
-traps() { trap 'echo bye' EXIT; }
-finished() { echo "the shell's own"; }
-alike() { echo "never asked"; }
-loose() { CAL_ROW=(a b); }
-`);
-writeFileSync(asking, `CAL_ROW=start; CAL_N=0; CAL_LIST=(); DP_NAME_AMBIG_SAY=""
-asks_answers() { local got rc; CAL_ROW=mine; CAL_N=$((CAL_N + 1)); CAL_LIST=(a "b c"); set -f; got="$(answers "$1")"; rc=$?; echo "$got $rc $CAL_ROW"; answers "$1" ""; }
-asks_hears() { hears one < "$1"; hears two; hears three; }
-asks_puts() { puts "$1"; echo "$? $CAL_ROW $CAL_N \${#CAL_LIST[@]} $CAL_SENT \${CAL_OLD-gone} $PWD $((DP_NAME_AMBIG_SAY + 1))"; ( puts lost ); puts "$2"; }
-asks_speaks() { speaks "$1" || echo "it said no"; }
-asks_called() { CAL_WORD="$1" called a "b  c"; called; }
-asks_waits() { waits_for "$1"; }
-asks_ends() { ends_it; echo "never reached"; }
-asks_into() { local v; into v "$1"; echo "$? $v"; }
-asks_finished() { finished; }
-asks_own() { own_helper; }
-own_helper() { echo mine; }
-asks_nothing() { :; }
-pulls() { KEYS_STEP=old; . "$1/payload/scripts/lib/keys.sh"; echo "[$KEYS_STEP]"; }
-asks_script() { second "$1"; }
-reads() ( . "$1/payload/scripts/lib/fields.sh"; line_value "$2" k )
-needs() { bionic_need fields.sh line_value; echo "$?"; line_value "$1" k; }
-`);
-
-/** A module as the declaring tool writes it: every body is empty. */
-function declared(path: string, heads: readonly string[]): string {
-  const entries = heads.map((head) => ({ as: /function (\w+)/.exec(head)?.[1] ?? "", head: `export ${head} {`, said: "" }));
-  return moduleText(relative(ROOT, path), "callees.sh", entries, undefined).text;
-}
-const EMPTY_HEADS = [
-  "function answers(st: State, word: string, other = \"\"): PrintsStatus<number>", "function hears(st: State, input: string | undefined, word: string): Prints",
-  "function puts(st: State, v: string): SetsStatus<\"CAL_ROW\", number>", "function speaks(st: State & Voice, v: string): StatusOnly",
-  "function called(st: State, given: { readonly CAL_WORD?: string } = {}, ...args: string[]): Prints", "async function waits_for(st: State, v: string): Later<Prints>",
-  "function ends_it(st: State & Voice): Ends", "function into(st: State, v: string): PrintsStatus", "function handed(st: State, program: Filter): Prints",
-  "function traps(st: State): Acts", "function loose(st: State): Acts", "function nowhere(st: State): Prints",
-];
-/** A body that throws what an empty one does is a written one all the same. */
-const ALIKE = "the kit does not hold 'alike' yet";
-const calleesText = declared(join(place, "callees.ts"), [...EMPTY_HEADS, "function finished(st: State): Prints", "function alike(st: State): Prints"])
-  .replace("  return unwritten(\"finished\");", "  return \"written, and other on purpose\\n\";").replace("  return unwritten(\"alike\");", `  throw new Error("${ALIKE}");`);
-writeFileSync(join(place, "callees.ts"), calleesText);
-writeFileSync(join(place, "scripted.ts"), declared(join(place, "scripted.ts"), ["function second(st: State, v: string): Prints"]));
-writeFileSync(join(place, "callers.ts"), declared(join(place, "callers.ts"), ["function own_helper(st: State): Prints"]));
-
-type Cal = State & { CAL_ROW: string; CAL_N: number; CAL_LIST: readonly string[] };
-interface Callees {
-  readonly answers: (st: Cal, word: string, other?: string) => PrintsStatus<number>;
-  readonly hears: (st: Cal, input: string | undefined, word: string) => Prints;
-  readonly puts: (st: Cal, v: string) => SetsStatus<"CAL_ROW", number>;
-  readonly speaks: (st: Cal & Voice, v: string) => StatusOnly;
-  readonly called: (st: Cal, given?: { readonly CAL_WORD?: string }, ...args: string[]) => Prints;
-  readonly waits_for: (st: Cal, v: string) => Promise<Prints>;
-  readonly ends_it: (st: Cal & Voice) => Ends;
-  readonly into: (st: Cal, v: string) => PrintsStatus;
-  readonly handed: (st: Cal, program: Filter) => Prints;
-  readonly traps: (st: Cal) => void;
-  readonly loose: (st: Cal) => void;
-  readonly nowhere: (st: Cal) => Prints;
-  readonly finished: (st: Cal) => Prints;
-  readonly alike: (st: Cal) => Prints;
-}
-const callees: Callees = await import(join(place, "callees.ts"));
-const own: { readonly own_helper: (st: Cal) => Prints } = await import(join(place, "callers.ts"));
-const scripted: { readonly second: (st: Cal, v: string) => Prints } = await import(join(place, "scripted.ts"));
-const MODULES: readonly Module[] = [{ module: join(place, "callees.ts"), shell: answering }, { module: join(place, "callers.ts"), shell: asking }, { module: join(place, "scripted.ts"), shell: script }];
-const cal: Unit<Cal> = { load: [asking, answering], state: (shell) => ({ ...startState(shell), CAL_ROW: "start", CAL_N: 0, CAL_LIST: [] }), callees: MODULES, leaks: ["hidden"] };
-
-const putsLine = (st: Cal, rc: number): string => `${rc} ${st.CAL_ROW} ${st.CAL_N} ${st.CAL_LIST.length} ${st.env["CAL_SENT"]} ${st.env["CAL_OLD"] ?? "gone"} ${st.PWD} ${st.DP_NAME_AMBIG_SAY === "" ? "unset" : st.DP_NAME_AMBIG_SAY + 1}\n`;
-/** A function whose callee is not written, its translation, and the callee. */
-const asked: readonly (readonly [name: string, said: Call<Cal>, call: Translated<Cal>, callee: string])[] = [
-  ["asks_answers", { args: ["é x"], env: { CAL_SENT: "sent" }, vars: { CAL_N: 4 } }, (st, a) => {
-    [st.CAL_ROW, st.CAL_N, st.CAL_LIST, st.options] = ["mine", st.CAL_N + 1, ["a", "b c"], { ...st.options, noglob: true }];
-    const got = capture(st, (st) => callees.answers(st, a));
-    st.out(`${got.out} ${got.rc} ${st.CAL_ROW}\n`);
-    return callees.answers(st, a, "");
-  }, "answers"],
-  ["asks_hears", { args: ["f"], files: { f: "fed\n" }, input: "the program's own\n" }, (st, f) => callees.hears(st, readFileSync(at(st, f), "utf8"), "one") + callees.hears(st, undefined, "two") + callees.hears(st, undefined, "three"), "hears"],
-  ["asks_puts", { args: ["v", "w"], files: { "sub/": "" }, env: { CAL_OLD: "old" } }, (st, a, b) => {
-    st.out(putsLine(st, callees.puts(st, a)));
-    capture(st, (st) => callees.puts(st, "lost"));
-    return callees.puts(st, b);
-  }, "puts"],
-  ["asks_speaks", { args: ["a"] }, (st, a) => { if (callees.speaks(st, a) !== 0) st.out("it said no\n"); }, "speaks"],
-  ["asks_called", { args: ["w x"] }, (st, a) => callees.called(st, { CAL_WORD: a }, "a", "b  c") + callees.called(st), "called"],
-  ["asks_waits", { args: ["it"] }, (st, a) => callees.waits_for(st, a), "waits_for"],
-  ["asks_ends", {}, (st) => callees.ends_it(st), "ends_it"],
-  ["asks_into", { args: ["v"] }, (st, a) => { const { out, rc } = callees.into(st, a); return `${rc} ${out}\n`; }, "into"],
-  ["asks_into", { args: ["none"] }, (st, a) => { const { out, rc } = callees.into(st, a); return `${rc} ${out}\n`; }, "into"],
-];
-async function toldOf(unit: Unit<Cal>, list: readonly (readonly [string, Call<Cal>, Translated<Cal>])[], tool = differences): Promise<{ readonly said: readonly string[]; readonly stoodIn: readonly string[] }> {
-  const stoodIn = new Set<string>();
-  const said = await tool(unit, list.map(([name, one, call]) => ({ name, call, calls: [one] })), stoodIn);
-  return { said: said.map((one) => one.join("\n")), stoodIn: [...stoodIn].map((one) => one.replace(`${place}/callees.ts `, "")).sort() };
-}
-const nothingAsked = (run: (st: Cal & Voice) => Said): readonly [string, Call<Cal>, Translated<Cal>] => ["asks_nothing", { bash: PLAIN }, run];
-
-describe("CALLEES", () => {
-  test("a function whose callee is not written is compared through the shell's callee, and the callee is named", async () => {
-    const { said, stoodIn } = await toldOf(cal, asked.map(([name, one, call]) => [name, one, call]));
-    expect(asked.map(([name], i) => [name, said[i]])).toEqual(asked.map(([name]) => [name, ""]));
-    expect(stoodIn).toEqual([...new Set(asked.map(([, , , callee]) => callee))].sort());
-  }, 60_000);
-
-  test("a written callee is called as it is, and so is one that throws what an empty one throws", async () => {
-    const { said, stoodIn } = await toldOf(cal, [["asks_finished", { bash: PLAIN }, (st) => callees.finished(st)], nothingAsked((st) => callees.alike(st))]);
-    expect(said[0]).toContain("translation \"written, and other on purpose\\n\"");
-    expect(said[1]).toContain(ALIKE);
-    expect(said[1]).not.toContain("the shell cannot answer");
-    expect(stoodIn).toEqual([]);
-    expect(() => unwritten("alike")).toThrow(new Error(ALIKE));
-  }, 60_000);
-
-  test("what the shell cannot answer is refused by name", async () => {
-    const refused: readonly (readonly [string, Call<Cal>, Translated<Cal>, string])[] = [
-      ["asks_own", { bash: PLAIN }, (st) => own.own_helper(st), "callers.ts own_helper is not written, and the shell cannot answer for it: asks_own, which is compared, is of the same module"],
-      [...nothingAsked((st) => callees.nowhere(st)), `callees.ts nowhere is not written, and the shell cannot answer for it: ${answering} of the recorded shell has no such function`],
-      [...nothingAsked((st) => callees.handed(st, () => ({ out: "", rc: 0 }))), "callees.ts handed is not written, and the shell cannot answer for it: it is handed a value of type function"],
-      [...nothingAsked((st) => { st.standIns = { _units_live: () => ({ out: "", rc: 0 }) }; callees.speaks(st, "a"); }), "the shell knows nothing of the functions in `standIns`: _units_live"],
-      [...nothingAsked((st) => { callees.traps(st); }), "callees.ts traps is not written, and the shell cannot answer for it: it set a trap, for EXIT"],
-      [...nothingAsked((st) => { callees.loose(st); }), "it made CAL_ROW a list, and the state holds a text"],
-      [...nothingAsked((st) => { st.PWD = "/nowhere/at/all"; callees.speaks(st, "a"); }), "there is no folder /nowhere/at/all"],
-    ];
-    const { said } = await toldOf(cal, refused.map(([name, one, call]) => [name, one, call]));
-    expect(refused.map(([, , , word], i) => (said[i]?.includes(word) === true ? word : said[i]))).toEqual(refused.map(([, , , word]) => word));
-  }, 60_000);
-
-  test("a fault in what is handed over or taken back is caught", async () => {
-    const source = readFileSync(join(import.meta.dir, "compare.ts"), "utf8").replace(/(from|import) "(\.[^"]+)"/g, (_, word: string, path: string) => `${word} "${resolve(import.meta.dir, path)}"`);
-    const planted: readonly (readonly [what: string, is: string, fault: string, caught: string])[] = [
-      ["nothing", "", "", ""],
-      ["the standing in itself", "if (empty.length === 0) continue;", "continue;", "asks_answers"],
-      ["a name that is no longer exported", "...one.gone.map((key)", "...[].map((key)", "asks_puts"],
-      ["variables going in", "texts.map(text), vars, env,", "texts.map(text), vars: {}, env,", "asks_answers"],
-      ["variables coming back", "Object.assign(st, { [name]: fieldOf(", "Object.assign({}, { [name]: fieldOf(", "asks_puts"],
-      ["a number coming back", "? Number(text) : refuse(", "? text : refuse(", "asks_puts"],
-      ["a variable with no field", "...(st[UNHELD] ?? []),\n    ]);", "]);", "asks_puts"],
-      ["exported names coming back", "exportVar(st, name, value);", ";", "asks_puts"],
-      ["standard input", "writeFileSync(`${base}.in`, encode(text(feeds)))", "writeFileSync(`${base}.in`, \"\")", "asks_hears"],
-      ["the status", "return { out: heard.out, rc: heard.rc };", "return { out: heard.out, rc: 0 };", "asks_answers"],
-      ["a status alone", ".test(shape)) return heard.rc;", ".test(shape)) return 0;", "asks_puts"],
-      ["standard output", "if (voice) st.out?.(heard.out);", "", "asks_speaks"],
-      ["a text", "if (shape === \"Prints\") return heard.out;", "if (shape === \"Prints\") return \"\";", "asks_hears"],
-      ["standard error", "  st.err(heard.err);\n", "", "asks_answers"],
-      ["the end of the program", "return exit(heard.rc);", "return exit(0);", "asks_ends"],
-      ["the folder", "    st.PWD = after.PWD;\n", "", "asks_puts"],
-      ["the options going in", "options: st.options, ...", "options: {}, ...", "asks_answers"],
-      ["IFS coming back", "  st.IFS = after.IFS;\n", "", "asks_puts"],
-    ];
-    const caught: string[][] = [];
-    for (const [i, [what, is, fault]] of planted.entries()) {
-      if (is !== "") expect([what, source.split(is).length - 1]).toEqual([what, 1]);
-      const path = join(place, `planted-${i}.ts`);
-      writeFileSync(path, is === "" ? source : source.replace(is, () => fault));
-      const tool: { readonly differences: typeof differences } = await import(path);
-      const { said } = await toldOf({ ...cal, each: { bash: PLAIN } }, asked.map(([name, one, call]) => [name, one, call]), tool.differences);
-      caught.push([what, ...asked.flatMap(([name], j) => (said[j] === "" ? [] : [name]))]);
-    }
-    expect(caught[0]).toEqual(["nothing"]);
-    expect(caught.map(([what = "", ...names], i) => [what, names.includes(planted[i]?.[3] ?? "") ? planted[i]?.[3] : names.join(" ")])).toEqual(planted.map(([what, , , name]) => [what, name]));
-  }, 120_000);
-
-  test("an empty body is known by the text the declaring tool writes, in every module of the program", async () => {
-    expect(emptyBodies(calleesText).map(({ name }) => name)).toEqual(EMPTY_HEADS.map((head) => /function (\w+)/.exec(head)?.[1] ?? ""));
-    expect(emptyBodies(calleesText).find(({ name }) => name === "waits_for")).toEqual({ name: "waits_for", voice: false, params: "v: string", shape: "Prints", later: true });
-    const st = { ...cal.state({ ...thisShell(), out: () => {}, err: () => {} }) };
-    expect(() => callees.hears(st, "", "")).toThrow("the kit does not hold 'hears' yet");
-    const modules = ["payload/ts/hooks", "payload/ts/scripts"].flatMap((folder) => readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".ts")).map((path) => join(ROOT, folder, path)));
-    expect(modules.length).toBeGreaterThan(90);
-    const other = modules.filter((path) => { const text = readFileSync(path, "utf8"); return text.split(/\bunwritten\("/).length - 1 !== emptyBodies(text).length; });
-    expect(other).toEqual([]);
-  });
-
-  test("a callee of a script is taken out of it, and the script's own lines are not run", async () => {
-    const before = { shell: `second() { printf '}\\n%s\\n' "\${TOP:-no top}"; }`, ts: () => {} };
-    const { said, stoodIn } = await toldOf(cal, [["asks_script", { args: ["a"], before }, (st, a) => scripted.second(st, a)]]);
-    expect(said).toEqual([""]);
-    expect(stoodIn).toEqual([`${join(place, "scripted.ts")} second`]);
-  }, 60_000);
-
-  test("a library that the shell's own callee loads is loaded, and one met through the table of libraries too", async () => {
-    const real: Unit<State> = { load: ["payload/scripts/lib/loader.sh", asking], state: startState, leaks: ["CAL_ROW", "CAL_N", "CAL_LIST", "KEYS_LIST"] };
-    const keys = "payload/scripts/lib/keys.sh";
-    const loaded: string[] = [];
-    const keep = (st: State): void => { loaded.push(...["payload/scripts/lib/fields.sh", keys].filter((path) => st.loaded.has(path))); };
-    const stoodIn = new Set<string>();
-    const said = await differences(real, [
-      { name: "pulls", calls: [{ args: ["{shell}"], bash: PLAIN }], call: (st) => { st.KEYS_STEP = "old"; LIBRARIES.get(keys)?.(st); keep(st); return `[${st.KEYS_STEP}]\n`; } },
-      { name: "needs", calls: [{ args: ["a|k=v|"], bash: PLAIN }], call: (st, line) => { st.out(`${bionic_need(st, "fields.sh", "line_value")}\n`); keep(st); return line_value(st, line, "k"); } },
-      { name: "reads", calls: [{ args: ["{shell}", "a|k=w|"], bash: PLAIN }], call: (st, _, line) => line_value(st, line, "k") },
-    ], stoodIn);
-    expect(said.map((one) => one.join("\n"))).toEqual(["", "", ""]);
-    // Once these are written nothing stands in for them.
-    const empty = (module: string, name: string): readonly string[] => (emptyBodies(readFileSync(join(ROOT, module), "utf8")).some((one) => one.name === name) ? [`${module} ${name}`] : []);
-    const [load, need, value] = [empty("payload/ts/scripts/lib/keys.ts", "load"), empty("payload/ts/scripts/lib/fields.ts", "load"), empty("payload/ts/scripts/lib/fields.ts", "line_value")];
-    expect([...stoodIn].sort()).toEqual([...load, ...need, ...value].sort());
-    if (load.length > 0) expect(loaded).toContain(keys);
-    expect(loaded).toContain("payload/scripts/lib/fields.sh");
-  }, 60_000);
-
-  test("a unit makes its state by loading its libraries, one that is not written among them, as the shell loaded them", async () => {
-    const [owning, needing, showing, log] = [join(place, "owning.sh"), join(place, "needing.sh"), join(place, "showing.sh"), join(place, "loads.log")];
-    // What a library's own lines meet: the batch's folder, no home of the call, and what stood before them.
-    writeFileSync(owning, `echo owning >> '${log}'
-CAL_ROW="$CAL_ROW, in \${PWD##*/}, home \${HOME-none}, sent \${CAL_SENT-}, given \${CAL_GIVEN-none}"; CAL_N=$((CAL_N + 5)); CAL_LIST=(x "y z")
-owns() { :; }
-`);
-    writeFileSync(showing, `shows() { echo "$CAL_ROW|$CAL_N|\${#CAL_LIST[@]}|\${CAL_LIST[1]-}|$PWD|$HOME|$CAL_GIVEN|$OBSERVE_ROSTER"; }
-`);
-    writeFileSync(needing, `CAL_ROW=first; . '${owning}'; CAL_ROW="$CAL_ROW, and after"\nneeds_it() { :; }\n`);
-    const module = join(place, "owning.ts");
-    writeFileSync(module, declared(module, ["function owns(st: State): Acts", "function load(st: State): Acts"]));
-    const shown: Translated<Cal> = (st) => `${st.CAL_ROW}|${st.CAL_N}|${st.CAL_LIST.length}|${st.CAL_LIST[1] ?? ""}|${st.PWD}|${st.env["HOME"]}|${st.env["CAL_GIVEN"]}|${st.OBSERVE_ROSTER}\n`;
-    const calls = ["shows", "shows", "shows"].map((name) => ({ name, call: shown, calls: [{ bash: PLAIN, env: { CAL_SENT: "sent", CAL_GIVEN: "{here}/given", OBSERVE_ROSTER: "{here}/roster" } }] }));
-    const made = async (library: string, run: (st: Cal) => void): Promise<readonly string[]> => {
-      const state = (shell: Shell & Voice): Cal & Voice => { const st = { ...startState(shell), CAL_ROW: "", CAL_N: 0, CAL_LIST: [] }; expect(st.loaded.size).toBe(0); run(st); return st; };
-      return (await differences({ ...cal, load: [library, showing], state, callees: [{ module, shell: owning }] }, calls)).map((one) => one.join("\n"));
-    };
-    expect(await made(owning, (st) => { LIBRARIES.get(owning)?.(st); expect(st.loaded.has(owning)).toBe(true); })).toEqual(["", "", ""]);
-    // Once as the shell loaded it, and once for the three states, which are made alike.
-    expect(readFileSync(log, "utf8")).toBe("owning\nowning\n");
-
-    // A written library that needs one that is not: it counts as loaded while its own lines still run, and the other is still seen to load.
-    Reflect.apply(Map.prototype.set, LIBRARIES, [needing, (st: Cal) => {
-      st.loaded = new Set([...st.loaded, needing]);
-      st.CAL_ROW = "first";
-      LIBRARIES.get(owning)?.(st);
-      st.CAL_ROW += ", and after";
-    }]);
-    try {
-      expect(await made(needing, (st) => { LIBRARIES.get(needing)?.(st); expect([...st.loaded].sort()).toEqual([needing, owning]); })).toEqual(["", "", ""]);
-    } finally {
-      Reflect.apply(Map.prototype.delete, LIBRARIES, [needing]);
-    }
-  }, 60_000);
 
   test("a script whose functions are taken is among the loaded files, so its functions are there to be asked for", async () => {
     let loaded: ReadonlySet<string> = new Set();
@@ -533,12 +263,19 @@ owns() { :; }
   });
 });
 
-// The list for a whole test file, asked in a test of its own.
-const listed = comparison<Cal>({ ...cal, each: { bash: PLAIN } });
-listed.same("asks_waits", (st, a) => callees.waits_for(st, a), ["a"], ["b"]);
-listed.same("asks_speaks", (st, a) => { if (callees.speaks(st, a) !== 0) st.out("it said no\n"); }, ["a"]);
-test("one call gives the callees the shell answered for in a whole test file", async () => {
-  expect(await listed.stoodIn()).toEqual(["speaks", "waits_for"].map((name) => `${join(place, "callees.ts")} ${name}`));
+describe("COPY", () => {
+  test("the shell is that of the commit the one file names, and a call that changes it is told of", async () => {
+    const copy = shellCopy();
+    expect(spawnSync("git", ["-C", copy, "rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim()).toBe(recordedCommit());
+    expect(shellCopy()).toBe(copy);
+    const path = join(copy, "README.md");
+    const kept = readFileSync(path);
+    let said = "";
+    await told(toy, [["says", () => { appendFileSync(path, "x"); }, { args: ["a"], bash: PLAIN }]]).catch((error: unknown) => { said = String(error); });
+    writeFileSync(path, kept);
+    expect(said).toContain("changed the shell's copy");
+    expect(said).toContain("README.md");
+  }, 60_000);
 });
 
 // What a unit's own test file looks like, on functions of the shell itself.

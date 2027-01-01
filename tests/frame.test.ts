@@ -1,9 +1,8 @@
-// The frame: the types of the whole tree, the forms the compiler lets through and this program does not, the entry, and
-// the guide's own examples. `bun run check` runs this file: it is what a change passes before it is handed in.
+// The frame: the types of the whole tree, the forms the compiler lets through and this program does not, and the entry.
 import "./preload.ts";
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { type Node, type SourceFile, SyntaxKind } from "typescript/ast";
@@ -111,7 +110,7 @@ async function forms(project: Project, path: string, file: SourceFile): Promise<
       if (is.isImportDeclaration(node) || is.isExportDeclaration(node)) {
         const from = node.moduleSpecifier !== undefined && is.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : "./";
         if (!from.startsWith(".") && !(inKit && /^(node:|bun$|bun:)/.test(from))) say(node, "only the kit reaches the machine");
-        if (from.startsWith(".") && !join(dirname(path), from).startsWith("payload/ts/")) say(node, "a module from outside the program's folder is not in the sum that names a build");
+        if (from.startsWith(".") && !join(dirname(path), from).startsWith("payload/ts/")) say(node, "a module from outside the program's folder does not ship with it");
       }
       if (is.isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) say(node, "an import made while running");
       if (is.isPropertyAccessExpression(node) && node.getText(file) === "Math.random") say(node, "only the kit reaches the machine");
@@ -252,7 +251,7 @@ export async function waits(run: () => Promise<number>): Promise<boolean> { awai
       "payload/ts/module.ts:1: only the kit reaches the machine: import { dlopen } from \"bun:ffi\";",
       "payload/ts/module.ts:3: only the kit reaches the machine: Bun",
       "payload/ts/kit/bad.ts:1: a name is taken from where it is, not from the global object: globalThis",
-      "payload/ts/kit/far.ts:1: a module from outside the program's folder is not in the sum that names a build: import { b } from \"../../../tests/b.ts\";",
+      "payload/ts/kit/far.ts:1: a module from outside the program's folder does not ship with it: import { b } from \"../../../tests/b.ts\";",
       "payload/ts/kit/worse.ts:1: only the kit reaches the machine: import { API } from \"typescript/async\";",
     ]);
   });
@@ -408,52 +407,5 @@ endProcess(await enter(doors, process.argv.slice(2), thisShell()));
     expect({ rc: run.status, pid: run.stderr.toString() }).toEqual({ rc: 6, pid: String(run.pid) });
     const real = spawnSync(process.execPath, [join(FRAME, "main.ts"), "none.sh", "none.sh"], { env: { PATH: "/usr/bin:/bin" } });
     expect({ rc: real.status, err: real.stderr.toString() }).toEqual({ rc: CRASH, err: "bionic: no script is named 'none.sh'\n" });
-  });
-});
-
-// ---- the kit and the guide
-
-function exported(folder: string): Map<string, string> {
-  const found = new Map<string, string>();
-  for (const name of readdirSync(folder)) {
-    if (!name.endsWith(".ts")) continue;
-    for (const one of readFileSync(join(folder, name), "utf8").matchAll(/^export (?:async )?(?:function|const|class|type|interface) (\w+)/gm)) {
-      const said = one[1] ?? "";
-      const other = found.get(said);
-      if (other !== undefined && other !== name) throw new Error(`${said} is in ${other} and in ${name}: one name is one operation`);
-      found.set(said, name);
-    }
-  }
-  return found;
-}
-
-describe("GUIDE", () => {
-  const guide = readFileSync(join(FRAME, "GUIDE.md"), "utf8");
-  const kit = exported(join(FRAME, "kit"));
-
-  test("every example in it passes the types of the whole tree against the kit as it is", async () => {
-    const blocks = [...guide.matchAll(/(?:<!-- with: ([\s\S]*?) -->\n)?```ts\n([\s\S]*?)```/g)];
-    expect(blocks.length).toBeGreaterThan(18);
-    const from = new Map<string, string[]>();
-    for (const [name, file] of [...kit, ...exported(FRAME)].filter(([, file]) => file !== "main.ts" && file !== "state.ts")) from.set(file, [...(from.get(file) ?? []), name]);
-    const types = new Set([...readdirSync(join(FRAME, "kit")).map((name) => `kit/${name}`), "shapes.ts"]
-      .flatMap((name) => [...readFileSync(join(FRAME, name), "utf8").matchAll(/^export (?:type|interface) (\w+)/gm)].map((one) => one[1])));
-    const imports = [...from].map(([file, names]) => `import { ${names.map((name) => (types.has(name) ? `type ${name}` : name)).join(", ")} } from "${FRAME}/${file === "shapes.ts" ? file : `kit/${file}`}";`);
-    const files: Record<string, string> = {};
-    blocks.forEach(([, given = "", text = ""], i) => {
-      files[`tests/example${i + 1}.ts`] = [...imports, `type State = Shell & { OBS_OK: number; OBS_ROW: string; LIST: readonly string[]; standIns: StandIns<{ facts_of: (st: State, plan: string) => PrintsStatus }> };`, given, text].join("\n");
-    });
-    expect((await read(plant(files, { noUnusedLocals: false }))).faults).toEqual([]);
-  });
-
-  test("it names every operation of the kit, so a writer who reads it knows what there is", () => {
-    const named = new Set(guide.slice(guide.indexOf("## 5.")).match(/(?<=`)\w+(?=`)/g));
-    const missing = [...kit].filter(([name]) => !named.has(name)).map(([name, file]) => `${file}: ${name}`);
-    expect(missing).toEqual([]);
-    // And back: the table names nothing the kit has lost. What stands in brackets there is the shell's word.
-    const rows = guide.slice(guide.indexOf("## 5."), guide.indexOf("## 6.")).split("\n").filter((line) => line.startsWith("| `"));
-    const said = rows.flatMap((line) => line.replace(/\([^)]*\)/g, "").split("|").slice(2).join("|").match(/(?<=`)\w+(?=`)/g) ?? []);
-    expect(said.length).toBeGreaterThan(200);
-    expect(said.filter((name) => !kit.has(name))).toEqual([]);
   });
 });

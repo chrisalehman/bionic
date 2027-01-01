@@ -5,10 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import { declare, fieldsOf, type Place, places } from "../tools/ts/declare.ts";
-import { MAP, mapText } from "../tools/ts/map.ts";
 import { fileAt, filesAt, recordedCommit } from "../tools/ts/recorded.ts";
-import { shellAt, tableOf } from "../tools/ts/table.ts";
 
 const ROOT = join(import.meta.dir, "..");
 /** A file a section reads must be there: one that is missing ends the test, and never reads as an empty one. */
@@ -105,7 +102,7 @@ describe("REMOVAL", () => {
     const files = sources("payload/ts", "tools/ts");
     expect(files.get(KIT)).toMatch(/\nfunction removeWhole\(path: string\): void \{\n {2}rmSync\(path, \{ recursive: true, force: true \}\);\n\}\n/);
     expect([...(files.get(KIT) ?? "").matchAll(/\bremoveWhole\b/g)].length).toBe(2);
-    expect(files.has("tools/ts/fenced.ts")).toBe(true);
+    expect(files.has("tools/ts/sandbox.ts")).toBe(true);
     expect(faults(files)).toEqual([]);
   });
 
@@ -157,62 +154,6 @@ describe("REMOVAL", () => {
   });
 });
 
-// Reading the whole shell takes about fifteen seconds, and several times that on a busy machine, so it is read once.
-const WHOLE_SHELL = 240_000;
-let read: ReturnType<typeof tableOf> | undefined;
-const wholeShell = (): ReturnType<typeof tableOf> => (read ??= tableOf(shellAt(recordedCommit())));
-
-describe("MAP", () => {
-  const LONG = WHOLE_SHELL;
-  const all = (): readonly Place[] => places(wholeShell());
-
-  /** The functions with no entry at the place that is theirs: an exported function of a module, or the shell file that stays. */
-  function without(found: readonly Place[], read: (path: string) => string): readonly string[] {
-    const held = new Map<string, ReadonlySet<string>>();
-    for (const { module } of found) {
-      if (held.has(module)) continue;
-      const entry = module.endsWith(".sh") ? /^[ \t]*(\w+)\(\)/gm : /^export (?:async )?function (\w+)/gm;
-      held.set(module, new Set([...read(module).matchAll(entry)].map(([, name = ""]) => name)));
-    }
-    return found.filter(({ module, as }) => !(held.get(module)?.has(as) ?? false)).map(({ file, name, module, as }) => `${file} ${name}: no ${as} in ${module}`);
-  }
-
-  test("every function of the shell has an entry, and no two share one but the two forms of time_local", () => {
-    const found = all();
-    expect(found.length).toBeGreaterThan(3000);
-    expect(without(found, textOf)).toEqual([]);
-    const taken = new Map<string, string[]>();
-    for (const { file, name, module, as } of found) taken.set(`${module} ${as}`, [...(taken.get(`${module} ${as}`) ?? []), `${file} ${name}`]);
-    expect([...taken.values()].filter((some) => some.length > 1 && !some.every((one) => one.startsWith("payload/scripts/remove.sh ")))).toEqual([["payload/scripts/lib/time.sh time_local", "payload/scripts/lib/time.sh time_local"]]);
-  }, LONG);
-
-  test("it finds a function whose entry is gone, one that is there under another name, and a module that is not there", () => {
-    const found = all().filter(({ file }) => file === "payload/scripts/lib/time.sh");
-    expect(without(found, textOf)).toEqual([]);
-    const planted = (change: (text: string) => string): readonly string[] => without(found, (path) => change(textOf(path)));
-    expect(planted((text) => text.replace("export function iso_now(", "function iso_now("))).toEqual(["payload/scripts/lib/time.sh iso_now: no iso_now in payload/ts/scripts/lib/time.ts"]);
-    expect(planted((text) => text.replace("export function iso_now(", "export function isoNow("))).toEqual(["payload/scripts/lib/time.sh iso_now: no iso_now in payload/ts/scripts/lib/time.ts"]);
-    expect(planted(() => "").length).toBe(found.length);
-  }, LONG);
-
-  test("the script that takes bionic away stays shell, and its functions' entries are in it", () => {
-    const stays = all().filter(({ module }) => module.endsWith(".sh"));
-    expect([...new Set(stays.map(({ module }) => module))]).toEqual(["payload/scripts/remove.sh"]);
-    expect(stays.length).toBeGreaterThan(70);
-  }, LONG);
-
-  test("the map on file is, byte for byte, the one the tool writes: every function, its place and their number", () => {
-    expect(textOf(MAP)).toBe(mapText(all(), recordedCommit()));
-  }, LONG);
-
-  test("a map with one name changed is not the one the tool writes", () => {
-    const line = "payload/scripts/lib/time.sh\tiso_now\tpayload/ts/scripts/lib/time.ts\tiso_now\n";
-    const whole = mapText(all(), recordedCommit());
-    expect(whole).toContain(line);
-    expect(textOf(MAP).replace(line, line.replace(/iso_now\n$/, "isoNow\n"))).not.toBe(whole);
-  }, LONG);
-});
-
 describe("REGISTRATIONS", () => {
   const now = (): ReadonlyMap<string, string> => new Map(REGISTRATIONS.map((path) => [path, textOf(path)]));
   const recorded = (): ReadonlyMap<string, string> => recordedFiles((path) => REGISTRATIONS.includes(path));
@@ -262,8 +203,8 @@ describe("PAGES", () => {
 });
 
 describe("DIFFERENCES", () => {
-  /** What is wrong with the record, against the map of functions. */
-  function recordFaults(record: string, map: string): readonly string[] {
+  /** What is wrong with the record. */
+  function recordFaults(record: string): readonly string[] {
     const found: string[] = [];
     const rows = table(record, "Differences");
     if (!new RegExp(`^Differences: ${rows.length}$`, "m").test(record)) found.push(`it does not state Differences: ${rows.length}`);
@@ -277,10 +218,6 @@ describe("DIFFERENCES", () => {
     for (const needed of ["folder-removal", "judge-clock"]) if (!what.has(needed)) found.push(`${needed}: not listed`);
     if (!(what.get("judge-clock") ?? "").includes("BIONIC_CLOCK_EPOCH")) found.push("judge-clock: does not name the variable");
 
-    // A function that stands in for another is in the map under a name that is not its own.
-    const standsIn = map.split("\n").map((line) => line.split("\t")).some(([file = "", name, , as]) => file.endsWith(".sh") && name !== as);
-    if (what.has("stand-ins") !== standsIn) found.push(standsIn ? "stand-ins: not listed, and the map has a function under another name" : "stand-ins: listed, and the map has no function under another name");
-
     for (const [file = "", , , reason = ""] of table(record, CHANGED)) {
       if (!isPage(file) && !REGISTRATIONS.includes(file)) found.push(`${file}: is no page and no registration`);
       if (!/^language: \S/.test(reason)) found.push(`${file}: a changed line has no reason of the language`);
@@ -288,21 +225,15 @@ describe("DIFFERENCES", () => {
     return found;
   }
 
-  test("the record states its count, gives each difference a reason it may have, and names the stand-ins the map holds", () => {
+  test("the record states its count, and gives each difference a reason it may have", () => {
     expect(textOf("payload/ts/kit/clock.ts")).toContain("BIONIC_CLOCK_EPOCH");
-    expect(recordFaults(textOf(RECORD), textOf(MAP))).toEqual([]);
+    expect(recordFaults(textOf(RECORD))).toEqual([]);
   });
 
-  test("it finds a difference that the record does not list, a reason it may not have, and stand-ins that the map does not bear out", () => {
-    const [record, map] = [textOf(RECORD), textOf(MAP)];
+  test("it finds a difference that the record does not list and a reason it may not have", () => {
+    const record = textOf(RECORD);
     const rows = table(record, "Differences").length;
-    const planted = (from: string | RegExp, to: string): readonly string[] => recordFaults(record.replace(from, to), map);
-    const unlisted = /\n\| stand-ins \|[^\n]*/;
-    /** The map with every function under its own name. */
-    const own = map.replace(/^([^\t\n]*\t([^\t\n]*)\t[^\t\n]*\t).*$/gm, "$1$2");
-    expect(planted(unlisted, "")).toEqual([`it does not state Differences: ${rows - 1}`, "stand-ins: not listed, and the map has a function under another name"]);
-    expect(recordFaults(record, own)).toEqual(["stand-ins: listed, and the map has no function under another name"]);
-    expect(recordFaults(record.replace(unlisted, ""), own)).toEqual([`it does not state Differences: ${rows - 1}`]);
+    const planted = (from: string | RegExp, to: string): readonly string[] => recordFaults(record.replace(from, to));
     expect(planted(/\n\| folder-removal \|[^\n]*/, "")).toEqual([`it does not state Differences: ${rows - 1}`, "folder-removal: not listed"]);
     expect(planted(/(\| folder-removal \|.*\| )REQ-20: /, "$1language: ")[0]).toStartWith("folder-removal: its reason cannot be this: language: ");
     expect(planted(/(\| judge-clock \|.*\| )language: /, "$1REQ-20: ")[0]).toStartWith("judge-clock: its reason cannot be this: REQ-20: ");
@@ -375,156 +306,4 @@ describe("PRIVATE", () => {
     expect(String(found.stdout)).toMatch(/^HIT entry=\d+ at blob [0-9a-f]{12} line 1$/m);
     expect(found.status).toBe(1);
   }, LONG);
-});
-
-describe("DECLARE", () => {
-  const LIB = "payload/scripts/lib/small.sh";
-  const HOOK = "hooks/small.sh";
-  const [LIB_TS, HOOK_TS] = ["payload/ts/scripts/lib/small.ts", "payload/ts/hooks/small.ts"];
-  const MAIN = "// The entry.\n// The modules of the doors and the parts.\n// What follows is written by hand.\nrun();\n";
-  const SMALL = `said() { printf '%s\\n' "$1"; }
-sm_mark() {  # <name> [<the value>] -> name: value
-  said "$1: \${2:-none}"
-}
-sm_has() { grep -q "$2" "$1"; }
-sm_set() { local v="$1"; SM_ROW="$v"; SM_LIST=(a b); }
-sm_last() { [ $# -gt 1 ] || return 2; tail -n "$2" "$1"; }
-sm_count() { grep -c .; }
-sm_stop() { said "$1"; exit 3; }
-sm_try() { [ -n "$1" ] || sm_stop "nothing"; said "$1"; }
-sm_over() { ( said() { printf 'over %s\\n' "$1"; }; sm_mark a b ); }
-SM_ROW=""
-`;
-  const SCRIPT = `#!/bin/bash
-. "$BIONIC_LIB/small.sh"
-sm_mark a; sm_mark a b
-sm_has f x && sm_set "$1" && echo "$SM_ROW" "\${SM_LIST[0]}"
-x="$(sm_last a)" || exit 1
-printf 'a\\n' | sm_count
-sm_try "$x"; sm_over
-SM_ROW=mine
-SM_WAY=quick sm_way
-`;
-  const shell = (lib = SMALL, hook = SCRIPT): ReadonlyMap<string, string> => new Map([[LIB, `${lib}sm_way() { echo "$SM_WAY"; }\n`], [HOOK, hook]]);
-  const made = (texts: ReadonlyMap<string, string>, there: Readonly<Record<string, string>> = {}): ReturnType<typeof declare> => declare(texts, "", (path) => ({ "payload/ts/main.ts": MAIN, ...there })[path]);
-  const heads = (text = ""): readonly string[] => text.split("\n").filter((line) => line.startsWith("export "));
-
-  test("each function is declared as the shell uses it: its shape, its arguments, what it is fed, who may write", () => {
-    const { files, differs } = made(shell());
-    expect(differs).toEqual([]);
-    expect(heads(files.get(LIB_TS))).toEqual([
-      "export function said(st: State, arg1: string): Prints {",
-      'export function sm_mark(st: State, name: string, value = ""): Prints {',
-      "export function sm_has(st: State, arg1: string, arg2: string): StatusOnly<number> {",
-      'export function sm_set(st: State, v: string): Sets<"SM_LIST" | "SM_ROW"> {',
-      "export function sm_last(st: State, arg1: string, arg2?: string): PrintsStatus<number> {",
-      "export function sm_count(st: State, input: string): Prints {",
-      "export function sm_stop(st: State & Voice, arg1: string): Ends {",
-      "export function sm_try(st: State & Voice, arg1: string): Acts {",
-      "export function sm_over(st: State): Prints {",
-      "export function sm_over__said(st: State, arg1: string): Prints {",
-      "export function sm_way(st: State, given: { readonly SM_WAY?: string } = {}): Prints {",
-      "export function load(st: State): Acts {",
-    ]);
-    expect(heads(files.get(HOOK_TS))).toEqual(["export async function door(st: State & Voice, self: string, args: readonly string[]): Later<Status<number>> {"]);
-  });
-
-  test("the state has each shared variable once, under its owner, and the functions that others stand in for; the entry has the doors", () => {
-    const { files } = made(shell());
-    const state = files.get("payload/ts/state.ts") ?? "";
-    expect(state).toContain(`  // ${LIB}\n  SM_LIST: readonly string[]; SM_ROW: string;\n`);
-    expect(state).toContain('    SM_LIST: [], SM_ROW: env["SM_ROW"] ?? "",\n');
-    expect(state).toContain("  said: typeof said;\n");
-    expect(state).not.toContain("SM_WAY");
-    expect(state).toContain(`  ["${LIB}", load_lib_small],\n`);
-    // What a file defines as it loads: not what a function makes as it runs, nor what a subshell alone has.
-    const made_later = made(shell(`${SMALL}  sm_in() { sm_inner() { :; }; }\nx="$( sm_gone() { :; }; sm_gone )"\nif [ -n "$x" ]; then sm_two() { :; }; else sm_two() { echo; }; fi\n`, `${SCRIPT}hook_own() { :; }\nhook_own\n`)).files.get("payload/ts/state.ts") ?? "";
-    expect(made_later).toContain(`new Map([\n  ["${HOOK}", new Set([\n    "hook_own",\n  ])],\n  ["${LIB}", new Set([\n    "said", "sm_mark", "sm_has", "sm_set", "sm_last", "sm_count", "sm_stop", "sm_try", "sm_over", "sm_in", "sm_two", "sm_way",\n  ])],\n]);\n`);
-    const main = files.get("payload/ts/main.ts") ?? "";
-    expect(main).toContain(`  ["${HOOK}", door_hooks_small],\n`);
-    expect(main.startsWith("// The entry.\n") && main.endsWith("\n// What follows is written by hand.\nrun();\n")).toBe(true);
-  });
-
-  /** The variables the state holds, as its type declares them. */
-  const fieldsIn = (state = ""): readonly string[] => [...(/^export interface State extends Shell \{\n([^}]*)^\}/m.exec(state)?.[1] ?? "").matchAll(/(?<=^  |; )\w+: (?:readonly string\[\]|string|number(?: \| "")?);/gm)].map(([one]) => one).sort();
-  const kept = (lib: string, hook = ""): readonly string[] => fieldsIn(made(new Map([[LIB, `${lib}\n`], [HOOK, `. "$BIONIC_LIB/small.sh"\n${hook}\n`]])).files.get("payload/ts/state.ts"));
-
-  test("the state holds every variable that outlives a call of the recorded shell, one that a single function names among them", () => {
-    const held = fieldsIn(textOf("payload/ts/state.ts"));
-    expect(held).toContain("_LC_ASKED: string;");
-    expect(held).toEqual(fieldsOf(wholeShell()).map(({ name, type }) => `${name}: ${type};`).sort());
-  }, WHOLE_SHELL);
-
-  test("it refuses a variable that has the name of what the state holds for itself or of its voice", () => {
-    for (const name of ["out", "err", "loaded", "env"]) expect(() => kept(`k() { ${name}="$${name}$1"; }\nk a`)).toThrow(`${name} is the state's own, so it can hold no variable of that name: say by hand how these give it back:\n${LIB} k`);
-    expect(() => kept(`k() { echo "$out"; }\ng() { local out=1; k; }\ng`)).toThrow("out is the state's own");
-    expect(kept(`k() { outs="$outs$1"; }\nk a`)).toEqual(["outs: string;"]);
-  });
-
-  test("a name one function alone assigns is a field where some way reads it before that call has assigned it", () => {
-    expect(kept(`k() { [ "$A" != "$1" ] || return 0; A="$1"; }\nk a`)).toEqual(["A: string;"]);
-    expect(kept(`k() { N=$((N + 1)); echo "$1"; }\nk a`)).toEqual(["N: string;"]);
-    expect(kept(`k() { [ -z "$1" ] || A=1; echo "$A"; }\nk a`)).toEqual(['A: number | "";']);
-    // An empty list assigns nothing, and an element leaves the others as they were.
-    expect(kept(`k() { for V in $1; do :; done; echo "$V"; }\nk a`)).toEqual(["V: string;"]);
-    expect(kept(`k() { L[1]="$1"; echo "\${L[0]}"; }\nk a`)).toEqual(["L: readonly string[];"]);
-    // A library's own lines run again each time it is loaded.
-    expect(kept(`[ -z "$DONE" ] || return 0\nDONE=1`)).toEqual(["DONE: number;"]);
-  });
-
-  test("a name every way assigns before it reads, or that is assigned in a subshell alone, is no field", () => {
-    expect(kept(`k() { A="$1"; echo "$A"; }\nk a`)).toEqual([]);
-    expect(kept(`k() { if [ -n "$1" ]; then A=1; else A=2; fi; echo "$A"; }\nk a`)).toEqual([]);
-    expect(kept(`k() { for V in a $1; do :; done; echo "$V"; }\nk a`)).toEqual([]);
-    expect(kept(`k() { L=(); L[1]="$1"; echo "\${L[0]}"; }\nk a`)).toEqual([]);
-    const adds = `A="$A$1"; echo "$A"`;
-    expect([kept(`k() { ${adds}; }\nk a`), kept(`k() { ( ${adds} ); }\nk a`), kept(`k() { echo "$(${adds})"; }\nk a`)]).toEqual([["A: string;"], [], []]);
-    // A script's own lines run once, so nothing of theirs is there for a second time.
-    expect(kept("", `[ -z "$DONE" ] || exit 0; DONE=1`)).toEqual([]);
-  });
-
-  test("a name one function assigns for a caller that holds it as its own is a field where the caller reads it afterwards", () => {
-    const k = `k() { A="$1"; }`;
-    expect(kept(`${k}\ng() { local A; k a; echo "$A"; }\ng`)).toEqual(["A: string;"]);
-    expect(kept(`${k}\ng() { local A; k a; }\ng`)).toEqual([]);
-  });
-
-  test("what waits is a promise, and so is all that calls it; what it starts beside itself makes nobody wait", () => {
-    const at = "payload/scripts/lib/opinion.sh";
-    const { files } = made(new Map([[at, `opinion_ask() { sleep 1; echo "$1"; }
-op_on() { opinion_ask a; }
-op_in() { local t; t="$(opinion_ask a)"; echo "$t"; }
-op_beside() { opinion_ask a & }
-op_none() { echo a; }
-op_on; op_in; op_beside; op_none
-`]]));
-    expect(heads(files.get("payload/ts/scripts/lib/opinion.ts"))).toEqual([
-      "export async function opinion_ask(st: State & Voice, arg1: string): Later<Acts> {",
-      "export async function op_on(st: State & Voice): Later<Acts> {",
-      "export async function op_in(st: State): Later<Prints> {",
-      "export function op_beside(st: State & Voice): Acts {",
-      "export function op_none(st: State): Prints {",
-      "export function load(st: State): Acts {",
-    ]);
-    expect(files.get("payload/ts/main.ts")).toContain('  ["opinion_ask", (st, _, [arg1 = ""]) => opinion_ask(st, arg1)],\n');
-  });
-
-  test("run again, it adds what the shell gained, keeps every body, and names a declaration that is another now", () => {
-    const first = made(shell()).files;
-    const lib = (first.get(LIB_TS) ?? "").replace('  return unwritten("sm_has");', "  // Written by a person.\n  return 1;");
-    const again = made(shell(), { ...Object.fromEntries(first), [LIB_TS]: lib });
-    expect([again.files.get(LIB_TS), again.differs, again.files.get("payload/ts/main.ts")]).toEqual([lib, [], first.get("payload/ts/main.ts")]);
-    const more = made(shell(SMALL.replace("sm_set() {", "sm_new() { printf 'a' >&2; exit 4; }\nsm_set() {").replace('sm_has() { grep -q "$2" "$1"; }', "sm_has() { grep -c a f; }"), SCRIPT), { ...Object.fromEntries(first), [LIB_TS]: lib });
-    const text = more.files.get(LIB_TS) ?? "";
-    expect(text).toContain("  // Written by a person.\n  return 1;\n}\n\n/** Can end the program with 4. */\nexport function sm_new(st: State): Ends {\n");
-    expect(text.replace(/\/\*\* Can end the program with 4\. \*\/\nexport function sm_new[^}]*\}\n\n/, "")).toBe(lib);
-    expect(more.differs.length).toBe(1);
-    expect(more.differs[0]).toStartWith(`${LIB_TS} sm_has: is\n`);
-  });
-
-  test("it refuses a function that waits, or runs what it is handed, until a person has said how", () => {
-    expect(() => made(shell(`${SMALL}sm_wait() { sleep 1; }\n`))).toThrow(`${LIB} sm_wait: waits, and nothing here says how`);
-    expect(() => made(shell(`${SMALL}sm_run() { "$1" < /dev/null > /dev/null; }\n`))).toThrow(`${LIB} sm_run: runs or sets what it is handed by name`);
-    expect(() => made(new Map([["payload/scripts/lib/slots.sh", "a() { :; }\n"]]))).toThrow("payload/scripts/lib/slots.sh _slots_lock: settled here, and the shell has no such function");
-  });
 });

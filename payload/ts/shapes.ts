@@ -1,5 +1,5 @@
-// What a running script holds, and the eight ways a shell function answers. A function's declaration says which way is
-// its own, so every caller reads the answer the way the shell did.
+// What a running script holds, and the ways a function answers. A function's declaration says which way is its own, so every
+// caller reads the answer the same way.
 
 /** A name of the environment a locale is read from. */
 export type LocaleName = "LC_ALL" | "LC_COLLATE" | "LC_CTYPE" | "LC_TIME" | "LANG";
@@ -28,8 +28,8 @@ export interface BashVersion {
 }
 
 /**
- * The functions now standing in the place of others, by name, each of the type of the one it stands for. The generated
- * state names every function that some script replaces. The replaced one looks here first, so the stand-in is met at any
+ * The functions now standing in the place of others, by name, each of the type of the one it stands for. The
+ * replaced one looks here first, so the stand-in is met at any
  * depth, and one set in a subshell is lost at its end.
  */
 export type StandIns<Replaced extends object = object> = Readonly<Partial<Replaced>>;
@@ -85,30 +85,16 @@ export interface Answer<Rc extends number = number> {
   readonly rc: Rc;
 }
 
-// The eight shapes. The first argument of 4, 5 and 6 names the shared variables that are the answer, as `Sets<"OBS_ROW" | "OBS_OK">`: the
-// caller reads them from the state it passed.
-
-/** 1. Prints, and nothing reads a status. */
+/** Prints, and nothing reads a status. */
 export type Prints = string;
-/** 2. Prints, and a caller reads the status. */
-export type PrintsStatus<Rc extends number = 0 | 1> = Answer<Rc>;
-/** 3. Answers by its status alone. */
+/** Answers by its status alone. */
 export type StatusOnly<Rc extends number = 0 | 1> = Status<Rc>;
-/** 4. Answers by setting shared variables. */
-export type Sets<_Fields extends string> = void;
-/** 5. Sets shared variables and gives a status. */
-export type SetsStatus<_Fields extends string, Rc extends number = 0 | 1> = Status<Rc>;
-/** 6. Prints and sets shared variables; the status is 0 where the shell gave none. */
-export type PrintsSets<_Fields extends string, Rc extends number = 0> = Answer<Rc>;
-/** 7. Always ends the program: it writes through the voice it is given, then calls `exit`. */
+/** Always ends the program: it writes through the voice it is given, then calls `exit`. */
 export type Ends = never;
-/** 8. Acts, and nothing reads an answer. */
+/** Acts, and nothing reads an answer. */
 export type Acts = void;
 
-/** Any shape whose function waits where a trap may run. The caller awaits it, and so is one itself. */
-export type Later<Shape> = Promise<Shape>;
-
-/** What a function run by the kit may hand back: the kit reads any of the eight shapes. */
+/** What a function run by the kit may hand back: the kit reads any of these shapes. */
 export type Said = string | number | Answer | void;
 
 /** One script's own lines. `self` is `$0`. A door that returns nothing ends with 0. */

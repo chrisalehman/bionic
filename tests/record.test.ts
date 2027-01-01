@@ -5,15 +5,15 @@ import "./preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
-import { REFUSED, ROOT } from "../tools/ts/fenced.ts";
+import { REFUSED, ROOT } from "../tools/ts/sandbox.ts";
 
 const RECORD = join(ROOT, "tools/record");
 const COMMIT = readFileSync(join(RECORD, "COMMIT"), "utf8").trim();
-const SCRIPTS = "tools/launchers/doors.tsv";
+const SCRIPTS = join(RECORD, "scripts.tsv");
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "record-")));
 afterAll(() => {
   spawnSync("/bin/chmod", ["-R", "u+rwX", TMP]);
@@ -36,21 +36,19 @@ function start(tools: string, words: readonly string[], env: Readonly<Record<str
 function record(name: string, tools: string, tests: readonly string[], env: Readonly<Record<string, string>> = {}): string {
   const keep = join(TMP, name);
   mkdirSync(keep);
-  const heard = start(tools, tests, { BIONIC_FENCE_KEEP: keep, ...env });
+  const heard = start(tools, tests, { BIONIC_SANDBOX_KEEP: keep, ...env });
   const made = readdirSync(keep).find((one) => one.startsWith("recording."));
   if (heard.rc !== 0 || made === undefined) throw new Error(`the recorder ended with ${String(heard.rc)}: ${heard.err}`);
   return join(keep, made);
 }
 
-/** A new repository that holds the recorder, for a test that changes one of its files. The check of the fence stays the tree's own: it tries to write where it stands. */
+/** A new repository that holds the recorder, for a test that changes one of its files. The check of the sandbox stays the tree's own: it tries to write where it stands. */
 function repository(name: string): string {
   const repo = join(TMP, name);
   expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
   cpSync(RECORD, join(repo, "tools/record"), { recursive: true });
   mkdirSync(join(repo, "tests"));
   symlinkSync(join(ROOT, "tests/preload.ts"), join(repo, "tests/preload.ts"));
-  mkdirSync(join(repo, "tools/launchers"));
-  cpSync(join(ROOT, SCRIPTS), join(repo, SCRIPTS));
   return repo;
 }
 
@@ -136,12 +134,14 @@ describe("COMMIT", () => {
     const registered = [...hooks.matchAll(/"command": "/g)].length;
     const of = (kind: string): number => doors.filter(([name]) => name?.startsWith(`${kind} `)).length;
     expect({ registered, verbs: of("verb"), monitor: of("monitor"), scripts: of("script"), all: doors.length }).toEqual({ registered: 25, verbs: 51, monitor: 1, scripts: 16, all: 93 });
+    const listed = lines(SCRIPTS).filter((one) => !one.startsWith("#"));
+    expect(doors.flatMap(([name = ""]) => (name.startsWith("script ") ? [name.slice(7)] : []))).toEqual(listed);
     const started = calls(first, "doctor").filter((one) => one.door === "payload/scripts/doctor.sh").length;
     expect(started).toBeGreaterThan(0);
     expect(doors.find(([name]) => name === "script payload/scripts/doctor.sh")?.[1]).toBe(String(started));
   });
 
-  test("a script of the launchers' table with no recording needs a reason, and a table that names none is refused", () => {
+  test("a script of the list with no recording needs a reason, and a list that names none is refused", () => {
     const made = copy("owed");
     const shell = (path: string): string => spawnSync("git", ["-C", ROOT, "show", `${COMMIT}:${path}`], { encoding: "utf8" }).stdout;
     writeFileSync(join(made, "hooks.json"), shell("hooks/hooks.json"));
@@ -153,7 +153,7 @@ describe("COMMIT", () => {
       return { rc: heard.status, out: heard.stdout, err: heard.stderr };
     };
     writeFileSync(list, "");
-    writeFileSync(table, `${readFileSync(join(ROOT, SCRIPTS), "utf8")}payload/scripts/planted.sh\tprogram\tany\t0\t\tx\t\n`);
+    writeFileSync(table, `${readFileSync(SCRIPTS, "utf8")}payload/scripts/planted.sh\n`);
     const owed = [...counted().err.matchAll(/^record: no recording of: (.*), and unrecorded\.tsv does not say why$/gm)].map((one) => one[1] ?? "");
     expect(owed).toContain("script payload/scripts/planted.sh");
     expect(owed).toContain("script payload/scripts/booked.sh");
@@ -163,8 +163,8 @@ describe("COMMIT", () => {
     expect(without.err).toContain("no recording of: script payload/scripts/planted.sh, and unrecorded.tsv does not say why");
     appendFileSync(list, "script payload/scripts/planted.sh\tno test here starts it\n");
     expect(counted().rc).toBe(0);
-    // Everything else has its reason by now, so what is refused below is the table alone.
-    writeFileSync(table, "path\tstart\nhooks/stop.sh\tprogram\ntests/run.sh\ttools/ts/run.ts\n");
+    // Everything else has its reason by now, so what is refused below is the list alone.
+    writeFileSync(table, "# a list that names no script\n\n");
     expect(counted()).toEqual({ rc: 1, out: "", err: `record: no script to count is named in ${table}\n` });
     rmSync(table);
     expect(counted()).toEqual({ rc: 1, out: "", err: `record: the table of scripts cannot be read: ${table}\n` });
@@ -197,7 +197,7 @@ describe("COMMIT", () => {
     writeFileSync(join(repo, "tools/record/COMMIT"), `${"0".repeat(40)}\n`);
     const keep = join(TMP, "other-keep");
     mkdirSync(keep);
-    const heard = start(join(repo, "tools/record"), ["log.test.sh"], { BIONIC_FENCE_KEEP: keep });
+    const heard = start(join(repo, "tools/record"), ["log.test.sh"], { BIONIC_SANDBOX_KEEP: keep });
     expect(heard.err).toMatch(/does not hold the commit|has recorded another commit/);
     expect({ rc: heard.rc, kept: readdirSync(keep) }).toEqual({ rc: 2, kept: [] });
   });
@@ -217,7 +217,7 @@ describe("COMMIT", () => {
   }, 300_000);
 
   test("a file that fails a check is recorded only where each such check is listed as the recorder's own doing", () => {
-    // Inside the fence this file fails eight checks: it empties its environment, and bash then writes where the fence is closed.
+    // Inside the sandbox this file fails eight checks: it empties its environment, and bash then writes where the sandbox is closed.
     const row = (name: string, listed: string): readonly string[] => {
       const tools = join(repository(name), "tools/record");
       writeFileSync(join(tools, "disturbed.tsv"), listed);
@@ -281,10 +281,10 @@ describe("COMMIT", () => {
     expect(field(calls(kept, "a")[0]?.line ?? "", /"node":\["([^"]*)"/)).toBe(`npm root ${world.replace(dirname(world), fixed)}`);
   }, 60_000);
 
-  test("outside the fence nothing is recorded, whatever the environment says", () => {
-    const keep = join(TMP, "no-fence");
+  test("outside the sandbox nothing is recorded, whatever the environment says", () => {
+    const keep = join(TMP, "no-sandbox");
     mkdirSync(keep);
-    const heard = start(RECORD, ["log.test.sh"], { BIONIC_FENCE_KEEP: keep, BIONIC_FENCE_RUN: TMP });
+    const heard = start(RECORD, ["log.test.sh"], { BIONIC_SANDBOX_KEEP: keep, BIONIC_FENCE_RUN: TMP });
     expect(heard.rc).toBe(REFUSED);
     expect(heard.err).toContain("not inside the fence");
     expect(readdirSync(keep)).toEqual([]);
@@ -513,6 +513,8 @@ describe("TWICE", () => {
       writeFileSync(door, `#!/bin/bash\n${body}`);
       for (const [file, holds] of [["test", "a"], ["commit", COMMIT]] as const) writeFileSync(join(world, "o", file), holds);
       expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+      // The clock starts at a whole second. A folder made just before it may be of the second before, so each is dated after it.
+      for (const one of ["p/hooks", "p", "t", "h"]) utimesSync(join(world, one), new Date(), new Date());
       writeFileSync(door, `#!/bin/bash\n[ "\${BASH_SOURCE[0]}" != "$0" ] || . ${world}/o/tap.sh; ${body}`);
       expect(spawnSync("/bin/bash", [door], { cwd: world, env: { PATH: `${join(world, "b")}:/usr/bin:/bin`, TMPDIR: join(world, "t") } }).status).toBe(0);
       const kept = join(TMP, `${name}-kept`);
@@ -559,12 +561,12 @@ describe("TWICE", () => {
     expect(lines(join(world, "o/sums")).map((one) => one.split("\t")[0])).toEqual(["1001", "000003e9"]);
   }, 60_000);
 
-  test("a world's store of git is the same where the repository borrows its objects from one the fence closes", () => {
+  test("a world's store of git is the same where the repository borrows its objects from one the sandbox closes", () => {
     const repo = repository("borrower");
     writeFileSync(join(repo, ".git/objects/info/alternates"), `${spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: ROOT, encoding: "utf8" }).stdout.trim()}/objects\n`);
     const tags = spawnSync("git", ["for-each-ref", "--format=create %(refname) %(objectname)", "refs/tags"], { cwd: ROOT, encoding: "utf8" }).stdout;
     expect(spawnSync("git", ["update-ref", "--stdin"], { cwd: repo, input: tags }).status).toBe(0);
-    // A run of the fence makes the commit's repository once. Without it, this one is made from the repository that borrows.
+    // A run of the sandbox makes the commit's repository once. Without it, this one is made from the repository that borrows.
     const own = join(process.env["BIONIC_FENCE_RUN"] ?? "", "g");
     const aside = `${own}.aside`;
     const open = (at: string): void => { expect(spawnSync("/bin/chmod", ["-R", "u+w", at]).status).toBe(0); };

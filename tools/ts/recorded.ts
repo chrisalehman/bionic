@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT } from "./fenced.ts";
+import { ROOT } from "./sandbox.ts";
 
 /** The commit whose shell is the definition of right. */
 export function recordedCommit(): string {

@@ -5,12 +5,12 @@ It runs the shell's old test files at the commit named in `COMMIT`, once, and wr
 ## Making them
 
 ```
-bun install --frozen-lockfile                          # first, outside the fence
+bun install --frozen-lockfile                          # first, outside the sandbox
 bash tools/record/record.sh                            # all test files, four at once
 bash tools/record/record.sh stop-check.test.sh         # or those named
 ```
 
-It records only inside the fence, and starts itself through `tools/ts/fenced.ts` when it is started outside. The result goes to the project's untracked `.bionic/recordings/<commit>/`, which every tree finds through git's common folder. Where a guard has put the fence up already, there are two commands: `bun tools/ts/fenced.ts /bin/bash tools/record/record.sh` inside it, then `bash tools/record/record.sh put <the folder it names>` outside.
+It records only inside the sandbox, and starts itself through `tools/ts/sandbox.ts` when it is started outside. The result goes to the project's untracked `.bionic/recordings/<commit>/`, which every tree finds through git's common folder. Where a guard has put the sandbox up already, there are two commands: `bun tools/ts/sandbox.ts /bin/bash tools/record/record.sh` inside it, then `bash tools/record/record.sh put <the folder it names>` outside.
 
 `record.sh same <a> <b>` compares two recordings, apart from the fields `cannot-repeat.tsv` names. It prints each call that differs and where, and ends with 1 if there is one.
 
@@ -43,7 +43,7 @@ Only a test file that passes is recorded from. `ran.tsv` has a line for each: na
 | `objects`, `objects.idx` | Each content once, deflated. A line of the index is `<id> <start> <length>` in `objects`; the id is the SHA-1 of the content. |
 | `output/<test>.txt` | All that a test file wrote, each check line in its place, of the files that failed too. |
 | `sums.tsv` | Sums the shell took of a text that holds a path of the run or a field that cannot repeat: sum, kind, id of the text. |
-| `doors.tsv` | Each door and how many recordings it has. The scripts among them come from the launchers' table, `tools/launchers/doors.tsv`. |
+| `doors.tsv` | Each door and how many recordings it has. The scripts among them are those `scripts.tsv`, beside this file, lists. |
 | `cannot-repeat.tsv` | The fields that cannot repeat, as this folder named them when the recordings were put there. |
 | `began` | The commit, written first: what `--after` goes by. |
 | `made-in` | Three lines: the fixed run folder, the locale, the time zone. |
@@ -94,13 +94,13 @@ It changes five things in its copy of a test file or its prelude. They are taken
 
 - The system's `stat`, named by its whole path, becomes the stand-in.
 - A `sleep` started under another name becomes the system's own.
-- A folder made in `/tmp`, which the fence closes, is made in the world's temp folder.
+- A folder made in `/tmp`, which the sandbox closes, is made in the world's temp folder.
 - Bash's `$RANDOM` becomes the world's next number, from 10001 on. A test writes it into files it commits, and so into the name of every commit after it.
 - The two builds `time-target` starts at once go one after the other.
 
 Every program is slower under the recorder. So that a test does not fail for that, its own short looks are three times as far apart, a deadline it lowers comes up to a second and a half later, and a script of its own that sleeps a second sleeps three. The pinned clock counts what was asked for.
 
-Five test files cannot pass here and are not recorded. Four need a path outside the fence: `one-home` (`/dev/fd/<n>`), `grant` and `detect-probes` (the system's folder for here-documents), `walk-kit` (the system's own `mktemp`). `time-target-2` holds each door to a number of seconds.
+Five test files cannot pass here and are not recorded. Four need a path outside the sandbox: `one-home` (`/dev/fd/<n>`), `grant` and `detect-probes` (the system's folder for here-documents), `walk-kit` (the system's own `mktemp`). `time-target-2` holds each door to a number of seconds.
 
 ## The other files here
 

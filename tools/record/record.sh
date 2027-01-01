@@ -126,9 +126,9 @@ case "$WIDTH$LIMIT" in *[!0-9]*|'') say "a width and a limit are whole numbers";
 
 BUN="${BIONIC_WORKSHOP_BUN:-$(ls -d "$COMMON"/../.bionic/tools/bun-*/bun 2>/dev/null | tail -1)}"
 [ -x "$BUN" ] || { say "no workshop Bun under .bionic/tools; name it in BIONIC_WORKSHOP_BUN"; exit 2; }
-if [ -z "${BIONIC_FENCE_KEEP:-}" ]; then
+if [ -z "${BIONIC_SANDBOX_KEEP:-}" ]; then
   LOG="$(mktemp)"
-  "$BUN" "$TREE/tools/ts/fenced.ts" /bin/bash "$HERE/record.sh" ${NAMED+"${NAMED[@]}"} 2>&1 | tee "$LOG"; rc="${PIPESTATUS[0]}"
+  "$BUN" "$TREE/tools/ts/sandbox.ts" /bin/bash "$HERE/record.sh" ${NAMED+"${NAMED[@]}"} 2>&1 | tee "$LOG"; rc="${PIPESTATUS[0]}"
   kept="$(sed -n 's/^record: kept in //p' "$LOG" | tail -1)"; rm -f "$LOG"
   # A door that is neither recorded nor listed ends the run with 1, and what was recorded is kept all the same.
   [ -z "$kept" ] || put "$kept" || exit 1
@@ -160,7 +160,7 @@ if [ ! -d "$RUN/g" ]; then
     && git -C "$RUN/g" repack -adq && rm "$RUN/g/objects/info/alternates" && chmod -R a-w "$RUN/g" || exit 2
 fi
 [ "$(git -C "$RUN/g" rev-parse main)" = "$COMMIT" ] || { say "this run of the fence has recorded another commit than $COMMIT; start a new one"; exit 2; }
-KEEP="$(mktemp -d "$BIONIC_FENCE_KEEP/recording.XXXXXX")" || exit 2
+KEEP="$(mktemp -d "$BIONIC_SANDBOX_KEEP/recording.XXXXXX")" || exit 2
 export RUN KEEP FIXED GIT LOCALE SYSTEM_PATH LIMIT
 mkdir -p "$KEEP/logs" "$KEEP/calls" "$KEEP/output"; : > "$KEEP/ran.tsv"; printf '%s' "$COMMIT" > "$KEEP/began"
 # A test file is whole when its line in ran.tsv says it is recorded, for that line is written last.
@@ -184,7 +184,7 @@ done < "$KEEP/order"
 rm -f "$KEEP/roster" "$KEEP/timing" "$KEEP/order" "$KEEP/.lock"
 cp "$HERE/cannot-repeat.tsv" "$KEEP/" && printf '%s\n%s\n%s\n' "$FIXED" "$LOCALE" "$(readlink /etc/localtime | sed 's|.*/zoneinfo/||')" > "$KEEP/made-in"
 git -C "$RUN/g" show "$COMMIT:hooks/hooks.json" > "$KEEP/hooks.json" && git -C "$RUN/g" show "$COMMIT:hooks/session-poker.sh" > "$KEEP/verbs.sh"
-$PERL -I"$HERE" "$HERE/finish.pl" doors "$KEEP" "$HERE/unrecorded.tsv" "$TREE/tools/launchers/doors.tsv" "$([ "${#TESTS[@]}" -eq 0 ] && echo whole)"; rc=$?
+$PERL -I"$HERE" "$HERE/finish.pl" doors "$KEEP" "$HERE/unrecorded.tsv" "$HERE/scripts.tsv" "$([ "${#TESTS[@]}" -eq 0 ] && echo whole)"; rc=$?
 rm -f "$KEEP/hooks.json" "$KEEP/verbs.sh"
 printf '%s\n' "$COMMIT" > "$KEEP/commit"
 say "kept in $KEEP"

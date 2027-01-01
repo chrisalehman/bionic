@@ -16,29 +16,19 @@
 // either side changed, the exported names, the folder, IFS, the options, which traps are set, and every file, folder and link
 // left, with its bytes and mode. A file's time is compared where it is older than the run. Not compared: git's index, which
 // holds the disk's own numbers, the work of a trap that did not run, and functions the shell defined.
-//
-// While a translation runs, or the unit makes a call's state, a function of another module whose body is not written yet is
-// answered by the same function of the recorded shell, and so are a library's own lines. A written body is always called as it
-// is, so nothing in a test changes when one lands. The run prints which functions the shell answered for, and
-// `await time.stoodIn()` gives them.
 import "../preload.ts";
-import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { spawnSync as startSync } from "bun";
 import { dlopen } from "bun:ffi";
-import { exit, rcOf, setOptions, settle } from "../../payload/ts/kit/codes.ts";
+import { rcOf, setOptions, settle } from "../../payload/ts/kit/codes.ts";
 import { thisShell } from "../../payload/ts/kit/out.ts";
-import { exportVar, unexport } from "../../payload/ts/kit/proc.ts";
 import { decode, encode } from "../../payload/ts/kit/text.ts";
-import { unwritten } from "../../payload/ts/kit/unwritten.ts";
 import type { LocaleName, Options, Said, Shell, Voice } from "../../payload/ts/shapes.ts";
-import { LIBRARIES, type State } from "../../payload/ts/state.ts";
-import { ROOT } from "../../tools/ts/fenced.ts";
-import { MAP } from "../../tools/ts/map.ts";
+import { ROOT } from "../../tools/ts/sandbox.ts";
 import { recordedCommit } from "../../tools/ts/recorded.ts";
 export { recordedCommit };
 
@@ -94,13 +84,6 @@ export interface Unit<S extends Shell> {
   readonly each?: Call<S>;
   /** The seconds after which a start of the shell is ended. The calls it had not come to the end of are told of. */
   readonly limit?: number;
-  /** The modules whose unwritten functions the shell answers for. Every one of the program, when nothing is said. */
-  readonly callees?: readonly Module[];
-}
-/** A module and the shell file it stands for, by their paths in the repository. */
-export interface Module {
-  readonly module: string;
-  readonly shell: string;
 }
 
 /** Where a class, a range, an order or a length decides: every locale and both versions of bash. */
@@ -112,8 +95,6 @@ export interface Comparison<S extends Shell> {
    * is a script, started as a program of its own; its variables end with it, so what they became is not compared.
    */
   readonly same: (name: string, call: Translated<S>, ...calls: readonly (readonly string[] | Call<S>)[]) => void;
-  /** Asked inside a test: the callees the shell answered for in all calls of this comparison, each by its module and name. */
-  readonly stoodIn: () => Promise<readonly string[]>;
 }
 
 /** Seconds, longer than any batch of calls takes. */
@@ -121,21 +102,14 @@ const LIMIT = 120;
 
 export function comparison<S extends Shell>(unit: Unit<S>): Comparison<S> {
   const wanted: Wanted<S>[] = [];
-  const stoodIn = new Set<string>();
   let found: Promise<readonly (readonly string[])[]> | undefined;
-  const all = (): Promise<readonly (readonly string[])[]> => (found ??= differences(unit, wanted, stoodIn).finally(() => {
-    if (stoodIn.size > 0) process.stdout.write(`the shell answered for ${stoodIn.size} functions that are not written:\n${[...stoodIn].sort().map((one) => `  ${one}\n`).join("")}`);
-  }));
+  const all = (): Promise<readonly (readonly string[])[]> => (found ??= differences(unit, wanted));
   return {
     same: (name, call, ...calls) => {
       const mine = wanted.push({ name, call, calls: calls.map((one) => (isList(one) ? { args: one } : one)) }) - 1;
       test(name, async () => {
         expect((await all())[mine]?.join("\n")).toBe("");
       }, ((unit.limit ?? LIMIT) * 2 + 60) * 1000);
-    },
-    stoodIn: async () => {
-      await all();
-      return [...stoodIn].sort();
     },
   };
 }
@@ -150,7 +124,7 @@ export interface Wanted<S extends Shell> {
 // ---- the shell's copy
 
 /**
- * The repository at that commit, in bionic's folder of the person, which the fenced start has put in the run's folder. It is
+ * The repository at that commit, in bionic's folder of the person, which the sandbox tool has put in the run's folder. It is
  * made once in a run and never changed: a batch that changes it is a fault.
  */
 export function shellCopy(): string {
@@ -198,9 +172,8 @@ interface Ready<S extends Shell> {
   readonly args: readonly string[];
   readonly vars: Readonly<Record<string, unknown>>;
   readonly env: Readonly<Record<string, string>>;
-  /** The names of `env` that are exported after the libraries were loaded, and names that are unset then. */
+  /** The names of `env` that are exported after the libraries were loaded. */
   readonly exported: readonly string[];
-  readonly gone: readonly string[];
   readonly start: Start;
 }
 /** One start of the shell: every call in it has the same bash, locale and environment. */
@@ -215,8 +188,8 @@ const HERE = "{here}";
 /** Old enough that no rule about age takes a given file for a new one. */
 const OLD = 1_767_225_600;
 
-/** Every way in which the translation answers other than the shell, for each function asked about. `stoodIn` gains the callees the shell answered for. */
-export async function differences<S extends Shell>(unit: Unit<S>, wanted: readonly Wanted<S>[], stoodIn = new Set<string>()): Promise<readonly (readonly string[])[]> {
+/** Every way in which the translation answers other than the shell, for each function asked about. */
+export async function differences<S extends Shell>(unit: Unit<S>, wanted: readonly Wanted<S>[]): Promise<readonly (readonly string[])[]> {
   const began = Math.floor(Date.now() / 1000);
   const copy = shellCopy();
   const whole = sizes(copy);
@@ -249,7 +222,7 @@ export async function differences<S extends Shell>(unit: Unit<S>, wanted: readon
             args: (said.args ?? []).map(fill),
             vars: Object.fromEntries(Object.entries<unknown>(said.vars ?? {}).map(([key, value]) => [key, filled(value, fill)])),
             env: Object.fromEntries(Object.entries(env).map(([key, value]) => [key, fill(value)])),
-            exported: Object.entries(env).filter(([key, value]) => value.includes(HERE) || key === "PATH" || key === "TMPDIR").map(([key]) => key), gone: [],
+            exported: Object.entries(env).filter(([key, value]) => value.includes(HERE) || key === "PATH" || key === "TMPDIR").map(([key]) => key),
           });
         }
       }
@@ -290,16 +263,11 @@ export async function differences<S extends Shell>(unit: Unit<S>, wanted: readon
   modes();
 
   const found: string[][] = wanted.map((one) => (one.calls.length === 0 ? [`${one.name}: no call of it is given, so nothing is shown`] : []));
-  const callees = await standing(unit, copy, batch, stoodIn);
-  try {
-    for (const [i, one] of calls.entries()) {
-      const right = shell[i];
-      if (right === undefined) continue;
-      const said = typeof right === "string" ? [right] : apart(one, right, await tsSide(unit, one, ran.get(one.start.n), batch, began, callees), unit.leaks ?? []);
-      if (said.length > 0) found[one.owner]?.push(`${one.label}\n${said.map((line) => `  ${line}`).join("\n")}`);
-    }
-  } finally {
-    callees.end();
+  for (const [i, one] of calls.entries()) {
+    const right = shell[i];
+    if (right === undefined) continue;
+    const said = typeof right === "string" ? [right] : apart(one, right, await tsSide(unit, one, ran.get(one.start.n), batch, began), unit.leaks ?? []);
+    if (said.length > 0) found[one.owner]?.push(`${one.label}\n${said.map((line) => `  ${line}`).join("\n")}`);
   }
   const now = sizes(copy);
   const touched = [...new Set([...whole.keys(), ...now.keys()])].filter((path) => whole.get(path) !== now.get(path));
@@ -520,14 +488,13 @@ function answersOf(base: string): ReadonlyMap<number, Answered> {
 }
 
 /** The lines of a call. `input` is what bash reads its standard input from, as it is written after `<`. */
-function callText<S extends Shell>(one: Ready<S>, input: string, words?: string): string {
+function callText<S extends Shell>(one: Ready<S>, input: string): string {
   const { said, name } = one;
   const named = Object.entries(said.named ?? {}).map(([key, value]) => `${key}=${quoted(one.fill(value))} `).join("");
-  const command = words ?? (name.includes("/") ? `exec "$BASH" ${quoted(resolve(one.fill("{shell}"), name))}` : name);
+  const command = name.includes("/") ? `exec "$BASH" ${quoted(resolve(one.fill("{shell}"), name))}` : name;
   return [
     "(",
     `cd ${quoted(one.here)} || exit`,
-    ...one.gone.map((key) => `unset ${key}`),
     ...one.exported.map((key) => `export ${key}=${quoted(one.env[key] ?? "")}`),
     ...Object.entries(one.vars).map(([key, value]) => assignment(key, value)),
     ...(said.at === undefined || one.start.version.startsWith("3.") ? [] : [`_call_clock ${said.at}`]),
@@ -535,7 +502,7 @@ function callText<S extends Shell>(one: Ready<S>, input: string, words?: string)
     ...(said.options?.nocasematch === true ? ["shopt -s nocasematch"] : []),
     ...(said.before === undefined ? [] : [one.fill(said.before.shell)]),
     `${named}${command} ${one.args.map(quoted).join(" ")}`,
-    `_call_end $? ${one.n}${words === undefined ? "" : " from"}`,
+    `_call_end $? ${one.n}`,
     `) <${input} >&17 2>&18 17>&- 18>&-`,
     `_call_done $? ${one.n}`,
   ].join("\n");
@@ -586,28 +553,23 @@ interface Heard {
   readonly before: Held;
 }
 
-/** The answer to a call but for the files it left, with the file of each function where they were asked for; or why there is none. */
-function heardOf<S extends Shell>(one: Ready<S>, loaded: Loaded | undefined): (Omit<Heard, "files"> & { readonly from: string }) | string {
+/** The answer to a call, or why there is none. */
+function shellAnswer<S extends Shell>(one: Ready<S>, loaded: Loaded | undefined, began: number): Heard | string {
   if (loaded === undefined || loaded.fault !== undefined) return loaded?.fault ?? "the shell did not start";
   const answer = loaded.answers.get(one.n);
   if (answer === undefined) return `the shell made no such call, or did not come to its end: ${loaded.said}`;
   const held = loaded.held;
   const env = new Map([...held.env, ...Object.entries(one.env)]);
-  for (const name of one.gone) env.delete(name);
   const vars = new Map(held.vars);
   for (const [name, value] of Object.entries(one.vars)) {
     if (value === undefined) vars.delete(name);
     else vars.set(name, valuesOf(value));
   }
-  const [traps = "", from = "", ...state] = (answer.after ?? "").split("\0");
+  const [traps = "", ...state] = (answer.after ?? "").split("\0");
   const after = answer.after !== undefined && !one.name.includes("/")
     ? { ...heldOf(state.join("\0")), traps: [...traps.matchAll(/^(?:trap -- .*|.*') (?:SIG)?(EXIT|HUP|INT|QUIT|TERM|USR1|ALRM)$/gm)].map((found) => found[1] ?? "").sort() }
     : undefined;
-  return { out: answer.out, err: answer.err, rc: answer.rc, from, before: { ...held, env, vars }, ...(after === undefined ? {} : { after }) };
-}
-function shellAnswer<S extends Shell>(one: Ready<S>, loaded: Loaded | undefined, began: number): Heard | string {
-  const heard = heardOf(one, loaded);
-  return typeof heard === "string" ? heard : { ...heard, files: left(one.here, began) };
+  return { out: answer.out, err: answer.err, rc: answer.rc, files: left(one.here, began), before: { ...held, env, vars }, ...(after === undefined ? {} : { after }) };
 }
 
 const SHELL_NAMES: ReadonlySet<string> = new Set(Object.keys(thisShell()));
@@ -617,13 +579,12 @@ function varsOf(st: Shell): readonly (readonly [string, unknown])[] {
   return [...fields.filter(([name]) => !SHELL_NAMES.has(name)), ...Object.entries(st.ownLocale)];
 }
 
-async function tsSide<S extends Shell>(unit: Unit<S>, one: Ready<S>, loaded: Loaded | undefined, batch: string, began: number, callees: Standing<S>): Promise<Heard> {
+async function tsSide<S extends Shell>(unit: Unit<S>, one: Ready<S>, loaded: Loaded | undefined, batch: string, began: number): Promise<Heard> {
   let out = "";
   let err = "";
   const [major = "", minor = ""] = (loaded?.bash ?? "").split(".");
   // As on the shell's side, the libraries load in the batch's folder and with nothing of the call; its own folder and exported
-  // names come after. What is not written is answered from here on, since a state may load its libraries.
-  callees.begin(one, loaded ?? NONE);
+  // names come after.
   const st = unit.state({
     ...thisShell(), env: { ...exportedAtLoad(one.start, batch), PWD: batch }, PWD: batch, pid: loaded?.pid ?? 0, bash: { major: Number(major), minor: Number(minor) },
     out: (text) => { out += text; }, err: (text) => { err += text; },
@@ -633,7 +594,6 @@ async function tsSide<S extends Shell>(unit: Unit<S>, one: Ready<S>, loaded: Loa
   st.env = { ...st.env, ...one.env, PWD: one.here };
   const fields = new Map(varsOf(st));
   for (const name of one.exported) if (typeof fields.get(name) === "string") Object.assign(st, { [name]: one.env[name] });
-  callees.begin(one, loaded ?? NONE, new Map(varsOf(st)));
   Object.assign(st, one.vars);
   setOptions(st, one.said.options ?? {});
   one.said.before?.ts(st);
@@ -658,7 +618,6 @@ async function tsSide<S extends Shell>(unit: Unit<S>, one: Ready<S>, loaded: Loa
   } catch (error) {
     err += `the translation broke: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`;
   } finally {
-    callees.done();
     closeSync(input);
     setSystemTime();
   }
@@ -709,214 +668,10 @@ function left(root: string, began: number): Left[] {
   return found;
 }
 
-// ---- a callee that is not written, answered by the shell
+// ---- the comparison
 
-/** The body the declaring tool gives a function until it is written, with its arguments and its shape. No other body is taken for one. */
-const EMPTY = /^export (?:async )?function (\w+)(?:<[^(]*>)?\(st: ([^,)]*)(?:, (.*))?\): (.*) \{\n {2}return unwritten\("\1"\);\n\}$/gm;
-export interface Empty {
-  readonly name: string;
-  /** Whether it writes to standard output as it goes. */
-  readonly voice: boolean;
-  readonly params: string;
-  /** What it answers, without the `Later<…>` of one that waits. */
-  readonly shape: string;
-  readonly later: boolean;
-}
-export function emptyBodies(module: string): readonly Empty[] {
-  return [...module.matchAll(EMPTY)].map(([, name = "", state = "", params = "", type = ""]) => {
-    const [, inner] = /^Later<(.*)>$/.exec(type) ?? [];
-    return { name, voice: state.endsWith("Voice"), params, shape: inner ?? type, later: inner !== undefined };
-  });
-}
-/** Every module of the program and the workshop, by the map of functions. */
-function programModules(): readonly Module[] {
-  const rows = readFileSync(join(ROOT, MAP), "utf8").split("\n").filter((line) => line !== "" && !line.startsWith("#")).slice(1).map((line) => line.split("\t"));
-  const found = new Map(rows.map(([shell = "", , module = ""]) => [module, shell]));
-  return [...found].filter(([module]) => module.endsWith(".ts")).map(([module, shell]) => ({ module, shell }));
-}
-
-/** The fields of the program's state that hold a number, or an empty text while it is not set. */
-const NUMBERS: ReadonlySet<string> = new Set([...readFileSync(join(ROOT, "payload/ts/state.ts"), "utf8").matchAll(/(\w+): number \| "";/g)].map(([, name = ""]) => name));
 /** What bash keeps for itself in the environment: no call hands it over. */
 const BASH_KEEPS: ReadonlySet<string> = new Set(["PWD", "OLDPWD", "SHLVL", "_"]);
-/** Variables a callee set and the state has no field for. The next callee finds them, and a subshell's copy of the state holds its own. */
-const UNHELD = Symbol("unheld");
-type WithUnheld = Shell & Partial<Voice> & { [UNHELD]?: ReadonlyMap<string, unknown> };
-
-/** What stands in for the unwritten callees of a batch of calls, from here to `end`. */
-interface Standing<S extends Shell> {
-  /** `first` is what the state held as the call began; it is not there while the unit makes the state. */
-  readonly begin: (one: Ready<S>, loaded: Loaded, first?: ReadonlyMap<string, unknown>) => void;
-  readonly done: () => void;
-  readonly end: () => void;
-}
-type Exports = Record<string, (st: WithUnheld, ...args: readonly unknown[]) => Said | Promise<Said>>;
-
-async function standing<S extends Shell>(unit: Unit<S>, copy: string, batch: string, stoodIn: Set<string>): Promise<Standing<S>> {
-  /** The call being compared, the shell as it was before it, and what the state held as it began. */
-  let now: { readonly one: Ready<S>; readonly loaded: Loaded; readonly first: ReadonlyMap<string, unknown> | undefined } | undefined;
-  /** The libraries whose own lines run now. What one of them needs is loaded before it is done, so the shell is not given it whole. */
-  const running: string[] = [];
-  /** What a library's own lines did as a state was made. Every state of one start of the shell is made alike, so the shell is asked once. */
-  const made = new Map<string, Omit<Heard, "files"> & { readonly loaded: ReadonlySet<string> }>();
-  const ends: (() => void)[] = [];
-  let starts = 0;
-
-  const answer = (at: Module, exports: Exports, callee: Empty, st: WithUnheld, args: readonly unknown[]): Said => {
-    if (now === undefined) return unwritten(callee.name);
-    const { one, loaded, first } = now;
-    const label = `${at.module} ${callee.name}`;
-    const refuse = (why: string): never => {
-      throw new Error(`${label} is not written, and the shell cannot answer for it: ${why}`);
-    };
-    // A state is made from nothing: only what it has loaded by then is there.
-    const { load = [], take = [] } = first === undefined ? {} : unit;
-    const compared = loaded.from.get(one.name);
-    if (one.name === at.shell || compared === at.shell || (compared === CALL && (unit.take ?? []).includes(at.shell) && one.name in exports)) refuse(`${one.name}, which is compared, is of the same module, and a unit writes its own`);
-    if (Object.keys(st.standIns).length > 0) refuse(`the shell knows nothing of the functions in \`standIns\`: ${Object.keys(st.standIns).join(", ")}`);
-    if (!existsSync(st.PWD)) refuse(`there is no folder ${st.PWD}`);
-
-    // The arguments, by the names the declaration gives them.
-    const texts = [...args];
-    const feeds = callee.params.startsWith("input: ") ? texts.shift() : undefined;
-    const given = /(?:^|, )given: \{/.exec(callee.params);
-    const named = given === null ? undefined : texts.splice(callee.params.slice(0, given.index).split(", ").filter((name) => name !== "" && !name.startsWith("input: ")).length, 1)[0];
-    while (texts.length > 0 && texts.at(-1) === undefined) texts.pop();
-    const text = (value: unknown): string => (typeof value === "string" ? value : refuse(`it is handed ${value === undefined ? "nothing before a text" : `a value of type ${typeof value}`}, and the shell takes texts alone`));
-
-    // The state as the shell holds it: what differs from the first state, and what the call was given by name.
-    const same = (name: string, value: unknown): boolean => first === undefined ? valuesOf(value)?.some((one) => one !== "") !== true : first.has(name) && (Object.is(first.get(name), value) || (valuesOf(value) !== undefined && JSON.stringify(valuesOf(value)) === JSON.stringify(valuesOf(first.get(name)))));
-    const held = new Map(varsOf(st));
-    const vars = Object.fromEntries([
-      ...[...(first?.keys() ?? [])].filter((name) => !held.has(name)).map((name) => [name, undefined] as const),
-      ...[...held].filter(([name, value]) => (first !== undefined && name in one.vars) || !same(name, value)), ...(st[UNHELD] ?? []),
-    ]);
-    const env = Object.fromEntries(Object.entries(st.env).filter(([name]) => !BASH_KEEPS.has(name)));
-    const own = callee.name === "load";
-    const asked: Ready<S> = {
-      ...one, n: 0, name: callee.name, here: st.PWD, fill: (words) => words, args: own ? [resolve(copy, at.shell)] : texts.map(text), vars, env, exported: Object.keys(env),
-      gone: [...loaded.held.env.keys(), ...Object.keys(one.env)].filter((name) => !(name in env) && !BASH_KEEPS.has(name)),
-      said: { named: Object.fromEntries(entriesOf(named).flatMap(([name, value]) => (value === undefined ? [] : [[name, text(value)]]))), options: st.options, ...(first === undefined || one.said.at === undefined ? {} : { at: one.said.at }) },
-    };
-
-    // What the script loaded meanwhile is loaded here too, and the callee's own file, which the program holds from the start.
-    // A script's functions are taken last, so that no other script's function of that name is the one that answers.
-    const isLibrary = (path: string): boolean => LIBRARIES.has(path) || (unit.load ?? []).includes(path);
-    const library = isLibrary(at.shell);
-    const there: ReadonlySet<string> = first === undefined ? new Set() : loadedFiles(loaded.from);
-    const more = [...new Set([...st.loaded, ...(library && !own ? [at.shell] : [])])].filter((path) => !there.has(path) && !load.includes(path) && !take.includes(path) && !running.includes(path));
-    const taken = [...take, ...more.filter((path) => !isLibrary(path))];
-    const sources: Sources = { self: sourcesOf(unit).self, load: [...load, ...more.filter(isLibrary)], take: library ? taken : [...taken.filter((path) => path !== at.shell), at.shell] };
-    const base = join(batch, `callee-${starts++}`);
-    if (feeds !== undefined) writeFileSync(`${base}.in`, encode(text(feeds)));
-    const input = feeds !== undefined ? quoted(`${base}.in`) : first === undefined ? "/dev/null" : "&0";
-    const words = callText(asked, input, own ? "." : `_call_callee ${callee.name}`);
-    const key = first === undefined && own ? JSON.stringify([one.start.n, sources, words]) : "";
-    const known = made.get(key);
-    if (known !== undefined) return takeBack(st, callee, known, known.loaded, refuse);
-    const lines = written(copy, batch, base, one.start, sources, [words]);
-    if (typeof lines === "string") return refuse(lines);
-    const limit = unit.limit ?? LIMIT;
-    const ran = answering(base, (said, ...answers) => startSync({ cmd: [one.start.bash, ...lines.words], cwd: batch, env: lines.env, detached: true, stdio: [0, said, said, ...answers], timeout: limit * 1000, killSignal: "SIGKILL" }));
-    ends.push(() => { endAll(ran.pid); });
-    const after = loadedOf(copy, base, ran.exitedDueToTimeout === true ? endedAfter(limit) : "");
-    if (after.fault === undefined && !own && after.from.get(callee.name) !== (library ? at.shell : CALL)) refuse(`${at.shell} of the recorded shell has no such function`);
-    const heard = heardOf(asked, after);
-    if (typeof heard === "string") return refuse(heard);
-    stoodIn.add(label);
-    const gained = new Set([...loadedFiles(filesOf(copy, heard.from))].filter((path) => !loadedFiles(after.from).has(path)));
-    if (key !== "") made.set(key, { ...heard, loaded: gained });
-    return takeBack(st, callee, heard, gained, refuse);
-  };
-
-  const loads = new Map<string, (st: State) => void>();
-  for (const at of unit.callees ?? programModules()) {
-    const path = resolve(ROOT, at.module);
-    const empty = emptyBodies(readFileSync(path, "utf8"));
-    if (empty.length === 0) continue;
-    const exports: Exports = await import(path);
-    for (const callee of empty) {
-      const spy = spyOn(exports, callee.name).mockImplementation(callee.later ? async (st, ...args) => answer(at, exports, callee, st, args) : (st, ...args) => answer(at, exports, callee, st, args));
-      ends.push(() => { spy.mockRestore(); });
-      if (callee.name === "load") loads.set(at.shell, (st) => { answer(at, exports, callee, st, []); });
-    }
-  }
-  // The table of the libraries holds each `load` itself, so a new one in the module is not met through it.
-  const table = new Map(LIBRARIES);
-  const spy = spyOn(LIBRARIES, "get").mockImplementation((path) => {
-    const own = loads.get(path) ?? table.get(path);
-    return own === undefined ? undefined : (st) => {
-      running.push(path);
-      try {
-        own(st);
-      } finally {
-        running.pop();
-      }
-    };
-  });
-  ends.push(() => { spy.mockRestore(); });
-  return {
-    begin: (one, loaded, first) => { now = { one, loaded, first }; },
-    done: () => { now = undefined; },
-    end: () => { for (const end of ends) end(); },
-  };
-}
-
-/** Puts what the shell's function did to its script into the state, and gives what it answered in the shape its declaration has. */
-function takeBack(st: WithUnheld, { shape, voice }: Empty, heard: Omit<Heard, "files">, loaded: ReadonlySet<string>, refuse: (why: string) => never): Said {
-  st.err(heard.err);
-  if (heard.after === undefined) {
-    st.out?.(heard.out);
-    return exit(heard.rc);
-  }
-  const { before, after } = heard;
-  if (after.traps.length > 0) refuse(`it set a trap, for ${after.traps.join(" and ")}, whose work is shell`);
-  if (loaded.size > 0) st.loaded = new Set([...st.loaded, ...loaded]);
-  if (after.PWD !== st.PWD) {
-    st.env = { ...st.env, OLDPWD: st.PWD, PWD: after.PWD };
-    st.PWD = after.PWD;
-  }
-  st.IFS = after.IFS;
-  setOptions(st, { pipefail: after.options.includes("pipefail"), nounset: after.options.includes("nounset"), noglob: after.options.includes("noglob"), nocasematch: after.options.includes("nocasematch") });
-
-  const exported = moved(before.env, after.env).filter((name) => !BASH_KEEPS.has(name));
-  for (const name of exported) {
-    const value = after.env.get(name);
-    if (typeof value === "string") exportVar(st, name, value);
-    else unexport(st, name);
-  }
-  const fields = new Map(varsOf(st));
-  for (const name of new Set([...moved(before.vars, after.vars), ...exported])) {
-    const values = valuesOf(after.vars.get(name) ?? after.env.get(name));
-    if (fields.has(name) && !isLocaleName(name)) Object.assign(st, { [name]: fieldOf(name, fields.get(name), values, refuse) });
-    else if (after.env.has(name) || before.env.has(name) && !after.vars.has(name)) continue;
-    else if (isLocaleName(name)) {
-      const { [name]: _, ...others } = st.ownLocale;
-      st.ownLocale = values?.[0] === undefined ? others : { ...others, [name]: values[0] };
-    }
-    else st[UNHELD] = new Map([...(st[UNHELD] ?? []), [name, values]]);
-  }
-
-  if (/^(?:Prints(?:Status|Sets)<|PrintsStatus$|Answer)/.test(shape)) return { out: heard.out, rc: heard.rc };
-  if (shape === "Prints") return heard.out;
-  // A function that neither gives a text nor has a voice prints what no caller hears.
-  if (voice) st.out?.(heard.out);
-  if (/^(?:StatusOnly|SetsStatus|Status)(?:<|$)/.test(shape)) return heard.rc;
-  if (shape === "Acts" || shape.startsWith("Sets<")) return undefined;
-  return refuse(`it came back, and it is declared as ${shape}`);
-}
-const entriesOf = (value: unknown): readonly (readonly [string, unknown])[] => (typeof value === "object" && value !== null ? Object.entries(value) : []);
-/** A variable of the shell as its field holds it. */
-function fieldOf(name: string, was: unknown, values: readonly string[] | undefined, refuse: (why: string) => never): unknown {
-  if (Array.isArray(was)) return values ?? [];
-  const [text = "", ...rest] = values ?? [];
-  if (rest.length > 0) return refuse(`it made ${name} a list, and the state holds a text`);
-  if (typeof was !== "number" && !NUMBERS.has(name)) return text;
-  if (text === "" && NUMBERS.has(name)) return text;
-  return /^-?\d+$/.test(text) ? Number(text) : refuse(`it set ${name} to ${JSON.stringify(text)}, and the state holds a number`);
-}
-
-// ---- the comparison
 
 function apart<S extends Shell>(one: Ready<S>, shell: Heard, ts: Heard, leaks: readonly string[]): string[] {
   const found: string[] = [];

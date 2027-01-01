@@ -57,14 +57,13 @@ sub world {
 
 # ---- the doors
 
-# The scripts started by name: those of the launchers' table that start the program and that no registration starts, and the
-# two that have no launcher, since they put the plugin in place and take it away. An empty list would owe no recording.
+# The scripts started by name, as the list says them. An empty list would owe no recording, so it is refused.
 sub scripts {
-  my ($table, %registered) = @_;
+  my ($table) = @_;
   open my $h, '<', $table or do { print STDERR "record: the table of scripts cannot be read: $table\n"; exit 1 };
-  my @named = grep { !$registered{$_} } map { /^([^#\t]+)\tprogram(?:\t|$)/ ? $1 : () } <$h>;
+  my @named = map { /^([^#\s]\S*)$/ ? $1 : () } <$h>;
   @named or do { print STDERR "record: no script to count is named in $table\n"; exit 1 };
-  (@named, qw(payload/scripts/setup.sh payload/scripts/remove.sh));
+  @named;
 }
 # The registrations, each named `<event>[<matcher>] <script> <arguments>`; the verbs; and the scripts started by name.
 sub doors {
@@ -79,7 +78,7 @@ sub doors {
   my $code = World::slurp("$kept/verbs.sh"); my %verb;
   for ($code =~ /^  ([a-z|-]+)\) (?:poker_verb_\w+|if \[ "\$\{1:-\}" = --watch \])/mg) { $verb{$_} = 1 for split /\|/ }
   $verb{$_} = 1 for qw(duty interval share);
-  my %script = map { $_ => 1 } scripts($table, map { $_->[3] => 1 } @reg);
+  my %script = map { $_ => 1 } scripts($table);
   push @doors, map { "verb $_" } sort keys %verb; push @doors, 'monitor hooks/watch.sh --relay', map { "script $_" } sort keys %script;
 
   my $read = -e "$kept/objects" ? reader($kept) : undef; my %other;
