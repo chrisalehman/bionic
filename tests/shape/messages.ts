@@ -25,8 +25,11 @@ const SAID: Readonly<Record<string, readonly string[]>> = { Said: ["rule", "says
 
 // ---- a sentence, which is a sentence by its words alone: no type tells it from another text, so the words are what is read
 
-/** Four words in a row are a sentence or a good part of one. A name, a command and a mark of a document are shorter, and words with a comma after each are a list. */
-const SENTENCE = /(?![A-Za-z][a-z'’]*(?:, [A-Za-z][a-z'’]*){3})[A-Za-z][a-z'’]*(?:,? [A-Za-z][a-z'’]*){3}/;
+/**
+ * Four words in a row are a sentence or a good part of one. A name, a command and a mark of a document are shorter, and words with a comma after each are a list.
+ * texts.ts writes `value` for a value it finds no words of, so four of those in a row say nothing: one word of the file's own among the four has to stand there.
+ */
+const SENTENCE = /(?!\w*(?<=\bvalue)(?:,? value){3}\b)(?![A-Za-z][a-z'’]*(?:, [A-Za-z][a-z'’]*){3})[A-Za-z][a-z'’]*(?:,? [A-Za-z][a-z'’]*){3}/;
 const IS_THE_SAME = new Set([SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken]);
 /**
  * A sentence that is no wording: what a rule decides, be the rule made here or by a function that makes it of this, which the printed
