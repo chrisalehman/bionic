@@ -88,6 +88,9 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const reviews: EntryOf<RunEntry, "review-recorded">[] = [];
   const findings: EntryOf<RunEntry, "finding-recorded">[] = [];
   const resolutions: EntryOf<RunEntry, "cause-resolved">[] = [];
+  const causeLinks: EntryOf<RunEntry, "cause-linked">[] = [];
+  const causeSentences: EntryOf<RunEntry, "cause-sentence-given">[] = [];
+  const diagnoses: EntryOf<RunEntry, "diagnosis-recorded">[] = [];
   const planChanges: EntryOf<RunEntry, "plan-changed">[] = [];
   const pendingActionsTold: EntryOf<RunEntry, "pending-action-told">[] = [];
   const notifications: EntryOf<RunEntry, "notification-sent">[] = [];
@@ -228,6 +231,15 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
       case "cause-resolved":
         resolutions.push(said(at, entry));
         return null;
+      case "cause-linked":
+        causeLinks.push(said(at, entry));
+        return null;
+      case "cause-sentence-given":
+        causeSentences.push(said(at, entry));
+        return null;
+      case "diagnosis-recorded":
+        diagnoses.push(said(at, entry));
+        return null;
       case "opinion-asked":
         opinions.set(entry.opinion, { asked: said(at, entry), given: null });
         return null;
@@ -303,6 +315,9 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
     reviews,
     findings,
     resolutions,
+    causeLinks,
+    causeSentences,
+    diagnoses,
     opinions: [...opinions.values()],
     pendingActionsTold,
     pendingActionsAcknowledged: [...acknowledged.values()].flatMap((ofAction) => [...ofAction.values()]),
