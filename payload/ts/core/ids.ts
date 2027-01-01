@@ -20,13 +20,21 @@ export type WorktreeId = Id<"worktree">;
 /** It names no text, because the text comes from outside and may be anything. */
 export interface IdRefusal {
   readonly of: string;
-  readonly why: "empty" | "too-long" | "character";
+  readonly why: "empty" | "too-long" | "character" | "form";
 }
 
 /** With an ending, an id of this length still fits the 255 bytes a file's name may have. */
 const LONGEST = 128;
 
-const isId = <Kind extends string>(_: Kind, text: string): text is Id<Kind> => text.length <= LONGEST && /^[A-Za-z0-9_-]+$/.test(text);
+/**
+ * The kinds whose ids are written in one form alone: a commit by the whole name git gives it, and a SHA-256. Without it a branch's
+ * name would pass for a commit, and what was shown at one commit would stand for whatever the branch holds later.
+ */
+const FORMS: ReadonlyMap<string, RegExp> = new Map([["commit", /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/], ["digest", /^[0-9a-f]{64}$/]]);
+
+const CHARACTERS = /^[A-Za-z0-9_-]+$/;
+const isId = <Kind extends string>(kind: Kind, text: string): text is Id<Kind> =>
+  text.length <= LONGEST && CHARACTERS.test(text) && FORMS.get(kind)?.test(text) !== false;
 
 /**
  * The one maker of an id. It admits letters, digits, `-` and `_`, so an id can be a file's name and never a way out of a
@@ -34,7 +42,7 @@ const isId = <Kind extends string>(_: Kind, text: string): text is Id<Kind> => t
  */
 export function parseId<const Kind extends string>(kind: Kind, text: string): Result<Id<Kind>, IdRefusal> {
   if (isId(kind, text)) return succeeded(text);
-  return failed({ of: kind, why: text === "" ? "empty" : text.length > LONGEST ? "too-long" : "character" });
+  return failed({ of: kind, why: text === "" ? "empty" : text.length > LONGEST ? "too-long" : CHARACTERS.test(text) ? "form" : "character" });
 }
 
 declare const fixed: unique symbol;
