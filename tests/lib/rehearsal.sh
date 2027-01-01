@@ -491,6 +491,9 @@ _rh_replay() {
   _rh_stopped w-structure-whole-2 || return 1
   _rh_review w-adversarial-whole-2 adversarial whole "$RH_BASE" "$(_rh_head)" fail || return 1
   _rh_stopped w-adversarial-whole-2 || return 1
+  for f in structure adversarial; do
+    _rh_poker "the $f cause called to be fixed" finding-move "record/wave-x/w-$f-whole-2.md#1" fix --why 'the change reaches no caller' || return 1
+  done
   _rh_addrow '| T5 | 4 | build | Answer the finding of both failed reviews. A caller reaches the library change. The caller and the library agree again. · born: review | — | 10 | REQ-1 | payload/scripts/lib/english.sh, tests/rehearsal-row.test.sh | — |' T5 'no caller reaches the library change · removed by: a caller' \
     && _rh_cell "the release row waits on the fix" T2 deps=T5 && _rh_cell "the integrate row waits on the fix" T4 deps=T5 \
     && { [ "${DOOR_LIVE_ROW:-}" != 1 ] || _rh_cell "the close row waits on the fix" T9 deps=T5; } \

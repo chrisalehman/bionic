@@ -34,7 +34,7 @@ STOP_GATE="$(cd "$(mktemp -d)" && pwd -P)/gate"
 mkdir -p "$STOP_GATE/requests" "$STOP_GATE/cost"
 printf '5:0.1:30:1000\n' > "$STOP_GATE/cost/fixture.test.sh"
 export BIONIC_GATE_DIR="$STOP_GATE"
-export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
+export BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0
 
 . "$(dirname "$0")/lib/landed-cost.sh" || { echo "stop: cannot load lib/landed-cost.sh — suite refuses to run"; exit 1; }
 . "$(dirname "$0")/lib/plan-fixture.sh" || { echo "stop: cannot load lib/plan-fixture.sh — suite refuses to run"; exit 1; }
@@ -92,7 +92,7 @@ fire() {  # <project> <event> <stop_hook_active> [extra JSON object]
     '{session_id:$s,transcript_path:$t,cwd:$c,hook_event_name:$e,stop_hook_active:$a,background_tasks:[]} + $x')
   STOP_D="$d"; STOP_SID="$SID"
   STOP_OUT=$(env HOME="$home" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" \
-    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 BIONIC_PROBE_SWAP_PCT=0 \
+    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 \
     bash "$HOOK" <<< "$payload" 2>"$STOP_ERRFILE")
   STOP_RC=$?
   STOP_ERR=$(cat "$STOP_ERRFILE" 2>/dev/null)
@@ -188,18 +188,8 @@ s7_transcript() {  # <file> <tick output> [extra assistant tool_use name]
   } > "$f"
 }
 
-s7_fire() {  # <project> <transcript>
-  local home
-  home=$(cd "$(mktemp -d)" && pwd -P)
-  local payload
-  payload=$(jq -nc --arg c "$1" --arg t "$2" --arg s "$SID" --argjson a "${S7_ACTIVE:-false}" \
-    '{session_id:$s,transcript_path:$t,cwd:$c,hook_event_name:"Stop",stop_hook_active:$a,background_tasks:[]}')
-  STOP_D="$1"; STOP_SID="$SID"
-  STOP_OUT=$(env HOME="$home" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" \
-    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 BIONIC_PROBE_SWAP_PCT=0 \
-    bash "$HOOK" <<< "$payload" 2>"$STOP_ERRFILE")
-  STOP_RC=$?
-  STOP_ERR=$(cat "$STOP_ERRFILE" 2>/dev/null)
+s7_fire() {  # <project> <transcript> — a plain Stop over that transcript
+  fire "$1" Stop "${S7_ACTIVE:-false}" "$(jq -nc --arg t "$2" '{transcript_path:$t}')"
 }
 
 require_helpers s7_fixture s7_transcript s7_fire
@@ -352,10 +342,10 @@ expect_eq "8g: AC-16.1 a correction's tree counted from its recorded base: only 
 
 section "9: the fill refusal's headline names only the rows the turn left out (wave-20 T11b; review R4; wave-36 T32)"
 
-# reader_at_work <project> <plan> -> a researcher at work for the run: with no agent at work a writer needs no room.
-reader_at_work() {
-  roster_row_fixture session="$SID" name=res-1 agent_id=ares1 launched_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" duration="4 hours" \
-    subagent_type=bionic:researcher deliverable= plan="$2" >> "$1/.bionic/tmp/roster-$SID.state"
+# writer_at_work <project> <plan> -> a writer at work for the run: with none at work a first writer needs no room.
+writer_at_work() {
+  roster_row_fixture session="$SID" name=wrt-1 agent_id=awrt1 launched_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)" duration="4 hours" \
+    subagent_type=bionic:implementor deliverable= plan="$2" >> "$1/.bionic/tmp/roster-$SID.state"
 }
 # A launched row stays in the ready set until ledgered `active`, so the refusal subtracts the turn's launches by dispatch name.
 s9_fixture() {  # [<row>] [<working branch>] -> project dir; a page at 15 with T13, T14 and <row> pending, writers=8
@@ -395,9 +385,7 @@ s9_headline() { headline_of; }
 stop_led() { /usr/bin/grep '^run/v1|ev=stop|' "$(run_log "${1%/record/*}/plans/epic-99-fixture/${1##*/}.plan.md")" 2>/dev/null; }  # <record dir> -> its run's stop events
 require_helpers s9_fixture s9_transcript s9_headline stop_led
 
-# The width is pinned with a warm, clear ring so `pressure_level 8` answers 8 whatever this machine is doing.
-S9_RING="$(mktemp)"; printf '1700000000|80|0|1.0|8\n' > "$S9_RING"
-export BIONIC_PRESSURE_RING="$S9_RING" BIONIC_NOW_EPOCH=1700000000
+export BIONIC_NOW_EPOCH=1700000000
 
 S9_D="$(s9_fixture)"
 roster_row_fixture status=intended session="$SID" name=w9-T13 agent_id=aw9T130000000001 deliverable= \
@@ -416,8 +404,7 @@ expect_contains "9d: …as the reason does" "T14" "$(reason_of)"
 expect_absent "9e: T11b the row this turn launched is never named as missed, pending or not" \
   "T13" "$(s9_headline)$(reason_of | sed -E 's#[^ ]*session-poker\.sh##g')"
 S9_LED="$(stop_led "$S9_D/.bionic/docs/record/wave-09-fixture")"
-expect_contains "9f: …and the ledger's ready set is still the plan's, both rows" "|ready=T13,T14|" "$S9_LED"
-expect_contains "9g: …with one row missed, not two" "|missed=1" "$S9_LED"
+expect_contains "9f: …and the stop event names the row launched and the one left idle" "|launched=w9-T13|idle=T14|" "$S9_LED"
 
 S9_D0="$(s9_fixture)"
 S9_TX0="$(mktemp)"; s9_transcript "$S9_TX0"
@@ -438,12 +425,7 @@ expect_eq "9w2: a session the hook never refused has no duty, and the verb says 
   "poker: no duty — the turn-end hook has named none in this session" "$S9_NONE"
 
 S9_LED0="$(stop_led "$S9_D0/.bionic/docs/record/wave-09-fixture")"
-S9_FREE="$(printf '%s\n' "$S9_LED" | sed -n 's/.*|free=\([0-9]*\)|.*/\1/p')"
-expect_true "9n: T16 the ledger line carries a free count to compare room against" test -n "$S9_FREE"
-expect_contains "9o: T16 the row this turn did not launch is idle, the one it launched is not" \
-  "|idle=T14|room=$S9_FREE" "$S9_LED"
-expect_contains "9p: T16 a turn that launched nothing leaves both ready rows idle" \
-  "|idle=T13,T14|room=" "$S9_LED0"
+expect_contains "9p: a turn that launched nothing leaves both ready rows idle" "|launched=|idle=T13,T14|" "$S9_LED0"
 
 S9_D8="$(s9_fixture)"
 S9_P8="$S9_D8/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
@@ -458,18 +440,23 @@ expect_true "9l: …and keeps to 100 columns" test "$(printf '%s' "$(s9_headline
 expect_contains "9m: …while the reason names every row" "T106" "$(reason_of)"
 
 # 8.0 busy cores of 8 is over the gate's width at any share below 100 (92 x 8 / 100 less the reserve of 1 = 6.36): the
-# wall owes no row and records the hold.
-S9_DG="$(s9_fixture)"; reader_at_work "$S9_DG" "$S9_DG/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
+# wall owes no row, and no ready row is idle while no slot is free.
+S9_DG="$(s9_fixture)"; writer_at_work "$S9_DG" "$S9_DG/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
 S9_TXG="$(mktemp)"; s9_transcript "$S9_TXG"
-BIONIC_PROBE_BUSY_CORES_5M=8.0 s7_fire "$S9_DG" "$S9_TXG"
+BIONIC_PROBE_BUSY_CORES=8.0 s7_fire "$S9_DG" "$S9_TXG"
 S9_LEDG="$(stop_led "$S9_DG/.bionic/docs/record/wave-09-fixture")"
-expect_contains "9q: with no room at the gate the ledger records the hold, both rows ready, none free" \
-  "|state=hold|" "$S9_LEDG"
-expect_contains "9r: …free=0" "|free=0|" "$S9_LEDG"
+expect_contains "9q: with no room at the gate no ready row is idle (9p, the same fixture with room, names both)" "|idle=|" "$S9_LEDG"
 expect_absent "9s: …and the wall refuses no fill" "ready with room:" "$(reason_of)"
-expect_contains "9t: the same fixture with room records state=ok (9q discriminates)" "|state=ok|" \
-  "$S9_LED0"
-unset BIONIC_PRESSURE_RING BIONIC_NOW_EPOCH
+st_reads() {  # <cores in a figure ten seconds old> -> the rows named, the readings
+  local b t=$((BIONIC_NOW_EPOCH - 10)); b="$(mktemp -d)"; echo "$1 $t $t" > "$b/busy"; : > "$b/n"
+  printf '#!/bin/bash\necho Darwin\n' > "$b/uname"; printf '#!/bin/bash\necho x >> "%s"\n' "$b/n" > "$b/iostat"; chmod +x "$b"/*
+  BIONIC_PROBE_BUSY_CORES= BIONIC_BUSY_DIR="$b" PATH="$b:$PATH" s7_fire "$S9_DG" "$S9_TXG"
+  printf '%s %s;' "$(reason_of | grep -o 'room: T13 T14' | head -1)" "$(grep -c . "$b/n")"
+}
+S9_N="$(st_reads 1)$(st_reads "")"; sed -i '' -E '/^\| T1[34] /s/—/approval:D3/' "$S9_DG/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
+expect_eq "9g: rows ready: a kept figure serves, else one is read; no row ready, none is" \
+  "room: T13 T14 0; 1; 0;" "$S9_N$(st_reads "")"
+unset BIONIC_NOW_EPOCH
 
 section "PERSON: a refusal only the person can act on reaches the person, alone and beside a duty at the same turn end"
 if [ "$(id -u)" -ne 0 ]; then
@@ -521,18 +508,18 @@ gap_tick() {  # <project> <busy cores> -> the real tick's output on that reading
   home=$(cd "$(mktemp -d)" && pwd -P)
   ( cd "$1" && env HOME="$home" CLAUDE_CONFIG_DIR="" CLAUDE_CODE_SESSION_ID="$SID" \
       BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 \
-      BIONIC_PROBE_BUSY_CORES="$2" BIONIC_PROBE_BUSY_CORES_5M="$2" \
+      BIONIC_PROBE_BUSY_CORES="$2" \
       bash "$S7_POKER" tick 2>/dev/null )
 }
 gap_led() { stop_led "$1/.bionic/docs/record/wave-37-fixture"; }
 require_helpers gap_fixture gap_tick gap_led s7_transcript s7_fire s9_headline
 
-GAP_D1="$(gap_fixture)"; reader_at_work "$GAP_D1" "$GAP_D1/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
+GAP_D1="$(gap_fixture)"; writer_at_work "$GAP_D1" "$GAP_D1/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
 GAP_T1="$(gap_tick "$GAP_D1" 8.0)"
 GAP_X1="$(mktemp)"; s7_transcript "$GAP_X1" "$GAP_T1"
-BIONIC_PROBE_BUSY_CORES=8.0 BIONIC_PROBE_BUSY_CORES_5M=8.0 s7_fire "$GAP_D1" "$GAP_X1"
+BIONIC_PROBE_BUSY_CORES=8.0 s7_fire "$GAP_D1" "$GAP_X1"
 expect_contains "GAP1b meta: the wall read the turn — its stop event is there" "run/v1|ev=stop|" "$(gap_led "$GAP_D1" | tail -1)"
-expect_contains "GAP1c …recording the gate's hold, three rows ready, none free" "|state=hold|" "$(gap_led "$GAP_D1" | tail -1)"
+expect_contains "GAP1c …with no slot free, so no ready row is idle (GAP2b names three)" "|idle=|" "$(gap_led "$GAP_D1" | tail -1)"
 expect_eq "GAP1d the tick's no-room turn passes at stop" "" "$(verdict_of)"
 
 GAP_D2="$(gap_fixture)"
@@ -541,8 +528,8 @@ expect_contains "GAP2a precondition: the tick on this reading offers exactly one
   "poker: FILL T13" "$GAP_T2"
 expect_absent "GAP2a2 …and only one" "poker: FILL T13 T14" "$GAP_T2"
 GAP_X2="$(mktemp)"; s7_transcript "$GAP_X2" "$GAP_T2"
-BIONIC_PROBE_BUSY_CORES=6.0 BIONIC_PROBE_BUSY_CORES_5M=6.0 s7_fire "$GAP_D2" "$GAP_X2"
-expect_contains "GAP2b meta: the wall's ledger counts one free slot on the same reading" "|free=1|" "$(gap_led "$GAP_D2" | tail -1)"
+BIONIC_PROBE_BUSY_CORES=6.0 s7_fire "$GAP_D2" "$GAP_X2"
+expect_contains "GAP2b meta: the wall found a slot free on the same reading, so the three ready rows are idle" "|idle=T13,T14,T15|" "$(gap_led "$GAP_D2" | tail -1)"
 expect_eq "GAP2c the turn is refused, a duty" "duty" "$(verdict_of)"
 GAP_LINE="$(s9_headline)"
 expect_true "GAP2e …under 100 columns" \
@@ -564,9 +551,9 @@ sed -i '' -E '/^\| T1[345] \|/s/^(\| T1[345] \| 4 \| build \| [a-z]+ \|) — \|/
 expect_contains "GAP3c …on every row the edit names" "| approval:D3 | 15m |" "$(grep -F '| T15 |' "$GAP_P2")"
 GAP_X3="$(mktemp)"
 jq -nc '{type:"user",uuid:"u-gap3",isSidechain:false,timestamp:"2026-09-19T00:01:00Z",message:{role:"user",content:"carry on"}}' > "$GAP_X3"
-BIONIC_PROBE_BUSY_CORES=6.0 BIONIC_PROBE_BUSY_CORES_5M=6.0 s7_fire "$GAP_D2" "$GAP_X3"
+BIONIC_PROBE_BUSY_CORES=6.0 s7_fire "$GAP_D2" "$GAP_X3"
 expect_contains "GAP3d meta: the wall read the next turn, its ledger line is that turn's" "|turn=u-gap3|" "$(gap_led "$GAP_D2" | tail -1)"
-expect_contains "GAP3e …and no row ready" "|ready=|" "$(gap_led "$GAP_D2" | tail -1)"
+expect_contains "GAP3e …and no ready row idle" "|idle=|" "$(gap_led "$GAP_D2" | tail -1)"
 expect_eq "GAP3f the rows wait on the ruling: the turn passes" "" \
   "$(verdict_of)"
 
@@ -633,7 +620,7 @@ load_asks() {  # -> the two requests, each open or ended
   local i; for i in 1 2; do grep -q '^ended=' "$LOAD_GATE/requests/$i" && printf 'ended ' || printf 'open '; done
 }
 LOAD_T="$(BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 14)"
-expect_regex "LO1 meta: the gate line states the load over the share's cores and no room" 'load=14/14 of 8 .*room=no' "$(printf '%s\n' "$LOAD_T" | grep '^poker: gate ')"
+expect_regex "LO1 meta: the gate line states the cores in use, over the machine's, and no room" 'cores=8 busy=14 .*free=0 .*room=no' "$(printf '%s\n' "$LOAD_T" | grep '^poker: gate ')"
 expect_eq "LO1a AC-26.1 no writer is stood down for it" "0" "$(printf '%s\n' "$LOAD_T" | grep -c 'STANDDOWN')"
 expect_eq "LO1b …no stop order is written" "0" "$(load_orders)"
 expect_eq "LO1c …no row returns to pending: the two writers' rows are active, the third still pending" "T13=active T14=active T15=pending " "$(load_rows)"
@@ -651,15 +638,12 @@ expect_contains "LO2e the same fixture at an open room offers the pending row" "
 ( cd "$LOAD_D" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop-orders.sh" order wl-T14 --by patrol >/dev/null 2>&1 )
 expect_eq "LO2f …and the order reader counts the order a patrol writes" "1" "$(load_orders)"
 kill "$LOAD_HP" "$LOAD_HA" 2>/dev/null
-# The code and the pages, read off the working tree: the composer's order of kinds is the one line of patrol.sh that splits GATE first.
+# The code and the pages, read off the working tree.
 lo3_find() { grep -rIl -e "$1" "$BIONIC_HOOKS_DIR" "$BIONIC_SCRIPTS_DIR/payload" 2>/dev/null; }
-LO3_ORDER="$(grep -F 'split("GATE restart' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/patrol.sh")"
 LO3_PAGE="$(grep -F 'The kinds, the person' "$BIONIC_SKILLS_DIR/canonical-sdlc/dispatch.md")"
 expect_contains "LO3 meta: the search finds a name that stands, the tick's scheduler" "poker/tick.sh" "$(lo3_find tick_schedule)"
 expect_eq "LO3 AC-26.2 no file holds the stand-down for the load, its hold test, its name or its words" "" \
   "$(lo3_find tick_load_standdown)$(lo3_find tick_load_held)$(lo3_find SD_LOAD_NAME)$(lo3_find 'stood down for the load')"
-expect_contains "LO3a meta: the composer's order reads STANDDOWN, BREAK, then RETURNED" " STANDDOWN BREAK RETURNED " "$LO3_ORDER"
-expect_absent "LO3b …and ranks no kind LOAD" " LOAD " "$LO3_ORDER"
 expect_contains "LO3c meta: the dispatch page lists the kinds, STANDDOWN, BREAK, then RETURNED" "STANDDOWN, BREAK, RETURNED," "$LO3_PAGE"
 expect_absent "LO3d …and lists no kind LOAD" " LOAD," "$LO3_PAGE"
 
@@ -702,15 +686,14 @@ ub_fire() {  # <root> <sid> — an ordinary turn that dispatched nothing, ended 
     '{session_id:$s,transcript_path:$t,cwd:$c,hook_event_name:"Stop",stop_hook_active:false,background_tasks:[]}')
   STOP_D="$1"; STOP_SID="$2"
   STOP_OUT=$(env HOME="$home" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$2" \
-    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 BIONIC_PROBE_SWAP_PCT=0 \
+    BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=80 \
     bash "$HOOK" <<< "$payload" 2>"$STOP_ERRFILE")
   STOP_RC=$?
   STOP_ERR=$(cat "$STOP_ERRFILE" 2>/dev/null)
 }
 require_helpers ub_world ub_fire
 
-UB_RING="$(mktemp)"; printf '1700000000|80|0|1.0|8\n' > "$UB_RING"
-export BIONIC_PRESSURE_RING="$UB_RING" BIONIC_NOW_EPOCH=1700000000
+export BIONIC_NOW_EPOCH=1700000000
 
 UB_D="$(ub_world)"
 UB_P1="$UB_D/.bionic/docs/plans/epic-99-ub/p1.plan.md"
@@ -728,7 +711,7 @@ ub_fire "$UB_D" "$UB_SID_A"
 expect_eq "UB2: A (bound to p1) is refused — the fill duty" "duty" \
   "$(verdict_of)"
 expect_contains "UB2b: …naming T5 as not launched" "ready with room: T5" "$(headline_of)"
-unset BIONIC_PRESSURE_RING BIONIC_NOW_EPOCH
+unset BIONIC_NOW_EPOCH
 
 section "WAIT: a row waits by a dependency, a read of a ruling or an order; the refusal names the three, and a waiting row is not ready, so the turn ends"
 
@@ -790,7 +773,7 @@ expect_contains "WAIT1i the refusal's line names the row and the fix" "ready wit
 W_D2="$(wait15 "" "$WT_D3")"
 wait_fire "$W_D2"
 expect_contains "WAIT2 meta: the wall read the turn, its stop event is there" "run/v1|ev=stop|" "$(wait_led "$W_D2" | tail -1)"
-expect_contains "WAIT2b …and the row reading the unruled D3 is not ready" "|ready=|" "$(wait_led "$W_D2" | tail -1)"
+expect_contains "WAIT2b …and the row reading the unruled D3 is not ready, so not idle" "|idle=|" "$(wait_led "$W_D2" | tail -1)"
 expect_eq "WAIT2c the turn ends: no refusal" "" "$(wait_decision)"
 W_D2R="$(wait15 "" "$WT_D3")"; bash -c '. "$1/proof.sh" && proof_approval_event "$2" D3 by=fixture said=go' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$W_D2R/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md"
 wait_fire "$W_D2R"
@@ -802,7 +785,7 @@ WT_T13='| T13 | 4 | build | waits on T12 | T12 | 15m | REQ-x | a.sh | — |'
 W_D3="$(wait15 'dispatch|row=T12|name=w9-T12' "$WT_T12" "$WT_T13")"
 wait_fire "$W_D3"
 expect_contains "WAIT3 meta: the wall read the turn" "run/v1|ev=stop|" "$(wait_led "$W_D3" | tail -1)"
-expect_contains "WAIT3b …and the row waiting on the open T12 is not ready" "|ready=|" "$(wait_led "$W_D3" | tail -1)"
+expect_contains "WAIT3b …and the row waiting on the open T12 is not ready, so not idle" "|idle=|" "$(wait_led "$W_D3" | tail -1)"
 expect_eq "WAIT3c the turn ends: no refusal" "" "$(wait_decision)"
 W_D3L="$(wait15 'dispatch|row=T12|name=w9-T12
 published|row=T12' "$WT_T12" "$WT_T13")"
@@ -813,7 +796,7 @@ expect_contains "WAIT3e …naming it" "ready with room: T13" "$(headline_of)"
 W_D4="$(wait15 'order|act=given|said=hold the fleet while I read' "$WT_READY")"
 wait_fire "$W_D4"
 expect_contains "WAIT4 meta: the wall read the turn" "run/v1|ev=stop|" "$(wait_led "$W_D4" | tail -1)"
-expect_contains "WAIT4b …and under the open order no row is ready" "|ready=|" "$(wait_led "$W_D4" | tail -1)"
+expect_contains "WAIT4b …and under the open order no row is ready, so none idle" "|idle=|" "$(wait_led "$W_D4" | tail -1)"
 expect_eq "WAIT4c the turn ends: no refusal" "" "$(wait_decision)"
 W_D4L="$(wait15 'order|act=given|said=hold the fleet while I read
 order|act=lifted|said=hold the fleet while I read' "$WT_READY")"
@@ -862,7 +845,7 @@ s7_fire "$LOG_D1" "$LOG_TX"
 expect_contains "LOG1 the approval the log alone holds readies both rows: the turn is refused" "ready with room: T13 T14 (" "$(s9_headline)"
 LOG_D2="$(log_fixture "${LOG_FACTS[@]}" 'run/v1|ev=order|act=given|said=hold the run|at=2026-11-01T00:00:03Z')"
 s7_fire "$LOG_D2" "$LOG_TX"
-expect_contains "LOG2 meta: under the order the wall read a live ledger and found no row ready" "|ready=|" \
+expect_contains "LOG2 meta: under the order the wall read the turn and found no ready row idle" "|current=4|launched=|idle=|" \
   "$(stop_led "$LOG_D2/.bionic/docs/record/wave-09-fixture" | tail -1)"
 expect_eq "LOG3 …so the turn ends: the order the log alone holds stands" "" "$(verdict_of)"
 LOG_P1="$LOG_D1/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"; LOG_L1="$(run_log "$LOG_P1")"
@@ -893,15 +876,16 @@ roster_row_fixture status=intended session="$SID" name=w9-T16 agent_id=aw9T16000
 OP_TX="$(mktemp)"; s9_transcript "$OP_TX" w9-T16
 s7_fire "$OP_D" "$OP_TX"
 OP_LED="$(stop_led "$OP_D/.bionic/docs/record/wave-09-fixture")"
-expect_contains "OP-1 the integrate row is ready beside the build row" "|ready=T15,T16|" "$OP_LED"
-expect_contains "OP-2 …the build row launched, nothing is missed" "|missed=0" "$OP_LED"
+expect_contains "OP-1 the integrate row is ready and not launched, beside the build row launched" "|launched=w9-T16|idle=T15|" "$OP_LED"
 expect_absent "OP-3 …so the turn is not refused for the fill" "ready with room:" "$(reason_of)$STOP_ERR"
 OP_D0="$(op_fixture)"; OP_TX0="$(mktemp)"; s9_transcript "$OP_TX0"
 s7_fire "$OP_D0" "$OP_TX0"
 expect_contains "OP-4 with the build row not launched it is asked for, alone" "ready with room: T16 (" "$(s9_headline)"
 expect_absent "OP-5 …the integrate row named in neither the headline nor the reason" "T15" "$(s9_headline)$(reason_of | sed -E 's#[^ ]*session-poker\.sh##g')"
 
-section "ONE: a stop is one event: the turn's end the hook records is the run's stop event, the reader's answer at 15, and a log it cannot write changes nothing the hook says"
+section "ONE: a turn's end is one begin line, written before its first check, and one stop event with the seconds of each check, the reader's answer at 15; a log it cannot write changes nothing the hook says"
+# fails-when: the begin line is written after the first check's read of the log (ONE5d), or a check's seconds go
+# unwritten (ONE5a). An `awk` first on PATH counts the begin lines standing at the log's first fold.
 
 one_fixture() {  # -> project, its page at 15
   local d p; d="$(wait_fixture "" "$WT_RULED")"; p="$d/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md"
@@ -914,15 +898,24 @@ one_stop() {  # <project> <turn uuid>
 }
 one_turn() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$1/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md" stop 2>/dev/null | /usr/bin/grep '^turn='; }
 one_ev() { stop_led "$1/.bionic/docs/record/wave-09-wait" | tail -1 | log_untag; }
-require_helpers one_fixture one_stop one_turn one_ev wait_fixture wait15 s7_fire sp_at15
+one_begun() { /usr/bin/grep '^run/v1|ev=begin|' "$1" | log_untag; }  # <log>
+ONE_SECS="$(printf '%s:[0-9]+[.][0-9]+,' stop_fill_ledger stop_context_spend stop_landing_gate stop_patrol_duties stop_patrol_revive)"; ONE_SECS="${ONE_SECS%,}"
+require_helpers one_fixture one_stop one_turn one_ev one_begun wait_fixture wait15 s7_fire sp_at15
 
-ONE_F="$(one_fixture)"
-one_stop "$ONE_F" u-one-after
+ONE_SEAM="$(cd "$(mktemp -d)" && pwd -P)"; export ONE_SEEN="$ONE_SEAM/seen" ONE_LOG
+printf '#!/bin/bash\ncase "$*" in *"rf_ids(ids)"*) [ -e "$ONE_SEEN" ] || /usr/bin/grep -c "|ev=begin|" "$ONE_LOG" > "$ONE_SEEN" ;; esac\nexec /usr/bin/awk "$@"\n' \
+  > "$ONE_SEAM/awk"; chmod +x "$ONE_SEAM/awk"
+ONE_F="$(one_fixture)"; ONE_LOG="$(run_log "$ONE_F/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md")"
+one_stop "$ONE_F" u-one-before   # the first append takes the log into the tool's home, a read of its own
+PATH="$ONE_SEAM:$PATH" one_stop "$ONE_F" u-one-after
 expect_eq "ONE4 at 15 the turn just ended is the reader's stop" "turn=u-one-after" "$(one_turn "$ONE_F")"
 expect_contains "ONE5 …written to the run's log as its stop event" "|turn=u-one-after|" "$(one_ev "$ONE_F")"
 expect_regex "ONE5a …the recorder's fields in their order and the appender's instant last" \
-  "^run/v1\|ev=stop\|session=$SID\|turn=u-one-after\|current=4\|state=ok\|ceiling=[^|]*\|width=[0-9]+\|open=[0-9]+\|free=[0-9]+\|ready=[^|]*\|launched=[^|]*\|declined=\|missed=[0-9]+\|idle=[^|]*\|room=[0-9]+\|at=[0-9-]+T[0-9:]+Z$" \
+  "^run/v1\|ev=stop\|session=$SID\|turn=u-one-after\|current=4\|launched=\|idle=[^|]*\|secs=$ONE_SECS\|at=[0-9-]+T[0-9:]+Z$" \
   "$(one_ev "$ONE_F")"
+expect_regex "ONE5c …and one begin line, naming the same turn" "^run/v1\|ev=begin\|what=stop\|session=$SID\|turn=u-one-after\|at=[0-9-]+T[0-9:]+Z$" \
+  "$(one_begun "$ONE_LOG" | /usr/bin/grep -v '|turn=u-one-before|')"
+expect_eq "ONE5d …which stood, with the turn before's, when the first check read the run's log" 2 "$(cat "$ONE_SEEN" 2>/dev/null)"
 expect_false "ONE5b …and to no fill ledger" test -e "$ONE_F/.bionic/docs/record/wave-09-wait/fill-ledger.log"
 
 ONE_W="$(wait15 "" "$WT_D3")"
@@ -932,7 +925,7 @@ expect_contains "ONE6b …and the turn's end is recorded" "|turn=u-one-w|" "$(on
 ONE_R="$(wait15 "" "$WT_D3")"; ONE_RL="$(run_log "$ONE_R/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md")"; chmod a-w "$ONE_RL"
 one_stop "$ONE_R" u-one-r
 expect_eq "ONE7 a log that cannot be written: the same exit 0 and silence" "0||" "$STOP_RC|$STOP_OUT|$STOP_ERR"
-expect_eq "ONE7b …and nothing is recorded (ONE6b reads the same line)" "" "$(one_ev "$ONE_R")"
+expect_eq "ONE7b …and nothing is recorded (ONE5c and ONE6b read the same lines)" "" "$(one_ev "$ONE_R")$(one_begun "$ONE_RL")"
 chmod u+w "$ONE_RL"
 ONE_P="$(wait15 "" "$WT_D3")"; rm -rf "$ONE_P/.git"
 ONE_PB="$(cd "$ONE_P" && find . -type f | sort)"
@@ -1236,25 +1229,39 @@ expect_false "RUN6d …and removing it when it ends" test -e "$RN_REC"
 unset RN_REC
 { kill "$RN_LIVE"; wait "$RN_LIVE"; } 2>/dev/null; trap - EXIT
 
-section "LATE: a turn end out of time names the duty it was running on its hand line, and says nothing to the person"
-# fails-when: the duty is dropped from the hand line (LA-1); the late end prints anything or is refused (LA-2); a turn end
-# judged in time writes a late line (LA-3).
+section "LATE: a turn end out of time writes its stop event with the check it was running and each check's seconds, and says nothing to the person"
+# fails-when: a late end writes no stop event, or two, or not the check it was in (LA-1, LA-4); the late end prints anything
+# or is refused (LA-2); a turn end judged in time is written late (LA-3); an agent's late stop writes a turn's end, or
+# no line of its own, or one in time writes any (LA-5).
 # A `tail` first on PATH holds 5 s when asked for 400 lines, the context-spend duty's read of the transcript (the ledger
 # reads another count), so the deadline, lowered to 3 s, fires inside that duty. The world is a repository, since the
 # run's log is read and written through its git home.
 LA_SEAM="$(cd "$(mktemp -d)" && pwd -P)"
 printf '#!/bin/bash\n[ "${2:-}" != 400 ] || /bin/sleep 5\nexec /usr/bin/tail "$@"\n' > "$LA_SEAM/tail"; chmod +x "$LA_SEAM/tail"
-la_hands() { /usr/bin/grep -h '|ev=hand|what=turn-end-unjudged|' "$(run_log "$1/.bionic/docs/plans/wave-01.plan.md")" 2>/dev/null || true; }
+la_log() { /usr/bin/grep -hE "$2" "$(run_log "$1/.bionic/docs/plans/wave-01.plan.md")" 2>/dev/null | log_untag; }  # <project> <ERE>
+la_ends() { la_log "$1" '[|]ev=(begin|stop)[|]' | sed -E 's/^run\/v1\|ev=([a-z]*)\|.*/\1/' | paste -sd' ' -; }
 D=$(mkfix); git -C "$D" init -q
 PATH="$LA_SEAM:$PATH" BIONIC_DEADLINE_S=3 fire "$D"
-LA_H="$(la_hands "$D")"
-expect_eq "LA-1 the late turn end writes one hand line" 1 "$(printf '%s' "$LA_H" | /usr/bin/grep -c .)"
-expect_contains "LA-1a …naming the duty it was running when the deadline fired" "|duty=stop_context_spend|" "$LA_H"
-expect_contains "LA-1b …and the event it was ending" "|event=Stop|" "$LA_H"
+expect_eq "LA-1 the late turn end writes one begin line and one stop event" "begin stop" "$(la_ends "$D")"
+expect_regex "LA-1a …naming the check it was running when the deadline fired, with the seconds of the one before and its own so far" \
+  '\|secs=stop_fill_ledger:[0-9]+[.][0-9]+,stop_context_spend:[1-9][0-9]*\|late=stop_context_spend\|at=' "$(la_log "$D" '[|]ev=stop[|]')"
 expect_eq "LA-2 the turn ends, exit 0, nothing for the person on either stream" "0||" "$STOP_RC|$STOP_OUT|$STOP_ERR"
 D=$(mkfix); git -C "$D" init -q
 fire "$D"
-expect_eq "LA-3 the same turn end in time writes no late line" "0|" "$STOP_RC|$(la_hands "$D")"
+expect_eq "LA-3 the same turn end in time writes the two lines, and neither is late" "0|begin stop|" "$STOP_RC|$(la_ends "$D")|$(la_log "$D" '[|]late=')"
+printf '#!/bin/bash\ncase "$*" in *"rf_ids(ids)"*|*mode=landing*) /bin/sleep 5 ;; esac\nexec /usr/bin/awk "$@"\n' > "$LA_SEAM/awk"; chmod +x "$LA_SEAM/awk"
+# The seam holds the first check's fold of the log, and the agent's sweep; the turn before took the log into the tool's home.
+D=$(mkfix); git -C "$D" init -q; fire "$D"
+PATH="$LA_SEAM:$PATH" BIONIC_DEADLINE_S=3 fire "$D"
+expect_regex "LA-4 a turn end that never leaves its first check has its begin line, and its stop event names that check" \
+  '^begin stop begin stop run.*\|secs=stop_fill_ledger:[1-9][0-9]*\|late=stop_fill_ledger\|at=' "$(la_ends "$D") $(la_log "$D" '[|]ev=stop[|]' | tail -1)"
+D=$(mkfix); git -C "$D" init -q; fire "$D"; unmet_row "$D"
+PATH="$LA_SEAM:$PATH" BIONIC_DEADLINE_S=3 fire "$D" SubagentStop false "{\"agent_id\":\"$AID\"}"
+expect_eq "LA-5 an agent's stop out of time is one line of its own, silent, and no end of a turn" "0|||1|begin stop" \
+  "$STOP_RC|$STOP_OUT|$STOP_ERR|$(la_log "$D" '[|]ev=hand[|]what=agent-stop-unjudged[|]' | /usr/bin/grep -c .)|$(la_ends "$D")"
+D=$(mkfix); git -C "$D" init -q; unmet_row "$D"
+fire "$D" SubagentStop false "{\"agent_id\":\"$AID\"}"
+expect_eq "LA-5b …and in time it writes neither" "|" "$(la_log "$D" 'agent-stop-unjudged')|$(la_ends "$D")"
 
 section "CHAT-LINES: the advice at a turn's end is gone from the chat and the next tick prints it once; no act orders the person told what runs, no alert asks for the approval of an unwritten step, and a long run's turn ends in time (AC-20.1)"
 # fails-when: a turn end prints its advice again (CL-1, CL-2), or the session's next tick does not say it, says it twice, or a
@@ -1382,7 +1389,7 @@ expect_eq "CL-4j a wake is keyed on the step and the act" "step1:put the step's 
 . "$(dirname "$0")/lib/fixture-run.sh"
 D=$(s8_project); CL_P="$(fixture_run "$D" 40 3600 7)"; bound_marker "$D" "$SID" "$CL_P"; CL_L="$(run_log "$CL_P")"; cl_n="$(awk 'END { print NR }' "$CL_L")"
 fire "$D"
-expect_eq "CL-5 a turn end on a run of $cl_n lines: exit 0, no line, its stop event written and no late one" "0|||1|0" \
-  "$STOP_RC|$STOP_OUT|$STOP_ERR|$(tail -n +$((cl_n + 1)) "$CL_L" | /usr/bin/grep -c '|ev=stop|')|$(tail -n +$((cl_n + 1)) "$CL_L" | /usr/bin/grep -c 'what=turn-end-unjudged')"
+expect_eq "CL-5 a turn end on a run of $cl_n lines: exit 0, no line, its stop event written and not late" "0|||1|0" \
+  "$STOP_RC|$STOP_OUT|$STOP_ERR|$(tail -n +$((cl_n + 1)) "$CL_L" | /usr/bin/grep -c '|ev=stop|')|$(tail -n +$((cl_n + 1)) "$CL_L" | /usr/bin/grep -c '|late=')"
 
 finish

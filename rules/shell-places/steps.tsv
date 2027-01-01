@@ -1,30 +1,30 @@
-hooks/poker/judge.sh	10	cur8_owed_waivers	fb8aca87bc8c	refuses	
-hooks/poker/judge.sh	35	cur8_awaiting_line	0a769f804027	refuses	
-hooks/poker/judge.sh	49	cur8_unruled_line	a09dcad4d4df	refuses	
-hooks/poker/judge.sh	67	cur8_unapproved_line	69e617f9db06	refuses	
-hooks/poker/judge.sh	73	cur8_stale_line	34961c0227ed	refuses	
-hooks/poker/judge.sh	86	cur8_approved_head	1783d4c6e03c	refuses	
-hooks/poker/judge.sh	88	cur8_approved_head	5b13ae7dafe7	refuses	
-hooks/poker/judge.sh	89	cur8_approved_head	9d8bba20af11	refuses	
-hooks/poker/judge.sh	92	cur8_approved_head	e7e15ee6a474	refuses	
-hooks/poker/judge.sh	98	cur8_approved_head	e66b93d9448f	refuses	
-hooks/poker/judge.sh	113	cur7_judge	c336c9ec440a	refuses	
-hooks/poker/judge.sh	120	cur7_judge	0ab6a39c35fb	refuses	
-hooks/poker/judge.sh	126	cur7_judge	75bae1529173	refuses	
-hooks/poker/judge.sh	146	cur7_judge	62b22df1441b	refuses	
-hooks/poker/judge.sh	150	cur7_judge	b65b26fb12a9	refuses	
-hooks/poker/judge.sh	163	cur7_judge	4a89acf9956e	refuses	
-hooks/poker/judge.sh	175	cur7_judge	60e8e463ee94	refuses	
-hooks/poker/judge.sh	209	advance_judge	29402350136f	refuses	
-hooks/poker/judge.sh	211	advance_judge	ebb4791b832d	refuses	
-hooks/poker/judge.sh	213	advance_judge	55f8f79276da	refuses	
-hooks/poker/judge.sh	225	poker_verb_current	70b7d1e773cf	refuses	
-hooks/poker/judge.sh	230	poker_verb_current	e34cde284f60	refuses	
-hooks/poker/judge.sh	241	poker_verb_current	d78d1b56ab34	refuses	
-hooks/poker/judge.sh	268	judge_gate_hold	97e969e268b4	refuses	
-hooks/poker/judge.sh	277	poker_verb_judge	e34cde284f60	refuses	
-hooks/poker/plan.sh	213	poker_unkept	a83b45d87fd6	refuses	
-hooks/poker/plan.sh	213	poker_unkept	0dff5c7aecf1	refuses	
+hooks/poker/judge.sh	10	cur8_owed_waivers	fb8aca87bc8c	refuses	no-rule An open question is settled by the event that answers it, so none is closed here by hand.
+hooks/poker/judge.sh	35	cur8_awaiting_line	0a769f804027	refuses	criterion-is-seen-by-the-principal
+hooks/poker/judge.sh	49	cur8_unruled_line	a09dcad4d4df	refuses	criterion-has-the-word-it-owes
+hooks/poker/judge.sh	67	cur8_unapproved_line	69e617f9db06	refuses	version-is-approved-for-release
+hooks/poker/judge.sh	73	cur8_stale_line	34961c0227ed	refuses	version-is-approved-for-release
+hooks/poker/judge.sh	86	cur8_approved_head	1783d4c6e03c	refuses	version-is-approved-for-release
+hooks/poker/judge.sh	88	cur8_approved_head	5b13ae7dafe7	refuses	version-is-approved-for-release
+hooks/poker/judge.sh	89	cur8_approved_head	9d8bba20af11	refuses	version-is-approved-for-release
+hooks/poker/judge.sh	92	cur8_approved_head	e7e15ee6a474	refuses	version-is-approved-for-release
+hooks/poker/judge.sh	98	cur8_approved_head	e66b93d9448f	refuses	version-is-approved-for-release
+hooks/poker/judge.sh	113	cur7_judge	c336c9ec440a	refuses	working-branch-has-a-commit
+hooks/poker/judge.sh	120	cur7_judge	0ab6a39c35fb	refuses	working-branch-has-a-commit
+hooks/poker/judge.sh	126	cur7_judge	75bae1529173	refuses	run-can-be-read
+hooks/poker/judge.sh	146	cur7_judge	62b22df1441b	refuses	criterion-has-the-word-it-owes
+hooks/poker/judge.sh	150	cur7_judge	b65b26fb12a9	refuses	commit-is-judged-by-a-sound-plan
+hooks/poker/judge.sh	163	cur7_judge	4a89acf9956e	refuses	step-has-its-reviews
+hooks/poker/judge.sh	175	cur7_judge	60e8e463ee94	refuses	release-check-has-passed
+hooks/poker/judge.sh	209	advance_judge	29402350136f	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/judge.sh	211	advance_judge	ebb4791b832d	refuses	run-stands-at-the-step
+hooks/poker/judge.sh	213	advance_judge	55f8f79276da	refuses	no-rule It prints what the rules before it said: each fault has its own rule and its own sentence.
+hooks/poker/judge.sh	225	poker_verb_current	70b7d1e773cf	refuses	last-step-is-the-close-outs
+hooks/poker/judge.sh	230	poker_verb_current	e34cde284f60	refuses	run-can-be-read
+hooks/poker/judge.sh	241	poker_verb_current	d78d1b56ab34	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/judge.sh	268	judge_gate_hold	97e969e268b4	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/judge.sh	277	poker_verb_judge	e34cde284f60	refuses	run-can-be-read
+hooks/poker/plan.sh	213	poker_unkept	a83b45d87fd6	refuses	approved-text-is-kept
+hooks/poker/plan.sh	213	poker_unkept	0dff5c7aecf1	refuses	approved-text-is-kept
 hooks/poker/plan.sh	710	poker_verb_task_drop	aa39f028d855	refuses	
 hooks/poker/plan.sh	715	poker_verb_task_drop	c8fc3329402e	refuses	
 hooks/poker/plan.sh	718	poker_verb_task_drop	61b940969947	refuses	
@@ -87,19 +87,19 @@ hooks/poker/plan.sh	1152	poker_verb_task_add	72af6dd008a6	refuses
 hooks/poker/plan.sh	1160	poker_verb_task_add	e49e5eaed19a	refuses	
 hooks/poker/plan.sh	1164	poker_verb_task_add	27ea64149e62	refuses	
 hooks/poker/plan.sh	1169	poker_verb_task_add	9ecd1cf228ea	refuses	
-hooks/poker/proof.sh	388	approval_one_field	84d171b14639	refuses	
-hooks/poker/proof.sh	393	approval_who	1772188a438a	refuses	
-hooks/poker/proof.sh	397	approve_unasked	8b9d62f2ea07	refuses	
-hooks/poker/proof.sh	398	approve_unasked	dc1684792edf	refuses	
-hooks/poker/proof.sh	399	approve_unasked	3924beb70066	refuses	
-hooks/poker/proof.sh	402	approve_unasked	490dcbca975c	refuses	
-hooks/poker/proof.sh	411	poker_verb_put	f60cc5ac0a7e	refuses	
-hooks/poker/proof.sh	417	poker_verb_put	6c2161858fee	refuses	
-hooks/poker/proof.sh	423	poker_verb_put	100cb1db4076	refuses	
+hooks/poker/proof.sh	388	approval_one_field	84d171b14639	refuses	no-rule A record of an event holds any character of a name, so a broken line cannot spoil it.
+hooks/poker/proof.sh	393	approval_who	1772188a438a	refuses	difference 21
+hooks/poker/proof.sh	397	approve_unasked	8b9d62f2ea07	refuses	approval-answers-a-request
+hooks/poker/proof.sh	398	approve_unasked	dc1684792edf	refuses	approval-answers-a-request
+hooks/poker/proof.sh	399	approve_unasked	3924beb70066	refuses	approval-answers-a-request
+hooks/poker/proof.sh	402	approve_unasked	490dcbca975c	refuses	approval-answers-a-request
+hooks/poker/proof.sh	411	poker_verb_put	f60cc5ac0a7e	refuses	document-is-sound-before-it-is-approved
+hooks/poker/proof.sh	417	poker_verb_put	6c2161858fee	refuses	run-can-be-read
+hooks/poker/proof.sh	423	poker_verb_put	100cb1db4076	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/proof.sh	443	put_design_asked	a14497042646	refuses	
 hooks/poker/proof.sh	444	put_design_asked	9083e7b688b0	refuses	
-hooks/poker/proof.sh	476	put_checked	e732be299b0c	refuses	
-hooks/poker/proof.sh	481	approve_copy_said	c628091705dd	refuses	
+hooks/poker/proof.sh	476	put_checked	e732be299b0c	refuses	document-is-sound-before-it-is-approved
+hooks/poker/proof.sh	481	approve_copy_said	c628091705dd	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/proof.sh	485	poker_verb_plan_amend	df84359762b3	refuses	
 hooks/poker/proof.sh	491	poker_verb_plan_amend	1cbe158d7643	refuses	
 hooks/poker/proof.sh	492	poker_verb_plan_amend	3af5069a75b0	refuses	
@@ -113,40 +113,40 @@ hooks/poker/proof.sh	535	amend_read	a52375a2896a	refuses
 hooks/poker/proof.sh	536	amend_read	89e41f3a63d6	refuses	
 hooks/poker/proof.sh	537	amend_read	bed91f5e94dc	refuses	
 hooks/poker/proof.sh	538	amend_read	1ac9e65d0233	refuses	
-hooks/poker/proof.sh	547	approve_done	f381732c21d3	refuses	
-hooks/poker/proof.sh	566	approve_lines	58e7a9c16d6a	refuses	
-hooks/poker/proof.sh	572	approve_lines	9c65a31b97a5	refuses	
-hooks/poker/proof.sh	586	approve_lines	41b354461086	refuses	
-hooks/poker/proof.sh	600	approve_lines	e67bf7b8c36a	refuses	
-hooks/poker/proof.sh	612	approve_lines	855b1fca2536	refuses	
-hooks/poker/proof.sh	618	approve_lines	2e2cbe34d4c8	refuses	
-hooks/poker/proof.sh	627	approve_lines	fcaf07e772cf	refuses	
-hooks/poker/proof.sh	638	approve_lines	3e4597aea40b	refuses	
-hooks/poker/proof.sh	639	approve_lines	30752f26fe99	refuses	
-hooks/poker/proof.sh	642	approve_lines	0c1e1019821f	refuses	
-hooks/poker/proof.sh	653	approve_lines	6d5abe76b6bf	refuses	
-hooks/poker/proof.sh	655	approve_lines	09dd2b1fbbca	refuses	
-hooks/poker/proof.sh	661	approve_lines	ddc2b74a8c70	refuses	
-hooks/poker/proof.sh	667	approve_lines	432dbc1e01b2	refuses	
-hooks/poker/proof.sh	679	approve_lines	48ee70364583	refuses	
-hooks/poker/proof.sh	680	approve_lines	2f9b0db08f71	refuses	
-hooks/poker/proof.sh	686	approve_lines	324d82a40346	refuses	
-hooks/poker/proof.sh	692	approve_lines	6230928e486c	refuses	
-hooks/poker/proof.sh	697	approve_lines	7015d235b2fe	refuses	
-hooks/poker/proof.sh	705	approve_undo	487ab8b897ee	refuses	
-hooks/poker/proof.sh	706	approve_undo	3e3f4db42be0	refuses	
-hooks/poker/proof.sh	707	approve_undo	0191c4db2511	refuses	
-hooks/poker/proof.sh	708	approve_undo	da1d7504da87	refuses	
-hooks/poker/proof.sh	718	raise_lines	c6a8e45f40cb	refuses	
-hooks/poker/proof.sh	718	raise_lines	b815b06ac398	refuses	
-hooks/poker/proof.sh	720	raise_lines	10f26e6dfe16	refuses	
-hooks/poker/proof.sh	722	raise_lines	b58e9d4df9c0	refuses	
-hooks/poker/proof.sh	726	raise_lines	262435229080	refuses	
-hooks/poker/proof.sh	730	raise_lines	fcbb75d33f23	refuses	
-hooks/poker/proof.sh	732	raise_lines	d771e154fc8b	refuses	
-hooks/poker/proof.sh	745	poker_verb_override	58cc03bcbdf3	refuses	
-hooks/poker/proof.sh	746	poker_verb_override	bcd39022e776	refuses	
-hooks/poker/proof.sh	752	poker_verb_override	f5af8c3cfc81	refuses	
+hooks/poker/proof.sh	547	approve_done	f381732c21d3	refuses	approval-stands-already
+hooks/poker/proof.sh	566	approve_lines	58e7a9c16d6a	refuses	approval-answers-a-request
+hooks/poker/proof.sh	572	approve_lines	9c65a31b97a5	refuses	raise-goes-above-the-limit
+hooks/poker/proof.sh	586	approve_lines	41b354461086	refuses	changed-plan-is-approved-as-an-amendment
+hooks/poker/proof.sh	600	approve_lines	e67bf7b8c36a	refuses	principal-confirms-what-a-person-sees
+hooks/poker/proof.sh	612	approve_lines	855b1fca2536	refuses	approval-is-waited-for
+hooks/poker/proof.sh	618	approve_lines	2e2cbe34d4c8	refuses	approval-is-given-once-at-a-commit
+hooks/poker/proof.sh	627	approve_lines	fcaf07e772cf	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/poker/proof.sh	638	approve_lines	3e4597aea40b	refuses	approval-is-of-what-was-put
+hooks/poker/proof.sh	639	approve_lines	30752f26fe99	refuses	approval-is-of-what-was-put
+hooks/poker/proof.sh	642	approve_lines	0c1e1019821f	refuses	document-is-sound-before-it-is-approved
+hooks/poker/proof.sh	653	approve_lines	6d5abe76b6bf	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/proof.sh	655	approve_lines	09dd2b1fbbca	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/proof.sh	661	approve_lines	ddc2b74a8c70	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	667	approve_lines	432dbc1e01b2	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	679	approve_lines	48ee70364583	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/proof.sh	680	approve_lines	2f9b0db08f71	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/proof.sh	686	approve_lines	324d82a40346	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/proof.sh	692	approve_lines	6230928e486c	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/proof.sh	697	approve_lines	7015d235b2fe	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/proof.sh	705	approve_undo	487ab8b897ee	refuses	approval-stands-to-be-taken-back
+hooks/poker/proof.sh	706	approve_undo	3e3f4db42be0	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	707	approve_undo	0191c4db2511	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/proof.sh	708	approve_undo	da1d7504da87	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/proof.sh	718	raise_lines	c6a8e45f40cb	refuses	approved-text-is-kept
+hooks/poker/proof.sh	718	raise_lines	b815b06ac398	refuses	approved-text-is-kept
+hooks/poker/proof.sh	720	raise_lines	10f26e6dfe16	refuses	raise-goes-above-the-limit
+hooks/poker/proof.sh	722	raise_lines	b58e9d4df9c0	refuses	limit-has-a-value-to-raise
+hooks/poker/proof.sh	726	raise_lines	262435229080	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/proof.sh	730	raise_lines	fcbb75d33f23	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	732	raise_lines	d771e154fc8b	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/proof.sh	745	poker_verb_override	58cc03bcbdf3	refuses	setting-choice-stands-to-be-taken-back
+hooks/poker/proof.sh	746	poker_verb_override	bcd39022e776	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	752	poker_verb_override	f5af8c3cfc81	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/roster.sh	1186	poker_verb_rule	d9443d0c0bea	refuses	
 hooks/poker/roster.sh	1187	poker_verb_rule	becc8c59740b	refuses	
 hooks/poker/roster.sh	1193	poker_verb_rule	55f73706173d	refuses	
@@ -276,21 +276,21 @@ hooks/session-poker.sh	410	-	ce67d028b22e	refuses
 hooks/session-poker.sh	415	-	dd690df776de	refuses	
 hooks/session-poker.sh	417	-	38adf7b46bab	refuses	
 hooks/session-poker.sh	419	-	e0cb2f532ce0	refuses	
-hooks/session-poker.sh	481	-	a4df027cdfa2	refuses	
-hooks/session-poker.sh	484	-	133e985606e3	refuses	
-hooks/session-poker.sh	488	-	7c2ac5cd35c0	refuses	
-hooks/session-poker.sh	491	-	b9e31d3df707	refuses	
-hooks/session-poker.sh	497	-	52f842a144b7	refuses	
-hooks/session-poker.sh	501	-	bb1f6419ec6c	refuses	
-hooks/session-poker.sh	533	-	ade5b76bad2a	refuses	
-hooks/session-poker.sh	536	-	b349a73c72dd	refuses	
-hooks/session-poker.sh	541	-	d915550fef38	refuses	
-hooks/session-poker.sh	543	-	6f6292169384	refuses	
-hooks/session-poker.sh	549	-	2fb38c319fff	refuses	
-hooks/session-poker.sh	557	-	9c7a08cdc554	refuses	
-hooks/session-poker.sh	564	-	12778904d225	refuses	
+hooks/session-poker.sh	481	-	a4df027cdfa2	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	484	-	133e985606e3	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	488	-	7c2ac5cd35c0	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	491	-	b9e31d3df707	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	497	-	52f842a144b7	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	501	-	bb1f6419ec6c	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	533	-	ade5b76bad2a	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	536	-	b349a73c72dd	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	541	-	d915550fef38	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	543	-	6f6292169384	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	549	-	2fb38c319fff	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	557	-	9c7a08cdc554	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	564	-	12778904d225	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	568	-	208a1fbfef50	refuses	
-hooks/session-poker.sh	590	-	24265b1a4868	refuses	
+hooks/session-poker.sh	590	-	24265b1a4868	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	772	-	2ee50b686c35	refuses	
 hooks/session-poker.sh	776	-	07f460a8fb2b	refuses	
 hooks/session-poker.sh	777	-	eb6533cd6dee	refuses	
@@ -307,15 +307,15 @@ hooks/session-poker.sh	861	-	eb01073ba7de	refuses
 hooks/session-poker.sh	863	-	6a9442085295	refuses	
 hooks/session-poker.sh	875	-	eecbc1ef13ae	refuses	
 hooks/session-poker.sh	877	-	d3ce283c0cc4	refuses	
-hooks/session-poker.sh	1445	pv_next	bbc509ede9af	refuses	
-hooks/session-poker.sh	1627	plan_verb_dry	f63e6ae6f539	refuses	
-hooks/session-poker.sh	1641	plan_verb_dry	7e5d4d0229b2	refuses	
-hooks/session-poker.sh	1654	pv_missing	ae59740f821a	refuses	
-hooks/session-poker.sh	1660	pv_missing	6ebf2d56bcef	refuses	
-payload/scripts/lib/dispatch.sh	159	dispatch_say	a3403fee6f39	refuses	
-payload/scripts/lib/dispatch.sh	204	dispatch_say	97f76090266c	refuses	
-payload/scripts/lib/dispatch.sh	207	dispatch_say	7095c8207f37	refuses	
-payload/scripts/lib/dispatch.sh	218	dispatch_say	b819d833597c	refuses	
+hooks/session-poker.sh	1445	pv_next	bbc509ede9af	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/session-poker.sh	1627	plan_verb_dry	f63e6ae6f539	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+hooks/session-poker.sh	1641	plan_verb_dry	7e5d4d0229b2	refuses	no-rule It prints what the rules before it said: each fault has its own rule and its own sentence.
+hooks/session-poker.sh	1654	pv_missing	ae59740f821a	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/session-poker.sh	1660	pv_missing	6ebf2d56bcef	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/lib/dispatch.sh	159	dispatch_say	a3403fee6f39	refuses	writer-starts-on-an-approved-plan
+payload/scripts/lib/dispatch.sh	204	dispatch_say	97f76090266c	refuses	task-has-the-approvals-it-waits-for
+payload/scripts/lib/dispatch.sh	207	dispatch_say	7095c8207f37	refuses	task-has-the-approvals-it-waits-for
+payload/scripts/lib/dispatch.sh	218	dispatch_say	b819d833597c	refuses	run-can-be-read
 payload/scripts/lib/opinion.sh	5	-	855b42e1ce4b	refuses	
 payload/scripts/lib/opinion.sh	12	-	f403390a0271	refuses	
 payload/scripts/lib/opinion.sh	28	opinion_prompt	bd66c9c15550	refuses	
@@ -336,22 +336,22 @@ payload/scripts/lib/owed.sh	460	owed_never_covered	def41e77ee6c	refuses
 payload/scripts/lib/owed.sh	589	ask_waits_on	6c1c0835210f	refuses	
 payload/scripts/lib/owed.sh	633	_owed_settled	862a4a804a5e	refuses	
 payload/scripts/lib/owed.sh	730	owed_refused	c9d475c3c5ae	refuses	
-payload/scripts/lib/plan-read.sh	1240	plan_step_faults	25fe9d521e73	refuses	
-payload/scripts/lib/plan-read.sh	1248	plan_step_question	1759929c180e	refuses	
-payload/scripts/lib/plan-read.sh	1249	plan_step_question	75ce00db30b5	refuses	
-payload/scripts/lib/plan-read.sh	1250	plan_step_question	c23df5cd3198	refuses	
-payload/scripts/lib/plan-read.sh	1251	plan_step_question	f2edea91f2e7	refuses	
-payload/scripts/lib/plan-read.sh	1252	plan_step_question	113ecff80858	refuses	
-payload/scripts/lib/plan-read.sh	1253	plan_step_question	1af729eb16d9	refuses	
-payload/scripts/lib/release-early.sh	21	_re_ctx	51fa0c4ded3c	refuses	
-payload/scripts/lib/release-early.sh	22	_re_ctx	ed60c429dbd7	refuses	
-payload/scripts/lib/release-early.sh	24	_re_ctx	6d8e32b4bea2	refuses	
-payload/scripts/lib/release-early.sh	27	_re_ctx	483865bdc753	refuses	
-payload/scripts/lib/release-early.sh	33	_re_ctx	26f6a6eb202c	refuses	
-payload/scripts/lib/release-early.sh	38	_re_ctx	ae28d2017989	refuses	
-payload/scripts/lib/release-early.sh	88	_re_early	070a5959e5bf	refuses	
-payload/scripts/lib/release-early.sh	106	_re_early	31e48d43689e	refuses	
-payload/scripts/lib/release-early.sh	251	release_early	d161ca7301a6	refuses	
+payload/scripts/lib/plan-read.sh	1240	plan_step_faults	25fe9d521e73	refuses	difference 12
+payload/scripts/lib/plan-read.sh	1248	plan_step_question	1759929c180e	refuses	approval-is-asked
+payload/scripts/lib/plan-read.sh	1249	plan_step_question	75ce00db30b5	refuses	approval-is-asked
+payload/scripts/lib/plan-read.sh	1250	plan_step_question	c23df5cd3198	refuses	approval-is-asked
+payload/scripts/lib/plan-read.sh	1251	plan_step_question	f2edea91f2e7	refuses	approval-is-asked
+payload/scripts/lib/plan-read.sh	1252	plan_step_question	113ecff80858	refuses	approval-is-asked
+payload/scripts/lib/plan-read.sh	1253	plan_step_question	1af729eb16d9	refuses	approval-is-asked
+payload/scripts/lib/release-early.sh	21	_re_ctx	51fa0c4ded3c	refuses	no-rule Every event names its session, so there is none without one.
+payload/scripts/lib/release-early.sh	22	_re_ctx	ed60c429dbd7	refuses	call-has-an-open-run
+payload/scripts/lib/release-early.sh	24	_re_ctx	6d8e32b4bea2	refuses	call-has-an-open-run
+payload/scripts/lib/release-early.sh	27	_re_ctx	483865bdc753	refuses	call-has-an-open-run
+payload/scripts/lib/release-early.sh	33	_re_ctx	26f6a6eb202c	refuses	working-branch-has-a-commit
+payload/scripts/lib/release-early.sh	38	_re_ctx	ae28d2017989	refuses	difference 12
+payload/scripts/lib/release-early.sh	88	_re_early	070a5959e5bf	refuses	release-is-put-once-only-the-principal-holds-it
+payload/scripts/lib/release-early.sh	106	_re_early	31e48d43689e	refuses	release-is-put-once-only-the-principal-holds-it
+payload/scripts/lib/release-early.sh	251	release_early	d161ca7301a6	refuses	run-can-be-read
 payload/scripts/lib/roster.sh	639	opinion_read	b978c2dda54c	refuses	
 payload/scripts/lib/roster.sh	646	opinion_read	6dd06f569273	refuses	
 payload/scripts/lib/roster.sh	669	opinion_held	060917f5103c	refuses	
@@ -371,129 +371,129 @@ payload/scripts/lib/roster.sh	746	ruling_call	ffb845a7a8da	refuses
 payload/scripts/lib/roster.sh	749	_call_refused	b1593c553ad1	refuses	
 payload/scripts/lib/roster.sh	955	ruling_render	2c36728a1a3f	refuses	
 payload/scripts/lib/roster.sh	995	ruling_unread_refusal	c777ae3f8fb4	refuses	
-payload/scripts/lib/walls.sh	568	wall_evidence_gate	d2ebebb1a43f	refuses	
-payload/scripts/lib/walls.sh	574	wall_evidence_gate	bfbd2837a0c1	refuses	
-payload/scripts/lib/walls.sh	582	wall_evidence_gate	0d19b51fe7d5	refuses	
-payload/scripts/lib/walls.sh	637	_wg_env	b4044eeec61e	refuses	
-payload/scripts/lib/walls.sh	867	matrix_live_row_exit	ed3930a9fdba	refuses	
-payload/scripts/lib/walls.sh	873	matrix_refuted_exit	17275001e957	refuses	
-payload/scripts/lib/walls.sh	1049	matrix_row_person_owes	7f92685eb5d8	refuses	
-payload/scripts/lib/walls.sh	1050	matrix_row_person_owes	65c58696b67e	refuses	
-payload/scripts/lib/walls.sh	1104	eg_review_unanswered_fact	85c9a340d842	refuses	
-payload/scripts/lib/walls.sh	1135	_eg_prelude	cf01524db969	refuses	
-payload/scripts/lib/walls.sh	1141	_eg_prelude	cdbf8d781365	refuses	
-payload/scripts/lib/walls.sh	1148	_eg_prelude	10a3ca62dc2f	refuses	
-payload/scripts/lib/walls.sh	1191	_eg_refuse_unreadable	d7c169059251	refuses	
-payload/scripts/lib/walls.sh	1197	_eg_refuse_unreadable	2b8c1bdfe1b5	refuses	
-payload/scripts/lib/walls.sh	1197	_eg_refuse_unreadable	7a7dbb094217	refuses	
-payload/scripts/lib/walls.sh	1204	_eg_refuse_shape	32df9cf75ed9	refuses	
-payload/scripts/lib/walls.sh	1209	_eg_refuse_shape	2e24c904b4c5	refuses	
-payload/scripts/lib/walls.sh	1225	_eg_prelude	e700b6491827	refuses	
-payload/scripts/lib/walls.sh	1228	_eg_prelude	7c2175b915d6	refuses	
-payload/scripts/lib/walls.sh	1255	_eg_prelude	8d86e5dde40f	refuses	
-payload/scripts/lib/walls.sh	1261	_eg_prelude	33ed15dc71d1	refuses	
-payload/scripts/lib/walls.sh	1268	_eg_prelude	2315bce12706	refuses	
-payload/scripts/lib/walls.sh	1269	_eg_prelude	d8d466954831	refuses	
-payload/scripts/lib/walls.sh	1270	_eg_prelude	47924ef4b5b1	refuses	
-payload/scripts/lib/walls.sh	1296	_eg_refuse_misnamed15	4d3f019cf93a	refuses	
-payload/scripts/lib/walls.sh	1306	_eg_v15_unreadable	64e408833292	refuses	
-payload/scripts/lib/walls.sh	1306	_eg_v15_unreadable	e8055ef20741	refuses	
-payload/scripts/lib/walls.sh	1307	_eg_v15_unreadable	e8055ef20741	refuses	
-payload/scripts/lib/walls.sh	1315	_eg_refuse_lowered	36af4d118af0	refuses	
-payload/scripts/lib/walls.sh	1316	_eg_refuse_lowered	83095a38e685	refuses	
-payload/scripts/lib/walls.sh	1317	_eg_refuse_lowered	f4b5f644d028	refuses	
-payload/scripts/lib/walls.sh	1334	_eg_prelude	01258e6edb30	refuses	
-payload/scripts/lib/walls.sh	1337	_eg_prelude	5d14680c77c3	refuses	
-payload/scripts/lib/walls.sh	1346	_eg_v15_refuse	4f866e86382e	refuses	
-payload/scripts/lib/walls.sh	1359	_eg_prelude	3381f98d77b7	refuses	
-payload/scripts/lib/walls.sh	1362	_eg_prelude	7d68f32369c1	refuses	
-payload/scripts/lib/walls.sh	1425	_eg_refuse_readings	cfee712b9b7e	refuses	
-payload/scripts/lib/walls.sh	1426	_eg_refuse_readings	84d0d2d102be	refuses	
-payload/scripts/lib/walls.sh	1430	_eg_refuse_readings	715b9596cd78	refuses	
-payload/scripts/lib/walls.sh	1431	_eg_refuse_readings	a7b8849ac8e0	refuses	
-payload/scripts/lib/walls.sh	1435	_eg_refuse_readings	0bfd3830c141	refuses	
-payload/scripts/lib/walls.sh	1437	_eg_refuse_readings	ae7b9e2804c4	refuses	
-payload/scripts/lib/walls.sh	1441	_eg_refuse_readings	c6f6fdbe01c0	refuses	
-payload/scripts/lib/walls.sh	1444	_eg_refuse_readings	ab8a17fd540b	refuses	
-payload/scripts/lib/walls.sh	1445	_eg_refuse_readings	03b98d532827	refuses	
-payload/scripts/lib/walls.sh	1447	_eg_refuse_readings	6796c644d279	refuses	
-payload/scripts/lib/walls.sh	1451	_eg_refuse_readings	61c88b7fd944	refuses	
-payload/scripts/lib/walls.sh	1464	_eg_refuse_floor_absent	2179113530b7	refuses	
-payload/scripts/lib/walls.sh	1466	_eg_refuse_floor_absent	f0981c48de19	refuses	
-payload/scripts/lib/walls.sh	1468	_eg_refuse_floor_absent	31f1c092a2d5	refuses	
-payload/scripts/lib/walls.sh	1471	_eg_refuse_floor_absent	01add10eee2b	refuses	
-payload/scripts/lib/walls.sh	1490	refuse_unlaunched_rows	156eea5f8f93	refuses	
-payload/scripts/lib/walls.sh	1493	refuse_unlaunched_rows	36987d1c72a7	refuses	
-payload/scripts/lib/walls.sh	1496	refuse_unlaunched_rows	3ac1baaf28a8	refuses	
-payload/scripts/lib/walls.sh	1501	refuse_unlaunched_rows	7502a491d936	refuses	
-payload/scripts/lib/walls.sh	1522	validate_approved_by	5743dc2285dd	refuses	
-payload/scripts/lib/walls.sh	1554	validate_prototype_no_matrix_row	f8d49cfdaf6f	refuses	
-payload/scripts/lib/walls.sh	1558	validate_prototype_no_matrix_row	a404753d4369	refuses	
-payload/scripts/lib/walls.sh	1635	validate_net_zero	72a5eab1af08	refuses	
-payload/scripts/lib/walls.sh	1636	validate_net_zero	a0a040c57f4d	refuses	
-payload/scripts/lib/walls.sh	1639	validate_net_zero	a21a1c3f5800	refuses	
-payload/scripts/lib/walls.sh	1644	validate_net_zero	8c44491e362a	refuses	
-payload/scripts/lib/walls.sh	1645	validate_net_zero	8f40bc8efba6	refuses	
-payload/scripts/lib/walls.sh	1645	validate_net_zero	e8055ef20741	refuses	
-payload/scripts/lib/walls.sh	1655	validate_net_zero	1a516cef3703	refuses	
-payload/scripts/lib/walls.sh	1662	validate_net_zero	71a82a8e67f7	refuses	
-payload/scripts/lib/walls.sh	1675	_eg_arms	8f1b4053c43d	refuses	
-payload/scripts/lib/walls.sh	1685	_eg_arms	09570ce1073d	refuses	
-payload/scripts/lib/walls.sh	1688	_eg_arms	430f82f5df40	refuses	
-payload/scripts/lib/walls.sh	1798	_eg_arms	6e4c85805202	refuses	
-payload/scripts/lib/walls.sh	1804	_eg_arms	e2107d8b58f8	refuses	
-payload/scripts/lib/walls.sh	1813	_eg_arms	0c5dc2802d99	refuses	
-payload/scripts/lib/walls.sh	1829	_eg_arms	d2f1d74d487a	refuses	
-payload/scripts/lib/walls.sh	1837	_eg_arms	a44b0cd97287	refuses	
-payload/scripts/lib/walls.sh	1842	_eg_arms	59c4e20ee9a4	refuses	
-payload/scripts/lib/walls.sh	1845	_eg_arms	5e4b917f3973	refuses	
-payload/scripts/lib/walls.sh	1849	_eg_arms	a44b0cd97287	refuses	
-payload/scripts/lib/walls.sh	1869	_eg_v15_step_asks	b05b55dbc55d	refuses	
-payload/scripts/lib/walls.sh	1871	_eg_v15_step_asks	fe5b8a04b118	refuses	
-payload/scripts/lib/walls.sh	1873	_eg_v15_step_asks	b1c8143df5b2	refuses	
-payload/scripts/lib/walls.sh	1880	_eg_v15_step_asks	124feb0fe81a	refuses	
-payload/scripts/lib/walls.sh	1892	_eg_v15_step_asks	e50647467f06	refuses	
-payload/scripts/lib/walls.sh	1894	_eg_v15_step_asks	714eab4898cd	refuses	
-payload/scripts/lib/walls.sh	1896	_eg_v15_step_asks	6e2bf386b557	refuses	
-payload/scripts/lib/walls.sh	1899	_eg_v15_step_asks	00e6e625463c	refuses	
-payload/scripts/lib/walls.sh	1901	_eg_v15_step_asks	8a61280485d3	refuses	
-payload/scripts/lib/walls.sh	1904	_eg_v15_step_asks	93f1749feb0e	refuses	
-payload/scripts/lib/walls.sh	1932	validate_requirements_pointer	2187aa9d1abe	refuses	
-payload/scripts/lib/walls.sh	1935	validate_requirements_pointer	ee9ebb494e78	refuses	
-payload/scripts/lib/walls.sh	1937	validate_requirements_pointer	960e4b06dabd	refuses	
-payload/scripts/lib/walls.sh	1972	block_matrix	dafdad15b8a8	refuses	
-payload/scripts/lib/walls.sh	1992	validate_matrix	ad31b6d3fd93	refuses	
-payload/scripts/lib/walls.sh	1992	validate_matrix	e8055ef20741	refuses	
-payload/scripts/lib/walls.sh	1993	validate_matrix	e8055ef20741	refuses	
-payload/scripts/lib/walls.sh	1999	validate_matrix	822fb69c2374	refuses	
-payload/scripts/lib/walls.sh	2031	validate_matrix	d1e6a35df8ed	refuses	
-payload/scripts/lib/walls.sh	2037	validate_matrix	51bb9f84a97f	refuses	
-payload/scripts/lib/walls.sh	2043	validate_matrix	841b0173b433	refuses	
-payload/scripts/lib/walls.sh	2048	validate_matrix	ab541b0ec0e1	refuses	
-payload/scripts/lib/walls.sh	2058	validate_matrix	15d0abcd9d15	refuses	
-payload/scripts/lib/walls.sh	2059	validate_matrix	9f39fd938db8	refuses	
-payload/scripts/lib/walls.sh	2075	validate_matrix	1974a0b44dab	refuses	
-payload/scripts/lib/walls.sh	2080	validate_matrix	10f5c4c64fbc	refuses	
-payload/scripts/lib/walls.sh	2088	validate_matrix	969dde08eeb4	refuses	
-payload/scripts/lib/walls.sh	2093	validate_matrix	70275bba8088	refuses	
-payload/scripts/lib/walls.sh	2105	validate_matrix	2b4adf7301d8	refuses	
-payload/scripts/lib/walls.sh	2109	validate_matrix	92a25d420e43	refuses	
-payload/scripts/lib/walls.sh	2110	validate_matrix	65affd5897db	refuses	
-payload/scripts/lib/walls.sh	2114	validate_matrix	e823c54c76d4	refuses	
-payload/scripts/lib/walls.sh	2119	validate_matrix	dfe612e0aeaa	refuses	
-payload/scripts/lib/walls.sh	2123	validate_matrix	62a76f2ec9d4	refuses	
-payload/scripts/lib/walls.sh	2166	validate_walk_artifact	8a7323e26c77	refuses	
-payload/scripts/lib/walls.sh	2172	validate_walk_artifact	6b902ccf9c48	refuses	
-payload/scripts/lib/walls.sh	2180	validate_walk_artifact	a368f6cdd019	refuses	
-payload/scripts/lib/walls.sh	2185	validate_walk_artifact	feca4c7584ba	refuses	
-payload/scripts/lib/walls.sh	2189	validate_walk_artifact	f7937fc889f2	refuses	
-payload/scripts/lib/walls.sh	2237	validate_environments	f4a2e2dc97cf	refuses	
-payload/scripts/lib/walls.sh	2263	validate_environments	fa46bc398020	refuses	
-payload/scripts/lib/walls.sh	2270	validate_environments	29760074d2b9	refuses	
-payload/scripts/lib/walls.sh	2280	validate_environments	24fe3e5021ea	refuses	
-payload/scripts/lib/walls.sh	2296	validate_environments	2d7968eab23d	refuses	
-payload/scripts/lib/walls.sh	2301	validate_environments	1486eac7cfe9	refuses	
-payload/scripts/lib/walls.sh	2320	validate_dispatch_ledger	f85c437ea546	refuses	
-payload/scripts/lib/walls.sh	2323	validate_dispatch_ledger	8aee0ae7a761	refuses	
-payload/scripts/lib/walls.sh	2332	validate_dispatch_ledger	efd69812ecd2	refuses	
-payload/scripts/lib/walls.sh	2355	validate_merge_target	6705b47926e2	refuses	
+payload/scripts/lib/walls.sh	568	wall_evidence_gate	d2ebebb1a43f	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/lib/walls.sh	574	wall_evidence_gate	bfbd2837a0c1	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+payload/scripts/lib/walls.sh	582	wall_evidence_gate	0d19b51fe7d5	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+payload/scripts/lib/walls.sh	637	_wg_env	b4044eeec61e	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+payload/scripts/lib/walls.sh	867	matrix_live_row_exit	ed3930a9fdba	refuses	criterion-has-its-evidence
+payload/scripts/lib/walls.sh	873	matrix_refuted_exit	17275001e957	refuses	criterion-has-the-word-it-owes
+payload/scripts/lib/walls.sh	1049	matrix_row_person_owes	7f92685eb5d8	refuses	criterion-is-seen-by-the-principal
+payload/scripts/lib/walls.sh	1050	matrix_row_person_owes	65c58696b67e	refuses	criterion-has-the-word-it-owes
+payload/scripts/lib/walls.sh	1104	eg_review_unanswered_fact	85c9a340d842	refuses	step-has-its-reviews
+payload/scripts/lib/walls.sh	1135	_eg_prelude	cf01524db969	refuses	no-rule A line for the log of the shell program: it refuses nothing and nobody is told it.
+payload/scripts/lib/walls.sh	1141	_eg_prelude	cdbf8d781365	refuses	commit-lands-where-it-can-be-told
+payload/scripts/lib/walls.sh	1148	_eg_prelude	10a3ca62dc2f	refuses	commit-lands-where-it-can-be-told
+payload/scripts/lib/walls.sh	1191	_eg_refuse_unreadable	d7c169059251	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1197	_eg_refuse_unreadable	2b8c1bdfe1b5	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1197	_eg_refuse_unreadable	7a7dbb094217	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1204	_eg_refuse_shape	32df9cf75ed9	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1209	_eg_refuse_shape	2e24c904b4c5	refuses	commit-is-judged-by-a-sound-plan
+payload/scripts/lib/walls.sh	1225	_eg_prelude	e700b6491827	refuses	call-has-an-open-run
+payload/scripts/lib/walls.sh	1228	_eg_prelude	7c2175b915d6	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1255	_eg_prelude	8d86e5dde40f	refuses	no-rule A run names its plan when it begins, so no plan is looked for by its name or its place.
+payload/scripts/lib/walls.sh	1261	_eg_prelude	33ed15dc71d1	refuses	no-rule A run names its plan when it begins, so no plan is looked for by its name or its place.
+payload/scripts/lib/walls.sh	1268	_eg_prelude	2315bce12706	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1269	_eg_prelude	d8d466954831	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1270	_eg_prelude	47924ef4b5b1	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1296	_eg_refuse_misnamed15	4d3f019cf93a	refuses	no-rule A run names its plan when it begins, so no plan is looked for by its name or its place.
+payload/scripts/lib/walls.sh	1306	_eg_v15_unreadable	64e408833292	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1306	_eg_v15_unreadable	e8055ef20741	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1307	_eg_v15_unreadable	e8055ef20741	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1315	_eg_refuse_lowered	36af4d118af0	refuses	difference 12
+payload/scripts/lib/walls.sh	1316	_eg_refuse_lowered	83095a38e685	refuses	difference 12
+payload/scripts/lib/walls.sh	1317	_eg_refuse_lowered	f4b5f644d028	refuses	difference 12
+payload/scripts/lib/walls.sh	1334	_eg_prelude	01258e6edb30	refuses	difference 12
+payload/scripts/lib/walls.sh	1337	_eg_prelude	5d14680c77c3	refuses	difference 12
+payload/scripts/lib/walls.sh	1346	_eg_v15_refuse	4f866e86382e	refuses	no-rule It prints what the rules before it said: each fault has its own rule and its own sentence.
+payload/scripts/lib/walls.sh	1359	_eg_prelude	3381f98d77b7	refuses	commit-is-judged-by-a-sound-plan
+payload/scripts/lib/walls.sh	1362	_eg_prelude	7d68f32369c1	refuses	commit-is-judged-by-a-sound-plan
+payload/scripts/lib/walls.sh	1425	_eg_refuse_readings	cfee712b9b7e	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1426	_eg_refuse_readings	84d0d2d102be	refuses	step-has-its-reviews
+payload/scripts/lib/walls.sh	1430	_eg_refuse_readings	715b9596cd78	refuses	red-landing-has-passed-since
+payload/scripts/lib/walls.sh	1431	_eg_refuse_readings	a7b8849ac8e0	refuses	red-landing-has-passed-since
+payload/scripts/lib/walls.sh	1435	_eg_refuse_readings	0bfd3830c141	refuses	red-landing-has-passed-since
+payload/scripts/lib/walls.sh	1437	_eg_refuse_readings	ae7b9e2804c4	refuses	red-landing-has-passed-since
+payload/scripts/lib/walls.sh	1441	_eg_refuse_readings	c6f6fdbe01c0	refuses	step-has-its-reviews
+payload/scripts/lib/walls.sh	1444	_eg_refuse_readings	ab8a17fd540b	refuses	step-has-its-reviews
+payload/scripts/lib/walls.sh	1445	_eg_refuse_readings	03b98d532827	refuses	step-has-its-reviews
+payload/scripts/lib/walls.sh	1447	_eg_refuse_readings	6796c644d279	refuses	step-has-its-reviews
+payload/scripts/lib/walls.sh	1451	_eg_refuse_readings	61c88b7fd944	refuses	step-has-its-reviews
+payload/scripts/lib/walls.sh	1464	_eg_refuse_floor_absent	2179113530b7	refuses	step-has-its-full-test-run
+payload/scripts/lib/walls.sh	1466	_eg_refuse_floor_absent	f0981c48de19	refuses	difference 12
+payload/scripts/lib/walls.sh	1468	_eg_refuse_floor_absent	31f1c092a2d5	refuses	step-has-its-full-test-run
+payload/scripts/lib/walls.sh	1471	_eg_refuse_floor_absent	01add10eee2b	refuses	step-has-its-full-test-run
+payload/scripts/lib/walls.sh	1490	refuse_unlaunched_rows	156eea5f8f93	refuses	no-rule The plan holds no state of a task: that somebody works on it is the entry made when the agent starts.
+payload/scripts/lib/walls.sh	1493	refuse_unlaunched_rows	36987d1c72a7	refuses	no-rule The plan holds no state of a task: that somebody works on it is the entry made when the agent starts.
+payload/scripts/lib/walls.sh	1496	refuse_unlaunched_rows	3ac1baaf28a8	refuses	no-rule The plan holds no state of a task: that somebody works on it is the entry made when the agent starts.
+payload/scripts/lib/walls.sh	1501	refuse_unlaunched_rows	7502a491d936	refuses	no-rule The plan holds no state of a task: that somebody works on it is the entry made when the agent starts.
+payload/scripts/lib/walls.sh	1522	validate_approved_by	5743dc2285dd	refuses	work-begins-on-an-approved-plan
+payload/scripts/lib/walls.sh	1554	validate_prototype_no_matrix_row	f8d49cfdaf6f	refuses	prototype-shows-no-criterion
+payload/scripts/lib/walls.sh	1558	validate_prototype_no_matrix_row	a404753d4369	refuses	prototype-shows-no-criterion
+payload/scripts/lib/walls.sh	1635	validate_net_zero	72a5eab1af08	refuses	loaded-text-grows-by-approval
+payload/scripts/lib/walls.sh	1636	validate_net_zero	a0a040c57f4d	refuses	loaded-text-grows-by-approval
+payload/scripts/lib/walls.sh	1639	validate_net_zero	a21a1c3f5800	refuses	loaded-text-grows-by-approval
+payload/scripts/lib/walls.sh	1644	validate_net_zero	8c44491e362a	refuses	loaded-text-grows-by-approval
+payload/scripts/lib/walls.sh	1645	validate_net_zero	8f40bc8efba6	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1645	validate_net_zero	e8055ef20741	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1655	validate_net_zero	1a516cef3703	refuses	loaded-text-grows-by-approval
+payload/scripts/lib/walls.sh	1662	validate_net_zero	71a82a8e67f7	refuses	loaded-text-grows-by-approval
+payload/scripts/lib/walls.sh	1675	_eg_arms	8f1b4053c43d	refuses	no-rule The reader of the record gives the run's step, which is always one of the steps there are.
+payload/scripts/lib/walls.sh	1685	_eg_arms	09570ce1073d	refuses	no-rule The reader of the record gives the run's step, which is always one of the steps there are.
+payload/scripts/lib/walls.sh	1688	_eg_arms	430f82f5df40	refuses	no-rule The reader of the record gives the run's step, which is always one of the steps there are.
+payload/scripts/lib/walls.sh	1798	_eg_arms	6e4c85805202	refuses	no-rule A line for the log of the shell program: it refuses nothing and nobody is told it.
+payload/scripts/lib/walls.sh	1804	_eg_arms	e2107d8b58f8	refuses	step-of-a-commit
+payload/scripts/lib/walls.sh	1813	_eg_arms	0c5dc2802d99	refuses	step-of-a-commit
+payload/scripts/lib/walls.sh	1829	_eg_arms	d2f1d74d487a	refuses	step-of-a-commit
+payload/scripts/lib/walls.sh	1837	_eg_arms	a44b0cd97287	refuses	step-of-a-commit
+payload/scripts/lib/walls.sh	1842	_eg_arms	59c4e20ee9a4	refuses	task-of-a-commit-is-not-ahead
+payload/scripts/lib/walls.sh	1845	_eg_arms	5e4b917f3973	refuses	task-of-a-commit-is-not-ahead
+payload/scripts/lib/walls.sh	1849	_eg_arms	a44b0cd97287	refuses	step-of-a-commit
+payload/scripts/lib/walls.sh	1869	_eg_v15_step_asks	b05b55dbc55d	refuses	step-follows-an-approval
+payload/scripts/lib/walls.sh	1871	_eg_v15_step_asks	fe5b8a04b118	refuses	work-has-a-branch-and-a-base
+payload/scripts/lib/walls.sh	1873	_eg_v15_step_asks	b1c8143df5b2	refuses	step-has-its-full-test-run
+payload/scripts/lib/walls.sh	1880	_eg_v15_step_asks	124feb0fe81a	refuses	release-names-its-decision-records
+payload/scripts/lib/walls.sh	1892	_eg_v15_step_asks	e50647467f06	refuses	release-is-merged
+payload/scripts/lib/walls.sh	1894	_eg_v15_step_asks	714eab4898cd	refuses	release-is-merged
+payload/scripts/lib/walls.sh	1896	_eg_v15_step_asks	6e2bf386b557	refuses	no-worktree-is-left
+payload/scripts/lib/walls.sh	1899	_eg_v15_step_asks	00e6e625463c	refuses	step-has-its-evidence
+payload/scripts/lib/walls.sh	1901	_eg_v15_step_asks	8a61280485d3	refuses	step-has-its-evidence
+payload/scripts/lib/walls.sh	1904	_eg_v15_step_asks	93f1749feb0e	refuses	step-has-its-evidence
+payload/scripts/lib/walls.sh	1932	validate_requirements_pointer	2187aa9d1abe	refuses	requirements-are-there
+payload/scripts/lib/walls.sh	1935	validate_requirements_pointer	ee9ebb494e78	refuses	requirements-are-there
+payload/scripts/lib/walls.sh	1937	validate_requirements_pointer	960e4b06dabd	refuses	requirements-are-there
+payload/scripts/lib/walls.sh	1972	block_matrix	dafdad15b8a8	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/lib/walls.sh	1992	validate_matrix	ad31b6d3fd93	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1992	validate_matrix	e8055ef20741	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1993	validate_matrix	e8055ef20741	refuses	run-can-be-read
+payload/scripts/lib/walls.sh	1999	validate_matrix	822fb69c2374	refuses	commit-is-judged-by-a-sound-plan
+payload/scripts/lib/walls.sh	2031	validate_matrix	d1e6a35df8ed	refuses	criterion-is-seen-by-the-principal
+payload/scripts/lib/walls.sh	2037	validate_matrix	51bb9f84a97f	refuses	criterion-has-its-evidence
+payload/scripts/lib/walls.sh	2043	validate_matrix	841b0173b433	refuses	criterion-has-its-evidence
+payload/scripts/lib/walls.sh	2048	validate_matrix	ab541b0ec0e1	refuses	criterion-has-its-evidence
+payload/scripts/lib/walls.sh	2058	validate_matrix	15d0abcd9d15	refuses	criterion-has-its-evidence
+payload/scripts/lib/walls.sh	2059	validate_matrix	9f39fd938db8	refuses	criterion-has-its-evidence
+payload/scripts/lib/walls.sh	2075	validate_matrix	1974a0b44dab	refuses	no-rule The evidence of a criterion names one file, and its type holds no second.
+payload/scripts/lib/walls.sh	2080	validate_matrix	10f5c4c64fbc	refuses	evidence-file-stands-in-a-record-folder
+payload/scripts/lib/walls.sh	2088	validate_matrix	969dde08eeb4	refuses	evidence-file-stands-in-a-record-folder
+payload/scripts/lib/walls.sh	2093	validate_matrix	70275bba8088	refuses	criterion-has-its-evidence
+payload/scripts/lib/walls.sh	2105	validate_matrix	2b4adf7301d8	refuses	criterion-has-the-word-it-owes
+payload/scripts/lib/walls.sh	2109	validate_matrix	92a25d420e43	refuses	criterion-has-the-word-it-owes
+payload/scripts/lib/walls.sh	2110	validate_matrix	65affd5897db	refuses	criterion-has-the-word-it-owes
+payload/scripts/lib/walls.sh	2114	validate_matrix	e823c54c76d4	refuses	criterion-has-the-word-it-owes
+payload/scripts/lib/walls.sh	2119	validate_matrix	dfe612e0aeaa	refuses	criterion-has-the-word-it-owes
+payload/scripts/lib/walls.sh	2123	validate_matrix	62a76f2ec9d4	refuses	criterion-has-the-word-it-owes
+payload/scripts/lib/walls.sh	2166	validate_walk_artifact	8a7323e26c77	refuses	shown-criteria-rest-on-a-walk
+payload/scripts/lib/walls.sh	2172	validate_walk_artifact	6b902ccf9c48	refuses	evidence-file-stands-in-a-record-folder
+payload/scripts/lib/walls.sh	2180	validate_walk_artifact	a368f6cdd019	refuses	evidence-file-stands-in-a-record-folder
+payload/scripts/lib/walls.sh	2185	validate_walk_artifact	feca4c7584ba	refuses	shown-criteria-rest-on-a-walk
+payload/scripts/lib/walls.sh	2189	validate_walk_artifact	f7937fc889f2	refuses	shown-criteria-rest-on-a-walk
+payload/scripts/lib/walls.sh	2237	validate_environments	f4a2e2dc97cf	refuses	no-rule A line for the log of the shell program: it refuses nothing and nobody is told it.
+payload/scripts/lib/walls.sh	2263	validate_environments	fa46bc398020	refuses	environments-were-tried
+payload/scripts/lib/walls.sh	2270	validate_environments	29760074d2b9	refuses	environments-were-tried
+payload/scripts/lib/walls.sh	2280	validate_environments	24fe3e5021ea	refuses	environments-were-tried
+payload/scripts/lib/walls.sh	2296	validate_environments	2d7968eab23d	refuses	environments-were-tried
+payload/scripts/lib/walls.sh	2301	validate_environments	1486eac7cfe9	refuses	environments-were-tried
+payload/scripts/lib/walls.sh	2320	validate_dispatch_ledger	f85c437ea546	refuses	commit-is-judged-by-a-sound-plan
+payload/scripts/lib/walls.sh	2323	validate_dispatch_ledger	8aee0ae7a761	refuses	commit-is-judged-by-a-sound-plan
+payload/scripts/lib/walls.sh	2332	validate_dispatch_ledger	efd69812ecd2	refuses	no-rule The plan holds no state of a task: that somebody works on it is the entry made when the agent starts.
+payload/scripts/lib/walls.sh	2355	validate_merge_target	6705b47926e2	refuses	release-goes-where-its-epic-does

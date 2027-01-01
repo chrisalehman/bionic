@@ -9,7 +9,7 @@ import type { EntryOf, GivenApproval, OpenQuestion, PutDecision } from "../run/t
 export interface StepCondition {
   readonly name: string;
   readonly step: Step;
-  /** What waits for it: the next step, or each commit made in this one. */
+  /** What waits for it: that the run goes on to this step, or each commit made while it stands there. */
   readonly before: "next-step" | "commit";
   readonly state: "met" | "not-met" | "not-known";
 }

@@ -1,7 +1,7 @@
 #!/bin/bash
 # payload/scripts/lib/fields.sh — the one reading of a record line's `|` fields, each by name: the first
 # `<key>=` after the shape is its value. line_ev() is `ev=` of a `line/v1|` or `run/v1|` line; line_kv(k);
-# line_kv_of(l, k) of a line in a variable.
+# line_kv_of(l, k) of a line in a variable; line_field_v and line_fields_v of one in the shell.
 _LINE_FIELDS_AWK='
 function line_kv(k,   i) { for (i = 2; i <= NF; i++) if (index($i, k "=") == 1) return substr($i, length(k) + 2); return "" }
 function line_kv_of(l, k,   i, n, p) { n = split(l, p, "|"); for (i = 2; i <= n; i++) if (index(p[i], k "=") == 1) return substr(p[i], length(k) + 2); return "" }
@@ -21,6 +21,22 @@ line_field_v() {  # <var> <line> <key>; status 1 when no field carries <key>
   done
   printf -v "$1" '%s' ''
   return 1
+}
+# line_field_v's rule for several keys in one walk, split as words: no temporary file. <prefix><key> is unset when no
+# field carries <key>. A caller's locals need its own unset first: bash drops a local that a callee unsets.
+line_fields_v() {  # <prefix> <line> <key>...
+  local _lfv_p="$1" _lfv_l="${2:-}" _lfv_f _lfv_k _lfv_n _lfv_g=1 _lfv_nl=$'\n' IFS='|'
+  shift 2
+  for _lfv_k in "$@"; do _lfv_n="$_lfv_p$_lfv_k"; [ -z "${!_lfv_n+x}" ] || unset "$_lfv_n"; done
+  case "$-" in *f*) _lfv_g="" ;; esac
+  set -f
+  for _lfv_f in ${_lfv_l//$_lfv_nl/|}; do
+    _lfv_k="${_lfv_f%%=*}"; _lfv_n="$_lfv_p$_lfv_k"
+    case "|$*|" in *"|$_lfv_k|"*)
+      [ "$_lfv_f" = "$_lfv_k" ] || [ -n "${!_lfv_n+x}" ] || printf -v "$_lfv_n" '%s' "${_lfv_f#*=}" ;;
+    esac
+  done
+  [ -z "$_lfv_g" ] || set +f
 }
 line_field() {  # <line> <key> -> the value and a newline, or nothing; rc 0
   local _lf_v

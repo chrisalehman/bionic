@@ -40,5 +40,5 @@ When the range is the whole run (`scope: whole`), read only what the pieces dupl
 
 ## The record
 
-Write one file under `record/`. The range you read ends at the head your answer is about. Rate each finding and set `result` by `severity.md`, pushed to you with these checks. Run `record-check` on the record before you report; it names what the record lacks.
+Write one file under `record/`. The range you read ends at the head your answer is about. Rate each cause and set `result` by `severity.md`, pushed to you with these checks. Run `record-check` on the record before you report; it names what the record lacks.
 <!-- PROCEDURE-STRUCTURE-END -->

@@ -867,6 +867,12 @@ matrix_live_row_exit() {  # <AC> -> the repair prose of a live row's evidence re
   printf '%s' "the row is live past the step that owes it: if the walk proved it, register its record: session-poker.sh proof-add walk <its record>; if its test cannot fire, needs: the user — its ## Test design row changed; otherwise needs: the user — a waiver, their answer to its ask: session-poker.sh waive $1 '<why>'."
 }
 
+# matrix_refuted_exit [<lib/proof.sh `refuted_ref`>] -> what ends a refutation: no proof does, and no waiver but the person's
+# on its cause, or on the criterion where no cause names it.
+matrix_refuted_exit() {
+  printf '%s' "it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move ${1:-<record>#<n, or the criterion where no cause names it>} defer --why '<why>' --starter person"
+}
+
 # matrix_table_rows -> AC 037 tier 037 status 037 evidence 037 auditor 037 confirmed 037 waiver per criterion.
 # The status is discharged, waived, refuted or pending; a waiver is the event naming the criterion.
 matrix_table_rows() {
@@ -968,12 +974,12 @@ matrix_row_has_verdict() {
 }
 
 # matrix_row_ruled <tier> <status> <auditor> <confirmed> <waiver> [<evidence>] -> 0 when waived with its waiver,
-# CONFIRMED, a measure record stands, or a tier-4 row has an attributed confirmation, its auditor cell empty.
+# CONFIRMED, a measure record stands no review refuted, or a tier-4 row has an attributed confirmation, its auditor cell empty.
 matrix_row_ruled() {
   local aud
   aud="$(placeholder_cell "$3")"
   [ "$2" = waived ] && [ "$5" = 1 ] && return 0
-  [ "$1" = TM ] && matrix_measure_read "${6:-}" >/dev/null && return 0
+  [ "$1" = TM ] && [ "$2" != refuted ] && matrix_measure_read "${6:-}" >/dev/null && return 0
   [ "$1" = T4 ] && [ -z "$4" ] && return 1
   [ "$aud" = CONFIRMED ] && return 0
   [ "$1" = T4 ] && [ -z "$aud" ] && user_confirmed_attributed "$4"
@@ -1096,7 +1102,7 @@ loaded_set_sizes() {
 
 # The one spelling of the unanswered-review fact and failing-review line, read by lib/release-early.sh too.
 eg_review_unanswered_fact() { printf '%s' "a review question is unanswered"; }
-eg_review_failing_line() { printf '%s' "- %s: the newest review is result=fail (evidence=%s), and no waiver is newer"; }
+eg_review_failing_line() { printf '%s' "- %s: the newest review has not passed (evidence=%s), and no waiver is newer"; }
 
 _eg_prelude() {
 
@@ -1271,7 +1277,6 @@ frontmatter_get() { plan_header_value "$_EG_HEADER" "$1" || :; }
 
 DEPLOY_TARGET=$(frontmatter_get deploy_target)
 SDLC_VERSION=$(frontmatter_get canonical_sdlc_version)
-USE_WORKTREE=$(frontmatter_get use_worktree)
 SCALE=$(frontmatter_get scale)
 INTENT=$(frontmatter_get intent)
 RIGOR=$(frontmatter_get rigor)
@@ -1377,7 +1382,7 @@ bionic_finding_root() { audit_root; }
 # facts_owed deals needs a newest reading that does not fail, or a later waiver. An unknown rigor owes all.
 _eg_reading_gaps() {
   local qs="" l q
-  if ! declare -F facts_owed >/dev/null 2>&1 || ! declare -F _proof_ask >/dev/null 2>&1; then
+  if ! declare -F facts_owed >/dev/null 2>&1 || ! declare -F proof_readings_derived >/dev/null 2>&1; then
     printf 'unreadable\n'
     return 0
   fi
@@ -1385,21 +1390,14 @@ _eg_reading_gaps() {
     case "$l" in review$'\t'*) q="${l#review$'\t'}"; qs="$qs${q%%$'\t'*} " ;; review) qs="$qs " ;; esac
   done <<< "$(facts_owed "$1" task 2>/dev/null)"
   [ -n "$qs" ] || qs="$PROOF_QUESTIONS"
-  #   A reading a check: line re-rated is judged on the derived result the collector hands in BIONIC_READINGS.
-  local der="" handed=0
-  [ "${BIONIC_DEBTS_PLAN:-}" != "$PLAN" ] || handed=1
-  [ "$handed" = 0 ] || der="${BIONIC_READINGS:-}"
-  #   A fold that failed is no reading: the gaps are then unreadable, never every question absent.
-  local f
-  #   A dry commit judges a copy, which names no record: its reviews and waivers are those of its plan run.
-  local rp; rp="$(proof_run_plan "$PLAN")"
-  f="$(_proof_ask "$rp" reader_q_reviews "$rp")" || { printf 'unreadable\n'; return 0; }
-  printf '%s\n' "$f" | BIONIC_DERIVED="$der" awk -F'|' -v qs="$qs" "$(proof_fact_awk)"'
-    BEGIN { n = split(ENVIRON["BIONIC_DERIVED"], L, "\n")
-            for (i = 1; i <= n; i++) { m = split(L[i], F, "\t"); if (m >= 3) D[F[1] SUBSEP F[2]] = F[3] } }
+  #   The readings are the collector's, else asked here. A fold that failed is no reading: the gaps are then unreadable,
+  #   never every question absent. A dry commit judges a copy, which names no record: its readings are its plan run's.
+  local handed=0 f=""
+  [ "${BIONIC_DEBTS_PLAN:-}" != "$PLAN" ] || { handed=1; f="${BIONIC_READINGS:-}"; }
+  [ -n "$f" ] || f="$(proof_readings_derived "$(proof_run_plan "$PLAN")" "$BIONIC_ROOT")" || { printf 'unreadable\n'; return 0; }
+  printf '%s\n' "$f" | awk -F'|' -v qs="$qs" "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" {
-      pe = PROOF_EVIDENCE
-      t[PROOF_QUESTION] = "fact"; r[PROOF_QUESTION] = ((pe SUBSEP PROOF_RESULT) in D) ? D[pe SUBSEP PROOF_RESULT] : PROOF_RESULT; e[PROOF_QUESTION] = pe
+      t[PROOF_QUESTION] = "fact"; r[PROOF_QUESTION] = PROOF_RESULT; e[PROOF_QUESTION] = PROOF_EVIDENCE
       next
     }
     (q = proof_waiver()) != "" { t[q] = "waiver" }
@@ -1408,7 +1406,7 @@ _eg_reading_gaps() {
       for (i = 1; i <= n; i++) {
         q = Q[i]
         if (!(q in t)) print "absent\t" q
-        else if (t[q] == "fact" && r[q] == "fail") print "failing\t" q "\t" e[q]
+        else if (t[q] == "fact" && r[q] ~ /^(fail|unweighed)$/) print "failing\t" q "\t" e[q]
       }
     }'
   if [ -n "${BIONIC_DEBTS_OPEN:-}" ] && [ "$handed" = 1 ] && declare -F proof_debts_open >/dev/null 2>&1; then
@@ -1444,9 +1442,9 @@ ${_eg_debts}"
   while IFS=$'\t' read -r _ _eg_q _eg_ev; do
     [ -n "$_eg_q" ] || continue
     _eg_fix="record or pass each review"
-    _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review is result=fail (evidence=${_eg_ev}), and no waiver is newer; waive it: session-poker.sh waive ${_eg_q} --why '<why>'"
+    _eg_owe "waive:${_eg_q}" "waiver: ${_eg_q}" "commit refused — ${_eg_q}: the newest review has not passed (evidence=${_eg_ev}), and no waiver is newer; a decision releases over it: session-poker.sh decisions put, its --grants <k>=release-over"
   done <<< "$(printf '%s\n' "$gaps" | awk -F'\t' '$1 == "failing"')"
-  _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step 6 each question the dealing owes at review rigor $(rigor_level "$2" || printf '%s' "$2") needs a review whose newest is not result=fail, or a newer waiver:
+  _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and from Step 6 each question the dealing owes at review rigor $(rigor_level "$2" || printf '%s' "$2") needs a review whose newest has passed, or a newer waiver:
 ${lines}
 Plan: $PLAN
 Fix: register each missing review with 'session-poker.sh proof-add review <record> --question <q> --reader <name>'. What a failed one waits on is said below and by 'session-poker.sh tick'."
@@ -1565,9 +1563,10 @@ PROTO_TASKS
   return 0
 }
 
+# The session's own root is the answer whether it is a repository or not, so it starts no program.
 _eg_commit_repo() {
   _EG_REPO="${_EG_CWD:-}"
-  is_repo "$_EG_REPO" || _EG_REPO="$BIONIC_ROOT"
+  [ "$_EG_REPO" -ef "$BIONIC_ROOT" ] || is_repo "$_EG_REPO" || _EG_REPO="$BIONIC_ROOT"
 }
 
 # validate_net_zero: the loaded set at HEAD against the index (after what the call itself stages, on a copy).
@@ -1941,7 +1940,7 @@ validate_requirements_pointer() {
 
 validate_requirements_pointer
 
-# A pointer step records a link or a path and needs no shape check; Step 4 with use_worktree=true falls through.
+# A pointer step records a link or a path and needs no shape check.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 POINTER_STEPS="1 2 3 4"  # Step 6 must reach dispatch for the matrix prefix check
 
@@ -1959,8 +1958,8 @@ validate_net_zero
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 for _ps in $POINTER_STEPS; do
   [ "$CURRENT" = "$_ps" ] || continue
-  if [ "$_ps" = "4" ] && { [ "$USE_WORKTREE" = "true" ] || [ "${_EG_SUBSTITUTED:-0}" = "1" ]; }; then
-    break  # fall through to the Step-4 worktree shape check below
+  if [ "$_ps" = "4" ] && [ "${_EG_SUBSTITUTED:-0}" = "1" ]; then
+    break  # fall through to the task arms below
   fi
   _eg_v15_refuse
   exit 0
@@ -1987,7 +1986,7 @@ _eg_matrix_once() {
 }
 
 validate_matrix() {
-  local rows ac tier status ev aud key val deferred row_is_waived ev_abs ucv owed live_exit
+  local rows ac tier status ev aud key val deferred row_is_waived ev_abs ucv owed out ref live_exit
 
   if ! _eg_matrix_once; then
     block_matrix "$(bionic_unread "the run's facts")" "run the commit again" \
@@ -2103,12 +2102,14 @@ validate_matrix() {
     # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
     if matrix_auditor_required \
        && owed=$(matrix_row_owes "$CURRENT" "$tier" "$status" "$aud" "$ucv" "$row_is_waived" "$deferred" "$ev"); then
+      out="needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'"
+      [ "$aud" != REFUTED ] || ! ref="$(refuted_ref "$PLAN" "$ac")" || out="$(matrix_refuted_exit "$ref")"
       if [ "$tier" = "T4" ]; then
         if user_confirmed_attributed "$ucv"; then
-          _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — the auditor's finding on ${ac} stands ('${aud}'); settle it with the auditor, or waive the row: session-poker.sh waive ${ac} --why '<why>'"
+          _eg_owe "waive:${ac}" "waiver: row ${ac}" "commit refused — the auditor's finding on ${ac} stands ('${aud}'); settle it with the auditor, or $out"
           block_matrix "the auditor's finding on ${ac} stands" "settle it with the auditor" \
             "matrix row '${ac}' (T4) carries a well-formed 'user-confirmed:', but the independent auditor's standing verdict on it is '${aud}', at step ${CURRENT}." \
-            "a user's confirmation does not overturn an auditor's finding — it replaces the WAIVER a T4 row used to need, not the audit. Resolve the '${aud}' verdict (re-run the audit and record CONFIRMED, or clear the cell if the finding was withdrawn), or waive the row."
+            "a user's confirmation does not overturn an auditor's finding — it replaces the WAIVER a T4 row used to need, not the audit. Resolve the '${aud}' verdict (re-run the audit and record CONFIRMED), or $out."
         fi
         block_matrix "${ac} says confirmed but names nobody" "name who confirmed it, and when" \
           "matrix row '${ac}' (T4) auditor verdict is '${aud:-empty}', not CONFIRMED, and its 'user-confirmed:' names no attributed user, at step ${CURRENT}." \
@@ -2121,7 +2122,7 @@ validate_matrix() {
       fi
       block_matrix "the auditor has not confirmed ${ac}" "get the auditor to confirm it" \
         "matrix row '${ac}' auditor verdict is '${aud:-empty}', not CONFIRMED, at step ${CURRENT}." \
-        "from Step 8 every row is ruled: the independent auditor CONFIRMS it, the row is waived (the release approval puts it), or a T4 row carries its user's attributed confirmation. Short of a CONFIRMED verdict, needs: the user — a waiver: session-poker.sh waive ${ac} --why '<why>'."
+        "from Step 8 every row is ruled: the independent auditor CONFIRMS it, the row is waived (the release approval puts it), or a T4 row carries its user's attributed confirmation. Short of a CONFIRMED verdict, $out."
     fi
   done <<< "$rows"
 
@@ -2662,9 +2663,9 @@ _wall_expand() {
 _wall_unread() { fold_block exit2 "$1" "bionic cannot read all this command runs" "write each word of it out" "$2"; }
 
 # wall_ask: a command whose row in lib/acts.sh asks is the person's; a verb with no row is blocked. An agent's is
-# refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the project
-# sets `permission-screen: off`. A command not read whole is refused there: nobody asked could tell what they allow. So
-# is a merge that names no commit: a yes covers one. An act the permission its command names covers runs unasked.
+# refused, a lead row's too. The lead's goes to Claude Code's prompt (ACTS_ASKS, in BIONIC_WALL_ASKS) unless the screen
+# is off (lib/seal.sh screen_state). A command not read whole is refused there: nobody asked could tell what they allow.
+# So is a merge that names no commit: a yes covers one. An act the permission its command names covers runs unasked.
 BIONIC_WALL_ASKS=""
 wall_ask() {  # <event> -> 0 · 2 block · 3 ask
   BIONIC_WALL_ASKS=""
@@ -2678,7 +2679,10 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
     return 2
   fi
   by="$(bionic_jq .agent_id)"
-  [ -n "$by" ] || ! bionic_need roots.sh config_value || [ "$(config_value "$BIONIC_ROOT" permission-screen on)" != off ] || return 0
+  if bionic_need seal.sh screen_state; then
+    ! screen_state "$BIONIC_ROOT" || [ -n "$by$ACTS_ALWAYS" ] || return 0
+    [ "$SCREEN_STATE" != on ] || seal_screen_drop "$BIONIC_ROOT"
+  fi
   if [ -n "$ACTS_UNREAD" ]; then
     _wall_unread ask "It did not run; it names $ACTS_UNREAD, in words a variable, an alias or a program makes. Write the act as a plain command; text that only names one goes in a file, passed by its path."
     return 2
@@ -2687,7 +2691,7 @@ wall_ask() {  # <event> -> 0 · 2 block · 3 ask
     #   The contract-verb wall judges a bionic verb: it admits a writer's own calls.
     case "$ACTS_ASKS|$ACTS_LEAD" in '|'*.sh\ *) return 0 ;; esac
     local _s
-    [ -n "$ACTS_SAY" ] && _s="it asks: ${ACTS_SAY%% Yes runs it once*}" || _s="$ACTS_LEAD is the lead's alone."
+    [ -n "$ACTS_SAY" ] && _s="it asks: ${ACTS_SAY%% It runs once if*}" || _s="$ACTS_LEAD is the lead's alone."
     fold_block exit2 ask "an agent's command never goes to the person" "send it to your lead" \
       "It did not run; $_s If the command only names such an act, write it so its text does not (a script written to a file and run by its path); if the act itself is needed, it is the lead's to take: send it to your lead."
     return 2
@@ -2707,7 +2711,7 @@ $_n"
     return 2
   fi
   [ -n "$ACTS_ASKS" ] && [ -z "$ACTS_PERMIT" ] || return 0
-  acts_fold_ask " With nobody here to answer, it does not run; to run it yourself: ${COMMAND:0:300}"
+  acts_fold_ask
   BIONIC_WALL_ASKS="$ACTS_ASKS"
   return 3
 }
@@ -3471,4 +3475,21 @@ wall_commit_unjudged() {  # <event> -> 0 nothing · 2 block
   fold_block exit2 commit "a commit in the range is unjudged" "commit it again, or bypass it" \
     "unjudged commit $c: no wall admitted it. $(line_unjudged_fix "$c")"
   return 2
+}
+
+# Folded after every wall it opens. An act that asks, a command not read whole and a statement no undo follows go to
+# Claude Code's prompt on a lift, never past it.
+wall_lift() {  # <event> -> 0
+  local i r="" t=""
+  [ "$BIONIC_FOLD_BLOCKS" -gt 0 ] && bionic_need acts.sh lift_stands || return 0
+  for ((i = 0; i < BIONIC_FOLD_BLOCKS; i++)); do r="$r ${_FB_VERB[$i]} ${_FB_FACT[$i]%%[:;,.(]*}"
+    t+="${t:+$'\n'}bionic: ${_FB_VERB[$i]} refused — ${_FB_FACT[$i]} (${_FB_FIX[$i]})"$'\n'"${_FB_DETAIL[$i]}"; done
+  case "$r" in *" commit "*) t+="$LIFT_FIRST" ;; esac
+  if ! lift_stands "${BIONIC_BOUND_PLAN:-}" "${COMMAND/#$'\036'/ }" "$t" "$_FB_VERB" "$_FB_FACT" || ! lift_spend; then
+    case " $BIONIC_FOLD_MODES " in *" deny "*) [ -z "$LIFT_SAID" ] || _FB_DETAIL[$((i - 1))]="${_FB_DETAIL[$((i - 1))]}"$'\n'"$LIFT_SAID" ;; esac
+    return 0
+  fi
+  BIONIC_FOLD_BLOCKS=0
+  case "${ACTS_ASKS:-}${ACTS_UNREAD:-}$r" in "$r") case "$r" in *" cannot read all "*|*" sql "*) ;; *) return 0 ;; esac ;; esac
+  BIONIC_FOLD_ASK="${BIONIC_FOLD_ASK:-Run this? bionic refused it (${r# }), and that refusal is lifted. It runs once if you approve, and not at all if you decline.}"
 }
