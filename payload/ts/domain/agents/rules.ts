@@ -4,7 +4,7 @@ import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../core
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import type { ChangeResult } from "../../formats/change.ts";
 import { filesAdded, isOpen } from "./entries.ts";
-import { isReadOnly, roleOf } from "./roles.ts";
+import { isReadOnly, READ_ONLY_TYPES, roleOf } from "./roles.ts";
 import { isActive } from "./session-state.ts";
 import type { AgentEntry, AgentList, JoinedAgentEntry, Liveness, SessionState } from "./types.ts";
 
@@ -135,13 +135,13 @@ export const noCommitByReadOnlyAgent = refuses({
 interface Start {
   readonly start: AgentStartCall;
 }
-type StartedByAgent = { readonly agent: string; readonly type: string };
+type StartedByAgent = { readonly agent: string; readonly type: string; readonly mayStart: readonly string[] };
 export const noWriterStartedByAgent = refuses({
   name: "no-writer-started-by-agent",
   decides: "An agent starts only agents that change no file; any other is the orchestrator's to start.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
   decide: ({ agent, start }: Start & { readonly agent: AgentId | null }): StartedByAgent | null =>
-    (agent === null || start.how !== "new" || isReadOnly(start.agentType) ? null : { agent, type: start.agentType ?? "" }),
+    (agent === null || start.how !== "new" || isReadOnly(start.agentType) ? null : { agent, type: start.agentType ?? "", mayStart: READ_ONLY_TYPES }),
 });
 
 /** The worktree a call came from, and the checkout it was made from. */
@@ -183,6 +183,7 @@ export const oneWriterForTask = refuses({
     if (start.how !== "new" || task === null || isReadOnly(start.agentType)) return null;
     // The rule on names answers for its own name in this session.
     const isItself = (name: string | null, of: SessionId): boolean => of === session && name !== null && name === start.name;
+    // An entry's role is the type its start gave.
     const [writer] = sessions.flatMap((one) => [...one.agents.entries.values()]
       .filter((entry) => entry.run === run && entry.task === task && isOpen(entry) && !isReadOnly(entry.role) && !isItself(entry.name, one.session))
       .map((entry) => ({ task, writer: entry.name ?? "", session: one.session, ofThisSession: one.session === session })));

@@ -1,7 +1,6 @@
 // What the rules of `domain/agents/` say.
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/agents/rules.ts";
-import { READ_ONLY_TYPES } from "../../domain/agents/roles.ts";
 import type { Wordings } from "../wording.ts";
 
 const MAIN = "/bionic:canonical-sdlc";
@@ -28,8 +27,8 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "no-write-by-read-only-agent": ({ role }) => `bionic: an agent of the role ${role} writes no file. What it found belongs in its report.`,
   "no-commit-by-read-only-agent": ({ role }) => `bionic: an agent of the role ${role} commits nothing. Leave the files as they are and send the report; the orchestrator lands the work.`,
 
-  "no-writer-started-by-agent": ({ type }) =>
-    `bionic: an agent cannot start ${type === "" ? "an agent of no type" : `an agent of the type ${type}`}, because it may change files and only the orchestrator starts those. An agent may start one of: ${READ_ONLY_TYPES.join(", ")}. For any other, report to the orchestrator what is needed.`,
+  "no-writer-started-by-agent": ({ type, mayStart }) =>
+    `bionic: an agent cannot start ${type === "" ? "an agent of no type" : `an agent of the type ${type}`}, because it may change files and only the orchestrator starts those. An agent may start one of: ${mayStart.join(", ")}. For any other, report to the orchestrator what is needed.`,
   "no-agent-started-from-worktree": ({ worktree, checkout }) =>
     `bionic: no agent is started from the worktree ${worktree}, which belongs to the agent it was made for. Start the agent from the main checkout, ${checkout}.`,
   "no-name-in-use": ({ name, state }) => `bionic: the name ${name} is in use: an open entry of this session's agent list holds it, and its agent is ${state}. Close that entry once its agent is done, or start this one under another name.`,

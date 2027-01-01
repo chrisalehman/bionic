@@ -388,10 +388,11 @@ describe("whose call it is", () => {
 });
 
 describe("the start of an agent", () => {
+  const mayStart = ["bionic:researcher", "bionic:test-runner", "bionic:auditor", "bionic:critic", "Explore", "Plan"];
   rule(declared.noWriterStartedByAgent, wordings["no-writer-started-by-agent"],
     [
-      ["the start of a writing agent by an agent", { agent: A1, start: start() }, { agent: "a1", type: "bionic:implementor" }, ["bionic:implementor", "bionic:researcher", "orchestrator"]],
-      ["the start of an agent of no named type by an agent", { agent: A1, start: start({ agentType: null }) }, { agent: "a1", type: "" }, ["no type"]],
+      ["the start of a writing agent by an agent", { agent: A1, start: start() }, { agent: "a1", type: "bionic:implementor", mayStart }, ["bionic:implementor", "bionic:researcher", "orchestrator"]],
+      ["the start of an agent of no named type by an agent", { agent: A1, start: start({ agentType: null }) }, { agent: "a1", type: "", mayStart }, ["no type"]],
     ],
     [["the start of a read-only agent by an agent", { agent: A1, start: start({ agentType: "Explore" }) }], ["the start of a writing agent by the main thread", { agent: null, start: start() }], ["a message of an agent", { agent: A1, start: message }]]);
 
