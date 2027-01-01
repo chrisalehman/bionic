@@ -369,7 +369,8 @@ echo ro > ro; chmod 444 ro; echo no > noread; chmod 000 noread; echo r > run; ch
   });
 
   test("the time a file is given is touch's, to the last of its digits", () => {
-    const folder = laid("echo a > a; sleep 0.01; echo b > b; for f in to-r kit-r to-t kit-t; do echo x > $f; done; touch -r b to-r; touch -r a new-r; TZ=UTC0 touch -t 202311142213.21 to-t");
+    // Another program reads a newly made file and moves its access time, so the comparison waits until that has passed.
+    const folder = laid("echo a > a; sleep 0.01; echo b > b; for f in to-r kit-r to-t kit-t; do echo x > $f; done; sleep 0.3; touch -r b to-r; touch -r a new-r; TZ=UTC0 touch -t 202311142213.21 to-t");
     const st = under(folder);
     expect([touch(st, "kit-r", { like: "b" }), touch(st, "kit-new", { like: "a" }), touch(st, "kit-t", { at: 1700000001 }), touch(st, "x", { like: "none" }), exists(st, "x")]).toEqual([0, 0, 0, 1, false]);
     const times = (...paths: readonly string[]): readonly string[] => said(OLD_BASH, folder, "stat -f '%Fa %Fm' \"$@\"", paths).trimEnd().split("\n");
@@ -980,7 +981,7 @@ describe("LOCKS", () => {
     }
     touch(st, "l", { at: 1000 });
     expect([olderThan(st, "l", 1), olderThan(st, "link", 1), olderThan(st, "none", 1)]).toEqual([true, false, false]);
-    expect(olderThan({ ...st, env: { ...st.env, BIONIC_CLOCK_EPOCH: "900" } }, "l", 1)).toBe(false);
+    expect(olderThan({ ...st, env: { ...st.env, BIONIC_CLOCK_EPOCH: String(900 - Math.floor(performance.now() / 1000)) } }, "l", 1)).toBe(false);
   });
 
   test("the shared start clock and a run's log are won by one asker, the shell or the kit", () => {
