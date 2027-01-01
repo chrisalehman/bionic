@@ -7,7 +7,7 @@ import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { type MadeTestRun, testRunAt } from "../evidence/test-runs.ts";
 import type { Halt } from "../run/types.ts";
-import { before } from "./queue.ts";
+import { tasksBefore } from "./queue.ts";
 import type { LandingCheck, LandingQueue } from "./types.ts";
 
 type Commit = Id<"commit">;
@@ -35,7 +35,7 @@ export const stateOfALanding = chooses({
   decide: ({ queue, task, head, joins }: AtHead): LandingState => {
     const own = queue.find((one) => one.task === task);
     if (own === undefined) return { is: "not-queued" };
-    const behind = before(queue, task);
+    const behind = tasksBefore(queue, task);
     if (behind.length > 0) return { is: "waits", behind };
     const { prepared, ready, worktree } = own;
     if (prepared === null) return { is: "to-prepare", because: "first" };

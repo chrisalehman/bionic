@@ -16,7 +16,7 @@ export const landingQueueOf = ({ tasks }: Pick<RunState, "tasks">): LandingQueue
   }).toSorted((a, b) => a.place - b.place);
 
 /** The tasks that land before this one. Empty for the first, and for a task that does not wait. */
-export const before = (queue: LandingQueue, task: TaskId): readonly TaskId[] =>
+export const tasksBefore = (queue: LandingQueue, task: TaskId): readonly TaskId[] =>
   queue.slice(0, Math.max(0, queue.findIndex((one) => one.task === task))).map((one) => one.task);
 
 interface InQueue {
@@ -30,7 +30,7 @@ export const landingWaitsItsTurn = tells({
   decides: "The tasks of a run land one after another, in the order they were said ready, since each is checked on the branch as the one before it left it.",
   appliesTo: "tool",
   decide: ({ queue, task }: InQueue): Behind | null => {
-    const behind = before(queue, task);
+    const behind = tasksBefore(queue, task);
     return behind.length === 0 ? null : { task, behind };
   },
 });
