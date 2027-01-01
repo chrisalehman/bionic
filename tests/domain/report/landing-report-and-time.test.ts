@@ -164,9 +164,10 @@ describe("landing-report", () => {
     expect(only([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [5, ready(T1)], [7, landed(T1, B)])).toMatchObject([{ how: "queue", parts: minutesOf(1, 4, 0) }]);
     expect(only([1, started(T1)], [2, ready(T1)], [4, started(T1)], [9, ready(T1)], [10, prepared(T1, B)], [11, landed(T1, B)])).toMatchObject([{ parts: minutesOf(3, 1, 5), returned: 0 }]);
   });
-  test("calls a landing by hand where the commit is not the one that was made ready, or where that one came back", () => {
+  test("calls a landing by hand where the commit is not the one that waited to land", () => {
     expect(only([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [4, landed(T1, C)])).toMatchObject([{ how: "by-hand", minutes: null }]);
     expect(only([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [4, returned(T1, "red")], [5, landed(T1, B)])).toMatchObject([{ how: "by-hand" }]);
+    expect(only([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [4, started(T1)], [5, landed(T1, B)])).toMatchObject([{ how: "by-hand" }]);
   });
   test("takes a task that landed with nothing started for it for one that changes no file, since no other lands so", () => {
     expect(only([4, landed(T1, C)])).toMatchObject([{ how: "no-files", minutes: null }]);
@@ -177,6 +178,7 @@ describe("landing-report", () => {
       testRun(17, 19, B, "passed"), testRun(12, 13, E, "failed"), testRun(5, 6, B, "failed"),
     ];
     expect(ofStory({ made }).checks).toEqual({ passed: 2, failed: 1, nothing: 1, passedAfterFailing: 1 });
+    expect(ofStory({ made: [testRun(12, 13, B, "passed"), testRun(13, 15, B, "failed")] }).checks).toEqual({ passed: 1, failed: 1, nothing: 0, passedAfterFailing: 0 });
   });
 });
 
@@ -210,6 +212,7 @@ rule(landingByHandIsTold, wordings["landing-by-hand-is-told"],
 const ACTS = recorded(
   [1, approved(PLAN)], [2, byHand("a tag was pushed")], [3, { kind: "waiver-given", of: "AC-1.1", commit: A, reason: "not now", direction: PROMPT }], [4, halt], [5, haltEnded],
   [6, { kind: "override-given", key: { rules: ["no-push"], action: { kind: "shell-command", digest: APPROVED }, facts: APPROVED }, commit: A, direction: PROMPT }], [7, started(T3)], [8, landed(T3, E)], [9, byHand("the port was freed")],
+  [10, started(T1)], [11, ready(T1)], [12, prepared(T1, B)], [13, landed(T1, B)], [14, landed(T4, C)],
 );
 const HELPED = agentOf(2, { moreTime: [{ at: minute(6), agentCall: idOf("tool-call", "x"), minutes: 30, reason: "slow" }], takenOver: [{ at: minute(7), by: session, agentCall: idOf("tool-call", "x"), from: session, reason: null }] });
 const handed = (since: number | null, until: number | null) => actsByHand.decide({ run: ACTS, agents: [HELPED], since: since === null ? null : minute(since), until: until === null ? null : minute(until) });
