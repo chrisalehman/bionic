@@ -12,7 +12,7 @@ import { HANDLERS } from "../../payload/ts/tool-calls/handlers.ts";
 import { PROJECT_COMMANDS } from "../../payload/ts/tool-calls/line.ts";
 import { type GivenTo, GROUPS, isToolName, nameOf, OFFERED, readCall, spoken, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { JOB_LIST } from "../../tools/ts/job-list.ts";
-import { GLOSSARY } from "../../tools/ts/renames.ts";
+import { notInNames } from "../shape/glossary.ts";
 import { session, SHIPPED } from "../start/planted.ts";
 import { valueOf } from "../support/value-of.ts";
 import { GROUP_NAMES, lineOf, PAGE, READS_OF_NO_RUN, SUMS, toolsThat } from "./offered.ts";
@@ -220,25 +220,10 @@ describe("OFFERED", () => {
   });
 
   test("the words of the names are the glossary's: one it replaced stands only in a sense it still has", () => {
-    /** Each word of a name that the glossary replaced in some sense, and the sense it has here. */
-    const IN_ANOTHER_SENSE: Readonly<Record<string, string>> = {
-      base: "the commit a branch starts from",
-      check: "to look whether something is so",
-      close: "to end an agent's entry or an open question; and the close-out, by its own term",
-      facts: "what a decision rests on",
-      holds: "what waits for a decision",
-      line: "a line of text",
-      log: "what a run of tests printed, and in `run log` the entries of a run's record",
-      override: "the principal's yes to one refused action, by its own term",
-      publish: "to put out a release",
-      question: "an open question, by its own term",
-      record: "to write down, and the file of a review or of evidence",
-    };
-    const replaced = new Set(GLOSSARY.flatMap((entry) => entry.replaced));
-    expect(["verb", "roster", "reply"].filter((word) => !replaced.has(word))).toEqual([]);
-    const wordsOf = (name: string): readonly string[] => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).split(/[_-]/);
-    const used = new Set(TOOL_NAMES.flatMap((name) => [name, ...lineOf(name).forms.flatMap((form) => Object.keys(form))]).flatMap(wordsOf));
-    expect([...used].filter((word) => replaced.has(word)).sort()).toEqual(Object.keys(IN_ANOTHER_SENSE).sort());
+    const names = new Set(TOOL_NAMES.flatMap((name) => [name, ...lineOf(name).forms.flatMap((form) => Object.keys(form))]));
+    expect(names).toContain("question_close");
+    expect(["verb_list", "agentRoster", "task_reader-of-door"].map((name) => notInNames(name).length)).toEqual([1, 1, 1]);
+    expect([...names].flatMap(notInNames)).toEqual([]);
   });
 
   test("every tool is taken in each way its line has, with every argument and with those it needs alone", async () => {

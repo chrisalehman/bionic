@@ -16,7 +16,7 @@ import {
   withEarlierDecisions, wordOfTheEvidenceReview, wordOwed,
 } from "./reviews.ts";
 import {
-  type EndOfShellCall, FAILING_COMMAND, headState, type HeadState, type MadeTestRun, type NamedTestRun, resultOf, showsAFailure, testRunAt, testRunEvidence,
+  type EndOfShellCall, FAILING_COMMAND, headState, type HeadState, isPassedOrReleasedOver, type MadeTestRun, type NamedTestRun, resultOf, showsAFailure, testRunAt, testRunEvidence,
 } from "./test-runs.ts";
 import type { Criterion, CriterionState, EvidenceName, Resolution, Severity, TestTier } from "./types.ts";
 
@@ -614,7 +614,7 @@ const headPassesItsFullTestRun = refuses({
   override: "never",
   measuredAfresh: [],
   decide: ({ head, state }: TestedHead): HeadFacts | null => {
-    if (state.is === "passed" || state.is === "released-over") return null;
+    if (isPassedOrReleasedOver(state.is)) return null;
     return { head, why: state.is, ran: "run" in state ? state.run.commit : "", changed: state.is === "changed-since" ? state.changed : "" };
   },
 });
@@ -1193,9 +1193,9 @@ const causesThatStand = chooses({
 
 const refutationsThatStand = chooses({
   name: "refutations-that-stand",
-  decides: "A criterion stays refuted until a later reading, with the fixes and with code since, answers it, and no evidence does.",
+  decides: "A criterion stays refuted until a later reading, with the fix of each cause that shows it and with code since, answers it. No evidence does, and no decision to leave the cause.",
   appliesTo: "tool",
-  decide: ({ readings, causes, branch }: { readonly readings: readonly Reading[]; readonly causes: readonly StandingCause[]; readonly branch: Branch }) => standingRefutations(readings, causes, branch),
+  decide: ({ readings, branch }: { readonly readings: readonly Reading[]; readonly branch: Branch }) => standingRefutations(readings, branch),
 });
 
 const wordOfTheReviewOnACriterion = chooses({

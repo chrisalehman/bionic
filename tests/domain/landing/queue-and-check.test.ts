@@ -20,11 +20,12 @@ import {
 import { taskRecordIn } from "../../../payload/ts/domain/landing/task-record.ts";
 import {
   fixNamesItsClass, goalHasItsResult, landingNamesATaskOfThePlan, noLandingIntoAnotherRun, noLandingOfIntegrationTask, noLandingOfTaskNotAtWork, noLandingOnInvalidPlan, noLandingPastTheReviewedHead,
-  noLandingUnderUnreadInstructions, noLandingWithOpenPlaces, taskRules, unreadInstructions,
+  noLandingUnderUnreadInstructions, noLandingWithOpenPlaces, taskRules,
 } from "../../../payload/ts/domain/landing/task-rules.ts";
 import type { QueuedTask } from "../../../payload/ts/domain/landing/types.ts";
 import { stateOf } from "../../../payload/ts/domain/run/state.ts";
 import type { RunState } from "../../../payload/ts/domain/run/types.ts";
+import { unreadInstructions } from "../../../payload/ts/domain/steps/instructions.ts";
 import type { RunEntry } from "../../../payload/ts/formats/records/run-record.ts";
 import type { TestRunEntry } from "../../../payload/ts/formats/records/test-runs.ts";
 import { wordings } from "../../../payload/ts/messages/rules/landing.ts";
