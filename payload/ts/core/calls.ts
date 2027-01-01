@@ -1,5 +1,6 @@
-// The five calls the rules decide on, in bionic's own terms. The adapter makes them from what the harness sends; no name of
-// the harness's stands here. Each is data the compiler checks whole, so a call is written as a literal and has no maker.
+// The five calls the rules decide on, and how a shell call was reported to end, in bionic's own terms. The adapter makes them from what
+// the harness sends; no name of the harness's stands here. Each is data the compiler checks whole, so a call is written as a literal and
+// has no maker.
 
 /**
  * Text somebody typed or a file holds, which may carry a secret: a command, a file's content, a brief. It is no string, so
@@ -15,6 +16,19 @@ export interface ShellCommandCall {
   readonly background: boolean;
   /** Null where the call names none. */
   readonly timeLimitMs: number | null;
+}
+
+/**
+ * What the harness reported of a shell call that did not fail. A call that is still running, or was cut off, is not completed. A report
+ * in a form the adapter does not know is a value of its own, so that nobody takes it for a completed call.
+ */
+export type ShellReport = "completed" | "not-completed" | "unknown";
+
+export interface FailedShellCommand {
+  /** It was cut off, and did not end by itself. */
+  readonly interrupted: boolean;
+  /** Null where the report gives none in the form the harness promises. */
+  readonly exitCode: number | null;
 }
 
 export interface FileWriteCall {

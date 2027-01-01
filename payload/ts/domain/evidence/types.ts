@@ -1,6 +1,6 @@
 // What has been shown of the work: that it passes its tests, that it does what was asked, and what its reviews found. Nothing here
 // says what may happen next.
-import type { Id, ToolCallId, WorktreeId } from "../../core/ids.ts";
+import type { Id, SessionId, ToolCallId, WorktreeId } from "../../core/ids.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import type { Timestamp } from "../../core/time.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
@@ -86,6 +86,8 @@ export interface Resolution extends EntryOf<RunEntry, "cause-resolved"> {}
 /** A run of the project's tests in a worktree: what was seen before the shell call, and what the harness reported after it. */
 export interface TestRun {
   readonly worktree: WorktreeId;
+  /** The session whose shell it ran in. */
+  readonly session: SessionId;
   readonly call: ToolCallId;
   readonly intended: EntryOf<TestRunEntry, "test-run-intended">;
   /** Null where nothing was reported, as for a run that was sent to the background. */
@@ -97,13 +99,16 @@ export type TestRunEvidence =
   | { readonly shows: "passed" | "failed"; readonly commit: Id<"commit">; readonly at: Timestamp }
   | {
     readonly shows: "nothing";
-    readonly why: "not-reported" | "state-not-read" | "uncommitted-change" | "other-commit" | "other-configuration" | "no-shown-failure";
+    readonly why:
+      | "not-reported" | "state-not-read" | "uncommitted-change" | "other-commit" | "other-configuration"
+      /** A pass, in a session whose shell has shown no failure, or has shown that it loses one. */
+      | "no-shown-failure" | "failing-command-passed";
   };
 
 /** Whether the session's shell has been seen to report a command that failed. In a session where it has not, no pass counts. */
 export type ShownFailure =
-  | { readonly shown: true; readonly by: "failed-call" | "failing-command"; readonly call: ToolCallId }
-  | { readonly shown: false; readonly why: "none-seen" | "failing-command-passed" };
+  | { readonly session: SessionId; readonly shown: true; readonly by: "failed-call" | "failing-command"; readonly call: ToolCallId }
+  | { readonly session: SessionId; readonly shown: false; readonly why: "none-seen" | "failing-command-passed" };
 
 /** What the project's whole test command showed at one commit. */
 export interface FullTestRun {
