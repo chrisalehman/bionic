@@ -1,0 +1,115 @@
+# Every section of the tests that the design names: the test file, the section, the criteria it serves, and `deferred` where the
+# release leaves it out. A section stands as the file of its name, in lower case, in the folder beside a test file that loads its
+# sections, or inside the test file itself. tests/sections.test.ts holds the tree to this table.
+tests/account.test.ts	TEST-LINES	AC-11.2	deferred
+tests/compare/plan.test.ts	PLAN	AC-21.2
+tests/developer-tools.test.ts	LANDING	AC-9.2
+tests/developer-tools.test.ts	RELEASE	AC-9.1
+tests/developer-tools.test.ts	RENDER	AC-3.3
+tests/direction.test.ts	PRINCIPAL-NAME	AC-23.7
+tests/direction.test.ts	TABLE	AC-23.7
+tests/documents.test.ts	SHAPE	AC-4.3
+tests/edge.test.ts	EDGE	AC-23.3
+tests/edge.test.ts	PROTOCOL	AC-23.3
+tests/end-to-end.test.ts	EPIC	AC-2.2
+tests/end-to-end.test.ts	TASK	AC-2.2
+tests/end-to-end.test.ts	TWO-RUNS	AC-2.4
+tests/end-to-end.test.ts	WAVE	AC-2.2
+tests/events.test.ts	AGAIN	AC-1.6
+tests/events.test.ts	FORGED-STATE	AC-23.4
+tests/events.test.ts	HARNESS-ONLY	AC-22.4
+tests/events.test.ts	LATE	AC-16.3
+tests/events.test.ts	LIMITS	AC-16.1
+tests/events.test.ts	MISSING	AC-16.3
+tests/events.test.ts	NO-PREFIX	AC-23.4
+tests/events.test.ts	ONE-USE	AC-23.4
+tests/events.test.ts	TRUSTED-PLACES	AC-23.4
+tests/formats.test.ts	READABLE	AC-22.7
+tests/formats.test.ts	ROUND	AC-21.3
+tests/formats.test.ts	VERSION	AC-4.2
+tests/heavy.test.ts	EVIDENCE	AC-1.5,AC-23.8
+tests/heavy.test.ts	HELD	AC-1.5
+tests/pages.test.ts	CALLS	AC-3.2
+tests/pages.test.ts	KEPT	AC-4.4	deferred
+tests/pages.test.ts	NO-PROMISE	AC-22.4,AC-23.6
+tests/pages.test.ts	RENAMES	AC-3.1
+tests/planted.test.ts	LEFT-OUT	AC-11.3	deferred
+tests/planted.test.ts	REGISTRATIONS	AC-11.1
+tests/record.test.ts	COMMIT	AC-10.1
+tests/record.test.ts	ENVIRONMENT	AC-10.1
+tests/record.test.ts	TWICE	AC-10.2
+tests/replay.test.ts	ASKS	AC-1.4
+tests/replay.test.ts	COMMIT	AC-17.2
+tests/replay.test.ts	EVENTS	AC-1.3
+tests/replay.test.ts	FAULTS	AC-8.1
+tests/restart.test.ts	DUE	AC-7.9
+tests/restart.test.ts	FLOOD	AC-7.9
+tests/restart.test.ts	PASS	AC-7.9
+tests/restart.test.ts	RESTART	AC-7.9
+tests/rules.test.ts	CASES	AC-1.2
+tests/rules.test.ts	DIFFERENCES	AC-8.2
+tests/rules.test.ts	JOB-LIST	AC-2.1
+tests/rules.test.ts	JOBS	AC-11.1
+tests/rules.test.ts	LIST	AC-1.1
+tests/rules.test.ts	NO-NEW	AC-8.3
+tests/sandbox.test.ts	REFUSED	AC-20.3
+tests/secrets.test.ts	LEAVES	AC-23.5
+tests/secrets.test.ts	MASKED	AC-23.5
+tests/shape.test.ts	BARE-IMPORT	AC-23.1
+tests/shape.test.ts	BREACHES	AC-21.4
+tests/shape.test.ts	COPY	AC-7.1
+tests/shape.test.ts	FORMATS	AC-7.3
+tests/shape.test.ts	GLOSSARY	AC-4.1
+tests/shape.test.ts	HARNESS-NAMES	AC-22.1
+tests/shape.test.ts	HELPERS	AC-7.7
+tests/shape.test.ts	IMPORTS	AC-7.5
+tests/shape.test.ts	MESSAGES	AC-7.6
+tests/shape.test.ts	NO-BLOCKING	AC-7.9
+tests/shape.test.ts	NO-COMMAND-LINE	AC-22.5
+tests/shape.test.ts	NO-SHELL	AC-6.1
+tests/shape.test.ts	PRIVATE	AC-18.2
+tests/shape.test.ts	PURE	AC-7.4
+tests/shape.test.ts	REASONS	AC-22.7
+tests/shape.test.ts	RELEASE-COMMIT	AC-17.1
+tests/shape.test.ts	REMOVAL	AC-20.2
+tests/shape.test.ts	RUNTIME	AC-22.7,AC-23.1
+tests/shape.test.ts	SHELL-FILES	AC-6.3
+tests/shape.test.ts	SHELL-STRINGS	AC-23.2
+tests/shape.test.ts	SHELL-TESTS	AC-12.2
+tests/shape.test.ts	STATE	AC-7.2
+tests/shape.test.ts	TESTED	AC-21.1
+tests/shape.test.ts	THIN-PLUGIN	AC-22.2
+tests/start.test.ts	CANNOT-RUN	AC-14.1
+tests/start.test.ts	FRESH	AC-15.1
+tests/start.test.ts	NEEDS	AC-14.2
+tests/start.test.ts	SAMPLE	AC-16.2
+tests/start.test.ts	TIME	AC-16.2	deferred
+tests/start.test.ts	UPDATED	AC-15.2
+tests/starts.test.ts	NO-PROJECT-CODE	AC-23.8
+tests/starts.test.ts	TOOLS	AC-6.2
+tests/store.test.ts	ONE-ONLY	AC-5.3
+tests/store.test.ts	TOGETHER	AC-5.3
+tests/store.test.ts	TWO-WAYS	AC-5.3
+tests/system-files.test.ts	REFUSES	AC-20.1
+tests/system-files.test.ts	SWAPPED	AC-20.1
+tests/system-git.test.ts	GIT-CHILD	AC-20.1
+tests/test-command.test.ts	ALL	AC-12.1
+tests/test-command.test.ts	COST	AC-12.3
+tests/tool-table.test.ts	CALLER	AC-22.3
+tests/tool-table.test.ts	JOIN	AC-22.3
+tests/tool-table.test.ts	NAMED	AC-22.3
+tests/tool-table.test.ts	OFFERED	AC-2.3
+tests/tool-table.test.ts	ORCHESTRATOR	AC-22.3
+tests/two-versions.test.ts	INSTALL	AC-15.3
+tests/two-versions.test.ts	NAMES	AC-5.2
+tests/two-versions.test.ts	RECOGNISED	AC-5.1
+tests/unread.test.ts	UNREAD	AC-7.8
+# Sections the design does not name, each with a file of its own because of what it adds: no test reaches a real code host; the one
+# answer to whether a path is in a protected place; a heavy command in the background is not held; and one read-only tool, its
+# caller and one refused shell command, taken from Claude Code to the store and back.
+tests/shape.test.ts	NO-HOST	AC-18.1,AC-19.1
+tests/system-files.test.ts	PROTECTED	AC-20.1
+tests/heavy.test.ts	BACKGROUND	AC-1.5
+tests/slice.test.ts	TOOL	AC-2.3
+tests/slice.test.ts	CALLER	AC-22.3
+tests/slice.test.ts	SHELL	AC-22.4
