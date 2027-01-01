@@ -218,6 +218,7 @@ cases(ruleOf("review-result-follows-from-what-it-found"), wordings["review-resul
 const REFUTED: Partial<ReviewAsRead> = { verdicts: [{ criterion: "AC-1.1", says: "REFUTED: a cent too high", test: null }, { criterion: "AC-1.2", says: "confirmed", test: null }] };
 cases(ruleOf("refuted-criterion-has-its-cause"), wordings["refuted-criterion-has-its-cause"], [
   ["a refuted criterion no cause shows", page(REFUTED), { file: "T9.md", criteria: ["AC-1.1"] }, "AC-1.1 is refuted"],
+  ["one beside a cause that shows another", page({ ...REFUTED, ...parts("", null, [{ cause: "1", name: "refutes", says: "AC-2.1" }]) }), { file: "T9.md", criteria: ["AC-1.1"] }, "AC-1.1 is refuted"],
 ], [
   ["one that a cause shows", page({ ...REFUTED, ...parts("", null, [{ cause: "1", name: "refutes", says: "AC-2.1" }, { cause: "1", name: "refutes", says: "AC-1.1" }]) })],
   ["a review that refutes none", page()],
@@ -559,6 +560,7 @@ describe("the causes that stand", () => {
     ["those of a whole reading beside a later piece", [link({ ...first, scope: "whole", causes: [cause({ resolution: decided("defer") })] }), link(second)], ["/run/one.md b 1 deferred"]],
     ["said again, with the fix of the earlier one landed since", [link({ ...first, causes: [cause({ fixes: [made(D)] })] }), link({ ...second, causes: [cause()] })], ["/run/two.md c 1 fixed"]],
     ["said again after the fix of the earlier one, which did not hold", [link({ ...first, causes: [cause({ fixes: [made(C)] })] }), link({ ...second, causes: [cause()] })], ["/run/two.md c 1 undecided"]],
+    ["said again by a reading that held the fix of the earlier one", [link({ ...first, causes: [cause({ fixes: [made(C)] })] }), link({ ...second, commit: D, causes: [cause()] })], ["/run/two.md d 1 undecided"]],
     ["said three times, with the fix of the first landed since", [link({ ...first, causes: [cause({ fixes: [made(D)] })] }), link({ ...second, causes: [cause()] }), link({ file: "/run/three.md", commit: C, causes: [cause()] })],
       ["/run/three.md c 1 fixed"]],
     ["a page that was read again stands once", [link(first), link({ ...first, commit: C, causes: [cause({ cause: 2 })] })], ["/run/one.md c 2 undecided"]],
