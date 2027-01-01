@@ -66,6 +66,10 @@ describe("FOUND", () => {
       `4 - refuses $2 == "" { bad("row " $1 " names no file") }`,
     ]);
   });
+  test("a quote in a regular expression of awk begins no text, wherever the expression stands", () => {
+    const lines = [`/^"/ { bad("no quote may begin a row") }`, `$1 !~ /\\/"/ { bad("a row names no folder") }`, `match($1, /["]/) && !/"$/ { bad("the last quote is not there") }`];
+    expect(placesOf(`die "$(awk '\n  ${lines.join("\n  ")}\n  { print }' "$plan")"\n`).slice(1)).toEqual(lines.map((line, at) => `${at + 2} - refuses ${line}`));
+  });
   test("a table of questions gives a place a row", () => {
     expect(placesOf(`ACTS='merge\tkept\tMerge this pull request?\ntag\tkept\tPut this tag on the host?\nlist\tfree\t-\nshow\tfree\t-\nlook\tfree\t-'\nwhile read -r a b question; do :; done <<< "$ACTS"\nfold_ask "$question"\n`)).toEqual([
       `1 - asks ACTS='merge\tkept\tMerge this pull request?`, `2 - asks tag\tkept\tPut this tag on the host?`, `7 - asks fold_ask "$question"`,

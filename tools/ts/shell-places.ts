@@ -327,7 +327,7 @@ function sentencesIn(word: string): readonly { readonly from: number; readonly s
     .filter(({ said }) => {
       if (isTable(word)) return said.split("\t").some((cell) => /[a-z][?.]$/.test(cell) && isSentence(cell));
       // A quote in a regular expression begins no text.
-      const texts = said.startsWith("#") ? [] : [...said.replace(/(?<=~ )\/(?:[^/\\]|\\.)+\//g, "").matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((one) => one[1] ?? "");
+      const texts = said.startsWith("#") ? [] : [...said.replace(/(?<=^|[~(,&|!] *)\/(?:[^/\\]|\\.)+\//g, "").matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((one) => one[1] ?? "");
       return texts.some((one) => /[a-z]{2} [a-z]{2}/.test(one)) && isSentence(texts.join(" … "));
     });
 }
