@@ -170,6 +170,7 @@ describe("GIT-CHILD", () => {
     editor: [["core.editor"], ["sequence.editor"]],
     pager: [["core.pager"], ["pager.status"]],
     signing: [["gpg.program"], ["gpg.ssh.program"], ["gpg.ssh.defaultkeycommand"]],
+    "branches of another store": [["core.alternaterefscommand"]],
     "credential helper": [["credential.helper"], ["credential.https://host.invalid/.helper"]],
     "remote's own program": [["remote.origin.uploadpack"], ["remote.origin.receivepack"], ["remote.origin.vcs"]],
     "submodule's update": [["submodule.a.b.update", "!"]],
@@ -381,6 +382,68 @@ describe("GIT-CHILD", () => {
     expect(ran()).toEqual([]);
     spawnSync("git", ["merge", missing], { cwd: one.clone, env: { PATH, HOME: fresh() } });
     expect(ran()).toEqual(["address"]);
+  }, LIMIT);
+
+  /** A repository that says what it lacks is to be had from another one, a folder on this disk, with what its settings add to that. */
+  function lacking(folder: string, settings: readonly (readonly [name: string, value: string])[] = []): { readonly far: string; readonly missing: Commit; readonly has: () => boolean } {
+    const far = fresh();
+    git(far, "init", "-q");
+    writeFileSync(join(far, "far.txt"), "far\n");
+    git(far, "add", ".");
+    git(far, "-c", "user.name=A Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "what is missing");
+    git(far, "config", "uploadpack.allowAnySHA1InWant", "true");
+    for (const [name, value] of [["core.repositoryformatversion", "1"], ["extensions.partialClone", "far"], ["remote.far.promisor", "true"], ["remote.far.url", far], ...settings] as const) git(folder, "config", name, value);
+    const missing = at(far, "HEAD");
+    return { far, missing, has: () => spawnSync("git", ["--no-lazy-fetch", "cat-file", "-e", `${missing}^{tree}`], { cwd: folder }).status === 0 };
+  }
+  /** Puts a git before the real one that knows nothing of `GIT_NO_LAZY_FETCH`, as those before 2.45 do not. */
+  function beforeLazyFetches(): void {
+    const folder = fresh();
+    writeFileSync(join(folder, "git"), `#!/bin/sh\nunset GIT_NO_LAZY_FETCH\nexec '${git("/", "--exec-path")}/git' "$@"\n`, { mode: 0o755 });
+    process.env["PATH"] = `${folder}:${PATH}`;
+  }
+  for (const [age, isOld] of [["this git", false], ["a git that cannot be told to fetch nothing by itself", true]] as const) {
+    test(`with ${age} no command of the list fetches what is missing, from a folder or a bundle, nor runs the program a fetch asks for the branches of another store`, async () => {
+      for (const bundled of [false, true]) {
+        for (const named of [false, true]) {
+          const one = repository();
+          const { program, ran } = witness();
+          const other = fresh();
+          git(other, "init", "-q");
+          const bundle = join(fresh(), "far.bundle");
+          const { far, missing, has } = lacking(one.clone, [...(bundled ? [["fetch.bundleURI", bundle] as const] : []), ...(named ? [["core.alternateRefsCommand", program("refs", "exit 0")] as const] : [])]);
+          git(far, "bundle", "create", "-q", bundle, "--all");
+          appendFileSync(join(one.clone, ".git/objects/info/alternates"), `${join(other, ".git/objects")}\n`);
+          if (isOld) beforeLazyFetches();
+          for (const command of [
+            COMMANDS.commitAt(one.clone, { name: missing }), COMMANDS.commitsSince(one.clone, { branch: "main", since: missing }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
+            COMMANDS.fastForward(one.clone, { to: missing }), COMMANDS.moveBranch(one.clone, { branch: "side", from: one.first, to: missing }), COMMANDS.addWorktree(one.clone, { at: one.place("landing"), branch: null, commit: missing }),
+          ] as const) {
+            await ask<unknown>(command);
+            expect({ bundled, named, words: command.words("AT"), has: has(), ran: ran() }).toEqual({ bundled, named, words: command.words("AT"), has: false, ran: [] });
+          }
+          process.env["PATH"] = PATH;
+          spawnSync("git", ["merge", missing], { cwd: one.clone });
+          expect({ has: has(), ran: ran() }).toEqual({ has: true, ran: named ? ["refs"] : [] });
+        }
+      }
+    }, LIMIT);
+  }
+  test("a status fetches nothing either, for the repository itself or for a nested one", async () => {
+    for (const isNested of [false, true]) {
+      const { clone } = repository();
+      const folder = isNested ? join(clone, "x") : clone;
+      if (isNested) git("/", "init", "-q", folder);
+      const { far, missing, has } = lacking(folder);
+      // Of the commit it stands at it has the commit alone, and not the files.
+      spawnSync("git", ["hash-object", "-w", "-t", "commit", "--stdin"], { cwd: folder, input: spawnSync("git", ["cat-file", "commit", missing], { cwd: far }).stdout });
+      git(folder, "update-ref", "--no-deref", "HEAD", missing);
+      if (isNested) git(clone, "update-index", "--add", "--cacheinfo", `160000,${missing},x`);
+      expect(await ask(COMMANDS.status(clone))).toMatchObject(failed({ why: "refused" }));
+      expect({ isNested, has: has() }).toEqual({ isNested, has: false });
+      git(clone, "status");
+      expect({ isNested, has: has() }).toEqual({ isNested, has: true });
+    }
   }, LIMIT);
 });
 
@@ -621,7 +684,7 @@ describe("EDGE", () => {
     expect(nested.asked().some((words) => words.includes(" status "))).toBe(false);
   });
 
-  test("git is started in the folder it is for, by a list of arguments, and with no name of git's own in its environment", async () => {
+  test("git is started in the folder it is for, by a list of arguments, and with no name of git's own from the environment of the call", async () => {
     const { clone } = repository();
     const folder = fresh();
     writeFileSync(join(folder, "git"), `#!/bin/sh\n{ pwd; env; } > '${folder}/seen'\nexit 3\n`, { mode: 0o755 });
@@ -635,6 +698,7 @@ describe("EDGE", () => {
     const [stood, ...names] = readFileSync(join(folder, "seen"), "utf8").split("\n");
     expect(stood).toBe(clone);
     expect(names.some((name) => name.startsWith("HOME="))).toBe(true);
-    expect(names.filter((name) => name.startsWith("GIT_"))).toEqual([]);
+    // What it is told is that nothing is to be fetched, and by no transport.
+    expect(names.filter((name) => name.startsWith("GIT_")).sort()).toEqual(["GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1"]);
   });
 });

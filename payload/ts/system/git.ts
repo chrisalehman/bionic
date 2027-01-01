@@ -39,7 +39,7 @@ export interface Setting {
 /** What a setting names a program for. */
 export type ProgramKind =
   | "filter" | "merge driver" | "outside diff" | "conversion to text" | "ssh" | "proxy" | "password prompt" | "editor" | "pager" | "signing"
-  | "credential helper" | "remote's own program" | "submodule's update" | "hook";
+  | "branches of another store" | "credential helper" | "remote's own program" | "submodule's update" | "hook";
 
 /** The closed table. A name is as git prints it: in small letters, but for what stands between its first point and its last. */
 const PROGRAMS: Readonly<Record<ProgramKind, { readonly name: RegExp; /** Where only some values name one. */ readonly value?: RegExp }>> = {
@@ -54,6 +54,8 @@ const PROGRAMS: Readonly<Record<ProgramKind, { readonly name: RegExp; /** Where 
   // For one command a yes or a no only says whether its output is paged.
   pager: { name: /^(?:core\.pager|pager\..*)$/s, value: /^(?!(?:true|yes|on|false|no|off|[0-9]+)$)/i },
   signing: { name: /^gpg\.(?:(?:.*\.)?program|ssh\.defaultkeycommand)$/s },
+  // A fetch asks it what the stores hold that this repository borrows objects from.
+  "branches of another store": { name: /^core\.alternaterefscommand$/ },
   "credential helper": { name: /^credential\.(?:.*\.)?helper$/s },
   "remote's own program": { name: /^remote\..*\.(?:uploadpack|receivepack|vcs)$/s },
   // Any other value is a way git itself updates one.
@@ -233,8 +235,11 @@ function worktreesIn(out: RawText): Result<readonly Worktree[], RawText> {
 
 // ---- starting one
 
-/** These belong to the repository and are switched off: its hooks folder, its monitor, its nested repositories and git's own later upkeep, which would outlive the call. An address may be no command. */
-const SWITCHED_OFF = ["core.hooksPath=/dev/null", "core.fsmonitor=false", "submodule.recurse=false", "maintenance.auto=false", "protocol.ext.allow=never"].flatMap((setting) => ["-c", setting]);
+/**
+ * These belong to the repository and are switched off: its hooks folder, its monitor, its nested repositories, git's own later upkeep,
+ * which would outlive the call, and the bundle a fetch reads first, for which no transport is asked.
+ */
+const SWITCHED_OFF = ["core.hooksPath=/dev/null", "core.fsmonitor=false", "submodule.recurse=false", "maintenance.auto=false", "fetch.bundleURI="].flatMap((setting) => ["-c", setting]);
 
 export type NotAnswered =
   | NotRun | NoAnswer | NotOwned
