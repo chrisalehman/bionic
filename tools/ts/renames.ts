@@ -295,7 +295,7 @@ export function writingFaults(page: string): readonly string[] {
     if (as === "prose") {
       return [...text.matchAll(OWN_NAME)].flatMap((one) => {
         const at = from + one.index;
-        const whole = page.slice(page.lastIndexOf("\n", at) + 1, (page.indexOf("\n", at) + 1 || page.length + 1) - 1);
+        const whole = page.split("\n")[lineAt(page, at) - 1] ?? "";
         return at < front && LISTED.test(whole) ? [] : [`${lineAt(page, at)}: ${one[0]} stands outside a code span`];
       });
     }
@@ -384,7 +384,8 @@ const ROLE_TOOLS = new RegExp(`^(---\\n(?:(?!---\\n).*\\n)*?)tools: .*${OWN_TOOL
 export function differencesOf(released: string, standing: string, renames: readonly Rename[]): readonly string[] {
   const [was, is] = [paragraphsOf(renamed(released, renames)), paragraphsOf(renamed(standing.replace(ROLE_TOOLS, "$1"), renames))];
   const found: string[] = [];
-  let [at, gone, come] = [0, [] as string[], [] as string[]];
+  let at = 0;
+  let [gone, come]: [string[], string[]] = [[], []];
   const compare = (): void => {
     const [before, after] = [cut(gone.join("\n")), cut(come.join("\n"))];
     const { ok, upTo } = agree(before, after);

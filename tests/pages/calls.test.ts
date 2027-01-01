@@ -4,6 +4,7 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
+import { readJson } from "../../payload/ts/claude-code/protocol.ts";
 import { fitted, isObject } from "../../payload/ts/formats/shape.ts";
 import type { Form } from "../../payload/ts/tool-calls/arguments.ts";
 import { isToolName, readCall, TABLE, type ToolName } from "../../payload/ts/tool-calls/table.ts";
@@ -25,12 +26,8 @@ function filled(written: string): readonly string[] {
   return [written.replace(/<([^<>]+)>/g, (_whole, name: string) => sampleOf(name))];
 }
 function parsed(written: string): Readonly<Record<string, unknown>> | null {
-  try {
-    const found: unknown = JSON.parse(written);
-    return isObject(found) ? found : null;
-  } catch {
-    return null;
-  }
+  const read = readJson(written);
+  return read.ok && isObject(read.value) ? read.value : null;
 }
 
 /** What is wrong with the calls of a page, each with its line. */
@@ -128,7 +125,7 @@ describe("CALLS", () => {
       ["the short name", "`agent_extend {\"agent\": \"x\"}`", "by less than its whole name"],
       ["the name as people say it", "`agent extend`", "by less than its whole name"],
     ])("%s", (_what, page, why) => {
-      expect(callFaults(page)).toContainEqual(expect.stringContaining(why));
+      expect(callFaults(page).join("\n")).toContain(why);
     });
 
     test.each([

@@ -94,7 +94,9 @@ describe("RENAMES", () => {
       ["a term where the release has an ordinary word", PAGE.replace("a run", "a task")],
     ])("%s", (_what, standing) => {
       expect(standing).not.toBe(PAGE);
-      expect(faults(standing)).toEqual([expect.stringMatching(/^agents-src\/blocks\/ending\.md:\d+: differs at "/)]);
+      const found = faults(standing);
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatch(/^agents-src\/blocks\/ending\.md:\d+: differs at "/);
     });
 
     test("nothing in the list of tools a role's page gains, and a difference where such a line stands in the text", () => {
@@ -127,7 +129,7 @@ describe("RENAMES", () => {
       ["no such event", row("x", "y", "before-turn"), "follows from \"before-turn\""],
       ["no such entry", row("x", "y", "difference 999"), "follows from \"difference 999\""],
     ])("a line that follows from nothing: %s", (_what, line, why) => {
-      expect(sourceFaults(line)).toContainEqual(expect.stringContaining(why));
+      expect(sourceFaults(line).join("\n")).toContain(why);
     });
 
     test("a place under two lines of the table, and a line of a job that stands where nothing is run", () => {
