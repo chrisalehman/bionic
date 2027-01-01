@@ -182,6 +182,7 @@ run `release-check`, which alone proves them,	type the release check exactly as 
 Before `release`, run `session-poker.sh release-approval`:	Before `mcp__plugin_bionic_core__release_publish`, call `mcp__plugin_bionic_core__release_propose`:	J120, J121
 The deferral's `finding-move` carries	The deferral's `mcp__plugin_bionic_core__finding_sentence` carries	J112
 and `release-check` prints `deferral <record>#<n>: stated` or `unstated` for each.	and `mcp__plugin_bionic_core__release_propose` refuses while one has none.	J120, difference 6
+`SPLIT? <id>` names a candidate;	With places free, a pass names the tasks that wait;	difference 20
 births a red file's fix row.	says how a red file's fix becomes a task.	difference 19
 it dry-runs every wall and appends nothing on a refusal.	it asks every step condition and records nothing on a refusal.	difference 6
 When the reviewer's roster row carries `severity` in `pushed=`, the record also holds the findings `payload/context/severity.md` sets out.	Where the reviewer was given `payload/context/severity.md` at its start, the record also holds the findings it sets out.	difference 6
