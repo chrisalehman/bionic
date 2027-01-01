@@ -138,7 +138,7 @@ describe("HARNESS-ONLY", () => {
     const calls = join(one.git, "bionic-3/calls");
     for (const name of EVENT_NAMES) {
       const given = handedOver(name, SAMPLES[name]);
-      expect([name, await claude.send(name, given, "toolu_by_claude")]).toEqual([name, { text: containing("this is no tool"), failed: true } as never]);
+      expect<unknown>([name, await claude.send(name, given, "toolu_by_claude")]).toEqual([name, { text: containing("this is no tool"), failed: true }]);
       const { ran, result } = await claude.call(`${OWN_TOOL}${name}`, given);
       expect([ran, result]).toEqual([false, { text: `No such tool available: ${OWN_TOOL}${name}`, failed: true }]);
     }
