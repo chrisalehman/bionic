@@ -8,9 +8,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { diff } from "node:util";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
-import { isEventName } from "../../payload/ts/events/table.ts";
+import { readHead } from "../../payload/ts/formats/documents/head.ts";
+import { listed } from "../../payload/ts/formats/documents/settings.ts";
+import { bodyOf } from "../../payload/ts/formats/documents/written-document.ts";
+import { labelledLine } from "../../payload/ts/formats/documents/written-words.ts";
 import { isToolName, spoken, TOOL_NAMES } from "../../payload/ts/tool-calls/table.ts";
-import { JOB_LIST } from "./job-list.ts";
+import { JOB_LIST, partsIn } from "./job-list.ts";
 import { rowsOf } from "./record.ts";
 import { fileAt, filesAt, FINAL_BUILD, run } from "./recorded.ts";
 import { ROOT } from "./sandbox.ts";
@@ -36,6 +39,7 @@ export function standingPages(): Pages {
 
 // ---- what the shell is asked by
 
+const OPTION = /(?<![\w-])--[a-z][a-z-]*\+?/g;
 /** The words of the job list, which is the one list of every form the shell is asked in. */
 const WORDS = (() => {
   const [commands, options, functions] = [new Set<string>(), new Set<string>(), new Set<string>()];
@@ -43,7 +47,7 @@ const WORDS = (() => {
     const [script = "", first = ""] = form.replace(/ <plan> /, " ").split(" ");
     if (script.includes("/lib/")) functions.add(first);
     else if (/^[a-z][a-z-]*$/.test(first)) commands.add(first);
-    for (const option of form.match(/(?<![\w-])--[a-z][a-z-]*\+?/g) ?? []) options.add(option);
+    for (const option of form.match(OPTION) ?? []) options.add(option);
   }
   return { commands, options, functions } as const;
 })();
@@ -65,7 +69,6 @@ const SIGNS: readonly RegExp[] = [
  * and in quotes the value of an argument. */
 const JOINED = [...WORDS.commands].filter((command) => command.includes("-")).sort((a, b) => b.length - a.length);
 const ANY_SIGN = new RegExp([...SIGNS.map(({ source }) => source), `(?<![\\w="-])(?:${JOINED.join("|")})(?![\\w:-])`].join("|"));
-const OPTION = /(?<![\w-])--[a-z][a-z-]*\+?/g;
 const optionsIn = (text: string): readonly RegExpExecArray[] => [...text.matchAll(OPTION)].filter(([option]) => WORDS.options.has(option));
 /** Whether the source of a wording of the program's, where a code span stands between escaped backticks, has somebody run bionic by a shell. */
 export const runsBionic = (source: string): boolean =>
@@ -110,24 +113,23 @@ function piecesOf(page: string): readonly Piece[] {
     }
     add(after, to, "prose");
   };
-  let [at, prose, ticks] = [0, 0, ""];
-  for (const line of page.split("\n")) {
-    const mark = /^\s*(`{3,})/.exec(line)?.[1] ?? "";
-    if (ticks === "" && mark !== "") {
+  const { lines, codeNotClosed } = bodyOf(page);
+  if (codeNotClosed !== null) throw new Error(`the block of code that begins at line ${codeNotClosed} of a page does not end`);
+  let [at, prose] = [0, 0];
+  for (const { is, text } of lines) {
+    const end = at + text.length;
+    if (is === "code") {
       addProse(prose, at);
-      ticks = mark;
-    } else if (ticks !== "") {
-      if (mark === ticks) ticks = "";
-      else add(at, at + line.length, "block");
-      prose = at + line.length + 1;
+      add(at, end, "block");
     }
-    at += line.length + 1;
+    at = end + (page.startsWith("\r\n", end) ? 2 : 1);
+    if (is === "code") prose = at;
   }
-  if (ticks !== "") throw new Error("a code block of a page does not end");
-  addProse(Math.min(prose, page.length), page.length);
+  addProse(prose, page.length);
   return pieces;
 }
-const lineAt = (page: string, from: number): number => page.slice(0, from).split("\n").length;
+/** The line of a page that a place in its text stands in. */
+export const lineAt = (page: string, from: number): number => page.slice(0, from).split("\n").length;
 
 // ---- the places
 
@@ -139,7 +141,7 @@ export interface Place {
   readonly text: string;
 }
 /** Where a text stands in another, each time. */
-function timesIn(page: string, text: string): readonly { readonly from: number; readonly to: number }[] {
+export function timesIn(page: string, text: string): readonly { readonly from: number; readonly to: number }[] {
   const found = [];
   for (let from = page.indexOf(text); from !== -1; from = page.indexOf(text, from + 1)) found.push({ from, to: from + text.length });
   return found;
@@ -181,45 +183,10 @@ export const readRenames = (rows: readonly (readonly string[])[]): readonly Rena
   rows.map((row) => {
     const [was = "", now = "", by = ""] = row;
     if (row.length !== 3 || was === "" || by === "") throw new Error(`a line of the table of renames has not its three columns: ${row.join(" | ")}`);
-    return { was: withLines(was), now: withLines(now), by: by.split(", ") };
+    return { was: withLines(was), now: withLines(now), by: listed(by, ", ") };
   });
 export const RENAMES: readonly Rename[] = readRenames(rowsOf(join(ROOT, "rules/renames.tsv")));
 
-const DIFFERENCE = "difference ";
-/** What is wrong with what a line says its change follows from, and with the tools it puts in the page, where the record of differences has so many entries, numbered from 1. */
-export function sourceFaults({ now, by }: Rename, differences: number): readonly string[] {
-  const isEntry = (source: string): boolean => source.startsWith(DIFFERENCE) && /^[1-9]\d*$/.test(source.slice(DIFFERENCE.length)) && Number(source.slice(DIFFERENCE.length)) <= differences;
-  const named = new Set(mentionsIn(now).map(({ name }) => name));
-  const found: string[] = [];
-  const allowed = new Set<string>();
-  for (const source of by) {
-    const job = JOB_LIST.find(({ id }) => id === source);
-    if (job?.kind === "tool") {
-      const tools = TOOL_NAMES.filter((name) => job.by.includes(spoken(name)));
-      if (!tools.some((name) => named.has(name))) found.push(`names no tool of ${source}`);
-      for (const name of tools) allowed.add(name);
-    } else if (job?.kind !== "event" && !isEventName(source) && !isEntry(source)) {
-      found.push(`follows from "${source}", which is no job of a tool or an event, no listed event and no entry of the record of differences`);
-    }
-  }
-  return [...found, ...[...named].filter((name) => !allowed.has(name)).map((name) => `names the tool ${name}, which none of ${by.join(", ")} gives`)];
-}
-
-/**
- * Each place of a page that not exactly one line of the table covers, and each time a line stands in the page and covers no place. Only
- * an entry of the record of differences may change a sentence that runs nothing.
- */
-export function coverFaults(page: string, renames: readonly Rename[]): readonly string[] {
-  const places = placesIn(page);
-  const times = renames.flatMap(({ was, by }) => timesIn(page, was).map((time) => ({ ...time, was, by })));
-  return [
-    ...places.flatMap((place) => {
-      const covers = times.filter(({ from, to }) => from <= place.from && place.to <= to);
-      return covers.length === 1 ? [] : [`${place.line}: ${covers.length} lines of the table for ${place.text}`];
-    }),
-    ...times.filter(({ from, to, by }) => !by.some((source) => source.startsWith(DIFFERENCE)) && !places.some((place) => from <= place.from && place.to <= to)).map(({ from, was }) => `${lineAt(page, from)}: no place at ${was}`),
-  ];
-}
 /** A page with every line of the table applied to it. */
 export function renamed(page: string, renames: readonly Rename[]): string {
   const times = renames.flatMap(({ was, now }) => timesIn(page, was).map((time) => ({ ...time, now }))).sort((a, b) => a.from - b.from);
@@ -248,9 +215,11 @@ export interface Mention {
   readonly name: string;
   readonly given: string | null;
 }
-const OWN_NAME = new RegExp(`${OWN_TOOL}([\\w-]*)`, "g");
+/** A tool of bionic's by its whole name, wherever it stands in a text. */
+export const OWN_NAME = new RegExp(`${OWN_TOOL}([\\w-]*)`, "g");
+const CALL = new RegExp(`^\\s*${OWN_TOOL}([\\w-]+)(?: (\\{.*\\}))?$`, "s");
 /** A call, alone in its span or its line. A line of a brief has its label before it. */
-const CALL = new RegExp(`^\\s*(?:[A-Z][\\w-]*: )?${OWN_TOOL}([\\w-]+)(?: (\\{.*\\}))?$`, "s");
+const callIn = (text: string): RegExpExecArray | null => CALL.exec(labelledLine(text)?.words ?? text);
 /** What a line of a code block says of itself, behind what it holds. */
 const REMARK = / {2,}# .*$/s;
 interface Named {
@@ -262,7 +231,7 @@ interface Named {
 /** The tools a piece of a page names. */
 function namedIn({ text, as }: Piece): readonly Named[] {
   const remark = as === "block" ? REMARK.exec(text)?.[0] ?? "" : "";
-  const call = as !== "prose" ? CALL.exec(text.slice(0, text.length - remark.length)) : null;
+  const call = as !== "prose" ? callIn(text.slice(0, text.length - remark.length)) : null;
   const first = call === null ? [] : [{ at: 0, name: call[1] ?? "", given: call[2]?.replaceAll("\\|", "|") ?? null }];
   return [...first, ...[...(call === null ? text : remark).matchAll(OWN_NAME)].map((one) => ({ at: one.index, name: one[1] ?? "", given: null }))];
 }
@@ -284,24 +253,24 @@ export function fragmentsIn(page: string): readonly Fragment[] {
   }
   return found;
 }
-/** The front matter of a page names tools in a list, with nothing else beside a name. */
-const LISTED = /^(?:allowed-)?tools: .*$/;
+/** The lines of a page's head that list tools under one of the keys. A tool is named there with nothing else beside its name. */
+const toolLists = (page: string, ...keys: readonly string[]): readonly number[] =>
+  readHead(bodyOf(page).lines.map(({ text }) => text)).head.stated.filter(({ key, words }) => keys.includes(key) && words.includes(OWN_TOOL)).map(({ line }) => line);
 /** What is wrong with the way a page writes the tools it names. */
 export function writingFaults(page: string): readonly string[] {
-  const front = /^---\n.*?\n---\n/s.exec(page)?.[0].length ?? 0;
+  const lists = toolLists(page, "tools", "allowed-tools");
   return piecesOf(page).flatMap(({ from, text, as }) => {
     const line = lineAt(page, from);
     if (as === "prose") {
       return [...text.matchAll(OWN_NAME)].flatMap((one) => {
-        const at = from + one.index;
-        const whole = page.split("\n")[lineAt(page, at) - 1] ?? "";
-        return at < front && LISTED.test(whole) ? [] : [`${lineAt(page, at)}: ${one[0]} stands outside a code span`];
+        const at = lineAt(page, from + one.index);
+        return lists.includes(at) ? [] : [`${at}: ${one[0]} stands outside a code span`];
       });
     }
     const said = as === "block" ? text.replace(REMARK, "") : text;
     const first = /^\s*([\w-]*)/.exec(said)?.[1] ?? "";
     if (isToolName(first) || TOOL_NAMES.some((name) => spoken(name) === text)) return [`${line}: ${text} names a tool by less than its whole name`];
-    return said.includes(OWN_TOOL) && !CALL.test(said) ? [`${line}: ${text} is not a whole name alone, or with its arguments as JSON`] : [];
+    return said.includes(OWN_TOOL) && callIn(said) === null ? [`${line}: ${text} is not a whole name alone, or with its arguments as JSON`] : [];
   });
 }
 
@@ -314,7 +283,7 @@ export interface Term {
 }
 /** The glossary's rows. Brackets behind a replaced word say in which sense it was replaced, and a `-` that none was. */
 export const readGlossary = (rows: readonly (readonly string[])[]): readonly Term[] =>
-  rows.map(([term = "", , replaced = "-"]) => ({ term, replaced: replaced === "-" ? [] : replaced.split("; ").flatMap((entry) => entry.replace(/ \(.*\)$/, "").split(", ")) }));
+  rows.map(([term = "", , replaced = "-"]) => ({ term, replaced: partsIn(replaced, "; ").flatMap((entry) => listed(entry.replace(/ \(.*\)$/, ""), ", ")) }));
 export const GLOSSARY: readonly Term[] = readGlossary(rowsOf(join(ROOT, "rules/glossary.tsv")));
 
 /** One entry of the glossary that replaced a word: each form of the word, and the term, cut as `cut` does. */
@@ -374,23 +343,26 @@ interface Paragraph {
 function paragraphsOf(page: string): readonly Paragraph[] {
   const found: { line: number; text: string }[] = [];
   let inside = false;
-  for (const [at, line] of page.split("\n").entries()) {
-    const words = line.trim().replace(/\s+/g, " ");
+  for (const { line, text } of bodyOf(page).lines) {
+    const words = text.trim().replace(/\s+/g, " ");
     const last = found.at(-1);
     if (words !== "" && inside && last !== undefined) last.text += ` ${words}`;
-    else if (words !== "") found.push({ line: at + 1, text: words });
+    else if (words !== "") found.push({ line, text: words });
     inside = words !== "";
   }
   return found;
 }
 /** The list of tools a role's page has in its front matter, which the release's has not. The test of the role pages holds it to the table of tools. */
-const ROLE_TOOLS = new RegExp(`^(---\\n(?:(?!---\\n).*\\n)*?)tools: .*${OWN_TOOL}.*\\n`);
+function withoutRoleTools(page: string): string {
+  const [list] = toolLists(page, "tools");
+  return page.split("\n").filter((_, at) => at + 1 !== list).join("\n");
+}
 /**
  * Where a page says something other than the page of the release does, when the table is applied to both and each replaced word of the
  * glossary may have become its term. A place not yet changed is no difference: the table is applied there too.
  */
 export function differencesOf(released: string, standing: string, renames: readonly Rename[]): readonly string[] {
-  const [was, is] = [paragraphsOf(renamed(released, renames)), paragraphsOf(renamed(standing.replace(ROLE_TOOLS, "$1"), renames))];
+  const [was, is] = [paragraphsOf(renamed(released, renames)), paragraphsOf(renamed(withoutRoleTools(standing), renames))];
   const found: string[] = [];
   let at = 0;
   let [gone, come]: [string[], string[]] = [[], []];

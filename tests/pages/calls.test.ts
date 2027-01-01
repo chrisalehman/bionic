@@ -8,7 +8,7 @@ import { readJson } from "../../payload/ts/claude-code/protocol.ts";
 import { fitted, isObject } from "../../payload/ts/formats/shape.ts";
 import type { Form } from "../../payload/ts/tool-calls/arguments.ts";
 import { isToolName, readCall, spoken, TABLE, type ToolName } from "../../payload/ts/tool-calls/table.ts";
-import { fragmentsIn, mentionsIn, placesIn, releasedPages, renamed, RENAMES, runsBionic, standingPages, writingFaults } from "../../tools/ts/renames.ts";
+import { fragmentsIn, mentionsIn, OWN_NAME, placesIn, releasedPages, renamed, RENAMES, runsBionic, standingPages, writingFaults } from "../../tools/ts/renames.ts";
 import { code, sources } from "../shape/sources.ts";
 
 // ---- a call as a page writes it, filled in
@@ -95,7 +95,7 @@ describe("CALLS", () => {
   });
 
   test("no wording names a tool that is none", () => {
-    for (const [path, text] of sources("payload/ts/messages")) expect({ path, none: [...code(text).matchAll(new RegExp(`${OWN_TOOL}([\\w-]*)`, "g"))].filter((one) => !isToolName(one[1] ?? "")) }).toEqual({ path, none: [] });
+    for (const [path, text] of sources("payload/ts/messages")) expect({ path, none: [...code(text).matchAll(OWN_NAME)].filter((one) => !isToolName(one[1] ?? "")) }).toEqual({ path, none: [] });
   });
 
   test("a tool is named as a page or a job says it in one place", () => {

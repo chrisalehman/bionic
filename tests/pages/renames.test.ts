@@ -2,12 +2,14 @@
 // glossary replaced. A place that is still as the release has it is listed, page by page, and fails nothing.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readJobs } from "../../tools/ts/job-list.ts";
+import { isEventName } from "../../payload/ts/events/table.ts";
+import { spoken, TOOL_NAMES } from "../../payload/ts/tool-calls/table.ts";
+import { JOB_LIST, readJobs } from "../../tools/ts/job-list.ts";
 import {
-  coverFaults, differencesOf, NO_COMMAND, type Pages, pathNow, placesIn, readGlossary, readRenames, releasedPages, type Rename, renamed, RENAMES, sourceFaults, standingPages,
+  differencesOf, lineAt, mentionsIn, NO_COMMAND, type Pages, pathNow, placesIn, readGlossary, readRenames, releasedPages, type Rename, renamed, RENAMES, standingPages, timesIn,
 } from "../../tools/ts/renames.ts";
 import { code, sources } from "../shape/sources.ts";
-import { DIFFERENCES } from "../support/rule-cases.ts";
+import { DIFFERENCES, namesDifference } from "../support/rule-cases.ts";
 
 const RELEASED = releasedPages();
 
@@ -27,6 +29,38 @@ function pageFaults(released: Pages, standing: Pages, renames: readonly Rename[]
 /** The files whose code names one of the tables in rules/. */
 const readersOf = (table: string): readonly string[] =>
   [...sources("payload/ts", "tools/ts", "tests")].filter(([, text]) => code(text).includes(`"${["rules", `${table}.tsv`].join("/")}"`)).map(([path]) => path).sort();
+/** What is wrong with what a line says its change follows from, and with the tools it puts in the page. */
+function sourceFaults({ now, by }: Rename): readonly string[] {
+  const named = new Set(mentionsIn(now).map(({ name }) => name));
+  const found: string[] = [];
+  const allowed = new Set<string>();
+  for (const source of by) {
+    const job = JOB_LIST.find(({ id }) => id === source);
+    if (job?.kind === "tool") {
+      const tools = TOOL_NAMES.filter((name) => job.by.includes(spoken(name)));
+      if (!tools.some((name) => named.has(name))) found.push(`names no tool of ${source}`);
+      for (const name of tools) allowed.add(name);
+    } else if (job?.kind !== "event" && !isEventName(source) && !namesDifference(source)) {
+      found.push(`follows from "${source}", which is no job of a tool or an event, no listed event and no entry of the record of differences`);
+    }
+  }
+  return [...found, ...[...named].filter((name) => !allowed.has(name)).map((name) => `names the tool ${name}, which none of ${by.join(", ")} gives`)];
+}
+/**
+ * Each place of a page that not exactly one line of the table covers, and each time a line stands in the page and covers no place. Only
+ * an entry of the record of differences may change a sentence that runs nothing.
+ */
+function coverFaults(page: string, renames: readonly Rename[]): readonly string[] {
+  const places = placesIn(page);
+  const times = renames.flatMap(({ was, by }) => timesIn(page, was).map((time) => ({ ...time, was, by })));
+  return [
+    ...places.flatMap((place) => {
+      const covers = times.filter(({ from, to }) => from <= place.from && place.to <= to);
+      return covers.length === 1 ? [] : [`${place.line}: ${covers.length} lines of the table for ${place.text}`];
+    }),
+    ...times.filter(({ from, to, by }) => !by.some(namesDifference) && !places.some((place) => from <= place.from && place.to <= to)).map(({ from, was }) => `${lineAt(page, from)}: no place at ${was}`),
+  ];
+}
 const coverOf = (pages: Pages, renames: readonly Rename[]): readonly string[] => [...pages].flatMap(([path, text]) => coverFaults(text, renames).map((fault) => `${path}:${fault}`));
 
 describe("RENAMES", () => {
@@ -43,12 +77,12 @@ describe("RENAMES", () => {
       const left = RENAMES.filter((one) => one !== line);
       // Only a sentence that runs nothing leaves no place open, and an entry of the record of differences is then its whole reason.
       const open = on.flatMap((text) => coverFaults(text, left)).length > 0;
-      expect({ line: line.was, known: open || line.by.every((source) => source.startsWith("difference ")) }).toEqual({ line: line.was, known: true });
+      expect({ line: line.was, known: open || line.by.every(namesDifference) }).toEqual({ line: line.was, known: true });
     }
   });
 
   test("every line names a tool of its job, a listed event or an entry of the record of differences", () => {
-    expect(RENAMES.flatMap((line) => sourceFaults(line, DIFFERENCES).map((fault) => `${line.was}: ${fault}`))).toEqual([]);
+    expect(RENAMES.flatMap((line) => sourceFaults(line).map((fault) => `${line.was}: ${fault}`))).toEqual([]);
   });
 
   test("nothing of bionic's is run in a page with the table applied, and applying it again changes nothing", () => {
@@ -128,6 +162,7 @@ describe("RENAMES", () => {
       expect(differencesOf(role(""), role(line), TABLE)).toEqual([]);
       expect(differencesOf(role(""), role("tools: Read\n"), TABLE)).toHaveLength(1);
       expect(differencesOf(role(""), role("", line), TABLE)).toHaveLength(1);
+      expect(differencesOf(role(""), role(line + line), TABLE)).toHaveLength(1);
     });
 
     test("a page that is missing and a page the release does not have", () => {
@@ -150,10 +185,10 @@ describe("RENAMES", () => {
       ["a tool there is none of", row("x", "`mcp__plugin_bionic_core__run_ends`"), "names no tool of J20"],
       ["a job the core does unasked", row("x", "y", "J4"), "follows from \"J4\""],
       ["no such event", row("x", "y", "before-turn"), "follows from \"before-turn\""],
-      ["no such entry", row("x", "y", "difference 999"), "follows from \"difference 999\""],
+      ["no such entry", row("x", "y", `difference ${DIFFERENCES + 1}`), `follows from "difference ${DIFFERENCES + 1}"`],
       ["an entry before the first", row("x", "y", "difference 0"), "follows from \"difference 0\""],
     ])("a line that follows from nothing: %s", (_what, line, why) => {
-      expect(sourceFaults(line, DIFFERENCES).join("\n")).toContain(why);
+      expect(sourceFaults(line).join("\n")).toContain(why);
     });
 
     test("a place under two lines of the table, and a line of a job that stands where nothing is run", () => {
@@ -173,6 +208,8 @@ describe("RENAMES", () => {
       ["a script by its path", "run `bash <plugin-root>/scripts/doctor.sh`"],
       ["a script outside a code span", "run hooks/session-poker.sh end"],
       ["a script in a code block", "```bash\nhooks/session-poker.sh\n```"],
+      ["a script in a code block under an item of a list", "- So:\n\n  ```bash\n  hooks/session-poker.sh\n  ```"],
+      ["a command alone on a line of a code block under an item of a list", "- So:\n\n  ```\n  reopen\n  ```"],
       ["a script in the front matter", "---\nallowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh:*)\n---"],
       ["a shell started on a test file", "run sh tests/a.test.sh"],
       ["a command by itself", "call `reopen`"],
