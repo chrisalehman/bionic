@@ -5,6 +5,7 @@
 import type { Node } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { TypeFlags } from "typescript/async";
+import { FRONTS, SHELLS } from "../../payload/ts/domain/shell-command/programs.ts";
 import { Flow } from "./flow.ts";
 import { calledName, isFunction, isPlainText, keyOf, nodesOf, over, partsOf, PROGRAM, reading, shown, type Source, standsIn, type Tree, wordOf } from "./program.ts";
 import { isPlus, JOINS, textsOf } from "./texts.ts";
@@ -16,8 +17,16 @@ const HANDS_ON: readonly (readonly [place: string, name: string, why: string])[]
   ["domain/close-out/release-check.ts", "typedIn", "the project's own release check with the names it reads before it, each value written as one word of the shell"],
 ];
 
-/** The programs a shell's command is likely to begin with. One that only prints does no harm by itself, and its name stands first in the lists of the shell's own commands the program reads. */
-const NAMES = "git|gh|ba?sh|zsh|dash|env|exec|eval|cd|timeout|nohup|xargs|sudo|bunx?|node|npm|npx|pnpm|yarn|deno|python3?|pip3?|uvx?|perl|ruby|awk|sed|grep|rg|jq|ls|cat|cp|mv|rm|mkdir|rmdir|ln|chmod|chown|tee|tar|curl|wget|ssh|scp|rsync|p?kill|ps|launchctl|osascript|defaults|brew|docker|kubectl|aws|claude|cargo|export|unset|unalias";
+/**
+ * The programs a shell's command is likely to begin with: every shell and every program that starts another one, by the program's own lists,
+ * and the others here. One that only prints does no harm by itself, and its name stands first in the lists of the shell's own commands the
+ * program reads.
+ */
+const NAMES = [
+  ...[...SHELLS, ...FRONTS.keys()].map((name) => RegExp.escape(name)),
+  "git|gh|eval|cd|node|deno|python3|pip3?|perl|awk|sed|grep|rg|jq|ls|cat|cp|mv|rm|mkdir|rmdir|ln|chmod|chown|tee|tar|curl|wget|ssh|scp|rsync|p?kill|ps",
+  "launchctl|osascript|defaults|brew|docker|kubectl|aws|claude|cargo|export|unset|unalias",
+].join("|");
 /** A name given to a command's environment, which the command stands behind. */
 const GIVEN = String.raw`[A-Z_][A-Z0-9_]*=(?:'[^']*'|"[^"]*"|\S*)[ \t]+`;
 /** A command at the start of a text, or behind a sign that ends the one before it. */
@@ -58,6 +67,12 @@ async function filledIn(flow: Flow, node: Node): Promise<string | null> {
   return (await flow.of(node.expression.expression)).map((one) => one.node).find(isPlainText)?.text ?? null;
 }
 
+/** Whether a list has a sign of the shell put between its texts, which ends one command and begins another. */
+async function isJoinedAsCommands(flow: Flow, node: Node): Promise<boolean> {
+  const [between] = is.isCallExpression(node) && calledName(node) === "join" ? [...node.arguments] : [];
+  return between !== undefined && (await flow.of(between)).some((one) => isPlainText(one.node) && /^\s*(?:&&|\|\|)\s*$/.test(one.node.text));
+}
+
 /** A text is made under a name where all it puts together is what was made there. What a function gives back is shown where it is asked for. */
 const handsOn = (source: Source, node: Node): (typeof HANDS_ON)[number] | undefined => HANDS_ON.find(([place, name]) => standsIn(source, [place]) && (piecesIn(node)?.every((one) => calledName(one) === name) === true));
 
@@ -72,10 +87,14 @@ async function commandsIn(tree: Tree): Promise<readonly string[]> {
       if (may === undefined) found.push(shown(source, node, "a command is put together from values"));
       else met.add(may);
     };
-    for (const { node, text } of await textsOf(flow, source)) {
+    const texts = await textsOf(flow, source);
+    const written = new Set(texts.map(({ node }) => node));
+    for (const { node, text } of texts) {
       if (!isPlainText(node) && reads(text) && (await isText(tree, node)) && (await holdsValue(tree, text, node))) say(node);
     }
     for (const node of nodesOf(source)) {
+      // Of a list that is not written here no text is known, and its sign is all there is to see.
+      if (!written.has(node) && (await isJoinedAsCommands(flow, node))) say(node);
       const text = await filledIn(flow, node);
       if (text !== null && reads(text)) say(node);
     }
@@ -155,6 +174,8 @@ async function gitIn(tree: Tree): Promise<readonly string[]> {
   }
   const git = tree.program.find(({ path }) => path === GIT);
   if (git === undefined) return found;
+  if (starts === 0) found.push(`${GIT}: starts git by no function of system/start.ts, so no start of git is seen`);
+  if (!nodesOf(git).some((node) => calledName(node) === "command")) found.push(`${GIT}: has no command in a list this rule reads`);
   const inList = (node: Node): boolean => over(node).some((one) => is.isVariableDeclaration(one) && is.isIdentifier(one.name) && one.name.text === "COMMANDS" && is.isSourceFile(one.parent.parent.parent));
   for (const node of nodesOf(git)) {
     if (calledName(node) === "command") {

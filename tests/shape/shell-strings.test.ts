@@ -1,6 +1,7 @@
 // § SHELL-STRINGS: no command of a shell is put together from values, and git runs by the commands of one closed list.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
+import { FRONTS, SHELLS } from "../../payload/ts/domain/shell-command/programs.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { beyondKnown } from "./known.ts";
 import { plant } from "./program.ts";
@@ -48,6 +49,9 @@ describe("SHELL-STRINGS", () => {
     ["a command with its environment before it", "export const a = (head: string, run: string): string => `HEAD=${head} ${run}`;", "`HEAD=${head} ${run}`"],
     ["a command inside a command", "export const a = (run: string): string => `$(${run})`;", "`$(${run})`"],
     ["a program by its whole path", "export const a = (file: string): string => `/bin/cp -R ${file}`;", "`/bin/cp -R ${file}`"],
+    ["a list of commands that was handed over", "export const a = (all: readonly string[]): string => all.join(\" && \");", "all.join(\" && \")"],
+    ["such a list by a sign that goes by a name", "const OR = \" || \";\nexport const a = (all: readonly string[]): string => all.map((one) => one.trim()).join(OR);", "all.map((one) => one.trim()).join(OR)"],
+    ["a text handed to a plain shell", "export const a = (run: string): string => `sh -c ${run}`;", "`sh -c ${run}`"],
     ["a command in brackets", "export const a = (folder: string): string => `(cd ${folder})`;", "`(cd ${folder})`"],
   ];
   const messages: readonly (readonly [string, string, string])[] = [
@@ -66,6 +70,13 @@ describe("SHELL-STRINGS", () => {
     }
   }, 60_000);
 
+  test("a command that begins with any shell, or with any program that starts another one, is found", async () => {
+    const names = [...SHELLS, ...FRONTS.keys()];
+    expect(names).toContain("sh");
+    const found = await faults(plant(Object.fromEntries(names.map((name) => [`payload/ts/operations/${name}.ts`, `export const a = (given: string): string => \`${name} ${"${given}"}\`;\n`]))));
+    expect(names.filter((name) => !found.some((one) => one.startsWith(`payload/ts/operations/${name}.ts:1: ${JOINED}: `)))).toEqual([]);
+  }, 60_000);
+
   test("words for a program's list, a command that is written whole, a sentence and a sum are let pass", async () => {
     expect(await faults(plant({
       "payload/ts/operations/a.ts": `export const a = (branch: string): readonly string[] => ["push", \`refs/heads/\${branch}\`, \`^\${branch}\`, "--", branch];
@@ -79,6 +90,7 @@ export const e = (of: string): string => \`\${of}: no environment; see \${of}\`;
 export const f = (all: readonly string[]): number => all.indexOf("git push && git status") + 1;
 export const g = (from: number): number => "git push X".indexOf("X", from);
 export const h = "git push X".replace("X", "main");
+export const k = (all: readonly string[]): string => all.join("; and ") + all.join("|");
 `,
       "payload/ts/messages/b.ts": "export const a = (why: string): string => `git could not say it: ${why}. Close the line with \\`-${why}\\`.`;\n",
     }))).toEqual([]);
@@ -137,6 +149,12 @@ export const h = "git push X".replace("X", "main");
     const path = "payload/ts/operations/a.ts";
     const text = "import * as all from \"../system/start.ts\";\nimport { start as begin } from \"../system/start.ts\";\nexport const a = (): string => all.start(\"git\", [\"gc\"]);\nexport const b = (): string => begin(\"git\", [\"gc\"]);\nexport const c = (): string => begin(\"ps\", []);\n";
     expect(await faults(plant({ "payload/ts/system/start.ts": START, [GIT]: git(""), [path]: text }))).toEqual([`${path}:3: ${TWICE}: all.start("git", ["gc"])`, `${path}:4: ${TWICE}: begin("git", ["gc"])`]);
+  }, 60_000);
+
+  test("a list of git's commands that cannot be read is no pass", async () => {
+    const start = { "payload/ts/system/start.ts": START };
+    expect(await faults(plant({ [GIT]: git("") }))).toEqual([`${GIT}: starts git by no function of system/start.ts, so no start of git is seen`]);
+    expect(await faults(plant({ ...start, [GIT]: "import { start } from \"./start.ts\";\nexport const run = (words: readonly string[]): string => start(\"git\", words);\n" }))).toEqual([`${GIT}: has no command in a list this rule reads`]);
   }, 60_000);
 
   test("what reads, what git itself refuses to do over unkept work, and what goes at a proved path is let pass", async () => {

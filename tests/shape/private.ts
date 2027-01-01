@@ -2,10 +2,11 @@
 // machine. The release check's own search reads all that a push would send since the last release: the files and their names, what was
 // taken out again, each commit's message and people, and the tags. It names a find by numbers and ids, and no entry is ever shown.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
+import { configurationOf } from "../formats/documents/reading.ts";
 import { git } from "../support/host.ts";
 import { PROGRAM, write } from "./program.ts";
 import { mainCheckout } from "./repository.ts";
@@ -27,16 +28,34 @@ function run(cwd: string, program: string, ...args: readonly string[]): Ran {
 const BROUGHT = "private.list";
 /** What the planting of a tree adds to it, which names this repository's own folder. */
 const ADDED = `${PROGRAM}tsconfig.json`;
-/** The private list a project's release check is given, or why there is none to read. */
-export function privateList(root: string): { readonly at: string } | { readonly none: string } {
+/** The form in which a project's release check is given its list. */
+const GIVEN = /^bash tests\/lib\/release-check\.sh (\S+)$/;
+const SETTINGS = ".bionic/config.yaml";
+function isReadable(path: string): boolean {
+  try {
+    accessSync(path, constants.R_OK);
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+/**
+ * The private list a project's release check is given. There may be none only where the project has no such check: a list that is named
+ * and cannot be read would leave every name unsought, which is a fault here as it is in the release check.
+ */
+export function privateList(root: string): { readonly at: string } | { readonly none: string } | { readonly fault: string } {
   const project = mainCheckout(root);
   if (project === null) return existsSync(join(root, BROUGHT)) ? { at: join(root, BROUGHT) } : { none: "the tree brings no private list" };
-  const settings = join(project, ".bionic/config.yaml");
-  if (!existsSync(settings)) return { none: "the project has no settings that name a private list" };
-  const named = /^release-check: bash tests\/lib\/release-check\.sh (\S+)$/m.exec(readFileSync(settings, "utf8"))?.[1];
-  if (named === undefined) return { none: "the project's release check is given no private list" };
+  if (!existsSync(join(project, SETTINGS))) return { none: "the project has no settings that name a private list" };
+  const { values, faults: wrong } = configurationOf(readFileSync(join(project, SETTINGS), "utf8"));
+  const check = values["release-check"];
+  const fault = (why: string): { readonly fault: string } => ({ fault: `${SETTINGS}: release-check: ${why}` });
+  if (wrong.some((one) => "key" in one && one.key === "release-check" && one.how !== "no-value")) return fault("is stated twice, or wrong");
+  if (check === null || check === "") return { none: "the project has no release check, which would name a private list" };
+  const named = GIVEN.exec(check)?.[1];
+  if (named === undefined) return fault("names no private list in the form `bash tests/lib/release-check.sh <list>`");
   const at = resolve(project, named);
-  return existsSync(at) ? { at } : { none: "the private list is not on this machine" };
+  return isReadable(at) ? { at } : fault("the private list it names is missing or cannot be read");
 }
 
 /** A tree that is in no repository, in one of its own with one commit, and its list in none. */
@@ -70,5 +89,5 @@ function listedIn(repository: string, list: string): readonly string[] {
 export function faults(root: string, home = userInfo().homedir): Promise<readonly string[]> {
   const repository = published(root);
   const list = privateList(root);
-  return Promise.resolve([...homesIn(repository, home), ...("at" in list ? listedIn(repository, list.at) : [])]);
+  return Promise.resolve([...homesIn(repository, home), ...("at" in list ? listedIn(repository, list.at) : "fault" in list ? [list.fault] : [])]);
 }

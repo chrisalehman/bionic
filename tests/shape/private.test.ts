@@ -1,7 +1,7 @@
 // § PRIVATE: what may stand in nothing that is published.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
@@ -30,7 +30,7 @@ describe("PRIVATE", () => {
   const LONG = 240_000;
   const list = privateList(ROOT);
 
-  test(`nothing published holds a path of this machine${"at" in list ? " or a line of the private list" : `; no name was looked for, as ${list.none}`}`, async () => {
+  test(`nothing published holds a path of this machine${"at" in list ? " or a line of the private list" : "none" in list ? `; no name was looked for, as ${list.none}` : ""}`, async () => {
     expect(await faults(ROOT)).toEqual([]);
   }, LONG);
 
@@ -61,14 +61,47 @@ describe("PRIVATE", () => {
     expect(await faults(made)).toEqual(["b.ts: a path of this machine", `commit ${git(made, "rev-parse", "--short", "HEAD")}: a path of this machine`]);
   }, LONG);
 
-  test("where there is no list the reason is given, and a list that cannot be searched for is no pass", async () => {
+  const SETTING = ".bionic/config.yaml: release-check";
+  const RUN = "release-check: bash tests/lib/release-check.sh";
+  test("no list passes only where the project has no release check", async () => {
     const made = repository();
-    write(made, { ".bionic/config.yaml": "scale: wave\n" });
-    expect(privateList(made)).toEqual({ none: "the project's release check is given no private list" });
-    write(made, { ".bionic/config.yaml": "release-check: bash tests/lib/release-check.sh ../gone.list\n" });
-    expect(privateList(made)).toEqual({ none: "the private list is not on this machine" });
-    expect(await faults(made)).toEqual([]);
-    write(made, { "../empty.list": "# nothing yet\n", ".bionic/config.yaml": "release-check: bash tests/lib/release-check.sh ../empty.list\n" });
+    for (const settings of ["scale: wave\n", "release-check:\n"]) {
+      write(made, { ".bionic/config.yaml": settings });
+      expect(privateList(made)).toEqual({ none: "the project has no release check, which would name a private list" });
+      expect(await faults(made)).toEqual([]);
+    }
+  }, LONG);
+
+  const unread: readonly (readonly [name: string, settings: string, fault: string])[] = [
+    ["a list that is missing", `${RUN} ../gone.list\n`, `${SETTING}: the private list it names is missing or cannot be read`],
+    ["a folder in the list's place", `${RUN} ..\n`, `${SETTING}: the private list it names is missing or cannot be read`],
+    ["a list that may not be read", `${RUN} ../closed.list\n`, `${SETTING}: the private list it names is missing or cannot be read`],
+    ["a release check with no list", `${RUN}\n`, `${SETTING}: names no private list in the form \`bash tests/lib/release-check.sh <list>\``],
+    ["a release check in another form", "release-check: make release-check LIST=../names.list\n", `${SETTING}: names no private list in the form \`bash tests/lib/release-check.sh <list>\``],
+    ["two release checks", `${RUN} ../names.list\n${RUN} ../names.list\n`, `${SETTING}: is stated twice, or wrong`],
+  ];
+  for (const [name, settings, fault] of unread) {
+    test(`${name} is a fault, and a path of this machine is looked for all the same`, async () => {
+      const made = repository();
+      write(made, { "../closed.list": "Marvella Quandt\n", ".bionic/config.yaml": settings });
+      chmodSync(join(made, "../closed.list"), 0o000);
+      expect(await faults(made)).toEqual([fault]);
+      write(made, { "b.ts": `// kept in ${userInfo().homedir}/notes\n` });
+      commit(made, "more");
+      expect(await faults(made)).toEqual(["b.ts: a path of this machine", fault]);
+    }, LONG);
+  }
+
+  test("the settings are read as the program reads them, with a mark round the value", async () => {
+    const made = repository();
+    write(made, { "b.ts": "// Marvella Quandt\n", ".bionic/config.yaml": "# release-check: none\nrelease-check: \"bash tests/lib/release-check.sh ../names.list\"\n" });
+    commit(made, "more");
+    expect(entriesIn(await faults(made))).toEqual(["2"]);
+  }, LONG);
+
+  test("a list with nothing to look for is no pass", () => {
+    const made = repository();
+    write(made, { "../empty.list": "# nothing yet\n", ".bionic/config.yaml": `${RUN} ../empty.list\n` });
     expect(() => faults(made)).toThrow("gave no answer");
   }, LONG);
 });

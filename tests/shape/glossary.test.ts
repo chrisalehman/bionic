@@ -1,13 +1,13 @@
 // § GLOSSARY: one term for one thing, in the program, its names, its tables and its pages.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { releasedPages } from "../../tools/ts/renames.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { git } from "../support/host.ts";
-import { faults, read, type Reading } from "./glossary.ts";
+import { faults, FOLDERS, read, type Reading } from "./glossary.ts";
 import { readingFaults } from "./glossary-reading.ts";
 import { beyondKnown } from "./known.ts";
 import { plant, write } from "./program.ts";
@@ -22,6 +22,8 @@ describe("GLOSSARY", () => {
     const { faults: found, waiting } = await held();
     if (waiting > 0) console.log(`GLOSSARY: ${waiting} lines of pages are still the release's, and are let pass until they are written anew.`);
     expect(beyondKnown("GLOSSARY", found)).toEqual([]);
+    // A folder that went elsewhere would be held no longer, and nothing would say so.
+    expect(FOLDERS.filter((folder) => !existsSync(join(ROOT, folder)))).toEqual([]);
   }, 60_000);
 
   test("each word that is let pass in another sense makes a name in it", async () => {

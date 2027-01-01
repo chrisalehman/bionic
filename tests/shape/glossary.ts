@@ -200,6 +200,9 @@ function filesIn(root: string, folder: string): readonly string[] {
   return readdirSync(join(root, folder), { recursive: true, encoding: "utf8" }).map((name) => `${folder}/${name}`).filter((path) => statSync(join(root, path)).isFile()).sort();
 }
 const PAGES = ["agents-src", "skills"];
+const TABLES = "rules";
+/** Every folder that is held. */
+export const FOLDERS = [PROGRAM, TABLES, ...PAGES] as const;
 /** Where the release's pages are to have been written anew: from this version on no line of theirs is let pass. */
 const ANEW = 3;
 const isWrittenAnew = (root: string): boolean => {
@@ -246,7 +249,7 @@ export const read = (root: string): Promise<Reading> => reading(root, ({ program
   const places = new Set(program.flatMap(({ path }) => path.slice(PROGRAM.length).split("/").map((_, i, all) => `${PROGRAM}${all.slice(0, i + 1).join("/")}`)));
   for (const place of places) for (const one of inName(place.slice(place.lastIndexOf("/") + 1).replace(/\.ts$/, ""))) if (isNoName(one)) found.push(`${place}: ${saying(one)}`);
 
-  const tables = [...filesIn(root, "rules"), ...filesIn(root, PROGRAM.slice(0, -1)).filter((path) => path.endsWith(".tsv"))];
+  const tables = [...filesIn(root, TABLES), ...filesIn(root, PROGRAM.slice(0, -1)).filter((path) => path.endsWith(".tsv"))];
   for (const path of tables) {
     const text = readFileSync(join(root, path), "utf8");
     const held = heldIn(path, text);
