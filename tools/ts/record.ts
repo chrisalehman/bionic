@@ -124,7 +124,7 @@ function* textsIn(kept: string): Generator<Text> {
   for (const path of leaving(kept)) {
     const bytes = readFileSync(join(kept, path));
     yield [path, bytes];
-    if (path.startsWith("calls/")) for (const line of linesOf(bytes.toString())) yield [path, stringsOf(JSON.parse(line))];
+    if (path.startsWith("calls/")) for (const line of linesOf(bytes.toString())) yield [path, stringsIn(line)];
   }
   if (!existsSync(join(kept, "objects"))) return; // no call was recorded
   const store = readFileSync(join(kept, "objects"));
@@ -448,17 +448,17 @@ function heldInWorld(making: Making, world: string, said: readonly Text[]): read
   const own = making.run.replace(/^\/private/, "");
   const held = read("dropped").toString("latin1").split("\0").filter((one) => !one.includes(own));
   try {
-    const calls = callFiles(world).map((path): Text => ["a call", stringsOf(JSON.parse(readFileSync(path, "utf8")))]);
+    const calls = callFiles(world).map((path): Text => ["a call", stringsIn(readFileSync(path, "utf8"))]);
     return heldBack(making.repository, making.commit, held, [...said, ...calls, ...["objects", "node", "inner", "traced"].map((name): Text => [`the ${name}`, read(name)])]);
   } catch (error) {
     // An error may quote the text it met, and its words are kept in ran.tsv, so only its kind is given.
     throw new Error(`the search for what was dropped did not end: ${error instanceof Error ? error.name : "an error"}`);
   }
 }
-/** Every string in a value read from JSON, a line each. */
-function stringsOf(value: unknown): Buffer {
+/** Every string in a text of JSON, a line each. */
+function stringsIn(json: string): Buffer {
   const strings = (one: unknown): readonly string[] => (typeof one === "string" ? [one] : typeof one === "object" && one !== null ? Object.values(one).flatMap(strings) : []);
-  return Buffer.from(strings(value).join("\n"));
+  return Buffer.from(strings(JSON.parse(json) as unknown).join("\n"));
 }
 
 // ---- the stand-ins

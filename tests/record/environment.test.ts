@@ -132,18 +132,18 @@ describe("ENVIRONMENT", () => {
   }, 300_000);
 
   test("what the store holds beside its index is not searched, so it is not copied, and a making that is gone on with leaves it out", () => {
-    const made = record("whole", tools, ["quiet.test.sh"]);
+    const made = record("whole-store", tools, ["quiet.test.sh"]);
     const stopped = copy("stopped-in-the-store", made);
     appendFileSync(join(stopped, "objects"), "the first part of a content");
     const refused = start(tools, ["put", stopped]);
     expect(refused.err).toContain("holds something its index does not name");
     expect(refused.rc).toBe(1);
-    const gone = record("gone-on", tools, ["--after", stopped, "quiet.test.sh"]);
+    const gone = record("gone-on-from-the-store", tools, ["--after", stopped, "quiet.test.sh"]);
     expect(readFileSync(join(gone, "objects")).equals(readFileSync(join(made, "objects")))).toBe(true);
   }, 300_000);
 
   test("a making that is stopped leaves nothing running, and is gone on with", async () => {
-    const keep = join(TMP, "stopped");
+    const keep = join(TMP, "stopped-outright");
     mkdirSync(keep);
     const run = process.env["BIONIC_FENCE_RUN"] ?? "";
     const worlds = (): readonly string[] => readdirSync(run).filter((name) => /^r\d+$/.test(name));
