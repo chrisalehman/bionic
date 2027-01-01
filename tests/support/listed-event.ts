@@ -2,6 +2,9 @@
 // changes the one member it is about.
 import { pluginList } from "../../payload/ts/claude-code/list-source.ts";
 import type { EventName } from "../../payload/ts/events/table.ts";
+import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
+import { EVENTS, isEventKind } from "../stub/events.ts";
+import { filledText } from "../stub/filling.ts";
 
 /** An event of Claude Code's, by its own names for everything. */
 export type Sent = Readonly<Record<string, unknown>>;
@@ -38,6 +41,15 @@ export const SAMPLES = {
   "session-start-again": { ...COMMON, hook_event_name: "SessionStart", source: "compact" },
 } as const satisfies { readonly [Name in EventName]: Sent };
 
+/** Sends the sample of an event through the stub, and gives what the entries of the plugin's list made of it. */
+export async function reported(claude: ClaudeCode, name: EventName): Promise<Heard> {
+  const sample: Sent = SAMPLES[name];
+  const kind = String(sample["hook_event_name"]);
+  if (!isEventKind(kind)) throw new Error(`no event for ${name}`);
+  const { matched } = EVENTS[kind];
+  return claude.happened(kind, matched === null ? null : String(sample[matched]), sample);
+}
+
 interface Entry {
   readonly tool: string;
   readonly input: Readonly<Record<string, string>>;
@@ -49,9 +61,5 @@ const entries = new Map(
 
 /** What the event's entrance is called with: each value is text, an object is its JSON, and a field that is not there is empty. */
 export function handedOver(name: EventName, sent: Sent): Readonly<Record<string, string>> {
-  const textOf = (field: string): string => {
-    const value = sent[field];
-    return value === undefined || value === null ? "" : typeof value === "string" ? value : JSON.stringify(value);
-  };
-  return Object.fromEntries(Object.entries(entries.get(name) ?? {}).map(([argument, text]) => [argument, text.replace(/\$\{([^}]*)\}/g, (_, field: string) => textOf(field))]));
+  return Object.fromEntries(Object.entries(entries.get(name) ?? {}).map(([argument, text]) => [argument, filledText(text, sent)]));
 }

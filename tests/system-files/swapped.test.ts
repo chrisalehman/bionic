@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fixedName } from "../../payload/ts/core/ids.ts";
 import { removeOwned } from "../../payload/ts/system/files.ts";
 import { stateFolder } from "../../payload/ts/system/owned.ts";
+import { valueOf } from "../support/value-of.ts";
 
 const real = { ...promised };
 afterAll(() => { void mock.module("node:fs/promises", () => real); });
@@ -22,8 +23,7 @@ describe("SWAPPED", () => {
     const world = realpathSync(mkdtempSync(join(tmpdir(), "swapped-")));
     const [project, other] = [join(world, "project"), join(world, "other")];
     for (const one of [project, other]) mkdirSync(join(one, ".bionic/state/deep/run-1/in"), { recursive: true });
-    const owner = stateFolder(project);
-    if (!owner.ok) throw new Error(`this case is built from an error: ${owner.error.why}`);
+    const owner = valueOf(stateFolder(project));
 
     const target = join(project, ".bionic/state/deep/run-1");
     let [swaps, taken] = [0, 0];
@@ -40,7 +40,7 @@ describe("SWAPPED", () => {
       expect(path).toBe(target);
       taken += 1;
     };
-    const answer = await removeOwned({ owner: owner.value, names: [fixedName("deep"), fixedName("run-1")] }, record);
+    const answer = await removeOwned({ owner, names: [fixedName("deep"), fixedName("run-1")] }, record);
     return { said: answer.ok ? answer.value : answer.error.why, taken, swaps };
   }
   /** Puts a folder aside, and a link to another in its place. */

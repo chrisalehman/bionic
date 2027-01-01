@@ -1,6 +1,6 @@
 // What a run's log entries add up to: where it stands, what was put to the principal and answered, and what stands on it by the
 // principal's direction. It is worked out again from the record each time it is asked for.
-import type { Id, RunName, SessionId, TaskId } from "../../core/ids.ts";
+import type { AgentId, Id, RunName, SessionId, TaskId } from "../../core/ids.ts";
 import type { Timestamp } from "../../core/time.ts";
 import type { ReplyUse } from "../../formats/claims/reply-use.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
@@ -21,7 +21,13 @@ export type EntryOf<Entry extends Logged, Kind extends Entry["entry"]["kind"]> =
 export interface SettingChoice extends EntryOf<RunEntry, "setting-chosen"> {}
 /** While it stands no task and no test run starts. */
 export interface Halt extends EntryOf<RunEntry, "halt-given"> {}
-export interface Instruction extends EntryOf<RunEntry, "instruction-given"> {}
+/** An instruction binds until it is taken back. The direction is null where the orchestrator gave it itself. */
+export interface Instruction extends EntryOf<RunEntry, "instruction-given"> {
+  /** The agents that have it from here on. */
+  readonly shownTo: ReadonlySet<AgentId>;
+  /** Where what it asks was done. It binds all the same. */
+  readonly settled: EntryOf<RunEntry, "instruction-ended"> | null;
+}
 
 /** A limit of the plan as the principal raised it. */
 export interface Allowance extends EntryOf<RunEntry, "allowance-raised"> {
@@ -43,7 +49,7 @@ export interface WaitingReply extends EntryOf<RunEntry, "reply-awaited"> {
   readonly used: ReplyUse | null;
 }
 
-/** A decision as it was put, and the ruling where there is one. */
+/** A decision as it was put the last time, and the ruling on it where there is one. A ruling of the orchestrator's own has no direction. */
 export interface PutDecision extends EntryOf<RunEntry, "decision-put"> {
   readonly ruled: EntryOf<RunEntry, "decision-ruled"> | null;
 }
@@ -62,10 +68,21 @@ export interface ReadyTask {
   readonly is: "ready";
   readonly started: EntryOf<RunEntry, "task-started">;
   readonly ready: EntryOf<RunEntry, "task-ready">;
-  /** The place of its entry in the record, which is its place among the tasks that wait. */
+  /** Its place among the tasks that wait, counted over all the entries that said a task was ready. Said again while it waits, it keeps its place. */
   readonly place: number;
   /** A landing that was made ready and whose end the record does not tell: the branch may have moved to its commit or not. */
   readonly prepared: EntryOf<RunEntry, "landing-prepared"> | null;
+}
+
+/** An entry that changed nothing, so that nobody takes it for something that stands. */
+export interface NotCounted {
+  readonly entry: RunEntry;
+  /**
+   * `names-nothing`: it ends, answers or goes on with something the record does not hold. `not-known`: no step or no limit has that
+   * name. `reply-not-shown`: its direction is a reply that the record does not hold to have waited in front of the principal.
+   * `stands-already`: the decision is ruled, or the task has landed.
+   */
+  readonly why: "names-nothing" | "not-known" | "reply-not-shown" | "stands-already";
 }
 
 /**
@@ -75,14 +92,16 @@ export interface ReadyTask {
 export interface RunState {
   readonly run: RunName;
   readonly begunAt: Timestamp;
-  /** The one session that directs the run. */
-  readonly orchestrator: SessionId;
+  /** The one session that directs the run. Null where the record names none, and then nobody does. */
+  readonly orchestrator: SessionId | null;
   readonly step: Step;
   readonly settings: readonly SettingChoice[];
 
   readonly halt: Halt | null;
-  /** Those that still stand. */
+  /** Those not taken back, settled ones among them. */
   readonly instructions: readonly Instruction[];
+  /** The principal's rulings on what no decision asked, those not taken back. They stand while the run is open. */
+  readonly standingRulings: readonly EntryOf<RunEntry, "standing-ruling-given">[];
   readonly allowances: readonly Allowance[];
   readonly approvals: readonly GivenApproval[];
   readonly permissions: readonly EntryOf<RunEntry, "standing-permission-given">[];
@@ -98,6 +117,7 @@ export interface RunState {
   /** A task the record does not name is pending. */
   readonly tasks: ReadonlyMap<TaskId, TaskState>;
 
+  readonly planChanges: readonly EntryOf<RunEntry, "plan-changed">[];
   readonly evidence: readonly EntryOf<RunEntry, "evidence-recorded">[];
   readonly walks: readonly EntryOf<RunEntry, "walk-recorded">[];
   readonly criterionTests: readonly EntryOf<RunEntry, "criterion-test-changed">[];
@@ -106,9 +126,18 @@ export interface RunState {
   readonly resolutions: readonly EntryOf<RunEntry, "cause-resolved">[];
   readonly opinions: readonly { readonly asked: EntryOf<RunEntry, "opinion-asked">; readonly given: EntryOf<RunEntry, "opinion-given"> | null }[];
 
+  readonly pendingActionsTold: readonly EntryOf<RunEntry, "pending-action-told">[];
+  /** The latest for each action and what it is about. It holds while the facts are those of its digest. */
+  readonly pendingActionsAcknowledged: readonly EntryOf<RunEntry, "pending-action-acknowledged">[];
+  readonly notifications: readonly EntryOf<RunEntry, "notification-sent">[];
+
   readonly closeOutParts: readonly EntryOf<RunEntry, "close-out-part-done">[];
+  readonly closeOutCallsEnded: readonly EntryOf<RunEntry, "close-out-call-ended">[];
   /** Null while the run is open. */
   readonly closed: EntryOf<RunEntry, "run-closed"> | null;
+
+  /** In the order of the record. */
+  readonly notCounted: readonly NotCounted[];
 }
 
 /** The run a session works on. With several, nothing is taken for the one that was meant. */

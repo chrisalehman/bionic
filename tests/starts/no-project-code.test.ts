@@ -15,7 +15,7 @@ import { homeStore } from "../../payload/ts/system/owned.ts";
 import { isRunning, ownIds, readProcesses } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import { start } from "../../payload/ts/system/start.ts";
-import { sources } from "../shape/sources.ts";
+import { code, sources } from "../shape/sources.ts";
 import { type Answer, ghStandIn } from "../support/gh-stand-in.ts";
 import { codeHost, git } from "../support/host.ts";
 
@@ -91,7 +91,7 @@ describe("NO-PROJECT-CODE", () => {
   function faults(files: ReadonlyMap<string, string>): readonly string[] {
     const found: string[] = [];
     for (const [path, whole] of files) {
-      const text = whole.split("\n").filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line)).join("\n");
+      const text = code(whole);
       const imports = [...text.matchAll(/^import (?!type )([^;]*?) from "[^"]*\/start\.ts";$/gm)];
       if (imports.length === 0) continue;
       if (!path.startsWith("payload/ts/system/")) found.push(`${path}: starts a process from outside the system folder`);
