@@ -138,7 +138,7 @@ rule(closeOutIsOver, wordings["close-out-is-over"],
   [["an open run", ENDING], ["an open run with every stage done", { ...ENDING, done: STAGES, isWhollyArchived: true }], ["a closed run with a file left to archive", { ...ENDING, closed: "finished", done: ["archive"] }]]);
 
 rule(closeOutBeginsAtTheReleaseStep, wordings["close-out-begins-at-the-release-step"],
-  [["a run before the release", { step: 7 }, { step: 7, asked: 8 }, ["step 7", "`run advance`", "8"]], ["a run past it", { step: 9 }, { step: 9, asked: 8 }, ["step 9"]]],
+  [["a run before the release", { step: 7 }, { step: 7, asked: 8 }, ["step 7", "Take it there first", "8"]], ["a run past it", { step: 9 }, { step: 9, asked: 8 }, ["step 9"]]],
   [["a run at the release", { step: 8 }]]);
 
 const entry = (other: Partial<AgentEntry> = {}): AgentEntry => ({
@@ -194,7 +194,7 @@ const instruction = (number: number, settled = false): Instruction => {
 };
 rule(standingInstructionHasAHome, wordings["standing-instruction-has-a-home"],
   [
-    ["an instruction that was not settled", [instruction(1, true), instruction(2)], { instructions: ["I2"], words: ["say it 2 times"], isRead: true }, ["I2 (“say it 2 times”)", "`instruction settle`"]],
+    ["an instruction that was not settled", [instruction(1, true), instruction(2)], { instructions: ["I2"], words: ["say it 2 times"], isRead: true }, ["I2 (“say it 2 times”)", "Give each a place"]],
     ["two of them", [instruction(1), instruction(2)], { instructions: ["I1", "I2"], words: ["say it 1 times", "say it 2 times"], isRead: true }, ["I1 (“say it 1 times”), I2 (“say it 2 times”)"]],
     ["instructions that could not be read", "not-read", { instructions: [], words: [], isRead: false }, ["could not be read"]],
   ],
