@@ -118,7 +118,10 @@ export interface FileAccess {
   readonly whole: boolean;
 }
 
-/** Every path a command would touch, and why it may touch more than these. Where nothing is in doubt these are all. */
+/**
+ * Every path a command would touch, and why it may touch more than these. Where nothing is in doubt these are all, but for the folders
+ * `mkdir -p` makes on its way to a path that is named, what git keeps in its own folder, and a file that is gone when the command ends.
+ */
 export interface FilesTouched {
   readonly accesses: readonly FileAccess[];
   readonly doubts: readonly FileDoubt[];

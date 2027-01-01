@@ -18,11 +18,18 @@ const has = ({ options }: ToldApart, names: string): boolean => options.some(({ 
 const valuesOf = ({ options }: ToldApart, names: string): readonly Argument[] => options.flatMap(({ name, value }) => (value !== null && ` ${names} `.includes(` ${name} `) ? [value] : []));
 const textOf = (one: Argument | undefined): string => (one?.is === "given" ? one.value : "");
 
-/** A program whose words say all it does to files. */
+/**
+ * A program whose words say all it does to files. An option by which it touches a path that no word of it names stands in none of
+ * its lists, or is told as one that does more.
+ */
 interface FileProgram extends Options {
   /** With an option of no list it may do anything. One that only reads does no harm by any. */
   readonly onlyReads?: true;
-  readonly does: (told: ToldApart, words: readonly Argument[]) => readonly Touch[];
+  /** Every kind of it takes an option behind an operand for one. Of any other, some take all behind the first operand for operands. */
+  readonly anyOrder?: true;
+  /** The options of the kind that stops at the first operand, where they are others. That kind does nothing with one it does not know. */
+  readonly stopping?: Options;
+  readonly does: (told: ToldApart, words: readonly Argument[], stops: boolean) => readonly Touch[];
 }
 
 /** What is put into the last of the words, or into a folder an option names. */
@@ -33,19 +40,15 @@ function copied(told: ToldApart, from: (sources: readonly Argument[]) => readonl
 }
 
 /** The folders a path names one in another, from the innermost. */
-const parents = (path: string): readonly string[] => {
-  const shorter = path.replace(/\/+[^/]*\/*$/, "");
-  return shorter === path || shorter === "" ? [] : [shorter, ...parents(shorter)];
-};
+const parents = (path: string): readonly string[] => [...path.matchAll(/(?<=[^/])\/+(?=[^/])/g)].map(({ index }) => path.slice(0, index)).reverse();
 
 /** The folders a path goes into and leaves again by a `..`. */
-const left = (path: string): readonly string[] => parents(path).filter((folder) => /\/\.\.(?:\/|$)/.test(path.slice(folder.length)) && !/(?:^|\/)\.\.?$/.test(folder));
+function left(path: string): readonly string[] {
+  const up = [...path.matchAll(/\/\.\.(?=\/|$)/g)].at(-1)?.index ?? -1;
+  return parents(path).filter((folder) => folder.length <= up && !/(?:^|\/)\.\.?$/.test(folder));
+}
 
-/** A script of `sed` that can write no file and run no program: lines are chosen, changed, kept and printed. */
-const ADDRESS = String.raw`(?:\d+|\$|\/(?:\\.|[^\\/\n])*\/I?)`;
-const HARMLESS = new RegExp(String.raw`^(?:[\s;{}]|(?:${ADDRESS}(?:\s*,\s*[+~]?${ADDRESS}|~\d+)?\s*)?!?\s*(?:[dDgGhHnNpPxz=]|[qQ]\d*|([sy])([^\\\n])(?:\\[^]|(?!\2)[^\\])*\2(?:\\[^]|(?!\2)[^\\])*\2[gpiI\d]*)(?=[\s;}]|$))*$`);
-
-const copy = { takes: "-t -S --target-directory --suffix", does: (told: ToldApart) => copied(told, (sources) => each("read", sources, has(told, "-a -r -R --archive --recursive"))) };
+const copy = { takes: "-t --target-directory", does: (told: ToldApart) => copied(told, (sources) => each("read", sources, has(told, "-a -r -R --archive --recursive"))) };
 const remove = { takes: "", does: (told: ToldApart) => each("delete", told.operands, has(told, "-r -R --recursive")) };
 const reads = { alone: "", onlyReads: true } as const;
 const firstLines = { ...reads, takes: "-n -c -b --lines --bytes", does: ({ operands }: ToldApart) => each("read", operands) };
@@ -60,6 +63,7 @@ const PROGRAMS: ReadonlyMap<string, FileProgram> = new Map<string, FileProgram>(
   ["ls", { ...reads, takes: "", alone: "-a -A -C -d -F -G -h -i -l -L -n -o -p -q -r -R -s -S -t -u -U -w -x -1 --recursive", does: (told) => each("read", told.operands.length === 0 ? ["."] : told.operands, has(told, "-R --recursive")) }],
   ["grep", {
     onlyReads: true,
+    anyOrder: true,
     takes: "-e -f -m -A -B -D -d --regexp --file --max-count --after-context --before-context --devices --directories --include --exclude --exclude-dir --include-dir --exclude-from --label --binary-files",
     alone: "-a -b -c -E -F -G -H -h -I -i -L -l -n -o -P -q -R -r -s -S -U -v -w -x -y -Z -z --recursive --dereference-recursive",
     does(told) {
@@ -68,40 +72,44 @@ const PROGRAMS: ReadonlyMap<string, FileProgram> = new Map<string, FileProgram>(
       return [...each("read", valuesOf(told, "-f --file --exclude-from")), ...each("read", whole && named.length === 0 ? ["."] : named, whole)];
     },
   }],
-  ["date", { ...reads, takes: "", does: (_, words) => (words.every((word) => /^(?:\+|-(?!s|-set))/.test(textOf(word))) ? [] : [MORE]) }],
+  // A word that is no option and no form may set the clock.
+  ["date", { takes: "-d -f -r -v -z --date --file --reference", alone: "-j -n -R -u --debug --rfc-email --universal --utc", attached: "-I --iso-8601 --rfc-3339", does: (told) => [...each("read", valuesOf(told, "-f -r --file --reference")), ...(told.operands.every((word) => textOf(word).startsWith("+")) ? [] : [MORE])] }],
   ["sed", {
     takes: "-e -f -l --expression --file --line-length",
     alone: "-a -E -n -r -s -u -z --in-place --quiet --silent --regexp-extended --separate --unbuffered --null-data --posix",
     attached: "-i -I",
-    does(told, words) {
-      // One `sed` takes an ending for the copy it keeps in a word of its own, which may be empty, and another takes no such word.
+    // One kind takes an ending for the copy it keeps in a word of its own, which may be empty, and another takes no such word.
+    stopping: { takes: "-e -f -i -I", alone: "-a -E -l -n -r -s -u" },
+    does(told, _, stops) {
       const given = told.operands.filter((word) => word.is === "unread" || word.value !== "");
       const own = valuesOf(told, "-e --expression");
       const [scripts, files] = own.length > 0 || has(told, "-f --file") ? [own, given] : [given.slice(0, 1), given.slice(1)];
-      const harmless = !has(told, "-f --file") && scripts.every((script) => HARMLESS.test(script.word.read.text));
-      const inPlace = has(told, "-i -I --in-place");
-      const next = textOf(words.find((_, at) => /^-[A-Za-z]*[iI]$/.test(textOf(words[at - 1]))));
-      const endings = [...valuesOf(told, "-i -I --in-place").map(textOf), ...(inPlace && !next.includes("/") ? [next] : [])].filter((ending) => ending !== "");
+      const read = scripts.map((script) => (script.is === "given" ? sedScript(script.value) : { touches: each("read", [script]), ends: "read" as const }));
+      const byScript = read.flatMap(({ touches }) => touches);
+      // What is a script to one kind is the name of a file to the other. What can be no script is none, and nothing is done to a file.
+      if (stops && read.some(({ ends }) => ends === "wrong")) return byScript;
+      const endings = valuesOf(told, "-i -I --in-place").map(textOf).filter((ending) => ending !== "");
       const written = (path: Argument): readonly (Argument | string)[] => [path, ...(path.is === "given" ? endings.map((ending) => `${path.value}${ending}`) : [])];
-      return [...files.flatMap((path) => [...each("read", [path]), ...(inPlace ? each("write", written(path)) : [])]), ...(harmless && !endings.some((ending) => /[*/]/.test(ending)) ? [] : [MORE])];
+      const known = !has(told, "-f --file") && read.every(({ ends }) => ends === "read") && (stops || !endings.some((ending) => ending.includes("*")));
+      return [...byScript, ...files.flatMap((path) => [...each("read", [path]), ...(has(told, "-i -I --in-place") ? each("write", written(path)) : [])]), ...(known ? [] : [MORE])];
     },
   }],
   ["tee", { takes: "", alone: "-a -i -p --append --ignore-interrupts --output-error", does: ({ operands }) => each("write", operands) }],
-  ["touch", { takes: "-d -t -r -A --date --reference --time", alone: "-a -c -f -h -m --no-create --no-dereference", does: ({ operands }) => each("write", operands) }],
+  ["touch", { takes: "-d -t -r -A --date --reference --time", alone: "-a -c -f -h -m --no-create --no-dereference", does: (told) => [...each("read", valuesOf(told, "-r --reference")), ...each("write", told.operands)] }],
   ["mkdir", { takes: "-m --mode", alone: "-p -v --parents --verbose", does: (told) => each("write", told.operands.flatMap((path) => [path, ...(path.is === "given" && has(told, "-p --parents") ? left(path.value) : [])])) }],
-  ["cp", { ...copy, alone: "-a -b -c -d -f -H -i -L -l -n -P -p -R -r -s -T -u -v -X -x --archive --backup --force --interactive --link --no-clobber --no-dereference --dereference --no-target-directory --one-file-system --parents --preserve --no-preserve --recursive --reflink --remove-destination --sparse --strip-trailing-slashes --symbolic-link --update --verbose" }],
+  ["cp", { ...copy, alone: "-a -c -d -f -H -i -L -l -n -P -p -R -r -s -T -u -v -X -x --archive --force --interactive --link --no-clobber --no-dereference --dereference --no-target-directory --one-file-system --parents --preserve --no-preserve --recursive --reflink --remove-destination --sparse --strip-trailing-slashes --symbolic-link --update --verbose" }],
   ["mv", {
     takes: copy.takes,
-    alone: "-b -f -h -i -n -T -u -v --backup --force --interactive --no-clobber --no-target-directory --strip-trailing-slashes --update --verbose",
+    alone: "-f -h -i -n -T -u -v --force --interactive --no-clobber --no-target-directory --strip-trailing-slashes --update --verbose",
     does: (told) => copied(told, (sources) => each("delete", sources, true)),
   }],
   ["ln", {
     takes: copy.takes,
-    alone: "-b -d -f -F -h -i -L -n -P -r -s -T -v -w --backup --directory --force --interactive --logical --no-dereference --no-target-directory --physical --relative --symbolic --verbose",
+    alone: "-d -f -F -h -i -L -n -P -r -s -T -v -w --directory --force --interactive --logical --no-dereference --no-target-directory --physical --relative --symbolic --verbose",
     does(told) {
       const [only, ...others] = told.operands;
       const own = only !== undefined && others.length === 0 && !has(told, "-t --target-directory");
-      return [...(own ? each("write", [only.is === "given" ? only.value.replace(/\/+$/, "").replace(/^.*\//, "") : only], true) : copied(told, () => [])), { doubt: "link-may-stand-there" }];
+      return [...(own ? each("write", [only.is === "given" ? only.value.split("/").findLast((part) => part !== "") ?? "" : only], true) : copied(told, () => [])), { doubt: "link-may-stand-there" }];
     },
   }],
   ["rm", { ...remove, alone: "-d -f -i -I -P -R -r -v -W -x --dir --force --interactive --no-preserve-root --one-file-system --preserve-root --recursive --verbose" }],
@@ -118,19 +126,97 @@ const PROGRAMS: ReadonlyMap<string, FileProgram> = new Map<string, FileProgram>(
 function searched(words: readonly Argument[]): readonly Touch[] {
   let at = 0;
   const first = (): string => textOf(words[at]);
-  const before = at;
-  while (/^-[HLPEXdsx]+$/.test(first())) at += 1;
-  const follows = words.slice(before, at).some((word) => /[HL]/.test(textOf(word)));
+  for (; /^-(?:[HLPEXdsx]+|O\d*|D)$/.test(first()); at += 1) if (first() === "-D") at += 1;
+  const follows = words.slice(0, at).some((word) => /^-\w*[HL]/.test(textOf(word)));
   const roots: Argument[] = [];
-  for (let root = words[at]; root !== undefined && !/^(?:-(?!f$)|[()!,]$)/.test(textOf(root)); root = words[at]) {
-    const named = textOf(root) === "-f" ? words[++at] : root;
+  for (let root = words[at]; root !== undefined && !/^(?:-(?!f$|-$)|[()!,]$)/.test(textOf(root)); root = words[at]) {
+    const named = textOf(root) === "-f" ? words[++at] : textOf(root) === "--" ? undefined : root;
     if (named !== undefined) roots.push(named);
     at += 1;
   }
   const tests = words.slice(at).map(textOf);
   const from = roots.length === 0 ? ["."] : roots;
+  const beside = words.slice(at).filter((_, one) => /^-(?:[acm]?newer|newer[aBcm][aBcm]|samefile)$/.test(tests[one - 1] ?? ""));
   const more = follows || tests.some((one) => /^-(?:fprint0?|fprintf|fls|follow|files0-from)$/.test(one));
-  return [...each("read", from, true), ...(tests.includes("-delete") ? each("delete", from, true) : []), ...(more ? [MORE] : [])];
+  return [...each("read", from, true), ...each("read", beside), ...(tests.includes("-delete") ? each("delete", from, true) : []), ...(more ? [MORE] : [])];
+}
+
+// ---- a script of sed
+
+/** What a script does to the files it names, as far as it was read, and whether that was to its end, to what is not known here, or to what is no script. */
+interface SedScript {
+  readonly touches: readonly Touch[];
+  readonly ends: "read" | "more" | "wrong";
+}
+
+/** In brackets one kind of `sed` takes the mark that ends an expression for a character of it, and another does not. */
+function isOpen(expression: string): boolean {
+  const plain = expression.replaceAll(/\\[^]/g, "");
+  const at = plain.lastIndexOf("[");
+  return at !== -1 && !plain.slice(at + 1).replace(/^\^?\]?/, "").includes("]");
+}
+
+/** Reads a script one command at a time, each character once. */
+function sedScript(text: string): SedScript {
+  const touches: Touch[] = [];
+  let at = 0;
+  const take = (one: RegExp): string => {
+    one.lastIndex = at;
+    const [found = ""] = one.exec(text) ?? [];
+    at += found.length;
+    return found;
+  };
+  /** What stands before the next such mark with no `\` in front of it. */
+  const upTo = (mark: string): string | undefined => {
+    for (const from = at; at < text.length; at += 1) {
+      if (text[at] === "\\") at += 1;
+      else if (text[at] === mark) return text.slice(from, at++);
+    }
+    return undefined;
+  };
+  /** The rest of the line is the name of a file, whatever stands in it. */
+  const touch = (access: FileAccess["access"]): void => {
+    take(/[ \t]+/y);
+    touches.push(...each(access, [take(/[^\n]+/y)]));
+  };
+  /** The lines a command is for. */
+  const address = (): SedScript["ends"] | "none" => {
+    if (take(/\d+|\$/y) !== "") return "read";
+    if (take(/\\/y) !== "") return "more";
+    if (take(/\//y) === "") return "none";
+    const expression = upTo("/");
+    take(/I/y);
+    return expression === undefined ? "wrong" : isOpen(expression) ? "more" : "read";
+  };
+  const is = (ends: SedScript["ends"]): SedScript => ({ touches, ends });
+  for (;;) {
+    take(/[\s;{}]+/y);
+    if (at >= text.length) return is("read");
+    const first = address();
+    const last = first === "read" && take(/~\d+|\s*,\s*[+~]?/y).includes(",") ? address() : "read";
+    for (const one of [first, last]) if (one === "more" || one === "wrong") return is(one);
+    if (last === "none") return is("wrong");
+    take(/[\s!]+/y);
+    const name = text[at++] ?? "";
+    if (name === "{") continue;
+    if (/[rR]/.test(name)) touch("read");
+    else if (/[wW]/.test(name)) touch("write");
+    else if (/[sy]/.test(name)) {
+      const mark = text[at++] ?? "\n";
+      if (/[\\\n]/.test(mark)) return is("wrong");
+      const [expression, other] = [upTo(mark), upTo(mark)];
+      if (expression === undefined || other === undefined) return is("wrong");
+      if (name === "s" && isOpen(expression)) return is("more");
+      if (name === "s") take(/[gpiI\d]+/y);
+      if (name === "s" && take(/w/y) !== "") touch("write");
+    } else if (/[lqQ]/.test(name)) take(/\d+/y);
+    // What these three add to the output, and where the others go to, is read by each kind in a way of its own.
+    else if (/[aic]/.test(name)) return is(take(/\s*\\/y) === "" ? "wrong" : "more");
+    else if (/[bt]/.test(name)) return is(text.includes(":") ? "more" : "wrong");
+    else if (/[:#]/.test(name)) return is("more");
+    else if (!/[dDgGhHnNpPxz=]/.test(name)) return is("wrong");
+    if (at < text.length && !/[\s;}]/.test(text[at] ?? "")) return is("wrong");
+  }
 }
 
 // ---- git
@@ -143,9 +229,10 @@ function byGit({ options, name, words: own }: ReturnType<typeof gitWords>): read
   return [
     ...valuesOf(options, "--git-dir --work-tree").flatMap((path) => each("read", [path], true)),
     ...(known ? each("read", ["."], true) : []),
-    ...(known && own.some((word) => textOf(word) === "--no-index") ? each("read", named) : known ? named.flatMap((word): readonly Touch[] => (word.is === "unread" ? [{ doubt: word.why, at: word }] : [])) : []),
+    // Two paths of which one leaves the repository are compared as they are, though nothing says so.
+    ...(known && own.some((word) => textOf(word) === "--no-index" || (name === "diff" && /^(?:\/|\.\.(?:\/|$))/.test(textOf(word)))) ? each("read", named) : known ? named.flatMap((word): readonly Touch[] => (word.is === "unread" ? [{ doubt: word.why, at: word }] : [])) : []),
     ...(!known ? [{ doubt: "program-not-known" } as const] : []),
-    ...(has(options, "-c --config-env --exec-path") || options.unknown.length > 0 || (known && own.some((word) => /^--output(?:=|$)/.test(textOf(word)))) ? [MORE] : []),
+    ...(has(options, "-c --config-env --exec-path") || options.unknown.length > 0 || (known && own.some((word) => /^(?:--output(?:=|$)|-O)/.test(textOf(word)))) ? [MORE] : []),
   ];
 }
 
@@ -153,7 +240,7 @@ function byGit({ options, name, words: own }: ReturnType<typeof gitWords>): read
 
 /** What makes a shell run what stands in a value, or a text for each file a pattern finds. */
 const runsValue = ({ by, read: { text }, holds }: Held): boolean =>
-  (by === "${" && /^(?:\$\{)?\([^)]*e|@P\}?$/.test(text)) || (by === "*" && /\([^)|]*(?:e[^\w\s)|]|\+)/.test(text)) || holds.some(runsValue);
+  (by === "${" && /^(?:\$\{)?\([^)]*e|@P\}?$/.test(text)) || (by === "*" && /\([^()|]*(?:e[^\w\s)|]|\+)/.test(text)) || holds.some(runsValue);
 /** Where a shell takes a value for a sum or for a name, in which each place of an array is a word of its own. */
 const isSum = ({ by, read: { text }, holds }: Held): boolean =>
   by === "$((" || (by === "${" && /^(?:\$\{)?(?:!\w|#?\w+(?:\[(?![@*]\]|\d+\])|:(?![-+=?])))/.test(text)) || holds.some(isSum);
@@ -192,7 +279,15 @@ function byProgram(command: ShellCommand, told: ReturnType<typeof gitWords>): re
   const known = PROGRAMS.get(name);
   if (known === undefined) return [{ doubt: "program-not-known" }];
   const own = toldApart(words, known);
-  return [...known.does(own, words), ...(known.onlyReads === undefined && own.unknown.length > 0 ? [MORE] : []), ...unknown];
+  const stopping = known.anyOrder === true ? undefined : toldApart(words, known.stopping ?? known, "at-the-first-operand");
+  // A long option may be cut short, and one of these may take a file.
+  const isCut = (word: string): boolean => /^--\w/.test(word) && `${known.takes} ${known.alone}`.split(" ").some((name) => name.startsWith(word.split("=")[0] ?? ""));
+  return [
+    ...known.does(own, words, false),
+    ...(stopping === undefined || (known.stopping !== undefined && stopping.unknown.length > 0) ? [] : known.does(stopping, words, true)),
+    ...(own.unknown.some((word) => known.onlyReads === undefined || isCut(word.value)) ? [MORE] : []),
+    ...unknown,
+  ];
 }
 
 /** What puts a link in place, or may: a copy and a move carry one along. */
@@ -203,11 +298,12 @@ function afterPlacing(commands: readonly RunCommand[]): number {
   const first = commands.findIndex(({ command }) => places(command));
   if (first === -1) return commands.length;
   const at = commands[first]?.command.from ?? 0;
+  const piped = commands.reduce((least, { command }) => (command.end === "pipe" ? Math.min(least, command.to) : least), Infinity);
   const anywhere = commands.some(({ command }) => {
     const around: string[] = [];
     for (let { inside } = command; inside !== null; { inside } = inside) around.push(inside.kind, inside.end);
     return places(command)
-      ? around.some((one) => one === "loop" || one === "pipe") || command.end === "pipe" || commands.some((other) => other.command.end === "pipe" && other.command.to <= command.from)
+      ? around.some((one) => one === "loop" || one === "pipe") || command.end === "pipe" || piped <= command.from
       : command.from < at && (command.end === "background" || around.includes("background"));
   });
   return anywhere ? 0 : first + 1;
@@ -217,8 +313,11 @@ function afterPlacing(commands: readonly RunCommand[]): number {
 export function filesTouched({ commands, unread }: CommandsRun): FilesTouched {
   const accesses: FileAccess[] = [];
   const doubts: FileDoubt[] = unread.map(({ from, to, why }) => ({ from, to, why }));
+  const met = new Set(doubts.map(({ from, to, why }) => `${from} ${to} ${why}`));
+  /** Whether it is met for the first time. */
+  const isNew = (one: string): boolean => met.size < met.add(one).size;
   const doubt = ({ from, to }: Pick<GivenWord, "from" | "to">, why: FileDoubt["why"]): void => {
-    if (!doubts.some((one) => one.from === from && one.to === to && one.why === why)) doubts.push({ from, to, why });
+    if (isNew(`${from} ${to} ${why}`)) doubts.push({ from, to, why });
   };
   const late = afterPlacing(commands);
   /** A text in quotes that holds a command, which nobody read since no shell was seen to run it. */
@@ -250,7 +349,7 @@ export function filesTouched({ commands, unread }: CommandsRun): FilesTouched {
       if (paths === null) doubt(command, "folder-not-known");
       if (at >= late) doubt(command, "link-may-stand-there");
       for (const one of (paths ?? []).map((each) => ({ access, path: each, whole }))) {
-        if (!accesses.some((other) => other.access === access && other.path === one.path && other.whole === whole)) accesses.push(one);
+        if (isNew(`${access} ${whole} ${one.path}`)) accesses.push(one);
       }
     }
   }

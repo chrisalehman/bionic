@@ -11,6 +11,7 @@ import { type DeclaredCommands, kindOf, kindsIn, weightOf } from "../../../paylo
 import type { Argument, CommandsRun, FilesTouched, GitCommand, Where } from "../../../payload/ts/domain/shell-command/types.ts";
 import { commandsRun } from "../../../payload/ts/domain/shell-command/where.ts";
 import { ROOT } from "../../../tools/ts/sandbox.ts";
+import { code, sources } from "../../shape/sources.ts";
 import { some } from "../../support/seeded.ts";
 
 const START = { folder: "/w", variables: { HOME: "/h", CLAUDE_CONFIG_DIR: "/h/.claude" } } as const;
@@ -121,10 +122,10 @@ table("the files a command writes", files, [
   ["by a redirection of a group", "{ echo a; } > b", "write /w/b"],
   ["by a redirection with no command", "> a", "write /w/a"],
   ["by a redirection to a name only the shell knows", "echo a > $B > /c/*.d", "? known-only-when-run ; ? known-only-when-run"],
-  ["by `tee`, `touch` and `mkdir`", "tee -a a b; touch -t 1 -r r c -- -d; mkdir -pm 700 e", "write /w/a ; write /w/b ; write /w/c ; write /w/-d ; write /w/e"],
-  ["by `mkdir` with the folders a path leaves again", "mkdir -p a/../b/c/../../d ../e; mkdir f/../g", "write /w/a/../b/c/../../d ; write /w/a/../b/c ; write /w/a/../b ; write /w/a ; write /w/../e ; write /w/f/../g"],
-  ["by `sed` in place", "sed -i '' s/a/b/ c d; sed -i.bak -e s/a/b/ e; sed -Ei s/a/b/ f; sed -I bak s/a/b/ g", "read /w/c ; write /w/c ; read /w/d ; write /w/d ; read /w/e ; write /w/e ; write /w/e.bak ; read /w/f ; write /w/f ; read /w/s/a/b ; write /w/s/a/b ; write /w/s/a/b/bak ; read /w/g ; write /w/g ; write /w/gbak ; ? does-more"],
-  ["by `sed` in place, where one of two kinds of it takes the next word for the ending of a copy", "sed -i -e s/a/b/ c; sed -ni 5d d; sed '-i.*~' 5d e; sed --in-place=~ 5d f", "read /w/c ; write /w/c ; write /w/c-e ; read /w/d ; write /w/d ; write /w/d5d ; read /w/e ; write /w/e ; write /w/e.*~ ; read /w/f ; write /w/f ; write /w/f~ ; ? does-more"],
+  ["by `tee`, `touch` and `mkdir`", "tee -a a b; touch -t 1 -r r c -- -d; mkdir -pm 700 e", "write /w/a ; write /w/b ; read /w/r ; write /w/c ; write /w/-d ; write /w/-- ; write /w/e"],
+  ["by `mkdir` with the folders a path leaves again", "mkdir -p a/../b/c/../../d ../e h/../i/j; mkdir f/../g", "write /w/a/../b/c/../../d ; write /w/a/../b/c ; write /w/a/../b ; write /w/a ; write /w/../e ; write /w/h/../i/j ; write /w/h ; write /w/f/../g"],
+  ["by `sed` in place", "sed -i '' s/a/b/ c d; sed -i.bak -e s/a/b/ e; sed -Ei s/a/b/ f; sed -I bak s/a/b/ g", "read /w/c ; write /w/c ; read /w/d ; write /w/d ; read /w/e ; write /w/e ; write /w/e.bak ; read /w/f ; write /w/f ; read /w/s/a/b ; write /w/s/a/b ; read /w/g ; write /w/g ; write /w/gbak ; ? does-more"],
+  ["by `sed` in place, where one of two kinds of it takes the next word for the ending of a copy", "sed -i -e s/a/b/ c; sed -ni 5d d; sed '-i.*~' 5d e; sed --in-place=~ 5d f", "read /w/c ; write /w/c ; write /w/c-e ; read /w/d ; write /w/d ; read /w/e ; write /w/e ; write /w/e.*~ ; read /w/f ; write /w/f ; write /w/f~ ; ? does-more"],
   ["by `cp`", "cp a b /c", "read /w/a ; read /w/b ; write all /c"],
   ["by `cp` to a folder that is named first", "cp -R -t /c a; cp --target-directory=/d b; cp -t/e f", "read all /w/a ; write all /c ; read /w/b ; write all /d ; read /w/f ; write all /e ; ? link-may-stand-there ; ? link-may-stand-there"],
   ["by `ln`, which makes a link", "ln -s /a b; ln -s /c/d", "write all /w/b ; write all /w/d ; ? link-may-stand-there ; ? link-may-stand-there"],
@@ -167,6 +168,63 @@ table("the files a command reads", files, [
   ["none, by the programs that only print", "env; env A=1; echo a; printf '%s' b; test -f c; [ -f d ]; true; pwd; date +%s; cd /a; exit 0", ""],
 ]);
 
+table("a path by an option that does not name it", files, [
+  ["the copy that `cp` keeps of what it writes over", "cp -b a b; cp -pb a b; cp --backup a b; cp --backup=numbered a b; cp --suffix=.json a b", `read /w/a ; write all /w/b ; ? does-more${" ; ? link-may-stand-there ; ? does-more".repeat(4)}`],
+  ["the same with an ending of its own", "cp -S .json a b", "read /w/.json ; read /w/a ; write all /w/b ; ? does-more"],
+  ["the copy that `mv` keeps", "mv -b a b", "delete all /w/a ; write all /w/b ; ? does-more"],
+  ["the same by the long option", "mv --backup=simple a b", "delete all /w/a ; write all /w/b ; ? does-more"],
+  ["the same with an ending", "mv -S .json a b; mv --suffix=.json a b", "delete all /w/.json ; delete all /w/a ; write all /w/b ; ? does-more ; ? link-may-stand-there ; ? does-more"],
+  ["the copy that `ln` keeps", "ln -sb a b", "write all /w/b ; ? link-may-stand-there ; ? does-more"],
+  ["the same with an ending and by the long options", "ln -S .json a b; ln --suffix=.json a b; ln --backup a b", "write all /w/b ; ? link-may-stand-there ; ? does-more ; ? link-may-stand-there ; ? does-more ; ? link-may-stand-there ; ? does-more"],
+  ["a value behind a file, by `touch`", "touch a -t b", "write /w/a ; write /w/-t ; write /w/b"],
+  ["a file whose time is taken, by `touch`", "touch -r a b; touch --reference=c d", "read /w/a ; write /w/b ; read /w/c ; write /w/d"],
+  ["a file whose time is taken, behind another", "touch a -r b", "read /w/b ; write /w/a ; write /w/-r ; write /w/b"],
+  ["a value behind a folder, by `mkdir`", "mkdir a -m b", "write /w/a ; write /w/-m ; write /w/b"],
+  ["an option behind a file, by `rm`, `rmdir` and `tee`", "rm a -r b; rmdir c -v d; tee e -a f", "delete all /w/a ; delete all /w/b ; delete /w/a ; delete /w/-r ; delete /w/b ; delete /w/c ; delete /w/d ; delete /w/-v ; write /w/e ; write /w/f ; write /w/-a"],
+  ["a folder behind a file, by `cp`", "cp a -t b", "read /w/a ; write all /w/b ; read /w/-t"],
+  ["a folder behind a file, by `mv` and `ln`", "mv a -t b; ln c -t d", "delete all /w/a ; write all /w/b ; delete all /w/-t ; write all /w/d ; ? link-may-stand-there"],
+  ["a number behind a file, by the programs that only read", "head a -n b; tail c -n d; wc e -l; ls f -l", "read /w/a ; read /w/-n ; read /w/b ; read /w/c ; read /w/d ; read /w/e ; read /w/-l ; read /w/f"],
+  ["an option behind a file, by `grep`, which takes it for one everywhere", "grep a b -A 3", "read /w/b"],
+  ["an option that is cut short, by which a program takes a file", "grep --fil=c b; wc --files0-fro=d", "? does-more ; ? does-more"],
+  ["an option nobody knows of a program that only reads", "grep --color=auto a b; ls --color=auto c", "read /w/b ; read /w/c"],
+  ["a file that one kind of `sed` takes for a script that writes", "sed -i s/a/b/ web/c d", "read /w/web/c ; write /w/web/c ; read /w/d ; write /w/d ; write /w/eb/c ; write /w/ds/a/b"],
+  ["a file that it takes for no script", "sed -i s/a/b/ src/c.ts lib/d.ts payload/e README.md; sed -i s/a/b/ b.ts; sed -i s/a/b/ config.yaml; sed -i s/a/b/ /a/src", "read /w/src/c.ts ; write /w/src/c.ts ; read /w/lib/d.ts ; write /w/lib/d.ts ; read /w/payload/e ; write /w/payload/e ; read /w/README.md ; write /w/README.md ; read /w/b.ts ; write /w/b.ts ; read /w/config.yaml ; write /w/config.yaml ; read /a/src ; write /a/src"],
+  ["a second script behind the ending of a copy", "sed -i p 'w a' b", "read /w/w a ; write /w/w a ; read /w/b ; write /w/b ; write /w/a ; write /w/bp"],
+  ["the same, which reads a file into another", "sed -i p 'r /a' b", "read /w/r /a ; write /w/r /a ; read /w/b ; write /w/b ; read /a ; write /w/bp"],
+  ["the same, which is not known to its end", "sed -i p 'a\\;w a' b", "read /w/a\\;w a ; write /w/a\\;w a ; read /w/b ; write /w/b ; write /w/bp ; ? does-more"],
+  ["the same, which has a mark of its own where lines are chosen", "sed -i p '\\,b,w a' c", "read /w/\\,b,w a ; write /w/\\,b,w a ; read /w/c ; write /w/c ; write /w/cp ; ? does-more"],
+  ["a second script for a kind that does not know another option, and so does nothing", "sed --posix -i p 'w a' b", "read /w/w a ; write /w/w a ; read /w/b ; write /w/b"],
+  ["an option that one kind of `sed` takes a value with", "sed -l 'w a' p", "write /w/a ; read /w/p"],
+  ["a first word that another kind takes for the script", "sed 'w a' b -e p", "read /w/w a ; read /w/b ; write /w/a ; read /w/-e ; read /w/p"],
+  ["a folder behind the options of `find`", "find -O3 /a -delete", "read all /a ; delete all /a"],
+  ["a folder behind an option of `find` with a value", "find -D exec /a -delete", "read all /a ; delete all /a"],
+  ["a folder behind the end of the options of `find`", "find -- /a -delete", "read all /a ; delete all /a"],
+  ["a folder behind both", "find -f a -- /b -delete", "read all /w/a ; read all /b ; delete all /w/a ; delete all /b"],
+  ["a file that `find` holds others against", "find a -newer b -o -samefile /c -o -newermt 1d", "read all /w/a ; read /w/b ; read /c"],
+  ["a file of times, by `date`", "date -r a; date --file=b; date -u -R -Iseconds +%F; date -v +1d +%F", "read /w/a ; read /w/b"],
+  ["the clock, by one of several options in a word", "date -us 1", "? does-more"],
+  ["two files that git compares outside the repository", "git diff /a b; git diff ../c d; git diff e f; git log ../g", "read all /w ; read /a ; read /w/b ; read /w/../c ; read /w/d"],
+  ["an order that git reads from a file", "git diff -O/a", "read all /w ; ? does-more"],
+]);
+
+table("what a script of `sed` does", (script) => files(`sed -n ${script.replace("FILE", "a")} a`), [
+  ["lines chosen, kept and printed", "'1,$p;/a/,+3d;2~4h; 5!G ; /a\\/b/I,/c/ { x ; N }'", "read /w/a"],
+  ["words changed, with any mark", "'s/a/b/gp;s,a,b,2;s|a\\|b|c|I;y/ab/cd/;s/[a-z]/b/;s/\\[/b/'", "read /w/a"],
+  ["an end with a number", "'l;l 5;q3'", "read /w/a ; ? does-more"],
+  ["a line for each file", "'w b\n/c/r /d\ns/e/f/gw g;p\nR h\nW i'", "write /w/b ; read /d ; write /w/g;p ; read /w/h ; write /w/i ; read /w/a"],
+  ["a mark in brackets, which may end the expression", "'s/[/]/;s/w x/p/'", "read /w/a ; ? does-more"],
+  ["the same where lines are chosen", "'/[/p;/]/w x/p'", "read /w/a ; ? does-more"],
+  ["a mark of its own where lines are chosen", "'\\,a,p'", "read /w/a ; ? does-more"],
+  ["what runs a program", "'e b'", "read /w/a ; ? does-more"],
+  ["what runs the line, and a name nobody knows", "'e;v'", "read /w/a ; ? does-more"],
+  ["what runs the changed line", "'s/a/b/e'", "read /w/a ; ? does-more"],
+  ["a text that is added", "'a\\\nw b'", "read /w/a ; ? does-more"],
+  ["a place to go to", "':a;ta'", "read /w/a ; ? does-more"],
+  ["an expression with no end", "'s/a/b'", "read /w/a ; ? does-more"],
+  ["a second end that is none", "'1,p'", "read /w/a ; ? does-more"],
+  ["what stands straight behind a command", "'pw b'", "read /w/a ; ? does-more"],
+]);
+
 table("why a command may touch more than is named", files, [
   ["nobody here knows what the program does", "make a", "? program-not-known"],
   ["a program whose name only the shell knows", "$A b", "? known-only-when-run"],
@@ -176,7 +234,7 @@ table("why a command may touch more than is named", files, [
   ["a text only the shell knows", "bash -c \"$A\"; eval $B", "? known-only-when-run ; ? known-only-when-run ; ? known-only-when-run"],
   ["a quote nothing closes", "echo 'a", "? never-closed"],
   ["a program that is defined in the text", "cat() { rm a; }; cat b", "read /w/b ; ? not-understood ; ? folder-not-known"],
-  ["a script of `sed` that writes, runs or is not understood", "sed -n 'w a' b; sed 's/a/b/w c' d; sed s/a/b/e e; sed -f f g; sed 's/a/b/gw h' i; sed '1e a' j", "read /w/b ; read /w/d ; read /w/e ; read /w/g ; read /w/i ; read /w/j ; ? does-more ; ? does-more ; ? does-more ; ? does-more ; ? does-more ; ? does-more"],
+  ["a script of `sed` that writes, runs or is not understood", "sed -n 'w a' b; sed 's/a/b/w c' d; sed s/a/b/e e; sed -f f g; sed 's/a/b/gw h' i; sed '1e a' j", "write /w/a ; read /w/b ; write /w/c ; read /w/d ; read /w/e ; read /w/g ; write /w/h ; read /w/i ; read /w/j ; ? does-more ; ? does-more ; ? does-more"],
   ["an option of `find` that writes, runs or follows a link", "find a -fprint b; find -L c; find d -follow; find e -fls f", "read all /w/a ; read all /w/c ; read all /w/d ; read all /w/e ; ? does-more ; ? does-more ; ? does-more ; ? does-more"],
   ["a command of git's that changes something, or is told a setting or a file", "git add a; git -c a=b log; git --exec-path=/a log; git diff --output=b; git log --output c; git", "read all /w ; ? program-not-known ; ? does-more ; ? does-more ; ? does-more ; ? does-more ; ? program-not-known"],
   ["a change of the clock", "date -s 1; date 0101", "? does-more ; ? does-more"],
@@ -318,6 +376,77 @@ table("the kind of a command", kind, [
 test("each kind stands beside its command, and those that wait for room are told from those that do not", () => {
   expect(kindsIn(run("echo a; npm ci && pytest"), DECLARED).map(({ kind: one, command: { command } }) => [one, command.from])).toEqual([["install", 8], ["test-run", 18]]);
   expect((["test-run", "browser", "compile", "check", "install", "build", "perhaps-test-run"] as const).map(weightOf)).toEqual(["heavy", "heavy", "heavy", "heavy", "light", "light", "perhaps-heavy"]);
+});
+
+// ---- a text written to take long
+
+describe("a text that is written to take long", () => {
+  const SLOW = 2000;
+  const LONG = 80;
+  const timeOf = (act: () => unknown): number => {
+    const began = performance.now();
+    act();
+    return performance.now() - began;
+  };
+  /** The patterns a file writes down, each with what stands behind it. */
+  const patternsIn = (text: string): readonly (readonly [RegExp, string])[] =>
+    [...text.matchAll(/(?<=(?:[(,=:!&|?[{;>]|\breturn)\s*)\/(?![/*])((?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+)\/([a-z]*)(?=([^]{0,6}))/g)].map(([, body = "", flags, behind = ""]) => [new RegExp(body, flags), behind]);
+  /**
+   * The first length at which a pattern is too long about a text of these, from texts so short that even the worst one ends. After some
+   * hundred million steps the runtime gives up and says that nothing was found, so a longer text alone would not show it.
+   */
+  function stallsOn(pattern: RegExp): string | null {
+    const pieces = [" ", "\t", "\n", ";", "a", "Z", "0", "/", "\\", "\\a", ".", "..", "../", "/..", "a/", "//a", "-", "--", "-a", "=", "a=", ",", "$", "${", "{", "}", "(", ")", "[", "]", "[a]", "*", "'", "\"", "`", "$(", ":", "+", "!", "a ", "p ", "a b/", "~", "#", "_", "e", "n", "P", "test.", "a.test.sh"];
+    const fronts = ["", "-", "--", "/", "${", "${(", "(", "s/", "a", "$", "run.sh", " "];
+    for (const times of [8, 16, 20, 23, 25, 26, 27, 400, 2000, 20_000]) {
+      for (const piece of pieces) {
+        for (const [front, end] of (times === 20_000 ? ["", "a"] : fronts).flatMap((one) => [[one, "\0"], [one, "\0/\0/\0"], [one, ""]] as const)) {
+          const text = `${front}${piece.repeat(times)}${end}`;
+          pattern.lastIndex = 0;
+          const once = (): number => timeOf(() => text.replace(pattern, ""));
+          // A machine with other work may be long about anything once.
+          if (once() > LONG && once() > LONG && once() > LONG) return `${pattern.source} on ${JSON.stringify(piece)} ${times} times behind ${JSON.stringify(front)}, with ${JSON.stringify(end)} at its end`;
+        }
+      }
+    }
+    return null;
+  }
+
+  test("each pattern of the module ends soon on each", () => {
+    const files = [...sources("payload/ts/domain/shell-command")].map(([, text]) => code(text));
+    const found = files.flatMap((text) => patternsIn(text));
+    // None is missed: what is asked of a pattern stands behind one that was found, and no pattern is put together from parts.
+    const asked = (text: string): number => [...text.matchAll(/\/[a-z]*\.(?:test|exec)\(/g)].length;
+    expect(asked(files.join("\n"))).toBeGreaterThan(40);
+    expect(found.filter(([, behind]) => /^\.(?:test|exec)/.test(behind)).length).toBe(asked(files.join("\n")));
+    expect(files.filter((text) => /\bRegExp\(/.test(text))).toEqual([]);
+    expect(found.flatMap(([pattern]) => stallsOn(pattern) ?? [])).toEqual([]);
+  }, 120_000);
+  test("one that does not is found", () => {
+    expect(stallsOn(/^(?:[\s;]|\s*p)*$/)).toContain("times behind");
+    expect(stallsOn(/\/+$/)).toContain("times behind");
+    expect(patternsIn("const a = one.replace(/[/]a\\/b/gi, b) || /c/.test(d / e / f);").map(([pattern, behind]) => [String(pattern), behind])).toEqual([["/[/]a\\/b/gi", ", b) |"], ["/c/", ".test("]]);
+  });
+  for (const [name, text, shown] of [
+    ["commands of `sed` with a blank between them", `sed '${"p ".repeat(50_000)}w out' a`, "write /w/out ; read /w/a"],
+    ["blanks in a script of `sed`", `sed '${" ".repeat(50_000)}1${" ".repeat(50_000)},${" ".repeat(50_000)}2${" ".repeat(50_000)}w out' a`, "write /w/out ; read /w/a"],
+    ["expressions of `sed` with no end", `sed 's/${"\\/".repeat(50_000)}' a`, "read /w/a ; ? does-more"],
+    ["brackets in an expression of `sed`", `sed 's/${"[a".repeat(50_000)}]/b/' a`, "read /w/a"],
+    ["a path of many `/`", `mkdir -p '${"/".repeat(50_000)}a b'; ln -s '${"/".repeat(50_000)}a b'`, "write /a b ; write all /w/a b ; ? link-may-stand-there"],
+  ] as const) {
+    test(`${name}`, () => {
+      let said = "";
+      expect(timeOf(() => { said = files(text); })).toBeLessThan(SLOW);
+      expect(said).toBe(shown);
+    });
+  }
+  test("many commands, and many folders in one path", () => {
+    for (const text of [`${"cp a b; ".repeat(20_000)}`, `${"cp a b | c; ".repeat(10_000)}`, `rm ${Array.from({ length: 30_000 }, (_, at) => `a${at}`).join(" ")}`, `rmdir -p ${"a/".repeat(4000)}b`, `mkdir -p ${"a/".repeat(4000)}../b`, `${"git -C a commit -m b; ".repeat(10_000)}`]) {
+      let some = 0;
+      expect({ text: text.slice(0, 20), soon: timeOf(() => { some = files(text).length; }) < SLOW * 2 }).toEqual({ text: text.slice(0, 20), soon: true });
+      expect(some).toBeGreaterThan(0);
+    }
+  }, 60_000);
 });
 
 // ---- the places of the shell this module answers for

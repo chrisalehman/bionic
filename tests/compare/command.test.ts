@@ -225,8 +225,9 @@ const CAUSES: readonly Cause[] = [
   { of: "words", name: NOT_READ, shown: 29, without: where(isUnread) },
 
   { of: "files", name: "the shell takes the value of an option for a path, where the option stands in one word with others", shown: 17, without: ({ text, shell, own }) => ({ shell: text.includes("mkdir -pm 700") ? shell.filter((line) => line !== "W /w/700") : shell, own }) },
+  { of: "files", name: "the new code names an option that stands behind a file too, for some programs take it for one", shown: 8, without: both((lines) => lines.filter((line) => !/^\w+ \/w\/-/.test(line))) },
   { of: "files", name: "both doubt, and the new code names what is sure beside it", shown: 171, without: where(({ shell, own }) => doubted(shell) && doubted(own) && sure(shell).every((line) => own.includes(line))) },
-  { of: "files", name: "the shell doubts what the new code reads", shown: 21, without: where(({ shell, own }) => doubted(shell) && !doubted(own) && sure(shell).every((line) => own.includes(line))) },
+  { of: "files", name: "the shell doubts what the new code reads", shown: 23, without: where(({ shell, own }) => doubted(shell) && !doubted(own) && sure(shell).every((line) => own.includes(line))) },
   { of: "files", name: "no shell reads the whole of the text, and the new code alone doubts it", shown: 24, without: where((one) => isUnread(one) && !doubted(one.shell) && doubted(one.own) && one.shell.every((line) => one.own.includes(line))) },
   { of: "files", name: "the new code alone doubts a `cd` with two words", shown: 10, without: only("folder-not-known") },
   { of: "files", name: "the new code alone doubts an option the program does not have", shown: 3, without: only("does-more") },

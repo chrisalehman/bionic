@@ -1,6 +1,7 @@
 // What is known at one place of a command's text: the folders the shell may stand in, and what its variables hold. Where two ways
 // come together, what is known is what holds on both.
 import type { Held, Word } from "../../core/command-words.ts";
+import { climbs } from "../../core/text/paths.ts";
 import type { Argument, ShellCommand } from "./types.ts";
 
 /** Null where the text does not say. None where no way leads there. */
@@ -50,7 +51,6 @@ export const isSame = (one: State, other: State): boolean =>
 // ---- folders
 
 const isRooted = (path: string): boolean => path.startsWith("/");
-const goesUp = (path: string): boolean => path.split("/").includes("..");
 /** A path in a folder, without the parts that say nothing. Its `..` stays: it leads back by where a link leads, and that is not in the text. */
 const pathIn = (folder: string, path: string): string => `/${(isRooted(path) ? path : `${folder}/${path}`).split("/").filter((part) => part !== "" && part !== ".").join("/")}`;
 /** A rooted path with each `..` taken with the part before it, as a shell keeps its folder. */
@@ -72,7 +72,7 @@ export function gone(state: State, to: string): Pick<State, "folders" | "meant">
   const [folders, meant] = [from(state.folders), from(state.meant)];
   return {
     // A shell goes up by the name of its folder, or where that fails by the folder itself. After two such ways it may be in any of four.
-    folders: folders === null || (goesUp(to) && folders.some(goesUp)) ? null : together(folders.flatMap((folder) => [pathIn(folder, to), folded(pathIn(folder, to))]), []),
+    folders: folders === null || (climbs(to) && folders.some(climbs)) ? null : together(folders.flatMap((folder) => [pathIn(folder, to), folded(pathIn(folder, to))]), []),
     meant: meant?.map((folder) => folded(pathIn(folder, to))) ?? null,
   };
 }
