@@ -1,5 +1,5 @@
-// The sections of the tests: each stands where tests/sections.tsv says, no test lies in a file that nothing runs, and what is still
-// to be built is printed by name.
+// The sections of the tests: each stands where tests/sections.tsv says, each section file is run by the test file beside its folder,
+// and what is still to be built is printed by name.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
