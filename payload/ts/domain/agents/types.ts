@@ -16,7 +16,7 @@ export type Role = WritingRole | ReadOnlyRole;
 /** What an agent is in at one moment. An agent that ended can be set to work again by a message; a closed entry is done with. */
 export type AgentState =
   | { readonly is: "starting" | "working" }
-  | { readonly is: "ended" | "closed" | "confirmed-stopped"; readonly at: Timestamp };
+  | { readonly is: EntryOf<SessionEntry, "agent-entry-closed">["how"]; readonly at: Timestamp };
 
 /** One agent's record in the list, known by the tool call that started it. */
 export interface AgentEntry extends EntryOf<SessionEntry, "agent-started"> {

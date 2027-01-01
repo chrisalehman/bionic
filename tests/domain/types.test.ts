@@ -4,16 +4,20 @@ import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { RawText } from "../../payload/ts/core/calls.ts";
 import type { AgentId, TaskId } from "../../payload/ts/core/ids.ts";
+import type { MaskedText } from "../../payload/ts/core/mask.ts";
 import type { Message } from "../../payload/ts/core/rule.ts";
-import type { Capacity, SlotRequest } from "../../payload/ts/domain/admission/types.ts";
-import type { AgentEntry, Recipient } from "../../payload/ts/domain/agents/types.ts";
+import type { Capacity, Reservation, Slot, SlotRequest } from "../../payload/ts/domain/admission/types.ts";
+import type { AgentEntry, AgentState, Recipient } from "../../payload/ts/domain/agents/types.ts";
+import type { Handoff, PullRequestText } from "../../payload/ts/domain/close-out/types.ts";
 import type { Evidence, Finding, Review } from "../../payload/ts/domain/evidence/types.ts";
 import type { MergeEnding } from "../../payload/ts/domain/landing/types.ts";
 import type { PendingAction } from "../../payload/ts/domain/monitor/types.ts";
 import type { OverrideKey } from "../../payload/ts/domain/permissions/types.ts";
 import type { EntryOf, TaskState } from "../../payload/ts/domain/run/types.ts";
 import type { PrincipalsDirection } from "../../payload/ts/domain/steps/types.ts";
+import type { AdmissionEntry } from "../../payload/ts/formats/home-store/admission-record.ts";
 import type { RunEntry } from "../../payload/ts/formats/records/run-record.ts";
+import type { SessionEntry } from "../../payload/ts/formats/records/session-record.ts";
 import { sources } from "../shape/sources.ts";
 
 /** The modules in their order, and the types of the subjects each decides about. Each takes only from those before it. */
@@ -134,10 +138,30 @@ describe("what a type lets through", () => {
 
   test("a request for a slot and the machine's room are counted in cores, and no slots are", () => {
     const promised: Same<SlotRequest["cores"], number> = true;
-    const room: Same<NonNullable<SlotRequest["room"]>, { readonly inUse: number; readonly capacity: number }> = true;
-    const keptBack: Same<keyof Capacity, "cores" | "promised" | "coresKeptBack"> = true;
-    const whole: Fits<"capacity", keyof SlotRequest> = false;
-    expect([promised, room, keptBack, whole]).toEqual([true, true, true, false]);
+    const room: Same<Capacity, { readonly inUse: number; readonly capacity: number }> = true;
+    const bySlots: Fits<"capacity", keyof SlotRequest> = false;
+    expect([promised, room, bySlots]).toEqual([true, true, false]);
+  });
+
+  test("a slot holds what the record's entries say and nothing beside them, so any session works out the same", () => {
+    const request: Same<keyof SlotRequest, "at" | keyof Omit<Extract<AdmissionEntry["entry"], { readonly kind: "slot-requested" }>, "kind">> = true;
+    const reserved: Same<keyof Reservation, "is" | "request"> = true;
+    const held: Same<keyof Extract<Slot, { readonly is: "held" }>, "is" | "request" | "joined"> = true;
+    expect([request, reserved, held]).toEqual([true, true, true]);
+  });
+
+  test("an agent's entry closes in a way the session's record has, and in no other", () => {
+    type Closed = Extract<SessionEntry["entry"], { readonly kind: "agent-entry-closed" }>["how"];
+    const ways: Same<AgentState["is"], "starting" | "working" | Closed> = true;
+    expect(ways).toBe(true);
+  });
+
+  test("what others read of a release and of a handoff has been through the masking", () => {
+    const pullRequest: Fits<string, PullRequestText["title"] | PullRequestText["sections"][number]["text"]> = false;
+    const title: Same<PullRequestText["title"], MaskedText> = true;
+    const text: Same<PullRequestText["sections"][number]["text"], MaskedText> = true;
+    const handoff: Same<Handoff["sections"][number]["text"], MaskedText> = true;
+    expect([pullRequest, title, text, handoff]).toEqual([false, true, true, true]);
   });
 
   test("a merge is made or refused, and what git printed is no string", () => {
@@ -164,7 +188,7 @@ describe("what a type lets through", () => {
   });
 
   test("a direction of the principal's is more than its words, so none can be written down", () => {
-    type Written = EntryOf<RunEntry, "halt-given">["direction"];
+    type Written = Extract<RunEntry["entry"], { readonly direction: object }>["direction"];
     const isOne: Fits<PrincipalsDirection, Written> = true;
     const makesOne: Fits<Written, PrincipalsDirection> = false;
     expect([isOne, makesOne]).toEqual([true, false]);

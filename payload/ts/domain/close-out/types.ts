@@ -32,10 +32,10 @@ export interface ReleaseCheck {
   readonly showed: TestRunEvidence | null;
 }
 
-/** The text of the release's pull request. Others read all of it. */
+/** The text of the release's pull request. Others read all of it, so each known secret in it is covered. */
 export interface PullRequestText {
-  readonly title: string;
-  readonly sections: readonly { readonly heading: string; readonly text: string }[];
+  readonly title: MaskedText;
+  readonly sections: readonly { readonly heading: string; readonly text: MaskedText }[];
 }
 
 /** A change to the words of an approved release that leaves what it contains as it was, so the approval stands. */

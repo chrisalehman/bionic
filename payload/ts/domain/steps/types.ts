@@ -1,5 +1,5 @@
 // What a step asks before it is taken, and what the principal has approved and ruled.
-import type { DecisionId, Id, TaskId } from "../../core/ids.ts";
+import type { Id, TaskId } from "../../core/ids.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { PlanHeader, Step } from "../plan/types.ts";
@@ -17,8 +17,10 @@ export interface StepCondition {
 // ---- what the principal says
 
 declare const found: unique symbol;
+/** Every way an entry of the run's record lets the principal say something. */
+type AnyDirection = Extract<RunEntry["entry"], { readonly direction: object }>["direction"];
 /** How the principal said something. Only the function that finds their words makes one, so nothing is written under their name without it. */
-export type PrincipalsDirection = EntryOf<RunEntry, "halt-ended">["direction"] & { readonly [found]: true };
+export type PrincipalsDirection = AnyDirection & { readonly [found]: true };
 
 /** What the principal typed, held against the replies that were waited for and the commands that may be typed. */
 export type TypedReply =
@@ -41,17 +43,9 @@ export interface DecisionOption {
   readonly recommended: boolean;
 }
 
-/** A question with its options, which the principal rules. */
+/** A question with its options, which the principal rules. The options are the entry's, each with its number and whether it is the one recommended. */
 export interface Decision extends Omit<PutDecision, "options" | "recommended"> {
   readonly options: readonly DecisionOption[];
-}
-
-/** A ruling recorded for the run before its question is put, and the decision it rules once it is. */
-export interface StandingRuling {
-  readonly question: string;
-  readonly ruling: string;
-  readonly direction: PrincipalsDirection;
-  readonly decision: DecisionId | null;
 }
 
 /** What a fresh reading of a document or of a plan to mend something came to, asked for before the principal is. */
