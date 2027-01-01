@@ -54,7 +54,7 @@ watcher	test	(patrol-revive|watch|watch-hook|watch-wake) .*	the watcher goes on 
 follower-start	test	session-poker-4 32	this tick starts the follower beside itself, which asks the gate and takes a checkout of its own, and how far it has come when the tick ends depends on the machine
 run-end	text	^(key=cl-full\n(?:.*\n)*?ended=)[0-9]+	pr-route-2 leaves a run going beside its next call, and whether it ends before that call or after it depends on the machine
 witness	test	(pr-route (32[4-9]|33[0-7])|doctor-restart 4[45])	the test starts the real watcher, whose witness goes on after it and sleeps ten seconds at a time; each such sleep moves the clock at its end, and whether that comes before the next call or after it depends on the machine
-own-clock	test	(speed|time-target) .*	the test runs the doors under a newer bash, which takes the time from the system's clock itself, and with Homebrew's git before the stand-in
+own-clock	test	(speed|time-target|time-target-2) .*	the test runs the doors under a newer bash, which takes the time from the system's clock itself, and with Homebrew's git before the stand-in
 detached	test	booked .*	the test detaches its runs and goes on, so which second each is let in, writes and ends in depends on the machine
 at-once	test	inbox ([6-9]|[1-9][0-9]+)	the test starts eight calls of one hook at once, and which of them takes the ruling is the first to come; a judgement in the background then holds up the clock
 git-object-time	time	(^|/)\.git/objects/	git gives an object it already holds a new time when the same content is stored again, and leaves that out when it thinks it needless

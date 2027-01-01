@@ -14,6 +14,7 @@ my %REAL = (date => '/bin/date', sleep => '/bin/sleep', touch => '/usr/bin/touch
   cksum => '/usr/bin/cksum', shasum => '/usr/bin/shasum', sysctl => '/usr/sbin/sysctl', memory_pressure => '/usr/bin/memory_pressure', iostat => '/usr/sbin/iostat', df => '/bin/df', diff => '/usr/bin/diff');
 # The name a process shows is the one it was started by: a test may know its own process by a link it made to one of these.
 my $as = $0 eq "$world/b/$me" ? $me : $0;
+my $piped = 0;
 sub go { exec { $REAL{$me} } $as, @_ or do { print STDERR "$me: $!\n"; exit 127 } }
 my $line = join ' ', @ARGV;
 
@@ -108,10 +109,11 @@ if ($me eq 'mktemp') {
   }
   exit 0;
 }
-# What a pipe hands over, as a file of the world's own and as a text. No file where none can be written.
+# What the pipe of this name hands over, as a file of the world's own and as a text. No file where none can be written.
 sub piped {
-  binmode STDIN; my $t = do { local $/; <STDIN> } // '';
-  my $f = "$world/o/in.$$"; open my $h, '>:raw', $f or return (undef, $t); print $h $t; close $h;
+  my ($name) = @_; my $in = \*STDIN; $name eq '-' or open $in, '<', $name or return;
+  binmode $in; my $t = do { local $/; <$in> } // '';
+  my $f = "$world/o/in.$$." . ++$piped; open my $h, '>:raw', $f or return (undef, $t); print $h $t; close $h;
   ($f, $t);
 }
 if ($me eq 'cksum' || $me eq 'shasum') {
@@ -121,7 +123,7 @@ if ($me eq 'cksum' || $me eq 'shasum') {
   my @files; for (my $i = 0; $i < @ARGV; $i++) { if ($ARGV[$i] eq '-a') { $i++ } elsif ($ARGV[$i] !~ /^-./) { push @files, $ARGV[$i] } }
   my %text = map { $_ => World::slurp($_) } @files;
   unless (@files) {
-    (my $f, $text{'-'}) = piped();
+    (my $f, $text{'-'}) = piped('-');
     defined $f && open STDIN, '<', $f or go(@ARGV); unlink $f;
   }
   open my $h, '-|', $REAL{$me}, @ARGV or go(@ARGV);
@@ -130,15 +132,17 @@ if ($me eq 'cksum' || $me eq 'shasum') {
   print @out; exit $rc;
 }
 # The system's diff keeps what a pipe hands it in a file in /tmp, whatever TMPDIR says, and the sandbox closes /tmp. So it is given
-# a file of the world's own, which has the name `-` again in what it prints.
+# a file of the world's own for each pipe, `-` or one bash names, and what it prints has the pipe's name again.
 if ($me eq 'diff') {
-  my @at = grep { $ARGV[$_] eq '-' && ($_ == 0 || $ARGV[$_ - 1] !~ /^(?:-[a-zA-Z]*L|--label)$/) } 0 .. $#ARGV;
-  go(@ARGV) unless @at;
-  my ($f) = piped(); go(@ARGV) unless defined $f;
-  $ARGV[$_] = $f for @at;
+  my %at;
+  for (0 .. $#ARGV) { push @{$at{$ARGV[$_]}}, $_ if $ARGV[$_] =~ m{^(?:-|/dev/(?:stdin|fd/[0-9]+))$} && ($_ == 0 || $ARGV[$_ - 1] !~ /^(?:-[a-zA-Z]*L|--label)$/) }
+  go(@ARGV) unless %at;
+  my %name;
+  for my $pipe (sort keys %at) { my ($f) = piped($pipe); next unless defined $f; $name{$f} = $pipe; $ARGV[$_] = $f for @{$at{$pipe}} }
   open my $h, '-|', $REAL{diff}, @ARGV or go(@ARGV); binmode $h; binmode STDOUT;
-  my $t = do { local $/; <$h> } // ''; close $h; my $rc = $? >> 8; unlink $f;
-  print $t =~ s/\Q$f\E/-/gr; exit $rc;
+  my $t = do { local $/; <$h> } // ''; close $h; my $rc = $? >> 8; unlink keys %name;
+  $t =~ s/\Q$_\E/$name{$_}/g for keys %name;
+  print $t; exit $rc;
 }
 # Nothing of Node is started, and what a door asked of it is noted in its recording. npm answers with one version of every
 # package and a newer one of the package named here; what would change the machine is refused.

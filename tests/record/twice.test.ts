@@ -330,6 +330,9 @@ describe("TWICE", () => {
     expect(said("echo b | diff -q - one")).toBe("1 Files - and one differ\n");
     expect(said("echo a | diff one -")).toBe("0 ");
     expect(said("echo b | diff one - absent")).toMatch(/^2 usage: diff /);
+    // Bash names a pipe of its own /dev/fd/<n>.
+    expect(said("diff <(echo a) <(echo b); diff -q one <(echo a)")).toBe("0 1c1\n< a\n---\n> b\n");
+    expect(said("diff -q <(echo b) one")).toMatch(/^1 Files \/dev\/fd\/\d+ and one differ\n$/);
     // With no text from a pipe the system's diff answers for itself, a `-` that is a label and no file among its words.
     expect(said("echo c | diff -u -L - --label is one two")).toBe(`1 --- -\n+++ is\n${change}`);
     expect(readdirSync(join(world, "o")).filter((name) => name.startsWith("in."))).toEqual([]);
