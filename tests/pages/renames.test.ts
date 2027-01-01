@@ -3,8 +3,10 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import {
-  coverFaults, differencesOf, NO_COMMAND, type Pages, pathNow, placesIn, readRenames, releasedPages, type Rename, renamed, RENAMES, sourceFaults, standingPages,
+  coverFaults, differencesOf, NO_COMMAND, type Pages, pathNow, placesIn, readGlossary, readRenames, releasedPages, type Rename, renamed, RENAMES, sourceFaults, standingPages,
 } from "../../tools/ts/renames.ts";
+import { code, sources } from "../shape/sources.ts";
+import { DIFFERENCES } from "../support/rule-cases.ts";
 
 const RELEASED = releasedPages();
 
@@ -42,7 +44,7 @@ describe("RENAMES", () => {
   });
 
   test("every line names a tool of its job, a listed event or an entry of the record of differences", () => {
-    expect(RENAMES.flatMap((line) => sourceFaults(line).map((fault) => `${line.was}: ${fault}`))).toEqual([]);
+    expect(RENAMES.flatMap((line) => sourceFaults(line, DIFFERENCES).map((fault) => `${line.was}: ${fault}`))).toEqual([]);
   });
 
   test("nothing of bionic's is run in a page with the table applied, and applying it again changes nothing", () => {
@@ -65,6 +67,14 @@ describe("RENAMES", () => {
       if (open.length > 0) console.log(`not yet changed: ${path}: ${open.length}, at lines ${[...new Set(open.map(({ line }) => line))].join(", ")}`);
     }
     expect(pageFaults(RELEASED, standing, RENAMES)).toEqual([]);
+  });
+
+  test("the glossary gives each term with every form it replaced, without the sense in brackets, and has one reader", () => {
+    expect(readGlossary([["tool", "One thing.", "verb, verbs; command, commands (of bionic's own, typed)", "x"], ["page", "Markdown.", "-", "-"]])).toEqual([
+      { term: "tool", replaced: ["verb", "verbs", "command", "commands"] }, { term: "page", replaced: [] },
+    ]);
+    const named = new RegExp("\"rules/glossary[.]tsv\"");
+    expect([...sources("payload/ts", "tools/ts", "tests")].filter(([, text]) => named.test(code(text))).map(([path]) => path)).toEqual(["tools/ts/renames.ts"]);
   });
 
   describe("what the comparison finds", () => {
@@ -128,8 +138,9 @@ describe("RENAMES", () => {
       ["a job the core does unasked", row("x", "y", "J4"), "follows from \"J4\""],
       ["no such event", row("x", "y", "before-turn"), "follows from \"before-turn\""],
       ["no such entry", row("x", "y", "difference 999"), "follows from \"difference 999\""],
+      ["an entry before the first", row("x", "y", "difference 0"), "follows from \"difference 0\""],
     ])("a line that follows from nothing: %s", (_what, line, why) => {
-      expect(sourceFaults(line).join("\n")).toContain(why);
+      expect(sourceFaults(line, DIFFERENCES).join("\n")).toContain(why);
     });
 
     test("a place under two lines of the table, and a line of a job that stands where nothing is run", () => {

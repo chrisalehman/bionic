@@ -2,13 +2,11 @@
 import { byBytes } from "../../payload/ts/core/text/order.ts";
 import { formText } from "../../payload/ts/tool-calls/arguments.ts";
 import { type Line, PROJECT_COMMANDS, type ProjectCommand } from "../../payload/ts/tool-calls/line.ts";
-import { COMMAND_NAMES, type Group, GROUPS, nameOf, TABLE, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
+import { COMMAND_NAMES, type Group, GROUPS, nameOf, spoken, TABLE, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
 
 const groupOf = (name: ToolName): Group => nameOf(name).group;
 /** The groups that have a tool, in the order of the table. */
 export const GROUP_NAMES: readonly Group[] = [...new Set(TOOL_NAMES.map(groupOf))];
-/** A tool as a page or a job names it: its group and its job, with a blank between. */
-export const spoken = (name: ToolName): string => `${groupOf(name)} ${nameOf(name).job}`;
 export const lineOf = (name: ToolName): Line => TABLE[name];
 /** The tools whose lines are as is asked. */
 export const toolsThat = (are: (line: Line) => boolean): readonly ToolName[] => TOOL_NAMES.filter((name) => are(lineOf(name)));

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { diff } from "node:util";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { isEventName } from "../../payload/ts/events/table.ts";
-import { isToolName, nameOf, TOOL_NAMES } from "../../payload/ts/tool-calls/table.ts";
+import { isToolName, spoken, TOOL_NAMES } from "../../payload/ts/tool-calls/table.ts";
 import { rowsOf } from "./record.ts";
 import { fileAt, filesAt, FINAL_BUILD, run } from "./recorded.ts";
 import { ROOT } from "./sandbox.ts";
@@ -186,20 +186,19 @@ export const readRenames = (rows: readonly (readonly string[])[]): readonly Rena
 export const RENAMES: readonly Rename[] = readRenames(rowsOf(join(ROOT, "rules/renames.tsv")));
 
 const DIFFERENCE = "difference ";
-/** What the record of differences numbers its entries with. */
-const ENTRIES = new Set([...readFileSync(join(ROOT, "rules/differences.md"), "utf8").matchAll(/^\| (\d+) \|/gm)].map(([, number]) => number));
-/** What is wrong with what a line says its change follows from, and with the tools it puts in the page. */
-export function sourceFaults({ now, by }: Rename): readonly string[] {
+/** What is wrong with what a line says its change follows from, and with the tools it puts in the page, where the record of differences has so many entries, numbered from 1. */
+export function sourceFaults({ now, by }: Rename, differences: number): readonly string[] {
+  const isEntry = (source: string): boolean => source.startsWith(DIFFERENCE) && /^[1-9]\d*$/.test(source.slice(DIFFERENCE.length)) && Number(source.slice(DIFFERENCE.length)) <= differences;
   const named = new Set(mentionsIn(now).map(({ name }) => name));
   const found: string[] = [];
   const allowed = new Set<string>();
   for (const source of by) {
     const job = JOBS.find(({ id }) => id === source);
     if (job?.kind === "tool") {
-      const tools = TOOL_NAMES.filter((name) => job.by.includes(`${nameOf(name).group} ${nameOf(name).job}`));
+      const tools = TOOL_NAMES.filter((name) => job.by.includes(spoken(name)));
       if (!tools.some((name) => named.has(name))) found.push(`names no tool of ${source}`);
       for (const name of tools) allowed.add(name);
-    } else if (job?.kind !== "event" && !isEventName(source) && !(source.startsWith(DIFFERENCE) && ENTRIES.has(source.slice(DIFFERENCE.length)))) {
+    } else if (job?.kind !== "event" && !isEventName(source) && !isEntry(source)) {
       found.push(`follows from "${source}", which is no job of a tool or an event, no listed event and no entry of the record of differences`);
     }
   }
@@ -301,22 +300,31 @@ export function writingFaults(page: string): readonly string[] {
     }
     const said = as === "block" ? text.replace(REMARK, "") : text;
     const first = /^\s*([\w-]*)/.exec(said)?.[1] ?? "";
-    if (isToolName(first) || TOOL_NAMES.some((name) => `${nameOf(name).group} ${nameOf(name).job}` === text)) return [`${line}: ${text} names a tool by less than its whole name`];
+    if (isToolName(first) || TOOL_NAMES.some((name) => spoken(name) === text)) return [`${line}: ${text} names a tool by less than its whole name`];
     return said.includes(OWN_TOOL) && !CALL.test(said) ? [`${line}: ${text} is not a whole name alone, or with its arguments as JSON`] : [];
   });
 }
 
 // ---- the comparison of two pages
 
-/** The words of one entry of the glossary: each form of a replaced word, and its term, cut as `cut` does. */
+/** A term of the glossary, and every form of each word it replaced. */
+export interface Term {
+  readonly term: string;
+  readonly replaced: readonly string[];
+}
+/** The glossary's rows. Brackets behind a replaced word say in which sense it was replaced, and a `-` that none was. */
+export const readGlossary = (rows: readonly (readonly string[])[]): readonly Term[] =>
+  rows.map(([term = "", , replaced = "-"]) => ({ term, replaced: replaced === "-" ? [] : replaced.split("; ").flatMap((entry) => entry.replace(/ \(.*\)$/, "").split(", ")) }));
+export const GLOSSARY: readonly Term[] = readGlossary(rowsOf(join(ROOT, "rules/glossary.tsv")));
+
+/** One entry of the glossary that replaced a word: each form of the word, and the term, cut as `cut` does. */
 interface Replaced {
   readonly forms: readonly (readonly string[])[];
   readonly term: readonly string[];
 }
 const cut = (text: string): readonly string[] => text.match(/[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? [];
 const lower = (text: string): string => text.toLowerCase();
-const GLOSSARY: readonly Replaced[] = rowsOf(join(ROOT, "rules/glossary.tsv")).flatMap(([term = "", , replaced = "-"]) =>
-  replaced === "-" ? [] : [{ term: cut(lower(term)), forms: replaced.split("; ").flatMap((entry) => entry.replace(/ \(.*\)$/, "").split(", ")).map((form) => cut(lower(form))) }]);
+const REPLACED: readonly Replaced[] = GLOSSARY.filter(({ replaced }) => replaced.length > 0).map(({ term, replaced }) => ({ term: cut(lower(term)), forms: replaced.map((form) => cut(lower(form))) }));
 const ARTICLES = new Set(["a", "an", "the"]);
 /** The length of a word that only joins the others of a term, such as "of", and stands for no term by itself. */
 const SMALL = 3;
@@ -340,7 +348,7 @@ function agree(was: readonly string[], is: readonly string[]): { readonly ok: bo
     seen.add(`${i} ${j}`);
     upTo = Math.max(upTo, j);
     if (i === was.length && j === is.length) return { ok: true, upTo };
-    for (const { forms, term } of GLOSSARY) {
+    for (const { forms, term } of REPLACED) {
       for (const form of forms) {
         if (!form.every((word, at) => before[i + at] === word)) continue;
         // A term of two words may lose one of them where the sentence has it already, and a word that says what is done takes an article.

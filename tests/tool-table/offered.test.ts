@@ -11,12 +11,13 @@ import { argumentsSchema, type Form, readArguments } from "../../payload/ts/tool
 import { NOT_BUILT } from "../../payload/ts/tool-calls/handler.ts";
 import { HANDLERS } from "../../payload/ts/tool-calls/handlers.ts";
 import { PROJECT_COMMANDS } from "../../payload/ts/tool-calls/line.ts";
-import { type GivenTo, GROUPS, isToolName, nameOf, OFFERED, readCall, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
+import { type GivenTo, GROUPS, isToolName, nameOf, OFFERED, readCall, spoken, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { rowsOf } from "../../tools/ts/record.ts";
+import { GLOSSARY } from "../../tools/ts/renames.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { session, SHIPPED } from "../start/planted.ts";
 import { valueOf } from "../support/value-of.ts";
-import { GROUP_NAMES, lineOf, PAGE, READS_OF_NO_RUN, spoken, SUMS, toolsThat } from "./offered.ts";
+import { GROUP_NAMES, lineOf, PAGE, READS_OF_NO_RUN, SUMS, toolsThat } from "./offered.ts";
 
 const claude = session();
 afterAll(() => claude.close());
@@ -235,7 +236,7 @@ describe("OFFERED", () => {
       question: "an open question, by its own term",
       record: "to write down, and the file of a review or of evidence",
     };
-    const replaced = new Set(rowsOf(join(ROOT, "rules/glossary.tsv")).flatMap((columns) => (columns[2] ?? "-").split("; ").flatMap((entry) => entry.replace(/ \(.*\)$/, "").split(", "))));
+    const replaced = new Set(GLOSSARY.flatMap((entry) => entry.replaced));
     expect(["verb", "roster", "reply"].filter((word) => !replaced.has(word))).toEqual([]);
     const wordsOf = (name: string): readonly string[] => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).split(/[_-]/);
     const used = new Set(TOOL_NAMES.flatMap((name) => [name, ...lineOf(name).forms.flatMap((form) => Object.keys(form))]).flatMap(wordsOf));

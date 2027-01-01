@@ -7,7 +7,7 @@ import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { readJson } from "../../payload/ts/claude-code/protocol.ts";
 import { fitted, isObject } from "../../payload/ts/formats/shape.ts";
 import type { Form } from "../../payload/ts/tool-calls/arguments.ts";
-import { isToolName, readCall, TABLE, type ToolName } from "../../payload/ts/tool-calls/table.ts";
+import { isToolName, readCall, spoken, TABLE, type ToolName } from "../../payload/ts/tool-calls/table.ts";
 import { fragmentsIn, mentionsIn, placesIn, releasedPages, renamed, RENAMES, runsBionic, standingPages, writingFaults } from "../../tools/ts/renames.ts";
 import { code, sources } from "../shape/sources.ts";
 
@@ -96,6 +96,12 @@ describe("CALLS", () => {
 
   test("no wording names a tool that is none", () => {
     for (const [path, text] of sources("payload/ts/messages")) expect({ path, none: [...code(text).matchAll(new RegExp(`${OWN_TOOL}([\\w-]*)`, "g"))].filter((one) => !isToolName(one[1] ?? "")) }).toEqual({ path, none: [] });
+  });
+
+  test("a tool is named as a page or a job says it in one place", () => {
+    expect(["agent_stand-down", "run_end"].filter(isToolName).map(spoken)).toEqual(["agent stand-down", "run end"]);
+    const built = /\$\{[^{}]*group[^{}]*\} \$\{[^{}]*job[^{}]*\}|\.replace(?:All)?\("_", " "\)/i;
+    expect([...sources("payload/ts", "tools/ts", "tests")].filter(([, text]) => built.test(code(text))).map(([path]) => path)).toEqual(["payload/ts/tool-calls/table.ts"]);
   });
 
   describe("what the reading of a page finds", () => {
