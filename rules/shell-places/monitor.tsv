@@ -1,121 +1,121 @@
-hooks/poker/tick.sh	169	tick_started	f68457c07209	tells	
-hooks/poker/tick.sh	170	tick_started	455c9dd4edd8	tells	
-hooks/poker/tick.sh	171	tick_started	0535f599a2a2	tells	
-hooks/poker/tick.sh	210	tick_plan_report	093925361a7b	tells	
-hooks/poker/tick.sh	291	tick_owed_goals	cbbb4fadd5ce	refuses	
-hooks/poker/tick.sh	292	tick_owed_goals	4b225454f455	tells	
-hooks/poker/tick.sh	430	tick_width_report	9f349a14ca50	tells	
-hooks/poker/tick.sh	553	tick_restart	ec7cffaac7fd	refuses	
-hooks/poker/tick.sh	581	tick_returns	1e170e2b8d3d	tells	
-hooks/poker/tick.sh	626	tick_row_land	7a35006aa98f	refuses	
-hooks/poker/tick.sh	635	tick_landed	c9b36b0fd69d	tells	
-hooks/poker/tick.sh	656	tick_unlanded_tree	ef9e6a463501	tells	
-hooks/poker/tick.sh	683	tick_check_revive	addd3c8cf93a	tells	
-hooks/poker/tick.sh	700	tick_follow	57812eae5916	tells	
-hooks/poker/tick.sh	701	tick_follow	4c037fa402bf	tells	
-hooks/poker/tick.sh	702	tick_follow	f08811b330a9	tells	
-hooks/poker/tick.sh	706	tick_follow	6e36dd10e236	tells	
-hooks/poker/tick.sh	717	tick_breaks	6a7d0df6545d	tells	
-hooks/poker/tick.sh	750	row_at_work	5b592ed848ba	refuses	
-hooks/poker/tick.sh	754	row_at_work	66f07b8f0592	refuses	
-hooks/poker/tick.sh	778	tick_unmet_ends	78d0aae492b5	tells	
-hooks/poker/tick.sh	780	tick_unmet_ends	95ae389e0239	tells	
-hooks/poker/tick.sh	882	tick_review_act	248d60ccace5	refuses	
-hooks/poker/tick.sh	883	tick_review_act	95ba39612984	refuses	
-hooks/poker/tick.sh	902	tick_waits	f4c6d5491eea	tells	
-hooks/poker/tick.sh	908	tick_waits	4cdd677167d5	tells	
-hooks/poker/tick.sh	910	tick_waits	4fd08d21d0e3	tells	
-hooks/poker/tick.sh	911	tick_waits	1947e3bf2fb7	tells	
-hooks/poker/tick.sh	913	tick_waits	c833aae26487	tells	
-hooks/poker/tick.sh	926	tick_review_acts	db5a5ec77576	tells	
-hooks/poker/tick.sh	970	tick_stuck_report	7be6e8fafec3	tells	
-hooks/poker/tick.sh	971	tick_stuck_report	a06fdb2d3467	tells	
-hooks/poker/tick.sh	972	tick_stuck_report	db1a0780d813	tells	
-hooks/poker/tick.sh	981	tick_stuck_report	7e0189c683a9	tells	
-hooks/poker/tick.sh	982	tick_stuck_report	895227a21ce3	tells	
-hooks/poker/tick.sh	997	tick_stuck_report	40da460c66ac	tells	
-hooks/poker/tick.sh	998	tick_stuck_report	7a3870185064	tells	
-hooks/poker/tick.sh	1000	tick_stuck_report	49cda60a7ed8	tells	
-hooks/poker/tick.sh	1011	tick_orphan_report	332222627ccb	tells	
-hooks/poker/tick.sh	1017	tick_orphan_report	5141617f4427	tells	
-hooks/poker/tick.sh	1122	poker_verb_tick	30465cae4672	refuses	
-hooks/poker/tick.sh	1149	tick_emit	8c30b822f762	tells	
-hooks/poker/tick.sh	1151	tick_emit	21a3b89958af	refuses	
-hooks/poker/tick.sh	1175	tick_emit	fa91b0348447	refuses	
-hooks/poker/tick.sh	1357	tick_write_orders	7938b4850076	tells	
-hooks/poker/tick.sh	1359	tick_write_orders	f186e526dad4	tells	
-hooks/poker/tick.sh	1369	poker_verb_tick	79f177ea0bea	refuses	
-hooks/poker/tick.sh	1431	poker_verb_tick	92c6cdad3f29	tells	
-hooks/poker/tick.sh	1450	poker_verb_tick	c9246ea8bb8e	refuses	
-hooks/poker/tick.sh	1455	poker_verb_tick	97b8fa436b35	refuses	
-hooks/poker/tick.sh	1571	tick_gate_report	a051da0be498	refuses	
-hooks/poker/tick.sh	1574	tick_gate_report	b072d2eff205	tells	
-hooks/poker/tick.sh	1605	poker_verb_tick	c1b09df9fd46	refuses	
-hooks/poker/tick.sh	1606	poker_verb_tick	6e60cdd32ec1	tells	
-hooks/poker/tick.sh	1618	poker_verb_tick	5afcaa3bf29c	tells	
-hooks/poker/tick.sh	1645	poker_verb_tick	67524d9ee257	tells	
-hooks/poker/tick.sh	1668	tick_ruling_close	4dd93b04b3a6	refuses	
-hooks/poker/tick.sh	1746	poker_verb_tick	4dd52eb9f5de	tells	
-hooks/poker/tick.sh	1775	poker_verb_tick	123075c7dd2e	tells	
-hooks/poker/tick.sh	1796	poker_verb_tick	8803ee2af904	tells	
-hooks/poker/tick.sh	1854	poker_verb_tick	f8fad7f8415e	tells	
-hooks/poker/tick.sh	1863	poker_verb_tick	8231cb5f457e	tells	
-hooks/poker/tick.sh	1881	poker_verb_tick	e819a1894c41	tells	
-hooks/poker/tick.sh	1899	poker_verb_tick	ea8805e18583	tells	
-hooks/poker/tick.sh	1904	poker_verb_tick	33bcca56c9e9	tells	
-hooks/poker/tick.sh	1914	poker_verb_tick	2831b57dea54	tells	
-hooks/poker/tick.sh	1918	poker_verb_tick	8908104dc5f4	tells	
-hooks/poker/tick.sh	1920	poker_verb_tick	1eec023efde7	tells	
-hooks/poker/tick.sh	1943	poker_verb_tick	afb23e09b39a	tells	
-hooks/poker/tick.sh	2048	tick_schedule	84a1054f120c	tells	
-hooks/poker/tick.sh	2121	poker_verb_tick	2b7e0dd6fc2e	refuses	
-hooks/poker/tick.sh	2122	poker_verb_tick	1f92235c84d6	refuses	
-hooks/poker/tick.sh	2123	poker_verb_tick	2af1d828ccbd	refuses	
-hooks/poker/tick.sh	2124	poker_verb_tick	bd7e285381f2	refuses	
-hooks/poker/tick.sh	2125	poker_verb_tick	de5c01d06505	refuses	
-hooks/poker/tick.sh	2127	poker_verb_tick	3e0628cdc1db	refuses	
-hooks/poker/tick.sh	2173	poker_verb_tick	2aee394bf675	refuses	
-hooks/poker/tick.sh	2188	poker_verb_tick	c76b9c7dc12c	tells	
-hooks/poker/tick.sh	2189	poker_verb_tick	31d5c4a9dc5a	tells	
-hooks/poker/tick.sh	2233	poker_verb_watch_pass	d41ee9f2916d	refuses	
-hooks/poker/tick.sh	2253	poker_verb_watch_pass	427b7c17cd79	refuses	
-hooks/poker/tick.sh	2263	poker_verb_watch_pass	9c57a16df542	tells	
-hooks/poker/tick.sh	2279	poker_verb_watch_pass	87bf543afcec	tells	
-hooks/poker/tick.sh	2298	poker_verb_answer	757b106abee3	refuses	
-hooks/poker/tick.sh	2300	poker_verb_answer	b82584d403c6	refuses	
-hooks/poker/tick.sh	2308	poker_verb_answer	0e1ea89ff8e7	refuses	
-hooks/poker/tick.sh	2308	poker_verb_answer	504812875bbe	refuses	
-hooks/poker/tick.sh	2313	poker_verb_answer	766197e62362	refuses	
-hooks/poker/tick.sh	2398	watch_merge_look	10ea0f8211d1	tells	
-hooks/session-poker.sh	709	-	e96f1a66e9e6	refuses	
-hooks/session-poker.sh	789	-	cb2cc34a6995	refuses	
-hooks/session-poker.sh	792	-	65a928ccca1f	refuses	
-hooks/session-poker.sh	793	-	3ae7b8498366	refuses	
-hooks/session-poker.sh	794	-	5938a0702db9	refuses	
-hooks/session-poker.sh	795	-	a6471d60d752	refuses	
-hooks/session-poker.sh	1713	-	6e418b8d81f0	refuses	
-hooks/session-poker.sh	1714	-	68ea98d47c9c	refuses	
-hooks/session-poker.sh	1715	-	764d181e558d	refuses	
-hooks/session-poker.sh	1716	-	9444a13d8573	refuses	
-hooks/session-poker.sh	1721	-	50904462857a	refuses	
-hooks/session-poker.sh	1722	-	eebbbf0e94bc	refuses	
+hooks/poker/tick.sh	169	tick_started	f68457c07209	tells	started-task-has-its-agent
+hooks/poker/tick.sh	170	tick_started	455c9dd4edd8	tells	started-task-has-its-agent
+hooks/poker/tick.sh	171	tick_started	0535f599a2a2	tells	started-task-has-its-agent
+hooks/poker/tick.sh	210	tick_plan_report	093925361a7b	tells	added-task-is-registered
+hooks/poker/tick.sh	291	tick_owed_goals	cbbb4fadd5ce	refuses	missed-goal-is-put
+hooks/poker/tick.sh	292	tick_owed_goals	4b225454f455	tells	missed-goal-is-put
+hooks/poker/tick.sh	430	tick_width_report	9f349a14ca50	tells	free-places-are-told
+hooks/poker/tick.sh	553	tick_restart	ec7cffaac7fd	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/tick.sh	581	tick_returns	1e170e2b8d3d	tells	returned-task-is-mended
+hooks/poker/tick.sh	626	tick_row_land	7a35006aa98f	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/tick.sh	635	tick_landed	c9b36b0fd69d	tells	landed-task-is-told
+hooks/poker/tick.sh	656	tick_unlanded_tree	ef9e6a463501	tells	finished-task-is-landed
+hooks/poker/tick.sh	683	tick_check_revive	addd3c8cf93a	tells	difference 19
+hooks/poker/tick.sh	700	tick_follow	57812eae5916	tells	full-test-run-waits-for-work-under-way
+hooks/poker/tick.sh	701	tick_follow	4c037fa402bf	tells	full-test-run-waits-for-work-under-way
+hooks/poker/tick.sh	702	tick_follow	f08811b330a9	tells	full-test-run-waits-for-work-under-way
+hooks/poker/tick.sh	706	tick_follow	6e36dd10e236	tells	difference 19
+hooks/poker/tick.sh	717	tick_breaks	6a7d0df6545d	tells	failed-test-run-is-mended
+hooks/poker/tick.sh	750	row_at_work	5b592ed848ba	refuses	late-agent-is-at-work
+hooks/poker/tick.sh	754	row_at_work	66f07b8f0592	refuses	late-agent-is-at-work
+hooks/poker/tick.sh	778	tick_unmet_ends	78d0aae492b5	tells	ended-agent-owes-its-work
+hooks/poker/tick.sh	780	tick_unmet_ends	95ae389e0239	tells	ended-agent-owes-its-work
+hooks/poker/tick.sh	882	tick_review_act	248d60ccace5	refuses	review-waits-on
+hooks/poker/tick.sh	883	tick_review_act	95ba39612984	refuses	review-is-the-orchestrators
+hooks/poker/tick.sh	902	tick_waits	f4c6d5491eea	tells	finished-task-is-landed
+hooks/poker/tick.sh	908	tick_waits	4cdd677167d5	tells	finished-task-is-landed
+hooks/poker/tick.sh	910	tick_waits	4fd08d21d0e3	tells	finished-task-is-landed
+hooks/poker/tick.sh	911	tick_waits	1947e3bf2fb7	tells	finished-task-is-landed
+hooks/poker/tick.sh	913	tick_waits	c833aae26487	tells	finished-task-is-landed
+hooks/poker/tick.sh	926	tick_review_acts	db5a5ec77576	tells	review-is-the-orchestrators
+hooks/poker/tick.sh	970	tick_stuck_report	7be6e8fafec3	tells	resting-run-goes-on
+hooks/poker/tick.sh	971	tick_stuck_report	a06fdb2d3467	tells	resting-run-goes-on
+hooks/poker/tick.sh	972	tick_stuck_report	db1a0780d813	tells	resting-run-goes-on
+hooks/poker/tick.sh	981	tick_stuck_report	7e0189c683a9	tells	full-test-run-is-told
+hooks/poker/tick.sh	982	tick_stuck_report	895227a21ce3	tells	full-test-run-is-told
+hooks/poker/tick.sh	997	tick_stuck_report	40da460c66ac	tells	resting-run-goes-on
+hooks/poker/tick.sh	998	tick_stuck_report	7a3870185064	tells	resting-run-goes-on
+hooks/poker/tick.sh	1000	tick_stuck_report	49cda60a7ed8	tells	resting-run-goes-on
+hooks/poker/tick.sh	1011	tick_orphan_report	332222627ccb	tells	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/tick.sh	1017	tick_orphan_report	5141617f4427	tells	started-task-has-its-agent
+hooks/poker/tick.sh	1122	poker_verb_tick	30465cae4672	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/tick.sh	1149	tick_emit	8c30b822f762	tells	session-has-the-plugin-as-it-is
+hooks/poker/tick.sh	1151	tick_emit	21a3b89958af	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/tick.sh	1175	tick_emit	fa91b0348447	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/tick.sh	1357	tick_write_orders	7938b4850076	tells	finished-agent-is-stopped
+hooks/poker/tick.sh	1359	tick_write_orders	f186e526dad4	tells	finished-agent-is-stopped
+hooks/poker/tick.sh	1369	poker_verb_tick	79f177ea0bea	refuses	no-rule these words are part of the program, so no file of them can be missing
+hooks/poker/tick.sh	1431	poker_verb_tick	92c6cdad3f29	tells	landed-task-is-told
+hooks/poker/tick.sh	1450	poker_verb_tick	c9246ea8bb8e	refuses	no-rule a machine failure: the folder a session works in cannot be entered
+hooks/poker/tick.sh	1455	poker_verb_tick	97b8fa436b35	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/tick.sh	1571	tick_gate_report	a051da0be498	refuses	refused-action-is-put
+hooks/poker/tick.sh	1574	tick_gate_report	b072d2eff205	tells	refused-action-is-put
+hooks/poker/tick.sh	1605	poker_verb_tick	c1b09df9fd46	refuses	no-landing-under-unread-instructions
+hooks/poker/tick.sh	1606	poker_verb_tick	6e60cdd32ec1	tells	no-landing-under-unread-instructions
+hooks/poker/tick.sh	1618	poker_verb_tick	5afcaa3bf29c	tells	finished-task-is-landed
+hooks/poker/tick.sh	1645	poker_verb_tick	67524d9ee257	tells	finished-task-is-landed
+hooks/poker/tick.sh	1668	tick_ruling_close	4dd93b04b3a6	refuses	no-rule An open question is settled by the event that answers it, so none is closed here by hand.
+hooks/poker/tick.sh	1746	poker_verb_tick	4dd52eb9f5de	tells	agent-on-no-list-is-looked-at
+hooks/poker/tick.sh	1775	poker_verb_tick	123075c7dd2e	tells	agent-on-no-list-is-looked-at
+hooks/poker/tick.sh	1796	poker_verb_tick	8803ee2af904	tells	agent-on-no-list-is-looked-at
+hooks/poker/tick.sh	1854	poker_verb_tick	f8fad7f8415e	tells	difference 17
+hooks/poker/tick.sh	1863	poker_verb_tick	8231cb5f457e	tells	finished-agent-is-stopped
+hooks/poker/tick.sh	1881	poker_verb_tick	e819a1894c41	tells	difference 17
+hooks/poker/tick.sh	1899	poker_verb_tick	ea8805e18583	tells	gone-agent-is-recorded
+hooks/poker/tick.sh	1904	poker_verb_tick	33bcca56c9e9	tells	gone-agent-is-recorded
+hooks/poker/tick.sh	1914	poker_verb_tick	2831b57dea54	tells	no-rule an entry is known by its start's call, so none is read for another
+hooks/poker/tick.sh	1918	poker_verb_tick	8908104dc5f4	tells	gone-agent-is-recorded
+hooks/poker/tick.sh	1920	poker_verb_tick	1eec023efde7	tells	gone-agent-is-recorded
+hooks/poker/tick.sh	1943	poker_verb_tick	afb23e09b39a	tells	difference 19
+hooks/poker/tick.sh	2048	tick_schedule	84a1054f120c	tells	ready-task-is-started
+hooks/poker/tick.sh	2121	poker_verb_tick	2b7e0dd6fc2e	refuses	no-rule the core learns its project from the event that names the session, so no folder is searched for it
+hooks/poker/tick.sh	2122	poker_verb_tick	1f92235c84d6	refuses	no-rule the core learns its project from the event that names the session, so no folder is searched for it
+hooks/poker/tick.sh	2123	poker_verb_tick	2af1d828ccbd	refuses	no-rule the core learns its project from the event that names the session, so no folder is searched for it
+hooks/poker/tick.sh	2124	poker_verb_tick	bd7e285381f2	refuses	no-rule the core learns its project from the event that names the session, so no folder is searched for it
+hooks/poker/tick.sh	2125	poker_verb_tick	de5c01d06505	refuses	no-rule the core learns its project from the event that names the session, so no folder is searched for it
+hooks/poker/tick.sh	2127	poker_verb_tick	3e0628cdc1db	refuses	no-rule the core learns its project from the event that names the session, so no folder is searched for it
+hooks/poker/tick.sh	2173	poker_verb_tick	2aee394bf675	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
+hooks/poker/tick.sh	2188	poker_verb_tick	c76b9c7dc12c	tells	late-agent-is-at-work
+hooks/poker/tick.sh	2189	poker_verb_tick	31d5c4a9dc5a	tells	late-agent-is-looked-at
+hooks/poker/tick.sh	2233	poker_verb_watch_pass	d41ee9f2916d	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/tick.sh	2253	poker_verb_watch_pass	427b7c17cd79	refuses	failing-monitor-is-told
+hooks/poker/tick.sh	2263	poker_verb_watch_pass	9c57a16df542	tells	run-can-be-read
+hooks/poker/tick.sh	2279	poker_verb_watch_pass	87bf543afcec	tells	interval-can-be-taken
+hooks/poker/tick.sh	2298	poker_verb_answer	757b106abee3	refuses	call-has-an-open-run
+hooks/poker/tick.sh	2300	poker_verb_answer	b82584d403c6	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/tick.sh	2308	poker_verb_answer	0e1ea89ff8e7	refuses	action-stands-to-be-acknowledged
+hooks/poker/tick.sh	2308	poker_verb_answer	504812875bbe	refuses	action-stands-to-be-acknowledged
+hooks/poker/tick.sh	2313	poker_verb_answer	766197e62362	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/tick.sh	2398	watch_merge_look	10ea0f8211d1	tells	merged-run-is-closed
+hooks/session-poker.sh	709	-	e96f1a66e9e6	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	789	-	cb2cc34a6995	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	792	-	65a928ccca1f	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	793	-	3ae7b8498366	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	794	-	5938a0702db9	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	795	-	a6471d60d752	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	1713	-	6e418b8d81f0	refuses	interval-can-be-taken
+hooks/session-poker.sh	1714	-	68ea98d47c9c	refuses	interval-can-be-taken
+hooks/session-poker.sh	1715	-	764d181e558d	refuses	interval-can-be-taken
+hooks/session-poker.sh	1716	-	9444a13d8573	refuses	interval-can-be-taken
+hooks/session-poker.sh	1721	-	50904462857a	refuses	interval-can-be-taken
+hooks/session-poker.sh	1722	-	eebbbf0e94bc	refuses	interval-can-be-taken
 hooks/watch-witness.sh	24	-	39bc91ccae1c	refuses	difference 20
 hooks/watch.sh	75	-	2803330afd67	tells	no-rule only the words before the actions that are told; each action is told by a rule of its own
 hooks/watch.sh	126	w_failed	1fafbfcae0a9	tells	failing-monitor-is-told
 hooks/watch.sh	128	w_failed	8d116bce28ca	tells	failing-monitor-is-told
-payload/scripts/lib/dispatch.sh	91	dispatch_say	ea2ba774929c	refuses	
-payload/scripts/lib/dispatch.sh	104	dispatch_say	5a2edc5aabab	refuses	
+payload/scripts/lib/dispatch.sh	91	dispatch_say	ea2ba774929c	refuses	difference 20
+payload/scripts/lib/dispatch.sh	104	dispatch_say	5a2edc5aabab	refuses	difference 20
 payload/scripts/lib/notify.sh	76	_notify_topic	1043dba7e928	refuses	no-rule setup alone writes these settings, in one shape, and another shape is refused where the file is read
 payload/scripts/lib/notify.sh	78	_notify_topic	0decaf22d719	refuses	no-rule setup alone writes these settings, in one shape, and another shape is refused where the file is read
 payload/scripts/lib/notify.sh	79	_notify_topic	2e21f2697f47	refuses	no-rule setup alone writes these settings, in one shape, and another shape is refused where the file is read
 payload/scripts/lib/notify.sh	80	_notify_topic	2e21f2697f47	refuses	no-rule setup alone writes these settings, in one shape, and another shape is refused where the file is read
 payload/scripts/lib/notify.sh	82	_notify_topic	d2225f57908d	refuses	unheard-principal-is-told
 payload/scripts/lib/notify.sh	91	_notify_topic	2b9d952b1dd5	refuses	unheard-principal-is-told
-payload/scripts/lib/patrol.sh	163	patrol_rows_out_stop	2a774a2765fc	refuses	
-payload/scripts/lib/patrol.sh	201	-	d86761dd80a8	refuses	
-payload/scripts/lib/patrol.sh	310	patrol_report	1a0b81cd8a8e	refuses	
-payload/scripts/lib/patrol.sh	311	patrol_report	25c37a6707e6	refuses	
-payload/scripts/lib/patrol.sh	343	patrol_report	bc36d27c67ce	refuses	
+payload/scripts/lib/patrol.sh	163	patrol_rows_out_stop	2a774a2765fc	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
+payload/scripts/lib/patrol.sh	201	-	d86761dd80a8	refuses	no-rule it is part of a program that reads a transcript and says nothing
+payload/scripts/lib/patrol.sh	310	patrol_report	1a0b81cd8a8e	refuses	no-rule the agents are read from the session's record, so no transcript is asked for
+payload/scripts/lib/patrol.sh	311	patrol_report	25c37a6707e6	refuses	difference 12
+payload/scripts/lib/patrol.sh	343	patrol_report	bc36d27c67ce	refuses	no-rule each start of an agent has its entry before the agent runs, so none is counted from a transcript
 payload/scripts/lib/patrol.sh	762	watch_owed	ee4d631a5800	refuses	action-not-taken-is-notified
 payload/scripts/lib/patrol.sh	764	watch_owed	ed2bf68ea941	refuses	action-still-due-is-notified
 payload/scripts/lib/patrol.sh	803	_watch_said	cd4d8b602079	refuses	difference 8
@@ -123,13 +123,13 @@ payload/scripts/lib/patrol.sh	804	_watch_said	b700e78a94c6	refuses	difference 8
 payload/scripts/lib/patrol.sh	805	_watch_said	6cda517500e6	refuses	difference 8
 payload/scripts/lib/patrol.sh	806	_watch_said	da9c324251c0	refuses	difference 8
 payload/scripts/lib/patrol.sh	807	_watch_said	0a245730a573	refuses	difference 8
-payload/scripts/lib/patrol.sh	922	restart_used	cfe3eb1cefd8	refuses	
-payload/scripts/lib/patrol.sh	923	restart_used	931c7041f271	refuses	
-payload/scripts/lib/patrol.sh	928	restart_used	cc0e27c58532	refuses	
-payload/scripts/lib/stop.sh	597	stop_patrol_duties	d1b1f1193288	refuses	
-payload/scripts/lib/stop.sh	598	stop_patrol_duties	2ca7fd4a5b93	refuses	
-payload/scripts/lib/stop.sh	669	stop_patrol_duties	81e4ca2623cb	refuses	
-payload/scripts/lib/stop.sh	671	stop_patrol_duties	4319422b36dd	refuses	
-payload/scripts/lib/stop.sh	681	stop_patrol_duties	d75d11a12207	refuses	
-payload/scripts/lib/stop.sh	685	stop_patrol_duties	1c542fa6e5c0	refuses	
-payload/scripts/lib/stop.sh	687	stop_patrol_duties	437905c6fd27	refuses	
+payload/scripts/lib/patrol.sh	922	restart_used	cfe3eb1cefd8	refuses	session-has-the-plugin-as-it-is
+payload/scripts/lib/patrol.sh	923	restart_used	931c7041f271	refuses	session-has-the-plugin-as-it-is
+payload/scripts/lib/patrol.sh	928	restart_used	cc0e27c58532	refuses	session-has-the-plugin-as-it-is
+payload/scripts/lib/stop.sh	597	stop_patrol_duties	d1b1f1193288	refuses	turn-ends-with-nothing-due
+payload/scripts/lib/stop.sh	598	stop_patrol_duties	2ca7fd4a5b93	refuses	turn-ends-with-nothing-due
+payload/scripts/lib/stop.sh	669	stop_patrol_duties	81e4ca2623cb	refuses	difference 17
+payload/scripts/lib/stop.sh	671	stop_patrol_duties	4319422b36dd	refuses	difference 17
+payload/scripts/lib/stop.sh	681	stop_patrol_duties	d75d11a12207	refuses	turn-ends-with-nothing-due
+payload/scripts/lib/stop.sh	685	stop_patrol_duties	1c542fa6e5c0	refuses	turn-ends-with-nothing-due
+payload/scripts/lib/stop.sh	687	stop_patrol_duties	437905c6fd27	refuses	difference 17
