@@ -203,7 +203,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "it counts also where its reply was not shown", entries: [permission("branch a"), permissionBack(byReply)], gives: nothing },
   ],
   "allowance-raised": [
-    { does: "the last raise of each limit stands", entries: [raise("code", 10), raise("landing-size", 400), raise("code", 20)], gives: (_, size, last) => ({ allowances: [size, last] }) },
+    { does: "the last raise of each limit stands", entries: [raise("code", 10), raise("landing-size", 400), raise("code", 20)], gives: (_, size, last) => ({ allowances: [last, size] }) },
     { does: "a limit no plan has is not raised", entries: [raise("tasks", 14), raise("constructor", 1)], gives: nothing, not: { 0: "not-known", 1: "not-known" } },
   ],
   "action-permitted": [{ does: "each one is held", entries: [{ kind: "action-permitted", action: "push", object: "branch a", question: "Push?", decision: null, command: null, direction: yes }], gives: (...all) => ({ permittedActions: all }) }],
@@ -260,7 +260,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   "document-rendered": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "document-rendered", document: idOf("document", "brief-T4"), digest: PLAN }], gives: (one) => ({ halt: one }) }],
   "pending-action-told": [{ does: "each telling is held", entries: [{ kind: "pending-action-told", action: "land", about: "T4" }], gives: (...all) => ({ pendingActionsTold: all }) }],
   "pending-action-acknowledged": [
-    { does: "the last for an action and what it is about stands, with its facts", entries: [acknowledged("T4", PLAN), acknowledged("T5", PLAN), acknowledged("T4", DESIGN)], gives: (_, other, last) => ({ pendingActionsAcknowledged: [other, last] }) },
+    { does: "the last for an action and what it is about stands, with its facts", entries: [acknowledged("T4", PLAN), acknowledged("T5", PLAN), acknowledged("T4", DESIGN)], gives: (_, other, last) => ({ pendingActionsAcknowledged: [last, other] }) },
   ],
   "notification-sent": [{ does: "each one is held", entries: [{ kind: "notification-sent", about: "the run", failure: "no answer" }], gives: (...all) => ({ notifications: all }) }],
   "close-out-part-done": [{ does: "each part is held", entries: [{ kind: "close-out-part-done", part: "worktrees" }], gives: (...all) => ({ closeOutParts: all }) }],

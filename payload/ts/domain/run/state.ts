@@ -38,12 +38,6 @@ const TAKES_BACK: ReadonlySet<Kind> = new Set<Kind>(["halt-given", "setting-with
 /** An entry as the state holds it: its members and when it was added. */
 const said = <One extends Entry>(at: RunEntry["at"], { kind: _, ...members }: One): { readonly at: RunEntry["at"] } & Omit<One, "kind"> => ({ at, ...members });
 
-/** What is given again stands last, as what was given last. */
-function stand<Key, Value>(all: Map<Key, Value>, key: Key, value: Value): void {
-  all.delete(key);
-  all.set(key, value);
-}
-
 type OfTask = Of<"task-started" | "task-dropped" | "task-ready" | "landing-prepared" | "landed" | "landing-returned">;
 
 /** The task after one more entry on it, or why that entry does not count. `place` is the one a task gets that begins to wait. */
@@ -114,7 +108,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         orchestrator = entry.session;
         return null;
       case "setting-chosen":
-        stand(settings, entry.setting, said(at, entry));
+        settings.set(entry.setting, said(at, entry));
         return null;
       case "setting-withdrawn":
         return settings.delete(entry.setting) ? null : "names-nothing";
@@ -124,7 +118,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
 
       case "reply-awaited":
-        stand(replies, entry.reply, { ...said(at, entry), shown: false, used: replyUses.get(entry.reply) ?? null });
+        replies.set(entry.reply, { ...said(at, entry), shown: false, used: replyUses.get(entry.reply) ?? null });
         return null;
       case "reply-shown": {
         const reply = replies.get(entry.reply);
@@ -133,12 +127,12 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
       }
       case "approval-given":
-        stand(entry.early ? approvals.early : approvals.itself, entry.of, said(at, entry));
+        (entry.early ? approvals.early : approvals.itself).set(entry.of, said(at, entry));
         return null;
       case "approval-withdrawn":
         return (entry.early ? approvals.early : approvals.itself).delete(entry.of) ? null : "names-nothing";
       case "decision-put":
-        stand(decisions, entry.decision, { ...said(at, entry), ruled: null });
+        decisions.set(entry.decision, { ...said(at, entry), ruled: null });
         return null;
       case "decision-ruled": {
         const decision = decisions.get(entry.decision);
@@ -149,7 +143,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
       }
       case "standing-ruling-given":
-        stand(rulings, entry.ruling, said(at, entry));
+        rulings.set(entry.ruling, said(at, entry));
         return null;
       case "standing-ruling-withdrawn":
         return rulings.delete(entry.ruling) ? null : "names-nothing";
@@ -164,7 +158,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         halt = null;
         return null;
       case "instruction-given":
-        stand(instructions, entry.instruction, { ...said(at, entry), shownTo: new Set<AgentId>(), settled: null });
+        instructions.set(entry.instruction, { ...said(at, entry), shownTo: new Set<AgentId>(), settled: null });
         return null;
       case "instruction-shown": {
         const instruction = instructions.get(entry.instruction);
@@ -184,14 +178,14 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         overrides.push(said(at, entry));
         return null;
       case "standing-permission-given":
-        stand(permissions, entry.permission, said(at, entry));
+        permissions.set(entry.permission, said(at, entry));
         return null;
       case "standing-permission-withdrawn":
         return permissions.delete(entry.permission) ? null : "names-nothing";
       case "allowance-raised": {
         const { allowance } = entry;
         if (!isAllowance(allowance)) return "not-known";
-        stand(allowances, allowance, { ...said(at, entry), allowance });
+        allowances.set(allowance, { ...said(at, entry), allowance });
         return null;
       }
       case "action-permitted":
@@ -201,7 +195,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         criterionTests.push(said(at, entry));
         return null;
       case "open-question-asked":
-        stand(questions, entry.question, said(at, entry));
+        questions.set(entry.question, said(at, entry));
         return null;
       case "open-question-closed":
         return questions.delete(entry.question) ? null : "names-nothing";
@@ -238,7 +232,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         resolutions.push(said(at, entry));
         return null;
       case "opinion-asked":
-        stand(opinions, entry.opinion, { asked: said(at, entry), given: null });
+        opinions.set(entry.opinion, { asked: said(at, entry), given: null });
         return null;
       case "opinion-given": {
         const opinion = opinions.get(entry.opinion);
@@ -252,7 +246,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
         return null;
       case "pending-action-acknowledged": {
         const ofAction = acknowledged.get(entry.action) ?? new Map<string, RunState["pendingActionsAcknowledged"][number]>();
-        stand(ofAction, entry.about, said(at, entry));
+        ofAction.set(entry.about, said(at, entry));
         acknowledged.set(entry.action, ofAction);
         return null;
       }
