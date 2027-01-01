@@ -7,8 +7,8 @@ import { promisify } from "node:util";
 import type { RawText } from "../core/calls.ts";
 import type { OwnedPath } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { codeOf } from "../kit/fs.ts";
-import { type Deadline, type GhProgram, type NotRun, start } from "./start.ts";
+import { codeOf } from "./paths.ts";
+import { type Deadline, type GhProgram, type NoAnswer, type NotRun, start } from "./start.ts";
 
 /** The host a token of the project's account is for. gh is asked for one of this host, and sends it to no other. */
 export const CODE_HOST = "github.com";
@@ -35,10 +35,10 @@ export interface GhCommand<Gives> {
   readonly repository: Repository;
   readonly words: readonly string[];
   /** What gh printed, as a value, or nothing where it is not what the command prints. */
-  readonly reads: (out: string) => Gives | undefined;
+  readonly reads: (out: RawText) => Gives | undefined;
 }
 /** The repository goes in last, so that no command can be listed without it. */
-function command<Gives>({ host, owner, name }: Repository, words: readonly string[], reads: (out: string) => Gives | undefined): GhCommand<Gives> {
+function command<Gives>({ host, owner, name }: Repository, words: readonly string[], reads: (out: RawText) => Gives | undefined): GhCommand<Gives> {
   return { [LISTED]: true, repository: { host, owner, name }, words: [...words, "--repo", `${host}/${owner}/${name}`], reads };
 }
 
@@ -67,7 +67,7 @@ export const COMMANDS = {
 
   openPullRequest: (repository: Repository, { head, base, title, body, draft }: { readonly head: string; readonly base: string; readonly title: string; readonly body: string; readonly draft: boolean }) =>
     command(repository, ["pr", "create", "--head", head, "--base", base, "--title", title, "--body", body, ...(draft ? ["--draft"] : [])], (out) =>
-      pullRequestAt(out.split("\n").findLast((line) => /^https?:\/\//.test(line)))),
+      pullRequestAt(out.raw.split("\n").findLast((line) => /^https?:\/\//.test(line)))),
 
   /** One recorded pull request. It is asked by its number, since another may have carried the same branch since. */
   readPullRequest: (repository: Repository, { number }: { readonly number: number }) =>
@@ -85,9 +85,9 @@ function pullRequestAt(url: unknown): PullRequest | undefined {
   const number = typeof url === "string" ? /^https?:\/\/\S+\/pull\/(\d+)$/.exec(url)?.[1] : undefined;
   return typeof url !== "string" || number === undefined ? undefined : { number: Number(number), url };
 }
-function parsed(text: string): unknown {
+function parsed({ raw }: RawText): unknown {
   try {
-    return JSON.parse(text) as unknown;
+    return JSON.parse(raw) as unknown;
   } catch {
     return undefined;
   }
@@ -106,15 +106,12 @@ export interface Gh {
 }
 
 export type NotAnswered =
-  | NotRun
+  | NotRun | NoAnswer
   /** Nothing was started: this folder, or one above it, holds a git directory. */
   | { readonly why: "in-a-repository"; readonly folder: string }
   | { readonly why: "folder-unread"; readonly folder: string; readonly code: string }
-  | { readonly why: "refused"; readonly code: number; readonly said: string }
-  /** It ended well, and what it printed is not what the command prints. */
-  | { readonly why: "not-understood"; readonly said: string }
   /** The project names an account, and nothing was started in its name: gh has no token for it, or its token is for no such host. */
-  | { readonly why: "no-token"; readonly account: string; readonly said: string }
+  | { readonly why: "no-token"; readonly account: string; readonly said: RawText }
   | { readonly why: "not-the-accounts-host"; readonly account: string; readonly host: string };
 
 export async function askHost<Gives>(gh: Gh, { repository, words, reads }: GhCommand<Gives>, deadline: Deadline): Promise<Result<Gives, NotAnswered>> {
@@ -143,18 +140,18 @@ async function accountToken(gh: Gh, deadline: Deadline): Promise<Result<RawText 
   if (account === null) return succeeded(null);
   const said = await run(gh, { only: null }, ["auth", "token", "--hostname", CODE_HOST, "--user", account], deadline);
   if (!said.ok) return said.error.why === "refused" ? failed({ why: "no-token", account, said: said.error.said }) : said;
-  const raw = said.value.trim();
-  return raw === "" ? failed({ why: "no-token", account, said: "" }) : succeeded({ raw });
+  const raw = said.value.raw.trim();
+  return raw === "" ? failed({ why: "no-token", account, said: { raw: "" } }) : succeeded({ raw });
 }
 
 /** The one start of gh. */
-async function run(gh: Gh, tokens: GhProgram["tokens"], words: readonly string[], deadline: Deadline): Promise<Result<string, NotAnswered>> {
+async function run(gh: Gh, tokens: GhProgram["tokens"], words: readonly string[], deadline: Deadline): Promise<Result<RawText, NotAnswered>> {
   const folder = await outsideRepositories(gh.folder);
   if (!folder.ok) return folder;
   const ran = await start({ gh: gh.program, tokens }, words, { folder: folder.value, deadline });
   if (!ran.ok) return ran;
   const { code, out, err } = ran.value;
-  return code === 0 ? succeeded(out.toString()) : failed({ why: "refused", code, said: err.trim() });
+  return code === 0 ? succeeded(out) : failed({ why: "refused", code, said: { raw: err.raw.trim() } });
 }
 
 /** The folder, made where it is not there, once it is known to lie in no repository. */

@@ -1,23 +1,30 @@
 // Which programs the core can start at all: those of one closed list, by one function. Its own reading, matching and rewriting of text
 // it does itself.
 import "../preload.ts";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, expectTypeOf, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { RawText } from "../../payload/ts/core/calls.ts";
 import type { OwningFolder } from "../../payload/ts/core/ids.ts";
-import { askHost, COMMANDS } from "../../payload/ts/system/gh.ts";
-import { ownIds, readProcesses } from "../../payload/ts/system/processes.ts";
+import { failed } from "../../payload/ts/core/result.ts";
+import type { FactValue } from "../../payload/ts/core/rule.ts";
+import { askHost, COMMANDS, type GhCommand, type NotAnswered } from "../../payload/ts/system/gh.ts";
+import { ownIds, readProcesses, type Unlisted } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
-import { start } from "../../payload/ts/system/start.ts";
+import { type Ran, start } from "../../payload/ts/system/start.ts";
 import { sources } from "../shape/sources.ts";
 import { ghStandIn } from "../support/gh-stand-in.ts";
+import { codeHost, git } from "../support/host.ts";
 
 const START = "payload/ts/system/start.ts";
 const fresh = (): string => realpathSync(mkdtempSync(join(tmpdir(), "tools-")));
 const PATH = process.env["PATH"];
-afterEach(() => { process.env["PATH"] = PATH; });
+afterEach(() => {
+  process.env["PATH"] = PATH;
+  delete process.env["CLAUDE_PROJECT_DIR"];
+});
 
 /** A way to start a process, in any file but the one that does. The translated program's own kit is left out: the core has no part in its starts. */
 const STARTS = /["'`](?:node:)?(?:child_process|cluster|worker_threads)["'`]|\bbun:ffi\b|\bBun\s*\.\s*(?:spawn\w*|\$)|["'`]bun["'`]|\.execve\b/;
@@ -69,8 +76,8 @@ describe("TOOLS", () => {
     const { core, host } = ownIds();
     const listed = await readProcesses([core, host], deadlineIn(20_000));
     expect(listed.ok && [...listed.value.keys()].sort()).toEqual([core, host].sort());
-    const git = await start("git", ["--version"], { folder: home, deadline: deadlineIn(20_000) });
-    expect(git.ok && git.value.out.toString()).toStartWith("git version ");
+    const ran = await start("git", ["--version"], { folder: home, deadline: deadlineIn(20_000) });
+    expect(ran.ok && ran.value.out.raw).toStartWith("git version ");
     expect(readdirSync(witnesses)).toEqual([]);
 
     // The planted ones can be seen: one asked for by its name is the planted one.
@@ -87,15 +94,15 @@ describe("START", () => {
   };
   const run = (gh: string, folder = fresh(), words: readonly string[] = []): ReturnType<typeof start> => start({ gh, tokens: "environment" }, words, { folder, deadline: deadlineIn(20_000) });
 
-  test("it gives the code, every byte of the output and the words of the error, and each argument arrives as it was", async () => {
+  test("it gives the code, the whole output and the words of the error, and each argument arrives as it was", async () => {
     const words = ["two words", "", "$HOME `a` 'b' \"c\"", "-n", "é\n"];
     const ran = await run(script("printf '%s|' \"$@\"; printf 'why\\n' >&2; exit 3"), fresh(), words);
-    expect(ran.ok && { ...ran.value, out: ran.value.out.toString() }).toEqual({ code: 3, out: words.map((word) => `${word}|`).join(""), err: "why\n" });
+    expect(ran).toEqual({ ok: true, value: { code: 3, out: { raw: words.map((word) => `${word}|`).join("") }, err: { raw: "why\n" } } });
 
     const long = await run(script("head -c 3000000 /dev/zero; printf '\\377'"));
-    expect(long.ok && [long.value.out.length, long.value.out.at(-1)]).toEqual([3_000_001, 255]);
+    expect(long.ok && [long.value.out.raw.length, long.value.out.raw.at(-1)]).toEqual([3_000_001, "\ufffd"]);
     const quiet = await run(script("cat; pwd"), "/");
-    expect(quiet.ok && quiet.value.out.toString()).toBe("/\n");
+    expect(quiet.ok && quiet.value.out.raw).toBe("/\n");
   });
 
   test("a start that fails says why", async () => {
@@ -115,10 +122,10 @@ describe("START", () => {
       const planted = join(folder, "planted");
       for (const name of ["git", "env"]) writeFileSync(join(folder, name), `#!/bin/sh\n: > '${planted}'\n`, { mode: 0o755 });
       process.env["PATH"] = `.::./:${PATH}`;
-      const git = await start("git", ["--version"], { folder, deadline: deadlineIn(20_000) });
-      expect(git.ok && git.value.out.toString()).toStartWith("git version ");
+      const found = await start("git", ["--version"], { folder, deadline: deadlineIn(20_000) });
+      expect(found.ok && found.value.out.raw).toStartWith("git version ");
       const ran = await run(script("env"), folder);
-      const names = ran.ok ? ran.value.out.toString().split("\n").map((line) => String(line.split("=")[0])) : [];
+      const names = ran.ok ? ran.value.out.raw.split("\n").map((line) => String(line.split("=")[0])) : [];
       expect(existsSync(planted)).toBe(false);
       expect(names).toContain("HOME");
       expect(names).toContain("GH_PROMPT_DISABLED");
@@ -127,5 +134,135 @@ describe("START", () => {
       delete process.env["BIONIC_TEST_SECRET"];
       delete process.env["GIT_DIR"];
     }
+  });
+});
+
+describe("PRINTED", () => {
+  test("what a program printed is raw text wherever it is handed on, and no fact, kept text or wording takes it", () => {
+    expectTypeOf<Ran>().toEqualTypeOf<{ readonly code: number; readonly out: RawText; readonly err: RawText }>();
+    expectTypeOf<Parameters<GhCommand<unknown>["reads"]>>().toEqualTypeOf<[out: RawText]>();
+    expectTypeOf<Extract<NotAnswered | Unlisted, { readonly said: unknown }>["said"]>().toEqualTypeOf<RawText>();
+    // Were it a string again, each of these would compile the other way.
+    expectTypeOf<string>().toExtend<FactValue>();
+    expectTypeOf<Ran["out"] | Ran["err"]>().not.toExtend<FactValue>();
+    expectTypeOf<Ran["out"] | Ran["err"]>().not.toExtend<string>();
+  });
+});
+
+describe("PLACE", () => {
+  /** A program that leaves a witness when it runs, and prints the path it was given. */
+  function plant(folder: string, name: string): string {
+    mkdirSync(folder, { recursive: true });
+    const path = join(folder, name);
+    writeFileSync(path, `#!/bin/sh\n: > '${folder}/ran'\necho "$PATH"\n`, { mode: 0o755 });
+    return path;
+  }
+  const ran = (planted: string): boolean => existsSync(join(planted, "..", "ran"));
+  const version = (folder: string): ReturnType<typeof start> => start("git", ["--version"], { folder, deadline: deadlineIn(20_000) });
+
+  interface Case {
+    /** Where the program is planted, where the path or the adapter says it is, and where it is started. */
+    readonly planted: string;
+    readonly named: string;
+    readonly folder: string;
+  }
+  const cases: readonly (readonly [string, () => Case])[] = [
+    ["a folder of the project", () => {
+      const { clone } = codeHost();
+      const planted = plant(join(clone, "node_modules/.bin"), "git");
+      return { planted, named: planted, folder: clone };
+    }],
+    ["a folder of the project, started deep in it", () => {
+      const { clone } = codeHost();
+      const planted = plant(join(clone, "bin"), "git");
+      mkdirSync(join(clone, "a/b"), { recursive: true });
+      return { planted, named: planted, folder: join(clone, "a/b") };
+    }],
+    ["the project, by a link that stands elsewhere", () => {
+      const { clone } = codeHost();
+      const planted = plant(join(clone, "bin"), "git");
+      const named = join(fresh(), "git");
+      symlinkSync(planted, named);
+      return { planted, named, folder: clone };
+    }],
+    ["the project, in a repository of its own", () => {
+      const { clone } = codeHost();
+      git("/", "init", "-q", join(clone, "nested"));
+      const planted = plant(join(clone, "nested/bin"), "git");
+      return { planted, named: planted, folder: clone };
+    }],
+    ["another worktree of the project, far from it", () => {
+      const { clone } = codeHost();
+      const far = join(fresh(), "far");
+      git(clone, "worktree", "add", "-q", "--detach", far);
+      const planted = plant(join(far, "bin"), "git");
+      return { planted, named: planted, folder: clone };
+    }],
+    ["the project, started in another worktree of it", () => {
+      const { clone } = codeHost();
+      const far = join(fresh(), "far");
+      git(clone, "worktree", "add", "-q", "--detach", far);
+      const planted = plant(join(clone, "bin"), "git");
+      return { planted, named: planted, folder: far };
+    }],
+    ["a project with no git folder, started outside it", () => {
+      const project = fresh();
+      process.env["CLAUDE_PROJECT_DIR"] = project;
+      const planted = plant(join(project, "bin"), "git");
+      return { planted, named: planted, folder: fresh() };
+    }],
+    ["another worktree of the project Claude Code names, started outside both", () => {
+      const { clone } = codeHost();
+      const far = join(fresh(), "far");
+      git(clone, "worktree", "add", "-q", "--detach", far);
+      process.env["CLAUDE_PROJECT_DIR"] = clone;
+      const planted = plant(join(far, "bin"), "git");
+      return { planted, named: planted, folder: fresh() };
+    }],
+  ];
+  for (const [where, made] of cases) {
+    test(`a git that lies in ${where} is refused by its place and does not run, and neither does a gh`, async () => {
+      const { planted, named, folder } = made();
+      const refused = failed({ why: "in-the-project" as const, place: planted });
+      process.env["PATH"] = `${join(named, "..")}:${PATH}`;
+      expect(await version(folder)).toEqual(refused);
+      expect(await start({ gh: named, tokens: "environment" }, [], { folder, deadline: deadlineIn(20_000) })).toEqual(refused);
+      expect(await start({ gh: "git", tokens: "environment" }, [], { folder, deadline: deadlineIn(20_000) })).toEqual(refused);
+      expect(ran(planted)).toBe(false);
+      // By its bare name it is the planted one that runs.
+      spawnSync("git", ["--version"], { cwd: folder, env: { PATH: process.env["PATH"] } });
+      expect(ran(planted)).toBe(true);
+    });
+  }
+
+  test("a program outside the project runs, is told the name it was asked for by, and looks for others in no place of the project", async () => {
+    const { clone } = codeHost();
+    const tools = fresh();
+    const [theirs, elsewhere] = [join(clone, "node_modules/.bin"), fresh()];
+    mkdirSync(theirs, { recursive: true });
+    const linked = join(fresh(), "linked");
+    symlinkSync(theirs, linked);
+    const gh = plant(tools, "gh");
+    process.env["PATH"] = `${theirs}:${linked}:${elsewhere}:/usr/bin:/bin`;
+    const said = await start({ gh, tokens: "environment" }, [], { folder: clone, deadline: deadlineIn(20_000) });
+    expect(said.ok && said.value.out.raw).toBe(`${elsewhere}:/usr/bin:/bin\n`);
+    const found = await version(clone);
+    expect(found.ok && found.value.out.raw).toStartWith("git version ");
+
+    const many = join(tools, "many");
+    symlinkSync("/bin/sh", many);
+    const named = await start({ gh: many, tokens: "environment" }, ["-c", 'echo "$0"'], { folder: clone, deadline: deadlineIn(20_000) });
+    expect(named.ok && named.value.out.raw).toBe(`${many}\n`);
+  });
+
+  test("what is no program is passed over, and where the path holds none the start says so", async () => {
+    const [one, two] = [fresh(), fresh()];
+    mkdirSync(join(one, "git"));
+    writeFileSync(join(two, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o644 });
+    process.env["PATH"] = `${one}:${two}:${PATH}`;
+    const found = await version(one);
+    expect(found.ok && found.value.out.raw).toStartWith("git version ");
+    process.env["PATH"] = `${one}:${two}`;
+    expect(await version(one)).toEqual(failed({ why: "no-program" }));
   });
 });

@@ -1,5 +1,6 @@
 // The system's list of processes, asked about by id. Whether a session, the holder of a slot or the holder of a claim still runs is
 // answered from here; none of them is ever signalled.
+import type { RawText } from "../core/calls.ts";
 import type { ProcessIdentity } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { parseTimestamp } from "../core/time.ts";
@@ -14,7 +15,7 @@ export interface Running {
 export type Processes = ReadonlyMap<number, Running>;
 
 /** The list could not be read, which says nothing of any process. */
-export type Unlisted = NotRun | { readonly why: "unread"; readonly said: string };
+export type Unlisted = NotRun | { readonly why: "unread"; readonly said: RawText };
 
 /** The ids of this process and of the one that started it, which is Claude Code's. */
 export const ownIds = (): { readonly core: number; readonly host: number } => ({ core: process.pid, host: process.ppid });
@@ -25,14 +26,13 @@ const COLUMNS = ["pid", "stat", "lstart", "comm"].flatMap((column) => ["-o", `${
 export async function readProcesses(pids: readonly number[], deadline: Deadline): Promise<Result<Processes, Unlisted>> {
   const asked = pids.filter((pid) => Number.isSafeInteger(pid) && pid > 0);
   if (asked.length === 0) return succeeded(new Map());
-  let said = "";
+  let said: RawText = { raw: "" };
   // One id past what the system can have makes it refuse them all. The whole list, which costs ten times as much, has no such id.
   for (const which of [["-p", asked.join(",")], ["-A"]]) {
     const ran = await start("ps", [...which, ...COLUMNS], { folder: "/", deadline });
     if (!ran.ok) return ran;
     const { code, out, err } = ran.value;
-    const text = out.toString();
-    if (code === 0 || (text === "" && err === "")) return listed(text);
+    if (code === 0 || (out.raw === "" && err.raw === "")) return listed(out);
     said = err;
   }
   return failed({ why: "unread", said });
@@ -44,12 +44,12 @@ export const isRunning = (who: ProcessIdentity, processes: Processes): boolean =
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** A line of another form fails the whole reading, or its process would pass for one that has ended. */
-function listed(text: string): Result<Processes, Unlisted> {
+function listed({ raw }: RawText): Result<Processes, Unlisted> {
   const found = new Map<number, Running>();
-  for (const line of text.split("\n").filter((one) => one.trim() !== "")) {
+  for (const line of raw.split("\n").filter((one) => one.trim() !== "")) {
     const [, pid, state, month = "", day = "", time, year, program] = /^ *(\d+) +(\S+) +\w+ +(\w+) +(\d+) +([\d:]+) +(\d+) *(.*)$/.exec(line) ?? [];
     const startedAt = parseTimestamp(`${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, "0")}-${day.padStart(2, "0")}T${time}Z`);
-    if (pid === undefined || state === undefined || program === undefined || !startedAt.ok) return failed({ why: "unread", said: line });
+    if (pid === undefined || state === undefined || program === undefined || !startedAt.ok) return failed({ why: "unread", said: { raw: line } });
     if (!state.startsWith("Z")) found.set(Number(pid), { who: { pid: Number(pid), startedAt: startedAt.value }, program });
   }
   return succeeded(found);
