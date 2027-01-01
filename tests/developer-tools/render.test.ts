@@ -1,0 +1,231 @@
+// The pages as the renderer makes them: those the repository holds are what their templates and blocks give, and no shell file is read.
+import "../preload.ts";
+import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ROLE_NAMES } from "../../payload/ts/domain/agents/roles.ts";
+import { FIRST_PRINCIPLES, PLAN_EDIT_HOW } from "../../payload/ts/messages/phrases.ts";
+import { FINAL_BUILD, fileAt } from "../../tools/ts/recorded.ts";
+import { onDisk, rendering, SUMS, sumsOf, type Tree, UNITS, wrongWith } from "../../tools/ts/render.ts";
+import { ROOT } from "../../tools/ts/sandbox.ts";
+import { git } from "../support/host.ts";
+
+const PLUGIN = "payload/.claude-plugin/plugin.json";
+
+describe("RENDER", () => {
+  const fresh = rendering(onDisk(ROOT));
+
+  test("every page the repository holds is the one its template and blocks give", () => {
+    expect(fresh.faults).toEqual([]);
+    expect([...fresh.pages.keys()].filter((path) => path.startsWith("agents/"))).toEqual([...ROLE_NAMES].sort().map((role) => `agents/${role}.md`));
+    expect([...fresh.pages.keys()]).toEqual(expect.arrayContaining(["payload/commands/help.md", "payload/context/survival.md", "skills/canonical-sdlc/SKILL.md", "skills/canonical-sdlc/steps/9.md"]));
+    expect(wrongWith(fresh.pages, onDisk(ROOT))).toEqual([]);
+  });
+
+  test("a page that says it was made has a template", () => {
+    const made = UNITS.flatMap(({ pages }) => readdirSync(join(ROOT, pages)).map((name) => `${pages}/${name}`)).filter((path) => path.endsWith(".md") && readFileSync(join(ROOT, path), "utf8").includes("<!-- GENERATED FILE"));
+    expect(made.sort()).toEqual([...fresh.pages.keys()].sort());
+  });
+
+  // The sums are written once, when the last page has changed. Until then a page may have the sum it had in the release, and no other.
+  test("the file of sums has a line for each page, with the page's sum or the one it had in the release", () => {
+    const held = readFileSync(join(ROOT, SUMS), "utf8").split("\n");
+    const now = sumsOf(fresh.pages).split("\n");
+    const released = sumsOf(new Map([...fresh.pages.keys()].map((path) => [path, fileAt(FINAL_BUILD, path)]))).split("\n");
+    expect(held.length).toBe(now.length);
+    expect(held.filter((line, at) => line !== now[at] && line !== released[at])).toEqual([]);
+  });
+
+  test("the renderer reads the templates, the blocks and the plugin's declaration, and nothing else", () => {
+    const disk = onDisk(ROOT);
+    const read = new Set<string>();
+    rendering({ ...disk, read: (path) => (read.add(path), disk.read(path)) });
+    expect([...read].filter((path) => !/^agents-src\/(?:templates\/.+\.md\.tmpl|blocks\/[\w-]+\.md)$/.test(path))).toEqual([PLUGIN]);
+    expect(read.size).toBeGreaterThan(fresh.pages.size);
+  });
+});
+
+describe("the making of a page", () => {
+  const ROLE = (name: string): string => `---\nname: ${name}\ndescription: What ${name} does, a: b. More of it.\nmodel: opus\neffort: high\n---\n<!-- GENERATED-HEADER -->\n`;
+  const SKILL = "agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl";
+  const FILES: Readonly<Record<string, string>> = {
+    [PLUGIN]: '{ "version": "3.0.0-$&" }',
+    "agents-src/blocks/one-block.md": "First @@PLAN_EDIT_HOW@@.\n\nlast\n\n\n",
+    ...Object.fromEntries(ROLE_NAMES.map((name) => [`agents-src/templates/${name}.md.tmpl`, ROLE(name)])),
+    "agents-src/templates/commands/help.md.tmpl": "<!-- GENERATED-HEADER -->\n<!-- AGENT-ROSTER -->\n@@PLUGIN_VERSION@@ and @@PLUGIN_VERSION@@\n",
+    [SKILL]: "<!-- GENERATED-HEADER -->\n<!-- INJECT: one-block -->\n@@FIRST_PRINCIPLES@@\r\nno line end",
+    "agents-src/templates/skills/canonical-sdlc/dispatch.md.tmpl": "<!-- GENERATED-HEADER -->\n",
+    "agents-src/templates/context/survival.md.tmpl": "<!-- GENERATED-HEADER -->\n",
+    "agents-src/templates/context/survival-2.md.tmpl": "<!-- GENERATED-HEADER -->\n",
+    "agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl": "<!-- GENERATED-HEADER -->\n",
+  };
+  /** The tree with files changed, or taken out where null is given. */
+  function tree(changes: Readonly<Record<string, string | null>> = {}): Tree {
+    const files = new Map(Object.entries({ ...FILES, ...changes }).filter((one): one is [string, string] => one[1] !== null));
+    return {
+      read: (path) => files.get(path) ?? null,
+      names: (folder) => [...files.keys()].filter((path) => path.startsWith(`${folder}/`)).map((path) => path.slice(folder.length + 1)).filter((name) => !name.includes("/")),
+    };
+  }
+
+  test("the header, a block, the roles and the phrases each stand where the template has their mark", () => {
+    const { pages, faults } = rendering(tree());
+    expect(faults).toEqual([]);
+    expect(pages.get("skills/canonical-sdlc/SKILL.md")).toBe([
+      `<!-- GENERATED FILE — DO NOT EDIT. Rendered by agents-src/render.sh from ${SKILL}. -->`,
+      "<!-- ONE-BLOCK-BEGIN -->", `First ${PLAN_EDIT_HOW}.`, "", "last", "<!-- ONE-BLOCK-END -->", `${FIRST_PRINCIPLES}\r`, "no line end", "",
+    ].join("\n"));
+    expect(pages.get("payload/commands/help.md")).toBe([
+      "<!-- GENERATED FILE — DO NOT EDIT.",
+      "     Rendered from agents-src/templates/commands/help.md.tmpl and the shared blocks in",
+      "     agents-src/blocks/. Edit those, then re-render; the render check goes red whenever",
+      "     this file and its sources disagree. -->",
+      ...["auditor", "critic", "implementor", "researcher", "senior-implementor", "test-runner"].map((name) => `| \`${name}\` | opus · high | What ${name} does, a: b |`),
+      "3.0.0-$& and 3.0.0-$&", "",
+    ].join("\n"));
+    expect(pages.get("payload/context/survival.md")).toBe([
+      "<!-- GENERATED FILE — DO NOT EDIT.",
+      "     Rendered by agents-src/render.sh from agents-src/templates/context/survival.md.tmpl and the shared",
+      "     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`. -->", "",
+    ].join("\n"));
+  });
+
+  test("the pages come in one order on every machine, a small letter beside its large one", () => {
+    expect([...rendering(tree()).pages.keys()].slice(ROLE_NAMES.length)).toEqual([
+      "payload/commands/help.md", "skills/canonical-sdlc/dispatch.md", "skills/canonical-sdlc/SKILL.md",
+      "payload/context/survival-2.md", "payload/context/survival.md", "skills/canonical-sdlc/steps/0.md",
+    ]);
+  });
+
+  test("a template beside the roles that is no role, a hidden file and a file of another name give no page", () => {
+    const { pages, faults } = rendering(tree({ "agents-src/templates/helper.md.tmpl": ROLE("helper"), "agents-src/templates/context/.survival.md.tmpl": "", "agents-src/templates/context/more.md": "" }));
+    expect([...pages.keys()]).toEqual([...rendering(tree()).pages.keys()]);
+    expect(faults).toEqual([]);
+  });
+
+  const CRITIC = "agents-src/templates/critic.md.tmpl";
+  const HELP = "agents-src/templates/commands/help.md.tmpl";
+  const line = (text: string): string => `<!-- GENERATED-HEADER -->\n${text}\n`;
+  const faulty: readonly (readonly [name: string, changes: Readonly<Record<string, string | null>>, faults: readonly string[]])[] = [
+    ["a block that is not there", { [SKILL]: line("<!-- INJECT: none -->") }, [`${SKILL}: it takes the block none, and agents-src/blocks/none.md is not there`]],
+    ["no header", { [SKILL]: "words\n" }, [`${SKILL}: it has 0 lines <!-- GENERATED-HEADER -->, and a page has one`]],
+    ["two headers", { [SKILL]: line("<!-- GENERATED-HEADER -->") }, [`${SKILL}: it has 2 lines <!-- GENERATED-HEADER -->, and a page has one`]],
+    ["a name that stands for nothing", { [SKILL]: line("so @@PLUGIN_VERSON@@") }, [`${SKILL}: @@PLUGIN_VERSON@@ stands for nothing`]],
+    ["such a name in small letters", { [SKILL]: line("so @@plugin-version@@") }, [`${SKILL}: @@plugin-version@@ stands for nothing`]],
+    ["such a name in a block", { "agents-src/blocks/one-block.md": "@@constructor@@" }, [`${SKILL}: @@constructor@@ stands for nothing`]],
+    ...["<!-- INJECT:one-block -->", "<!-- INJECT: one-block-->", "  <!-- INJECT: one-block -->", "<!--INJECT: one-block -->", "<!-- INJECT: one-block --> ", "<!-- INJECT: one-block -->\r", "<!-- inject: one-block -->", "<!-- INJECT -->", "<!-- INJECT: -->", "<!-- AGENT-ROSTER-->", "<!-- AGENT-ROSTER: all -->", " <!-- GENERATED-HEADER -->"]
+      .map((mark): readonly [string, Readonly<Record<string, string>>, readonly string[]] => [`the mark ${JSON.stringify(mark)}`, { [SKILL]: line(mark) }, [`${SKILL}: no mark is written so: ${mark.trim()}`]]),
+    ["a mark in a block", { "agents-src/blocks/one-block.md": "so\n<!-- INJECT: one-block -->\n" }, [`${SKILL}: no mark is written so: <!-- INJECT: one-block -->`]],
+    ["a plugin that is not there", { [PLUGIN]: null }, [`${HELP}: ${PLUGIN} states no version`]],
+    ["a plugin with no version", { [PLUGIN]: '{ "name": "bionic" }' }, [`${HELP}: ${PLUGIN} states no version`]],
+    ["a plugin with an empty version", { [PLUGIN]: '{ "version": "" }' }, [`${HELP}: ${PLUGIN} states no version`]],
+    ["a role with no template", { [CRITIC]: null }, [`${HELP}: ${CRITIC} states no model, effort or description`]],
+    ["a role that lacks a setting", { [CRITIC]: ROLE("critic").replace("effort: high\n", "") }, [`${HELP}: ${CRITIC} states no model, effort or description`]],
+    ["a role with an empty setting", { [CRITIC]: ROLE("critic").replace("model: opus", "model:") }, [`${HELP}: ${CRITIC} states no model, effort or description`]],
+    ["a folder with no template", { "agents-src/templates/skills/canonical-sdlc/steps/0.md.tmpl": null }, ["agents-src/templates/skills/canonical-sdlc/steps: no template is there"]],
+  ];
+  for (const [name, changes, faults] of faulty) {
+    test(`it says what is wrong: ${name}`, () => {
+      expect(rendering(tree(changes)).faults).toEqual(faults);
+    });
+  }
+
+  test("a page that differs is named with its first line that does, and one that is not there is named too", () => {
+    const pages = new Map([["a.md", "one\ntwo\n"], ["b.md", "one\n"], ["c.md", "one\n"], ["d.md", "one\n"]]);
+    expect(wrongWith(pages, tree({ "a.md": "one\n2\n", "c.md": "one\n", "d.md": "one" }))).toEqual([
+      'a.md:2: it has "2", and its sources give "two"', "b.md: it is not there", 'd.md:2: it has nothing, and its sources give ""',
+    ]);
+  });
+});
+
+describe("the command", () => {
+  /** What the renderer needs, and the pages: a repository of its own with no shell file in it. */
+  function copied(): { readonly root: string; readonly render: (...words: readonly string[]) => { readonly code: number | null; readonly out: string; readonly err: string } } {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "render-")));
+    const needed = [PLUGIN, SUMS, "payload/ts", "tools/ts", "tools/record/COMMIT", "agents-src/blocks", "agents-src/templates", ...rendering(onDisk(ROOT)).pages.keys()];
+    for (const path of needed) cpSync(join(ROOT, path), join(root, path), { recursive: true });
+    expect(readdirSync(root, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".sh"))).toEqual([]);
+    return {
+      root,
+      render: (...words) => {
+        const ran = spawnSync(process.execPath, [join(root, "tools/ts/render.ts"), ...words], { cwd: tmpdir(), encoding: "utf8" });
+        return { code: ran.status, out: ran.stdout, err: ran.stderr };
+      },
+    };
+  }
+  const BLOCK = "agents-src/blocks/severity.md";
+  const PAGE = "payload/context/severity.md";
+  const change = (root: string, path: string, text: string): void => { writeFileSync(join(root, path), text, { flag: "a" }); };
+
+  test("with no shell file there it makes the pages and the sums, and the check finds each that is not what its sources give", () => {
+    const { root, render } = copied();
+    expect(render("--sums").code).toBe(0);
+    expect(render("--check")).toEqual({ code: 0, out: `render: ${rendering(onDisk(root)).pages.size} pages and ${SUMS} are what their sources give\n`, err: "" });
+
+    change(root, BLOCK, "one more line\n");
+    const before = readFileSync(join(root, PAGE), "utf8");
+    const found = render("--check");
+    expect([found.code, found.err.split("\n").slice(0, 2).map((line) => line.replace(/: .*/, ""))]).toEqual([1, [expect.stringMatching(new RegExp(`^${PAGE}:\\d+$`)), expect.stringMatching(new RegExp(`^${SUMS}:\\d+$`))]]);
+    expect(readFileSync(join(root, PAGE), "utf8")).toBe(before);
+
+    expect(render()).toEqual({ code: 0, out: `render: wrote ${PAGE}\n`, err: "" });
+    expect(readFileSync(join(root, PAGE), "utf8")).toContain("one more line\n");
+    // The pages alone are written unless the sums are asked for.
+    expect(render("--check").err.split("\n")[0]).toStartWith(`${SUMS}:`);
+    expect(render("--sums")).toEqual({ code: 0, out: `render: wrote ${SUMS}\n`, err: "" });
+    expect(render("--check").code).toBe(0);
+    expect(render("--sums")).toEqual({ code: 0, out: "render: nothing to write\n", err: "" });
+
+    change(root, PAGE, "by hand\n");
+    expect(render("--check").err).toStartWith(`${PAGE}:`);
+  }, 30_000);
+
+  test("where one page cannot be made, none is written", () => {
+    const { root, render } = copied();
+    change(root, BLOCK, "one more line\n");
+    change(root, "agents-src/blocks/survival.md", "@@NONE@@\n");
+    const before = readFileSync(join(root, PAGE), "utf8");
+    for (const words of [[], ["--sums"], ["--check"]]) {
+      const { code, err } = render(...words);
+      expect([code, err]).toEqual([1, expect.stringContaining("agents-src/templates/context/survival.md.tmpl: @@NONE@@ stands for nothing\n")]);
+    }
+    expect(readFileSync(join(root, PAGE), "utf8")).toBe(before);
+  }, 30_000);
+
+  test("a source that is no text is named, and no sign stands for what was lost", () => {
+    const { root } = copied();
+    writeFileSync(join(root, BLOCK), Uint8Array.of(0x61, 0xff, 0x0a));
+    expect(rendering(onDisk(root)).faults).toEqual([`agents-src/templates/context/severity.md.tmpl: ${BLOCK} is no text`]);
+  });
+
+  test("against the commit it finds a source that is not in it, and a renderer that is not", () => {
+    const { root, render } = copied();
+    render("--sums");
+    for (const words of [["init", "-q"], ["config", "user.name", "a"], ["config", "user.email", "a@localhost"], ["add", "-A"], ["commit", "-q", "-m", "all"]]) git(root, ...words);
+    expect(render("--archive").code).toBe(0);
+
+    change(root, BLOCK, "one more line\n");
+    render("--sums");
+    expect(render("--check").code).toBe(0);
+    const found = render("--archive");
+    expect([found.code, found.err.split("\n")[0]]).toEqual([1, expect.stringMatching(new RegExp(`^${PAGE}:\\d+: `))]);
+    git(root, "add", "-A");
+    expect(render("--archive").code).toBe(1);
+    git(root, "commit", "-q", "-m", "the block");
+    expect(render("--archive").code).toBe(0);
+
+    for (const path of ["tools/ts/render.ts", "payload/ts/messages/phrases.ts", "payload/ts/domain/agents/roles.ts"]) {
+      change(root, path, "// more\n");
+      expect(render("--archive").err).toBe(`${path}: it is not the one in the commit\n`);
+      git(root, "commit", "-q", "-a", "-m", path);
+    }
+  }, 60_000);
+
+  test("it takes one word of its own or none", () => {
+    for (const words of [["--chek"], ["--check", "--sums"], [""]]) {
+      expect(spawnSync(process.execPath, [join(ROOT, "tools/ts/render.ts"), ...words], { encoding: "utf8" })).toMatchObject({ status: 2, stdout: "", stderr: "usage: bun tools/ts/render.ts [--sums | --check | --archive]\n" });
+    }
+  });
+});
