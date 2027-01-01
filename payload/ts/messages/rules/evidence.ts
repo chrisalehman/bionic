@@ -1,4 +1,5 @@
 // What the rules of `domain/evidence/` say.
+import { isBlank } from "../../core/text/blanks.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/evidence/rules.ts";
 import type { Wordings } from "../wording.ts";
@@ -25,7 +26,7 @@ const MEASUREMENT: { readonly [Fault in Facts["measurement-shows-its-criterion"]
   "line-missing": ({ says }) => `it has no line “${says}:” that says anything. It has five lines: criterion, head, target, measured and result`,
   "other-criterion": ({ says }) => `it names the criterion ${says}. Give the record of this one`,
   "target-unclear": ({ says }) => `its target “${says}” cannot be compared with a figure. Write “at most”, “at least”, “under” or “over” and one number`,
-  "no-approved-target": ({ says }) => `the design, where it says what must be seen (“${says.trim()}”), does not state one target. Nothing can be held against it: have the design say one and the principal approve it`,
+  "no-approved-target": ({ says }) => `the design, where it says what must be seen (“${says}”), does not state one target. Nothing can be held against it: have the design say one and the principal approve it`,
   "other-target": ({ says, against }) => `its target is “${says}”, and the approved one is “${against}”. Measure against the approved target`,
   "measured-unclear": ({ says, against }) => `what it measured, “${says}”, cannot be compared with its target “${against}”. Write one number in the unit of the target`,
   "other-result": ({ says, against }) => `its result is “${says}”, and its own figures say otherwise (${against}). Write the result the figures give`,
@@ -35,7 +36,7 @@ const MEASUREMENT: { readonly [Fault in Facts["measurement-shows-its-criterion"]
 const WALK: { readonly [Fault in Facts["walk-record-has-its-form"]["fault"]]: Worded<"walk-record-has-its-form"> } = {
   "not-read": () => "cannot be read",
   "no-table": () => "has no table of criteria and their results",
-  "empty-cell": ({ of }) => (of.trim() === "" ? "has a row with no criterion" : `gives ${of} no result`),
+  "empty-cell": ({ of }) => (isBlank(of) ? "has a row with no criterion" : `gives ${of} no result`),
   "criterion-twice": ({ of }) => `gives ${of} twice in one table`,
   "no-result": ({ of }) => `says “${of}”, which is none of the four results`,
   "no-row": () => "has a table with no row",

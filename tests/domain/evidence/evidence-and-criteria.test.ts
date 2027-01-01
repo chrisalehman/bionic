@@ -59,13 +59,18 @@ const B = idOf("commit", "b".repeat(40));
 
 // ---- evidence
 
-const file: EvidenceFile = { path: "T1.log", is: "file", realPath: "/shop/docs/record/wave-1/T1.log", recordFolders: "/shop/docs/record" };
-cases(ruleOf("evidence-file-is-there"), wordings["evidence-file-is-there"], "never", [["no file", { ...file, is: "absent", realPath: null }, { file: "T1.log" }]], [["a file", file]]);
+const file: EvidenceFile = { path: "T1.log", is: "file", inARecordFolder: true, recordFolders: "/shop/docs/record" };
+cases(ruleOf("evidence-file-is-there"), wordings["evidence-file-is-there"], "never", [["no file", { ...file, is: "absent", inARecordFolder: false }, { file: "T1.log" }]], [["a file", file]]);
 cases(ruleOf("evidence-file-is-no-link"), wordings["evidence-file-is-no-link"], "allowed", [["a link", { ...file, is: "link" }, { file: "T1.log" }]], [["a file", file]]);
 cases(ruleOf("evidence-file-stands-in-a-record-folder"), wordings["evidence-file-stands-in-a-record-folder"], "never", [
-  ["a file elsewhere", { ...file, realPath: "/tmp/T1.log" }, { file: "T1.log", recordFolders: file.recordFolders }],
-  ["a folder whose name only begins the same", { ...file, realPath: "/shop/docs/records/T1.log" }, { file: "T1.log", recordFolders: file.recordFolders }],
-], [["a file in one", file], ["no file, which another rule refuses", { ...file, is: "absent", realPath: null }]]);
+  ["a file elsewhere", { ...file, inARecordFolder: false }, { file: "T1.log", recordFolders: file.recordFolders }],
+  ["a file elsewhere, whatever its path says", { ...file, path: "/shop/docs/record/wave-1/T1.log", inARecordFolder: false }, { file: "/shop/docs/record/wave-1/T1.log", recordFolders: file.recordFolders }],
+  ["a link that leads elsewhere", { ...file, is: "link", inARecordFolder: false }, { file: "T1.log", recordFolders: file.recordFolders }],
+], [
+  ["a file in one", file],
+  ["a file in one that was reached under another name", { ...file, path: "/SHOP/docs/record/wave-1/T1.log" }],
+  ["no file, which another rule refuses", { ...file, is: "absent", inARecordFolder: false }],
+]);
 
 cases(ruleOf("release-check-evidence-comes-from-its-run"), wordings["release-check-evidence-comes-from-its-run"], "allowed",
   [["the release check", { name: "release-check", file: "check.log" }, { file: "check.log" }]],
@@ -167,10 +172,11 @@ const wrong = { criterion: "AC-2.1", file: "start.md", against: "" };
 cases(ruleOf("measurement-shows-its-criterion"), wordings["measurement-shows-its-criterion"], "never", [
   ["a line twice", measured({}, [{ name: "measured", says: "900 ms" }]), { ...wrong, fault: "line-twice", says: "measured" }],
   ["a line missing", measured({ head: "" }), { ...wrong, fault: "line-missing", says: "head" }],
+  ["a line of a blank that does not break", measured({ head: "\u00a0" }), { ...wrong, fault: "line-missing", says: "head" }],
   ["another criterion's", measured({ criterion: "AC-2.2" }), { ...wrong, fault: "other-criterion", says: "AC-2.2" }],
   ["a target in other words", measured({ target: "fast enough" }), { ...wrong, fault: "target-unclear", says: "fast enough" }],
   ["a target with more beside it", measured({ target: "at most 1500 ms, mostly" }), { ...wrong, fault: "target-unclear", says: "at most 1500 ms, mostly" }],
-  ["a criterion with no target", { ...measured(), criterion: { ...timed, shows: "time a start → it is fast" } }, { ...wrong, fault: "no-approved-target", says: " → it is fast" }],
+  ["a criterion with no target", { ...measured(), criterion: { ...timed, shows: "time a start → it is fast" } }, { ...wrong, fault: "no-approved-target", says: "→ it is fast" }],
   ["a criterion with two", { ...measured(), criterion: { ...timed, shows: "→ at most 2 s and at least 1 s" } }, { ...wrong, fault: "no-approved-target", says: "→ at most 2 s and at least 1 s" }],
   ["an easier target than the approved", measured({ target: "at most 9000 ms" }), { ...wrong, fault: "other-target", says: "at most 9000 ms", against: "at most 1500 ms" }],
   ["another bound", measured({ target: "under 1500 ms" }), { ...wrong, fault: "other-target", says: "under 1500 ms", against: "at most 1500 ms" }],
@@ -332,6 +338,7 @@ cases(ruleOf("walk-record-has-its-form"), wordings["walk-record-has-its-form"], 
   ["no table", walk({ tables: 0, rows: [] }), { file: "walk.md", fault: "no-table", of: "" }],
   ["a criterion with no result", walk({ rows: [{ criterion: "AC-1.1", result: "" }] }), { file: "walk.md", fault: "empty-cell", of: "AC-1.1" }],
   ["a result with no criterion", walk({ rows: [{ criterion: "", result: "confirmed" }] }), { file: "walk.md", fault: "empty-cell", of: "" }],
+  ["a result with a blank for its criterion", walk({ rows: [{ criterion: "\u3000", result: "confirmed" }] }), { file: "walk.md", fault: "empty-cell", of: "\u3000" }],
   ["a criterion twice", walk({ rows: [...page.rows, { criterion: "AC-1.1", result: "refuted" }] }), { file: "walk.md", fault: "criterion-twice", of: "AC-1.1" }],
   ["a result in other words", walk({ rows: [{ criterion: "AC-1.1", result: "looks fine" }] }), { file: "walk.md", fault: "no-result", of: "AC-1.1: looks fine" }],
   ["a table with no row", walk({ rows: [] }), { file: "walk.md", fault: "no-row", of: "" }],
@@ -340,6 +347,10 @@ cases(ruleOf("walk-record-has-its-form"), wordings["walk-record-has-its-form"], 
   ["two results of one walk", walk({ wholes: ["confirmed", "confirmed"] }), { file: "walk.md", fault: "more-results-than-tables", of: "2" }],
   ["a result of the whole in other words", walk({ wholes: ["done"] }), { file: "walk.md", fault: "no-result", of: "done" }],
 ], [["a whole page", walk({})], ["a walk done again, with a result for each", walk({ tables: 2, wholes: ["refuted", "confirmed"] })]]);
+test.each(["", " ", "\n", "\u00a0", "\u3000"])("a row whose criterion is %j is said to have none", (criterion) => {
+  const facts = ruleOf("walk-record-has-its-form").decide(walk({ rows: [{ criterion, result: "confirmed" }] }));
+  expect(facts === null ? "" : wordings["walk-record-has-its-form"](facts)).toContain("has a row with no criterion");
+});
 cases(ruleOf("walk-keeps-what-it-showed"), wordings["walk-keeps-what-it-showed"], "never",
   [["a page that leaves one out", { file: "walk.md", named: ["AC-1.2"], shown: ["AC-1.1", "AC-1.2"], criteria: ["AC-1.1", "AC-1.2"] }, { file: "walk.md", missing: ["AC-1.1"] }]],
   [

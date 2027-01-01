@@ -2,7 +2,7 @@
 // findings and causes, and what a test run showed.
 import type { Id } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
-import { isBlank } from "../../core/text/blanks.ts";
+import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import { criterionState, isSameTest, type NamedTest, testInForce } from "./criterion.ts";
 import { figureIn, isSameTarget, isTargetAlone, meets, targetIn } from "./figures.ts";
 import type { Criterion, CriterionState, EvidenceName, TestTier } from "./types.ts";
@@ -15,9 +15,9 @@ export interface EvidenceFile {
   readonly path: string;
   /** One that cannot be read is absent too: nobody can see what it shows. */
   readonly is: "file" | "link" | "absent";
-  /** Its whole path with no link in it. Null where there is none. */
-  readonly realPath: string | null;
-  /** The folder that holds the record folder of each run, with no link in its path. */
+  /** Whether what the path leads to lies in the record folder of a run, as seen on the disk: one folder can be reached under two names. */
+  readonly inARecordFolder: boolean;
+  /** The folder that holds the record folder of each run. */
   readonly recordFolders: string;
 }
 
@@ -45,8 +45,8 @@ const evidenceFileStandsInARecordFolder = refuses({
   appliesTo: "tool",
   override: "never",
   measuredAfresh: [],
-  decide: ({ path, realPath, recordFolders }: EvidenceFile): { readonly file: string; readonly recordFolders: string } | null =>
-    realPath === null || realPath.startsWith(`${recordFolders}/`) ? null : { file: path, recordFolders },
+  decide: ({ path, is, inARecordFolder, recordFolders }: EvidenceFile): { readonly file: string; readonly recordFolders: string } | null =>
+    is === "absent" || inARecordFolder ? null : { file: path, recordFolders },
 });
 
 const releaseCheckEvidenceComesFromItsRun = refuses({
@@ -138,6 +138,7 @@ const evidenceSaysThatItPassed = refuses({
 
 /** A test file that is said to have failed already at the commit the run began from. */
 export interface EarlierFailure {
+  /** As a full test run names it. */
   readonly test: string;
   /** The latest full test run, with the test files that failed in it. Null where there was none. */
   readonly fullTestRun: { readonly commit: Id<"commit">; readonly failed: readonly string[] } | null;
@@ -283,17 +284,17 @@ const measurementShowsItsCriterion = refuses({
       said.set(name, says);
     }
     const line = (name: MeasurementLine): string => said.get(name) ?? "";
-    const missing = MEASUREMENT_LINES.find((name) => line(name) === "");
+    const missing = MEASUREMENT_LINES.find((name) => isBlank(line(name)));
     if (missing !== undefined) return fault("line-missing", missing);
     if (line("criterion") !== criterion.id) return fault("other-criterion", line("criterion"));
 
     const given = targetIn(line("target"));
     if (given === "none" || given === "unclear" || !isTargetAlone(line("target"))) return fault("target-unclear", line("target"));
     // What is done may hold figures too, and the target is in what must then be seen.
-    const mustBeSeen = criterion.shows.slice(Math.max(0, criterion.shows.indexOf(" → ")));
+    const mustBeSeen = trimmed(criterion.shows.slice(Math.max(0, criterion.shows.indexOf(" → "))));
     const approved = targetIn(mustBeSeen);
     if (approved === "none" || approved === "unclear") return fault("no-approved-target", mustBeSeen);
-    if (!isSameTarget(given, approved)) return fault("other-target", line("target"), `${approved.bound} ${approved.figure} ${approved.unit}`.trim());
+    if (!isSameTarget(given, approved)) return fault("other-target", line("target"), trimmed(`${approved.bound} ${approved.figure} ${approved.unit}`));
 
     const measured = figureIn(line("measured"));
     if (measured === null || measured.unit !== given.unit) return fault("measured-unclear", line("measured"), line("target"));
