@@ -31,7 +31,7 @@ gate-order	file	^t/run-test\.[0-9]+/gate/requests/	the test asks for many runs a
 held-time	time	^t/run-test\.[0-9]+/world/held\.log$	each of the many runs that test starts at once adds a line to it, and how far the clock has come by the last of them depends on the machine
 gate-mark	text	(\bBIONIC_GATE_MARK=|^)[0-9a-f]{24}(?= |$)	twelve bytes of the system's random device, so that no one can guess them
 shell-times	text	()(?<![0-9])[0-9]+m[0-9]+\.[0-9]{3}s	the shell's own count of the processor time it has used
-start-cost	text	(starts +)[0-9.]+(?= ms)	the doctor measures how long this machine takes to start a program
+start-cost	text	(starts +)[0-9.]+ ms +	the doctor measures how long this machine takes to start a program, and fills its cell with spaces, one fewer for each digit more
 cpu	text	(^cpu0=|\bpromised=)[0-9.]+	processor time a run has used so far, and what the gate reckons from it
 killed-sleep	line	[^\n]*\.sh: line [0-9]+: +[0-9]+ Terminated: 15 	bash says that a sleep was ended, once for each look the watcher took, with its process number
 here-document	line	[^\n]*: line [0-9]+: cannot create temp file for here document: Operation not permitted	bash makes the file behind a here-document in the system's temp folder, which the sandbox closes, and then in the folder it stands in; a door started in the root folder can write in neither, says so and reads the text as empty. Outside the sandbox it says nothing

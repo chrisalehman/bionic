@@ -93,6 +93,28 @@ describe("TWICE", () => {
     expect(loosely(landed, answering("worded", "landed @ efb3d21, tag at efb3d21883da, 1234567 bytes, effaced\n")).out).toMatch(/^log call 3 .*: out$/m);
   });
 
+  test("the doctor's cost of a program start may differ in its width too, on a loaded machine, and its verdict may not", () => {
+    const page = (name: string, row: string): string => {
+      const made = copy(`starts-${name}`, second);
+      const at = calls(made, "doctor").findIndex(({ door }) => door === "payload/scripts/doctor.sh");
+      const own = content(made, calls(made, "doctor")[at]?.out ?? "");
+      const other = own.replace(/^.* starts .*$/m, row);
+      expect(other).not.toBe(own);
+      const id = put(made, other);
+      replace(made, "doctor", at, (line) => line.replace(/"out":\{"id":"[0-9a-f]{40}"/, `"out":{"id":"${id}"`));
+      return made;
+    };
+    const fits = "every timed wall fits its limit at this cost";
+    const quick = page("quick", `  v starts     0.1 ms   ${fits}`);
+    for (const [name, cost] of [["two", "10.0 ms  "], ["three", "100.0 ms "]] as const) expect(same(quick, page(name, `  v starts     ${cost}${fits}`))).toMatchObject({ rc: 0, err: "" });
+    for (const [name, row] of [["word", "  v starts     10.0 ms  1 timed wall(s) would overrun at this cost"], ["mark", `  x starts     10.0 ms  ${fits}`]] as const) {
+      const heard = same(quick, page(name, row));
+      expect(heard.rc).toBe(1);
+      expect(heard.out).toMatch(/^doctor call \d+ payload\/scripts\/doctor\.sh : out$/m);
+      expect(heard.out).toMatch(/^all: .* 1 differ in out 1$/m);
+    }
+  });
+
   test("a call whose input is a word drawn at random is still held to all it answers and does", () => {
     const list = join(TMP, "input.tsv");
     writeFileSync(list, "typed\tinput\tlog 3\tthe test types back a word that is drawn at random\n");
