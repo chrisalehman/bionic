@@ -1,20 +1,18 @@
 
-{"format":"admission-record","version":1,"at":"2027-01-04T09:00:00Z","entry":{"kind":"slot-requested","request":"slot-0001","work":{"kind":"agent-start","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0031"},"harness":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"},"capacity":4}}
+{"format":"admission-record","version":1,"at":"2027-01-04T09:00:00Z","entry":{"kind":"slot-requested","request":"slot-0001","work":{"kind":"agent-start","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0031"},"harness":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"},"cores":1.61,"room":{"inUse":3.25,"capacity":8.5}}}
 
 {"format":"admission-record","version":1,"at":"2027-01-04T09:01:00Z","entry":{"kind":"reservation-joined","request":"slot-0001","agent":"a7f3c21"}}
 
-{"format":"admission-record","version":1,"at":"2027-01-04T09:02:00Z","entry":{"kind":"slot-requested","request":"slot-0002","work":{"kind":"heavy-command","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0050"},"harness":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"},"capacity":4}}
+{"format":"admission-record","version":1,"at":"2027-01-04T09:02:00Z","entry":{"kind":"slot-requested","request":"slot-0002","work":{"kind":"heavy-command","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0050"},"harness":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"},"cores":2.5,"room":{"inUse":5.75,"capacity":6.25}}}
 
 {"format":"admission-record","version":1,"at":"2027-01-04T09:03:00Z","entry":{"kind":"reservation-lapsed","request":"slot-0002"}}
 
 {"format":"admission-record","version":1,"at":"2027-01-04T09:04:00Z","entry":{"kind":"slot-given-back","request":"slot-0001"}}
 
-{"format":"admission-record","version":1,"at":"2027-01-04T09:05:00Z","entry":{"kind":"slot-requested","request":"slot-0003","work":{"kind":"agent-message","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0033","agent":"a7f3c21"},"harness":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"},"capacity":4}}
+{"format":"admission-record","version":1,"at":"2027-01-04T09:05:00Z","entry":{"kind":"slot-requested","request":"slot-0003","work":{"kind":"agent-message","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0033","agent":"a7f3c21"},"harness":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"},"cores":1.61,"room":{"inUse":6,"capacity":4.5}}}
+
+{"format":"admission-record","version":1,"at":"2027-01-04T09:05:10Z","entry":{"kind":"slot-requested","request":"slot-0004","work":{"kind":"agent-start","session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0034"},"harness":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"},"cores":1.61,"room":null}}
+
+{"format":"admission-record","version":1,"at":"2027-01-04T09:05:50Z","entry":{"kind":"reservation-lapsed","request":"slot-0004"}}
 
 {"format":"admission-record","version":1,"at":"2027-01-04T09:06:00Z","entry":{"kind":"holder-dead","request":"slot-0003"}}
-
-{"format":"admission-record","version":1,"at":"2027-01-04T09:07:00Z","entry":{"kind":"admissions-paused","reason":"the machine is needed for a talk","until":"2027-01-04T12:00:00Z"}}
-
-{"format":"admission-record","version":1,"at":"2027-01-04T09:08:00Z","entry":{"kind":"admissions-paused","reason":"until the principal is back","until":null}}
-
-{"format":"admission-record","version":1,"at":"2027-01-04T09:09:00Z","entry":{"kind":"admissions-resumed"}}
