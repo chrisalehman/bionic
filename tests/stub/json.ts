@@ -10,8 +10,7 @@ export const isText = (found: unknown): found is string => typeof found === "str
 /** What a text holds, and undefined, which no JSON is, where it is not JSON. */
 export function parsed(text: string): unknown {
   try {
-    const whole: unknown = JSON.parse(text);
-    return whole;
+    return JSON.parse(text) as unknown;
   } catch {
     return undefined;
   }

@@ -18,8 +18,9 @@ import { SAMPLES } from "./support/listed-event.ts";
 /** The test runner's own, which have no type for what they give back. */
 const containing: (text: string) => unknown = expect.stringContaining;
 const matching: (pattern: RegExp) => unknown = expect.stringMatching;
-const A_TEXT: unknown = expect.any(String);
-const A_NUMBER: unknown = expect.any(Number);
+const some: (kind: StringConstructor | NumberConstructor) => unknown = expect.any;
+const A_TEXT = some(String);
+const A_NUMBER = some(Number);
 
 // ---- a made-up plugin
 
@@ -807,7 +808,7 @@ await serve(process.stdin, (line) => process.stdout.write(line), clock, {
     const { name } = readPlugin(join(ROOT, "payload"));
     writeFileSync(join(folder, "core.ts"), CORE);
     write(folder, ".claude-plugin/plugin.json", { name, mcpServers: { core: { command: process.execPath, args: ["${CLAUDE_PLUGIN_ROOT}/core.ts"], ...server } } });
-    write(folder, "hooks/hooks.json", JSON.parse(list));
+    write(folder, "hooks/hooks.json", parsed(list));
     return folder;
   }
   const names = Object.keys(SAMPLES).filter((name): name is keyof typeof SAMPLES => Object.hasOwn(SAMPLES, name));

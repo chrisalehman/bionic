@@ -160,18 +160,19 @@ export function coreOf(server: Server, { env: given, folder, version }: { readon
     tools = offered(server.prefix, list.result["tools"]);
     return one;
   }
+  async function begun(): Promise<Running | null> {
+    const one = await within(TO_START, start());
+    if (one === null) {
+      isGivenUp = true;
+      await latest?.end("SIGKILL");
+    }
+    return one;
+  }
   async function up(): Promise<Running | null> {
     if (isClosed) throw new Error("the session has ended");
     if (running !== null && latest?.hasEnded() !== true) return running;
     if (isGivenUp) return null;
-    running = within(TO_START, start()).then((one) => {
-      if (one === null) {
-        isGivenUp = true;
-        void latest?.end("SIGKILL");
-      }
-      return one;
-    });
-    return running;
+    return (running = begun());
   }
 
   return {
