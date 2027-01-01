@@ -113,7 +113,7 @@ log entry	One recorded thing that happened in a run or a session.	event, events 
 manual-action entry	A log entry that records something done outside bionic's tools.	hand event, hand events; bypass, bypasses (a record of work done by hand)	-
 run state	What a run's entries add up to.	the fold, fold (of a record); facts (of a record)	-
 state	What a task or an agent is in at one moment, worked out from the entries.	life, lives (of a task or an agent)	-
-evidence	What shows that a step's work was done.	proof, proofs (of a step); verdict, verdicts	verdict:
+evidence	What shows that a step's work was done.	proof, proofs (of a step); verdict, verdicts	verdict:; | AC | verdict |
 walk	A recorded pass through the real program as a person uses it.	-	-
 review	A reading of the work that reports its faults.	-	-
 finding	One fault a review reports.	-	-
