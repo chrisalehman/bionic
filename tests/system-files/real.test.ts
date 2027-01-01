@@ -7,19 +7,14 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fixedName, type OwningFolder } from "../../payload/ts/core/ids.ts";
-import type { Result } from "../../payload/ts/core/result.ts";
 import { makeFolder, readBytes, readText, removeOwned, replaceFile } from "../../payload/ts/system/files.ts";
 import { homeStore, SANDBOX_RUN, sandboxMark, sandboxStart, stateFolder, worktreesFolder } from "../../payload/ts/system/owned.ts";
 import { holds, holdsGit, repositoryOver, resolved } from "../../payload/ts/system/paths.ts";
+import { modeOf } from "../support/mode-of.ts";
+import { valueOf } from "../support/value-of.ts";
 
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "real-")));
 const fresh = (): string => mkdtempSync(join(TMP, "a-"));
-const modeOf = (path: string): string => (lstatSync(path).mode & 0o7777).toString(8);
-
-function valueOf<T>(result: Result<T, unknown>): T {
-  if (!result.ok) throw new Error(`this case is built from an error: ${JSON.stringify(result.error)}`);
-  return result.value;
-}
 
 // The modes are held with a default that gives everyone everything.
 let mask = 0;
