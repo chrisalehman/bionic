@@ -5,13 +5,13 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { RawText } from "../payload/ts/core/calls.ts";
 import type { FactValue } from "../payload/ts/core/rule.ts";
 import { commandsOf, readOf, type Word } from "../payload/ts/core/command-words.ts";
-import { maskCommand, type MaskedText } from "../payload/ts/core/mask.ts";
+import { maskCommand, type MaskedText, maskPage } from "../payload/ts/core/mask.ts";
 import { type Digest, digestOf, digestOfValue } from "../payload/ts/core/text/digest.ts";
 import { type Json, jsonFile, jsonLine } from "../payload/ts/core/text/json.ts";
 import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
-import { climbs, folderOf, unfolded } from "../payload/ts/core/text/paths.ts";
+import { climbs, folderOf, nameIn, unfolded } from "../payload/ts/core/text/paths.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
@@ -292,6 +292,31 @@ describe("MASKED-TEXTS", () => {
   });
 });
 
+describe("MASKED-PAGE", () => {
+  const TEXTS: readonly (readonly [what: string, text: string, kept: string])[] = [
+    ["a mail address in a sentence", "ask ada.b+shop@shop.example.org, or nobody", "ask [masked], or nobody"],
+    ["two in one line, one in angles", "Ada <ada@shop.invalid> and bo@shop.invalid.", "Ada <[masked]> and [masked]."],
+    ["two that stand against each other", "ada@shop.invalid.b+c@shop.invalid+d@shop.invalid", "[masked].[masked]+[masked]"],
+    ["one after a dot, a percent sign and a hyphen", ".ada@shop.invalid %bo@shop.invalid -c@shop.invalid", ".[masked] %[masked] -[masked]"],
+    ["a secret beside one", `ada@shop.invalid token=${PLAIN}`, "[masked] token=[masked]"],
+    ["a password in a web address, whose end looks like a mail address", `https://me:${PLAIN}@shop.invalid/a`, "https://me:[masked]@shop.invalid/a"],
+    ["an address of git's", "git@shop.invalid:shop/shop.git", "[masked]:shop/shop.git"],
+    ["a text with neither", "the total of 2@3 is a@b, src/bill.ts", "the total of 2@3 is a@b, src/bill.ts"],
+  ];
+  test.each(TEXTS)("%s", (_, text, kept) => {
+    expect(String(maskPage(text))).toBe(kept);
+    expect(String(maskPage(kept))).toBe(kept);
+  });
+  test("a command keeps a mail address, and a page covers whatever a command does", () => {
+    expect(masked("git commit --author 'Ada <ada@shop.invalid>'")).toBe("git commit --author 'Ada <ada@shop.invalid>'");
+    for (const secret of [`deploy --token ${PLAIN}`, `curl -u me:${PLAIN} https://host.invalid`]) expect(String(maskPage(secret))).toBe(masked(secret));
+  });
+  test("a long word with no address in it is read in time that grows as its length does", () => {
+    const long = "z".repeat(200_000);
+    expect(String(maskPage(long))).toBe(long);
+  }, 2_000);
+});
+
 // ---- the digest
 
 describe("DIGEST", () => {
@@ -475,6 +500,9 @@ describe("PATHS", () => {
   });
   test("two dots within a name do not, and nor does a folder that means itself", () => {
     for (const path of ["", "a", "/a/b", "./a/.", "a..b", "..a/b", "a../b", "a/...", "a/.. /b"]) expect({ path, climbs: climbs(path) }).toEqual({ path, climbs: false });
+  });
+  test("the name in a path is its last part, and a path that ends in a slash has none", () => {
+    for (const [path, name] of [["a.md", "a.md"], ["/a/b c.md", "b c.md"], ["a//b", "b"], ["a/.b", ".b"], ["a/", ""], ["", ""]] as const) expect({ path, name: nameIn(path) }).toEqual({ path, name });
   });
   test("a path lies in the folder before its last part, and the top in itself", () => {
     for (const [path, folder] of [["/a/b.ts", "/a"], ["/a", "/"], ["/", "/"], ["/a b/..", "/a b"]] as const) expect([path, folderOf(path)]).toEqual([path, folder]);
