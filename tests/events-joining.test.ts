@@ -111,7 +111,7 @@ describe("JOIN", () => {
 
   test("with nothing said the answer is nothing, and a permission request may be allowed", () => {
     expect(join(SILENT)).toEqual(NOTHING);
-    expect(join("allowed")).toEqual({ ...NOTHING, decision: "allowed" });
+    expect(join("allow")).toEqual({ ...NOTHING, decision: "allowed" });
     expect(join({ refusals: [] })).toEqual(NOTHING);
     expect(join({ refusals: refusals("no") }).decision).toBe("refused");
   });

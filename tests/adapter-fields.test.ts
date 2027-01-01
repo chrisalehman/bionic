@@ -164,7 +164,7 @@ describe("FIELDS", () => {
       ...HANDLERS,
       "agent-turn-end": async ({ session }: EventInput<"agent-turn-end">) => { reached.push(session); return SILENT; },
       "command-page-expanded": async ({ session }: EventInput<"command-page-expanded">) => { reached.push(session); return SILENT; },
-      "permission-request": async ({ session }: EventInput<"permission-request">) => { reached.push(session); return "allowed" as const; },
+      "permission-request": async ({ session }: EventInput<"permission-request">) => { reached.push(session); return "allow" as const; },
       "session-start-again": async ({ session }: EventInput<"session-start-again">) => { reached.push(session); return SILENT; },
     };
     const said: unknown[] = [];

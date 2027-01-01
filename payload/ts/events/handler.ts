@@ -18,13 +18,13 @@ interface RefusesNothing {
   readonly refusals: readonly never[];
 }
 /** The one answer that may say yes, by the grant. A refusal denies the request, and with neither the question stays the principal's. */
-export type PermissionAnswer = "allowed" | Pick<FullAnswer, "refusals">;
+export type RequestAnswer = "allow" | Pick<FullAnswer, "refusals">;
 
 type AnswerOn<On> =
   On extends "shell-command" ? FullAnswer
   : On extends Call["kind"] | "tool" ? FullAnswer & { readonly raisedTimeLimitMs: null }
   : On extends "command-page" | "turn-end" | "agent-turn-end" ? FullAnswer & AsksNothing
-  : On extends "permission-request" ? PermissionAnswer
+  : On extends "permission-request" ? RequestAnswer
   : FullAnswer & AsksNothing & RefusesNothing;
 type Answers = { readonly [Name in EventName]: AnswerOn<(typeof TABLE)[Name]["on"]> };
 export type AnswerTo<Name extends EventName> = Answers[Name];

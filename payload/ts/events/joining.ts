@@ -3,7 +3,7 @@
 import { type Wording } from "../messages/wording.ts";
 import { wordingOfMessage } from "../messages/message.ts";
 import { wordingOfRule } from "../messages/rule.ts";
-import type { FullAnswer, PermissionAnswer } from "./handler.ts";
+import type { FullAnswer, RequestAnswer } from "./handler.ts";
 
 /** What goes back to the harness. The adapter writes it in the harness's fields. */
 export interface Outcome {
@@ -24,8 +24,8 @@ const SILENT: FullAnswer = { refusals: [], questions: [], context: [], messages:
  * Any refusal refuses, and every refusal is told. It takes the questions and the change with it, for there is nothing left to permit
  * or to change. Where nothing refuses, any question asks. The added context and the notice go out in every case.
  */
-export function joined(answer: FullAnswer | PermissionAnswer): Outcome {
-  if (answer === "allowed") return { ...NOTHING, decision: "allowed" };
+export function joined(answer: FullAnswer | RequestAnswer): Outcome {
+  if (answer === "allow") return { ...NOTHING, decision: "allowed" };
   const { refusals, questions, context, messages, raisedTimeLimitMs, notice } = { ...SILENT, ...answer };
   const said = {
     context: [...context.map((one) => wordingOfRule(one)), ...messages.map((one) => wordingOfMessage(one))],
