@@ -5,7 +5,7 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { Id } from "../../../payload/ts/core/ids.ts";
 import { write } from "../../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../../payload/ts/formats/records/run-record.ts";
-import { bytesOf, idOf, joined, textOf, writeAny } from "../samples.ts";
+import { bytesOf, idOf, joined, objectOf, textOf, writeAny } from "../samples.ts";
 import { type Changed, held, lineOf, lostAt, sampleOf, withMember } from "./changed.ts";
 
 const { bytes, entries, without } = sampleOf(runRecord);
@@ -271,13 +271,11 @@ describe("ADDED-LATER", () => {
     let lost = 0;
     const lines = textOf(bytes).split("\n").map((line) => {
       if (line === "") return line;
-      const kept = JSON.parse(line) as { entry: Record<string, unknown> };
-      for (const { kind, member, absent } of ADDED) {
-        if (kept.entry["kind"] !== kind) continue;
-        if (JSON.stringify(kept.entry[member]) !== JSON.stringify(absent)) lost += 1;
-        delete kept.entry[member];
-      }
-      return JSON.stringify(kept);
+      const kept = objectOf(JSON.parse(line) as unknown);
+      const entry = objectOf(kept["entry"]);
+      const gone = ADDED.filter(({ kind }) => entry["kind"] === kind);
+      lost += gone.filter(({ member, absent }) => JSON.stringify(entry[member]) !== JSON.stringify(absent)).length;
+      return JSON.stringify({ ...kept, entry: Object.fromEntries(Object.entries(entry).filter(([name]) => !gone.some(({ member }) => member === name))) });
     });
     const read = entries.map((whole) => {
       const filled = Object.keys(whole.entry).map((name) => [name, absentOf(whole.entry.kind, name)] as const).filter(([, absent]) => absent !== undefined);
@@ -295,7 +293,7 @@ describe("ADDED-LATER", () => {
     for (const { kind, member, absent } of ADDED) {
       const of = record.entries.filter(({ entry }) => entry.kind === kind);
       expect(of.length).toBeGreaterThan(0);
-      for (const { entry } of of) expect((entry as unknown as Record<string, unknown>)[member]).toEqual(absent);
+      for (const { entry } of of) expect(objectOf(entry)[member]).toEqual(absent);
     }
   });
 
@@ -314,13 +312,13 @@ describe("ADDED-LATER", () => {
       if (first === undefined) throw new Error(`no sample of the entry ${kind}`);
       const { index, whole } = first;
       expect(without(index, (line) => {
-        const { [member]: value, ...rest } = line["entry"] as Record<string, unknown>;
+        const { [member]: value, ...rest } = objectOf(line["entry"]);
         return { ...line, entry: { ...rest, [`${member}s`]: value } };
       })).toEqual(lostAt(index, whole, "entry.?"));
 
-      const { [member]: _, ...entry } = whole.entry as unknown as Record<string, unknown>;
+      const { [member]: _, ...entry } = objectOf(whole.entry);
       expect(write(runRecord, whole)).toContain(`"${member}":`);
-      expect(() => write(runRecord, { ...whole, entry } as unknown as RunEntry)).toThrow(`no run-record: its member entry.${member} is not as the format says`);
+      expect(() => writeAny(runRecord, [{ ...whole, entry }])).toThrow(`no run-record: its member entry.${member} is not as the format says`);
     });
   }
 

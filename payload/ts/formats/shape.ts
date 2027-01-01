@@ -124,12 +124,12 @@ export function completed(plan: Plan, found: unknown): unknown {
   if ((plan.is !== "members" && plan.is !== "variants") || !isObject(found)) return found;
   const asked = membersOf(plan, found);
   if (asked === null) return found;
-  const held = Object.entries(found).map(([name, value]) => {
+  const held = Object.entries(found).map(([name, value]): [string, unknown] => {
     const part = Object.hasOwn(asked, name) ? asked[name] : undefined;
     return [name, part === undefined ? value : completed(part, value)];
   });
   const lacking = Object.entries(asked).filter(([name, part]) => part.addedLater === true && !Object.hasOwn(found, name));
-  return Object.fromEntries([...held, ...lacking.map(([name, part]) => [name, part.is === "list" ? [] : null])]);
+  return Object.fromEntries([...held, ...lacking.map(([name, part]): [string, unknown] => [name, part.is === "list" ? [] : null])]);
 }
 
 /** The value itself where it is as the shape says, and otherwise the place of its first part that is not. */
