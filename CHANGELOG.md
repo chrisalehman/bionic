@@ -25,11 +25,26 @@ lets that act through.
   you confirm, the configuration's facts say `written but not confirmed`.
 - **One way past that is left.** A program that runs as you can write the recorded yes itself. The prompt guards against a
   mistake and is not a sandbox.
-- **A review is written by causes.** A reviewer rates the cause of a fault once, lists each place it shows, and says who meets
-  it and whether an agent could do that harm by plain mistake. The setting `fix-policy:`, which made fixes out of ratings, is
-  gone. A plan or a review written under 2.15.0 is still read.
-- **Two settings no plan needs are gone:** `use_worktree` and `cleanup_on_finish`. A document that still carries them is read
-  as before, and nothing asks for them.
+- **A review is written by causes.** A reviewer rates the cause of a fault once, lists each place it shows, and says who
+  meets it and whether an agent could do that harm by plain mistake.
+- **A run you move keeps its plan and its registered reviews.** A plan written under 2.15 is still read, and so is a
+  review that was registered under it. A review record written in 2.15's form and not yet registered is refused:
+  `record-check` says it `is in the older form, which registers no more`. Register such a review before you update, or
+  have the reviewer write it again. 2.15 refuses 2.16.0's form in the same way.
+- **Some commands are gone or ask for more.** `waive` for a review is refused while a cause it found has no call.
+  `task-add --judged` and `--born 'review S<n>'` are gone, and `finding-move … fix` needs `--why`. A command of these
+  kinds copied from an older handoff or record fails.
+- **Three settings are gone:** `fix-policy:`, which made fixes out of ratings, `use_worktree:` and `cleanup_on_finish:`. A
+  plan that still carries them is accepted and they are ignored. Taking them out would only ask you to approve the plan
+  again.
+- **Requirements or a design approved under 2.15 are shown whole if they change,** and the first check of a design under
+  2.16.0 reads all of it.
+- **Two old files are left on disk and no longer read:** the test queue's `line` file and `cost/landed`. They have no
+  effect.
+- **More agents are let in.** On a copy of a live run with two agents writing, 2.15 found no room, and 2.16.0 had room and
+  offered four more tasks. A finished agent left open no longer blocks a start.
+- **Some commands take longer,** most by a few tenths of a second; starting a task takes about 1.8 s longer. The timed
+  checks, below, give the figures.
 - **The watcher puts no line in your chat.** When an act is owed and the session is idle, you see Claude Code's own line,
   `Prompt from the bionic plugin`, and one sentence such as "h1 is past its time and shows no work. Checking on it."
 - **A timed reading that was disturbed is taken again.** When another program used the machine during a timed test, the
@@ -37,12 +52,19 @@ lets that act through.
   is not a pass, and it holds a release as any missing result does.
 - **A decision looks different.** The choices come first, then the recommendation, then the facts behind it. The table is gone.
 - **A command that a merge's check refuses now ends with exit code 1.** Change any script of yours that reads the old code.
-- **Update with no agent at work, then restart Claude Code.** The plan format stays at `canonical_sdlc_version: 15`.
+- **Update with no agent at work, then restart Claude Code.** The plan format stays at `canonical_sdlc_version: 15`. With
+  automatic update on for the marketplace, 2.16.0 may arrive at the next session start or `/reload-plugins`, so let a run
+  reach a quiet point before either.
+- **Start Claude Code afresh rather than only reloading plugins.** In a session where a turn has ended and no watcher ever
+  started, `start` refuses with `this session was never watched`, and the task keeps its place, 0.81 of a core, until it
+  is started again or dropped.
 
-**What this release leaves out.** The plan held 94 tasks and grew to 123. On the way the maintainer cut the scope: 56
-tasks were dropped, and 52 of the 113 criteria were waived with them. (A 57th was dropped only because its work landed
-with another task.) The reason for the cut is one: bionic is about to be ported from shell to TypeScript, and what is
-missing below is better built once, there. Whether each goes into the port is not decided here.
+**What this release leaves out.** The plan held 94 tasks and grew to 127. On the way the maintainer cut the scope: 56
+tasks were dropped, and 53 criteria were waived with them. (A 57th task was dropped only because its work landed with
+another task.) One more criterion was waived later, on the maintainer's ruling that room for an agent may rest on an older
+reading of the machine than the test queue uses (decision D260). The plan held 113 criteria in all. The reason for the cut
+is one: bionic is about to be ported from shell to TypeScript, and what is missing below is better built once, there.
+Whether each goes into the port is not decided here.
 - **The writer's own check.** A writer that says it is ready still does not run the merge's checks first, so a fault that
   only the merge sees comes back minutes later. The question about a change that grew too large is still asked after the
   queue has taken it.
@@ -55,9 +77,9 @@ missing below is better built once, there. Whether each goes into the port is no
 - **Times and sizes from the record.** The record now holds what each task took and how much it grew, and nothing yet plans
   with it. There is no estimate given as a range, no size limit drawn from past runs and no command that charters the next
   run.
-- **The machine.** The tool does not learn how much of it to hold back, does not share turns among agents, and counts tests
-  that an agent runs in a copy of the project as the main session's. The machine's figures before and after this change are not
-  in this entry.
+- **The machine.** The tool does not learn how much of it to hold back, does not share turns among agents, and counts
+  tests that an agent runs in a copy of the project as the main session's. One measurement under load is given below,
+  under The machine under load.
 - **The guard.** One page on what the prompt is for was not written, and no trial was made of judging the program that really
   starts. Every command the 2.15.0 entry lists as running unasked still does, but for the prompt's own switch, which the
   recorded yes above now holds.
@@ -86,26 +108,47 @@ missing below is better built once, there. Whether each goes into the port is no
 - The Claude desktop app was not looked at (decision D251). Before the release the maintainer looked at the decisions and at an
   idle session in Claude Code's terminal, and on a phone by Remote Control.
 - A push of a new branch named by a commit still asks, and so does a push that shares its line with most other commands.
-- Under heavy load several checks of one test file, `tests/gate.test.sh`, fail on time and pass when the file runs alone.
+- Four checks of the test queue in `tests/gate.test.sh` that failed now and then were faults of the checks, and are
+  mended. Another in the same file, LO.2, failed once in a whole run on a busier machine. It was read and not mended, and
+  it has passed every whole run on the machine the release was built on.
 - One page still tells a reviewer to answer in the old way. The tool refuses that answer, and the reviewer writes it again.
 - What the tool writes in the run's record while it makes or lands a working copy does not say that your yes let it through.
 - The tool that times the end of a turn starts fewer programs than a real one does, so it reads low.
-- After you choose to ship a fault that already had a fix task, the release page can still say `fixed by` that task until the
-  task is dropped.
+- After you choose to ship a fault that already had a fix task, the release page can still say `fixed by` that task until
+  the task is dropped.
+- On a machine where another program holds a whole core all day, the whole test run never starts by itself, because its
+  quiet check wants every core but the reserve idle (issue 253). For that run, type `session-poker.sh share reserve=2`,
+  and set the reserve back after it.
+- `finding-move … fix` and `finding-move … defer` are recorded in your name whoever types them (issue 254). Let Claude
+  type only `finding-move … stated` on its own. It types a move of yours on your word.
+- Once the sentence of a deferred finding is stated, every landing is refused until the entry's Known limits carry it, and
+  a documents task cannot start while a build task is open (issue 255). Add `CHANGELOG.md` to the open build task with
+  `amend`.
+- A message to an agent that is building is reported as `DUPLICATE-START` and later `OVERDUE`, on your phone too (issue
+  256). Have Claude run `ListAgents`: one agent on the task means nothing is wrong.
+- A clock set back by twenty seconds can leave a test run admitted just before it uncounted against the room for an agent,
+  because a yes may now rest on a figure thirty seconds old.
+- The review's findings are still loaded up to four times in one command, at about 0.05 s a load on a run of 97 findings
+  (issue 252).
+- With `BIONIC_NOTIFY=off` in your environment three test files fail. Unset it to run the tests (issue 258).
+- In a project that names a host account, the check made on the push address before the account's token is used accepts
+  some addresses whose host is not GitHub. It needs a push address already set that way in the project's own git settings,
+  and 2.15.0 has the same line. The maintainer ruled that 2.16.0 ships with it named here and that the fix goes in the
+  next release.
 
 **The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
-tools`: `4142423 2829391 2129273 700118 30761` at `6e06bfaed`, the released 2.15.0, and `4432295 2927363 2201066 726297 32849`
-at `50e7c13e2`, the last merge of the build.
+tools`: `4142423 2829391 2129273 700118 30761` at `6e06bfaed`, the released 2.15.0, and `4436167 2930377 2203157 727220
+32849` at `ec1450870`, which holds the last change to code and tests.
 
 | | 2.15.0 | 2.16.0 | change |
 |---|---|---|---|
-| The program, in characters | 2,829,391 | 2,927,363 | 97,972 more: 71,793 of code and 26,179 of comments |
-| The tests, in characters | 4,142,423 | 4,432,295 | 289,872 more |
+| The program, in characters | 2,829,391 | 2,930,377 | 100,986 more: 73,884 of code and 27,102 of comments |
+| The tests, in characters | 4,142,423 | 4,436,167 | 293,744 more |
 | The build's own tools, in characters | 30,761 | 32,849 | 2,088 more |
 
-The approved plan gave the program's code 93,500 characters to grow, and the code stayed inside it. The maintainer raised two
-other limits as the build went: what may be used past the plan went from 8,000 to 45,000 characters for comments, and from
-300 to 4,000 for the build's own tools.
+The approved plan gave the program's code 93,500 characters to grow, and the code stayed inside it. The maintainer raised
+three other limits as the build went: what may be used past the plan went from 8,000 to 45,000 characters for comments,
+from 300 to 4,000 for the build's own tools, and from 81,000 to 85,000 for the tests.
 
 **How the build itself went**, beside 2.15.0's. The tool that ran this build was 2.15.0, so these figures judge that one.
 They were read on 31 December, after the release's last checks and before the commit that
@@ -113,13 +156,13 @@ wrote them here had landed.
 
 | Measure | 2.15.0 | 2.16.0 |
 |---|---|---|
-| Tasks planned, and in all | 60 and 94, two of them dropped | 94 and 123, 57 of them dropped |
-| Work landed | 84 landings, none by hand | 56 landings, none by hand |
+| Tasks planned, and in all | 60 and 94, two of them dropped | 94 and 127, 57 of them dropped |
+| Work landed | 84 landings, none by hand | 60 landings, none by hand |
 | The first full read of the code's structure | failed, 5 findings | 1 finding, not serious |
 | The first full adversarial read | failed, 11 findings | 4 findings, none of the two worst ratings |
-| Whole runs, and how many failed | 9, 3 failed | 4, 1 failed |
-| Ends of a turn whose checks ran out of time | 286 of 853 | 60 of 554 |
-| Returns by the merge, and how many for a lint or the release check | 22, 17 of them | 37, 24 of them |
+| Whole runs, and how many failed | 9, 3 failed | 5, 1 failed |
+| Ends of a turn, and how many ran their checks out of time | 853, 286 out of time | 604, 69 out of time |
+| Returns by the merge, and how many for a lint or the release check | 22, 17 of them | 39, 25 of them |
 
 The ends of a turn are counted here by 2.16.0's own count for both releases. The 2.15.0 entry says 289, because it also counted
 three ends of an agent's turn.
@@ -127,36 +170,54 @@ three ends of an agent's turn.
 The maintainer let a whole run wait for twenty merges instead of ten. The run that failed did so on two test files that had not
 kept up with changes to the code. Both were mended, and the next whole run passed.
 
-**The whole run this release stands on.** The whole suite passed at `50e7c13e2` on 31 December 2026: 100 passed, 0 failed.
-The tool could not register that run as the release's proof, because the run's output had been sent to another file. The
-release goes out on that run by the maintainer's explicit override (decision D249). The tool offers no such override itself,
-and issue 248 asks for one. Only documents and the files that carry the version changed after the run.
+**The whole run this release stands on.** The whole suite passed at `ec1450870` on 31 December 2026, run alone by the
+tool's follower from 6:09 to 6:54 PM local time: 100 passed, 0 failed, in 2,684 s. That commit holds every change to code
+and tests in this release. Only this changelog and the README changed after it.
 
-**The timed checks.** 2.16.0 is slower than 2.15.0, and the release goes out with these timings on the maintainer's ruling
-(decision D252). On the machine the release was built on, the timed checks could not be measured: a virus scanner holds a
-core there, and the tool refuses a reading that is not quiet. On a second machine the two versions were read in pairs with
-the tool's own timer. 2.16.0 is slower on eight of the nine timed limits, and the tool's own judge clears none of the nine.
-Each figure is in seconds, the middle of five readings.
+The tool's own timed run at the same commit failed two fixed limits: `tick` read 8.60 s against at most 8.3 s, and
+`watch-cold` 10.81 s against at most 10.4 s. So the tool read the version as not proven. Nothing in the tool gets past
+that but a change to code or tests with a second whole run, or the maintainer's override. The maintainer gave the override
+(decision D263). The release therefore stands on the whole run at `ec1450870` and goes over those two limits. They are two
+of the commands named below as 0.2 to 0.3 s slower than 2.15.0 (decision D261).
 
-| Timed limit | 2.15.0 | 2.16.0 | change |
-|---|---|---|---|
-| `resume` | 11.30 | 14.05 | +24% |
-| `card`, the release card | 11.09 | 11.98 | +8% |
-| `tick`, the scheduler's pass | 9.52 | 12.12 | +27% |
-| `watch-cold`, a cold pass of the watcher | 12.44 | 15.15 | +22% |
-| `check`, the check before a step is advanced | 2.54 | 2.69 | +6% |
-| `sitrep`, the situation report | 6.05 | 6.39 | +6% |
-| `dispatch`, the check as an agent is sent out | 2.85 | 5.19 | +82% |
-| `engage`, the hook that runs as the skill opens | 0.81 | 0.80 | level |
-| The end of a turn in a UTF-8 locale | 1.733 | 3.715 | +114% |
+**The timed checks.** Some commands are still slower than in 2.15.0, and the release goes out with them on the
+maintainer's rulings (decisions D256 and D261). They are filed as issue 252, which holds the readings. On a second Mac,
+with 8 cores and left quiet, the two versions were read in five pairs with the tool's own timer. Each figure below is in
+seconds, the middle of five readings, 2.15.0 first.
 
-- The end of a turn in a UTF-8 locale takes about twice as long as in 2.15.0, where UTF-8 cost under 1% more than the C locale.
-  The timed check for it, E1, fails. A dispatch takes 82% longer. The cause of neither was looked for. Issue 252 holds the
-  readings.
-- `tests/run.sh --timed --pairs` as shipped could not finish on the second machine, because one reading that is not quiet ends
-  the whole measurement. The readings above were taken one at a time by the tool's own timer.
+`resume` went from 11.37 to 11.68, `tick` from 9.48 to 9.81, `watch-cold` (a cold pass of the watcher) from 12.57 to 12.85
+and `dispatch` (the check as an agent is sent out) from 2.89 to 3.07: 0.2 to 0.3 s slower. `card` (the release card) went
+from 11.20 to 11.66, `sitrep` from 6.10 to 6.23 and `check` (the check before a step is advanced) from 2.59 to 2.62, which
+is inside the noise. `engage`, the hook that runs as the skill opens, is level at 0.80 and 0.81. The end of a turn in a
+UTF-8 locale is faster, 1.737 before and 1.559 now, and costs the same as in the C locale in both versions.
 
-**Tasks added after the plan's approval.** 29: 17 for a change to the design the maintainer ruled, and 12 on the
+Starting a task is the largest difference: `start` took 8.85 and takes 10.66, which is 1.81 s more. It now runs the
+dispatch checks itself before it makes anything, so that it refuses what the dispatch would refuse. The dispatch that
+follows it took 2.87 and takes 3.13.
+
+Two causes of a much larger slowdown were found by a first timing and are mended in this release: every command that asked
+for room waited two seconds for a fresh reading of the machine, and each line holding a call on a review's finding was
+read five or six times over. What is left has more than one cause. The largest known one is still the reading of those
+findings, about 0.14 s of the 0.33 s that `tick` adds. Another 0.15 to 0.2 s of `resume`, `tick` and `watch-cold` was not
+traced to one place. `dispatch` starts more programs when it asks for room.
+
+On the second Mac `tests/time-target-2.test.sh` fails seven fixed limits in seconds. By the paired readings 2.15.0 misses
+six of them there too; the limits were set on another machine. On the machine the release was built on, with two cores
+left free beside a security scanner that holds one, the same timed run passed 54 checks and failed the 2 named above.
+`tests/run.sh --timed --pairs` as shipped could not finish on the second machine, because one reading that is not quiet
+ends the whole measurement. The second Mac's readings were taken at `5ee1c290f`; only a test file and this changelog
+changed between it and `ec1450870`.
+
+**The machine under load.** On the 14-core Mac the release was built on, eighteen test files were run in three lots under
+a session running 2.16.0, on 31 December from 7:03 to 7:42 PM at `ec1450870`. The three opening starts were let in. A
+fourth start, made while the machine was full, was refused on the machine's own reading, with 12.88 cores in use and 0.12
+free where it needed 1.27. No agent was sent out and then cancelled; 2.15.0 cancelled 15 over its run. The middle wait for
+a turn was 310 s, against 490.5 s before. Cores left idle while requests waited were 0.70, against 1.40. One figure missed
+its target: the time test files took over their own records was 1.199, over 13 passing files, against a target of under
+1.18. Three files failed inside the measurement, because the session that ran it turns phone sends off and the test runner
+does not clear that setting. They passed in the whole run at the same commit.
+
+**Tasks added after the plan's approval.** 33: 17 for a change to the design the maintainer ruled, and 16 on the
 orchestrator's own call. Each of the last is an `own:` line of The landing numbers, with its cause.
 
 **Issues.** This release is built to answer 219, 230, 234 and 245. It answers in part, and leaves open, 202, 206, 221, 222,
@@ -241,20 +302,20 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - The pages given to agents still say that no word of yours ships a version no whole run has proved; your release over a bad result, built in this release, does exactly that.
 - When an act reaches the approval prompt only because its refusal was lifted, the log does not record that it was asked and the phone notice holds no question; the act still waits for your yes.
 - In a project with no earlier run on record, nothing tells you that a time estimate is only the plan's own guess.
-- Nobody has measured whether this version still cancels the start of an agent for lack of room; the one count made after the change was made by the version before it.
+- Whether this version still cancels the start of an agent for lack of room was measured once, under this version: none was cancelled, in one run of eighteen test files on one machine.
 - Closing a run does not write down where its time went; you must ask for that yourself with session-poker.sh account.
 - For up to thirty seconds an agent can be given room on an older reading of the machine than the test queue uses; its tests still wait in the queue on a fresh reading.
-- Two checks of the test queue in tests/gate.test.sh, FL.7 and QU.4, failed now and then on busy machines through faults in the checks, not in the queue; both are mended in this release.
+- Two checks of the test queue in tests/gate.test.sh, FL.7 and QU.4, failed now and then through faults in the checks, not in the queue; both are mended in this release.
 - The end of a turn still waits about two seconds for a reading of the machine when the only task ready to start needs no room; with no task ready it waits for none.
 - The counts of tasks and landings in this entry were drawn before the commit that wrote them had landed.
 
 ### The landing numbers
 
-`landing-report --rows` at d311077a69bfb8f2500f702ef5fc5f83ec891696 on 2027-01-01T01:23:34Z:
+`landing-report --rows` at ec1450870791ba30e019a2bcbdb6a07c10cbde3a on 2027-01-01T04:34:16Z:
 
 ```
-landings: queue=59 hand=0 git=0 · ready-to-landed median=2.2m p75=30.5m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=574 absent=0 reused=0 · waited median=1s · killed=34
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.1m p75=3.2m · rework median=0.0m p75=28.3m
+landings: queue=60 hand=0 git=0 · ready-to-landed median=2.4m p75=31.8m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=577 absent=0 reused=0 · waited median=1s · killed=25
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.2m p75=3.3m · rework median=0.0m p75=29.2m
 T51 queue ready=2026-12-28T17:32:34Z landed=2026-12-28T17:34:37Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=0.6 width=- held-by=- test-wait room=446s run=3100s
 T66 queue ready=2026-12-28T19:30:29Z landed=2026-12-28T19:32:17Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=2516s run=3055s
 T1 queue ready=2026-12-28T20:05:10Z landed=2026-12-28T20:32:18Z minutes=27.1 runs=0 queued=0.0 gate=0.0 suites=4.0 rework=23.1 width=- held-by=- test-wait room=6383s run=6366s
@@ -314,8 +375,9 @@ T122 queue ready=2026-12-31T17:46:23Z landed=2026-12-31T17:47:31Z minutes=1.1 ru
 T123 queue ready=2026-12-31T19:04:50Z landed=2026-12-31T19:05:56Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=- run=-
 T124 queue ready=2026-12-31T22:12:42Z landed=2026-12-31T22:14:45Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=2.0 rework=0.0 width=- held-by=- test-wait room=537s run=5037s
 T125 queue ready=2026-12-31T21:49:01Z landed=2026-12-31T22:32:07Z minutes=43.1 runs=0 queued=0.0 gate=0.0 suites=2.5 rework=40.6 width=- held-by=- test-wait room=234s run=6447s
-run: tasks=126 landed=65 dropped=57 planned=94 added=32 · full-runs=3 · criteria=109 met=56 waived=51 yours=4 yours-met=2 yours-waived=2 · calls=58 amend=12 born=16 design=27 person-raise=3
-tasks: 94 planned, 126 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 15 on the orchestrator's own call
+T126 queue ready=2026-12-31T23:27:37Z landed=2027-01-01T01:24:50Z minutes=117.2 runs=0 queued=0.0 gate=0.0 suites=3.6 rework=113.6 width=- held-by=- test-wait room=272s run=1088s
+run: tasks=127 landed=66 dropped=57 planned=94 added=33 · full-runs=4 · criteria=109 met=56 waived=52 yours=4 yours-met=2 yours-waived=2 · calls=62 amend=12 born=17 design=30 person-raise=3
+tasks: 94 planned, 127 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 16 on the orchestrator's own call
 own: T107 · the reader that times past runs runs its reads in new shells and programs on every status check
 own: T110 · the change that made the end of a turn count over the state it keeps (commit 016f45055) left the hook reading none of the log, and the check still demands one byte or more of every command
 own: T114 · a whole run on a second Mac, with `CLAUDE_CONFIG_DIR` set and only Apple's git installed, failed four files that pass on the machine the suite was written on; the runner clears host tokens and not that setting, and tests/gate.test.sh matches the trace's first word as exactly `git`
@@ -331,12 +393,13 @@ own: T123 · the walk, the live look and the timed comparison finished after the
 own: T124 · `_res_busy_measure` in payload/scripts/lib/resources.sh near line 237 blocks two seconds in `iostat -n0 -w 2 -c 2`, `_res_busy_kept` near line 229 keeps the figure for two seconds only, and every asker, among them the tick's report, the end of a turn and the dispatch wall, waits for a reading of its own; commit 0ad602d10 introduced the reading and 2.15.0 measured nothing
 own: T125 · the loop in `_proof_calls_load`, payload/scripts/lib/proof.sh near lines 708 to 715, added by commit 752a96f0e, calls `line_field_v` five or six times for each of a run's findings, about 37,400 shell steps and 0.13 s a load on a run of 97 findings, and check, sitrep, tick and card load once, twice, three and four times a run
 own: T126 · the last case of FA.5 in tests/gate.test.sh near line 1704 runs `x="$(_res_busy_begin)"` and returns at once, leaving a reading alive in the section's folder with its stand-in `iostat` asleep; OR.3 then deletes that folder's machine files, swaps `uname` and makes `sleep 2` copy counters into place, so a stray reading still alive measures again under OR.3's stubs and OR.3's two readings come out equal, which prints an empty third value
-figure: run-seconds · 2.12.0 1846 · now 2580
-figure: file-seconds · 2.12.0 21088 · now 20664
-figure: files-over-300 · 2.12.0 25 · now 22
+own: T128 · the two speed fixes, the test fix, the second timing on the quiet machine, the last whole run and the second measurement all finished after the entry was last written, and the person ruled D256, D260, D261 and D262 after it; the entry's paragraph on the timed checks describes the release before the fixes.
+figure: run-seconds · 2.12.0 1846 · now 2684
+figure: file-seconds · 2.12.0 21088 · now 18548
+figure: files-over-300 · 2.12.0 25 · now 21
 figure: tests-characters · 2.12.0 3683271 · now 4436167
 figure: alerts-answered · 2.12.0 43 · now 41
-figure: fix-to-ready-seconds · 2.12.0 1163 · now 10287
+figure: fix-to-ready-seconds · 2.12.0 1163 · now 11366
 ```
 
 ## 2.15.1 — 2026-12-28

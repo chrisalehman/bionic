@@ -272,10 +272,18 @@ full, with what the release leaves out and the known limits.
 - If your project switched the permission prompt off, the prompt is on again after the update. To confirm
   the switch, have Claude write the settings file again with `permission-screen: off`, and answer yes once
   at the prompt. A project that is not in git can keep no yes, so its prompt stays on.
-- A review rates the cause of a fault and lists its places. A rating no longer makes a fix, and the setting
-  that made fixes out of ratings is gone. Older plans and reviews are still read.
+- A review rates the cause of a fault and lists its places. A rating no longer makes a fix, and the setting that
+  made fixes out of ratings is gone.
+- Older plans are still read, and so are reviews already registered. A review written in the old form and not
+  yet registered is refused: register it before you update, or have it written again.
 - Two settings about worktrees that no plan needs are gone. The changelog names them. A document that carries
   them is still read.
+- Some commands are gone or ask for more, so a command copied from an older handoff or record may fail.
+- With automatic update on, the new version may arrive at a session start or a reload of plugins. Start Claude
+  Code afresh: a session that only reloads may refuse to start a task as never watched.
+- More agents are let in, because room is judged by what is free on the machine.
+- Some commands are a little slower than in 2.15.0: `resume`, `tick`, `dispatch` and a cold pass of the watcher
+  by 0.2 to 0.3 s, the release card by about 0.5 s, and starting a task by about 1.8 s.
 - The watcher writes nothing in your chat. An idle session that owes something is given a turn, which shows
   as Claude Code's own line and one sentence.
 - A timed test that something disturbed is measured again, and reads "not measured" if the machine stays
