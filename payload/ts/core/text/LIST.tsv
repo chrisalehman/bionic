@@ -7,3 +7,4 @@ jsonFile	json.ts	A kept file of one value, such as the settings, can be read by 
 columnsOf	../../system/bun.ts	The tables of the status report and of the doctor's report line up on a terminal, where a mark or a letter may take two columns.
 parseSpan	span.ts	A person or a brief writes a duration or a cadence in words, and the monitor counts in seconds.
 trimmed	blanks.ts	A person sets out a setting or a cell of a table with blanks about it, and they are no part of what is said.
+isBlank	blanks.ts	A reason, or a cell that must say something, is refused where nothing was written in it.
