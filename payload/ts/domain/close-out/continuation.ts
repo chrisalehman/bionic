@@ -3,6 +3,7 @@
 import type { Id, RunName, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
+import { nameIn } from "../../core/text/paths.ts";
 import { bodyOf, type BodyLine } from "../../formats/documents/written-document.ts";
 import { causeName, type RecordedCause, type StandingCause } from "../evidence/reviews.ts";
 import type { TaskKind } from "../plan/types.ts";
@@ -205,7 +206,7 @@ export const waveCanBeListed = refuses({
 
 const SAYS_NONE = /^(?:none|—|-|n\/a|na|n\/a:.*)$/i;
 function recordsListed(records: readonly string[]): readonly string[] {
-  const numbers = records.flatMap((path) => /adr-([0-9]+)/.exec(path.slice(path.lastIndexOf("/") + 1))?.[1] ?? []);
+  const numbers = records.flatMap((path) => /adr-([0-9]+)/.exec(nameIn(path))?.[1] ?? []);
   if (numbers.length > 0) return numbers;
   const written = records.map(trimmed).filter((one) => one !== "");
   return written.length === 1 && SAYS_NONE.test(written[0] ?? "") ? [] : written.map((one) => one.replace(BAR, ""));
@@ -218,7 +219,6 @@ export interface WaveRow extends Pick<WaveToList, "wave" | "version" | "isParked
   readonly records: readonly string[];
   readonly commit: Id<"commit">;
 }
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 export const rowOfAWave = chooses({
   name: "row-of-a-wave",
   decides: "A wave is listed in its epic with its version, its documents, the numbers of the decisions it recorded, and the commit it was merged as. The orchestrator adds the row, for bionic writes in no plan.",
@@ -226,7 +226,7 @@ export const rowOfAWave = chooses({
   decide: (wave: WaveToList): WaveRow | null => {
     const { commit, records, isParked, day, branch, version } = wave;
     if (wave.epic === null || commit === null || records === null || rowMissing(wave) !== null) return null;
-    return { wave: wave.wave, version, plan: nameOf(wave.plan), design: nameOf(wave.design), records: recordsListed(records), isParked, day, branch, commit };
+    return { wave: wave.wave, version, plan: nameIn(wave.plan), design: nameIn(wave.design), records: recordsListed(records), isParked, day, branch, commit };
   },
 });
 

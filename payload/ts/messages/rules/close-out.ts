@@ -1,5 +1,6 @@
 // What the rules of `domain/close-out/` say, and the words in which a release tells of what its run shows.
 import type { MaskedText } from "../../core/mask.ts";
+import { nameIn } from "../../core/text/paths.ts";
 import type { ArchivedFile } from "../../domain/close-out/archive.ts";
 import type { Deferral, SectionToHold, WaveRow } from "../../domain/close-out/continuation.ts";
 import type { HandoffItem } from "../../domain/close-out/handoff.ts";
@@ -221,7 +222,6 @@ export const wordings: Wordings<Facts> = {
 const RESULTS = { pass: "passed", flag: "passed with remarks", fail: "failed" } as const satisfies Readonly<Record<Extract<ToldReview, { readonly is: "reading" }>["result"], string>>;
 const SUBJECTS: Readonly<Record<string, string>> = { "full-test-run": "the full test run", "timed-test-run": "the timed test run" };
 const subject = (of: string): string => SUBJECTS[of] ?? `the review of ${of}`;
-const nameOfFile = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 const overSaid = ({ of, reason }: Extract<ToldReview, { readonly is: "waiver" }>): string => `Released over ${subject(of)}: ${reason}`;
 
 /** The sentence above each list that bionic writes into the entry of a release. */
@@ -231,7 +231,7 @@ export const OPENINGS = {
 } as const satisfies { readonly [Part in Facts["part-has-its-entry"]["part"]]: string };
 /** The lines of the reviews in the entry of a release. */
 export const reviewItems = (told: readonly ToldReview[]): readonly string[] => told.map((one) => {
-  if (one.is === "reading") return `The review of ${one.question} (${one.scope}) ${RESULTS[one.result]} at ${short(one.commit)}, ${one.at}${one.reviewer === null ? "" : `, by ${one.reviewer}`} (\`${nameOfFile(one.file)}\`)`;
+  if (one.is === "reading") return `The review of ${one.question} (${one.scope}) ${RESULTS[one.result]} at ${short(one.commit)}, ${one.at}${one.reviewer === null ? "" : `, by ${one.reviewer}`} (\`${nameIn(one.file)}\`)`;
   return one.over ? `${overSaid(one)} (at ${short(one.commit)}, ${one.at})` : `The principal waived ${subject(one.of)} at ${short(one.commit)}, ${one.at}: ${one.reason}`;
 });
 
@@ -256,7 +256,7 @@ export function sectionsOfThePullRequest(facts: PullRequestFacts): readonly Told
     },
     {
       heading: "Review", lines: [
-        ...orNone(facts.reviews.map((one) => (one.is === "reading" ? `${one.question}: ${RESULTS[one.result]}${one.reviewer === null ? "" : `, by ${one.reviewer}`}, ${nameOfFile(one.file)}` : `${one.of}: waived by the principal`)), "No review is recorded."),
+        ...orNone(facts.reviews.map((one) => (one.is === "reading" ? `${one.question}: ${RESULTS[one.result]}${one.reviewer === null ? "" : `, by ${one.reviewer}`}, ${nameIn(one.file)}` : `${one.of}: waived by the principal`)), "No review is recorded."),
         ...facts.releasedOver.flatMap((one) => (one.is === "waiver" ? [{ is: "released-over", text: overSaid(one) } as const] : [])),
       ],
     },

@@ -1,5 +1,6 @@
 // A document of a run that outlives it: a copy of it in the project's own folder of documents, which git tracks.
 import { chooses, refuses } from "../../core/rule.ts";
+import { nameIn } from "../../core/text/paths.ts";
 
 /** Each kind's folder. */
 const FOLDERS = { adr: "adrs", design: "designs", requirement: "requirements" } as const;
@@ -12,7 +13,6 @@ interface LastingDocument {
   readonly project: string;
 }
 
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 const isDecision = (name: string): boolean => /^adr-.*\.md$/.test(name);
 const isRequirement = (name: string): boolean => name.endsWith(".requirements.md");
 const IS_NAMED: { readonly [Kind in LastingKind]: (name: string) => boolean } = {
@@ -20,7 +20,7 @@ const IS_NAMED: { readonly [Kind in LastingKind]: (name: string) => boolean } = 
 };
 type NotLasting = "no-file" | "plan" | "not-markdown" | "of-a-run" | "other-name" | "own-folder";
 function whyNot({ as, path, project, isThere }: LastingDocument & { readonly isThere: boolean }): NotLasting | null {
-  const name = nameOf(path);
+  const name = nameIn(path);
   if (!isThere) return "no-file";
   if (name.endsWith(".plan.md")) return "plan";
   if (!name.endsWith(".md")) return "not-markdown";
@@ -42,7 +42,7 @@ export const placeOfALastingDocument = chooses({
   decides: "A lasting document lies in the folder of its kind under a name without the wave or the epic it was made in. One that is an epic's own is named for the epic's folder.",
   appliesTo: "tool",
   decide: ({ as, path, project }: LastingDocument): string => {
-    const [name, folder = ""] = [nameOf(path), path.split("/").at(-2)];
+    const [name, folder = ""] = [nameIn(path), path.split("/").at(-2)];
     const whole = name.startsWith("epic.") ? `${folder}${name.slice("epic".length)}` : name;
     return `${project}/${FOLDERS[as]}/${whole.replace(/^(?:wave|epic)-[0-9]+-(?=.)/, "")}`;
   },

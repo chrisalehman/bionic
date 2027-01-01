@@ -2,7 +2,7 @@
 // what other work still reads and what no run owns stays where it is.
 import type { RunName } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
-import { climbs } from "../../core/text/paths.ts";
+import { climbs, nameIn } from "../../core/text/paths.ts";
 
 /** A file that belongs to the run, and what was read of it. */
 export interface FileOfARun {
@@ -39,8 +39,7 @@ const FOLDERS = ["plans/", "specs/", "adrs/"] as const;
 const IDEAS = "ideas/";
 /** What is read of a run after it has ended: by the next run, and by whoever asks what was decided. */
 const READ_LATER: ReadonlySet<string> = new Set(["record.jsonl", "continuation.md", "design-ledger.md", "assumptions.md"]);
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
-const isEpics = (path: string): boolean => nameOf(path).startsWith("epic.");
+const isEpics = (path: string): boolean => nameIn(path).startsWith("epic.");
 
 function keptBy({ path, of, isTracked, namedBy }: FileOfARun, { plan, record, isWanted, epic }: RunToArchive): ArchivedFile["stays"] {
   const because = (why: Why, by = ""): ArchivedFile["stays"] => ({ why, by });
