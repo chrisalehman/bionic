@@ -2,6 +2,7 @@
 import type { AgentId, OwningFolder, RunName, SessionId } from "../../core/ids.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import type { OverrideUse } from "../../formats/claims/override-use.ts";
+import type { ACTION_CLASSES } from "../../formats/documents/configuration.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { AgentEntry } from "../agents/types.ts";
 import type { EntryOf } from "../run/types.ts";
@@ -32,7 +33,7 @@ export interface Override extends EntryOf<RunEntry, "override-given"> {
 // ---- the actions that ask
 
 /** Why an action asks: it cannot be undone, it costs money, others see it, or it weakens what protects the project. */
-export type ActionClass = "permanent" | "paid" | "public" | "protection";
+export type ActionClass = (typeof ACTION_CLASSES)[number];
 
 export interface ListedAction {
   readonly name: string;
