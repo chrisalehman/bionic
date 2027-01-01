@@ -2,7 +2,6 @@
 // which tasks of the order start now.
 import type { TaskId } from "../../core/ids.ts";
 import type { Role } from "../agents/types.ts";
-import { type FollowedBranch, placesBeforeTheNextFullTestRun } from "../landing/full-test-runs.ts";
 import { writesCode } from "../plan/files.ts";
 import { questionsOf, readersAt } from "../plan/readers.ts";
 import { SCALE_PROFILES } from "../plan/scales.ts";
@@ -41,14 +40,12 @@ export const leftOf = ({ atMost }: WritersAllowed, atWork: number): number => Ma
 interface Writers {
   readonly allowed: WritersAllowed | null;
   readonly atWork: number;
-  readonly branch: FollowedBranch;
-  /** The tasks that take a place, were started, and have neither landed nor been given up. */
-  readonly open: readonly TaskId[];
+  /** The places the plan leaves before its next full test run, as they are counted for the rule on them. Null where none are counted. */
+  readonly beforeTheTestRun: number | null;
 }
 /** How many more agents that write may start. Null where nothing limits them. */
-export function writersFree({ allowed, atWork, branch, open }: Writers): number | null {
-  const places = placesBeforeTheNextFullTestRun({ branch, open });
-  const limits = [...(allowed === null ? [] : [leftOf(allowed, atWork)]), ...(places === null ? [] : [places.free])];
+export function writersFree({ allowed, atWork, beforeTheTestRun }: Writers): number | null {
+  const limits = [...(allowed === null ? [] : [leftOf(allowed, atWork)]), ...(beforeTheTestRun === null ? [] : [beforeTheTestRun])];
   return limits.length === 0 ? null : Math.min(...limits);
 }
 

@@ -6,7 +6,7 @@ import type { TaskId } from "../../payload/ts/core/ids.ts";
 import { type QuestionNow, type RunAtAStart, startOrderOf } from "../../payload/ts/domain/admission/start-order.ts";
 import type { TaskStart, TaskWait } from "../../payload/ts/domain/admission/types.ts";
 import { tasksToStartNow, writersFree } from "../../payload/ts/domain/admission/who-starts.ts";
-import { type FollowedBranch, fullTestRunIsDue, noStartWhileAFullTestRunIsDue } from "../../payload/ts/domain/landing/full-test-runs.ts";
+import { type FollowedBranch, fullTestRunIsDue, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun } from "../../payload/ts/domain/landing/full-test-runs.ts";
 import { readPlan } from "../../payload/ts/domain/plan/reader.ts";
 import type { Plan, ReviewQuestion, Task } from "../../payload/ts/domain/plan/types.ts";
 import { circlesIn } from "../../payload/ts/domain/plan/waits.ts";
@@ -244,8 +244,9 @@ interface Started {
 const BY = { "orchestrator": "o", "writing-agent": "w", "read-only-agent": "r" } as const;
 function ours({ at: now, branch, open, atMost, atWork }: Moment, order = startOrderOf(now)): Started {
   const { plan } = now;
-  const places = writersFree({ allowed: null, atWork, branch, open });
-  const free = writersFree({ allowed: { atMost, by: "principal" }, atWork, branch, open });
+  const beforeTheTestRun = placesBeforeTheNextFullTestRun({ branch, open })?.free ?? null;
+  const places = writersFree({ allowed: null, atWork, beforeTheTestRun });
+  const free = writersFree({ allowed: { atMost, by: "principal" }, atWork, beforeTheTestRun });
   return {
     start: tasksToStartNow({ plan, order, places }).map(({ task, by }) => `${task} ${BY[by]}`),
     within: tasksToStartNow({ plan, order, places: free }).flatMap(({ task, by }) => (by === "orchestrator" ? [] : [task])),
@@ -271,7 +272,7 @@ describe("TASK-ORDER", () => {
     for (const by of Object.values(BY)) expect(starts.filter((lines) => lines.some((line) => line.endsWith(` ${by}`))).length).toBeGreaterThan(8);
     expect(starts.filter((lines) => lines.length > 1).length).toBeGreaterThan(30);
     expect(starts.filter((lines) => lines.length > 2).length).toBeGreaterThan(10);
-    const places = moments.map(({ branch, open }) => String(writersFree({ allowed: null, atWork: 0, branch, open })));
+    const places = moments.map(({ branch, open }) => String(placesBeforeTheNextFullTestRun({ branch, open })?.free ?? null));
     for (const free of ["null", "0", "1", "2", "3"]) expect(places.filter((one) => one === free).length).toBeGreaterThan(8);
   });
 

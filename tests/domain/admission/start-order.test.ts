@@ -12,7 +12,6 @@ import {
 import type { TaskStart, TaskWait } from "../../../payload/ts/domain/admission/types.ts";
 import { tasksToStartNow, writersFree } from "../../../payload/ts/domain/admission/who-starts.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
-import type { FollowedBranch } from "../../../payload/ts/domain/landing/full-test-runs.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
 import type { Plan, ReviewQuestion, Task } from "../../../payload/ts/domain/plan/types.ts";
 import { circlesIn } from "../../../payload/ts/domain/plan/waits.ts";
@@ -307,18 +306,12 @@ describe("the tasks that start now", () => {
   tried.add("tasks-that-start-now");
 
   test("the places are what the smaller of two limits leaves, and none is less than nothing", () => {
-    const landed = Array.from({ length: 6 }, (_, index) => ({ commit: idOf("commit", String(index + 1).repeat(40)), changes: "code" as const }));
-    const everyTen: FollowedBranch = {
-      setting: { when: "after-landings", count: 10 }, head: COMMIT, command: "tests/run.sh", underWay: false, said: [], sinceTheBase: landed, step: 4, planIsApproved: true, buildIsOpen: true, taskCanStart: true, work: null,
-    };
-    const atTheEnd: FollowedBranch = { ...everyTen, setting: { when: "end" } };
-    const open = [T1, T2];
-    expect(writersFree({ allowed: null, atWork: 9, branch: atTheEnd, open })).toBeNull();
-    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 1, branch: atTheEnd, open })).toBe(2);
-    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 5, branch: everyTen, open })).toBe(0);
-    expect(writersFree({ allowed: null, atWork: 2, branch: everyTen, open })).toBe(2);
-    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 2, branch: everyTen, open })).toBe(1);
-    expect(writersFree({ allowed: { atMost: 9, by: "scale" }, atWork: 2, branch: everyTen, open })).toBe(2);
+    expect(writersFree({ allowed: null, atWork: 9, beforeTheTestRun: null })).toBeNull();
+    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 1, beforeTheTestRun: null })).toBe(2);
+    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 5, beforeTheTestRun: 2 })).toBe(0);
+    expect(writersFree({ allowed: null, atWork: 2, beforeTheTestRun: 2 })).toBe(2);
+    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 2, beforeTheTestRun: 2 })).toBe(1);
+    expect(writersFree({ allowed: { atMost: 9, by: "scale" }, atWork: 2, beforeTheTestRun: 0 })).toBe(0);
   });
   test("a number the principal set stands over the scale's, and a scale may set none", () => {
     expect(writersAllowed.decide({ set: null, scale: "task" })).toEqual({ atMost: 3, by: "scale" });
