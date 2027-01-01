@@ -7,13 +7,11 @@ import { agentJoin } from "../formats/claims/agent-join.ts";
 import { stopRequestUse } from "../formats/claims/stop-request-use.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import { namesKept, type Store } from "../system/store.ts";
-import { type OnUnread, recordAt, valueAt, valuesOf, why } from "./kept.ts";
+import { failsOnUnread, type OnUnread, recordAt, valueAt, valuesOf, why } from "./kept.ts";
 
 /** The state of a session, for a rule to rest on. A damaged line may be the very one the rule would rest on, so with one there is none. */
 export const sessionOf = (session: SessionId, store: Store): Promise<SessionState> =>
-  stateOf(session, store, ({ file, found }) => {
-    throw new Error(typeof found === "string" ? `${file} was not read: ${found}` : `${file} is damaged at line ${found.damagedLine}`);
-  });
+  stateOf(session, store, failsOnUnread);
 
 /**
  * The state of every other session of the project, in the order of their ids. Of one that could not be read whole it holds what could
