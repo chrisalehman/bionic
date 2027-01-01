@@ -88,11 +88,13 @@ export async function deliveryNow({ entry, brief, project, now, turnHasJustEnded
   const marker = doneMarker === null ? null : standing(at(doneMarker));
   const written = progress === null ? null : changeOf(at(progress));
   const process = brief.process === null ? null : { words: brief.process, is: await livenessOf(brief.process) };
+  // Where no file would show that it is done, its turn's end alone says so.
+  const isStillToSay = doneMarker === null && artifact === null && isOpen(entry) && !turnHasJustEnded;
   // Until it has written once its time to do so counts from its start.
   const wroteInTime = progress !== null && minutesBetweenReports !== null && secondsOf(now) - secondsOf(written ?? entry.at) <= minutesBetweenReports * 60;
   return {
     delivery: deliveryOf({
-      brief, startedAt: entry.at, found, saidDone: marker === null || !marker.ok ? null : marker.value !== null,
+      brief, startedAt: entry.at, found, saidDone: isStillToSay ? false : marker?.ok === true ? marker.value !== null : null,
       atWork: process?.is === "alive" || (!turnHasJustEnded && wroteInTime), messageWaits: false,
     }),
     process,
@@ -185,7 +187,7 @@ export async function whatIsSeen({ session: id, running }: WhoAsks, { clock, sto
       seen: {
         ...ofNothing(state, asked.now), interval: configuration.interval, stated: configuration.stated, reading: { run, record: "read", plan }, work, agents,
         takenUpAt: asked.entries.findLast(({ entry }) => entry.kind === "orchestrator-named")?.at ?? state.begunAt,
-        ...toldIn(entries), questions: [...state.questions, ...session.questions].map(({ question, words, at }) => ({ question, words, at, holds: [] })),
+        ...toldIn(entries), questions: (state.closed === null ? [...state.questions, ...session.questions] : []).map(({ question, words, at }) => ({ question, words, at, holds: [] })),
         onNoList: onNoList(asked),
       },
     },
