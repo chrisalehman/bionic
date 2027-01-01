@@ -1,0 +1,2 @@
+payload/ts/domain/plan/plan-read.ts: gives out the functions of payload/scripts/lib/plan-read.sh
+rules/map.tsv: says which shell function became which place of the program

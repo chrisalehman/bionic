@@ -1,0 +1,4 @@
+// A helper outside the folder.
+export function squeezed(text: string): string {
+  return text.replace(/ +/g, " ");
+}

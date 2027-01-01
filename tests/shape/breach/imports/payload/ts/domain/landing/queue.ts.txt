@@ -1,0 +1,3 @@
+import { tasks } from "../plan/tasks.ts";
+
+export const landed = (): readonly string[] => tasks();

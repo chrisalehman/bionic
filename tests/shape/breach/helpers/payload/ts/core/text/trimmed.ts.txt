@@ -1,0 +1,2 @@
+// A helper in the folder that is not on the list.
+export const trimmed = (text: string): string => text.trim();

@@ -1,0 +1,5 @@
+// A sentence put together of pieces that are none by themselves.
+export const held = (task: string): string => ["The task", task, "waits for another."].join(" ");
+/** The same, with a piece that a function gives. */
+const why = (): string => "waits for another";
+export const told = (task: string): string => `The ${task} ${why()}.`;

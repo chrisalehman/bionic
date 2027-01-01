@@ -1,0 +1,3 @@
+// What a rule says, with its words among its facts.
+export interface Said { readonly rule: string; readonly says: "refuse"; readonly facts: unknown; readonly text: string }
+export interface Message { readonly message: string; readonly facts: unknown }
