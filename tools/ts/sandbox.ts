@@ -4,8 +4,8 @@
 // by this program or by any program it starts. The program runs in the repository's folder, with its home, Claude's
 // configuration folder, bionic's gate store and the temp folder inside the run's folder; those go when it ends. What must
 // outlive it, it writes in the folder $BIONIC_SANDBOX_KEEP names, and a plain `cp -R` takes it from there afterwards.
-// The sandbox stops neither the network nor the start of a program, so what the program is handed keeps it from a real code host: of
-// the caller's environment only what PASSES names, no configuration of git's but a repository's own, and no gh.
+// The sandbox refuses a connection to another machine, but not the start of a program or a listener of this machine, so what the
+// program is handed keeps it from a real code host too: of the caller's environment only what PASSES names, no configuration of git's but a repository's own, and no gh.
 // A shell script of the repository is run from a copy of it inside the run's folder: macOS's bash makes the file behind a
 // here-document in the system's temp folders or, where it can write in neither, in the folder it stands in, whatever TMPDIR
 // says, and the repository's own folder cannot be written.
@@ -14,11 +14,11 @@
 // trials do.
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { constants, homedir, tmpdir, userInfo } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
-import { removeTree } from "../../payload/ts/kit/fs.ts";
-import { thisShell } from "../../payload/ts/kit/out.ts";
+import { removeOwned } from "../../payload/ts/system/files.ts";
+import { SANDBOX_RUN, sandboxMark, sandboxStart } from "../../payload/ts/system/owned.ts";
 
 export const SELF = realpathSync(import.meta.path);
 export const ROOT = dirname(dirname(dirname(SELF)));
@@ -44,7 +44,7 @@ export interface Places {
   readonly inside: string;
 }
 export function placesOf(run: string): Places {
-  return { mark: `${run}.mark`, repository: ROOT, home: HOME, beside: dirname(run), inside: run };
+  return { mark: sandboxMark(run), repository: ROOT, home: HOME, beside: dirname(run), inside: run };
 }
 
 /** Why the sandbox cannot be taken to be up, or undefined when it is. */
@@ -113,8 +113,8 @@ function refuse(why: string): number {
 
 /** Puts the sandbox up and starts this file again inside it, so both ways in are one path from there on. */
 export function putUp(words: readonly string[], start: Start = really, temp: string = tmpdir()): number {
-  const run = realpathSync.native(mkdtempSync(join(temp, "bionic-fence.")));
-  writeFileSync(`${run}.mark`, randomUUID(), { flag: "wx", mode: 0o600 });
+  const run = realpathSync.native(mkdtempSync(join(temp, SANDBOX_RUN)));
+  writeFileSync(sandboxMark(run), randomUUID(), { flag: "wx", mode: 0o600 });
   return start("/usr/bin/sandbox-exec", ["-f", PROFILE, "-D", `RUN=${run}`, process.execPath, SELF, ...words], { ...process.env, BIONIC_FENCE_RUN: run });
 }
 
@@ -154,10 +154,12 @@ done
 exec /usr/bin/mktemp -p "$TMPDIR" "$@"
 `;
 
-function inside(run: string, words: readonly string[]): number {
+async function inside(run: string, words: readonly string[]): Promise<number> {
   const [program = "", ...rest] = words;
   // Each start has a folder of its own: a test may start another inside the same run, and must find its own still there.
-  const place = mkdtempSync(join(run, "start."));
+  const start = sandboxStart(run);
+  if (!start.ok) return refuse(`no place for this start: ${start.error.path}: ${start.error.why}`);
+  const place = start.value.path;
   const [home, config, gate, temp, bin, keep] = [join(place, "home"), join(place, "config"), join(place, "gate"), join(place, "tmp"), join(place, "bin"), join(run, "keep")];
   for (const folder of [home, config, gate, temp, bin, keep]) mkdirSync(folder, { recursive: true });
   for (const [name, text] of [["mktemp", MKTEMP], ["gh", GH]] as const) writeFileSync(join(bin, name), text, { mode: 0o755 });
@@ -171,10 +173,7 @@ function inside(run: string, words: readonly string[]): number {
 
   // What cannot be removed, such as a folder a test made unreadable, stays in the run's folder, which the system clears: the
   // program's own code is the answer.
-  attempt(() => {
-    removeTree(thisShell(), place, readdirSync(place).map((name) => join(place, name)));
-    rmdirSync(place);
-  });
+  await removeOwned({ owner: start.value, names: [] });
   if (attempt(() => readdirSync(keep).length > 0) === true) process.stderr.write(`sandbox: what the run kept is in ${keep}\n`);
   return code;
 }
@@ -182,11 +181,11 @@ function inside(run: string, words: readonly string[]): number {
 if (import.meta.main) {
   const words = process.argv.slice(2);
   const run = process.env["BIONIC_FENCE_RUN"];
-  const begin = (): number => {
+  const begin = async (): Promise<number> => {
     if (words.length === 0) return refuse("usage: bun tools/ts/sandbox.ts <program> [argument …]");
     if (run === undefined) return putUp(words);
     const why = whyNoSandbox(run);
     return why === undefined ? inside(run, words) : refuse(`nothing was started: ${why}`);
   };
-  process.exit(begin());
+  process.exit(await begin());
 }

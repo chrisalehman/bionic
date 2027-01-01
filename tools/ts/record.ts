@@ -11,15 +11,15 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, linkSync, lutimesSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync,
-  readlinkSync, rmdirSync, symlinkSync, truncateSync, writeFileSync,
+  readlinkSync, symlinkSync, truncateSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { inflateSync } from "node:zlib";
-import { removeTree } from "../../payload/ts/kit/fs.ts";
-import { thisShell } from "../../payload/ts/kit/out.ts";
+import { removeOwned } from "../../payload/ts/system/files.ts";
+import { sandboxFolder } from "../../payload/ts/system/owned.ts";
 import { namedCommit, run } from "./recorded.ts";
 import { REFUSED, ROOT, whyNoTest } from "./sandbox.ts";
 
@@ -154,7 +154,7 @@ async function make(words: readonly string[], repository: string): Promise<numbe
   const place = process.env["BIONIC_SANDBOX_KEEP"] ?? "";
   if (place === "") return await insideSandbox(words, repository);
   const folder = runFolder();
-  const bare = commitsRepository(folder, repository, commit);
+  const bare = await commitsRepository(folder, repository, commit);
   const inCommit = (path: string): string => git("-C", bare, "show", `${commit}:${path}`);
   const roster = linesOf(git("-C", bare, "ls-tree", "--name-only", `${commit}:tests/`)).filter((name) => name.endsWith(SUFFIX));
   for (const test of tests) if (!roster.includes(test)) throw new Stop(2, `no test file ${test} at ${commit}`);
@@ -206,7 +206,7 @@ async function make(words: readonly string[], repository: string): Promise<numbe
   writeFileSync(hooks, inCommit("hooks/hooks.json"));
   writeFileSync(verbs, inCommit("hooks/session-poker.sh"));
   const code = finish(repository, "doors", keep, join(toolsOf(repository), "unrecorded.tsv"), join(toolsOf(repository), "scripts.tsv"), tests.length === 0 ? "whole" : "");
-  removeTree(thisShell(), keep, [hooks, verbs, join(keep, ".lock")]);
+  for (const one of [hooks, verbs, join(keep, ".lock")]) if (existsSync(one)) unlinkSync(one);
   writeFileSync(join(keep, "commit"), `${commit}\n`);
   say(`kept in ${keep}`);
   return code;
@@ -247,13 +247,13 @@ function fixedForm(folder: string): string {
  * branch of today. Borrowed objects would not do: the sandbox lets no world mark one as used, so git would store it again or
  * not by the clock, and git makes a commit's short name as long as the number of objects asks for.
  */
-function commitsRepository(folder: string, repository: string, commit: string): string {
+async function commitsRepository(folder: string, repository: string, commit: string): Promise<string> {
   const common = commonFolder(repository);
   if (spawnSync("git", ["-C", common, "cat-file", "-e", `${commit}^{commit}`]).status !== 0) throw new Stop(2, `this repository does not hold the commit ${commit}`);
   const bare = join(folder, "g");
   if (existsSync(bare)) {
     if (spawnSync("git", ["-C", bare, "rev-parse", "main"], { encoding: "utf8" }).stdout.trim() === commit) return bare;
-    remove(bare);
+    await remove(folder, "g");
   }
   git("init", "-q", "--bare", bare);
   const borrowed = join(bare, "objects/info/alternates");
@@ -262,45 +262,50 @@ function commitsRepository(folder: string, repository: string, commit: string): 
   git("-C", bare, "update-ref", "refs/heads/main", commit);
   git("-C", bare, "symbolic-ref", "HEAD", "refs/heads/main");
   git("-C", bare, "repack", "-adq");
-  removeTree(thisShell(), bare, [borrowed]);
+  unlinkSync(borrowed);
   run("/bin/chmod", ["-R", "a-w", bare]);
   return bare;
 }
-/** Removes a folder this file made in the run's own, and what was closed in it too. The run's folder holds the home, so it may own no removal: each folder owns its own. */
-function remove(folder: string): void {
-  spawnSync("/bin/chmod", ["-R", "u+rwX", folder]);
-  removeTree(thisShell(), folder, readdirSync(folder).map((name) => join(folder, name)));
-  rmdirSync(folder);
+/** Removes a folder this file made in the run's own, and what was closed in it too. */
+async function remove(run: string, name: string): Promise<void> {
+  const owner = sandboxFolder(run, name);
+  if (owner.ok) spawnSync("/bin/chmod", ["-R", "u+rwX", owner.value.path]);
+  const gone = owner.ok ? await removeOwned({ owner: owner.value, names: [] }) : owner;
+  if (!gone.ok) throw new Stop(2, `${gone.error.path} was not removed: ${gone.error.why} ${gone.error.code ?? ""}`.trim());
 }
 
 // ---- one test file, in a world of its own
+
+/** What ran.tsv says of a test file, or nothing where the making was stopped, so that the file is made again. */
+type Ended = readonly [state: string, why: string];
+/** However the making was stopped, the process of a world is then the system's own child. */
+const isLeft = (): boolean => process.ppid === 1;
 
 /** Runs one test file and keeps its recording, or says in ran.tsv why there is none. */
 async function record(making: Making, number: string, test: string): Promise<number> {
   const began = Date.now();
   const name = nameOf(test);
   const world = join(making.run, `r${number}`);
-  let [state, why] = ["not-recorded", ""];
-  // However the making was stopped, this process is then the system's own child. It says nothing in ran.tsv, so the file is made again.
-  setInterval(() => {
-    if (process.ppid !== 1) return;
-    endAll(world);
-    remove(world);
-    process.exit(1);
-  }, 1000).unref();
+  let ended: Ended | undefined;
   try {
     prepare(making, world, test);
-    [state, why] = await recordIn(making, world, test);
+    ended = await recordIn(making, world, test);
   } catch (error) {
-    why = error instanceof Error ? error.message : String(error);
+    if (!isLeft()) ended = ["not-recorded", error instanceof Error ? error.message : String(error)];
   }
+  if (ended === undefined) {
+    endAll(world);
+    await remove(making.run, `r${number}`);
+    return 1;
+  }
+  const [state, why] = ended;
   const made = join(world, "o/calls");
   const calls = existsSync(made) ? callFiles(world).length : 0;
   const took = Math.round((Date.now() - began) / 1000);
   // A name of the run's own folder is no part of a reason, and a reason is one field of one line.
   appendFileSync(join(making.keep, "ran.tsv"), `${[name, state, calls, took, why.replaceAll(making.run, fixedForm(making.run)).replaceAll(/\s+/g, " ").trim()].join("\t")}\n`);
   say(`${name}: ${why === "" ? state : why}, ${calls} calls, ${took} s`);
-  if (process.env["REC_KEEP_WORLD"] === undefined) remove(world);
+  if (process.env["REC_KEEP_WORLD"] === undefined) await remove(making.run, `r${number}`);
   return 0;
 }
 const callFiles = (world: string): readonly string[] => readdirSync(join(world, "o/calls")).filter((one) => one.endsWith(".json")).map((one) => join(world, "o/calls", one));
@@ -335,7 +340,7 @@ function prepare(making: Making, world: string, test: string): void {
 }
 
 /** Runs the test and gives the state of its recording, and the reason where there is one to give. */
-async function recordIn(making: Making, world: string, test: string): Promise<[state: string, why: string]> {
+async function recordIn(making: Making, world: string, test: string): Promise<Ended | undefined> {
   const { repository, keep } = making;
   const name = nameOf(test);
   const log = join(world, "o/log");
@@ -344,6 +349,7 @@ async function recordIn(making: Making, world: string, test: string): Promise<[s
   // A recording made beside its call may still be writing. Then what names the world, or stands in it, is ended.
   for (let looks = 0; looks < 10 && readdirSync(join(world, "o/open")).length > 0; looks++) await sleep(500);
   endAll(world);
+  if (isLeft()) return undefined;
 
   // Nothing of this world reaches the kept folder before the search of it has ended and found nothing.
   const said = readFileSync(log);
@@ -400,10 +406,15 @@ async function runTest(making: Making, world: string, test: string, log: string)
       }
     }
   }, 50);
+  const end = (): void => {
+    clearInterval(left);
+    process.kill(-(child.pid ?? process.pid), "SIGKILL");
+  };
+  const left = setInterval(() => { if (isLeft()) end(); }, 1000);
   let late = false;
   const limit = setTimeout(() => {
     late = true;
-    process.kill(-(child.pid ?? process.pid), "SIGKILL");
+    end();
   }, making.limit * 1000);
   try {
     return await new Promise<number>((ended, failed) => child.once("error", failed).once("exit", (code, signal) => {
@@ -411,6 +422,7 @@ async function runTest(making: Making, world: string, test: string, log: string)
     }));
   } finally {
     clearInterval(look);
+    clearInterval(left);
     clearTimeout(limit);
     closeSync(to);
   }

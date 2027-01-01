@@ -3,7 +3,7 @@
 import "../preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { REFUSED, ROOT } from "../../tools/ts/sandbox.ts";
 import { calls, COMMIT, content, copy, field, first, type Heard, lines, RECORD, record, recordTwice, replace, repository, start, TMP, unlock, unnamed } from "./recordings.ts";
@@ -66,7 +66,7 @@ describe("COMMIT", () => {
     // Everything else has its reason by now, so what is refused below is the list alone.
     writeFileSync(table, "# a list that names no script\n\n");
     expect(counted()).toEqual({ rc: 1, out: "", err: `record: no script to count is named in ${table}\n` });
-    rmSync(table);
+    unlinkSync(table);
     expect(counted()).toEqual({ rc: 1, out: "", err: `record: the table of scripts cannot be read: ${table}\n` });
   });
 
@@ -108,7 +108,7 @@ describe("COMMIT", () => {
     writeFileSync(join(stopped, "ran.tsv"), `${row}\n`);
     // The file under way when it stopped: three whole calls of it, and no word that it ended.
     writeFileSync(join(stopped, "calls/log.jsonl"), calls(first, "log").slice(0, 3).map((one) => `${one.line}\n`).join(""));
-    rmSync(join(stopped, "commit"));
+    unlinkSync(join(stopped, "commit"));
     const made = record("gone-on", RECORD, ["--after", stopped, "log.test.sh", "doctor.test.sh"]);
     expect(lines(join(made, "ran.tsv")).find((one) => one.startsWith("doctor\t"))).toBe(row);
     expect(readFileSync(join(made, "calls/doctor.jsonl"), "utf8")).toBe(readFileSync(join(first, "calls/doctor.jsonl"), "utf8"));

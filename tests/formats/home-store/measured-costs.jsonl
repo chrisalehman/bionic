@@ -1,0 +1,12 @@
+
+{"format":"measured-costs","version":1,"at":"2027-01-04T08:58:00Z","entry":{"kind":"cores-without-bionic","cores":1.75}}
+
+{"format":"measured-costs","version":1,"at":"2027-01-04T08:58:00Z","entry":{"kind":"memory-without-bionic","percent":41}}
+
+{"format":"measured-costs","version":1,"at":"2027-01-04T09:04:00Z","entry":{"kind":"command-measured","project":"shop-1a2b3c4d","key":"cart.test.ts","fileVersion":"3b18e512dba79e4c8300dd08aeb37f8e728b8dad","seconds":38,"passed":true,"inUse":3.25,"cores":1.42}}
+
+{"format":"measured-costs","version":1,"at":"2027-01-04T09:04:01Z","entry":{"kind":"promises-measured","promised":4.11,"inUse":6.5,"withoutBionic":1.75,"factor":1}}
+
+{"format":"measured-costs","version":1,"at":"2027-01-04T09:20:00Z","entry":{"kind":"command-measured","project":"shop-1a2b3c4d","key":"bun run check","fileVersion":null,"seconds":412,"passed":false,"inUse":null,"cores":null}}
+
+{"format":"measured-costs","version":1,"at":"2027-01-04T09:31:00Z","entry":{"kind":"agent-measured","agent":"a7f3c21","plan":"/home/sample/shop/plans/wave-02.plan.md","cores":0.84,"seconds":1860}}

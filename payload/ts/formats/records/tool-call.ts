@@ -3,7 +3,7 @@
 import { fixedName } from "../../core/ids.ts";
 import { idPart, type OneUseFormat } from "../format.ts";
 import { agent, claimHead, run } from "../parts.ts";
-import { listOf, members, orNull, text, type ValueOf, variants } from "../shape.ts";
+import { listOf, members, orNull, text, type ValueOf, variants, wordedText } from "../shape.ts";
 
 const shape = members({
   ...claimHead,
@@ -12,7 +12,8 @@ const shape = members({
   /** Null for a call that belongs to no run. */
   run: orNull(run),
   tool: text,
-  answer: variants("is", { "no-objection": {}, "question": { question: text }, "refusal": { rules: listOf(text) } }),
+  /** Where the principal was asked, the tool's taking up of this file is their yes to that question, so the question is always there. */
+  answer: variants("is", { "no-objection": {}, "question": { question: wordedText }, "refusal": { rules: listOf(text) } }),
 });
 export interface ToolCallFile extends ValueOf<typeof shape> {}
 

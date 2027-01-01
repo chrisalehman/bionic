@@ -15,7 +15,7 @@ worktree-owner	A worktree stands after the session that made it has ended, and o
 test-runs	A landing in a later process, or in another session, counts on a test run made before it.
 override-use	An override lets one action go on once, and a core started again must not let it go on a second time.
 reply-use	A reply of the principal's counts once, whichever session's core reads it again.
-stop-request-use	An agent is told once to stop, also where the core ends right after telling it.
+stop-request-use	The orchestrator's word lets an agent that is on no agent list be stopped once, and a core started again must not let it stop a second one.
 consents	A yes that belongs to no run has no run's record to stand in, and is used by a later call.
 consent-use	A consent lets one action be done once, across every session of the project.
 rendered-document	An agent or a person reads it by its path after the call that made it has answered.
@@ -23,5 +23,6 @@ monitor-pass	A person who asks whether the monitor runs may ask where no core is
 turn-request	The monitor is in the core and what starts the turn is in the harness: the file is the one thing both reach.
 admission-record	Every session on the machine shares its slots, and a slot stays taken where the core that asked for it ends.
 cores-in-use	A measurement takes seconds, so a core that has just started and every other session use the last one.
+measured-costs	What a piece of work uses is known only once it has run, and every later promise of cores, in any session, is worked out from it.
 machine-settings	The principal sets them once for the machine.
 live-session	Other sessions must tell whether a session still lives, which it cannot answer for itself once it is dead.
