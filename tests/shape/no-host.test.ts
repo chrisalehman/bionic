@@ -26,8 +26,8 @@ const MAY: readonly (readonly [string, readonly Kind[], string])[] = [
   ["tests/slice/tool.test.ts", ["home"], "the one real session of Claude Code, which is signed in only in the account's own home"],
 ];
 
-/** A call that only compares or looks up a name, and so starts nothing of that name. */
-const COMPARES = /^(?:expect|to[A-Z]\w*|has|get|set|add|includes|indexOf|startsWith|endsWith)$/;
+/** A call that only compares or looks up a name, or works out the environment of a program so named, and so starts nothing of that name. */
+const COMPARES = /^(?:expect|to[A-Z]\w*|has|get|set|add|includes|indexOf|startsWith|endsWith|childEnvironment)$/;
 
 /** What a file does that no test may. Words about these things are read as the things, but in a page, which starts nothing and sets nothing. */
 function does(path: string, text: string): ReadonlySet<Kind> {
@@ -93,6 +93,7 @@ describe("NO-HOST", () => {
     ["a clone of a folder", "tests/a.test.ts", 'git(place, "clone", "-q", ROOT, "here");\n', "remote"],
     ["a clone in a line for a shell", "tests/a.test.ts", 'sh("git -C a clone -q /srv/a.git");\n', "remote"],
     ["the real gh by its name", "tests/a.test.ts", 'spawnSync("gh", ["pr", "list"]);\n', "gh"],
+    ["the real gh by a call whose name only holds that of one that starts nothing", "tests/a.test.ts", 'start_childEnvironment("gh", ["pr", "list"]);\n', "gh"],
     ["the real gh in a list", "tests/a.test.ts", 'Bun.spawn(["gh", "pr", "list"]);\n', "gh"],
     ["the real gh, looked for", "tests/a.test.ts", 'const gh = Bun.which("gh");\n', "gh"],
     ["the real gh by its path", "tests/a.test.ts", 'const gh = "/opt/homebrew/bin/gh";\n', "gh"],
@@ -115,6 +116,7 @@ describe("NO-HOST", () => {
   test("it lets pass what a test may do", () => {
     const passes = [
       'import { HOME } from "../tools/ts/sandbox.ts";\nconst homes = [userInfo().homedir, HOME];\nstart({ HOME: home });\n',
+      'expect(childEnvironment("gh", { PATH: "/bin" })).toEqual({ PATH: "/bin" });\n',
       'rule("gh pr merge 3 --merge");\nexpect(programs).toContain("gh");\nconst stand = ghStandIn([{ to: ["pr", "view"], out: "https://host.invalid/a/b/pull/3\\n" }]);\nspawnSync(stand.program, ["pr", "view"]);\n',
       'git(place, "clone", "-q", host.bare, "here");\ngit(here, "remote", "add", "second", bare);\nrule("git remote add origin https://host.invalid/a");\n',
       'const mail = "test@example.invalid";\nconst server = "http://localhost:3000/a";\nconst to = "git@host.invalid:a/b.git";\nconst here = "file:///a";\nconst stamp = "3ed8c0d2@2026-12-11T19:23:36Z";\n',
