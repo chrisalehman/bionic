@@ -105,6 +105,7 @@ approves the release at the working head,	needs the release's approval at the wo
 `session-poker.sh handoff`	`mcp__plugin_bionic_core__handoff_write`	J119
 and never run an item the user did⏎not accept.	and never run an item the principal did⏎not accept.⏎⏎@@CORE_NOT_STARTED@@⏎⏎Tell the principal to install bionic from a copy no agent works in: nothing is built, so an edit to⏎its source is the program at the next start.	difference 5
 (a spec, a plan, a log, a design)	(a design, a plan, a log)	difference 6
+the resume engages the session itself	the resume activates the session itself	difference 9
 **`engage.sh`** engages the session when this skill is invoked; no other hook acts before it.	**This page's own event** activates the session when the skill is invoked; no other guardrail acts before it.	before-skill, command-page-expanded
 **`bash-walls.sh`** (`PreToolUse|Bash`)	**The guardrail on a shell command** (`PreToolUse|Bash`)	before-shell-command
 `session-poker.sh bypass '<act>' --why '<reason>'`	`mcp__plugin_bionic_core__run_declare-manual {"text": "<act>", "why": "<reason>"}`	J19
