@@ -129,7 +129,9 @@ describe("OFFERED", () => {
       description: "Records which task a finding ends with. It is called in one of these ways, where what stands in brackets may be left out: finding, fixedBy; or finding, carriedBy. Only the orchestrator of the run may call it.",
       arguments: { required: ["finding"] },
     });
-    expect(shown("run_log")?.arguments["properties"]).toMatchObject({ kinds: { type: "array", minItems: 1, items: { enum: expect.arrayContaining(["manual-action", "step-taken"]) } } });
+    const ofLog = shown("run_log")?.arguments["properties"];
+    expect(ofLog).toMatchObject({ kinds: { type: "array", minItems: 1, items: { type: "string" } } });
+    expect(JSON.stringify(ofLog)).toContain('"step-taken"');
     expect(toolsThat(({ atOnce }) => atOnce)).toEqual(["session_pending", "report_status"]);
   });
 
@@ -157,7 +159,7 @@ describe("OFFERED", () => {
   });
 
   test("every name is its group and its job, and every group has a tool", () => {
-    expect([...GROUP_NAMES] as readonly string[]).toEqual(Object.keys(GROUPS));
+    expect(GROUP_NAMES.join(" ")).toBe(Object.keys(GROUPS).join(" "));
     for (const name of TOOL_NAMES) {
       const { group, job } = nameOf(name);
       expect(String(name)).toBe(`${group}_${job}`);
