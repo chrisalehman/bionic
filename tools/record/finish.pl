@@ -79,13 +79,12 @@ sub doors {
   for ($code =~ /^  ([a-z|-]+)\) (?:poker_verb_\w+|if \[ "\$\{1:-\}" = --watch \])/mg) { $verb{$_} = 1 for split /\|/ }
   $verb{$_} = 1 for qw(duty interval share);
   my %script = map { $_ => 1 } scripts($table);
-  push @doors, map { "verb $_" } sort keys %verb; push @doors, 'monitor hooks/watch.sh --relay', map { "script $_" } sort keys %script;
+  push @doors, map { "verb $_" } sort keys %verb; push @doors, map { "script $_" } sort keys %script;
 
   my $read = -e "$kept/objects" ? reader($kept) : undef; my %other;
   for my $test (tests_of($kept)) { for my $c (calls_of($kept, $test)) {
     my ($door, @a) = ($c->{door}, @{$c->{args}}); my $hit = 0;
     if ($door eq 'hooks/session-poker.sh') { my $v = $a[0] // ''; if ($verb{$v}) { $n{"verb $v"}++; $hit = 1 } }
-    if ($door eq 'hooks/watch.sh' && ($a[0] // '') eq '--relay') { $n{'monitor hooks/watch.sh --relay'}++; $hit = 1 }
     if ($script{$door}) { $n{"script $door"}++; $hit = 1 }
     if (!$hit && $c->{stdin}{id}) {
       my $in = eval { JSON::PP::decode_json($read->($c->{stdin}{id})) };

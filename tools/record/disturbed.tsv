@@ -1,4 +1,5 @@
 # Checks that fail only because their file is being recorded: <test file>, a tab, a pattern of the check's name, a tab, why.
 # A file whose every failed check is named here is recorded all the same. Each passes when the file runs without the recorder.
 time-target	^C-[a-z-]+ starts within its ceiling	It counts the programs one command starts. Two jobs of the command read the same facts at once, and which finds what the other has kept depends on how fast cksum is: under a stand-in the card starts 721 programs, without it 574, and prints the same.
+time-target-2	^(T-[a-z-]+ its least run within its target|A16\.3 )	Each holds a door to a number of seconds, and the recorder slows every program a door starts.
 time	^SH\.[34] 	It holds the clock of bash 5 itself, which no stand-in can pin, against date.
