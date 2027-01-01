@@ -138,6 +138,16 @@ describe("RENAMES", () => {
     });
 
     test.each([
+      ["a whole run", "a full test run"], ["two whole runs", "two full test runs"], ["the close", "the close-out"], ["the whole run", "the full test run"],
+    ])("nothing where a term that ends on a small word stands whole: %s", (was, now) => {
+      const page = (words: string): string => `# Ending\n\nNothing lands before ${words} is over.\n`;
+      expect(differencesOf(page(was), page(now), TABLE)).toEqual([]);
+      const last = now.split(/[ -]/).at(-1) ?? "";
+      expect(differencesOf(page(was), page(now.replace(/(?<=^\w+ ).*$/, last)), TABLE)).toHaveLength(1);
+      expect(differencesOf(page(was), page(`${now} ${last}`), TABLE)).toHaveLength(1);
+    });
+
+    test.each([
       ["a word changed", PAGE.replace("kept", "held")],
       ["a word taken out", PAGE.replace("read it whole", "read it")],
       ["a word put in", PAGE.replace("End a run", "Always end a run")],
