@@ -125,8 +125,8 @@ export const GROUPS = {
 export type Group = keyof typeof GROUPS;
 
 export const TABLE = {
-  session_activate: writes("anyone", "Makes bionic's rules apply in this session, for one project.", { root: maybe(absolutePath, "The project's folder. Left out, it is the one of this session.") }),
-  session_cleanup: writes("anyone", "Removes what sessions that are no longer alive left behind.", { dryRun }),
+  session_activate: writes("anyone-for-no-run", "Makes bionic's rules apply in this session, for one project.", { root: maybe(absolutePath, "The project's folder. Left out, it is the one of this session.") }),
+  session_cleanup: writes("anyone-for-no-run", "Removes what sessions that are no longer alive left behind.", { dryRun }),
   session_pending: atOnce(reads("Says what this session has to do next, if anything.", {})),
   session_notice: reads("Says in full what the last notice at the end of a turn was about.", {}),
   session_acknowledge: writes("orchestrator", "Records that a pending action was seen and that nothing is done for it.", {
@@ -172,7 +172,7 @@ export const TABLE = {
       dryRun,
     },
   ),
-  run_promote: writes("anyone", "Puts a document of the run into the project's lasting documents.", {
+  run_promote: writes("anyone-for-a-run", "Puts a document of the run into the project's lasting documents.", {
     as: needed(oneOf("adr", "design", "requirement"), "What the document is to be: a record of a decision, a design or a requirement."),
     path: needed(wordedText, "The document, by its path."),
   }),
@@ -275,7 +275,7 @@ export const TABLE = {
     { fromReview: needed(wordedText, "Register one task for each cause this review found that is to be fixed: the review's file.") },
   ),
   task_drop: directs("orchestrator", ["task-dropped"], "Records that a task's work is no longer needed.", { task: ofTask, why }),
-  task_brief: writes("anyone", "Writes the brief of a task for its agent.", { task: ofTask, agent: maybeAgent }),
+  task_brief: writes("anyone-for-a-run", "Writes the brief of a task for its agent.", { task: ofTask, agent: maybeAgent }),
   task_show: gives(reads("Shows one task: its line in the plan, its state, and what it waits for.", { run, task: ofTask }), "task-test-run", "landing-check"),
   task_list: reads("Lists the tasks of a run, each with its state.", { run, landed: maybe(mark, "Only those that have landed."), ordered: maybe(mark, "In the order they can be done in.") }),
 
@@ -288,7 +288,7 @@ export const TABLE = {
   worktree_assign: writes("orchestrator", "Gives a worktree to an agent.", { path: worktreePath, agent: ofAgent }),
   worktree_remove: writes("orchestrator", "Removes a worktree and keeps its branch.", { path: worktreePath }),
 
-  landing_submit: writes("anyone", "Says that a task is ready to land, puts it into the landing queue and prepares the merged tree its landing check runs on.", {
+  landing_submit: writes("anyone-for-a-run", "Says that a task is ready to land, puts it into the landing queue and prepares the merged tree its landing check runs on.", {
     task: maybe(task, "The task, by its id in the plan. Left out, it is the one of the worktree the call is made in."),
   }),
   landing_withdraw: directs("orchestrator", [], "Takes a task out of the landing queue. It does not land.", { task: ofTask }),
@@ -303,8 +303,8 @@ export const TABLE = {
   ),
   "landing_set-check": directs("orchestrator", [], "Sets the commit whose checks judge every landing and the release from now on.", { commit }),
 
-  "agent_check-readiness": writes("anyone", "Looks whether the machine is ready for an agent to be started, and records what it found.", { dryRun }),
-  agent_adopt: writes("anyone", "Takes over the agents that an earlier session of this project left.", { dryRun, why: maybe(wordedText, "The reason, which is recorded.") }),
+  "agent_check-readiness": writes("anyone-for-no-run", "Looks whether the machine is ready for an agent to be started, and records what it found.", { dryRun }),
+  agent_adopt: writes("anyone-for-no-run", "Takes over the agents that an earlier session of this project left.", { dryRun, why: maybe(wordedText, "The reason, which is recorded.") }),
   agent_extend: writes("orchestrator", "Gives an agent more time, or opens its closed entry again.", {
     agent: ofAgent, why,
     to: maybe(spanOfTime, "The time expected from now on. Left out, the time it had begins again."),
@@ -376,7 +376,7 @@ export const TABLE = {
     sections: needed(listOf(members({ heading, text: wordedText })), "What only this session knows, section by section."),
   }),
 
-  release_propose: writes("anyone", "Puts the release to the principal, with its facts.", {
+  release_propose: writes("anyone-for-a-run", "Puts the release to the principal, with its facts.", {
     dryRun,
     against: maybe(listOf(wordedText), "What the orchestrator recommends against, by the key the page gives it."),
   }),
@@ -393,7 +393,7 @@ export const TABLE = {
     { run, part: needed(oneOf("release-check"), part) },
   ), "release-check"),
 
-  setup_run: directs("anyone", [], "Puts on this machine what bionic needs. With no argument it only lists what it would do.",
+  setup_run: directs("anyone-for-no-run", [], "Puts on this machine what bionic needs. With no argument it only lists what it would do.",
     {},
     { item: needed(wordedText, item), word: maybe(wordedText, "The word the test notification carried, for the item that sets notifications up.") },
     { all: needed(mark, "Every item, asked about once.") },
@@ -401,8 +401,8 @@ export const TABLE = {
   setup_list: reads("Lists the items of setup.", {}),
   setup_doctor: reads("Reports whether everything bionic needs is there and works.", { updates: maybe(mark, "Look for newer versions too.") }),
   setup_version: reads("Says which version of bionic runs in this session, and the folder it runs from.", {}),
-  setup_dependency: directs("anyone", [], "Says whether a program bionic needs is there, or installs it.", { name: needed(wordedText, "The program, by its name."), install: maybe(mark, "Install it where it is not there.") }),
-  setup_remove: directs("anyone", [], "Takes off this machine what bionic put there.",
+  setup_dependency: directs("anyone-for-no-run", [], "Says whether a program bionic needs is there, or installs it.", { name: needed(wordedText, "The program, by its name."), install: maybe(mark, "Install it where it is not there.") }),
+  setup_remove: directs("anyone-for-no-run", [], "Takes off this machine what bionic put there.",
     { dryRun: needed(mark, "Only list what there is to remove.") },
     { item: needed(wordedText, item) },
     { all: needed(mark, "Every item, asked about once.") },

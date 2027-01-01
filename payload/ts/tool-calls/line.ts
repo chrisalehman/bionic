@@ -19,6 +19,11 @@ export interface Line {
   readonly mayCall: MayCall;
   /** It changes nothing and adds no entry to any record. */
   readonly onlyReads: boolean;
+  /**
+   * It adds to a run, which another session than the one that directs it may not do. Null where no other session may call it at all,
+   * so that nothing hangs on it.
+   */
+  readonly writesToRun: boolean | null;
   /** An entry of it can stand under the principal's name, so the principal is asked before it runs. */
   readonly carriesDirection: boolean;
   /** The kinds of entry it puts that direction into. None where the run's record has no place for it yet, or the direction is kept outside a run. */
@@ -33,9 +38,15 @@ interface LineOf<Forms extends readonly Form[]> extends Line {
   readonly forms: Forms;
 }
 
+/** Who may call a tool that writes. One that is for anyone says whether it is a run it writes to. */
+type WriterFor = Exclude<MayCall, "anyone"> | "anyone-for-a-run" | "anyone-for-no-run";
+
 const PLAIN = { carriesDirection: false, directed: [], atOnce: false, gives: [] } as const;
-export const reads = <const Forms extends readonly Form[]>(says: string, ...forms: Forms): LineOf<Forms> => ({ ...PLAIN, says, forms, mayCall: "anyone", onlyReads: true });
-export const writes = <const Forms extends readonly Form[]>(mayCall: MayCall, says: string, ...forms: Forms): LineOf<Forms> => ({ ...PLAIN, says, forms, mayCall, onlyReads: false });
-export const directs = <const Forms extends readonly Form[]>(mayCall: MayCall, directed: readonly DirectedKind[], says: string, ...forms: Forms): LineOf<Forms> => ({ ...writes(mayCall, says, ...forms), carriesDirection: true, directed });
+export const reads = <const Forms extends readonly Form[]>(says: string, ...forms: Forms): LineOf<Forms> => ({ ...PLAIN, says, forms, mayCall: "anyone", onlyReads: true, writesToRun: false });
+export const writes = <const Forms extends readonly Form[]>(by: WriterFor, says: string, ...forms: Forms): LineOf<Forms> => {
+  const line = { ...PLAIN, says, forms, onlyReads: false };
+  return by === "anyone-for-a-run" || by === "anyone-for-no-run" ? { ...line, mayCall: "anyone", writesToRun: by === "anyone-for-a-run" } : { ...line, mayCall: by, writesToRun: null };
+};
+export const directs = <const Forms extends readonly Form[]>(by: WriterFor, directed: readonly DirectedKind[], says: string, ...forms: Forms): LineOf<Forms> => ({ ...writes(by, says, ...forms), carriesDirection: true, directed });
 export const atOnce = <L extends Line>(line: L): L => ({ ...line, atOnce: true });
 export const gives = <L extends Line>(line: L, ...commands: readonly ProjectCommand[]): L => ({ ...line, gives: commands });

@@ -152,7 +152,7 @@ describe("OFFERED", () => {
 
   test("the sums of the table", () => {
     const { carriesDirection, ...sums } = SUMS;
-    expect(sums).toEqual({ tools: 102, groups: 22, anyone: 43, anyoneReads: 32, anyoneWrites: 11, orchestrator: 57, orchestratorOrOwnAgent: 2 });
+    expect(sums).toEqual({ tools: 102, groups: 22, anyone: 43, anyoneReads: 32, anyoneWrites: 11, anyoneWritesToRun: 4, orchestrator: 57, orchestratorOrOwnAgent: 2 });
     // Which tools they are follows from the run's record, in the test below.
     expect(carriesDirection).toBe(toolsThat((line) => line.carriesDirection).length);
   });
@@ -202,6 +202,13 @@ describe("OFFERED", () => {
     expect(reading.filter((name) => !READS_OF_NO_RUN.includes(name) && !lineOf(name).forms.every((form) => form["run"]?.needed === false))).toEqual(["decision_list"]);
     // A tool that writes has the run from who calls it, and is told none.
     expect(toolsThat(({ onlyReads, forms }) => !onlyReads && forms.some((form) => Object.hasOwn(form, "run")))).toEqual([]);
+  });
+
+  test("each tool that anyone may call says whether it writes to a run, and no other does", () => {
+    expect(toolsThat(({ writesToRun }) => writesToRun === true)).toEqual(["run_promote", "task_brief", "landing_submit", "release_propose"]);
+    expect(toolsThat(({ writesToRun, onlyReads }) => writesToRun === false && !onlyReads)).toEqual(["session_activate", "session_cleanup", "agent_check-readiness", "agent_adopt", "setup_run", "setup_dependency", "setup_remove"]);
+    expect(toolsThat(({ writesToRun, onlyReads }) => onlyReads && writesToRun !== false)).toEqual([]);
+    expect(toolsThat(({ writesToRun }) => writesToRun === null)).toEqual(toolsThat(({ mayCall }) => mayCall !== "anyone"));
   });
 
   test("each exact command of the project is given by one tool, which only reads", () => {
@@ -356,7 +363,7 @@ describe("OFFERED", () => {
     expect(rows.map(([name]) => name)).toEqual(TOOL_NAMES.map((name) => `\`${spoken(name)}\``));
     const count = (column: number, says: string): number => rows.filter((row) => row[column]?.trim() === says).length;
     expect([count(3, "anyone"), count(3, "the orchestrator"), count(4, "yes"), count(5, "yes")]).toEqual([SUMS.anyone, SUMS.orchestrator, SUMS.anyoneReads, SUMS.carriesDirection]);
-    expect(PAGE).toContain("- 43 may be called by anyone: 32 of them only read, and 11 write.");
+    expect(PAGE).toContain("- 43 may be called by anyone: 32 of them only read, and 11 write. 4 of these write to a run, which no session may but the one that directs it: `run promote`, `task brief`, `landing submit`, `release propose`.");
     expect(PAGE).toContain("- the full test run: `test regression-status`");
   });
 });
