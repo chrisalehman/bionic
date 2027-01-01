@@ -60,12 +60,18 @@ export const placesOf = (list: List): readonly Place[] =>
 /** How many differences from 2.16.0 stand in their record. */
 export const DIFFERENCES = Number(/^Differences: (\d+)$/m.exec(readFileSync(join(ROOT, "rules/differences.md"), "utf8"))?.[1]);
 
+/** Whether words name an entry of that record, as `difference 3` does. */
+export function namesDifference(words: string): boolean {
+  const [, number] = /^difference ([1-9][0-9]*)$/.exec(words) ?? [];
+  return number !== undefined && Number(number) <= DIFFERENCES;
+}
+
 /** What is wrong with what carries each of these places. */
 export function faultsIn(places: readonly Place[], rules: readonly { readonly name: string }[]): readonly string[] {
   const names = new Set(rules.map(({ name }) => name));
   return places.flatMap(({ file, line, carriedBy }) => {
     const [word = "", ...rest] = carriedBy.split(" ");
-    const sound = word === "no-rule" ? rest.length > 2 : word === "difference" ? rest.length === 1 && Number(rest[0]) >= 1 && Number(rest[0]) <= DIFFERENCES : rest.length === 0 && names.has(word);
+    const sound = word === "no-rule" ? rest.length > 2 : word === "difference" ? namesDifference(carriedBy) : rest.length === 0 && names.has(word);
     return sound ? [] : [`${file} ${line}: ${carriedBy === "" ? "nothing carries it" : carriedBy}`];
   });
 }
