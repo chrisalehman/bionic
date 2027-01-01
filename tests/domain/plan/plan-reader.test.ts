@@ -18,7 +18,7 @@ const SOUND: Cells = { id: "T1", step: "4", kind: "build", task: "Dig the pond",
 /** A plan with the lines given in its head and a row for each of the tasks given. What a row does not give is as in a sound one. */
 function planText(head: readonly string[], rows: readonly Cells[], columns: readonly string[] = TASK_COLUMNS): string {
   const row = (cells: readonly string[]): string => `| ${cells.join(" | ")} |`;
-  const written = rows.map((cells) => columns.map((column) => ({ ...SOUND, ...cells } as Readonly<Record<string, string | undefined>>)[column] ?? ""));
+  const written = rows.map((cells) => new Map(Object.entries({ ...SOUND, ...cells }))).map((cells) => columns.map((column) => cells.get(column) ?? ""));
   return ["---", ...head, "---", "## Tasks", "", row(columns), row(columns.map(() => "---")), ...written.map(row), ""].join("\n");
 }
 const reading = (head: readonly string[], rows: readonly Cells[] = [], columns?: readonly string[]): PlanReading => readPlan(documentOf(planText(head, rows, columns)));
@@ -113,15 +113,15 @@ describe("the header of a plan", () => {
 
 describe("the tasks of a plan", () => {
   test("a task has what its nine cells say", () => {
-    expect(taskOf({ id: "T12", step: "4", kind: "doc", task: "Write the page · complexity: complex", deps: "T2, approval:plan, ext:dns", size: "45 min", serves: "`AC-1.1`, REQ-7 AC-2.1", files: "`docs/a.md`, ./docs/list.tsv!", artifact: "`.bionic/docs/record/w/T12.md`" }, { id: "T2" })).toEqual({
+    expect<unknown>(taskOf({ id: "T12", step: "4", kind: "doc", task: "Write the page · complexity: complex", deps: "T2, approval:plan, ext:dns", size: "45 min", serves: "`AC-1.1`, REQ-7 AC-2.1", files: "`docs/a.md`, ./docs/list.tsv!", artifact: "`.bionic/docs/record/w/T12.md`" }, { id: "T2" })).toEqual({
       id: "T12", step: 4, kind: "document", does: "Write the page · complexity: complex", needs: [{ on: "task", task: "T2" }, { on: "approval", name: "plan" }, { on: "outside", name: "dns" }],
       minutes: 45, serves: ["AC-1.1", "REQ-7", "AC-2.1"], files: [{ path: "docs/a.md", mergeable: true }, { path: "docs/list.tsv", mergeable: false }], artifact: "record/w/T12.md", complexity: "complex",
-    } as unknown as Task);
+    });
   });
 
   test("tasks stand in the order of their rows, by their ids", () => {
     const { tasks: all } = planOf(reading([], [{ id: "T3" }, { id: "T1" }, { id: "T20" }]));
-    expect([...all].map(([id, { id: own }]) => [id, own])).toEqual([["T3", "T3"], ["T1", "T1"], ["T20", "T20"]] as never);
+    expect<unknown>([...all].map(([id, { id: own }]) => [id, own])).toEqual([["T3", "T3"], ["T1", "T1"], ["T20", "T20"]]);
   });
 
   test("a column is found by its name wherever it stands, one that says nothing of a task is not read, and of two of one name the first counts, but of two sizes the last", () => {
@@ -247,7 +247,7 @@ describe("the closed lists of a plan", () => {
     expectTypeOf<TaskKind>().toEqualTypeOf<"build" | "test" | "verify" | "walk" | "review" | "document" | "integrate" | "close-out" | "correction" | "prototype">();
     expect(STEPS).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect([...ALLOWANCES]).toEqual(["code", "comment", "tests", "tools", "landing-size", "review-passes", "live-spend"]);
-    expect(GROWTH_LIMITS.map((limit) => `overrun-${limit}`)).toEqual(Object.keys(headSettings).filter((key) => key.startsWith("overrun-")) as never);
+    expect<readonly string[]>(GROWTH_LIMITS.map((limit) => `overrun-${limit}`)).toEqual(Object.keys(headSettings).filter((key) => key.startsWith("overrun-")));
     expect(REVIEW_QUESTIONS).toEqual(["evidence", "adversarial", "structure"]);
   });
 });
