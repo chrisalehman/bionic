@@ -12,6 +12,7 @@ describe("REMOVAL", () => {
   const FILES = "payload/ts/system/files.ts";
   const REFUSES = "tests/system-files/refuses.test.ts";
   const SWAPPED = "tests/system-files/swapped.test.ts";
+  const MINE = "tests/shape/removal.test.ts";
   /** A text that starts a program which removes. */
   const REMOVES = /(?<!\bgit\()["'`](?:\/usr)?(?:\/bin\/)?rm["'`]|\$`[^`]*\brm\b|\brm\s+(?:-\S+\s+)*-\w*[rR]|\bfind\b[^\n]*\s-(?:delete|exec\s+rm)\b/;
   /** A call that makes a folder. */
@@ -19,13 +20,14 @@ describe("REMOVAL", () => {
 
   /**
    * The files that read a shell command and so hold `rm` and `mkdir` as words of one. Those words alone are let pass in them: each is
-   * held to start nothing itself, by all it takes from outside the modules that only think, as its imports have it.
+   * held to start nothing itself, by all it takes from outside the modules that only think, as its imports have it. The system's own
+   * module for files is named without its marks, for this file is read as the others are, and with them would name what it does not take.
    */
   const READERS: ReadonlyMap<string, readonly string[]> = new Map([
     // Its table says what each program does to files.
     ["payload/ts/domain/shell-command/files-touched.ts", []],
     // Its cases are commands, each given to that module as a text.
-    ["tests/domain/shell-command/files-touched.test.ts", ['"../../preload.ts"', '{ describe, expect, test } from "bun:test"', '{ readFileSync } from "node:fs"', '{ join } from "node:path"', '{ ROOT } from "../../../tools/ts/sandbox.ts"', '{ code, sources } from "../../shape/sources.ts"', '{ some } from "../../support/seeded.ts"']],
+    ["tests/domain/shell-command/files-touched.test.ts", ['"../../preload.ts"', '{ describe, expect, test } from "bun:test"', "{ readFileSync } from node:fs", '{ join } from "node:path"', '{ ROOT } from "../../../tools/ts/sandbox.ts"', '{ code, sources } from "../../shape/sources.ts"', '{ some } from "../../support/seeded.ts"']],
     // Its inputs are commands that the shell's own reader and the new one are asked about, and the helper it takes is what starts the shell.
     ["tests/compare/command.test.ts", ['"../preload.ts"', '{ describe, expect, test } from "bun:test"', '{ fileAt, filesAt, FINAL_BUILD } from "../../tools/ts/recorded.ts"', '{ some } from "../support/seeded.ts"', '{ shellAnswers } from "./tool.ts"']],
   ]);
@@ -34,7 +36,7 @@ describe("REMOVAL", () => {
   /** What is wrong with a file that reads commands: a way by which it could start a program itself, or that it need not be named here. */
   function readerFaults(path: string, text: string): readonly string[] {
     const taken = [...text.matchAll(/^(?:import|export)\s+((?:[^;"'`]*?\bfrom\s+)?["'][^"']+["']);$/gm)].map(([, one = ""]) => one);
-    const helpers = READERS.get(path) ?? [];
+    const helpers = (READERS.get(path) ?? []).map((one) => one.replace(/from (node:fs)$/, 'from "$1"'));
     const asked = /\bconst ASK = `([^`]*)`/.exec(text)?.[1];
     return [
       ...(REMOVES.test(text) ? [] : ["holds no such word, so it need not be named"]),
@@ -57,10 +59,11 @@ describe("REMOVAL", () => {
     for (const [path, whole] of files) {
       const text = code(whole);
       const say = (why: string): void => { found.push(`${path}: ${why}`); };
-      const { names, readable } = fileCalls(text);
+      // A test that puts a call of its own in the place of the system's takes nothing of that module by it.
+      const { names, readable } = fileCalls(text.replaceAll(/\bmock\.module\("node:fs(?:\/promises)?", /g, ""));
       if (!readable) say(UNREAD);
       for (const name of names) {
-        if (/^(?:rmSync|rmdir|rmdirSync|promises)\b/.test(name) || / as /.test(name) || (name === "rm" && path !== FILES)) say(`takes ${name}`);
+        if (/^(?:rmSync|rmdir|rmdirSync|promises)\b/.test(name) || / as /.test(name) || (/^rm$/.test(name) && path !== FILES)) say(`takes ${name}`);
         if (/^unlink/.test(name) && path.startsWith("payload/ts/") && !path.startsWith("payload/ts/system/")) say(`takes ${name} outside the system folder`);
       }
       if (path === FILES && [...text.matchAll(/\brm\b/g)].length !== 2) say("calls rm in a second place");
@@ -76,41 +79,36 @@ describe("REMOVAL", () => {
     expect(text).toMatch(/\nfunction removeWhole\(path: string\): Promise<void> \{\n {2}return rm\(path, \{ recursive: true \}\);\n\}\n/);
     expect(text).toContain("export async function removeOwned(at: OwnedPath, remove: (path: string) => Promise<void> = removeWhole)");
     expect([...text.matchAll(/\bremoveWhole\b/g)].length).toBe(2);
-    for (const one of ["tools/ts/sandbox.ts", "tests/sandbox.test.ts", REFUSES, ...READERS.keys()]) expect([...files.keys()]).toContain(one);
-    // This file's cases are planted removals, and the second puts a reading of its own in the place of the system's.
-    const mine = "tests/shape/removal.test.ts";
-    expect(faults(new Map([...files].filter(([path]) => path !== mine)))).toEqual([`${SWAPPED}: ${UNREAD}`]);
-    expect(faults(new Map([[mine, files.get(mine) ?? ""]]))).not.toEqual([]);
+    for (const one of ["tools/ts/sandbox.ts", "tests/sandbox.test.ts", MINE, REFUSES, SWAPPED, ...READERS.keys()]) expect([...files.keys()]).toContain(one);
+    expect(faults(files)).toEqual([]);
   });
 
-  const HEAD = 'import { rmSync } from "node:fs";\n';
-  const planted: readonly (readonly [string, string, string, string])[] = [
-    ["a module's own removal", "payload/ts/a.ts", `${HEAD}rmSync("a", { recursive: true });\n`, "takes rmSync"],
-    ["another file of the system folder", "payload/ts/system/a.ts", 'import { rm } from "node:fs/promises";\nawait rm("a");\n', "takes rm"],
-    ["a tool", "tools/ts/a.ts", `${HEAD}rmSync("a", { recursive: true });\n`, "takes rmSync"],
-    ["a test", "tests/a.test.ts", `import { join } from "node:path";\n${HEAD}rmSync(TMP, { recursive: true });\n`, "takes rmSync"],
-    ["the hooks module", "hooks-module/register.ts", `${HEAD}rmSync("a");\n`, "takes rmSync"],
-    ["a name among others over several lines", "tests/a.test.ts", 'import {\n  readFileSync,\n  rmSync, writeFileSync,\n} from "node:fs";\n', "takes rmSync"],
-    ["a second call beside the one removal", FILES, 'import { rm } from "node:fs/promises";\nawait rm("a");\nawait rm("b");\n', "calls rm in a second place"],
-    ["another name for it", "payload/ts/a.ts", 'import { rmSync as gone } from "node:fs";\ngone("a");\n', "takes rmSync as gone"],
-    ["the call that answers later", "payload/ts/a.ts", 'import { rm } from "node:fs";\nrm("a", () => {});\n', "takes rm"],
-    ["the promised calls by the first module", "payload/ts/a.ts", 'import { promises } from "node:fs";\nawait promises.rm("a");\n', "takes promises"],
-    ["the whole module", "payload/ts/a.ts", 'import * as fs from "node:fs";\nfs["rm" + "Sync"]("a");\n', "cannot read"],
-    ["the module as its default", "payload/ts/a.ts", 'import fs from "fs";\nfs.rmSync("a");\n', "cannot read"],
-    ["the module while running", "payload/ts/a.ts", 'const fs = await import("node:fs");\nfs.rmSync("a");\n', "cannot read"],
-    ["the removal of an empty folder", "payload/ts/a.ts", 'import { rmdirSync } from "node:fs";\nrmdirSync("a");\n', "takes rmdirSync"],
-    ["a file removed outside the system folder", "payload/ts/operations/a.ts", 'import { unlink } from "node:fs/promises";\nawait unlink("a");\n', "takes unlink outside"],
-    ["the program", "payload/ts/a.ts", 'run(["rm", "-f", "a"]);\n', "starts a program"],
-    ["the program by its path", "tools/ts/a.ts", 'spawnSync("/bin/rm", ["-rf", "a"]);\n', "starts a program"],
-    ["the program by Bun's shell", "tools/ts/a.ts", "await Bun.$`rm -rf a`;\n", "starts a program"],
-    ["the program in a shell's text", "tests/a.test.ts", 'shell("cd a && rm -f -r b");\n', "starts a program"],
-    ["a search that removes", "tests/a.test.ts", "shell(\"find . -name 'a*' -delete\");\n", "starts a program"],
-  ];
-  for (const [name, path, text, why] of planted) {
+  /**
+   * The planted cases. Each text removes, or starts what does, so they stand in a file that is no source: this one is held to the rule
+   * as every other. `ways` has for each a name, the file it is planted in, the text and what is said of it; `starts` the ways by which
+   * a file that reads commands could start one; `passes` removes one file, and speaks of more.
+   */
+  const PLANTED = JSON.parse(readFileSync(join(import.meta.dir, "removal.planted.json"), "utf8")) as {
+    readonly ways: readonly (readonly [name: string, path: string, text: string, why: string])[];
+    readonly starts: Readonly<Record<"while running" | "by Bun" | "by Bun's shell" | "by a call", string>>;
+    readonly passes: string;
+  };
+  for (const [name, path, text, why] of PLANTED.ways) {
     test(`it finds ${name}`, () => {
       expect(faults(new Map([[path, text]])).filter((one) => one.startsWith(`${path}: `) && one.includes(why))).not.toEqual([]);
     });
   }
+  test("it finds each in this very file and in the tests beside it, which are let pass for nothing", () => {
+    const files = sources("tests");
+    for (const path of [MINE, REFUSES, SWAPPED]) {
+      const was = files.get(path) ?? "";
+      expect({ path, faults: faults(new Map([[path, was]])) }).toEqual({ path, faults: [] });
+      // A file of the program alone may call nothing that removes one file, and only the one removal stands in its file.
+      for (const [name, from, text, why] of PLANTED.ways.filter(([, one]) => one !== FILES && one !== "payload/ts/operations/a.ts")) {
+        expect({ name, from, said: faults(new Map([[path, `${text}${was}`]])).some((one) => one.includes(why)) }).toEqual({ name, from, said: true });
+      }
+    }
+  });
   /** The files that read commands, as they are. */
   const [[MODULE = "", CASES = "", COMPARED = ""], READ] = [[...READERS.keys()], sources("payload/ts/domain/shell-command", "tests/domain/shell-command", "tests/compare")];
   for (const [name, path, change, why] of [
@@ -118,12 +116,12 @@ describe("REMOVAL", () => {
     ["the same words in another test", "tests/domain/shell-command/other.test.ts", (text: string) => text, "starts a program"],
     ["a module that reads commands and takes what starts one", MODULE, (text: string) => `import { spawnSync } from "node:child_process";\n${text}`, 'takes { spawnSync } from "node:child_process"'],
     ["one that takes it behind another statement", MODULE, (text: string) => `const a = 1; import { spawnSync } from "node:child_process";\n${text}`, "cannot read"],
-    ["one that takes it while running", MODULE, (text: string) => `${text}(await import("node:child_process")).spawnSync("rm");\n`, "cannot read"],
+    ["one that takes it while running", MODULE, (text: string) => `${text}${PLANTED.starts["while running"]}`, "cannot read"],
     ["one that hands on what starts one", MODULE, (text: string) => `export { spawnSync } from "node:child_process";\n${text}`, "takes { spawnSync }"],
     ["one that takes a part of the program that acts", MODULE, (text: string) => `import { removeOwned } from "../../system/files.ts";\n${text}`, "takes { removeOwned }"],
-    ["a test of them that starts one", CASES, (text: string) => `${text}Bun.spawnSync(["rm", "-rf", "a"]);\n`, "by Bun"],
-    ["a test of them that starts one by Bun's shell", CASES, (text: string) => `${text}await Bun.$\`rm -rf a\`;\n`, "by Bun"],
-    ["a test of them that calls one", CASES, (text: string) => `${text}spawn("rm", ["a"]);\n`, "by spawn("],
+    ["a test of them that starts one", CASES, (text: string) => `${text}${PLANTED.starts["by Bun"]}`, "by Bun"],
+    ["a test of them that starts one by Bun's shell", CASES, (text: string) => `${text}${PLANTED.starts["by Bun's shell"]}`, "by Bun"],
+    ["a test of them that calls one", CASES, (text: string) => `${text}${PLANTED.starts["by a call"]}`, "by spawn("],
     ["a test of them that takes more of a helper", CASES, (text: string) => text.replace("{ ROOT } from", "{ ROOT, startSandboxed } from"), "takes { ROOT, startSandboxed }"],
     ["a comparison that starts one", COMPARED, (text: string) => `import { spawn } from "node:child_process";\n${text}`, "takes { spawn }"],
     ["a comparison that takes more of its helper", COMPARED, (text: string) => text.replace("{ shellAnswers } from", "{ comparison, shellAnswers } from"), "takes { comparison, shellAnswers }"],
@@ -138,8 +136,7 @@ describe("REMOVAL", () => {
     });
   }
   test("it lets pass a file that removes one file, and words about rm", () => {
-    const text = '// as `rm -rf` does\nimport { mkdirSync, unlinkSync } from "node:fs";\nimport { unlink } from "node:fs/promises";\nmkdirSync("a", { recursive: true });\nunlinkSync("b");\nshell("rm -f \\"$1\\"");\ngit("rm", "-q");\n';
-    for (const path of ["payload/ts/system/a.ts", "tools/ts/a.ts", "tests/a.test.ts"]) expect(faults(new Map([[path, text]]))).toEqual([]);
+    for (const path of ["payload/ts/system/a.ts", "tools/ts/a.ts", "tests/a.test.ts"]) expect(faults(new Map([[path, PLANTED.passes]]))).toEqual([]);
   });
 
   /**
@@ -188,7 +185,7 @@ describe("REMOVAL", () => {
     const text = readFileSync(join(ROOT, REFUSES), "utf8");
     expect(recorderFaults("REFUSES", text.replace('describe("REFUSES"', 'describe.skip("REFUSES"'))).toEqual(["§ REFUSES is not there"]);
     expect(recorderFaults("REFUSES", text.replace("removeOwned(at, record)", "removeOwned(at)"))).toEqual(["a call with no recorder: removeOwned(at)"]);
-    expect(recorderFaults("REFUSES", text.replace("taken.push(path);", "rmSync(path);"))).toEqual(["it can remove: rmSync("]);
+    expect(recorderFaults("REFUSES", text.replace("renameSync(path, had);", "rmSync(path);"))).toEqual(["it can remove: rmSync("]);
     expect(recorderFaults("REFUSES", text.replaceAll("removeOwned(", "other("))).toEqual(["it asks the removal nothing"]);
   });
 
