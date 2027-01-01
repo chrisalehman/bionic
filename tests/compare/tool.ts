@@ -11,15 +11,17 @@
 //     fault: (plan) => …,                                           // new code with one fault, which has to be told of
 //   });
 //
-// The shell is the whole tree of the commit, written in the run's own folder, since a library loads its sisters from beside
-// itself. One bash loads the files once and answers every input, each in a subshell and in an empty folder of its own, so
-// that starting bash is paid for once. A variable a function sets is printed by `ask`.
+// The shell is the whole tree of the commit, since a library loads its sisters from beside itself. The tree is written once in a
+// run, in the run's own folder, and every comparison reads that one. A call that changes anything in it is an error, and the tree
+// is written anew, so no answer rests on what an earlier call left. One bash loads the files once and answers every input, each
+// in a subshell and in an empty folder of its own, so that starting bash is paid for once. A variable a function sets is printed
+// by `ask`.
 //
 // A shell that was not asked must never look like one that answered: a file that does not load, a function that is not there, a
 // shell that is ended and a text that one of the two sides would hold otherwise are each an error, and no difference. What the
 // shell itself silences stays silent: a missing function whose status and words a library throws away is for `read` to see.
 import { expect, test } from "bun:test";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -47,7 +49,8 @@ export interface Comparison<Input, Value> {
   readonly load: readonly string[];
   /**
    * Shell text, run as the body of a function for each input. $HOME and $TMPDIR are folders of that input alone, and
-   * $SHELL_TREE is the whole tree of the commit, for a script that is to be started and not loaded.
+   * $SHELL_TREE is the whole tree of the commit, for a script that is to be started and not loaded. A call that is
+   * to change it copies it first.
    */
   readonly ask: string;
   readonly inputs: readonly Input[];
@@ -96,8 +99,7 @@ export function differences<Input, Value>(shell: readonly Answer<Input, Value>[]
 export async function shellAnswers<Input, Value>({ commit, load, ask, inputs, given, read, limit = LIMIT }: Omit<Comparison<Input, Value>, "ours" | "fault">): Promise<readonly Answer<Input, Value>[]> {
   if (inputs.length === 0) throw new Error("no input is given, so nothing is shown");
   const batch = realpathSync(mkdtempSync(join(tmpdir(), "compare.")));
-  const tree = join(batch, "tree");
-  writeTree(commit, tree);
+  const tree = treeOf(commit);
 
   const calls = inputs.map((input, i) => {
     const [of, place] = [`input ${i + 1} of ${inputs.length}, ${cut(shown(input), 0)}`, join(batch, String(i))];
@@ -111,6 +113,11 @@ export async function shellAnswers<Input, Value>({ commit, load, ask, inputs, gi
   ].join("\n"));
   const ended = await bash(script, saying, { PATH: process.env["PATH"], LANG: "C.UTF-8", HOME: batch, TMPDIR: batch, SHELL_TREE: tree }, batch, limit);
 
+  const changed = spawnSync("/usr/bin/find", [tree, "-cnewer", endOf(tree)], { encoding: "utf8" });
+  if (changed.status !== 0 || changed.stdout !== "") {
+    trees.delete(commit);
+    throw new Error(`a call changed the shell's tree, which every call reads: ${changed.stdout}${changed.stderr}`);
+  }
   const loaded = existsSync(loading) ? textOf(loading) : "";
   if (loaded !== "") throw new Error(`the shell's files did not load: ${loaded}`);
   return calls.map(({ of, input, place }) => on(of, () => {
@@ -120,6 +127,23 @@ export async function shellAnswers<Input, Value>({ commit, load, ask, inputs, gi
     return { of, input, value: read(said) };
   }));
 }
+
+/** The trees written so far, each by its commit. Bun keeps this module from one test file to the next. */
+const trees = new Map<string, string>();
+/** The one tree of a commit. */
+function treeOf(commit: string): string {
+  const written = trees.get(commit);
+  if (written !== undefined) return written;
+  const tree = join(realpathSync(mkdtempSync(join(tmpdir(), "compared."))), "tree");
+  writeTree(commit, tree);
+  // It is not closed to writing: a folder that is closed cannot be emptied, so the run's folder would stay behind, and a shell
+  // that was quietly kept from a write would give another answer than it gives elsewhere.
+  writeFileSync(endOf(tree), "");
+  trees.set(commit, tree);
+  return tree;
+}
+/** The file written after the tree: what is newer in the tree was changed since. */
+const endOf = (tree: string): string => `${tree}.written`;
 
 /** The lines of one call, whose files are laid out in `place`. */
 function callText(place: string, { args = [], input = "", files = {} }: Given): string {
