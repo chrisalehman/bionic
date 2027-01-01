@@ -16,7 +16,7 @@ export type Work =
   | { readonly does: "add"; readonly writer: number; readonly entries: number | null; readonly fillings: readonly number[] }
   /** Reads the record until it is given a line, and says what each reading found. */
   | { readonly does: "watch" }
-  /** Tries for the name of each count it is given, and says what came of it. */
+  /** Tries for the name of each count it is given and says what came of it, and where the name was taken whose it is, which it reads at once. */
   | { readonly does: "claim"; readonly writer: number }
   /** Claims one name after the other until it is ended. */
   | { readonly does: "claim-on"; readonly writer: number };
@@ -80,7 +80,9 @@ async function main(given: unknown): Promise<void> {
     case "claim":
       for (let line = await lines.next(); line.done !== true; line = await lines.next()) {
         const count = Number(line.value);
-        say(`${count} ${valueOf(await putClaim(claimAt(store, count), claimText(work.writer, count)))}`);
+        const gave = valueOf(await putClaim(claimAt(store, count), claimText(work.writer, count)));
+        const file = valueOf(read(closeOutCall, await readKept(claimAt(store, count))));
+        say(`${count} ${gave} ${file.found ? file.value.core.pid : "by nobody"}`);
       }
       break;
     case "claim-on":

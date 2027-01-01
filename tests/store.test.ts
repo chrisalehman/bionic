@@ -97,6 +97,14 @@ function begin(order: Order): Process & { readonly ready: Promise<void> } {
   };
 }
 
+/** What a change gives in a process that may make no file longer than 2048 bytes, which is how the system ends a write on a full disk: with a part of it done. */
+function onAFullDisk(change: "putEntry" | "putClaim", at: OwnedPath, text: string): unknown {
+  const script = `process.on("SIGXFSZ", () => {}); const store = await import(${JSON.stringify(join(import.meta.dir, "../payload/ts/system/store.ts"))}); console.log(JSON.stringify(await store.${change}(${JSON.stringify(at)}, ${JSON.stringify(text)})));`;
+  const ran = spawnSync("/bin/sh", ["-c", "ulimit -f 4; exec \"$0\" --no-env-file --config=/dev/null -e \"$1\"", process.execPath, script], { encoding: "utf8" });
+  if (ran.stderr !== "") throw new Error(ran.stderr);
+  return JSON.parse(ran.stdout);
+}
+
 // ---- what a record holds
 
 const recordOf = async (store: OwningFolder): Promise<RecordRead<SessionEntry>> => valueOf(read(sessionRecord, await readKept(recordAt(store))));
@@ -212,11 +220,7 @@ describe("TOGETHER", () => {
     const project = world();
     const at = recordAt(storeOf(project));
     valueOf(await putEntry(at, write(sessionRecord, entryOf(1, 0, [100]))));
-    // The system writes no further than the longest file the process may make, which is counted in blocks of 512 bytes.
-    const [program, line] = [join(import.meta.dir, "../payload/ts/system/store.ts"), write(sessionRecord, entryOf(1, 1, [5000]))];
-    const script = `process.on("SIGXFSZ", () => {}); const { putEntry } = await import(${JSON.stringify(program)}); console.log(JSON.stringify(await putEntry(${JSON.stringify(at)}, ${JSON.stringify(line)})));`;
-    const ran = spawnSync("/bin/sh", ["-c", "ulimit -f 4; exec \"$0\" --no-env-file --config=/dev/null -e \"$1\"", process.execPath, script], { encoding: "utf8" });
-    expect({ said: ran.stdout, err: ran.stderr }).toEqual({ said: `${JSON.stringify({ ok: false, error: { path: pathOf(at), code: "cut-short" } })}\n`, err: "" });
+    expect(onAFullDisk("putEntry", at, write(sessionRecord, entryOf(1, 1, [5000])))).toEqual({ ok: false, error: { path: pathOf(at), code: "cut-short" } });
     valueOf(await putEntry(at, write(sessionRecord, entryOf(1, 2, [100]))));
     const record = await recordOf(storeOf(project));
     expect([record.damaged, record.entries]).toEqual([[{ line: 4, how: "not-json" }], [entryOf(1, 0, [100]), entryOf(1, 2, [100])]]);
@@ -235,10 +239,11 @@ describe("ONE-ONLY", () => {
       const before = trying.map(({ said }) => said().length);
       for (const one of trying) one.tell(String(count));
       await Promise.all(trying.map((one, place) => one.says((before[place] ?? 0) + 1)));
-      const won = trying.filter((one) => one.said().at(-1) === `${count} claimed`);
-      expect({ count, won: won.length, taken: trying.filter((one) => one.said().at(-1) === `${count} taken`).length }).toEqual({ count, won: 1, taken: trying.length - 1 });
+      const won = trying.filter((one) => one.said().at(-1)?.startsWith(`${count} claimed `));
       const [winner] = won;
-      if (winner === undefined) throw new Error("nobody won");
+      if (winner === undefined || won.length > 1) throw new Error(`${won.length} won the name ${count}`);
+      // Each of the others read whose it is at once.
+      expect(trying.map((one) => one.said().at(-1))).toEqual(trying.map((one) => `${count} ${one === winner ? "claimed" : "taken"} ${winner.writer}`));
       winners.push(winner.writer);
       expect(textAt(count)).toBe(claimText(winner.writer, count));
       if (count % 10 !== 0) continue;
@@ -282,6 +287,13 @@ describe("ONE-ONLY", () => {
     expect(await putClaim(next, claimText(7, counts.length + 1))).toEqual({ ok: true, value: "claimed" });
     expect(await putClaim(next, claimText(8, counts.length + 1))).toEqual({ ok: true, value: "taken" });
     expect(readFileSync(pathOf(next), "utf8")).toBe(claimText(7, counts.length + 1));
+  }, LONG);
+
+  test("a claim whose file cannot be written whole leaves the name free", async () => {
+    const at = claimAt(storeOf(world()), 1);
+    expect(onAFullDisk("putClaim", at, "x".repeat(5000))).toEqual({ ok: false, error: { path: pathOf(at), code: "EFBIG" } });
+    expect(readdirSync(dirname(pathOf(at)))).toEqual([]);
+    expect(onAFullDisk("putClaim", at, "x".repeat(500))).toEqual({ ok: true, value: "claimed" });
   }, LONG);
 
   test("bytes are kept under a name as they are, and a name that anything stands at is taken", async () => {
