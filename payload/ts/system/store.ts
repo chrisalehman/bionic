@@ -10,7 +10,7 @@ import { digestOf } from "../core/text/digest.ts";
 import { byBytes } from "../core/text/order.ts";
 import { makeFolder, OWNERS_FILE, readBytes, replaceFile, throughFreshFile, type Unwritten } from "./files.ts";
 import { homeStore, locate, type NotOwned, protectedStore, protectedStoreInHome, type Spot, stateFolder } from "./owned.ts";
-import { codeOf, resolved, type Unread, whereThere } from "./paths.ts";
+import { codeOf, lookForGitFolder, resolved, type Unread, whereThere } from "./paths.ts";
 
 // ---- the three places
 
@@ -38,13 +38,29 @@ export function projectKey(folder: string): Result<Id<"project">, Unread> {
   return key;
 }
 
+/** A place a store may stand in, or what stands against it there. */
+type PlaceOfStore = Result<OwningFolder<"protected-store">, NotOwned | Unread>;
+export interface ProtectedPlaces {
+  readonly inGit: PlaceOfStore;
+  readonly inHome: PlaceOfStore;
+  /** Where the store would be taken to stand if a git folder came to one of the places that are asked for it first. */
+  readonly planted: readonly PlaceOfStore[];
+  /** The files that say where the git folder is, so that another one is the project's once they say so. */
+  readonly leads: readonly string[];
+}
 /**
- * The two places a project's protected store may stand in. Both are protected at all times, since the one that is not used would be
- * taken for the store once something stood in it. Where there is no git folder, git's is the one in the folder git would make.
+ * The two places a project's protected store may stand in, and what could move it to another. All are protected at all times, since a
+ * place that is not used would be taken for the store once something stood in it. Where there is no git folder, git's is the one in
+ * the folder git would make.
  */
-export function protectedPlacesOf({ folder, gitFolder, claudeHome }: Project): { readonly inGit: Result<OwningFolder<"protected-store">, NotOwned | Unread>; readonly inHome: Result<OwningFolder<"protected-store">, NotOwned | Unread> } {
+export function protectedPlacesOf({ folder, gitFolder, claudeHome }: Project): ProtectedPlaces {
   const key = projectKey(folder);
-  return { inGit: gitFolder.ok ? protectedStore(gitFolder.value ?? join(folder, ".git")) : gitFolder, inHome: key.ok ? protectedStoreInHome(claudeHome, key.value) : key };
+  const { passed, leads } = lookForGitFolder(folder);
+  return {
+    inGit: gitFolder.ok ? protectedStore(gitFolder.value ?? join(folder, ".git")) : gitFolder,
+    inHome: key.ok ? protectedStoreInHome(claudeHome, key.value) : key,
+    planted: passed.map(protectedStore), leads,
+  };
 }
 
 const isThere = (owner: OwningFolder): Result<boolean, NotOwned> => {
