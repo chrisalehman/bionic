@@ -25,14 +25,21 @@ export interface PendingAction<Says extends AnyMessage> extends About<Says> {
 }
 
 /** What goes to the principal's phone. */
-export interface Notification<Says extends AnyMessage> extends About<Says> {
+export interface Notification<Says extends AnyMessage> {
+  readonly message: Says;
+  /** Everything it tells of. The run's record gets one entry for each, so that none is told of twice. */
+  readonly about: readonly string[];
   readonly to: NonNullable<MachineSettings["notifications"]>;
+  readonly priority: "normal" | "high" | "urgent";
 }
 
 /** What one pass decides. */
 export interface PassDecision<Says extends AnyMessage> {
   readonly pending: readonly PendingAction<Says>[];
-  /** An idle session has something due, so a turn is asked for. */
-  readonly requestTurn: boolean;
+  /**
+   * `ask`: an idle session has something due, so a turn is asked for. `take-away`: a request stands and nothing is due any more.
+   * `leave`: what stands, a request or none, stays.
+   */
+  readonly turnRequest: "ask" | "take-away" | "leave";
   readonly notify: readonly Notification<Says>[];
 }

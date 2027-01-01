@@ -3,7 +3,7 @@
 // for the rules on evidence to say.
 import type { Id, TaskId } from "../../core/ids.ts";
 import { refuses } from "../../core/rule.ts";
-import type { HeadState } from "../evidence/test-runs.ts";
+import { type HeadState, isPassedOrReleasedOver } from "../evidence/test-runs.ts";
 import type { ReviewQuestion, TaskKind } from "../plan/types.ts";
 
 type Commit = Id<"commit">;
@@ -70,7 +70,7 @@ export const testTaskWaitsForAFullTestRun = refuses({
   decides: "A task that is a check of the whole work lands once a full test run has a result for the head of the working branch.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ task, kind, head, state }: OfKind & { readonly head: Commit; readonly state: HeadState }): NoFullRun | null =>
-    (kind !== "test" || state.is === "passed" || state.is === "released-over" || (state.is === "failed" && state.run.commit === head) ? null : { task, head }),
+    (kind !== "test" || isPassedOrReleasedOver(state.is) || (state.is === "failed" && state.run.commit === head) ? null : { task, head }),
 });
 
 type NoReviews = { readonly task: string; readonly release: string; readonly branch: string; readonly missing: number };
