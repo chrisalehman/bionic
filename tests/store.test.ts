@@ -353,6 +353,7 @@ describe("TWO-WAYS", () => {
     ["an append of a file's own", "payload/ts/operations/a.ts", `import { appendFile } from "${FS}/promises";\n`, "takes appendFile"],
     ["a file cut down", "payload/ts/system/a.ts", `import { readFile, truncate } from "${FS}/promises";\n`, "takes truncate"],
     ["a file written over", "payload/ts/system/a.ts", `import { writeFileSync } from "${FS}";\n`, "takes writeFileSync"],
+    ["a file written over by a second import", "payload/ts/system/a.ts", `import { stat } from "${FS}";\nimport { writeFile } from "${FS}/promises";\n`, "takes writeFile"],
     ["a rename in the store's own file", STORE, `import { link, open, rename } from "${FS}/promises";\n`, "takes rename"],
     ["a file opened elsewhere", "payload/ts/system/a.ts", `import { open } from "${FS}/promises";\n`, "takes open"],
     ["a stream", "payload/ts/system/a.ts", `import { createWriteStream } from "${FS}";\n`, "takes createWriteStream"],
