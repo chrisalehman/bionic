@@ -355,9 +355,9 @@ function parsed({ commands, comments }: Scan, depth: number, fed?: Handed): Pars
       continue;
     }
     if (before !== undefined) {
-      const direct = before.end === "pipe" && before.inside === one.inside;
       piped ||= before.end === "pipe" || inPipe(before.inside);
-      feeds = direct ? printedBy(before, feeds) : piped ? undefined : fed;
+      // Of a group it is the first command that reads what is piped in.
+      feeds = before.end === "pipe" ? printedBy(before, feeds) : piped ? undefined : fed;
     }
     found.push(...simple(one.words.map(argument), one, feeds, depth));
     before = one;

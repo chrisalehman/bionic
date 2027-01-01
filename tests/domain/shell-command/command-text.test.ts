@@ -204,7 +204,7 @@ describe("the programs that start another", () => {
     ["an option nobody knows among others in one word", "sudo -n@ a", "{not-understood: -n@} ; [sudo -n@] a"],
     ["an option nobody knows, after which the program may be another", "sudo --frob a b", "{not-understood: --frob} ; [sudo --frob] a b"],
     ["xargs, whose program is given more words as it runs", "a | xargs -n 1 rm -f", "a | ; {known-only-when-run: xargs} ; [xargs -n 1] rm -f"],
-    ["xargs, which puts them in the place of a word", "a | xargs -I{} git push {} b/{}", "a | ; [xargs -I{}] git push ?{} ?b/{}"],
+    ["xargs, which puts them in the place of a word", "a | xargs -I% git push % b/%; a | xargs -I % b %; a | xargs -i b {}", "a | ; [xargs -I%] git push ?% ?b/% ; a | ; [xargs -I %] b ?% ; a | ; [xargs -i] b ?{}"],
   ]);
 });
 
@@ -220,7 +220,7 @@ describe("the commands a program starts itself", () => {
     ["a text that is in part what another prints, and one that two commands print", "bash -c \"$(echo a) b\"; bash -c \"$(echo a; b)\"", "bash -c ?\"$(echo a) b\" $(echo a) runs({known-only-when-run: \"$(echo a) b\"} ; ?$(echo a) b $(echo a)) ; bash -c ?\"$(echo a; b)\" $(echo a ; b) runs({known-only-when-run: \"$(echo a; b)\"})"],
     ["behind options that take the next word", "bash +o posix --rcfile a -eo pipefail -c b", "bash +o posix --rcfile a -eo pipefail -c b runs(b)"],
     ["a shell in the lines a shell reads, whose own are not known", "sh <<< sh", "sh <<sh runs(sh runs({known-only-when-run: sh}))"],
-    ["a pipe into a group, and one out of a group", "echo a | (b; sh); bash -c '(a) | b; sh' <<< d", "echo a | ; b ; sh runs({known-only-when-run: sh}) ; bash -c \"(a) | b; sh\" <<d runs(a ; b ; sh runs({known-only-when-run: sh}))"],
+    ["a pipe into a group, and one out of a group", "echo a | { sh; }; echo a | (b; sh); bash -c '(a) | b; sh' <<< d", "echo a | ; sh runs(a) ; echo a | ; b ; sh runs({known-only-when-run: sh}) ; bash -c \"(a) | b; sh\" <<d runs(a ; b ; sh runs({known-only-when-run: sh}))"],
     ["a text a command prints that is not known", "bash -c \"$(a)\"", "bash -c ?\"$(a)\" $(a) runs({known-only-when-run: \"$(a)\"})"],
     ["eval, which joins its words", "eval git 'push; a'", "eval git \"push; a\" runs(git push ; a)"],
     ["a here-document for a shell", "bash <<'END'\n# a\ngit push\nEND", "bash <<\"# a\\ngit push\\n\" runs(git push)"],

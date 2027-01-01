@@ -283,7 +283,7 @@ describe("MASKED-TEXTS", () => {
     ["a command of several lines after a comment with an apostrophe", `# don't\nbash -c "a\nlogin --password \\"b's ${PLAIN}\\" --user me"`, "# don't\nbash -c \"a\nlogin --password [masked]"],
     ["a command of several lines after a here-document with an apostrophe", `cat <<END\nit's\nEND\nbash -c "a\nlogin --password \\"b's ${PLAIN}\\" --user me"`, "cat <<END\nit's\nEND\nbash -c \"a\nlogin --password [masked]"],
     ["the word after an option, past a redirection", `curl -u 2>/dev/null me:${PLAIN} https://host.invalid/a`, "curl -u 2>/dev/null [masked] https://host.invalid/a"],
-    ["a line of a text in quotes, after one with an apostrophe", `write $'it\\'s\\nlogin --password "a ${PLAIN}" --user me'`, "write $'it\\'s\\nlogin --password [masked] --user me'"],
+    ["a line of a text in quotes, after one with an apostrophe", `write $'it\\'s\\nlogin --password \\'a ${PLAIN}\\' --user me'`, "write $'it\\'s\\nlogin --password \\[masked] --user me'"],
     ["a here-string", `bash <<< "login --password '${PLAIN} a'"`, "bash <<< \"login --password [masked]\""],
     ["a list in braces and a pattern beside it", `login {a,b} *.txt --password ${PLAIN} $c ~/d`, "login {a,b} *.txt --password [masked] $c ~/d"],
   ];
