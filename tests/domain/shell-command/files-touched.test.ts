@@ -100,6 +100,7 @@ table("what a variable of the text stands for", placed, [
   ["a value that an arm of a branch gives, and another arm may not have", "if b; then D=/x; else a $D; fi; D=/y; if b; then D=/x; else a $D; fi", "/w: b ; /w:  ; /w: a ?$D ; /w:  ; /w: b ; /w:  ; /w: a /y ; /w: a /x"],
   ["a loop over what only the shell knows", "for x in b *; do a $x; done; for y; do a $y; done", "/w: for x in b ?* ; /w: a ?$x ; /w: for y ; /w: a ?$y"],
   ["a name another command may give a value", "D=/x; read D; a $D; D=/x; unset D; a $D; D=/x; export D=/y; a $D; D=/x; printf -v D b; a $D; D=/x; printf %s $Y; a $D", "/w:  ; /w: read D ; /w: a ?$D ; /w:  ; /w: unset D ; /w: a ?$D ; /w:  ; /w: export D=/y ; /w: a ?$D ; /w:  ; /w: printf -v D b ; /w: a ?$D ; /w:  ; /w: printf %s ?$Y ; /w: a /x"],
+  ["any name, where the one that is given a value is known only as it runs", "D=/x; printf -v $Y b; a $D", "/w:  ; /w: printf -v ?$Y b ; /w: a ?$D"],
   ["a name that is given a value inside a word", "D=/x; b ${D:=/y}; a $D; D=/x; b $((D = 2)); a $D", "/w:  ; /w: b ?${D:=/y} ; /w: a ?$D ; /w:  ; /w: b ?$((D = 2)) ; /w: a ?$D"],
   ["any name, after a text only the shell knows was run in the same shell", "D=/x; eval \"$b\"; a $D", "/w:  ; /w: eval ?\"$b\" ; /w: ?$b ; /w: a ?$D"],
   ["any name, after the lines of a file were run in the same shell", "D=/x; . ./b; a $D", "/w:  ; /w: . ./b ; /w: a ?$D"],
@@ -184,6 +185,7 @@ table("why a command may touch more than is named", files, [
   ["that variable, by `printf`", "printf -v PATH /a; ls b", "read /w/b ; ? changes-what-runs"],
   ["that variable, in the word of the option", "printf -vPATH /a; ls b", "read /w/b ; ? changes-what-runs"],
   ["that variable, where it has no value yet", "echo ${GIT_DIR:=/a}", "? changes-what-runs"],
+  ["that variable, in a value and in the name of a file", "A=${GIT_DIR:=/a}; pwd > b${GIT_DIR:=/a}", "? changes-what-runs ; ? changes-what-runs ; ? known-only-when-run"],
   ["that variable, whatever value it has", "echo ${PATH::=/a}", "? changes-what-runs"],
   ["that variable, with an option of its own", "echo ${(U)PATH::=/a}", "? changes-what-runs"],
   ["that variable, in a sum", "echo $((PATH = 1))", "? changes-what-runs"],
@@ -244,6 +246,7 @@ table("the commands of git's", (text) => gitCommandsIn(run(text)).map(git).join(
   ["with settings", "git -c user.name=a -c core.editor=b commit; git --config-env=a=B log", "/w: commit {user.name=a} {core.editor=b} ; /w: log {a=B}"],
   ["for a repository that is named", "git --git-dir=/a commit; git --work-tree /b commit; git commit", "/w: commit {repository} ; /w: commit {repository} ; /w: commit"],
   ["for a repository that a variable names", "GIT_DIR=/c git commit", "/w: commit {repository}"],
+  ["for a repository that is named inside a word", "echo ${GIT_DIR:=/a}; git commit", "/w: commit {repository}"],
   ["for a repository that is named before", "export GIT_WORK_TREE=/a; git commit; GIT_INDEX_FILE=b; git add c", "/w: commit {repository} ; /w: add c {repository}"],
   ["written otherwise", "/usr/bin/git push; GIT push; \\git push; 'g'it push; env git push; sudo -u a git push; command git push", Array.from({ length: 7 }, () => "/w: push").join(" ; ")],
   ["in a text for a shell, and in a word", "bash -c 'git push'; echo $(git push); eval git push; echo git push | sh; sh <<< 'git push'", Array.from({ length: 5 }, () => "/w: push").join(" ; ")],
@@ -288,7 +291,7 @@ table("what a commit takes in", commits, [
 
 // ---- kinds
 
-const DECLARED: DeclaredCommands = { "test-command": "just test --all", "heavy-commands": ["just bench", "cargo fuzz run"] };
+const DECLARED: DeclaredCommands = { "test-command": "just test --all", "heavy-commands": [" just  bench ", "cargo fuzz run", " "] };
 const kind = (text: string): string => run(text).commands.map((one) => kindOf(one, DECLARED) ?? "-").join(" ");
 
 table("the kind of a command", kind, [

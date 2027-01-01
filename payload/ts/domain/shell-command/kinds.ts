@@ -1,5 +1,6 @@
 // What kind of command each one is: a start of the project's tests, an install, a build, or work that is heavy for the machine.
 import type { Word } from "../../core/command-words.ts";
+import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
 import { SHELLS } from "./programs.ts";
 import { optionsIn } from "./options.ts";
@@ -81,8 +82,8 @@ export function kindOf(run: RunCommand, { "test-command": tests, "heavy-commands
   // A program that starts another may be a part of what the project names.
   const ways = [typed, ...command.prefixes.map((_, at) => [...command.prefixes.slice(at).flatMap(({ program, arguments: own }) => [program.value, ...own.map(textOf)]), ...typed])];
   const opensOn = (named: string): boolean => {
-    const words = named.split(/[ \t]+/).filter((word) => word !== "");
-    return words.length > 0 && ways.some((way) => words.every((word, at) => way[at] === word));
+    const words = trimmed(named).split(/[ \t]+/);
+    return !isBlank(named) && ways.some((way) => words.every((word, at) => way[at] === word));
   };
   if (tests !== null && opensOn(tests)) return "test-run";
   const kind = ofProgram(run);
