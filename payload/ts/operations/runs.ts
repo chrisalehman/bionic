@@ -7,18 +7,17 @@ import { replyUse } from "../formats/claims/reply-use.ts";
 import { runBegun } from "../formats/claims/run-begun.ts";
 import { runRecord } from "../formats/records/run-record.ts";
 import type { Store } from "../system/store.ts";
-import { type OnUnread, recordAt, valueAt, valuesOf } from "./kept.ts";
+import { failsOnUnread, recordAt, valueAt, valuesOf } from "./kept.ts";
 
 /**
  * The state of a run, for a rule to rest on, and null where no run of this name was begun in the project. A damaged line may be the very
  * one the rule would rest on, so with one there is none.
  */
 export async function runOf(run: RunName, store: Store): Promise<RunState | null> {
-  const unread: OnUnread = (what) => { throw new Error(what); };
-  const begun = await valueAt(runBegun, { run }, "the file of the run's beginning", store, unread);
+  const begun = await valueAt(runBegun, { run }, store, failsOnUnread);
   if (begun === null) return null;
-  const entries = await recordAt(runRecord, { run }, "the run's record", store, unread);
+  const entries = await recordAt(runRecord, { run }, store, failsOnUnread);
   const replies = entries.flatMap(({ entry }) => (entry.kind === "reply-awaited" ? [entry.reply] : []));
-  const replyUses = await valuesOf(replies, (reply) => valueAt(replyUse, { run, reply }, `the use of reply ${reply}`, store, unread));
+  const replyUses = await valuesOf(replies, (reply) => valueAt(replyUse, { run, reply }, store, failsOnUnread));
   return stateOf({ run, begun, entries, replyUses });
 }

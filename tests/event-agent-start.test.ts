@@ -4,7 +4,7 @@ import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
 import { entriesOfStart, instructionsAtStart, pagesAtStart, type PagesAtStart, type StartedFor, startNotToldApart, startRules } from "../payload/ts/domain/agents/at-start.ts";
 import { rules } from "../payload/ts/domain/agents/rules.ts";
@@ -509,9 +509,9 @@ describe("RUN", () => {
     expect(replies?.get(idOf("reply", "r2"))?.used).toBeNull();
   });
   const damaged: readonly (readonly [string, (one: World) => string, string])[] = [
-    ["its beginning", (one) => keptAt(one, runBegun.place, { run: RUN }), "the file of the run's beginning was not read: damaged"],
-    ["a line of its record", (one) => keptAt(one, runRecord.place, { run: RUN }), "the run's record is damaged at line 1"],
-    ["the use of a reply", (one) => keptAt(one, replyUse.place, { run: RUN, reply }), "the use of reply r1 was not read: damaged"],
+    ["its beginning", (one) => keptAt(one, runBegun.place, { run: RUN }), " was not read: damaged"],
+    ["a line of its record", (one) => keptAt(one, runRecord.place, { run: RUN }), " is damaged at line 1"],
+    ["the use of a reply", (one) => keptAt(one, replyUse.place, { run: RUN, reply }), " was not read: damaged"],
   ];
   for (const [what, path, says] of damaged) {
     test(`with ${what} damaged there is no state`, async () => {
@@ -520,7 +520,7 @@ describe("RUN", () => {
       const store = await storeOf(one);
       expect((await runOf(RUN, store))?.replies.size).toBe(1);
       put(path(one), path(one).endsWith("record.jsonl") ? "{}\n" : "{}");
-      await expect(runOf(RUN, store)).rejects.toThrow(says);
+      await expect(runOf(RUN, store)).rejects.toThrow(`${relative(store.protected.path, path(one))}${says}`);
     });
   }
 });
