@@ -1,21 +1,21 @@
 hooks/engage.sh	196	-	f136f5e394ec	tells	
 hooks/engage.sh	225	-	cc8f27cdb293	tells	
-hooks/poker/plan.sh	374	poker_verbs_listed	0a4e4c29432e	refuses	
+hooks/poker/plan.sh	374	poker_verbs_listed	0a4e4c29432e	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
 hooks/poker/plan.sh	2661	poker_verb_order	5320467d316f	refuses	
 hooks/poker/plan.sh	2668	poker_verb_order	2d58fc56b8a2	refuses	
 hooks/poker/plan.sh	2668	poker_verb_order	f66d6723a263	refuses	
 hooks/poker/plan.sh	2687	poker_verb_order	e32bb4f9d615	refuses	
-hooks/poker/proof.sh	71	poker_verb_held	4ce1e61d76aa	refuses	
-hooks/poker/proof.sh	77	poker_verb_held	06ba015adf2f	refuses	
+hooks/poker/proof.sh	71	poker_verb_held	4ce1e61d76aa	refuses	no-rule a machine failure: what was to be recorded could not be written
+hooks/poker/proof.sh	77	poker_verb_held	06ba015adf2f	refuses	no-rule a machine failure: what was to be recorded could not be written
 hooks/poker/proof.sh	761	poker_verb_bypass	3472eebe3921	refuses	
-hooks/poker/proof.sh	762	poker_verb_bypass	f79a1057ab92	refuses	
+hooks/poker/proof.sh	762	poker_verb_bypass	f79a1057ab92	refuses	no-rule a machine failure: what was to be recorded could not be written
 hooks/poker/proof.sh	826	poker_verb_instruct	93a1f837acd1	refuses	
-hooks/poker/proof.sh	830	poker_verb_instruct	da57ce14277b	refuses	
+hooks/poker/proof.sh	830	poker_verb_instruct	da57ce14277b	refuses	run-can-be-read
 hooks/poker/proof.sh	838	poker_verb_instruct	d1d8f4e4c317	refuses	
 hooks/poker/proof.sh	838	poker_verb_instruct	24abaf42608c	refuses	
 hooks/poker/proof.sh	846	poker_verb_instruct	6938914a9f26	refuses	
 hooks/poker/proof.sh	847	poker_verb_instruct	5f998a829231	refuses	
-hooks/poker/proof.sh	852	poker_verb_instruct	6003aa17a79b	refuses	
+hooks/poker/proof.sh	852	poker_verb_instruct	6003aa17a79b	refuses	no-rule a machine failure: what was to be recorded could not be written
 hooks/poker/roster.sh	1062	poker_verb_bind	232a019d49c3	refuses	
 hooks/poker/roster.sh	1067	poker_verb_bind	5909d005fbd6	refuses	
 hooks/poker/roster.sh	1070	poker_verb_bind	c89c2831b572	refuses	
@@ -28,11 +28,11 @@ hooks/poker/roster.sh	1103	poker_verb_bind	1d36bd48d4bc	refuses
 hooks/poker/roster.sh	1107	poker_verb_bind	2d7df98b2630	refuses	
 hooks/poker/roster.sh	1108	poker_verb_bind	94830bc2bf64	refuses	
 hooks/poker/roster.sh	1109	poker_verb_bind	56f59d00bea9	refuses	
-hooks/session-poker.sh	241	-	f84727037b37	refuses	
-hooks/session-poker.sh	250	-	833164de1de7	refuses	
+hooks/session-poker.sh	241	-	f84727037b37	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
+hooks/session-poker.sh	250	-	833164de1de7	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
 hooks/session-poker.sh	297	-	ccc1c13cd550	refuses	
-hooks/session-poker.sh	575	-	5bdd04207d32	refuses	
-hooks/session-poker.sh	576	-	d1139a705e2e	refuses	
+hooks/session-poker.sh	575	-	5bdd04207d32	refuses	manual-action-says-why
+hooks/session-poker.sh	576	-	d1139a705e2e	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
 hooks/session-poker.sh	601	-	31340168c286	refuses	
 hooks/session-poker.sh	607	-	893cb41a2b42	refuses	
 hooks/session-poker.sh	611	-	41a377853ea9	refuses	
@@ -44,18 +44,18 @@ hooks/session-poker.sh	617	-	7368394509ad	refuses
 hooks/session-poker.sh	626	-	53a77873fdb1	refuses	
 hooks/session-poker.sh	626	-	69a005daf11d	refuses	
 hooks/session-poker.sh	627	-	75b9d89ccdc9	refuses	
-hooks/session-poker.sh	711	-	22a0ed9c6e7e	refuses	
-hooks/session-poker.sh	896	-	e439c99d39ed	refuses	
+hooks/session-poker.sh	711	-	22a0ed9c6e7e	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
+hooks/session-poker.sh	896	-	e439c99d39ed	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
 hooks/session-poker.sh	1032	resolve_run	28fc8b1ea2b9	refuses	
 hooks/session-poker.sh	1036	resolve_run	27a179b123cf	refuses	
-hooks/session-poker.sh	1039	resolve_run	39d8a97b8f99	refuses	
+hooks/session-poker.sh	1039	resolve_run	39d8a97b8f99	refuses	run-can-be-read
 hooks/session-poker.sh	1058	poker_needs_open_run	5858f1dc5bd5	refuses	
 hooks/session-poker.sh	1585	plan_verb_open	256481b08358	refuses	
-hooks/session-poker.sh	1595	plan_verb_open	6168aa6679cb	refuses	
-hooks/session-poker.sh	1597	plan_verb_open	12c59280d680	refuses	
+hooks/session-poker.sh	1595	plan_verb_open	6168aa6679cb	refuses	run-can-be-read
+hooks/session-poker.sh	1597	plan_verb_open	12c59280d680	refuses	run-can-be-read
 hooks/session-poker.sh	1602	plan_verb_open	46df84547fa2	refuses	
 hooks/session-poker.sh	1603	plan_verb_open	18969b1c9d46	refuses	
-hooks/session-poker.sh	1613	plan_verb_open	6b815664a4be	refuses	
+hooks/session-poker.sh	1613	plan_verb_open	6b815664a4be	refuses	no-rule a machine failure: no id could be made for a working copy
 hooks/session-start.sh	150	print_runs	8aca25661909	tells	
 hooks/session-start.sh	158	print_quiet_line	cc2db1b5d664	tells	
 hooks/session-start.sh	180	print_bound_line	7cf4c91aa689	tells	
@@ -66,69 +66,68 @@ hooks/session-start.sh	245	-	707fc27b45cd	tells
 hooks/session-start.sh	255	-	7edad0dfee94	tells	
 hooks/session-start.sh	265	-	7cc36fbc76d3	tells	
 payload/scripts/lib/binding.sh	141	bind_sessions	7eb34253c661	refuses	
-payload/scripts/lib/dispatch.sh	85	dispatch_say	6551919088c4	refuses	
+payload/scripts/lib/dispatch.sh	85	dispatch_say	6551919088c4	refuses	run-can-be-read
 payload/scripts/lib/dispatch.sh	174	dispatch_say	f1e95b262b85	refuses	
-payload/scripts/lib/line.sh	131	line_returned_event	c42abbd29012	refuses	
-payload/scripts/lib/line.sh	150	line_hand_event	f230423f992b	refuses	
-payload/scripts/lib/line.sh	385	line_untold	32c1dd774b6e	refuses	
-payload/scripts/lib/line.sh	385	line_untold	d73c7f1e1a54	refuses	
-payload/scripts/lib/log.sh	55	-	d3829814683b	refuses	
-payload/scripts/lib/log.sh	156	_log_stale	cb261a1bbf47	refuses	
-payload/scripts/lib/owed.sh	730	owed_refused	c9d475c3c5ae	refuses	
-payload/scripts/lib/plan-read.sh	658	-	89bfcffe48c7	refuses	
-payload/scripts/lib/plan-read.sh	659	budget_unkept	929307e5db7c	refuses	
-payload/scripts/lib/plan-read.sh	665	budget_rule	44292f197fcf	refuses	
-payload/scripts/lib/proof.sh	191	proof_room_standing	93f34b90caa6	refuses	
-payload/scripts/lib/proof.sh	269	_proof_dry_step	a13bbeea25f7	refuses	
-payload/scripts/lib/proof.sh	271	_proof_dry_step	28e72cbd6940	refuses	
-payload/scripts/lib/proof.sh	272	_proof_dry_step	0bf3092e7e9d	refuses	
-payload/scripts/lib/proof.sh	280	_proof_dry_step	7f8fa88ae637	refuses	
-payload/scripts/lib/proof.sh	281	_proof_dry_step	43b7b0b003de	refuses	
-payload/scripts/lib/proof.sh	282	_proof_dry_step	4a4f0f70ab80	refuses	
-payload/scripts/lib/proof.sh	291	_proof_dry_refused	435ade967306	refuses	
-payload/scripts/lib/proof.sh	1625	_proof_log_at	b109bb8c7d16	refuses	
-payload/scripts/lib/proof.sh	1630	_proof_log_at	921b3e508820	refuses	
-payload/scripts/lib/proof.sh	1642	_proof_fill	2b93f158e0d0	refuses	
-payload/scripts/lib/proof.sh	1711	_proof_hold_unmade	efe6c94e6850	refuses	
-payload/scripts/lib/proof.sh	2080	proof_step_held	0b26947be7a6	refuses	
-payload/scripts/lib/proof.sh	2096	proof_step_held	5db7d95c5701	refuses	
-payload/scripts/lib/reader.sh	249	reader_kept	406b432beeda	refuses	
-payload/scripts/lib/reader.sh	277	reader_filter	818490dd4f0c	refuses	
-payload/scripts/lib/reader.sh	278	reader_filter	550790c6aefb	refuses	
-payload/scripts/lib/reader.sh	313	_reader_plan_of	45a4f1509b58	refuses	
-payload/scripts/lib/reader.sh	394	-	a5ac1ac33a9d	refuses	
-payload/scripts/lib/reader.sh	402	-	588a1e7ce8b6	refuses	
-payload/scripts/lib/reader.sh	403	-	6ac8b3aa881b	refuses	
-payload/scripts/lib/reader.sh	410	-	ece177da77fc	refuses	
-payload/scripts/lib/reader.sh	411	-	479f2253f986	refuses	
-payload/scripts/lib/reader.sh	417	-	52c5497f5c72	refuses	
-payload/scripts/lib/reader.sh	422	-	54118f877cdd	refuses	
-payload/scripts/lib/reader.sh	437	-	96d6546b1292	refuses	
-payload/scripts/lib/reader.sh	442	-	d2f7088c9313	refuses	
-payload/scripts/lib/reader.sh	443	-	985eae2bb7af	refuses	
-payload/scripts/lib/reader.sh	444	-	6788dc3feb26	refuses	
-payload/scripts/lib/reader.sh	455	-	830637229341	refuses	
-payload/scripts/lib/reader.sh	458	-	58fd103a3bad	refuses	
-payload/scripts/lib/reader.sh	465	-	c6930280a45c	refuses	
-payload/scripts/lib/reader.sh	483	-	31b63170a861	refuses	
-payload/scripts/lib/reader.sh	491	-	97e4a5bf402f	refuses	
-payload/scripts/lib/reader.sh	492	-	fdc34dd90dce	refuses	
-payload/scripts/lib/reader.sh	521	reader_main	44338c5c909f	refuses	
-payload/scripts/lib/reader.sh	535	reader_main	4b80f4d65e3c	refuses	
-payload/scripts/lib/reader.sh	545	_reader_untold	5bbb84031cb8	refuses	
-payload/scripts/lib/reader.sh	567	_reader_needs	6a1b7469d40f	refuses	
-payload/scripts/lib/reader.sh	650	reader_q_log	9e618c842e5d	refuses	
-payload/scripts/lib/reader.sh	654	reader_q_log	5bbb84031cb8	refuses	
-payload/scripts/lib/reader.sh	722	reader_q_head_proof	24d0592562d7	refuses	
-payload/scripts/lib/reader.sh	1096	reader_q_facts	ad7c05b9ca5f	refuses	
-payload/scripts/lib/reader.sh	1099	reader_q_facts	cf4071f518aa	refuses	
+payload/scripts/lib/line.sh	131	line_returned_event	c42abbd29012	refuses	no-rule words only: what an entry says of itself
+payload/scripts/lib/line.sh	150	line_hand_event	f230423f992b	refuses	manual-action-says-why
+payload/scripts/lib/line.sh	385	line_untold	32c1dd774b6e	refuses	run-can-be-read
+payload/scripts/lib/line.sh	385	line_untold	d73c7f1e1a54	refuses	run-can-be-read
+payload/scripts/lib/log.sh	55	-	d3829814683b	refuses	no-rule words only: what an entry says of itself
+payload/scripts/lib/log.sh	156	_log_stale	cb261a1bbf47	refuses	run-can-be-read
+payload/scripts/lib/plan-read.sh	658	-	89bfcffe48c7	refuses	approved-text-is-kept
+payload/scripts/lib/plan-read.sh	659	budget_unkept	929307e5db7c	refuses	approved-text-is-kept
+payload/scripts/lib/plan-read.sh	665	budget_rule	44292f197fcf	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
+payload/scripts/lib/proof.sh	191	proof_room_standing	93f34b90caa6	refuses	no-rule a usage error: it names the command that raises an allowance, and no entry raises one without the principal's direction
+payload/scripts/lib/proof.sh	269	_proof_dry_step	a13bbeea25f7	refuses	no-rule a usage error: an entry to come that is none, which the type of an entry holds
+payload/scripts/lib/proof.sh	271	_proof_dry_step	28e72cbd6940	refuses	no-rule a usage error: an entry to come that is none, which the type of an entry holds
+payload/scripts/lib/proof.sh	272	_proof_dry_step	0bf3092e7e9d	refuses	no-rule a usage error: an entry to come that is none, which the type of an entry holds
+payload/scripts/lib/proof.sh	280	_proof_dry_step	7f8fa88ae637	refuses	no-rule a usage error: an entry to come that is none, which the type of an entry holds
+payload/scripts/lib/proof.sh	281	_proof_dry_step	43b7b0b003de	refuses	no-rule a usage error: an entry to come that is none, which the type of an entry holds
+payload/scripts/lib/proof.sh	282	_proof_dry_step	4a4f0f70ab80	refuses	no-rule a usage error: an entry to come that is none, which the type of an entry holds
+payload/scripts/lib/proof.sh	291	_proof_dry_refused	435ade967306	refuses	no-rule a usage error: an entry to come that is none, which the type of an entry holds
+payload/scripts/lib/proof.sh	1625	_proof_log_at	b109bb8c7d16	refuses	run-can-be-read
+payload/scripts/lib/proof.sh	1630	_proof_log_at	921b3e508820	refuses	run-can-be-read
+payload/scripts/lib/proof.sh	1642	_proof_fill	2b93f158e0d0	refuses	run-can-be-read
+payload/scripts/lib/proof.sh	1711	_proof_hold_unmade	efe6c94e6850	refuses	no-rule a machine failure: a file for working in could not be made
+payload/scripts/lib/proof.sh	2080	proof_step_held	0b26947be7a6	refuses	run-can-be-read
+payload/scripts/lib/proof.sh	2096	proof_step_held	5db7d95c5701	refuses	run-can-be-read
+payload/scripts/lib/reader.sh	249	reader_kept	406b432beeda	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
+payload/scripts/lib/reader.sh	277	reader_filter	818490dd4f0c	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
+payload/scripts/lib/reader.sh	278	reader_filter	550790c6aefb	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
+payload/scripts/lib/reader.sh	313	_reader_plan_of	45a4f1509b58	refuses	no-rule a usage error: what is named as a plan or as its log is none
+payload/scripts/lib/reader.sh	394	-	a5ac1ac33a9d	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	402	-	588a1e7ce8b6	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	403	-	6ac8b3aa881b	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	410	-	ece177da77fc	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	411	-	479f2253f986	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	417	-	52c5497f5c72	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	422	-	54118f877cdd	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	437	-	96d6546b1292	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	442	-	d2f7088c9313	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	443	-	985eae2bb7af	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	444	-	6788dc3feb26	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	455	-	830637229341	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	458	-	58fd103a3bad	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	465	-	c6930280a45c	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	483	-	31b63170a861	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	491	-	97e4a5bf402f	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	492	-	fdc34dd90dce	refuses	no-rule no sentence of a refusal: program text that folds the log
+payload/scripts/lib/reader.sh	521	reader_main	44338c5c909f	refuses	no-rule a usage error: what is named as a plan or as its log is none
+payload/scripts/lib/reader.sh	535	reader_main	4b80f4d65e3c	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
+payload/scripts/lib/reader.sh	545	_reader_untold	5bbb84031cb8	refuses	run-can-be-read
+payload/scripts/lib/reader.sh	567	_reader_needs	6a1b7469d40f	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
+payload/scripts/lib/reader.sh	650	reader_q_log	9e618c842e5d	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
+payload/scripts/lib/reader.sh	654	reader_q_log	5bbb84031cb8	refuses	run-can-be-read
+payload/scripts/lib/reader.sh	722	reader_q_head_proof	24d0592562d7	refuses	no-rule a usage error: what is named as a plan or as its log is none
+payload/scripts/lib/reader.sh	1096	reader_q_facts	ad7c05b9ca5f	refuses	no-rule a usage error: no command, one that is not known or was taken away, or arguments it does not take
+payload/scripts/lib/reader.sh	1099	reader_q_facts	cf4071f518aa	refuses	no-rule words only: it passes on what the reading of a document said
 payload/scripts/lib/root.sh	197	project_root_or_refuse	4bede334de5b	refuses	
 payload/scripts/lib/run.sh	449	run_unbound_advisory	ac0e2f7fc55a	refuses	
-payload/scripts/lib/stop.sh	567	stop_patrol_duties	4efc5a220674	refuses	
-payload/scripts/lib/worktree.sh	712	_wt_proofs_write	e8d629ecc741	refuses	
-payload/scripts/lib/worktree.sh	714	_wt_proofs_write	c18ce319e0d7	refuses	
-payload/scripts/lib/worktree.sh	716	_wt_proofs_write	3187e7a1dd5a	refuses	
-payload/scripts/lib/worktree.sh	719	_wt_proofs_write	d99380bbc0fc	refuses	
-payload/scripts/lib/worktree.sh	720	_wt_proofs_write	bc4128d3d3b0	refuses	
-payload/scripts/lib/worktree.sh	721	_wt_proofs_write	e8d629ecc741	refuses	
-payload/scripts/lib/worktree.sh	729	_wt_proofs_write	51a1b97b62c8	refuses	
+payload/scripts/lib/stop.sh	567	stop_patrol_duties	4efc5a220674	refuses	run-can-be-read
+payload/scripts/lib/worktree.sh	712	_wt_proofs_write	e8d629ecc741	refuses	no-rule a machine failure: what was to be recorded could not be written
+payload/scripts/lib/worktree.sh	714	_wt_proofs_write	c18ce319e0d7	refuses	no-rule a machine failure: what was to be recorded could not be written
+payload/scripts/lib/worktree.sh	716	_wt_proofs_write	3187e7a1dd5a	refuses	no-rule a machine failure: what was to be recorded could not be written
+payload/scripts/lib/worktree.sh	719	_wt_proofs_write	d99380bbc0fc	refuses	no-rule a machine failure: what was to be recorded could not be written
+payload/scripts/lib/worktree.sh	720	_wt_proofs_write	bc4128d3d3b0	refuses	no-rule a machine failure: what was to be recorded could not be written
+payload/scripts/lib/worktree.sh	721	_wt_proofs_write	e8d629ecc741	refuses	no-rule a machine failure: what was to be recorded could not be written
+payload/scripts/lib/worktree.sh	729	_wt_proofs_write	51a1b97b62c8	refuses	no-rule a machine failure: what was to be recorded could not be written

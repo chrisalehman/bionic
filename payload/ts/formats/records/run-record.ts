@@ -34,15 +34,18 @@ const shape = members({
     /** Of the early approval or of the approval itself, which may both have been given. */
     "approval-withdrawn": { of: text, early: flag, direction },
     "decision-put": { decision, question: text, options: listOf(text), recommended: orNull(text) },
-    "decision-ruled": { decision, ruling: text, direction },
+    /** The direction is null where the orchestrator ruled itself. */
+    "decision-ruled": { decision, ruling: text, direction: orNull(direction) },
     /** A ruling in the principal's words on what no decision asks yet. It stands until it is withdrawn or the run is closed. */
     "standing-ruling-given": { ruling, words: text, direction },
     "standing-ruling-withdrawn": { ruling, direction },
     "waiver-given": { of: text, commit, reason: text, direction },
     "halt-given": { words: text, direction },
     "halt-ended": { direction },
-    /** The task is null where it binds every agent. */
-    "instruction-given": { instruction, words: text, task: orNull(task), direction },
+    /** The task is null where it binds every agent, and the direction where the orchestrator gave it itself. */
+    "instruction-given": { instruction, words: text, task: orNull(task), direction: orNull(direction) },
+    /** To one agent, which has it from here on. Added a second time it changes nothing. */
+    "instruction-shown": { instruction, agent },
     "instruction-ended": { instruction, how: oneOf("withdrawn", "settled") },
     /** Its use is named by the call the principal was asked about, which the direction holds. */
     "override-given": { key: overrideKey, commit, direction: directionAtPrompt },
@@ -84,6 +87,8 @@ const shape = members({
     "entry-corrected": { of: text, reads: text, reason: text },
     "context-used": { step: wholeNumber, tokens: wholeNumber },
     "pending-action-told": { action: text, about: text },
+    /** It was seen and nothing is done for it. That holds while the facts it was found by are the ones of this digest. */
+    "pending-action-acknowledged": { action: text, about: text, facts: digest, reason: text },
     /** The failure is null where it was sent. */
     "notification-sent": { about: text, failure: orNull(text) },
     "document-rendered": { document: id("document"), digest },

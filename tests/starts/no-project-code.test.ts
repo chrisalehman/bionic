@@ -1,5 +1,5 @@
 // The core starts no code an agent can write, reaches the code host as the account the project names and as no other, leaves no program
-// running when a call has ended, and signals only what it started.
+// running when a call has ended, and ends only what it started.
 import "../preload.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
@@ -7,14 +7,15 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type FixedName, fixedName, type OwnedPath, type ProcessIdentity } from "../../payload/ts/core/ids.ts";
+import { maskCommand } from "../../payload/ts/core/mask.ts";
 import { failed, type Result, succeeded } from "../../payload/ts/core/result.ts";
 import { secondsOf, timestampAt } from "../../payload/ts/core/time.ts";
 import { askHost, CODE_HOST, COMMANDS, type Gh, type GhCommand, type NotAnswered, type PullRequestState, type Repository, repositoryAt, tokenForPush } from "../../payload/ts/system/gh.ts";
 import { homeStore } from "../../payload/ts/system/owned.ts";
-import { isRunning, ownIds, type Processes, readProcesses } from "../../payload/ts/system/processes.ts";
-import { deadlineIn, sendSignal } from "../../payload/ts/system/signals.ts";
+import { isRunning, ownIds, readProcesses } from "../../payload/ts/system/processes.ts";
+import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import { start } from "../../payload/ts/system/start.ts";
-import { sources } from "../shape/sources.ts";
+import { code, sources } from "../shape/sources.ts";
 import { type Answer, ghStandIn } from "../support/gh-stand-in.ts";
 import { codeHost, git } from "../support/host.ts";
 
@@ -62,7 +63,7 @@ const SAMPLES: Readonly<Record<keyof typeof COMMANDS, Sample>> = {
     nonsense: ["", "{}", "[{}]", '[{"url":"12"}]'],
   },
   openPullRequest: {
-    command: COMMANDS.openPullRequest(REPOSITORY, { head: "wave/3", base: "main", title: "A title", body: "--a\nbody", draft: true }),
+    command: COMMANDS.openPullRequest(REPOSITORY, { head: "wave/3", base: "main", title: maskCommand({ raw: "A title" }), body: maskCommand({ raw: "--a\nbody" }), draft: true }),
     names: ["--head", "wave/3", "--base", "main", "--title", "A title", "--body", "--a\nbody", "--draft"],
     prints: `Warning: 1 uncommitted change\n${url}\n`,
     gives: { number: 12, url },
@@ -90,7 +91,7 @@ describe("NO-PROJECT-CODE", () => {
   function faults(files: ReadonlyMap<string, string>): readonly string[] {
     const found: string[] = [];
     for (const [path, whole] of files) {
-      const text = whole.split("\n").filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line)).join("\n");
+      const text = code(whole);
       const imports = [...text.matchAll(/^import (?!type )([^;]*?) from "[^"]*\/start\.ts";$/gm)];
       if (imports.length === 0) continue;
       if (!path.startsWith("payload/ts/system/")) found.push(`${path}: starts a process from outside the system folder`);
@@ -212,14 +213,19 @@ describe("NO-PROJECT-CODE", () => {
   });
 
   test("an answer is read as a value, no open pull request is an answer, and neither gh's refusal nor what it does not usually print is one", async () => {
-    const ask = ({ command }: Sample, out: string, code = 0): Promise<Result<unknown, NotAnswered>> =>
-      askHost({ program: ghStandIn([{ to: [], out, err: "HTTP 401: Bad credentials\n", code }]).program, folder: inStore(fresh()), account: null }, command, soon());
-    for (const sample of samples) {
-      for (const out of sample.nonsense) expect(await ask(sample, out)).toEqual(failed({ why: "not-understood", said: out }));
-      expect(await ask(sample, sample.prints, 4)).toEqual(failed({ why: "refused", code: 4, said: "HTTP 401: Bad credentials" }));
+    for (const { command, prints, gives, nonsense } of samples) {
+      expect(command.reads({ raw: prints })).toEqual(gives);
+      for (const raw of nonsense) expect({ raw, reads: command.reads({ raw }) }).toEqual({ raw, reads: undefined });
     }
-    expect(await ask(SAMPLES.findPullRequest, "[]")).toEqual(succeeded(null));
-    expect(await ask(SAMPLES.readPullRequest, JSON.stringify({ state: "OPEN", isDraft: true, headRefOid: HEAD, mergeCommit: null }))).toEqual(succeeded({ state: "open", draft: true, head: HEAD, mergeCommit: null }));
+    expect(SAMPLES.findPullRequest.command.reads({ raw: "[]" })).toBeNull();
+    expect(SAMPLES.readPullRequest.command.reads({ raw: JSON.stringify({ state: "OPEN", isDraft: true, headRefOid: HEAD, mergeCommit: null }) })).toEqual({ state: "open", draft: true, head: HEAD, mergeCommit: null });
+
+    // A start costs a fifth of a second, and what becomes of an answer does not depend on the command: one is started for each way.
+    const { command, prints } = SAMPLES.findPullRequest;
+    const ask = (out: string, code: number): Promise<Result<unknown, NotAnswered>> =>
+      askHost({ program: ghStandIn([{ to: [], out, err: "HTTP 401: Bad credentials\n", code }]).program, folder: inStore(fresh()), account: null }, command, soon());
+    expect(await ask("{}", 0)).toEqual(failed({ why: "not-understood", said: { raw: "{}" } }));
+    expect(await ask(prints, 4)).toEqual(failed({ why: "refused", code: 4, said: { raw: "HTTP 401: Bad credentials" } }));
   });
 
   test("the address of a remote gives its repository in each form, and a folder gives none", () => {
@@ -274,10 +280,10 @@ describe("ACCOUNT", () => {
 
   test("where the account has no token the command is not started, and the refusal holds gh's own reason", async () => {
     const without = seen({ to: ["auth", "token"], err: "no oauth token found for an-account\n", code: 1 });
-    expect(await askHost(without.gh, command, soon())).toEqual(failed({ why: "no-token", account: "an-account", said: "no oauth token found for an-account" }));
+    expect(await askHost(without.gh, command, soon())).toEqual(failed({ why: "no-token", account: "an-account", said: { raw: "no oauth token found for an-account" } }));
     expect(without.starts()).toEqual(["token none none"]);
     const empty = seen({ to: ["auth", "token"], out: "\n" });
-    expect(await askHost(empty.gh, command, soon())).toEqual(failed({ why: "no-token", account: "an-account", said: "" }));
+    expect(await askHost(empty.gh, command, soon())).toEqual(failed({ why: "no-token", account: "an-account", said: { raw: "" } }));
     expect(empty.starts()).toEqual(["token none none"]);
     expect(await askHost({ ...empty.gh, program: join(fresh(), "none") }, command, soon())).toEqual(failed({ why: "no-program" }));
   });
@@ -318,15 +324,16 @@ describe("DEADLINE", () => {
   test("a program still running at the deadline is asked to end, so that it can tidy up, and one that does not is made to", async () => {
     const [asked, deaf] = [fresh(), fresh()];
     const ending = run(`trap 'echo done > tidy; exit 0' TERM; echo $$ > pid; ${waits}`, 1500, asked);
+    const made = run(`trap '' TERM; echo $$ > pid; ${waits}`, 1500, deaf);
     while (!existsSync(join(asked, "pid"))) await Bun.sleep(20);
     expect(isThere(asked)).toBe(true);
     expect(await ending).toEqual(failed({ why: "deadline", ended: true }));
     expect({ tidy: readFileSync(join(asked, "tidy"), "utf8"), there: isThere(asked) }).toEqual({ tidy: "done\n", there: false });
-    expect(await run(`trap '' TERM; echo $$ > pid; ${waits}`, 1500, deaf)).toEqual(failed({ why: "deadline", ended: true }));
+    expect(await made).toEqual(failed({ why: "deadline", ended: true }));
     expect({ wrote: existsSync(join(deaf, "pid")), there: isThere(deaf) }).toEqual({ wrote: true, there: false });
   });
 
-  test("a deadline that comes before the program's identity was read ends it too", async () => {
+  test("a deadline soon after the start ends the program too", async () => {
     expect(await run(waits, 100)).toEqual(failed({ why: "deadline", ended: true }));
   });
 
@@ -351,35 +358,20 @@ describe("DEADLINE", () => {
 });
 
 describe("SIGNALS", () => {
-  const listed = (pid: number, seconds: number): Processes => new Map([[pid, { who: { pid, startedAt: at(seconds) }, program: "a" }]]);
-
-  test("a signal goes once to the process that was kept, and to no group, no other process and none that could not be asked about", async () => {
-    const sent: (readonly [number, string])[] = [];
-    const send = (pid: number, signal: string): void => { sent.push([pid, signal]); };
-    for (const pid of [0, 1, -1, -4321, 1.5, Number.NaN, Infinity]) {
-      expect(await sendSignal({ pid, startedAt: at(100) }, "SIGTERM", async () => succeeded(listed(pid, 100)), send)).toEqual(failed({ why: "no-one-process" }));
-    }
-    const kept = { pid: 4321, startedAt: at(100) };
-    expect(await sendSignal(kept, "SIGTERM", async () => succeeded(listed(4321, 101)), send)).toEqual(failed({ why: "another" }));
-    expect(await sendSignal(kept, "SIGTERM", async () => succeeded(new Map()), send)).toEqual(failed({ why: "another" }));
-    expect(await sendSignal(kept, "SIGTERM", async () => failed({ why: "unread", said: "" }), send)).toEqual(failed({ why: "unread" }));
-    expect(sent).toEqual([]);
-    expect(await sendSignal(kept, "SIGKILL", async (pid) => succeeded(listed(pid, 100)), send)).toEqual(succeeded(null));
-    expect(sent).toEqual([[4321, "SIGKILL"]]);
-    const refusing = (code: string) => (): void => { throw Object.assign(new Error(code), { code }); };
-    expect(await sendSignal(kept, "SIGTERM", async () => succeeded(listed(4321, 100)), refusing("ESRCH"))).toEqual(failed({ why: "another" }));
-    expect(await sendSignal(kept, "SIGTERM", async () => succeeded(listed(4321, 100)), refusing("EPERM"))).toEqual(failed({ why: "refused" }));
-  });
-
-  test("one file sends a signal, in one place, and no other names the function that does", () => {
-    const SENDER = "payload/ts/system/signals.ts";
+  test("a signal is sent in one place, by the handle of a start, and only a deadline asks for it", () => {
+    const [HANDLE, ASKS] = ["payload/ts/system/start.ts", "payload/ts/system/signals.ts"];
     const faults = (files: ReadonlyMap<string, string>): readonly string[] =>
-      [...files].filter(([path, text]) => path !== SENDER && /\bsendSignal\b|\bkill\b\s*[(;,}\]]/.test(text)).map(([path]) => path);
+      [...files].flatMap(([path, text]) => {
+        const sends = [...text.matchAll(/(?:\b\w+\.)?\bkill\b\s*[(;,}\]](?:\w*\))?/g)].map(([one]) => one);
+        const may = path === HANDLE || path === ASKS ? ["child.kill(signal)"] : [];
+        return JSON.stringify(sends) === JSON.stringify(may) ? [] : [path];
+      });
     const files = sources("payload/ts");
-    expect([...(files.get(SENDER) ?? "").matchAll(/\bkill\b\s*[(;,}\]]/g)].length).toBe(1);
     expect(faults(files)).toEqual([]);
-    for (const text of ["process.kill(holder.pid);\n", "child.kill();\n", "const { kill } = process;\n", 'import { sendSignal } from "../system/signals.ts";\n']) {
-      expect(faults(new Map([["payload/ts/operations/a.ts", text]]))).toEqual(["payload/ts/operations/a.ts"]);
+    for (const path of [HANDLE, ASKS, "payload/ts/operations/a.ts"]) {
+      for (const text of ["process.kill(holder.pid);\n", "child.kill();\n", "const { kill } = process;\n"]) {
+        expect({ path, text, found: faults(new Map([...files, [path, `${files.get(path) ?? ""}${text}`]])) }).toEqual({ path, text, found: [path] });
+      }
     }
   });
 });

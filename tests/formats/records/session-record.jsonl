@@ -1,5 +1,5 @@
 
-{"format":"session-record","version":1,"at":"2027-01-04T09:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":null,"override":null,"entry":{"kind":"core-started","bionic":"3.0.0","harness":"2.1.0","startedBy":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"}}}
+{"format":"session-record","version":1,"at":"2027-01-04T09:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":null,"override":null,"entry":{"kind":"core-started","bionic":"3.0.0","harness":"2.1.0","startedBy":{"process":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"},"program":"claude"}}}
 
 {"format":"session-record","version":1,"at":"2027-01-04T09:01:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0201","override":null,"entry":{"kind":"session-activated","page":"bionic:canonical-sdlc"}}
 
@@ -9,11 +9,27 @@
 
 {"format":"session-record","version":1,"at":"2027-01-04T09:04:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0204","override":null,"entry":{"kind":"turn-started","turn":1}}
 
+{"format":"session-record","version":1,"at":"2027-01-04T09:04:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0030","override":null,"entry":{"kind":"readiness-probed","canWrite":{"project":true,"stateFolder":false},"branch":null,"commit":null,"uncommitted":null,"otherSessions":null,"cores":null,"memoryKb":null,"freeDiskKb":null}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:04:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0031","override":null,"entry":{"kind":"readiness-probed","canWrite":{"project":true,"stateFolder":true},"branch":"wave/02-payments","commit":"f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6","uncommitted":0,"otherSessions":1,"cores":10,"memoryKb":33554432,"freeDiskKb":104857600}}
+
 {"format":"session-record","version":1,"at":"2027-01-04T09:05:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0205","override":null,"entry":{"kind":"agent-started","agentCall":"toolu_01Sample0031","name":"T4-writer","role":"implementor","run":"wave-02-payments","task":"T4","worktree":"payments-T4","brief":"brief-T4"}}
 
 {"format":"session-record","version":1,"at":"2027-01-04T09:06:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0206","override":null,"entry":{"kind":"agent-started","agentCall":"toolu_01Sample0032","name":null,"role":null,"run":null,"task":null,"worktree":null,"brief":null}}
 
+{"format":"session-record","version":1,"at":"2027-01-04T09:06:10Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0227","override":null,"entry":{"kind":"agent-adopted","agentCall":"toolu_01Sample0021","from":"5d21c7e4-0b3a-4f6e-8a90-6c1b2f7d9e35","reason":"the session that started it was cleared"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:06:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0228","override":null,"entry":{"kind":"agent-adopted","agentCall":"toolu_01Sample0022","from":"5d21c7e4-0b3a-4f6e-8a90-6c1b2f7d9e35","reason":null}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:06:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0229","override":null,"entry":{"kind":"agent-time-extended","agentCall":"toolu_01Sample0031","minutes":45,"reason":"the bank's answers have a second form"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:06:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0230","override":null,"entry":{"kind":"agent-time-extended","agentCall":"toolu_01Sample0032","minutes":null,"reason":"its machine was asleep"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:06:50Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0231","override":null,"entry":{"kind":"agent-files-added","agentCall":"toolu_01Sample0031","files":["src/refunds.ts","tests/refunds/"],"reason":"a refund is rounded by the same rule"}}
+
 {"format":"session-record","version":1,"at":"2027-01-04T09:07:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0207","override":null,"entry":{"kind":"agents-not-told-apart","agentCalls":["toolu_01Sample0031","toolu_01Sample0032"],"agent":"a7f3c21"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:07:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":null,"override":null,"entry":{"kind":"agent-started-without-id"}}
 
 {"format":"session-record","version":1,"at":"2027-01-04T09:08:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0208","override":null,"entry":{"kind":"agent-entry-closed","agentCall":"toolu_01Sample0031","how":"ended"}}
 
@@ -21,7 +37,9 @@
 
 {"format":"session-record","version":1,"at":"2027-01-04T09:10:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0210","override":null,"entry":{"kind":"agent-entry-closed","agentCall":"toolu_01Sample0031","how":"closed"}}
 
-{"format":"session-record","version":1,"at":"2027-01-04T09:11:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0211","override":null,"entry":{"kind":"stop-requested","request":"s-0002","agent":"a7f3c21","reason":"its task was dropped"}}
+{"format":"session-record","version":1,"at":"2027-01-04T09:11:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0211","override":null,"entry":{"kind":"stop-requested","request":"s-0002","agent":"a7f3c21","listed":true,"reason":"its task was dropped"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:11:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0232","override":null,"entry":{"kind":"stop-requested","request":"s-0003","agent":"b81d04e","listed":false,"reason":"no session of this project started it"}}
 
 {"format":"session-record","version":1,"at":"2027-01-04T09:12:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0212","override":null,"entry":{"kind":"agent-entry-closed","agentCall":"toolu_01Sample0032","how":"confirmed-stopped"}}
 
@@ -29,11 +47,15 @@
 
 {"format":"session-record","version":1,"at":"2027-01-04T09:14:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0214","override":null,"entry":{"kind":"permission-chosen","question":"Release version 2.4.0?","chosen":"denied"}}
 
-{"format":"session-record","version":1,"at":"2027-01-04T09:15:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0215","override":null,"entry":{"kind":"failing-command-reported","shellCall":"toolu_01Sample0040","as":"passed"}}
+{"format":"session-record","version":1,"at":"2027-01-04T09:14:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0040","override":null,"entry":{"kind":"failing-command-intended","shellCall":"toolu_01Sample0040"}}
 
-{"format":"session-record","version":1,"at":"2027-01-04T09:16:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0216","override":null,"entry":{"kind":"failing-command-reported","shellCall":"toolu_01Sample0041","as":"failed"}}
+{"format":"session-record","version":1,"at":"2027-01-04T09:15:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0040","override":null,"entry":{"kind":"failing-command-reported","shellCall":"toolu_01Sample0040","as":"passed"}}
 
-{"format":"session-record","version":1,"at":"2027-01-04T09:17:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0217","override":null,"entry":{"kind":"failure-shown","shellCall":"toolu_01Sample0041","exitLine":"Exit code 1"}}
+{"format":"session-record","version":1,"at":"2027-01-04T09:15:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0041","override":null,"entry":{"kind":"failing-command-intended","shellCall":"toolu_01Sample0041"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:16:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0041","override":null,"entry":{"kind":"failing-command-reported","shellCall":"toolu_01Sample0041","as":"failed"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:17:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0042","override":null,"entry":{"kind":"failure-shown","shellCall":"toolu_01Sample0042","exitLine":"Exit code 1"}}
 
 {"format":"session-record","version":1,"at":"2027-01-04T09:18:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0218","override":null,"entry":{"kind":"refused","rules":["no-force-push","landing-is-checked"],"key":{"rules":["no-force-push","landing-is-checked"],"action":{"kind":"shell-command","digest":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"},"facts":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"}}}
 

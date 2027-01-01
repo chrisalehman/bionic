@@ -16,15 +16,7 @@ import { columnsOf } from "../payload/ts/system/bun.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { ROOT } from "../tools/ts/sandbox.ts";
 import { comparison } from "./compare/tool.ts";
-
-/** A text by its bytes as a number that is the same on every run: no test draws by chance. */
-function drawn(seed: number): (below: number) => number {
-  let state = seed;
-  return (below) => {
-    state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0;
-    return (state >>> 8) % below;
-  };
-}
+import { seeded } from "./support/seeded.ts";
 
 // ---- the masking
 
@@ -169,7 +161,7 @@ describe("MASKED", () => {
 
   test("masked text masked again is the same text, whatever stood in it", () => {
     const parts = ["--token", "TOKEN=", "password", ":", "=", "==", " ", "\n", "\\", "\"", "'", "`", "$(", ")", "&", ";", "a", "curl", "-u", "://", "@", "/", "?", "key=", "Bearer ", "0123456789abcdef".repeat(2), "[masked]", "Authorization:", "-----BEGIN PRIVATE KEY-----", "é", "[", "]", "{", "}", ",", "${", "$'", "\\\""];
-    const draw = drawn(7);
+    const { below: draw } = seeded(7);
     for (let i = 0; i < 20_000; i++) {
       const once = masked(Array.from({ length: 1 + draw(12) }, () => parts[draw(parts.length)]).join(""));
       expect(masked(once)).toBe(once);
@@ -408,7 +400,7 @@ describe("SPAN", () => {
 
   describe("the shell reads the same", () => {
     const PARTS = ["0", "1", "5", "08", "30", "90", "150", "h", "hr", "hours", "m", "min", "mins", "minutes", "s", "secs", "second", " ", " ", " ", "-", "–", "—", "to", "~", ",", ".", "M", "H", "a", "x", "\n", "\t", "about", "("];
-    const draw = drawn(11);
+    const { below: draw } = seeded(11);
     const made = Array.from({ length: 900 }, () => Array.from({ length: 2 + draw(8) }, () => PARTS[draw(PARTS.length)]).join(""));
     const near = Array.from({ length: 600 }, () => {
       const of = (...list: readonly string[]): string => list[draw(list.length)] ?? "";
