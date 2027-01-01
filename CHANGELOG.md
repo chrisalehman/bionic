@@ -303,6 +303,21 @@ setting for a release's tag) were not begun. The close closes each issue whose c
 - The tests no longer depend on where your Claude folder is, on your git settings or on which git is installed. A whole run on
   a second Mac found those faults.
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: flag at 50e7c13e by T90, 2026-12-31T16:20:25Z (`critic-adversarial.md`)
+- structure review, whole: flag at 50e7c13e by T90, 2026-12-31T16:20:31Z (`critic-structure.md`)
+- evidence review, whole: flag at c5139992 by T91, 2026-12-31T18:54:55Z (`auditor-evidence.md`)
+- evidence review, piece: flag at 5ee1c290 by T91-r2, 2026-12-31T22:44:40Z (`auditor-evidence.md`)
+- adversarial review, piece: flag at 5ee1c290 by T90-r2, 2026-12-31T22:45:46Z (`critic-adversarial.md`)
+- structure review, piece: flag at 5ee1c290 by T90-r2, 2026-12-31T22:45:52Z (`critic-structure.md`)
+- evidence review, piece: flag at ec145087 by T91-r3, 2027-01-01T02:07:17Z (`auditor-evidence.md`)
+- evidence review, piece: flag at ae1993b1 by T91-r4, 2027-01-01T04:49:08Z (`auditor-evidence.md`)
+- adversarial review, piece: flag at 01f6445f by T90-r3, 2027-01-01T05:12:20Z (`critic-adversarial.md`)
+- structure review, piece: flag at 01f6445f by T90-r3, 2027-01-01T05:12:25Z (`critic-structure.md`)
+
 ### Known limits
 
 Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
