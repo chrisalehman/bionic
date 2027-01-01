@@ -64,6 +64,7 @@ tests/shape.test.ts	GLOSSARY	AC-4.1	tests/shape/glossary.test.ts
 tests/shape.test.ts	HARNESS-NAMES	AC-22.1	tests/shape/harness-names.test.ts
 tests/shape.test.ts	HELPERS	AC-7.7	tests/shape/helpers.test.ts
 tests/shape.test.ts	IMPORTS	AC-7.5	tests/shape/imports.test.ts
+tests/shape.test.ts	KNOWN	AC-4.1,AC-22.1	tests/shape/known.test.ts
 tests/shape.test.ts	MESSAGES	AC-7.6	tests/shape/messages.test.ts
 tests/shape.test.ts	NO-BLOCKING	AC-7.9	tests/shape/no-blocking.test.ts
 tests/shape.test.ts	NO-COMMAND-LINE	AC-22.5	tests/shape/no-command-line.test.ts

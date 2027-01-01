@@ -1,4 +1,5 @@
-// The guardrail on a file write.
-import type { Handler } from "./handler.ts";
+// The guardrail on a write with the tools for files.
+import { beforeWrite } from "../operations/events/before-file-write.ts";
+import { type Handler, SILENT } from "./handler.ts";
 
-export const beforeFileWrite: Handler<"before-file-write"> = async () => "not-built";
+export const beforeFileWrite: Handler<"before-file-write"> = async (input, course) => ({ ...SILENT, ...(await beforeWrite(input, course)) });
