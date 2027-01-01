@@ -5,7 +5,7 @@ import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { type Signature, SymbolFlags, type Type, TypeFlags } from "typescript/async";
 import { Flow, type From, handedTo, runtimesCalled } from "./flow.ts";
-import { fileAt, getOr, handedOn, holds, isAmbient, isCalled, isFunction, isList, isValue, keyOf, memberNamed, nodesOf, once, overInStatement, ownMembers, partsOf, PROGRAM, reading, RULES, shown, type Source, standsIn, takenFrom, type Tree, typeGiven, wordOf } from "./program.ts";
+import { fileAt, getOr, handedOn, holds, isAmbient, isCalled, isFunction, isList, isPlainText, isValue, keyOf, memberNamed, nodesOf, once, overInStatement, ownMembers, partsOf, PROGRAM, reading, RULES, shown, type Source, standsIn, takenFrom, type Tree, typeGiven, wordOf } from "./program.ts";
 import { isPlus, JOINS, textsOf } from "./texts.ts";
 
 const MESSAGES = ["messages/"];
@@ -27,9 +27,17 @@ const SAID: Readonly<Record<string, readonly string[]>> = { Said: ["rule", "says
 
 /** Four words in a row are a sentence or a good part of one. A name, a command and a mark of a document are shorter, and words with a comma after each are a list. */
 const SENTENCE = /(?![A-Za-z][a-z'’]*(?:, [A-Za-z][a-z'’]*){3})[A-Za-z][a-z'’]*(?:,? [A-Za-z][a-z'’]*){3}/;
-/** A sentence that is no wording: what a rule decides, be the rule made here or by a function that makes it of this, which the printed list of rules shows, and the words of a fault of the program, which is thrown. */
+const IS_THE_SAME = new Set([SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken]);
+/**
+ * A sentence that is no wording: what a rule decides, be the rule made here or by a function that makes it of this, which the printed
+ * list of rules shows; the words of a fault of the program, which is thrown; and a line with values in it that is only held beside what
+ * a document says. One with no value in it, held beside a text, is a sentence another part has said, and nothing may learn from that.
+ */
 async function isSaidToNobody(tree: Tree, node: Node): Promise<boolean> {
   const { checker } = tree.project;
+  let at = node;
+  while (is.isParenthesizedExpression(at.parent)) at = at.parent;
+  if (!isPlainText(node) && is.isBinaryExpression(at.parent) && IS_THE_SAME.has(at.parent.operatorToken.kind)) return true;
   for (const up of overInStatement(node)) {
     if (is.isThrowStatement(up.parent)) {
       const error = await checker.resolveName("Error", SymbolFlags.Type);

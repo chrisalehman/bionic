@@ -9,6 +9,8 @@ import { textsOf } from "./texts.ts";
 
 const FORMATS = ["formats/"];
 
+/** What looks for one member in the conversation Claude Code keeps, which is no file of bionic's. Its last line may be cut short, so it is searched as text and never read as JSON. */
+const SEARCHES = "operations/events/before-task-stop.ts";
 /** What may use the language's own JSON, and for what. Nothing else may: what is kept is read and written by its format. */
 const MAY: readonly (readonly [place: string, use: "parse" | "stringify", why: string])[] = [
   ["formats/", "parse", "the one reader of every format"],
@@ -18,6 +20,7 @@ const MAY: readonly (readonly [place: string, use: "parse" | "stringify", why: s
   ["claude-code/protocol.ts", "parse", "the one reader of what Claude Code sends"],
   ["claude-code/", "stringify", "what Claude Code sent is handed on as it came"],
   ["tool-calls/arguments.ts", "stringify", "two forms of one argument are the same where their texts are"],
+  [SEARCHES, "stringify", "what it looks for is written as Claude Code writes it"],
   ["system/gh.ts", "parse", "what gh prints, which is no file of bionic's"],
 ];
 /** Where the writers of a line and of a file of JSON stand, and what may take them: the formats, what speaks the harness's protocol, and the digest of a value, which is taken of its line. */
@@ -100,7 +103,7 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
     const built = texts.filter(({ node }) => !isPlainText(node));
     for (const { node, text } of [...words, ...built]) if (await isNamed(node, text)) found.push(shown(source, node, "a format's name outside its module"));
     if (!standsIn(source, [...FORMATS, ...WRITE])) {
-      for (const { node, text } of texts) if (BY_HAND.test(text)) found.push(shown(source, node, WRITTEN));
+      if (!standsIn(source, [SEARCHES])) for (const { node, text } of texts) if (BY_HAND.test(text)) found.push(shown(source, node, WRITTEN));
       for (const node of nodesOf(source)) if (is.isRegularExpressionLiteral(node) && BY_HAND.test(node.text)) found.push(shown(source, node, READ));
     }
     const members = await membersOf(project, source);

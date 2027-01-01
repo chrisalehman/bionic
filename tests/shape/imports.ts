@@ -4,22 +4,24 @@ import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Node } from "typescript/ast";
 import * as is from "typescript/ast/is";
-import type { Project } from "typescript/async";
+import { type Project, type Type, TypeFlags } from "typescript/async";
 import { MODULES } from "../../tools/ts/modules.ts";
 import { LIST } from "./helpers.ts";
-import { isValue, membersOf, nodesOf, PROGRAM, reading, shown, type Source } from "./program.ts";
+import { behind, type Import, isCalled, isList, isValue, membersOf, nodesOf, PROGRAM, reading, shown, type Source, standsFor } from "./program.ts";
 
 interface May {
   readonly import: readonly string[];
   /** Of these it takes types and nothing that runs. */
   readonly types?: readonly string[];
+  /** Of these it takes lists of words beside the types, so that a word a person may write is listed once. */
+  readonly words?: readonly string[];
 }
 /** The folders of the program, and what the files of each may import beside their own. */
 export const FOLDERS: Readonly<Record<string, May>> = {
   core: { import: [] },
   formats: { import: ["core"] },
   domain: { import: ["core", "formats"] },
-  messages: { import: ["core"], types: ["formats", "domain"] },
+  messages: { import: ["core"], types: ["formats", "domain"], words: ["formats"] },
   system: { import: ["core"] },
   operations: { import: ["core", "formats", "domain", "messages", "system"] },
   "tool-calls": { import: ["core", "formats", "domain", "messages", "system", "operations"] },
@@ -45,13 +47,36 @@ function placeOf(path: string): Place | null {
   return at === -1 ? null : { folder, at };
 }
 
-function why(from: Place, to: string, typesOnly: boolean): string | null {
+/** What an import takes: types alone, or lists of words and types, or anything else that runs. */
+type Takes = "types" | "words" | "values";
+function why(from: Place, to: string, takes: Takes): string | null {
   const there = placeOf(to);
   if (there === null) return "an import of what stands in none of the program's folders";
   if (from.folder === there.folder) return there.at > from.at ? "a module imports only the modules before it" : null;
-  const { import: whole, types = [] } = FOLDERS[from.folder] ?? { import: [] };
-  if (whole.includes(there.folder) || (typesOnly && types.includes(there.folder))) return null;
-  return types.includes(there.folder) ? `${from.folder}/ takes only types from ${there.folder}/` : `${from.folder}/ may not import ${there.folder}/`;
+  const { import: whole, types = [], words = [] } = FOLDERS[from.folder] ?? { import: [] };
+  if (whole.includes(there.folder) || (takes === "types" && types.includes(there.folder)) || (takes === "words" && words.includes(there.folder))) return null;
+  return types.includes(there.folder) ? `${from.folder}/ takes only types${words.includes(there.folder) ? " and lists of words" : ""} from ${there.folder}/` : `${from.folder}/ may not import ${there.folder}/`;
+}
+
+/** Whether a type is one of words alone: a list of them, or an object that has one under each name. */
+async function isOfWords(project: Project, type: Type): Promise<boolean> {
+  const isWords = async (one: Type): Promise<boolean> => (one.flags & TypeFlags.StringLike) !== 0 || isOfWords(project, one);
+  const { checker } = project;
+  if (!type.isObjectType() || (await isCalled(type)) || (await type.getConstructSignatures()).length > 0) return false;
+  const held = type.isTypeReference() && (await isList(project, type)) ? await checker.getTypeArguments(type)
+    : await Promise.all((await type.getProperties()).map((one) => checker.getTypeOfSymbol(one)));
+  return held.length > 0 && (await Promise.all(held.map(isWords))).every(Boolean);
+}
+async function takes(project: Project, { node, typesOnly }: Import): Promise<Takes> {
+  if (typesOnly) return "types";
+  const clause = is.isImportDeclaration(node) ? node.importClause : undefined;
+  const named = clause?.namedBindings;
+  if (clause?.name !== undefined || named === undefined || !is.isNamedImports(named) || named.elements.length === 0) return "values";
+  const taken = await Promise.all([...named.elements].filter((one) => !one.isTypeOnly).map(async ({ name }) => {
+    const symbol = await standsFor(project, name);
+    return symbol !== undefined && isOfWords(project, await project.checker.getTypeOfSymbol(await behind(project, symbol)));
+  }));
+  return taken.every(Boolean) ? "words" : "values";
 }
 
 /** The files that import each other in a circle, or stand between two circles. */
@@ -94,9 +119,10 @@ async function faultsIn(project: Project, source: Source): Promise<readonly stri
   if (source.path === ENTRY) return [];
   const from = placeOf(source.path);
   if (from === null) return [`${source.path}: stands in none of the program's folders`];
-  return [...(await loaders(project, source)).map((node) => shown(source, node, "an import that names no file")), ...source.imports.flatMap(({ node, from: written, file, typesOnly }) => {
+  return [...(await loaders(project, source)).map((node) => shown(source, node, "an import that names no file")), ...(await Promise.all(source.imports.map(async (one) => {
+    const { node, from: written, file } = one;
     if (written === null) return [shown(source, node, "an import that names no file")];
-    const said = file?.startsWith(PROGRAM) === true ? why(from, file, typesOnly) : null;
+    const said = file?.startsWith(PROGRAM) === true ? why(from, file, await takes(project, one)) : null;
     return said === null ? [] : [shown(source, node, said)];
-  })];
+  }))).flat()];
 }

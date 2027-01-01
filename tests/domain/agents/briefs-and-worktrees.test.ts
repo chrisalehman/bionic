@@ -140,6 +140,11 @@ describe("BRIEF", () => {
     const pinned = "- lib/own.ts  # (pinned by tests/own.test.ts)";
     expect(readBrief(`Files: lib/pay.ts\n${pinned}\n\n${pinned.replace("own.ts", "late.ts")}`).files).toEqual(["lib/pay.ts", "lib/own.ts"]);
   });
+  test("a labelled line that ends the files is no file, though a note on it says a test reads one", () => {
+    const pinned = "lib/own.ts  # (pinned by tests/own.test.ts)";
+    expect(readBrief(`Files: lib/pay.ts\n- ${pinned}\nReuse: ${pinned}\n- ${pinned.replace("own.ts", "late.ts")}`)).toMatchObject({ files: ["lib/pay.ts", "lib/own.ts"], reuse: pinned });
+    expect(readBrief(`Files: lib/pay.ts\n- Note: ${pinned}`).files).toEqual(["lib/pay.ts"]);
+  });
   test("an empty part between two commas is no test and no file", () => {
     expect(readBrief("Lands-red: pays, , refunds,\nRed-evidence: record/red.log").failingTests?.names).toEqual(["pays", "refunds"]);
     expect(readBrief("Files: lib/pay.ts, , lib/refund.ts,")).toMatchObject({ files: ["lib/pay.ts", "lib/refund.ts"], notUnderstood: { files: null } });

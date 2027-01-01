@@ -51,8 +51,27 @@ describe("IMPORTS", () => {
     const types = ["import type { A } from '../formats/a.ts';", "import type * as all from '../formats/a.ts';", "import type first from '../formats/a.ts';", "import type first, { type A } from '../formats/a.ts';", "export type { A } from '../formats/a.ts';", "export { type A } from '../formats/a.ts';", "export type * from '../formats/a.ts';", "export type B = import('../formats/a.ts').A;", "export type B = typeof import('../formats/a.ts');", "declare module '../formats/a.ts' { interface More { readonly b: string } }"];
     const values = ["import { a } from '../formats/a.ts';", "import {} from '../formats/a.ts';", "import { a, type A } from '../formats/a.ts';", "import * as all from '../formats/a.ts';", "import first from '../formats/a.ts';", "import first, { type A } from '../formats/a.ts';", "import '../formats/a.ts';", "export { a } from '../formats/a.ts';", "export { a, type A } from '../formats/a.ts';", "export * from '../formats/a.ts';", "export * as all from '../formats/a.ts';", "import all = require('../formats/a.ts');"];
     for (const text of types) expect({ text, found: await taken(text) }).toEqual({ text, found: [] });
-    for (const text of values) expect({ text, found: await taken(text) }).toEqual({ text, found: [`${AT}: messages/ takes only types from formats/`] });
+    for (const text of values) expect({ text, found: await taken(text) }).toEqual({ text, found: [`${AT}: messages/ takes only types and lists of words from formats/`] });
   });
+
+  test("the messages take a list of words from a format, whole and by its name, and nothing else that runs", async () => {
+    const taken = async (given: string, text = "import { a } from '../formats/a.ts';", folder = "formats"): Promise<boolean> => {
+      const at = `payload/ts/${folder}/a.ts`;
+      return (await faults(plant({ [at]: `${given}\n`, "payload/ts/messages/b.ts": `${text.replace("formats", folder)}\n` }))).length === 0;
+    };
+    const LIST = 'export const a = ["one", "two"] as const;\nexport type A = string;';
+    const words = [LIST, 'export const a: readonly string[] = ["one"];', 'export const a = { one: "first", two: "second" } as const;', 'export const a = { one: ["first"], two: ["second", "third"] } as const;'];
+    for (const given of words) expect({ given, taken: await taken(given) }).toEqual({ given, taken: true });
+    for (const text of ["import { a as b } from '../formats/a.ts';", "import { a, type A } from '../formats/a.ts';"]) expect({ text, taken: await taken(LIST, text) }).toEqual({ text, taken: true });
+    const others = [
+      "export const a = (): readonly string[] => [];", "export function a(): string { return ''; }", "export class a { readonly one = 'first'; }", "export const a = { one: 'first', two: (): string => 'second' };",
+      "export const a = Object.assign((): string => '', { one: 'first' });", "export const a = [(): string => 'first'];", "export const a = ['one', 2];", "export const a = { one: 'first', at: 2 };", "export const a = 'one';",
+      "export const a = /one/;", "export const a = {};", "export const a: any = ['one'];", "export const a = new Set(['one']);",
+    ];
+    for (const given of others) expect({ given, taken: await taken(given) }).toEqual({ given, taken: false });
+    for (const text of ["import { a, b } from '../formats/a.ts';", "import * as a from '../formats/a.ts';", "export { a } from '../formats/a.ts';", "import {} from '../formats/a.ts';", "import first, { a } from '../formats/a.ts';"]) expect({ text, taken: await taken(`${LIST}\nexport const b = (): string => '';\nexport default b;`, text) }).toEqual({ text, taken: false });
+    expect(await taken(LIST, undefined, "domain/plan")).toBe(false);
+  }, 60_000);
 
   const planted: readonly (readonly [name: string, files: Readonly<Record<string, string>>, faults: readonly string[]])[] = [
     ["a name passed on", { "core/b.ts": 'export { a } from "../formats/a.ts";\n' }, ['payload/ts/core/b.ts:1: core/ may not import formats/: export { a } from "../formats/a.ts";']],

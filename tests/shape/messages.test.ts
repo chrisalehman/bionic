@@ -40,6 +40,7 @@ const held = ({ decides }: { readonly decides: string }) => rule({ decides, near
 export const f = held({ decides: "No commit is made in the worktree of another task." });
 const WORDS = ["pass", "flag", "fail", "none"];
 export const g = (): string => WORDS.join(", ");
+export const h = (line: string, who: string, day: string): boolean => line === \`chosen by \${who} on \${day}\` || ("chosen by " + who + " on " + day) !== line;
 export const d = (one: string): string => \`is \${one === "of a few"}\`;
 export function e(): string { let text = "at"; text += " two places"; return text; }
 `,
@@ -104,6 +105,9 @@ export function one(first: Wording, second: Wording): string { let text = ""; te
     ["a sentence put together of pieces", "domain/plan/a.ts", 'export const a = (task: string): string => "The task " + task + " has " + "no size.";', DECIDES],
     ["a sentence joined of pieces", "domain/plan/a.ts", 'export const a = (task: string): string => ["The task", task, "has no size."].join(" ");', DECIDES],
     ["a sentence one piece is added to", "domain/plan/a.ts", 'export const a = (task: string): string => "The task ".concat(task, " has no size.");', DECIDES],
+    ["a sentence chosen by what is the same", "domain/plan/a.ts", 'export const a = (task: string, one: string): string => task === one ? `The task ${task} has no size.` : "";', DECIDES],
+    ["a sentence held beside one that was said", "domain/plan/a.ts", 'export const a = (said: string): boolean => said === "the plan has no such task";', DECIDES],
+    ["a sentence held beside another by its place in an order", "domain/plan/a.ts", 'export const a = (task: string, said: string): boolean => said < `The task ${task} has no size.`;', DECIDES],
     ["a fault that is handed back and not thrown", "domain/plan/a.ts", 'export const a = (): Error => new Error("the plan has no such task");', DECIDES],
     ["what is thrown and is no fault", "domain/plan/a.ts", 'class Words { constructor(readonly text: string) {} }\nexport const a = (): never => { throw new Words("the plan has no such task"); };', DECIDES],
     ["a sentence round what a list is joined to that nobody knows", "domain/plan/a.ts", 'export const a = (all: readonly string[]): string => `The ${all.join(" ")} is late`;', DECIDES],

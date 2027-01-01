@@ -5,6 +5,7 @@ import { refuses } from "../../core/rule.ts";
 import { trimmed } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { bodyOf } from "../../formats/documents/written-document.ts";
+import { buildsAPart, saysWhatWasReused } from "../plan/reuse.ts";
 import type { Plan, TaskKind } from "../plan/types.ts";
 import { labelsTyped } from "./brief-reader.ts";
 import { filesAdded, isOpen } from "./entries.ts";
@@ -209,20 +210,14 @@ export const noStartWithBriefOfAnother = refuses({
 
 // ---- what was searched for before something new is built
 
-/** The kinds of task that build something which may stand already. */
-const BUILDS: readonly TaskKind[] = ["build", "test", "correction"];
-/** Whether words say what was searched for, where, and what came of it. The form's own placeholders say nothing. */
-export function saysWhatWasReused(words: string): boolean {
-  const [, pattern = "", places = "", outcome = ""] = /^searched '(.*)' in (.*) · (?:reused|none fits:) (.*)$/.exec(words) ?? [];
-  return [pattern, places, outcome].every((part) => /[A-Za-z0-9]/.test(part)) && !/<(?:pattern|paths|site|why)>/.test(words) && !/^none\.?$/.test(outcome);
-}
+export { saysWhatWasReused };
 type Searched = { readonly task: string; readonly stated: string };
 export const noStartWithoutSearchForReuse = refuses({
   name: "no-start-without-search-for-reuse",
   decides: "A task that builds something starts with a brief that says what was searched for, where, and what is reused or why nothing fits.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
   decide: ({ task, kind, brief }: OfBrief & { readonly task: TaskId | null; readonly kind: TaskKind | null }): Searched | null =>
-    (task === null || kind === null || !BUILDS.includes(kind) || saysWhatWasReused(brief.reuse ?? "") ? null : { task, stated: brief.reuse ?? "" }),
+    (task === null || kind === null || !buildsAPart(kind) || saysWhatWasReused(brief.reuse ?? "") ? null : { task, stated: brief.reuse ?? "" }),
 });
 
 // ---- a prototype, which answers a question of the design and is thrown away

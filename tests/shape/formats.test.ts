@@ -21,6 +21,7 @@ describe("FORMATS", () => {
     "payload/ts/claude-code/protocol.ts": 'import { type Id, parseId } from "../core/ids.ts";\nimport { jsonLine } from "../core/text/json.ts";\nexport const read = (text: string): unknown => JSON.parse(text) as unknown;\nexport const say = (text: string): string => jsonLine(text);\nexport const id: Id<"tool-call"> = parseId("tool-call", "a");\n',
     "payload/ts/operations/ids.ts": 'import type { Id } from "../core/ids.ts";\ntype IdsOf<Kind extends string> = { readonly [One in Kind]: Id<One> };\ntype CallId = Id<"tool-call">;\nexport const ids = (id: CallId): { readonly "tool-call": CallId } => ({ "tool-call": id });\nexport const given = (take: (ids: IdsOf<"tool-call" | "run-record">) => void, id: CallId, run: Id<"run-record">): void => { take({ "tool-call": id, ["run-record"]: run }); };\nexport const taken = (all: IdsOf<"tool-call">): CallId => all["tool-call"];\nexport const parted = ({ "tool-call": id }: IdsOf<"tool-call">): CallId => id;\n',
     "payload/ts/operations/rest.ts": "export const rest = (one: { readonly json: string; readonly at: number }, all: readonly string[]): unknown => { const { at, ...json } = one; const [text] = all; return [json, text, at]; };\nexport const put = (): unknown => { let kept: unknown = null; const own: { one: unknown } = { one: null }; own.one = kept = { json: kept }; return own; };\n",
+    "payload/ts/operations/events/before-task-stop.ts": 'export const tells = (conversation: string, id: string): boolean => conversation.includes(`"taskId":${JSON.stringify(id)}`);\n',
     "payload/ts/messages/a.ts": "export const quoted = (name: string): string => `${JSON.stringify(name)} is no name`;\n",
   };
   const READ = "text is read as JSON outside the formats";
@@ -64,6 +65,9 @@ describe("FORMATS", () => {
     ["the formats' own writer, called for others by the core", "core/a.ts", 'import { jsonLine } from "./text/json.ts";\nexport const a = (text: string): string => jsonLine(text);', WRITTEN],
     ["a line put together by hand", "domain/run/a.ts", "export const a = (step: number): string => `{\"step\":${step}}\\n`;", WRITTEN],
     ["a line put together by hand of pieces", "operations/a.ts", "const KEY = '\"step\"';\nexport const a = (step: number): string => \"{\" + KEY + \":\" + String(step) + \"}\";", WRITTEN],
+    ["a line read by what may only look for a member in it", "operations/events/before-task-stop.ts", "export const a = (line: string): unknown => JSON.parse(line) as unknown;", READ],
+    ["a line read by a pattern in what may only look for a member in it", "operations/events/before-task-stop.ts", "export const a = (line: string): string | undefined => /\"step\":(\\d+)/.exec(line)?.[1];", READ],
+    ["a member looked for by another event", "operations/events/before-shell-command.ts", 'export const a = (conversation: string, id: string): boolean => conversation.includes(`"taskId":"${id}"`);', WRITTEN],
     ["a line read by a pattern", "domain/run/a.ts", "export const a = (line: string): string | undefined => /\"step\":(\\d+)/.exec(line)?.[1];", READ],
     ["a format's name that a function gives", "domain/run/a.ts", "const kind = (): string => \"record\";\nexport const a = (name: string): boolean => name === `run-${kind()}`;", NAMED],
     ["a format's name handed to a function of the core that takes no kind", "domain/run/a.ts", "import { shout } from \"../../core/ids.ts\";\nexport const a = shout(\"run-record\");", NAMED],

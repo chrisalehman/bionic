@@ -4,42 +4,62 @@ import { trimmed } from "../../core/text/blanks.ts";
 import { STEPS } from "../../formats/documents/head.ts";
 import { digits, listed, oneWordOf } from "../../formats/documents/settings.ts";
 import { COMPLEXITIES, KINDS, REVIEW_QUESTIONS, TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
-import { sectionsNamed, type TableRow, tableIn, type WrittenDocument } from "../../formats/documents/written-document.ts";
+import { sectionsNamed, tableIn, type WrittenDocument } from "../../formats/documents/written-document.ts";
+import { STEP_OF_THE_PLAN } from "./steps.ts";
 import type { Dependency, PlanFault, ReviewQuestion, Step, Task, TaskFile, TaskKind } from "./types.ts";
 
 type Column = (typeof TASK_COLUMNS)[number];
 /** A fault of one row. */
 type InRow = (column: Column | null, why: PlanFault["why"], found: string | null) => PlanFault;
 
-/** Every task with no fault of its own, in the order of their rows. A plan with no table of tasks has none, and no fault: at one scale it owes no table. */
-export function readTasks(document: WrittenDocument): { readonly tasks: ReadonlyMap<TaskId, Task>; readonly faults: readonly PlanFault[] } {
+/** The table of a plan's tasks. */
+export interface TasksTable {
+  readonly line: number;
+  readonly columns: readonly string[];
+  readonly rows: readonly {
+    readonly line: number;
+    /** What a cell says, without the blanks about it. It is empty where the table has no such column. */
+    readonly cell: (column: Column) => string;
+    /** Whether the row has more cells than the table has columns. Any cell of it may then be another column's. */
+    readonly tooWide: boolean;
+  }[];
+}
+/** Null where the plan has no section for it, or none in the section. */
+export function tasksTable(document: WrittenDocument): TasksTable | null {
   const [section] = sectionsNamed(document, "Tasks");
   const table = section === undefined ? null : tableIn(section, "id");
+  if (table === null) return null;
+  const { line, columns, rows, faults } = table;
+  const wide = new Set(faults.flatMap((fault) => (fault.how === "too-many-cells" ? [fault.line] : [])));
+  // Of two columns of one name the first is read, but of two sizes the last: a plan written with both has always been measured by that.
+  const at = (column: Column): number => (column === "size" ? columns.lastIndexOf(column) : columns.indexOf(column));
+  return { line, columns, rows: rows.map((row) => ({ line: row.line, cell: (column) => row.cells[at(column)] ?? "", tooWide: wide.has(row.line) })) };
+}
+
+/** Every task with no fault of its own, in the order of their rows. A plan with no table of tasks has none, and no fault: at one scale it owes no table. */
+export function readTasks(document: WrittenDocument): { readonly tasks: ReadonlyMap<TaskId, Task>; readonly faults: readonly PlanFault[] } {
+  const table = tasksTable(document);
   if (table === null) return { tasks: new Map(), faults: [] };
 
   const { columns, rows } = table;
-  // Of two columns of one name the first is read, but of two sizes the last: a plan written with both has always been measured by that.
-  const cellOf = (row: TableRow, column: Column): string => row.cells[column === "size" ? columns.lastIndexOf(column) : columns.indexOf(column)] ?? "";
-  const idOf = (row: TableRow): string => cellOf(row, "id");
-  const ids = new Set(rows.map(idOf));
-  const wide = new Set(table.faults.flatMap(({ line, how }) => (how === "too-many-cells" ? [line] : [])));
-  // In a row with too many cells any cell may be another column's, so none is read, nor is another row of its id.
-  const notRead = new Set(rows.filter(({ line }) => wide.has(line)).map(idOf));
+  const ids = new Set(rows.map(({ cell }) => cell("id")));
+  // No other row of the id of a row that is too wide is read either.
+  const notRead = new Set(rows.filter(({ tooWide }) => tooWide).map(({ cell }) => cell("id")));
 
   // The files of a task say too what it leaves, so a table may do without the column for that.
   const faults: PlanFault[] = TASK_COLUMNS.filter((column) => column !== "artifact" && !columns.includes(column))
     .map((column) => ({ line: table.line, in: { part: "tasks", column }, why: "missing", found: null }));
   const tasks = new Map<TaskId, Task>();
   const times = new Map<string, number>();
-  for (const row of rows) {
-    const id = idOf(row);
-    const inRow: InRow = (column, why, found) => ({ line: row.line, in: { part: "task", task: id, column }, why, found });
-    if (wide.has(row.line)) faults.push(inRow(null, "not-understood", null));
+  for (const { line, cell, tooWide } of rows) {
+    const id = cell("id");
+    const inRow: InRow = (column, why, found) => ({ line, in: { part: "task", task: id, column }, why, found });
+    if (tooWide) faults.push(inRow(null, "not-understood", null));
     if (notRead.has(id)) continue;
     const time = (times.get(id) ?? 0) + 1;
     times.set(id, time);
     if (time === 2) faults.push(inRow("id", "given-twice", id));
-    const read = readRow((column) => cellOf(row, column), ids, inRow);
+    const read = readRow(cell, ids, inRow);
     faults.push(...read.faults);
     if (read.task !== null) tasks.set(read.task.id, read.task);
   }
@@ -80,7 +100,7 @@ function idIn(words: string): TaskId | null {
 /** A task is of a step that comes after the plan is made. */
 function stepIn(words: string): Step | null {
   const { value } = digits(/^[0-9]+$/)(words);
-  return STEPS.find((step) => step >= 3 && step === value) ?? null;
+  return STEPS.find((step) => step >= STEP_OF_THE_PLAN && step === value) ?? null;
 }
 
 const isKind = (word: string): word is keyof typeof KINDS => Object.hasOwn(KINDS, word);
@@ -106,6 +126,9 @@ function markIn(does: string, name: string): string | null {
   const at = does.indexOf(mark);
   return at === -1 ? null : does.slice(at + mark.length).replace(/ · .*$/s, "");
 }
+
+/** Why a task waits for another that writes one of its files. Null where it does not say. */
+export const reasonToWait = ({ does }: Pick<Task, "does">): string | null => markIn(does, "waits-row: ");
 
 interface Questions {
   /** The questions dealt. Null where none are named, and where what stands there is no list of them. */

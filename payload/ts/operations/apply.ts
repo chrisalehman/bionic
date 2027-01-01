@@ -2,9 +2,9 @@
 // kind asks of the store.
 import type { OwningFolder } from "../core/ids.ts";
 import type { Change, ChangeResult } from "../formats/change.ts";
-import { type OneUseFormat, pathOf, type StorePlace, write } from "../formats/format.ts";
+import { type OneUseFormat, pathOf, type RecordFormat, type StorePlace, write } from "../formats/format.ts";
 import type { Clock } from "../system/clock.ts";
-import { putClaim, type Store } from "../system/store.ts";
+import { putClaim, putEntry, type Store } from "../system/store.ts";
 
 /** What the program gives to whatever it runs, the same for every call and every event. */
 export interface Means {
@@ -23,14 +23,23 @@ export interface Working extends Means {
  */
 export async function apply(change: Change, { store, over }: Working): Promise<ChangeResult> {
   if (over.aborted) return { gave: "failed", why: "no longer wanted" };
-  if (change.change !== "claim-name") throw new Error(`nothing carries out a change of the kind ${change.change}`);
-  const { format, ids, value } = change;
-  const put = await putClaim(pathOf(folderOf(store, format), format.place, ids), write(format, value));
-  if (!put.ok) return { gave: "failed", why: faultOf(put.error) };
-  return { gave: put.value === "claimed" ? "done" : "name-taken" };
+  switch (change.change) {
+    case "add-entry": {
+      const { format, ids, entry } = change;
+      const put = await putEntry(pathOf(folderOf(store, format), format.place, ids), write(format, entry));
+      return put.ok ? { gave: "done" } : { gave: "failed", why: faultOf(put.error) };
+    }
+    case "claim-name": {
+      const { format, ids, value } = change;
+      const put = await putClaim(pathOf(folderOf(store, format), format.place, ids), write(format, value));
+      if (!put.ok) return { gave: "failed", why: faultOf(put.error) };
+      return { gave: put.value === "claimed" ? "done" : "name-taken" };
+    }
+    default: throw new Error(`nothing carries out a change of the kind ${change.change}`);
+  }
 }
 
-function folderOf(store: Store, { name, place }: OneUseFormat<unknown>): OwningFolder {
+function folderOf(store: Store, { name, place }: OneUseFormat<unknown> | RecordFormat<unknown>): OwningFolder {
   const folders: Readonly<Record<StorePlace, OwningFolder | null>> = { "protected-store": store.protected, "state-folder": store.state, "home-store": store.home, "record-folder": null };
   const folder = folders[place.in];
   if (folder === null) throw new Error(`no ${name} is kept in the ${place.in}`);
