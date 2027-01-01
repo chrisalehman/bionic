@@ -223,7 +223,7 @@ bionic_nothing_to_read() {
 # session stays judged whatever became of its engaged file, which BIONIC_ENGAGED alone still reports.
 bionic_judged() { [ "${BIONIC_ENGAGED:-0}" = 1 ] || [ -n "${BIONIC_BOUND_PLAN:-}" ]; }
 
-# THE DEADLINE: a wall answers before the host's limit (lib/ceilings.sh less the margin; BIONIC_DEADLINE_S only lowers
+# THE DEADLINE: a wall answers before the host's limit (hooks.json's, less the margin; BIONIC_DEADLINE_S only lowers
 # it); the close's own ask arms nothing. A trap runs under the interrupted command's redirections, so handlers write to
 # fds 76 and 77. An EXIT trap set after arming calls bionic_deadline_stop.
 BIONIC_DEADLINE_LIVE=0; BIONIC_DEADLINE_PID=""; BIONIC_DEADLINE_SECS=""; _BIONIC_DEADLINE_RUN=()
@@ -274,7 +274,7 @@ bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when t
 
 # A wall's body runs as a group in a process substitution, killed on TERM; this shell alone reads its stdout and prints
 # one answer: the body's, or the deny at exit 0 if late before the body passed it.
-_BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""
+_BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""; _BIONIC_DEADLINE_STEPS=""
 _bionic_late_count() {
   local d="${CLAUDE_PROJECT_DIR:-$PWD}" line=""
   _BIONIC_LATE_F=""
@@ -283,14 +283,17 @@ _bionic_late_count() {
   [ ! -r "$_BIONIC_LATE_F" ] || read -r line < "$_BIONIC_LATE_F" || :
   _BIONIC_LATE_N="${line#n=}"
 }
+# bionic_deadline_step <name> — a body names each read as it starts it, on its answer's pipe, so a late wall can say what
+# took the time. Never in `$( )`, whose stdout is another pipe.
+bionic_deadline_step() { [ -z "$_BIONIC_DEADLINE_PARENT" ] || printf '\036%s %s\037' "$SECONDS" "$1"; }
 _bionic_deadline_child() { set +m; trap - TERM; "$@"; }
 _bionic_deadline_recorder() { set +m; trap - EXIT; "$_BIONIC_DEADLINE_REC" </dev/null >/dev/null 2>&1 76>&- 77>&-; }
 bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the body's exit
-  local body="$2" rc more=" Outside bionic, only a read that took the whole limit meets this."
+  local body="$2" rc part more=" Outside bionic, only a read that took the whole limit meets this."
   if _bionic_deadline_close || ! _bionic_deadline_secs "${1:-}" || ! bionic_need suite.sh bionic_job; then "$body"; return; fi
   _bionic_late_count || :
   [ "${_BIONIC_LATE_N:-0}" -lt 2 ] || more="$more This is the third refusal for time in a row. Run /bionic:doctor, which says whether this machine is slow; to go ahead by hand, declare it: bash ${BIONIC_LIB%/scripts/lib}/hooks/session-poker.sh bypass '<what was done>' --why '<reason>'."
-  _bionic_deadline_words "$4" "$5" "$6" "$more"
+  _BIONIC_DEADLINE_SAY=("$4" "$5" "$6" "$more"); _BIONIC_DEADLINE_STEPS=""; _BIONIC_DEADLINE_ANS=""
   _BIONIC_DEADLINE_REC="$3"; _BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT="$$"; _BIONIC_DEADLINE_RC=1
   exec 76>&1 77>&2
   trap _bionic_deadline_late ALRM
@@ -303,7 +306,13 @@ bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the
     [ -z "$k" ] || kill -KILL -"$b"
     wait "$b"; printf '\037%s\n' "$?" )
   _BIONIC_DEADLINE_BODY=$!
-  IFS= read -r -d $'\037' _BIONIC_DEADLINE_ANS <&75 && read -r _BIONIC_DEADLINE_RC <&75
+  while IFS= read -r -d $'\037' part <&75 || ! _BIONIC_DEADLINE_ANS+="$part"; do
+    _BIONIC_DEADLINE_ANS+="${part%%$'\036'*}"
+    case "$part" in
+      *$'\036'*) _BIONIC_DEADLINE_STEPS+="${part#*$'\036'}"$'\n' ;;
+      *) read -r _BIONIC_DEADLINE_RC <&75; break ;;
+    esac
+  done
   _BIONIC_DEADLINE_AT=passed
   IFS= read -r -d '' rc <&75
   bionic_deadline_stop
@@ -318,21 +327,30 @@ _bionic_deadline_late() {
   BIONIC_DEADLINE_LIVE=0
   kill -TERM "$_BIONIC_DEADLINE_BODY" 2>/dev/null
   if [ "$_BIONIC_DEADLINE_AT" = passed ]; then printf '%s' "$_BIONIC_DEADLINE_ANS" >&76; exit "$_BIONIC_DEADLINE_RC"; fi
-  [ -n "${BIONIC_DEADLINE_SOFT:-}" ] || printf '%s\n' "$_BIONIC_DEADLINE_OUT" >&76
-  [ -n "${BIONIC_DEADLINE_SOFT:-}" ] || printf '%s\n' "$_BIONIC_DEADLINE_ERR" >&77
+  if [ -z "${BIONIC_DEADLINE_SOFT:-}" ]; then
+    _bionic_deadline_words "${_BIONIC_DEADLINE_SAY[@]}"
+    printf '%s\n' "$_BIONIC_DEADLINE_OUT" >&76
+    printf '%s\n' "$_BIONIC_DEADLINE_ERR" >&77
+  fi
   if [ -n "$_BIONIC_DEADLINE_REC" ]; then
     bionic_job _bionic_deadline_recorder
   fi
   exit 0
 }
-_bionic_deadline_words() {
-  local j
+_bionic_deadline_words() {  # <verb> <thing> <fix> [<more>] -> _BIONIC_DEADLINE_ERR and _OUT
+  local j at="" now="$SECONDS" in="" long="" m=0
+  while IFS= read -r j; do
+    [ -n "$j" ] || continue
+    [ -z "$in" ] || [ "$((${j%% *} - at))" -le "$m" ] || { m=$((${j%% *} - at)); long="$in"; }
+    at="${j%% *}"; in="${j#* }"
+  done <<< "$_BIONIC_DEADLINE_STEPS"
   _BIONIC_DEADLINE_ERR="bionic: $1 late — the wall ran out of time before it judged ($3)
 
 The wall had not judged this $2 ${BIONIC_DEADLINE_SECS} s after it began, and the host would have let it through
 unjudged. Nothing was done.
-
-Fix: $3. If it recurs the machine is overloaded: wait for the running suites to finish.${4:-}"
+${in:+When time ran out it was in $in, for $((now - at)) s.${long:+ The longest read it had finished: $long, $m s.}
+}
+Fix: $3.${4:-}"
   j="${_BIONIC_DEADLINE_ERR//\\/\\\\}"; j="${j//\"/\\\"}"; j="${j//$'\n'/\\n}"; j="${j//$'\t'/\\t}"
   _BIONIC_DEADLINE_OUT='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"'"$j"'"}}'
 }

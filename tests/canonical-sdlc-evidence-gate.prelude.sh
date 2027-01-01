@@ -221,7 +221,6 @@ intent: build
 rigor: single
 scale: wave
 deploy_target: none
-use_worktree: false
 has_ui: false
 ---'
 

@@ -101,7 +101,7 @@ V="$(mkdir -p "$SANDBOX/pv/.claude-plugin" && printf '{\n  "name": "x",\n  "vers
 expect_eq "(v2) plugin_version reads a named root's manifest, and says unknown with none" "9.8.7 unknown" "$V"
 
 section "§ONE-JOB: each repeated job of the poker is worked out once, and a planted second copy is named"
-OH_POKER="hooks/session-poker.sh hooks/poker/line.sh hooks/poker/plan.sh hooks/poker/proof.sh hooks/poker/roster.sh hooks/poker/sitrep.sh hooks/poker/tick.sh"
+OH_POKER="hooks/session-poker.sh hooks/poker/charter.sh hooks/poker/line.sh hooks/poker/plan.sh hooks/poker/proof.sh hooks/poker/roster.sh hooks/poker/sitrep.sh hooks/poker/tick.sh"
 # oh_job_sites <root> <ERE> [<files>] -> `<file>:<line>` of each matching code line of the files under <root>
 oh_job_sites() {
   # shellcheck disable=SC2086 # the file list splits on its spaces: each is one relative path, no space in it
@@ -396,14 +396,14 @@ expect_eq "(s4c) a call naming no verb runs unasked and unnamed, whatever redire
 expect_eq "(s4d) …a verb with no row is named without the redirection, before or after it" \
   "free||session-poker.sh frobnicate;free||session-poker.sh frobnicate;free||session-poker.sh frobnicate" \
   "$(oh_ask 'bash hooks/session-poker.sh frobnicate 2>&1');$(oh_ask 'bash hooks/session-poker.sh 2>&1 frobnicate');$(oh_ask 'bash hooks/session-poker.sh frobnicate > out.txt')"
-expect_contains "(s4e) …a verb whose row asks still asks, its object the new sum and no redirection" "in dollars? (--to 500) Yes runs it once" \
+expect_contains "(s4e) …a verb whose row asks still asks, its object the new sum and no redirection" "spend to 500 dollars? It runs once if you approve" \
   "$(oh_ask 'bash hooks/session-poker.sh approve raise live-spend --to 500 2>&1')"
-expect_eq "(s4h) …the prompt says what Yes and No do and promises nothing of what follows a No" \
-  "ask|Merge this pull request? (pull request 5) Yes runs it once; No leaves it not run.|" \
+expect_eq "(s4h) …the prompt says what each answer does and promises nothing of what follows a No" \
+  "ask|Merge pull request 5? It runs once if you approve, and not at all if you decline.|" \
   "$(oh_ask 'gh pr merge 5 2>&1')"
-expect_eq "(s4f) …a push, a tag and a merge name no redirection in their object" \
-  "main to origin|tag, v1 to origin|pull request 5" \
-  "$(for oh_f in 'git push origin main' 'git push origin tag v1' 'gh pr merge 5'; do printf '%s\n' "$(oh_ask "$oh_f 2>&1" | sed -n 's/.*? (\(.*\)) Yes.*/\1/p')"; done | paste -sd'|' -)"
+expect_eq "(s4f) …a push, a tag and a merge name no redirection in their words" \
+  "Push straight to main|Put the tag v1|Merge pull request 5" \
+  "$(for oh_f in 'git push origin main' 'git push origin tag v1' 'gh pr merge 5'; do printf '%s\n' "$(oh_ask "$oh_f 2>&1" | sed 's/^ask|//; s/?.*//; s/ on .*//')"; done | paste -sd'|' -)"
 oh_wall() {  # <command> -> `<wall_ask's answer>|<the block it staged: verb>|<its fact>`, in a project that sets nothing
   bash -c '. "$1/loader.sh" >/dev/null 2>&1; . "$1/git-argv.sh"; . "$1/fold.sh"; . "$1/walls.sh"
     BIONIC_ROOT="$3"; COMMAND="$2"; wall_ask x >/dev/null 2>&1; printf "%s|%s|%s" "$?" "${_BF_PEND_VERB:-}" "${_BF_PEND_FACT:-}"' _ "$OH_LIB" "$1" "$SANDBOX/on"
@@ -478,13 +478,13 @@ expect_eq "(s7) …a page cut of one command's line differs from the table by th
   "$(diff <(oh_asks) <(oh_listed "$SANDBOX/decision.md") | sed -n 's/^< .*`\(gh pr merge\)`.*/\1/p')"
 oh_c=""; oh_r=""
 for oh_f in 'gh api -X POST repos/o/r/git/refs -f ref=refs/tags/v1 -f sha=abc' 'gh label create x' 'git subtree push --prefix x origin main'; do
-  case "$(oh_ask "$oh_f")" in "ask|"*"the table has no row for? ($oh_f)"*) ;; *) oh_c="$oh_c$oh_f;" ;; esac
+  case "$(oh_ask "$oh_f")" in "ask|"*"Run this? It changes something on "*) ;; *) oh_c="$oh_c$oh_f;" ;; esac
 done
 for oh_f in 'gh pr view 3' 'gh pr list' 'gh pr checks 3' 'gh pr diff 3' 'gh issue view 4' 'gh release view v1' 'gh repo view' \
             'gh api repos/o/r/pulls/3'; do
   [ "$(oh_ask "$oh_f")" = "free||" ] || oh_r="$oh_r$oh_f;"
 done
-expect_eq "(s9) each host change no other row places asks under one row, its words naming the command" "" "$oh_c"
+expect_eq "(s9) each host change no other row places asks under one row" "" "$oh_c"
 expect_eq "(s9b) …and each that only reads the host runs unasked" "" "$oh_r"
 oh_planted() {  # <command> -> ask or free, as acts_ask reads it with grant.sh planted to read `frob` as a change on the host
   bash -c '. "$1/loader.sh" && . "$1/git-argv.sh" && . "$1/acts.sh" && . "$1/grant.sh" || exit 9
@@ -509,7 +509,7 @@ oh_lead() {  # <verb and args> -> 0 when the wall refuses it to a dispatched age
 }
 require_helpers oh_lead
 oh_c=""; oh_r=""
-for oh_f in amend extend task-add diagnose answer current proof-add approve plan-amend release-check finding-move share handoff \
+for oh_f in amend extend task-add diagnose answer current proof-add approve plan-amend release-check finding-move share handoff measure-again test-place \
             rule order reviews-part decisions bypass end reopen instruct standing withdraw release correction waive check-from \
             'approve raise overrun-tests --to 5 --adds 0' 'asks close act:git-push --why x'; do
   oh_lead "$oh_f" || oh_c="$oh_c$oh_f;"
@@ -526,7 +526,7 @@ expect_eq "(s14) close-out run stays free, and its undo puts a deleted branch ba
 oh_act() {  # <command> -> the questions acts_ask puts to the person, what it could not read, or free
   local s; s="$(oh_ask "$1")"
   case "$s" in free\|*) printf free; return 0 ;; unread\|*) s="${s#*|}"; printf 'unread: %s' "${s%|*}"; return 0 ;; esac
-  s="${s#ask|}"; printf '%s' "${s%% Yes runs it once; No leaves it not run.|*}"
+  s="${s#ask|}"; printf '%s' "${s%% It runs once if you approve*}"
 }
 require_helpers oh_act
 OH_ACTS=('git push origin main' 'gh release create v1.0.0' 'gh pr merge 5' 'git tag v9 && git push origin --tags')
@@ -734,10 +734,11 @@ expect_eq "(w7) a page reworded away from the code's clause is named, its neighb
 
 section "§FORM-ONCE: each reviewer's page names the record check and states no rule of form (AC-18.2)"
 # fails-when: a reviewer's role file, its checks or the severity scale lists a line the record check holds (the range,
-# question, result, scope, `check:`, finding, `shown:`, `sentence:` or `restates:` line), or lacks the check's name; or the
+# question, result, scope, `check:`, cause, finding, `shown:`, `met-by:`, `by-mistake:`, `sentence:` or `restates:` line), or lacks the check's name; or the
 # search misses a planted line. `call:`, `refutes:` and `unrun:` lines are not held by the check, so only a page states them.
 OH_FORM_PAGES="agents/critic.md agents/auditor.md payload/context/checks-adversarial.md payload/context/checks-evidence.md payload/context/checks-structure.md payload/context/severity.md"
-OH_FORM_ERE='^(reviewed|question|result|scope|check|findings?|shown|sentence|restates):|`(reviewed|question|result|scope|check|findings?|shown|sentence|restates):[ ]+<'
+OH_FORM_KEYS='(reviewed|question|result|scope|check|causes?|findings?|shown|met-by|by-mistake|sentence|restates)'
+OH_FORM_ERE="^$OH_FORM_KEYS:|\`$OH_FORM_KEYS:[ ]+<"
 oh_form_sites() {  # <root> -> `<file>:<line>` of each line of a reviewer's page that states a line of the record
   local f
   for f in $OH_FORM_PAGES; do /usr/bin/grep -nE -- "$OH_FORM_ERE" "$1/$f" | cut -d: -f1 | sed "s|^|$f:|"; done
@@ -755,9 +756,10 @@ OH_FT="$SANDBOX/form"; mkdir -p "$OH_FT/agents" "$OH_FT/payload/context"
 for oh_f in $OH_FORM_PAGES; do cp "$REPO/$oh_f" "$OH_FT/$oh_f"; done
 printf '\n%s\n' 'check: <id> <PASS|FLAG|FAIL|n/a> <reason>' >> "$OH_FT/payload/context/checks-structure.md"
 printf '\n%s\n' 'Write `reviewed: <a>..<b>` first.' >> "$OH_FT/agents/critic.md"
+printf '\n%s\n' 'Then `met-by: <n> <who>`.' >> "$OH_FT/payload/context/severity.md"
 sed -i.bak 's/record-check/the check/g' "$OH_FT/agents/auditor.md"
 expect_eq "(f3) a planted line in a copy is found by its file, and alone" \
-  "agents/critic.md:$(/usr/bin/grep -c '' "$OH_FT/agents/critic.md")|payload/context/checks-structure.md:$(/usr/bin/grep -c '' "$OH_FT/payload/context/checks-structure.md")" \
+  "agents/critic.md:$(/usr/bin/grep -c '' "$OH_FT/agents/critic.md")|payload/context/checks-structure.md:$(/usr/bin/grep -c '' "$OH_FT/payload/context/checks-structure.md")|payload/context/severity.md:$(/usr/bin/grep -c '' "$OH_FT/payload/context/severity.md")" \
   "$(oh_form_sites "$OH_FT" | LC_ALL=C sort | paste -sd'|' -)"
 expect_eq "(f3) …and a page that lost the check's name is named" "agents/auditor.md" "$(oh_form_names "$OH_FT")"
 

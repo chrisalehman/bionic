@@ -71,8 +71,8 @@ plan_regression_clause() {
   w="$(follow_run_words "${2:-}")"
   case "${1:-}" in
     no)  printf 'no %s runs\n' "$w" ;;
-    end) printf 'the %s runs alone on a quiet machine once the last build task has merged and no agent is open\n' "$w" ;;
-    *)   printf 'the %s runs alone on a quiet machine: at %s unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start\n' "$w" "${1:-$PLAN_REGRESSION_BATCH}" ;;
+    end) printf 'the %s runs alone on a quiet machine once the last build task has merged and no agent that writes to this run is open\n' "$w" ;;
+    *)   printf 'the %s runs alone on a quiet machine: at %s unproven merges no new task starts until it has run; sooner, when no agent that writes to this run is open and no task can start\n' "$w" "${1:-$PLAN_REGRESSION_BATCH}" ;;
   esac
 }
 
@@ -502,46 +502,14 @@ rigor_print() {
   esac
 }
 
-# Header fields Step 0 writes, with defaults: review-cadence `once`; fix-policy, a comma set over FIX_POLICY_VOCAB
-# (`S1` both reaches, `S1-on` one).
+# The header field Step 0 writes beside `rigor:`, with its default: review-cadence `once`.
 # review_cadence_level <word> -> `once`; rc 1 otherwise.
-# fix_policy_bad <set> -> rc 0 when every word is in the vocabulary; else rc 1 and the first word outside it.
-# fix_policy_covers <set> <S<n>> <on|off> -> rc 0 when the set names the severity whole or at that reach.
 REVIEW_CADENCE_DEFAULT="once"
-FIX_POLICY_VOCAB="S1 S1-on S1-off S2 S2-on S2-off S3 S4"
-FIX_POLICY_DEFAULT="S1,S2-on"
 
 review_cadence_level() {
   case "${1:-}" in
     once) echo once ;;
     *)    return 1 ;;
   esac
-}
-
-fix_policy_bad() {
-  local set="${1:-}" w rest
-  case "$set" in *[![:space:]]*) : ;; *) echo ""; return 1 ;; esac
-  rest="$set,"
-  while [ -n "$rest" ]; do
-    w="${rest%%,*}"; rest="${rest#*,}"
-    w="${w#"${w%%[![:space:]]*}"}"; w="${w%"${w##*[![:space:]]}"}"
-    case " $FIX_POLICY_VOCAB " in
-      *" $w "*) [ -n "$w" ] && continue ;;
-    esac
-    printf '%s\n' "$w"; return 1
-  done
-  return 0
-}
-
-fix_policy_covers() {
-  local set="${1:-}" sev="${2:-}" reach="${3:-}" w rest
-  fix_policy_bad "$set" >/dev/null || return 1
-  rest="$set,"
-  while [ -n "$rest" ]; do
-    w="${rest%%,*}"; rest="${rest#*,}"
-    w="${w#"${w%%[![:space:]]*}"}"; w="${w%"${w##*[![:space:]]}"}"
-    [ "$w" = "$sev" ] || [ "$w" = "$sev-$reach" ] && return 0
-  done
-  return 1
 }
 

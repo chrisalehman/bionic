@@ -22,16 +22,14 @@ REPO="$BIONIC_SCRIPTS_DIR"
 TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/exits-test.XXXXXX")"
 TMPROOT="$(cd "$TMPROOT" && pwd -P)"
 trap 'rm -rf "$TMPROOT"' EXIT
+. "$(dirname "$0")/lib/world.sh"; world_machine 8 8192 10 0   # 8 cores, a tenth of memory used, no core in use
 
 export BIONIC_PLUGINS_DIR="$TMPROOT/no-plugins"
 mkdir -p "$BIONIC_PLUGINS_DIR" "$TMPROOT/config/bionic" "$TMPROOT/gate/cost"
 printf '80\n' > "$TMPROOT/config/bionic/share"
 printf '1:0.1:1:1700000000\n' > "$TMPROOT/gate/cost/seed"
 EX_ENV=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT -u BIONIC_GATE_LANDING -u BIONIC_NOT_ADMITTED -u CLAUDE_CODE_SESSION_ID
-  "CLAUDE_CONFIG_DIR=$TMPROOT/config" "BIONIC_GATE_DIR=$TMPROOT/gate" BIONIC_GATE_POLL=0.1 BIONIC_RUN_POLL=0.2
-  "BIONIC_PRESSURE_RING=$TMPROOT/pressure.ring" BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_BUSY_CORES=0
-  BIONIC_PROBE_BUSY_CORES_5M=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44
-  BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_PROBE_FREE_MB=8192)
+  "CLAUDE_CONFIG_DIR=$TMPROOT/config" "BIONIC_GATE_DIR=$TMPROOT/gate" BIONIC_GATE_POLL=0.1 BIONIC_RUN_POLL=0.2)
 
 W="$TMPROOT/world"
 mkdir -p "$W/tests/lib" "$W/payload/scripts/lib" "$W/.bionic/tmp"

@@ -127,8 +127,9 @@ fi
 . "$BIONIC_LIB/write-gate.sh"
 [ -z "$GS_NOTHING" ] || { bionic_nothing_to_read governing-skill; exit $?; }
 
-# _gs_refuse <key> [<fact>...] — refuse in lib/write-gate.sh's words, for this artifact.
-_gs_refuse() { write_gate_refuse "$1" "$BASENAME" "$FILE_PATH" "${@:2}"; }
+# _gs_refuse <key> [<fact>...] — lib/write-gate.sh's words; past a lift it returns, stdin unread.
+_gs_refuse() { write_gate_refuse "$1" "$BASENAME" "$FILE_PATH" "${@:2}" </dev/null; }
+_gs_fault() { _gs_refuse "${WG_FAULT[@]}"; }
 
 # The context in one call. Engagement is asked of the artifact's own root, not this cwd's.
 bionic_context 2>/dev/null || exit 0
@@ -165,7 +166,7 @@ fi
 # The Write/Edit half of lib/acts.sh's `changes the screen`.
 if [ "$BIONIC_ENGAGED" = 1 ] && write_gate_settings "$BIONIC_ROOT" "$FILE_PATH"; then
   bionic_need acts.sh acts_wall_write && bionic_need fold.sh bionic_fold || loader_fail_closed canonical-sdlc-governing-skill
-  if [ "$EVENT" = PostToolUse ]; then acts_past ran
+  if [ "$EVENT" = PostToolUse ]; then acts_screen_ran; acts_past ran
   else
     bionic_fold "$EVENT" acts_wall_write acts_whole; GS_RC=$?
     bionic_deadline_disarm
@@ -373,7 +374,7 @@ esac
 #
 #   IN_SCOPE        — in an enforced subdirectory: the full contract applies.
 #   UNDER_DOCS_ROOT — anywhere under the docs root: the file is placed.
-# An artifact outside the docs root is refused, but a decision record git tracks where it stands;
+# An artifact outside the docs root is refused, but a record git tracks, or one lifted;
 # the docs root is computed, so a new project's first artifact passes. FILE_PATH keeps the session's
 # spelling for the messages.
 FILE_PATH_MATCH=$(physicalize "$FILE_PATH")
@@ -414,8 +415,8 @@ if [ "$TOOL" = "Write" ]; then
   CONTENT=$(echo "$BIONIC_INPUT" | jq -r '.tool_input.content // empty')
 else
   if [ -f "$FILE_PATH" ]; then
-    case "$IN_SCOPE$BASENAME" in
-      1*|0adr-*.md) write_gate_edit "$FILE_PATH" ;;
+    case "$ENFORCE" in
+      1) write_gate_edit "$FILE_PATH" ;;
       # Misplacement probe only: the frontmatter is all it reads.
       *) CONTENT=$(head -c 8192 "$FILE_PATH") ;;
     esac
@@ -461,7 +462,7 @@ if [ "$UNDER_DOCS_ROOT" -eq 0 ]; then
         ! git --literal-pathspecs -C "${FILE_PATH_MATCH%/*}" ls-files --error-unmatch -- "$BASENAME" >/dev/null 2>&1 || GS_TRACKED=1 ;;
       *)                           MISPLACED_SUBDIR=plans ;;
     esac
-    [ "$GS_TRACKED" = 1 ] || _gs_refuse misplaced "$DOCS_ROOT" "$MISPLACED_SUBDIR"
+    [ "$GS_TRACKED" = 1 ] || { _gs_refuse misplaced "$DOCS_ROOT" "$MISPLACED_SUBDIR"; GS_TRACKED="$ENFORCE"; }
   fi
   # A write into a `.bionic` tree that is not the pinned one is refused.
   # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
@@ -506,9 +507,9 @@ SDLC_VERSION=$(yaml_get canonical_sdlc_version)
 GS_V15=0
 case "$BASENAME:$SDLC_VERSION" in
   *.plan.md:15) GS_V15=1 ;;
-  *.plan.md:14) [ -f "$FILE_PATH" ] || _gs_refuse new-14
-    [ "$(plan_read_header "$FILE_PATH" canonical_sdlc_version 2>/dev/null)" != canonical_sdlc_version=15 ] || _gs_refuse lowered "$SDLC_VERSION"
-    exit 0 ;;
+  *.plan.md:14) if [ ! -f "$FILE_PATH" ]; then _gs_refuse new-14
+    elif [ "$(plan_read_header "$FILE_PATH" canonical_sdlc_version 2>/dev/null)" = canonical_sdlc_version=15 ]; then _gs_refuse lowered "$SDLC_VERSION"
+    else exit 0; fi ;;
   *.plan.md:*) _gs_refuse bad-version "$SDLC_VERSION" "'15'" ;;
   *:14|*:15) ;;
   *) case "$SDLC_VERSION" in [1-9]|1[0-3])
@@ -519,16 +520,13 @@ esac
 # ---------- intent × rigor × scale, and the optional keys ----------
 #
 # The triple is required from its enums; `mode:` is refused. The optional keys are judged only when present,
-# against lib/run.sh's vocabularies; an empty fix-policy: is refused.
+# against lib/run.sh's vocabularies.
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
 INTENT=$(yaml_get intent); RIGOR=$(yaml_get rigor); SCALE=$(yaml_get scale)
-HAS_CAD=0; HAS_POL=0
+HAS_CAD=0
 gs_has_key review-cadence && HAS_CAD=1
-gs_has_key fix-policy && HAS_POL=1
-if write_gate_header_fault "$(yaml_get mode)" "$INTENT" "$RIGOR" "$SCALE" "$(yaml_get walk)" \
-    "$HAS_CAD" "$(yaml_get review-cadence)" "$HAS_POL" "$(yaml_get fix-policy)" "$(yaml_get regression)" "$(yaml_get architecture)"; then
-  _gs_refuse "${WG_FAULT[@]}"
-fi
+WG_EACH=_gs_fault write_gate_header_fault "$(yaml_get mode)" "$INTENT" "$RIGOR" "$SCALE" "$(yaml_get walk)" \
+    "$HAS_CAD" "$(yaml_get review-cadence)" "$(yaml_get regression)" "$(yaml_get architecture)"
 
 
 # ---------- floor-consistency checks (LOG-ONLY) ----------
@@ -626,11 +624,10 @@ esac
 
 # ---------- required frontmatter flags + model_plan ----------
 # [WALL: tests/canonical-sdlc-governing-skill.test.sh]
-REQUIRED_OPT_IN=("cleanup_on_finish" "use_worktree")
 REQUIRED_DISCRIMINATORS=("surface_type" "language" "has_ui" "multi_agent" "deploy_target")
 
 MISSING=()
-for flag in "${REQUIRED_OPT_IN[@]}" "${REQUIRED_DISCRIMINATORS[@]}"; do
+for flag in "${REQUIRED_DISCRIMINATORS[@]}"; do
   if ! gs_has_key "$flag"; then
     MISSING+=("$flag")
   fi
@@ -641,22 +638,25 @@ if ! gs_has_key model_plan; then
 fi
 
 if [ "${#MISSING[@]}" -gt 0 ]; then
-  _gs_refuse missing-flags "${MISSING[*]}" "${REQUIRED_OPT_IN[*]}" "${REQUIRED_DISCRIMINATORS[*]}"
+  _gs_refuse missing-flags "${MISSING[*]}" "${REQUIRED_DISCRIMINATORS[*]}"
 fi
 
 # ---------- a version-15 plan holds only what a person wrote ----------
 # [WALL: tests/plan-page.test.sh]
 #
-# `plan_shape_faults` holds the rules every gate applies to the plan on disk; the first rule
+# `plan_shape_faults` holds the rules every gate applies to the plan on disk; each rule
 # it names is refused with its parts. An Edit the hook could not apply is not judged.
 if [ "$GS_V15" -eq 1 ] && { [ "$TOOL" != "Edit" ] || [ "$EDIT_APPLIED" -eq 1 ]; } \
    && GS_FAULTS="$(plan_shape_faults "$GS_PAGE" "$FILE_PATH")"; then
-  GS_K="${GS_FAULTS%%$'\t'*}"
-  GS_FAULTS="$(printf '%s\n' "$GS_FAULTS" | awk -F'\t' -v k="$GS_K" '$1 == k { sub(/^[^\t]*\t/, ""); print }')"
-  case "$GS_K" in
-    tasks-invalid) _gs_refuse tasks-invalid "$(yaml_get sdlc-step)" "$GS_FAULTS" 1 ;;
-    *) _gs_refuse "$GS_K" "$GS_FAULTS" ;;
-  esac
+  while [ -n "$GS_FAULTS" ]; do
+    GS_K="${GS_FAULTS%%$'\t'*}"
+    GS_OF="$(printf '%s\n' "$GS_FAULTS" | awk -F'\t' -v k="$GS_K" '$1 == k { sub(/^[^\t]*\t/, ""); print }')"
+    case "$GS_K" in
+      tasks-invalid) _gs_refuse tasks-invalid "$(yaml_get sdlc-step)" "$GS_OF" 1 ;;
+      *) _gs_refuse "$GS_K" "$GS_OF" ;;
+    esac
+    GS_FAULTS="$(printf '%s\n' "$GS_FAULTS" | awk -F'\t' -v k="$GS_K" '$1 != k')"
+  done
 fi
 
 # ---------- design wall: the three-way rule ----------
@@ -691,8 +691,7 @@ case "$BASENAME" in
         DESIGN_ABS=$(resolve_design_path "$DESIGN_POINTER" "$DOCS_ROOT" "$PROJECT_ROOT_FROM_PATH")
         if [ ! -f "$DESIGN_ABS" ]; then
           block_design "design: '$DESIGN_POINTER' names no file (resolved to $DESIGN_ABS)."
-        fi
-        if ! plan_read_heading "$DESIGN_ABS" Design >/dev/null 2>&1; then
+        elif ! plan_read_heading "$DESIGN_ABS" Design >/dev/null 2>&1; then
           block_design "design: '$DESIGN_POINTER' resolves to $DESIGN_ABS, which carries no flush-left '## Design' section."
         fi
       elif ! plan_read_heading "$GS_PAGE" Design >/dev/null; then
