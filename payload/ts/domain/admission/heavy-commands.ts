@@ -73,7 +73,7 @@ function waitsAfter(sent: RunCommand, { commands }: CommandsRun): boolean {
   return commands.some(({ command }, place) => {
     const before = commands[place - 1]?.command;
     return command.from >= to && command.inside === inside && doer(command).name === "wait" && command.arguments.length === 0
-      && command.end !== "pipe" && command.end !== "background" && before?.end !== "and" && before?.end !== "or";
+      && command.end !== "pipe" && before?.end !== "and" && before?.end !== "or";
   });
 }
 /** Whether any of these commands goes on in the background, so that the call ends before it and its end is never told. */

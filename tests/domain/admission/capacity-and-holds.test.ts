@@ -104,7 +104,7 @@ describe("cores-for-a-command", () => {
     ["the most of two", [cost("a", 2), cost("a", 7)], asks("a"), 7],
     ["of three no more than twice the one in the middle", [cost("a", 2), cost("a", 3), cost("a", 7)], asks("a"), 3],
     ["of three the most where it is twice the middle one", [cost("a", 2), cost("a", 3), cost("a", 6)], asks("a"), 6],
-    ["the last three alone", [cost("a", 9), cost("a", 2), cost("a", 2), cost("a", 2)], asks("a"), 2],
+    ["the last three alone", [cost("a", 4), cost("a", 2), cost("a", 2), cost("a", 2)], asks("a"), 2],
     ["raised as all promises are", [cost("a", 2), shown(4)], asks("a"), 3],
     ["what this project measured before what another did", [cost("a", 2), cost("a", 5, B)], asks("a"), 2],
     ["what another project measured where this one did not", [cost("a", 5, B)], asks("a"), 5],
@@ -143,6 +143,7 @@ describe("writing-agents-that-fit", () => {
     ["as many as the free cores hold", writers(), 4],
     ["less what is promised to work that may not show yet", writers({ machine: machine({ promised: 3 }) }), 2],
     ["one where the free cores are just what it needs", writers({ needs: 8.72 }), 1],
+    ["three where three tenths of a core are free and each needs one", writers({ machine: machine(load(13.42, 40)), needs: 0.1 }), 3],
     ["none where the memory in use is over the share", writers({ machine: machine(load(5, 93)) }), 0],
     ["none while the tests in line have waited longer than those at work have run", writers({ testsWaited: 10, testsRan: 9 }), 0],
     ["as many as fit where both are as long", writers({ testsWaited: 9, testsRan: 9 }), 4],
@@ -221,6 +222,11 @@ describe("whether a command works on in the background", () => {
   ] as const) test(raw, () => expect(isInTheBackground(typed(raw))).toBe(expected));
   test("a secret in a command is no part of what it is known by", () =>
     expect(heavyCommandsIn(typed("npm test -- --token hunter2 --api-key=abcdefgh")).map(({ key }) => String(key))).toEqual(["npm test -- --token [masked] --api-key=[masked]"]));
+  test("a secret that is cut with the words is covered before", () => {
+    const [known] = heavyCommandsIn(typed(`eslint ${"src/a ".repeat(8)}${"a".repeat(80)}`));
+    expect(known?.key).toStartWith("eslint src/a");
+    expect(known?.key).not.toContain("aaa");
+  });
   test("where the call says so", () => expect(isInTheBackground(typed("npm test", { background: true }))).toBe(true));
 });
 
@@ -283,7 +289,8 @@ rule(noFullTestRunByAnAgent, wordings["no-full-test-run-by-an-agent"],
   [
     ["the runner with a file", ofAnAgent("tests/run.sh --only a.test.sh")],
     ["the orchestrator's", ofAnAgent("tests/run.sh", { byAgent: false })],
-    ["the whole test command of a project without such a runner", { typed: typed("npm test", { declared: { ...NONE, "test-command": "npm test" } }), byAgent: true, hasRunner: false }],
+    ["a runner that takes no single files", ofAnAgent("bash tests/run.sh", { hasRunner: false })],
+    ["the whole test command of a project without a runner", { typed: typed("npm test", { declared: { ...NONE, "test-command": "npm test" } }), byAgent: true, hasRunner: false }],
   ]);
 rule(testFileRunsThroughTheRunner, wordings["test-file-runs-through-the-runner"],
   [["test files run by themselves", ofAnAgent("bash tests/a.test.sh; tests/b.test.sh"), { files: ["a.test.sh", "b.test.sh"] }, ["tests/run.sh --only a.test.sh b.test.sh"]]],
