@@ -154,6 +154,7 @@ describe("asked-with-a-release", () => {
   test("is another approval once", () => {
     expect(approvals({ approval: approval("absent", "price"), holds: false })).toEqual(["approval:price"]);
     expect(approvals({ approval: approval("out-of-date", "price"), holds: false })).toEqual([]);
+    expect(approvals({ approval: approval("out-of-date"), holds: false }, { approval: approval("out-of-date", "price"), holds: false })).toEqual(["approval:release"]);
   });
 
   test("is a known limit where the orchestrator recommends against it", () => {
@@ -454,7 +455,10 @@ describe("facts-of-the-pull-request", () => {
     expect(reviews.map((one) => (one.is === "reading" ? [one.question, one.result] : [one.of, "waived"]))).toEqual([["evidence", "waived"], ["structure", "pass"]]);
     expect(releasedOver.map((one) => one.is === "waiver" && one.of)).toEqual(["evidence", "full-test-run"]);
   });
-  test("release over nothing that a later review passed", () => expect(factsOf({ reviews: told([FAILED, waiver(), reading({ at: at(50) })]) }).releasedOver).toEqual([]));
+  test("release over nothing that a later review passed, and over none that was waived unread", () => {
+    expect(factsOf({ reviews: told([FAILED, waiver(), reading({ at: at(50) })]) }).releasedOver).toEqual([]);
+    expect(factsOf({ reviews: told([waiver()]) }).releasedOver).toEqual([]);
+  });
   test("are worded in four sections", () => {
     expect(linesOf(factsOf(), "Testing")).toEqual([
       `The full test run at ${B.slice(0, 12)}, with 2 landings since: it passed.`, "Tasks: 2 of 4 landed.", "Added by the orchestrator itself: T7.", "Full test runs in all: 3.",
@@ -488,6 +492,7 @@ const TEMPLATE = `Say why.\n\n## Why\n\n## Proof\n\n${TABLE.join("\n")}\n| x | y
 describe("the project's template", () => {
   test("has its headings, whether it opens with text, and the table of its proof", () => {
     expect(requestTemplateIn(TEMPLATE)).toEqual({ headings: ["Why", "Proof", "Risks"], opens: true, table: [...TABLE] });
+    expect(requestTemplateIn(`## Why\n${TABLE.join("\n")}\n## Proof\n- a\n`)?.table).toBeNull();
     expect(requestTemplateIn("## Why\r\n## Proof\r\n- a\r\n")).toEqual({ headings: ["Why", "Proof"], opens: false, table: null });
   });
   test("is the first block of a guide that has a heading, and the guide's own headings are none", () => {
@@ -545,7 +550,7 @@ describe("text-of-the-pull-request", () => {
     expect(String(sections[5]?.text)).toBe("- A bill may be a cent too high");
   });
   test("has the template's sections in their order, the proof in its own table, and no section left empty", () => {
-    const { sections } = textOf("# Bills\n\nAbove.\n\n## Risks\n\nFew | none.\n", TEMPLATE);
+    const { sections } = textOf("# Bills\n\nAbove.\n\n## Why\n\n## Risks\n\nFew | none.\n", TEMPLATE);
     expect(sections.map(({ heading }) => heading)).toEqual(["", "Proof", "Risks"]);
     expect(String(sections[0]?.text)).toBe("Above.");
     const rows = String(sections[1]?.text).split("\n");
@@ -608,6 +613,7 @@ rule(correctionStaysInItsEntry, wordings["correction-stays-in-its-entry"],
   [
     ["a line of an older entry", line("corrected", 13), { version: "3.0.0", approved: A, line: 13, side: "corrected" }, ["Line 13", "is now"]],
     ["the heading of the next entry", line("approved", 11), { version: "3.0.0", approved: A, line: 11, side: "approved" }, ["Line 11", A.slice(0, 12)]],
+    ["the heading of the next entry as it was, where the entry is longer now", { ...line("approved", 11), after: CHANGELOG.replace("Bills.", "Bills.\n\nMore.") }, { version: "3.0.0", approved: A, line: 11, side: "approved" }, ["Line 11"]],
     ["a line above the entry", line("approved", 1), { version: "3.0.0", approved: A, line: 1, side: "approved" }, ["Line 1"]],
     ["lines that begin in the entry and end after it", line("corrected", 9, 3), { version: "3.0.0", approved: A, line: 9, side: "corrected" }, ["Line 9"]],
     ["an entry that was not there when the release was approved", { ...entryChanged, before: "# Changes\n", changed: [{ side: "approved", from: 1, count: 1 }] }, { version: "3.0.0", approved: A, line: 1, side: "approved" }, ["Line 1"]],
