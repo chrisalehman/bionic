@@ -59,19 +59,22 @@ export type MarkedText =
   /** A mark with no other, or more than one pair: what is bionic's cannot be told, so nothing is changed. */
   | { readonly found: "not-clear"; readonly line: number };
 
-/** A program bionic needs, and the version that is there. */
+/** A program bionic cannot do without, and the version that is there. */
 export interface NeededVersion {
-  readonly program: string;
+  readonly program: "Bun" | "Claude Code" | "git";
   readonly needed: string;
-  /** Null where it is not installed. */
+  /** Null where it is not known. */
   readonly found: string | null;
   readonly enough: boolean | "not-known";
 }
 
-/** One line of the health report. */
-export type DoctorLine = { readonly fact: string; readonly value: string } & (
-  | { readonly state: "good" | "not-known" }
-  /** What mends it: setup, a command the principal types, or the principal by hand. */
-  | { readonly state: "broken"; readonly mendedBy: "setup" | "command" | "principal"; readonly how: string }
+/** One line of the health report. What a rule said of it is a parameter, so that the line holds no words of its own. */
+export type DoctorLine<Says> = {
+  /** An item of setup, a program, a plugin by its id, or a part of bionic's own. */
+  readonly about: string;
+} & (
+  | { readonly state: "good" }
+  /** Only a broken one asks for something to be done. What is noted is as the principal may want it. */
+  | { readonly state: "noted" | "not-known" | "broken"; readonly said: Says }
 );
-export type DoctorReport = readonly DoctorLine[];
+export type DoctorReport<Says> = readonly DoctorLine<Says>[];
