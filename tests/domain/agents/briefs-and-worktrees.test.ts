@@ -554,7 +554,7 @@ describe("PLACES", () => {
   const WITHOUT_A_PLACE: Readonly<Record<string, string>> = { "no-write-in-anothers-worktree": "AC-22.3", "no-command-in-anothers-worktree": "AC-22.3" };
   /** A rule whose places stand in the list of another module, which decides with it. */
   const IN_ANOTHER_LIST: Readonly<Record<string, { readonly module: string; readonly places: readonly string[] }>> = {
-    "no-start-where-nothing-can-be-written": { module: "admission", places: ["hooks/preflight-probe.sh 76", "payload/scripts/lib/dispatch.sh 68", "payload/scripts/lib/dispatch.sh 78"] },
+    "no-start-where-nothing-can-be-written": { module: "admission", places: ["hooks/preflight-probe.sh 333", "payload/scripts/lib/dispatch.sh 68", "payload/scripts/lib/dispatch.sh 78"] },
   };
   test("each rule of this part carries a place, or has the criterion that asks for it or the list its places stand in", () => {
     const carriers: ReadonlySet<string> = new Set(places.map(({ carriedBy }) => carriedBy));
