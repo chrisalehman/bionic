@@ -2,9 +2,11 @@
 import type { TaskId } from "../../core/ids.ts";
 import { secondsOf, type Timestamp, timestampAt } from "../../core/time.ts";
 import type { HeadValues } from "../../formats/documents/head.ts";
+import { behind, minutesFrom } from "../admission/start-order.ts";
+import type { TaskWait } from "../admission/types.ts";
 import type { Task } from "../plan/types.ts";
 import { circlesIn } from "../plan/waits.ts";
-import type { RunState } from "../run/types.ts";
+import type { RunState, TaskState } from "../run/types.ts";
 import type { WaitingWork } from "./held.ts";
 import type { ExpectedEnd, HeldQuestion, LongestLine, RunSheet, TimeTaken } from "./types.ts";
 import { amountOf, isAtWork, stateOfTask, timeTakenBy, wholeMinutes, type WorkedTime } from "./work.ts";
@@ -29,53 +31,35 @@ export function forecastOf(words: HeadValues["forecast"], tasks: readonly Task[]
 
 // ---- the longest line
 
-interface Line {
-  readonly tasks: readonly TaskId[];
-  readonly minutes: number;
-}
-/** From each task the longest line of tasks that begins with it, each of which waits for the one before it. */
-function linesFrom(minutes: ReadonlyMap<TaskId, number>, after: ReadonlyMap<TaskId, readonly TaskId[]>): (id: TaskId) => Line {
-  const found = new Map<TaskId, Line>();
-  const from = (id: TaskId, passed: ReadonlySet<TaskId>): Line => {
-    const known = found.get(id);
-    if (known !== undefined) return known;
-    if (passed.has(id)) return { tasks: [], minutes: 0 };
-    const through = new Set([...passed, id]);
-    const rest = longer((after.get(id) ?? []).map((next) => from(next, through)));
-    const line = { tasks: [id, ...rest.tasks], minutes: (minutes.get(id) ?? 0) + rest.minutes };
-    found.set(id, line);
-    return line;
-  };
-  return (id) => from(id, new Set());
-}
-/** Of lines as long the first. */
-const longer = (lines: readonly Line[]): Line => lines.reduce((longest, one) => (one.minutes > longest.minutes || longest.tasks.length === 0 ? one : longest), { tasks: [], minutes: 0 });
-
 /**
- * For each task those that stand behind it. A review reads the code as it is when it starts, so it stands behind no one task of it. The
- * merge comes after every walk of an earlier step, though it waits for the step and names none.
+ * What each task that did not start waits for. The merge waits for the earlier steps and for no task of them, and of those the walks are
+ * named by no other wait of it, so they are named here.
  */
-function afterEach({ plan, next }: Pick<WaitingWork, "plan" | "next">, isOpen: (id: TaskId) => boolean): ReadonlyMap<TaskId, readonly TaskId[]> {
-  const behind = new Map(next.map(({ task, waits }) => [task, waits.flatMap((wait): readonly TaskId[] => {
-    if (wait.for === "file") return [wait.task];
-    return wait.for === "dependency" && !(wait.dependency.on === "code" && plan.tasks.get(task)?.kind === "review") ? wait.tasks : [];
-  })]));
-  const walks = [...plan.tasks.values()].filter(({ id, kind }) => kind === "walk" && isOpen(id));
-  const pairs = [...behind].flatMap(([task, all]) => {
+function waitsWithTheWalks({ plan, next }: Pick<WaitingWork, "plan" | "next">, left: ReadonlyMap<TaskId, number>): ReadonlyMap<TaskId, readonly TaskWait[]> {
+  return new Map(next.map(({ task, waits }) => [task, waits.map((wait): TaskWait => {
     const own = plan.tasks.get(task);
-    const walked = own?.kind === "integrate" ? walks.filter(({ id, step }) => step < own.step && behind.get(id)?.includes(task) !== true).map(({ id }) => id) : [];
-    return [...new Set([...all, ...walked])].map((before) => ({ before, task }));
-  });
-  return new Map([...Map.groupBy(pairs, ({ before }) => before)].map(([before, all]) => [before, all.map(({ task }) => task)]));
+    if (own?.kind !== "integrate" || wait.for !== "dependency" || wait.dependency.on !== "earlier-steps") return wait;
+    return { ...wait, tasks: [...plan.tasks.values()].filter(({ id, kind, step }) => kind === "walk" && step < own.step && left.has(id)).map(({ id }) => id) };
+  })]));
 }
 
-/** The longest line of the tasks that have minutes left, which are the open ones. */
+/** The longest line of the tasks that have minutes left, which are the open ones. Of lines as long it is one. */
 export function longestLineOf(at: WaitingWork, left: ReadonlyMap<TaskId, number>): LongestLine {
-  const inState = (...states: readonly string[]): readonly TaskId[] => [...at.plan.tasks.keys()].filter((id) => states.includes(stateOfTask(at.run, id).is));
-  const [circle] = circlesIn(at.plan, { begun: [...at.plan.tasks.keys()].filter((id) => isAtWork(stateOfTask(at.run, id))), landed: inState("landed"), dropped: inState("dropped") });
+  const { plan, run } = at;
+  const inState = (isIn: (state: TaskState) => boolean): readonly TaskId[] => [...plan.tasks.keys()].filter((id) => isIn(stateOfTask(run, id)));
+  const [circle] = circlesIn(plan, { begun: inState(isAtWork), landed: inState(({ is }) => is === "landed"), dropped: inState(({ is }) => is === "dropped") });
   if (circle !== undefined) return { is: "circle", tasks: circle };
-  const from = linesFrom(left, afterEach(at, (id) => left.has(id)));
-  return { is: "chain", ...longer([...left.keys()].map(from)) };
+
+  const waits = waitsWithTheWalks(at, left);
+  const minutes = minutesFrom({ ...plan, tasks: new Map([...plan.tasks].map(([id, task]) => [id, { ...task, minutes: left.get(id) ?? 0 }])) }, waits);
+  const first = (ids: readonly TaskId[]): TaskId | undefined => ids.toSorted((a, b) => minutes(b) - minutes(a))[0];
+  const tasks: TaskId[] = [];
+  for (let one = first([...left.keys()]); one !== undefined; one = first(after(one))) tasks.push(one);
+  function after(before: TaskId): readonly TaskId[] {
+    return [...waits].filter(([id, all]) => !tasks.includes(id) && all.some((wait) => behind(wait, plan.tasks.get(id)).includes(before))).map(([id]) => id);
+  }
+  const [begins] = tasks;
+  return { is: "chain", tasks, minutes: begins === undefined ? 0 : minutes(begins) };
 }
 
 // ---- what is left of each task

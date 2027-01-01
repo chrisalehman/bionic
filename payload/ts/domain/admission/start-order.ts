@@ -164,13 +164,13 @@ function heldByFiles(task: Task, all: readonly Task[], stages: ReadonlyMap<TaskI
 // ---- the order
 
 /** The open tasks a wait leaves its task behind. A review reads the code as it is when it starts, so it stands behind no one task of it. */
-function behind(wait: TaskWait, task: Task | undefined): readonly TaskId[] {
+export function behind(wait: TaskWait, task: Task | undefined): readonly TaskId[] {
   if (wait.for === "file") return [wait.task];
   return wait.for === "dependency" && !(wait.dependency.on === "code" && task?.kind === "review") ? wait.tasks : [];
 }
 
 /** The minutes of a task and of the longest line of open tasks that wait for it, one after another. */
-function minutesFrom(plan: Plan, waits: ReadonlyMap<TaskId, readonly TaskWait[]>): (id: TaskId) => number {
+export function minutesFrom(plan: Plan, waits: ReadonlyMap<TaskId, readonly TaskWait[]>): (id: TaskId) => number {
   const pairs = [...waits].flatMap(([next, all]) => all.flatMap((wait) => behind(wait, plan.tasks.get(next))).map((before) => ({ before, next })));
   const after = Map.groupBy(pairs, ({ before }) => before);
   const found = new Map<TaskId, number>();
