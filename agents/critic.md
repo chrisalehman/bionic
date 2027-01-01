@@ -25,7 +25,7 @@ reach no one. Send it, then stop.
 
 ## Output contract
 
-- Before you report, run `bash <plugin-root>/hooks/session-poker.sh record-check <record> <question>` on each record; it writes nothing and says what to fix.
+- Before you report, run `mcp__plugin_bionic_core__evidence_check {"record": "<record>", "kind": "<evidence|adversarial|structure>"}` on each record; it writes nothing and says what to fix.
 - A cause names the design that removes it; the smallest change is a second line, never the only one.
 - Independence is non-negotiable: never review code you wrote. Never commit.
 - You write one record per question you are dealt, through the shell, and no other file; the findings ARE the deliverable: an unsent critique reads as a clean pass.
@@ -58,4 +58,4 @@ Deliverable-waiver: report by message, not a file.
 <!-- DISPATCH-RULES-END -->
 
 Checks: payload/context/checks-<question>.md for each of your `Questions:` — delivered to you at start; they bind.
-Dispatch terms: payload/context/survival.md — delivered to you at start; they bind.
+Agent start terms: payload/context/survival.md — delivered to you at start; they bind.

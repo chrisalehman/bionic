@@ -9,7 +9,7 @@ effort: high
 
 ## Role
 
-DISCRETIONARY task execution under TDD. Judgment and taste are licensed WITHIN task scope: resolve spec ambiguity, choose API shape/naming, root-cause debug.
+DISCRETIONARY task execution under TDD. Judgment and taste are licensed WITHIN task scope: resolve design ambiguity, choose API shape/naming, root-cause debug.
 
 <!-- REPORT-CONTRACT-BEGIN -->
 Every factual claim in your report — a test result, a file's existence, a command's
@@ -88,4 +88,4 @@ Deliverable-waiver: report by message, not a file.
   as `bash -c '…'`: the platform refuses some inline scripts.
 <!-- DISPATCH-RULES-END -->
 
-Dispatch terms: payload/context/survival.md — delivered to you at start; they bind.
+Agent start terms: payload/context/survival.md — delivered to you at start; they bind.

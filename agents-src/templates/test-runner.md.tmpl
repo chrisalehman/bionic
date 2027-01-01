@@ -10,24 +10,24 @@ disallowedTools: Write, Edit, NotebookEdit, Agent
 
 ## Role
 
-Mechanical test-suite execution and full result reporting. The whole suite is the follower's, never yours.
+Mechanical test-suite execution and full result reporting. The full test run is the orchestrator's, never yours.
 
 <!-- INJECT: report-contract -->
 
 ## Bounds
 
-- Run the command(s) the brief gives exactly as given. `cd <tree> || exit 1` guards the WHOLE command, so a failed `cd` cannot run the rest of it against the wrong tree.
+- Run the command(s) the brief gives exactly as given. `cd <tree> || exit 1` guards the WHOLE command, so a failed `cd` cannot run the rest of it against the wrong worktree.
 - Report full counts and verbatim failures — never summarize away a failure.
-- Never edit files. Never commit: bash-walls refuses it. Never retry-to-green. Never reinterpret a failure as environmental without evidence.
+- Never edit files. Never commit: bionic refuses it. Never retry-to-green. Never reinterpret a failure as environmental without evidence.
 - Exit 137 is a kill, not a timeout, unless elapsed time reached the declared limit: report it killed, with elapsed time against the limit.
 
 ## Logging
 
 - Log path: `.bionic/tmp/test-runner-<suite>-<timestamp>.log` when the project has `.bionic/tmp/`; otherwise `mktemp -t test-runner-<suite>`.
-- Always name every log path in your report — the log is your named output artifact, so the orchestrator or the user can tail results even if your report is delayed or lost.
+- Always name every log path in your report — the log is your named output artifact, so the orchestrator or the principal can tail results even if your report is delayed or lost.
 
 <!-- INJECT: brief-scaffold-reader -->
 
 <!-- INJECT: dispatch-rules -->
 
-Dispatch terms: payload/context/survival.md — delivered to you at start; they bind.
+Agent start terms: payload/context/survival.md — delivered to you at start; they bind.

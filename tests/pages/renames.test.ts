@@ -175,13 +175,10 @@ describe("RENAMES", () => {
       expect(found[0]).toMatch(/^agents-src\/blocks\/ending\.md:\d+: differs at "/);
     });
 
-    test("nothing in the list of tools a role's page gains, and a difference where such a line stands in the text", () => {
-      const role = (front: string, text = ""): string => `---\nname: critic\n${front}---\n\n${PAGE}${text}`;
-      const line = "tools: Read, mcp__plugin_bionic_core__run_show\n";
-      expect(differencesOf(role(""), role(line), TABLE)).toEqual([]);
-      expect(differencesOf(role(""), role("tools: Read\n"), TABLE)).toHaveLength(1);
-      expect(differencesOf(role(""), role("", line), TABLE)).toHaveLength(1);
-      expect(differencesOf(role(""), role(line + line), TABLE)).toHaveLength(1);
+    test("a list of tools that a role's page gains, whatever it names", () => {
+      const role = (front: string): string => `---\nname: critic\n${front}---\n\n${PAGE}`;
+      expect(differencesOf(role(""), role(""), TABLE)).toEqual([]);
+      for (const line of ["tools: Read, mcp__plugin_bionic_core__run_show\n", "tools: Read\n", "disallowedTools: mcp__plugin_bionic_core__run_end\n"]) expect(differencesOf(role(""), role(line), TABLE)).toHaveLength(1);
     });
 
     test("a page that is missing and a page the release does not have", () => {

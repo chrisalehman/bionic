@@ -88,4 +88,4 @@ Deliverable-waiver: report by message, not a file.
   as `bash -c '…'`: the platform refuses some inline scripts.
 <!-- DISPATCH-RULES-END -->
 
-Dispatch terms: payload/context/survival.md — delivered to you at start; they bind.
+Agent start terms: payload/context/survival.md — delivered to you at start; they bind.

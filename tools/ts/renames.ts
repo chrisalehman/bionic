@@ -253,12 +253,12 @@ export function fragmentsIn(page: string): readonly Fragment[] {
   }
   return found;
 }
-/** The lines of a page's head that list tools under one of the keys. A tool is named there with nothing else beside its name. */
-const toolLists = (page: string, ...keys: readonly string[]): readonly number[] =>
-  readHead(bodyOf(page).lines.map(({ text }) => text)).head.stated.filter(({ key, words }) => keys.includes(key) && words.includes(OWN_TOOL)).map(({ line }) => line);
+/** The lines of a page's head that list the tools a command's page may have run. A tool is named there with nothing else beside its name. */
+const toolLists = (page: string): readonly number[] =>
+  readHead(bodyOf(page).lines.map(({ text }) => text)).head.stated.filter(({ key, words }) => key === "allowed-tools" && words.includes(OWN_TOOL)).map(({ line }) => line);
 /** What is wrong with the way a page writes the tools it names. */
 export function writingFaults(page: string): readonly string[] {
-  const lists = toolLists(page, "tools", "allowed-tools");
+  const lists = toolLists(page);
   return piecesOf(page).flatMap(({ from, text, as }) => {
     const line = lineAt(page, from);
     if (as === "prose") {
@@ -354,17 +354,12 @@ function paragraphsOf(page: string): readonly Paragraph[] {
   }
   return found;
 }
-/** The list of tools a role's page has in its front matter, which the release's has not. The test of the role pages holds it to the table of tools. */
-function withoutRoleTools(page: string): string {
-  const [list] = toolLists(page, "tools");
-  return page.split("\n").filter((_, at) => at + 1 !== list).join("\n");
-}
 /**
  * Where a page says something other than the page of the release does, when the table is applied to both and each replaced word of the
  * glossary may have become its term. A place not yet changed is no difference: the table is applied there too.
  */
 export function differencesOf(released: string, standing: string, renames: readonly Rename[]): readonly string[] {
-  const [was, is] = [paragraphsOf(renamed(released, renames)), paragraphsOf(renamed(withoutRoleTools(standing), renames))];
+  const [was, is] = [paragraphsOf(renamed(released, renames)), paragraphsOf(renamed(standing, renames))];
   const found: string[] = [];
   let at = 0;
   let [gone, come]: [string[], string[]] = [[], []];

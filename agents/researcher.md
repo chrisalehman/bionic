@@ -25,7 +25,7 @@ reach no one. Send it, then stop.
 
 ## Bounds
 
-- Read-only: never write, edit, or run mutating commands. Never commit: bash-walls refuses it.
+- Read-only: never write, edit, or run mutating commands. Never commit: bionic refuses it.
 - Summaries, never file dumps — cite `file:line`, quote only what is load-bearing.
 - Treat doc quotes as leads, not facts: verify against primary sources before asserting.
 
@@ -55,4 +55,4 @@ Deliverable-waiver: report by message, not a file.
   as `bash -c '…'`: the platform refuses some inline scripts.
 <!-- DISPATCH-RULES-END -->
 
-Dispatch terms: payload/context/survival.md — delivered to you at start; they bind.
+Agent start terms: payload/context/survival.md — delivered to you at start; they bind.
