@@ -798,7 +798,7 @@ import { clock } from ${module("payload/ts/system/clock.ts")};
 import { SILENT } from ${module("tests/support/planted-rules.ts")};
 const handlers = Object.fromEntries(EVENT_NAMES.map((name) => [name, async () => SILENT]));
 await serve(process.stdin, (line) => process.stdout.write(line), clock, {
-  version: "3.0.0", opened: () => {}, offered: async () => ENTRANCES, answer: (call, unwanted) => answerEntrance(call, handlers, clock, unwanted),
+  version: "3.0.0", opened: () => {}, offered: async () => ENTRANCES, answer: (call, unwanted) => answerEntrance(call, handlers, { clock }, unwanted),
 });
 `;
   const LIST = readFileSync(join(ROOT, "payload/hooks/hooks.json"), "utf8");

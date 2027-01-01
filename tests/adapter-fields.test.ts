@@ -9,10 +9,12 @@ import { joined, NOTHING, type Outcome } from "../payload/ts/events/joining.ts";
 import { EVENT_NAMES, type EventInput, type EventName, TABLE } from "../payload/ts/events/table.ts";
 import { type Wording, wording } from "../payload/ts/messages/wording.ts";
 import { clock } from "../payload/ts/system/clock.ts";
+import { storeOf, world } from "./start/planted.ts";
 import { handedOver, SAMPLES, type Sent } from "./support/listed-event.ts";
 import { plantedProgram, refusals, SILENT } from "./support/planted-rules.ts";
 
 const wanted = new AbortController().signal;
+const means = { clock, store: await storeOf(world()) };
 const TOOL_CALL = "toolu_01KvcV1JSZvaLQeRPCCXQqWu";
 const SESSION = "5f6c0d9e-1111-4222-8333-444455556666";
 
@@ -174,7 +176,7 @@ describe("FIELDS", () => {
     for (const name of without) {
       const given = handedOver(name, SAMPLES[name]);
       expect(Object.keys(given)).not.toContain("tool_use_id");
-      said.push((await answerEntrance({ tool: name, arguments: given, id: null }, handlers, clock, wanted))?.text);
+      said.push((await answerEntrance({ tool: name, arguments: given, id: null }, handlers, means, wanted))?.text);
     }
     expect(reached).toEqual(without.map(() => SESSION));
     expect(said).toEqual(["{}", "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\"}}}", "{}", "{}"]);
@@ -201,7 +203,7 @@ function parsed(id: string): EventInput<"turn-end">["session"] {
 
 describe("EDGE", () => {
   /** What a closed and an open event answer to what was handed over. */
-  const answered = async (name: EventName, given: Readonly<Record<string, unknown>>): Promise<string> => (await answerEntrance({ tool: name, arguments: given, id: null }, HANDLERS, clock, wanted))?.text ?? "no such event";
+  const answered = async (name: EventName, given: Readonly<Record<string, unknown>>): Promise<string> => (await answerEntrance({ tool: name, arguments: given, id: null }, HANDLERS, means, wanted))?.text ?? "no such event";
 
   test("with any one of its fields not handed over, or not as text, an event is not read, and its handler is not asked", async () => {
     let tried = 0;

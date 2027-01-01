@@ -13,7 +13,7 @@ import { clock as machine, type Clock } from "../../payload/ts/system/clock.ts";
 import { handedOver, reported, SAMPLES } from "../support/listed-event.ts";
 import { plantedProgram, refusals, SILENT } from "../support/planted-rules.ts";
 import { valueOf } from "../support/value-of.ts";
-import { instead, planted, session, type World, world } from "./planted.ts";
+import { instead, planted, session, storeOf, type World, world } from "./planted.ts";
 
 /** The test runner's own, which has no type for what it gives back. */
 const containing: (text: string) => unknown = expect.stringContaining;
@@ -61,7 +61,7 @@ describe("LATE-ENTRY", () => {
   async function lateFor(name: EventName, handlers: typeof HANDLERS): Promise<readonly EventName[]> {
     const program = await plantedProgram();
     const late: EventName[] = [];
-    await program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, handlers, hurried, new AbortController().signal, (event) => { late.push(event); });
+    await program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, handlers, { clock: hurried, store: await storeOf(world()) }, new AbortController().signal, (event) => { late.push(event); });
     return late;
   }
   test("of the seventeen events each closed one is told of when it is late, and no open one", async () => {

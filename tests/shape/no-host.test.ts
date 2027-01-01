@@ -23,7 +23,6 @@ const MAY: readonly (readonly [string, readonly Kind[], string])[] = [
   ["tests/shape/no-host.test.ts", ["host", "remote", "gh", "home"], "its planted cases are these very things"],
   ["tests/shape/private.test.ts", ["remote"], "it clones this repository to scan it, and the sandbox lets nothing be pushed there"],
   ["tests/fixtures/replay/", ["host"], "the documents of a past run, which no program reads for an address"],
-  ["tests/slice/tool.test.ts", ["home"], "the one real session of Claude Code, which is signed in only in the account's own home"],
 ];
 
 /** A call that only compares or looks up a name, or works out the environment of a program so named, and so starts nothing of that name. */
@@ -123,7 +122,6 @@ describe("NO-HOST", () => {
     ];
     expect(faults(new Map(passes.map((text, i) => [`tests/${i}.test.ts`, text])))).toEqual([]);
     expect(faults(new Map([["tests/a.md", "git clone it, then `git remote add`, and ask W/bin/gh\n"]]))).toEqual([]);
-    expect(faults(new Map([["tests/slice/tool.test.ts", "start({ HOME: HOME });\n"]]))).toEqual([]);
   });
 });
 

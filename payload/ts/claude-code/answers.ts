@@ -1,6 +1,7 @@
 // An answer to a listed event, written in Claude Code's own fields. Claude Code has one form for each event and drops what is not of it.
 import type { Json } from "../core/text/json.ts";
 import { jsonLine } from "../core/text/json.ts";
+import { paragraphs } from "../core/text/paragraphs.ts";
 import type { Outcome } from "../events/outcome.ts";
 import { type EventName, type Line, TABLE } from "../events/table.ts";
 import { isObject } from "../formats/shape.ts";
@@ -32,7 +33,6 @@ interface Written {
   readonly beside?: Part;
   readonly among?: Part;
 }
-const paragraphs = (words: readonly string[]): string => words.join("\n\n");
 
 function decision(event: ClaudeCodeEvent, { decision: is, reasons }: Outcome): Written {
   if (is === "none") return {};

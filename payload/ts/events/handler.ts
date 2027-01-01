@@ -3,13 +3,18 @@
 import type { Call } from "../core/calls.ts";
 import type { EventAnswer } from "../domain/declared.ts";
 import type { DeclaredMessage } from "../messages/message.ts";
-import type { Clock } from "../system/clock.ts";
+import type { Working } from "../operations/apply.ts";
 import type { EventInput, EventName, TABLE } from "./table.ts";
 
 /** What the rules said, and beside it the messages that are no rule's, which go out as added context after the rules' own. */
 export interface FullAnswer extends EventAnswer<DeclaredMessage> {
   readonly messages: readonly DeclaredMessage[];
 }
+/**
+ * A handler's answer that says nothing, in rules and messages, for a handler to add to. `NOTHING` of `outcome.ts` is what is made of it:
+ * the joined outcome, in words, which a core also gives when no handler was asked.
+ */
+export const SILENT = { refusals: [], questions: [], context: [], messages: [], raisedTimeLimitMs: null, notice: null } as const satisfies FullAnswer;
 interface AsksNothing {
   readonly questions: readonly never[];
   readonly raisedTimeLimitMs: null;
@@ -29,13 +34,13 @@ type AnswerOn<On> =
 type Answers = { readonly [Name in EventName]: AnswerOn<(typeof TABLE)[Name]["on"]> };
 export type AnswerTo<Name extends EventName> = Answers[Name];
 
-/** What a handler is given beside its input. */
-export interface Course<Answer> {
-  readonly clock: Clock;
+/**
+ * What a handler is given beside its input: the clock and the project's store, and `over`, which is aborted at the deadline and when the
+ * answer is no longer wanted. The handler then stops what it started and applies nothing more.
+ */
+export interface Course<Answer> extends Working {
   /** The moment, in the clock's `passed`, by which the answer is given without the handler. */
   readonly deadline: number;
-  /** Aborted at the deadline, and when the answer is no longer wanted. The handler then stops what it started and applies nothing more. */
-  readonly over: AbortSignal;
   /** Told as soon as the rules have decided a refusal: it stands whatever becomes of the rest of the handler's work. */
   readonly refused: (answer: Answer) => void;
 }
