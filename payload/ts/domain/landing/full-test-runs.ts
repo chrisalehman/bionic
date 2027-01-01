@@ -89,12 +89,12 @@ function dueOn(branch: FollowedBranch): FullTestRunDue {
   if (runsIn(said).some(([{ commit }]) => commit === head)) return { due: false, why: "ran-here" };
   const state = headState(said).is;
   if (state === "passed" || state === "released-over") return { due: false, why: "no-landing-since" };
-  if (state === "not-known") return { due: "not-known" };
   if (!isBuilding(branch) || (setting.when === "end" && buildIsOpen)) return { due: false, why: "later" };
   const landed = landedSinceARun(branch);
-  if (landed === null) return { due: "not-known" };
-  const because = landed >= (setting.when === "after-landings" ? setting.count : 1) ? "landings" : !taskCanStart && isNobody(work) ? "nothing-else" : null;
-  return because === null ? { due: false, why: "later" } : { due: true, commit: head, command, last: runsIn(said).at(-1)?.[0] ?? null, because, landed };
+  const isFull = landed !== null && landed >= (setting.when === "after-landings" ? setting.count : 1);
+  const because = isFull ? "landings" : !taskCanStart && isNobody(work) ? "nothing-else" : null;
+  if (because === null) return landed === null ? { due: "not-known" } : { due: false, why: "later" };
+  return { due: true, commit: head, command, last: runsIn(said).at(-1)?.[0] ?? null, because, landed };
 }
 export const fullTestRunIsDue = chooses({
   name: "full-test-run-is-due",
@@ -114,8 +114,11 @@ interface ToRun {
   readonly commit: Commit;
   readonly command: string;
 }
+/** A plan that has no full test run has no timed tests made either, so none of them holds anything back. */
+const isNever = (due: FullTestRunDue): boolean => due.due === false && due.why === "never";
 /** The run that is to be made now. The timed tests are owed only by a version whose full test run passed, so never are both. */
 function toRunNow({ due, timed }: DueRuns): ToRun | null {
+  if (isNever(due)) return null;
   if (due.due === true) return { run: "full", commit: due.commit, command: due.command };
   return (timed.is === "first" || timed.is === "again") && timed.now ? { run: timed.is, commit: timed.commit, command: timed.command } : null;
 }
@@ -139,10 +142,10 @@ export const noStartWhileAFullTestRunIsDue = refuses({
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
   decide: (runs: DueRuns): Held | null => {
     const { due, timed } = runs;
-    if (timed.is === "under-way") return { run: "under-way", commit: timed.commit, landed: 0 };
+    if (timed.is === "under-way" && !isNever(due)) return { run: "under-way", commit: timed.commit, landed: 0 };
     if (due.due === false && due.why === "under-way") return { run: "under-way", commit: "", landed: 0 };
     const now = due.due === true && due.because !== "landings" ? null : toRunNow(runs);
-    return now === null ? null : { run: now.run, commit: now.commit, landed: due.due === true ? due.landed : 0 };
+    return now === null ? null : { run: now.run, commit: now.commit, landed: due.due === true ? due.landed ?? 0 : 0 };
   },
 });
 
@@ -167,7 +170,7 @@ interface Start {
 type NoPlace = { readonly task: string; readonly count: number; readonly landed: number; readonly open: readonly string[] };
 /**
  * Each task at work is a landing to come, so it is counted with those that were made. Landings that owe no full test run are not counted,
- * for no result would ever give their places back.
+ * for no result would ever give their places back. Where git did not say how many landed, none is counted.
  */
 export const noStartPastTheNextFullTestRun = refuses({
   name: "no-start-past-the-next-full-test-run",
@@ -177,8 +180,9 @@ export const noStartPastTheNextFullTestRun = refuses({
     const { setting } = branch;
     const due = dueOn(branch);
     if (setting.when !== "after-landings" || !isBuilding(branch) || due.due === "not-known" || (due.due === true && due.because === "landings") || (due.due === false && due.why === "under-way")) return null;
-    const isOwed = due.due === true || due.why === "later";
-    const landed = isOwed ? landedSinceARun(branch) ?? 0 : 0;
+    const stands = landedSinceARun(branch);
+    if (stands === null) return null;
+    const landed = due.due === true || due.why === "later" ? stands : 0;
     const others = open.filter((one) => one !== task);
     return landed + others.length < setting.count ? null : { task, count: setting.count, landed, open: others };
   },

@@ -35,11 +35,12 @@ export interface TimedVersion {
   readonly state: HeadState;
   /** Whether the project's tests are run by its own runner and one of them is timed. */
   readonly hasTimedTests: boolean;
-  readonly underWay: boolean;
+  /** The commit the timed tests are running on. Null where they are not. */
+  readonly underWay: Commit | null;
   /** In the order of their results. */
   readonly runs: readonly TimedTestRun[];
   readonly lastRelease: Commit | null;
-  /** Whether no build task is open and no task of any kind is at work. */
+  /** Whether the work of the run has begun, no build task is open and no task of any kind is at work. */
   readonly isQuiet: boolean;
 }
 
@@ -51,11 +52,12 @@ export const stateOfTheTimedTests = chooses({
   decides: "A version that passed its full test run owes its timed tests, run at the commit that run was made on. Where they only missed time limits, those are measured once more beside the last release, and that decides.",
   appliesTo: "tool",
   decide: ({ head, state, hasTimedTests, underWay, runs, lastRelease, isQuiet: now }: TimedVersion): TimedTests => {
+    // First, for what lands meanwhile leaves the head without a pass and does not end the run.
+    if (underWay !== null) return { is: "under-way", commit: underWay };
     if (state.is !== "passed" || !hasTimedTests) return { is: "none" };
     const { commit } = state.run;
     const newest = runs.findLast((one) => one.commit === commit);
     if (newest?.passed === true || runs.findLast((one) => one.commit === head)?.passed === true) return { is: "passed" };
-    if (underWay) return { is: "under-way", commit };
     if (newest === undefined) return { is: "first", commit, command: `${RUNNER} --timed`, now };
     const { missed, isAgain } = newest;
     if (isAgain) return { is: "failed", commit, why: "measured-again" };

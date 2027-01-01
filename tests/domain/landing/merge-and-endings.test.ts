@@ -71,7 +71,7 @@ rule(noMoveUnderATestRun, wordings["no-move-under-a-test-run"],
   [["a branch checked out where tests are running", { task: T1, branch: "work", folder: "/shop", running: [maskCommand({ raw: "bun test" })] }, { task: "T1", branch: "work", folder: "/shop", running: ["bun test"] }, ["T1", "work", "/shop", "bun test"]]],
   [
     ["a branch checked out where none is running", { task: T1, branch: "work", folder: "/shop", running: [] }],
-    ["a branch that is checked out nowhere, so no run reads its files", { task: T1, branch: "work", folder: null, running: [] }],
+    ["a branch that is checked out nowhere, so no run reads its files", { task: T1, branch: "work", folder: null, running: [maskCommand({ raw: "bun test" })] }],
   ]);
 
 tried.add(endOfAMove.name);
@@ -182,7 +182,7 @@ const BRANCH: FollowedBranch = {
 };
 const QUIET = { taskCanStart: false, work: { atWork: [], ended: [] } } as const;
 const last = { commit: A, at: at(1), passed: true };
-const due = (because: "landings" | "nothing-else", landed: number, of: typeof last | null = last): FullTestRunDue => ({ due: true, commit: C, command: COMMAND, last: of, because, landed });
+const due = (because: "landings" | "nothing-else", landed: number | null, of: typeof last | null = last): FullTestRunDue => ({ due: true, commit: C, command: COMMAND, last: of, because, landed });
 
 tried.add(fullTestRunIsDue.name);
 describe(fullTestRunIsDue.name, () => {
@@ -202,6 +202,7 @@ describe(fullTestRunIsDue.name, () => {
     ["on a head it passed on: not again", { ...BRANCH, ...QUIET, said: [ran(C, [])] }, { due: false, why: "ran-here" }],
     ["on a head it ran on, though an earlier commit was run later", { ...BRANCH, ...QUIET, said: [ran(C, []), ran(A, code(B, C), false)] }, { due: false, why: "ran-here" }],
     ["after a failure and its fix", { ...BRANCH, ...QUIET, said: [ran(B, code(C), false)] }, due("nothing-else", 1, { ...last, commit: B, passed: false })],
+    ["with the newest run there was, whatever came before it", { ...BRANCH, ...QUIET, said: [ran(A, code(B, C)), ran(B, code(C), false)] }, due("nothing-else", 1, { ...last, commit: B, passed: false })],
     ["a failure counts the landings as a pass does", { ...BRANCH, said: [ran(A, code(B, C)), ran(B, code(C), false)] }, { due: false, why: "later" }],
     ["after prose alone: no", { ...BRANCH, ...QUIET, said: [ran(A, [{ commit: B, changes: "prose" }, { commit: C, changes: "release-documents" }])] }, { due: false, why: "no-landing-since" }],
     ["at a head released over its failure: no", { ...BRANCH, ...QUIET, said: [ran(B, code(C), false), { kind: "released-over", commit: C, since: [] }] }, { due: false, why: "no-landing-since" }],
@@ -215,6 +216,7 @@ describe(fullTestRunIsDue.name, () => {
     ["where the branch has no head that can be read", { ...BRANCH, head: null }, { due: "not-known" }],
     ["where git did not list what landed since a pass", { ...BRANCH, said: [ran(A, "not-read")] }, { due: "not-known" }],
     ["where git did not list what landed since a failure", { ...BRANCH, said: [ran(A, "not-read", false)] }, { due: "not-known" }],
+    ["where git did not list what landed, and there is nothing else to do", { ...BRANCH, ...QUIET, said: [ran(A, "not-read")] }, due("nothing-else", null)],
     ["where git did not list what landed since the run began", { ...BRANCH, said: [], sinceTheBase: "not-read" }, { due: "not-known" }],
   ];
   for (const [what, branch, is] of cases) test(what, () => expect(decide(branch)).toEqual(is));
@@ -242,7 +244,7 @@ describe(commandOfAFullTestRun.name, () => {
 
 // ---- the timed tests
 
-const TIMED: TimedVersion = { head: C, state: { is: "passed", run: { ...last, commit: B } }, hasTimedTests: true, underWay: false, runs: [], lastRelease: D, isQuiet: true };
+const TIMED: TimedVersion = { head: C, state: { is: "passed", run: { ...last, commit: B } }, hasTimedTests: true, underWay: null, runs: [], lastRelease: D, isQuiet: true };
 const missedRun = { commit: B, passed: false, missed: ["start", "land"], isAgain: false } as const;
 tried.add(stateOfTheTimedTests.name);
 describe(stateOfTheTimedTests.name, () => {
@@ -251,6 +253,7 @@ describe(stateOfTheTimedTests.name, () => {
     ["are to run at the commit the full test run passed on", TIMED, { is: "first", commit: B, command: "tests/run.sh --timed", now: true }],
     ["wait while work is under way", { ...TIMED, isQuiet: false }, { is: "first", commit: B, command: "tests/run.sh --timed", now: false }],
     ["are not owed where the full test run did not pass", { ...TIMED, state: { is: "never-run" } }, { is: "none" }],
+    ["are not owed where the full test run failed", { ...TIMED, state: { is: "failed", run: { ...last, commit: B, passed: false } } }, { is: "none" }],
     ["are not owed where the failure was released over", { ...TIMED, state: { is: "released-over", commit: C } }, { is: "none" }],
     ["are not owed where no test is timed", { ...TIMED, hasTimedTests: false }, { is: "none" }],
     ["passed at that commit", { ...TIMED, runs: [{ commit: B, passed: true, missed: [], isAgain: false }] }, { is: "passed" }],
@@ -266,7 +269,8 @@ describe(stateOfTheTimedTests.name, () => {
     ["failed where no limit is named", { ...TIMED, runs: [{ ...missedRun, missed: [] }] }, { is: "failed", commit: B, why: "not-a-limit" }],
     ["failed where there is no last release to measure beside", { ...TIMED, runs: [missedRun], lastRelease: null }, { is: "failed", commit: B, why: "no-release" }],
     ["failed where the last release is that very commit", { ...TIMED, runs: [missedRun], lastRelease: B }, { is: "failed", commit: B, why: "no-release" }],
-    ["are under way", { ...TIMED, underWay: true }, { is: "under-way", commit: B }],
+    ["are under way", { ...TIMED, underWay: B }, { is: "under-way", commit: B }],
+    ["are under way still where code landed since they were begun", { ...TIMED, underWay: B, state: { is: "changed-since", run: { ...last, commit: B }, changed: C } }, { is: "under-way", commit: B }],
   ];
   for (const [what, version, is] of cases) test(what, () => expect(decide(version)).toEqual(is));
 });
@@ -304,10 +308,12 @@ rule(missedTimeLimitIsCleared, wordings["missed-time-limit-is-cleared"],
     ["fewer than five whole pairs", measured(pairsOf(FIVE, [9, 9, 9, 9])), UNREAD, ["start", "five whole pairs"]],
     ["a reading that gave no time", measured(pairsOf(FIVE, FIVE).map((one) => (one.pair === 3 ? { ...one, seconds: null } : one))), UNREAD, ["five whole pairs"]],
     ["a pair that was read twice", measured([...pairsOf(FIVE, FIVE), { pair: 1, of: "this-version", seconds: 1, limit: LIMIT }]), UNREAD, ["five whole pairs"]],
+    ["a pair that was read twice, once with no time", measured([...pairsOf(FIVE, FIVE), { pair: 1, of: "this-version", seconds: null, limit: LIMIT }]), UNREAD, ["five whole pairs"]],
     ["a run that failed itself, whatever it measured", measured(pairsOf(FIVE, FIVE), false), { ...WELL, runFailed: true }, ["start", "failed"]],
     ["a limit that was not read", measured(pairsOf(FIVE, FIVE, null)), UNREAD, ["start"]],
   ],
   [
+    ["a limit met to the letter", measured(pairsOf([10, 10, 10, 10, 10], [10, 11, 11, 11, 11]))],
     ["a limit met at least once in five pairs", measured(pairsOf(FIVE, [30, 30, 9.9, 30, 30]))],
     ["a version slower by a tenth and no more", measured(pairsOf([9, 9, 9, 9, 9], [9.9, 12, 12, 12, 12]))],
     ["five pairs beside a sixth, which is not asked for", measured([...pairsOf(FIVE, FIVE), { pair: 6, of: "this-version", seconds: 99, limit: LIMIT }])],
@@ -329,6 +335,8 @@ rule(noStartWhileAFullTestRunIsDue, wordings["no-start-while-a-full-test-run-is-
   [
     ["a start before enough has landed", { due: NOT_DUE, timed: NO_TIMED }],
     ["a start where the run is due only since nothing else was to do", { due: due("nothing-else", 1), timed: NO_TIMED }],
+    ["a start while timed tests are due or running, where the plan has no full test run", { due: { due: false, why: "never" }, timed: FIRST }],
+    ["a start while timed tests are running, where the plan has no full test run", { due: { due: false, why: "never" }, timed: { is: "under-way", commit: B } }],
     ["a start while the timed tests wait for the build", { due: NOT_DUE, timed: { ...FIRST, now: false } }],
     ["a start after timed tests that failed, for their fix", { due: NOT_DUE, timed: { is: "failed", commit: B, why: "measured-again" } }],
     ["a start where it is not known whether a run is due", { due: { due: "not-known" }, timed: NO_TIMED }],
@@ -362,7 +370,8 @@ rule(noStartPastTheNextFullTestRun, wordings["no-start-past-the-next-full-test-r
     ["a plan that has it run at the end", { branch: { ...THREE, setting: { when: "end" } }, task: T1, open: [T2, T3] }],
     ["a run that is not building", { branch: { ...THREE, planIsApproved: false }, task: T1, open: [T2] }],
     ["a start the run that is due holds back already", { branch: BRANCH, task: T1, open: [T2] }],
-    ["a branch whose landings git did not list", { branch: { ...THREE, said: [ran(A, "not-read", false)] }, task: T1, open: [T2] }],
+    ["a branch whose landings git did not list", { branch: { ...THREE, said: [ran(A, "not-read", false)] }, task: T1, open: [T2, T3, idOf("task", "T4")] }],
+    ["such a branch where a full test run is due for want of other work", { branch: { ...THREE, ...QUIET, said: [ran(A, "not-read", false)] }, task: T1, open: [T2, T3, idOf("task", "T4")] }],
   ]);
 
 rule(fullTestRunIsTold, wordings["full-test-run-is-told"],

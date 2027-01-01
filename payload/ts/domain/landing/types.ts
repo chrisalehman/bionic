@@ -55,8 +55,8 @@ export type FullTestRunDue =
     readonly due: true; readonly commit: Id<"commit">; readonly command: string; readonly last: FullTestRun | null;
     /** As much has landed as the plan has land between two such runs, or there is nothing else to do. */
     readonly because: "landings" | "nothing-else";
-    /** The commits of the branch since the last one a full test run gave a result for. */
-    readonly landed: number;
+    /** The commits of the branch since the last one a full test run gave a result for. Null where git did not say, which is no reason to wait. */
+    readonly landed: number | null;
   }
   /**
    * It ran on the branch's head, one is under way, nothing that counts has landed since, or the plan has it run later or not at all, or
