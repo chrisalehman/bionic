@@ -35,6 +35,8 @@ const one = <T>(of: string, accepts: (found: unknown) => boolean): Shape<T> => (
 const isText = (found: unknown): found is string => typeof found === "string";
 
 export const text: Shape<string> = one("text", isText);
+/** Text with more in it than blanks, for a member that is looked for in another text or that a yes is given to: nothing would be found everywhere. */
+export const wordedText: Shape<string> = one("text", (found) => isText(found) && found.trim() !== "");
 /** A command's text. The compiler lets none be written but one whose secrets were covered; what is read was covered as it was written. */
 export const maskedText: Shape<MaskedText> = one("text", isText);
 /** From 0 up. */
