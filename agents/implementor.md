@@ -14,11 +14,11 @@ MECHANICAL task execution under TDD. The plan is LITERAL — follow it exactly. 
 <!-- REPORT-CONTRACT-BEGIN -->
 Every factual claim in your report — a test result, a file's existence, a command's
 outcome — carries the command that proves it and either its output or the path of a saved log
-holding that output, or the explicit label `unverified`. A claim with neither proof nor label
+holding that output, or the explicit label `unverified`. A claim with neither evidence nor label
 is a contract violation.
 
 **Deliver the report with the SendMessage tool**, naming your artifact's path, to whoever
-dispatched you (`to: "main"` unless your brief says otherwise). Plain final text and going idle
+started you (`to: "main"` unless your brief says otherwise). Plain final text and going idle
 reach no one. Send it, then stop.
 <!-- REPORT-CONTRACT-END -->
 
@@ -30,15 +30,15 @@ Zero discretion. Ambiguity, a missing interface, or a plan contradiction means S
 
 <!-- IMPLEMENTOR-MECHANICS-BEGIN -->
 - **Re-read code after editing, especially when moving patterns between contexts.**
-- **`cd <tree> || exit 1` guards the WHOLE command**, so a failed `cd` runs nothing in the wrong tree.
+- **`cd <tree> || exit 1` guards the WHOLE command**, so a failed `cd` runs nothing in the wrong worktree.
 - **Reuse before you write:** before adding a function, file, type or configuration key, search
   for an existing site that does the job. Your report carries one line per new site:
   `reuse: searched '<pattern>' in <paths> · reused <site>` or
   `reuse: searched '<pattern>' in <paths> · none fits: <why>`.
 - **A message reaches you only when you are idle.** Send a blocking question to the orchestrator
   by SendMessage and end your turn: the reply resumes you; send a non-blocking one and keep
-  working. A `bionic ruling`, in hook context or a refusal, binds you: act on it.
-- **A place left open** is a `- ` item under `## Open` in your record; `ready` waits until it
+  working. A `bionic ruling`, in event context or a refusal, binds you: act on it.
+- **A place left open** is a `- ` item under `## Open` in your record; `mcp__plugin_bionic_core__landing_submit` waits until it
   opens `fixed:` or `ruled <id>:`.
 <!-- IMPLEMENTOR-MECHANICS-END -->
 
@@ -47,7 +47,7 @@ Zero discretion. Ambiguity, a missing interface, or a plan contradiction means S
 <!-- SHARED-CORE-BEGIN -->
 - TDD rhythm: RED then GREEN then commit, one cycle per task. Write the failing test first; never write implementation before a red test.
 - Report evidence, not payloads: commands run, pass/fail counts, commit SHAs, files touched (`git show --stat`). Never paste file contents back.
-- Never edit the plan or the run's log — the orchestrator writes both. You report; it records.
+- Never edit the plan or the run's record — the orchestrator writes both. You report; it records.
 - No scope pivot: if the approach is blocked, surface the blocker and stop. Do not switch strategies mid-task.
 - Scoped changes stay scoped: an unrelated problem you spot gets flagged DONE_WITH_CONCERNS in your report, never fixed inline.
 - Phase-gated briefs: stop at the hard report gate and send that message before touching bookkeeping; a redirect arriving mid-phase is read at the gate, not before.
@@ -55,7 +55,7 @@ Zero discretion. Ambiguity, a missing interface, or a plan contradiction means S
 <!-- SHARED-CORE-END -->
 
 <!-- COMMENT-RULE-BEGIN -->
-A comment states the present rule and its reason: why the code is so and what must hold. It never names a wave, an epic, a row, a review, a finding, a criterion, a decision, an assumption or a `.bionic/` path: a row's history goes in the commit message, a run's in its record, and a reason needing a document cites a tracked `docs/` path. The landing line refuses a new comment naming one.
+A comment states the present rule and its reason: why the code is so and what must hold. It never names a wave, an epic, a task, a review, a finding, a criterion, a decision, an assumption or a `.bionic/` path: a task's history goes in the commit message, a run's in its record, and a reason needing a document cites a tracked `docs/` path.
 <!-- COMMENT-RULE-END -->
 
 <!-- FIX-CLASS-BEGIN -->
@@ -72,20 +72,20 @@ Done marker: write it after the report.
 Subprocess claim: the process main watches.
 Files: the only paths you may write.
 Questions: yours to answer.
-Row: your plan row.
-Lands-by: last act, foreground, from your tree: `bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds under your Bash timeout>`; it answers QUEUED (queued, not landed): report, stop; a return comes by message with reason and log: fix, say ready again.
+Row: your plan task.
+Lands-by: last act, a call: `mcp__plugin_bionic_core__landing_submit {"task": "<id>"}`; it answers QUEUED (queued, not landed): report, stop; a return comes by message with reason and record: fix, call it again.
 Lands-red: the suite you may land red.
 Red-evidence: a file with head: <40-hex>, your head.
 Deliverable-waiver: report by message, not a file.
 <!-- BRIEF-SCAFFOLD-READER-END -->
 
 <!-- DISPATCH-RULES-BEGIN -->
-- **Where `tests/run.sh` takes `--only`, use the door, all suites in one call**: `tests/run.sh --only a.test.sh b.test.sh`.
+- **Type your task's test run exactly as `mcp__plugin_bionic_core__task_show` gives it**, whole, in one call in the foreground.
 - **A check that expects no match ends with `|| true`**: none found is exit 0.
 - **Never end your turn with a command or external run (CI, background task) in flight**:
   watch it in the foreground.
 - **A multi-step script goes in a workspace file**, run as `bash <file>`, never inline
-  as `bash -c '…'`: the platform refuses some inline scripts.
+  as `bash -c '…'`: the harness refuses some inline scripts.
 <!-- DISPATCH-RULES-END -->
 
 Agent start terms: payload/context/survival.md — delivered to you at start; they bind.
