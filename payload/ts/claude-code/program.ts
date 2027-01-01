@@ -1,6 +1,7 @@
 // The whole program but its entry, which loads this file inside its catch. What stands here opens the project's store once, as the core
 // starts, and hands each call to what answers it.
 import { failed, type Result, succeeded } from "../core/result.ts";
+import { paragraphs } from "../core/text/paragraphs.ts";
 import { lateEntries } from "../events/answering.ts";
 import { HANDLERS } from "../events/handlers.ts";
 import type { CannotRun } from "../messages/cannot-run.ts";
@@ -27,7 +28,12 @@ async function openStore({ project, claudeHome }: Environment): Promise<Result<S
 /** An event's entrance is asked first, so a tool of the same name would never be reached. */
 function answerWith(store: Store): (call: IncomingCall, unwanted: AbortSignal) => Promise<Answer | null> {
   const means = { clock, store };
-  return async (call, unwanted) => (await answerEntrance(call, HANDLERS, means, unwanted, lateEntries(means))) ?? answerToolCall(call, means, unwanted);
+  return async (call, unwanted) => {
+    const ofEvent = await answerEntrance(call, HANDLERS, means, unwanted, lateEntries(means));
+    if (ofEvent !== null) return ofEvent;
+    const ofTool = await answerToolCall(call, means, unwanted);
+    return ofTool === null ? null : { text: paragraphs(ofTool.says), failed: ofTool.failed };
+  };
 }
 
 export async function openProgram(): Promise<Program> {

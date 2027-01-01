@@ -2,23 +2,13 @@
 // show and nothing is offered that it refuses.
 import type { ToolCallId } from "../core/ids.ts";
 import type { Json } from "../core/text/json.ts";
-import { type DeclaredMessage, wordingOfMessage } from "../messages/message.ts";
+import { wordingOfMessage } from "../messages/message.ts";
 import { wordingOfRule } from "../messages/rule.ts";
 import type { Wording } from "../messages/wording.ts";
 import type { Means, Working } from "../operations/apply.ts";
-import { type Caller, takeCaller } from "../operations/caller.ts";
+import { takeCaller } from "../operations/caller.ts";
+import type { ToolHandler } from "./handler.ts";
 import { setupVersion } from "./setup.ts";
-
-/** What a tool did, or why it did not, in one message. */
-export interface ToolAnswer {
-  readonly did: boolean;
-  readonly says: DeclaredMessage;
-}
-/** What a tool's handler is given: what it works with, and who calls. */
-export interface ToolCourse extends Working {
-  readonly caller: Caller;
-}
-export type ToolHandler = (course: ToolCourse) => Promise<ToolAnswer>;
 
 interface Line {
   /** Claude reads it to choose the tool. */
@@ -56,8 +46,9 @@ interface ToolCall {
   /** Null where the call names none. */
   readonly id: ToolCallId | null;
 }
+/** One wording for each rule that refused, or the one of what the tool did or did not do. */
 interface Answered {
-  readonly text: string;
+  readonly says: readonly Wording[];
   readonly failed: boolean;
 }
 
@@ -67,12 +58,11 @@ interface Answered {
  */
 export async function answerToolCall({ tool, arguments: given, id }: ToolCall, means: Means, unwanted: AbortSignal): Promise<Answered | null> {
   if (!isToolName(tool)) return null;
-  const refused = (why: readonly Wording[]): Answered => ({ text: why.join("\n\n"), failed: true });
   const working: Working = { ...means, over: unwanted };
   const caller = await takeCaller(id, tool, working);
-  if (!caller.ok) return refused(caller.error.map((one) => wordingOfRule(one)));
+  if (!caller.ok) return { says: caller.error.map((one) => wordingOfRule(one)), failed: true };
   const { takes, handler } = TOOLS[tool];
-  if (Object.keys(given).length > 0) return refused([wordingOfMessage({ message: "tool-arguments-unread", facts: { tool, takes } })]);
+  if (Object.keys(given).length > 0) return { says: [wordingOfMessage({ message: "tool-arguments-unread", facts: { tool, takes } })], failed: true };
   const { did, says } = await handler({ ...working, caller: caller.value });
-  return { text: wordingOfMessage(says), failed: !did };
+  return { says: [wordingOfMessage(says)], failed: !did };
 }

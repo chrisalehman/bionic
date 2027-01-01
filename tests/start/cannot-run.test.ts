@@ -134,7 +134,7 @@ describe("CANNOT-RUN", () => {
     const entry = join(SHIPPED, "ts/main.ts");
     const before = [...loadedWith(entry)].map((path) => relative(join(SHIPPED, "ts"), path)).sort();
     expect(before).toEqual([
-      "claude-code/answers.ts", "claude-code/limits.ts", "claude-code/protocol.ts", "claude-code/serve.ts", "core/ids.ts", "core/result.ts", "core/text/json.ts", "core/time.ts",
+      "claude-code/answers.ts", "claude-code/limits.ts", "claude-code/protocol.ts", "claude-code/serve.ts", "core/ids.ts", "core/result.ts", "core/text/json.ts", "core/text/paragraphs.ts", "core/time.ts",
       "events/outcome.ts", "events/table.ts", "formats/shape.ts", "main.ts", "messages/cannot-run.ts", "messages/wording.ts", "system/bun.ts", "system/clock.ts",
     ]);
   });
