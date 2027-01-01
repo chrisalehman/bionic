@@ -17,6 +17,7 @@ import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/
 import { protectedStoreInHome } from "../payload/ts/system/owned.ts";
 import { makeStore, namesKept, type Project, projectKey, protectedStoreOf, putClaim, putEntry, putWhole, readKept } from "../payload/ts/system/store.ts";
 import { code, fileCalls, sources, UNREAD } from "./shape/sources.ts";
+import { git } from "./support/host.ts";
 import { modeOf } from "./support/mode-of.ts";
 import { claimAt, claimText, entryOf, type Order, recordAt, type Work } from "./support/store-process.ts";
 import { valueOf } from "./support/value-of.ts";
@@ -99,10 +100,13 @@ function begin(order: Order): Process & { readonly ready: Promise<void> } {
   };
 }
 
-/** What a change gives in a process that may make no file longer than 2048 bytes, which is how the system ends a write on a full disk: with a part of it done. */
-function onAFullDisk(change: "putEntry" | "putClaim", at: OwnedPath, text: string): unknown {
-  const script = `process.on("SIGXFSZ", () => {}); const store = await import(${JSON.stringify(join(import.meta.dir, "../payload/ts/system/store.ts"))}); console.log(JSON.stringify(await store.${change}(${JSON.stringify(at)}, ${JSON.stringify(text)})));`;
-  const ran = spawnSync("/bin/sh", ["-c", "ulimit -f 4; exec \"$0\" --no-env-file --config=/dev/null -e \"$1\"", process.execPath, script], { encoding: "utf8" });
+/**
+ * What a change gives in a process that may make no file longer than 2048 bytes, which is how the system ends a write on a full disk:
+ * with a part of it done. The places are made where no file may hold a byte.
+ */
+function onAFullDisk(...[change, ...given]: readonly ["putEntry" | "putClaim", OwnedPath, string] | readonly ["makeStore", Project]): unknown {
+  const script = `process.on("SIGXFSZ", () => {}); const store = await import(${JSON.stringify(join(import.meta.dir, "../payload/ts/system/store.ts"))}); console.log(JSON.stringify(await store.${change}(...${JSON.stringify(given)})));`;
+  const ran = spawnSync("/bin/sh", ["-c", `ulimit -f ${change === "makeStore" ? 0 : 4}; exec "$0" --no-env-file --config=/dev/null -e "$1"`, process.execPath, script], { encoding: "utf8" });
   if (ran.stderr !== "") throw new Error(ran.stderr);
   return valueOf(readJson(ran.stdout));
 }
@@ -388,6 +392,51 @@ describe("PLACES", () => {
     } finally {
       process.umask(mask);
     }
+  });
+
+  // ---- what hides the project's folder from git
+
+  const ignoreOf = (project: Project): string => join(project.folder, ".bionic/.gitignore");
+  test("where the project had no folder of bionic's, git is told to pass the whole of it over, with a git folder and without", async () => {
+    for (const kind of ["git", "no git"] as const) {
+      const project = world("no git");
+      if (kind === "git") git(project.folder, "init", "-q");
+      valueOf(await makeStore(kind === "git" ? { ...project, gitFolder: succeeded(join(project.folder, ".git")) } : project));
+      expect([readFileSync(ignoreOf(project), "utf8"), readdirSync(join(project.folder, ".bionic")).sort()]).toEqual(["*\n", [".gitignore", "state"]]);
+      if (kind === "no git") git(project.folder, "init", "-q");
+      expect(git(project.folder, "status", "--porcelain", "--untracked-files=all")).toBe("");
+      // Without the file git shows the folder as new.
+      writeFileSync(ignoreOf(project), "");
+      expect(git(project.folder, "status", "--porcelain")).toBe("?? .bionic/");
+    }
+  });
+  test("where the folder stood before, what it holds is the person's: a file of other words is left alone, and one that was taken away stays away", async () => {
+    for (const text of ["docs/tmp\n", "", null]) {
+      const project = world();
+      mkdirSync(join(project.folder, ".bionic"));
+      if (text !== null) writeFileSync(ignoreOf(project), text);
+      valueOf(await makeStore(project));
+      expect({ text, there: readdirSync(join(project.folder, ".bionic")).sort() }).toEqual({ text, there: [...(text === null ? [] : [".gitignore"]), "state"] });
+      if (text !== null) expect(readFileSync(ignoreOf(project), "utf8")).toBe(text);
+    }
+    // And made again it is left as it stands by then.
+    const project = world();
+    valueOf(await makeStore(project));
+    writeFileSync(ignoreOf(project), "mine\n");
+    valueOf(await makeStore(project));
+    expect(readFileSync(ignoreOf(project), "utf8")).toBe("mine\n");
+  });
+  test("of many processes that make the places at once each gets them, and the file is there once and whole", async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const project = world();
+      const processes = await together(project, upTo(20).map((): Work => ({ does: "make" })));
+      expect(await Promise.all(processes.map((one) => one.ended))).toEqual(processes.map(() => 0));
+      expect([readFileSync(ignoreOf(project), "utf8"), readdirSync(join(project.folder, ".bionic")).sort(), processes.map(({ said }) => said)]).toEqual(["*\n", [".gitignore", "state"], processes.map(() => ["made"])]);
+    }
+  }, LONG);
+  test("where the file cannot be written it is said", async () => {
+    const project = world();
+    expect(onAFullDisk("makeStore", project)).toEqual({ ok: false, error: { path: ignoreOf(project), code: "EFBIG" } });
   });
 
   test("a project with no git folder has its protected store in the home store, under its key, its owner's alone", async () => {

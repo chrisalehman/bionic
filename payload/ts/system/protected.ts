@@ -18,10 +18,30 @@ export type Lies =
   /** The path, or the place it would be held against, could not be read. Nobody may take it for outside. */
   | { readonly lies: "not-known"; readonly because: NotOwned | Unread };
 
+/** A place that is protected though no store is proved there: what comes to stand in it may be taken for the store. */
+interface Unproved {
+  /** Where it leads, or null where that cannot be told either. */
+  readonly at: string | null;
+  readonly because: NotOwned | Unread;
+}
+/** What stands at such a place says where the store is. */
+const LEADS = "leads-to-the-store";
+
 export function whereLies({ access, path }: Change, project: Project): Lies {
   if (!isAbsolute(path)) return { lies: "not-known", because: { kind: "protected-store", path, why: "not-a-whole-path" } };
-  const { inGit, inHome } = protectedPlacesOf(project);
-  const answers = spotsOf(path).map((spot): Lies => (spot.ok ? spotLies(access, spot.value, [inGit, inHome]) : { lies: "not-known", because: spot.error }));
+  const { inGit, inHome, planted, leads } = protectedPlacesOf(project);
+  const places = [inGit, inHome, ...planted];
+  const proved = places.flatMap((place) => (place.ok ? [place.value.path] : []));
+  const unproved = [
+    ...places.flatMap((place): readonly Unproved[] => {
+      if (place.ok) return [];
+      const at = resolved(place.error.path);
+      return [{ at: at.ok ? at.value : null, because: place.error }];
+    }),
+    // Where a link stands it is the link that leads there, and not what it points at.
+    ...leads.map((at): Unproved => ({ at, because: { path: at, code: LEADS } })),
+  ];
+  const answers = spotsOf(path).map((spot): Lies => (spot.ok ? spotLies(access, spot.value, proved, unproved) : { lies: "not-known", because: spot.error }));
   return answers.find(({ lies }) => lies === "inside") ?? answers.find(({ lies }) => lies === "not-known") ?? { lies: "outside" };
 }
 
@@ -36,18 +56,14 @@ function spotsOf(path: string): readonly Result<string, Unread>[] {
   });
 }
 
-/** The same of one resolved spot, with the two places the project's own store may stand in. */
-function spotLies(access: Change["access"], spot: string, own: readonly Result<{ readonly path: string }, NotOwned | Unread>[]): Lies {
+/** The same of one resolved spot, with the places the project's own store may stand in. */
+function spotLies(access: Change["access"], spot: string, proved: readonly string[], unproved: readonly Unproved[]): Lies {
   if (liesInProtectedStore(spot)) return { lies: "inside" };
   const takes = (place: string): boolean => access === "delete" && holds(spot, place);
-  if (own.some((place) => place.ok && takes(place.value.path))) return { lies: "inside" };
-  for (const place of own) {
-    if (place.ok) continue;
-    // What is wrong there may be mended, and the store then found with what was put in it before.
-    const at = resolved(place.error.path);
-    if (!at.ok || holds(at.value, spot) || (takes(at.value) && isThere(at.value))) return { lies: "not-known", because: place.error };
-  }
-  return { lies: "outside" };
+  if (proved.some(takes)) return { lies: "inside" };
+  // What is wrong there may be mended, and the store then found with what was put in it before.
+  const one = unproved.find(({ at }) => at === null || holds(at, spot) || (takes(at) && isThere(at)));
+  return one === undefined ? { lies: "outside" } : { lies: "not-known", because: one.because };
 }
 
 function isThere(path: string): boolean {
