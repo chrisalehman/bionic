@@ -384,17 +384,17 @@ describe("GIT-CHILD", () => {
     expect(ran()).toEqual(["address"]);
   }, LIMIT);
 
-  /** A repository that says what it lacks is to be had from another one, a folder on this disk, with what its settings add to that. */
-  function lacking(folder: string, settings: readonly (readonly [name: string, value: string])[] = []): { readonly far: string; readonly missing: Commit; readonly has: () => boolean } {
-    const far = fresh();
-    git(far, "init", "-q");
-    writeFileSync(join(far, "far.txt"), "far\n");
-    git(far, "add", ".");
-    git(far, "-c", "user.name=A Test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "what is missing");
-    git(far, "config", "uploadpack.allowAnySHA1InWant", "true");
-    for (const [name, value] of [["core.repositoryformatversion", "1"], ["extensions.partialClone", "far"], ["remote.far.promisor", "true"], ["remote.far.url", far], ...settings] as const) git(folder, "config", name, value);
-    const missing = at(far, "HEAD");
-    return { far, missing, has: () => spawnSync("git", ["--no-lazy-fetch", "cat-file", "-e", `${missing}^{tree}`], { cwd: folder }).status === 0 };
+  /** A repository that says what it lacks is to be had from a code host, a folder on this disk, with what its settings add to that. */
+  function lacking(folder: string, settings: readonly (readonly [name: string, value: string])[] = []): { readonly bare: string; readonly missing: Commit; readonly has: () => boolean } {
+    const { bare, clone } = codeHost();
+    writeFileSync(join(clone, "far.txt"), "far\n");
+    git(clone, "add", ".");
+    git(clone, "commit", "-q", "-m", "what is missing");
+    git(clone, "push", "-q", "origin", "main");
+    git(bare, "config", "uploadpack.allowAnySHA1InWant", "true");
+    for (const [name, value] of [["core.repositoryformatversion", "1"], ["extensions.partialClone", "far"], ["remote.far.promisor", "true"], ["remote.far.url", bare], ...settings] as const) git(folder, "config", name, value);
+    const missing = at(bare, "HEAD");
+    return { bare, missing, has: () => spawnSync("git", ["--no-lazy-fetch", "cat-file", "-e", `${missing}^{tree}`], { cwd: folder }).status === 0 };
   }
   /** Puts a git before the real one that knows nothing of `GIT_NO_LAZY_FETCH`, as those before 2.45 do not. */
   function beforeLazyFetches(): void {
@@ -411,8 +411,8 @@ describe("GIT-CHILD", () => {
           const other = fresh();
           git(other, "init", "-q");
           const bundle = join(fresh(), "far.bundle");
-          const { far, missing, has } = lacking(one.clone, [...(bundled ? [["fetch.bundleURI", bundle] as const] : []), ...(named ? [["core.alternateRefsCommand", program("refs", "exit 0")] as const] : [])]);
-          git(far, "bundle", "create", "-q", bundle, "--all");
+          const { bare, missing, has } = lacking(one.clone, [...(bundled ? [["fetch.bundleURI", bundle] as const] : []), ...(named ? [["core.alternateRefsCommand", program("refs", "exit 0")] as const] : [])]);
+          git(bare, "bundle", "create", "-q", bundle, "--all");
           appendFileSync(join(one.clone, ".git/objects/info/alternates"), `${join(other, ".git/objects")}\n`);
           if (isOld) beforeLazyFetches();
           for (const command of [
@@ -434,9 +434,9 @@ describe("GIT-CHILD", () => {
       const { clone } = repository();
       const folder = isNested ? join(clone, "x") : clone;
       if (isNested) git("/", "init", "-q", folder);
-      const { far, missing, has } = lacking(folder);
+      const { bare, missing, has } = lacking(folder);
       // Of the commit it stands at it has the commit alone, and not the files.
-      spawnSync("git", ["hash-object", "-w", "-t", "commit", "--stdin"], { cwd: folder, input: spawnSync("git", ["cat-file", "commit", missing], { cwd: far }).stdout });
+      spawnSync("git", ["hash-object", "-w", "-t", "commit", "--stdin"], { cwd: folder, input: spawnSync("git", ["cat-file", "commit", missing], { cwd: bare }).stdout });
       git(folder, "update-ref", "--no-deref", "HEAD", missing);
       if (isNested) git(clone, "update-index", "--add", "--cacheinfo", `160000,${missing},x`);
       expect(await ask(COMMANDS.status(clone))).toMatchObject(failed({ why: "refused" }));
