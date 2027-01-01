@@ -25,7 +25,7 @@ describe("REMOVAL", () => {
     // Its table says what each program does to files.
     ["payload/ts/domain/shell-command/files-touched.ts", []],
     // Its cases are commands, each given to that module as a text.
-    ["tests/domain/shell-command/files-touched.test.ts", ['"../../preload.ts"', '{ describe, expect, test } from "bun:test"', '{ readFileSync } from "node:fs"', '{ join } from "node:path"', '{ ROOT } from "../../../tools/ts/sandbox.ts"', '{ some } from "../../support/seeded.ts"']],
+    ["tests/domain/shell-command/files-touched.test.ts", ['"../../preload.ts"', '{ describe, expect, test } from "bun:test"', '{ readFileSync } from "node:fs"', '{ join } from "node:path"', '{ ROOT } from "../../../tools/ts/sandbox.ts"', '{ code, sources } from "../../shape/sources.ts"', '{ some } from "../../support/seeded.ts"']],
     // Its inputs are commands that the shell's own reader and the new one are asked about, and the helper it takes is what starts the shell.
     ["tests/compare/command.test.ts", ['"../preload.ts"', '{ describe, expect, test } from "bun:test"', '{ fileAt, filesAt, FINAL_BUILD } from "../../tools/ts/recorded.ts"', '{ some } from "../support/seeded.ts"', '{ shellAnswers } from "./tool.ts"']],
   ]);
