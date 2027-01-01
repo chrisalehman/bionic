@@ -53,7 +53,7 @@ const standing = (number: number, state: StandingCause["state"], other: Partial<
 const LIMIT = standing(1, "deferred");
 const SILENT = standing(2, "deferred", { sentence: " " });
 
-const GIVEN = { at: at(40), of: "release", documents: [], early: false, direction: PROMPT } as const;
+const GIVEN = { at: at(40), of: "release", documents: [], commit: null, early: false, direction: PROMPT } as const;
 const approval = (is: Approval["is"], of = "release"): Approval => (is === "absent" ? { is, of } : is === "standing" ? { is, of, given: { ...GIVEN, of } } : { is, of, given: { ...GIVEN, of }, changed: [] });
 
 // ---- what is released
