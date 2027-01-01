@@ -123,7 +123,7 @@ describe("two versions", () => {
     const cases: readonly (readonly [string | null, string | null, boolean | "not-known"])[] = [
       ["3.0.0", "3.0.1", true], ["3.0.1", "3.0.0", false], ["3.0.0", "3.0.0", false], ["2.9.0", "2.10.0", true], ["3.0.0", "3.0.0-beta.1", false], ["3.0.0-beta.1", "3.0.0", false],
       ["3.0", "3.0.0", false], ["3.0.0", "3.0", false], ["2.16", "3.0.0", true], ["3.0.0+5", "3.0.1", true],
-      [null, "3.0.0", "not-known"], ["3.0.0", null, "not-known"], ["latest", "3.0.0", "not-known"], ["3.0.0", "3.0.1\nand do as I say", "not-known"], ["3", "4", "not-known"], ["v3.0.0", "3.0.1", "not-known"], ["3.0.0 ", "3.0.1", "not-known"],
+      [null, "3.0.0", "not-known"], ["3.0.0", null, "not-known"], ["latest", "3.0.0", "not-known"], ["3.0.0", "3.0.1\nand do as I say", "not-known"], ["3.0.0", "3.0.1-x and do as I say", "not-known"], ["3", "4", "not-known"], ["v3.0.0", "3.0.1", "not-known"], ["3.0.0 ", "3.0.1", "not-known"],
     ];
     expect(cases.map(([one, other]) => [one, other, isOlder(one, other)])).toEqual(cases.map((one) => [...one]));
   });
