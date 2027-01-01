@@ -41,7 +41,13 @@ afterAll(() => {
 });
 
 const taken: string[] = [];
-const record = async (path: string): Promise<void> => { taken.push(path); };
+/** What is to go stands under a fresh name beside the one it had. It is known here by that one, and put back under it. */
+const record = async (path: string): Promise<void> => {
+  const had = path.replace(/\.[0-9a-f-]{36}$/, "");
+  expect(path).not.toBe(had);
+  taken.push(had);
+  renameSync(path, had);
+};
 /** Why the removal refused, or what it said, and what reached the recorder. */
 async function asked(at: OwnedPath): Promise<{ readonly said: string; readonly taken: readonly string[] }> {
   taken.length = 0;
