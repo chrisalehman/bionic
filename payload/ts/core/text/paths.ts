@@ -11,3 +11,7 @@ export const isUnder = (folder: string, path: string): boolean => path !== folde
 export const isWithin = (folder: string, path: string): boolean => path === folder || isUnder(folder, path);
 /** The last part of a path: the name of a file without its folders. Empty where the path ends in a slash. */
 export const nameIn = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+/** The folder a whole path lies in, by its text. The top of the disk lies in itself. */
+export const folderOf = (path: string): string => path.slice(0, path.lastIndexOf("/")) || "/";
+/** A whole path with each `..` taken with the part before it, by its text alone: as a shell keeps its folder, and as a program does that hands the system no path that goes up. */
+export const unfolded = (path: string): string => `/${path.split("/").reduce<readonly string[]>((kept, part) => (part === "" || part === "." ? kept : part === ".." ? kept.slice(0, -1) : [...kept, part]), []).join("/")}`;
