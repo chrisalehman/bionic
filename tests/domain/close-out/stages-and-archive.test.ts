@@ -422,7 +422,7 @@ describe("row-of-a-wave", () => {
   });
   test("has no number where the wave says that it recorded none, in the words the step of the documents takes", () => {
     for (const records of [["none — nothing was decided"], ["none: it mends a", "b"], ["none"]]) expect(row({ records })?.records).toEqual([]);
-    for (const records of [["none — nothing was decided"], ["n/a"], ["—"], ["None"], ["adrs/adr-040-a.md"]]) {
+    for (const records of [["none — nothing was decided"], ["n/a"], ["—"], ["None"], ["adrs/adr-040-a.md"], ["adrs/adr-040-a.md", "none beside it"]]) {
       const isTakenAsNone = releaseNamesItsDecisionRecords.decide({ step: 7, before: "commit", records, absent: records }) === null;
       expect({ records, isNone: row({ records })?.records.length === 0 }).toEqual({ records, isNone: isTakenAsNone });
     }
