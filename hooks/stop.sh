@@ -93,13 +93,16 @@ case "$EVENT" in
 esac
 
 stop_late_arm "$EVENT"
-# One fold for the whole turn end.
-if bionic_need proof.sh proof_hold_begin && proof_hold_begin; then trap 'proof_hold_end; bionic_deadline_stop' EXIT; fi
+# Before any check, so an end killed in its first is counted.
+stop_begin "$EVENT" 2>/dev/null
+# One fold for the whole turn end; the checks are timed through a file in it.
+if bionic_need proof.sh proof_hold_begin && proof_hold_begin; then
+  trap 'proof_hold_end; bionic_deadline_stop' EXIT
+  { : > "$BIONIC_HELD/steps"; } 2>/dev/null && BIONIC_STEP_FILE="$BIONIC_HELD/steps"
+fi
 
-# Every stop is recorded before the guard, the re-entry included: it is the one that sees the
-# launches made in answer to a refusal. The recorder prints nothing and refuses nothing.
-BIONIC_DUTY=stop_fill_ledger
-stop_fill_ledger "$EVENT" 2>/dev/null
+# Before the guard, the re-entry included: it is the one that sees the launches made in answer to a refusal.
+bionic_step stop_fill_ledger "$EVENT" 2>/dev/null
 
 # A re-entry passes; an agent's is recorded by the landing arm.
 if [ "$(bionic_jq .stop_hook_active)" = "true" ]; then
@@ -114,4 +117,7 @@ else
   _st_rc=$?
 fi
 bionic_deadline_disarm
+# The hold ends first, so the line has no held answer to drop.
+! declare -F proof_hold_end >/dev/null 2>&1 || proof_hold_end
+stop_end "$EVENT"
 exit $_st_rc

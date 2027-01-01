@@ -242,7 +242,7 @@ for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$n
 printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\n' >> "$(run_log "$NP")"
 printf 'version=1\nkind=preflight-attestation\nsession_id=%s\nwritten_at=1785790000\nrepo=%s\n' "$SID" "$NR" > "$NR/.bionic/tmp/preflight-$SID.state"
 chmod 600 "$NR/.bionic/tmp/preflight-$SID.state"
-printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$NR/.bionic/tmp/watch-$SID.state"
+watch_rested "$NR" "$SID"
 : > "$TMPROOT/wall.jsonl"
 WALL="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 # No reader counts the wall's `launching` and `refused` lines, so WROW reads past them.
@@ -671,7 +671,7 @@ RVP="$(plan_fixture --current 6 "$RV/.bionic/docs/plans/epic-99-fixture/wave-01-
 awk -F'|' -v OFS='|' -v b="$RV_BASE" '/^rigor: / { print "rigor: double"; next } /^base-sha: / { print "base-sha: " b; next }
   $2 ~ /^ T[1-3] $/ { a = $9; sub(/,.*/, "", a); sub(/^ +/, "", a); $10 = " " a " " } { print }' "$RVP" > "$RVP.n" && mv "$RVP.n" "$RVP"
 printf '\n## T1 — The critic reads it\n\nRead the build.\n\n## T2 — The auditor reads it\n\nRead the proof.\n\n## T3 — Both read it\n\nRead both.\n' >> "$RVP"
-seal_fixture "$RVP" "$(run_log "$RVP")"; bind_marker "$RV" "$RVP"
+seal_fixture "$RVP" "$(run_log "$RVP")"; bind_marker "$RV" "$RVP"; watch_rested "$RV" "$SID"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$RVP"
 RV_SUM="$(cksum < "$RVP")"; RVBD="$RV/.bionic/docs/$RV_REC/briefs"
 rv_type() { printf '%s\n' "$OUT" | sed -n 's/.*"subagent_type": *"\([^"]*\)".*/\1/p' | head -1; }
@@ -741,29 +741,28 @@ done
 
 section "§FIX-RECORD: a fix whose record lacks its class or a planted case is refused at its landing (AC-12.2)"
 # FIXTURE FIDELITY: §FIX-CLASS's world; the record in the wave's record folder, where the landing reads a task's
-# record; the landing's own reader and its publish, from line.sh.
+# record; the landing's own reader, and the walk of its checks the publish makes under its lock, from line.sh, over a
+# change of nothing, so the guard has nothing to refuse.
 # fails-when: the check accepts a record with class: and no planted:, or one with neither; a fix whose record names both
 # is held; a row born of no finding is asked for either; or the publish lands a fix whose record lacks one.
 FR_DIR="$FC/.bionic/docs/record/wave-01-fixture"; FR_LINE="$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh"
 fr_lacks() { bash -c '. "$1" && line_fix_lacks "$2" "$3"' _ "$FR_LINE" "$FCP" "$1" 2>&1; }
-fr_publish() { bash -c '. "$1" && line_publish "$2" "$3"; echo "rc=$?"' _ "$FR_LINE" "$FCP" "$1" 2>&1; }
+fr_publish() { bash -c '. "$1" && h="$(git -C "$4" rev-parse HEAD)" && line_checks_run publish "$2" "$4" "$3" "$h" "$h" "$4" x x; echo "rc=$? why=$LINE_RET_WHY"' _ "$FR_LINE" "$FCP" "$1" "$FC" 2>&1; }
 rm -f "$FR_DIR/T2.md"
 expect_eq "FR-1 a fix born of a finding with no record lacks both lines" "$(printf '%s\n' class planted)" "$(fr_lacks T2)"
 printf '# T2\n\nclass: a writer that drops its error\n' > "$FR_DIR/T2.md"
 expect_eq "FR-2 a record that names the class and no planted case lacks the planted line" "planted" "$(fr_lacks T2)"
 FR_OUT="$(fr_publish T2)"
-expect_contains "FR-2b …and the publish refuses it (exit 2), naming the row and the line it lacks" \
+expect_contains "FR-2b …and the publish's checks refuse it (exit 1), naming the row and the line it lacks" \
   "REFUSED reason=fix-class row=T2" "$FR_OUT"
 expect_contains "FR-2c …saying the line it lacks" "T2.md lacks planted:" "$FR_OUT"
-expect_contains "FR-2d …the refusal's end" "rc=2" "$FR_OUT"
+expect_contains "FR-2d …and the return is to be written under the check's name" "rc=1 why=record" "$FR_OUT"
 printf '# T2\n\n  class: indented, so not the line\nplanted: lib/f3.sh:4 a third writer — tests/a.test.sh caught it\n' > "$FR_DIR/T2.md"
 expect_eq "FR-3 a class: line that is not flush left is no class" "class" "$(fr_lacks T2)"
 printf '# T2\n\nclass: a writer that drops its error\nplanted: lib/f3.sh:4 a third writer — tests/a.test.sh caught it\n' > "$FR_DIR/T2.md"
 expect_eq "FR-4 a record naming both lacks nothing (FR-1 read the same check)" "" "$(fr_lacks T2)"
 FR_OUT="$(fr_publish T2)"
-expect_contains "FR-4b …and the publish goes past the record: it is refused for another cause (FR-2b read the same publish)" \
-  "rc=" "$FR_OUT"
-expect_absent "FR-4c …never this one" "reason=fix-class" "$FR_OUT"
+expect_eq "FR-4b …and the publish's checks all pass (FR-2b read the same walk)" "rc=0 why=" "$FR_OUT"
 rm -f "$FR_DIR/T1.md"
 expect_eq "FR-5 a row born of no finding lacks nothing, with no record at all (FR-1 read the same check)" "" "$(fr_lacks T1)"
 
@@ -803,6 +802,7 @@ for i in "$(grep '^U1: ' <<< "$RU_PUT")" "$RU_WR"; do
 done
 i="$(grep -v '^| T[23] |' "$FCP")"; printf '%s\n' "$i" > "$FCP"
 i="$(run_log "$FCP")"; k="$(grep -v 'ev=born' "$i")"; printf '%s\n' "$k" > "$i"
+for k in 1 2; do fr_call "$FC_EV#$k" fix orchestrator 2026-10-04T12:05:00Z; done >> "$i"
 poke "$FC" task-add --findings "$FC_EV"; RU_G="$(grep -cFx "$RU_F reused <site>" <<< "$OUT")"
 ta_put "$FCP" "$(grep '^| T' <<< "$OUT")"; awk '/^## T/ { f = 1 } /^poker:/ { f = 0 } f' <<< "$OUT" >> "$FCP"
 poke "$FC" task-add --findings "$FC_EV"

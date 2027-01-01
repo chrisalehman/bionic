@@ -1,4 +1,5 @@
 {
+  "modules": ["../scripts/watch.ts"],
   "hooks": {
     "PreToolUse": [
       {
@@ -141,8 +142,7 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh",
-            "asyncRewake": true,
-            "timeout": 86400
+            "async": true
           }
         ]
       }
@@ -158,8 +158,7 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh",
-            "asyncRewake": true,
-            "timeout": 86400
+            "async": true
           }
         ]
       }
@@ -170,8 +169,18 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh",
-            "asyncRewake": true,
-            "timeout": 86400
+            "async": true
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh --hand",
+            "timeout": 10
           }
         ]
       }
@@ -220,8 +229,7 @@
           {
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh",
-            "asyncRewake": true,
-            "timeout": 86400
+            "async": true
           }
         ]
       }
