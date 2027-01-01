@@ -18,10 +18,12 @@ import { instead, planted, session, storeOf, type World, world } from "./planted
 /** The test runner's own, which has no type for what it gives back. */
 const containing: (text: string) => unknown = expect.stringContaining;
 
-const hangs = instead('=> "not-built"', '=> new Promise((end) => setTimeout(end, 30_000, "not-built"))');
+/** In place of the handlers of these events, whatever they do, one that does not end. */
+const hang = (...names: readonly EventName[]) => (list: string): string =>
+  `${list}\nfor (const name of ${JSON.stringify(names)}) Object.assign(HANDLERS, { [name]: () => new Promise((end) => setTimeout(end, 30_000, "not-built")) });\n`;
 /** The plugin with two guardrails and one open event that do not end, and whose time is over after a second. */
 const hanging = (): string => planted({
-  "ts/events/before-task-stop.ts": hangs, "ts/events/command-page-expanded.ts": hangs, "ts/events/turn-end.ts": hangs,
+  "ts/events/handlers.ts": hang("before-task-stop", "command-page-expanded", "turn-end"),
   "ts/events/table.ts": instead("MARGIN_SECONDS = 3", "MARGIN_SECONDS = 9"),
 });
 const LATE = { decision: "refused", reasons: [containing("could not decide within 1 second")], entries: [{ came: "answer" }] };
