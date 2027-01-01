@@ -1521,14 +1521,12 @@ qu_look() {  # <id> — the requests one look under the lock reads
       grep -c . "$D/rs.ids" ) >> $D/q.l; done; cat $D/q.l
 }
 qu_name() { local i; for i in $(seq 1 "$QN"); do [ "$(req_of "w$i")" != "$1" ] || echo "w$i"; done; }
-qu_to() {  # <name> <n> — yes when its last look under the lock came within <n> polls of its line count in qu.at
-  awk -v n="$(awk -v f="$D/$1.count" '$2 == f { print $1 }' "$D/qu.at")" -v b="$2" 'NR > n + 0 && /^look$/ { c++ }
-    NR > n + 0 && /^scan$/ { s = c + 0; z = 1 } END { if (z && s <= b) print "yes" }' "$D/$1.count" 2>/dev/null
+qu_to() {  # <name> <n> — yes when its last look under the lock came within <n> polls of its line count in qu.at,
+  # or of its last wait for the lock that ran out
+  awk -v n="$(awk -v f="$D/$1.count" '$2 == f { print $1 }' "$D/qu.at")" -v b="$2" 'NR > n + 0 && /^look$/ { c = p == "lock" ? 0 : c + 1 }
+    NR > n + 0 && /^scan$/ { s = c + 0; z = 1 } { p = $0 } END { if (z && s <= b) print "yes" }' "$D/$1.count" 2>/dev/null
 }
-qu_room() {  # room for one, the line count taken with it under the lock: a decision under way would read the new load
-  ( . "$GATE_LIB" 2>/dev/null; _gate_store || exit 1; until _gate_lock; do :; done   # and leave no scan past the count
-    wc -l "$D"/w*.count > "$D/qu.at"; busy 3.1; world_tick 1; _gate_unlock )
-}
+qu_rest() { local i; for i in $(seq 1 "$QN"); do [ "w$i" = "$2" ] || "$1" "$(cat "$D/w$i.pid")"; done; }   # <verb> <all but>
 wait_for 60 qu_in; qu_from; wait_for 120 qu_polls 30   # each has looked with all thirty filed
 qu_from; wait_for 60 qu_polls 10; QU_R1="$(qu_rate)"
 expect_true "QU.1 thirty waiting, none admitted, no room: about two locks a poll, the head's and one ($QU_R1)" qu_rate
@@ -1539,14 +1537,14 @@ QU_A="$(qu_look "$QU_ID")"
 expect_regex "QU.3a a look reads the open, and two thousand closed are kept beside them" '^[1-9][0-9]*\|2000$' "$QU_B|$(ls "$P" | grep -c '^[1-3]...$')"
 expect_eq "QU.3 a look reads as many with the closed kept, and none of them" "$QU_B" "$QU_A"
 read -r QU_H < "$BIONIC_GATE_DIR/head"; QU_HN="$(qu_name "$QU_H")"
-qu_room; wait_for $((QN * 4)) has "$QU_HN.rc"   # room for one: 3.2 less 3.1
+# Room for one, 3.2 less 3.1, under the lock. The rest are stopped first: a head they keep from the lock is passed.
+( . "$GATE_LIB" 2>/dev/null; _gate_store || exit 1; until _gate_lock; do :; done
+  qu_rest stop_tree "$QU_HN"; busy 3.1; wc -l "$D"/w*.count > "$D/qu.at"; _gate_unlock )
+wait_for $((QN * 4)) has "$QU_HN.rc"
 expect_eq "QU.4 room for one: the head named ($QU_HN) is admitted at its next poll (rc|at most one)" "0|yes" "$(rc_of "$QU_HN")|$(qu_to "$QU_HN" 1)"
-busy 16; world_tick 1
 QU_S="$(for i in $(seq 1 "$QN"); do [ "w$i" = "$QU_HN" ] || req_of "w$i"; echo; done | grep . | sort -n | head -n 1)"; QU_SN="$(qu_name "$QU_S")"
-# A look reads the cores in use before it takes the lock: one that read 3.1 decides before the room is given back.
-wait_for 60 tu_looks "$QU_SN" $(($(grep -c '^look$' "$D/$QU_SN.count") + 2)); release "$QU_HN"
-wait_for 20 stopped_free "$(cat "$D/$QU_SN.pid")" || no "QU.5 $QU_SN never stopped"
-QU_W=$(( QN - 2 )); qu_room   # N: waiting, less the head
+release "$QU_HN"; world_tick 1; wc -l "$D"/w*.count > "$D/qu.at"; qu_rest cont_tree "$QU_SN"
+QU_W=$(( QN - 2 ))   # N: waiting, less the head
 qu_any() { local i; for i in $(seq 1 "$QN"); do [ "w$i" != "$QU_HN" ] && [ "w$i" != "$QU_SN" ] && has "w$i.rc" && { QU_P="w$i"; return 0; }; done; return 1; }
 QU_P=''; wait_for $((QN * 6)) qu_any
 expect_eq "QU.5 the next head ($QU_SN) stopped: passed, one admitted within 3N polls, N $QU_W (rc|passed=|within)" \
