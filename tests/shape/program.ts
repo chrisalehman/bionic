@@ -353,6 +353,12 @@ export async function typeGiven({ checker }: Project, source: Source | undefined
   const symbol = module === undefined ? undefined : await checker.getMemberInModuleExports(module, name);
   return symbol === undefined ? null : checker.getDeclaredTypeOfSymbol(symbol);
 }
+/** What a map holds for a key, worked out where it holds nothing yet. */
+export function getOr<K, V>(all: Map<K, V>, key: K, make: () => V): V {
+  const found = all.get(key) ?? make();
+  all.set(key, found);
+  return found;
+}
 /** What is worked out when it is first asked for, and once. */
 export function once<T>(work: () => Promise<T>): () => Promise<T> {
   let done: Promise<T> | null = null;

@@ -17,6 +17,7 @@ const MAY: readonly (readonly [place: string, use: "parse" | "stringify", why: s
   ["messages/", "stringify", "a wording quotes what a person wrote, and a wording is kept nowhere"],
   ["claude-code/protocol.ts", "parse", "the one reader of what Claude Code sends"],
   ["claude-code/", "stringify", "what Claude Code sent is handed on as it came"],
+  ["tool-calls/arguments.ts", "stringify", "two forms of one argument are the same where their texts are"],
   ["system/gh.ts", "parse", "what gh prints, which is no file of bionic's"],
 ];
 /** Where the writers of a line and of a file of JSON stand, and what may take them: the formats, what speaks the harness's protocol, and the digest of a value, which is taken of its line. */

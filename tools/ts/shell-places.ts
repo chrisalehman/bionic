@@ -12,11 +12,9 @@
 //
 // The finding errs to too many: a text that only may go into a refusal is a place. It does not see a refusal without words.
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { MODULES } from "./modules.ts";
+import { writeFileSync } from "node:fs";
+import { type List, type Lists, LISTS, pathOf, readLists } from "./place-lists.ts";
 import { fileAt, filesAt, FINAL_BUILD } from "./recorded.ts";
-import { ROOT } from "./sandbox.ts";
 
 // ---- the shell's commands
 
@@ -460,14 +458,6 @@ export function placesIn(files: readonly (readonly Command[])[]): readonly Place
 
 // ---- the files
 
-/** The files of places: one a module, and one for the places that have none yet. */
-export const LISTS = [...MODULES, "unplaced"] as const;
-export type List = (typeof LISTS)[number];
-/** The lines of each file. */
-export type Lists = ReadonlyMap<List, readonly string[]>;
-
-const FOLDER = join(ROOT, "rules/shell-places");
-
 /** Every place of the final build: of its hooks, its scripts and its setup, and not of its tests or what only builds it. */
 export function findPlaces(): readonly Place[] {
   const files = filesAt(FINAL_BUILD).filter((path) => path.endsWith(".sh") && !/^(?:tests|tools|agents-src)\//.test(path));
@@ -476,9 +466,6 @@ export function findPlaces(): readonly Place[] {
 /** A place as a line of its file, before what carries it. */
 export const lineOf = ({ file, line, fn, kind, said }: Place): string =>
   [file, line, fn === "" ? "-" : fn, createHash("sha256").update(said).digest("hex").slice(0, 12), kind].join("\t");
-
-const pathOf = (list: string): string => join(FOLDER, `${list}.tsv`);
-export const readLists = (): Lists => new Map(LISTS.map((list) => [list, readFileSync(pathOf(list), "utf8").split("\n").filter((line) => line !== "")]));
 
 /** The files as they must stand for what was found, each place in the file and with the last column it has in `lists`. */
 export function deal(found: readonly Place[], lists: Lists): Lists {

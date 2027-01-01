@@ -3,7 +3,7 @@
 import { expect } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
@@ -75,19 +75,38 @@ export function calls(made: string, name: string): readonly Call[] {
     out: field(line, /"out":\{"id":"([0-9a-f]{40})"/), after: field(line, /"after":"([0-9a-f]{40})"/),
   }));
 }
-export function content(made: string, id: string): string {
-  const at = lines(join(made, "objects.idx")).find((one) => one.startsWith(id))?.split(" ").map(Number);
-  if (at?.[1] === undefined || at[2] === undefined) throw new Error(`no content ${id}`);
-  return inflateSync(readFileSync(join(made, "objects")).subarray(at[1], at[1] + at[2])).toString("latin1");
+export interface Contents {
+  readonly ids: readonly string[];
+  readonly read: (id: string) => Buffer;
 }
+/** The contents of a recording as they stand now. The index is read once and each content from its own place, for a store holds too much to be read again for each. */
+export function contentsOf(made: string): Contents {
+  const index = join(made, "objects.idx");
+  const places = new Map((existsSync(index) ? lines(index) : []).map((line) => line.split(" ")).map(([id = "", from, length]) => [id, { from: Number(from), length: Number(length) }]));
+  return {
+    ids: [...places.keys()],
+    read: (id) => {
+      const place = places.get(id);
+      if (place === undefined) throw new Error(`no content ${id}`);
+      const deflated = Buffer.alloc(place.length);
+      const store = openSync(join(made, "objects"), "r");
+      try {
+        readSync(store, deflated, 0, place.length, place.from);
+      } finally {
+        closeSync(store);
+      }
+      return inflateSync(deflated);
+    },
+  };
+}
+export const content = (made: string, id: string): string => contentsOf(made).read(id).toString("latin1");
 /** The files of a recording that hold a text, and the contents that do, each by its id. */
 export function holding(made: string, text: string): readonly string[] {
   const files = readdirSync(made, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name));
-  const objects = existsSync(join(made, "objects")) ? readFileSync(join(made, "objects")) : Buffer.alloc(0);
-  const contents = objects.length === 0 ? [] : lines(join(made, "objects.idx")).map((line) => line.split(" ")).map(([id = "", from, length]) => [id, Number(from), Number(length)] as const);
+  const contents = contentsOf(made);
   return [
     ...files.filter((path) => readFileSync(path).includes(text)).map((path) => path.slice(made.length + 1)),
-    ...contents.filter(([, from, length]) => inflateSync(objects.subarray(from, from + length)).includes(text)).map(([id]) => id),
+    ...contents.ids.filter((id) => contents.read(id).includes(text)),
   ];
 }
 /** Puts a content in a recording as finish.pl does, and gives its id. */

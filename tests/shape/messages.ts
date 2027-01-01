@@ -5,7 +5,7 @@ import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { type Signature, SymbolFlags, type Type, TypeFlags } from "typescript/async";
 import { Flow, type From, handedTo, runtimesCalled } from "./flow.ts";
-import { fileAt, handedOn, holds, isAmbient, isCalled, isFunction, isList, isValue, keyOf, memberNamed, nodesOf, once, overInStatement, ownMembers, partsOf, PROGRAM, reading, RULES, shown, type Source, standsIn, takenFrom, type Tree, typeGiven, wordOf } from "./program.ts";
+import { fileAt, getOr, handedOn, holds, isAmbient, isCalled, isFunction, isList, isValue, keyOf, memberNamed, nodesOf, once, overInStatement, ownMembers, partsOf, PROGRAM, reading, RULES, shown, type Source, standsIn, takenFrom, type Tree, typeGiven, wordOf } from "./program.ts";
 import { isPlus, JOINS, textsOf } from "./texts.ts";
 
 const MESSAGES = ["messages/"];
@@ -25,9 +25,9 @@ const SAID: Readonly<Record<string, readonly string[]>> = { Said: ["rule", "says
 
 // ---- a sentence, which is a sentence by its words alone: no type tells it from another text, so the words are what is read
 
-/** Four words in a row are a sentence or a good part of one. A name, a command and a mark of a document are shorter. */
-const SENTENCE = /[A-Za-z][a-z'’]*(?:,? [A-Za-z][a-z'’]*){3}/;
-/** A sentence that is no wording: what a rule decides, which the printed list of rules shows, and the words of a fault of the program, which is thrown. */
+/** Four words in a row are a sentence or a good part of one. A name, a command and a mark of a document are shorter, and words with a comma after each are a list. */
+const SENTENCE = /(?![A-Za-z][a-z'’]*(?:, [A-Za-z][a-z'’]*){3})[A-Za-z][a-z'’]*(?:,? [A-Za-z][a-z'’]*){3}/;
+/** A sentence that is no wording: what a rule decides, be the rule made here or by a function that makes it of this, which the printed list of rules shows, and the words of a fault of the program, which is thrown. */
 async function isSaidToNobody(tree: Tree, node: Node): Promise<boolean> {
   const { checker } = tree.project;
   for (const up of overInStatement(node)) {
@@ -36,7 +36,8 @@ async function isSaidToNobody(tree: Tree, node: Node): Promise<boolean> {
       return error !== undefined && checker.isTypeAssignableTo(await checker.getTypeAtLocation(up), await checker.getDeclaredTypeOfSymbol(error));
     }
     if (is.isPropertyAssignment(up) && wordOf(up.name) === "decides" && is.isCallExpression(up.parent.parent)) {
-      return (await checker.getResolvedSignature(up.parent.parent)).declaration?.path === keyOf(tree, RULES);
+      const made = await (await checker.getResolvedSignature(up.parent.parent)).getReturnType();
+      return (await made.getProperty("decides"))?.declarations.some(({ path }) => path === keyOf(tree, RULES)) === true;
     }
   }
   return false;
@@ -63,6 +64,8 @@ class Wordings {
   private readonly flow: Flow;
   /** The types that are a wording: its own, and the name of any type by which a function that is handed one knows it. */
   private readonly forms: Set<number>;
+  /** Which types hold a wording. The same few stand at most places, and an answer holds for as long as no form is added. */
+  private held: { readonly at: number; readonly answers: Map<number, Promise<boolean>> } = { at: 0, answers: new Map() };
   /** What each parameter of the adapter's functions is called with. */
   private readonly givenTo = once(() => this.calledWith());
   constructor(flow: Flow, wording: Type) {
@@ -76,8 +79,9 @@ class Wordings {
     return this.tree.project.checker;
   }
   /** Whether a type is a wording, or holds one. */
-  private has(type: Type | undefined): Promise<boolean> {
-    return type === undefined ? Promise.resolve(false) : holds(this.tree.project, type, (one) => this.forms.has(one.id));
+  private has(type: Type): Promise<boolean> {
+    if (this.held.at !== this.forms.size) this.held = { at: this.forms.size, answers: new Map() };
+    return getOr(this.held.answers, type.id, () => holds(this.tree.project, type, (one) => this.forms.has(one.id)));
   }
   /** The same of the wording's own type alone, which is what something has to name to say that it gives one. */
   private names(type: Type | undefined): Promise<boolean> {
@@ -87,7 +91,7 @@ class Wordings {
   private async kindOf(type: Type): Promise<"one" | "list" | null> {
     const parts = await partsOf(type);
     if (parts.some((one) => this.forms.has(one.id))) return "one";
-    for (const one of parts) if ((await isList(this.tree.project, one)) && (await this.has(one))) return "list";
+    for (const one of parts) if ((await this.has(one)) && (await isList(this.tree.project, one))) return "list";
     return null;
   }
 

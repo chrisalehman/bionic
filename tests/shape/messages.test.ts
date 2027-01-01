@@ -10,7 +10,7 @@ describe("MESSAGES", () => {
     expect(await faults(ROOT)).toEqual([]);
   }, 60_000);
 
-  const SAID = 'export interface Said { readonly rule: string; readonly says: "refuse"; readonly facts: unknown }\nexport interface Message { readonly message: string; readonly facts: unknown }\nexport const rule = <T>(one: T): T => one;\n';
+  const SAID = 'export interface Said { readonly rule: string; readonly says: "refuse"; readonly facts: unknown }\nexport interface Message { readonly message: string; readonly facts: unknown }\nexport interface Rule { readonly decides: string; readonly near: string }\nexport const rule = (one: Partial<Rule>): Rule => ({ decides: "", near: "", ...one });\n';
   const TREE = {
     "payload/ts/core/rule.ts": SAID,
     "payload/ts/messages/wording.ts": `declare const worded: unique symbol;
@@ -36,6 +36,10 @@ export function b(at: number): number {
   if (at < 0) throw new RangeError(\`there is no place \${at} in the list of tasks\`);
   return at;
 }
+const held = ({ decides }: { readonly decides: string }) => rule({ decides, near: "worktree" });
+export const f = held({ decides: "No commit is made in the worktree of another task." });
+const WORDS = ["pass", "flag", "fail", "none"];
+export const g = (): string => WORDS.join(", ");
 export const d = (one: string): string => \`is \${one === "of a few"}\`;
 export function e(): string { let text = "at"; text += " two places"; return text; }
 `,
@@ -103,6 +107,8 @@ export function one(first: Wording, second: Wording): string { let text = ""; te
     ["a fault that is handed back and not thrown", "domain/plan/a.ts", 'export const a = (): Error => new Error("the plan has no such task");', DECIDES],
     ["what is thrown and is no fault", "domain/plan/a.ts", 'class Words { constructor(readonly text: string) {} }\nexport const a = (): never => { throw new Words("the plan has no such task"); };', DECIDES],
     ["a sentence round what a list is joined to that nobody knows", "domain/plan/a.ts", 'export const a = (all: readonly string[]): string => `The ${all.join(" ")} is late`;', DECIDES],
+    ["a sentence with a list in it", "domain/plan/a.ts", 'export const a = (): string => "The task, late, slow and big";', DECIDES],
+    ["a sentence by the name of what a rule decides, handed to what makes no rule", "domain/plan/a.ts", 'const made = ({ decides }: { readonly decides: string }): { readonly decides: string } => ({ decides });\nexport const a = made({ decides: "the plan has no such task" });', DECIDES],
     ["a sentence by the name of what a rule decides", "domain/plan/a.ts", 'export const a = { decides: "the plan has no such task" };', DECIDES],
     ["what is said with words it takes from another type", "core/rule.ts", `interface Words { readonly text: string }\n${SAID.replace("interface Said", "interface Said extends Words")}`, "what is said has a member beside its name and its facts"],
     ["what is said with what the language's own type has", "core/rule.ts", SAID.replace("interface Said", "interface Said extends Pick<ArrayLike<string>, \"length\">"), "what is said has a member beside its name and its facts: length"],

@@ -4,7 +4,7 @@
 import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import type { Symbol as Named } from "typescript/async";
-import { behind, functionsOver, handedOn, isFunction, isOfRuntime, isRuntimes, memberNamed, nodesOf, once, type Source, standsFor, type Tree } from "./program.ts";
+import { behind, functionsOver, getOr, handedOn, isFunction, isOfRuntime, isRuntimes, memberNamed, nodesOf, once, type Source, standsFor, type Tree } from "./program.ts";
 
 /** A place a value comes by. */
 export interface From {
@@ -59,11 +59,6 @@ class Way {
   bind(call: Node, called: Node, bound: Bound, work: () => Bound): Bound {
     return getOr(getOr(getOr(this.asked.bounds, bound, () => new Map<Node, Map<Node, Bound>>()), call, () => new Map<Node, Bound>()), called, work);
   }
-}
-function getOr<K, V>(all: Map<K, V>, key: K, make: () => V): V {
-  const found = all.get(key) ?? make();
-  all.set(key, found);
-  return found;
 }
 /** What each of some places gives, one after the other, so that each finds what the ones before it were answered. */
 async function gathered<T>(all: readonly T[], from: (one: T) => Promise<readonly From[]>): Promise<readonly From[]> {

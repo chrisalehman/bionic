@@ -35,8 +35,9 @@ const HOLDS = /^(?:(?:Readonly)?(?:Map|Set)|Promise|PromiseLike|\w*Itera(?:ble|t
 const isUnnamed = async (type: Type): Promise<boolean> => (await type.getAliasSymbol()) === undefined && (await type.getSymbol())?.name.startsWith("__") === true;
 
 /**
- * Whether a type is text, or a list of it, or an object without a name that holds nothing else. One of a few given words is no text but a
- * choice, and a text with a type of its own, such as an id or a wording, is what the one maker of that type gives.
+ * Whether a type is text, or a list of it, or an object without a name that holds nothing else. A list of such objects is a table, whose
+ * lines are things of bionic's. One of a few given words is no text but a choice, and a text with a type of its own, such as an id or a
+ * wording, is what the one maker of that type gives.
  */
 async function isText(tree: Tree, type: Type, met: ReadonlySet<number> = new Set()): Promise<boolean> {
   const { checker } = tree.project;
@@ -48,6 +49,7 @@ async function isText(tree: Tree, type: Type, met: ReadonlySet<number> = new Set
     if (one.isTypeParameter()) return checker.getBaseConstraintOfType(one).then((bound) => bound !== undefined && isText(tree, bound, beyond));
     if (one.isTypeReference()) {
       const held = await checker.getTypeArguments(one);
+      if ((await Promise.all(held.map(isUnnamed))).includes(true)) return false;
       if (await isList(tree.project, one)) return every(held, beyond);
       const name = (await one.getSymbol())?.name ?? "";
       return HOLDS.test(name) && every(name.endsWith("Map") ? held : held.slice(0, 1), beyond);

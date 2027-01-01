@@ -131,6 +131,8 @@ export const sizes = (text: string): ReadonlySet<number> => new Set([text.length
 export const counts = (text: string): ReadonlyMap<string, number> => new Map([[text, text.length]]);
 export const both = (text: string, task: Task): { readonly text: string; readonly task: Task } => ({ text, task });
 export const taskOf = (text: string): { readonly text: string; readonly task: Task } => ({ text, task: { name: text } });
+export const firstOf = (all: readonly { readonly file: string; readonly title: string }[]): readonly { readonly file: string; readonly title: string }[] => all.slice(1);
+export const linesOf = (text: string): readonly { readonly name: string; readonly says: string }[] => [{ name: text, says: text }];
 export const told = (text: string, of: (task: Task) => string): string => text + of({ name: text });
 `;
     expect(await held(LINES, { "payload/ts/domain/plan/a.ts": text })).toEqual([]);
