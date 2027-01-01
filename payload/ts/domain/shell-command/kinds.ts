@@ -3,7 +3,7 @@ import type { Word } from "../../core/command-words.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import { pathsOf } from "../../core/text/paths.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
-import { type ShellWords, shellWords } from "./options.ts";
+import { type ShellWords, shellWords } from "./shell-words.ts";
 import type { Argument, CommandKind, CommandsRun, RunCommand } from "./types.ts";
 import { doer } from "./where.ts";
 

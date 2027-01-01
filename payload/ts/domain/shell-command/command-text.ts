@@ -3,8 +3,9 @@
 // its own. It refuses nothing: how much doubt a command may hold is for each guardrail to say.
 import type { RawText } from "../../core/calls.ts";
 import { ASSIGNS, type Command, commandsOf, type Compound, type Held, type Place, type Read, readOf, type Redirected, type Scan, type Word } from "../../core/command-words.ts";
-import { isListed, optionsIn, type ShellText, type ShellWords, shellWords } from "./options.ts";
+import { isListed, optionsIn } from "./options.ts";
 import { AS_TYPED, FEEDS, type Front, FRONTS, SSH_TAKES } from "./programs.ts";
+import { type ShellText, type ShellWords, shellWords } from "./shell-words.ts";
 import type { Argument, Assignment, GivenWord, ParsedCommand, PrefixCommand, Redirection, ShellCommand, Unread } from "./types.ts";
 
 /** A text handed to a shell inside a text handed to a shell is read, and no third one. */
