@@ -2,10 +2,7 @@
 // causes are decided and fixed, and the places of the shell these rules carry.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { ConsultedRule, FactsShape } from "../../../payload/ts/core/rule.ts";
-import { type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import { criterionState, type SaidOfCriterion } from "../../../payload/ts/domain/evidence/criterion.ts";
 import { type AskedReview, type ReviewAsRead, reviewPage, type WrittenCause, type WrittenCommit } from "../../../payload/ts/domain/evidence/review-page.ts";
 import {
@@ -16,9 +13,8 @@ import {
 import { type CauseDecision, type CauseLink, type RecordOfAReviewer, type ReviewedRange, type ReviewRecordedAgain, type ReviewersOfARecord, rules } from "../../../payload/ts/domain/evidence/rules.ts";
 import type { Evidence, Resolution } from "../../../payload/ts/domain/evidence/types.ts";
 import { wordings } from "../../../payload/ts/messages/rules/evidence.ts";
-import { ROOT } from "../../../tools/ts/sandbox.ts";
 import { idOf } from "../../formats/samples.ts";
-import { valueOf } from "../../support/value-of.ts";
+import { at, faultsIn, type Place, placesOf, ruleCases } from "../../support/rule-cases.ts";
 
 type Rules = typeof rules;
 type Rule<Name extends Rules[number]["name"]> = Extract<Rules[number], { readonly name: Name }>;
@@ -30,31 +26,24 @@ function ruleOf<const Name extends Rules[number]["name"]>(name: Name): Rule<Name
   return rule;
 }
 
-/** The rules that were given a case to speak on and one to pass. */
-const tried = new Set<string>();
-/** One rule: what it speaks on, with the facts it gives and a part of what is said then, and what it lets pass. */
+const { rule: casesOf, tried } = ruleCases();
+/** One rule: what it speaks on, with the facts it gives and a part of what is said then, and what it lets pass. What is said is a whole sentence. */
 function cases<Input, Facts extends FactsShape>(
   one: ConsultedRule<Input> & { readonly decide: (input: Input) => Facts | null }, words: (facts: Facts) => string,
   speaks: readonly (readonly [string, Input, Facts, string])[], passes: readonly (readonly [string, Input])[],
 ): void {
-  if (speaks.length > 0 && passes.length > 0) tried.add(one.name);
-  describe(one.name, () => {
-    test.each(speaks)("speaks on %s", (_, input, facts, part) => {
-      expect(one.consult(input)).toEqual({ rule: one.name, says: one.says, facts });
-      const said = words(facts);
-      expect(said).toContain(part);
-      expect(said).toMatch(/^\S.{60,}[.?]$/s);
-      expect(said).not.toMatch(/undefined|null|NaN|\[object|“”| {2}|[^\w>]\.\.|\.\.[^\w<]/);
-    });
-    test.each(passes)("lets pass %s", (_, input) => {
-      expect(one.consult(input)).toBeNull();
-    });
+  casesOf(one, words, speaks.map(([what, input, facts, part]) => [what, input, facts, [part]] as const), passes);
+  test(`${one.name} has a case to speak on and one to let pass, and says whole sentences`, () => {
+    expect([speaks.length, passes.length]).not.toContain(0);
+    for (const [, , facts] of speaks) {
+      expect(words(facts)).toMatch(/^\S.{60,}[.?]$/s);
+      expect(words(facts)).not.toMatch(/“”| {2}|[^\w>]\.\.|\.\.[^\w<]/);
+    }
   });
 }
 
 // ---- what the cases are made of
 
-const at = (second: number): Timestamp => valueOf(timestampAt(1_767_225_600 + second));
 const commitOf = (letter: string) => idOf("commit", letter.repeat(40));
 /** The run began from A, and the head of its branch is F. */
 const A = commitOf("a");
@@ -854,16 +843,11 @@ describe("the rules of this part", () => {
 describe("the places of the shell", () => {
   /** Those that say where a pull request stands, and the one commit a landing check starts from: neither is about what was shown of the work. */
   const NOT_OURS = new Set(["line_pr_state", "line_merge_seen", "_line_merge_ask", "poker_verb_check_from"]);
-  const places = readFileSync(join(ROOT, "rules/shell-places/evidence.tsv"), "utf8").split("\n").filter((line) => line !== "").map((line) => {
-    const [path = "", number = "", fn = "", , , carriedBy = ""] = line.split("\t");
-    return { place: `${path} ${number}`, fn, carriedBy };
-  });
-  const left = places.filter(({ carriedBy }) => carriedBy === "");
-  test("none of this part is left open", () => {
-    expect(left.filter(({ place, fn }) => !NOT_OURS.has(fn) && place !== "hooks/session-poker.sh 594")).toEqual([]);
-    expect(left).toHaveLength(20);
-    const known = new Set<string>(rules.map(({ name }) => name));
-    expect(places.filter(({ carriedBy }) => carriedBy !== "" && !/^(?:no-rule \S.*\.|difference \d+)$/.test(carriedBy) && !known.has(carriedBy))).toEqual([]);
+  const places = placesOf("evidence");
+  const isOurs = ({ file, line, fn }: Place): boolean => !NOT_OURS.has(fn) && !(file === "hooks/session-poker.sh" && line === 594);
+  test("each of this module is carried, and the others are left empty", () => {
+    expect(faultsIn(places.filter(isOurs), rules)).toEqual([]);
+    expect(places.filter((place) => !isOurs(place)).map(({ carriedBy }) => carriedBy)).toEqual(Array.from({ length: 20 }, () => ""));
   });
   test("every rule of this part that refuses carries one, but for those the shell has under another name", () => {
     const carriers = new Set(places.map(({ carriedBy }) => carriedBy));
