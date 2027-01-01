@@ -250,6 +250,7 @@ rule(on.wordsOfADecisionFitItsFrame, wordings["words-of-a-decision-fit-its-frame
   ["a fact that opens on a capital letter", fits({ ...choosing, facts: ["it rains", "Österreich is dry"] }), misfit("fact", "capital", 17, { at: 2 }), ["fact 2", "small letter"]],
   ["a measure named as the line of what a yes grants", fits({ ...choosing, measures: ["Cost", "A YES also grants"] }), misfit("measure", "name-taken", 17, { at: 2, atMost: 24 }), ["measure 2", "another name"]],
   ["a line longer than the frame, by its characters", fits({ ...choosing, principle: long(161) }), misfit("principle", "too-long", 161), ["the principle", "161", "160"]],
+  ["a line too long by one, where a character takes two places of a text", fits({ ...choosing, principle: "\u{1F41F}".repeat(161) }), misfit("principle", "too-long", 161), ["161"]],
   ["a line longer than the project's setting allows", fits(choosing, { longest: 10 }), misfit("title", "too-long", 20, { atMost: 10 }), ["20", "10"]],
   ["a measure's name that is too long", fits({ ...choosing, measures: [long(25), "Time"] }), misfit("measure", "too-long", 25, { at: 1, atMost: 24 }), ["24"]],
   ["too long a word on what changed", fits({ ...choosing, round: 2, changed: long(61) }), misfit("changed", "too-long", 61, { atMost: 60 }), ["60"]],
@@ -452,6 +453,12 @@ describe("opinion-to-ask-for", () => {
     expect(ask([KEPT, OBJECTS], now)).toEqual({ ask: "change", since: OBJECTS, open: OBJECTS, kept: [KEPT] });
     expect(ask([OBJECTS, KEPT], now)).toEqual({ ask: "change", since: KEPT, open: null, kept: [KEPT] });
     expect(ask([AGREES, opinion("o5", "no-answer", [LATER])], now)).toMatchObject({ ask: "change", since: AGREES });
+  });
+  test("an opinion on more documents, or on fewer, is none on these", () => {
+    const onBoth = opinion("o6", "agrees", [DOC, LATER]);
+    expect(ask([onBoth])).toMatchObject({ ask: "change", since: onBoth });
+    expect(ask([AGREES], { documents: [DOC, LATER] })).toMatchObject({ ask: "change", since: AGREES });
+    expect(ask([onBoth], { documents: [LATER, DOC] })).toEqual({ ask: "nothing", stands: onBoth });
   });
   test("a text that cannot be read any more cannot be compared, so the whole is asked about", () => {
     expect(ask([AGREES], { documents: [LATER], isKept: (one) => one !== OPINION })).toEqual({ ask: "whole" });
