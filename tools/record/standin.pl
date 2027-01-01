@@ -1,7 +1,7 @@
 # The stand-ins that make a recording repeat: date, sleep, touch and stat answer from the pinned clock, git takes its dates
 # from it, mktemp numbers its names, random gives a test the next number for bash's own, cksum and shasum note each sum of a
 # text that holds a path of the run, and sysctl, memory_pressure, iostat and df answer for a calm machine, node, npm and npx for a
-# machine with none of its own, and diff is given as a file what a pipe hands it. Each is a file of two lines in the world's
+# machine with none of its own, and diff is given as a file what is none. Each is a file of two lines in the world's
 # folder b, first on the path, which names its world and itself in @ARGV and runs this. A call this has no answer for goes to
 # the system's own program.
 use strict;
@@ -109,7 +109,7 @@ if ($me eq 'mktemp') {
   }
   exit 0;
 }
-# What the pipe of this name hands over, as a file of the world's own and as a text. No file where none can be written.
+# What is read at this name, `-` or a pipe's or a device's, as a file of the world's own and as a text. No file where none can be written.
 sub piped {
   my ($name) = @_; my $in = \*STDIN; $name eq '-' or open $in, '<', $name or return;
   binmode $in; my $t = do { local $/; <$in> } // '';
@@ -131,14 +131,14 @@ if ($me eq 'cksum' || $me eq 'shasum') {
   for (@out) { World::summed($kind, $1, $text{@files ? $files[0] : '-'}) if @files < 2 && /^([0-9a-f]+)/; World::summed($kind, $1, $text{$2} // '') if @files > 1 && ($kind eq 'cksum' ? /^(\d+) \d+ (.*)$/ : /^([0-9a-f]{64}) [ *](.*)$/) }
   print @out; exit $rc;
 }
-# The system's diff keeps what a pipe hands it in a file in /tmp, whatever TMPDIR says, and the sandbox closes /tmp. So it is given
-# a file of the world's own for each pipe, `-` or one bash names, and what it prints has the pipe's name again.
+# The system's diff keeps what is neither file nor folder, such as a pipe or /dev/null, in a file in /tmp, whatever TMPDIR says,
+# and the sandbox closes /tmp. So it is given a file of the world's own for each, and what it prints has the first name again.
 if ($me eq 'diff') {
   my %at;
-  for (0 .. $#ARGV) { push @{$at{$ARGV[$_]}}, $_ if $ARGV[$_] =~ m{^(?:-|/dev/(?:stdin|fd/[0-9]+))$} && ($_ == 0 || $ARGV[$_ - 1] !~ /^(?:-[a-zA-Z]*L|--label)$/) }
+  for (0 .. $#ARGV) { push @{$at{$ARGV[$_]}}, $_ if ($ARGV[$_] eq '-' || -e $ARGV[$_] && !-f _ && !-d _) && ($_ == 0 || $ARGV[$_ - 1] !~ /^(?:-[a-zA-Z]*L|--label)$/) }
   go(@ARGV) unless %at;
   my %name;
-  for my $pipe (sort keys %at) { my ($f) = piped($pipe); next unless defined $f; $name{$f} = $pipe; $ARGV[$_] = $f for @{$at{$pipe}} }
+  for my $one (sort keys %at) { my ($f) = piped($one); next unless defined $f; $name{$f} = $one; $ARGV[$_] = $f for @{$at{$one}} }
   open my $h, '-|', $REAL{diff}, @ARGV or go(@ARGV); binmode $h; binmode STDOUT;
   my $t = do { local $/; <$h> } // ''; close $h; my $rc = $? >> 8; unlink keys %name;
   $t =~ s/\Q$_\E/$name{$_}/g for keys %name;

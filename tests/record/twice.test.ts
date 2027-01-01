@@ -315,7 +315,7 @@ describe("TWICE", () => {
     expect(took(["-c", "sleep 1; :"])).toBeLessThan(2900);
   }, 60_000);
 
-  test("a text handed to diff by a pipe is compared as the system's own diff does, though the sandbox closes /tmp", () => {
+  test("diff compares what is no file, such as a pipe, as it does outside the sandbox, which closes /tmp", () => {
     const world = join(TMP, "piped-diff", "r01");
     mkdirSync(world, { recursive: true });
     expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
@@ -333,7 +333,9 @@ describe("TWICE", () => {
     // Bash names a pipe of its own /dev/fd/<n>.
     expect(said("diff <(echo a) <(echo b); diff -q one <(echo a)")).toBe("0 1c1\n< a\n---\n> b\n");
     expect(said("diff -q <(echo b) one")).toMatch(/^1 Files \/dev\/fd\/\d+ and one differ\n$/);
-    // With no text from a pipe the system's diff answers for itself, a `-` that is a label and no file among its words.
+    // A device is no file either, and diff keeps what it reads from one in the same way.
+    expect(said("diff -u --label was --label is /dev/null one")).toBe("1 --- was\n+++ is\n@@ -0,0 +1 @@\n+a\n");
+    // Where both are files the system's diff answers for itself, a `-` that is a label and no file among its words.
     expect(said("echo c | diff -u -L - --label is one two")).toBe(`1 --- -\n+++ is\n${change}`);
     expect(readdirSync(join(world, "o")).filter((name) => name.startsWith("in."))).toEqual([]);
   }, 60_000);
