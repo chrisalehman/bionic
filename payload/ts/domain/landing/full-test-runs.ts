@@ -1,0 +1,194 @@
+// When the working branch is tested whole. Nothing follows the branch and nothing is kept: whoever asks works the answer out again from
+// the run's record and the branch's own list of commits. bionic starts no test run; it says which command is to be typed, and on which commit.
+import type { Id, TaskId } from "../../core/ids.ts";
+import { chooses, refuses, tells } from "../../core/rule.ts";
+import { isBlank } from "../../core/text/blanks.ts";
+import { type CommitsSince, headState, type SaidOfHead } from "../evidence/test-runs.ts";
+import type { FullTestRun } from "../evidence/types.ts";
+import { STEP_OF_THE_WORK } from "../plan/steps.ts";
+import type { FullTestRuns, Step } from "../plan/types.ts";
+import { RUNNER, type TimedTests } from "./timed-tests.ts";
+import type { FullTestRunDue } from "./types.ts";
+
+type Commit = Id<"commit">;
+
+// ---- its command
+
+interface TestCommands {
+  /** The project's command for one test file, which is named after it. */
+  readonly testCommand: string | null;
+  /** The files at that commit the project names as its tests, each written as one word of a command. Null where it names none. */
+  readonly files: readonly string[] | null;
+  readonly regressionCommand: string | null;
+  /** Whether the commit holds the runner a project may have of its own. */
+  readonly hasRunner: boolean;
+}
+/** Each file's tests are started only where those before passed, so the command ends well only where every one did. */
+export const commandOfAFullTestRun = chooses({
+  name: "command-of-a-full-test-run",
+  decides: "The full test run is one command: the project's command for one file, for each file it names as a test; or else its one command for all; or else its own runner. A project with none of these has no full test run.",
+  appliesTo: "tool",
+  decide: ({ testCommand, files, regressionCommand, hasRunner }: TestCommands): { readonly command: string; readonly by: "files" | "project" | "runner" } | null => {
+    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: files.map((file) => `${testCommand} ${file}`).join(" && "), by: "files" };
+    if (regressionCommand !== null && !isBlank(regressionCommand)) return { command: regressionCommand, by: "project" };
+    return hasRunner ? { command: RUNNER, by: "runner" } : null;
+  },
+});
+
+// ---- whether it is due
+
+/** The agents of a run that may still change the working branch. One whose work is done but for the full test run is none. */
+export interface WorkUnderWay {
+  readonly atWork: readonly string[];
+  /** Ended, with work that has neither landed nor been given up. */
+  readonly ended: readonly string[];
+}
+
+/** The working branch of a run, and what the run's record and git say of it. */
+export interface FollowedBranch {
+  readonly setting: FullTestRuns;
+  /** Null where the branch has none that could be read. */
+  readonly head: Commit | null;
+  readonly command: string | null;
+  /** Whether a full test run of this branch was begun and has not ended. */
+  readonly underWay: boolean;
+  /** In the order of the record. */
+  readonly said: readonly SaidOfHead[];
+  /** The commits of the branch since the one the run began from. */
+  readonly sinceTheBase: CommitsSince;
+  readonly step: Step;
+  readonly planIsApproved: boolean;
+  readonly buildIsOpen: boolean;
+  /** Whether a task waits for nothing but an agent. */
+  readonly taskCanStart: boolean;
+  /** Null where it could not be read, which is not taken for nobody. */
+  readonly work: WorkUnderWay | null;
+}
+
+const isNobody = (work: WorkUnderWay | null): boolean => work !== null && work.atWork.length === 0 && work.ended.length === 0;
+const isBuilding = ({ step, planIsApproved }: FollowedBranch): boolean => planIsApproved && step >= STEP_OF_THE_WORK;
+
+const runsIn = (said: readonly SaidOfHead[]): readonly (readonly [FullTestRun, CommitsSince])[] => said.flatMap((one) => (one.kind === "full-test-run" ? [[one.run, one.since] as const] : []));
+/**
+ * How many commits stand on the branch since the last one a full test run gave a result for, a failure as much as a pass, or since the run
+ * began. Null where git did not say.
+ */
+function landedSinceARun({ said, sinceTheBase }: FollowedBranch): number | null {
+  const since = runsIn(said).map(([, commits]) => commits).filter((commits) => commits !== "elsewhere");
+  const counts = (since.length === 0 ? [sinceTheBase] : since).map((commits) => (typeof commits === "string" ? null : commits.length));
+  return counts.reduce((least, one) => (least === null || one === null ? null : Math.min(least, one)));
+}
+
+/** The one answer to whether a full test run is due. Each place that shows it, holds a start by it or names the command asks here. */
+function dueOn(branch: FollowedBranch): FullTestRunDue {
+  const { setting, head, command, said, buildIsOpen, taskCanStart, work } = branch;
+  if (setting.when === "never") return { due: false, why: "never" };
+  if (branch.underWay) return { due: false, why: "under-way" };
+  if (command === null) return { due: false, why: "no-command" };
+  if (head === null) return { due: "not-known" };
+  if (runsIn(said).some(([{ commit }]) => commit === head)) return { due: false, why: "ran-here" };
+  const state = headState(said).is;
+  if (state === "passed" || state === "released-over") return { due: false, why: "no-landing-since" };
+  if (!isBuilding(branch) || (setting.when === "end" && buildIsOpen)) return { due: false, why: "later" };
+  const landed = landedSinceARun(branch);
+  const isFull = landed !== null && landed >= (setting.when === "after-landings" ? setting.count : 1);
+  const because = isFull ? "landings" : !taskCanStart && isNobody(work) ? "nothing-else" : null;
+  if (because === null) return landed === null ? { due: "not-known" } : { due: false, why: "later" };
+  return { due: true, commit: head, command, last: runsIn(said).at(-1)?.[0] ?? null, because, landed };
+}
+export const fullTestRunIsDue = chooses({
+  name: "full-test-run-is-due",
+  decides: "A full test run is due on the head of the working branch once as much has landed since the last one as the plan says, or sooner where nothing can start and nobody is at work; at the end, once every task is built. None is due on a head that has a result, or where only prose or the release's documents changed since a pass.",
+  appliesTo: "tool",
+  decide: dueOn,
+});
+
+// ---- what a run that is due holds back, and what it waits for
+
+interface DueRuns {
+  readonly due: FullTestRunDue;
+  readonly timed: TimedTests;
+}
+interface ToRun {
+  readonly run: "full" | "first" | "again";
+  readonly commit: Commit;
+  readonly command: string;
+}
+/** A plan that has no full test run has no timed tests made either, so none of them holds anything back. */
+const isNever = (due: FullTestRunDue): boolean => due.due === false && due.why === "never";
+/**
+ * The run that is to be made now. The timed tests are owed only by a version whose full test run passed or was released over, and such a
+ * version owes no full test run, so never are both.
+ */
+function toRunNow({ due, timed }: DueRuns): ToRun | null {
+  if (isNever(due)) return null;
+  if (due.due === true) return { run: "full", commit: due.commit, command: due.command };
+  return (timed.is === "first" || timed.is === "again") && timed.now ? { run: timed.is, commit: timed.commit, command: timed.command } : null;
+}
+
+type Told = { readonly run: ToRun["run"]; readonly commit: string; readonly command: string };
+export const fullTestRunIsTold = tells({
+  name: "full-test-run-is-told",
+  decides: "Where a full test run or the timed tests are due, the orchestrator is told the command and the commit, to the letter.",
+  appliesTo: "tool",
+  decide: (runs: DueRuns): Told | null => {
+    const now = toRunNow(runs);
+    return now === null ? null : { ...now };
+  },
+});
+
+type Held = { readonly run: ToRun["run"] | "under-way"; /** Empty where it is not known. */ readonly commit: string; readonly landed: number };
+/** Where a run is due only since nothing else can go on, a start would be something that can, so it is held by that run no longer. */
+export const noStartWhileAFullTestRunIsDue = refuses({
+  name: "no-start-while-a-full-test-run-is-due",
+  decides: "While a full test run or the timed tests are under way, or are due for what has landed, no agent of any role is started: the run has the machine to itself, and new work would put it off for ever.",
+  appliesTo: "agent-start", override: "never", measuredAfresh: [],
+  decide: (runs: DueRuns): Held | null => {
+    const { due, timed } = runs;
+    if (timed.is === "under-way" && !isNever(due)) return { run: "under-way", commit: timed.commit, landed: 0 };
+    if (due.due === false && due.why === "under-way") return { run: "under-way", commit: "", landed: 0 };
+    const now = due.due === true && due.because !== "landings" ? null : toRunNow(runs);
+    return now === null ? null : { run: now.run, commit: now.commit, landed: due.due === true ? due.landed ?? 0 : 0 };
+  },
+});
+
+type Waits = { readonly commit: string; readonly atWork: readonly string[]; readonly ended: readonly string[]; readonly isRead: boolean };
+export const fullTestRunWaitsForWorkUnderWay = refuses({
+  name: "full-test-run-waits-for-work-under-way",
+  decides: "A full test run that is due is begun only once no agent that writes to the run is at work and what the others left has landed or was given up. Where that cannot be read, it waits.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: ({ work, ...runs }: DueRuns & { readonly work: WorkUnderWay | null }): Waits | null => {
+    const now = toRunNow(runs);
+    return now === null || isNobody(work) ? null : { commit: now.commit, atWork: work?.atWork ?? [], ended: work?.ended ?? [], isRead: work !== null };
+  },
+});
+
+interface Start {
+  readonly branch: FollowedBranch;
+  /** The task an agent is to be started for. */
+  readonly task: TaskId;
+  /** The tasks an agent was started for whose work has neither landed nor been given up. */
+  readonly open: readonly TaskId[];
+}
+type NoPlace = { readonly task: string; readonly count: number; readonly landed: number; readonly open: readonly string[] };
+/**
+ * Each task at work is a landing to come, so it is counted with those that were made. Landings that owe no full test run are not counted,
+ * for no result would ever give their places back. Where git did not say how many landed, none is counted.
+ */
+export const noStartPastTheNextFullTestRun = refuses({
+  name: "no-start-past-the-next-full-test-run",
+  decides: "No agent is started for one more task where what has landed since the last full test run, and the tasks at work, are as many as the plan has land between two such runs.",
+  appliesTo: "agent-start", override: "never", measuredAfresh: [],
+  decide: ({ branch, task, open }: Start): NoPlace | null => {
+    const { setting } = branch;
+    const due = dueOn(branch);
+    if (setting.when !== "after-landings" || !isBuilding(branch) || (due.due === true && due.because === "landings") || (due.due === false && due.why === "under-way")) return null;
+    const stands = landedSinceARun(branch);
+    if (stands === null) return null;
+    const landed = due.due === true || (due.due === false && due.why === "later") ? stands : 0;
+    const others = open.filter((one) => one !== task);
+    return landed + others.length < setting.count ? null : { task, count: setting.count, landed, open: others };
+  },
+});
+
+export const fullTestRunRules = [commandOfAFullTestRun, fullTestRunIsDue, fullTestRunIsTold, noStartWhileAFullTestRunIsDue, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun] as const;
