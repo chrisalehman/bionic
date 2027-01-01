@@ -25,7 +25,7 @@ reach no one. Send it, then stop.
 
 ## Output contract
 
-- Before you report, run `bash <plugin-root>/hooks/session-poker.sh record-check <record> <question>` on each record; it writes nothing and says what to fix.
+- Before you report, run `mcp__plugin_bionic_core__evidence_check {"record": "<record>", "kind": "<evidence|adversarial|structure>"}` on each record; it writes nothing and says what to fix.
 - Never commit.
 - A question read again adds a range to the same record, from where the last ended. The newest range gives the result and the findings, so write again, under its number, each earlier finding you still hold.
 - You write one record per question you are dealt, through the shell, and no other file; unsent, the wave gates on nothing.
@@ -57,4 +57,4 @@ Deliverable-waiver: report by message, not a file.
 <!-- DISPATCH-RULES-END -->
 
 Checks: payload/context/checks-<question>.md for each of your `Questions:` — delivered to you at start; they bind.
-Dispatch terms: payload/context/survival.md — delivered to you at start; they bind.
+Agent start terms: payload/context/survival.md — delivered to you at start; they bind.
