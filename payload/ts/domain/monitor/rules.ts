@@ -1,2 +1,4 @@
 // The rules on what an idle session must be told, and when.
-export const rules = [] as const;
+import { turnAndNoticeRules } from "./turn-and-notice.ts";
+
+export const rules = [...turnAndNoticeRules] as const;
