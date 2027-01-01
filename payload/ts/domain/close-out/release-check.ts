@@ -5,6 +5,7 @@ import { maskCommand } from "../../core/mask.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
+import { isUnder } from "../../core/text/paths.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
 import { type MadeTestRun, testRunAt } from "../evidence/test-runs.ts";
 import type { TestRunEvidence } from "../evidence/types.ts";
@@ -84,7 +85,7 @@ export interface CheckedRange {
 function typedIn(folder: string, command: string, { project, base, head, tree, release, branch }: CheckedRange): string {
   const names = [["PROJECT", project], ["BASE", base], ["HEAD", head], ["TREE", tree], ["RELEASE", release], ["BRANCH", branch]] as const;
   const given = names.flatMap(([name, value]) => (value === null ? [] : [`BIONIC_CHECK_${name}=${shellWord(value)} `]));
-  const there = command.trim().replace(/[^ \t\n]+/g, (one) => (one.startsWith(`${project}/`) ? shellWord(`${folder}/${one.slice(project.length + 1)}`) : one));
+  const there = command.trim().replace(/[^ \t\n]+/g, (one) => (isUnder(project, one) ? shellWord(`${folder}/${one.slice(project.length + 1)}`) : one));
   return `(cd ${shellWord(folder)} && ${given.join("")}sh -c ${shellWord(there)})`;
 }
 /**
