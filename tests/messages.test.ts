@@ -103,18 +103,17 @@ describe("TABLES", () => {
       files[`messages/tell/${group}.ts`] = messages(names.map(declares), names.map(worded));
       asked.push(`wordingOfMessage({ message: "of-${group}-7", facts: { path: "m", lines: 2 } })`);
     }
-    files["ask.ts"] = `import type { ShellCommandCall } from "./core/calls.ts";
-import { allRules, type EventAnswer } from "./domain/declared.ts";
+    files["ask.ts"] = `import { allRules, type EventAnswer } from "./domain/declared.ts";
 import { type DeclaredMessage, wordingOfMessage } from "./messages/message.ts";
 import { wordingOfRule } from "./messages/rule.ts";
-type Answer = EventAnswer<ShellCommandCall, DeclaredMessage>;
+type Answer = EventAnswer<DeclaredMessage>;
 const said = ({ refusals, questions, context, notice }: Answer): readonly string[] =>
   [...refusals.map((one) => wordingOfRule(one)), ...questions.map((one) => wordingOfRule(one)), ...context.map((one) => wordingOfRule(one)), ...(notice === null ? [] : [wordingOfMessage(notice)])];
 const answer: Answer = {
   refusals: [{ rule: "run-0", says: "refuse", facts: { path: "a", lines: 1, f0: true } }],
   questions: [{ rule: "run-1", says: "ask", facts: { path: "a", lines: 2, f1: true } }],
   context: [{ rule: "run-2", says: "tell", facts: { path: "a", lines: 3, f2: true } }],
-  rewrite: null,
+  raisedTimeLimitMs: null,
   notice: { message: "of-task-0", facts: { path: "a", lines: 4 } },
 };
 console.log(JSON.stringify([allRules.map(({ name }) => name).filter((name) => name.endsWith("-0")), said(answer), ${asked.join(", ")}]));
@@ -162,12 +161,12 @@ import { wordingOfMessage } from "./messages/message.ts";
 import { wordingOfRule } from "./messages/rule.ts";
 import type { Wording } from "./messages/wording.ts";
 export const good: readonly Wording[] = [wordingOfMessage(declared("")), wordingOfRule({ rule: "worded", facts: { path: "", lines: 1 } })];
-export const silent: EventAnswer<never, never> = { refusals: [], questions: [], context: [], rewrite: null, notice: null };
+export const silent: EventAnswer<never> = { refusals: [], questions: [], context: [], raisedTimeLimitMs: null, notice: null };
 export const facts = wordingOfMessage(otherFacts(""));
 export const name = wordingOfMessage(undeclared(""));
 export const only = wordingOfRule({ rule: "chosen", facts: { path: "", lines: 1 } });
 export const typed: Wording = "typed by hand";
-export const moved: EventAnswer<never, never> = { ...silent, refusals: [{ rule: "asked", says: "ask", facts: { path: "", lines: 1 } }] };
+export const moved: EventAnswer<never> = { ...silent, refusals: [{ rule: "asked", says: "ask", facts: { path: "", lines: 1 } }] };
 `,
     });
     const faults = faultsOf(root);

@@ -19,6 +19,7 @@ import * as beforeTaskStop from "./tell/before-task-stop.ts";
 import * as commandPageExpanded from "./tell/command-page-expanded.ts";
 import * as criterion from "./tell/criterion.ts";
 import * as decision from "./tell/decision.ts";
+import * as event from "./tell/event.ts";
 import * as evidence from "./tell/evidence.ts";
 import * as finding from "./tell/finding.ts";
 import * as handoff from "./tell/handoff.ts";
@@ -68,6 +69,7 @@ export type FactsByMessage =
   & commandPageExpanded.Facts
   & criterion.Facts
   & decision.Facts
+  & event.Facts
   & evidence.Facts
   & finding.Facts
   & handoff.Facts
@@ -117,6 +119,7 @@ const table: Table<FactsByMessage> = {
   ...commandPageExpanded.wordings,
   ...criterion.wordings,
   ...decision.wordings,
+  ...event.wordings,
   ...evidence.wordings,
   ...finding.wordings,
   ...handoff.wordings,
