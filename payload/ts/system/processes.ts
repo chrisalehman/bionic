@@ -3,6 +3,7 @@
 import type { RawText } from "../core/calls.ts";
 import type { ProcessIdentity } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
+import { isBlank } from "../core/text/blanks.ts";
 import { parseTimestamp } from "../core/time.ts";
 import { type Deadline, type NotRun, start } from "./start.ts";
 
@@ -55,7 +56,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** A line of another form fails the whole reading, or its process would pass for one that has ended. */
 function listed({ raw }: RawText): Result<Processes, Unlisted> {
   const found = new Map<number, Running>();
-  for (const line of raw.split("\n").filter((one) => one.trim() !== "")) {
+  for (const line of raw.split("\n").filter((one) => !isBlank(one))) {
     const [, pid, state, month = "", day = "", time, year, program] = /^ *(\d+) +(\S+) +\w+ +(\w+) +(\d+) +([\d:]+) +(\d+) *(.*)$/.exec(line) ?? [];
     const startedAt = parseTimestamp(`${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, "0")}-${day.padStart(2, "0")}T${time}Z`);
     if (pid === undefined || state === undefined || program === undefined || !startedAt.ok) return failed({ why: "unread", said: { raw: line } });
