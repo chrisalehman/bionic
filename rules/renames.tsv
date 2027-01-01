@@ -51,6 +51,8 @@ It ends only when the conversation is cleared, the run is delivered or Claude Co
 at turn end `payload/scripts/lib/stop.sh` asks the gate	at turn end bionic asks admission control	turn-end
 by the user's order, `session-poker.sh order`;	by the principal's halt, `mcp__plugin_bionic_core__run_halt {"text": "<words>"}`;	J17
 `bash <plugin-root>/hooks/session-poker.sh answer <KIND> [<subject>…] --why '<reason>'`	`mcp__plugin_bionic_core__session_acknowledge {"action": "<KIND>", "subjects": ["<subject>"], "why": "<reason>"}`	J7
+QUIET — engaged, nothing dispatched yet on this session	QUIET	difference 6
+`poker: 	`	difference 6
 is one fixed line, `bionic: a duty is owed; run session-poker.sh duty`, and the verb prints the whole reason;	is one fixed line, and `mcp__plugin_bionic_core__session_notice` gives the whole reason;	J6
 `bash <plugin-root>/hooks/session-poker.sh answer STANDDOWN NAME --why 'why it stays up'`	`mcp__plugin_bionic_core__session_acknowledge {"action": "STANDDOWN", "subjects": ["<name>"], "why": "<why it stays up>"}`	J7
 `session-poker.sh extend NAME '<why>'`	`mcp__plugin_bionic_core__agent_extend {"agent": "<name>", "why": "<why>"}`	J77
