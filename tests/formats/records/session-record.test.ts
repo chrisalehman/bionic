@@ -102,7 +102,7 @@ describe("AGENT-LIST", () => {
 
 describe("READINESS", () => {
   test("what was seen before an agent starts is kept as it was seen, and the type of it is the domain's", () => {
-    expectTypeOf<Omit<Of<"readiness-probed">, "kind">>().toEqualTypeOf<ReadinessProbe>();
+    expectTypeOf<Omit<Of<"readiness-probed">, "kind">>().toEqualTypeOf<Omit<ReadinessProbe, "at">>();
     expect(allOf("readiness-probed").map(({ entry }) => entry.canWrite)).toEqual([{ project: true, stateFolder: false }, { project: true, stateFolder: true }]);
   });
 

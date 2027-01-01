@@ -34,6 +34,8 @@ const read = (root: string): Promise<Reading> => reading(root, async ({ project,
 });
 
 const BUNS = "only system/bun.ts names Bun";
+/** The one file that loads the rest of the program while it runs, inside the catch that says what did not load. */
+const ENTRY = `${PROGRAM}main.ts`;
 async function forms(project: Project, source: Source): Promise<string[]> {
   const { path, file } = source;
   const faults: string[] = [];
@@ -59,7 +61,7 @@ async function forms(project: Project, source: Source): Promise<string[]> {
     if (is.isExpressionStatement(node)) typed.push([node.expression, async (type) => ((await type.getSymbol())?.name === "Promise" ? "a promise nobody awaits" : undefined)]);
   }
   for (const { node, from, file: named } of inProgram ? source.imports : []) {
-    if (is.isCallExpression(node) || is.isExternalModuleReference(node)) say(node, "an import made while running");
+    if (path !== ENTRY && (is.isCallExpression(node) || is.isExternalModuleReference(node))) say(node, "an import made while running");
     if (bunless && from !== null && /^bun(:|$)/.test(from)) say(node, BUNS);
     if (named?.startsWith(PROGRAM) === false) say(node, "a module from outside the program's folder does not ship with it");
   }
@@ -183,6 +185,18 @@ export async function waits(run: () => Promise<number>): Promise<boolean> { awai
       "payload/ts/system/bad.ts:3: only system/bun.ts names Bun: Bun",
       "payload/ts/system/bad.ts:3: a name is taken from where it is, not from the global object: globalThis",
       "payload/ts/system/far.ts:1: a module from outside the program's folder does not ship with it: import { b } from \"../../../tests/b.ts\";",
+    ]);
+  });
+
+  test("the entry alone imports while running", async () => {
+    const loads = "export const a = (): Promise<unknown> => import(\"./b.ts\");\n";
+    const { faults } = await read(plant({
+      "payload/ts/b.ts": "export const b = 1;\n", "payload/ts/main.ts": loads, "payload/ts/other.ts": loads,
+      "payload/ts/claude-code/b.ts": "export const b = 1;\n", "payload/ts/claude-code/main.ts": loads,
+    }));
+    expect([...faults].sort()).toEqual([
+      "payload/ts/claude-code/main.ts:1: an import made while running: import(\"./b.ts\")",
+      "payload/ts/other.ts:1: an import made while running: import(\"./b.ts\")",
     ]);
   });
 });

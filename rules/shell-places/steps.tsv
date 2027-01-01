@@ -335,6 +335,7 @@ payload/scripts/lib/owed.sh	458	owed_never_covered	cadfb18750ff	refuses
 payload/scripts/lib/owed.sh	460	owed_never_covered	def41e77ee6c	refuses	
 payload/scripts/lib/owed.sh	589	ask_waits_on	6c1c0835210f	refuses	
 payload/scripts/lib/owed.sh	633	_owed_settled	862a4a804a5e	refuses	
+payload/scripts/lib/owed.sh	730	owed_refused	c9d475c3c5ae	refuses	
 payload/scripts/lib/plan-read.sh	1240	plan_step_faults	25fe9d521e73	refuses	
 payload/scripts/lib/plan-read.sh	1248	plan_step_question	1759929c180e	refuses	
 payload/scripts/lib/plan-read.sh	1249	plan_step_question	75ce00db30b5	refuses	

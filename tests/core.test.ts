@@ -9,12 +9,7 @@ import { type AgentId, fixedName, type FixedName, type Id, type IdRefusal, type 
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, tells } from "../payload/ts/core/rule.ts";
 import { civil, CYCLE, dayOf, parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
-
-/** The value of a result a case is built from. A case built from an error is a fault of this file. */
-function valueOf<T>(result: Result<T, unknown>): T {
-  if (!result.ok) throw new Error(`this case is built from an error: ${JSON.stringify(result.error)}`);
-  return result.value;
-}
+import { valueOf } from "./support/value-of.ts";
 
 describe("RESULT", () => {
   test("a success carries its value and a failure its error", () => {
@@ -245,6 +240,40 @@ describe("IDS", () => {
       expect(parseId("session", text)).toEqual({ ok: false, error: { of: "session", why } });
     });
   }
+
+  const HEX = "0123456789abcdef";
+  const formed: readonly (readonly ["commit" | "digest", string])[] = [
+    ["commit", HEX.repeat(3).slice(0, 40)], ["commit", HEX.repeat(4)], ["digest", HEX.repeat(4)], ["commit", "0".repeat(40)],
+  ];
+  const unformed: readonly (readonly [string, "commit" | "digest", string])[] = [
+    ["a branch's name for a commit", "commit", "main"],
+    ["a word that git resolves for a commit", "commit", "HEAD"],
+    ["a shortened commit", "commit", HEX.slice(0, 7)],
+    ["a commit one character short", "commit", "a".repeat(39)],
+    ["a commit one character long", "commit", "a".repeat(41)],
+    ["a commit between the two lengths", "commit", "a".repeat(63)],
+    ["a commit in capital letters", "commit", "A".repeat(40)],
+    ["a commit with a letter that is no hexadecimal", "commit", `${"a".repeat(39)}g`],
+    ["a commit's form for a digest", "digest", "a".repeat(40)],
+    ["a digest one character short", "digest", "a".repeat(63)],
+    ["a digest one character long", "digest", "a".repeat(65)],
+    ["a digest in capital letters", "digest", "A".repeat(64)],
+    ["a word for a digest", "digest", "main"],
+  ];
+  test("a commit is the whole name git gives it and a digest is a SHA-256, both in small hexadecimal letters", () => {
+    for (const [kind, text] of formed) expect<Result<string, unknown>>(parseId(kind, text)).toEqual(succeeded(text));
+  });
+  for (const [name, kind, text] of unformed) {
+    test(`it refuses ${name}, by its form, and takes the same text as the name of another thing`, () => {
+      expect(parseId(kind, text)).toEqual({ ok: false, error: { of: kind, why: "form" } });
+      expect<Result<string, unknown>>(parseId("run", text)).toEqual(succeeded(text));
+    });
+  }
+  test("what no id may be keeps its own reason for a commit too", () => {
+    for (const [text, why] of [["", "empty"], ["a".repeat(129), "too-long"], ["origin/main", "character"], [`${"a".repeat(40)}\n`, "character"]] as const) {
+      expect(parseId("commit", text)).toEqual({ ok: false, error: { of: "commit", why } });
+    }
+  });
 
   test("an id of one thing cannot be handed where another's is asked, and no plain text is an id", () => {
     const task: TaskId = valueOf(parseId("task", "T4"));

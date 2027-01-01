@@ -81,6 +81,22 @@ export const ended = (): boolean => { const one = new AbortController(); one.abo
     ]);
   });
 
+  test("one file of the adapter may name the two streams of the process and no more of it, and no other file may", async () => {
+    const streams = "export const a = (): readonly unknown[] => [process.stdin, process.stdout];\n";
+    expect(await faults(plant({
+      "payload/ts/claude-code/serve.ts": `${streams}export const c = (): unknown => process.stderr;\nexport const d = (): unknown => process;\n`,
+      "payload/ts/claude-code/other.ts": streams,
+      "payload/ts/domain/serve.ts": streams,
+    }))).toEqual([
+      "payload/ts/claude-code/other.ts:1: only the system folder reaches the machine: process",
+      "payload/ts/claude-code/other.ts:1: only the system folder reaches the machine: process",
+      "payload/ts/claude-code/serve.ts:2: only the system folder reaches the machine: process",
+      "payload/ts/claude-code/serve.ts:3: only the system folder reaches the machine: process",
+      "payload/ts/domain/serve.ts:1: only the system folder reaches the machine: process",
+      "payload/ts/domain/serve.ts:1: only the system folder reaches the machine: process",
+    ]);
+  });
+
   test("the file of the digest may take nothing else", async () => {
     const text = "import { readFileSync } from \"node:fs\";";
     expect(await faults(plant({ "payload/ts/core/text/digest.ts": `${text}\nexport const a = (): string => String(readFileSync("b"));\n` }))).toEqual([`payload/ts/core/text/digest.ts:1: only the system folder reaches the machine: ${text}`]);

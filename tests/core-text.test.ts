@@ -8,6 +8,7 @@ import { commandsOf } from "../payload/ts/core/command-words.ts";
 import { maskCommand, type MaskedText } from "../payload/ts/core/mask.ts";
 import { type Digest, digestOf, digestOfValue } from "../payload/ts/core/text/digest.ts";
 import { type Json, jsonFile, jsonLine } from "../payload/ts/core/text/json.ts";
+import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
@@ -413,5 +414,21 @@ describe("SPAN", () => {
       ours: seconds,
       fault: (words) => seconds(words.replace("-", " ")),
     });
+  });
+});
+
+// ---- the blanks
+
+describe("BLANK", () => {
+  test.each(["", " ", "\t", "\n", " \r\n ", "\v\f", "\u00a0", "\u3000 "])("%j says nothing", (words) => {
+    expect(isBlank(words)).toBe(true);
+  });
+
+  test.each(["a", " a ", "-", "\n.\n", "0"])("%j says something", (words) => {
+    expect(isBlank(words)).toBe(false);
+  });
+
+  test("a line feed, and a blank that does not break, stay in a line that is trimmed and say nothing by themselves", () => {
+    expect(["\n", "\u00a0"].map((words) => [trimmed(words), isBlank(words)])).toEqual([["\n", true], ["\u00a0", true]]);
   });
 });

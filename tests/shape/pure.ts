@@ -14,6 +14,8 @@ const OUTSIDE = "only the system folder reaches the machine";
 const HANDED = "what decides is handed what the system folder reads";
 /** The one file elsewhere that imports a module of the runtime, and that module: a digest is worked out from a text alone. */
 const DIGEST = { file: `${PROGRAM}core/text/digest.ts`, from: "node:crypto" };
+/** The one file elsewhere that names the process, and of it only the two streams Claude Code talks on. */
+const STREAMS = { file: `${PROGRAM}claude-code/serve.ts`, names: ["process.stdin", "process.stdout"] };
 // The names of the language a module may use. A name outside this list reaches the machine, so it stands in
 // the system folder, where one file alone names what only Bun has. Two are no part of the language itself and reach nothing
 // outside their argument: TextDecoder turns bytes into text, and AbortController tells that an answer is no longer wanted.
@@ -52,7 +54,8 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
       if (is.isMetaProperty(node) || (await saysIsThere(tree, node))) found.push(shown(source, node, OUTSIDE));
     }
     for (const { node, name } of await membersOf(project, source)) if (ASKS.test(name)) found.push(shown(source, node, OUTSIDE));
-    for (const node of await runtimeNames(project, source)) if (!LANGUAGE.has(textOf(source, node)) || isChance(source, node)) found.push(shown(source, node, OUTSIDE));
+    const isStream = (node: Node): boolean => source.path === STREAMS.file && STREAMS.names.includes(textOf(source, node.parent));
+    for (const node of await runtimeNames(project, source)) if (!isStream(node) && (!LANGUAGE.has(textOf(source, node)) || isChance(source, node))) found.push(shown(source, node, OUTSIDE));
   }
   return found;
 });
