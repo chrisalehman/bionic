@@ -4,7 +4,7 @@
 import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { type Symbol as Named, TypeFlags } from "typescript/async";
-import { behind, functionsOver, getOr, handedOn, isCalled, isFunction, isOfRuntime, isRuntimes, memberNamed, nodesOf, once, partsOf, type Source, standsFor, type Tree } from "./program.ts";
+import { behind, functionsOver, getOr, handedOn, isCalled, isFunction, isOfRuntime, isRuntimes, memberNamed, nodesOf, once, partsOf, type Source, standsFor, type Tree, wordOf } from "./program.ts";
 
 /** A place a value comes by. */
 export interface From {
@@ -154,6 +154,20 @@ export function targets(node: Node, deep = 0): readonly { readonly target: Node;
   return is.isBinaryExpression(node) ? targets(node.left, deep) : [{ target: node, deep }];
 }
 
+/** What the files give the members of their objects, by the member's name, and under null where that is worked out. */
+function membersGiven(sources: readonly Source[]): ReadonlyMap<string | null, readonly Node[]> {
+  const all = new Map<string | null, Node[]>();
+  const give = (name: string | null, value: Node): void => void getOr(all, name, () => []).push(value);
+  for (const node of sources.flatMap(nodesOf)) {
+    if (is.isPropertyAssignment(node) || is.isShorthandPropertyAssignment(node) || is.isMethodDeclaration(node)) {
+      give(is.isIdentifier(node.name) ? node.name.text : wordOf(node.name), is.isPropertyAssignment(node) ? node.initializer : node.name);
+    }
+    const by = assignedBy(node);
+    for (const { target } of by === null ? [] : targets(by.target)) if (isAccess(target)) give(wordOf(memberNamed(target) ?? target), target);
+  }
+  return all;
+}
+
 const FLOWS = new WeakMap<Tree, Flow>();
 
 export class Flow {
@@ -163,6 +177,9 @@ export class Flow {
   /** What each function that stands inside another is called with, by its parameters. */
   private readonly inner = new Map<Node, () => Promise<ReadonlyMap<Node, readonly Later[]> | null>>();
   private readonly callable = new Map<Node, Promise<boolean>>();
+  /** Whether the tree gives some object a function under a name. */
+  private readonly ours = new Map<string, Promise<boolean>>();
+  private members: ReadonlyMap<string | null, readonly Node[]> | undefined;
   /** The files are those whose values are followed: what another puts into a value of theirs is not seen. */
   constructor(tree: Tree, sources = tree.program) {
     this.tree = tree;
@@ -339,8 +356,28 @@ export class Flow {
 
   /** The functions of the tree an expression may stand for. By its type most are none, and following those is most of the work there would be. */
   async functionsBehind(node: Node, bound: Bound = NONE, met = new Way()): Promise<readonly Node[]> {
-    if (!(await getOr(this.callable, node, () => this.mayBeCalled(node)))) return [];
+    if (!(await this.isCallable(node)) || (await this.isRuntimesOwn(node))) return [];
     return [...new Set((await this.of(node, 0, bound, met)).flatMap((one) => [one.node, one.declared]).filter(isFunction))];
+  }
+
+  /** Whether an expression names a member of the runtime's that no function of the tree was ever given as: `all.values`. A function's own member, as `call`, stands for that function. */
+  private async isRuntimesOwn(node: Node): Promise<boolean> {
+    if (!is.isPropertyAccessExpression(node) || (await this.isCallable(node.expression))) return false;
+    const symbol = await this.tree.project.checker.getSymbolAtLocation(node.name);
+    if (symbol === undefined || symbol.declarations.length === 0 || !symbol.declarations.every(({ path }) => isRuntimes(path))) return false;
+    return !(await getOr(this.ours, node.name.text, () => this.isGivenOne(node.name.text)));
+  }
+
+  /** Whether the tree gives some object a function under this name, or under one that is worked out. Nothing but a function, or what has no type, may stand for a function of the runtime's. */
+  private async isGivenOne(name: string): Promise<boolean> {
+    this.members ??= membersGiven(this.sources);
+    const given = [...(this.members.get(name) ?? []), ...(this.members.get(null) ?? [])];
+    const types = await Promise.all(given.map(async (one) => partsOf(await this.tree.project.checker.getTypeAtLocation(one))));
+    return (await Promise.all(types.flat().map(async (one) => (one.flags & TypeFlags.Any) !== 0 || one.isTypeParameter() || (await isCalled(one))))).includes(true);
+  }
+
+  private isCallable(node: Node): Promise<boolean> {
+    return getOr(this.callable, node, () => this.mayBeCalled(node));
   }
 
   private async mayBeCalled(node: Node): Promise<boolean> {
