@@ -21,7 +21,6 @@ const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/domain/agents/rules.ts", name: "WriterOfTask", times: 1, why: "to say the writing agent" },
   { section: "GLOSSARY", path: "payload/ts/domain/agents/rules.ts", name: "one-writer-for-task", times: 1, why: "to say the writing agent" },
   { section: "GLOSSARY", path: "payload/ts/domain/close-out/continuation.ts", name: "WriterOfAPage", times: 1, why: "what writes a page, which is no agent, to be named by that" },
-  { section: "GLOSSARY", path: "payload/ts/domain/close-out/pull-request.ts", name: "FENCE", times: 2, why: "the three marks around code, to be CODE_MARK" },
   { section: "GLOSSARY", path: "payload/ts/domain/evidence/review-page.ts", name: "Verdict", times: 3, why: "what a review says of one criterion, to be CriterionResult and criterionResults" },
   { section: "GLOSSARY", path: "payload/ts/domain/evidence/review-page.ts", name: "verdicts", times: 7, why: "what a review says of one criterion, to be CriterionResult and criterionResults" },
   { section: "GLOSSARY", path: "payload/ts/domain/evidence/reviews.ts", name: "verdict", times: 15, why: "what a review says of one criterion, to be criterionResult and criterionResults" },
