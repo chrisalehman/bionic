@@ -1,0 +1,117 @@
+// The page that shows a person the table of tools, printed from the table: run by itself, this file prints it.
+import { byBytes } from "../../payload/ts/core/text/order.ts";
+import { formText } from "../../payload/ts/tool-calls/arguments.ts";
+import { type Line, PROJECT_COMMANDS, type ProjectCommand } from "../../payload/ts/tool-calls/line.ts";
+import { COMMAND_NAMES, type Group, GROUPS, nameOf, TABLE, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
+
+const groupOf = (name: ToolName): Group => nameOf(name).group;
+/** The groups that have a tool, in the order of the table. */
+export const GROUP_NAMES: readonly Group[] = [...new Set(TOOL_NAMES.map(groupOf))];
+/** A tool as a page or a job names it: its group and its job, with a blank between. */
+export const spoken = (name: ToolName): string => `${groupOf(name)} ${nameOf(name).job}`;
+export const lineOf = (name: ToolName): Line => TABLE[name];
+/** The tools whose lines are as is asked. */
+export const toolsThat = (are: (line: Line) => boolean): readonly ToolName[] => TOOL_NAMES.filter((name) => are(lineOf(name)));
+
+/** What the table adds up to. */
+export const SUMS = {
+  tools: TOOL_NAMES.length,
+  groups: GROUP_NAMES.length,
+  anyone: toolsThat(({ mayCall }) => mayCall === "anyone").length,
+  anyoneReads: toolsThat(({ mayCall, onlyReads }) => mayCall === "anyone" && onlyReads).length,
+  anyoneWrites: toolsThat(({ mayCall, onlyReads }) => mayCall === "anyone" && !onlyReads).length,
+  orchestrator: toolsThat(({ mayCall }) => mayCall === "orchestrator").length,
+  orchestratorOrOwnAgent: toolsThat(({ mayCall }) => mayCall === "orchestrator-or-own-agent").length,
+  carriesDirection: toolsThat(({ carriesDirection }) => carriesDirection).length,
+} as const;
+
+/** A tool that only reads and is told no run: what it reads belongs to none. */
+export const READS_OF_NO_RUN: readonly ToolName[] = toolsThat(({ onlyReads, forms }) => onlyReads && !forms.some((form) => Object.hasOwn(form, "run")));
+
+const CALLERS: Readonly<Record<Line["mayCall"], string>> = { "anyone": "anyone", "orchestrator": "the orchestrator", "orchestrator-or-own-agent": "the orchestrator, or the agent itself" };
+
+const inCode = (words: string): string => `\`${words}\``;
+const listed = (names: readonly ToolName[]): string => names.map((name) => inCode(spoken(name))).join(", ");
+const cells = (...of: readonly string[]): string => `| ${of.map((one) => one.replaceAll("|", "\\|")).join(" | ")} |`;
+const marked = (yes: boolean): string => (yes ? "yes" : "");
+
+function groupOnPage(group: Group): readonly string[] {
+  const names = TOOL_NAMES.filter((name) => groupOf(name) === group);
+  return [
+    `### ${group}`, "", `${GROUPS[group]}`, "",
+    cells("Tool", "What it does", "Its arguments", "Who may call it", "Only reads", "Can record your direction"),
+    cells("---", "---", "---", "---", "---", "---"),
+    ...names.map((name) => {
+      const { says, forms, mayCall, onlyReads, carriesDirection } = lineOf(name);
+      return cells(inCode(spoken(name)), says, forms.map((form) => formText(form)).map((one) => (one === "" ? "none" : inCode(one))).join("<br>or "), CALLERS[mayCall], marked(onlyReads), marked(carriesDirection));
+    }),
+    "",
+  ];
+}
+
+/** What the arguments mean, each name once with all that the table says of it. */
+function argumentsOnPage(): readonly string[] {
+  const said = new Map<string, Set<string>>();
+  for (const name of TOOL_NAMES) {
+    for (const form of lineOf(name).forms) {
+      for (const [argument, { says }] of Object.entries(form)) said.set(argument, (said.get(argument) ?? new Set()).add(says));
+    }
+  }
+  return [cells("Argument", "What it means"), cells("---", "---"), ...[...said].sort(([a], [b]) => byBytes(a, b)).map(([argument, all]) => cells(inCode(argument), [...all].join("<br>")))];
+}
+
+const given = (command: ProjectCommand): readonly ToolName[] => toolsThat(({ gives }) => gives.includes(command));
+const COMMANDS_ON_PAGE = PROJECT_COMMANDS.map((command) => `- ${COMMAND_NAMES[command]}: ${listed(given(command))}`);
+
+/** What is the principal's to overrule, each with what was decided and what the other choice is. */
+const TO_RULE: readonly string[] = [
+  "**Four tools are named by \"rule\" and not by \"reply\".** `decision rule`, `standing rule`, `agent rule` and `agent rulings` were `decision reply`, `standing reply`, `agent reply` and `agent replies`. Our list of terms calls what you decide a ruling; a reply is only what you type to a question. `design-parts/commands-2.md` still has the old names.",
+  "**`run resume` can record your direction.** The design's table left that field empty. D116 says the run's record names its orchestrator when your direction to begin or resume the run is read, so the tool asks you at the permission prompt where you did not type the command yourself.",
+  "**`release publish` cannot record your direction.** The design's table marked it. D115 says the tool that publishes a release records no direction: it needs the approval of the release that is already recorded. With this line and the one above, the sum stays 27.",
+  "**`criterion set-test` is not marked as recording your direction,** as in 2.16.0 and in the design's table. The stored form of its entry asks for a direction all the same, so one of the two must change before the tool is built: either the entry loses its direction, or the tool asks you each time.",
+  "**`evidence add-inherited` takes one argument, `test`:** the test file that failed in the full test run. Claude runs it at the commit the plan starts from, through the shell tool, and this tool reads that run. bionic starts no test itself.",
+  "**`landing submit` is the tool that prepares the merged tree** for the landing check. The command of the check is given by `task show`, because a tool that gives a command only reads.",
+  "**`run log` takes what the old question took:** `last` for the newest entries, `kinds` for the kinds of entry, `lines` for a part of the record by its line numbers.",
+  "**Two tools are loaded at once,** with their arguments, in every session: `session pending` and `report status`. They are the two the orchestrator needs before it knows what to ask for. Each of the others is known by its name and costs Claude one lookup the first time.",
+  "**One tool gives each exact command of your project** (the list above). `release show` has a part for the release check, because `release check` itself writes an entry and a tool that gives a command only reads.",
+  "**Seven of the tools that only read take no run,** because what they read belongs to no run. They are named under the sums.",
+  "**Eight arguments have other names or words than the first job list gave,** so that one thing has one term: `action` and not `act` (`standing permit`), `manualActions` and not `manualActs` (`report landings`), `reviewer` and not `reader` (`review add`), `newApproach` and not `call` (`task add`), `landing-size` and not `size-room` (`approval raise`), `manual-action` and not `manual` (`run log`), `full-test-run` and not `regression` (`evidence add`, `evidence list`), and `earlier-failure` and not `inherited` (`evidence list`).",
+  "**`run log` keeps the design's name,** though our list of terms calls what it shows the run's record and its entries. The other name would be `run entries`.",
+];
+
+export const PAGE: string = [
+  "# The tools of bionic 3.0.0",
+  "",
+  "A tool is one thing Claude can call, by name, with arguments of a stated kind. In 3.0.0 the tools take the place of 2.16.0's shell scripts: whatever you, the orchestrator or an agent asks of bionic is asked through one of them. This page is printed by code from the table the program itself uses, so the two cannot differ. Only `setup version` is built so far; every other tool answers that it is not built yet. **No tool is built before you have seen this page.**",
+  "",
+  "## The sums",
+  "",
+  `- ${SUMS.tools} tools in ${SUMS.groups} groups.`,
+  `- ${SUMS.anyone} may be called by anyone: ${SUMS.anyoneReads} of them only read, and ${SUMS.anyoneWrites} write.`,
+  `- ${SUMS.orchestrator} may be called by the orchestrator alone, the session that directs the run.`,
+  `- ${SUMS.orchestratorOrOwnAgent} may be called by the orchestrator, or by an agent for itself: ${listed(toolsThat(({ mayCall }) => mayCall === "orchestrator-or-own-agent"))}.`,
+  `- ${SUMS.carriesDirection} can record your direction: an approval, a ruling or an instruction under your name. Each of these asks you at the permission prompt, unless you typed the exact reply yourself.`,
+  `- ${SUMS.anyoneReads - READS_OF_NO_RUN.length} of the ${SUMS.anyoneReads} that only read take a run's name, which may be left out. ${READS_OF_NO_RUN.length} take none: ${listed(READS_OF_NO_RUN)}.`,
+  "",
+  "bionic starts no test itself. A tool gives the exact command, and Claude types it. Each command is given by one tool:",
+  "",
+  ...COMMANDS_ON_PAGE,
+  "",
+  "## For the principal to rule",
+  "",
+  "Each of these was decided so that the table could be drawn. Overrule any of them here, by its number.",
+  "",
+  ...TO_RULE.map((one, at) => `${at + 1}. ${one}`),
+  "",
+  "## The tools, group by group",
+  "",
+  "An argument in square brackets may be left out. What follows `=` are the only words an argument may have. `or` stands between two ways to call the same tool.",
+  "",
+  ...GROUP_NAMES.flatMap(groupOnPage),
+  "## The arguments",
+  "",
+  ...argumentsOnPage(),
+  "",
+].join("\n");
+
+if (import.meta.main) await Bun.write(Bun.stdout, PAGE);
