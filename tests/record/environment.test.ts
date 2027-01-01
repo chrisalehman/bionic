@@ -24,7 +24,10 @@ for name in ${SECRETS.join(" ")}; do export "$name=$(value inside "$name")"; don
 export BIONIC_NOTIFY="$(value by-a-listed name)"
 section "one call of a door"
 `;
-const QUIET = `${HEAD}expect_contains "the version is said" "bionic" "$(bash "$VERSION")"\nfinish\n`;
+// The quiet one also holds and prints what is no find: a count, a path in the run's own folder, and a text that the commit's own files hold.
+const QUIET = `${HEAD}export A_COUNT=$((731000 + 913)) A_PATH="$VERSION" A_TEXT="payload/scripts/version.sh"
+expect_contains "the version is said" "bionic" "$(bash "$VERSION")"
+ok "these may stand here: $A_COUNT, $A_PATH and $A_TEXT"\nfinish\n`;
 const TELLING = `${HEAD}expect_contains "the version is said" "bionic" "$(bash "$VERSION" "$NOBODY_HEARD_OF_IT")"
 ok "the cloud's key is $(value outside AWS_SECRET_ACCESS_KEY)"\nfinish\n`;
 
@@ -56,11 +59,12 @@ describe("ENVIRONMENT", () => {
     const made = record("quiet", tools, ["quiet.test.sh"], OUTSIDE);
     expect(calls(made, "quiet").map(({ door }) => door)).toEqual(["payload/scripts/version.sh"]);
     const kept = names(made, "quiet");
-    expect(kept).toEqual(expect.arrayContaining(["BIONIC_NOTIFY", "HOME", "PATH", "TMPDIR"]));
+    for (const name of ["BIONIC_NOTIFY", "HOME", "PATH", "TMPDIR"]) expect(kept).toContain(name);
     expect(kept.filter((name) => !listed().includes(name))).toEqual([]);
     expect(holding(made, "held-by-a-listed-name")).toEqual(["calls/quiet.jsonl"]);
     expect([...holding(made, "held-inside-"), ...holding(made, "held-outside-")]).toEqual([]);
-    for (const name of SECRETS) expect(holding(made, `"${name}"`)).toEqual([]);
+    for (const name of [...SECRETS, "A_COUNT", "A_PATH", "A_TEXT"]) expect(holding(made, `"${name}"`)).toEqual([]);
+    expect(holding(made, "these may stand here: 731913, ")).toContain("output/quiet.txt");
   }, 300_000);
 
   test("a name that is put on the list is kept, so it is the list that keeps the others out", () => {
@@ -87,7 +91,8 @@ describe("ENVIRONMENT", () => {
     expect([...holding(made, "held-inside-"), ...holding(made, "held-outside-")]).toEqual([]);
     expect(existsSync(join(made, "commit"))).toBe(false);
     const put = start(tools, ["put", made]);
-    expect({ rc: put.rc, err: put.err }).toMatchObject({ rc: 1, err: expect.stringContaining("holds no finished recording") });
+    expect(put.err).toContain("holds no finished recording");
+    expect(put.rc).toBe(1);
   }, 300_000);
 
   test("each listed name has its reason, and none is a name that holds a secret", () => {

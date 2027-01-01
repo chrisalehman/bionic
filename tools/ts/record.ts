@@ -152,7 +152,7 @@ async function make(words: readonly string[], repository: string): Promise<numbe
   const seconds = new Map(linesOf(inCommit("tests/timing.tsv")).map((line) => line.split("\t")).map(([name = "", took]) => [name, Number(took)]));
   const order = roster.map((test, at) => ({ test, name: nameOf(test), number: String(at + 1).padStart(2, "0"), seconds: seconds.get(test) ?? 0 }))
     .filter(({ test, name }) => (tests.length === 0 || tests.includes(test)) && !have.has(name))
-    .sort((a, b) => b.seconds - a.seconds || b.number.localeCompare(a.number));
+    .sort((a, b) => a.seconds === b.seconds ? b.number.localeCompare(a.number) : b.seconds - a.seconds);
   say(`recording ${commit} from ${order.length} test files, ${width} at once`);
 
   // Each world has a process of its own: what one does holds the processor for long, and no other may be late for that.
@@ -392,7 +392,7 @@ function heldBack(making: Making, world: string, said: readonly Buffer[]): reado
     ...read("dropped").toString("latin1").split("\0").map((one) => [one.slice(one.indexOf("=") + 1), one.slice(0, one.indexOf("="))] as const),
     ...Object.entries(process.env).filter(([name]) => !listed.has(name)).map(([name, value = ""]) => [Buffer.from(value).toString("latin1"), name] as const),
   ]);
-  const calls = Buffer.from(callFiles(world).flatMap((path) => textsOf(JSON.parse(readFileSync(path, "utf8")))).join("\n"));
+  const calls = Buffer.from(callFiles(world).flatMap((path) => textsOf(JSON.parse(readFileSync(path, "utf8")) as unknown)).join("\n"));
   const kept = [...said, calls, ...["objects", "node", "inner", "traced"].map(read)];
   const own = making.run.replace(/^\/private/, "");
   let files: Buffer | undefined;
