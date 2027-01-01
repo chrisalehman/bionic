@@ -1,0 +1,2 @@
+// The plan was first kept in /home/marvella-quandt/notes, and is now in the project.
+export const where = "docs/plans";
