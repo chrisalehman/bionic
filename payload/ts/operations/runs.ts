@@ -1,13 +1,16 @@
-// What the store holds of a run, gathered for whoever handles an event or a tool call. It reads the files; what the entries add up to
-// is the domain's to say.
-import type { RunName } from "../core/ids.ts";
+// What the store holds of a run, gathered for whoever handles an event or a tool call, and the one way an entry of an event is added to
+// it. It reads the files; what the entries add up to is the domain's to say.
+import type { RunName, SessionId } from "../core/ids.ts";
 import type { Timestamp } from "../core/time.ts";
 import { stateOf } from "../domain/run/state.ts";
 import type { RunState, SeenRun } from "../domain/run/types.ts";
+import { addEntry, type ChangeResult } from "../formats/change.ts";
 import { replyUse } from "../formats/claims/reply-use.ts";
 import { runBegun } from "../formats/claims/run-begun.ts";
-import { runRecord } from "../formats/records/run-record.ts";
+import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import type { Store } from "../system/store.ts";
+import type { Working } from "./apply.ts";
+import { byThisCore } from "./caller.ts";
 import { failsOnUnread, idsKept, recordAt, tried, valueAt, valuesOf } from "./kept.ts";
 
 /** A run that was read whole, with the moment of its last entry, or of its beginning where it has none yet. */
@@ -46,3 +49,7 @@ export async function runsOf(store: Store): Promise<RunsOfProject> {
     unread: all.flatMap((one) => (one.ok ? [] : [one.error])),
   };
 }
+
+/** Adds an entry to the run's record for a session, of what no tool call led to and nobody overrode. */
+export const addToRun = (run: RunName, session: SessionId, entry: RunEntry["entry"], working: Working): Promise<ChangeResult> =>
+  byThisCore(working, (by) => addEntry(runRecord, { run }, { ...by, session, call: null, override: null, entry }));

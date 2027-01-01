@@ -10,8 +10,11 @@ import { type StopRequestUse, stopRequestUse } from "../payload/ts/formats/claim
 import { addEntry } from "../payload/ts/formats/change.ts";
 import { write } from "../payload/ts/formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
+import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { apply } from "../payload/ts/operations/apply.ts";
-import { otherSessionsOf, sessionOf } from "../payload/ts/operations/sessions.ts";
+import { failsOnUnread, recordAt } from "../payload/ts/operations/kept.ts";
+import { addToRun } from "../payload/ts/operations/runs.ts";
+import { addToSession, otherSessionsOf, sessionOf } from "../payload/ts/operations/sessions.ts";
 import { clock } from "../payload/ts/system/clock.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World, world } from "./start/planted.ts";
@@ -132,5 +135,16 @@ describe("an entry as a change", () => {
     stop.abort();
     expect(await apply(change("two"), working)).toMatchObject({ gave: "failed" });
     expect(agentsOf(await sessionOf(OWN, store)).map(([name]) => name)).toEqual(["one"]);
+  });
+  test("an operation adds one by its session, with the time, this process and the call that led to it, to the session's record and to a run's", async () => {
+    const store = await storeOf(world());
+    const working = { store, clock: { ...clock, now: () => at(7) }, over: new AbortController().signal };
+    const call = idOf("tool-call", "call-9");
+    const run = idOf("run", "wave-1");
+    const told = { kind: "pending-action-told", action: "ready-task-is-started", about: "T-9" } as const;
+    expect([await addToSession(OWN, started("one"), working), await addToSession(OWN, started("two"), working, call), await addToRun(run, OWN, told, working)]).toEqual([{ gave: "done" }, { gave: "done" }, { gave: "done" }]);
+    const head = { at: at(7), core: { pid: process.pid }, session: OWN, override: null };
+    expect<unknown>(await recordAt(sessionRecord, { session: OWN }, store, failsOnUnread)).toMatchObject([{ ...head, call: null, entry: started("one") }, { ...head, call, entry: started("two") }]);
+    expect<unknown>(await recordAt(runRecord, { run }, store, failsOnUnread)).toMatchObject([{ ...head, call: null, entry: told }]);
   });
 });
