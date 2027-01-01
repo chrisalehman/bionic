@@ -14,6 +14,9 @@ import { codeOf, holdsGit, isSame, repositoryOver, standing, type Unread, whereT
 /** A file's bytes, or null where there is none. */
 export const readBytes = (path: string): Promise<Result<Uint8Array | null, Unread>> => whereThere(path, (at) => readFile(at));
 
+/** A text as a file would hold it, for what reads a kept file's bytes and is asked about a file that is still to be written. */
+export const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
+
 /** A file's text, or null where there is none. Bytes that are no text are an error, since a letter in their place would hide the damage. */
 export async function readText(path: string): Promise<Result<string | null, Unread>> {
   const bytes = await readBytes(path);
