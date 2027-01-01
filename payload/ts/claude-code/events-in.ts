@@ -2,11 +2,11 @@
 // the arguments of Claude Code's tools. Every value of an entry's input arrives as text: an object as its JSON, and a field the event
 // does not have as empty text. So empty text is read as "not there", and any other text that is not as it must be is refused, whatever
 // the field: a damaged agent id taken for none would be the main thread's.
-import type { AgentStartCall, Call } from "../core/calls.ts";
+import type { AgentStartCall, Call, ShellReport } from "../core/calls.ts";
 import { parseId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { answerEvent, type OnLate } from "../events/answering.ts";
-import type { BionicToolCall, EndedCall, Fields, Requested, ShellReport } from "../events/fields.ts";
+import type { BionicToolCall, EndedCall, Fields, Requested } from "../events/fields.ts";
 import type { Handlers } from "../events/handler.ts";
 import { type Outcome, undecided } from "../events/outcome.ts";
 import { type EventInput, type EventName, isEventName, TABLE } from "../events/table.ts";

@@ -3,9 +3,9 @@
 import type { AgentId, Id, RunName, TaskId } from "../../core/ids.ts";
 import type { ReplyUse } from "../../formats/claims/reply-use.ts";
 import type { RunBegun } from "../../formats/claims/run-begun.ts";
-import { headSettings } from "../../formats/documents/head.ts";
+import { ALLOWANCES, STEPS } from "../../formats/documents/head.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
-import type { AllowanceName, GrowthLimit, Step } from "../plan/types.ts";
+import type { AllowanceName, Step } from "../plan/types.ts";
 import type {
   Allowance, EntryOf, GivenApproval, Halt, Instruction, NotCounted, OpenQuestion, PutDecision, RunState, SettingChoice, TaskState, WaitingReply,
 } from "./types.ts";
@@ -23,11 +23,8 @@ export interface RunFacts {
   readonly replyUses: ReadonlyMap<Id<"reply">, ReplyUse>;
 }
 
-// Each list stands against its type, so a step or a limit that is added there is missing here and does not compile.
-const STEPS = { 0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true } as const satisfies Readonly<Record<Step, true>>;
-const LIMITS_WITHOUT_SETTING = { "landing-size": true, "review-passes": true, "live-spend": true } as const satisfies Readonly<Record<Exclude<AllowanceName, GrowthLimit>, true>>;
-const isStep = (step: number): step is Step => Object.hasOwn(STEPS, step);
-const isAllowance = (name: string): name is AllowanceName => Object.hasOwn(LIMITS_WITHOUT_SETTING, name) || Object.hasOwn(headSettings, `overrun-${name}`);
+const isStep = (step: number): step is Step => STEPS.some((one) => one === step);
+const isAllowance = (name: string): name is AllowanceName => ALLOWANCES.some((one) => one === name);
 
 /**
  * The entries that can only tighten: a halt, and the taking back of a yes. Each counts however it is said to have been directed. Taking
