@@ -17,3 +17,9 @@ export interface OldBun {
 export function checkBun(found: string = Bun.version): Result<string, OldBun> {
   return found.localeCompare(OLDEST_BUN, "en", { numeric: true }) >= 0 ? succeeded(found) : failed({ found, oldest: OLDEST_BUN });
 }
+
+/**
+ * The columns a text takes on a terminal, where a letter or a mark may take two or none. Bun carries Unicode's own table of them, and
+ * the language has none. What lays out a report is handed this function, since only the folders above this one may import it.
+ */
+export const columnsOf = (text: string): number => Bun.stringWidth(text);

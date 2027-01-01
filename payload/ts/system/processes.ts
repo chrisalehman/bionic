@@ -1,0 +1,56 @@
+// The system's list of processes, asked about by id. Whether a session, the holder of a slot or the holder of a claim still runs is
+// answered from here; none of them is ever signalled.
+import type { ProcessIdentity } from "../core/ids.ts";
+import { failed, type Result, succeeded } from "../core/result.ts";
+import { parseTimestamp } from "../core/time.ts";
+import { type Deadline, type NotRun, start } from "./start.ts";
+
+export interface Running {
+  readonly who: ProcessIdentity;
+  /** The name or the path of its program, as the system tells it. */
+  readonly program: string;
+}
+/** By process id. One that has ended is not in it, also where its parent has not yet taken note of its end. */
+export type Processes = ReadonlyMap<number, Running>;
+
+/** The list could not be read, which says nothing of any process. */
+export type Unlisted = NotRun | { readonly why: "unread"; readonly said: string };
+
+/** The ids of this process and of the one that started it, which is Claude Code's. */
+export const ownIds = (): { readonly core: number; readonly host: number } => ({ core: process.pid, host: process.ppid });
+
+const COLUMNS = ["pid", "stat", "lstart", "comm"].flatMap((column) => ["-o", `${column}=`]);
+
+/** What runs under these ids. There may be more in the answer than was asked. */
+export async function readProcesses(pids: readonly number[], deadline: Deadline): Promise<Result<Processes, Unlisted>> {
+  const asked = pids.filter((pid) => Number.isSafeInteger(pid) && pid > 0);
+  if (asked.length === 0) return succeeded(new Map());
+  let said = "";
+  // One id past what the system can have makes it refuse them all. The whole list, which costs ten times as much, has no such id.
+  for (const which of [["-p", asked.join(",")], ["-A"]]) {
+    const ran = await start("ps", [...which, ...COLUMNS], { folder: "/", deadline });
+    if (!ran.ok) return ran;
+    const { code, out, err } = ran.value;
+    const text = out.toString();
+    if (code === 0 || (text === "" && err === "")) return listed(text);
+    said = err;
+  }
+  return failed({ why: "unread", said });
+}
+
+/** Whether this very process runs, and not a later one that was given its id. */
+export const isRunning = (who: ProcessIdentity, processes: Processes): boolean => processes.get(who.pid)?.who.startedAt === who.startedAt;
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A line of another form fails the whole reading, or its process would pass for one that has ended. */
+function listed(text: string): Result<Processes, Unlisted> {
+  const found = new Map<number, Running>();
+  for (const line of text.split("\n").filter((one) => one.trim() !== "")) {
+    const [, pid, state, month = "", day = "", time, year, program] = /^ *(\d+) +(\S+) +\w+ +(\w+) +(\d+) +([\d:]+) +(\d+) *(.*)$/.exec(line) ?? [];
+    const startedAt = parseTimestamp(`${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, "0")}-${day.padStart(2, "0")}T${time}Z`);
+    if (pid === undefined || state === undefined || program === undefined || !startedAt.ok) return failed({ why: "unread", said: line });
+    if (!state.startsWith("Z")) found.set(Number(pid), { who: { pid: Number(pid), startedAt: startedAt.value }, program });
+  }
+  return succeeded(found);
+}

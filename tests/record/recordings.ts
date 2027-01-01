@@ -3,14 +3,15 @@
 import { expect } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
+import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 
 export const RECORD = join(ROOT, "tools/record");
-export const COMMIT = readFileSync(join(RECORD, "COMMIT"), "utf8").trim();
+export const COMMIT = FINAL_BUILD;
 /** Where the tests of the recorder work. It goes with the run's own folder, for no test file can tell that it is the last to need it. */
 export const TMP = realpathSync(mkdtempSync(join(tmpdir(), "record-")));
 /** Opens what a test left closed in that folder, so that it can be removed. Each test file calls it at its end. */
@@ -23,10 +24,11 @@ export interface Heard {
   readonly out: string;
   readonly err: string;
 }
+/** Starts the recorder with the lists, the named commit and the Perl of `tools`: by its one command where they are the tree's own. */
 export function start(tools: string, words: readonly string[], env: Readonly<Record<string, string>> = {}): Heard {
-  const ran = spawnSync("/bin/bash", [join(tools, "record.sh"), ...words], {
-    cwd: ROOT, env: { ...process.env, BIONIC_WORKSHOP_BUN: process.execPath, ...env }, encoding: "utf8", maxBuffer: 1 << 28,
-  });
+  const entry = join(ROOT, "tools/ts/record.ts");
+  const other = `import { main } from ${JSON.stringify(entry)}; process.exit(await main(${JSON.stringify(words)}, ${JSON.stringify(dirname(dirname(tools)))}));`;
+  const ran = spawnSync(process.execPath, tools === RECORD ? [entry, ...words] : ["-e", other], { cwd: ROOT, env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 1 << 28 });
   return { rc: ran.status, out: ran.stdout, err: ran.stderr };
 }
 
@@ -40,13 +42,13 @@ export function record(name: string, tools: string, tests: readonly string[], en
   return join(keep, made);
 }
 
-/** A new repository that holds the recorder, for a test that changes one of its files. The check of the sandbox stays the tree's own: it tries to write where it stands. */
+/** A new repository that holds the recorder's folder, for a test that changes one of its files, and borrows this one's commits. */
 export function repository(name: string): string {
   const repo = join(TMP, name);
   expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
+  const own = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(repo, ".git/objects/info/alternates"), `${own}/objects\n`);
   cpSync(RECORD, join(repo, "tools/record"), { recursive: true });
-  mkdirSync(join(repo, "tests"));
-  symlinkSync(join(ROOT, "tests/preload.ts"), join(repo, "tests/preload.ts"));
   return repo;
 }
 
@@ -77,6 +79,16 @@ export function content(made: string, id: string): string {
   const at = lines(join(made, "objects.idx")).find((one) => one.startsWith(id))?.split(" ").map(Number);
   if (at?.[1] === undefined || at[2] === undefined) throw new Error(`no content ${id}`);
   return inflateSync(readFileSync(join(made, "objects")).subarray(at[1], at[1] + at[2])).toString("latin1");
+}
+/** The files of a recording that hold a text, and the contents that do, each by its id. */
+export function holding(made: string, text: string): readonly string[] {
+  const files = readdirSync(made, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name));
+  const objects = existsSync(join(made, "objects")) ? readFileSync(join(made, "objects")) : Buffer.alloc(0);
+  const contents = objects.length === 0 ? [] : lines(join(made, "objects.idx")).map((line) => line.split(" ")).map(([id = "", from, length]) => [id, Number(from), Number(length)] as const);
+  return [
+    ...files.filter((path) => readFileSync(path).includes(text)).map((path) => path.slice(made.length + 1)),
+    ...contents.filter(([, from, length]) => inflateSync(objects.subarray(from, from + length)).includes(text)).map(([id]) => id),
+  ];
 }
 /** Puts a content in a recording as finish.pl does, and gives its id. */
 export function put(made: string, text: string): string {
