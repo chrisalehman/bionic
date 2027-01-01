@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { succeeded } from "../../../payload/ts/core/result.ts";
 import { type DamagedLine, read, type RecordRead, write } from "../../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../../payload/ts/formats/records/run-record.ts";
-import { bytesOf, idOf, jsonOf, objectOf, samplesOf, writeAny } from "../samples.ts";
+import { bytesOf, idOf, joined, jsonOf, objectOf, samplesOf, writeAny } from "../samples.ts";
 
 const [sample] = samplesOf(runRecord);
 if (sample === undefined) throw new Error("the run's record has no sample");
@@ -102,7 +102,7 @@ describe("WAITING-REPLY", () => {
     const at = entries.findIndex(({ entry }) => entry.kind === "reply-shown");
     const [before, after] = [writeAny(runRecord, entries.slice(0, at)), writeAny(runRecord, entries.slice(at))];
     const cut = bytesOf("\n{\"format\":\"run-record\",\"version\":1,\"at\":\"2027-");
-    const record = held(new Uint8Array(Buffer.concat([before, cut, after])));
+    const record = held(joined([before, cut, after]));
     expect(record).toEqual({ found: true, entries, damaged: [{ line: lineOf(at), how: "not-json" }] });
     expect(shown(record.entries)).toEqual(shown(entries));
   });
