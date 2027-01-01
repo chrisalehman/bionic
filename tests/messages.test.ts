@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { allRules } from "../payload/ts/domain/declared.ts";
 import { wording } from "../payload/ts/messages/wording.ts";
+import { MODULES as IN_ORDER } from "../tools/ts/modules.ts";
 import { ROOT } from "../tools/ts/sandbox.ts";
 
 const PROGRAM = join(ROOT, "payload/ts");
@@ -121,7 +122,7 @@ console.log(JSON.stringify([allRules.map(({ name }) => name).filter((name) => na
     expect(said).toEqual([...MODULES.map((module) => `${module}-0: p has 1 lines`), ...GROUPS.map((group) => `of-${group}-7: m has 2 lines`)]);
     expect(answered).toEqual(["run-0: a has 1 lines", "run-1: a has 2 lines", "run-2: a has 3 lines", "of-task-0: a has 4 lines"]);
     // The order of the design's table, in which a module imports only those before it.
-    expect(inOrder).toEqual(["shell-command", "plan", "run", "agents", "evidence", "admission", "steps", "landing", "permissions", "install", "report", "monitor", "close-out"].map((module) => `${module}-0`));
+    expect(inOrder).toEqual(IN_ORDER.map((module) => `${module}-0`));
   }, 120_000);
 
   test("no wording for a name, a wording for no name and a fact that is not there each fail the compiler, in the file that has to change", () => {

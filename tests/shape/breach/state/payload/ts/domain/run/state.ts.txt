@@ -1,0 +1,24 @@
+// A module that keeps what it read last, and a function that gives its answer by writing into what it was handed.
+export interface State { step: number; readonly landed: string[] }
+
+let last: State | null = null;
+const seen = new Map<string, State>();
+
+export function stateOf(run: string, entries: readonly string[]): State {
+  last = seen.get(run) ?? { step: entries.length, landed: [] };
+  seen.set(run, last);
+  return last;
+}
+export function land(state: State, task: string): void {
+  state.step += 1;
+  state.landed.push(task);
+}
+
+/** What stands in a call alone, and a table that is built while the module loads, are no state. */
+const ORDER = new Map<string, number>();
+for (const [at, name] of ["first", "second"].entries()) ORDER.set(name, at);
+export function counted(names: readonly string[]): ReadonlyMap<string, number> {
+  const all = new Map<string, number>();
+  for (const name of names) all.set(name, (ORDER.get(name) ?? 0) + 1);
+  return all;
+}

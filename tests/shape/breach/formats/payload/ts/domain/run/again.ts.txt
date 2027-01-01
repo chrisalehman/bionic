@@ -1,0 +1,7 @@
+// A second place that reads and writes a line of the run's record.
+export function stepIn(text: string): number {
+  return text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as { readonly format: string; readonly step: number })
+    .filter((one) => one.format === "run-record").length;
+}
+export const lineOf = (step: number): string => `${JSON.stringify({ format: runRecord, step })}\n`;
+const runRecord = "run-record";

@@ -1,7 +1,7 @@
 // What is known at one place of a command's text: the folders the shell may stand in, and what its variables hold. Where two ways
 // come together, what is known is what holds on both.
 import type { Held, Word } from "../../core/command-words.ts";
-import { climbs } from "../../core/text/paths.ts";
+import { climbs, isRooted, pathIn } from "../../core/text/paths.ts";
 import type { Argument, ShellCommand } from "./types.ts";
 
 /** Null where the text does not say. None where no way leads there. */
@@ -50,9 +50,6 @@ export const isSame = (one: State, other: State): boolean =>
 
 // ---- folders
 
-const isRooted = (path: string): boolean => path.startsWith("/");
-/** A path in a folder, without the parts that say nothing. Its `..` stays: it leads back by where a link leads, and that is not in the text. */
-const pathIn = (folder: string, path: string): string => `/${(isRooted(path) ? path : `${folder}/${path}`).split("/").filter((part) => part !== "" && part !== ".").join("/")}`;
 /** A rooted path with each `..` taken with the part before it, as a shell keeps its folder. */
 function folded(path: string): string {
   const parts: string[] = [];
@@ -62,9 +59,6 @@ function folded(path: string): string {
   }
   return `/${parts.join("/")}`;
 }
-
-/** Every path a name may stand for, from each of these folders. Null where that is not known. */
-export const pathsOf = (folders: Folders, named: string): Folders => (isRooted(named) ? [pathIn("/", named)] : folders?.map((folder) => pathIn(folder, named)) ?? null);
 
 /** Where a change to a folder leads. */
 export function gone(state: State, to: string): Pick<State, "folders" | "meant"> {

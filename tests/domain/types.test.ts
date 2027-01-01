@@ -1,5 +1,5 @@
-// The types of the domain: each subject has its own in the module of that subject, a module's types take nothing from a module below
-// it, and a file of types holds nothing that runs.
+// The types of the domain: each subject has its own in the module of that subject, a file of types takes from the rest of the domain
+// only what is a file of types too, and it holds nothing that runs. Which module may take from which is the order of the imports' to say.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { RawText } from "../../payload/ts/core/calls.ts";
@@ -19,10 +19,11 @@ import type { PrincipalsDirection } from "../../payload/ts/domain/steps/types.ts
 import type { AdmissionEntry } from "../../payload/ts/formats/home-store/admission-record.ts";
 import type { RunEntry } from "../../payload/ts/formats/records/run-record.ts";
 import type { SessionEntry } from "../../payload/ts/formats/records/session-record.ts";
+import { MODULES } from "../../tools/ts/modules.ts";
 import { sources } from "../shape/sources.ts";
 
-/** The modules in their order, and the types of the subjects each decides about. Each takes only from those before it. */
-const MODULES = {
+/** The types of the subjects each module decides about. */
+const TYPES = {
   "shell-command": ["ParsedCommand", "ShellCommand", "PrefixCommand", "Redirection", "FileAccess", "FilesTouched", "GitCommand", "Push"],
   "plan": [
     "Plan", "PlanHeader", "PlanFault", "PlanReading", "RunDocument", "Step", "Intent", "Rigor", "Scale",
@@ -56,10 +57,9 @@ const MODULES = {
   "report": ["StatusReport", "RunSheet", "LandingReport", "TimeAccount"],
   "monitor": ["News", "PendingAction", "PassDecision", "Notification"],
   "close-out": ["Release", "ReleaseCheck", "PullRequestText", "Correction", "CloseOut", "CloseOutStage", "Archive", "Handoff", "Reopening"],
-} as const satisfies Readonly<Record<string, readonly string[]>>;
+} as const satisfies Readonly<Record<(typeof MODULES)[number], readonly string[]>>;
 
 const DOMAIN = "payload/ts/domain";
-const order = Object.keys(MODULES);
 const fileOf = (module: string): string => `${DOMAIN}/${module}/types.ts`;
 
 /** What a file exports as a type, by its name. */
@@ -74,12 +74,8 @@ function faults(module: string, named: readonly string[], source: string | undef
   if (source === undefined) return [`${module}: it has no types`];
   const has = exportedTypes(source);
   const found = named.filter((name) => !has.includes(name)).map((name) => `${module}: ${name} is not there`);
-  for (const from of taken(source)) {
-    const before = /^\.\.\/([\w-]+)\/types\.ts$/.exec(from)?.[1];
-    const above = /^\.\.\/\.\.\/(?:core|formats)\/(?:(?!\.\.)[\w.-]+\/)*[\w-]+\.ts$/.test(from);
-    const allowed = before === undefined ? above : order.includes(before) && order.indexOf(before) < order.indexOf(module);
-    if (!allowed) found.push(`${module}: it takes from ${from}`);
-  }
+  // What stands outside the domain is not this file's to judge.
+  for (const from of taken(source)) if (!from.startsWith("../../") && !/^\.\.\/[\w-]+\/types\.ts$/.test(from)) found.push(`${module}: it takes from ${from}, which is no file of types`);
   const runs = running(source);
   if (runs !== "") found.push(`${module}: it holds what runs: ${runs.split("\n")[0]}`);
   return found;
@@ -88,13 +84,13 @@ function faults(module: string, named: readonly string[], source: string | undef
 describe("the types of the domain", () => {
   const files = sources("payload/ts");
 
-  test("each module has the types of its subjects, takes none from a module below it, and holds nothing that runs", () => {
-    expect(Object.entries(MODULES).flatMap(([module, named]) => faults(module, named, files.get(fileOf(module))))).toEqual([]);
+  test("each module has the types of its subjects, takes from the domain only files of types, and holds nothing that runs", () => {
+    expect(Object.entries(TYPES).flatMap(([module, named]) => faults(module, named, files.get(fileOf(module))))).toEqual([]);
   });
 
   test("no name is the type of two modules", () => {
-    const all = order.flatMap((module) => exportedTypes(files.get(fileOf(module)) ?? ""));
-    expect(all.length).toBeGreaterThan(Object.values(MODULES).flat().length - 1);
+    const all = MODULES.flatMap((module) => exportedTypes(files.get(fileOf(module)) ?? ""));
+    expect(all.length).toBeGreaterThan(Object.values(TYPES).flat().length - 1);
     expect(all.filter((name, index) => all.indexOf(name) !== index)).toEqual([]);
   });
 
@@ -104,13 +100,9 @@ describe("the types of the domain", () => {
     const planted: readonly (readonly [string, string])[] = [
       [good.replace("export interface Halt", "interface Halt"), "run: Halt is not there"],
       [`// export interface Halt\n${good.replace("Halt {", "Stop {")}`, "run: Halt is not there"],
-      [good.replace("../plan/types.ts", "../agents/types.ts"), "run: it takes from ../agents/types.ts"],
-      [good.replace("../plan/types.ts", "../run/types.ts"), "run: it takes from ../run/types.ts"],
-      [good.replace("../plan/types.ts", "../declared.ts"), "run: it takes from ../declared.ts"],
-      [good.replace("../plan/types.ts", "../plan/rules.ts"), "run: it takes from ../plan/rules.ts"],
-      [good.replace("../plan/types.ts", "../../messages/messages.ts"), "run: it takes from ../../messages/messages.ts"],
-      [good.replace("../plan/types.ts", "../../core/../system/clock.ts"), "run: it takes from ../../core/../system/clock.ts"],
-      [`${good}export type Later = import("../steps/types.ts").Approval;\n`, "run: it takes from ../steps/types.ts"],
+      [good.replace("../plan/types.ts", "../declared.ts"), "run: it takes from ../declared.ts, which is no file of types"],
+      [good.replace("../plan/types.ts", "../plan/rules.ts"), "run: it takes from ../plan/rules.ts, which is no file of types"],
+      [`${good}export type Ready = import("../plan/rules.ts").Ready;\n`, "run: it takes from ../plan/rules.ts, which is no file of types"],
       [`${good}export const ended = (halt: Halt): boolean => halt.at === 9;\n`, "run: it holds what runs: export const ended = (halt) => halt.at === 9;"],
       [`${good}function ended(): boolean { return true; }\n`, "run: it holds what runs: function ended() {"],
       [`${good}export const STEPS = [0, 1];\n`, "run: it holds what runs: export const STEPS = [0, 1];"],

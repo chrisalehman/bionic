@@ -4,7 +4,7 @@ import type { RunName } from "../../core/ids.ts";
 import { type MaskedText, maskPage } from "../../core/mask.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { trimmed } from "../../core/text/blanks.ts";
-import { LIST_MARK } from "../../formats/documents/written-words.ts";
+import { LIST_MARK, withoutMark } from "../../core/text/marks.ts";
 import { bodyOf } from "../../formats/documents/written-document.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { Step } from "../plan/types.ts";
@@ -29,23 +29,27 @@ export type HandoffItem =
   | { readonly is: "block"; readonly lines: number };
 const CODE_EDGE = "```";
 function itemsIn(text: string): readonly HandoffItem[] {
-  const items: (string[] | number)[] = [];
-  let open: string[] | null = null;
+  const items: (string | number)[] = [];
+  // Whether the next line may go on with the last item.
+  let isOpen = false;
   let block: number | null = null;
   // The whole is covered before it is taken apart: a key of several lines is known by its first and its last.
   for (const { is, text: line } of bodyOf(maskPage(text)).lines) {
     const said = trimmed(line);
     if (is === "code") {
       if (!said.startsWith(CODE_EDGE)) block = (block ?? 0) + 1;
-      else if (block === null) [block, open] = [0, null];
+      else if (block === null) [block, isOpen] = [0, false];
       else { items.push(block); block = null; }
-    } else if (said === "") open = null;
-    else if (open !== null && !LIST_MARK.test(said)) open.push(said);
-    else items.push(open = [said.replace(LIST_MARK, "")]);
+    } else if (said === "") isOpen = false;
+    else if (isOpen && !LIST_MARK.test(said)) items.push(`${items.pop() ?? ""} ${said}`);
+    else {
+      items.push(withoutMark(said));
+      isOpen = true;
+    }
   }
   if (block !== null) items.push(block);
   // And each item once more, for a name and its value may have stood on two lines.
-  return items.map((one) => (typeof one === "number" ? { is: "block", lines: one } : { is: "said", text: maskPage(one.join(" ")) }));
+  return items.map((one) => (typeof one === "number" ? { is: "block", lines: one } : { is: "said", text: maskPage(one) }));
 }
 export const itemsOfAHandoff = chooses({
   name: "items-of-a-handoff",
