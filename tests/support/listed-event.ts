@@ -2,6 +2,7 @@
 // changes the one member it is about.
 import { pluginList } from "../../payload/ts/claude-code/list-source.ts";
 import type { EventName } from "../../payload/ts/events/table.ts";
+import { filledText } from "../stub/filling.ts";
 
 /** An event of Claude Code's, by its own names for everything. */
 export type Sent = Readonly<Record<string, unknown>>;
@@ -49,9 +50,5 @@ const entries = new Map(
 
 /** What the event's entrance is called with: each value is text, an object is its JSON, and a field that is not there is empty. */
 export function handedOver(name: EventName, sent: Sent): Readonly<Record<string, string>> {
-  const textOf = (field: string): string => {
-    const value = sent[field];
-    return value === undefined || value === null ? "" : typeof value === "string" ? value : JSON.stringify(value);
-  };
-  return Object.fromEntries(Object.entries(entries.get(name) ?? {}).map(([argument, text]) => [argument, text.replace(/\$\{([^}]*)\}/g, (_, field: string) => textOf(field))]));
+  return Object.fromEntries(Object.entries(entries.get(name) ?? {}).map(([argument, text]) => [argument, filledText(text, sent)]));
 }
