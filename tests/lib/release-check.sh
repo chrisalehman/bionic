@@ -2,7 +2,7 @@
 set +x +v
 # tests/lib/release-check.sh <list path> [--limits] — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
-# FIFTEEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
+# SIXTEEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
@@ -13,7 +13,7 @@ set +x +v
 #      states none, or `-`, is refused for a release at or past LIM_RULE_FROM only. No plan, or no stated deferral,
 #      passes with one `known-limits:` line. A sentence, or a plan's standing findings, that cannot be read, the run's kept
 #      state unread, is one line naming its id or plan, and the check is exit 2: a load that failed never reads as a deferral with no sentence.
-#      Checks 3, 4, 13 and 15 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its
+#      Checks 3, 4, 13, 15 and 16 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its
 #      entry equal to the head's, each failing line is printed after `<prefix>: note — ` and the check passes.
 #   4. the landing numbers: the entry's `### The landing numbers` fenced block must equal, field for field except
 #      `killed=`, what the head's own `hooks/session-poker.sh release-note --at <head> --on <instant> <plan>` prints; a landing the head
@@ -43,6 +43,8 @@ set +x +v
 #  14. no command takes the person's words (`words_check`): an agent would type them; an act that needs the person asks. A pass
 #      prints one `words:` line.
 #  15. the measured figures: from FIGS_RULE_FROM on, the entry's landing numbers state each figure beside 2.12.0's (`figs_check`).
+#  16. each bad result the plan's run was released over at the head stands, with the person's reason, under the entry's
+#      `### The reviews` (`over_check`). An entry with no such part passes until the release is approved: `release` writes it.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -66,27 +68,22 @@ set +u
 # shellcheck source=/dev/null
 . "$HERE/../../payload/scripts/lib/line.sh" >/dev/null 2>&1
 # shellcheck source=/dev/null
-. "$HERE/lint.sh" --count-only >/dev/null 2>&1
+. "$HERE/../../payload/scripts/lib/size.sh" >/dev/null 2>&1
 set -u
 # ratio_count <rev> -> `<tests> <code> <executable> <comment> <tools>`, the non-whitespace characters of the tree's shell
 # files: the proof under tests/, the product elsewhere, and the workshop under tools/, which only this repository runs;
 # status 1 when the tree cannot be read, 2 with no shell file outside tests/ and tools/, 3 when its blobs cannot be read,
-# 4 with no comment lexer or no blob_count (tests/lib/lint.sh). The workshop is counted as blob_count counts a test file.
+# 4 with no comment lexer or no count. The sides and the count are payload/scripts/lib/size.sh's, over every `*.sh`.
 ratio_count() {
-  local rev="$1" lst n w
-  [ -n "${_LINE_LEX_AWK:-}" ] && declare -F blob_count >/dev/null || return 4
-  lst="$(git ls-tree -r -z "$rev" 2>/dev/null | tr '\0' '\n' | awk -F'\t' '
-    { split($1, m, " "); p = substr($0, length($1) + 2)
-      if (m[2] == "blob" && m[1] != "120000" && p ~ /\.sh$/)
-        print m[3] (index(p, "tests/") == 1 ? " T" : index(p, "tools/") == 1 ? " W" : " C") }')" || lst=""
-  if [ -z "$lst" ] && ! git rev-parse --verify -q "$rev^{tree}" >/dev/null 2>&1; then
+  local lst
+  [ -n "${_LINE_LEX_AWK:-}" ] && declare -F size_count >/dev/null || return 4
+  lst="$(git ls-tree -r -z "$1" 2>/dev/null | tr '\0' '\n' | awk -F'\t' '
+    { split($1, m, " "); if (m[2] == "blob" && m[1] != "120000") print m[3] " \t" substr($0, length($1) + 2) }' | size_sides '*.sh')"
+  if [ -z "$lst" ] && ! git rev-parse --verify -q "$1^{tree}" >/dev/null 2>&1; then
     return 1
   fi
   case "$lst" in *' C'|*' C'$'\n'*) ;; *) return 2 ;; esac
-  n="$(printf '%s\n' "$lst" | awk '$2 != "W"' | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null | blob_count)" \
-    && w="$(printf '%s\n' "$lst" | awk '$2 == "W" { print $1, "T" }' | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null \
-      | blob_count)" || return 3
-  printf '%s %s\n' "$n" "${w%% *}"
+  printf '%s\n' "$lst" | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null | size_count || return 3
 }
 
 # words_check <rev> -> each line of <rev>'s shell files under hooks/ and payload/scripts/ with a place for the person's
@@ -377,7 +374,7 @@ tests_check() {
     0) : ;;
     1) echo "release-check: refused — test-size cannot read the tree at $head"; return 2 ;;
     2) echo "release-check: refused — test-size finds no shell file outside tests/ and tools/ at $head, so there is no code to count"; return 2 ;;
-    4) echo "release-check: refused — test-size finds no comment lexer in the judge's payload/scripts/lib/line.sh or no count in its tests/lib/lint.sh"; return 2 ;;
+    4) echo "release-check: refused — test-size finds no comment lexer in the judge's payload/scripts/lib/line.sh or no count in its payload/scripts/lib/size.sh"; return 2 ;;
     *) echo "release-check: refused — test-size cannot read the shell files at $head"; return 2 ;;
   esac
   [ -z "$rel" ] || read -r gt gw <<< "$(size_card plan_size_net)"
@@ -494,6 +491,25 @@ figures_check() {
   [ $(( rl | rc | rg )) -eq 0 ] || return 1
   echo "figures: ${lo##*$'\n'} limits, ${co##*$'\n'} counts, ${go##*$'\n'} ceilings agree"
 }
+over_check() {
+  local ver="$1" cl="$2" plan over part l bad=0
+  rel_load "the check of what was released over" || return 2
+  plan="$(rel_plans "$ver" | head -n 1)"; [ -n "$plan" ] || return 0
+  over="$(release_over "$plan" "$(git rev-parse --verify -q "$head^{commit}")" 2>/dev/null)"
+  case $? in 0) ;; 1) return 0 ;; *) echo "release-check: $ver could not read what the person released over (the run's kept state is unread)"; return 2 ;; esac
+  part="$(text_fold "$(entry_part "$cl" "$ver" 'The reviews')")"
+  if [ -z "$part" ] && ! proof_approved "$plan" release; then
+    echo "released-over: $ver — its entry lists no reviews yet; release $ver writes them, each bad result released over among them"
+    return 0
+  fi
+  while IFS= read -r l; do
+    case "$part" in *"$(text_fold "$l")"*) continue ;; esac
+    echo "release-check: The reviews of $ver omit a bad result released over: ${l#- }; release $ver, or once approved reviews-part <the integrate row>, writes it"
+    bad=1
+  done <<< "$over"
+  [ "$bad" -ne 0 ] || echo "released-over: $ver names each bad result released over, with the person's reason"
+  return "$bad"
+}
 fold_rc() {
   case "$1" in
     0) : ;;
@@ -527,6 +543,7 @@ if [ -n "$chg_version" ]; then
   ( set +u; entry_rule lim_check known-limits "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule nums_check landing-numbers "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule figs_check figures-stated "$chg_version" "$changelog" ); fold_rc $?
+  ( set +u; entry_rule over_check released-over "$chg_version" "$changelog" ); fold_rc $?
 fi
 # size_card <function> [<budget>] -> what lib/plan-read.sh <function> prints for the newest open run under the project;
 # 1 with none.

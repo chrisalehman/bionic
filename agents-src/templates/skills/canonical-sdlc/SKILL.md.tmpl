@@ -70,7 +70,7 @@ Triple not yet declared → say so and list the axes. Invoked as `help` → rend
 plan mode serves them better than any row in this table, `spike` included: its
 writeup is timeboxed research.
 
-**rigor** — how many independent minds answer the questions: `single` (one) or `double` (two). A level sets three things, each the user's to set at Step 0: the reviewers, `review-cadence:` and `fix-policy:`.
+**rigor** — how many independent minds answer the questions: `single` (one) or `double` (two). A level sets two things, each the user's to set at Step 0: the reviewers and `review-cadence:`.
 
 Every run that ships code answers four questions, at every rigor. The first, does it do what was asked, is answered by TDD RED→GREEN, the matrix discharged at each row's tier and the regression: the follower's whole run of the version to be released. The other three are read by independent minds: `evidence`, is the proof honest; `adversarial`, what is wrong that nobody asked about; `structure`, is it built from what exists, and shaped well.
 
@@ -82,7 +82,6 @@ Machine checks run early and often, mind checks on the settled whole and its fix
 |---|---|---|
 | reviewers | one: the critic holds every question | two: the auditor takes `evidence` |
 | when (`review-cadence:`) | once, at Step 6, on the settled whole | once, at Step 6 |
-| becomes a row unasked (`fix-policy:`) | S1 + S2-on, in-diff | S1 + S2-on, in-diff |
 
 `steps/6.md` holds the review findings disposition and turns a review into a fact.
 
@@ -142,7 +141,7 @@ write whose first section is not Goal, or whose Goal section is empty.
 review records, test-run captures: the run's log names them by path, so
 they outlive their run. `tmp/` is wiped at Step 8, all but a live session's own keyed state. Give an agent a `record/` path in its brief.
 
-Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `intent:`/`rigor:`/`scale:`, `canonical_sdlc_version: 15`, the 5 discriminator flags, the 2 opt-in flags, and `model_plan:` (`## Hooks`). Plan files additionally carry `walk: required | exempt` (Step 0's derivation, read by the Verify gate), Step 0's `design-interview:` value beside it, `regression:` (Step 0's setting) and, where it differs from the scale default, `regression-override:` beside those, and, where the run's rigor sits below its derived minimum, `rigor-override:`. None of these is required to write.
+Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `intent:`/`rigor:`/`scale:`, `canonical_sdlc_version: 15`, the 5 discriminator flags, and `model_plan:` (`## Hooks`). Plan files additionally carry `walk: required | exempt` (Step 0's derivation, read by the Verify gate), Step 0's `design-interview:` value beside it, `regression:` (Step 0's setting) and, where it differs from the scale default, `regression-override:` beside those, and, where the run's rigor sits below its derived minimum, `rigor-override:`. None of these is required to write.
 
 **15 is the version a plan is written at.** A new plan at any other value is refused at the write, and so is a write that changes a plan at 15 to another value or takes its version line away (deleted, commented out, its key misspelled). At the commit the gate judges only the plan a session is bound to: once its run's log holds a step, a page that does not declare 15 is refused, whatever was done to its version line. With no step in its log the bound page reads as a closed run: no version line, or 14, is admitted; any other value (an empty one, a typo, 13) is refused. A plan already on disk at 14 is an older run's document with no log: both hooks admit it unjudged and no session binds it. With no bound session, no page meets the gate at the commit.
 

@@ -512,7 +512,7 @@ cp "$REPO"/payload/scripts/lib/*.sh "$SGR/payload/scripts/lib/" 2>/dev/null
   printf 'expect_eq "sg ran" "x" "x"\nfinish\n'; } > "$SGR/tests/sg.test.sh"
 expect_true "(fixture) the scratch runner is a byte copy of the shipped one and the one suite parses" \
   bash -c 'cmp -s "$1" "$2" && bash -n "$3"' _ "$REPO/tests/run.sh" "$SGR/tests/run.sh" "$SGR/tests/sg.test.sh"
-sg_drive run bash -c "cd '$SGR' && exec env -u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT BIONIC_GATE_DIR='$D/sg-gate' BIONIC_GATE_POLL=0.1 BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_BUSY_CORES=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_PRESSURE_RING='$D/sg-ring' BIONIC_TEST_JOBS_CEILING=2 bash tests/run.sh"
+sg_drive run bash -c "cd '$SGR' && exec env -u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT BIONIC_GATE_DIR='$D/sg-gate' BIONIC_GATE_POLL=0.1 BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_BUSY_CORES=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_TEST_JOBS_CEILING=2 bash tests/run.sh"
 expect_eq "SG-2 AC-10.1 tests/run.sh started with the three ignored: the suite it runs sees HUP, INT and QUIT" "$SG_ALL" "$SG_SAW"
 
 section "§CLASS — a browser or compile run is asked as work with its class on the request, and a bad class asks nothing"
@@ -589,7 +589,7 @@ RS="$D/rs-run"; rm -rf "$RS"; mkdir -p "$RS/tests/lib" "$RS/payload/scripts/lib"
 cp "$REPO/tests/run.sh" "$RS/tests/run.sh"
 cp "$REPO/tests/lib/resolve-roots.sh" "$REPO/tests/lib/assert.sh" "$RS/tests/lib/"
 cp "$REPO"/payload/scripts/lib/*.sh "$RS/payload/scripts/lib/" 2>/dev/null
-RS_ENV="BIONIC_GATE_DIR='$D/rs-gate' BIONIC_GATE_POLL=0.1 BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_BUSY_CORES=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_PRESSURE_RING='$D/rs-ring' BIONIC_TEST_JOBS_CEILING=2"
+RS_ENV="BIONIC_GATE_DIR='$D/rs-gate' BIONIC_GATE_POLL=0.1 BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_BUSY_CORES=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_TEST_JOBS_CEILING=2"
 rs_suite() {  # <name> <body> — a scratch suite of one section
   printf '#!/bin/bash\nset -uo pipefail\n. "$(dirname "$0")/lib/assert.sh"\nsection "%s"\n%s\nfinish\n' "$1" "$2" > "$RS/tests/$1.test.sh"
 }

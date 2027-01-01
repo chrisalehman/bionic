@@ -916,10 +916,11 @@ if declare -F gate_share >/dev/null 2>&1; then
   case "$(detect_share)" in *"state=file "*) _g_from="set in bionic/share" ;; *) _g_from="the default; no share file" ;; esac
   _res_add "$(_doctor_item "$DOCTOR_NIL" "share" "${_g_share}% of this machine (${_g_from})")"
   if [ -d "$(gate_dir)/requests" ]; then
+    _res_busy_once
     _g_st="$(gate_state 2>/dev/null)"
     _g_f() { printf '%s' "$_g_st" | tr ' ' '\n' | sed -n "s/^$1=//p" | head -1; }
     if [ -n "$_g_st" ]; then
-      _res_add "$(_doctor_item "$DOCTOR_NIL" "gate" "used $(_g_f used)% · admitted $(_g_f admitted) · waiting $(_g_f waiting) · load $(_g_f load) · promised $(_g_f promised)")"
+      _res_add "$(_doctor_item "$DOCTOR_NIL" "gate" "used $(_g_f used)% · admitted $(_g_f admitted) · waiting $(_g_f waiting) · cores in use $(_g_f busy) · promised, not in use yet $(_g_f promised) · held back $(_g_f held) · free $(_g_f free)")"
     else
       _res_add "$(_doctor_item "$DOCTOR_NIL" "gate" "unreadable — its lock could not be had")"
     fi

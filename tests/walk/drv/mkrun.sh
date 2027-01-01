@@ -26,7 +26,6 @@ wave: wave-01-walk
 intent: build
 rigor: single
 review-cadence: once
-fix-policy: S1,S2-on
 fix-cap: ${FIXCAP:-10%}
 fix-forecast: 3
 scale: wave
@@ -36,8 +35,6 @@ language: $LANGUAGE
 has_ui: false
 multi_agent: true
 deploy_target: n/a
-cleanup_on_finish: false
-use_worktree: false
 walk: exempt
 architecture: exempt
 architecture-reason: small

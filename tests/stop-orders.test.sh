@@ -22,8 +22,8 @@ SWEEPER="$HERE/session-sweeper.sh"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/stop-orders-test.XXXXXX")" && pwd)"
 RU_ALL=""; trap 'kill $RU_ALL 2>/dev/null; rm -rf "$SANDBOX"' EXIT
 # The machine is pinned and the store of test runs is the sandbox's: the tick and `stopped` read both.
-export BIONIC_GATE_DIR="$SANDBOX/gate" BIONIC_GATE_POLL=0.1 BIONIC_PRESSURE_RING="$SANDBOX/ring" BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 \
-  BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
+export BIONIC_GATE_DIR="$SANDBOX/gate" BIONIC_GATE_POLL=0.1 BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 \
+  BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0
 mkdir -p "$BIONIC_GATE_DIR/requests"
 
 # The name a transcript is filed under is detect.sh `project_slug`'s over the PHYSICAL path: the sandbox is a logical

@@ -200,6 +200,33 @@ rmdir "$h34d/.bionic/tmp/engaged-$EG_SID.state"
 
 # Two open plans per root, so the newest and the session's disagree; 35b's evidence is on the older.
 
+section "§RETIRED-SETTINGS: a commit is judged alike whatever its plan says of a worktree, and an old document that says it is written again"
+# fails-when: the commit check reads use_worktree, so true is judged on more than false; or the write hook refuses a
+# document for holding either line.
+# rs_judged <step> [<header line>] -> `<exit>|<its line>;` of a commit over a double run at <step>, T1 dispatched to a name on no roster
+rs_judged() {
+  local h p; h=$(make_home); eg_head_repo "$h"
+  p="$(plan_fixture --current "$1" "$h/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave "$(eg_pf_row T1 w-ghost active)")"
+  awk -v l="${2:-}" '/^rigor: /{ $0 = "rigor: double" } /^multi_agent: /{ $0 = "multi_agent: true"; if (l != "") print l } { print }' "$p" > "$p.t" && mv "$p.t" "$p"
+  roster_row_fixture session="$EG_SID" name=w-another > "$h/.bionic/tmp/roster-$EG_SID.state"
+  seal_fixture "$p"; run_hook "$h" 'git commit -m "x"'; printf '%s|%s;' "$HOOK_EXIT" "${HOOK_STDERR%%$'\n'*}"
+}
+expect_contains "RS-3 precondition: at Step 5 the commit is refused for the unlaunched task" "2|bionic: commit refused — 1 active task names no launched agent" "$(rs_judged 5)"
+expect_eq "RS-4 AC-32.2 at Step 4 it is admitted with no word, under use_worktree: true, false and no line" "0|;0|;0|;" \
+  "$(rs_judged 4 'use_worktree: true')$(rs_judged 4 'use_worktree: false')$(rs_judged 4)"
+RS_H=$(make_home); eg_head_repo "$RS_H"
+RS_OLD="$(awk '/^walk: /{ print "cleanup_on_finish: true\nuse_worktree: true\ndesign-waived: fixture 2026-11-01 one line" } { print }' "$(eg_page "$RS_H" 4)")"
+rs_written() {  # <document> -> the write hook's exit for a Write of it as each of a plan, a design and a requirements file
+  local f x
+  for f in plans/epic-99-fixture/wave-01-fixture.plan.md specs/epic-99-fixture/wave-01-fixture.spec.md specs/epic-99-fixture/wave-01-fixture.requirements.md; do
+    x=0; jq -n --arg p "$RS_H/.bionic/docs/$f" --arg s "$EG_SID" --arg c "$1" '{session_id: $s, tool_name: "Write", tool_input: {file_path: $p, content: $c}}' \
+      | HOME="$RS_H" CLAUDE_CODE_SESSION_ID="$EG_SID" bash "${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh" >/dev/null 2>&1 || x=$?
+    printf '%s' "$x"
+  done
+}
+expect_eq "RS-5 AC-32.2 an old plan, design and requirements file carrying both lines are written again; without language: each is refused" "000|222" \
+  "$(rs_written "$RS_OLD")|$(rs_written "${RS_OLD/language: none/}")"
+
 section "§SCHEDULE-WALL: the commit refused for want of a regression proof says when the plan's setting has the whole suite run, in the one clause (AC-20.4)"
 # fails-when: the Fix line words the schedule of its own, so a refusal at end says the whole suite follows the merges.
 sw_fix() {  # <setting> -> SW_FIX, the clause the Fix line opens with, at 7 with no regression proof
@@ -211,7 +238,7 @@ sw_fix() {  # <setting> -> SW_FIX, the clause the Fix line opens with, at 7 with
 }
 sw_fix yes; SW_Y="$SW_FIX"; sw_fix no; SW_N="$SW_FIX"; sw_fix end; SW_E="$SW_FIX"
 expect_eq "SW1 AC-20.4 at yes and at end the Fix line opens with the one clause, and at no, where no proof is owed, no such Fix line stands" \
-  "the whole suite runs alone on a quiet machine: at 10 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start;;the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open" "$SW_Y;$SW_N;$SW_E"
+  "the whole suite runs alone on a quiet machine: at 10 unproven merges no new task starts until it has run; sooner, when no agent that writes to this run is open and no task can start;;the whole suite runs alone on a quiet machine once the last build task has merged and no agent that writes to this run is open" "$SW_Y;$SW_N;$SW_E"
 
 section "§ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs"
 # tests/run.sh here prints the runner's verdict lines; a suite is green unless tests/red names it.
@@ -250,7 +277,7 @@ od_plan() {  # <current> <log lines> <row>... -> OD_PLAN at 15, bound to this se
   # The page's own events are dropped; a published line naming a commit is a landing of the run's, so it is kept.
   [ ! -f "${OD_LOG:-}" ] || keep="$(awk '!/^run\/v1\|ev=(step|approval|proof|dispatch|tree)\|/ && !(/^run\/v1\|ev=published\|/ && !/\|commit=/)' "$OD_LOG")"
   plan_fixture --current "$cur" "$OD_PLAN" wave "$@" > /dev/null; OD_LOG="$(run_log "$OD_PLAN")"
-  awk -v b="$OD_B" '/^rigor: single$/ { $0 = "rigor: double" } /^use_worktree: true$/ { $0 = "use_worktree: false" }
+  awk -v b="$OD_B" '/^rigor: single$/ { $0 = "rigor: double" }
     /^base-sha: / { print "base-sha: " b; print "integration-branch: main"; print "adrs: none — no decision this run"; next } { print }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN"
   { [ -z "$keep" ] || printf '%s\n' "$keep"; printf 'run/v1|ev=proof|ac=AC-1.1|evidence=%s/generic-evidence.md|at=2026-10-04T01:00:00Z\n' "$OD_RL"
     [ -z "$sd" ] || printf '%s\n' "$sd"; } >> "$OD_LOG"
@@ -266,7 +293,7 @@ od_rows() {  # <T1 status> <T2 status> <T3 and T4 status> -> the order's rows: b
 }
 od_poke() {  # <args...> -> OD_OUT, OD_RC: session-poker.sh as this session, in the repository, on a pinned machine
   OD_RC=0   # the gate is the fixture's own store, so its readers are the fixture's
-  OD_OUT="$(cd "$OD" && env CLAUDE_CODE_SESSION_ID="$OD_SID" HOME="$OD_ROOT/home" CLAUDE_CONFIG_DIR="$OD_ROOT/config" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_SWAP_PCT=0 \
+  OD_OUT="$(cd "$OD" && env CLAUDE_CODE_SESSION_ID="$OD_SID" HOME="$OD_ROOT/home" CLAUDE_CONFIG_DIR="$OD_ROOT/config" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_FREE_MB=8192 \
     BIONIC_GATE_DIR="$OD_ROOT/gate" bash "${BIONIC_HOOKS_DIR}/session-poker.sh" "$@" 2>&1)" || OD_RC=$?
 }
 # ck_said <rc> <output> -> <rc>:<advance|refuse>, read from its words as the check exits 0 either way.
@@ -396,7 +423,7 @@ expect_eq "AH-1 approved head A, the working head A, code landed past the green 
 od_pa() { printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=%s/regression-run-%s.log|at=2026-10-12T11:30:00Z' "$OD_A" "$OD_RL" "$OD_H"; }  # the whole run proving head A
 # fails-when: current 7 over a covered head wants a word, over an uncovered one names a reply or card; 8 stops naming
 # the reply; or a docs commit past the run is refused at 7.
-OD_N7='needs: the follower — newest H · proven H · the follower not started; the next tick starts it once no agent is open and the machine is quiet; ask again once it has run'
+OD_N7='needs: the follower — newest H · proven H · the follower not started; the next tick starts it once no agent that writes to this run is open and the machine is quiet; ask again once it has run'
 od_x7() { OD_FL="$2" OD_S=$(($1 - 1)) od_s8 "$(od_appr "$OD_A")"; od_poke current "$1" --check; }  # <step> <floor line> -> the plan one step before it, asked for <step>
 od_rg() { printf '%s\n' "$OD_OUT" | /usr/bin/grep 'regression.*unproved' | awk -F'\t' '{ print $NF }' | sed -E 's/[0-9a-f]{8}/H/g'; }
 od_x7 7 "$OD_FL"
@@ -491,9 +518,9 @@ done
 CR_F="$CR_F"$'\n'"run/v1|ev=proof|kind=regression|head=$CR_W|evidence=$OD_RL/generic-evidence.md|at=2026-10-04T02:02:00Z"
 CR_F="$CR_F"$'\n'"run/v1|ev=proof|kind=walk|head=$CR_W|evidence=$OD_RL/generic-evidence.md|at=2026-10-04T02:02:00Z"
 CR_F="$CR_F"$'\n'"run/v1|ev=approval|key=release|by=f|head=$CR_W|said=approved|at=2026-10-04T02:03:00Z"
-od_plan 8 "$CR_F" "$(od_rows landed landed landed; od_row T6 8 correction 'a correction. One line. · complexity: standard' implementor lib/b.sh pending T5)"
+od_plan 8 "$CR_F" "$(od_rows landed landed landed; od_row T6 8 correction 'a correction. One line. · complexity: standard' implementor 'lib/b.sh, record/w/T6.md' pending T5)"
 printf '\n## T6 — a correction\n\ncause: the person asked for one line more after the merge · belongs: lib/b.sh · removed by: the row\n' | plan_fixture_add "$OD_PLAN"
-seal_fixture "$OD_PLAN" "$OD_LOG"
+plan_fixture_reuse "$OD_PLAN" T6; seal_fixture "$OD_PLAN" "$OD_LOG"; watch_rested "$OD" "$OD_SID"
 cr_wall() {  # <dir> -> CR_RC and CR_SAID: the commit wall's answer on `git commit` run from <dir>
   local in; in="$(jq -n --arg c "git commit -m fix" --arg cwd "$1" --arg s "$OD_SID" '{session_id: $s, tool_input: {command: $c}, cwd: $cwd}')"
   CR_RC=0; CR_SAID="$(cd "$1" && HOME="$OD_ROOT/home" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$OD_SID" BIONIC_WALL_VERBOSE=1 bash "$HOOK" <<< "$in" 2>&1 >/dev/null)" || CR_RC=$?
