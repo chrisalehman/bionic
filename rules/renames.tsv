@@ -29,8 +29,8 @@ a run it cannot admit in its time⏎  prints the line to run again, and nothing 
 by the SubagentStart hook (hooks/execution-recorder.sh)	by bionic's answer to the event SubagentStart	agent-start-task-pages
 #
 # The block for the orchestrator on starting agents.
-`brief <row>`	`mcp__plugin_bionic_core__task_brief {"task": "<id>"}`	J60
-`session-poker.sh amend <name> --files+ <p> --reason <why>`	`mcp__plugin_bionic_core__agent_add-files {"agent": "<name>", "files": ["<path>"], "why": "<why>"}`	J78
+`brief <row>` renders each onto the brief's `Files:` marked `# (pinned by <suite>)`, and the wall's Files check lifts them.	`mcp__plugin_bionic_core__task_brief {"task": "<id>"}` renders each onto the brief's `Files:` marked `# (pinned by <suite>)`, and the agent may write those too.	J60
+`session-poker.sh amend <name> --files+ <p> --reason <why>`; only the orchestrator may.	`mcp__plugin_bionic_core__agent_add-files {"agent": "<name>", "files": ["<path>"], "why": "<why>"}`; the orchestrator may, or the agent itself.	J78
 `session-poker.sh rule <writer> '<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why>']` stays for a design call; `--files+` grants as amend does.	`mcp__plugin_bionic_core__agent_rule {"agent": "<name>", "text": "<text>", "cause": "<why>", "belongs": "<where>", "adds": <minutes>}`, with `"keepDesign": "<why>"` to hold to it over an objection, stays for a design call.	J79
 (`current <N>` a step, `approve`, `proof-add`, `waive`); `bash <plugin-root>/scripts/reader.sh <plan> <question>` answers from it, `log` prints it	(`mcp__plugin_bionic_core__run_advance` a step, `mcp__plugin_bionic_core__approval_record`, `mcp__plugin_bionic_core__evidence_add`, `mcp__plugin_bionic_core__criterion_waive`); the tools that only read answer from it, `mcp__plugin_bionic_core__run_log` prints it	J13, J32, J97, J105, J28
 In a project whose `tests/run.sh` takes `--only`, an agent runs a test file through one door, one call, its exit code logged, in the form its dispatch terms (`payload/context/survival.md`) give; any other spelling is refused: `bionic: suite-run refused — use tests/run.sh --only <suite file> (one door)`. A dispatched agent waits on the test call and arms no watch; a hung run started through the door is ended by `stop-run <name|run id> --why '<reason>'`, never by the tool's timeout.	bionic starts no test run: an agent types its task's test run exactly as `mcp__plugin_bionic_core__task_show` gives it, whole, in one call in the foreground, as its terms (`payload/context/survival.md`) say, and what Claude Code reports of that call is the evidence. A run in the background is refused. An agent waits on the test call and arms no watch; a run that hangs is ended by the call's own timeout and is no evidence.	J61, difference 19
@@ -123,6 +123,7 @@ the landing gate (`lib/stop.sh`) merge-bases	the rules at the end of a turn merg
  The start join (`hooks/execution-recorder.sh`)	 The start join	agent-start
 #
 # What these pages and the pages of steps 0 to 3 say of 2.16.0 in a sentence that runs nothing, or that has become a call.
+and stop.⏎⏎## The triple	and stop.⏎⏎@@CORE_NOT_STARTED@@⏎⏎## The triple	difference 5
 never re-run a suite a gate already runs	never re-run a suite that already ran on the same commit	difference 19
 , `canonical_sdlc_version: 15`		difference 12
 **15 is the version a plan is written at.** A new plan at any other value is refused at the write, and so is a write that changes a plan at 15 to another value or takes its version line away (deleted, commented out, its key misspelled). At the commit the gate judges only the plan a session is bound to: once its run's log holds a step, a page that does not declare 15 is refused, whatever was done to its version line. With no step in its log the bound page reads as a closed run: no version line, or 14, is admitted; any other value (an empty one, a typo, 13) is refused. A plan already on disk at 14 is an older run's document with no log: both hooks admit it unjudged and no session binds it. With no bound session, no page meets the gate at the commit.⏎⏎		difference 12
@@ -137,6 +138,7 @@ The merge alone opens a prompt.	The merge asks at the permission prompt, and so 
 Neither is redrawn for version 15: read them for the hooks and the steps, not for what a gate reads.	Neither is redrawn for 3.0.0: read them for the steps alone.	difference 6
 both hooks installed and executable (if not,	`mcp__plugin_bionic_core__setup_doctor` finds nothing wrong (if not,	J132, difference 6
 silently disables the dispatched-task ledger guard	silently disables the check that the requirements are there	difference 12
+or born of anything but a regression	or registered for anything but a regression	difference 12
 A refused birth leaves the row unborn	A refused registration leaves the task unregistered	difference 6
  The evidence gate descends 2 levels to find nested plans.		difference 6
 `record/<wave>/run.log:<n>`	`record/<wave>/record.jsonl:<n>`	difference 2
@@ -260,5 +262,26 @@ The whole suite is the follower's, never yours.	The full test run is the orchest
 the follower's whole run of	the full test run of	difference 19
 No row is planned for a whole run: the follower runs it	No task is planned for a full test run: the orchestrator types it	difference 19
 say what the follower's own runs have proved: the newest version, the newest one a whole run proved, and the follower's state.	say what the full test runs have proved: the newest version, the newest one a full test run proved, and whether one is due.	difference 19
-its watcher ends as `cleared`, the new id's start begins its own, and the resume below	the monitor goes on with the new id from its first event, and the resume below	difference 20
+its watcher ends as `cleared`, the new id's start begins its own, and the resume below writes the marker under it.	the monitor goes on with the new id from its first event, and the resume below binds the run to it.	difference 20, difference 23
 adopt the running agents; the turn's end starts the watch.	adopt the running agents.	difference 20
+# The same: whose run a session works on, what a landing says, and who answers a tool of setup.
+the `plan=` line of its own engagement marker, kept until it binds another;	the run whose record names it as the orchestrator, kept until it takes up another;	difference 23
+A first engagement binds a sole live run no live session holds, else `plan=none`; a later one keeps the marker; a Write creating a plan binds it;	bionic picks no run for a session: it names the open ones with the first prompt;	difference 15, difference 23
+ — the spelling session-start's own listing prints, so a listed line pastes straight into the verb. Only an UNBOUND session falls back to the newest plan under the docs root whose run	, and the principal is asked where another session directs the run. Called with no run named,	difference 23
+reads `state=open`; every hook that meets that fallback announces it on stderr with how to bind, and none acts on it.	answers for the session's own, else for the only open one, and lists several.	difference 23
+and ticks, and prints your acts	and gives your pending actions	difference 20
+**Tick the poker.** The tick is the decision brain — it gathers, the poker decides, per row.	**Ask what is pending.** The pass is the decision brain — it gathers and decides, per task.	difference 20
+While rows land, nothing runs in the working branch's checkout: a run there holds the line (`HELD <row>`).	While tasks land, nothing runs in the working branch's checkout: a test run there holds back every landing.	difference 19
+no run detached, 	no test run under way, 	difference 19
+judges the tree once and prints `QUEUED <row> <commit> — …` (exit 0): the row is queued	judges the worktree once and says QUEUED: the task is queued	difference 6
+(`GUARD <row> <path> <commit>` among them; exit 1 or 2, nothing queued)	(nothing is queued)	difference 6
+The tick says `LANDED <row> <commit>` once, and the row's check log holds `landed <row> <commit> — owed: stop <name>`: complete the row's task, stop the writer.	The pass says LANDED once: complete the task in the task list, stop the writing agent.	difference 19
+(a failed check, a conflict, lint, guard) is `RETURNED <row> <why> <log>` and wakes the watch: send its writer that RETURNED line as printed;	(a failed check, a conflict) is a RETURNED action with its reason: send its writing agent that line as given;	difference 19
+a reason needing a document cites a tracked `docs/` path. The landing line refuses a new comment naming one.	a reason needing a document cites a tracked `docs/` path.	difference 19
+a run the door refuses goes on	a run bionic refuses goes on	difference 19
+a suite the door refused to rerun	a suite bionic refused to rerun	difference 19
+the execution recorder confirms it on the roster	bionic confirms it on the agent list	difference 27
+- Relay the script's questions exactly as asked; pass the user's answer as given.	- Leave Claude Code's questions to its own prompt; pass the principal's answer as given.	difference 16
+- Show the script's output exactly as it came back	- Show the tool's answer exactly as it came back	difference 6
+the script pads and indents its own columns	the tool pads and indents its own columns	difference 6
+the script's last line is the conclusion	its last line is the conclusion	difference 6

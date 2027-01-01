@@ -23,7 +23,7 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 agent star
 ```
 
 - **`id`** — `T<n>`, matching `^T[0-9]+$`, the task's own key.
-- **`step`** — the step this row runs at (4 for build and test tasks, 5 to 9 for the rest).
+- **`step`** — the step this task runs at (4 for build and test tasks, 5 to 9 for the rest).
 - **`kind`** — one of `build | test | verify | walk | review | doc | integrate | close | correction | prototype`.
 - **`task`** — the row's task in one line; `complexity: standard | complex` rides in this cell for Step-4 tasks.
 - **`deps`** — task ids (`T1, T4`) or an external prerequisite `ext:<slug>`, split on `,`, never prose. An id reads "wait for that task to land"; write one only where the task reads what that task writes. An `ext:` token holds the task out of the ready set, named on the pass's `HELD` line, until it is removed. A task also waits on its kind's default: build `approval:plan` · verify, walk and doc `approval:plan, head` · review `approval:plan, live:head`, and each walk for an evidence review · integrate `proof:regression, proof:review, head`, and `approval:release` when the plan carries a release task · close the integrate task's merge.

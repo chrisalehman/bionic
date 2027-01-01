@@ -53,6 +53,8 @@ First principal-facing action: say the triple in one sentence, as much of it as 
 
 Triple not yet declared → say so and list the axes. Invoked as `help` → render the axis tables and stop.
 
+When Claude Code offers none of bionic's tools, bionic's core did not start: tell the principal so, and that Bun 1.5.0 or later must be installed.
+
 ## The triple
 
 **intent** — what the deliverable is.

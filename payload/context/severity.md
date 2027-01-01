@@ -11,7 +11,7 @@ Severity says how bad a finding is if a user meets it. The second axis is asked 
 
 | Severity | What it is |
 |---|---|
-| S1 Critical | Harm that cannot be undone: a file or data lost or changed without the user's act, a secret exposed, an act taken without permission. Also what the run ships being unusable with no workaround |
+| S1 Critical | Harm that cannot be undone: a file or data lost or changed without the user's act, a secret exposed, an action taken without permission. Also what the run ships being unusable with no workaround |
 | S2 Major | Core function broken or giving a wrong result, with no reasonable workaround |
 | S3 Minor | Something is wrong, and a simple workaround exists or only a non-core function is affected |
 | S4 Trivial | No functional effect: cosmetic, wording, a comment that misstates the code, a gap in test tooling |
@@ -38,16 +38,16 @@ release. Every other structure finding, a workaround or a one-case abstraction a
 on the tables like any finding.
 
 Only reviewers rate: a finding's severity and its user-facing answer are written by the reviewer that found it; no
-agent, the orchestrator included, moves either; a user's re-rating is
+agent, the orchestrator included, moves either; the principal's re-rating is
 recorded with attribution.
 
 Three rules bound what a finding becomes:
 
 - In-diff only: a finding in code the run did not change is a next-wave item unless it is S1.
 - Who rules on a fix to a finding is settled by the `decision` skill's "Whose call it is".
-- A fix row is never re-read by a fresh pass.
+- A fix task is never re-read by a fresh pass.
 <!-- SEVERITY-END -->
 
 ## The causes
 
-Rate each cause once. Number it, give a severity, whether a user meets it and a title, and list every place it shows, by file and line, or none; count the causes, 0 for none. Say who meets it in practice, doing what, how badly; whether an agent could do that harm by plain mistake, yes in doubt; and in one plain sentence for the person at release what goes wrong, no file or line. With a place in a file, name the command showing it. One on code or a suite the door refused to rerun is marked `unrun: <n> <path or suite>`, unheld by `record-check`. `result` is `flag` with a cause, else `pass`; a structure check answers FLAG or PASS alike.
+Rate each cause once. Number it, give a severity, whether a user meets it and a title, and list every place it shows, by file and line, or none; count the causes, 0 for none. Say who meets it in practice, doing what, how badly; whether an agent could do that harm by plain mistake, yes in doubt; and in one plain sentence for the principal at release what goes wrong, no file or line. With a place in a file, name the command showing it. One on code or a suite bionic refused to rerun is marked `unrun: <n> <path or suite>`, unheld by `mcp__plugin_bionic_core__evidence_check`. `result` is `flag` with a cause, else `pass`; a structure check answers FLAG or PASS alike.

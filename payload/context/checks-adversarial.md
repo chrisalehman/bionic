@@ -5,7 +5,7 @@
      blocks in agents-src/blocks/. Edit those, then re-run `bun tools/ts/render.ts`. -->
 
 <!-- CHECKS-ADVERSARIAL-BEGIN -->
-> _Find what went wrong in this change, from the spec, the plan and the diff. Do not look in `record/` for another reviewer's verdict: agreeing with it is not a review. Try to falsify the claim that this is ready to merge. Look for: silent wrong assumptions not logged in `record/<wave>/assumptions.md`, scope creep, missing edge cases, and cross-cutting concerns. Output at least one specific, reproducible issue, or "no issues found" with the three strongest falsification attempts you made and why each failed. Confirmation-seeking agreement is not acceptable output._
+> _Find what went wrong in this change, from the design, the plan and the diff. Do not look in `record/` for another reviewer's answer: agreeing with it is not a review. Try to falsify the claim that this is ready to merge. Look for: silent wrong assumptions not logged in `record/<wave>/assumptions.md`, scope creep, missing edge cases, and cross-cutting concerns. Output at least one specific, reproducible issue, or "no issues found" with the three strongest falsification attempts you made and why each failed. Confirmation-seeking agreement is not acceptable output._
 
 For each function, file, type or configuration key the change adds, trace from user input to it: one no caller reaches is a finding. You cannot rerun a walk; if a walk record is in your range, say whether it reached that code. On an `incident-response` run only, ask whether the fix masks a deeper cause, and whether the monitoring-gap analysis is honest.
 
@@ -23,5 +23,5 @@ When the range is the whole run (`scope: whole`), read only how the pieces inter
 
 ## The record
 
-Write one file under `record/`. The range you read ends at the head your answer is about. Rate each cause and set `result` by `severity.md`, pushed to you with these checks. Run `record-check` on the record before you report; it names what the record lacks.
+Write one file under `record/`. The range you read ends at the head your answer is about. Rate each cause and set `result` by `severity.md`, pushed to you with these checks. Run `mcp__plugin_bionic_core__evidence_check` on the record before you report; it names what the record lacks.
 <!-- PROCEDURE-ADVERSARIAL-END -->
