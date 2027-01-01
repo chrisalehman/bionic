@@ -3,7 +3,7 @@
 import type { WrittenDocument } from "../../formats/documents/written-document.ts";
 import { readHeader } from "./header.ts";
 import { readTasks } from "./tasks.ts";
-import type { PlanReading } from "./types.ts";
+import type { Plan, PlanReading } from "./types.ts";
 
 export function readPlan(document: WrittenDocument): PlanReading {
   const { header, faults: ofHeader } = readHeader(document);
@@ -11,3 +11,6 @@ export function readPlan(document: WrittenDocument): PlanReading {
   const faults = [...ofHeader, ...ofTasks];
   return faults.length === 0 ? { valid: true, plan: { header, tasks } } : { valid: false, faults, sound: { header, tasks } };
 }
+
+/** What of a plan was sound, whether it has a fault or none. */
+export const soundOf = (reading: PlanReading): Plan => (reading.valid ? reading.plan : reading.sound);

@@ -1,6 +1,19 @@
 // The rules on the plan as a person wrote it: its header, its tasks, and whether it is a valid document.
 import { chooses } from "../../core/rule.ts";
+import {
+  allowanceIsANumber, architectureIsCalled, architectureStatesItsParts, criterionNamesItsTest, decisionNamesWhatItServes, decisionRecordsAreThere,
+  designHasItsTableOfTests, designIsStated, documentHasAGoal, documentHasAHead, documentHasContent, documentOpensOnItsGoal, documentStandsInItsFolder,
+  headHasItsSettings, headIsUnderstood, namedTestStands, planHoldsNoState, planIsWrittenInTheMainCheckout, recordNamesItsDecision,
+  requirementNamesItsIssues, requirementSaysWhereItComesFrom, requirementsStandUnderThemes, rowNamesItsCriterion, settingChoiceIsRecorded,
+} from "./document-rules.ts";
 import { SCALE_PROFILES, USUAL_FULL_TEST_RUNS } from "./scales.ts";
+import {
+  correctionFollowsTheMerge, criterionNamesATaskOfThePlan, criterionSaysHowItIsTested, filePatternHasNoBracket, filesArePaths, fixesAreForecast,
+  growthLimitIsStated, noCircleOfWaits, planHasCriteria, planHasItsTasks, questionsAreAReviews, questionsEndTheTask, reviewIsOneRoles,
+  reviewLeavesItsFirstRecord, rigorDealsTheQuestions, taskHasAKind, taskHasAnIdOfItsOwn, taskHasAStep, taskNamesItsRecords, taskRowFitsItsColumns,
+  taskSaysWhatItReuses, tasksKeepTheirOrder, tasksTableHasItsColumns, taskWaitsFor, taskWaitsForWhatIsThere, testsGrowWithAReason,
+  waitOnASharedFileSaysWhy, walkIsPlanned,
+} from "./task-rules.ts";
 import type { FullTestRuns, Scale } from "./types.ts";
 
 export const rules = [
@@ -16,4 +29,15 @@ export const rules = [
     appliesTo: "tool",
     decide: (stated: FullTestRuns | null) => stated ?? USUAL_FULL_TEST_RUNS,
   }),
+
+  documentStandsInItsFolder, planIsWrittenInTheMainCheckout, documentHasContent, documentHasAHead, headHasItsSettings, headIsUnderstood,
+  allowanceIsANumber, settingChoiceIsRecorded, documentHasAGoal, documentOpensOnItsGoal, requirementSaysWhereItComesFrom, requirementNamesItsIssues,
+  requirementsStandUnderThemes, decisionNamesWhatItServes, recordNamesItsDecision, designHasItsTableOfTests, rowNamesItsCriterion,
+  criterionNamesItsTest, namedTestStands, designIsStated, decisionRecordsAreThere, architectureIsCalled, architectureStatesItsParts, planHoldsNoState,
+
+  planHasItsTasks, tasksTableHasItsColumns, taskRowFitsItsColumns, taskHasAnIdOfItsOwn, taskHasAStep, taskHasAKind, questionsAreAReviews,
+  taskWaitsForWhatIsThere, correctionFollowsTheMerge, filePatternHasNoBracket, criterionNamesATaskOfThePlan, tasksKeepTheirOrder, noCircleOfWaits,
+  taskWaitsFor, planHasCriteria, criterionSaysHowItIsTested, walkIsPlanned, waitOnASharedFileSaysWhy, filesArePaths, taskSaysWhatItReuses,
+  rigorDealsTheQuestions, taskNamesItsRecords, reviewLeavesItsFirstRecord, reviewIsOneRoles, questionsEndTheTask, growthLimitIsStated,
+  testsGrowWithAReason, fixesAreForecast,
 ] as const;
