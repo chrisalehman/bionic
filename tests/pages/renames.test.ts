@@ -172,7 +172,7 @@ describe("RENAMES", () => {
     test.each([
       ["a script by its path", "run `bash <plugin-root>/scripts/doctor.sh`"],
       ["a script outside a code span", "run hooks/session-poker.sh end"],
-      ["a script in a fenced block", "```bash\nhooks/session-poker.sh\n```"],
+      ["a script in a code block", "```bash\nhooks/session-poker.sh\n```"],
       ["a script in the front matter", "---\nallowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh:*)\n---"],
       ["a shell started on a test file", "run sh tests/a.test.sh"],
       ["a command by itself", "call `reopen`"],

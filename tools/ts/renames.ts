@@ -96,7 +96,7 @@ interface Piece {
   readonly text: string;
   readonly as: "prose" | "span" | "block";
 }
-/** A page cut into what stands as code, each span and each line of a fenced block by itself, and what stands between. */
+/** A page cut into what stands as code, each span and each line of a code block by itself, and what stands between. */
 function piecesOf(page: string): readonly Piece[] {
   const pieces: Piece[] = [];
   const add = (from: number, to: number, as: Piece["as"]): void => { if (to > from) pieces.push({ from, text: page.slice(from, to), as }); };
@@ -110,20 +110,20 @@ function piecesOf(page: string): readonly Piece[] {
     }
     add(after, to, "prose");
   };
-  let [at, prose, fence] = [0, 0, ""];
+  let [at, prose, ticks] = [0, 0, ""];
   for (const line of page.split("\n")) {
     const mark = /^\s*(`{3,})/.exec(line)?.[1] ?? "";
-    if (fence === "" && mark !== "") {
+    if (ticks === "" && mark !== "") {
       addProse(prose, at);
-      fence = mark;
-    } else if (fence !== "") {
-      if (mark === fence) fence = "";
+      ticks = mark;
+    } else if (ticks !== "") {
+      if (mark === ticks) ticks = "";
       else add(at, at + line.length, "block");
       prose = at + line.length + 1;
     }
     at += line.length + 1;
   }
-  if (fence !== "") throw new Error("a fenced block of a page does not end");
+  if (ticks !== "") throw new Error("a code block of a page does not end");
   addProse(Math.min(prose, page.length), page.length);
   return pieces;
 }
@@ -251,7 +251,7 @@ export interface Mention {
 const OWN_NAME = new RegExp(`${OWN_TOOL}([\\w-]*)`, "g");
 /** A call, alone in its span or its line. A line of a brief has its label before it. */
 const CALL = new RegExp(`^\\s*(?:[A-Z][\\w-]*: )?${OWN_TOOL}([\\w-]+)(?: (\\{.*\\}))?$`, "s");
-/** What a line of a fenced block says of itself, behind what it holds. */
+/** What a line of a code block says of itself, behind what it holds. */
 const REMARK = / {2,}# .*$/s;
 interface Named {
   /** Where it begins in its piece. */
