@@ -8,14 +8,15 @@ import { dirname, join } from "node:path";
 import type { Node } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { ROOT } from "../../tools/ts/sandbox.ts";
+import { MODULES } from "../../tools/ts/shell-places.ts";
 import { OVER } from "./emptied.ts";
-import { MODULES } from "./imports.ts";
+import { FOLDERS } from "./imports.ts";
 import { importsOf, nodesOf, PROGRAM, reading, type Source } from "./program.ts";
 
 /** In the order of their imports. The wordings stand before the modules, for a module's test may ask how what its rules say is worded. */
 const PARTS = ["core", "formats", "messages", "system", ...MODULES.map((one) => `domain/${one}`)];
-/** What stands above every part: a test that imports it is a handler's. */
-const ABOVE = ["operations", "tool-calls", "events", "claude-code"];
+/** The other folders stand above every part: a test that imports one is a handler's. */
+const ABOVE = Object.keys(FOLDERS).filter((folder) => !PARTS.some((part) => part.split("/")[0] === folder));
 
 /** The part a test is of: the last of those whose files it takes more than types from, and null where it takes none or is a handler's. */
 function subjectOf(files: readonly string[]): string | null {

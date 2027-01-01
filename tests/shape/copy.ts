@@ -3,7 +3,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FINAL_BUILD, run } from "../../tools/ts/recorded.ts";
-import { reading, valuesOf } from "./program.ts";
+import { FOLDERS } from "./imports.ts";
+import { PROGRAM, reading, valuesOf } from "./program.ts";
 
 /** A name as both languages write it: without its case, and without what stands between its words. */
 const bare = (name: string): string => name.replaceAll(/[_-]/g, "").toLowerCase();
@@ -30,7 +31,7 @@ function written(root: string, folder = ""): readonly string[] {
   });
 }
 /** A place of the program: a file of it, by its path from the repository's root or from the program's folder. */
-const PLACE = /(?:^|[^\w/-])(?:payload\/ts\/|(?:core|formats|domain|messages|system|operations|tool-calls|events|claude-code)\/)[\w/-]+\.ts\b/;
+const PLACE = new RegExp(`(?:^|[^\\w/-])(?:${PROGRAM}|(?:${Object.keys(FOLDERS).join("|")})/)[\\w/-]+\\.ts\\b`);
 /** The lines from which a file is a table of them, and no sentence or comment that speaks of one. */
 const A_TABLE = 3;
 

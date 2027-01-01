@@ -1,18 +1,16 @@
 // The order of the imports: which folder of the program may import which, and which module of the domain which. An import against it
 // is how two parts come to need each other.
 import { relative } from "node:path";
+import { MODULES } from "../../tools/ts/shell-places.ts";
 import { importsOf, PROGRAM, reading, shown, type Source } from "./program.ts";
-
-/** The domain's modules in their order: a module imports only the ones before it. */
-export const MODULES = ["shell-command", "plan", "run", "agents", "evidence", "admission", "steps", "landing", "permissions", "install", "report", "monitor", "close-out"] as const;
 
 interface May {
   readonly import: readonly string[];
   /** Of these it takes types and nothing that runs. */
   readonly types?: readonly string[];
 }
-/** What the files of each folder may import beside their own. */
-const FOLDERS: Readonly<Record<string, May>> = {
+/** The folders of the program, and what the files of each may import beside their own. */
+export const FOLDERS: Readonly<Record<string, May>> = {
   core: { import: [] },
   formats: { import: ["core"] },
   domain: { import: ["core", "formats"] },
@@ -28,7 +26,10 @@ const ENTRY = `${PROGRAM}main.ts`;
 
 interface Place {
   readonly folder: string;
-  /** The place of a module in the domain's order. What stands beside the modules gathers them all, so it comes after them. */
+  /**
+   * The place of a module in the order of the domain's modules, each of which imports only the ones before it. What stands beside the
+   * modules gathers them all, so it comes after them.
+   */
   readonly at: number;
 }
 function placeOf(path: string): Place | null {

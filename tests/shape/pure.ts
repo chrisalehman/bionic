@@ -1,9 +1,11 @@
 // What decides reads nothing: outside the system folder no file of the program reaches the machine, and the parts that hold types, the
 // formats, the rules and the wordings do not name the system folder either, so what they work on is handed to them.
 import * as is from "typescript/ast/is";
+import { FOLDERS } from "./imports.ts";
 import { importsOf, nodesOf, PROGRAM, reading, runtimeNames, shown, textOf } from "./program.ts";
 
-const PURE = ["core", "formats", "domain", "messages"].map((folder) => `${PROGRAM}${folder}/`);
+/** The folders that may not import the system folder. */
+const PURE = Object.entries(FOLDERS).filter(([folder, may]) => folder !== "system" && !may.import.includes("system")).map(([folder]) => `${PROGRAM}${folder}/`);
 const SYSTEM = `${PROGRAM}system/`;
 
 const OUTSIDE = "only the system folder reaches the machine";

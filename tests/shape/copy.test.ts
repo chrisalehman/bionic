@@ -3,6 +3,7 @@ import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { faults } from "./copy.ts";
+import { FOLDERS } from "./imports.ts";
 import { plant } from "./program.ts";
 
 describe("COPY", () => {
@@ -26,6 +27,8 @@ describe("COPY", () => {
     for (const file of ["docs/map.md", "tools/map.json", "tests/map.ts"]) {
       expect(await faults(plant({ ...TREE, [file]: lines.join("") }))).toEqual([`${file}: says which shell function became which place of the program`]);
     }
+    const files = Object.keys(FOLDERS).map((folder) => [`docs/${folder}.md`, lines.join("").replaceAll("domain/plan/", `${folder}/`)] as const);
+    expect(await faults(plant({ ...TREE, ...Object.fromEntries(files) }))).toHaveLength(files.length);
     expect(await faults(plant({ ...TREE, "docs/a.md": lines.slice(0, 2).join(""), "docs/places.md": lines.join("").replaceAll("domain/plan/table.ts", "hooks/stop.sh") }))).toEqual([]);
   });
 });
