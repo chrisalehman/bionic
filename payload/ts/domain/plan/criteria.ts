@@ -1,11 +1,10 @@
 // The criteria of a run as its table states them: which each row is for, and the test a cell names.
 import { trimmed } from "../../core/text/blanks.ts";
-import { CRITERIA_SECTIONS, type CRITERIA_COLUMNS, TEST_TIERS, TEST_TYPES } from "../../formats/documents/criteria-table.ts";
-import { listBetween } from "../../formats/documents/settings.ts";
+import { CRITERIA_SECTIONS, type CRITERIA_COLUMNS, TEST_TIERS, TEST_TYPES, type TestType } from "../../formats/documents/criteria-table.ts";
+import { listed } from "../../formats/documents/settings.ts";
 import { sectionsNamed, type Table, tableIn, type WrittenDocument } from "../../formats/documents/written-document.ts";
 
 type Column = (typeof CRITERIA_COLUMNS)[number];
-type TestType = (typeof TEST_TYPES)[keyof typeof TEST_TYPES];
 
 export interface CriteriaRow {
   readonly line: number;
@@ -22,7 +21,7 @@ export interface Criterion {
 const isCriterion = (words: string): boolean => /^[A-Za-z0-9._-]+$/.test(words);
 function rowIn(columns: Table["columns"], line: number, cells: readonly string[]): CriteriaRow {
   const cell = (column: Column): string => cells[columns.indexOf(column)] ?? "";
-  const ids = listBetween(",")(cell("criterion")).value ?? [];
+  const ids = listed(cell("criterion"));
   return { line, criteria: ids.length > 0 && ids.every(isCriterion) ? ids : null, cell };
 }
 

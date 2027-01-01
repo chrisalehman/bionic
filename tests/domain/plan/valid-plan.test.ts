@@ -12,7 +12,7 @@ import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
 import { rules } from "../../../payload/ts/domain/plan/rules.ts";
 import {
   correctionFollowsTheMerge, criterionNamesATaskOfThePlan, criterionSaysHowItIsTested, filePatternHasNoBracket, filesArePaths, fixesAreForecast, growthLimitIsStated, noCircleOfWaits, planHasCriteria,
-  planHasItsTasks, type PlanText, questionsAreAReviews, questionsEndTheTask, reviewIsOneRoles, reviewLeavesItsFirstRecord, rigorDealsTheQuestions, taskHasAKind, taskHasAnIdOfItsOwn, taskHasAStep,
+  planHasItsTasks, type PlanText, questionsAreAReviews, questionsEndTheTask, reviewIsOneRoles, reviewLeavesItsFirstRecord, taskHasAKind, taskHasAnIdOfItsOwn, taskHasAStep,
   taskNamesItsRecords, taskRowFitsItsColumns, taskSaysWhatItReuses, tasksKeepTheirOrder, tasksTableHasItsColumns, taskWaitsFor, taskWaitsForWhatIsThere, testsGrowWithAReason, waitOnASharedFileSaysWhy,
   walkIsPlanned,
 } from "../../../payload/ts/domain/plan/task-rules.ts";
@@ -443,14 +443,6 @@ rule(fixesAreForecast, wordings["fixes-are-forecast"], [
 
 // ---- what is chosen
 
-describe("rigor-deals-the-questions", () => {
-  tried.add(rigorDealsTheQuestions.name);
-  test("the critic reads for every question at the lower rigor, and at the higher another role reads the evidence", () => {
-    expect(rigorDealsTheQuestions.decide("single")).toEqual({ evidence: "critic", adversarial: "critic", structure: "critic" });
-    expect(rigorDealsTheQuestions.decide("double")).toEqual({ evidence: "auditor", adversarial: "critic", structure: "critic" });
-  });
-});
-
 describe("task-waits-for", () => {
   tried.add(taskWaitsFor.name);
   function waits(head: readonly string[], ...rows: readonly Cells[]): Readonly<Record<string, readonly string[]>> {
@@ -501,7 +493,6 @@ const WITHOUT_A_PLACE: Readonly<Record<string, string>> = {
   "growth-limit-is-stated": "plan_budget_faults",
   "tests-grow-with-a-reason": "plan_growth_faults",
   "fixes-are-forecast": "plan_forecast_faults",
-  "rigor-deals-the-questions": "facts_owed",
   "task-waits-for": "plan_read_waits",
 };
 /** The lines of `plan.sh` that judge the record of a measurement, which a rule of the evidence does. */

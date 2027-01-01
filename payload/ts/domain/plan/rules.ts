@@ -10,7 +10,7 @@ import { SCALE_PROFILES, USUAL_FULL_TEST_RUNS } from "./scales.ts";
 import {
   correctionFollowsTheMerge, criterionNamesATaskOfThePlan, criterionSaysHowItIsTested, filePatternHasNoBracket, filesArePaths, fixesAreForecast,
   growthLimitIsStated, noCircleOfWaits, planHasCriteria, planHasItsTasks, questionsAreAReviews, questionsEndTheTask, reviewIsOneRoles,
-  reviewLeavesItsFirstRecord, rigorDealsTheQuestions, taskHasAKind, taskHasAnIdOfItsOwn, taskHasAStep, taskNamesItsRecords, taskRowFitsItsColumns,
+  reviewLeavesItsFirstRecord, taskHasAKind, taskHasAnIdOfItsOwn, taskHasAStep, taskNamesItsRecords, taskRowFitsItsColumns,
   taskSaysWhatItReuses, tasksKeepTheirOrder, tasksTableHasItsColumns, taskWaitsFor, taskWaitsForWhatIsThere, testsGrowWithAReason,
   waitOnASharedFileSaysWhy, walkIsPlanned,
 } from "./task-rules.ts";
@@ -38,6 +38,6 @@ export const rules = [
   planHasItsTasks, tasksTableHasItsColumns, taskRowFitsItsColumns, taskHasAnIdOfItsOwn, taskHasAStep, taskHasAKind, questionsAreAReviews,
   taskWaitsForWhatIsThere, correctionFollowsTheMerge, filePatternHasNoBracket, criterionNamesATaskOfThePlan, tasksKeepTheirOrder, noCircleOfWaits,
   taskWaitsFor, planHasCriteria, criterionSaysHowItIsTested, walkIsPlanned, waitOnASharedFileSaysWhy, filesArePaths, taskSaysWhatItReuses,
-  rigorDealsTheQuestions, taskNamesItsRecords, reviewLeavesItsFirstRecord, reviewIsOneRoles, questionsEndTheTask, growthLimitIsStated,
+  taskNamesItsRecords, reviewLeavesItsFirstRecord, reviewIsOneRoles, questionsEndTheTask, growthLimitIsStated,
   testsGrowWithAReason, fixesAreForecast,
 ] as const;

@@ -2,18 +2,21 @@
 // some order. A task with a fault in its row is judged by nothing else here, since its other cells may not say what was meant.
 import type { TaskId } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
-import { isBlank, trimmed } from "../../core/text/blanks.ts";
-import { digits, listBetween } from "../../formats/documents/settings.ts";
+import { isBlank } from "../../core/text/blanks.ts";
+import { digits, listed } from "../../formats/documents/settings.ts";
 import { REVIEW_QUESTIONS, TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
 import { CRITERIA_SECTIONS } from "../../formats/documents/criteria-table.ts";
 import { sectionOf, type WrittenDocument } from "../../formats/documents/written-document.ts";
+import { isPath, labelledLine } from "../../formats/documents/written-words.ts";
 import { criteriaOf, type PlanAndDesign, testTypeIn } from "./criteria.ts";
 import { sectionTitled } from "./documents.ts";
 import { ifAny } from "./facts.ts";
 import { soundOf } from "./reader.ts";
+import { readersAt } from "./readers.ts";
+import { buildsAPart, saysWhatWasReused } from "./reuse.ts";
 import { growthOf, MEASURED } from "./sizes.ts";
 import { markIn, tasksTable } from "./tasks.ts";
-import type { Plan, PlanFault, PlanReading, ReviewQuestion, Rigor, Task, TaskKind } from "./types.ts";
+import type { Plan, PlanFault, PlanReading, ReviewQuestion, Task, TaskKind } from "./types.ts";
 import { circlesIn, isRelease, type Progress, waitsOf, waitsOnSharedFiles } from "./waits.ts";
 
 /** A plan as it is written, and what was read from it. */
@@ -147,7 +150,7 @@ export const criterionNamesATaskOfThePlan = refuses({
     const wrong = criteriaOf(documents).flatMap(({ id, cell }) => {
       const words = cell("task");
       if (words === AT_THE_CLOSE || !/[A-Za-z0-9]/.test(words)) return [];
-      return (listBetween(",")(words).value ?? []).filter((task) => !ids.has(task)).map((found) => ({ id, found }));
+      return listed(words).filter((task) => !ids.has(task)).map((found) => ({ id, found }));
     });
     return ifAny(wrong, { criteria: wrong.map(({ id }) => id), found: wrong.map(({ found }) => found) });
   },
@@ -265,49 +268,32 @@ export const waitOnASharedFileSaysWhy = refuses({
 });
 
 /** The entries of a cell of files, each once. */
-const entriesOf = (cell: string): readonly string[] => [...new Set(listBetween(",")(cell.replaceAll("`", "")).value ?? [])];
+const entriesOf = (cell: string): readonly string[] => [...new Set(listed(cell.replaceAll("`", "")))];
 export const filesArePaths = refuses({
   name: "files-are-paths",
   decides: "Each file a task may write is named by a path.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: (plan: PlanText): Found | null => {
-    const isPath = (entry: string): boolean => !/[ \t]|<[^>]*>/.test(entry) && !["none", "-"].includes(entry);
-    return inTasks(soundRows(plan).flatMap(({ task, files }) => (isNothing(files) ? [] : entriesOf(files).filter((entry) => !isPath(entry)).map((found) => ({ task: task.id, found })))));
+    const names = (entry: string): boolean => isPath(entry) && !["none", "-"].includes(entry);
+    return inTasks(soundRows(plan).flatMap(({ task, files }) => (isNothing(files) ? [] : entriesOf(files).filter((entry) => !names(entry)).map((found) => ({ task: task.id, found })))));
   },
 });
 
-/** The kinds that write a part of the program, which may be there already. */
-const WRITES_A_PART: ReadonlySet<TaskKind> = new Set<TaskKind>(["build", "test", "correction"]);
-const REUSE = /^searched '.*[\p{L}\p{N}].*' in .*[\p{L}\p{N}].* · (?:reused|none fits:) (.*[\p{L}\p{N}].*)$/u;
-const NOT_FILLED_IN = /<(?:pattern|paths|site|why)>/;
-/** Whether words say what was searched for and what came of it. */
-function saysWhatIsReused(words: string): boolean {
-  const [, site] = NOT_FILLED_IN.test(words) ? [] : REUSE.exec(words) ?? [];
-  return site !== undefined && site !== "none" && site !== "none.";
-}
 export const taskSaysWhatItReuses = refuses({
   name: "task-says-what-it-reuses",
   decides: "A task that writes a part of the program says in its section what was searched for, and what of it the task reuses or why nothing fits.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ document, reading }: PlanText): Tasks | null => {
     const tasks = [...soundOf(reading).tasks.values()].filter(({ id, kind }) => {
-      if (!WRITES_A_PART.has(kind)) return false;
-      const said = (sectionOf(document, id)?.lines ?? []).flatMap(({ is, text }) => (is === "prose" ? /^[ \t]*(?:[-*+][ \t]+)?reuse:(.*)$/i.exec(text)?.[1] ?? [] : []));
-      return !saysWhatIsReused(trimmed(said[0] ?? ""));
+      if (!buildsAPart(kind)) return false;
+      const labelled = (sectionOf(document, id)?.lines ?? []).flatMap(({ is, text }) => (is === "prose" ? labelledLine(text) ?? [] : []));
+      return !saysWhatWasReused(labelled.find(({ label }) => label === "reuse")?.words ?? "");
     }).map(({ id }) => id);
     return ifAny(tasks, { tasks });
   },
 });
 
 // ---- the reviews and the records
-
-type Reader = "auditor" | "critic";
-export const rigorDealsTheQuestions = chooses({
-  name: "rigor-deals-the-questions",
-  decides: "The critic reads for every question of a review. At the higher rigor the auditor reads the evidence in its place.",
-  appliesTo: "tool",
-  decide: (rigor: Rigor): Readonly<Record<ReviewQuestion, Reader>> => ({ evidence: rigor === "double" ? "auditor" : "critic", adversarial: "critic", structure: "critic" }),
-});
 
 /** What a review is to answer: the questions it names, else every one. Where the plan has no rigor or no scale none is dealt. */
 function dealtTo(task: Task & { readonly kind: "review" }, { header }: Plan): readonly ReviewQuestion[] {
@@ -354,7 +340,7 @@ export const reviewIsOneRoles = refuses({
     const wrong = [...plan.tasks.values()].flatMap((task) => {
       if (task.kind !== "review") return [];
       const questions = dealtTo(task, plan);
-      const readers = rigor === null || scale === null ? [] : questions.map((question) => rigorDealsTheQuestions.decide(rigor)[question]);
+      const readers = rigor === null || scale === null ? [] : questions.map((question) => readersAt(rigor)[question]);
       return new Set(readers).size === 1 ? [] : [{ task: task.id, questions: questions.join(", ") }];
     });
     return ifAny(wrong, { tasks: wrong.map(({ task }) => task), questions: wrong.map(({ questions }) => questions), rigor: rigor ?? "", scale: scale ?? "" });

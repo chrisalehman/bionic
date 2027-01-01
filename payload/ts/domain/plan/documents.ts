@@ -3,6 +3,7 @@
 // sentence is what the earlier version took for one.
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import type { Section, WrittenDocument } from "../../formats/documents/written-document.ts";
+import { LIST_MARK } from "../../formats/documents/written-words.ts";
 
 const SECTION = 2;
 const PART = 3;
@@ -43,7 +44,7 @@ export function entriesUnder(document: WrittenDocument, section: Section): reado
       afterGap = true;
       continue;
     }
-    const begins = /^(?:[-*+]|[0-9]+[.)])[ \t]/.test(text) || (afterGap && !/^[ \t]/.test(text));
+    const begins = LIST_MARK.test(text) || (afterGap && !/^[ \t]/.test(text));
     const words = trimmed(text.replace(/^[-*+][ \t]+/, ""));
     entries.push(begins ? words : trimmed(`${entries.pop() ?? ""} ${words}`));
     afterGap = false;

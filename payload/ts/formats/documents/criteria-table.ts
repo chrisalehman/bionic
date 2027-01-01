@@ -16,6 +16,7 @@ export const TEST_TYPES = {
   human: "human",
   measure: "measured",
 } as const;
+export type TestType = (typeof TEST_TYPES)[keyof typeof TEST_TYPES];
 
 /** The same by number, as some designs write it. */
 export const TEST_TIERS = { t0: "static", t1: "unit", t2: "hermetic", t3: "live", t4: "human" } as const;
