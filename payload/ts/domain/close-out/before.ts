@@ -4,7 +4,7 @@ import type { Id, RunName, TaskId } from "../../core/ids.ts";
 import { refuses } from "../../core/rule.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import type { HeldAgent } from "../agents/entries.ts";
-import { isOpen } from "../agents/entries.ts";
+import { agentName, isOpen } from "../agents/entries.ts";
 import type { CriterionState } from "../evidence/types.ts";
 import { LAST_STEP, STEP_OF_THE_RELEASE } from "../plan/steps.ts";
 import type { Step } from "../plan/types.ts";
@@ -33,7 +33,7 @@ export const closeOutWaitsForAgentsAtWork = refuses({
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ run, held, over }: AgentsOfARun): { readonly tasks: readonly string[]; readonly agents: readonly string[]; readonly isRead: boolean } | null => {
     if (held === "not-read") return { tasks: [], agents: [], isRead: false };
-    const atWork = held.flatMap(({ entry }) => (entry.run === run && entry.task !== null && !over.has(entry.task) && isOpen(entry) ? [{ task: entry.task, agent: entry.name ?? entry.agentCall }] : []));
+    const atWork = held.flatMap(({ entry }) => (entry.run === run && entry.task !== null && !over.has(entry.task) && isOpen(entry) ? [{ task: entry.task, agent: agentName(entry) }] : []));
     return atWork.length === 0 ? null : { tasks: [...new Set(atWork.map(({ task }) => task))], agents: atWork.map(({ agent }) => agent), isRead: true };
   },
 });
