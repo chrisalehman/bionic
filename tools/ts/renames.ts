@@ -65,8 +65,11 @@ const SIGNS: readonly RegExp[] = [
  * and in quotes the value of an argument. */
 const JOINED = [...WORDS.commands].filter((command) => command.includes("-")).sort((a, b) => b.length - a.length);
 const ANY_SIGN = new RegExp([...SIGNS.map(({ source }) => source), `(?<![\\w="-])(?:${JOINED.join("|")})(?![\\w:-])`].join("|"));
-/** Whether a text that is no page, such as a wording of the program's, holds a command line that runs bionic. */
-export const runsBionic = (text: string): boolean => ANY_SIGN.test(text);
+const OPTION = /(?<![\w-])--[a-z][a-z-]*\+?/g;
+const optionsIn = (text: string): readonly RegExpExecArray[] => [...text.matchAll(OPTION)].filter(([option]) => WORDS.options.has(option));
+/** Whether the source of a wording of the program's, where a code span stands between escaped backticks, has somebody run bionic by a shell. */
+export const runsBionic = (source: string): boolean =>
+  ANY_SIGN.test(source) || optionsIn(source).length > 0 || [...source.matchAll(/\\`([\w-]+)(?=[ \\])/g)].some(([, first = ""]) => WORDS.commands.has(first) || WORDS.functions.has(first));
 
 /**
  * What reads like a command of bionic's in a page of the release and is none, each passage with its reason. A passage is as long as it
@@ -141,14 +144,13 @@ function timesIn(page: string, text: string): readonly { readonly from: number; 
   for (let from = page.indexOf(text); from !== -1; from = page.indexOf(text, from + 1)) found.push({ from, to: from + text.length });
   return found;
 }
-const OPTION = /(?<![\w-])--[a-z][a-z-]*\+?/g;
 /** Every place of a page that tells somebody to run something of bionic's. */
 export function placesIn(page: string): readonly Place[] {
   const kept = Object.keys(NO_COMMAND).flatMap((passage) => timesIn(page, passage));
   const found = piecesOf(page).flatMap(({ from, text, as }) => {
     const signs = [
       ...text.matchAll(new RegExp(ANY_SIGN.source, "g")),
-      ...[...text.matchAll(OPTION)].filter(([option]) => WORDS.options.has(option)),
+      ...optionsIn(text),
       // The first word of what stands as code is what it runs.
       ...(as === "prose" ? [] : [...text.matchAll(/^\s*(\S+)/g)].filter(([, first = ""]) => WORDS.commands.has(first) || WORDS.functions.has(first))),
     ];

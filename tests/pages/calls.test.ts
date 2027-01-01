@@ -131,9 +131,23 @@ describe("CALLS", () => {
       expect(callFaults(page)).toContainEqual(expect.stringContaining(why));
     });
 
-    test("a command line in a wording", () => {
-      expect(runsBionic("run session-poker.sh duty")).toBe(true);
-      expect(runsBionic("`session notice` says it in full")).toBe(false);
+    test.each([
+      ["a script", "run session-poker.sh duty"],
+      ["a command of two words", "then release-check reads it"],
+      ["an option", "give it --starter person"],
+      ["a command in a code span", "run \\`reopen <step>\\` first"],
+      ["a command alone in a code span", "run \\`adopt\\` first"],
+    ])("a command line in a wording: %s", (_what, source) => {
+      expect(runsBionic(source)).toBe(true);
+    });
+
+    test.each([
+      ["a kind of message", "`session notice` says it in full"],
+      ["a word of a command in a sentence", "the run is at an end, so nobody can reopen it"],
+      ["a setting in a code span", "write \\`walk: exempt\\`"],
+      ["an option of another program", "git merge --no-ff"],
+    ])("nothing in a wording at %s", (_what, source) => {
+      expect(runsBionic(source)).toBe(false);
     });
   });
 });
