@@ -33,6 +33,17 @@ const ROLE: { readonly [Kind in "review" | "other"]: (kind: string, roles: reado
   "other": (kind, roles) => `the plan does not say how complex it is, and a task of the kind ${kind} is done by one of these roles: ${listed(roles)}. Add “complexity: standard” or “complexity: complex” to what the task says, or name the role`,
 };
 
+// ---- slots
+
+/** Cores are measured to a hundredth at best. */
+const inCores = (cores: number): string => String(Number(cores.toFixed(2)));
+const NO_ROOM: { readonly [Why in Facts["no-agent-work-without-room"]["why"]]: (facts: Facts["no-agent-work-without-room"]) => string } = {
+  "no-room": ({ cores, free, inUse, capacity, promised }) =>
+    `there is no room for it on this machine now. It needs ${inCores(cores)} core${cores === 1 ? "" : "s"}, and ${inCores(free)} free: of ${inCores(capacity)} for work, ${inCores(inUse)} in use and ${inCores(promised)} promised to work that was let in before. Try again once some of the work on this machine is done`,
+  "not-measured": () => "the cores in use could not be read, and then an agent is set to work only where nothing else is at work on this machine. Try again once some of it is done, or once the machine can be measured",
+  "over": () => "its request for room was over before it was answered. Try again",
+};
+
 // ---- capacity, the load and heavy commands
 
 const WORK: { readonly [Kind in Facts["heavy-command-goes-to-an-agent"]["kinds"][number]]: string } = {
@@ -42,8 +53,8 @@ const isWork = (what: string): what is keyof typeof WORK => what in WORK;
 /** Kinds of work, and programs by their names. */
 const workIn = (what: readonly string[]): string => what.map((one) => (isWork(one) ? WORK[one] : `\`${one}\``)).join(" and ");
 
-const NO_ROOM: { readonly [Why in Facts["no-writing-agent-without-room"]["why"]]: (facts: Facts["no-writing-agent-without-room"]) => string } = {
-  "cores": ({ needs, free, inUse, cores, keptBack, promised }) => `it needs ${needs} cores and ${free} are free: ${inUse} of ${cores} cores are in use, ${promised} promised to work that was let in, and ${keptBack} kept back from bionic`,
+const NO_ROOM_TO_WRITE: { readonly [Why in Facts["no-writing-agent-without-room"]["why"]]: (facts: Facts["no-writing-agent-without-room"]) => string } = {
+  "cores": ({ needs, free, inUse, cores, keptBack, promised }) => `it needs ${inCores(needs)} cores and ${inCores(free)} are free: ${inCores(inUse)} of ${cores} cores are in use, ${inCores(promised)} promised to work that was let in, and ${inCores(keptBack)} kept back from bionic`,
   "memory": ({ memory, share }) => `${memory}% of the memory is in use, or was before bionic's work began, and bionic's share is ${share}%`,
   "tests-wait": ({ waited, ran }) => `the commands that wait for room have waited ${waited} seconds, and those at work have run ${ran}, so one more agent would only make the line longer`,
   "not-measured": () => "its load could not be measured, and then nothing is started beside other work",
@@ -64,8 +75,9 @@ export const wordings: Wordings<Facts> = {
     `bionic: no agent was started for ${task}, because a review of ${listed(questions)} is written and not recorded: ${listed(files)}. Record it first. It may leave nothing more to read.`,
   "task-tells-its-role": ({ task, kind, roles }) => `bionic: no agent was started for ${task}, because no role was named and ${ROLE[kind === "review" ? "review" : "other"](kind, roles)}.`,
   "no-correction-before-the-merge": ({ task, merge }) => `bionic: ${task} was not started. Its worktree begins at the merge of the release, and ${MERGE[merge]}.`,
+  "no-agent-work-without-room": (facts) => `bionic: no agent was set to work, because ${NO_ROOM[facts.why](facts)}.`,
 
-  "no-writing-agent-without-room": (facts) => `bionic: no agent was started, because the machine has no room for one more: ${NO_ROOM[facts.why](facts)}. At work: ${listed(facts.atWork)}. Start it once one of them is done.`,
+  "no-writing-agent-without-room": (facts) => `bionic: no agent was started, because the machine has no room for one more: ${NO_ROOM_TO_WRITE[facts.why](facts)}. At work: ${listed(facts.atWork)}. Start it once one of them is done.`,
   "no-heavy-command-without-room": ({ tryAgainAt }) => `bionic: this command was not run, because the machine has no room for it. Type it again after ${tryAgainAt} (UTC), and no heavy command before that.`,
   "heavy-command-goes-to-an-agent": ({ kinds, role, shortMs, inTheBackground }) => `bionic: ${workIn(kinds)} does not run on your thread, because you hear no agent while it runs. Start an agent of the role ${role} with this command.${
     inTheBackground ? " The shell would send it to the background, where no time limit ends it: one that is short runs in the foreground." : ""}${

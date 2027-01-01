@@ -6,8 +6,11 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
-import { coresForWork, freeCores, type MachineNow, type WritersAsked, writersThatFit } from "../../payload/ts/domain/admission/capacity.ts";
+import { coresForWork, freeCores, type MachineNow, roomNow, type WritersAsked, writersThatFit } from "../../payload/ts/domain/admission/capacity.ts";
 import { coresOfCommand, coresOfWritingAgent } from "../../payload/ts/domain/admission/promised-cores.ts";
+import { requestAtItsPlace } from "../../payload/ts/domain/admission/slot-rules.ts";
+import { slotsOf } from "../../payload/ts/domain/admission/slots.ts";
+import type { AdmissionEntry } from "../../payload/ts/formats/home-store/admission-record.ts";
 import type { MeasuredCost } from "../../payload/ts/formats/home-store/measured-costs.ts";
 import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
 import { idOf } from "../formats/samples.ts";
@@ -191,5 +194,108 @@ describe("ADMISSION", () => {
     ours: (one) => roomOf(one),
     // What bionic let in is left out of the count until the machine shows it.
     fault: (one) => roomOf(one, askedOf(one, 0)),
+  }));
+
+  // ---- a request at its place
+
+  type Step = readonly ["ask" | "end" | "dead", number];
+  /** One machine, and what becomes of it step by step: a request for so many cores, the end of a request, the death of its holder. */
+  interface Line {
+    readonly cores: number;
+    readonly share: number;
+    readonly keptBack: number;
+    readonly inUse: number | null;
+    readonly memory: number | null;
+    readonly steps: readonly Step[];
+  }
+  function drawLine(pick: Draws["pick"], below: Draws["below"]): Line {
+    const cores = 4 + below(9);
+    // Whole and half cores meet the edge of the room often, and hundredths are what is measured.
+    const unit = pick([0.5, 0.01]);
+    const steps: Step[] = [];
+    let asked = 0;
+    for (let step = 0; step < 9; step += 1) {
+      const what = asked === 0 ? 0 : below(5);
+      if (what < 3) asked += 1;
+      steps.push(what < 3 ? ["ask", Number(((1 + below(3 / unit)) * unit).toFixed(2))] : [what === 3 ? "end" : "dead", 1 + below(asked)]);
+    }
+    return {
+      cores, steps, share: pick([100, 100, 100, 92, 75]), keptBack: below(3), inUse: below(6) === 0 ? null : Number((below(Math.round((cores + 1) / unit)) * unit).toFixed(2)),
+      memory: pick([10, 10, 10, 10, 10, 10, 75, 76, 99, null]),
+    };
+  }
+  const plain = { share: 100, keptBack: 0, memory: 10 };
+  const lines: readonly Line[] = [
+    { ...plain, cores: 2, keptBack: 0.3, inUse: 1.4, steps: [["ask", 0.1], ["ask", 0.2]] },
+    { ...plain, cores: 8, inUse: 8, steps: [["ask", 1]] },
+    { ...plain, cores: 8, inUse: 7.5, steps: [["ask", 9], ["ask", 0.01], ["end", 1]] },
+    { ...plain, cores: 8, keptBack: 1, inUse: null, steps: [["ask", 1], ["ask", 1], ["end", 1], ["ask", 1], ["dead", 2]] },
+    { ...plain, cores: 8, inUse: 8, memory: null, steps: [["ask", 1]] },
+    ...some(42, 300, drawLine),
+  ];
+
+  /** The numbers of the requests that are in, after each step. */
+  type In = readonly (readonly number[])[];
+  const isLetIn = (entries: readonly AdmissionEntry[], request: number): boolean => requestAtItsPlace.decide({ entries, request: idOf("slot-request", String(request)) }).answer === "let-in";
+  function inOf({ cores, share, keptBack, inUse, memory, steps }: Line, isIn = isLetIn): In {
+    const room = roomNow({
+      cores, settings: { sharePercent: share, coresKeptBack: keptBack }, load: { cores: inUse === null ? null : { at: at(0), cores: inUse, overSeconds: 2 }, memoryUsedPercent: memory },
+      memoryWithoutBionic: memory, promised: 0,
+    });
+    const record: AdmissionEntry[] = [];
+    let asked = 0;
+    return steps.map(([what, number]) => {
+      if (what === "ask") {
+        asked += 1;
+        const work = { kind: "heavy-command", session: idOf("session", "s"), call: idOf("tool-call", `c${asked}`) } as const;
+        record.push({ at: at(asked), entry: { kind: "slot-requested", request: idOf("slot-request", String(asked)), work, harness: { pid: 1, startedAt: at(0) }, cores: number, room } });
+      } else record.push({ at: at(50), entry: { kind: what === "end" ? "slot-given-back" : "holder-dead", request: idOf("slot-request", String(number)) } });
+      return slotsOf(record).map(({ request }) => Number(request.request)).filter((request) => isIn(record, request));
+    });
+  }
+
+  test("the steps let in several at once, hold some back, and let in later what was held back", () => {
+    const answers = lines.map((one) => ({ steps: one.steps, now: inOf(one) }));
+    const having = (is: (now: readonly number[], what: Step[0], before: readonly number[]) => boolean): number =>
+      answers.filter(({ steps, now }) => steps.some(([what], step) => is(now[step] ?? [], what, now[step - 1] ?? []))).length;
+    expect(having((now) => now.length > 1)).toBeGreaterThan(50);
+    expect(having((now, what, before) => what === "ask" && now.length === before.length)).toBeGreaterThan(50);
+    expect(having((now, what, before) => what !== "ask" && now.some((one) => !before.includes(one)))).toBeGreaterThan(50);
+  });
+
+  describe("whether a request is let in at its place", () => comparison<Line, In>({
+    commit: FINAL_BUILD, load: ["payload/scripts/lib/gate.sh"], inputs: lines, limit: 900, parts: 4,
+    given: ({ cores, share, keptBack, inUse, memory, steps }) => ({
+      args: [inUse === null ? "" : String(inUse), String(cores), memory === null ? "-" : String(memory), ...steps.map(([what, number]) => `${what}:${number}`)],
+      files: { "claude/bionic/share": `${share}\n`, "claude/bionic/reserve": `${keptBack}\n`, "gate/requests/.none": "", "gate/cost/.none": "" },
+    }),
+    // The clock stands still. The shell takes it that a figure begun three seconds after a request shows its work, and counts that no more.
+    ask: `
+      export CLAUDE_CONFIG_DIR="$PWD/claude" BIONIC_GATE_DIR="$PWD/gate" BIONIC_PROBE_CORES="$2" BIONIC_PROBE_USED_PCT="$3"; IN_USE="$1"; shift 3
+      _res_now() { echo 5000; }
+      _gate_busy() { _G_BUSY="$IN_USE" _G_FROM=5000; }
+      _GD="$PWD/gate"; me="$$:$(_slots_since "$$")"; n=0
+      for step in "$@"; do
+        case "$step" in
+          ask:*) n=$((n + 1)); printf 'key=k%s\\nkind=work\\nwho=s:a%s\\ntree=/\\nasked=%s\\nholder=%s\\nwant=%s:0:0\\n' "$n" "$n" "$((1000 + n))" "$me" "\${step#*:}" > "gate/requests/$n" ;;
+          end:*) grep -q '^ended=' "gate/requests/\${step#*:}" || printf 'ended=%s\\nrc=0\\n' "$(_res_now)" >> "gate/requests/\${step#*:}" ;;
+          dead:*) printf 'holder=99999999:1\\n' >> "gate/requests/\${step#*:}" ;;
+        esac
+        for i in $(seq 1 "$n"); do
+          _gate_read "gate/requests/$i"
+          if [ -z "$_R_ended$_R_admitted" ] && _gate_alive; then rm -f gate/reach; _gate_busy; _gate_decide "$i" || :; fi
+        done
+        in=''
+        for i in $(seq 1 "$n"); do _gate_read "gate/requests/$i"; [ -n "$_R_admitted" ] && [ -z "$_R_ended" ] && _gate_alive && in="$in $i"; done
+        echo "in$in"
+      done`,
+    read: ({ out }) => out.trimEnd().split("\n").map((line) => {
+      const [first, ...numbers] = line.split(" ");
+      if (first !== "in") throw new Error(`the shell did not say who is in: ${out}`);
+      return numbers.map(Number);
+    }),
+    ours: (one) => inOf(one),
+    // What was given back still holds its cores.
+    fault: (one) => inOf(one, (entries, request) => isLetIn(entries.filter(({ entry }) => entry.kind !== "slot-given-back"), request)),
   }));
 });

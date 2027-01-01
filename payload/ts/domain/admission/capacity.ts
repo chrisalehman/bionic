@@ -36,7 +36,7 @@ export interface MachineNow extends Machine {
 }
 
 /** Cores are added up as fractions, which leaves a rest far behind the last digit anybody measures. */
-const counted = (cores: number): number => Number(cores.toFixed(6));
+export const counted = (cores: number): number => Number(cores.toFixed(6));
 /** The least that is counted as a difference. */
 const REST = 1e-6;
 

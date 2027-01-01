@@ -10,9 +10,11 @@ import {
   HOLD_SECONDS, loadRules, loadIsMeasuredAgain, noFullTestRunByAnAgent, noHeavyCommandWithoutRoom, noWritingAgentWithoutRoom, roomOfTheMachine, testFileRunsThroughTheRunner, TRY_AGAIN_SECONDS, writingAgentsThatFit,
 } from "../../../payload/ts/domain/admission/load-rules.ts";
 import { raisedBy } from "../../../payload/ts/domain/admission/promised-cores.ts";
+import { atItsPlace } from "../../../payload/ts/domain/admission/slots.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { readCommand } from "../../../payload/ts/domain/shell-command/command-text.ts";
 import { commandsRun } from "../../../payload/ts/domain/shell-command/where.ts";
+import type { AdmissionEntry } from "../../../payload/ts/formats/home-store/admission-record.ts";
 import type { MeasuredCost } from "../../../payload/ts/formats/home-store/measured-costs.ts";
 import { wordings } from "../../../payload/ts/messages/rules/admission.ts";
 import { idOf } from "../../formats/samples.ts";
@@ -119,6 +121,21 @@ describe("cores-for-a-command", () => {
     ["all the cores there are for work, for a run of every test", [cost("a", 2)], asks("a", "test-run", true), 13.72],
   ];
   for (const [what, costs, command, expected, other] of cases) test(what, () => expect(coresForACommand.decide({ costs, project: A, command, machine: machine(other) })).toBeCloseTo(expected, 9));
+
+  describe("a run of every test", () => {
+    const now = machine({ load: { cores: used(0), memoryUsedPercent: 40 } });
+    const room = roomOfTheMachine.decide(now);
+    const whole = coresForACommand.decide({ costs: [], project: A, command: asks("a", "test-run", true), machine: now });
+    const asked = (...cores: readonly number[]): readonly string[] => {
+      const entries = cores.map((one, place): AdmissionEntry => ({ at: at(place), entry: {
+        kind: "slot-requested", request: idOf("slot-request", String(place)), work: { kind: "heavy-command", session: idOf("session", "s"), call: idOf("tool-call", `c${place}`) },
+        harness: { pid: 1, startedAt: at(0) }, cores: one, room,
+      } }));
+      return cores.map((_, place) => atItsPlace(entries, idOf("slot-request", String(place))).answer);
+    };
+    test("goes in where nothing else is, and nothing goes in beside it", () => expect(asked(whole, 0.01)).toEqual(["let-in", "no-room"]));
+    test("waits for the least that is at work", () => expect(asked(0.01, whole)).toEqual(["let-in", "no-room"]));
+  });
 });
 
 describe("cores-for-a-writing-agent", () => {

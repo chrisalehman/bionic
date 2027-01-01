@@ -6,7 +6,7 @@ import type { ConfigurationValues } from "../../formats/documents/configuration.
 import type { Role } from "../agents/types.ts";
 import { kindsIn, weightOf } from "../shell-command/kinds.ts";
 import type { CommandKind } from "../shell-command/types.ts";
-import { canKeepBack, coresForWork, freeCores, type FigureAsked, isFigureStale, type MachineNow, roomNow, shareOf, type WritersAsked, writersThatFit, type WritersFit } from "./capacity.ts";
+import { canKeepBack, coresForWork, counted, freeCores, type FigureAsked, isFigureStale, type MachineNow, roomNow, shareOf, type WritersAsked, writersThatFit, type WritersFit } from "./capacity.ts";
 import { fetchesIn, hasFullRun, heavyCommandsIn, isInTheBackground, testFilesIn, type TypedCommand } from "./heavy-commands.ts";
 import { type CommandToPromise, coresOfCommand, coresOfWritingAgent } from "./promised-cores.ts";
 import type { HeavyCommandAnswer, SlotRequest } from "./types.ts";
@@ -66,7 +66,7 @@ export const noWritingAgentWithoutRoom = refuses({
     const { machine: now, needs, testsWaited: waited, testsRan: ran } = asked;
     const { cores, load, promised } = now;
     return {
-      why, needs, free: freeCores(now) ?? 0, inUse: load.cores?.cores ?? 0, cores, keptBack: Number((cores - coresForWork(now)).toFixed(6)), promised, memory: load.memoryUsedPercent ?? 0, share: shareOf(now), waited, ran, atWork,
+      why, needs, free: freeCores(now) ?? 0, inUse: load.cores?.cores ?? 0, cores, keptBack: counted(cores - coresForWork(now)), promised, memory: load.memoryUsedPercent ?? 0, share: shareOf(now), waited, ran, atWork,
     };
   },
 });

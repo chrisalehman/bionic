@@ -38,7 +38,9 @@ describe("LATE-ENTRY", () => {
     for (const name of ["before-task-stop", "command-page-expanded"] as const) expect(await reported(claude, name)).toMatchObject(LATE);
     for (const name of ["turn-end", "before-skill", "prompt-submitted"] as const) await reported(claude, name);
     await claude.endCore();
-    const { entries, damaged } = valueOf(read(sessionRecord, succeeded(readFileSync(recordOf(one)))));
+    const { entries: all, damaged } = valueOf(read(sessionRecord, succeeded(readFileSync(recordOf(one)))));
+    // What a handler that answers in time records is its own affair.
+    const entries = all.filter(({ entry }) => entry.kind === "answer-was-late");
     const left: unknown = entries.map(({ entry, call, session: of, override }) => ({ entry, call, of, override }));
     expect([damaged, left]).toEqual([[], [
       { entry: { kind: "answer-was-late", event: "before-task-stop" }, call: STOP.tool_use_id, of: STOP.session_id, override: null },
