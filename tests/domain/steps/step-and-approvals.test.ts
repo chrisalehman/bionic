@@ -287,6 +287,7 @@ const inTask = { id: T1, is: "working", waits: true } as const;
 rule(of.loadedTextGrowsByApproval, wordings["loaded-text-grows-by-approval"], [
   ["growth outside any task", { ...commit(4), grown, task: null, approvals: [standing("doctrine-growth", [])] }, { bytes: 40, files: ["skills/a.md"], task: "", lacks: ["task"] }, ["40", "skills/a.md"]],
   ["growth in a task that does not wait for the approval", { ...commit(4), grown, task: { ...inTask, waits: false }, approvals: [standing("doctrine-growth", [])] }, { bytes: 40, files: ["skills/a.md"], task: "T1", lacks: ["wait"] }, ["T1"]],
+  ["growth in a task that was dropped", { ...commit(4), grown, task: { ...inTask, is: "dropped" }, approvals: [standing("doctrine-growth", [])] }, { bytes: 40, files: ["skills/a.md"], task: "T1", lacks: ["open-task"] }, []],
   ["growth in a task that is over, with no approval", { ...commit(1), grown, task: { ...inTask, is: "landed" }, approvals: [] }, { bytes: 40, files: ["skills/a.md"], task: "T1", lacks: ["open-task", "approval"] }, ["doctrine-growth"]],
 ], passing(
   ["growth the principal approved for its task", { ...commit(4), grown, task: inTask, approvals: [standing("doctrine-growth", [])] }], ["the same for a task nobody started", { ...commit(4), grown, task: { ...inTask, is: "pending" }, approvals: [standing("doctrine-growth", [])] }],
@@ -343,7 +344,7 @@ rule(of.environmentsWereTried, wordings["environments-were-tried"], [
   ["one the plan does not name", { ...taking(7), stated: [MAC], covered: ["mac", "bsd"] }, { step: 7, why: "not-stated", environments: ["bsd"] }, ["bsd"]],
 ], passing(
   ["each that is to be tried", { ...commit(5), stated: [MAC, LINUX], covered: ["mac"] }], ["a plan that names none", { ...commit(5), stated: [], covered: ["mac"] }],
-  ["only such as are not tried", { ...commit(5), stated: [LINUX], covered: [] }], ["the work", { ...commit(4), stated: [MAC], covered: [] }], ["taking the release", { ...taking(8), stated: [MAC], covered: [] }],
+  ["only such as are not tried, whatever the walk says", { ...commit(5), stated: [LINUX], covered: ["linux"] }], ["the work", { ...commit(4), stated: [MAC], covered: [] }], ["taking the release", { ...taking(8), stated: [MAC], covered: [] }],
 ));
 test("the environments of a header: each name, and what is said of it in its brackets", () => {
   expect(environmentsIn("mac · linux (fog — cure: the nightly run) ·  t3 code (a person looks)·")).toEqual([{ name: "mac", untried: null }, LINUX, { name: "t3 code", untried: null }]);
@@ -362,7 +363,7 @@ rule(of.stepHasItsReviews, wordings["step-has-its-reviews"], [
   ["the same in a project that has no such check", { ...taking(7), ...reviews(DOCUMENTS_SINCE), releaseCheck: "none" }, { step: 7, notRead: [], failing: [], notCovered: ["structure"], notChecked: [] }, ["structure"]],
   ["taking the release on it", { ...taking(8), ...reviews({ question: "structure", state: { is: "not-covered", owes: "reading" } }) }, { step: 8, notRead: [], failing: [], notCovered: ["structure"], notChecked: [] }, []],
 ], passing(
-  ["questions that are answered", { ...taking(8), ...reviews({ question: "evidence", state: { is: "covered" } }) }], ["a commit after a review, which the next step asks about", { ...commit(7), ...reviews({ question: "structure", state: { is: "not-covered", owes: "reading" } }) }],
+  ["questions that are answered", { ...taking(8), ...reviews({ question: "evidence", state: { is: "covered" } }) }], ["a commit of the release's documents before the check of them", { ...commit(7), ...reviews(DOCUMENTS_SINCE) }], ["a commit after a review, which the next step asks about", { ...commit(7), ...reviews({ question: "structure", state: { is: "not-covered", owes: "reading" } }) }],
   ["taking the reviews after one was read", { ...taking(6), ...reviews({ question: "structure", state: { is: "not-covered", owes: "reading" } }) }], ["the evidence", { ...commit(5), ...reviews({ question: "evidence", state: { is: "not-read" } }) }],
 ));
 
