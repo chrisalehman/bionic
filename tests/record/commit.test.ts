@@ -33,7 +33,7 @@ describe("COMMIT", () => {
     const hooks = spawnSync("git", ["-C", ROOT, "show", `${COMMIT}:hooks/hooks.json`], { encoding: "utf8" }).stdout;
     const registered = [...hooks.matchAll(/"command": "/g)].length;
     const of = (kind: string): number => doors.filter(([name]) => name?.startsWith(`${kind} `)).length;
-    expect({ registered, verbs: of("verb"), monitor: of("monitor"), scripts: of("script"), all: doors.length }).toEqual({ registered: 25, verbs: 51, monitor: 1, scripts: 16, all: 93 });
+    expect({ registered, verbs: of("verb"), monitor: of("monitor"), scripts: of("script"), all: doors.length }).toEqual({ registered: 26, verbs: 55, monitor: 1, scripts: 16, all: 98 });
     const listed = lines(SCRIPTS).filter((one) => !one.startsWith("#"));
     expect(doors.flatMap(([name = ""]) => (name.startsWith("script ") ? [name.slice(7)] : []))).toEqual(listed);
     const started = calls(first, "doctor").filter((one) => one.door === "payload/scripts/doctor.sh").length;
@@ -89,7 +89,7 @@ describe("COMMIT", () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
     const between = (n: number): readonly (string | undefined)[] => [said[(at[n - 1] ?? 0) - 1], said[at[n - 1] ?? 0]].map((one) => one?.slice(0, 12));
     // Two calls, each made for the check that comes after it.
-    expect({ eighth: between(8), eleventh: between(11) }).toEqual({ eighth: ["PASS: MV-4 c", "PASS: MV-4 A"], eleventh: ["PASS: MV-5 t", "PASS: MV-6 p"] });
+    expect({ eighth: between(8), eleventh: between(11) }).toEqual({ eighth: ["PASS: MV-3 …", "PASS: MV-4 c"], eleventh: ["PASS: MV-4b ", "PASS: MV-5 t"] });
   });
 
   test("a commit the repository does not hold is refused, and nothing is recorded", () => {
@@ -98,7 +98,7 @@ describe("COMMIT", () => {
     const keep = join(TMP, "other-keep");
     mkdirSync(keep);
     const heard = start(join(repo, "tools/record"), ["log.test.sh"], { BIONIC_SANDBOX_KEEP: keep });
-    expect(heard.err).toMatch(/does not hold the commit|has recorded another commit/);
+    expect(heard.err).toContain(`this repository does not hold the commit ${"0".repeat(40)}`);
     expect({ rc: heard.rc, kept: readdirSync(keep) }).toEqual({ rc: 2, kept: [] });
   });
 
@@ -186,7 +186,7 @@ describe("COMMIT", () => {
     mkdirSync(keep);
     const heard = start(RECORD, ["log.test.sh"], { BIONIC_SANDBOX_KEEP: keep, BIONIC_FENCE_RUN: TMP });
     expect(heard.rc).toBe(REFUSED);
-    expect(heard.err).toContain("not inside the fence");
+    expect(heard.err).toContain("not inside the sandbox");
     expect(readdirSync(keep)).toEqual([]);
   });
 });

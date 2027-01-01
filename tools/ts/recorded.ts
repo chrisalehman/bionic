@@ -1,19 +1,18 @@
-// The one reader of the shell as git holds it at a commit, and the two commits that are read: the one the new code is compared
-// with, and the one the recordings are made from, which tools/record/COMMIT names.
+// The one reader of the shell as git holds it at a commit, and of which commit that is: the one the new code is compared with
+// and the recordings are made from.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "./sandbox.ts";
 
-/** The commit of the shell the new code is compared with. This is the one place to change when that commit moves. */
-export const FINAL_BUILD = "50e7c13e285284e823e425fbeade6be033b7d424";
-
-/** The commit whose shell is recorded. */
-export function recordedCommit(): string {
-  const commit = readFileSync(join(ROOT, "tools/record/COMMIT"), "utf8").trim();
-  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`tools/record/COMMIT names no commit: ${commit}`);
+/** The commit a repository names in tools/record/COMMIT. That file is the one place to change when the commit moves. */
+export function namedCommit(repository: string): string {
+  const commit = readFileSync(join(repository, "tools/record/COMMIT"), "utf8").trim();
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`tools/record/COMMIT names no whole commit: ${commit}`);
   return commit;
 }
+/** The commit of the shell that is recorded and that the new code is compared with. */
+export const FINAL_BUILD = namedCommit(ROOT);
 
 /** The path of every file the repository holds at a commit. */
 export const filesAt = (commit: string): readonly string[] => git("ls-tree", "-r", "--name-only", commit).split("\n").filter((path) => path !== "");
@@ -27,7 +26,8 @@ export function writeTree(commit: string, folder: string): void {
 }
 
 const git = (...args: readonly string[]): string => run("git", args).toString();
-function run(program: string, args: readonly string[], input?: Buffer): Buffer {
+/** What a program started in the repository's folder prints. One that fails is an error with what it says. */
+export function run(program: string, args: readonly string[], input?: Buffer): Buffer {
   const ran = spawnSync(program, args, { cwd: ROOT, maxBuffer: 1 << 28, ...(input === undefined ? {} : { input }) });
   if (ran.status !== 0) throw new Error(`${program} ${args.join(" ")}: ${ran.error?.message ?? ran.stderr.toString()}`);
   return ran.stdout;

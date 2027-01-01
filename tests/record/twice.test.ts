@@ -106,7 +106,7 @@ describe("TWICE", () => {
     const held = (a: string, b: string): Heard => {
       const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, join(RECORD, "finish.pl"), "same", a, b, list], { encoding: "utf8" });
       expect(heard.stderr).toBe("");
-      expect(heard.stdout).toMatch(/^log: 14 calls, /m);
+      expect(heard.stdout).toMatch(new RegExp(`^log: ${calls(first, "log").length} calls, `, "m"));
       return { rc: heard.status ?? -1, out: heard.stdout, err: heard.stderr };
     };
     const one = given("one", 2, "cbkfjl\n");
@@ -133,7 +133,7 @@ describe("TWICE", () => {
     const held = (a: string, b: string): string => {
       const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, join(RECORD, "finish.pl"), "same", a, b, list], { encoding: "utf8" });
       expect(heard.stderr).toBe("");
-      expect(heard.stdout).toMatch(/^log: 14 calls, /m);
+      expect(heard.stdout).toMatch(new RegExp(`^log: ${calls(first, "log").length} calls, `, "m"));
       return /^log call .*$/m.exec(heard.stdout)?.[0] ?? "";
     };
     const [x, y] = ["a12247d578dbcaea6fd89db4fb65124136e57939", "a73970e09d5314b4ac1e203daf4e0d6e82c67947"] as const;

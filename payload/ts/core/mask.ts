@@ -2,6 +2,7 @@
 // `MaskedText`, and only this file makes one. A secret is known by the place it stands in or by its shape. One that has
 // neither, such as a bare argument, is not known and stays. Where a place is in doubt, more is covered and not less.
 import type { RawText } from "./calls.ts";
+import { commandsOf, type Read } from "./command-words.ts";
 
 declare const covered: unique symbol;
 /** A command's text with each known secret covered. It is text, so it can be a rule's fact and a member of a kept format. */
@@ -14,46 +15,20 @@ const SECRET = "(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|passphr
 
 // ---- the places the shell's own words give: an option, an assignment, curl's user
 
-/**
- * A piece of a word: one quoted text, one command whose output is taken, one escaped character, or one plain one. A quote that
- * nothing closes is a plain character, as the apostrophe of a file's line is.
- */
-const PIECE = "\"(?:[^\"\\\\]|\\\\[^])*\"|'[^']*'|`[^`]*`|\\$\\([^()]*\\)|\\\\[^]|[^\\s\\\\;&|<>()]";
-const PIECES = new RegExp(PIECE, "g");
-/** A word of a command. A `\` at a line's end goes on with the command, and begins no word. */
-const WORD = new RegExp(`(?!\\\\\\n)(?:${PIECE})+`, "g");
-/** What ends a command. The `&` of a redirection does not. */
-const ENDS = /[;|\n]|(?<![<>])&(?!>)/;
 /** An option whose next word is the secret. One such as `--password-stdin` says where the secret is, and is none. */
 const OPTION = new RegExp(`^--?[\\w.-]*(?:${SECRET}|secret[_-]?key)$`, "i");
-const ASSIGNMENT = /^([\w.-]+=)[^]/;
-const SECRET_NAME = new RegExp(`${SECRET}[a-z_]*=$`, "i");
+/** A word that gives a name its value: an assignment, or the quoted text of a header. */
+const GIVEN = /^([\w.-]+[:=])[ \t]*[^ \t]/;
+const SECRET_NAME = new RegExp(`${SECRET}(?:[a-z_]{0,40}=|[\\w-]{0,40}:)$`, "i");
 /** A variable's name that is a secret's by its end. `PWD` alone is the folder a shell stands in. */
 const SECRET_END = /(?:KEY|_PASS|_PWD)=$/;
 /** curl's user and password, after any of its options that take nothing. */
 const CURL_USER = /^(?:-[#0-9afgiIjJklLMnNOpqRsSvVZ]*[uU]|--(?:proxy-)?user=?)/;
-/** A piece that may hold commands of its own: what opens it, what it holds and what closes it. */
-const HOLDS = /^(["'`]|\$\()([^]+)(["'`)])$/;
+/** Deeper than this nobody writes a command, and what stands there is covered whole. Each depth is one more reading, so without a limit the cost would grow as the square of the length. */
+const DEEPEST = 20;
 
-/** The commands of a text with the secrets among their words covered. */
-function coveredWords(text: string): string {
-  let [end, next, curl] = [0, false, false];
-  return text.replace(WORD, (word: string, at: number) => {
-    if (ENDS.test(text.slice(end, at).replaceAll("\\\n", ""))) next = curl = false;
-    end = at + word.length;
-    if (next) {
-      next = false;
-      return MASK;
-    }
-    const user = curl ? CURL_USER.exec(word)?.[0] : undefined;
-    next = OPTION.test(word) || user === word;
-    if (user !== undefined) return next ? word : user + MASK;
-    curl ||= /^(?:[^]*\/)?curl$/.test(word);
-    const name = ASSIGNMENT.exec(word)?.[1];
-    if (name !== undefined && (SECRET_NAME.test(name) || SECRET_END.test(name))) return name + MASK;
-    return word.replace(PIECES, (piece: string) => piece.replace(HOLDS, (_, open: string, inner: string, close: string) => open + coveredWords(inner) + close));
-  });
-}
+/** From one place of a text to another. */
+type Span = readonly [from: number, to: number];
 
 // ---- the places and the shapes that are known in any text: a file's lines, a JSON text, an address, a token
 
@@ -61,12 +36,14 @@ function coveredWords(text: string): string {
  * A value: a quoted text, one whose quotes are escaped, or all up to a blank, a quote or a mark of the shell. The marks that
  * part it from the next member of a list are none of it.
  */
-const VALUE = "(?:\\\\\"[^\"]*\"?|\"(?:[^\"\\\\]|\\\\[^])*\"?|'[^']*'?|(?:\\[masked\\]|(?![,}\\]]{1,8}(?:[\\s\"'\\\\]|$))[^\\s\"'`;&|<>])+)";
+const VALUE = "(?:\\\\\"[^\"]*\"?|\"(?:[^\"\\\\]|\\\\[^])*\"?|'[^']*'?|(?:(?![,}\\]]{1,8}(?:[\\s\"'\\\\]|$))[^\\s\"'`;&|<>])+)";
 /** Between a name and its value. The name may be quoted. A blank after `=` is part of it only where one stands before it too. */
 const GIVES = "\\\\?[\"']?(?:==?|[ \\t]{1,8}==?[ \\t]{0,8}|[ \\t]{0,8}:=?[ \\t]{0,8})";
 
 /** Each one's first group, where it has one, is kept. The lengths are the least at which a text is taken for that token. */
 const ANYWHERE: readonly RegExp[] = [
+  // The mask itself, so that what is found beside it or over a part of it takes all of it.
+  /\[masked\]/g,
   // A private key. One with no end is covered as far as the text goes.
   /-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:[^]*?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|[^]*)/g,
   // A header: the scheme and the credential after it, up to the quote or the line's end.
@@ -89,17 +66,72 @@ const ANYWHERE: readonly RegExp[] = [
   /[A-Fa-f0-9]{32,}/g,
 ];
 
+/** Where a text that is known by its place or its shape stands. */
+const atShapes = (text: string): readonly Span[] =>
+  ANYWHERE.flatMap((one) => Array.from(text.matchAll(one), ({ 0: all, 1: kept = "", index }): Span => [index + kept.length, index + all.length]));
+
+// ---- the two together, at each depth
+
+/** Where the secrets stand among the words of a text's commands, and in what those words hold. */
+function atWords(text: string, depth: number): readonly Span[] {
+  const found: Span[] = [];
+  const within = ({ text: held, places }: Read): void => {
+    for (const [first, end] of secretsIn(held, depth + 1)) found.push([places[first] ?? 0, (places[end - 1] ?? 0) + 1]);
+  };
+  for (const words of commandsOf(text)) {
+    let [next, curl] = [false, false];
+    for (const { from, to, text: typed, read, holds } of words) {
+      const { text: said, places } = read;
+      const quotes = (places[0] ?? from) - from;
+      // A name in quotes gives all that is in them, unless they hold lines, which are commands or a file's.
+      const given = quotes === 0 || !said.includes("\n") ? GIVEN.exec(said)?.[1] : undefined;
+      const name = (curl ? CURL_USER.exec(said)?.[0] : undefined) ?? (given !== undefined && (SECRET_NAME.test(given) || SECRET_END.test(given)) ? given : undefined);
+      if (next || (name !== undefined && name !== said)) {
+        // The name stays, and the quotes round it. Where the name was typed in pieces, or the word ends in other quotes than it
+        // begins with, no part of it can stay whole, and all of it goes.
+        const whole = next || name === undefined || !typed.startsWith(name, quotes) || (quotes !== 0 && typed.at(-1) !== typed[quotes - 1]);
+        if (whole) found.push([from, to]);
+        else if (quotes === 0) found.push([from + name.length, to]);
+        else found.push([places[name.length + said.slice(name.length).search(/[^ \t]/)] ?? from, (places.at(-1) ?? to) + 1]);
+        next = false;
+        continue;
+      }
+      next = OPTION.test(said) || name === said;
+      curl ||= /^(?:[^]*\/)?curl$/.test(said);
+      if (said !== typed) within(read);
+      else for (const held of holds) within(held.read);
+    }
+  }
+  return found;
+}
+
+/** Where the secrets of a text stand. It may be a command, a file's lines, or both. */
+function secretsIn(text: string, depth: number): readonly Span[] {
+  if (text === "") return [];
+  if (depth > DEEPEST) return [[0, text.length]];
+  const found = [...atWords(text, depth), ...atShapes(text)];
+  // And line by line: an apostrophe in a comment or in a file's lines sets each quote after it the wrong way round.
+  let start = 0;
+  for (const line of text.includes("\n") ? text.split("\n") : []) {
+    for (const [from, to] of atWords(line, depth)) found.push([start + from, start + to]);
+    start += line.length + 1;
+  }
+  return found.filter(([from, to]) => from < to);
+}
+
 function coveredText(text: string): string {
-  const keep = (_: string, place: unknown): string => (typeof place === "string" ? place : "") + MASK;
-  // Once more line by line: an apostrophe in a comment or in a file's lines sets every quote after it the wrong way round.
-  const words = coveredWords(text).split("\n").map(coveredWords).join("\n");
-  return ANYWHERE.reduce((so, one) => so.replace(one, keep), words);
+  let [covered, at] = ["", -1];
+  for (const [from, to] of [...secretsIn(text, 0)].sort(([one], [other]) => one - other)) {
+    if (from > at) covered += text.slice(Math.max(at, 0), from) + MASK;
+    at = Math.max(at, to);
+  }
+  return covered + text.slice(Math.max(at, 0));
 }
 
 /** Text is masked when to mask it again changes nothing. */
 const isMasked = (text: string): text is MaskedText => coveredText(text) === text;
 
-/** It ends: what changes a text puts the mask in the place of at least one character that is not the mask's. */
+/** It ends: a mask is never cut, so what changes a text leaves fewer characters outside the masks, or fewer masks. */
 export function maskCommand({ raw }: RawText): MaskedText {
   let text = raw;
   while (!isMasked(text)) text = coveredText(text);

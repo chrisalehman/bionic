@@ -139,7 +139,7 @@ sub fixed {
 # zeros, may stand in a text for something else.
 sub stored { my ($t) = @_; for (@PAIRS[0 .. $#PAIRS - 1]) { my ($a, $b) = @$_; $t =~ s/\Q$a\E/$b/g } $t }
 sub given { my ($t) = @_; for (@PAIRS[0 .. $#PAIRS - 1]) { my ($a, $b) = @$_; $t =~ s/\Q$b\E/$a/g } $t }
-# The rows of cannot-repeat.tsv: name, kind, pattern, reason.
+# The rows of a list of this folder, cannot-repeat.tsv unless another is named: name, kind, pattern, reason.
 sub fields { my ($list) = @_; map { [split /\t/] } grep { /\S/ && !/^#/ } split /\n/, slurp($list // $INC{'World.pm'} =~ s{[^/]*$}{cannot-repeat.tsv}r) }
 # A sum taken of a text whose fixed form differs: its own fixed form is the sum of that text. o/sums keeps both with the text.
 # It keeps the sum of a text with a field that cannot repeat too, for that sum cannot either, and only its text says why.
