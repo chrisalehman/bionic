@@ -216,11 +216,14 @@ changed between it and `ec1450870`.
 **The machine under load.** On the 14-core Mac the release was built on, eighteen test files were run in three lots under
 a session running 2.16.0, on 31 December from 7:03 to 7:42 PM at `ec1450870`. The three opening starts were let in. A
 fourth start, made while the machine was full, was refused on the machine's own reading, with 12.88 cores in use and 0.12
-free where it needed 1.27. No agent was sent out and then cancelled; 2.15.0 cancelled 15 over its run. The middle wait for
-a turn was 310 s, against 490.5 s before. Cores left idle while requests waited were 0.70, against 1.40. One figure missed
-its target: the time test files took over their own records was 1.199, over 13 passing files, against a target of under
-1.18. Three files failed inside the measurement, because the session that ran it turns phone sends off and the test runner
-does not clear that setting. They passed in the whole run at the same commit.
+free where it needed 1.27. No agent was sent out and then cancelled, but this run could not show one: the three were sent
+out before the first test file asked for a turn. That a started agent is not cancelled for room was shown in the release's
+walk, where an agent was sent out after the machine was made busier. 2.15.0 cancelled 15 over a run of days, and it too
+refused starts under these eighteen files. The middle wait for a turn was 310 s, against 490.5 s before. Cores left idle
+while requests waited were 0.70, against 1.40. One figure missed its target: the time test files took over their own
+records was 1.199, over 13 passing files, against 1.181 before and a target of under 1.18. Three files failed inside the
+measurement, because the session that ran it turns phone sends off and the test runner does not clear that setting. They
+passed in the whole run at the same commit.
 
 **Tasks added after the plan's approval.** 34: 17 for a change to the design the maintainer ruled, and 17 on the
 orchestrator's own call. Each of the last is an `own:` line of The landing numbers, with its cause.
