@@ -205,6 +205,7 @@ table("a path by an option that does not name it", files, [
   ["the clock, by one of several options in a word", "date -us 1", "? does-more"],
   ["two files that git compares outside the repository", "git diff /a b; git diff ../c d; git diff e f; git log ../g", "read all /w ; read /a ; read /w/b ; read /w/../c ; read /w/d"],
   ["an order that git reads from a file", "git diff -O/a", "read all /w ; ? does-more"],
+  ["a path that a program of no list takes by an option", "sort -o a b; install -b c d; rsync --backup-dir=/e f g; tar -xf h -C /i; dd of=/j; patch -b k", "? program-not-known".concat(" ; ? program-not-known".repeat(5))],
 ]);
 
 table("what a script of `sed` does", (script) => files(`sed -n ${script.replace("FILE", "a")} a`), [
