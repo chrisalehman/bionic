@@ -179,10 +179,10 @@ export const noStartPastTheNextFullTestRun = refuses({
   decide: ({ branch, task, open }: Start): NoPlace | null => {
     const { setting } = branch;
     const due = dueOn(branch);
-    if (setting.when !== "after-landings" || !isBuilding(branch) || due.due === "not-known" || (due.due === true && due.because === "landings") || (due.due === false && due.why === "under-way")) return null;
+    if (setting.when !== "after-landings" || !isBuilding(branch) || (due.due === true && due.because === "landings") || (due.due === false && due.why === "under-way")) return null;
     const stands = landedSinceARun(branch);
     if (stands === null) return null;
-    const landed = due.due === true || due.why === "later" ? stands : 0;
+    const landed = due.due === true || (due.due === false && due.why === "later") ? stands : 0;
     const others = open.filter((one) => one !== task);
     return landed + others.length < setting.count ? null : { task, count: setting.count, landed, open: others };
   },

@@ -361,6 +361,7 @@ rule(noStartPastTheNextFullTestRun, wordings["no-start-past-the-next-full-test-r
   [
     ["a start where what landed and what is at work fill the count", { branch: THREE, task: T1, open: [T2] }, { task: "T1", count: 3, landed: 2, open: ["T2"] }, ["T1", "3", "2", "T2"]],
     ["a start where work alone fills the count", { branch: { ...THREE, setting: { when: "after-landings", count: 2 }, said: [ran(C, [])] }, task: T1, open: [T2, T3] }, { task: "T1", count: 2, landed: 0, open: ["T2", "T3"] }, ["T2, T3"]],
+    ["a start where the work at hand fills the count, though the branch's head could not be read", { branch: { ...THREE, head: null }, task: T1, open: [T2, T3, idOf("task", "T4")] }, { task: "T1", count: 3, landed: 0, open: ["T2", "T3", "T4"] }, ["T4"]],
   ],
   [
     ["a start with a place left", { branch: THREE, task: T1, open: [] }],
