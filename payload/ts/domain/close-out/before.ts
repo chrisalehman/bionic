@@ -2,7 +2,7 @@
 // owed which the close could not put right afterwards, and that the release is merged.
 import type { Id, RunName, TaskId } from "../../core/ids.ts";
 import { refuses } from "../../core/rule.ts";
-import { isBlank } from "../../core/text/blanks.ts";
+import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import type { HeldAgent } from "../agents/entries.ts";
 import { isOpen } from "../agents/entries.ts";
 import type { CriterionState } from "../evidence/types.ts";
@@ -66,7 +66,7 @@ export const deploymentIsToldWhereOneIsOwed = refuses({
     }
     const missing = missingWith(told.target, OF_A_DEPLOYMENT.filter((name) => {
       const words = told[name] ?? "";
-      return !isBlank(words) && !KEEPS_A_PLACE.test(words.trim());
+      return !isBlank(words) && !KEEPS_A_PLACE.test(trimmed(words.trimEnd()));
     }));
     return missing.length === 0 ? null : { target, why: "missing", of: missing };
   },

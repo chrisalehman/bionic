@@ -103,7 +103,8 @@ export const handoffNamesTheRunsStep = refuses({
 
 // ---- the page
 
-interface PageToWrite extends Omit<Handoff, "sections"> {
+interface PageToWrite extends Omit<Handoff, "purpose" | "sections"> {
+  readonly purpose: string;
   /** What bionic read of the run and of this session, in words. */
   readonly state: string;
   /** What the session wrote, as it is to stand on the page. */

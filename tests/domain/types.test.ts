@@ -8,6 +8,7 @@ import type { MaskedText } from "../../payload/ts/core/mask.ts";
 import type { Message } from "../../payload/ts/core/rule.ts";
 import type { Capacity, Reservation, Slot, SlotRequest } from "../../payload/ts/domain/admission/types.ts";
 import type { AgentEntry, AgentState, Recipient } from "../../payload/ts/domain/agents/types.ts";
+import type { HostIssue } from "../../payload/ts/domain/close-out/issues.ts";
 import type { Handoff, PullRequestText } from "../../payload/ts/domain/close-out/types.ts";
 import type { Evidence, Finding, Review } from "../../payload/ts/domain/evidence/types.ts";
 import type { MergeEnding } from "../../payload/ts/domain/landing/types.ts";
@@ -157,11 +158,15 @@ describe("what a type lets through", () => {
   });
 
   test("what others read of a release and of a handoff has been through the masking", () => {
-    const pullRequest: Fits<string, PullRequestText["title"] | PullRequestText["sections"][number]["text"]> = false;
-    const title: Same<PullRequestText["title"], MaskedText> = true;
-    const text: Same<PullRequestText["sections"][number]["text"], MaskedText> = true;
-    const handoff: Same<Handoff["sections"][number]["text"], MaskedText> = true;
-    expect([pullRequest, title, text, handoff]).toEqual([false, true, true, true]);
+    const pullRequest: Same<PullRequestText["title"] | PullRequestText["sections"][number]["heading" | "text"], MaskedText> = true;
+    const handoff: Same<Handoff["purpose"] | Handoff["sections"][number]["text"], MaskedText> = true;
+    const onAnIssue: Same<NonNullable<HostIssue["inPart"]>["titles"][number], MaskedText> = true;
+    expect([pullRequest, handoff, onAnIssue]).toEqual([true, true, true]);
+    // One string beside covered texts would make the whole a string, so each is asked alone too.
+    const heading: Fits<string, PullRequestText["sections"][number]["heading"]> = false;
+    const purpose: Fits<string, Handoff["purpose"]> = false;
+    const title: Fits<string, NonNullable<HostIssue["inPart"]>["titles"][number]> = false;
+    expect([heading, purpose, title]).toEqual([false, false, false]);
   });
 
   test("a merge is made or refused, and what git printed is no string", () => {

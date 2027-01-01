@@ -1,5 +1,6 @@
 // What a release does to the issues its requirements name: one that is delivered is closed, one that is answered in part is told so,
 // and one of which something was not shown is left.
+import { maskPage, type MaskedText } from "../../core/mask.ts";
 import { chooses, tells } from "../../core/rule.ts";
 import type { CriterionState } from "../evidence/types.ts";
 
@@ -14,8 +15,8 @@ export interface RequirementOfIssues {
 }
 export interface IssuesOfARelease {
   readonly delivered: readonly number[];
-  /** With the requirements that were met. */
-  readonly inPart: readonly { readonly issue: number; readonly requirements: readonly string[]; readonly titles: readonly string[] }[];
+  /** With the requirements that were met. Their titles go to the code host in a comment, so they are covered as a page is. */
+  readonly inPart: readonly { readonly issue: number; readonly requirements: readonly string[]; readonly titles: readonly MaskedText[] }[];
   /** With each criterion that is not shown, those of them that were waived, and the requirements that have no criterion. */
   readonly left: readonly { readonly issue: number; readonly criteria: readonly string[]; readonly waived: readonly string[]; readonly without: readonly string[] }[];
 }
@@ -32,7 +33,7 @@ export const issuesOfARelease = chooses({
     const isTold = ({ isInPart, met }: (typeof named)[number]): boolean => isInPart && met.length > 0;
     return {
       delivered: named.filter(({ isInPart, unmet }) => !isInPart && unmet.length === 0).map(({ issue }) => issue),
-      inPart: named.filter(isTold).map(({ issue, met }) => ({ issue, requirements: met.map(({ id }) => id), titles: met.map(({ title }) => title) })),
+      inPart: named.filter(isTold).map(({ issue, met }) => ({ issue, requirements: met.map(({ id }) => id), titles: met.map(({ title }) => maskPage(title)) })),
       left: named.filter((one) => !isTold(one) && one.unmet.length > 0).map(({ issue, unmet }) => {
         const owed = unmet.flatMap(({ criteria }) => criteria.filter(({ state }) => state !== "shown"));
         return {
@@ -48,7 +49,7 @@ export const issuesOfARelease = chooses({
 export interface HostIssue {
   readonly issue: number;
   /** The requirements that answer a part of it. Null for one that is delivered. */
-  readonly inPart: { readonly requirements: readonly string[]; readonly titles: readonly string[] } | null;
+  readonly inPart: { readonly requirements: readonly string[]; readonly titles: readonly MaskedText[] } | null;
   readonly stands: "open" | "closed" | "not-read";
 }
 export const whatIsDoneOnAnIssue = chooses({

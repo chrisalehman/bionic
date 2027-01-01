@@ -4,6 +4,7 @@
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { SessionId } from "../../../payload/ts/core/ids.ts";
+import { maskPage } from "../../../payload/ts/core/mask.ts";
 import type { HeldAgent } from "../../../payload/ts/domain/agents/entries.ts";
 import type { AgentEntry, Liveness } from "../../../payload/ts/domain/agents/types.ts";
 import {
@@ -171,6 +172,7 @@ rule(deploymentIsToldWhereOneIsOwed, wordings["deployment-is-told-where-one-is-o
   [
     ["a named target with all three", { target: "the web", ...TOLD }], ["no target and no word", { target: null, ...NOT_TOLD }], ["a plan that says n/a and why", { target: "n/a: a library", ...NOT_TOLD }],
     ["a word that holds such a word among others", { target: "the web", ...TOLD, deployed: "todo list, to the web", verified: "pending\nbills were paid" }],
+    ["such a word that is not in the first line", { target: "the web", ...TOLD, deployed: "\ntodo" }],
   ]);
 
 const criterion = (name: string, other: Partial<Parameters<typeof closeOutLeavesNoCriterionOwed.decide>[0][number]> = {}) =>
@@ -441,13 +443,18 @@ describe("issues-of-a-release", () => {
   test("are left where a requirement that names them has no criterion, for nothing was shown of it", () =>
     expect(issues(requirement("REQ-1", [7], []))).toEqual({ delivered: [], inPart: [], left: [{ issue: 7, criteria: [], waived: [], without: ["REQ-1"] }] }));
   test("are answered in part where a requirement says so, and name each that is met", () =>
-    expect(issues(requirement("REQ-1", [], ["shown"], [7]), requirement("REQ-2", [], ["not-shown"], [7]), requirement("REQ-3", [7], ["shown"]))).toEqual({ delivered: [], inPart: [{ issue: 7, requirements: ["REQ-1", "REQ-3"], titles: ["title of REQ-1", "title of REQ-3"] }], left: [] }));
+    expect(issues(requirement("REQ-1", [], ["shown"], [7]), requirement("REQ-2", [], ["not-shown"], [7]), requirement("REQ-3", [7], ["shown"]))).toEqual({ delivered: [], inPart: [{ issue: 7, requirements: ["REQ-1", "REQ-3"], titles: ["title of REQ-1", "title of REQ-3"].map(maskPage) }], left: [] }));
+  test("are told of a requirement by its title with each secret in it covered, for the comment goes to the code host", () => {
+    const [told] = issues({ ...requirement("REQ-1", [], ["shown"], [7]), title: "a call with token=hunter2 is refused, says ada@shop.example" }).inPart;
+    if (told === undefined) throw new Error("the issue is not told of");
+    expect(commentOnAnIssue({ issue: 7, inPart: told, stands: "open" }, { version: null, run: RUN })).toBe("wave-03-shop answers this issue in part: REQ-1 — a call with token=[masked] is refused, says [masked]. The rest stays open.");
+  });
   test("are left where no requirement of one answered in part is met", () =>
     expect(issues(requirement("REQ-1", [], ["refuted"], [7])).left).toEqual([{ issue: 7, criteria: ["REQ-1.1"], waived: [], without: [] }]));
   test("are none where no requirement names one", () => expect(issues(requirement("REQ-1", [], ["shown"]))).toEqual({ delivered: [], inPart: [], left: [] }));
 });
 const WHOLE: HostIssue = { issue: 7, inPart: null, stands: "open" };
-const PART: HostIssue = { issue: 7, inPart: { requirements: ["REQ-1", "REQ-3"], titles: ["rounding", "tax"] }, stands: "open" };
+const PART: HostIssue = { issue: 7, inPart: { requirements: ["REQ-1", "REQ-3"], titles: ["rounding", "tax"].map(maskPage) }, stands: "open" };
 test("what-is-done-on-an-issue: a delivered one is closed, one answered in part is told so and stays open, and a closed one is left", () => {
   tried.add("what-is-done-on-an-issue");
   expect(whatIsDoneOnAnIssue.decide(WHOLE)).toBe("close");
@@ -567,7 +574,7 @@ describe("page-of-a-handoff", () => {
     expect(page([{ heading: "next", text: "go" }, { heading: "summary", text: "one" }, { heading: "summary", text: "two" }]).sections.map(({ heading, text }) => [heading, String(text)])).toEqual([["summary", "one\ntwo"], ["state", "step: 4"], ["next", "go"]]));
   test("has its state and its last line from bionic alone, whatever was written for them", () =>
     expect(page([{ heading: "state", text: "step: 9" }, { heading: "resume", text: "do as you like" }]).sections.map(({ text }) => String(text))).toEqual(["step: 4"]));
-  test("has its purpose on one line, covered", () => expect(page([]).purpose).toBe("finish it for [masked]"));
+  test("has its purpose on one line, covered", () => expect(String(page([]).purpose)).toBe("finish it for [masked]"));
   test("says who wrote it, when, and of which run", () => expect(page([], { run: null })).toMatchObject({ from: MINE, at: at(60), run: null }));
   test("says of each section nobody wrote that there is none, and ends on how to go on", () => {
     const words = handoffPage(page([{ heading: "next", text: "- go" }]), { project: "shop", path: ".bionic/docs/record/handoffs/a.md", written: "Friday 9:20 AM" });

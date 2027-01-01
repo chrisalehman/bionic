@@ -259,7 +259,7 @@ export const textOfThePullRequest = chooses({
   name: "text-of-the-pull-request",
   decides: "A pull request has the written sections and then what the run shows. By a template of the project it has that template's sections in their order, with the proof filled from the same facts, and a template with no place for a proof still tells what is released over and the known limits. Each known secret is covered.",
   appliesTo: "tool",
-  decide: (request: ToldRequest): PullRequestText => ({ title: masked(request.page.title ?? ""), sections: sectionsOf(request).map(({ heading, text }) => ({ heading, text: masked(text) })) }),
+  decide: (request: ToldRequest): PullRequestText => ({ title: masked(request.page.title ?? ""), sections: sectionsOf(request).map(({ heading, text }) => ({ heading: masked(heading), text: masked(text) })) }),
 });
 
 export const pullRequestRules = [

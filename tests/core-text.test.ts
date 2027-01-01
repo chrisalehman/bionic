@@ -299,6 +299,8 @@ describe("MASKED-PAGE", () => {
   const TEXTS: readonly (readonly [what: string, text: string, kept: string])[] = [
     ["a mail address in a sentence", "ask ada.b+shop@shop.example.org, or nobody", "ask [masked], or nobody"],
     ["two in one line, one in angles", "Ada <ada@shop.invalid> and bo@shop.invalid.", "Ada <[masked]> and [masked]."],
+    ["two that stand against each other", "ada@shop.invalid.b+c@shop.invalid+d@shop.invalid", "[masked].[masked]+[masked]"],
+    ["one after a dot, a percent sign and a hyphen", ".ada@shop.invalid %bo@shop.invalid -c@shop.invalid", ".[masked] %[masked] -[masked]"],
     ["a secret beside one", `ada@shop.invalid token=${PLAIN}`, "[masked] token=[masked]"],
     ["a password in a web address, whose end looks like a mail address", `https://me:${PLAIN}@shop.invalid/a`, "https://me:[masked]@shop.invalid/a"],
     ["an address of git's", "git@shop.invalid:shop/shop.git", "[masked]:shop/shop.git"],

@@ -35,7 +35,7 @@ export interface ReleaseCheck {
 /** The text of the release's pull request. Others read all of it, so each known secret in it is covered. */
 export interface PullRequestText {
   readonly title: MaskedText;
-  readonly sections: readonly { readonly heading: string; readonly text: MaskedText }[];
+  readonly sections: readonly { readonly heading: MaskedText; readonly text: MaskedText }[];
 }
 
 /** A change to the words of an approved release that leaves what it contains as it was, so the approval stands. */
@@ -65,13 +65,13 @@ export interface Archive {
   readonly files: readonly { readonly path: string; readonly digest: Digest }[];
 }
 
-/** The page another session goes on from: what the run's record says, and the parts only the session that writes it knows. */
+/** The page another session goes on from: what the run's record says, and the parts only the session that writes it knows. All that is written in free words is covered. */
 export interface Handoff {
   readonly from: SessionId;
   readonly at: Timestamp;
   /** Null outside a run. */
   readonly run: RunName | null;
-  readonly purpose: string;
+  readonly purpose: MaskedText;
   readonly sections: readonly { readonly heading: HandoffHeading; readonly text: MaskedText }[];
 }
 export type HandoffHeading =

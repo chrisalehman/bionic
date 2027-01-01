@@ -544,13 +544,13 @@ describe("text-of-the-pull-request", () => {
   test("is what people wrote, and then what the run shows", () => {
     const { title, sections } = textOf(PAGE_TEXT);
     expect(String(title)).toBe("Bills are right");
-    expect(sections.map(({ heading }) => heading)).toEqual([...SECTIONS, "Testing", "Review", "Known limits", "Decision records"]);
+    expect(sections.map(({ heading }) => String(heading))).toEqual([...SECTIONS, "Testing", "Review", "Known limits", "Decision records"]);
     expect(String(sections[0]?.text)).toBe("One.");
     expect(String(sections[5]?.text)).toBe("- A bill may be a cent too high");
   });
   test("has the template's sections in their order, the proof in its own table, and no section left empty", () => {
     const { sections } = textOf("# Bills\n\nAbove.\n\n## Why\n\n## Risks\n\nFew | none.\n", TEMPLATE);
-    expect(sections.map(({ heading }) => heading)).toEqual(["", "Proof", "Risks"]);
+    expect(sections.map(({ heading }) => String(heading))).toEqual(["", "Proof", "Risks"]);
     expect(String(sections[0]?.text)).toBe("Above.");
     const rows = String(sections[1]?.text).split("\n");
     expect(rows.slice(0, 2)).toEqual([...TABLE]);
@@ -574,12 +574,15 @@ describe("text-of-the-pull-request", () => {
       ["Why", "So."], ["Review", "- Released over the review of evidence: not this year\n- Released over the full test run: not this year"], ["Known limits", "- A bill may be a cent too high"],
     ]);
     const none = sectionsOfThePullRequest(factsOf({ reviews: [], causes: [] }));
-    expect(textOf("# Bills\n\n## Why\n\nSo.\n", "## Why\n", none).sections.map(({ heading }) => heading)).toEqual(["Why"]);
+    expect(textOf("# Bills\n\n## Why\n\nSo.\n", "## Why\n", none).sections.map(({ heading }) => String(heading))).toEqual(["Why"]);
   });
-  test("covers each known secret, in the title too", () => {
+  test("covers each known secret, in the title and in a heading too", () => {
     const { title, sections } = textOf(PAGE_TEXT.replace("Bills are right", "password=hunter2").replace("One.", "token=hunter2"));
     expect(String(title)).toBe("password=[masked]");
     expect(String(sections[0]?.text)).toBe("token=[masked]");
+    const ofTheProject = textOf("# Bills\n\n## Why token=hunter2\n\nSo.\n", "## Why token=hunter2\n\n## Proof\n").sections;
+    expect(ofTheProject.map(({ heading }) => String(heading))).toEqual(["Why token=[masked]", "Proof"]);
+    expect(String(ofTheProject[0]?.text)).toBe("So.");
   });
 });
 
