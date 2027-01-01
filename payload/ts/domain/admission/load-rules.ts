@@ -6,7 +6,7 @@ import type { ConfigurationValues } from "../../formats/documents/configuration.
 import type { Role } from "../agents/types.ts";
 import { kindsIn, weightOf } from "../shell-command/kinds.ts";
 import type { CommandKind } from "../shell-command/types.ts";
-import { canKeepBack, coresForWork, counted, freeCores, type FigureAsked, isFigureStale, type MachineNow, roomNow, shareOf, type WritersAsked, writersThatFit, type WritersFit } from "./capacity.ts";
+import { canKeepBack, coresForWork, counted, freeCores, type FigureAsked, isFigureStale, type MachineNow, roomNow, shareOf, type WritingAgentsAsked, writingAgentsWithRoom, type WritingAgentsFit } from "./capacity.ts";
 import { fetchesIn, hasFullRun, heavyCommandsIn, isInTheBackground, testFilesIn, type TypedCommand } from "./heavy-commands.ts";
 import { type CommandToPromise, coresOfCommand, coresOfWritingAgent } from "./promised-cores.ts";
 import type { HeavyCommandAnswer, SlotRequest } from "./types.ts";
@@ -40,7 +40,7 @@ export const coresForAWritingAgent = chooses({
 
 // ---- one more writing agent
 
-interface WritersAtWork extends WritersAsked {
+interface WritingAgentsAtWork extends WritingAgentsAsked {
   /** The agents of the run that write and are at work, by their names. */
   readonly atWork: readonly string[];
 }
@@ -48,10 +48,10 @@ export const writingAgentsThatFit = chooses({
   name: "writing-agents-that-fit",
   decides: "As many more agents that write may start as the free cores hold, and one where none is at work, or a busy machine would stop the run.",
   appliesTo: "tool",
-  decide: ({ atWork, ...asked }: WritersAtWork): number => Math.max(atWork.length === 0 ? 1 : 0, writersThatFit(asked).count),
+  decide: ({ atWork, ...asked }: WritingAgentsAtWork): number => Math.max(atWork.length === 0 ? 1 : 0, writingAgentsWithRoom(asked).count),
 });
-type NoRoomForAWriter = {
-  readonly why: NonNullable<WritersFit["why"]>;
+type NoRoomForAWritingAgent = {
+  readonly why: NonNullable<WritingAgentsFit["why"]>;
   readonly needs: number; readonly free: number; readonly inUse: number; readonly cores: number; readonly keptBack: number; readonly promised: number;
   readonly memory: number; readonly share: number; readonly waited: number; readonly ran: number; readonly atWork: readonly string[];
 };
@@ -60,8 +60,8 @@ export const noWritingAgentWithoutRoom = refuses({
   decides: "No agent that writes is started where the machine has no room for one more, but where none is at work.",
   // What is missing is room and no one's leave, and it comes back by itself.
   appliesTo: "agent-start", override: "never", measuredAfresh: ["why", "needs", "free", "inUse", "promised", "memory", "waited", "ran", "atWork"],
-  decide: ({ atWork, ...asked }: WritersAtWork): NoRoomForAWriter | null => {
-    const { why } = writersThatFit(asked);
+  decide: ({ atWork, ...asked }: WritingAgentsAtWork): NoRoomForAWritingAgent | null => {
+    const { why } = writingAgentsWithRoom(asked);
     if (atWork.length === 0 || why === null) return null;
     const { machine: now, needs, testsWaited: waited, testsRan: ran } = asked;
     const { cores, load, promised } = now;

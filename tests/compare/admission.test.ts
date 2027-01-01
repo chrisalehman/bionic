@@ -6,7 +6,7 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { maskCommand } from "../../payload/ts/core/mask.ts";
-import { coresForWork, freeCores, type MachineNow, roomNow, type WritersAsked, writersThatFit } from "../../payload/ts/domain/admission/capacity.ts";
+import { coresForWork, freeCores, type MachineNow, roomNow, type WritingAgentsAsked, writingAgentsWithRoom } from "../../payload/ts/domain/admission/capacity.ts";
 import { coresOfCommand, coresOfWritingAgent } from "../../payload/ts/domain/admission/promised-cores.ts";
 import { requestAtItsPlace } from "../../payload/ts/domain/admission/slot-rules.ts";
 import { slotsOf } from "../../payload/ts/domain/admission/slots.ts";
@@ -146,19 +146,19 @@ describe("ADMISSION", () => {
     readonly command: number;
   }
   const ASKED = 4;
-  const askedOf = (one: Drawn, promised = sumOf([...one.commands, ...one.agents])): WritersAsked =>
+  const askedOf = (one: Drawn, promised = sumOf([...one.commands, ...one.agents])): WritingAgentsAsked =>
     ({ machine: machineOf(one, promised), needs: coresOfWritingAgent(one), testsWaited: one.waited, testsRan: one.ran });
   const roomOf = (one: Drawn, asked = askedOf(one)): Room => {
     const free = freeCores(asked.machine);
     const command = { key: maskCommand({ raw: one.key }), kind: one.kind, whole: false };
     return {
-      work: printed(coresForWork(asked.machine)), needs: printed(asked.needs), free: free === null ? null : printed(free), fit: Math.min(ASKED, writersThatFit(asked).count),
+      work: printed(coresForWork(asked.machine)), needs: printed(asked.needs), free: free === null ? null : printed(free), fit: Math.min(ASKED, writingAgentsWithRoom(asked).count),
       command: printed(coresOfCommand({ costs: one.costs, project: idOf("project", one.project), command, machine: machineOf(one, sumOf(one.commands)) })),
     };
   };
 
   test("the machines hold each answer and each reason for it", () => {
-    const answers = drawn.map((one) => writersThatFit(askedOf(one)));
+    const answers = drawn.map((one) => writingAgentsWithRoom(askedOf(one)));
     for (const why of ["cores", "memory", "tests-wait", "not-measured", null] as const) expect(answers.filter((one) => one.why === why).length).toBeGreaterThan(15);
     for (const count of [1, 2, 3]) expect(answers.filter((one) => one.count === count).length).toBeGreaterThan(5);
     expect(new Set(drawn.map((one) => roomOf(one).needs)).size).toBeGreaterThan(50);

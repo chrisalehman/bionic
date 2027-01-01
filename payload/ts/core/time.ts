@@ -70,3 +70,9 @@ export function timestampAt(seconds: number): Result<Timestamp, { readonly why: 
 
 /** The seconds from the start of 1970. The time between two timestamps is the difference of two of these. */
 export const secondsOf = (timestamp: Timestamp): number => secondsAt(timestamp);
+
+/** A moment past the last year the form can write stays where it was. */
+export function later(from: Timestamp, seconds: number): Timestamp {
+  const then = timestampAt(secondsOf(from) + seconds);
+  return then.ok ? then.value : from;
+}

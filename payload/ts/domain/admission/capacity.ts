@@ -63,7 +63,7 @@ export const freeCores = (now: MachineNow): number | null =>
 
 // ---- one more writing agent
 
-export interface WritersAsked {
+export interface WritingAgentsAsked {
   readonly machine: MachineNow;
   /** What each is promised, in cores. */
   readonly needs: number;
@@ -72,13 +72,13 @@ export interface WritersAsked {
   readonly testsRan: number;
 }
 /** Why no more writing agent fits, or how many do. */
-export type WritersFit = { readonly why: "memory" | "tests-wait" | "not-measured" | "cores"; readonly count: 0 } | { readonly why: null; readonly count: number };
+export type WritingAgentsFit = { readonly why: "memory" | "tests-wait" | "not-measured" | "cores"; readonly count: 0 } | { readonly why: null; readonly count: number };
 
 /**
  * How many more agents that write fit beside what was let in. While commands wait longer than commands run, one more agent only makes the
  * line longer. Where the machine could not be read one fits, and only where nothing else is let in.
  */
-export function writersThatFit({ machine: now, needs, testsWaited, testsRan }: WritersAsked): WritersFit {
+export function writingAgentsWithRoom({ machine: now, needs, testsWaited, testsRan }: WritingAgentsAsked): WritingAgentsFit {
   const free = freeCores(now);
   if (isMemoryOver(now)) return { why: "memory", count: 0 };
   if (testsWaited > testsRan) return { why: "tests-wait", count: 0 };

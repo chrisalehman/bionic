@@ -1,0 +1,4 @@
+payload/ts/core/agents.ts:3: "roster" is "agent list" here: RosterEntry
+skills/sitrep/SKILL.md:2: "sitrep" is "status report" here: sitrep
+skills/sitrep/SKILL.md:6: "roster" is "agent list" here: roster
+skills/sitrep/SKILL.md: "sitrep" is "status report" here: sitrep
