@@ -68,7 +68,7 @@ type Standing = Pick<PendingAction<AnyMessage>, "message" | "about" | "since">;
 const tellingsOf = ({ message, about, since }: Standing, told: RunState["pendingActionsTold"]): readonly Timestamp[] =>
   told.filter((one) => one.action === message.message && one.about === about && one.at >= since).map(({ at }) => at);
 
-const pendingActionHasItsMoment = chooses({
+export const pendingActionHasItsMoment = chooses({
   name: "pending-action-has-its-moment",
   decides: "An idle session is started for an action once it has stood for a minute, so that what is found together is told together; after each turn that was told of it the gap to the next doubles, from the time between two passes up to an hour.",
   appliesTo: "monitor",
@@ -115,7 +115,7 @@ type PublicFacts = { readonly [fact: string]: RunName | TaskId | MaskedText | nu
 export const notifies = <const Name extends string, Input, Facts extends PublicFacts>(rule: Parameters<typeof tells<Name, Input, Facts>>[0]): TellingRule<Name, Input, Facts> => tells(rule);
 
 /** What the record knows a notification by, so that each of these is the same words at every pass. */
-const entryOfAction = ({ message, about }: Standing): string => `${message.message} ${about}`;
+export const entryOfAction = ({ message, about }: Standing): string => `${message.message} ${about}`;
 const entryOfQuestion = ({ question }: WaitingQuestion): string => `question ${question}`;
 const RUN_FINISHED = "run-finished";
 
