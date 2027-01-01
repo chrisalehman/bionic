@@ -1,6 +1,7 @@
 // The head of a document a person writes: the lines between its first, `---`, and the next such line, each a setting of the run. A key
 // is one word. Keys bionic does not read may stand there too.
-import { anyWords, digits, listBetween, oneWordOf, regression, RIGORS, settled, type SettingFault, type Stated, trimmed, trueOrFalse, type ValuesOf } from "./settings.ts";
+import { trimmed } from "../../core/text/blanks.ts";
+import { anyWords, digits, listBetween, oneWordOf, regression, RIGORS, settled, type SettingFault, type Stated, trueOrFalse, type ValuesOf } from "./settings.ts";
 
 export const INTENTS = ["build", "bugfix", "refactor", "tune", "spike", "incident-response"] as const;
 export const SCALES = ["task", "wave", "epic"] as const;

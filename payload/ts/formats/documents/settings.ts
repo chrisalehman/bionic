@@ -2,6 +2,7 @@
 // configuration. A table declares for each key how its words are read, and the type of what is read follows from it. Of two lines of
 // one key the first stands. Words that are none of their setting's leave it without a value and are named as a fault, since what then
 // holds is for a rule to say.
+import { trimmed } from "../../core/text/blanks.ts";
 import { parseSpan } from "../../core/text/span.ts";
 
 /** One setting as its line states it. */
@@ -29,11 +30,6 @@ export type ValuesOf<S extends Settings> = { readonly [Key in keyof S]: S[Key] e
 
 // ---- the kinds of value
 
-const BLANKS = "[ \\t\\v\\f\\r]+";
-const AT_THE_ENDS = new RegExp(`^${BLANKS}|${BLANKS}$`, "g");
-/** The words without the blanks about them. */
-export const trimmed = (words: string): string => words.replace(AT_THE_ENDS, "");
-
 const says = <T>(value: T): Says<T> => ({ value, wrong: [] });
 const saysNone = (...wrong: readonly string[]): Says<never> => ({ value: null, wrong });
 
@@ -51,7 +47,7 @@ export const spanOfTime: Kind<number> = (words) => {
   return span.ok ? says(span.value) : saysNone(words);
 };
 /** What stands between two parts of a list that has only blanks there. */
-export const blanks = new RegExp(BLANKS);
+export const blanks = /[ \t]/;
 /** The parts of a list, each without the blanks about it. An empty part is none. */
 const partsOf = (words: string, between: RegExp | string): readonly string[] => words.split(between).map(trimmed).filter((part) => part !== "");
 export const listBetween = (between: RegExp | string): Kind<readonly string[]> => (words) => says(partsOf(words, between));

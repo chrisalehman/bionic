@@ -2,6 +2,7 @@
 // Markdown under a head of settings, and it is never written: bionic keeps nothing in it. What is wrong with its shape is named by its
 // line and takes nothing else with it. Which sections and columns a document owes is for the rules to say.
 import { failed, type Result, succeeded } from "../../core/result.ts";
+import { trimmed } from "../../core/text/blanks.ts";
 import { type Contents, type DamagedFile, textOf, type ValueRead } from "../format.ts";
 import { type Head, type HeadFault, readHead } from "./head.ts";
 
@@ -33,7 +34,6 @@ export interface WrittenDocument {
 const LINE_END = /\r\n|\r|\n/;
 const CODE_EDGE = /^[ \t]*```/;
 const HEADING = /^(#+)[ \t]+(.*)$/;
-const AT_THE_ENDS = /^[ \t]+|[ \t]+$/g;
 
 function linesOf(text: string): readonly string[] {
   const lines = text.split(LINE_END);
@@ -59,7 +59,7 @@ export function readWrittenDocument<E>(contents: Contents<E>): Result<ValueRead<
     const code = edge || codeFrom !== null;
     if (edge) codeFrom = codeFrom === null ? line : null;
     const [, marks, title] = (code ? null : HEADING.exec(one)) ?? [];
-    if (marks !== undefined && title !== undefined) sections.push({ line, level: marks.length, title: title.replace(AT_THE_ENDS, ""), lines: [] });
+    if (marks !== undefined && title !== undefined) sections.push({ line, level: marks.length, title: trimmed(title), lines: [] });
     else (sections.at(-1)?.lines ?? before).push({ is: code ? "code" : "prose", line, text: one });
   }
   const faults: readonly DocumentFault[] = codeFrom === null ? ofHead : [...ofHead, { line: codeFrom, how: "code-not-closed" }];
@@ -105,7 +105,7 @@ const OTHER_NAMES: ReadonlyMap<string, string> = new Map([["eval-type", "test-ty
 
 /** The cells of a row. A `|` in a cell has a `\` before it. */
 const cellsOf = (row: string): readonly string[] =>
-  row.replace(ROW, "").replace(/(?<!\\)[|][ \t]*$/, "").split(/(?<!\\)[|]/).map((cell) => cell.replace(AT_THE_ENDS, "").replaceAll("\\|", "|"));
+  row.replace(ROW, "").replace(/(?<!\\)[|][ \t]*$/, "").split(/(?<!\\)[|]/).map((cell) => trimmed(cell).replaceAll("\\|", "|"));
 function columnOf(cell: string): string {
   const name = cell.toLowerCase().replace(/[ \t]+/g, "-");
   return OTHER_NAMES.get(name) ?? name;

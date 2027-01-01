@@ -1,9 +1,10 @@
 // The project's configuration, `.bionic/config.yaml`: a setting a line, which a person writes and bionic only reads. Nothing is assumed
 // here where a setting is not stated or is stated wrong: what then holds is for a rule to say.
 import { failed, type Result, succeeded } from "../../core/result.ts";
+import { trimmed } from "../../core/text/blanks.ts";
 import { type Contents, type DamagedFile, textOf, type ValueRead } from "../format.ts";
 import {
-  anyWords, blanks, digits, type Kind, listBetween, oneWordOf, regression, RIGORS, settled, type SettingFault, spanOfTime, spansOfTime, type Stated, trimmed, trueOrFalse, type ValuesOf,
+  anyWords, blanks, digits, type Kind, listBetween, oneWordOf, regression, RIGORS, settled, type SettingFault, spanOfTime, spansOfTime, type Stated, trueOrFalse, type ValuesOf,
 } from "./settings.ts";
 
 /** Why an action asks the principal. */
