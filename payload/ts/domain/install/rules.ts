@@ -1,7 +1,8 @@
-// The rules on what the machine has and what bionic needs of it.
+// The rules on what the machine has and what bionic needs of it. Those on whether the install is in order stand in `health-rules.ts`.
 import { chooses, refuses } from "../../core/rule.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { type InstalledPlugin, missingPlugin, otherCopies, removalOf } from "./dependencies.ts";
+import { healthRules } from "./health-rules.ts";
 import { linesOf } from "./marked-text.ts";
 import { digestOfTopicAndWord, offersOn, settingsToTakeOut } from "./offers.ts";
 import { changedFunction, type Lines, noText, readOnly, unpairedMark } from "./text-files.ts";
@@ -167,7 +168,8 @@ const toolTakenOff = chooses({
   decide: removalOf,
 });
 
-export const rules = [
+/** Those on setup, on the removal and on the files both write. */
+export const setupRules = [
   setupOffers, setupItemIsKnown,
   pluginListCanBeRead, missingPluginComesBackWithBionic, copiesOfOthersAreNotChosenBetween,
   changedFileIsText, marksPairUp, readOnlyFileStays, changedFunctionStays, earlierExportGoesAlone, fileIsAsItWasShown,
@@ -175,3 +177,5 @@ export const rules = [
   notificationsHaveATopic, typedWordIsTheOneSent,
   toolTakenOff,
 ] as const;
+
+export const rules = [...setupRules, ...healthRules] as const;

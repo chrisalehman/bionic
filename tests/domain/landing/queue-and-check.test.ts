@@ -10,18 +10,17 @@ import { type MadeTestRun, shownFailure, testRunsOf } from "../../../payload/ts/
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import {
   branchToLandOntoIsThere, changeIsNotOfWhatStandsAlready, criterionKeepsItsTest, cutTestHasItsLine, cutTestHoldsInTheChange, cutTestsOf,
-  noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOntoProtectedBranch, noLandingFromNoBranch, workingBranchHasOneCheckout,
+  noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOntoProtectedBranch, noLandingFromNoBranch, changeRules, workingBranchHasOneCheckout,
 } from "../../../payload/ts/domain/landing/change.ts";
-import { commandOfALandingCheck, landingCheckPassed, noLandingCheckUnderAHalt, stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
-import { landingQueueOf, landingWaitsItsTurn, noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued } from "../../../payload/ts/domain/landing/queue.ts";
+import { checkRules, commandOfALandingCheck, landingCheckPassed, noLandingCheckUnderAHalt, stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
+import { landingQueueOf, landingWaitsItsTurn, noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued, queueRules } from "../../../payload/ts/domain/landing/queue.ts";
 import {
-  integrationTaskWaitsForTheReviews, recordTaskHasNoWorktree, reviewTaskCoversTheHead, reviewTaskHasItsReview, taskNamesItsOneRecord, testTaskWaitsForAFullTestRun, walkTaskHasItsWalk,
+  integrationTaskWaitsForTheReviews, recordTaskHasNoWorktree, recordTaskRules, reviewTaskCoversTheHead, reviewTaskHasItsReview, taskNamesItsOneRecord, testTaskWaitsForAFullTestRun, walkTaskHasItsWalk,
 } from "../../../payload/ts/domain/landing/record-tasks.ts";
-import { rules } from "../../../payload/ts/domain/landing/rules.ts";
 import { taskRecordIn } from "../../../payload/ts/domain/landing/task-record.ts";
 import {
   fixNamesItsClass, goalHasItsResult, landingNamesATaskOfThePlan, noLandingIntoAnotherRun, noLandingOfIntegrationTask, noLandingOfTaskNotAtWork, noLandingOnInvalidPlan, noLandingPastTheReviewedHead,
-  noLandingUnderUnreadInstructions, noLandingWithOpenPlaces,
+  noLandingUnderUnreadInstructions, noLandingWithOpenPlaces, taskRules,
 } from "../../../payload/ts/domain/landing/task-rules.ts";
 import type { QueuedTask } from "../../../payload/ts/domain/landing/types.ts";
 import { stateOf } from "../../../payload/ts/domain/run/state.ts";
@@ -480,7 +479,8 @@ rule(integrationTaskWaitsForTheReviews, wordings["integration-task-waits-for-the
 
 // ---- all of them
 
-test("every rule of this part has its cases", () => expect(rules.map(({ name }) => String(name)).filter((name) => !tried.has(name))).toEqual([]));
+test("every rule of this part has its cases", () =>
+  expect([...queueRules, ...taskRules, ...changeRules, ...checkRules, ...recordTaskRules].map(({ name }) => String(name)).filter((name) => !tried.has(name))).toEqual([]));
 
 describe("the places of the shell", () => {
   /** The places of the two later parts of the module: the merge with its endings and the full test run after it, and the landing by hand with generated files and the code host. */

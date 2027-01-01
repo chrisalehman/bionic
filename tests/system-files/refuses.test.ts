@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fixedName, type OwnedPath, type OwningFolder, parseId } from "../../payload/ts/core/ids.ts";
 import type { Result } from "../../payload/ts/core/result.ts";
 import { removeOwned } from "../../payload/ts/system/files.ts";
-import { homeStore, type NotOwned, protectedStore, protectedStoreInHome, SANDBOX_RUN, sandboxFolder, sandboxMark, sandboxStart, stateFolder, worktreesFolder } from "../../payload/ts/system/owned.ts";
+import { homeStore, type NotOwned, protectedStore, protectedStoreInHome, SANDBOX_RUN, sandboxFolder, sandboxMark, sandboxStart, scratchFolder, stateFolder, worktreesFolder } from "../../payload/ts/system/owned.ts";
 import { valueOf } from "../support/value-of.ts";
 
 // world/ holds the home, people/person, and in it Claude's folder and two projects, one with a git folder; and other/ beside it.
@@ -19,6 +19,7 @@ const project = join(home, "work/project");
 const plain = join(home, "work/plain");
 const git = join(project, ".git");
 const run = join(world, `${SANDBOX_RUN}abc`);
+const temp = join(world, "temp");
 
 function lay(folders: readonly string[], files: readonly string[] = []): void {
   for (const folder of folders) mkdirSync(folder, { recursive: true });
@@ -27,21 +28,29 @@ function lay(folders: readonly string[], files: readonly string[] = []): void {
     writeFileSync(file, "x\n");
   }
 }
-lay([join(git, "objects"), join(git, "refs"), plain, run, join(world, "other/in")], [join(git, "HEAD"), join(claude, "plugins/installed_plugins.json"), sandboxMark(run)]);
+lay([join(git, "objects"), join(git, "refs"), plain, run, temp, join(world, "other/in")], [join(git, "HEAD"), join(claude, "plugins/installed_plugins.json"), sandboxMark(run)]);
 
 // The home this process is given, and the one the account has.
 const real = { ...os };
-const before = { given: process.env["HOME"], account: os.userInfo().homedir };
-let account = before.account;
+const before = { given: process.env["HOME"], temp: process.env["TMPDIR"], account: os.userInfo().homedir, number: os.userInfo().uid };
+let { account, number } = before;
 process.env["HOME"] = home;
-void mock.module("node:os", () => ({ ...real, userInfo: () => ({ ...real.userInfo(), homedir: account }) }));
+process.env["TMPDIR"] = temp;
+void mock.module("node:os", () => ({ ...real, userInfo: () => ({ ...real.userInfo(), homedir: account, uid: number }) }));
 afterAll(() => {
   process.env["HOME"] = before.given;
+  process.env["TMPDIR"] = before.temp;
   void mock.module("node:os", () => real);
 });
 
 const taken: string[] = [];
-const record = async (path: string): Promise<void> => { taken.push(path); };
+/** What is to go stands under a fresh name beside the one it had. It is known here by that one, and put back under it. */
+const record = async (path: string): Promise<void> => {
+  const had = path.replace(/\.[0-9a-f-]{36}$/, "");
+  expect(path).not.toBe(had);
+  taken.push(had);
+  renameSync(path, had);
+};
 /** Why the removal refused, or what it said, and what reached the recorder. */
 async function asked(at: OwnedPath): Promise<{ readonly said: string; readonly taken: readonly string[] }> {
   taken.length = 0;
@@ -62,6 +71,7 @@ const [RUN, NOTE, DEEP] = [valueOf(parseId("run", "run-1")), fixedName("note.md"
 const kinds = (): readonly (readonly [OwningFolder, string])[] => [
   [valueOf(protectedStore(git)), join(git, "bionic-3")], [valueOf(protectedStoreInHome(claude, key)), join(claude, "bionic-3/projects/a-key")],
   [state(), join(project, ".bionic/state")], [store(), join(claude, "bionic-3")], [valueOf(worktreesFolder(project)), join(project, ".worktrees")],
+  [valueOf(scratchFolder("session-1")), join(temp, `bionic-3-scratch-${number}/session-1`)],
 ];
 
 describe("REFUSES", () => {
@@ -93,6 +103,48 @@ describe("REFUSES", () => {
     for (const name of ["", ".", "..", "deep/er", "../other", "/", "a b"]) expect({ name, said: why(sandboxFolder(run, name)) }).toEqual({ name, said: "no-proof" });
     symlinkSync(join(world, "other"), join(run, "link"));
     expect(why(sandboxFolder(run, "link"))).toBe("link");
+  });
+
+  const ofAccount = (one: number): string => join(temp, `bionic-3-scratch-${one}`);
+  test("the agents' scratch folder is owned in the temp folder alone, under this account's own number, and nothing above a session's part is", async () => {
+    const own = valueOf(scratchFolder("session-1"));
+    for (const path of [join(ofAccount(number + 1), "session-1"), join(ofAccount(number)), join(temp, "session-1"), join(temp, "bionic-3-scratch-/session-1"), join(temp, "deep", `bionic-3-scratch-${number}`, "session-1"), join(world, "other", `bionic-3-scratch-${number}`, "session-1")]) {
+      lay([path]);
+      expect({ path, ...(await asked(moved(own, path))) }).toEqual({ path, said: "no-proof", taken: [] });
+      expect({ path, ...(await asked(moved(own, path, RUN))) }).toEqual({ path, said: "no-proof", taken: [] });
+    }
+    for (const given of ["temp", join(world, "none")]) {
+      process.env["TMPDIR"] = given;
+      const said = why(scratchFolder("session-1"));
+      process.env["TMPDIR"] = temp;
+      expect({ given, said }).toEqual({ given, said: given === "temp" ? "not-a-whole-path" : "absent" });
+    }
+  });
+  test("no session's name leads out of the scratch folder, and no link at a session's part or above it is followed", async () => {
+    lay([join(ofAccount(number), "session-1/in")]);
+    for (const name of ["", ".", "..", "session-1/in", "../session-1", "/", "/etc", "a b", "a.b"]) expect({ name, said: why(scratchFolder(name)) }).toEqual({ name, said: "name" });
+    symlinkSync(join(world, "other"), join(ofAccount(number), "session-2"));
+    expect(why(scratchFolder("session-2"))).toBe("link");
+    const own = valueOf(scratchFolder("session-1"));
+    renameSync(ofAccount(number), join(temp, "away"));
+    symlinkSync(join(temp, "away"), ofAccount(number));
+    expect([why(scratchFolder("session-1")), await asked(at(own, fixedName("in")))]).toEqual(["no-proof", { said: "no-proof", taken: [] }]);
+    renameSync(ofAccount(number), join(temp, "link"));
+    renameSync(join(temp, "away"), ofAccount(number));
+    expect(await asked(at(own, fixedName("in")))).toEqual({ said: "removed", taken: [join(own.path, "in")] });
+  });
+  test("a scratch folder of this account's number that another account made is not owned, nor is a file of that name", async () => {
+    // Nobody can make a folder another account's here, so the account is given another number than the folder's owner has.
+    number += 1;
+    lay([join(ofAccount(number), "session-1")]);
+    const said = why(scratchFolder("session-1"));
+    number = before.number;
+    expect([said, why(scratchFolder("session-1"))]).toEqual(["no-proof", "given"]);
+    process.env["TMPDIR"] = join(world, "shared");
+    lay([], [join(world, "shared", `bionic-3-scratch-${number}`)]);
+    const file = why(scratchFolder("session-1"));
+    process.env["TMPDIR"] = temp;
+    expect(file).toBe("not-a-folder");
   });
 
   // ---- a folder no function of owned.ts gave

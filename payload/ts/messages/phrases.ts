@@ -1,5 +1,6 @@
-// The phrases that stand both on bionic's pages and in what the program says, each written here alone. The renderer of the pages puts
-// one in where a template or a block has its name between two pairs of `@`.
+// The phrases that stand both on bionic's pages and in what the program says. The renderer of the pages puts one in where a template or
+// a block has its name between two pairs of `@`. While the shell still says them, payload/scripts/lib/plan-read.sh and opinion.sh beside
+// it each hold one a second time, and tests/developer-tools/render.test.ts fails where the two are not the same.
 
 /** How a plan is changed: it follows the words that tell a reader to change it. */
 export const PLAN_EDIT_HOW = "by any tool, the shell too; a plan out of shape is refused by name";

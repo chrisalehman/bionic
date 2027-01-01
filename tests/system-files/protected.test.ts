@@ -1,9 +1,9 @@
 // Whether a path lies in a protected place, asked of a real disk, for each way one place can be written.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { gitFolderOver, holds, resolved } from "../../payload/ts/system/paths.ts";
 import { type Change, whereLies } from "../../payload/ts/system/protected.ts";
 import { makeStore, type Project, projectKey, protectedStoreOf } from "../../payload/ts/system/store.ts";
@@ -136,6 +136,83 @@ describe("PROTECTED", () => {
     symlinkSync("gone", join(lost.folder, ".git"));
     expect([lost.said("work/project/.git"), lost.said("work/project/gone/bionic-3/x"), lost.said(`${STORE}/x`), lost.said("work/project/a.ts")]).toEqual(["not-known", "not-known", "not-known", "outside"]);
     expect([broken.said(`${STORE}/x`), broken.said("work/project/a.ts"), broken.said("work/project/.git", "delete"), broken.said("work/project", "delete")]).toEqual(["not-known", "outside", "not-known", "not-known"]);
+  });
+  // ---- a git folder that is planted
+
+  /** Lays what makes a git folder, and a store in it. */
+  const PARTS = ["bionic-3/x", "HEAD", "objects/x", "refs/x"];
+  /** Writes each that is not refused, as an agent could. */
+  function plant({ top, said }: World, paths: readonly string[]): void {
+    for (const path of paths.filter((one) => said(one) === "outside")) {
+      mkdirSync(dirname(join(top, path)), { recursive: true });
+      writeFileSync(join(top, path), "ref: refs/heads/main\n");
+    }
+  }
+  const ABOVE = ["work/project", "work", "."];
+  test("with no git folder, a store in one that would be found first is not known, in the project's folder and in every one above it", async () => {
+    const { said } = await made("no git");
+    for (const folder of [...ABOVE, ""]) {
+      for (const path of ["bionic-3", "bionic-3/x", ".git", ".git/HEAD", ".git/bionic-3/x"].map((one) => `${folder}/${one}`)) {
+        for (const access of ["write", "delete"] as const) expect({ path, access, said: said(path, access) }).toEqual({ path, access, said: "not-known" });
+      }
+    }
+    for (const path of ["work/project/src/bionic-3/x", "work/other/bionic-3/x", "work/project/bionic-3.md", "work/project/HEAD", "work/objects/x", "person/.git/x", "person/bionic-3/x"]) expect({ path, said: said(path) }).toEqual({ path, said: "outside" });
+    if (isBlind) expect(said("WORK/Bionic-3/x")).toBe("not-known");
+  });
+  test("no file that may be written moves the store, in whatever order a git folder is planted", async () => {
+    for (const folder of ABOVE.flatMap((one) => [one, `${one}/.git`])) {
+      for (const order of [PARTS, PARTS.toReversed()]) {
+        const one = await made("no git");
+        const store = valueOf(protectedStoreOf(asOf(one.folder, one.home))).path;
+        plant(one, order.map((part) => `${folder}/${part}`));
+        expect({ folder, order, store: valueOf(protectedStoreOf(asOf(one.folder, one.home))).path }).toEqual({ folder, order, store });
+        // Laid by other means it does, so the refusal is what keeps it.
+        for (const part of ["objects", "refs", "bionic-3"]) mkdirSync(join(one.top, folder, part), { recursive: true });
+        writeFileSync(join(one.top, folder, "HEAD"), "ref: refs/heads/main\n");
+        expect(valueOf(protectedStoreOf(asOf(one.folder, one.home))).path).toBe(join(one.top, folder, "bionic-3"));
+      }
+    }
+  });
+  test("where git's folder is further up, or is the project's own folder, those that would be found before it are not known, and those behind it are outside", () => {
+    const under = world("no git");
+    git(join(under.top, "work"), "init", "-q");
+    for (const path of ["work/project/bionic-3/x", "work/project/.git/bionic-3/x"]) expect({ path, said: under.said(path) }).toEqual({ path, said: "not-known" });
+    for (const path of ["work/bionic-3/x", "bionic-3/x", ".git/bionic-3/x"]) expect({ path, said: under.said(path) }).toEqual({ path, said: "outside" });
+    const bare = world("no git");
+    git(bare.folder, "init", "-q", "--bare");
+    expect([bare.said("work/project/bionic-3/x"), bare.said("work/project/.git/bionic-3/x"), bare.said("work/bionic-3/x"), bare.said("work/.git/bionic-3/x")]).toEqual(["inside", "not-known", "outside", "outside"]);
+    // And where the one further up cannot be followed, one that is planted nearer would be found all the same.
+    const broken = world("no git");
+    mkdirSync(join(broken.top, "work/.git"));
+    for (const path of ["work/project/bionic-3/x", "work/project/.git/bionic-3/x", "work/.git/HEAD"]) expect({ path, said: broken.said(path) }).toEqual({ path, said: "not-known" });
+  });
+  test("a file that says where git's folder is may not be written or taken away, there or not yet, and what stands beside it may", async () => {
+    const one = await made();
+    for (const access of ["write", "delete"] as const) expect([one.said("work/project/.git/commondir", access), one.said("work/project/.git/config", access), one.said("work/.git/commondir", access)]).toEqual(["not-known", "outside", "outside"]);
+    // By that file alone another folder becomes the store's.
+    const store = (): string => valueOf(protectedStoreOf(asOf(one.folder, one.home))).path;
+    const before = store();
+    cpSync(join(one.folder, ".git"), join(one.top, "planted"), { recursive: true });
+    plant(one, ["work/project/.git/commondir"]);
+    expect(store()).toBe(before);
+    writeFileSync(join(one.folder, ".git/commondir"), join(one.top, "planted"));
+    expect(store()).toBe(join(one.top, "planted/bionic-3"));
+
+    for (const as of ["file", "link"] as const) {
+      const far = world("no git");
+      git(far.top, "init", "-q", "far");
+      if (as === "file") writeFileSync(join(far.folder, ".git"), "gitdir: ../../far/.git\n");
+      else symlinkSync("../../far/.git", join(far.folder, ".git"));
+      for (const path of ["work/project/.git", "far/.git/commondir"]) expect({ as, path, said: far.said(path) }).toEqual({ as, path, said: "not-known" });
+      for (const path of ["far/.git/config", "work/project/.gitignore", "work/project/bionic-3/x", "far/.git"]) expect({ as, path, said: far.said(path) }).toEqual({ as, path, said: "outside" });
+      expect(far.said("far/.git/bionic-3/x")).toBe("inside");
+      expect([far.said("work/project", "delete"), far.said("work/project/src", "delete")]).toEqual(["not-known", "outside"]);
+      // One that leads nowhere may not be made to lead elsewhere.
+      const lost = world("no git");
+      if (as === "file") writeFileSync(join(lost.folder, ".git"), "gitdir: gone\n");
+      else symlinkSync("gone", join(lost.folder, ".git"));
+      expect([lost.said("work/project/.git"), lost.said("work/project/gone/HEAD"), lost.said("work/project/a.ts")]).toEqual(["not-known", "not-known", "outside"]);
+    }
   });
   test("where Claude's folder has no proof, what would be this project's store in it is not known", () => {
     const { top, folder } = world("no git");

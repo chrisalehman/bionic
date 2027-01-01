@@ -1,46 +1,46 @@
-hooks/bash-walls.sh	31	loader_fail_closed	b8be93f08c92	refuses	
-hooks/bash-walls.sh	261	bw_late_record	323b06d78c74	refuses	
-hooks/bash-walls.sh	284	-	9d0575e6c16a	refuses	
-hooks/canonical-sdlc-governing-skill.sh	92	loader_fail_closed	b8be93f08c92	refuses	
-hooks/dispatch-preflight.sh	43	loader_fail_closed	b8be93f08c92	refuses	
-hooks/dispatch-preflight.sh	128	dp_deadline_hit	4c318942fb44	refuses	
-hooks/engage.sh	88	loader_fail_closed	b8be93f08c92	refuses	
-hooks/engage.sh	241	-	1fe1496e1b22	tells	
-hooks/engage.sh	244	-	bb45a2f92c3a	tells	
-hooks/engage.sh	268	-	8c0d16fb4f95	tells	
-hooks/engage.sh	272	-	2ed198b96bc7	tells	
-hooks/execution-recorder.sh	73	loader_fail_closed	b8be93f08c92	refuses	
-hooks/opening-line.sh	35	-	dcc41dab0062	tells	
-hooks/permission-answer.sh	31	loader_fail_closed	b8be93f08c92	refuses	
-hooks/preflight-probe.sh	111	loader_fail_closed	b8be93f08c92	refuses	
-hooks/session-poker.sh	43	loader_fail_closed	b8be93f08c92	refuses	
-hooks/session-poker.sh	122	die_run	4bede334de5b	refuses	
-hooks/session-poker.sh	131	poker_unread	bb50f2607a54	refuses	
-hooks/session-poker.sh	134	poker_fold_unread	5a5177bdca21	refuses	
-hooks/session-poker.sh	137	poker_unwritten	be215ed99a3f	refuses	
-hooks/session-poker.sh	141	poker_unloaded	6cb801de4f58	refuses	
-hooks/session-start.sh	16	loader_fail_closed	b8be93f08c92	refuses	
-hooks/session-sweeper.sh	113	loader_fail_closed	b8be93f08c92	refuses	
-hooks/stop-check.sh	79	loader_fail_closed	b8be93f08c92	refuses	
-hooks/stop-orders.sh	118	loader_fail_closed	b8be93f08c92	refuses	
-hooks/stop.sh	28	loader_fail_closed	b8be93f08c92	refuses	
-hooks/watch.sh	34	loader_fail_closed	b8be93f08c92	refuses	
-payload/scripts/doctor.sh	20	-	6878fd85e419	refuses	
-payload/scripts/doctor.sh	46	-	98857e62fc1f	refuses	
-payload/scripts/doctor.sh	84	-	a8ae018c5308	refuses	
-payload/scripts/lib/checks.sh	365	bionic_check_auto_memory_hint	c34b6b05c677	refuses	
-payload/scripts/lib/checks.sh	370	bionic_check_auto_memory_hint	b0b1bc9beec3	refuses	
-payload/scripts/lib/checks.sh	372	bionic_check_auto_memory_hint	b5aa40dc5337	refuses	
-payload/scripts/lib/checks.sh	443	_bionic_checks_build	be9a6fead718	refuses	
-payload/scripts/lib/checks.sh	450	_bionic_checks_build	ff8a6a69d6bf	refuses	
-payload/scripts/lib/context.sh	214	bionic_nothing_to_read	58af5a1fa48a	refuses	
-payload/scripts/lib/context.sh	217	bionic_nothing_to_read	e4dcdec4a61b	refuses	
-payload/scripts/lib/context.sh	218	bionic_nothing_to_read	7e91811906b8	refuses	
-payload/scripts/lib/context.sh	219	bionic_nothing_to_read	feaf2db51d7f	refuses	
-payload/scripts/lib/context.sh	292	bionic_deadline_group	08588f58c5da	refuses	
-payload/scripts/lib/context.sh	295	bionic_deadline_group	4b0ff8145a63	refuses	
-payload/scripts/lib/context.sh	347	_bionic_deadline_words	e36e157c5574	refuses	
-payload/scripts/lib/context.sh	367	bionic_deadline_refuse	a7fef8a615ed	refuses	
+hooks/bash-walls.sh	31	loader_fail_closed	b8be93f08c92	refuses	difference 5
+hooks/bash-walls.sh	261	bw_late_record	323b06d78c74	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
+hooks/bash-walls.sh	284	-	9d0575e6c16a	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
+hooks/canonical-sdlc-governing-skill.sh	92	loader_fail_closed	b8be93f08c92	refuses	difference 5
+hooks/dispatch-preflight.sh	43	loader_fail_closed	b8be93f08c92	refuses	difference 5
+hooks/dispatch-preflight.sh	128	dp_deadline_hit	4c318942fb44	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
+hooks/engage.sh	88	loader_fail_closed	b8be93f08c92	refuses	difference 12
+hooks/engage.sh	241	-	1fe1496e1b22	tells	difference 12
+hooks/engage.sh	244	-	bb45a2f92c3a	tells	difference 12
+hooks/engage.sh	268	-	8c0d16fb4f95	tells	difference 12
+hooks/engage.sh	272	-	2ed198b96bc7	tells	difference 12
+hooks/execution-recorder.sh	73	loader_fail_closed	b8be93f08c92	refuses	difference 12
+hooks/opening-line.sh	35	-	dcc41dab0062	tells	no-rule It shows the person the version line, which is a message of the program's own. Whether the session runs the installed copy is the rule session-runs-the-installed-copy.
+hooks/permission-answer.sh	31	loader_fail_closed	b8be93f08c92	refuses	difference 5
+hooks/preflight-probe.sh	111	loader_fail_closed	b8be93f08c92	refuses	difference 12
+hooks/session-poker.sh	43	loader_fail_closed	b8be93f08c92	refuses	difference 12
+hooks/session-poker.sh	122	die_run	4bede334de5b	refuses	no-rule It is the command to run again, which the shell adds to its other refusals.
+hooks/session-poker.sh	131	poker_unread	bb50f2607a54	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/session-poker.sh	134	poker_fold_unread	5a5177bdca21	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/session-poker.sh	137	poker_unwritten	be215ed99a3f	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/session-poker.sh	141	poker_unloaded	6cb801de4f58	refuses	difference 12
+hooks/session-start.sh	16	loader_fail_closed	b8be93f08c92	refuses	difference 12
+hooks/session-sweeper.sh	113	loader_fail_closed	b8be93f08c92	refuses	difference 12
+hooks/stop-check.sh	79	loader_fail_closed	b8be93f08c92	refuses	difference 12
+hooks/stop-orders.sh	118	loader_fail_closed	b8be93f08c92	refuses	difference 12
+hooks/stop.sh	28	loader_fail_closed	b8be93f08c92	refuses	difference 5
+hooks/watch.sh	34	loader_fail_closed	b8be93f08c92	refuses	difference 12
+payload/scripts/doctor.sh	20	-	6878fd85e419	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/doctor.sh	46	-	98857e62fc1f	refuses	no-rule Its subject is a setting for the shell's own tests, which asks for some parts of the report alone.
+payload/scripts/doctor.sh	84	-	a8ae018c5308	refuses	difference 12
+payload/scripts/lib/checks.sh	365	bionic_check_auto_memory_hint	c34b6b05c677	refuses	memory-stays-off-in-the-project
+payload/scripts/lib/checks.sh	370	bionic_check_auto_memory_hint	b0b1bc9beec3	refuses	memory-stays-off-in-the-project
+payload/scripts/lib/checks.sh	372	bionic_check_auto_memory_hint	b5aa40dc5337	refuses	memory-stays-off-in-the-project
+payload/scripts/lib/checks.sh	443	_bionic_checks_build	be9a6fead718	refuses	setup-item-is-done
+payload/scripts/lib/checks.sh	450	_bionic_checks_build	ff8a6a69d6bf	refuses	no-rule Nothing of an ended session is swept as a session starts: a tool of its own does it when it is asked, and says itself what it could not remove.
+payload/scripts/lib/context.sh	214	bionic_nothing_to_read	58af5a1fa48a	refuses	no-rule what an event is given is read before any rule is asked, and an event whose input cannot be read is answered by itself
+payload/scripts/lib/context.sh	217	bionic_nothing_to_read	e4dcdec4a61b	refuses	no-rule what an event is given is read before any rule is asked, and an event whose input cannot be read is answered by itself
+payload/scripts/lib/context.sh	218	bionic_nothing_to_read	7e91811906b8	refuses	difference 12
+payload/scripts/lib/context.sh	219	bionic_nothing_to_read	feaf2db51d7f	refuses	no-rule what an event is given is read before any rule is asked, and an event whose input cannot be read is answered by itself
+payload/scripts/lib/context.sh	292	bionic_deadline_group	08588f58c5da	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
+payload/scripts/lib/context.sh	295	bionic_deadline_group	4b0ff8145a63	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
+payload/scripts/lib/context.sh	347	_bionic_deadline_words	e36e157c5574	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
+payload/scripts/lib/context.sh	367	bionic_deadline_refuse	a7fef8a615ed	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
 payload/scripts/lib/deps.sh	73	-	77af778b51ab	refuses	no-rule it is the table of plugins and programs and refuses nothing
 payload/scripts/lib/deps.sh	129	dep_field	8785f38db160	refuses	no-rule the compiler holds each name to the table, so none is asked for that is not there
 payload/scripts/lib/deps.sh	144	dep_field	b8c401b68de8	refuses	no-rule the compiler holds each name to the table, so none is asked for that is not there
@@ -75,34 +75,34 @@ payload/scripts/lib/deps.sh	1063	remove_dep	ff876ad7e952	refuses	tool-taken-off
 payload/scripts/lib/deps.sh	1070	remove_dep	ff876ad7e952	refuses	tool-taken-off
 payload/scripts/lib/detect.sh	620	_detect_plugin_root_refuse	4f6c87565d02	refuses	no-rule the program runs from the plugin Claude Code loaded and looks for no other
 payload/scripts/lib/detect.sh	1064	detect_plugin_duplicates	af5fff4b425e	refuses	plugin-list-can-be-read
-payload/scripts/lib/dispatch.sh	59	dispatch_say	8e3b48972881	refuses	
+payload/scripts/lib/dispatch.sh	59	dispatch_say	8e3b48972881	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
 payload/scripts/lib/env.sh	108	rc_file	0d2d45281a0e	refuses	shell-start-file-is-known
-payload/scripts/lib/fold.sh	58	_fold_emit_context	f26804a819d6	tells	
-payload/scripts/lib/fold.sh	64	_fold_emit_context	84c3ae56339e	tells	
-payload/scripts/lib/fold.sh	71	_fold_emit_context	a01675e73548	tells	
-payload/scripts/lib/fold.sh	155	bionic_fold	07a867398de6	refuses	
-payload/scripts/lib/fold.sh	213	bionic_fold	e6ade9574b93	refuses	
-payload/scripts/lib/fold.sh	220	bionic_fold	e6ade9574b93	refuses	
+payload/scripts/lib/fold.sh	58	_fold_emit_context	f26804a819d6	tells	no-rule the sentence of each refusal goes out by the one answer of an event
+payload/scripts/lib/fold.sh	64	_fold_emit_context	84c3ae56339e	tells	no-rule the sentence of each refusal goes out by the one answer of an event
+payload/scripts/lib/fold.sh	71	_fold_emit_context	a01675e73548	tells	no-rule the sentence of each refusal goes out by the one answer of an event
+payload/scripts/lib/fold.sh	155	bionic_fold	07a867398de6	refuses	no-rule The question of an ask is written by the one answer of an event and by no other program, which could fail to.
+payload/scripts/lib/fold.sh	213	bionic_fold	e6ade9574b93	refuses	no-rule the sentence of each refusal goes out by the one answer of an event
+payload/scripts/lib/fold.sh	220	bionic_fold	e6ade9574b93	refuses	no-rule the sentence of each refusal goes out by the one answer of an event
 payload/scripts/lib/jit.sh	23	_jit_fix_line	b4a57308b963	refuses	setup-offers
 payload/scripts/lib/jit.sh	28	_jit_fix_line	11415f5a9b3d	refuses	setup-offers
 payload/scripts/lib/jit.sh	46	jit_check	ffd9a67177d2	refuses	setup-offers
-payload/scripts/lib/loader.sh	83	loader_fail_closed	240e5d2f4fa8	refuses	
-payload/scripts/lib/loader.sh	85	loader_fail_closed	77af778b51ab	refuses	
-payload/scripts/lib/loader.sh	130	bionic_unread	3e61a0855715	refuses	
-payload/scripts/lib/loader.sh	131	bionic_unwritten	b20319f97604	refuses	
-payload/scripts/lib/loader.sh	133	bionic_unloaded	502dfa9bb602	refuses	
-payload/scripts/lib/loader.sh	148	person_name	e58389e07e71	refuses	
-payload/scripts/lib/loader.sh	151	person_name	fb9569622bc6	refuses	
-payload/scripts/lib/loader.sh	153	person_name	badd48f15ea5	refuses	
-payload/scripts/lib/loader.sh	154	person_name	cb878284f841	refuses	
-payload/scripts/lib/loader.sh	161	bionic_loader_pin	77af778b51ab	refuses	
+payload/scripts/lib/loader.sh	83	loader_fail_closed	240e5d2f4fa8	refuses	difference 5
+payload/scripts/lib/loader.sh	85	loader_fail_closed	77af778b51ab	refuses	difference 5
+payload/scripts/lib/loader.sh	130	bionic_unread	3e61a0855715	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/loader.sh	131	bionic_unwritten	b20319f97604	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/loader.sh	133	bionic_unloaded	502dfa9bb602	refuses	difference 12
+payload/scripts/lib/loader.sh	148	person_name	e58389e07e71	refuses	no-rule It reads the person's name from git, and the entry of the program carries the principal's direction in its place.
+payload/scripts/lib/loader.sh	151	person_name	fb9569622bc6	refuses	no-rule It reads the person's name from git, and the entry of the program carries the principal's direction in its place.
+payload/scripts/lib/loader.sh	153	person_name	badd48f15ea5	refuses	no-rule It reads the person's name from git, and the entry of the program carries the principal's direction in its place.
+payload/scripts/lib/loader.sh	154	person_name	cb878284f841	refuses	no-rule It reads the person's name from git, and the entry of the program carries the principal's direction in its place.
+payload/scripts/lib/loader.sh	161	bionic_loader_pin	77af778b51ab	refuses	difference 12
 payload/scripts/lib/markers.sh	62	markers_regular	0f615cde0b89	refuses	changed-file-is-text
 payload/scripts/lib/markers.sh	65	markers_regular	5efe5ea2e40a	refuses	changed-file-is-text
 payload/scripts/lib/markers.sh	66	markers_regular	83f481acebf6	refuses	changed-file-is-text
-payload/scripts/lib/refuse.sh	35	-	ed387a3c3fd0	refuses	
-payload/scripts/lib/refuse.sh	71	-	ea89720902b7	refuses	
-payload/scripts/lib/time.sh	51	_time_fmt	21d36479451d	refuses	
-payload/scripts/lib/walls.sh	32	wall_libs	9c1fda8fcf8b	refuses	
+payload/scripts/lib/refuse.sh	35	-	ed387a3c3fd0	refuses	no-rule it is the table of the ways an answer reaches Claude Code and refuses nothing
+payload/scripts/lib/refuse.sh	71	-	ea89720902b7	refuses	no-rule it is the table of the words for answers that are no refusal and refuses nothing
+payload/scripts/lib/time.sh	51	_time_fmt	21d36479451d	refuses	no-rule it writes a moment as text and refuses nothing
+payload/scripts/lib/walls.sh	32	wall_libs	9c1fda8fcf8b	refuses	difference 12
 payload/scripts/remove.sh	475	_rm_regular	0f615cde0b89	refuses	changed-file-is-text
 payload/scripts/remove.sh	478	_rm_regular	5efe5ea2e40a	refuses	changed-file-is-text
 payload/scripts/remove.sh	479	_rm_regular	83f481acebf6	refuses	changed-file-is-text
@@ -146,6 +146,6 @@ payload/scripts/setup.sh	55	-	b19008903c97	refuses	no-rule the tool's typed argu
 payload/scripts/setup.sh	63	-	b8dfbefed508	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 payload/scripts/setup.sh	71	-	e55e0f1ecd54	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 payload/scripts/setup.sh	883	-	b19008903c97	refuses	setup-item-is-known
-payload/scripts/version.sh	21	-	3c63529ca7c4	refuses	
+payload/scripts/version.sh	21	-	3c63529ca7c4	refuses	difference 12
 wsl-setup.sh	8	-	3ec3f0b273ee	refuses	no-rule it readies a bare Linux machine before bionic is on it
 wsl-setup.sh	89	-	090a1acfbcc8	refuses	no-rule it readies a bare Linux machine before bionic is on it

@@ -44,7 +44,7 @@ read -r DR DR_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/render")
 EOF
 _door_inside "$DR" && (cd "$BIONIC_SCRIPTS_DIR" && tar -cf - agents-src agents skills/canonical-sdlc payload/commands \
-  payload/context payload/integrity) | tar -xf - -C "$DR" && dl_commit "$DR" "the renderer and its pages"
+  payload/context payload/integrity payload/.claude-plugin payload/ts tools/ts) | tar -xf - -C "$DR" && dl_commit "$DR" "the renderer and its pages"
 DR_H1="$(dl_head "$DR")"
 _door_inside "$DR" && printf 'a line by hand\n' >> "$DR/agents/researcher.md" && dl_commit "$DR" "a page edited by hand"
 DR_H2="$(dl_head "$DR")"

@@ -19,7 +19,7 @@ import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
 import { documentOf } from "../formats/documents/reading.ts";
 import { type Draws, some } from "../support/seeded.ts";
 import { plans, row } from "./plans.ts";
-import { type Answer, comparison, type Comparison, differences, shellAnswers } from "./tool.ts";
+import { comparison } from "./tool.ts";
 
 const LIBRARIES = ["run.sh", "plan-read.sh", "plan.sh", "units.sh", "proof.sh", "scale.sh", "write-gate.sh", "brief.sh"].map((name) => `payload/scripts/lib/${name}`);
 
@@ -38,23 +38,6 @@ function toldBy(sentences: Sentences, out: string): readonly string[] {
     if (pattern === undefined || form === undefined) return [line];
     return form === null ? [] : [typeof form === "string" ? line.replace(pattern, form) : form(...(pattern.exec(line) ?? []).slice(1))];
   });
-}
-
-/** Seconds for one shell on a machine that does much else. */
-const LIMIT = 900;
-/** A comparison whose shell takes a second or more for each input: several shells answer at once, each its part of the inputs. */
-function comparisonInParts<Input, Value>(one: Comparison<Input, Value>, parts: number): void {
-  let asked: Promise<readonly Answer<Input, Value>[]> | undefined;
-  const shell = (): Promise<readonly Answer<Input, Value>[]> => (asked ??= Promise.all(Array.from({ length: parts }, (_, part) =>
-    shellAnswers({ ...one, limit: LIMIT, inputs: one.inputs.filter((_input, at) => at % parts === part) }))).then((answers) => answers.flat()));
-  test("the new code gives the shell's answer to every input", async () => {
-    const answers = await shell();
-    expect(answers.length).toBe(one.inputs.length);
-    expect(differences(answers, one.ours).join("\n")).toBe("");
-  }, (LIMIT + 60) * 1000);
-  test("the fault kept beside it is told of", async () => {
-    expect(differences(await shell(), one.fault)).not.toEqual([]);
-  }, (LIMIT + 60) * 1000);
 }
 
 // ---- plans
@@ -202,8 +185,8 @@ describe("VALID-PLAN", () => {
     expect(all.filter((lines) => !lines.some((line) => OF_CELLS.test(line))).length).toBeGreaterThan(150);
   });
 
-  describe("plans", () => comparisonInParts<Made, readonly string[]>({
-    commit: FINAL_BUILD, load: LIBRARIES, inputs: made,
+  describe("plans", () => comparison<Made, readonly string[]>({
+    commit: FINAL_BUILD, load: LIBRARIES, inputs: made, limit: 900, parts: 6,
     given: ({ plan, design }) => ({ files: { "plans/a.plan.md": plan, [DESIGN]: design } }),
     ask: `
       p=plans/a.plan.md; head="$(plan_read_header $p)"; has=0
@@ -219,7 +202,7 @@ describe("VALID-PLAN", () => {
     ours: oursOfPlan,
     // No file is said to be beyond what git can merge, and no review is one.
     fault: ({ plan, design }) => oursOfPlan({ plan: plan.replaceAll("!", "").replaceAll("| review |", "| build |"), design }),
-  }, 6));
+  }));
 });
 
 // ---- the requirements and the design

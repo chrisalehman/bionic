@@ -3,6 +3,7 @@ import type { AgentStartCall } from "../../core/calls.ts";
 import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import type { ChangeResult } from "../../formats/change.ts";
+import { startRules } from "./at-start.ts";
 import { briefRules } from "./briefs.ts";
 import { agentsHeld, filesAdded, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
 import { notKept } from "./not-kept.ts";
@@ -354,5 +355,5 @@ export const rules = [
   noWriterStartedByAgent, noAgentStartedFromWorktree, noNameInUse, oneWriterForTask, noForegroundStartOfRoleAgent, noAgentWorkWithoutEntry, agentListNotRead,
   noChangeToUnlistedAgent, noFilesForTaskNotStarted, noFilesForClosedEntry, noFilesAlreadyHeld,
   openAgentsTakenOver, deadSessionsCleanedUp, noCleanupWithNothingDead, agentsOfEarlierSessions,
-  ...briefRules, ...stopRules, ...worktreeRules,
+  ...briefRules, ...stopRules, ...worktreeRules, ...startRules,
 ] as const;

@@ -13,6 +13,7 @@ climbs	paths.ts	An artifact is not taken from a path that goes up, and a change 
 isRooted	paths.ts	A path a command names means the same file wherever the command runs, or leads from its folder.
 pathIn	paths.ts	A folder a command goes to, or a file it names, is known by its whole path, however it is written.
 pathsOf	paths.ts	A command may run in one of several folders, and a file it names is then asked for in each of them.
+nameIn	paths.ts	A file of a run is known by its name, whatever folder it lies in, and a sentence about it gives the name alone.
 LIST_MARK	marks.ts	An item of a list in a requirement is an entry of its own, whether or not a line stands empty before it.
 withoutMark	marks.ts	A label a person writes in a plan or a brief counts the same whether its line is an item of a list or not.
 unmarked	marks.ts	A name or a source in a document is the same words whether its writer set it in bold, as code or plainly.
