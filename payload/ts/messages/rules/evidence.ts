@@ -55,6 +55,24 @@ const CUT: { readonly [Fault in Facts["cut-test-names-what-takes-its-place"]["fa
   "code-is-no-path": "names the code the test went with by something other than a path, or a path, a colon and a function",
 };
 
+const RUN_OVER = {
+  "state-not-read": "git could not say what the worktree held",
+  "uncommitted-change": "the worktree held a change that was not committed",
+  "other-commit": "the worktree moved to another commit while it ran",
+} as const satisfies Readonly<Record<Facts["test-run-is-of-committed-code"]["found"], string>>;
+
+const NAME_THE_COMMAND = "Have the tool for the full test run name the exact command, type it through the shell tool in the foreground";
+const HEAD: { readonly [Why in Facts["head-passes-its-full-test-run"]["why"]]: Worded<"head-passes-its-full-test-run"> } = {
+  "never-run": ({ head }) => `no full test run has shown anything of this branch. ${NAME_THE_COMMAND} at ${short(head)}, and ask again`,
+  "run-elsewhere": ({ head, ran }) => `the last full test run was made at ${short(ran)}, which is no commit of this branch. ${NAME_THE_COMMAND} at ${short(head)}, and ask again`,
+  "failed": ({ ran }) => `the full test run at ${short(ran)} failed. Mend what it names, and have the full test run made at a later commit. Or put it to the principal, who may release over it`,
+  "changed-since": ({ head, ran, changed }) =>
+    `the full test run passed at ${short(ran)}, and ${short(changed)} changed code after it. ${NAME_THE_COMMAND} at ${short(head)}, and ask again`,
+  "not-known": ({ head, ran }) => `the full test run passed at ${short(ran)}, and git could not list what was committed from there to ${short(head)}. Ask again, or make the full test run at ${short(head)}`,
+};
+
+const testRun = (commit: string): string => (commit === "" ? "This test run" : `This test run at ${short(commit)}`);
+
 export const wordings: Wordings<Facts> = {
   "evidence-file-is-there": ({ file }) => `${NOTHING} There is no file ${file} that can be read, and evidence names one that is there. Write the record first, then give its path.`,
   "evidence-file-is-no-link": ({ file }) =>
@@ -116,4 +134,14 @@ export const wordings: Wordings<Facts> = {
     `${NOTHING} Line ${line} of ${file} ${CUT[fault]}. A test that is taken out names the planted fault, the test that catches it now and the log in which that test failed, or the code it went with; one written anew names the planted fault and the log in which it failed.`,
   "test-that-takes-its-place-was-seen-to-fail": ({ file, line, log, title, shows }) =>
     `${NOTHING} Line ${line} of ${file} names the log ${log}, which ${shows === "no-such-file" ? "is not there" : `shows no failure of “${title}”`}. Plant the fault, run “${title}”, keep the log of its failure and name that.`,
+
+  "test-run-ran-to-its-end": ({ commit }) =>
+    `${testRun(commit)} is evidence of nothing: the shell tool has not reported that it ended by itself in the foreground. It is still running, or it went on in the background, was cut off or was stopped. Type the same command again in the foreground and let it run to its end.`,
+  "test-run-is-of-committed-code": ({ commit, found }) =>
+    `${testRun(commit)} is evidence of no commit, because ${RUN_OVER[found]}, and a run counts only where the worktree held no uncommitted change before it and after it, not even an untracked file, and stood at one commit throughout.`,
+  "passing-test-run-needs-a-shown-failure": ({ commit, type, shell }) =>
+    shell === "not-shown"
+      ? `${testRun(commit)} passed and does not count yet, because the shell of this session has not shown that it reports a failure: type \`${type}\` through the shell tool in the foreground, and the run counts with no second one.`
+      : `${testRun(commit)} passed and does not count: the shell of this session does not report failures, so no passing run counts in it; type \`${type}\` again once the hook that loses the failure is mended.`,
+  "head-passes-its-full-test-run": (facts) => `The version at ${short(facts.head)} is not shown to pass its tests: ${HEAD[facts.why](facts)}.`,
 };
