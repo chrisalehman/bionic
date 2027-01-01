@@ -1,0 +1,13 @@
+// A function that remembers: what it counts stands in no name at the top, and is kept there all the same.
+const counter = (): (() => number) => {
+  let at = 0;
+  return () => {
+    at += 1;
+    return at;
+  };
+};
+export const next = counter();
+
+/** A list at the top, changed by a function that is borrowed for it. */
+const all: string[] = [];
+export const keep = (one: string): number => Array.prototype.push.call(all, one);

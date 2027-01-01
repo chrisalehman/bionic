@@ -17,6 +17,10 @@ describe("COPY", () => {
   test("more than half of a module's names are a copy, and half of them or one are none", async () => {
     expect(await faults(plant({ [MODULE]: given("planReadRow", "plan_read_rows", "more") }))).toEqual(COPIED);
     expect(await faults(plant({ [MODULE]: "const planReadRow = 1;\nexport function plan_read_rows(): number { return planReadRow; }\nexport { planReadRow };\n" }))).toEqual(COPIED);
+    const FROM = { "payload/ts/domain/plan/more.ts": given("planReadRow", "planReadRows") };
+    expect(await faults(plant({ ...FROM, [MODULE]: "export * from \"./more.ts\";\n" }))).toEqual([COPIED[0]?.replace("plan-read.ts", "more.ts") ?? "", ...COPIED]);
+    expect(await faults(plant({ [MODULE]: "const [a, b] = [1, 2];\nexport { a as planReadRow, b as plan_read_rows };\n" }))).toEqual(COPIED);
+    expect(await faults(plant({ [MODULE]: "export const { planReadRow, planReadRows } = { planReadRow: 1, planReadRows: 2 };\n" }))).toEqual(COPIED);
     expect(await faults(plant({ [MODULE]: given("planReadRow", "planReadRows", "more", "other") }))).toEqual([]);
     expect(await faults(plant({ [MODULE]: given("planReadRow") }))).toEqual([]);
   });

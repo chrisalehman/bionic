@@ -1,11 +1,12 @@
 // The one reading of a tree through the compiler, for the tests of the source: the tree of this repository or a planted one. What
-// more than one of them asks of it, its imports before all, is answered here.
+// more than one of them asks of it, its imports before all, is answered here. What a name stands for, where an import leads and what a
+// file gives out is the compiler's to say: each can be written in more forms than a reader of the text would think of.
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { type ArrowFunction, type FunctionDeclaration, type FunctionExpression, type Node, type SourceFile, SyntaxKind } from "typescript/ast";
+import { type Node, type SourceFile, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
-import { API, type Project } from "typescript/async";
+import { API, type Project, type Symbol as Named, SymbolFlags, type Type, TypeFlags } from "typescript/async";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 
 /** The folder of the program in the repository. */
@@ -30,6 +31,7 @@ export interface Source {
   /** From the tree's root. */
   readonly path: string;
   readonly file: SourceFile;
+  readonly imports: readonly Import[];
 }
 export interface Tree {
   readonly root: string;
@@ -47,13 +49,14 @@ export async function reading<T>(root: string, use: (tree: Tree) => Promise<T> |
     const config = join(root, PROGRAM, "tsconfig.json");
     const project = (await api.createSnapshot({ openProjects: [config] })).getConfiguredProject(config);
     if (project === undefined) throw new Error(`${config}: no project`);
-    const sources: Source[] = [];
+    const files: Pick<Source, "path" | "file">[] = [];
     for (const name of [...(await project.program.getSourceFileNames())].sort()) {
       const path = relative(root, name);
       if (path.startsWith("..") || path.includes("node_modules/") || path.endsWith(".d.ts")) continue;
       const file = await project.program.getSourceFile(name);
-      if (file !== undefined) sources.push({ path, file });
+      if (file !== undefined) files.push({ path, file });
     }
+    const sources = await withImports(project, files);
     const program = sources.filter(({ path }) => path.startsWith(PROGRAM));
     if (program.length === 0) throw new Error(`${root}: holds no program`);
     return await use({ root, project, sources, program });
@@ -63,7 +66,7 @@ export async function reading<T>(root: string, use: (tree: Tree) => Promise<T> |
 }
 
 /** Every node of a file, each before what stands in it. */
-export function nodesOf({ file }: Source): readonly Node[] {
+export function nodesOf({ file }: Pick<Source, "file">): readonly Node[] {
   const all: Node[] = [];
   const visit = (node: Node): void => {
     all.push(node);
@@ -110,48 +113,71 @@ function bindings(node: Node): { readonly names: readonly string[]; readonly typ
     return { names: ["*"], typesOnly: whole };
   }
   if (is.isExportDeclaration(node) && node.exportClause !== undefined && is.isNamedExports(node.exportClause)) return specifiers(node.exportClause.elements, node.isTypeOnly);
-  return { names: ["*"], typesOnly: is.isImportTypeNode(node) || (is.isExportDeclaration(node) && node.isTypeOnly) };
+  return { names: ["*"], typesOnly: is.isImportTypeNode(node) || is.isModuleDeclaration(node) || (is.isExportDeclaration(node) && node.isTypeOnly) };
 }
 
-/** Each import of a file: one at its top, one passed on, one in a type and one made while running. */
-export function importsOf(source: Source): readonly Import[] {
-  return nodesOf(source).flatMap((node): readonly Import[] => {
-    const named = (is.isImportDeclaration(node) || is.isExportDeclaration(node)) ? node.moduleSpecifier
-      : is.isImportTypeNode(node) ? (is.isLiteralTypeNode(node.argument) ? node.argument.literal : node.argument)
-      : is.isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword ? node.arguments[0]
-      : undefined;
-    if (named === undefined) return [];
-    const from = is.isStringLiteral(named) ? named.text : null;
-    return [{ node, from, file: from?.startsWith(".") === true ? join(dirname(source.path), from) : null, ...bindings(node) }];
-  });
+/** What a place of a file names as another file: an import at its top, one passed on, one in a type, one made while running, and a module that is added to. */
+function specifierOf(node: Node): Node | undefined {
+  if (is.isImportDeclaration(node) || is.isExportDeclaration(node)) return node.moduleSpecifier;
+  if (is.isImportTypeNode(node)) return is.isLiteralTypeNode(node.argument) ? node.argument.literal : node.argument;
+  if (is.isExternalModuleReference(node)) return node.expression;
+  if (is.isModuleDeclaration(node)) return is.isStringLiteral(node.name) ? node.name : undefined;
+  if (!is.isCallExpression(node)) return undefined;
+  const { expression: called } = node;
+  const loads = called.kind === SyntaxKind.ImportKeyword || (is.isIdentifier(called) && called.text === "require") || (is.isPropertyAccessExpression(called) && called.name.text === "require");
+  return loads ? node.arguments[0] : undefined;
+}
+/** The files with their imports. Where one leads the compiler says, as it knows a file by more than one spelling; a file it has not stands where the words say. */
+async function withImports(project: Project, files: readonly Pick<Source, "path" | "file">[]): Promise<readonly Source[]> {
+  const named = files.map((one) => nodesOf(one).flatMap((node) => {
+    const by = specifierOf(node);
+    return by === undefined ? [] : [{ node, by }];
+  }));
+  const all = named.flat().map(({ by }) => by);
+  const leadsTo = all.length === 0 ? [] : await project.checker.getSymbolAtLocation(all);
+  const pathOf = new Map(files.map(({ path, file }) => [file.path, path]));
+  const symbols = new Map(all.map((by, i) => [by, leadsTo[i]]));
+  return files.map((one, i) => ({
+    ...one,
+    imports: (named[i] ?? []).map(({ node, by }) => {
+      const from = is.isStringLiteral(by) || is.isNoSubstitutionTemplateLiteral(by) ? by.text : null;
+      const to = from === null ? undefined : symbols.get(by)?.declarations[0]?.path;
+      const found = to === undefined ? undefined : pathOf.get(to);
+      return { node, from, file: found ?? (from?.startsWith(".") === true ? join(dirname(one.path), from) : null), ...bindings(node) };
+    }),
+  }));
 }
 
 // ---- what a file gives out
 
 export interface Given {
   readonly name: string;
-  readonly node: Node;
-  /** The function it is, and null for any other value. */
-  readonly does: FunctionDeclaration | ArrowFunction | FunctionExpression | null;
+  readonly type: Type;
+  /** Where what the name stands for is declared: in this file, or in the one that passes it on to this. */
+  readonly declared: Node;
 }
 
-const isGiven = (node: { readonly modifiers?: Iterable<Node> }): boolean => [...(node.modifiers ?? [])].some((one) => one.kind === SyntaxKind.ExportKeyword);
+/** What a symbol stands for, behind the names it is passed on by. */
+export const behind = async ({ checker }: Project, symbol: Named): Promise<Named> => ((symbol.flags & SymbolFlags.Alias) === 0 ? symbol : checker.getAliasedSymbol(symbol));
 
-/** The values a file gives out by name. A type is none. */
-export function valuesOf({ file }: Source): readonly Given[] {
-  return [...file.statements].flatMap((one): readonly Given[] => {
-    if (is.isFunctionDeclaration(one) && isGiven(one) && one.name !== undefined) return [{ name: one.name.text, node: one, does: one }];
-    if (is.isClassDeclaration(one) && isGiven(one) && one.name !== undefined) return [{ name: one.name.text, node: one, does: null }];
-    if (is.isVariableStatement(one) && isGiven(one)) {
-      return [...one.declarationList.declarations].flatMap((each) => (is.isIdentifier(each.name) ? [{ name: each.name.text, node: each, does: functionIn(each.initializer) }] : []));
-    }
-    if (is.isExportDeclaration(one) && !one.isTypeOnly && one.exportClause !== undefined && is.isNamedExports(one.exportClause)) {
-      return [...one.exportClause.elements].filter((each) => !each.isTypeOnly).map((each) => ({ name: each.name.text, node: each, does: null }));
-    }
-    return [];
-  });
+/** The types a type may be, without the ones for there being none. */
+export async function partsOf(type: Type): Promise<readonly Type[]> {
+  const all = type.isUnionType() ? await type.getTypes() : [type];
+  return all.filter(({ flags }) => (flags & (TypeFlags.Null | TypeFlags.Undefined)) === 0);
 }
-const functionIn = (node: Node | undefined): Given["does"] => (node !== undefined && (is.isArrowFunction(node) || is.isFunctionExpression(node)) ? node : null);
+
+/** The values a file gives out, by the names it gives them, in whatever form it does. A type is none. */
+export async function valuesOf(project: Project, { file }: Source): Promise<readonly Given[]> {
+  const { checker } = project;
+  const module = await checker.getSymbolOfSourceFile(file.fileName);
+  const given = module === undefined ? [] : await checker.getExportsOfModule(module);
+  const all = await Promise.all(given.map(async (one): Promise<Given | null> => {
+    const real = await behind(project, one);
+    const declared = await (real.valueDeclaration ?? real.declarations[0])?.resolve(project);
+    return (real.flags & SymbolFlags.Value) === 0 || declared === undefined ? null : { name: one.name, type: await checker.getTypeOfSymbol(real), declared };
+  }));
+  return all.filter((one) => one !== null);
+}
 
 /** The functions a node stands in, from the nearest out. */
 export function functionsOver(node: Node): readonly Node[] {
@@ -170,9 +196,37 @@ function isValue(node: Node): boolean {
   if (is.isPropertyAssignment(up)) return up.initializer === node;
   return !(is.isImportSpecifier(up) || is.isPropertySignatureDeclaration(up) || is.isPropertyDeclaration(up) || is.isMethodDeclaration(up));
 }
+/** What a name stands for. In `{ name }` it is the member's name too, and the value is asked for. */
+export const standsFor = async ({ checker }: Project, name: Node): Promise<Named | undefined> =>
+  (is.isShorthandPropertyAssignment(name.parent) ? checker.getShorthandAssignmentValueSymbol(name.parent) : checker.getSymbolAtLocation(name));
 /** The names of a file that stand for a value the runtime gives: the language's own are among them. */
 export async function runtimeNames(project: Project, source: Source): Promise<readonly Node[]> {
   const names = nodesOf(source).filter((node) => is.isIdentifier(node) && isValue(node));
   const symbols = names.length === 0 ? [] : await project.checker.getSymbolAtLocation(names);
-  return names.filter((node, i) => textOf(source, node) === "globalThis" || symbols[i]?.declarations.some((one) => one.path.includes("/node_modules/") || one.path.includes("bundled:")) === true);
+  const given = await Promise.all(names.map(async (node, i) => {
+    const symbol = is.isShorthandPropertyAssignment(node.parent) ? await standsFor(project, node) : symbols[i];
+    return textOf(source, node) === "globalThis" || symbol?.declarations.some((one) => isRuntimes(one.path)) === true;
+  }));
+  return names.filter((_, i) => given[i] === true);
 }
+/** Whether a word stands where a member of something is named: after a dot, in brackets, or in a pattern that takes it out. */
+export function isMember(node: Node): boolean {
+  const up = node.parent;
+  if (is.isPropertyAccessExpression(up)) return up.name === node;
+  if (is.isElementAccessExpression(up)) return up.argumentExpression === node;
+  return is.isBindingElement(up) && (up.propertyName ?? up.name) === node;
+}
+/** Where a file takes a value of one other file: by an import, by a name passed on, or as a member of a whole module, through any file between. */
+export async function takenFrom(project: Project, source: Source, other: string): Promise<readonly Node[]> {
+  const names = nodesOf(source).filter((node) => (is.isIdentifier(node) || is.isStringLiteral(node))
+    && (isMember(node) || is.isImportSpecifier(node.parent) || is.isExportSpecifier(node.parent) || is.isImportClause(node.parent)));
+  const symbols = names.length === 0 ? [] : await project.checker.getSymbolAtLocation(names);
+  const taken = await Promise.all(symbols.map(async (one) => {
+    const real = one === undefined ? undefined : await behind(project, one);
+    return real !== undefined && (real.flags & SymbolFlags.Value) !== 0 && real.declarations.some(({ path }) => path === other);
+  }));
+  // `{ a as b }` names one thing twice.
+  return names.filter((node, i) => taken[i] === true && !((is.isImportSpecifier(node.parent) || is.isExportSpecifier(node.parent)) && node.parent.propertyName !== undefined && node.parent.name === node));
+}
+/** Whether a file the compiler knows is the language's or a package's, which declares what the runtime gives. */
+export const isRuntimes = (path: string): boolean => path.includes("/node_modules/") || path.includes("bundled:");

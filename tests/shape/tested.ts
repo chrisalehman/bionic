@@ -8,10 +8,10 @@ import { dirname, join } from "node:path";
 import type { Node } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { ROOT } from "../../tools/ts/sandbox.ts";
-import { MODULES } from "../../tools/ts/shell-places.ts";
+import { MODULES } from "../../tools/ts/modules.ts";
 import { OVER } from "./emptied.ts";
 import { FOLDERS } from "./imports.ts";
-import { importsOf, nodesOf, PROGRAM, reading, type Source } from "./program.ts";
+import { nodesOf, PROGRAM, reading, type Source } from "./program.ts";
 
 /** In the order of their imports. The wordings stand before the modules, for a module's test may ask how what its rules say is worded. */
 const PARTS = ["core", "formats", "messages", "system", ...MODULES.map((one) => `domain/${one}`)];
@@ -26,7 +26,11 @@ function subjectOf(files: readonly string[]): string | null {
 
 /** What reads the shell or a recording of it. */
 const OF_THE_SHELL = ["tools/ts/recorded.ts", "tools/ts/record.ts", "tests/compare/tool.ts"];
-const STARTS_A_SHELL = /["'`](?:\/(?:usr\/)?bin\/)?(?:ba|z|da)?sh["'`]/;
+const NAMES_A_SHELL = /["'`](?:\/(?:usr\/)?bin\/)?(?:env )?(?:ba|z|da)?sh(?: [^"'`]*)?["'`]/;
+/** What starts a shell without naming one. */
+const STARTS_ONE = new Set(["exec", "execSync", "$"]);
+const startsAShell = ({ file, imports }: Source): boolean =>
+  NAMES_A_SHELL.test(file.text) || /\bshell: true\b/.test(file.text) || imports.some(({ file: to, names }) => to === null && names.some((one) => STARTS_ONE.has(one)));
 
 /** The functions of a file that do something, each with the text it does it by. */
 const bodiesOf = (source: Source): readonly Node[] => nodesOf(source).flatMap((node) => (is.isFunctionLikeDeclaration(node) && "body" in node && node.body !== undefined ? [node.body] : []));
@@ -88,12 +92,12 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
     const all = new Set([path]);
     for (const one of all) {
       const source = byPath.get(one);
-      if (source !== undefined && follows(one)) for (const { file, typesOnly } of importsOf(source)) if (file !== null && !typesOnly) all.add(file);
+      if (source !== undefined && follows(one)) for (const { file, typesOnly } of source.imports) if (file !== null && !typesOnly) all.add(file);
     }
     return [...all];
   };
   const tests = sources
-    .filter(({ path, file }) => path.startsWith("tests/") && path.endsWith(".test.ts") && !path.startsWith("tests/shape/") && !STARTS_A_SHELL.test(file.text))
+    .filter((source) => source.path.startsWith("tests/") && source.path.endsWith(".test.ts") && !source.path.startsWith("tests/shape/") && !startsAShell(source))
     .filter(({ path }) => !reached(path, () => true).some((one) => OF_THE_SHELL.includes(one)))
     .map(({ path }) => ({ path, of: subjectOf(reached(path, (one) => one.startsWith("tests/"))) }));
   const asked = PARTS.flatMap((part) => {

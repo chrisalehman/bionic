@@ -43,6 +43,15 @@ describe("TESTED", () => {
     ["a part whose test starts a shell", {
       "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + Number(spawnSync("/bin/sh", ["-c", "exit 0"]).status)).toBe(4); });\n`,
     }, NONE],
+    ["a part whose test starts a shell by what it is asked to run", {
+      "tests/plan.test.ts": `import { execSync } from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + execSync("printf 1").length).toBe(5); });\n`,
+    }, NONE],
+    ["a part whose test asks for a shell", {
+      "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + Number(spawnSync("exit 0", { shell: true }).status)).toBe(4); });\n`,
+    }, NONE],
+    ["a part whose test names a shell with its words", {
+      "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + "env bash -c true".split(" ").length + Number(spawnSync("true").status)).toBe(8); });\n`,
+    }, NONE],
     ["a part whose tests pass when it does nothing", {
       "tests/plan.test.ts": `${TAKES}test("a", () => { expect(typeof half(double(FOUR))).not.toBe("string"); });\n`,
     }, ["domain/plan: its tests pass when it does nothing: tests/plan.test.ts"]],

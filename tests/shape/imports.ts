@@ -1,8 +1,8 @@
 // The order of the imports: which folder of the program may import which, and which module of the domain which. An import against it
 // is how two parts come to need each other.
 import { relative } from "node:path";
-import { MODULES } from "../../tools/ts/shell-places.ts";
-import { importsOf, PROGRAM, reading, shown, type Source } from "./program.ts";
+import { MODULES } from "../../tools/ts/modules.ts";
+import { PROGRAM, reading, shown, type Source } from "./program.ts";
 
 interface May {
   readonly import: readonly string[];
@@ -64,19 +64,18 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
   const found: string[] = [];
   const edges = new Map<string, ReadonlySet<string>>();
   for (const source of program) {
-    const all = importsOf(source);
-    edges.set(source.path, new Set(all.flatMap(({ file }) => (file === null ? [] : [file]))));
-    found.push(...faultsIn(source, all));
+    edges.set(source.path, new Set(source.imports.flatMap(({ file }) => (file === null ? [] : [file]))));
+    found.push(...faultsIn(source));
   }
   const circle = inCircles(edges);
   return circle.length === 0 ? found : [...found, `imports go round in a circle: ${circle.join(", ")}`];
 });
 
-function faultsIn(source: Source, all: ReturnType<typeof importsOf>): readonly string[] {
+function faultsIn(source: Source): readonly string[] {
   if (source.path === ENTRY) return [];
   const from = placeOf(source.path);
   if (from === null) return [`${source.path}: stands in none of the program's folders`];
-  return all.flatMap(({ node, from: written, file, typesOnly }) => {
+  return source.imports.flatMap(({ node, from: written, file, typesOnly }) => {
     if (written === null) return [shown(source, node, "an import that names no file")];
     const said = file?.startsWith(PROGRAM) === true ? why(from, file, typesOnly) : null;
     return said === null ? [] : [shown(source, node, said)];

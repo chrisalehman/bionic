@@ -1,0 +1,4 @@
+// An operation that writes a line itself, with the writer a module of the formats passes on.
+import { line } from "../formats/records/second.ts";
+
+export const kept = (step: number): string => line({ step });

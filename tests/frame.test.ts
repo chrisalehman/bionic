@@ -6,7 +6,7 @@ import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { type Project, type Type, TypeFlags } from "typescript/async";
 import { ROOT } from "../tools/ts/sandbox.ts";
-import { importsOf, nodesOf, plant, PROGRAM, reading, runtimeNames, shown, type Source, textOf } from "./shape/program.ts";
+import { nodesOf, plant, PROGRAM, reading, runtimeNames, shown, type Source, textOf } from "./shape/program.ts";
 
 // ---- what the compiler says, and what it does not
 
@@ -58,8 +58,8 @@ async function forms(project: Project, source: Source): Promise<string[]> {
     for (const asked of questions(node)) typed.push([asked, async (type) => ((await isNumber(type)) ? "a status or a number is asked as if it were true or false" : undefined)]);
     if (is.isExpressionStatement(node)) typed.push([node.expression, async (type) => ((await type.getSymbol())?.name === "Promise" ? "a promise nobody awaits" : undefined)]);
   }
-  for (const { node, from, file: named } of inProgram ? importsOf(source) : []) {
-    if (is.isCallExpression(node)) say(node, "an import made while running");
+  for (const { node, from, file: named } of inProgram ? source.imports : []) {
+    if (is.isCallExpression(node) || is.isExternalModuleReference(node)) say(node, "an import made while running");
     if (bunless && from !== null && /^bun(:|$)/.test(from)) say(node, BUNS);
     if (named?.startsWith(PROGRAM) === false) say(node, "a module from outside the program's folder does not ship with it");
   }

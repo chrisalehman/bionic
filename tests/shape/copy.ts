@@ -35,17 +35,17 @@ const PLACE = new RegExp(`(?:^|[^\\w/-])(?:${PROGRAM}|(?:${Object.keys(FOLDERS).
 /** The lines from which a file is a table of them, and no sentence or comment that speaks of one. */
 const A_TABLE = 3;
 
-export const faults = (root: string): Promise<readonly string[]> => reading(root, ({ program }) => {
+export const faults = (root: string): Promise<readonly string[]> => reading(root, async ({ project, program }) => {
   const functions = shellFunctions();
-  const copies = program.flatMap((source) => {
-    const names = valuesOf(source).map(({ name }) => bare(name));
+  const copies = (await Promise.all(program.map(async (source) => {
+    const names = (await valuesOf(project, source)).map(({ name }) => bare(name));
     return [...functions].filter(([, theirs]) => {
       const own = new Set(theirs.map(bare));
       const shared = names.filter((name) => own.has(name)).length;
       // One name alone is a word two writers may both have chosen.
       return shared > 1 && shared * 2 > names.length;
     }).map(([file]) => `${source.path}: gives out the functions of ${file}`);
-  });
+  }))).flat();
   // A name of one word is a word of any sentence.
   const all = new Set([...functions.values()].flat().filter((name) => name.includes("_")));
   const tables = written(root).filter((path) => {

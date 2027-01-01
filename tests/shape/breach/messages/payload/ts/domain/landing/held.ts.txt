@@ -1,0 +1,2 @@
+// A sentence put together of pieces that are none by themselves.
+export const held = (task: string): string => ["The task", task, "waits for another."].join(" ");

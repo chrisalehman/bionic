@@ -14,6 +14,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { MODULES } from "./modules.ts";
 import { fileAt, filesAt, FINAL_BUILD } from "./recorded.ts";
 import { ROOT } from "./sandbox.ts";
 
@@ -458,8 +459,6 @@ export function placesIn(files: readonly (readonly Command[])[]): readonly Place
 
 // ---- the files
 
-/** The modules of the domain that hold rules, in the order they are built. */
-export const MODULES = ["shell-command", "plan", "run", "agents", "evidence", "admission", "steps", "landing", "permissions", "install", "report", "monitor", "close-out"] as const;
 /** The files of places: one a module, and one for the places that have none yet. */
 export const LISTS = [...MODULES, "unplaced"] as const;
 export type List = (typeof LISTS)[number];

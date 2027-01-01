@@ -1,3 +1,7 @@
 trimmed in payload/ts/core/text/trimmed.ts: stands in the folder and not in the list
 fields in payload/ts/core/text/fields.ts: its need is what a tool does
+payload/ts/domain/plan/clause.ts:2: a helper for text that is not on the list: squeezed = (text: string): string => text.trim()
+payload/ts/domain/plan/held.ts:1: a helper for text that is not on the list: first: (text: string): string => text.slice(0, 1)
+payload/ts/domain/plan/renamed.ts:1: a helper for text that is not on the list: folded = (text: string): string => text.toLowerCase()
 payload/ts/domain/plan/squeezed.ts:2: a helper for text that is not on the list: export function squeezed(text: string): string {
+payload/ts/domain/plan/standard.ts:1: a helper for text that is not on the list: export default (text: string): string => text.trimEnd();

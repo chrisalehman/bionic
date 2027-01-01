@@ -19,11 +19,29 @@ describe("PURE", () => {
     ["the global object in a module", "export const a = (): unknown => globalThis;"],
     ["a stream of text in a module", "export const a = (): unknown => new TextDecoderStream();"],
     ["a signal that waits for the clock in a module", "export const a = (): unknown => AbortSignal.timeout(5);"],
+    ["the process as a member of something else", "export const a = (): unknown => ({ process });"],
+    ["what the file knows of itself", "export const a = (): string => import.meta.url;"],
+    ["what the file can load by itself", "export const a = (): unknown => import.meta.require(\"node:fs\");"],
+    ["a module that is required", "export const a = (): unknown => require(\"node:fs\");"],
+    ["chance in brackets", "export const a = (): number => Math[\"random\"]();"],
+    ["chance by another name", "const { random } = Math;\nexport const a = (): number => random();"],
+    ["all that counts, handed on", "export const a = (): unknown => Math;"],
+    ["the machine's language", "export const a = (b: string, c: string): number => b.localeCompare(c);"],
+    ["the machine's language in brackets", "export const a = (b: number): string => b[\"toLocaleString\"]();"],
+    ["a maker of functions", "export const a = (): unknown => \"\".constructor;"],
+    ["a name the file says is there", "declare const Bun: { readonly version: string };\nexport const a = (): string => Bun.version;"],
+    ["a function the file says is there", "declare function fetch(from: string): unknown;\nexport const a = (): unknown => fetch(\"\");"],
+    ["the types of a module of the system", "import type { Stats } from \"node:fs\";\nexport const a = (one: Stats): number => one.size;"],
+    ["a module of the system passed on", "export { readFileSync } from \"node:fs\";"],
   ];
   const allowed = `export interface Kept { readonly at: string; process: string }
 export const known = (k: Kept): string => (k.process === "" ? "Date" : k.process.slice(1));
 export const most = (n: number): number => (Number.isInteger(n) ? Math.max(n, 2) : 0);
 export const decoded = (bytes: Uint8Array): string => new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+declare const marked: unique symbol;
+export type Marked = string & { readonly [marked]: true };
+export const words = { Math: 1, random: 2, process: 3 };
+export const sum = words.random + words.process;
 export const ended = (): boolean => { const one = new AbortController(); one.abort(); return one.signal.aborted; };
 `;
   test("each way to the machine is found, and only it", async () => {
@@ -49,6 +67,8 @@ export const ended = (): boolean => { const one = new AbortController(); one.abo
   });
 
   test("a part that decides may not take even a type from the system folder, and what serves a call may", async () => {
+    const passes = "export type { Clock } from \"../system/clock.ts\";\n";
+    expect(await faults(plant({ "payload/ts/system/clock.ts": "export interface Clock { readonly passed: () => number }\n", "payload/ts/core/a.ts": passes }))).toEqual([`payload/ts/core/a.ts:1: what decides is handed what the system folder reads: ${passes.trim()}`]);
     const takes = "import type { Clock } from \"../system/clock.ts\";\nexport const a = (clock: Clock): number => clock.passed();\n";
     const found = await faults(plant({
       "payload/ts/system/clock.ts": "export interface Clock { readonly passed: () => number }\n",
