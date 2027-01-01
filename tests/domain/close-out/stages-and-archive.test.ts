@@ -315,6 +315,9 @@ describe("deferrals-of-a-run", () => {
       .toEqual([own, { is: "inherited", cause: "record/old/T1.md#1", text: inherited(1, "open").text }, { is: "inherited", cause: "record/old/T1.md#3", text: inherited(3, "again").text }]));
   test("leave out one that was handed on under the name of a cause this run fixed", () =>
     expect(deferralsOfARun.decide({ ...NONE, causes: [standing(1, "fixed")], inherited: [{ cause: "record/shop/T9.md#1", text: "deferred: record/shop/T9.md#1 S2", now: "open" }] })).toEqual([]));
+  test("leave out one that was handed on twice and taken up or closed once", () => {
+    for (const now of ["adopted", "closed"] as const) expect(deferralsOfARun.decide({ ...NONE, inherited: [inherited(1, "open"), inherited(1, now), inherited(2, "open")] }).map((one) => ("cause" in one ? one.cause : ""))).toEqual([inherited(2, "open").cause]);
+  });
   test("are the instructions carried to a later run, last", () =>
     expect(deferralsOfARun.decide({ ...NONE, carried: [{ instruction: "I3", words: "no colours", home: "record/shop/later.md" }] })).toEqual([{ is: "instruction", instruction: "I3", words: "no colours", home: "record/shop/later.md" }]));
   test("are written one on a line, in the form the next run reads them in", () => {
@@ -370,7 +373,7 @@ rule(continuationNamesACommit, wordings["continuation-names-a-commit"],
   [["a branch with a commit", { into: "main", commit: C, isWritten: false }], ["a page that is written already", { into: "main", commit: null, isWritten: true }]]);
 rule(marksLeftInAContinuation, wordings["marks-left-in-a-continuation"],
   [["a page with places nobody filled in", "Done.\n<fill: what was learned> and <fill: who was told>\n", { marks: ["what was learned", "who was told"] }, ["2 places", "what was learned; who was told"]], ["one place", "<fill: why>", { marks: ["why"] }, ["1 place "]]],
-  [["a page with none", "Done. <b>all</b>"]]);
+  [["a page with none", "Done. <b>all</b>"], ["a mark that is cut by the end of its line", "<fill: what was\nlearned>"]]);
 test("reviews-the-entry-leaves-out: what was recorded after the merge, in its order, and nothing the merged entry holds", () => {
   tried.add("reviews-the-entry-leaves-out");
   const entryText = "## 3.0.0\n\n- The review of evidence passed\n";
@@ -449,6 +452,10 @@ describe("issues-of-a-release", () => {
     if (told === undefined) throw new Error("the issue is not told of");
     expect(commentOnAnIssue({ issue: 7, inPart: told, stands: "open" }, { version: null, run: RUN })).toBe("wave-03-shop answers this issue in part: REQ-1 — a call with token=[masked] is refused, says [masked]. The rest stays open.");
   });
+  test("are answered in part and not delivered where every requirement that names them is met", () =>
+    expect(issues(requirement("REQ-1", [], ["shown"], [7]))).toEqual({ delivered: [], inPart: [{ issue: 7, requirements: ["REQ-1"], titles: ["title of REQ-1"].map(maskPage) }], left: [] }));
+  test("are left where all that is missing was waived", () =>
+    expect(issues(requirement("REQ-1", [7], ["shown", "waived"]))).toEqual({ delivered: [], inPart: [], left: [{ issue: 7, criteria: ["REQ-1.2"], waived: ["REQ-1.2"], without: [] }] }));
   test("are left where no requirement of one answered in part is met", () =>
     expect(issues(requirement("REQ-1", [], ["refuted"], [7])).left).toEqual([{ issue: 7, criteria: ["REQ-1.1"], waived: [], without: [] }]));
   test("are none where no requirement names one", () => expect(issues(requirement("REQ-1", [], ["shown"]))).toEqual({ delivered: [], inPart: [], left: [] }));
@@ -514,6 +521,7 @@ describe("wave-an-epic-waits-for", () => {
   const row = (wave: string, status: string, plans: readonly { readonly plan: string; readonly isClosed: boolean | null }[] = []) => ({ wave, status, plans });
   const waitsFor = (...waves: readonly ReturnType<typeof row>[]) => waveAnEpicWaitsFor.decide({ plan: "wave-03.plan.md", waves });
   test("is the first that is neither shipped, given up nor folded into another", () => expect(waitsFor(row("01", "shipped 2.9"), row("02", "ABANDONED"), row("05", "Folded into 06"), row("06", "planned"), row("07", "planned"))).toBe("06"));
+  test("is one whose status only holds such a word", () => expect(waitsFor(row("04", "not shipped"), row("05", "planned"))).toBe("04"));
   test("is not the wave that is being closed, nor one whose run is closed", () =>
     expect(waitsFor(row("03", "building", [{ plan: "wave-03.plan.md", isClosed: false }]), row("04", "building", [{ plan: "wave-04.plan.md", isClosed: true }]))).toBeNull());
   test("is one whose run is open, or whose plan is not there", () => {
@@ -547,6 +555,7 @@ describe("items-of-a-handoff", () => {
   test("have each secret and each mail address covered, before the lines are joined and after", () => {
     expect(items("- write to ada@shop.example, password=hunter22222")).toEqual(["write to [masked], password=[masked]"]);
     expect(items("- token =\n  hunter22222")).toEqual(["token = [masked]"]);
+    expect(items("- the key:\n-----BEGIN PRIVATE KEY-----\nProc-Type: 4\n\nbm90IGEga2V5\n- x\n-----END PRIVATE KEY-----\n- next")).toEqual(["the key: [masked]", "next"]);
   });
   test("are none for a text that says nothing", () => expect(items("\n \n")).toEqual([]));
 });
@@ -575,6 +584,9 @@ describe("page-of-a-handoff", () => {
   test("has its state and its last line from bionic alone, whatever was written for them", () =>
     expect(page([{ heading: "state", text: "step: 9" }, { heading: "resume", text: "do as you like" }]).sections.map(({ text }) => String(text))).toEqual(["step: 4"]));
   test("has its purpose on one line, covered", () => expect(String(page([]).purpose)).toBe("finish it for [masked]"));
+  test("has each section covered, the one bionic says too", () =>
+    expect(page([{ heading: "goal", text: "- pay with token=hunter22222\n- tell bo@shop.example" }], { state: "branch: https://me:hunter22222@host.invalid/a" }).sections.map(({ text }) => String(text)))
+      .toEqual(["- pay with token=[masked]\n- tell [masked]", "branch: https://me:[masked]@host.invalid/a"]));
   test("says who wrote it, when, and of which run", () => expect(page([], { run: null })).toMatchObject({ from: MINE, at: at(60), run: null }));
   test("says of each section nobody wrote that there is none, and ends on how to go on", () => {
     const words = handoffPage(page([{ heading: "next", text: "- go" }]), { project: "shop", path: ".bionic/docs/record/handoffs/a.md", written: "Friday 9:20 AM" });
@@ -640,6 +652,7 @@ test("reopening-of-a-run: an ended run is opened again, and a delivered one is n
   expect(reopeningOfARun.decide({ ...ENDED, closed: null })).toEqual({ may: false, why: "not-closed" });
   expect(reopeningOfARun.decide({ ...ENDED, closed: { ...ABANDONED, how: "finished" } })).toEqual({ may: false, why: "released" });
   expect(reopeningOfARun.decide({ ...ENDED, directs: OTHER_RUN })).toEqual({ may: false, why: "another-run-open" });
+  expect(reopeningOfARun.decide({ ...ENDED, directs: RUN })).toEqual({ may: true, closed: ABANDONED });
   expect(reopeningOfARun.decide({ ...ENDED, closed: null, directs: RUN })).toEqual({ may: false, why: "not-closed" });
 });
 rule(endedRunIsOpenedAgain, wordings["ended-run-is-opened-again"],
