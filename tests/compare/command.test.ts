@@ -84,6 +84,7 @@ const DRAWN = some(34, 700, (pick, below) => Array.from({ length: 1 + below(4) }
 /** What a shell is fed by another name of its input, or with a whole group, and programs in front that are handed a text or write a file. */
 const FED = [
   "echo 'git push' | cat /dev/stdin | sh", "echo 'git push' | cat -u | sh", "echo 'git push' | sed -n p /dev/stdin | sh", "echo 'git push' | sh /dev/fd/0", "sh /dev/fd/3 3<<< 'git push'",
+  "echo 'git push' | bash +eo pipefail", "bash -oc pipefail 'git push'", "echo 'git push' | bash -C", "bash +c 'git push'", "fish -d 3 -c 'rm a'", "bash -oe pipefail tests/run.sh",
   "echo ls | { sh; } <<< 'git push'", "echo ls | sh <<< 'git push'", "(sh) <<< 'rm a'", "while sh; do true; done <<< 'git push'",
   "script -qc 'git push' /dev/null", "script /dev/null git push", "script -q a -c 'rm b'", "eval -- git push", "timeout .5 git push",
   "/usr/bin/time -o a ls b", "time -ao a ls b", "env -C /x rm a > b", "env -P /a ls b",
@@ -223,6 +224,8 @@ const MISSED = "the shell misses what runs, by another name of an input, by what
 /** The new code says all the shell says, and more: a line that names no command, or an option for one, is what the shell says where it missed one. */
 const isMissed = where(({ text, shell, own }) => FED.some((one) => one === text) && own.length >= shell.length && shell.every((line) => own.includes(line) || / none$|^--·/.test(line)));
 const LONE = "the shell takes a `-` or a `+` that stands alone for the script a shell is given";
+const ITS_OPTIONS = "the shell takes the value of a shell's own option for the script or the text, or a word for its script where the shell reads none";
+const isOptions = where(({ text }) => /(?:^|\| )bash (?:-o[a-z]|\+c|-s|-C)/.test(text));
 const isLone = where(({ text }) => /^bash [-+] /.test(text));
 const isPlus = where(({ text }) => /\bbash \+\w/.test(text));
 
@@ -236,12 +239,14 @@ const CAUSES: readonly Cause[] = [
   { of: "words", name: "the shell loses what follows a here-document that opens a bracket", shown: 1, without: where(({ text, shell, own }) => /(?<!<)<<(?!<)/.test(text) && shell.length < own.length && shell.every((line, at) => line === own[at])) },
   { of: "words", name: "the shell leaves out what `find` runs", shown: 11, without: ({ text, shell, again }) => ({ shell, own: again(withoutFind(readCommand({ raw: text }))) }) },
   { of: "words", name: NOT_READ, shown: 29, without: where(isUnread) },
-  { of: "words", name: MISSED, shown: 10, without: isMissed },
+  { of: "words", name: MISSED, shown: 13, without: isMissed },
+  { of: "words", name: ITS_OPTIONS, shown: 2, without: isOptions },
 
   { of: "files", name: "the shell takes the value of an option for a path, where the option stands in one word with others", shown: 17, without: ({ text, shell, own }) => ({ shell: text.includes("mkdir -pm 700") ? shell.filter((line) => line !== "W /w/700") : shell, own }) },
+  { of: "files", name: ITS_OPTIONS, shown: 1, without: isOptions },
   { of: "files", name: "the new code names an option that stands behind a file too, for some programs take it for one", shown: 8, without: both((lines) => lines.filter((line) => !/^\w+ \/w\/-/.test(line))) },
   { of: "files", name: "both doubt, and the new code names what is sure beside it", shown: 175, without: where(({ shell, own }) => doubted(shell) && doubted(own) && sure(shell).every((line) => own.includes(line))) },
-  { of: "files", name: "the shell doubts what the new code reads", shown: 27, without: where(({ shell, own }) => doubted(shell) && !doubted(own) && sure(shell).every((line) => own.includes(line))) },
+  { of: "files", name: "the shell doubts what the new code reads", shown: 28, without: where(({ shell, own }) => doubted(shell) && !doubted(own) && sure(shell).every((line) => own.includes(line))) },
   { of: "files", name: "no shell reads the whole of the text, and the new code alone doubts it", shown: 24, without: where((one) => isUnread(one) && !doubted(one.shell) && doubted(one.own) && one.shell.every((line) => one.own.includes(line))) },
   { of: "files", name: "the new code alone doubts a `cd` with two words", shown: 10, without: only("folder-not-known") },
   { of: "files", name: "the new code alone doubts an option the program does not have", shown: 3, without: only("does-more") },
@@ -249,19 +254,21 @@ const CAUSES: readonly Cause[] = [
 
   { of: "files", name: "the new code knows no folder where a way out was taken for certain", shown: 2, without: where(({ text, own }) => /(?:^|[;\n] ?)exit 1(?:\n| \|\| |; )/.test(text) && doubted(own)) },
 
-  { of: "places", name: INNER, shown: 80, without: flatly },
+  { of: "places", name: INNER, shown: 83, without: flatly },
   { of: "places", name: "the shell gives up on a move the new code follows", shown: 31, without: ({ shell, own }) => ({ shell, own: own.map((line, at) => (/ moving$/.test(shell[at] ?? "") && / \//.test(line) ? shell[at] ?? "" : line)) }) },
   { of: "places", name: PERHAPS, shown: 4, without: certainly },
   { of: "places", name: PLUS, shown: 1, without: isPlus },
   { of: "places", name: LONE, shown: 2, without: isLone },
-  { of: "places", name: MISSED, shown: 2, without: isMissed },
+  { of: "places", name: MISSED, shown: 3, without: isMissed },
+  { of: "places", name: ITS_OPTIONS, shown: 2, without: isOptions },
 
   { of: "places", name: "the new code knows no folder where a way out was taken for certain", shown: 1, without: where(({ text, own }) => /(?:^|[;\n] ?)exit 1(?:\n| \|\| |; )/.test(text) && own.some((line) => line.endsWith(FAR))) },
 
-  { of: "kinds", name: INNER, shown: 5, without: flatly },
+  { of: "kinds", name: INNER, shown: 4, without: flatly },
   { of: "kinds", name: "of a text that is handed to a shell the shell names one kind alone", shown: 1, without: where(({ text, shell, own }) => /\bbash -c /.test(text) && shell.length === 1 && shell.every((kind) => own.includes(kind))) },
   { of: "kinds", name: PERHAPS, shown: 4, without: certainly },
   { of: "kinds", name: LONE, shown: 2, without: isLone },
+  { of: "kinds", name: ITS_OPTIONS, shown: 3, without: isOptions },
   { of: "kinds", name: PLUS, shown: 1, without: isPlus },
   { of: "kinds", name: "the shell takes `run.sh` for the runner of the tests in any folder, once one was changed", shown: 1, without: where(({ text, own }) => /\|\| bash run\.sh/.test(text) && !own.includes("suite")) },
   { of: "kinds", name: NOT_READ, shown: 1, without: where(isUnread) },
@@ -270,7 +277,7 @@ const CAUSES: readonly Cause[] = [
   { of: "git", name: "the shell gives a remote only the shell knows as it was typed", shown: 1, without: both((lines) => lines.map((line) => line.replace(/^push \$\w+ /, "push  "))) },
   { of: "git", name: "the shell gives a reference only the shell knows as it was typed, beside the one it cannot name", shown: 20, without: ({ shell, own }) => ({ shell: shell.map((line) => line.replace(/ (\$\w+):\1 /, " ")), own }) },
   { of: "git", name: NOT_READ, shown: 1, without: where(isUnread) },
-  { of: "git", name: MISSED, shown: 9, without: isMissed },
+  { of: "git", name: MISSED, shown: 12, without: isMissed },
 ];
 
 /** The fewest causes that, taken away one after the other, leave the two the same. Undefined where no one and no two of them do. */
@@ -326,7 +333,7 @@ describe("COMMAND", () => {
     expect({
       collected: collected().length, words: told("words", /./), deletes: told("files", /^D /), writes: told("files", /^W /), reads: told("files", /^RR? /), doubts: told("files", /^\?/),
       places: told("places", / \//), tests: told("kinds", /^suite$/), heavy: told("kinds", /^(?:browser|compile|check)$/), pushes: told("git", /^push /), stages: told("git", /^add/),
-    }).toEqual({ collected: 1396, words: 2245, deletes: 165, writes: 333, reads: 326, doubts: 1914, places: 711, tests: 298, heavy: 98, pushes: 286, stages: 39 });
+    }).toEqual({ collected: 1396, words: 2251, deletes: 165, writes: 333, reads: 326, doubts: 1919, places: 711, tests: 298, heavy: 98, pushes: 287, stages: 39 });
   }, WAIT);
   const TITLES = {
     words: "the words of each simple command", files: "the files the commands touch", places: "where the first test and the first command of git's run", kinds: "the kind of each command", git: "what a push sends and what a commit takes in",

@@ -3,8 +3,8 @@
 // its own. It refuses nothing: how much doubt a command may hold is for each guardrail to say.
 import type { RawText } from "../../core/calls.ts";
 import { ASSIGNS, type Command, commandsOf, type Compound, type Held, type Place, type Read, readOf, type Redirected, type Scan, type Word } from "../../core/command-words.ts";
-import { isListed, optionsIn } from "./options.ts";
-import { AS_TYPED, FEEDS, type Front, FRONTS, SHELLS, SSH_TAKES } from "./programs.ts";
+import { isListed, optionsIn, type ShellText, type ShellWords, shellWords } from "./options.ts";
+import { AS_TYPED, FEEDS, type Front, FRONTS, SSH_TAKES } from "./programs.ts";
 import type { Argument, Assignment, GivenWord, ParsedCommand, PrefixCommand, Redirection, ShellCommand, Unread } from "./types.ts";
 
 /** A text handed to a shell inside a text handed to a shell is read, and no third one. */
@@ -88,11 +88,12 @@ function started(words: readonly Argument[], from: number): Started | undefined 
   return { prefix: { program, arguments: words.slice(from + 1, at) }, next: at, text: isText(words[at]) ? textOf(words.slice(at), front) : undefined, doubts };
 }
 
+/** What stands in a word behind so many of its letters. */
+const readBehind = ({ word: { read: { text, places } } }: Argument, skipped: number): Read => ({ text: text.slice(skipped), places: places.slice(skipped) });
+
 /** The text an option of a program in front hands on, and the words that are added to it. */
 function textOf([option, ...words]: readonly Argument[], { text: form, oneText }: Front): Handed {
-  const { text, places } = option?.word.read ?? { text: "", places: [] };
-  const skipped = form?.exec(text)?.[0].length ?? 0;
-  const attached = { text: text.slice(skipped), places: places.slice(skipped) };
+  const attached = option === undefined ? joined([], "") : readBehind(option, form?.exec(option.word.read.text)?.[0].length ?? 0);
   const own = attached.text === "" ? [] : [attached];
   if (oneText === true) return own[0] === undefined && words[0] !== undefined ? fromWord(words[0]) : { text: own[0] ?? joined([], ""), doubt: null };
   const all = joined([...own, ...words.map(({ word }) => word.read)], " ");
@@ -253,30 +254,15 @@ function scriptIn(one: Argument, reads: Inputs): Handed | undefined {
   return held?.by === "<(" && held.commands !== null ? seenFrom(one, printed(held.commands)) : undefined;
 }
 
-/** What a shell runs. */
-function shellText(words: readonly Argument[], reads: Inputs): Handed | undefined {
-  let [at, text, lines] = [0, false, false];
-  for (let one = words[at]; isGiven(one); one = words[at]) {
-    const { value } = one;
-    at += 1;
-    if (value === "--" || value === "-") break;
-    // A `+` alone is an option that changes nothing.
-    if (value === "+") continue;
-    if (value === "--version" || value === "--help") return undefined;
-    if (/^(?:[-+][oO]|--rcfile|--init-file|--emulate)$/.test(value)) at += 1;
-    else if (/^(?:-C|--command|--init-command)$/.test(value)) text = true;
-    else if (/^-[^-]/.test(value)) {
-      if (value.includes("c")) text = true;
-      else if (value.includes("s")) lines = true;
-      if (/[oO]$/.test(value)) at += 1;
-    } else if (!/^[-+]./.test(value)) {
-      at -= 1;
-      break;
-    }
-  }
-  const one = words[at];
-  if (text) return one === undefined ? undefined : fromWord(one);
-  return one === undefined || lines ? reads(0) : scriptIn(one, reads);
+/** What a shell runs. Undefined where that is nothing, or the lines of a file, which are no part of the command. */
+function shellText(shell: Argument, { texts, input: isRead, script, doubt }: ShellWords, reads: Inputs): Handed | undefined {
+  const own = ({ word, skipped }: ShellText): Handed => (skipped === 0 ? fromWord(word) : { text: readBehind(word, skipped), doubt: null });
+  const perhaps = script !== null && doubt === script.file;
+  const scripted = script === null ? undefined : scriptIn(script.file, reads);
+  const all = [...texts.map(own), ...(isRead ? [reads(0)] : []), ...(scripted === undefined ? [] : [scripted])].filter(({ text }) => !perhaps || text !== null);
+  if (all.length === 0) return doubt === null || perhaps ? undefined : unknown(doubt);
+  const whole = together(all, shell);
+  return doubt === null ? whole : { text: whole.text, doubt };
 }
 
 /** Past the options of `ssh`, from a place among its words. */
@@ -305,7 +291,8 @@ function handed([program, ...words]: readonly Argument[], reads: Inputs): Handed
     if (name === "eval") return own.length > 1 ? fromWords(own) : fromWord(first);
     return !ended && isGiven(first) && first.value.startsWith("-") ? unknown(first) : scriptIn(first, reads);
   }
-  if (SHELLS.has(name)) return shellText(words, reads);
+  const told = shellWords(name, words);
+  if (told !== undefined) return shellText(program, told, reads);
   if (name === "ssh") {
     // It takes options on both sides of the machine's name.
     const told = words.slice(pastOptions(words, pastOptions(words, 0) + 1));

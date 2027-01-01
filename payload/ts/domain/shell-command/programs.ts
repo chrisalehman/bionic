@@ -56,7 +56,51 @@ export const FRONTS: ReadonlyMap<string, Front> = new Map<string, Front>(([
   ["uv", { takes: "--with -w -p --python --project --directory --extra --group --env-file", alone: "--all-extras --all-groups --frozen --isolated --locked --no-cache --no-dev --no-sync --offline --quiet --verbose -n -q -v", verbs: "run" }],
 ] satisfies [string, Front][]).flatMap(([names, front]) => names.split(" ").map((name) => [name, front])));
 
-export const SHELLS: ReadonlySet<string> = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash", "mksh", "fish", "csh", "tcsh"]);
+/** How a shell reads its own words. A letter behind a `+` is another option than the same one behind a `-`. */
+export interface ShellOptions extends Options {
+  /** Those with which it runs a text: the option's own value where it takes one, else the first word behind them all. */
+  readonly text: string;
+  /** Those with which it runs a text of theirs first, and then what it would run without them. */
+  readonly before?: string;
+  /** Those with which it reads its input, whatever stands behind them. */
+  readonly input: string;
+  /** Those that only make it tell of itself. */
+  readonly asks: string;
+  /** Behind one of these no option is read, as behind a `--`. */
+  readonly ends?: string;
+  /** Each of its settings is an option by its whole name too, as in `--no-rcs`. */
+  readonly byName?: true;
+  /** Where it finds no script of the name it is given, it runs that name as a text. */
+  readonly orText?: true;
+}
+
+const BASH_NAMES = "--debug --debugger --dump-po-strings --dump-strings --login --noediting --noprofile --norc --posix --pretty-print --protected --restricted --verbose --wordexp";
+
+/** The shells by name, those side by side read alike. An option of no list is one the shell refuses, or one that nobody here knows. */
+export const SHELL_OPTIONS: ReadonlyMap<string, ShellOptions> = new Map<string, ShellOptions>(([
+  // This one takes its long options behind one `-` too. A `sh` is this one or the next, which refuses what it does not know.
+  ["bash sh", {
+    takes: "--rcfile --init-file -rcfile -init-file", next: "-o -O",
+    alone: `-a -b -c -e -f -h -i -k -l -m -n -p -r -s -t -u -v -x -B -C -D -E -H -I -P -T ${BASH_NAMES} ${BASH_NAMES.replaceAll("--", "-")}`,
+    text: "-c +c", input: "-s +s", asks: "--version --help -version -help",
+  }],
+  ["dash ash", { takes: "", next: "-o", alone: "-a -b -c -e -f -h -i -l -m -n -p -s -u -v -x -C -E -I -V", text: "-c +c", input: "-s", asks: "--version --help" }],
+  ["zsh", {
+    takes: "-o --emulate",
+    alone: "-a -b -c -d -e -f -g -h -i -k -l -m -n -p -r -s -t -u -v -w -x -y -B -C -D -E -F -G -H -I -J -K -L -M -N -O -P -Q -R -S -T -U -V -W -X -Y -Z -0 -1 -2 -3 -4 -5 -6 -7 -8 -9",
+    text: "-c +c", input: "-s", asks: "--version --help", ends: "-b", byName: true,
+  }],
+  ["ksh mksh", { takes: "-o -R -T", alone: "-a -b -c -e -f -h -i -k -l -m -n -p -r -s -t -u -v -x -B -C -D -E -G -H -U -X", text: "-c", input: "-s", asks: "--version --help", byName: true, orText: true }],
+  ["fish", {
+    takes: "-c -C -d -D -f -o -p --command --init-command --debug --debug-stack-frames --features --debug-output --profile --profile-startup",
+    alone: "-i -l -n -N -P --interactive --login --no-execute --no-config --private --print-debug-categories --print-rusage-self",
+    text: "-c --command", before: "-C --init-command", input: "", asks: "-v -h --version --help",
+  }],
+  // With `-i` and `-t` these two read no script either.
+  ["csh tcsh", { takes: "", alone: "-b -c -d -e -f -i -l -m -n -q -s -t -v -x -F -V -X", text: "-c", input: "-i -s -t", asks: "--version --help", ends: "-b" }],
+] satisfies [string, ShellOptions][]).flatMap(([names, shell]) => names.split(" ").map((name) => [name, shell])));
+
+export const SHELLS: ReadonlySet<string> = new Set(SHELL_OPTIONS.keys());
 
 /** The options of `ssh` that take a value: the first word after them all is the machine. */
 export const SSH_TAKES = "-o -p -i -l -F -L -R -D -b -c -e -m -O -Q -S -W -w -J -E -B -I";

@@ -3,8 +3,7 @@ import type { Word } from "../../core/command-words.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import { pathsOf } from "../../core/text/paths.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
-import { SHELLS } from "./programs.ts";
-import { optionsIn } from "./options.ts";
+import { type ShellWords, shellWords } from "./options.ts";
 import type { Argument, CommandKind, CommandsRun, RunCommand } from "./types.ts";
 import { doer } from "./where.ts";
 
@@ -57,23 +56,14 @@ function mayBeTest({ read: { text, places }, holds }: Word): boolean {
 }
 
 /** What a shell is given to run, where that is a file. */
-function ofShell(words: readonly Argument[], run: RunCommand): CommandKind | null {
-  for (let at = 0; at < words.length; at++) {
-    const word = words[at];
-    if (word === undefined) return null;
-    if (word.is === "unread") return mayBeTest(word.word) ? "perhaps-test-run" : null;
-    // A `-` alone ends the options of a shell, and a `+` alone changes nothing.
-    if (/^[-+]$/.test(word.value)) continue;
-    if (!/^[-+]./.test(word.value)) return ofScript(word.value, words.slice(at + 1).map(textOf), run);
-    const read = optionsIn(word.value.replace(/^\+/, "-"), SHELL_OPTIONS);
-    const names = read?.options.map(({ name }) => name) ?? [];
-    // With `-n` a shell reads the file and runs nothing of it.
-    if (names.some((name) => /^(?:-n|--noexec|--help|--version)$/.test(name)) || (names.includes("-o") && textOf(words[at + 1]) === "noexec")) return null;
-    at += (read?.words ?? 1) - 1;
-  }
-  return null;
+function ofShell({ script }: ShellWords, run: RunCommand): CommandKind | null {
+  if (script === null) return null;
+  const { file, words } = script;
+  if (file.is === "given") return ofScript(file.value, words.map(textOf), run);
+  // What a command prints in the place of a file has been read, and each command in that has a kind of its own.
+  const isRead = run.command.runs !== null && file.word.holds.some(({ by }) => by === "<(");
+  return !isRead && mayBeTest(file.word) ? "perhaps-test-run" : null;
 }
-const SHELL_OPTIONS = { takes: "-o -O --emulate --rcfile --init-file", alone: "-a -b -e -f -h -i -k -l -m -n -p -r -s -t -u -v -x -B -C -E -H -P -T --help --login --noexec --noprofile --norc --posix --version" };
 const textOf = (one: Argument | undefined): string => (one?.is === "given" ? one.value : "");
 
 /** The kind of one command of a text. Null for one that only reads, writes or does what nobody here knows. */
@@ -95,7 +85,8 @@ export function kindOf(run: RunCommand, { "test-command": tests, "heavy-commands
 function ofProgram(run: RunCommand): CommandKind | null {
   const { command } = run;
   const { name, words } = doer(command);
-  if (SHELLS.has(name)) return command.runs === null ? ofShell(words, run) : null;
+  const told = shellWords(name, words);
+  if (told !== undefined) return ofShell(told, run);
   const path = textOf(command.program ?? undefined);
   const [first = "", second = ""] = words.map(textOf);
   const script = path.includes("/") ? ofScript(path, words.map(textOf), run) : null;
