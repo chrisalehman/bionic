@@ -2,22 +2,12 @@
 // run's orchestrator is named only with the direction that named it. What holds for every format is in formats.test.ts and unread.test.ts.
 import "../../preload.ts";
 import { describe, expect, expectTypeOf, test } from "bun:test";
-import { succeeded } from "../../../payload/ts/core/result.ts";
-import { type DamagedLine, read, type RecordRead, write } from "../../../payload/ts/formats/format.ts";
+import { write } from "../../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../../payload/ts/formats/records/run-record.ts";
-import { bytesOf, idOf, joined, jsonOf, objectOf, samplesOf, writeAny } from "../samples.ts";
+import { bytesOf, idOf, joined, writeAny } from "../samples.ts";
+import { type Changed, held, lineOf, lostAt, sampleOf, withMember } from "./changed.ts";
 
-const [sample] = samplesOf(runRecord);
-if (sample === undefined) throw new Error("the run's record has no sample");
-
-/** What a record holds. One that gives an error is a fault of the case. */
-function held(bytes: Uint8Array): RecordRead<RunEntry> {
-  const record = read(runRecord, succeeded(bytes));
-  if (!record.ok) throw new Error(`no record: ${JSON.stringify(record.error)}`);
-  return record.value;
-}
-const { entries } = held(sample.bytes);
-const lines = jsonOf(runRecord, sample);
+const { entries, without } = sampleOf(runRecord);
 
 type Kind = RunEntry["entry"]["kind"];
 type Of<K extends Kind> = Extract<RunEntry["entry"], { readonly kind: K }>;
@@ -25,25 +15,6 @@ const isOf = <K extends Kind>(kind: K) => (entry: RunEntry["entry"]): entry is O
 const allOf = <K extends Kind>(kind: K, of: readonly RunEntry[]): readonly Of<K>[] => of.map(({ entry }) => entry).filter(isOf(kind));
 /** The waiting replies that are marked shown. */
 const shown = (of: readonly RunEntry[]): ReadonlySet<string> => new Set(allOf("reply-shown", of).map(({ reply }) => reply));
-
-/** What a change of the sample did: the entries that are no longer read, and the lines named as damaged. */
-interface Changed {
-  readonly lost: readonly RunEntry[];
-  readonly damaged: readonly DamagedLine[];
-}
-/** Reads the sample with one entry changed. */
-function without(index: number, change: (line: Readonly<Record<string, unknown>>) => unknown): Changed {
-  const line = lines[index];
-  if (line === undefined) throw new Error(`the sample has no entry ${index}`);
-  const record = held(line.put(JSON.stringify(change(objectOf(JSON.parse(line.json) as unknown)))));
-  const kept = new Set(record.entries.map((entry) => JSON.stringify(entry)));
-  return { lost: entries.filter((entry) => !kept.has(JSON.stringify(entry))), damaged: record.damaged };
-}
-/** Each entry of the sample has an empty line before it. */
-const lineOf = (index: number): number => 2 * index + 2;
-const lostAt = (index: number, whole: RunEntry, member: string): Changed => ({ lost: [whole], damaged: [{ line: lineOf(index), how: "wrong-shape", member }] });
-/** The entry of a line with one member set, or left out where it is undefined. */
-const withMember = (name: string, value: unknown) => (line: Readonly<Record<string, unknown>>): unknown => ({ ...line, entry: { ...objectOf(line["entry"]), [name]: value } });
 
 describe("WAITING-REPLY", () => {
   const waits = entries.flatMap((whole, index) => (whole.entry.kind === "reply-awaited" ? [{ index, whole, entry: whole.entry }] : []));
@@ -66,7 +37,7 @@ describe("WAITING-REPLY", () => {
     expect([twice.length, new Set(twice).size]).toEqual([2, 1]);
     // A mark names its waiting reply and nothing else, so what is marked is the same however often it was.
     expect(shown(entries)).toEqual(new Set(["r-0007", "r-0009"]));
-    expect(shown(held(writeAny(runRecord, [...entries, ...entries])).entries)).toEqual(shown(entries));
+    expect(shown(held(runRecord, writeAny(runRecord, [...entries, ...entries])).entries)).toEqual(shown(entries));
   });
 
   test("without its reply line it is a damaged line, and no question that waits for a reply", () => {
@@ -82,7 +53,7 @@ describe("WAITING-REPLY", () => {
 
   test("nor is it one with another text that would be found in any message, or whose session is not said", () => {
     for (const { index, whole, entry } of waits) {
-      const at = (member: string): Changed => lostAt(index, whole, member);
+      const at = (member: string): Changed<RunEntry> => lostAt(index, whole, member);
       for (const none of ["", "\n"]) {
         expect(without(index, withMember("sentence", none))).toEqual(at("entry.sentence"));
         expect(without(index, withMember("replies", [...entry.replies, none]))).toEqual(at(`entry.replies[${entry.replies.length}]`));
@@ -102,7 +73,7 @@ describe("WAITING-REPLY", () => {
     const at = entries.findIndex(({ entry }) => entry.kind === "reply-shown");
     const [before, after] = [writeAny(runRecord, entries.slice(0, at)), writeAny(runRecord, entries.slice(at))];
     const cut = bytesOf("\n{\"format\":\"run-record\",\"version\":1,\"at\":\"2027-");
-    const record = held(joined([before, cut, after]));
+    const record = held(runRecord, joined([before, cut, after]));
     expect(record).toEqual({ found: true, entries, damaged: [{ line: lineOf(at), how: "not-json" }] });
     expect(shown(record.entries)).toEqual(shown(entries));
   });
@@ -191,5 +162,64 @@ describe("TAKEN-BACK", () => {
     expect([ended < again, again < closed]).toEqual([true, true]);
     // It says nothing but that, so a word beside it is none the format knows.
     expect(without(again, withMember("reason", "the bank came back"))).toMatchObject({ damaged: [{ line: lineOf(again), how: "wrong-shape", member: "entry.?" }] });
+  });
+});
+
+describe("WHOSE", () => {
+  const withKind = (kind: Kind): readonly { readonly index: number; readonly whole: RunEntry }[] => entries.flatMap((whole, index) => (whole.entry.kind === kind ? [{ index, whole }] : []));
+
+  test("a ruling on a decision and an instruction are the principal's with their direction, and the orchestrator's own where there is none", () => {
+    expect(allOf("decision-ruled", entries).map(({ decision, direction }) => [String(decision), direction?.how ?? null])).toEqual([["D3", "waiting-reply"], ["D4", null]]);
+    expect(allOf("instruction-given", entries).map(({ instruction, direction }) => [String(instruction), direction?.how ?? null])).toEqual([["I1", "permission-prompt"], ["I2", "permission-prompt"], ["I3", null]]);
+  });
+
+  test("neither is taken for the orchestrator's own where the direction is not said at all, or is said and is none", () => {
+    for (const kind of ["decision-ruled", "instruction-given"] as const) {
+      const all = withKind(kind);
+      expect(all.length).toBeGreaterThan(1);
+      for (const { index, whole } of all) {
+        expect(without(index, withMember("direction", undefined))).toEqual(lostAt(index, whole, "entry.direction"));
+        expect(without(index, withMember("direction", {}))).toEqual(lostAt(index, whole, "entry.direction.how"));
+        // A typed command begins a run and resumes it, and rules on nothing.
+        expect(without(index, withMember("direction", { how: "typed-command", said: "/bionic:canonical-sdlc payments" }))).toEqual(lostAt(index, whole, "entry.direction.how"));
+        expect(without(index, withMember("direction", null)).damaged).toEqual([]);
+      }
+    }
+  });
+
+  test("what the principal alone may say is not written without their direction", () => {
+    const theirs = entries.flatMap(({ entry }, index) => ("direction" in entry && !["decision-ruled", "instruction-given", "task-dropped", "cause-resolved"].includes(entry.kind) ? [{ index, kind: entry.kind }] : []));
+    expect(theirs.length).toBeGreaterThan(10);
+    expect(theirs.filter(({ index }) => without(index, withMember("direction", null)).damaged.length === 0)).toEqual([]);
+  });
+});
+
+describe("TOLD", () => {
+  const only = (kind: Kind): { readonly index: number; readonly whole: RunEntry } => {
+    const index = entries.findIndex(({ entry }) => entry.kind === kind);
+    const whole = entries[index];
+    if (whole === undefined) throw new Error(`no sample of the entry ${kind}`);
+    return { index, whole };
+  };
+
+  test("an instruction is shown to one agent, which its entry names by its id, and without one it is shown to nobody", () => {
+    const { index, whole } = only("instruction-shown");
+    const given = allOf("instruction-given", entries).map(({ instruction }) => String(instruction));
+    expect(whole.entry).toEqual({ kind: "instruction-shown", instruction: idOf("instruction", "I3"), agent: idOf("agent", "a7f3c21") });
+    expect(given).toContain("I3");
+    for (const member of ["instruction", "agent"]) {
+      for (const none of [undefined, null, ""]) expect(without(index, withMember(member, none))).toEqual(lostAt(index, whole, `entry.${member}`));
+      expect(without(index, withMember(member, "x1")).damaged).toEqual([]);
+    }
+  });
+
+  test("a pending action is acknowledged at the facts it had, so the same action at other facts is not", () => {
+    const { index, whole } = only("pending-action-acknowledged");
+    const [told] = allOf("pending-action-told", entries);
+    expect(whole.entry).toMatchObject({ action: told?.action, about: told?.about, facts: "c3".repeat(32) });
+    for (const none of [undefined, null, ""]) expect(without(index, withMember("facts", none))).toEqual(lostAt(index, whole, "entry.facts"));
+    for (const member of ["action", "about", "reason"]) expect(without(index, withMember(member, undefined))).toEqual(lostAt(index, whole, `entry.${member}`));
+    const { lost, damaged } = without(index, withMember("facts", "d4".repeat(32)));
+    expect([lost, damaged]).toEqual([[whole], []]);
   });
 });

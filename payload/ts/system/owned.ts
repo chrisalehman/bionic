@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fixedName, type FixedName, type Id, type OwnedPath, type OwningFolder, parseId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { readEnvironment } from "./environment.ts";
-import { codeOf, holds, keptByGit, resolved, standing } from "./paths.ts";
+import { codeOf, holds, isGitFolder, resolved, standing } from "./paths.ts";
 
 export type OwningKind = "protected-store" | "state-folder" | "home-store" | "worktrees" | "sandbox-run";
 
@@ -43,7 +43,7 @@ interface Place {
   readonly names: readonly (FixedName | null)[];
 }
 const PLACES: Readonly<Record<OwningKind, readonly Place[]>> = {
-  "protected-store": [{ under: isGitFolder, names: [STORE] }, { under: isClaudeHome, names: [STORE, PROJECTS, null] }],
+  "protected-store": [{ under: isGits, names: [STORE] }, { under: isClaudeHome, names: [STORE, PROJECTS, null] }],
   "state-folder": [{ under: isAnyFolder, names: [BIONIC, STATE] }],
   "home-store": [{ under: isClaudeHome, names: [STORE] }],
   worktrees: [{ under: isAnyFolder, names: [WORKTREES] }],
@@ -74,10 +74,9 @@ const isFile = (path: string): boolean => {
   const one = standing(path);
   return one.ok && one.value?.isFile() === true;
 };
-/** By the three things git itself asks for, each what git makes of it: what only has their names is no proof. */
-function isGitFolder(folder: string): boolean {
-  const kept = keptByGit(folder);
-  return kept.ok && kept.value !== null && kept.value.head.isFile() && kept.value.objects.isDirectory() && kept.value.refs.isDirectory();
+function isGits(folder: string): boolean {
+  const git = isGitFolder(folder);
+  return git.ok && git.value;
 }
 /** By files only Claude Code writes. Its settings prove nothing: a person writes those, and other programs have files of that name. */
 function isClaudeHome(folder: string): boolean {

@@ -1,0 +1,313 @@
+// git, by a closed list of commands. What a repository keeps for git to run is written by whoever can write in it, and git would run it
+// outside any guard round the agent's shell. So its hooks and its file-system monitor are switched off, and where its own settings
+// name a program nothing is started: a filter switched off would change what a checkout writes. The settings of the person's own, which
+// stand outside the repository, are read as git reads them.
+import { isAbsolute, join, resolve } from "node:path";
+import type { RawText } from "../core/calls.ts";
+import { type Id, type OwnedPath, parseId } from "../core/ids.ts";
+import type { MaskedText } from "../core/mask.ts";
+import { failed, type Result, succeeded } from "../core/result.ts";
+import { locate, type NotOwned } from "./owned.ts";
+import { holdsGit } from "./paths.ts";
+import { type Deadline, type NoAnswer, type NotRun, start } from "./start.ts";
+
+/** A commit by its whole id. */
+export type Commit = Id<"commit">;
+
+/** A change no commit holds. A conflict is one that a merge left for somebody to settle. */
+export interface Change {
+  /** From the top of the worktree. */
+  readonly path: string;
+  readonly state: "changed" | "untracked" | "conflict";
+}
+export interface Worktree {
+  readonly path: string;
+  /** Null before the first commit, and in a repository without files of its own. */
+  readonly commit: Commit | null;
+  /** The branch checked out there, by its short name. */
+  readonly branch: string | null;
+}
+export interface Setting {
+  readonly name: string;
+  readonly value: string;
+  /** As git says it: from the top of the worktree, or a whole path. */
+  readonly file: string;
+}
+
+// ---- the settings that name a program
+
+/** What a setting names a program for. */
+export type ProgramKind =
+  | "filter" | "merge driver" | "outside diff" | "conversion to text" | "ssh" | "proxy" | "password prompt" | "editor" | "pager" | "signing"
+  | "credential helper" | "remote's own program" | "submodule's update" | "hook";
+
+/** The closed table. A name is as git prints it: in small letters, but for what stands between its first point and its last. */
+const PROGRAMS: Readonly<Record<ProgramKind, { readonly name: RegExp; /** Where only some values name one. */ readonly value?: RegExp }>> = {
+  filter: { name: /^filter\..*\.(?:clean|smudge|process)$/s },
+  "merge driver": { name: /^merge\..*\.driver$/s },
+  "outside diff": { name: /^diff\.(?:external|.*\.command)$/s },
+  "conversion to text": { name: /^diff\..*\.textconv$/s },
+  ssh: { name: /^core\.sshcommand$/ },
+  proxy: { name: /^core\.gitproxy$/ },
+  "password prompt": { name: /^core\.askpass$/ },
+  editor: { name: /^(?:core|sequence)\.editor$/ },
+  // For one command a yes or a no only says whether its output is paged.
+  pager: { name: /^(?:core\.pager|pager\..*)$/s, value: /^(?!(?:true|yes|on|false|no|off|[0-9]+)$)/i },
+  signing: { name: /^gpg\.(?:(?:.*\.)?program|ssh\.defaultkeycommand)$/s },
+  "credential helper": { name: /^credential\.(?:.*\.)?helper$/s },
+  "remote's own program": { name: /^remote\..*\.(?:uploadpack|receivepack|vcs)$/s },
+  // Any other value is a way git itself updates one.
+  "submodule's update": { name: /^submodule\..*\.update$/s, value: /^!/ },
+  // The switch for the hooks folder leaves one that is named by a setting on.
+  hook: { name: /^hook\..*\.command$/s },
+};
+const KINDS = Object.entries(PROGRAMS);
+/** An empty value takes back what another file set. */
+const namesProgram = ({ name, value }: Setting): boolean => value !== "" && KINDS.some(([, kind]) => kind.name.test(name) && (kind.value?.test(value) ?? true));
+/** A file that is included where a condition holds, such as the name of the branch. */
+const isConditional = ({ name }: Setting): boolean => name.startsWith("includeif.");
+
+// ---- the closed list
+
+const LISTED = Symbol("a command of the list");
+/** A command of the list, for one repository. Only this file can make one. */
+export interface GitCommand<Gives> {
+  readonly [LISTED]: true;
+  /** A folder of the worktree it is for. */
+  readonly folder: string;
+  /** What it makes, removes or empties. */
+  readonly at: OwnedPath | null;
+  /** Of the words and the folder of `at`. */
+  readonly words: (at: string) => readonly string[];
+  /** What git prints where it ends well, as a value, or the first line that is not what the command prints. */
+  readonly reads: (out: RawText) => Result<Gives, RawText>;
+  /** The other codes that are answers. */
+  readonly codes: ReadonlyMap<number, Gives>;
+  /** It enters the nested repositories of the index, each under that one's settings. */
+  readonly entersNested: boolean;
+  /** It fills a new worktree, where git asks the conditions of the included files anew. */
+  readonly fillsNew: boolean;
+}
+type Particular<Gives> = Partial<Pick<GitCommand<Gives>, "at" | "codes" | "entersNested" | "fillsNew">>;
+function command<Gives>(folder: string, words: readonly string[] | ((at: string) => readonly string[]), reads: (out: RawText) => Result<Gives, RawText>, particular: Particular<Gives> = {}): GitCommand<Gives> {
+  return { [LISTED]: true, folder, words: typeof words === "function" ? words : () => words, reads, at: null, codes: new Map(), entersNested: false, fillsNew: false, ...particular };
+}
+
+export const COMMANDS = {
+  /** The top of the worktree a folder lies in. */
+  top: (folder: string) => command(folder, ["rev-parse", "--show-toplevel"], (out) => only(out, (line) => (isAbsolute(line) && isWhole(line) ? line : undefined))),
+
+  /** The settings of the repository and of the worktree, with those of every file they include. */
+  settings: (folder: string) => command(folder, ["config", "--list", "--includes", "--show-scope", "--show-origin", "-z"], settingsIn),
+
+  /** The nested repositories that stand in the index, as submodules do, from the folder. */
+  nested: (folder: string) =>
+    command(folder, ["ls-files", "--stage", "-z"], (out) => {
+      const entries = each(out, "\0", (line) => {
+        const [, mode, path = ""] = /^(100644|100755|120000|160000) [0-9a-f]{40,64} [0-3]\t(.+)$/s.exec(line) ?? [];
+        // A file's name is not used, so one that is no text does no harm.
+        return mode === undefined || (mode === "160000" && !isWhole(path)) ? undefined : { mode, path };
+      });
+      return entries.ok ? succeeded(entries.value.filter(({ mode }) => mode === "160000").map(({ path }) => path)) : entries;
+    }),
+
+  /** What the worktree holds that no commit does, an untracked file and a change inside a nested repository among it. It takes no lock, so it is in nobody's way. */
+  status: (folder: string) =>
+    command(folder, ["--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=normal", "--no-renames"], (out) => each(out, "\0", changeOf), { entersNested: true }),
+
+  /** The commit a name stands for, `HEAD` or `refs/heads/main` or an id, or null where there is none. */
+  commitAt: (folder: string, { name }: { readonly name: string }) =>
+    command<Commit | null>(folder, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${name}^{commit}`], (out) => only(out, commitOf), { codes: new Map([[1, null]]) }),
+
+  /** The commits of a branch that an older one does not hold, newest first, a merged branch by its merge alone. */
+  commitsSince: (folder: string, { branch, since }: { readonly branch: string; readonly since: Commit }) =>
+    command(folder, ["rev-list", "--first-parent", "--end-of-options", `refs/heads/${branch}`, `^${since}`], (out) => each(out, "\n", commitOf)),
+
+  /** The address a push to a remote goes to, which may hold a password, or null where there is no such remote. */
+  remoteAddress: (folder: string, { remote }: { readonly remote: string }) =>
+    command<RawText | null>(folder, ["remote", "get-url", "--push", "--", remote], (out) => only(out, (line) => (line === "" ? undefined : { raw: line })), { codes: new Map([[2, null]]) }),
+
+  worktrees: (folder: string) => command(folder, ["worktree", "list", "--porcelain", "-z"], worktreesIn),
+
+  /** With a new branch, or on the commit alone. */
+  addWorktree: (folder: string, { at, branch, commit }: { readonly at: OwnedPath; readonly branch: string | null; readonly commit: Commit }) =>
+    command(folder, (place) => ["worktree", "add", "--quiet", ...(branch === null ? ["--detach"] : ["-b", branch]), place, commit], nothing, { at, fillsNew: true }),
+
+  /** It is never forced: git refuses one that holds uncommitted work. */
+  removeWorktree: (folder: string, { at }: { readonly at: OwnedPath }) => command(folder, (place) => ["worktree", "remove", place], nothing, { at }),
+
+  /** Merges a commit into what is checked out, with a commit of its own, whose message goes to the host with the branch and so is masked. git gives one code for a merge that stopped on a conflict and for some it never began, so both are refusals: the first stays as it is, and its conflicts stand in the status. */
+  merge: (folder: string, { commit, message }: { readonly commit: Commit; readonly message: MaskedText }) =>
+    command(folder, ["merge", "--no-ff", "--quiet", "-m", message, commit], nothing),
+
+  /** Commits a merge that stopped, with these files as they stand now. */
+  commitMerge: (folder: string, { files }: { readonly files: readonly [string, ...(readonly string[])] }) =>
+    command(folder, ["--literal-pathspecs", "commit", "--quiet", "--no-edit", "--cleanup=strip", "--include", "--", ...files], nothing),
+
+  /** Gives up a merge that stopped, with all that was done to settle it. */
+  abandonMerge: (folder: string, { at }: { readonly at: OwnedPath }) => command(folder, (place) => ["-C", place, "merge", "--abort"], nothing, { at }),
+
+  /** Moves a branch that is checked out nowhere, and only from the commit it is expected to stand at. git refuses where it stands elsewhere, and changes nothing. */
+  moveBranch: (folder: string, { branch, from, to }: { readonly branch: string; readonly from: Commit; readonly to: Commit }) => command(folder, ["update-ref", `refs/heads/${branch}`, to, from], nothing),
+
+  /** Moves the branch checked out here with its files, and only forwards. git refuses any other move, and changes nothing. */
+  fastForward: (folder: string, { to }: { readonly to: Commit }) => command(folder, ["merge", "--ff-only", "--quiet", to], nothing),
+} as const;
+
+// ---- reading what git prints
+
+/** What stands before each end. The first that is not what the command prints is the error, and so is a last one that was cut off. */
+function each<T>({ raw }: RawText, end: string, read: (line: string) => T | undefined): Result<readonly T[], RawText> {
+  const lines = raw.split(end);
+  const rest = lines.pop() ?? "";
+  const found: T[] = [];
+  for (const line of lines) {
+    const one = read(line);
+    if (one === undefined) return failed({ raw: line });
+    found.push(one);
+  }
+  return rest === "" ? succeeded(found) : failed({ raw: rest });
+}
+function only<T>(out: RawText, read: (line: string) => T | undefined): Result<T, RawText> {
+  const all = each(out, "\n", read);
+  if (!all.ok) return all;
+  const [first, ...more] = all.value;
+  return first === undefined || more.length > 0 ? failed(out) : succeeded(first);
+}
+const nothing = (): Result<null, never> => succeeded(null);
+
+/** A name that held a byte that is no text has another letter in its place, and names nothing. */
+const isWhole = (name: string): boolean => name !== "" && !name.includes("\uFFFD");
+
+function commitOf(text: string): Commit | undefined {
+  const id = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(text) ? parseId("commit", text) : undefined;
+  return id?.ok === true ? id.value : undefined;
+}
+
+const STATES: ReadonlyMap<string | undefined, Change["state"]> = new Map([["1", "changed"], ["u", "conflict"], ["?", "untracked"]]);
+function changeOf(line: string): Change | undefined {
+  const [, known, other, path = ""] = /^(?:(1|u) [.MTADRCU]{2} (?:N\.\.\.|S[.C][.M][.U])(?: [0-7]{6}){3,4}(?: [0-9a-f]{40,64}){2,3}|(\?)) (.+)$/s.exec(line) ?? [];
+  const state = STATES.get(known ?? other);
+  return state === undefined || !isWhole(path) ? undefined : { path, state };
+}
+
+/** Three pieces for each setting: its scope, its file, and its name and value with a line's end between them. */
+function settingsIn(out: RawText): Result<readonly Setting[], RawText> {
+  const pieces = each(out, "\0", (piece) => piece);
+  if (!pieces.ok) return pieces;
+  const found: Setting[] = [];
+  for (let i = 0; i < pieces.value.length; i += 3) {
+    const [scope = "", origin = "", setting = ""] = pieces.value.slice(i, i + 3);
+    if (!/^(?:system|global|local|worktree|command)$/.test(scope)) return failed({ raw: scope });
+    if (scope !== "local" && scope !== "worktree") continue;
+    const [, name, value = ""] = /^([a-z0-9-]+\.(?:[^\n]*\.)?[a-z0-9-]+)(?:\n(.*))?$/s.exec(setting) ?? [];
+    if (!origin.startsWith("file:")) return failed({ raw: origin });
+    if (name === undefined) return failed({ raw: setting });
+    found.push({ name, value, file: origin.slice("file:".length) });
+  }
+  return succeeded(found);
+}
+
+/** A worktree is its path, what is known of it, and an empty line. */
+function worktreesIn(out: RawText): Result<readonly Worktree[], RawText> {
+  const lines = each(out, "\0", (line) => line);
+  if (!lines.ok) return lines;
+  const found: Worktree[] = [];
+  let open: { readonly path: string; commit: Commit | null; branch: string | null } | null = null;
+  for (const line of lines.value) {
+    const [, word = "", value = ""] = /^([A-Za-z]+)(?: (.+))?$/s.exec(line) ?? [];
+    const commit = word === "HEAD" ? commitOf(value) : undefined;
+    const branch = word === "branch" ? /^refs\/heads\/(.+)$/s.exec(value)?.[1] : undefined;
+    if (open === null) {
+      if (word !== "worktree" || !isAbsolute(value) || !isWhole(value)) return failed({ raw: line });
+      open = { path: value, commit: null, branch: null };
+    } else if (line === "") {
+      found.push(open);
+      open = null;
+    } else if (commit !== undefined) open.commit = /^0+$/.test(commit) ? null : commit;
+    else if (branch !== undefined && isWhole(branch)) open.branch = branch;
+    else if (!/^(?:bare|detached|locked|prunable)$/.test(word)) return failed({ raw: line });
+  }
+  return open === null ? succeeded(found) : failed({ raw: open.path });
+}
+
+// ---- starting one
+
+/** These belong to the repository and are switched off: its hooks folder, its monitor, its nested repositories and git's own later upkeep, which would outlive the call. An address may be no command. */
+const SWITCHED_OFF = ["core.hooksPath=/dev/null", "core.fsmonitor=false", "submodule.recurse=false", "maintenance.auto=false", "protocol.ext.allow=never"].flatMap((setting) => ["-c", setting]);
+
+export type NotAnswered =
+  | NotRun | NoAnswer | NotOwned
+  /** Nothing was started: git would work on other files than those of this place, since it is no worktree or its settings name another folder. */
+  | { readonly why: "not-the-worktree"; readonly path: string }
+  /** Nothing was started: these settings of the repository's own name a program for git to run. One the person wants belongs in their own configuration of git. */
+  | { readonly why: "names-a-program"; readonly settings: readonly SettingPlace[] }
+  /** Nothing was started: whether the files these name are included in the new worktree is known only once it stands. */
+  | { readonly why: "on-a-condition"; readonly settings: readonly SettingPlace[] };
+export interface SettingPlace {
+  readonly name: string;
+  /** Its whole path. */
+  readonly file: string;
+}
+
+/** Starts one command of the list, once the settings of every repository it reads are known to name no program. */
+export async function askGit<Gives>(asked: GitCommand<Gives>, deadline: Deadline): Promise<Result<Gives, NotAnswered>> {
+  const { at } = asked;
+  const first = at === null ? null : locate(at);
+  if (first?.ok === false) return first;
+  // git reads the settings of the worktree it works on, which may not be those of the folder it starts in.
+  for (const folder of [asked.folder, ...(first === null || first.value.facts === null ? [] : [first.value.path])]) {
+    const clear = await namesNone(folder, asked, deadline, new Set());
+    if (!clear.ok) return clear;
+  }
+  if (first !== null && first.value.facts !== null && !asked.fillsNew) {
+    const { path } = first.value;
+    const top = await run(COMMANDS.top(path), "", deadline);
+    if (!top.ok) return top;
+    if (top.value !== path) return failed({ why: "not-the-worktree", path });
+  }
+  // Looked at again as the last thing before the start: what stood there may be a link by now.
+  const last = at === null ? null : locate(at);
+  if (last?.ok === false) return last;
+  return run(asked, last?.value.path ?? "", deadline);
+}
+
+/** Whether the settings a command reads in a folder name no program. A setting that is written after this is not seen. */
+async function namesNone(folder: string, asked: Pick<GitCommand<unknown>, "entersNested" | "fillsNew">, deadline: Deadline, above: ReadonlySet<string>): Promise<Result<null, NotAnswered>> {
+  const settings = await run(COMMANDS.settings(folder), "", deadline);
+  if (!settings.ok) return settings;
+  const programs = settings.value.filter(namesProgram);
+  const conditions = asked.fillsNew ? settings.value.filter(isConditional) : [];
+  if (programs.length === 0 && conditions.length === 0 && !asked.entersNested) return succeeded(null);
+
+  const top = await run(COMMANDS.top(folder), "", deadline);
+  if (!top.ok) return top;
+  const placed = (found: readonly Setting[]): readonly SettingPlace[] => found.map(({ name, file }) => ({ name, file: resolve(top.value, file) }));
+  if (programs.length > 0) return failed({ why: "names-a-program", settings: placed(programs) });
+  if (conditions.length > 0) return failed({ why: "on-a-condition", settings: placed(conditions) });
+
+  // A nested one may lead back to a repository round it, which was asked already: by a link, or since git finds no git folder in it.
+  if (above.has(top.value)) return succeeded(null);
+  const nested = await run(COMMANDS.nested(top.value), "", deadline);
+  if (!nested.ok) return nested;
+  for (const path of nested.value.map((one) => join(top.value, one))) {
+    // One that is not checked out has no git of its own. Where that cannot be told the start in it says so.
+    const filled = holdsGit(path);
+    if (filled.ok && !filled.value) continue;
+    const clear = await namesNone(path, asked, deadline, new Set([...above, top.value]));
+    if (!clear.ok) return clear;
+  }
+  return succeeded(null);
+}
+
+/** The one start of git. */
+async function run<Gives>({ folder, words, reads, codes }: GitCommand<Gives>, at: string, deadline: Deadline): Promise<Result<Gives, NotRun | NoAnswer>> {
+  const ran = await start("git", [...SWITCHED_OFF, ...words(at)], { folder, deadline });
+  if (!ran.ok) return ran;
+  const { code, out, err } = ran.value;
+  const other = codes.get(code);
+  if (other !== undefined) return succeeded(other);
+  if (code !== 0) return failed({ why: "refused", code, said: { raw: err.raw.trim() } });
+  const value = reads(out);
+  return value.ok ? value : failed({ why: "not-understood", said: value.error });
+}
