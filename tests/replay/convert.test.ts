@@ -117,6 +117,7 @@ const log = (...said: readonly string[]): Files => ({ ...LOGGED, [`${SEAL}/w.log
 const roster = (...rows: readonly string[]): Files => ({ [`${STATE}/roster-${SESSION}.state`]: `# the list\n${rows.map((row) => `roster-state/v1|session=${SESSION}|${row}\n`).join("")}` });
 const AGENT = `status=identified|name=T1|agent_id=a1|launched_at=${AT}|subagent_type=bionic:implementor|files=a.ts,b/|tool_use_id=toolu_a|plan=${PLAN}`;
 const PAGE = ".bionic/docs/record/review.md";
+const questionOf = (key: string, round: number): string => digestOf(`${key}\n${String(round)}`);
 const byPrompt = { how: "permission-prompt", call: "toolu_9" };
 
 describe("CONVERT", () => {
@@ -191,19 +192,17 @@ describe("CONVERT", () => {
 
   test("a question is known by its key and its round, and one whose cause is gone was not answered", () => {
     const [asking, answered, again, gone] = says(carried({ files: log("ev=ask|key=step3|title=Is it right?", "ev=ask|key=step3|reply=yes", "ev=ask|key=step3|round=2|title=And now?", "ev=ask|key=step3|round=2|reply=withdrawn") }), RUN);
-    const question = expect.any(String);
+    const [first, second] = [questionOf("step3", 1), questionOf("step3", 2)];
     expect([asking, answered, again, gone]).toEqual([
-      { kind: "open-question-asked", question, words: "Is it right?" }, { kind: "open-question-closed", question, how: "answered" },
-      { kind: "open-question-asked", question, words: "And now?" }, { kind: "open-question-closed", question, how: "cause-gone" },
+      { kind: "open-question-asked", question: first, words: "Is it right?" }, { kind: "open-question-closed", question: first, how: "answered" },
+      { kind: "open-question-asked", question: second, words: "And now?" }, { kind: "open-question-closed", question: second, how: "cause-gone" },
     ]);
-    const ids = [asking, answered, again, gone].map((one) => (typeof one === "object" && one !== null && "question" in one ? one.question : null));
-    expect([ids[0] === ids[1], ids[2] === ids[3], ids[1] === ids[2]]).toEqual([true, true, false]);
   });
 
   test("what a standing permission's end takes back is what its number stood for", () => {
     const files = log("ev=approval|key=standing.1|scope=act push on main|use=toolu_9", "ev=approval|key=standing.1|lifted=1|use=toolu_9", "ev=approval|key=standing.2|scope=ruling|said=go|use=toolu_9", "ev=cancel|of=approval|key=standing.2|use=toolu_9");
-    expect(says(carried({ files }), RUN).slice(1)).toEqual([
-      { kind: "standing-permission-withdrawn", permission: "standing-1", direction: byPrompt }, expect.anything(), { kind: "standing-ruling-withdrawn", ruling: "standing-2", direction: byPrompt },
+    expect(says(carried({ files }), RUN).filter((_, at) => at % 2 === 1)).toEqual([
+      { kind: "standing-permission-withdrawn", permission: "standing-1", direction: byPrompt }, { kind: "standing-ruling-withdrawn", ruling: "standing-2", direction: byPrompt },
     ]);
   });
 
@@ -253,7 +252,7 @@ describe("CONVERT", () => {
     ]);
     expect(stored(found.changes).get("agent-join toolu_a")).toEqual([{ at: AT, core: { pid: 0, startedAt: AT }, session: SESSION, agent: "a1" }]);
     expect(says(found, RUN)).toEqual([{ kind: "task-started", task: "T7", worktree: "t7" }]);
-    expect(stored(found.changes).get("worktree-owner t7")).toEqual([expect.objectContaining({ run: NAME, task: "T7", agentName: "T1", path: `${PROJECT}/.worktrees/t7`, branch: "wt/t7", base: COMMIT })]);
+    expect(stored(found.changes).get("worktree-owner t7")).toMatchObject([{ run: NAME, task: "T7", agentName: "T1", path: `${PROJECT}/.worktrees/t7`, branch: "wt/t7", base: COMMIT }]);
   });
 
   test("an agent's entry is closed by a later line alone, opened again by a later start, and taken over from the session that started it", () => {
@@ -270,7 +269,7 @@ describe("CONVERT", () => {
     const claim = (agent: string): string => `start-claim/v1|at=${LATER}|session=${SESSION}|launch=toolu_a|claimed_by=${agent}\n`;
     const list = `${STATE}/roster-${SESSION}.state`;
     const found = carried({ files: { [list]: `${String(roster(AGENT.replace("a1", ""))[list])}${claim("a2")}${claim("a3")}` } });
-    expect(stored(found.changes).get("agent-join toolu_a")).toEqual([expect.objectContaining({ at: LATER, agent: "a2" })]);
+    expect(stored(found.changes).get("agent-join toolu_a")).toMatchObject([{ at: LATER, agent: "a2" }]);
   });
 
   test("each other file of a session's state is the entries that say the same", () => {
@@ -282,15 +281,15 @@ describe("CONVERT", () => {
     expect(start("admit", "toolu_1\ntoolu_2\n")).toEqual([{ kind: "action-let-through", action: "commit", object: "" }, { kind: "action-let-through", action: "commit", object: "" }]);
     expect(start("wall-late", "n=2\n")).toHaveLength(2);
     expect(start("owed", `run/v1|ev=asked|key=act:x|act=gh pr merge|object=pull request 5|use=toolu_2|at=${AT}\nrun/v1|ev=ask|key=act:x|title=Merge it?|at=${AT}\n`)).toEqual([
-      { kind: "action-let-through", action: "gh pr merge", object: "pull request 5" }, { kind: "open-question-asked", question: expect.any(String), words: "Merge it?" },
+      { kind: "action-let-through", action: "gh pr merge", object: "pull request 5" }, { kind: "open-question-asked", question: questionOf("act:x", 1), words: "Merge it?" },
     ]);
     expect(own("stop-orders", `stop-order/v1|at=2026-10-03T00:00:00Z|by=human|target=T1\nstop-unrostered/v1|at=2026-10-03T00:00:00Z|why=unknown|target=a9\n`)).toEqual([
-      { kind: "stop-requested", request: expect.any(String), agent: "a1", listed: true, reason: "2.x kept no words for this" }, { kind: "stop-requested", request: expect.any(String), agent: "a9", listed: false, reason: "unknown" },
+      { kind: "stop-requested", request: digestOf("T1\n2026-10-03T00:00:00Z"), agent: "a1", listed: true, reason: "2.x kept no words for this" }, { kind: "stop-requested", request: digestOf("a9\n2026-10-03T00:00:00Z"), agent: "a9", listed: false, reason: "unknown" },
     ]);
     const trees = carried({ files: { [`${STATE}/workspaces-${SESSION}.state`]: `workspace/v1|session=${SESSION}|name=T1|path=${PROJECT}/.worktrees/t1|branch=wt/t1|base=${COMMIT}|plan=${PLAN}|at=${AT}\n` } });
-    expect(stored(trees.changes).get("worktree-owner t1")).toEqual([expect.objectContaining({ run: NAME, task: null, agentName: "T1", branch: "wt/t1" })]);
+    expect(stored(trees.changes).get("worktree-owner t1")).toMatchObject([{ run: NAME, task: null, agentName: "T1", branch: "wt/t1" }]);
     const screen = carried({ files: { [`${SEAL}/x.screen`]: `screen/v1\nstate=${PROJECT}/.bionic\n` } });
-    expect(stored(screen.changes).get("consents")).toEqual([expect.objectContaining({ action: "permission-screen off", object: PROJECT })]);
+    expect(stored(screen.changes).get("consents")).toMatchObject([{ action: "permission-screen off", object: PROJECT }]);
   });
 
   test("the share of the machine and the cores kept back are its settings, with what 2.x takes where one is missing", () => {
@@ -420,7 +419,7 @@ describe("CONVERT", () => {
       ["judge 5 6", "run_advance", { steps: ["5", "6"], dryRun: true }],
       ["standing permit 'ship it' --act publishes --on 'npm publish'", "standing_permit", { text: "ship it", act: "publishes", on: "npm publish" }],
       ["standing give approval:release,deploy", "standing_approve-early", { names: ["release", "deploy"] }],
-      ["release --by-hand https://code.example/7", "release_publish", { pullRequest: "https://code.example/7" }],
+      ["release --by-hand https://code.invalid/7", "release_publish", { pullRequest: "https://code.invalid/7" }],
       ["task-add T5 --drop --why gone", "task_drop", { task: "T5", why: "gone" }],
       [`sitrep ${PLAN}`, "report_status", { run: NAME }],
     ];
