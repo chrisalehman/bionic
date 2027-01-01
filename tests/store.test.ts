@@ -15,7 +15,7 @@ import { closeOutCall } from "../payload/ts/formats/claims/close-out-call.ts";
 import { read, type RecordRead, write } from "../payload/ts/formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { protectedStoreInHome } from "../payload/ts/system/owned.ts";
-import { makeStore, type Project, projectKey, protectedStoreOf, putClaim, putEntry, putWhole, readKept } from "../payload/ts/system/store.ts";
+import { makeStore, namesKept, type Project, projectKey, protectedStoreOf, putClaim, putEntry, putWhole, readKept } from "../payload/ts/system/store.ts";
 import { code, fileCalls, sources, UNREAD } from "./shape/sources.ts";
 import { modeOf } from "./support/mode-of.ts";
 import { claimAt, claimText, entryOf, type Order, recordAt, type Work } from "./support/store-process.ts";
@@ -499,5 +499,32 @@ describe("KEPT", () => {
     chmodSync(pathOf(record), 0o400);
     expect(await putEntry(record, "x\n")).toEqual({ ok: false, error: { path: pathOf(record), code: "EACCES" } });
     expect(readFileSync(pathOf(record), "utf8")).toBe("\nx\n");
+  });
+
+  test("the names in a folder come in the order of their bytes, and a link among them is named and not followed", async () => {
+    const owner = valueOf(await makeStore(world())).protected;
+    const at: OwnedPath = { owner, names: [fixedName("deep")] };
+    expect(await namesKept(at)).toEqual({ ok: true, value: [] });
+    const outside = mkdtempSync(join(TMP, "outside-"));
+    writeFileSync(join(outside, "within"), "");
+    mkdirSync(join(owner.path, "deep/b"), { recursive: true });
+    for (const name of ["é", "a", "Z", "10", "9", "b/below"]) writeFileSync(join(owner.path, "deep", name), "");
+    symlinkSync(outside, join(owner.path, "deep/link"));
+    expect(await namesKept(at)).toEqual({ ok: true, value: ["10", "9", "Z", "a", "b", "link", "é"] });
+    expect(await namesKept({ owner, names: [] })).toEqual({ ok: true, value: ["deep"] });
+  });
+
+  test("no folder is listed that is not owned, that a link leads to, that is a file or that may not be read", async () => {
+    const owner = valueOf(await makeStore(world())).protected;
+    const outside = realpathSync(mkdtempSync(join(TMP, "outside-")));
+    writeFileSync(join(outside, "within"), "");
+    for (const path of [outside, dirname(owner.path), "/"]) expect(await namesKept({ owner: { ...owner, path }, names: [] })).toMatchObject({ ok: false, error: { path, why: "no-proof" } });
+    symlinkSync(outside, join(owner.path, "link"));
+    mkdirSync(join(owner.path, "deep"));
+    writeFileSync(join(owner.path, "deep/file.json"), "");
+    expect(await namesKept({ owner, names: [fixedName("link")] })).toMatchObject({ ok: false, error: { why: "link" } });
+    expect(await namesKept({ owner, names: NAMES })).toEqual({ ok: false, error: { path: join(owner.path, "deep/file.json"), code: "not-a-folder" } });
+    chmodSync(join(owner.path, "deep"), 0);
+    expect(await namesKept({ owner, names: [fixedName("deep")] })).toEqual({ ok: false, error: { path: join(owner.path, "deep"), code: "EACCES" } });
   });
 });

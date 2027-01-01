@@ -2,14 +2,15 @@
 // a record, and a name that is not there yet is claimed. Neither reads before it writes, so none of them waits for another and there
 // is no lock. What stands in a file is the formats' to say: text comes in as they wrote it, and bytes go out for them to read.
 import { constants } from "node:fs";
-import { link, open } from "node:fs/promises";
+import { link, open, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { type Id, type OwnedPath, type OwningFolder, parseId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { digestOf } from "../core/text/digest.ts";
+import { byBytes } from "../core/text/order.ts";
 import { makeFolder, OWNERS_FILE, readBytes, replaceFile, throughFreshFile, type Unwritten } from "./files.ts";
 import { homeStore, locate, type NotOwned, protectedStore, protectedStoreInHome, type Spot, stateFolder } from "./owned.ts";
-import { codeOf, resolved, type Unread } from "./paths.ts";
+import { codeOf, resolved, type Unread, whereThere } from "./paths.ts";
 
 // ---- the three places
 
@@ -161,4 +162,14 @@ export async function readKept(at: OwnedPath): Promise<Result<Uint8Array | null,
   const { path, facts } = spot.value;
   // One that stands for a program at its other end would be waited for.
   return facts?.isFile() === false ? failed({ path, code: "not-a-file" }) : readBytes(path);
+}
+
+/** The names in a folder, in the order of their bytes, and none where there is no such folder. A link among them is one name more, and what it leads to is not looked at. */
+export async function namesKept(at: OwnedPath): Promise<Result<readonly string[], NotOwned | Unread>> {
+  const spot = locate(at);
+  if (!spot.ok) return spot;
+  const { path, facts } = spot.value;
+  if (facts?.isDirectory() === false) return failed({ path, code: "not-a-folder" });
+  const names = await whereThere(path, (folder) => readdir(folder));
+  return names.ok ? succeeded((names.value ?? []).toSorted(byBytes)) : names;
 }
