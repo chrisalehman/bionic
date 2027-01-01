@@ -6,15 +6,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
-import { sources } from "./sources.ts";
+import { code, fileCalls, sources, UNREAD } from "./sources.ts";
 
 describe("REMOVAL", () => {
   const FILES = "payload/ts/system/files.ts";
   const REFUSES = "tests/system-files/refuses.test.ts";
   const SWAPPED = "tests/system-files/swapped.test.ts";
-
-  /** The code of a file without its comments, which may speak of a removal. */
-  const code = (whole: string): string => whole.split("\n").filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line)).join("\n");
 
   /**
    * Each way a file could remove a folder, other than by the one removal. What may pass is named: the system's calls come by name
@@ -26,9 +23,9 @@ describe("REMOVAL", () => {
     for (const [path, whole] of files) {
       const text = code(whole);
       const say = (why: string): void => { found.push(`${path}: ${why}`); };
-      const imports = [...text.matchAll(/(?:\b|\\n)import \{([^}]*)\} from "node:fs(?:\/promises)?";/g)];
-      if ([...text.matchAll(/["'`](?:node:)?fs(?:\/\w+)?["'`]/g)].length !== imports.length) say("reaches the file calls in a way this test cannot read");
-      for (const name of imports.flatMap((one) => (one[1] ?? "").split(",")).map((one) => one.trim())) {
+      const { names, readable } = fileCalls(text);
+      if (!readable) say(UNREAD);
+      for (const name of names) {
         if (/^(?:rmSync|rmdir|rmdirSync|promises)\b/.test(name) || / as /.test(name) || (name === "rm" && path !== FILES)) say(`takes ${name}`);
         if (/^unlink/.test(name) && path.startsWith("payload/ts/") && !path.startsWith("payload/ts/system/")) say(`takes ${name} outside the system folder`);
       }
@@ -47,7 +44,7 @@ describe("REMOVAL", () => {
     for (const one of ["tools/ts/sandbox.ts", "tests/sandbox.test.ts", REFUSES]) expect([...files.keys()]).toContain(one);
     // This file's cases are planted removals, and the second puts a reading of its own in the place of the system's.
     const mine = "tests/shape/removal.test.ts";
-    expect(faults(new Map([...files].filter(([path]) => path !== mine)))).toEqual([`${SWAPPED}: reaches the file calls in a way this test cannot read`]);
+    expect(faults(new Map([...files].filter(([path]) => path !== mine)))).toEqual([`${SWAPPED}: ${UNREAD}`]);
     expect(faults(new Map([[mine, files.get(mine) ?? ""]]))).not.toEqual([]);
   });
 
