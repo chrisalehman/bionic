@@ -17,6 +17,7 @@ import { type Place, read, write } from "../payload/ts/formats/format.ts";
 import { admissionRecord } from "../payload/ts/formats/home-store/admission-record.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
+import { lengthOfMessages } from "../payload/ts/messages/length.ts";
 import { runOf } from "../payload/ts/operations/runs.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { differences, shellAnswers } from "./compare/tool.ts";
@@ -358,6 +359,12 @@ describe("LENGTH", () => {
     expect(short([await lines("one", long)], long)).toEqual([text(`Read this file before anything else: ${join(long, "context/survival.md")}`, `[scratch ${SESSION}/T1]`, TO_READ)]);
   }, 20_000);
   test("the limit leaves the harness's own unreached", () => expect(LONGEST).toBeLessThan(CUT));
+  test("what several messages come to is the length of the one text they go out in, what stands between them too", () => {
+    const [folder, path] = ["/a/\u{1f600}", "/b"];
+    const parts = [{ message: "agent-start-scratch", facts: { folder } }, { message: "agent-start-page-to-read", facts: { path } }] as const;
+    const words = [`Your scratch directory is ${folder}/ — nothing outside it is yours to write as scratch.`, `Read this file before anything else: ${path}`];
+    expect([lengthOfMessages(parts), lengthOfMessages(parts.slice(0, 1)), lengthOfMessages([])]).toEqual([text(...words).length, text(...words.slice(0, 1)).length, 0]);
+  });
 });
 
 describe("RECORD", () => {

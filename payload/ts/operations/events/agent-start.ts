@@ -1,7 +1,6 @@
 // What the three events at an agent's start do. Each gathers the same facts, asks the same rules and gives one text, in parts, since
 // the harness measures the text of each event by itself. Only the first of the three writes anything.
 import { type AgentId, parseId, type SessionId } from "../../core/ids.ts";
-import { paragraphs } from "../../core/text/paragraphs.ts";
 import { entriesOfStart, instructionsAtStart, type Page, type PagesAtStart, pagesAtStart, type StartAmong, type StartedFor, startNotToldApart } from "../../domain/agents/at-start.ts";
 import { readBrief } from "../../domain/agents/brief-reader.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
@@ -11,7 +10,8 @@ import { addEntry } from "../../formats/change.ts";
 import { renderedDocument } from "../../formats/documents/rendered-document.ts";
 import { pathOf, read } from "../../formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../../formats/records/session-record.ts";
-import { type DeclaredMessage, wordingOfMessage } from "../../messages/message.ts";
+import { lengthOfMessages } from "../../messages/length.ts";
+import type { DeclaredMessage } from "../../messages/message.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { makeFolder, readText } from "../../system/files.ts";
 import { scratchFolder } from "../../system/owned.ts";
@@ -133,11 +133,10 @@ const byName = (pages: readonly PageText[]): Told => pages.map(({ path }) => ({ 
 // ---- its length
 
 /**
- * In UTF-16 units, as the harness counts. It hands on a text of up to 10,000, and of a longer one a part, which would read as if it
- * were the whole.
+ * The harness hands on a text of up to 10,000 UTF-16 units, and of a longer one a part, which would read as if it were the whole.
  */
 const LONGEST = 9500;
 /** The first of the forms of one text that is short enough. The last only names what is to be read. */
 function shortEnough(...forms: readonly [Told, ...Told[]]): Told {
-  return forms.find((form) => paragraphs(form.map(wordingOfMessage)).length <= LONGEST) ?? forms.at(-1) ?? [];
+  return forms.find((form) => lengthOfMessages(form) <= LONGEST) ?? forms.at(-1) ?? [];
 }
