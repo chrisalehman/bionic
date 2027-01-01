@@ -3,6 +3,8 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:01:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0101","override":null,"entry":{"kind":"setting-chosen","setting":"rigor","value":"double","direction":{"how":"waiting-reply","reply":"r-0007","said":"approve plan"}}}
 
+{"format":"run-record","version":1,"at":"2027-01-04T10:01:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0163","override":null,"entry":{"kind":"setting-withdrawn","setting":"rigor","direction":{"how":"permission-prompt","call":"toolu_01Sample0163"}}}
+
 {"format":"run-record","version":1,"at":"2027-01-04T10:02:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0102","override":null,"entry":{"kind":"step-taken","step":1}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:03:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0103","override":null,"entry":{"kind":"plan-changed","digest":"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3","reason":"the task for refunds was cut in two"}}
@@ -22,6 +24,8 @@
 {"format":"run-record","version":1,"at":"2027-01-04T10:08:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0108","override":null,"entry":{"kind":"approval-given","of":"plan","documents":["c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3","d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"],"early":false,"direction":{"how":"waiting-reply","reply":"r-0007","said":"approve plan"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:09:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0109","override":null,"entry":{"kind":"approval-given","of":"release","documents":[],"early":true,"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:09:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0164","override":null,"entry":{"kind":"approval-withdrawn","of":"release","early":true,"direction":{"how":"permission-prompt","call":"toolu_01Sample0164"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:10:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0110","override":null,"entry":{"kind":"decision-put","decision":"D3","question":"Which queue takes a failed charge?","options":["the old one","a new one"],"recommended":"a new one"}}
 
@@ -48,6 +52,10 @@
 {"format":"run-record","version":1,"at":"2027-01-04T10:21:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0121","override":null,"entry":{"kind":"standing-permission-given","permission":"P1","action":"push","object":"branch payments","direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:22:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0122","override":null,"entry":{"kind":"standing-permission-withdrawn","permission":"P1","direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:22:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0165","override":null,"entry":{"kind":"standing-ruling-given","ruling":"S1","words":"a failed charge is tried again once and then given up","direction":{"how":"permission-prompt","call":"toolu_01Sample0165"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:22:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0166","override":null,"entry":{"kind":"standing-ruling-withdrawn","ruling":"S1","direction":{"how":"permission-prompt","call":"toolu_01Sample0166"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:23:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0123","override":null,"entry":{"kind":"allowance-raised","allowance":"tasks","to":14,"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
 
@@ -124,5 +132,7 @@
 {"format":"run-record","version":1,"at":"2027-01-04T10:58:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"2e6b7c1d-4f0a-4c3b-8a55-9d1e7f2a6b30","call":"toolu_01Sample0162","override":null,"entry":{"kind":"orchestrator-named","session":"2e6b7c1d-4f0a-4c3b-8a55-9d1e7f2a6b30","direction":{"how":"permission-prompt","call":"toolu_01Sample0162"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:59:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0159","override":null,"entry":{"kind":"run-closed","how":"abandoned","reason":"the bank took its offer back\nand the work has no use"}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:59:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0167","override":null,"entry":{"kind":"run-opened-again"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T11:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0160","override":null,"entry":{"kind":"run-closed","how":"finished","reason":null}}

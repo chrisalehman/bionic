@@ -155,3 +155,41 @@ describe("DIRECTION", () => {
     expectTypeOf<HowOf<"halt-given">>().toEqualTypeOf<"waiting-reply" | "permission-prompt">();
   });
 });
+
+describe("TAKEN-BACK", () => {
+  const at = (kind: Kind): readonly number[] => entries.flatMap(({ entry }, index) => (entry.kind === kind ? [index] : []));
+  const first = <K extends Kind>(kind: K): Of<K> => {
+    const [found] = allOf(kind, entries);
+    if (found === undefined) throw new Error(`no sample of the entry ${kind}`);
+    return found;
+  };
+
+  test("what is taken back is an entry of its own after the one that gave it, and names what was given", () => {
+    expect(first("setting-withdrawn").setting).toBe(first("setting-chosen").setting);
+    expect(first("standing-permission-withdrawn").permission).toBe(first("standing-permission-given").permission);
+    expect(first("standing-ruling-withdrawn").ruling).toBe(first("standing-ruling-given").ruling);
+    // An early approval and the approval itself are two, so the one taken back says which it is.
+    const { of, early } = first("approval-withdrawn");
+    expect(allOf("approval-given", entries).filter((given) => given.of === of && given.early === early).length).toBe(1);
+    for (const [given, back] of [["setting-chosen", "setting-withdrawn"], ["standing-permission-given", "standing-permission-withdrawn"], ["standing-ruling-given", "standing-ruling-withdrawn"]] as const) {
+      expect(Math.min(...at(back))).toBeGreaterThan(Math.min(...at(given)));
+    }
+  });
+
+  test("a standing ruling is held in the principal's words, and one without them or without their direction is a damaged line", () => {
+    const [index] = at("standing-ruling-given");
+    const whole = index === undefined ? undefined : entries[index];
+    if (index === undefined || whole === undefined) throw new Error("the sample holds no standing ruling");
+    expect(first("standing-ruling-given").words).toBe("a failed charge is tried again once and then given up");
+    for (const member of ["ruling", "words", "direction"]) expect(without(index, withMember(member, undefined))).toEqual(lostAt(index, whole, `entry.${member}`));
+  });
+
+  test("a run that was ended and opened again keeps both entries, and is closed a second time by another", () => {
+    const [ended, closed] = at("run-closed");
+    const [again] = at("run-opened-again");
+    if (ended === undefined || closed === undefined || again === undefined) throw new Error("the sample ends no run and opens it again");
+    expect([ended < again, again < closed]).toEqual([true, true]);
+    // It says nothing but that, so a word beside it is none the format knows.
+    expect(without(again, withMember("reason", "the bank came back"))).toMatchObject({ damaged: [{ line: lineOf(again), how: "wrong-shape", member: "entry.?" }] });
+  });
+});

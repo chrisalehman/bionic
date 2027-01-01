@@ -9,6 +9,7 @@ const instruction = id("instruction");
 const permission = id("permission");
 const opinion = id("opinion");
 const question = id("open-question");
+const ruling = id("ruling");
 
 const shape = members({
   ...entryHead,
@@ -16,6 +17,7 @@ const shape = members({
     /** The one session that directs the run from here on. It is named only when the principal directs that the run begins or is resumed there. */
     "orchestrator-named": { session, direction: directionToBegin },
     "setting-chosen": { setting: text, value: text, direction },
+    "setting-withdrawn": { setting: text, direction },
     "step-taken": { step: wholeNumber },
 
     // ---- what was put to the principal, and what they said
@@ -29,8 +31,13 @@ const shape = members({
     /** Added a second time it changes nothing. */
     "reply-shown": { reply },
     "approval-given": { of: text, documents: listOf(digest), early: flag, direction },
+    /** Of the early approval or of the approval itself, which may both have been given. */
+    "approval-withdrawn": { of: text, early: flag, direction },
     "decision-put": { decision, question: text, options: listOf(text), recommended: orNull(text) },
     "decision-ruled": { decision, ruling: text, direction },
+    /** A ruling in the principal's words on what no decision asks yet. It stands until it is withdrawn or the run is closed. */
+    "standing-ruling-given": { ruling, words: text, direction },
+    "standing-ruling-withdrawn": { ruling, direction },
     "waiver-given": { of: text, commit, reason: text, direction },
     "halt-given": { words: text, direction },
     "halt-ended": { direction },
@@ -84,6 +91,8 @@ const shape = members({
     /** Every ending of a call of the close-out adds it, so that the next call may begin. */
     "close-out-call-ended": { closeOut: id("close-out") },
     "run-closed": { how: oneOf("finished", "abandoned"), reason: orNull(text) },
+    /** The run is as it was before it was closed. */
+    "run-opened-again": {},
   }),
 });
 export interface RunEntry extends ValueOf<typeof shape> {}
