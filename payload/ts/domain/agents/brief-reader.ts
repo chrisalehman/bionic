@@ -3,7 +3,7 @@ import { parseId } from "../../core/ids.ts";
 import { trimmed } from "../../core/text/blanks.ts";
 import { parseSpan } from "../../core/text/span.ts";
 import { secondsIn } from "../../core/time.ts";
-import { listBetween } from "../../formats/documents/settings.ts";
+import { listed } from "../../formats/documents/settings.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 import { bodyOf } from "../../formats/documents/written-document.ts";
 import type { Brief } from "./types.ts";
@@ -85,8 +85,6 @@ export function filesIn(entries: readonly string[]): FileList {
   const isPath = ({ path }: (typeof read)[number]): boolean => !/[ \t]/.test(path) && !isPlaceholder(path);
   return { paths: [...new Set(read.filter(isPath).map(({ path }) => path))], notPaths: read.filter((one) => !isPath(one)).map(({ entry }) => entry) };
 }
-
-const listed = (words: string, between: RegExp | string = ","): readonly string[] => listBetween(between)(words).value ?? [];
 
 // ---- the whole brief
 

@@ -2,7 +2,7 @@
 // asked for, then made by the harness, and then confirmed.
 import { chooses, refuses } from "../../core/rule.ts";
 import type { ChangeResult } from "../../formats/change.ts";
-import { isJoined, isOpen } from "./entries.ts";
+import { agentsHeld, isJoined, isOpen } from "./entries.ts";
 import { notKept } from "./not-kept.ts";
 import { isReadOnly } from "./roles.ts";
 import type { StopTarget } from "./stop-target.ts";
@@ -90,12 +90,12 @@ interface NotListed {
 type Listed = { readonly agent: string; readonly sessions: readonly string[]; readonly ofThisSession: boolean };
 export const noUnlistedStopOfListedAgent = refuses({
   name: "no-unlisted-stop-of-listed-agent",
-  decides: "An agent on the agent list of any session of the project is stopped as one that is listed.",
+  decides: "An agent on the agent list of any session of the project is stopped as one that is listed, by the session that holds it.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ given, session, others }: NotListed): Listed | null => {
-    const has = ({ agents }: SessionState): boolean => [...agents.entries.values()].some((entry) => entry.name === given || entry.joined?.agent === given);
-    if (has(session)) return { agent: given, sessions: [session.session], ofThisSession: true };
-    const sessions = others.filter(has).map((other) => other.session);
+    const holders = agentsHeld([session, ...others]).filter(({ entry }) => entry.name === given || entry.joined?.agent === given).map(({ holder }) => holder);
+    if (holders.includes(session.session)) return { agent: given, sessions: [session.session], ofThisSession: true };
+    const sessions = [...new Set(holders)];
     return sessions.length === 0 ? null : { agent: given, sessions, ofThisSession: false };
   },
 });

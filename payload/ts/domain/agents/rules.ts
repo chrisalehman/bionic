@@ -4,7 +4,7 @@ import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../core
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import type { ChangeResult } from "../../formats/change.ts";
 import { briefRules } from "./briefs.ts";
-import { filesAdded, isOpen, type LeftAgent, leftByOthers } from "./entries.ts";
+import { agentsHeld, filesAdded, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
 import { notKept } from "./not-kept.ts";
 import { isReadOnly, READ_ONLY_TYPES, roleOf } from "./roles.ts";
 import { isActive } from "./session-state.ts";
@@ -154,26 +154,28 @@ export const noAgentStartedFromWorktree = refuses({
   decide: ({ agent, start, place }: Start & { readonly agent: AgentId | null; readonly place: FromWorktree | null }): FromWorktree | null => (agent === null && start.how === "new" ? place : null),
 });
 
-type NameHeld = { readonly name: string; readonly state: string };
-export const noNameInUse = refuses({
-  name: "no-name-in-use",
-  decides: "No agent is started under a name that an open entry of the session's agent list holds; a closed entry's name may be used again.",
-  appliesTo: "agent-start", override: "never", measuredAfresh: ["state"],
-  decide: ({ start, agents }: Start & { readonly agents: AgentList }): NameHeld | null => {
-    if (start.how !== "new" || start.name === null) return null;
-    const { name } = start;
-    const holder = [...agents.entries.values()].find((entry) => entry.name === name && isOpen(entry));
-    return holder === undefined ? null : { name, state: holder.state.is };
-  },
-});
-
-interface StartForTask extends Start {
-  /** The run and the task the agent is started for. A task is known only within its run. */
-  readonly run: RunName | null;
-  readonly task: TaskId | null;
+interface StartBesideOthers extends Start {
   readonly session: SessionState;
   /** Every other session of the project whose record could be read. */
   readonly others: readonly SessionState[];
+}
+type NameHeld = { readonly name: string; readonly state: string };
+export const noNameInUse = refuses({
+  name: "no-name-in-use",
+  decides: "No agent is started under the name of an open agent this session holds; the name of a closed one, or of one another session took over, may be used again.",
+  appliesTo: "agent-start", override: "never", measuredAfresh: ["state"],
+  decide: ({ start, session, others }: StartBesideOthers): NameHeld | null => {
+    if (start.how !== "new" || start.name === null) return null;
+    const { name } = start;
+    const inUse = agentsHeld([session, ...others]).find(({ entry, holder }) => holder === session.session && entry.name === name && isOpen(entry));
+    return inUse === undefined ? null : { name, state: inUse.entry.state.is };
+  },
+});
+
+interface StartForTask extends StartBesideOthers {
+  /** The run and the task the agent is started for. A task is known only within its run. */
+  readonly run: RunName | null;
+  readonly task: TaskId | null;
 }
 type WriterOfTask = { readonly task: string; readonly writer: string; readonly session: string; readonly ofThisSession: boolean };
 export const oneWriterForTask = refuses({
@@ -184,10 +186,12 @@ export const oneWriterForTask = refuses({
     if (start.how !== "new" || task === null || isReadOnly(start.agentType)) return null;
     // An entry's role is the type its start gave.
     const isWriter = (entry: AgentEntry): boolean => entry.run === run && entry.task === task && isOpen(entry) && !isReadOnly(entry.role);
+    const isOwn = ({ holder }: HeldAgent): boolean => holder === session.session;
     // The rule on names answers for its own name in this session.
-    const own = [...session.agents.entries.values()].filter((entry) => isWriter(entry) && (entry.name === null || entry.name !== start.name));
-    const [writer] = [...own.map((entry) => ({ entry, from: session.session })), ...leftByOthers(session, others, isWriter)];
-    return writer === undefined ? null : { task, writer: writer.entry.name ?? "", session: writer.from, ofThisSession: writer.from === session.session };
+    const isNamedAgain = (one: HeldAgent): boolean => isOwn(one) && one.entry.name !== null && one.entry.name === start.name;
+    const writers = agentsHeld([session, ...others]).filter((one) => isWriter(one.entry) && !isNamedAgain(one));
+    const writer = writers.find(isOwn) ?? writers[0];
+    return writer === undefined ? null : { task, writer: writer.entry.name ?? "", session: writer.holder, ofThisSession: isOwn(writer) };
   },
 });
 
@@ -224,6 +228,7 @@ export const agentListNotRead = tells({
 interface OnList {
   /** The agent as the call gave it. */
   readonly given: string;
+  /** Null where this session holds no such agent, though it may have an entry of one that another session took over. */
   readonly entry: AgentEntry | null;
 }
 export const noChangeToUnlistedAgent = refuses({
@@ -278,8 +283,8 @@ interface ToTakeOver {
   readonly unregistered: ReadonlySet<ToolCallId>;
 }
 interface TakenAndLeft {
-  readonly take: readonly LeftAgent[];
-  readonly leave: readonly (LeftAgent & { readonly because: "another-run" | "no-run" | "no-agent-id" })[];
+  readonly take: readonly HeldAgent[];
+  readonly leave: readonly (HeldAgent & { readonly because: "another-run" | "no-run" | "no-agent-id" })[];
 }
 export const openAgentsTakenOver = chooses({
   name: "open-agents-taken-over",
@@ -288,7 +293,7 @@ export const openAgentsTakenOver = chooses({
   decide: ({ session, others, run, unregistered }: ToTakeOver): TakenAndLeft => {
     const isOwed = (entry: AgentEntry): boolean => isOpen(entry) || (isReadOnly(entry.role) && unregistered.has(entry.agentCall));
     const found = leftByOthers(session, others, isOwed);
-    const why = ({ entry }: LeftAgent): TakenAndLeft["leave"][number]["because"] | null => {
+    const why = ({ entry }: HeldAgent): TakenAndLeft["leave"][number]["because"] | null => {
       if (run !== null && entry.run !== run) return entry.run === null ? "no-run" : "another-run";
       return entry.joined === null ? "no-agent-id" : null;
     };
@@ -310,13 +315,16 @@ interface ToCleanUp {
 /** A process that could not be asked after is never taken for dead. */
 function toCleanUp({ session, found }: ToCleanUp): readonly SessionId[] {
   const stays = new Set(found.filter((one) => one.session === session || one.core !== "dead").map((one) => one.session));
-  // The entry of an agent that was taken over stands in the record of the session it came from and nowhere else.
-  for (const one of stays) for (const from of found.find((other) => other.session === one)?.tookFrom ?? []) stays.add(from);
+  const gaveTo = new Map(found.map((one) => [one.session, one.tookFrom]));
+  const tookFrom = (taker: SessionId, giver: SessionId): boolean => gaveTo.get(taker)?.includes(giver) ?? false;
+  // Of an agent that was taken over, the start stands only in the record of the session it came from, and that this session no longer
+  // holds it only in the record of the one that took it. So neither goes while the other stays.
+  for (const one of stays) for (const { session: other } of found) if (tookFrom(one, other) || tookFrom(other, one)) stays.add(other);
   return found.map((one) => one.session).filter((one) => !stays.has(one));
 }
 export const deadSessionsCleanedUp = chooses({
   name: "dead-sessions-cleaned-up",
-  decides: "A cleanup removes what dead sessions left, and never what this session, a living one or one that took an agent from it still needs.",
+  decides: "A cleanup removes what dead sessions left, and never what this session or a living one left, nor what a session left that took an agent from one that stays or had one taken by it.",
   appliesTo: "tool", decide: toCleanUp,
 });
 
@@ -335,7 +343,7 @@ export const agentsOfEarlierSessions = tells({
   appliesTo: "prompt",
   decide: ({ session, others }: { readonly session: SessionState; readonly others: readonly SessionState[] }): LeftOpen | null => {
     const left = leftByOthers(session, others, isOpen);
-    return left.length === 0 ? null : { sessions: [...new Set(left.map(({ from }) => from))], agents: left.length };
+    return left.length === 0 ? null : { sessions: [...new Set(left.map(({ holder }) => holder))], agents: left.length };
   },
 });
 

@@ -51,7 +51,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "no-agent-work-without-entry": ({ why }) => `bionic: no agent was set to work, because its entry on the agent list could not be kept: ${why}. No rule could later say whose agent it is. Mend the cause and try again.`,
   "agent-list-not-read": ({ sessions }) => `bionic: the agents of ${sessions.join(", ")} could not be read and are counted as none. One of them may be at work on this task.`,
 
-  "no-change-to-unlisted-agent": ({ agent }) => `bionic: ${agent} is no agent on this session's agent list, so nothing was changed. If another session started it, take it over first.`,
+  "no-change-to-unlisted-agent": ({ agent }) => `bionic: ${agent} is no agent on this session's agent list, so nothing was changed. If another session has it, take it over first.`,
   "no-files-for-task-not-started": ({ task }) => `bionic: no agent was started for task ${task} yet, so nothing was changed. Its files are those the plan names: change them there, and then start it.`,
   "no-files-for-closed-entry": ({ agent, how, at }) => `bionic: the entry of agent ${agent} is closed (${how}, at ${at}), so it was given no file. A message sets it to work again and opens its entry; to change the task's files for a new agent, change them in the plan.`,
   "no-files-already-held": ({ files }) => `bionic: nothing was changed, because the agent may write ${files.length === 0 ? "nothing new by this: it names no file" : `each of these already: ${files.join(", ")}`}.`,

@@ -26,19 +26,23 @@ export function agentOfMessage(recipient: string, run: RunName | null, entries: 
 /** The files an agent was given beside those of its brief, each once. */
 export const filesAdded = ({ moreFiles }: AgentEntry): readonly string[] => [...new Set(moreFiles.flatMap(({ files }) => files))];
 
-/** An agent of another session, and the session it is to be taken from. */
-export interface LeftAgent {
+/** An agent, by the entry that says most of it, and the one session that holds it. */
+export interface HeldAgent {
   readonly entry: AgentEntry;
-  readonly from: SessionId;
+  readonly holder: SessionId;
 }
-/** The agents other sessions have that are still wanted, each once, without those this session has already. */
-export function leftByOthers(session: SessionState, others: readonly SessionState[], isWanted: (entry: AgentEntry) => boolean): readonly LeftAgent[] {
-  const found = others.flatMap((other) => [...other.agents.entries.values()].map((entry): LeftAgent => ({ entry, from: other.session })))
-    .filter(({ entry }) => !session.agents.entries.has(entry.agentCall));
-  // Each session that ever had an agent has an entry of it. A takeover names the session it was from, so the record of the one that took
-  // the agent last leads to every takeover before, and no other entry holds more of them: what became of the agent is asked of that one.
-  return [...Map.groupBy(found, ({ entry }) => entry.agentCall).values()].map((same): LeftAgent => {
-    const { entry, from } = same.reduce((fullest, one) => (one.entry.takenOver.length > fullest.entry.takenOver.length ? one : fullest));
-    return { entry, from: entry.takenOver.at(-1)?.by ?? from };
-  }).filter(({ entry }) => isWanted(entry));
+/**
+ * Each agent of the sessions once, and who holds it: the session that took it over last, or the one that started it. To have an entry of
+ * an agent is not to hold it, for every session that ever had the agent keeps one. A session that no longer holds an agent may not know
+ * it, since its own record leads to no session that took the agent from it. A takeover names the session it was from, so the record of
+ * the one that took the agent last leads to every takeover before, and no other entry holds more of them.
+ */
+export function agentsHeld(sessions: readonly SessionState[]): readonly HeldAgent[] {
+  const all = sessions.flatMap(({ session, agents }) => [...agents.entries.values()].map((entry): HeldAgent => ({ entry, holder: entry.takenOver.at(-1)?.by ?? session })));
+  return [...Map.groupBy(all, ({ entry }) => entry.agentCall).values()]
+    .map((same) => same.reduce((fullest, one) => (one.entry.takenOver.length > fullest.entry.takenOver.length ? one : fullest)));
 }
+
+/** The agents other sessions hold that are still wanted, also one they took from this session. */
+export const leftByOthers = (session: SessionState, others: readonly SessionState[], isWanted: (entry: AgentEntry) => boolean): readonly HeldAgent[] =>
+  agentsHeld([session, ...others]).filter(({ entry, holder }) => holder !== session.session && isWanted(entry));

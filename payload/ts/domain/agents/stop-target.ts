@@ -2,7 +2,7 @@
 // command in the background is stopped by the same call as an agent.
 import type { AgentId, SessionId } from "../../core/ids.ts";
 import { secondsIn, secondsOf, type Timestamp } from "../../core/time.ts";
-import { isJoined, isOpen } from "./entries.ts";
+import { agentsHeld, isJoined, isOpen } from "./entries.ts";
 import type { AgentEntry, JoinedAgentEntry, SessionState, StopRequest } from "./types.ts";
 
 export interface Stop {
@@ -52,7 +52,9 @@ export function targetOfStop({ target, session, others, shellCommands, now }: St
   if (target === null || target === "") return { is: "not-given" };
   const split = target.lastIndexOf("@");
   const given = split > 0 ? target.slice(0, split) : target;
-  const own = entriesIn(session);
+  // An agent another session took from this one stays an agent of this list, so that its stop is not taken for a shell command's. What
+  // became of it is in the entry that says most of it.
+  const own = agentsHeld([session, ...others]).map(({ entry }) => entry).filter(({ agentCall }) => session.agents.entries.has(agentCall));
   const byId = own.filter(isJoined).find(({ joined }) => joined.agent === given);
   const name = byId?.name ?? given;
   const named = own.filter((entry) => entry.name === name);

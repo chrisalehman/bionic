@@ -64,10 +64,15 @@ function joinedEntry(made: Made = {}): JoinedAgentEntry {
 }
 const OWN = idOf("session", "11111111-own");
 const OTHER = idOf("session", "22222222-other");
+const THIRD = idOf("session", "33333333-third");
 function sessionWith(session: SessionId, entries: readonly AgentEntry[], stopRequests: readonly StopRequest[] = []): SessionState {
   const none = sessionState(session, { records: new Map(), joins: new Map(), used: new Map() });
   return { ...none, stopRequests, agents: { ...none.agents, entries: new Map(entries.map((one) => [one.agentCall, one])) } };
 }
+
+/** An agent this session still has for its own, as the session that took it from this one has it. */
+const takenBy = (by: SessionId, one: JoinedAgentEntry, state: AgentEntry["state"] = one.state): JoinedAgentEntry =>
+  ({ ...one, state, takenOver: [{ at: ago(300), by, agentCall: one.agentCall, from: OWN, reason: null }] });
 
 // ---- what a brief says
 
@@ -226,6 +231,14 @@ describe("TARGET", () => {
     expect(of("a1", { session: sessionWith(OWN, [one, two]) })).toEqual({ is: "agent", entry: one });
     expect(of("b-T1", { session: sessionWith(OWN, [joinedEntry({ closed: true }), two]) })).toEqual({ is: "agent", entry: two });
     expect(of("b-T1", { session: sessionWith(OWN, [one, entry({ agent: null })]) })).toEqual({ is: "agent", entry: one });
+  });
+  test("an agent another session took from this one is an agent still, and what the other did with it counts", () => {
+    const two = joinedEntry({ agent: "a2", second: 1 });
+    const ended = takenBy(OTHER, one, { is: "closed", at: ago(20) });
+    const others = [sessionWith(OTHER, [ended])];
+    expect(of("a1", { others })).toEqual({ is: "agent", entry: ended });
+    expect(of("b-T1", { session: sessionWith(OWN, [one, two]), others })).toEqual({ is: "agent", entry: two });
+    expect(of("b-T1", { session: sessionWith(OWN, [one, two]), others: [sessionWith(OTHER, [takenBy(OTHER, one)])] }).is).toBe("several-agents");
   });
   test("an address that names no session with such an agent is a wrong one, with those that do", () => {
     const wrong = { is: "wrong-address", name: "b-T1", addresses: ["b-T1@session-11111111"] } as const;
@@ -425,6 +438,9 @@ describe("a stop", () => {
     [
       ["an agent of this session's list", { ...unlisted, given: "b-T1" }, { agent: "b-T1", sessions: [OWN], ofThisSession: true }, ["b-T1", "this session"]], ["one by its id", { ...unlisted, given: "a1" }, { agent: "a1", sessions: [OWN], ofThisSession: true }, ["a1"]],
       ["one of another session's", { ...unlisted, given: "far" }, { agent: "far", sessions: [OTHER], ofThisSession: false }, ["far", OTHER, "take it over"]],
+      ["one another session took from this one, which is that session's to stop", { ...unlisted, given: "a1", others: [sessionWith(OTHER, [takenBy(OTHER, one)])] }, { agent: "a1", sessions: [OTHER], ofThisSession: false }, ["a1", OTHER, "take it over"]],
+      ["one this session took from another, by its name", { ...unlisted, given: "b-T1", session: sessionWith(OWN, [takenBy(OWN, one)]), others: [sessionWith(OTHER, [one])] }, { agent: "b-T1", sessions: [OWN], ofThisSession: true }, ["this session"]],
+      ["a name two agents of one session and one of another have", { ...unlisted, given: "far", others: [sessionWith(OTHER, [entry({ name: "far", agent: "a6" }), entry({ name: "far", agent: "a7" })]), sessionWith(THIRD, [entry({ name: "far", agent: "a8" })])] }, { agent: "far", sessions: [OTHER, THIRD], ofThisSession: false }, [OTHER, THIRD]],
     ], [["one on no list", unlisted]]);
   rule(stops.noUnlistedStopUnseen, wordings["no-unlisted-stop-unseen"],
     [["a stop of an agent nobody can see", { given: "lost", running: "unknown" }, { agent: "lost" }, ["lost", "list"]]], [["of one that runs", { given: "lost", running: "alive" }], ["of one that does not, which another rule answers", { given: "lost", running: "dead" }]]);

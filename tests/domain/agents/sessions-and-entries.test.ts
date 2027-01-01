@@ -38,7 +38,7 @@ type Told = SessionEntry["entry"];
 type Of<Kind extends Told["kind"]> = Extract<Told, { readonly kind: Kind }>;
 const core = (pid: number): SessionEntry["core"] => ({ pid, startedAt: at(-10) });
 const added = (by: SessionId, seconds: number, entry: Told): SessionEntry => ({ at: at(seconds), core: core(7), session: by, call: null, override: null, entry });
-const started = (name: string, more: Partial<Of<"agent-started">> = {}): Told => ({
+const started = (name: string, more: Partial<Of<"agent-started">> = {}): Of<"agent-started"> => ({
   kind: "agent-started", agentCall: call(`call-${name}`), name, role: "bionic:implementor", run: RUN, task: null, worktree: null, brief: null, ...more,
 });
 const closed = (name: string, how: Of<"agent-entry-closed">["how"] = "closed"): Told => ({ kind: "agent-entry-closed", agentCall: call(`call-${name}`), how });
@@ -48,6 +48,7 @@ const moreTime = (name: string, minutes: number | null): Told => ({ kind: "agent
 const moreFiles = (name: string, files: readonly string[]): Told => ({ kind: "agent-files-added", agentCall: call(`call-${name}`), files: [...files], reason: "found" });
 
 type Entries = readonly (readonly [number, Told])[];
+/** What stands in the records, and who was joined. */
 interface Made {
   readonly own?: Entries;
   readonly first?: Entries;
@@ -72,6 +73,15 @@ function entryOf(state: SessionState, name: string): AgentEntry {
   return found;
 }
 const entriesOf = (made: Made): readonly AgentEntry[] => [...stateOf(made).agents.entries.values()];
+/**
+ * A session that comes back after another took its agent. Its record leads to no other, so its own state says what it last knew: the
+ * agent is its own and open. Only the other's state says more.
+ */
+function afterTaking(start: Of<"agent-started">, ...since: Entries): { readonly session: SessionState; readonly others: readonly SessionState[] } {
+  const own: Entries = [[1, start]];
+  const joined = [["one", "a1", 2]] as const;
+  return { session: stateOf({ own, joined }), others: [stateOf({ own, first: [[3, takenOver("one", OWN)], ...since], joined }, FIRST)] };
+}
 
 // ---- what a session's entries add up to
 
@@ -385,18 +395,19 @@ describe("the start of an agent", () => {
     [["a start by the main thread from inside a worktree", { agent: null, start: start(), place }, place, ["/w/t1", "/w"]]],
     [["one from the main checkout", { agent: null, start: start(), place: null }], ["one by an agent in its worktree", { agent: A1, start: start({ agentType: "Explore" }), place }], ["a message from a worktree", { agent: null, start: message, place }]]);
 
-  const listed = (made: Made): SessionState["agents"] => stateOf(made).agents;
   const one: Entries = [[1, started("one", { name: "writer" })]];
   rule(declared.noNameInUse, wordings["no-name-in-use"],
     [
-      ["a name an entry that waits for its agent holds", { start: start(), agents: listed({ own: one }) }, { name: "writer", state: "starting" }, ["writer"]],
-      ["a name a working agent holds, though an earlier one of that name is closed", { start: start(), agents: listed({ own: [[0, started("zero", { name: "writer" })], [0, closed("zero")], ...one], joined: [["one", "a1", 2]] }) }, { name: "writer", state: "working" }, ["writer"]],
+      ["a name an entry that waits for its agent holds", { start: start(), session: stateOf({ own: one }), others: [] }, { name: "writer", state: "starting" }, ["writer"]],
+      ["a name a working agent holds, though an earlier one of that name is closed", { start: start(), session: stateOf({ own: [[0, started("zero", { name: "writer" })], [0, closed("zero")], ...one], joined: [["one", "a1", 2]] }), others: [] }, { name: "writer", state: "working" }, ["writer"]],
     ],
-    [["a name whose entries are all closed", { start: start(), agents: listed({ own: [...one, [5, closed("one")]] }) }], ["another name", { start: start({ name: "writer-2" }), agents: listed({ own: one }) }],
-      ["a start with no name", { start: start({ name: null }), agents: listed({ own: [[1, started("one", { name: null })]] }) }], ["a message to that name", { start: message, agents: listed({ own: one }) }]]);
+    [["the name of an agent another session took from this one", { start: start(), ...afterTaking(started("one", { name: "writer" })) }],
+      ["the name of one the other session closed", { start: start(), ...afterTaking(started("one", { name: "writer" }), [4, closed("one")]) }],
+      ["a name whose entries are all closed", { start: start(), session: stateOf({ own: [...one, [5, closed("one")]] }), others: [] }], ["another name", { start: start({ name: "writer-2" }), session: stateOf({ own: one }), others: [] }],
+      ["a start with no name", { start: start({ name: null }), session: stateOf({ own: [[1, started("one", { name: null })]] }), others: [] }], ["a message to that name", { start: message, session: stateOf({ own: one }), others: [] }]]);
 
   const T1 = task("T1");
-  const ofTask = (name: string, more: Partial<Of<"agent-started">> = {}): Told => started(name, { task: T1, ...more });
+  const ofTask = (name: string, more: Partial<Of<"agent-started">> = {}): Of<"agent-started"> => started(name, { task: T1, ...more });
   const asked = { start: start({ name: "T1-r2" }), run: RUN, task: T1, session: stateOf({}), others: [] };
   const passed: Made = { first: [[1, ofTask("T1")]], own: [[2, takenOver("T1", FIRST)]], joined: [["T1", "a1", 1]] };
   const inTurn: Made = {
@@ -408,12 +419,18 @@ describe("the start of an agent", () => {
       ["one on a task a writer of another session holds", { ...asked, others: [stateOf({}), stateOf({ first: [[1, ofTask("T1")]] }, FIRST)] }, { task: "T1", writer: "T1", session: "first", ofThisSession: false }, ["T1", "first", "take"]],
       ["one on a task whose writer has no role and no name on its entry", { ...asked, session: stateOf({ own: [[1, ofTask("T1", { role: null, name: null })]] }) }, { task: "T1", writer: "", session: "own", ofThisSession: true }, ["no name"]],
       ["the name of a writer of another session", { ...asked, start: start({ name: "T1" }), others: [stateOf({ first: [[1, ofTask("T1")]] }, FIRST)] }, { task: "T1", writer: "T1", session: "first", ofThisSession: false }, ["first"]],
+      ["one on a task whose writer another session took from this one, which is the other's to close", { ...asked, ...afterTaking(ofTask("one")) }, { task: "T1", writer: "one", session: "first", ofThisSession: false }, ["first", "take"]],
+      ["the name of a writer another session took from this one", { ...asked, start: start({ name: "one" }), ...afterTaking(ofTask("one")) }, { task: "T1", writer: "one", session: "first", ofThisSession: false }, ["first"]],
+      ["one on a task with a writer of this session and one of another, which names this session's", {
+        ...asked, session: stateOf({ own: [[1, ofTask("mine")]] }), others: [stateOf({ first: [[1, ofTask("far")]] }, FIRST)],
+      }, { task: "T1", writer: "mine", session: "own", ofThisSession: true }, ["mine"]],
       ["one on a task whose writer this session took over, which is this session's to close", { ...asked, session: stateOf(passed), others: [stateOf(passed, FIRST)] }, { task: "T1", writer: "T1", session: "own", ofThisSession: true }, ["close"]],
     ],
     [
       ["one on a task whose writer two sessions took from each other in turn and the later closed, where the first one's state was made without their records", {
         ...asked, others: [stateOf({ first: inTurn.first ?? [] }, FIRST), stateOf(inTurn, MIDDLE), stateOf(inTurn, LAST)],
       }],
+      ["one on a task whose writer another session took from this one and closed", { ...asked, ...afterTaking(ofTask("one"), [4, closed("one")]) }],
       ["its own name where this session took that writer over", { ...asked, start: start({ name: "T1" }), session: stateOf(passed), others: [stateOf(passed, FIRST)] }],
       ["one on a task whose writer's entry is closed", { ...asked, session: stateOf({ own: [[1, ofTask("T1")], [2, closed("T1")]] }) }],
       ["one on a task only read-only agents are on", { ...asked, session: stateOf({ own: [[1, ofTask("T1", { role: "bionic:critic" })]] }) }],
@@ -451,7 +468,7 @@ describe("open-agents-taken-over", () => {
   tried.add(declared.openAgentsTakenOver.name);
   const decide = (own: SessionState, others: readonly SessionState[], more: Partial<Parameters<typeof declared.openAgentsTakenOver.decide>[0]> = {}) => {
     const { take, leave } = declared.openAgentsTakenOver.decide({ session: own, others, run: RUN, unregistered: new Set(), ...more });
-    return { take: take.map(({ entry, from }) => [entry.agentCall, from]), leave: leave.map(({ entry, from, because }) => [entry.agentCall, from, because]) };
+    return { take: take.map(({ entry, holder }) => [entry.agentCall, holder]), leave: leave.map(({ entry, holder, because }) => [entry.agentCall, holder, because]) };
   };
   const first: Entries = [[1, started("one")], [2, started("two", { run: OTHER_RUN })], [3, started("three", { run: null })], [4, started("four")], [5, started("five")], [6, closed("five")]];
   const joined = [["one", "a1", 7], ["two", "a2", 7], ["three", "a3", 7], ["five", "a5", 7]] as const;
@@ -476,7 +493,18 @@ describe("open-agents-taken-over", () => {
     expect(decide(stateOf(made), others)).toEqual({ take: [[call("call-one"), MIDDLE]], leave: [] });
     expect(decide(stateOf({ ...made, own: [[3, takenOver("one", MIDDLE)]] }), others)).toEqual({ take: [], leave: [] });
     const round: Made = { ...made, first: [[1, started("one")], [3, takenOver("one", MIDDLE)]] };
-    expect(decide(stateOf(round), [stateOf(round, FIRST), stateOf(round, MIDDLE)]).take.map(([one]) => one)).toEqual([call("call-one")]);
+    expect(decide(stateOf({}), [stateOf(round, FIRST), stateOf(round, MIDDLE)])).toEqual({ take: [[call("call-one"), FIRST]], leave: [] });
+  });
+  test("a session may take back an agent another took from it, and not one the other closed", () => {
+    const taken = afterTaking(started("one"));
+    expect(entryOf(taken.session, "one")).toMatchObject({ state: { is: "working" }, takenOver: [] });
+    expect(decide(taken.session, taken.others)).toEqual({ take: [[call("call-one"), FIRST]], leave: [] });
+    const ended = afterTaking(started("one"), [4, closed("one")]);
+    expect(entryOf(ended.session, "one").state).toEqual({ is: "working" });
+    expect(decide(ended.session, ended.others)).toEqual({ take: [], leave: [] });
+    // Once it has taken the agent back, no session has it to give.
+    const back: Made = { own: [[1, started("one")], [5, takenOver("one", FIRST)]], first: [[3, takenOver("one", OWN)]], joined: [["one", "a1", 2]] };
+    expect(decide(stateOf(back), [stateOf(back, FIRST)])).toEqual({ take: [], leave: [] });
   });
   test("an agent is taken from the session that took it over last, whoever had it before and in whichever order the sessions are read", () => {
     const made: Made = {
@@ -508,7 +536,13 @@ describe("what ended sessions left", () => {
   test("dead-sessions-cleaned-up: a dead session stays while a session that stays took an agent from it, directly or by another", () => {
     const [own, dead, first] = found;
     expect(decide([own, dead, { ...first, tookFrom: [DEAD] }])).toEqual([]);
-    expect(decide([{ ...own, tookFrom: [MIDDLE] }, { session: MIDDLE, core: "dead", tookFrom: [DEAD] }, dead, { session: session("gone"), core: "dead", tookFrom: [DEAD] }])).toEqual([session("gone")]);
+    expect(decide([{ ...own, tookFrom: [MIDDLE] }, { session: MIDDLE, core: "dead", tookFrom: [DEAD] }, dead])).toEqual([]);
+  });
+  test("dead-sessions-cleaned-up: a dead session that took an agent from one that stays is kept, for its record alone says that the agent is no longer the other's", () => {
+    const [own, dead] = found;
+    const taker = { session: session("taker"), core: "dead", tookFrom: [OWN] } as const;
+    expect(decide([own, dead, taker])).toEqual([DEAD]);
+    expect(decide([{ session: session("later"), core: "dead", tookFrom: [taker.session] }, taker, own, dead])).toEqual([DEAD]);
   });
   rule(declared.noCleanupWithNothingDead, wordings["no-cleanup-with-nothing-dead"],
     [["a cleanup where every session stays", { session: OWN, found: [found[0], found[2]] }, { sessions: 2 }, ["2"]]], [["one with a dead session", { session: OWN, found }], ["one where no session left anything", { session: OWN, found: [] }]]);
@@ -517,8 +551,10 @@ describe("what ended sessions left", () => {
   const resumed: Made = { ...passed, own: [[3, takenOver("one", MIDDLE)]] };
   rule(declared.agentsOfEarlierSessions, wordings["agents-of-earlier-sessions"],
     [["an agent one session started and another took over, once and of the later", { session: stateOf({}), others: [stateOf(passed, FIRST), stateOf(passed, MIDDLE)] }, { sessions: ["middle"], agents: 1 }, ["1 agent", "middle"]],
-      ["the open agents other sessions left", { session: stateOf({}), others: [stateOf({ first }, FIRST), stateOf({ middle: [] }, MIDDLE)] }, { sessions: ["first"], agents: 2 }, ["first", "2"]]],
+      ["the open agents other sessions left", { session: stateOf({}), others: [stateOf({ first }, FIRST), stateOf({ middle: [] }, MIDDLE)] }, { sessions: ["first"], agents: 2 }, ["first", "2"]],
+      ["an agent another session took from this one", afterTaking(started("one")), { sessions: ["first"], agents: 1 }, ["1 agent", "first"]]],
     [["where no other session left an open agent", { session: stateOf({}), others: [stateOf({ first: [[1, started("one")], [2, closed("one")]] }, FIRST)] }], ["this session's own", { session: stateOf({ own: [[1, started("one")]] }), others: [stateOf({ own: [[1, started("one")]] })] }],
+      ["an agent another session took from this one and closed", afterTaking(started("one"), [4, closed("one")])],
       ["a session that holds already each agent the others left", { session: stateOf(resumed), others: [stateOf(resumed, FIRST), stateOf(resumed, MIDDLE)] }],
       ["an agent the later session closed, where the earlier one's state was made without that record", { session: stateOf({}), others: [stateOf({ first: passed.first ?? [] }, FIRST), stateOf({ ...passed, middle: [[2, takenOver("one", FIRST)], [3, closed("one")]] }, MIDDLE)] }]]);
 });
