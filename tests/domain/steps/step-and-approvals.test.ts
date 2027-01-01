@@ -11,11 +11,10 @@ import { type AskedStep, type CommittingTask, environmentsIn, type HeldCommit, t
 import * as on from "../../../payload/ts/domain/steps/approval-rules.ts";
 import * as of from "../../../payload/ts/domain/steps/condition-rules.ts";
 import { conditionsOf, type FactsOfAStep } from "../../../payload/ts/domain/steps/conditions.ts";
-import { rules } from "../../../payload/ts/domain/steps/rules.ts";
 import type { Approval } from "../../../payload/ts/domain/steps/types.ts";
 import { wordings } from "../../../payload/ts/messages/rules/steps.ts";
 import { idOf } from "../../formats/samples.ts";
-import { at, faultsIn, type Place, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
+import { at, faultsIn, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
 import { some } from "../../support/seeded.ts";
 
 const { rule, tried } = ruleCases();
@@ -449,11 +448,17 @@ rule(of.criterionHasItsEvidence, wordings["criterion-has-its-evidence"], [
   ["one whose evidence failed", { ...taking(7), ...evident({ criterion: "AC-1", state: "failed", isDue: true, isFileThere: true }) }, { step: 7, notShown: [], failed: ["AC-1"], fileGone: [] }, ["AC-1"]],
   ["a refuted one whose file is gone, for what refuted it is read beside it", { ...commit(6), ...evident({ criterion: "AC-1", state: "refuted", isDue: true, isFileThere: false }) }, { step: 6, notShown: [], failed: [], fileGone: ["AC-1"] }, ["AC-1"]],
   ["a shown one whose file is gone, at the evidence already", { ...commit(5), ...evident({ criterion: "AC-1", state: "shown", isDue: true, isFileThere: false }, { criterion: "AC-2", state: "not-shown", isDue: true, isFileThere: null }) }, { step: 5, notShown: [], failed: [], fileGone: ["AC-1"] }, ["no longer there"]],
+  ["taking the release over one nothing has shown, one whose last walk failed and one whose file is gone", {
+    ...taking(8), ...evident({ criterion: "AC-1", state: "not-shown", isDue: true, isFileThere: null }, { criterion: "AC-2", state: "failed", isDue: true, isFileThere: true }, { criterion: "AC-3", state: "shown", isDue: true, isFileThere: false }),
+  }, { step: 8, notShown: ["AC-1"], failed: ["AC-2"], fileGone: ["AC-3"] }, ["AC-1", "AC-2", "AC-3"]],
+  ["a commit of the release after it", { ...commit(8), ...evident({ criterion: "AC-1", state: "failed", isDue: true, isFileThere: true }) }, { step: 8, notShown: [], failed: ["AC-1"], fileGone: [] }, ["AC-1"]],
 ], passing(
   ["one that was shown", { ...commit(6), ...evident({ criterion: "AC-1", state: "shown", isDue: true, isFileThere: true }) }], ["one the principal waived", { ...commit(6), ...evident({ criterion: "AC-1", state: "waived", isDue: true, isFileThere: null }) }],
   ["one that is not due", { ...commit(6), ...evident({ criterion: "AC-1", state: "not-shown", isDue: false, isFileThere: null }) }], ["one that is being shown", { ...commit(5), ...evident({ criterion: "AC-1", state: "not-shown", isDue: true, isFileThere: null }) }],
   ["a refuted one, whose word another rule asks for", { ...commit(6), ...evident({ criterion: "AC-1", state: "refuted", isDue: true, isFileThere: true }) }],
-  ["the work", { ...commit(4), ...evident({ criterion: "AC-1", state: "not-shown", isDue: true, isFileThere: null }) }], ["taking the release, which asks for the word on it", { ...taking(8), ...evident({ criterion: "AC-1", state: "not-shown", isDue: true, isFileThere: null }) }],
+  ["the work", { ...commit(4), ...evident({ criterion: "AC-1", state: "not-shown", isDue: true, isFileThere: null }) }],
+  ["taking the release over one the principal waived", { ...taking(8), ...evident({ criterion: "AC-1", state: "waived", isDue: true, isFileThere: null }) }],
+  ["taking the release before one whose task is still to come", { ...taking(8), ...evident({ criterion: "AC-1", state: "not-shown", isDue: false, isFileThere: null }, { criterion: "AC-2", state: "failed", isDue: false, isFileThere: true }) }],
 ));
 
 const judged = (criterion: string, owes: of.WordedStep["judged"][number]["owes"], more: Partial<of.WordedStep["judged"][number]> = {}) => ({ criterion, tier: "unit", state: "shown", isDue: true, isSeen: false, owes, ...more }) as const;
@@ -519,10 +524,17 @@ describe("the conditions of a step", () => {
   test("a step names the conditions it has and no other's", () => {
     expect(named({ ...sound, ...taking(1) })).toEqual(["commit-is-judged-by-a-sound-plan", "step-follows-an-approval", "loaded-text-grows-by-approval"]);
     expect(named({ ...sound, ...taking(8) })).toEqual([
-      "step-has-its-full-test-run", "step-has-its-reviews", "release-check-has-passed", "red-landing-has-passed-since", "criterion-has-the-word-it-owes", "criterion-is-seen-by-the-principal", "version-is-approved-for-release",
+      "step-has-its-full-test-run", "step-has-its-reviews", "release-check-has-passed", "red-landing-has-passed-since", "criterion-has-its-evidence", "criterion-has-the-word-it-owes", "criterion-is-seen-by-the-principal", "version-is-approved-for-release",
     ]);
     expect(named({ ...sound, ...commit(8) })).toContain("release-is-merged");
     expect(named({ ...sound, ...commit(8) })).not.toContain("version-is-approved-for-release");
+  });
+  test("the release is not taken over a criterion that is due and was not shown or failed, though no word is owed on it", () => {
+    for (const state of ["not-shown", "failed"] as const) {
+      const one = { criterion: "AC-1", state, isDue: true } as const;
+      const facts = { ...sound, evident: [{ ...one, isFileThere: state === "failed" ? true : null }], judged: [judged("AC-1", "nothing", { state })] };
+      for (const asked of [taking(7), commit(7), taking(8), commit(8)]) expect(unmet({ ...facts, ...asked })).toEqual(["criterion-has-its-evidence: not-met"]);
+    }
   });
   test("what is missing is not met, and what nobody could read is not known", () => {
     expect(unmet({ ...sound, ...taking(6), questions: [{ question: "evidence", state: { is: "not-read" } }] })).toEqual(["step-has-its-reviews: not-met"]);
@@ -548,6 +560,7 @@ describe("the conditions of a step", () => {
 // ---- the module
 
 describe("the rules of this part", () => {
+  const rules = [...of.stepRules, ...on.approvalRules];
   test("each rule that stands has cases here", () => expect(rules.map(({ name }) => name).filter((name) => !tried.has(name))).toEqual([]));
 
   /** What no yes of the principal to a single call can stand in for: each keeps what their words mean. */
@@ -556,17 +569,8 @@ describe("the rules of this part", () => {
     expect(rules.flatMap((one): readonly string[] => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual(NEVER);
   });
 
-  /** The subjects that the decisions, the second opinions, the open questions and the amending of a plan are of: their places wait for their rules. */
-  const OF_THE_NEXT_PART: readonly (readonly [file: string, of: "all" | readonly (string | number)[]])[] = [
-    ["hooks/poker/plan.sh", ["poker_verb_task_drop", "ta_called", "ta_call_said", "poker_verb_task_findings", "poker_verb_task_add"]],
-    ["hooks/poker/proof.sh", ["put_design_asked", "poker_verb_plan_amend", "amend_read"]],
-    ["hooks/poker/roster.sh", "all"], ["hooks/poker/sitrep.sh", "all"], ["hooks/ruling-push.sh", "all"],
-    ["hooks/session-poker.sh", ["ruling_flags", 147, 321, 329, 330, 336, 360, 366, 369, 371, 380, 382, 387, 390, 393, 399, 401, 403, 410, 415, 417, 419, 568, 772, 776, 777, 778, 781, 782, 783, 784, 846, 849, 853, 861, 863, 875, 877]],
-    ["payload/scripts/lib/opinion.sh", "all"], ["payload/scripts/lib/owed.sh", "all"], ["payload/scripts/lib/roster.sh", "all"],
-  ];
-  const isOfTheNextPart = ({ file, fn, line }: Place): boolean => OF_THE_NEXT_PART.some(([name, parts]) => name === file && (parts === "all" || parts.includes(fn) || parts.includes(line)));
-  const all = placesOf("steps");
-  const ofThisPart = all.filter((place) => !isOfTheNextPart(place));
+  /** A place that nothing carries yet is asked for where the last part of the module is tested. */
+  const ofThisPart = placesOf("steps").filter(({ carriedBy }) => carriedBy !== "");
 
   test("no place of this part is without what carries it", () => {
     expect(ofThisPart.length).toBeGreaterThan(200);
