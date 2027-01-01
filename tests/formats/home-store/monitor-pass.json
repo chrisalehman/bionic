@@ -1,0 +1,14 @@
+{
+  "format": "monitor-pass",
+  "version": 1,
+  "at": "2027-01-04T11:02:00Z",
+  "core": {
+    "pid": 4211,
+    "startedAt": "2027-01-04T09:00:02Z"
+  },
+  "tookMs": 84,
+  "pendingActions": [
+    "land T4",
+    "answer Q1"
+  ]
+}

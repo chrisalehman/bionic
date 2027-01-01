@@ -1,0 +1,54 @@
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:00:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":null,"override":null,"entry":{"kind":"core-started","bionic":"3.0.0","harness":"2.1.0","startedBy":{"pid":4183,"startedAt":"2027-01-04T08:59:58Z"}}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:01:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0201","override":null,"entry":{"kind":"session-activated","page":"bionic:canonical-sdlc"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:02:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0202","override":null,"entry":{"kind":"session-plan-set","plan":"/home/sample/shop/docs/plans/wave-02-payments.plan.md","run":"wave-02-payments"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:03:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0203","override":null,"entry":{"kind":"session-plan-set","plan":"/home/sample/shop/docs/plans/wave-03-refunds.plan.md","run":null}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:04:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0204","override":null,"entry":{"kind":"turn-started","turn":1}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:05:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0205","override":null,"entry":{"kind":"agent-started","agentCall":"toolu_01Sample0031","name":"T4-writer","role":"implementor","run":"wave-02-payments","task":"T4","worktree":"payments-T4","brief":"brief-T4"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:06:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0206","override":null,"entry":{"kind":"agent-started","agentCall":"toolu_01Sample0032","name":null,"role":null,"run":null,"task":null,"worktree":null,"brief":null}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:07:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0207","override":null,"entry":{"kind":"agents-not-told-apart","agentCalls":["toolu_01Sample0031","toolu_01Sample0032"],"agent":"a7f3c21"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:08:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0208","override":null,"entry":{"kind":"agent-entry-closed","agentCall":"toolu_01Sample0031","how":"ended"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:09:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0209","override":null,"entry":{"kind":"agent-entry-opened-again","agentCall":"toolu_01Sample0031"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:10:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0210","override":null,"entry":{"kind":"agent-entry-closed","agentCall":"toolu_01Sample0031","how":"closed"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:11:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0211","override":null,"entry":{"kind":"stop-requested","request":"s-0002","agent":"a7f3c21","reason":"its task was dropped"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:12:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0212","override":null,"entry":{"kind":"agent-entry-closed","agentCall":"toolu_01Sample0032","how":"confirmed-stopped"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:13:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0213","override":null,"entry":{"kind":"permission-chosen","question":"Push 3 commits to the branch payments?","chosen":"allowed"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:14:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0214","override":null,"entry":{"kind":"permission-chosen","question":"Release version 2.4.0?","chosen":"denied"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:15:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0215","override":null,"entry":{"kind":"failing-command-reported","shellCall":"toolu_01Sample0040","as":"passed"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:16:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0216","override":null,"entry":{"kind":"failing-command-reported","shellCall":"toolu_01Sample0041","as":"failed"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:17:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0217","override":null,"entry":{"kind":"failure-shown","shellCall":"toolu_01Sample0041","exitLine":"Exit code 1"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:18:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0218","override":null,"entry":{"kind":"refused","rules":["no-force-push","landing-is-checked"],"key":{"rules":["no-force-push","landing-is-checked"],"action":{"kind":"shell-command","digest":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"},"facts":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"}}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:19:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0219","override":null,"entry":{"kind":"refused","rules":["a-tool-has-one-caller"],"key":null}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:20:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0220","override":null,"entry":{"kind":"answer-was-late","event":"before a shell command"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:21:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0221","override":{"rules":["no-force-push","landing-is-checked"],"action":{"kind":"shell-command","digest":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"},"facts":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"},"entry":{"kind":"action-let-through","action":"commit","object":"f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:22:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0222","override":null,"entry":{"kind":"told","what":"update-is-there","about":"3.0.1"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:23:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0223","override":null,"entry":{"kind":"open-question-asked","question":"Q9","words":"Which plan does this session work on?"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:24:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0224","override":null,"entry":{"kind":"open-question-closed","question":"Q9","how":"answered"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:25:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0225","override":null,"entry":{"kind":"open-question-closed","question":"Q8","how":"cause-gone"}}
+
+{"format":"session-record","version":1,"at":"2027-01-04T09:26:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0226","override":null,"entry":{"kind":"turn-ended","turn":1}}

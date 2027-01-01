@@ -1,0 +1,15 @@
+{
+  "format": "run-begun",
+  "version": 1,
+  "at": "2027-01-04T09:41:00Z",
+  "core": {
+    "pid": 4211,
+    "startedAt": "2027-01-04T09:00:02Z"
+  },
+  "session": "0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11",
+  "bionic": "3.0.0",
+  "plan": "/home/sample/shop/docs/plans/wave-02-payments.plan.md",
+  "project": "/home/sample/shop",
+  "recordFolder": "/home/sample/shop/docs/record/wave-02-payments",
+  "beginsAgain": false
+}
