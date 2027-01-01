@@ -168,7 +168,7 @@ const keptBy = (source: Source): readonly (VariableDeclaration | PropertyDeclara
 
 export const faults = (root: string): Promise<readonly string[]> => reading(root, async (tree) => {
   const { checker } = tree.project;
-  const flow = new Flow(tree);
+  const flow = Flow.over(tree);
   const found: string[] = [];
   /** The functions whose own values a function inside them changes: what such a one gives out has a memory. */
   const remembers = new Set<Node>();
