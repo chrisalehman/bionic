@@ -398,6 +398,7 @@ describe("the places before the next full test run", () => {
     expect(places(TEN)).toEqual({ count: 10, landed: 2, free: 8 });
     expect(places(TEN, T1, T2, T3)).toEqual({ count: 10, landed: 2, free: 5 });
   });
+  test("are as many where a run is due only since nothing else was to do", () => expect(places({ ...TEN, ...QUIET })).toEqual({ count: 10, landed: 2, free: 8 }));
   test("are never less than none", () => expect(places(THREE, T1, T2, T3)).toEqual({ count: 3, landed: 2, free: 0 }));
   test("are not counted where nothing limits them, or where the run that is due holds every start", () => {
     for (const branch of [{ ...TEN, setting: { when: "end" } }, { ...TEN, setting: { when: "never" } }, BRANCH, { ...TEN, underWay: true }, { ...TEN, planIsApproved: false }] as const) expect(places(branch, T1)).toBeNull();

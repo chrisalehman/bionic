@@ -147,6 +147,8 @@ describe("a review", () => {
   });
   test("has nothing to read where no code has landed, as where it was all dropped", () => {
     expect(waitsIn(rows, "T2", { step: 6, states: { T1: "dropped" } })).toEqual(on());
+    const ofRecords: readonly Row[] = [["T1", 4, "build", "", "record/w/a.md"], ["T2", 6, "review", "", "record/w/r.md", { does: "read · questions: adversarial" }]];
+    expect(waitsIn(ofRecords, "T2", landed)).toEqual(on());
   });
   test("that shares no question with another at work starts beside it", () => {
     const apart: readonly Row[] = [["T1", 4, "build", "", "src/a.ts"], ["T2", 6, "review", "", "record/w/r.md", { does: "read · questions: adversarial" }], ["T3", 6, "review", "", "record/w/s.md", { does: "read · questions: structure" }]];
