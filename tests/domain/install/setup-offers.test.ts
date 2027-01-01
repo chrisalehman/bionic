@@ -6,7 +6,7 @@ import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import { dependencyNames, type InstalledPlugin, isPlugin, type OnDisk, type ToRemove } from "../../../payload/ts/domain/install/dependencies.ts";
 import { linesOf, markedText, withOurs, withoutOurs } from "../../../payload/ts/domain/install/marked-text.ts";
 import { type ClaudeSettings, digestOfTopicAndWord, ENVIRONMENT, type Machine } from "../../../payload/ts/domain/install/offers.ts";
-import { rules } from "../../../payload/ts/domain/install/rules.ts";
+import { rules, setupRules } from "../../../payload/ts/domain/install/rules.ts";
 import { CLAUDE_FUNCTION, type NoText, type TextFile } from "../../../payload/ts/domain/install/text-files.ts";
 import type { Hindrance, MarkedText, SetupChange, SetupOffer } from "../../../payload/ts/domain/install/types.ts";
 import { wordings } from "../../../payload/ts/messages/rules/install.ts";
@@ -513,5 +513,5 @@ describe("the places of the shell", () => {
 });
 
 test("every rule of the module has its cases here", () => {
-  expect(rules.map(({ name }) => name).filter((name) => !tried.has(name))).toEqual([]);
+  expect(setupRules.map(({ name }) => name).filter((name) => !tried.has(name))).toEqual([]);
 });

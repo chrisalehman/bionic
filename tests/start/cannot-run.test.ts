@@ -50,14 +50,14 @@ describe("CANNOT-RUN", () => {
 
   test("on a Bun that is too old every closed event is refused with the one sentence that says so, and so is a call of any tool", async () => {
     const why = `bionic cannot run, because this is Bun ${Bun.version} and it needs 99.0.0 or later: ask the user to update Bun and then to start Claude Code again.`;
-    await using claude = session(planted({ "ts/system/bun.ts": instead('OLDEST_BUN = "1.5.0"', 'OLDEST_BUN = "99.0.0"') }));
+    await using claude = session(planted({ "ts/core/version.ts": instead('OLDEST_BUN = "1.5.0"', 'OLDEST_BUN = "99.0.0"') }));
     expect(await outcomes(claude)).toEqual(refusing(why));
     expect(await claude.send(ANOTHER_TOOL, {}, "toolu_1")).toEqual({ text: why, failed: true });
     expect(claude.printed()).toBe("");
   });
 
   test("an old Bun is named also where it cannot load the rest, for that is why", async () => {
-    await using claude = session(planted({ "ts/system/bun.ts": instead('OLDEST_BUN = "1.5.0"', 'OLDEST_BUN = "99.0.0"'), "ts/events/handlers.ts": () => BROKEN }));
+    await using claude = session(planted({ "ts/core/version.ts": instead('OLDEST_BUN = "1.5.0"', 'OLDEST_BUN = "99.0.0"'), "ts/events/handlers.ts": () => BROKEN }));
     expect(await reported(claude, "before-shell-command")).toMatchObject({ decision: "refused", reasons: [containing("needs 99.0.0 or later")] });
   });
 
