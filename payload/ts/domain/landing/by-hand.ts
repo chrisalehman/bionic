@@ -63,7 +63,7 @@ export const landingByHandLeavesItsReason = chooses({
 
 interface TaskOfTheMerge extends OfTask {
   readonly hasLanded: boolean;
-  /** Whether the task waits to land and the branch holds the commit it was said ready with, which is its own. */
+  /** Whether the task waits to land and the branch holds the commit it was said ready with, which is or holds one that was made in its worktree. */
   readonly holdsReadyWork: boolean;
   /** The commits that were made in the task's worktree. A worktree stands at the head of the working branch from the start, so what its branch holds says nothing of whose work it is. */
   readonly made: readonly Commit[];
