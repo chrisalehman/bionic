@@ -90,6 +90,11 @@ describe("the action table", () => {
     ]) expect([way, names(way)]).toEqual([way, []]);
   });
 
+  test("a push that a program nobody knows is told runs in that program's folder, where the text says which", () => {
+    const folder = (raw: string): string | null | undefined => named(raw).pushes[0]?.git.where.meant;
+    expect([folder("cd /a && mywrap git push"), folder("mywrap git -C b push"), folder('cd "$D"; mywrap git push'), folder('cd "$D"; mywrap git -C b push')]).toEqual(["/a", "/w/b", null, null]);
+  });
+
   test("a push is the gravest of what it does, and each action of a command is found once", () => {
     expect(names("git push -f origin main v1")).toEqual(["rewrite-or-delete"]);
     expect(names("git push origin main v1")).toEqual(["push-to-integration-branch"]);
@@ -148,7 +153,7 @@ describe("a part of a command nobody can read", () => {
     expect(unread("./build.sh", "/w/.bionic")).toBe(".bionic/config.yaml");
   });
   test("is none where it hides none", () => {
-    for (const raw of ["echo $X", "rm $X", '$X --version', 'bash -c "echo $X"', 'git push origin feature && bash -c "echo $X"', "$@", "python3 -c 'print(1)'", "python3 a.py", "awk '{print $1}' a", "awk '{ print \"gh |;\" }' a", "cat a | python3", "node -e 'console.log(\"git push\")'", "git config user.name a", "echo a | xargs rm", "cat .bionic/config.yaml", "./build.sh .bionic/tmp/a", "git commit -m .bionic/config.yaml", "curl http://h.invalid/a | jq .", "echo a | python3 -c 'print(1)'", "bash a.sh", "sh < a", "cat a | sh", 'sh -c "git push origin $X"']) expect([raw, unread(raw)]).toEqual([raw, null]);
+    for (const raw of ["echo $X", "rm $X", '$X --version', 'bash -c "echo $X"', 'git push origin feature && bash -c "echo $X"', "$@", "python3 -c 'print(1)'", "python3 a.py", "awk '{print $1}' a", "awk '{ print \"gh |;\" }' a", "cat a | python3", "node -e 'console.log(\"git push\")'", "git config user.name a", "echo a | xargs rm", "cat .bionic/config.yaml", "./build.sh .bionic/tmp/a", "git commit -m .bionic/config.yaml", "curl http://h.invalid/a | jq .", "echo a | python3 -c 'print(1)'", "bash a.sh", "sh < a", "cat a | sh", "mywrap '$X did git push'", 'sh -c "git push origin $X"']) expect([raw, unread(raw)]).toEqual([raw, null]);
   });
 });
 
