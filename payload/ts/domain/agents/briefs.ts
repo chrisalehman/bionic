@@ -38,21 +38,20 @@ export const noStartWithoutArtifact = refuses({
   decide: ({ brief }: OfBrief): OfTask | null => (brief.artifact === null ? { task: taskOf(brief) ?? "" } : null),
 });
 
-/** Whether a path lies under a folder. Both are whole, with no `..` and no link in them. */
-const isUnder = (path: string, folder: string): boolean => path.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
-
 interface ArtifactPlace extends OfBrief {
   /** Where the artifact's path leads from the project's folder. Null where the brief names none. */
   readonly leadsTo: string | null;
   readonly project: string;
+  /** By the disk's own answer, since one folder may be written in more than one way. */
+  readonly isInProject: boolean;
 }
 type Outside = { readonly artifact: string; readonly leadsTo: string; readonly project: string };
 export const noStartWithArtifactOutside = refuses({
   name: "no-start-with-artifact-outside",
   decides: "The artifact a brief names lies in the project's folder, where bionic can see whether it was written.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
-  decide: ({ brief, leadsTo, project }: ArtifactPlace): Outside | null => {
-    if (brief.artifact === null || "none" in brief.artifact || leadsTo === null || isUnder(leadsTo, project)) return null;
+  decide: ({ brief, leadsTo, project, isInProject }: ArtifactPlace): Outside | null => {
+    if (brief.artifact === null || "none" in brief.artifact || leadsTo === null || isInProject) return null;
     return { artifact: brief.artifact.path, leadsTo, project };
   },
 });
@@ -254,22 +253,18 @@ export const noPrototypeWithoutItsWorktree = refuses({
 });
 
 interface PrototypeFiles extends OfBrief {
-  /** Each of the brief's files: where its path leads, and whether git tracks it or anything under it. */
-  readonly files: readonly { readonly path: string; readonly leadsTo: string; readonly isTracked: boolean }[];
-  readonly recordFolder: string;
-  /** Where the path of the brief's worktree leads. Null where it names none. */
-  readonly worktreeFolder: string | null;
+  /** Each of the brief's files: whether it leads into the run's record folder or the worktree the brief names, and whether git tracks it or anything under it. */
+  readonly files: readonly { readonly path: string; readonly isInItsPlaces: boolean; readonly isTracked: boolean }[];
 }
 type WhereItShips = { readonly tracked: readonly string[]; readonly outside: readonly string[] };
 export const noPrototypeWriteWhereItShips = refuses({
   name: "no-prototype-write-where-it-ships",
   decides: "A prototype writes only records and files of its own worktree, and never a file git tracks.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
-  decide: ({ brief, files, recordFolder, worktreeFolder }: PrototypeFiles): WhereItShips | null => {
+  decide: ({ brief, files }: PrototypeFiles): WhereItShips | null => {
     if (!brief.isPrototype) return null;
-    const isIn = (path: string): boolean => isUnder(path, recordFolder) || (worktreeFolder !== null && isUnder(path, worktreeFolder));
     const tracked = files.filter(({ isTracked }) => isTracked).map(({ path }) => path);
-    const outside = files.filter(({ leadsTo, isTracked }) => !isTracked && !isIn(leadsTo)).map(({ path }) => path);
+    const outside = files.filter(({ isInItsPlaces, isTracked }) => !isTracked && !isInItsPlaces).map(({ path }) => path);
     return tracked.length + outside.length === 0 ? null : { tracked, outside };
   },
 });
@@ -337,8 +332,8 @@ export const noTurnEndBeforeDelivery = refuses({
 });
 
 const plain = (path: string): string => trimmed(path).replace(/^\.\//, "").replace(/\/$/, "");
-/** A folder that is named stands for all that is in it. */
-const isAmong = (file: string, named: readonly string[]): boolean => named.map(plain).some((one) => one !== "" && (file === one || isUnder(file, one)));
+/** A folder that is named stands for all that is in it. Git gives each path in one form alone, from the project's folder. */
+const isAmong = (file: string, named: readonly string[]): boolean => named.map(plain).some((one) => one !== "" && (file === one || file.startsWith(`${one}/`)));
 interface Changed extends TurnEnd {
   readonly brief: Brief;
   /** The files the worktree's branch changed since the commit it began at, from the project's folder. Null where git could not be asked. */

@@ -98,6 +98,7 @@ describe("BRIEF", () => {
   test("a placeholder, a note and marks about a word are no part of what it says", () => {
     expect(readBrief("Expected artifact: <path>\nRow: `T1`.  # the plan's").artifact).toBeNull();
     expect(readBrief("Row: `T1`,  # the plan's").task).toBe(T1);
+    expect(readBrief("Row: <id>\nExpected artifact: record/<id>.md\nDone marker: record/<id>.done")).toEqual(none);
     expect(readBrief("Expected artifact: (`record/T1.md`),").artifact).toEqual({ path: "record/T1.md" });
   });
   test("an artifact is a path, or the reason why there is none", () => {
@@ -257,12 +258,11 @@ describe("before an agent starts", () => {
   rule(briefs.noStartWithoutArtifact, wordings["no-start-without-artifact"],
     [["a brief that names no artifact", { brief: readBrief("Row: T1") }, { task: "T1" }, ["T1", "Expected artifact:", "Deliverable-waiver:"]], ["one of no task either", { brief: readBrief("") }, { task: "" }, ["Expected artifact:"]]],
     [["one that names it", { brief }], ["one that says why there is none", { brief: readBrief("Deliverable-waiver: it answers by message") }]]);
-  const place = { brief, leadsTo: "/shop/record/T1.md", project: "/shop" };
+  const place = { brief, leadsTo: "/shop/record/T1.md", project: "/shop", isInProject: true };
   rule(briefs.noStartWithArtifactOutside, wordings["no-start-with-artifact-outside"],
     [
-      ["an artifact elsewhere", { ...place, leadsTo: "/tmp/T1.md" }, { artifact: "record/T1.md", leadsTo: "/tmp/T1.md", project: "/shop" }, ["record/T1.md", "/tmp/T1.md", "/shop"]],
-      ["one in a folder whose name begins like the project's", { ...place, leadsTo: "/shop-2/T1.md" }, { artifact: "record/T1.md", leadsTo: "/shop-2/T1.md", project: "/shop" }, ["/shop-2/T1.md"]],
-    ], [["one in the project", place], ["a brief with none", { ...place, brief: readBrief("Deliverable-waiver: by message"), leadsTo: null }]]);
+      ["an artifact elsewhere", { ...place, leadsTo: "/tmp/T1.md", isInProject: false }, { artifact: "record/T1.md", leadsTo: "/tmp/T1.md", project: "/shop" }, ["record/T1.md", "/tmp/T1.md", "/shop"]],
+    ], [["one in the project", place], ["one in it that was reached under another name", { ...place, leadsTo: "/SHOP/record/T1.md" }], ["a brief with none", { ...place, brief: readBrief("Deliverable-waiver: by message"), leadsTo: null, isInProject: false }]]);
   rule(briefs.noStartWithoutDuration, wordings["no-start-without-duration"],
     [["a brief with no time", { brief: readBrief("Row: T1") }, { stated: "" }, ["Expected duration:"]], ["one whose time cannot be read", { brief: readBrief("Expected duration: soon") }, { stated: "soon" }, ["soon", "1h 30m"]]],
     [["one with a time", { brief }]]);
@@ -329,14 +329,14 @@ describe("before an agent starts", () => {
       ["one in what is no worktree", { ...tree, worktree: null }, { ...notItsOwn, isWorktree: false }, ["no worktree"]],
       ["one with no name", { ...tree, name: null, worktree: { agentName: null } }, { ...notItsOwn, name: "" }, [".worktrees/p1"]],
     ], [["one in its own", tree], ["one that names no worktree", { ...tree, brief: { ...proto, worktree: null }, worktree: null }], ["other work", { ...tree, brief, worktree: null }]]);
-  const inRecord = { path: "record/p.md", leadsTo: "/shop/record/p.md", isTracked: false };
-  const inTree = { path: ".worktrees/p1/a.ts", leadsTo: "/shop/.worktrees/p1/a.ts", isTracked: false };
-  const ships = { brief: proto, files: [inRecord, inTree], recordFolder: "/shop/record", worktreeFolder: "/shop/.worktrees/p1" };
+  const inRecord = { path: "record/p.md", isInItsPlaces: true, isTracked: false };
+  const inTree = { path: ".worktrees/p1/a.ts", isInItsPlaces: true, isTracked: false };
+  const ships = { brief: proto, files: [inRecord, inTree] };
   rule(briefs.noPrototypeWriteWhereItShips, wordings["no-prototype-write-where-it-ships"],
     [
       ["a prototype that writes a tracked file, wherever it stands", { ...ships, files: [{ ...inRecord, isTracked: true }] }, { tracked: ["record/p.md"], outside: [] }, ["record/p.md", "git tracks"]],
-      ["one that writes elsewhere", { ...ships, files: [inTree, { path: "lib/pay.ts", leadsTo: "/shop/lib/pay.ts", isTracked: false }] }, { tracked: [], outside: ["lib/pay.ts"] }, ["lib/pay.ts"]],
-      ["one that names a worktree's file and no worktree", { ...ships, worktreeFolder: null }, { tracked: [], outside: [".worktrees/p1/a.ts"] }, [".worktrees/p1/a.ts"]],
+      ["one that writes elsewhere", { ...ships, files: [inTree, { path: "lib/pay.ts", isInItsPlaces: false, isTracked: false }] }, { tracked: [], outside: ["lib/pay.ts"] }, ["lib/pay.ts"]],
+      ["one that does both, each file named once", { ...ships, files: [{ path: "lib/pay.ts", isInItsPlaces: false, isTracked: true }, { path: "new.ts", isInItsPlaces: false, isTracked: false }] }, { tracked: ["lib/pay.ts"], outside: ["new.ts"] }, ["lib/pay.ts", "new.ts"]],
     ], [["one that writes records and files of its worktree", ships], ["other work", { ...ships, brief, files: [{ ...inRecord, isTracked: true }] }]]);
 });
 
