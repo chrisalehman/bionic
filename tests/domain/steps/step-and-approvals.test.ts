@@ -144,11 +144,13 @@ rule(on.limitHasAValueToRaise, wordings["limit-has-a-value-to-raise"], [
 ], passing(
   ["one the plan states", { allowance: "code", approved: LIMITS, raised: [], to: 5 }], ["one it states as nought", { allowance: "tools", approved: LIMITS, raised: [], to: 5 }],
   ["one a raise gave a value", { allowance: "comment", approved: LIMITS, raised: [raised("comment", 3)], to: 5 }],
+  ["the passes of a review, of which a plan that says nothing grants none", { allowance: "review-passes", approved: LIMITS, raised: [], to: 1 }],
   ["how far a landing may grow, which no plan states", { allowance: "landing-size", approved: LIMITS, raised: [], to: 5 }],
 ));
 rule(on.raiseGoesAboveTheLimit, wordings["raise-goes-above-the-limit"], [
   ["a raise to what it is", { allowance: "code", approved: LIMITS, raised: [], to: 900 }, { allowance: "code", now: 900, to: 900 }, ["900"]],
   ["one below it", { allowance: "code", approved: LIMITS, raised: [], to: 899 }, { allowance: "code", now: 900, to: 899 }, ["899"]],
+  ["no pass of a review where the plan grants none", { allowance: "review-passes", approved: LIMITS, raised: [], to: 0 }, { allowance: "review-passes", now: 0, to: 0 }, []],
   ["one that is above the plan and not above the last raise", { allowance: "code", approved: LIMITS, raised: [raised("code", 950), raised("code", 1200)], to: 1000 }, { allowance: "code", now: 1200, to: 1000 }, ["1200"]],
   ["a second size of a landing that is not above the first", { allowance: "landing-size", approved: LIMITS, raised: [raised("landing-size", 400)], to: 400 }, { allowance: "landing-size", now: 400, to: 400 }, ["landing-size"]],
 ], passing(
@@ -167,8 +169,9 @@ rule(on.releaseIsPutOnceOnlyThePrincipalHoldsIt, wordsOfPut, [
   ["while work can still pass a failed review", { ...READY, mending: ["adversarial"] }, { why: "work-can-pass-a-review", of: ["adversarial"] }, ["adversarial"]],
   ["while a step asks for what no yes gives", refusedBy({ rule: "release-check-has-passed", says: "refuse", facts: { ...atEight, why: "failed" } }), { why: "step-asks-for-more", of: ["release-check-has-passed"] }, ["release-check-has-passed"]],
   ["while no full test run was made", refusedBy({ rule: "step-has-its-full-test-run", says: "refuse", facts: { ...atEight, why: "never-run", ran: "" } }), { why: "step-asks-for-more", of: ["step-has-its-full-test-run"] }, []],
-  ["while a question beside a failed one was not read", refusedBy({ rule: "step-has-its-reviews", says: "refuse", facts: { ...atEight, notRead: ["evidence"], failing: ["adversarial"], notCovered: [] } }), { why: "step-asks-for-more", of: ["step-has-its-reviews"] }, []],
-  ["while code landed that no review covers", refusedBy({ rule: "step-has-its-reviews", says: "refuse", facts: { ...atEight, notRead: [], failing: [], notCovered: ["structure"] } }), { why: "step-asks-for-more", of: ["step-has-its-reviews"] }, []],
+  ["while a question beside a failed one was not read", refusedBy({ rule: "step-has-its-reviews", says: "refuse", facts: { ...atEight, notRead: ["evidence"], failing: ["adversarial"], notCovered: [], notChecked: [] } }), { why: "step-asks-for-more", of: ["step-has-its-reviews"] }, []],
+  ["while documents of it were written that no release check read", refusedBy({ rule: "step-has-its-reviews", says: "refuse", facts: { ...atEight, notRead: [], failing: [], notCovered: [], notChecked: ["structure"] } }), { why: "step-asks-for-more", of: ["step-has-its-reviews"] }, []],
+  ["while code landed that no review covers", refusedBy({ rule: "step-has-its-reviews", says: "refuse", facts: { ...atEight, notRead: [], failing: [], notCovered: ["structure"], notChecked: [] } }), { why: "step-asks-for-more", of: ["step-has-its-reviews"] }, []],
   ["while the evidence of a shown criterion is gone", refusedBy({ rule: "criterion-has-its-evidence", says: "refuse", facts: { ...atEight, notShown: ["AC-1"], failed: [], fileGone: ["AC-2"] } }), { why: "step-asks-for-more", of: ["criterion-has-its-evidence"] }, []],
 ], passing(
   ["a version nothing holds", READY],
@@ -176,7 +179,7 @@ rule(on.releaseIsPutOnceOnlyThePrincipalHoldsIt, wordsOfPut, [
     { rule: "version-is-approved-for-release", says: "refuse", facts: { head: HEAD, approved: "", why: "absent" } },
     { rule: "criterion-is-seen-by-the-principal", says: "refuse", facts: { ...atEight, criteria: ["AC-2"] } },
     { rule: "criterion-has-the-word-it-owes", says: "refuse", facts: { ...atEight, word: [], ruling: ["AC-1"] } },
-    { rule: "step-has-its-reviews", says: "refuse", facts: { ...atEight, notRead: [], failing: ["adversarial"], notCovered: [] } },
+    { rule: "step-has-its-reviews", says: "refuse", facts: { ...atEight, notRead: [], failing: ["adversarial"], notCovered: [], notChecked: [] } },
     { rule: "criterion-has-its-evidence", says: "refuse", facts: { ...atEight, notShown: ["AC-1"], failed: ["AC-3"], fileGone: [] } },
     { rule: "step-has-its-full-test-run", says: "refuse", facts: { ...atEight, why: "changed-since", ran: BEFORE } },
   ] }],
@@ -349,15 +352,18 @@ test("the environments of a header: each name, and what is said of it in its bra
   expect(environmentsIn("(fog) · ")).toEqual([]);
 });
 
-const reviews = (...questions: of.ReviewedStep["questions"]) => ({ questions });
+const reviews = (...questions: of.ReviewedStep["questions"]) => ({ questions, releaseCheck: "passed" as const });
+const DOCUMENTS_SINCE = { question: "structure", state: { is: "not-covered", owes: "release-check" } } as const;
 rule(of.stepHasItsReviews, wordings["step-has-its-reviews"], [
-  ["the reviews with a question nobody read", { ...commit(6), ...reviews({ question: "evidence", is: "not-read" }, { question: "structure", is: "covered" }) }, { step: 6, notRead: ["evidence"], failing: [], notCovered: [] }, ["evidence"]],
-  ["a question whose review failed", { ...taking(6), ...reviews({ question: "adversarial", is: "failing" }) }, { step: 6, notRead: [], failing: ["adversarial"], notCovered: [] }, ["adversarial"]],
-  ["taking the release's documents on code no review read", { ...taking(7), ...reviews({ question: "structure", is: "not-covered" }) }, { step: 7, notRead: [], failing: [], notCovered: ["structure"] }, ["structure"]],
-  ["taking the release on it", { ...taking(8), ...reviews({ question: "structure", is: "not-covered" }) }, { step: 8, notRead: [], failing: [], notCovered: ["structure"] }, []],
+  ["the reviews with a question nobody read", { ...commit(6), ...reviews({ question: "evidence", state: { is: "not-read" } }, { question: "structure", state: { is: "covered" } }) }, { step: 6, notRead: ["evidence"], failing: [], notCovered: [], notChecked: [] }, ["evidence"]],
+  ["a question whose review failed", { ...taking(6), ...reviews({ question: "adversarial", state: { is: "failing" } }) }, { step: 6, notRead: [], failing: ["adversarial"], notCovered: [], notChecked: [] }, ["adversarial"]],
+  ["taking the release's documents on code no review read", { ...taking(7), ...reviews({ question: "structure", state: { is: "not-covered", owes: "reading" } }) }, { step: 7, notRead: [], failing: [], notCovered: ["structure"], notChecked: [] }, ["structure"]],
+  ["taking the release on documents of it that no release check read", { ...taking(8), ...reviews(DOCUMENTS_SINCE) }, { step: 8, notRead: [], failing: [], notCovered: [], notChecked: ["structure"] }, ["release check"]],
+  ["the same in a project that has no such check", { ...taking(7), ...reviews(DOCUMENTS_SINCE), releaseCheck: "none" }, { step: 7, notRead: [], failing: [], notCovered: ["structure"], notChecked: [] }, ["structure"]],
+  ["taking the release on it", { ...taking(8), ...reviews({ question: "structure", state: { is: "not-covered", owes: "reading" } }) }, { step: 8, notRead: [], failing: [], notCovered: ["structure"], notChecked: [] }, []],
 ], passing(
-  ["questions that are answered", { ...taking(8), ...reviews({ question: "evidence", is: "covered" }) }], ["a commit after a review, which the next step asks about", { ...commit(7), ...reviews({ question: "structure", is: "not-covered" }) }],
-  ["taking the reviews after one was read", { ...taking(6), ...reviews({ question: "structure", is: "not-covered" }) }], ["the evidence", { ...commit(5), ...reviews({ question: "evidence", is: "not-read" }) }],
+  ["questions that are answered", { ...taking(8), ...reviews({ question: "evidence", state: { is: "covered" } }) }], ["a commit after a review, which the next step asks about", { ...commit(7), ...reviews({ question: "structure", state: { is: "not-covered", owes: "reading" } }) }],
+  ["taking the reviews after one was read", { ...taking(6), ...reviews({ question: "structure", state: { is: "not-covered", owes: "reading" } }) }], ["the evidence", { ...commit(5), ...reviews({ question: "evidence", state: { is: "not-read" } }) }],
 ));
 
 rule(of.releaseCheckHasPassed, wordings["release-check-has-passed"], [
@@ -440,6 +446,7 @@ const evident = (...criteria: of.EvidentStep["evident"]) => ({ evident: criteria
 rule(of.criterionHasItsEvidence, wordings["criterion-has-its-evidence"], [
   ["a criterion nothing has shown", { ...commit(6), ...evident({ criterion: "AC-1", state: "not-shown", isDue: true, isFileThere: null }) }, { step: 6, notShown: ["AC-1"], failed: [], fileGone: [] }, ["AC-1"]],
   ["one whose evidence failed", { ...taking(7), ...evident({ criterion: "AC-1", state: "failed", isDue: true, isFileThere: true }) }, { step: 7, notShown: [], failed: ["AC-1"], fileGone: [] }, ["AC-1"]],
+  ["a refuted one whose file is gone, for what refuted it is read beside it", { ...commit(6), ...evident({ criterion: "AC-1", state: "refuted", isDue: true, isFileThere: false }) }, { step: 6, notShown: [], failed: [], fileGone: ["AC-1"] }, ["AC-1"]],
   ["a shown one whose file is gone, at the evidence already", { ...commit(5), ...evident({ criterion: "AC-1", state: "shown", isDue: true, isFileThere: false }, { criterion: "AC-2", state: "not-shown", isDue: true, isFileThere: null }) }, { step: 5, notShown: [], failed: [], fileGone: ["AC-1"] }, ["no longer there"]],
 ], passing(
   ["one that was shown", { ...commit(6), ...evident({ criterion: "AC-1", state: "shown", isDue: true, isFileThere: true }) }], ["one the principal waived", { ...commit(6), ...evident({ criterion: "AC-1", state: "waived", isDue: true, isFileThere: null }) }],
@@ -459,9 +466,11 @@ rule(of.criterionHasTheWordItOwes, wordings["criterion-has-the-word-it-owes"], [
 ));
 rule(of.criterionIsSeenByThePrincipal, wordings["criterion-is-seen-by-the-principal"], [
   ["a criterion a person is to see, at any rigor", { ...taking(8), judged: [judged("AC-1", "nothing", { tier: "human" }), judged("AC-2", "ruling", { tier: "human" })] }, { step: 8, criteria: ["AC-1", "AC-2"] }, ["AC-1, AC-2"]],
+  ["a refuted one where no ruling is asked for", { ...commit(8), judged: [judged("AC-1", "nothing", { tier: "human", state: "refuted" })] }, { step: 8, criteria: ["AC-1"] }, []],
   ["a commit of the release before it", { ...commit(8), judged: [judged("AC-1", "nothing", { tier: "human" })] }, { step: 8, criteria: ["AC-1"] }, []],
 ], passing(
   ["one the principal saw", { ...taking(8), judged: [judged("AC-1", "nothing", { tier: "human", isSeen: true })] }], ["one a test shows", { ...taking(8), judged: [judged("AC-1", "nothing")] }],
+  ["a refuted one that waits for a ruling first", { ...taking(8), judged: [judged("AC-1", "ruling", { tier: "human", state: "refuted" })] }],
   ["one that was not shown yet, or was waived", { ...taking(8), judged: [judged("AC-1", "ruling", { tier: "human", state: "not-shown" }), judged("AC-2", "nothing", { tier: "human", state: "waived" })] }], ["the steps before the release", { ...commit(7), judged: [judged("AC-1", "nothing", { tier: "human" })] }],
 ));
 
@@ -492,7 +501,7 @@ describe("the conditions of a step", () => {
   const sound: Omit<FactsOfAStep, "step" | "before"> = {
     approvals: [standing("step0"), standing("step1"), standing("step2"), standing("plan"), standing("release", [])], faults: 0, header: { workingBranch: "w", base: "b" }, shownBy: [],
     ...wave, requirements: { file: "r.md", isThere: true }, grown: { bytes: 0, files: [] }, task: null, ...tests("end", { is: "passed", run: ran }), walk: "required", criteria: [shown], newest: walked("there"),
-    stated: [MAC], covered: ["mac"], questions: [{ question: "evidence", is: "covered" }], releaseCheck: "passed", owed: [], records: ["a.md"], absent: [], ...merged(["landed"], "seen"), standing: [],
+    stated: [MAC], covered: ["mac"], questions: [{ question: "evidence", state: { is: "covered" } }], releaseCheck: "passed", owed: [], records: ["a.md"], absent: [], ...merged(["landed"], "seen"), standing: [],
     evidence: [...recorded(8, "cleanup", "temporary-files-removed", "tasks-done"), ...recorded(9, "delivered")], deployTarget: null, evident: [], judged: [], isMerged: true, approvedAt: HEAD, head: HEAD, since: [],
   };
   const unmet = (facts: FactsOfAStep) => conditionsOf(facts).filter(({ state }) => state !== "met").map(({ name, state }) => `${name}: ${state}`);
@@ -515,7 +524,7 @@ describe("the conditions of a step", () => {
     expect(named({ ...sound, ...commit(8) })).not.toContain("version-is-approved-for-release");
   });
   test("what is missing is not met, and what nobody could read is not known", () => {
-    expect(unmet({ ...sound, ...taking(6), questions: [{ question: "evidence", is: "not-read" }] })).toEqual(["step-has-its-reviews: not-met"]);
+    expect(unmet({ ...sound, ...taking(6), questions: [{ question: "evidence", state: { is: "not-read" } }] })).toEqual(["step-has-its-reviews: not-met"]);
     expect(unmet({ ...sound, ...taking(8), since: "not-read", approvedAt: BEFORE })).toEqual(["version-is-approved-for-release: not-known"]);
     expect(unmet({ ...sound, ...taking(8), ...tests("end", { is: "not-known", run: ran }) })).toEqual(["step-has-its-full-test-run: not-known"]);
     expect(unmet({ ...sound, ...commit(8), ...merged(["landed"], "not-known") })).toEqual(["release-is-merged: not-known"]);
@@ -524,7 +533,7 @@ describe("the conditions of a step", () => {
     const all = some(44, 400, (pick, below) => {
       const facts: FactsOfAStep = {
         ...sound, step: pick([1, 2, 3, 4, 5, 6, 7, 8, 9] as const), before: pick(["next-step", "commit"] as const), approvals: sound.approvals.filter(() => below(5) > 0), faults: below(2),
-        questions: [{ question: "evidence", is: pick(["not-read", "failing", "not-covered", "covered"] as const) }], criteria: pick([[], [shown]]), newest: pick([null, walked("there"), walked("empty")]),
+        questions: [{ question: "evidence", state: pick([{ is: "not-read" }, { is: "failing" }, { is: "not-covered", owes: pick(["reading", "release-check"] as const) }, { is: "covered" }] as const) }], criteria: pick([[], [shown]]), newest: pick([null, walked("there"), walked("empty")]),
         records: pick([null, ["a.md"]]), releaseCheck: pick(["passed", "failed", "none"] as const), covered: pick([[], ["mac"]]),
       };
       return { refused: of.conditionRules.filter((one) => one.consult(facts) !== null).map(({ name }) => String(name)).toSorted(), unmet: unmet(facts).map((one) => one.split(":")[0] ?? "").toSorted() };

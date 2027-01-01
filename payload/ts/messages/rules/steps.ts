@@ -127,10 +127,11 @@ export const wordings: Wordings<Facts> = {
   "step-has-its-full-test-run": (facts) => `${atStep(facts.step)}. ${TEST_RUN[facts.why](facts)}.`,
   "shown-criteria-rest-on-a-walk": ({ step, why, file }) => `${atStep(step)}. ${WALK[why](file)}.`,
   "environments-were-tried": ({ step, why, environments }) => `${atStep(step)}. ${ENVIRONMENTS[why](listed(environments))}.`,
-  "step-has-its-reviews": ({ step, notRead, failing, notCovered }) => said(
+  "step-has-its-reviews": ({ step, notRead, failing, notCovered, notChecked }) => said(
     `${atStep(step)}.`, ifAny(notRead, (names) => `No review answers ${names}: have it read and record the review.`),
     ifAny(failing, (names) => `The newest review of ${names} failed: fix what it found and have it read again, or put it to the principal.`),
     ifAny(notCovered, (names) => `Code landed that no review of ${names} has read: have it read up to the head of the working branch.`),
+    ifAny(notChecked, (names) => `Only documents of the release were committed since the review of ${names}: run the project's release check, which answers for them.`),
   ),
   "release-check-has-passed": ({ step, why }) => `${atStep(step)}: the project's release check ${CHECKED[why]}. Run it on the head of the working branch.`,
   "red-landing-has-passed-since": ({ step, suites, until }) =>

@@ -145,7 +145,7 @@ export interface RaisedLimit extends LimitInRun {
 }
 export const limitHasAValueToRaise = refuses({
   name: "limit-has-a-value-to-raise",
-  decides: "A limit is raised only from the value the approved plan or an earlier raise gives it. How far a landing may grow is the one limit no plan states, so the principal's first word gives it.",
+  decides: "A limit is raised only from the value the approved plan or an earlier raise gives it. A plan that does not speak of the passes of a review grants none, which may be raised. How far a landing may grow is the one limit no plan states, so the principal's first word gives it.",
   appliesTo: "tool",
   override: "never",
   measuredAfresh: [],
@@ -174,7 +174,7 @@ function isSettledWithTheRelease(said: SaidOfAStep): boolean {
   switch (said.rule) {
     case "version-is-approved-for-release": case "criterion-is-seen-by-the-principal": case "criterion-has-the-word-it-owes": return true;
     case "criterion-has-its-evidence": return said.facts.fileGone.length === 0;
-    case "step-has-its-reviews": return said.facts.notRead.length === 0 && said.facts.notCovered.length === 0;
+    case "step-has-its-reviews": return said.facts.notRead.length + said.facts.notCovered.length + said.facts.notChecked.length === 0;
     case "step-has-its-full-test-run": return said.facts.why !== "never-run";
     default: return false;
   }

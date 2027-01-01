@@ -13,8 +13,8 @@ hooks/poker/judge.sh	120	cur7_judge	0ab6a39c35fb	refuses	working-branch-has-a-co
 hooks/poker/judge.sh	126	cur7_judge	75bae1529173	refuses	run-can-be-read
 hooks/poker/judge.sh	146	cur7_judge	62b22df1441b	refuses	criterion-has-the-word-it-owes
 hooks/poker/judge.sh	150	cur7_judge	b65b26fb12a9	refuses	commit-is-judged-by-a-sound-plan
-hooks/poker/judge.sh	163	cur7_judge	4a89acf9956e	refuses	release-check-has-passed
-hooks/poker/judge.sh	175	cur7_judge	60e8e463ee94	refuses	no-rule It prints what the rules before it said: each fault has its own rule and its own sentence.
+hooks/poker/judge.sh	163	cur7_judge	4a89acf9956e	refuses	step-has-its-reviews
+hooks/poker/judge.sh	175	cur7_judge	60e8e463ee94	refuses	release-check-has-passed
 hooks/poker/judge.sh	209	advance_judge	29402350136f	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
 hooks/poker/judge.sh	211	advance_judge	ebb4791b832d	refuses	run-stands-at-the-step
 hooks/poker/judge.sh	213	advance_judge	55f8f79276da	refuses	no-rule It prints what the rules before it said: each fault has its own rule and its own sentence.

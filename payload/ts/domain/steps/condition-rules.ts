@@ -3,6 +3,7 @@
 import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, type FactsShape, refuses, type RefusingRule, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import type { QuestionState, wordOwed } from "../evidence/reviews.ts";
 import type { CommitsSince, HeadState } from "../evidence/test-runs.ts";
 import type { CriterionState, Evidence, EvidenceName, TestTier } from "../evidence/types.ts";
 import type { PlanHeader, ReviewQuestion, Rigor, Scale, Step, Task } from "../plan/types.ts";
@@ -286,25 +287,33 @@ export const environmentsWereTried = condition({
 
 // ---- the reviews, and what else the release rests on
 
-export interface ReviewedStep extends AskedStep {
-  /** Each question the plan asks of the reviews and where it stands: not read, failed, behind the version, or answered for it or waived. */
-  readonly questions: readonly { readonly question: ReviewQuestion; readonly is: "not-read" | "failing" | "not-covered" | "covered" }[];
-}
-export const stepHasItsReviews = condition({
-  name: "step-has-its-reviews",
-  decides: "From the reviews on, each question the plan asks has a newest review that did not fail, or the principal's waiver. The release's documents and the release are taken only where that review read up to the version.",
-  isAsked: ({ step }) => step >= STEP_OF_THE_REVIEWS,
-  decide: ({ questions, ...asked }: ReviewedStep): { readonly step: number; readonly notRead: readonly string[]; readonly failing: readonly string[]; readonly notCovered: readonly string[] } | null => {
-    const those = (state: ReviewedStep["questions"][number]["is"]): readonly string[] => questions.filter(({ is }) => is === state).map(({ question }) => question);
-    const facts = { step: asked.step, notRead: those("not-read"), failing: those("failing"), notCovered: takesTheVersion(asked) ? those("not-covered") : [] };
-    return facts.notRead.length + facts.failing.length + facts.notCovered.length === 0 ? null : facts;
-  },
-});
-
 export interface CheckedStep extends AskedStep {
   /** What the project's release check came to for the version. `behind`: it passed for an earlier one. `none`: the project has no such check. */
   readonly releaseCheck: "none" | "passed" | "failed" | "behind" | "not-run";
 }
+type NotCovered = Extract<QuestionState, { readonly is: "not-covered" }>;
+export interface ReviewedStep extends CheckedStep {
+  /** Each question the plan asks of the reviews, and where it stands at the version. */
+  readonly questions: readonly { readonly question: ReviewQuestion; readonly state: { readonly is: Exclude<QuestionState["is"], NotCovered["is"]> } | Pick<NotCovered, "is" | "owes"> }[];
+}
+export const stepHasItsReviews = condition({
+  name: "step-has-its-reviews",
+  decides: "From the reviews on, each question the plan asks has a newest review that did not fail, or the principal's waiver. The release's documents and the release are taken only where that review read up to the version, or a release check answers for the documents of a release written since.",
+  isAsked: ({ step }) => step >= STEP_OF_THE_REVIEWS,
+  decide: ({ questions, releaseCheck, ...asked }: ReviewedStep): {
+    readonly step: number; readonly notRead: readonly string[]; readonly failing: readonly string[]; readonly notCovered: readonly string[]; readonly notChecked: readonly string[];
+  } | null => {
+    const those = (isOne: (state: ReviewedStep["questions"][number]["state"]) => boolean): readonly string[] => questions.filter(({ state }) => isOne(state)).map(({ question }) => question);
+    // A project with no release check has nothing but a review to answer for what was committed since.
+    const owesACheck = (state: ReviewedStep["questions"][number]["state"]): boolean => state.is === "not-covered" && state.owes === "release-check" && releaseCheck !== "none";
+    const facts = {
+      step: asked.step, notRead: those(({ is }) => is === "not-read"), failing: those(({ is }) => is === "failing"),
+      notCovered: takesTheVersion(asked) ? those((state) => state.is === "not-covered" && !owesACheck(state)) : [], notChecked: takesTheVersion(asked) ? those(owesACheck) : [],
+    };
+    return facts.notRead.length + facts.failing.length + facts.notCovered.length + facts.notChecked.length === 0 ? null : facts;
+  },
+});
+
 export const releaseCheckHasPassed = condition({
   name: "release-check-has-passed",
   decides: "Where the project has a release check, the release's documents and the release are taken only once it passed for the version.",
@@ -426,7 +435,7 @@ export const criterionHasItsEvidence = condition({
     const isAwaited = step > STEP_OF_THE_EVIDENCE;
     const facts = {
       step, notShown: those(({ state }) => isAwaited && state === "not-shown"), failed: those(({ state }) => isAwaited && state === "failed"),
-      fileGone: those(({ state, isFileThere }) => state === "shown" && isFileThere === false),
+      fileGone: those(({ state, isFileThere }) => (state === "shown" || state === "refuted") && isFileThere === false),
     };
     return facts.notShown.length + facts.failed.length + facts.fileGone.length === 0 ? null : facts;
   },
@@ -441,10 +450,11 @@ export interface WordedStep extends AskedStep {
     /** Whether the principal said that they saw it. */
     readonly isSeen: boolean;
     /** What it still waits on beside its evidence, as the reviews and the rulings on it come to. */
-    readonly owes: "nothing" | "word-of-the-review" | "ruling";
+    readonly owes: ReturnType<typeof wordOwed>;
   }[];
 }
-const waitsToBeSeen = ({ tier, state, isSeen }: WordedStep["judged"][number]): boolean => tier === "human" && state === "shown" && !isSeen;
+/** One that a review refuted waits for the ruling on that first. Where no ruling is asked for, it waits for the principal as any other. */
+const waitsToBeSeen = ({ tier, state, isSeen, owes }: WordedStep["judged"][number]): boolean => tier === "human" && !isSeen && (state === "shown" || (state === "refuted" && owes === "nothing"));
 export const criterionHasTheWordItOwes = condition({
   name: "criterion-has-the-word-it-owes",
   decides: "From the reviews on each criterion that is due has the word of an evidence review, and from the release on one that confirms it or the principal's ruling.",

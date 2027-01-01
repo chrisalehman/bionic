@@ -45,6 +45,6 @@ export interface LimitInRun {
 export function limitNow({ allowance, approved, raised }: LimitInRun): number | null {
   const latest = raised.findLast((one) => one.allowance === allowance);
   if (latest !== undefined) return latest.to;
-  // The plan never states how far a landing may grow.
-  return allowance === "landing-size" ? null : approved[allowance];
+  // The plan never states how far a landing may grow. Where it says nothing of the passes of a review it grants none, which is a number.
+  return allowance === "landing-size" ? null : approved[allowance] ?? (allowance === "review-passes" ? 0 : null);
 }
