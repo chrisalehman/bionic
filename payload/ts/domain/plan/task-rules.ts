@@ -4,7 +4,7 @@ import type { TaskId } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { digits, listed } from "../../formats/documents/settings.ts";
-import { REVIEW_QUESTIONS, TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
+import { TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
 import { CRITERIA_SECTIONS } from "../../formats/documents/criteria-table.ts";
 import { sectionOf, type WrittenDocument } from "../../formats/documents/written-document.ts";
 import { isPath, labelledLine } from "../../formats/documents/written-words.ts";
@@ -12,7 +12,7 @@ import { criteriaOf, type PlanAndDesign, testTypeIn } from "./criteria.ts";
 import { sectionTitled } from "./documents.ts";
 import { ifAny } from "./facts.ts";
 import { soundOf } from "./reader.ts";
-import { readersAt } from "./readers.ts";
+import { questionsOf, readersAt } from "./readers.ts";
 import { buildsAPart, saysWhatWasReused } from "./reuse.ts";
 import { growthOf, MEASURED } from "./sizes.ts";
 import { PLAN, STEP_OF_THE_RELEASE } from "./steps.ts";
@@ -296,7 +296,7 @@ export const taskSaysWhatItReuses = refuses({
 
 /** What a review is to answer: the questions it names, else every one. Where the plan has no rigor or no scale none is dealt. */
 function dealtTo(task: Task & { readonly kind: "review" }, { header }: Plan): readonly ReviewQuestion[] {
-  return task.questions ?? (header.rigor === null || header.scale === null ? [] : REVIEW_QUESTIONS);
+  return header.rigor === null || header.scale === null ? task.questions ?? [] : questionsOf(task);
 }
 /** The records a cell of files names. The list of what an agent goes through and the one of its judgment calls are no record of a task. */
 const recordsIn = (files: string): readonly string[] => entriesOf(files).filter((entry) => entry.includes("record/") && entry.endsWith(".md") && !/\.progress\.md$|(?:^|\/)assumptions\.md$/.test(entry));
