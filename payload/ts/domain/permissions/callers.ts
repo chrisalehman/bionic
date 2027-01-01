@@ -1,11 +1,11 @@
 // Who may call a tool of bionic's own, by what its line in the table says and who calls.
 import { refuses } from "../../core/rule.ts";
 import type { AgentEntry } from "../agents/types.ts";
-import type { Caller, ForWhom, MayCall } from "./types.ts";
+import type { Caller, MayCall } from "./types.ts";
 
 interface ToolCalled {
   readonly tool: string;
-  readonly line: ForWhom;
+  readonly mayCall: MayCall;
   /** Null where the run of the one who calls was not looked up, so that nobody can say who it is. */
   readonly caller: Caller | null;
   /** The agent and the task the call names. Null where its tool takes no such argument. */
@@ -13,17 +13,10 @@ interface ToolCalled {
 }
 
 /** Whom a tool is for, where that is not anyone. */
-type Only = Exclude<MayCall, "anyone"> | "main-thread" | "session-of-the-run";
+type Only = Exclude<MayCall, "anyone">;
 /** Any other than the orchestrator, which may call all of them. */
 type NotTheOrchestrator = Exclude<Caller, { readonly is: "orchestrator" }>;
 type NotForThem = { readonly tool: string; readonly only: Only; readonly by: NotTheOrchestrator["is"] | "not-known" | "agent-not-recorded" };
-
-/** Beginning a run or taking one up names the orchestrator, so no session could come to direct a run if only its orchestrator might. */
-function onlyOf({ mayCall, writesToRun, directed }: ForWhom): Only | null {
-  if (directed.includes("orchestrator-named")) return "main-thread";
-  if (mayCall !== "anyone") return mayCall;
-  return writesToRun === false ? null : "session-of-the-run";
-}
 
 /** What the call names is the agent's own: it names something, and each thing it names is what the agent's entry holds. */
 function isOwn({ name, task }: Pick<AgentEntry, "name" | "task">, about: ToolCalled["about"]): boolean {
@@ -33,17 +26,16 @@ function isOwn({ name, task }: Pick<AgentEntry, "name" | "task">, about: ToolCal
 
 function mayCallIt(only: Only, by: NotTheOrchestrator, about: ToolCalled["about"]): boolean {
   if (by.is === "another-session") return only === "main-thread";
-  return only === "session-of-the-run" || (only === "orchestrator-or-own-agent" && by.entry !== null && isOwn(by.entry, about));
+  return only === "orchestrator-or-any-agent" || (only === "orchestrator-or-own-agent" && by.entry !== null && isOwn(by.entry, about));
 }
 
 export const toolIsForItsCaller = refuses({
   name: "tool-is-for-its-caller",
-  decides: "A tool is carried out only for a caller its line allows: one that is not for anyone for the orchestrator, and two of these for the agent they are about; one that writes to a run not for another session; and one that names a run's orchestrator for the main thread of any session. Until it was looked up who calls, each of these is refused.",
+  decides: "A tool is carried out only for a caller its line allows. The orchestrator may call every tool. Until it was looked up who calls, only a tool that is for anyone is carried out.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ tool, line, caller, about }: ToolCalled): NotForThem | null => {
-    const only = onlyOf(line);
-    if (only === null || caller?.is === "orchestrator" || (caller !== null && mayCallIt(only, caller, about))) return null;
-    return { tool, only, by: caller === null ? "not-known" : caller.is === "agent" && caller.entry === null ? "agent-not-recorded" : caller.is };
+  decide: ({ tool, mayCall, caller, about }: ToolCalled): NotForThem | null => {
+    if (mayCall === "anyone" || caller?.is === "orchestrator" || (caller !== null && mayCallIt(mayCall, caller, about))) return null;
+    return { tool, only: mayCall, by: caller === null ? "not-known" : caller.is === "agent" && caller.entry === null ? "agent-not-recorded" : caller.is };
   },
 });
 export const callerRules = [toolIsForItsCaller] as const;

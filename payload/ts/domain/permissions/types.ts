@@ -71,17 +71,9 @@ export type Caller =
   | { readonly is: "agent"; readonly session: SessionId; readonly agent: AgentId; readonly entry: AgentEntry | null }
   | { readonly is: "another-session"; readonly session: SessionId };
 
-/** Who may call a tool. The last lets an agent call it for its own task, worktree or entry and for no other. */
-export type MayCall = "anyone" | "orchestrator" | "orchestrator-or-own-agent";
-
-/** What the line of a tool says of who may call it. */
-export interface ForWhom {
-  readonly mayCall: MayCall;
-  /**
-   * It adds to a run, which another session than the one that directs it may not do. Null where no other session may call it at all,
-   * so that nothing hangs on it.
-   */
-  readonly writesToRun: boolean | null;
-  /** The kinds of entry it puts the principal's direction into. */
-  readonly directed: readonly string[];
-}
+/**
+ * Who may call a tool, as its line in the table says. The own agent may call it for its own task, worktree or entry and for no other, and
+ * any agent is one that is on no list too. The main thread is that of any session: beginning a run names its orchestrator, so no session
+ * could come to direct one if only its orchestrator might.
+ */
+export type MayCall = "anyone" | "orchestrator" | "orchestrator-or-own-agent" | "orchestrator-or-any-agent" | "main-thread";

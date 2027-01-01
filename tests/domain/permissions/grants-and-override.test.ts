@@ -47,7 +47,7 @@ const ORCHESTRATOR: Caller = { is: "orchestrator", session: CALLING, run: valueO
 const [AGENT, UNLISTED] = [agentOf(ENTRY), agentOf(null)];
 const OTHER: Caller = { is: "another-session", session: CALLING };
 const NOBODY = { agent: null, task: null };
-const called = (tool: ToolName, caller: Called["caller"], about: Partial<Called["about"]> = {}): Called => ({ tool, line: TABLE[tool], caller, about: { ...NOBODY, ...about } });
+const called = (tool: ToolName, caller: Called["caller"], about: Partial<Called["about"]> = {}): Called => ({ tool, mayCall: TABLE[tool].mayCall, caller, about: { ...NOBODY, ...about } });
 
 rule(toolIsForItsCaller, wordings["tool-is-for-its-caller"],
   [
@@ -55,16 +55,16 @@ rule(toolIsForItsCaller, wordings["tool-is-for-its-caller"],
     ["one that an agent calls that is on no list", called("task_start", UNLISTED), { tool: "task_start", only: "orchestrator", by: "agent-not-recorded" }, ["start is not recorded"]],
     ["one that another session calls", called("task_start", OTHER), { tool: "task_start", only: "orchestrator", by: "another-session" }, ["this session directs no open run"]],
     ["one that is called while no run was looked up", called("task_start", null), { tool: "task_start", only: "orchestrator", by: "not-known" }, ["not looked up who calls"]],
-    ["more files for another agent", called("agent_add-files", AGENT, { agent: "reviewer" }), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "agent" }, ["or the agent it is about,"]],
-    ["the part of the release another task writes", called("release_write-part", AGENT, { task: "T4" }), { tool: "release_write-part", only: "orchestrator-or-own-agent", by: "agent" }, ["or the agent it is about,"]],
+    ["more files for another agent", called("agent_add-files", AGENT, { agent: "reviewer" }), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "agent" }, ["or the agent it is about may call it"]],
+    ["the part of the release another task writes", called("release_write-part", AGENT, { task: "T4" }), { tool: "release_write-part", only: "orchestrator-or-own-agent", by: "agent" }, ["or the agent it is about may call it"]],
     ["a tool for an agent itself that names none", called("agent_add-files", AGENT), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "agent" }, ["an agent's"]],
     ["one for an agent itself, of one that is on no list", called("agent_add-files", UNLISTED, { agent: "builder" }), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "agent-not-recorded" }, ["start is not recorded"]],
     ["one for an agent itself that another session calls", called("agent_add-files", OTHER, { agent: "builder" }), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "another-session" }, ["directs no open run"]],
     ["one for an agent itself while no run was looked up", called("agent_add-files", null, { agent: "builder" }), { tool: "agent_add-files", only: "orchestrator-or-own-agent", by: "not-known" }, ["not looked up"]],
-    ["the beginning of a run by an agent", called("run_bind", AGENT), { tool: "run_bind", only: "main-thread", by: "agent" }, ["only the main thread of a session, and no agent,"]],
+    ["the beginning of a run by an agent", called("run_bind", AGENT), { tool: "run_bind", only: "main-thread", by: "agent" }, ["only the main thread of any session may call it", "an agent's"]],
     ["the resuming of one while no run was looked up", called("run_resume", null), { tool: "run_resume", only: "main-thread", by: "not-known" }, ["not looked up"]],
-    ["a tool that writes to a run, of another session", called("landing_submit", OTHER), { tool: "landing_submit", only: "session-of-the-run", by: "another-session" }, ["only the session that directs the run, and its agents,"]],
-    ["one that writes to a run while none was looked up", called("task_brief", null), { tool: "task_brief", only: "session-of-the-run", by: "not-known" }, ["not looked up"]],
+    ["a tool that writes to a run, of another session", called("landing_submit", OTHER), { tool: "landing_submit", only: "orchestrator-or-any-agent", by: "another-session" }, ["only the orchestrator of the run or an agent may call it"]],
+    ["one that writes to a run while none was looked up", called("task_brief", null), { tool: "task_brief", only: "orchestrator-or-any-agent", by: "not-known" }, ["not looked up"]],
   ],
   [
     ["every tool of the orchestrator's that it calls", called("task_start", ORCHESTRATOR)],

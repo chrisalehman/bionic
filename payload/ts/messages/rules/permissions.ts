@@ -3,6 +3,7 @@ import { together } from "../../core/text/lists.ts";
 import { paragraphs } from "../../core/text/paragraphs.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/permissions/rules.ts";
+import type { MayCall } from "../../domain/permissions/types.ts";
 import { ACTION_CLASSES } from "../../formats/documents/configuration.ts";
 import type { Wordings } from "../wording.ts";
 
@@ -20,11 +21,13 @@ function withoutCaller({ because, fault }: Facts["no-tool-without-caller"]): str
   }
 }
 
-const ONLY: { readonly [Whom in Facts["tool-is-for-its-caller"]["only"]]: string } = {
+/** Who may call a tool, in the words in which Claude is offered it and in which it is told that a call was not its to make. */
+export const MAY_CALL: { readonly [Who in MayCall]: string } = {
+  "anyone": "anyone",
   "orchestrator": "the orchestrator of the run",
-  "orchestrator-or-own-agent": "the orchestrator of the run, or the agent it is about,",
-  "main-thread": "the main thread of a session, and no agent,",
-  "session-of-the-run": "the session that directs the run, and its agents,",
+  "orchestrator-or-own-agent": "the orchestrator of the run or the agent it is about",
+  "orchestrator-or-any-agent": "the orchestrator of the run or an agent",
+  "main-thread": "the main thread of any session",
 };
 const CALLED_BY: { readonly [By in Facts["tool-is-for-its-caller"]["by"]]: string } = {
   "agent": "this call is an agent's",
@@ -147,7 +150,7 @@ const cutHere = (text: string, cut: number): string => (cut === 0 ? text : `${te
 
 export const wordings: Wordings<Facts> = {
   "no-tool-without-caller": (facts) => `bionic: ${facts.tool} did nothing, because ${withoutCaller(facts)}`,
-  "tool-is-for-its-caller": ({ tool, only, by }) => `bionic: ${tool} did nothing, because only ${ONLY[only]} may call it, and ${CALLED_BY[by]}.`,
+  "tool-is-for-its-caller": ({ tool, only, by }) => `bionic: ${tool} did nothing, because only ${MAY_CALL[only]} may call it, and ${CALLED_BY[by]}.`,
 
   "actions-asked": ({ actions, commands, notes, questions, thenReleases, isOffUnconfirmed }) =>
     `bionic: ${actions.map((action, at) => question(action, commands[at] ?? "", notes[at] ?? "", questions[at] ?? "")).join(" ")}${thenReleases === "" ? "" : ` The run's close-out then ${thenReleases}.`} It runs once if you approve, and not at all if you decline.${isOffUnconfirmed ? UNCONFIRMED : ""}`,

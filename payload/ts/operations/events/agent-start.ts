@@ -6,7 +6,7 @@ import { readBrief } from "../../domain/agents/brief-reader.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import type { Instruction } from "../../domain/run/types.ts";
-import { addEntry } from "../../formats/change.ts";
+import { addEntry, notKept } from "../../formats/change.ts";
 import { renderedDocument } from "../../formats/documents/rendered-document.ts";
 import { pathOf, read } from "../../formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../../formats/records/session-record.ts";
@@ -85,7 +85,8 @@ async function questionsOf({ run, brief }: AgentEntry, store: Store): Promise<St
 
 async function recorded(session: SessionId, entry: SessionEntry["entry"], working: Working): Promise<void> {
   const kept = await byThisCore(working, (by) => addEntry(sessionRecord, { session }, { ...by, session, call: null, override: null, entry }));
-  if (kept.gave !== "done") throw new Error(`the agent's start was not recorded: ${kept.gave === "failed" ? kept.why : kept.gave}`);
+  const fault = notKept(kept);
+  if (fault !== null) throw new Error(`the agent's start was not recorded: ${fault}`);
 }
 
 // ---- the parts of a text

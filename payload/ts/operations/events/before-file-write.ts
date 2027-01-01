@@ -28,7 +28,7 @@ import {
 } from "../../domain/plan/task-rules.ts";
 import type { Progress } from "../../domain/plan/waits.ts";
 import type { RunState } from "../../domain/run/types.ts";
-import { addEntry } from "../../formats/change.ts";
+import { addEntry, notKept } from "../../formats/change.ts";
 import { runBegun } from "../../formats/claims/run-begun.ts";
 import { type Configuration, readConfiguration } from "../../formats/documents/configuration.ts";
 import { readWrittenDocument, type WrittenDocument } from "../../formats/documents/written-document.ts";
@@ -412,5 +412,6 @@ function progressOf(run: RunState | null): Progress {
 /** Before the write, so that a plan whose report is lost is the session's all the same. Where it cannot be recorded the plan is not written. */
 async function recordPlan(plan: string, { session, toolCall }: ReportedWrite, working: Working): Promise<void> {
   const kept = await byThisCore(working, (by) => addEntry(sessionRecord, { session }, { ...by, session, call: toolCall, override: null, entry: { kind: "session-plan-set", plan: pathIn("/", plan), run: null } }));
-  if (kept.gave !== "done") throw new Error(`the session's plan was not recorded: ${kept.gave === "failed" ? kept.why : kept.gave}`);
+  const fault = notKept(kept);
+  if (fault !== null) throw new Error(`the session's plan was not recorded: ${fault}`);
 }
