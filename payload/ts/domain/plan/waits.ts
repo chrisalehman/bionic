@@ -2,6 +2,7 @@
 // what its cell names, and by its kind for more. Each is a function over the plan alone.
 import type { TaskId } from "../../core/ids.ts";
 import { isCode, sharedBy, writesCode } from "./files.ts";
+import { PLAN, RELEASE, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_REVIEWS } from "./steps.ts";
 import type { Dependency, Plan, Task, TaskKind } from "./types.ts";
 
 /** What a task waits for before it may start. By its kind it may wait too for the code, each other task that writes some, and for the merge. */
@@ -14,13 +15,10 @@ export interface Wait {
   readonly tasks: readonly TaskId[];
 }
 
-const PLAN: WaitsFor = { on: "approval", name: "plan" };
-const RELEASE: WaitsFor = { on: "approval", name: "release" };
-/** From this step on a document is the release's. */
-const STEP_OF_THE_RELEASE = 7;
-const STEP_OF_THE_REVIEWS = 6;
+const APPROVED_PLAN: WaitsFor = { on: "approval", name: PLAN };
+const APPROVED_RELEASE: WaitsFor = { on: "approval", name: RELEASE };
 /** The document the release is made with. */
-export const isRelease = ({ kind, step }: Task): boolean => kind === "document" && step >= STEP_OF_THE_RELEASE;
+export const isRelease = ({ kind, step }: Task): boolean => kind === "document" && step >= STEP_OF_THE_DOCUMENTS;
 
 const isSame = (one: WaitsFor, other: WaitsFor): boolean =>
   one.on === other.on && ("task" in one ? "task" in other && one.task === other.task : !("name" in one) || ("name" in other && one.name === other.name));
@@ -32,20 +30,20 @@ function byKind(task: Task, { header, tasks }: Plan): readonly WaitsFor[] {
   const all = [...tasks.values()];
   const each = (which: (other: Task) => boolean): readonly WaitsFor[] => all.filter(which).map(({ id }) => ({ on: "task", task: id }));
   switch (task.kind) {
-    case "build": case "prototype": return [PLAN];
+    case "build": case "prototype": return [APPROVED_PLAN];
     // A test after the reviews is the last look at what they left.
-    case "test": return task.step >= STEP_OF_THE_REVIEWS ? [PLAN, { on: "reviews" }, { on: "code" }] : [PLAN, { on: "code" }];
-    case "verify": case "walk": case "document": return [PLAN, { on: "code" }];
+    case "test": return task.step >= STEP_OF_THE_REVIEWS ? [APPROVED_PLAN, { on: "reviews" }, { on: "code" }] : [APPROVED_PLAN, { on: "code" }];
+    case "verify": case "walk": case "document": return [APPROVED_PLAN, { on: "code" }];
     case "review": {
       const evidence = !readsEvidence(task) ? [] : [
         ...(writesCode(task) ? [] : each(({ kind, step }) => kind === "test" && step < task.step)),
         ...each(({ kind }) => kind === "walk"),
       ];
-      return [PLAN, { on: "code" }, ...evidence];
+      return [APPROVED_PLAN, { on: "code" }, ...evidence];
     }
     case "integrate": return [
       ...(header.fullTestRuns?.when === "never" ? [] : [{ on: "full-test-run" } as const]), { on: "reviews" }, { on: "code" },
-      ...(all.some(isRelease) ? [RELEASE] : []), { on: "earlier-steps" },
+      ...(all.some(isRelease) ? [APPROVED_RELEASE] : []), { on: "earlier-steps" },
     ];
     case "close-out": return [{ on: "merge" }, { on: "earlier-steps" }];
     case "correction": return [{ on: "merge" }];

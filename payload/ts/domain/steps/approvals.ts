@@ -1,14 +1,14 @@
 // What the principal approved and whether it still counts, and what a limit of the plan stands at. An approval is of documents as they
 // stood when it was given, so only the digests of those documents say whether it stands.
 import type { Digest } from "../../core/text/digest.ts";
+import { PLAN, RELEASE } from "../plan/steps.ts";
 import type { AllowanceName, PlanHeader, Step } from "../plan/types.ts";
 import type { Allowance, EarlyApproval, GivenApproval } from "../run/types.ts";
 import type { Approval } from "./types.ts";
 
 /** What is approved at the end of each of the first steps, by the name its approval has. */
-export const APPROVED_AT = { 0: "step0", 1: "step1", 2: "step2", 3: "plan" } as const satisfies { readonly [At in Step]?: string };
-export const PLAN = APPROVED_AT[3];
-export const RELEASE = "release";
+export const APPROVED_AT = { 0: "step0", 1: "step1", 2: "step2", 3: PLAN } as const satisfies { readonly [At in Step]?: string };
+export { PLAN, RELEASE };
 
 const isEarly = (given: GivenApproval): given is EarlyApproval => given.early;
 

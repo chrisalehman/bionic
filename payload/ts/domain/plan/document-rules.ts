@@ -2,6 +2,7 @@
 // tasks of a plan say is in `task-rules.ts`.
 import { refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { climbs } from "../../core/text/paths.ts";
 import { TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
 import { CRITERIA_SECTIONS } from "../../formats/documents/criteria-table.ts";
 import { sectionsNamed, type WrittenDocument } from "../../formats/documents/written-document.ts";
@@ -9,6 +10,7 @@ import { criteriaRows, namesTest, testTypeIn } from "./criteria.ts";
 import { bulletsUnder, dividedInto, entriesUnder, partsNamed, requirementsIn, sectionTitled, themesIn, unmarked } from "./documents.ts";
 import { ifAny } from "./facts.ts";
 import { OF_ALLOWANCES, readHeader } from "./header.ts";
+import { STEP_OF_THE_PLAN } from "./steps.ts";
 import { tasksTable } from "./tasks.ts";
 import type { PlanFault } from "./types.ts";
 
@@ -291,8 +293,6 @@ export const namedTestStands = refuses({
     ifAny(absent, { criteria: absent.map(({ criterion }) => criterion), files: absent.map(({ file }) => file), titles: absent.map(({ title }) => title) }),
 });
 
-/** A path that goes up may lead out of the project's folder of documents. */
-const climbs = (path: string): boolean => path.split("/").includes("..");
 interface DesignAt extends OfFile, OfDocument {
   /** Where the path the head names leads, and what was read there: null where no file is. Null where the head names none, or one that goes up. */
   readonly pointed: { readonly file: string; readonly document: WrittenDocument | null } | null;
@@ -314,8 +314,6 @@ export const designIsStated = refuses({
   },
 });
 
-/** From this step on the plan is made from the design, and the records of its decisions are there to be read. */
-const STEP_OF_THE_PLAN = 3;
 interface RecordsAt extends OfFile, OfDocument {
   /** What was found for each path the head names, but for one that goes up. */
   readonly found: readonly { readonly stated: string; readonly file: string; readonly isThere: boolean }[];

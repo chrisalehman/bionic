@@ -5,6 +5,7 @@ import { STEPS } from "../../formats/documents/head.ts";
 import { digits, listed, oneWordOf } from "../../formats/documents/settings.ts";
 import { COMPLEXITIES, KINDS, REVIEW_QUESTIONS, TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
 import { sectionsNamed, tableIn, type WrittenDocument } from "../../formats/documents/written-document.ts";
+import { STEP_OF_THE_PLAN } from "./steps.ts";
 import type { Dependency, PlanFault, ReviewQuestion, Step, Task, TaskFile, TaskKind } from "./types.ts";
 
 type Column = (typeof TASK_COLUMNS)[number];
@@ -99,7 +100,7 @@ function idIn(words: string): TaskId | null {
 /** A task is of a step that comes after the plan is made. */
 function stepIn(words: string): Step | null {
   const { value } = digits(/^[0-9]+$/)(words);
-  return STEPS.find((step) => step >= 3 && step === value) ?? null;
+  return STEPS.find((step) => step >= STEP_OF_THE_PLAN && step === value) ?? null;
 }
 
 const isKind = (word: string): word is keyof typeof KINDS => Object.hasOwn(KINDS, word);

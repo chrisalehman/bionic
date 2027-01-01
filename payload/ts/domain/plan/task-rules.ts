@@ -15,6 +15,7 @@ import { soundOf } from "./reader.ts";
 import { readersAt } from "./readers.ts";
 import { buildsAPart, saysWhatWasReused } from "./reuse.ts";
 import { growthOf, MEASURED } from "./sizes.ts";
+import { PLAN, STEP_OF_THE_RELEASE } from "./steps.ts";
 import { markIn, tasksTable } from "./tasks.ts";
 import type { Plan, PlanFault, PlanReading, ReviewQuestion, Task, TaskKind } from "./types.ts";
 import { circlesIn, isRelease, type Progress, waitsOf, waitsOnSharedFiles } from "./waits.ts";
@@ -119,14 +120,12 @@ export const taskWaitsForWhatIsThere = refuses({
   decide: (plan: PlanText): Found | null => inTasks(faultsOf(plan, "deps")),
 });
 
-/** What follows the merge is of this step. */
-const STEP_AFTER_THE_MERGE = 8;
 export const correctionFollowsTheMerge = refuses({
   name: "correction-follows-the-merge",
   decides: "A correction comes after the merge, so it is of step 8.",
   appliesTo: "file-write", override: "allowed", measuredAfresh: [],
   decide: ({ reading }: PlanText): Tasks | null => {
-    const tasks = [...soundOf(reading).tasks.values()].filter(({ kind, step }) => kind === "correction" && step !== STEP_AFTER_THE_MERGE).map(({ id }) => id);
+    const tasks = [...soundOf(reading).tasks.values()].filter(({ kind, step }) => kind === "correction" && step !== STEP_OF_THE_RELEASE).map(({ id }) => id);
     return ifAny(tasks, { tasks });
   },
 });
@@ -169,7 +168,7 @@ const placeOf = (task: Task): Placed | null => (task.kind === "test" || task.kin
 
 /** Whether a review reads only what landed after the release, so that it is no review the release should have waited for. */
 function readsOnlyLaterWork(review: Task, release: TaskId, { landed, dropped }: Progress): boolean {
-  const named = review.needs.filter((need) => need.on !== "approval" || need.name !== "plan");
+  const named = review.needs.filter((need) => need.on !== "approval" || need.name !== PLAN);
   const isLater = (task: TaskId): boolean => !landed.includes(task) || landed.indexOf(task) > landed.indexOf(release);
   return named.length > 0 && named.every((need) => need.on === "task" && need.task !== review.id && !dropped.includes(need.task) && isLater(need.task));
 }

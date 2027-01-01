@@ -4,6 +4,7 @@ import type { TaskId } from "../../core/ids.ts";
 import { trimmed } from "../../core/text/blanks.ts";
 import { listed } from "../../formats/documents/settings.ts";
 import type { CriterionState } from "../evidence/types.ts";
+import { LAST_STEP, STEP_OF_THE_WORK } from "../plan/steps.ts";
 import type { Step, Task } from "../plan/types.ts";
 import type { TaskState } from "../run/types.ts";
 import type { StepCondition } from "./types.ts";
@@ -30,8 +31,6 @@ export type HeldCommit =
   /** Its task is of a step the run has not come to, and nobody is at work on it. */
   | { readonly heldTo: null; readonly by: "task"; readonly task: TaskId };
 
-/** From this step on the work is done by tasks, and a commit of one is held to what this step asks. */
-export const STEP_OF_THE_WORK = 4;
 const isAtWork = (is: TaskState["is"]): boolean => is === "working" || is === "ready" || is === "returned";
 
 /**
@@ -57,7 +56,6 @@ export interface AwaitedCriterion {
   /** Whether the release was delivered. */
   readonly isDelivered: boolean;
 }
-const LAST_STEP = 9;
 /** Whether a criterion is to be shown by now. One whose task is still to come is not, and one of the last step only once the release is delivered. */
 export function isDue({ step, state, task, isDelivered }: AwaitedCriterion): boolean {
   if (task === null || (state !== "not-shown" && state !== "failed")) return true;
