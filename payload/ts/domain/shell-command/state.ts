@@ -52,7 +52,7 @@ export const isSame = (one: State, other: State): boolean =>
 const isRooted = (path: string): boolean => path.startsWith("/");
 const goesUp = (path: string): boolean => path.split("/").includes("..");
 /** A path in a folder, without the parts that say nothing. Its `..` stays: it leads back by where a link leads, and that is not in the text. */
-export const pathIn = (folder: string, path: string): string => `/${(isRooted(path) ? path : `${folder}/${path}`).split("/").filter((part) => part !== "" && part !== ".").join("/")}`;
+const pathIn = (folder: string, path: string): string => `/${(isRooted(path) ? path : `${folder}/${path}`).split("/").filter((part) => part !== "" && part !== ".").join("/")}`;
 /** A rooted path with each `..` taken with the part before it, as a shell keeps its folder. */
 function folded(path: string): string {
   const parts: string[] = [];
@@ -62,6 +62,9 @@ function folded(path: string): string {
   }
   return `/${parts.join("/")}`;
 }
+
+/** Every path a name may stand for, from each of these folders. Null where that is not known. */
+export const pathsOf = (folders: Folders, named: string): Folders => (isRooted(named) ? [pathIn("/", named)] : folders?.map((folder) => pathIn(folder, named)) ?? null);
 
 /** Where a change to a folder leads. */
 export function gone(state: State, to: string): Pick<State, "folders" | "meant"> {
@@ -156,6 +159,6 @@ export function filledIn(command: ShellCommand, variables: Variables): readonly 
 export const setInside = (holds: readonly Held[]): readonly string[] => holds.flatMap((held) => {
   const { text } = held.read;
   const inner = setInside(held.holds);
-  if (held.by === "${") return [...inner, ...(/^(?:\$\{)?([A-Za-z_]\w*)(?:\[[^\]]*\])?:?=/.exec(text)?.slice(1) ?? [])];
+  if (held.by === "${") return [...inner, ...(/^(?:\$\{)?(?:\([^)]*\))?[\^=~]*([A-Za-z_]\w*)(?:\[[^\]]*\])?:{0,2}=/.exec(text)?.slice(1) ?? [])];
   return held.by === "$((" && /=|\+\+|--/.test(text) ? [...inner, ...(text.match(/[A-Za-z_]\w*/g) ?? [])] : inner;
 });

@@ -1,7 +1,7 @@
 // Where each command of a text runs, and what its variables stand for there. The text is followed along every way the shell may take
 // through it, for no program and no change of folder is known to succeed. Nothing is asked of the disk.
 import type { Compound } from "../../core/command-words.ts";
-import { programName } from "./command-text.ts";
+import { nameOf } from "./command-text.ts";
 import { toldApart } from "./options.ts";
 import { FRONTS } from "./programs.ts";
 import { filledIn, type Folders, gone, isSame, joined, NEVER, nowhere, setInside, type State, type Variables, valuesOf } from "./state.ts";
@@ -21,7 +21,7 @@ const DEEPEST_LOOP = 5;
 
 const MOVES: ReadonlySet<string> = new Set(["cd", "chdir", "pushd", "popd"]);
 /** The programs that give the names among their words a value, or take it away. */
-const SETS: ReadonlySet<string> = new Set(["read", "mapfile", "readarray", "unset", "declare", "typeset", "local", "export", "readonly", "printf", "getopts", "let", "vared"]);
+const SETS: ReadonlySet<string> = new Set(["read", "mapfile", "readarray", "unset", "declare", "typeset", "local", "export", "readonly", "getopts", "let", "vared"]);
 /** The programs that run a text in the shell they stand in. */
 const IN_THIS_SHELL: ReadonlySet<string> = new Set(["eval", "source", "."]);
 /** With one of these in front a command of the shell's own stays one. */
@@ -35,11 +35,11 @@ const OTHER_VARIABLES: ReadonlySet<string> = new Set(["sudo", "doas", "su"]);
 
 /** What a command does of itself: its name and its words, `builtin` taken off. Empty where only the shell knows the name. */
 export function doer({ program, arguments: words }: Pick<ShellCommand, "program" | "arguments">): { readonly name: string; readonly words: readonly Argument[] } {
-  const name = program?.is === "given" ? programName(program.value) : "";
+  const name = nameOf(program ?? undefined);
   const [first, ...others] = words;
   return name === "builtin" && first?.is === "given" ? { name: first.value, words: others } : { name, words };
 }
-export const prefixName = ({ program }: PrefixCommand): string => programName(program.value);
+export const prefixName = ({ program }: PrefixCommand): string => nameOf(program);
 
 const isCommand = (one: ShellCommand | Unread): one is ShellCommand => one.is === "command";
 /** Every command of a text, and those in its words and in the texts it hands on. */
@@ -52,7 +52,25 @@ const everyUnread = ({ commands }: ParsedCommand): readonly Unread[] =>
 const isInFunction = (inside: Compound | null): boolean => inside !== null && (inside.kind === "function" || isInFunction(inside.inside));
 /** The name a word begins with, as `a=b` does. */
 const nameIn = (one: Argument): string | undefined => /^(?:-v)?([A-Za-z_]\w*)/.exec(one.word.read.text)?.[1];
-const setBy = (command: ShellCommand): readonly (string | undefined)[] => [...command.assignments.map(({ name }) => name), ...(SETS.has(doer(command).name) ? doer(command).words.map(nameIn) : [])];
+/** The words of a command that say which names it gives a value. */
+function namesSet(command: ShellCommand): readonly Argument[] {
+  const { name, words } = doer(command);
+  if (SETS.has(name)) return words;
+  const [first, second] = words;
+  if (name === "for" || name === "select") return words.slice(0, 1);
+  if (name !== "printf" || first === undefined) return [];
+  // A first word that the shell fills in from its beginning may turn out to be the option.
+  return first.word.read.text === "-v" ? [second ?? first] : /^-v/.test(first.word.read.text) || first.word.read.places[0] === first.word.holds[0]?.from ? [first] : [];
+}
+/** Whether a command may give a value to a name that the text does not say. */
+export const setsUnknown = (command: ShellCommand): boolean => namesSet(command).some(({ is }) => is === "unread");
+/** The names a command gives a value, or takes one from, by what it does and by what stands in its words. */
+const setByWords = (command: ShellCommand): readonly (string | undefined)[] => [
+  ...namesSet(command).map(nameIn),
+  ...[...doer(command).words, ...command.assignments.map(({ value }) => value), ...command.redirections.map(({ target }) => target)].flatMap(({ word }) => setInside(word.holds)),
+];
+/** Those, and the names it assigns. */
+export const setBy = (command: ShellCommand): readonly (string | undefined)[] => [...command.assignments.map(({ name }) => name), ...setByWords(command)];
 
 /** What holds for the whole of a text, since it may take effect anywhere in it. */
 interface Everywhere {
@@ -133,6 +151,11 @@ export function commandsRun(text: ParsedCommand, { folder, variables }: Start): 
 
     /** One command with its words filled in, and what it leaves behind. */
     function did(command: ShellCommand, state: State): Ending {
+      const { ok, bad } = alone(command, state);
+      // Behind `command` one shell runs its own commands, and another looks for a program of that name, which moves nobody.
+      return command.prefixes.some((prefix) => prefixName(prefix) === "command") ? { ok: joined(ok, state), bad: joined(bad, state) } : { ok, bad };
+    }
+    function alone(command: ShellCommand, state: State): Ending {
       const at = startedIn(command, state);
       found.push({ command, where: placeOf(at), here });
       const { name, words } = doer(command);
@@ -160,9 +183,9 @@ export function commandsRun(text: ParsedCommand, { folder, variables }: Start): 
       const ways = filledIn(command, state.variables).map((filled) => did(filled, state));
       const ending = { ok: joined(...ways.map(({ ok }) => ok)), bad: joined(...ways.map(({ bad }) => bad)) };
       const { name, words } = doer(command);
-      const sets = [...setBy(command).filter((set) => command.program !== null && !command.assignments.some((own) => own.name === set)), ...words.flatMap(({ word }) => setInside(word.holds)), ...command.assignments.flatMap(({ value }) => setInside(value.word.holds))];
+      const sets = setByWords(command);
       const left = (after: State): State => {
-        let next: State = { ...after, variables: SETS.has(name) && words.some(({ is }) => is === "unread") ? new Map() : less(after.variables, sets) };
+        let next: State = { ...after, variables: setsUnknown(command) ? new Map() : less(after.variables, sets) };
         // Before a program an assignment is only that program's.
         if (command.program === null) for (const { name: set, value, whole: all } of command.assignments) next = bind(next, set, all ? valuesOf(value, next.variables) : null);
         if (name === "for" || name === "select") {
@@ -194,14 +217,14 @@ export function commandsRun(text: ParsedCommand, { folder, variables }: Start): 
         return commands[0]?.negated === true ? either(joined(ending.ok, ending.bad)) : ending;
       }
       if (kind === "function") {
-        inside({ ...nowhere(state), variables: new Map() }, true);
-        return either(rules.moves ? nowhere(state) : state);
+        inside({ ...nowhere(state), variables: new Map() }, false);
+        return either(state);
       }
       const before = found.length;
       let from = state;
       for (let turn = 0; ; turn++) {
         found.length = before;
-        const after = joined(from, inside(from, true).seen);
+        const after = joined(from, inside(from, kind !== "loop").seen);
         if (kind !== "loop" || isSame(after, from)) return either(after);
         from = turn > 0 || loops >= DEEPEST_LOOP ? { ...nowhere(from), variables: new Map() } : after;
       }
@@ -210,15 +233,17 @@ export function commandsRun(text: ParsedCommand, { folder, variables }: Start): 
     const item = (each: Item, state: State, loops: number, depth: number): Ending => (each.is === "one" ? one(each.command, state) : compound(each, state, loops, depth));
 
     /**
-     * Commands side by side. Loosely, as in a loop or a branch, one may be left out or come first, so each begins from all that was seen
-     * before it.
+     * Commands side by side. Loosely, as in the arms of a branch, one may be left out or come first, so each begins from all that was
+     * seen before it.
      */
     function list(items: readonly Item[], begins: State, loosely: boolean, loops: number, depth: number): { readonly ending: Ending; readonly seen: State } {
       let [state, seen, ending]: [State, State, Ending] = [begins, begins, either(begins)];
       for (let at = 0; at < items.length; ) {
         let chain: Ending | undefined;
         let how: Compound["end"] = "line";
+        let parts = 0;
         do {
+          parts += 1;
           const from = chain === undefined ? state : how === "and" ? chain.ok : chain.bad;
           let stages = 1;
           while (at + stages < items.length && items.slice(at + stages - 1, at + stages).every((each) => endOf(each) === "pipe")) stages += 1;
@@ -232,7 +257,8 @@ export function commandsRun(text: ParsedCommand, { folder, variables }: Start): 
           const ended = items[at - 1];
           how = ended === undefined ? "line" : endOf(ended);
         } while (at < items.length && (how === "and" || how === "or"));
-        ending = how === "background" ? either(state) : chain;
+        // Of a list in the background one shell runs all but the last part itself, and another runs the whole in a shell of its own.
+        ending = how !== "background" ? chain : either(parts === 1 ? state : joined(state, chain.ok, chain.bad));
         state = loosely ? seen : joined(ending.ok, ending.bad);
       }
       return { ending, seen };

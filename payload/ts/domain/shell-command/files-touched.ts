@@ -1,12 +1,13 @@
 // The files a command would write, remove, move or read, and why it may touch more than these. A program is here only where all it does
 // to files is told by its words; any other is in doubt, and so is a word that only the shell knows. What a path leads to is not asked:
 // each is given as the command names it.
+import type { Held } from "../../core/command-words.ts";
 import { gitWords } from "./git-commands.ts";
 import { type Options, type ToldApart, toldApart } from "./options.ts";
 import { SHELLS } from "./programs.ts";
-import { pathIn } from "./state.ts";
+import { pathsOf } from "./state.ts";
 import type { Argument, CommandsRun, FileAccess, FileDoubt, FilesTouched, GivenWord, RunCommand, ShellCommand, Where } from "./types.ts";
-import { doer, prefixName } from "./where.ts";
+import { doer, prefixName, setBy, setsUnknown } from "./where.ts";
 
 /** What one command does to one path, or why that is in doubt. */
 type Touch = { readonly access: FileAccess["access"]; readonly path: Argument | string; readonly whole?: boolean } | { readonly doubt: FileDoubt["why"]; readonly at?: Pick<GivenWord, "from" | "to"> };
@@ -37,6 +38,9 @@ const parents = (path: string): readonly string[] => {
   return shorter === path || shorter === "" ? [] : [shorter, ...parents(shorter)];
 };
 
+/** The folders a path goes into and leaves again by a `..`. */
+const left = (path: string): readonly string[] => parents(path).filter((folder) => /\/\.\.(?:\/|$)/.test(path.slice(folder.length)) && !/(?:^|\/)\.\.?$/.test(folder));
+
 /** A script of `sed` that can write no file and run no program: lines are chosen, changed, kept and printed. */
 const ADDRESS = String.raw`(?:\d+|\$|\/(?:\\.|[^\\/\n])*\/I?)`;
 const HARMLESS = new RegExp(String.raw`^(?:[\s;{}]|(?:${ADDRESS}(?:\s*,\s*[+~]?${ADDRESS}|~\d+)?\s*)?!?\s*(?:[dDgGhHnNpPxz=]|[qQ]\d*|([sy])([^\\\n])(?:\\[^]|(?!\2)[^\\])*\2(?:\\[^]|(?!\2)[^\\])*\2[gpiI\d]*)(?=[\s;}]|$))*$`);
@@ -48,7 +52,7 @@ const firstLines = { ...reads, takes: "-n -c -b --lines --bytes", does: ({ opera
 const nothing = { ...reads, takes: "", does: () => [] };
 
 const PROGRAMS: ReadonlyMap<string, FileProgram> = new Map<string, FileProgram>([
-  ...["echo", "printf", "test", "[", "true", "pwd", "exit", "return", "for", "select", "case"].map((name) => [name, nothing] as const),
+  ...["echo", "printf", "test", "[", "true", "pwd", "exit", "return", "for", "select", "case", "env"].map((name) => [name, nothing] as const),
   ["cat", { ...reads, takes: "", does: ({ operands }) => each("read", operands) }],
   ["head", firstLines],
   ["tail", firstLines],
@@ -69,19 +73,22 @@ const PROGRAMS: ReadonlyMap<string, FileProgram> = new Map<string, FileProgram>(
     takes: "-e -f -l --expression --file --line-length",
     alone: "-a -E -n -r -s -u -z --in-place --quiet --silent --regexp-extended --separate --unbuffered --null-data --posix",
     attached: "-i -I",
-    does(told) {
-      // One `sed` takes an ending for the copy it keeps in a word of its own, which may be empty.
+    does(told, words) {
+      // One `sed` takes an ending for the copy it keeps in a word of its own, which may be empty, and another takes no such word.
       const given = told.operands.filter((word) => word.is === "unread" || word.value !== "");
       const own = valuesOf(told, "-e --expression");
       const [scripts, files] = own.length > 0 || has(told, "-f --file") ? [own, given] : [given.slice(0, 1), given.slice(1)];
       const harmless = !has(told, "-f --file") && scripts.every((script) => HARMLESS.test(script.word.read.text));
       const inPlace = has(told, "-i -I --in-place");
-      return [...files.flatMap((path) => [...each("read", [path]), ...(inPlace ? each("write", [path]) : [])]), ...(harmless ? [] : [MORE])];
+      const next = textOf(words.find((_, at) => /^-[A-Za-z]*[iI]$/.test(textOf(words[at - 1]))));
+      const endings = [...valuesOf(told, "-i -I --in-place").map(textOf), ...(inPlace && !next.includes("/") ? [next] : [])].filter((ending) => ending !== "");
+      const written = (path: Argument): readonly (Argument | string)[] => [path, ...(path.is === "given" ? endings.map((ending) => `${path.value}${ending}`) : [])];
+      return [...files.flatMap((path) => [...each("read", [path]), ...(inPlace ? each("write", written(path)) : [])]), ...(harmless && !endings.some((ending) => /[*/]/.test(ending)) ? [] : [MORE])];
     },
   }],
   ["tee", { takes: "", alone: "-a -i -p --append --ignore-interrupts --output-error", does: ({ operands }) => each("write", operands) }],
   ["touch", { takes: "-d -t -r -A --date --reference --time", alone: "-a -c -f -h -m --no-create --no-dereference", does: ({ operands }) => each("write", operands) }],
-  ["mkdir", { takes: "-m --mode", alone: "-p -v --parents --verbose", does: ({ operands }) => each("write", operands) }],
+  ["mkdir", { takes: "-m --mode", alone: "-p -v --parents --verbose", does: (told) => each("write", told.operands.flatMap((path) => [path, ...(path.is === "given" && has(told, "-p --parents") ? left(path.value) : [])])) }],
   ["cp", { ...copy, alone: "-a -b -c -d -f -H -i -L -l -n -P -p -R -r -s -T -u -v -X -x --archive --backup --force --interactive --link --no-clobber --no-dereference --dereference --no-target-directory --one-file-system --parents --preserve --no-preserve --recursive --reflink --remove-destination --sparse --strip-trailing-slashes --symbolic-link --update --verbose" }],
   ["mv", {
     takes: copy.takes,
@@ -142,6 +149,19 @@ function byGit({ options, name, words: own }: ReturnType<typeof gitWords>): read
   ];
 }
 
+// ---- a text that the shell runs though no command is handed it
+
+/** What makes a shell run what stands in a value, or a text for each file a pattern finds. */
+const runsValue = ({ by, read: { text }, holds }: Held): boolean =>
+  (by === "${" && /^(?:\$\{)?\([^)]*e|@P\}?$/.test(text)) || (by === "*" && /\([^)|]*(?:e[^\w\s)|]|\+)/.test(text)) || holds.some(runsValue);
+/** Where a shell takes a value for a sum or for a name, in which each place of an array is a word of its own. */
+const isSum = ({ by, read: { text }, holds }: Held): boolean =>
+  by === "$((" || (by === "${" && /^(?:\$\{)?(?:!\w|#?\w+(?:\[(?![@*]\]|\d+\])|:(?![-+=?])))/.test(text)) || holds.some(isSum);
+/** Where it takes a word for a name. */
+const namesPlace = (command: ShellCommand): boolean => command.assignments.some(({ whole }) => !whole) || /^(?:printf|test|\[)$/.test(doer(command).name) && doer(command).words.some((word) => textOf(word).startsWith("-v"));
+const wordsOf = ({ program, prefixes, arguments: words, assignments, redirections }: ShellCommand): readonly Argument[] =>
+  [...(program === null ? [] : [program]), ...prefixes.flatMap((prefix) => prefix.arguments), ...words, ...assignments.map(({ value }) => value), ...redirections.map(({ target }) => target)];
+
 // ---- a command
 
 /** With one of these in front a program does what it does without. */
@@ -201,11 +221,16 @@ export function filesTouched({ commands, unread }: CommandsRun): FilesTouched {
     if (!doubts.some((one) => one.from === from && one.to === to && one.why === why)) doubts.push({ from, to, why });
   };
   const late = afterPlacing(commands);
+  /** A text in quotes that holds a command, which nobody read since no shell was seen to run it. */
+  const hidesCommand = commands.some(({ command }) => wordsOf(command).some((word) => /`|\$\(/.test(textOf(word))));
   for (const [at, run] of commands.entries()) {
     // What another machine does to its files is none of this one's, and `ssh` itself is in doubt.
     if (!run.here) continue;
     const { command, where } = run;
-    if (command.assignments.some(({ name }) => DECIDES.test(name))) doubt(command, "changes-what-runs");
+    if (setsUnknown(command) || setBy(command).some((name = "") => DECIDES.test(name))) doubt(command, "changes-what-runs");
+    const words = wordsOf(command);
+    for (const word of words) if (word.word.holds.some(runsValue)) doubt(word, "known-only-when-run");
+    if (hidesCommand && (namesPlace(command) || words.some(({ word }) => word.holds.some(isSum)))) doubt(command, "known-only-when-run");
     const told = gitWords(doer(command).words, where);
     const works = doer(command).name === "git" ? told.where : where;
     const touches: readonly (readonly [Where, Touch])[] = [...redirected(command).map((touch) => [where, touch] as const), ...byProgram(command, told).map((touch) => [works, touch] as const)];
@@ -221,11 +246,10 @@ export function filesTouched({ commands, unread }: CommandsRun): FilesTouched {
       }
       const named = typeof path === "string" ? path : path.value;
       if (named === "") continue;
-      const folders = named.startsWith("/") ? ["/"] : from.folders;
-      if (folders === null) doubt(command, "folder-not-known");
+      const paths = pathsOf(from.folders, named);
+      if (paths === null) doubt(command, "folder-not-known");
       if (at >= late) doubt(command, "link-may-stand-there");
-      for (const folder of folders ?? []) {
-        const one = { access, path: pathIn(folder, named), whole };
+      for (const one of (paths ?? []).map((each) => ({ access, path: each, whole }))) {
         if (!accesses.some((other) => other.access === access && other.path === one.path && other.whole === whole)) accesses.push(one);
       }
     }

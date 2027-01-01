@@ -1,17 +1,18 @@
 // What kind of command each one is: a start of the project's tests, an install, a build, or work that is heavy for the machine.
+import type { Word } from "../../core/command-words.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
 import { SHELLS } from "./programs.ts";
 import { optionsIn } from "./options.ts";
-import { pathIn } from "./state.ts";
+import { pathsOf } from "./state.ts";
 import type { Argument, CommandKind, CommandsRun, RunCommand } from "./types.ts";
 import { doer } from "./where.ts";
 
 /** The commands the project names in its configuration. */
 export type DeclaredCommands = Pick<ConfigurationValues, "test-command" | "heavy-commands">;
 
-/** The kinds that wait until the machine has room. */
-const HEAVY: ReadonlySet<CommandKind> = new Set(["test-run", "perhaps-test-run", "browser", "compile", "check"]);
-export const isHeavy = (kind: CommandKind): boolean => HEAVY.has(kind);
+/** What a command of each kind asks of the machine: heavy work waits until there is room. */
+const WEIGHT = { "test-run": "heavy", "perhaps-test-run": "perhaps-heavy", browser: "heavy", compile: "heavy", check: "heavy", install: "light", build: "light" } as const satisfies Readonly<Record<CommandKind, string>>;
+export const weightOf = (kind: CommandKind): "heavy" | "perhaps-heavy" | "light" => WEIGHT[kind];
 
 /** Each program with the first word that makes it a command of this kind. `*` is any but a question for its version or its help, and the first line that fits counts. */
 const KINDS: readonly (readonly [kind: CommandKind | null, program: string, word: string])[] = [
@@ -40,11 +41,18 @@ const runsNone = (words: readonly string[]): boolean => {
   return words.some((word) => /^(?:--dry-run|-h|--help|--list)$/.test(word)) || (only !== -1 && (words[only + 1] ?? "-").startsWith("-"));
 };
 
-/** A script that is run by its path, from the folder it is run in. Where that is not known, `run.sh` may be the runner. */
+/** A script that is run by its path, from a folder it may run in: the one that is meant, where there is one. Where none is known, `run.sh` may be the runner. */
 function ofScript(path: string, words: readonly string[], { where }: RunCommand): CommandKind | null {
   if (isTestFile(path)) return "test-run";
-  const runner = where.meant === null ? isRunner(`/${path}`) || /^(?:\.\/)?run\.sh$/i.test(path) : isRunner(pathIn(where.meant, path));
+  const runner = pathsOf(where.meant === null ? where.folders : [where.meant], path)?.some(isRunner) ?? (isRunner(`/${path}`) || /^(?:\.\/)?run\.sh$/i.test(path));
   return runner && !runsNone(words) ? "test-run" : null;
+}
+
+/** Whether a script may be a test, as far as the end of its name is typed. */
+function mayBeTest({ read: { text, places }, holds }: Word): boolean {
+  const filled = Math.max(0, ...holds.map(({ to }) => to));
+  const typed = text.slice([...places.slice(0, text.length), Infinity].findIndex((place) => place >= filled));
+  return typed.includes("/") ? isTestFile(typed) || /\/run\.sh$/i.test(typed) : typed === "" || /\.sh$/i.test(typed);
 }
 
 /** What a shell is given to run, where that is a file. */
@@ -52,7 +60,7 @@ function ofShell(words: readonly Argument[], run: RunCommand): CommandKind | nul
   for (let at = 0; at < words.length; at++) {
     const word = words[at];
     if (word === undefined) return null;
-    if (word.is === "unread") return "perhaps-test-run";
+    if (word.is === "unread") return mayBeTest(word.word) ? "perhaps-test-run" : null;
     if (!/^[-+]./.test(word.value)) return ofScript(word.value, words.slice(at + 1).map(textOf), run);
     const read = optionsIn(word.value.replace(/^\+/, "-"), SHELL_OPTIONS);
     const names = read?.options.map(({ name }) => name) ?? [];

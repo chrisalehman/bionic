@@ -1,9 +1,9 @@
 // The commands of git's in a text: which each is and where it works, what a push sends, and what a commit takes in.
-import { programName } from "./command-text.ts";
+import { nameOf } from "./command-text.ts";
 import { isListed, type Options, type ToldApart, toldApart } from "./options.ts";
 import { gone, nowhere, type State } from "./state.ts";
 import type { Argument, Commit, CommandsRun, GitCommand, Push, PushedReference, RunCommand, Staging, Where } from "./types.ts";
-import { doer, prefixName } from "./where.ts";
+import { doer, prefixName, setBy } from "./where.ts";
 
 const GLOBAL: Options = {
   takes: "-C -c --namespace --git-dir --work-tree --config-env --super-prefix --attr-source",
@@ -11,7 +11,6 @@ const GLOBAL: Options = {
 };
 
 const textOf = (one: Argument | undefined): string => (one?.is === "given" ? one.value : "");
-
 
 /** The variables by which git takes another repository than the one of its folder. */
 const NAMES_REPOSITORY = /^GIT_(?:DIR|WORK_TREE|COMMON_DIR)$/;
@@ -33,9 +32,9 @@ export function gitWords(words: readonly Argument[], where: Where): { readonly o
 
 /** Every command of git's that a text runs. A program that only calls itself git is taken for it. */
 export function gitCommandsIn({ commands }: CommandsRun): readonly GitCommand[] {
-  const named = commands.some(({ command }) => command.assignments.some(({ name }) => NAMES_REPOSITORY.test(name)) || command.arguments.some(({ word }) => NAMES_REPOSITORY.test(word.read.text.replace(/=.*$/s, ""))));
+  const named = commands.some(({ command }) => setBy(command).some((name = "") => NAMES_REPOSITORY.test(name)) || command.arguments.some(({ word }) => NAMES_REPOSITORY.test(word.read.text.replace(/=.*$/s, ""))));
   return commands.flatMap(({ command, where }: RunCommand) => {
-    if (command.program?.is !== "given" || programName(command.program.value) !== "git") return [];
+    if (nameOf(command.program ?? undefined) !== "git") return [];
     const { options, where: works, name, words } = gitWords(doer(command).words, where);
     const values = (names: string): readonly Argument[] => options.options.flatMap((option) => (option.value !== null && isListed(names, option.name) ? [option.value] : []));
     return [{
@@ -114,7 +113,7 @@ export function pushOf({ name: command, arguments: words, givenMore }: GitComman
         const [source = "", ...target] = whole.split(":");
         const to = target.at(-1) || source;
         const kind = asTag || isTag(to) ? "tag" : isBranch(to) ? "branch" : "named";
-        named.push({ kind, from: source === "" ? null : source, name: to.replace(/^(?:refs\/)?(?:heads|tags)\//, ""), does: source === "" ? "delete" : forced ? "rewrite" : "add" });
+        named.push({ kind, from: source === "" ? null : asTag ? `refs/tags/${source}` : source, name: to.replace(/^(?:refs\/)?(?:heads|tags)\//, ""), does: source === "" ? "delete" : forced ? "rewrite" : "add" });
       }
       asTag = false;
     }

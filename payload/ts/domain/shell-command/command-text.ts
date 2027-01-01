@@ -24,7 +24,8 @@ export function programName(typed: string): string {
   const name = typed.slice(typed.lastIndexOf("/") + 1).replace(/^=/, "");
   return AS_TYPED.has(name.toLowerCase()) ? name : name.replace(/[A-Z]+/g, (capitals) => capitals.toLowerCase());
 }
-const nameOf = (one: Argument | undefined): string => (isGiven(one) ? programName(one.value) : "");
+/** The name a command is known by, from the word that names its program. Empty where only the shell knows it. */
+export const nameOf = (one: Argument | undefined): string => (isGiven(one) ? programName(one.value) : "");
 
 /** Texts as one, with a mark between each two. */
 const joined = (texts: readonly Read[], mark: string): Read => ({
