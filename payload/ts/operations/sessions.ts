@@ -1,7 +1,7 @@
 // What the store holds of sessions, gathered for whoever handles an event or a tool call. It reads the files; what the entries
 // add up to is the domain's to say.
-import { parseId, type SessionId, type ToolCallId } from "../core/ids.ts";
-import { recordsToRead, sessionState } from "../domain/agents/session-state.ts";
+import { parseId, type SessionId } from "../core/ids.ts";
+import { agentCallsOf, recordsToRead, sessionState, stopRequestsOf } from "../domain/agents/session-state.ts";
 import type { SessionState } from "../domain/agents/types.ts";
 import { agentJoin } from "../formats/claims/agent-join.ts";
 import { stopRequestUse } from "../formats/claims/stop-request-use.ts";
@@ -36,11 +36,9 @@ async function stateOf(session: SessionId, store: Store, unread: OnUnread): Prom
     const found = await Promise.all(next.map(async (one) => [one, await recordAt(sessionRecord, { session: one }, `the record of session ${one}, whose agent it took,`, store, unread)] as const));
     for (const [one, entries] of found) records.set(one, entries);
   }
-  const calls = own.flatMap(({ entry }) => (entry.kind === "agent-started" || entry.kind === "agent-adopted" ? [entry.agentCall] : []));
-  const requests = own.flatMap(({ entry }) => (entry.kind === "stop-requested" ? [entry.request] : []));
   const [joins, used] = await Promise.all([
-    valuesOf(calls, (call: ToolCallId) => valueAt(agentJoin, { "tool-call": call }, `the file that joins the agent of call ${call}`, store, unread)),
-    valuesOf(requests, (request) => valueAt(stopRequestUse, { session, "stop-request": request }, `the use of stop request ${request}`, store, unread)),
+    valuesOf(agentCallsOf(own), (call) => valueAt(agentJoin, { "tool-call": call }, `the file that joins the agent of call ${call}`, store, unread)),
+    valuesOf(stopRequestsOf(own).map(({ request }) => request), (request) => valueAt(stopRequestUse, { session, "stop-request": request }, `the use of stop request ${request}`, store, unread)),
   ]);
   return sessionState(session, { records, joins, used });
 }

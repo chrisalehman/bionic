@@ -3,6 +3,7 @@
 import type { Id, SessionId, ToolCallId, WorktreeId } from "../../core/ids.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import type { Timestamp } from "../../core/time.ts";
+import type { TestType } from "../../formats/documents/criteria-table.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { TestRunEntry } from "../../formats/records/test-runs.ts";
 import type { ReviewQuestion, Step } from "../plan/types.ts";
@@ -26,7 +27,7 @@ export interface Evidence extends EntryOf<RunEntry, "evidence-recorded"> {
 // ---- criteria and walks
 
 /** How near to a person's use of the program a criterion is shown. */
-export type TestTier = "static" | "unit" | "hermetic" | "live" | "human" | "measured";
+export type TestTier = TestType;
 
 /** One acceptance criterion, as the requirements and the design give it. */
 export interface Criterion {

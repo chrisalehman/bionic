@@ -59,6 +59,8 @@ export interface ShellCommand extends Place {
 export interface Assignment {
   readonly name: string;
   readonly value: Argument;
+  /** False where it adds to what stands there, or fills one place of an array. */
+  readonly whole: boolean;
 }
 
 /** A program that starts another in its turn, such as `env`, with its own arguments and without those of the program it starts. */
@@ -75,41 +77,126 @@ export interface Redirection {
   readonly target: Argument;
 }
 
-/** What a command would do to one path. */
-export interface FileAccess {
-  readonly access: "write" | "delete" | "read";
-  /** Absolute, and as it was named: where a link leads is not in a command's text. */
-  readonly path: string;
-  /** It reaches everything under the path. */
-  readonly whole: boolean;
+/** Where a command stands as it runs, as far as the text says. Each folder is absolute. */
+export interface Where {
+  /** The one folder it runs in where every change of folder before it does what it says. Null where the text names no one folder. */
+  readonly meant: string | null;
+  /**
+   * Every folder it may run in, for a change of folder may fail, and where it goes up through a link the shell may take it in two
+   * ways. Null where the text does not say.
+   */
+  readonly folders: readonly string[] | null;
 }
 
-/** Every path a command would touch, and the places of it whose path is known only when it runs. */
-export interface FilesTouched {
-  readonly accesses: readonly FileAccess[];
+/** What is known before the text is read: where the shell stands, and the values of the variables it starts with. */
+export interface Start {
+  readonly folder: string;
+  readonly variables: Readonly<Record<string, string>>;
+}
+
+/** One command as it runs. Its words have the values the text gives their variables, so a command of a loop stands here once for each. */
+export interface RunCommand {
+  readonly command: ShellCommand;
+  readonly where: Where;
+  /** False for one that is handed to another machine. */
+  readonly here: boolean;
+}
+
+/** All a text runs: what a shell is handed in it and what stands in its words too, whatever has to hold for it to run. */
+export interface CommandsRun {
+  /** What stands in a command's words before the command, and what it starts itself after it. */
+  readonly commands: readonly RunCommand[];
   readonly unread: readonly Unread[];
 }
 
-/** A command of git's, apart from the options that stand in front of it. */
-export interface GitCommand {
-  /** The folder git is told to work in. Null is the folder the command runs in. */
-  readonly folder: Argument | null;
-  /** Null where no command is named, or an alias or a value stands in its place. */
+/** What a command would do to one path. */
+export interface FileAccess {
+  readonly access: "write" | "delete" | "read";
+  /** Absolute, and as it was named, with its `..`: where a link leads is not in a command's text. */
+  readonly path: string;
+  /** It reaches what is under the path too. */
+  readonly whole: boolean;
+}
+
+/**
+ * Every path a command would touch, and why it may touch more than these. Where nothing is in doubt these are all, but for the folders
+ * `mkdir -p` makes on its way to a path that is named, what git keeps in its own folder, and a file that is gone when the command ends.
+ */
+export interface FilesTouched {
+  readonly accesses: readonly FileAccess[];
+  readonly doubts: readonly FileDoubt[];
+}
+
+export interface FileDoubt extends Place {
+  readonly why:
+    | Unread["why"]
+    /** What the program does to files is not known here. */
+    | "program-not-known"
+    /** Its commands are the lines of a file. */
+    | "runs-a-file"
+    /** An option or a script of a known program, with which it may write a file or run a program. */
+    | "does-more"
+    /** A variable is set that says which programs run, or where. */
+    | "changes-what-runs"
+    /** A relative path, where the text does not say which folder it is in. */
+    | "folder-not-known"
+    /** A link is made, or something was copied or moved before that may hold one, so a path may lead elsewhere than it does now. */
+    | "link-may-stand-there";
+}
+
+/** What a command does, where that is more than to read and write. */
+export type CommandKind =
+  | "test-run"
+  /** A shell is given a script whose name only the shell knows, and it may be one of the project's tests. */
+  | "perhaps-test-run"
+  | "install" | "build" | "browser" | "compile" | "check";
+
+/** One of git's commands, apart from the options that stand in front of it. */
+export interface GitCommand extends Place {
+  /** Where git works: the folder the command runs in, and from there the one git is told to go to. */
+  readonly where: Where;
+  /** The text names a repository, by an option or a variable, so that the folder may not say which it is. */
+  readonly repositoryNamed: boolean;
+  /** Each setting of git's that the command gives it. One can name a program that git then runs. */
+  readonly settings: readonly Argument[];
+  /** Null where no command is named, or where only the shell knows it. An alias is a name like any other. */
   readonly name: string | null;
   readonly arguments: readonly Argument[];
+  /** `xargs` gives it words that are not in the text. */
+  readonly givenMore: boolean;
 }
 
 /** What a push would do at the other end. */
 export interface Push {
-  /** Null where git's configuration names it. */
+  /** Null where git's settings name it, or where only the shell knows it. */
   readonly remote: string | null;
-  /** Empty where git's configuration says what is pushed. */
   readonly references: readonly PushedReference[];
+  /** It may send more than is named here: a word is known only as it runs, an option is not known, or nested repositories are pushed too. */
+  readonly more: boolean;
+  /** It only shows what it would do. */
+  readonly dryRun: boolean;
 }
 
 export interface PushedReference {
-  readonly kind: "branch" | "tag" | "every-branch" | "every-tag";
-  /** As the other end names it. Null where the kind names them all. */
+  /** `named`: whether it is a branch or a tag is not in the words. `configured`: git's settings say which are pushed. */
+  readonly kind: "named" | "branch" | "tag" | "every-branch" | "every-tag" | "configured";
+  /** What is sent. Null where nothing is, or where the kind says it all. */
+  readonly from: string | null;
+  /** As the other end names it. Null where the kind says it all. */
   readonly name: string | null;
   readonly does: "add" | "rewrite" | "delete";
+}
+
+/** One commit, and what was put into it in the same text before. */
+export interface Commit {
+  readonly git: GitCommand;
+  readonly stages: readonly Staging[];
+}
+
+/** One thing that puts changes into the next commit: `git add`, or what a commit takes in by itself. */
+export interface Staging {
+  /** Where git works. */
+  readonly where: Where;
+  /** Every tracked file that was changed, or what these words of `git add` name. */
+  readonly takes: "tracked" | readonly Argument[];
 }

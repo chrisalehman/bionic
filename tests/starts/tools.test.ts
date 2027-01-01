@@ -28,8 +28,18 @@ afterEach(() => {
   delete process.env["CLAUDE_PROJECT_DIR"];
 });
 
-/** A way to start a process, in any file but the one that does. */
-const STARTS = /["'`](?:node:)?(?:child_process|cluster|worker_threads)["'`]|\bbun:ffi\b|\bBun\s*\.\s*(?:spawn\w*|\$)|["'`]bun["'`]|\.execve\b/;
+/**
+ * A way to start a process, in any file but the one that does. The word "bun" is one only where a module is taken by it, since a command
+ * that is read may name that program. So that no module is taken unseen, one that is taken while running must be a plain text, and
+ * all that is asked of `Bun` must be asked by its name.
+ */
+const GAP = String.raw`(?:\s|\/\*[^]*?\*\/)*`;
+const PLAIN = String.raw`\(\s*(?:"[^"]*"|'[^']*')\s*[),]`;
+const STARTS = new RegExp([
+  String.raw`["'\`](?:node:)?(?:child_process|cluster|worker_threads)["'\`]`, String.raw`\bbun:ffi\b`, String.raw`\.execve\b`,
+  String.raw`\b(?:from|import|require)\b${GAP}\(?${GAP}["'\`]bun["'\`]`, String.raw`\bimport\s*(?!${PLAIN})\(`, String.raw`\brequire\s*(?!${PLAIN})[(.,;)\]]`, String.raw`\b(?:createRequire|getBuiltinModule)\b`,
+  String.raw`\bBun\s*(?:\?\s*)?\.\s*(?:spawn\w*|\$)`, String.raw`\bBun\s*(?:\?\s*\.\s*)?\[`, String.raw`[=(,:]\s*Bun\s*[;,)}\n]`,
+].join("|"));
 /** The programs the one function can be made to start: each place a program stands in it. */
 const programs = (text: string): readonly string[] => [...text.matchAll(/\bat: ([^,;}]+)[,;}]/g)].map(([, one = ""]) => one.trim()).filter((one) => one !== "string");
 
@@ -55,6 +65,21 @@ describe("TOOLS", () => {
       ["payload/ts/system/b.ts", "export const a = Bun.spawn;\n", "payload/ts/system/b.ts: starts a process of its own"],
       ["payload/ts/system/b.ts", "export const a = await Bun.$`grep a`;\n", "payload/ts/system/b.ts: starts a process of its own"],
       ["payload/ts/system/b.ts", 'import { spawn } from "bun";\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'import "bun";\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'import { spawn } from /* the runtime */ "bun";\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'const { spawn } = await import("bun");\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'const { spawn } = require("bun");\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'const m = "bun";\nconst { spawn } = await import(m);\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'const { spawn } = await import("b" + "un");\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", "const { spawn } = await import(`b${'un'}`);\n", "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'const m = "bun";\nconst { spawn } = require(m);\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'const take = require;\ntake("b" + "un");\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'import { createRequire } from "node:module";\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'const { spawn } = process.getBuiltinModule("bun");\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'Bun.spawnSync(["grep", "a"]);\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'Bun?.spawn(["grep", "a"]);\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", 'Bun["spawn"](["grep", "a"]);\n', "payload/ts/system/b.ts: starts a process of its own"],
+      ["payload/ts/system/b.ts", "const { spawn } = Bun;\n", "payload/ts/system/b.ts: starts a process of its own"],
       ["payload/ts/system/a.ts", 'process.execve("/usr/bin/sed");\n', "payload/ts/system/a.ts: starts a process of its own"],
       [START, `${text}\nspawn("grep", []);\n`, `${START}: starts a process in more than its one place`],
       [START, text.replace('{ at: "git"', '{ at: "grep"'), `${START}: can start "grep"`],
@@ -63,6 +88,9 @@ describe("TOOLS", () => {
     for (const [path, breach, why] of planted) {
       expect(breach).not.toBe(text);
       expect(faults(new Map([...files, [path, breach]]))).toEqual([why]);
+    }
+    for (const text of ['export const ELSEWHERE = [["bun", ["--cwd"]], ["pnpm", ["-C"]]];\n', 'export const builds = (name: string): boolean => name !== "bun";\n', 'await import("./program.ts");\nexport const at = Bun.stringWidth("a");\n']) {
+      expect(faults(new Map([...files, ["payload/ts/system/b.ts", text]]))).toEqual([]);
     }
   });
 
