@@ -7,6 +7,8 @@ export interface Clock {
   readonly now: () => Timestamp;
   /** Seconds, with their parts, since a moment that stays the same while the program runs. Setting the machine's clock does not move it. */
   readonly passed: () => number;
+  /** Does the work once, when so many seconds have passed, and gives back what calls it off. */
+  readonly after: (seconds: number, work: () => void) => () => void;
 }
 
 export const clock: Clock = {
@@ -16,4 +18,8 @@ export const clock: Clock = {
     return now.value;
   },
   passed: () => performance.now() / 1000,
+  after: (seconds, work) => {
+    const timer = setTimeout(work, seconds * 1000);
+    return () => clearTimeout(timer);
+  },
 };
