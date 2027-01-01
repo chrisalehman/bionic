@@ -225,6 +225,8 @@ A merge runs the quick checks and no test file. The follower runs the whole suit
 the follower names a fix owed,	bionic names a fix as a pending action,	difference 19
 on the version to be released, by the follower.	on the version to be released, typed by the orchestrator.	difference 19
 The whole suite is the follower's, never yours.	The full test run is the orchestrator's, never yours.	difference 19
+exactly as given. `cd <tree> || exit 1` guards	exactly as given. For a command that is no test run, `cd <tree> || exit 1` guards	difference 19
+- Log path: `.bionic/tmp/test-runner-	- For a command that is no test run, log path: `.bionic/tmp/test-runner-	difference 19
 the follower's whole run of	the full test run of	difference 19
 No row is planned for a whole run: the follower runs it	No task is planned for a full test run: the orchestrator types it	difference 19
 say what the follower's own runs have proved: the newest version, the newest one a whole run proved, and the follower's state.	say what the full test runs have proved: the newest version, the newest one a full test run proved, and whether one is due.	difference 19

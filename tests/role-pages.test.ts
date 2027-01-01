@@ -1,7 +1,7 @@
 // What a role's page says of the tools its agent has. The page takes from the agent the tools of Claude Code's own that the release's
 // page takes, and no other: a list of the tools an agent has would take the tools of every other server with it. Who may call a tool of
 // bionic's is decided at the event before the call, so the page promises nothing of a list, and tells its agent to call none of the
-// tools that are the orchestrator's alone.
+// tools that are the orchestrator's alone. Nothing the table of renames changed stands in it any more.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { ROLE_NAMES } from "../payload/ts/domain/agents/roles.ts";
 import { readHead } from "../payload/ts/formats/documents/head.ts";
 import { bodyOf } from "../payload/ts/formats/documents/written-document.ts";
 import { fileAt, FINAL_BUILD } from "../tools/ts/recorded.ts";
-import { mentionsIn } from "../tools/ts/renames.ts";
+import { mentionsIn, renamed, RENAMES } from "../tools/ts/renames.ts";
 import { ROOT } from "../tools/ts/sandbox.ts";
 import { toolsThat } from "./tool-table/offered.ts";
 
@@ -35,6 +35,11 @@ const SAYS_A_LIST_HOLDS = /\b(?:not|never|only|none|no)\b.*\b(?:offered|listed)\
 /** The sentences of a page that promise something of the tools an agent has. */
 const promisesIn = (page: string): readonly string[] =>
   withoutHead(page).replace(/\s+/g, " ").split(/(?<=[.:;])\s/).filter((sentence) => /tools?\b/i.test(sentence) && SAYS_A_LIST_HOLDS.test(sentence));
+
+test("no role's page still has the words of the release that the table of renames changed", () => {
+  for (const { role, page } of PAGES) expect({ role, page: renamed(page, RENAMES) }).toEqual({ role, page });
+  for (const { role, released } of PAGES) expect({ role, page: renamed(released, RENAMES) }).not.toEqual({ role, page: released });
+});
 
 describe("the tools of a role's agent", () => {
   test("are limited by its page as by the release's, and by no list of those it has", () => {

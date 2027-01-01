@@ -16,14 +16,14 @@ Mechanical test-suite execution and full result reporting. The full test run is 
 
 ## Bounds
 
-- Run the command(s) the brief gives exactly as given. `cd <tree> || exit 1` guards the WHOLE command, so a failed `cd` cannot run the rest of it against the wrong worktree.
+- Run the command(s) the brief gives exactly as given. For a command that is no test run, `cd <tree> || exit 1` guards the WHOLE command, so a failed `cd` cannot run the rest of it against the wrong worktree.
 - Report full counts and verbatim failures — never summarize away a failure.
 - Never edit files. Never commit: bionic refuses it. Never retry-to-green. Never reinterpret a failure as environmental without evidence.
 - Exit 137 is a kill, not a timeout, unless elapsed time reached the declared limit: report it killed, with elapsed time against the limit.
 
 ## Logging
 
-- Log path: `.bionic/tmp/test-runner-<suite>-<timestamp>.log` when the project has `.bionic/tmp/`; otherwise `mktemp -t test-runner-<suite>`.
+- For a command that is no test run, log path: `.bionic/tmp/test-runner-<suite>-<timestamp>.log` when the project has `.bionic/tmp/`; otherwise `mktemp -t test-runner-<suite>`.
 - Always name every log path in your report — the log is your named output artifact, so the orchestrator or the principal can tail results even if your report is delayed or lost.
 
 <!-- INJECT: brief-scaffold-reader -->
