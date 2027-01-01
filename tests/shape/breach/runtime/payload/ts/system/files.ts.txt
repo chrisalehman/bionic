@@ -1,0 +1,4 @@
+import { Database } from "bun:sqlite";
+
+export const sizeOf = (path: string): number => Bun.file(path).size;
+export const open = (path: string): Database => new Database(path);

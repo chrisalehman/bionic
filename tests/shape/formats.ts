@@ -7,7 +7,8 @@ import { Flow, runtimesCalled } from "./flow.ts";
 import { calledName, fileAt, type Import, isPlainText, keyOf, membersOf, nodesOf, ownMembers, PROGRAM, reading, runtimeNames, shown, type Source, standsIn, takenFrom, textOf, type Tree, wordOf } from "./program.ts";
 import { textsOf } from "./texts.ts";
 
-const FORMATS = ["formats/"];
+/** Where the modules of the formats stand. */
+export const FORMATS = ["formats/"];
 
 /** What looks for one member in the conversation Claude Code keeps, which is no file of bionic's. Its last line may be cut short, so it is searched as text and never read as JSON. */
 const SEARCHES = "operations/events/before-task-stop.ts";
@@ -30,7 +31,7 @@ const WRITE = ["formats/", "claude-code/", "core/text/digest.ts"];
 /** What makes an object a format: its form and its name. */
 const PARTS = ["form", "name"];
 /** The name of the format an object is, as it is written there: null where the object takes it from elsewhere, and undefined where it is no format, or is made elsewhere. */
-async function nameIn(tree: Tree, node: Node): Promise<(Node & { readonly text: string }) | null | undefined> {
+export async function nameIn(tree: Tree, node: Node): Promise<(Node & { readonly text: string }) | null | undefined> {
   const { checker } = tree.project;
   const isWritten = is.isObjectLiteralExpression(node);
   const isPutTogether = is.isNewExpression(node) || (await runtimesCalled(tree, node)) === "ObjectConstructor.assign";

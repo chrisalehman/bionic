@@ -1,0 +1,3 @@
+payload/ts/events/before-tool-call.ts:3: only claude-code/ knows Claude Code's names, and this is a field: hook_event_name
+payload/ts/events/before-tool-call.ts:5: only claude-code/ knows Claude Code's names, and this is a field: hook_event_name
+payload/ts/events/before-tool-call.ts:5: only claude-code/ knows Claude Code's names, and this is an event: PreToolUse

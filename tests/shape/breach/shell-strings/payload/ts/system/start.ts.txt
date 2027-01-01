@@ -1,0 +1,1 @@
+export const start = (program: "git", words: readonly string[], folder: string): string => [program, folder, String(words.length)].join("\n");

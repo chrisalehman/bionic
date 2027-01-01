@@ -1,0 +1,136 @@
+// § SHELL-STRINGS: no command of a shell is put together from values, and git runs by the commands of one closed list.
+import "../preload.ts";
+import { describe, expect, test } from "bun:test";
+import { ROOT } from "../../tools/ts/sandbox.ts";
+import { plant } from "./program.ts";
+import { faults } from "./shell-strings.ts";
+
+const START = "export const start = (program: \"git\" | \"ps\", words: readonly string[]): string => program + words.length;\n";
+/** A list of git's commands as system/git.ts has it, with what is given in it. */
+const git = (commands: string, more = ""): string => `import { start } from "./start.ts";
+const LISTED = Symbol("a command of the list");
+type Words = (at: string) => readonly string[];
+interface GitCommand { readonly [LISTED]: true; readonly words: Words; readonly at: string | null }
+function command(folder: string, words: readonly string[] | Words, reads: () => null, particular: { readonly at?: string | null } = {}): GitCommand {
+  return { [LISTED]: true, words: typeof words === "function" ? words : () => [folder, ...words], at: null, ...particular };
+}
+const nothing = (): null => null;
+export const COMMANDS = {
+  top: (folder: string) => command(folder, ["rev-parse", "--show-toplevel"], nothing),
+  ${commands}
+} as const;
+export const run = ({ words, at }: GitCommand): string => start("git", words(at ?? ""));
+${more}`;
+
+describe("SHELL-STRINGS", () => {
+  test("the program puts no command together and starts git by its closed list alone", async () => {
+    expect(await faults(ROOT)).toEqual([]);
+  }, 60_000);
+
+  const JOINED = "a command is put together from values";
+  const texts: readonly (readonly [string, string, string])[] = [
+    ["a template", "export const a = (branch: string): string => `git push origin ${branch}`;", "`git push origin ${branch}`"],
+    ["a sign", "export const a = (branch: string): string => \"git push origin \" + branch;", "\"git push origin \" + branch"],
+    ["a list that is joined", "export const a = (branch: string): string => [\"git\", \"push\", branch].join(\" \");", "[\"git\", \"push\", branch].join(\" \")"],
+    ["a list that grew", "export function a(branch: string): string { const all = [\"git\", \"push\"]; all.push(branch); return all.join(\" \"); }", "all.join(\" \")"],
+    ["a text with more behind it", "export const a = (branch: string): string => \"git push \".concat(branch);", "\"git push \".concat(branch)"],
+    ["a text that grew", "export function a(branch: string): string { let all = \"git push \"; all += branch; return all; }", "all += branch"],
+    ["a word filled in", "export const a = (branch: string): string => \"git push X\".replace(\"X\", branch);", "\"git push X\".replace(\"X\", branch)"],
+    ["pieces that go by a name", "const PUSH = \"git push\";\nexport const a = (branch: string): string => `${PUSH} ${branch}`;", "`${PUSH} ${branch}`"],
+    ["a piece a function gives back", "const push = (): string => \"git push\";\nexport const a = (branch: string): string => `${push()} ${branch}`;", "`${push()} ${branch}`"],
+    ["a function inside another", "export const a = (branch: string): (() => string) => () => `git push ${branch}`;", "`git push ${branch}`"],
+    ["what an object works out", "export const a = { branch: \"\" as string, get b(): string { return `git push ${this.branch}`; } };", "`git push ${this.branch}`"],
+    ["a value with a first one that is known", "export const a = (given: string): string => { let branch = \"main\"; branch = given; return `git push ${branch}`; };", "`git push ${branch}`"],
+    ["a command behind another", "export const a = (folder: string, run: string): string => `${folder} && ${run}`;", "`${folder} && ${run}`"],
+    ["a command with its environment before it", "export const a = (head: string, run: string): string => `HEAD=${head} ${run}`;", "`HEAD=${head} ${run}`"],
+    ["a command inside a command", "export const a = (run: string): string => `$(${run})`;", "`$(${run})`"],
+    ["a program by its whole path", "export const a = (file: string): string => `/bin/cp -R ${file}`;", "`/bin/cp -R ${file}`"],
+    ["a command in brackets", "export const a = (folder: string): string => `(cd ${folder})`;", "`(cd ${folder})`"],
+  ];
+  const messages: readonly (readonly [string, string, string])[] = [
+    ["a command in the code of a wording", "export const a = (branch: string): string => `Type \\`git push ${branch}\\` now.`;", "`Type \\`git push ${branch}\\` now.`"],
+  ];
+  const at = (i: number): string => `payload/ts/operations/case${i}.ts`;
+  const atMessage = (i: number): string => `payload/ts/messages/case${i}.ts`;
+
+  test("each way to put a command together is found", async () => {
+    const files = Object.fromEntries([...texts.map(([, text], i) => [at(i), `${text}\n`]), ...messages.map(([, text], i) => [atMessage(i), `${text}\n`])]) as Readonly<Record<string, string>>;
+    const found = await faults(plant(files));
+    for (const [all, pathOf] of [[texts, at], [messages, atMessage]] as const) {
+      for (const [i, [name, , shown]] of all.entries()) {
+        const mine = found.filter((one) => one.startsWith(`${pathOf(i)}:`)).map((one) => one.slice(one.indexOf(" ") + 1));
+        expect({ name, mine }).toEqual({ name, mine: [`${JOINED}: ${shown}`] });
+      }
+    }
+  }, 60_000);
+
+  test("words for a program's list, a command that is written whole, a sentence and a sum are let pass", async () => {
+    expect(await faults(plant({
+      "payload/ts/operations/a.ts": `export const a = (branch: string): readonly string[] => ["push", \`refs/heads/\${branch}\`, \`^\${branch}\`, "--", branch];
+export const b = "git push && git status";
+export const c = ["git push", "git status"].join(" && ");
+const LINES = ["git push || true", "echo done"] as const;
+export const d = LINES.map((line) => \`\${line}\\n\`).join("");
+export const e = (of: string): string => \`\${of}: no environment; see \${of}\`;
+export const f = (all: readonly string[]): number => all.indexOf("git push && git status") + 1;
+`,
+      "payload/ts/messages/b.ts": "export const a = (why: string): string => `git could not say it: ${why}. Close the line with \\`-${why}\\`.`;\n",
+    }))).toEqual([]);
+  }, 60_000);
+
+  test("a place that may put a command together may do no more than that, and has to do it", async () => {
+    const path = "payload/ts/domain/landing/check.ts";
+    const text = "export const commandOfALandingCheck = { decide: (run: string): string => `A=1 ${run}` };\nexport const other = (run: string): string => `B=1 ${run}`;\n";
+    const long = "function typedIn(run: string): string { return `A=1 ${run}`; }\nexport const two = (run: string): string => `${typedIn(run)} && ${typedIn(run)}`;\nexport const more = (run: string): string => `${typedIn(run)} && ${run}`;\n";
+    expect(await faults(plant({ "payload/ts/domain/close-out/release-check.ts": long }))).toEqual([`payload/ts/domain/close-out/release-check.ts:3: ${JOINED}: \`\${typedIn(run)} && \${run}\``]);
+    expect(await faults(plant({ [path]: text }))).toEqual([`${path}:2: ${JOINED}: \`B=1 \${run}\``]);
+    expect(await faults(plant({ [path]: "export const other = 1;\n" }))).toEqual([`${path}: may put a command together, and does not: commandOfALandingCheck`]);
+  }, 60_000);
+
+  const GIT = "payload/ts/system/git.ts";
+  const UNOWNED = "a git command that may remove or throw away takes no path that is proved to be bionic's";
+  const UNWRITTEN = "the words of a git command are not written out";
+  const OUTSIDE = "a command of git outside its closed list";
+  const TWICE = "git is started outside the one place that starts its listed commands";
+  const commands: readonly (readonly [name: string, commands: string, why: string, more?: string])[] = [
+    ["a worktree that goes without a proved path", "a: (folder: string, path: string) => command(folder, [\"worktree\", \"remove\", path], nothing),", UNOWNED],
+    ["a proved path that is not in the words", "a: (folder: string, { at, path }: { at: string; path: string }) => command(folder, () => [\"worktree\", \"remove\", path], nothing, { at }),", UNOWNED],
+    ["a path in the words that is not the proved one", "a: (folder: string) => command(folder, (place) => [\"worktree\", \"remove\", place], nothing),", UNOWNED],
+    ["a command nobody weighed", "a: (folder: string) => command(folder, [\"gc\"], nothing),", UNOWNED],
+    ["a reset", "a: (folder: string, to: string) => command(folder, [\"reset\", \"--hard\", to], nothing),", UNOWNED],
+    ["a merge given up without a proved path", "a: (folder: string) => command(folder, [\"merge\", \"--abort\"], nothing),", UNOWNED],
+    ["a worktree that goes by force", "a: (folder: string, { at }: { at: string }) => command(folder, (place) => [\"worktree\", \"remove\", \"--force\", place], nothing, { at }),", "a git command is forced"],
+    ["the same by one letter", "a: (folder: string, { at }: { at: string }) => command(folder, (place) => [\"worktree\", \"remove\", \"-f\", place], nothing, { at }),", "a git command is forced"],
+    ["force in one branch of a choice", "a: (folder: string, { at, hard }: { at: string; hard: boolean }) => command(folder, (place) => [\"worktree\", \"add\", ...(hard ? [\"--force\"] : []), place], nothing, { at }),", "a git command is forced"],
+    ["a push that writes over", "a: (folder: string, { at, name }: { at: string; name: string }) => command(folder, (place) => [\"-C\", place, \"push\", \"origin\", `+${name}`], nothing, { at }),", "a git command is forced"],
+    ["a commit in the place of another", "a: (folder: string) => command(folder, [\"commit\", \"--amend\"], nothing),", "a git command is forced"],
+    ["a branch moved from anywhere", "a: (folder: string, to: string) => command(folder, [\"update-ref\", \"refs/heads/main\", to], nothing),", "a branch is moved from wherever it stands"],
+    ["words that come from elsewhere", "a: (folder: string, words: readonly string[]) => command(folder, words, nothing),", UNWRITTEN],
+    ["a command that is a value", "a: (folder: string, name: string) => command(folder, [name, \"--show-toplevel\"], nothing),", UNWRITTEN],
+    ["further words that come from elsewhere", "a: (folder: string, more: readonly string[]) => command(folder, [\"status\", ...more], nothing),", UNWRITTEN],
+    ["a command beside the list", "", OUTSIDE, "export const beside = (folder: string) => command(folder, [\"status\"], nothing);"],
+    ["a command made by hand", "", OUTSIDE, "export const beside: GitCommand = { [LISTED]: true, words: () => [\"gc\"], at: null };"],
+    ["a second start", "", TWICE, "export const beside = (): string => start(\"git\", [\"gc\"]);"],
+  ];
+  for (const [name, text, why, more] of commands) {
+    test(`${name} is found`, async () => {
+      const found = await faults(plant({ "payload/ts/system/start.ts": START, [GIT]: git(text, more) }));
+      expect(found.map((one) => one.startsWith(`${GIT}:`) && one.includes(`: ${why}: `))).toContain(true);
+    }, 60_000);
+  }
+
+  test("a start of git in another file is found, by whatever name, and a start of another program is none", async () => {
+    const path = "payload/ts/operations/a.ts";
+    const text = "import * as all from \"../system/start.ts\";\nimport { start as begin } from \"../system/start.ts\";\nexport const a = (): string => all.start(\"git\", [\"gc\"]);\nexport const b = (): string => begin(\"git\", [\"gc\"]);\nexport const c = (): string => begin(\"ps\", []);\n";
+    expect(await faults(plant({ "payload/ts/system/start.ts": START, [GIT]: git(""), [path]: text }))).toEqual([`${path}:3: ${TWICE}: all.start("git", ["gc"])`, `${path}:4: ${TWICE}: begin("git", ["gc"])`]);
+  }, 60_000);
+
+  test("what reads, what git itself refuses to do over unkept work, and what goes at a proved path is let pass", async () => {
+    const fine = `a: (folder: string, { at }: { at: string }) => command(folder, (place) => ["worktree", "remove", place], nothing, { at }),
+  b: (folder: string, { at }: { at: string }) => command(folder, (place) => ["-C", place, "merge", "--abort"], nothing, { at }),
+  c: (folder: string, { files }: { files: readonly string[] }) => command(folder, ["--literal-pathspecs", "commit", "--no-edit", "--", ...files], nothing),
+  d: (folder: string, { from, to }: { from: string; to: string }) => command(folder, ["update-ref", "refs/heads/main", to, from], nothing),
+  e: (folder: string, { at, branch }: { at: string; branch: string | null }) => command(folder, (place) => ["worktree", "add", ...(branch === null ? ["--detach"] : ["-b", branch]), place], nothing, { at }),`;
+    expect(await faults(plant({ "payload/ts/system/start.ts": START, [GIT]: git(fine) }))).toEqual([]);
+  }, 60_000);
+});

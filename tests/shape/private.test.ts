@@ -1,46 +1,74 @@
-// What may stand in no tracked file: a path of this machine and the lines of the private list.
+// § PRIVATE: what may stand in nothing that is published.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
+import { git } from "../support/host.ts";
+import { faults, privateList } from "./private.ts";
+import { write } from "./program.ts";
 
-/** What git answers of this repository, or nothing where it refuses the question. */
-function git(cwd: string, ...args: readonly string[]): string | undefined {
-  const ran = spawnSync("git", args, { cwd, encoding: "utf8" });
-  return ran.status === 0 ? ran.stdout.trim() : undefined;
+/** A repository with the settings given, and a private list of made-up names beside it. */
+function repository(settings = true): string {
+  const beside = realpathSync(mkdtempSync(join(tmpdir(), "private-")));
+  const made = join(beside, "repository");
+  write(beside, { "names.list": "# names of nobody\nMarvella Quandt\nproject heliotrope\n" });
+  write(made, { "a.ts": "export const a = 1;\n", ...(settings ? { ".bionic/config.yaml": "scale: wave\nrelease-check: bash tests/lib/release-check.sh ../names.list\n" } : {}) });
+  git(made, "init", "-q");
+  writeFileSync(join(made, ".git/info/exclude"), ".bionic/\n");
+  commit(made, "begun");
+  return made;
 }
-/** The main checkout, whose untracked project folder every work tree shares. */
-const mainCheckout = (): string => dirname(git(ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir") ?? "");
+function commit(made: string, message: string): void {
+  git(made, "add", "--all");
+  git(made, "-c", "user.name=planted", "-c", "user.email=planted@example.invalid", "commit", "-q", "--no-verify", "-m", message);
+}
 
 describe("PRIVATE", () => {
-  // The scan reads every tracked file, and builds a repository of its own to prove that it can find each entry.
+  // The scan reads all that was published since the last release, and builds a repository of its own to prove that it can find each entry.
   const LONG = 240_000;
+  const list = privateList(ROOT);
 
-  /** The list of what may stand in no file, by the path the project's release check is given. It is kept outside every checkout. */
-  function privateList(): string {
-    const config = readFileSync(join(mainCheckout(), ".bionic/config.yaml"), "utf8");
-    return /^release-check: bash tests\/lib\/release-check\.sh (\S+)$/m.exec(config)?.[1] ?? "";
+  test(`nothing published holds a path of this machine${"at" in list ? " or a line of the private list" : `; no name was looked for, as ${list.none}`}`, async () => {
+    expect(await faults(ROOT)).toEqual([]);
+  }, LONG);
+
+  const ENTRY = /^a line of the private list: entry=(\d+) at (?:blob [0-9a-f]{12} line \d+|commit [0-9a-f]{12} message(?: line \d+)?|path #\d+|path in commit [0-9a-f]{12} #\d+)$/;
+  const entriesIn = (found: readonly string[]): readonly string[] => found.map((one) => ENTRY.exec(one)?.[1] ?? one);
+  const planted: readonly (readonly [name: string, plant: (made: string) => void, entries: readonly string[]])[] = [
+    ["a name in a file", (made) => { write(made, { "b.ts": "// asked for by marvella   quandt\n" }); commit(made, "more"); }, ["2"]],
+    ["a name over the end of a line", (made) => { write(made, { "b.ts": "// asked for by Marvella\n// Quandt\n" }); commit(made, "more"); }, ["2"]],
+    ["a name of a file", (made) => { write(made, { "project heliotrope.md": "\n" }); commit(made, "more"); }, ["3"]],
+    ["a name in a message", (made) => { write(made, { "b.ts": "\n" }); commit(made, "for Project Heliotrope"); }, ["3"]],
+    ["a name that was taken out again", (made) => { write(made, { "b.ts": "// Marvella Quandt\n" }); commit(made, "more"); write(made, { "b.ts": "\n" }); commit(made, "less"); }, ["2"]],
+  ];
+  for (const [name, plantIn, entries] of planted) {
+    test(`${name} is found, and the name is not shown`, async () => {
+      const made = repository();
+      expect(await faults(made)).toEqual([]);
+      plantIn(made);
+      expect(entriesIn(await faults(made))).toEqual(entries);
+    }, LONG);
   }
-  /** The release check's own search for private names, over what the clone holds at its head and over no history. */
-  const scan = (clone: string): ReturnType<typeof spawnSync> =>
-    spawnSync("bash", ["tests/lib/name-scan.sh", privateList()], { cwd: clone, encoding: "utf8", env: { ...process.env, BIONIC_CHECK_BASE: git(clone, "rev-parse", "HEAD") } });
 
-  test("no tracked file holds a path of this machine or a line the private list keeps out, and a planted one is found", () => {
-    const clone = join(mkdtempSync(join(tmpdir(), "private-")), "clone");
-    expect(git(ROOT, "clone", "-q", "--shared", "--no-checkout", ROOT, clone)).toBe("");
-    expect(git(clone, "checkout", "-q", git(ROOT, "rev-parse", "HEAD") ?? "")).toBe("");
-    const clean = scan(clone);
-    expect(String(clean.stdout)).toMatch(/^entries=[1-9]\d* hits=0 /m);
-    expect(clean.status).toBe(0);
+  test("the home of this machine's person is found in a file and in a message, with no list too", async () => {
+    const made = repository(false);
+    expect(privateList(made)).toEqual({ none: "the project has no settings that name a private list" });
+    expect(await faults(made)).toEqual([]);
+    write(made, { "b.ts": `// kept in ${userInfo().homedir}/notes\n`, "c.ts": "// kept in /Users/nobody-at-all/notes\n" });
+    commit(made, `taken from ${userInfo().homedir}`);
+    expect(await faults(made)).toEqual(["b.ts: a path of this machine", `commit ${git(made, "rev-parse", "--short", "HEAD")}: a path of this machine`]);
+  }, LONG);
 
-    writeFileSync(join(clone, "planted.ts"), `// kept in ${userInfo().homedir}/notes\n`);
-    expect(git(clone, "add", "planted.ts")).toBe("");
-    expect(git(clone, "-c", "user.name=planted", "-c", "user.email=planted@example.invalid", "commit", "-q", "--no-verify", "-m", "planted")).toBe("");
-    const found = scan(clone);
-    expect(String(found.stdout)).toMatch(/^HIT entry=\d+ at blob [0-9a-f]{12} line 1$/m);
-    expect(found.status).toBe(1);
+  test("where there is no list the reason is given, and a list that cannot be searched for is no pass", async () => {
+    const made = repository();
+    write(made, { ".bionic/config.yaml": "scale: wave\n" });
+    expect(privateList(made)).toEqual({ none: "the project's release check is given no private list" });
+    write(made, { ".bionic/config.yaml": "release-check: bash tests/lib/release-check.sh ../gone.list\n" });
+    expect(privateList(made)).toEqual({ none: "the private list is not on this machine" });
+    expect(await faults(made)).toEqual([]);
+    write(made, { "../empty.list": "# nothing yet\n", ".bionic/config.yaml": "release-check: bash tests/lib/release-check.sh ../empty.list\n" });
+    expect(() => faults(made)).toThrow("gave no answer");
   }, LONG);
 });

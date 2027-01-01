@@ -1,0 +1,1 @@
+export const isBefore = (given: { readonly hook_event_name: string }): boolean => given.hook_event_name === "PreToolUse";

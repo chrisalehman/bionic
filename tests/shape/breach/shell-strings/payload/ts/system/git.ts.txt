@@ -1,0 +1,10 @@
+import { start } from "./start.ts";
+
+interface GitCommand { readonly folder: string; readonly words: readonly string[] }
+const command = (folder: string, words: readonly string[]): GitCommand => ({ folder, words });
+
+export const COMMANDS = {
+  top: (folder: string) => command(folder, ["rev-parse", "--show-toplevel"]),
+  removeWorktree: (folder: string, path: string) => command(folder, ["worktree", "remove", "--force", path]),
+} as const;
+export const run = ({ folder, words }: GitCommand): string => start("git", words, folder);

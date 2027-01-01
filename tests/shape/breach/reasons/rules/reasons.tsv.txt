@@ -1,0 +1,5 @@
+# of, name, reason
+dependency	bun	Something must run TypeScript as it is written.
+process	core	A tool server is the one way the harness offers a plugin's tools.
+step	install bun	The harness brings no runtime and bionic fetches none.
+file	run-record	What was approved and decided in a run stands nowhere else.

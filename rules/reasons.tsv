@@ -1,28 +1,43 @@
-# Why each kind of file the store keeps must outlast the core's process, which the harness may end and start again at any moment. A kind
-# with no such reason is not kept: it is a value in memory.
-#   format  the format's name, as its module in payload/ts/formats/ gives it. Each has one line.
-#   reason  what is lost, or done twice, where the kind is gone.
+# Why bionic has each thing that makes it heavier: what it depends on, the process it keeps, each kind of file the store keeps, and what the
+# principal must do for it. A reason weighs what the thing gives that bionic cannot have without it against what it adds: complexity,
+# upkeep and more that can fail. A thing with no such reason is not taken on, and a kind of file with none is a value in memory.
+#   of      dependency: a program or a plugin that is not bionic's own. process: one that goes on running between calls. file: a kind of
+#           kept file, which must outlast the core's process, for the harness may end that and start it again at any moment. step:
+#           something the principal must do.
+#   name    a program's or a plugin's own; the process's in the plugin's declaration; the format's, as its module in payload/ts/formats/
+#           gives it. Each has one line.
+#   reason  what it gives that nothing at hand does, and for a file what is lost, or done twice, where the kind is gone.
 # A tab stands between the columns.
-run-record	A run goes on through many processes and sessions; what was approved, decided and landed in it stands nowhere else.
-run-begun	Another session may begin the same plan's run at the same moment, and every later core must find which plan and project the run is of.
-close-out-call	A second call, from any session, must find that a close-out is under way and whether the core that runs it still lives.
-document-copy	What was approved is compared with what the document holds now, which may be many sessions later.
-session-record	A core that is started again in the middle of a session must know the session's plan, its agents and what the harness reported.
-tool-call	The event before a call and the call reach the core apart, and the core may be started again between the two.
-tool-call-claim	A call that reaches a core again after the first one ended must not do its work a second time.
-agent-join	Two agents may look for one agent entry at the same moment, and the answer must hold after the core that gave it is gone.
-worktree-owner	A worktree stands after the session that made it has ended, and only its owner may write in it.
-test-runs	A landing in a later process, or in another session, counts on a test run made before it.
-override-use	An override lets one action go on once, and a core started again must not let it go on a second time.
-reply-use	A reply of the principal's counts once, whichever session's core reads it again.
-stop-request-use	The orchestrator's word lets an agent that is on no agent list be stopped once, and a core started again must not let it stop a second one.
-consents	A yes that belongs to no run has no run's record to stand in, and is used by a later call.
-consent-use	A consent lets one action be done once, across every session of the project.
-rendered-document	An agent or a person reads it by its path after the call that made it has answered.
-monitor-pass	A person who asks whether the monitor runs may ask where no core is there to answer.
-turn-request	The monitor is in the core and what starts the turn is in the harness: the file is the one thing both reach.
-admission-record	Every session on the machine shares its slots, and a slot stays taken where the core that asked for it ends.
-cores-in-use	A measurement takes seconds, so a core that has just started and every other session use the last one.
-measured-costs	What a piece of work uses is known only once it has run, and every later promise of cores, in any session, is worked out from it.
-machine-settings	The principal sets them once for the machine.
-live-session	Other sessions must tell whether a session still lives, which it cannot answer for itself once it is dead.
+dependency	bun	Something must run TypeScript as it is written: the harness gives a plugin no runtime of its own, and one that is compiled or fetched would add a build, a download and a copy that can fall behind its source.
+dependency	claude-code	It is the harness: it starts the core, offers its tools and reports the events, and an older one leaves out some of these.
+dependency	git	The work is kept, parted and joined in the project's own git repository, which nothing but git may be trusted to change.
+dependency	gh	A pull request and its checks stand at the code host, and with gh the principal's sign-in stays there: bionic keeps no password and holds no second way to speak to a host.
+dependency	ps	Whether a session or the holder of a slot still runs is known to the system alone, which brings this program with it.
+dependency	superpowers	The pages send Claude to its skills for ways of working that bionic would otherwise have to write and keep up itself.
+dependency	agent-skills	The pages send Claude to its skills for the work of single steps, such as reviewing, which bionic would otherwise have to write and keep up itself.
+process	core	A tool server is the one way the harness offers a plugin's tools, and the monitor needs something that runs between two calls. One process is both, and it holds nothing it could not read again.
+step	install bun	The harness brings no runtime and bionic fetches none, so the principal installs it once, as they install git.
+step	/reload-plugins	The harness reads its plugins as a session starts, so what setup added is there from the next session, or from this command on.
+file	run-record	A run goes on through many processes and sessions; what was approved, decided and landed in it stands nowhere else.
+file	run-begun	Another session may begin the same plan's run at the same moment, and every later core must find which plan and project the run is of.
+file	close-out-call	A second call, from any session, must find that a close-out is under way and whether the core that runs it still lives.
+file	document-copy	What was approved is compared with what the document holds now, which may be many sessions later.
+file	session-record	A core that is started again in the middle of a session must know the session's plan, its agents and what the harness reported.
+file	tool-call	The event before a call and the call reach the core apart, and the core may be started again between the two.
+file	tool-call-claim	A call that reaches a core again after the first one ended must not do its work a second time.
+file	agent-join	Two agents may look for one agent entry at the same moment, and the answer must hold after the core that gave it is gone.
+file	worktree-owner	A worktree stands after the session that made it has ended, and only its owner may write in it.
+file	test-runs	A landing in a later process, or in another session, counts on a test run made before it.
+file	override-use	An override lets one action go on once, and a core started again must not let it go on a second time.
+file	reply-use	A reply of the principal's counts once, whichever session's core reads it again.
+file	stop-request-use	The orchestrator's word lets an agent that is on no agent list be stopped once, and a core started again must not let it stop a second one.
+file	consents	A yes that belongs to no run has no run's record to stand in, and is used by a later call.
+file	consent-use	A consent lets one action be done once, across every session of the project.
+file	rendered-document	An agent or a person reads it by its path after the call that made it has answered.
+file	monitor-pass	A person who asks whether the monitor runs may ask where no core is there to answer.
+file	turn-request	The monitor is in the core and what starts the turn is in the harness: the file is the one thing both reach.
+file	admission-record	Every session on the machine shares its slots, and a slot stays taken where the core that asked for it ends.
+file	cores-in-use	A measurement takes seconds, so a core that has just started and every other session use the last one.
+file	measured-costs	What a piece of work uses is known only once it has run, and every later promise of cores, in any session, is worked out from it.
+file	machine-settings	The principal sets them once for the machine.
+file	live-session	Other sessions must tell whether a session still lives, which it cannot answer for itself once it is dead.

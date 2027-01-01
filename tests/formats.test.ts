@@ -3,7 +3,7 @@
 import "./preload.ts";
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixedName, type Id, type OwningFolder } from "../payload/ts/core/ids.ts";
@@ -299,14 +299,10 @@ describe("READABLE", () => {
 describe("TABLE", () => {
   const shownPlace = (place: Place): string => `${place.in}:${place.names.map((name) => (typeof name === "string" ? name : `<${name.id}>`)).join("/")}`;
 
-  test("no two kinds share a name or a place, and each kind has its one reason", () => {
+  test("no two kinds share a name or a place", () => {
     const names = formats.map(({ name }) => name);
     const places = [...formats.map(({ place }) => place), ...formats.flatMap((format) => (format.copy === undefined ? [] : [format.copy]))].map(shownPlace);
     expect([new Set(names).size, new Set(places).size]).toEqual([names.length, names.length + 2]);
-
-    const reasons = readFileSync(join(import.meta.dir, "../rules/reasons.tsv"), "utf8").split("\n").filter((line) => line !== "" && !line.startsWith("#")).map((line) => line.split("\t"));
-    expect(reasons.map(([name]) => name).sort()).toEqual([...names].sort());
-    expect(reasons.filter(([, reason, ...more]) => !/^[A-Z].*\.$/.test(reason ?? "") || more.length > 0)).toEqual([]);
   });
 
   test("a place in the store names what a session, a run or another thing is of by its id", () => {

@@ -33,7 +33,6 @@ const read = (root: string): Promise<Reading> => reading(root, async ({ project,
   return { files: sources.map(({ path }) => path), faults };
 });
 
-const BUNS = "only system/bun.ts names Bun";
 /** The one file that loads the rest of the program while it runs, inside the catch that says what did not load. */
 const ENTRY = `${PROGRAM}main.ts`;
 async function forms(project: Project, source: Source): Promise<string[]> {
@@ -44,7 +43,6 @@ async function forms(project: Project, source: Source): Promise<string[]> {
   };
   const inProgram = path.startsWith(PROGRAM);
   const inSystem = path.startsWith(`${PROGRAM}system/`);
-  const bunless = inSystem && path !== `${PROGRAM}system/bun.ts`;
   const typed: [Node, (type: Type) => string | undefined | Promise<string | undefined>][] = [];
 
   for (const node of nodesOf(source)) {
@@ -60,9 +58,8 @@ async function forms(project: Project, source: Source): Promise<string[]> {
     for (const asked of questions(node)) typed.push([asked, async (type) => ((await isNumber(type)) ? "a status or a number is asked as if it were true or false" : undefined)]);
     if (is.isExpressionStatement(node)) typed.push([node.expression, async (type) => ((await type.getSymbol())?.name === "Promise" ? "a promise nobody awaits" : undefined)]);
   }
-  for (const { node, from, file: named } of inProgram ? source.imports : []) {
+  for (const { node, file: named } of inProgram ? source.imports : []) {
     if (path !== ENTRY && (is.isCallExpression(node) || is.isExternalModuleReference(node))) say(node, "an import made while running");
-    if (bunless && from !== null && /^bun(:|$)/.test(from)) say(node, BUNS);
     if (named?.startsWith(PROGRAM) === false) say(node, "a module from outside the program's folder does not ship with it");
   }
 
@@ -73,9 +70,7 @@ async function forms(project: Project, source: Source): Promise<string[]> {
     if (why !== undefined) say(node, why);
   }
   for (const node of inSystem ? await runtimeNames(project, source) : []) {
-    const name = textOf(source, node);
-    if (name === "globalThis") say(node, "a name is taken from where it is, not from the global object");
-    if (bunless && name === "Bun") say(node, BUNS);
+    if (textOf(source, node) === "globalThis") say(node, "a name is taken from where it is, not from the global object");
   }
   file.text.split("\n").forEach((line, i) => {
     if (/^\s*(\/\/|\/?\*+)\s*@ts-/.test(line)) faults.push(`${path}:${i + 1}: a comment turns the compiler off: ${line.trim()}`);
@@ -169,21 +164,17 @@ export async function waits(run: () => Promise<number>): Promise<boolean> { awai
     expect(faults.filter((one) => !one.startsWith("payload/ts/case"))).toEqual([]);
   });
 
-  test("one file of the system folder may name Bun, and every name there is taken from where it is", async () => {
+  test("a system file takes every name from where it is, and ships with what it needs", async () => {
     const { faults } = await read(plant({
       "payload/ts/system/worse.ts": "import { API } from \"typescript/async\";\nexport const a = (): unknown => API;\n",
       "payload/ts/system/good.ts": "import { readFileSync } from \"node:fs\";\nexport const a = (): number => readFileSync(\"b\").length + process.pid;\n",
-      "payload/ts/system/bun.ts": "import { dlopen } from \"bun:ffi\";\nimport { file } from \"bun\";\nexport const a = (): readonly unknown[] => [Bun.version, dlopen, file(\"b\")];\n",
-      "payload/ts/system/bad.ts": "import { dlopen } from \"bun:ffi\";\nimport { file } from \"bun\";\nexport const a = (): readonly unknown[] => [Bun.version, dlopen, file(\"b\"), globalThis];\n",
+      "payload/ts/system/bad.ts": "export const a = (): unknown => globalThis;\n",
       "payload/ts/system/far.ts": "import { b } from \"../../../tests/b.ts\";\nexport const a = (): number => b;\n",
       "tests/b.ts": "export const b = 1;\n",
     }));
     expect(faults).toEqual([
       "payload/ts/system/worse.ts:1: TS2307: Cannot find module 'typescript/async' or its corresponding type declarations.",
-      "payload/ts/system/bad.ts:1: only system/bun.ts names Bun: import { dlopen } from \"bun:ffi\";",
-      "payload/ts/system/bad.ts:2: only system/bun.ts names Bun: import { file } from \"bun\";",
-      "payload/ts/system/bad.ts:3: only system/bun.ts names Bun: Bun",
-      "payload/ts/system/bad.ts:3: a name is taken from where it is, not from the global object: globalThis",
+      "payload/ts/system/bad.ts:1: a name is taken from where it is, not from the global object: globalThis",
       "payload/ts/system/far.ts:1: a module from outside the program's folder does not ship with it: import { b } from \"../../../tests/b.ts\";",
     ]);
   });
