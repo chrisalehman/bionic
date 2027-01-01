@@ -126,3 +126,6 @@ export function sessionState(session: SessionId, kept: KeptOfSessions): SessionS
 
 /** Whether bionic's rules hold in the session. In any other it decides nothing. */
 export const isActive = (session: SessionState): session is ActiveSession => session.activated !== null;
+
+/** Whether a page is bionic's main skill, whose use makes a session active. Its name alone says so, whichever way it was called: what is read for the main skill is never read for another page. */
+export const isMainSkill = (page: string): boolean => /^\/?(?:bionic:)?canonical-sdlc$/.test(page);
