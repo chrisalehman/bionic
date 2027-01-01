@@ -1,6 +1,6 @@
 // The run's sheet of values: every figure a report of the run may state, worked out at once and from one reading, so that no two of them
 // speak of different moments.
-import { secondsOf, type Timestamp } from "../../core/time.ts";
+import { secondsBetween, type Timestamp, wholeMinutes } from "../../core/time.ts";
 import { type HeadValues, STEPS } from "../../formats/documents/head.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { QuestionState, StandingCause } from "../evidence/reviews.ts";
@@ -12,7 +12,7 @@ import { type GoalSources, goalReadings, themeReadings, type ThemesToRead } from
 import { type AskedQuestion, heldQuestions, type WaitingWork } from "./held.ts";
 import { openCausesOf } from "./status.ts";
 import type { RunSheet, TimeAccount } from "./types.ts";
-import { atWorkAtOnce, type PlannedWork, shareOf, stateOfTask, timeAtWork, timeTakenBy, wholeMinutes, workAdded, workDone } from "./work.ts";
+import { atWorkAtOnce, type PlannedWork, shareOf, stateOfTask, timeAtWork, timeTakenBy, workAdded, workDone } from "./work.ts";
 
 export interface SheetFacts extends WaitingWork, PlannedWork {
   readonly run: RunState;
@@ -48,7 +48,7 @@ function stepsOf({ plan, run }: SheetFacts): RunSheet["steps"] {
 function clockOf({ plan, run, now, approvedAt, forecast: words, time }: SheetFacts): Pick<RunSheet, "approvedAt" | "forecast" | "elapsed" | "forecastPassed" | "forecastUsed"> {
   if (approvedAt === null) return { approvedAt, forecast: null, elapsed: null, forecastPassed: null, forecastUsed: null };
   const forecast = forecastOf(words, [...plan.tasks.values()].filter(({ id }) => stateOfTask(run, id).is !== "dropped"), approvedAt);
-  const elapsed = Math.max(0, Math.floor((secondsOf(now) - secondsOf(approvedAt)) / 60));
+  const elapsed = Math.max(0, Math.floor(secondsBetween(approvedAt, now) / 60));
   const share = (minutes: number): number | null => shareOf(minutes, forecast.minutes);
   return { approvedAt, forecast, elapsed, forecastPassed: share(elapsed), forecastUsed: share(Math.max(0, elapsed - wholeMinutes(time.questions?.waitedSeconds ?? 0))) };
 }

@@ -158,7 +158,7 @@ describe("the tasks at work at once", () => {
 
 test("the time landed tasks took leaves out those with no start in the record", () => {
   const { plan, worked } = runOf([build("T1", "10m"), build("T2", "20m"), build("T3", "40m")], [after(0, started(T1)), after(12.5, landed(T1)), after(20, started(T2)), after(23, landed(T2)), after(30, landed(T3))]);
-  expect(timeTakenBy([...plan.tasks.values()], worked)).toEqual({ tasks: 2, minutes: 16, planned: 30 });
+  expect(timeTakenBy([...plan.tasks.values()], worked)).toEqual({ tasks: 2, seconds: 15.5 * MINUTE, minutes: 16, planned: 30 });
 });
 
 // ---- the end of the run
@@ -229,13 +229,13 @@ describe("the end a run is expected at", () => {
   const tookTwice = LANDED.flatMap((id) => [after(0, started(id)), after(20, landed(id))]);
   test("measures the open build tasks, and no other, by what those that landed took", () => {
     expect(endOf(runOf(MEASURED, tookTwice))).toEqual({
-      longestLine: chain(30, T1), expectedEnd: expected(160, { atPlannedMinutes: at(150 * MINUTE), measuredBy: { tasks: 3, minutes: 60, planned: 30 } }),
+      longestLine: chain(30, T1), expectedEnd: expected(160, { atPlannedMinutes: at(150 * MINUTE), measuredBy: { tasks: 3, seconds: 60 * MINUTE, minutes: 60, planned: 30 } }),
     });
     expect(endOf(runOf(MEASURED.slice(1), tookTwice.slice(2)))).toEqual({ longestLine: chain(50, T2), expectedEnd: expected(150) });
   });
   test("does not stretch a build task that waits on the principal", () => {
     const question: HeldQuestion = { wait: asked("May it go?"), holds: { is: "work", tasks: [T1], ends: [] }, blocks: true };
-    const measured = { measuredBy: { tasks: 3, minutes: 60, planned: 30 } };
+    const measured = { measuredBy: { tasks: 3, seconds: 60 * MINUTE, minutes: 60, planned: 30 } };
     expect(endOf({ ...runOf(MEASURED, tookTwice), questions: [question] })).toEqual({ longestLine: chain(50, T2), expectedEnd: expected(150, measured) });
   });
 
@@ -318,7 +318,7 @@ const LANDINGS: LandingReport = {
 };
 const TIME: TimeAccount = {
   began: at(0), approved: at(0), until: at(100 * MINUTE), ended: null, agents: [], questions: { put: 1, answered: 1, waitedSeconds: 20 * MINUTE, openSeconds: 20 * MINUTE }, waitingForRoom: 0, halted: 0, halts: 0,
-  madeReady: 5, returns: [], review: null, fullTestRuns: { passed: 0, failed: 0, seconds: 0 }, tasks: { landed: 0, workedSeconds: 0, plannedMinutes: 0 },
+  madeReady: 5, returns: [], review: null, fullTestRuns: { passed: 0, failed: 0, seconds: 0 }, tasks: { tasks: 0, seconds: 0, minutes: 0, planned: 0 },
   decisions: { asRecommended: 0, otherwise: 0, byTheOrchestrator: 0 }, actionsTold: [], turnEnds: { all: 0, late: 0 },
 };
 const SOURCES: GoalSources = {
@@ -520,7 +520,7 @@ describe("the run's sheet of values", () => {
       approvedAt: at(40 * MINUTE), forecast: { by: "plan", minutes: 120, ends: at(160 * MINUTE) }, elapsed: 60, forecastPassed: 50, forecastUsed: 33,
       planned: { tasks: 2, minutes: 30 }, added: { tasks: 2, minutes: 40 }, addedFor: [{ task: T3, because: "own-call" }, { task: T4, because: "own-call" }],
       dropped: { tasks: 0, minutes: 0 }, landed: { tasks: 1, minutes: 10 }, landedShare: 14, left: { tasks: 3, minutes: 60 }, lastLandingAt: at(20 * MINUTE),
-      atOnce: { median: 1, most: 2 }, timeTaken: { tasks: 1, minutes: 20, planned: 10 }, notTimed: 0,
+      atOnce: { median: 1, most: 2 }, timeTaken: { tasks: 1, seconds: 20 * MINUTE, minutes: 20, planned: 10 }, notTimed: 0,
       longestLine: { is: "chain", tasks: [T3], minutes: 30 }, expectedEnd: { is: "expected", at: at(130 * MINUTE), atPlannedMinutes: at(130 * MINUTE), measuredBy: null, ifAnswered: [] },
       reviews: { passed: 1, failed: 1, notCovered: 1, notRead: 0, atWork: 1 }, openCauses: 1, manualActions: 2, questions: [], goals: [], themes: { themes: [], byTheirNumber: [], toTheFirst: [], toNone: [] },
       landings: LANDINGS, time: TIME,
@@ -550,7 +550,7 @@ describe("the run's sheet of values", () => {
   });
   test("a landed task with no start in the record is counted as not timed", () => {
     const { timeTaken, notTimed } = sheetOf({}, [after(1, landed(T1)), after(2, started(T2)), after(12, landed(T2))]);
-    expect({ timeTaken, notTimed }).toEqual({ timeTaken: { tasks: 1, minutes: 10, planned: 20 }, notTimed: 1 });
+    expect({ timeTaken, notTimed }).toEqual({ timeTaken: { tasks: 1, seconds: 10 * MINUTE, minutes: 10, planned: 20 }, notTimed: 1 });
   });
   test("a made run changes nothing it is given", () => {
     const given = runOf(ROWS, entries);

@@ -2,10 +2,10 @@
 // and the account of the time worked out is read from them.
 import type { TaskId } from "../../core/ids.ts";
 import { chooses, tells } from "../../core/rule.ts";
-import type { AgentEntry } from "../agents/types.ts";
+import { secondsBetween } from "../../core/time.ts";
 import { type Bound, meets, type Target } from "../evidence/figures.ts";
 import { RELEASE } from "../plan/steps.ts";
-import { approvedAt, countedIn, type RecordedRun, secondsFrom } from "./run-of-a-report.ts";
+import { approvedAt, type RecordedRun } from "./run-of-a-report.ts";
 import type { LandingReport, TimeAccount } from "./types.ts";
 
 /** One figure of the scorecard. */
@@ -20,9 +20,7 @@ export interface ScorecardFigure {
 }
 
 interface ScoredRun {
-  readonly run: RecordedRun;
-  /** The agents that worked for the run. */
-  readonly agents: readonly Pick<AgentEntry, "at">[];
+  readonly run: Pick<RecordedRun, "entries" | "agents">;
   readonly landings: Pick<LandingReport, "slowest">;
   readonly account: Pick<TimeAccount, "questions">;
 }
@@ -31,11 +29,9 @@ export const scorecardOfARun = chooses({
   name: "scorecard-of-a-run",
   decides: "Once the plan is approved a run should need one answer of the principal's at most and start no agent after the yes to its release, and each landing should take under a quarter of an hour. How long the principal takes is theirs, so it has no target.",
   appliesTo: "tool",
-  decide: ({ run, agents, landings: { slowest }, account: { questions } }: ScoredRun): readonly ScorecardFigure[] => {
-    const { closed } = run.state;
-    const released = approvedAt(countedIn(run), RELEASE);
-    const starts = agents.flatMap(({ at }) => (closed === null || at <= closed.at ? [at] : []));
-    const afterTheRelease = released === null || starts.length === 0 ? null : Math.ceil(Math.max(0, ...starts.map((at) => secondsFrom(released, at))) / 60);
+  decide: ({ run, landings: { slowest }, account: { questions } }: ScoredRun): readonly ScorecardFigure[] => {
+    const released = approvedAt(run, RELEASE);
+    const afterTheRelease = released === null || run.agents.length === 0 ? null : Math.ceil(Math.max(0, ...run.agents.map(({ at }) => secondsBetween(released, at))) / 60);
     return [
       { figure: "answers-of-the-principal", measured: questions?.answered ?? null, task: null, target: { bound: "at most", figure: 1, unit: "" } },
       { figure: "agents-after-the-release", measured: afterTheRelease, task: null, target: { bound: "at most", figure: 0, unit: "min" } },

@@ -1,21 +1,18 @@
 // Where the time of a run went, worked out from what was recorded: from the approval of its plan to its end, or to the moment it is asked
 // for, which is handed in. What the record holds nothing of is told as not recorded and never as none.
 import type { TaskId } from "../../core/ids.ts";
+import { sum } from "../../core/numbers.ts";
 import { chooses, tells } from "../../core/rule.ts";
-import { secondsOf, type Timestamp } from "../../core/time.ts";
+import { secondsBetween, secondsOf, type Timestamp } from "../../core/time.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
-import type { SessionEntry } from "../../formats/records/session-record.ts";
-import type { AgentEntry } from "../agents/types.ts";
-import { fullTestRunsOf, type MadeTestRun, type NamedTestRun } from "../evidence/test-runs.ts";
+import { fullTestRunsOf, type NamedTestRun } from "../evidence/test-runs.ts";
 import { PLAN } from "../plan/steps.ts";
 import type { Task } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
 import { landingReportOf } from "./landings.ts";
-import { approvedAt, countedIn, type RecordedRun, secondsFrom } from "./run-of-a-report.ts";
-import type { ReturnedLanding, TimeAccount } from "./types.ts";
-import { timeAtWork } from "./work.ts";
-
-const sum = (values: readonly number[]): number => values.reduce((all, one) => all + one, 0);
+import { approvedAt, type RecordedRun } from "./run-of-a-report.ts";
+import type { ReturnedLanding, TimeAccount, TimeTaken } from "./types.ts";
+import { stateOfTask, tasksOfCauses, timeAtWork, timeTakenBy, togetherIn } from "./work.ts";
 
 // ---- spans of time between two entries
 
@@ -31,24 +28,13 @@ interface PutQuestion extends Span {
   readonly closed: "answered" | "cause-gone" | null;
 }
 
-/** How long it lasted up to a moment. What an agent did may have ended later than that. */
-const lasted = ({ from, to }: Span, until: Timestamp): number => Math.max(0, secondsFrom(from, to === null || to > until ? until : to));
-/** The seconds in which at least one of them lasted. They are in the order they began. */
-function secondsOfAny(spans: readonly Span[], until: Timestamp): number {
-  let all = 0;
-  let counted = 0;
-  for (const { from, to } of spans) {
-    const end = secondsOf(to ?? until);
-    all += Math.max(0, end - Math.max(counted, secondsOf(from)));
-    counted = Math.max(counted, end);
-  }
-  return all;
-}
+/** How long it lasted, up to a moment while nothing has ended it. */
+const lasted = ({ from, to }: Span, until: Timestamp): number => Math.max(0, secondsBetween(from, to ?? until));
 
 /** Each question put since a moment, in the order they were put. */
-function questionsPut(counted: readonly RunEntry[], since: Timestamp): readonly PutQuestion[] {
+function questionsPut(entries: readonly RunEntry[], since: Timestamp): readonly PutQuestion[] {
   const put = new Map<string, PutQuestion>();
-  for (const { at, entry } of counted) {
+  for (const { at, entry } of entries) {
     if (entry.kind === "open-question-asked") put.set(entry.question, { from: at, to: null, closed: null });
     const open = entry.kind === "open-question-closed" ? put.get(entry.question) : undefined;
     if (entry.kind === "open-question-closed" && open !== undefined) put.set(entry.question, { ...open, to: at, closed: entry.how });
@@ -56,17 +42,18 @@ function questionsPut(counted: readonly RunEntry[], since: Timestamp): readonly 
   return [...put.values()].filter(({ from }) => from > since);
 }
 
-function questionsOf(counted: readonly RunEntry[], since: Timestamp | null, until: Timestamp): TimeAccount["questions"] {
+function questionsOf({ entries, until }: Pick<RecordedRun, "entries" | "until">, since: Timestamp | null): TimeAccount["questions"] {
   if (since === null) return null;
-  const put = questionsPut(counted, since);
+  const put = questionsPut(entries, since);
   const answered = put.filter(({ closed }) => closed === "answered");
-  return { put: put.length, answered: answered.length, waitedSeconds: sum(answered.map((one) => lasted(one, until))), openSeconds: secondsOfAny(put, until) };
+  const open = togetherIn(put.map(({ from, to }) => ({ from: secondsOf(from), to: secondsOf(to ?? until) })));
+  return { put: put.length, answered: answered.length, waitedSeconds: sum(answered.map((one) => lasted(one, until))), openSeconds: sum(open.map(({ seconds }) => seconds)) };
 }
 
 /** A halt given while another stands is the same halt in other words. */
-function haltsOf(counted: readonly RunEntry[]): readonly Span[] {
+function haltsOf(entries: readonly RunEntry[]): readonly Span[] {
   const halts: Span[] = [];
-  for (const { at, entry } of counted) {
+  for (const { at, entry } of entries) {
     const last = halts.at(-1);
     if (entry.kind === "halt-given" && last?.to !== null) halts.push({ from: at, to: null });
     if (entry.kind === "halt-ended" && last !== undefined) halts.splice(-1, 1, { ...last, to: at });
@@ -79,30 +66,25 @@ function haltsOf(counted: readonly RunEntry[]): readonly Span[] {
 /** A run and what was read of it. */
 export interface AccountedRun {
   readonly run: RecordedRun;
-  /** The agents that worked for the run. */
-  readonly agents: readonly Pick<AgentEntry, "at" | "joined" | "state" | "task">[];
   /** The tasks of its plan. */
   readonly planned: readonly Pick<Task, "id" | "minutes">[];
-  /** The whole test command as it is approved, and the test runs of the project in the order of their results. */
-  readonly fullTestRuns: { readonly named: NamedTestRun; readonly made: readonly MadeTestRun[] };
+  /** The whole test command as it is approved. */
+  readonly fullTestRun: NamedTestRun;
   /** How long each task waited for room on the machine. Null where that is not known. */
   readonly waitsForRoom: readonly { readonly task: TaskId; readonly seconds: number }[] | null;
-  /** The entries of the sessions that directed the run. */
-  readonly sessions: readonly SessionEntry[];
-  readonly now: Timestamp;
 }
 
 /** From the first review to the last landing of a task that mends a cause some review found. */
-function reviewOf({ reviews: [first], resolutions, causeLinks }: Pick<RunState, "reviews" | "resolutions" | "causeLinks">, landed: ReadonlyMap<TaskId, Timestamp>): TimeAccount["review"] {
+function reviewOf(state: RunState): TimeAccount["review"] {
+  const [first] = state.reviews;
   if (first === undefined) return null;
-  const mending = new Set([...resolutions.flatMap(({ resolution, task }) => (resolution === "fix" && task !== null ? [task] : [])), ...causeLinks.map(({ task }) => task)]);
-  const after = [...mending].flatMap((task) => landed.get(task) ?? []).filter((at) => at > first.at);
-  return { seconds: Math.max(0, ...after.map((at) => secondsFrom(first.at, at))), fixes: after.length };
+  const after = [...tasksOfCauses(state)].map((task) => stateOfTask(state, task)).flatMap((task) => (task.is === "landed" && task.landed.at > first.at ? [task.landed.at] : []));
+  return { seconds: Math.max(0, ...after.map((at) => secondsBetween(first.at, at))), fixes: after.length };
 }
 
-function decisionsOf(decisions: RunState["decisions"], since: Timestamp | null, until: Timestamp): TimeAccount["decisions"] {
+function decisionsOf({ decisions }: RunState, since: Timestamp | null): TimeAccount["decisions"] {
   const ruled = [...decisions.values()].flatMap(({ recommended, ruled: by }) => {
-    if (since === null || by === null || by.at <= since || by.at > until) return [];
+    if (since === null || by === null || by.at <= since) return [];
     return [by.direction === null ? "own" : by.ruling === recommended ? "recommended" : "other"];
   });
   const howMany = (how: string): number => ruled.filter((one) => one === how).length;
@@ -113,37 +95,27 @@ export const accountOfTheTime = chooses({
   name: "account-of-the-time",
   decides: "A run's time is counted from the approval of its plan to its end, or to now while it is open, and nothing after the end counts. What several did at once is added up, for it is their time and not the clock's.",
   appliesTo: "tool",
-  decide: ({ run, agents, planned, fullTestRuns: { named, made }, waitsForRoom, sessions, now }: AccountedRun): TimeAccount => {
-    const { state } = run;
-    // A closed run may be looked back on at any time, and its figures are then those of its end.
-    const until = state.closed?.at ?? now;
-    const inTime = <One extends { readonly at: Timestamp }>(all: readonly One[]): readonly One[] => all.filter(({ at }) => at <= until);
-    const counted = inTime(countedIn(run));
-    const approved = approvedAt(counted, PLAN);
-
-    const halts = haltsOf(counted);
-    const { madeReady, returns } = landingReportOf({ run, made: [], until, among: null });
-    const worked = timeAtWork(counted);
-    const landed = planned.flatMap(({ id, minutes }) => {
-      const work = worked.get(id);
-      return minutes === null || work === undefined || work.landedAt === null ? [] : [{ minutes, seconds: work.seconds }];
-    });
+  decide: ({ run, planned, fullTestRun, waitsForRoom }: AccountedRun): TimeAccount => {
+    const { entries, state, until } = run;
+    const approved = approvedAt(run, PLAN);
+    const halts = haltsOf(entries);
+    const { madeReady, returns } = landingReportOf({ run, among: null });
+    const landed = planned.filter(({ id, minutes }) => minutes !== null && stateOfTask(state, id).is === "landed");
     // One at a time, since the length of a run is known only beside its own result.
-    const ofTheRun = made.filter(({ run: { intended } }) => intended.at >= state.begunAt);
-    const full = ofTheRun.flatMap((one) => inTime(fullTestRunsOf(named, [one])).map(({ passed, at }) => ({ passed, seconds: secondsFrom(one.run.intended.at, at) })));
-    const endsOfTurns = inTime(sessions).filter(({ at }) => at >= state.begunAt).map(({ entry }) => entry);
+    const full = run.testRuns.flatMap((one) => fullTestRunsOf(fullTestRun, [one]).map(({ passed, at }) => ({ passed, seconds: secondsBetween(one.run.intended.at, at) })));
+    const endsOfTurns = run.ofSessions.map(({ entry }) => entry);
     return {
       began: state.begunAt, approved, until, ended: state.closed?.how ?? null,
-      agents: inTime(agents).flatMap(({ at, joined, state: is, task }) => (joined === null ? [] : [{ agent: joined.agent, task, seconds: lasted({ from: at, to: "at" in is ? is.at : null }, until) }])),
-      questions: questionsOf(counted, approved, until),
+      agents: run.agents.flatMap(({ at, joined, state: is, task }) => (joined === null ? [] : [{ agent: joined.agent, task, seconds: lasted({ from: at, to: "at" in is ? is.at : null }, until) }])),
+      questions: questionsOf(run, approved),
       waitingForRoom: waitsForRoom === null ? null : sum(waitsForRoom.map(({ seconds }) => seconds)),
       halted: sum(halts.map((one) => lasted(one, until))), halts: halts.length,
       madeReady, returns,
-      review: reviewOf({ reviews: inTime(state.reviews), resolutions: inTime(state.resolutions), causeLinks: inTime(state.causeLinks) }, new Map(counted.flatMap(({ at, entry }) => (entry.kind === "landed" ? [[entry.task, at]] : [])))),
+      review: reviewOf(state),
       fullTestRuns: { passed: full.filter(({ passed }) => passed).length, failed: full.filter(({ passed }) => !passed).length, seconds: sum(full.map(({ seconds }) => seconds)) },
-      tasks: { landed: landed.length, workedSeconds: sum(landed.map(({ seconds }) => seconds)), plannedMinutes: sum(landed.map(({ minutes }) => minutes)) },
-      decisions: decisionsOf(state.decisions, approved, until),
-      actionsTold: inTime(state.pendingActionsTold).map(({ action }) => action),
+      tasks: timeTakenBy(landed, timeAtWork(entries)),
+      decisions: decisionsOf(state, approved),
+      actionsTold: state.pendingActionsTold.map(({ action }) => action),
       turnEnds: { all: endsOfTurns.filter(({ kind }) => kind === "turn-ended").length, late: endsOfTurns.filter((entry) => entry.kind === "answer-was-late" && entry.event === "turn-end").length },
     };
   },
@@ -162,7 +134,7 @@ export const lengthOfTheRunIsTold = tells({
   decides: "The account says how long the run took from the approval of its plan, and whether it is over.",
   appliesTo: "tool",
   decide: ({ approved, until, ended }: TimeAccount): { readonly seconds: number; readonly ended: "finished" | "abandoned" | "not-yet" } | null =>
-    approved === null ? null : { seconds: secondsFrom(approved, until), ended: ended ?? "not-yet" },
+    approved === null ? null : { seconds: secondsBetween(approved, until), ended: ended ?? "not-yet" },
 });
 
 /** The three lists go together: each reason, how often it was given, and the seconds until those tasks were ready again. */
@@ -220,8 +192,7 @@ export const workAgainstThePlanIsTold = tells({
   name: "work-against-the-plan-is-told",
   decides: "The account holds the time the landed tasks were worked on against the minutes the plan gave them.",
   appliesTo: "tool",
-  decide: ({ tasks: { landed, workedSeconds, plannedMinutes } }: TimeAccount): { readonly landed: number; readonly workedSeconds: number; readonly plannedMinutes: number } | null =>
-    landed === 0 ? null : { landed, workedSeconds, plannedMinutes },
+  decide: ({ tasks }: TimeAccount): TimeTaken | null => (tasks.tasks === 0 ? null : tasks),
 });
 
 export const questionsAnsweredAreTold = tells({

@@ -1,5 +1,6 @@
 // What the rules of `domain/report/` say.
 import { counted } from "../../core/text/count.ts";
+import { wholeMinutes } from "../../core/time.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/report/rules.ts";
 import type { Wordings } from "../wording.ts";
@@ -9,7 +10,6 @@ type Facts = FactsIn<typeof rules>;
 // ---- the landings, the account of the time and the scorecard
 
 const minutes = (number: number): string => `${number.toFixed(1)} min`;
-const wholeMinutes = (seconds: number): string => `${Math.round(seconds / 60)} min`;
 const hours = (seconds: number): string => `${(seconds / 3600).toFixed(1)} h`;
 /** Each of the names with the number that belongs to it. */
 const each = (names: readonly string[], times: readonly string[]): string => names.map((name, i) => `${name} (${times[i] ?? ""})`).join(", ");
@@ -88,17 +88,17 @@ export const wordings: Wordings<Facts> = {
   "review-to-last-fix-is-told": ({ seconds, fixes }) => (fixes === 0
     ? "No task that mends what a review found has landed since the first review."
     : `From the first review to the last fix took ${hours(seconds)}. ${counted(fixes, "task")} that mend what a review found have landed.`),
-  "full-test-runs-are-told": ({ passed, failed, seconds }) => `Of the runs of all the tests ${passed} passed and ${failed} failed. They took ${wholeMinutes(seconds)} together.`,
+  "full-test-runs-are-told": ({ passed, failed, seconds }) => `Of the runs of all the tests ${passed} passed and ${failed} failed. They took ${wholeMinutes(seconds)} min together.`,
   "waits-for-room-are-told": ({ seconds }) => `Tasks waited ${hours(seconds)} for room on the machine. That is the waits added up, not hours of the clock.`,
-  "work-against-the-plan-is-told": ({ landed, workedSeconds, plannedMinutes }) =>
-    `${counted(landed, "landed task")} took ${wholeMinutes(workedSeconds)} of work against the ${plannedMinutes} min the plan gave${plannedMinutes === 0 ? "" : `, which is ${(workedSeconds / 60 / plannedMinutes).toFixed(2)} of it`}.`,
-  "questions-answered-are-told": ({ answered, seconds }) => `The principal answered ${counted(answered, "question")} since the plan was approved. They stood open for ${wholeMinutes(seconds)}, added up.`,
+  "work-against-the-plan-is-told": ({ tasks, seconds, minutes: whole, planned }) =>
+    `${counted(tasks, "landed task")} took ${whole} min of work against the ${planned} min the plan gave${planned === 0 ? "" : `, which is ${(seconds / 60 / planned).toFixed(2)} of it`}.`,
+  "questions-answered-are-told": ({ answered, seconds }) => `The principal answered ${counted(answered, "question")} since the plan was approved. They stood open for ${wholeMinutes(seconds)} min, added up.`,
   "decisions-are-told": ({ ruled, asRecommended, otherwise, byTheOrchestrator }) =>
     `${counted(ruled, "decision was", "decisions were")} ruled since the plan was approved: ${asRecommended} as recommended, ${otherwise} another way, ${byTheOrchestrator} by the orchestrator.`,
   "actions-asked-for-are-told": ({ told, actions, times }) => `bionic told the orchestrator ${counted(told, "time")} that something waits to be done: ${each(actions, times)}.`,
   "late-answers-are-told": ({ ended, late }) => `${counted(ended, "turn")} ended while the run was open. At ${late} of them bionic's checks ran out of time.`,
   "time-of-the-agents-is-told": ({ agents, seconds }) => `${counted(agents, "agent")} worked for the run, for ${hours(seconds)} added up.`,
-  "halts-are-told": ({ halts, seconds }) => `${counted(halts, "halt")} of the principal's held the run still for ${wholeMinutes(seconds)}.`,
+  "halts-are-told": ({ halts, seconds }) => `${counted(halts, "halt")} of the principal's held the run still for ${wholeMinutes(seconds)} min.`,
 
   "scorecard-figure-is-told": ({ figure, measured, task, bound, target, met }) => {
     const [is, reads] = SCORED[figure];

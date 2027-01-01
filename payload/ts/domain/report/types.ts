@@ -101,12 +101,14 @@ export type ExpectedEnd =
     /** The questions it takes for answered now. */
     readonly ifAnswered: readonly OpenQuestion[];
   };
-/** Landed tasks, the minutes agents were at work on them, and the minutes the plan gave them. */
-export interface TimeTaken {
+/** Landed tasks, the time agents were at work on them, and the minutes the plan gave them. */
+export type TimeTaken = {
   readonly tasks: number;
+  readonly seconds: number;
+  /** The same in whole minutes. */
   readonly minutes: number;
   readonly planned: number;
-}
+};
 
 /** A section of the requirements, and how many of its criteria were shown. Those the principal looks at are counted apart. */
 export interface ThemeReading {
@@ -299,7 +301,7 @@ export interface TimeAccount {
   /** Those that showed a result. */
   readonly fullTestRuns: { readonly passed: number; readonly failed: number; readonly seconds: number };
   /** The landed tasks the plan gives minutes. */
-  readonly tasks: { readonly landed: number; readonly workedSeconds: number; readonly plannedMinutes: number };
+  readonly tasks: TimeTaken;
   /** Those ruled since the plan was approved. */
   readonly decisions: { readonly asRecommended: number; readonly otherwise: number; readonly byTheOrchestrator: number };
   /** What the orchestrator was told to do, each time it was told. */

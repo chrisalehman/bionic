@@ -2,11 +2,10 @@
 // by hand beside the queue. All of it is worked out from entries that others added.
 import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, tells } from "../../core/rule.ts";
-import type { Timestamp } from "../../core/time.ts";
+import { secondsBetween, type Timestamp } from "../../core/time.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
-import type { AgentEntry } from "../agents/types.ts";
 import { type MadeTestRun, testRunEvidence } from "../evidence/test-runs.ts";
-import { countedIn, type RecordedRun, secondsFrom } from "./run-of-a-report.ts";
+import type { RecordedRun } from "./run-of-a-report.ts";
 import type { ActionsByHand, LandingChecks, LandingParts, LandingReport, ReturnedLanding, TaskLanding } from "./types.ts";
 
 // ---- one task's way to its landing
@@ -43,7 +42,7 @@ function wayToLand(task: TaskId, entries: readonly RunEntry[]): WayToLand {
   const merges: TestedMerge[] = [];
 
   const goOnTo = (next: keyof LandingParts, at: Timestamp): void => {
-    if (now !== null) parts = { ...parts, [now.in]: parts[now.in] + inMinutes(secondsFrom(now.since, at)) };
+    if (now !== null) parts = { ...parts, [now.in]: parts[now.in] + inMinutes(secondsBetween(now.since, at)) };
     now = { in: next, since: at };
     const merge = merges.at(-1);
     if (merge?.to === null) merges.splice(-1, 1, { ...merge, to: at });
@@ -64,7 +63,7 @@ function wayToLand(task: TaskId, entries: readonly RunEntry[]): WayToLand {
       case "task-ready": {
         readyAt ??= at;
         const last = returns.at(-1);
-        if (last?.reworkedSeconds === null) returns.splice(-1, 1, { ...last, reworkedSeconds: secondsFrom(last.at, at) });
+        if (last?.reworkedSeconds === null) returns.splice(-1, 1, { ...last, reworkedSeconds: secondsBetween(last.at, at) });
         // Said again while its merge is there to be tested, it stays where it is.
         if (merges.at(-1)?.to !== null) goOnTo("queued", at);
         break;
@@ -80,7 +79,7 @@ function wayToLand(task: TaskId, entries: readonly RunEntry[]): WayToLand {
       case "landed": {
         goOnTo("queued", at);
         const how = worktree === null ? "no-files" : entry.how;
-        const went = how === "queue" && readyAt !== null ? { minutes: inMinutes(secondsFrom(readyAt, at)), parts } : { minutes: null, parts: null };
+        const went = how === "queue" && readyAt !== null ? { minutes: inMinutes(secondsBetween(readyAt, at)), parts } : { minutes: null, parts: null };
         landing = { task, at, how, ...went, returned: returns.length };
         break;
       }
@@ -90,8 +89,8 @@ function wayToLand(task: TaskId, entries: readonly RunEntry[]): WayToLand {
 }
 
 /** The ways of the tasks there are entries of, in the order of the first entry of each. */
-function waysToLand(counted: readonly RunEntry[]): readonly WayToLand[] {
-  const ofTasks = Map.groupBy(counted, ({ entry }) => {
+function waysToLand(all: readonly RunEntry[]): readonly WayToLand[] {
+  const ofTasks = Map.groupBy(all, ({ entry }) => {
     switch (entry.kind) {
       case "task-started": case "task-dropped": case "task-ready": case "landing-prepared": case "landing-returned": case "landed": return entry.task;
       default: return null;
@@ -102,7 +101,7 @@ function waysToLand(counted: readonly RunEntry[]): readonly WayToLand[] {
 
 /** In the order they landed. */
 const landingsIn = (ways: readonly WayToLand[]): readonly TaskLanding[] =>
-  ways.flatMap(({ landing }) => (landing === null ? [] : [landing])).toSorted((a, b) => secondsFrom(b.at, a.at));
+  ways.flatMap(({ landing }) => (landing === null ? [] : [landing])).toSorted((a, b) => secondsBetween(b.at, a.at));
 
 // ---- all of them
 
@@ -114,29 +113,22 @@ function valueAt(share: number, values: readonly number[]): number | null {
   return below === undefined ? null : below + ((sorted[Math.ceil(place)] ?? below) - below) * (place - Math.floor(place));
 }
 
-/** What the tests showed that were run on a merge while it waited to land, up to the last moment that counts. Another run on the same commit is no check of a landing. */
-function checksOf(merges: readonly TestedMerge[], made: readonly MadeTestRun[], until: Timestamp | null): LandingChecks {
-  const checks = merges.map(({ commit, from, to }) => {
-    const last = to ?? until;
-    return made.filter(({ run: { intended } }) => intended.state?.commit === commit && intended.at >= from && (last === null || intended.at <= last)).map(({ run, shown }) => testRunEvidence(run, shown).shows);
-  });
+/** What the tests showed that were run on a merge while it waited to land. Another run on the same commit is no check of a landing. */
+function checksOf(merges: readonly TestedMerge[], made: readonly MadeTestRun[]): LandingChecks {
+  const checks = merges.map(({ commit, from, to }) =>
+    made.filter(({ run: { intended } }) => intended.state?.commit === commit && intended.at >= from && (to === null || intended.at <= to)).map(({ run, shown }) => testRunEvidence(run, shown).shows));
   const howMany = (shows: "passed" | "failed" | "nothing"): number => checks.flat().filter((one) => one === shows).length;
   const passedAfterFailing = checks.filter((all) => all.includes("failed") && all.lastIndexOf("passed") > all.indexOf("failed")).length;
   return { passed: howMany("passed"), failed: howMany("failed"), nothing: howMany("nothing"), passedAfterFailing };
 }
 
 interface Landings {
-  readonly run: RecordedRun;
-  /** The test runs of the run's project, in the order of their results. */
-  readonly made: readonly MadeTestRun[];
-  /** The last moment that counts. Null for all there is. */
-  readonly until: Timestamp | null;
+  readonly run: Pick<RecordedRun, "entries" | "testRuns">;
   /** The tasks it is about. Null for all of them. */
   readonly among: readonly TaskId[] | null;
 }
-export function landingReportOf({ run, made, until, among }: Landings): LandingReport {
-  const counted = countedIn(run);
-  const ways = waysToLand(counted.filter(({ at, entry }) => (until === null || at <= until) && (among === null || ("task" in entry && among.some((task) => task === entry.task)))));
+export function landingReportOf({ run: { entries, testRuns }, among }: Landings): LandingReport {
+  const ways = waysToLand(entries.filter(({ entry }) => among === null || ("task" in entry && among.some((task) => task === entry.task))));
   const tasks = landingsIn(ways);
   const timed = tasks.flatMap(({ task, minutes, parts }) => (minutes === null || parts === null ? [] : [{ task, minutes, parts }]));
   const slowest = timed.reduce<(typeof timed)[number] | null>((most, one) => (most === null || one.minutes > most.minutes ? one : most), null);
@@ -151,7 +143,7 @@ export function landingReportOf({ run, made, until, among }: Landings): LandingR
     threeQuartersMinutes: valueAt(0.75, timed.map(({ minutes }) => minutes)),
     slowest: slowest === null ? null : { task: slowest.task, minutes: slowest.minutes },
     medianParts: slowest === null ? null : { queued: median("queued"), checked: median("checked"), reworked: median("reworked") },
-    checks: checksOf(ways.flatMap(({ merges }) => merges), made, until ?? run.state.closed?.at ?? null),
+    checks: checksOf(ways.flatMap(({ merges }) => merges), testRuns),
     tasks,
     returns,
   };
@@ -207,9 +199,7 @@ export const landingByHandIsTold = tells({
 // ---- what was done by hand
 
 interface HandedTime {
-  readonly run: RecordedRun;
-  /** The agents that worked for the run. */
-  readonly agents: readonly Pick<AgentEntry, "moreTime" | "takenOver">[];
+  readonly run: Pick<RecordedRun, "entries" | "agents">;
   /** What was done at that moment is not counted. Null for all from the beginning. */
   readonly since: Timestamp | null;
   /** What was done at that moment is. Null for all there is. */
@@ -219,13 +209,12 @@ export const actionsByHand = chooses({
   name: "actions-by-hand",
   decides: "By hand is what went round bionic's own way: a landing without the queue, a refusal let through, a waiver, a halt, more time for an agent, an agent taken over, and what was recorded as done by hand.",
   appliesTo: "tool",
-  decide: ({ run, agents, since, until }: HandedTime): ActionsByHand => {
+  decide: ({ run: { entries: all, agents }, since, until }: HandedTime): ActionsByHand => {
     const counts = ({ at }: { readonly at: Timestamp }): boolean => (since === null || at > since) && (until === null || at <= until);
-    const counted = countedIn(run);
-    const entries = counted.filter(counts);
-    const landings = landingsIn(waysToLand(counted)).filter(({ how }) => how === "by-hand");
+    const entries = all.filter(counts);
+    const landings = landingsIn(waysToLand(all)).filter(({ how }) => how === "by-hand");
     // The call that lands by hand leaves the reason as an entry of its own, which is not counted again. What no call added belongs to none.
-    const ofLandings = new Set(counted.flatMap(({ call, entry }) => (entry.kind === "landed" && landings.some(({ task }) => task === entry.task) ? [call] : [])));
+    const ofLandings = new Set(all.flatMap(({ call, entry }) => (entry.kind === "landed" && landings.some(({ task }) => task === entry.task) ? [call] : [])));
     const howMany = (kind: RunEntry["entry"]["kind"]): number => entries.filter(({ entry }) => entry.kind === kind).length;
     return {
       landings: landings.filter(counts).length,
