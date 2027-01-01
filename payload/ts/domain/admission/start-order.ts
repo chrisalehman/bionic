@@ -6,7 +6,7 @@ import { endNumber } from "../../core/text/numbers.ts";
 import { secondsOf } from "../../core/time.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 import type { QuestionState } from "../evidence/reviews.ts";
-import type { HeadState } from "../evidence/test-runs.ts";
+import { type HeadState, isPassedOrReleasedOver } from "../evidence/test-runs.ts";
 import { unmergeableOf, writesCode } from "../plan/files.ts";
 import { questionsOf } from "../plan/readers.ts";
 import { isBuilding, PLAN, RELEASE } from "../plan/steps.ts";
@@ -124,7 +124,7 @@ function stillWaitedFor(at: RunAtAStart): StillWaiting {
       case "earlier-steps": return unless(run.step >= task.step);
       case "merge": return unless(true);
       case "code": return task.kind === "review" ? unreadCode(task, wait) : unless(true);
-      case "full-test-run": return unless(head === "passed" || head === "released-over");
+      case "full-test-run": return unless(isPassedOrReleasedOver(head));
       // The merge alone waits for the release check too: every other task may go on once all the code was read.
       case "reviews": return unless(REVIEW_QUESTIONS.every((question) => {
         const one = now(question);
