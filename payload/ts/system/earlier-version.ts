@@ -1,8 +1,9 @@
 // All the program knows of bionic 2.x, by name: the signs of a run it left open, the marks round its text in two of the
 // principal's files, and the places it keeps its own files in. Nothing of 2.x is written or removed, and of its files one line
 // is read.
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { codeOf } from "../kit/fs.ts";
 
@@ -40,11 +41,11 @@ export interface Unread {
  */
 export async function earlierRunsIn(gitFolder: string): Promise<Result<readonly string[], Unread>> {
   const home = join(gitFolder, EARLIER_PLACES.gitFolder[0]);
-  const listed = await read(home, (path) => readdir(path));
+  const listed = await read(home, (path) => promisify(readdir)(path));
   if (!listed.ok) return listed;
   const open = new Set<string>();
   for (const run of new Set((listed.value ?? []).flatMap((name) => /^(.+)\.(?:log|keys)$/s.exec(name)?.[1] ?? []))) {
-    const state = await read(join(home, `${run}.keys`), (path) => readFile(path, "utf8"));
+    const state = await read(join(home, `${run}.keys`), (path) => promisify(readFile)(path, "utf8"));
     if (!state.ok) return state;
     if (state.value?.split("\n").includes("state=open") ?? true) open.add(planOf(run));
   }
@@ -53,7 +54,7 @@ export async function earlierRunsIn(gitFolder: string): Promise<Result<readonly 
 
 /** Whether a plan's record folder holds the log of a run of 2.x, which 2.x keeps there where the project has no git directory. */
 export async function earlierLogIn(recordFolder: string): Promise<Result<boolean, Unread>> {
-  const log = await read(join(recordFolder, "run.log"), (path) => lstat(path));
+  const log = await read(join(recordFolder, "run.log"), promisify(lstat));
   return log.ok ? succeeded(log.value !== null) : log;
 }
 
@@ -65,7 +66,7 @@ function planOf(run: string): string {
   return (/^.*%2F(.+)$/s.exec(run)?.[1] ?? run).replaceAll("%25", "%");
 }
 
-/** What a read gives, or nothing where nothing stands at the path. */
+/** What a read gives, or nothing where nothing stands at the path. Each read is waited for and blocks nothing, since a guardrail may be asked meanwhile. */
 async function read<T>(path: string, how: (path: string) => Promise<T>): Promise<Result<T | null, Unread>> {
   try {
     return succeeded(await how(path));
