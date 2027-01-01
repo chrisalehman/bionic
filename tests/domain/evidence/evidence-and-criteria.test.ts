@@ -5,10 +5,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
-import type { Override } from "../../../payload/ts/core/rule.ts";
+import type { FactsShape, Override, RefusingRule } from "../../../payload/ts/core/rule.ts";
 import { type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import { type CriterionHistory, criterionState, type SaidOfCriterion, testInForce } from "../../../payload/ts/domain/evidence/criterion.ts";
-import { figureIn, meets, targetIn } from "../../../payload/ts/domain/evidence/figures.ts";
+import { type Bound, figureIn, meets, targetIn } from "../../../payload/ts/domain/evidence/figures.ts";
 import {
   type CutLine, type EarlierFailure, type EvidenceFile, type GivenEvidence, type Measurement, rules, type TestAtTheStart, type TestCorrection, type WalkPage,
 } from "../../../payload/ts/domain/evidence/rules.ts";
@@ -20,7 +20,6 @@ import { some } from "../../support/seeded.ts";
 
 type Rules = typeof rules;
 type Rule<Name extends Rules[number]["name"]> = Extract<Rules[number], { readonly name: Name }>;
-type Refusing = Extract<Rules[number], { readonly says: "refuse" }>["name"];
 
 const byName: ReadonlyMap<string, Rules[number]> = new Map(rules.map((rule) => [rule.name, rule]));
 const isOf = <Name extends Rules[number]["name"]>(name: Name, rule: Rules[number] | undefined): rule is Rule<Name> => rule?.name === name;
@@ -30,34 +29,18 @@ function ruleOf<const Name extends Rules[number]["name"]>(name: Name): Rule<Name
   return rule;
 }
 
-/** A rule that refuses, seen without the type of its input: the compiler does not follow a rule's name through the union of all rules. */
-interface AnyRefusing {
-  readonly override: Override;
-  readonly decide: (input: never) => unknown;
-}
-const refusing: ReadonlyMap<string, AnyRefusing> = new Map(rules.flatMap((rule) => (rule.says === "refuse" ? [[rule.name, rule] as const] : [])));
-
-type InputOf<Name extends Refusing> = Parameters<Rule<Name>["decide"]>[0];
-type FactsOf<Name extends Refusing> = NonNullable<ReturnType<Rule<Name>["decide"]>>;
 /** The rules that were given a case to refuse and one to pass. */
 const tried = new Set<string>();
 /** One rule, whether the principal's yes opens it, what it refuses with the facts it gives, and what it lets pass. */
-function cases<const Name extends Refusing>(
-  name: Name, override: "allowed" | "never",
-  refused: readonly (readonly [string, InputOf<Name>, FactsOf<Name>])[],
-  passed: readonly (readonly [string, InputOf<Name>])[],
+function cases<Input, Facts extends FactsShape>(
+  { name, override, decide }: RefusingRule<string, Input, Facts>, words: (facts: Facts) => string, yes: Override,
+  refused: readonly (readonly [string, Input, Facts])[],
+  passed: readonly (readonly [string, Input])[],
 ): void {
   if (refused.length > 0 && passed.length > 0) tried.add(name);
-  const rule = (): AnyRefusing => {
-    const one = refusing.get(name);
-    if (one === undefined) throw new Error(`no rule ${name} refuses`);
-    return one;
-  };
-  const decide = (input: InputOf<Name>): unknown => Reflect.apply(rule().decide, undefined, [input]);
-  const words = (facts: FactsOf<Name>): unknown => Reflect.apply(wordings[name], undefined, [facts]);
   describe(name, () => {
-    test(`an override is ${override}`, () => {
-      expect(rule().override).toBe(override);
+    test(`an override is ${yes}`, () => {
+      expect(override).toBe(yes);
     });
     test.each(refused)("refuses: %s", (_, input, facts) => {
       expect(decide(input)).toEqual(facts);
@@ -77,32 +60,32 @@ const B = idOf("commit", "b".repeat(40));
 // ---- evidence
 
 const file: EvidenceFile = { path: "T1.log", is: "file", realPath: "/shop/docs/record/wave-1/T1.log", recordFolders: "/shop/docs/record" };
-cases("evidence-file-is-there", "never", [["no file", { ...file, is: "absent", realPath: null }, { file: "T1.log" }]], [["a file", file]]);
-cases("evidence-file-is-no-link", "allowed", [["a link", { ...file, is: "link" }, { file: "T1.log" }]], [["a file", file]]);
-cases("evidence-file-stands-in-a-record-folder", "never", [
+cases(ruleOf("evidence-file-is-there"), wordings["evidence-file-is-there"], "never", [["no file", { ...file, is: "absent", realPath: null }, { file: "T1.log" }]], [["a file", file]]);
+cases(ruleOf("evidence-file-is-no-link"), wordings["evidence-file-is-no-link"], "allowed", [["a link", { ...file, is: "link" }, { file: "T1.log" }]], [["a file", file]]);
+cases(ruleOf("evidence-file-stands-in-a-record-folder"), wordings["evidence-file-stands-in-a-record-folder"], "never", [
   ["a file elsewhere", { ...file, realPath: "/tmp/T1.log" }, { file: "T1.log", recordFolders: file.recordFolders }],
   ["a folder whose name only begins the same", { ...file, realPath: "/shop/docs/records/T1.log" }, { file: "T1.log", recordFolders: file.recordFolders }],
 ], [["a file in one", file], ["no file, which another rule refuses", { ...file, is: "absent", realPath: null }]]);
 
-cases("release-check-evidence-comes-from-its-run", "allowed",
+cases(ruleOf("release-check-evidence-comes-from-its-run"), wordings["release-check-evidence-comes-from-its-run"], "allowed",
   [["the release check", { name: "release-check", file: "check.log" }, { file: "check.log" }]],
   [["a task", { name: "task", file: "T1.log" }]]);
 
-cases("working-branch-has-a-commit", "never", [
+cases(ruleOf("working-branch-has-a-commit"), wordings["working-branch-has-a-commit"], "never", [
   ["a plan that names no branch", { branch: null, commit: null }, { branch: "" }],
   ["a branch with no commit", { branch: "wave/01", commit: null }, { branch: "wave/01" }],
 ], [["a branch with one", { branch: "wave/01", commit: A }]]);
 
 const given: GivenEvidence = { of: "task", file: "T1.log", commit: A, head: A, between: "no-code", uncommitted: false, passed: true };
 const elsewhere = { file: "T1.log", commit: B, head: A };
-cases("evidence-is-of-the-working-branch", "never", [
+cases(ruleOf("evidence-is-of-the-working-branch"), wordings["evidence-is-of-the-working-branch"], "never", [
   ["a walk on another branch", { ...given, of: "walk", commit: B, between: "another-branch" }, elsewhere],
   ["a measurement on another branch", { ...given, of: "criterion", commit: B, between: "another-branch" }, elsewhere],
 ], [
   ["a walk at an earlier commit of the branch", { ...given, of: "walk", commit: B, between: "code" }],
   ["a task's, which the principal may let through", { ...given, commit: B, between: "another-branch" }],
 ]);
-cases("evidence-is-of-the-commit-it-is-given-for", "allowed", [
+cases(ruleOf("evidence-is-of-the-commit-it-is-given-for"), wordings["evidence-is-of-the-commit-it-is-given-for"], "allowed", [
   ["a task's run at another commit", { ...given, commit: B, between: "code" }, elsewhere],
   ["a task's run at another commit with the same code", { ...given, commit: B }, elsewhere],
   ["a task's run at a commit of another branch", { ...given, commit: B, between: "another-branch" }, elsewhere],
@@ -114,8 +97,8 @@ cases("evidence-is-of-the-commit-it-is-given-for", "allowed", [
   ["a measurement since which no code changed", { ...given, of: "criterion", commit: B }],
   ["a walk, which is recorded at its own commit", { ...given, of: "walk", commit: B, between: "code" }],
 ]);
-cases("evidence-is-of-committed-work", "allowed", [["changes not committed", { ...given, uncommitted: true }, { file: "T1.log" }]], [["a clean worktree", given]]);
-cases("evidence-says-that-it-passed", "allowed", [
+cases(ruleOf("evidence-is-of-committed-work"), wordings["evidence-is-of-committed-work"], "allowed", [["changes not committed", { ...given, uncommitted: true }, { file: "T1.log" }]], [["a clean worktree", given]]);
+cases(ruleOf("evidence-says-that-it-passed"), wordings["evidence-says-that-it-passed"], "allowed", [
   ["a task's run that failed", { ...given, passed: false }, { file: "T1.log", ended: "failed" }],
   ["a task's run that does not say", { ...given, passed: null }, { file: "T1.log", ended: "not-told" }],
 ], [["a task's run that passed", given], ["a walk, whose page says it of each criterion", { ...given, of: "walk", passed: null }]]);
@@ -123,19 +106,19 @@ cases("evidence-says-that-it-passed", "allowed", [
 // ---- earlier failures
 
 const older: EarlierFailure = { test: "tests/pay.test.ts", fullTestRun: { commit: A, failed: ["tests/pay.test.ts"] }, base: { written: "v1", commit: B } };
-cases("earlier-failure-follows-a-full-test-run", "never", [["no full test run", { ...older, fullTestRun: null }, { test: older.test }]], [["a full test run", older]]);
-cases("earlier-failure-failed-in-the-full-test-run", "allowed", [
+cases(ruleOf("earlier-failure-follows-a-full-test-run"), wordings["earlier-failure-follows-a-full-test-run"], "never", [["no full test run", { ...older, fullTestRun: null }, { test: older.test }]], [["a full test run", older]]);
+cases(ruleOf("earlier-failure-failed-in-the-full-test-run"), wordings["earlier-failure-failed-in-the-full-test-run"], "allowed", [
   ["a test that passed in it", { ...older, test: "tests/tax.test.ts" }, { test: "tests/tax.test.ts", commit: A, failed: ["tests/pay.test.ts"] }],
   ["a run in which none failed", { ...older, fullTestRun: { commit: A, failed: [] } }, { test: older.test, commit: A, failed: [] }],
 ], [["a test that failed in it", older], ["no full test run, which another rule refuses", { ...older, fullTestRun: null }]]);
-cases("commit-the-run-began-from-is-known", "never", [
+cases(ruleOf("commit-the-run-began-from-is-known"), wordings["commit-the-run-began-from-is-known"], "never", [
   ["a plan that names none", { ...older, base: { written: null, commit: null } }, { test: older.test, written: "" }],
   ["one that is no commit here", { ...older, base: { written: "v0", commit: null } }, { test: older.test, written: "v0" }],
 ], [["a commit", older]]);
 const atStart: TestAtTheStart = { test: older.test, base: B, found: "failed" };
-cases("earlier-failure-was-there-at-the-start", "never",
+cases(ruleOf("earlier-failure-was-there-at-the-start"), wordings["earlier-failure-was-there-at-the-start"], "never",
   [["a test the run wrote", { ...atStart, found: "no-such-test" }, { test: older.test, base: B }]], [["one that was there", atStart], ["one that passed there", { ...atStart, found: "passed" }]]);
-cases("earlier-failure-failed-at-the-start", "allowed", [
+cases(ruleOf("earlier-failure-failed-at-the-start"), wordings["earlier-failure-failed-at-the-start"], "allowed", [
   ["a test that passed there", { ...atStart, found: "passed" }, { test: older.test, base: B, found: "passed" }],
   ["a test that was not run there", { ...atStart, found: "not-run" }, { test: older.test, base: B, found: "not-run" }],
 ], [["one that failed there", atStart]]);
@@ -159,15 +142,15 @@ const review: Review = {
 const yes = { how: "permission-prompt", call: idOf("tool-call", "toolu_1") } as const;
 const waiverOf = (of: string): Extract<CriterionState, { readonly is: "waived" }>["by"] => ({ at: moment(4), of, commit: A, reason: "not this year", direction: yes });
 
-cases("criterion-is-of-the-requirements", "never", [
+cases(ruleOf("criterion-is-of-the-requirements"), wordings["criterion-is-of-the-requirements"], "never", [
   ["one nobody wrote", { named: ["AC-9.9"], criteria: ["AC-1.1", "AC-1.2"] }, { unknown: ["AC-9.9"], criteria: ["AC-1.1", "AC-1.2"] }],
   ["one of several", { named: ["AC-1.1", "ac-1.2"], criteria: ["AC-1.1", "AC-1.2"] }, { unknown: ["ac-1.2"], criteria: ["AC-1.1", "AC-1.2"] }],
   ["any, where there are none", { named: ["AC-1.1"], criteria: [] }, { unknown: ["AC-1.1"], criteria: [] }],
 ], [["those it holds", { named: ["AC-1.2"], criteria: ["AC-1.1", "AC-1.2"] }]]);
-cases("criterion-stands-refuted-until-answered", "allowed",
+cases(ruleOf("criterion-stands-refuted-until-answered"), wordings["criterion-stands-refuted-until-answered"], "allowed",
   [["a refuted one", { criterion: "AC-1.1", state: { is: "refuted", by: review } }, { criterion: "AC-1.1", review: review.file, commit: A }]],
   [["one not shown", { criterion: "AC-1.1", state: { is: "not-shown" } }], ["one that failed its walk", { criterion: "AC-1.1", state: { is: "failed", by: walkOf(false) } }]]);
-cases("reason-is-given", "never", [
+cases(ruleOf("reason-is-given"), wordings["reason-is-given"], "never", [
   ["a waiver with none", { what: "waiver", criterion: "AC-1.1", reason: "" }, { what: "waiver", criterion: "AC-1.1" }],
   ["a correction with blanks", { what: "correction", criterion: "AC-1.1", reason: " \t\n" }, { what: "correction", criterion: "AC-1.1" }],
 ], [["a reason", { what: "waiver", criterion: "AC-1.1", reason: "not this year" }]]);
@@ -181,7 +164,7 @@ const measured = (change: Partial<Record<Measurement["lines"][number]["name"], s
   ] };
 };
 const wrong = { criterion: "AC-2.1", file: "start.md", against: "" };
-cases("measurement-shows-its-criterion", "never", [
+cases(ruleOf("measurement-shows-its-criterion"), wordings["measurement-shows-its-criterion"], "never", [
   ["a line twice", measured({}, [{ name: "measured", says: "900 ms" }]), { ...wrong, fault: "line-twice", says: "measured" }],
   ["a line missing", measured({ head: "" }), { ...wrong, fault: "line-missing", says: "head" }],
   ["another criterion's", measured({ criterion: "AC-2.2" }), { ...wrong, fault: "other-criterion", says: "AC-2.2" }],
@@ -204,19 +187,19 @@ cases("measurement-shows-its-criterion", "never", [
 ]);
 
 const correction: TestCorrection = { criterion, to: REFUNDS, corrected: false, head: A, there: true };
-cases("corrected-criterion-names-a-test", "never", [
+cases(ruleOf("corrected-criterion-names-a-test"), wordings["corrected-criterion-names-a-test"], "never", [
   ["one a person looks at", { ...correction, criterion: { ...criterion, tier: "human" } }, { criterion: "AC-1.1", tier: "human" }],
   ["one that is measured", { ...correction, criterion: timed }, { criterion: "AC-2.1", tier: "measured" }],
   ["one with no test", { ...correction, criterion: { ...criterion, test: null } }, { criterion: "AC-1.1", tier: "hermetic" }],
 ], [["one with a test", correction]]);
-cases("correction-names-a-test", "never", [
+cases(ruleOf("correction-names-a-test"), wordings["correction-names-a-test"], "never", [
   ["no file", { ...correction, to: { file: " ", title: "REFUNDS" } }, { criterion: "AC-1.1", missing: "file" }],
   ["no title", { ...correction, to: { file: PAYS.file, title: "" } }, { criterion: "AC-1.1", missing: "title" }],
 ], [["both", correction]]);
-cases("correction-names-another-test", "allowed",
+cases(ruleOf("correction-names-another-test"), wordings["correction-names-another-test"], "allowed",
   [["the test it has", { ...correction, to: PAYS }, { criterion: "AC-1.1", ...PAYS }]],
   [["another title", correction], ["another file", { ...correction, to: { ...PAYS, file: "tests/tax.test.ts" } }], ["the design's own again, after a correction", { ...correction, to: PAYS, corrected: true }]]);
-cases("corrected-test-is-at-the-working-head", "allowed", [
+cases(ruleOf("corrected-test-is-at-the-working-head"), wordings["corrected-test-is-at-the-working-head"], "allowed", [
   ["a test that is not there", { ...correction, there: false }, { criterion: "AC-1.1", ...REFUNDS, head: A }],
   ["a branch with no commit", { ...correction, head: null }, { criterion: "AC-1.1", ...REFUNDS, head: "" }],
 ], [["a test that is there", correction]]);
@@ -228,12 +211,12 @@ describe("figures", () => {
     expect(["", "about 3 ms", "3 ms or so", "3.", "1.2.3", "ms"].map(figureIn)).toEqual([null, null, null, null, null, null]);
   });
   test("each spelling of a bound is read as what it means", () => {
-    const spelled: readonly (readonly [string, string])[] = [
+    const spelled: readonly (readonly [Bound, string])[] = [
       ["at most", "no more than 5 s"], ["at most", "not longer than 5 s"], ["at most", "at or below 5 s"], ["at most", "up to 5 s"], ["at most", "<= 5 s"], ["at most", "≤ 5 s"],
       ["at most", "5 s or less"], ["at most", "5 s or under"], ["at least", "no fewer than 5 s"], ["at least", "at or over 5 s"], ["at least", ">= 5 s"], ["at least", "5 s or more"],
       ["under", "less than 5 s"], ["under", "below 5 s"], ["over", "more than 5 s"], ["over", "above 5 s"], ["over", "it takes Over `5` s"],
     ];
-    expect(spelled.map(([, words]) => targetIn(words))).toEqual(spelled.map(([bound]) => expect.objectContaining({ bound, figure: 5, unit: "s" })));
+    expect(spelled.map(([, words]) => targetIn(words))).toEqual(spelled.map(([bound]) => ({ bound, figure: 5, unit: "s" })));
   });
   test("what is not plainly one target is none", () => {
     expect(["it is fast", "version 5", "moreover 5 s", "at most 1.2.3"].map(targetIn)).toEqual(["none", "none", "none", "none"]);
@@ -241,7 +224,7 @@ describe("figures", () => {
     expect(targetIn("no retry; at most 5 s")).toEqual({ bound: "at most", figure: 5, unit: "s" });
   });
   test("each bound holds on its own side of the figure", () => {
-    const sides = (bound: "at most" | "at least" | "under" | "over"): readonly boolean[] => [4, 5, 6].map((figure) => meets({ bound, figure: 5, unit: "" }, figure));
+    const sides = (bound: Bound): readonly boolean[] => [4, 5, 6].map((figure) => meets({ bound, figure: 5, unit: "" }, figure));
     expect([sides("at most"), sides("at least"), sides("under"), sides("over")]).toEqual([[true, true, false], [false, true, true], [true, false, false], [false, false, true]]);
   });
 });
@@ -340,7 +323,7 @@ describe("state-of-a-criterion", () => {
 
 const page = { tables: 1, rows: [{ criterion: "AC-1.1", result: "CONFIRMED" }, { criterion: "AC-1.2", result: "refuted, see 3" }], wholes: ["confirmed — one is open"] };
 const walk = (change: Partial<NonNullable<WalkPage["page"]>>): WalkPage => ({ file: "walk.md", page: { ...page, ...change } });
-cases("walk-record-has-its-form", "never", [
+cases(ruleOf("walk-record-has-its-form"), wordings["walk-record-has-its-form"], "never", [
   ["a file that cannot be read", { file: "walk.md", page: null }, { file: "walk.md", fault: "not-read", of: "" }],
   ["no table", walk({ tables: 0, rows: [] }), { file: "walk.md", fault: "no-table", of: "" }],
   ["a criterion with no result", walk({ rows: [{ criterion: "AC-1.1", result: "" }] }), { file: "walk.md", fault: "empty-cell", of: "AC-1.1" }],
@@ -353,7 +336,7 @@ cases("walk-record-has-its-form", "never", [
   ["two results of one walk", walk({ wholes: ["confirmed", "confirmed"] }), { file: "walk.md", fault: "more-results-than-tables", of: "2" }],
   ["a result of the whole in other words", walk({ wholes: ["done"] }), { file: "walk.md", fault: "no-result", of: "done" }],
 ], [["a whole page", walk({})], ["a walk done again, with a result for each", walk({ tables: 2, wholes: ["refuted", "confirmed"] })]]);
-cases("walk-keeps-what-it-showed", "never",
+cases(ruleOf("walk-keeps-what-it-showed"), wordings["walk-keeps-what-it-showed"], "never",
   [["a page that leaves one out", { file: "walk.md", named: ["AC-1.2"], shown: ["AC-1.1", "AC-1.2"], criteria: ["AC-1.1", "AC-1.2"] }, { file: "walk.md", missing: ["AC-1.1"] }]],
   [
     ["a page that grew", { file: "walk.md", named: ["AC-1.1", "AC-1.2"], shown: ["AC-1.1"], criteria: ["AC-1.1", "AC-1.2"] }],
@@ -365,8 +348,8 @@ cases("walk-keeps-what-it-showed", "never",
 const cut: CutLine = { file: "cuts.md", line: 4, is: "cut", test: PAYS, planted: "the sum is left out", caughtBy: REFUNDS, goneWith: null, failed: { log: "cuts/pays.log", shows: "the-failure" } };
 const rewrite: CutLine = { ...cut, is: "rewrite", caughtBy: null };
 const gone: CutLine = { ...cut, planted: null, caughtBy: null, failed: null, goneWith: "lib/pay.ts:paid" };
-const faultAt = (fault: FactsOf<"cut-test-names-what-takes-its-place">["fault"]): FactsOf<"cut-test-names-what-takes-its-place"> => ({ file: "cuts.md", line: 4, fault });
-cases("cut-test-names-what-takes-its-place", "never", [
+const faultAt = <const Fault extends string>(fault: Fault): { readonly file: string; readonly line: number; readonly fault: Fault } => ({ file: "cuts.md", line: 4, fault });
+cases(ruleOf("cut-test-names-what-takes-its-place"), wordings["cut-test-names-what-takes-its-place"], "never", [
   ["a line that is neither", { ...cut, is: "other" }, faultAt("neither-cut-nor-rewrite")],
   ["no planted fault and no code it went with", { ...cut, planted: null }, faultAt("no-fault")],
   ["no test", { ...cut, test: null }, faultAt("no-test")],
@@ -378,7 +361,7 @@ cases("cut-test-names-what-takes-its-place", "never", [
   ["gone with no test", { ...gone, test: null }, faultAt("no-test")],
   ["gone with what is no code", { ...gone, goneWith: "the old reader" }, faultAt("code-is-no-path")],
 ], [["a cut", cut], ["a rewrite", rewrite], ["a test that went with its code", gone], ["a test that went with a whole file", { ...gone, goneWith: "lib/pay.ts" }]]);
-cases("test-that-takes-its-place-was-seen-to-fail", "never", [
+cases(ruleOf("test-that-takes-its-place-was-seen-to-fail"), wordings["test-that-takes-its-place-was-seen-to-fail"], "never", [
   ["a cut whose log is not there", { ...cut, failed: { log: "cuts/pays.log", shows: "no-such-file" } }, { file: "cuts.md", line: 4, log: "cuts/pays.log", title: "REFUNDS", shows: "no-such-file" }],
   ["a rewrite whose log shows no failure", { ...rewrite, failed: { log: "cuts/pays.log", shows: "no-failure" } }, { file: "cuts.md", line: 4, log: "cuts/pays.log", title: "PAYS", shows: "no-failure" }],
 ], [["a failure seen", cut], ["a test that went with its code", gone]]);
