@@ -424,8 +424,9 @@ export interface EvidentStep extends AskedStep {
 }
 export const criterionHasItsEvidence = condition({
   name: "criterion-has-its-evidence",
-  decides: "From the reviews on each criterion that is due was shown, or waived by the principal. From the evidence on what shows a criterion is still there to be read.",
-  isAsked: isAskedFrom(STEP_OF_THE_EVIDENCE),
+  decides: "From the reviews on, and so before the release is taken, each criterion that is due was shown, or waived by the principal. From the evidence on what shows a criterion is still there to be read.",
+  // The release rests on what was shown, and the word on a criterion says nothing of that: it is not owed on each, and a walk may fail after it was given.
+  isAsked: ({ step }) => step >= STEP_OF_THE_EVIDENCE,
   decide: ({ step, evident }: EvidentStep): { readonly step: number; readonly notShown: readonly string[]; readonly failed: readonly string[]; readonly fileGone: readonly string[] } | null => {
     const those = (which: (one: EvidentStep["evident"][number]) => boolean): readonly string[] => evident.filter((one) => one.isDue && which(one)).map(({ criterion }) => criterion);
     const isAwaited = step > STEP_OF_THE_EVIDENCE;
