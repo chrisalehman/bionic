@@ -1,0 +1,3 @@
+const PUSH = "git push origin";
+export const publish = (branch: string): string => `${PUSH} ${branch}`;
+export const isOurs = (branch: string): boolean => `refs/heads/${branch}`.startsWith("refs/heads/task/");

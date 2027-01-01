@@ -3,7 +3,7 @@
 import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import type { Flow } from "./flow.ts";
-import { calledName, isPlainText, nodesOf, type Source } from "./program.ts";
+import { calledName, getOr, isPlainText, nodesOf, type Source } from "./program.ts";
 
 /** What stands in a text for a value that is put into it. */
 const VALUE = "value";
@@ -99,10 +99,16 @@ class Reading {
   }
 }
 
-/** Every text a file writes. A piece of a longer one is none by itself. */
-export async function textsOf(flow: Flow, source: Source): Promise<readonly { readonly node: Node; readonly text: string }[]> {
+export interface Text {
+  readonly node: Node;
+  readonly text: string;
+}
+const TEXTS = new WeakMap<Flow, Map<Source, Promise<readonly Text[]>>>();
+/** Every text a file writes, worked out once. A piece of a longer one is none by itself. */
+export const textsOf = (flow: Flow, source: Source): Promise<readonly Text[]> => getOr(getOr(TEXTS, flow, () => new Map<Source, Promise<readonly Text[]>>()), source, () => read(flow, source));
+async function read(flow: Flow, source: Source): Promise<readonly Text[]> {
   const reading = new Reading(flow);
-  const found: { readonly node: Node; readonly text: string }[] = [];
+  const found: Text[] = [];
   for (const node of nodesOf(source).filter(makesText)) {
     const text = await reading.text(node);
     if (text !== null) found.push({ node, text });
