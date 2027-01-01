@@ -2,7 +2,7 @@
 // the harness measures the text of each event by itself. Only the first of the three writes anything.
 import { type AgentId, parseId, type SessionId } from "../../core/ids.ts";
 import { paragraphs } from "../../core/text/paragraphs.ts";
-import { entriesOfStart, instructionsAtStart, type Page, type PagesAtStart, pagesAtStart, type StartedFor, startNotToldApart } from "../../domain/agents/at-start.ts";
+import { entriesOfStart, instructionsAtStart, type Page, type PagesAtStart, pagesAtStart, type StartAmong, type StartedFor, startNotToldApart } from "../../domain/agents/at-start.ts";
 import { readBrief } from "../../domain/agents/brief-reader.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
@@ -46,7 +46,7 @@ export async function atAgentStart({ session, agent, agentType }: ReportedStart,
   const entry = own !== undefined && others.length === 0 ? own.entry : null;
   const pages = await textsOf(found.pages.common);
   const scratch = pages.length === 0 ? [] : await scratchOf(session, agent, entry);
-  const instructions = await instructionsOf(found.run, entry, working.store);
+  const instructions = await instructionsOf(found.start, working.store);
   const toRead = instructions.length === 0 ? [] : TO_READ;
   return shortEnough([...inFull(pages), ...scratch, ...instructions], [...inFull(pages), ...scratch, ...toRead], [...byName(pages), ...scratch, ...toRead]);
 }
@@ -62,8 +62,8 @@ export async function pagesForAgent(text: "task" | "review", { session, agent, a
 }
 
 interface Found {
-  /** The run the session works on. */
-  readonly run: AgentEntry["run"];
+  readonly start: StartAmong;
+  /** The entries it is taken to be of. */
   readonly of: readonly StartedFor[];
   readonly pages: PagesAtStart;
 }
@@ -71,10 +71,9 @@ interface Found {
 async function gathered({ session, agent, agentType }: ReportedStart & { readonly agent: AgentId }, { clock, store }: Means): Promise<Found | null> {
   const state = await sessionOf(session, store);
   if (!isActive(state)) return null;
-  const run = state.plan?.run ?? null;
-  const entries = entriesOfStart.decide({ agent, agentType, at: clock.now(), run, entries: [...state.agents.entries.values()] });
-  const of = await Promise.all(entries.map(async (entry): Promise<StartedFor> => ({ entry, questions: await questionsOf(entry, store) })));
-  return { run, of, pages: pagesAtStart.decide({ agentType, of }) };
+  const start = { agent, agentType, at: clock.now(), run: state.plan?.run ?? null, entries: [...state.agents.entries.values()] };
+  const of = await Promise.all(entriesOfStart.decide(start).map(async (entry): Promise<StartedFor> => ({ entry, questions: await questionsOf(entry, store) })));
+  return { start, of, pages: pagesAtStart.decide({ agentType, of }) };
 }
 
 /** What the brief of an entry asks of a review, and null where it has a brief that could not be read. */
@@ -102,15 +101,15 @@ async function scratchOf(session: SessionId, agent: AgentId, entry: AgentEntry |
 
 const TO_READ: Told = [{ message: "agent-start-instructions-to-read", facts: {} }];
 /** Where the run's record could not be read, its instructions bind all the same, and the agent is sent to read them. */
-async function instructionsOf(run: AgentEntry["run"], entry: AgentEntry | null, store: Store): Promise<Told> {
+async function instructionsOf(start: StartAmong, store: Store): Promise<Told> {
   let standing: readonly Instruction[];
   try {
-    standing = instructionsAtStart.decide({ run: run === null ? null : await runOf(run, store), task: entry?.task ?? null });
+    standing = instructionsAtStart.decide({ run: start.run === null ? null : await runOf(start.run, store), start });
   } catch {
     return TO_READ;
   }
   if (standing.length === 0) return [];
-  return [{ message: "agent-start-instructions", facts: { numbers: standing.map(({ instruction }) => instruction), words: standing.map(({ words }) => words) } }];
+  return [{ message: "agent-start-instructions", facts: { numbers: standing.map(({ instruction }) => instruction), tasks: standing.map(({ task }) => task ?? ""), words: standing.map(({ words }) => words) } }];
 }
 
 interface PageText {

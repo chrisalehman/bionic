@@ -1,18 +1,20 @@
 // An agent's start: which entry of the agent list it is of, and which of the plugin's pages and of the run's instructions the agent is
 // told. The report of a start names no call, so the entry is found by what the report does say: the agent's id and its type.
-import type { AgentId, RunName, TaskId, ToolCallId } from "../../core/ids.ts";
+import type { AgentId, RunName, ToolCallId } from "../../core/ids.ts";
 import { chooses } from "../../core/rule.ts";
 import { secondsOf, type Timestamp } from "../../core/time.ts";
 import type { ReviewQuestion } from "../plan/types.ts";
 import type { Instruction, RunState } from "../run/types.ts";
 import { entryOfAgent, isJoined, isOpen } from "./entries.ts";
+import { bindsTask } from "./instructions.ts";
 import { isReadOnly, roleOf } from "./roles.ts";
 import type { AgentEntry } from "./types.ts";
 
 /** In seconds. A start comes this soon after its call, unless a permission prompt stood between them. */
 const SOON_AFTER_CALL = 300;
 
-interface ReportedStart {
+/** An agent's start, and the entries it is looked for among. */
+export interface StartAmong {
   readonly agent: AgentId;
   /** For an agent that was given a name as a teammate the harness reports the name here. */
   readonly agentType: string | null;
@@ -23,17 +25,21 @@ interface ReportedStart {
   readonly entries: readonly AgentEntry[];
 }
 /**
- * One entry, several that the start may be of as well, or none. An agent that is joined has its entry for good, also where that was
+ * Each entry a start may be of: one, several, or none that is found. An agent that is joined has its entry for good, also where that was
  * closed since. A name goes before a type, and the later of two entries with one name before the earlier. By its type only an agent of
  * bionic's is found, since any helper may have a type of the harness's own.
  */
-function entriesOf({ agent, agentType, at, run, entries }: ReportedStart): readonly AgentEntry[] {
+function mayBeOf({ agent, agentType, run, entries }: StartAmong): readonly AgentEntry[] {
   const own = entryOfAgent(agent, entries) ?? entries.findLast(({ name }) => name !== null && name === agentType);
   if (own !== undefined) return [own];
   if (roleOf(agentType) === null) return [];
-  const waiting = entries.filter((entry) => !isJoined(entry) && isOpen(entry) && entry.role === agentType && entry.run === run);
-  const recent = waiting.filter((entry) => secondsOf(at) - secondsOf(entry.at) <= SOON_AFTER_CALL);
-  return recent.length > 0 ? recent : waiting;
+  return entries.filter((entry) => !isJoined(entry) && isOpen(entry) && entry.role === agentType && entry.run === run);
+}
+/** Of those, the likely ones. */
+function entriesOf(start: StartAmong): readonly AgentEntry[] {
+  const all = mayBeOf(start);
+  const recent = all.filter((entry) => secondsOf(start.at) - secondsOf(entry.at) <= SOON_AFTER_CALL);
+  return recent.length > 0 ? recent : all;
 }
 export const entriesOfStart = chooses({
   name: "entries-of-start",
@@ -98,14 +104,21 @@ export const pagesAtStart = chooses({
 interface Instructed {
   /** Null where the session works on none. */
   readonly run: RunState | null;
-  /** The agent's own. */
-  readonly task: TaskId | null;
+  readonly start: StartAmong;
+}
+/**
+ * None that may bind the agent is left out, since an agent that is not told of one works against it and learns so when its work is to land.
+ * So every entry it may be of counts here, the unlikely ones too. With none found nothing says what its task is, and any may bind it.
+ */
+function instructionsFor({ run, start }: Instructed): readonly Instruction[] {
+  if (run === null || run.closed !== null) return [];
+  const of = mayBeOf(start);
+  return of.length === 0 ? run.instructions : run.instructions.filter((one) => of.some(({ task }) => bindsTask(one, task)));
 }
 export const instructionsAtStart = chooses({
   name: "instructions-at-start",
-  decides: "Every agent is told the instructions that stand on the session's open run, and of those for one task the ones for its own.",
-  appliesTo: "agent-started",
-  decide: ({ run, task }: Instructed): readonly Instruction[] => (run === null || run.closed !== null ? [] : run.instructions.filter((one) => one.task === null || one.task === task)),
+  decides: "Every agent is told the instructions that stand on the session's open run, and of those for one task each that binds an entry its start may be of, however old, or every one where no entry is found.",
+  appliesTo: "agent-started", decide: instructionsFor,
 });
 
 export const startRules = [entriesOfStart, startNotToldApart, pagesAtStart, instructionsAtStart] as const;

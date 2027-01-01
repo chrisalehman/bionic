@@ -235,10 +235,47 @@ describe("INSTRUCTIONS", () => {
   test("an agent of any other type is told them too, and them alone", async () => {
     expect(await toldAt({ run: [given("I1", "one")] }, "general-purpose")).toEqual([lines("instruction: I1 — one")]);
   });
-  test("one for a task is told to that task's agent and to no other", async () => {
-    const run = [given("I1", "mine", { task: idOf("task", "T1") }), given("I2", "another's", { task: idOf("task", "T2") })];
-    expect(short(await toldAt({ starts: { c1: builder }, run }, WRITERS[0]))[0]).toBe(common("T1", lines("instruction: I1 — mine")));
-    expect(await toldAt({ run }, "general-purpose")).toEqual([]);
+  const ONE = "instruction: I1 — only if your task is T1: one";
+  const TWO = "instruction: I2 — only if your task is T2: two";
+  const ALL = "instruction: I3 — all";
+  const forTasks = [given("I1", "one", { task: idOf("task", "T1") }), given("I2", "two", { task: idOf("task", "T2") }), given("I3", "all")];
+  const waits = (...tasks: readonly (string | undefined)[]): Given => ({
+    starts: Object.fromEntries(tasks.map((task, i): readonly [string, Started] => [`c${i}`, { name: `N${i}`, role: WRITERS[0], ...(task === undefined ? {} : { task }) }])), run: forTasks,
+  });
+  test("one for a task is told to that task's agent, with the task, and not to the agent of another or one started for none", async () => {
+    for (const [task, told] of [["T1", [ONE, ALL]], ["T2", [TWO, ALL]], ["T3", [ALL]], [undefined, [ALL]]] as const) {
+      expect(short(await toldAt(waits(task), WRITERS[0]))).toEqual([common("N0", lines(...told)), "[checks-build]"]);
+    }
+  });
+  test("where the start may be of several, each that binds one of them is told with its task, and one for a task of none of them is not", async () => {
+    for (const [tasks, told] of [[["T1", "T2"], [ONE, TWO, ALL]], [["T1", "T1"], [ONE, ALL]], [["T3", "T2"], [TWO, ALL]], [[undefined, "T1"], [ONE, ALL]], [["T3", undefined], [ALL]]] as const) {
+      const { one, claude } = made(waits(...tasks));
+      await using open = claude;
+      const before = recordOf(one);
+      expect(short((await start(open, WRITERS[0])).context)).toEqual([common("a1b2c3", lines(...told)), "[checks-build]"]);
+      // Nothing was kept from the agent, so there is nothing to record.
+      expect(recordOf(one)).toEqual(before);
+    }
+  });
+  test("one of more than five minutes ago counts beside one of the last minutes, for its agent may have waited for a permission", async () => {
+    const starts = { c1: { name: "N1", role: WRITERS[0], task: "T1", ago: 900 }, c2: { name: "N2", role: WRITERS[0], task: "T2" } };
+    expect(short(await toldAt({ starts, run: forTasks }, WRITERS[0]))).toEqual([common("N2", lines(ONE, TWO, ALL)), "[checks-build]"]);
+    // A call that has its agent, one that is closed and one of another type wait for nobody.
+    const settled = { c1: { ...starts.c1, agent: "a-other" }, c2: starts.c2, c3: { ...starts.c1, closed: true }, c4: { ...starts.c1, role: WRITERS[1] } };
+    expect(short(await toldAt({ starts: settled, run: forTasks }, WRITERS[0]))).toEqual([common("N2", lines(TWO, ALL)), "[checks-build]"]);
+    // One that is joined, or known by its name, is of its own call and of no other.
+    expect(short(await toldAt({ starts: { ...starts, c2: { ...starts.c2, agent: "a1b2c3" } }, run: forTasks }, WRITERS[0]))[0]).toBe(common("N2", lines(TWO, ALL)));
+    expect(short(await toldAt({ starts, run: forTasks }, "N2"))[0]).toBe(common("N2", lines(TWO, ALL)));
+  });
+  test("several that are asked for different reviews are told them too", async () => {
+    const review = (name: string, questions: string, task: string): Started => ({ name, role: READERS[3], questions, task });
+    expect(short(await toldAt({ starts: { c1: review("E", "evidence", "T1"), c2: review("S", "structure", "T2") }, run: forTasks }, READERS[3]))).toEqual([common("a1b2c3", lines(ONE, TWO, ALL))]);
+  });
+  test("an agent whose call is not found is told every one, for nothing says which task it was started for", async () => {
+    expect(await toldAt({ run: forTasks }, "general-purpose")).toEqual([lines(ONE, TWO, ALL)]);
+    // Its own call waits, and is not looked for by a type that is none of bionic's.
+    expect(await toldAt({ starts: { c1: { name: "x", role: "general-purpose", task: "T1" } }, run: forTasks }, "general-purpose")).toEqual([lines(ONE, TWO, ALL)]);
+    expect(short(await toldAt({ run: forTasks }, WRITERS[0]))).toEqual([common("a1b2c3", lines(ONE, TWO, ALL)), "[checks-build]"]);
   });
   test("a closed run has none to tell", async () => {
     const run: readonly Ran[] = [given("I1", "one"), { kind: "run-closed", how: "finished", reason: null }];
@@ -435,7 +472,7 @@ describe("RULES", () => {
     expect(pagesFor("mate", asks(null, { role: WRITERS[1] })).task).toEqual(["checks-build"]);
     expect(pagesFor("mate", asks(null, { role: null })).common).toEqual([]);
   });
-  test("instructions-at-start: none where the session works on no run", () => expect(instructionsAtStart.decide({ run: null, task: null })).toEqual([]));
+  test("instructions-at-start: none where the session works on no run", () => expect(instructionsAtStart.decide({ run: null, start: { agent: idOf("agent", "a1"), agentType: READERS[3], at: at(0), run: null, entries: [] } })).toEqual([]));
   test("each of these rules stands in the module's list", () => {
     const ofModule: readonly string[] = rules.map(({ name }) => name);
     expect(startRules).toHaveLength(4);
@@ -504,16 +541,22 @@ interface Case {
   readonly type: string;
   readonly agent: string;
   readonly instructions?: readonly string[];
+  /** The task each of these instructions is given for here, in their order. The shell gives none for a task, and says every one to every agent. */
+  readonly tasks?: readonly string[];
 }
+/** A word of this program's own beside what the shell says: which task's agent an instruction is for. */
+const FOR_TASK = / — only if your task is [^:]+: /;
 function heededIn(told: string, notToldApart: boolean): Heeded {
   const titles = TITLED.filter((name) => told.split("\n").includes(TITLES[name]));
   return {
     pages: [...(told.includes("SURVIVAL-BEGIN") ? ["survival"] : []), ...titles], scratch: SCRATCH.exec(told)?.[1]?.split("/").at(-1) ?? null,
-    instructions: [...told.matchAll(/^instruction: .*$/gm)].map(([line]) => line), sentToRead: told.includes("Standing instructions of this run bind you, and they are"), notToldApart,
+    instructions: [...told.matchAll(/^instruction: .*$/gm)].map(([line]) => line.replace(FOR_TASK, " — ")), sentToRead: told.includes("Standing instructions of this run bind you, and they are"), notToldApart,
   };
 }
 const AGENT = "a1b2c3";
 const reviewer = (name: string, questions: string, more: Partial<Started> = {}): Started => ({ name, role: READERS[3], questions, ...more });
+const builds = (task: string): Started => ({ name: task, role: WRITERS[0], task });
+const EACH = ["for the first", "for the second", "for all or the third"];
 const CASES: readonly Case[] = [
   ...WRITERS.map((type): Case => ({ what: `${type} that waits`, starts: { c1: { name: "T1", role: type } }, type, agent: AGENT })),
   ...READERS.map((type): Case => ({ what: `${type} that is asked nothing`, starts: { c1: { name: "R1", role: type } }, type, agent: AGENT })),
@@ -531,6 +574,14 @@ const CASES: readonly Case[] = [
   { what: "one of this plan beside one of another", starts: { c1: reviewer("R1", "evidence"), c2: reviewer("R2", "structure", { run: "run-2" }) }, type: READERS[3], agent: AGENT },
   { what: "an agent with standing instructions", starts: { c1: { name: "T1", role: WRITERS[0] } }, type: WRITERS[0], agent: AGENT, instructions: ["push as the named account only", "keep each reply short"] },
   { what: "an agent of the harness's own with a standing instruction", starts: {}, type: "general-purpose", agent: AGENT, instructions: ["keep each reply short"] },
+  { what: "two that build, for two tasks, with an instruction for each and one for all", starts: { c1: builds("T1"), c2: builds("T2") }, type: WRITERS[0], agent: AGENT, instructions: EACH, tasks: ["T1", "T2"] },
+  { what: "two that build for one task, with an instruction for it and one for all", starts: { c1: builds("T1"), c2: { ...builds("T1"), name: "T1-again" } }, type: WRITERS[0], agent: AGENT, instructions: ["for the first", "for all"], tasks: ["T1"] },
+  { what: "three that wait and ask the same, for three tasks", starts: Object.fromEntries(["T1", "T2", "T3"].map((task): readonly [string, Started] => [task, reviewer(`R-${task}`, "evidence", { task })])), type: READERS[3], agent: AGENT, instructions: EACH, tasks: ["T1", "T2", "T3"] },
+  { what: "two that wait and ask for different reviews, for two tasks", starts: { c1: reviewer("R1", "evidence", { task: "T1" }), c2: reviewer("R2", "structure", { task: "T2" }) }, type: READERS[3], agent: AGENT, instructions: EACH, tasks: ["T1", "T2"] },
+  { what: "one of the last minutes beside an older one, for two tasks", starts: { c1: { ...builds("T1"), ago: 900 }, c2: builds("T2") }, type: WRITERS[0], agent: AGENT, instructions: EACH, tasks: ["T1", "T2"] },
+  { what: "two that wait, both of more than five minutes ago, for two tasks", starts: { c1: { ...builds("T1"), ago: 900 }, c2: { ...builds("T2"), ago: 800 } }, type: WRITERS[0], agent: AGENT, instructions: EACH, tasks: ["T1", "T2"] },
+  // Another call stands, since without any the shell keeps no list and gives one that builds no page for it.
+  { what: "one that builds with no call of its own, and an instruction for each of two tasks", starts: { c1: reviewer("R1", "evidence", { agent: "a-other" }) }, type: WRITERS[0], agent: AGENT, instructions: EACH, tasks: ["T1", "T2"] },
   { what: "instructions that are too long", starts: { c1: { name: "T1", role: WRITERS[0] } }, type: WRITERS[0], agent: AGENT, instructions: ["word ".repeat(1900).trim()] },
 ];
 
@@ -559,8 +610,8 @@ describe("SHELL", () => {
   const row = (call: string, { name, role, questions, ago: seconds = 2, run = RUN, agent = "" }: Started): string =>
     `roster-state/v1|status=${agent === "" ? "intended" : "confirmed"}|session=${SESSION}|name=${name ?? ""}|agent_id=${agent}|launched_at=${iso(seconds)}|subagent_type=${role ?? ""}|model=|deliverable=|source=declared|duration=|progress=|claims=|cadence=|absent=|waiver=|tool_use_id=${call}|plan=${run === RUN ? "PLAN" : "/other.plan.md"}${questions === undefined ? "" : `|questions=${questions}`}`;
 
-  async function ours({ starts, type, agent, instructions }: Case): Promise<Heeded> {
-    const { one, claude } = made({ starts, run: (instructions ?? []).map((words, i) => given(`I${i + 1}`, words)) });
+  async function ours({ starts, type, agent, instructions, tasks = [] }: Case): Promise<Heeded> {
+    const { one, claude } = made({ starts, run: (instructions ?? []).map((words, i) => given(`I${i + 1}`, words, { task: tasks[i] === undefined ? null : idOf("task", tasks[i]) })) });
     await using open = claude;
     const { context } = await start(open, type, agent);
     return heededIn(context.join("\n"), recordOf(one).some(({ kind }) => kind === "agents-not-told-apart"));
@@ -583,6 +634,6 @@ describe("SHELL", () => {
     expect(differences(shell, at)).toEqual([]);
     // It is told of where one page of one start is missing.
     expect(differences(shell, (one) => (one.type === WRITERS[1] ? { ...own.get(one.what), pages: ["survival"] } : own.get(one.what)))).toHaveLength(1);
-    expect([shell.filter(({ value }) => value.pages.length > 0).length, shell.filter(({ value }) => value.notToldApart).length, shell.filter(({ value }) => value.instructions.length > 0).length, shell.filter(({ value }) => value.sentToRead).length]).toEqual([21, 1, 2, 1]);
+    expect([shell.filter(({ value }) => value.pages.length > 0).length, shell.filter(({ value }) => value.notToldApart).length, shell.filter(({ value }) => value.instructions.length > 0).length, shell.filter(({ value }) => value.sentToRead).length]).toEqual([28, 2, 9, 1]);
   }, 300_000);
 });
