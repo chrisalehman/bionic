@@ -237,7 +237,7 @@ describe("the commands a program starts itself", () => {
     ["a text env splits", "env -S 'git push' a", "env -S \"git push\" a runs(git push a)"],
     ["a text env splits that stands in its option's word, and an option of another program", "env -iS'a b' c; env --split-string='a b'; env a -S b", "env \"-iSa b\" c runs(a b c) ; env \"--split-string=a b\" runs(a b) ; [env] a -S b"],
     ["a text for a shell behind a lock", "flock a.lock -c 'b c'; flock a.lock b -c c", "flock a.lock -c \"b c\" runs(b c) ; [flock a.lock] b -c c"],
-    ["what find runs", "find . -name a -exec rm -f {} + -o -execdir sh -c 'b' \\;", "find . -name a -exec rm -f {} + -o -execdir sh -c b ; runs(rm -f ?{} ; sh -c b runs(b))"],
+    ["what find runs", "find . -name a -exec chmod 600 {} + -o -execdir sh -c 'b' \\;", "find . -name a -exec chmod 600 {} + -o -execdir sh -c b ; runs(chmod 600 ?{} ; sh -c b runs(b))"],
     ["a program that runs the lines it is given", "at now <<END\na\nEND", "at now <<\"a\\n\" runs(a)"],
   ]);
 

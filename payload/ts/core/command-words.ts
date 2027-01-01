@@ -144,7 +144,8 @@ function once<Made>(make: () => Made): () => Made {
 
 /** Where the `)` of each `(` stands, as the bare marks count. */
 function pairs(text: string): ReadonlyMap<number, number> {
-  const [found, open] = [new Map<number, number>(), [] as number[]];
+  const found = new Map<number, number>();
+  const open: number[] = [];
   for (let at = 0; at < text.length; at++) {
     if (text[at] === "(") open.push(at);
     else if (text[at] === ")") found.set(open.pop() ?? -1, at);
@@ -364,7 +365,7 @@ function reading({ text, places }: Read, level: number): { readonly all: () => S
           continue;
         }
         const [, octal, x, u, U, control, plain = ""] = one;
-        const number = octal === undefined ? parseInt(x ?? u ?? U ?? "", 16) : parseInt(octal, 8) & 0xff;
+        const number = octal === undefined ? Number(`0x${x ?? u ?? U ?? ""}`) : Number(`0o${octal}`) & 0xff;
         const named = control === undefined ? NAMED[plain] ?? `\\${plain}` : String.fromCharCode(control.charCodeAt(0) & 0x1f);
         const said = Number.isNaN(number) ? named : number > 0x10ffff ? "\0" : String.fromCodePoint(number);
         // At a character of number 0 the text ends in one shell and not in another.
