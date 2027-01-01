@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Id, parseId } from "../../payload/ts/core/ids.ts";
 import { failed, type Result, succeeded } from "../../payload/ts/core/result.ts";
+import { isObject } from "../../payload/ts/formats/shape.ts";
 import { type Contents, type DamagedLine, type Format, type NotRead, read, type Rendered, write } from "../../payload/ts/formats/format.ts";
 
 export interface Sample {
@@ -52,15 +53,20 @@ export function readAny<E>(format: Format, contents: Contents<E>, named: Uint8Ar
   }
 }
 
+/** A test that builds one value from another asks for its members by name. */
+export function objectOf(value: unknown): Readonly<Record<string, unknown>> {
+  if (!isObject(value)) throw new Error(`no object: ${JSON.stringify(value)}`);
+  return value;
+}
 export const isRendered = (value: unknown): value is Rendered<unknown> => typeof value === "object" && value !== null && "head" in value && "body" in value && typeof value.body === "string";
 
-/** `write`, for the same tests: the bytes of a whole file, where a record's entries each have a line feed before and after. */
+/** `write`, for the same tests: the bytes of a whole file, where each entry of a record has a line feed before it. */
 export function writeAny(format: Format, values: readonly unknown[]): Uint8Array {
-  if (format.form === "record") return joined(values.flatMap((entry) => [LINE_FEED, write(format, entry), LINE_FEED]));
+  if (format.form === "record") return bytesOf(values.map((entry) => `\n${write(format, entry)}`).join(""));
   const [value] = values;
-  if (format.form === "copy" && value instanceof Uint8Array) return write(format, value);
-  if (format.form === "document" && isRendered(value)) return write(format, value);
-  if (format.form === "one-use-file" || format.form === "single-value") return write(format, value);
+  if (format.form === "copy" && value instanceof Uint8Array) return value;
+  if (format.form === "document" && isRendered(value)) return bytesOf(write(format, value));
+  if (format.form === "one-use-file" || format.form === "single-value") return bytesOf(write(format, value));
   throw new Error(`this is no value of ${format.name}`);
 }
 

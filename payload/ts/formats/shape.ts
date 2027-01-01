@@ -52,7 +52,8 @@ export const processIdentity: Shape<ProcessIdentity> = members({ pid: wholeNumbe
 
 // ---- asking a value
 
-export const isObject = (found: unknown): found is Readonly<Record<string, unknown>> => typeof found === "object" && found !== null && !Array.isArray(found);
+export const isList = (found: unknown): found is readonly unknown[] => Array.isArray(found);
+export const isObject = (found: unknown): found is Readonly<Record<string, unknown>> => typeof found === "object" && found !== null && !isList(found);
 
 /** The members an object of this plan has, and null where the word that says so is none of the plan's. */
 export function membersOf(plan: Extract<Plan, { readonly is: "members" | "variants" }>, found: Readonly<Record<string, unknown>>): Plans | null {
@@ -77,7 +78,7 @@ function misfit(plan: Plan, found: unknown, at: string): string | null {
     case "or-null":
       return found === null ? null : misfit(plan.plan, found, at);
     case "list": {
-      if (!Array.isArray(found)) return at;
+      if (!isList(found)) return at;
       for (const [index, item] of found.entries()) {
         const wrong = misfit(plan.plan, item, `${at}[${index}]`);
         if (wrong !== null) return wrong;
@@ -108,7 +109,7 @@ export function fitted<T>(shape: Shape<T>, found: unknown): Result<T, { readonly
 /** A value that fits, with its members in the order they are declared in. */
 export function inOrder(plan: Plan, value: unknown): unknown {
   if (plan.is === "or-null") return value === null ? null : inOrder(plan.plan, value);
-  if (plan.is === "list" && Array.isArray(value)) return value.map((item) => inOrder(plan.plan, item));
+  if (plan.is === "list" && isList(value)) return value.map((item) => inOrder(plan.plan, item));
   if ((plan.is === "members" || plan.is === "variants") && isObject(value)) {
     return Object.fromEntries(Object.entries(membersOf(plan, value) ?? {}).map(([name, part]) => [name, inOrder(part, value[name])]));
   }

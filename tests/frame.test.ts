@@ -85,7 +85,7 @@ const DIGEST = { file: "payload/ts/core/text/digest.ts", from: "node:crypto" };
 // the system folder, where one file alone names what only Bun has.
 const LANGUAGE = new Set([
   "Array", "BigInt", "Boolean", "Error", "Infinity", "JSON", "Map", "Math", "NaN", "Number", "Object", "Promise", "RegExp",
-  "Set", "String", "undefined",
+  "Set", "String", "TextDecoder", "undefined",
 ]);
 
 async function forms(project: Project, path: string, file: SourceFile): Promise<string[]> {

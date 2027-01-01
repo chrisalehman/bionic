@@ -137,7 +137,7 @@ function attempt<T>(parse: () => T): { readonly given: T } | null {
 function readObject<T>(format: Versioned<T>, bytes: Uint8Array): Result<T, Damage | { readonly how: "unknown-version"; readonly version: number }> {
   const text = attempt(() => utf8.decode(bytes));
   if (text === null) return failed({ how: "not-text" });
-  const json = attempt((): unknown => JSON.parse(text.given));
+  const json = attempt(() => JSON.parse(text.given) as unknown);
   if (json === null) return failed({ how: "not-json" });
   if (!isObject(json.given) || json.given["format"] !== format.name) return failed({ how: "not-this-format" });
   const { format: _, version, ...rest } = json.given;
@@ -223,18 +223,15 @@ function kept(format: Versioned<unknown>, value: unknown): object {
   if (!fit.ok) throw new Error(`no ${format.name}: ${fit.error.member === "" ? "the value" : `its member ${fit.error.member}`} is not as the format says`);
   return Object.assign({ format: format.name, version: format.version }, inOrder(format.shape, value));
 }
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-/** The bytes of a file of any format. For a record they are one entry without a line feed: whoever adds it puts one before it and one after. */
-export function write<T>(format: RecordFormat<T> | OneUseFormat<T> | SingleValueFormat<T>, value: NoInfer<T>): Uint8Array;
-export function write<T>(format: DocumentFormat<T>, value: Rendered<NoInfer<T>>): Uint8Array;
-export function write(format: CopyFormat, value: Uint8Array): Uint8Array;
-export function write(format: Format, value: unknown): Uint8Array {
-  if (format.form === "record") return bytesOf(JSON.stringify(kept(format, value)));
-  if (format.form === "one-use-file" || format.form === "single-value") return bytesOf(`${JSON.stringify(kept(format, value), null, 2)}\n`);
+/** The text of a file of any format, and for a record one entry as one whole line: whoever adds it puts a line feed before it too. A copy is bytes already. */
+export function write<T>(format: RecordFormat<T> | OneUseFormat<T> | SingleValueFormat<T>, value: NoInfer<T>): string;
+export function write<T>(format: DocumentFormat<T>, value: Rendered<NoInfer<T>>): string;
+export function write(format: Exclude<Format, CopyFormat>, value: unknown): string {
+  if (format.form === "record") return `${JSON.stringify(kept(format, value))}\n`;
+  if (format.form === "one-use-file" || format.form === "single-value") return `${JSON.stringify(kept(format, value), null, 2)}\n`;
   if (format.form === "document" && isObject(value) && typeof value["body"] === "string") {
-    return bytesOf(`${COMMENT.opens}${JSON.stringify(kept(format, value["head"]))}${COMMENT.closes}\n${value["body"]}`);
+    return `${COMMENT.opens}${JSON.stringify(kept(format, value["head"]))}${COMMENT.closes}\n${value["body"]}`;
   }
-  if (format.form === "copy" && value instanceof Uint8Array) return value;
   throw new Error(`no ${format.name}: the value is not as the format says`);
 }

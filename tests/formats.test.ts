@@ -15,16 +15,13 @@ import { renderedDocument } from "../payload/ts/formats/documents/rendered-docum
 import { type Format, pathOf, type Place, read, write } from "../payload/ts/formats/format.ts";
 import { turnRequest } from "../payload/ts/formats/home-store/turn-request.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
-import { isObject, membersOf, type Plan, type Plans } from "../payload/ts/formats/shape.ts";
+import { sessionRecord } from "../payload/ts/formats/records/session-record.ts";
+import { isList, isObject, membersOf, type Plan, type Plans } from "../payload/ts/formats/shape.ts";
 import { formats } from "../payload/ts/formats/table.ts";
-import { bytesOf, idOf, isRendered, jsonOf, readAny, samplesOf, samplesOfNoFormat, type Sample, textOf, writeAny } from "./formats/samples.ts";
+import { bytesOf, idOf, isRendered, jsonOf, objectOf, readAny, samplesOf, samplesOfNoFormat, type Sample, textOf, writeAny } from "./formats/samples.ts";
 
 type Json = Record<string, unknown>;
-const objectOf = (json: string): Json => {
-  const found: unknown = JSON.parse(json);
-  if (!isObject(found)) throw new Error(`no object: ${json}`);
-  return { ...found };
-};
+const parsed = (json: string): Json => ({ ...objectOf(JSON.parse(json) as unknown) });
 const readBack = (format: Format, bytes: Uint8Array, sample: Sample) => readAny(format, succeeded(bytes), sample.bytes);
 /** The values of a sample. One that does not read whole is a fault. */
 function valuesOf(format: Format, sample: Sample): readonly unknown[] {
@@ -45,7 +42,7 @@ describe("VERSION", () => {
       for (const sample of samplesOf(format)) {
         const all = jsonOf(format, sample);
         expect(all.length).toBeGreaterThan(0);
-        for (const { json } of all) expect(Object.entries(objectOf(json)).slice(0, 2)).toEqual([["format", format.name], ["version", format.version]]);
+        for (const { json } of all) expect(Object.entries(parsed(json)).slice(0, 2)).toEqual([["format", format.name], ["version", format.version]]);
       }
     });
 
@@ -53,7 +50,7 @@ describe("VERSION", () => {
       for (const sample of samplesOf(format)) {
         for (const { json, put } of jsonOf(format, sample)) {
           // With a shape of its own, as a later version would have.
-          for (const later of [{ ...objectOf(json), version: 2 }, { format: format.name, version: 7, other: [1] }]) {
+          for (const later of [{ ...parsed(json), version: 2 }, { format: format.name, version: 7, other: [1] }]) {
             const bytes = put(JSON.stringify(later));
             const line = format.form === "record" ? textOf(bytes).split("\n").indexOf(JSON.stringify(later)) + 1 : null;
             expect(readBack(format, bytes, sample)).toEqual({ ok: false, error: { why: "unknown-version", format: format.name, version: later.version, line, knows: [1] } });
@@ -67,7 +64,7 @@ describe("VERSION", () => {
         for (const { json, put } of samplesOf(format).flatMap((sample) => jsonOf(format, sample).slice(0, 1))) {
           const [sample] = samplesOf(format);
           if (sample === undefined) throw new Error("no sample");
-          const held = readBack(format, put(JSON.stringify({ ...objectOf(json), version })), sample);
+          const held = readBack(format, put(JSON.stringify({ ...parsed(json), version })), sample);
           const damage = { how: "wrong-shape", member: "version" };
           if (format.form === "record") expect(held).toMatchObject({ ok: true, value: { damaged: [damage] } });
           else expect(held).toEqual({ ok: false, error: { why: "damaged", format: format.name, how: "wrong-shape", member: "version" } });
@@ -104,7 +101,7 @@ function choicesOf(plan: Plan, at: string): readonly Choice[] {
 function taken(plan: Plan, value: unknown): readonly Omit<Choice, "at">[] {
   if (plan.is === "word") return [{ plan, what: String(value) }];
   if (plan.is === "or-null") return value === null ? [{ plan, what: "null" }] : [{ plan, what: "a value" }, ...taken(plan.plan, value)];
-  if (plan.is === "list" && Array.isArray(value)) return value.flatMap((item) => [{ plan, what: "an item" }, ...taken(plan.plan, item)]);
+  if (plan.is === "list" && isList(value)) return value.flatMap((item) => [{ plan, what: "an item" }, ...taken(plan.plan, item)]);
   if (!isTwo(plan) || !isObject(value)) return [];
   const members = plan.is === "members" ? plan.members : plan.variants[String(value[plan.by])] ?? {};
   return [...(plan.is === "variants" ? [{ plan, what: String(value[plan.by]) }] : []), ...Object.entries(members).flatMap(([name, part]) => taken(part, value[name]))];
@@ -114,7 +111,7 @@ function taken(plan: Plan, value: unknown): readonly Omit<Choice, "at">[] {
 function faultsIn(plan: Plan, value: unknown, at: string): readonly { readonly wrong: unknown; readonly member: string }[] {
   // Null is no fault here.
   if (plan.is === "or-null") return value === null ? [{ wrong: true, member: at }] : faultsIn(plan.plan, value, at).filter(({ wrong }) => wrong !== null);
-  if (plan.is === "list" && Array.isArray(value)) {
+  if (plan.is === "list" && isList(value)) {
     return [{ wrong: "no list", member: at }, ...value.flatMap((item, index) => faultsIn(plan.plan, item, `${at}[${index}]`).map(({ wrong, member }) => ({ wrong: value.with(index, wrong), member })))];
   }
   if (isTwo(plan) && isObject(value)) {
@@ -123,7 +120,7 @@ function faultsIn(plan: Plan, value: unknown, at: string): readonly { readonly w
       ...(at === "" ? [] : [{ wrong: null, member: at }, { wrong: [value], member: at }]),
       { wrong: { ...value, unnamed: 1 }, member: named("?") },
       // A member of this name is one of the value's own in JSON, and sets nothing but it.
-      { wrong: JSON.parse(`${JSON.stringify(value).slice(0, -1)}${Object.keys(value).length === 0 ? "" : ","}"__proto__":{}}`), member: named("?") },
+      { wrong: JSON.parse(`${JSON.stringify(value).slice(0, -1)}${Object.keys(value).length === 0 ? "" : ","}"__proto__":{}}`) as unknown, member: named("?") },
       ...Object.entries(membersOf(plan, value) ?? {}).flatMap(([name, part]) => {
         const { [name]: _, ...without } = value;
         return [{ wrong: without, member: named(name) }, ...faultsIn(part, value[name], named(name)).map(({ wrong, member }) => ({ wrong: { ...value, [name]: wrong }, member }))];
@@ -136,7 +133,7 @@ function faultsIn(plan: Plan, value: unknown, at: string): readonly { readonly w
 }
 
 const backwards = (value: unknown): unknown =>
-  Array.isArray(value) ? value.map(backwards) : isObject(value) ? Object.fromEntries(Object.entries(value).reverse().map(([name, part]) => [name, backwards(part)])) : value;
+  isList(value) ? value.map(backwards) : isObject(value) ? Object.fromEntries(Object.entries(value).reverse().map(([name, part]) => [name, backwards(part)])) : value;
 
 describe("ROUND", () => {
   test("every sample is of a format of the table", () => {
@@ -168,7 +165,7 @@ describe("ROUND", () => {
       let tried = 0;
       for (const sample of samplesOf(format)) {
         for (const { json, put } of jsonOf(format, sample)) {
-          const { format: name, version, ...value } = objectOf(json);
+          const { format: name, version, ...value } = parsed(json);
           for (const { wrong, member } of faultsIn(format.shape, value, "")) {
             // The head goes before the text and not into the object, so that a member named `__proto__` stays one.
             const broken = JSON.stringify(wrong);
@@ -185,7 +182,7 @@ describe("ROUND", () => {
     test(`${format.name}: a value of another shape is not written, and the order its members were given in is not kept`, () => {
       for (const sample of samplesOf(format)) {
         const values = valuesOf(format, sample);
-        const broken = values.map((value) => (isRendered(value) && format.form === "document" ? { head: { ...Object(value.head), unnamed: 1 }, body: "" } : { ...Object(value), unnamed: 1 }));
+        const broken = values.map((value) => (isRendered(value) && format.form === "document" ? { head: { ...objectOf(value.head), unnamed: 1 }, body: "" } : { ...objectOf(value), unnamed: 1 }));
         expect(() => writeAny(format, broken)).toThrow(`no ${format.name}: its member ? is not as the format says`);
         expect(textOf(writeAny(format, values.map(backwards)))).toBe(textOf(sample.bytes));
       }
@@ -197,19 +194,16 @@ describe("ROUND", () => {
     for (const words of said) {
       const entry: RunEntry = { ...anEntry, entry: { kind: "manual-action", action: words, reason: words } };
       const line = write(runRecord, entry);
-      expect([line.includes(10), line.includes(13)]).toEqual([false, false]);
-      expect(read(runRecord, succeeded(bytesOf(`\n${textOf(line)}\n`)))).toEqual({ ok: true, value: { found: true, entries: [entry], damaged: [] } });
+      expect([line.indexOf("\n"), line.includes("\r")]).toEqual([line.length - 1, false]);
+      expect(read(runRecord, succeeded(bytesOf(line)))).toEqual({ ok: true, value: { found: true, entries: [entry], damaged: [] } });
     }
   });
 
   test("a value is typed by its format, so the compiler holds each member", () => {
     expectTypeOf<Extract<RunEntry["entry"], { kind: "task-ready" }>>().toEqualTypeOf<{ readonly kind: "task-ready"; readonly task: Id<"task">; readonly commit: Id<"commit"> }>();
     expectTypeOf<RunEntry["call"]>().toEqualTypeOf<Id<"tool-call"> | null>();
-    // @ts-expect-error a commit is no task's id
-    const wrong: RunEntry = { ...anEntry, entry: { kind: "task-ready", task: idOf("commit", "abc"), commit: idOf("commit", "abc") } };
-    // @ts-expect-error no variant has a member of this name
-    const more: RunEntry = { ...anEntry, entry: { kind: "step-taken", step: 1, note: "" } };
-    expect([wrong, more].map((entry) => entry.at)).toEqual([anEntry.at, anEntry.at]);
+    expectTypeOf<{ readonly kind: "task-ready"; readonly task: Id<"commit">; readonly commit: Id<"commit"> }>().not.toExtend<RunEntry["entry"]>();
+    expectTypeOf<{ readonly kind: "step-taken" }>().not.toExtend<RunEntry["entry"]>();
   });
 });
 
@@ -244,10 +238,10 @@ describe("READABLE", () => {
           const [value] = values;
           if (!isRendered(value)) throw new Error("no document");
           expect(shown("/usr/bin/sed", ["1d"], sample)).toBe(value.body);
-          expect(shown("/usr/bin/sed", ["-n", "1s/^<!-- \\(.*\\) -->$/\\1/p"], sample)).toBe(`${JSON.stringify({ format: format.name, version: format.version, ...Object(value.head) })}\n`);
+          expect(shown("/usr/bin/sed", ["-n", "1s/^<!-- \\(.*\\) -->$/\\1/p"], sample)).toBe(`${JSON.stringify({ format: format.name, version: format.version, ...objectOf(value.head) })}\n`);
         } else {
-          const seen: unknown = JSON.parse(shown("/usr/bin/jq", ["--slurp", "--compact-output", "."], sample));
-          expect(seen).toEqual(values.map((value) => ({ format: format.name, version: format.version, ...Object(value) })));
+          const seen = JSON.parse(shown("/usr/bin/jq", ["--slurp", "--compact-output", "."], sample)) as unknown;
+          expect(seen).toEqual(values.map((value) => ({ format: format.name, version: format.version, ...objectOf(value) })));
         }
       }
     });
@@ -276,7 +270,13 @@ describe("TABLE", () => {
   });
 
   test("the path of a file is made from its owning folder and its ids, and from no folder of another kind", () => {
-    const folderOf = (kind: string): OwningFolder => JSON.parse(JSON.stringify({ kind, path: "/home/sample" }));
+    // `system/` alone proves a folder is bionic's. Here none is there, and a value with its members stands for one.
+    const isFolder = (one: unknown): one is OwningFolder => isObject(one);
+    const folderOf = (kind: string): OwningFolder => {
+      const folder = { kind, path: "/home/sample" };
+      if (!isFolder(folder)) throw new Error("no folder");
+      return folder;
+    };
     const run = idOf("run", "wave-02");
     expect(pathOf(folderOf("protected-store"), runRecord.place, { run }).names).toEqual([fixedName("runs"), run, fixedName("record.jsonl")]);
     expect(() => pathOf(folderOf("state-folder"), runRecord.place, { run })).toThrow("a file of the protected-store has no path in the state-folder");
@@ -319,16 +319,15 @@ describe("CHANGE", () => {
   });
 
   test("the compiler holds a change to its format: the form, the value and the ids", () => {
-    const wrong = [
-      // @ts-expect-error a record takes no claim
-      (): Change => claimName(runRecord, { run }, anEntry),
-      // @ts-expect-error this is no value of the format
-      (): Change => replaceValue(turnRequest, { session }, { at: anEntry.at, words: "go on" }),
-      // @ts-expect-error the run's record is named by a run
-      (): Change => addEntry(runRecord, { run: session }, anEntry),
-      // @ts-expect-error the id of the run is missing
-      (): Change => addEntry(runRecord, {}, anEntry),
-    ];
-    expect(wrong.length).toBe(4);
+    type Adding = Parameters<typeof addEntry<RunEntry, "run">>;
+    expectTypeOf(toolCallClaim).not.toExtend<Adding[0]>();
+    expectTypeOf<{ readonly run: Id<"session"> }>().not.toExtend<Adding[1]>();
+    expectTypeOf<{}>().not.toExtend<Adding[1]>();
+    expectTypeOf<{ readonly run: Id<"run"> }>().toExtend<Adding[1]>();
+    expectTypeOf<RunEntry>().toExtend<Adding[2]>();
+    expectTypeOf<Omit<RunEntry, "core">>().not.toExtend<Adding[2]>();
+    expectTypeOf(runRecord).not.toExtend<Parameters<typeof claimName<RunEntry, "run">>[0]>();
+    // Nothing is copied out but what its format says is.
+    expectTypeOf(sessionRecord).not.toExtend<Parameters<typeof copyOut<"session">>[0]>();
   });
 });

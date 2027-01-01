@@ -90,4 +90,17 @@ describe("UNREAD", () => {
       }
     });
   }
+
+  test("one byte that is no text spoils its own line, which is listed, and is not read as another character", () => {
+    for (const format of formats.filter(({ form }) => form === "record")) {
+      for (const { bytes } of samplesOf(format)) {
+        const whole = readAny(format, succeeded(bytes), bytes);
+        if (!whole.ok) throw new Error("the sample does not read");
+        // The last letter of the second entry that stands in quotes, so that with any other character there the line is still JSON.
+        const end = bytes.indexOf(10, bytes.indexOf(10, bytes.indexOf(10, 1) + 1) + 1);
+        const broken = bytes.with(bytes.lastIndexOf(0x22, end) - 1, 0xff);
+        expect(readAny(format, succeeded(broken), bytes)).toEqual({ ok: true, value: { found: true, values: whole.value.values.filter((_, index) => index !== 1), damaged: [{ line: 4, how: "not-text" }] } });
+      }
+    }
+  });
 });
