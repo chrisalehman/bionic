@@ -9,8 +9,10 @@ import { calledName, isPlainText, nodesOf, type Source } from "./program.ts";
 const VALUE = "value";
 /** Whether an expression adds one value to another, which puts two texts together. */
 export const isPlus = (node: Node): boolean => is.isBinaryExpression(node) && (node.operatorToken.kind === SyntaxKind.PlusToken || node.operatorToken.kind === SyntaxKind.PlusEqualsToken);
+/** The members that put one text together of several. */
+export const JOINS = /^(?:concat|join)$/;
 /** Whether an expression puts a text together, or is one. */
-const makesText = (node: Node): boolean => isPlainText(node) || is.isTemplateExpression(node) || isPlus(node) || /^(?:concat|join)$/.test(calledName(node) ?? "");
+const makesText = (node: Node): boolean => isPlainText(node) || is.isTemplateExpression(node) || isPlus(node) || JOINS.test(calledName(node) ?? "");
 
 /** What is worked out once for each expression. What is made of itself has no end: where it is met within itself it gives none. */
 function onceFor<T>(work: (node: Node) => Promise<T | null>): (node: Node) => Promise<T | null> {

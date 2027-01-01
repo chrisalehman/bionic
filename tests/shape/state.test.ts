@@ -100,6 +100,9 @@ describe("STATE", () => {
     ["a list at the top, by a name between marks of another kind", "const a: string[] = [];\nexport const b = (c: string): void => { a[`push`](c); };", TOP],
     ["a list at the top, by a function a pattern takes out later", "const a: string[] = [];\nexport const b = (c: string): void => { let push: typeof a.push; ({ push } = a); push.call(a, c); };", TOP],
     ["a list at the top, by a function taken out under a name that is worked out", "const NAME = \"push\";\nconst a: string[] = [];\nexport const b = (c: string): void => { const { [NAME]: put } = a; put.call(a, c); };", TOP],
+    ["a list at the top, by a function a pattern takes out later under another name", "const a: string[] = [];\nexport const b = (c: string): void => { let own: typeof a.push; ({ push: own } = a); own.call(a, c); };", TOP],
+    ["a list at the top, in a list of what the language's own is called with", "const a: string[] = [];\nexport const b = (): void => { Object.freeze.apply(null, [a]); };", TOP],
+    ["a name at the top that has the name of a pattern's place", "let lastIndex = 0;\nexport const b = (c: { readonly lastIndex: number }): void => { ({ lastIndex } = c); };\nexport const d = (): number => lastIndex;", TOP],
     ["a pattern that goes on from where it was, by its name in brackets", "const a = /b/g;\nexport const c = (text: string): boolean => a[\"test\"](text);", TOP],
     ["such a pattern by a second name", "const a = /b/g;\nexport const c = (text: string): boolean => { const own = a; return own.test(text); };", TOP],
     ["a row that is gone through once", "const a = [1, 2].values();\nexport const b = (): number | undefined => a.next().value;", TOP],
@@ -113,6 +116,13 @@ describe("STATE", () => {
     ["a function with a memory, by a maker that is only known by its type", "const made: () => () => number = () => { let a = 0; return () => { a += 1; return a; }; };\nexport const b = made();", TOP],
     ["a function with a memory, made by what a list is gone through with", "export const b = [1].map(() => { let a = 0; return () => { a += 1; return a; }; });", TOP],
     ["a function that keeps a row it goes through", "const made = (): (() => number | undefined) => { const a = [1, 2].values(); return () => a.next().value; };\nexport const b = made();", TOP],
+    ["what was handed over only to be read", "export const b = (c: readonly string[]): void => { (c as string[]).push(\"\"); };", HANDED],
+    ["what was handed over as anything", "export const b = (c: unknown): void => { if (Array.isArray(c)) c.push(\"\"); };", HANDED],
+    ["what was handed over, by a function of two forms", "function same(all: string[]): string[];\nfunction same(all: string[] | null): string[] { return all ?? []; }\nexport const b = (c: string[]): void => { same(c).push(\"\"); };", HANDED],
+    ["what was handed over, by a function inside that an object calls", "export const b = (c: string[][]): void => { const box = { each: (how: (one: string[]) => void): void => { for (const one of c) how(one); } }; box.each((one) => { one.push(\"\"); }); };", HANDED],
+    ["what was handed over, by a function inside that a list calls by its name", "export const b = (c: string[][]): void => { const add = (one: string[]): void => { one.push(\"\"); }; c.forEach(add); };", HANDED],
+    ["what was handed over, as what a list is gathered into", "export const b = (c: string[]): unknown => [1].reduce((all) => { all.push(\"\"); return all; }, c);", HANDED],
+    ["what was handed over, by a promise's function that has a name", "export const b = async (c: string[]): Promise<void> => { const how = (done: (one: string[]) => void): void => { done(c); }; (await new Promise(how)).push(\"\"); };", HANDED],
     ["what was handed over, by a function between", "const same = (all: string[]): string[] => all;\nexport const b = (c: string[]): void => { same(c).push(\"\"); };", HANDED],
     ["what a function that was handed over gives", "export const b = (all: () => string[]): void => { all().push(\"\"); };", HANDED],
     ["what an object that was handed over gives", "export const b = (box: { readonly all: () => string[] }): void => { box.all().push(\"\"); };", HANDED],
@@ -278,6 +288,30 @@ ${made}  Object.create(a).at = 1;
   const settled: unknown[] = await Promise.allSettled(a);
   settled.push("");
 }
+/** The same where what is handed over may hold anything, so that no type tells the new one from it. */
+export async function unknowns(a: readonly unknown[], map: ReadonlyMap<unknown, unknown>, set: ReadonlySet<unknown>): Promise<void> {
+${made}  const byWord: Record<string, unknown> = Object.fromEntries(a);
+  byWord[""] = a;
+  const grouped: Record<string, unknown> = Object.groupBy(a, (one) => one);
+  grouped[""] = a;
+  Object.entries(a).push(["", ""]);
+  const settled: unknown[] = await Promise.allSettled(a);
+  settled.push("");
+  Object.freeze((function* (): Generator<unknown> { yield a; })().next());
+  a.flatMap(() => [[""]])[0]?.push("");
+  Array.from(a, () => [""])[0]?.push("");
+  (await Array.fromAsync(a, () => [""]))[0]?.push("");
+  for (const one of (function* (): Generator<unknown[]> { yield [a]; })()) one.push("");
+  new Any([a]).own.push("");
+  const [...made] = [[a]];
+  made[0]?.push("");
+  (await Promise.resolve([a]).then((one) => one)).push("");
+  await Promise.resolve([a]).then((one) => { one.push(""); });
+  const byList = new Map<unknown[], number>();
+  byList.set([a], 1);
+  for (const [one] of byList) one.push("");
+}
+class Any { readonly own: unknown[]; constructor(own: unknown[]) { this.own = own; } }
 /** What is made here may hold what was handed over, and is changed itself. */
 export async function around(names: readonly string[], rows: readonly (readonly string[])[], how: (one: readonly string[]) => readonly string[]): Promise<void> {
   rows.flatMap((one) => [[...one]])[0]?.push("");
@@ -329,6 +363,9 @@ export function sorted(names: readonly string[]): number {
   for (const name of names) { const own: string[] = []; open.push(own); add(own, name); }
   open.forEach((one) => { one.push(""); });
   const TABLE: Readonly<Record<string, number>> = { a: 1 };
+  let late: string[] | undefined = undefined;
+  if (names.length > 0) late = [""];
+  late?.push("");
   const row = { at: TABLE[names[0] ?? ""], all: [""] };
   row.all.push(names[1] ?? "");
   return open.length;

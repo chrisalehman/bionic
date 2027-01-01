@@ -84,7 +84,10 @@ async function writesOf(tree: Tree, flow: Flow, source: Source): Promise<readonl
   return [...assigned.filter((one, i) => assigned.findIndex((other) => placeOf(other) === placeOf(one)) === i), ...changed.flat()];
 }
 /** Where a pattern goes on is no value that is kept for anyone: only a look with it reads it, and one that does not say first where it starts is found as that look. */
-const isPlaceOfAPattern = (target: Node): boolean => isAccess(target) && memberNamed(target) !== undefined && wordOf(memberNamed(target) ?? target) === "lastIndex";
+function isPlaceOfAPattern(target: Node): boolean {
+  const member = memberNamed(target);
+  return member !== undefined && wordOf(member) === "lastIndex";
+}
 /** Whether the function has said where the pattern starts before it looks with it, by a statement that is always met on the way. */
 function isSetBefore(look: Node & { readonly expression: Node }): boolean {
   const word = look.expression.getText();
@@ -121,7 +124,7 @@ async function originsOf(tree: Tree, flow: Flow, { into, deep }: Into): Promise<
   const { checker } = tree.project;
   const from = (await flow.of(into, deep)).filter(({ by }) => by === "name");
   const written = await checker.getTypeAtLocation(into);
-  if (deep !== undefined || (await isCalled(written))) return from;
+  if (await isCalled(written)) return from;
   const types = await checker.getTypeAtLocation(from.map(({ node }) => node));
   const may = await Promise.all(from.map(async ({ declared }, i) => {
     const type = types[i];

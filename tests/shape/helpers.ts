@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Node } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { type Signature, type Type, TypeFlags } from "typescript/async";
-import { fileAt, isList, ownMembers, partsOf, PROGRAM, reading, shown, type Source, standsIn, type Tree, valuesOf } from "./program.ts";
+import { fileAt, isList, ownMembers, partsOf, PROGRAM, reading, RULES, shown, type Source, standsIn, type Tree, valuesOf } from "./program.ts";
 
 const FOLDER = "core/text/";
 /** The list, by its path from the tree's root. */
@@ -28,8 +28,6 @@ function listed(root: string): readonly Listed[] {
 
 /** The system folder works on paths, which are no texts of bionic's. */
 const SYSTEM = "system/";
-/** Where the form of a rule stands. */
-const RULES = `${PROGRAM}core/rule.ts`;
 
 /** What holds one text or more as a list does, each by the first thing its type is told, and a map by both. */
 const HOLDS = /^(?:(?:Readonly)?(?:Map|Set)|Promise|PromiseLike|\w*Itera(?:ble|tor)\w*|(?:Async)?Generator)$/;

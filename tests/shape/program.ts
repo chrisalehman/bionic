@@ -11,6 +11,8 @@ import { ROOT } from "../../tools/ts/sandbox.ts";
 
 /** The folder of the program in the repository. */
 export const PROGRAM = "payload/ts/";
+/** Where the form of a rule stands, and of what it says. */
+export const RULES = `${PROGRAM}core/rule.ts`;
 
 /** A folder with the shape of this repository, holding only the files given, under the settings of the real one. */
 export function plant(files: Readonly<Record<string, string>>): string {

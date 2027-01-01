@@ -36,6 +36,8 @@ export function b(at: number): number {
   if (at < 0) throw new RangeError(\`there is no place \${at} in the list of tasks\`);
   return at;
 }
+export const d = (one: string): string => \`is \${one === "of a few"}\`;
+export function e(): string { let text = "at"; text += " two places"; return text; }
 `,
     "payload/ts/events/a.ts": `import { late } from "../messages/a.ts";
 import type { Wording } from "../messages/wording.ts";
@@ -100,8 +102,10 @@ export function one(first: Wording, second: Wording): string { let text = ""; te
     ["a sentence one piece is added to", "domain/plan/a.ts", 'export const a = (task: string): string => "The task ".concat(task, " has no size.");', DECIDES],
     ["a fault that is handed back and not thrown", "domain/plan/a.ts", 'export const a = (): Error => new Error("the plan has no such task");', DECIDES],
     ["what is thrown and is no fault", "domain/plan/a.ts", 'class Words { constructor(readonly text: string) {} }\nexport const a = (): never => { throw new Words("the plan has no such task"); };', DECIDES],
+    ["a sentence round what a list is joined to that nobody knows", "domain/plan/a.ts", 'export const a = (all: readonly string[]): string => `The ${all.join(" ")} is late`;', DECIDES],
     ["a sentence by the name of what a rule decides", "domain/plan/a.ts", 'export const a = { decides: "the plan has no such task" };', DECIDES],
     ["what is said with words it takes from another type", "core/rule.ts", `interface Words { readonly text: string }\n${SAID.replace("interface Said", "interface Said extends Words")}`, "what is said has a member beside its name and its facts"],
+    ["what is said with what the language's own type has", "core/rule.ts", SAID.replace("interface Said", "interface Said extends Pick<ArrayLike<string>, \"length\">"), "what is said has a member beside its name and its facts: length"],
     ["a message with words in one of its forms", "core/rule.ts", SAID.replace(/export interface Message .*/, "export type Message = { readonly message: string; readonly facts: unknown } | { readonly message: string; readonly text: string };"), "what is said has a member beside its name and its facts"],
     ["a wording's maker passed on", "events/b.ts", 'export { wording as worded } from "../messages/wording.ts";', MADE],
     ["a wording's maker in a whole module", "events/b.ts", 'import * as words from "../messages/wording.ts";\nexport const a = () => words.wording("no");', MADE],
@@ -188,6 +192,7 @@ export function one(first: Wording, second: Wording): string { let text = ""; te
     ["what the adapter made of a wording, searched as an object works it out", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (one: Wording): boolean => { const own = { get text(): string { return `${one}.`; } }; return own.text.startsWith(\"late\"); };", READ],
     ["what the adapter made of a wording, searched by a function inside", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (one: Wording): (() => boolean) => { const text = `${one}.`; return () => text.startsWith(\"late\"); };", READ],
     ["what the adapter made of a wording, searched where it is taken out", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport function a(one: Wording): boolean { const { text } = { text: `${one}.` }; return text.startsWith(\"late\"); }", READ],
+    ["what the adapter made of a wording, searched in an object a function is handed", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nconst isLate = (box: { readonly text: string }): boolean => box.text.startsWith(\"late\");\nexport const a = (one: Wording): boolean => isLate({ text: `${one}.` });", READ],
     ["what the adapter added a wording to, searched", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport function a(one: Wording): boolean { let text = \"\"; text += one; return text.includes(\"late\"); }", READ],
     ["wordings the adapter puts in the order of their words", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (all: readonly Wording[]): readonly Wording[] => all.toSorted();", READ],
     ["a wording handed on as anything", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport const a = (): unknown => JSON.stringify(late(\"a\"));", READ],

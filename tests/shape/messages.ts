@@ -4,9 +4,9 @@
 import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { type Signature, SymbolFlags, type Type, TypeFlags } from "typescript/async";
-import { Flow, type From, runtimesCalled } from "./flow.ts";
-import { fileAt, handedOn, holds, isAmbient, isCalled, isFunction, isList, isValue, keyOf, memberNamed, nodesOf, once, overInStatement, ownMembers, partsOf, PROGRAM, reading, shown, type Source, standsIn, takenFrom, type Tree, typeGiven, wordOf } from "./program.ts";
-import { isPlus, textsOf } from "./texts.ts";
+import { Flow, type From, handedTo, runtimesCalled } from "./flow.ts";
+import { fileAt, handedOn, holds, isAmbient, isCalled, isFunction, isList, isValue, keyOf, memberNamed, nodesOf, once, overInStatement, ownMembers, partsOf, PROGRAM, reading, RULES, shown, type Source, standsIn, takenFrom, type Tree, typeGiven, wordOf } from "./program.ts";
+import { isPlus, JOINS, textsOf } from "./texts.ts";
 
 const MESSAGES = ["messages/"];
 const WORDING = `${PROGRAM}messages/wording.ts`;
@@ -21,7 +21,6 @@ const MADE = "a wording is made outside the messages folder";
 const READ = "a wording's words are read";
 
 /** What a rule says and what a message is, whole: a member more could hold words. */
-const RULES = `${PROGRAM}core/rule.ts`;
 const SAID: Readonly<Record<string, readonly string[]>> = { Said: ["rule", "says", "facts"], Message: ["message", "facts"] };
 
 // ---- a sentence, which is a sentence by its words alone: no type tells it from another text, so the words are what is read
@@ -57,11 +56,6 @@ const KEEPS = /^(?:\w*Array\.(?:concat|fill|push|splice|unshift|with)|String\.co
 /** A type a text may have that is put together: one that is a word and no other is not. */
 const ANY_TEXT = TypeFlags.String | TypeFlags.TemplateLiteral;
 
-/** What a function is called with: what stands there, or what is in the list that does. */
-interface Taken {
-  readonly node: Node;
-  readonly deep: 0 | 1;
-}
 /** What the messages are to the rule: what a wording is, and where each value in the program comes from. */
 class Wordings {
   private readonly tree: Tree;
@@ -70,7 +64,7 @@ class Wordings {
   /** The types that are a wording: its own, and the name of any type by which a function that is handed one knows it. */
   private readonly forms: Set<number>;
   /** What each parameter of the adapter's functions is called with. */
-  private readonly givenTo = once(() => this.handedTo());
+  private readonly givenTo = once(() => this.calledWith());
   constructor(flow: Flow, wording: Type) {
     this.tree = flow.tree;
     this.wording = wording;
@@ -97,6 +91,12 @@ class Wordings {
     return null;
   }
 
+  /** Where a function of the program that is called is declared, with its types as they are written there. Null where it is none of the program's. */
+  private async writtenAs({ declaration }: Signature): Promise<{ readonly declared: Node; readonly own: Signature } | null> {
+    const declared = fileAt(this.tree, declaration?.path) === undefined ? undefined : await declaration?.resolve(this.tree.project);
+    return declared === undefined ? null : { declared, own: await this.checker.getSignatureFromDeclaration(declared) };
+  }
+
   // ---- who makes one
 
   /** Where a file outside the folder makes a wording: with what makes one, or by vouching that a text is one. */
@@ -117,12 +117,9 @@ class Wordings {
   private async isToldToGiveOne(node: Node): Promise<boolean> {
     if (!is.isCallExpression(node)) return false;
     const asked = await this.checker.getResolvedSignature(node);
-    const handle = asked.declaration;
-    const source = fileAt(this.tree, handle?.path);
-    if (handle === undefined || source === undefined) return false;
-    const declared = await handle.resolve(this.tree.project);
-    if (declared === undefined) return false;
-    const own = await this.checker.getSignatureFromDeclaration(declared);
+    const called = await this.writtenAs(asked);
+    if (called === null) return false;
+    const { declared, own } = called;
     const given = async (one: Signature): Promise<readonly [vouched: boolean, returned: boolean]> => [await this.names((await this.checker.getTypePredicateOfSignature(one))?.type), await this.names(await one.getReturnType())];
     const [[vouches, gives], [ownVouches, ownGives]] = await Promise.all([given(asked), given(own)]);
     if (vouches && !ownVouches) return true;
@@ -165,12 +162,7 @@ class Wordings {
   /** Notes the types a function has no more than a name for, where a call hands it a wording for one. */
   private async noteTaker(call: Node): Promise<void> {
     if (!is.isCallExpression(call)) return;
-    const handle = (await this.checker.getResolvedSignature(call)).declaration;
-    const source = fileAt(this.tree, handle?.path);
-    if (handle === undefined || source === undefined) return;
-    const declared = await handle.resolve(this.tree.project);
-    if (declared === undefined) return;
-    const taken = await (await this.checker.getSignatureFromDeclaration(declared)).getParameters();
+    const taken = (await (await this.writtenAs(await this.checker.getResolvedSignature(call)))?.own.getParameters()) ?? [];
     for (const [i, one] of [...call.arguments].entries()) {
       const parameter = taken[i] ?? taken.at(-1);
       if (parameter === undefined || !(await this.has(await this.checker.getTypeAtLocation(one)))) continue;
@@ -183,7 +175,7 @@ class Wordings {
   /** Whether the place a wording stands at looks into its words. What writes an answer may put several into one text, and look into none. */
   private async isLookedInto(node: Node, kind: "one" | "list", writes: boolean): Promise<boolean> {
     const up = node.parent;
-    if (writes && (is.isTemplateSpan(up) || isPlus(up) || /^(?:concat|join)$/.test(wordOf(memberNamed(up) ?? up) ?? ""))) return false;
+    if (writes && (is.isTemplateSpan(up) || isPlus(up) || JOINS.test(wordOf(memberNamed(up) ?? up) ?? ""))) return false;
     if (!isALook(node, kind)) return kind === "one" && this.isAskedOf(node);
     if (!is.isBinaryExpression(up)) return true;
     // Whether there is one at all is no look at its words.
@@ -265,7 +257,7 @@ class Wordings {
   }
 
   /** Whether a text of the adapter's is made of wordings, be it by another name, in another function or out of a longer one. */
-  private async isWorded(text: Node, deep: Taken["deep"] = 0, met: readonly [Set<Node>, Set<Node>] = [new Set(), new Set()]): Promise<boolean> {
+  private async isWorded(text: Node, deep: 0 | 1 = 0, met: readonly [Set<Node>, Set<Node>] = [new Set(), new Set()]): Promise<boolean> {
     if (met[deep].has(text)) return false;
     met[deep].add(text);
     const from: readonly From[] = [{ node: text, by: "made" }, ...(await this.flow.of(text, deep))];
@@ -277,23 +269,24 @@ class Wordings {
         : is.isCallExpression(node) ? [...(is.isPropertyAccessExpression(node.expression) ? [node.expression.expression] : []), ...node.arguments] : [];
       const given = declared === undefined ? [] : ((await this.givenTo()).get(declared) ?? []);
       for (const one of pieces) if (await this.isWorded(one, 0, met)) return true;
-      for (const one of given) if (await this.isWorded(one.node, one.deep, met)) return true;
+      // What is asked for may be a member of what was handed over, so what that holds is asked too.
+      for (const one of given) if (await this.isWorded(one, 1, met)) return true;
     }
     return false;
   }
-  private async handedTo(): Promise<ReadonlyMap<Node, readonly Taken[]>> {
-    const all = new Map<Node, readonly Taken[]>();
-    const give = (to: Node, given: readonly Node[], deep: Taken["deep"]): void => void all.set(to, [...(all.get(to) ?? []), ...given.map((node) => ({ node, deep }))]);
+  private async calledWith(): Promise<ReadonlyMap<Node, readonly Node[]>> {
+    const all = new Map<Node, readonly Node[]>();
+    const give = (to: Node, given: readonly Node[]): void => void all.set(to, [...(all.get(to) ?? []), ...given]);
     for (const source of this.tree.program.filter((one) => standsIn(one, ADAPTER))) {
       for (const node of nodesOf(source)) {
         if (!is.isCallExpression(node)) continue;
         for (const called of await this.flow.functionsBehind(node.expression)) {
-          if (is.isFunctionLikeDeclaration(called)) [...called.parameters].forEach((one, i) => give(one, [...node.arguments].slice(i, one.dotDotDotToken === undefined ? i + 1 : undefined), 0));
+          for (const [one, given] of handedTo(called, node.arguments.map((value) => ({ value, deep: 0 })))) give(one, given.map(({ value }) => value));
         }
         // A member that is handed a function calls it with what is in the object it belongs to.
         if (!is.isPropertyAccessExpression(node.expression)) continue;
         for (const handed of node.arguments) {
-          for (const called of await this.flow.functionsBehind(handed)) if (is.isFunctionLikeDeclaration(called)) for (const one of called.parameters) give(one, [node.expression.expression], 1);
+          for (const called of await this.flow.functionsBehind(handed)) if (is.isFunctionLikeDeclaration(called)) for (const one of called.parameters) give(one, [node.expression.expression]);
         }
       }
     }

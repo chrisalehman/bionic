@@ -193,15 +193,17 @@ export class Flow {
 
   /** What a promise that is made here is settled with: what its function hands to either of the two it is given. */
   private async ofPromise(node: Node, bound: Bound, met: Way): Promise<readonly From[]> {
-    const settles = is.isNewExpression(node) ? node.arguments?.[0] : undefined;
-    if (settles === undefined || !isFunction(settles)) return [];
-    const names = parametersOf(settles).flatMap((one) => (is.isParameterDeclaration(one) && is.isIdentifier(one.name) ? [one.name.text] : []));
+    const handed = is.isNewExpression(node) ? node.arguments?.[0] : undefined;
+    if (handed === undefined) return [];
     const found: Node[] = [];
-    const visit = (one: Node): void => {
-      if (is.isCallExpression(one) && is.isIdentifier(one.expression) && names.includes(one.expression.text)) found.push(...one.arguments);
-      one.forEachChild(visit);
-    };
-    visit(settles);
+    for (const settles of await this.functionsBehind(handed, bound, met)) {
+      const names = parametersOf(settles).flatMap((one) => (is.isParameterDeclaration(one) && is.isIdentifier(one.name) ? [one.name.text] : []));
+      const visit = (one: Node): void => {
+        if (is.isCallExpression(one) && is.isIdentifier(one.expression) && names.includes(one.expression.text)) found.push(...one.arguments);
+        one.forEachChild(visit);
+      };
+      visit(settles);
+    }
     return gathered(found, (one) => this.of(one, 0, bound, met));
   }
 
@@ -222,7 +224,7 @@ export class Flow {
       else if (isFunction(one)) found.push({ node: one, by: "made" });
     }
     // What an object was made with is told by where it was made, and not by the name its maker had for it.
-    const isMakers = ({ declared }: From): boolean => declared !== undefined && is.isParameterDeclaration(declared) && is.isConstructorDeclaration(declared.parent) && !functionsOver(node).includes(declared.parent);
+    const isMakers = ({ declared }: From): boolean => declared !== undefined && is.isConstructorDeclaration(declared.parent) && !functionsOver(node).includes(declared.parent);
     return [...found, ...(await this.ofLater(real, deep, bound, beyond))].filter((one) => !isMakers(one));
   }
 
@@ -284,10 +286,10 @@ export class Flow {
   }
   private async callsOf(called: Node): Promise<ReadonlyMap<Node, readonly Later[]> | null> {
     const { parent } = called;
-    if (is.isCallExpression(parent) && parent.expression !== called) {
+    if (is.isCallExpression(parent)) {
       const name = await runtimesCalled(this.tree, parent);
       if (name === null || !isAccess(parent.expression)) return null;
-      const all = [{ value: parent.expression.expression, deep: name.startsWith("Promise") ? 0 : 1 }, ...parent.arguments.flatMap((value) => (value === called ? [] : [{ value, deep: 0 }]))];
+      const all = [{ value: parent.expression.expression, deep: name.startsWith("Promise") ? 0 : 1 }, ...parent.arguments.map((value) => ({ value, deep: 0 }))];
       return new Map(parametersOf(called).map((one) => [one, all]));
     }
     const name = is.isFunctionDeclaration(called) ? called.name : is.isVariableDeclaration(parent) && is.isIdentifier(parent.name) ? parent.name : undefined;
@@ -407,7 +409,7 @@ export class Flow {
 }
 
 /** What a call hands to each parameter of the function it calls. */
-function handedTo(called: Node, args: readonly Later[]): ReadonlyMap<Node, readonly Later[]> {
+export function handedTo(called: Node, args: readonly Later[]): ReadonlyMap<Node, readonly Later[]> {
   return new Map(parametersOf(called).map((one, i) => {
     const spread = args.slice(0, i + 1).find(({ value }) => is.isSpreadElement(value));
     if (is.isParameterDeclaration(one) && one.dotDotDotToken !== undefined) return [one, args.slice(i).map((each) => ({ ...each, deep: each.deep - 1 }))];
