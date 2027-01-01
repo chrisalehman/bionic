@@ -11,6 +11,8 @@ import type { EntryOf } from "../run/types.ts";
 /** What a piece of evidence shows. Walks and reviews have entries of their own. */
 export type EvidenceName =
   | "task" | "landing-check" | "full-test-run" | "criterion" | "release-check"
+  /** The test files that hold to a time passed, run by themselves. */
+  | "timed-test-run"
   /** A test fails that already failed before the run began. */
   | "earlier-failure"
   | "cleanup" | "temporary-files-removed" | "tasks-done"
@@ -39,7 +41,9 @@ export interface Criterion {
 export type CriterionState =
   | { readonly is: "not-shown" }
   | { readonly is: "shown" | "failed"; readonly by: Evidence | Walk }
-  | { readonly is: "waived"; readonly by: EntryOf<RunEntry, "waiver-given"> };
+  | { readonly is: "waived"; readonly by: EntryOf<RunEntry, "waiver-given"> }
+  /** A review found it not met, and no later review has answered that since a fix. No evidence does. */
+  | { readonly is: "refuted"; readonly by: Review };
 
 /** A recorded pass through the real program. */
 export interface Walk extends EntryOf<RunEntry, "walk-recorded"> {}

@@ -127,6 +127,17 @@ describe("DIRECTION", () => {
   });
 });
 
+describe("COMMIT", () => {
+  test("a commit is kept by its whole name alone: one named by a branch or shortened is a damaged line", () => {
+    const named = entries.flatMap((whole, index) => ("commit" in whole.entry && whole.entry.commit !== null ? [{ index, whole, commit: whole.entry.commit }] : []));
+    expect(named.length).toBeGreaterThan(5);
+    for (const { index, whole, commit } of named) {
+      for (const moves of ["main", "HEAD", commit.slice(0, 12)]) expect(without(index, withMember("commit", moves))).toEqual(lostAt(index, whole, "entry.commit"));
+      expect(without(index, withMember("commit", "1".repeat(40))).damaged).toEqual([]);
+    }
+  });
+});
+
 describe("TAKEN-BACK", () => {
   const at = (kind: Kind): readonly number[] => entries.flatMap(({ entry }, index) => (entry.kind === kind ? [index] : []));
   const first = <K extends Kind>(kind: K): Of<K> => {
