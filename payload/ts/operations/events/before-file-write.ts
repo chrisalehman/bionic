@@ -20,6 +20,7 @@ import {
   decisionRecordsAreThere, designIsStated, documentHasAHead, documentHasContent, documentOpensOnItsGoal, documentStandsInItsFolder, headHasItsSettings, headIsUnderstood, planHoldsNoState,
   planIsWrittenInTheMainCheckout, requirementsStandUnderThemes, settingChoiceIsRecorded,
 } from "../../domain/plan/document-rules.ts";
+import { readHeader } from "../../domain/plan/header.ts";
 import { readPlan } from "../../domain/plan/reader.ts";
 import {
   correctionFollowsTheMerge, criterionNamesATaskOfThePlan, filePatternHasNoBracket, noCircleOfWaits, questionsAreAReviews, taskHasAKind, taskHasAnIdOfItsOwn, taskHasAStep, taskRowFitsItsColumns,
@@ -264,11 +265,11 @@ function askedBy(text: string): { readonly asks: boolean; readonly commands: Non
 
 // ---- the documents of a run
 
-const isRuns = (name: string): boolean => /\.(?:plan|spec|requirements)\.md$|^(?:continuation|adr-).*\.md$/s.test(name);
+const isRuns = (name: string): boolean => [".plan.md", ".spec.md", ".requirements.md"].some((ending) => name.endsWith(ending)) || /^(?:continuation|adr-).*\.md$/s.test(name);
 const isPlan = (name: string): boolean => name.endsWith(".plan.md");
 const isRecord = (name: string): boolean => name.startsWith("adr-");
 /** The folders of a run's documents. */
-const KINDS = ["specs", "plans", "adrs", "incidents"];
+const KINDS = ["specs/", "plans/", "adrs/", "incidents/"];
 
 type Written = Pick<NonNullable<Found["active"]>, "place" | "document" | "newPlan">;
 /**
@@ -278,7 +279,8 @@ type Written = Pick<NonNullable<Found["active"]>, "place" | "document" | "newPla
 async function documentWritten(write: ReportedWrite, at: Place, store: Store): Promise<Written | null> {
   const { path, spots: [real], checkout: { main } } = at;
   for (const spot of new Set([pathIn(ledTo(folderOf(path)), nameIn(path)), real])) {
-    const found = await documentIn(namedFrom(main, spot) ?? spot, write, at, store);
+    const named = [main, "/"].map((folder) => namedFrom(folder, spot, [".bionic"])).find((one) => one !== null) ?? spot;
+    const found = await documentIn(named, write, at, store);
     if (found !== null && (found.document !== null || found.place?.stands !== "there")) return found;
   }
   return null;
@@ -292,7 +294,7 @@ async function documentIn(spot: string, write: ReportedWrite, at: Place, store: 
 
   const [kind = "", ...below] = namedFrom(docs, spot, KINDS)?.slice(docs.length + 1).split("/") ?? [];
   const isUnder = kind !== "";
-  if (isUnder && !(KINDS.includes(kind) && isRuns(name))) return null;
+  if (isUnder && !(KINDS.includes(`${kind}/`) && isRuns(name))) return null;
 
   const present = await textAt(path);
   const then = present === null && change.how !== "whole" ? null : changed(change, present ?? "");
@@ -366,7 +368,7 @@ async function judged(write: ReportedWrite, { path, checkout }: Place, { name, t
 }
 
 /** Where a path in a document's head leads: into the folder of documents by the name of one of its folders, and otherwise into the project. */
-const pointedFrom = (pointer: string, main: string): string => pathIn([...KINDS, "record"].some((one) => pointer.startsWith(`${one}/`)) ? pathIn(main, ".bionic/docs") : main, pointer);
+const pointedFrom = (pointer: string, main: string): string => pathIn([...KINDS, "record/"].some((one) => pointer.startsWith(one)) ? pathIn(main, ".bionic/docs") : main, pointer);
 
 interface PlanText {
   readonly file: string;
@@ -387,9 +389,10 @@ async function planWritten({ file, document, present, at, pointsTo }: PlanText, 
 }
 
 /** The page a plan names as its design, and where none is there the one that stands for it among the designs, in the same folder and by the same name. */
-async function designOf({ head: { values: { spec } } }: WrittenDocument, plan: string, pointsTo: PlanText["pointsTo"]): Promise<WrittenDocument | null> {
+async function designOf(document: WrittenDocument, plan: string, pointsTo: PlanText["pointsTo"]): Promise<WrittenDocument | null> {
+  const { header: { design } } = readHeader(document);
   const [folder, name] = [folderOf(plan), nameIn(plan).slice(0, -".plan.md".length)];
-  return (spec === null ? null : await documentAt(pointsTo(spec))) ?? documentAt(pathIn(folderOf(folderOf(folder)), `specs/${nameIn(folder)}/${name}.spec.md`));
+  return (design === null ? null : await documentAt(pointsTo(design))) ?? documentAt(pathIn(folderOf(folderOf(folder)), `specs/${nameIn(folder)}/${name}.spec.md`));
 }
 
 /** The run that was begun for a plan, whichever session directs it. */

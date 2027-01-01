@@ -243,6 +243,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "a page of another name beside the plans": { path: `${DOCS}/plans/w<k>.md`, change: "", shell: null },
   "a plan among the records": { path: `${DOCS}/record/w<k>.plan.md`, change: "", shell: null },
   "a plan with no head in a session that is not active": { path: PLAN, change: "no head\n", inactive: true, shell: null },
+  "a page of a worktree's copy that is not there yet, in another case": { path: `${W2}/.Bionic/docs/record/w<k>.md`, change: "It is dug.\n", refused: inFolder(`${W2}/.Bionic/docs/record/w<k>.md`, "in-another-copy"), shell: null },
   "a page of a worktree's copy through a link of another name": {
     path: `${PROJECT}/page<k>.md`, links: { [`${PROJECT}/page<k>.md`]: `${W1}/.bionic/docs/record/w<k>.md` }, change: "It is dug.\n", files: { [`${W1}/.bionic/docs/record/w<k>.md`]: "It is not.\n" }, refused: inFolder(`${PROJECT}/page<k>.md`, "in-another-copy"), shell: null,
   },
@@ -381,6 +382,7 @@ const DIFFERENT: Readonly<Record<string, string>> = {
   "a memory file by a path that goes up from a link": SAME_PLACE,
   "a plan through a link of another name": SAME_PLACE,
   "a page of a worktree's copy through a link of another name": SAME_PLACE,
+  "a page of a worktree's copy that is not there yet, in another case": SAME_PLACE,
   "a plan that stands, by its name in another case": SAME_PLACE,
   "a design whose head leaves out the language": "only a plan owes the settings of the project",
   "the same where the plan names a design of another name": "the design is the page the plan names, and the shell looked for one by the plan's own name",
