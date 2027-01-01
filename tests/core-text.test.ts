@@ -7,6 +7,7 @@ import type { FactValue } from "../payload/ts/core/rule.ts";
 import { commandsOf, readOf, type Word } from "../payload/ts/core/command-words.ts";
 import { maskCommand, type MaskedText, maskPage } from "../payload/ts/core/mask.ts";
 import { type Digest, digestOf, digestOfValue } from "../payload/ts/core/text/digest.ts";
+import { short } from "../payload/ts/core/text/commit.ts";
 import { type Json, jsonFile, jsonLine } from "../payload/ts/core/text/json.ts";
 import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
@@ -504,6 +505,14 @@ describe("PATHS", () => {
   });
   test("the name in a path is its last part, and a path that ends in a slash has none", () => {
     for (const [path, name] of [["a.md", "a.md"], ["/a/b c.md", "b c.md"], ["a//b", "b"], ["a/.b", ".b"], ["a/", ""], ["", ""]] as const) expect({ path, name: nameIn(path) }).toEqual({ path, name });
+  });
+});
+
+// ---- a commit
+
+describe("SHORT-COMMIT", () => {
+  test("a commit is shown by its first twelve characters, and nothing as nothing", () => {
+    expect([short("0123456789abcdef0123456789abcdef01234567"), short("")]).toEqual(["0123456789ab", ""]);
   });
 });
 
