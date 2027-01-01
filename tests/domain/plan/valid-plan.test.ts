@@ -66,7 +66,7 @@ rule(documentHasContent, wordings["document-has-content"], [
 
 rule(documentHasAHead, wordings["document-has-a-head"], [
   ["a document that begins with no head", { file: FILE, document: documentOf("# The pond\n---\nintent: build\n---\n") }, { file: FILE }, [FILE, "intent", "---"]],
-], [["a document with a head", { file: FILE, document: headed([]) }]]);
+], [["a document with a head", { file: FILE, document: headed([]) }], ["one whose head says a thing twice", { file: FILE, document: headed(["intent: build", "intent: tune"]) }]]);
 
 const ASKED = ["governing-skill: planning", "intent: build", "rigor: single", "scale: task"];
 const OF_A_PLAN = ["surface_type: cli", "language: none", "has_ui:", "multi_agent: true", "deploy_target: none", "model_plan: -"];
@@ -105,6 +105,9 @@ rule(settingChoiceIsRecorded, wordings["setting-choice-is-recorded"], [
   }, { settings: ["regression", "rigor", "design-interview", "design-waived"], chosen: ["", "", "", ""], by: ["", "", "", ""], on: ["", "", "", ""] }, ["regression", "no choice"]],
   ["a line that is not what the newest choice says", { plan: headed(["regression: no", "regression-override: by Ada on 2026-12-31"]), design: null, chosen: [{ ...ENDED, value: "no" }, ENDED] },
     { settings: ["regression"], chosen: ["end"], by: ["Ada"], on: ["2026-12-31"] }, ["regression: end", "regression-override: by Ada on 2026-12-31"]],
+  ["a line that names another than who chose", { plan: headed(["regression: end", "regression-override: by Ben on 2026-12-31"]), design: null, chosen: [ENDED] }, { settings: ["regression"], chosen: ["end"], by: ["Ada"], on: ["2026-12-31"] }, ["by Ada"]],
+  ["a design said to be waived where the choice was to hold it", { plan: headed([]), design: headed(["design-waived: by Ada on 2026-12-31"]), chosen: [{ ...ENDED, setting: "design-waived", value: "held" }] },
+    { settings: ["design-waived"], chosen: ["held"], by: ["Ada"], on: ["2026-12-31"] }, ["design-waived"]],
 ], [
   ["lines that say what was chosen", {
     plan: headed(["regression: end", "regression-override: by Ada on 2026-12-31", "design-interview: false by Ada on 2026-12-31"]), design: headed(["design-waived: by Ada on 2026-12-31"]),
@@ -122,6 +125,7 @@ rule(documentHasAGoal, wordings["document-has-a-goal"], [
 rule(documentOpensOnItsGoal, wordings["document-opens-on-its-goal"], [
   ["a document whose first section is another", { file: FILE, document: headed(["scale: wave"], "# The pond", "## Tasks", "## Goal", "Dig.") }, { file: FILE, wrong: "not-first" }, ["first"]],
   ["one with no section", { file: FILE, document: headed(["scale: epic"]) }, { file: FILE, wrong: "not-first" }, ["first"]],
+  ["one whose first section begins with the same letters", { file: FILE, document: headed(["scale: wave"], "## Goals", "Dig.") }, { file: FILE, wrong: "not-first" }, ["first"]],
   ["a goal with nothing under it but a block of code", { file: FILE, document: headed(["scale: wave"], "## Goal", "", "```", "dig", "```", "## Tasks", "Dig.") }, { file: FILE, wrong: "empty" }, ["says nothing"]],
 ], [
   ["a goal that says something, under a longer title", { file: FILE, document: headed(["scale: wave"], "# The pond", "## Goal of the wave", "", "Dig.") }],
@@ -131,13 +135,13 @@ rule(documentOpensOnItsGoal, wordings["document-opens-on-its-goal"], [
 
 const sourced = (...lines: readonly string[]): WrittenDocument => headed(["scale: wave"], "## Water", "### REQ-1 — Deep", ...lines, "### REQ-2 — Wide", "provenance: asked", "- AC-2.1 It is wide.");
 rule(requirementSaysWhereItComesFrom, wordings["requirement-says-where-it-comes-from"], [
-  ["a requirement without the line, and one whose line says nothing", { document: headed([], "### REQ-1 — Deep", "Deep.", "### REQ-2", "provenance: ``", "### REQ-3", "provenance: asked") }, { requirements: ["REQ-1", "REQ-2"] }, ["REQ-1, REQ-2", "provenance:"]],
-], [["requirements that each say it", { document: sourced("It is deep.", "provenance: asked") }], ["a document with no requirement", { document: headed([], "### REQUIREMENT") }]]);
+  ["a requirement without the line, and one whose line says nothing", { document: headed([], "### REQ-1 — Deep", "Deep.", "### REQ-2", "provenance: ``", "### REQ-3", "provenance: asked", "### REQ-4", "provenance: asked", "provenance:") }, { requirements: ["REQ-1", "REQ-2", "REQ-4"] }, ["REQ-1, REQ-2, REQ-4", "provenance:"]],
+], [["requirements that each say it", { document: sourced("It is deep.", "provenance: asked") }], ["a document with no requirement", { document: headed([], "### REQUIREMENT", "## REQ-1") }]]);
 
 rule(requirementNamesItsIssues, wordings["requirement-names-its-issues"], [
   ["an issue line that does not follow where the requirement comes from", { document: sourced("provenance: asked", "", "issues: 4") }, { requirements: ["REQ-1"], wrong: ["place"], found: ["4"] }, ["REQ-1", "directly after"]],
   ["one that holds more than numbers", { document: sourced("provenance: asked", "issues: #4 in part") }, { requirements: ["REQ-1"], wrong: ["words"], found: ["#4 in part"] }, ["“#4 in part”", "in part"]],
-], [["numbers, some in part", { document: sourced("provenance: asked", "issues: 4, 5 in part ,6") }], ["no such line", { document: sourced("provenance: asked") }]]);
+], [["numbers, some in part", { document: sourced("provenance: asked", "issues: 4 in part, 5 in part ,6") }], ["no such line", { document: sourced("provenance: asked") }]]);
 
 const themed = (...lines: readonly string[]): { readonly file: string; readonly document: WrittenDocument } => ({ file: FILE, document: headed(["scale: wave"], "## Goal", "Dig.", ...lines) });
 const theme = (name: string, opens = "So that it holds water."): readonly string[] => [`## ${name}`, "", opens, `### REQ-${name} — It is so`];
@@ -145,24 +149,27 @@ rule(requirementsStandUnderThemes, wordings["requirements-stand-under-themes"], 
   ["a requirement above every section", { file: FILE, document: headed(["scale: wave"], "### REQ-1 — Deep") }, { file: FILE, wrong: "under-none", of: "REQ-1" }, ["REQ-1", "under no section"]],
   ["one in a flat list", themed("## Requirements of it", "### REQ-1 — Deep"), { file: FILE, wrong: "in-a-list", of: "REQ-1" }, ["REQ-1", "theme"]],
   ["a theme that opens on no sentence", themed(...theme("A"), ...theme("B", "- deep."), ...theme("C")), { file: FILE, wrong: "no-sentence", of: "B" }, ["“B”", "sentence"]],
+  ...["1. It is deep.", "depth: it is deep.", "It is deep"].map((opens) => [`a theme that opens on “${opens}”`, themed(...theme("A"), ...theme("B", opens), ...theme("C")), { file: FILE, wrong: "no-sentence", of: "B" }, ["“B”"]] as const),
   ["a theme that opens on a heading", themed(...theme("A"), "## B", "### Depth", "Deep.", "### REQ-2", ...theme("C")), { file: FILE, wrong: "no-sentence", of: "B" }, ["“B”"]],
   ["two themes", themed(...theme("A"), ...theme("B")), { file: FILE, wrong: "count", of: "2" }, ["2", "three to six"]],
   ["seven themes", themed(...["A", "B", "C", "D", "E", "F", "G"].flatMap((name) => theme(name))), { file: FILE, wrong: "count", of: "7" }, ["7"]],
 ], [
   ["three themes with a sentence each, one of them in two parts", themed(...theme("A"), ...theme("B", "Is it wide?"), ...theme("C"), ...theme("A"))],
+  ["one that is taken up again with no sentence", themed(...theme("A"), ...theme("B"), ...theme("C"), "## A", "### REQ-9")],
+  ["six themes", themed(...["A", "B", "C", "D", "E", "F"].flatMap((name) => theme(name)))],
   ["requirements of the smallest scale", { file: FILE, document: headed(["scale: task"], "### REQ-1") }],
   ["a document that has no requirement yet", themed("## A")],
 ]);
 
 const designed = (...lines: readonly string[]): WrittenDocument => headed(["scale: wave"], "## Goal", "Dig.", "## Design", ...lines);
 rule(decisionNamesWhatItServes, wordings["decision-names-what-it-serves"], [
-  ["a decision with no number, or none of what it serves", { document: designed("### 2. Component boundaries", "- **Dig by hand.** It is", "  cheap (D1).", "- Fill by `rain` (D2; REQ-1)", "", "  and more", "- One two three four five six seven eight nine ten eleven") },
-    { decisions: ["Dig by hand. It is cheap (D1).", "One two three four five six seven eight nine ten"] }, ["Dig by hand", "(D<n>; REQ-"]],
-], [["decisions that say it, and a list elsewhere", { document: designed("- no decision", "### Component boundaries and interfaces", "- Dig", "  (D1; REQ-1, REQ-2).", "text", "### Risks", "- it rains") }]]);
+  ["a decision with no number, or none of what it serves", { document: designed("### 2. Component boundaries", "- **Dig by hand.** It is", "  cheap (D1).", "- Fill by `rain` (D2; REQ-1)", "- Cover it", "", "  (D3; REQ-1)", "- One two three four five six seven eight nine ten eleven") },
+    { decisions: ["Dig by hand. It is cheap (D1).", "Cover it", "One two three four five six seven eight nine ten"] }, ["Dig by hand", "(D<n>; REQ-"]],
+], [["decisions that say it, and a list elsewhere", { document: designed("- no decision", "### Component boundaries and interfaces", "- Dig", "  (D1; REQ-1, REQ-2).", "text", "```", "- Dig", "```", "### Risks", "- it rains") }]]);
 
 rule(recordNamesItsDecision, wordings["record-names-its-decision"], [
   ["a decision record that names no decision", { document: designed("### ADR pointers", "- `adrs/adr-0001.md` says why", "- `adrs/adr-0002.md` (D2)") }, { records: ["adrs/adr-0001.md"] }, ["adrs/adr-0001.md", "(D<n>)"]],
-], [["records that name theirs, and a line that names no record", { document: designed("### ADR pointers", "- `adrs/adr-0001.md`", "  (D1, D2)", "- none yet") }]]);
+], [["records that name theirs, and a line that names no record", { document: designed("### ADR pointers", "- `adrs/adr-0001.md`", "  (D1, D2)", "- none yet, see `risks.md`") }]]);
 
 rule(designHasItsTableOfTests, wordings["design-has-its-table-of-tests"], [
   ["a design without the section", { document: designed() }, { scale: "wave" }, ["## Test design"]],
@@ -173,9 +180,10 @@ rule(rowNamesItsCriterion, wordings["row-names-its-criterion"], [
   ["a row whose criterion is words, and one that has none", { document: withTests(TESTED, ["REQ-1", "Dig", "it is deep", "unit", "a.ts § B", "x"], ["REQ-1", "Dig", "", "unit", "a.ts § B", "x"]) }, { lines: ["11", "12"], found: ["it is deep", ""] }, ["line 11", "“it is deep”"]],
 ], [["rows that name one or several", { document: withTests(TESTED, ["REQ-1", "Dig", "AC-1.2, AC-1.3", "unit", "a.ts § B", "x"]) }], ["a design with no table", { document: designed() }]]);
 
+const NO_TESTS = [["AC-1", "the depth"], ["AC-2, AC-3", "a.ts § ` `"], ["AC-4", "-x.y § B"], ["AC-5", "pond § B"], ["AC-6", "a.ts § → T4"], ["AC-7", "a.ts §, then"], ["AC-8", "a.ts §§"]] as const;
 rule(criterionNamesItsTest, wordings["criterion-names-its-test"], [
-  ["a test that is no file, one with no title, and a file that is none", { document: withTests(["R", "a", "AC-1", "unit", "the depth", "x"], ["R", "a", "AC-2, AC-3", "T1", "a.ts § ` `", "x"], ["R", "a", "AC-4", "live", "-x.y § B", "x"]) },
-    { criteria: ["AC-1", "AC-2, AC-3", "AC-4"], found: ["the depth", "a.ts § ` `", "-x.y § B"] }, ["AC-2, AC-3", "“the depth”", "§"]],
+  ["a test that is no file, those with no title, and files that are none", { document: withTests(...NO_TESTS.map(([criterion, found]) => ["R", "a", criterion, "unit", found, "x"])) },
+    { criteria: NO_TESTS.map(([criterion]) => criterion), found: NO_TESTS.map(([, found]) => found) }, ["AC-2, AC-3", "“the depth”", "§"]],
 ], [
   ["a test that stands, a new one and one a person makes", { document: withTests(TESTED, ["R", "a", "AC-2", "unit", "run `a.ts` new § B", "x"], ["R", "a", "AC-3", "Human", "Ada", "x"], ["R", "a", "AC-4", "t4", "Ada", "x"]) }],
   ["a row that names no criterion, which is told of by itself", { document: withTests(["R", "a", "it is deep", "unit", "nothing", "x"]) }],
@@ -194,6 +202,7 @@ rule(designIsStated, wordings["design-is-stated"], [
 ], [
   ["a page with its design", { file: FILE, document: headed(["scale: wave"], "## Design"), pointed: null }],
   ["a file that has it", { file: FILE, document: headed(POINTED), pointed: { file: "/a/specs/pond.md", document: headed([], "## Design") } }],
+  ["one whose name holds two dots", { file: FILE, document: headed(["scale: wave", "design: specs/a..b.md"]), pointed: { file: "/a/specs/a..b.md", document: headed([], "## Design") } }],
   ["a design that is waived, whatever else it says", { file: FILE, document: headed(["scale: wave", "design-waived: by Ada", "design: ../x"]), pointed: null }],
   ["a page of the smallest scale", { file: FILE, document: headed(["scale: task"]), pointed: null }],
 ]);
@@ -203,10 +212,13 @@ const THERE = { stated: "adrs/adr-0001.md", file: "/a/adrs/adr-0001.md", isThere
 rule(decisionRecordsAreThere, wordings["decision-records-are-there"], [
   ["a record that is not there and a path that climbs out", { file: FILE, document: ofRecords("3", "adrs/adr-0001.md", "adrs/../adr-0002.md", "adrs/adr-0003.md"), found: [THERE, { stated: "adrs/adr-0003.md", file: "/a/adrs/adr-0003.md", isThere: false }] },
     { file: FILE, records: ["adrs/../adr-0002.md", "adrs/adr-0003.md"], wrong: ["climbs", "absent"], leadTo: ["", "/a/adrs/adr-0003.md"] }, ["adrs/../adr-0002.md", "/a/adrs/adr-0003.md"]],
+  ["one that climbs out to a file that is there, and one that was not looked for", { file: FILE, document: ofRecords("4", "../adr-0002.md", "adrs/adr-0004.md"), found: [{ stated: "../adr-0002.md", file: "/a/adr-0002.md", isThere: true }] },
+    { file: FILE, records: ["../adr-0002.md", "adrs/adr-0004.md"], wrong: ["climbs", "absent"], leadTo: ["", ""] }, ["../adr-0002.md", "adrs/adr-0004.md"]],
 ], [
   ["records that are there", { file: FILE, document: ofRecords("3", "adrs/adr-0001.md"), found: [THERE] }],
   ["a page before the plan, whose records may still be written", { file: FILE, document: ofRecords("2", "adrs/adr-0003.md"), found: [] }],
   ["a page that names none", { file: FILE, document: headed(["scale: wave", "sdlc-step: 4"]), found: [] }],
+  ["a page that does not say its step", { file: FILE, document: headed(["scale: wave", "adrs: adrs/adr-0003.md"]), found: [] }],
 ]);
 
 rule(architectureIsCalled, wordings["architecture-is-called"], [
@@ -215,13 +227,15 @@ rule(architectureIsCalled, wordings["architecture-is-called"], [
 ], [["a plan that says both", { document: headed(["architecture: exempt", "architecture-reason: one file"]) }]]);
 
 const OWES_ONE = headed(["architecture: required"]);
-const ARCHITECTURE = ["### Architecture", "", "- **Parts** — a pond", "  and a pipe", "- Changes: the pipe", "", "**Connections** - water", "", "Surfaces. none: it is under ground", "* Data -- its depth"];
+const ARCHITECTURE = ["### Architecture", "", "- **Parts** — a pond", "  and a pipe", "- Changes:", "- the pipe", "", "**Connections** - water", "", "Surfaces. none: it is under ground", "* Data -- its depth"];
 rule(architectureStatesItsParts, wordings["architecture-states-its-parts"], [
   ["a design that states none", { plan: OWES_ONE, design: designed("### Architecture"), pointed: null }, { missing: ["Parts", "Changes", "Connections", "Surfaces", "Data"], hasSection: false }, ["### Architecture", "Parts, Changes"]],
   ["one that leaves parts out, or says none of them", { plan: OWES_ONE, design: designed("### Architecture", "- Parts: . .", "- Changes — None.", "- Data: x"), pointed: null }, { missing: ["Parts", "Changes", "Connections", "Surfaces"], hasSection: true }, ["Parts, Changes, Connections, Surfaces"]],
+  ["one that names a part in the words of another", { plan: OWES_ONE, design: designed(...ARCHITECTURE.slice(0, -1), "", "  Data: its depth"), pointed: null }, { missing: ["Data"], hasSection: true }, ["Data"]],
 ], [
   ["a design that states each", { plan: OWES_ONE, design: designed(...ARCHITECTURE), pointed: null }],
   ["a design whose file states each", { plan: OWES_ONE, design: designed(), pointed: designed(...ARCHITECTURE) }],
+  ["a design that states each, whose file states none", { plan: OWES_ONE, design: designed(...ARCHITECTURE), pointed: designed() }],
   ["a plan that owes none", { plan: headed(["architecture: exempt"]), design: designed(), pointed: null }],
 ]);
 
@@ -266,7 +280,7 @@ rule(taskWaitsForWhatIsThere, wordings["task-waits-for-what-is-there"], [
 ], [["a task, an approval and something outside", withTasks({ deps: "T2, approval:plan, ext:dns" }, { id: "T2" })]]);
 
 rule(correctionFollowsTheMerge, wordings["correction-follows-the-merge"], [
-  ["a correction before the merge", withTasks({ kind: "correction", step: "4" }), { tasks: ["T1"] }, ["T1", "step 8"]],
+  ["a correction before the merge, and one after the close", withTasks({ kind: "correction", step: "4" }, { id: "T2", kind: "correction", step: "9" }), { tasks: ["T1", "T2"] }, ["T1, T2", "step 8"]],
 ], [["a correction after it", withTasks({ kind: "correction", step: "8" }, { id: "T2" })]]);
 
 rule(filePatternHasNoBracket, wordings["file-pattern-has-no-bracket"], [
@@ -297,8 +311,12 @@ rule(tasksKeepTheirOrder, wordings["tasks-keep-their-order"], [
   ["a release before the review", after({}, THE_RELEASE, { ...A_REVIEW, step: "8" }), { tasks: ["T3"], are: ["release"], of: ["T2"], is: ["review"] }, ["T3", "T2", "step 7"]],
   ["a release that landed before a review that reads earlier work too", after({ landed: ids("T4", "T3") }, { id: "T4" }, THE_RELEASE, { ...A_REVIEW, step: "8", deps: "T4" }), { tasks: ["T3"], are: ["release"], of: ["T2"], is: ["review"] }, ["T3"]],
   ["one before a review that names no work", after({ landed: ids("T3") }, THE_RELEASE, { ...A_REVIEW, step: "8", deps: "approval:plan" }), { tasks: ["T3"], are: ["release"], of: ["T2"], is: ["review"] }, ["T3"]],
+  ["one that has not landed, before a review of work that has", after({ landed: ids("T4") }, { id: "T4" }, THE_RELEASE, { ...A_REVIEW, step: "8", deps: "T4" }), { tasks: ["T3"], are: ["release"], of: ["T2"], is: ["review"] }, ["T3"]],
+  ["one before a review that waits for itself", after({ landed: ids("T3") }, THE_RELEASE, { ...A_REVIEW, step: "8", deps: "T2" }), { tasks: ["T3"], are: ["release"], of: ["T2"], is: ["review"] }, ["T3"]],
+  ["one before a review of work that was dropped", after({ landed: ids("T3"), dropped: ids("T4") }, { id: "T4" }, THE_RELEASE, { ...A_REVIEW, step: "8", deps: "T4" }), { tasks: ["T3"], are: ["release"], of: ["T2"], is: ["review"] }, ["T3"]],
 ], [
   ["tests, then the review, then the release", after({}, A_TEST, A_REVIEW, THE_RELEASE)],
+  ["a test above a review, at one step", after({}, { ...A_TEST, step: "6" }, A_REVIEW)],
   ["a review of work that landed after the release", after({ landed: ids("T3", "T4") }, { id: "T4" }, { id: "T5" }, THE_RELEASE, { ...A_REVIEW, step: "8", deps: "T4, T5, approval:plan" })],
   ["a pair of which both are done", after({ landed: ids("T1", "T2") }, ...swapped)],
   ["a pair of which one was dropped", after({ dropped: ids("T2") }, ...swapped)],
@@ -314,6 +332,8 @@ rule(noCircleOfWaits, wordings["no-circle-of-waits"], [
 ], [
   ["tasks that follow each other", after({}, { files: "a.lock!" }, { id: "T2", deps: "T1", files: "a.lock" })],
   ["a circle one of whose tasks is begun", after({ begun: ids("T1") }, { deps: "T2" }, { id: "T2", deps: "T1" })],
+  ["a circle one of whose tasks has landed, and one where one was dropped", after({ landed: ids("T1"), dropped: ids("T3") }, { deps: "T2" }, { id: "T2", deps: "T1" }, { id: "T3", deps: "T4" }, { id: "T4", deps: "T3" })],
+  ["a task that waits for a review, which reads the code as it then is", after({}, { deps: "T2", files: "src/a.ts" }, A_REVIEW)],
   ["a file git can merge", after({}, { deps: "T2", files: "a.ts" }, { id: "T2", files: "a.ts" })],
 ]);
 
@@ -329,18 +349,23 @@ rule(criterionSaysHowItIsTested, wordings["criterion-says-how-it-is-tested"], [
   ["a type there is none of, and no fault", ofTests(["R", "a", "AC-1, AC-2", "manual", "x", "—"], ["R", "a", "AC-1", "no", "x", ""], ["R", "a", "AC-3", "t5", "x", "y"]), {
     criteria: ["AC-1", "AC-1", "AC-2", "AC-2", "AC-3"], wrong: ["type", "fault", "type", "fault", "type"], found: ["manual", "—", "manual", "—", "t5"],
   }, ["AC-1", "“manual”", "static, unit, hermetic, live, human, measure", "Fails when"]],
-], [["each type by its word and by its number", ofTests(...["static", "Unit", "hermetic", "live", "human", "measure", "T0", "t4"].map((type, at) => ["R", "a", `AC-${at}`, type, "x", "y"]))]]);
+], [["each type by its word and by its number", ofTests(...["static", "Unit", "hermetic", "live", "human", "measure", "T0", "t4"].map((type, at) => ["R", "a", `AC-${at}`, type, "x", "y"]))], ["a plan with a table of its own, whatever its design says", { plan: withTests(TESTED), design: withTests(["R", "a", "AC-1", "manual", "x", ""]) }]]);
 
 rule(walkIsPlanned, wordings["walk-is-planned"], [["a plan that owes a walk and has none", planOf(["walk: required"], ...tasks([{}])), { walk: "required" }, ["walk: exempt"]]], [
   ["one with a walk", planOf(["walk: required"], ...tasks([{ kind: "walk" }]))], ["one that owes none", planOf(["walk: exempt"], ...tasks([{}]))],
 ]);
 
+const EACH_WRITES = "record/a.md, .bionic/a.md, adrs/a.md, tests/CENSUS.md, tests/timing.tsv";
 rule(waitOnASharedFileSaysWhy, wordings["wait-on-a-shared-file-says-why"], [
   ["a wait on a task that writes the same file", withTasks({ files: "src/*.ts" }, { id: "T2", deps: "T1", files: "src/a.ts" }), { tasks: ["T2"], waitFor: ["T1"] }, ["T2", "T1", "waits-row:"]],
+  ["one that says why and then nothing", withTasks({ files: "src/a.ts" }, { id: "T2", deps: "T1", files: "src/a.ts", task: "Fill · waits-row:  · adds: 3" }), { tasks: ["T2"], waitFor: ["T1"] }, ["T2"]],
+  ...([["src/pond/", "src/pond/a.ts"], ["src/pond", "src/pond/a.ts"], ["a.ts", "src/a.ts"], ["src/a.ts", "a.ts"], ["src/?.ts", "src/a.ts"], ["src/*.ts", "src/a*"]] as const)
+    .map(([files, other]) => [`one where ${files} may name the file of ${other}`, withTasks({ files }, { id: "T2", deps: "T1", files: other }), { tasks: ["T2"], waitFor: ["T1"] }, ["T2"]] as const),
 ], [
   ["one that says why", withTasks({ files: "src/a.ts" }, { id: "T2", deps: "T1", files: "src/a.ts", task: "Fill · waits-row: its depth" })],
   ["one on a task that writes other files", withTasks({ files: "src/a.ts" }, { id: "T2", deps: "T1", files: "src/b.ts" })],
-  ["one over a document, or a list every test changes", withTasks({ files: "record/a.md, tests/CENSUS.md" }, { id: "T2", deps: "T1", files: "record/a.md, tests/CENSUS.md" })],
+  ["one on a task whose file begins as its own does", withTasks({ files: "src/po, src/*.ts" }, { id: "T2", deps: "T1", files: "src/pond/a.js, src/b.js" })],
+  ["one over a document, or a list every test changes", withTasks({ files: EACH_WRITES }, { id: "T2", deps: "T1", files: EACH_WRITES })],
   ["one on a file git cannot merge, which is reason enough", withTasks({ files: "src/a.lock" }, { id: "T2", deps: "T1", files: "src/a.lock!" })],
   ["tasks that share a file and do not wait", withTasks({ files: "src/a.ts" }, { id: "T2", files: "src/a.ts" })],
   ["waits in a circle, which is told of by itself", withTasks({ files: "src/a.ts", deps: "T2" }, { id: "T2", deps: "T1", files: "src/a.ts" })],
@@ -352,7 +377,8 @@ rule(filesArePaths, wordings["files-are-paths"], [
 
 const reuse = (words: string, kind = "build"): PlanText => planOf([], ...tasks([{ kind }]), "## T1 — Dig", "", ...words.split("\n"));
 rule(taskSaysWhatItReuses, wordings["task-says-what-it-reuses"], [
-  ["a task that builds and has no section", withTasks({}, { id: "T2", kind: "doc" }), { tasks: ["T1"] }, ["T1", "searched '<pattern>' in <paths>"]],
+  ["a build, a test and a correction with no section", withTasks({}, { id: "T2", kind: "doc" }, { id: "T3", kind: "test" }, { id: "T4", kind: "correction", step: "8" }), { tasks: ["T1", "T3", "T4"] }, ["T1, T3, T4", "searched '<pattern>' in <paths>"]],
+  ["a search for a mark alone", reuse("reuse: searched '-' in src · reused a.ts"), { tasks: ["T1"] }, ["T1"]],
   ["a form nobody filled in", reuse("reuse: searched '<pattern>' in src · reused a.ts"), { tasks: ["T1"] }, ["T1"]],
   ["a reason that is none", reuse("reuse: searched 'dig' in src · none fits: none."), { tasks: ["T1"] }, ["T1"]],
   ["a line in a block of code", reuse("```\nreuse: searched 'dig' in src · reused a.ts\n```"), { tasks: ["T1"] }, ["T1"]],
@@ -364,10 +390,11 @@ rule(taskSaysWhatItReuses, wordings["task-says-what-it-reuses"], [
 
 const DEALS_THREE = ["rigor: single", "scale: task"];
 rule(taskNamesItsRecords, wordings["task-names-its-records"], [
-  ["a walk with no record, and a review with fewer than it has questions", planOf(DEALS_THREE, ...tasks([{ kind: "walk", files: "record/a.progress.md, record/assumptions.md, record/a.txt" }, { ...A_REVIEW, files: "record/a.md, `record/a.md`" }])),
-    { tasks: ["T1", "T2"], named: ["0", "1"], owed: ["1", "3"] }, ["T1", "T2 names 1 of 3", "record/"]],
+  ["a walk, a check and a test with no record, and a review with fewer than it has questions", planOf(DEALS_THREE, ...tasks([
+    { kind: "walk", files: "record/a.progress.md, record/assumptions.md, record/a.txt, docs/a.md" }, { ...A_REVIEW, files: "record/a.md, `record/a.md`" }, { id: "T3", kind: "verify" }, { id: "T4", kind: "test" },
+  ])), { tasks: ["T1", "T2", "T3", "T4"], named: ["0", "1", "0", "0"], owed: ["1", "3", "1", "1"] }, ["T1", "T2 names 1 of 3", "record/"]],
 ], [
-  ["a record for each", planOf(DEALS_THREE, ...tasks([{ kind: "test", files: "record/a.md" }, { ...A_REVIEW, files: "record/a.md, record/b.md, .bionic/docs/record/c.md" }]))],
+  ["a record for each", planOf(DEALS_THREE, ...tasks([{ kind: "test", files: "record/a.md, record/b.md" }, { ...A_REVIEW, files: "record/a.md, `record/b.md`, .bionic/docs/record/c.md" }]))],
   ["as many as the questions a review is dealt", withTasks({ ...A_REVIEW, task: "Read · questions: evidence,structure", files: "record/a.md, record/b.md" })],
   ["a task that builds, and a review whose plan deals nothing", withTasks({}, A_REVIEW)],
 ]);
@@ -384,6 +411,7 @@ rule(reviewIsOneRoles, wordings["review-is-one-roles"], [
   ["questions of two roles", read("rigor: double", "scale: wave", "Read · questions: evidence,structure"), { tasks: ["T2"], questions: ["evidence, structure"], rigor: "double", scale: "wave" }, ["T2", "evidence, structure", "double"]],
   ["a review that names none, where its rigor deals them to two", read("rigor: double", "scale: wave", "Read"), { tasks: ["T2"], questions: ["evidence, adversarial, structure"], rigor: "double", scale: "wave" }, ["T2"]],
   ["a review of a plan that deals nothing", read("rigor: single", "x: y", "Read"), { tasks: ["T2"], questions: [""], rigor: "single", scale: "" }, ["T2", "scale"]],
+  ["one that names its question, of such a plan", read("rigor: double", "x: y", "Read · questions: evidence"), { tasks: ["T2"], questions: ["evidence"], rigor: "double", scale: "" }, ["T2", "scale"]],
 ], [
   ["the two that are one role's", read("rigor: double", "scale: wave", "Read · questions: adversarial,structure")],
   ["all three where one role reads them all", read("rigor: single", "scale: task", "Read")],
@@ -397,6 +425,7 @@ rule(questionsEndTheTask, wordings["questions-end-the-task"], [["words after the
 
 rule(growthLimitIsStated, wordings["growth-limit-is-stated"], [
   ["an amount of lines with no word on going over it", planOf(["overrun-tests: 0"], ...tasks([{ task: "Dig · adds: 1,200 · tests-adds: 3" }, { id: "T2", task: "tools-removes:2" }])), { limits: ["code", "tools"] }, ["overrun-code:", "overrun-tools:"]],
+  ["an amount that is none", planOf([], ...tasks([{ task: "Dig · tests-adds: 0" }])), { limits: ["tests"] }, ["overrun-tests:"]],
 ], [["a limit for each amount", planOf(["overrun-code: 10"], ...tasks([{ task: "Dig · removes: 0" }]))], ["tasks that state none, and a word that ends as the mark does", planOf([], ...tasks([{ task: "it re-adds: 5 · adds: many" }]))]]);
 
 rule(testsGrowWithAReason, wordings["tests-grow-with-a-reason"], [
@@ -404,6 +433,7 @@ rule(testsGrowWithAReason, wordings["tests-grow-with-a-reason"], [
 ], [
   ["a reason", planOf(["tests-growth-reason: old code"], ...tasks([{ task: "adds: 1 · tests-adds: 2" }]))],
   ["tests that grow as the program does", planOf([], ...tasks([{ task: "adds: 2 · tests-adds: 2" }]))],
+  ["a program that grows by more than a thousand", planOf([], ...tasks([{ task: "adds: 1,200 · tests-adds: 2" }]))],
   ["tests that do not grow, beside a program that shrinks", planOf([], ...tasks([{ task: "removes: 9 · tests-adds: 2 · tests-removes: 2" }]))],
 ]);
 
@@ -450,8 +480,8 @@ describe("task-waits-for", () => {
     expect(ofReview({ task: "Read · questions: structure" })).toEqual(["approval plan", "code (T1)"]);
   });
   test("the merge waits for the tests, the reviews, the code, the release's approval and every earlier step", () => {
-    const rows: readonly Cells[] = [{ kind: "integrate", step: "8", ...code }, { ...A_TEST, id: "T4" }, A_REVIEW, { id: "T5", ...code }, { id: "T6", kind: "close", step: "9", ...code }, { id: "T7", kind: "correction", step: "8", ...code }];
-    expect(waits([], ...rows)).toMatchObject({ T1: ["full-test-run (T4)", "reviews (T2)", "code (T5, T6)", "earlier-steps"], T6: ["merge (T1)", "earlier-steps"], T7: ["merge (T1)"] });
+    const rows: readonly Cells[] = [{ kind: "integrate", step: "8", ...code }, { ...A_TEST, id: "T4" }, A_REVIEW, { id: "T8", kind: "verify", step: "5" }, { id: "T5", ...code }, { id: "T6", kind: "close", step: "9", ...code }, { id: "T7", kind: "correction", step: "8", ...code }];
+    expect(waits([], ...rows)).toMatchObject({ T1: ["full-test-run (T4, T8)", "reviews (T2)", "code (T5, T6)", "earlier-steps"], T6: ["merge (T1)", "earlier-steps"], T7: ["merge (T1)"] });
     expect(waits(["regression: no"], ...rows, THE_RELEASE)["T1"]).toEqual(["reviews (T2)", "code (T5, T6)", "approval release", "earlier-steps"]);
   });
   test("a correction is waited for only by another correction and by a later step", () => {

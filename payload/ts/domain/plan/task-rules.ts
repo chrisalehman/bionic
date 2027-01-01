@@ -366,7 +366,7 @@ export const questionsEndTheTask = refuses({
   decides: "The questions of a review are the last words of its cell, so that nothing after them is taken for one.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ reading }: PlanText): Tasks | null => {
-    const tasks = [...soundOf(reading).tasks.values()].filter(({ kind, does }) => kind === "review" && / · questions: .* · /s.test(does)).map(({ id }) => id);
+    const tasks = [...soundOf(reading).tasks.values()].filter(({ does }) => / · questions: .* · /s.test(does)).map(({ id }) => id);
     return ifAny(tasks, { tasks });
   },
 });
