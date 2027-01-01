@@ -2,7 +2,7 @@
 
 3.0.0 decides what 2.16.0 decides and does the jobs it does, the known faults of 2.16.0 included. Each place where it does
 otherwise on purpose is one entry here. The second column says what 2.16.0 does, read from its shell source at commit
-`50e7c13e2`, and the third what 3.0.0 does in its place.
+`2f45ba492`, and the third what 3.0.0 does in its place.
 
 A reason is one of three. "The new form forces it": one program behind typed tools and events cannot do it as shell scripts
 did. "This page asks for it": the requirements of 3.0.0 ask for it, by the criterion named. "The principal approved it by
