@@ -1,0 +1,31 @@
+{
+  "ways": [
+    ["a module's own removal","payload/ts/a.ts","import { rmSync } from \"node:fs\";\nrmSync(\"a\", { recursive: true });\n","takes rmSync"],
+    ["another file of the system folder","payload/ts/system/a.ts","import { rm } from \"node:fs/promises\";\nawait rm(\"a\");\n","takes rm"],
+    ["a tool","tools/ts/a.ts","import { rmSync } from \"node:fs\";\nrmSync(\"a\", { recursive: true });\n","takes rmSync"],
+    ["a test","tests/a.test.ts","import { join } from \"node:path\";\nimport { rmSync } from \"node:fs\";\nrmSync(TMP, { recursive: true });\n","takes rmSync"],
+    ["the hooks module","hooks-module/register.ts","import { rmSync } from \"node:fs\";\nrmSync(\"a\");\n","takes rmSync"],
+    ["a name among others over several lines","tests/a.test.ts","import {\n  readFileSync,\n  rmSync, writeFileSync,\n} from \"node:fs\";\n","takes rmSync"],
+    ["a second call beside the one removal","payload/ts/system/files.ts","import { rm } from \"node:fs/promises\";\nawait rm(\"a\");\nawait rm(\"b\");\n","calls rm in a second place"],
+    ["another name for it","payload/ts/a.ts","import { rmSync as gone } from \"node:fs\";\ngone(\"a\");\n","takes rmSync as gone"],
+    ["the call that answers later","payload/ts/a.ts","import { rm } from \"node:fs\";\nrm(\"a\", () => {});\n","takes rm"],
+    ["the promised calls by the first module","payload/ts/a.ts","import { promises } from \"node:fs\";\nawait promises.rm(\"a\");\n","takes promises"],
+    ["the whole module","payload/ts/a.ts","import * as fs from \"node:fs\";\nfs[\"rm\" + \"Sync\"](\"a\");\n","cannot read"],
+    ["the module as its default","payload/ts/a.ts","import fs from \"fs\";\nfs.rmSync(\"a\");\n","cannot read"],
+    ["the module while running","payload/ts/a.ts","const fs = await import(\"node:fs\");\nfs.rmSync(\"a\");\n","cannot read"],
+    ["the removal of an empty folder","payload/ts/a.ts","import { rmdirSync } from \"node:fs\";\nrmdirSync(\"a\");\n","takes rmdirSync"],
+    ["a file removed outside the system folder","payload/ts/operations/a.ts","import { unlink } from \"node:fs/promises\";\nawait unlink(\"a\");\n","takes unlink outside"],
+    ["the program","payload/ts/a.ts","run([\"rm\", \"-f\", \"a\"]);\n","starts a program"],
+    ["the program by its path","tools/ts/a.ts","spawnSync(\"/bin/rm\", [\"-rf\", \"a\"]);\n","starts a program"],
+    ["the program by Bun's shell","tools/ts/a.ts","await Bun.$`rm -rf a`;\n","starts a program"],
+    ["the program in a shell's text","tests/a.test.ts","shell(\"cd a && rm -f -r b\");\n","starts a program"],
+    ["a search that removes","tests/a.test.ts","shell(\"find . -name 'a*' -delete\");\n","starts a program"]
+  ],
+  "starts": {
+    "while running": "(await import(\"node:child_process\")).spawnSync(\"rm\");\n",
+    "by Bun": "Bun.spawnSync([\"rm\", \"-rf\", \"a\"]);\n",
+    "by Bun's shell": "await Bun.$`rm -rf a`;\n",
+    "by a call": "spawn(\"rm\", [\"a\"]);\n"
+  },
+  "passes": "// as `rm -rf` does\nimport { mkdirSync, unlinkSync } from \"node:fs\";\nimport { unlink } from \"node:fs/promises\";\nmkdirSync(\"a\", { recursive: true });\nunlinkSync(\"b\");\nshell(\"rm -f \\\"$1\\\"\");\ngit(\"rm\", \"-q\");\n"
+}
