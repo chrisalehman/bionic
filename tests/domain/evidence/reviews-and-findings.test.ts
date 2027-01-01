@@ -11,7 +11,7 @@ import { type AskedReview, type ReviewAsRead, reviewPage, type WrittenCause, typ
 import {
   type Branch, type BranchCommit, causeState, type Diagnosis, dealtQuestions, decisionOn, fullReadings, type JudgedCriterion, type LandedFix, nextForAReview, type NextForAReview, questionState,
   type QuestionState, type Reading, type RecordedCause, resultNow, type ReviewLink, reviewLoop, type StandingCause, standingCauses, standingRefutations, type WaitingReview,
-  wordOfTheEvidenceReview, wordOwed,
+  withEarlierDecisions, wordOfTheEvidenceReview, wordOwed,
 } from "../../../payload/ts/domain/evidence/reviews.ts";
 import { type CauseDecision, type CauseLink, type RecordOfAReviewer, type ReviewedRange, type ReviewRecordedAgain, type ReviewersOfARecord, rules } from "../../../payload/ts/domain/evidence/rules.ts";
 import type { Evidence, Resolution } from "../../../payload/ts/domain/evidence/types.ts";
@@ -219,7 +219,7 @@ const REFUTED: Partial<ReviewAsRead> = { verdicts: [{ criterion: "AC-1.1", says:
 cases(ruleOf("refuted-criterion-has-its-cause"), wordings["refuted-criterion-has-its-cause"], [
   ["a refuted criterion no cause shows", page(REFUTED), { file: "T9.md", criteria: ["AC-1.1"] }, "AC-1.1 is refuted"],
 ], [
-  ["one that a cause shows", page({ ...REFUTED, ...parts("", null, [{ cause: "1", name: "refutes", says: "AC-2.1, AC-1.1" }]) })],
+  ["one that a cause shows", page({ ...REFUTED, ...parts("", null, [{ cause: "1", name: "refutes", says: "AC-2.1" }, { cause: "1", name: "refutes", says: "AC-1.1" }]) })],
   ["a review that refutes none", page()],
   ["a review of another question", page({ ...REFUTED, ...says({ question: "adversarial" }) }, { ...EVIDENCE, question: "adversarial" })],
 ]);
@@ -228,7 +228,7 @@ describe("the review a page gives", () => {
   test("says what the page says", () => {
     const given = reviewPage(page({
       ...REFUTED, places: [...PAGE.places, { cause: "1", place: "src/bill.ts:90", seen: "again" }, { cause: "1", place: "-", seen: "nobody says so" }],
-      ...parts("", null, [{ cause: "1", name: "refutes", says: "AC-1.1 AC-2.1" }, { cause: "1", name: "restates", says: "/run/T8.md#3" }]),
+      ...parts("", null, [{ cause: "1", name: "refutes", says: "AC-1.1" }, { cause: "1", name: "refutes", says: "AC-2.1" }, { cause: "1", name: "refutes", says: "AC-1.1" }, { cause: "1", name: "restates", says: "/run/T8.md#3" }]),
     }).page, EVIDENCE);
     expect(given).toEqual({
       question: "evidence", result: "flag", scope: "piece", from: written(A), to: written(B),
@@ -460,6 +460,7 @@ describe("what a review comes to", () => {
 // ---- where a question stands
 
 const TO_FIX = cause({ resolution: decided("fix") });
+const OTHER = cause({ cause: 2, title: "the tax is counted twice" });
 const FIXED_AT_C = cause({ resolution: decided("fix"), fixes: [made(C)] });
 const FAILED = { result: "flag", causes: [FIXED_AT_C] } as const;
 const docs = (commit: Commit, checked: boolean) => code(commit, { changes: "release-documents", checked });
@@ -481,8 +482,8 @@ const QUESTIONS: readonly (readonly [string, Asked, QuestionState])[] = [
   ["a waiver, and other code", asked([waiver(B)], { branch: BRANCH }), { is: "not-covered", after: B, owes: "reading" }],
   ["a pass of a commit that is none of the branch's", asked([link({ result: "pass", commit: ELSEWHERE })]), { is: "not-covered", after: ELSEWHERE, owes: "reading" }],
   ["a failure with no cause", asked([link({ result: "fail" })]), failing({ result: "fail" }, "fix")],
-  ["a cause to fix beside one not decided", asked([link({ causes: [TO_FIX, cause()] })]), failing({ causes: [TO_FIX, cause()] }, "fix")],
-  ["a cause not decided beside one asked", asked([link({ causes: [cause(), cause({ asked: D4 })] })]), failing({ causes: [cause(), cause({ asked: D4 })] }, "decision")],
+  ["a cause to fix beside one not decided", asked([link({ causes: [TO_FIX, OTHER] })]), failing({ causes: [TO_FIX, OTHER] }, "fix")],
+  ["a cause not decided beside one asked", asked([link({ causes: [cause(), { ...OTHER, asked: D4 }] })]), failing({ causes: [cause(), { ...OTHER, asked: D4 }] }, "decision")],
   ["a cause asked", asked([link({ causes: [cause({ asked: D4 })] })]), failing({ causes: [cause({ asked: D4 })] }, "ruling")],
   ["every cause fixed, and no reading since", asked([link(FAILED)], { branch: BRANCH }), failing(FAILED, "confirming-reading")],
   ["a cause to fix whose criteria are waived", asked([link({ causes: [{ ...TO_FIX, waived: true }] })]), failing({ causes: [{ ...TO_FIX, waived: true }] }, "confirming-reading")],
@@ -506,6 +507,38 @@ describe("where a question stands", () => {
   });
 });
 
+describe("a cause that is said again", () => {
+  const first = (one: Partial<RecordedCause>) => link({ file: "/run/one.md", causes: [cause(one)] });
+  const second = (one: Partial<RecordedCause> = {}, other: Partial<Reading> = {}) => link({ file: "/run/two.md", commit: C, causes: [cause(one)], ...other });
+  /** What was decided of each cause, and what was asked of it. */
+  const decisions = (...links: readonly ReviewLink[]) =>
+    withEarlierDecisions(links).flatMap((one) => (one.is === "waiver" ? ["waiver"] : one.reading.causes.map(({ resolution, asked: open }) => `${resolution?.resolution ?? "nothing"} ${open ?? "-"}`)));
+  const LEFT = { resolution: decided("defer"), decidedOn: CAUSE };
+  const AGAIN: readonly (readonly [string, readonly ReviewLink[], readonly string[]])[] = [
+    ["keeps what was decided", [first(LEFT), second()], ["defer -", "defer -"]],
+    ["keeps it over two readings", [first(LEFT), second(), link({ file: "/run/three.md", causes: [cause()] })], ["defer -", "defer -", "defer -"]],
+    ["keeps it where it names the earlier one", [first(LEFT), second({ title: "other", restates: { file: "/run/one.md", cause: 1 } })], ["defer -", "defer -"]],
+    ["has what was decided anew", [first(LEFT), second({ resolution: decided("fix") })], ["defer -", "fix -"]],
+    ["gives nothing to the earlier one", [first({}), second(LEFT)], ["nothing -", "defer -"]],
+    ["is asked about with it", [first({ asked: D4 }), second()], ["nothing D4", "nothing D4"]],
+    ["has the earlier one asked about too", [first({}), second({ asked: D4 })], ["nothing D4", "nothing D4"]],
+    ["is another cause in another scope", [first(LEFT), second({}, { scope: "whole" })], ["defer -", "nothing -"]],
+    ["is another cause under another title", [first(LEFT), second({ title: "other" })], ["defer -", "nothing -"]],
+    ["says nothing of a waiver", [first(LEFT), waiver(B), second()], ["defer -", "waiver", "defer -"]],
+    ["is another cause on the same page", [link({ causes: [cause(LEFT), cause({ cause: 2 })] })], ["defer -", "nothing -"]],
+    ["keeps it on a page that was read in both scopes", [first(LEFT), second({}, { scope: "whole", causes: [] }), second()], ["defer -", "defer -"]],
+  ];
+  test.each(AGAIN)("%s", (_, links, each) => {
+    expect(decisions(...links)).toEqual([...each]);
+  });
+  test("is undecided all the same where it has grown", () => {
+    const again = second({ severity: "S1" });
+    expect(standingCauses({ links: [first(LEFT), again], branch: BRANCH }).map(({ state }) => state)).toEqual(["undecided"]);
+    expect(questionState({ question: "evidence", links: [first(LEFT), again], wholeToo: false, branch: upTo(C) })).toMatchObject({ is: "failing", waits: "decision" });
+    expect(questionState({ question: "evidence", links: [first(LEFT), second()], wholeToo: false, branch: upTo(C) })).toEqual({ is: "covered" });
+  });
+});
+
 describe("the causes that stand", () => {
   const standsAs = (...links: readonly ReviewLink[]) => standingCauses({ links, branch: BRANCH }).map(({ reading: { file, commit }, cause: { cause: number }, state, waived }) =>
     `${file} ${commit.slice(0, 1)} ${number} ${state}${waived ? " waived" : ""}`);
@@ -518,6 +551,9 @@ describe("the causes that stand", () => {
     ["one it says again by naming it", [link(first), link({ ...second, causes: [cause({ title: "other", restates: { file: "/run/one.md", cause: 1 } })] })], ["/run/two.md c 1 undecided"]],
     ["one it names wrongly", [link(first), link({ ...second, causes: [cause({ restates: { file: "/run/one.md", cause: 2 } })] })], ["/run/one.md b 1 undecided", "/run/two.md c 1 undecided"]],
     ["one left as a known limit before a later reading", [link({ ...first, causes: [cause({ resolution: decided("defer") })] }), link({ ...second, result: "pass" })], []],
+    ["one that changed since it was left, while its page is the newest", [link({ ...first, causes: [cause({ resolution: decided("defer"), decidedOn: { ...CAUSE, severity: "S3" } })] })], ["/run/one.md b 1 undecided"]],
+    ["the same once a later reading does not say it again", [link({ ...first, causes: [cause({ resolution: decided("defer"), decidedOn: { ...CAUSE, severity: "S3" } })] }), link({ ...second, result: "pass" })], []],
+    ["one left that the principal is asked about", [link({ ...first, causes: [cause({ resolution: decided("defer"), asked: D4 })] }), link({ ...second, result: "pass" })], ["/run/one.md b 1 asked"]],
     ["one fixed before a later reading", [link({ ...first, causes: [FIXED_AT_C] }), link({ ...second, result: "pass" })], []],
     ["one to fix, whatever a later reading came to", [link({ ...first, causes: [TO_FIX] }), link({ ...second, result: "pass" })], ["/run/one.md b 1 to-fix"]],
     ["those of a whole reading beside a later piece", [link({ ...first, scope: "whole", causes: [cause({ resolution: decided("defer") })] }), link(second)], ["/run/one.md b 1 deferred"]],
@@ -526,7 +562,10 @@ describe("the causes that stand", () => {
     ["said three times, with the fix of the first landed since", [link({ ...first, causes: [cause({ fixes: [made(D)] })] }), link({ ...second, causes: [cause()] }), link({ file: "/run/three.md", commit: C, causes: [cause()] })],
       ["/run/three.md c 1 fixed"]],
     ["a page that was read again stands once", [link(first), link({ ...first, commit: C, causes: [cause({ cause: 2 })] })], ["/run/one.md c 2 undecided"]],
+    ["those of a whole reading, once a later whole one stands on a page that was read again", [link({ ...first, scope: "whole" }), link({ ...second, scope: "whole" }), link({ ...second, commit: D, causes: [cause()] })],
+      ["/run/two.md d 1 undecided"]],
     ["a waiver answers those before it", [link(first), waiver(B)], ["/run/one.md b 1 undecided waived"]],
+    ["and a page that was read again since is answered no more", [link({ ...first, causes: [] }), waiver(B), link({ ...first, commit: C, result: "pass", causes: [cause()] })], ["/run/one.md c 1 undecided"]],
     ["until a reading fails again", [link(first), waiver(B), link({ ...second, causes: [cause({ title: "other" })] })], ["/run/one.md b 1 undecided", "/run/two.md c 1 undecided"]],
     ["and a clean one is no failure", [link(first), waiver(B), link({ ...second, result: "pass" })], []],
   ];
@@ -679,10 +718,10 @@ cases(ruleOf("diagnosis-answers-a-repeated-failure"), wordings["diagnosis-answer
   ["a waived question with passes left", loop([...TWO, waiver(C)])],
 ]);
 
-const WAITING: WaitingReview = { question: "evidence", loop: loop([failedAt(10, B)]), unrecorded: null, causes: [], newest: READING, heldBy: null, fullTestRuns: true };
+const WAITING: WaitingReview = { question: "evidence", loop: loop([failedAt(10, B)]), unrecorded: null, causes: [], heldBy: null, fullTestRuns: true };
 const task = (one: StandingCause, ...tasks: readonly { readonly task: typeof T1; readonly landed: boolean }[]) => ({ ...one, tasks });
 const FIXED = standing(READING, FIXED_AT_C, "fixed");
-const PASSED = reading({ result: "pass" });
+const PASSED = link({ result: "pass" });
 const NEXT: readonly (readonly [string, Partial<WaitingReview>, NextForAReview["next"], readonly string[]])[] = [
   ["its passes are spent", { loop: loop(TWO, diagnosed(1, 2, 3)), unrecorded: { file: "/run/T9-3.md", reviewer: "reader" } }, "ask-the-principal", []],
   ["a page is not recorded", { unrecorded: { file: "/run/T9-3.md", reviewer: "reader" }, causes: [task(UNDECIDED)] }, "record-the-reading", ["/run/T9-3.md"]],
@@ -694,13 +733,13 @@ const NEXT: readonly (readonly [string, Partial<WaitingReview>, NextForAReview["
   ["every task has landed", { causes: [task(FIXING, { task: T1, landed: true })] }, "wait-for-a-full-test-run", ["T1"]],
   ["the same where the plan has no full test run", { causes: [task(FIXING, { task: T1, landed: true })], fullTestRuns: false }, "ask-the-principal", []],
   ["the principal was asked", { causes: [task(ASKED)] }, "wait-for-a-ruling", ["D4"]],
-  ["it was never read", { newest: null }, "have-it-read", []],
-  ["every cause is fixed", { causes: [task(FIXED)], newest: undecidedReading }, "have-it-read-again", ["/run/T9.md"]],
-  ["the newest passed", { newest: PASSED }, "have-it-read-again", ["/run/T9.md"]],
-  ["the same while a decision holds its task", { newest: PASSED, heldBy: D4 }, "wait-for-a-ruling", ["D4"]],
-  ["it failed and named no cause", { newest: reading({ result: "fail" }) }, "ask-the-principal", []],
-  ["its causes are waived", { causes: [task({ ...FIXING, waived: true })], newest: reading({ causes: [TO_FIX] }) }, "have-it-read-again", ["/run/T9.md"]],
-  ["the criteria of its cause are waived", { causes: [task(standing(READING, cause({ waived: true }), "undecided"))], newest: undecidedReading }, "have-it-read-again", ["/run/T9.md"]],
+  ["it was never read", { loop: loop([]) }, "have-it-read", []],
+  ["every cause is fixed", { causes: [task(FIXED)] }, "have-it-read-again", ["/run/T9.md"]],
+  ["the newest passed", { loop: loop([PASSED]) }, "have-it-read-again", ["/run/T9.md"]],
+  ["the same while a decision holds its task", { loop: loop([PASSED]), heldBy: D4 }, "wait-for-a-ruling", ["D4"]],
+  ["it failed and named no cause", { loop: loop([link({ result: "fail" })]) }, "ask-the-principal", []],
+  ["its causes are waived", { causes: [task({ ...FIXING, waived: true })] }, "have-it-read-again", ["/run/T9.md"]],
+  ["the criteria of its cause are waived", { causes: [task(standing(READING, cause({ waived: true }), "undecided"))], loop: loop([link({ causes: [cause()] })]) }, "have-it-read-again", ["/run/T9.md"]],
 ];
 describe("what is next for a question", () => {
   test.each(NEXT)("where %s", (_, one, next, of) => {
@@ -764,6 +803,10 @@ const CHOOSING = {
     expect(ruleOf("questions-of-the-reviews").decide({ rigor: "single", scale: "wave" })).toEqual(dealtQuestions({ rigor: "single", scale: "wave" }));
   },
   "state-of-a-cause": () => expect(ruleOf("state-of-a-cause").decide({ cause: FIXED_AT_C, commit: B, branch: BRANCH })).toBe("fixed"),
+  "decision-on-a-cause-said-again": () => {
+    const links = [link({ file: "/run/one.md", causes: [cause({ asked: D4 })] }), link({ causes: [CAUSE] })];
+    expect(ruleOf("decision-on-a-cause-said-again").decide(links)).toEqual(withEarlierDecisions(links));
+  },
   "result-of-a-review": () => expect(ruleOf("result-of-a-review").decide(undecidedReading)).toBe("undecided"),
   "state-of-a-review-question": () => {
     for (const [, one, state] of QUESTIONS) expect(ruleOf("state-of-a-review-question").decide({ question: "evidence", ...one })).toEqual(state);

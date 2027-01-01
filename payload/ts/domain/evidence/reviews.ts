@@ -68,6 +68,9 @@ export interface Reading extends Review, Pick<ReviewPage, "scope" | "verdicts"> 
   readonly causes: readonly RecordedCause[];
 }
 
+/** How a cause is named in the record and to a person. */
+export const causeName = ({ file }: Pick<Reading, "file">, { cause }: Pick<WrittenCause, "cause">): string => `${file}#${cause}`;
+
 export type CauseState = "undecided" | "asked" | "to-fix" | "deferred" | "refuted" | "fixed";
 
 /** The places of a cause move as the code does, so only its files are compared. */
@@ -154,6 +157,57 @@ export type QuestionState =
 
 const readingsIn = (links: readonly ReviewLink[]): readonly Reading[] => links.flatMap((link) => (link.is === "reading" ? [link.reading] : []));
 
+// ---- a cause that is said again
+
+interface Found {
+  readonly reading: Reading;
+  readonly cause: RecordedCause;
+  /** The scopes its page was read in: a whole reading and a later one of its fixes can stand on one page. */
+  readonly scopes: ReadonlySet<ReviewScope>;
+}
+/** The readings, each page once and as it now is: one that a later reading was added to stands for both. */
+const pagesIn = (readings: readonly Reading[]): readonly Reading[] => readings.filter(({ file }, at) => !readings.slice(at + 1).some((later) => later.file === file));
+const foundIn = (readings: readonly Reading[]): readonly Found[] => pagesIn(readings).flatMap((reading) => {
+  const scopes = new Set(readings.filter(({ file }) => file === reading.file).map(({ scope }) => scope));
+  return reading.causes.map((cause) => ({ reading, cause, scopes }));
+});
+/** The cause this one says again: the one of an earlier page that it names, or the latest under its title. Only pages that were read in one scope say what another said. */
+function saysAgain(found: readonly Found[], { reading, cause, scopes }: Found): Found | undefined {
+  const earlier = found.slice(0, found.findIndex((one) => one.reading === reading)).filter((one) => !one.scopes.isDisjointFrom(scopes));
+  const { restates, title } = cause;
+  return earlier.findLast((one) => (restates === null ? one.cause.title === title : one.reading.file === restates.file && one.cause.cause === restates.cause));
+}
+
+/**
+ * The same links, where a cause that is said again has what was decided of it before, until something is decided of it anew. A question to
+ * the principal about one of them is about each.
+ */
+export function withEarlierDecisions(links: readonly ReviewLink[]): readonly ReviewLink[] {
+  const found = foundIn(readingsIn(links));
+  const earliest = (one: Found): Found => {
+    const earlier = saysAgain(found, one);
+    return earlier === undefined ? one : earliest(earlier);
+  };
+  const decidedBefore = (one: Found): Pick<RecordedCause, "resolution" | "decidedOn"> => {
+    const earlier = one.cause.resolution === null ? saysAgain(found, one) : undefined;
+    return earlier === undefined ? { resolution: one.cause.resolution, decidedOn: one.cause.decidedOn } : decidedBefore(earlier);
+  };
+  const known = new Map(found.map((one) => {
+    const first = earliest(one);
+    const asked = one.cause.asked ?? found.find((other) => other.cause.asked !== null && earliest(other) === first)?.cause.asked ?? null;
+    return [causeName(one.reading, one.cause), { ...decidedBefore(one), asked }] as const;
+  }));
+  return links.map((link) => link.is === "waiver" ? link : {
+    is: "reading", reading: { ...link.reading, causes: link.reading.causes.map((cause) => ({ ...cause, ...known.get(causeName(link.reading, cause)) })) },
+  });
+}
+
+/** The pages the principal's last waiver of the question answers: those that were read before it and not since, until a reading fails again. */
+function waivedIn(links: readonly ReviewLink[]): readonly Reading[] {
+  const since = readingsIn(links.slice(links.findLastIndex(({ is }) => is === "waiver") + 1));
+  return since.length === readingsIn(links).length || since.some(isFailing) ? [] : pagesIn(readingsIn(links)).filter((page) => !since.includes(page));
+}
+
 /** Whether every fix of the readings that failed had landed in the code this one read. One that landed later was read by nobody. */
 const confirms = (reading: Reading, failed: readonly Reading[], branch: Branch): boolean =>
   failed.every(({ causes }) => causes.every(({ fixes }) => fixes.every(({ commit }) => holds(branch, reading.commit, commit) || !holds(branch, commit, reading.commit))));
@@ -163,7 +217,8 @@ const confirms = (reading: Reading, failed: readonly Reading[], branch: Branch):
  * that does not covers the code up to its own commit, and past it what needs no reading. A passing reading answers an earlier one that
  * failed only where it read the fixes.
  */
-export function questionState({ links, wholeToo, branch }: ReviewedQuestion): QuestionState {
+export function questionState({ links: recorded, wholeToo, branch }: ReviewedQuestion): QuestionState {
+  const links = withEarlierDecisions(recorded);
   const newest = links.at(-1);
   if (newest === undefined) return { is: "not-read" };
   const readings = readingsIn(links);
@@ -200,29 +255,24 @@ export interface StandingCause {
  * A later reading of the same scope takes the place of an earlier one. What the earlier one found still counts, unless the later one says
  * it again, by naming it or under the same title, or it was fixed, waived, or given up as a known limit.
  */
-export function standingCauses({ links, branch }: Pick<ReviewedQuestion, "links" | "branch">): readonly StandingCause[] {
-  const waiver = links.findLastIndex(({ is }) => is === "waiver");
-  const waiverStands = !links.slice(waiver + 1).some((link) => link.is === "reading" && isFailing(link.reading));
-  const waived = new Set(waiverStands ? readingsIn(links.slice(0, Math.max(0, waiver))) : []);
-  // A page that a later reading was added to stands once, as it now is.
-  const readings = readingsIn(links).filter((reading, at, all) => !all.slice(at + 1).some(({ file }) => file === reading.file));
+export function standingCauses({ links: recorded, branch }: Pick<ReviewedQuestion, "links" | "branch">): readonly StandingCause[] {
+  const links = withEarlierDecisions(recorded);
+  const waived = new Set(waivedIn(links));
+  const readings = readingsIn(links);
+  const found = foundIn(readings);
 
-  const found = readings.flatMap((reading) => reading.causes.map((cause) => ({ reading, cause })));
-  type Found = (typeof found)[number];
-  /** The cause this one says again: the one it names, or the latest under its title. */
-  const saysAgain = ({ reading, cause }: Found): Found | undefined =>
-    found.slice(0, found.findIndex((one) => one.reading === reading)).filter((one) => one.reading.scope === reading.scope).findLast((one) =>
-      cause.restates === null ? one.cause.title === cause.title : one.reading.file === cause.restates.file && one.cause.cause === cause.restates.cause);
   /** Whether a fix of a cause that it says again landed after this reading, which then did not see it. */
-  const fixedAs = ({ reading }: Found, earlier: Found | undefined): boolean => earlier !== undefined
-    && (earlier.cause.fixes.some(({ commit }) => commit !== reading.commit && holds(branch, commit, reading.commit)) || fixedAs({ ...earlier, reading }, saysAgain(earlier)));
-  const saidAgain = new Set(found.map((one) => saysAgain(one)?.cause));
+  const fixedAs = (reading: Reading, earlier: Found | undefined): boolean => earlier !== undefined
+    && (earlier.cause.fixes.some(({ commit }) => commit !== reading.commit && holds(branch, commit, reading.commit)) || fixedAs(reading, saysAgain(found, earlier)));
+  const saidAgain = new Set(found.map((one) => saysAgain(found, one)?.cause));
 
   return found.flatMap((one): readonly StandingCause[] => {
-    const { reading, cause } = one;
-    const state = fixedAs(one, saysAgain(one)) ? "fixed" : causeState(cause, reading.commit, branch);
-    const replaced = readings.slice(readings.indexOf(reading) + 1).some(({ scope }) => scope === reading.scope);
-    const settled = state === "fixed" || state === "deferred" || state === "refuted" || waived.has(reading);
+    const { reading, cause, scopes } = one;
+    const state = fixedAs(reading, saysAgain(found, one)) ? "fixed" : causeState(cause, reading.commit, branch);
+    const replaced = readings.slice(readings.indexOf(reading) + 1).some(({ scope }) => scopes.has(scope));
+    // A cause that changed after it was given up is undecided while its page is the newest. Once a later reading does not say it again, it stays given up.
+    const givenUp = cause.asked === null && cause.resolution !== null && cause.resolution.resolution !== "fix";
+    const settled = state === "fixed" || givenUp || waived.has(reading);
     return replaced && (settled || saidAgain.has(cause)) ? [] : [{ reading, cause, state, waived: waived.has(reading) }];
   });
 }
@@ -335,6 +385,7 @@ const DIAGNOSES = 3;
 /** How a question goes round between its readings and its fixes. */
 export interface ReviewLoop {
   readonly question: ReviewQuestion;
+  readonly newest: Reading | null;
   /** The newest reading, where it failed after an earlier one had. Null where the fixes of a first failure are owed, or nothing is. */
   readonly again: { readonly reading: Reading; readonly earlier: Reading } | null;
   /** Whether that reading was followed by a diagnosis. */
@@ -344,17 +395,17 @@ export interface ReviewLoop {
   /** Whether the principal waived the question and no reading has failed since. */
   readonly waived: boolean;
 }
-export function reviewLoop({ question, links }: Pick<ReviewedQuestion, "question" | "links">, diagnoses: readonly Diagnosis[], granted: number): ReviewLoop {
+export function reviewLoop({ question, links: recorded }: Pick<ReviewedQuestion, "question" | "links">, diagnoses: readonly Diagnosis[], granted: number): ReviewLoop {
+  const links = withEarlierDecisions(recorded);
   const readings = readingsIn(links);
   const failed = readings.filter((reading) => resultNow(reading) === "fail");
   const newest = readings.at(-1);
   const earlier = newest === failed.at(-1) ? failed.findLast(({ file, commit }) => file !== newest?.file || commit !== newest.commit) : undefined;
   const again = newest === undefined || earlier === undefined ? null : { reading: newest, earlier };
   const own = diagnoses.filter((one) => one.question === question);
-  const waiver = links.findLastIndex(({ is }) => is === "waiver");
   return {
-    question, again, diagnosed: again !== null && own.some(({ at }) => at >= again.reading.at), diagnoses: own.length, atMost: DIAGNOSES + granted,
-    waived: links.slice(0, Math.max(0, waiver)).some(({ is }) => is === "reading") && !links.slice(waiver + 1).some((link) => link.is === "reading" && isFailing(link.reading)),
+    question, newest: newest ?? null, again, diagnosed: again !== null && own.some(({ at }) => at >= again.reading.at), diagnoses: own.length, atMost: DIAGNOSES + granted,
+    waived: waivedIn(links).length > 0,
   };
 }
 /** Whether only the principal can carry the question on: every pass is used, and the newest failure has no diagnosis. */
@@ -370,8 +421,6 @@ export interface WaitingReview {
   readonly unrecorded: { readonly file: string; readonly reviewer: string } | null;
   /** The causes of its readings that did not pass, with the tasks made for each. A dropped task is none. */
   readonly causes: readonly (StandingCause & { readonly tasks: readonly { readonly task: TaskId; readonly landed: boolean }[] })[];
-  /** The newest recorded reading. */
-  readonly newest: Reading | null;
   /** An open decision that holds the task of the next reading back. */
   readonly heldBy: DecisionId | null;
   /** Whether the plan has full test runs. Without them nothing shows that a landed fix holds. */
@@ -386,10 +435,9 @@ export interface NextForAReview {
   readonly of: readonly string[];
 }
 
-export const causeName = ({ file }: Pick<Reading, "file">, { cause }: Pick<WrittenCause, "cause">): string => `${file}#${cause}`;
 const each = (names: readonly string[]): readonly string[] => [...new Set(names)];
 
-export function nextForAReview({ loop, unrecorded, causes, newest, heldBy, fullTestRuns }: WaitingReview): NextForAReview {
+export function nextForAReview({ loop, unrecorded, causes, heldBy, fullTestRuns }: WaitingReview): NextForAReview {
   const next = (what: NextForAReview["next"], of: readonly string[] = []): NextForAReview => ({ next: what, of: each(of) });
   if (passesAreSpent(loop)) return next("ask-the-principal");
   if (unrecorded !== null) return next("record-the-reading", [unrecorded.file]);
@@ -406,6 +454,7 @@ export function nextForAReview({ loop, unrecorded, causes, newest, heldBy, fullT
 
   const asked = causes.flatMap(({ cause, state }) => (state === "asked" && cause.asked !== null ? [cause.asked] : []));
   if (asked.length > 0) return next("wait-for-a-ruling", asked.slice(-1));
+  const { newest } = loop;
   if (newest === null) return next("have-it-read");
   const answered = !isFailing(newest) || causes.some(({ cause, state, waived }) => state === "fixed" || waived || cause.waived);
   if (!answered) return next("ask-the-principal");

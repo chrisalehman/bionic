@@ -36,7 +36,10 @@ export interface ReviewAsRead {
   readonly causes: readonly { readonly cause: string; readonly severity: string; readonly reach: string; readonly title: string }[];
   /** Where a cause is seen: a path, a colon and a line, or a dash where it is in no file. */
   readonly places: readonly { readonly cause: string; readonly place: string; readonly seen: string }[];
-  /** A cause it restates is given by the file of the earlier review, as its entry names it, a number sign and the number. */
+  /**
+   * A line that refutes several criteria stands here once for each. A cause it restates is given by the file of the earlier review, as
+   * its entry names it, a number sign and the number.
+   */
   readonly parts: readonly { readonly cause: string; readonly name: CausePart; readonly says: string }[];
   /** The lines of an older form, as they stand: a count of findings, and a priority. */
   readonly older: readonly string[];
@@ -99,9 +102,8 @@ export interface ReviewPage {
 
 const oneOf = <One extends string>(known: readonly One[], says: string): One | undefined => known.find((one) => one === says);
 const isNumber = (words: string): boolean => /^[1-9]\d*$/.test(words);
-/** The criteria these lines say are refuted. One line may name several. */
-const refutedIn = (parts: ReviewAsRead["parts"]): readonly string[] =>
-  [...new Set(parts.filter(({ name }) => name === "refutes").flatMap(({ says }) => says.split(/[,\s]+/)).filter((criterion) => criterion !== ""))];
+/** The criteria these lines say are refuted, each once. */
+const refutedIn = (parts: ReviewAsRead["parts"]): readonly string[] => [...new Set(parts.filter(({ name }) => name === "refutes").map(({ says }) => says))];
 /** The first that stands there again. */
 const twiceIn = (names: readonly string[]): string | undefined => names.find((name, at) => names.indexOf(name) !== at);
 

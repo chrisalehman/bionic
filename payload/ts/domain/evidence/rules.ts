@@ -12,8 +12,8 @@ import {
 } from "./review-page.ts";
 import {
   type Branch, causeName, causeState, confirmsTheTest, dealtQuestions, fullReadings, isThePrincipals, type NextForAReview, nextForAReview, passesAreSpent, questionState, type QuestionState,
-  type Reading, type RecordedCause, type Refutation, resultNow, type ReviewLoop, standingCauses, type StandingCause, standingRefutations, type WaitingReview, type Waits, wordOfTheEvidenceReview,
-  wordOwed,
+  type Reading, type RecordedCause, type Refutation, resultNow, type ReviewLoop, standingCauses, type StandingCause, standingRefutations, type WaitingReview, type Waits,
+  withEarlierDecisions, wordOfTheEvidenceReview, wordOwed,
 } from "./reviews.ts";
 import {
   type EndOfShellCall, FAILING_COMMAND, headState, type HeadState, type MadeTestRun, type NamedTestRun, resultOf, showsAFailure, testRunAt, testRunEvidence,
@@ -1163,6 +1163,13 @@ const stateOfACause = chooses({
   decide: ({ cause, commit, branch }: { readonly cause: RecordedCause; readonly commit: Id<"commit">; readonly branch: Branch }) => causeState(cause, commit, branch),
 });
 
+const decisionOnACauseSaidAgain = chooses({
+  name: "decision-on-a-cause-said-again",
+  decides: "A cause that a later reading says again keeps what was decided of it, until it is decided anew, and a question to the principal about one of them is about each.",
+  appliesTo: "tool",
+  decide: withEarlierDecisions,
+});
+
 const resultOfAReview = chooses({
   name: "result-of-a-review",
   decides: "A review failed while one of its causes is to be fixed, is undecided while one is, and otherwise stands as a flag. One that found no cause keeps the result it gave.",
@@ -1232,6 +1239,6 @@ export const rules = [
   causeIsOfARecordedReview, causeIsTheOrchestratorsToDecide, refutedCriterionIsThePrincipalsToGiveUp, reviewAnswerHasItsWords, linkedTaskIsOfThePlan,
   landedFixIsTakenBackWithAReason, knownLimitIsOfACauseLeftUnfixed, principalsDecisionOnACauseIsAsked, failedReviewIsReleasedOverByADecision, waiverSaysWhatItLetsGo,
   diagnosisAnswersARepeatedFailure, reviewWaitsOn, releaseHoldsNothingUnread, releaseFollowsNoFailedReview, releaseLeavesNoCauseOpen, questionsOfTheReviews,
-  stateOfACause, resultOfAReview, stateOfAReviewQuestion, causesThatStand, refutationsThatStand, wordOfTheReviewOnACriterion, wordOwedOnACriterion,
+  stateOfACause, decisionOnACauseSaidAgain, resultOfAReview, stateOfAReviewQuestion, causesThatStand, refutationsThatStand, wordOfTheReviewOnACriterion, wordOwedOnACriterion,
   correctionConfirmedByAReview,
 ] as const;
