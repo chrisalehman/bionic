@@ -2,7 +2,7 @@
 // and records a new plan as the session's before the write goes on. Of two rules that refuse, the first is the one that is told.
 import type { FileWriteCall } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
-import type { AgentId, RunName, SessionId, ToolCallId } from "../../core/ids.ts";
+import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
 import { parseId } from "../../core/ids.ts";
 import type { Result } from "../../core/result.ts";
 import { type Digest, digestOfValue } from "../../core/text/digest.ts";
@@ -40,11 +40,11 @@ import { askGit, COMMANDS } from "../../system/git.ts";
 import { holds, resolved, standing } from "../../system/paths.ts";
 import { whereLies } from "../../system/protected.ts";
 import { deadlineIn } from "../../system/signals.ts";
-import { namesKept, type Store } from "../../system/store.ts";
+import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
 import { byThisCore } from "../caller.ts";
 import { type Checkout, checkoutOf, projectOf, worktreeOf } from "../checkout.ts";
-import { failsOnUnread, recordAt, valueAt, why } from "../kept.ts";
+import { failsOnUnread, idsKept, recordAt, valueAt, valuesOf } from "../kept.ts";
 import { runOf } from "../runs.ts";
 import { sessionOf } from "../sessions.ts";
 
@@ -370,15 +370,9 @@ async function designOf({ head: { values: { spec } } }: WrittenDocument, plan: s
 
 /** The run that was begun for a plan, whichever session directs it. */
 async function runOfPlan(plan: string, store: Store): Promise<RunState | null> {
-  const kept = await namesKept({ owner: store.protected, names: runBegun.place.names.slice(0, 1).filter((name) => typeof name === "string") });
-  if (!kept.ok) throw new Error(`the runs of the project could not be listed: ${why(kept.error)}`);
-  const names = kept.value.flatMap((name) => {
-    const id = parseId("run", name);
-    return id.ok ? [id.value] : [];
-  });
-  const begun = await Promise.all(names.map(async (run): Promise<RunName | null> => ((await valueAt(runBegun, { run }, store, failsOnUnread))?.plan === plan ? run : null)));
-  const run = begun.find((one) => one !== null);
-  return run === undefined || run === null ? null : runOf(run, store);
+  const begun = await valuesOf(await idsKept(runBegun.place, store), (run) => valueAt(runBegun, { run }, store, failsOnUnread));
+  const [run] = [...begun].find(([, one]) => one.plan === plan) ?? [];
+  return run === undefined ? null : runOf(run, store);
 }
 function progressOf(run: RunState | null): Progress {
   const tasks = [...(run?.tasks ?? [])];

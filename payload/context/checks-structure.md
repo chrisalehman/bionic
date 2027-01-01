@@ -1,8 +1,8 @@
 > bionic checks for the `structure` question — pushed at start to the reviewer dealt it. They bind.
 
 <!-- GENERATED FILE — DO NOT EDIT.
-     Rendered by agents-src/render.sh from agents-src/templates/context/checks-structure.md.tmpl and the shared
-     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`. -->
+     Rendered by tools/ts/render.ts from agents-src/templates/context/checks-structure.md.tmpl and the shared
+     blocks in agents-src/blocks/. Edit those, then re-run `bun tools/ts/render.ts`. -->
 
 <!-- CHECKS-STRUCTURE-BEGIN -->
 Is the change built from what already exists, and shaped well? Read the code in the range. You are shown no other reviewer's verdict. Answer each check below: PASS, FLAG, FAIL, or `n/a` with the reason it cannot apply to this range. An unanswered one makes `record-check` refuse the record. A check whose failing case holds raises a numbered finding, rated on the tables in `severity.md` like any finding; a duplication is rated S2 on, so it is fixed before the release. The check answers FAIL beside a finding the table sends to fix, FLAG beside one it defers or notes, PASS otherwise. "Looks clean" is not an answer: a PASS names what you compared it against.
