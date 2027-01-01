@@ -20,6 +20,12 @@ export interface Change {
   readonly path: string;
   readonly state: "changed" | "untracked" | "conflict";
 }
+/** One commit of a branch, with what it changed there. A merge changed what it brought to the branch. */
+export interface ChangesOfCommit {
+  readonly commit: Commit;
+  /** From the top of the worktree. A file that was moved stands under both its names. */
+  readonly paths: readonly string[];
+}
 export interface Worktree {
   readonly path: string;
   /** Null before the first commit, and in a repository without files of its own. */
@@ -125,6 +131,24 @@ export const COMMANDS = {
   commitsSince: (folder: string, { branch, since }: { readonly branch: string; readonly since: Commit }) =>
     command(folder, ["rev-list", "--first-parent", "--end-of-options", `refs/heads/${branch}`, `^${since}`], (out) => each(out, "\n", commitOf)),
 
+  /**
+   * The same commits with what each changed, the oldest first. Every setting that would change how a commit is listed, or have its
+   * signature looked at by a program, is answered here by an option.
+   */
+  changesSince: (folder: string, { branch, since }: { readonly branch: string; readonly since: Commit }) =>
+    command(folder, [
+      "log", "--first-parent", "--reverse", "--diff-merges=first-parent", "--name-only", "--no-renames", "--no-relative", "--no-ext-diff", "--no-show-signature", "-z", "--format=%x00%H",
+      "--end-of-options", `refs/heads/${branch}`, `^${since}`,
+    ], changesIn),
+
+  /** How many commits the worktree stands past one. */
+  commitsAhead: (folder: string, { of }: { readonly of: Commit }) =>
+    command(folder, ["rev-list", "--count", "--end-of-options", "HEAD", `^${of}`], (out) => only(out, (line) => (/^\d+$/.test(line) ? Number(line) : undefined))),
+
+  /** The files a commit holds, from the top of the worktree, and the folder of each nested repository. */
+  filesAt: (folder: string, { commit }: { readonly commit: Commit }) =>
+    command(folder, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "--end-of-options", commit], (out) => each(out, "\0", (path) => (path === "" ? undefined : path))),
+
   /** The address a push to a remote goes to, which may hold a password, or null where there is no such remote. */
   remoteAddress: (folder: string, { remote }: { readonly remote: string }) =>
     command<RawText | null>(folder, ["remote", "get-url", "--push", "--", remote], (out) => only(out, (line) => (line === "" ? undefined : { raw: line })), { codes: new Map([[2, null]]) }),
@@ -184,6 +208,30 @@ const isWhole = (name: string): boolean => name !== "" && !name.includes("\uFFFD
 function commitOf(text: string): Commit | undefined {
   const id = parseId("commit", text);
   return id.ok ? id.value : undefined;
+}
+
+/** For each commit an empty piece, its id, and its paths, of which the first has a line feed before it. */
+function changesIn(out: RawText): Result<readonly ChangesOfCommit[], RawText> {
+  const pieces = each(out, "\0", (piece) => piece);
+  if (!pieces.ok) return pieces;
+  const found: { readonly commit: Commit; readonly paths: string[] }[] = [];
+  let before: "path" | "start" | "commit" = "path";
+  for (const piece of pieces.value) {
+    const last = found.at(-1);
+    if (before === "start") {
+      const commit = commitOf(piece);
+      if (commit === undefined) return failed({ raw: piece });
+      found.push({ commit, paths: [] });
+      before = "commit";
+    } else if (piece === "") before = "start";
+    else {
+      const path = before === "commit" ? /^\n(.+)$/s.exec(piece)?.[1] : piece;
+      if (last === undefined || path === undefined) return failed({ raw: piece });
+      last.paths.push(path);
+      before = "path";
+    }
+  }
+  return before === "start" ? failed({ raw: "" }) : succeeded(found);
 }
 
 const STATES: ReadonlyMap<string | undefined, Change["state"]> = new Map([["1", "changed"], ["u", "conflict"], ["?", "untracked"]]);

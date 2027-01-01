@@ -4,7 +4,8 @@ import type { Task, TaskFile } from "./types.ts";
 /** Two patterns here may name one file where either covers the other, or where both hold marks and begin alike. */
 const MARK = /[*?]/;
 const AS_IT_STANDS = /[\\^$.+()[\]{}|]/g;
-const matching = (pattern: string): RegExp => new RegExp(`^${pattern.replace(AS_IT_STANDS, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "s");
+/** What a path with marks in it may name. A mark goes over a `/` too. */
+export const matching = (pattern: string): RegExp => new RegExp(`^${pattern.replace(AS_IT_STANDS, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "s");
 const beforeMarks = (pattern: string): string => pattern.replace(/[*?].*$/s, "");
 
 /** Whether an entry covers a path. A folder covers what is under it, and a path the same path written from further up or further down. */
