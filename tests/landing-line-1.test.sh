@@ -8,6 +8,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/landing-line.prelude.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 
 ll_carrier_env
 
@@ -141,11 +142,12 @@ expect_false "(u1) …before any landing tree exists" test -e "$RU/.bionic/tmp/l
 RU2="$(ll_rworld)"; HU2="$(ll_head "$RU2")"
 git -C "$RU2/.worktrees/T1" add -f .bionic && git -C "$RU2/.worktrees/T1" commit -qm "T1: the link, committed"
 TU2="$(git -C "$RU2/.worktrees/T1" rev-parse HEAD)"
-LL_MUTANT='s/_wt_bionic_committed "\$root" "\$acc" "\$head"/false/' LL_MUTANT_FN=_line_ready ll_drive "$RU2" T1 "$WORLD_ROOT/u-T1.out"
+LL_MUTANT='/_line_guard /d' LL_MUTANT_FN=_line_ready ll_drive "$RU2" T1 "$WORLD_ROOT/u-T1.out"
 ll_wait_file "$WORLD_ROOT/u-T1.out.rc" 300
 expect_true "(u2m) MUTANT the ready guard removed: a landing tree is built first (the row can fail)" test -d "$RU2/.bionic/tmp/landing/1"
-expect_eq "(u2m) …and the publish's own guard still refuses it, GUARD first, nothing published" "1 GUARD T1 .bionic $TU2 $HU2" \
-  "$(cat "$WORLD_ROOT/u-T1.out.rc" 2>/dev/null) $(head -1 "$WORLD_ROOT/u-T1.out") $(ll_head "$RU2")"
+expect_eq "(u2m) …and the publish's own guard still refuses it, its check named and then GUARD, nothing published" \
+  "2 CHECK T1 guard refused GUARD T1 .bionic $TU2 $HU2" \
+  "$(cat "$WORLD_ROOT/u-T1.out.rc" 2>/dev/null) $(head -2 "$WORLD_ROOT/u-T1.out" | paste -sd' ' -) $(ll_head "$RU2")"
 
 section "§WINDOW: the hand-holds count is read over a window, every source by its own time"
 ww_report() {
@@ -373,13 +375,14 @@ expect_eq "(k0) precondition: the standing findings read two deferrals, and the 
   "$(kl_lib proof_findings_standing "$PK" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')|$(/usr/bin/grep -F 'critic.md#3|' "$(ll_log "$RK")" | sed -n 's/^.*|stated=\([^|]*\)|.*$/\1/p')"
 expect_eq "(k0b) …and the entry on the branch carries the hand's limit" "- a limit typed by hand" "$(kl_part "$RK" | /usr/bin/grep '^- ')"
 # `proof_finding_sentence` is the one reader of a finding's stated sentence and of where it is shown: carried at defer,
-# offered at fix while unmoved and short of S1, never otherwise. #9 is a finding no event names.
-# fails-when: a carried finding's sentence reads never shown, or escaped; a note, an S1 or a moved finding reads shown.
+# offered at any rating while it waits on a call or the orchestrator called it to fix, never otherwise. #9 is a finding no
+# event names.
+# fails-when: a carried finding's sentence reads never shown, or escaped; a fixed one reads shown, or one still open never shown.
 kl_where() { kl_lib proof_finding_sentence "$PK" "record/wave-x/critic.md#$1" "${@:2}" | tr '\t' '>'; }
-expect_eq "(k0c) a carried finding's sentence is shown carried, unescaped, by the rating given or read from the standing" \
-  "carried>$KL_S1|carried>$KL_S2" "$(kl_where 1 S3 defer)|$(kl_where 3)"
-expect_eq "(k0d) …an unmoved open finding short of S1 is offered; an S1, a note and a deferred finding rated fix are never shown" \
-  "offered>|never>|never>|never>$KL_S1" "$(kl_where 9 S2 fix)|$(kl_where 9 S1 fix)|$(kl_where 9 S3 note)|$(kl_where 1 S2 fix)"
+expect_eq "(k0c) a carried finding's sentence is shown carried, unescaped, by the state given or read from the standing" \
+  "carried>$KL_S1|carried>$KL_S2" "$(kl_where 1 defer)|$(kl_where 3)"
+expect_eq "(k0d) …an open finding, with no call, asked or called to fix, is offered; a fixed one is never shown" \
+  "offered>|offered>|offered>|never>" "$(kl_where 9 unweighed)|$(kl_where 9 asked)|$(kl_where 9 fix)|$(kl_where 9 fixed)"
 KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 KL_T="$(kl_tip "$RK")"
 expect_eq "(k1) known-limits-part renders the part: exit 0, a commit by the checkout's own author on the old head" "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$KL_H" \
@@ -425,7 +428,67 @@ kl_rec "$RK" 1 3 4 5 6
 ww_put "$RK" 2026-10-20T00:00:03Z proof_finding_event ref=record/wave-x/critic.md#4 severity=S3 reach=on to=deferred "title=an unstated one"
 KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 expect_eq "(k11) a deferral with no stated sentence is refused, the branch unmoved" "1|$KL_T" "$([ "$KL_RC" -ne 0 ] && echo 1)|$(kl_tip "$RK")"
-expect_contains "(k11b) …naming the finding and the verb that states it" "finding-move record/wave-x/critic.md#4 defer" "$KL_OUT"
+expect_contains "(k11b) …naming the finding and the verb that states it" "finding-move record/wave-x/critic.md#4 stated '<sentence>'" "$KL_OUT"
+# A cause called to ship with no sentence typed carries its reviewer's.
+# fails-when: a call to ship drops the reviewer's sentence: line, so the part refuses, or prints the cause's title or twice.
+fr_causes "${WW_D:0:10}" "${WW_C:0:10}" structure flag piece "S2 on no lib/x.sh:1" > "$RK/.bionic/docs/record/wave-x/ships.md"
+ww_put "$RK" 2026-10-20T00:00:06Z proof_finding_event ref=record/wave-x/critic.md#4 to=defer by=x why=w "stated=$KL_S3"
+ww_put "$RK" 2026-10-20T00:00:07Z proof_event kind=review "head=$KL_T" evidence=record/wave-x/ships.md question=structure reader=w-crit result=flag scope=piece
+KL_OUT="$(ww_poke "$RK" finding-move record/wave-x/ships.md#1 defer --why 'nobody saves twice')"; KL_RC=$?
+ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC="$KL_RC$?"
+expect_eq "(k13) a cause called to ship with no sentence typed (exit 0) stands under Known limits once, in its reviewer's sentence (exit 0)" "00|1" \
+  "$KL_RC|$(kl_part "$RK" | /usr/bin/grep -cxF -- '- A save can be lost.')"
+[ "$KL_RC" = 00 ] || printf '%s\n' "$KL_OUT" | sed 's/^/    | /' | head -6
+# A call made after the entry's numbers draws the list again, a part of the integrate row's and no landing. The numbers
+# are a stand-in verb's, which the release check runs.
+# fails-when: the old sentence stays, the numbers or the plan change, the commit is another row's or a landing, the release
+# check refuses, the release stays approved, a failed commit is not said, or a move to a row leaves the list as it was.
+awk '{ print } /^\| T3 \| 7 \|/ { print "| T9 | 8 | integrate | the release. It is merged. | — | 10 | REQ-1 | — | — |" }' "$PK" > "$PK.n" && mv "$PK.n" "$PK"
+printf '\n## T9 — the release\n\ncause: unmerged · removed by: the row\n' >> "$PK"; ww_poke "$RK" task-add T9 >/dev/null
+mkdir "$RK/hooks" && printf '%s\n' 'printf "\`landing-report --rows\` at %s on %s:\n\n\`\`\`\nrows 0\n\`\`\`\n" "$3" "$5"' > "$RK/hooks/session-poker.sh"
+KL_N="$(bash "$RK/hooks/session-poker.sh" release-note --at "$(kl_tip "$RK")" --on 2026-10-24T00:00:00Z)"
+N="$KL_N" awk '$0 == "the numbers" { $0 = ENVIRON["N"] } 1' "$RK/CHANGELOG.md" > "$RK/CHANGELOG.md.n" && mv "$RK/CHANGELOG.md.n" "$RK/CHANGELOG.md"
+git -C "$RK" add -A && git -C "$RK" commit -qm numbers; KL_T="$(kl_tip "$RK")"; KL_SUM="$(cksum < "$PK")"; : > "$WORLD_ROOT/kl-names"
+kl_check() { ( cd "$RK" && unset BIONIC_CHECK_BASE BIONIC_CHECK_HEAD BIONIC_CHECK_RELEASE BIONIC_CHECK_TREE && BIONIC_CHECK_PROJECT="$RK" bash "$REPO/tests/lib/release-check.sh" "$WORLD_ROOT/kl-names" 2>&1 ) | /usr/bin/grep -oE '^(known-limits|landing-numbers): 9\.9\.9 [a-z]+' | paste -sd'|' -; }
+kl_lib proof_approval_event "$PK" release by=x "head=$KL_T"
+KL_OUT="$(ww_poke "$RK" finding-move record/wave-x/ships.md#1 stated 'A save made twice can be lost.')"; KL_RC=$?; KL_U="$(kl_tip "$RK")"
+expect_eq "(k14) a sentence stated after the numbers (exit 0): it alone changes in the entry, by a part of the integrate row's; no new task" \
+  "0|-- A save can be lost.|+- A save made twice can be lost.|$KL_SUM|part=known-limits|commit=$KL_U|by=T9" \
+  "$KL_RC|$(git -C "$RK" diff -U0 "$KL_T" "$KL_U" | sed 1,5d | paste -sd'|' -)|$(cksum < "$PK")|$(ll_ev "$RK" published | log_untag | tail -n 1 | /usr/bin/grep -oE '(part|commit|by|row)=[^|]*' | paste -sd'|' -)"
+expect_eq "(k14c) …the approved release is asked again, its approval cancelled and the call saying so; the release check holds list and numbers" \
+  "1|1|known-limits: 9.9.9 carries|landing-numbers: 9.9.9 agrees" "$(kl_lib proof_approved "$PK" release; echo $?)|$(/usr/bin/grep -c 'approval is cancelled' <<< "$KL_OUT")|$(kl_check)"
+echo x >> "$RK/CHANGELOG.md"
+KL_OUT="$(ww_poke "$RK" finding-move record/wave-x/ships.md#1 fix --why cheap)"; KL_RC="$?|$(kl_tip "$RK")|$(kl_lib proof_findings_standing "$PK" | awk '$1 ~ /ships.md#1$/ { print $4 }')"
+git -C "$RK" checkout -q CHANGELOG.md; ww_poke "$RK" finding-move record/wave-x/ships.md#1 fixed T1 >/dev/null
+expect_eq "(k14e) a commit that fails is said, the branch unmoved, and the call stands (exit 0); the next move, to a row, takes the sentence out" \
+  "0|$KL_U|fix|1|0" "$KL_RC|$(/usr/bin/grep -c 'CHANGELOG.md is changed in' <<< "$KL_OUT")|$(kl_part "$RK" | /usr/bin/grep -c twice)"
+# The person's own call is written by the hook after their yes, and it draws the list as the orchestrator's does: typed at
+# the prompt, or ruled as the option of a decision that grants it.
+# The typed call's ask took D1, so the decision is D2.
+# fails-when: after either the entry keeps the sentence of the cause they called to fix, the commit is no part of the
+# integrate row's, or a release approved before their call stays approved.
+kl_typed() { ( cd "$RK" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$REPO/tests/lib/typed.sh" "$BIONIC_HOOKS_DIR/session-poker.sh" "$@" 2>&1 ); }
+kl_hook() {  # <event> <hook> -> the hook run over the command KL_C, as Claude Code runs it around a call of the lead's
+  jq -n --arg s "$WORLD_SID" --arg d "$RK" --arg e "$1" --arg c "$KL_C" '{session_id:$s, cwd:$d, hook_event_name:$e, tool_name:"Bash", tool_input:{command:$c}, tool_use_id:"toolu_kl", tool_response:{}}' \
+    | ( cd "$RK" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/$2" >/dev/null 2>&1 )
+}
+kl_drawn() {  # <sentence> -> whether the entry holds it, the newest published line's part and row, and the commits since KL_T
+  printf '%s|%s|%s' "$(kl_part "$RK" | /usr/bin/grep -cxF -- "- $1")" "$(ll_ev "$RK" published | log_untag | tail -n 1 | /usr/bin/grep -oE '(part|by|row)=[^|]*' | paste -sd'|' -)" "$(git -C "$RK" rev-list --count "$KL_T..wave/x")"
+}
+KL_T="$(kl_tip "$RK")"; kl_lib proof_approval_event "$PK" release by=x "head=$KL_T"
+kl_typed finding-move record/wave-x/critic.md#3 fix --why 'my word' --starter person >/dev/null; KL_RC=$?
+expect_eq "(k15) a cause the person calls to fix at the prompt (exit 0): the hook after their yes takes its sentence out, one commit, a part of the integrate row's, and the approved release is asked again" \
+  "0|0|part=known-limits|by=T9|1|1" "$KL_RC|$(kl_drawn "$KL_S2")|$(kl_lib proof_approved "$PK" release; echo $?)"
+KL_OUT="$(ww_poke "$RK" decisions put next 'whether the first limit ships' --holds none "${PUT_PARTS[@]}" --grants '1=finding:record/wave-x/critic.md#1:fix' --grants '2=finding:record/wave-x/critic.md#1:defer')"; KL_RC=$?
+KL_T="$(kl_tip "$RK")"; KL_C="bash $BIONIC_HOOKS_DIR/session-poker.sh decisions rule D2 --option 1"
+kl_hook PreToolUse bash-walls.sh; KL_OUT="$KL_OUT$(ww_poke "$RK" decisions rule D2 --option 1)"; KL_RC="$KL_RC$?"; kl_hook PostToolUse execution-recorder.sh
+expect_eq "(k16) a cause called to fix by the option of a decision the person rules (put and ruled, exit 0 each): its sentence leaves the same way" \
+  "00|0|part=known-limits|by=T9|1" "$KL_RC|$(kl_drawn "$KL_S1")"
+[ "$KL_RC" = 00 ] || printf '%s\n' "$KL_OUT" | sed 's/^/    | /' | head -8
+# fails-when: the hook of a copy laid out as an install is, hooks and scripts at its root, finds no verb to draw the list.
+cp -RL "$REPO/payload/." "$WORLD_ROOT/kl-inst"
+( BIONIC_HOOKS_DIR="$WORLD_ROOT/kl-inst/hooks"; kl_typed finding-move record/wave-x/critic.md#3 defer --why w --starter person ) >/dev/null; KL_RC=$?
+expect_eq "(k17) the person's call from an installed copy (exit 0) puts the sentence back" "0|1" "$KL_RC|$(kl_part "$RK" | /usr/bin/grep -cxF -- "- $KL_S2")"
 # A deferral that a row born of it answers: the row born by `task-add --born`, then landed green past the reading's head.
 # fails-when: the born-landed finding reads deferred after the landing, or its sentence, drawn before, stays under Known limits.
 kl_lib_at() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$@"; }
@@ -433,7 +496,8 @@ RK9="$(kl_world)"; PK9="$(ll_plan "$RK9")"; ww_poke "$RK9" known-limits-part T3 
 awk '{ print } /^working-branch: / && !d { print "fix-cap: 3"; d = 1 }' "$PK9" > "$PK9.n" && mv "$PK9.n" "$PK9"
 awk '{ print } /^\| T3 \| 7 \|/ { print "| T6 | 4 | build | the first limit. The stale entry is fixed. · born: review | — | 10 | REQ-1 | lib/x.sh | — |" }' "$PK9" > "$PK9.n" && mv "$PK9.n" "$PK9"
 printf '\n## T6 — the first limit\n\ncause: the first deferral is cheap to fix · removed by: the row\nchanges: none\n' | plan_fixture_add "$PK9"
-KL9_ADD="$(ww_poke "$RK9" task-add T6 --born record/wave-x/critic.md#1 --judged 'the first limit is cheap to fix')"; KL9_RC=$?
+ww_put "$RK9" 2026-10-20T00:00:03Z proof_finding_event ref=record/wave-x/critic.md#1 to=fix by=orchestrator "why=the first limit is cheap to fix"
+KL9_ADD="$(ww_poke "$RK9" task-add T6 --born record/wave-x/critic.md#1)"; KL9_RC=$?
 printf 'fixed\n' > "$RK9/fix.txt"; git -C "$RK9" add fix.txt && git -C "$RK9" commit --quiet -m 'T6: the first limit fixed'
 KL9_C="$(kl_tip "$RK9")"; KL9_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 printf 'run/v1|ev=dispatch|row=T6|name=implementor|at=%s\nrun/v1|ev=verdict|row=T6|commit=%s|suite=a.test.sh|result=green|log=/fixture/T6.log|at=%s\nrun/v1|ev=published|row=T6|commit=%s|kind=land|by=-|why=-|at=%s\n' \
@@ -446,10 +510,10 @@ ww_poke "$RK9" known-limits-part T3 >/dev/null; KL9_KRC=$?
 expect_eq "(k9) the born-landed finding reads fixed and Known limits omits its sentence" \
   "record/wave-x/critic.md#1 fixed|record/wave-x/critic.md#3 defer|0|- $KL_S2" \
   "$(kl_lib proof_findings_standing "$PK9" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')|$KL9_KRC|$(kl_part "$RK9" | /usr/bin/grep '^- ' | paste -sd'|' -)"
-# The mutant reads the move events alone, so a finding no move fixed stays deferred after its row landed.
+# The mutant reads the move events alone, so a finding no move fixed stays called to fix after its row landed.
 KL9_M="$WORLD_ROOT/kl9-mut"; cp -R "$REPO/payload/scripts/lib" "$KL9_M"
 sed 's/ || git -C "\$4" merge-base --is-ancestor "\$3" "\$c" 2>\/dev\/null || continue$/ || continue/' "$REPO/payload/scripts/lib/proof.sh" > "$KL9_M/proof.sh"
-expect_eq "(k9-m) the plant reads moves alone, and under it the born-landed finding reads defer" "1|record/wave-x/critic.md#1 defer" \
+expect_eq "(k9-m) the plant reads moves alone, and under it the born-landed finding reads fix" "1|record/wave-x/critic.md#1 fix" \
   "$(cmp -s "$REPO/payload/scripts/lib/proof.sh" "$KL9_M/proof.sh" && echo 0 || echo 1)|$(kl_lib_at "$KL9_M" proof_findings_standing "$PK9" | awk 'NR == 1 { print $1, $4 }')"
 # The release approval, the sitrep and the tick read the same standing findings over the same world.
 # fails-when: the release approval prints the born-landed finding carried, the sitrep's open count is not the standing fix and defer

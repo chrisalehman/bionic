@@ -10,8 +10,10 @@
 #   §TWICE
 #   §FIGURES
 #   §ENTRY-FIGURES
+#   §RELEASED-OVER
 #   §COPIES
 #   §LIMITS
+#   §ONE-COUNT
 #   §BASE
 #   §WORDS
 #
@@ -55,9 +57,9 @@ RC_L1="$(printf '\351')"
 RC_S1="The first limit reads “café” in UTF-8 and caf${RC_L1} in Latin-1 — both stand."
 RC_S2='The second limit is plain ASCII.'
 
-# rc_lib <function> <args…> -> the judge's run.sh and proof.sh loaded in `$P`, then the call, under LC_ALL=C as the
+# rc_lib <function> <args…> -> the judge's run.sh, proof.sh and size.sh loaded in `$P`, then the call, under LC_ALL=C as the
 # check runs: the reader's fold refuses the Latin-1 byte under a UTF-8 locale.
-rc_lib() { ( cd "$P" && LC_ALL=C bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$J/payload/scripts/lib" "$@" ); }
+rc_lib() { ( cd "$P" && LC_ALL=C bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/size.sh" || exit 9; shift; "$@"' _ "$J/payload/scripts/lib" "$@" ); }
 # rc_run <locale> [<env>…] -> the judge's check over `$P` at its HEAD: RC_OUT its lines, stderr among them; RC_RC its exit.
 rc_run() {
   local loc="$1"; shift
@@ -381,6 +383,36 @@ LC_ALL=C sed "s/^## $RC_V /## 2.12.0 /; /^figure: /d" "$P/CHANGELOG.md" > "$P/CH
 expect_eq "(ef5) an entry of a release before 2.13.0 is asked for no figure" "0" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -c 'hold no figure \|^figures-stated: ')"
 P="$EF_P" RC_PLAN="$EF_PLAN"
 
+section "§RELEASED-OVER: a bad result the person released over is refused when the entry's reviews leave it out"
+# fails-when: an entry whose reviews lack the result or the reason passes (ov2, ov3), or one with none written passes once the
+# release is approved (ov4); a run that released over none, or one not approved yet, is refused (ov0, ov1); a state that
+# cannot be read passes (ov6).
+OV_P="$P" OV_PLAN="$RC_PLAN"
+cp -R "$P" "$RC_ROOT/project-7" && P="$RC_ROOT/project-7" && RC_PLAN="$P/${OV_PLAN#"$OV_P"/}"
+OV_LOG="$(plan_fixture_log "$RC_PLAN")" OV_C="$(git -C "$P" rev-parse HEAD)" OV_R="the whole run is red at ${OV_C:0:8} on a.test.sh"
+ov_run() { rc_run C; echo "$RC_RC$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^released-over: \|bad result released over: \|released over (' | sed 's/^/|/')"; }
+ov_part() {  # <bullet> -> the entry with a reviews part of that bullet, committed over the fixture's as its writer does
+  git -C "$P" reset -q --hard "$OV_C"; LC_ALL=C awk -v b="$1" '/^### Known limits/ { print "### The reviews\n\n" b "\n" } 1' "$P/CHANGELOG.md" > "$P/c.n" && mv "$P/c.n" "$P/CHANGELOG.md" && git -C "$P" commit -qam part
+  printf 'run/v1|ev=published|part=reviews|commit=%s|at=2026-12-06T12:00:00Z\n' "$(git -C "$P" rev-parse HEAD)" >> "$OV_LOG"; seal_fixture "$RC_PLAN" "$OV_LOG"
+}
+expect_eq "(ov0) a run that released over nothing is asked for no line" "0" "$(ov_run)"
+printf 'run/v1|ev=%s|at=2026-12-06T%s\n' "follow|head=$OV_C|result=red|log=x.log|red=a.test.sh" 11:00:00Z "decision|d=D3|verb=put|over1=whole $OV_R" 11:01:00Z \
+  "waiver|ground=whole|head=$OV_C|by=Pat|why=a waits on a vendor|via=D3" 11:02:00Z >> "$OV_LOG"; seal_fixture "$RC_PLAN" "$OV_LOG"
+expect_eq "(ov1) released over and not approved yet, an entry with no reviews passes: release writes them" \
+  "0|released-over: $RC_V — its entry lists no reviews yet; release $RC_V writes them, each bad result released over among them" "$(ov_run)"
+ov_no() { echo "1|release-check: The reviews of $RC_V omit a bad result released over: Released over: $OV_R — a waits on a vendor; release $RC_V, or once approved reviews-part <the integrate row>, writes it"; }
+ov_part "- adversarial review: pass"
+expect_eq "(ov2) an entry whose reviews leave it out is refused, by its words and the reason" "$(ov_no)" "$(ov_run)"
+ov_part "- Released over: $OV_R"; expect_eq "(ov3) …and one that names the result and not the reason" "$(ov_no)" "$(ov_run)"
+ov_part "- Released over: $OV_R — a waits on a vendor"
+expect_eq "(ov5) one that names both passes" "0|released-over: $RC_V names each bad result released over, with the person's reason" "$(ov_run)"
+git -C "$P" reset -q --hard "$OV_C"; rc_lib proof_approval_event "$RC_PLAN" release by=Pat "head=$OV_C" said=approved; seal_fixture "$RC_PLAN" "$OV_LOG"
+expect_eq "(ov4) the release approved, an entry with no reviews is refused the same way" "$(ov_no)" "$(ov_run)"
+cp "$J/payload/scripts/lib/proof.sh" "$RC_ROOT/proof.sh.real"; echo 'release_over() { return 2; }' >> "$J/payload/scripts/lib/proof.sh"
+expect_eq "(ov6) a state that cannot be read is no answer: exit 2" "2|release-check: $RC_V could not read what the person released over (the run's kept state is unread)" "$(ov_run)"
+mv "$RC_ROOT/proof.sh.real" "$J/payload/scripts/lib/proof.sh"
+P="$OV_P" RC_PLAN="$OV_PLAN"
+
 section "§COPIES: a copy the check refuses names the one home and the command that puts it to the person, and opens no ask"
 # fails-when: the check opens an ask for a copy's approval, or its line names no command that puts the copy to the person.
 CP_B="$(git -C "$P" rev-parse HEAD)"; for f in 1 2; do seq -f 'echo copy%g' 6 > "$P/bin/c$f.sh"; done; git -C "$P" add bin && git -C "$P" commit -qm c
@@ -417,6 +449,33 @@ git -C "$P" reset -q --hard "$LM_R"; sed 's|^KEPT_COPIES="p|KEPT_COPIES+="|' "$S
 expect_eq "(lm3) a list put together by += is unreadable: rc 2, one line refused" "2|1" \
   "$RC_RC|$(/usr/bin/grep -c "^release-check: refused — $LM_F, " <<< "$RC_OUT")"
 J="$LM_J" P="$LM_P"
+
+section "§ONE-COUNT: a landing's record and the release check give one number for one change"
+# fails-when: the landing's count or the check's --count is made by a rule of its own, so the four budgets differ (oc1).
+OC_P="$P" P="$RC_ROOT/project-oc"; cp -R "$OC_P" "$P"; OC_B="$(git -C "$P" rev-parse HEAD)"
+mkdir -p "$P/tools" "$P/lib"
+printf '#!/bin/bash\ncat <<E\n# in a heredoc\nE\necho "# no comment" # one — “é”\n' > "$P/lib/n.sh"
+printf 'echo w # w\n' > "$P/tools/w.sh"; printf 'def f(): pass  # py\n' > "$P/lib/p.py"
+printf '#!/bin/bash\necho a longer line than the one it replaces\n' > "$P/bin/tool.sh"; git -C "$P" rm -q tests/a.sh
+git -C "$P" add -A && git -C "$P" commit -qm "a change on every side"; OC_H="$(git -C "$P" rev-parse HEAD)"
+# oc_check -> what --count says the change added, the head's less the base's, spelled as the record spells it
+oc_check() {
+  local a b
+  a="$(cd "$P" && bash "$J/tests/lib/release-check.sh" --count "$OC_B")" && b="$(cd "$P" && bash "$J/tests/lib/release-check.sh" --count "$OC_H")" || return 1
+  set -- $a $b; printf 'code:%+d,comment:%+d,tests:%+d,tools:%+d\n' $(($8 - $3)) $(($9 - $4)) $(($6 - $1)) $((${10} - $5))
+}
+# oc_landing <size-files> -> what a landing of the change writes as its grew= under that setting
+oc_landing() {
+  echo "size-files: $1" > "$P/.bionic/config.yaml"
+  rc_lib size_grew "$P" "$OC_B" "$OC_H"
+}
+OC_C="$(oc_check)"
+expect_regex "(oc0) the check counts the change on every side, the tests falling" '^code:\+[1-9][0-9]*,comment:[+-][1-9][0-9]*,tests:-[1-9][0-9]*,tools:\+7$' "$OC_C"
+expect_eq "(oc1) the landing records the same four numbers" "$OC_C" "$(oc_landing '*.sh')"
+OC_D="$(oc_landing '*.sh *.py')"
+expect_nonempty "(oc2-pre) a landing that counts python too records its count" "$OC_D"
+expect_ne "(oc2) DOCTORED …and the two part, so the row can fail" "$OC_C" "$OC_D"
+P="$OC_P"
 
 section "§BASE: the release base is the nearest tag merged into the branch"
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.

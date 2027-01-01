@@ -41,6 +41,13 @@ bound_marker_unrecord() {
   { _run_seal && seal_binding_drop "$1" "$2"; } >/dev/null 2>&1 || :
 }
 
+# watch_rested <repo> <sid> -> the session's watch record, resting because the run waits on the person:
+# with it a bound session's dispatch meets no watch wall.
+watch_rested() {
+  mkdir -p "$1/.bionic/tmp"
+  printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$1/.bionic/tmp/watch-$2.state"
+}
+
 declare -F seal_fixture >/dev/null 2>&1 || . "${BASH_SOURCE[0]%/*}/seal-fixture.sh"
 if ! type -t bind_plan >/dev/null 2>&1; then
   . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/run.sh"

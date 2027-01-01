@@ -47,25 +47,18 @@ fixture_git() {
   git -C "$d" "$@"
 }
 
+# fixture_plan_header <archive-root> [<line>] -> the header of a close-out plan, <line> among its keys
+fixture_plan_header() {
+  printf '%s\n' --- 'governing-skill: canonical-sdlc' 'canonical_sdlc_version: 14' 'intent: bugfix' 'rigor: single' 'scale: wave' \
+    'deploy_target: n/a' 'has_ui: false' 'multi_agent: false' 'walk: exempt' ${2:+"$2"} "archive-root: $1" ---
+}
+
 # fixture_plan_text <archive-root> <current> -> a plan the evidence gate reads clean at current: 9.
 # No builder here plants `current: 8` or a Step 9 line: the first is the `current` verb's to write and the second is close-out's.
 fixture_plan_text() {
   local aroot="$1" current="$2"
   cat <<PLAN_HEAD
----
-governing-skill: canonical-sdlc
-canonical_sdlc_version: 14
-intent: bugfix
-rigor: single
-scale: wave
-deploy_target: n/a
-use_worktree: false
-has_ui: false
-multi_agent: false
-walk: exempt
-adrs: none
-archive-root: ${aroot}
----
+$(fixture_plan_header "$aroot" 'adrs: none')
 
 # fixture wave · close-out suite
 

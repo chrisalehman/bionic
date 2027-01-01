@@ -8,6 +8,430 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
+## 2.16.0 — 2026-12-31
+
+This release makes a run spend less of your time on what does not matter. The watcher no longer writes in your chat. A
+review's finding becomes a fix only when someone calls it worth its cost. A timed reading that something disturbed is
+thrown away and taken again, and you can release over a bad result you have been shown. More work runs at once, because
+the tool now looks at how much of the machine is free. And when the tool refuses something it should not, your one yes
+lets that act through.
+
+**What an upgrade changes.** Read the first of these before you update.
+- **A project that switched the permission prompt off is asked again until you confirm it once.** The line
+  `permission-screen: off` in `.bionic/config.yaml` now counts only beside your own recorded yes. No project has one yet, so
+  the prompt is on in every project after the update. To confirm, have Claude write the settings file again with that line,
+  and answer yes at the prompt. That yes holds for later sessions. It ends when the prompt is switched on again, and a
+  project you clone, copy or move asks once more. A project that is not in git can keep no yes, so its prompt stays on. Until
+  you confirm, the configuration's facts say `written but not confirmed`.
+- **One way past that is left.** A program that runs as you can write the recorded yes itself. The prompt guards against a
+  mistake and is not a sandbox.
+- **A review is written by causes.** A reviewer rates the cause of a fault once, lists each place it shows, and says who
+  meets it and whether an agent could do that harm by plain mistake.
+- **A run you move keeps its plan and its registered reviews.** A plan written under 2.15 is still read, and so is a
+  review that was registered under it. A review record written in 2.15's form and not yet registered is refused:
+  `record-check` says it `is in the older form, which registers no more`. Register such a review before you update, or
+  have the reviewer write it again. 2.15 refuses 2.16.0's form in the same way.
+- **Some commands are gone or ask for more.** `waive` for a review is refused while a cause it found has no call.
+  `task-add --judged` and `--born 'review S<n>'` are gone, and `finding-move … fix` needs `--why`. A command of these
+  kinds copied from an older handoff or record fails.
+- **Three settings are gone:** `fix-policy:`, which made fixes out of ratings, `use_worktree:` and `cleanup_on_finish:`. A
+  plan that still carries them is accepted and they are ignored. Taking them out would only ask you to approve the plan
+  again.
+- **Requirements or a design approved under 2.15 are shown whole if they change,** and the first check of a design under
+  2.16.0 reads all of it.
+- **Two old files are left on disk and no longer read:** the test queue's `line` file and `cost/landed`. They have no
+  effect.
+- **More agents are let in.** On a copy of a live run with two agents writing, 2.15 found no room, and 2.16.0 had room and
+  offered four more tasks. A finished agent left open no longer blocks a start.
+- **Some commands take longer,** most by a few tenths of a second; starting a task takes about 1.8 s longer. The timed
+  checks, below, give the figures.
+- **The watcher puts no line in your chat.** When an act is owed and the session is idle, you see Claude Code's own line,
+  `Prompt from the bionic plugin`, and one sentence such as "h1 is past its time and shows no work. Checking on it."
+- **A timed reading that was disturbed is taken again.** When another program used the machine during a timed test, the
+  reading is thrown away. If the machine never falls quiet, the result is "not measured", with the busy programs named. That
+  is not a pass, and it holds a release as any missing result does.
+- **A decision looks different.** The choices come first, then the recommendation, then the facts behind it. The table is gone.
+- **A command that a merge's check refuses now ends with exit code 1.** Change any script of yours that reads the old code.
+- **Update with no agent at work, then restart Claude Code.** The plan format stays at `canonical_sdlc_version: 15`. With
+  automatic update on for the marketplace, 2.16.0 may arrive at the next session start or `/reload-plugins`, so let a run
+  reach a quiet point before either.
+- **Start Claude Code afresh rather than only reloading plugins.** In a session where a turn has ended and no watcher ever
+  started, `start` refuses with `this session was never watched`, and the task keeps its place, 0.81 of a core, until it
+  is started again or dropped.
+
+**What this release leaves out.** The plan held 94 tasks and grew to 129. On the way the maintainer cut the scope: 56
+tasks were dropped, and 53 criteria were waived with them. (A 57th task was dropped only because its work landed with
+another task.) One more criterion was waived later, on the maintainer's ruling that room for an agent may rest on an older
+reading of the machine than the test queue uses (decision D260). The plan held 113 criteria in all. The reason for the cut
+is one: bionic is about to be ported from shell to TypeScript, and what is missing below is better built once, there.
+Whether each goes into the port is not decided here.
+- **The writer's own check.** A writer that says it is ready still does not run the merge's checks first, so a fault that
+  only the merge sees comes back minutes later. The question about a change that grew too large is still asked after the
+  queue has taken it.
+- **What a second reader is told.** A reviewer who reads the fixes is not handed the causes found before. The shorter rules
+  for reviewers, and the trial that would show they group faults well, were not made.
+- **Work beside a measurement.** A timed test does not wait for the machine to settle, and nothing stops the main session
+  from working while one runs. A test that fails only because the machine is busy can still be blamed on the last merge.
+- **The end of a turn.** The check there still does work it has already done. A run cannot say that it waits only for you. An
+  agent that waits on another can still read as stopped.
+- **Times and sizes from the record.** The record now holds what each task took and how much it grew, and nothing yet plans
+  with it. There is no estimate given as a range, no size limit drawn from past runs and no command that charters the next
+  run.
+- **The machine.** The tool does not learn how much of it to hold back, does not share turns among agents, and counts
+  tests that an agent runs in a copy of the project as the main session's. One measurement under load is given below,
+  under The machine under load.
+- **The guard.** One page on what the prompt is for was not written, and no trial was made of judging the program that really
+  starts. Every command the 2.15.0 entry lists as running unasked still does, but for the prompt's own switch, which the
+  recorded yes above now holds.
+- **The commit check's two slow reads.** The 2.15.1 entry said they would be made cheaper here. They were not.
+
+**What is known to be rough**, beside the Known limits below.
+- A yes that lets a refused commit through also passes the commit's later rules, unread. Its question says so.
+- When one act breaks two rules and you let both through, you are asked about the first a second time.
+- Your yes is tied to the words of the refusal you were shown. If those words change, you are asked again.
+- Five parts of the tool were not read for whether a yes may open their refusals: the plan, the list of agents, the situation
+  report, the watcher's pass and the charter.
+- A preview of an act you already let through still says it would be refused.
+- With nobody at the screen, the prompt waits instead of refusing (issue 247).
+- Your yes to lift a refused `start` does not start the agent (issue 249). The check made as an agent is sent out refuses it
+  again on the same ground, both for lack of room and for the limit on writers. The task may be left begun, with its brief and
+  its working copy, and the next `start` uses them again. Do not lift a `start` that was refused because no working copy was
+  made: the agent would be told to work in the project's own folder. For lack of room, wait for room, or run
+  `session-poker.sh share`, which shows what is set so that you can put it back, and then
+  `session-poker.sh share 100 reserve=0`. For the limit on writers, raise `parallel-budget: writers=<n> source=user` in the
+  plan's header. The maintainer ruled that this ships as a stated limit (decision D250).
+- A session closed and opened again within one interval of the watcher, five minutes unless you changed it, has no watcher
+  until a later turn ends, so nothing wakes it while it sits idle (issue 250). After you open a session again, send it one
+  message and let the turn end.
+- `session-poker.sh account` says that a fix landed for a released run that had no task to fix a finding (issue 251). Its other
+  figures are right, and a run with a fix task is not affected. For such a run, pass over the line `review.to-last-fix`.
+- The Claude desktop app was not looked at (decision D251). Before the release the maintainer looked at the decisions and at an
+  idle session in Claude Code's terminal, and on a phone by Remote Control.
+- A push of a new branch named by a commit still asks, and so does a push that shares its line with most other commands.
+- Four checks of the test queue in `tests/gate.test.sh` that failed now and then were faults of the checks, and are
+  mended. Another in the same file, LO.2, failed once in a whole run on a busier machine. It was read and not mended, and
+  it has passed every whole run on the machine the release was built on.
+- One page still tells a reviewer to answer in the old way. The tool refuses that answer, and the reviewer writes it again.
+- What the tool writes in the run's record while it makes or lands a working copy does not say that your yes let it through.
+- The tool that times the end of a turn starts fewer programs than a real one does, so it reads low.
+- After you choose to ship a fault that already had a fix task, the release page can still say `fixed by` that task until
+  the task is dropped.
+- On a machine where another program holds a whole core all day, the whole test run never starts by itself, because its
+  quiet check wants every core but the reserve idle (issue 253). For that run, type `session-poker.sh share reserve=2`,
+  and set the reserve back after it.
+- `finding-move … fix` and `finding-move … defer` are recorded in your name whoever types them (issue 254). Let Claude
+  type only `finding-move … stated` on its own. It types a move of yours on your word.
+- Once the sentence of a deferred finding is stated, every landing is refused until the entry's Known limits carry it, and
+  a documents task cannot start while a build task is open (issue 255). Add `CHANGELOG.md` to the open build task with
+  `amend`.
+- A message to an agent that is building is reported as `DUPLICATE-START` and later `OVERDUE`, on your phone too (issue
+  256). Have Claude run `ListAgents`: one agent on the task means nothing is wrong.
+- A clock set back by twenty seconds can leave a test run admitted just before it uncounted against the room for an agent,
+  because a yes may now rest on a figure thirty seconds old.
+- The review's findings are still loaded up to four times in one command, at about 0.05 s a load on a run of 97 findings
+  (issue 252).
+- With `BIONIC_NOTIFY=off` in your environment three test files fail. Unset it to run the tests (issue 258).
+- In a project that names a host account, the check made on the push address before the account's token is used accepts
+  some addresses whose host is not GitHub. It needs a push address already set that way in the project's own git settings,
+  and 2.15.0 has the same line. The maintainer ruled that 2.16.0 ships with it named here and that the fix goes in the
+  next release. With such an address, `release` pushes your branch to that host instead of refusing. The account's token
+  is not given to it. `git remote get-url --push origin` shows the address: its host, the part up to the first slash,
+  should be github.com.
+
+**The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
+tools`: `4142423 2829391 2129273 700118 30761` at `6e06bfaed`, the released 2.15.0, and `4436167 2930377 2203157 727220
+32849` at `ec1450870`, which holds the last change to code and tests.
+
+| | 2.15.0 | 2.16.0 | change |
+|---|---|---|---|
+| The program, in characters | 2,829,391 | 2,930,377 | 100,986 more: 73,884 of code and 27,102 of comments |
+| The tests, in characters | 4,142,423 | 4,436,167 | 293,744 more |
+| The build's own tools, in characters | 30,761 | 32,849 | 2,088 more |
+
+The approved plan gave the program's code 93,500 characters to grow, and the code stayed inside it. The maintainer raised
+three other limits as the build went: what may be used past the plan went from 8,000 to 45,000 characters for comments,
+from 300 to 4,000 for the build's own tools, and from 81,000 to 85,000 for the tests.
+
+**How the build itself went**, beside 2.15.0's. The tool that ran this build was 2.15.0, so these figures judge that one.
+They were read on 31 December, after the release's last checks and before the commit that
+wrote them here had landed.
+
+| Measure | 2.15.0 | 2.16.0 |
+|---|---|---|
+| Tasks planned, and in all | 60 and 94, two of them dropped | 94 and 129, 57 of them dropped |
+| Work landed | 84 landings, none by hand | 62 landings, none by hand |
+| The first full read of the code's structure | failed, 5 findings | 1 finding, not serious |
+| The first full adversarial read | failed, 11 findings | 4 findings, none of the two worst ratings |
+| Whole runs, and how many failed | 9, 3 failed | 5 on the build's own machine, 1 failed |
+| Ends of a turn, and how many ran their checks out of time | 853, 286 out of time | 609, 69 out of time |
+| Returns by the merge, and how many for a lint or the release check | 22, 17 of them | 39, 25 of them |
+
+The ends of a turn are counted here by 2.16.0's own count for both releases. The 2.15.0 entry says 289, because it also counted
+three ends of an agent's turn.
+
+The maintainer let a whole run wait for twenty merges instead of ten. The run that failed did so on two test files that had not
+kept up with changes to the code. Both were mended, and the next whole run passed. Four more on two other Macs each failed
+at least one file. The faults found are mended, but for four checks that failed once on a loaded Mac and have passed since,
+whose cause was not looked for: LO.2 above, DL-5 in `tests/hook-timeout.test.sh`, and 9j and 9m in `tests/stop.test.sh`.
+
+**The whole run this release stands on.** The whole suite passed at `ec1450870` on 31 December 2026, run alone by the
+tool's follower from 6:09 to 6:54 PM local time: 100 passed, 0 failed, in 2,684 s. That commit holds every change to code
+and tests in this release. Only this changelog and the README changed after it.
+
+The tool's own timed run at the same commit failed two fixed limits: `tick` read 8.60 s against at most 8.3 s, and
+`watch-cold` 10.81 s against at most 10.4 s. So 2.15.0, the tool that ran this build, read the version as not
+proven. Nothing in 2.15.0 gets past that but a change to code or tests with a second whole run, or the maintainer's
+override. In 2.16.0 a missed limit can be measured again in pairs, or released over by your decision. The maintainer gave
+the override (decision D263). The release therefore stands on the whole run at `ec1450870` and goes over those two limits.
+They are two of the commands named below as 0.2 to 0.3 s slower than 2.15.0 (decision D261).
+
+**The timed checks.** Some commands are still slower than in 2.15.0, and the release goes out with them on the
+maintainer's rulings (decisions D256 and D261). They are filed as issue 252, which holds the readings. On a second Mac,
+with 8 cores and left quiet, the two versions were read in five pairs with the tool's own timer. Each figure below is in
+seconds, the middle of five readings, 2.15.0 first.
+
+`resume` went from 11.37 to 11.68, `tick` from 9.48 to 9.81, `watch-cold` (a cold pass of the watcher) from 12.57 to 12.85
+and `dispatch` (the check as an agent is sent out) from 2.89 to 3.07: 0.2 to 0.3 s slower. `card` (the release card) went
+from 11.20 to 11.66, about 0.5 s slower, and `sitrep` from 6.10 to 6.23, about 0.1 s. `check` (the check before a step is
+advanced) went from 2.59 to 2.62, which is inside the noise. `engage`, the hook that runs as the skill opens, is level at
+0.80 and 0.81. The end of a turn in a UTF-8 locale is faster, 1.737 before and 1.559 now, and costs the same as in the C
+locale in both versions.
+
+Starting a task is the largest difference: `start` took 8.85 and takes 10.66, which is 1.81 s more. It now runs the
+dispatch checks itself before it makes anything, so that it refuses what the dispatch would refuse. The dispatch that
+follows it took 2.87 and takes 3.13.
+
+Two causes of a much larger slowdown were found by a first timing and are mended in this release: every command that asked
+for room waited two seconds for a fresh reading of the machine, and each line holding a call on a review's finding was
+read five or six times over. What is left has more than one cause. The largest known one is still the reading of those
+findings, about 0.14 s of the 0.33 s that `tick` adds. Another 0.15 to 0.2 s of `resume`, `tick` and `watch-cold` was not
+traced to one place. `dispatch` starts more programs when it asks for room.
+
+On the second Mac `tests/time-target-2.test.sh` fails seven fixed limits in seconds. By the paired readings 2.15.0 misses
+six of them there too; the limits were set on another machine. On the machine the release was built on, with two cores
+left free beside a security scanner that holds one, the same timed run passed 54 checks and failed the 2 named above.
+`tests/run.sh --timed --pairs` as shipped could not finish on the second machine, because one reading that is not quiet
+ends the whole measurement. The second Mac's readings were taken at `5ee1c290f`; only a test file and this changelog
+changed between it and `ec1450870`.
+
+**The machine under load.** On the 14-core Mac the release was built on, eighteen test files were run in three lots under
+a session running 2.16.0, on 31 December from 7:03 to 7:42 PM at `ec1450870`. The three opening starts were let in. A
+fourth start, made while the machine was full, was refused on the machine's own reading, with 12.88 cores in use and 0.12
+free where it needed 1.27. No agent was sent out and then cancelled, but this run could not show one: the three were sent
+out before the first test file asked for a turn. That a started agent is not cancelled for room was shown in the release's
+walk, where an agent was sent out after the machine was made busier. 2.15.0 cancelled 15 over a run of days, and it too
+refused starts under these eighteen files. The middle wait for a turn was 310 s, against 490.5 s before. Cores left idle
+while requests waited were 0.70, against 1.40. One figure missed its target: the time test files took over their own
+records was 1.199, over 13 passing files, against 1.181 before and a target of under 1.18. Three files failed inside the
+measurement, because the session that ran it turns phone sends off and the test runner does not clear that setting. They
+passed in the whole run at the same commit.
+
+**Tasks added after the plan's approval.** 35: 17 for a change to the design the maintainer ruled, and 18 on the
+orchestrator's own call. Each of the last is an `own:` line of The landing numbers, with its cause.
+
+**Issues.** This release is built to answer 219, 230, 234 and 245. It answers in part, and leaves open, 202, 206, 221, 222,
+225, 235, 237 and 244. Issue 227 was closed at 2.15.1; the words of its late refusal are mended here and its slow
+reads are not. Issues 163 (when an unattended run should stop), 220 (a command that reaches outside the machine) and 229 (the
+setting for a release's tag) were not begun. The close closes each issue whose criteria are all proved.
+
+### What shipped
+
+**The chat is yours.**
+- The watcher records what is owed and hands it to the orchestrator at its next turn, where you do not see it. Nothing it
+  finds is printed to you.
+- When something is owed and no turn comes, a small module of the plugin gives the idle session one turn. An agent that hangs
+  is noticed within about 42 minutes, under the wait that `/bionic:setup` writes.
+- Your phone hears of an act once, when it has been owed for ten minutes and no turn has started.
+- Every end of a turn leaves a line in the run's record, with the seconds each check took. The situation report says how many
+  ran out of time, such as `turn ends out of time: 12 of 240 (5%)`. In 2.15.0's build it was about one in three.
+
+**A finding is weighed, not obeyed.**
+- A rating alone makes no fix and fails no review. The orchestrator calls each cause, `finding-move <record>#<n> fix` or
+  `defer`, with its reason, and the tool writes the least a fix costs now beside it.
+- Three kinds ship only on your yes at the prompt: a fault of the worst rating, a harm an agent could do by plain mistake, and a
+  criterion that is not met.
+- A fix task is opened only for a cause called to be fixed, one task for each cause.
+- The release's facts list every call, with the command that turns it round. A changed call writes the Known limits of the
+  entry again, adds no task, and asks for your approval again if you had given it.
+
+**A bad reading does not hold a release, and you can release over a bad result.**
+- `tests/run.sh --timed --pairs` measures this version and the last release in turn, five times. A limit that was missed is
+  measured that way once more, by the tool or by `session-poker.sh measure-again`. The miss is cleared only when the version is
+  within its unchanged limit and at most a tenth slower than the last release. The mode was tested with stand-ins, and
+  its one try on two real releases did not finish, as The timed checks above say.
+- One list says what holds a release, and tells a bad result from a missing one. Over a bad one you may release, by a decision
+  whose answer is a yes at the prompt. Over a missing one nobody may. The pull request and the notes then say `Released over:`
+  and what.
+- `proof-add criterion <criterion> <record>` proves one criterion from one record. `test-place <criterion> '<file> §
+  <section>' --why '<why>'` says where its test is when the design named the wrong place. A criterion that a review refuted
+  stays refuted until its fix is read or you rule on it.
+- The tests now check what happened and not how long it took. The ten checks that must read a clock stand in one list.
+- The close writes to no branch, and the release writes the reviews into the entry.
+
+**A yes opens one refusal, once.**
+- When bionic refuses an act that breaks a rule, the refusal ends with a command, `session-poker.sh lift <key>`. It asks you at
+  Claude Code's prompt, showing the act and the refusal, and your yes opens that one act once. It works whether the prompt is
+  switched on or off. An act that lacks something it needs, such as a file, cannot be opened this way.
+- The prompt's questions are in plain words, with no number from the run in them.
+
+**Approvals and decisions are shorter to answer.**
+- Requirements or a design that changed after you approved them are put again by what changed.
+- A design put again is read by the fresh model only where it changed since its last read. `put step2 --whole` asks about all
+  of it.
+- A decision is refused when its facts open with a capital letter, because they are set inside a sentence.
+
+**The machine is filled by what is free.**
+- A test file is let in when the processors measured free over the last two seconds cover what it is expected to use. An
+  agent is let in on the same kind of reading, and a yes for it may rest on one up to thirty seconds old; a no is given only
+  on a reading taken afresh. So for up to thirty seconds a yes can miss another program that has just started, and the
+  agent's tests then wait in the test queue, which always reads afresh. The load average no longer decides anything. Memory
+  is still a hard limit.
+- Room is held for a writing agent only until its first test. An agent that only reads needs none, and one that has ended holds
+  none.
+- `start` refuses all that the start of the agent would refuse a moment later, holds its place until the agent is out, and names
+  a task that was started and never sent out.
+- A whole run waits only for the writers of its own run.
+
+**The record says what the work took.**
+- Each landing records how much the program grew and the minutes that were planned. Which files count is a new setting in
+  `.bionic/config.yaml`, `size-files:`. Without it the tool counts `*.sh`, `*.bash` and `*.py`.
+- `session-poker.sh account` prints twelve figures on where a run's time went, for this run or a finished one.
+- Work that a merge sends back is counted under the name of the check that refused it.
+
+**Hooks and tests.**
+- The commit check has 60 seconds, as in 2.15.1. When it is late, its refusal names the reads that took longest and no longer
+  blames the machine.
+- The tests no longer depend on where your Claude folder is, on your git settings or on which git is installed. A whole run on
+  a second Mac found those faults.
+
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: flag at 50e7c13e by T90, 2026-12-31T16:20:25Z (`critic-adversarial.md`)
+- structure review, whole: flag at 50e7c13e by T90, 2026-12-31T16:20:31Z (`critic-structure.md`)
+- evidence review, whole: flag at c5139992 by T91, 2026-12-31T18:54:55Z (`auditor-evidence.md`)
+- evidence review, piece: flag at 5ee1c290 by T91-r2, 2026-12-31T22:44:40Z (`auditor-evidence.md`)
+- adversarial review, piece: flag at 5ee1c290 by T90-r2, 2026-12-31T22:45:46Z (`critic-adversarial.md`)
+- structure review, piece: flag at 5ee1c290 by T90-r2, 2026-12-31T22:45:52Z (`critic-structure.md`)
+- evidence review, piece: flag at ec145087 by T91-r3, 2027-01-01T02:07:17Z (`auditor-evidence.md`)
+- evidence review, piece: flag at ae1993b1 by T91-r4, 2027-01-01T04:49:08Z (`auditor-evidence.md`)
+- adversarial review, piece: flag at 01f6445f by T90-r3, 2027-01-01T05:12:20Z (`critic-adversarial.md`)
+- structure review, piece: flag at 01f6445f by T90-r3, 2027-01-01T05:12:25Z (`critic-structure.md`)
+- adversarial review, piece: flag at a6b6c7e9 by T90-r3, 2027-01-01T05:34:35Z (`critic-adversarial.md`)
+- structure review, piece: flag at a6b6c7e9 by T90-r3, 2027-01-01T05:34:40Z (`critic-structure.md`)
+
+### Known limits
+
+Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
+
+- The pages given to agents still say that no word of yours ships a version no whole run has proved; your release over a bad result, built in this release, does exactly that.
+- When an act reaches the approval prompt only because its refusal was lifted, the log does not record that it was asked and the phone notice holds no question; the act still waits for your yes.
+- In a project with no earlier run on record, nothing tells you that a time estimate is only the plan's own guess.
+- Whether this version still cancels the start of an agent for lack of room was not tried under a full load: the one measurement could not show it, and in one walk an agent was sent out after the machine was made busier and was not cancelled.
+- Closing a run does not write down where its time went; you must ask for that yourself with session-poker.sh account.
+- For up to thirty seconds an agent can be given room on an older reading of the machine than the test queue uses; its tests still wait in the queue on a fresh reading.
+- Two checks of the test queue in tests/gate.test.sh, FL.7 and QU.4, failed now and then through faults in the checks, not in the queue; both are mended in this release.
+- The end of a turn still waits about two seconds for a reading of the machine when the only task ready to start needs no room; with no task ready it waits for none.
+- The counts of tasks and landings in this entry were drawn before the commit that wrote them had landed.
+
+### The landing numbers
+
+`landing-report --rows` at ad378bab03799e10601c6036f4041b0a499086d2 on 2027-01-01T05:14:02Z:
+
+```
+landings: queue=62 hand=0 git=0 · ready-to-landed median=2.2m p75=30.6m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=578 absent=0 reused=0 · waited median=0s · killed=25
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.1m p75=3.3m · rework median=0.0m p75=28.4m
+T51 queue ready=2026-12-28T17:32:34Z landed=2026-12-28T17:34:37Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=0.6 width=- held-by=- test-wait room=446s run=3100s
+T66 queue ready=2026-12-28T19:30:29Z landed=2026-12-28T19:32:17Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=2516s run=3055s
+T1 queue ready=2026-12-28T20:05:10Z landed=2026-12-28T20:32:18Z minutes=27.1 runs=0 queued=0.0 gate=0.0 suites=4.0 rework=23.1 width=- held-by=- test-wait room=6383s run=6366s
+T31 queue ready=2026-12-28T18:52:45Z landed=2026-12-28T20:36:40Z minutes=103.9 runs=0 queued=0.0 gate=0.0 suites=2.5 rework=101.5 width=- held-by=- test-wait room=4561s run=2134s
+T32 queue ready=2026-12-28T22:28:21Z landed=2026-12-28T22:30:32Z minutes=2.2 runs=0 queued=0.0 gate=0.0 suites=2.2 rework=0.0 width=- held-by=- test-wait room=3899s run=2291s
+T95 queue ready=2026-12-28T22:32:20Z landed=2026-12-28T22:59:32Z minutes=27.2 runs=0 queued=0.0 gate=0.0 suites=3.5 rework=23.7 width=- held-by=- test-wait room=3449s run=3408s
+T54 queue ready=2026-12-28T23:53:32Z landed=2026-12-29T01:01:23Z minutes=67.8 runs=0 queued=0.0 gate=0.0 suites=3.0 rework=64.8 width=- held-by=- test-wait room=4947s run=2333s
+T34 queue ready=2026-12-29T02:28:43Z landed=2026-12-29T02:32:47Z minutes=4.1 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=2.2 width=- held-by=- test-wait room=8439s run=1475s
+T71 queue ready=2026-12-29T03:13:44Z landed=2026-12-29T03:15:43Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=2.0 rework=0.0 width=- held-by=- test-wait room=5046s run=2136s
+T33 queue ready=2026-12-29T03:55:53Z landed=2026-12-29T03:57:25Z minutes=1.5 runs=0 queued=0.0 gate=0.0 suites=1.5 rework=0.0 width=- held-by=- test-wait room=5735s run=3167s
+T56 queue ready=2026-12-29T07:30:31Z landed=2026-12-29T07:32:20Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=763s run=2550s
+T103 queue ready=2026-12-29T07:48:09Z landed=2026-12-29T08:16:13Z minutes=28.1 runs=0 queued=0.0 gate=0.0 suites=4.0 rework=24.1 width=- held-by=- test-wait room=3101s run=4184s
+T15 queue ready=2026-12-29T08:02:28Z landed=2026-12-29T09:51:17Z minutes=108.8 runs=0 queued=0.0 gate=0.0 suites=3.3 rework=105.5 width=- held-by=- test-wait room=8643s run=2645s
+T75 queue ready=2026-12-29T11:58:51Z landed=2026-12-29T12:00:41Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=2981s run=4418s
+T57 queue ready=2026-12-29T12:56:02Z landed=2026-12-29T12:58:11Z minutes=2.1 runs=0 queued=0.0 gate=0.0 suites=2.1 rework=0.0 width=- held-by=- test-wait room=2649s run=4721s
+T35 queue ready=2026-12-29T14:00:46Z landed=2026-12-29T14:02:55Z minutes=2.1 runs=0 queued=0.0 gate=0.0 suites=2.1 rework=0.0 width=- held-by=- test-wait room=6067s run=8576s
+T16 queue ready=2026-12-29T14:49:09Z landed=2026-12-29T14:57:08Z minutes=8.0 runs=0 queued=0.0 gate=0.0 suites=2.3 rework=5.7 width=- held-by=- test-wait room=3489s run=2503s
+T27 queue ready=2026-12-29T14:39:47Z landed=2026-12-29T15:09:55Z minutes=30.1 runs=0 queued=0.0 gate=0.0 suites=2.2 rework=27.9 width=- held-by=- test-wait room=4765s run=2792s
+T46 queue ready=2026-12-29T14:41:31Z landed=2026-12-29T16:16:57Z minutes=95.4 runs=0 queued=0.0 gate=0.0 suites=2.5 rework=92.9 width=- held-by=- test-wait room=5121s run=4912s
+T53 queue ready=2026-12-29T15:57:02Z landed=2026-12-29T19:34:24Z minutes=217.4 runs=0 queued=0.0 gate=0.0 suites=3.2 rework=214.1 width=- held-by=- test-wait room=7412s run=16729s
+T36 queue ready=2026-12-29T19:18:37Z landed=2026-12-29T19:49:25Z minutes=30.8 runs=0 queued=0.0 gate=0.0 suites=2.2 rework=28.6 width=- held-by=- test-wait room=4355s run=1012s
+T9 queue ready=2026-12-29T22:11:21Z landed=2026-12-29T22:13:06Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=7530s run=4162s
+T22 queue ready=2026-12-29T18:50:03Z landed=2026-12-29T22:26:10Z minutes=216.1 runs=0 queued=0.0 gate=0.0 suites=4.0 rework=212.1 width=- held-by=- test-wait room=6168s run=3417s
+T97 queue ready=2026-12-29T22:42:19Z landed=2026-12-29T22:43:53Z minutes=1.6 runs=0 queued=0.0 gate=0.0 suites=1.6 rework=0.0 width=- held-by=- test-wait room=9062s run=5236s
+T59 queue ready=2026-12-29T23:20:02Z landed=2026-12-29T23:22:14Z minutes=2.2 runs=0 queued=0.0 gate=0.0 suites=2.2 rework=0.0 width=- held-by=- test-wait room=4988s run=3580s
+T70 queue ready=2026-12-30T00:41:59Z landed=2026-12-30T01:01:00Z minutes=19.0 runs=0 queued=0.0 gate=0.0 suites=4.1 rework=14.9 width=- held-by=- test-wait room=8662s run=7773s
+T77 queue ready=2026-12-30T01:39:38Z landed=2026-12-30T01:41:32Z minutes=1.9 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=0.0 width=- held-by=- test-wait room=4171s run=6379s
+T37 queue ready=2026-12-30T02:11:32Z landed=2026-12-30T04:09:26Z minutes=117.9 runs=0 queued=0.0 gate=0.0 suites=4.8 rework=113.1 width=- held-by=- test-wait room=5340s run=6146s
+T60 queue ready=2026-12-30T05:14:10Z landed=2026-12-30T05:16:14Z minutes=2.1 runs=0 queued=0.0 gate=0.0 suites=2.1 rework=0.0 width=- held-by=- test-wait room=4180s run=5731s
+T79 queue ready=2026-12-30T05:44:48Z landed=2026-12-30T06:19:46Z minutes=35.0 runs=0 queued=0.0 gate=0.0 suites=3.9 rework=31.1 width=- held-by=- test-wait room=4375s run=5984s
+T62 queue ready=2026-12-30T13:56:05Z landed=2026-12-30T13:58:01Z minutes=1.9 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=0.0 width=- held-by=- test-wait room=1654s run=5379s
+T38 queue ready=2026-12-30T17:29:53Z landed=2026-12-30T17:47:43Z minutes=17.8 runs=0 queued=0.0 gate=0.0 suites=2.9 rework=15.0 width=- held-by=- test-wait room=1972s run=8432s
+T39 queue ready=2026-12-30T18:06:05Z landed=2026-12-30T18:08:01Z minutes=1.9 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=0.0 width=- held-by=- test-wait room=730s run=6120s
+T42 queue ready=2026-12-30T19:40:57Z landed=2026-12-30T22:09:29Z minutes=148.5 runs=0 queued=0.0 gate=0.0 suites=4.2 rework=144.4 width=- held-by=- test-wait room=1473s run=10669s
+T63 queue ready=2026-12-30T22:34:36Z landed=2026-12-30T22:36:32Z minutes=1.9 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=0.0 width=- held-by=- test-wait room=4522s run=3764s
+T61 queue ready=2026-12-30T23:02:05Z landed=2026-12-30T23:04:03Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=2.0 rework=0.0 width=- held-by=- test-wait room=5889s run=8064s
+T29 queue ready=2026-12-31T01:21:55Z landed=2026-12-31T01:44:42Z minutes=22.8 runs=0 queued=0.0 gate=0.0 suites=2.0 rework=20.7 width=- held-by=- test-wait room=3964s run=3645s
+T78 queue ready=2026-12-31T03:08:09Z landed=2026-12-31T03:10:07Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=0.0 width=- held-by=- test-wait room=3521s run=7600s
+T3 queue ready=2026-12-31T02:10:41Z landed=2026-12-31T04:08:18Z minutes=117.6 runs=0 queued=0.0 gate=0.0 suites=4.8 rework=112.8 width=- held-by=- test-wait room=3537s run=7428s
+T116 queue ready=2026-12-31T04:07:21Z landed=2026-12-31T04:10:45Z minutes=3.4 runs=0 queued=0.0 gate=0.0 suites=3.4 rework=0.0 width=- held-by=- test-wait room=2313s run=7601s
+T40 queue ready=2026-12-31T05:41:58Z landed=2026-12-31T05:43:55Z minutes=1.9 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=0.0 width=- held-by=- test-wait room=1265s run=4480s
+T110 queue ready=2026-12-31T06:12:54Z landed=2026-12-31T06:14:47Z minutes=1.9 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=0.0 width=- held-by=- test-wait room=65s run=277s
+T114 queue ready=2026-12-31T06:08:29Z landed=2026-12-31T06:49:52Z minutes=41.4 runs=0 queued=0.0 gate=0.0 suites=3.3 rework=38.1 width=- held-by=- test-wait room=1423s run=1450s
+T111 queue ready=2026-12-31T06:49:08Z landed=2026-12-31T06:52:37Z minutes=3.5 runs=0 queued=0.0 gate=0.0 suites=3.5 rework=0.0 width=- held-by=- test-wait room=1540s run=4169s
+T118 queue ready=2026-12-31T07:30:31Z landed=2026-12-31T07:32:28Z minutes=1.9 runs=0 queued=0.0 gate=0.0 suites=1.9 rework=0.0 width=- held-by=- test-wait room=565s run=1147s
+T43 queue ready=2026-12-31T07:32:23Z landed=2026-12-31T07:35:10Z minutes=2.8 runs=0 queued=0.0 gate=0.0 suites=2.8 rework=0.0 width=- held-by=- test-wait room=347s run=1979s
+T115 queue ready=2026-12-31T07:55:06Z landed=2026-12-31T07:56:52Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=848s run=2082s
+T4 queue ready=2026-12-31T08:30:50Z landed=2026-12-31T08:32:28Z minutes=1.6 runs=0 queued=0.0 gate=0.0 suites=1.6 rework=0.0 width=- held-by=- test-wait room=1996s run=8559s
+T117 queue ready=2026-12-31T10:07:20Z landed=2026-12-31T10:09:27Z minutes=2.1 runs=0 queued=0.0 gate=0.0 suites=2.1 rework=0.0 width=- held-by=- test-wait room=4295s run=8411s
+T112 queue ready=2026-12-31T08:14:01Z landed=2026-12-31T11:12:51Z minutes=178.8 runs=0 queued=0.0 gate=0.0 suites=3.2 rework=175.7 width=- held-by=- test-wait room=3166s run=14045s
+T119 queue ready=2026-12-31T12:29:21Z landed=2026-12-31T12:30:51Z minutes=1.5 runs=0 queued=0.0 gate=0.0 suites=1.5 rework=0.0 width=- held-by=- test-wait room=0s run=1671s
+T65 queue ready=2026-12-31T12:30:57Z landed=2026-12-31T12:33:34Z minutes=2.6 runs=0 queued=0.0 gate=0.0 suites=2.6 rework=0.0 width=- held-by=- test-wait room=169s run=1586s
+T120 queue ready=2026-12-31T13:54:23Z landed=2026-12-31T14:44:41Z minutes=50.3 runs=0 queued=0.0 gate=0.0 suites=4.1 rework=46.2 width=- held-by=- test-wait room=390s run=6886s
+T121 queue ready=2026-12-31T15:26:34Z landed=2026-12-31T15:28:21Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=173s run=1299s
+T92 queue ready=2026-12-31T17:13:07Z landed=2026-12-31T17:19:00Z minutes=5.9 runs=0 queued=0.0 gate=0.0 suites=5.9 rework=0.0 width=- held-by=- test-wait room=- run=-
+T122 queue ready=2026-12-31T17:46:23Z landed=2026-12-31T17:47:31Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=0s run=134s
+T123 queue ready=2026-12-31T19:04:50Z landed=2026-12-31T19:05:56Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=- run=-
+T124 queue ready=2026-12-31T22:12:42Z landed=2026-12-31T22:14:45Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=2.0 rework=0.0 width=- held-by=- test-wait room=537s run=5037s
+T125 queue ready=2026-12-31T21:49:01Z landed=2026-12-31T22:32:07Z minutes=43.1 runs=0 queued=0.0 gate=0.0 suites=2.5 rework=40.6 width=- held-by=- test-wait room=234s run=6447s
+T126 queue ready=2026-12-31T23:27:37Z landed=2027-01-01T01:24:50Z minutes=117.2 runs=0 queued=0.0 gate=0.0 suites=3.6 rework=113.6 width=- held-by=- test-wait room=272s run=1088s
+T128 queue ready=2027-01-01T04:37:22Z landed=2027-01-01T04:38:32Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=367s run=563s
+T129 queue ready=2027-01-01T05:06:20Z landed=2027-01-01T05:07:31Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=347s run=446s
+run: tasks=129 landed=69 dropped=57 planned=94 added=35 · full-runs=4 · criteria=109 met=56 waived=52 yours=4 yours-met=2 yours-waived=2 · calls=64 amend=12 born=19 design=30 person-raise=3
+tasks: 94 planned, 129 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 18 on the orchestrator's own call
+own: T107 · the reader that times past runs runs its reads in new shells and programs on every status check
+own: T110 · the change that made the end of a turn count over the state it keeps (commit 016f45055) left the hook reading none of the log, and the check still demands one byte or more of every command
+own: T114 · a whole run on a second Mac, with `CLAUDE_CONFIG_DIR` set and only Apple's git installed, failed four files that pass on the machine the suite was written on; the runner clears host tokens and not that setting, and tests/gate.test.sh matches the trace's first word as exactly `git`
+own: T115 · T79's landing made `start` pass its finished call to the dispatch check and answer 1 when the dispatch would be refused; the world `cl_world` in tests/pr-route-2.test.sh plants no watch record and gives its row no artifact, and T79's own search missed this file because it types the verb through `$DOOR_POKER` and not through the usual helper
+own: T116 · T62 kept a refutation in two forms with two endings, the verdict row and the cause; the row form ends with any later reading that gives another word, at the version refuted or one that stands on it, and the reader keeps one verdict for each kind, version and criterion, so a second record replaces the refuting one before the rule sees it; registration takes a REFUTED row that no cause refutes, and the person's ruling waives only what a cause refutes
+own: T117 · each wall grew its own way past it, or none, and `bypass` writes an event that no wall reads; so when a wall is wrong for the case in front of the person, the lead satisfies it by ceremony or goes round it
+own: T118 · commit ab9dd18c7 made every end of a turn write a begin line and an end line on purpose, guarded by an engaged session and an open run and not by a transcript, and it did not touch the timed check L-STOP, which still wants the log's sum and size unchanged; the file is timed, so no whole run since has read it
+own: T119 · tests/session-poker.prelude.sh near line 62, tests/close-out.prelude.sh near line 130, tests/lib/close-out-fixture.sh near line 157 and tests/lib/fixture-run.sh near line 36 make a repository with a plain `git init`, which names the first branch from the person's `init.defaultBranch`; a machine with none set gets `master`, and release-approval-3.test.sh §ONE-SCREEN then fails with `couldn't find remote ref refs/heads/main`; the machine this run is built on sets `main` globally, which hid it
+own: T120 · `lift_stands` in payload/scripts/lib/acts.sh builds the key from the refusal's first clause, cut at the first colon, semicolon, comma or bracket, so the refusals at hooks/poker/judge.sh near 113, 120, 149 and 154 all become `current.current`, the person is asked only "bionic refused the current: current", and an unused yes given for one step also opens the next at that head
+own: T121 · `write_gate_refuse` in payload/scripts/lib/write-gate.sh near line 331 ends the hook with `exit 0` once a lift stands, so no later rule of the write is read, and `wall_lift` in payload/scripts/lib/walls.sh near line 3487 adds the sentence `LIFT_FIRST` for a commit for the same reason; `wt_lift` in payload/scripts/lib/worktree.sh near line 202 passes the refusal whole to the key, and `disk_room_refusal` in payload/scripts/spawn-worktree.sh near line 181 puts `free_kb=` from `df` in it, so the key moves with the disk
+own: T122 · README.md lines 276 and 277, written by the documents task, name `fix-policy:`, `use_worktree` and `cleanup_on_finish`; tests/plan-page.test.sh lines 682 to 687 (FG-8, FG-10) search README.md with the tool's other pages and require that none names them. No test file that reads the README has run on the new text. The person ruled D249: the release stands on the whole run that passed at the final code, and the entry and the pull request say so; the entry does not say it yet.
+own: T123 · the walk, the live look and the timed comparison finished after the documents task wrote CHANGELOG.md, and the person ruled D250, D251 and D252 after it; the entry's Known limits hold none of issues 249, 250 and 251, and its counts of tasks and landings were drawn before T122 and this row.
+own: T124 · `_res_busy_measure` in payload/scripts/lib/resources.sh near line 237 blocks two seconds in `iostat -n0 -w 2 -c 2`, `_res_busy_kept` near line 229 keeps the figure for two seconds only, and every asker, among them the tick's report, the end of a turn and the dispatch wall, waits for a reading of its own; commit 0ad602d10 introduced the reading and 2.15.0 measured nothing
+own: T125 · the loop in `_proof_calls_load`, payload/scripts/lib/proof.sh near lines 708 to 715, added by commit 752a96f0e, calls `line_field_v` five or six times for each of a run's findings, about 37,400 shell steps and 0.13 s a load on a run of 97 findings, and check, sitrep, tick and card load once, twice, three and four times a run
+own: T126 · the last case of FA.5 in tests/gate.test.sh near line 1704 runs `x="$(_res_busy_begin)"` and returns at once, leaving a reading alive in the section's folder with its stand-in `iostat` asleep; OR.3 then deletes that folder's machine files, swaps `uname` and makes `sleep 2` copy counters into place, so a stray reading still alive measures again under OR.3's stubs and OR.3's two readings come out equal, which prints an empty third value
+own: T128 · the two speed fixes, the test fix, the second timing on the quiet machine, the last whole run and the second measurement all finished after the entry was last written, and the person ruled D256, D260, D261 and D262 after it; the entry's paragraph on the timed checks describes the release before the fixes.
+own: T129 · the critic's third reading (`.bionic/docs/record/wave-67-costs-what-its-work-costs/critic-adversarial.md`, findings 7 to 10) found four sentences of the entry wrong or misleading, each with its proof and the words that would be true.
+own: T130 · the critic's read of the corrected entry (`.bionic/docs/record/wave-67-costs-what-its-work-costs/critic-adversarial.md`, findings 10 and 11) found that the clause "Those faults are mended, but for LO.2 above" names one unmended check where four were never mended, and that the known limit on a cancelled start says it was measured where the paragraph "The machine under load" now says the measurement could not show it.
+figure: run-seconds · 2.12.0 1846 · now 2684
+figure: file-seconds · 2.12.0 21088 · now 18548
+figure: files-over-300 · 2.12.0 25 · now 21
+figure: tests-characters · 2.12.0 3683271 · now 4436167
+figure: alerts-answered · 2.12.0 43 · now 41
+figure: fix-to-ready-seconds · 2.12.0 1163 · now 11552
+```
+
 ## 2.15.1 — 2026-12-28
 
 The commit wall has 60 seconds to judge a commit, up from 14. On a long run the wall's own reads took about 11 seconds,

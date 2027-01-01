@@ -3,6 +3,7 @@
 # §ORDER. While `order <words>` stands, tests/run.sh refuses to start a suite and prints the words, for the bound session and for a shell with no session key; `order lift` ends it, and an order only the log holds stops it the same.
 # §SETTLED. At a settled head (proved with no build row open) the working checkout's door refuses a run nothing owes.
 # §MARK. A command the suite wall marked as a reviewer's declared run passes that head; nothing else does.
+# §ASKS-BY-MEMORY. How many files a run asks for at once depends on memory, never on the load.
 # THE WORLD. A scratch project with this tree's runner, framework and libraries, a stub suite that counts its runs, and a plan bound to the session; the gate's store, share and machine readings are pinned under the suite's mktemp root.
 # Stub suites: x, a green row and a line per run; f1-f4, a line and an exit; h, a green row, the BIONIC_HELD it saw and the BIONIC_WATCH_ names it inherited.
 
@@ -19,6 +20,7 @@ POKER="${RUN_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/run-test.XXXXXX")"
 TMPROOT="$(cd "$TMPROOT" && pwd -P)"
 trap 'rm -rf "$TMPROOT"' EXIT
+. "$(dirname "$0")/lib/world.sh"; world_machine 8 8192 10 0   # 8 cores, a tenth of memory used, no core in use
 
 SID="5c1e7f20-3a4b-4c8d-9e0f-1a2b3c4d5e6f"
 export BIONIC_PLUGINS_DIR="$TMPROOT/no-plugins"
@@ -26,10 +28,7 @@ mkdir -p "$BIONIC_PLUGINS_DIR" "$TMPROOT/config/bionic" "$TMPROOT/gate/cost"
 printf '80\n' > "$TMPROOT/config/bionic/share"
 printf '1:0.1:1:1700000000\n' > "$TMPROOT/gate/cost/seed"
 RT_ENV=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT -u BIONIC_GATE_LANDING -u BIONIC_GATE_MARK
-  "CLAUDE_CONFIG_DIR=$TMPROOT/config" "BIONIC_GATE_DIR=$TMPROOT/gate" BIONIC_GATE_POLL=0.1
-  "BIONIC_PRESSURE_RING=$TMPROOT/pressure.ring" BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_BUSY_CORES=0
-  BIONIC_PROBE_BUSY_CORES_5M=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44
-  BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_LOAD_1M=0.1 BIONIC_PROBE_FREE_MB=8192)
+  "CLAUDE_CONFIG_DIR=$TMPROOT/config" "BIONIC_GATE_DIR=$TMPROOT/gate" BIONIC_GATE_POLL=0.1)
 
 W="$TMPROOT/world"
 mkdir -p "$W/tests/lib" "$W/payload/scripts/lib" "$W/.bionic/tmp"
@@ -118,6 +117,18 @@ rt_note() { : > "$TMPROOT/note"; ( cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SES
   bash tests/run.sh --only "$1.test.sh" >/dev/null 2>&1 ); local r=$?; printf '%s:%s ' "$r" "$([ -s "$TMPROOT/note" ] && echo written || echo empty)"; }
 expect_eq "F2 the runner that ran nothing writes the caller's note and exits 0 · one whose suite ran red leaves it empty and exits 1" \
   "0:written 1:empty " "$(rt_note f1; rt_note f2)"
+section "§UNMEASURED: a file that ends 'not measured' has no result: exit 0 and the caller's note, with its words; a red beside it is still red"
+# fails-when: the file reads as red (U1); the exit alone, or the words alone, stand for it (U1); the note leaves out the words, or
+# is written beside a red, so a caller takes a red run for one that never ran (U2).
+RU='not measured: tick: 4.0 cores are in use; the most: x 2.0'; rt_plant u1 "$RU" 75; rt_plant u2 "$RU" 1; rt_plant u3 'no words' 75
+FK=""; rt_fk u1; U1="$OUT"; rt_fk u2; rt_fk u3
+expect_eq "U1 exit 75 with the words: no result (exit 0), the words shown · the words with another exit: red · 75 without them: red" "0:NOT 1:FAIL 1:FAIL 1" \
+  "$FK$(printf '%s\n' "$U1" | grep -c "NOT MEASURED (${RU#not measured: })")"
+rt_noted() { : > "$TMPROOT/note"; ( cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOT_ADMITTED="$TMPROOT/note" bash tests/run.sh --only "$@" >/dev/null 2>&1 ); printf '%s:' "$?"; paste -sd'|' - < "$TMPROOT/note"; }
+expect_eq "U2 alone, or beside a green one, the note names the file and the words; beside a red one it is empty and the exit is 1" \
+  "0:tests/run.sh: not admitted: u1.test.sh|tests/run.sh: not measured: u1.test.sh: ${RU#not measured: } 0:tests/run.sh: not admitted: u1.test.sh|tests/run.sh: not measured: u1.test.sh: ${RU#not measured: } 1:" \
+  "$(rt_noted u1.test.sh) $(rt_noted u1.test.sh x.test.sh) $(rt_noted u1.test.sh f2.test.sh)"
+rm "$W"/tests/u[123].test.sh; : > "$W/ran.log"
 section "§HELD: a suite the runner starts from inside a held command never inherits the command's hold, by the door or --serial"
 # A poker verb names its command's hold in BIONIC_HELD for every process it starts; a suite that inherited it would use the command's folder.
 # The watch starts its tick with BIONIC_WATCH_ names, and a whole run the tick starts would hand them on: under BIONIC_WATCH_KEYS a
@@ -130,9 +141,9 @@ expect_eq "H0 meta: the hold is a folder the proof holds reads in, and h run bar
   "$(BIONIC_HELD="$RT_HELD" bash -c '. "$1" && _proof_held_dir && printf %s "$_PROOF_HELD_DIR"' _ "$REPO/payload/scripts/lib/proof.sh")|$(: > "$W/held.log"; cd "$W" && env BIONIC_HELD="$RT_HELD" "${RT_WATCH[@]}" bash tests/h.test.sh >/dev/null 2>&1; cat "$W/held.log")"
 expect_eq "H1 the door: started held under the watch, the runner runs h green, and h sees no BIONIC_HELD and no BIONIC_WATCH_ name" "0|held=unset watch=" "$(rt_held)"
 expect_eq "H2 --serial: the same" "0|held=unset watch=" "$(rt_held --serial)"
-section "§FOLLOW: under the follower's one admission the runner's files ask for nothing; started otherwise each asks as work"
-# The follower (lib/follow.sh) asks once as kind whole and starts the runner under that admission. fails-when: the runner
-# or a file of it files a request of its own beside the run's, so it waits on its own run (FW1).
+section "§FOLLOW: under the follower's one admission each of the runner's files asks under it; started otherwise each asks on its own"
+# The follower (lib/follow.sh) asks once as kind whole and starts the runner under that admission. fails-when: a file of
+# the run asks beside the admission, so it waits on its own run, or is believed on it and asks nothing (FW1).
 rt_top() { ls "$TMPROOT/gate/requests" 2>/dev/null | awk '/^[0-9]+$/ && $1 + 0 > m { m = $1 + 0 } END { print m + 0 }'; }
 rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sorted
   local f
@@ -142,12 +153,26 @@ rt_asks() {  # <above id> -> `<kind> <key>`, one per request filed past it, sort
   done | LC_ALL=C sort | paste -sd',' -
 }
 rt_each() { (cd "$W/tests" && ls ./*.test.sh) | sed "s#^\./#$1 #" | LC_ALL=C sort | paste -sd',' -; }
+rt_under() {  # <above id> -> the `under=` of each request filed past it, `-` for none, each value once
+  local f
+  for f in "$TMPROOT"/gate/requests/[0-9]*; do
+    [ "${f##*/}" -gt "$1" ] 2>/dev/null || continue
+    [ "$(sed -n 's/^kind=//p' "$f")" = whole ] || printf '%s\n' "$(sed -n 's/^under=//p;' "$f" | tail -n 1 | grep . || echo -)"
+  done | LC_ALL=C sort -u | paste -sd',' -
+}
 rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
 RT_TOP="$(rt_top)"; RT_N="$(rt_runs)"
 OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a whole follow 2>/dev/null
-  BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh 2>&1; gate_end "$GATE_ASK_ID" 0')"
-expect_eq "FW1 AC-33.5 a whole run under one whole admission runs its files and the store holds that one request (gating line|x's runs|asks)" \
-  "1|$((RT_N + 1))|whole follow" "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_runs)|$(rt_asks "$RT_TOP")"
+  echo "admitted as $GATE_ASK_ID"; BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh 2>&1; gate_end "$GATE_ASK_ID" 0')"
+FW_RUN="$(printf '%s\n' "$OUT" | sed -n 's/^admitted as //p')"
+expect_eq "FW1 AC-33.5 a whole run under one whole admission runs its files, each asking under that admission (gating line|x's runs|asks|under)" \
+  "1|$((RT_N + 1))|$( (rt_each work; echo ",whole follow") | tr ',' '\n' | grep . | LC_ALL=C sort | paste -sd',' -)|$FW_RUN" \
+  "$(printf '%s\n' "$OUT" | grep -c '^Gating: ')|$(rt_runs)|$(rt_asks "$RT_TOP")|$(rt_under "$RT_TOP")"
+FW_GATE="$(printf '%s\n' "$OUT" | grep '^Gating: ')"; RT_N="$(rt_runs)"
+OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a whole follow 2>/dev/null
+  BIONIC_PROBE_USED_PCT=99 BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh 2>&1; gate_end "$GATE_ASK_ID" 0')"
+expect_eq "FW1b …and with memory at 99% used once it is admitted, the same run finishes: its files waited, and ended as they did with room (gating line|x's runs|a file waited)" \
+  "$FW_GATE|$((RT_N + 1))|yes" "$(printf '%s\n' "$OUT" | grep '^Gating: ')|$(rt_runs)|$(printf '%s\n' "$OUT" | grep -q '(work .*) waits for its turn and room' && echo yes || echo no)"
 RT_TOP="$(rt_top)"; rt_whole
 expect_eq "FW2 …started otherwise, each file asks as work (asks)" "$(rt_each work)" "$(rt_asks "$RT_TOP")"
 
@@ -187,7 +212,16 @@ expect_eq "TM6 --timed with no marked file is refused (exit 2) and runs nothing"
 expect_contains "TM6b …saying no file is marked" "no suite under tests/ says timed in its header" "$OUT"
 rt_timed --timed --only x.test.sh
 expect_eq "TM7 --timed beside --only is a usage error (exit 2) that runs nothing" "2|0" "$RC|$(rt_runs)"
-rm -f "$W/tests/tb.test.sh" "$W/timed.log"
+# fails-when: the version or a key asked for does not reach the timed file, or reaches one run without them, or an untimed file (TP1); a
+# reading is shown only when the file is red (TP1); pairs asked for without --timed, or of no limit, run something (TP3).
+rt_tplant t1 "$RT_MARK" 'echo "timed: tick 1.5 8.3 [$*]"'
+rt_timed --timed --pairs abc tick wall; RT_P="$RC|$(rt_runs)|$(printf '%s\n' "$OUT" | grep '^timed: ')"; rt_timed --timed
+expect_eq "TP1 --pairs hands the timed file the version and the limits, and a run without it hands it nothing" \
+  "0|0|timed: tick 1.5 8.3 [--pairs abc tick wall] 0|timed: tick 1.5 8.3 []" "$RT_P $RC|$(printf '%s\n' "$OUT" | grep '^timed: ')"
+expect_contains "TP2 meta: the file whose readings those were was green" "Gating: 1 passed, 0 failed" "$OUT"
+RT_P=""; for a in "--pairs abc tick" "--timed --pairs abc" "--timed --pairs" "--only t1.test.sh --pairs abc tick"; do rt_timed $a; RT_P="$RT_P$RC:$(rt_tlog):$(rt_runs) "; done
+expect_eq "TP3 pairs without --timed, or with no limit named, are a usage error that runs nothing" "2::0 2::0 2::0 2::0 " "$RT_P"
+rm -f "$W/tests/t1.test.sh" "$W/tests/tb.test.sh" "$W/timed.log"
 RT_DRY="$(cd "$REPO" && bash tests/run.sh --timed --dry-run 2>&1)"
 RT_TF="$(printf '%s\n' "$RT_DRY" | awk -F'\t' '$1 ~ /\.test\.sh$/ { print $1 }')"
 expect_contains "TM8 this tree's timed files hold its clocks against their targets" "time-target-2.test.sh" "$RT_TF"
@@ -197,11 +231,45 @@ RT_ROWS="$(cd "$REPO" && bash tests/run.sh --dry-run 2>&1 | awk -F'\t' '$1 ~ /\.
 expect_eq "TM9 every untimed test file of this tree has its seconds in tests/timing.tsv, so none launches last for want of a row (files|without)" \
   "$(( $(ls "$REPO"/tests/*.test.sh | wc -l) - $(printf '%s\n' "$RT_TF" | grep -c .) ))|0" "$RT_ROWS"
 
+section "§ASKS-BY-MEMORY: a run asks for the share's whole room at any load and any swap; memory in use holds its files at the admission check alone"
+# fails-when: the runner cuts its count by a load, a swap or a free memory it reads for itself (AM1, AM2, AM4); a file of an
+# admitted run starts with memory over the share, or none waits its turn with room (AM2); the ceiling raises the count, or
+# one that is no number from 1 stops the run (AM3); a tree with no admission check runs several files at once (AM5).
+rt_mem() { env -u BIONIC_TEST_JOBS_CEILING "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" "$@"; }   # <env pair>... <command>
+rt_width() { (cd "$W" && rt_mem "$@" bash tests/run.sh 2>&1) | sed -n 's/^Wall: .* width \([0-9]*\) .*/\1/p'; }
+rt_jobs() { (cd "$W" && rt_mem "$@" bash tests/run.sh --dry-run 2>&1) | sed -n 's/^JOBS=//p'; }
+expect_eq "AM1 AC-28.6 a whole run on 8 cores asks for the same count at load 3 and at load 40 (width at 3|at 40)" \
+  "5|5" "$(rt_width BIONIC_PROBE_LOAD_1M=3)|$(rt_width BIONIC_PROBE_LOAD_1M=40)"
+mkdir -p "$TMPROOT/swapped"; printf '%s\n' '#!/bin/sh' 'case "$*" in *swapusage*) echo "vm.swapusage: total = 1000.00M  used = 950.00M  free = 50.00M" ;; *) exec /usr/sbin/sysctl "$@" ;; esac' > "$TMPROOT/swapped/sysctl"
+chmod +x "$TMPROOT/swapped/sysctl"
+expect_eq "AM4 …and with swap at 95% and memory free, for the same (width)" "5" "$(rt_width "PATH=$TMPROOT/swapped:$PATH")"
+for f in p1 p2 p3; do   # each waits until AM_MEET files have started, so that files let in together are seen together
+  rt_tplant "$f" - 'echo "start '"$f"'" >> "$(dirname "$0")/../peak.log"; i=0; until [ "$(grep -c start "$(dirname "$0")/../peak.log")" -ge "${AM_MEET:-1}" ] || [ "$i" -ge 300 ]; do i=$((i + 1)); sleep 0.1; done'
+  printf '%s\n' 'echo "end '"$f"'" >> "$(dirname "$0")/../peak.log"' > "$W/end.t"
+  awk -v e="$(cat "$W/end.t")" '$0 == "finish" { print e } { print }' "$W/tests/$f.test.sh" > "$W/end.t" && mv "$W/end.t" "$W/tests/$f.test.sh"
+done
+rt_peak() {  # <env pair>... -> a run whose admission is held at 10% used, then read as given: its width|the most files at once|files ended
+  : > "$W/peak.log"
+  (cd "$W" && rt_mem bash -c '. payload/scripts/lib/gate.sh; gate_ask_here gate-id whole tests/run.sh >/dev/null 2>&1 || exit 9
+    env "$@" BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh 2>&1; gate_end "$GATE_ASK_ID" 0' _ "$@") | sed -n 's/^Wall: .* width \([0-9]*\) .*/\1/p' | tr '\n' '|'
+  awk '$1 == "start" { if (++n > m) m = n } $1 == "end" { n--; e++ } END { print m + 0 "|" e + 0 }' "$W/peak.log"
+}
+expect_eq "AM2 of an admitted run's files three run at once with room, and one at a time with memory at 99% used, where it asks for the same count and all three still run (width|most at once|ended)" \
+  "5|3|3 5|1|3" "$(rt_peak AM_MEET=3) $(rt_peak BIONIC_PROBE_USED_PCT=99 BIONIC_PROBE_FREE_PCT=1)"
+rm -f "$W"/tests/p[123].test.sh "$W/peak.log" "$W/timed.log"
+expect_eq "AM3 a ceiling is a cap and never a raise, and one that is no number from 1 is none (at 2, 40, 0, x and unset)" "2 5 5 5 5" \
+  "$(rt_jobs BIONIC_TEST_JOBS_CEILING=2) $(rt_jobs BIONIC_TEST_JOBS_CEILING=40) $(rt_jobs BIONIC_TEST_JOBS_CEILING=0) $(rt_jobs BIONIC_TEST_JOBS_CEILING=x) $(rt_jobs)"
+mv "$W/payload/scripts/lib/gate.sh" "$W/gate.t"
+expect_eq "AM5 a tree with no admission check has nothing to hold its files, so they run one at a time (jobs)" "1" "$(rt_jobs)"
+mv "$W/gate.t" "$W/payload/scripts/lib/gate.sh"
+
 section "§SETTLED: at a settled head the working checkout's door refuses a run nothing owes; an owed run, a row's tree or a build row open runs"
 git -C "$W" checkout -qb wave/01-fixture; RT_L="$(plan_fixture_log "$P")"
 rt_log() { printf 'run/v1|ev=%s|head=%s|at=2026-10-04T12:30:0%s\n' "$1" "$(git -C "$W" rev-parse HEAD)" "$2" >> "$RT_L"; seal_fixture "$P" "$RT_L"; }
-rt_adm() { (cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a "$1" k >/dev/null 2>&1
-  BIONIC_GATE_ADMIT="$GATE_ASK_ID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; r=$?; gate_end "$GATE_ASK_ID" "$r" >/dev/null 2>&1; exit $r' _ "$1"); printf '%s ' "$?"; }
+rt_adm() { (cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh; gate_ask_here a "$1" k >/dev/null 2>&1; o="$GATE_ASK_ID"; export BIONIC_GATE_ADMIT="$o"
+  if [ -n "${2:-}" ]; then gate_ask_here a work f >/dev/null 2>&1; export BIONIC_GATE_ADMIT="$GATE_ASK_ID"; fi
+  bash tests/run.sh --only x.test.sh >/dev/null 2>&1; r=$?; [ "$BIONIC_GATE_ADMIT" = "$o" ] || gate_end "$BIONIC_GATE_ADMIT" "$r" >/dev/null 2>&1
+  gate_end "$o" "$r" >/dev/null 2>&1; exit $r' _ "$1" "${2:-}"); printf '%s ' "$?"; }
 git -C "$W" worktree add -q -b wt/01-T1 "$TMPROOT/wt" >/dev/null 2>&1
 RT_N="$(rt_runs)"
 rt_log 'proof|kind=regression|evidence=record/wave-01-fixture/r.log|rc=0' 2; rt_run
@@ -211,6 +279,8 @@ expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how
 expect_contains "S7 AC-17.1 …and the refusal names the follower's whole run as owed, with when the plan's setting has it run" \
   "the follower's whole run (session-poker.sh regression-run prints its state; the whole suite runs alone on a quiet machine:" "$OUT"
 expect_eq "S2 …a run under a landing's or a whole run's admission is owed and runs (exit 0); one under a suite's own admission is refused" "0 0 1 " "$(rt_adm landing; rt_adm whole; rt_adm work)"
+expect_eq "S2b …and so is a run started by a file of one of those, which carries a request of its own (landing, whole, work)" "0 0 1 " \
+  "$(for k in landing whole work; do rt_adm "$k" file; done)"
 expect_eq "S3 …a run in a row's own tree runs (exit 0)" "0|ran" "$(cd "$TMPROOT/wt" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh --only x.test.sh >/dev/null 2>&1; printf '%s|%s' "$?" "$(cat ran.log)")"
 
 section "§MARK: a command the suite wall marked as a reviewer's declared run passes the settled head; the word alone does not"
@@ -251,13 +321,13 @@ rt_says() {
     "$(rt_run; printf '%s\n' "$OUT" | sed -n 's/^.*prints its state; \(.*\)), any run in a row.*/\1/p')" \
     "$(rt_lib follow.sh follow_said "$P" "$W" | sed -n 's/^.* no follower: \(.*\) (regression: no, Step 0)$/\1/p')"
 }
-SC_Y="the whole suite runs alone on a quiet machine: at 7 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start"; SC_N="no whole suite runs"; SC_E="the whole suite runs alone on a quiet machine once the last build task has merged and no agent is open"
+SC_Y="the whole suite runs alone on a quiet machine: at 7 unproven merges no new task starts until it has run; sooner, when no agent that writes to this run is open and no task can start"; SC_N="no whole suite runs"; SC_E="the whole suite runs alone on a quiet machine once the last build task has merged and no agent that writes to this run is open"
 expect_eq "SC1 AC-20.4 AC-33.6 at a number, no and end the function's clause, the merge's line, the facts, the sheet and the door's refusal say the same words, and the follower's report says them at no" \
   "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
   "$(rt_says 7);$(rt_says no);$(rt_says end)"
 printf 'regression-command: bash ci/check.sh\n' > "$W/.bionic/config.yaml"
 SC_C='the regression-command `bash ci/check.sh`'
-SC_Y="$SC_C runs alone on a quiet machine: at 7 unproven merges no new task starts until it has run; sooner, when no agent is open and no task can start"; SC_N="no ${SC_C#the } runs"; SC_E="$SC_C runs alone on a quiet machine once the last build task has merged and no agent is open"
+SC_Y="$SC_C runs alone on a quiet machine: at 7 unproven merges no new task starts until it has run; sooner, when no agent that writes to this run is open and no task can start"; SC_N="no ${SC_C#the } runs"; SC_E="$SC_C runs alone on a quiet machine once the last build task has merged and no agent that writes to this run is open"
 expect_eq "SC2 AC-21.1 with the project's own command set, the same surfaces name that command at a number, no and end, never the whole suite" \
   "$SC_Y|$SC_Y|$SC_Y|$SC_Y|$SC_Y|;$SC_N|$SC_N|$SC_N|$SC_N|$SC_N|$SC_N;$SC_E|$SC_E|$SC_E|$SC_E|$SC_E|" \
   "$(rt_says 7);$(rt_says no);$(rt_says end)"
@@ -288,5 +358,27 @@ SUITE
 HO_OUT="$(export PATH="$HO:$PATH" HO GH_TOKEN=x GITHUB_TOKEN=x GH_ENTERPRISE_TOKEN=x; unset GIT_ALLOW_PROTOCOL; rt_fk host; cat "$W/host.log")"
 expect_eq "HO1 in order: allow=file and no token; gh release create, gh pr list: the door's refusal (1); git ls-remote by https, by ssh: git's own rule (128); clone by path, by file://, push to a bare repository: work; the file's own gh wins" \
   "file uuu 1door 1door 128git 128git 0- 0- 0- 0own " "$HO_OUT"
+
+section "§CONFIG: a test file finds no CLAUDE_CONFIG_DIR; the runner's own asks still go where it says"
+# fails-when: a test file inherits the setting, so a hook under test writes under the person's folder; or a runner process
+# that asks the gate loses it, so the runner's own state leaves that folder.
+printf '%s\n' '#!/bin/bash' '. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"' \
+  'printf "%s\n" "${CLAUDE_CONFIG_DIR-unset}" > "$(dirname "$0")/../cf.log"' 'expect_eq "cf runs" 1 1' 'finish' > "$W/tests/cf.test.sh"
+( cd "$W" && git add -A && git commit -qm config ) >/dev/null 2>&1
+cf_run() {  # <dir> [--serial] — the setting exported as <dir>, no gate store named; prints rc|what the file saw|whether the gate filed there
+  mkdir -p "$1/bionic/gate/cost" "$1.home"; printf '80\n' > "$1/bionic/share"; printf '1:0.1:1:1700000000\n' > "$1/bionic/gate/cost/seed"; rm -f "$W/cf.log"
+  ( cd "$W" && env "${RT_ENV[@]}" env -u BIONIC_GATE_DIR HOME="$1.home" CLAUDE_CONFIG_DIR="$1" CLAUDE_CODE_SESSION_ID="$SID" \
+      bash tests/run.sh ${2:+"$2"} --only cf.test.sh >"$1.out" 2>&1 ); local rc=$?
+  printf '%s|%s|%s' "$rc" "$(cat "$W/cf.log" 2>/dev/null)" "$(grep -qs 'key=cf.test.sh' "$1"/bionic/gate/requests/* && echo filed || echo none)"
+}
+CF="$TMPROOT/cf"; mkdir "$CF"; CF_LIB="$W/payload/scripts/lib/suite.sh"
+expect_eq "CF1 the setting exported: a queued file and a --serial one find it unset, and each ask is filed under it (rc|seen|asks)" \
+  "0|unset|filed 0|unset|filed" "$(cf_run "$CF/a") $(cf_run "$CF/b" --serial)"
+cp "$CF_LIB" "$CF/suite.sh"; sed '/^BIONIC_SUITE_SCRUB=/s/ CLAUDE_CONFIG_DIR / /' "$CF/suite.sh" > "$CF_LIB"
+expect_eq "CF2 anchor: the one list of names a suite does not inherit holds the setting, and the mutant's lacks it (list|mutant)" "1|0" \
+  "$(grep -c '^BIONIC_SUITE_SCRUB=.* CLAUDE_CONFIG_DIR ' "$CF/suite.sh")|$(grep -c '^BIONIC_SUITE_SCRUB=.* CLAUDE_CONFIG_DIR ' "$CF_LIB")"
+expect_eq "CF3 mutant: with the name out of the list, a queued file and a --serial one are handed the setting" \
+  "0|$CF/m|filed 0|$CF/n|filed" "$(cf_run "$CF/m") $(cf_run "$CF/n" --serial)"
+cp "$CF/suite.sh" "$CF_LIB"
 
 finish

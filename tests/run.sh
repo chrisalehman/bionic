@@ -13,13 +13,13 @@ unset _BIONIC_RUN_SIGDFL
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
-# No git maintenance or gc in a suite's repository: a detached repack races a copy.
-export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0
+# No git maintenance or gc in a suite's repository: a detached repack races a copy. A repository a suite makes names its first branch main whatever the person's git settings say: a suite fetches and pushes that branch by name.
+export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0 GIT_CONFIG_KEY_2=init.defaultBranch GIT_CONFIG_VALUE_2=main
 # A test file reaches no host: git moves local repositories only, no host token is inherited, and a refusing gh sits behind the pin (a stand-in a test puts ahead on its PATH wins).
 export GIT_ALLOW_PROTOCOL=file
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN
 
-# THE GATE. Every suite asks the machine's one gate (lib/gate.sh) for itself, as work, and the runner holds nothing. The follower (lib/follow.sh) asks once for its whole run, alone on the machine, and starts this runner under that admission: each suite then finds it and files no request. A tree without the library runs its suites without asking; a store that cannot be written runs them unadmitted, the gate's line saying so.
+# THE GATE. Every suite asks the machine's one gate (lib/gate.sh) for itself, as work, and the runner holds nothing. The follower (lib/follow.sh) asks once for its whole run, alone on the machine, and starts this runner under that admission: each suite then asks under it, the first let in at once and each later one when its cores and memory fit. A tree without the library runs its suites without asking; a store that cannot be written runs them unadmitted, the gate's line saying so.
 # The word BIONIC_TEST_FOLLOW marks this file as the tool's own runner: lib/line.sh reads it to know the runner's grammar and its door.
 _GATE_LOADED=""; _GATE_ID=""; _GATE_OWN=0
 _gate_load() {
@@ -32,7 +32,7 @@ _gate_load() {
   fi
   [ "$_GATE_LOADED" = yes ]
 }
-# _gate_ask_for <work|whole> <suite label> — asks and waits until admitted; sets _GATE_ID (empty when nothing was asked) and _GATE_OWN (1 when this shell holds the request, 0 when it believed an ancestor's admission). It asks in this shell (`gate_ask_here`) because the gate's cpu0= baseline and gate_end read this shell's `times`; end the request from the same shell.
+# _gate_ask_for <work|whole> <suite label> — asks and waits until admitted; sets _GATE_ID (empty when nothing was asked) and _GATE_OWN (1 when this shell holds the request, 0 when it runs under an ancestor's). It asks in this shell (`gate_ask_here`) because the gate's cpu0= baseline and gate_end read this shell's `times`; end the request from the same shell.
 # rc 75: the gate refused it, an admission carried and not confirmed (lib/gate.sh THE ADMISSION CARRIED): the suite is not started and _GATE_REFUSAL holds the gate's line. Any other failure to ask runs unadmitted.
 _GATE_REFUSAL=""
 _gate_ask_for() {
@@ -91,7 +91,7 @@ if [ "${1:-}" = "--one" ]; then
     exit 0
   fi
   _one_start="$(date +%s)"
-  # The worker keeps BIONIC_GATE_DIR for its own ask and end; the suite runs without it and lib/suite.sh's list, so it reads neither the run's store, the hook's project, a command's hold nor the watch's. A suite that wants one sets it; --serial too.
+  # The worker keeps BIONIC_GATE_DIR and CLAUDE_CONFIG_DIR for its own ask and end; the suite runs without lib/suite.sh's list, so it reads neither the run's store, the person's Claude folder, the hook's project, a command's hold nor the watch's. A suite that wants one sets it; --serial too.
   # With the plugin library present the suite runs through lib/suite.sh `bionic_suite_exec`, the one way a landing starts a suite too; the queued string is a roster line's own words, `bash tests/<name>`.
   _one_suite="${_one_cmd#bash }"
   if [ "$_one_suite" != "$_one_cmd" ] && [ -n "$_one_suite" ] && [ "${_one_suite#* }" = "$_one_suite" ] && _suite_load; then
@@ -122,7 +122,7 @@ else
 fi
 unset BIONIC_TEST_PROGRESS
 
-# The not-admitted note: a run the gate did not admit ran nothing and exits 0; a caller that must tell it from green (the shim, the poker's regression verb) names a file in BIONIC_NOT_ADMITTED and the runner appends one line. Read once and unset, as the progress knob is.
+# The not-admitted note: a run the gate did not admit ran nothing and exits 0; a caller that must tell it from green (the shim, the poker's regression verb) names a file in BIONIC_NOT_ADMITTED and the runner appends one line, and one more for each file not measured. Read once and unset, as the progress knob is.
 _NOT_ADMITTED_NOTE="${BIONIC_NOT_ADMITTED:-}"
 unset BIONIC_NOT_ADMITTED
 _not_admitted() {
@@ -140,15 +140,18 @@ unset BIONIC_TEST_TIMING
 SERIAL=0
 DRY_RUN=0
 TIMED=0
-ONLY=0; _only_names=()
+ONLY=0; _only_names=(); _pairs=()
 WRITE_TIMING=0
-_usage="usage: bash tests/run.sh [--serial] [--dry-run] [--write-timing] [--timed | --only <suite> [<suite>…]]"
+_usage="usage: bash tests/run.sh [--serial] [--dry-run] [--write-timing] [--timed [--pairs <commit> <limit>…] | --only <suite> [<suite>…]]"
 while [ $# -gt 0 ]; do
   case "$1" in
     --serial) SERIAL=1 ;;
     --dry-run) DRY_RUN=1 ;;
     --write-timing) WRITE_TIMING=1 ;;
     --timed) TIMED=1 ;;
+    --pairs)
+      _pairs=("$1")
+      while [ $# -gt 1 ]; do case "$2" in -*) break ;; esac; _pairs+=("$2"); shift; done ;;
     --only)
       ONLY=1
       while [ $# -gt 1 ]; do
@@ -169,13 +172,15 @@ while [ $# -gt 0 ]; do
       echo "                      (off by default: the run leaves the tree clean; refused with --only or --dry-run)"
       echo "  --only <suite>…     run only the named suites (file names, e.g. a.test.sh)"
       echo "  --timed             run only the files whose header says timed, one at a time, each alone at the gate"
-      echo "  BIONIC_TEST_JOBS_CEILING  a cap under the width the pressure rung reads against"
-      echo "                            (the width: the gate's share of the cores, gate_width)"
+      echo "  --pairs <commit> <limit>…  with --timed: only these limits, each read in turn on <commit> and on this version"
+      echo "  BIONIC_TEST_JOBS_CEILING  a cap under how many files are asked for at once"
+      echo "                            (the gate's share of the cores, gate_width; each file then waits for its room)"
       echo "  BIONIC_TEST_TIMING  a file to append <label>TAB<seconds> to"
       echo "  BIONIC_TEST_PROGRESS  a file to append to, one <UTC>TAB<label>TAB<rc>"
       echo "                        line per suite as it lands"
       echo "  BIONIC_NOT_ADMITTED   a file to append one line to when the gate admitted"
-      echo "                        nothing (the run exits 0 then, having run nothing)"
+      echo "                        nothing (the run exits 0 then, having run nothing), or no"
+      echo "                        file it ran has a result, a timed one not being measured"
       exit 0
       ;;
     *)
@@ -193,6 +198,11 @@ if [ "$WRITE_TIMING" -eq 1 ] && { [ "$ONLY" -eq 1 ] || [ "$DRY_RUN" -eq 1 ]; }; 
 fi
 if [ "$TIMED" -eq 1 ] && { [ "$ONLY" -eq 1 ] || [ "$WRITE_TIMING" -eq 1 ]; }; then
   echo "tests/run.sh: --timed runs every timed file and only those; it is refused with --only and with --write-timing" >&2
+  echo "$_usage" >&2
+  exit 2
+fi
+if [ "${#_pairs[@]}" -gt 0 ] && { [ "$TIMED" -eq 0 ] || [ "${#_pairs[@]}" -lt 3 ]; }; then
+  echo "tests/run.sh: --pairs needs --timed, a commit and a limit by its key, as a timed run's \`timed:\` line names it; nothing was run." >&2
   echo "$_usage" >&2
   exit 2
 fi
@@ -314,39 +324,18 @@ if [ "$ONLY" -eq 1 ]; then
   set -- ${_only_files+"${_only_files[@]}"}
 fi
 
-# BIONIC_TEST_JOBS is retired: a caller who still sets it is told once, on stderr. A dry run samples nothing and writes nothing (it reads the rung the ring carries); every other path samples once before it reads, a whole run after its admission is granted.
+# BIONIC_TEST_JOBS is retired: a caller who still sets it is told once, on stderr.
 if [ -n "${BIONIC_TEST_JOBS:-}" ]; then
-  echo "tests/run.sh: BIONIC_TEST_JOBS is retired — width now comes from the machine's pressure rung; set BIONIC_TEST_JOBS_CEILING to change the ceiling it reads against. The value you set (${BIONIC_TEST_JOBS}) is ignored." >&2
+  echo "tests/run.sh: BIONIC_TEST_JOBS is retired — the width is the gate's share of the cores; set BIONIC_TEST_JOBS_CEILING to a number under it to ask for fewer files at once. The value you set (${BIONIC_TEST_JOBS}) is ignored." >&2
 fi
-# shellcheck source=/dev/null
-. "$REPO/payload/scripts/lib/resources.sh"
-# A tree where that source failed would print `pressure_level: command not found` on the runner's own stderr, take JOBS from the fallback and finish `All gating suites green ✓`: nothing reads that stderr, so it stops here.
-if ! declare -F pressure_level >/dev/null 2>&1; then
-  echo "tests/run.sh: no width oracle — payload/scripts/lib/resources.sh did not load, so pressure_level is not defined. Nothing was run." >&2
-  exit 2
-fi
-# _runner_width [sample] — sets JOBS (and _WIDTH, _ceiling): with `sample`, takes one reading into the ring first, then reads the rung against the ceiling. The one width read and sample site.
-# The width is the share's room: the rung reads against `gate_width` = floor(share × cores ÷ 100). BIONIC_TEST_JOBS_CEILING is a cap under it, never a raise; a tree without the gate library reads against 8.
-# --dry-run samples nothing; every other mode samples once here, and each suite then waits at the gate for its own room.
-_runner_width() {
-  if [ "${1:-}" = sample ]; then
-    pressure_sample >/dev/null 2>&1 || :
-  fi
-  _WIDTH=8
-  if _gate_load && declare -F gate_width >/dev/null 2>&1; then _WIDTH="$(gate_width)"; fi
-  case "$_WIDTH" in ''|*[!0-9]*|0) _WIDTH=8 ;; esac
-  _ceiling="${BIONIC_TEST_JOBS_CEILING:-$_WIDTH}"
-  if _res_is_uint "$_ceiling" && [ "$_ceiling" -gt "$_WIDTH" ]; then _ceiling="$_WIDTH"; fi
-  JOBS="$(pressure_level "$_ceiling")"
-  # A garbage ceiling falls back, it does not kill the run: `pressure_level` refuses one that is not a positive integer with exit 2 and no stdout, which would leave JOBS empty and abort `xargs -P ""`.
-  case "$JOBS" in ''|*[!0-9]*) JOBS=$_WIDTH ;; esac
-}
-JOBS=""
-if [ "$DRY_RUN" -eq 1 ]; then
-  _runner_width
-else
-  _runner_width sample
-fi
+# JOBS, how many files are asked for at once, is the share's room, `gate_width`, and the runner reads nothing of the machine: how many start is the gate's answer to each. BIONIC_TEST_JOBS_CEILING is a cap under it, never a raise. A tree without the gate has nothing to hold its files, so they run one at a time.
+JOBS=1
+if _gate_load && declare -F gate_width >/dev/null 2>&1; then JOBS="$(gate_width)"; fi
+case "$JOBS" in ''|*[!0-9]*|0) JOBS=1 ;; esac
+case "${BIONIC_TEST_JOBS_CEILING:-}" in
+  ''|*[!0-9]*) ;;
+  *) if [ "$BIONIC_TEST_JOBS_CEILING" -ge 1 ] && [ "$BIONIC_TEST_JOBS_CEILING" -lt "$JOBS" ]; then JOBS="$BIONIC_TEST_JOBS_CEILING"; fi ;;
+esac
 
 # `tests/timing.tsv` — committed, `<label>TAB<integer seconds>`, sorted by label — says how long each suite took when a full run last measured it. A parallel drain's critical path is its longest suite, so known suites launch first, longest first (ties by label), then unknown ones in roster order.
 TIMING_TABLE="$REPO/tests/timing.tsv"
@@ -429,7 +418,7 @@ _wall_suite() {
   printf '%s' "$suite"
 }
 
-pass=0; fail=0; failed=""; unjudged=0
+pass=0; fail=0; failed=""; unjudged=0; unmeasured=""
 
 _timing() {
   [ "${3:-}" = "0" ] && printf '%s\t%s\n' "$1" "$2" >>"$TMP/measured"
@@ -467,7 +456,7 @@ _verdict() {
   # One run, one verdict: a suite's verdict is its exit code; nothing is VOID or re-run, since a suite that passes or fails by the clock is the suite's defect, save one red: the machine refused it a process (bionic_fork_refused).
   lost="$(_lost_command "$out")"
   if [ "$rc" = "0" ] && [ -z "$lost" ]; then
-    echo "✓ PASS"; pass=$((pass+1)); return
+    echo "✓ PASS"; pass=$((pass+1)); sed -n '/^timed: /p' "$out"; return  # a green file's readings are still its result
   fi
   fail=$((fail+1))
   if [ "$rc" = "0" ]; then
@@ -475,6 +464,9 @@ _verdict() {
     failed="${failed}\n    - ${label} (exited 0, but: ${lost})"
   elif _suite_load && bionic_fork_refused "$out"; then unjudged=$((unjudged+1))
     echo "✗ REFUSED (the machine refused it a process; nothing was judged, run it again)"; failed="${failed}\n    - ${label} (refused a process by the machine, never judged)"
+  elif [ "$rc" = 75 ] && sig="$(sed -n 's/^not measured: //p' "$out" | tail -n 1)" && [ -n "$sig" ]; then unjudged=$((unjudged+1))
+    # A timed file the machine was too busy for (tests/time-target.prelude.sh tt_quiet): neither green nor red.
+    echo "✗ NOT MEASURED ($sig)"; failed="${failed}\n    - ${label} (not measured, the machine was busy)"; unmeasured="${unmeasured}tests/run.sh: not measured: ${label}: ${sig}"$'\n'
   elif [ -z "$rc" ]; then
     echo "✗ KILLED (no exit status recorded)"
     failed="${failed}\n    - ${label} (killed, no exit status)"
@@ -541,7 +533,7 @@ else
 fi
 while IFS= read -r _suite; do
   [ -n "$_suite" ] || continue
-  run "$_suite" bash "tests/$_suite"
+  run "$_suite" bash "tests/$_suite" ${_pairs[@]+"${_pairs[@]}"}
 done <<EOF_ORDER
 $_run_order
 EOF_ORDER
@@ -611,7 +603,7 @@ echo "$ENV_STAMP"
 if [ "$fail" -ne 0 ]; then
   echo -e "Failed:${failed}"
   # Every failure a refusal that judged nothing: an ordinary answer (exit 0), and a caller tells "not run" from green by its note, never by the exit. A suite that failed is still exit 1.
-  if [ "$unjudged" -eq "$fail" ]; then _not_admitted "$(printf '%b' "$failed" | awk 'NF { printf "%s%s", (n++ ? " " : ""), $2 }')"; exit 0; fi
+  if [ "$unjudged" -eq "$fail" ]; then _not_admitted "$(printf '%b' "$failed" | awk 'NF { printf "%s%s", (n++ ? " " : ""), $2 }')"; [ -z "$_NOT_ADMITTED_NOTE" ] || printf '%s' "$unmeasured" >>"$_NOT_ADMITTED_NOTE"; exit 0; fi
   exit 1
 fi
 echo "All gating suites green ✓"

@@ -6,7 +6,8 @@
 #       Sets WG_FACT, WG_FIX and WG_DETAIL for the refusal <key> names; the facts are the values its branch
 #       quotes, in order. rc 0; rc 2 and the three empty for an unknown key.
 #   write_gate_refuse <key> <basename> <path> [<fact>...]
-#       write_gate_say, then `refuse exit2 write` with what it set. It does not return.
+#       write_gate_say, then `refuse exit2 write` with what it set, and exit 2. It returns only past a lift, so the
+#       caller reads its next rule; `no-temp-file` takes none, since the rules after it read that file.
 #
 # The words `intent:`, `rigor:` and `scale:` may take are spelt here once, for the refusals, the header check,
 # lib/scale.sh and the card; here, not in lib/scale.sh, because the write hook loads this file fail-closed.
@@ -141,12 +142,6 @@ Fix: leave 'canonical_sdlc_version: 15' as it stands, and write the change in th
     bad-cadence)  # <review-cadence>
       _write_gate_frame "that review-cadence is not once" "use once" \
         "invalid review-cadence: '$1' — allowed: once" ;;
-    policy-empty)  # <fix-policy vocabulary, space-joined>
-      _write_gate_frame "this fix-policy names no rating" "${1// /,}" \
-        "invalid fix-policy: '' — it names no rating; allowed, comma-joined: $1" ;;
-    policy-word)  # <fix-policy> <the word that is no rating> <vocabulary>
-      _write_gate_frame "a fix-policy word is no rating" "${3// /,}" \
-        "invalid fix-policy: '$1' — '$2' is no rating; allowed, comma-joined: $3" ;;
     bad-owed)  # <walk or architecture> <its value>
       _write_gate_frame "that $1 is not required or exempt" "use required or exempt" \
         "invalid $1: '$2' — allowed: required|exempt" ;;
@@ -173,13 +168,12 @@ see it until the lease ends.
 
 Fix: write the plan from $3. A dispatched agent working in its own tree
 may write there — this refusal is the main thread's alone." ;;
-    missing-flags)  # <missing flags> <opt-in flags> <discriminator flags>
+    missing-flags)  # <missing flags> <discriminator flags>
       WG_FACT="this plan is missing frontmatter flags"; WG_FIX="run Step 0 to set them"
       WG_DETAIL="canonical-sdlc plan '$BASENAME' is missing required frontmatter flags: $1
 Path: $FILE_PATH
 Fix: run Step 0 (Configure) to set these explicitly. See SKILL.md §Step 0.
-Required opt-in flags:        $2
-Required discriminator flags: $3
+Required discriminator flags: $2
 Required:                     model_plan" ;;
     tasks-invalid)  # <sdlc-step> <the violations> [1 at version 15]
       WG_FACT="this plan's Tasks table is invalid"; WG_FIX="fix the row the detail names"
@@ -244,35 +238,29 @@ Fix: group the REQs under three to six '## <theme>' sections, each opening on on
   esac
 }
 
-# write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> <has policy> <policy> [<regression>] [<architecture>]
+# write_gate_header_fault <mode> <intent> <rigor> <scale> <walk> <has cadence 0|1> <cadence> [<regression>] [<architecture>]
 #     The header refusals, in this order: a declared `mode:`; the triple missing, then outside its sets; a
-#     present review-cadence: or fix-policy: outside lib/run.sh's vocabulary; a walk:, architecture: or
+#     present review-cadence: outside lib/run.sh's vocabulary; a walk:, architecture: or
 #     regression: not its words. rc 0 with WG_FAULT the refusal key and its facts, for write_gate_refuse; rc 1 and WG_FAULT empty when
-#     the header holds none.
+#     the header holds none. WG_EACH names a function called at each fault instead, past which the next is read.
 write_gate_header_fault() {
-  local mode="$1" intent="$2" rigor="$3" scale="$4" walk="$5" cad="$7" pol="$9" reg="${10:-}" set bad w
+  local mode="$1" intent="$2" rigor="$3" scale="$4" walk="$5" cad="$7" reg="${8:-}" set w next="${WG_EACH:-return}"
   WG_FAULT=()
-  [ -z "$mode" ] || { WG_FAULT=(mode); return 0; }
-  [ -n "$intent" ] || { WG_FAULT=(no-intent); return 0; }
+  [ -z "$mode" ] || { WG_FAULT=(mode); $next; }
+  [ -n "$intent" ] || { WG_FAULT=(no-intent); $next; }
   set=""
   for w in $WRITE_GATE_RIGORS; do set="$set"$'\n  '"$(rigor_print "$w")"; done
-  [ -n "$rigor" ] || { WG_FAULT=(no-rigor "$set"); return 0; }
-  [ -n "$scale" ] || { WG_FAULT=(no-scale); return 0; }
-  write_gate_has "$intent" "$WRITE_GATE_INTENTS" || { WG_FAULT=(bad-intent "$intent"); return 0; }
-  rigor_level "$rigor" >/dev/null || { WG_FAULT=(bad-rigor "$rigor" "$set"); return 0; }
-  write_gate_has "$scale" "$WRITE_GATE_SCALES" || { WG_FAULT=(bad-scale "$scale"); return 0; }
+  [ -n "$rigor" ] || { WG_FAULT=(no-rigor "$set"); $next; }
+  [ -n "$scale" ] || { WG_FAULT=(no-scale); $next; }
+  [ -z "$intent" ] || write_gate_has "$intent" "$WRITE_GATE_INTENTS" || { WG_FAULT=(bad-intent "$intent"); $next; }
+  [ -z "$rigor" ] || rigor_level "$rigor" >/dev/null || { WG_FAULT=(bad-rigor "$rigor" "$set"); $next; }
+  [ -z "$scale" ] || write_gate_has "$scale" "$WRITE_GATE_SCALES" || { WG_FAULT=(bad-scale "$scale"); $next; }
   if [ "$6" = 1 ]; then
-    review_cadence_level "$cad" >/dev/null || { WG_FAULT=(bad-cadence "$cad"); return 0; }
+    review_cadence_level "$cad" >/dev/null || { WG_FAULT=(bad-cadence "$cad"); $next; }
   fi
-  if [ "$8" = 1 ]; then
-    if bad=$(fix_policy_bad "$pol"); then :
-    elif [ -z "${pol//[[:space:]]/}" ]; then WG_FAULT=(policy-empty "$FIX_POLICY_VOCAB"); return 0
-    else WG_FAULT=(policy-word "$pol" "$bad" "$FIX_POLICY_VOCAB"); return 0
-    fi
-  fi
-  [ -z "$walk" ] || plan_owed_word "$walk" || { WG_FAULT=(bad-owed walk "$walk"); return 0; }
-  [ -z "${11:-}" ] || plan_owed_word "${11}" || { WG_FAULT=(bad-owed architecture "${11}"); return 0; }
-  [ -z "$reg" ] || plan_regression_ok "$reg" || { WG_FAULT=(bad-regression "$reg"); return 0; }
+  [ -z "$walk" ] || plan_owed_word "$walk" || { WG_FAULT=(bad-owed walk "$walk"); $next; }
+  [ -z "${9:-}" ] || plan_owed_word "$9" || { WG_FAULT=(bad-owed architecture "$9"); $next; }
+  [ -z "$reg" ] || plan_regression_ok "$reg" || { WG_FAULT=(bad-regression "$reg"); $next; }
   return 1
 }
 
@@ -340,5 +328,10 @@ write_gate_edit() {  # <file> -> CONTENT, the file as BIONIC_INPUT's Edit leaves
 write_gate_refuse() {
   write_gate_say "$@" || { WG_FACT="this write breaks the rule ${1:-?}"; WG_FIX="repair each line named"
     WG_DETAIL="canonical-sdlc '${2-}' breaks the rule '${1:-?}', which has no words of its own:"$'\n'"${*:4}"$'\n'"Path: ${3-}"; }
-  refuse exit2 write "$WG_FACT" "$WG_FIX" "$WG_DETAIL"
+  LIFT_SAID=""
+  [ "${1:-}" = no-temp-file ] || ! bionic_need acts.sh lift_stands || ! lift_stands "$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" \
+    $'\036'"$(jq -c .tool_input <<< "$BIONIC_INPUT" | cksum)"$'\036'"${TOOL-} $3" "bionic: write refused — $WG_FACT ($WG_FIX)"$'\n'"$WG_DETAIL" write "$WG_FACT" || ! lift_spend || return 0
+  ( refuse exit2 write "$WG_FACT" "$WG_FIX" "$WG_DETAIL" ) || :
+  [ -z "$LIFT_SAID" ] || printf '%s\n' "$LIFT_SAID" >&2
+  exit 2
 }

@@ -127,7 +127,7 @@ bionic_check_start_cost_us() {  # -> microseconds one program start costs here; 
 # `<name>|<starts>|<limit>|<seconds they take>|<seconds left>` for each hook in lib/ceilings.sh whose starts overrun.
 bionic_check_slow_walls() {  # <cost in microseconds> -> zero or more lines
   local us="${1:-}" w k n t
-  local SC_CEILING="" SC_HOOK_FILE="" SC_LIMIT="" SC_MARGIN_S="" SC_S=""
+  local SC_CEILING="" SC_HOOK_FILE="" SC_MARGIN_S="" SC_S=""
   case "$us" in ''|*[!0-9]*) return 0 ;; esac
   . "$(bionic_check_payload_root)/scripts/lib/ceilings.sh" 2>/dev/null && declare -F sc_deadline >/dev/null || return 0
   for w in $SC_CEILING; do

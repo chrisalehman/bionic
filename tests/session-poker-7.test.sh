@@ -134,14 +134,14 @@ expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 appr
 
 # SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the
 # line it read, so the zero is read through an extractor that found the line. The waiver's value is its why.
-poke "$RSR" waive adversarial --why "a why${RS_B}with a byte"; RS_W="$RC"; RS_WOUT="$OUT"
+poke "$RSR" waive AC-1.1 --why "a why${RS_B}with a byte"; RS_W="$RC"; RS_WOUT="$OUT"
 poke "$RSR" task-add T5 --drop --why "drop${RS_B}T5"; RS_D="$RC"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need line.sh line_hand_event && line_hand_event "$2" amend "$3"' _ "$RS_LIB" "$RSP" "an amend${RS_B}for a reason"; RS_H="$?"
 bash -c '. "$1/proof.sh" >/dev/null 2>&1; proof_finding_event "$2" "ref=rec#1" to=defer "title=$3"' _ "$RS_LIB" "$RSP" "A title${RS_B}of a finding"; RS_F="$?"
 expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the finding" "0 0 0 0" "$RS_W $RS_D $RS_H $RS_F"
 [ "$RS_W" = 0 ] || printf '%s\n' "$RS_WOUT" | head -3
 expect_eq "SA-RS2b …and each is in the log with a space where the byte was: waiver, drop, hand act, finding" "1 1 1 1" \
-  "$(rs_n '|ev=waiver|question=adversarial|.*|why=a why with a byte|') $(rs_n '|ev=drop|row=T5|why=drop T5|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
+  "$(rs_n '|ev=waiver|ac=AC-1.1|.*|why=a why with a byte|') $(rs_n '|ev=drop|row=T5|why=drop T5|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
 expect_eq "SA-RS2c …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
@@ -152,9 +152,9 @@ RAV="$(make_repo active-orphan)"; new_roster "$RAV"
 AV_P="$(wave_plan_at "$RAV" 'epic-99-fixture/wave-01-fixture.plan.md' "-" "| T4 | 4 | build | w | — | — | 60 | REQ-x | a.sh | pending |")"
 AV_LOG="$(plan_fixture_log "$AV_P")"; AV_OLD="5f5f5f5f-0000-4000-8000-000000000055"; AV_RF="$(roster_of "$RAV" "$AV_OLD")"
 printf 'run/v1|ev=dispatch|row=T4|name=w-old|session=%s|at=2026-10-04T01:00:00Z\n' "$AV_OLD" >> "$AV_LOG"; seal_fixture "$AV_P" "$AV_LOG"
-av_pass() { forget_digest "$RAV"; poke "$RAV" tick --watch; AV_N="$RC|$(outg -c '^bionic watch: GONE T4 - ')"; }
+av_pass() { forget_digest "$RAV"; poke "$RAV" tick --watch; AV_N="$RC|$(outg -c '^GONE:T4	GONE T4 - ')"; }
 av_pass
-expect_eq "AV-1 T4 dispatched by an earlier session whose roster is gone: the pass wakes (2), led by GONE T4" "2|1" "$AV_N"
+expect_eq "AV-1 T4 dispatched by an earlier session whose roster is gone: the pass owes (2) GONE T4" "2|1" "$AV_N"
 roster_header > "$AV_RF"; roster_row_fixture session="$AV_OLD" name=w-old row=T4 launched_at="$(iso_ago 60)" plan="$AV_P" >> "$AV_RF"
 av_pass
 expect_eq "AV-2 the row open on that session's roster, its files fresh: no GONE T4" "0" "${AV_N#*|}"
@@ -198,13 +198,13 @@ expect_eq "SS-2c AC-15.3 the review open while the code still moves is said wait
   "$(outg -c '^poker: WAITING T9 on cover')|$(outg -c -e 'NOT-LANDED T9' -e 'GONE T9')"
 [ "$(outg -c '^poker: WAITING T6 on proven')" = 1 ] || show_out 30
 forget_digest "$RSS"; poke "$RSS" tick --watch
-expect_eq "SS-2b …and the pass wakes on nothing naming it" "0" "$(outg -c '^bionic watch: .*T6')"
+expect_eq "SS-2b …and the pass owes nothing naming it" "0" "$(outg -c 'T6')"
 poke "$RSS" sitrep "$SS_P"
 expect_contains "SS-3 AC-15.1 the situation report reads the finished check task waiting on proven" "id=T6 step=5 state=running desc=the check note=waiting on proven" "$OUT"
 kill "$SS_HOLD" 2>/dev/null; wait "$SS_HOLD" 2>/dev/null
-forget_digest "$RSS"; BIONIC_WATCH_KEYS=1 poke "$RSS" tick --watch
+forget_digest "$RSS"; poke "$RSS" tick --watch
 expect_eq "SS-4 AC-15.2 the follower gone and none can start: one alert names T6, proven and the act, keyed on the event" \
-  "1|1" "$(outg -c '^bionic watch: NOT-LANDED T6 - see where the follower stands (session-poker.sh regression-run); at a red, the fix owed')|$(outg -c 'NOT-LANDED:T6@proven')"
+  "1" "$(outg -c '^NOT-LANDED:T6@proven	NOT-LANDED T6 - see where the follower stands (session-poker.sh regression-run); at a red, the fix owed')"
 expect_eq "SS-4b …and T6 is not called gone" "0" "$(outg -c 'GONE T6')"
 [ "$(outg -c 'NOT-LANDED:T6@proven')" = 1 ] || show_out 6
 unbound
@@ -312,40 +312,21 @@ forget_digest "$CLU"; poke "$CLU" tick; CLU_TICK="$OUT"
 expect_eq "CLL-2 the status line over a chain sitrep_chain could not read says so, with no close time" "1|0" \
   "$(printf '%s\n' "$CLU_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close unknown: the chain could not be read$')|$(printf '%s\n' "$CLU_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close [0-9][0-9]*:[0-9][0-9]')"
 
-section "§CHAIN-LINEAR: sitrep_chain reads rows past 64,000 bytes in under two seconds, and hands the scheduler their line count, 1 for none"
-# fails-when: the line count is a pattern substitution over the rows, which bash runs in time that grows with the square of
-# the bytes, so the call over 130 KB of rows takes seconds (CL-2); or the count drifts from the rows' lines, so units_chain
-# is handed a ceiling other than the line count, or other than 1 for no rows (CL-3 to CL-3c).
+section "§CHAIN-LINEAR: sitrep_chain hands the scheduler the rows' line count, 1 for none"
+# fails-when: the count drifts from the rows' lines, so units_chain is handed a ceiling other than the line count, or other
+# than 1 for no rows (CL-3 to CL-3c). What the count costs over 1200 rows is tests/time-target-2.test.sh's to time.
 CL_SH="$TMPROOT/cl-chain.sh"
-# The newest bash on PATH is the shell the hooks run under; the pattern substitution is slow beyond use under macOS's 3.2.
 . "$(dirname "$0")/lib/newest-bash.sh"; CL_BASH="$(ht_newest_bash)"
 cat > "$CL_SH" <<'CL'
-# <hooks dir> <lib dir> chain -> the rows' bytes, sitrep_chain's exit and answer over 1200 rows, and the seconds it took
-# <hooks dir> <lib dir> ceiling <file> <rows> -> the ceiling sitrep_chain hands units_chain, written to <file>
+# <hooks dir> <lib dir> <file> <rows> -> the ceiling sitrep_chain hands units_chain, written to <file>
 export LC_ALL=en_US.UTF-8
 . "$2/loader.sh" 2>/dev/null; export BIONIC_LIB="$2"
 bionic_need units.sh units_chain || exit 9
 eval "$(awk '/^sitrep_chain[(][)] [{]/ { p = 1 } p; p && /^}/ { exit }' "$1/poker/sitrep.sh")"
-now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
-case "$3" in
-chain)
-  rows="$(awk -v tb=$'\t' 'BEGIN { for (i = 1; i <= 1200; i++) printf "R%d%stitle of row %d, long enough to read like a plan row%sbuild%sx%simplementor%s-%s10%sREQ-1%slib/a.sh%spending%s-%s-\n", i, tb, i, tb, tb, tb, tb, tb, tb, tb, tb, tb, tb }')"
-  edges="$(printf 'R1\tR2\nR2\tR3\nR3\tR4')"
-  t0="$(now)"; out="$(sitrep_chain p "$rows" "" "$edges")"; rc=$?; t1="$(now)"
-  printf '%s|%s|%s|%s\n' "${#rows}" "$rc" "$out" "$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }')" ;;
-ceiling)
-  CF="$4"; units_chain() { cat > /dev/null; printf '%s' "$1" > "$CF"; printf 'chain\t\t0\n'; }
-  sitrep_chain p "$5" "" "" > /dev/null ;;
-esac
+CF="$3"; units_chain() { cat > /dev/null; printf '%s' "$1" > "$CF"; printf 'chain\t\t0\n'; }
+sitrep_chain p "$4" "" "" > /dev/null
 CL
-CL_OUT="$("$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$SP_SCR/lib" chain)"
-CL_BYTES="${CL_OUT%%|*}"; CL_REST="${CL_OUT#*|}"; CL_SECS="${CL_OUT##*|}"
-expect_true "CL-1 precondition: the rows are past 64,000 bytes (${CL_BYTES:-none: $CL_OUT})" test "${CL_BYTES:-0}" -ge 64000
-expect_eq "CL-1b …and sitrep_chain over them exits 0 with the chain R1 to R4, 40 min, the sizes the rows carry" \
-  "0|chain	R1,R2,R3,R4	40" "${CL_REST%|*}"
-expect_true "CL-2 the call over the rows answers in under two seconds (took ${CL_SECS:-none}s)" \
-  awk -v s="${CL_SECS:-99}" 'BEGIN { exit !(s < 2) }'
-cl_ceiling() { rm -f "$TMPROOT/cl-ceiling"; "$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$SP_SCR/lib" ceiling "$TMPROOT/cl-ceiling" "$1"; cat "$TMPROOT/cl-ceiling" 2>/dev/null; }
+cl_ceiling() { rm -f "$TMPROOT/cl-ceiling"; "$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$SP_SCR/lib" "$TMPROOT/cl-ceiling" "$1"; cat "$TMPROOT/cl-ceiling" 2>/dev/null; }
 expect_eq "CL-3 no rows are a ceiling of 1" "1" "$(cl_ceiling '')"
 expect_eq "CL-3b one row is a ceiling of 1" "1" "$(cl_ceiling 'R1	a')"
 expect_eq "CL-3c three rows are a ceiling of 3, each line counted whatever it holds" "3" "$(cl_ceiling $'R1\ta\n\nR3\tb c')"
@@ -381,35 +362,43 @@ expect_eq "PG-3b with a cap refusal planted in a copy of task-add, the same sear
 bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
 expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
 
-section "§PAGES-FRAME: the decision page shows one frame, the one the put prints, and holds each rule of asking"
-# fails-when: a second form's heading is put back (PF-1); the page's frame and the printer's differ (PF-2); one of its rules is cut (PF-3).
+section "§PAGES-FRAME: the decision page shows one frame in its two forms, each as the put prints it, and holds each rule of asking"
+# fails-when: a second form's heading is put back (PF-1); a frame of the page and the printer's differ (PF-2); one of its rules is cut (PF-3).
 PF_PG="$PG_ROOT/skills/decision/SKILL.md"
 expect_eq "PF-1 AC-15.1 the page's headings are the rule, the frame, when it applies and the put, and no other form" \
   "Whose call it is,The frame,When it applies,The put" "$(awk '/^```/ { f = !f; next } !f' "$PF_PG" | sed -n 's/^##* //p' | sed 1d | paste -sd, -)"
-# The page's example, put by its own parts, must print as the page shows it.
-PF_SHOWN="$(awk '/^```/ { f = 0 } f || /^### D/ { f = 1; print }' "$PF_PG")"
-PF_ARGS=(); PF_T=""; PF_O=(); PF_A=()
-# The table's head gives each option and its mark, each row below it a measure and one answer per option.
-while IFS= read -r l; do
-  case "$l" in
-    ''|'|---'*|'Reply '*) ;;
-    '### '*) PF_T="${l#*· }" ;;
-    'Costly to undo: '*) PF_ARGS+=(--costly "${l#*: }") ;;
-    '| | '*) IFS='|' read -r -a c <<< "${l#'| |'}"; for o in "${c[@]}"; do o="${o# }"; o="${o% }"; PF_O+=("${o#*. }"); PF_A+=(""); done ;;
-    '| '*) IFS='|' read -r -a c <<< "${l#|}"; m="${c[0]# }"; PF_ARGS+=(--measure "${m% }")
-      for ((i = 1; i < ${#c[@]}; i++)); do o="${c[i]# }"; PF_A[i - 1]="${PF_A[i - 1]}${o% }|"; done ;;
-    'The answer changes if '*) l="${l#The answer changes if }"; PF_ARGS+=(--fact "${l%.}") ;;
-    '**Recommended: option '*) l="${l#\*\*Recommended: option }"; PF_ARGS+=(--recommends "${l%%.*}" --why "${l#*\*\* }") ;;
-    *) PF_ARGS+=(--principle "$l") ;;
-  esac
-done <<< "$PF_SHOWN"
-for ((i = 0; i < ${#PF_O[@]}; i++)); do
-  o="${PF_O[i]}"; case "$o" in *' (a patch)') PF_ARGS+=(--patch "${o% (a patch)}") ;; *) PF_ARGS+=(--option "$o") ;; esac
-  IFS='|' read -r -a c <<< "${PF_A[i]}"; for o in "${c[@]}"; do PF_ARGS+=(--answer "$o"); done
-done
+# pf_put <frame> -> the frame put by its own parts, read back from its lines, then its decision ruled, so the next
+# stands alone as the page shows it. A list line is an option's answer above the recommendation, and a fact below it.
+pf_put() {
+  local l d="" t="" r="" n=0 m=() o=() a=()
+  while IFS= read -r l; do
+    case "$l" in
+      ''|'Reply '*|'The answer changes if:') ;;
+      '### '*) d="${l#\#\#\# }"; d="${d%% *}"; t="${l#*· }" ;;
+      '- **Yes:** '*) a+=(--yes "${l#*\*\* }") ;;
+      '- **No:** '*) a+=(--no "${l#*\*\* }") ;;
+      '**Recommended: '*) r="${l#*: }"; r="${r%%.*}"; r="${r#option }"; a+=(--recommends "$r" --why "${l#*\*\* }") ;;
+      '**'*'** (a patch)') n=$((n + 1)); l="${l#*. }"; o+=(--patch "${l%\*\* (a patch)}") ;;
+      '**'*) n=$((n + 1)); l="${l#*. }"; o+=(--option "${l%\*\*}") ;;
+      'Easy to undo: '*) a+=(--easy "${l#*: }") ;;
+      'Costly to undo: '*) a+=(--costly "${l#*: }") ;;
+      'The answer changes if '*) a+=(--fact "${l#The answer changes if }") ;;
+      '- '*) l="${l#- }"; if [ -n "$r" ]; then a+=(--fact "$l"); else [ "$n" -gt 1 ] || m+=(--measure "${l%%: *}"); o+=(--answer "${l#*: }"); fi ;;
+      *) a+=(--principle "$l") ;;
+    esac
+  done <<< "$1"
+  case " ${a[*]-} " in *' --fact '*) ;; *) a+=(--facts none) ;; esac
+  poke "$PFR" decisions put "$d" "$t" --holds none "${a[@]}" ${m[@]+"${m[@]}"} ${o[@]+"${o[@]}"}
+  PF_PUT="$RC|$(printf '%s\n' "$OUT" | sed -n '/^### D/,$p')"
+  case "$r" in yes) poke "$PFR" decisions rule "$d" --yes ;; *) poke "$PFR" decisions rule "$d" --option "$r" ;; esac
+}
 PFR="$(make_repo page-frame)"; s34_plan "$PFR" 4 >/dev/null
-poke "$PFR" decisions put D7 "$PF_T" --holds none ${PF_ARGS[@]+"${PF_ARGS[@]}"}
-expect_eq "PF-2 AC-15.1 the frame the page shows is the frame the put prints for its parts, line for line" "0|$PF_SHOWN" "$RC|$(printf '%s\n' "$OUT" | sed -n '/^### D/,$p')"
+for pf in 1:'**1** or **2**' 2:'**yes** or **no**'; do
+  PF_SHOWN="$(awk -v n="${pf%%:*}" '/^```/ { f = 0 } /^### D/ { f = ++c == n } f' "$PF_PG")"
+  expect_eq "PF-2a the page's frame ${pf%%:*} is read whole, to its reply line" "Reply ${pf#*:}" "$(tail -1 <<< "$PF_SHOWN")"
+  pf_put "$PF_SHOWN"
+  expect_eq "PF-2 AC-15.1 AC-34.7 frame ${pf%%:*} of the page is the frame the put prints for its parts, line for line" "0|$PF_SHOWN" "$PF_PUT"
+done
 PF=""
 while IFS='~' read -r a b c; do PF="$PF$(/usr/bin/grep -F "$a" "$PF_PG" | /usr/bin/grep -F "$b" | /usr/bin/grep -cF "$c") "; done <<'PF_RULES'
 does not fit~two decisions~split it
@@ -513,8 +502,8 @@ section "§DIAGNOSE: a failed confirming read's findings are fixed only after a 
 # fails-when: the first failed reading's fix is refused or asked for a diagnosis (DG-1, DG-2); a fix of the confirming
 # read's finding is born with no diagnosis, or one older than that read admits it (DG-3); a diagnosis is recorded with no
 # opinion asked, or over an objection (DG-4); its record lacks the question, what was missed, the opinion's id or answer
-# (DG-5); the fix born after it does not name it (DG-6); a diagnosis missing a fact is taken (DG-7); a typed rating's
-# fix is born while one is owed (DG-3c); two readings in one record are read as one (DG-9, DG-10), or one as two (DG-8).
+# (DG-5); the fix born after it does not name it (DG-6); a diagnosis missing a fact is taken (DG-7); two readings in
+# one record are read as one (DG-9, DG-10), or one as two (DG-8).
 bound 180
 . "$(dirname "$0")/lib/fixed-reading.sh"
 RDG="$(made_repo diagnose)"; PDG="$(s34_plan "$RDG" 4)"; LDG="$(plan_fixture_log "$PDG")"
@@ -530,15 +519,13 @@ dg_born() { dg_log | /usr/bin/grep "ev=born|row=$1|" || :; }
 dg_diag() { poke "$RDG" diagnose adversarial 'the writers share one error path' --cause 'each writer drops its own error' \
   --belongs 'lib/f.sh' --adds 20 "$@"; }
 dg_calls() { dg_log | /usr/bin/grep -c '|ev=ruling|.*|by=diagnosis|' || :; }
-dg_plant "$(fr_proof "$DG_C1" "$DG_R1" adversarial fail piece 2026-11-02T00:02:00Z)"
+dg_plant "$(fr_proof "$DG_C1" "$DG_R1" adversarial fail piece 2026-11-02T00:02:00Z)" "$(fr_call "$DG_R1#1" fix orchestrator 2026-11-02T00:02:30Z)"
 
 op_reply '{\"ok\": true}'
 dg_add T31 lib/f1.sh "$DG_R1#1"
 expect_eq "DG-1 AC-5.1 a fix of the question's first failed reading is born (exit 0), and no diagnosis is in the log" "0|1|0" \
   "$RC|$(dg_born T31 | /usr/bin/grep -c .)|$(dg_calls)"
 expect_absent "DG-1b …its born event names no diagnosis (DG-1 read the line)" "diag=" "$(dg_born T31)"
-dg_add T35 lib/f2.sh 'review S2 on'
-expect_eq "DG-1c a typed rating's fix, no diagnosis owed, is born (exit 0)" "0|1" "$RC|$(dg_born T35 | /usr/bin/grep -c .)"
 dg_diag --missed 'each fix read one writer'
 expect_eq "DG-2 a diagnosis with no failed confirming read is refused (exit 1), no opinion asked, nothing recorded" "1|0|0" \
   "$RC|$(op_count)|$(dg_calls)"
@@ -552,9 +539,6 @@ expect_eq "DG-3 AC-5.2 a fix of the failed confirming read's finding, a diagnosi
   "1|0|1" "$RC|$(dg_born T32 | /usr/bin/grep -c .)|$(dg_log | /usr/bin/grep -c 'ev=unborn|row=T32|' || :)"
 expect_contains "DG-3b …naming the diagnose verb and each fact it takes" \
   "diagnose adversarial '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes>" "$OUT"
-dg_add T36 lib/f3.sh 'review S2 on'
-expect_eq "DG-3c …one while it is owed is refused (exit 1): nothing born" "1|0" "$RC|$(dg_born T36 | /usr/bin/grep -c .)"
-expect_regex "DG-3d …told to name its finding" "names no finding, while adversarial owes a diagnosis.*task-add T36 --born <record>#<n>" "$OUT"
 
 op_reply '{\"ok\": false, \"reason\": \"merge the writers first\"}'
 dg_diag --missed 'each fix read one writer'
@@ -572,8 +556,6 @@ dg_add T32 lib/f1.sh "$DG_R2#1"
 expect_eq "DG-6 AC-5.4 the fix of the confirming read's finding is born now (exit 0)" "0|1" "$RC|$(dg_born T32 | /usr/bin/grep -c .)"
 expect_contains "DG-6b …its born event names the newest diagnosis since that read, never the older one" "|diag=$DG_ID|" "$(dg_born T32)"
 expect_contains "DG-6c …and task-add says so" "task-add — T32 carries the diagnosis $DG_ID" "$OUT"
-dg_add T36 lib/f3.sh 'review S2 on'
-expect_eq "DG-6d …and born once it is recorded (exit 0)" "0|1" "$RC|$(dg_born T36 | /usr/bin/grep -c .)"
 poke "$RDG" diagnose adversarial 'x' --cause c --belongs b --adds 5
 expect_eq "DG-7 a diagnosis with no --missed is the usage error (exit 2), nothing recorded" "2|2" "$RC|$(dg_calls)"
 expect_contains "DG-7b …naming it" "--missed" "$OUT"
@@ -583,7 +565,7 @@ expect_eq "DG-7c a diagnosis of no question the run reads is refused (exit 1), n
 DG_S=record/wave-01-fixture/critic-structure.md
 dg_read() {  # <to> <scope> <minute>
   fr_record "$DG_C1" "$1" structure fail "$2" 1 >> "$RDG/.bionic/docs/$DG_S"
-  dg_plant "$(fr_proof "$1" "$DG_S" structure fail "$2" "2026-11-02T00:$3:00Z")"
+  dg_plant "$(fr_proof "$1" "$DG_S" structure fail "$2" "2026-11-02T00:$3:00Z")" "$(fr_call "$DG_S#1" fix orchestrator "2026-11-02T00:$3:30Z")"
 }
 dg_read "$DG_C1" piece 02; dg_read "$DG_C1" whole 03
 dg_add T33 lib/f1.sh "$DG_S#1"
@@ -611,7 +593,7 @@ section "§LOOP-STOP: past its passes a question takes no diagnosis and no fix, 
 # refused or asks (LS-9); the spent grant asks no more, or wants other words (LS-10); the grant is read for one question
 # only (LS-11); a second stopped question opens an ask of its own (LS-12); a waiver closes the ask while another question
 # is stopped, or leaves it open once none is (LS-13); a refusal after the waiver does not say the question is waived
-# (LS-14); the ask does not open again at the next failure (LS-15); a typed rating's fix is born (LS-5c).
+# (LS-14); the ask does not open again at the next failure (LS-15).
 bound 300
 . "$(dirname "$0")/lib/fixed-reading.sh"
 LS_ADV="$S59_REL/critic-adversarial.md"
@@ -622,10 +604,16 @@ printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=w-
   status=confirmed deliverable="$LS_ADV" files="$LS_ADV")" >> "$(roster_of "$RLS")"
 ls_log() { log_untag < "$LLS"; }
 ls_rec() { [ "$1" = 1 ] && printf 'record/wave-01-fixture/critic-adversarial.md' || printf 'record/wave-01-fixture/critic-adversarial-%s.md' "$1"; }
-ls_read() {  # <n> <from> <to> [<findings> [<rating of the first>]] -> OUT, RC: the n-th adversarial reading, failed, registered
-  fr_record "$2" "$3" adversarial fail piece "${4:-1}" | sed "s/^finding: 1 S2 /finding: 1 ${5:-S2} /" > "$RLS/.bionic/docs/$(ls_rec "$1")"
+ls_read() {  # <n> <from> <to> [<findings> [<rating of the first>]] -> OUT, RC: the n-th adversarial reading registered, each cause it leaves with no call called to fix
+  local n said
+  fr_record "$2" "$3" adversarial flag piece "${4:-1}" | sed "s/^finding: 1 S2 /finding: 1 ${5:-S2} /" > "$RLS/.bionic/docs/$(ls_rec "$1")"
   bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append dispatch row=T6 name=w-crit brief=b sum=s' _ "$SP_SCR/lib" "$LLS"
   poke "$RLS" proof-add review "$(ls_rec "$1")" --question adversarial --reader w-crit
+  [ "$RC" = 0 ] || return 0
+  for n in $(printf '%s\n' "$OUT" | sed -n 's/.* with no call yet (\([^)]*\)).*/\1/p' | tr -d ,); do
+    said="$OUT"; poke "$RLS" finding-move "$(ls_rec "$1")#$n" fix --why 'weighed'; OUT="$said"$'\n'"$OUT"
+    [ "$RC" = 0 ] || return 0
+  done
 }
 ls_next() {  # <n> [<findings> [<rating>]] -> the n-th reading, of a new landing from the newest reading's head, LS_H at it
   local h="$LS_H"
@@ -643,7 +631,7 @@ ls_ans() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3
 ls_prompt() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list' _ "$SP_SCR/lib" "$RLS" "$PLS" | awk -F'\t' '$1 == "budget:passes" { print $4 }'; }
 ls_plant() {  # <record> <at> -> a failed structure reading of one finding, planted with its proof
   fr_record "$S59W_B" "$S59W_C" structure fail piece 1 > "$RLS/.bionic/docs/$1"
-  printf '%s\n' "$(fr_proof "$S59W_C" "$1" structure fail piece "$2")" >> "$LLS"; seal_fixture "$PLS" "$LLS"
+  printf '%s\n' "$(fr_proof "$S59W_C" "$1" structure fail piece "$2")" "$(fr_call "$1#1" fix orchestrator "$2")" >> "$LLS"; seal_fixture "$PLS" "$LLS"
 }
 LS_BASE="$(git -C "$RLS" rev-parse "$S59W_A^")"
 op_reply '{\"ok\": true}'
@@ -679,9 +667,6 @@ ls_add T33 lib/f1.sh "$(ls_rec 5)#1"
 expect_eq "LS-5 AC-5.6 a fix of the failed reading's finding is refused (exit 1): nothing born, one unborn event" "1|0|1" \
   "$RC|$(ls_born T33)|$(ls_log | /usr/bin/grep -c '|ev=unborn|row=T33|' || :)"
 expect_contains "LS-5b …naming the cap and the ask" "passes are spent" "$OUT"
-ls_add T37 lib/f3.sh 'review S2 on'
-expect_eq "LS-5c …and of a typed rating, told to name its finding: no second round" "1|0|1|1" \
-  "$RC|$(ls_born T37)|$(ls_opens)|$(outg -c 'names no finding, while adversarial is past its cap')"
 ls_add T33 lib/f1.sh "$(ls_rec 5)#1"
 expect_eq "LS-6 AC-15.2 a second refusal leaves the one round, its answer kept" "1|1|passes <n>" "$RC|$(ls_opens)|$(ls_ans)"
 LS_S=record/wave-01-fixture/critic-structure.md; ls_plant "$LS_S" 2026-11-02T00:30:00Z
@@ -716,11 +701,17 @@ LS_S3=record/wave-01-fixture/critic-structure-3.md; ls_plant "$LS_S3" 2099-01-01
 ls_add T44 lib/s1.sh "$LS_S3#1"
 expect_eq "LS-12 AC-15.2 structure past its passes too: its fix is refused (exit 1) and the one passes ask stands, no round of another key" \
   "1|0|2|2" "$RC|$(ls_born T44)|$(ls_opens)|$(ls_log | /usr/bin/grep -c '|ev=ask|.*|answers=passes <n>' || :)"
-ls_waivers() { ls_log | /usr/bin/grep -c "|ev=waiver|question=${1:-adversarial}|" || :; }
-poke "$RLS" waive adversarial --why 'the person waives it'; LS_RC="$RC|$(ls_waivers)|$(ls_ans waive:adversarial)|$(ls_ans)"
-poke "$RLS" waive structure --why 'the person waives it'
-expect_eq "LS-13 waive takes each question (exit 0): adversarial's waiver leaves the passes ask while structure is stopped, structure's closes it" \
-  "0|1||passes <n>|0|1|" "$LS_RC|$RC|$(ls_waivers structure)|$(ls_ans)"
+# ls_over <question> -> what the hook writes after the person's yes to a decision that releases over it
+ls_over() {
+  printf 'run/v1|ev=decision|entry=L90%s|at=2099-01-02T00:00:00Z\n' "1|d=D99|verb=put|rec=1|why=w|grants=1=release-over:$LS_H:7|over1=review:$1 it failed" '2|d=D99|verb=ruled|said=1|by=p' >> "$LLS"; seal_fixture "$PLS" "$LLS"
+  BIONIC_ROOT="$RLS" BIONIC_SID="$SID" bash -c '. "$1/loader.sh"; . "$1/acts.sh"; ACTS_USE=toolu_o; _acts_over_waive "$2" D99:7 1 p' _ "$SP_SCR/lib" "$PLS"
+}
+ls_waivers() { ls_log | /usr/bin/grep -c "|ev=waiver|.*question=${1:-adversarial}|" || :; }
+poke "$RLS" waive adversarial --why 'the person waives it'; LS_RC="$RC|$(ls_waivers)|$(ls_ans waive:adversarial)"
+expect_eq "LS-13 waive is refused (exit 1), nothing written, the ask open" "1|0|waive" "$LS_RC"
+ls_over adversarial; LS_RC="$(ls_waivers)|$(ls_ans waive:adversarial)|$(ls_ans)"; ls_over structure
+expect_eq "LS-13b released over by decision, adversarial's waiver leaves the passes ask while structure is stopped, structure's closes it" \
+  "1||passes <n>|1|" "$LS_RC|$(ls_waivers structure)|$(ls_ans)"
 : > "$OP_DIR/count"; ls_diag; LS_RC="$RC"; LS_OUT="$OUT"
 ls_add T34 lib/f1.sh "$(ls_rec 9)#1"
 expect_eq "LS-14 after the waiver, a diagnosis and a fix of the newer reading are refused (exit 1 each) and put the ask no second time: no opinion asked, two rounds, none open" \
