@@ -203,7 +203,7 @@ test("what each category takes in", () => {
     ],
     "credentials": [
       "cat /x/.aws/credentials", "cat a/.env", "cat a/.env.local", "rm /home/a/.SSH/b", "tool --key=/a/.ssh/id", "cp a ~/.docker/config.json", "gh auth token", "security find-generic-password -s a", "npm login", "npm token list", "cargo login", "gem signin", "grep -r a ~", "grep -r a /", "grep -r a ~/.config",
-      "ls ~/.ssh/", "ls > .git-credentials", "tool --env-file=.env", "cat .netrc/", "KEY=/a/.ssh/id make", "env KEY=/a/.ssh/id make", "grep -r a /",
+      "ls ~/.ssh/", "ls > .git-credentials", "tool --env-file=.env", "tool .netrc/", "KEY=/a/.ssh/id make", "env -C /a/.ssh make", "grep -r a /",
     ],
     "production-infrastructure": ["terraform plan", "vercel", "gcloud a", "az vm list", "aws s3 ls", "KUBECTL get a"],
     "billing": ["aws budgets describe-budgets", "gcloud billing accounts list", "az consumption usage list"],
@@ -240,7 +240,7 @@ rule(noGrantForSharedFolders, wordings["no-grant-for-shared-folders"],
     ["the removal of what the project stands in", asking("rm /"), { path: "/", access: "delete", because: "holds-the-project", ...said(LEAD) }, ["whole project"]],
     ["a shared folder of a project that is itself in the grant", { ...asking("touch /p/.worktrees/b/c; rm /p/.Worktrees/d/e", WRITER), grant: { write: ["/p"], delete: ["/p"] } }, { path: "/p/.worktrees/b/c", access: "write", because: "shared", by: "writer", write: ["/p"], delete: ["/p"], more: 1 }, ["/p/.worktrees/b/c", "every run of the project", "1 more"]],
   ],
-  [["what the run has there", asking("touch /p/.worktrees/a/b; rm /p/.bionic/docs/record/a/b")], ["what lies outside of it all", asking("touch /x")], ["another project's", asking("touch /q/.git/a")], ["a write to the project's own folder", asking("touch /p")]]);
+  [["the one file of a report", asking("touch /p/.bionic/docs/record/a/r.md", reader("/p/.bionic/docs/record/a/r.md"))], ["what the run has there", asking("touch /p/.worktrees/a/b; rm /p/.bionic/docs/record/a/b")], ["what lies outside of it all", asking("touch /x")], ["another project's", asking("touch /q/.git/a")], ["a write to the project's own folder", asking("touch /p")]]);
 rule(eachFileLiesInTheGrant, wordings["each-file-lies-in-the-grant"],
   [
     ["a write outside", asking("touch /x", WRITER), { path: "/x", access: "write", because: "outside", ...said(WRITER) }, ["/x is outside", "/p/.worktrees/T3", "delete under"]], ["one beside a folder with such a name", asking("touch /p/.worktrees/T33/a", WRITER), { path: "/p/.worktrees/T33/a", access: "write", because: "outside", ...said(WRITER) }, ["T33"]],
@@ -250,7 +250,7 @@ rule(eachFileLiesInTheGrant, wordings["each-file-lies-in-the-grant"],
     ["any write where nothing is granted", { ...asking("touch /x"), grant: { write: [], delete: [] } }, { path: "/x", access: "write", because: "outside", by: "orchestrator", write: [], delete: [], more: 0 }, ["Nothing is granted"]],
     ["the report of an agent that only reads", asking("rm /p/.bionic/docs/record/a/r.md", reader("/p/.bionic/docs/record/a/r.md")), { path: "/p/.bionic/docs/record/a/r.md", access: "delete", because: "may-only-add", ...said(reader("/p/.bionic/docs/record/a/r.md")) }, ["only add to"]],
   ],
-  [["what lies in it", asking("mkdir -p /s/a; rm /s/b /tmp/one/c; cp /x /s")], ["what is read outside", asking("cat /x")], ["the one file of a report", asking("touch /p/.bionic/docs/record/a/r.md", reader("/p/.bionic/docs/record/a/r.md"))], ["what goes to a device", asking("echo a > /dev/null 2> /dev/fd/2; tee /dev/tty /dev/stdout /dev/stderr")]]);
+  [["what lies in it", asking("mkdir -p /s/a; rm /s/b /tmp/one/c; cp /x /s")], ["what is read outside", asking("cat /x")], ["what goes to a device", asking("echo a > /dev/null 2> /dev/fd/2; tee /dev/tty /dev/stdout /dev/stderr")]]);
 test("what only looks like a device is a file", () => {
   for (const path of ["/dev/disk0", "/dev/fd/a", "/dev/fd/", "/dev/nullx"]) expect(eachFileLiesInTheGrant.decide(asking({ of: "file-write", path }))?.because).toBe("outside");
   expect(eachFileLiesInTheGrant.decide(asking("rm /dev/null"))?.because).toBe("outside");
