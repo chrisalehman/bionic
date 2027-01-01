@@ -41,9 +41,9 @@ import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../formats/records/session-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
-import { readBytes } from "../system/files.ts";
+import { bytesOf, readBytes } from "../system/files.ts";
 import { askGit, type Commit, COMMANDS, type GitCommand } from "../system/git.ts";
-import { changedAt, filesUnder, standing } from "../system/paths.ts";
+import { changedAt, filesUnder, holds, resolved, standing } from "../system/paths.ts";
 import { runsWith } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
 import { readKept, type Store } from "../system/store.ts";
@@ -88,11 +88,13 @@ export async function deliveryNow({ entry, brief, project, now, turnHasJustEnded
   const marker = doneMarker === null ? null : standing(at(doneMarker));
   const written = progress === null ? null : changeOf(at(progress));
   const process = brief.process === null ? null : { words: brief.process, is: await livenessOf(brief.process) };
+  // Where no file would show that it is done, its turn's end alone says so.
+  const isStillToSay = doneMarker === null && artifact === null && isOpen(entry) && !turnHasJustEnded;
   // Until it has written once its time to do so counts from its start.
   const wroteInTime = progress !== null && minutesBetweenReports !== null && secondsOf(now) - secondsOf(written ?? entry.at) <= minutesBetweenReports * 60;
   return {
     delivery: deliveryOf({
-      brief, startedAt: entry.at, found, saidDone: marker === null || !marker.ok ? null : marker.value !== null,
+      brief, startedAt: entry.at, found, saidDone: isStillToSay ? false : marker?.ok === true ? marker.value !== null : null,
       atWork: process?.is === "alive" || (!turnHasJustEnded && wroteInTime), messageWaits: false,
     }),
     process,
@@ -185,7 +187,7 @@ export async function whatIsSeen({ session: id, running }: WhoAsks, { clock, sto
       seen: {
         ...ofNothing(state, asked.now), interval: configuration.interval, stated: configuration.stated, reading: { run, record: "read", plan }, work, agents,
         takenUpAt: asked.entries.findLast(({ entry }) => entry.kind === "orchestrator-named")?.at ?? state.begunAt,
-        ...toldIn(entries), questions: [...state.questions, ...session.questions].map(({ question, words, at }) => ({ question, words, at, holds: [] })),
+        ...toldIn(entries), questions: (state.closed === null ? [...state.questions, ...session.questions] : []).map(({ question, words, at }) => ({ question, words, at, holds: [] })),
         onNoList: onNoList(asked),
       },
     },
@@ -235,7 +237,7 @@ async function configurationOf(project: string): Promise<ReadConfiguration> {
   const at = changeOf(path);
   const isStated = (setting: StatedInterval["setting"]): boolean => values[setting] != null || configuration.faults?.some((one) => one.how === "not-a-value" && one.key === setting) === true;
   return {
-    values, bytes: file.ok && file.value !== null ? file.value : new Uint8Array(),
+    values, bytes: file.ok && file.value !== null ? file.value : bytesOf(""),
     interval: timeBetweenPasses.decide({ setting: "watch-interval", seconds: values["watch-interval"] ?? null }),
     stated: at === null ? [] : (["watch-interval", "poker-interval"] as const).filter(isStated).map((setting) => ({ setting, seconds: values[setting] ?? null, at })),
   };
@@ -243,7 +245,12 @@ async function configurationOf(project: string): Promise<ReadConfiguration> {
 /** A folder of documents is named from the project, or by its whole path. */
 function proseOf(project: string, settings: Settings): ProseOfProject {
   const folder = settings["docs-tracked"] ?? null;
-  return { documents: folder?.startsWith(`${project}/`) === true ? folder.slice(project.length + 1) : folder, stated: settings.prose ?? [] };
+  return { documents: folder !== null && isRooted(folder) ? fromProject(project, folder) : folder, stated: settings.prose ?? [] };
+}
+/** git names a path from the top of the project, so a folder that lies there on the disk is named so, by whatever names it was reached. Any other stays as it is. */
+function fromProject(project: string, folder: string): string {
+  const [top, place] = [resolved(project), resolved(folder)];
+  return top.ok && place.ok && holds(top.value, place.value) ? place.value.split("/").slice(top.value.split("/").length).join("/") : folder;
 }
 
 // ---- the plan, and what is measured against it
@@ -410,9 +417,9 @@ async function seenTask({ id: task, kind, artifact }: Task, { run, begun, entrie
   };
 }
 async function seenWorktree(worktree: WorktreeId, head: Commit, store: Store): Promise<SeenWorktree | null> {
-  const owner = (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
-  if (owner === undefined) return null;
-  const [own, changes, ahead] = await Promise.all([ask(COMMANDS.commitAt(owner.path, { name: "HEAD" })), ask(COMMANDS.status(owner.path)), ask(COMMANDS.commitsAhead(owner.path, { of: head }))]);
+  const made = (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
+  if (made === undefined) return null;
+  const [own, changes, ahead] = await Promise.all([ask(COMMANDS.commitAt(made.path, { name: "HEAD" })), ask(COMMANDS.status(made.path)), ask(COMMANDS.commitsAhead(made.path, { of: head }))]);
   return own === null || changes === null || ahead === null ? null : { head: own, isClean: changes.every(({ state }) => state === "untracked"), ahead };
 }
 

@@ -1,14 +1,13 @@
 // What a commit changes, by its paths: prose, which no test and no review reads, the documents a release writes, or code. Every rule that
 // asks whether a later commit takes a result away rests on this one answer.
 import type { Id } from "../../core/ids.ts";
-import { isRooted } from "../../core/text/paths.ts";
 import type { CommitsSince } from "../evidence/test-runs.ts";
 import { matching } from "../plan/files.ts";
 import type { Task } from "../plan/types.ts";
 
 /** What of a project is prose, beside what always is. */
 export interface ProseOfProject {
-  /** The folder of its documents, from the project's own. Null where the configuration names none, and it is then `docs`. */
+  /** The folder of its documents, from the project's own. One outside it is named by its whole path and holds none of the project's. Null where the configuration names none, and it is then `docs`. */
   readonly documents: string | null;
   /** The paths its configuration calls prose: a folder ends in `/`, and a mark stands for any letters, a `/` among them. */
   readonly stated: readonly string[];
@@ -18,9 +17,7 @@ const MARK = /[*?]/;
 
 /** Each path is from the top of the repository. */
 export function isProse(path: string, { documents, stated }: ProseOfProject): boolean {
-  const folder = documents ?? "docs";
-  // A folder of documents outside the project holds none of its paths.
-  const entries = [...ALWAYS, ...(isRooted(folder) ? [] : [`${folder.replace(/^\.\//, "").replace(/\/+$/, "")}/`]), ...stated];
+  const entries = [...ALWAYS, `${(documents ?? "docs").replace(/^\.\//, "").replace(/\/+$/, "")}/`, ...stated];
   return entries.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry || (MARK.test(entry) && matching(entry).test(path))));
 }
 
