@@ -10,11 +10,12 @@
 // and @@<NAME>@@ stands for a phrase, in a line of a template or of a block. A mark that means nothing ends the work, and nothing is
 // written: a page would have a hole in it, and the check would find it sound.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { digestOf } from "../../payload/ts/core/text/digest.ts";
 import { byBytes } from "../../payload/ts/core/text/order.ts";
 import { ROLE_NAMES } from "../../payload/ts/domain/agents/roles.ts";
 import { readHead } from "../../payload/ts/formats/documents/head.ts";
+import { bodyOf } from "../../payload/ts/formats/documents/written-document.ts";
 import { textOf } from "../../payload/ts/formats/format.ts";
 import { FIRST_PRINCIPLES, PLAN_EDIT_HOW } from "../../payload/ts/messages/phrases.ts";
 import { ROOT } from "./sandbox.ts";
@@ -79,11 +80,17 @@ export const UNITS: readonly Unit[] = [
 
 const ROLES = ROLE_NAMES.toSorted(byBytes);
 const templateOf = (role: string): string => `${TEMPLATES}/${role}${TEMPLATE}`;
-/** The templates of a unit, by their file names. In the folder of the roles only a role's is one. A hidden file is none: an editor leaves such. */
-const templatesIn = (from: Tree, { templates }: Unit): readonly string[] =>
-  from.names(templates)
-    .filter((name) => name.endsWith(TEMPLATE) && !name.startsWith(".") && (templates !== TEMPLATES || ROLES.some((role) => templateOf(role) === `${templates}/${name}`)))
-    .toSorted((a, b) => byBytes(a.toUpperCase(), b.toUpperCase()));
+/**
+ * The page a file is the template of, and null where it is none. In the folder of the roles only a role's is one. A hidden file is none:
+ * an editor leaves such.
+ */
+export function pageMadeFrom(path: string): string | null {
+  const unit = UNITS.find(({ templates }) => templates === dirname(path));
+  const name = basename(path);
+  if (unit === undefined || !name.endsWith(TEMPLATE) || name.startsWith(".")) return null;
+  if (unit.templates === TEMPLATES && !ROLES.some((role) => templateOf(role) === path)) return null;
+  return `${unit.pages}/${name.slice(0, -TEMPLATE.length)}.md`;
+}
 
 // ---- a page
 
@@ -123,7 +130,7 @@ function blockNamed(name: string, from: Tree): readonly string[] {
 
 /** One row for each role: its model, its effort and the first sentence of what it is for. */
 const roster = (from: Tree): readonly string[] => ROLES.map((role) => {
-  const { stated } = readHead((from.read(templateOf(role)) ?? "").split("\n")).head;
+  const { stated } = readHead(bodyOf(from.read(templateOf(role)) ?? "").lines.map(({ text }) => text)).head;
   const [model, effort, description] = ["model", "effort", "description"].map((key) => stated.find((one) => one.key === key)?.words ?? "");
   if (!model || !effort || !description) throw new NotMade(`${templateOf(role)} states no model, effort or description`);
   return `| \`${role}\` | ${model} · ${effort} | ${description.replace(/\. .*$/, "")} |`;
@@ -153,12 +160,14 @@ export function rendering(from: Tree): Rendering {
   const pages = new Map<string, string>();
   const faults: string[] = [];
   for (const unit of UNITS) {
-    const templates = templatesIn(from, unit);
-    if (templates.length === 0) faults.push(`${unit.templates}: no template is there`);
-    for (const name of templates) {
-      const template = `${unit.templates}/${name}`;
+    const made = from.names(unit.templates).map((name) => `${unit.templates}/${name}`).flatMap((template) => {
+      const page = pageMadeFrom(template);
+      return page === null ? [] : [{ template, page }];
+    });
+    if (made.length === 0) faults.push(`${unit.templates}: no template is there`);
+    for (const { template, page } of made.toSorted((a, b) => byBytes(a.template.toUpperCase(), b.template.toUpperCase()))) {
       try {
-        pages.set(`${unit.pages}/${name.slice(0, -TEMPLATE.length)}.md`, pageOf(template, unit.header(template), from));
+        pages.set(page, pageOf(template, unit.header(template), from));
       } catch (error) {
         if (!(error instanceof NotMade)) throw error;
         faults.push(`${template}: ${error.message}`);

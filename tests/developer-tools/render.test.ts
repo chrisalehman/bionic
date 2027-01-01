@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ROLE_NAMES } from "../../payload/ts/domain/agents/roles.ts";
 import { FIRST_PRINCIPLES, PLAN_EDIT_HOW } from "../../payload/ts/messages/phrases.ts";
+import { pagesIn } from "../../tools/ts/renames.ts";
 import { onDisk, rendering, SUMS, sumsOf, type Tree, UNITS, wrongWith } from "../../tools/ts/render.ts";
 import { writeTree } from "../../tools/ts/recorded.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
@@ -27,6 +28,12 @@ describe("RENDER", () => {
   test("a page that says it was made has a template", () => {
     const made = UNITS.flatMap(({ pages }) => readdirSync(join(ROOT, pages)).map((name) => `${pages}/${name}`)).filter((path) => path.endsWith(".md") && readFileSync(join(ROOT, path), "utf8").includes("<!-- GENERATED FILE"));
     expect(made.sort()).toEqual([...fresh.pages.keys()].sort());
+  });
+
+  test("the tool that looks at the pages somebody writes passes over each that is made", () => {
+    const written = pagesIn(UNITS.flatMap(({ templates, pages }) => [templates, pages]).flatMap((folder) => readdirSync(join(ROOT, folder)).map((name) => `${folder}/${name}`)));
+    expect(written.filter((path) => fresh.pages.has(path))).toEqual([]);
+    for (const one of ["skills/canonical-sdlc/operational-rules.md", "agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl"]) expect(written).toContain(one);
   });
 
   test("the file of sums has the sum of each page", () => {
