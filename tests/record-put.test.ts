@@ -1,30 +1,28 @@
 // A whole recording is put in the project's own folder, and one that did not end is not.
 import "./preload.ts";
-import { beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { COMMIT, RECORD, start, workshop } from "./record/recorder.ts";
+import { COMMIT, copy, first, recordTwice, repository, start, TMP, unlock } from "./record/recordings.ts";
+
+afterAll(unlock);
+beforeAll(recordTwice, 600_000);
 
 describe("PUT", () => {
-  const { TMP, record, repository, copy } = workshop();
   const repo = join(TMP, "put");
   const tools = join(repo, "tools/record");
   const at = join(repo, ".bionic/recordings", COMMIT);
-  let made = "";
-  beforeAll(() => {
-    repository("put");
-    made = record("made", RECORD, ["log.test.sh"]);
-  }, 300_000);
+  beforeAll(() => { repository("put"); });
 
   test("a whole recording is copied to the project's own folder, named by the commit", () => {
-    const heard = start(tools, ["put", made]);
+    const heard = start(tools, ["put", first]);
     expect({ rc: heard.rc, err: heard.err }).toEqual({ rc: 0, err: `record: the recordings are in ${at}\n` });
-    expect(start(tools, ["same", made, at]).rc).toBe(0);
+    expect(start(tools, ["same", first, at]).rc).toBe(0);
     expect(readFileSync(join(at, "commit"), "utf8").trim()).toBe(COMMIT);
   });
 
   test("one that did not end is refused and changes nothing", () => {
-    const broken = copy("broken", made);
+    const broken = copy("broken");
     rmSync(join(broken, "commit"));
     const heard = start(tools, ["put", broken]);
     expect(heard.rc).toBe(1);

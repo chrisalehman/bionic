@@ -1,14 +1,16 @@
 // One command makes the recordings of the named commit: each call names it, every door is counted, and a making that cannot be whole
 // is refused.
-import { describe, expect, test } from "bun:test";
+import "../preload.ts";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { REFUSED, ROOT } from "../../tools/ts/sandbox.ts";
-import { calls, COMMIT, content, field, type Heard, lines, RECORD, replace, start, unnamed } from "./recorder.ts";
-import { copy, first, record, repository, TMP } from "./twins.ts";
+import { calls, COMMIT, content, copy, field, first, type Heard, lines, RECORD, record, recordTwice, replace, repository, start, TMP, unlock, unnamed } from "./recordings.ts";
 
 const SCRIPTS = join(RECORD, "scripts.tsv");
+afterAll(unlock);
+beforeAll(recordTwice, 600_000);
 
 describe("COMMIT", () => {
   test("one command records the shell of the named commit, and each recording names it", () => {

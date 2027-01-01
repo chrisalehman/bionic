@@ -1,11 +1,14 @@
 // Two makings are the same but for the listed fields, and the comparison that says so sees a difference where there is one.
-import { describe, expect, test } from "bun:test";
+import "../preload.ts";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
-import { calls, COMMIT, content, type Heard, lines, put, RECORD, replace, start } from "./recorder.ts";
-import { copy, first, record, repository, second, TMP } from "./twins.ts";
+import { calls, COMMIT, content, copy, first, type Heard, lines, put, RECORD, record, recordTwice, replace, repository, second, start, TMP, unlock } from "./recordings.ts";
+
+afterAll(unlock);
+beforeAll(recordTwice, 600_000);
 
 describe("TWICE", () => {
   const same = (a: string, b: string): Heard => start(RECORD, ["same", a, b]);

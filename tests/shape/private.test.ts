@@ -1,4 +1,5 @@
 // What may stand in no tracked file: a path of this machine and the lines of the private list.
+import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";

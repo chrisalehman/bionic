@@ -1,8 +1,9 @@
-// The recorder under test and its recordings, for the tests of tools/record.
-import { afterAll, expect } from "bun:test";
+// The recorder under test and two recordings it made, for the tests of tools/record. Two old test files stand for all of them:
+// log.test.sh, whose calls hold no field that cannot repeat, and doctor.test.sh, whose do.
+import { expect } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
@@ -10,6 +11,12 @@ import { ROOT } from "../../tools/ts/sandbox.ts";
 
 export const RECORD = join(ROOT, "tools/record");
 export const COMMIT = readFileSync(join(RECORD, "COMMIT"), "utf8").trim();
+/** Where the tests of the recorder work. It goes with the run's own folder, for no test file can tell that it is the last to need it. */
+export const TMP = realpathSync(mkdtempSync(join(tmpdir(), "record-")));
+/** Opens what a test left closed in that folder, so that it can be removed. Each test file calls it at its end. */
+export function unlock(): void {
+  spawnSync("/bin/chmod", ["-R", "u+rwX", TMP]);
+}
 
 export interface Heard {
   readonly rc: number | null;
@@ -23,45 +30,24 @@ export function start(tools: string, words: readonly string[], env: Readonly<Rec
   return { rc: ran.status, out: ran.stdout, err: ran.stderr };
 }
 
-/** What a test file makes its recordings with. */
-export interface Workshop {
-  readonly TMP: string;
-  /** A recording of the test files named, in a folder of its own. */
-  readonly record: (name: string, tools: string, tests: readonly string[], env?: Readonly<Record<string, string>>) => string;
-  /** A new repository that holds the recorder, for a test that changes one of its files. The check of the sandbox stays the tree's own: it tries to write where it stands. */
-  readonly repository: (name: string) => string;
-  /** A copy of a recording, to plant a difference in. */
-  readonly copy: (name: string, from: string) => string;
+/** A recording of the test files named, in a folder of its own. */
+export function record(name: string, tools: string, tests: readonly string[], env: Readonly<Record<string, string>> = {}): string {
+  const keep = join(TMP, name);
+  mkdirSync(keep);
+  const heard = start(tools, tests, { BIONIC_SANDBOX_KEEP: keep, ...env });
+  const made = readdirSync(keep).find((one) => one.startsWith("recording."));
+  if (heard.rc !== 0 || made === undefined) throw new Error(`the recorder ended with ${String(heard.rc)}: ${heard.err}`);
+  return join(keep, made);
 }
-/** A folder for one test file, gone when that file ends: Bun keeps a module from one test file to the next, so none is shared. */
-export function workshop(): Workshop {
-  const TMP = realpathSync(mkdtempSync(join(tmpdir(), "record-")));
-  afterAll(() => {
-    spawnSync("/bin/chmod", ["-R", "u+rwX", TMP]);
-    rmSync(TMP, { recursive: true, force: true });
-  });
-  function record(name: string, tools: string, tests: readonly string[], env: Readonly<Record<string, string>> = {}): string {
-    const keep = join(TMP, name);
-    mkdirSync(keep);
-    const heard = start(tools, tests, { BIONIC_SANDBOX_KEEP: keep, ...env });
-    const made = readdirSync(keep).find((one) => one.startsWith("recording."));
-    if (heard.rc !== 0 || made === undefined) throw new Error(`the recorder ended with ${String(heard.rc)}: ${heard.err}`);
-    return join(keep, made);
-  }
-  function repository(name: string): string {
-    const repo = join(TMP, name);
-    expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
-    cpSync(RECORD, join(repo, "tools/record"), { recursive: true });
-    mkdirSync(join(repo, "tests"));
-    symlinkSync(join(ROOT, "tests/preload.ts"), join(repo, "tests/preload.ts"));
-    return repo;
-  }
-  function copy(name: string, from: string): string {
-    const to = join(TMP, name);
-    cpSync(from, to, { recursive: true });
-    return to;
-  }
-  return { TMP, record, repository, copy };
+
+/** A new repository that holds the recorder, for a test that changes one of its files. The check of the sandbox stays the tree's own: it tries to write where it stands. */
+export function repository(name: string): string {
+  const repo = join(TMP, name);
+  expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
+  cpSync(RECORD, join(repo, "tools/record"), { recursive: true });
+  mkdirSync(join(repo, "tests"));
+  symlinkSync(join(ROOT, "tests/preload.ts"), join(repo, "tests/preload.ts"));
+  return repo;
 }
 
 // ---- reading a recording
@@ -104,6 +90,22 @@ export function put(made: string, text: string): string {
 /** The calls of a recording that do not name the commit. */
 export function unnamed(made: string): readonly string[] {
   return readdirSync(join(made, "calls")).flatMap((file) => calls(made, file.replace(".jsonl", "")).filter((one) => one.commit !== COMMIT).map((one) => `${file}: ${one.door}`));
+}
+
+export let first = "";
+export let second = "";
+/** The two recordings of one commit that the tests compare. Bun keeps this file from one test file to the next, so they are made once in a run. */
+export function recordTwice(): void {
+  if (second !== "") return;
+  first = record("first", RECORD, ["log.test.sh", "doctor.test.sh"]);
+  second = record("second", RECORD, ["log.test.sh", "doctor.test.sh"]);
+}
+
+/** A copy of a recording, to plant a difference in. */
+export function copy(name: string, from: string = first): string {
+  const to = join(TMP, name);
+  cpSync(from, to, { recursive: true });
+  return to;
 }
 export function replace(made: string, name: string, at: number, change: (line: string) => string | undefined): void {
   const all = lines(join(made, "calls", `${name}.jsonl`)).flatMap((line, i) => (i === at ? (change(line) ?? []) : line));

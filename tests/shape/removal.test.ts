@@ -1,4 +1,5 @@
 // What may remove a folder with what it holds: the kit's removal and nothing else.
+import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -1,4 +1,5 @@
 // The record of differences: each place the program is meant to differ from the shell, and why.
+import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

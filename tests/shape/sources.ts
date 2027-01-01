@@ -1,4 +1,4 @@
-// The source as text, for the sections of tests/shape.test.ts.
+// The source as text, for the tests that read it.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
