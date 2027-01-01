@@ -176,10 +176,8 @@ function behind(wait: TaskWait, task: Task | undefined): readonly TaskId[] {
 
 /** The minutes of a task and of the longest line of open tasks that wait for it, one after another. */
 function minutesFrom(plan: Plan, waits: ReadonlyMap<TaskId, readonly TaskWait[]>): (id: TaskId) => number {
-  const after = new Map<TaskId, Set<TaskId>>();
-  for (const [id, all] of waits) {
-    for (const before of all.flatMap((wait) => behind(wait, plan.tasks.get(id)))) after.set(before, (after.get(before) ?? new Set()).add(id));
-  }
+  const pairs = [...waits].flatMap(([next, all]) => all.flatMap((wait) => behind(wait, plan.tasks.get(next))).map((before) => ({ before, next })));
+  const after = Map.groupBy(pairs, ({ before }) => before);
   const found = new Map<TaskId, number>();
   const from = (id: TaskId, passed: ReadonlySet<TaskId>): number => {
     const known = found.get(id);
@@ -187,7 +185,7 @@ function minutesFrom(plan: Plan, waits: ReadonlyMap<TaskId, readonly TaskWait[]>
     // A circle of waits is a fault of the plan, and here it only must come to an end.
     if (passed.has(id)) return 0;
     const through = new Set([...passed, id]);
-    const minutes = (plan.tasks.get(id)?.minutes ?? 0) + Math.max(0, ...[...(after.get(id) ?? [])].map((next) => from(next, through)));
+    const minutes = (plan.tasks.get(id)?.minutes ?? 0) + Math.max(0, ...(after.get(id) ?? []).map(({ next }) => from(next, through)));
     found.set(id, minutes);
     return minutes;
   };
