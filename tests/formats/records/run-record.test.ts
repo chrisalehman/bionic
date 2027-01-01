@@ -1,7 +1,7 @@
 // The run's record, held to what the principal's direction rests on: a question counts as put only with all that was shown of it, and a
 // run's orchestrator is named only with the direction that named it. What holds for every format is in formats.test.ts and unread.test.ts.
 import "../../preload.ts";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, expectTypeOf, test } from "bun:test";
 import { succeeded } from "../../../payload/ts/core/result.ts";
 import { type DamagedLine, read, type RecordRead, write } from "../../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../../payload/ts/formats/records/run-record.ts";
@@ -117,5 +117,41 @@ describe("ORCHESTRATOR-NAMED", () => {
     for (const none of [undefined, null]) {
       expect(without(index, withMember("direction", none))).toEqual(lostAt(index, whole, "entry.direction"));
     }
+  });
+});
+
+describe("DIRECTION", () => {
+  const ways = {
+    "waiting-reply": { how: "waiting-reply", reply: "r-0007", said: "yes" },
+    "typed-command": { how: "typed-command", said: "/bionic:canonical-sdlc payments" },
+    "permission-prompt": { how: "permission-prompt", call: "toolu_01Sample0012" },
+  };
+  type Way = keyof typeof ways;
+  /** What the principal is asked at the permission prompt and nowhere else, and the one thing a typed command directs. */
+  const narrower = new Map<Kind, readonly Way[]>([
+    ["override-given", ["permission-prompt"]],
+    ["standing-permission-given", ["permission-prompt"]],
+    ["cause-resolved", ["permission-prompt"]],
+    ["orchestrator-named", ["typed-command", "permission-prompt"]],
+  ]);
+
+  test("each entry takes the principal's direction only in the ways it may be given for that entry, and given otherwise its line is damaged", () => {
+    const directed = entries.flatMap((whole, index) => ("direction" in whole.entry && whole.entry.direction !== null ? [{ index, whole, kind: whole.entry.kind }] : []));
+    expect([...narrower.keys()].filter((kind) => !directed.some((one) => one.kind === kind))).toEqual([]);
+    const taken = directed.map(({ index, whole, kind }) => [kind, Object.entries(ways).flatMap(([way, direction]) => {
+      const { lost, damaged } = without(index, withMember("direction", direction));
+      if (damaged.length > 0) expect({ lost, damaged }).toEqual(lostAt(index, whole, "entry.direction.how"));
+      return damaged.length > 0 ? [] : [way];
+    })]);
+    expect(taken).toEqual(directed.map(({ kind }) => [kind, [...(narrower.get(kind) ?? ["waiting-reply", "permission-prompt"])]]));
+  });
+
+  test("one given in another way is refused by the compiler too", () => {
+    type HowOf<K extends Kind> = Of<K> extends { readonly direction: infer D } ? Exclude<D, null> extends { readonly how: infer How } ? How : never : never;
+    expectTypeOf<HowOf<"override-given">>().toEqualTypeOf<"permission-prompt">();
+    expectTypeOf<HowOf<"standing-permission-given">>().toEqualTypeOf<"permission-prompt">();
+    expectTypeOf<HowOf<"cause-resolved">>().toEqualTypeOf<"permission-prompt">();
+    expectTypeOf<HowOf<"orchestrator-named">>().toEqualTypeOf<"typed-command" | "permission-prompt">();
+    expectTypeOf<HowOf<"halt-given">>().toEqualTypeOf<"waiting-reply" | "permission-prompt">();
   });
 });

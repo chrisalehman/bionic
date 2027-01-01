@@ -1,7 +1,7 @@
 // Everything that happened in a run, in the order it happened. What the run has come to is worked out from it and stored nowhere.
 import { fixedName } from "../../core/ids.ts";
 import { type CopiedOut, idPart, type RecordFormat } from "../format.ts";
-import { agent, commit, decision, digest, direction, entryHead, overrideKey, session, task, worktree } from "../parts.ts";
+import { agent, commit, decision, digest, direction, directionAtPrompt, directionToBegin, entryHead, overrideKey, session, task, worktree } from "../parts.ts";
 import { absolutePath, flag, id, listOf, maskedText, members, oneOf, orNull, text, type ValueOf, variants, wholeNumber, wordedText } from "../shape.ts";
 
 const reply = id("reply");
@@ -14,7 +14,7 @@ const shape = members({
   ...entryHead,
   entry: variants("kind", {
     /** The one session that directs the run from here on. It is named only when the principal directs that the run begins or is resumed there. */
-    "orchestrator-named": { session, direction },
+    "orchestrator-named": { session, direction: directionToBegin },
     "setting-chosen": { setting: text, value: text, direction },
     "step-taken": { step: wholeNumber },
 
@@ -37,8 +37,9 @@ const shape = members({
     /** The task is null where it binds every agent. */
     "instruction-given": { instruction, words: text, task: orNull(task), direction },
     "instruction-ended": { instruction, how: oneOf("withdrawn", "settled") },
-    "override-given": { key: overrideKey, commit, direction },
-    "standing-permission-given": { permission, action: text, object: text, direction },
+    /** Its use is named by the call the principal was asked about, which the direction holds. */
+    "override-given": { key: overrideKey, commit, direction: directionAtPrompt },
+    "standing-permission-given": { permission, action: text, object: text, direction: directionAtPrompt },
     "standing-permission-withdrawn": { permission, direction },
     "allowance-raised": { allowance: text, to: wholeNumber, direction },
     "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction },
@@ -65,7 +66,7 @@ const shape = members({
     /** The digest is of the review's file, and its findings and causes name the review by it. */
     "review-recorded": { question: text, commit, reviewer: orNull(agent), file: absolutePath, digest, result: text },
     "finding-recorded": { review: digest, finding: wholeNumber, cause: wholeNumber, severity: text, reach: text, title: text },
-    "cause-resolved": { review: digest, cause: wholeNumber, resolution: oneOf("fix", "defer", "refute"), reason: text, task: orNull(task), direction: orNull(direction) },
+    "cause-resolved": { review: digest, cause: wholeNumber, resolution: oneOf("fix", "defer", "refute"), reason: text, task: orNull(task), direction: orNull(directionAtPrompt) },
     "opinion-asked": { opinion, question: text, documents: listOf(digest) },
     "opinion-given": { opinion, result: text, file: orNull(absolutePath) },
 
