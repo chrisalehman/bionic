@@ -190,8 +190,8 @@ function placeOf(named: string, checkout: Checkout): Place {
 }
 const ledTo = (path: string): string => known(resolved(path));
 /**
- * A resolved path as it is named from a folder it lies in, or null where it lies in none such. The disk may have a second path to the
- * folder, and may take two cases of a name for one: each name below it that is one of `names` for the disk is given as that one.
+ * A resolved path as it is named from a folder it lies in, or null where it does not lie there. The disk may take two cases of a name for
+ * one, and what is not there yet still has the name it was given: each name below the folder that is one of `names` for the disk is given as that one.
  */
 function namedFrom(folder: string, path: string, names: readonly string[] = []): string | null {
   if (!holds(folder, path)) return null;
@@ -277,10 +277,9 @@ type Written = Pick<NonNullable<Found["active"]>, "place" | "document" | "newPla
  * first, also where a link stands under it, and then the file that link leads to, or the one the disk has under another case of the name.
  */
 async function documentWritten(write: ReportedWrite, at: Place, store: Store): Promise<Written | null> {
-  const { path, spots: [real], checkout: { main } } = at;
+  const { path, spots: [real] } = at;
   for (const spot of new Set([pathIn(ledTo(folderOf(path)), nameIn(path)), real])) {
-    const named = [main, "/"].map((folder) => namedFrom(folder, spot, [".bionic"])).find((one) => one !== null) ?? spot;
-    const found = await documentIn(named, write, at, store);
+    const found = await documentIn(namedFrom("/", spot, [".bionic"]) ?? spot, write, at, store);
     if (found !== null && (found.document !== null || found.place?.stands !== "there")) return found;
   }
   return null;

@@ -525,10 +525,10 @@ describe("where the project's files stand", () => {
       expect([path, told(await wrote(made, open, where))]).toEqual([path, [LISTED, "asked", [saidOf(asks(false, []), made, where)], [], [], null]]);
     }
   });
-  test("the folder of the plans is one before it is there, by any way of writing its name", async () => {
+  test("the folder of documents is one before it is there, by any way of writing its name", async () => {
     const where = repository();
     await using open = session(SHIPPED, {}, where);
-    const made = more("976", { path: `${PROJECT}/.bionic/docs/Plans/w<k>.plan.md`, change: "no head\n" });
+    const made = more("976", { path: `${PROJECT}/.Bionic/Docs/Plans/w<k>.plan.md`, change: "no head\n" });
     layOut(where, made);
     expect(told(await wrote(made, open, where))).toEqual(refusedBy(noHead(made.path), made, where));
   });
