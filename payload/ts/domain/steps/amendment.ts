@@ -4,7 +4,8 @@ import type { Digest } from "../../core/text/digest.ts";
 import { ALLOWANCES } from "../../formats/documents/head.ts";
 import { isCode } from "../plan/files.ts";
 import { soundOf } from "../plan/reader.ts";
-import type { PlanHeader, PlanReading, Task } from "../plan/types.ts";
+import type { Plan, PlanHeader, PlanReading, Task } from "../plan/types.ts";
+import { reachedFrom, type WaitsFor, waitsOf } from "../plan/waits.ts";
 import type { Allowance } from "../run/types.ts";
 import { limitNow } from "./approvals.ts";
 import type { PlanAmendment } from "./types.ts";
@@ -37,7 +38,18 @@ function saidOfTasks({ reading }: ReadPlan): ReadonlyMap<string, unknown> {
   return said;
 }
 
-/** What a task is to do. When it is done and how long it takes are the orchestrator's. */
+/**
+ * What holds each task back beside the order of the tasks: an approval, something outside the run, and what its kind and its step make it
+ * wait for. What holds a task holds each that waits for it, so a hold is lost too where that wait is taken out.
+ */
+function holdsOf(plan: Plan): ReadonlyMap<TaskId, readonly WaitsFor[]> {
+  const waits = waitsOf(plan);
+  const before = new Map([...waits].map(([id, all]) => [id, new Set(all.flatMap(({ tasks }) => tasks))]));
+  const own = (id: TaskId): readonly WaitsFor[] => (waits.get(id) ?? []).flatMap(({ on }) => (on.on === "task" ? [] : [on]));
+  return new Map([...waits.keys()].map((id) => [id, [id, ...reachedFrom(id, before)].flatMap(own)]));
+}
+
+/** What a task is to do. Which task comes first and how long each takes are the orchestrator's. */
 const work = ({ does, kind, serves }: Task): unknown => [does, kind, serves];
 
 export function amendmentOf({ approved, found, isTest }: ChangedPlan): PlanAmendment {
@@ -54,12 +66,17 @@ export function amendmentOf({ approved, found, isTest }: ChangedPlan): PlanAmend
   /** A task that writes what no approved task writes, or that is to do something else than was approved, changes what is released. */
   const changesTheRelease = (id: TaskId): boolean => {
     const [task, earlier] = [now.tasks.get(id), before.tasks.get(id)];
-    if (task === undefined || (earlier !== undefined && !isSame(work(task), work(earlier)))) return true;
+    // What could not be read, on either side, may have said anything.
+    if (task === undefined || (earlier === undefined && was.has(id))) return true;
+    if (earlier !== undefined && !isSame(work(task), work(earlier))) return true;
     return task.files.some((file) => isCode(file) && !isTest(file.path) && !files.has(file.path));
   };
+  const [held, holds] = [holdsOf(before), holdsOf(now)];
+  /** The task may start without something the principal approved that it waits for. */
+  const isLetGo = (id: TaskId): boolean => (held.get(id) ?? []).some((one) => !(holds.get(id) ?? []).some((other) => isSame(one, other)));
   return {
     approved: approved.digest, found: found.digest, added, changed, removed, settings,
-    asksApproval: settings.length > 0 || removed.length > 0 || [...added, ...changed].some(changesTheRelease),
+    asksApproval: settings.length > 0 || removed.length > 0 || [...added, ...changed].some(changesTheRelease) || ids.some(isLetGo),
   };
 }
 

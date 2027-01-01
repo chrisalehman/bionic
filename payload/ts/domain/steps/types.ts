@@ -75,6 +75,6 @@ export interface PlanAmendment {
   readonly changed: readonly TaskId[];
   readonly removed: readonly TaskId[];
   readonly settings: readonly (keyof PlanHeader)[];
-  /** It changes what the release holds or a limit, so the plan is to be approved again. */
+  /** It changes what the release holds, a limit or what a task is held back by, so the plan is to be approved again. */
   readonly asksApproval: boolean;
 }

@@ -108,7 +108,7 @@ export function circlesIn(plan: Plan, { begun, landed, dropped }: Progress): rea
   });
 }
 /** Every task a task waits for, at once or through others. */
-function reachedFrom(id: TaskId, before: ReadonlyMap<TaskId, ReadonlySet<TaskId>>): ReadonlySet<TaskId> {
+export function reachedFrom(id: TaskId, before: ReadonlyMap<TaskId, ReadonlySet<TaskId>>): ReadonlySet<TaskId> {
   const reached = new Set<TaskId>();
   const next = [...(before.get(id) ?? [])];
   for (let one = next.pop(); one !== undefined; one = next.pop()) {

@@ -5,7 +5,7 @@ import type { Approval, PlanAmendment } from "./types.ts";
 
 export const amendmentOfAPlan = chooses({
   name: "amendment-of-a-plan",
-  decides: "A change to the approved plan is the principal's to approve where it changes a setting, drops a task, changes what a task is to do, or has a task write code that no approved task writes. What only changes how the approved work is done is the orchestrator's.",
+  decides: "A change to the approved plan is the principal's to approve where it changes a setting, drops a task, changes what a task is to do, lets a task start without an approval or anything else it waited for, or has a task write code that no approved task writes. What only changes how the approved work is done is the orchestrator's.",
   appliesTo: "tool",
   decide: (change: ChangedPlan): PlanAmendment => amendmentOf(change),
 });

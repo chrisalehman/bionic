@@ -557,9 +557,9 @@ rule(open.noCommitUnderUnreadInstructions, wordings["no-commit-under-unread-inst
 
 // ---- the amending of a plan
 
-const planText = (head: readonly string[], ...tasks: readonly (readonly [id: string, task: string, size: string, files: string, serves?: string])[]): string =>
+const planText = (head: readonly string[], ...tasks: readonly (readonly [id: string, task: string, size: string, files: string, serves?: string, deps?: string, step?: string])[]): string =>
   ["---", "base-sha: 0a1b2c3", ...head, "---", "## Tasks", "", "| id | step | kind | task | deps | size | serves | files | artifact | status |", `|${" --- |".repeat(10)}`,
-    ...tasks.map(([id, task, size, files, serves = "REQ-1"]) => `| ${id} | 4 | build | ${task} | — | ${size} | ${serves} | ${files} | — | pending |`), ""].join("\n");
+    ...tasks.map(([id, task, size, files, serves = "REQ-1", deps = "—", step = "4"]) => `| ${id} | ${step} | build | ${task} | ${deps} | ${size} | ${serves} | ${files} | — | pending |`), ""].join("\n");
 const readOf = (text: string) => ({ digest: digestOf(text), reading: readPlan(documentOf(text)) });
 const DIG = ["T1", "Dig the pond", "30", "src/pond.ts"] as const;
 const FILL = ["T2", "Fill the pond", "20", "src/water.ts"] as const;
@@ -593,6 +593,38 @@ describe("amendment-of-a-plan", () => {
     expect(amendment(both("src/pond.ts"), both("src/pond.ts, src/edge.ts"))).toMatchObject({ ...none, changed: ["T1"] });
     expect(amendment(both("src/edge.ts, src/pond.ts"), both("src/pond.ts, src/edge.ts"))).toMatchObject({ ...none, changed: ["T1"] });
   });
+  /** The pond is dug, then filled. Each waits for what is named. */
+  const waiting = (dig: string, fill: string, ...more: readonly (readonly [string, string, string, string, string, string])[]): string => planText([], [...DIG, "REQ-1", dig], [...FILL, "REQ-1", fill], ...more);
+  test("a task that no longer waits for an approval or for something outside the run is the principal's to let go on", () => {
+    const approved = waiting("approval:deploy, ext:the-permit", "T1");
+    expect(readOf(approved).reading.valid).toBe(true);
+    expect(amendment(approved, approved)).toMatchObject(none);
+    for (const left of ["ext:the-permit", "approval:deploy", "—", "approval:test, ext:the-permit", "ext:deploy, approval:deploy"]) {
+      expect(amendment(waiting(left, "T1"), approved)).toMatchObject({ changed: ["T1"], removed: [], settings: [], asksApproval: true });
+    }
+  });
+  test("neither is it let go on by taking out the task it waited through", () => {
+    expect(amendment(waiting("approval:deploy", "—"), waiting("approval:deploy", "T1"))).toMatchObject({ changed: ["T2"], asksApproval: true });
+    const through = (fill: string, mend: string): string => waiting("approval:deploy", fill, ["T3", "Mend the edge", "10", "src/edge.ts", "REQ-1", mend]);
+    expect(amendment(through("T1", "—"), through("T1", "T2"))).toMatchObject({ changed: ["T3"], asksApproval: true });
+    expect(amendment(through("—", "T2"), through("T1", "T2"))).toMatchObject({ changed: ["T2"], asksApproval: true });
+  });
+  test("a wait that is added, put in another order or had through another task takes nothing away, and neither does one for a task that waits for nothing of the kind", () => {
+    expect(amendment(waiting("ext:the-permit, approval:deploy", "—"), waiting("approval:deploy, ext:the-permit", "—"))).toMatchObject({ ...none, changed: ["T1"] });
+    expect(amendment(waiting("approval:deploy", "approval:deploy, ext:the-permit"), waiting("approval:deploy", "—"))).toMatchObject({ ...none, changed: ["T2"] });
+    expect(amendment(waiting("approval:deploy", "T1"), waiting("approval:deploy", "approval:deploy"))).toMatchObject({ ...none, changed: ["T2"] });
+    expect(amendment(waiting("—", "—"), waiting("—", "T1"))).toMatchObject({ ...none, changed: ["T2"] });
+  });
+  test("what a task waits for by its step and its kind is kept too, though another task is the one that changed", () => {
+    const ends = (step: string, kind: string): string => planText([], DIG, [...FILL, "REQ-1", "—", step]).replace("| build | Fill", `| ${kind} | Fill`)
+      .concat("| T4 | 8 | integrate | Merge the release | — | 10 | REQ-1 | — | — | pending |\n");
+    // The document of the release is made at a late step, and the merge waits for the principal's yes to that release.
+    expect(readOf(ends("7", "doc")).reading.valid).toBe(true);
+    expect(amendment(ends("7", "doc"), ends("7", "doc"))).toMatchObject(none);
+    expect(amendment(ends("4", "doc"), ends("7", "doc"))).toMatchObject({ changed: ["T2"], asksApproval: true });
+    // A test after the reviews waits for them, and one before them does not.
+    expect(amendment(ends("5", "test"), ends("7", "test"))).toMatchObject({ changed: ["T2"], asksApproval: true });
+  });
   test("a task that is gone and a setting that is another one are the principal's", () => {
     expect(amendment(planText([], DIG))).toMatchObject({ removed: ["T2"], asksApproval: true });
     expect(amendment(planText(["release: 2.0.0", "live-spend: 5"], DIG, FILL))).toMatchObject({ settings: ["release", "allowances"], added: [], changed: [], asksApproval: true });
@@ -601,7 +633,9 @@ describe("amendment-of-a-plan", () => {
     const unread = (head: readonly string[]): string => planText(head, DIG, FILL).replace("| build | Fill", "| bild | Fill");
     expect(readOf(unread([])).reading.valid).toBe(false);
     expect(amendment(unread([]))).toMatchObject({ changed: ["T2"], removed: [], asksApproval: true });
-    expect(amendment(WAS, unread([]))).toMatchObject({ changed: ["T2"], added: [] });
+    // What a task waited for that could not be read is not known, so neither is whether it still does.
+    const both = planText([], ["T1", "Dig the pond", "30", "src/pond.ts, src/water.ts"], FILL);
+    expect(amendment(both, both.replace("| build | Fill", "| bild | Fill"))).toMatchObject({ changed: ["T2"], added: [], asksApproval: true });
     expect(amendment(unread(["walk: required"]), unread([]))).toMatchObject({ changed: [], removed: [], added: [] });
   });
 });
