@@ -1,6 +1,6 @@
 # The stand-ins that make a recording repeat: date, sleep, touch and stat answer from the pinned clock, git takes its dates
 # from it, mktemp numbers its names, random gives a test the next number for bash's own, cksum and shasum note each sum of a
-# text that holds a path of the run, and sysctl, memory_pressure and df answer for a calm machine, node, npm and npx for a
+# text that holds a path of the run, and sysctl, memory_pressure, iostat and df answer for a calm machine, node, npm and npx for a
 # machine with none of its own. Each is a file of two lines in the world's folder b, first on the path, which names its world
 # and itself in @ARGV and runs this. A call this has no answer for goes to the system's own program.
 use strict;
@@ -10,7 +10,7 @@ use World;
 my ($world, $me) = splice @ARGV, 0, 2;
 World::enter($world);
 my %REAL = (date => '/bin/date', sleep => '/bin/sleep', touch => '/usr/bin/touch', stat => '/usr/bin/stat', mktemp => '/usr/bin/mktemp', git => $ENV{REC_GIT} // World::slurp("$world/o/git"),
-  cksum => '/usr/bin/cksum', shasum => '/usr/bin/shasum', sysctl => '/usr/sbin/sysctl', memory_pressure => '/usr/bin/memory_pressure', df => '/bin/df');
+  cksum => '/usr/bin/cksum', shasum => '/usr/bin/shasum', sysctl => '/usr/sbin/sysctl', memory_pressure => '/usr/bin/memory_pressure', iostat => '/usr/sbin/iostat', df => '/bin/df');
 # The name a process shows is the one it was started by: a test may know its own process by a link it made to one of these.
 my $as = $0 eq "$world/b/$me" ? $me : $0;
 sub go { exec { $REAL{$me} } $as, @_ or do { print STDERR "$me: $!\n"; exit 127 } }
@@ -137,6 +137,7 @@ if ($me eq 'sysctl') {
   if ($line eq 'vm.swapusage') { print "vm.swapusage: total = 0.00M  used = 0.00M  free = 0.00M  (encrypted)\n"; exit 0 }
 }
 if ($me eq 'memory_pressure' && !@ARGV) { print "System-wide memory free percentage: 90%\n"; exit 0 }
+if ($me eq 'iostat' && $line =~ /^-n0 /) { print "      cpu    load average\n us sy id   1m   5m   15m\n", "  6  4 90  1.00 1.00 1.00\n" x 2; exit 0 }
 if ($me eq 'df' && $line =~ /^-P([kg])/) {
   my @n = $1 eq 'k' ? (1953125000, 976562500, 976562500, '1024-blocks') : (1862, 931, 931, '1G-blocks');
   printf "Filesystem   %s      Used  Available Capacity  Mounted on\n/dev/disk1 %d %d %d    50%%    /\n", @n[3, 0, 1, 2]; exit 0;
