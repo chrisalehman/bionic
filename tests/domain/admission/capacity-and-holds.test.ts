@@ -233,8 +233,9 @@ describe("whether a command works on in the background", () => {
 // ---- heavy work goes to an agent
 
 const SETTINGS = { "farm-out-mode": null, "farm-out-short-ms": null } as const;
+const NEVER_TOLD: readonly string[] = [];
 const onTheMainThread = (raw: string, other: Partial<Omit<TypedCommand, "run">> = {}, more: object = {}) =>
-  ({ typed: typed(raw, other), byAgent: false, settings: SETTINGS, namedByATool: false, toldBefore: [] as readonly string[], ...more });
+  ({ typed: typed(raw, other), byAgent: false, settings: SETTINGS, namedByATool: false, toldBefore: NEVER_TOLD, ...more });
 rule(heavyCommandGoesToAnAgent, wordings["heavy-command-goes-to-an-agent"],
   [
     ["a test run on the orchestrator's thread", onTheMainThread("npm test"), { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false }, ["a test run", "test-runner", "120000"]],
@@ -285,7 +286,7 @@ rule(heavyCommandRunsInTheForeground, wordings["heavy-command-runs-in-the-foregr
 
 const ofAnAgent = (raw: string, other: object = {}) => ({ typed: typed(raw), byAgent: true, hasRunner: true, ...other });
 rule(noFullTestRunByAnAgent, wordings["no-full-test-run-by-an-agent"],
-  [["the runner with no file named", ofAnAgent("bash tests/run.sh"), { runner: "tests/run.sh" }, ["tests/run.sh --only"]]],
+  [["the runner with no file named", ofAnAgent("bash tests/run.sh"), { instead: "tests/run.sh --only <file> <file>" }, ["tests/run.sh --only <file> <file>"]]],
   [
     ["the runner with a file", ofAnAgent("tests/run.sh --only a.test.sh")],
     ["the orchestrator's", ofAnAgent("tests/run.sh", { byAgent: false })],
@@ -293,7 +294,7 @@ rule(noFullTestRunByAnAgent, wordings["no-full-test-run-by-an-agent"],
     ["the whole test command of a project without a runner", { typed: typed("npm test", { declared: { ...NONE, "test-command": "npm test" } }), byAgent: true, hasRunner: false }],
   ]);
 rule(testFileRunsThroughTheRunner, wordings["test-file-runs-through-the-runner"],
-  [["test files run by themselves", ofAnAgent("bash tests/a.test.sh; tests/b.test.sh"), { files: ["a.test.sh", "b.test.sh"] }, ["tests/run.sh --only a.test.sh b.test.sh"]]],
+  [["test files run by themselves", ofAnAgent("bash tests/a.test.sh; tests/b.test.sh"), { instead: "tests/run.sh --only a.test.sh b.test.sh" }, ["tests/run.sh --only a.test.sh b.test.sh"]]],
   [
     ["one where the project has no such runner", ofAnAgent("bash tests/a.test.sh", { hasRunner: false })],
     ["the orchestrator's", ofAnAgent("bash tests/a.test.sh", { byAgent: false })],

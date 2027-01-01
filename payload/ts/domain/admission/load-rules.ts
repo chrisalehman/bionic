@@ -171,7 +171,8 @@ export const heavyCommandRunsInTheForeground = refuses({
   },
 });
 
-const RUNNER = "tests/run.sh";
+/** The command that has the project's runner run these files alone. */
+const runOf = (files: readonly string[]): string => `tests/run.sh --only ${files.join(" ")}`;
 interface WithARunner extends FromAThread {
   /** The worktree it runs in has `tests/run.sh`, and that takes the files to run behind `--only`. */
   readonly hasRunner: boolean;
@@ -180,15 +181,15 @@ export const noFullTestRunByAnAgent = refuses({
   name: "no-full-test-run-by-an-agent",
   decides: "No agent runs every test of a project whose runner takes single files: it shows its change by the files that cover it.",
   appliesTo: "shell-command", override: "never", measuredAfresh: [],
-  decide: ({ typed, byAgent, hasRunner }: WithARunner): { readonly runner: string } | null => (byAgent && hasRunner && hasFullRun(typed) ? { runner: RUNNER } : null),
+  decide: ({ typed, byAgent, hasRunner }: WithARunner): { readonly instead: string } | null => (byAgent && hasRunner && hasFullRun(typed) ? { instead: runOf(["<file>", "<file>"]) } : null),
 });
 export const testFileRunsThroughTheRunner = refuses({
   name: "test-file-runs-through-the-runner",
   decides: "An agent runs a file of tests through the project's runner where there is one, for that gives the tests the surroundings they are written for.",
   appliesTo: "shell-command", override: "never", measuredAfresh: [],
-  decide: ({ typed, byAgent, hasRunner }: WithARunner): { readonly files: readonly string[] } | null => {
+  decide: ({ typed, byAgent, hasRunner }: WithARunner): { readonly instead: string } | null => {
     const files = byAgent && hasRunner ? testFilesIn(typed) : [];
-    return files.length === 0 ? null : { files };
+    return files.length === 0 ? null : { instead: runOf(files) };
   },
 });
 

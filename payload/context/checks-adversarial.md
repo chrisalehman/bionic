@@ -1,8 +1,8 @@
 > bionic checks for the `adversarial` question — pushed at start to the reviewer dealt it. They bind.
 
 <!-- GENERATED FILE — DO NOT EDIT.
-     Rendered by agents-src/render.sh from agents-src/templates/context/checks-adversarial.md.tmpl and the shared
-     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`. -->
+     Rendered by tools/ts/render.ts from agents-src/templates/context/checks-adversarial.md.tmpl and the shared
+     blocks in agents-src/blocks/. Edit those, then re-run `bun tools/ts/render.ts`. -->
 
 <!-- CHECKS-ADVERSARIAL-BEGIN -->
 > _Find what went wrong in this change, from the spec, the plan and the diff. Do not look in `record/` for another reviewer's verdict: agreeing with it is not a review. Try to falsify the claim that this is ready to merge. Look for: silent wrong assumptions not logged in `record/<wave>/assumptions.md`, scope creep, missing edge cases, and cross-cutting concerns. Output at least one specific, reproducible issue, or "no issues found" with the three strongest falsification attempts you made and why each failed. Confirmation-seeking agreement is not acceptable output._

@@ -1,65 +1,65 @@
-hooks/dispatch-preflight.sh	839	dp_tell_admitted	6e0e9b64b4f0	refuses	
-hooks/poker/plan.sh	1617	poker_verb_start	762041fe90d2	refuses	
-hooks/poker/plan.sh	1620	poker_verb_start	6e0065ea0961	refuses	
-hooks/poker/plan.sh	1625	poker_verb_start	f98bd65239ff	refuses	
-hooks/poker/plan.sh	1641	poker_verb_start	dd2fa2e1703f	refuses	
-hooks/poker/plan.sh	1643	poker_verb_start	1c8a15f58d22	refuses	
-hooks/poker/plan.sh	1645	poker_verb_start	a1f944302658	refuses	
-hooks/poker/plan.sh	1647	poker_verb_start	cc15a21dd13b	refuses	
-hooks/poker/plan.sh	1653	poker_verb_start	44dbc0eac55b	refuses	
-hooks/poker/plan.sh	1655	poker_verb_start	796cd4b40f7a	refuses	
-hooks/poker/plan.sh	1661	poker_verb_start	168e56dc915f	refuses	
-hooks/poker/plan.sh	1669	poker_verb_start	8c9052d781da	refuses	
-hooks/poker/plan.sh	1678	poker_verb_start	72b9d2dce90a	refuses	
-hooks/poker/plan.sh	1687	poker_verb_start	22770083aae9	refuses	
-hooks/poker/plan.sh	1693	poker_verb_start	356cb6621877	refuses	
-hooks/poker/plan.sh	1710	poker_verb_start	db22cf90321b	refuses	
-hooks/poker/plan.sh	1721	poker_verb_start	cc76b401752b	refuses	
-hooks/poker/plan.sh	1734	poker_verb_start	e6db16aedd7c	refuses	
-hooks/poker/plan.sh	1742	poker_verb_start	d0418ed1a92a	refuses	
-hooks/poker/plan.sh	1744	poker_verb_start	9c54a5fd8ac0	refuses	
-hooks/poker/plan.sh	1749	poker_verb_start	d4e53b73aae0	refuses	
-hooks/poker/plan.sh	1757	poker_verb_start	e3ad1cb5319d	refuses	
+hooks/dispatch-preflight.sh	839	dp_tell_admitted	6e0e9b64b4f0	refuses	no-rule It tells which files a generator writes were added to a start that is let pass, and refuses nothing.
+hooks/poker/plan.sh	1617	poker_verb_start	762041fe90d2	refuses	no-start-for-unknown-task
+hooks/poker/plan.sh	1620	poker_verb_start	6e0065ea0961	refuses	no-start-for-unknown-task
+hooks/poker/plan.sh	1625	poker_verb_start	f98bd65239ff	refuses	no-start-while-a-full-test-run-is-due
+hooks/poker/plan.sh	1641	poker_verb_start	dd2fa2e1703f	refuses	task-tells-its-role
+hooks/poker/plan.sh	1643	poker_verb_start	1c8a15f58d22	refuses	task-tells-its-role
+hooks/poker/plan.sh	1645	poker_verb_start	a1f944302658	refuses	task-tells-its-role
+hooks/poker/plan.sh	1647	poker_verb_start	cc15a21dd13b	refuses	task-tells-its-role
+hooks/poker/plan.sh	1653	poker_verb_start	44dbc0eac55b	refuses	no-start-before-its-waits-are-met
+hooks/poker/plan.sh	1655	poker_verb_start	796cd4b40f7a	refuses	no-start-before-its-waits-are-met
+hooks/poker/plan.sh	1661	poker_verb_start	168e56dc915f	refuses	no-second-reader-of-an-unrecorded-review
+hooks/poker/plan.sh	1669	poker_verb_start	8c9052d781da	refuses	no-brief-under-name-not-of-its-task
+hooks/poker/plan.sh	1678	poker_verb_start	72b9d2dce90a	refuses	no-start-past-the-next-full-test-run
+hooks/poker/plan.sh	1687	poker_verb_start	22770083aae9	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/plan.sh	1693	poker_verb_start	356cb6621877	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/plan.sh	1710	poker_verb_start	db22cf90321b	refuses	no-correction-before-the-merge
+hooks/poker/plan.sh	1721	poker_verb_start	cc76b401752b	refuses	no-worktree-from-unknown-commit
+hooks/poker/plan.sh	1734	poker_verb_start	e6db16aedd7c	refuses	no-rule a failed git command is git's own answer and the tool says it
+hooks/poker/plan.sh	1742	poker_verb_start	d0418ed1a92a	refuses	no-rule these are words of the agent's prompt, and refuse nothing
+hooks/poker/plan.sh	1744	poker_verb_start	9c54a5fd8ac0	refuses	no-rule these are words of the agent's prompt, and refuse nothing
+hooks/poker/plan.sh	1749	poker_verb_start	d4e53b73aae0	refuses	difference 12
+hooks/poker/plan.sh	1757	poker_verb_start	e3ad1cb5319d	refuses	no-rule It hands on what another place says, and that place has the rule.
 hooks/poker/roster.sh	109	stop_run_gate	22ca2ec5ff55	refuses	
 hooks/poker/roster.sh	127	stop_run_gate	ba9d60eded87	refuses	
 hooks/poker/roster.sh	1262	poker_verb_stop_run	cb8a646a7045	refuses	
-hooks/preflight-probe.sh	62	-	22fdeb4ea3e6	refuses	
-hooks/preflight-probe.sh	66	-	7749bd7c8604	refuses	
-hooks/preflight-probe.sh	70	-	179e570b213c	refuses	
-hooks/preflight-probe.sh	76	-	7dd62a7327df	refuses	
-hooks/preflight-probe.sh	80	-	cf9f46963ce6	refuses	
-hooks/preflight-probe.sh	81	-	8c18a236bfff	refuses	
-hooks/preflight-probe.sh	82	-	2c44aaa4ca39	refuses	
-hooks/preflight-probe.sh	127	-	d9443d0c0bea	refuses	
-hooks/preflight-probe.sh	128	-	c6b350f49ffe	refuses	
-hooks/preflight-probe.sh	129	-	f10bf48eec00	refuses	
-hooks/preflight-probe.sh	147	-	19861d8366cf	refuses	
-hooks/preflight-probe.sh	148	-	7373ee2eea19	refuses	
-hooks/preflight-probe.sh	149	-	2962dbb3ce62	refuses	
-hooks/preflight-probe.sh	196	-	06fae7d4d19d	refuses	
-hooks/preflight-probe.sh	203	attest_path_free	e1fbef393f04	refuses	
-hooks/preflight-probe.sh	205	attest_path_free	d93f0de25007	refuses	
-hooks/preflight-probe.sh	206	attest_path_free	270a0facfe88	refuses	
-hooks/preflight-probe.sh	207	attest_path_free	a0661cdf127b	refuses	
-hooks/preflight-probe.sh	211	attest_path_free	03c30058bdaa	refuses	
-hooks/preflight-probe.sh	212	attest_path_free	bf4bfc0417c4	refuses	
-hooks/preflight-probe.sh	329	-	3c2e680cbc8f	refuses	
-hooks/preflight-probe.sh	330	-	7d422de4face	refuses	
-hooks/preflight-probe.sh	331	-	8a67abe6e90b	refuses	
-hooks/preflight-probe.sh	333	-	df4f67f67f08	refuses	
-hooks/preflight-probe.sh	334	-	e6c682789a63	refuses	
-hooks/preflight-probe.sh	336	-	0b2aeaf7f280	refuses	
-hooks/preflight-probe.sh	353	-	aaa9c9d247d7	refuses	
-hooks/preflight-probe.sh	365	-	df4f67f67f08	refuses	
-hooks/preflight-probe.sh	366	-	d0181e4caada	refuses	
-hooks/preflight-probe.sh	367	-	7d5dbde8cc87	refuses	
-hooks/preflight-probe.sh	375	abort_write	da08627625cb	refuses	
-hooks/preflight-probe.sh	376	abort_write	c606ce577eec	refuses	
-hooks/preflight-probe.sh	384	-	c0c99320b5f8	refuses	
-hooks/preflight-probe.sh	385	-	5fec93c10df5	refuses	
-hooks/preflight-probe.sh	415	-	582556cc6ebc	refuses	
-hooks/preflight-probe.sh	417	-	d96df57aaf31	refuses	
-hooks/preflight-probe.sh	422	-	d6c19434aa7a	refuses	
+hooks/preflight-probe.sh	62	-	22fdeb4ea3e6	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/preflight-probe.sh	66	-	7749bd7c8604	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/preflight-probe.sh	70	-	179e570b213c	refuses	no-rule the store reads an entry by its format, and says itself what it could not read
+hooks/preflight-probe.sh	76	-	7dd62a7327df	refuses	no-rule the store reads an entry by its format, and says itself what it could not read
+hooks/preflight-probe.sh	80	-	cf9f46963ce6	refuses	difference 2
+hooks/preflight-probe.sh	81	-	8c18a236bfff	refuses	difference 2
+hooks/preflight-probe.sh	82	-	2c44aaa4ca39	refuses	difference 2
+hooks/preflight-probe.sh	127	-	d9443d0c0bea	refuses	no-rule every event names its session, so there is none without one
+hooks/preflight-probe.sh	128	-	c6b350f49ffe	refuses	no-rule every event names its session, so there is none without one
+hooks/preflight-probe.sh	129	-	f10bf48eec00	refuses	no-rule every event names its session, so there is none without one
+hooks/preflight-probe.sh	147	-	19861d8366cf	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/preflight-probe.sh	148	-	7373ee2eea19	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/preflight-probe.sh	149	-	2962dbb3ce62	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/preflight-probe.sh	196	-	06fae7d4d19d	refuses	no-rule the store makes its own folder and its own file, and no path of it is handed in
+hooks/preflight-probe.sh	203	attest_path_free	e1fbef393f04	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/preflight-probe.sh	205	attest_path_free	d93f0de25007	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/preflight-probe.sh	206	attest_path_free	270a0facfe88	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/preflight-probe.sh	207	attest_path_free	a0661cdf127b	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/preflight-probe.sh	211	attest_path_free	03c30058bdaa	refuses	no-rule the store makes its own folder and its own file, and no path of it is handed in
+hooks/preflight-probe.sh	212	attest_path_free	bf4bfc0417c4	refuses	no-rule the store makes its own folder and its own file, and no path of it is handed in
+hooks/preflight-probe.sh	329	-	3c2e680cbc8f	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
+hooks/preflight-probe.sh	330	-	7d422de4face	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
+hooks/preflight-probe.sh	331	-	8a67abe6e90b	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
+hooks/preflight-probe.sh	333	-	df4f67f67f08	refuses	no-start-where-nothing-can-be-written
+hooks/preflight-probe.sh	334	-	e6c682789a63	refuses	no-start-where-nothing-can-be-written
+hooks/preflight-probe.sh	336	-	0b2aeaf7f280	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
+hooks/preflight-probe.sh	353	-	aaa9c9d247d7	refuses	no-rule the store puts its writers in order, and no caller waits for a lock
+hooks/preflight-probe.sh	365	-	df4f67f67f08	refuses	no-start-where-nothing-can-be-written
+hooks/preflight-probe.sh	366	-	d0181e4caada	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
+hooks/preflight-probe.sh	367	-	7d5dbde8cc87	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
+hooks/preflight-probe.sh	375	abort_write	da08627625cb	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/preflight-probe.sh	376	abort_write	c606ce577eec	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/preflight-probe.sh	384	-	c0c99320b5f8	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/preflight-probe.sh	385	-	5fec93c10df5	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/preflight-probe.sh	415	-	582556cc6ebc	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/preflight-probe.sh	417	-	d96df57aaf31	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/preflight-probe.sh	422	-	d6c19434aa7a	refuses	no-rule a failed write is the store's answer and the tool says it
 hooks/session-poker.sh	714	-	ec573546a458	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/session-poker.sh	718	-	2d436b9d3fb4	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/session-poker.sh	720	-	01c6d22655b2	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
@@ -70,14 +70,14 @@ hooks/session-poker.sh	806	-	045502909065	refuses
 hooks/session-poker.sh	809	-	420833a66453	refuses	
 hooks/session-poker.sh	810	-	5bb0c5148efa	refuses	
 hooks/session-poker.sh	813	-	7a779d00117e	refuses	
-hooks/session-poker.sh	887	-	5f650266c3f9	refuses	
-hooks/session-poker.sh	890	-	3e4240cce6b0	refuses	
-hooks/session-poker.sh	891	-	3e4240cce6b0	refuses	
-hooks/session-poker.sh	894	-	3e4240cce6b0	refuses	
-hooks/session-poker.sh	1185	sched_facts_state	367a1036f468	refuses	
-hooks/session-poker.sh	1193	sched_facts_state	4c7bfb26ed05	refuses	
-hooks/session-poker.sh	1200	sched_facts_state	ad6ec9756e13	refuses	
-hooks/session-poker.sh	1201	sched_facts_state	9928ba7bd70c	refuses	
+hooks/session-poker.sh	887	-	5f650266c3f9	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	890	-	3e4240cce6b0	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	891	-	3e4240cce6b0	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	894	-	3e4240cce6b0	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	1185	sched_facts_state	367a1036f468	refuses	no-rule It says why the state of the reviews is not known, and the place that reads that state answers for it.
+hooks/session-poker.sh	1193	sched_facts_state	4c7bfb26ed05	refuses	no-rule It says why the state of the reviews is not known, and the place that reads that state answers for it.
+hooks/session-poker.sh	1200	sched_facts_state	ad6ec9756e13	refuses	no-rule It says why the state of the reviews is not known, and the place that reads that state answers for it.
+hooks/session-poker.sh	1201	sched_facts_state	9928ba7bd70c	refuses	no-rule It says why the state of the reviews is not known, and the place that reads that state answers for it.
 hooks/session-poker.sh	1736	-	5622bd315bcf	refuses	difference 12
 hooks/session-poker.sh	1750	-	1a21427958d3	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/session-poker.sh	1755	-	be87d6799d36	refuses	cores-kept-back-are-there
@@ -107,19 +107,19 @@ payload/scripts/booked.sh	119	-	b7775c6b88d5	refuses	difference 18
 payload/scripts/booked.sh	464	booked_detach	1b489aacbbde	refuses	difference 19
 payload/scripts/booked.sh	476	booked_detach	eb042b48aafc	refuses	difference 19
 payload/scripts/booked.sh	493	booked_detach	3f65997bb375	refuses	difference 19
-payload/scripts/lib/dispatch.sh	68	dispatch_say	d709ab454a0d	refuses	
-payload/scripts/lib/dispatch.sh	78	dispatch_say	8b63f8458669	refuses	
-payload/scripts/lib/dispatch.sh	125	dispatch_say	676726bc187e	refuses	
-payload/scripts/lib/dispatch.sh	134	dispatch_say	40b4671e9b85	refuses	
-payload/scripts/lib/dispatch.sh	139	dispatch_say	80cfa32f023f	refuses	
-payload/scripts/lib/dispatch.sh	147	dispatch_say	51194112f533	refuses	
-payload/scripts/lib/dispatch.sh	226	dispatch_say	86325af3f33d	refuses	
-payload/scripts/lib/dispatch.sh	262	dispatch_say	781b9d3bce6c	refuses	
-payload/scripts/lib/dispatch.sh	268	dispatch_say	c065fc2469c6	refuses	
-payload/scripts/lib/dispatch.sh	275	dispatch_say	dae0cb0e1207	refuses	
-payload/scripts/lib/dispatch.sh	281	dispatch_say	ef7d15de05dd	refuses	
-payload/scripts/lib/fill.sh	266	_fill_rows	011107e294ed	refuses	
-payload/scripts/lib/fill.sh	283	fill_start_free	23984da2dbab	refuses	
+payload/scripts/lib/dispatch.sh	68	dispatch_say	d709ab454a0d	refuses	no-start-where-nothing-can-be-written
+payload/scripts/lib/dispatch.sh	78	dispatch_say	8b63f8458669	refuses	no-start-where-nothing-can-be-written
+payload/scripts/lib/dispatch.sh	125	dispatch_say	676726bc187e	refuses	no-start-while-a-full-test-run-is-due
+payload/scripts/lib/dispatch.sh	134	dispatch_say	40b4671e9b85	refuses	no-start-past-the-next-full-test-run
+payload/scripts/lib/dispatch.sh	139	dispatch_say	80cfa32f023f	refuses	run-can-be-read
+payload/scripts/lib/dispatch.sh	147	dispatch_say	51194112f533	refuses	difference 12
+payload/scripts/lib/dispatch.sh	226	dispatch_say	86325af3f33d	refuses	run-can-be-read
+payload/scripts/lib/dispatch.sh	262	dispatch_say	781b9d3bce6c	refuses	no-more-writers-than-allowed
+payload/scripts/lib/dispatch.sh	268	dispatch_say	c065fc2469c6	refuses	no-more-writers-than-allowed
+payload/scripts/lib/dispatch.sh	275	dispatch_say	dae0cb0e1207	refuses	no-more-writers-than-allowed
+payload/scripts/lib/dispatch.sh	281	dispatch_say	ef7d15de05dd	refuses	no-more-writers-than-allowed
+payload/scripts/lib/fill.sh	266	_fill_rows	011107e294ed	refuses	no-rule these words are of a list that is printed, and refuse nothing
+payload/scripts/lib/fill.sh	283	fill_start_free	23984da2dbab	refuses	no-rule these words are of a list that is printed, and refuse nothing
 payload/scripts/lib/fill.sh	318	_fill_place_free	c6206ec0c6ca	refuses	no-writing-agent-without-room
 payload/scripts/lib/gate.sh	170	_gate_held	46aed342c89c	refuses	
 payload/scripts/lib/gate.sh	476	_gate_scan	e7530a90907f	refuses	
@@ -172,14 +172,14 @@ payload/scripts/lib/resources.sh	392	resources_budget	9c8822512b7f	refuses	no-ru
 payload/scripts/lib/suite.sh	61	_bionic_suite_args	0d7ea81b81e0	refuses	difference 19
 payload/scripts/lib/suite.sh	65	_bionic_suite_args	99d243a93357	refuses	difference 19
 payload/scripts/lib/suite.sh	66	_bionic_suite_args	af87e1ef0134	refuses	difference 19
-payload/scripts/lib/units.sh	2283	_units_width_run	074c8e0f45c8	refuses	
-payload/scripts/lib/units.sh	2293	_units_width_run	f2e92c9f6c96	refuses	
-payload/scripts/lib/units.sh	2294	_units_width_run	5d9d1aeb350d	refuses	
-payload/scripts/lib/units.sh	2295	_units_width_run	33cd29800a87	refuses	
-payload/scripts/lib/units.sh	2300	_units_width_run	45236b682cf6	refuses	
-payload/scripts/lib/units.sh	2303	_units_width_run	23af03ea5269	refuses	
-payload/scripts/lib/units.sh	2308	_units_width_run	a564e5fd20bd	refuses	
-payload/scripts/lib/units.sh	2309	_units_width_run	c02a2019cb44	refuses	
+payload/scripts/lib/units.sh	2283	_units_width_run	074c8e0f45c8	refuses	no-rule program text: a fault in the input of a report that the shell hands itself
+payload/scripts/lib/units.sh	2293	_units_width_run	f2e92c9f6c96	refuses	no-rule program text: a fault in the input of a report that the shell hands itself
+payload/scripts/lib/units.sh	2294	_units_width_run	5d9d1aeb350d	refuses	no-rule program text: a fault in the input of a report that the shell hands itself
+payload/scripts/lib/units.sh	2295	_units_width_run	33cd29800a87	refuses	no-rule program text: a fault in the input of a report that the shell hands itself
+payload/scripts/lib/units.sh	2300	_units_width_run	45236b682cf6	refuses	no-rule program text: a fault in the input of a report that the shell hands itself
+payload/scripts/lib/units.sh	2303	_units_width_run	23af03ea5269	refuses	no-rule program text: a fault in the input of a report that the shell hands itself
+payload/scripts/lib/units.sh	2308	_units_width_run	a564e5fd20bd	refuses	no-rule program text: a fault in the input of a report that the shell hands itself
+payload/scripts/lib/units.sh	2309	_units_width_run	c02a2019cb44	refuses	no-rule program text: a fault in the input of a report that the shell hands itself
 payload/scripts/lib/walls.sh	2438	emit_deny	6d9319bca5ac	refuses	heavy-command-goes-to-an-agent
 payload/scripts/lib/walls.sh	2441	emit_deny	2ddab6e6a294	refuses	heavy-command-goes-to-an-agent
 payload/scripts/lib/walls.sh	2442	emit_deny	fe63110a9a44	refuses	difference 18
@@ -194,9 +194,9 @@ payload/scripts/lib/walls.sh	3190	wall_background_suite_guard	ae9fc9086b85	refus
 payload/scripts/lib/walls.sh	3323	wall_background_suite_guard	275a00dedc2b	refuses	heavy-command-runs-in-the-foreground
 payload/scripts/lib/walls.sh	3357	wall_background_suite_guard	6a9c16f38204	refuses	no-full-test-run-by-an-agent
 payload/scripts/lib/walls.sh	3370	wall_background_suite_guard	4e515063d30a	refuses	test-file-runs-through-the-runner
-payload/scripts/readings.sh	5	-	622bb4baea0b	refuses	
-payload/scripts/readings.sh	7	-	d032f2999b58	refuses	
-payload/scripts/readings.sh	38	-	6b1a6f05d5a5	refuses	
-payload/scripts/readings.sh	45	-	171e23bef087	refuses	
-payload/scripts/readings.sh	46	-	c9624fcc6aa7	refuses	
-payload/scripts/readings.sh	49	-	8bf843209d09	refuses	
+payload/scripts/readings.sh	5	-	622bb4baea0b	refuses	difference 11
+payload/scripts/readings.sh	7	-	d032f2999b58	refuses	difference 11
+payload/scripts/readings.sh	38	-	6b1a6f05d5a5	refuses	difference 11
+payload/scripts/readings.sh	45	-	171e23bef087	refuses	difference 11
+payload/scripts/readings.sh	46	-	c9624fcc6aa7	refuses	difference 11
+payload/scripts/readings.sh	49	-	8bf843209d09	refuses	difference 11
