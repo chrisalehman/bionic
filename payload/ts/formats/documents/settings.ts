@@ -54,11 +54,11 @@ export const spanOfTime: Kind<number> = (words) => {
 /** What stands between two parts of a list that has only blanks there. */
 export const blanks = /[ \t]/;
 /** The parts of a list, each without the blanks about it. An empty part is none. */
-const partsOf = (words: string, between: RegExp | string): readonly string[] => words.split(between).map(trimmed).filter((part) => part !== "");
-export const listBetween = (between: RegExp | string): Kind<readonly string[]> => (words) => says(partsOf(words, between));
+export const listed = (words: string, between: RegExp | string = ","): readonly string[] => words.split(between).map(trimmed).filter((part) => part !== "");
+export const listBetween = (between: RegExp | string): Kind<readonly string[]> => (words) => says(listed(words, between));
 /** Spans of time with blanks between. They stand together or not at all, since each has its place in an order. */
 export const spansOfTime: Kind<readonly number[]> = (words) => {
-  const spans = partsOf(words, blanks).map(spanOfTime);
+  const spans = listed(words, blanks).map(spanOfTime);
   const wrong = spans.flatMap((span) => span.wrong);
   return wrong.length > 0 ? saysNone(...wrong) : says(spans.flatMap(({ value }) => value ?? []));
 };

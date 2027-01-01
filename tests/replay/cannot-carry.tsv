@@ -1,0 +1,143 @@
+# What the converter (convert.ts) does not carry from a recording of 2.x into the new program's terms, each with its reason. The converter
+# reads this list and says nothing that is not in it. A tab stands between the columns.
+#   what    the kind: `call` is about the recorded call itself, `line` about a line of a run's log, `file` about a kept file, named from
+#           the folder 2.x keeps it in, where `*` is any text, and `member` about one member of an entry that is made.
+#   costs   `call`: the call is not converted, because what is lost could change what the new program decides. `nothing`: the call is
+#           converted without it. `stand-in`: the entry is made, and that member says that 2.x kept nothing for it.
+#   reason  why.
+# what	costs	reason
+call of a command or a script	call	It is no event: a person, an agent or another script started it. What it does is a tool's work in the new program, by rules/jobs.tsv.
+call with an input that is no event	call	Its standard input is no JSON object. Claude Code never sends one, and the new program's server never hands one on.
+call that asks the script itself	call	It names a word of the script's own, such as `--judge`. Claude Code reports no event by it.
+call that no listed event hears	call	The new program has no entry for this event of Claude Code's, or for this tool at it.
+call with no session	call	The event names none, and the new program takes the session from nowhere else.
+call with a field that is damaged	call	The new program refuses an event whose field is missing or not in Claude Code's form, before any rule is asked.
+call that starts a command of 2.x	call	The script does not exist in the new program. A command line that starts it and does nothing else is the call of a tool by rules/jobs.tsv. This one does more, or has words no tool takes, or is looked at after it ran, when the event holds what the script printed.
+call that cites a permission by its number	call	In 2.x a command line says under which permission it runs. In the new program nothing is cited: the permission that stands is found.
+call that starts an agent with a page of 2.x	call	The agent's task is a page 2.x wrote, with a sum of itself in its first line. The new program knows only the pages it wrote.
+line that is not in the form of the log	call	2.x passes over it without a word. The new program says that the record is damaged, so the two would be told different things.
+line with no time	call	Every entry of a session says when it was made, and no other time is known for this line. In the log it is the log's own.
+line that lacks a member	call	The entry has a member that decides something and that this line gives no value for.
+line with a commit that is not whole	call	The new program takes a commit by its whole name and no other.
+line with a name that is no id	call	The new program's ids are letters, digits, `-` and `_`.
+line that names an agent of no list	nothing	The entry names the agent by its id, and no agent list of the project holds this name. An agent of no list makes no call that the entry could be about.
+line step with no number	call	The new program's steps are 0 to 9. 2.x has parts of a step too.
+line approval of a text that is gone	call	The approval is of a text by its checksum, and no text with that checksum stands in the project.
+line approval at a commit	call	2.x holds the yes to a commit. An approval of the new program holds the digests of documents and no commit.
+line approval of a criterion	call	A person's word that a criterion holds. The new program shows a criterion by evidence, a walk or a waiver, and has no entry for it.
+line cancel of a start	nothing	The task was not started after all. Its start is left out with it, so that the task stands as it does in 2.x.
+line cancel of another record	call	It takes back a record that no entry of the new program takes back.
+line raise of a limit that is gone	nothing	The new program has no limit of this name, so nothing is raised.
+line override of a setting that is gone	call	The head of a plan has no setting of this name in the new program.
+line proof by an auditor	call	2.x has a reader of its own for evidence, whose verdict on each criterion it keeps. The new program has a review for it, of one file.
+line proof of another kind	call	The new program has no evidence of this kind.
+line ruling on a cause	call	It is the reason for one more fix of the same cause, which 2.x asks for before it. No entry of the new program holds one.
+line ruling pushed	nothing	It says that the words were put in front of the agent after a call. Whether the agent has them is said by the line that they were shown.
+line hand lift	nothing	It tells a reader that an override was given. What lets the act go is the mark beside it, which has a row of its own.
+line hand amend	nothing	It says why an agent may write more files. Which files is in the agent's own row of the agent list, from where they are carried.
+line hand hold	nothing	It says why an agent that is done is kept. No rule of a listed event turns on it.
+line hand stop-run	nothing	It tells of a test run in the background that was stopped. The new program starts none.
+line hand turn-end-unjudged	nothing	It counts ends of a turn that were not judged in time, without saying in which session.
+line hand copy	nothing	It tells that the log was copied to another place. The new program keeps its record in one place.
+line hand of another kind	nothing	It tells a reader of something done by hand, in no form the new program has an entry for.
+line tree removed	nothing	A worktree that is gone is known from git, which lists those that stand.
+line room	nothing	How many agents there was room for at one moment. The new program works it out when it is asked.
+line run	nothing	The end of a test run, with neither the shell call nor the command that made it, without which the new program takes no run for evidence. What it was evidence of is in its line of proof.
+line stop	nothing	What the monitor saw at the end of a turn. The new program works it out when it is asked.
+line begin	nothing	That the judging of a turn's end began. The new program notes only an answer that came too late.
+line verdict	nothing	How one test file ended in a landing check. The new program keeps the evidence of the whole check, which the landing's own line stands for.
+line admitted	call	A test that is known to fail was let land, to be made good later. The new program lets none land, so it has no entry for what is owed.
+line void	nothing	It takes back a landing that did not end, by the number of the landing and not of its task.
+line check	nothing	When a landing check began or ended. The new program tells it from the landing's own entries.
+line follow	nothing	How a run of all tests behind a landing ended. What it was evidence of is in its line of proof.
+line break	nothing	Which landing broke a test, for the monitor to tell. No rule of a listed event turns on it.
+line standing	nothing	A test that fails on the working branch, for the monitor to tell. No rule of a listed event turns on it.
+line repeat	nothing	Why all tests were run again. It tells a reader and decides nothing.
+line born	nothing	That a task was added after the approval. The new program goes by the digests of the plan, and of the plan at that time 2.x keeps a sum of one row alone.
+line unborn	nothing	Why a task that was added was not taken. The new program judges the plan again as it stands.
+line lifted	nothing	That an override was used, by its name in 2.x. What it let go on is done, and the new program knows an override by other facts.
+line answer	nothing	That a pending action was seen. The new program holds the answer to the digest of the facts, and 2.x kept a checksum of them in a word.
+line handoff	nothing	That a handoff was written, and where. The page itself stands there.
+line walk	nothing	How many needs a walk met. The walk itself is in its line of proof.
+line correction	call	2.x moves the yes to a release from one commit to a later one. An approval of the new program holds no commit.
+line debt	nothing	A fault of the design that was noted for later. Nothing in the new program reads one.
+line wake	nothing	That a turn was started for what was due. The monitor of the new program keeps that in its own file.
+line woke	nothing	That a turn had nothing to do. It tells a reader and decides nothing.
+line overrun	nothing	How far a part of the code had grown. The new program counts it when it is asked.
+line trigger	nothing	No part of 2.x writes it.
+line stalled	nothing	No part of 2.x writes it.
+line held	nothing	No part of 2.x writes it.
+line unmeasured	nothing	That a time was not measured. It tells a reader and decides nothing.
+line measured	nothing	A time that was measured. The new program reads it from the evidence of the run.
+line place	nothing	Which place a landing holds. It decides nothing outside the landing command.
+line published part	nothing	That the pull request was opened or a part of the release's text was written. The new program asks the code host and the branch.
+line approval lifted from nothing	nothing	It takes back what the log does not hold.
+line of an unknown kind	call	2.x names no such kind.
+member who wrote it	stand-in	No line or file of 2.x says which process wrote it. The process number is 0, which no process has.
+member how it was said	stand-in	2.x keeps that the principal said it, and at most the call that wrote it down. The entry names that call, or one that stands for none.
+member time of a line	stand-in	This line of the log has no time, or one without its seconds, and 2.x goes by the order of the lines. It is when the log was last written.
+member words	stand-in	2.x kept no words for it. The text says so.
+member the one orchestrator	stand-in	In 2.x each session bound to a run directs it. In the new program one does: the session of the recorded call, so that it may do what it might.
+member cause of a finding	stand-in	2.x resolves each finding by itself. So each is the one finding of a cause with its own number.
+member commit a worktree was made from	stand-in	2.x kept a part of its name or none. The entry has forty zeros, which is the name of no commit.
+member commit of a landing	stand-in	2.x kept none with this line. The entry has forty zeros, which is the name of no commit.
+member digest of a page that is gone	stand-in	The line names the page by its path, and no file stands there. The entry has the digest of the path, which is that of no page.
+member branch of a worktree	stand-in	2.x kept none with this line. The text says so.
+member run of a worktree	stand-in	The worktree was made for none, by a session that is in a run now. The entry names that run.
+member criteria of a walk	stand-in	2.x kept the page of the walk and not which criteria it showed. The list is empty.
+member step of evidence	stand-in	2.x kept no step with a proof. It is the one the run was at.
+member call that started an agent	stand-in	2.x kept no call for it, or the same call as for another agent. The id says so and is no call's.
+member brief of an agent	stand-in	2.x kept none with the agent. What files it may write is in an entry of its own.
+member event that was answered late	stand-in	2.x counted the late answers and not to what. The entry names the event before a shell command, where 2.x counts most.
+member commit before an agent started	stand-in	2.x kept a part of the commit's name, and the new program takes the whole name or none. It is null.
+member load before an agent started	nothing	The load, the system and how many agents there was room for. The new program measures or works them out when it is asked.
+member version of bionic	stand-in	2.x kept no version at a run's beginning. The text says that it was 2.x.
+member tool that does the job	stand-in	The shell ran a script, and the new program is asked about the tool that does the same job by rules/jobs.tsv. Each argument is the text the script was given.
+member event name	stand-in	The shell's test left it out, and the script takes the call for the first event it is registered for.
+member tool name	stand-in	The shell's test left it out, and the script is registered for this tool alone.
+member working folder	stand-in	The shell's test left it out. It is the folder the script was started in, as Claude Code starts one.
+member tool call	stand-in	The shell's test left it out. The id is made of the recorded call's file and number, and is no other call's.
+member permission mode	stand-in	The shell's test left it out. It is the one in which Claude Code asks.
+member turn held before	stand-in	The shell's test left it out. 2.x takes that for a turn that was not held.
+file bionic-seal/*.copy	nothing	It says which plan and which address a log belongs to. The converter reads it, and the new program has one address.
+file bionic-seal/*.keys	nothing	The run's step and state once more. The new program reads both from the record.
+file bionic-seal/*.moved	nothing	That a move of the log was told once. The new program's record does not move.
+file bionic-seal/*.lists	nothing	The log read once and kept, by an older 2.x. The log itself is carried.
+file bionic-seal/*.state	nothing	The log read once and kept, by an older 2.x. The log itself is carried.
+file bionic-tree	nothing	The worktree, its task and its agent. They are carried from the log's line of the worktree and the session's list of worktrees, which hold the branch and the base too.
+file bionic-agent	nothing	The name of a worktree's agent once more.
+file bionic-stamps	nothing	The ends of test runs, each without its shell call, without which the new program takes no run for evidence.
+file .bionic/docs-root-told	nothing	That a person was told once where the documents are kept.
+file tmp/asked-*.state	nothing	Who was asked before which call. The line of the log beside it says the same and what was asked.
+file tmp/context-spend.state	nothing	The last count of tokens, to work out the next change. The new program takes it from the entry before.
+file tmp/duty-*.state	nothing	The words of the last refusal to end a turn. The new program makes the words when they are asked for.
+file tmp/farm-out.state	nothing	Which hint a session was given. It is a hint and no decision.
+file tmp/gate-*.state	nothing	Which questions were left to the principal. They were asked of Claude Code's own dialog, and 2.x kept no answer.
+file tmp/landing/*	nothing	The worktrees of the landing itself. They are git's.
+file tmp/lift-*.said.state	nothing	The words of a refusal, so that an override of it can show them. The new program makes the words when they are asked for.
+file tmp/lift-*.state	call	An override that was given and not used. 2.x knows it by a sentence and a checksum, and the new program by rules and digests, which cannot be found from those.
+file tmp/line-told-*.state	nothing	Which landings were told to the session. It decides nothing but what is told next.
+file tmp/loaded-*.state	nothing	The files of the plugin as the session loaded them, for the health report.
+file tmp/restart-*.state	nothing	That a restart is due, for the monitor to tell.
+file tmp/ruling-pending-*.state	nothing	An empty mark that a ruling waits. The ruling's own line is carried.
+file tmp/runs/*	nothing	The output of a test run in the background. The new program starts none.
+file tmp/stop-said*	nothing	That a thing was told once. It decides nothing but what is told next.
+file tmp/start-clock-*.state	nothing	When an agent was first seen. Its row of the agent list holds its start.
+file tmp/sweep-failed.state	nothing	That a cleanup failed, for the next start to tell.
+file tmp/adopt-reads.state	nothing	The size of a transcript at the last look at an adopted agent. It is measured again.
+file tmp/tick-digest-*.state	nothing	What the monitor saw last. It holds for a monitor that runs, and none does in a recording.
+file tmp/tick-run-*.state	nothing	That a look of the monitor is going on. It names a process that is gone.
+file tmp/hand-*	nothing	That something is being handed to a turn. It names a process that is gone.
+file tmp/typed-*.state	nothing	The words of one command of 2.x between the event before it and the one after it. That command is a tool call in the new program.
+file tmp/watch-*	nothing	The monitor's own files. They name a process that is gone, and the new program's monitor keeps none of them.
+file tmp/patrol-*	nothing	A file of an older 2.x, which this one does not read.
+file state that is no plain file	call	2.x reads no state through a link, and a file that cannot be opened says nothing. What it makes of one is no fact the new program's store could hold.
+file log of a plan that is not named	call	The file beside the log that says which plan it is of is gone, and nothing else says it.
+file state of an agent that was not started	nothing	Its start was refused or not yet judged. Such a start leaves no entry in the new program.
+file state of an agent's ended turn	nothing	That an agent's turn ended and its work was judged. In the new program an entry ends by a close alone, and the work is judged when it is asked about.
+file state that closes no agent	nothing	2.x takes an entry for closed by a line that is later than the agent's start, and this one is not, or names no agent.
+file state of a worktree of no run	call	A worktree of the new program belongs to a run. This one was made for none, and its session is in none.
+file state in another form	call	2.x does not read it as it stands, and the new program could only be told that it is damaged.
+file home/busy	nothing	The cores in use, good for two seconds. The new program measures them.
+file home/gate/*	nothing	The requests and measured costs of admission control. The two versions share none of it, so neither sees the other's.
+file home/notify	nothing	Where messages to the principal's phone go. Whether a person reads there is kept as a checksum, and no rule asks it.
