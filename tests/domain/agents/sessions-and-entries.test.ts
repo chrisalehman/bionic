@@ -4,10 +4,11 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { AgentStartCall } from "../../../payload/ts/core/calls.ts";
 import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../../payload/ts/core/ids.ts";
-import { agentOfMessage, entryOfAgent, filesAdded, isOpen } from "../../../payload/ts/domain/agents/entries.ts";
+import { agentOfMessage, agentsHeld, entryOfAgent, filesAdded, isOpen } from "../../../payload/ts/domain/agents/entries.ts";
 import { isReadOnly, roleOf } from "../../../payload/ts/domain/agents/roles.ts";
 import * as declared from "../../../payload/ts/domain/agents/rules.ts";
 import { isActive, type KeptOfSessions, recordsToRead, sessionState } from "../../../payload/ts/domain/agents/session-state.ts";
+import { noUnlistedStopOfListedAgent } from "../../../payload/ts/domain/agents/stops.ts";
 import type { AgentEntry, JoinedAgentEntry, SessionState } from "../../../payload/ts/domain/agents/types.ts";
 import type { AgentJoin } from "../../../payload/ts/formats/claims/agent-join.ts";
 import type { ChangeResult } from "../../../payload/ts/formats/change.ts";
@@ -515,6 +516,44 @@ describe("open-agents-taken-over", () => {
     const once: Made = { first: made.first ?? [], middle: [[2, takenOver("one", FIRST)]], last: [[2, takenOver("one", MIDDLE)]], joined: [["one", "a1", 1]] };
     const { last: _, ...withoutLast } = once;
     expect(decide(stateOf({}), [stateOf(once, LAST), stateOf(withoutLast, MIDDLE)]).take).toEqual([[call("call-one"), LAST]]);
+  });
+});
+
+describe("an agent two sessions took from a third before either read the other's record", () => {
+  /** The states of the three sessions, each made from the records its own leads to. The seconds are those of the two takeovers. */
+  const taken = (middle: number, last: number, ...since: Entries) => {
+    const made: Made = { first: [[1, started("one", { task: task("T1") })]], joined: [["one", "a1", 1]] };
+    return [
+      stateOf(made, FIRST), stateOf({ ...made, middle: [[middle, takenOver("one", FIRST)]] }, MIDDLE), stateOf({ ...made, last: [[last, takenOver("one", FIRST)], ...since] }, LAST),
+    ] as const;
+  };
+  /** Who holds it by each session's own asking, which lists itself first. */
+  const holders = (states: readonly SessionState[]) => states.map((session) => agentsHeld([session, ...states.filter((one) => one !== session)]).map(({ holder }) => holder));
+
+  test("is held by the one that took it later, and in one second by one of the two, whoever asks", () => {
+    expect(holders(taken(2, 3))).toEqual([[LAST], [LAST], [LAST]]);
+    expect(holders(taken(3, 2))).toEqual([[MIDDLE], [MIDDLE], [MIDDLE]]);
+    expect(holders(taken(2, 2))).toEqual([[MIDDLE], [MIDDLE], [MIDDLE]]);
+  });
+  test("is held by the one that took it from the other since, also in one second", () => {
+    const made: Made = { first: [[1, started("one")]], middle: [[3, takenOver("one", FIRST)]], last: [[2, takenOver("one", FIRST)], [3, takenOver("one", MIDDLE)]], joined: [["one", "a1", 1]] };
+    const [first, middle] = taken(3, 2);
+    expect(holders([first, middle, stateOf(made, LAST)])).toEqual([[LAST], [LAST], [LAST]]);
+  });
+  test("has one answer in each session to every rule that asks who holds it", () => {
+    const [first, middle, last] = taken(2, 3);
+    const asks = (session: SessionState, ...others: readonly SessionState[]) => [
+      declared.oneWriterForTask.decide({ start: start({ name: "another" }), run: RUN, task: task("T1"), session, others })?.session,
+      declared.noNameInUse.decide({ start: start({ name: "one" }), session, others })?.name,
+      noUnlistedStopOfListedAgent.decide({ given: "a1", session, others }),
+    ];
+    expect(asks(middle, first, last)).toEqual([LAST, undefined, { agent: "a1", sessions: [LAST], ofThisSession: false }]);
+    expect(asks(last, first, middle)).toEqual([LAST, "one", { agent: "a1", sessions: [LAST], ofThisSession: true }]);
+    expect(asks(first, middle, last)).toEqual([LAST, undefined, { agent: "a1", sessions: [LAST], ofThisSession: false }]);
+  });
+  test("has what became of it from the record of the one that holds it", () => {
+    const states = taken(2, 3, [4, closed("one")]);
+    for (const session of states) expect(agentsHeld([session, ...states.filter((one) => one !== session)]).map(({ entry }) => entry.state.is)).toEqual(["closed"]);
   });
 });
 

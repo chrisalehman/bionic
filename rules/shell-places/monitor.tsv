@@ -99,30 +99,30 @@ hooks/session-poker.sh	1715	-	764d181e558d	refuses
 hooks/session-poker.sh	1716	-	9444a13d8573	refuses	
 hooks/session-poker.sh	1721	-	50904462857a	refuses	
 hooks/session-poker.sh	1722	-	eebbbf0e94bc	refuses	
-hooks/watch-witness.sh	24	-	39bc91ccae1c	refuses	
-hooks/watch.sh	75	-	2803330afd67	tells	
-hooks/watch.sh	126	w_failed	1fafbfcae0a9	tells	
-hooks/watch.sh	128	w_failed	8d116bce28ca	tells	
+hooks/watch-witness.sh	24	-	39bc91ccae1c	refuses	difference 20
+hooks/watch.sh	75	-	2803330afd67	tells	no-rule only the words before the actions that are told; each action is told by a rule of its own
+hooks/watch.sh	126	w_failed	1fafbfcae0a9	tells	failing-monitor-is-told
+hooks/watch.sh	128	w_failed	8d116bce28ca	tells	failing-monitor-is-told
 payload/scripts/lib/dispatch.sh	91	dispatch_say	ea2ba774929c	refuses	
 payload/scripts/lib/dispatch.sh	104	dispatch_say	5a2edc5aabab	refuses	
-payload/scripts/lib/notify.sh	76	_notify_topic	1043dba7e928	refuses	
-payload/scripts/lib/notify.sh	78	_notify_topic	0decaf22d719	refuses	
-payload/scripts/lib/notify.sh	79	_notify_topic	2e21f2697f47	refuses	
-payload/scripts/lib/notify.sh	80	_notify_topic	2e21f2697f47	refuses	
-payload/scripts/lib/notify.sh	82	_notify_topic	d2225f57908d	refuses	
-payload/scripts/lib/notify.sh	91	_notify_topic	2b9d952b1dd5	refuses	
+payload/scripts/lib/notify.sh	76	_notify_topic	1043dba7e928	refuses	no-rule setup alone writes these settings, in one shape, and another shape is refused where the file is read
+payload/scripts/lib/notify.sh	78	_notify_topic	0decaf22d719	refuses	no-rule setup alone writes these settings, in one shape, and another shape is refused where the file is read
+payload/scripts/lib/notify.sh	79	_notify_topic	2e21f2697f47	refuses	no-rule setup alone writes these settings, in one shape, and another shape is refused where the file is read
+payload/scripts/lib/notify.sh	80	_notify_topic	2e21f2697f47	refuses	no-rule setup alone writes these settings, in one shape, and another shape is refused where the file is read
+payload/scripts/lib/notify.sh	82	_notify_topic	d2225f57908d	refuses	unheard-principal-is-told
+payload/scripts/lib/notify.sh	91	_notify_topic	2b9d952b1dd5	refuses	unheard-principal-is-told
 payload/scripts/lib/patrol.sh	163	patrol_rows_out_stop	2a774a2765fc	refuses	
 payload/scripts/lib/patrol.sh	201	-	d86761dd80a8	refuses	
 payload/scripts/lib/patrol.sh	310	patrol_report	1a0b81cd8a8e	refuses	
 payload/scripts/lib/patrol.sh	311	patrol_report	25c37a6707e6	refuses	
 payload/scripts/lib/patrol.sh	343	patrol_report	bc36d27c67ce	refuses	
-payload/scripts/lib/patrol.sh	762	watch_owed	ee4d631a5800	refuses	
-payload/scripts/lib/patrol.sh	764	watch_owed	ed2bf68ea941	refuses	
-payload/scripts/lib/patrol.sh	803	_watch_said	cd4d8b602079	refuses	
-payload/scripts/lib/patrol.sh	804	_watch_said	b700e78a94c6	refuses	
-payload/scripts/lib/patrol.sh	805	_watch_said	6cda517500e6	refuses	
-payload/scripts/lib/patrol.sh	806	_watch_said	da9c324251c0	refuses	
-payload/scripts/lib/patrol.sh	807	_watch_said	0a245730a573	refuses	
+payload/scripts/lib/patrol.sh	762	watch_owed	ee4d631a5800	refuses	action-not-taken-is-notified
+payload/scripts/lib/patrol.sh	764	watch_owed	ed2bf68ea941	refuses	action-still-due-is-notified
+payload/scripts/lib/patrol.sh	803	_watch_said	cd4d8b602079	refuses	difference 8
+payload/scripts/lib/patrol.sh	804	_watch_said	b700e78a94c6	refuses	difference 8
+payload/scripts/lib/patrol.sh	805	_watch_said	6cda517500e6	refuses	difference 8
+payload/scripts/lib/patrol.sh	806	_watch_said	da9c324251c0	refuses	difference 8
+payload/scripts/lib/patrol.sh	807	_watch_said	0a245730a573	refuses	difference 8
 payload/scripts/lib/patrol.sh	922	restart_used	cfe3eb1cefd8	refuses	
 payload/scripts/lib/patrol.sh	923	restart_used	931c7041f271	refuses	
 payload/scripts/lib/patrol.sh	928	restart_used	cc0e27c58532	refuses	
