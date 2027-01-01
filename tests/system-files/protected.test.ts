@@ -1,10 +1,9 @@
 // Whether a path lies in a protected place, asked of a real disk, for each way one place can be written.
 import "../preload.ts";
-import { describe, expect, mock, test } from "bun:test";
-import * as fs from "node:fs";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { gitFolderOver, holds, resolved } from "../../payload/ts/system/paths.ts";
 import { type Change, whereLies } from "../../payload/ts/system/protected.ts";
 import { makeStore, type Project, projectKey, protectedStoreOf } from "../../payload/ts/system/store.ts";
@@ -115,21 +114,6 @@ describe("PROTECTED", () => {
     }
     expect(world().said("work/project/.git/BIONIC-4/x")).toBe("outside");
   });
-  test("where the disk tells two cases apart, another case is another place", () => {
-    const { said } = world();
-    const real = { ...fs };
-    // As such a disk would: what its folder lists under no such name is not there.
-    const exact = (path: string): fs.Stats => {
-      if (path !== dirname(path) && !readdirSync(dirname(path)).includes(basename(path))) throw Object.assign(new Error("no such file"), { code: "ENOENT" });
-      return real.lstatSync(path);
-    };
-    void mock.module("node:fs", () => ({ ...real, lstatSync: exact }));
-    try {
-      expect([said(`${STORE}/x`), said("work/project/.git/BIONIC-3/x")]).toEqual(["inside", "outside"]);
-    } finally {
-      void mock.module("node:fs", () => real);
-    }
-  });
   test.skipIf(!existsSync("/System/Volumes/Data"))("by the other name macOS has for the whole disk it is inside, there or not yet", async () => {
     for (const { said, top } of [await made(), world()]) expect(said(`/System/Volumes/Data${top}/${STORE}/x`)).toBe("inside");
   });
@@ -237,6 +221,8 @@ describe("PROTECTED", () => {
     expect([asked("none/a", "NONE/A/b"), asked("none/a", "none/A"), asked("none/a", "NONE"), asked("work/none", "work/project/NONE")]).toEqual([isBlind, isBlind, false, false]);
     mkdirSync(join(top, "123"));
     expect(asked("123/none", "123/NONE")).toBe(isBlind);
+    // The folder of the system's devices tells two cases apart, also where the disk does not.
+    expect([holds("/dev/fd/none/a", "/dev/fd/none/a/b"), holds("/dev/fd/none/a", "/dev/fd/NONE/a")]).toEqual([true, false]);
     // Nothing above it has a name that could tell, so it is taken for the same.
     expect([holds("/none-1/a", "/NONE-1/a"), holds("/none-1/a", "/NONE-2/a")]).toEqual([true, false]);
   });
