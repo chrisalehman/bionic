@@ -7,7 +7,7 @@ import { rules } from "../../../payload/ts/domain/admission/rules.ts";
 import { type QuestionNow, type RunAtAStart, startOrderOf } from "../../../payload/ts/domain/admission/start-order.ts";
 import {
   noCorrectionBeforeTheMerge, noMoreWritersThanAllowed, noSecondReaderOfAnUnrecordedReview, noStartBeforeItsWaitsAreMet, noStartDuringAFullTestRun, noStartPastTheBatch, noStartUnderAHalt,
-  orderOfTaskStarts, roleOfATask, taskTellsItsRole, tasksThatStartNow, writersAllowed,
+  orderOfTaskStarts, roleOfATask, startRules, taskTellsItsRole, tasksThatStartNow, writersAllowed,
 } from "../../../payload/ts/domain/admission/start-rules.ts";
 import type { TaskStart, TaskWait } from "../../../payload/ts/domain/admission/types.ts";
 import { tasksToStartNow, writersFree } from "../../../payload/ts/domain/admission/who-starts.ts";
@@ -101,7 +101,7 @@ describe("the approvals", () => {
   test("with no approved plan, and before the step of the work, no task starts, of whatever kind", () => {
     expect(named(waitsIn(rows, "T2"))).toEqual([]);
     for (const said of [{ approved: new Set<string>() }, { step: 3 }] as const) {
-      expect(named(waitsIn(rows, "T1", said))).toContain("plan");
+      expect(named(waitsIn(rows, "T1", said))).toEqual(["paint", "plan"]);
       expect(named(waitsIn(rows, "T2", said))).toEqual(["plan"]);
     }
   });
@@ -173,7 +173,9 @@ describe("a review", () => {
     expect(idsOf(order(both, { ...started, reviews: [readAt(110, "structure"), readAt(110, "adversarial")] }))).toEqual(["T3"]);
     expect(idsOf(order(both, { ...started, reviews: [readAt(110, "structure"), readAt(110, "adversarial")], withAnAgent: new Set([T3]) }))).toEqual([]);
   });
-  test("does not wait for a test that waits for the reviews, for then neither would start", () => {
+  test("does not wait for a test before it that waits for the reviews, for then neither would start", () => {
+    const before: readonly Row[] = [["T1", 4, "build", "", "src/a.ts"], ["T2", 6, "test", "", "tests/last.ts"], ["T3", 8, "review", "", "record/w/r.md", { does: "read · questions: structure" }]];
+    expect(ready(before, landed)).toEqual(["T3"]);
     const last: readonly Row[] = [...rows.slice(0, 2), ["T3", 6, "test", "", "tests/last.ts"]];
     expect(ready(last, landed)).toEqual(["T2"]);
     expect(waitsIn(last, "T3", landed)).toEqual([{ for: "dependency", dependency: { on: "reviews" }, tasks: [T2] }]);
@@ -193,6 +195,8 @@ describe("a task that waits for a review", () => {
   });
   test("where it writes prose alone starts once the review was read, whatever landed since", () => {
     expect(starting(new Map([["structure", { is: "not-covered", owes: "reading" }]]))).toEqual(["T4"]);
+    const ofEvery = rows.map((one): Row => (one[0] === "T2" ? ["T2", 6, "review", "", "record/w/r.md"] : one));
+    expect(ready(ofEvery, { ofProse: new Set([task("T4")]), step: 7, states: { T1: "landed" }, questions: new Map([["structure", { is: "covered" }]]) })).toEqual(["T2", "T4"]);
   });
 });
 
@@ -267,6 +271,11 @@ describe("the order", () => {
   });
   test("counts a wait for a file as work that waits", () => {
     expect(ready([["T1", 4, "build", "", "src/a.ts", { size: "20m" }], ["T2", 4, "build", "", "lock.json!", { size: "10m" }], ["T3", 4, "build", "", "lock.json", { size: "30m" }]])).toEqual(["T2", "T1"]);
+  });
+  test("counts no wait for a file for a task at work, which waits for nothing more", () => {
+    const rows: readonly Row[] = [free("T1", "60m"), free("T2", "30m"), ["T3", 4, "build", "T2", "lock.json!", { size: "20m" }], ["T4", 4, "build", "", "lock.json", { size: "90m" }]];
+    expect(ready(rows, { states: { T4: "working" } })).toEqual(["T1", "T2"]);
+    expect(ready(rows)).toEqual(["T2", "T1"]);
   });
   test("is the choice of its rule", () => {
     const run = runAt(planOf([free("T2", "5m"), free("T1", "5m")]));
@@ -418,7 +427,17 @@ rule(noCorrectionBeforeTheMerge, wordings["no-correction-before-the-merge"], [
   ["any other task before it", { task: reviewed("build", "dig"), merge: "not-seen" }],
 ]);
 
-test("each rule of the module has its cases here", () => expect([...tried].toSorted()).toEqual(rules.map(({ name }) => name).toSorted()));
+describe("the rules of this part", () => {
+  test("each has its cases here, and the module gives it out", () => {
+    expect([...tried].toSorted()).toEqual(startRules.map(({ name }) => name).toSorted());
+    expect(rules).toEqual(expect.arrayContaining([...startRules]));
+  });
+  test("the principal may go over each refusal but a halt of their own, and those whose way out is one act of the orchestrator's", () => {
+    expect(startRules.flatMap((one): readonly string[] => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual([
+      "no-start-under-a-halt", "no-second-reader-of-an-unrecorded-review", "task-tells-its-role", "no-correction-before-the-merge",
+    ]);
+  });
+});
 
 // ---- the places of the shell
 
