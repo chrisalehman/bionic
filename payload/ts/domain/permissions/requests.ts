@@ -103,7 +103,7 @@ function uncovered({ access, path: named, lies }: TouchedFile, { grant, project,
   if (lies === null || !isRooted(lies) || climbs(lies)) return { ...at, kind: "not-found" };
   const first = firstUnder(project, path);
   if (first === ".git") return { ...at, kind: "shared", because: "git" };
-  const counting = (places: readonly string[]): readonly string[] => (first !== null && SHARED.has(first) ? places.filter((place) => firstUnder(project, place) === first) : places);
+  const counting = (places: readonly string[]): readonly string[] => (first !== null && SHARED.has(first) ? places.filter((place) => isUnder(project, place)) : places);
   const isIn = (places: readonly string[]): boolean => places.some((place) => holds(place, path));
   const isBelow = (places: readonly string[]): boolean => places.some((place) => isUnder(place, path));
   if (access === "write" ? isIn(counting(grant.write)) : isBelow(counting(grant.delete))) return null;

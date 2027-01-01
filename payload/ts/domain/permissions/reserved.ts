@@ -26,7 +26,7 @@ const namesStore = (word: string): boolean => IS_STORE.test(word.replace(/^-[^=]
  * goes up is judged by where it really lies: where that was not found a folder on the way is missing, and nothing of it is read.
  */
 const mayHoldStore = (path: string, home: string | null): boolean =>
-  path === "/" || home === null || !isRooted(path) || STORES.some((store) => path === `${home}/${store.replace(/\/$/, "")}` || isUnder(path, `${home}/${store}`));
+  home === null || !isRooted(path) || STORES.some((store) => path === `${home}/${store.replace(/\/$/, "")}` || isUnder(path, `${home}/${store}`));
 
 /** A file that is touched, as it was named and where it really lies. */
 export interface TouchedFile extends FileAccess {

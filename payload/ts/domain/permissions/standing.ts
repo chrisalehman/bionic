@@ -28,9 +28,9 @@ function thingOf({ command, notes }: FoundAction): string | null {
 function standsAlone({ commands, unread }: CommandsRun, root: string): boolean {
   const [one, ...others] = commands;
   if (one === undefined || others.length > 0 || unread.length > 0) return false;
-  const { command: { assignments, prefixes, redirections, substituted, runs, negated, end, inside }, where, here } = one;
+  const { command: { assignments, prefixes, redirections, runs, negated, end, inside }, where, here } = one;
   return here && where.meant === root && assignments.length === 0 && prefixes.length === 0 && redirections.every(({ does }) => does === "join-descriptor")
-    && substituted.length === 0 && runs === null && !negated && end !== "background" && end !== "pipe" && inside === null;
+    && runs === null && !negated && end !== "background" && inside === null;
 }
 
 const numberOf = ({ permission }: StandingPermission): number => Number(permission.replace(/^[^0-9]+/, ""));

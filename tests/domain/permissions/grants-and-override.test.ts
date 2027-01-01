@@ -7,7 +7,7 @@ import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import { parseId } from "../../../payload/ts/core/ids.ts";
 import { type ActionsNamed, actionsNamed, actionsOf, type FoundAction, projectActions } from "../../../payload/ts/domain/permissions/actions.ts";
 import { callerRules, toolIsForItsCaller } from "../../../payload/ts/domain/permissions/callers.ts";
-import { type Asker, type GrantPlaces, grantOf, type PermissionRequest, requestedFiles } from "../../../payload/ts/domain/permissions/grants.ts";
+import { type Asker, type GrantPlaces, grantOf, isUnder, type PermissionRequest, requestedFiles } from "../../../payload/ts/domain/permissions/grants.ts";
 import {
   type Asking, eachFileLiesInTheGrant, noGrantForBionicsOwnFiles, noGrantForPlaceNotFound, noGrantForSharedFolders, noGrantForWhatIsNotKnown, permissionRequestCanBeJudged, permissionRequestIsAnsweredBy, requestRules, reservedActionIsNotGranted,
 } from "../../../payload/ts/domain/permissions/requests.ts";
@@ -72,7 +72,8 @@ describe("the tools each caller is let through to", () => {
     expect([through(AGENT), through(AGENT, { agent: "builder" }), through(UNLISTED, { agent: "builder", task: "T3" })]).toEqual([43, 45, 43]);
     expect([through(OTHER), through(null)]).toEqual([32 + 7 + 2, 32 + 7]);
   });
-  test("an agent whose entry has no name and no task has nothing of its own", () => {
+  test("an agent whose entry has no name and no task has nothing of its own, and one that names another's beside its own asks for both", () => {
+    expect(through(AGENT, { agent: "builder", task: "T4" })).toBe(43);
     expect(through({ is: "agent", entry: { name: null, task: null } }, { agent: "", task: "" })).toBe(43);
     expect(through({ is: "agent", entry: { name: null, task: null } })).toBe(43);
   });
@@ -85,6 +86,7 @@ const WRITER: Asker = { is: "writer", worktree: "/p/.worktrees/T3" };
 const reader = (report: string | null): Asker => ({ is: "reader", report });
 
 describe("a grant", () => {
+  test("nothing lies under itself, not even all there is", () => expect([isUnder("/", "/"), isUnder("/a", "/a"), isUnder("/", "/a"), isUnder("/a", "/a/b"), isUnder("/a", "/ab")]).toEqual([false, false, true, true, false]));
   const SCRATCH = ["/s", "/tmp/one"];
   test("the orchestrator has the run's places and the scratch folders, a session with no run only these", () => {
     const own = [...SCRATCH, "/p/.worktrees/a", "/p/.bionic/docs/plans/a.plan.md", "/p/.bionic/docs/record/a"];
@@ -139,9 +141,13 @@ describe("the files of a request", () => {
     expect(files(command(""))).toEqual({ accesses: [], notKnown: [{ why: "no-command", part: "" }] });
     const long = `rm /a #${"a ".repeat(40_000)}`;
     expect(files({ of: "shell-command", command: { raw: long }, files: readOf("rm /a").files })).toMatchObject({ accesses: [], notKnown: [{ why: "command-too-long" }] });
+    const exactly = (length: number) => files({ of: "shell-command", command: { raw: "rm /a #".padEnd(length, "a") }, files: readOf("rm /a").files }).notKnown;
+    expect([exactly(65_536), exactly(65_537)]).toMatchObject([[], [{ why: "command-too-long" }]]);
     const many = (count: number): string => `rm ${Array.from({ length: count }, (_, at) => `/s/${at}`).join(" ")}`;
     expect(files(command(many(201)))).toMatchObject({ accesses: [], notKnown: [{ why: "too-many-files" }] });
     expect(files(command(many(200))).accesses).toHaveLength(200);
+    // What is in doubt counts as well.
+    expect(files(command(`${many(199)}; rm $X; rm $Y`))).toMatchObject({ accesses: [], notKnown: [{ why: "too-many-files" }] });
   });
   test("what another tool does is not known", () => expect(files({ of: "other", tool: "WebFetch" })).toEqual({ accesses: [], notKnown: [{ why: "tool-not-known", part: "WebFetch" }] }));
 });
@@ -185,6 +191,7 @@ rule(reservedActionIsNotGranted, wordings["reserved-action-is-not-granted"],
     ["a push", asking("git push origin feature"), { category: "leaves-the-machine", by: "orchestrator" }, ["leaves this machine", "Tell the user"]], ["a key that is read", asking("cat ~/.ssh/id_rsa", WRITER), { category: "credentials", by: "writer" }, ["credentials", "Tell the orchestrator"]],
     ["a change of a cluster", asking("kubectl apply -f a"), { category: "production-infrastructure", by: "orchestrator" }, ["runs for others"]], ["a bill that is asked for", asking("aws ce get-cost-and-usage"), { category: "billing", by: "orchestrator" }, ["costs or is billed"]],
     ["a key a tool reads", asking({ of: "file-read", path: "/home/a/.npmrc" }, SESSION), { category: "credentials", by: "session" }, ["credentials"]],
+    ["what is called one and leads elsewhere", asking({ of: "file-read", path: "/home/a/.netrc" }, SESSION, { "/home/a/.netrc": "/s/a" }), { category: "credentials", by: "session" }, ["credentials"]],
     ["what only leads to one", asking({ of: "file-read", path: "/s/a" }, SESSION, { "/s/a": "/home/a/.netrc" }), { category: "credentials", by: "session" }, ["credentials"]],
   ],
   [["a command on the project's files", asking("rm /s/a")], ["a file with such a name in another place of it", asking("cat /s/a.ssh/b /s/env /s/.envy")], ["what the code host is only asked of its runs", asking("gh run view 5")], ["the install of a package", asking("npm install a")]]);
@@ -196,7 +203,7 @@ test("what each category takes in", () => {
     ],
     "credentials": [
       "cat /x/.aws/credentials", "cat a/.env", "cat a/.env.local", "rm /home/a/.SSH/b", "tool --key=/a/.ssh/id", "cp a ~/.docker/config.json", "gh auth token", "security find-generic-password -s a", "npm login", "npm token list", "cargo login", "gem signin", "grep -r a ~", "grep -r a /", "grep -r a ~/.config",
-      "ls ~/.ssh/", "ls > .git-credentials",
+      "ls ~/.ssh/", "ls > .git-credentials", "tool --env-file=.env", "cat .netrc/", "KEY=/a/.ssh/id make", "env KEY=/a/.ssh/id make", "grep -r a /",
     ],
     "production-infrastructure": ["terraform plan", "vercel", "gcloud a", "az vm list", "aws s3 ls", "KUBECTL get a"],
     "billing": ["aws budgets describe-budgets", "gcloud billing accounts list", "az consumption usage list"],
@@ -213,6 +220,7 @@ rule(noGrantForBionicsOwnFiles, wordings["no-grant-for-bionics-own-files"],
   [
     ["a write into the state folder", asking("touch /p/.bionic/state/a"), { path: "/p/.bionic/state/a", access: "write", ...said(LEAD) }, ["/p/.bionic/state/a", "only its own tools", "/p/.worktrees/a"]], ["the removal of what holds it", asking("rm /p/.bionic"), { path: "/p/.bionic", access: "delete", ...said(LEAD) }, ["/p/.bionic"]],
     ["a place that leads into the store", asking("touch /s/a /x", WRITER, { "/s/a": "/p/.git/bionic-3/b" }), { path: "/p/.git/bionic-3/b", access: "write", ...said(WRITER, 1) }, ["/p/.git/bionic-3/b", "1 more", "Tell the orchestrator"]],
+    ["the folder itself", asking("touch /p/.bionic/state"), { path: "/p/.bionic/state", access: "write", ...said(LEAD) }, ["/p/.bionic/state"]],
     ["one of which nobody knows where it leads", asking("touch /p/.bionic/state/a", LEAD, { "/p/.bionic/state/a": null }), { path: "/p/.bionic/state/a", access: "write", ...said(LEAD) }, ["/p/.bionic/state/a"]],
   ],
   [["what is read there", asking("cat /p/.bionic/state/a")], ["a write beside it", asking("touch /p/.bionic/states")], ["a write to what holds it", asking("touch /p/.bionic")]]);
@@ -242,7 +250,7 @@ rule(eachFileLiesInTheGrant, wordings["each-file-lies-in-the-grant"],
     ["any write where nothing is granted", { ...asking("touch /x"), grant: { write: [], delete: [] } }, { path: "/x", access: "write", because: "outside", by: "orchestrator", write: [], delete: [], more: 0 }, ["Nothing is granted"]],
     ["the report of an agent that only reads", asking("rm /p/.bionic/docs/record/a/r.md", reader("/p/.bionic/docs/record/a/r.md")), { path: "/p/.bionic/docs/record/a/r.md", access: "delete", because: "may-only-add", ...said(reader("/p/.bionic/docs/record/a/r.md")) }, ["only add to"]],
   ],
-  [["what lies in it", asking("mkdir -p /s/a; rm /s/b /tmp/one/c; cp /x /s")], ["what is read outside", asking("cat /x")], ["what goes to a device", asking("echo a > /dev/null 2> /dev/fd/2; tee /dev/tty /dev/stdout /dev/stderr")]]);
+  [["what lies in it", asking("mkdir -p /s/a; rm /s/b /tmp/one/c; cp /x /s")], ["what is read outside", asking("cat /x")], ["the one file of a report", asking("touch /p/.bionic/docs/record/a/r.md", reader("/p/.bionic/docs/record/a/r.md"))], ["what goes to a device", asking("echo a > /dev/null 2> /dev/fd/2; tee /dev/tty /dev/stdout /dev/stderr")]]);
 test("what only looks like a device is a file", () => {
   for (const path of ["/dev/disk0", "/dev/fd/a", "/dev/fd/", "/dev/nullx"]) expect(eachFileLiesInTheGrant.decide(asking({ of: "file-write", path }))?.because).toBe("outside");
   expect(eachFileLiesInTheGrant.decide(asking("rm /dev/null"))?.because).toBe("outside");
@@ -274,6 +282,15 @@ test("the permission that covers a command", () => {
   for (const [what, raw] of NOT) expect([what, covered(raw, all)]).toEqual([what, null]);
   expect(covered("git push origin v1", all, "/x")).toBeNull();
   expect(covered("git push origin v1", [permission("1", "publish", "git push origin v1")])).toBeNull();
+  // A push of a branch it does not name is the one of the branch it stands on.
+  expect([covered("git push", [permission("1", "push", "git push on feature")]), covered("git push", [permission("1", "push", "git push")])]).toEqual(["1", null]);
+  expect(covered("gh pr merge 5", [permission("1", "merge", "gh pr merge 5")])).toBeNull();
+  // What else is known of the command holds it back: a second action, a push that may send more, a part nobody can read, and a row that is stated wrong.
+  const [tag] = actionsIn("git push origin v1");
+  if (tag === undefined) throw new Error("the push of a tag is no action");
+  const facts = { permissions: all, actions: [tag], unread: null, misstated: null, run: readOf("git push origin v1", "/w").run, root: "/w" };
+  const HELD = [{}, { actions: [tag, tag] }, { actions: [{ ...tag, notes: ["may-send-more"] as const }] }, { unread: { why: "is-fed", named: "sh" } as const }, { misstated: "deploy.sh" }];
+  expect(HELD.map((more) => standingPermissionCovers.decide({ ...facts, ...more })?.permission ?? null)).toEqual([TAG.permission, null, null, null, null]);
   // A part that is covered stands for any secret, so a thing that holds one is no one thing.
   const secret = `gh api -X POST repos/o/r/hooks -f token=${"k".repeat(36)}`;
   expect(actionsIn(secret)[0]?.command).toContain("[masked]");
@@ -286,9 +303,9 @@ const thing = (on: string, text = "yes, that one") => ({ action: "push-tag", on,
 rule(permittedThingIsOne, wordings["permitted-thing-is-one"],
   [
     ["a variable", thing("git push origin $TAG"), { on: "git push origin $TAG", because: "filled-in" }, ["$TAG", "one thing"]], ["a pattern", thing("git push origin 'v*'"), { on: "git push origin 'v*'", because: "filled-in" }, ["one thing"]], ["what a command says", thing("git push origin `a`"), { on: "git push origin `a`", because: "filled-in" }, ["one thing"]],
-    ["two lines", thing("a\nb"), { on: "a\nb", because: "lines" }, ["one line"]], ["a secret", thing("gh api -f token=[masked]"), { on: "gh api -f token=[masked]", because: "covered" }, ["secret"]], ["more than is shown at once", thing("a".repeat(300)), { on: "a".repeat(300), because: "too-long" }, ["shown whole"]], ["words that are that long", thing("a", "b".repeat(300)), { on: "a", because: "too-long" }, ["shown whole"]],
+    ["two lines", thing("a\nb"), { on: "a\nb", because: "lines" }, ["one line"]], ["a secret", thing("gh api -f token=[masked]"), { on: "gh api -f token=[masked]", because: "covered" }, ["secret"]], ["one more than is shown at once", thing("a".repeat(300 - "push-tag  ".length), ""), { on: "a".repeat(300 - "push-tag  ".length), because: "too-long" }, ["shown whole"]], ["words that are that long", thing("a", "b".repeat(300)), { on: "a", because: "too-long" }, ["shown whole"]],
   ],
-  [["one thing", thing("git push origin v1")], ["a merge at its commit", thing("gh pr merge 5 at 1234567890ab")]]);
+  [["one thing", thing("git push origin v1")], ["a merge at its commit", thing("gh pr merge 5 at 1234567890ab")], ["the longest that is shown whole", thing("a".repeat(299 - "push-tag  ".length), "")]]);
 rule(standingWordIsThereToWithdraw, wordings["standing-word-is-there-to-withdraw"],
   [["a number that is not there", { number: 4, given: [1, 3] }, { number: 4, given: ["1", "3"] }, ["4", "1, 3"]], ["any where none stands", { number: 1, given: [] }, { number: 1, given: [] }, ["none"]]],
   [["one that stands", { number: 3, given: [1, 3] }]]);
