@@ -358,15 +358,11 @@ describe("GIT-CHILD", () => {
 
     // One that is not checked out has no settings, and its folder need not be there.
     git(one.clone, "update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},absent`);
-    const [absent, x] = [{ path: "absent", state: "changed" }, { path: "x", state: "changed" }] as const;
-    expect(await ask(COMMANDS.status(one.clone))).toEqual(succeeded([absent, x]));
-
-    // One that is a link back to the clone, or from the nested one to the clone round it, is asked once and not for ever.
-    for (const [folder, entry] of [[one.clone, "round"], [join(one.clone, "x"), "round"]] as const) {
-      git(folder, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},${entry}`);
-      symlinkSync(one.clone, join(folder, entry));
-    }
-    expect(await ask(COMMANDS.status(one.clone))).toEqual(succeeded([absent, { path: "round", state: "changed" }, x]));
+    expect(await ask(COMMANDS.status(one.clone))).toEqual(succeeded([{ path: "absent", state: "changed" }, { path: "x", state: "changed" }]));
+    // In one that only holds the names git uses, git is asked and answers for the clone round it, whose index names it again: that ends.
+    mkdirSync(join(one.clone, "absent"));
+    for (const name of ["HEAD", "objects", "refs"]) writeFileSync(join(one.clone, "absent", name), "");
+    expect(await ask(COMMANDS.status(one.clone))).toEqual(succeeded([{ path: "absent", state: "changed" }, { path: "x", state: "changed" }]));
 
     // Where its git folder is none, whose settings hold in it cannot be told, and git is not started there.
     renameSync(join(one.clone, "x/.git"), join(one.clone, "x/git"));

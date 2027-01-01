@@ -286,7 +286,7 @@ async function namesNone(folder: string, asked: Pick<GitCommand<unknown>, "enter
   if (programs.length > 0) return failed({ why: "names-a-program", settings: placed(programs) });
   if (conditions.length > 0) return failed({ why: "on-a-condition", settings: placed(conditions) });
 
-  // A nested one may be a link back to a repository round it, which was asked already.
+  // A nested one may lead back to a repository round it, which was asked already: by a link, or since git finds no git folder in it.
   if (above.has(top.value)) return succeeded(null);
   const nested = await run(COMMANDS.nested(top.value), "", deadline);
   if (!nested.ok) return nested;
