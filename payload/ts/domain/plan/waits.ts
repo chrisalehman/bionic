@@ -1,12 +1,10 @@
 // What each task of a plan waits for, and what follows from that: the tasks that would wait for each other in a circle. A task waits for
 // what its cell names, and by its kind for more. Each is a function over the plan alone.
 import type { TaskId } from "../../core/ids.ts";
-import { isCode, sharedBy, writesCode } from "./files.ts";
+import { isCode, sharedBy, unmergeableOf, writesCode } from "./files.ts";
 import { PLAN, RELEASE, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_REVIEWS } from "./steps.ts";
-import type { Dependency, Plan, Task, TaskKind } from "./types.ts";
+import type { Plan, Task, TaskKind, WaitsFor } from "./types.ts";
 
-/** What a task waits for before it may start. By its kind it may wait too for the code, each other task that writes some, and for the merge. */
-export type WaitsFor = Dependency | { readonly on: "code" | "merge" };
 export interface Wait {
   readonly on: WaitsFor;
   /** Whether its own cell names it. What is left follows from its kind. */
@@ -78,7 +76,7 @@ export function waitsOf(plan: Plan): ReadonlyMap<TaskId, readonly Wait[]> {
 }
 
 /** Whether two tasks write a file git cannot merge, so that one has to wait for the other whatever the plan says. */
-const cannotMerge = (one: Task, other: Task): boolean => sharedBy(one.files, other.files).some((pair) => pair.some(({ mergeable }) => !mergeable));
+const cannotMerge = (one: Task, other: Task): boolean => unmergeableOf(one, other) !== null;
 
 /** How far the tasks of a run are. Those not named are not begun. */
 export interface Progress {
