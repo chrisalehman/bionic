@@ -27,6 +27,8 @@ export const FOLDERS: Readonly<Record<string, May>> = {
   "tool-calls": { import: ["core", "formats", "domain", "messages", "system", "operations"] },
   events: { import: ["core", "formats", "domain", "messages", "system", "operations"] },
   "claude-code": { import: ["core", "formats", "domain", "messages", "system", "operations", "tool-calls", "events"] },
+  /** The one file the harness loads into itself. It stands beside the program: it takes nothing from it, and no part of it takes this. */
+  "hooks-module": { import: [] },
 };
 /** The program's entry, which stands in no folder: it loads all the rest, and nothing loads it. */
 const ENTRY = `${PROGRAM}main.ts`;

@@ -4,7 +4,7 @@ Severity says how bad a finding is if a user meets it. The second axis is asked 
 
 | Severity | What it is |
 |---|---|
-| S1 Critical | Harm that cannot be undone: a file or data lost or changed without the user's act, a secret exposed, an act taken without permission. Also what the run ships being unusable with no workaround |
+| S1 Critical | Harm that cannot be undone: a file or data lost or changed without the user's act, a secret exposed, an action taken without permission. Also what the run ships being unusable with no workaround |
 | S2 Major | Core function broken or giving a wrong result, with no reasonable workaround |
 | S3 Minor | Something is wrong, and a simple workaround exists or only a non-core function is affected |
 | S4 Trivial | No functional effect: cosmetic, wording, a comment that misstates the code, a gap in test tooling |
@@ -31,11 +31,11 @@ release. Every other structure finding, a workaround or a one-case abstraction a
 on the tables like any finding.
 
 Only reviewers rate: a finding's severity and its user-facing answer are written by the reviewer that found it; no
-agent, the orchestrator included, moves either; a user's re-rating is
+agent, the orchestrator included, moves either; the principal's re-rating is
 recorded with attribution.
 
 Three rules bound what a finding becomes:
 
 - In-diff only: a finding in code the run did not change is a next-wave item unless it is S1.
 - Who rules on a fix to a finding is settled by the `decision` skill's "Whose call it is".
-- A fix row is never re-read by a fresh pass.
+- A fix task is never re-read by a fresh pass.
