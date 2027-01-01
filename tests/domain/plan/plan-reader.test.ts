@@ -4,7 +4,9 @@ import "../../preload.ts";
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { unmergeableOf } from "../../../payload/ts/domain/plan/files.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
+import { questionsOf } from "../../../payload/ts/domain/plan/readers.ts";
 import { rules } from "../../../payload/ts/domain/plan/rules.ts";
 import type { AllowanceName, FullTestRuns, Plan, PlanFault, PlanHeader, PlanReading, ReviewQuestion, Scale, Step, Task, TaskKind } from "../../../payload/ts/domain/plan/types.ts";
 import { ALLOWANCES, GROWTH_LIMITS, headSettings, SCALES, STEPS } from "../../../payload/ts/formats/documents/head.ts";
@@ -178,6 +180,18 @@ describe("the tasks of a plan", () => {
   test.each([["none of a letter or a digit", "-"], ["nothing", ""], ["empty ones", ", ,-,"]])("a task waits for nothing where its cell holds %s", (_, deps) => {
     expect(taskOf({ deps }).needs).toEqual([]);
   });
+});
+
+test("a review answers the questions it names, and all of them where it names none", () => {
+  expect(questionsOf({ questions: ["structure"] })).toEqual(["structure"]);
+  expect(questionsOf({ questions: null })).toEqual(REVIEW_QUESTIONS);
+});
+
+test("of the files two tasks share the first that git cannot merge is given, whichever of them marks it", () => {
+  const [merges, one, other] = [{ path: "src/a.ts", mergeable: true }, { path: "b.lock", mergeable: false }, { path: "b.lock", mergeable: true }];
+  expect(unmergeableOf({ files: [merges, one] }, { files: [merges, other] })).toEqual([one, other]);
+  expect(unmergeableOf({ files: [other] }, { files: [one] })).toEqual([other, one]);
+  expect(unmergeableOf({ files: [merges, other] }, { files: [merges, other] })).toBeNull();
 });
 
 describe("the faults of the tasks", () => {

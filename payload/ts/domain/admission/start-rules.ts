@@ -2,12 +2,13 @@
 // made. Each refusal is a rule of its own, so that what is missing is said by name.
 import type { TaskId } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
+import { questionsOf } from "../plan/readers.ts";
 import { PLAN } from "../plan/steps.ts";
 import type { ReviewQuestion, Rigor, Task } from "../plan/types.ts";
 import type { Halt } from "../run/types.ts";
-import { type FullTestRunNow, questionsOf, type RunAtAStart, startOrderOf } from "./start-order.ts";
+import { type RunAtAStart, startOrderOf } from "./start-order.ts";
 import type { TaskStart } from "./types.ts";
-import { allowedWriters, type Batch, placesInBatch, rolesOf, tasksToStartNow, type WritersAllowed } from "./who-starts.ts";
+import { allowedWriters, leftOf, rolesOf, tasksToStartNow, type WritersAllowed } from "./who-starts.ts";
 
 // ---- what is chosen
 
@@ -62,8 +63,8 @@ export const noStartBeforeItsWaitsAreMet = refuses({
   name: "no-start-before-its-waits-are-met",
   decides: "A task is started only once all that it waits for is there: the tasks before it, the code, the reviews, the full test run, what is outside the run, a ruling, and a file no other task may write meanwhile.",
   appliesTo: "tool", override: "allowed", measuredAfresh: [],
-  // An approval the plan names by name, a halt and a full test run each have a rule that speaks for every start, of this task or of none.
-  decide: ({ task, waits }: TaskStart): Unmet | null => {
+  // An approval the plan names by name, a halt, a test run and the merge before a correction each have a rule of their own.
+  decide: ({ task, kind, waits }: TaskStart & Pick<Task, "kind">): Unmet | null => {
     const tasks = new Set<TaskId>();
     const also = new Set<Also>();
     const [outside, decisions, files]: [string[], string[], string[]] = [[], [], []];
@@ -72,6 +73,7 @@ export const noStartBeforeItsWaitsAreMet = refuses({
       if (wait.for === "decision") decisions.push(wait.decision);
       if (wait.for !== "dependency") continue;
       const { dependency: on } = wait;
+      if (kind === "correction" && on.on === "merge") continue;
       for (const one of wait.tasks) tasks.add(one);
       if (on.on === "outside") outside.push(on.name);
       if (on.on === "approval" && on.name === PLAN) also.add("approved-plan");
@@ -90,24 +92,6 @@ export const noStartUnderAHalt = refuses({
   decide: ({ halt }: { readonly halt: Halt | null }): Halted | null => (halt === null ? null : { words: halt.words, at: halt.at }),
 });
 
-type DuringARun = { readonly is: Exclude<FullTestRunNow, "none">; readonly atWork: readonly string[] };
-export const noStartDuringAFullTestRun = refuses({
-  name: "no-start-during-a-full-test-run",
-  decides: "While the project's full tests are due or running no agent is started, whatever it does, for that run shares the machine with nobody.",
-  appliesTo: "agent-start", override: "allowed", measuredAfresh: ["atWork"],
-  /** `atWork` are the agents that write, by their names: a run that is due starts once they are done. */
-  decide: ({ fullTestRun, atWork }: { readonly fullTestRun: FullTestRunNow; readonly atWork: readonly string[] }): DuringARun | null => (fullTestRun === "none" ? null : { is: fullTestRun, atWork }),
-});
-
-type PastTheBatch = { readonly task: string; readonly count: number; readonly unproven: number; readonly open: readonly string[] };
-export const noStartPastTheBatch = refuses({
-  name: "no-start-past-the-batch",
-  decides: "A task that writes is started only where its landing still fits among those the plan lets stand before the full tests are run.",
-  appliesTo: "agent-start", override: "allowed", measuredAfresh: ["unproven", "open"],
-  decide: ({ task, writes, batch }: { readonly task: TaskId; readonly writes: boolean; readonly batch: Batch | null }): PastTheBatch | null =>
-    (!writes || batch === null || batch.open.includes(task) || placesInBatch(batch) > 0 ? null : { task, count: batch.count, unproven: batch.unproven, open: batch.open }),
-});
-
 type TooMany = WritersAllowed & { readonly atWork: readonly string[] };
 export const noMoreWritersThanAllowed = refuses({
   name: "no-more-writers-than-allowed",
@@ -115,7 +99,7 @@ export const noMoreWritersThanAllowed = refuses({
   appliesTo: "agent-start", override: "allowed", measuredAfresh: ["atWork"],
   /** `atWork` are the other agents that write, by their names. */
   decide: ({ writes, allowed, atWork }: { readonly writes: boolean; readonly allowed: WritersAllowed | null; readonly atWork: readonly string[] }): TooMany | null =>
-    (!writes || allowed === null || atWork.length < allowed.atMost ? null : { atMost: allowed.atMost, by: allowed.by, atWork }),
+    (!writes || allowed === null || leftOf(allowed, atWork.length) > 0 ? null : { atMost: allowed.atMost, by: allowed.by, atWork }),
 });
 
 /** A review that was written and that nobody recorded. */
@@ -154,6 +138,6 @@ export const noCorrectionBeforeTheMerge = refuses({
 });
 
 export const startRules = [
-  orderOfTaskStarts, tasksThatStartNow, writersAllowed, roleOfATask, noStartBeforeItsWaitsAreMet, noStartUnderAHalt, noStartDuringAFullTestRun, noStartPastTheBatch, noMoreWritersThanAllowed,
+  orderOfTaskStarts, tasksThatStartNow, writersAllowed, roleOfATask, noStartBeforeItsWaitsAreMet, noStartUnderAHalt, noMoreWritersThanAllowed,
   noSecondReaderOfAnUnrecordedReview, taskTellsItsRole, noCorrectionBeforeTheMerge,
 ] as const;

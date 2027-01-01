@@ -1,26 +1,23 @@
 // Which tasks of a run may start, and in what order: what each task that did not start still waits for, and, of those that wait for
-// nothing, which comes first. It is a function of the plan and of what was read of the run. What is decided by a later module, such as
-// whether an approval holds or a full test run is due, is handed in.
+// nothing, which comes first. It is a function of the plan and of what was read of the run. What another rule decides, such as whether an
+// approval holds or a test run keeps agents from starting, is handed in.
 import type { DecisionId, TaskId } from "../../core/ids.ts";
 import { secondsOf } from "../../core/time.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
-import type { Waits } from "../evidence/reviews.ts";
+import type { QuestionState } from "../evidence/reviews.ts";
 import type { HeadState } from "../evidence/test-runs.ts";
-import { sharedBy, writesCode } from "../plan/files.ts";
-import { PLAN, RELEASE, STEP_OF_THE_WORK } from "../plan/steps.ts";
+import { isBuilding } from "../landing/full-test-runs.ts";
+import { unmergeableOf, writesCode } from "../plan/files.ts";
+import { questionsOf } from "../plan/readers.ts";
+import { PLAN, RELEASE } from "../plan/steps.ts";
 import type { Plan, ReviewQuestion, Task } from "../plan/types.ts";
 import { isRelease, type Wait, waitsOf } from "../plan/waits.ts";
 import type { RunState } from "../run/types.ts";
 import type { TaskStart, TaskWait } from "./types.ts";
 
 /** Where a question of the reviews stands, as far as a start turns on it. */
-export type QuestionNow =
-  | { readonly is: "not-read" | "covered" }
-  | { readonly is: "failing"; readonly waits: Waits }
-  | { readonly is: "not-covered"; readonly owes: "reading" | "release-check" };
-
-/** Whether the project's full tests are to be run on the working branch now, or are running. */
-export type FullTestRunNow = "none" | "due" | "running";
+export type QuestionNow = Without<QuestionState, "by" | "after">;
+type Without<State, Member extends PropertyKey> = State extends unknown ? Omit<State, Member> : never;
 
 /** A run at the moment its tasks are put in order. */
 export interface RunAtAStart {
@@ -36,7 +33,8 @@ export interface RunAtAStart {
   readonly questions: ReadonlyMap<ReviewQuestion, QuestionNow>;
   /** What the full test runs say of the working branch's head. */
   readonly head: HeadState["is"];
-  readonly fullTestRun: FullTestRunNow;
+  /** Whether the rule on a full test run that is due or under way keeps every agent from starting now. */
+  readonly isHeldByATestRun: boolean;
   /** The decisions that wait for a ruling, and the tasks each holds. */
   readonly decisions: readonly { readonly decision: DecisionId; readonly holds: readonly TaskId[] }[];
 }
@@ -55,8 +53,6 @@ function stageOf(task: Task, { run, withAnAgent }: RunAtAStart): Stage {
 }
 
 type Review = Extract<Task, { readonly kind: "review" }>;
-/** A review that is dealt no question by name answers them all. */
-export const questionsOf = ({ questions }: Review): readonly ReviewQuestion[] => questions ?? REVIEW_QUESTIONS;
 
 // ---- what a task waits for
 
@@ -66,12 +62,12 @@ interface StillWaiting {
   readonly waits: ReadonlyMap<TaskId, readonly TaskWait[]>;
 }
 function stillWaitedFor(at: RunAtAStart): StillWaiting {
-  const { plan, run, ofProse, approved, questions, head, fullTestRun, decisions } = at;
+  const { plan, run, ofProse, approved, questions, head, isHeldByATestRun, decisions } = at;
   const all = [...plan.tasks.values()];
   const planned = waitsOf(plan);
   const stages = new Map(all.map((task) => [task.id, stageOf(task, at)]));
   const isOpen = (id: TaskId): boolean => stages.get(id) !== "over";
-  const workHasBegun = approved.has(PLAN) && run.step >= STEP_OF_THE_WORK;
+  const workHasBegun = isBuilding({ step: run.step, planIsApproved: approved.has(PLAN) });
   const hasRelease = all.some((task) => isRelease(task) && run.tasks.get(task.id)?.is !== "dropped");
 
   const now = (question: ReviewQuestion): QuestionNow => questions.get(question) ?? { is: "not-read" };
@@ -148,8 +144,8 @@ function stillWaitedFor(at: RunAtAStart): StillWaiting {
       ...(stages.get(task.id) === "pending" ? heldByFiles(task, all, stages) : []),
       ...decisions.filter(({ holds }) => holds.includes(task.id)).map(({ decision }) => ({ for: "decision", decision } as const)),
       ...(run.halt === null ? [] : [{ for: "halt" } as const]),
-      // The orchestrator makes the merge itself, and a full test run only keeps agents from starting.
-      ...(fullTestRun === "none" || task.kind === "integrate" ? [] : [{ for: "full-test-run" } as const]),
+      // The orchestrator makes the merge itself, and a test run only keeps agents from starting.
+      ...(!isHeldByATestRun || task.kind === "integrate" ? [] : [{ for: "full-test-run" } as const]),
     ]];
   }));
   return { stages, waits };
@@ -161,8 +157,8 @@ function heldByFiles(task: Task, all: readonly Task[], stages: ReadonlyMap<TaskI
   return all.flatMap((other, index): readonly TaskWait[] => {
     const stage = stages.get(other.id);
     if (other === task || !(stage === "at-work" || (stage === "pending" && index < place))) return [];
-    const pair = sharedBy(task.files, other.files).find((both) => both.some(({ mergeable }) => !mergeable));
-    return pair === undefined ? [] : [{ for: "file", path: pair.find(({ mergeable }) => !mergeable)?.path ?? pair[0].path, task: other.id }];
+    const pair = unmergeableOf(task, other);
+    return pair === null ? [] : [{ for: "file", path: pair.find(({ mergeable }) => !mergeable)?.path ?? pair[0].path, task: other.id }];
   });
 }
 

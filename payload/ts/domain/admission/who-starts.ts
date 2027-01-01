@@ -2,11 +2,11 @@
 // which tasks of the order start now.
 import type { TaskId } from "../../core/ids.ts";
 import type { Role } from "../agents/types.ts";
+import { type FollowedBranch, placesBeforeTheNextFullTestRun } from "../landing/full-test-runs.ts";
 import { writesCode } from "../plan/files.ts";
-import { readersAt } from "../plan/readers.ts";
+import { questionsOf, readersAt } from "../plan/readers.ts";
 import { SCALE_PROFILES } from "../plan/scales.ts";
 import type { Plan, Rigor, Scale, Task, TaskKind } from "../plan/types.ts";
-import { questionsOf } from "./start-order.ts";
 import type { TaskStart } from "./types.ts";
 
 /** The roles that may do a task. With one it is that one; with more, what the plan says of the task does not choose between them. */
@@ -35,21 +35,20 @@ export function allowedWriters({ set, scale }: { readonly set: number | null; re
   return ofScale === null ? null : { atMost: ofScale, by: "scale" };
 }
 
-/**
- * The landings a plan lets stand before the full tests are run. Every open task that writes brings one more, so it has its place from its
- * start, and no more start than can land before that run.
- */
-export interface Batch {
-  readonly count: number;
-  /** The landings no full test run was made of. None where they changed nothing it tests. */
-  readonly unproven: number;
+/** How many more the allowed number leaves, with so many at work. */
+export const leftOf = ({ atMost }: WritersAllowed, atWork: number): number => Math.max(0, atMost - atWork);
+
+interface Writers {
+  readonly allowed: WritersAllowed | null;
+  readonly atWork: number;
+  readonly branch: FollowedBranch;
+  /** The tasks that take a place, were started, and have neither landed nor been given up. */
   readonly open: readonly TaskId[];
 }
-export const placesInBatch = ({ count, unproven, open }: Batch): number => Math.max(0, count - unproven - open.length);
-
 /** How many more agents that write may start. Null where nothing limits them. */
-export function writersFree({ allowed, atWork, batch }: { readonly allowed: WritersAllowed | null; readonly atWork: number; readonly batch: Batch | null }): number | null {
-  const limits = [...(allowed === null ? [] : [Math.max(0, allowed.atMost - atWork)]), ...(batch === null ? [] : [placesInBatch(batch)])];
+export function writersFree({ allowed, atWork, branch, open }: Writers): number | null {
+  const places = placesBeforeTheNextFullTestRun({ branch, open });
+  const limits = [...(allowed === null ? [] : [leftOf(allowed, atWork)]), ...(places === null ? [] : [places.free])];
   return limits.length === 0 ? null : Math.min(...limits);
 }
 

@@ -40,11 +40,6 @@ export const wordings: Wordings<Facts> = {
     ...ifAny(outside, (names) => `what the plan waits for outside the run is there: ${names}. bionic cannot see that: take it out of the task's waits in the plan once it is so`),
   ].map((one) => `- ${one}`).join("\n")}`,
   "no-start-under-a-halt": ({ words, at }) => `bionic: no agent was started, because the principal halted the run: “${words}” (${at}). Start it once the principal ends the halt.`,
-  "no-start-during-a-full-test-run": ({ is, atWork }) => `bionic: no agent was started, because a full test run ${is === "running" ? "is running" : "is due"}, and it shares the machine with nobody. ${is === "running"
-    ? "Start this one once it has its result."
-    : `${atWork.length === 0 ? "No agent that writes is at work, so the run can be made now." : `It can be made once these agents are done: ${listed(atWork)}.`} Start this one once the run has its result.`}`,
-  "no-start-past-the-batch": ({ task, count, unproven, open }) =>
-    `bionic: ${task} was not started, because the plan has the full tests run after ${count} landings, and that many stand or are on their way: ${unproven === 1 ? "1 landing has" : `${unproven} landings have`} had no full test run. ${open.length === 0 ? "No task is open." : `These tasks are open: ${listed(open)}.`} Start it once the full tests have run again.`,
   "no-more-writers-than-allowed": ({ atMost, by, atWork }) =>
     `bionic: no agent was started, because ${by === "principal" ? "the principal" : "the plan's scale"} allows ${atMost} writing agent${atMost === 1 ? "" : "s"} at once, and these are at work: ${listed(atWork)}. Start it once one of them is done. Only the principal raises that number.`,
   "no-second-reader-of-an-unrecorded-review": ({ task, questions, files }) =>

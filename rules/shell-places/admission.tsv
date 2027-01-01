@@ -1,7 +1,7 @@
 hooks/dispatch-preflight.sh	839	dp_tell_admitted	6e0e9b64b4f0	refuses	no-rule It tells which files a generator writes were added to a start that is let pass, and refuses nothing.
 hooks/poker/plan.sh	1617	poker_verb_start	762041fe90d2	refuses	no-start-for-unknown-task
 hooks/poker/plan.sh	1620	poker_verb_start	6e0065ea0961	refuses	no-start-for-unknown-task
-hooks/poker/plan.sh	1625	poker_verb_start	f98bd65239ff	refuses	no-start-during-a-full-test-run
+hooks/poker/plan.sh	1625	poker_verb_start	f98bd65239ff	refuses	no-start-while-a-full-test-run-is-due
 hooks/poker/plan.sh	1641	poker_verb_start	dd2fa2e1703f	refuses	task-tells-its-role
 hooks/poker/plan.sh	1643	poker_verb_start	1c8a15f58d22	refuses	task-tells-its-role
 hooks/poker/plan.sh	1645	poker_verb_start	a1f944302658	refuses	task-tells-its-role
@@ -10,7 +10,7 @@ hooks/poker/plan.sh	1653	poker_verb_start	44dbc0eac55b	refuses	no-start-before-i
 hooks/poker/plan.sh	1655	poker_verb_start	796cd4b40f7a	refuses	no-start-before-its-waits-are-met
 hooks/poker/plan.sh	1661	poker_verb_start	168e56dc915f	refuses	no-second-reader-of-an-unrecorded-review
 hooks/poker/plan.sh	1669	poker_verb_start	8c9052d781da	refuses	no-brief-under-name-not-of-its-task
-hooks/poker/plan.sh	1678	poker_verb_start	72b9d2dce90a	refuses	no-start-past-the-batch
+hooks/poker/plan.sh	1678	poker_verb_start	72b9d2dce90a	refuses	no-start-past-the-next-full-test-run
 hooks/poker/plan.sh	1687	poker_verb_start	22770083aae9	refuses	no-rule It hands on what another place says, and that place has the rule.
 hooks/poker/plan.sh	1693	poker_verb_start	356cb6621877	refuses	no-rule It hands on what another place says, and that place has the rule.
 hooks/poker/plan.sh	1710	poker_verb_start	db22cf90321b	refuses	no-correction-before-the-merge
@@ -109,8 +109,8 @@ payload/scripts/booked.sh	476	booked_detach	eb042b48aafc	refuses
 payload/scripts/booked.sh	493	booked_detach	3f65997bb375	refuses	
 payload/scripts/lib/dispatch.sh	68	dispatch_say	d709ab454a0d	refuses	no-start-where-nothing-can-be-written
 payload/scripts/lib/dispatch.sh	78	dispatch_say	8b63f8458669	refuses	no-start-where-nothing-can-be-written
-payload/scripts/lib/dispatch.sh	125	dispatch_say	676726bc187e	refuses	no-start-during-a-full-test-run
-payload/scripts/lib/dispatch.sh	134	dispatch_say	40b4671e9b85	refuses	no-start-past-the-batch
+payload/scripts/lib/dispatch.sh	125	dispatch_say	676726bc187e	refuses	no-start-while-a-full-test-run-is-due
+payload/scripts/lib/dispatch.sh	134	dispatch_say	40b4671e9b85	refuses	no-start-past-the-next-full-test-run
 payload/scripts/lib/dispatch.sh	139	dispatch_say	80cfa32f023f	refuses	run-can-be-read
 payload/scripts/lib/dispatch.sh	147	dispatch_say	51194112f533	refuses	difference 12
 payload/scripts/lib/dispatch.sh	226	dispatch_say	86325af3f33d	refuses	run-can-be-read

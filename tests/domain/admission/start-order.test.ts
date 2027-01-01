@@ -6,14 +6,15 @@ import type { TaskId } from "../../../payload/ts/core/ids.ts";
 import { rules } from "../../../payload/ts/domain/admission/rules.ts";
 import { type QuestionNow, type RunAtAStart, startOrderOf } from "../../../payload/ts/domain/admission/start-order.ts";
 import {
-  noCorrectionBeforeTheMerge, noMoreWritersThanAllowed, noSecondReaderOfAnUnrecordedReview, noStartBeforeItsWaitsAreMet, noStartDuringAFullTestRun, noStartPastTheBatch, noStartUnderAHalt,
-  orderOfTaskStarts, roleOfATask, startRules, taskTellsItsRole, tasksThatStartNow, writersAllowed,
+  noCorrectionBeforeTheMerge, noMoreWritersThanAllowed, noSecondReaderOfAnUnrecordedReview, noStartBeforeItsWaitsAreMet, noStartUnderAHalt, orderOfTaskStarts,
+  roleOfATask, startRules, taskTellsItsRole, tasksThatStartNow, writersAllowed,
 } from "../../../payload/ts/domain/admission/start-rules.ts";
 import type { TaskStart, TaskWait } from "../../../payload/ts/domain/admission/types.ts";
 import { tasksToStartNow, writersFree } from "../../../payload/ts/domain/admission/who-starts.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
+import type { FollowedBranch } from "../../../payload/ts/domain/landing/full-test-runs.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
-import type { Plan, ReviewQuestion } from "../../../payload/ts/domain/plan/types.ts";
+import type { Plan, ReviewQuestion, Task } from "../../../payload/ts/domain/plan/types.ts";
 import { circlesIn } from "../../../payload/ts/domain/plan/waits.ts";
 import type { Halt, RunState, TaskState } from "../../../payload/ts/domain/run/types.ts";
 import { REVIEW_QUESTIONS, TASK_COLUMNS } from "../../../payload/ts/formats/documents/tasks-table.ts";
@@ -58,7 +59,7 @@ const readAt = (seconds: number, question: string): RunState["reviews"][number] 
 
 type Said = Partial<Omit<RunAtAStart, "plan" | "run">> & { readonly states?: Readonly<Record<string, TaskState["is"]>> } & Partial<Omit<RunAtAStart["run"], "tasks">>;
 const runAt = (plan: Plan, { states = {}, step = 4, halt = null, reviews = [], ...said }: Said = {}): RunAtAStart => ({
-  plan, run: { step, halt, reviews, tasks: tasksAre(states) }, withAnAgent: new Set(), approved: new Set(["plan"]), questions: new Map(), head: "never-run", ofProse: new Set(), fullTestRun: "none", decisions: [], ...said,
+  plan, run: { step, halt, reviews, tasks: tasksAre(states) }, withAnAgent: new Set(), approved: new Set(["plan"]), questions: new Map(), head: "never-run", ofProse: new Set(), isHeldByATestRun: false, decisions: [], ...said,
 });
 const order = (rows: readonly Row[], said?: Said): readonly TaskStart[] => startOrderOf(runAt(planOf(rows), said));
 const idsOf = (starts: readonly TaskStart[]): readonly string[] => starts.map((one) => one.task);
@@ -237,15 +238,15 @@ describe("two tasks with one file git cannot merge", () => {
   });
 });
 
-test("an open decision holds the tasks it names, and a halt and a full test run hold every one", () => {
+test("an open decision holds the tasks it names, and a halt and a test run that holds the starts hold every one", () => {
   const rows: readonly Row[] = [["T1", 4, "build", "", "src/a.ts"], ["T2", 4, "build", "", "src/b.ts"]];
   expect(ready(rows, { decisions: [{ decision: idOf("decision", "D4"), holds: [T1] }] })).toEqual(["T2"]);
   expect(waitsIn(rows, "T1", { decisions: [{ decision: idOf("decision", "D4"), holds: [T1] }] })).toEqual([{ for: "decision", decision: idOf("decision", "D4") }]);
   expect(order(rows, { halt: HALT }).map(({ waits }) => waits)).toEqual([[{ for: "halt" }], [{ for: "halt" }]]);
-  for (const fullTestRun of ["due", "running"] as const) expect(order(rows, { fullTestRun }).map(({ waits }) => waits)).toEqual([[{ for: "full-test-run" }], [{ for: "full-test-run" }]]);
+  expect(order(rows, { isHeldByATestRun: true }).map(({ waits }) => waits)).toEqual([[{ for: "full-test-run" }], [{ for: "full-test-run" }]]);
 });
-test("the merge starts no agent, so a full test run that is due does not hold it", () => {
-  expect(ready([["T1", 8, "integrate", "", "record/w/m.md"]], { step: 8, head: "passed", questions: ALL_READ, fullTestRun: "due" })).toEqual(["T1"]);
+test("the merge starts no agent, so a test run that holds the starts does not hold it", () => {
+  expect(ready([["T1", 8, "integrate", "", "record/w/m.md"]], { step: 8, head: "passed", questions: ALL_READ, isHeldByATestRun: true })).toEqual(["T1"]);
 });
 
 // ---- the order
@@ -304,13 +305,18 @@ describe("the tasks that start now", () => {
   tried.add("tasks-that-start-now");
 
   test("the places are what the smaller of two limits leaves, and none is less than nothing", () => {
-    const batch = { count: 10, unproven: 6, open: [T1, T2] };
-    expect(writersFree({ allowed: null, atWork: 9, batch: null })).toBeNull();
-    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 1, batch: null })).toBe(2);
-    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 5, batch })).toBe(0);
-    expect(writersFree({ allowed: null, atWork: 2, batch })).toBe(2);
-    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 2, batch })).toBe(1);
-    expect(writersFree({ allowed: null, atWork: 2, batch: { ...batch, unproven: 20 } })).toBe(0);
+    const landed = Array.from({ length: 6 }, (_, index) => ({ commit: idOf("commit", String(index + 1).repeat(40)), changes: "code" as const }));
+    const everyTen: FollowedBranch = {
+      setting: { when: "after-landings", count: 10 }, head: COMMIT, command: "tests/run.sh", underWay: false, said: [], sinceTheBase: landed, step: 4, planIsApproved: true, buildIsOpen: true, taskCanStart: true, work: null,
+    };
+    const atTheEnd: FollowedBranch = { ...everyTen, setting: { when: "end" } };
+    const open = [T1, T2];
+    expect(writersFree({ allowed: null, atWork: 9, branch: atTheEnd, open })).toBeNull();
+    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 1, branch: atTheEnd, open })).toBe(2);
+    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 5, branch: everyTen, open })).toBe(0);
+    expect(writersFree({ allowed: null, atWork: 2, branch: everyTen, open })).toBe(2);
+    expect(writersFree({ allowed: { atMost: 3, by: "scale" }, atWork: 2, branch: everyTen, open })).toBe(1);
+    expect(writersFree({ allowed: { atMost: 9, by: "scale" }, atWork: 2, branch: everyTen, open })).toBe(2);
   });
   test("a number the principal set stands over the scale's, and a scale may set none", () => {
     expect(writersAllowed.decide({ set: null, scale: "task" })).toEqual({ atMost: 3, by: "scale" });
@@ -349,7 +355,8 @@ tried.add("role-of-a-task");
 
 // ---- one start
 
-const start = (...waits: readonly TaskWait[]): TaskStart => ({ task: T2, place: 1, waits });
+const start = (...waits: readonly TaskWait[]): TaskStart & Pick<Task, "kind"> => ({ task: T2, place: 1, waits, kind: "build" });
+const FOR_THE_MERGE: TaskWait = { for: "dependency", dependency: { on: "merge" }, tasks: [T3] };
 const NONE = { task: "T2", tasks: [], outside: [], decisions: [], files: [], also: [] };
 rule(noStartBeforeItsWaitsAreMet, wordings["no-start-before-its-waits-are-met"], [
   ["a task that waits for another", start({ for: "dependency", dependency: { on: "task", task: T1 }, tasks: [T1] }), { ...NONE, tasks: ["T1"] }, ["T2", "T1 has landed"]],
@@ -358,33 +365,19 @@ rule(noStartBeforeItsWaitsAreMet, wordings["no-start-before-its-waits-are-met"],
   ["a task before the plan was approved", start({ for: "dependency", dependency: { on: "approval", name: "plan" }, tasks: [] }), { ...NONE, also: ["approved-plan"] }, ["the plan is approved"]],
   ["a task that waits for something outside", start({ for: "dependency", dependency: { on: "outside", name: "dns" }, tasks: [] }), { ...NONE, outside: ["dns"] }, ["dns", "outside the run"]],
   ["a task a decision holds", start({ for: "decision", decision: idOf("decision", "D4") }), { ...NONE, decisions: ["D4"] }, ["D4"]],
+  ["a close-out before the merge", { ...start(FOR_THE_MERGE), kind: "close-out" }, { ...NONE, tasks: ["T3"] }, ["T3 has landed"]],
+  ["a correction that waits for another task too", { ...start(FOR_THE_MERGE, { for: "dependency", dependency: { on: "task", task: T1 }, tasks: [T1] }), kind: "correction" }, { ...NONE, tasks: ["T1"] }, ["T1 has landed"]],
   ["a task whose file another writes", start({ for: "file", path: "lock.json", task: T3 }), { ...NONE, files: ["lock.json (T3)"] }, ["lock.json (T3)", "git cannot merge"]],
   ["the last task of a run", start(
     { for: "dependency", dependency: { on: "full-test-run" }, tasks: [] }, { for: "dependency", dependency: { on: "reviews" }, tasks: [] }, { for: "dependency", dependency: { on: "merge" }, tasks: [] }, { for: "dependency", dependency: { on: "earlier-steps" }, tasks: [] },
   ), { ...NONE, also: ["full-test-run", "reviews", "merge", "earlier-steps"] }, ["full test run", "reviews", "merge", "step"]],
 ], [
   ["a task that waits for nothing", start()],
+  ["a correction whose merge is not recorded, on which another rule speaks", { ...start(FOR_THE_MERGE), kind: "correction" }],
   ["what another rule speaks on", start({ for: "halt" }, { for: "full-test-run" }, { for: "dependency", dependency: { on: "approval", name: "paint" }, tasks: [] })],
 ]);
 
 rule(noStartUnderAHalt, wordings["no-start-under-a-halt"], [["a start while the principal's halt stands", { halt: HALT }, { words: "stop for now", at: HALT.at }, ["stop for now", HALT.at]]], [["a start with no halt", { halt: null }]]);
-
-rule(noStartDuringAFullTestRun, wordings["no-start-during-a-full-test-run"], [
-  ["any start while one runs", { fullTestRun: "running", atWork: ["ada"] }, { is: "running", atWork: ["ada"] }, ["is running", "its result"]],
-  ["any start while one is due", { fullTestRun: "due", atWork: ["ada", "bob"] }, { is: "due", atWork: ["ada", "bob"] }, ["is due", "ada, bob"]],
-  ["any start while one is due and nobody works", { fullTestRun: "due", atWork: [] }, { is: "due", atWork: [] }, ["is due", "No agent that writes is at work"]],
-], [["a start with none", { fullTestRun: "none", atWork: ["ada"] }]]);
-
-const BATCH = { count: 3, unproven: 1, open: [T1, T3] };
-rule(noStartPastTheBatch, wordings["no-start-past-the-batch"], [
-  ["a task that writes where the landings no full test run was made of and the open tasks fill the batch", { task: T2, writes: true, batch: BATCH }, { task: "T2", count: 3, unproven: 1, open: ["T1", "T3"] }, ["T2", "3", "T1, T3"]],
-  ["one where landings alone fill it", { task: T2, writes: true, batch: { count: 2, unproven: 4, open: [] } }, { task: "T2", count: 2, unproven: 4, open: [] }, ["4 landings", "No task is open"]],
-], [
-  ["a task that writes where a place is left", { task: T2, writes: true, batch: { ...BATCH, count: 4 } }],
-  ["a task that has its place already", { task: T1, writes: true, batch: BATCH }],
-  ["a task that only reads", { task: T2, writes: false, batch: BATCH }],
-  ["any task where the full tests are not run by the landing", { task: T2, writes: true, batch: null }],
-]);
 
 rule(noMoreWritersThanAllowed, wordings["no-more-writers-than-allowed"], [
   ["one more than the scale allows", { writes: true, allowed: { atMost: 2, by: "scale" }, atWork: ["ada", "bob"] }, { atMost: 2, by: "scale", atWork: ["ada", "bob"] }, ["2 writing agents", "the plan's scale", "ada, bob"]],

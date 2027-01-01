@@ -23,7 +23,7 @@ export type TaskWait =
   | { readonly for: "file"; readonly path: string; readonly task: TaskId }
   /** It was put to the principal, and the work on this task rests on the ruling. */
   | { readonly for: "decision"; readonly decision: DecisionId }
-  /** One is due or running. It shares the machine with no agent, so it holds every start. */
+  /** One that is under way or due for what has landed shares the machine with no agent, so it holds every start. */
   | { readonly for: "full-test-run" }
   | { readonly for: "halt" };
 

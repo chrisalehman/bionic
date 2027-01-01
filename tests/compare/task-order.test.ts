@@ -6,6 +6,7 @@ import type { TaskId } from "../../payload/ts/core/ids.ts";
 import { type QuestionNow, type RunAtAStart, startOrderOf } from "../../payload/ts/domain/admission/start-order.ts";
 import type { TaskStart, TaskWait } from "../../payload/ts/domain/admission/types.ts";
 import { tasksToStartNow, writersFree } from "../../payload/ts/domain/admission/who-starts.ts";
+import { type FollowedBranch, fullTestRunIsDue, noStartWhileAFullTestRunIsDue } from "../../payload/ts/domain/landing/full-test-runs.ts";
 import { readPlan } from "../../payload/ts/domain/plan/reader.ts";
 import type { Plan, ReviewQuestion, Task } from "../../payload/ts/domain/plan/types.ts";
 import { circlesIn } from "../../payload/ts/domain/plan/waits.ts";
@@ -58,15 +59,18 @@ function planOf(one: Draws["pick"], below: Draws["below"], shape: Shape): string
 
 // ---- the state of a run
 
-/** A moment of a run, and how many agents that write may start then: null where nothing limits them. */
+/** A moment of a run, with what limits the agents that write: the landings since the last full test run, the tasks at work, and a number of agents. */
 interface Moment {
   readonly text: string;
   readonly at: RunAtAStart;
-  readonly places: number | null;
+  readonly branch: FollowedBranch;
+  /** Of other tasks than the plan's, so that how many there are is free of what its tasks do. */
+  readonly open: readonly TaskId[];
   readonly atMost: number;
   readonly atWork: number;
 }
 const COMMIT = idOf("commit", "a".repeat(40));
+const TESTED = idOf("commit", "c".repeat(40));
 const PROSE = /^(?:(?:CHANGELOG|README|CLAUDE)\.md|\.bionic\/.*|\.claude\/rules\/.*|tests\/timing\.tsv)$/;
 const isOfProse = ({ files }: Task): boolean => files.length > 0 && files.every(({ path }) => PROSE.test(path));
 
@@ -89,6 +93,19 @@ const PHASES: readonly { readonly steps: readonly RunAtAStart["run"]["step"][]; 
   { steps: [5, 6, 7, 8, 8, 9], early: ["landed", "landed", "landed", "landed", "working", "dropped", "pending"], late: ["pending", "pending", "pending", "pending", "working", "dropped", "landed"] },
   { steps: [8, 8, 8, 8, 9, 7], early: ["landed"], late: ["landed", "landed", "landed", "landed", "landed", "landed", "dropped", "working", "pending"] },
 ];
+/**
+ * The shell counts a landing of prose as one until the places run out, and then no more, so it may offer fewer tasks at once than there are
+ * places, and the others on its next look. Such landings are drawn only where the places would run out.
+ */
+function branchOf(open: number, { step, planIsApproved }: Pick<FollowedBranch, "step" | "planIsApproved">, below: Draws["below"]): FollowedBranch {
+  const [isCounted, count, landed, underWay] = [below(2) === 0, 1 + below(5), below(3), below(12) === 0];
+  const changes = isCounted && landed + open >= count && below(2) === 0 ? "prose" : "code";
+  const since = Array.from({ length: landed }, (_, index) => ({ commit: idOf("commit", String(index).repeat(40)), changes } as const));
+  return {
+    setting: isCounted ? { when: "after-landings", count } : { when: "end" }, head: COMMIT, command: "tests/run.sh", underWay, said: [{ kind: "full-test-run", run: { commit: TESTED, at: at(50), passed: true }, failedBefore: false, since }],
+    sinceTheBase: since, step, planIsApproved, buildIsOpen: true, taskCanStart: true, work: null,
+  };
+}
 function momentOf(text: string, plan: Plan, one: Draws["pick"], below: Draws["below"], phases: typeof PHASES): Moment {
   const all = [...plan.tasks.values()];
   const phase = one(phases);
@@ -100,17 +117,22 @@ function momentOf(text: string, plan: Plan, one: Draws["pick"], below: Draws["be
   // The record may not say yet that an agent started, and an open entry of the agent list says it then.
   const unsaid = new Set(states.filter(([, is]) => is === "working" && below(4) === 0).map(([{ id }]) => id));
   const halt = { at: at(7), words: "stop for now", direction: { how: "permission-prompt", call: idOf("tool-call", "c") } } as const;
+  const step = one(phase.steps);
+  const approved = new Set([...(below(20) === 0 ? [] : ["plan"]), ...(below(isAtTheEnd ? 6 : 2) === 0 ? [] : ["release"]), ...(below(2) === 0 ? ["pond"] : [])]);
+  const open = [idOf("task", "T90"), idOf("task", "T91")].slice(below(3));
+  const branch = branchOf(open.length, { step, planIsApproved: approved.has("plan") }, below);
   return {
-    text, places: one([null, null, null, null, 0, 1, 2]), atMost: 1 + below(4), atWork: below(3),
+    text, branch, open, atMost: 1 + below(4), atWork: below(3),
     at: {
       plan, withAnAgent: unsaid, ofProse: new Set(all.filter(isOfProse).map(({ id }) => id)),
       run: {
-        step: one(phase.steps), halt: below(20) === 0 ? halt : null,
+        step, halt: below(20) === 0 ? halt : null,
         tasks: new Map(states.map(([{ id }, is]) => [id, stateOf(id, unsaid.has(id) ? "pending" : is)])), reviews: [],
       },
-      approved: new Set([...(below(20) === 0 ? [] : ["plan"]), ...(below(isAtTheEnd ? 6 : 2) === 0 ? [] : ["release"]), ...(below(2) === 0 ? ["pond"] : [])]),
+      approved,
       questions: new Map(below(isAtTheEnd ? 4 : 3) === 0 !== isAtTheEnd ? REVIEW_QUESTIONS.map((question) => [question, { is: "covered" }]) : REVIEW_QUESTIONS.map((question) => [question, one(ANSWERS)])),
-      head: one(["passed", "passed", "passed", "passed", "passed", "released-over", "failed", "changed-since", "not-known", "run-elsewhere", "never-run"]), fullTestRun: one(["none", "none", "none", "none", "none", "none", "none", "none", "due", "running"]),
+      head: one(["passed", "passed", "passed", "passed", "passed", "released-over", "failed", "changed-since", "not-known", "run-elsewhere", "never-run"]),
+      isHeldByATestRun: noStartWhileAFullTestRunIsDue.decide({ due: fullTestRunIsDue.decide(branch), timed: { is: "none" } }) !== null,
       decisions: below(6) === 0 ? [{ decision: idOf("decision", "D1"), holds: [one(all).id] }] : [],
     },
   };
@@ -125,7 +147,7 @@ const moments: readonly Moment[] = [
   ...some(41, 1, (one, below) => plans.flatMap((text) => momentsOf(text, one, below))).flat(),
   ...some(42, 140, (one, below) => momentsOf(planOf(one, below, "mixed"), one, below)).flat(),
   ...some(43, 130, (one, below) => momentsOf(planOf(one, below, "wide"), one, below, PHASES.slice(0, 1))).flat(),
-  ...some(44, 80, (one, below) => momentsOf(planOf(one, below, "ends-on-a-merge"), one, below, PHASES.slice(1))).flat(),
+  ...some(44, 180, (one, below) => momentsOf(planOf(one, below, "ends-on-a-merge"), one, below, PHASES.slice(1))).flat(),
 ];
 
 // ---- what the shell is handed
@@ -164,12 +186,16 @@ function logOf({ plan, run, approved, questions, head, decisions, withAnAgent }:
   const two = (number: number): string => String(number).padStart(2, "0");
   return events.map((event, index) => `run/v1|ev=${event}|at=2026-11-01T00:${two(Math.floor(index / 60))}:${two(index % 60)}Z\n`).join("");
 }
-function stateForTheShell({ at: now, places, atMost, atWork }: Moment): string {
+function stateForTheShell({ at: now, branch, open, atMost, atWork }: Moment): string {
   const owed = REVIEW_QUESTIONS.flatMap((question) => judgedAs(question, now.questions.get(question) ?? { is: "not-read" }) ?? []);
   const isCovered = REVIEW_QUESTIONS.every((question) => now.questions.get(question)?.is === "covered");
+  const [landed] = branch.said.map(({ since }) => since);
+  const owesARun = typeof landed === "object" && landed.some(({ changes }) => changes === "code");
   return [
     `UNITS_LIVE_HEAD=${HEAD}`, `UNITS_READINGS_STATE='${owed.length === 0 ? "covered" : owed.join("; ")}'`, `UNITS_FACTS_STATE='${isCovered ? "covered" : "a reading is owed"}'`,
-    `FLOOR='${now.head === "passed" || now.head === "released-over" ? "covered" : "uncovered\tit does not hold"}'`, `HELD=${now.fullTestRun === "none" ? 1 : 0}`, `FREE=${places ?? ""}`, `AT_MOST=${atMost}`, `AT_WORK=${atWork}`, "",
+    `FLOOR='${now.head === "passed" || now.head === "released-over" ? "covered" : "uncovered\tit does not hold"}'`, `HELD=${now.isHeldByATestRun ? 0 : 1}`,
+    `BATCH=${branch.setting.when === "after-landings" ? branch.setting.count : "end"}`, `STOOD=${typeof landed === "object" ? landed.length : ""}`, `DUE='${owesARun ? `whole ${HEAD}` : "-"}'`, `ROWS='${open.map((id) => `s1\tw-${id}\t${id}\t-\n`).join("")}'`,
+    `AT_MOST=${atMost}`, `AT_WORK=${atWork}`, "",
   ].join("\n");
 }
 
@@ -216,9 +242,10 @@ interface Started {
   readonly waits: readonly string[];
 }
 const BY = { "orchestrator": "o", "writing-agent": "w", "read-only-agent": "r" } as const;
-function ours({ at: now, places, atMost, atWork }: Moment, order = startOrderOf(now)): Started {
+function ours({ at: now, branch, open, atMost, atWork }: Moment, order = startOrderOf(now)): Started {
   const { plan } = now;
-  const free = writersFree({ allowed: { atMost, by: "principal" }, atWork, batch: places === null ? null : { count: places, unproven: 0, open: [] } });
+  const places = writersFree({ allowed: null, atWork, branch, open });
+  const free = writersFree({ allowed: { atMost, by: "principal" }, atWork, branch, open });
   return {
     start: tasksToStartNow({ plan, order, places }).map(({ task, by }) => `${task} ${BY[by]}`),
     within: tasksToStartNow({ plan, order, places: free }).flatMap(({ task, by }) => (by === "orchestrator" ? [] : [task])),
@@ -244,6 +271,8 @@ describe("TASK-ORDER", () => {
     for (const by of Object.values(BY)) expect(starts.filter((lines) => lines.some((line) => line.endsWith(` ${by}`))).length).toBeGreaterThan(8);
     expect(starts.filter((lines) => lines.length > 1).length).toBeGreaterThan(30);
     expect(starts.filter((lines) => lines.length > 2).length).toBeGreaterThan(10);
+    const places = moments.map(({ branch, open }) => String(writersFree({ allowed: null, atWork: 0, branch, open })));
+    for (const free of ["null", "0", "1", "2", "3"]) expect(places.filter((one) => one === free).length).toBeGreaterThan(8);
   });
 
   describe("the tasks that start, their order, and what the others wait for", () => comparison<Moment, Started>({
@@ -252,8 +281,11 @@ describe("TASK-ORDER", () => {
     ask: `
       p=.bionic/docs/plans/a.plan.md; l="$(reader_log $p)" && mkdir -p "\${l%/*}" && cp log "$l" && . ./state || exit 9
       _units_floor_kept() { printf '%s' "$FLOOR"; }
-      _fill_held() { return "$HELD"; }
-      fill_places() { FOLLOW_FREE="$FREE"; [ -n "$FREE" ]; }
+      follow_hold() { FOLLOW_BATCH="$BATCH" FOLLOW_STOOD="$STOOD" FOLLOW_DUE=""; return "$HELD"; }
+      _follow_due() { printf '%s\\n' "$DUE"; }
+      _fill_rows() { FOLLOW_ROWS="$ROWS"; }
+      detach_able() { :; }
+      fill_writers_open() { cat; }
       fill_ready_tagged $p | sed 's/^/start /'
       fill_ready_set $p "$AT_MOST" "$AT_WORK" | sed 's/^/within /'
       ! fill_ledger_live $p || units_waiting $p "$(fill_step_token $p)" | sed 's/^/wait /'`,
