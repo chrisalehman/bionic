@@ -6,6 +6,7 @@ import { isBlank } from "../../core/text/blanks.ts";
 import type { QuestionState, wordOwed } from "../evidence/reviews.ts";
 import type { CommitsSince, HeadState } from "../evidence/test-runs.ts";
 import type { CriterionState, Evidence, EvidenceName, TestTier } from "../evidence/types.ts";
+import { recordsStated } from "../plan/header.ts";
 import { LAST_STEP, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_EVIDENCE, STEP_OF_THE_RELEASE, STEP_OF_THE_REVIEWS, STEP_OF_THE_WORK } from "../plan/steps.ts";
 import type { PlanHeader, ReviewQuestion, Rigor, Scale, Step, Task } from "../plan/types.ts";
 import type { TaskState } from "../run/types.ts";
@@ -332,7 +333,7 @@ export const redLandingHasPassedSince = condition({
 // ---- the release
 
 export interface DocumentedStep extends AskedStep {
-  /** What the plan says of the records of its decisions: their paths, or one entry that begins with `none`. Null where it says nothing. */
+  /** The line `adrs:` of the plan. Null where it has none. */
   readonly records: readonly string[] | null;
   /** Those that are not there. */
   readonly absent: readonly string[];
@@ -342,9 +343,9 @@ export const releaseNamesItsDecisionRecords = condition({
   decides: "The release's documents name the records of the decisions made, each of which is there, or say that there are none and why.",
   isAsked: ({ step }) => step === STEP_OF_THE_DOCUMENTS,
   decide: ({ step, records, absent }: DocumentedStep): { readonly step: number; readonly why: "not-said" | "no-reason" | "absent"; readonly records: readonly string[] } | null => {
-    const [first] = records ?? [];
-    if (first === undefined) return { step, why: "not-said", records: [] };
-    if (first.startsWith("none")) return first === "none" ? { step, why: "no-reason", records: [] } : null;
+    const stated = recordsStated(records);
+    if (stated.is === "not-said") return { step, why: "not-said", records: [] };
+    if (stated.is === "none") return stated.hasReason ? null : { step, why: "no-reason", records: [] };
     return absent.length === 0 ? null : { step, why: "absent", records: absent };
   },
 });

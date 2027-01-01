@@ -3,9 +3,10 @@
 import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { shellWord } from "../../core/text/shell-word.ts";
 import { type CommitsSince, headState, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
-import { STEP_OF_THE_WORK } from "../plan/steps.ts";
+import { isBuilding } from "../plan/steps.ts";
 import type { FullTestRuns, Step } from "../plan/types.ts";
 import { RUNNER, type TimedTests } from "./timed-tests.ts";
 import type { FullTestRunDue } from "./types.ts";
@@ -23,13 +24,16 @@ interface TestCommands {
   /** Whether the commit holds the runner a project may have of its own. */
   readonly hasRunner: boolean;
 }
-/** Each file's tests are started only where those before passed, so the command ends well only where every one did. */
+/**
+ * Each file's tests are started only where those before passed, so the command ends well only where every one did. Each has a shell of its
+ * own, for a project's command that divides, comments out or joins would end the line they all stand on.
+ */
 export const commandOfAFullTestRun = chooses({
   name: "command-of-a-full-test-run",
   decides: "The full test run is one command: the project's command for one file, for each file it names as a test; or else its one command for all; or else its own runner. A project with none of these has no full test run.",
   appliesTo: "tool",
   decide: ({ testCommand, files, regressionCommand, hasRunner }: TestCommands): { readonly command: string; readonly by: "files" | "project" | "runner" } | null => {
-    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: files.map((file) => `${testCommand} ${file}`).join(" && "), by: "files" };
+    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: files.map((file) => `sh -c ${shellWord(`${testCommand} ${file}`)}`).join(" && "), by: "files" };
     if (regressionCommand !== null && !isBlank(regressionCommand)) return { command: regressionCommand, by: "project" };
     return hasRunner ? { command: RUNNER, by: "runner" } : null;
   },
@@ -66,7 +70,6 @@ export interface FollowedBranch {
 }
 
 const isNobody = (work: WorkUnderWay | null): boolean => work !== null && work.atWork.length === 0 && work.ended.length === 0;
-const isBuilding = ({ step, planIsApproved }: FollowedBranch): boolean => planIsApproved && step >= STEP_OF_THE_WORK;
 
 const runsIn = (said: readonly SaidOfHead[]): readonly (readonly [FullTestRun, CommitsSince])[] => said.flatMap((one) => (one.kind === "full-test-run" ? [[one.run, one.since] as const] : []));
 /**
@@ -170,24 +173,35 @@ interface Start {
   /** The tasks an agent was started for whose work has neither landed nor been given up. */
   readonly open: readonly TaskId[];
 }
-type NoPlace = { readonly task: string; readonly count: number; readonly landed: number; readonly open: readonly string[] };
+/** How many more tasks may start before the next full test run, and what that is worked out from. */
+interface PlacesLeft {
+  readonly count: number;
+  readonly landed: number;
+  readonly free: number;
+}
 /**
  * Each task at work is a landing to come, so it is counted with those that were made. Landings that owe no full test run are not counted,
- * for no result would ever give their places back. Where git did not say how many landed, none is counted.
+ * for no result would ever give their places back. Null where nothing is counted: where the plan has no such count or its work has not begun,
+ * where a run that is due or under way holds every start already, and where git did not say how many landed.
  */
+export function placesBeforeTheNextFullTestRun({ branch, open }: Pick<Start, "branch" | "open">): PlacesLeft | null {
+  const { setting } = branch;
+  const due = dueOn(branch);
+  if (setting.when !== "after-landings" || !isBuilding(branch) || (due.due === true && due.because === "landings") || (due.due === false && due.why === "under-way")) return null;
+  const stands = landedSinceARun(branch);
+  if (stands === null) return null;
+  const landed = due.due === true || (due.due === false && due.why === "later") ? stands : 0;
+  return { count: setting.count, landed, free: Math.max(0, setting.count - landed - open.length) };
+}
+type NoPlace = { readonly task: string; readonly count: number; readonly landed: number; readonly open: readonly string[] };
 export const noStartPastTheNextFullTestRun = refuses({
   name: "no-start-past-the-next-full-test-run",
   decides: "No agent is started for one more task where what has landed since the last full test run, and the tasks at work, are as many as the plan has land between two such runs.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
   decide: ({ branch, task, open }: Start): NoPlace | null => {
-    const { setting } = branch;
-    const due = dueOn(branch);
-    if (setting.when !== "after-landings" || !isBuilding(branch) || (due.due === true && due.because === "landings") || (due.due === false && due.why === "under-way")) return null;
-    const stands = landedSinceARun(branch);
-    if (stands === null) return null;
-    const landed = due.due === true || (due.due === false && due.why === "later") ? stands : 0;
     const others = open.filter((one) => one !== task);
-    return landed + others.length < setting.count ? null : { task, count: setting.count, landed, open: others };
+    const places = placesBeforeTheNextFullTestRun({ branch, open: others });
+    return places === null || places.free > 0 ? null : { task, count: places.count, landed: places.landed, open: others };
   },
 });
 
