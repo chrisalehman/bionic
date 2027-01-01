@@ -1,11 +1,11 @@
-// The list of the shell's refusals, questions and tellings, held to the shell itself: the places are found again at the commit
-// the list names, and must be the lines of its files. The finder is held to small pieces of shell written out here.
+// The list of the shell's refusals, questions and tellings, held to the shell itself: the places are found again in the final
+// build, and must be the lines of its files. The finder is held to small pieces of shell written out here.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../tools/ts/sandbox.ts";
-import { commandsOf, deal, LISTS, lineOf, type Lists, MODULES, type Place, placedCommit, placesAt, placesIn, readLists } from "../tools/ts/shell-places.ts";
+import { commandsOf, deal, findPlaces, LISTS, lineOf, type Lists, MODULES, type Place, placesIn, readLists } from "../tools/ts/shell-places.ts";
 
 /** The places of one planted file, each as `<line> <function> <kind> <what it says>`. */
 const placesOf = (text: string, file = "hooks/planted.sh"): readonly string[] =>
@@ -85,15 +85,15 @@ describe("FOUND", () => {
 });
 
 describe("DEALT", () => {
-  const found = placesAt(placedCommit());
+  const found = findPlaces();
   const lists = readLists();
   /** The files with the lines of one of them changed. */
   const changed = (list: (typeof LISTS)[number], lines: (was: readonly string[]) => readonly string[]): Lists => ({ ...lists, [list]: lines(lists[list]) });
   const [line = ""] = lists.permissions;
   const at = (one: string): string => one.split("\t").slice(0, 5).join("\t");
 
-  test("the places found again at the commit are the lines of the files, each in one file, and none waits for its module", () => {
-    expect(readdirSync(join(ROOT, "rules/shell-places")).sort()).toEqual(["COMMIT", ...LISTS.map((list) => `${list}.tsv`)].sort());
+  test("the places found again in the final build are the lines of the files, each in one file, and none waits for its module", () => {
+    expect(readdirSync(join(ROOT, "rules/shell-places")).sort()).toEqual(LISTS.map((list) => `${list}.tsv`).sort());
     expect(deal(found, lists)).toEqual(lists);
     expect(lists.unplaced).toEqual([]);
     expect(MODULES.filter((module) => lists[module].length === 0)).toEqual([]);

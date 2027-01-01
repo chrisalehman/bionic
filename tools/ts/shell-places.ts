@@ -1,21 +1,20 @@
-// Where the shell refuses, asks the person or tells Claude something, found in every shell file git holds at the commit that
-// rules/shell-places/COMMIT names. The places stand in rules/shell-places, one file a module of the domain, a line a place:
+// Where the shell refuses, asks the person or tells Claude something, found in every shell file git holds at the final build.
+// The places stand in rules/shell-places, one file a module of the domain, a line a place:
 //
 //   file TAB line TAB function, or - TAB digest of the sentence TAB refuses, asks or tells TAB what carries it
 //
 // What carries it is the name of a rule, `no-rule` and its reason, or `difference` and its number, and is empty until a
 // person writes it. A person also gives each place its module, by moving its line to that module's file.
 //
-//   bun tools/ts/shell-places.ts find <commit>   writes the files anew at a commit: a place keeps its module and what
-//                                                carries it while its file, function and sentence stand, and a new one
-//                                                goes to unplaced.tsv
-//   bun tools/ts/shell-places.ts show <list>     prints the lines of one file, each with its sentence under it
+//   bun tools/ts/shell-places.ts find          writes the files anew: a place keeps its module and what carries it while its
+//                                              file, function and sentence stand, and a new one goes to unplaced.tsv
+//   bun tools/ts/shell-places.ts show <list>   prints the lines of one file, each with its sentence under it
 //
 // The finding errs to too many: a text that only may go into a refusal is a place. It does not see a refusal without words.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileAt, filesAt } from "./recorded.ts";
+import { fileAt, filesAt, FINAL_BUILD } from "./recorded.ts";
 import { ROOT } from "./sandbox.ts";
 
 // ---- the shell's commands
@@ -467,16 +466,10 @@ export type Lists = Readonly<Record<(typeof LISTS)[number], readonly string[]>>;
 
 const FOLDER = join(ROOT, "rules/shell-places");
 
-/** The commit whose places the files hold. */
-export function placedCommit(): string {
-  const commit = readFileSync(join(FOLDER, "COMMIT"), "utf8").trim();
-  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`rules/shell-places/COMMIT names no commit: ${commit}`);
-  return commit;
-}
-/** Every place of the shell at a commit: its hooks, its scripts and its setup, and not its tests or what only builds it. */
-export function placesAt(commit: string): readonly Place[] {
-  const files = filesAt(commit).filter((path) => path.endsWith(".sh") && !/^(?:tests|tools|agents-src)\//.test(path));
-  return placesIn(files.map((path) => commandsOf(path, fileAt(commit, path))));
+/** Every place of the final build: of its hooks, its scripts and its setup, and not of its tests or what only builds it. */
+export function findPlaces(): readonly Place[] {
+  const files = filesAt(FINAL_BUILD).filter((path) => path.endsWith(".sh") && !/^(?:tests|tools|agents-src)\//.test(path));
+  return placesIn(files.map((path) => commandsOf(path, fileAt(FINAL_BUILD, path))));
 }
 /** A place as a line of its file, before what carries it. */
 export const lineOf = ({ file, line, fn, kind, said }: Place): string =>
@@ -509,18 +502,17 @@ export function deal(found: readonly Place[], lists: Lists): Lists {
 
 if (import.meta.main) {
   const [act = "", of = ""] = process.argv.slice(2);
-  if (act === "find" && /^[0-9a-f]{40}$/.test(of)) {
-    const lists = deal(placesAt(of), readLists());
+  if (act === "find" && of === "") {
+    const lists = deal(findPlaces(), readLists());
     for (const list of LISTS) writeFileSync(pathOf(list), lists[list].map((line) => `${line}\n`).join(""));
-    writeFileSync(join(FOLDER, "COMMIT"), `${of}\n`);
     for (const list of LISTS) console.log(`${list}\t${lists[list].length}`);
   } else if (act === "show" && LISTS.some((list) => list === of)) {
-    const said = new Map(placesAt(placedCommit()).map((place) => [lineOf(place), place.said]));
+    const said = new Map(findPlaces().map((place) => [lineOf(place), place.said]));
     for (const line of readLists()[of as (typeof LISTS)[number]]) {
       console.log(`${line}\n${(said.get(line.split("\t").slice(0, 5).join("\t")) ?? "no such place").replace(/^/gm, "    ")}`);
     }
   } else {
-    console.error(`usage: bun tools/ts/shell-places.ts find <commit, whole> | show <${LISTS.join("|")}>`);
+    console.error(`usage: bun tools/ts/shell-places.ts find | show <${LISTS.join("|")}>`);
     process.exitCode = 1;
   }
 }
