@@ -1,6 +1,7 @@
 // What a review means: where each of its causes stands, what its result is once they are decided, where its question stands, which
 // criteria it still refutes, and what it waits on.
 import type { DecisionId, Id, TaskId } from "../../core/ids.ts";
+import { isBlank } from "../../core/text/blanks.ts";
 import type { Timestamp } from "../../core/time.ts";
 import type { Rigor, ReviewQuestion, Scale, Step } from "../plan/types.ts";
 import { SCALE_PROFILES } from "../plan/scales.ts";
@@ -47,7 +48,10 @@ const needsNoReading = ({ changes, checked, is }: BranchCommit, past: "reading" 
 export interface LandedFix {
   readonly task: TaskId;
   readonly commit: Id<"commit">;
-  /** `linked`: the orchestrator named the task afterwards. A task made for the cause answers only the reading it came after. */
+  /**
+   * `linked`: the orchestrator named the task afterwards, and it answers the cause as the page then told it. Once the page is read again
+   * the task is given as one that was made for the cause, which answers only the reading it came after.
+   */
   readonly is: "made-for-it" | "linked";
 }
 
@@ -70,6 +74,9 @@ export interface Reading extends Review, Pick<ReviewPage, "scope" | "verdicts"> 
 
 /** How a cause is named in the record and to a person. */
 export const causeName = ({ file }: Pick<Reading, "file">, { cause }: Pick<WrittenCause, "cause">): string => `${file}#${cause}`;
+
+/** What a person is told of a cause: what goes wrong for somebody, or its title where the review gave no such sentence. */
+export const toldAs = ({ sentence, title }: Pick<WrittenCause, "sentence" | "title">): string => (isBlank(sentence) ? title : sentence);
 
 export type CauseState = "undecided" | "asked" | "to-fix" | "deferred" | "refuted" | "fixed";
 

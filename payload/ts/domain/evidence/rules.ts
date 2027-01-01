@@ -12,7 +12,7 @@ import {
 } from "./review-page.ts";
 import {
   type Branch, causeName, causeState, confirmsTheTest, dealtQuestions, fullReadings, isThePrincipals, type NextForAReview, nextForAReview, passesAreSpent, questionState, type QuestionState,
-  type Reading, type RecordedCause, type Refutation, resultNow, type ReviewLoop, standingCauses, type StandingCause, standingRefutations, type WaitingReview, type Waits,
+  type Reading, type RecordedCause, type Refutation, resultNow, type ReviewLoop, standingCauses, type StandingCause, standingRefutations, toldAs, type WaitingReview, type Waits,
   withEarlierDecisions, wordOfTheEvidenceReview, wordOwed,
 } from "./reviews.ts";
 import {
@@ -1031,7 +1031,7 @@ const principalsDecisionOnACauseIsAsked = asks({
     readonly notMeasured: readonly FixCost["part"][];
     readonly owedAlready: readonly FixCost["part"][];
   } | null => by !== "principal" ? null : {
-    cause: causeName(reading, cause), severity: cause.severity, sentence: isBlank(cause.sentence) ? cause.title : cause.sentence, to, refutes: cause.refutes,
+    cause: causeName(reading, cause), severity: cause.severity, sentence: toldAs(cause), to, refutes: cause.refutes,
     seconds: costs.reduce((sum, { seconds }) => sum + (seconds ?? 0), 0),
     notMeasured: costs.filter(({ seconds }) => seconds === null).map(({ part }) => part),
     owedAlready: costs.filter(({ owed }) => owed).map(({ part }) => part),
@@ -1123,7 +1123,7 @@ const releaseFollowsNoFailedReview = refuses({
     const { by, waits } = state;
     // What is to be fixed is told as a person would meet it, and a cause that two readings found is told once.
     const found = waits === "fix"
-      ? [...new Set(causes.filter((one) => one.state === "to-fix" && !one.waived).map(({ cause }) => (isBlank(cause.sentence) ? cause.title : cause.sentence)))]
+      ? [...new Set(causes.filter((one) => one.state === "to-fix" && !one.waived).map(({ cause }) => toldAs(cause)))]
       : waits === "confirming-reading" ? [] : namesOf(causes, waits === "decision" ? "undecided" : "asked");
     return { question, file: by.file, waits, found };
   },
