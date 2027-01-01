@@ -320,11 +320,13 @@ function agree(was: readonly string[], is: readonly string[]): { readonly ok: bo
     for (const { forms, term } of REPLACED) {
       for (const form of forms) {
         if (!form.every((word, at) => before[i + at] === word)) continue;
+        // A small word stands for the term only where it ends the whole of it.
+        const isWhole = (end: number): boolean => term.every((one, at) => isFormOf(after[end + 1 - term.length + at] ?? "", one));
         // A term of two words may lose one of them where the sentence has it already, and a word that says what is done takes an article.
         for (let to = j; to < after.length && to - j < term.length + 2; to += 1) {
           const word = after[to] ?? "";
           if (!ARTICLES.has(word) && !term.some((one) => isFormOf(word, one))) break;
-          if (word.length > SMALL) open.push([i + form.length, to + 1]);
+          if (term.some((one) => one.length > SMALL && isFormOf(word, one)) || isWhole(to)) open.push([i + form.length, to + 1]);
         }
       }
     }
