@@ -3,13 +3,14 @@
 import "../preload.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type FixedName, fixedName, type OwnedPath, type OwningFolder, type ProcessIdentity } from "../../payload/ts/core/ids.ts";
+import { type FixedName, fixedName, type OwnedPath, type ProcessIdentity } from "../../payload/ts/core/ids.ts";
 import { failed, type Result, succeeded } from "../../payload/ts/core/result.ts";
 import { secondsOf, timestampAt } from "../../payload/ts/core/time.ts";
 import { askHost, CODE_HOST, COMMANDS, type Gh, type GhCommand, type NotAnswered, type PullRequestState, type Repository, repositoryAt, tokenForPush } from "../../payload/ts/system/gh.ts";
+import { homeStore } from "../../payload/ts/system/owned.ts";
 import { isRunning, ownIds, type Processes, readProcesses } from "../../payload/ts/system/processes.ts";
 import { deadlineIn, sendSignal } from "../../payload/ts/system/signals.ts";
 import { start } from "../../payload/ts/system/start.ts";
@@ -18,7 +19,13 @@ import { type Answer, ghStandIn } from "../support/gh-stand-in.ts";
 import { codeHost, git } from "../support/host.ts";
 
 const fresh = (): string => realpathSync(mkdtempSync(join(tmpdir(), "starts-")));
-const inFolder = (path: string, ...names: readonly FixedName[]): OwnedPath => ({ owner: JSON.parse(JSON.stringify({ kind: "test", path })) as OwningFolder, names });
+/** A place of the home store, in a folder that holds a file of Claude Code's own. */
+function inStore(claudeHome: string, ...names: readonly FixedName[]): OwnedPath {
+  writeFileSync(join(claudeHome, ".claude.json"), "{}");
+  const owner = homeStore(claudeHome);
+  if (!owner.ok) throw new Error(`no store: ${owner.error.why}`);
+  return { owner: owner.value, names };
+}
 const soon = (): ReturnType<typeof deadlineIn> => deadlineIn(20_000);
 function at(seconds: number): ProcessIdentity["startedAt"] {
   const made = timestampAt(seconds);
@@ -130,14 +137,14 @@ describe("NO-PROJECT-CODE", () => {
 
     const stand = ghStandIn(answers);
     const home = fresh();
-    const gh: Gh = { program: stand.program, folder: inFolder(home, fixedName("host")), account: null };
+    const gh: Gh = { program: stand.program, folder: inStore(home, fixedName("host")), account: null };
     const stood = process.cwd();
     process.chdir(clone);
     try {
       for (const { command, names, gives } of samples) {
         expect(await askHost(gh, command, soon())).toEqual(succeeded(gives));
         const asked = stand.asked().at(-1);
-        expect(asked?.folder).toBe(join(home, "host"));
+        expect(asked?.folder).toBe(join(home, "bionic-3/host"));
         expect(asked?.words.join("\0")).toContain(names.join("\0"));
         expect(asked?.words.slice(-2)).toEqual(["--repo", "host.invalid/an-owner/a.project"]);
       }
@@ -146,26 +153,29 @@ describe("NO-PROJECT-CODE", () => {
     }
     expect(stand.asked().length).toBe(samples.length);
     expect(readdirSync(witnesses)).toEqual([]);
-    expect(statSync(join(home, "host")).mode & 0o777).toBe(0o700);
+    for (const made of ["bionic-3", "bionic-3/host"]) expect(statSync(join(home, made)).mode & 0o777).toBe(0o700);
 
     // Started where the shell starts it, all three run.
     spawnSync(stand.program, ["pr", "list"], { cwd: clone });
     expect(readdirSync(witnesses).sort()).toEqual(["hook", "monitor", "setting"]);
   });
 
+  /** Each plants a git directory for the store of `folder`, and gives the folder that holds it. */
   const planted: readonly (readonly [string, (folder: string) => string])[] = [
     ["above it", (folder) => { git("/", "init", "-q", folder); return folder; }],
-    ["in it", (folder) => { mkdirSync(join(folder, "deep/host/.git"), { recursive: true }); return join(folder, "deep/host"); }],
-    ["above it, as the file a worktree has", (folder) => { mkdirSync(join(folder, "deep")); writeFileSync(join(folder, "deep/.git"), "gitdir: /elsewhere\n"); return join(folder, "deep"); }],
+    ["in it", (folder) => { mkdirSync(join(folder, "bionic-3/deep/host/.git"), { recursive: true }); return join(folder, "bionic-3/deep/host"); }],
+    ["above it, as the file a worktree has", (folder) => { mkdirSync(join(folder, "bionic-3/deep"), { recursive: true }); writeFileSync(join(folder, "bionic-3/deep/.git"), "gitdir: /elsewhere\n"); return join(folder, "bionic-3/deep"); }],
     ["above it, as a repository with no worktree", (folder) => { git("/", "init", "-q", "--bare", folder); return folder; }],
-    ["above where a link leads", (folder) => { const far = fresh(); git("/", "init", "-q", far); symlinkSync(far, join(folder, "deep")); return far; }],
   ];
   for (const [where, plant] of planted) {
     test(`with a git directory planted ${where}, gh is not started and the refusal names the folder`, async () => {
       const stand = ghStandIn(answers);
       const folder = fresh();
       const holds = plant(folder);
-      const gh: Gh = { program: stand.program, folder: inFolder(folder, fixedName("deep"), fixedName("host")), account: null };
+      // Claude's folder is often reached by a link, and a repository where that leads is found too.
+      const link = join(fresh(), "claude");
+      symlinkSync(folder, link);
+      const gh: Gh = { program: stand.program, folder: inStore(link, fixedName("deep"), fixedName("host")), account: null };
       for (const { command } of samples) expect(await askHost(gh, command, soon())).toEqual(failed({ why: "in-a-repository", folder: holds }));
       const hosted = COMMANDS.readPullRequest({ ...REPOSITORY, host: CODE_HOST }, { number: 1 });
       expect(await askHost({ ...gh, account: "an-account" }, hosted, soon())).toEqual(failed({ why: "in-a-repository", folder: holds }));
@@ -175,15 +185,35 @@ describe("NO-PROJECT-CODE", () => {
 
   test("where the folder cannot be made gh is not started", async () => {
     const stand = ghStandIn(answers);
-    const file = join(fresh(), "file");
-    writeFileSync(file, "");
-    expect(await askHost({ program: stand.program, folder: inFolder(file, fixedName("host")), account: null }, SAMPLES.readPullRequest.command, soon())).toMatchObject(failed({ why: "folder-unread" }));
+    const folder = inStore(fresh(), fixedName("host"));
+    mkdirSync(folder.owner.path);
+    writeFileSync(join(folder.owner.path, "host"), "");
+    expect(await askHost({ program: stand.program, folder, account: null }, SAMPLES.readPullRequest.command, soon())).toEqual(failed({ why: "folder-unread", folder: join(folder.owner.path, "host"), code: "EEXIST" }));
     expect(stand.asked()).toEqual([]);
+  });
+
+  test("the folder is proved to be bionic's at each start, so behind a link, or once its proof is gone, nothing is made and gh is not started", async () => {
+    const stand = ghStandIn(answers);
+    const ask = (folder: OwnedPath): Promise<Result<unknown, NotAnswered>> => askHost({ program: stand.program, folder, account: null }, SAMPLES.readPullRequest.command, soon());
+    const [home, far] = [fresh(), fresh()];
+    const folder = inStore(home, fixedName("deep"), fixedName("host"));
+    expect(await ask(folder)).toEqual(succeeded(MERGED));
+    renameSync(join(home, "bionic-3/deep"), join(home, "aside"));
+    symlinkSync(far, join(home, "bionic-3/deep"));
+    expect(await ask(folder)).toEqual(failed({ why: "folder-unread", folder: join(home, "bionic-3/deep"), code: "link" }));
+    expect(readdirSync(far)).toEqual([]);
+
+    const other = fresh();
+    const lost = inStore(other, fixedName("host"));
+    renameSync(join(other, ".claude.json"), join(other, "settings.json"));
+    expect(await ask(lost)).toEqual(failed({ why: "folder-unread", folder: join(other, "bionic-3"), code: "no-proof" }));
+    expect(readdirSync(other)).toEqual(["settings.json"]);
+    expect(stand.asked().length).toBe(1);
   });
 
   test("an answer is read as a value, no open pull request is an answer, and neither gh's refusal nor what it does not usually print is one", async () => {
     const ask = ({ command }: Sample, out: string, code = 0): Promise<Result<unknown, NotAnswered>> =>
-      askHost({ program: ghStandIn([{ to: [], out, err: "HTTP 401: Bad credentials\n", code }]).program, folder: inFolder(fresh()), account: null }, command, soon());
+      askHost({ program: ghStandIn([{ to: [], out, err: "HTTP 401: Bad credentials\n", code }]).program, folder: inStore(fresh()), account: null }, command, soon());
     for (const sample of samples) {
       for (const out of sample.nonsense) expect(await ask(sample, out)).toEqual(failed({ why: "not-understood", said: out }));
       expect(await ask(sample, sample.prints, 4)).toEqual(failed({ why: "refused", code: 4, said: "HTTP 401: Bad credentials" }));
@@ -220,7 +250,7 @@ describe("ACCOUNT", () => {
     const kept = join(fresh(), "kept");
     const program = script(`echo "$2 \${GH_TOKEN-none} \${GITHUB_TOKEN-none}" >> '${kept}'\nexec '${stand.program}' "$@"`);
     return {
-      gh: { program, folder: inFolder(fresh()), account: "an-account" },
+      gh: { program, folder: inStore(fresh()), account: "an-account" },
       starts: () => (existsSync(kept) ? readFileSync(kept, "utf8").trimEnd().split("\n") : []),
       words: () => stand.asked().map(({ words }) => words),
     };
@@ -344,7 +374,7 @@ describe("SIGNALS", () => {
   test("one file sends a signal, in one place, and no other names the function that does", () => {
     const SENDER = "payload/ts/system/signals.ts";
     const faults = (files: ReadonlyMap<string, string>): readonly string[] =>
-      [...files].filter(([path, text]) => path !== SENDER && !path.startsWith("payload/ts/kit/") && /\bsendSignal\b|\bkill\b\s*[(;,}\]]/.test(text)).map(([path]) => path);
+      [...files].filter(([path, text]) => path !== SENDER && /\bsendSignal\b|\bkill\b\s*[(;,}\]]/.test(text)).map(([path]) => path);
     const files = sources("payload/ts");
     expect([...(files.get(SENDER) ?? "").matchAll(/\bkill\b\s*[(;,}\]]/g)].length).toBe(1);
     expect(faults(files)).toEqual([]);

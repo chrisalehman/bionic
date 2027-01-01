@@ -2,7 +2,7 @@
 import "../preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { calls, COMMIT, content, copy, first, type Heard, lines, put, RECORD, record, recordTwice, replace, repository, second, start, TMP, unlock } from "./recordings.ts";
@@ -295,7 +295,7 @@ describe("TWICE", () => {
     try {
       heard = same(first, record("borrowed", join(repo, "tools/record"), ["log.test.sh"]));
     } finally {
-      if (existsSync(own)) { open(own); rmSync(own, { recursive: true }); }
+      if (existsSync(own)) { open(own); renameSync(own, join(TMP, "made-anew")); }
       renameSync(aside, own);
     }
     expect({ rc: heard.rc, out: heard.rc === 0 ? "" : heard.out }).toEqual({ rc: 0, out: "" });
