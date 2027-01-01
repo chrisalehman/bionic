@@ -318,6 +318,8 @@ Rendered from the plan's review and waiver lines, in the order they were registe
 - evidence review, piece: flag at ae1993b1 by T91-r4, 2027-01-01T04:49:08Z (`auditor-evidence.md`)
 - adversarial review, piece: flag at 01f6445f by T90-r3, 2027-01-01T05:12:20Z (`critic-adversarial.md`)
 - structure review, piece: flag at 01f6445f by T90-r3, 2027-01-01T05:12:25Z (`critic-structure.md`)
+- adversarial review, piece: flag at a6b6c7e9 by T90-r3, 2027-01-01T05:34:35Z (`critic-adversarial.md`)
+- structure review, piece: flag at a6b6c7e9 by T90-r3, 2027-01-01T05:34:40Z (`critic-structure.md`)
 
 ### Known limits
 
