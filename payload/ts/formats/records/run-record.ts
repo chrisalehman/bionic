@@ -2,7 +2,7 @@
 import { fixedName } from "../../core/ids.ts";
 import { type CopiedOut, idPart, type RecordFormat } from "../format.ts";
 import { agent, commit, decision, digest, direction, entryHead, overrideKey, session, task, worktree } from "../parts.ts";
-import { absolutePath, flag, id, listOf, members, oneOf, orNull, text, type ValueOf, variants, wholeNumber } from "../shape.ts";
+import { absolutePath, flag, id, listOf, maskedText, members, oneOf, orNull, text, type ValueOf, variants, wholeNumber } from "../shape.ts";
 
 const reply = id("reply");
 const instruction = id("instruction");
@@ -40,7 +40,7 @@ const shape = members({
     "standing-permission-given": { permission, action: text, object: text, direction },
     "standing-permission-withdrawn": { permission, direction },
     "allowance-raised": { allowance: text, to: wholeNumber, direction },
-    "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(text), direction },
+    "action-permitted": { action: text, object: text, question: text, decision: orNull(decision), command: orNull(maskedText), direction },
     "criterion-test-changed": { criterion: text, from: text, to: text, direction },
     "open-question-asked": { question, words: text },
     "open-question-closed": { question, how: oneOf("answered", "cause-gone") },

@@ -2,7 +2,9 @@
 // reading and its writing all follow from that. A shape is data, so that one function checks every format and a test can ask
 // whether its sample reaches each member. There is no member that may be missing: one that holds nothing is null, and is there.
 import { type Id, parseId, type ProcessIdentity } from "../core/ids.ts";
+import type { MaskedText } from "../core/mask.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
+import type { Json } from "../core/text/json.ts";
 import { parseTimestamp, type Timestamp } from "../core/time.ts";
 
 /** A shape without its type: what is asked of a value, part by part. */
@@ -33,6 +35,8 @@ const one = <T>(of: string, accepts: (found: unknown) => boolean): Shape<T> => (
 const isText = (found: unknown): found is string => typeof found === "string";
 
 export const text: Shape<string> = one("text", isText);
+/** A command's text. The compiler lets none be written but one whose secrets were covered; what is read was covered as it was written. */
+export const maskedText: Shape<MaskedText> = one("text", isText);
 /** From 0 up. */
 export const wholeNumber: Shape<number> = one("whole number", (found) => Number.isSafeInteger(found) && Number(found) >= 0);
 /** A measured figure, from 0 up. */
@@ -107,11 +111,12 @@ export function fitted<T>(shape: Shape<T>, found: unknown): Result<T, { readonly
 }
 
 /** A value that fits, with its members in the order they are declared in. */
-export function inOrder(plan: Plan, value: unknown): unknown {
-  if (plan.is === "or-null") return value === null ? null : inOrder(plan.plan, value);
+export function inOrder(plan: Plan, value: unknown): Json {
+  if (plan.is === "or-null" && value !== null) return inOrder(plan.plan, value);
   if (plan.is === "list" && isList(value)) return value.map((item) => inOrder(plan.plan, item));
   if ((plan.is === "members" || plan.is === "variants") && isObject(value)) {
     return Object.fromEntries(Object.entries(membersOf(plan, value) ?? {}).map(([name, part]) => [name, inOrder(part, value[name])]));
   }
-  return value;
+  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+  throw new Error("the value does not fit its plan");
 }

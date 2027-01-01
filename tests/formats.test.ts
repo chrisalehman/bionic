@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixedName, type Id, type OwningFolder } from "../payload/ts/core/ids.ts";
+import type { MaskedText } from "../payload/ts/core/mask.ts";
 import { succeeded } from "../payload/ts/core/result.ts";
 import { addEntry, type Change, claimName, clearValue, copyOut, keepCopy, replaceValue, writeDocument } from "../payload/ts/formats/change.ts";
 import { toolCallClaim } from "../payload/ts/formats/claims/tool-call-claim.ts";
@@ -15,6 +16,7 @@ import { renderedDocument } from "../payload/ts/formats/documents/rendered-docum
 import { type Format, pathOf, type Place, read, write } from "../payload/ts/formats/format.ts";
 import { turnRequest } from "../payload/ts/formats/home-store/turn-request.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
+import type { TestRunEntry } from "../payload/ts/formats/records/test-runs.ts";
 import { sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { isList, isObject, membersOf, type Plan, type Plans } from "../payload/ts/formats/shape.ts";
 import { formats } from "../payload/ts/formats/table.ts";
@@ -201,6 +203,10 @@ describe("ROUND", () => {
 
   test("a value is typed by its format, so the compiler holds each member", () => {
     expectTypeOf<Extract<RunEntry["entry"], { kind: "task-ready" }>>().toEqualTypeOf<{ readonly kind: "task-ready"; readonly task: Id<"task">; readonly commit: Id<"commit"> }>();
+    // A command is kept only with its secrets covered.
+    expectTypeOf<string>().not.toExtend<Extract<RunEntry["entry"], { kind: "action-permitted" }>["command"]>();
+    expectTypeOf<Extract<TestRunEntry["entry"], { kind: "test-run-intended" }>["command"]>().toEqualTypeOf<MaskedText>();
+    expectTypeOf<Extract<TestRunEntry["entry"], { kind: "test-run-reported" }>["ran"]>().toEqualTypeOf<MaskedText>();
     expectTypeOf<RunEntry["call"]>().toEqualTypeOf<Id<"tool-call"> | null>();
     expectTypeOf<{ readonly kind: "task-ready"; readonly task: Id<"commit">; readonly commit: Id<"commit"> }>().not.toExtend<RunEntry["entry"]>();
     expectTypeOf<{ readonly kind: "step-taken" }>().not.toExtend<RunEntry["entry"]>();

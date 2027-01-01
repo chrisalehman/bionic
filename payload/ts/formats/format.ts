@@ -3,6 +3,8 @@
 // file's bytes come in and go out as values: nothing here opens a file.
 import type { FixedName, Id, OwnedPath, OwningFolder } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
+import type { Digest } from "../core/text/digest.ts";
+import { type Json, jsonFile, jsonLine } from "../core/text/json.ts";
 import { fitted, inOrder, isObject, type Shape } from "./shape.ts";
 
 // ---- where a kind of file lies
@@ -70,7 +72,7 @@ export interface DocumentFormat<T, Kind extends string = string> extends Named<K
 /** The bytes of a document as somebody wrote it. They are compared with the document, so they carry nothing of bionic's: the name vouches for them. */
 export interface CopyFormat extends Named<"digest"> {
   readonly form: "copy";
-  readonly digestOf: (bytes: Uint8Array) => Id<"digest">;
+  readonly digestOf: (bytes: Uint8Array) => Digest;
 }
 /** What a kind the close-out copies has beside its form. */
 export interface CopiedOut {
@@ -202,8 +204,8 @@ function readDocument<T>(format: DocumentFormat<T>, bytes: Uint8Array): Result<R
 export function read<T, E>(format: RecordFormat<T>, contents: Contents<E>): Result<RecordRead<T>, E | NotRead>;
 export function read<T, E>(format: OneUseFormat<T> | SingleValueFormat<T>, contents: Contents<E>): Result<ValueRead<T>, E | NotRead>;
 export function read<T, E>(format: DocumentFormat<T>, contents: Contents<E>): Result<ValueRead<Rendered<T>>, E | NotRead>;
-export function read<E>(format: CopyFormat, contents: Contents<E>, digest: Id<"digest">): Result<ValueRead<Uint8Array>, E | NotRead>;
-export function read(format: Format, contents: Contents<unknown>, digest?: Id<"digest">): Result<unknown, unknown> {
+export function read<E>(format: CopyFormat, contents: Contents<E>, digest: Digest): Result<ValueRead<Uint8Array>, E | NotRead>;
+export function read(format: Format, contents: Contents<unknown>, digest?: Digest): Result<unknown, unknown> {
   if (!contents.ok) return contents;
   const bytes = contents.value;
   if (bytes === null) return succeeded(format.form === "record" ? { found: false, entries: [], damaged: [] } : { found: false });
@@ -218,7 +220,7 @@ export function read(format: Format, contents: Contents<unknown>, digest?: Id<"d
 // ---- writing
 
 /** The object that is kept: the format and the version, then the members in their order. A value its format does not take is a fault of the program, so it throws. */
-function kept(format: Versioned<unknown>, value: unknown): object {
+function kept(format: Versioned<unknown>, value: unknown): Json {
   const fit = fitted(format.shape, value);
   if (!fit.ok) throw new Error(`no ${format.name}: ${fit.error.member === "" ? "the value" : `its member ${fit.error.member}`} is not as the format says`);
   return Object.assign({ format: format.name, version: format.version }, inOrder(format.shape, value));
@@ -228,10 +230,10 @@ function kept(format: Versioned<unknown>, value: unknown): object {
 export function write<T>(format: RecordFormat<T> | OneUseFormat<T> | SingleValueFormat<T>, value: NoInfer<T>): string;
 export function write<T>(format: DocumentFormat<T>, value: Rendered<NoInfer<T>>): string;
 export function write(format: Exclude<Format, CopyFormat>, value: unknown): string {
-  if (format.form === "record") return `${JSON.stringify(kept(format, value))}\n`;
-  if (format.form === "one-use-file" || format.form === "single-value") return `${JSON.stringify(kept(format, value), null, 2)}\n`;
+  if (format.form === "record") return jsonLine(kept(format, value));
+  if (format.form === "one-use-file" || format.form === "single-value") return jsonFile(kept(format, value));
   if (format.form === "document" && isObject(value) && typeof value["body"] === "string") {
-    return `${COMMENT.opens}${JSON.stringify(kept(format, value["head"]))}${COMMENT.closes}\n${value["body"]}`;
+    return `${COMMENT.opens}${jsonLine(kept(format, value["head"])).trimEnd()}${COMMENT.closes}\n${value["body"]}`;
   }
   throw new Error(`no ${format.name}: the value is not as the format says`);
 }
