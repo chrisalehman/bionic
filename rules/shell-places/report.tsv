@@ -11,50 +11,50 @@ hooks/poker/line.sh	329	_lr_made	fb8682e96724	refuses
 hooks/poker/line.sh	338	_lr_made	d20a675a077c	refuses	
 hooks/poker/line.sh	396	hand_holds_report	62c96ad029af	refuses	
 hooks/poker/plan.sh	187	release_figures	4830048d450f	refuses	
-hooks/poker/sitrep.sh	660	-	e3bad640051f	refuses	
-hooks/poker/sitrep.sh	1115	sitrep_holds	fac8b7d8a227	refuses	
-hooks/poker/sitrep.sh	1116	sitrep_holds	a374343a6c9a	refuses	
-hooks/poker/sitrep.sh	1117	sitrep_holds	8c010c4ba721	refuses	
-hooks/poker/sitrep.sh	1227	sitrep_gather	f6acd5592614	refuses	
-hooks/poker/sitrep.sh	1228	sitrep_gather	8b13c24df1b5	refuses	
-hooks/poker/sitrep.sh	1229	sitrep_gather	75f9cfcd9922	refuses	
-hooks/poker/sitrep.sh	1230	sitrep_gather	ab84e65b46ad	refuses	
-hooks/poker/sitrep.sh	1231	sitrep_gather	e491113daa41	refuses	
-hooks/poker/sitrep.sh	1232	sitrep_gather	8bb18367c2cb	refuses	
-hooks/poker/sitrep.sh	1281	sitrep_gather	dbbab83877f0	refuses	
-hooks/poker/sitrep.sh	1287	sitrep_gather	0a090df49324	refuses	
-hooks/poker/sitrep.sh	1291	sitrep_gather	ce04115bf638	refuses	
-hooks/poker/sitrep.sh	1310	sitrep_gather	c469e59fa323	refuses	
-hooks/poker/sitrep.sh	1412	sitrep_gather	e3fdd7e7d9a2	refuses	
-hooks/poker/sitrep.sh	1415	sitrep_gather	214dac0a8f9b	refuses	
-hooks/poker/sitrep.sh	1416	sitrep_gather	b82dbff5e526	refuses	
-hooks/poker/sitrep.sh	1416	sitrep_gather	2597b0e26146	refuses	
-hooks/poker/sitrep.sh	1427	sitrep_gather	a2a39d6320bc	refuses	
-hooks/poker/sitrep.sh	1429	sitrep_gather	72f58d248b62	refuses	
-hooks/poker/sitrep.sh	1431	sitrep_gather	914dfdcb124e	refuses	
-hooks/poker/sitrep.sh	1431	sitrep_gather	62abb4d562cc	refuses	
-hooks/poker/sitrep.sh	1431	sitrep_gather	6535d7354084	refuses	
-hooks/poker/sitrep.sh	1433	sitrep_gather	3288277338a1	refuses	
-hooks/poker/sitrep.sh	1435	sitrep_gather	d347d9887ff1	refuses	
-hooks/poker/sitrep.sh	1437	sitrep_gather	42449f662d3d	refuses	
-hooks/poker/sitrep.sh	1439	sitrep_gather	fb9af2c879f0	refuses	
-hooks/poker/sitrep.sh	1441	sitrep_gather	7a21bc659ab5	refuses	
-hooks/poker/sitrep.sh	1639	sitrep_standing	3af822f5794b	refuses	
-hooks/poker/sitrep.sh	1705	sitrep_false_none	2679e18a6863	refuses	
-hooks/poker/sitrep.sh	1706	sitrep_false_none	c171cd0436c7	refuses	
-hooks/poker/sitrep.sh	1716	sitrep_status	7a941c615398	refuses	
-hooks/poker/sitrep.sh	1717	sitrep_status	536e7ea1f566	refuses	
+hooks/poker/sitrep.sh	660	-	e3bad640051f	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1115	sitrep_holds	fac8b7d8a227	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1116	sitrep_holds	a374343a6c9a	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1117	sitrep_holds	8c010c4ba721	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1227	sitrep_gather	f6acd5592614	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1228	sitrep_gather	8b13c24df1b5	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1229	sitrep_gather	75f9cfcd9922	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1230	sitrep_gather	ab84e65b46ad	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1231	sitrep_gather	e491113daa41	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1232	sitrep_gather	8bb18367c2cb	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1281	sitrep_gather	dbbab83877f0	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1287	sitrep_gather	0a090df49324	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1291	sitrep_gather	ce04115bf638	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1310	sitrep_gather	c469e59fa323	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1412	sitrep_gather	e3fdd7e7d9a2	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1415	sitrep_gather	214dac0a8f9b	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1416	sitrep_gather	b82dbff5e526	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1416	sitrep_gather	2597b0e26146	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1427	sitrep_gather	a2a39d6320bc	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1429	sitrep_gather	72f58d248b62	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1431	sitrep_gather	914dfdcb124e	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1431	sitrep_gather	62abb4d562cc	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1431	sitrep_gather	6535d7354084	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1433	sitrep_gather	3288277338a1	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1435	sitrep_gather	d347d9887ff1	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1437	sitrep_gather	42449f662d3d	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1439	sitrep_gather	fb9af2c879f0	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1441	sitrep_gather	7a21bc659ab5	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1639	sitrep_standing	3af822f5794b	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/sitrep.sh	1705	sitrep_false_none	2679e18a6863	refuses	no-rule The longest line and the work left are worked out from the same tasks, so no sheet can say that none is open while one is left.
+hooks/poker/sitrep.sh	1706	sitrep_false_none	c171cd0436c7	refuses	no-rule The longest line and the work left are worked out from the same tasks, so no sheet can say that none is open while one is left.
+hooks/poker/sitrep.sh	1716	sitrep_status	7a941c615398	refuses	run-can-be-read
+hooks/poker/sitrep.sh	1717	sitrep_status	536e7ea1f566	refuses	run-can-be-read
 hooks/poker/sitrep.sh	2077	poker_verb_landing_report	7df60f1e88ab	refuses	
 hooks/poker/sitrep.sh	2083	poker_verb_landing_report	1e27eb8b6a8a	refuses	
 hooks/poker/sitrep.sh	2089	poker_verb_landing_report	5f1e68d48617	refuses	
 hooks/poker/sitrep.sh	2097	poker_verb_landing_report	4f9e966deab0	refuses	
-hooks/poker/sitrep.sh	2898	poker_verb_sitrep	0eca72745310	refuses	
-hooks/poker/sitrep.sh	2904	poker_verb_sitrep	1e27eb8b6a8a	refuses	
-hooks/poker/sitrep.sh	2911	poker_verb_sitrep	fc35744b8fea	refuses	
-hooks/poker/sitrep.sh	2915	poker_verb_sitrep	41e757b40216	refuses	
-hooks/poker/sitrep.sh	2925	poker_verb_sitrep	6f13c4487c6c	refuses	
-hooks/poker/sitrep.sh	2926	poker_verb_sitrep	f1050345a0b4	refuses	
-hooks/poker/sitrep.sh	2926	poker_verb_sitrep	510bb7c01be7	refuses	
+hooks/poker/sitrep.sh	2898	poker_verb_sitrep	0eca72745310	refuses	named-run-is-of-the-project
+hooks/poker/sitrep.sh	2904	poker_verb_sitrep	1e27eb8b6a8a	refuses	run-of-a-reading
+hooks/poker/sitrep.sh	2911	poker_verb_sitrep	fc35744b8fea	refuses	run-of-a-reading
+hooks/poker/sitrep.sh	2915	poker_verb_sitrep	41e757b40216	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+hooks/poker/sitrep.sh	2925	poker_verb_sitrep	6f13c4487c6c	refuses	no-rule The longest line and the work left are worked out from the same tasks, so no sheet can say that none is open while one is left.
+hooks/poker/sitrep.sh	2926	poker_verb_sitrep	f1050345a0b4	refuses	run-can-be-read
+hooks/poker/sitrep.sh	2926	poker_verb_sitrep	510bb7c01be7	refuses	run-can-be-read
 hooks/session-poker.sh	733	-	0e1002ba78c2	refuses	
 hooks/session-poker.sh	734	-	64bae52a439e	refuses	
 hooks/session-poker.sh	735	-	eba384d8348d	refuses	
@@ -65,36 +65,36 @@ hooks/session-poker.sh	744	-	ab537c8ab4c3	refuses
 hooks/session-poker.sh	745	-	ab537c8ab4c3	refuses	
 hooks/session-poker.sh	748	-	e1e932794d98	refuses	
 hooks/session-poker.sh	749	-	86fbdd1fc340	refuses	
-hooks/session-poker.sh	757	-	98da448ac5fd	refuses	
-hooks/session-poker.sh	758	-	80a80cbbc413	refuses	
-hooks/session-poker.sh	762	-	c6a9d48da394	refuses	
+hooks/session-poker.sh	757	-	98da448ac5fd	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	758	-	80a80cbbc413	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	762	-	c6a9d48da394	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	765	-	eba440a82120	refuses	
 hooks/session-poker.sh	767	-	adc0514cebeb	refuses	
-payload/scripts/lib/past.sh	9	-	b3c9866f1f9a	refuses	
-payload/scripts/lib/past.sh	15	past_end	a356450a37d0	refuses	
-payload/scripts/lib/past.sh	40	past_tasks	82a8da1ee52e	refuses	
-payload/scripts/lib/plan.sh	183	_plan_theme_reads	8d6c2dd8f6b8	refuses	
-payload/scripts/lib/plan.sh	200	_plan_theme_reads	a1c5b36a2937	refuses	
-payload/scripts/lib/plan.sh	202	_plan_theme_reads	8ffc2c6eea57	refuses	
-payload/scripts/lib/plan.sh	203	_plan_theme_reads	12fd92200a01	refuses	
-payload/scripts/lib/plan.sh	207	_plan_theme_reads	1fe2e466a604	refuses	
-payload/scripts/lib/plan.sh	208	_plan_theme_reads	5c7e75d5954d	refuses	
-payload/scripts/lib/plan.sh	209	_plan_theme_reads	1174304feb98	refuses	
-payload/scripts/lib/plan.sh	332	plan_goals_read	530936f183bb	refuses	
-payload/scripts/lib/plan.sh	333	plan_goals_read	0ef4f0e87c43	refuses	
-payload/scripts/lib/plan.sh	342	plan_goals_read	baf6e2f43c7a	refuses	
-payload/scripts/lib/plan.sh	345	plan_goals_read	6a9fa42107d0	refuses	
-payload/scripts/lib/plan.sh	345	plan_goals_read	cb00c3497f80	refuses	
-payload/scripts/lib/plan.sh	346	plan_goals_read	c5214026966c	refuses	
-payload/scripts/lib/plan.sh	350	plan_goals_read	c4bceb947bdb	refuses	
-payload/scripts/lib/plan.sh	358	plan_goals_read	3e4205626002	refuses	
-payload/scripts/lib/plan.sh	362	plan_goals_read	9ad62ed0ff97	refuses	
-payload/scripts/lib/plan.sh	369	plan_goals_read	2eba40743447	refuses	
-payload/scripts/lib/plan.sh	370	plan_goals_read	c4bceb947bdb	refuses	
-payload/scripts/lib/plan.sh	374	plan_goals_read	8cf5116aa438	refuses	
-payload/scripts/lib/plan.sh	378	plan_goals_read	7b5960fad76a	refuses	
-payload/scripts/lib/plan.sh	384	plan_goals_read	9e988ab1426c	refuses	
-payload/scripts/lib/plan.sh	385	plan_goals_read	c2213a2f839a	refuses	
-payload/scripts/lib/plan.sh	386	plan_goals_read	d126fbc83738	refuses	
-payload/scripts/lib/plan.sh	395	plan_goals_read	705ee742daa0	refuses	
-payload/scripts/lib/plan.sh	398	plan_goals_read	0abae7f309b5	refuses	
+payload/scripts/lib/past.sh	9	-	b3c9866f1f9a	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
+payload/scripts/lib/past.sh	15	past_end	a356450a37d0	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/past.sh	40	past_tasks	82a8da1ee52e	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/plan.sh	183	_plan_theme_reads	8d6c2dd8f6b8	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	200	_plan_theme_reads	a1c5b36a2937	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	202	_plan_theme_reads	8ffc2c6eea57	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	203	_plan_theme_reads	12fd92200a01	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	207	_plan_theme_reads	1fe2e466a604	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	208	_plan_theme_reads	5c7e75d5954d	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	209	_plan_theme_reads	1174304feb98	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	332	plan_goals_read	530936f183bb	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	333	plan_goals_read	0ef4f0e87c43	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+payload/scripts/lib/plan.sh	342	plan_goals_read	baf6e2f43c7a	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+payload/scripts/lib/plan.sh	345	plan_goals_read	6a9fa42107d0	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	345	plan_goals_read	cb00c3497f80	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	346	plan_goals_read	c5214026966c	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	350	plan_goals_read	c4bceb947bdb	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	358	plan_goals_read	3e4205626002	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	362	plan_goals_read	9ad62ed0ff97	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	369	plan_goals_read	2eba40743447	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	370	plan_goals_read	c4bceb947bdb	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	374	plan_goals_read	8cf5116aa438	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	378	plan_goals_read	7b5960fad76a	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	384	plan_goals_read	9e988ab1426c	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	385	plan_goals_read	c2213a2f839a	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	386	plan_goals_read	d126fbc83738	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	395	plan_goals_read	705ee742daa0	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/lib/plan.sh	398	plan_goals_read	0abae7f309b5	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
