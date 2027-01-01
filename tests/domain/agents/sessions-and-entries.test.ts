@@ -35,11 +35,12 @@ const OTHER_RUN: RunName = idOf("run", "run-2");
 const OWN = session("own");
 const FIRST = session("first");
 const MIDDLE = session("middle");
+const LAST = session("last");
 
 type Told = SessionEntry["entry"];
 type Of<Kind extends Told["kind"]> = Extract<Told, { readonly kind: Kind }>;
 const core = (pid: number): SessionEntry["core"] => ({ pid, startedAt: at(-10) });
-const added = (seconds: number, entry: Told): SessionEntry => ({ at: at(seconds), core: core(7), session: OWN, call: null, override: null, entry });
+const added = (by: SessionId, seconds: number, entry: Told): SessionEntry => ({ at: at(seconds), core: core(7), session: by, call: null, override: null, entry });
 const started = (name: string, more: Partial<Of<"agent-started">> = {}): Told => ({
   kind: "agent-started", agentCall: call(`call-${name}`), name, role: "bionic:implementor", run: RUN, task: null, worktree: null, brief: null, ...more,
 });
@@ -54,14 +55,15 @@ interface Made {
   readonly own?: Entries;
   readonly first?: Entries;
   readonly middle?: Entries;
+  readonly last?: Entries;
   /** The agents that were joined: the start's name, the agent's id and the second. */
   readonly joined?: readonly (readonly [string, string, number])[];
 }
-const recordOf = (record: Entries): readonly SessionEntry[] => record.map(([seconds, entry]) => added(seconds, entry));
-function kept({ own = [], first, middle, joined = [] }: Made): KeptOfSessions {
-  const others = [[FIRST, first], [MIDDLE, middle]] as const;
+const recordOf = (by: SessionId, record: Entries): readonly SessionEntry[] => record.map(([seconds, entry]) => added(by, seconds, entry));
+function kept({ own = [], first, middle, last, joined = [] }: Made): KeptOfSessions {
+  const others = [[FIRST, first], [MIDDLE, middle], [LAST, last]] as const;
   return {
-    records: new Map([[OWN, recordOf(own)], ...others.flatMap(([id, record]) => (record === undefined ? [] : [[id, recordOf(record)] as const]))]),
+    records: new Map([[OWN, recordOf(OWN, own)], ...others.flatMap(([id, record]) => (record === undefined ? [] : [[id, recordOf(id, record)] as const]))]),
     joins: new Map(joined.map(([name, id, seconds]): [ToolCallId, AgentJoin] => [call(`call-${name}`), { at: at(seconds), core: core(7), session: OWN, agent: agent(id) }])),
     used: new Map(),
   };
@@ -417,6 +419,9 @@ describe("the start of an agent", () => {
   const ofTask = (name: string, more: Partial<Of<"agent-started">> = {}): Told => started(name, { task: T1, ...more });
   const asked = { start: start({ name: "T1-r2" }), run: RUN, task: T1, session: stateOf({}), others: [] };
   const passed: Made = { first: [[1, ofTask("T1")]], own: [[2, takenOver("T1", FIRST)]], joined: [["T1", "a1", 1]] };
+  const inTurn: Made = {
+    first: [[1, ofTask("T1")]], middle: [[2, takenOver("T1", FIRST)], [4, takenOver("T1", LAST)], [5, closed("T1")]], last: [[3, takenOver("T1", MIDDLE)]], joined: [["T1", "a1", 1]],
+  };
   rule(declared.oneWriterForTask, wordings["one-writer-for-task"],
     [
       ["a second writing agent on a task, in this session", { ...asked, session: stateOf({ own: [[1, ofTask("T1")]] }) }, { task: "T1", writer: "T1", session: "own", ofThisSession: true }, ["T1", "close"]],
@@ -426,6 +431,9 @@ describe("the start of an agent", () => {
       ["one on a task whose writer this session took over, which is this session's to close", { ...asked, session: stateOf(passed), others: [stateOf(passed, FIRST)] }, { task: "T1", writer: "T1", session: "own", ofThisSession: true }, ["close"]],
     ],
     [
+      ["one on a task whose writer two sessions took from each other in turn and the later closed, where the first one's state was made without their records", {
+        ...asked, others: [stateOf({ first: inTurn.first ?? [] }, FIRST), stateOf(inTurn, MIDDLE), stateOf(inTurn, LAST)],
+      }],
       ["its own name where this session took that writer over", { ...asked, start: start({ name: "T1" }), session: stateOf(passed), others: [stateOf(passed, FIRST)] }],
       ["one on a task whose writer's entry is closed", { ...asked, session: stateOf({ own: [[1, ofTask("T1")], [2, closed("T1")]] }) }],
       ["one on a task only read-only agents are on", { ...asked, session: stateOf({ own: [[1, ofTask("T1", { role: "bionic:critic" })]] }) }],
@@ -489,6 +497,20 @@ describe("open-agents-taken-over", () => {
     expect(decide(stateOf({ ...made, own: [[3, takenOver("one", MIDDLE)]] }), others)).toEqual({ take: [], leave: [] });
     const round: Made = { ...made, first: [[1, started("one")], [3, takenOver("one", MIDDLE)]] };
     expect(decide(stateOf(round), [stateOf(round, FIRST), stateOf(round, MIDDLE)]).take.map(([one]) => one)).toEqual([call("call-one")]);
+  });
+  test("an agent is taken from the session that took it over last, whoever had it before and in whichever order the sessions are read", () => {
+    const made: Made = {
+      first: [[1, started("one")]], middle: [[2, takenOver("one", FIRST)], [4, takenOver("one", LAST)]], last: [[3, takenOver("one", MIDDLE)]], joined: [["one", "a1", 1]],
+    };
+    // The first session's state is made from its own record alone, as its record leads to no other.
+    const states = [stateOf({ first: made.first ?? [] }, FIRST), stateOf(made, MIDDLE), stateOf(made, LAST)] as const;
+    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] as const) {
+      expect([order, decide(stateOf({}), order.map((one) => states[one]))]).toEqual([order, { take: [[call("call-one"), MIDDLE]], leave: [] }]);
+    }
+    // Two takeovers in one second: the later's own record leads to the earlier, and not the other way about.
+    const once: Made = { first: made.first ?? [], middle: [[2, takenOver("one", FIRST)]], last: [[2, takenOver("one", MIDDLE)]], joined: [["one", "a1", 1]] };
+    const { last: _, ...withoutLast } = once;
+    expect(decide(stateOf({}), [stateOf(once, LAST), stateOf(withoutLast, MIDDLE)]).take).toEqual([[call("call-one"), LAST]]);
   });
 });
 

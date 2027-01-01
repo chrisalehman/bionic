@@ -18,6 +18,11 @@ export type AgentState =
   | { readonly is: "starting" | "working" }
   | { readonly is: EntryOf<SessionEntry, "agent-entry-closed">["how"]; readonly at: Timestamp };
 
+/** A session took an agent over from another. The one that took it last has it. */
+export interface Takeover extends EntryOf<SessionEntry, "agent-adopted"> {
+  readonly by: SessionId;
+}
+
 /** One agent's record in the list, known by the tool call that started it. */
 export interface AgentEntry extends EntryOf<SessionEntry, "agent-started"> {
   /** The agent the call turned out to be of. Null until the harness has reported the agent's start. */
@@ -27,8 +32,8 @@ export interface AgentEntry extends EntryOf<SessionEntry, "agent-started"> {
   readonly moreTime: readonly EntryOf<SessionEntry, "agent-time-extended">[];
   /** What it may write beside the files its brief names. */
   readonly moreFiles: readonly EntryOf<SessionEntry, "agent-files-added">[];
-  /** Each time a session took the agent over, with the session it was taken from. Empty while it works for the one that started it. */
-  readonly takenOver: readonly EntryOf<SessionEntry, "agent-adopted">[];
+  /** Each time a session took the agent over, in their order. Empty while it works for the one that started it. */
+  readonly takenOver: readonly Takeover[];
 }
 /** An entry whose agent is known. */
 export interface JoinedAgentEntry extends AgentEntry {

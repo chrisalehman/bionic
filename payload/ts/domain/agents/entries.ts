@@ -35,11 +35,10 @@ export interface LeftAgent {
 export function leftByOthers(session: SessionState, others: readonly SessionState[], isWanted: (entry: AgentEntry) => boolean): readonly LeftAgent[] {
   const found = others.flatMap((other) => [...other.agents.entries.values()].map((entry): LeftAgent => ({ entry, from: other.session })))
     .filter(({ entry }) => !session.agents.entries.has(entry.agentCall));
-  // Two sessions have an agent that one took from the other. It is the later's, whose record leads back to the earlier: what became of the
-  // agent is asked of that one, since the earlier's entry may have been made without it.
-  return [...Map.groupBy(found, ({ entry }) => entry.agentCall).values()].flatMap((same) => {
-    const passedOn = new Set(same.flatMap(({ entry }) => entry.takenOver.map(({ from }) => from)));
-    // Where they took it from each other in turn, either record leads to the other.
-    return same.find(({ from }) => !passedOn.has(from)) ?? same[0] ?? [];
+  // Each session that ever had an agent has an entry of it. A takeover names the session it was from, so the record of the one that took
+  // the agent last leads to every takeover before, and no other entry holds more of them: what became of the agent is asked of that one.
+  return [...Map.groupBy(found, ({ entry }) => entry.agentCall).values()].map((same): LeftAgent => {
+    const { entry, from } = same.reduce((fullest, one) => (one.entry.takenOver.length > fullest.entry.takenOver.length ? one : fullest));
+    return { entry, from: entry.takenOver.at(-1)?.by ?? from };
   }).filter(({ entry }) => isWanted(entry));
 }
