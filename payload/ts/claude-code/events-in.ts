@@ -5,7 +5,7 @@
 import type { AgentStartCall, Call } from "../core/calls.ts";
 import { parseId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { answerEvent } from "../events/answering.ts";
+import { answerEvent, type OnLate } from "../events/answering.ts";
 import type { BionicToolCall, EndedCall, Fields, Requested, ShellReport } from "../events/fields.ts";
 import type { Handlers } from "../events/handler.ts";
 import { type Outcome, undecided } from "../events/outcome.ts";
@@ -230,15 +230,16 @@ export function readEvent<Name extends EventName>(name: Name, given: Members): R
 /**
  * The answer to a call of an event's entrance, and null where the call names no listed event. An entry of the plugin's list calls its
  * entrance with no tool call id, so a call that has one is Claude's, and no handler sees it.
+ * `late` is told of each guardrail that refused because its time was over.
  */
-export async function answerEntrance(call: IncomingCall, handlers: Handlers, clock: Clock, unwanted: AbortSignal): Promise<Answer | null> {
+export async function answerEntrance(call: IncomingCall, handlers: Handlers, clock: Clock, unwanted: AbortSignal, late: OnLate = () => {}): Promise<Answer | null> {
   const name = call.tool;
   if (!isEventName(name)) return null;
   if (call.id !== null) return { text: wordingOfMessage({ message: "event-entrance-called", facts: {} }), failed: true };
   const outcome = async <Name extends EventName>(one: Name): Promise<Outcome> => {
     const read = readEvent(one, call.arguments);
     if (!read.ok) return undecided(one, wordingOfMessage({ message: "event-unread", facts: { missing: read.error.field } }));
-    return answerEvent(one, handlers[one], read.value, clock, unwanted);
+    return answerEvent(one, handlers[one], read.value, clock, unwanted, late);
   };
   return { text: writeAnswer(name, await outcome(name), call.arguments), failed: false };
 }

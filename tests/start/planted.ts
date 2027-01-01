@@ -1,5 +1,5 @@
 // The plugin as it ships, started through the stub by its own declaration, and copies of it with a change planted in one file.
-import { cpSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
@@ -25,8 +25,23 @@ export const instead = (from: string, to: string) => (text: string): string => t
 /** The path on which the Bun that runs this test is found, as the declaration asks for it. */
 export const WITH_BUN = `${dirname(process.execPath)}:/usr/bin:/bin`;
 
-/** A session with this plugin in a project of its own. */
-export function session(plugin: string = SHIPPED, setting: Partial<Setting> = {}): ClaudeCode {
-  const project = realpathSync(mkdtempSync(join(tmpdir(), "project-")));
-  return claudeCode({ plugin, project, ...setting, env: { PATH: WITH_BUN, ...setting.env } });
+/** A project with a git folder, and the folder of a Claude Code that has run before. */
+export interface World {
+  readonly project: string;
+  readonly git: string;
+  readonly claudeHome: string;
+}
+export function world(): World {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "world-")));
+  const [project, claudeHome] = [join(top, "project"), join(top, "claude")];
+  const git = join(project, ".git");
+  for (const folder of [join(git, "objects"), join(git, "refs"), claudeHome]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(git, "HEAD"), "ref: refs/heads/main\n");
+  writeFileSync(join(claudeHome, "history.jsonl"), "");
+  return { project, git, claudeHome };
+}
+
+/** A session with this plugin, in a project of its own where none is given. */
+export function session(plugin: string = SHIPPED, setting: Partial<Setting> = {}, { project, claudeHome }: World = world()): ClaudeCode {
+  return claudeCode({ plugin, project, ...setting, env: { PATH: WITH_BUN, CLAUDE_CONFIG_DIR: claudeHome, ...setting.env } });
 }

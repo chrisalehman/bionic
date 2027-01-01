@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { SERVER } from "../../payload/ts/claude-code/events-in.ts";
 import { isAtLeast, OLDEST_BUN } from "../../payload/ts/system/bun.ts";
 import { reported } from "../support/listed-event.ts";
-import { instead, planted, session, SHIPPED } from "./planted.ts";
+import { modeOf } from "../support/mode-of.ts";
+import { instead, planted, session, SHIPPED, world } from "./planted.ts";
 
 const GUARD = "before-shell-command";
 const needsNewer = (version: string): string => `bionic cannot run, because this is Claude Code ${version} and it needs 2.1.328 or later: ask the user to update Claude Code and then to start it again.`;
@@ -48,6 +49,20 @@ describe("NEEDS", () => {
   test("a Bun too old is told of before a Claude Code too old, since nothing can be said of the rest until it is mended", async () => {
     await using claude = session(planted({ "ts/system/bun.ts": instead(`OLDEST_BUN = "${OLDEST_BUN}"`, 'OLDEST_BUN = "99.0.0"') }), { version: "2.1.1" });
     expect((await reported(claude, GUARD)).reasons.join()).toContain(`this is Bun ${Bun.version}`);
+  });
+
+  test("as the core starts it makes the three places of its store, each its owner's alone", async () => {
+    const one = world();
+    await using claude = session(SHIPPED, {}, one);
+    expect((await reported(claude, GUARD)).reasons.join()).toMatch(RUNS);
+    for (const place of [join(one.git, "bionic-3"), join(one.project, ".bionic/state"), join(one.claudeHome, "bionic-3")]) expect([place, modeOf(place)]).toEqual([place, "700"]);
+  });
+
+  test("a folder the environment does not name is told of by its name there", async () => {
+    for (const [name, env] of [["CLAUDE_PROJECT_DIR", { CLAUDE_PROJECT_DIR: "" }], ["CLAUDE_CONFIG_DIR", { CLAUDE_CONFIG_DIR: "here" }], ["HOME", { CLAUDE_CONFIG_DIR: "", HOME: "" }]] as const) {
+      await using claude = session(SHIPPED, { env });
+      expect((await reported(claude, GUARD)).reasons.map(String)).toEqual([`bionic cannot run, because ${name} holds no whole path in its environment: ask the user to set it and then to start Claude Code again.`]);
+    }
   });
 
   test("versions are compared part by part as numbers", () => {

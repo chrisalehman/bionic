@@ -2,12 +2,12 @@
 // it says in one sentence what is wrong and how it is mended. Everything goes through the stub, by the plugin's own declaration.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { EVENT_NAMES, TABLE } from "../../payload/ts/events/table.ts";
 import type { ClaudeCode } from "../stub/claude-code.ts";
 import { reported } from "../support/listed-event.ts";
-import { instead, planted, session, SHIPPED } from "./planted.ts";
+import { instead, planted, session, SHIPPED, type World, world } from "./planted.ts";
 
 /** The test runner's own, which has no type for what it gives back. */
 const containing: (text: string) => unknown = expect.stringContaining;
@@ -61,6 +61,27 @@ describe("CANNOT-RUN", () => {
     expect(await reported(claude, "before-shell-command")).toMatchObject({ decision: "refused", reasons: [containing("needs 99.0.0 or later")] });
   });
 
+  // ---- a place of the store
+
+  const places: readonly (readonly [string, (one: World) => void, (one: World) => string, string])[] = [
+    ["a folder that may not be written", ({ project }) => chmodSync(project, 0o500), ({ project }) => join(project, ".bionic/state"), "EACCES"],
+    ["a file where a folder is to stand", ({ git }) => writeFileSync(join(git, "bionic-3"), ""), ({ git }) => join(git, "bionic-3"), "what stands there is no folder"],
+    ["a link on the way", ({ project, claudeHome }) => symlinkSync(claudeHome, join(project, ".bionic")), ({ project }) => join(project, ".bionic"), "a link stands there"],
+    ["a git folder that cannot be found", ({ project, git }) => { renameSync(git, join(project, "moved")); writeFileSync(git, "gitdir: gone\n"); }, ({ project }) => join(project, "gone"), "no git folder stands there"],
+    ["a folder of Claude Code's that is not known for it", ({ git, claudeHome }) => { mkdirSync(join(git, "bionic-3")); unlinkSync(join(claudeHome, "history.jsonl")); }, ({ claudeHome }) => join(claudeHome, "bionic-3"), "the folder above it is not known for git's or Claude Code's own"],
+  ];
+  for (const [name, spoil, place, fault] of places) {
+    test(`${name} leaves a core that refuses every closed event and every tool, and names the place`, async () => {
+      const one = world();
+      spoil(one);
+      await using claude = session(SHIPPED, {}, one);
+      const why = `bionic cannot run, because it cannot make or use a folder for its records (${fault}, at ${place(one)}): ask the user to mend that and then to start Claude Code again.`;
+      expect(await outcomes(claude)).toEqual(refusing(why));
+      expect(await claude.send(ANOTHER_TOOL, {}, "toolu_1")).toEqual({ text: why, failed: true });
+      expect(claude.printed()).toBe("");
+    });
+  }
+
   // ---- a file that does not load
 
   const unloaded: readonly (readonly [string, string, (text: string) => string, string])[] = [
@@ -109,7 +130,7 @@ describe("CANNOT-RUN", () => {
     return met;
   }
 
-  test("the entry loads only what it needs to speak before the catch",  () => {
+  test("the entry loads only what it needs to speak before the catch", () => {
     const entry = join(SHIPPED, "ts/main.ts");
     const before = [...loadedWith(entry)].map((path) => relative(join(SHIPPED, "ts"), path)).sort();
     expect(before).toEqual([

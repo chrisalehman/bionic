@@ -18,8 +18,11 @@ const VERSION = /^\d{1,9}(?:\.\d{1,9}){2}(?:[-+][\w.+-]{1,40})?$/;
 /** bionic's own version, which the plugin's declaration carries too once it is released. */
 const BIONIC = "3.0.0";
 
-/** The rest of the program: what it offers and how it answers. */
-export type Program = Pick<Service, "offered" | "answer">;
+/** The rest of the program: what it offers, and how it answers or what it needs and does not have. */
+export interface Program {
+  readonly offered: Service["offered"];
+  readonly answer: Result<Service["answer"], CannotRun>;
+}
 
 /** The entrances alone, for a core whose program did not load: an event can be refused in words only where its entrance is there. */
 const BARE: readonly Offered[] = EVENT_NAMES.map((name) => ({ name, description: "bionic did not load. This is no tool.", arguments: { type: "object" }, offered: "to-events" }));
@@ -36,12 +39,12 @@ export async function serveClaudeCode(load: () => Promise<Program>): Promise<voi
   const bun = checkBun();
   let harness: string | null = null;
 
-  /** The program where it can run. Bun is asked about first, for an old one may be why the rest does not load. */
-  async function ready(): Promise<Result<Program, CannotRun>> {
+  /** What answers, where the core can run. Bun is asked about first, for an old one may be why the rest does not load. */
+  async function ready(): Promise<Program["answer"]> {
     if (!bun.ok) return failed({ why: "old-bun", ...bun.error });
     const program = await loaded;
     if (!program.ok) return program;
-    return harness !== null && isAtLeast(harness, OLDEST_CLAUDE_CODE) ? program : failed({ why: "old-claude-code", found: harness, oldest: OLDEST_CLAUDE_CODE });
+    return harness !== null && isAtLeast(harness, OLDEST_CLAUDE_CODE) ? program.value.answer : failed({ why: "old-claude-code", found: harness, oldest: OLDEST_CLAUDE_CODE });
   }
   let unheard = false;
   // With nobody left to hear an answer there is no more to do: the calls in flight are stopped, as at the end of what is sent.
@@ -59,8 +62,8 @@ export async function serveClaudeCode(load: () => Promise<Program>): Promise<voi
         return program.ok ? program.value.offered() : BARE;
       },
       answer: async (call, unwanted) => {
-        const program = await ready();
-        return program.ok ? program.value.answer(call, unwanted) : refused(call, program.error);
+        const answer = await ready();
+        return answer.ok ? answer.value(call, unwanted) : refused(call, answer.error);
       },
     });
   } catch (fault) {
