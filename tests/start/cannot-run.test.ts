@@ -42,10 +42,10 @@ describe("CANNOT-RUN", () => {
 
   test("the core ends in the middle of a session: the next guardrail starts it again and is answered by it", async () => {
     await using claude = session();
-    const before = await reported(claude, "before-shell-command");
+    const before = await reported(claude, "before-file-write");
     expect(before).toMatchObject({ decision: "refused", entries: [{ came: "answer" }] });
     await claude.endCore();
-    expect(await reported(claude, "before-shell-command")).toEqual(before);
+    expect(await reported(claude, "before-file-write")).toEqual(before);
   });
 
   test("on a Bun that is too old every closed event is refused with the one sentence that says so, and so is a call of any tool", async () => {
@@ -134,7 +134,7 @@ describe("CANNOT-RUN", () => {
     const entry = join(SHIPPED, "ts/main.ts");
     const before = [...loadedWith(entry)].map((path) => relative(join(SHIPPED, "ts"), path)).sort();
     expect(before).toEqual([
-      "claude-code/answers.ts", "claude-code/limits.ts", "claude-code/protocol.ts", "claude-code/serve.ts", "core/ids.ts", "core/result.ts", "core/text/json.ts", "core/time.ts",
+      "claude-code/answers.ts", "claude-code/limits.ts", "claude-code/protocol.ts", "claude-code/serve.ts", "core/ids.ts", "core/result.ts", "core/text/json.ts", "core/text/paragraphs.ts", "core/time.ts", "core/version.ts",
       "events/outcome.ts", "events/table.ts", "formats/shape.ts", "main.ts", "messages/cannot-run.ts", "messages/wording.ts", "system/bun.ts", "system/clock.ts",
     ]);
   });

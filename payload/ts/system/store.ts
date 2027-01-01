@@ -3,7 +3,7 @@
 // is no lock. What stands in a file is the formats' to say: text comes in as they wrote it, and bytes go out for them to read.
 import { constants } from "node:fs";
 import { link, open } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { type Id, type OwnedPath, type OwningFolder, parseId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { digestOf } from "../core/text/digest.ts";
@@ -37,6 +37,15 @@ export function projectKey(folder: string): Result<Id<"project">, Unread> {
   return key;
 }
 
+/**
+ * The two places a project's protected store may stand in. Both are protected at all times, since the one that is not used would be
+ * taken for the store once something stood in it. Where there is no git folder, git's is the one in the folder git would make.
+ */
+export function protectedPlacesOf({ folder, gitFolder, claudeHome }: Project): { readonly inGit: Result<OwningFolder<"protected-store">, NotOwned | Unread>; readonly inHome: Result<OwningFolder<"protected-store">, NotOwned | Unread> } {
+  const key = projectKey(folder);
+  return { inGit: gitFolder.ok ? protectedStore(gitFolder.value ?? join(folder, ".git")) : gitFolder, inHome: key.ok ? protectedStoreInHome(claudeHome, key.value) : key };
+}
+
 const isThere = (owner: OwningFolder): Result<boolean, NotOwned> => {
   const spot = locate({ owner, names: [] });
   return spot.ok ? succeeded(spot.value.facts !== null) : spot;
@@ -48,22 +57,19 @@ const isThere = (owner: OwningFolder): Result<boolean, NotOwned> => {
  * would be looked for in the wrong place and not be found. A project that gets its git folder later keeps the store it has, or a
  * run begun before would be lost.
  */
-export function protectedStoreOf({ folder, gitFolder, claudeHome }: Project): Result<OwningFolder<"protected-store">, NotOwned | Unread> {
+export function protectedStoreOf(project: Project): Result<OwningFolder<"protected-store">, NotOwned | Unread> {
+  const { gitFolder } = project;
   if (!gitFolder.ok) return gitFolder;
-  const inGit = gitFolder.value === null ? null : protectedStore(gitFolder.value);
-  if (inGit !== null) {
-    if (!inGit.ok) return inGit;
-    const there = isThere(inGit.value);
-    if (!there.ok) return there;
-    if (there.value) return inGit;
-  }
-  const key = projectKey(folder);
-  if (!key.ok) return key;
-  const inHome = protectedStoreInHome(claudeHome, key.value);
-  if (inGit === null || !inHome.ok) return inHome;
-  const there = isThere(inHome.value);
-  if (!there.ok) return there;
-  return there.value ? inHome : inGit;
+  const { inGit, inHome } = protectedPlacesOf(project);
+  if (gitFolder.value === null) return inHome;
+  if (!inGit.ok) return inGit;
+  const isInGit = isThere(inGit.value);
+  if (!isInGit.ok) return isInGit;
+  if (isInGit.value) return inGit;
+  if (!inHome.ok) return inHome;
+  const isInHome = isThere(inHome.value);
+  if (!isInHome.ok) return isInHome;
+  return isInHome.value ? inHome : inGit;
 }
 
 /** Makes the three places where they are not there, each its owner's alone. */
