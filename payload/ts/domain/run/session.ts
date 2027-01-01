@@ -47,7 +47,10 @@ const MOST_NAMED = 8;
 /** A run in which nothing was recorded for longer is only counted. */
 const QUIET_AFTER = 7 * DAY;
 
-const latestFirst = (a: OpenRun, b: OpenRun): number => secondsOf(b.lastEntryAt) - secondsOf(a.lastEntryAt) || byBytes(a.run, b.run);
+function latestFirst(a: OpenRun, b: OpenRun): number {
+  const later = secondsOf(b.lastEntryAt) - secondsOf(a.lastEntryAt);
+  return later === 0 ? byBytes(a.run, b.run) : later;
+}
 
 type Told = { readonly active: boolean; readonly open: number; readonly named: readonly string[]; readonly held: readonly string[] };
 /** What a session that directs no open run is told. Null where it directs one, and where none is open. */
