@@ -16,6 +16,7 @@ import { admissionRecord } from "./home-store/admission-record.ts";
 import { coresInUse } from "./home-store/cores-in-use.ts";
 import { liveSession } from "./home-store/live-session.ts";
 import { machineSettings } from "./home-store/machine-settings.ts";
+import { measuredCosts } from "./home-store/measured-costs.ts";
 import { monitorPass } from "./home-store/monitor-pass.ts";
 import { turnRequest } from "./home-store/turn-request.ts";
 import { runRecord } from "./records/run-record.ts";
@@ -33,5 +34,5 @@ export const formats: readonly Format[] = [
   // the state folder
   renderedDocument, monitorPass, turnRequest,
   // the home store
-  admissionRecord, coresInUse, machineSettings, liveSession,
+  admissionRecord, coresInUse, measuredCosts, machineSettings, liveSession,
 ];
