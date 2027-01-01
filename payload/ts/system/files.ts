@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import type { OwnedPath } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { locate, type NotOwned } from "./owned.ts";
-import { codeOf, isSame, standing, type Unread, whereThere } from "./paths.ts";
+import { codeOf, holdsGit, isSame, repositoryOver, standing, type Unread, whereThere } from "./paths.ts";
 
 // ---- reading
 
@@ -80,7 +80,7 @@ export async function makeFolder(at: OwnedPath): Promise<Result<string, NotOwned
 export interface NotRemoved {
   readonly path: string;
   readonly why:
-    /** What is there is, or holds, a git folder bionic did not make, or a worktree of one. */
+    /** The path, which is on the way or in what is to go, holds a git folder bionic did not make, or is a worktree. */
     | "git-folder"
     /** It is not what it was at the first look. */
     | "changed"
@@ -100,7 +100,7 @@ export async function removeOwned(at: OwnedPath, remove: (path: string) => Promi
   const { path, facts } = first.value;
   if (facts === null) return succeeded("was-absent");
   // A run of the sandbox holds the repositories its own tests made.
-  const git = at.owner.kind === "sandbox-run" ? succeeded(null) : await gitFolderOf(at.owner.path, path, facts.isDirectory());
+  const git = at.owner.kind === "sandbox-run" ? succeeded(null) : await repositoryRound(at.owner.path, path, facts.isDirectory());
   if (!git.ok) return failed({ why: "unread", ...git.error });
   if (git.value !== null) return failed({ path: git.value, why: "git-folder" });
 
@@ -119,25 +119,19 @@ function removeWhole(path: string): Promise<void> {
   return rm(path, { recursive: true });
 }
 
-/** The first git folder on the way from an owned folder to a path in it, or in what stands there. */
-async function gitFolderOf(owner: string, path: string, isFolder: boolean): Promise<Result<string | null, Unread>> {
-  for (let on = path; on !== owner; ) {
-    on = dirname(on);
-    const found = await gitFolderIn(on, false);
-    if (!found.ok || found.value !== null) return found;
-  }
-  return isFolder ? gitFolderIn(path, true) : succeeded(null);
+/** The first folder that holds git, on the way from an owned folder to a path in it or in what stands there. */
+async function repositoryRound(owner: string, path: string, isFolder: boolean): Promise<Result<string | null, Unread>> {
+  const over = path === owner ? succeeded(null) : repositoryOver(dirname(path), owner);
+  return !over.ok || over.value !== null || !isFolder ? over : repositoryIn(path);
 }
-async function gitFolderIn(folder: string, deep: boolean): Promise<Result<string | null, Unread>> {
+async function repositoryIn(folder: string): Promise<Result<string | null, Unread>> {
+  const here = holdsGit(folder);
+  if (!here.ok) return here;
+  if (here.value) return succeeded(folder);
   const listed = await whereThere(folder, (at) => readdir(at, { withFileTypes: true }));
   if (!listed.ok) return listed;
-  const inside = listed.value ?? [];
-  const names = new Set(inside.map(({ name }) => name.toLowerCase()));
-  // In a worktree `.git` is a file; a repository with no files of its own is known by what git keeps in it.
-  if (names.has(".git")) return succeeded(join(folder, ".git"));
-  if (["head", "objects", "refs"].every((name) => names.has(name))) return succeeded(folder);
-  for (const one of deep ? inside.filter((each) => each.isDirectory()) : []) {
-    const found = await gitFolderIn(join(folder, one.name), true);
+  for (const one of (listed.value ?? []).filter((each) => each.isDirectory())) {
+    const found = await repositoryIn(join(folder, one.name));
     if (!found.ok || found.value !== null) return found;
   }
   return succeeded(null);

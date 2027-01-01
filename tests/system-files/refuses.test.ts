@@ -146,6 +146,14 @@ describe("REFUSES", () => {
       lay([folder, ...["objects", "refs"].filter((one) => one !== missing).map((one) => join(folder, one))], missing === "HEAD" ? [] : [join(folder, "HEAD")]);
       expect({ missing, said: why(protectedStore(folder)) }).toEqual({ missing, said: "no-proof" });
     }
+    // The three names with one of the wrong kind: a file where git keeps a folder, or the other way.
+    for (const odd of ["HEAD", "objects", "refs"]) {
+      const folder = join(world, "git-odd", odd);
+      const isFolder = (one: string): boolean => (one === "HEAD") === (one === odd);
+      const names = ["HEAD", "objects", "refs"];
+      lay(names.filter(isFolder).map((one) => join(folder, one)), names.filter((one) => !isFolder(one)).map((one) => join(folder, one)));
+      expect({ odd, said: why(protectedStore(folder)) }).toEqual({ odd, said: "no-proof" });
+    }
     expect([why(protectedStore(project)), why(protectedStore(git))]).toEqual(["no-proof", "given"]);
   });
 
@@ -262,9 +270,11 @@ describe("REFUSES", () => {
       ["in it", laid("in", ["deep/.git"]), [DEEP]], ["deep in it", laid("deep", ["deep/run-1/a/b/.git"]), [DEEP]], ["a worktree", laid("worktree", [], ["deep/run-1/.git"]), [DEEP, RUN]],
       ["a repository with no files of its own", laid("bare", ["deep/run-1/host.git/objects", "deep/run-1/host.git/refs"], ["deep/run-1/host.git/HEAD"]), [DEEP]],
       ["in the folder on the way", laid("way", ["deep/.git"]), [DEEP, RUN]], ["in the owned folder", laid("owned", [".git"]), [DEEP, RUN]], ["in the whole", laid("whole", ["a/.git"]), []],
-      ["in other letters", laid("letters", ["deep/.GIT"]), [DEEP]],
     ];
     for (const [name, owner, names] of cases) expect({ name, ...(await asked(at(owner, ...names))) }).toEqual({ name, said: "git-folder", taken: [] });
+    // A name in other letters is git's where the disk takes it for the same, as git itself finds it there.
+    const letters = laid("letters", ["deep/.GIT"]);
+    expect((await asked(at(letters, DEEP))).said).toBe(existsSync(join(letters.path, "deep/.git")) ? "git-folder" : "removed");
     const clean = laid("clean", ["deep/run-1/refs", "deep/run-1/objects"], ["deep/run-1/git", "deep/run-1/a.git"]);
     expect(await asked(at(clean, DEEP))).toEqual({ said: "removed", taken: [join(clean.path, "deep")] });
   });

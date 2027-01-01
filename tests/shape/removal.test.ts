@@ -84,6 +84,34 @@ describe("REMOVAL", () => {
     for (const path of ["payload/ts/system/a.ts", "tools/ts/a.ts", "tests/a.test.ts"]) expect(faults(new Map([[path, text]]))).toEqual([]);
   });
 
+  /**
+   * Where the program makes a folder, or turns an owned path into a path, other than by the files that prove it first. What may
+   * pass is named: `files.ts` makes folders, and it and `owned.ts` alone read where an owned folder is.
+   */
+  function unproved(files: ReadonlyMap<string, string>): readonly string[] {
+    const found: string[] = [];
+    for (const [path, whole] of files) {
+      if (path === FILES) continue;
+      if (/\bmkd(?:ir|temp)\w*\b/.test(code(whole))) found.push(`${path}: makes a folder itself`);
+      if (path !== "payload/ts/system/owned.ts" && /\bowner\s*\.\s*path\b|\.\.\.\s*(?:\w+\s*\.\s*)*names\b/.test(code(whole))) found.push(`${path}: joins an owned path by hand`);
+    }
+    return found;
+  }
+  test("in the program one file makes folders, and no other joins an owned path by hand", () => {
+    const files = sources("payload/ts");
+    expect(files.get(FILES)).toContain("await mkdir(path, {");
+    expect(files.get("payload/ts/system/owned.ts")).toContain("join(start, ...names)");
+    expect(unproved(files)).toEqual([]);
+    const MAKES = "makes a folder itself";
+    const JOINS = "joins an owned path by hand";
+    for (const [text, why] of [
+      ['import { mkdir } from "node:fs";\nawait promisify(mkdir)(folder, { recursive: true });\n', MAKES], ['import { mkdirSync } from "node:fs";\nmkdirSync("a");\n', MAKES],
+      ['import { mkdtemp } from "node:fs/promises";\nawait mkdtemp("a");\n', MAKES], ["const folder = join(owner.path, name);\n", JOINS],
+      ["const folder = join(at.owner.path);\n", JOINS], ["const folder = join(top, ...names);\n", JOINS], ["const folder = [top, ...gh.folder.names].join(\"/\");\n", JOINS],
+    ] as const) expect(unproved(new Map([["payload/ts/system/a.ts", text]]))).toEqual([`payload/ts/system/a.ts: ${why}`]);
+    expect(unproved(new Map([["payload/ts/system/a.ts", "// mkdir is not called here\nconst made = await makeFolder({ owner, names: [...others] });\n"]]))).toEqual([]);
+  });
+
   /** What is wrong with a test that hands the removal a recorder: it must stand, and be able to remove nothing. */
   function recorderFaults(section: string, text: string): readonly string[] {
     if (!text.includes(`\ndescribe("${section}", `)) return [`§ ${section} is not there`];

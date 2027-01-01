@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fixedName, type FixedName, type Id, type OwnedPath, type OwningFolder, parseId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { readEnvironment } from "./environment.ts";
-import { codeOf, holds, resolved, standing } from "./paths.ts";
+import { codeOf, holds, keptByGit, resolved, standing } from "./paths.ts";
 
 export type OwningKind = "protected-store" | "state-folder" | "home-store" | "worktrees" | "sandbox-run";
 
@@ -70,24 +70,25 @@ export const sandboxStart = (run: string): Result<OwningFolder<"sandbox-run">, N
 
 // ---- what proves the folder a kind stands under
 
-const isThere = (path: string, kind: "file" | "folder"): boolean => {
+const isFile = (path: string): boolean => {
   const one = standing(path);
-  return one.ok && one.value !== null && (kind === "file" ? one.value.isFile() : one.value.isDirectory());
+  return one.ok && one.value?.isFile() === true;
 };
-/** By the three things git itself asks for. */
+/** By the three things git itself asks for, each what git makes of it: what only has their names is no proof. */
 function isGitFolder(folder: string): boolean {
-  return isThere(join(folder, "HEAD"), "file") && isThere(join(folder, "objects"), "folder") && isThere(join(folder, "refs"), "folder");
+  const kept = keptByGit(folder);
+  return kept.ok && kept.value !== null && kept.value.head.isFile() && kept.value.objects.isDirectory() && kept.value.refs.isDirectory();
 }
 /** By files only Claude Code writes. Its settings prove nothing: a person writes those, and other programs have files of that name. */
 function isClaudeHome(folder: string): boolean {
-  return [".claude.json", ".credentials.json", "history.jsonl", "plugins/installed_plugins.json", "plugins/known_marketplaces.json"].some((name) => isThere(join(folder, name), "file"));
+  return [".claude.json", ".credentials.json", "history.jsonl", "plugins/installed_plugins.json", "plugins/known_marketplaces.json"].some((name) => isFile(join(folder, name)));
 }
 /** A project is the folder Claude Code was started in, and may be any. The names below it are bionic's own. */
 function isAnyFolder(): boolean {
   return true;
 }
 function isSandboxRun(folder: string): boolean {
-  return basename(folder).startsWith(SANDBOX_RUN) && isThere(sandboxMark(folder), "file");
+  return basename(folder).startsWith(SANDBOX_RUN) && isFile(sandboxMark(folder));
 }
 
 // ---- the proof

@@ -10,7 +10,7 @@ import { fixedName, type OwningFolder } from "../../payload/ts/core/ids.ts";
 import type { Result } from "../../payload/ts/core/result.ts";
 import { makeFolder, readBytes, readText, removeOwned, replaceFile } from "../../payload/ts/system/files.ts";
 import { homeStore, SANDBOX_RUN, sandboxMark, sandboxStart, stateFolder, worktreesFolder } from "../../payload/ts/system/owned.ts";
-import { holds, resolved } from "../../payload/ts/system/paths.ts";
+import { holds, holdsGit, repositoryOver, resolved } from "../../payload/ts/system/paths.ts";
 
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "real-")));
 const fresh = (): string => mkdtempSync(join(TMP, "a-"));
@@ -213,5 +213,17 @@ describe("REAL", () => {
     expect(asked("ONE", "one/two")).toBe(ignoresCase);
     renameSync(join(folder, "one"), join(folder, "three"));
     expect(asked("one", "three/two")).toBe(false);
+  });
+  test("git is in a folder by a `.git` of any kind, or by the three things it keeps, and the nearest such folder above is the one named", () => {
+    const folder = fresh();
+    for (const name of ["tree/.git", "tree/deep/in", "own/objects", "own/refs", "own/in", "part/HEAD", "part/refs", "shut"]) mkdirSync(join(folder, name), { recursive: true });
+    for (const name of ["tree/deep/.git", "own/HEAD"]) writeFileSync(join(folder, name), "");
+    const asked = (name: string): boolean => valueOf(holdsGit(join(folder, name)));
+    expect(["tree", "tree/deep", "own", "part", "tree/deep/in", "none"].map(asked)).toEqual([true, true, true, false, false, false]);
+    const over = (name: string, top?: string): string | null => valueOf(repositoryOver(join(folder, name), top));
+    expect([over("tree/deep/in"), over("own/in"), over("own"), over("part"), over("own/in", join(folder, "own/in"))]).toEqual([join(folder, "tree/deep"), join(folder, "own"), join(folder, "own"), null, null]);
+    chmodSync(join(folder, "shut"), 0);
+    expect(repositoryOver(join(folder, "shut"))).toEqual({ ok: false, error: { path: join(folder, "shut/.git"), code: "EACCES" } });
+    chmodSync(join(folder, "shut"), 0o700);
   });
 });

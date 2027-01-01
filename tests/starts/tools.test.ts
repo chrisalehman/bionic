@@ -6,8 +6,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { OwningFolder } from "../../payload/ts/core/ids.ts";
 import { askHost, COMMANDS } from "../../payload/ts/system/gh.ts";
+import { homeStore } from "../../payload/ts/system/owned.ts";
 import { ownIds, readProcesses } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import { start } from "../../payload/ts/system/start.ts";
@@ -62,7 +62,10 @@ describe("TOOLS", () => {
     for (const tool of ["awk", "sed", "grep", "tr", "jq", "perl", "ps", "cat", "sh", "gh"]) writeFileSync(join(bin, tool), `#!/bin/sh\n: > '${witnesses}/${tool}'\n`, { mode: 0o755 });
     process.env["PATH"] = `${bin}:${PATH}`;
     const home = fresh();
-    const folder = { owner: JSON.parse(JSON.stringify({ kind: "test", path: home })) as OwningFolder, names: [] };
+    writeFileSync(join(home, ".claude.json"), "{}");
+    const store = homeStore(home);
+    if (!store.ok) throw new Error(`no store: ${store.error.why}`);
+    const folder = { owner: store.value, names: [] };
     const { program } = ghStandIn([{ to: ["pr", "list"], out: "[]" }]);
 
     expect(await askHost({ program, folder, account: null }, COMMANDS.findPullRequest({ host: "host.invalid", owner: "a", name: "b" }, { head: "c", base: "main" }), deadlineIn(20_000))).toEqual({ ok: true, value: null });

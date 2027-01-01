@@ -65,3 +65,33 @@ export function holds(folder: string, path: string): boolean {
   }
   return false;
 }
+
+// ---- whose folder is git's
+
+/** The three things by which git knows a folder for its own, whatever each is, or null where one is not there. */
+export function keptByGit(folder: string): Result<{ readonly head: Stats; readonly objects: Stats; readonly refs: Stats } | null, Unread> {
+  const [head, objects, refs] = [standing(join(folder, "HEAD")), standing(join(folder, "objects")), standing(join(folder, "refs"))];
+  if (!head.ok) return head;
+  if (!objects.ok) return objects;
+  if (!refs.ok) return refs;
+  return succeeded(head.value === null || objects.value === null || refs.value === null ? null : { head: head.value, objects: objects.value, refs: refs.value });
+}
+
+/** Whether git, standing here, would take this folder for a repository's: by the `.git` in it, which in a worktree is a file, or as one itself, which needs no `.git`. */
+export function holdsGit(folder: string): Result<boolean, Unread> {
+  const inside = standing(join(folder, ".git"));
+  if (!inside.ok) return inside;
+  if (inside.value !== null) return succeeded(true);
+  const kept = keptByGit(folder);
+  return kept.ok ? succeeded(kept.value !== null) : kept;
+}
+
+/** The nearest folder that holds git, from this one up to `top` with both asked, or null. The path is a resolved one. */
+export function repositoryOver(path: string, top = "/"): Result<string | null, Unread> {
+  for (let folder = path; ; folder = dirname(folder)) {
+    const found = holdsGit(folder);
+    if (!found.ok) return found;
+    if (found.value) return succeeded(folder);
+    if (folder === top || folder === dirname(folder)) return succeeded(null);
+  }
+}
