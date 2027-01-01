@@ -1,2 +1,5 @@
 // The rules on what a step asks before it is taken and what the principal has ruled.
-export const rules = [] as const;
+import { approvalRules } from "./approval-rules.ts";
+import { stepRules } from "./condition-rules.ts";
+
+export const rules = [...stepRules, ...approvalRules] as const;
