@@ -35,10 +35,18 @@ const LINE_END = /\r\n|\r|\n/;
 const CODE_EDGE = /^[ \t]*```/;
 const HEADING = /^(#+)[ \t]+(.*)$/;
 
-function linesOf(text: string): readonly string[] {
-  const lines = text.split(LINE_END);
+/** Every line of a text in Markdown, and the line where a block of code begins that goes on to the end. Null where each is closed. */
+export function bodyOf(text: string): { readonly lines: readonly BodyLine[]; readonly codeNotClosed: number | null } {
+  const lines: BodyLine[] = [];
+  let codeFrom: number | null = null;
+  for (const [at, one] of text.split(LINE_END).entries()) {
+    const line = at + 1;
+    const edge = CODE_EDGE.test(one);
+    lines.push({ is: edge || codeFrom !== null ? "code" : "prose", line, text: one });
+    if (edge) codeFrom = codeFrom === null ? line : null;
+  }
   // What follows the last line end is a line only where there is something.
-  return lines.at(-1) === "" ? lines.slice(0, -1) : lines;
+  return { lines: lines.at(-1)?.text === "" ? lines.slice(0, -1) : lines, codeNotClosed: codeFrom };
 }
 
 /** Reads a document. Its one error beside the system's own is that its bytes are no text. */
@@ -48,21 +56,16 @@ export function readWrittenDocument<E>(contents: Contents<E>): Result<ValueRead<
   const text = textOf(contents.value);
   if (text === null) return failed({ why: "damaged", format: "document", how: "not-text" });
 
-  const lines = linesOf(text);
-  const { head, faults: ofHead } = readHead(lines);
+  const { lines, codeNotClosed } = bodyOf(text);
+  const { head, faults: ofHead } = readHead(lines.map((one) => one.text));
   const before: BodyLine[] = [];
   const sections: (Section & { readonly lines: BodyLine[] })[] = [];
-  let codeFrom: number | null = null;
-  for (const [at, one] of lines.entries()) {
-    const line = at + 1;
-    const edge = CODE_EDGE.test(one);
-    const code = edge || codeFrom !== null;
-    if (edge) codeFrom = codeFrom === null ? line : null;
-    const [, marks, title] = (code ? null : HEADING.exec(one)) ?? [];
-    if (marks !== undefined && title !== undefined) sections.push({ line, level: marks.length, title: trimmed(title), lines: [] });
-    else (sections.at(-1)?.lines ?? before).push({ is: code ? "code" : "prose", line, text: one });
+  for (const one of lines) {
+    const [, marks, title] = (one.is === "code" ? null : HEADING.exec(one.text)) ?? [];
+    if (marks !== undefined && title !== undefined) sections.push({ line: one.line, level: marks.length, title: trimmed(title), lines: [] });
+    else (sections.at(-1)?.lines ?? before).push(one);
   }
-  const faults: readonly DocumentFault[] = codeFrom === null ? ofHead : [...ofHead, { line: codeFrom, how: "code-not-closed" }];
+  const faults: readonly DocumentFault[] = codeNotClosed === null ? ofHead : [...ofHead, { line: codeNotClosed, how: "code-not-closed" }];
   return succeeded({ found: true, value: { head, before, sections, faults: faults.toSorted((a, b) => a.line - b.line) } });
 }
 

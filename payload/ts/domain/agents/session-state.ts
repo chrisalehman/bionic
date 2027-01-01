@@ -54,13 +54,13 @@ function inOrder(session: SessionId, records: KeptOfSessions["records"]): readon
 }
 
 /** An agent's entry after one more entry about it. Only a message opens it again once it is closed. */
-function after(one: AgentEntry, { at, entry }: SessionEntry): AgentEntry {
+function after(one: AgentEntry, { at, session, entry }: SessionEntry): AgentEntry {
   switch (entry.kind) {
     case "agent-entry-closed": return { ...one, state: { is: entry.how, at } };
     case "agent-entry-opened-again": return { ...one, state: { is: one.joined === null ? "starting" : "working" } };
     case "agent-time-extended": return { ...one, moreTime: [...one.moreTime, { at, agentCall: entry.agentCall, minutes: entry.minutes, reason: entry.reason }] };
     case "agent-files-added": return { ...one, moreFiles: [...one.moreFiles, { at, agentCall: entry.agentCall, files: entry.files, reason: entry.reason }] };
-    case "agent-adopted": return { ...one, takenOver: [...one.takenOver, { at, agentCall: entry.agentCall, from: entry.from, reason: entry.reason }] };
+    case "agent-adopted": return { ...one, takenOver: [...one.takenOver, { at, by: session, agentCall: entry.agentCall, from: entry.from, reason: entry.reason }] };
     default: return one;
   }
 }
