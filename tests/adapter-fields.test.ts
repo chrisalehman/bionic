@@ -158,14 +158,14 @@ describe("FIELDS", () => {
   });
 
   test("the four events that carry no tool call id are read and answered", async () => {
-    const without = ["prompt-submitted", "command-page-expanded", "permission-request", "turn-end"] as const;
+    const without = ["agent-turn-end", "permission-request", "command-page-expanded", "session-start-again"] as const;
     const reached: string[] = [];
     const handlers = {
       ...HANDLERS,
-      "prompt-submitted": async ({ session }: EventInput<"prompt-submitted">) => { reached.push(session); return SILENT; },
+      "agent-turn-end": async ({ session }: EventInput<"agent-turn-end">) => { reached.push(session); return SILENT; },
       "command-page-expanded": async ({ session }: EventInput<"command-page-expanded">) => { reached.push(session); return SILENT; },
       "permission-request": async ({ session }: EventInput<"permission-request">) => { reached.push(session); return "allowed" as const; },
-      "turn-end": async ({ session }: EventInput<"turn-end">) => { reached.push(session); return SILENT; },
+      "session-start-again": async ({ session }: EventInput<"session-start-again">) => { reached.push(session); return SILENT; },
     };
     const said: unknown[] = [];
     for (const name of without) {
@@ -174,7 +174,7 @@ describe("FIELDS", () => {
       said.push((await answerEntrance({ tool: name, arguments: given, id: null }, handlers, clock, wanted))?.text);
     }
     expect(reached).toEqual(without.map(() => SESSION));
-    expect(said).toEqual(["{}", "{}", "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\"}}}", "{}"]);
+    expect(said).toEqual(["{}", "{\"hookSpecificOutput\":{\"hookEventName\":\"PermissionRequest\",\"decision\":{\"behavior\":\"allow\"}}}", "{}", "{}"]);
   });
 
   test("the session is the one the event names, whatever the environment says", () => {
