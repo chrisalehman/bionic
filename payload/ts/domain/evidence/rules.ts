@@ -1,14 +1,24 @@
 // The rules on what has been shown: evidence and what it proves, a criterion with its test and its state, walks, reviews with their
 // findings and causes, and what a test run showed.
-import type { Id } from "../../core/ids.ts";
-import { chooses, refuses, tells } from "../../core/rule.ts";
+import type { Id, TaskId } from "../../core/ids.ts";
+import { asks, chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
-import { criterionState, isSameTest, type NamedTest, testInForce } from "./criterion.ts";
+import type { Role } from "../agents/types.ts";
+import type { ReviewQuestion } from "../plan/types.ts";
+import { criterionResultIn, criterionState, isSameTest, type NamedTest, testInForce } from "./criterion.ts";
 import { figureIn, isSameTarget, isTargetAlone, meets, targetIn } from "./figures.ts";
+import {
+  type AskedReview, causeFault, type Fault, headFault, refutedByNoCause, resultFault, type ReviewAsRead, type ReviewScope, unanswered, type WrittenCommit,
+} from "./review-page.ts";
+import {
+  type Branch, causeName, causeState, confirmsTheTest, dealtQuestions, fullReadings, isThePrincipals, type NextForAReview, nextForAReview, passesAreSpent, questionState, type QuestionState,
+  type Reading, type RecordedCause, type Refutation, resultNow, type ReviewLoop, standingCauses, type StandingCause, standingRefutations, type WaitingReview, type Waits, wordOfTheEvidenceReview,
+  wordOwed,
+} from "./reviews.ts";
 import {
   type EndOfShellCall, FAILING_COMMAND, headState, type HeadState, type MadeTestRun, type NamedTestRun, resultOf, showsAFailure, testRunAt, testRunEvidence,
 } from "./test-runs.ts";
-import type { Criterion, CriterionState, EvidenceName, TestTier } from "./types.ts";
+import type { Criterion, CriterionState, EvidenceName, Resolution, Severity, TestTier } from "./types.ts";
 
 // ---- the file that is given as evidence
 
@@ -381,11 +391,6 @@ const stateOfACriterion = chooses({
 
 // ---- the page of a walk
 
-/** What a walk can say of a criterion. */
-const WALK_RESULTS: ReadonlySet<string> = new Set(["confirmed", "refuted", "unverifiable", "waived"]);
-/** The first word says it, and what stands after it is the walker's to add. */
-const isWalkResult = (words: string): boolean => WALK_RESULTS.has(/[a-z]+/i.exec(words)?.[0].toLowerCase() ?? "");
-
 /** The record of a walk, as it was read. */
 export interface WalkPage {
   readonly file: string;
@@ -421,14 +426,14 @@ const walkRecordHasItsForm = refuses({
     for (const { criterion, result } of page.rows) {
       if (isBlank(criterion) || isBlank(result)) return fault("empty-cell", criterion);
       if (seen.has(criterion)) return fault("criterion-twice", criterion);
-      if (!isWalkResult(result)) return fault("no-result", `${criterion}: ${result}`);
+      if (criterionResultIn(result) === null) return fault("no-result", `${criterion}: ${result}`);
       seen.add(criterion);
     }
     if (seen.size === 0) return fault("no-row");
     const last = page.wholes.at(-1) ?? "";
     if (isBlank(last)) return fault("no-whole-result");
     if (page.wholes.length > page.tables) return fault("more-results-than-tables", String(page.wholes.length));
-    return isWalkResult(last) ? null : fault("no-result", last);
+    return criterionResultIn(last) === null ? fault("no-result", last) : null;
   },
 });
 
@@ -614,6 +619,601 @@ const headPassesItsFullTestRun = refuses({
   },
 });
 
+// ---- the page of a review
+
+/** A page that is given as a review, and what its reviewer was asked. */
+export interface GivenReview {
+  readonly page: ReviewAsRead;
+  readonly asked: AskedReview;
+}
+type PageFacts<Why extends string> = { readonly file: string; readonly fault: Why; readonly of: string; readonly says: string; readonly against: string };
+const pageFacts = <Why extends string>({ file }: ReviewAsRead, found: Fault<Why> | null): PageFacts<Why> | null => (found === null ? null : { file, ...found });
+
+const reviewRecordSaysWhatItRead = refuses({
+  name: "review-record-says-what-it-read",
+  decides: "The record of a review says which commits were read, by which question, in which scope and with what result, each once, and a later reading starts where the one before it ended.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ page, asked }: GivenReview) => pageFacts(page, headFault(page, asked)),
+});
+
+const structureReviewAnswersEveryCheck = refuses({
+  name: "structure-review-answers-every-check",
+  decides: "A structure review answers every check of its page and every call its brief lists, each with the reason.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ page, asked }: GivenReview): { readonly file: string; readonly checks: readonly string[]; readonly calls: readonly string[] } | null => {
+    const open = unanswered(page, asked);
+    return open.checks.length === 0 && open.calls.length === 0 ? null : { file: page.file, ...open };
+  },
+});
+
+const reviewCauseIsToldWhole = refuses({
+  name: "review-cause-is-told-whole",
+  decides: "A review that rates causes counts them, and tells of each its severity, its reach, where it is seen, who meets it, whether an agent could do it by mistake and what goes wrong for a person.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ page, asked }: GivenReview) => pageFacts(page, asked.rates ? causeFault(page) : null),
+});
+
+const reviewResultFollowsFromWhatItFound = refuses({
+  name: "review-result-follows-from-what-it-found",
+  decides: "The result of a review is the one its own checks and causes give: one that rates causes flags where it found any and passes where it found none.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ page, asked }: GivenReview) => pageFacts(page, resultFault(page, asked)),
+});
+
+const refutedCriterionHasItsCause = refuses({
+  name: "refuted-criterion-has-its-cause",
+  decides: "An evidence review that says a criterion is refuted names the cause that shows it, for a criterion is met again only when its cause is fixed.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ page, asked }: GivenReview): { readonly file: string; readonly criteria: readonly string[] } | null => {
+    const criteria = refutedByNoCause(page, asked);
+    return criteria.length === 0 ? null : { file: page.file, criteria };
+  },
+});
+
+// ---- recording a review
+
+const evidenceReviewFollowsTheWalk = refuses({
+  name: "evidence-review-follows-the-walk",
+  decides: "The evidence of a run is reviewed after its walks, so each walk the plan asks for is recorded first.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ question, walksOwed }: { readonly question: ReviewQuestion; readonly walksOwed: readonly TaskId[] }): { readonly walks: readonly string[] } | null =>
+    question === "evidence" && walksOwed.length > 0 ? { walks: walksOwed } : null,
+});
+
+/** The agent a review is given for, by everything the lists and the record hold of an agent of that name. */
+export interface ReviewersOfARecord {
+  readonly question: ReviewQuestion;
+  readonly reviewer: string;
+  readonly known: readonly {
+    readonly role: Role | null;
+    readonly questions: readonly ReviewQuestion[];
+    /** Whether the harness reported its start. */
+    readonly started: boolean;
+  }[];
+}
+/** The roles whose agents review. */
+const REVIEWERS: ReadonlySet<Role | null> = new Set<Role>(["auditor", "critic"]);
+
+const reviewIsOfTheAgentDealtIt = refuses({
+  name: "review-is-of-the-agent-dealt-it",
+  decides: "A review is recorded for a reviewer that was started and was dealt its question, and never for an agent that writes.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ question, reviewer, known }: ReviewersOfARecord): {
+    readonly question: string; readonly reviewer: string; readonly fault: "unknown" | "no-reviewer" | "other-question" | "never-started"; readonly role: string;
+  } | null => {
+    const facts = { question, reviewer };
+    if (known.length === 0) return { ...facts, fault: "unknown", role: "" };
+    const other = known.find(({ role }) => !REVIEWERS.has(role));
+    if (other !== undefined) return { ...facts, fault: "no-reviewer", role: other.role ?? "" };
+    const dealt = known.filter(({ questions }) => questions.includes(question));
+    if (dealt.length === 0) return { ...facts, fault: "other-question", role: "" };
+    return dealt.some(({ started }) => started) ? null : { ...facts, fault: "never-started", role: "" };
+  },
+});
+
+/** The record of a review and the files reviewers were told to write. Every path is whole and with its links followed, so one file has one path. */
+export interface RecordOfAReviewer {
+  readonly file: string;
+  readonly reviewer: string;
+  readonly task: TaskId | null;
+  /** The files its task and its brief name. */
+  readonly named: readonly string[];
+  /** The agents now at work in a living session, with the files named to each. */
+  readonly others: readonly { readonly reviewer: string; readonly task: TaskId | null; readonly named: readonly string[] }[];
+}
+/** A later reading is written beside the first, under its name with a number from 2 on. */
+function isLaterReading(file: string, first: string): boolean {
+  const [, name, number] = /^(.+)-([1-9]\d*)\.md$/.exec(file) ?? [];
+  return name !== undefined && Number(number) >= 2 && `${name}.md` === first;
+}
+
+const reviewRecordIsItsReviewersOwn = refuses({
+  name: "review-record-is-its-reviewers-own",
+  decides: "A review is recorded from the file its reviewer was told to write, or from a later reading beside it.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ file, reviewer, named }: RecordOfAReviewer): { readonly file: string; readonly reviewer: string; readonly named: readonly string[] } | null =>
+    named.some((one) => one === file || isLaterReading(file, one)) ? null : { file, reviewer, named },
+});
+
+const reviewRecordIsOneReviewers = refuses({
+  name: "review-record-is-one-reviewers",
+  decides: "No two reviewers write one record: a file that another agent at work was told to write is not recorded as this one's review.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ file, reviewer, task, others }: RecordOfAReviewer): { readonly file: string; readonly other: string } | null => {
+    const other = others.find((one) => one.reviewer !== reviewer && (task === null || one.task !== task) && one.named.includes(file));
+    return other === undefined ? null : { file, other: other.reviewer };
+  },
+});
+
+/** The range a review read, as git knows it. */
+export interface ReviewedRange {
+  readonly file: string;
+  readonly question: ReviewQuestion;
+  readonly scope: ReviewScope;
+  readonly from: WrittenCommit;
+  readonly to: WrittenCommit;
+  /** Whether the head of the working branch holds the last commit read. */
+  readonly onTheBranch: boolean;
+  /** Whether the last commit read holds the first. */
+  readonly ofOneHistory: boolean;
+  readonly head: Id<"commit">;
+  /** The commit the run began from: as the plan writes it, and the commit that is. */
+  readonly base: { readonly written: string | null; readonly commit: Id<"commit"> | null };
+  /** The last commit of the newest reading of the question, or the commit of a later waiver. Null where there is neither: the run's start stands for it then. */
+  readonly readTo: { readonly is: "review" | "waiver"; readonly commit: Id<"commit"> } | null;
+  /** Whether what was read starts at that commit, or before it. */
+  readonly startsInTime: boolean;
+  /** Whether it starts where the run began, or before that. */
+  readonly startsAtTheBase: boolean;
+}
+
+const reviewReadsTheWorkingBranch = refuses({
+  name: "review-reads-the-working-branch",
+  decides: "A review reads a range of commits of the working branch: both ends are commits, the branch holds the last and the last holds the first.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: ["head"],
+  decide: ({ file, from, to, onTheBranch, ofOneHistory, head }: ReviewedRange): {
+    readonly file: string; readonly commit: string; readonly fault: "end-unknown" | "end-elsewhere" | "start-unknown" | "start-elsewhere"; readonly head: string;
+  } | null => {
+    if (to.commit === null) return { file, commit: to.written, fault: "end-unknown", head };
+    if (!onTheBranch) return { file, commit: to.commit, fault: "end-elsewhere", head };
+    if (from.commit === null) return { file, commit: from.written, fault: "start-unknown", head };
+    return ofOneHistory ? null : { file, commit: from.commit, fault: "start-elsewhere", head };
+  },
+});
+
+const reviewsStartFromAKnownCommit = refuses({
+  name: "reviews-start-from-a-known-commit",
+  decides: "The first review of a question, and every review of the whole, is held against the commit the plan says the run began from, which is a commit of this repository.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ file, question, scope, readTo, base }: ReviewedRange): { readonly file: string; readonly question: string; readonly scope: ReviewScope; readonly written: string } | null =>
+    base.commit === null && (readTo === null || scope === "whole") ? { file, question, scope, written: base.written ?? "" } : null,
+});
+
+const reviewLeavesNothingUnread = refuses({
+  name: "review-leaves-nothing-unread",
+  decides: "A review starts where the last one of its question ended, where the principal last waived the question, or where the run began, or before that, so that nothing between is read by nobody.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ file, question, from, to, readTo, base, startsInTime }: ReviewedRange): {
+    readonly file: string; readonly question: string; readonly from: string; readonly to: string; readonly since: "review" | "waiver" | "start"; readonly commit: string;
+  } | null => {
+    const since = readTo ?? (base.commit === null ? null : { is: "start" as const, commit: base.commit });
+    return since === null || startsInTime ? null : { file, question, from: from.commit ?? from.written, to: to.commit ?? to.written, since: since.is, commit: since.commit };
+  },
+});
+
+const wholeReviewReadsFromTheStart = refuses({
+  name: "whole-review-reads-from-the-start",
+  decides: "A review that says it read the whole starts where the run began, or before that.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ file, scope, from, base, startsAtTheBase }: ReviewedRange): { readonly file: string; readonly from: string; readonly base: string } | null =>
+    scope !== "whole" || base.commit === null || startsAtTheBase ? null : { file, from: from.commit ?? from.written, base: base.commit },
+});
+
+/** A page that is recorded, where the record already names its file. */
+export interface ReviewRecordedAgain {
+  readonly file: string;
+  readonly from: WrittenCommit;
+  readonly to: Id<"commit">;
+  /** The commit the file was last recorded for. Null where it was not. */
+  readonly recordedFor: Id<"commit"> | null;
+  /** Whether something was decided of one of its causes. */
+  readonly decided: boolean;
+}
+
+/** What was decided names a cause by the file's digest and its number, so a page that changes under a decision would change what was decided. */
+const reviewGoesOnWhereItEnded = refuses({
+  name: "review-goes-on-where-it-ended",
+  decides: "A review that is recorded already is recorded again only for a later reading that starts where it ended, and no more for the same commit once one of its causes was decided.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ file, from, to, recordedFor, decided }: ReviewRecordedAgain): {
+    readonly file: string; readonly fault: "starts-elsewhere" | "decided-already"; readonly recorded: string; readonly from: string; readonly to: string;
+  } | null => {
+    const facts = { file, recorded: recordedFor ?? "", from: from.commit ?? from.written, to };
+    if (recordedFor !== null && recordedFor !== to) return from.commit === recordedFor ? null : { ...facts, fault: "starts-elsewhere" };
+    return decided ? { ...facts, fault: "decided-already" } : null;
+  },
+});
+
+const questionIsReadInFullTwice = refuses({
+  name: "question-is-read-in-full-twice",
+  decides: "A question is read in full twice, and after that over its fixes alone. Each pass the principal grants admits one more full reading.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ question, file, earlier, reading, granted }: {
+    readonly question: ReviewQuestion; readonly file: string; readonly granted: number;
+    readonly earlier: readonly Pick<Reading, "from" | "commit">[]; readonly reading: Pick<Reading, "from" | "commit">;
+  }): { readonly question: string; readonly file: string; readonly made: number; readonly atMost: number } | null => {
+    const full = fullReadings(earlier, reading, granted);
+    return full === null || full.made <= full.atMost ? null : { question, file, ...full };
+  },
+});
+
+// ---- a cause and what is decided of it
+
+const causeIsOfARecordedReview = refuses({
+  name: "cause-is-of-a-recorded-review",
+  decides: "What is decided of a cause names one that a recorded review holds. A criterion stands in its place only where a review refuted it and named no cause.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ file, named, recorded, held, laterReading, refuted }: {
+    readonly file: string;
+    /** The number of the cause, or the criterion. */
+    readonly named: number | string;
+    /** Whether the record names the file, with the digest it has. */
+    readonly recorded: boolean;
+    readonly held: readonly number[];
+    /** Whether the page holds a later reading that is not recorded. */
+    readonly laterReading: boolean;
+    /** The criteria the review refutes that still stand refuted, each with the cause that shows it. */
+    readonly refuted: readonly { readonly criterion: string; readonly cause: number | null }[];
+  }): { readonly file: string; readonly named: string; readonly fault: "not-recorded" | "no-such-cause" | "later-reading" | "not-refuted" | "has-a-cause"; readonly held: readonly string[] } | null => {
+    const facts = { file, named: String(named), held: held.map(String) };
+    if (!recorded) return { ...facts, fault: "not-recorded" };
+    if (typeof named === "number") return held.includes(named) ? null : { ...facts, fault: laterReading ? "later-reading" : "no-such-cause" };
+    const refutation = refuted.find(({ criterion }) => criterion === named);
+    if (refutation === undefined) return { ...facts, fault: "not-refuted" };
+    return refutation.cause === null ? null : { ...facts, fault: "has-a-cause", held: [String(refutation.cause)] };
+  },
+});
+
+/** What is to be decided of a cause, and by whom. */
+export interface CauseDecision {
+  readonly reading: Pick<Reading, "file">;
+  readonly cause: RecordedCause;
+  readonly by: "orchestrator" | "principal";
+  readonly to: Resolution["resolution"];
+}
+type KeptForThePrincipal = {
+  readonly cause: string;
+  readonly fault: "asked" | "decided" | "gravest" | "by-mistake" | "refutes";
+  /** The decision that asks it, the principal's own decision, or the criteria it refutes. */
+  readonly of: readonly string[];
+};
+
+/** A cause that is fixed harms nobody, so the orchestrator may always have one fixed that the principal has not taken up. */
+const causeIsTheOrchestratorsToDecide = refuses({
+  name: "cause-is-the-orchestrators-to-decide",
+  decides: "The principal alone decides a cause they were asked about or decided already, and alone leaves one unfixed that is of the gravest severity, that an agent could do by mistake, or that refutes a criterion.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ reading, cause, by, to }: CauseDecision): KeptForThePrincipal | null => {
+    const kept = (fault: KeptForThePrincipal["fault"], of: readonly string[] = []): KeptForThePrincipal => ({ cause: causeName(reading, cause), fault, of });
+    if (cause.asked !== null) return kept("asked", [cause.asked]);
+    if (by === "principal") return null;
+    if (cause.resolution !== null && isThePrincipals(cause)) return kept("decided", [cause.resolution.resolution]);
+    if (to === "fix") return null;
+    if (cause.severity === "S1") return kept("gravest");
+    if (cause.byMistake) return kept("by-mistake");
+    return cause.refutes.length > 0 ? kept("refutes", cause.refutes) : null;
+  },
+});
+
+const refutedCriterionIsThePrincipalsToGiveUp = refuses({
+  name: "refuted-criterion-is-the-principals-to-give-up",
+  decides: "A criterion that a review refuted without a cause has nothing to fix, so all that can be decided of it is that it ships not met, and the principal decides that.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ file, criterion, by, to }: Pick<CauseDecision, "by" | "to"> & { readonly file: string; readonly criterion: string }): { readonly file: string; readonly criterion: string } | null =>
+    by === "principal" && to === "defer" ? null : { file, criterion },
+});
+
+/** What is written down for a review, and the words that go with it. */
+export interface WordsOfAReview {
+  readonly what: "waiver" | "decision" | "sentence" | "diagnosis";
+  /** The question or the cause it is for. */
+  readonly of: string;
+  readonly words: string;
+}
+const reviewAnswerHasItsWords = refuses({
+  name: "review-answer-has-its-words",
+  decides: "A review is waived and a cause decided only with the reason, a known limit is told in a sentence, and a diagnosis says why the last fixes missed.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ what, of, words }: WordsOfAReview): { readonly what: WordsOfAReview["what"]; readonly of: string } | null => (isBlank(words) ? { what, of } : null),
+});
+
+/** A task that is linked to a cause by hand. */
+export interface CauseLink {
+  readonly reading: Pick<Reading, "file">;
+  readonly cause: Pick<RecordedCause, "cause">;
+  readonly task: TaskId;
+  /** The tasks of the plan. */
+  readonly tasks: readonly TaskId[];
+  /** The landing that settled the cause by itself. Null where none did. */
+  readonly settledBy: { readonly task: TaskId; readonly commit: Id<"commit"> } | null;
+}
+const linkedTaskIsOfThePlan = refuses({
+  name: "linked-task-is-of-the-plan",
+  decides: "A cause is fixed only by a task of the plan.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ reading, cause, task, tasks }: CauseLink): { readonly cause: string; readonly task: string } | null =>
+    tasks.includes(task) ? null : { cause: causeName(reading, cause), task },
+});
+
+const landedFixIsTakenBackWithAReason = refuses({
+  name: "landed-fix-is-taken-back-with-a-reason",
+  decides: "A cause that the landing of its task settled is opened again only by a decision with its reason, and by no link and no sentence.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ reading, cause, settledBy }: Pick<CauseLink, "reading" | "cause" | "settledBy">): { readonly cause: string; readonly task: string; readonly commit: string } | null =>
+    settledBy === null ? null : { cause: causeName(reading, cause), ...settledBy },
+});
+
+/** A release tells its readers of a cause it leaves as it is, so a cause that is to be fixed has no place to be told in. */
+const knownLimitIsOfACauseLeftUnfixed = refuses({
+  name: "known-limit-is-of-a-cause-left-unfixed",
+  decides: "A sentence for the known limits is given only for a cause that may be released as it is, and for none that is fixed, has its task, or is to be fixed by the principal's word.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ reading, cause, state }: Pick<StandingCause, "cause" | "state"> & { readonly reading: Pick<Reading, "file"> }): {
+    readonly cause: string; readonly fault: "has-its-task" | "the-principal-has-it-fixed" | "fixed";
+  } | null => {
+    const facts = { cause: causeName(reading, cause) };
+    if (cause.resolution?.resolution === "fix" && cause.resolution.task !== null) return { ...facts, fault: "has-its-task" };
+    if (cause.resolution?.resolution === "fix" && isThePrincipals(cause)) return { ...facts, fault: "the-principal-has-it-fixed" };
+    return state === "fixed" && cause.refutes.length === 0 ? { ...facts, fault: "fixed" } : null;
+  },
+});
+
+/** One part of what a fix costs at the least, as it was last measured. */
+export interface FixCost {
+  readonly part: "landing-check" | "full-test-run" | "review";
+  /** Null where it was not measured yet, or could not be read. */
+  readonly seconds: number | null;
+  /** Whether another task already owes it, so that this fix adds nothing. */
+  readonly owed: boolean;
+}
+const principalsDecisionOnACauseIsAsked = asks({
+  name: "principals-decision-on-a-cause-is-asked",
+  decides: "What the principal decides of a cause is recorded only on their yes to that very decision, each time.",
+  appliesTo: "tool",
+  decide: ({ reading, cause, by, to, costs }: CauseDecision & { readonly costs: readonly FixCost[] }): {
+    readonly cause: string; readonly severity: Severity; readonly sentence: string; readonly to: Resolution["resolution"]; readonly refutes: readonly string[];
+    /** At the least, in seconds, over the parts that were measured. */
+    readonly seconds: number;
+    readonly notMeasured: readonly FixCost["part"][];
+    readonly owedAlready: readonly FixCost["part"][];
+  } | null => by !== "principal" ? null : {
+    cause: causeName(reading, cause), severity: cause.severity, sentence: isBlank(cause.sentence) ? cause.title : cause.sentence, to, refutes: cause.refutes,
+    seconds: costs.reduce((sum, { seconds }) => sum + (seconds ?? 0), 0),
+    notMeasured: costs.filter(({ seconds }) => seconds === null).map(({ part }) => part),
+    owedAlready: costs.filter(({ owed }) => owed).map(({ part }) => part),
+  },
+});
+
+// ---- waiving a question, and going round it
+
+/** A question that is to be waived, where it stands and the causes that still count. */
+export interface WaivedQuestion {
+  readonly question: ReviewQuestion;
+  readonly state: QuestionState;
+  readonly causes: readonly StandingCause[];
+}
+const namesOf = (causes: readonly StandingCause[], ...states: readonly StandingCause["state"][]): readonly string[] =>
+  causes.filter(({ state, waived }) => !waived && states.includes(state)).map(({ reading, cause }) => causeName(reading, cause));
+
+const failedReviewIsReleasedOverByADecision = refuses({
+  name: "failed-review-is-released-over-by-a-decision",
+  decides: "A question whose review found something that is to be fixed is not waived. The principal releases over it, by a decision that shows them what was found.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ question, state, causes }: WaivedQuestion): { readonly question: string; readonly file: string; readonly causes: readonly string[] } | null =>
+    state.is === "failing" && state.waits === "fix" ? { question, file: state.by.file, causes: namesOf(causes, "to-fix") } : null,
+});
+
+const waiverSaysWhatItLetsGo = refuses({
+  name: "waiver-says-what-it-lets-go",
+  decides: "A question is waived only once each cause its reviews found is decided, for until then nobody can say what the waiver lets go.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: ({ question, state, causes }: WaivedQuestion): { readonly question: string; readonly causes: readonly string[] } | null =>
+    state.is === "failing" && (state.waits === "decision" || state.waits === "ruling") ? { question, causes: namesOf(causes, "undecided", "asked") } : null,
+});
+
+const diagnosisAnswersARepeatedFailure = refuses({
+  name: "diagnosis-answers-a-repeated-failure",
+  decides: "A diagnosis is recorded where a question failed again after its fixes, and while the question has a pass left. Past the last one the principal is asked, and a question they waived owes none.",
+  appliesTo: "tool",
+  override: "allowed",
+  measuredAfresh: [],
+  decide: (loop: ReviewLoop): {
+    readonly question: string; readonly fault: "no-repeated-failure" | "waived" | "passes-spent" | "passes-full"; readonly file: string; readonly made: number; readonly atMost: number;
+  } | null => {
+    const facts = { question: loop.question, file: loop.again?.reading.file ?? "", made: loop.diagnoses, atMost: loop.atMost };
+    if (loop.again === null) return { ...facts, fault: "no-repeated-failure" };
+    if (passesAreSpent(loop)) return { ...facts, fault: loop.waived ? "waived" : "passes-spent" };
+    return loop.diagnoses >= loop.atMost ? { ...facts, fault: "passes-full" } : null;
+  },
+});
+
+const reviewWaitsOn = tells({
+  name: "review-waits-on",
+  decides: "A question whose review has not passed waits on one thing at a time, which its causes, their tasks and its readings give, and the agent is told which.",
+  appliesTo: "tool",
+  decide: (waiting: WaitingReview & { readonly state: QuestionState }): { readonly question: string; readonly next: NextForAReview["next"]; readonly of: readonly string[] } | null =>
+    waiting.state.is === "covered" ? null : { question: waiting.question, ...nextForAReview(waiting) },
+});
+
+// ---- what holds a release
+
+/** A question of the reviews, at the version that is to be released. What the principal releases over is their waiver of it, which the state holds. */
+export interface ReleasedQuestion extends WaivedQuestion {
+  readonly head: Id<"commit">;
+}
+
+const releaseHoldsNothingUnread = refuses({
+  name: "release-holds-nothing-unread",
+  decides: "A version is released only where each question the plan asks for was read up to it, or waived by the principal.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ question, state, head }: ReleasedQuestion): { readonly question: string; readonly after: string; readonly head: string } | null => {
+    if (state.is === "not-read") return { question, after: "", head };
+    return state.is === "not-covered" && state.owes === "reading" ? { question, after: state.after, head } : null;
+  },
+});
+
+const releaseFollowsNoFailedReview = refuses({
+  name: "release-follows-no-failed-review",
+  decides: "No version is released while a question's review stands failed: its causes are decided and fixed and a later reading passes, or the principal releases over it by a decision.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ question, state, causes }: ReleasedQuestion): { readonly question: string; readonly file: string; readonly waits: Waits; readonly found: readonly string[] } | null => {
+    if (state.is !== "failing") return null;
+    const { by, waits } = state;
+    // What is to be fixed is told as a person would meet it, and a cause that two readings found is told once.
+    const found = waits === "fix"
+      ? [...new Set(causes.filter((one) => one.state === "to-fix" && !one.waived).map(({ cause }) => (isBlank(cause.sentence) ? cause.title : cause.sentence)))]
+      : waits === "confirming-reading" ? [] : namesOf(causes, waits === "decision" ? "undecided" : "asked");
+    return { question, file: by.file, waits, found };
+  },
+});
+
+/** A later reading that is clean decides nothing of an earlier cause and fixes none. What a failed review says of its own causes is not said again. */
+const releaseLeavesNoCauseOpen = refuses({
+  name: "release-leaves-no-cause-open",
+  decides: "No version is released while a cause a review found is not decided, waits on the principal, or is to be fixed and has no landed fix, whatever a later reading of its question came to.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ question, state, causes }: ReleasedQuestion): { readonly question: string; readonly undecided: readonly string[]; readonly asked: readonly string[]; readonly toFix: readonly string[] } | null => {
+    const said = state.is === "failing" ? state.waits : null;
+    const open = {
+      undecided: said === "decision" ? [] : namesOf(causes, "undecided"),
+      asked: said === "ruling" ? [] : namesOf(causes, "asked"),
+      toFix: said === "fix" ? [] : namesOf(causes, "to-fix"),
+    };
+    return open.undecided.length + open.asked.length + open.toFix.length === 0 ? null : { question, ...open };
+  },
+});
+
+// ---- what a review comes to
+
+const questionsOfTheReviews = chooses({
+  name: "questions-of-the-reviews",
+  decides: "Three questions are asked of the work. At double rigor the evidence is read by an auditor and the code by a critic, at single rigor all by a critic. Where the scale asks for it the code is read as a whole too.",
+  appliesTo: "tool",
+  decide: dealtQuestions,
+});
+
+const stateOfACause = chooses({
+  name: "state-of-a-cause",
+  decides: "A cause is fixed once its fix has landed after the reading, asked while a decision puts it to the principal, and otherwise what was last decided of it. The orchestrator's decision ends when the cause changes, the principal's does not.",
+  appliesTo: "tool",
+  decide: ({ cause, commit, branch }: { readonly cause: RecordedCause; readonly commit: Id<"commit">; readonly branch: Branch }) => causeState(cause, commit, branch),
+});
+
+const resultOfAReview = chooses({
+  name: "result-of-a-review",
+  decides: "A review failed while one of its causes is to be fixed, is undecided while one is, and otherwise stands as a flag. One that found no cause keeps the result it gave.",
+  appliesTo: "tool",
+  decide: (reading: Pick<Reading, "result" | "causes">) => resultNow(reading),
+});
+
+const stateOfAReviewQuestion = chooses({
+  name: "state-of-a-review-question",
+  decides: "The newest reading or waiver of a question decides where it stands. A passing reading answers a failed one only where it read the fixes, and what is committed afterwards is covered only where it needs no reading.",
+  appliesTo: "tool",
+  decide: questionState,
+});
+
+const causesThatStand = chooses({
+  name: "causes-that-stand",
+  decides: "Every cause of the newest reading of a scope counts, and of an earlier one each that was not said again, fixed, waived or given up as a known limit.",
+  appliesTo: "tool",
+  decide: standingCauses,
+});
+
+const refutationsThatStand = chooses({
+  name: "refutations-that-stand",
+  decides: "A criterion stays refuted until a later reading, with the fixes and with code since, answers it, and no evidence does.",
+  appliesTo: "tool",
+  decide: ({ readings, causes, branch }: { readonly readings: readonly Reading[]; readonly causes: readonly StandingCause[]; readonly branch: Branch }) => standingRefutations(readings, causes, branch),
+});
+
+const wordOfTheReviewOnACriterion = chooses({
+  name: "word-of-the-review-on-a-criterion",
+  decides: "Beside the state of a criterion stands what the evidence review says of it at the head: refuted while a refutation is unanswered, and otherwise its newest word. No waiver and no evidence changes that word.",
+  appliesTo: "tool",
+  decide: ({ criterion, readings, branch, refutes }: {
+    readonly criterion: string; readonly readings: readonly Reading[]; readonly branch: Branch; readonly refutes: readonly Refutation[];
+  }) => wordOfTheEvidenceReview(criterion, readings, branch, refutes),
+});
+
+const wordOwedOnACriterion = chooses({
+  name: "word-owed-on-a-criterion",
+  decides: "From the reviews on a criterion owes the evidence review's word, and from the release on a word that confirms it, unless the principal waived it or ruled on it. New evidence after a waiver brings the ruling back.",
+  appliesTo: "tool",
+  decide: wordOwed,
+});
+
+const correctionConfirmedByAReview = chooses({
+  name: "correction-confirmed-by-a-review",
+  decides: "A corrected test may show its criterion once an evidence review found the criterion met and named that very test.",
+  appliesTo: "tool",
+  decide: confirmsTheTest,
+});
+
 export const rules = [
   evidenceFileIsNoLink, evidenceFileIsThere, evidenceFileStandsInARecordFolder, releaseCheckEvidenceComesFromItsRun,
   workingBranchHasACommit, evidenceIsOfTheWorkingBranch, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed,
@@ -626,4 +1226,12 @@ export const rules = [
   cutTestNamesWhatTakesItsPlace, testThatTakesItsPlaceWasSeenToFail,
   resultOfATestRun, callThatShowsAFailure, evidenceOfATestRun, testRunOfACommit, stateOfAHead,
   testRunRanToItsEnd, testRunIsOfCommittedCode, passingTestRunNeedsAShownFailure, headPassesItsFullTestRun,
+  reviewRecordSaysWhatItRead, structureReviewAnswersEveryCheck, reviewCauseIsToldWhole, reviewResultFollowsFromWhatItFound, refutedCriterionHasItsCause,
+  evidenceReviewFollowsTheWalk, reviewIsOfTheAgentDealtIt, reviewRecordIsItsReviewersOwn, reviewRecordIsOneReviewers, reviewReadsTheWorkingBranch,
+  reviewsStartFromAKnownCommit, reviewLeavesNothingUnread, wholeReviewReadsFromTheStart, reviewGoesOnWhereItEnded, questionIsReadInFullTwice,
+  causeIsOfARecordedReview, causeIsTheOrchestratorsToDecide, refutedCriterionIsThePrincipalsToGiveUp, reviewAnswerHasItsWords, linkedTaskIsOfThePlan,
+  landedFixIsTakenBackWithAReason, knownLimitIsOfACauseLeftUnfixed, principalsDecisionOnACauseIsAsked, failedReviewIsReleasedOverByADecision, waiverSaysWhatItLetsGo,
+  diagnosisAnswersARepeatedFailure, reviewWaitsOn, releaseHoldsNothingUnread, releaseFollowsNoFailedReview, releaseLeavesNoCauseOpen, questionsOfTheReviews,
+  stateOfACause, resultOfAReview, stateOfAReviewQuestion, causesThatStand, refutationsThatStand, wordOfTheReviewOnACriterion, wordOwedOnACriterion,
+  correctionConfirmedByAReview,
 ] as const;
