@@ -11,7 +11,7 @@ import { closeOutCall } from "../../payload/ts/formats/claims/close-out-call.ts"
 import { pathOf, read, write } from "../../payload/ts/formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { absolutePath, fitted, flag, listOf, members, orNull, type ValueOf, variants, wholeNumber } from "../../payload/ts/formats/shape.ts";
-import { putClaim, putEntry, protectedStoreOf, readKept } from "../../payload/ts/system/store.ts";
+import { makeStore, putClaim, putEntry, protectedStoreOf, readKept } from "../../payload/ts/system/store.ts";
 import { valueOf } from "./value-of.ts";
 
 const order = members({
@@ -26,6 +26,8 @@ const order = members({
     "claim": { writer: wholeNumber },
     /** Claims so many names, one after the other, and waits to be killed. */
     "claim-on": { writer: wholeNumber, names: wholeNumber },
+    /** Makes the three places. */
+    "make": {},
   }),
 });
 export type Order = ValueOf<typeof order>;
@@ -85,6 +87,10 @@ async function main({ project, work }: Order): Promise<void> {
     case "claim-on":
       for (let count = 1; count <= work.names; count += 1) say(`${count} ${valueOf(await putClaim(claimAt(store, count), claimText(work.writer, count)))}`);
       await lines.next();
+      break;
+    case "make":
+      valueOf(await makeStore({ ...project, gitFolder: succeeded(project.gitFolder) }));
+      say("made");
   }
   process.exit(0);
 }

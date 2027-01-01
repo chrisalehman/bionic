@@ -103,10 +103,17 @@ export async function start(program: Program, words: readonly string[], how: { r
 const begin = (argv0: string, { file, env }: Found, words: readonly string[], cwd: string) => spawn(file, words, { argv0, cwd, env, stdio: ["ignore", "pipe", "pipe"] });
 const textOf = (bytes: readonly Buffer[]): RawText => ({ raw: Buffer.concat(bytes).toString() });
 
+/**
+ * git reaches no other repository. It would fetch an object it lacks by itself, from where the repository's own settings say and by the
+ * programs they name, and no command of the list needs that. So it is told to fetch nothing unasked, which git knows from 2.45 on, and
+ * by no transport, which every git knows. No setting of a repository takes either back.
+ */
+const NO_FETCH = { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" } as const;
+
 /** Where the program is, and the whole environment it gets. */
 function prepared(program: Program): { readonly at: string; readonly env: Readonly<Record<string, string>> } {
   if (program === "ps") return { at: "/bin/ps", env: { ...childEnvironment("system"), LC_ALL: "C", TZ: "UTC0" } };
-  if (program === "git") return { at: "git", env: childEnvironment("git") };
+  if (program === "git") return { at: "git", env: { ...childEnvironment("git"), ...NO_FETCH } };
   const { GH_TOKEN, GITHUB_TOKEN, ...others } = childEnvironment("gh");
   const given = { ...(GH_TOKEN === undefined ? {} : { GH_TOKEN }), ...(GITHUB_TOKEN === undefined ? {} : { GITHUB_TOKEN }) };
   const only = program.tokens === "environment" ? given : program.tokens.only === null ? {} : { GH_TOKEN: program.tokens.only };
