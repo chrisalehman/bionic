@@ -39,19 +39,19 @@ export interface TaskStart {
 /** A request for a slot: the cores it is promised where it is let in, and what it was decided on. */
 export interface SlotRequest extends EntryOf<AdmissionEntry, "slot-requested"> {}
 
-/** A slot kept for a start until its agent joins. It lapses where none does. */
+/** A slot kept for a start until its agent joins, or for a heavy command until the cores in use tell of it. It lapses. */
 export interface Reservation {
   readonly is: "reserved";
   readonly request: SlotRequest;
 }
 
-/** One admitted piece of work. Which slots there are is worked out from the entries alone, so every session counts the same. */
+/** What a piece of work holds of the machine, from its request to its end. Which slots there are is worked out from the entries alone, so every session counts the same. */
 export type Slot =
   | Reservation
   | {
     readonly is: "held";
     readonly request: SlotRequest;
-    /** Null where no agent joins: for a heavy command, and for a message, whose request names its agent. */
+    /** Null for a message, whose request names its agent. */
     readonly joined: EntryOf<AdmissionEntry, "reservation-joined"> | null;
   };
 

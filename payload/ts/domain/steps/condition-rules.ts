@@ -4,7 +4,7 @@ import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, type FactsShape, refuses, type RefusingRule, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { QuestionState, wordOwed } from "../evidence/reviews.ts";
-import type { CommitsSince, HeadState } from "../evidence/test-runs.ts";
+import { type CommitsSince, type HeadState, isPassedOrReleasedOver } from "../evidence/test-runs.ts";
 import type { CriterionState, Evidence, EvidenceName, TestTier } from "../evidence/types.ts";
 import { recordsStated } from "../plan/header.ts";
 import { LAST_STEP, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_EVIDENCE, STEP_OF_THE_RELEASE, STEP_OF_THE_REVIEWS, STEP_OF_THE_WORK } from "../plan/steps.ts";
@@ -232,7 +232,7 @@ export const stepHasItsFullTestRun = condition({
   isAsked: ({ runs, isBeforeTheReviews, ...asked }) =>
     runs.when !== "never" && (takesTheVersion(asked) || (isAskedFrom(STEP_OF_THE_EVIDENCE)(asked) && (asked.step !== STEP_OF_THE_REVIEWS || isBeforeTheReviews))),
   decide: ({ state, ...asked }: TestedStep): { readonly step: number; readonly why: Exclude<HeadState["is"], "passed" | "released-over">; readonly ran: string } | null => {
-    if (state.is === "passed" || state.is === "released-over" || (state.is !== "never-run" && !takesTheVersion(asked))) return null;
+    if (isPassedOrReleasedOver(state.is) || (state.is !== "never-run" && !takesTheVersion(asked))) return null;
     return { step: asked.step, why: state.is, ran: "run" in state ? state.run.commit : "" };
   },
 });
@@ -424,8 +424,9 @@ export interface EvidentStep extends AskedStep {
 }
 export const criterionHasItsEvidence = condition({
   name: "criterion-has-its-evidence",
-  decides: "From the reviews on each criterion that is due was shown, or waived by the principal. From the evidence on what shows a criterion is still there to be read.",
-  isAsked: isAskedFrom(STEP_OF_THE_EVIDENCE),
+  decides: "From the reviews on, and so before the release is taken, each criterion that is due was shown, or waived by the principal. From the evidence on what shows a criterion is still there to be read.",
+  // The release rests on what was shown, and the word on a criterion says nothing of that: it is not owed on each, and a walk may fail after it was given.
+  isAsked: ({ step }) => step >= STEP_OF_THE_EVIDENCE,
   decide: ({ step, evident }: EvidentStep): { readonly step: number; readonly notShown: readonly string[]; readonly failed: readonly string[]; readonly fileGone: readonly string[] } | null => {
     const those = (which: (one: EvidentStep["evident"][number]) => boolean): readonly string[] => evident.filter((one) => one.isDue && which(one)).map(({ criterion }) => criterion);
     const isAwaited = step > STEP_OF_THE_EVIDENCE;

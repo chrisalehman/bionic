@@ -175,7 +175,8 @@ interface Found {
 }
 /** The readings, each page once and as it now is: one that a later reading was added to stands for both. */
 const pagesIn = (readings: readonly Reading[]): readonly Reading[] => readings.filter(({ file }, at) => !readings.slice(at + 1).some((later) => later.file === file));
-const foundIn = (readings: readonly Reading[]): readonly Found[] => pagesIn(readings).flatMap((reading) => {
+/** The causes of these readings of one question, by default of each page as it now is. */
+const foundIn = (readings: readonly Reading[], of = pagesIn(readings)): readonly Found[] => of.flatMap((reading) => {
   const scopes = new Set(readings.filter(({ file }) => file === reading.file).map(({ scope }) => scope));
   return reading.causes.map((cause) => ({ reading, cause, scopes }));
 });
@@ -185,6 +186,18 @@ function saysAgain(found: readonly Found[], { reading, cause, scopes }: Found): 
   const { restates, title } = cause;
   return earlier.findLast((one) => (restates === null ? one.cause.title === title : one.reading.file === restates.file && one.cause.cause === restates.cause));
 }
+/** The same cause where it was said first. */
+function firstSaid(found: readonly Found[], one: Found): Found {
+  const earlier = saysAgain(found, one);
+  return earlier === undefined ? one : firstSaid(found, earlier);
+}
+/** Whether a fix landed that the cause's own reading did not see: one of the cause, or of an earlier one that it says again. */
+function isFixed(found: readonly Found[], one: Found, branch: Branch): boolean {
+  const { commit: seen } = one.reading;
+  const isFixedAs = (earlier: Found | undefined): boolean => earlier !== undefined
+    && (earlier.cause.fixes.some(({ commit }) => commit !== seen && holds(branch, commit, seen)) || isFixedAs(saysAgain(found, earlier)));
+  return fixedSince(one.cause, seen, branch) || isFixedAs(saysAgain(found, one));
+}
 
 /**
  * The same links, where a cause that is said again has what was decided of it before, until something is decided of it anew. A question to
@@ -192,17 +205,13 @@ function saysAgain(found: readonly Found[], { reading, cause, scopes }: Found): 
  */
 export function withEarlierDecisions(links: readonly ReviewLink[]): readonly ReviewLink[] {
   const found = foundIn(readingsIn(links));
-  const earliest = (one: Found): Found => {
-    const earlier = saysAgain(found, one);
-    return earlier === undefined ? one : earliest(earlier);
-  };
   const decidedBefore = (one: Found): Pick<RecordedCause, "resolution" | "decidedOn"> => {
     const earlier = one.cause.resolution === null ? saysAgain(found, one) : undefined;
     return earlier === undefined ? { resolution: one.cause.resolution, decidedOn: one.cause.decidedOn } : decidedBefore(earlier);
   };
   const known = new Map(found.map((one) => {
-    const first = earliest(one);
-    const asked = one.cause.asked ?? found.find((other) => other.cause.asked !== null && earliest(other) === first)?.cause.asked ?? null;
+    const first = firstSaid(found, one);
+    const asked = one.cause.asked ?? found.find((other) => other.cause.asked !== null && firstSaid(found, other) === first)?.cause.asked ?? null;
     return [causeName(one.reading, one.cause), { ...decidedBefore(one), asked }] as const;
   }));
   return links.map((link) => link.is === "waiver" ? link : {
@@ -269,14 +278,11 @@ export function standingCauses({ links: recorded, branch }: Pick<ReviewedQuestio
   const readings = readingsIn(links);
   const found = foundIn(readings);
 
-  /** Whether a fix of a cause that it says again landed after this reading, which then did not see it. */
-  const fixedAs = (reading: Reading, earlier: Found | undefined): boolean => earlier !== undefined
-    && (earlier.cause.fixes.some(({ commit }) => commit !== reading.commit && holds(branch, commit, reading.commit)) || fixedAs(reading, saysAgain(found, earlier)));
   const saidAgain = new Set(found.map((one) => saysAgain(found, one)?.cause));
 
   return found.flatMap((one): readonly StandingCause[] => {
     const { reading, cause, scopes } = one;
-    const state = fixedAs(reading, saysAgain(found, one)) ? "fixed" : causeState(cause, reading.commit, branch);
+    const state = isFixed(found, one, branch) ? "fixed" : decisionOn(cause);
     const replaced = readings.slice(readings.indexOf(reading) + 1).some(({ scope }) => scopes.has(scope));
     // A cause that changed after it was given up is undecided while its page is the newest. Once a later reading does not say it again, it stays given up.
     const givenUp = cause.asked === null && cause.resolution !== null && cause.resolution.resolution !== "fix";
@@ -292,13 +298,30 @@ export interface Refutation {
   readonly by: Reading;
 }
 
+/** What a later reading has to hold before it answers what one cause showed. */
+interface Answer {
+  /** Code has to have come after each of these commits, at which the cause was last seen. */
+  readonly past: readonly Id<"commit">[];
+  readonly fixes: readonly Id<"commit">[];
+}
+/** Null while the cause is not fixed where it was said last: a fix after which a reading says it again did not hold. */
+function answerTo(found: readonly Found[], cause: Found, branch: Branch): Answer | null {
+  const first = firstSaid(found, cause);
+  const same = found.filter((one) => firstSaid(found, one) === first);
+  const last = same.filter((one) => !same.some((other) => saysAgain(found, other) === one));
+  if (!last.every((one) => isFixed(found, one, branch))) return null;
+  return { past: last.map(({ reading }) => reading.commit), fixes: same.flatMap((one) => one.cause.fixes.map(({ commit }) => commit)) };
+}
+
 /**
- * The criteria that reviews refuted and no later review has answered, by the readings and the causes of every question. Evidence answers
- * none. A later reading does where code was committed after the one that refuted, it holds the fix of every cause that refutes the
- * criterion, and it speaks of it: where the review gave the criterion a word of its own, the later one gives it another or passes the
- * whole with no word on any; where only a cause names it, any later reading of the question does.
+ * The criteria that reviews refuted and no later review has answered, by the readings of every question. Evidence answers none. A later
+ * reading does where code was committed after the one that refuted, it holds the fix of every cause that refutes the criterion, and it
+ * speaks of it: where the review gave the criterion a word of its own, the later one gives it another or passes the whole with no word on
+ * any; where only a cause names it, any later reading of the question does. The causes are those the refuting page gave, in each of its
+ * readings. Whether one still counts as work to do is not asked: a cause that was given up as a known limit has no fix, and the criterion
+ * is then released not met.
  */
-export function standingRefutations(readings: readonly Reading[], causes: readonly StandingCause[], branch: Branch): readonly Refutation[] {
+export function standingRefutations(readings: readonly Reading[], branch: Branch): readonly Refutation[] {
   const refuted = readings.flatMap((by) =>
     [...new Set([...by.causes.flatMap(({ refutes }) => refutes), ...by.verdicts.filter(({ result }) => result === "refuted").map(({ criterion }) => criterion)])]
       .map((criterion): Refutation => ({ criterion, by })));
@@ -306,17 +329,21 @@ export function standingRefutations(readings: readonly Reading[], causes: readon
   const newest = refuted.filter((one, at) => !refuted.slice(at + 1).some((other) => other.criterion === one.criterion && other.by.file === one.by.file));
 
   return newest.filter(({ criterion, by }) => {
-    const own = causes.filter(({ reading, cause }) => reading.file === by.file && cause.refutes.includes(criterion)).map(({ cause }) => cause);
-    if (own.some(({ fixes }) => fixes.length === 0)) return true;
-    const fixes = own.flatMap((cause) => cause.fixes.map(({ commit }) => commit));
+    const ofQuestion = readings.filter(({ question }) => question === by.question);
+    const found = foundIn(ofQuestion, ofQuestion);
+    const own = found.filter(({ reading, cause }) => reading.file === by.file && cause.refutes.includes(criterion)).map((cause) => answerTo(found, cause, branch));
+    const answers = own.filter((one) => one !== null);
+    if (answers.length < own.length) return true;
+    const past = [by.commit, ...answers.flatMap((one) => one.past)];
+    const fixes = answers.flatMap((one) => one.fixes);
+    const hasCodeSince = ({ commit }: Reading, since: Id<"commit">): boolean => between(branch, since, commit)?.some((one) => !needsNoReading(one, "reading")) === true;
     const gaveItAWord = by.verdicts.some((verdict) => verdict.criterion === criterion && verdict.result === "refuted");
     return !readings.some((later) => {
       const speaks = gaveItAWord
         ? later.verdicts.some((verdict) => verdict.criterion === criterion && verdict.result !== "refuted")
           || (later.question === by.question && later.result === "pass" && later.scope === "whole" && later.verdicts.length === 0)
         : later.question === by.question;
-      const past = between(branch, by.commit, later.commit);
-      return later !== by && speaks && past !== null && past.some((commit) => !needsNoReading(commit, "reading")) && fixes.every((fix) => holds(branch, later.commit, fix));
+      return later !== by && speaks && past.every((since) => hasCodeSince(later, since)) && fixes.every((fix) => holds(branch, later.commit, fix));
     });
   });
 }
