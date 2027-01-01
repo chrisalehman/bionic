@@ -119,10 +119,9 @@ export interface PlanFault {
   readonly in:
     | { readonly part: "header"; readonly setting: string }
     | { readonly part: "tasks"; readonly column: string }
-    | { readonly part: "task"; readonly task: string; readonly column: string | null }
-    | { readonly part: "document" };
+    | { readonly part: "task"; readonly task: string; readonly column: string | null };
   /** `out-of-place`: it is written where it says nothing, as a question dealt to a task that is no review. */
-  readonly why: "missing" | "not-understood" | "given-twice" | "names-nothing" | "waits-on-itself" | "out-of-order" | "out-of-place";
+  readonly why: "missing" | "not-understood" | "given-twice" | "names-nothing" | "out-of-place";
   /** What was written. Null where nothing was. */
   readonly found: string | null;
 }

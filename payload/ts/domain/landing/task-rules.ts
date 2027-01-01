@@ -2,6 +2,7 @@
 // what its record says.
 import type { AgentId, RunName, TaskId } from "../../core/ids.ts";
 import { refuses } from "../../core/rule.ts";
+import { STEP_OF_THE_RELEASE } from "../plan/steps.ts";
 import type { Step, TaskKind } from "../plan/types.ts";
 import type { Instruction, TaskState } from "../run/types.ts";
 import type { LineOfFix, TaskRecord } from "./task-record.ts";
@@ -42,7 +43,7 @@ interface AtStep extends OfTask {
   readonly step: Step;
 }
 /** From this step on the working branch is the one that was reviewed. */
-const REVIEWED: Step = 8;
+const REVIEWED = STEP_OF_THE_RELEASE;
 
 /** It is asked from that step alone: before it such a worktree lands as any other does. */
 export const noLandingOfIntegrationTask = refuses({

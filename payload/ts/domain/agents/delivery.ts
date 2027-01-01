@@ -1,4 +1,5 @@
 // Whether an agent did what its brief asks, by what stands where its artifact is to be.
+import { climbs } from "../../core/text/paths.ts";
 import { secondsOf, type Timestamp } from "../../core/time.ts";
 import type { Brief, Delivery, NotDelivered } from "./types.ts";
 
@@ -20,10 +21,8 @@ export interface ToJudge {
   readonly messageWaits: boolean;
 }
 
-/** A path that goes up is none here, though it may lead back in: it would hide which folder was meant. */
-const climbs = (path: string): boolean => path.split("/").includes("..");
-
 function notDelivered({ startedAt, found, saidDone }: ToJudge, path: string | null): NotDelivered | null {
+  // A path that goes up is none here, though it may lead back in.
   if (path !== null && climbs(path)) return "climbs-out";
   if (path !== null && (found === null || found.is !== "written")) return found?.is ?? "missing";
   // What was there when the agent started is not its work.
