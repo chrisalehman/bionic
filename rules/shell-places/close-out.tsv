@@ -1,149 +1,149 @@
-hooks/poker/line.sh	494	part_target	c7c5292878c4	refuses	
-hooks/poker/line.sh	503	part_target_working	694bfdadd46f	refuses	
-hooks/poker/line.sh	513	part_land	d5d7b966ec8a	refuses	
-hooks/poker/line.sh	516	part_land	85f561ab7251	refuses	
-hooks/poker/line.sh	520	part_land	4acd51450a32	refuses	
-hooks/poker/line.sh	524	part_land	ad24ad30b260	refuses	
-hooks/poker/line.sh	529	reviews_part_land	296f43a679ed	refuses	
-hooks/poker/line.sh	531	reviews_part_land	ce8c6e3603fd	refuses	
-hooks/poker/line.sh	534	reviews_part_land	f340aabcc57c	refuses	
-hooks/poker/line.sh	540	poker_verb_reviews_part	d139645d70e2	refuses	
-hooks/poker/line.sh	547	poker_verb_reviews_part	6ec86a5bb34d	refuses	
-hooks/poker/line.sh	552	poker_verb_reviews_part	685244e9f66a	refuses	
-hooks/poker/line.sh	557	poker_verb_reviews_part	efbd1ef52368	refuses	
-hooks/poker/line.sh	562	poker_verb_reviews_part	444442cba1ff	refuses	
-hooks/poker/line.sh	568	poker_verb_reviews_part	29e335dcfabc	refuses	
-hooks/poker/line.sh	598	publish_failed	8d6bdbfc697e	refuses	
-hooks/poker/line.sh	600	publish_failed	40eb91af9855	refuses	
-hooks/poker/line.sh	618	publish_account	b96f68cdeb48	refuses	
-hooks/poker/line.sh	620	publish_account	eff8be1b2cdc	refuses	
-hooks/poker/line.sh	627	release_approve	9cf710ec0b16	refuses	
-hooks/poker/line.sh	632	release_record	7ee5ada5d074	refuses	
-hooks/poker/line.sh	640	poker_verb_release	eb129bd44689	refuses	
-hooks/poker/line.sh	650	poker_verb_release	2f5c0964837f	refuses	
-hooks/poker/line.sh	655	poker_verb_release	fe33a3dc0ed3	refuses	
-hooks/poker/line.sh	659	poker_verb_release	ed0e1846ff13	refuses	
-hooks/poker/line.sh	664	poker_verb_release	b682dfd34b90	refuses	
-hooks/poker/line.sh	669	poker_verb_release	558d715c4b0b	refuses	
-hooks/poker/line.sh	678	poker_verb_release	eae2c27b65fa	refuses	
-hooks/poker/line.sh	688	poker_verb_release	65aa0a254f56	refuses	
-hooks/poker/line.sh	690	poker_verb_release	5c7f5a2a872e	refuses	
-hooks/poker/line.sh	691	poker_verb_release	5b2c1f73174b	refuses	
-hooks/poker/line.sh	692	poker_verb_release	45771305a625	refuses	
-hooks/poker/line.sh	695	poker_verb_release	8732ad86815f	refuses	
-hooks/poker/line.sh	706	poker_verb_release	cd6262022070	refuses	
-hooks/poker/line.sh	721	poker_verb_release	bcdea5a451f1	refuses	
-hooks/poker/line.sh	725	poker_verb_release	979c0c992e4e	refuses	
-hooks/poker/line.sh	730	poker_verb_release	3de3db1db557	refuses	
-hooks/poker/line.sh	739	poker_verb_release	66cc5efa2d08	refuses	
-hooks/poker/line.sh	746	poker_verb_release	749c9adeb8e5	refuses	
-hooks/poker/line.sh	747	poker_verb_release	225305ffbac0	refuses	
-hooks/poker/line.sh	751	poker_verb_release	6744a637ff8b	refuses	
-hooks/poker/line.sh	755	poker_verb_release	7c329d18e1af	refuses	
-hooks/poker/line.sh	781	poker_verb_correction	deb546f5193c	refuses	
-hooks/poker/line.sh	787	poker_verb_correction	6bdac68ab5ef	refuses	
-hooks/poker/line.sh	793	poker_verb_correction	a98ae86b3a47	refuses	
-hooks/poker/line.sh	796	poker_verb_correction	d64a9d2aaaab	refuses	
-hooks/poker/line.sh	798	poker_verb_correction	34a5c4b2d6b4	refuses	
-hooks/poker/line.sh	804	poker_verb_correction	3c1e08bc47cf	refuses	
-hooks/poker/line.sh	819	correction_outside	1261014716ac	refuses	
-hooks/poker/line.sh	848	pr_facts	8a0869935d65	refuses	
-hooks/poker/line.sh	865	pr_facts	5b251444c4d5	refuses	
-hooks/poker/line.sh	865	pr_facts	53c99f335695	refuses	
-hooks/poker/line.sh	868	pr_facts	d1569969d442	refuses	
-hooks/poker/line.sh	869	pr_facts	eee5624eec97	refuses	
-hooks/poker/line.sh	875	pr_facts	c6d4b1905318	refuses	
-hooks/poker/line.sh	877	pr_facts	09376a1434f8	refuses	
-hooks/poker/line.sh	878	pr_facts	6ecbd6ccb0f5	refuses	
-hooks/poker/line.sh	879	pr_facts	3e81738d3343	refuses	
-hooks/poker/line.sh	880	pr_facts	dcfc39fc10fa	refuses	
-hooks/poker/line.sh	883	pr_facts	2df224195e2e	refuses	
-hooks/poker/line.sh	884	pr_facts	95a1f5afe70e	refuses	
-hooks/poker/line.sh	887	pr_facts	cdaaa4c29b75	refuses	
-hooks/poker/line.sh	913	pr_proof	2e70ae0cdf4a	refuses	
-hooks/poker/line.sh	930	pr_body	69f41da5f28c	refuses	
-hooks/poker/line.sh	934	pr_body	cb0667baba23	refuses	
-hooks/poker/line.sh	936	pr_body	0f899b7b58a3	refuses	
-hooks/poker/line.sh	948	pr_body	89b9cd395f11	refuses	
-hooks/poker/line.sh	950	pr_body	bc509010a702	refuses	
-hooks/poker/line.sh	962	pr_body	78f87ec3d06c	refuses	
-hooks/poker/line.sh	963	pr_body	69034e44cfbf	refuses	
-hooks/poker/line.sh	964	pr_body	6dfe70c55f20	refuses	
-hooks/poker/line.sh	966	pr_body	75fdc1df4b4b	refuses	
-hooks/poker/line.sh	968	pr_body	b0594adb2e47	refuses	
-hooks/poker/line.sh	973	pr_body	9f14b56f174a	refuses	
-hooks/poker/line.sh	976	pr_body	5d91d058632f	refuses	
-hooks/poker/line.sh	981	pr_body	11e9ec6343cb	refuses	
-hooks/poker/line.sh	996	pr_title	69f41da5f28c	refuses	
-hooks/poker/line.sh	1000	pr_title	c4e9ff629bdd	refuses	
-hooks/poker/line.sh	1003	pr_title	3276e8c3f678	refuses	
-hooks/poker/line.sh	1010	poker_verb_pr_facts	93f65866140f	refuses	
-hooks/poker/line.sh	1049	known_limits_part	d2eed8212892	refuses	
-hooks/poker/line.sh	1056	poker_verb_known_limits_part	d139645d70e2	refuses	
-hooks/poker/line.sh	1064	poker_verb_known_limits_part	6ec86a5bb34d	refuses	
-hooks/poker/line.sh	1070	poker_verb_known_limits_part	650828a34099	refuses	
-hooks/poker/line.sh	1075	poker_verb_known_limits_part	1a4b90cd3b42	refuses	
-hooks/poker/line.sh	1085	poker_verb_known_limits_part	29e335dcfabc	refuses	
-hooks/poker/line.sh	1088	poker_verb_known_limits_part	60858de29581	refuses	
-hooks/poker/line.sh	1094	poker_verb_known_limits_part	809ce59a2e9c	refuses	
-hooks/poker/line.sh	1101	poker_verb_known_limits_part	5fb701155f6d	refuses	
-hooks/poker/line.sh	1110	poker_verb_known_limits_part	6b7524302802	refuses	
-hooks/poker/line.sh	1136	poker_verb_release_note	06e30c00a188	refuses	
-hooks/poker/line.sh	1139	poker_verb_release_note	64c0511abb9c	refuses	
-hooks/poker/line.sh	1140	poker_verb_release_note	64c0511abb9c	refuses	
-hooks/poker/line.sh	1141	poker_verb_release_note	64c0511abb9c	refuses	
-hooks/poker/line.sh	1142	poker_verb_release_note	64c0511abb9c	refuses	
-hooks/poker/line.sh	1148	poker_verb_release_note	64c0511abb9c	refuses	
-hooks/poker/line.sh	1154	poker_verb_release_note	ac7985b0c938	refuses	
-hooks/poker/line.sh	1160	poker_verb_release_note	7134cee702f0	refuses	
-hooks/poker/line.sh	1166	poker_verb_release_note	ebe56d0a7902	refuses	
-hooks/poker/line.sh	1176	poker_verb_release_note	774dc8609b45	refuses	
-hooks/poker/line.sh	1182	poker_verb_release_note	fc9c2e4583af	refuses	
-hooks/poker/line.sh	1190	poker_verb_release_note	cd07b7d34879	refuses	
-hooks/poker/plan.sh	1862	rr_gap	bc9e3b50b3a0	refuses	
-hooks/poker/plan.sh	1866	rr_unstated	47b44dbc575d	refuses	
-hooks/poker/plan.sh	2124	rr_unrun	35a5566e36f0	refuses	
-hooks/poker/plan.sh	2141	rr_hand_list	0e589ad0f265	refuses	
-hooks/poker/plan.sh	2179	poker_verb_release_approval	c691fbe96f5b	refuses	
-hooks/poker/plan.sh	2185	poker_verb_release_approval	d5b17191fd37	refuses	
-hooks/poker/plan.sh	2192	poker_verb_release_approval	078472ff1664	refuses	
-hooks/poker/plan.sh	2196	poker_verb_release_approval	346c8e1a4bda	refuses	
-hooks/poker/plan.sh	2212	poker_verb_release_approval	8d6685cacbc6	refuses	
-hooks/poker/plan.sh	2265	poker_verb_release_approval	eb36fe0cb9e6	refuses	
-hooks/poker/plan.sh	2270	poker_verb_release_approval	f5c365d612be	refuses	
-hooks/poker/plan.sh	2274	poker_verb_release_approval	29a798ca0e9d	refuses	
-hooks/poker/plan.sh	2289	poker_verb_release_approval	f82c6738d828	refuses	
-hooks/poker/plan.sh	2295	poker_verb_release_approval	57f6efee7fd0	refuses	
-hooks/poker/plan.sh	2323	poker_verb_release_approval	8d3e304e747d	refuses	
-hooks/poker/plan.sh	2324	poker_verb_release_approval	37ac25802300	refuses	
-hooks/poker/plan.sh	2326	poker_verb_release_approval	40ff5941f38d	refuses	
-hooks/poker/plan.sh	2327	poker_verb_release_approval	5353efe2af48	refuses	
-hooks/poker/plan.sh	2328	poker_verb_release_approval	9cfab5cb9488	refuses	
-hooks/poker/plan.sh	2349	poker_verb_release_approval	b65fe850d5c2	refuses	
-hooks/poker/plan.sh	2350	poker_verb_release_approval	6f6f930173eb	refuses	
-hooks/poker/plan.sh	2351	poker_verb_release_approval	b5a4266b8576	refuses	
-hooks/poker/plan.sh	2354	poker_verb_release_approval	d157e7fca5d0	refuses	
-hooks/poker/plan.sh	2355	poker_verb_release_approval	b44a4fd371f7	refuses	
-hooks/poker/plan.sh	2403	poker_verb_release_approval	23193b8ad098	refuses	
-hooks/poker/plan.sh	2407	poker_verb_release_approval	38fb81b5e18b	refuses	
-hooks/poker/plan.sh	2407	poker_verb_release_approval	75c7912c903a	refuses	
-hooks/poker/plan.sh	2407	poker_verb_release_approval	34c6260614c8	refuses	
-hooks/poker/plan.sh	2451	poker_verb_release_approval	620a5509a3e8	refuses	
-hooks/poker/plan.sh	2461	poker_verb_release_approval	5c740edd5fa0	refuses	
-hooks/poker/plan.sh	2467	poker_verb_release_approval	98192bb7a422	refuses	
-hooks/poker/plan.sh	2498	poker_verb_release_approval	3ad7dfbd2cc0	refuses	
-hooks/poker/plan.sh	2513	poker_verb_release_approval	cf8226fc9da1	refuses	
-hooks/poker/plan.sh	2518	poker_verb_release_approval	151fd7d6e273	refuses	
-hooks/poker/plan.sh	2537	poker_verb_release_approval	b66cc0d98fef	refuses	
-hooks/poker/plan.sh	2538	poker_verb_release_approval	5ab7e1ec4e8d	refuses	
-hooks/poker/plan.sh	2570	poker_verb_release_approval	32edcd0dd9ce	refuses	
-hooks/poker/plan.sh	2576	poker_verb_release_approval	5645958604cc	refuses	
-hooks/poker/plan.sh	2577	poker_verb_release_approval	4656f478b824	refuses	
-hooks/poker/plan.sh	2577	poker_verb_release_approval	0b9d2f976956	refuses	
-hooks/poker/plan.sh	2578	poker_verb_release_approval	5bf5a30161e7	refuses	
-hooks/poker/plan.sh	2579	poker_verb_release_approval	19d8ac654fed	refuses	
-hooks/poker/plan.sh	2584	poker_verb_release_approval	5bf5a30161e7	refuses	
-hooks/poker/plan.sh	2625	poker_verb_release_approval	d2d64fd7f384	refuses	
+hooks/poker/line.sh	494	part_target	c7c5292878c4	refuses	branch-can-take-a-part
+hooks/poker/line.sh	503	part_target_working	694bfdadd46f	refuses	branch-can-take-a-part
+hooks/poker/line.sh	513	part_land	d5d7b966ec8a	refuses	branch-can-take-a-part
+hooks/poker/line.sh	516	part_land	85f561ab7251	refuses	no-rule a failed git command is git's own answer and the tool says it
+hooks/poker/line.sh	520	part_land	4acd51450a32	refuses	no-rule a failed git command is git's own answer and the tool says it
+hooks/poker/line.sh	524	part_land	ad24ad30b260	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	529	reviews_part_land	296f43a679ed	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
+hooks/poker/line.sh	531	reviews_part_land	ce8c6e3603fd	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/line.sh	534	reviews_part_land	f340aabcc57c	refuses	no-rule It is the message of the commit that holds the part, and it refuses nothing.
+hooks/poker/line.sh	540	poker_verb_reviews_part	d139645d70e2	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/poker/line.sh	547	poker_verb_reviews_part	6ec86a5bb34d	refuses	part-is-written-for-its-task
+hooks/poker/line.sh	552	poker_verb_reviews_part	685244e9f66a	refuses	part-is-written-for-its-task
+hooks/poker/line.sh	557	poker_verb_reviews_part	efbd1ef52368	refuses	part-is-written-for-its-task
+hooks/poker/line.sh	562	poker_verb_reviews_part	444442cba1ff	refuses	reviews-part-follows-the-approval
+hooks/poker/line.sh	568	poker_verb_reviews_part	29e335dcfabc	refuses	branch-can-take-a-part
+hooks/poker/line.sh	598	publish_failed	8d6bdbfc697e	refuses	no-rule It opens the question the shell keeps for the person. What waits for their answer is an entry of the run's record.
+hooks/poker/line.sh	600	publish_failed	40eb91af9855	refuses	no-rule A command of git or of the code host that fails is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	618	publish_account	b96f68cdeb48	refuses	push-can-be-made-as-the-account
+hooks/poker/line.sh	620	publish_account	eff8be1b2cdc	refuses	no-rule A command of git or of the code host that fails is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	627	release_approve	9cf710ec0b16	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	632	release_record	7ee5ada5d074	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	640	poker_verb_release	eb129bd44689	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/line.sh	650	poker_verb_release	2f5c0964837f	refuses	version-is-the-plans
+hooks/poker/line.sh	655	poker_verb_release	fe33a3dc0ed3	refuses	release-names-its-branches
+hooks/poker/line.sh	659	poker_verb_release	ed0e1846ff13	refuses	release-names-its-branches
+hooks/poker/line.sh	664	poker_verb_release	b682dfd34b90	refuses	working-branch-has-a-commit
+hooks/poker/line.sh	669	poker_verb_release	558d715c4b0b	refuses	no-rule The reading of the project's configuration refuses a value of no known kind and names its line.
+hooks/poker/line.sh	678	poker_verb_release	eae2c27b65fa	refuses	head-passes-its-full-test-run
+hooks/poker/line.sh	688	poker_verb_release	65aa0a254f56	refuses	release-holds-nothing-unread
+hooks/poker/line.sh	690	poker_verb_release	5c7f5a2a872e	refuses	failed-review-is-released-over-by-a-decision
+hooks/poker/line.sh	691	poker_verb_release	5b2c1f73174b	refuses	release-holds-nothing-unread
+hooks/poker/line.sh	692	poker_verb_release	45771305a625	refuses	release-holds-nothing-unread
+hooks/poker/line.sh	695	poker_verb_release	8732ad86815f	refuses	release-follows-no-failed-review
+hooks/poker/line.sh	706	poker_verb_release	cd6262022070	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/line.sh	721	poker_verb_release	bcdea5a451f1	refuses	no-rule A command of git or of the code host that fails is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	725	poker_verb_release	979c0c992e4e	refuses	no-rule A command of git or of the code host that fails is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	730	poker_verb_release	3de3db1db557	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/line.sh	739	poker_verb_release	66cc5efa2d08	refuses	no-rule A command of git or of the code host that fails is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	746	poker_verb_release	749c9adeb8e5	refuses	no-rule A command of git or of the code host that fails is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	747	poker_verb_release	225305ffbac0	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
+hooks/poker/line.sh	751	poker_verb_release	6744a637ff8b	refuses	no-rule A command of git or of the code host that fails is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	755	poker_verb_release	7c329d18e1af	refuses	no-rule A command of git or of the code host that fails is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	781	poker_verb_correction	deb546f5193c	refuses	correction-follows-an-approved-release
+hooks/poker/line.sh	787	poker_verb_correction	6bdac68ab5ef	refuses	correction-changes-documents-alone
+hooks/poker/line.sh	793	poker_verb_correction	a98ae86b3a47	refuses	correction-changes-the-entry
+hooks/poker/line.sh	796	poker_verb_correction	d64a9d2aaaab	refuses	no-rule a failed git command is git's own answer and the tool says it
+hooks/poker/line.sh	798	poker_verb_correction	34a5c4b2d6b4	refuses	correction-stays-in-its-entry
+hooks/poker/line.sh	804	poker_verb_correction	3c1e08bc47cf	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	819	correction_outside	1261014716ac	refuses	correction-stays-in-its-entry
+hooks/poker/line.sh	848	pr_facts	8a0869935d65	refuses	release-says-what-goes-wrong
+hooks/poker/line.sh	865	pr_facts	5b251444c4d5	refuses	difference 19
+hooks/poker/line.sh	865	pr_facts	53c99f335695	refuses	difference 19
+hooks/poker/line.sh	868	pr_facts	d1569969d442	refuses	facts-of-the-pull-request
+hooks/poker/line.sh	869	pr_facts	eee5624eec97	refuses	facts-of-the-pull-request
+hooks/poker/line.sh	875	pr_facts	c6d4b1905318	refuses	facts-of-the-pull-request
+hooks/poker/line.sh	877	pr_facts	09376a1434f8	refuses	facts-of-the-pull-request
+hooks/poker/line.sh	878	pr_facts	6ecbd6ccb0f5	refuses	facts-of-the-pull-request
+hooks/poker/line.sh	879	pr_facts	3e81738d3343	refuses	facts-of-the-pull-request
+hooks/poker/line.sh	880	pr_facts	dcfc39fc10fa	refuses	facts-of-the-pull-request
+hooks/poker/line.sh	883	pr_facts	2df224195e2e	refuses	facts-of-the-pull-request
+hooks/poker/line.sh	884	pr_facts	95a1f5afe70e	refuses	facts-of-the-pull-request
+hooks/poker/line.sh	887	pr_facts	cdaaa4c29b75	refuses	text-of-the-pull-request
+hooks/poker/line.sh	913	pr_proof	2e70ae0cdf4a	refuses	text-of-the-pull-request
+hooks/poker/line.sh	930	pr_body	69f41da5f28c	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	934	pr_body	cb0667baba23	refuses	template-has-its-sections
+hooks/poker/line.sh	936	pr_body	0f899b7b58a3	refuses	template-has-its-sections
+hooks/poker/line.sh	948	pr_body	89b9cd395f11	refuses	pull-request-page-is-whole
+hooks/poker/line.sh	950	pr_body	bc509010a702	refuses	pull-request-page-is-whole
+hooks/poker/line.sh	962	pr_body	78f87ec3d06c	refuses	pull-request-page-is-whole
+hooks/poker/line.sh	963	pr_body	69034e44cfbf	refuses	pull-request-page-is-whole
+hooks/poker/line.sh	964	pr_body	6dfe70c55f20	refuses	pull-request-page-is-whole
+hooks/poker/line.sh	966	pr_body	75fdc1df4b4b	refuses	pull-request-page-is-whole
+hooks/poker/line.sh	968	pr_body	b0594adb2e47	refuses	pull-request-page-is-whole
+hooks/poker/line.sh	973	pr_body	9f14b56f174a	refuses	pull-request-page-is-whole
+hooks/poker/line.sh	976	pr_body	5d91d058632f	refuses	pull-request-counts-what-the-run-shows
+hooks/poker/line.sh	981	pr_body	11e9ec6343cb	refuses	text-of-the-pull-request
+hooks/poker/line.sh	996	pr_title	69f41da5f28c	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	1000	pr_title	c4e9ff629bdd	refuses	pull-request-has-a-title
+hooks/poker/line.sh	1003	pr_title	3276e8c3f678	refuses	pull-request-has-a-title
+hooks/poker/line.sh	1010	poker_verb_pr_facts	93f65866140f	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	1049	known_limits_part	d2eed8212892	refuses	part-of-an-entry
+hooks/poker/line.sh	1056	poker_verb_known_limits_part	d139645d70e2	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/poker/line.sh	1064	poker_verb_known_limits_part	6ec86a5bb34d	refuses	part-is-written-for-its-task
+hooks/poker/line.sh	1070	poker_verb_known_limits_part	650828a34099	refuses	part-is-written-for-its-task
+hooks/poker/line.sh	1075	poker_verb_known_limits_part	1a4b90cd3b42	refuses	part-is-written-for-its-task
+hooks/poker/line.sh	1085	poker_verb_known_limits_part	29e335dcfabc	refuses	branch-can-take-a-part
+hooks/poker/line.sh	1088	poker_verb_known_limits_part	60858de29581	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
+hooks/poker/line.sh	1094	poker_verb_known_limits_part	809ce59a2e9c	refuses	release-says-what-goes-wrong
+hooks/poker/line.sh	1101	poker_verb_known_limits_part	5fb701155f6d	refuses	part-has-its-entry
+hooks/poker/line.sh	1110	poker_verb_known_limits_part	6b7524302802	refuses	no-rule It is the message of the commit that holds the part, and it refuses nothing.
+hooks/poker/line.sh	1136	poker_verb_release_note	06e30c00a188	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/poker/line.sh	1139	poker_verb_release_note	64c0511abb9c	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/poker/line.sh	1140	poker_verb_release_note	64c0511abb9c	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/poker/line.sh	1141	poker_verb_release_note	64c0511abb9c	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/poker/line.sh	1142	poker_verb_release_note	64c0511abb9c	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/poker/line.sh	1148	poker_verb_release_note	64c0511abb9c	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/poker/line.sh	1154	poker_verb_release_note	ac7985b0c938	refuses	no-rule The tool names its run, and a run that is not there is refused before any rule is asked.
+hooks/poker/line.sh	1160	poker_verb_release_note	7134cee702f0	refuses	no-rule every event names its session, so there is none without one
+hooks/poker/line.sh	1166	poker_verb_release_note	ebe56d0a7902	refuses	no-rule The tool names its run, and a run that is not there is refused before any rule is asked.
+hooks/poker/line.sh	1176	poker_verb_release_note	774dc8609b45	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/poker/line.sh	1182	poker_verb_release_note	fc9c2e4583af	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/line.sh	1190	poker_verb_release_note	cd07b7d34879	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/plan.sh	1862	rr_gap	bc9e3b50b3a0	refuses	release-says-what-goes-wrong
+hooks/poker/plan.sh	1866	rr_unstated	47b44dbc575d	refuses	release-says-what-goes-wrong
+hooks/poker/plan.sh	2124	rr_unrun	35a5566e36f0	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2141	rr_hand_list	0e589ad0f265	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2179	poker_verb_release_approval	c691fbe96f5b	refuses	difference 12
+hooks/poker/plan.sh	2185	poker_verb_release_approval	d5b17191fd37	refuses	no-rule The tool names its run, and a run that is not there is refused before any rule is asked.
+hooks/poker/plan.sh	2192	poker_verb_release_approval	078472ff1664	refuses	working-branch-has-a-commit
+hooks/poker/plan.sh	2196	poker_verb_release_approval	346c8e1a4bda	refuses	difference 12
+hooks/poker/plan.sh	2212	poker_verb_release_approval	8d6685cacbc6	refuses	release-says-what-goes-wrong
+hooks/poker/plan.sh	2265	poker_verb_release_approval	eb36fe0cb9e6	refuses	asked-with-a-release
+hooks/poker/plan.sh	2270	poker_verb_release_approval	f5c365d612be	refuses	asked-with-a-release
+hooks/poker/plan.sh	2274	poker_verb_release_approval	29a798ca0e9d	refuses	release-says-what-goes-wrong
+hooks/poker/plan.sh	2289	poker_verb_release_approval	f82c6738d828	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/plan.sh	2295	poker_verb_release_approval	57f6efee7fd0	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/plan.sh	2323	poker_verb_release_approval	8d3e304e747d	refuses	asked-with-a-release
+hooks/poker/plan.sh	2324	poker_verb_release_approval	37ac25802300	refuses	asked-with-a-release
+hooks/poker/plan.sh	2326	poker_verb_release_approval	40ff5941f38d	refuses	asked-with-a-release
+hooks/poker/plan.sh	2327	poker_verb_release_approval	5353efe2af48	refuses	asked-with-a-release
+hooks/poker/plan.sh	2328	poker_verb_release_approval	9cfab5cb9488	refuses	asked-with-a-release
+hooks/poker/plan.sh	2349	poker_verb_release_approval	b65fe850d5c2	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2350	poker_verb_release_approval	6f6f930173eb	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2351	poker_verb_release_approval	b5a4266b8576	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2354	poker_verb_release_approval	d157e7fca5d0	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2355	poker_verb_release_approval	b44a4fd371f7	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2403	poker_verb_release_approval	23193b8ad098	refuses	asked-with-a-release
+hooks/poker/plan.sh	2407	poker_verb_release_approval	38fb81b5e18b	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2407	poker_verb_release_approval	75c7912c903a	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2407	poker_verb_release_approval	34c6260614c8	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2451	poker_verb_release_approval	620a5509a3e8	refuses	asked-with-a-release
+hooks/poker/plan.sh	2461	poker_verb_release_approval	5c740edd5fa0	refuses	asked-with-a-release
+hooks/poker/plan.sh	2467	poker_verb_release_approval	98192bb7a422	refuses	asked-with-a-release
+hooks/poker/plan.sh	2498	poker_verb_release_approval	3ad7dfbd2cc0	refuses	recommendation-is-of-the-release
+hooks/poker/plan.sh	2513	poker_verb_release_approval	cf8226fc9da1	refuses	criterion-names-its-requirement
+hooks/poker/plan.sh	2518	poker_verb_release_approval	151fd7d6e273	refuses	criterion-names-its-requirement
+hooks/poker/plan.sh	2537	poker_verb_release_approval	b66cc0d98fef	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2538	poker_verb_release_approval	5ab7e1ec4e8d	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2570	poker_verb_release_approval	32edcd0dd9ce	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2576	poker_verb_release_approval	5645958604cc	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2577	poker_verb_release_approval	4656f478b824	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2577	poker_verb_release_approval	0b9d2f976956	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2578	poker_verb_release_approval	5bf5a30161e7	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2579	poker_verb_release_approval	19d8ac654fed	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2584	poker_verb_release_approval	5bf5a30161e7	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+hooks/poker/plan.sh	2625	poker_verb_release_approval	d2d64fd7f384	refuses	no-rule It opens the question the shell keeps for the person. What waits for their answer is an entry of the run's record.
 hooks/poker/plan.sh	2730	poker_verb_promote	050befe05887	refuses	
 hooks/poker/plan.sh	2737	poker_verb_promote	b2be261dd776	refuses	
 hooks/poker/plan.sh	2743	poker_verb_promote	04d3462cb525	refuses	
@@ -153,22 +153,22 @@ hooks/poker/proof.sh	794	poker_verb_end	902a6e4edc46	refuses
 hooks/poker/proof.sh	805	poker_verb_reopen	1f898899c02e	refuses	
 hooks/poker/proof.sh	811	poker_verb_reopen	ef1f6ecaa50f	refuses	
 hooks/poker/proof.sh	816	poker_verb_reopen	dae7f02b6549	refuses	
-hooks/poker/proof.sh	1837	poker_verb_release_check	b2f90416acbd	refuses	
-hooks/poker/proof.sh	1846	poker_verb_release_check	b655b108972c	refuses	
-hooks/poker/proof.sh	1854	poker_verb_release_check	a3225b6b8eb4	refuses	
-hooks/poker/proof.sh	1860	poker_verb_release_check	033e2aecc6fa	refuses	
-hooks/poker/proof.sh	1864	poker_verb_release_check	0b072c684f9e	refuses	
-hooks/poker/proof.sh	1883	poker_verb_release_check	1c19c61dde1d	refuses	
-hooks/poker/proof.sh	1885	poker_verb_release_check	da245e17bea8	refuses	
-hooks/poker/proof.sh	1892	poker_verb_release_check	29968af042d1	refuses	
-hooks/poker/proof.sh	1898	poker_verb_release_check	ede7a43c93c7	refuses	
-hooks/poker/proof.sh	1900	poker_verb_release_check	bca7920520e0	refuses	
-hooks/poker/proof.sh	1916	poker_verb_release_check	df02317cade0	refuses	
-hooks/poker/proof.sh	1920	poker_verb_release_check	b294037736cb	refuses	
-hooks/poker/proof.sh	1924	poker_verb_release_check	661f5aa3138e	refuses	
-hooks/poker/proof.sh	1927	poker_verb_release_check	d75a2fcdb0f4	refuses	
-hooks/poker/proof.sh	1931	poker_verb_release_check	e50615f5ad8a	refuses	
-hooks/poker/proof.sh	1935	poker_verb_release_check	69508477d29e	refuses	
+hooks/poker/proof.sh	1837	poker_verb_release_check	b2f90416acbd	refuses	difference 12
+hooks/poker/proof.sh	1846	poker_verb_release_check	b655b108972c	refuses	release-check-reads-one-commit
+hooks/poker/proof.sh	1854	poker_verb_release_check	a3225b6b8eb4	refuses	release-check-reads-one-commit
+hooks/poker/proof.sh	1860	poker_verb_release_check	033e2aecc6fa	refuses	release-range-holds-commits
+hooks/poker/proof.sh	1864	poker_verb_release_check	0b072c684f9e	refuses	release-range-holds-commits
+hooks/poker/proof.sh	1883	poker_verb_release_check	1c19c61dde1d	refuses	command-of-the-release-check
+hooks/poker/proof.sh	1885	poker_verb_release_check	da245e17bea8	refuses	no-rule The folder that holds the last release is made by an operation, and one that cannot be made is an error of the result it gives.
+hooks/poker/proof.sh	1892	poker_verb_release_check	29968af042d1	refuses	release-check-passed
+hooks/poker/proof.sh	1898	poker_verb_release_check	ede7a43c93c7	refuses	release-check-passed
+hooks/poker/proof.sh	1900	poker_verb_release_check	bca7920520e0	refuses	release-check-passed
+hooks/poker/proof.sh	1916	poker_verb_release_check	df02317cade0	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	1920	poker_verb_release_check	b294037736cb	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	1924	poker_verb_release_check	661f5aa3138e	refuses	release-check-passed
+hooks/poker/proof.sh	1927	poker_verb_release_check	d75a2fcdb0f4	refuses	release-check-passed
+hooks/poker/proof.sh	1931	poker_verb_release_check	e50615f5ad8a	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/proof.sh	1935	poker_verb_release_check	69508477d29e	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/sitrep.sh	1851	poker_verb_handoff	2e51265a0233	refuses	
 hooks/poker/sitrep.sh	1853	poker_verb_handoff	811ca5aa7926	refuses	
 hooks/poker/sitrep.sh	1871	poker_verb_handoff	58958014f8b5	refuses	
@@ -189,19 +189,19 @@ hooks/poker/sitrep.sh	2742	rs_step	61c3d4fef32f	refuses
 hooks/poker/sitrep.sh	2753	poker_verb_resume	621e268b28db	refuses	
 hooks/poker/sitrep.sh	2764	poker_verb_resume	a02470afad5b	refuses	
 hooks/poker/sitrep.sh	2817	poker_verb_resume	9c33b1214c41	refuses	
-hooks/session-poker.sh	254	-	31d9c7a3f3b4	refuses	
-hooks/session-poker.sh	453	-	f4e3b08a32f3	refuses	
-hooks/session-poker.sh	460	-	008ba32c6b4c	refuses	
-hooks/session-poker.sh	463	-	157a2f91d04a	refuses	
-hooks/session-poker.sh	468	-	fa605e625d59	refuses	
-hooks/session-poker.sh	471	-	3a976571e4e1	refuses	
-hooks/session-poker.sh	475	-	ef48fd5cd649	refuses	
-hooks/session-poker.sh	512	-	5f7c581c1933	refuses	
-hooks/session-poker.sh	516	-	67346e8209e7	refuses	
-hooks/session-poker.sh	518	-	cbdbd83dcdc5	refuses	
-hooks/session-poker.sh	519	-	60aa1d3bcee2	refuses	
+hooks/session-poker.sh	254	-	31d9c7a3f3b4	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	453	-	f4e3b08a32f3	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	460	-	008ba32c6b4c	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	463	-	157a2f91d04a	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	468	-	fa605e625d59	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	471	-	3a976571e4e1	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	475	-	ef48fd5cd649	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	512	-	5f7c581c1933	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	516	-	67346e8209e7	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	518	-	cbdbd83dcdc5	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	519	-	60aa1d3bcee2	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 hooks/session-poker.sh	587	-	3aabf5cc7669	refuses	
-hooks/session-poker.sh	705	-	fc480d1e7516	refuses	
+hooks/session-poker.sh	705	-	fc480d1e7516	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 hooks/session-poker.sh	821	-	f6f4606fc7f8	refuses	
 hooks/session-poker.sh	822	-	f8eec5fb1a99	refuses	
 hooks/session-poker.sh	829	-	d659ead620ab	refuses	
@@ -402,28 +402,28 @@ payload/scripts/lib/line.sh	349	line_tag_merge	a5dc544feadd	refuses
 payload/scripts/lib/line.sh	353	line_tag_merge	773855016b03	refuses	
 payload/scripts/lib/line.sh	357	line_tag_merge	3b9bd0a280a9	refuses	
 payload/scripts/lib/line.sh	359	line_tag_merge	869afed5af78	refuses	
-payload/scripts/lib/line.sh	871	line_reviews_state	0e87792ab8a1	refuses	
-payload/scripts/lib/line.sh	872	line_reviews_state	c2afd9435e20	refuses	
-payload/scripts/lib/line.sh	877	line_reviews_state	846c08c4b7c7	refuses	
-payload/scripts/lib/line.sh	881	line_reviews_state	e841a7b8f29a	refuses	
-payload/scripts/lib/line.sh	881	line_reviews_state	e8055ef20741	refuses	
-payload/scripts/lib/line.sh	885	line_reviews_state	b7e66d103a80	refuses	
-payload/scripts/lib/line.sh	895	line_reviews_checkout	b0f84adf33fc	refuses	
-payload/scripts/lib/line.sh	897	line_reviews_checkout	17176a92a28f	refuses	
-payload/scripts/lib/line.sh	906	line_reviews_commit	c2afd9435e20	refuses	
-payload/scripts/lib/line.sh	916	line_reviews_commit	236768665aca	refuses	
+payload/scripts/lib/line.sh	871	line_reviews_state	0e87792ab8a1	refuses	part-needs-no-writing
+payload/scripts/lib/line.sh	872	line_reviews_state	c2afd9435e20	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
+payload/scripts/lib/line.sh	877	line_reviews_state	846c08c4b7c7	refuses	part-needs-no-writing
+payload/scripts/lib/line.sh	881	line_reviews_state	e841a7b8f29a	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/line.sh	881	line_reviews_state	e8055ef20741	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/line.sh	885	line_reviews_state	b7e66d103a80	refuses	part-needs-no-writing
+payload/scripts/lib/line.sh	895	line_reviews_checkout	b0f84adf33fc	refuses	branch-can-take-a-part
+payload/scripts/lib/line.sh	897	line_reviews_checkout	17176a92a28f	refuses	branch-can-take-a-part
+payload/scripts/lib/line.sh	906	line_reviews_commit	c2afd9435e20	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
+payload/scripts/lib/line.sh	916	line_reviews_commit	236768665aca	refuses	no-rule a failed git command is git's own answer and the tool says it
 payload/scripts/lib/roots.sh	157	promote_target	ef02407431cf	refuses	
 payload/scripts/lib/roots.sh	165	promote_target	41a93bf49b64	refuses	
 payload/scripts/lib/roots.sh	167	promote_target	9b393a692fe6	refuses	
 payload/scripts/lib/roots.sh	170	promote_target	3a7ab1eb0eea	refuses	
 payload/scripts/lib/roots.sh	175	promote_target	432c49b79857	refuses	
 payload/scripts/lib/roots.sh	184	promote_target	2f47dc9243b1	refuses	
-payload/scripts/lib/worktree.sh	517	release_base	275323c41886	refuses	
-payload/scripts/lib/worktree.sh	581	_wt_release_check	d431ce5109d4	refuses	
-payload/scripts/lib/worktree.sh	589	_wt_release_check	4502f4a18e6d	refuses	
-payload/scripts/lib/worktree.sh	594	_wt_release_check	f8b54eade881	refuses	
-payload/scripts/lib/worktree.sh	595	_wt_release_check	b06e76fce076	refuses	
-payload/scripts/lib/worktree.sh	597	_wt_release_check	5855f44b4886	refuses	
-payload/scripts/lib/worktree.sh	598	_wt_release_check	f65284573cfa	refuses	
-payload/scripts/lib/worktree.sh	599	_wt_release_check	385813147693	refuses	
-payload/scripts/lib/worktree.sh	600	_wt_release_check	ed2653c864a9	refuses	
+payload/scripts/lib/worktree.sh	517	release_base	275323c41886	refuses	start-of-the-release-range
+payload/scripts/lib/worktree.sh	581	_wt_release_check	d431ce5109d4	refuses	no-rule The folder that holds the last release is made by an operation, and one that cannot be made is an error of the result it gives.
+payload/scripts/lib/worktree.sh	589	_wt_release_check	4502f4a18e6d	refuses	landing-check-passed
+payload/scripts/lib/worktree.sh	594	_wt_release_check	f8b54eade881	refuses	release-check-leaves-its-copy
+payload/scripts/lib/worktree.sh	595	_wt_release_check	b06e76fce076	refuses	release-check-leaves-its-copy
+payload/scripts/lib/worktree.sh	597	_wt_release_check	5855f44b4886	refuses	no-landing-of-uncommitted-work
+payload/scripts/lib/worktree.sh	598	_wt_release_check	f65284573cfa	refuses	release-check-leaves-its-copy
+payload/scripts/lib/worktree.sh	599	_wt_release_check	385813147693	refuses	no-landing-of-uncommitted-work
+payload/scripts/lib/worktree.sh	600	_wt_release_check	ed2653c864a9	refuses	release-check-leaves-its-copy

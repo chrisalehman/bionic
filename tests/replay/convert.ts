@@ -10,7 +10,7 @@ import type { Result } from "../../payload/ts/core/result.ts";
 import { type Digest, digestOf } from "../../payload/ts/core/text/digest.ts";
 import { byBytes } from "../../payload/ts/core/text/order.ts";
 import { parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
-import { programName, readCommand } from "../../payload/ts/domain/shell-command/command-text.ts";
+import { readCommand } from "../../payload/ts/domain/shell-command/command-text.ts";
 import { SHELLS } from "../../payload/ts/domain/shell-command/programs.ts";
 import type { ParsedCommand, ShellCommand } from "../../payload/ts/domain/shell-command/types.ts";
 import { type EventName, isEventName } from "../../payload/ts/events/table.ts";
@@ -181,9 +181,9 @@ function registrations(): { readonly script: (words: readonly string[]) => reado
 const everyCommand = ({ commands }: ParsedCommand): readonly ShellCommand[] => commands.flatMap((one) => (one.is === "command" ? [one, ...[one.runs, ...one.substituted].flatMap((more) => (more === null ? [] : everyCommand(more)))] : []));
 /** The program a command starts. For a shell that is the file it reads its commands from. */
 function programOf({ program, arguments: given }: ShellCommand): string {
-  const name = programName(program?.word.read.text ?? "");
+  const name = basename(program?.word.read.text ?? "");
   const file = SHELLS.has(name) || name === "." || name === "source" ? given.find(({ word }) => !word.read.text.startsWith("-")) : undefined;
-  return file === undefined ? name : programName(file.word.read.text);
+  return file === undefined ? name : basename(file.word.read.text);
 }
 
 // ---- a command line of 2.x as the call of a tool
@@ -288,7 +288,7 @@ function onlyScript({ commands }: ParsedCommand): { readonly script: string; rea
   if (only?.is !== "command" || more.length > 0 || only.assignments.length + only.redirections.length + only.prefixes.length + only.substituted.length > 0) return null;
   const script = programOf(only);
   const started = [...(only.program === null ? [] : [only.program]), ...only.arguments];
-  const words = started.slice(started.findIndex(({ word }) => programName(word.read.text) === script) + 1);
+  const words = started.slice(started.findIndex(({ word }) => basename(word.read.text) === script) + 1);
   return words.every((one) => one.is === "given") ? { script, words: words.map(({ word }) => word.read.text) } : null;
 }
 

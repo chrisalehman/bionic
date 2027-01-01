@@ -1,0 +1,3 @@
+// The one module of a format.
+export const runRecord = { form: "record", name: "run-record", version: 1 } as const;
+export const read = (line: string): unknown => JSON.parse(line) as unknown;

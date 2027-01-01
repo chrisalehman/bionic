@@ -1,10 +1,10 @@
 // What kind of command each one is: a start of the project's tests, an install, a build, or work that is heavy for the machine.
 import type { Word } from "../../core/command-words.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
+import { pathsOf } from "../../core/text/paths.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
 import { SHELLS } from "./programs.ts";
 import { optionsIn } from "./options.ts";
-import { pathsOf } from "./state.ts";
 import type { Argument, CommandKind, CommandsRun, RunCommand } from "./types.ts";
 import { doer } from "./where.ts";
 
@@ -22,7 +22,7 @@ const KINDS: readonly (readonly [kind: CommandKind | null, program: string, word
   ["check", "tsc", "*"], ["check", "vue-tsc", "*"], ["check", "eslint", "*"], ["check", "mypy", "*"], ["check", "pyright", "*"],
   ["check", "next", "lint"], ["check", "cargo", "check"], ["check", "cargo", "clippy"],
   ["test-run", "vitest", ""], ["test-run", "pytest", ""], ["test-run", "jest", ""],
-  ["test-run", "npm pnpm yarn go cargo make", "test"], ["test-run", "make", "check"],
+  ["test-run", "npm pnpm yarn", "test"], ["test-run", "go cargo make", "test"], ["test-run", "make", "check"],
   ["install", "npm pnpm yarn", "install"], ["install", "npm pnpm yarn", "add"], ["install", "npm pnpm yarn", "ci"],
   ["install", "pip pip3 brew", "install"], ["install", "uv", "sync"], ["install", "uv", "pip"],
   ["build", "go cargo docker", "build"], [null, "make", "clean"], ["build", "make", ""],

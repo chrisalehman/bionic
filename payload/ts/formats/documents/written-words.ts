@@ -1,11 +1,7 @@
 // What a person writes by hand in the lines of a plan or a brief, where no table and no head gives it a form: a line that begins with a
 // label, a place of a form that nobody filled in, and whether words are one path.
 import { trimmed } from "../../core/text/blanks.ts";
-
-/** What begins an item of a list. */
-export const LIST_MARK = /^(?:[-*+]|[0-9]+[.)])[ \t]+/;
-/** What a line says, without the blanks about it and without the mark of an item. */
-export const withoutMark = (text: string): string => trimmed(text).replace(LIST_MARK, "");
+import { withoutMark } from "../../core/text/marks.ts";
 
 export interface LabelledLine {
   /** In small letters. */
