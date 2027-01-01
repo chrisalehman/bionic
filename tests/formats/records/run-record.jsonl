@@ -33,6 +33,8 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:12:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0112","override":null,"entry":{"kind":"decision-ruled","decision":"D3","ruling":"a new one","direction":{"how":"waiting-reply","reply":"r-0007","said":"approve plan"}}}
 
+{"format":"run-record","version":1,"at":"2027-01-04T10:12:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0170","override":null,"entry":{"kind":"decision-ruled","decision":"D4","ruling":"EUR","direction":null}}
+
 {"format":"run-record","version":1,"at":"2027-01-04T10:13:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0113","override":null,"entry":{"kind":"waiver-given","of":"AC-2.4","commit":"e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5","reason":"no card reader is at hand","direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:14:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0114","override":null,"entry":{"kind":"halt-given","words":"start nothing new until the bank answers","direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
@@ -42,6 +44,10 @@
 {"format":"run-record","version":1,"at":"2027-01-04T10:16:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0116","override":null,"entry":{"kind":"instruction-given","instruction":"I1","words":"write no card number into a test","task":null,"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:17:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0117","override":null,"entry":{"kind":"instruction-given","instruction":"I2","words":"keep the old column until the release","task":"T4","direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:17:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0171","override":null,"entry":{"kind":"instruction-given","instruction":"I3","words":"round a refund as a charge is rounded","task":"T4","direction":null}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:17:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0172","override":null,"entry":{"kind":"instruction-shown","instruction":"I3","agent":"a7f3c21"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:18:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0118","override":null,"entry":{"kind":"instruction-ended","instruction":"I1","how":"withdrawn"}}
 
@@ -118,6 +124,8 @@
 {"format":"run-record","version":1,"at":"2027-01-04T10:52:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0152","override":null,"entry":{"kind":"context-used","step":4,"tokens":118400}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:53:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":null,"override":null,"entry":{"kind":"pending-action-told","action":"land","about":"T4"}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:53:30Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0173","override":null,"entry":{"kind":"pending-action-acknowledged","action":"land","about":"T4","facts":"c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3","reason":"its landing waits for the bank's test account"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:54:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":null,"override":null,"entry":{"kind":"notification-sent","about":"the plan waits for an approval","failure":null}}
 
