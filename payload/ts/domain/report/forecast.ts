@@ -7,9 +7,10 @@ import type { TaskWait } from "../admission/types.ts";
 import type { Task } from "../plan/types.ts";
 import { circlesIn } from "../plan/waits.ts";
 import type { RunState, TaskState } from "../run/types.ts";
+import { isAtWork } from "../steps/asked.ts";
 import type { WaitingWork } from "./held.ts";
 import type { ExpectedEnd, HeldQuestion, LongestLine, RunSheet, TimeTaken } from "./types.ts";
-import { amountOf, isAtWork, stateOfTask, timeTakenBy, wholeMinutes, type WorkedTime } from "./work.ts";
+import { amountOf, stateOfTask, timeTakenBy, wholeMinutes, type WorkedTime } from "./work.ts";
 
 /** A moment so many seconds after another. Past the year 9999 there is none, and then the first stands. */
 function later(from: Timestamp, seconds: number): Timestamp {
@@ -46,8 +47,8 @@ function waitsWithTheWalks({ plan, next }: Pick<WaitingWork, "plan" | "next">, l
 /** The longest line of the tasks that have minutes left, which are the open ones. Of lines as long it is one. */
 export function longestLineOf(at: WaitingWork, left: ReadonlyMap<TaskId, number>): LongestLine {
   const { plan, run } = at;
-  const inState = (isIn: (state: TaskState) => boolean): readonly TaskId[] => [...plan.tasks.keys()].filter((id) => isIn(stateOfTask(run, id)));
-  const [circle] = circlesIn(plan, { begun: inState(isAtWork), landed: inState(({ is }) => is === "landed"), dropped: inState(({ is }) => is === "dropped") });
+  const inState = (isIn: (is: TaskState["is"]) => boolean): readonly TaskId[] => [...plan.tasks.keys()].filter((id) => isIn(stateOfTask(run, id).is));
+  const [circle] = circlesIn(plan, { begun: inState(isAtWork), landed: inState((is) => is === "landed"), dropped: inState((is) => is === "dropped") });
   if (circle !== undefined) return { is: "circle", tasks: circle };
 
   const waits = waitsWithTheWalks(at, left);
@@ -89,7 +90,7 @@ export function minutesLeft({ plan, run, worked, now, reportEvery }: LeftOver, m
     const state = stateOfTask(run, id);
     if (state.is === "landed" || state.is === "dropped") return [];
     const whole = (minutes ?? 0) * (measure !== null && kind === "build" && !held.has(id) ? measure.minutes / measure.planned : 1);
-    if (!isAtWork(state)) return [[id, wholeMinutes(whole * 60)]];
+    if (!isAtWork(state.is)) return [[id, wholeMinutes(whole * 60)]];
     const began = worked.get(id)?.began ?? now;
     const passed = Math.max(0, secondsOf(now) - secondsOf(began)) / 60;
     return [[id, wholeMinutes(Math.max(whole - passed, reportEvery.get(id) ?? USUAL_REPORT) * 60)]];
@@ -119,7 +120,7 @@ export function endOf(at: Ending): Pick<RunSheet, "longestLine" | "expectedEnd">
   const atPlan = longestLineOf(at, minutesLeft(at, null, new Set()));
   const inMinutes = (minutes: number): Timestamp => later(now, wholeMinutes(secondsOf(now) + minutes * 60) * 60 - secondsOf(now));
   // A task at work that takes longest of those may hold the end as much as the line does.
-  const [longestAtWork] = [...left].filter(([id]) => isAtWork(stateOfTask(run, id))).toSorted(([, a], [, b]) => b - a);
+  const [longestAtWork] = [...left].filter(([id]) => isAtWork(stateOfTask(run, id).is)).toSorted(([, a], [, b]) => b - a);
   const decides = new Set([...line.tasks, ...(longestAtWork === undefined ? [] : [longestAtWork[0]])]);
   return is({
     is: "expected", at: inMinutes(line.minutes), atPlannedMinutes: inMinutes(atPlan.is === "chain" ? atPlan.minutes : line.minutes), measuredBy: measure,

@@ -1,6 +1,7 @@
 // How far a run is from what it is for: each section of its requirements by the criteria that were shown, and each goal of its plan by
 // what was read where the plan says it is measured.
 import type { Id, TaskId } from "../../core/ids.ts";
+import { nameIn } from "../../core/text/paths.ts";
 import type { WrittenDocument } from "../../formats/documents/written-document.ts";
 import { figureIn, meets, type Target, targetIn } from "../evidence/figures.ts";
 import type { CriterionState } from "../evidence/types.ts";
@@ -10,8 +11,8 @@ import { requirementsIn, type Theme, themesIn } from "../plan/documents.ts";
 import { isCode } from "../plan/files.ts";
 import { STEP_OF_THE_REVIEWS } from "../plan/steps.ts";
 import type { Goal, Plan, Scale, Step } from "../plan/types.ts";
-import { wholeMinutes } from "./work.ts";
 import type { CriteriaCount, GoalReading, LandingReport, Measured, ThemeReading, ThemeReadings } from "./types.ts";
+import { wholeMinutes } from "./work.ts";
 
 // ---- the sections of the requirements
 
@@ -112,7 +113,6 @@ const notMeasured = (why: "no-target" | "nothing-yet" | "no-time"): Read => ({ i
 const held = (reached: boolean, measured: Measured): Read => ({ is: reached ? "met" : "not-met", measured });
 
 const RECORD = /record\/[^ ()]+\.md/;
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 function readAt({ theme, measure, readFrom }: Goal, from: GoalSources): Read | null {
   const where = readFrom ?? "";
@@ -145,8 +145,8 @@ function readAt({ theme, measure, readFrom }: Goal, from: GoalSources): Read | n
   }
   const before = /^(.*?) §/s.exec(where)?.[1];
   if (before === undefined) return null;
-  const name = nameOf(before.slice(before.lastIndexOf(" ") + 1));
-  const run = [...from.testFiles].find(([path]) => nameOf(path) === name || nameOf(path).startsWith(`${name}.test.`));
+  const name = nameIn(before.slice(before.lastIndexOf(" ") + 1));
+  const run = [...from.testFiles].find(([path]) => nameIn(path) === name || nameIn(path).startsWith(`${name}.test.`));
   return run === undefined ? notMeasured("nothing-yet") : held(run[1].passed, { in: "test-file", file: run[0], commit: run[1].commit });
 }
 

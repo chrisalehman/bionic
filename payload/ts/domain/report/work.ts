@@ -4,6 +4,7 @@ import { secondsOf, type Timestamp } from "../../core/time.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { Plan, Task } from "../plan/types.ts";
 import type { RunState, TaskState } from "../run/types.ts";
+import { isAtWork } from "../steps/asked.ts";
 import type { AddedFor, Amount, RunSheet, TimeTaken } from "./types.ts";
 
 /** The nearest whole minute, and the later one of two as near. */
@@ -12,8 +13,6 @@ export const wholeMinutes = (seconds: number): number => Math.floor(seconds / 60
 export const shareOf = (part: number, whole: number): number | null => (whole > 0 ? Math.floor((part / whole) * 100 + 0.5) : null);
 
 export const stateOfTask = ({ tasks }: Pick<RunState, "tasks">, task: TaskId): TaskState => tasks.get(task) ?? { is: "pending" };
-/** One that is to land, or that came back from its landing, is at work still: its agent may be asked for more. */
-export const isAtWork = ({ is }: TaskState): boolean => is === "working" || is === "ready" || is === "returned";
 
 export interface WorkedTime {
   /** When it was started first. */
@@ -66,13 +65,17 @@ export function workAdded({ plan, run, approvedPlans }: PlannedWork): Pick<RunSh
 }
 
 /** What became of the tasks of the plan. */
-export function workDone({ plan, run }: Pick<PlannedWork, "plan" | "run">): Pick<RunSheet, "dropped" | "landed" | "landedShare" | "left"> {
+export function workDone({ plan, run }: Pick<PlannedWork, "plan" | "run">): Pick<RunSheet, "dropped" | "landed" | "landedShare" | "left" | "lastLandingAt"> {
   const { dropped = [], landed = [], left = [] } = Object.groupBy(plan.tasks.values(), ({ id }) => {
     const { is } = stateOfTask(run, id);
     return is === "dropped" || is === "landed" ? is : "left";
   });
   const live = amountOf([...landed, ...left]).minutes;
-  return { dropped: amountOf(dropped), landed: amountOf(landed), landedShare: shareOf(amountOf(landed).minutes, live), left: amountOf(left) };
+  const landedAt = [...run.tasks.values()].flatMap((state) => (state.is === "landed" ? [state.landed.at] : []));
+  return {
+    dropped: amountOf(dropped), landed: amountOf(landed), landedShare: shareOf(amountOf(landed).minutes, live), left: amountOf(left),
+    lastLandingAt: landedAt.toSorted((a, b) => secondsOf(a) - secondsOf(b)).at(-1) ?? null,
+  };
 }
 
 // ---- the time they took
@@ -94,7 +97,7 @@ export function atWorkAtOnce({ plan, run }: Pick<PlannedWork, "plan" | "run">, w
   const spans = [...plan.tasks.keys()].flatMap((id) => {
     const time = worked.get(id);
     const state = stateOfTask(run, id);
-    const end = state.is === "landed" ? state.landed.at : isAtWork(state) ? now : null;
+    const end = state.is === "landed" ? state.landed.at : isAtWork(state.is) ? now : null;
     return time === undefined || end === null || end <= time.began ? [] : [{ from: secondsOf(time.began), to: secondsOf(end) }];
   });
   const moments = [...new Set(spans.flatMap(({ from, to }) => [from, to]))].toSorted((a, b) => a - b);

@@ -176,6 +176,7 @@ export interface RunSheet {
   /** The share of the minutes of every task that was not dropped. */
   readonly landedShare: number | null;
   readonly left: Amount;
+  readonly lastLandingAt: Timestamp | null;
   /** How many tasks were at work at once. */
   readonly atOnce: { readonly median: number; readonly most: number } | null;
   readonly timeTaken: TimeTaken;

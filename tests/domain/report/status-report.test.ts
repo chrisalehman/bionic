@@ -106,7 +106,7 @@ describe("the work of a run", () => {
 
   test("is dealt to what landed, what was dropped and what is left, and the share is of what was not dropped", () => {
     const { plan, run } = runOf(rows, [after(1, started(T1)), after(2, landed(T1)), after(3, dropped(T2))]);
-    expect(workDone({ plan, run })).toEqual({ dropped: { tasks: 1, minutes: 20 }, landed: { tasks: 1, minutes: 10 }, landedShare: 20, left: { tasks: 2, minutes: 40 } });
+    expect(workDone({ plan, run })).toEqual({ dropped: { tasks: 1, minutes: 20 }, landed: { tasks: 1, minutes: 10 }, landedShare: 20, left: { tasks: 2, minutes: 40 }, lastLandingAt: at(2 * MINUTE) });
   });
   test("has no share where its plan gives no minutes", () => {
     const { plan, run } = runOf([build("T4", "about a day")]);
@@ -123,6 +123,7 @@ describe("the work of a run", () => {
     const fix: Said = { kind: "cause-linked", review: idOf("digest", "1".repeat(64)), cause: 1, task: T3 };
     const { plan, run } = runOf(rows, [after(5, fix)]);
     expect(workAdded({ plan, run, approvedPlans: [approved, planOf(rows)] }).addedFor).toEqual([{ task: T3, because: "finding" }, { task: T4, because: "approved-change" }]);
+    expect(workAdded({ plan, run, approvedPlans: [approved, planOf(rows.slice(0, 3))] }).addedFor).toEqual([{ task: T3, because: "finding" }, { task: T4, because: "own-call" }]);
   });
   test("is all planned while no plan was approved, and is not known where no copy of the approved one can be read", () => {
     const { plan, run } = runOf(rows);
@@ -191,6 +192,12 @@ describe("the end a run is expected at", () => {
     expect(endOf(runOf(IN_A_ROW, working))).toEqual({ longestLine: chain(60, T1, T2), expectedEnd: expected(155) });
     expect(endOf({ ...runOf(IN_A_ROW, working), reportEvery: new Map([[T1, 5]]) }).expectedEnd).toEqual(expected(150));
     expect(endOf({ ...runOf(IN_A_ROW, working), reportEvery: new Map([[T1, 25]]) }).expectedEnd).toEqual(expected(165));
+  });
+
+  test("takes a task that waits to land, and one whose landing came back, for one at work", () => {
+    const ready = [after(90, started(T1)), after(95, { kind: "task-ready", task: T1, commit: COMMIT })] as const;
+    expect(endOf(runOf(IN_A_ROW, ready)).expectedEnd).toEqual(expected(155));
+    expect(endOf(runOf(IN_A_ROW, [...ready, after(96, { kind: "landing-returned", task: T1, reason: "red" })])).expectedEnd).toEqual(expected(155));
   });
 
   const LANDED = ["T11", "T12", "T13"].map((id) => idOf("task", id));
@@ -472,7 +479,7 @@ describe("the run's sheet of values", () => {
         .map(([step, is, tasks]) => ({ step, is, tasks }) as RunSheet["steps"][number]),
       approvedAt: at(40 * MINUTE), forecast: { by: "plan", minutes: 120, ends: at(160 * MINUTE) }, elapsed: 60, forecastPassed: 50, forecastUsed: 33,
       planned: { tasks: 2, minutes: 30 }, added: { tasks: 2, minutes: 40 }, addedFor: [{ task: T3, because: "own-call" }, { task: T4, because: "own-call" }],
-      dropped: { tasks: 0, minutes: 0 }, landed: { tasks: 1, minutes: 10 }, landedShare: 14, left: { tasks: 3, minutes: 60 },
+      dropped: { tasks: 0, minutes: 0 }, landed: { tasks: 1, minutes: 10 }, landedShare: 14, left: { tasks: 3, minutes: 60 }, lastLandingAt: at(20 * MINUTE),
       atOnce: { median: 1, most: 2 }, timeTaken: { tasks: 1, minutes: 20, planned: 10 }, notTimed: 0,
       longestLine: { is: "chain", tasks: [T3], minutes: 30 }, expectedEnd: { is: "expected", at: at(130 * MINUTE), atPlannedMinutes: at(130 * MINUTE), measuredBy: null, ifAnswered: [] },
       reviews: { passed: 1, failed: 1, notCovered: 1, notRead: 0, atWork: 1 }, openCauses: 1, manualActions: 2, questions: [], goals: [], themes: { themes: [], byTheirNumber: [], toTheFirst: [], toNone: [] },
@@ -496,6 +503,10 @@ describe("the run's sheet of values", () => {
   });
   test("tells a question of the reviews that could not be read from one that is not covered", () => {
     expect(sheetOf({ readings: new Map([["adversarial", "not-read"], ["evidence", "covered"]]) }).reviews).toEqual({ passed: 1, failed: 0, notCovered: 0, notRead: 1, atWork: 1 });
+  });
+  test("says when a task landed last, whatever its place in the plan, and nothing before any did", () => {
+    const landings = [after(5, landed(T3)), after(9, landed(T2)), after(7, landed(T1))];
+    expect([sheetOf({}, landings).lastLandingAt, sheetOf({}, []).lastLandingAt]).toEqual([at(9 * MINUTE), null]);
   });
   test("a landed task with no start in the record is counted as not timed", () => {
     const { timeTaken, notTimed } = sheetOf({}, [after(1, landed(T1)), after(2, started(T2)), after(12, landed(T2))]);
