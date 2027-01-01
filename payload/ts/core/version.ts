@@ -12,8 +12,14 @@ export const OLDEST_CLAUDE_CODE = "2.1.328";
 /** The first version that lists the worktrees with each name whole, whatever bytes it holds (`git worktree list --porcelain -z`). */
 export const OLDEST_GIT = "2.36.0";
 
+/** The numbers a version begins with. What follows them, such as the name of a trial version, does not count. */
+const numbersOf = (version: string): readonly number[] => (/^\d+(?:\.\d+)*/.exec(version)?.[0] ?? "").split(".").map(Number);
 /**
- * Whether a version is this one or a later one. They are compared by the language and not by Bun's own comparison, which a Bun old
- * enough to be refused may not have.
+ * Whether a version is this one or a later one, number by number. One that is not written counts as nought. Bun's own comparison is
+ * not asked, which a Bun old enough to be refused may not have.
  */
-export const isAtLeast = (found: string, oldest: string): boolean => found.localeCompare(oldest, "en", { numeric: true }) >= 0;
+export function isAtLeast(found: string, oldest: string): boolean {
+  const [has, needs] = [numbersOf(found), numbersOf(oldest)];
+  const apart = needs.findIndex((number, place) => number !== (has[place] ?? 0));
+  return apart === -1 || (has[apart] ?? 0) > (needs[apart] ?? 0);
+}

@@ -16,28 +16,21 @@ export interface VersionsSaid {
   readonly git: string | null;
 }
 
-/** A plugin or a catalog may say anything as its version. One in this form is read, by its numbers alone. */
-const VERSION = /^(\d{1,9})\.(\d{1,9})(?:\.(\d{1,9}))?(?:[-+][\w.+-]{1,40})?$/;
-const numbersOf = (version: string | null): string | null => {
-  const [, first, second, third = "0"] = VERSION.exec(version ?? "") ?? [];
-  return first === undefined || second === undefined ? null : `${first}.${second}.${third}`;
-};
+/** A plugin or a catalog may say anything as its version. Only one in this form is read or repeated. */
+const VERSION = /^\d{1,9}\.\d{1,9}(?:\.\d{1,9})?(?:[-+][\w.+-]{1,40})?$/;
 /** git prints its name before its version, and some builds their own name after it. */
 const gitVersionIn = (printed: string | null): string | null => /\d{1,9}\.\d{1,9}(?:\.\d{1,9})?/.exec(printed ?? "")?.[0] ?? null;
 
 /** What bionic needs of the three programs it cannot do without, and what is there. */
 export function neededVersions({ bun, claudeCode, git }: VersionsSaid): readonly NeededVersion[] {
-  const needs = (program: NeededVersion["program"], needed: string, found: string | null, read = found): NeededVersion =>
-    ({ program, needed, found, enough: read === null ? "not-known" : isAtLeast(read, needed) });
-  const gits = gitVersionIn(git);
-  return [needs("Bun", OLDEST_BUN, bun), needs("Claude Code", OLDEST_CLAUDE_CODE, claudeCode), needs("git", OLDEST_GIT, gits, numbersOf(gits))];
+  const needs = (program: NeededVersion["program"], needed: string, found: string | null): NeededVersion =>
+    ({ program, needed, found, enough: found === null ? "not-known" : isAtLeast(found, needed) });
+  return [needs("Bun", OLDEST_BUN, bun), needs("Claude Code", OLDEST_CLAUDE_CODE, claudeCode), needs("git", OLDEST_GIT, gitVersionIn(git))];
 }
 
 /** Whether a version is older than another. */
-export function isOlder(version: string | null, than: string | null): boolean | "not-known" {
-  const [one, other] = [numbersOf(version), numbersOf(than)];
-  return one === null || other === null ? "not-known" : !isAtLeast(one, other);
-}
+export const isOlder = (version: string | null, than: string | null): boolean | "not-known" =>
+  version === null || than === null || !VERSION.test(version) || !VERSION.test(than) ? "not-known" : !isAtLeast(version, than);
 
 /** A plugin on Claude Code's list, with the version and the folder that list names for it. */
 export interface ListedPlugin extends InstalledPlugin {

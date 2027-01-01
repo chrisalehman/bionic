@@ -66,7 +66,7 @@ describe("NEEDS", () => {
   });
 
   test("versions are compared part by part as numbers", () => {
-    for (const [found, oldest, is] of [["2.1.328", "2.1.328", true], ["2.1.1000", "2.1.328", true], ["2.1.99", "2.1.328", false], ["10.0.0", "9.9.9", true]] as const) expect([found, isAtLeast(found, oldest)]).toEqual([found, is]);
+    for (const [found, oldest, is] of [["2.1.328", "2.1.328", true], ["2.1.1000", "2.1.328", true], ["2.1.99", "2.1.328", false], ["10.0.0", "9.9.9", true], ["1.5", "1.5.0", true], ["1.5.1", "1.5", true], ["1.4.9-later", "1.5.0", false], ["1.5.0-trial.3", "1.5.0", true], ["", "1.5.0", false]] as const) expect([found, isAtLeast(found, oldest)]).toEqual([found, is]);
   });
 });
 
