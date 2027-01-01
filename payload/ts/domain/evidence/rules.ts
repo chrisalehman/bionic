@@ -2,11 +2,10 @@
 // findings and causes, and what a test run showed.
 import type { Id } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
+import { isBlank } from "../../core/text/blanks.ts";
 import { criterionState, isSameTest, type NamedTest, testInForce } from "./criterion.ts";
 import { figureIn, isSameTarget, isTargetAlone, meets, targetIn } from "./figures.ts";
 import type { Criterion, CriterionState, EvidenceName, TestTier } from "./types.ts";
-
-const isBlank = (words: string): boolean => words.trim() === "";
 
 // ---- the file that is given as evidence
 
@@ -371,7 +370,7 @@ const testInForceOfACriterion = chooses({
 
 const stateOfACriterion = chooses({
   name: "state-of-a-criterion",
-  decides: "Whether a criterion is shown: by the newest evidence of it, and by a full test run only at a commit tested and by the exact command. A refutation stands against all evidence, and a waiver against a failure.",
+  decides: "Whether a criterion is shown: by the newest evidence of it, and by a full test run only at a commit tested and by the exact command. A refutation stands against all evidence until a waiver ends it, and a waiver against a failure.",
   appliesTo: "tool",
   decide: criterionState,
 });

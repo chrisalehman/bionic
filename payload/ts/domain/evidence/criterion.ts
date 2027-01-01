@@ -52,9 +52,10 @@ function after(state: CriterionState, one: SaidOfCriterion, { criterion, tested,
 
 /**
  * The newest word counts. What was recorded for the criterion by its name goes on showing it when the code changes. There are three
- * exceptions. A refutation stands against all evidence, for evidence is the word of the run that was refuted, and only the principal's
- * waiver sets it aside. A waiver stands against what failed and against a refutation. And a run of tests, which nobody recorded for this
- * criterion, shows it only where nothing else does, and takes back only what another run showed.
+ * exceptions. A refutation stands against all evidence, for evidence is the word of the run that was refuted. The principal's waiver
+ * ends it, whether it was given after the refutation or stood already when that came: the principal has ruled, and evidence recorded from
+ * then on shows the criterion again. A waiver stands against what failed. And a run of tests, which nobody recorded for this criterion,
+ * shows it only where nothing else does, and takes back only what another run showed.
  */
 export const criterionState = (history: CriterionHistory): CriterionState =>
   history.said.reduce<CriterionState>((state, one) => after(state, one, history), { is: "not-shown" });

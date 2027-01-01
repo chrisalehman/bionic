@@ -288,7 +288,11 @@ describe("state-of-a-criterion", () => {
     ["a walk that failed after a refutation", [refuted, failedWalk], "refuted"],
     ["a waiver after a refutation", [refuted, waived], "waived"],
     ["a refutation after a waiver", [waived, refuted], "waived"],
-    ["evidence after both", [refuted, waived, proof], "shown"],
+    ["evidence after a refutation that a waiver ended", [refuted, waived, proof], "shown"],
+    ["a walk that passed after it", [refuted, waived, walked], "shown"],
+    ["evidence after a refutation that came after a waiver", [waived, refuted, proof], "shown"],
+    ["a walk that passed after it", [waived, refuted, walked], "shown"],
+    ["a refutation after evidence that came after a waiver", [refuted, waived, proof, refuted], "refuted"],
   ] as const satisfies readonly (readonly [string, readonly SaidOfCriterion[], CriterionState["is"]])[])("%s", (_, said, expected) => {
     expect(stateAfter(said).is).toBe(expected);
     expect(ruleOf("state-of-a-criterion").decide({ criterion: "AC-1.1", tested: new Set([A]), command: COMMAND, said }).is).toBe(expected);

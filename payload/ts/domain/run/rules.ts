@@ -1,6 +1,7 @@
 // The rules on what has happened in a run, which run a session works on, and what stands on the run by the principal's direction.
 import type { RunName } from "../../core/ids.ts";
 import { refuses } from "../../core/rule.ts";
+import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import type { GivenApproval } from "./types.ts";
 
@@ -20,8 +21,6 @@ const runCanBeRead = refuses({
   measuredAfresh: [],
   decide: ({ run, record, plan }: ReadingOfRun): ReadingFacts | null => (record === "read" && plan === "read" ? null : { run, record, plan }),
 });
-
-const isBlank = (words: string): boolean => words.trim() === "";
 
 const manualActionSaysWhy = refuses({
   name: "manual-action-says-why",
