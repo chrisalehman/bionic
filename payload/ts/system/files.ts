@@ -1,10 +1,10 @@
 // Files and folders: reading, writing, and the one removal of the program. None of them holds the program up while the disk works.
 // What is made here only its owner may read, whatever the account's default is, and a file that is replaced keeps its mode.
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
+import { constants, type Stats } from "node:fs";
 import { access, chmod, mkdir, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { OwnedPath } from "../core/ids.ts";
+import type { OwnedPath, OwningFolder } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { locate, type NotOwned } from "./owned.ts";
 import { codeOf, holdsGit, isSame, repositoryOver, standing, type Unread, whereThere } from "./paths.ts";
@@ -95,44 +95,82 @@ export interface NotRemoved {
     /** It is not what it was at the first look. */
     | "changed"
     /** The system stopped: some of it may be gone. */
-    | "unread" | "failed";
+    | "unread" | "failed"
+    /** It is not removed, or not whole, and stands at this path now: its own could not be given back to it. */
+    | "not-put-back";
   readonly code?: string;
 }
 
 /**
  * Removes what stands at a place bionic owns, with all it holds: a file, a folder, or the whole owned folder where no name is given.
- * Everything is refused before the disk is touched. The place is looked at a second time as the last thing before the removal, with
- * no wait between the two, which makes the moment for a change small and not none: the system has no removal that checks.
+ * What can be refused at once is refused before the disk is touched. Then the place is moved to a fresh name beside its own, and
+ * looked at again there: whoever works by its own name reaches it no longer, so nothing that is made meanwhile, a repository above
+ * all, goes with it. Where that look refuses, it is put back. Left open is only who stands in the folder itself, or holds it open.
  */
 export async function removeOwned(at: OwnedPath, remove: (path: string) => Promise<void> = removeWhole): Promise<Result<"removed" | "was-absent", NotOwned | NotRemoved>> {
   const first = locate(at);
   if (!first.ok) return first;
   const { path, facts } = first.value;
   if (facts === null) return succeeded("was-absent");
-  // A run of the sandbox holds the repositories its own tests made.
-  const git = at.owner.kind === "sandbox-run" ? succeeded(null) : await repositoryRound(at.owner.path, path, facts.isDirectory());
-  if (!git.ok) return failed({ why: "unread", ...git.error });
-  if (git.value !== null) return failed({ path: git.value, why: "git-folder" });
+  const clear = await holdsNoGit(at.owner, path, path, facts);
+  if (!clear.ok) return clear;
 
   const last = locate(at);
   if (!last.ok) return last;
   if (last.value.facts === null || !isSame(facts, last.value.facts)) return failed({ path, why: "changed" });
+  const aside = `${path}.${randomUUID()}`;
   try {
-    await remove(path);
+    await rename(path, aside);
+  } catch (error) {
+    return failed({ path, why: "failed", code: codeOf(error) });
+  }
+  const gone = await removeAside(at.owner, path, aside, facts, remove);
+  return gone.ok ? gone : putBack(aside, path, gone.error);
+}
+
+/** Removes what was moved aside, where it is what was looked at and holds no git. Its faults are told by the name it had. */
+async function removeAside(owner: OwningFolder, path: string, aside: string, facts: Stats, remove: (path: string) => Promise<void>): Promise<Result<"removed", NotRemoved>> {
+  const moved = standing(aside);
+  if (!moved.ok) return failed({ path, why: "unread", code: moved.error.code });
+  if (moved.value === null || !isSame(facts, moved.value)) return failed({ path, why: "changed" });
+  const clear = await holdsNoGit(owner, path, aside, facts);
+  if (!clear.ok) return clear;
+  try {
+    await remove(aside);
     return succeeded("removed");
   } catch (error) {
     return failed({ path, why: "failed", code: codeOf(error) });
   }
+}
+
+/** Gives a place its name back, and the refusal on. Where something has taken the name since, nothing is put over it. */
+async function putBack(aside: string, path: string, refusal: NotRemoved): Promise<Result<never, NotRemoved>> {
+  const there = standing(path);
+  let code = there.ok ? "EEXIST" : there.error.code;
+  if (there.ok && there.value === null) {
+    try {
+      await rename(aside, path);
+      return failed(refusal);
+    } catch (error) {
+      code = codeOf(error);
+    }
+  }
+  return failed({ path: aside, why: "not-put-back", code });
 }
 /** The one place where a folder goes with all it holds. */
 function removeWhole(path: string): Promise<void> {
   return rm(path, { recursive: true });
 }
 
-/** The first folder that holds git, on the way from an owned folder to a path in it or in what stands there. */
-async function repositoryRound(owner: string, path: string, isFolder: boolean): Promise<Result<string | null, Unread>> {
-  const over = path === owner ? succeeded(null) : repositoryOver(dirname(path), owner);
-  return !over.ok || over.value !== null || !isFolder ? over : repositoryIn(path);
+/** Whether no folder holds git, on the way from an owned folder to a path in it or in what is to go, which stands at `now`. */
+async function holdsNoGit(owner: OwningFolder, path: string, now: string, facts: Stats): Promise<Result<null, NotRemoved>> {
+  // A run of the sandbox holds the repositories its own tests made.
+  if (owner.kind === "sandbox-run") return succeeded(null);
+  const over = path === owner.path ? succeeded(null) : repositoryOver(dirname(path), owner.path);
+  const found = !over.ok || over.value !== null || !facts.isDirectory() ? over : await repositoryIn(now);
+  const named = (place: string): string => (place.startsWith(now) ? `${path}${place.slice(now.length)}` : place);
+  if (!found.ok) return failed({ path: named(found.error.path), why: "unread", code: found.error.code });
+  return found.value === null ? succeeded(null) : failed({ path: named(found.value), why: "git-folder" });
 }
 async function repositoryIn(folder: string): Promise<Result<string | null, Unread>> {
   const here = holdsGit(folder);
