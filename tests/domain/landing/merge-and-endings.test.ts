@@ -3,12 +3,13 @@
 // what it lets pass, and the places of the shell these rules carry.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
+import type { TaskId } from "../../../payload/ts/core/ids.ts";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { CommitsSince, SaidOfHead } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import { stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
 import {
-  commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, fullTestRunRules, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue,
+  commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, fullTestRunRules, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun,
 } from "../../../payload/ts/domain/landing/full-test-runs.ts";
 import {
   endOfAMove, landingGetsItsEntry, landingIsRecordedOnceTheBranchMoved, landingMergeIsMade, landingPastTheReleaseHasItsNumbers, lostLandingIsDecidedAgain, mergeRules, moveOfTheWorkingBranch, noMoveUnderATestRun,
@@ -384,6 +385,20 @@ rule(noStartPastTheNextFullTestRun, wordings["no-start-past-the-next-full-test-r
     ["a branch whose landings git did not list", { branch: { ...THREE, said: [ran(A, "not-read", false)] }, task: T1, open: [T2, T3, idOf("task", "T4")] }],
     ["such a branch where a full test run is due for want of other work", { branch: { ...THREE, ...QUIET, said: [ran(A, "not-read", false)] }, task: T1, open: [T2, T3, idOf("task", "T4")] }],
   ]);
+
+describe("the places before the next full test run", () => {
+  const places = (branch: FollowedBranch, ...open: readonly TaskId[]): ReturnType<typeof placesBeforeTheNextFullTestRun> => placesBeforeTheNextFullTestRun({ branch, open });
+  const TEN: FollowedBranch = { ...BRANCH, setting: { when: "after-landings", count: 10 } };
+  test("are what the landings since the last one and the tasks at work leave of the plan's count", () => {
+    expect(places(TEN)).toEqual({ count: 10, landed: 2, free: 8 });
+    expect(places(TEN, T1, T2, T3)).toEqual({ count: 10, landed: 2, free: 5 });
+  });
+  test("are as many where a run is due only since nothing else was to do", () => expect(places({ ...TEN, ...QUIET })).toEqual({ count: 10, landed: 2, free: 8 }));
+  test("are never less than none", () => expect(places(THREE, T1, T2, T3)).toEqual({ count: 3, landed: 2, free: 0 }));
+  test("are not counted where nothing limits them, or where the run that is due holds every start", () => {
+    for (const branch of [{ ...TEN, setting: { when: "end" } }, { ...TEN, setting: { when: "never" } }, BRANCH, { ...TEN, underWay: true }, { ...TEN, planIsApproved: false }] as const) expect(places(branch, T1)).toBeNull();
+  });
+});
 
 rule(fullTestRunIsTold, wordings["full-test-run-is-told"],
   [

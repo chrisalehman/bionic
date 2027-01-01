@@ -1,7 +1,14 @@
 // What the rules of `domain/close-out/` say, and the words in which a release tells of what its run shows.
+import type { MaskedText } from "../../core/mask.ts";
+import { nameIn } from "../../core/text/paths.ts";
+import type { ArchivedFile } from "../../domain/close-out/archive.ts";
+import type { Deferral, SectionToHold, WaveRow } from "../../domain/close-out/continuation.ts";
+import type { HandoffItem } from "../../domain/close-out/handoff.ts";
+import type { HostIssue } from "../../domain/close-out/issues.ts";
 import type { ToldReview } from "../../domain/close-out/list-of-changes.ts";
 import type { PullRequestFacts, ToldSection } from "../../domain/close-out/pull-request.ts";
 import type { rules } from "../../domain/close-out/rules.ts";
+import type { Handoff, HandoffHeading } from "../../domain/close-out/types.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { Wordings } from "../wording.ts";
 
@@ -18,6 +25,11 @@ const NOT_PUBLISHED = "bionic: nothing was pushed and no pull request was opened
 const NOT_PUT = "bionic: the release was not put to the principal.";
 const NOT_WRITTEN = "bionic: nothing was written into the release's entry.";
 const NOT_CORRECTED = "bionic: no correction was recorded.";
+const NOT_CLOSED_OUT = "bionic: the run was not closed out, and nothing was done.";
+const NOT_ARCHIVED = "bionic: the run's files were not archived. Nothing was moved.";
+const NOT_COPIED = "bionic: nothing was copied.";
+const NOT_RESUMED = "bionic: nothing was bound to this session.";
+const AGAIN = "Then close the run out again.";
 const NEW_RELEASE = "Put the release to the principal again at the commit the working branch is at now";
 
 const BRANCH_LINES: { readonly [Name in Facts["release-names-its-branches"]["missing"][number]]: string } = {
@@ -67,10 +79,64 @@ const PAGE: { readonly [Fault in Facts["pull-request-page-is-whole"]["fault"]]: 
   "nothing-written": ({ file, sections }) => `${file} says nothing under any section of the project's template. Write at least one of these: ${sectionsSaid(sections)}`,
 };
 
+/** Each name with what it stands for after it. */
+const withWords = (names: readonly string[], words: readonly string[], [before, after]: readonly [string, string]): readonly string[] => names.map((name, at) => `${name}${before}${words[at] ?? ""}${after}`);
+const ofTheDeployment: Readonly<Record<string, string>> = { deployed: "what was deployed, and where", verified: "how it was seen to work there", monitored: "how it is watched from now on" };
+
+const NO_MERGE: { readonly [Why in Facts["close-out-follows-the-merge"]["why"]]: Worded<"close-out-follows-the-merge"> } = {
+  "no-branch": ({ branch }) => `The branch ${branch} that the plan names as its working branch has no commit. Name the right one in the line “working-branch:”`,
+  "not-merged": ({ into, branch, head, request, cause }) => `${into} does not hold ${branch} at ${short(head)}: ${cause}. Close the run out once ${request === "" ? "it" : request} is merged`,
+  "closed": ({ request }) => `The pull request ${request} was closed without a merge. Open it again and have it merged, or put the run off with a section “## Wake Note” in the plan that says why`,
+  "not-read": ({ branch, into, cause }) => `It could not be seen whether ${branch} is merged into ${into}: ${cause}. Put that right first`,
+  "correction-open": ({ tasks }) => `The release is merged, and its correction is still open: ${listed(tasks)}. Have each land and its pull request merged, or drop it`,
+};
+const NO_TAG: { readonly [Why in Facts["close-out-waits-for-its-tag"]["why"]]: Worded<"close-out-waits-for-its-tag"> } = {
+  "not-merged": ({ cause }) => `The release's newest pull request is not merged: ${cause}. Have it merged`,
+  "merge-not-read": ({ cause }) => `Whether the release's newest pull request is merged could not be read: ${cause}. Put that right`,
+  "not-approved": ({ tag }) => `The tag ${tag} was not set, because the principal has not approved the release. Ask them for it`,
+  "other-version-approved": ({ tag, cause }) => `The tag ${tag} was not set, because the principal approved ${cause}. Put the version of the plan to them`,
+  "tags-not-read": ({ tag }) => `The tags of the remote could not be read, so it is not known whether ${tag} is there. Put that right`,
+  "not-permitted": ({ tag }) => `The tag ${tag} waits for the principal: to push it needs their yes, and no yes of theirs covers it. Run the push of the tag in a call of its own, which asks them`,
+  "not-set": ({ tag, cause }) => `git did not set the tag ${tag}: ${cause}. Put that right`,
+  "not-pushed": ({ tag, cause }) => `The push of the tag ${tag} failed: ${cause}. It was taken back, so no tag was left. Put that right`,
+};
+const NO_ROW: { readonly [Why in Facts["wave-can-be-listed"]["why"]]: Worded<"wave-can-be-listed"> } = {
+  "version": ({ of }) => `The version ${of} has a “|”, which would part its cell of the epic's table. Write it without one in the line “release:” of the plan`,
+  "decision-records": ({ wave, epic }) => `The row of wave ${wave} in ${epic} is to name the decisions the wave recorded, and neither the design nor the plan says which. Name them on the plan's line “adrs:”, or write “none” and why there where none was recorded`,
+  "commit": ({ wave, epic, of }) => `The row of wave ${wave} in ${epic} is to name a commit, and the branch ${of} has no commit. Name a branch that is there`,
+};
+const NO_RESUME: { readonly [Why in Facts["handoff-leads-to-a-run"]["why"]]: Worded<"handoff-leads-to-a-run"> } = {
+  "no-file": ({ file }) => `There is no handoff page ${file}. Have bionic write one in the session that has the run, and name the path it gives`,
+  "other-form": ({ file }) => `${file} is no handoff page that bionic 3.0 writes. Have bionic write one. A page of an earlier version is not gone on from`,
+  "no-plan": ({ file }) => `${file} is of a run whose plan is not there. Check out the branch that holds the plan, then ask again`,
+};
+const RESUMES_NOTHING: { readonly [Why in Facts["handoff-resumes-nothing"]["why"]]: Worded<"handoff-resumes-nothing"> } = {
+  "no-run": ({ file }) => `${file} is of no run, so nothing was bound. Read it whole, then do what its section Next says`,
+  "finished": ({ file, run }) => `${file} is of ${run}, which is delivered. There is nothing to go on with, and nothing was bound`,
+  "parked": ({ file, run }) => `${file} is of ${run}, which was put off. Its work is kept on its branch and is not merged, and the section “## Wake Note” of its plan says what it waits for. Nothing was bound`,
+};
+const NOT_REOPENED: { readonly [Why in Facts["ended-run-is-opened-again"]["why"]]: Worded<"ended-run-is-opened-again"> } = {
+  "no-run": () => "This session has no run, so there is nothing to open again. Bind the ended run first",
+  "not-closed": ({ run }) => `${run} is open. There is nothing to undo`,
+  "released": ({ run }) => `${run} was closed out, and a run that was closed out stays so. What is still to be done is the work of a new run`,
+  "another-run-open": ({ run, other }) => `This session directs ${other}, and it directs one run at a time. End or finish that one before you open ${run} again`,
+};
+const KINDS: Readonly<Record<string, readonly [kind: string, name: string]>> = {
+  adr: ["a record of a decision", "adr-<number>-<title>.md"], design: ["a design", "<name>.md, and neither like a record of a decision nor like requirements"], requirement: ["requirements", "<name>.requirements.md"],
+};
+const NOT_LASTING: { readonly [Why in Facts["document-is-a-lasting-one"]["why"]]: Worded<"document-is-a-lasting-one"> } = {
+  "no-file": ({ path }) => `There is no file ${path}. Name the document by its path in the folder of the run's documents`,
+  "plan": ({ path }) => `${path} is a plan. A plan is of its run and is not kept beyond it`,
+  "not-markdown": ({ path }) => `${path} is no document: its name does not end in “.md”`,
+  "of-a-run": ({ path }) => `${path} belongs to one run and is not kept beyond it. Keep the decision, the design or the requirements it rests on`,
+  "other-name": ({ path, as }) => `${path} is not named as ${KINDS[as]?.[0] ?? as} is: ${KINDS[as]?.[1] ?? ""}. Name its right kind, or give it the name of its kind`,
+  "own-folder": ({ into }) => `The project's configuration keeps lasting documents in ${into}, which is bionic's own folder and is not tracked. Set the line “docs-tracked:” to a folder the project tracks`,
+};
+
 export const wordings: Wordings<Facts> = {
   "version-is-the-plans": ({ asked, planned, byHand }) =>
     `${NOT_PUBLISHED} ${asked === "" ? "The call names no version" : `The call names ${asked}`}, and the plan ${planned === "" ? "names none" : `names ${planned}`}. ${planned === "" ? "Write the version in the plan's line “release:” first" : `Ask for ${planned}`}${byHand && planned === "" && asked !== "" ? ", or leave the version out to record a pull request that was opened by hand" : ""}.`,
-  "release-names-its-branches": ({ missing }) => `${NOT_PUBLISHED} The head of the plan does not name ${missing.map((one) => BRANCH_LINES[one]).join(", nor ")}. Add what is missing, then publish again.`,
+  "release-names-its-branches": ({ missing }) => `bionic: nothing was done. The head of the plan does not name ${missing.map((one) => BRANCH_LINES[one]).join(", nor ")}. Add what is missing, then ask again.`,
   "push-can-be-made-as-the-account": ({ account, address }) =>
     `${NOT_PUBLISHED} The project is to push as the account ${account}, and its remote is pushed to ${address}, where no account can be chosen. Give the remote the code host's https address, or take “host-account:” out of the project's configuration.`,
 
@@ -113,6 +179,42 @@ export const wordings: Wordings<Facts> = {
   "correction-changes-the-entry": ({ version, approved }) => `${NOT_CORRECTED} The list of changes is as it was at the approved ${short(approved)}, so there is nothing to correct and the approval of ${version} stands. Publish it.`,
   "correction-stays-in-its-entry": ({ version, approved, line, side }) =>
     `${NOT_CORRECTED} Line ${line} of the list of changes, as it ${side === "approved" ? `was at the approved ${short(approved)}` : "is now"}, was changed and is not in the entry for ${version}. Take that change back, or go on so: ${NEW_RELEASE.slice(0, 1).toLowerCase()}${NEW_RELEASE.slice(1)}.`,
+
+  "one-close-out-at-a-time": ({ count, since, session, isKnownToLive }) =>
+    `${NOT_CLOSED_OUT} A close-out of this run is under way: call ${count}, since ${since}, by the session ${session}${isKnownToLive ? "" : ". Whether its process still lives could not be seen, and it is not taken for dead"}. Let it end, then ask again.`,
+  "close-out-is-over": ({ how, isParked }) => `bionic: this run ${
+    isParked ? "was put off and is closed. Its branch and its worktrees are kept" : how === "finished" ? "is closed out already, and its files are archived" : "was ended before it was finished, and its files are archived. `run reopen` opens it again in the session that ended it"}. Nothing was done.`,
+  "close-out-begins-at-the-release-step": ({ step, asked }) => `${NOT_CLOSED_OUT} The run is at step ${step}, and it is closed out at step ${asked}. ${step < asked ? `Take it there first.` : "A run that got so far is delivered already."}`,
+  "close-out-waits-for-agents-at-work": ({ tasks, agents, isRead }) => `${NOT_CLOSED_OUT} ${
+    isRead ? `Agents still have tasks of the run: ${listed(agents)}, on ${listed(tasks)}. Let each end its work, or stop it.` : "The agents of a session of this run could not be read, so it is not known whether one is still at work. Put that right."} ${AGAIN}`,
+  "deployment-is-told-where-one-is-owed": ({ target, why, of }) => `${NOT_CLOSED_OUT} ${
+    why === "missing"
+      ? `The plan has the release deployed to ${target}. Say with the call ${withWords(of.map((name) => `\`${name}\``), of.map((name) => ofTheDeployment[name] ?? ""), [": ", ""]).join("; ")}.`
+      : `The plan names no place the release is deployed to, so nothing is to be said in ${listed(of.map((name) => `\`${name}\``))}. Leave that out, or name the place in the plan's line “deploy_target:”.`}`,
+  "close-out-leaves-no-criterion-owed": ({ criteria }) => `${NOT_CLOSED_OUT} These criteria of the last step are not shown: ${listed(criteria)}. Record what shows each, or have the principal waive it. ${AGAIN}`,
+  "standing-instruction-has-a-home": ({ instructions, words, isRead }) => `${NOT_CLOSED_OUT} ${
+    isRead ? `These instructions would end with the run, and nobody said where they live on: ${listed(withWords(instructions, words, [" (“", "”)"]))}. Give each a place, or withdraw it.` : "The run's instructions could not be read, so it is not known whether one still needs a place. Put that right."} ${AGAIN}`,
+  "close-out-follows-the-merge": (facts) => `${NOT_CLOSED_OUT} ${NO_MERGE[facts.why](facts)}.`,
+  "close-out-waits-for-its-tag": (facts) => `bionic: the close-out stopped at the tag of the release. ${NO_TAG[facts.why](facts)}. ${AGAIN}`,
+
+  "issue-is-left-to-a-person": ({ issue, owed, cause }) => `bionic: Issue ${issue} ${owed === "close" ? "is still open" : "has no comment"}: ${cause === "" ? "the code host gave no reason" : cause}. ${owed === "close" ? "Close it" : "Comment on it"} by hand once the code host answers.`,
+
+  "continuation-is-written-by-its-task": ({ task, file }) => `bionic: ${task} has ${file} among its files, so that task writes the page on the end of the run and the close-out wrote none of it.`,
+  "continuation-names-a-commit": ({ into }) => `bionic: the page on the end of the run was not written. ${into === "" ? "The plan names no branch the release goes into. Name it in the line “integration-branch:”" : `The branch ${into} has no commit to name in it. Name a branch that is there in the line “integration-branch:”`}. ${AGAIN}`,
+  "marks-left-in-a-continuation": ({ marks }) => `bionic: the page on the end of the run has ${counted(marks.length, "place", "places")} only a person can fill in: ${marks.join("; ")}.`,
+  "wave-can-be-listed": (facts) => `${NOT_CLOSED_OUT} ${NO_ROW[facts.why](facts)}. ${AGAIN}`,
+
+  "archive-goes-where-it-was-approved": ({ approved, now }) => `${NOT_CLOSED_OUT} The plan was approved with the archive ${approved}, and the project's configuration now names ${now}. Set “archive-root:” back, or have the plan approved with the new one.`,
+  "archive-overwrites-nothing": ({ files }) => `${NOT_ARCHIVED} The archive has other files at the places of these: ${listed(files)}. Look at both and give one another name. ${AGAIN}`,
+  "archive-is-of-this-project": ({ archive, project, began }) => `${NOT_ARCHIVED} ${archive} holds the files of the project ${began}, and this project is ${project}. Name another folder in the line “archive-root:” of the project's configuration. ${AGAIN}`,
+
+  "handoff-names-the-runs-step": ({ named, step }) => `bionic: nothing was written. The summary says step ${named}, and the run is at step ${step}. Leave the step out of the summary: the page names it itself.`,
+  "handoff-has-a-place-of-its-own": ({ path, stands }) => `bionic: nothing was written. ${stands === "linked-folder" ? `The folder of ${path} is a link` : `At ${path} stands ${stands === "link" ? "a link" : "a folder"}`}, and a handoff is not written through or over it. Put that right, then ask again.`,
+  "handoff-leads-to-a-run": (facts) => `${NOT_RESUMED} ${NO_RESUME[facts.why](facts)}.`,
+  "handoff-resumes-nothing": (facts) => `bionic: ${RESUMES_NOTHING[facts.why](facts)}.`,
+
+  "ended-run-is-opened-again": (facts) => `bionic: no run was opened again. ${NOT_REOPENED[facts.why](facts)}.`,
+  "document-is-a-lasting-one": (facts) => `${NOT_COPIED} ${NOT_LASTING[facts.why](facts)}.`,
 };
 
 // ---- what a release tells of its run
@@ -120,7 +222,6 @@ export const wordings: Wordings<Facts> = {
 const RESULTS = { pass: "passed", flag: "passed with remarks", fail: "failed" } as const satisfies Readonly<Record<Extract<ToldReview, { readonly is: "reading" }>["result"], string>>;
 const SUBJECTS: Readonly<Record<string, string>> = { "full-test-run": "the full test run", "timed-test-run": "the timed test run" };
 const subject = (of: string): string => SUBJECTS[of] ?? `the review of ${of}`;
-const nameOfFile = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 const overSaid = ({ of, reason }: Extract<ToldReview, { readonly is: "waiver" }>): string => `Released over ${subject(of)}: ${reason}`;
 
 /** The sentence above each list that bionic writes into the entry of a release. */
@@ -130,7 +231,7 @@ export const OPENINGS = {
 } as const satisfies { readonly [Part in Facts["part-has-its-entry"]["part"]]: string };
 /** The lines of the reviews in the entry of a release. */
 export const reviewItems = (told: readonly ToldReview[]): readonly string[] => told.map((one) => {
-  if (one.is === "reading") return `The review of ${one.question} (${one.scope}) ${RESULTS[one.result]} at ${short(one.commit)}, ${one.at}${one.reviewer === null ? "" : `, by ${one.reviewer}`} (\`${nameOfFile(one.file)}\`)`;
+  if (one.is === "reading") return `The review of ${one.question} (${one.scope}) ${RESULTS[one.result]} at ${short(one.commit)}, ${one.at}${one.reviewer === null ? "" : `, by ${one.reviewer}`} (\`${nameIn(one.file)}\`)`;
   return one.over ? `${overSaid(one)} (at ${short(one.commit)}, ${one.at})` : `The principal waived ${subject(one.of)} at ${short(one.commit)}, ${one.at}: ${one.reason}`;
 });
 
@@ -155,11 +256,122 @@ export function sectionsOfThePullRequest(facts: PullRequestFacts): readonly Told
     },
     {
       heading: "Review", lines: [
-        ...orNone(facts.reviews.map((one) => (one.is === "reading" ? `${one.question}: ${RESULTS[one.result]}${one.reviewer === null ? "" : `, by ${one.reviewer}`}, ${nameOfFile(one.file)}` : `${one.of}: waived by the principal`)), "No review is recorded."),
+        ...orNone(facts.reviews.map((one) => (one.is === "reading" ? `${one.question}: ${RESULTS[one.result]}${one.reviewer === null ? "" : `, by ${one.reviewer}`}, ${nameIn(one.file)}` : `${one.of}: waived by the principal`)), "No review is recorded."),
         ...facts.releasedOver.flatMap((one) => (one.is === "waiver" ? [{ is: "released-over", text: overSaid(one) } as const] : [])),
       ],
     },
     { heading: "Known limits", lines: orNone(facts.knownLimits, "None is left.") },
     { heading: "Decision records", lines: orNone(facts.decisionRecords, "None was written.") },
   ];
+}
+
+// ---- what a close-out says of the run to others
+
+/** The release and its run, as an issue is told of them. */
+const shipped = ({ version, run }: { readonly version: string | null; readonly run: string }): string => (version === null ? run : `${version} (${run})`);
+export const commentOnAnIssue = ({ inPart }: HostIssue, release: { readonly version: string | null; readonly run: string }): string => (inPart === null
+  ? `Delivered in ${shipped(release)}, closed by its close-out.`
+  : `${shipped(release)} answers this issue in part: ${withWords(inPart.requirements, inPart.titles, [" — ", ""]).join("; ")}. The rest stays open.`);
+
+const KEPT: { readonly [Why in NonNullable<ArchivedFile["stays"]>["why"]]: (by: string) => string } = {
+  "tracked": () => "git tracks it",
+  "outside": () => "it stands outside the folders of a run's documents",
+  "not-wanted": () => "the project's configuration has “archive-on-close: false”",
+  "epics-own": () => "it is the epic's own",
+  "epic-open": (by) => `the epic ${by} is open`,
+  "wave-to-come": (by) => `the epic still waits for its wave ${by}`,
+  "read-later": () => "later work reads it",
+  "named": (by) => `${by} names it, and that run is not known to have ended`,
+};
+/** What became of each file of a run. Those of its record that went are told in one line, and so are those of an archive nobody wants. */
+export function archiveLines(files: readonly ArchivedFile[], { record, archive }: { readonly record: string; readonly archive: string }): readonly string[] {
+  const isOfTheRecord = ({ path }: ArchivedFile): boolean => path.startsWith(`${record}/`);
+  const moved = files.filter((file) => isOfTheRecord(file) && file.stays === null);
+  const unwanted = files.find((file) => isOfTheRecord(file) && file.stays?.why === "not-wanted");
+  return [
+    ...files.filter((file) => !isOfTheRecord(file) || (file.stays !== null && file.stays.why !== "not-wanted")).map(({ path, stays, isThere }) =>
+      stays !== null ? `kept ${path}: ${KEPT[stays.why](stays.by)}` : `archived ${path} in ${archive}${isThere ? ", which held it already" : ""}`),
+    ...(unwanted === undefined ? [] : [`kept the run's own record, ${record}: ${KEPT["not-wanted"]("")}`]),
+    ...(moved.length === 0 ? [] : [`archived the run's own record, ${counted(moved.length, "file", "files")} of ${record}, in ${archive}`]),
+  ];
+}
+
+const NONE = "—";
+/** The lines that begin a table of an epic's ended waves. */
+export const EPIC_TABLE = ["| wave | version | plan | spec / requirements | ADRs | shipped |", "|---|---|---|---|---|---|"] as const;
+export const epicRow = ({ wave, version, plan, design, records, isParked, day, branch, commit }: WaveRow): string =>
+  `| ${wave} | ${version ?? NONE} | \`${plan}\` | \`${design}\`, \`.requirements.md\` | ${records.length === 0 ? NONE : listed(records)} | ${isParked ? "parked " : ""}${day}, ${branch} @ ${short(commit)} |`;
+
+// ---- the page on the end of a run
+
+const onOneLine = (words: string): string => words.replace(/\s+/g, " ").trim();
+const quoted = (words: string): string => `"${onOneLine(words).replaceAll("\"", "'")}"`;
+/** A deferral in the form the next run finds it by: the word, then the name of its cause. */
+export const deferralLine = (one: Deferral): string => {
+  if (one.is === "inherited") return one.text;
+  if (one.is === "instruction") return `instruction ${one.instruction} — ${onOneLine(one.words)} → ${one.home}`;
+  return `deferred: ${one.cause} ${one.severity} ${one.reach} ${quoted(one.title)} stated=${quoted(one.sentence.trim() === "" ? "-" : one.sentence)} from=${one.from}`;
+};
+
+/** What the page on the end of a run is written from, where there is none yet. */
+export interface EndOfARun {
+  readonly run: string;
+  readonly version: string | null;
+  /** When it ended, as the machine's own zone has it. */
+  readonly when: string;
+  readonly branch: string;
+  /** Null where the branch is not there. */
+  readonly head: string | null;
+  readonly into: string;
+  readonly commit: string;
+  /** Why the principal put the run off. Null for one that was delivered. */
+  readonly parked: string | null;
+  /** What the run shows, as its pull request tells it. */
+  readonly told: readonly ToldSection[];
+  readonly sections: readonly SectionToHold[];
+}
+const fill = (what: string): string => `<fill: ${what}>`;
+const bulleted = (lines: readonly string[]): readonly string[] => (lines.length === 0 ? ["- none."] : lines.map((line) => `- ${line}`));
+const section = (heading: string, lines: readonly string[]): readonly string[] => ["", `## ${heading}`, "", ...lines];
+/** The three first sections are a person's, and each of their places is a mark until somebody fills it. */
+export const continuationPage = ({ run, version, when, branch, head, into, commit, parked, told, sections }: EndOfARun): string => [
+  `# The end of ${shipped({ version, run })}`, "",
+  parked === null
+    ? `Closed ${when}. ${into} is at ${short(commit)} and holds ${branch}.`
+    : `Put off ${when}, on ${branch}${head === null ? "" : ` at ${short(head)}`}. It was not merged into ${into}, which is at ${short(commit)}: ${onOneLine(parked)}`,
+  ...section("To be decided, one at a time", [`1. ${fill("the first decision, or “none”")}`]),
+  ...section("Decided at the close", [`- ${fill("what was ruled, or “none”")}`]),
+  ...section("The next run", [fill("what it takes up, and the page of its idea")]),
+  ...told.filter(({ heading }) => heading !== "Known limits").flatMap(({ heading, lines }) => section(heading, bulleted(lines.map(({ text }) => text)))),
+  ...sections.flatMap(({ heading, lines }) => section(heading, lines.length === 0 ? ["None."] : lines)),
+  ...section("How to go on", [parked === null ? "There is nothing to go on with: the run is delivered." : `Go on from ${branch}. The branch and the worktrees of the run are kept, and the section “## Wake Note” of its plan says what it waits for.`]),
+  "",
+].join("\n");
+
+// ---- the handoff
+
+const HEADINGS: { readonly [Heading in HandoffHeading]: string } = {
+  "summary": "Summary", "goal": "Goal", "state": "State", "findings": "Findings", "decisions": "Decisions", "ruled-out": "Ruled out", "open": "Open",
+  "suggested-skills": "Suggested skills", "next": "Next", "resume": "Resume",
+};
+/** In the order they stand on the page. How to go on comes last, and its line is the page's last. */
+const TOLD = ["summary", "goal", "state", "findings", "decisions", "ruled-out", "open", "suggested-skills", "next"] as const satisfies readonly HandoffHeading[];
+const itemSaid = (item: HandoffItem): string => (item.is === "said" ? item.text : `(a copied block of ${counted(item.lines, "line", "lines")} was left out: name its file by its path)`);
+/** What a session wrote under a heading, as it stands on the page. What comes next is numbered, for the next session is told to begin with the first. */
+export const handoffItems = (heading: HandoffHeading, items: readonly { readonly item: HandoffItem; /** Whether a finding names what it was read in. */ readonly isSourced: boolean }[]): string =>
+  items.map(({ item, isSourced }, at) => `${heading === "next" ? `${at + 1}.` : "-"} ${itemSaid(item)}${heading === "findings" && !isSourced ? " — unverified" : ""}`).join("\n");
+const SUMMARY = [["doing", "Doing"], ["learned", "Learned"], ["open", "Open"], ["first", "First"]] as const;
+export const handoffSummary = (said: { readonly [Line in (typeof SUMMARY)[number][0]]: string | null }, step: number | null): string => [
+  ...SUMMARY.map(([line, name]) => `- ${name}: ${said[line] ?? "(not given)"}`),
+  ...(step === null ? [] : [`- Step: ${step}`]),
+].join("\n");
+
+/** `path` is the page's own. `written` is when it was written, as the machine's own zone has it: a person reads that, and the moment beside it is the record's. */
+export function handoffPage({ at, run, purpose, sections }: Handoff, { project, path, written }: { readonly project: string; readonly path: string; readonly written: string }): string {
+  const own = new Map<HandoffHeading, MaskedText>(sections.map(({ heading, text }) => [heading, text]));
+  return [
+    `Handoff · ${project} · ${written} · ${run ?? "no run"}${purpose === "" ? "" : ` · for ${purpose}`}`, `Written at ${at}.`, "",
+    ...TOLD.flatMap((heading) => [HEADINGS[heading], own.get(heading) ?? "- none.", ""]),
+    HEADINGS.resume, run === null ? `Read ${path} whole, then do Next 1.` : `/bionic:canonical-sdlc ${path}`, "",
+  ].join("\n");
 }
