@@ -200,15 +200,44 @@ function nearest<T>(path: string, top: string, asked: (folder: string) => Result
 
 /** The code of a `.git` that is there and leads to no git folder. */
 const NOT_GIT = "not-git";
+/** The file of a worktree's git folder that says where the one all share is. Any other has none, and is its own. */
+const SHARED = "commondir";
+
+/** What the lookup of a project's git folder gave, and what it went by. */
+export interface GitLookup {
+  readonly found: Result<string | null, Unread>;
+  /** The folders it asked before that, nearest first, there or not. One of them that became a git folder would be found in its stead. */
+  readonly passed: readonly string[];
+  /** The files that say where the one it found is, there or not: a `.git` that is no folder, and the one that names a shared folder. */
+  readonly leads: readonly string[];
+}
+
+/** Looks for the git folder of the project a folder lies in, from there upwards. */
+export function lookForGitFolder(folder: string): GitLookup {
+  const real = resolved(folder);
+  if (!real.ok) return { found: real, passed: [], leads: [] };
+  const passed: string[] = [];
+  const leads: string[] = [];
+  const found = nearest(real.value, "/", (one) => {
+    const git = gitFolderAt(one);
+    const named = join(one, ".git");
+    const there = standing(named);
+    if (there.ok && there.value === null) passed.push(named, ...(git.ok && git.value === null ? [one] : []));
+    else {
+      if (there.ok && there.value?.isDirectory() !== true) leads.push(named);
+      const own = ownGitFolder(one);
+      if (own.ok) leads.push(join(own.value, SHARED));
+    }
+    return git;
+  });
+  return { found, passed, leads };
+}
 
 /**
  * The git folder that all worktrees of the project share in which a folder lies, or null where the project has no git. One that is
  * there and cannot be followed is an error, for whoever took it for none would keep the project's things in another place.
  */
-export function gitFolderOver(folder: string): Result<string | null, Unread> {
-  const real = resolved(folder);
-  return real.ok ? nearest(real.value, "/", gitFolderAt) : real;
-}
+export const gitFolderOver = (folder: string): Result<string | null, Unread> => lookForGitFolder(folder).found;
 
 /** The same, asked at the top of a worktree alone, by a resolved path: null for any folder that is no top. */
 export function gitFolderAt(folder: string): Result<string | null, Unread> {
@@ -220,8 +249,7 @@ export function gitFolderAt(folder: string): Result<string | null, Unread> {
   }
   const own = ownGitFolder(folder);
   if (!own.ok) return own;
-  // A worktree's git folder says where the shared one is. Any other has no such file and is its own.
-  const common = lineIn(join(own.value, "commondir"));
+  const common = lineIn(join(own.value, SHARED));
   if (!common.ok) return common;
   const shared = resolved(resolve(own.value, common.value ?? "."));
   if (!shared.ok) return shared;
