@@ -1,5 +1,5 @@
 // Who is working and where: the sessions, the agents each started, what each was told to do, and the worktree it does it in.
-import type { AgentId, Id, SessionId, TaskId, ToolCallId, WorktreeId } from "../../core/ids.ts";
+import type { AgentId, SessionId, TaskId, ToolCallId, WorktreeId } from "../../core/ids.ts";
 import type { Timestamp } from "../../core/time.ts";
 import type { StopRequestUse } from "../../formats/claims/stop-request-use.ts";
 import type { MonitorPass } from "../../formats/home-store/monitor-pass.ts";
@@ -13,7 +13,7 @@ export type WritingRole = "implementor" | "senior-implementor";
 export type ReadOnlyRole = "researcher" | "test-runner" | "auditor" | "critic";
 export type Role = WritingRole | ReadOnlyRole;
 
-/** What an agent is in at one moment. An agent that ended can be set to work again by a message; a closed entry is done with. */
+/** What an agent is in at one moment: its entry is open until it is closed, and a closed one is opened again by a message to the agent alone. */
 export type AgentState =
   | { readonly is: "starting" | "working" }
   | { readonly is: EntryOf<SessionEntry, "agent-entry-closed">["how"]; readonly at: Timestamp };
@@ -23,13 +23,25 @@ export interface AgentEntry extends EntryOf<SessionEntry, "agent-started"> {
   /** The agent the call turned out to be of. Null until the harness has reported the agent's start. */
   readonly joined: { readonly agent: AgentId; readonly at: Timestamp } | null;
   readonly state: AgentState;
+  /** Each time the agent was given more time. Its time begins again at the last. */
+  readonly moreTime: readonly EntryOf<SessionEntry, "agent-time-extended">[];
+  /** What it may write beside the files its brief names. */
+  readonly moreFiles: readonly EntryOf<SessionEntry, "agent-files-added">[];
+  /** Each time a session took the agent over, with the session it was taken from. Empty while it works for the one that started it. */
+  readonly takenOver: readonly EntryOf<SessionEntry, "agent-adopted">[];
+}
+/** An entry whose agent is known. */
+export interface JoinedAgentEntry extends AgentEntry {
+  readonly joined: NonNullable<AgentEntry["joined"]>;
 }
 
-/** The agents a session started. */
+/** The agents a session started and those it took over. */
 export interface AgentList {
   readonly entries: ReadonlyMap<ToolCallId, AgentEntry>;
   /** Agents that began while several starts waited, so that none of them has an entry of its own. */
   readonly notToldApart: readonly EntryOf<SessionEntry, "agents-not-told-apart">[];
+  /** The report of an agent's start that named no agent. While it stands, a call that names no agent may be one's all the same. */
+  readonly startedWithoutId: EntryOf<SessionEntry, "agent-started-without-id"> | null;
 }
 
 /** Whom a message is for. A name may fit an agent that has ended and one that works, so it is told from an id. */
@@ -98,17 +110,5 @@ export interface MonitorOfSession {
   readonly core: Liveness;
 }
 
-/** What was seen of the project and the machine before an agent starts. A member is null where it could not be read. */
-export interface ReadinessProbe {
-  /** Without both no agent starts. */
-  readonly canWrite: { readonly project: boolean; readonly stateFolder: boolean };
-  readonly branch: string | null;
-  readonly commit: Id<"commit"> | null;
-  /** The files that differ from that commit. */
-  readonly uncommitted: number | null;
-  /** Other sessions of the project that live. */
-  readonly otherSessions: number | null;
-  readonly cores: number | null;
-  readonly memoryKb: number | null;
-  readonly freeDiskKb: number | null;
-}
+/** What was seen of the project and the machine before an agent starts. */
+export interface ReadinessProbe extends EntryOf<SessionEntry, "readiness-probed"> {}

@@ -1,0 +1,122 @@
+// What a session's entries add up to. It is worked out again each time it is asked for and kept nowhere.
+import type { Id, SessionId, ToolCallId } from "../../core/ids.ts";
+import { byBytes } from "../../core/text/order.ts";
+import type { AgentJoin } from "../../formats/claims/agent-join.ts";
+import type { StopRequestUse } from "../../formats/claims/stop-request-use.ts";
+import type { SessionEntry } from "../../formats/records/session-record.ts";
+import type { EntryOf } from "../run/types.ts";
+import type { ActiveSession, AgentEntry, SessionState } from "./types.ts";
+
+/** What was read of the store for it. A record that could not be read is not among them: that is said by whoever read it. */
+export interface KeptOfSessions {
+  /** Each session's entries, in the order of its record. */
+  readonly records: ReadonlyMap<SessionId, readonly SessionEntry[]>;
+  /** By the call that started the agent. */
+  readonly joins: ReadonlyMap<ToolCallId, AgentJoin>;
+  readonly used: ReadonlyMap<Id<"stop-request">, StopRequestUse>;
+}
+
+type Entry = SessionEntry["entry"];
+type Kind = Entry["kind"];
+
+/** The entries of one kind as the domain has them: when each was added, and what it says. */
+function allOf<One extends Kind>(record: readonly SessionEntry[], kind: One): readonly EntryOf<SessionEntry, One>[] {
+  const isOf = (entry: Entry): entry is Extract<Entry, { readonly kind: One }> => entry.kind === kind;
+  return record.flatMap(({ at, entry }) => {
+    if (!isOf(entry)) return [];
+    const { kind: _, ...says } = entry;
+    return [{ at, ...says }];
+  });
+}
+
+/** The sessions whose records are needed for this session's state and are not there yet. An agent that was taken over has its entry in the record of the session that started it. */
+export function recordsToRead(session: SessionId, records: KeptOfSessions["records"]): readonly SessionId[] {
+  const met = new Set([session]);
+  // A set gives out what is added to it while it is gone through, and holds each once, so a round of sessions ends.
+  for (const one of met) for (const { from } of allOf(records.get(one) ?? [], "agent-adopted")) met.add(from);
+  return [...met].filter((one) => !records.has(one));
+}
+
+/**
+ * The entries of all records in the order of time. Within a record its own order holds, also where the clock went back. In one second
+ * the record of the session that is asked about comes last: what it says of an agent it took over follows what was said before.
+ */
+function inOrder(session: SessionId, records: KeptOfSessions["records"]): readonly SessionEntry[] {
+  const others = [...records].filter(([one]) => one !== session);
+  const timed = [...others, [session, records.get(session) ?? []] as const].flatMap(([, record]) => {
+    let latest = "";
+    return record.map((entry) => {
+      latest = entry.at > latest ? entry.at : latest;
+      return { entry, latest };
+    });
+  });
+  return timed.toSorted((one, other) => byBytes(one.latest, other.latest)).map(({ entry }) => entry);
+}
+
+/** An agent's entry after one more entry about it. Only a message opens it again once it is closed. */
+function after(one: AgentEntry, { at, entry }: SessionEntry): AgentEntry {
+  switch (entry.kind) {
+    case "agent-entry-closed": return { ...one, state: { is: entry.how, at } };
+    case "agent-entry-opened-again": return { ...one, state: { is: one.joined === null ? "starting" : "working" } };
+    case "agent-time-extended": return { ...one, moreTime: [...one.moreTime, { at, agentCall: entry.agentCall, minutes: entry.minutes, reason: entry.reason }] };
+    case "agent-files-added": return { ...one, moreFiles: [...one.moreFiles, { at, agentCall: entry.agentCall, files: entry.files, reason: entry.reason }] };
+    case "agent-adopted": return { ...one, takenOver: [...one.takenOver, { at, agentCall: entry.agentCall, from: entry.from, reason: entry.reason }] };
+    default: return one;
+  }
+}
+
+/** The agents the session started or took over, in the order of its record. One whose start is in no record that was read has no entry, so it is given nothing. */
+function entriesOf(session: SessionId, { records, joins }: KeptOfSessions): ReadonlyMap<ToolCallId, AgentEntry> {
+  const all = inOrder(session, records);
+  const entries = new Map<ToolCallId, AgentEntry>();
+  for (const start of allOf(all, "agent-started")) {
+    const join = joins.get(start.agentCall);
+    // A second start under one call is the same start, reported again.
+    if (!entries.has(start.agentCall)) {
+      entries.set(start.agentCall, {
+        ...start, joined: join === undefined ? null : { agent: join.agent, at: join.at }, state: { is: join === undefined ? "starting" : "working" },
+        moreTime: [], moreFiles: [], takenOver: [],
+      });
+    }
+  }
+  for (const told of all) {
+    const one = "agentCall" in told.entry ? entries.get(told.entry.agentCall) : undefined;
+    if (one !== undefined) entries.set(one.agentCall, after(one, told));
+  }
+  const own = (records.get(session) ?? []).flatMap(({ entry }) => (entry.kind === "agent-started" || entry.kind === "agent-adopted" ? [entry.agentCall] : []));
+  return new Map(own.flatMap((call) => {
+    const one = entries.get(call);
+    return one === undefined ? [] : [[call, one] as const];
+  }));
+}
+
+/**
+ * The state of a session. An agent has one entry, whichever session works with it: so what another session's record says of it counts,
+ * as far as that record was read.
+ */
+export function sessionState(session: SessionId, kept: KeptOfSessions): SessionState {
+  const record = kept.records.get(session) ?? [];
+  const [activated] = allOf(record, "session-activated");
+  const closedQuestions = new Set(allOf(record, "open-question-closed").map(({ question }) => question));
+  const started = allOf(record, "turn-started").at(-1)?.turn ?? null;
+  // Another core knows its own agents' starts, so what an earlier one could not tell apart ends with it.
+  const sinceCore = record.slice(record.findLastIndex(({ entry }) => entry.kind === "core-started") + 1);
+  return {
+    session,
+    activated: activated ?? null,
+    plan: allOf(record, "session-plan-set").at(-1) ?? null,
+    turn: allOf(record, "turn-ended").some(({ turn }) => turn === started) ? null : started,
+    agents: {
+      entries: entriesOf(session, kept),
+      notToldApart: allOf(record, "agents-not-told-apart"),
+      startedWithoutId: allOf(sinceCore, "agent-started-without-id").at(0) ?? null,
+    },
+    stopRequests: allOf(record, "stop-requested").map((one) => ({ ...one, used: kept.used.get(one.request) ?? null })),
+    questions: allOf(record, "open-question-asked").filter(({ question }) => !closedQuestions.has(question)),
+    failureShown: allOf(record, "failure-shown").at(-1) ?? null,
+    failingCommandReported: allOf(record, "failing-command-reported").at(-1) ?? null,
+  };
+}
+
+/** Whether bionic's rules hold in the session. In any other it decides nothing. */
+export const isActive = (session: SessionState): session is ActiveSession => session.activated !== null;

@@ -6,6 +6,12 @@
     "name": "Chris Lehman"
   },
   "license": "MIT",
+  "mcpServers": {
+    "core": {
+      "command": "bun",
+      "args": ["--no-env-file", "--config=/dev/null", "--no-install", "${CLAUDE_PLUGIN_ROOT}/ts/main.ts"]
+    }
+  },
   "dependencies": [
     { "name": "superpowers", "marketplace": "bionic" },
     { "name": "agent-skills", "marketplace": "bionic" }
