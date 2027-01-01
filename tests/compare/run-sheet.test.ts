@@ -2,7 +2,7 @@
 // once, what is left of each, and the longest line of them. The shell's own functions are handed what its readers would have read of the
 // same made run, and both answer in whole minutes.
 import "../preload.ts";
-import { describe } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { TaskId } from "../../payload/ts/core/ids.ts";
 import { secondsOf } from "../../payload/ts/core/time.ts";
 import { startOrderOf } from "../../payload/ts/domain/admission/start-order.ts";
@@ -51,10 +51,10 @@ const STEP_OF: Readonly<Record<string, number>> = { build: 4, prototype: 4, veri
 const COMMIT = idOf("commit", "a".repeat(40));
 const HEAD = { core: { pid: 1, startedAt: at(0) }, session: idOf("session", "own"), call: null, override: null };
 
-function planOf(tasks: readonly MadeTask[]): Plan {
+function planOf(tasks: readonly MadeTask[], head: readonly string[]): Plan {
   const line = (cells: readonly string[]): string => `| ${cells.join(" | ")} |`;
   const reading = readPlan(documentOf([
-    "---", "canonical_sdlc_version: 15", "rigor: double", "scale: wave", "---", "", "## Tasks", "", line(TASK_COLUMNS), line(TASK_COLUMNS.map(() => "---")),
+    "---", "canonical_sdlc_version: 15", "rigor: double", "scale: wave", ...head, "---", "", "## Tasks", "", line(TASK_COLUMNS), line(TASK_COLUMNS.map(() => "---")),
     ...tasks.map(({ id, step, kind, needs, size, files }) => line([id, String(step), kind, "dig", needs.join(", "), `${size}m`, "REQ-1", files, "none"])), "",
   ].join("\n")));
   if (!reading.valid) throw new Error(`no plan: ${Bun.inspect(reading.faults)}`);
@@ -69,7 +69,7 @@ const stateOf = ({ id, is, began, ended }: MadeTask): TaskState => {
     case "dropped": return { is, dropped: { at: at(ended), task: id, reason: "not needed", direction: null } };
   }
 };
-const runs = some<MadeRun>(3, 240, (pick, below) => {
+const runs = some<MadeRun>(3, 600, (pick, below) => {
   const tasks = Array.from({ length: 1 + below(9) }, (_, index): MadeTask => {
     const kind = pick(["build", "build", "build", "build", "prototype", "verify", "walk", "review", "doc", "integrate"] as const);
     const is = kind === "integrate" ? "pending" : pick(["pending", "pending", "working", "landed", "landed", "landed", "dropped"] as const);
@@ -84,18 +84,22 @@ const runs = some<MadeRun>(3, 240, (pick, below) => {
   });
   // Work that needs what has not landed has not begun either, and what waits for a later row would make a circle with it.
   const sound = tasks.map((task) => ({ ...task, needs: task.needs.filter((id) => ["build", "prototype"].includes(tasks.find((other) => other.id === id)?.kind ?? "")) }));
-  const plan = planOf(sound);
-  const run = { tasks: new Map(sound.map((task) => [task.id, stateOf(task)])) };
-  const entries = sound.flatMap(({ id, is, began, ended }): readonly RunEntry[] => [
+  // A walk or a check may wait for the merge, and then it comes after it. That makes a circle where a review or a full test run waits for it too.
+  const merge = sound.find(({ kind }) => kind === "integrate");
+  const isAfter = below(2) === 0;
+  const linked = sound.map((task) => (merge !== undefined && isAfter && ["walk", "verify"].includes(task.kind) && task.is === "pending" && below(2) === 0 ? { ...task, needs: [merge.id] } : task));
+  const plan = planOf(linked, below(3) === 0 ? ["regression: no"] : []);
+  const run = { tasks: new Map(linked.map((task) => [task.id, stateOf(task)])) };
+  const entries = linked.flatMap(({ id, is, began, ended }): readonly RunEntry[] => [
     ...(began === null ? [] : [{ ...HEAD, at: at(began), entry: { kind: "task-started", task: id, worktree: null } } as const]),
     ...(is === "landed" ? [{ ...HEAD, at: at(ended), entry: { kind: "landed", task: id, commit: COMMIT } } as const] : []),
     ...(is === "dropped" ? [{ ...HEAD, at: at(ended), entry: { kind: "task-dropped", task: id, reason: "not needed", direction: null } } as const] : []),
   ]);
   const next = startOrderOf({
-    plan, run: { tasks: run.tasks, step: 4, halt: null, reviews: [] }, withAnAgent: new Set(), ofProse: new Set(), approved: new Set(["plan"]), questions: new Map(), head: "never-run",
+    plan, run: { tasks: run.tasks, step: pick([4, 8] as const), halt: null, reviews: [] }, withAnAgent: new Set(), ofProse: new Set(), approved: new Set(["plan"]), questions: new Map(), head: "never-run",
     isHeldByATestRun: false, decisions: [],
   });
-  return { tasks: sound, plan, run, entries, next };
+  return { tasks: linked, plan, run, entries, next };
 });
 
 // ---- the two answers
@@ -157,6 +161,16 @@ function asRead({ tasks, entries, next, plan }: MadeRun): Readonly<Record<string
     "held": lines(tasks.filter(({ isHeld }) => isHeld).map(({ id }) => [id])),
   };
 }
+
+test("the made runs hold walks and checks on either side of the merge, with a full test run and without, and the merge's step", () => {
+  const withMerge = runs.filter(({ tasks }) => tasks.some(({ kind }) => kind === "integrate") && tasks.some(({ kind, is }) => ["walk", "verify"].includes(kind) && is !== "landed" && is !== "dropped"));
+  const isAfter = ({ tasks }: MadeRun): boolean => tasks.some(({ kind, needs }) => ["walk", "verify"].includes(kind) && needs.length > 0);
+  const waitsForStep = ({ next }: MadeRun): boolean => next.some(({ waits }) => waits.some((wait) => wait.for === "dependency" && wait.dependency.on === "earlier-steps"));
+  const isNoCircle = (run: MadeRun): boolean => ours(run).longest >= 0;
+  for (const of of [withMerge.filter(({ plan }) => plan.header.fullTestRuns?.when === "never"), withMerge.filter((run) => !waitsForStep(run)), withMerge.filter((run) => isAfter(run) && isNoCircle(run))]) {
+    expect(of.length).toBeGreaterThan(8);
+  }
+});
 
 describe("the figures of the run's sheet of values", () => comparison<MadeRun, Figures>({
   commit: RELEASED,

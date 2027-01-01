@@ -72,12 +72,13 @@ describe("the time a task was worked on", () => {
 
 type Row = readonly [id: string, step: number, kind: string, needs: string, files: string, size?: string];
 const line = (...cells: readonly string[]): string => `| ${cells.join(" | ")} |`;
-const planText = (rows: readonly Row[], ...rest: readonly string[]): WrittenDocument => documentOf([
-  "---", "canonical_sdlc_version: 15", "rigor: double", "scale: wave", "release: 4.2.0", "---", "", "## Tasks", "", line(...TASK_COLUMNS), line(...TASK_COLUMNS.map(() => "---")),
+/** `head` is what its head says beside what every plan here says. */
+const planText = (rows: readonly Row[], head: readonly string[] = [], ...rest: readonly string[]): WrittenDocument => documentOf([
+  "---", "canonical_sdlc_version: 15", "rigor: double", "scale: wave", "release: 4.2.0", ...head, "---", "", "## Tasks", "", line(...TASK_COLUMNS), line(...TASK_COLUMNS.map(() => "---")),
   ...rows.map(([id, step, kind, needs, files, size = "30m"]) => line(id, String(step), kind, "dig", needs, size, "REQ-1", files, "none")), "", ...rest,
 ].join("\n"));
-function planOf(rows: readonly Row[]): Plan {
-  const reading = readPlan(planText(rows));
+function planOf(rows: readonly Row[], head: readonly string[] = []): Plan {
+  const reading = readPlan(planText(rows, head));
   if (!reading.valid) throw new Error(`no plan: ${Bun.inspect(reading.faults)}`);
   return reading.plan;
 }
@@ -87,10 +88,10 @@ const stateFrom = (entries: readonly RunEntry[]): RunState => stateOf({
   begun: { at: at(0), core: entryHead.core, session: OWN, bionic: "3.0.0", plan: "/shop/plan.md", project: "/shop", recordFolder: "/shop/record", beginsAgain: false },
 });
 /** What a run with these tasks came to, with the order its tasks start in as it is worked out for a start. Its plan is approved at minute 0. */
-function runOf(rows: readonly Row[], entries: readonly RunEntry[] = [], now = 100) {
-  const [plan, run] = [planOf(rows), stateFrom(entries)];
+function runOf(rows: readonly Row[], entries: readonly RunEntry[] = [], now = 100, { head = [], step = 4 }: { readonly head?: readonly string[]; readonly step?: 4 | 8 } = {}) {
+  const [plan, run] = [planOf(rows, head), stateFrom(entries)];
   const next = startOrderOf({
-    plan, run: { ...run, step: 4 }, withAnAgent: new Set(), ofProse: new Set(), approved: new Set(["plan"]), questions: new Map(), head: "never-run", isHeldByATestRun: false, decisions: [],
+    plan, run: { ...run, step }, withAnAgent: new Set(), ofProse: new Set(), approved: new Set(["plan"]), questions: new Map(), head: "never-run", isHeldByATestRun: false, decisions: [],
   });
   const questions: readonly HeldQuestion[] = [];
   return { plan, run, next, entries, worked: timeAtWork(entries), now: at(now * MINUTE), approvedAt: at(0), reportEvery: new Map<TaskId, number>(), questions };
@@ -190,6 +191,18 @@ describe("the end a run is expected at", () => {
   test("takes a walk to come before the merge, and a review behind no one task", () => {
     expect(endOf(runOf([["T1", 5, "walk", "", "record/w/T1.md", "30m"], ["T2", 8, "integrate", "", "record/w/T2.md", "20m"]])).longestLine).toEqual(chain(50, T1, T2));
     expect(endOf(runOf([build("T1", "30m"), ["T2", 6, "review", "", "record/w/T2.md", "20m"]])).longestLine).toEqual(chain(30, T1));
+  });
+  const MERGE: Row = ["T2", 8, "integrate", "", "record/w/T2.md", "20m"];
+  test.each(["verify", "walk"])("takes a %s to come before the merge, with a full test run or none, at the step of the merge too", (kind) => {
+    const rows: readonly Row[] = [["T1", 5, kind, "", "record/w/T1.md", "30m"], MERGE];
+    for (const head of [[], ["regression: no"]]) {
+      for (const step of [4, 8] as const) expect(endOf(runOf(rows, [], 100, { head, step }))).toEqual({ longestLine: chain(50, T1, T2), expectedEnd: expected(150) });
+    }
+  });
+  test("takes a walk that waits for the merge to come after it, and one that has landed to come nowhere", () => {
+    const rows = (needs: string): readonly Row[] => [["T1", 5, "walk", needs, "record/w/T1.md", "30m"], MERGE, ["T3", 5, "walk", "", "record/w/T3.md", "5m"]];
+    expect(endOf(runOf(rows("T2"))).longestLine).toEqual(chain(55, T3, T2, T1));
+    expect(endOf(runOf(rows(""), [after(50, started(T1)), after(60, landed(T1))])).longestLine).toEqual(chain(25, T3, T2));
   });
   test("takes from a task at work the time since its start, and leaves it the time to its next report", () => {
     const working = [after(90, started(T1))];
@@ -349,7 +362,7 @@ describe("a goal", () => {
 
 describe("a section of the requirements", () => {
   const PAGE = documentOf(["# Shop", "", "## Fast", "", "It is quick.", "", "### REQ-1 speed", "", "### REQ-2 size", "", "## Safe", "", "### REQ-3 keeps", "", "## Later", "", "### REQ-4 more", ""].join("\n"));
-  const planWith = (...rows: readonly (readonly [criterion: string, requirement: string, type: string])[]): WrittenDocument => planText([build("T1")], "## Test design", "",
+  const planWith = (...rows: readonly (readonly [criterion: string, requirement: string, type: string])[]): WrittenDocument => planText([build("T1")], [], "## Test design", "",
     line("requirement", "approach", "criterion", "test type", "test", "fails when", "task"), line(...Array.from({ length: 7 }, () => "---")), ...rows.map(([id, of, type]) => line(of, "by a test", id, type, "a test", "it breaks", "T1")), "");
   const WHOLE = planWith(["AC-1", "REQ-1", "unit"], ["AC-2.1", "", "human"], ["AC-3", "REQ-3, REQ-1", "unit"], ["X", "", "unit"]);
   type Is = CriterionState["is"];

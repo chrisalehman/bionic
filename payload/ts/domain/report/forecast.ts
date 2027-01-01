@@ -1,22 +1,16 @@
 // When a run is expected to end: what its plan said, and what the tasks that are left come to, one after another.
 import type { TaskId } from "../../core/ids.ts";
-import { secondsOf, type Timestamp, timestampAt } from "../../core/time.ts";
+import { later, secondsOf, type Timestamp } from "../../core/time.ts";
 import type { HeadValues } from "../../formats/documents/head.ts";
 import { behind, minutesFrom } from "../admission/start-order.ts";
 import type { TaskWait } from "../admission/types.ts";
 import type { Task } from "../plan/types.ts";
-import { circlesIn } from "../plan/waits.ts";
+import { circlesIn, reachedFrom } from "../plan/waits.ts";
 import type { RunState, TaskState } from "../run/types.ts";
 import { isAtWork } from "../steps/asked.ts";
 import type { WaitingWork } from "./held.ts";
 import type { ExpectedEnd, HeldQuestion, LongestLine, RunSheet, TimeTaken } from "./types.ts";
 import { amountOf, stateOfTask, timeTakenBy, wholeMinutes, type WorkedTime } from "./work.ts";
-
-/** A moment so many seconds after another. Past the year 9999 there is none, and then the first stands. */
-function later(from: Timestamp, seconds: number): Timestamp {
-  const moment = timestampAt(secondsOf(from) + seconds);
-  return moment.ok ? moment.value : from;
-}
 
 // ---- what the plan said
 
@@ -33,15 +27,20 @@ export function forecastOf(words: HeadValues["forecast"], tasks: readonly Task[]
 // ---- the longest line
 
 /**
- * What each task that did not start waits for. The merge waits for the earlier steps and for no task of them, and of those the walks are
- * named by no other wait of it, so they are named here.
+ * What each task that did not start waits for, with each merge put behind the open walks and checks too. The longest line counts those before
+ * the merge, and the start order does not, because a run that stands at the merge's step starts the merge whatever walk is open. One that
+ * itself waits for the merge comes after it.
  */
-function waitsWithTheWalks({ plan, next }: Pick<WaitingWork, "plan" | "next">, left: ReadonlyMap<TaskId, number>): ReadonlyMap<TaskId, readonly TaskWait[]> {
-  return new Map(next.map(({ task, waits }) => [task, waits.map((wait): TaskWait => {
-    const own = plan.tasks.get(task);
-    if (own?.kind !== "integrate" || wait.for !== "dependency" || wait.dependency.on !== "earlier-steps") return wait;
-    return { ...wait, tasks: [...plan.tasks.values()].filter(({ id, kind, step }) => kind === "walk" && step < own.step && left.has(id)).map(({ id }) => id) };
-  })]));
+function waitsWithTheChecks({ plan, next }: Pick<WaitingWork, "plan" | "next">, left: ReadonlyMap<TaskId, number>): ReadonlyMap<TaskId, readonly TaskWait[]> {
+  const checks = [...plan.tasks.values()].filter(({ id, kind }) => left.has(id) && (kind === "walk" || kind === "verify")).map(({ id }) => id);
+  const before = new Map(next.map(({ task, waits }) => [task, new Set(waits.flatMap((wait) => behind(wait, plan.tasks.get(task))))]));
+  return new Map(next.map(({ task, waits }): readonly [TaskId, readonly TaskWait[]] => {
+    if (plan.tasks.get(task)?.kind !== "integrate") return [task, waits];
+    const tasks = checks.filter((check) => !reachedFrom(check, before).has(task));
+    // A later merge is asked with what was put before this one, so that two merges make no circle.
+    before.set(task, new Set([...(before.get(task) ?? []), ...tasks]));
+    return [task, [...waits, { for: "dependency", dependency: { on: "earlier-steps" }, tasks }]];
+  }));
 }
 
 /** The longest line of the tasks that have minutes left, which are the open ones. Of lines as long it is one. */
@@ -51,7 +50,7 @@ export function longestLineOf(at: WaitingWork, left: ReadonlyMap<TaskId, number>
   const [circle] = circlesIn(plan, { begun: inState(isAtWork), landed: inState((is) => is === "landed"), dropped: inState((is) => is === "dropped") });
   if (circle !== undefined) return { is: "circle", tasks: circle };
 
-  const waits = waitsWithTheWalks(at, left);
+  const waits = waitsWithTheChecks(at, left);
   const minutes = minutesFrom({ ...plan, tasks: new Map([...plan.tasks].map(([id, task]) => [id, { ...task, minutes: left.get(id) ?? 0 }])) }, waits);
   const first = (ids: readonly TaskId[]): TaskId | undefined => ids.toSorted((a, b) => minutes(b) - minutes(a))[0];
   const tasks: TaskId[] = [];
