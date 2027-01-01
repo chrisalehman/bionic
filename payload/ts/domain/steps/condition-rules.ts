@@ -6,10 +6,11 @@ import { isBlank } from "../../core/text/blanks.ts";
 import type { QuestionState, wordOwed } from "../evidence/reviews.ts";
 import type { CommitsSince, HeadState } from "../evidence/test-runs.ts";
 import type { CriterionState, Evidence, EvidenceName, TestTier } from "../evidence/types.ts";
+import { LAST_STEP, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_EVIDENCE, STEP_OF_THE_RELEASE, STEP_OF_THE_REVIEWS, STEP_OF_THE_WORK } from "../plan/steps.ts";
 import type { PlanHeader, ReviewQuestion, Rigor, Scale, Step, Task } from "../plan/types.ts";
 import type { TaskState } from "../run/types.ts";
 import { approvalIn, APPROVED_AT, PLAN, RELEASE } from "./approvals.ts";
-import { type AskedStep, type AwaitedCriterion, type Environment, type HeldCommit, isDue, type PlacedCommit, STEP_OF_THE_WORK, stepOfCommit } from "./asked.ts";
+import { type AskedStep, type AwaitedCriterion, type Environment, type HeldCommit, isDue, type PlacedCommit, stepOfCommit } from "./asked.ts";
 import type { Approval } from "./types.ts";
 
 // ---- the step a commit is held to
@@ -46,12 +47,6 @@ export const commitLandsWhereItCanBeTold = refuses({
 });
 
 // ---- what a step asks
-
-const STEP_OF_THE_EVIDENCE = 5;
-const STEP_OF_THE_REVIEWS = 6;
-const STEP_OF_THE_DOCUMENTS = 7;
-const STEP_OF_THE_RELEASE = 8;
-const LAST_STEP = 9;
 
 /** A condition of some steps. In the others it has nothing to say, which is not the same as being met. */
 type ConditionRule<Name extends string, Input, Facts extends FactsShape> = RefusingRule<Name, Input, Facts> & { readonly isAsked: (input: Input) => boolean };
