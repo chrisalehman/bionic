@@ -62,7 +62,8 @@ const commonFolder = (repository: string): string => git("-C", repository, "rev-
 /** Where a commit's recordings are kept: beside the folder all worktrees share, so that each worktree finds the same ones. */
 export const recordingsOf = (repository: string, commit: string): string => join(commonFolder(repository), "../.bionic/recordings", commit);
 const linesOf = (text: string): readonly string[] => text.split("\n").filter((line) => line !== "");
-const rowsOf = (path: string): readonly (readonly string[])[] => linesOf(readFileSync(path, "utf8")).filter((line) => !line.startsWith("#")).map((line) => line.split("\t"));
+/** The rows of a list, without the lines that say what it is. */
+export const rowsOf = (path: string): readonly (readonly string[])[] => linesOf(readFileSync(path, "utf8")).filter((line) => !line.startsWith("#")).map((line) => line.split("\t"));
 const filesIn = (folder: string): readonly string[] => readdirSync(folder, { withFileTypes: true }).filter((one) => !one.isDirectory()).map((one) => one.name);
 
 /** Does what the words say and gives the exit code. A repository other than this file's own has lists and a named commit of its own. */
