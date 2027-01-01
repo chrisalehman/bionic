@@ -1,12 +1,14 @@
 // The real tool beside the kit: a test names many cases, the shell text that answers one of them, and the kit's own answer. Where
-// `comparison` of units/compare.ts calls a function of a shell file and its translation, each in a folder and a state of its own,
+// `comparison` of compare/tool.ts holds the new code to the values a function of the shell gives, each call in a folder of its own,
 // this holds the raw bytes of a tool of the system to one operation of the kit, thousands of cases to one start of the shell.
 import { expect } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { decode, encode, type Locale } from "../payload/ts/kit/text.ts";
 import type { BashVersion } from "../payload/ts/shapes.ts";
-import { EVERYWHERE } from "./units/compare.ts";
+
+/** Where a class, a range, an order or a length decides: every locale and both versions of bash. */
+const EVERYWHERE = { locale: ["C", "C.UTF-8", "en_US.UTF-8"], bash: ["/bin/bash", "bash"] } as const;
 
 export type Case = readonly string[];
 export type Cases = readonly Case[];
