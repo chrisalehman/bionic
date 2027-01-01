@@ -574,10 +574,13 @@ const REFUTES = { refutes: ["AC-1.1"] };
 const said = (criterion: string, result: "confirmed" | "refuted" | "unverifiable" | "waived", named: { readonly file: string; readonly title: string } | null = null) => ({ criterion, result, test: named });
 /** The refutations that stand over these readings of one question, each as the criterion and the file. */
 const refuting = (readings: readonly Reading[], branch = BRANCH) =>
-  standingRefutations(readings, standingCauses({ links: readings.map((one) => ({ is: "reading", reading: one })), branch }), branch);
+  standingRefutations(readings, branch);
 const byCause = (other: Partial<RecordedCause> = {}) => reading({ causes: [cause({ ...REFUTES, ...other })] });
 const byWord = reading({ verdicts: [said("AC-1.1", "refuted"), said("AC-1.2", "confirmed")] });
 const later = (other: Partial<Reading>) => reading({ file: "/run/T9-2.md", commit: D, result: "pass", ...other });
+const third = (other: Partial<Reading> = {}) => later({ file: "/run/T9-3.md", commit: F, ...other });
+/** A cause that refutes the criterion and has its fix, and another beside it. */
+const twoCauses = (other: Partial<RecordedCause>) => reading({ causes: [cause({ ...REFUTES, fixes: [made(C)] }), cause({ cause: 2, title: "the tax is counted twice", ...other })] });
 
 describe("the refutations that stand", () => {
   const STAND: readonly (readonly [string, readonly Reading[], readonly string[]])[] = [
@@ -587,8 +590,27 @@ describe("the refutations that stand", () => {
     ["a cause with its fix and no later reading", [byCause({ fixes: [made(C)] })], ["AC-1.1"]],
     ["a cause with its fix, and a later reading that holds it", [byCause({ fixes: [made(C)] }), later({})], []],
     ["a later reading that does not hold the fix", [byCause({ fixes: [made(D)] }), later({ commit: C, scope: "whole" })], ["AC-1.1"]],
-    // The fixed cause then counts no more, so nothing asks for its fix here. The question itself still fails on it.
-    ["the same where that reading takes the place of the earlier one", [byCause({ fixes: [made(D)] }), later({ commit: C })], []],
+    // A later reading takes the place of the earlier one in what is left to do, and answers no refutation by that.
+    ["the same where that reading takes the place of the earlier one", [byCause({ fixes: [made(D)] }), later({ commit: C })], ["AC-1.1"]],
+    ["the same, and one after it that holds the fix", [byCause({ fixes: [made(D)] }), later({ commit: C }), third()], []],
+    ["a cause with a fix that landed before it was read", [byCause({ fixes: [made(A)] }), later({})], ["AC-1.1"]],
+    ["a cause the principal left as a known limit, and a later pass", [byCause({ resolution: decided("defer", "principal") }), later({})], ["AC-1.1"]],
+    ["a cause the principal held to be none, and a later pass", [byCause({ resolution: decided("refute", "principal") }), later({})], ["AC-1.1"]],
+    ["two causes, one with its fix and one left", [twoCauses({ ...REFUTES, resolution: decided("defer", "principal") }), later({})], ["AC-1.1"]],
+    ["two causes, of which the one left refutes nothing", [twoCauses({ resolution: decided("defer") }), later({})], []],
+    ["a cause said again after its fix, which did not hold", [byCause({ fixes: [made(C)] }), later({ causes: [cause()] })], ["AC-1.1"]],
+    ["the same, and one after it that says no more of it", [byCause({ fixes: [made(C)] }), later({ causes: [cause()] }), third()], ["AC-1.1"]],
+    ["a cause said again after its fix where the later one names it under another title", [byCause({ fixes: [made(C)] }), later({ causes: [cause({ title: "other", restates: { file: "/run/T9.md", cause: 1 } })] })], ["AC-1.1"]],
+    ["the same, with a fix since and a reading that holds it", [byCause({ fixes: [made(C)] }), later({ causes: [cause({ fixes: [made(F)] })] }), third()], []],
+    ["the same, with a fix since and no reading that holds it", [byCause({ fixes: [made(C)] }), later({ commit: C, causes: [cause({ fixes: [made(F)] })] }), third({ commit: D })], ["AC-1.1"]],
+    ["a cause said again before its fix landed", [byCause({ fixes: [made(D)] }), later({ commit: C, causes: [cause()] })], ["AC-1.1"]],
+    ["the same, and a reading that holds the fix", [byCause({ fixes: [made(D)] }), later({ commit: C, causes: [cause()] }), third()], []],
+    ["a cause said again by the one reading that holds the task linked to it", [byCause({ fixes: [linked(C)] }), later({ causes: [cause({ fixes: [linked(C)] })] })], ["AC-1.1"]],
+    ["a cause another question says under its title", [byCause({ fixes: [made(C)] }), later({ question: "structure", causes: [cause()] }), third()], []],
+    ["its page read again before the fix landed", [byCause({ fixes: [made(D)] }), reading({ commit: C, result: "pass" })], ["AC-1.1"]],
+    ["its page read again, which refutes it by another cause that is fixed", [byCause(), reading({ commit: C, causes: [cause({ cause: 2, title: "other", ...REFUTES, fixes: [made(D)] })] }), third()], ["AC-1.1"]],
+    ["its page read again with the fix", [byCause({ fixes: [made(C)] }), reading({ commit: D, result: "pass" })], []],
+    ["a cause with its fix, and a later page that refutes it by another with none", [byCause({ fixes: [made(C)] }), later({ causes: [cause({ title: "other", ...REFUTES })] }), third()], ["AC-1.1"]],
     ["a later reading of another question", [byCause({ fixes: [made(C)] }), later({ question: "structure" })], ["AC-1.1"]],
     ["a word, and a later one that confirms it", [byWord, later({ verdicts: [said("AC-1.1", "confirmed")] })], []],
     ["a word, and a later one that does not know", [byWord, later({ verdicts: [said("AC-1.1", "unverifiable")] })], []],
@@ -655,6 +677,13 @@ const OWED: readonly (readonly [string, Partial<JudgedCriterion>, ReturnType<typ
 describe("what a criterion still waits on beside its evidence", () => {
   test.each(OWED)("%s", (_, one, owes) => {
     expect(wordOwed({ ...JUDGED, ...one })).toBe(owes);
+  });
+
+  test("the ruling, where the principal left the cause that refutes it and a later review passed", () => {
+    const readings = [byCause({ resolution: decided("defer", "principal") }), later({})];
+    const word = wordOfTheEvidenceReview("AC-1.1", readings, upTo(D), refuting(readings, upTo(D)));
+    expect(word).toBe("refuted");
+    expect([wordOwed({ ...JUDGED, word }), wordOwed({ ...JUDGED, word, state: "waived" }), wordOwed({ ...JUDGED, word, rigor: "single" })]).toEqual(["ruling", "nothing", "nothing"]);
   });
 
   const evidence: Evidence = { at: at(40), step: 5, name: "criterion", value: "AC-1.1", failed: [], file: "/run/AC-1.1.md", commit: B };
@@ -806,7 +835,7 @@ const CHOOSING = {
     for (const [, one, state] of QUESTIONS) expect(ruleOf("state-of-a-review-question").decide({ question: "evidence", ...one })).toEqual(state);
   },
   "causes-that-stand": () => expect(ruleOf("causes-that-stand").decide({ links: [link({ causes: [CAUSE] })], branch: BRANCH })).toEqual([standing(reading({ causes: [CAUSE] }), CAUSE, "undecided")]),
-  "refutations-that-stand": () => expect(ruleOf("refutations-that-stand").decide({ readings: [byWord], causes: [], branch: BRANCH })).toEqual([{ criterion: "AC-1.1", by: byWord }]),
+  "refutations-that-stand": () => expect(ruleOf("refutations-that-stand").decide({ readings: [byWord], branch: BRANCH })).toEqual([{ criterion: "AC-1.1", by: byWord }]),
   "word-of-the-review-on-a-criterion": () => expect(ruleOf("word-of-the-review-on-a-criterion").decide({ criterion: "AC-1.2", readings: [byWord], branch: upTo(B), refutes: [] })).toBe("confirmed"),
   "word-owed-on-a-criterion": () => {
     for (const [, one, owes] of OWED) expect(ruleOf("word-owed-on-a-criterion").decide({ ...JUDGED, ...one })).toBe(owes);

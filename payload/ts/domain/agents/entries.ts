@@ -32,15 +32,26 @@ export interface HeldAgent {
   readonly holder: SessionId;
 }
 /**
+ * Orders two entries of one agent, the one of the session that took it over last behind the other. A takeover names the session it was
+ * from, so the record of the one that took the agent last leads to every takeover before, and no other entry holds more of them. Two
+ * sessions that took it before either read the other's record hold as many, and then the time of the last takeover decides, and in one
+ * second the session's id, so that each of them names the same holder.
+ */
+function inOrderOfTakeover(one: HeldAgent, other: HeldAgent): number {
+  const [takeovers, others] = [one.entry.takenOver, other.entry.takenOver];
+  if (takeovers.length !== others.length) return takeovers.length - others.length;
+  const byTime = byBytes(takeovers.at(-1)?.at ?? "", others.at(-1)?.at ?? "");
+  return byTime === 0 ? byBytes(one.holder, other.holder) : byTime;
+}
+/**
  * Each agent of the sessions once, and who holds it: the session that took it over last, or the one that started it. To have an entry of
  * an agent is not to hold it, for every session that ever had the agent keeps one. A session that no longer holds an agent may not know
- * it, since its own record leads to no session that took the agent from it. A takeover names the session it was from, so the record of
- * the one that took the agent last leads to every takeover before, and no other entry holds more of them.
+ * it, since its own record leads to no session that took the agent from it.
  */
 export function agentsHeld(sessions: readonly SessionState[]): readonly HeldAgent[] {
   const all = sessions.flatMap(({ session, agents }) => [...agents.entries.values()].map((entry): HeldAgent => ({ entry, holder: entry.takenOver.at(-1)?.by ?? session })));
   return [...Map.groupBy(all, ({ entry }) => entry.agentCall).values()]
-    .map((same) => same.reduce((fullest, one) => (one.entry.takenOver.length > fullest.entry.takenOver.length ? one : fullest)));
+    .map((same) => same.reduce((latest, one) => (inOrderOfTakeover(one, latest) > 0 ? one : latest)));
 }
 
 /** The agents other sessions hold that are still wanted, also one they took from this session. */
