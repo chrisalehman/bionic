@@ -2,6 +2,7 @@
 // correction of it. For each rule what it speaks on and what it lets pass, and the places of the shell these rules carry.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
+import { commandsOf, readOf } from "../../../payload/ts/core/command-words.ts";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
 import {
   changesSinceAnApproval, type ChangedFile, type CommitSinceApproval, correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionStaysInItsEntry,
@@ -262,21 +263,30 @@ const GIVEN_NAMES = `BIONIC_CHECK_PROJECT=/shop BIONIC_CHECK_BASE=${A} BIONIC_CH
 describe("command-of-the-release-check", () => {
   tried.add("command-of-the-release-check");
   const command = (other: Partial<CheckedRange>) => commandOfTheReleaseCheck.decide({ ...CHECKED, ...other });
-  test("is the project's own, run in the copy of the last release with each name written in it", () => expect(command({})).toBe(`(cd /tmp/last && ${GIVEN_NAMES} bun run release-check)`));
+  test("is the project's own, run in the copy of the last release with each name written in it", () => expect(command({})).toBe(`(cd /tmp/last && ${GIVEN_NAMES} sh -c 'bun run release-check')`));
   test("takes a file of the project's from the copy, and one of another folder from where it is", () => {
-    expect(command({ check: "bash  /shop/tools/check.sh /elsewhere/list.txt /shopping/a" })).toBe(`(cd /tmp/last && ${GIVEN_NAMES} bash /tmp/last/tools/check.sh /elsewhere/list.txt /shopping/a)`);
+    expect(command({ check: "bash  /shop/tools/check.sh /elsewhere/list.txt /shopping/a" })).toBe(`(cd /tmp/last && ${GIVEN_NAMES} sh -c 'bash  /tmp/last/tools/check.sh /elsewhere/list.txt /shopping/a')`);
   });
   test("has limits that are set apart judged by the copy, and the check itself by the version", () => {
     expect(command({ check: "bash /shop/check.sh", limits: "bash /shop/limits.sh" }))
-      .toBe(`(cd /tmp/last && ${GIVEN_NAMES} bash /tmp/last/limits.sh) && (cd /shop/.worktrees/run && ${GIVEN_NAMES} bash /shop/.worktrees/run/check.sh)`);
+      .toBe(`(cd /tmp/last && ${GIVEN_NAMES} sh -c 'bash /tmp/last/limits.sh') && (cd /shop/.worktrees/run && ${GIVEN_NAMES} sh -c 'bash /shop/.worktrees/run/check.sh')`);
     expect(command({ limits: " " })).toBe(command({}));
   });
   test("leaves out a name that has no value", () => {
-    expect(command({ release: null, branch: null })).toBe(`(cd /tmp/last && ${GIVEN_NAMES.replace(/ BIONIC_CHECK_RELEASE.*/, "")} bun run release-check)`);
+    expect(command({ release: null, branch: null })).toBe(`(cd /tmp/last && ${GIVEN_NAMES.replace(/ BIONIC_CHECK_RELEASE.*/, "")} sh -c 'bun run release-check')`);
   });
   test("quotes what the shell would read otherwise", () => {
     expect(command({ project: "/my shop", tree: "/it's", copy: "/tmp/a b", branch: "a;b" })).toBe(
-      `(cd '/tmp/a b' && BIONIC_CHECK_PROJECT='/my shop' BIONIC_CHECK_BASE=${A} BIONIC_CHECK_HEAD=${B} BIONIC_CHECK_TREE='/it'\\''s' BIONIC_CHECK_RELEASE=${A} BIONIC_CHECK_BRANCH='a;b' bun run release-check)`);
+      `(cd '/tmp/a b' && BIONIC_CHECK_PROJECT='/my shop' BIONIC_CHECK_BASE=${A} BIONIC_CHECK_HEAD=${B} BIONIC_CHECK_TREE='/it'\\''s' BIONIC_CHECK_RELEASE=${A} BIONIC_CHECK_BRANCH='a;b' sh -c 'bun run release-check')`);
+  });
+  test("gives each setting whole to a shell of its own, so that the check is started only where the limits hold, whatever they hold", () => {
+    for (const limits of ["limits; true", "limits # not yet", "limits) || (true", "it's || true"]) {
+      const { commands, comments } = commandsOf(readOf(command({ check: "check; true #", limits }) ?? ""));
+      expect(comments).toEqual([]);
+      expect(commands.map((one) => (one.is === "command" ? [one.inside?.end, one.end, ...one.words.map(({ read }) => read.text).filter((word) => !word.startsWith("BIONIC_"))] : one))).toEqual([
+        ["and", "and", "cd", "/tmp/last"], ["and", "line", "sh", "-c", limits], ["line", "and", "cd", "/shop/.worktrees/run"], ["line", "line", "sh", "-c", "check; true #"],
+      ]);
+    }
   });
   test("is none where the project has none", () => { for (const check of [null, " "]) expect(command({ check, limits: "bash limits.sh" })).toBeNull(); });
 });

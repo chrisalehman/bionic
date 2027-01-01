@@ -5,6 +5,7 @@ import type { MaskedText } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
+import { shellWord } from "../../core/text/shell-word.ts";
 import { type MadeTestRun, testRunAt } from "../evidence/test-runs.ts";
 import type { Halt } from "../run/types.ts";
 import { tasksBefore } from "./queue.ts";
@@ -54,15 +55,18 @@ interface Commands {
   /** The project's own command for a landing, as its configuration has it. */
   readonly command: string | null;
 }
-/** The project's command may end well though the release check before it did not, so the second is started only where the first passed. */
+/**
+ * The project's command may end well though the release check before it did not, so the second is started only where the first passed. Each is
+ * given whole to a shell of its own, for one that divides, comments out or joins would end the line both stand on.
+ */
 export const commandOfALandingCheck = chooses({
   name: "command-of-a-landing-check",
   decides: "The landing check is one command: the project's release check, and where that passed its command for a landing, with the two ends of the change written before it. A project that sets neither has no landing check.",
   appliesTo: "tool",
   decide: ({ base, commit, releaseCheck, command }: Commands): string | null => {
     const parts = [
-      ...(releaseCheck === null || isBlank(releaseCheck) ? [] : [releaseCheck]),
-      ...(command === null || isBlank(command) ? [] : [`BIONIC_LANDING_BASE=${base} BIONIC_LANDING_HEAD=${commit} ${command}`]),
+      ...(releaseCheck === null || isBlank(releaseCheck) ? [] : [`sh -c ${shellWord(releaseCheck)}`]),
+      ...(command === null || isBlank(command) ? [] : [`BIONIC_LANDING_BASE=${base} BIONIC_LANDING_HEAD=${commit} sh -c ${shellWord(command)}`]),
     ];
     return parts.length === 0 ? null : parts.join(" && ");
   },
@@ -111,4 +115,26 @@ export const landingCheckPassed = refuses({
   },
 });
 
-export const checkRules = [stateOfALanding, commandOfALandingCheck, noLandingCheckUnderAHalt, landingCheckPassed] as const;
+interface NamedForTheChecks {
+  /** Null where the plan names none. */
+  readonly branch: string | null;
+  /** As the call names it. A call that names none means the head. */
+  readonly named: string;
+  /** What git takes the name for. Null where that is no commit. */
+  readonly commit: Commit | null;
+  /** Where the working branch stands. Null where it has no commit. */
+  readonly head: Commit | null;
+  /** Whether the branch holds that commit. Null where git did not say. */
+  readonly isHeld: boolean | null;
+}
+type NotOnTheBranch = { readonly branch: string; readonly named: string; /** Empty where there is none. */ readonly head: string; readonly isKnown: boolean };
+/** From then on the release check is the one that commit holds, so a commit from elsewhere would have a check nobody landed judge what lands. */
+export const checksAreTakenFromTheWorkingBranch = refuses({
+  name: "checks-are-taken-from-the-working-branch",
+  decides: "The commit from which the release check is taken from now on is one the working branch holds.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  decide: ({ branch, named, commit, head, isHeld }: NamedForTheChecks): NotOnTheBranch | null =>
+    (branch !== null && commit !== null && head !== null && isHeld === true ? null : { branch: branch ?? "", named, head: head ?? "", isKnown: commit === null || head === null || isHeld !== null }),
+});
+
+export const checkRules = [stateOfALanding, checksAreTakenFromTheWorkingBranch, commandOfALandingCheck, noLandingCheckUnderAHalt, landingCheckPassed] as const;

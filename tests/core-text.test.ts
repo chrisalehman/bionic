@@ -12,6 +12,7 @@ import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
 import { climbs } from "../payload/ts/core/text/paths.ts";
+import { shellWord } from "../payload/ts/core/text/shell-word.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
@@ -475,5 +476,20 @@ describe("PATHS", () => {
   });
   test("two dots within a name do not, and nor does a folder that means itself", () => {
     for (const path of ["", "a", "/a/b", "./a/.", "a..b", "..a/b", "a../b", "a/...", "a/.. /b"]) expect({ path, climbs: climbs(path) }).toEqual({ path, climbs: false });
+  });
+});
+
+// ---- a word of a command
+
+describe("SHELL-WORD", () => {
+  test("a text stands in a command as one word, and the shell reads it back as it is", () => {
+    for (const text of ["a b", "", "it's", "'", "a;b", "a # b", "#", "a\nb", "$(a) `b` $c", "\\", "a\\'b", "~", "*", "{a,b}", "=ls", "!a", "é", "a\tb", "&", "\"a\""]) {
+      const { commands } = commandsOf(readOf(`run ${shellWord(text)} after`));
+      expect(commands.map((one) => (one.is === "command" ? one.words.map(({ read, holds }) => [read.text, holds.length]) : one))).toEqual([[["run", 0], [text, 0], ["after", 0]]]);
+      expect(shellWord(text)).toStartWith("'");
+    }
+  });
+  test("one that the shell reads as it is stands without quotes", () => {
+    for (const text of ["a", "/a/b-c_d.ts", "--name=a", "refs/heads/a:refs/heads/a", "a@b", "50%", "a+b", "1,2"]) expect(shellWord(text)).toBe(text);
   });
 });

@@ -16,3 +16,4 @@ pathsOf	paths.ts	A command may run in one of several folders, and a file it name
 LIST_MARK	marks.ts	An item of a list in a requirement is an entry of its own, whether or not a line stands empty before it.
 withoutMark	marks.ts	A label a person writes in a plan or a brief counts the same whether its line is an item of a list or not.
 unmarked	marks.ts	A name or a source in a document is the same words whether its writer set it in bold, as code or plainly.
+shellWord	shell-word.ts	A command bionic has typed runs what was meant, whatever the setting, the path or the name of a branch in it holds.

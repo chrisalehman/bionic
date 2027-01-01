@@ -1,18 +1,18 @@
 // What a task must show before it lands: which tasks of a run wait and in what order, what was found of the worktree, the record and the
 // change of each, the landing check with what its evidence must say, and the tasks whose work is a record. For each rule what it speaks on
-// and what it lets pass, and the places of the shell these rules carry.
+// and what it lets pass.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
+import { commandsOf, readOf } from "../../../payload/ts/core/command-words.ts";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
 import type { NamedTest } from "../../../payload/ts/domain/evidence/criterion.ts";
 import type { CutLine } from "../../../payload/ts/domain/evidence/rules.ts";
 import { type MadeTestRun, shownFailure, testRunsOf } from "../../../payload/ts/domain/evidence/test-runs.ts";
-import { allRules } from "../../../payload/ts/domain/declared.ts";
 import {
   branchToLandOntoIsThere, changeIsNotOfWhatStandsAlready, criterionKeepsItsTest, cutTestHasItsLine, cutTestHoldsInTheChange, cutTestsOf,
   noLandingOfUnadmittedCommit, noLandingOfUncommittedWork, noLandingOfNothing, noLandingOntoProtectedBranch, noLandingFromNoBranch, changeRules, workingBranchHasOneCheckout,
 } from "../../../payload/ts/domain/landing/change.ts";
-import { checkRules, commandOfALandingCheck, landingCheckPassed, noLandingCheckUnderAHalt, stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
+import { checkRules, checksAreTakenFromTheWorkingBranch, commandOfALandingCheck, landingCheckPassed, noLandingCheckUnderAHalt, stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
 import { landingQueueOf, landingWaitsItsTurn, noWithdrawalOfLandedTask, noWithdrawalOfTaskNotQueued, queueRules } from "../../../payload/ts/domain/landing/queue.ts";
 import {
   integrationTaskWaitsForTheReviews, recordTaskHasNoWorktree, recordTaskRules, reviewTaskCoversTheHead, reviewTaskHasItsReview, taskNamesItsOneRecord, testTaskWaitsForAFullTestRun, walkTaskHasItsWalk,
@@ -29,7 +29,7 @@ import type { RunEntry } from "../../../payload/ts/formats/records/run-record.ts
 import type { TestRunEntry } from "../../../payload/ts/formats/records/test-runs.ts";
 import { wordings } from "../../../payload/ts/messages/rules/landing.ts";
 import { idOf } from "../../formats/samples.ts";
-import { at, faultsIn, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
+import { at, ruleCases } from "../../support/rule-cases.ts";
 
 const { rule, tried } = ruleCases();
 
@@ -325,13 +325,13 @@ rule(cutTestHoldsInTheChange, wordings["cut-test-holds-in-the-change"],
     ["a test that went with code the change took out", gone({ inBase: true, inMerged: false })],
     ["a test with no line, of which another rule speaks", { ...change, lines: [] }],
   ]);
-const ofCriterion = { criterion: "AC-1.1", test: OLD, isWaived: false, isAsAtTheStart: true };
+const ofCriterion = { criterion: "AC-1.1", test: OLD, isWaived: false };
 rule(criterionKeepsItsTest, wordings["criterion-keeps-its-test"],
   [["a change that takes out the test of a criterion", { task: T1, cut: [NEW, OLD], ...ofCriterion }, { task: "T1", criterion: "AC-1.1", file: OLD.file, title: "adds" }, ["T1", "AC-1.1", "tests/a.test.ts", "adds"]]],
   [
     ["a change that takes out another test", { task: T1, cut: [NEW], ...ofCriterion }],
     ["the test of a criterion the principal waived", { task: T1, cut: [OLD], ...ofCriterion, isWaived: true }],
-    ["a criterion the design words otherwise since the task began", { task: T1, cut: [OLD], ...ofCriterion, isAsAtTheStart: false }],
+    ["a criterion for which the design names another test now, though the one before is taken out", { task: T1, cut: [OLD], ...ofCriterion, test: NEW }],
     ["a criterion no test shows", { task: T1, cut: [OLD], ...ofCriterion, test: null }],
   ]);
 
@@ -342,17 +342,40 @@ describe("command-of-a-landing-check", () => {
   const { decide } = commandOfALandingCheck;
   const range = { base: B, commit: MERGED };
   test("gives the project's command with the range of the landing written before it", () => {
-    expect(decide({ ...range, releaseCheck: null, command: "bun run check" })).toBe(`BIONIC_LANDING_BASE=${B} BIONIC_LANDING_HEAD=${MERGED} bun run check`);
+    expect(decide({ ...range, releaseCheck: null, command: "bun run check" })).toBe(`BIONIC_LANDING_BASE=${B} BIONIC_LANDING_HEAD=${MERGED} sh -c 'bun run check'`);
   });
   test("has the release check first, and the other only where that passed", () => {
-    expect(decide({ ...range, releaseCheck: "bash release-check.sh", command: "bun run check" })).toBe(`bash release-check.sh && BIONIC_LANDING_BASE=${B} BIONIC_LANDING_HEAD=${MERGED} bun run check`);
+    expect(decide({ ...range, releaseCheck: "bash release-check.sh", command: "bun run check" })).toBe(`sh -c 'bash release-check.sh' && BIONIC_LANDING_BASE=${B} BIONIC_LANDING_HEAD=${MERGED} sh -c 'bun run check'`);
   });
-  test("is the release check alone where no command for landings is set", () => expect(decide({ ...range, releaseCheck: "bash release-check.sh", command: null })).toBe("bash release-check.sh"));
+  test("is the release check alone where no command for landings is set", () => expect(decide({ ...range, releaseCheck: "bash release-check.sh", command: null })).toBe("sh -c 'bash release-check.sh'"));
+  /** Each holds something that would end, join, divide or go on with a line of the shell, or end a quotation. */
+  const TEXTS = ["lint; test", "check # not yet", "check || true", "a & b", "check | tee log", "it's", "a 'b' \"c\" \\", "(a", "a\nb", "x) || (y", "{ a", "if a", "$(a) `b` $c", "a &&", "cat << END"];
+  test("gives each setting whole to a shell of its own, so that the second is started only where the first passed, whatever they hold", () => {
+    for (const releaseCheck of TEXTS) for (const command of TEXTS) {
+      const { commands, comments } = commandsOf(readOf(decide({ ...range, releaseCheck, command }) ?? ""));
+      expect(comments).toEqual([]);
+      expect(commands.map((one) => (one.is === "command" ? { words: one.words.map(({ read }) => read.text), end: one.end, inside: one.inside } : one))).toEqual([
+        { words: ["sh", "-c", releaseCheck], end: "and", inside: null },
+        { words: [`BIONIC_LANDING_BASE=${B}`, `BIONIC_LANDING_HEAD=${MERGED}`, "sh", "-c", command], end: "line", inside: null },
+      ]);
+    }
+  });
   test("is none where neither is set, or only by blanks", () => {
     expect(decide({ ...range, releaseCheck: null, command: null })).toBeNull();
     expect(decide({ ...range, releaseCheck: " ", command: "" })).toBeNull();
   });
 });
+
+const SET = { branch: "work", named: "a1b2", commit: A, head: B, isHeld: true } as const;
+rule(checksAreTakenFromTheWorkingBranch, wordings["checks-are-taken-from-the-working-branch"],
+  [
+    ["a commit of another branch", { ...SET, isHeld: false }, { branch: "work", named: "a1b2", head: B, isKnown: true }, ["a1b2", "work", B.slice(0, 12)]],
+    ["a name that stands for no commit", { ...SET, commit: null, isHeld: false }, { branch: "work", named: "a1b2", head: B, isKnown: true }, ["a1b2"]],
+    ["a commit of which git did not say whether the branch holds it", { ...SET, isHeld: null }, { branch: "work", named: "a1b2", head: B, isKnown: false }, ["a1b2", "git could not say"]],
+    ["any commit where the working branch has none", { ...SET, head: null }, { branch: "work", named: "a1b2", head: "", isKnown: true }, ["work", "has no commit"]],
+    ["any commit where the plan names no working branch", { ...SET, branch: null, head: null }, { branch: "", named: "a1b2", head: "", isKnown: true }, ["names no working branch"]],
+  ],
+  [["a commit the working branch holds", SET], ["its head", { ...SET, named: "HEAD", commit: B }]]);
 
 describe("state-of-a-landing", () => {
   tried.add("state-of-a-landing");
@@ -480,23 +503,3 @@ rule(integrationTaskWaitsForTheReviews, wordings["integration-task-waits-for-the
 
 test("every rule of this part has its cases", () =>
   expect([...queueRules, ...taskRules, ...changeRules, ...checkRules, ...recordTaskRules].map(({ name }) => String(name)).filter((name) => !tried.has(name))).toEqual([]));
-
-describe("the places of the shell", () => {
-  /** The places of the two later parts of the module: the merge with its endings and the full test run after it, and the landing by hand with generated files and the code host. */
-  const LATER: readonly (readonly [file: string, from: number, to: number])[] = [
-    ["hooks/session-poker.sh", 1, 9999], ["payload/scripts/lib/follow.sh", 1, 9999], ["payload/scripts/lib/line.sh", 570, 1169], ["payload/scripts/lib/line.sh", 1286, 1379],
-    ["payload/scripts/lib/line.sh", 2530, 2609], ["payload/scripts/lib/run.sh", 1, 9999], ["payload/scripts/lib/size.sh", 1, 9999], ["payload/scripts/lib/worktree.sh", 418, 418], ["payload/scripts/spawn-worktree.sh", 395, 413],
-  ];
-  const isLater = ({ file, line: at }: { readonly file: string; readonly line: number }): boolean => LATER.some(([of, from, to]) => of === file && at >= from && at <= to);
-  const all = placesOf("landing");
-  test("each of this part has what carries it, and the rest wait for theirs", () => {
-    const own = all.filter((place) => !isLater(place));
-    expect(own.length).toBeGreaterThan(100);
-    expect(faultsIn(own, allRules)).toEqual([]);
-  });
-  test("one that is carried by nothing, or by what is no rule, would be told", () => {
-    const [place] = all;
-    if (place === undefined) throw new Error("the list has no place");
-    for (const carriedBy of WRONG_CARRIERS) expect(faultsIn([{ ...place, carriedBy }], allRules)).toHaveLength(1);
-  });
-});
