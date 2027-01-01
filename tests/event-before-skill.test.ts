@@ -162,6 +162,11 @@ describe("where the activation cannot be recorded", () => {
       expect(told(await open(way, of, "bionic:setup"))).toEqual(opens(way));
     });
   }
+  test("the line for the principal names the skill and the cause", () => {
+    const line = wordingOfMessage({ message: "skill-not-loaded", facts: { page: MAIN, why: "EACCES, at /p/record.jsonl" } });
+    for (const said of [MAIN, "EACCES, at /p/record.jsonl", "do not hold in this session"]) expect(line).toContain(said);
+    expect(line).not.toContain("\n");
+  });
   test("a skill that is refused is not loaded", async () => {
     const apart = world();
     await using shut = session(SHIPPED, { session: "shut" }, apart);
