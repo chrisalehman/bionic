@@ -53,14 +53,15 @@ describe("GH-FOLDER", () => {
   });
 
   test("gh is started in a folder of the home store, and no file the store keeps lies in it, above it or under its name", () => {
-    expect(ghFolder).toEqual({ in: "home-store", names: [fixedName("gh")] });
+    const place: unknown = ghFolder;
+    expect(place).toEqual({ in: "home-store", names: ["gh"] });
     expect(formats.filter(({ place }) => place.in === "home-store").map(({ name }) => name)).toContain("machine-settings");
     expect(formats.filter(({ place }) => meet(place, ghFolder)).map(({ name }) => name)).toEqual([]);
   });
 
   test("a file in it, one of its name and one whose folder may have any name are each found", () => {
-    const names = [[fixedName("gh"), fixedName("answers.json")], [fixedName("gh")], [idPart("session"), fixedName("record.jsonl")]];
+    const names = [[...ghFolder.names, fixedName("answers.json")], ghFolder.names, [idPart("session"), fixedName("record.jsonl")]];
     expect(names.map((each) => meet({ in: "home-store", names: each }, ghFolder))).toEqual([true, true, true]);
-    expect(meet({ in: "state-folder", names: [fixedName("gh")] }, ghFolder)).toBe(false);
+    expect(meet({ in: "state-folder", names: ghFolder.names }, ghFolder)).toBe(false);
   });
 });
