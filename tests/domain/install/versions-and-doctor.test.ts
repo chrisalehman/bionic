@@ -160,14 +160,20 @@ rule(pluginIsOfATriedVersion, wordings["plugin-is-of-a-tried-version"], [
 
 const bionicOn = (...plugins: readonly ListedPlugin[]): { readonly plugins: readonly ListedPlugin[] } => ({ plugins });
 rule(bionicIsOnThePluginList, wordings["bionic-is-on-the-plugin-list"],
-  [["a list bionic is not on", bionicOn(plugin("superpowers@bionic")), { bionic: "bionic@bionic" }, ["claude plugin install bionic@bionic"]]],
+  [
+    ["a list bionic is not on", bionicOn(plugin("superpowers@bionic")), { bionic: "bionic@bionic", is: "absent" }, ["does not name", "claude plugin install bionic@bionic"]],
+    ["a list with bionic switched off", bionicOn({ ...plugin("bionic@mine"), enabled: false }), { bionic: "bionic@mine", is: "switched-off" }, ["switched off", "claude plugin enable bionic@mine"]],
+  ],
   [["a list it is on", bionicOn(plugin("bionic@bionic"))], ["one of another catalog", bionicOn(plugin("bionic@mine"))], ["a list nobody could read", { plugins: null }]]);
 
 const REPOSITORY = (newest: string | null): Health["bionic"]["catalog"] => ({ from: "repository", newest });
 rule(bionicIsUpToDate, wordings["bionic-is-up-to-date"],
-  [["a catalog with a later version", { version: "3.0.0", catalog: REPOSITORY("3.1.0") }, { installed: "3.0.0", newest: "3.1.0" }, ["3.0.0", "3.1.0", "claude plugin update bionic@bionic"]]],
   [
-    ["the newest", { version: "3.1.0", catalog: REPOSITORY("3.1.0") }], ["one later than the catalog's", { version: "3.2.0", catalog: REPOSITORY("3.1.0") }],
+    ["a catalog with a later version", { version: "3.0.0", catalog: REPOSITORY("3.1.0") }, { installed: "3.0.0", offered: "3.1.0", is: "older" }, ["3.0.0", "3.1.0 is out", "claude plugin update bionic@bionic"]],
+    ["a catalog with an older one", { version: "3.2.0", catalog: REPOSITORY("3.1.0") }, { installed: "3.2.0", offered: "3.1.0", is: "later" }, ["3.2.0", "3.1.0, which is older", "nothing to do"]],
+  ],
+  [
+    ["the newest", { version: "3.1.0", catalog: REPOSITORY("3.1.0") }], ["an installed one that names no version", { version: null, catalog: REPOSITORY("3.1.0") }],
     ["a catalog nobody could read", { version: "3.1.0", catalog: REPOSITORY(null) }], ["a folder, which Claude Code runs as it stands", { version: "3.1.0", catalog: { from: "folder" } }],
   ]);
 
@@ -234,7 +240,7 @@ const WAITS: readonly (readonly [string, Health, string, Hindrance, readonly str
   ["a list of plugins nobody can read", withMachine({ plugins: null }), "dependency:superpowers", "plugin-list-can-be-read", ["claude plugin list --json"]],
   ["a plugin bionic declares that is not there", withMachine({ plugins: PLUGINS.filter(({ id }) => id !== "agent-skills@bionic") }), "dependency:agent-skills", "missing-plugin-comes-back-with-bionic", ["claude plugin install bionic@bionic"]],
   ["two copies of which none is bionic's", withMachine({ plugins: [...PLUGINS, plugin("x@a"), plugin("x@b")] }), "duplicate:x", "copies-of-others-are-not-chosen-between", ["claude plugin uninstall"]],
-  ["no topic", withMachine({ notifications: { ...MACHINE.notifications, topic: null } }), "notify", "notifications-have-a-topic", ["topic"]],
+  ["no topic", withMachine({ notifications: { ...MACHINE.notifications, kept: null, topic: null } }), "notify", "notifications-have-a-topic", ["topic"]],
 ];
 rule(itemWaitsForThePrincipal, wordings["item-waits-for-the-principal"],
   WAITS.map(([what, health, item, by, words]) => [what, offer(health, item), { item, by }, [item, ...words]] as const),
@@ -333,7 +339,10 @@ describe(doctorReport.name, () => {
     ["a git that gave no version", { ...WELL, versions: { ...SAID, git: null } }, ["not-known git: fact-is-known"]],
     ["no git, of which setup's line tells alone", { ...withMachine({ programs: { ...MACHINE.programs, git: false } }), versions: { ...SAID, git: null } }, ["broken tool:git: setup-item-is-done"]],
     ["bionic not on the list", withMachine({ plugins: PLUGINS.slice(1) }), ["broken bionic:listed: bionic-is-on-the-plugin-list"]],
+    ["bionic switched off", withMachine({ plugins: PLUGINS.map((one) => (one.id === "bionic@bionic" ? { ...one, enabled: false } : one)) }), ["noted bionic:listed: bionic-is-on-the-plugin-list"]],
+    ["an installed bionic with no version", withMachine({ plugins: PLUGINS.map((one) => (one.id === "bionic@bionic" ? { ...one, version: null } : one)) }), ["not-known bionic:version: fact-is-known"]],
     ["a later version in the catalog", withBionic({ catalog: REPOSITORY("3.0.1") }), ["broken bionic:version: bionic-is-up-to-date"]],
+    ["an older version in the catalog", withBionic({ catalog: REPOSITORY("2.9.9") }), ["noted bionic:version: bionic-is-up-to-date"]],
     ["a catalog that could not be read", withBionic({ catalog: REPOSITORY(null) }), ["not-known bionic:version: fact-is-known"]],
     ["a catalog of which nothing is known", withBionic({ catalog: { from: "not-known" } }), ["not-known bionic:version: fact-is-known"]],
     ["a catalog that is a folder", withBionic({ catalog: { from: "folder" }, runsFrom: "/work/bionic" }), []],
@@ -362,6 +371,8 @@ describe(doctorReport.name, () => {
       [`${["read-only-file-stays", "changed-function-stays", "shell-start-file-is-known", "notifications-have-a-topic"].includes(by) ? "noted" : "broken"} ${item}: item-waits-for-the-principal`,
         ...(by === "claude-settings-can-be-read" ? ["broken tool:ccstatusline: setup-item-is-done", "broken permission-mode: item-waits-for-the-principal"] : [])],
     ]),
+    ["notifications that were set up and have lost their topic", withMachine({ notifications: { ...MACHINE.notifications, topic: null } }), ["broken notify: item-waits-for-the-principal"]],
+    ["notifications nobody has shown to read since the topic changed", withMachine({ notifications: { ...MACHINE.notifications, topic: digestOf("another") } }), ["noted notify: choice-is-offered"]],
     ["a name the session has not", { ...WELL, environment: WITHOUT }, ["noted session-settings: settings-hold-in-the-session"]],
     ["a project with notes", { ...WELL, project: memory(1) }, ["broken project-memory: memory-stays-off-in-the-project"]],
     ["a project whose settings nobody can read", { ...WELL, project: { settings: null, notes: { folder: NOTES, files: 0 } } }, ["not-known project-memory: fact-is-known"]],

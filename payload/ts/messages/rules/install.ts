@@ -55,7 +55,7 @@ const SETTLED_BY = {
 const NOT_KNOWN = {
   "plugin-list": (about) => `whether ${about} stands on Claude Code's list of plugins is not known, because the list could not be read. Type “claude plugin list --json” and mend what it says`,
   "version": (about) => `the version of ${about} is not known, because it names none that can be read`,
-  "newest-version": (about) => `whether there is a later version of ${about} is not known, because its catalog's could not be read. Type “claude plugin marketplace update bionic” and ask again`,
+  "newest-version": (about) => `whether there is a later version of ${about} is not known, because its own version or the one its catalog offers could not be read. Type “claude plugin marketplace update bionic” and ask again`,
   "changes": (about) => `whether the files of ${about} changed since this session started is not known, because what stood there then was not kept`,
   "pages": (about) => `whether the pages of ${about} are as they were shipped is not known, because the plugin has no list of their digests`,
   "item": (about) => `whether ${about} is there is not known, because what would say it gave no answer`,
@@ -98,8 +98,10 @@ export const wordings: Wordings<Facts> = {
   "program-is-new-enough": ({ program, found, needed }) => `bionic: this is ${program} ${found}, and bionic needs ${needed} or later. ${NEWER_PROGRAM[program]}.`,
   "plugin-is-of-a-tried-version": ({ id, found, from, before }) =>
     `bionic: the plugin ${id} is of version ${found}, and bionic was tried with the versions from ${from} on that come before ${before}. Type “claude plugin update ${id}”, exit Claude Code and start it again.`,
-  "bionic-is-on-the-plugin-list": ({ bionic }) => `bionic: Claude Code's list of plugins does not name bionic, so a new session has none of its rules unless it is started on bionic's folder. Type “claude plugin install ${bionic}”.`,
-  "bionic-is-up-to-date": ({ installed, newest }) => `bionic: bionic ${installed} is installed, and ${newest} is out. ${UPDATE}.`,
+  "bionic-is-on-the-plugin-list": ({ bionic, is }) =>
+    `bionic: ${is === "absent" ? "Claude Code's list of plugins does not name bionic" : "bionic is switched off on Claude Code's list of plugins"}, so a new session has none of its rules unless it is started on bionic's folder. Type “claude plugin ${is === "absent" ? "install" : "enable"} ${bionic}”.`,
+  "bionic-is-up-to-date": ({ installed, offered, is }) =>
+    `bionic: bionic ${installed} is installed, and ${is === "older" ? `${offered} is out. ${UPDATE}` : `its catalog offers ${offered}, which is older. There is nothing to do`}.`,
   "session-runs-the-installed-copy": ({ runs, from, installed }) =>
     `bionic: this session runs bionic ${runs} from ${from}, and the installed copy is ${installed}. Exit Claude Code and start it again to run the installed one. Nothing is wrong if you started this session on that folder yourself.`,
   "session-has-the-plugin-as-it-is": ({ files }) => `bionic: these files of the plugin have changed since this session started, and it still goes by what they held: ${files.join(", ")}. Exit Claude Code and start it again.`,

@@ -105,18 +105,24 @@ const bionicIn = (plugins: readonly ListedPlugin[]): ListedPlugin | undefined =>
 
 const bionicIsOnThePluginList = tells({
   name: "bionic-is-on-the-plugin-list",
-  decides: "bionic stands on Claude Code's list of plugins: a session that starts without it there has none of its rules.",
+  decides: "bionic stands on Claude Code's list of plugins and is switched on there: a session that starts without it has none of its rules.",
   appliesTo: "tool",
-  decide: ({ plugins }: { readonly plugins: readonly ListedPlugin[] | null }): { readonly bionic: string } | null =>
-    plugins !== null && bionicIn(plugins) === undefined ? { bionic: BIONIC } : null,
+  decide: ({ plugins }: { readonly plugins: readonly ListedPlugin[] | null }): { readonly bionic: string; readonly is: "absent" | "switched-off" } | null => {
+    if (plugins === null) return null;
+    const listed = bionicIn(plugins);
+    return listed === undefined ? { bionic: BIONIC, is: "absent" } : listed.enabled ? null : { bionic: listed.id, is: "switched-off" };
+  },
 });
 
 const bionicIsUpToDate = tells({
   name: "bionic-is-up-to-date",
-  decides: "The bionic that is installed is not older than the one its catalog offers. A catalog that is a folder is run as it stands, so there is nothing to fetch.",
+  decides: "The bionic that is installed is the one its catalog offers. A catalog that is a folder is run as it stands, so there is nothing to fetch.",
   appliesTo: "tool",
-  decide: ({ version, catalog }: { readonly version: string | null; readonly catalog: Catalog }): { readonly installed: string; readonly newest: string } | null =>
-    catalog.from === "repository" && catalog.newest !== null && version !== null && isOlder(version, catalog.newest) === true ? { installed: version, newest: catalog.newest } : null,
+  decide: ({ version, catalog }: { readonly version: string | null; readonly catalog: Catalog }): { readonly installed: string; readonly offered: string; readonly is: "older" | "later" } | null => {
+    if (version === null || catalog.from !== "repository" || catalog.newest === null) return null;
+    const is = isOlder(version, catalog.newest) === true ? "older" : isOlder(catalog.newest, version) === true ? "later" : null;
+    return is === null ? null : { installed: version, offered: catalog.newest, is };
+  },
 });
 
 const sessionRunsTheInstalledCopy = tells({
@@ -170,12 +176,18 @@ interface OfferOnMachine {
   readonly offer: SetupOffer;
   readonly machine: Machine;
 }
-/** The items a person may well do without. */
-const CHOICES: ReadonlySet<string> = new Set(["claude-proxy", "working-principles", "notify"]);
-function isChoice({ offer: { item }, machine: { shellStart } }: OfferOnMachine): boolean {
-  const text = item === "claude-proxy" && shellStart !== null ? clearText(shellStart.file) : null;
-  // The function an earlier version wrote was asked for once, and is not as it should be.
-  return CHOICES.has(item) && (text === null || functionState(text) !== "earlier");
+/** The items a person may well do without. One they took once and that no longer does its work is no choice of theirs. */
+function isChoice({ offer: { item }, machine: { shellStart, notifications: { kept, topic } } }: OfferOnMachine): boolean {
+  switch (item) {
+    case "working-principles": return true;
+    // Without their topic, notifications that were set up go to nobody.
+    case "notify": return kept === null || topic !== null;
+    case "claude-proxy": {
+      const text = shellStart === null ? null : clearText(shellStart.file);
+      return text === null || functionState(text) !== "earlier";
+    }
+    default: return false;
+  }
 }
 
 const setupItemIsDone = tells({
@@ -290,14 +302,17 @@ function healthReport({ versions, machine, bionic, environment, project, monitor
   const { plugins, settings } = machine;
   const { catalog, pages } = bionic;
   const listed = bionicIn(plugins ?? []);
+  const outOfDate = bionicIsUpToDate.consult({ version: listed?.version ?? null, catalog });
   return [
     // That git is not there at all is an item of setup.
     ...neededVersions(versions).filter(({ program }) => program !== "git" || machine.programs.git !== false)
       .map((one) => line(one.program, ["broken", programIsNewEnough.consult(one)], unless(one.enough !== "not-known", one.program, "version"))),
 
-    line("bionic:listed", ["broken", bionicIsOnThePluginList.consult({ plugins })], unless(plugins !== null, "bionic", "plugin-list")),
+    // A person who switched it off meant to.
+    line("bionic:listed", [listed === undefined ? "broken" : "noted", bionicIsOnThePluginList.consult({ plugins })], unless(plugins !== null, "bionic", "plugin-list")),
     ...(listed === undefined ? [] : [
-      line("bionic:version", ["broken", bionicIsUpToDate.consult({ version: listed.version, catalog })],
+      // One later than the catalog's is what its maker has, or a catalog that took a version back: an update would fetch nothing.
+      line("bionic:version", [outOfDate?.facts.is === "later" ? "noted" : "broken", outOfDate],
         unless(catalog.from === "folder" || (catalog.from === "repository" && isOlder(listed.version, catalog.newest) !== "not-known"), "bionic", "newest-version")),
       line("bionic:copy", ["noted", sessionRunsTheInstalledCopy.consult({ runsFrom: bionic.runsFrom, folder: listed.folder, catalog })]),
     ]),
