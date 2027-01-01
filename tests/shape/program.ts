@@ -111,20 +111,21 @@ class Answers {
  * compiler hands out one object for one type, name or signature, so what it answered once stays true.
  */
 function remembering(checker: Checker): Checker {
-  const asked = new Map<string | symbol, Answers>();
+  const isAsked = (member: unknown): member is (...words: unknown[]) => unknown => typeof member === "function";
+  const asked = new Map<keyof Checker, Answers>();
   return new Proxy(checker, {
-    get(own, name): unknown {
-      const member: unknown = Reflect.get(own, name);
-      if (typeof member !== "function") return member;
+    get(own, name: keyof Checker): unknown {
+      const member: unknown = own[name];
+      if (!isAsked(member)) return member;
       const answers = getOr(asked, name, () => new Answers());
-      return (...words: readonly unknown[]): unknown => {
+      return (...words: unknown[]): unknown => {
         const [list] = words;
-        if (!Array.isArray(list) || words.length > 1) return answers.behind(words).of(() => Reflect.apply(member, own, words));
+        if (!Array.isArray(list) || words.length > 1) return answers.behind(words).of(() => member.apply(own, words));
         // Of a list, each one is a question of its own, and those that are new go out together.
         const places: readonly unknown[] = list;
         const open = [...new Set(places)].filter((one) => answers.behind([one]).isOpen);
-        const all: Promise<readonly unknown[]> = Promise.resolve(open.length === 0 ? [] : Reflect.apply(member, own, [open]));
-        for (const [i, one] of open.entries()) answers.behind([one]).put(all.then((found) => found[i]));
+        const all = Promise.resolve(open.length === 0 ? [] : member.apply(own, [open]));
+        for (const [i, one] of open.entries()) answers.behind([one]).put(all.then((found) => (Array.isArray(found) ? found[i] : undefined)));
         return Promise.all(places.map((one) => answers.behind([one]).of(() => undefined)));
       };
     },
