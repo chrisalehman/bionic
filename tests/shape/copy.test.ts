@@ -21,7 +21,7 @@ describe("COPY", () => {
     const FROM = { "payload/ts/domain/plan/more.ts": given("planReadRow", "planReadRows") };
     expect(await faults(plant({ ...FROM, [MODULE]: "export * from \"./more.ts\";\n" }))).toEqual([COPIED[0]?.replace("plan-read.ts", "more.ts") ?? "", ...COPIED]);
     for (const text of ["export const plan = { planReadRow: 1, planReadRows: 2 };\n", "export class Plan { planReadRow(): void {} planReadRows(): void {} }\n", "export class Plan { static planReadRow(): void {} static planReadRows(): void {} }\n",
-      "export const plan = { table: { planReadRow: 1, planReadRows: 2 } };\n", "export const plan = (): unknown[] => [];\nexport const made = () => ({ planReadRow: 1, planReadRows: 2 });\n", "export const all = [{ planReadRow: 1, planReadRows: 2 }];\n"]) {
+      "export const plan = { table: { planReadRow: 1, planReadRows: 2 } };\n", "export const plan = (): unknown[] => [];\nexport const made = () => ({ planReadRow: 1, planReadRows: 2 });\n", "export const all = [{ planReadRow: 1, planReadRows: 2 }];\n", "export class Plan { get planReadRow(): number { return 1; } get planReadRows(): number { return 2; } }\n", "export const made = () => () => ({ planReadRow: 1, planReadRows: 2 });\n"]) {
       expect({ text, found: await faults(plant({ [MODULE]: text })) }).toEqual({ text, found: [...COPIED] });
     }
     expect(await faults(plant({ [MODULE]: "const [a, b] = [1, 2];\nexport { a as planReadRow, b as plan_read_rows };\n" }))).toEqual(COPIED);

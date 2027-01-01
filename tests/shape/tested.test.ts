@@ -83,6 +83,13 @@ describe("TESTED", () => {
     ["a part whose test names a shell with its words", {
       "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + "env bash -c true".split(" ").length + Number(spawnSync("true").status)).toBe(8); });\n`,
     }, NONE],
+    ["a part whose test starts a shell by what another file passes on", {
+      "tests/support/start.ts": 'export { execSync as start } from "node:child_process";\n',
+      "tests/plan.test.ts": `import { start } from "./support/start.ts";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + start("printf 1").length).toBe(5); });\n`,
+    }, NONE],
+    ["a part whose test starts a shell an object names, by another name of what starts it", {
+      "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\nconst start = spawnSync;\nconst own = { get name(): string { return "sh"; } };\n${TAKES}test("a", () => { expect(half(double(FOUR)) + Number(start("/bin/" + own.name, ["-c", "exit 0"]).status)).toBe(4); });\n`,
+    }, NONE],
     ["a part whose tests pass when it does nothing", {
       "tests/plan.test.ts": `${TAKES}test("a", () => { expect(typeof half(double(FOUR))).not.toBe("string"); });\n`,
     }, ["domain/plan: its tests pass when it does nothing: tests/plan.test.ts"]],

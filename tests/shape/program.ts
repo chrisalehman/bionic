@@ -268,7 +268,7 @@ export function isTarget(node: Node): boolean {
   if (is.isBinaryExpression(up)) return up.left === node && is.isAssignmentOperator(up.operatorToken.kind);
   if (is.isForOfStatement(up)) return up.initializer === node;
   if (is.isPropertyAssignment(up)) return up.initializer === node && isTarget(up.parent);
-  return (is.isArrayLiteralExpression(up) || is.isSpreadElement(up) || is.isParenthesizedExpression(up)) && isTarget(up);
+  return (is.isArrayLiteralExpression(up) || is.isSpreadElement(up)) && isTarget(up);
 }
 /** The type of what a member is taken from. */
 async function takenApart(project: Project, node: Node): Promise<Type | undefined> {

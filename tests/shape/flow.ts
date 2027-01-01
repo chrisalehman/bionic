@@ -33,17 +33,17 @@ const NONE: Bound = new Map();
 
 /** The way one question goes: the places it stands within, and what has been answered on it already, for many ways lead to one place. */
 class Way {
-  private readonly on: ReadonlySet<Node | Later>;
+  private readonly on: ReadonlySet<Node>;
   private readonly asked: { readonly answers: Map<Bound, Map<Node, Map<number, readonly From[]>>>; readonly bounds: Map<Bound, Map<Node, Map<Node, Bound>>> };
-  constructor(on: ReadonlySet<Node | Later> = new Set(), asked: Way["asked"] = { answers: new Map(), bounds: new Map() }) {
+  constructor(on: ReadonlySet<Node> = new Set(), asked: Way["asked"] = { answers: new Map(), bounds: new Map() }) {
     this.on = on;
     this.asked = asked;
   }
-  has(place: Node | Later): boolean {
-    return this.on.has(place);
+  has(node: Node): boolean {
+    return this.on.has(node);
   }
-  within(place: Node | Later): Way {
-    return new Way(new Set([...this.on, place]), this.asked);
+  within(node: Node): Way {
+    return new Way(new Set([...this.on, node]), this.asked);
   }
   /** One answer for one place, asked so deep with the same names bound. */
   async once(node: Node, deep: number, bound: Bound, work: () => Promise<readonly From[]>): Promise<readonly From[]> {
@@ -75,13 +75,11 @@ async function gathered<T>(all: readonly T[], from: (one: T) => Promise<readonly
 // ---- what the runtime's own functions give back
 
 /** The types of the language that hold values of others: what such a member gives back may be what was put in. */
-const HOLDS = /^(?:\w*Array|\w*Map|\w*Set|\w*Iterator\w*|\w*Generator|Promise\w*|Object|WeakRef|\w*Function)(?:Constructor)?\./;
-/** Of these, the ones that make a new object each time, with the same values in it. */
-const NEW = /^(?:\w*Array\.(?:concat|entries|filter|flat|flatMap|keys|map|slice|toReversed|toSorted|toSpliced|values|with)|\w*ArrayConstructor\.\w+|ObjectConstructor\.(?:create|entries|fromEntries|getOwnProperty\w+|groupBy|keys|values)|\w*Map\.(?:entries|keys|values)|MapConstructor\.\w+|\w*Set\.(?:difference|entries|intersection|keys|symmetricDifference|union|values)|\w*Iterator\w*\.(?!next$|find$|reduce$)\w+|PromiseConstructor\.(?:all|allSettled))$/;
-/** Of these, the ones that give a text. */
-const GIVES_TEXT = /\.(?:join|toLocaleString|toString)$/;
+const HOLDS = /^(?:\w*Array|\w*Map|\w*Set|\w*Iterator\w*|Promise\w*|Object|WeakRef|\w*Function)(?:Constructor)?\./;
+/** Of these, the ones that make a new object each time with the same values in it, or a text of them. */
+const NEW = /^(?:\w*Array\.(?:concat|entries|filter|flat|flatMap|join|keys|map|slice|toReversed|toSorted|toSpliced|values|with)|\w*ArrayConstructor\.\w+|ObjectConstructor\.(?:create|entries|fromEntries|getOwnProperty\w+|groupBy|keys|values)|\w*Map\.(?:entries|keys|values)|MapConstructor\.\w+|\w*Set\.(?:difference|entries|intersection|keys|symmetricDifference|union|values)|\w*Iterator\w*\.(?!find$|reduce$)\w+|PromiseConstructor\.(?:all|allSettled))$/;
 /** Of these, the ones that hand back a value from inside the object. */
-const TAKES_OUT = /^(?:\w*Array\.(?:at|find|findLast|pop|shift|reduce|reduceRight)|\w*Map\.(?:get|getOrInsert|getOrInsertComputed)|\w*Iterator\w*\.(?:next|find|reduce)|\w*Generator\.next|WeakRef\.deref)$/;
+const TAKES_OUT = /^(?:\w*Array\.(?:at|find|findLast|pop|shift)|\w*Map\.(?:get|getOrInsert|getOrInsertComputed)|\w*Iterator\w*\.find|WeakRef\.deref)$/;
 /** Of these, the one that is handed where to look, and no value that is put in. */
 const KEYED = /^\w*Map\.get$/;
 /** Of these, the ones that give back only what the function they are handed gives. */
@@ -91,13 +89,13 @@ const GATHERS = /\.reduce(?:Right)?$/;
 /** Of these, the ones whose function gives a list of what is put into the new one. */
 const FLATTENS = /\.flatMap$/;
 /** The members that put a value into the object they belong to. */
-const PUTS_IN = /^(?:add|fill|push|set|splice|unshift|with)$/;
+const PUTS_IN = /^(?:add|fill|push|set|splice|unshift)$/;
 
 /** A member's name after the name of its type, for the runtime's own members: `Array.push`. */
 export async function runtimesName(tree: Tree, symbol: Named | undefined): Promise<string | null> {
   for (const one of (symbol?.declarations ?? []).filter(({ path }) => isRuntimes(path))) {
     for (let up = (await one.resolve(tree.project))?.parent; up !== undefined; up = up.parent) {
-      if (is.isInterfaceDeclaration(up) || is.isClassDeclaration(up) || is.isModuleDeclaration(up)) return `${up.name?.text ?? ""}.${symbol?.name ?? ""}`;
+      if (is.isInterfaceDeclaration(up) || is.isModuleDeclaration(up)) return `${up.name?.text ?? ""}.${symbol?.name ?? ""}`;
     }
   }
   return null;
@@ -105,8 +103,7 @@ export async function runtimesName(tree: Tree, symbol: Named | undefined): Promi
 
 /** The runtime's function a call calls, by the same name. */
 export async function runtimesCalled(tree: Tree, call: Node): Promise<string | null> {
-  const callee = is.isCallExpression(call) ? call.expression : is.isTaggedTemplateExpression(call) ? call.tag : undefined;
-  return callee === undefined ? null : runtimesName(tree, await tree.project.checker.getSymbolAtLocation(memberNamed(callee) ?? callee));
+  return is.isCallExpression(call) ? runtimesName(tree, await tree.project.checker.getSymbolAtLocation(memberNamed(call.expression) ?? call.expression)) : null;
 }
 
 export const isAccess = (node: Node): node is Node & { readonly expression: Node } => is.isPropertyAccessExpression(node) || is.isElementAccessExpression(node);
@@ -137,14 +134,13 @@ export function assignedBy(node: Node): { readonly target: Node; readonly value?
 }
 /** Each place the target of an assignment holds, itself or every one of a pattern, and how deep in the pattern it stands. */
 export function targets(node: Node, deep = 0): readonly { readonly target: Node; readonly deep: number; readonly otherwise?: Node }[] {
-  if (is.isOmittedExpression(node)) return [];
   if (is.isParenthesizedExpression(node) || is.isSpreadElement(node) || is.isSpreadAssignment(node)) return targets(node.expression, deep);
   if (is.isArrayLiteralExpression(node)) return [...node.elements].flatMap((one) => targets(one, deep + 1));
   if (is.isObjectLiteralExpression(node)) return [...node.properties].flatMap((one) => targets(one, deep + 1));
   if (is.isPropertyAssignment(node)) return targets(node.initializer, deep);
   if (is.isShorthandPropertyAssignment(node)) return [{ target: node.name, deep, ...(node.objectAssignmentInitializer === undefined ? {} : { otherwise: node.objectAssignmentInitializer }) }];
-  // A pattern's part with a value for where there is none.
-  return is.isBinaryExpression(node) ? targets(node.left, deep).map((one) => ({ ...one, otherwise: node.right })) : [{ target: node, deep }];
+  // A pattern's part with a value for where there is none is an assignment itself, and is met as one.
+  return is.isBinaryExpression(node) ? targets(node.left, deep) : [{ target: node, deep }];
 }
 
 export class Flow {
@@ -172,7 +168,9 @@ export class Flow {
     if (isAccess(node)) return [...(await this.ofMember(node, deep, bound, met)), ...(await inside(node.expression, 1))];
     if (is.isIdentifier(node)) return this.ofName(node, deep, bound, met);
     if (is.isMetaProperty(node)) return [{ node, by: "name" }];
-    if (node.kind === SyntaxKind.ThisKeyword || node.kind === SyntaxKind.SuperKeyword || is.isYieldExpression(node)) return this.ofThis(node, deep, bound, met);
+    if (node.kind === SyntaxKind.ThisKeyword || node.kind === SyntaxKind.SuperKeyword) return this.ofThis(node, deep, bound, met);
+    // What a generator is given back is whatever its caller hands to it.
+    if (is.isYieldExpression(node)) return functionsOver(node).slice(0, 1).map((declared) => ({ node, by: "name", declared }));
     if (is.isCallExpression(node) || is.isTaggedTemplateExpression(node)) return this.ofCall(node, deep, bound, met);
     // What is made here is new, and what it is made of is not.
     if (deep === 0) return is.isNewExpression(node) ? [...made, ...(await this.ofPromise(node, bound, met))] : made;
@@ -193,11 +191,12 @@ export class Flow {
 
   /** What a promise that is made here is settled with: what its function hands to either of the two it is given. */
   private async ofPromise(node: Node, bound: Bound, met: Way): Promise<readonly From[]> {
-    const settles = is.isNewExpression(node) && is.isIdentifier(node.expression) && node.expression.text === "Promise" ? node.arguments?.[0] : undefined;
+    const settles = is.isNewExpression(node) ? node.arguments?.[0] : undefined;
     if (settles === undefined || !isFunction(settles)) return [];
+    const names = parametersOf(settles).flatMap((one) => (is.isParameterDeclaration(one) && is.isIdentifier(one.name) ? [one.name.text] : []));
     const found: Node[] = [];
     const visit = (one: Node): void => {
-      if (is.isCallExpression(one) && is.isIdentifier(one.expression)) found.push(...one.arguments);
+      if (is.isCallExpression(one) && is.isIdentifier(one.expression) && names.includes(one.expression.text)) found.push(...one.arguments);
       one.forEachChild(visit);
     };
     visit(settles);
@@ -216,7 +215,7 @@ export class Flow {
       const one = await handle.resolve(this.tree.project);
       if (one === undefined) continue;
       if (is.isGetAccessorDeclaration(one) && isFunction(one)) found.push(...(await this.ofBody(one, deep, bound, beyond)));
-      else if ((is.isPropertyAssignment(one) || is.isPropertyDeclaration(one) || is.isVariableDeclaration(one)) && one.initializer !== undefined) found.push(...(await this.of(one.initializer, deep, bound, beyond)));
+      else if ((is.isPropertyDeclaration(one) || is.isVariableDeclaration(one)) && one.initializer !== undefined) found.push(...(await this.of(one.initializer, deep, bound, beyond)));
       else if (is.isShorthandPropertyAssignment(one)) found.push(...(await this.of(one.name, deep, bound, beyond)));
       else if (isFunction(one)) found.push({ node: one, by: "made" });
     }
@@ -234,7 +233,7 @@ export class Flow {
   }
 
   private async ofLater(symbol: Named, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
-    return gathered(((await this.later()).get(symbol.id) ?? []).filter((one) => deep + one.deep >= 0 && !met.has(one)), (one) => this.of(one.value, deep + one.deep, bound, met.within(one)));
+    return gathered(((await this.later()).get(symbol.id) ?? []).filter((one) => deep + one.deep >= 0), (one) => this.of(one.value, deep + one.deep, bound, met));
   }
 
   /** A name stands for what it was given, where it is declared and later, and it is a place by itself: whoever declared it may hold the value too. */
@@ -251,13 +250,14 @@ export class Flow {
     const bodies = await Promise.all(real.declarations.map((one) => one.resolve(this.tree.project)));
     const body = bodies.find(isFunction);
     if (body !== undefined) return [{ ...own, declared: body }];
-    if (is.isClassDeclaration(declared)) return [own];
     // How deep in the patterns the name stands, and what each of them gives where there is nothing.
     let up: Node = declared;
     let depth = deep;
     const found: From[] = [];
     while (is.isBindingElement(up)) {
       if (up.initializer !== undefined) found.push(...(await this.of(up.initializer, depth, bound, beyond)));
+      // What is left over of a list or an object stands in a new one.
+      if (up.dotDotDotToken !== undefined && depth === 0) return [{ ...own, declared }, ...found, { node: up, by: "made" }, ...(await this.ofLater(real, deep, bound, beyond))];
       depth += up.dotDotDotToken === undefined ? 1 : 0;
       up = up.parent.parent;
     }
@@ -270,7 +270,7 @@ export class Flow {
     if (is.isVariableDeclaration(up)) {
       const loop = up.parent.parent;
       if (up.initializer !== undefined) found.push(...(await this.of(up.initializer, depth, bound, beyond)));
-      else if (is.isForOfStatement(loop) && loop.initializer === up.parent) found.push(...(await this.of(loop.expression, depth + 1, bound, beyond)));
+      else if (is.isForOfStatement(loop)) found.push(...(await this.of(loop.expression, depth + 1, bound, beyond)));
     }
     return [{ ...own, declared: up }, ...found, ...(await this.ofLater(real, deep, bound, beyond))];
   }
@@ -278,7 +278,7 @@ export class Flow {
   private async ofThis(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
     // An arrow has no `this` of its own.
     const over = functionsOver(node).find((one) => !is.isArrowFunction(one));
-    const given = over === undefined || is.isYieldExpression(node) ? undefined : bound.get(over);
+    const given = over === undefined ? undefined : bound.get(over);
     if (given === undefined) return [{ node, by: "name", ...(over === undefined ? {} : { declared: over }) }];
     return gathered(given, (one) => this.of(one.node, deep + one.deep, one.bound, one.met));
   }
@@ -290,9 +290,7 @@ export class Flow {
 
   /** What a called function of the tree gives back. */
   private async ofBody(called: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
-    if (met.has(called)) return [];
-    const beyond = met.within(called);
-    return gathered(givenBack(called), (one) => this.of(one.value, Math.max(deep + one.deep, 0), bound, beyond));
+    return gathered(givenBack(called), (one) => this.of(one.value, Math.max(deep + one.deep, 0), bound, met));
   }
 
   private async ofCall(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
@@ -309,7 +307,7 @@ export class Flow {
     if (!isRuntimesOwn) return this.ofOwn(node, callee, args.map((one) => hand(one)), self, deep, bound, beyond);
 
     const name = (await runtimesCalled(this.tree, node)) ?? "";
-    if (!HOLDS.test(name) || (deep === 0 && (NEW.test(name) || GIVES_TEXT.test(name)))) return [{ node, by: "made" }];
+    if (!HOLDS.test(name) || (deep === 0 && NEW.test(name))) return [{ node, by: "made" }];
     const more = deep + (TAKES_OUT.test(name) ? 1 : 0);
     const handed: { readonly one: Node; readonly functions: readonly Node[] }[] = [];
     for (const one of args) handed.push({ one, functions: await this.functionsBehind(one, bound, beyond) });
@@ -320,23 +318,20 @@ export class Flow {
     const functions = handed.flatMap((one) => one.functions);
     // What such a function is called with is out of the object, or is what was given to begin with.
     const isWaiting = name.startsWith("Promise");
-    const given = [...object, ...(object.length === 0 || GATHERS.test(name) ? values : [])].map((one) => hand(one, isWaiting ? 0 : 1));
-    const from = [
+    const given = [...object, ...values].map((one) => hand(one, isWaiting ? 0 : 1));
+    return [
       ...(functions.length === 0 || !MAPS.test(name) ? await gathered(held, (one) => this.of(one, more, bound, beyond)) : GATHERS.test(name) ? await gathered(values, (one) => this.of(one, deep, bound, beyond)) : []),
       ...(await gathered(functions, (one) => {
         const within = beyond.bind(node, one, bound, () => new Map([...bound, ...parametersOf(one).map((each): [Node, readonly Handed[]] => [each, given])]));
         return this.ofBody(one, isWaiting || GATHERS.test(name) || FLATTENS.test(name) ? deep : Math.max(deep - 1, 0), within, beyond);
       })),
     ];
-    return from.length === 0 ? [{ node, by: "made" }] : from;
   }
 
   /** What a call of one of the tree's own functions gives back. Where the function cannot be found, its result is part of what it is known by. */
   private async ofOwn(node: Node, callee: Node, args: readonly Handed[], self: readonly Handed[], deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
-    let functions = await this.functionsBehind(callee, bound, met);
-    // A member that only a type declares stands behind what was put where the object is made.
-    if (functions.length === 0 && isAccess(callee)) functions = [...new Set((await this.of(callee.expression, 1, bound, met)).map((one) => one.node).filter(isFunction))];
-    if (functions.length === 0) return (await this.of(callee, deep, bound, met)).map((one) => (one.by === "made" ? { node, by: "made" } : one));
+    const functions = await this.functionsBehind(callee, bound, met);
+    if (functions.length === 0) return this.of(callee, deep, bound, met);
     return gathered(functions, (called) => this.ofBody(called, deep, met.bind(node, called, bound, () => {
       const given = new Map(bound);
       given.set(called, self);
@@ -367,7 +362,7 @@ export class Flow {
         const { expression: object, name } = node.expression;
         // The key of a map is met where the map is gone through, one deeper than a value that is looked up.
         const keys = name.text === "set" ? 1 : 0;
-        if (PUTS_IN.test(name.text)) node.arguments.forEach((one, at) => puts.push({ to: object, value: is.isSpreadElement(one) ? one.expression : one, deep: is.isSpreadElement(one) ? 0 : at < keys ? -2 : -1 }));
+        if (PUTS_IN.test(name.text)) node.arguments.forEach((one, at) => puts.push({ to: object, value: one, deep: at < keys ? -2 : -1 }));
         const [first, ...rest] = node.arguments;
         if (name.text === "assign" && first !== undefined) for (const one of rest) puts.push({ to: first, value: one, deep: 0 });
       }

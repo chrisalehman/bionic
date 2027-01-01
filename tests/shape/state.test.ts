@@ -12,6 +12,7 @@ describe("STATE", () => {
 
   const TOP = "a value kept at the module's top";
   const HANDED = "a write into an object that was handed over";
+  const ELSEWHERE = "a write into another module's value";
   const RUNTIME = "a write into an object of the runtime's";
   const refused: (readonly [name: string, text: string, why: string])[] = [
     ["a name given a new value", "let a = 0;\nexport const b = (): void => { a = 1; };", TOP],
@@ -26,7 +27,7 @@ describe("STATE", () => {
     ["a member of an object at the top", "const a = { c: 0 };\nexport const b = (): void => { a.c = 1; };", TOP],
     ["a member taken away", "const a: { c?: number } = {};\nexport const b = (): void => { delete a.c; };", TOP],
     ["an object at the top, by the language's own call", "const a = {};\nexport const b = (): void => { Object.assign(a, { c: 1 }); };", TOP],
-    ["a value of another module", 'import { kept } from "./kept.ts";\nexport const b = (): void => { kept.length = 0; };', "a write into another module's value"],
+    ["a value of another module", 'import { kept } from "./kept.ts";\nexport const b = (): void => { kept.length = 0; };', ELSEWHERE],
     ["a member of what was handed over", "export function b(all: { c: number }): void { all.c = 1; }", HANDED],
     ["a part of what was handed over", 'export function b({ list }: { readonly list: string[] }): void { list.push(""); }', HANDED],
     ["a list sorted where it stands", "export const b = (all: string[]): string[] => all.sort();", HANDED],
@@ -118,7 +119,7 @@ describe("STATE", () => {
     ["what a function that was handed over is called with", "export function b(...all: string[][]): void { all[0]?.push(\"\"); }", HANDED],
     ["what a fault brings with it", "class Fault extends Error { readonly all: string[] = []; }\nexport const b = (c: () => void): void => { try { c(); } catch (fault) { if (fault instanceof Fault) fault.all.push(\"\"); } };", HANDED],
     ["what the object above it holds", "class A { protected readonly all: string[] = []; }\nexport class B extends A { add(c: string): void { super.toString(); this.all.push(c); } }", HANDED],
-    ["another module's list, by a function of that module", 'import { given } from "./kept.ts";\nexport const b = (): void => { given().push(""); };', "a write into another module's value"],
+    ["another module's list, by a function of that module", 'import { given } from "./kept.ts";\nexport const b = (): void => { given().push(""); };', ELSEWHERE],
     ["a name given each key of a loop", "let a = \"\";\nexport function b(all: object): void { for (a in all) continue; }", TOP],
     ["a name in brackets", "let a = 0;\nexport const b = (): void => { (a) = 1; };", TOP],
     ["a name given the rest of a list", "let a: readonly number[] = [];\nexport const b = (all: readonly number[]): void => { [, ...a] = all; };", TOP],
@@ -146,6 +147,24 @@ describe("STATE", () => {
     ["a name at the top given a new value beside one of the function's own", "let a = 0;\nexport const b = (): number => { let own = 0; own = 1; a = 1; return own; };", TOP],
     ["a pattern that goes on from where it was, as a name tells it to", "const HOW = \"g\";\nconst a = new RegExp(\"a\", HOW);\nexport const b = (c: string): boolean => a.test(c);", TOP],
     ["a list of the object's own, by a member that is an arrow", "export class A { readonly all: string[] = []; readonly add = (c: string): void => { this.all.push(c); }; }", HANDED],
+    ["a list at the top, given back in the last words of a function", "const a: string[] = [];\nconst all = (): string[] => { return a; };\nexport const b = (c: string): void => { all().push(c); };", TOP],
+    ["a list at the top, by a member only a type declares", "interface Has { readonly all: () => string[] }\nconst a: string[] = [];\nexport const b = (c: string): void => { const own: Has = { all: () => a }; own.all().push(c); };", TOP],
+    ["another module's list, by a function of it in a whole module", "import * as whole from \"./kept.ts\";\nexport const b = (c: string): void => { whole.given().push(c); };", ELSEWHERE],
+    ["what was handed over, given to a member later", "export const b = (c: string[]): void => { const own = { all: [\"\"] }; own.all = c; own.all.push(\"\"); };", HANDED],
+    ["what was handed over, given to a place of a list later", "export const b = (c: string[]): void => { const own: string[][] = []; own[0] = c; own[0]?.push(\"\"); };", HANDED],
+    ["what was handed over, kept by a member of a class", "class A { all: string[] = []; fill(c: string[]): void { this.all = c; } }\nexport const b = (c: string[]): void => { const own = new A(); own.fill(c); own.all.push(\"\"); };", HANDED],
+    ["what was handed over to a constructor, changed there", "export class A { readonly all: string[]; constructor(all: string[]) { this.all = all; this.all.push(\"\"); } }", HANDED],
+    ["what was handed over, by a part of a pattern that has another value", "export const b = (c: string[][]): void => { let own: string[]; [own = [\"\"]] = c; own.push(\"\"); };", HANDED],
+    ["what was handed over, by a part of a pattern in brackets", "export const b = (c: string[][]): void => { let own: string[]; [(own)] = c; own.push(\"\"); };", HANDED],
+    ["what was handed over, by what a pattern leaves over later", "export const b = (c: string[][]): void => { let own: string[][]; [...own] = c; own[0]?.push(\"\"); };", HANDED],
+    ["a list at the top, by a function of more forms", "const a: string[] = [];\nfunction all(c: number): string[];\nfunction all(c: string): string[];\nfunction all(_: unknown): string[] { return a; }\nexport const b = (c: string): void => { all(c).push(c); };", TOP],
+    ["what was handed over, as one of many a function is handed", "const second = (...all: string[][]): string[] | undefined => all[1];\nexport const b = (c: string[]): void => { second([\"\"], c)?.push(\"\"); };", HANDED],
+    ["what was handed over, by what is left over of a list", "export const b = ([, ...c]: string[][]): void => { c[0]?.push(\"\"); };", HANDED],
+    ["what was handed over, by a function that is not known", "export const b = (c: string[][], how: (one: string[]) => string[]): void => { c.map(how)[0]?.push(\"\"); };", HANDED],
+    ["another module's list, by a file that passes it on", "import { more } from \"./passes.ts\";\nexport const b = (c: string): void => { more.push(c); };", ELSEWHERE],
+    ["a list at the top, by what an object works out", "const a: string[] = [];\nconst own = { get all(): string[] { return a; } };\nexport const b = (c: string): void => { own.all.push(c); };", TOP],
+    ["a list at the top, by what a class works out", "const a: string[] = [];\nclass Own { get all(): string[] { return a; } }\nexport const b = (c: string): void => { new Own().all.push(c); };", TOP],
+    ["a list at the top, by a function that a function gives", "const a: string[] = [];\nconst own = (): (() => string[]) => () => a;\nexport const b = (c: string): void => { own()().push(c); };", TOP],
     ["a list at the top, by one function called on what it gave itself", "const a: string[] = [];\nconst id = <T>(one: T): T => one;\nexport const b = (c: string): void => { id(id(a)).push(c); };", TOP],
     ["a list at the top, by what a function gives a name later", "const a: string[] = [];\nconst id = <T>(one: T): T => one;\nexport const b = (c: string): void => { let own: string[]; own = id(a); own.push(c); };", TOP],
     ["what was handed over, by members called one on the other", "class A { readonly all: string[] = []; same(): A { return this; } list(): string[] { return this.all; } }\nexport const b = (a: A): void => { a.same().same().list().push(\"\"); };", HANDED],
@@ -182,13 +201,26 @@ describe("STATE", () => {
   /** Each way to take a value out of what was handed over, which is still not the function's own. */
   const takes = ["a.at(0)", "a.find((one) => one.length > 0)", "a.findLast((one) => one.length > 0)", "[...a].pop()", "[...a].shift()", "a.reduce((one, other) => (one.length > 0 ? one : other))", "a.reduceRight((one, other) => (one.length > 0 ? one : other))", "a.values().next().value", "a.values().find((one) => one.length > 0)", "a.values().reduce((one, other) => (one.length > 0 ? one : other))", "new WeakRef(a).deref()?.[0]", "a.map((one) => one)[0]", "a.flatMap((one) => [one])[0]", "Array.from(a, (one) => one)[0]", "a.concat([[]])[0]", "new Map([[1, a]]).get(1)?.[0]", "[...new Map([[1, a]]).values()][0]?.[0]", "(function* () { yield* a; })().next().value"];
   refused.push(...takes.map((one): (typeof refused)[number] => [`out of a list: ${one}`, `export const b = (a: readonly string[][]): void => { const own = ${one}; if (Array.isArray(own)) own.push(""); };`, HANDED]));
+  /** Each way a place hands on the value that stands in it. */
+  const handsOn = ["(a)", "a!", "(a as string[])", "(<string[]>a)", "(a satisfies string[])", "(0, a)", "(own = a)", "(own ??= a)", "(own ||= a)", "(own &&= a)", "(a || [\"\"])", "([\"\"] && a)", "(a ?? [\"\"])", "(a.length > 0 ? a : [\"\"])", "(a.length > 0 ? [\"\"] : a)"];
+  refused.push(...handsOn.map((one): (typeof refused)[number] => [`by the value of ${one}`, `export const b = (a: string[]): void => { let own: string[] = []; ${one}.push(""); own = []; };`, HANDED]));
+  /** The same of an object that is made here and holds it. */
+  const inside = ["[a].at(0)", "[a].find(() => true)", "[a].findLast(() => true)", "[a].pop()", "[a].shift()", "[a].reduce((one) => one)", "[a].reduceRight((one) => one)", "[[\"\"]].reduce(() => [\"\"], a)", "[\"\"].reduce<string[][]>(() => [a], [])[0]",
+    "[a].flatMap((one) => [one])[0]", "[a].map((one) => one)[0]", "Array.from([a], (one) => one)[0]", "(await Array.fromAsync([a], (one) => one))[0]", "new Map([[1, a]]).get(1)", "new Map<number, string[]>().getOrInsert(1, a)", "new Map<number, string[]>().getOrInsertComputed(1, () => a)",
+    "[a].values().next().value", "[a].values().find(() => true)", "[a].values().reduce((one) => one)", "new WeakRef(a).deref()", "new Map([[1, a]]).getOrInsert(1, [\"\"])", "new Map([[1, a]]).getOrInsertComputed(1, () => [\"\"])", "(function* () { yield a; })().next().value", "(await Promise.resolve(\"\").then(() => [a]))[0]", "(await new Promise<string[]>((done) => { done(a); }))"];
+  refused.push(...inside.map((one): (typeof refused)[number] => [`out of an object made here: ${one}`, `export async function b(a: string[]): Promise<void> { const own = ${one}; own?.push(""); }`, HANDED]));
+  refused.push(
+    ["out of a set that was handed over", "export const b = (a: ReadonlySet<string[]>): void => { const own = a.values().next().value; own?.push(\"\"); };", HANDED],
+    ["out of a list a generator gives", "const each = function* (all: string[][]): Generator<string[]> { yield* all; };\nexport const b = (a: string[][]): void => { const own = each(a).next().value; if (Array.isArray(own)) own.push(\"\"); };", HANDED],
+  );
   /** Each way to make a new one of what was handed over, which the function may change. */
   const makes: Readonly<Record<string, readonly string[]>> = {
     push: ["a.concat([])", "a.filter((one) => one !== \"\")", "a.flat()", "a.flatMap((one) => [one])", "a.map((one) => one)", "a.slice()", "a.toReversed()", "a.toSorted()", "a.toSpliced(0, 1)", "a.with(0, \"\")", "Array.from(a)", "Object.keys(a)", "Object.getOwnPropertyNames(a)", "Object.values(a)", "a.values().toArray()", "(await Promise.all(a))", "(await Promise.resolve(a).then(() => [\"\"]))", "Array.from(a, () => [\"\"]).concat([])[0]", "(Object.values({ own: [...a] })[0] ?? [])", "a.reduce<string[]>((all, one) => [...all, one], [])"],
-    next: ["a.entries()", "a.keys()", "a.values()", "a.values().map((one) => one)", "new Map([[1, a]]).keys()", "new Map([[1, a]]).values()", "new Set(a).union(new Set(a)).values()"],
-    add: ["new Set(a).union(new Set(a))", "new Set(a).difference(new Set(a))", "new Set(a).intersection(new Set(a))", "new Set(a).symmetricDifference(new Set(a))"],
+    next: ["a.entries()", "a.keys()", "a.values()", "a.values().map((one) => one)", "map.entries()", "map.keys()", "map.values()", "set.entries()", "set.keys()", "set.values()"],
+    add: ["set.union(set)", "set.difference(set)", "set.intersection(set)", "set.symmetricDifference(set)"],
+    clear: ["Map.groupBy(a, (one) => one)"],
   };
-  const made = Object.entries(makes).flatMap(([how, all]) => all.map((one) => `  ${one}?.${how}(${how === "next" ? "" : "\"\""});\n`)).join("");
+  const made = Object.entries(makes).flatMap(([how, all]) => all.map((one) => `  ${one}?.${how}(${/^(?:next|clear)$/.test(how) ? "" : "\"\""});\n`)).join("");
   const allowed = `export const kept: string[] = [];
 export const given = (): string[] => kept;
 const ORDER = new Map<string, number>();
@@ -229,18 +261,47 @@ export function counted(names: readonly string[], from: number): readonly number
   counting();
   return all.toSorted();
 }
-export async function renewed(a: readonly string[]): Promise<void> {
+export async function renewed(a: readonly string[], map: ReadonlyMap<string, string>, set: ReadonlySet<string>): Promise<void> {
 ${made}  Object.create(a).at = 1;
-  Object.fromEntries([["", a]])[""] = a;
+  const byWord: Record<string, unknown> = Object.fromEntries(map);
+  byWord[""] = a;
+  const grouped: Record<string, unknown> = Object.groupBy(a, (one) => one);
+  grouped[""] = a;
+  Object.entries(a).push(["", ""]);
+  const settled: unknown[] = await Promise.allSettled(a);
+  settled.push("");
+}
+/** What is made here may hold what was handed over, and is changed itself. */
+export async function around(names: readonly string[], rows: readonly (readonly string[])[], how: (one: readonly string[]) => readonly string[]): Promise<void> {
+  rows.flatMap((one) => [[...one]])[0]?.push("");
+  rows.flatMap(how).push("");
+  const [...made] = [[names]];
+  made[0]?.push([]);
+  (await Array.fromAsync(rows, (one) => [...one]))[0]?.push("");
+  rows.reduceRight<string[]>((_, one) => [...one], []).push("");
+  (await Promise.resolve([names]).then((one) => one)).push([]);
+  (await new Promise<string[]>((done) => { look(names); done([""]); })).push("");
+  for (const one of lists(names)) one.push([]);
+  sole([names])?.push([]);
+  new Holder([names]).own.push([]);
+  const box = new Kept(1, []);
+  box.mine().push("");
+  const [first, ...others] = names;
+  others.push(first ?? "");
+  let one: string[] = [];
+  const other = one;
+  one = other;
+  one.push("");
 }
 const fresh = (): string[] => [];
 const grown = (all: readonly string[], at: number): string[] => (at > 3 ? [...all] : grown([...all, ""], at + 1));
 const filled = (all: string[] = kept): string[] => all;
-const looked = (): string[] => { const look = (): string[] => kept; return look().length > 0 ? [""] : []; };
+const looked = (): string[] => { const look = (): string[] => { return kept; }; return look().length > 0 ? [""] : []; };
 interface Ring { next: Ring | null; at: number }
 export function rounds(names: readonly string[]): void {
   const ring: Ring = { next: null, at: 0 };
   ring.next = ring;
+  ring.next = ring.next?.next ?? null;
   if (ring.next !== null) ring.next.at = 1;
   let list: string[] = [];
   list = list.concat(names);
@@ -254,6 +315,10 @@ export function rounds(names: readonly string[]): void {
   parts.reverse().push([]);
 }
 export function nth(at: number): void { const sets = [[""]]; sets.at(at)?.push(""); }
+const look = (all: readonly string[]): number => all.length;
+function* lists(all: readonly string[]): Generator<(readonly string[])[]> { yield [all]; }
+const sole = <T>(...all: readonly T[]): T | undefined => all[0];
+class Holder { readonly own: (readonly string[])[]; constructor(own: (readonly string[])[]) { this.own = own; } }
 const pair = (): { readonly all: string[]; readonly size: () => number } => { const all: string[] = []; return { all, size: () => all.length }; };
 export const used = (): void => { pair().all.push(""); };
 export const PAIR = pair();
@@ -262,7 +327,7 @@ export const shared = (all: Int32Array): number => Atomics.load(all, 0);
 const own = (all: readonly string[]): string[] => [...all];
 const parted = (all: readonly string[]): string[][] => all.map((one) => [one]);
 const counts = (): (() => number) => { let at = 0; return () => { at += 1; return at; }; };
-export class Kept { readonly at: number; readonly own: string[]; constructor(at: number, own: string[]) { this.at = at; this.own = own; } list(): string[] { return [...this.own]; } }
+export class Kept { readonly at: number; readonly own: string[]; constructor(at: number, own: string[]) { this.at = at; this.own = own; } list(): string[] { return [...this.own]; } mine(): string[] { return this.own; } }
 const PATTERN = /a/;
 export const has = (text: string): boolean => PATTERN.test(text);
 const twice = (all: readonly number[]): readonly number[] => { const own: number[] = []; all.forEach((one) => { own.push(one * 2); }); return own; };
@@ -271,7 +336,7 @@ export const opened = (door: { readonly set: (value: string) => void }): void =>
 `;
   test("each way to keep a value or to hand one on is found, and only it", async () => {
     const cases = refused.map(([name, text, why], i) => ({ name, path: `payload/ts/case${i}.ts`, text, why }));
-    const found = await faults(plant({ "payload/ts/kept.ts": allowed, ...Object.fromEntries(cases.map(({ path, text }) => [path, `${text}\n`])) }));
+    const found = await faults(plant({ "payload/ts/kept.ts": allowed, "payload/ts/passes.ts": 'export { kept as more } from "./kept.ts";\n', ...Object.fromEntries(cases.map(({ path, text }) => [path, `${text}\n`])) }));
     const whyOf = (path: string): readonly (string | undefined)[] => found.filter((one) => one.startsWith(`${path}:`)).map((one) => one.split(": ")[1]).filter((one, i, all) => all.indexOf(one) === i);
     expect(cases.map(({ name, path }) => ({ name, why: whyOf(path) }))).toEqual(cases.map(({ name, why }) => ({ name, why: [why] })));
     expect(found.filter((one) => !one.startsWith("payload/ts/case"))).toEqual([]);
