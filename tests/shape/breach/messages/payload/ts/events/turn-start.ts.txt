@@ -1,0 +1,7 @@
+// A handler that makes a wording by vouching for a text, and one that hands a wording on as any text.
+import type { Wording } from "../messages/wording.ts";
+
+type Words = Wording;
+export const isWorded = (text: string): text is Words => text !== "";
+const isDone = (text: string): boolean => text.endsWith("done");
+export const wasDone = (said: Wording): boolean => isDone(said);

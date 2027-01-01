@@ -1,0 +1,6 @@
+export type Wording = string & { readonly worded: true };
+const says = (text: string): text is Wording => text !== "";
+export function wording(text: string): Wording {
+  if (!says(text)) throw new Error("a wording says nothing");
+  return text;
+}

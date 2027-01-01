@@ -1,7 +1,8 @@
 // What a person writes by hand in a line: the label it begins with, a place of a form nobody filled in, and words that are one path.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { isPath, isPlaceholder, labelledLine, withoutMark } from "../../../payload/ts/formats/documents/written-words.ts";
+import { withoutMark } from "../../../payload/ts/core/text/marks.ts";
+import { isPath, isPlaceholder, labelledLine } from "../../../payload/ts/formats/documents/written-words.ts";
 
 describe("LINE", () => {
   test("a label begins its line or an item of a list, whatever marks the item", () => {

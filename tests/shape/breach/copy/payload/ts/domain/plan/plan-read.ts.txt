@@ -1,0 +1,5 @@
+// One shell file's functions under their names.
+export const planReadHeader = (text: string): number => text.length;
+export const planReadRow = (text: string): number => text.length;
+export const planReadRows = (text: string): number => text.length;
+export const sizeOf = (text: string): number => text.length;
