@@ -92,7 +92,8 @@ function runOf(rows: readonly Row[], entries: readonly RunEntry[] = [], now = 10
   const next = startOrderOf({
     plan, run: { ...run, step: 4 }, withAnAgent: new Set(), ofProse: new Set(), approved: new Set(["plan"]), questions: new Map(), head: "never-run", isHeldByATestRun: false, decisions: [],
   });
-  return { plan, run, next, entries, worked: timeAtWork(entries), now: at(now * MINUTE), approvedAt: at(0), reportEvery: new Map<TaskId, number>(), questions: [] as readonly HeldQuestion[] };
+  const questions: readonly HeldQuestion[] = [];
+  return { plan, run, next, entries, worked: timeAtWork(entries), now: at(now * MINUTE), approvedAt: at(0), reportEvery: new Map<TaskId, number>(), questions };
 }
 const build = (id: string, size = "30m", needs = "", files = `src/${id}.ts`): Row => [id, 4, "build", needs, files, size];
 const open = (words: string): OpenQuestion => ({ at: at(7), question: idOf("open-question", "q1"), words });
@@ -352,8 +353,15 @@ describe("a section of the requirements", () => {
     line("requirement", "approach", "criterion", "test type", "test", "fails when", "task"), line(...Array.from({ length: 7 }, () => "---")), ...rows.map(([id, of, type]) => line(of, "by a test", id, type, "a test", "it breaks", "T1")), "");
   const WHOLE = planWith(["AC-1", "REQ-1", "unit"], ["AC-2.1", "", "human"], ["AC-3", "REQ-3, REQ-1", "unit"], ["X", "", "unit"]);
   type Is = CriterionState["is"];
-  /** What a state stands on is not read here. */
-  const states = (is: Readonly<Record<string, Is>>): ReadonlyMap<string, CriterionState> => new Map(Object.entries(is).map(([id, one]) => [id, { is: one } as CriterionState]));
+  const stateIn = (is: Is): CriterionState => {
+    switch (is) {
+      case "not-shown": return { is };
+      case "shown": case "failed": return { is, by: { at: at(5), criteria: [], environments: [], commit: COMMIT, passed: is === "shown", file: "/shop/record/walk.md" } };
+      case "waived": return { is, by: { at: at(5), of: "AC-1", commit: COMMIT, reason: "not this year", direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_1") } } };
+      case "refuted": return { is, by: READING };
+    }
+  };
+  const states = (is: Readonly<Record<string, Is>>): ReadonlyMap<string, CriterionState> => new Map(Object.entries(is).map(([id, one]) => [id, stateIn(one)]));
   const readingsOf = (is: Readonly<Record<string, Is>>, more: Partial<ThemesToRead> = {}) => {
     const plan = more.plan ?? WHOLE;
     return themeReadings({ scale: "wave", step: 4, requirements: PAGE, plan, criteria: criteriaOf({ plan, design: null }), states: states(is), ...more });
@@ -476,10 +484,12 @@ describe("the run's sheet of values", () => {
     });
   };
   test("holds every value at once, each from the one reading", () => {
+    const step = (of: RunSheet["steps"][number]["step"], is: "running" | "pending", tasks = 0): RunSheet["steps"][number] => ({ step: of, is, tasks });
     expect(sheetOf()).toEqual({
       release: "4.2.0",
-      steps: [[0, "running", 0], [1, "pending", 0], [2, "pending", 0], [3, "pending", 0], [4, "running", 3], [5, "pending", 0], [6, "running", 1], [7, "pending", 0], [8, "pending", 0], [9, "pending", 0]]
-        .map(([step, is, tasks]) => ({ step, is, tasks }) as RunSheet["steps"][number]),
+      steps: [
+        step(0, "running"), step(1, "pending"), step(2, "pending"), step(3, "pending"), step(4, "running", 3), step(5, "pending"), step(6, "running", 1), step(7, "pending"), step(8, "pending"), step(9, "pending"),
+      ],
       approvedAt: at(40 * MINUTE), forecast: { by: "plan", minutes: 120, ends: at(160 * MINUTE) }, elapsed: 60, forecastPassed: 50, forecastUsed: 33,
       planned: { tasks: 2, minutes: 30 }, added: { tasks: 2, minutes: 40 }, addedFor: [{ task: T3, because: "own-call" }, { task: T4, because: "own-call" }],
       dropped: { tasks: 0, minutes: 0 }, landed: { tasks: 1, minutes: 10 }, landedShare: 14, left: { tasks: 3, minutes: 60 }, lastLandingAt: at(20 * MINUTE),
