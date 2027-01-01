@@ -98,6 +98,8 @@ const waiver = (commit: Commit, of = "evidence"): Extract<ReviewLink, { readonly
 /** The reading of a link, where a case needs the very same value twice. */
 const standing = (by: Reading, one: RecordedCause, state: StandingCause["state"], waived = false): StandingCause => ({ reading: by, cause: one, state, waived });
 
+const NO_NAMES: readonly string[] = [];
+
 // ---- the page of a review
 
 const PAGE: ReviewAsRead = {
@@ -148,7 +150,7 @@ cases(ruleOf("review-record-says-what-it-read"), wordings["review-record-says-wh
   ["a review that failed, which its causes decide", page(says({ result: "fail" }))],
 ]);
 
-const OPEN = { file: "T9.md", checks: [] as readonly string[], calls: [] as readonly string[] };
+const OPEN = { file: "T9.md", checks: NO_NAMES, calls: NO_NAMES };
 cases(ruleOf("structure-review-answers-every-check"), wordings["structure-review-answers-every-check"], [
   ["checks and a call with no answer", structure([]), { ...OPEN, checks: ["naming", "layers"], calls: ["R3"] }, "its checks naming, layers and the calls R3"],
   ["an answer with no reason", structure([answer("naming", "PASS", " "), ...ANSWERED.slice(1)]), { ...OPEN, checks: ["naming"] }, "its checks naming"],
@@ -769,7 +771,7 @@ cases(ruleOf("release-follows-no-failed-review"), wordings["release-follows-no-f
   ["every cause answered and no reading since", question(stateOf("confirming-reading")), { question: "evidence", file: "/run/T9.md", waits: "confirming-reading", found: [] }, "no reading has passed since"],
 ], [["a question that stands", question({ is: "covered" }, FIXING)], ["one not read, which another rule refuses", question({ is: "not-read" })]]);
 
-const open = { question: "evidence", undecided: [] as readonly string[], asked: [] as readonly string[], toFix: [] as readonly string[] };
+const open = { question: "evidence", undecided: NO_NAMES, asked: NO_NAMES, toFix: NO_NAMES };
 cases(ruleOf("release-leaves-no-cause-open"), wordings["release-leaves-no-cause-open"], [
   ["open causes behind a clean later reading", question({ is: "covered" }, UNDECIDED, ASKED, FIXING), { ...open, undecided: ["/run/T9.md#1"], asked: ["/run/T9.md#2"], toFix: ["/run/T9.md#3"] }, "Not decided: /run/T9.md#1"],
   ["those a failed review does not tell of", question(stateOf("fix"), UNDECIDED, FIXING), { ...open, undecided: ["/run/T9.md#1"] }, "/run/T9.md#1"],
