@@ -2,7 +2,6 @@
 // the stub, in one session, since no call rests on another.
 import "../preload.ts";
 import { afterAll, describe, expect, test } from "bun:test";
-import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { BIONIC_VERSION } from "../../payload/ts/core/version.ts";
 import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
@@ -11,12 +10,12 @@ import { argumentsSchema, type Form, readArguments } from "../../payload/ts/tool
 import { NOT_BUILT } from "../../payload/ts/tool-calls/handler.ts";
 import { HANDLERS } from "../../payload/ts/tool-calls/handlers.ts";
 import { PROJECT_COMMANDS } from "../../payload/ts/tool-calls/line.ts";
-import { type GivenTo, GROUPS, isToolName, nameOf, OFFERED, readCall, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
-import { rowsOf } from "../../tools/ts/record.ts";
-import { ROOT } from "../../tools/ts/sandbox.ts";
+import { type GivenTo, GROUPS, isToolName, nameOf, OFFERED, readCall, spoken, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
+import { JOB_LIST } from "../../tools/ts/job-list.ts";
+import { GLOSSARY } from "../../tools/ts/renames.ts";
 import { session, SHIPPED } from "../start/planted.ts";
 import { valueOf } from "../support/value-of.ts";
-import { GROUP_NAMES, lineOf, PAGE, READS_OF_NO_RUN, spoken, SUMS, toolsThat } from "./offered.ts";
+import { GROUP_NAMES, lineOf, PAGE, READS_OF_NO_RUN, SUMS, toolsThat } from "./offered.ts";
 
 const claude = session();
 afterAll(() => claude.close());
@@ -235,7 +234,7 @@ describe("OFFERED", () => {
       question: "an open question, by its own term",
       record: "to write down, and the file of a review or of evidence",
     };
-    const replaced = new Set(rowsOf(join(ROOT, "rules/glossary.tsv")).flatMap((columns) => (columns[2] ?? "-").split("; ").flatMap((entry) => entry.replace(/ \(.*\)$/, "").split(", "))));
+    const replaced = new Set(GLOSSARY.flatMap((entry) => entry.replaced));
     expect(["verb", "roster", "reply"].filter((word) => !replaced.has(word))).toEqual([]);
     const wordsOf = (name: string): readonly string[] => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).split(/[_-]/);
     const used = new Set(TOOL_NAMES.flatMap((name) => [name, ...lineOf(name).forms.flatMap((form) => Object.keys(form))]).flatMap(wordsOf));
@@ -331,13 +330,12 @@ describe("OFFERED", () => {
 
   test("the job list names no tool, argument or word that the table does not have, and every tool does one of its jobs", () => {
     const wrongly: string[] = [];
-    const jobs = rowsOf(join(ROOT, "rules/jobs.tsv")).filter((columns) => columns[3] === "tool");
-    for (const [id, , , , by = "", given = "-"] of jobs) {
-      const names = by.split(", ").map((one) => one.replace(" ", "_"));
-      if (!names.every(isToolName)) wrongly.push(`${id}: ${by}`);
+    const jobs = JOB_LIST.filter(({ kind }) => kind === "tool");
+    for (const { id, by, arguments: given } of jobs) {
+      const names = by.map((one) => one.replace(" ", "_"));
+      if (names.length === 0 || !names.every(isToolName)) wrongly.push(`${id}: ${by.join(", ")}`);
       const forms = names.filter(isToolName).flatMap((name) => lineOf(name).forms);
-      const targets = given === "-" ? [] : given.split("; ").flatMap((pair) => pair.slice(pair.indexOf(" > ") + 3).split(", ")).filter((one) => one !== "-");
-      for (const target of targets) {
+      for (const target of given.flatMap(({ to }) => to)) {
         const [, name = "", part, word] = /^(\w+)(?:\[\])?(?:\.(\w+)(?:\[\])?)?(?:=(.+))?$/.exec(target) ?? [];
         const plans = forms.flatMap((form): readonly Plan[] => (form[name] === undefined ? [] : [form[name].shape])).map((plan) => (plan.is === "list" ? plan.plan : plan));
         const within = part === undefined ? plans : plans.flatMap((plan): readonly Plan[] => (plan.is === "members" && plan.members[part] !== undefined ? [plan.members[part]] : []));
@@ -347,7 +345,7 @@ describe("OFFERED", () => {
     }
     expect(jobs.length).toBeGreaterThan(100);
     expect(wrongly).toEqual([]);
-    const named = new Set(jobs.flatMap((columns) => (columns[4] ?? "").split(", ")));
+    const named = new Set(jobs.flatMap(({ by }) => by));
     expect(TOOL_NAMES.map(spoken).filter((name) => !named.has(name))).toEqual([]);
   });
 
