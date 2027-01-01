@@ -235,6 +235,17 @@ describe("TWICE", () => {
     expect(heard("random-two")).toEqual(one);
   }, 60_000);
 
+  test("a door a test starts in the root folder reads its here-documents, and the text kept says what the test says", () => {
+    const world = join(TMP, "root", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    const text = "said=\"$( cd / && env A=1 bash -c 'pwd; cat <<< held' 2>&1 )\"; echo \"$said\"\ncd /usr && pwd\n";
+    const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, "-MWorld", "-e", 'World::enter(shift); my $t = World::tapped(shift, "p/tests/a.test.sh"); print $t, "==\\n", World::untapped($t)', world, text], { encoding: "utf8" });
+    const [tapped = "", kept] = heard.stdout.split("==\n");
+    expect(kept).toBe(text);
+    expect(spawnSync("/bin/bash", ["-c", tapped], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }).stdout).toBe(`${world}\nheld\n/usr\n`);
+  }, 60_000);
+
   test("two builds a test starts at once go one after the other, and the text kept says what the test says", () => {
     const world = join(TMP, "builds", "r01");
     mkdirSync(world, { recursive: true });

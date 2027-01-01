@@ -59,8 +59,11 @@ const git = (...words: readonly string[]): string => run("git", words).toString(
 const toolsOf = (repository: string): string => join(repository, "tools/record");
 const perl = (repository: string, ...words: readonly string[]): Buffer => run(PERL, [`-I${toolsOf(repository)}`, ...words]);
 const commonFolder = (repository: string): string => git("-C", repository, "rev-parse", "--path-format=absolute", "--git-common-dir");
+/** Where a commit's recordings are kept: beside the folder all worktrees share, so that each worktree finds the same ones. */
+export const recordingsOf = (repository: string, commit: string): string => join(commonFolder(repository), "../.bionic/recordings", commit);
 const linesOf = (text: string): readonly string[] => text.split("\n").filter((line) => line !== "");
-const rowsOf = (path: string): readonly (readonly string[])[] => linesOf(readFileSync(path, "utf8")).filter((line) => !line.startsWith("#")).map((line) => line.split("\t"));
+/** The rows of a list, without the lines that say what it is. */
+export const rowsOf = (path: string): readonly (readonly string[])[] => linesOf(readFileSync(path, "utf8")).filter((line) => !line.startsWith("#")).map((line) => line.split("\t"));
 const filesIn = (folder: string): readonly string[] => readdirSync(folder, { withFileTypes: true }).filter((one) => !one.isDirectory()).map((one) => one.name);
 
 /** Does what the words say and gives the exit code. A repository other than this file's own has lists and a named commit of its own. */
@@ -103,7 +106,7 @@ function put(repository: string, kept: string): number {
   // Everything leaves the kept folder by this function, and this process holds what the sandbox drops of its starter's environment.
   const spilled = heldBack(repository, commit, Object.entries(process.env).map(([name, value = ""]) => Buffer.from(`${name}=${value}`).toString("latin1")), textsIn(kept));
   if (spilled.length > 0) throw new Stop(1, `refused: nothing of ${kept} is copied, for it holds what this process was started with and environment.tsv does not list: ${spilled.join(", ")}`);
-  const to = join(commonFolder(repository), "../.bionic/recordings", commit);
+  const to = recordingsOf(repository, commit);
   for (const folder of ["calls", "output"]) mkdirSync(join(to, folder), { recursive: true });
   // The name of the commit goes last: a folder without it is a copy that did not end.
   writeFileSync(join(to, "commit"), "");
