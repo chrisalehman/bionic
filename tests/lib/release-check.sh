@@ -33,7 +33,7 @@ set +x +v
 #      <n>/<r>[+<room>] · room <n> · comment <n>/<r> · room <n>`; with a room, both lines end `; room <n> named by <who>`.
 #   8. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; a pass prints its
 #      `copies:` line.
-#   9. the pages: the judge's agents-src/render.sh --check in `git archive` of the head; a head with none passes.
+#   9. the pages: the judge's tools/ts/render.ts --check in `git archive` of the head; a head with no agents-src/ passes.
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
 #  11. a SC_CEILING count above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
@@ -652,13 +652,14 @@ text_copies_check; fold_rc $?
 
 # render_check -> 0 passes, 1 a page differs, 2 not run. In a subshell.
 render_check() {
-  local r="$HERE/../../agents-src/render.sh" out
-  git cat-file -e "$head:agents-src/render.sh" 2>/dev/null || { echo "render: $head holds no agents-src/render.sh"; return 0; }
+  local r=tools/ts/render.ts b out
+  git cat-file -e "$head:agents-src" 2>/dev/null || { echo "render: $head holds no agents-src/"; return 0; }
+  b="$(command -v bun || ls "$(git rev-parse --git-common-dir)"/../.bionic/tools/bun-*/bun 2>/dev/null | tail -1)"
   head_tree "the render check" || return 2
-  cp "$r" "$t/tree/agents-src/render.sh" 2>/dev/null || { echo "release-check: refused — the judge holds no renderer at $r"; return 2; }
-  out="$(bash "$t/tree/agents-src/render.sh" --check 2>&1 | sed -n 's/^render.sh --check: STALE — *//p')" \
+  cp "$HERE/../../$r" "$t/tree/$r" && out="$("$b" --no-install "$t/tree/$r" --check 2>&1)" \
     && { echo "render: every generated page at $head matches its render"; return 0; }
-  case "$out" in ''|'(render failure)') echo "release-check: refused — the judge's renderer cannot render $head"; return 2 ;; esac
+  out="$(echo "$out" | sed -nE 's/^([^ :]*):.* it (has .* sources give .*|is not there)$/\1/p' | xargs)"
+  [ -n "$out" ] || { echo "release-check: refused — $r cannot render $head by the Bun '$b'"; return 2; }
   echo "release-check: a generated page differs from its render at $head: $out"; return 1
 }
 ( set +u; render_check ); fold_rc $?

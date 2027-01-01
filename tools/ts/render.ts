@@ -1,6 +1,6 @@
 // Makes the pages people and agents read from their templates and the blocks those share, so that a shared text has one copy:
-//   bun tools/ts/render.ts             writes each page that is not what its sources give
-//   bun tools/ts/render.ts --sums      the same, and the file of sums, by which the doctor's report tells whether an installed page was changed
+//   bun tools/ts/render.ts             writes each page that is not what its sources give, and the file of their sums, by which the
+//                                      doctor's report tells whether an installed page was changed
 //   bun tools/ts/render.ts --check     writes nothing, and ends with 1 where a page or the file of sums is not what the sources give
 //   bun tools/ts/render.ts --archive   the same check with the sources as the last commit has them, which finds one that is not in it
 // A template is a page with marks in it. Three stand on lines of their own:
@@ -59,13 +59,13 @@ const TEMPLATES = "agents-src/templates";
 const TEMPLATE = ".md.tmpl";
 const PLUGIN = "payload/.claude-plugin/plugin.json";
 
-/** What the first lines of a page call this renderer. Each page that names it changes with this name. */
-const NAMED = "agents-src/render.sh";
+/** This file, as the pages name it. */
+const NAMED = "tools/ts/render.ts";
 /** For a page with a limit on its size. */
 const inOneLine = (template: string): string => `<!-- GENERATED FILE — DO NOT EDIT. Rendered by ${NAMED} from ${template}. -->`;
 const withTheRepair = (template: string): string => `<!-- GENERATED FILE — DO NOT EDIT.
      Rendered by ${NAMED} from ${template} and the shared
-     blocks in agents-src/blocks/. Edit those, then re-run \`bash ${NAMED}\`. -->`;
+     blocks in agents-src/blocks/. Edit those, then re-run \`bun ${NAMED}\`. -->`;
 /** For the page of a command: it names no program but those Claude is to start from it. */
 const withNoProgram = (template: string): string => `<!-- GENERATED FILE — DO NOT EDIT.
      Rendered from ${template} and the shared blocks in
@@ -183,7 +183,7 @@ export const SUMS = "payload/integrity/rendered.sha256";
 /** Each page's SHA-256 with its path in the plugin, which reaches the pages outside payload/ by links of the same names. */
 export const sumsOf = (pages: Rendering["pages"]): string => `# GENERATED — sha256 of every rendered plugin file, plugin-root-relative.
 # Written by ${NAMED} alongside the finals themselves; regenerate with
-# \`bash ${NAMED}\`. /bionic:doctor reads it to report whether an installed
+# \`bun ${NAMED}\`. /bionic:doctor reads it to report whether an installed
 # machine's rendered files are stock or locally modified.
 ${[...pages].map(([path, text]) => `${digestOf(text)}  ${path.replace(/^payload\//, "")}\n`).join("")}`;
 
@@ -204,9 +204,9 @@ export function wrongWith(files: ReadonlyMap<string, string>, held: Tree): reado
 
 // ---- the command
 
-const ACTS = ["--sums", "--check", "--archive"] as const;
+const ACTS = ["--check", "--archive"] as const;
 /** What of the program stands in a page. Where one is not the commit's, the pages made here are not those the commit gives. */
-const MADE_BY = ["tools/ts/render.ts", "payload/ts/messages/phrases.ts", "payload/ts/domain/agents/roles.ts"];
+const MADE_BY = [NAMED, "payload/ts/messages/phrases.ts", "payload/ts/domain/agents/roles.ts"];
 
 function write(files: ReadonlyMap<string, string>, disk: Tree): void {
   const changed = [...files].filter(([path, text]) => disk.read(path) !== text);
@@ -228,15 +228,15 @@ function main([word, ...more]: readonly string[]): number {
   const disk = onDisk(ROOT);
   const from = act === "--archive" ? inCommit("HEAD") : disk;
   const { pages, faults } = rendering(from);
-  const files = act === undefined ? pages : new Map([...pages, [SUMS, sumsOf(pages)]]);
+  const files = new Map([...pages, [SUMS, sumsOf(pages)]]);
   const wrong = [...faults];
   if (act === "--archive") wrong.push(...MADE_BY.filter((path) => from.read(path) !== disk.read(path)).map((path) => `${path}: it is not the one in the commit`));
   // Where a page cannot be made, the file of sums lacks it, and to say that the file is wrong would say it twice.
-  if (faults.length === 0 && (act === "--check" || act === "--archive")) wrong.push(...wrongWith(files, disk));
+  if (faults.length === 0 && act !== undefined) wrong.push(...wrongWith(files, disk));
 
   for (const one of wrong) console.error(one);
   if (wrong.length > 0) return 1;
-  if (act === undefined || act === "--sums") write(files, disk);
+  if (act === undefined) write(files, disk);
   else console.log(`render: ${pages.size} pages and ${SUMS} are what their sources give`);
   return 0;
 }

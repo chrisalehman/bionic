@@ -2,12 +2,11 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { ROLE_NAMES } from "../../payload/ts/domain/agents/roles.ts";
 import { FIRST_PRINCIPLES, PLAN_EDIT_HOW } from "../../payload/ts/messages/phrases.ts";
-import { FINAL_BUILD, fileAt } from "../../tools/ts/recorded.ts";
 import { onDisk, rendering, SUMS, sumsOf, type Tree, UNITS, wrongWith } from "../../tools/ts/render.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { git } from "../support/host.ts";
@@ -29,13 +28,24 @@ describe("RENDER", () => {
     expect(made.sort()).toEqual([...fresh.pages.keys()].sort());
   });
 
-  // The sums are written once, when the last page has changed. Until then a page may have the sum it had in the release, and no other.
-  test("the file of sums has a line for each page, with the page's sum or the one it had in the release", () => {
-    const held = readFileSync(join(ROOT, SUMS), "utf8").split("\n");
-    const now = sumsOf(fresh.pages).split("\n");
-    const released = sumsOf(new Map([...fresh.pages.keys()].map((path) => [path, fileAt(FINAL_BUILD, path)]))).split("\n");
-    expect(held.length).toBe(now.length);
-    expect(held.filter((line, at) => line !== now[at] && line !== released[at])).toEqual([]);
+  test("the file of sums has the sum of each page", () => {
+    expect(readFileSync(join(ROOT, SUMS), "utf8")).toBe(sumsOf(fresh.pages));
+    expect(sumsOf(new Map([["payload/a.md", "a\n"], ["agents/b.md", ""]])).split("\n").slice(4)).toEqual([
+      "87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7  a.md", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  agents/b.md", "",
+    ]);
+  });
+
+  // The program's pages and its shell messages say both, so while the shell's copies stand they are held to these.
+  test("the two phrases are those the shell's messages say", () => {
+    for (const [path, name, phrase] of [["payload/scripts/lib/plan-read.sh", "PLAN_EDIT_HOW", PLAN_EDIT_HOW], ["payload/scripts/lib/opinion.sh", "FIRST_PRINCIPLES", FIRST_PRINCIPLES]] as const) {
+      expect(readFileSync(join(ROOT, path), "utf8").split("\n").filter((line) => line.startsWith(`${name}=`))).toEqual([`${name}='${phrase}'`]);
+    }
+  });
+
+  test("the file the pages name is the renderer, and no page names a file that is not there", () => {
+    const named = [...fresh.pages.values(), sumsOf(fresh.pages)].flatMap((text) => [...text.matchAll(/(?:Rendered by|Written by|re-run `bun|^# `bun) ([^\s`]+)/gm)].map(([, path]) => path));
+    expect(new Set(named)).toEqual(new Set(["tools/ts/render.ts"]));
+    expect(named.length).toBeGreaterThan(fresh.pages.size);
   });
 
   test("the renderer reads the templates, the blocks and the plugin's declaration, and nothing else", () => {
@@ -74,7 +84,7 @@ describe("the making of a page", () => {
     const { pages, faults } = rendering(tree());
     expect(faults).toEqual([]);
     expect(pages.get("skills/canonical-sdlc/SKILL.md")).toBe([
-      `<!-- GENERATED FILE — DO NOT EDIT. Rendered by agents-src/render.sh from ${SKILL}. -->`,
+      `<!-- GENERATED FILE — DO NOT EDIT. Rendered by tools/ts/render.ts from ${SKILL}. -->`,
       "<!-- ONE-BLOCK-BEGIN -->", `First ${PLAN_EDIT_HOW}.`, "", "last", "<!-- ONE-BLOCK-END -->", `${FIRST_PRINCIPLES}\r`, "no line end", "",
     ].join("\n"));
     expect(pages.get("payload/commands/help.md")).toBe([
@@ -87,8 +97,8 @@ describe("the making of a page", () => {
     ].join("\n"));
     expect(pages.get("payload/context/survival.md")).toBe([
       "<!-- GENERATED FILE — DO NOT EDIT.",
-      "     Rendered by agents-src/render.sh from agents-src/templates/context/survival.md.tmpl and the shared",
-      "     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`. -->", "",
+      "     Rendered by tools/ts/render.ts from agents-src/templates/context/survival.md.tmpl and the shared",
+      "     blocks in agents-src/blocks/. Edit those, then re-run `bun tools/ts/render.ts`. -->", "",
     ].join("\n"));
   });
 
@@ -157,13 +167,15 @@ describe("the command", () => {
   }
   const BLOCK = "agents-src/blocks/severity.md";
   const PAGE = "payload/context/severity.md";
+  function committed(root: string): void {
+    for (const words of [["init", "-q"], ["config", "user.name", "a"], ["config", "user.email", "a@localhost"], ["add", "-A"], ["commit", "-q", "-m", "all"]]) git(root, ...words);
+  }
   /** The files the check names, each with the line that differs. */
   const named = (err: string): readonly (string | undefined)[] => err.trimEnd().split("\n").map((line) => /^([^:]+):\d+: /.exec(line)?.[1]);
   const change = (root: string, path: string, text: string): void => { writeFileSync(join(root, path), text, { flag: "a" }); };
 
   test("with no shell file there it makes the pages and the sums, and the check finds each that is not what its sources give", () => {
     const { root, render } = copied();
-    expect(render("--sums").code).toBe(0);
     expect(render("--check")).toEqual({ code: 0, out: `render: ${rendering(onDisk(root)).pages.size} pages and ${SUMS} are what their sources give\n`, err: "" });
 
     change(root, BLOCK, "one more line\n");
@@ -172,13 +184,10 @@ describe("the command", () => {
     expect([found.code, named(found.err)]).toEqual([1, [PAGE, SUMS]]);
     expect(readFileSync(join(root, PAGE), "utf8")).toBe(before);
 
-    expect(render()).toEqual({ code: 0, out: `render: wrote ${PAGE}\n`, err: "" });
+    expect(render()).toEqual({ code: 0, out: `render: wrote ${PAGE}\nrender: wrote ${SUMS}\n`, err: "" });
     expect(readFileSync(join(root, PAGE), "utf8")).toContain("one more line\n");
-    // The pages alone are written unless the sums are asked for.
-    expect(render("--check").err.split("\n")[0]).toStartWith(`${SUMS}:`);
-    expect(render("--sums")).toEqual({ code: 0, out: `render: wrote ${SUMS}\n`, err: "" });
     expect(render("--check").code).toBe(0);
-    expect(render("--sums")).toEqual({ code: 0, out: "render: nothing to write\n", err: "" });
+    expect(render()).toEqual({ code: 0, out: "render: nothing to write\n", err: "" });
 
     change(root, PAGE, "by hand\n");
     expect(render("--check").err).toStartWith(`${PAGE}:`);
@@ -189,7 +198,7 @@ describe("the command", () => {
     change(root, BLOCK, "one more line\n");
     change(root, "agents-src/blocks/survival.md", "@@NONE@@\n");
     const before = readFileSync(join(root, PAGE), "utf8");
-    for (const words of [[], ["--sums"], ["--check"]]) {
+    for (const words of [[], ["--check"]]) {
       const { code, err } = render(...words);
       expect(code).toBe(1);
       expect(err).toContain("agents-src/templates/context/survival.md.tmpl: @@NONE@@ stands for nothing\n");
@@ -205,12 +214,11 @@ describe("the command", () => {
 
   test("against the commit it finds a source that is not in it, and a renderer that is not", () => {
     const { root, render } = copied();
-    render("--sums");
-    for (const words of [["init", "-q"], ["config", "user.name", "a"], ["config", "user.email", "a@localhost"], ["add", "-A"], ["commit", "-q", "-m", "all"]]) git(root, ...words);
+    committed(root);
     expect(render("--archive").code).toBe(0);
 
     change(root, BLOCK, "one more line\n");
-    render("--sums");
+    render();
     expect(render("--check").code).toBe(0);
     const found = render("--archive");
     expect([found.code, named(found.err)]).toEqual([1, [PAGE, SUMS]]);
@@ -226,9 +234,57 @@ describe("the command", () => {
     }
   }, 60_000);
 
+  // The release check has fifteen other parts, which take a quarter of a minute. Its part on the pages is taken out of it as it stands, with
+  // the two functions it calls and the line that starts it.
+  test("the release check refuses a page changed by hand, and what it cannot render", () => {
+    const script = readFileSync(join(ROOT, "tests/lib/release-check.sh"), "utf8");
+    const part = (from: string, to: string): string => {
+      const [at, end] = [script.indexOf(`\n${from}`), script.indexOf(to, script.indexOf(`\n${from}`))];
+      if (at === -1 || end === -1) throw new Error(`the release check has no part ${from}`);
+      return script.slice(at, end + to.length);
+    };
+    const pages = `set -u -o pipefail; HERE=$1 head=HEAD status=0 refusals=0
+${part("head_tree() {", "\n}\n")}${part("fold_rc() {", "\n}\n")}${part("render_check() {", "\n( set +u; render_check ); fold_rc $?\n")}
+echo "status $status, refusals $refusals"`;
+    const { root } = copied();
+    committed(root);
+    const path = process.env["PATH"] ?? "";
+    const gate = (programs = `${dirname(process.execPath)}:${path}`): readonly string[] =>
+      spawnSync("bash", ["-c", pages, "bash", join(ROOT, "tests/lib")], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: programs } }).stdout.trimEnd().split("\n");
+    const commit = (): void => { git(root, "commit", "-q", "-a", "-m", "a change"); };
+    const passes = ["render: every generated page at HEAD matches its render", "status 0, refusals 0"];
+    const refuses = [`release-check: a generated page differs from its render at HEAD: agents/critic.md ${PAGE} ${SUMS}`, "status 1, refusals 0"];
+    expect(gate()).toEqual(passes);
+
+    change(root, PAGE, "by hand\n");
+    change(root, "agents/critic.md", "by hand\n");
+    change(root, SUMS, "by hand\n");
+    // What is not committed is not what is released.
+    expect(gate()).toEqual(passes);
+    commit();
+    expect(gate()).toEqual(refuses);
+    // The check's own renderer looks, also where the commit has one that finds nothing, or none.
+    writeFileSync(join(root, "tools/ts/render.ts"), "");
+    commit();
+    expect(gate()).toEqual(refuses);
+    unlinkSync(join(root, "tools/ts/render.ts"));
+    commit();
+    expect(gate()).toEqual(refuses);
+
+    // With no Bun on the path it is the project's own, and with none there either nothing passes.
+    expect(gate(path)).toEqual(["release-check: refused — tools/ts/render.ts cannot render HEAD by the Bun ''", "status 0, refusals 1"]);
+    mkdirSync(join(root, ".bionic/tools/bun-1"), { recursive: true });
+    symlinkSync(process.execPath, join(root, ".bionic/tools/bun-1/bun"));
+    expect(gate(path)).toEqual(refuses);
+
+    change(root, BLOCK, "@@NONE@@\n");
+    commit();
+    expect(gate()).toEqual([`release-check: refused — tools/ts/render.ts cannot render HEAD by the Bun '${process.execPath}'`, "status 0, refusals 1"]);
+  }, 60_000);
+
   test("it takes one word of its own or none", () => {
-    for (const words of [["--chek"], ["--check", "--sums"], [""]]) {
-      expect(spawnSync(process.execPath, [join(ROOT, "tools/ts/render.ts"), ...words], { encoding: "utf8" })).toMatchObject({ status: 2, stdout: "", stderr: "usage: bun tools/ts/render.ts [--sums | --check | --archive]\n" });
+    for (const words of [["--chek"], ["--check", "--archive"], [""]]) {
+      expect(spawnSync(process.execPath, [join(ROOT, "tools/ts/render.ts"), ...words], { encoding: "utf8" })).toMatchObject({ status: 2, stdout: "", stderr: "usage: bun tools/ts/render.ts [--check | --archive]\n" });
     }
   });
 });
