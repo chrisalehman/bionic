@@ -60,6 +60,15 @@ function after(state: CriterionState, one: SaidOfCriterion, { criterion, tested,
 export const criterionState = (history: CriterionHistory): CriterionState =>
   history.said.reduce<CriterionState>((state, one) => after(state, one, history), { is: "not-shown" });
 
+/** What a walk or a review says of a criterion. */
+export const CRITERION_RESULTS = ["confirmed", "refuted", "unverifiable", "waived"] as const;
+export type CriterionResult = (typeof CRITERION_RESULTS)[number];
+/** The first word says it, and what stands after it is the writer's to add. Null where that word is no result. */
+export function criterionResultIn(words: string): CriterionResult | null {
+  const first = /[a-z]+/i.exec(words)?.[0].toLowerCase();
+  return CRITERION_RESULTS.find((result) => result === first) ?? null;
+}
+
 /** A test, as a criterion names one. */
 export type NamedTest = NonNullable<Criterion["test"]>;
 export const isSameTest = (one: NamedTest, other: NamedTest): boolean => one.file === other.file && one.title === other.title;

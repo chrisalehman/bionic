@@ -1,0 +1,11 @@
+// The handlers of release's tools.
+import { type HandlersIn, NOT_BUILT } from "./handler.ts";
+
+export const release = {
+  release_propose: NOT_BUILT,
+  release_publish: NOT_BUILT,
+  release_correct: NOT_BUILT,
+  release_check: NOT_BUILT,
+  "release_write-part": NOT_BUILT,
+  release_show: NOT_BUILT,
+} as const satisfies HandlersIn<"release">;
