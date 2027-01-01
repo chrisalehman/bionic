@@ -86,7 +86,7 @@ export const NO_COMMAND: Readonly<Record<string, string>> = {
   "`/bionic:decision --all`": "a slash name with its argument, which the principal types",
   "`--open` as formatted text, `--all` in": "the arguments of a slash name, which the principal types",
   "At `pr`, close-out": "a value of the setting `scale`",
-  "**`step`** — the step this row runs at": "a column of the table of tasks",
+  "**`step`** — the step this": "a column of the table of tasks",
   "`watch`/`duty`/`stop-said`": "a kind of file under `.bionic/tmp/`",
   "`landed <row> <commit> — owed: stop <name>`": "a line the program writes",
 };
@@ -297,10 +297,10 @@ const REPLACED: readonly Replaced[] = GLOSSARY.filter(({ replaced }) => replaced
 const ARTICLES = new Set(["a", "an", "the"]);
 /** The length of a word that only joins the others of a term, such as "of", and stands for no term by itself. */
 const SMALL = 3;
-/** Whether a word is a form of a term's word: its plural, or what was or is done. */
+/** Whether a word is a form of a term's word: its plural or the one of a term in the plural, or what was or is done. */
 function isFormOf(word: string, of: string): boolean {
-  const stems = [of, of.replace(/e$/, ""), of.replace(/y$/, "i"), of + of.slice(-1)];
-  return word === of || stems.some((stem) => ["s", "es", "ed", "d", "ing"].some((end) => word === stem + end));
+  const stems = [of, of.replace(/e$/, ""), of.replace(/y$/, "i"), of + of.slice(-1), of.replace(/ed$/, "")];
+  return word === of || `${word}s` === of || stems.some((stem) => ["s", "es", "ed", "d", "ing"].some((end) => word === stem + end));
 }
 /**
  * Whether one text says what another says, when each word the glossary replaced may have become its term. How far the two agree is given,
