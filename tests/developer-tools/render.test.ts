@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { ROLE_NAMES } from "../../payload/ts/domain/agents/roles.ts";
 import { FIRST_PRINCIPLES, PLAN_EDIT_HOW } from "../../payload/ts/messages/phrases.ts";
 import { onDisk, rendering, SUMS, sumsOf, type Tree, UNITS, wrongWith } from "../../tools/ts/render.ts";
+import { writeTree } from "../../tools/ts/recorded.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { git } from "../support/host.ts";
 
@@ -154,7 +155,7 @@ describe("the command", () => {
   /** What the renderer needs, and the pages: a repository of its own with no shell file in it. */
   function copied(): { readonly root: string; readonly render: (...words: readonly string[]) => { readonly code: number | null; readonly out: string; readonly err: string } } {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "render-")));
-    const needed = [PLUGIN, SUMS, "payload/ts", "tools/ts", "tools/record/COMMIT", "agents-src/blocks", "agents-src/templates", ...rendering(onDisk(ROOT)).pages.keys()];
+    const needed = [PLUGIN, SUMS, "payload/ts", "tools/ts", "agents-src/blocks", "agents-src/templates", ...rendering(onDisk(ROOT)).pages.keys()];
     for (const path of needed) cpSync(join(ROOT, path), join(root, path), { recursive: true });
     expect(readdirSync(root, { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".sh"))).toEqual([]);
     return {
@@ -212,25 +213,24 @@ describe("the command", () => {
     expect(rendering(onDisk(root)).faults).toEqual([`agents-src/templates/context/severity.md.tmpl: ${BLOCK} is no text`]);
   });
 
-  test("against the commit it finds a source that is not in it, and a renderer that is not", () => {
-    const { root, render } = copied();
-    committed(root);
-    expect(render("--archive").code).toBe(0);
-
-    change(root, BLOCK, "one more line\n");
-    render();
-    expect(render("--check").code).toBe(0);
-    const found = render("--archive");
-    expect([found.code, named(found.err)]).toEqual([1, [PAGE, SUMS]]);
-    git(root, "add", "-A");
-    expect(render("--archive").code).toBe(1);
-    git(root, "commit", "-q", "-m", "the block");
-    expect(render("--archive").code).toBe(0);
-
-    for (const path of ["tools/ts/render.ts", "payload/ts/messages/phrases.ts", "payload/ts/domain/agents/roles.ts"]) {
-      change(root, path, "// more\n");
-      expect(render("--archive").err).toBe(`${path}: it is not the one in the commit\n`);
-      git(root, "commit", "-q", "-a", "-m", path);
+  // The one look at a commit: it is written out whole, and the renderer in it is started on the files it has. So whatever a page is made with is the commit's.
+  test("the last commit has every page as its own renderer makes it, and a change to any module that renderer stands on is found", () => {
+    const root = join(mkdtempSync(join(tmpdir(), "commit-")), "tree");
+    writeTree("HEAD", root);
+    const check = (): readonly (string | number | null | undefined)[] => {
+      const { status, stderr } = spawnSync(process.execPath, ["--no-install", join(root, "tools/ts/render.ts"), "--check"], { encoding: "utf8" });
+      return [status, ...(stderr === "" ? [] : named(stderr))];
+    };
+    expect(check()).toEqual([0]);
+    for (const [path, from, to, found] of [
+      ["payload/ts/formats/documents/head.ts", "words: trimmed(", 'words: "so " + trimmed(', ["payload/commands/help.md", SUMS]],
+      ["payload/ts/core/text/digest.ts", 'hash.update(part, "utf8")', 'hash.update(`${part} `, "utf8")', [SUMS]],
+    ] as const) {
+      const text = readFileSync(join(root, path), "utf8");
+      expect(text.split(from)).toHaveLength(2);
+      writeFileSync(join(root, path), text.replace(from, to));
+      expect(check()).toEqual([1, ...found]);
+      writeFileSync(join(root, path), text);
     }
   }, 60_000);
 
@@ -282,9 +282,28 @@ echo "status $status, refusals $refusals"`;
     expect(gate()).toEqual([`release-check: refused — tools/ts/render.ts cannot render HEAD by the Bun '${process.execPath}'`, "status 0, refusals 1"]);
   }, 60_000);
 
+  // The shell's dispatch hook adds to a task's files the pages made from a template among them. It reads the folders out of the renderer's own text.
+  test("the hook that adds a template's page to a task's files has the folders the renderer has", () => {
+    const hook = readFileSync(join(ROOT, "hooks/dispatch-preflight.sh"), "utf8");
+    const [at, end] = [hook.indexOf("\ndp_rendered_twins() {"), hook.indexOf("\nDP_TWINS_EOF\nfi\n")];
+    expect([at > 0, end > at]).toEqual([true, true]);
+    const rule = `. "$BIONIC_ROOT/payload/scripts/lib/units.sh"\n${hook.slice(at, end)}\nDP_TWINS_EOF\nfi\nprintf '%s\\n' "$C_FILES" "$DP_TWINS_SAID"`;
+    const added = (files: string, root = ROOT): readonly string[] =>
+      spawnSync("bash", ["-c", rule], { encoding: "utf8", env: { ...process.env, BIONIC_ROOT: root, C_FILES: files } }).stdout.trimEnd().split("\n");
+
+    const templates = UNITS.map((unit) => `${unit.templates}/a.md.tmpl`);
+    const pages = UNITS.map((unit) => `${unit.pages}/a.md`);
+    expect(added(templates.join(","))).toEqual([
+      [...templates, ...pages, SUMS].join(","),
+      ...templates.map((template, one) => `rendered: ${template} renders ${pages[one] ?? ""}, added to this row's Files`),
+      `rendered: tools/ts/render.ts rewrites ${SUMS} with any template, added to this row's Files`,
+    ]);
+    expect(added("agents/a.md,agents-src/blocks/a.md")).toEqual(["agents/a.md,agents-src/blocks/a.md"]);
+  });
+
   test("it takes one word of its own or none", () => {
-    for (const words of [["--chek"], ["--check", "--archive"], [""]]) {
-      expect(spawnSync(process.execPath, [join(ROOT, "tools/ts/render.ts"), ...words], { encoding: "utf8" })).toMatchObject({ status: 2, stdout: "", stderr: "usage: bun tools/ts/render.ts [--check | --archive]\n" });
+    for (const words of [["--chek"], ["--check", "--check"], [""]]) {
+      expect(spawnSync(process.execPath, [join(ROOT, "tools/ts/render.ts"), ...words], { encoding: "utf8" })).toMatchObject({ status: 2, stdout: "", stderr: "usage: bun tools/ts/render.ts [--check]\n" });
     }
   });
 });

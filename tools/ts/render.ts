@@ -1,8 +1,8 @@
 // Makes the pages people and agents read from their templates and the blocks those share, so that a shared text has one copy:
-//   bun tools/ts/render.ts             writes each page that is not what its sources give, and the file of their sums, by which the
-//                                      doctor's report tells whether an installed page was changed
-//   bun tools/ts/render.ts --check     writes nothing, and ends with 1 where a page or the file of sums is not what the sources give
-//   bun tools/ts/render.ts --archive   the same check with the sources as the last commit has them, which finds one that is not in it
+//   bun tools/ts/render.ts           writes each page that is not what its sources give, and the file of their sums, by which the
+//                                    doctor's report tells whether an installed page was changed
+//   bun tools/ts/render.ts --check   writes nothing, and ends with 1 where a page or the file of sums is not what the sources give
+// It works on the files it stands among. Where those of a commit are to be looked at, the commit is written out and its own renderer started.
 // A template is a page with marks in it. Three stand on lines of their own:
 //   <!-- GENERATED-HEADER -->          the lines that say the page is made; each template has it once, under its settings
 //   <!-- INJECT: <name> -->            agents-src/blocks/<name>.md, between two lines that name it
@@ -17,7 +17,6 @@ import { ROLE_NAMES } from "../../payload/ts/domain/agents/roles.ts";
 import { readHead } from "../../payload/ts/formats/documents/head.ts";
 import { textOf } from "../../payload/ts/formats/format.ts";
 import { FIRST_PRINCIPLES, PLAN_EDIT_HOW } from "../../payload/ts/messages/phrases.ts";
-import { fileAt, filesAt } from "./recorded.ts";
 import { ROOT } from "./sandbox.ts";
 
 /** Why a page cannot be made. */
@@ -42,14 +41,6 @@ export function onDisk(root: string): Tree {
       return text;
     },
     names: (folder) => (existsSync(join(root, folder)) ? readdirSync(join(root, folder)) : []),
-  };
-}
-
-function inCommit(commit: string): Tree {
-  const files = new Set(filesAt(commit));
-  return {
-    read: (path) => (files.has(path) ? fileAt(commit, path) : null),
-    names: (folder) => [...files].filter((path) => dirname(path) === folder).map((path) => path.slice(folder.length + 1)),
   };
 }
 
@@ -204,10 +195,6 @@ export function wrongWith(files: ReadonlyMap<string, string>, held: Tree): reado
 
 // ---- the command
 
-const ACTS = ["--check", "--archive"] as const;
-/** What of the program stands in a page. Where one is not the commit's, the pages made here are not those the commit gives. */
-const MADE_BY = [NAMED, "payload/ts/messages/phrases.ts", "payload/ts/domain/agents/roles.ts"];
-
 function write(files: ReadonlyMap<string, string>, disk: Tree): void {
   const changed = [...files].filter(([path, text]) => disk.read(path) !== text);
   for (const [path, text] of changed) {
@@ -220,24 +207,22 @@ function write(files: ReadonlyMap<string, string>, disk: Tree): void {
 
 /** Does what the words say and gives the exit code. */
 function main([word, ...more]: readonly string[]): number {
-  const act = ACTS.find((one) => one === word);
-  if (act !== word || more.length > 0) {
-    console.error(`usage: bun tools/ts/render.ts [${ACTS.join(" | ")}]`);
+  const check = word === "--check";
+  if ((word !== undefined && !check) || more.length > 0) {
+    console.error(`usage: bun ${NAMED} [--check]`);
     return 2;
   }
   const disk = onDisk(ROOT);
-  const from = act === "--archive" ? inCommit("HEAD") : disk;
-  const { pages, faults } = rendering(from);
+  const { pages, faults } = rendering(disk);
   const files = new Map([...pages, [SUMS, sumsOf(pages)]]);
   const wrong = [...faults];
-  if (act === "--archive") wrong.push(...MADE_BY.filter((path) => from.read(path) !== disk.read(path)).map((path) => `${path}: it is not the one in the commit`));
   // Where a page cannot be made, the file of sums lacks it, and to say that the file is wrong would say it twice.
-  if (faults.length === 0 && act !== undefined) wrong.push(...wrongWith(files, disk));
+  if (faults.length === 0 && check) wrong.push(...wrongWith(files, disk));
 
   for (const one of wrong) console.error(one);
   if (wrong.length > 0) return 1;
-  if (act === undefined) write(files, disk);
-  else console.log(`render: ${pages.size} pages and ${SUMS} are what their sources give`);
+  if (check) console.log(`render: ${pages.size} pages and ${SUMS} are what their sources give`);
+  else write(files, disk);
   return 0;
 }
 
