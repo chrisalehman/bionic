@@ -34,6 +34,39 @@ const FOUND: { readonly [Found in Facts["landing-check-passed"]["found"]]: (comm
   "no-evidence": (commit) => `the run of its landing check on the merged commit ${commit} is evidence of nothing so far. What is missing is said with the run`,
 };
 
+const HELD: { readonly [Run in Facts["no-start-while-a-full-test-run-is-due"]["run"]]: (commit: string, landed: number) => string } = {
+  "under-way": () => "a test run of the working branch is under way, and it has the machine to itself. Start the agent once it has its result",
+  "full": (commit, landed) => `a full test run is due on ${commit}: ${landed} ${landed === 1 ? "commit" : "commits"} landed since the last one. Have it made, and start the agent once it has its result`,
+  "first": (commit) => `the timed tests are due on ${commit}, which has passed its full test run. Have them run, and start the agent once they have their result`,
+  "again": (commit) => `a time limit was missed on ${commit} and is to be measured once more. Have that done, and start the agent once it has its result`,
+};
+const DUE: { readonly [Run in Facts["full-test-run-is-told"]["run"]]: string } = {
+  "full": "a full test run is due", "first": "the timed tests are due", "again": "the time limits that were missed are to be measured once more",
+};
+
+const NOT_TIMED: { readonly [Is in Facts["release-waits-for-the-timed-tests"]["is"]]: (facts: Facts["release-waits-for-the-timed-tests"]) => string } = {
+  "first": () => "its timed tests have not run there. They are run alone, once no task is at work",
+  "under-way": () => "its timed tests are running. Ask again once they have their result",
+  "again": ({ missed, release }) => `it missed these time limits: ${missed.join(", ")}. They are to be measured once more, beside the last release ${short(release)}, once no task is at work`,
+  "failed": ({ why }) => `its timed tests failed there, and ${why === "" ? "why is not known" : NOT_AGAIN[why]}. Have what they name mended, or the principal releases over the failure`,
+};
+const NOT_AGAIN: { readonly [Why in Exclude<Facts["release-waits-for-the-timed-tests"]["why"], "">]: string } = {
+  "measured-again": "a missed time limit is measured again only once, which was done",
+  "not-a-limit": "they are not measured again, because what failed is no time limit or a limit was not read",
+  "no-release": "they cannot be measured again, because there is no last release to measure them beside",
+};
+
+const seconds = (time: number): string => `${time} s`;
+function limitStands({ runFailed, isRead, least, bound, isUnder, isPast, releaseLeast, releaseMissed, isSlower }: Facts["missed-time-limit-is-cleared"]): string {
+  const took = `it took ${seconds(least)} at its least`;
+  return [
+    ...(runFailed ? ["the run that measured it failed itself"] : []),
+    ...(isRead ? [] : ["it was not read in five whole pairs"]),
+    ...(isPast ? [`${took}, ${isUnder ? "not under" : "past"} its limit of ${seconds(bound)}${releaseMissed ? `, and the last release missed it too, at ${seconds(releaseLeast)}` : ""}`] : []),
+    ...(isSlower ? [`${took}, more than a tenth over the last release's ${seconds(releaseLeast)}`] : []),
+  ].join("; ");
+}
+
 export const wordings: Wordings<Facts> = {
   "landing-waits-its-turn": ({ task, behind }) => `bionic: ${task} waits to land behind ${behind.join(", ")}. It is merged and checked once they have landed or left the landing queue.`,
   "no-withdrawal-of-landed-task": ({ task }) => `bionic: ${task} was not taken out of the landing queue, because it landed already. Its work leaves the working branch only by a new task that takes it back.`,
@@ -93,4 +126,31 @@ export const wordings: Wordings<Facts> = {
   "test-task-waits-for-a-full-test-run": ({ task, head }) => `bionic: ${task} was not landed, because no full test run has a result for the head of the working branch, ${short(head)}. Have the full test run made there, ${AGAIN}.`,
   "integration-task-waits-for-the-reviews": ({ task, release, branch, missing }) =>
     `bionic: ${task} was not landed, because the entry of the release ${release} on ${branch} leaves out ${missing} of the run's reviews and waivers, and what is put to merge would go without them. Write them into the entry first, ${AGAIN}.`,
+
+  "landing-merge-is-made": ({ task, branch, head, files, printed }) =>
+    `bionic: ${task} was not landed, because its work does not merge with the head of ${branch}, ${short(head)}${files.length === 0 ? `. Git said: ${printed}` : `: both changed ${files.join(", ")}`}. Nothing was changed. Merge ${branch} into the branch of ${task} in its own worktree, settle it there and commit, ${AGAIN}.`,
+  "no-move-under-a-test-run": ({ task, branch, folder, running }) =>
+    `bionic: ${task} was not landed yet, because ${branch} is checked out in ${folder}, where tests are running: ${running.join(", ")}. Their files would change under them. Once they have ended, ask for the landing again.`,
+  "lost-landing-is-decided-again": ({ task, branch, from }) => `bionic: ${task} has not landed, and nothing was changed: ${branch} had moved on from ${short(from)}, the head its landing was checked on. It is merged and checked again on the head as it is now.`,
+  "landing-is-recorded-once-the-branch-moved": ({ task, branch, commit, isKnown, printed }) => (isKnown
+    ? `bionic: ${task} was not landed: git did not move ${branch} to ${short(commit)}, and ${branch} did not move at all. Git said: ${printed}\nMend what it names, ${AGAIN}.`
+    : `bionic: it is not known whether ${task} landed, because git did not say whether ${branch} holds ${short(commit)}. Git said: ${printed}\nNothing was recorded. Once git answers again, the landing is recorded if the branch holds that commit; if not, ask for it again.`),
+  "landing-past-the-release-has-its-numbers": ({ task, release, commit, why }) =>
+    `bionic: ${task} was not landed, because the entry of the release ${release} gives the landing numbers and they could not be made again for ${short(commit)}: ${why}. Mend that, ${AGAIN}.`,
+
+  "full-test-run-is-told": ({ run, commit, command }) => `bionic: ${DUE[run]} on ${short(commit)}. It is typed through the shell tool in the foreground, in a worktree that stands at that commit and holds no change, exactly as it stands here:\n${command}`,
+  "no-start-while-a-full-test-run-is-due": ({ run, commit, landed }) => `bionic: no agent was started, because ${HELD[run](short(commit), landed)}.`,
+  "full-test-run-waits-for-work-under-way": ({ commit, atWork, ended, isRead }) => {
+    const waits = [
+      ...(isRead ? [] : ["which agents are at work could not be read"]),
+      ...(atWork.length === 0 ? [] : [`these agents are at work: ${atWork.join(", ")}`]),
+      ...(ended.length === 0 ? [] : [`the work of these agents, which have ended, has neither landed nor been given up: ${ended.join(", ")}`]),
+    ];
+    return `bionic: the test run that is due on ${short(commit)} waits, because ${waits.join("; and ")}. Once that is over, ask again.`;
+  },
+  "no-start-past-the-next-full-test-run": ({ task, count, landed, open }) =>
+    `bionic: no agent was started for ${task}, because the plan has a full test run after every ${count} landings, and those places are taken: ${landed} landed since the last one, and these tasks are at work: ${open.length === 0 ? "none" : open.join(", ")}. Start it once a full test run has its result.`,
+
+  "release-waits-for-the-timed-tests": (facts) => `bionic: ${short(facts.commit)} is not released, because ${NOT_TIMED[facts.is](facts)}.`,
+  "missed-time-limit-is-cleared": (facts) => `bionic: the missed time limit ${facts.limit} stands: ${limitStands(facts)}.`,
 };
