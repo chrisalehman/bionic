@@ -150,9 +150,11 @@ function principlesOffer(at: FileAt, principles: string): State {
 const notClear = (at: FileAt): State => stopped(noText(at) === null ? "marks-pair-up" : "changed-file-is-text");
 const written = (file: ChangedFile, to: string, at: FileAt): State => (readOnly(at) === null ? toDo({ changes: "marked-text", file, to }) : stopped("read-only-file-stays"));
 
-/** That a message went out does not show that a person reads the topic: only the word it carried, typed back, does. */
+/** That a message went out does not show that the principal reads the topic: only the word it carried, typed back, does. */
+export const isReadByThePrincipal = (kept: MachineSettings["notifications"], topic: Digest): boolean => kept?.reader.is === "confirmed" && kept.reader.topic === topic;
+
 function notificationsState({ kept, topicFile, topic }: Machine["notifications"]): State {
   if (topic === null) return stopped("notifications-have-a-topic");
-  if (kept?.reader.is === "confirmed" && kept.reader.topic === topic) return DONE;
+  if (isReadByThePrincipal(kept, topic)) return DONE;
   return toDo({ changes: "notifications", topicFile, topicName: kept?.topicName ?? TOPIC_NAME, titlePrefix: kept?.titlePrefix ?? TITLE_PREFIX });
 }
