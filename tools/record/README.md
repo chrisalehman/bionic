@@ -20,7 +20,12 @@ It records only inside the sandbox, and starts itself through `tools/ts/sandbox.
 
 `environment.tsv` lists the names of a call's environment that are kept, each with its reason. Every other name is dropped, with its value, before the call is written down. So a name nobody thought of is left out, and not kept by accident. A name whose value may be a secret is never listed.
 
-A dropped value may still stand somewhere else: in what a script printed, or in a file it wrote. So before a test file's recording is kept, all of it is searched for every dropped value, those of whoever started the recorder among them. Where one is found, that test file is `refused`: its line in `ran.tsv` names the dropped names, never a value, nothing of it is kept, and the making does not finish. Either the script or test that lets the value out is changed, or the name is no secret and is listed with its reason. Then `--after` goes on from there.
+A dropped value may still stand somewhere else: in what a script printed, or in a file it wrote. So two searches are made, each where the values are known, and each before anything is written where it would stay.
+
+- **What a recorded call held.** When a test file has run, all that would be kept of it is searched for every dropped value of its calls. Where one is found, that test file is `refused`: its line in `ran.tsv` names the dropped names and where each stood, never a value, nothing of it is kept, and the making does not finish. A search that ends with an error keeps nothing either.
+- **What whoever started the recorder holds.** The sandbox drops those values, so nothing inside it can look for them, and none is handed in. `put` looks for them, in all it is about to copy, with the environment it was itself started with. Where one is found it names it and the place, and copies nothing. The one command ends with `put`. Where `put` is a command of its own, start it from the same shell as the making.
+
+Either the script or test that lets the value out is changed, or the name is no secret and is listed with its reason. Then a `refused` test file is made with `--after`, and a refused `put` is started again.
 
 Three kinds of value are not searched for, or are no find. One under eight bytes, such as a count, stands in any text by chance. A path in the run's own folder is written in its fixed form. And a text that stands in the commit's own files is open to all who have the repository.
 
@@ -40,7 +45,7 @@ A sum of a text that holds such a field cannot repeat either. The recorder keeps
 
 The judge uses the same list. For a call of a `test` row it can hold the program to its answer and its code, and to no time, and to a folder only where the call had none beside it.
 
-`--width <n>` says how many test files run at once; it is 4 unless said. A whole making takes hours, so one that is stopped can be gone on with: `--after <its kept folder>` takes over each test file it has whole and runs only the rest. The same makes a failed file again.
+`--width <n>` says how many test files run at once; it is 4 unless said. A whole making takes hours, so one that is stopped can be gone on with. However it is stopped, each world ends what it started and goes, and a test file that was under way is made again: `--after <its kept folder>` takes over each test file it has whole and runs only the rest. The same makes a failed file again.
 
 Only a test file that passes is recorded from. `ran.tsv` has a line for each: name, `recorded`, `not-recorded` or `refused`, calls, seconds, reason. The recorder slows every program a door starts, so a check that counts or times programs may fail for that alone. `disturbed.tsv` names such checks, each with its reason. A file that fails no other is recorded, and its line says how many it failed.
 
