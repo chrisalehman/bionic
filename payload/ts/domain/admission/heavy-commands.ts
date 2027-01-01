@@ -2,7 +2,10 @@
 // the call has ended, and which files of tests it runs. Nothing is looked up: what the text does not say is handed in.
 import { maskCommand } from "../../core/mask.ts";
 import { trimmed } from "../../core/text/blanks.ts";
-import { type DeclaredCommands, isRunner, isTestFile, kindsIn, weightOf } from "../shell-command/kinds.ts";
+import { gitCommandsIn } from "../shell-command/git-commands.ts";
+import { type DeclaredCommands, isTestFile, kindsIn, weightOf } from "../shell-command/kinds.ts";
+import { textOf } from "../shell-command/options.ts";
+import { shellWords } from "../shell-command/shell-words.ts";
 import type { CommandKind, CommandsRun, RunCommand } from "../shell-command/types.ts";
 import { doer, prefixName } from "../shell-command/where.ts";
 import type { HeavyCommand } from "./types.ts";
@@ -30,37 +33,42 @@ const wordsOf = ({ command: { program, arguments: words } }: RunCommand): readon
 const keyOf = (run: RunCommand): AskedCommand["key"] => maskCommand({ raw: maskCommand({ raw: wordsOf(run).join(" ") }).slice(0, KEY_LENGTH) });
 const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
-/** The script of a test run: the runner of the project's tests with what it is told, or one file of tests. Null where it is neither. */
+type OfAKind = ReturnType<typeof kindsIn>[number];
+/** The script of a test run: the runner of the project's tests with what it is told, or one file of tests. Null where it is neither.
+ * A run of tests by a `run.sh` is by that runner: where the script stands was asked when its kind was found. */
 type Script = { readonly is: "runner"; readonly namesFiles: boolean } | { readonly is: "file"; readonly name: string };
-function scriptOf(run: RunCommand): Script | null {
-  const words = wordsOf(run);
-  const script = words.find((word) => isTestFile(word) || isRunner(`/${word}`));
-  if (script === undefined) return null;
-  return isTestFile(script) ? { is: "file", name: nameOf(script) } : { is: "runner", namesFiles: words.includes("--only") };
+function scriptOf({ command: { command }, kind }: OfAKind): Script | null {
+  const { name, words } = doer(command);
+  const told = shellWords(name, words);
+  const script = told === undefined ? { file: command.program, words } : told.script;
+  const path = textOf(script?.file);
+  if (script === null || kind !== "test-run") return null;
+  if (isTestFile(path)) return { is: "file", name: nameOf(path) };
+  return /^run\.sh$/i.test(nameOf(path)) ? { is: "runner", namesFiles: script.words.some((word) => textOf(word) === "--only") } : null;
 }
 
-const isWhole = (run: RunCommand, { "test-command": tests }: DeclaredCommands): boolean => {
-  const script = scriptOf(run);
-  return (script?.is === "runner" && !script.namesFiles) || (tests !== null && wordsOf(run).join(" ") === trimmed(tests).split(/[ \t]+/).join(" "));
+const isWhole = (one: OfAKind, { "test-command": tests }: DeclaredCommands): boolean => {
+  const script = scriptOf(one);
+  return (script?.is === "runner" && !script.namesFiles) || (tests !== null && wordsOf(one.command).join(" ") === trimmed(tests).split(/[ \t]+/).join(" "));
 };
 
 /** The heavy commands of a text. A script that may be a test is one of them, for a run nobody counted would take room that was promised. */
 export const heavyCommandsIn = ({ run: text, declared }: TypedCommand): readonly AskedCommand[] =>
-  kindsIn(text, declared).filter(({ kind }) => weightOf(kind) !== "light").map(({ command: run, kind }) => {
-    const script = scriptOf(run);
-    return { key: script?.is === "file" ? maskCommand({ raw: script.name }) : keyOf(run), kind, whole: kind === "test-run" && isWhole(run, declared) };
+  kindsIn(text, declared).filter(({ kind }) => weightOf(kind) !== "light").map((one) => {
+    const script = scriptOf(one);
+    return { key: script?.is === "file" ? maskCommand({ raw: script.name }) : keyOf(one.command), kind: one.kind, whole: isWhole(one, declared) };
   });
 
 /** The files of tests a text runs by themselves, by their names. */
 export const testFilesIn = ({ run: text, declared }: TypedCommand): readonly string[] =>
-  kindsIn(text, declared).flatMap(({ command }) => {
-    const script = scriptOf(command);
+  kindsIn(text, declared).flatMap((one) => {
+    const script = scriptOf(one);
     return script?.is === "file" ? [script.name] : [];
   });
 /** Whether a text starts the project's own runner and names no file, so that it runs every test. */
 export const hasFullRun = ({ run: text, declared }: TypedCommand): boolean =>
-  kindsIn(text, declared).some(({ command }) => {
-    const script = scriptOf(command);
+  kindsIn(text, declared).some((one) => {
+    const script = scriptOf(one);
     return script?.is === "runner" && !script.namesFiles;
   });
 
@@ -86,8 +94,8 @@ export function isInTheBackground({ run: text, background }: TypedCommand): bool
 }
 
 /** What was typed of the programs that fetch much and are no command of the project: told of by these names. */
-const FETCHES: readonly (readonly [name: string, program: string, words: readonly string[]])[] = [["git clone", "git", ["clone"]], ["docker run", "docker", ["run", "pull"]]];
-export function fetchesIn({ run: { commands } }: TypedCommand): readonly string[] {
-  const done = commands.map(({ command }) => doer(command)).map(({ name, words: [first] }) => ({ name, first: first?.is === "given" ? first.value : "" }));
-  return FETCHES.flatMap(([name, program, words]) => (done.some((one) => one.name === program && words.includes(one.first)) ? [name] : []));
+export function fetchesIn({ run }: TypedCommand): readonly string[] {
+  const clones = gitCommandsIn(run).some(({ name }) => name === "clone");
+  const pulls = run.commands.map(({ command }) => doer(command)).some(({ name, words: [first] }) => name === "docker" && /^(?:run|pull)$/.test(textOf(first)));
+  return [...(clones ? ["git clone"] : []), ...(pulls ? ["docker run"] : [])];
 }

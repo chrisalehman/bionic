@@ -223,6 +223,10 @@ describe("the heavy commands of a text", () => {
     ["bash tests/run.sh --only a.test.sh", [{ key: "bash tests/run.sh --only a.test.sh", kind: "test-run", whole: false }]],
     ["tests/run.sh --jobs 4", [{ key: "tests/run.sh --jobs 4", kind: "test-run", whole: true }]],
     ["npm test", [{ key: "npm test", kind: "test-run", whole: false }]],
+    ["bash -x tests/a.test.sh b.test.sh", [{ key: "a.test.sh", kind: "test-run", whole: false }]],
+    ["cd tests && ./run.sh", [{ key: "./run.sh", kind: "test-run", whole: true }]],
+    ["cd tests && bash run.sh --only a.test.sh", [{ key: "bash run.sh --only a.test.sh", kind: "test-run", whole: false }]],
+    ["shellcheck tests/a.test.sh", [{ key: "shellcheck tests/a.test.sh", kind: "check", whole: false }], { ...NONE, "heavy-commands": ["shellcheck"] }],
     ["CI=1 npm test", [{ key: "npm test", kind: "test-run", whole: true }], { ...NONE, "test-command": "npm  test" }],
     ["npm test -- a", [{ key: "npm test -- a", kind: "test-run", whole: false }], { ...NONE, "test-command": "npm test" }],
     ["cd x; npx playwright test", [{ key: "playwright test", kind: "browser", whole: false }]],
@@ -278,6 +282,7 @@ rule(heavyCommandIsMoreForAnAgent, wordings["heavy-command-is-more-for-an-agent"
   [
     ["a test run where the project only wants it said", onTheMainThread("npm test", {}, ADVISORY), { what: ["test-run"], role: "test-runner", once: false }, ["a test run", "test-runner"]],
     ["a clone", onTheMainThread("git clone bare"), { what: ["git clone"], role: "implementor", once: true }, ["git clone", "once"]],
+    ["a clone into another folder", onTheMainThread("git -C x clone bare"), { what: ["git clone"], role: "implementor", once: true }, []],
     ["a container", onTheMainThread("docker pull x"), { what: ["docker run"], role: "implementor", once: true }, ["docker run"]],
   ],
   [
@@ -303,9 +308,13 @@ rule(heavyCommandRunsInTheForeground, wordings["heavy-command-runs-in-the-foregr
 
 const ofAnAgent = (raw: string, other: object = {}) => ({ typed: typed(raw), byAgent: true, hasRunner: true, ...other });
 rule(noFullTestRunByAnAgent, wordings["no-full-test-run-by-an-agent"],
-  [["the runner with no file named", ofAnAgent("bash tests/run.sh"), { instead: "tests/run.sh --only <file> <file>" }, ["tests/run.sh --only <file> <file>"]]],
+  [
+    ["the runner with no file named", ofAnAgent("bash tests/run.sh"), { instead: "tests/run.sh --only <file> <file>" }, ["tests/run.sh --only <file> <file>"]],
+    ["the runner from its own folder", ofAnAgent("cd tests && ./run.sh"), { instead: "tests/run.sh --only <file> <file>" }, []],
+  ],
   [
     ["the runner with a file", ofAnAgent("tests/run.sh --only a.test.sh")],
+    ["the runner with a file, from its own folder", ofAnAgent("cd tests && bash run.sh --only a.test.sh")],
     ["the orchestrator's", ofAnAgent("tests/run.sh", { byAgent: false })],
     ["a runner that takes no single files", ofAnAgent("bash tests/run.sh", { hasRunner: false })],
     ["the whole test command of a project without a runner", { typed: typed("npm test", { declared: { ...NONE, "test-command": "npm test" } }), byAgent: true, hasRunner: false }],
@@ -316,6 +325,8 @@ rule(testFileRunsThroughTheRunner, wordings["test-file-runs-through-the-runner"]
     ["one where the project has no such runner", ofAnAgent("bash tests/a.test.sh", { hasRunner: false })],
     ["the orchestrator's", ofAnAgent("bash tests/a.test.sh", { byAgent: false })],
     ["one through the runner", ofAnAgent("tests/run.sh --only a.test.sh")],
+    ["one through the runner from its own folder", ofAnAgent("cd tests && bash run.sh --only a.test.sh")],
+    ["a check of one", ofAnAgent("shellcheck tests/a.test.sh", { typed: typed("shellcheck tests/a.test.sh", { declared: { ...NONE, "heavy-commands": ["shellcheck"] } }) })],
   ]);
 
 rule(coresKeptBackAreThere, wordings["cores-kept-back-are-there"],
