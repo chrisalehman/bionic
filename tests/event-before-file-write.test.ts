@@ -423,7 +423,7 @@ let claude: ClaudeCode;
 beforeAll(() => {
   one = repository();
   // The git of this test is the one the program is to ask.
-  claude = session(SHIPPED, { env: { PATH: process.env["PATH"] ?? "" } }, one);
+  claude = session(SHIPPED, { env: { PATH: `${dirname(process.execPath)}:${process.env["PATH"] ?? ""}` } }, one);
 });
 afterAll(() => claude.close());
 /** The write of a case, as Claude Code reports it. */
