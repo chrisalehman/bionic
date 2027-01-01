@@ -9,12 +9,13 @@ holder	text	^()[0-9]+(?=:$|[:\n](?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) )	the process th
 busy-waiter	text	^((?:[0-9]+(?:\.[0-9]+)?|-) [0-9]{10} [0-9]{10}\n)[0-9]+$	the second line of the machine reading kept is the number of the process that waited for it
 new-name	text	()(?:\.[0-9]+){3}$	a file is written under a name made of the process number, a random number and a count, and then takes its own
 look-token	text	^(token=)[0-9]+-[0-9]+$	a sum the watcher takes of when files were written, to a fraction of a second
-process-start	text	\b()(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}\b	ps says when a process started by the system's clock, which nothing here can pin
+process-start	text	\b()(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} {1,2}[0-9]{1,2} [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}\b	ps says when a process started by the system's clock, which nothing here can pin
 seconds	text	(\bsecs=|\bseconds=|\bpass_s=|\bdesign check took: |^  rc=[0-9]+  \(.*, )[0-9]+	the shell's own counter of seconds reads the real clock
+stop-seconds	text	(\bstop_[a-z_]+:)[0-9]+\.[0-9]{3}\b	each part of the stop hook is timed by the shell's own clock, to a thousandth of a second
 bash-clock	text	^(- )(?!2027-01-1[56]T)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z(?= (?:evidence-gate|farm-out|notify) )	under a newer bash a hook takes the time of its log line from the system's clock, which nothing here can pin; a line with a pinned time is compared
 asked-word	text	^(asked=)(?!18000)[0-9]{8,10}$	the sum of a word that setup draws at random for the person to type back
 drawn-word	text	(\bThe word: )[a-p]{6}\b	that word, as the message to the person carries it
-typed-word	input	notify (200|202|203|205)	that word, as the test types it back
+typed-word	input	notify (192|194|195|197)	that word, as the test types it back
 real-path	text	^(p-)[0-9]{6,10}$	notify's test runs setup with the system's own programs alone, so this folder is named by the sum of the plugin's path as it really was
 ledger-clock	text	(\|(?:sent|at)=)(?!2027-01-1[56]T)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z(?=\|at=|$)	a test calls the ledger under the newest bash this Mac has, which takes the time of a line from the system's clock too; a line with a pinned time is compared
 ledger-age	text	( open )[0-9]+d [0-9]+h(?=, holds nothing)	how long a request with such a time has been open
@@ -23,19 +24,23 @@ detached-pid	text	^()[0-9]+\|[0-9]+(?=\|kept\|)	a program the test leaves runnin
 exam-name	text	(\b2027-01-15T[0-9]{6}Z)-[0-9]+\b	the opinion's exam names a run by the second and its process number
 exam-runs	file	(^|/)bionic-opinion-exam/	the runs of one second stand in the order of those numbers, and each says how many seconds its asks took
 log-length	text	(%2F[^ /]*\.log )[0-9]+	the length of a log that holds process numbers, which have one digit more or less in another run
+held-archive	file	^t/tmp\.[0-9]+/off\.tar$	fold's test packs a file it has just written, and tar keeps the real time of that
 claim-race	file	^t/slots-test\.[0-9]+/l2$	the test sets six processes at one claim, and which wins, in which order they write and under which number is what it tries out; no recorded call works there
 killed-run	file	^t/slots-test\.[0-9]+/b4b/(k\.out|store/requests/1)$	the test kills a run outright, and whether the run's sampler says so before the next call or after it depends on the machine
 gate-order	file	^t/run-test\.[0-9]+/gate/requests/	the test asks for many runs at once, and which gets which number depends on the machine
+held-time	time	^t/run-test\.[0-9]+/world/held\.log$	each of the many runs that test starts at once adds a line to it, and how far the clock has come by the last of them depends on the machine
 gate-mark	text	(\bBIONIC_GATE_MARK=|^)[0-9a-f]{24}(?= |$)	twelve bytes of the system's random device, so that no one can guess them
 shell-times	text	()(?<![0-9])[0-9]+m[0-9]+\.[0-9]{3}s	the shell's own count of the processor time it has used
-start-cost	text	(starts +)[0-9.]+(?= ms)	the doctor measures how long this machine takes to start a program
+start-cost	text	(starts +)[0-9.]+ ms +	the doctor measures how long this machine takes to start a program, and fills its cell with spaces, one fewer for each digit more
 cpu	text	(^cpu0=|\bpromised=)[0-9.]+	processor time a run has used so far, and what the gate reckons from it
 killed-sleep	line	[^\n]*\.sh: line [0-9]+: +[0-9]+ Terminated: 15 	bash says that a sleep was ended, once for each look the watcher took, with its process number
+here-document	line	[^\n]*: line [0-9]+: cannot create temp file for here document: Operation not permitted	bash makes the file behind a here-document in the system's temp folder, which the sandbox closes, and then in the folder it stands in; a door started in the root folder can write in neither, says so and reads the text as empty. Outside the sandbox it says nothing
+killed-run-number	text	(\.sh: line [0-9]+: +)[0-9]+(?= Killed: 9 )	bash says that a run was killed outright, with its process number
 progress	line	booked: progress 	a run is looked at while it goes on, so how many looks see it at work depends on the machine
 check-start	line	run/v1\|ev=check\|state=start\|	`ready` starts the row's check beside itself and does not wait for it, so whether the check has said that it began when the call ends depends on the machine
 check-beside	file	(^|/)(gate/leases(/.*)?|record/[^/]+/(check-[^/]+\.lock|line/[^/]+\.check\.log))$	what that check has written when the call ends
 check-folder	time	(^|/)(lw\.[0-9]+/repo\.[0-9]+|release-waiting/project)$	that check makes files in the project's folder, and may have done so or not when the call ends
-check-call	test	(pr-route-2 50|rehearsal-failed-review 66|landing-line-2 44)	in these calls that check has come so far that it has made its own folder in the project's, or it has not
+check-call	test	(pr-route-2 71|rehearsal-failed-review 68|landing-line-2 52)	in these calls that check has come so far that it has made its own folder in the project's, or it has not
 follower-folder	time	^t/sp\.[0-9]+/starter$	a tick starts the follower beside itself, which makes a file in the project's folder when it comes to it
 plugin-folder	time	^p$	the fence closes the system's temp folder, so bash makes the file behind a here-document in the folder it stands in, and a program that goes on beside its test does so whenever it comes to one
 python-tests	text	(^Ran [0-9]+ tests? in )[0-9.]+(?=s$)	Python's own tests say how long they took
@@ -43,15 +48,15 @@ pid-file	file	(^|/)([^/]*\.)?pid$	holds a process number alone
 own-pids	file	(^|/)(pids|cmd\.kid|kid\.kid|ctl\.up|ds\.pid-answer)$	a test's own note of the processes it started, by number and start
 run-cost	file	(^|/)(gate|store)/(cost/[^/]+|factor)$	the processor time the gate has seen a run take, by which it judges the next
 linked-commit	file	(^|/)r6b/\.git$	spawn-worktree's test commits a link that names a folder by its whole path. git keeps a link's words as they are, so the name of the run's folder is in the commit's name. The folder beside this one is compared
-linked-name	commit	(spawn-worktree 30|landing-line-1 (1[1-9]|[2-9][0-9])|landing-line-3 ([89]|[1-9][0-9]))	the call that is given that commit by its name; and in these two files the test commits such a link too, and keeps that repository to its end
-publish-race	file	^t/world\.[0-9]+/(p5-[^/]*|lw\.000015/repo\.000005/\.git)$	landing-line-3 lets two processes publish at once before its fourth call, and which comes first is what it tries out; no recorded call works there
+linked-name	commit	(spawn-worktree 30|landing-line-1 (1[1-9]|[2-9][0-9])|landing-line-3 (9|[1-9][0-9]+))	the call that is given that commit by its name; and in these two files the test commits such a link too, and keeps that repository to its end
+publish-race	file	^t/world\.[0-9]+/(p5-[^/]*|lw\.000024/repo\.000005/\.git)$	landing-line-3 lets two processes publish at once before its fourth call, and which comes first is what it tries out; no recorded call works there
 start-cost-twenty	text	^(starts=)[0-9]+$	how long this machine takes to start twenty programs, as the runner measures it
 bash-trace	file	(^|/)\.trace$	a test's own trace of the lines of bash a hook ran, with process numbers; no answer of the hook
 watcher	test	(patrol-revive|watch|watch-hook|watch-wake) .*	the watcher goes on beside its test, so how often it has looked and rested when the test comes back depends on the machine
 follower-start	test	session-poker-4 32	this tick starts the follower beside itself, which asks the gate and takes a checkout of its own, and how far it has come when the tick ends depends on the machine
 run-end	text	^(key=cl-full\n(?:.*\n)*?ended=)[0-9]+	pr-route-2 leaves a run going beside its next call, and whether it ends before that call or after it depends on the machine
-witness	test	(pr-route (19[7-9]|20[0-9]|210)|doctor-restart 4[45])	the test starts the real watcher, whose witness goes on after it and sleeps ten seconds at a time; each such sleep moves the clock at its end, and whether that comes before the next call or after it depends on the machine
-own-clock	test	(speed|time-target) .*	the test runs the doors under a newer bash, which takes the time from the system's clock itself, and with Homebrew's git before the stand-in
+witness	test	(pr-route (32[4-9]|33[0-7])|doctor-restart 4[45])	the test starts the real watcher, whose witness goes on after it and sleeps ten seconds at a time; each such sleep moves the clock at its end, and whether that comes before the next call or after it depends on the machine
+own-clock	test	(speed|time-target|time-target-2) .*	the test runs the doors under a newer bash, which takes the time from the system's clock itself, and with Homebrew's git before the stand-in
 detached	test	booked .*	the test detaches its runs and goes on, so which second each is let in, writes and ends in depends on the machine
 at-once	test	inbox ([6-9]|[1-9][0-9]+)	the test starts eight calls of one hook at once, and which of them takes the ruling is the first to come; a judgement in the background then holds up the clock
 git-object-time	time	(^|/)\.git/objects/	git gives an object it already holds a new time when the same content is stored again, and leaves that out when it thinks it needless

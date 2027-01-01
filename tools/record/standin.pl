@@ -1,8 +1,9 @@
 # The stand-ins that make a recording repeat: date, sleep, touch and stat answer from the pinned clock, git takes its dates
 # from it, mktemp numbers its names, random gives a test the next number for bash's own, cksum and shasum note each sum of a
 # text that holds a path of the run, and sysctl, memory_pressure, iostat and df answer for a calm machine, node, npm and npx for a
-# machine with none of its own. Each is a file of two lines in the world's folder b, first on the path, which names its world
-# and itself in @ARGV and runs this. A call this has no answer for goes to the system's own program.
+# machine with none of its own, and diff is given as a file what is none. Each is a file of two lines in the world's
+# folder b, first on the path, which names its world and itself in @ARGV and runs this. A call this has no answer for goes to
+# the system's own program.
 use strict;
 use warnings;
 use World;
@@ -10,9 +11,10 @@ use World;
 my ($world, $me) = splice @ARGV, 0, 2;
 World::enter($world);
 my %REAL = (date => '/bin/date', sleep => '/bin/sleep', touch => '/usr/bin/touch', stat => '/usr/bin/stat', mktemp => '/usr/bin/mktemp', git => $ENV{REC_GIT} // World::slurp("$world/o/git"),
-  cksum => '/usr/bin/cksum', shasum => '/usr/bin/shasum', sysctl => '/usr/sbin/sysctl', memory_pressure => '/usr/bin/memory_pressure', iostat => '/usr/sbin/iostat', df => '/bin/df');
+  cksum => '/usr/bin/cksum', shasum => '/usr/bin/shasum', sysctl => '/usr/sbin/sysctl', memory_pressure => '/usr/bin/memory_pressure', iostat => '/usr/sbin/iostat', df => '/bin/df', diff => '/usr/bin/diff');
 # The name a process shows is the one it was started by: a test may know its own process by a link it made to one of these.
 my $as = $0 eq "$world/b/$me" ? $me : $0;
+my $piped = 0;
 sub go { exec { $REAL{$me} } $as, @_ or do { print STDERR "$me: $!\n"; exit 127 } }
 my $line = join ' ', @ARGV;
 
@@ -107,6 +109,13 @@ if ($me eq 'mktemp') {
   }
   exit 0;
 }
+# What is read at this name, `-` or a pipe's or a device's, as a file of the world's own and as a text. No file where none can be written.
+sub piped {
+  my ($name) = @_; my $in = \*STDIN; $name eq '-' or open $in, '<', $name or return;
+  binmode $in; my $t = do { local $/; <$in> } // '';
+  my $f = "$world/o/in.$$." . ++$piped; open my $h, '>:raw', $f or return (undef, $t); print $h $t; close $h;
+  ($f, $t);
+}
 if ($me eq 'cksum' || $me eq 'shasum') {
   my $kind = $me eq 'cksum' ? 'cksum' : 'sha256';
   my ($a) = $line =~ /(?:^| )(?:-a ?|--algorithm[ =])([0-9]+)/;
@@ -114,14 +123,26 @@ if ($me eq 'cksum' || $me eq 'shasum') {
   my @files; for (my $i = 0; $i < @ARGV; $i++) { if ($ARGV[$i] eq '-a') { $i++ } elsif ($ARGV[$i] !~ /^-./) { push @files, $ARGV[$i] } }
   my %text = map { $_ => World::slurp($_) } @files;
   unless (@files) {
-    binmode STDIN; local $/; my $t = <STDIN> // ''; $text{'-'} = $t;
-    my $f = "$world/o/in.$$"; open my $h, '>:raw', $f or go(@ARGV); print $h $t; close $h;
-    open STDIN, '<', $f or go(@ARGV); unlink $f;
+    (my $f, $text{'-'}) = piped('-');
+    defined $f && open STDIN, '<', $f or go(@ARGV); unlink $f;
   }
   open my $h, '-|', $REAL{$me}, @ARGV or go(@ARGV);
   my @out = <$h>; close $h; my $rc = $? >> 8;
   for (@out) { World::summed($kind, $1, $text{@files ? $files[0] : '-'}) if @files < 2 && /^([0-9a-f]+)/; World::summed($kind, $1, $text{$2} // '') if @files > 1 && ($kind eq 'cksum' ? /^(\d+) \d+ (.*)$/ : /^([0-9a-f]{64}) [ *](.*)$/) }
   print @out; exit $rc;
+}
+# The system's diff keeps what is neither file nor folder, such as a pipe or /dev/null, in a file in /tmp, whatever TMPDIR says,
+# and the sandbox closes /tmp. So it is given a file of the world's own for each, and what it prints has the first name again.
+if ($me eq 'diff') {
+  my %at;
+  for (0 .. $#ARGV) { push @{$at{$ARGV[$_]}}, $_ if ($ARGV[$_] eq '-' || -e $ARGV[$_] && !-f _ && !-d _) && ($_ == 0 || $ARGV[$_ - 1] !~ /^(?:-[a-zA-Z]*L|--label)$/) }
+  go(@ARGV) unless %at;
+  my %name;
+  for my $one (sort keys %at) { my ($f) = piped($one); next unless defined $f; $name{$f} = $one; $ARGV[$_] = $f for @{$at{$one}} }
+  open my $h, '-|', $REAL{diff}, @ARGV or go(@ARGV); binmode $h; binmode STDOUT;
+  my $t = do { local $/; <$h> } // ''; close $h; my $rc = $? >> 8; unlink keys %name;
+  $t =~ s/\Q$_\E/$name{$_}/g for keys %name;
+  print $t; exit $rc;
 }
 # Nothing of Node is started, and what a door asked of it is noted in its recording. npm answers with one version of every
 # package and a newer one of the package named here; what would change the machine is refused.

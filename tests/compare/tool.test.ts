@@ -87,6 +87,9 @@ comparison({ commit: ${JSON.stringify(FINAL_BUILD)}, load: [], ask: "echo a", in
   }, 30_000);
 });
 
+/** The files and folders of the commit, with the one they stand in. */
+const entries = 1 + new Set(filesAt(FINAL_BUILD).flatMap((path) => path.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/")))).size;
+
 describe("CALLS", () => {
   test("a call has its arguments to the byte, its input and its files, in a folder of its own", async () => {
     const args = ["", "it's", "a\n\"$HOME\" `x` \\ *\n", "é", "\u0001\u007f\ufeff"];
@@ -120,6 +123,18 @@ describe("CALLS", () => {
     expect(await printed("declare -F bionic_need", {}, { load })).toBe("bionic_need\n");
     expect(await printed("bash \"$SHELL_TREE/hooks/stop.sh\" < /dev/null > /dev/null; cat \"$SHELL_TREE/payload/hooks/stop.sh\"")).toBe(fileAt(FINAL_BUILD, "hooks/stop.sh"));
   });
+
+  test("every call reads one tree, and one that changes it gives no answer and leaves nothing to the calls after it", async () => {
+    const tree = async (): Promise<string> => (await printed("printf %s \"$SHELL_TREE\"")) ?? "";
+    for (const change of ["echo x >> hooks/stop.sh", "mkdir payload/scripts/new", "rm hooks/stop.sh", "touch -t 202001010000 hooks/stop.sh", "echo x > hooks/new; rm hooks/new"]) {
+      const before = await tree();
+      expect(await tree()).toBe(before);
+      const told = await printed(`cd "$SHELL_TREE" && { ${change}; } && echo done`).then((said) => `an answer: ${String(said)}`, String);
+      expect(told).toContain(`a call changed the shell's tree, which every call reads: ${before}`);
+      expect(await tree()).not.toBe(before);
+      expect(await printed("cd \"$SHELL_TREE\" && cat hooks/stop.sh; find . | wc -l")).toBe(`${fileAt(FINAL_BUILD, "hooks/stop.sh")}${String(entries).padStart(8)}\n`);
+    }
+  }, 30_000);
 });
 
 describe("TREE", () => {
