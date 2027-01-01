@@ -13,7 +13,7 @@ import { type EventInput, type EventName, isEventName, TABLE } from "../events/t
 import { absolutePath, fitted, isList, isObject, orNull } from "../formats/shape.ts";
 import { wordingOfMessage } from "../messages/message.ts";
 import type { Clock } from "../system/clock.ts";
-import { writeAnswer } from "./answers.ts";
+import { TIME_LIMIT_FIELD, writeAnswer } from "./answers.ts";
 import { type Answer, type IncomingCall, readJson } from "./protocol.ts";
 
 /** bionic's tool server, by the name the plugin declares it under. Claude Code makes the names of its tools from it. */
@@ -59,9 +59,9 @@ function messageToAgent({ to, message }: Members): Read<AgentStartCall> {
 /** The tools of each of the five kinds of call, each with the reading of its arguments. Any other tool makes none of the five. */
 const TOOLS: { readonly [Kind in Call["kind"]]: Readonly<Record<string, (input: Members) => Read<CallOf<Kind>>>> } = {
   "shell-command": {
-    Bash: ({ command, run_in_background: background, timeout }) => shellCommand(command, background === true, timeout),
+    Bash: ({ command, run_in_background: background, [TIME_LIMIT_FIELD.Bash]: limit }) => shellCommand(command, background === true, limit),
     // It always runs beside the turn.
-    Monitor: ({ command, timeout_ms: timeout }) => shellCommand(command, true, timeout),
+    Monitor: ({ command, [TIME_LIMIT_FIELD.Monitor]: limit }) => shellCommand(command, true, limit),
   },
   "file-write": {
     Write: ({ file_path: path, content }) => fileWrite(path, typeof content === "string" ? { how: "whole", content: { raw: content } } : null),
@@ -97,12 +97,13 @@ function bionicCall(tool: string, input: string): Read<BionicToolCall> {
 
 // ---- what was reported of a call, and what is asked
 
-/** A command that runs on beside the turn has an id in the report. Only a report in the known form, of a command that was not cut off, is of a completed call. */
+/** A command that runs on beside the turn has an id in the report. Only a report in the known form, with no id and of a command that was not cut off, is of a completed call. */
 function shellReport(report: Members | null): ShellReport {
   if (report === null) return "unknown";
   const { stdout, stderr, interrupted, backgroundTaskId: beside } = report;
   if (textOrNull(beside) !== null || interrupted === true) return "not-completed";
-  return typeof stdout === "string" && typeof stderr === "string" && interrupted === false ? "completed" : "unknown";
+  const known = typeof stdout === "string" && typeof stderr === "string" && interrupted === false && (beside === undefined || beside === null);
+  return known ? "completed" : "unknown";
 }
 function endedCall(tool: string, input: string, response: string): Read<EndedCall> {
   const report = objectIn(response);
