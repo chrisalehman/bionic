@@ -49,11 +49,16 @@ function decision(event: ClaudeCodeEvent, { decision: is, reasons }: Outcome): W
   throw new Error(`${event} cannot carry "${is}"`);
 }
 
+/** The argument in which each tool that runs a shell command takes its time limit, in milliseconds. It is read and written by this one table. */
+export const TIME_LIMIT_FIELD = { Bash: "timeout", Monitor: "timeout_ms" } as const;
+const takesTimeLimit = (tool: unknown): tool is keyof typeof TIME_LIMIT_FIELD => typeof tool === "string" && Object.hasOwn(TIME_LIMIT_FIELD, tool);
+
 /** The call's input with its time limit alone changed. Claude Code puts it in place of the whole input, and a call it does not decide on still asks as it would have. */
-function withTimeLimit(input: unknown, timeout: number): Json {
+function withTimeLimit({ tool_name: tool, tool_input: input }: Readonly<Record<string, unknown>>, limitMs: number): Json {
+  if (!takesTimeLimit(tool)) throw new Error("the call has no time limit to raise");
   const read = typeof input === "string" ? readJson(input) : null;
   if (read?.ok !== true || !isObject(read.value)) throw new Error("the call whose time limit was raised has no input");
-  return { ...read.value, timeout };
+  return { ...read.value, [TIME_LIMIT_FIELD[tool]]: limitMs };
 }
 
 /** `given` is what the event's entrance was called with. An answer that says nothing is an empty object, which is "no objection". */
@@ -63,7 +68,7 @@ export function writeAnswer(name: EventName, outcome: Outcome, given: Readonly<R
   const own: Part = {
     ...among,
     ...(outcome.context.length === 0 ? {} : { additionalContext: paragraphs(outcome.context) }),
-    ...(outcome.raisedTimeLimitMs === null ? {} : { updatedInput: withTimeLimit(given["tool_input"], outcome.raisedTimeLimitMs) }),
+    ...(outcome.raisedTimeLimitMs === null ? {} : { updatedInput: withTimeLimit(given, outcome.raisedTimeLimitMs) }),
   };
   return jsonLine({
     ...beside,

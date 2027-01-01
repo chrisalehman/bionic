@@ -61,7 +61,7 @@ function answerOf(pair: Pair): FullAnswer {
   const of = (kind: Kind): readonly string[] => WORDS.filter((_, i) => pair[i] === kind);
   return { ...SILENT, refusals: refusals(...of("refuses")), questions: questions(...of("asks")), context: context(...of("tells")), raisedTimeLimitMs: LIMITS.findLast((_, i) => pair[i] === "changes") ?? null };
 }
-const ours = (pair: Pair, fault: Partial<FullAnswer> = {}): Seen => seen(writeAnswer("before-shell-command", join({ ...answerOf(pair), ...fault }), { tool_input: JSON.stringify(INPUT) }));
+const ours = (pair: Pair, fault: Partial<FullAnswer> = {}): Seen => seen(writeAnswer("before-shell-command", join({ ...answerOf(pair), ...fault }), { tool_name: "Bash", tool_input: JSON.stringify(INPUT) }));
 
 describe("JOIN", () => {
   comparison<Pair, Seen>({
