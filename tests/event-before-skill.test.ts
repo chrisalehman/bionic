@@ -1,26 +1,35 @@
 // The activation of a session by bionic's main skill, used as a skill or typed as a command page, from end to end: which pages activate,
-// what the principal is shown, and that the page does not open where the activation could not be recorded. Each case is put to the plugin
+// what the principal is shown, what a newly active session is told of the project's open runs, and that the page does not open where the
+// activation could not be recorded. Each case is put to the plugin
 // as it ships, through the stub, and to the released shell, whose answer stands beside ours.
 import "./preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { answerEntrance, readEvent } from "../payload/ts/claude-code/events-in.ts";
-import { timestampAt } from "../payload/ts/core/time.ts";
+import { fixedName } from "../payload/ts/core/ids.ts";
+import { type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
 import { BIONIC_VERSION } from "../payload/ts/core/version.ts";
 import { HANDLERS } from "../payload/ts/events/handlers.ts";
 import { deadlineOf } from "../payload/ts/events/table.ts";
-import { read } from "../payload/ts/formats/format.ts";
+import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
+import { type Place, read, write } from "../payload/ts/formats/format.ts";
+import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { wordingOfMessage } from "../payload/ts/messages/message.ts";
 import { wordingOfRule } from "../payload/ts/messages/rule.ts";
+import { idsKept, tried } from "../payload/ts/operations/kept.ts";
+import { runsOf } from "../payload/ts/operations/runs.ts";
 import { type Clock, clock } from "../payload/ts/system/clock.ts";
+import { ownIdentity } from "../payload/ts/system/processes.ts";
+import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { type Answer as Compared, shellAnswers } from "./compare/tool.ts";
+import { idOf } from "./formats/samples.ts";
 import { session, SHIPPED, storeOf, type World, world } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
 import { handedOver, SAMPLES } from "./support/listed-event.ts";
-import { keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
+import { CORE, keepLines, keptAt, lineOf } from "./support/recorded-session.ts";
 import { valueOf } from "./support/value-of.ts";
 
 type Way = "skill" | "page";
@@ -199,6 +208,147 @@ describe("where the activation cannot be recorded", () => {
   }
 });
 
+const DAY = 86_400;
+const ago = (seconds: number): Timestamp => valueOf(timestampAt(Math.floor(Date.now() / 1000) - seconds));
+interface Run {
+  /** The session that directs it. Left out, none does. */
+  readonly by?: string;
+  /** How long ago it began, in seconds. */
+  readonly began?: number;
+  /** How long ago a step was taken in it. Left out, its record holds nothing of a later time than its beginning. */
+  readonly last?: number;
+  readonly closed?: boolean;
+}
+function keepRun(where: World, name: string, { by, began = 900, last, closed = false }: Run = {}): void {
+  const head = { core: CORE, session: idOf("session", by ?? "who-began-it") };
+  const begun = keptAt(where, runBegun.place, { run: name });
+  mkdirSync(dirname(begun), { recursive: true, mode: 0o700 });
+  writeFileSync(begun, write(runBegun, { ...head, at: ago(began), bionic: "3.0.0", plan: join(where.project, `${name}.plan.md`), project: where.project, recordFolder: join(where.project, "record"), beginsAgain: false }));
+  const entries: readonly (readonly [number, RunEntry["entry"]])[] = [
+    ...(by === undefined ? [] : [[began, { kind: "orchestrator-named", session: idOf("session", by), direction: { how: "typed-command", said: "begin" } }] as const]),
+    ...(last === undefined ? [] : [[last, { kind: "step-taken", step: 1 }] as const]),
+    ...(closed ? [[last ?? began, { kind: "run-closed", how: "finished", reason: null }] as const] : []),
+  ];
+  const lines = entries.map(([at, entry]) => `\n${write(runRecord, { ...head, at: ago(at), call: null, override: null, entry })}`);
+  writeFileSync(keptAt(where, runRecord.place, { run: name }), lines.join(""));
+}
+const damage = (where: World, run: string): void => writeFileSync(keptAt(where, runRecord.place, { run }), "{}\n");
+/** A session whose last entry was made by a core that runs: the test's own process. Its first was made by one that is gone. */
+async function keepLiving(where: World, of: string): Promise<void> {
+  const core = valueOf(await ownIdentity(deadlineIn(5000)));
+  keepLines(where, [lineOf(ago(900), activated(MAIN), of), write(sessionRecord, { at: ago(5), core, session: idOf("session", of), call: null, override: null, entry: { kind: "turn-started", turn: 1 } })], of);
+}
+const openRuns = (named: readonly string[], held: readonly string[] = [], open = named.length): string =>
+  wordingOfRule({ rule: "open-runs-are-told", facts: { active: true, open, named, held } });
+const notRead = (...runs: readonly string[]): string => wordingOfMessage({ message: "runs-not-read", facts: { runs } });
+
+describe("the open runs of the project", () => {
+  /** What a session that is not active yet hears in this world as it uses the main skill, and hears as it uses it again. */
+  async function heardIn(where: World, way: Way = "skill"): Promise<{ readonly first: readonly unknown[]; readonly then: readonly unknown[]; readonly context: readonly string[] }> {
+    await using newly = session(SHIPPED, { session: "newly" }, where);
+    const first = await open(way, newly.session, MAIN, newly);
+    return { first: told(first), then: told(await open(way, newly.session, MAIN, newly)), context: first.context };
+  }
+  /** The page opens, the version is shown, and the session is told this. */
+  const opensWith = (way: Way, ...context: readonly string[]): readonly unknown[] => [answered(way), "none", [], context, [VERSION_LINE], null];
+
+  for (const way of WAYS) {
+    test(`a newly active session is told of them, and is told once: the ${way}`, async () => {
+      const where = world();
+      keepRun(where, "wave-1");
+      const { first, then } = await heardIn(where, way);
+      expect(first).toEqual(opensWith(way, openRuns(["wave-1"])));
+      expect(then).toEqual(opens(way, VERSION_LINE));
+      expect(kept("newly", where)?.map(({ entry }) => entry.kind)).toEqual(["session-activated"]);
+    });
+    test(`a page that does not open tells of none: the ${way}`, async () => {
+      const where = world();
+      keepRun(where, "wave-1");
+      keepLines(where, ["{}\n"], "newly");
+      expect((await heardIn(where, way)).first).toEqual(refused(way, MAIN, "sessions/newly/record.jsonl is damaged at line 2"));
+    });
+  }
+  test("one that a living session directs is told of as held, and one whose session's core is gone is not", async () => {
+    const where = world();
+    await keepLiving(where, "lives");
+    keepLines(where, [lineOf(ago(900), activated(MAIN), "gone")], "gone");
+    keepRun(where, "of-the-living", { by: "lives", last: 30 });
+    keepRun(where, "of-the-gone", { by: "gone", last: 20 });
+    keepRun(where, "of-the-unknown", { by: "left-no-record", last: 10 });
+    expect((await heardIn(where)).context).toEqual([openRuns(["of-the-unknown", "of-the-gone", "of-the-living"], ["of-the-living"])]);
+  });
+  test("those of the last seven days are named, latest first by the last entry, the others counted, and a closed one is not told of", async () => {
+    const where = world();
+    keepRun(where, "b-early", { began: 20 * DAY, last: 2 * DAY });
+    keepRun(where, "a-late", { began: 10 * DAY, last: DAY });
+    keepRun(where, "c-begun", { began: 60 });
+    keepRun(where, "d-quiet", { began: 20 * DAY, last: 8 * DAY });
+    keepRun(where, "e-closed", { closed: true });
+    expect((await heardIn(where)).context).toEqual([openRuns(["c-begun", "a-late", "b-early"], [], 4)]);
+  });
+  test("where only closed ones are, nothing is told", async () => {
+    const where = world();
+    keepRun(where, "closed", { closed: true });
+    expect((await heardIn(where)).first).toEqual(opens("skill", VERSION_LINE));
+  });
+  test("one that cannot be read is named after those that could, and the session is active", async () => {
+    const where = world();
+    for (const run of ["a-damaged", "b-whole", "c-damaged"]) keepRun(where, run);
+    for (const run of ["a-damaged", "c-damaged"]) damage(where, run);
+    const said = notRead("runs/a-damaged/record.jsonl is damaged at line 1", "runs/c-damaged/record.jsonl is damaged at line 1");
+    expect((await heardIn(where)).first).toEqual(opensWith("skill", `${openRuns(["b-whole"])}\n\n${said}`));
+    expect(kept("newly", where)).toHaveLength(1);
+  });
+  test("where the runs cannot be listed, that is told, and the session is active", async () => {
+    const where = world();
+    keepRun(where, "wave-1");
+    const runs = dirname(dirname(keptAt(where, runRecord.place, { run: "wave-1" })));
+    chmodSync(runs, 0);
+    expect((await heardIn(where)).first).toEqual(opensWith("skill", notRead("the runs of the project could not be listed: EACCES")));
+    chmodSync(runs, 0o700);
+    expect(kept("newly", where)).toHaveLength(1);
+  });
+  test("the line on those not read names each up to eight, counts the rest and says what to do", () => {
+    const many = Array.from({ length: 11 }, (_, at) => `run ${at}`);
+    expect(notRead(...many.slice(0, 8))).toContain(": run 0; run 1; run 2; run 3; run 4; run 5; run 6; run 7. Tell the principal");
+    expect(notRead(...many)).toContain("run 7; and 3 more. Tell the principal before you begin a run or resume one.");
+    expect(notRead(...many)).not.toContain("run 8");
+  });
+});
+
+describe("the runs of a project, as they are gathered", () => {
+  test("each is given with its state and the moment of its last entry, or of its beginning", async () => {
+    const where = world();
+    keepRun(where, "b-closed", { by: "s1", began: 500, last: 100, closed: true });
+    keepRun(where, "a-begun", { began: 400 });
+    const { runs, unread } = await runsOf(await storeOf(where));
+    expect(unread).toEqual([]);
+    expect(runs.map(({ run, orchestrator, closed }) => [run as string, orchestrator as string | null, closed !== null])).toEqual([["a-begun", null, false], ["b-closed", "s1", true]]);
+    const [begun, closed] = runs.map(({ lastEntryAt }) => Date.parse(lastEntryAt));
+    expect((closed ?? 0) - (begun ?? 0)).toBeWithin(298_000, 303_000);
+  });
+  test("a folder in which no run was begun, and one whose name is no run's, are none", async () => {
+    const where = world();
+    expect(await runsOf(await storeOf(where))).toEqual({ runs: [], unread: [] });
+    keepRun(where, "begun");
+    for (const name of ["not-begun", "no run"]) mkdirSync(dirname(keptAt(where, runRecord.place, { run: name })), { recursive: true });
+    const store = await storeOf(where);
+    expect<readonly string[]>(await idsKept(runBegun.place, store)).toEqual(["begun", "not-begun"]);
+    const { runs, unread } = await runsOf(store);
+    expect([runs.map(({ run }) => run as string), unread]).toEqual([["begun"], []]);
+  });
+  test("a place in which no id stands has none to list", async () => {
+    const none: Place<never> = { ...runBegun.place, names: [fixedName("runs")] };
+    const store = await storeOf(world());
+    expect(idsKept(none, store)).rejects.toThrow("no id stands in this place");
+  });
+  test("a reading that fails gives its reason in words, and one that does not gives its value", async () => {
+    expect<unknown>(await tried(Promise.resolve(7))).toEqual({ ok: true, value: 7 });
+    expect<unknown>(await tried(Promise.reject(new Error("unread")))).toEqual({ ok: false, error: "unread" });
+    expect<unknown>(await tried(Promise.reject("thrown as text"))).toEqual({ ok: false, error: "thrown as text" });
+  });
+});
+
 describe("beside the shell", () => {
   interface Case {
     readonly way: Way;
@@ -237,6 +387,71 @@ describe("beside the shell", () => {
       const heard = await open(way, of, page);
       const ours: Did = { active: kept(of) !== null, version: heard.notices.includes(VERSION_LINE), stops: heard.decision !== "none" };
       expect((await shell())[at]).toMatchObject({ input: made, value: ours });
+    }, 400_000);
+  });
+  /** How many open runs the project has, and who directs the first. */
+  interface Runs {
+    readonly open: 0 | 1 | 2;
+    readonly heldBy: "nobody" | "a session that is gone" | "a living session";
+  }
+  /** What a session that is newly active hears of a held run, and whether it directs one afterwards. */
+  type Left = { readonly toldOfHeld: boolean; readonly takesUp: boolean };
+  const HOLDER = "0aaaaaaa-1111-4222-8333-444455556666";
+  /** Here no run is chosen for a session: where the shell binds the one that no living session holds, the session is told of it. */
+  const RUNS: readonly (Runs & { readonly shell: Left })[] = [
+    { open: 0, heldBy: "nobody", shell: { toldOfHeld: false, takesUp: false } },
+    { open: 1, heldBy: "nobody", shell: { toldOfHeld: false, takesUp: true } },
+    { open: 1, heldBy: "a session that is gone", shell: { toldOfHeld: false, takesUp: true } },
+    { open: 1, heldBy: "a living session", shell: { toldOfHeld: true, takesUp: false } },
+    { open: 2, heldBy: "nobody", shell: { toldOfHeld: false, takesUp: false } },
+  ];
+  let left: Promise<readonly Compared<Runs, Left>[]> | undefined;
+  const shellOnRuns = (): Promise<readonly Compared<Runs, Left>[]> => (left ??= shellAnswers<Runs, Left>({
+    commit: FINAL_BUILD, load: [], inputs: RUNS,
+    ask: `
+      git init -q .
+      page() {
+        local plan="$PWD/.bionic/docs/plans/$1.plan.md" log
+        mkdir -p "\${plan%/*}"
+        printf -- '---\\ncanonical_sdlc_version: 15\\n---\\n' > "$plan"
+        log="$(. "$SHELL_TREE/tests/lib/run-log.sh"; run_log "$plan")" && [ -n "$log" ] || { echo "no log"; return; }
+        mkdir -p "\${log%/*}"
+        printf 'run/v1|ev=step|n=4|at=2026-10-04T00:00:00Z\\n' > "$log"
+      }
+      engage() {
+        jq -nc --arg s "$1" --arg folder "$PWD" '{session_id: $s, cwd: $folder, hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: {skill: "bionic:canonical-sdlc"}, tool_use_id: "toolu_1"}' |
+          env -u CLAUDE_PROJECT_DIR -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CONFIG_DIR bash "$SHELL_TREE/hooks/engage.sh"
+      }
+      plan_of() { sed -n 's/^plan=//p' ".bionic/tmp/engaged-$1.state"; }
+      [ "$1" -lt 1 ] || page wave-1
+      if [ "$2" != nobody ]; then engage ${HOLDER}; echo "holder=$(plan_of ${HOLDER})"; fi
+      if [ "$2" = "a living session" ]; then
+        mkdir -p "$HOME/.claude/sessions"
+        printf '{"pid":%s,"sessionId":"%s","cwd":"%s"}' "$$" ${HOLDER} "$PWD" > "$HOME/.claude/sessions/$$.json"
+      fi
+      [ "$1" -lt 2 ] || page wave-2
+      echo "said=$(engage ${SESSION} | tr '\\n' ' ')"
+      echo "plan=$(plan_of ${SESSION})"`,
+    given: ({ open: runs, heldBy }) => ({ args: [String(runs), heldBy] }),
+    read: ({ out, err }) => {
+      const after = (name: string): string | undefined => out.split("\n").find((line) => line.startsWith(`${name}=`))?.slice(name.length + 1);
+      const [holder, said, plan] = [after("holder"), after("said"), after("plan")];
+      // A holder that did not take the run up, and a session that was never active, would each make a case of nothing.
+      if (said === undefined || plan === undefined || plan === "" || holder === "none" || holder === "" || out.includes("no log")) throw new Error(`the shell did not get that far: ${out}${err}`);
+      return { toldOfHeld: said.includes("is bound to live session"), takesUp: plan !== "none" };
+    },
+  }));
+  RUNS.forEach(({ shell: expected, ...runs }, at) => {
+    test(`${runs.open} open, held by ${runs.heldBy}: a held run is told of as in the shell, and none is taken up`, async () => {
+      expect((await shellOnRuns())[at]?.value).toEqual(expected);
+      const where = world();
+      if (runs.heldBy === "a living session") await keepLiving(where, HOLDER);
+      for (let of = 1; of <= runs.open; of += 1) keepRun(where, `wave-${of}`, of === 1 && runs.heldBy !== "nobody" ? { by: HOLDER } : {});
+      await using newly = session(SHIPPED, { session: "newly" }, where);
+      const { context } = await open("skill", newly.session, MAIN, newly);
+      const names = ["wave-1", "wave-2"].slice(0, runs.open);
+      expect(context).toEqual(runs.open === 0 ? [] : [openRuns(names, expected.toldOfHeld ? ["wave-1"] : [])]);
+      expect(kept("newly", where)?.map(({ entry }) => entry.kind)).toEqual(["session-activated"]);
     }, 400_000);
   });
 });

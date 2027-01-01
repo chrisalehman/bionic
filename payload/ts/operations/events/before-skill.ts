@@ -3,7 +3,7 @@
 import { consult } from "../../core/consult.ts";
 import type { SessionId, ToolCallId } from "../../core/ids.ts";
 import { isMainSkill, noSkillWithoutActivation } from "../../domain/agents/rules.ts";
-import { activate, type Opening, versionLine } from "../activation.ts";
+import { activate, opening, type Opening } from "../activation.ts";
 import type { Working } from "../apply.ts";
 
 const RULES = [noSkillWithoutActivation] as const;
@@ -15,7 +15,8 @@ interface BeforeSkill {
 }
 export async function beforeSkillStart({ session, toolCall, skillStart: { skill: page } }: BeforeSkill, working: Working): Promise<Opening> {
   if (!isMainSkill(page)) return {};
-  const refusals = consult(RULES, { page, kept: await activate({ session, page, toolCall }, working) }, new Set(), "never");
+  const activation = await activate({ session, page, toolCall }, working);
+  const refusals = consult(RULES, { page, kept: activation.kept }, new Set(), "never");
   const [refusal] = refusals;
-  return refusal === undefined ? { notice: versionLine() } : { refusals, notice: { message: "skill-not-loaded", facts: refusal.facts } };
+  return refusal === undefined ? opening(session, activation, working) : { refusals, notice: { message: "skill-not-loaded", facts: refusal.facts } };
 }

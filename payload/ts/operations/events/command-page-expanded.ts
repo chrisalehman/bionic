@@ -3,7 +3,7 @@
 import { consult } from "../../core/consult.ts";
 import type { SessionId } from "../../core/ids.ts";
 import { isMainSkill, noPageWithoutActivation } from "../../domain/agents/rules.ts";
-import { activate, type Opening, versionLine } from "../activation.ts";
+import { activate, opening, type Opening } from "../activation.ts";
 import type { Working } from "../apply.ts";
 
 const RULES = [noPageWithoutActivation] as const;
@@ -15,6 +15,7 @@ interface AtPage {
 /** The harness shows the principal the reason of a page that is refused, so nothing else is said of it. */
 export async function atCommandPage({ session, commandPage: { name: page } }: AtPage, working: Working): Promise<Opening> {
   if (!isMainSkill(page)) return {};
-  const refusals = consult(RULES, { page, kept: await activate({ session, page, toolCall: null }, working) }, new Set(), "never");
-  return refusals.length > 0 ? { refusals } : { notice: versionLine() };
+  const activation = await activate({ session, page, toolCall: null }, working);
+  const refusals = consult(RULES, { page, kept: activation.kept }, new Set(), "never");
+  return refusals.length > 0 ? { refusals } : opening(session, activation, working);
 }
