@@ -8,7 +8,7 @@ import { consult, type NamesIn } from "../payload/ts/core/consult.ts";
 import { type AgentId, fixedName, type FixedName, type Id, type IdRefusal, type OwnedPath, type OwningFolder, parseId, type ProcessIdentity, type SessionId, type TaskId } from "../payload/ts/core/ids.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, tells } from "../payload/ts/core/rule.ts";
-import { civil, parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
+import { civil, CYCLE, dayOf, parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
 
 /** The value of a result a case is built from. A case built from an error is a fault of this file. */
 function valueOf<T>(result: Result<T, unknown>): T {
@@ -326,6 +326,15 @@ describe("TIMESTAMPS", () => {
       return String(dates[i]) !== String([date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()]);
     });
     expect(wrong.slice(0, 3)).toEqual([]);
+    expect(days.filter((day, i) => dayOf(...(dates[i] ?? [0, 0, 0])) !== day).slice(0, 3)).toEqual([]);
+  });
+
+  test("each month of 400 years begins on its day, and every later one 400 years on", () => {
+    const months = Array.from({ length: 4_800 }, (_, i) => [1900 + Math.floor(i / 12), (i % 12) + 1] as const);
+    const wrong = months.filter(([year, month]) => dayOf(year, month, 1) !== Date.UTC(year, month - 1, 1) / 86_400_000 || dayOf(year + 400, month, 1) !== dayOf(year, month, 1) + CYCLE);
+    expect(wrong.slice(0, 3)).toEqual([]);
+    // A rule of a time zone counts a day past the end of January, which is one of February.
+    expect([dayOf(1970, 1, 1), dayOf(1970, 1, 59), dayOf(2024, 2, 30)]).toEqual([0, 58, dayOf(2024, 3, 1)]);
   });
 
   test("a part of a second belongs to the second it falls in, before 1970 too", () => {
