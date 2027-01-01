@@ -2,6 +2,7 @@
 // and whatever of what it needs is missing. A core that ended would leave Claude with no reason for a blocked call, and Claude Code
 // with a failed start that it does not try again for a while. So this one goes on, and answers with the one sentence that says what is wrong.
 import { failed, type Result, succeeded } from "../core/result.ts";
+import { BIONIC_VERSION } from "../core/version.ts";
 import { undecided } from "../events/outcome.ts";
 import { EVENT_NAMES, isEventName } from "../events/table.ts";
 import { type CannotRun, wordingOfCannotRun } from "../messages/cannot-run.ts";
@@ -14,9 +15,6 @@ import { type Answer, type IncomingCall, type Offered, serve, type Service } fro
 const OLDEST_CLAUDE_CODE = "2.1.328";
 /** What is sent as a version may be any text, and only one in this form is compared or repeated. */
 const VERSION = /^\d{1,9}(?:\.\d{1,9}){2}(?:[-+][\w.+-]{1,40})?$/;
-
-/** bionic's own version, which the plugin's declaration carries too once it is released. */
-const BIONIC = "3.0.0";
 
 /** The rest of the program: what it offers, and how it answers or what it needs and does not have. */
 export interface Program {
@@ -54,7 +52,7 @@ export async function serveClaudeCode(load: () => Promise<Program>): Promise<voi
   });
   try {
     await serve(process.stdin, (line) => { process.stdout.write(line); }, clock, {
-      version: BIONIC,
+      version: BIONIC_VERSION,
       opened: (version) => { harness = version !== null && VERSION.test(version) ? version : null; },
       // Each tool is offered where it is known, also by a core that will refuse its call, so that Claude reads why.
       offered: async () => {

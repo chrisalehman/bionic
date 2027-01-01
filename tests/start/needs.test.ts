@@ -10,7 +10,7 @@ import { reported } from "../support/listed-event.ts";
 import { modeOf } from "../support/mode-of.ts";
 import { instead, planted, session, SHIPPED, world } from "./planted.ts";
 
-const GUARD = "before-shell-command";
+const GUARD = "before-file-write";
 const needsNewer = (version: string): string => `bionic cannot run, because this is Claude Code ${version} and it needs 2.1.328 or later: ask the user to update Claude Code and then to start it again.`;
 const NOT_SAID = "bionic cannot run, because Claude Code did not say which version it is and it needs 2.1.328 or later: ask the user to update Claude Code and then to start it again.";
 /** What a core that runs says at the guardrail until its handler is written. */
