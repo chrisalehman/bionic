@@ -74,9 +74,11 @@ export function amendmentOf({ approved, found, isTest }: ChangedPlan): PlanAmend
   const [held, holds] = [holdsOf(before), holdsOf(now)];
   /** The task may start without something the principal approved that it waits for. */
   const isLetGo = (id: TaskId): boolean => (held.get(id) ?? []).some((one) => !(holds.get(id) ?? []).some((other) => isSame(one, other)));
+  /** One that could not be read has no id to name it by, and is gone all the same. */
+  const isOneGone = [...was.keys()].some((id) => !is.has(id));
   return {
     approved: approved.digest, found: found.digest, added, changed, removed, settings,
-    asksApproval: settings.length > 0 || removed.length > 0 || [...added, ...changed].some(changesTheRelease) || ids.some(isLetGo),
+    asksApproval: settings.length > 0 || isOneGone || [...added, ...changed].some(changesTheRelease) || ids.some(isLetGo),
   };
 }
 

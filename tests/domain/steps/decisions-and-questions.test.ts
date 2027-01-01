@@ -636,6 +636,7 @@ describe("amendment-of-a-plan", () => {
     // What a task waited for that could not be read is not known, so neither is whether it still does.
     const both = planText([], ["T1", "Dig the pond", "30", "src/pond.ts, src/water.ts"], FILL);
     expect(amendment(both, both.replace("| build | Fill", "| bild | Fill"))).toMatchObject({ changed: ["T2"], added: [], asksApproval: true });
+    expect(amendment(planText([], DIG), unread([]))).toMatchObject({ changed: [], added: [], asksApproval: true });
     expect(amendment(unread(["walk: required"]), unread([]))).toMatchObject({ changed: [], removed: [], added: [] });
   });
 });
