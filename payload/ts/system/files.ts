@@ -28,7 +28,8 @@ export async function readText(path: string): Promise<Result<string | null, Unre
 
 // ---- writing
 
-const FILE = 0o600;
+/** The mode of a file its owner alone may read. */
+export const OWNERS_FILE = 0o600;
 const FOLDER = 0o700;
 
 /** A file that was not written. The one that was there stands as it stood. */
@@ -38,11 +39,25 @@ export interface Unwritten {
 }
 
 /**
+ * Writes a new file whole beside a path, under a name nothing has, and hands it over to be put in place there. So nobody meets a
+ * file half written. Nothing of it stays under that name, unless the process is ended meanwhile.
+ */
+export async function throughFreshFile(path: string, content: string | Uint8Array, mode: number, putInPlace: (fresh: string) => Promise<void>): Promise<void> {
+  const fresh = `${path}.${randomUUID()}`;
+  try {
+    await writeFile(fresh, content, { flag: "wx", mode: OWNERS_FILE });
+    await chmod(fresh, mode);
+    await putInPlace(fresh);
+  } finally {
+    await whereThere(fresh, unlink);
+  }
+}
+
+/**
  * Puts a file in place whole: a reader meets the old one or the new one. A link at the path stays, and the file it points at is
  * replaced. A file its owner may not write is refused, though the system would allow it: that is a person's way to keep programs out.
  */
 export async function replaceFile(path: string, content: string | Uint8Array): Promise<Result<"written", Unwritten>> {
-  let fresh: string | null = null;
   try {
     const there = standing(path);
     if (!there.ok) return there;
@@ -50,14 +65,9 @@ export async function replaceFile(path: string, content: string | Uint8Array): P
     const before = there.value === null ? null : await stat(target);
     if (before?.isFile() === false) return failed({ path, code: "not-a-file" });
     if (before !== null) await access(target, constants.W_OK);
-
-    fresh = `${target}.${randomUUID()}`;
-    await writeFile(fresh, content, { flag: "wx", mode: FILE });
-    await chmod(fresh, before === null ? FILE : before.mode & 0o7777);
-    await rename(fresh, target);
+    await throughFreshFile(target, content, before === null ? OWNERS_FILE : before.mode & 0o7777, (fresh) => rename(fresh, target));
     return succeeded("written");
   } catch (error) {
-    if (fresh !== null) await whereThere(fresh, unlink);
     return failed({ path, code: codeOf(error) });
   }
 }

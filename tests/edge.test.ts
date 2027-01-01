@@ -9,7 +9,7 @@ import { LIMITS } from "../payload/ts/claude-code/limits.ts";
 import { type Answer, type IncomingCall, type Offered, readJson, serve, type Service } from "../payload/ts/claude-code/protocol.ts";
 import { parseId } from "../payload/ts/core/ids.ts";
 import { ROOT } from "../tools/ts/sandbox.ts";
-import { sources } from "./shape/sources.ts";
+import { code, sources } from "./shape/sources.ts";
 
 /** The test runner's and the language's own, which have no type for what they give back. */
 const matching: (pattern: RegExp) => unknown = expect.stringMatching;
@@ -131,7 +131,7 @@ async function up(talk: Conversation, id = "still-up"): Promise<void> {
 
 /** The files whose code, its comments left out, holds the form. */
 const found = (files: ReadonlyMap<string, string>, form: RegExp): readonly string[] =>
-  [...files].filter(([path, text]) => form.test(text.split("\n").filter((one) => !/^\s*(\/\/|\/?\*)/.test(one)).join("\n"))).map(([path]) => path);
+  [...files].filter(([path, text]) => form.test(code(text))).map(([path]) => path);
 
 describe("EDGE", () => {
   const ID = "toolu_01R34vKffTDHffotQY4CPKLP";
