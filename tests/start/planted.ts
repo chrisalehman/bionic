@@ -2,8 +2,11 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { succeeded } from "../../payload/ts/core/result.ts";
+import { makeStore, type Store } from "../../payload/ts/system/store.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { type ClaudeCode, claudeCode, type Setting } from "../stub/claude-code.ts";
+import { valueOf } from "../support/value-of.ts";
 
 export const SHIPPED = join(ROOT, "payload");
 
@@ -45,3 +48,6 @@ export function world(): World {
 export function session(plugin: string = SHIPPED, setting: Partial<Setting> = {}, { project, claudeHome }: World = world()): ClaudeCode {
   return claudeCode({ plugin, project, ...setting, env: { PATH: WITH_BUN, CLAUDE_CONFIG_DIR: claudeHome, ...setting.env } });
 }
+
+/** The store of a world, for a test that looks into it or hands it to a part of the program. */
+export const storeOf = async ({ project, git, claudeHome }: World): Promise<Store> => valueOf(await makeStore({ folder: project, gitFolder: succeeded(git), claudeHome }));

@@ -7,12 +7,16 @@ import type { FullAnswer } from "../../payload/ts/events/handler.ts";
 import { HANDLERS } from "../../payload/ts/events/handlers.ts";
 import { deadlineOf, EVENT_NAMES, type EventName, TABLE } from "../../payload/ts/events/table.ts";
 import { clock as machine, type Clock } from "../../payload/ts/system/clock.ts";
+import type { Store } from "../../payload/ts/system/store.ts";
+import { storeOf, world } from "../start/planted.ts";
 import { handedOver, SAMPLES } from "../support/listed-event.ts";
 import { context, plantedProgram, refusals, SILENT } from "../support/planted-rules.ts";
 
 let program: Awaited<ReturnType<typeof plantedProgram>>;
+let store: Store;
 beforeAll(async () => {
   program = await plantedProgram();
+  store = await storeOf(world());
 });
 
 /** A clock that moves only when the test moves it. `compute` moves it the way a long computation does, in which no timer can fire. */
@@ -49,7 +53,7 @@ type ShellHandler = (typeof HANDLERS)[typeof SHELL];
 
 /** Answers the event before a shell command, by a handler of the test's. */
 function begin(handler: ShellHandler, clock: Clock, unwanted = new AbortController().signal): Promise<Answer | null> {
-  return program.answerEntrance({ tool: SHELL, arguments: handedOver(SHELL, SAMPLES[SHELL]), id: null }, { ...HANDLERS, [SHELL]: handler }, clock, unwanted);
+  return program.answerEntrance({ tool: SHELL, arguments: handedOver(SHELL, SAMPLES[SHELL]), id: null }, { ...HANDLERS, [SHELL]: handler }, { clock, store }, unwanted);
 }
 interface Said {
   readonly hookSpecificOutput?: { readonly permissionDecision?: string; readonly permissionDecisionReason?: string; readonly additionalContext?: string };
@@ -193,7 +197,7 @@ describe("LATE", () => {
     const silent: string[] = [];
     for (const name of EVENT_NAMES) {
       const clock = testClock();
-      const answer = program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, handlers, clock, new AbortController().signal);
+      const answer = program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, handlers, { clock, store }, new AbortController().signal);
       await settled();
       clock.move(deadlineOf(name));
       const text = (await answer)?.text ?? "";
@@ -207,12 +211,14 @@ describe("LATE", () => {
   });
 
   test("until its handler is written, a closed event refuses and says so, and an open one says nothing", async () => {
+    // Of a closed event whose handler is written, the sample breaks no rule.
+    const written: readonly EventName[] = ["before-shell-command", "before-bionic-tool"];
     const said: string[] = [];
     for (const name of EVENT_NAMES) {
-      const answer = await program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, HANDLERS, testClock(), new AbortController().signal);
+      const answer = await program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, HANDLERS, { clock: testClock(), store }, new AbortController().signal);
       const text = answer?.text ?? "";
       said.push(text === "{}" ? "nothing" : text.includes(`\\"${name}\\" is not built yet`) ? "refused" : text);
     }
-    expect(said).toEqual(EVENT_NAMES.map((name) => (TABLE[name].closed ? "refused" : "nothing")));
+    expect(said).toEqual(EVENT_NAMES.map((name) => (TABLE[name].closed && !written.includes(name) ? "refused" : "nothing")));
   });
 });

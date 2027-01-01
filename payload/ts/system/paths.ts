@@ -1,7 +1,7 @@
 // What stands at a path, as the file system says and not by the path's text. "Nothing is there" is a value, and "it could not
 // be told" is an error, so no caller takes the second for the first.
-import { lstatSync, readFileSync, realpathSync, type Stats } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { lstatSync, readFileSync, readlinkSync, realpathSync, type Stats } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { failed, type Result, succeeded } from "../core/result.ts";
 
 export interface Unread {
@@ -37,15 +37,62 @@ function absentOr(path: string, error: unknown): Result<null, Unread> {
   return code === "ENOENT" ? succeeded(null) : failed({ path, code });
 }
 
-/** Where a path leads, every link followed. What is not there is taken as written, behind the deepest folder that is. */
+/**
+ * Where a path leads, every link followed, also one to what is not there, since a write through it makes the file it names. What is
+ * not there is taken as written, behind the deepest folder that is.
+ */
 export function resolved(path: string): Result<string, Unread> {
+  const end = walked(path);
+  return end.ok ? asOnDisk(end.value) : failed({ path, code: end.error.code });
+}
+
+/**
+ * How many links one path may go through, the system's own limit being as low. It is counted over the whole path: links may name each
+ * other in a circle, or each the next one twice, and where what they name is not there the system does not say so.
+ */
+const MOST_LINKS = 40;
+
+/** Where the names of a path lead, taken one by one. What a link says is taken before the names behind it, so each name is read once. */
+function walked(path: string): Result<string, Unread> {
+  const left = namesOf(path);
+  let at = isAbsolute(path) ? "/" : process.cwd();
+  let links = 0;
+  for (let name = left.pop(); name !== undefined; name = left.pop()) {
+    const next = join(at, name);
+    const link = linkAt(next);
+    if (!link.ok) return link;
+    if (link.value === null) {
+      at = next;
+      continue;
+    }
+    links += 1;
+    if (links > MOST_LINKS) return failed({ path: next, code: "ELOOP" });
+    if (isAbsolute(link.value)) at = "/";
+    left.push(...namesOf(link.value));
+  }
+  return succeeded(at);
+}
+/** The names of a path, the first one last. */
+const namesOf = (path: string): string[] => path.split("/").toReversed();
+
+/** A path with no link on it, by the names the disk has for what is there. */
+function asOnDisk(path: string): Result<string, Unread> {
   try {
     return succeeded(realpathSync.native(path));
   } catch (error) {
     const [code, above] = [codeOf(error), dirname(path)];
     if (code !== "ENOENT" || above === path) return failed({ path, code });
-    const place = resolved(above);
+    const place = asOnDisk(above);
     return place.ok ? succeeded(join(place.value, basename(path))) : place;
+  }
+}
+
+/** What a link says, word for word, or null where no link stands. */
+function linkAt(path: string): Result<string | null, Unread> {
+  try {
+    return succeeded(readlinkSync(path));
+  } catch (error) {
+    return codeOf(error) === "EINVAL" ? succeeded(null) : absentOr(path, error);
   }
 }
 
@@ -54,16 +101,59 @@ export function isSame(a: Stats, b: Stats): boolean {
   return a.dev === b.dev && a.ino === b.ino;
 }
 
-/** Whether `path` is the folder or lies in it: by name, or because a folder above it is the same one under another name. Both are resolved paths. */
+/**
+ * Whether `path` is the folder or lies in it: by name, or because a folder above it is the same one under another name. A folder that is
+ * not there would hold what lies behind the same names in the same folder. Both are resolved paths.
+ */
 export function holds(folder: string, path: string): boolean {
   if (path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`)) return true;
   const known = standing(folder);
-  if (!known.ok || known.value === null) return false;
+  if (!known.ok) return false;
+  if (known.value === null) return wouldHold(folder, path);
   for (let at = path; at !== dirname(at); at = dirname(at)) {
     const one = standing(at);
     if (one.ok && one.value !== null && isSame(one.value, known.value)) return true;
   }
   return false;
+}
+
+function wouldHold(folder: string, path: string): boolean {
+  const [one, other] = [deepest(folder), deepest(path)];
+  if (one === null || other === null || !isSame(one.facts, other.facts)) return false;
+  const folds = ignoresCase(one.at);
+  return one.missing.every((name, i) => {
+    const same = other.missing[i];
+    return same !== undefined && (same === name || (folds && inOneCase(same) === inOneCase(name)));
+  });
+}
+
+interface Deepest {
+  readonly at: string;
+  readonly facts: Stats;
+  /** The names from there on. */
+  readonly missing: readonly string[];
+}
+/** The deepest folder on the way to a path that is there, or null where that could not be told. */
+function deepest(path: string, missing: readonly string[] = []): Deepest | null {
+  const one = standing(path);
+  if (!one.ok) return null;
+  return one.value === null ? deepest(dirname(path), [basename(path), ...missing]) : { at: path, facts: one.value, missing };
+}
+
+/** As a disk that ignores case compares names. By way of the capitals, since `ſ` is such a case of `s`. */
+const inOneCase = (name: string): string => name.toUpperCase().toLowerCase();
+
+/**
+ * Whether the disk takes two cases of a name for one, by the nearest folder whose name has a letter to ask with. Where none has, it is
+ * taken to, so that what may be one place is not called two.
+ */
+function ignoresCase(folder: string): boolean {
+  const [above, name] = [dirname(folder), basename(folder)];
+  if (above === folder) return true;
+  const other = name.replace(/[a-z]/gi, (letter) => (letter === letter.toLowerCase() ? letter.toUpperCase() : letter.toLowerCase()));
+  if (other === name) return ignoresCase(above);
+  const [one, same] = [standing(folder), standing(join(above, other))];
+  return one.ok && same.ok && one.value !== null && same.value !== null && isSame(one.value, same.value);
 }
 
 // ---- whose folder is git's
@@ -142,11 +232,13 @@ export function gitFolderAt(folder: string): Result<string | null, Unread> {
 
 /** What `.git` is or leads to: a folder, or a file with the folder's place in it, from the folder the file stands in. */
 function ownGitFolder(folder: string): Result<string, Unread> {
-  const real = resolved(join(folder, ".git"));
+  const named = join(folder, ".git");
+  const real = resolved(named);
   if (!real.ok) return real;
   const there = standing(real.value);
   if (!there.ok) return there;
-  if (there.value?.isDirectory() === true) return real;
+  if (there.value === null) return failed({ path: named, code: NOT_GIT });
+  if (there.value.isDirectory()) return real;
   const line = lineIn(real.value);
   if (!line.ok) return line;
   const place = /^gitdir: (.+)$/s.exec(line.value ?? "")?.[1];
