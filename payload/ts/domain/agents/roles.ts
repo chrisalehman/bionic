@@ -7,6 +7,8 @@ const ROLES = {
   "researcher": "reads", "test-runner": "reads", "auditor": "reads", "critic": "reads",
 } as const satisfies { readonly [One in Role]: One extends ReadOnlyRole ? "reads" : "writes" };
 const isRole = (name: string): name is Role => Object.hasOwn(ROLES, name);
+/** Every role, by its name without the prefix. */
+export const ROLE_NAMES: readonly Role[] = Object.keys(ROLES).filter(isRole);
 
 const PREFIX = "bionic:";
 /** The role of an agent of bionic's, and null for any other agent. */
