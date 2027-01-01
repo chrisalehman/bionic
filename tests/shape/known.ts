@@ -42,9 +42,9 @@ const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/messages/tell/agent-start.ts", name: "lifted", why: "an instruction binds until it is withdrawn" },
   { section: "HARNESS-NAMES", path: "payload/ts/operations/events/before-task-stop.ts", name: "backgroundTaskId", why: "it searches Claude Code's own conversation for the member; the adapter is to hand over the text to look for" },
   { section: "SHELL-STRINGS", path: "payload/ts/domain/landing/check.ts", name: "parts.join(\" && \")", why: "it joins two free-text settings into one line; to be mended by quoting each whole as the argument of its own shell" },
-  { section: "SHELL-STRINGS", path: "payload/ts/domain/permissions/actions.ts", name: "`gh pr merge ${number ?? \"<number>\"} --merge`", why: "it only names to a reader what was typed, and nothing starts it" },
-  { section: "SHELL-STRINGS", path: "payload/ts/domain/permissions/places.ts", name: "`git reflog ${first}`", why: "it only names to a reader what was typed, and nothing starts it" },
-  { section: "SHELL-STRINGS", path: "payload/ts/domain/permissions/places.ts", name: "`git stash ${first}`", why: "it only names to a reader what was typed, and nothing starts it" },
+  { section: "SHELL-STRINGS", path: "payload/ts/domain/permissions/actions.ts", name: "`gh pr merge ${number ?? \"<number>\"} --merge`", why: "it shows a reader what was typed, and nothing starts it; to go through the one function that writes such a text" },
+  { section: "SHELL-STRINGS", path: "payload/ts/domain/permissions/places.ts", name: "`git reflog ${first}`", why: "it shows a reader what was typed, and nothing starts it; to go through the one function that writes such a text" },
+  { section: "SHELL-STRINGS", path: "payload/ts/domain/permissions/places.ts", name: "`git stash ${first}`", why: "it shows a reader what was typed, and nothing starts it; to go through the one function that writes such a text" },
 ];
 
 /** What a section found beyond what is known, and each known one it did not find. */
