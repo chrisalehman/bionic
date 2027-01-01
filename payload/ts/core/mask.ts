@@ -2,7 +2,7 @@
 // `MaskedText`, and only this file makes one. A secret is known by the place it stands in or by its shape. One that has
 // neither, such as a bare argument, is not known and stays. Where a place is in doubt, more is covered and not less.
 import type { RawText } from "./calls.ts";
-import { commandsOf, type Read } from "./command-words.ts";
+import { commandsOf, type Held, type Read, readOf } from "./command-words.ts";
 
 declare const covered: unique symbol;
 /** A command's text with each known secret covered. It is text, so it can be a rule's fact and a member of a kept format. */
@@ -72,15 +72,26 @@ const atShapes = (text: string): readonly Span[] =>
 
 // ---- the two together, at each depth
 
-/** Where the secrets stand among the words of a text's commands, and in what those words hold. */
+/** What is no text of its own: a variable's name, a pattern. */
+const NO_TEXT: ReadonlySet<Held["by"]> = new Set(["$", "*", "{", "~"]);
+const textsIn = ({ by, read, holds }: Held): readonly Read[] => (NO_TEXT.has(by) ? holds.flatMap(textsIn) : [read]);
+/** The marks that make a text a comment. What a comment says is read as a command, for one that was put aside holds its secret still. */
+const COMMENT_MARKS = /(?<![^\s;|&()<>#])#+/g;
+
+/** Where the secrets stand among the words of a text's commands, in what those words hold, and in its comments and here-documents. */
 function atWords(text: string, depth: number): readonly Span[] {
   const found: Span[] = [];
   const within = ({ text: held, places }: Read): void => {
     for (const [first, end] of secretsIn(held, depth + 1)) found.push([places[first] ?? 0, (places[end - 1] ?? 0) + 1]);
   };
-  for (const words of commandsOf(text)) {
+  const { commands, comments } = commandsOf(readOf(text));
+  for (const { text: said, places } of comments) within({ text: said.replace(COMMENT_MARKS, (marks) => " ".repeat(marks.length)), places });
+  for (const one of commands) {
+    // What cannot be read is the place of a fault, and the words round it are in a command all the same.
+    if (one.is === "unread") continue;
+    for (const { target } of one.redirections) within(target.read);
     let [next, curl] = [false, false];
-    for (const { from, to, text: typed, read, holds } of words) {
+    for (const { from, to, text: typed, read, holds } of one.words) {
       const { text: said, places } = read;
       const quotes = (places[0] ?? from) - from;
       // A name in quotes gives all that is in them, unless they hold lines, which are commands or a file's.
@@ -99,7 +110,7 @@ function atWords(text: string, depth: number): readonly Span[] {
       next = OPTION.test(said) || name === said;
       curl ||= /^(?:[^]*\/)?curl$/.test(said);
       if (said !== typed) within(read);
-      else for (const held of holds) within(held.read);
+      else for (const held of holds.flatMap(textsIn)) within(held);
     }
   }
   return found;
