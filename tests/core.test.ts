@@ -8,7 +8,7 @@ import { consult, type NamesIn } from "../payload/ts/core/consult.ts";
 import { type AgentId, fixedName, type FixedName, type Id, type IdRefusal, type OwnedPath, type OwningFolder, parseId, type ProcessIdentity, type SessionId, type TaskId } from "../payload/ts/core/ids.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, tells } from "../payload/ts/core/rule.ts";
-import { parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
+import { civil, parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
 
 /** The value of a result a case is built from. A case built from an error is a fault of this file. */
 function valueOf<T>(result: Result<T, unknown>): T {
@@ -313,6 +313,17 @@ describe("TIMESTAMPS", () => {
       const text = new Date(one * 1000).toISOString().replace(".000Z", "Z");
       const made = timestampAt(one);
       return !made.ok || String(made.value) !== text || secondsOf(made.value) !== one;
+    });
+    expect(wrong.slice(0, 3)).toEqual([]);
+  });
+
+  test("a day has its date in the years no timestamp can hold too, before the year 0 and after 9999", () => {
+    const days = Array.from({ length: 7_400 }, (_, i) => -2_600_000 + i * 997);
+    const dates = days.map((day) => civil(day));
+    expect([dates[0]?.[0], dates.at(-1)?.[0]]).toEqual([-5149, 15048]);
+    const wrong = days.filter((day, i) => {
+      const date = new Date(day * 86_400_000);
+      return String(dates[i]) !== String([date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()]);
     });
     expect(wrong.slice(0, 3)).toEqual([]);
   });

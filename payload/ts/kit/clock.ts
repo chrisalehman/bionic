@@ -3,6 +3,7 @@
 import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
+import { civil } from "../core/time.ts";
 import type { Answer, Shell } from "../shapes.ts";
 import { atLeast } from "./codes.ts";
 import { decode, encode, LOCALES, timeLocale } from "./text.ts";
@@ -100,17 +101,6 @@ function two(n: number): string {
 /** 0 is Sunday. Day 0, the first of January 1970, was a Thursday. */
 function weekday(days: number): number {
   return (((days + 4) % 7) + 7) % 7;
-}
-/** The year, month and day of a day counted from the first of January 1970, in the calendar of today: 146,097 days are 400 years. */
-function civil(days: number): readonly [number, number, number] {
-  const from = days + 719468; // counted from the first of March of year 0, so that a leap day ends its year
-  const era = Math.floor(from / 146097);
-  const inEra = from - era * 146097;
-  const yearOfEra = Math.floor((inEra - Math.floor(inEra / 1460) + Math.floor(inEra / 36524) - Math.floor(inEra / 146096)) / 365);
-  const inYear = inEra - (365 * yearOfEra + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100));
-  const fromMarch = Math.floor((5 * inYear + 2) / 153);
-  const month = fromMarch < 10 ? fromMarch + 3 : fromMarch - 9;
-  return [yearOfEra + era * 400 + (month <= 2 ? 1 : 0), month, inYear - Math.floor((153 * fromMarch + 2) / 5) + 1];
 }
 /** The day a year began on, counted from the first of January 1970. */
 function yearDay(year: number): number {

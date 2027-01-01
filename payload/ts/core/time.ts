@@ -26,18 +26,24 @@ function secondsAt(text: string): number {
   return days * DAY + part(11, 13) * 3600 + part(14, 16) * 60 + part(17, 19);
 }
 
-function textAt(seconds: number): string {
-  const days = whole(seconds, DAY) + TO_1970;
-  const cycle = whole(days, CYCLE);
-  const inCycle = days - cycle * CYCLE;
+/** The year, month and day of a day counted from 1 January 1970. */
+export function civil(days: number): readonly [number, number, number] {
+  const from = days + TO_1970;
+  const cycle = whole(from, CYCLE);
+  const inCycle = from - cycle * CYCLE;
   const yearOfCycle = whole(inCycle - whole(inCycle, 1460) + whole(inCycle, 36_524) - whole(inCycle, CYCLE - 1), 365);
   const inYear = inCycle - (365 * yearOfCycle + whole(yearOfCycle, 4) - whole(yearOfCycle, 100));
   const fromMarch = whole(5 * inYear + 2, 153);
   const month = fromMarch < 10 ? fromMarch + 3 : fromMarch - 9;
-  const year = cycle * 400 + yearOfCycle + (month > 2 ? 0 : 1);
-  const inDay = seconds - whole(seconds, DAY) * DAY;
+  return [cycle * 400 + yearOfCycle + (month > 2 ? 0 : 1), month, inYear - daysBefore(fromMarch) + 1];
+}
+
+function textAt(seconds: number): string {
+  const days = whole(seconds, DAY);
+  const [year, month, day] = civil(days);
+  const inDay = seconds - days * DAY;
   const wide = (value: number, width: number): string => String(value).padStart(width, "0");
-  return `${wide(year, 4)}-${wide(month, 2)}-${wide(inYear - daysBefore(fromMarch) + 1, 2)}T${wide(whole(inDay, 3600), 2)}:${wide(whole(inDay, 60) % 60, 2)}:${wide(inDay % 60, 2)}Z`;
+  return `${wide(year, 4)}-${wide(month, 2)}-${wide(day, 2)}T${wide(whole(inDay, 3600), 2)}:${wide(whole(inDay, 60) % 60, 2)}:${wide(inDay % 60, 2)}Z`;
 }
 
 /** A moment that is none, such as 30 February, reads as another one, so it does not come back as it was written. */
