@@ -30,6 +30,8 @@ import { idOf } from "../../formats/samples.ts";
 import { at, faultsIn, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
 
 const { rule, tried } = ruleCases();
+const NO_DIAGNOSIS: readonly Diagnosis[] = [];
+const namesOf = (of: readonly { readonly name: string }[]): readonly string[] => of.map(({ name }) => name);
 const MINUTE = 60;
 const HOUR = 3600;
 const NOW = at(0);
@@ -352,7 +354,7 @@ describe("what stands", () => {
     ["full-test-run-is-told", "actions", B, ago(1800), { agents: QUIET, work: work({ testRuns: { ...NOT_DUE, due: DUE } }) }],
     ["added-task-is-registered", "actions", "T3", ago(1800), { agents: QUIET, work: work({ added: [added] }) }],
     ["ready-task-is-started", "actions", "T1", ago(1800), { agents: QUIET, work: work({ startNow: [start] }) }],
-    ["review-waits-on", "actions", "structure", ago(1800), { agents: QUIET, work: work({ reviews: [{ question: "structure", loop: reviewLoop({ question: "structure", links: [] }, [] as readonly Diagnosis[], 0), unrecorded: null, causes: [], heldBy: null, fullTestRuns: true, state: { is: "not-read" }, isComing: false }] }) }],
+    ["review-waits-on", "actions", "structure", ago(1800), { agents: QUIET, work: work({ reviews: [{ question: "structure", loop: reviewLoop({ question: "structure", links: [] }, NO_DIAGNOSIS, 0), unrecorded: null, causes: [], heldBy: null, fullTestRuns: true, state: { is: "not-read" }, isComing: false }] }) }],
     ["free-places-are-told", "news", "3: T1", EMPTY.begunAt, { agents: QUIET, work: work({ order: [waiting(T1, onTask), waiting(T3, onTask)] }) }],
     ["landed-task-is-told", "news", "T1", ago(500), { agents: QUIET, run: { tasks: new Map([[T1, LANDED]]) } }],
     ["session-has-the-plugin-as-it-is", "news", "hooks/hooks.json", ago(70), { questions: [{ question: idOf("open-question", "q1"), words: "Which?", at: ago(5), holds: [] }], changed: { files: ["hooks/hooks.json"], at: ago(70) } }],
@@ -367,8 +369,8 @@ describe("what stands", () => {
     });
   }
   test("has a case for each thing a pass can find", () => {
-    const own = whatStandsRules.filter(({ says }) => says === "tell").map(({ name }) => name as string);
-    expect(FINDS.map(([name]) => name as string).filter((name) => !own.includes(name))).toEqual(["run-can-be-read", "full-test-run-waits-for-work-under-way", "full-test-run-is-told", "review-waits-on", "session-has-the-plugin-as-it-is"]);
+    const own = namesOf(whatStandsRules.filter(({ says }) => says === "tell"));
+    expect(FINDS.map(([name]): string => name).filter((name) => !own.includes(name))).toEqual(["run-can-be-read", "full-test-run-waits-for-work-under-way", "full-test-run-is-told", "review-waits-on", "session-has-the-plugin-as-it-is"]);
     expect(own.filter((name) => !FINDS.some(([one]) => one === name))).toEqual([]);
   });
   test("has words for each of them", () => {
@@ -539,13 +541,13 @@ describe("the places of the shell", () => {
   test("leave none of the module without an answer", () => expect(faultsIn(placesOf("monitor"), allRules)).toEqual([]));
   test("give each rule of this part a place, but for those that answer no place of 2.16.0", () => {
     const carriers = new Set(placesOf("monitor").map(({ carriedBy }) => carriedBy));
-    const own = [...whatStandsRules, ...newsAndActionsRules].map(({ name }) => name as string);
+    const own = namesOf([...whatStandsRules, ...newsAndActionsRules]);
     expect(own.filter((name) => !carriers.has(name))).toEqual(["time-between-passes", "late-answer-is-told", "what-is-news"]);
   });
 });
 
 test("every rule of this part has its cases, and is among the module's", () => {
-  const own = [...whatStandsRules, ...newsAndActionsRules].map(({ name }) => name as string);
+  const own = namesOf([...whatStandsRules, ...newsAndActionsRules]);
   expect([...tried].toSorted()).toEqual(own.toSorted());
-  expect(rules.map(({ name }) => name as string)).toEqual(expect.arrayContaining(own));
+  expect(namesOf(rules).filter((name) => own.includes(name)).toSorted()).toEqual(own.toSorted());
 });
