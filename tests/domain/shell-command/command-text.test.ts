@@ -3,7 +3,7 @@
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { Compound } from "../../../payload/ts/core/command-words.ts";
-import { programName, readCommand } from "../../../payload/ts/domain/shell-command/command-text.ts";
+import { readCommand } from "../../../payload/ts/domain/shell-command/command-text.ts";
 import type { Argument, ParsedCommand, ShellCommand, Unread } from "../../../payload/ts/domain/shell-command/types.ts";
 import { rules } from "../../../payload/ts/domain/shell-command/rules.ts";
 import { some } from "../../support/seeded.ts";
@@ -296,12 +296,19 @@ describe("what cannot be read", () => {
   });
 });
 
+// The reader keeps a program as it was typed, so the name it knows it by shows in what it does with the words after it.
 describe("a program's name", () => {
-  test.each([
-    ["git", "git"], ["/usr/bin/git", "git"], ["GIT", "git"], ["./Git", "git"], ["=git", "git"], ["EVAL", "EVAL"], ["CD", "CD"], ["Ä", "Ä"], ["/", ""],
-  ])("%s is %s", (typed, name) => {
-    expect(programName(typed)).toBe(name);
-  });
+  holds([
+    ["the name as it stands", "bash -c a", "bash -c a runs(a)"],
+    ["behind a folder", "/usr/bin/bash -c a", "/usr/bin/bash -c a runs(a)"],
+    ["in capitals", "BASH -c a", "BASH -c a runs(a)"],
+    ["behind a folder, with a capital", "./Bash -c a", "./Bash -c a runs(a)"],
+    ["behind a `=`", "=bash -c a", "=bash -c a runs(a)"],
+    ["a word of the shell in capitals, which is no program's name", "EVAL a", "EVAL a"],
+    ["another word of the shell in capitals", "EXEC a", "EXEC a"],
+    ["a capital outside the plain letters, which is no other spelling of a small one", "\u212ash -c a", "\u212ash -c a"],
+    ["a folder, which has no name", "/bin/bash/ -c a", "/bin/bash/ -c a"],
+  ]);
 });
 
 test("the reader refuses nothing: how much doubt a command may hold is for each guardrail to say", () => {

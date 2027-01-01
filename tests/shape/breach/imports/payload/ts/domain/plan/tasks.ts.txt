@@ -1,0 +1,4 @@
+// Two parts that need each other, one of them a module that stands later in the order.
+import { landed } from "../landing/queue.ts";
+
+export const tasks = (): readonly string[] => landed();

@@ -1,0 +1,9 @@
+payload/ts/core/rule.ts:2: what is said has a member beside its name and its facts: readonly text: string
+payload/ts/domain/landing/held.ts:2: words are put together where something is decided: ["The task", task, "waits for another."].join(" ")
+payload/ts/domain/landing/refuse.ts:2: words are put together where something is decided: `The task ${task} may not land, because its head is ${head}.`
+payload/ts/events/turn-end.ts:2: a wording is made outside the messages folder: wording
+payload/ts/events/turn-end.ts:5: a wording's words are read: said === "no"
+payload/ts/events/turn-end.ts:5: a wording's words are read: said.startsWith
+payload/ts/events/turn-start.ts:5: a wording is made outside the messages folder: text is Words
+payload/ts/events/turn-start.ts:7: a wording's words are read: said
+payload/ts/domain/landing/held.ts:5: words are put together where something is decided: `The ${task} ${why()}.`

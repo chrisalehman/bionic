@@ -15,9 +15,9 @@ import { type Stop, type StopTarget, targetOfStop } from "../../../payload/ts/do
 import * as stops from "../../../payload/ts/domain/agents/stops.ts";
 import type { AgentEntry, Brief, Delivery, JoinedAgentEntry, NotDelivered, SessionState, StopRequest } from "../../../payload/ts/domain/agents/types.ts";
 import * as worktrees from "../../../payload/ts/domain/agents/worktrees.ts";
-import { readWrittenDocument } from "../../../payload/ts/formats/documents/written-document.ts";
+import { bodyOf, readWrittenDocument } from "../../../payload/ts/formats/documents/written-document.ts";
 import { wordings } from "../../../payload/ts/messages/rules/agents.ts";
-import type { List } from "../../../tools/ts/shell-places.ts";
+import type { List } from "../../../tools/ts/place-lists.ts";
 import { bytesOf, idOf } from "../../formats/samples.ts";
 import { at, faultsIn, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
 
@@ -111,7 +111,7 @@ describe("BRIEF", () => {
       const first = written.value.value.before.find(({ is, text: line }) => is === "prose" && line.startsWith("Row: "));
       expect([text, readBrief(text).task, first?.text]).toEqual([text, task, task === null ? undefined : `Row: ${task}`]);
     }
-    expect(labelsTyped("Pays.\rFiles: lib/pay.ts")).toEqual(["Files"]);
+    expect(labelsTyped(bodyOf("Pays.\rFiles: lib/pay.ts").lines)).toEqual(["Files"]);
   });
   test("a placeholder, a note and marks about a word are no part of what it says", () => {
     expect(readBrief("Expected artifact: <path>\nRow: `T1`.  # the plan's").artifact).toBeNull();
@@ -140,6 +140,11 @@ describe("BRIEF", () => {
     const pinned = "- lib/own.ts  # (pinned by tests/own.test.ts)";
     expect(readBrief(`Files: lib/pay.ts\n${pinned}\n\n${pinned.replace("own.ts", "late.ts")}`).files).toEqual(["lib/pay.ts", "lib/own.ts"]);
   });
+  test("a labelled line that ends the files is no file, though a note on it says a test reads one", () => {
+    const pinned = "lib/own.ts  # (pinned by tests/own.test.ts)";
+    expect(readBrief(`Files: lib/pay.ts\n- ${pinned}\nReuse: ${pinned}\n- ${pinned.replace("own.ts", "late.ts")}`)).toMatchObject({ files: ["lib/pay.ts", "lib/own.ts"], reuse: pinned });
+    expect(readBrief(`Files: lib/pay.ts\n- Note: ${pinned}`).files).toEqual(["lib/pay.ts"]);
+  });
   test("an empty part between two commas is no test and no file", () => {
     expect(readBrief("Lands-red: pays, , refunds,\nRed-evidence: record/red.log").failingTests?.names).toEqual(["pays", "refunds"]);
     expect(readBrief("Files: lib/pay.ts, , lib/refund.ts,")).toMatchObject({ files: ["lib/pay.ts", "lib/refund.ts"], notUnderstood: { files: null } });
@@ -148,7 +153,7 @@ describe("BRIEF", () => {
     expect([readBrief("Row: T.1!").task, readBrief("Row: T.1!").notUnderstood.task]).toEqual([null, "T.1!"]);
   });
   test("the labels bionic writes itself are found where a section types them, and a label it does not write is not", () => {
-    expect(labelsTyped("  Files: lib/pay.ts\nlands-red: pays\nReuse: none\nKind: prototype\nWhat it does: pays\nSee Files: above")).toEqual(["Files", "lands-red"]);
+    expect(labelsTyped(bodyOf("  Files: lib/pay.ts\nlands-red: pays\nReuse: none\nKind: prototype\nWhat it does: pays\nSee Files: above").lines)).toEqual(["Files", "lands-red"]);
   });
   test("of a name the tasks are those whose id it is or ends with, whichever time it is started", () => {
     const both = planOf(T1, AT1);

@@ -20,7 +20,7 @@ const argument = (word: Word): Argument => {
 };
 
 /** The name a program is known by: without its folder, and in small letters, since a file system may not tell capitals apart. */
-export function programName(typed: string): string {
+function programName(typed: string): string {
   const name = typed.slice(typed.lastIndexOf("/") + 1).replace(/^=/, "");
   return AS_TYPED.has(name.toLowerCase()) ? name : name.replace(/[A-Z]+/g, (capitals) => capitals.toLowerCase());
 }
