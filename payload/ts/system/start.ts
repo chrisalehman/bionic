@@ -3,13 +3,13 @@
 // of the project: no name of a program comes from its files, from a tool call or from a kept file, and no program that lies in the
 // project or in one of its worktrees is started, wherever the path leads.
 import { spawn } from "node:child_process";
-import { accessSync, constants, readFileSync, stat, statSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { accessSync, constants, stat, statSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import type { RawText } from "../core/calls.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { childEnvironment, readEnvironment } from "./environment.ts";
-import { codeOf, holds, resolved } from "./paths.ts";
+import { codeOf, gitFolderAt, gitFolderOver, holds, resolved, type Unread } from "./paths.ts";
 
 /** gh from where the adapter says it is, so that a test hands in another. */
 export interface GhProgram {
@@ -45,6 +45,8 @@ export interface Ran {
 export type NotRun =
   /** What is found under the program's name lies in the project, so an agent could have written it. */
   | { readonly why: "in-the-project"; readonly place: string }
+  /** Nothing was started: what stands at this place keeps it from being told whether the program lies in the project. */
+  | { readonly why: "project-unread"; readonly place: string; readonly code: string }
   | { readonly why: "no-program" | "no-folder" }
   | { readonly why: "not-started"; readonly code: string }
   /** Ended by a signal that is not bionic's. */
@@ -125,44 +127,43 @@ interface Found {
  * no whole path is passed over: it would be looked for in the folder a program stands in.
  */
 function outsideProject(at: string, env: Readonly<Record<string, string>>, folder: string): Result<Found, NotRun> {
-  const isProjects = projectOf(folder);
+  const unread = ({ path, code }: Unread): Result<never, NotRun> => failed({ why: "project-unread", place: path, code });
+  const asked = projectOf(folder);
+  if (!asked.ok) return unread(asked.error);
+  const isProjects = asked.value;
   const places = (env["PATH"] ?? "").split(":").filter((place) => isAbsolute(place));
   const file = isAbsolute(at) ? realOf(at) : places.map((place) => realOf(join(place, at))).find((one) => one !== null && canRun(one)) ?? null;
   if (file === null) return failed({ why: "no-program" });
-  if (isProjects(file)) return failed({ why: "in-the-project", place: file });
+  const inside = isProjects(dirname(file));
+  if (!inside.ok) return unread(inside.error);
+  if (inside.value) return failed({ why: "in-the-project", place: file });
   const theirs = places.filter((place) => {
     const real = realOf(place);
-    return real !== null && !isProjects(real);
+    const found = real === null ? null : isProjects(real);
+    return found?.ok === true && !found.value;
   });
   return succeeded({ file, env: { ...env, PATH: theirs.join(":") } });
 }
 
-/** Whether a resolved path lies in the project's folder, or in any worktree of its repository or of the one a program is to stand in. */
-function projectOf(folder: string): (path: string) => boolean {
+/** Asks whether a resolved folder lies in the project's folder, or in any worktree of its repository or of the one a program is to stand in. */
+function projectOf(folder: string): Result<(place: string) => Result<boolean, Unread>, Unread> {
   const named = readEnvironment().project;
   const project = named.ok ? realOf(named.value) : null;
-  const shared = [project, realOf(folder)].flatMap((one) => (one === null ? [] : (upwards(one).map(sharedGit).find((git) => git !== null) ?? [])));
-  return (path) => (project !== null && holds(project, path)) || upwards(path).some((one) => shared.includes(one) || shared.includes(sharedGit(one) ?? ""));
-}
-
-/** The git folder that every worktree of one repository shares, asked at the top of one; null anywhere else. */
-function sharedGit(top: string): string | null {
-  const git = join(top, ".git");
-  try {
-    if (statSync(git).isDirectory()) return realOf(git);
-    const own = resolve(top, readFileSync(git, "utf8").replace(/^gitdir: /, "").trimEnd());
-    return realOf(resolve(own, commonOf(own)));
-  } catch {
-    return null;
+  const shared: string[] = [];
+  for (const one of project === null ? [folder] : [project, folder]) {
+    const git = gitFolderOver(one);
+    if (!git.ok) return git;
+    if (git.value !== null) shared.push(git.value);
   }
-}
-/** A worktree's git folder says where the shared one is. A submodule's has no such file, and is its own. */
-function commonOf(git: string): string {
-  try {
-    return readFileSync(join(git, "commondir"), "utf8").trimEnd();
-  } catch {
-    return ".";
-  }
+  return succeeded((place) => {
+    if (project !== null && holds(project, place)) return succeeded(true);
+    for (const one of upwards(place)) {
+      const git = gitFolderAt(one);
+      if (!git.ok) return git;
+      if (git.value !== null && shared.includes(git.value)) return succeeded(true);
+    }
+    return succeeded(false);
+  });
 }
 
 /** A path and every folder above it. */

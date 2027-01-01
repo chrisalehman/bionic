@@ -3,7 +3,7 @@
 import "../preload.ts";
 import { afterEach, describe, expect, expectTypeOf, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RawText } from "../../payload/ts/core/calls.ts";
@@ -253,6 +253,26 @@ describe("PLACE", () => {
       expect(ran(planted)).toBe(true);
     });
   }
+
+  test("where it cannot be told whose a place is, nothing is started, for the project and for the program", async () => {
+    const { clone } = codeHost();
+    const far = join(fresh(), "far");
+    git(clone, "worktree", "add", "-q", "--detach", far);
+    const planted = plant(join(far, "bin"), "git");
+    process.env["PATH"] = `${join(far, "bin")}:${PATH}`;
+    unlinkSync(join(far, ".git"));
+    writeFileSync(join(far, ".git"), "gitdir: gone\n");
+    const refused = failed({ why: "project-unread" as const, place: join(far, "gone"), code: "not-git" });
+    expect(await version(clone)).toEqual(refused);
+    expect(ran(planted)).toBe(false);
+
+    process.env["PATH"] = PATH;
+    expect(await version(far)).toEqual(refused);
+    process.env["CLAUDE_PROJECT_DIR"] = far;
+    expect(await version(fresh())).toEqual(refused);
+    delete process.env["CLAUDE_PROJECT_DIR"];
+    expect((await version(fresh())).ok).toBe(true);
+  });
 
   test("a program outside the project runs, is told the name it was asked for by, and looks for others in no place of the project", async () => {
     const { clone } = codeHost();

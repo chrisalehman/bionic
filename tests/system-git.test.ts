@@ -3,14 +3,15 @@
 import "./preload.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fixedName, type OwnedPath } from "../payload/ts/core/ids.ts";
 import { maskCommand } from "../payload/ts/core/mask.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { askGit, COMMANDS, type Commit, type GitCommand, type NotAnswered, type ProgramKind } from "../payload/ts/system/git.ts";
-import { worktreesFolder } from "../payload/ts/system/owned.ts";
+import { protectedStore, worktreesFolder } from "../payload/ts/system/owned.ts";
+import { gitFolderOver } from "../payload/ts/system/paths.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
 import { codeHost, git } from "./support/host.ts";
 
@@ -355,10 +356,10 @@ describe("GIT-CHILD", () => {
     git(one.clone, "status");
     expect(planted.ran()).toContain("core.fsmonitor");
 
-    // Where its git folder is none git takes the folder for a part of the clone, whose index names it again: that ends, and git's word is the answer.
+    // Where its git folder is none, whose settings hold in it cannot be told, and git is not started there.
     renameSync(join(one.clone, "x/.git"), join(one.clone, "x/git"));
     mkdirSync(join(one.clone, "x/.git"));
-    expect(await ask(COMMANDS.status(one.clone))).toMatchObject(failed({ why: "refused", code: 128 }));
+    expect(await ask(COMMANDS.status(one.clone))).toEqual(failed({ why: "project-unread", place: join(one.clone, "x/.git"), code: "not-git" }));
   }, LIMIT);
 
   test("an address that is a command runs none, though git would fetch what is missing by it", async () => {
@@ -373,6 +374,71 @@ describe("GIT-CHILD", () => {
     spawnSync("git", ["merge", missing], { cwd: one.clone, env: { PATH, HOME: fresh() } });
     expect(ran()).toEqual(["address"]);
   }, LIMIT);
+});
+
+// ---- the git folder that all worktrees share
+
+describe("SHARED", () => {
+  test("every worktree of a project, its own folders and a folder inside the git folder lead to the one that all share", () => {
+    const { clone, bare } = codeHost();
+    const [far, near] = [join(fresh(), "far"), join(fresh(), "near")];
+    git(clone, "worktree", "add", "-q", "--detach", far);
+    git(clone, "-c", "worktree.useRelativePaths=true", "worktree", "add", "-q", "--detach", near);
+    mkdirSync(join(far, "a/b"), { recursive: true });
+    const linked = join(fresh(), "linked");
+    symlinkSync(join(far, "a"), linked);
+    const shared = join(clone, ".git");
+    for (const folder of [clone, far, near, join(far, "a/b"), linked, join(far, "none"), shared, join(shared, "worktrees/far")]) expect({ folder, git: gitFolderOver(folder) }).toEqual({ folder, git: succeeded(shared) });
+    expect(gitFolderOver(bare)).toEqual(succeeded(bare));
+    // It is git's own answer, and the store takes it for a git folder.
+    for (const folder of [clone, far, near]) expect(realpathSync(git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir"))).toBe(shared);
+    expect(protectedStore(shared).ok).toBe(true);
+    // A nested repository is a project of its own.
+    git("/", "init", "-q", join(clone, "nested"));
+    expect(gitFolderOver(join(clone, "nested"))).toEqual(succeeded(join(clone, "nested/.git")));
+  });
+
+  test("a project with no git has none, and neither has one that only holds the names git uses", () => {
+    const folder = fresh();
+    expect(gitFolderOver(folder)).toEqual(succeeded(null));
+    for (const name of ["HEAD", "objects", "refs"]) writeFileSync(join(folder, name), "");
+    expect(gitFolderOver(folder)).toEqual(succeeded(null));
+    expect(spawnSync("git", ["rev-parse", "--git-dir"], { cwd: folder }).status).toBe(128);
+  });
+
+  test("where git is there and where it leads cannot be told, the place and the reason are the answer, and never that there is none", () => {
+    /** A worktree far from its clone, and what is done to it. */
+    const spoilt = (spoil: (far: string, clone: string) => void): readonly [far: string, clone: string] => {
+      const { clone } = codeHost();
+      const far = join(fresh(), "far");
+      git(clone, "worktree", "add", "-q", "--detach", far);
+      spoil(far, clone);
+      return [far, clone];
+    };
+    const write = (path: string, text: string): void => { unlinkSync(path); writeFileSync(path, text); };
+    const cases: readonly (readonly [string, (far: string, clone: string) => void, (far: string, clone: string) => { readonly path: string; readonly code: string }])[] = [
+      ["a git file that is none", (far) => write(join(far, ".git"), "elsewhere\n"), (far) => ({ path: join(far, ".git"), code: "not-git" })],
+      ["an empty git file", (far) => write(join(far, ".git"), ""), (far) => ({ path: join(far, ".git"), code: "not-git" })],
+      ["a git file that leads to nothing", (far) => write(join(far, ".git"), "gitdir: gone\n"), (far) => ({ path: join(far, "gone"), code: "not-git" })],
+      ["a link that leads to nothing", (far) => { unlinkSync(join(far, ".git")); symlinkSync("gone", join(far, ".git")); }, (far) => ({ path: join(far, ".git"), code: "not-git" })],
+      ["a git folder that lost its head", (_, clone) => unlinkSync(join(clone, ".git/HEAD")), (_, clone) => ({ path: join(clone, ".git"), code: "not-git" })],
+      ["a git file that cannot be read", (far) => chmodSync(join(far, ".git"), 0), (far) => ({ path: join(far, ".git"), code: "EACCES" })],
+      ["the name of the shared one that cannot be read", (_, clone) => chmodSync(join(clone, ".git/worktrees/far/commondir"), 0), (_, clone) => ({ path: join(clone, ".git/worktrees/far/commondir"), code: "EACCES" })],
+      ["a pipe in the place of the git file, which would be read for ever", (far) => { unlinkSync(join(far, ".git")); spawnSync("mkfifo", [join(far, ".git")]); }, (far) => ({ path: join(far, ".git"), code: "not-git" })],
+    ];
+    for (const [name, spoil, error] of cases) {
+      const [far, clone] = spoilt(spoil);
+      expect({ name, git: gitFolderOver(far) }).toEqual({ name, git: failed(error(far, clone)) });
+    }
+    const shut = fresh();
+    mkdirSync(join(shut, "in"));
+    chmodSync(shut, 0);
+    try {
+      expect(gitFolderOver(shut)).toEqual(failed({ path: join(shut, ".git"), code: "EACCES" }));
+    } finally {
+      chmodSync(shut, 0o700);
+    }
+  });
 });
 
 // ---- what each command is relied on for
