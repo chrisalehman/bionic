@@ -3,27 +3,32 @@
 // whoever reads that can end it in the middle of its work.
 import { writeSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { readJson } from "../../payload/ts/claude-code/protocol.ts";
 import { type Id, type OwningFolder, parseId } from "../../payload/ts/core/ids.ts";
-import type { Result } from "../../payload/ts/core/result.ts";
+import { type Result, succeeded } from "../../payload/ts/core/result.ts";
 import { parseTimestamp } from "../../payload/ts/core/time.ts";
 import { closeOutCall } from "../../payload/ts/formats/claims/close-out-call.ts";
 import { pathOf, read, write } from "../../payload/ts/formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
-import { putClaim, putEntry, type Project, protectedStoreOf, readKept } from "../../payload/ts/system/store.ts";
+import { absolutePath, fitted, flag, listOf, members, orNull, type ValueOf, variants, wholeNumber } from "../../payload/ts/formats/shape.ts";
+import { putClaim, putEntry, protectedStoreOf, readKept } from "../../payload/ts/system/store.ts";
 
-export type Work =
-  /** Adds so many entries and says the number of each. They are filled to these lengths in turn. One that is to be killed waits for it at the end. */
-  | { readonly does: "add"; readonly writer: number; readonly entries: number; readonly fillings: readonly number[]; readonly waits: boolean }
-  /** Reads the record until it is given a line, and says what each reading found. */
-  | { readonly does: "watch" }
-  /** Tries for the name of each count it is given and says what came of it, and where the name was taken whose it is, which it reads at once. */
-  | { readonly does: "claim"; readonly writer: number }
-  /** Claims so many names, one after the other, and waits to be killed. */
-  | { readonly does: "claim-on"; readonly writer: number; readonly names: number };
-export interface Order {
-  readonly project: Project;
-  readonly work: Work;
-}
+const order = members({
+  /** Where the store lies. The git folder is null where there is none. */
+  project: members({ folder: absolutePath, gitFolder: orNull(absolutePath), claudeHome: absolutePath }),
+  work: variants("does", {
+    /** Adds so many entries and says the number of each. They are filled to these lengths in turn. One that is to be killed waits for it at the end. */
+    "add": { writer: wholeNumber, entries: wholeNumber, fillings: listOf(wholeNumber), waits: flag },
+    /** Reads the record until it is given a line, and says what each reading found: how many entries, and the damaged lines. */
+    "watch": {},
+    /** Tries for the name of each count it is given and says what came of it, and whose the name is, which it reads at once. */
+    "claim": { writer: wholeNumber },
+    /** Claims so many names, one after the other, and waits to be killed. */
+    "claim-on": { writer: wholeNumber, names: wholeNumber },
+  }),
+});
+export type Order = ValueOf<typeof order>;
+export type Work = Order["work"];
 
 export function valueOf<T>(result: Result<T, unknown>): T {
   if (!result.ok) throw new Error(`this case is built from an error: ${JSON.stringify(result.error)}`);
@@ -46,15 +51,11 @@ export const entryOf = (writer: number, number: number, fillings: readonly numbe
 });
 export const claimText = (writer: number, count: number): string => write(closeOutCall, { at, core: core(writer), session: SESSION, call: idOf("tool-call", `${writer}-${count}`) });
 
-const isOrder = (given: unknown): given is Order => typeof given === "object" && given !== null && "project" in given && "work" in given;
-
 /** In one write, so that nothing it says is cut by its end. */
 const say = (line: string): void => { writeSync(1, `${line}\n`); };
 
-async function main(given: unknown): Promise<void> {
-  if (!isOrder(given)) throw new Error("this is no order");
-  const { project, work } = given;
-  const store = valueOf(protectedStoreOf(project));
+async function main({ project, work }: Order): Promise<void> {
+  const store = valueOf(protectedStoreOf({ ...project, gitFolder: succeeded(project.gitFolder) }));
   const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
   say("ready");
   await lines.next();
@@ -74,7 +75,7 @@ async function main(given: unknown): Promise<void> {
       for (let last = false; !last;) {
         last = over;
         const found = valueOf(read(sessionRecord, await readKept(recordAt(store))));
-        say(JSON.stringify({ entries: found.entries.length, damaged: found.damaged }));
+        say(`${found.entries.length} ${JSON.stringify(found.damaged)}`);
       }
       break;
     }
@@ -92,4 +93,4 @@ async function main(given: unknown): Promise<void> {
   }
   process.exit(0);
 }
-if (import.meta.main) await main(JSON.parse(process.argv[2] ?? "null"));
+if (import.meta.main) await main(valueOf(fitted(order, valueOf(readJson(process.argv[2] ?? "")))));

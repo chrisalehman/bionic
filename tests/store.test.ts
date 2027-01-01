@@ -8,6 +8,7 @@ import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSyn
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { readJson } from "../payload/ts/claude-code/protocol.ts";
 import { fixedName, type OwnedPath, type OwningFolder } from "../payload/ts/core/ids.ts";
 import { failed, succeeded } from "../payload/ts/core/result.ts";
 import { closeOutCall } from "../payload/ts/formats/claims/close-out-call.ts";
@@ -59,7 +60,7 @@ interface Process {
 }
 /** Starts them all and lets none begin before every one of them is ready. */
 async function together(project: Project, works: readonly Work[]): Promise<readonly Process[]> {
-  const all = works.map((work) => begin({ project, work }));
+  const all = works.map((work) => begin({ project: { ...project, gitFolder: valueOf(project.gitFolder) }, work }));
   await Promise.all(all.map(({ ready }) => ready));
   for (const one of all) one.tell("begin");
   return all;
@@ -102,7 +103,7 @@ function onAFullDisk(change: "putEntry" | "putClaim", at: OwnedPath, text: strin
   const script = `process.on("SIGXFSZ", () => {}); const store = await import(${JSON.stringify(join(import.meta.dir, "../payload/ts/system/store.ts"))}); console.log(JSON.stringify(await store.${change}(${JSON.stringify(at)}, ${JSON.stringify(text)})));`;
   const ran = spawnSync("/bin/sh", ["-c", "ulimit -f 4; exec \"$0\" --no-env-file --config=/dev/null -e \"$1\"", process.execPath, script], { encoding: "utf8" });
   if (ran.stderr !== "") throw new Error(ran.stderr);
-  return JSON.parse(ran.stdout);
+  return valueOf(readJson(ran.stdout));
 }
 
 // ---- what a record holds
@@ -163,11 +164,11 @@ describe("TOGETHER", () => {
 
     // Who read while it grew saw it grow, and never met a part of an entry.
     for (const one of watching) {
-      const looks = one.said.map((line) => JSON.parse(line) as { readonly entries: number; readonly damaged: readonly unknown[] });
-      expect(looks.filter(({ damaged }) => damaged.length > 0)).toEqual([]);
-      expect(looks.map(({ entries }) => entries)).toEqual(looks.map(({ entries }) => entries).toSorted((a, b) => a - b));
-      expect(looks.at(-1)?.entries).toBe(record.entries.length);
-      expect(new Set(looks.map(({ entries }) => entries)).size).toBeGreaterThan(2);
+      expect(one.said.filter((line) => !/^[0-9]+ \[\]$/.test(line))).toEqual([]);
+      const counts = one.said.map((line) => Number(line.split(" ")[0]));
+      expect(counts).toEqual(counts.toSorted((a, b) => a - b));
+      expect(counts.at(-1)).toBe(record.entries.length);
+      expect(new Set(counts).size).toBeGreaterThan(2);
     }
   }, LONG);
 
@@ -212,7 +213,7 @@ describe("TOGETHER", () => {
     expect(await putEntry(at, `${"é".repeat(LONGEST / 2)}\n`)).toEqual({ ok: true, value: "added" });
     for (const longer of [`${"a".repeat(LONGEST + 1)}\n`, `${"é".repeat(LONGEST / 2)}a\n`]) expect(await putEntry(at, longer)).toEqual({ ok: false, error: { path: pathOf(at), code: "too-long" } });
     expect(statSync(pathOf(at)).size).toBe(LONGEST + 2);
-    for (const wrong of ["", "\n", "no end", "two\nlines\n", "one\n\n"]) expect(putEntry(at, wrong)).rejects.toThrow("an entry is one whole line");
+    for (const wrong of ["", "\n", "no end", "two\nlines\n", "one\n\n"]) await expect(putEntry(at, wrong)).rejects.toThrow("an entry is one whole line");
     expect(statSync(pathOf(at)).size).toBe(LONGEST + 2);
   });
 
