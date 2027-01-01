@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { LIMITS } from "../payload/ts/claude-code/limits.ts";
 import { type Answer, type IncomingCall, type Offered, readJson, serve, type Service } from "../payload/ts/claude-code/protocol.ts";
 import { parseId } from "../payload/ts/core/ids.ts";
+import { EVENT_NAMES } from "../payload/ts/events/table.ts";
 import { ROOT } from "../tools/ts/sandbox.ts";
 import { code, sources } from "./shape/sources.ts";
 
@@ -584,5 +585,67 @@ await serve(process.stdin, (text) => { process.stdout.write(text); }, clock, {
     }
     expect(heard).toEqual([OPENED, said(2, big), said(1, "slow")]);
     expect([text, await new Response(core.stderr).text(), await core.exited]).toEqual(["", "", 0]);
+  });
+
+  // ---- the core itself, as it ships
+
+  /** The entry on pipes of the test's own, past its opening exchange, with what it writes still to be read. */
+  async function entry() {
+    const core = Bun.spawn([process.execPath, join(ROOT, "payload/ts/main.ts")], { stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+    const answers = core.stdout.getReader();
+    const ask = async (...messages: readonly unknown[]): Promise<void> => {
+      core.stdin.write(messages.map(line).join(""));
+      await core.stdin.flush();
+    };
+    const decoder = new TextDecoder();
+    const heard = async (): Promise<string | null> => {
+      const part = await answers.read();
+      return part.done ? null : decoder.decode(part.value, { stream: true });
+    };
+    await ask(INITIALIZE);
+    expect(await heard()).toContain('"id":0,"result"');
+    return { core, answers, ask, heard };
+  }
+  /** How the core ended and what it printed beside the protocol. */
+  const end = async (core: Bun.Subprocess<"pipe", "pipe", "pipe">): Promise<readonly unknown[]> => [await core.exited, core.signalCode, await new Response(core.stderr).text()];
+
+  test("a reader who is slow gets every answer whole, though the core has no more to do once it has written them", async () => {
+    const { core, ask, heard } = await entry();
+    // Once the list was given the rest of the program is loaded, and every answer below is written before the end is read.
+    await ask(request("first", "tools/list"));
+    let list = "";
+    while (!list.endsWith("\n")) list += await heard() ?? "\n";
+    const { result: { tools } } = JSON.parse(list) as { readonly result: { readonly tools: readonly unknown[] } };
+    expect(tools.length).toBeGreaterThanOrEqual(EVENT_NAMES.length);
+    const asked = Array.from({ length: 200 }, (_, i) => i + 1);
+    await ask(...asked.map((id) => request(id, "tools/list")));
+    void core.stdin.end();
+    await Bun.sleep(300);
+    let text = "";
+    for (let part = await heard(); part !== null; part = await heard()) text += part;
+    // More than the pipe and the stream before it hold, so that the last of it waits on the reader.
+    expect(text.length).toBeGreaterThan(500_000);
+    expect(text.trimEnd().split("\n").map((one) => JSON.parse(one) as unknown)).toEqual(asked.map((id) => ({ jsonrpc: "2.0", id, result: { tools } })));
+    expect(await end(core)).toEqual([0, null, ""]);
+  });
+
+  test("a core whose reader has gone ends and prints nothing, though nobody closed what it reads", async () => {
+    const { core, answers, ask } = await entry();
+    await answers.cancel();
+    for (let i = 1; core.exitCode === null && i <= 100; i += 1) {
+      await ask(request(i, "ping"));
+      await Bun.sleep(20);
+    }
+    const ended = core.exitCode;
+    core.kill("SIGKILL");
+    expect([ended, await new Response(core.stderr).text()]).toEqual([0, ""]);
+  });
+
+  test("a signal that asks the core to end ends it at once", async () => {
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+      const { core } = await entry();
+      core.kill(signal);
+      expect([signal, (await end(core)).slice(1)]).toEqual([signal, [signal, ""]]);
+    }
   });
 });
