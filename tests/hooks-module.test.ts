@@ -68,13 +68,13 @@ async function startedIn(folder: string, told: Told = {}): Promise<Harness> {
       },
     },
   };
-  const hooks = new Map<string, Parameters<Parameters<typeof register>[0]>[1]>();
-  register((event, hook) => {
-    hooks.set(event, hook);
+  const handlers = new Map<string, Parameters<Parameters<typeof register>[0]>[1]>();
+  register((event, handler) => {
+    handlers.set(event, handler);
   });
-  expect([...hooks.keys()]).toEqual(["session.start"]);
+  expect([...handlers.keys()]).toEqual(["session.start"]);
   const input = { cwd: folder };
-  expect(await hooks.get("session.start")?.($, input, async (given) => ({ given }))).toEqual({ given: input });
+  expect(await handlers.get("session.start")?.($, input, async (given) => ({ given }))).toEqual({ given: input });
   return { submitted, timers, look: async () => { for (const one of due) await one(); } };
 }
 

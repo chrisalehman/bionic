@@ -7,16 +7,16 @@ const SENTENCE = "The run is waiting for its next action. Take up the pending ac
 
 const BETWEEN_LOOKS_MS = 5000;
 
-/** What this file uses of all that Claude Code hands a hook, by Claude Code's own names. */
+/** What this file uses of all that Claude Code hands over with an event, by Claude Code's own names. */
 interface Harness {
   readonly session: { readonly id: () => Promise<string>; readonly root: () => Promise<string> };
   readonly fs: { readonly stat: (path: string) => Promise<{ readonly mtimeMs: number }> };
   readonly clock: { readonly every: (ms: number, look: () => void) => unknown };
   readonly prompt: { readonly submit: (prompt: { readonly text: string }) => Promise<unknown> };
 }
-type Hook = <Input, Result>($: Harness, input: Input, next: (input: Input) => Promise<Result>) => Promise<Result>;
+type Handler = <Input, Result>($: Harness, input: Input, next: (input: Input) => Promise<Result>) => Promise<Result>;
 
-export function register(on: (event: "session.start", hook: Hook) => unknown): void {
+export function register(on: (event: "session.start", handler: Handler) => unknown): void {
   on("session.start", async ($, input, next) => {
     const started = await next(input);
     // The core keeps its store where the session started, wherever the session goes from there. Its id can change while it runs.
