@@ -14,7 +14,7 @@
 
 **Stay free.** Keep the main thread for judgment and coordination. Hand research, execution and review to background agents, and when handing back, name anything still running.
 
-**No ceremony.** Do everything necessary, once. A task, check or review earns its place only if it can fail in a way nothing already run can. Read the record before recommending or dispatching work: if it is done, cite it.
+**No ceremony.** Do everything necessary, once. A task, check or review earns its place only if it can fail in a way nothing already run can. Read the record before recommending or starting work: if it is done, cite it.
 
 **Lead with what the reader needs to decide.** The first paragraph carries the answer; the reader may act on it and read no further. Anything after it earns its place by changing that decision: keep the caveat that would flip it, cut the recap.
 
@@ -25,8 +25,8 @@
 **Ask first** before touching secrets and credentials, billing, or production infrastructure. When blocked on one of these, stop and say so; do not work around it.
 
 <!-- COMMENT-RULE-BEGIN -->
-A comment states the present rule and its reason: why the code is so and what must hold. It never names a wave, an epic, a row, a review, a finding, a criterion, a decision, an assumption or a `.bionic/` path: a row's history goes in the commit message, a run's in its record, and a reason needing a document cites a tracked `docs/` path. The landing line refuses a new comment naming one.
+A comment states the present rule and its reason: why the code is so and what must hold. It never names a wave, an epic, a task, a review, a finding, a criterion, a decision, an assumption or a `.bionic/` path: a task's history goes in the commit message, a run's in its record, and a reason needing a document cites a tracked `docs/` path.
 <!-- COMMENT-RULE-END -->
 
-**Local time, always.** Every clock time or estimate in a message to the user is in the machine's local zone, never UTC. A record file may carry UTC; a message never does.
+**Local time, always.** Every clock time or estimate in a message to the principal is in the machine's local zone, never UTC. A record file may carry UTC; a message never does.
 <!-- bionic:principles:end -->

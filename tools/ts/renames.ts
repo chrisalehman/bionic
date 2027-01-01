@@ -86,7 +86,7 @@ export const NO_COMMAND: Readonly<Record<string, string>> = {
   "`/bionic:decision --all`": "a slash name with its argument, which the principal types",
   "`--open` as formatted text, `--all` in": "the arguments of a slash name, which the principal types",
   "At `pr`, close-out": "a value of the setting `scale`",
-  "**`step`** — the step this row runs at": "a column of the table of tasks",
+  "**`step`** — the step this": "a column of the table of tasks",
   "`watch`/`duty`/`stop-said`": "a kind of file under `.bionic/tmp/`",
   "`landed <row> <commit> — owed: stop <name>`": "a line the program writes",
 };
@@ -308,10 +308,10 @@ const REPLACED: readonly Replaced[] = GLOSSARY.filter(({ replaced }) => replaced
 const ARTICLES = new Set(["a", "an", "the"]);
 /** The length of a word that only joins the others of a term, such as "of", and stands for no term by itself. */
 const SMALL = 3;
-/** Whether a word is a form of a term's word: its plural, or what was or is done. */
+/** Whether a word is a form of a term's word: its plural or the one of a term in the plural, or what was or is done. */
 function isFormOf(word: string, of: string): boolean {
-  const stems = [of, of.replace(/e$/, ""), of.replace(/y$/, "i"), of + of.slice(-1)];
-  return word === of || stems.some((stem) => ["s", "es", "ed", "d", "ing"].some((end) => word === stem + end));
+  const stems = [of, of.replace(/e$/, ""), of.replace(/y$/, "i"), of + of.slice(-1), of.replace(/ed$/, "")];
+  return word === of || `${word}s` === of || stems.some((stem) => ["s", "es", "ed", "d", "ing"].some((end) => word === stem + end));
 }
 /**
  * Whether one text says what another says, when each word the glossary replaced may have become its term. How far the two agree is given,
@@ -331,11 +331,13 @@ function agree(was: readonly string[], is: readonly string[]): { readonly ok: bo
     for (const { forms, term } of REPLACED) {
       for (const form of forms) {
         if (!form.every((word, at) => before[i + at] === word)) continue;
+        // A small word stands for the term only where it ends the whole of it.
+        const isWhole = (end: number): boolean => term.every((one, at) => isFormOf(after[end + 1 - term.length + at] ?? "", one));
         // A term of two words may lose one of them where the sentence has it already, and a word that says what is done takes an article.
         for (let to = j; to < after.length && to - j < term.length + 2; to += 1) {
           const word = after[to] ?? "";
           if (!ARTICLES.has(word) && !term.some((one) => isFormOf(word, one))) break;
-          if (word.length > SMALL) open.push([i + form.length, to + 1]);
+          if (term.some((one) => one.length > SMALL && isFormOf(word, one)) || isWhole(to)) open.push([i + form.length, to + 1]);
         }
       }
     }

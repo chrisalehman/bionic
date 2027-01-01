@@ -139,6 +139,32 @@ describe("RENAMES", () => {
     });
 
     test.each([
+      ["a whole run", "a full test run"], ["two whole runs", "two full test runs"], ["the close", "the close-out"], ["the whole run", "the full test run"],
+    ])("nothing where a term that ends on a small word stands whole: %s", (was, now) => {
+      const page = (words: string): string => `# Ending\n\nNothing lands before ${words} is over.\n`;
+      expect(differencesOf(page(was), page(now), TABLE)).toEqual([]);
+      const last = now.split(/[ -]/).at(-1) ?? "";
+      expect(differencesOf(page(was), page(now.replace(/(?<=^\w+ ).*$/, last)), TABLE)).toHaveLength(1);
+      expect(differencesOf(page(was), page(`${now} ${last}`), TABLE)).toHaveLength(1);
+    });
+
+    // The words the glossary replaced in more than one sense, each sense with its term, and those that came after the first pages did.
+    test.each([
+      ["## Hooks", "## Guardrails"], ["the governing-skill hook refuses it", "the governing-skill guardrail refuses it"],
+      ["## Hooks", "## Events"], ["every hook starts it", "every event starts it"],
+      ["the blocked-on-user wall", "the blocked-on-principal turn-end rule"], ["two walls at a turn's end", "two turn-end rules at a turn's end"],
+      ["the wall refuses the commit", "the guardrail refuses the commit"],
+      ["the situation report is out", "the status report is out"], ["on the person's word", "on the principal's direction"], ["the user's word", "the principal's direction"],
+      ["a born row", "a registered task"], ["it births each", "it registers each"], ["a refused birth", "a refused registration"], ["leaves the row unborn", "leaves the task unregistered"],
+      ["at the birth of an agent", "at the start of an agent"], ["a row is born at its first commit", "a task is started at its first commit"],
+    ])("nothing where a replaced word became the term of its sense: %s, %s", (was, now) => {
+      const page = (words: string): string => `# Ending\n\n${words}\n`;
+      expect(differencesOf(page(was), page(now), TABLE)).toEqual([]);
+      // No term stands for a word of another.
+      expect(differencesOf(page(was), page(now.replace(/Guardrail|guardrail|Event|event|rule|status|direction|regist|start/, "monitor")), TABLE)).toHaveLength(1);
+    });
+
+    test.each([
       ["a word changed", PAGE.replace("kept", "held")],
       ["a word taken out", PAGE.replace("read it whole", "read it")],
       ["a word put in", PAGE.replace("End a run", "Always end a run")],
