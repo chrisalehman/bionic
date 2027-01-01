@@ -45,7 +45,7 @@ function spotLies(access: Change["access"], spot: string, own: readonly Result<{
     if (place.ok) continue;
     // What is wrong there may be mended, and the store then found with what was put in it before.
     const at = resolved(place.error.path);
-    if (!at.ok || [place.error.path, at.value].some((one) => holds(one, spot)) || (takes(at.value) && isThere(at.value))) return { lies: "not-known", because: place.error };
+    if (!at.ok || holds(at.value, spot) || (takes(at.value) && isThere(at.value))) return { lies: "not-known", because: place.error };
   }
   return { lies: "outside" };
 }
