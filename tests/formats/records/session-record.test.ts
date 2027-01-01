@@ -5,7 +5,7 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { ReadinessProbe } from "../../../payload/ts/domain/agents/types.ts";
 import type { ShownFailure } from "../../../payload/ts/domain/evidence/types.ts";
 import { type SessionEntry, sessionRecord } from "../../../payload/ts/formats/records/session-record.ts";
-import { idOf } from "../samples.ts";
+import { idOf, objectOf } from "../samples.ts";
 import { lostAt, sampleOf, withHead, withMember } from "./changed.ts";
 
 const { entries, without } = sampleOf(sessionRecord);
@@ -128,7 +128,7 @@ test("the entry of a core that starts names the process that started it and that
     expect(one.entry.startedBy.program).toBe("claude");
     expect(one.entry.startedBy.process).not.toEqual(one.whole.core);
     for (const member of ["process", "program"]) {
-      const { [member]: _, ...lacking } = { ...one.entry.startedBy } as Readonly<Record<string, unknown>>;
+      const { [member]: _, ...lacking } = objectOf(one.entry.startedBy);
       expect(without(one.index, withMember("startedBy", lacking))).toEqual(lostAt(one.index, one.whole, `entry.startedBy.${member}`));
     }
   }
