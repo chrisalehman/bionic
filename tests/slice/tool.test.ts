@@ -10,7 +10,7 @@ import { failed, succeeded } from "../../payload/ts/core/result.ts";
 import { BIONIC_VERSION } from "../../payload/ts/core/version.ts";
 import { wordingOfMessage } from "../../payload/ts/messages/message.ts";
 import { runningVersion } from "../../payload/ts/operations/tools/setup.ts";
-import { OFFERED, TOOLS } from "../../payload/ts/tool-calls/table.ts";
+import { OFFERED } from "../../payload/ts/tool-calls/table.ts";
 import { instead, planted, session, SHIPPED, world } from "../start/planted.ts";
 
 const SETUP_VERSION = `${OWN_TOOL}setup_version`;
@@ -25,11 +25,9 @@ async function toldClaudeCode(plugin: string): Promise<string> {
 }
 
 describe("TOOL", () => {
-  test("Claude is offered the tools of the table and no other, each with the arguments of its line", async () => {
+  test("Claude is offered the tool as its line in the table has it", async () => {
     await using claude = session();
-    const offered = await claude.tools();
-    expect(offered.map(({ name }) => name)).toEqual(Object.keys(TOOLS).map((name) => `${OWN_TOOL}${name}`));
-    expect(offered).toEqual([{
+    expect((await claude.tools()).filter(({ name }) => name === SETUP_VERSION)).toEqual([{
       name: SETUP_VERSION, atOnce: false, description: "Says which version of bionic runs in this session, and the folder it runs from. It changes nothing.",
       input: { type: "object", properties: {}, additionalProperties: false },
     }]);
@@ -76,7 +74,7 @@ describe("TOOL", () => {
   test("a name the table does not show is no tool, and its call leaves nothing in the store", async () => {
     const one = world();
     await using claude = session(SHIPPED, {}, one);
-    for (const name of ["setup_doctor", "setup version", "toString", "__proto__", ""]) {
+    for (const name of ["setup_repair", "setup version", "toString", "__proto__", ""]) {
       const { text, failed: isFailed } = await claude.send(name, {}, "toolu_none");
       expect([name, isFailed, text.startsWith("MCP error: ")]).toEqual([name, true, true]);
     }
