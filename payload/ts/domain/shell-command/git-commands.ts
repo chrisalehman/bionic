@@ -1,6 +1,6 @@
 // The commands of git's in a text: which each is and where it works, what a push sends, and what a commit takes in.
-import { nameOf } from "./command-text.ts";
-import { isListed, type Options, type ToldApart, toldApart } from "./options.ts";
+import { nameOf, replaced } from "./command-text.ts";
+import { has, type Options, optionsAt, textOf, type ToldApart, toldApart, valuesOf } from "./options.ts";
 import { gone, nowhere, type State } from "./state.ts";
 import type { Argument, Commit, CommandsRun, GitCommand, Push, PushedReference, RunCommand, Staging, Where } from "./types.ts";
 import { doer, prefixName, setBy } from "./where.ts";
@@ -9,8 +9,6 @@ const GLOBAL: Options = {
   takes: "-C -c --namespace --git-dir --work-tree --config-env --super-prefix --attr-source",
   alone: "-p -P -h -v --bare --exec-path --glob-pathspecs --help --html-path --icase-pathspecs --info-path --literal-pathspecs --man-path --no-advice --no-lazy-fetch --no-optional-locks --no-pager --no-replace-objects --noglob-pathspecs --paginate --version",
 };
-
-const textOf = (one: Argument | undefined): string => (one?.is === "given" ? one.value : "");
 
 /** The variables by which git takes another repository than the one of its folder. */
 const NAMES_REPOSITORY = /^GIT_(?:DIR|WORK_TREE|COMMON_DIR)$/;
@@ -26,8 +24,7 @@ function by(where: Where, folders: readonly Argument[]): Where {
 export function gitWords(words: readonly Argument[], where: Where): { readonly options: ToldApart; readonly where: Where; readonly name: string | null; readonly words: readonly Argument[] } {
   const options = toldApart(words, GLOBAL, "at-the-first-operand");
   const [name, ...own] = options.operands;
-  const folders = options.options.flatMap((option) => (option.name === "-C" && option.value !== null ? [option.value] : []));
-  return { options, where: by(where, folders), name: name?.is === "given" ? name.value : null, words: own };
+  return { options, where: by(where, valuesOf(options, "-C")), name: name?.is === "given" ? name.value : null, words: own };
 }
 
 /** Every command of git's that a text runs. A program that only calls itself git is taken for it. */
@@ -36,11 +33,10 @@ export function gitCommandsIn({ commands }: CommandsRun): readonly GitCommand[] 
   return commands.flatMap(({ command, where }: RunCommand) => {
     if (nameOf(command.program ?? undefined) !== "git") return [];
     const { options, where: works, name, words } = gitWords(doer(command).words, where);
-    const values = (names: string): readonly Argument[] => options.options.flatMap((option) => (option.value !== null && isListed(names, option.name) ? [option.value] : []));
     return [{
-      from: command.from, to: command.to, where: works, name, arguments: words, settings: values("-c --config-env"),
-      repositoryNamed: named || values("--git-dir --work-tree").length > 0,
-      givenMore: command.prefixes.some((prefix) => prefixName(prefix) === "xargs" && !prefix.arguments.some((one) => /^(?:-[Ii]|--replace)/.test(textOf(one)))),
+      from: command.from, to: command.to, where: works, name, arguments: words, settings: valuesOf(options, "-c --config-env"),
+      repositoryNamed: named || valuesOf(options, "--git-dir --work-tree").length > 0,
+      givenMore: command.prefixes.some((prefix) => prefixName(prefix) === "xargs" && replaced(prefix) === undefined),
     }];
   });
 }
@@ -96,14 +92,12 @@ export function pushOf({ name: command, arguments: words, givenMore }: GitComman
         more ||= option.name === "recurse-submodules" && !/^(?:check|no)$/.test(value ?? "");
       }
     } else if (/^-./.test(text)) {
-      const told = toldApart(words.slice(at, at + 2), SHORT);
-      const own = told.unknown.length > 0 ? [] : told.options.map(({ name }) => name);
-      more ||= told.unknown.length > 0;
-      force ||= text.includes("f") && !own.includes("-o");
-      force ||= own.includes("-f");
-      removes ||= own.includes("-d") || own.includes("-D");
-      dryRun ||= own.includes("-n");
-      if (/^-[^o]*o$/.test(text)) at += 1;
+      const told = optionsAt(words, at, SHORT);
+      more ||= told === undefined;
+      force ||= told === undefined ? text.includes("f") : has(told, "-f");
+      removes ||= told !== undefined && has(told, "-d -D");
+      dryRun ||= told !== undefined && has(told, "-n");
+      at += (told?.words ?? 1) - 1;
     } else if (remote === undefined) remote = text;
     else if (text === "tag" && !asTag) asTag = true;
     else {
@@ -140,17 +134,17 @@ const COMMITS: Options = {
 
 /** What a commit takes in by itself, beside what was added before. */
 function ownStages({ where, arguments: words }: GitCommand): readonly Staging[] {
-  const { options, operands } = toldApart(words, COMMITS);
-  const has = (names: string): boolean => options.some(({ name }) => isListed(names, name));
+  const told = toldApart(words, COMMITS);
   // Where a person is asked what goes in, or git refuses the two together, the text does not say.
-  if (has("-p --patch --interactive")) return [];
-  const listed = words.filter((word, at) => /^--pathspec-f/.test(textOf(word)) || textOf(words[at - 1]) === "--pathspec-from-file");
-  const named = [...listed, ...(operands.length === 0 ? [] : [endOfOptions, ...operands])];
-  if (has("-a --all")) return named.length === 0 ? [{ where, takes: "tracked" }] : [];
+  if (has(told, "-p --patch --interactive")) return [];
+  const listed = told.options.flatMap(({ name, value }) => (/^--pathspec-f/.test(name) ? [written(name), ...(value === null ? [] : [value])] : []));
+  const named = [...listed, ...(told.operands.length === 0 ? [] : [written("--"), ...told.operands])];
+  if (has(told, "-a --all")) return named.length === 0 ? [{ where, takes: "tracked" }] : [];
   return named.length === 0 ? [] : [{ where, takes: named }];
 }
 const PLACE = { from: 0, to: 0 } as const;
-const endOfOptions: Argument = { is: "given", ...PLACE, value: "--", word: { ...PLACE, text: "--", read: { text: "--", places: [0, 1] }, holds: [], closed: true } };
+/** A word that stands for an option, and at no place of the text. */
+const written = (value: string): Argument => ({ is: "given", ...PLACE, value, word: { ...PLACE, text: value, read: { text: value, places: [...value].map(() => 0) }, holds: [], closed: true } });
 
 /** Every commit a text makes, each with what the text put into it: what was added since the last one, and what it takes in itself. */
 export function commitsIn(run: CommandsRun): readonly Commit[] {

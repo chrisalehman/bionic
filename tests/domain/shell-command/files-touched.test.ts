@@ -196,6 +196,7 @@ table("a path by an option that does not name it", files, [
   ["a second script for a kind that does not know another option, and so does nothing", "sed --posix -i p 'w a' b", "read /w/w a ; write /w/w a ; read /w/b ; write /w/b"],
   ["an option that one kind of `sed` takes a value with", "sed -l 'w a' p", "write /w/a ; read /w/p"],
   ["a first word that another kind takes for the script", "sed 'w a' b -e p", "read /w/w a ; read /w/b ; write /w/a ; read /w/-e ; read /w/p"],
+  ["what `find` only hands on, which is no option of its own", "find a -exec echo -delete -newer b ';'", "read all /w/a"],
   ["a folder behind the options of `find`", "find -O3 /a -delete", "read all /a ; delete all /a"],
   ["a folder behind an option of `find` with a value", "find -D exec /a -delete", "read all /a ; delete all /a"],
   ["a folder behind the end of the options of `find`", "find -- /a -delete", "read all /a ; delete all /a"],
@@ -208,7 +209,27 @@ table("a path by an option that does not name it", files, [
   ["a path that a program of no list takes by an option", "sort -o a b; install -b c d; rsync --backup-dir=/e f g; tar -xf h -C /i; dd of=/j; patch -b k", "? program-not-known".concat(" ; ? program-not-known".repeat(5))],
 ]);
 
-table("what a script of `sed` does", (script) => files(`sed -n ${script.replace("FILE", "a")} a`), [
+table("the files a program in front touches itself", files, [
+  ["the file `time` writes to, by each way to name it", "/usr/bin/time -o a ls b; /usr/bin/time --output=c ls b; /usr/bin/time -ao d ls b; /usr/bin/time --output e ls b; /usr/bin/time -of ls b", "write /w/a ; read /w/b ; write /w/c ; write /w/d ; write /w/e ; write /w/f"],
+  ["that file, where only the shell knows its name, and where it knows the program alone", "time -o $A ls b; time -o c $B", "read /w/b ; write /w/c ; ? known-only-when-run ; ? known-only-when-run"],
+  ["that file, in the folder `time` itself is started in", "env -C /x time -o a ls; time -o b env -C /x ls", "write /x/a ; read /x ; write /w/b"],
+  ["that file, behind a program that is not known", "sudo time -o a ls b", "write /w/a ; read /w/b ; ? program-not-known"],
+  ["none, by the options that are known to touch none", "env -i -u A ls b; time -f %e -p ls b; nice -n 5 ls b; timeout -s KILL -k 1 5 ls b; exec -c ls b; command -p ls b; setsid -w ls b; nohup ls b", "read /w/b"],
+  ["an option nobody says the effect of", "env -P /a ls b; exec -l ls b; exec -a c ls b", "read /w/b ; ? does-more ; ? does-more ; ? does-more"],
+  ["an option nobody says the effect of, before a text that is handed on", "env -P /a -S 'ls b'; env -P /a ls b", "read /w/b ; ? does-more ; ? does-more"],
+  ["none, by the options known to touch none that stand before such a text", "env -i -u A -S 'ls b'; env -iS 'ls b'", "read /w/b"],
+  ["an option nobody knows", "time --outp=a ls b", "read /w/b ; ? not-understood ; ? does-more"],
+]);
+
+table("a file that is named from another folder than the program is started in", files, [
+  ["a redirection, which the shell makes before", "env -C /x ls > a", "write /w/a ; read /x"],
+  ["what a text of env's names", "env -C /x -S 'rm a'; env -S 'rm a' -C /y", "delete /x/a ; delete /w/a ; delete /y ; delete /w/-C ; ? does-more"],
+  ["what stands in a text handed on without the shell's variables", "env -S 'rm $HOME/a'; env -i -S 'rm $HOME/b'; env -iS 'rm $HOME/c'; env -u HOME rm d", "delete /h/a ; delete /w/d ; ? known-only-when-run ; ? known-only-when-run"],
+  ["a folder in a variable", "D=/x; env -C $D cat a; env -C $D -S 'cat b'", "read /x/a ; read /x/b"],
+  ["a program in front by another of its names", "pnpm@9 -C x exec cat b", "? folder-not-known ; ? program-not-known"],
+]);
+
+table("what a script of `sed` does",(script) => files(`sed -n ${script.replace("FILE", "a")} a`), [
   ["lines chosen, kept and printed", "'1,$p;/a/,+3d;2~4h; 5!G ; /a\\/b/I,/c/ { x ; N }'", "read /w/a"],
   ["words changed, with any mark", "'s/a/b/gp;s,a,b,2;s|a\\|b|c|I;y/ab/cd/;s/[a-z]/b/;s/\\[/b/'", "read /w/a"],
   ["an end with a number", "'l;l 5;q3'", "read /w/a ; ? does-more"],
@@ -310,6 +331,7 @@ table("the commands of git's", (text) => gitCommandsIn(run(text)).map(git).join(
   ["written otherwise", "/usr/bin/git push; GIT push; \\git push; 'g'it push; env git push; sudo -u a git push; command git push", Array.from({ length: 7 }, () => "/w: push").join(" ; ")],
   ["in a text for a shell, and in a word", "bash -c 'git push'; echo $(git push); eval git push; echo git push | sh; sh <<< 'git push'", Array.from({ length: 5 }, () => "/w: push").join(" ; ")],
   ["with what `xargs` gives it", "echo a | xargs git push; echo a | xargs -I{} git push {}", "/w: push {more} ; /w: push ?{}"],
+  ["with what `xargs` gives it in the place of a word, by an option among others", "echo a | xargs -0I{} git push {}; echo a | xargs -0i git push {}; echo a | xargs --replace git push {}; echo a | xargs -I $A git push", "/w: push ?{} ; /w: push ?{} ; /w: push ?{} ; /w: push {more}"],
   ["with a name only the shell knows, and with none", "git $A b; git; git --version", "/w: ? b ; /w: ? ; /w: ?"],
   ["by a variable of the text", "G=git; C=commit; $G $C", "/w: commit"],
   ["in no command of another program, in quotes or in a comment", "echo git push; grep 'git commit' a # git push\ngitk", ""],
@@ -343,7 +365,8 @@ table("what a commit takes in", commits, [
   ["what was added before it", "git add a b && git -C /x stage c; git commit -m a; git add d; git commit", "/w: (/w a b) (/x c) ; /w: (/w d)"],
   ["every tracked file", "git commit -am a; git commit --all -m b", "/w: (/w tracked) ; /w: (/w tracked)"],
   ["the files it names", "git commit -m a b c; git commit -m a -- -d; git commit --author a b; git commit -F a b", "/w: (/w -- b c) ; /w: (/w -- -d) ; /w: (/w -- b) ; /w: (/w -- b)"],
-  ["the files of a list", "git commit --pathspec-from-file a --pathspec-file-nul; git commit --pathspec-from-file=b", "/w: (/w --pathspec-from-file a --pathspec-file-nul) ; /w: (/w --pathspec-from-file=b)"],
+  ["the files of a list", "git commit --pathspec-from-file a --pathspec-file-nul; git commit --pathspec-from-file=b", "/w: (/w --pathspec-from-file a --pathspec-file-nul) ; /w: (/w --pathspec-from-file b)"],
+  ["no list, where a message has its name", "git commit -m --pathspec-from-file", "/w:"],
   ["what a person is asked for", "git commit -p a; git commit --interactive", "/w: ; /w:"],
   ["values of its options that stand in one word with them", "git commit -ma b; git commit -Sa -uno; git commit -C a", "/w: (/w -- b) ; /w: ; /w:"],
 ]);
@@ -356,11 +379,14 @@ const kind = (text: string): string => run(text).commands.map((one) => kindOf(on
 table("the kind of a command", kind, [
   ["the project's own test command", "just test --all; just test --all b; just test; just build; env A=1 just test --all", "test-run test-run - - test-run"],
   ["what the project says is heavy", "just bench; cargo fuzz run a; cargo fuzz; just benchmark", "check check - -"],
-  ["a test file, and the project's runner of them", "bash a.test.sh; bash tests/run.sh --only a.test.sh; ./a.test.sh; tests/run.sh; bash -x /p/tests/run.sh; bash test.sh; bash A.TEST.SH; bash -c a.test.sh", "test-run test-run test-run test-run test-run test-run test-run - -"],
+  ["a test file, and the project's runner of them", "bash a.test.sh; bash tests/run.sh --only a.test.sh; ./a.test.sh; tests/run.sh; bash -x /p/tests/run.sh; bash test.sh; bash A.TEST.SH; bash -c a.test.sh; bash - a.test.sh; bash + a.test.sh; zsh --emulate sh a.test.sh", "test-run test-run test-run test-run test-run test-run test-run - - test-run test-run test-run"],
   ["a runner of another folder", "bash run.sh; ./run.sh; bash other/run.sh; cd tests && bash run.sh; cd $X && bash run.sh", "- - - - test-run - test-run"],
   ["a runner of a folder a change of folder may have left it in", "cd /x || bash run.sh; cd /x/tests; bash run.sh", "- - - test-run"],
   ["a runner beside a change of folder that failed", "cd /x/tests || bash run.sh", "- -"],
   ["a start that runs nothing", "bash -n a.test.sh; bash tests/run.sh --list; tests/run.sh --dry-run; bash tests/run.sh --only; bash --version; bash -o noexec a.test.sh", "- - - - - -"],
+  ["a test behind options of a shell that take a value, or none", "bash +eo pipefail a.test.sh; bash -oe pipefail a.test.sh; zsh -opipefail a.test.sh; zsh -O a.test.sh; fish -d 3 a.test.sh; bash --frob a.test.sh; fish -C a a.test.sh; zsh -b a.test.sh", "test-run test-run test-run test-run test-run test-run test-run - test-run"],
+  ["a shell that reads no script, or runs nothing of it", "bash -s a.test.sh; bash +s a.test.sh; csh -t a.test.sh; zsh --no-exec a.test.sh; bash -n +n a.test.sh; fish --no-execute a.test.sh; bash -norc a.test.sh", "- - - - test-run - test-run"],
+  ["a script that may be no word, beside what the shell then reads", "echo a | bash $X; bash <(echo a)", "- perhaps-test-run - - - -"],
   ["a script whose name only the shell knows", "bash \"$X\"; for t in a.test.sh b.sh; do bash $t; done; X=a.sh; bash $X; bash -c \"$X\"", "perhaps-test-run - test-run - - - - -"],
   ["a script of which the end of the name is typed", "bash $X/run.sh; bash $(a b/c)/a.test.sh; bash $X.sh; bash *.test.sh; bash $X/a.sh; bash $X.py; bash $X/b$Y", "perhaps-test-run - perhaps-test-run perhaps-test-run perhaps-test-run - - perhaps-test-run"],
   ["a file that is named and not run", "cat a.test.sh; ls tests/run.sh; grep a tests/run.sh; a.test.sh; git add tests/run.sh", "- - - - -"],
