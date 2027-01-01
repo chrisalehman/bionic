@@ -3,6 +3,9 @@ import { parseId } from "../../core/ids.ts";
 import { trimmed } from "../../core/text/blanks.ts";
 import { parseSpan } from "../../core/text/span.ts";
 import { secondsIn } from "../../core/time.ts";
+import { listBetween } from "../../formats/documents/settings.ts";
+import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
+import { bodyOf } from "../../formats/documents/written-document.ts";
 import type { Brief } from "./types.ts";
 
 type Says = "artifact" | "minutes" | "progress" | "minutesBetweenReports" | "doneMarker" | "process" | "files" | "questions" | "task" | "landing" | "failing" | "failuresShownIn" | "noArtifact" | "kind" | "worktree" | "reuse";
@@ -36,7 +39,6 @@ const LABELS: ReadonlyMap<string, Label> = new Map([
 
 const LIST_MARK = /^(?:[-*+]|[0-9]+[.)])[ \t]+/;
 const LABEL = /^([A-Za-z][A-Za-z -]*):(.*)$/s;
-const CODE_EDGE = /^[ \t]*```/;
 /** A file that a test the brief names reads, on a line of its own under the files. */
 const PINNED = "# (pinned by ";
 
@@ -84,19 +86,15 @@ export function filesIn(entries: readonly string[]): FileList {
   return { paths: [...new Set(read.filter(isPath).map(({ path }) => path))], notPaths: read.filter((one) => !isPath(one)).map(({ entry }) => entry) };
 }
 
+const listed = (words: string, between: RegExp | string = ","): readonly string[] => listBetween(between)(words).value ?? [];
+
 // ---- the whole brief
 
 /** What stands after each label. Of two lines with one label the first counts, and a line in a block of code is none of the brief's. */
 function labelled(text: string): ReadonlyMap<Says, readonly string[]> {
   const found = new Map<Says, readonly string[]>();
-  let inCode = false;
   let inFiles = false;
-  for (const typed of text.split("\n")) {
-    if (CODE_EDGE.test(typed)) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode) continue;
+  for (const { text: typed } of bodyOf(text).lines.filter(({ is }) => is === "prose")) {
     const line = trimmed(typed).replace(LIST_MARK, "");
     const [, name, words = ""] = LABEL.exec(line) ?? [];
     if (inFiles && name === undefined && line.includes(PINNED)) {
@@ -107,12 +105,10 @@ function labelled(text: string): ReadonlyMap<Says, readonly string[]> {
     const label = name === undefined ? undefined : LABELS.get(trimmed(name).toLowerCase());
     if (label === undefined || found.has(label.says)) continue;
     inFiles = label.says === "files";
-    found.set(label.says, inFiles ? withoutNote(words).split(",") : [trimmed(words)]);
+    found.set(label.says, inFiles ? listed(withoutNote(words)) : [trimmed(words)]);
   }
   return found;
 }
-
-const QUESTIONS = ["evidence", "adversarial", "structure"] as const satisfies Brief["questions"];
 
 export function readBrief(text: string): Brief {
   const lines = labelled(text);
@@ -131,7 +127,7 @@ export function readBrief(text: string): Brief {
   const saysNone = (files ?? []).some((entry) => isNone(trimmed(bare(trimmed(entry)))));
   const failing = read("failing", (words) => sentenceIn(withoutNote(words)));
   const shownIn = read("failuresShownIn", wordIn);
-  const asked = read("questions", (words) => words.toLowerCase().split(/[ \t,]+/)) ?? [];
+  const asked = read("questions", (words) => listed(words.toLowerCase(), /[ \t,]/)) ?? [];
   return {
     task: task?.ok === true ? task.value : null,
     minutes,
@@ -141,8 +137,8 @@ export function readBrief(text: string): Brief {
     doneMarker: read("doneMarker", pathIn),
     process: read("process", processIn),
     files: list.paths,
-    questions: QUESTIONS.filter((question) => asked.includes(question)),
-    failingTests: failing === null || shownIn === null ? null : { names: failing.split(",").map(trimmed), shownIn },
+    questions: REVIEW_QUESTIONS.filter((question) => asked.includes(question)),
+    failingTests: failing === null || shownIn === null ? null : { names: listed(failing), shownIn },
     reuse: read("reuse", (words) => words),
     isPrototype: read("kind", wordIn)?.toLowerCase() === "prototype",
     worktree: read("worktree", (words) => sentenceIn(withoutNote(words))),
@@ -155,7 +151,7 @@ export function readBrief(text: string): Brief {
 }
 
 /** The labels of a section of the plan that bionic writes itself, as they are typed. A known fault: one in a list is not found, though a brief with it there has it. */
-export const labelsTyped = (section: string): readonly string[] => section.split("\n").flatMap((line) => {
-  const [, name = ""] = /^[ \t]*([^:]+):/.exec(line) ?? [];
+export const labelsTyped = (section: string): readonly string[] => bodyOf(section).lines.flatMap(({ text }) => {
+  const [, name = ""] = /^[ \t]*([^:]+):/.exec(text) ?? [];
   return LABELS.get(name.toLowerCase())?.written === true ? [name] : [];
 });

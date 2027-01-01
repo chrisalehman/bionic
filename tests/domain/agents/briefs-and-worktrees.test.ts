@@ -3,6 +3,7 @@
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { AgentId, SessionId, TaskId } from "../../../payload/ts/core/ids.ts";
+import { succeeded } from "../../../payload/ts/core/result.ts";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import { type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import { filesIn, labelsTyped, readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
@@ -14,8 +15,9 @@ import { type Stop, type StopTarget, targetOfStop } from "../../../payload/ts/do
 import * as stops from "../../../payload/ts/domain/agents/stops.ts";
 import type { AgentEntry, Brief, Delivery, JoinedAgentEntry, NotDelivered, SessionState, StopRequest } from "../../../payload/ts/domain/agents/types.ts";
 import * as worktrees from "../../../payload/ts/domain/agents/worktrees.ts";
+import { readWrittenDocument } from "../../../payload/ts/formats/documents/written-document.ts";
 import { wordings } from "../../../payload/ts/messages/rules/agents.ts";
-import { idOf } from "../../formats/samples.ts";
+import { bytesOf, idOf } from "../../formats/samples.ts";
 import { faultsIn, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
 import { valueOf } from "../../support/value-of.ts";
 
@@ -95,6 +97,17 @@ describe("BRIEF", () => {
   test("a line in a block of code is none of the brief's", () => {
     expect(readBrief("```\nRow: T1\n```\nRow: T2").task).toBe(T2);
   });
+  test("a brief's lines and its blocks of code are those a plan with the same text has", () => {
+    for (const [text, task] of [
+      ["  ```ts\nRow: T1\n```\nRow: T2", T2], ["Row: T2\n```\nRow: T1", T2], ["```\nRow: T1", null], ["``\nRow: T1", T1], ["Kind: build\rRow: T1", T1], ["```\rRow: T1\r```\r\nRow: T2\r\n", T2],
+    ] as const) {
+      const written = readWrittenDocument(succeeded(bytesOf(text)));
+      if (!written.ok || !written.value.found) throw new Error("the text is no document");
+      const first = written.value.value.before.find(({ is, text: line }) => is === "prose" && line.startsWith("Row: "));
+      expect([text, readBrief(text).task, first?.text]).toEqual([text, task, task === null ? undefined : `Row: ${task}`]);
+    }
+    expect(labelsTyped("Pays.\rFiles: lib/pay.ts")).toEqual(["Files"]);
+  });
   test("a placeholder, a note and marks about a word are no part of what it says", () => {
     expect(readBrief("Expected artifact: <path>\nRow: `T1`.  # the plan's").artifact).toBeNull();
     expect(readBrief("Row: `T1`,  # the plan's").task).toBe(T1);
@@ -121,6 +134,10 @@ describe("BRIEF", () => {
   test("a file on a line under the files that a test reads is one of them, and the same line elsewhere is not", () => {
     const pinned = "- lib/own.ts  # (pinned by tests/own.test.ts)";
     expect(readBrief(`Files: lib/pay.ts\n${pinned}\n\n${pinned.replace("own.ts", "late.ts")}`).files).toEqual(["lib/pay.ts", "lib/own.ts"]);
+  });
+  test("an empty part between two commas is no test and no file", () => {
+    expect(readBrief("Lands-red: pays, , refunds,\nRed-evidence: record/red.log").failingTests?.names).toEqual(["pays", "refunds"]);
+    expect(readBrief("Files: lib/pay.ts, , lib/refund.ts,")).toMatchObject({ files: ["lib/pay.ts", "lib/refund.ts"], notUnderstood: { files: null } });
   });
   test("a task's id that is none is kept as it stands", () => {
     expect([readBrief("Row: T.1!").task, readBrief("Row: T.1!").notUnderstood.task]).toEqual([null, "T.1!"]);
