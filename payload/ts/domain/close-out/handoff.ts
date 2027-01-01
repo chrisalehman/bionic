@@ -27,7 +27,8 @@ export type HandoffItem =
   | { readonly is: "said"; readonly text: MaskedText }
   /** A block that was copied in. The page names the file it is from and does not hold it. */
   | { readonly is: "block"; readonly lines: number };
-const CODE_EDGE = "```";
+/** A line alone is one of a block of code only where it is the edge of one. */
+const isEdge = (line: string): boolean => bodyOf(line).lines[0]?.is === "code";
 function itemsIn(text: string): readonly HandoffItem[] {
   const items: (string | number)[] = [];
   // Whether the next line may go on with the last item.
@@ -37,7 +38,7 @@ function itemsIn(text: string): readonly HandoffItem[] {
   for (const { is, text: line } of bodyOf(maskPage(text)).lines) {
     const said = trimmed(line);
     if (is === "code") {
-      if (!said.startsWith(CODE_EDGE)) block = (block ?? 0) + 1;
+      if (!isEdge(line)) block = (block ?? 0) + 1;
       else if (block === null) [block, isOpen] = [0, false];
       else { items.push(block); block = null; }
     } else if (said === "") isOpen = false;

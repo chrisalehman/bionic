@@ -556,6 +556,7 @@ describe("items-of-a-handoff", () => {
   test("begin at the mark of a list, and a line after it goes on with it", () => expect(items("- one\n  and more\n* two\n3. three\n4) four")).toEqual(["one and more", "two", "three", "four"]));
   test("end at an empty line", () => expect(items("a word\nmore\n\nanother\r\n")).toEqual(["a word more", "another"]));
   test("leave out a copied block, and say of how many lines it was", () => expect(items("- see\n```\na\nb\n```\nafter\n```\n```\n")).toEqual(["see", 2, "after", 0]));
+  test("end a block only where the reader of a page ends it", () => expect(items("```\na\n\f```\n  ```\nafter")).toEqual([2, "after"]));
   test("leave out a block that is never closed", () => expect(items("```sh\na\n\nb")).toEqual([3]));
   test("have each secret and each mail address covered, before the lines are joined and after", () => {
     expect(items("- write to ada@shop.example, password=hunter22222")).toEqual(["write to [masked], password=[masked]"]);
