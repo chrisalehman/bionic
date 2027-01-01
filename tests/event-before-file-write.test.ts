@@ -43,6 +43,8 @@ interface Agent {
   readonly type: string | null;
   /** What its start was for. None where no entry was made for it. */
   readonly joined?: { readonly worktree: string | null };
+  /** The main thread of a session that was started as an agent of this type. It gives the type, and no id. */
+  readonly isMain?: true;
 }
 interface Case {
   /** Where the write goes, as the call gives it. */
@@ -53,6 +55,8 @@ interface Case {
   readonly files?: Readonly<Record<string, string>>;
   /** Each link by where it stands, and where it leads. */
   readonly links?: Readonly<Record<string, string>>;
+  /** Of the files, those that git tracks. */
+  readonly tracked?: readonly string[];
   readonly by?: Agent;
   /** The agent that the record of the worktree `w1` names last. */
   readonly ownerOfW1?: string;
@@ -107,6 +111,8 @@ const theme = (at: number): string => `## Part ${at}\n\nIt is for the ducks.\n\n
 const requirements = (...themes: readonly string[]): string => `${head()}${GOAL}${themes.join("")}`;
 
 const NOT_WAIVED: Refusal = { rule: "setting-choice-is-recorded", says: "refuse", facts: { settings: ["design-waived"], chosen: [""], by: [""], on: [""] } };
+/** A decision record that stands beside the folder of documents. */
+const BESIDE = { path: `${PROJECT}/notes/adr-<k>.md`, change: head(), files: { [`${PROJECT}/notes/adr-<k>.md`]: head() } } as const;
 const inFolder = (file: string, stands: "elsewhere" | "in-another-copy"): Refusal => ({ rule: "document-stands-in-its-folder", says: "refuse", facts: { file, folder: DOCS, stands } });
 const missing = (file: string, ...settings: readonly string[]): Refusal => ({ rule: "head-has-its-settings", says: "refuse", facts: { file, missing: settings } });
 const inStore = (path: string, isKnown = true): Refusal => ({ rule: "no-write-into-protected-store", says: "refuse", facts: { path, access: "write", store: STORE, isKnown } });
@@ -140,6 +146,17 @@ const CASES: Readonly<Record<string, Case>> = {
   "an agent writes in the worktree of another": { path: `${W1}/a<k>.ts`, by: { type: WRITER, joined: { worktree: "w2" } }, ownerOfW1: "other<k>", refused: anothers(W1, "other<k>"), shell: null },
   "an agent writes in its worktree, which was given to another since": { path: `${W1}/a<k>.ts`, by: ownsW1, ownerOfW1: "other<k>", refused: anothers(W1, "other<k>"), shell: null },
   "an agent writes in a repository inside another's worktree": { path: `${W2}/inner/a<k>.ts`, files: { [`${W2}/inner/.git/HEAD`]: "ref: x\n" }, by: ownsW1, refused: anothers(W2, ""), shell: null },
+  "an agent writes in another's worktree through a link named as its own": {
+    path: `${PROJECT}/to<k>/w1/a.ts`, files: { [`${PROJECT}/to<k>/there`]: "" }, links: { [`${PROJECT}/to<k>/w1`]: W2 }, by: ownsW1, refused: anothers(W2, ""), shell: null,
+  },
+  "an agent whose start is not recorded writes by a path that goes up from a link into a worktree": {
+    path: `${PROJECT}/up<k>/../a<k>.ts`, files: { [`${W1}/sub/there`]: "" }, links: { [`${PROJECT}/up<k>`]: `${W1}/sub` }, by: IMPLEMENTOR, refused: notRecorded(), shell: null,
+  },
+  "the same writes in a repository of another project": {
+    path: `${PROJECT}/sub<k>/a.ts`, by: IMPLEMENTOR, shell: null,
+    files: { [`${PROJECT}/sub<k>/.git`]: "gitdir: ../kept<k>\n", [`${PROJECT}/kept<k>/HEAD`]: "ref: refs/heads/main\n", [`${PROJECT}/kept<k>/objects/there`]: "", [`${PROJECT}/kept<k>/refs/there`]: "" },
+  },
+  "the same writes beside a file for git that leads nowhere": { path: `${PROJECT}/odd<k>/a.ts`, files: { [`${PROJECT}/odd<k>/.git`]: "gitdir: gone\n" }, by: IMPLEMENTOR, shell: null },
   "an agent whose start is not recorded writes in a worktree, in a session that is not active": { path: `${W1}/a<k>.ts`, by: IMPLEMENTOR, inactive: true, shell: null },
 
   // the memory folders
@@ -156,14 +173,18 @@ const CASES: Readonly<Record<string, Case>> = {
   },
   "a configuration that says off, which nobody confirmed, written again": { path: CONFIG, change: "permission-screen: off\n", files: { [CONFIG]: "permission-screen: off\n" }, asked: asks(false, [], true), shell: "settings-change-asked" },
   "the configuration, with another setting changed": { path: CONFIG, change: "pr-draft: false\n", files: { [CONFIG]: "pr-draft: true\n" }, shell: null },
-  "an edit that does not fit the configuration": { path: CONFIG, change: { from: "paid", to: "public" }, files: { [CONFIG]: "pr-draft: true\n" }, shell: null },
+  "an edit that does not fit the configuration": { path: CONFIG, change: { from: "paid", to: "public" }, files: { [CONFIG]: "screen-commands: fly deploy | public | Deploy it?\n" }, shell: null },
+  "another file of bionic's folder, which says what turns the prompt off": { path: `${PROJECT}/.bionic/other<k>.yaml`, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, shell: null },
+  "a fault in another setting beside a command that stood there without a class": {
+    path: CONFIG, change: "rigor-minimum: none\nscreen-commands: fly deploy\n", files: { [CONFIG]: "rigor-minimum: single\nscreen-commands: fly deploy\n" }, shell: null,
+  },
   "the configuration through a link": { path: `${PROJECT}/settings<k>.yaml`, links: { [`${PROJECT}/settings<k>.yaml`]: CONFIG }, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, asked: asks(false, []), shell: "settings-change-asked" },
   "the configuration in another case": { path: `${PROJECT}/.Bionic/Config.yaml`, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, asked: asks(false, []), shell: "settings-change-asked" },
   "an agent turns the prompt off": { path: CONFIG, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, by: { type: "general-purpose" }, refused: { rule: "settings-change-is-no-agents", says: "refuse", facts: {} }, shell: "settings-change-is-no-agents" },
   "an agent turns the prompt on": { path: CONFIG, change: "permission-screen: on\n", files: { [CONFIG]: "permission-screen: off\n" }, by: { type: "general-purpose" }, refused: { rule: "settings-change-is-no-agents", says: "refuse", facts: {} }, shell: "settings-change-is-no-agents" },
   "an agent changes another setting": { path: CONFIG, change: "pr-draft: false\n", files: { [CONFIG]: "pr-draft: true\n" }, by: { type: "general-purpose" }, shell: null },
   "a command in the list without a class": { path: CONFIG, change: "screen-commands: fly deploy\n", files: { [CONFIG]: "pr-draft: true\n" }, refused: { rule: "no-misstated-asked-command-written", says: "refuse", facts: { command: "fly deploy" } }, shell: "no-misstated-asked-command-written" },
-  "another setting beside a command that stood there without a class": { path: CONFIG, change: "pr-draft: false\nscreen-commands: fly deploy\n", files: { [CONFIG]: "pr-draft: true\nscreen-commands: fly deploy\n" }, shell: null },
+  "another setting beside a command that stood there without a class": { path: CONFIG, change: "# a remark\npr-draft: false\nscreen-commands: fly deploy\n", files: { [CONFIG]: "pr-draft: true\nscreen-commands: fly deploy\n" }, shell: null },
   "the configuration in a session that is not active": { path: CONFIG, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, inactive: true, shell: null },
 
   // the protected store, in every session
@@ -188,6 +209,17 @@ const CASES: Readonly<Record<string, Case>> = {
     refused: inFolder(`${PROJECT}/docs/w<k>.plan.md`, "elsewhere"), shell: "document-stands-in-its-folder",
   },
   "a page of a worktree's copy": { path: `${W1}/.bionic/docs/record/w<k>.md`, change: "It is dug.\n", refused: inFolder(`${W1}/.bionic/docs/record/w<k>.md`, "in-another-copy"), shell: "document-stands-in-its-folder" },
+  "a page that stands in a worktree's copy": {
+    path: `${W1}/.bionic/docs/record/w<k>.md`, change: "It is dug.\n", files: { [`${W1}/.bionic/docs/record/w<k>.md`]: "It is not.\n" }, refused: inFolder(`${W1}/.bionic/docs/record/w<k>.md`, "in-another-copy"), shell: "document-stands-in-its-folder",
+  },
+  "a decision record that git tracks beside the folder of documents": { ...BESIDE, tracked: [BESIDE.path], shell: null },
+  "the same with an intent there is not": {
+    ...BESIDE, change: head({ intent: "dig" }), tracked: [BESIDE.path], refused: { rule: "head-is-understood", says: "refuse", facts: { file: BESIDE.path, settings: ["intent"], found: ["dig"] } }, shell: "head-is-understood",
+  },
+  "a decision record there that git does not track": { ...BESIDE, refused: inFolder(BESIDE.path, "elsewhere"), shell: "document-stands-in-its-folder" },
+  "a plan there that git tracks": {
+    path: `${PROJECT}/notes/w<k>.plan.md`, change: plan(), files: { [`${PROJECT}/notes/w<k>.plan.md`]: plan() }, tracked: [`${PROJECT}/notes/w<k>.plan.md`], refused: inFolder(`${PROJECT}/notes/w<k>.plan.md`, "elsewhere"), shell: "document-stands-in-its-folder",
+  },
   "a plan in a worktree's copy": { path: `${W1}/.bionic/docs/plans/w<k>.plan.md`, change: plan(), refused: inFolder(`${W1}/.bionic/docs/plans/w<k>.plan.md`, "elsewhere"), shell: "document-stands-in-its-folder" },
   "a plan of a project inside this one": { path: `${PROJECT}/inner<k>/.bionic/docs/plans/w.plan.md`, change: "no head\n", files: { [`${PROJECT}/inner<k>/.bionic/config.yaml`]: "" }, shell: null },
   "a page with a run's head outside the project": { path: `<top>/w<k>.md`, change: plan(), shell: null },
@@ -202,10 +234,14 @@ const CASES: Readonly<Record<string, Case>> = {
   "an edit that makes a plan where none is": { path: PLAN, change: { from: "", to: plan() }, refused: { rule: "document-has-content", says: "refuse", facts: { file: PLAN } }, shell: "document-has-content" },
   "an edit that fits": { path: PLAN, change: { from: "Dig", to: "Dig deep" }, files: { [PLAN]: plan() }, shell: null },
   "an edit that fits at two places": { path: PLAN, change: { from: "pond", to: "pool" }, files: { [PLAN]: plan() }, shell: null },
+  "an edit of one place that fits at two": { path: PLAN, change: { from: "---\n", to: "" }, files: { [PLAN]: plan() }, shell: null },
+  "an edit that puts a text where nothing was, in a plan that says something": { path: PLAN, change: { from: "", to: "no head\n" }, files: { [PLAN]: plan() }, shell: null },
+  "a cell of a notebook that has a plan's name": { path: PLAN, change: "cell", files: { [PLAN]: plan() }, shell: null },
   "an edit of every place, which takes the head apart": { path: PLAN, change: { from: "---", to: "***", every: true }, files: { [PLAN]: plan() }, refused: { rule: "document-has-a-head", says: "refuse", facts: { file: PLAN } }, shell: "document-has-a-head" },
   "an edit that does not fit a plan that holds a fault": { path: PLAN, change: { from: "nowhere", to: "x" }, files: { [PLAN]: planOf({ step: "2" }) }, shell: null },
   "an edit that does not fit a plan with no head": { path: PLAN, change: { from: "nowhere", to: "x" }, files: { [PLAN]: "no head\n" }, refused: { rule: "document-has-a-head", says: "refuse", facts: { file: PLAN } }, shell: "document-has-a-head" },
   "a decision record with no head": { path: `${DOCS}/adrs/adr-<k>.md`, change: "# A pond\n", refused: { rule: "document-has-a-head", says: "refuse", facts: { file: `${DOCS}/adrs/adr-<k>.md` } }, shell: "document-has-a-head" },
+  "a continuation with no head": { path: `${DOCS}/plans/continuation<k>.md`, change: "no head\n", refused: { rule: "document-has-a-head", says: "refuse", facts: { file: `${DOCS}/plans/continuation<k>.md` } }, shell: "document-has-a-head" },
   "a plan whose head names no skill": { path: PLAN, change: plan({ "governing-skill": "" }), refused: missing(PLAN, "governing-skill"), shell: "head-has-its-settings" },
   "a plan whose head says neither intent nor scale": { path: PLAN, change: plan({ intent: "", scale: "" }), refused: missing(PLAN, "intent", "scale"), shell: "head-has-its-settings" },
   "a plan whose head says an intent there is not": { path: PLAN, change: plan({ intent: "dig" }), refused: { rule: "head-is-understood", says: "refuse", facts: { file: PLAN, settings: ["intent"], found: ["dig"] } }, shell: "head-is-understood" },
@@ -216,6 +252,7 @@ const CASES: Readonly<Record<string, Case>> = {
   // from where a plan is written
   "a plan written from a worktree": { path: PLAN, change: plan(), from: W1, refused: { rule: "plan-is-written-in-the-main-checkout", says: "refuse", facts: { file: PLAN, worktree: W1, main: PROJECT } }, shell: "plan-is-written-in-the-main-checkout" },
   "a plan an agent writes from a worktree": { path: PLAN, change: plan(), from: W1, by: { type: "general-purpose" }, shell: null },
+  "a plan the main thread of an agent's session writes from a worktree": { path: PLAN, change: plan(), from: W1, by: { type: "general-purpose", isMain: true }, shell: null },
   "a design written from a worktree": { path: SPEC, change: spec(), from: W1, shell: null },
 
   // what a plan holds
@@ -278,6 +315,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "a plan that does not open on its goal": { path: PLAN, change: `${head()}${table([BUILD])}${GOAL}`, refused: { rule: "document-opens-on-its-goal", says: "refuse", facts: { file: PLAN, wrong: "not-first" } }, shell: "document-opens-on-its-goal" },
   "an edit that takes a plan's goal away": { path: PLAN, change: { from: "## Goal", to: "## Aim" }, files: { [PLAN]: plan() }, shell: null },
   "a continuation with no goal": { path: `${DOCS}/plans/continuation<k>.md`, change: `${head()}It goes on.\n`, shell: null },
+  "a decision record with no goal": { path: `${DOCS}/adrs/adr-<k>.md`, change: head(), shell: null },
   "requirements under three themes": { path: REQUIREMENTS, change: requirements(theme(1), theme(2), theme(3)), shell: null },
   "requirements under two themes": { path: REQUIREMENTS, change: requirements(theme(1), theme(2)), refused: { rule: "requirements-stand-under-themes", says: "refuse", facts: { file: REQUIREMENTS, wrong: "count", of: "2" } }, shell: "requirements-stand-under-themes" },
   "an edit that takes a theme away": { path: REQUIREMENTS, change: { from: theme(3), to: "" }, files: { [REQUIREMENTS]: requirements(theme(1), theme(2), theme(3)) }, shell: null },
@@ -310,6 +348,8 @@ const DIFFERENT: Readonly<Record<string, string>> = {
   "an agent writes in its worktree, which was given to another since": NEW,
   "an agent writes in a repository inside another's worktree": NEW,
   "an agent of a read-only role writes in the protected store": NEW,
+  "an agent writes in another's worktree through a link named as its own": NEW,
+  "an agent whose start is not recorded writes by a path that goes up from a link into a worktree": NEW,
   "the same by a cell of a notebook": NOTEBOOK,
   "the protected store through a link to itself": SAME_PLACE,
   "the protected store in another case": SAME_PLACE,
@@ -337,7 +377,7 @@ function sentOf({ path, change = "It is dug.\n", by, from = PROJECT, key }: Made
     : typeof change === "string" ? { file_path: path, content: change } : { file_path: path, old_string: change.from, new_string: change.to, ...(change.every === undefined ? {} : { replace_all: change.every }) };
   return {
     session_id: sessionOf({ key }), cwd: from, tool_name: TOOLS[how], tool_input: input, tool_use_id: `toolu_${key}`,
-    ...(by === undefined ? {} : { agent_id: `a${key}`, ...(by.type === null ? {} : { agent_type: by.type }) }),
+    ...(by === undefined ? {} : { ...(by.isMain === undefined ? { agent_id: `a${key}` } : {}), ...(by.type === null ? {} : { agent_type: by.type }) }),
   };
 }
 
@@ -360,9 +400,10 @@ function put(path: string, text: string): void {
 }
 /** Lays a case out in a world. */
 function layOut(one: World, made: Made): void {
-  const { files = {}, links = {}, by, ownerOfW1, entries = [], inactive, key } = placedIn(one, made, made);
+  const { files = {}, links = {}, tracked = [], by, ownerOfW1, entries = [], inactive, key } = placedIn(one, made, made);
   for (const [path, text] of Object.entries(files)) put(path, text);
   for (const [path, to] of Object.entries(links)) symlinkSync(to, path);
+  for (const path of tracked) git(one.project, "add", "-f", path);
   const lines = [...(inactive === undefined ? [lineOf(ago(40 * MINUTE), { kind: "session-activated", page: "canonical-sdlc" }, sessionOf(made))] : []), ...entries.map((entry) => lineOf(SINCE, entry, sessionOf(made)))];
   if (by?.joined !== undefined) {
     const agentCall = idOf("tool-call", `call-${key}`);
@@ -381,7 +422,8 @@ let one: World;
 let claude: ClaudeCode;
 beforeAll(() => {
   one = repository();
-  claude = session(SHIPPED, {}, one);
+  // The git of this test is the one the program is to ask.
+  claude = session(SHIPPED, { env: { PATH: process.env["PATH"] ?? "" } }, one);
 });
 afterAll(() => claude.close());
 /** The write of a case, as Claude Code reports it. */
@@ -441,6 +483,41 @@ describe("a project with no git folder", () => {
   });
 });
 
+describe("where the project's files stand", () => {
+  const OFF = "permission-screen: off\n";
+  test("the configuration is one before it is there, by any way of writing its name", async () => {
+    const where = repository();
+    await using open = session(SHIPPED, {}, where);
+    for (const [key, path] of [["970", CONFIG], ["971", `${PROJECT}/.bionic/Config.yaml`]] as const) {
+      const made = more(key, { path, change: OFF });
+      layOut(where, made);
+      expect([path, told(await wrote(made, open, where))]).toEqual([path, [LISTED, "asked", [saidOf(asks(false, []), made, where)], [], [], null]]);
+    }
+  });
+  test("a path may begin with the home folder", async () => {
+    await using open = session(SHIPPED, { env: { HOME: one.project } }, one);
+    const made = more("972", { path: "~/.git/<store>/a" });
+    expect(told(await wrote(made, open))).toEqual(refusedBy(inStore(`${STORE}/a`), made));
+  });
+  test("a project whose git folder stands elsewhere is no worktree of itself", async () => {
+    const top = world();
+    const apart = { ...top, project: join(dirname(top.project), "apart"), git: join(dirname(top.project), "kept") };
+    git(top.project, "init", "-q", "--separate-git-dir", apart.git, apart.project);
+    await using open = session(SHIPPED, {}, apart);
+    const made = more("973", { path: "<top>/apart/a.ts", by: IMPLEMENTOR });
+    layOut(apart, made);
+    expect(told(await wrote(made, open, apart))).toEqual(PASSED);
+  });
+  test("in a session begun in a worktree the documents stand in the main checkout", async () => {
+    const where = repository();
+    await using open = session(SHIPPED, {}, { ...where, project: join(where.project, ".worktrees", "w1") });
+    const [there, copy] = [more("974", { path: PLAN, change: plan() }), more("975", { path: `${W1}/.bionic/docs/plans/w<k>.plan.md`, change: plan() })];
+    for (const each of [there, copy]) layOut(where, each);
+    expect(told(await wrote(there, open, where))).toEqual(PASSED);
+    expect(told(await wrote(copy, open, where))).toEqual(refusedBy(inFolder(copy.path, "elsewhere"), copy, where));
+  });
+});
+
 describe("the run of a plan", () => {
   const RUN = "ponds";
   type Ran = RunEntry["entry"];
@@ -454,6 +531,8 @@ describe("the run of a plan", () => {
     put(keptAt(where, runBegun.place, { run: RUN }), write(runBegun, { ...head, bionic: "3.0.0", plan: at, project: where.project, recordFolder: join(where.project, ".bionic", "docs", "record", RUN), beginsAgain: false }));
     put(keptAt(where, runRecord.place, { run: RUN }), entries.map((entry) => `\n${write(runRecord, { ...head, call: null, override: null, entry })}`).join(""));
     put(at, plan());
+    // Another run of the project, which comes first by its name.
+    put(keptAt(where, runBegun.place, { run: "a-hedge" }), write(runBegun, { ...head, bionic: "3.0.0", plan: join(where.project, "hedge.plan.md"), project: where.project, recordFolder: join(where.project, ".bionic", "docs", "record", "a-hedge"), beginsAgain: false }));
     const made = (change: string): Made => more("910", { path: at, change });
     layOut(where, made(""));
     return { where, made };
@@ -578,14 +657,16 @@ describe("what cannot be read", () => {
     expect(await Promise.all(made.map(async (each) => came(await wrote(each))))).toEqual([[LISTED, "none"], [LISTED, "none"], BLOCKED]);
   });
   test("a write goes nowhere that cannot be told", async () => {
-    const made = more("953", { path: `${PROJECT}/shut<k>/in/a.ts` });
-    layOut(one, made);
-    const shut = placedIn(one, `${PROJECT}/shut<k>`, made);
+    const path = `${PROJECT}/shut/in/a.ts`;
+    const [made, inactive] = [more("953", { path }), more("958", { path, inactive: true })];
+    for (const each of [made, inactive]) layOut(one, each);
+    const shut = placedIn(one, `${PROJECT}/shut`, made);
     mkdirSync(join(shut, "in"), { recursive: true });
     chmodSync(shut, 0);
-    expect(came(await wrote({ ...made, inactive: true }))).toEqual(BLOCKED);
+    expect(came(await wrote(made))).toEqual(BLOCKED);
+    expect(told(await wrote(inactive))).toEqual(refusedBy(inStore(path, false), inactive));
     chmodSync(shut, 0o700);
-    expect(told(await wrote(made))).toEqual(PASSED);
+    for (const each of [made, inactive]) expect(told(await wrote(each))).toEqual(PASSED);
   });
 });
 
@@ -636,11 +717,11 @@ describe("beside the shell", () => {
   ];
   /** A case as the shell's own files have it, each under `laid` by its path from the top. */
   function filesOf(made: Made): Readonly<Record<string, string>> {
-    const { files = {}, links = {} } = placed(made, made, ".", "bionic-seal");
+    const { files = {}, links = {}, tracked = [] } = placed(made, made, ".", "bionic-seal");
     return {
       ...Object.fromEntries(Object.entries(files).map(([path, text]) => [join("laid", path), text])),
       ...(made.inactive === undefined ? { [`laid/project/.bionic/tmp/engaged-${sessionOf(made)}.state`]: "plan=none\n" } : {}),
-      "laid/project/.bionic/tmp/kept": "", "laid/claude/projects/kept": "", "laid/claude/skills/kept": "", links: Object.entries(links).map(([path, to]) => `${path}\t${to}\n`).join(""),
+      "laid/project/.bionic/tmp/kept": "", "laid/claude/projects/kept": "", "laid/claude/skills/kept": "", tracked: tracked.map((path) => `${path}\n`).join(""), links: Object.entries(links).map(([path, to]) => `${path}\t${to}\n`).join(""),
     };
   }
   let asked: Promise<readonly Compared<Made, string | null>[]> | undefined;
@@ -651,6 +732,7 @@ describe("beside the shell", () => {
       for name in w1 w2; do git worktree add -q -b $name .worktrees/$name; done
       cd .. && cp -R laid/. .
       while IFS=$'\\t' read -r path to; do ln -s "$PWD/$to" "$path"; done < links
+      while read -r path; do git -C project add -f "$PWD/$path"; done < tracked
       cat | sed "s#<top>#$PWD#g" > sent.json
       cd "$(jq -r .cwd sent.json)" && env -u CLAUDE_PROJECT_DIR -u CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR="$OLDPWD/claude" bash "$SHELL_TREE/hooks/canonical-sdlc-governing-skill.sh" < "$OLDPWD/sent.json"`,
     given: (made) => ({ files: filesOf(made), input: JSON.stringify({ hook_event_name: "PreToolUse", ...placed(sentOf(made), made, "<top>", "bionic-seal") }) }),

@@ -7,7 +7,7 @@ import { parseId } from "../../core/ids.ts";
 import type { Result } from "../../core/result.ts";
 import { type Digest, digestOfValue } from "../../core/text/digest.ts";
 import { byBytes } from "../../core/text/order.ts";
-import { climbs, folderOf, isRooted, nameIn, pathIn, unfolded } from "../../core/text/paths.ts";
+import { folderOf, isRooted, nameIn, pathIn, unfolded } from "../../core/text/paths.ts";
 import { entryOfAgent } from "../../domain/agents/entries.ts";
 import { roleOf } from "../../domain/agents/roles.ts";
 import { noWriteByReadOnlyAgent, noWriteWithAgentsNotToldApart, noWriteWithoutRecordedStart } from "../../domain/agents/rules.ts";
@@ -329,9 +329,9 @@ async function judged(write: ReportedWrite, { path, checkout }: Place, { name, t
   const pointsTo = (pointer: string): string => pointedFrom(pointer, main);
   const design = async (): Promise<NonNullable<Judged["whole"]>["design"]> => {
     const { design: pointer, adrs } = document.head.values;
-    const at = pointer === null || climbs(pointer) ? null : pointsTo(pointer);
+    const at = pointer === null ? null : pointsTo(pointer);
     const pointed = at === null ? null : { file: at, document: await documentAt(at) };
-    const found = await Promise.all((adrs ?? []).filter((stated) => !climbs(stated)).map(async (stated) => ({ stated, file: pointsTo(stated), isThere: (await textAt(pointsTo(stated))) !== null })));
+    const found = await Promise.all((adrs ?? []).map(async (stated) => ({ stated, file: pointsTo(stated), isThere: (await textAt(pointsTo(stated))) !== null })));
     return { file, document, pointed, found };
   };
   return {
