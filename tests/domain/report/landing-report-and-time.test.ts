@@ -6,6 +6,7 @@ import { maskCommand } from "../../../payload/ts/core/mask.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { AgentEntry } from "../../../payload/ts/domain/agents/types.ts";
 import { type MadeTestRun, shownFailure, testRunsOf } from "../../../payload/ts/domain/evidence/test-runs.ts";
+import { landingByHandLeavesItsReason } from "../../../payload/ts/domain/landing/by-hand.ts";
 import { PLAN, RELEASE } from "../../../payload/ts/domain/plan/steps.ts";
 import { actsByHand, actsByHandAreTold, landingByHandIsTold, landingChecksAreTold, landingIsTold, landingReport, landingReportOf, landingsAreTold, landingTimesAreTold } from "../../../payload/ts/domain/report/landings.ts";
 import { figuresAreNotRecorded } from "../../../payload/ts/domain/report/not-recorded.ts";
@@ -64,6 +65,13 @@ const over = (how: "finished" | "abandoned" = "finished"): Entry => ({ kind: "ru
 const halt: Entry = { kind: "halt-given", words: "stop", direction: PROMPT };
 const haltEnded: Entry = { kind: "halt-ended", direction: PROMPT };
 const byHand = (action: string): Entry => ({ kind: "manual-action", action, reason: "no tool does it" });
+
+/** What the tool for a landing by hand leaves beside the landing. */
+function handLanding(task: Task): Entry {
+  const left = landingByHandLeavesItsReason.decide({ landed: { kind: "landed", task, commit: B }, why: "its agent is gone" });
+  if (left === null) throw new Error("a landing by hand leaves nothing");
+  return left;
+}
 
 let calls = 0;
 function agentOf(from: number, other: Partial<AgentEntry> = {}): AgentEntry {
@@ -169,6 +177,12 @@ describe("landing-report", () => {
     expect(only([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [4, returned(T1, "red")], [5, landed(T1, B)])).toMatchObject([{ how: "by-hand" }]);
     expect(only([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [4, started(T1)], [5, landed(T1, B)])).toMatchObject([{ how: "by-hand" }]);
   });
+  test("calls a landing by hand that the tool made, which prepares it as any other and leaves its reason", () => {
+    const lines: readonly Line[] = [[1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [4, landed(T1, B)]];
+    expect(only(...lines, [4, handLanding(T1)])).toMatchObject([{ how: "by-hand", minutes: null, parts: null }]);
+    expect(only(...lines, [4, handLanding(T2)])).toMatchObject([{ how: "queue", minutes: 2 }]);
+    expect(landingReportOf({ run: recorded(...lines, [5, handLanding(T1)]), made: [], until: minute(4), among: [T1] }).tasks).toMatchObject([{ how: "by-hand" }]);
+  });
   test("takes a task that landed with nothing started for it for one that changes no file, since no other lands so", () => {
     expect(only([4, landed(T1, C)])).toMatchObject([{ how: "no-files", minutes: null }]);
   });
@@ -213,10 +227,11 @@ const ACTS = recorded(
   [1, approved(PLAN)], [2, byHand("a tag was pushed")], [3, { kind: "waiver-given", of: "AC-1.1", commit: A, reason: "not now", direction: PROMPT }], [4, halt], [5, haltEnded],
   [6, { kind: "override-given", key: { rules: ["no-push"], action: { kind: "shell-command", digest: APPROVED }, facts: APPROVED }, commit: A, direction: PROMPT }], [7, started(T3)], [8, landed(T3, E)], [9, byHand("the port was freed")],
   [10, started(T1)], [11, ready(T1)], [12, prepared(T1, B)], [13, landed(T1, B)], [14, landed(T4, C)],
+  [15, started(T2)], [16, ready(T2)], [17, prepared(T2, D)], [18, landed(T2, D)], [18, handLanding(T2)],
 );
 const HELPED = agentOf(2, { moreTime: [{ at: minute(6), agentCall: idOf("tool-call", "x"), minutes: 30, reason: "slow" }], takenOver: [{ at: minute(7), by: session, agentCall: idOf("tool-call", "x"), from: session, reason: null }] });
 const handed = (since: number | null, until: number | null) => actsByHand.decide({ run: ACTS, agents: [HELPED], since: since === null ? null : minute(since), until: until === null ? null : minute(until) });
-const ALL_ACTS = { landings: 1, overrides: 1, waivers: 1, halts: 1, moreTime: 1, takenOver: 1, others: ["a tag was pushed: no tool does it", "the port was freed: no tool does it"] };
+const ALL_ACTS = { landings: 2, overrides: 1, waivers: 1, halts: 1, moreTime: 1, takenOver: 1, others: ["a tag was pushed: no tool does it", "the port was freed: no tool does it"] };
 describe("acts-by-hand", () => {
   tried.add("acts-by-hand");
   test("counts each kind over the whole run", () => expect(handed(null, null)).toEqual(ALL_ACTS));
@@ -226,7 +241,7 @@ describe("acts-by-hand", () => {
   });
 });
 rule(actsByHandAreTold, wordings["acts-by-hand-are-told"],
-  [["what was done by hand", ALL_ACTS, { ...ALL_ACTS, total: 8 }, ["8 acts", "1 landing", "1 waiver", "a tag was pushed: no tool does it"]], ["the kinds there were and no other", { ...ALL_ACTS, landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [] }, { landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [], total: 2 }, ["2 acts", "2 landings"]]],
+  [["what was done by hand", ALL_ACTS, { ...ALL_ACTS, total: 9 }, ["9 acts", "2 landings", "1 waiver", "a tag was pushed: no tool does it"]], ["the kinds there were and no other", { ...ALL_ACTS, landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [] }, { landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [], total: 2 }, ["2 acts", "2 landings"]]],
   [["a time in which nothing was", handed(20, null)]]);
 test("acts-by-hand-are-told names no kind there was none of", () => {
   const said = wordings["acts-by-hand-are-told"]({ landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [], total: 2 });
