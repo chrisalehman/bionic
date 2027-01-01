@@ -4,7 +4,7 @@
 // function; what another function gives back is taken for new, as its result is its own to answer for.
 import { type Node, type PropertyAccessExpression, SyntaxKind, type VariableDeclaration } from "typescript/ast";
 import * as is from "typescript/ast/is";
-import { type Type, TypeFlags } from "typescript/async";
+import type { Type } from "typescript/async";
 import { functionsOver, isRuntimes, nodesOf, partsOf, reading, shown, type Source, standsFor, type Tree } from "./program.ts";
 
 // ---- what changes an object
@@ -71,11 +71,8 @@ async function changedBy(tree: Tree, member: Node): Promise<Node | null> {
   const [own, ofArgument] = [names.some((name) => CHANGES.some((one) => one.test(name))), names.some((name) => OF_ARGUMENT.test(name))];
   if (!own && !ofArgument) return null;
   const holder = member.parent;
-  if (is.isBindingElement(holder)) {
-    let up: Node = holder;
-    while (!is.isVariableDeclaration(up) && !is.isParameterDeclaration(up)) up = up.parent;
-    return own && is.isVariableDeclaration(up) ? (up.initializer ?? up.name) : member;
-  }
+  // What is taken out of an object by a pattern is followed to it as every name is.
+  if (is.isBindingElement(holder)) return member;
   if (!isAccess(holder)) return null;
   const call = holder.parent;
   const isCalled = is.isCallExpression(call) && call.expression.pos === holder.pos;
@@ -152,8 +149,6 @@ const COPIES = /^(?:concat|entries|filter|flat|slice|splice|toReversed|toSorted|
 /** Those of the language that do either with what they are handed. */
 const OF_HANDED = /^(?:Object\.(?:assign|freeze|seal)|Object\.(?:entries|values|fromEntries)|Array\.from)$/;
 
-const PRIMITIVE = TypeFlags.StringLike | TypeFlags.NumberLike | TypeFlags.BooleanLike | TypeFlags.BigIntLike | TypeFlags.ESSymbolLike | TypeFlags.Void;
-
 class Origins {
   private readonly tree: Tree;
   private readonly source: Source;
@@ -197,11 +192,8 @@ class Origins {
     return deep > 0 && COPIES.test(name.text) ? inside(object) : [];
   }
 
-  /** A second name for an object comes from where the first does. A text or a number behind a name is no object to write into. */
+  /** A second name for an object comes from where the first does. */
   private async ofName(name: Node, deep: number, met: ReadonlySet<Node>): Promise<readonly Origin[]> {
-    const { checker } = this.tree.project;
-    const parts = await partsOf(await checker.getTypeAtLocation(name));
-    if (parts.length > 0 && parts.every(({ flags }) => (flags & PRIMITIVE) !== 0)) return [];
     const declared = await this.declared(name);
     if (declared.variable === undefined || met.has(declared.variable)) return [declared];
     const { variable } = declared;

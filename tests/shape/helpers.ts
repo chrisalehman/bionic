@@ -26,6 +26,9 @@ function listed(root: string): readonly Listed[] {
 /** The system folder works on paths, which are no texts of bionic's. */
 const SYSTEM = `${PROGRAM}system/`;
 
+/** What holds one text or more as a list does, each by the first thing its type is told. */
+const HOLDS = /^(?:(?:Readonly)?Set|Promise|PromiseLike|\w*Itera(?:ble|tor)\w*|(?:Async)?Generator)$/;
+
 /**
  * Whether a type is text, or a list of it. One of a few given words is no text but a choice, and a text with a type of its own, such as
  * an id or a wording, is what the one maker of that type gives.
@@ -40,6 +43,10 @@ async function isText(tree: Tree, type: Type, met: ReadonlySet<number> = new Set
     if (one.isTypeReference() && ((await checker.isArrayType(one)) || (await checker.isTupleType(one)))) {
       const held = await checker.getTypeArguments(one);
       return held.length > 0 && (await Promise.all(held.map((each) => isText(tree, each, beyond)))).every(Boolean);
+    }
+    if (one.isTypeReference() && HOLDS.test((await one.getSymbol())?.name ?? "")) {
+      const [held] = await checker.getTypeArguments(one);
+      return held !== undefined && isText(tree, held, beyond);
     }
     return (one.flags & (TypeFlags.String | TypeFlags.TemplateLiteral | TypeFlags.StringMapping)) !== 0;
   };

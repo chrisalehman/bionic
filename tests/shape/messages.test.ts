@@ -90,6 +90,7 @@ export const text: (one: Wording) => string = (one) => one + "";
     ["a letter of a wording", "events/b.ts", `${TAKES}export const a = (): string | undefined => late("a")[0];`, READ],
     ["a choice by a wording", "events/b.ts", `${TAKES}export function a(): number { switch (late("a")) { case "late": return 1; default: return 0; } }`, READ],
     ["a wording's length", "events/b.ts", `${TAKES}export const a = (): number => late("a").length;`, READ],
+    ["the length of one of two wordings", "events/b.ts", `${TAKES}export const a = (at: boolean): number => (at ? late("a") : late("b")).length;`, READ],
     ["a wording's length, taken out of it", "events/b.ts", `${TAKES}export const a = (): number => { const { length } = late("a"); return length; };`, READ],
     ["the letters of a wording", "events/b.ts", `${TAKES}export const a = (): readonly string[] => [...late("a")];`, READ],
     ["the letters of a wording, one by one", "events/b.ts", `${TAKES}export function a(): number { let b = 0; for (const _ of late("a")) b += 1; return b; }`, READ],
