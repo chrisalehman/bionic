@@ -2,19 +2,22 @@
 // in its type, so a question or a refusal that the harness would drop fails the compiler.
 import type { Call } from "../core/calls.ts";
 import type { EventAnswer } from "../domain/declared.ts";
+import type { FoundMessage } from "../domain/monitor/news-and-actions.ts";
 import type { DeclaredMessage } from "../messages/message.ts";
 import type { Working } from "../operations/apply.ts";
 import type { EventInput, EventName, TABLE } from "./table.ts";
 
-/** What the rules said, and beside it the messages that are no rule's, which go out as added context after the rules' own. */
+/** What the rules said, and beside it what goes out as added context after the rules' own: first what was found, then the messages that are no rule's. */
 export interface FullAnswer extends EventAnswer<DeclaredMessage> {
+  /** News and actions of the run, in the order they are told. Each has the words of the rule that found it. */
+  readonly found: readonly FoundMessage[];
   readonly messages: readonly DeclaredMessage[];
 }
 /**
  * A handler's answer that says nothing, in rules and messages, for a handler to add to. `NOTHING` of `outcome.ts` is what is made of it:
  * the joined outcome, in words, which a core also gives when no handler was asked.
  */
-export const SILENT = { refusals: [], questions: [], context: [], messages: [], raisedTimeLimitMs: null, notice: null } as const satisfies FullAnswer;
+export const SILENT = { refusals: [], questions: [], context: [], found: [], messages: [], raisedTimeLimitMs: null, notice: null } as const satisfies FullAnswer;
 interface AsksNothing {
   readonly questions: readonly never[];
   readonly raisedTimeLimitMs: null;
