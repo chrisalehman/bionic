@@ -62,6 +62,8 @@ function ofShell(words: readonly Argument[], run: RunCommand): CommandKind | nul
     const word = words[at];
     if (word === undefined) return null;
     if (word.is === "unread") return mayBeTest(word.word) ? "perhaps-test-run" : null;
+    // A `-` alone ends the options of a shell.
+    if (word.value === "-") continue;
     if (!/^[-+]./.test(word.value)) return ofScript(word.value, words.slice(at + 1).map(textOf), run);
     const read = optionsIn(word.value.replace(/^\+/, "-"), SHELL_OPTIONS);
     const names = read?.options.map(({ name }) => name) ?? [];
@@ -71,7 +73,7 @@ function ofShell(words: readonly Argument[], run: RunCommand): CommandKind | nul
   }
   return null;
 }
-const SHELL_OPTIONS = { takes: "-o -O --rcfile --init-file", alone: "-a -b -e -f -h -i -k -l -m -n -p -r -s -t -u -v -x -B -C -E -H -P -T --help --login --noexec --noprofile --norc --posix --version" };
+const SHELL_OPTIONS = { takes: "-o -O --emulate --rcfile --init-file", alone: "-a -b -e -f -h -i -k -l -m -n -p -r -s -t -u -v -x -B -C -E -H -P -T --help --login --noexec --noprofile --norc --posix --version" };
 const textOf = (one: Argument | undefined): string => (one?.is === "given" ? one.value : "");
 
 /** The kind of one command of a text. Null for one that only reads, writes or does what nobody here knows. */

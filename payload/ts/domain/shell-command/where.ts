@@ -133,15 +133,21 @@ export function commandsRun(text: ParsedCommand, { folder, variables }: Start): 
       return { ...from, ...gone(state, to.value) };
     }
 
-    /** The state a program in front starts the next one in. */
-    const startedIn = (command: ShellCommand, state: State): State => command.prefixes.reduce((at, prefix) => {
+    /** The state a program in front starts the next one in, where it is started in this one itself. */
+    function startedIn(at: State, prefix: PrefixCommand): State {
       const name = prefixName(prefix);
       const front = FRONTS.get(name);
       const told = front === undefined ? [] : toldApart(prefix.arguments, front).options.filter((option) => ELSEWHERE.get(name)?.includes(option.name));
       const [first] = told;
       if (first === undefined) return at;
       return name === "env" && told.length === 1 && first.value?.is === "given" ? { ...at, ...gone(at, first.value.value) } : nowhere(at);
-    }, state);
+    }
+    /** The state a program runs the text in that one of its options hands it. What stands behind that option is a part of the text. */
+    function runIn({ program, arguments: words }: ShellCommand, at: State): State {
+      const form = program?.is === "given" ? FRONTS.get(nameOf(program))?.text : undefined;
+      const text = form === undefined ? -1 : words.findIndex((one) => one.is === "given" && form.test(one.value));
+      return program?.is === "given" && text !== -1 ? startedIn(at, { program, arguments: words.slice(0, text) }) : at;
+    }
 
     /** The variables another shell starts with: of those this one started with, the ones nobody changed. */
     const handedOn = (command: ShellCommand, state: State): Variables =>
@@ -156,14 +162,19 @@ export function commandsRun(text: ParsedCommand, { folder, variables }: Start): 
       return command.prefixes.some((prefix) => prefixName(prefix) === "command") ? { ok: joined(ok, state), bad: joined(bad, state) } : { ok, bad };
     }
     function alone(command: ShellCommand, state: State): Ending {
-      const at = startedIn(command, state);
-      found.push({ command, where: placeOf(at), here });
+      const fronts: State[] = [];
+      let at = state;
+      for (const prefix of command.prefixes) {
+        fronts.push(at);
+        at = startedIn(at, prefix);
+      }
+      found.push({ command, where: placeOf(at), fronts: fronts.map(placeOf), here });
       const { name, words } = doer(command);
       const own = command.prefixes.every((prefix) => STAYS_ITS_OWN.has(prefixName(prefix)));
       if (command.runs !== null && !(own && IN_THIS_SHELL.has(name))) {
         const away = name === "ssh";
         const apart = away || name === "su" || (name === "find" && words.some((one) => one.is === "given" && /^-(?:exec|ok)dir$/.test(one.value)));
-        follow(command.runs, { ...(apart ? nowhere(at) : at), variables: away ? new Map() : handedOn(command, state) }, here && !away, everywhere(command.runs), deep + 1);
+        follow(command.runs, { ...(apart ? nowhere(at) : runIn(command, at)), variables: away ? new Map() : handedOn(command, state) }, here && !away, everywhere(command.runs), deep + 1);
       }
       if (!own) return either(state);
       if (IN_THIS_SHELL.has(name)) {

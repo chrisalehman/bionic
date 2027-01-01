@@ -4,9 +4,9 @@
 import type { Held } from "../../core/command-words.ts";
 import { pathsOf } from "../../core/text/paths.ts";
 import { gitWords } from "./git-commands.ts";
-import { type Options, type ToldApart, toldApart } from "./options.ts";
-import { SHELLS } from "./programs.ts";
-import type { Argument, CommandsRun, FileAccess, FileDoubt, FilesTouched, GivenWord, RunCommand, ShellCommand, Where } from "./types.ts";
+import { isListed, type Options, type ToldApart, toldApart } from "./options.ts";
+import { FRONTS, SHELLS } from "./programs.ts";
+import type { Argument, CommandsRun, FileAccess, FileDoubt, FilesTouched, GivenWord, PrefixCommand, RunCommand, ShellCommand, Where } from "./types.ts";
 import { doer, prefixName, setBy, setsUnknown } from "./where.ts";
 
 /** What one command does to one path, or why that is in doubt. */
@@ -251,8 +251,35 @@ const wordsOf = ({ program, prefixes, arguments: words, assignments, redirection
 
 // ---- a command
 
+/** What a program in front does to files by its own options. One that stands in neither list may do more. */
+interface FrontFiles {
+  /** Its options that touch no file, and change nothing of what the next program does to files. */
+  readonly none: string;
+  /** Those whose value is a file it writes. */
+  readonly writes?: string;
+}
+const TIMEOUT: FrontFiles = { none: "-s -k -f -p -v --signal --kill-after --foreground --preserve-status --verbose" };
 /** With one of these in front a program does what it does without. */
-const TRANSPARENT: ReadonlySet<string> = new Set(["env", "command", "exec", "nohup", "setsid", "time", "nice", "timeout", "gtimeout"]);
+const TRANSPARENT: ReadonlyMap<string, FrontFiles> = new Map<string, FrontFiles>([
+  ["env", { none: "-i -0 -v - -u -C --ignore-environment --null --debug --unset --chdir --block-signal --default-signal --ignore-signal --list-signal-handling" }],
+  ["command", { none: "-p -v -V" }],
+  ["exec", { none: "-c" }],
+  ["nohup", { none: "" }],
+  ["setsid", { none: "-c -f -w --ctty --fork --wait" }],
+  ["time", { none: "-f -p -l -a -h -v --format --append --portability --verbose", writes: "-o --output" }],
+  ["nice", { none: "-n --adjustment" }],
+  ["timeout", TIMEOUT],
+  ["gtimeout", TIMEOUT],
+]);
+/** What one program in front touches itself. Of one that is not known here the command as a whole is in doubt. */
+function byFront(prefix: PrefixCommand): readonly Touch[] {
+  const [front, files] = [FRONTS.get(prefixName(prefix)), TRANSPARENT.get(prefixName(prefix))];
+  if (front === undefined || files === undefined) return [];
+  const told = toldApart(prefix.arguments, front);
+  const { none, writes = "" } = files;
+  const isTold = (name: string): boolean => isListed(`${none} ${writes}`, name) || /^-{1,2}\d+$/.test(name);
+  return [...each("write", valuesOf(told, writes)), ...(told.unknown.length > 0 || !told.options.every(({ name }) => isTold(name)) ? [MORE] : [])];
+}
 /** The folders in which a program of a known name is the one that is known. */
 const SYSTEM = /^(?:(?:\/usr(?:\/local)?|\/opt\/homebrew)?\/s?bin\/)?[^/]+$/;
 /** What says which programs run, where a command looks for files, or what a program does beside what its words say. */
@@ -325,14 +352,18 @@ export function filesTouched({ commands, unread }: CommandsRun): FilesTouched {
   for (const [at, run] of commands.entries()) {
     // What another machine does to its files is none of this one's, and `ssh` itself is in doubt.
     if (!run.here) continue;
-    const { command, where } = run;
+    const { command, where, fronts } = run;
     if (setsUnknown(command) || setBy(command).some((name = "") => DECIDES.test(name))) doubt(command, "changes-what-runs");
     const words = wordsOf(command);
     for (const word of words) if (word.word.holds.some(runsValue)) doubt(word, "known-only-when-run");
     if (hidesCommand && (namesPlace(command) || words.some(({ word }) => word.holds.some(isSum)))) doubt(command, "known-only-when-run");
     const told = gitWords(doer(command).words, where);
     const works = doer(command).name === "git" ? told.where : where;
-    const touches: readonly (readonly [Where, Touch])[] = [...redirected(command).map((touch) => [where, touch] as const), ...byProgram(command, told).map((touch) => [works, touch] as const)];
+    const touches: readonly (readonly [Where, Touch])[] = [
+      ...redirected(command).map((touch) => [fronts[0] ?? where, touch] as const),
+      ...command.prefixes.flatMap((prefix, at) => byFront(prefix).map((touch) => [fronts[at] ?? where, touch] as const)),
+      ...byProgram(command, told).map((touch) => [works, touch] as const),
+    ];
     for (const [from, touch] of touches) {
       if ("doubt" in touch) {
         doubt(touch.at ?? command, touch.doubt);

@@ -4,7 +4,7 @@
 import type { RawText } from "../../core/calls.ts";
 import { ASSIGNS, type Command, commandsOf, type Compound, type Held, type Place, type Read, readOf, type Redirected, type Scan, type Word } from "../../core/command-words.ts";
 import { isListed, optionsIn } from "./options.ts";
-import { AS_TYPED, FEEDS, FRONTS, SHELLS, SSH_TAKES } from "./programs.ts";
+import { AS_TYPED, FEEDS, type Front, FRONTS, SHELLS, SSH_TAKES } from "./programs.ts";
 import type { Argument, Assignment, GivenWord, ParsedCommand, PrefixCommand, Redirection, ShellCommand, Unread } from "./types.ts";
 
 /** A text handed to a shell inside a text handed to a shell is read, and no third one. */
@@ -37,13 +37,13 @@ const joined = (texts: readonly Read[], mark: string): Read => ({
 
 interface Started {
   readonly prefix: PrefixCommand;
-  /** Where the program it starts stands, or the option that hands it a text in that one's place. */
+  /** Where the program it starts stands, or the option that hands it a text in that one's place. Behind all the words where there is neither. */
   readonly next: number;
-  readonly text: RegExp | undefined;
+  readonly text: Handed | undefined;
   readonly doubts: readonly Unread[];
 }
 
-/** A program that starts another one, and where that one stands. Undefined where it is none, or nothing follows that it would start. */
+/** A program that starts another one, and where that one stands. Undefined where it is none. */
 function started(words: readonly Argument[], from: number): Started | undefined {
   const [program, second, third] = words.slice(from, from + 3);
   if (!isGiven(program)) return undefined;
@@ -54,24 +54,50 @@ function started(words: readonly Argument[], from: number): Started | undefined 
   const doubts: Unread[] = [];
   let [at, verbs] = [from + (tool ? 3 : 1), front.verbs];
   const isText = (one: Argument | undefined): boolean => isGiven(one) && front.text?.test(one.value) === true;
-  for (let one = words[at]; isGiven(one) && !isText(one); one = words[at]) {
-    if (one.value === "--") {
-      at += 1;
-      break;
+  /** Past its options, and whether they ended with a `--`. */
+  const options = (): boolean => {
+    for (let one = words[at]; isGiven(one) && !isText(one); one = words[at]) {
+      if (one.value === "--") {
+        at += 1;
+        return true;
+      }
+      if (verbs !== undefined && isListed(verbs, one.value)) {
+        verbs = undefined;
+        at += 1;
+      } else if (one.value.startsWith("-")) {
+        const length = optionsIn(one.value, front)?.words;
+        // Asked for its version or its help it starts nothing.
+        if (length === undefined && !/^--(?:version|help)$/.test(one.value)) doubts.push(unread(one, "not-understood"));
+        at += length ?? 1;
+      } else break;
     }
-    if (verbs !== undefined && isListed(verbs, one.value)) {
-      verbs = undefined;
-      at += 1;
-    } else if (one.value.startsWith("-")) {
-      const length = optionsIn(one.value, front)?.words;
-      if (length === undefined) doubts.push(unread(one, "not-understood"));
-      at += length ?? 1;
-    } else break;
+    return false;
+  };
+  const ended = options();
+  const first = words[at];
+  if (front.first !== undefined && first !== undefined && !isText(first) && (front.first !== "duration" || isGiven(first))) {
+    // One that only the shell knows may come to an option, or to no word at all.
+    if (!isGiven(first)) doubts.push(unread(first, "known-only-when-run"));
+    at += 1;
   }
-  const next = words[at];
-  if (front.first === "lock" || (front.first === "duration" && isGiven(next) && /^\d/.test(next.value))) at += 1;
-  if (verbs !== undefined || at >= words.length) return undefined;
-  return { prefix: { program, arguments: words.slice(from + 1, at) }, next: at, text: isText(words[at]) ? front.text : undefined, doubts };
+  if (front.anyOrder === true && !ended) options();
+  if (verbs !== undefined) return undefined;
+  // Of two texts the last one counts, and what a program behind it is told by such an option one kind takes for its own.
+  const other = front.anyOrder === true ? words.slice(at + 1).find(isText) : undefined;
+  if (other !== undefined) doubts.push(unread(other, "not-understood"));
+  return { prefix: { program, arguments: words.slice(from + 1, at) }, next: at, text: isText(words[at]) ? textOf(words.slice(at), front) : undefined, doubts };
+}
+
+/** The text an option of a program in front hands on, and the words that are added to it. */
+function textOf([option, ...words]: readonly Argument[], { text: form, oneText }: Front): Handed {
+  const { text, places } = option?.word.read ?? { text: "", places: [] };
+  const skipped = form?.exec(text)?.[0].length ?? 0;
+  const attached = { text: text.slice(skipped), places: places.slice(skipped) };
+  const own = attached.text === "" ? [] : [attached];
+  if (oneText === true) return own[0] === undefined && words[0] !== undefined ? fromWord(words[0]) : { text: own[0] ?? joined([], ""), doubt: null };
+  const all = joined([...own, ...words.map(({ word }) => word.read)], " ");
+  // A text that opens on an option goes on with those of the program in front.
+  return { text: all, doubt: inDoubt(words) ?? (/^\s*-/.test(all.text) ? option ?? null : null) };
 }
 
 /** The words xargs was told to put what it reads in the place of. Undefined where it puts it after them all. */
@@ -116,11 +142,18 @@ function printed({ commands }: Scan): Handed {
   return only?.is === "command" && others.length === 0 ? printedBy(only, undefined) : unknown({ from: 0, to: 0 });
 }
 
+/** The number of an input that a word names, `-` with it. `perhaps` where it may lead to one: from another folder, or by another spelling. */
+function inputIn(word: string): number | "perhaps" | null {
+  const [named, number = "0"] = /^(?:-|\/dev\/stdin|\/dev\/fd\/(\d+))$/.exec(word) ?? [];
+  if (named !== undefined) return Number(number);
+  return /(?:^|\/)(?:stdin|\d+)$/.test(word) ? "perhaps" : null;
+}
+
 /** A script of `sed` that prints lines by their number or a pattern, and changes none. */
 const PRINTS_LINES = /^(?:(?:\d+|\$|\/[^/]*\/)(?:,(?:\d+|\$|\/[^/]*\/))?p[\s;]*)+$/;
 
 /** What a command prints, where its words say it. */
-function printedBy(command: Command, fed: Handed | undefined): Handed {
+function printedBy(command: Command, fed: Fed | undefined): Handed {
   const [program, ...rest] = command.words.map(argument);
   const texts = rest.map(({ word }) => word.read.text);
   switch (nameOf(program)) {
@@ -136,11 +169,19 @@ function printedBy(command: Command, fed: Handed | undefined): Handed {
       const text = formatted(format.word.read, filling.map(({ word }) => word.read));
       return { text: text ?? joined(rest.map(({ word }) => word.read), "\n"), doubt: inDoubt(rest) ?? (text === null ? format : null) };
     }
-    case "cat":
-      if (texts.every((text) => text === "-")) return input(command, fed);
-      return texts.includes("-") || inDoubt(rest) !== null ? unknown(command) : FROM_A_FILE;
-    case "sed":
-      return texts[0] === "-n" && PRINTS_LINES.test(texts[1] ?? "") && texts.length > 2 && inDoubt(rest) === null ? FROM_A_FILE : unknown(command);
+    case "cat": {
+      const inputs = texts.filter((text) => !/^-./.test(text)).map(inputIn);
+      if (inDoubt(rest) !== null) return unknown(command);
+      if (inputs.length > 0 && inputs.every((one) => one === null)) return FROM_A_FILE;
+      const [number = 0, ...others] = inputs;
+      // With any other option it may change what it hands on.
+      return typeof number === "number" && others.length === 0 && texts.every((text) => text === "-u" || !/^-./.test(text)) ? input(command, fed, number) : unknown(command);
+    }
+    case "sed": {
+      const [option, script = "", ...files] = texts;
+      const isFile = (text: string): boolean => !text.startsWith("-") && inputIn(text) === null;
+      return option === "-n" && PRINTS_LINES.test(script) && files.length > 0 && files.every(isFile) && inDoubt(rest) === null ? FROM_A_FILE : unknown(command);
+    }
     default:
       return unknown(command);
   }
@@ -166,25 +207,61 @@ function formatted({ text, places }: Read, filling: readonly Read[]): Read | nul
 
 const readsHere = ({ mark }: Redirected): boolean => mark.startsWith("<<");
 
-/** What a command reads on its input: a text of its own, or what it is fed from outside, by a pipe or by the program that runs it. */
-function input({ redirections, words, from, to }: Command, fed: Handed | undefined): Handed {
+/** What a command or a group is fed from outside it. */
+interface Fed {
+  readonly text: Handed;
+  /** It stands itself behind a pipe, and not only in what a pipe or a program feeds. */
+  readonly byPipe: boolean;
+}
+/** The redirections that say what comes to this number. */
+const redirected = (redirections: readonly Redirected[], number: number): readonly Redirected[] =>
+  redirections.filter(({ descriptor, named, mark }) => !named && (descriptor ?? (mark.startsWith("<") ? 0 : 1)) === number);
+/** What a redirection gives to read. */
+function givenBy(one: Redirected, place: Place): Handed {
+  if (readsHere(one)) return fromWord(argument(one.target));
+  const [held] = one.target.holds;
+  return seenFrom(place, held?.by === "<(" && held.commands !== null ? printed(held.commands) : unknown(place));
+}
+/**
+ * What comes from several places to one input. One shell reads the last of them alone, and another reads them all, each after the one
+ * before, so that all are named.
+ */
+function together(all: readonly Handed[], place: Place): Handed {
+  const [only, ...others] = all;
+  if (only === undefined) return unknown(place);
+  if (others.length === 0) return only;
+  const texts = all.flatMap(({ text }) => text ?? []).toSorted((one, other) => (one.places[0] ?? 0) - (other.places[0] ?? 0));
+  return { text: texts.length === 0 ? null : joined(texts, "\n"), doubt: all.find(({ doubt }) => doubt !== null)?.doubt ?? (texts.length < all.length ? place : null) };
+}
+/** What a command reads from one of its inputs: a text of its own, or what it is fed from outside, by a pipe or by the program that runs it. */
+function input({ redirections, words, from, to }: Command, fed: Fed | undefined, number = 0): Handed {
   const program = words[0] ?? { from, to };
-  const own = redirections.findLast(({ descriptor, mark }) => (descriptor ?? 0) === 0 && mark.startsWith("<"));
-  if (own === undefined) return seenFrom(program, fed ?? unknown(program));
-  if (readsHere(own)) return fromWord(argument(own.target));
-  const [held] = own.target.holds;
-  return seenFrom(program, held?.by === "<(" && held.commands !== null ? printed(held.commands) : unknown(program));
+  const own = redirected(redirections, number).map((one) => givenBy(one, program));
+  const outside = number === 0 && fed !== undefined && (own.length === 0 || fed.byPipe) ? [seenFrom(program, fed.text)] : [];
+  return together([...outside, ...own], program);
+}
+
+/** What a program reads from the input of each number. */
+type Inputs = (number: number) => Handed;
+
+/** What a shell runs that is given the name of a script, which may be one of its inputs. */
+function scriptIn(one: Argument, reads: Inputs): Handed | undefined {
+  // To a shell a `-` is a name like another.
+  const number = isGiven(one) && one.value !== "-" ? inputIn(one.value) : null;
+  if (number !== null) return number === "perhaps" ? unknown(one) : reads(number);
+  const [held] = one.word.holds;
+  return held?.by === "<(" && held.commands !== null ? seenFrom(one, printed(held.commands)) : undefined;
 }
 
 /** What a shell runs. */
-function shellText(words: readonly Argument[], reads: Handed): Handed | undefined {
+function shellText(words: readonly Argument[], reads: Inputs): Handed | undefined {
   let [at, text, lines] = [0, false, false];
   for (let one = words[at]; isGiven(one); one = words[at]) {
     const { value } = one;
     at += 1;
-    if (value === "--") break;
+    if (value === "--" || value === "-") break;
     if (value === "--version" || value === "--help") return undefined;
-    if (/^(?:[-+][oO]|--rcfile|--init-file)$/.test(value)) at += 1;
+    if (/^(?:[-+][oO]|--rcfile|--init-file|--emulate)$/.test(value)) at += 1;
     else if (/^(?:-C|--command|--init-command)$/.test(value)) text = true;
     else if (/^-[^-]/.test(value)) {
       if (value.includes("c")) text = true;
@@ -197,31 +274,46 @@ function shellText(words: readonly Argument[], reads: Handed): Handed | undefine
   }
   const one = words[at];
   if (text) return one === undefined ? undefined : fromWord(one);
-  if (one === undefined || lines || (isGiven(one) && /^(?:-|\/dev\/stdin|\/dev\/fd\/0)$/.test(one.value))) return reads;
-  const [held] = one.word.holds;
-  return held?.by === "<(" && held.commands !== null ? seenFrom(one, printed(held.commands)) : undefined;
+  return one === undefined || lines ? reads(0) : scriptIn(one, reads);
 }
 
-/** The text one of these options hands on, and the words after it. */
-function textOf([option, ...words]: readonly Argument[], form: RegExp): Handed {
-  const { text, places } = option?.word.read ?? { text: "", places: [] };
-  const skipped = form.exec(text)?.[0].length ?? 0;
-  const attached = { text: text.slice(skipped), places: places.slice(skipped) };
-  return { text: joined([...(attached.text === "" ? [] : [attached]), ...words.map(({ word }) => word.read)], " "), doubt: inDoubt(words) };
+/** Past the options of `ssh`, from a place among its words. */
+function pastOptions(words: readonly Argument[], from: number): number {
+  let at = from;
+  for (let one = words[at]; isGiven(one) && one.value.startsWith("-"); one = words[at]) at += optionsIn(one.value, { takes: SSH_TAKES, alone: "" })?.words ?? 1;
+  return at;
+}
+
+/** Whether a word, or the value that stands in the word of an option, may name what a program reads. A number alone is a time or a count. */
+function mayNameInput({ word: { read: { text } } }: Argument): boolean {
+  const named = text.replace(/^(?:-[A-Za-z]|--[\w-]+=)/, "");
+  return /\D/.test(named) && inputIn(named) !== null;
 }
 
 /** What a program is handed as text to run, or nothing. */
-function handed([program, ...words]: readonly Argument[], reads: Handed): Handed | undefined {
+function handed([program, ...words]: readonly Argument[], reads: Inputs): Handed | undefined {
+  if (program === undefined) return undefined;
   const name = nameOf(program);
-  if (name === "eval") return words.length > 1 ? fromWords(words) : words[0] === undefined ? undefined : fromWord(words[0]);
-  if (SHELLS.has(name) || name === "source" || name === ".") return shellText(words, reads);
-  if (name === "ssh") {
-    let at = 0;
-    for (let one = words[at]; isGiven(one) && one.value.startsWith("-"); one = words[at]) at += optionsIn(one.value, { takes: SSH_TAKES, alone: "" })?.words ?? 1;
-    const told = words.slice(at + 1);
-    return told.length === 0 ? reads : fromWords(told);
+  if (name === "builtin") return handed(words, reads);
+  if (name === "eval" || name === "source" || name === ".") {
+    const ended = isGiven(words[0]) && words[0].value === "--";
+    const own = ended ? words.slice(1) : words;
+    const [first] = own;
+    if (first === undefined) return undefined;
+    if (name === "eval") return own.length > 1 ? fromWords(own) : fromWord(first);
+    return !ended && isGiven(first) && first.value.startsWith("-") ? unknown(first) : scriptIn(first, reads);
   }
-  return FEEDS.get(name)?.test(words.map(({ word }) => ` ${word.read.text}`).join("")) ? reads : undefined;
+  if (SHELLS.has(name)) return shellText(words, reads);
+  if (name === "ssh") {
+    // It takes options on both sides of the machine's name.
+    const told = words.slice(pastOptions(words, pastOptions(words, 0) + 1));
+    return told.length === 0 ? reads(0) : fromWords(told);
+  }
+  const form = FEEDS.get(name);
+  if (form === undefined) return undefined;
+  if (form.test(words.map(({ word }) => ` ${word.read.text}`).join(""))) return reads(0);
+  // `su` starts a shell whatever it is told, and the others may be told to read a file that is their input.
+  return name === "su" || words.some(mayNameInput) ? unknown(program) : undefined;
 }
 
 // ---- a command
@@ -272,7 +364,7 @@ function foundRuns(words: readonly Argument[], command: Command, depth: number):
 }
 
 /** One command, and beside it what is in doubt of it. */
-function simple(given: readonly Argument[], command: Command, fed: Handed | undefined, depth: number): readonly (ShellCommand | Unread)[] {
+function simple(given: readonly Argument[], command: Command, fed: Fed | undefined, depth: number): readonly (ShellCommand | Unread)[] {
   const assignments: Assignment[] = [];
   const prefixes: PrefixCommand[] = [];
   const doubts: Unread[] = [];
@@ -288,11 +380,11 @@ function simple(given: readonly Argument[], command: Command, fed: Handed | unde
       at += 1;
       continue;
     }
-    const one = started(given, at);
-    if (one?.text !== undefined) text = textOf(filledIn(given.slice(one.next)), one.text);
-    if (one === undefined || text !== undefined) break;
-    prefixes.push({ ...one.prefix, arguments: filledIn(one.prefix.arguments) });
-    doubts.push(...one.doubts);
+    const one = started(filledIn(given), at);
+    doubts.push(...(one?.doubts ?? []));
+    text = one?.text;
+    if (one === undefined || text !== undefined || one.next >= given.length) break;
+    prefixes.push(one.prefix);
     at = one.next;
     if (nameOf(one.prefix.program) !== "xargs") continue;
     const place = replaced(one.prefix);
@@ -301,8 +393,9 @@ function simple(given: readonly Argument[], command: Command, fed: Handed | unde
   }
   const words = filledIn(given.slice(at));
   const [program = null, ...rest] = words;
-  const reads = seenFrom(program ?? command, input(command, fed));
-  text ??= handed(words, reads);
+  const inputs = (number: number): Handed => seenFrom(program ?? command, input(command, fed, number));
+  const reads = inputs(0);
+  text ??= handed(words, (number) => (number === 0 ? reads : inputs(number)));
   const all = [...given.map(({ word }) => word), ...command.redirections.map(({ target }) => target)];
   const { from, to, negated, end, inside } = command;
   return [
@@ -327,25 +420,60 @@ function runs({ text, doubt }: Handed, fed: Handed | undefined, depth: number): 
 
 const placeOf = ({ places }: Read): Place => ({ from: places[0] ?? 0, to: (places.at(-1) ?? -1) + 1 });
 
-/** Whether what it stands in is handed on by a pipe. */
-const inPipe = (one: Compound | null): boolean => one !== null && (one.end === "pipe" || inPipe(one.inside));
+/** The innermost of a compound and those it stands in that says itself what is read in it. Null where none does. */
+function feeder(inside: Compound | null): Compound | null {
+  let one = inside;
+  while (one !== null && redirected(one.redirections, 0).length === 0) one = one.inside;
+  return one;
+}
+/** Whether a group is one of a compound and those it stands in. The whole text, which is null, always is. */
+function standsIn(inside: Compound | null, group: Compound | null): boolean {
+  let one = inside;
+  while (one !== group && one !== null) one = one.inside;
+  return one === group;
+}
+/** Whether a command stands in the loop or the `case` of which this is the first line. */
+function isHeadOf(head: Command, one: Command): boolean {
+  let level = one.inside;
+  while (level !== null && level.from !== head.from) level = level.inside;
+  return level !== null;
+}
 
 function parsed({ commands, comments }: Scan, depth: number, fed?: Handed): ParsedCommand {
   const found: (ShellCommand | Unread)[] = [];
-  /** What the command before hands on, and whether there was a pipe, after which nobody knows who reads what comes from outside. */
-  let [before, feeds, piped]: [Command | undefined, Handed | undefined, boolean] = [undefined, fed, false];
+  const outside: Fed | undefined = fed === undefined ? undefined : { text: fed, byPipe: false };
+  let [before, head, feeds]: [Command | undefined, Command | undefined, Fed | undefined] = [undefined, undefined, outside];
+  /**
+   * After a pipe, and after `exec` gave the shell another input, nobody knows who reads what comes from outside. Each is the group whose
+   * input that is, or null for what comes from outside the text.
+   */
+  const lost = new Set<Compound | null>();
+  /** What is read in each group that has an input of its own. */
+  const groups = new Map<Compound, Fed>();
   for (const one of commands) {
     if (one.is === "unread") {
       found.push(one);
       continue;
     }
+    // The first line of a loop or a `case` reads nothing: what stands before it feeds the first command in it.
+    if (head !== undefined && !isHeadOf(head, one)) before = head;
+    head = undefined;
+    const own = feeder(one.inside);
     if (before !== undefined) {
-      piped ||= before.end === "pipe" || inPipe(before.inside);
-      // Of a group it is the first command that reads what is piped in.
-      feeds = before.end === "pipe" ? printedBy(before, feeds) : piped ? undefined : fed;
+      if (before.words.some(({ read }) => read.text === "exec") && redirected(before.redirections, 0).length > 0) lost.add(feeder(before.inside));
+      for (let at: Command | Compound | null = before; at !== null; at = at.inside) if (at.end === "pipe") lost.add(feeder(at.inside));
     }
+    const piped = before?.end === "pipe" ? { level: before.inside, text: printedBy(before, feeds) } : undefined;
+    if (own !== null && !groups.has(own)) {
+      const texts = redirected(own.redirections, 0).map((each) => givenBy(each, each.target));
+      groups.set(own, { text: together([...(piped?.level === own.inside ? [piped.text] : []), ...texts], own), byPipe: false });
+    }
+    // Of a group it is the first command that reads what is piped in, where the group has no input of its own.
+    if (piped !== undefined && standsIn(piped.level, own)) feeds = { text: piped.text, byPipe: piped.level === one.inside };
+    else feeds = lost.has(own) ? undefined : own === null ? outside : groups.get(own);
     found.push(...simple(one.words.map(argument), one, feeds, depth));
-    before = one;
+    if (/^(?:for|select|case)$/.test(one.words[0]?.text ?? "")) head = one;
+    else before = one;
   }
   return { commands: found, comments: comments.map(placeOf) };
 }

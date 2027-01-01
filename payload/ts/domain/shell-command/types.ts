@@ -98,6 +98,8 @@ export interface Start {
 export interface RunCommand {
   readonly command: ShellCommand;
   readonly where: Where;
+  /** Where each program in front of it is started, in their order. The shell itself stands where the first one is. */
+  readonly fronts: readonly Where[];
   /** False for one that is handed to another machine. */
   readonly here: boolean;
 }
@@ -120,7 +122,8 @@ export interface FileAccess {
 
 /**
  * Every path a command would touch, and why it may touch more than these. Where nothing is in doubt these are all, but for the folders
- * `mkdir -p` makes on its way to a path that is named, what git keeps in its own folder, and a file that is gone when the command ends.
+ * `mkdir -p` makes on its way to a path that is named, what git keeps in its own folder, the `nohup.out` that `nohup` writes where it
+ * would show its output to a person, and a file that is gone when the command ends.
  */
 export interface FilesTouched {
   readonly accesses: readonly FileAccess[];

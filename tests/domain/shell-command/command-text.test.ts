@@ -184,6 +184,13 @@ describe("groups, branches, loops and functions", () => {
     expect(Object.fromEntries(found)).toEqual(expected);
   });
 
+  test("a group of each kind keeps the redirections that stand behind it", () => {
+    for (const [text, marks] of [["{ a; } <b >c", ["<b", ">c"]], ["(a) <<< b && c", ["<<<b"]], ["for x in y; do a; done 3<<E\nb\nE", ["<<b\n"]], ["{ a; }; b <c", []], ["a <b; { c; }", []]] as const) {
+      const group = read(text).commands.flatMap((one) => (one.is === "command" && one.inside !== null ? [one.inside] : []))[0];
+      expect([text, group?.redirections.map(({ mark, target }) => `${mark}${target.read.text}`)]).toEqual([text, [...marks]]);
+    }
+  });
+
   test("two commands of one group stand in the same one, and two groups are two", () => {
     const places = read("(a; b); (c)").commands.map((one) => (one.is === "command" ? one.inside : null));
     expect(places[0]).toBe(places[1] ?? null);
@@ -240,6 +247,65 @@ describe("the commands a program starts itself", () => {
     ["what find runs", "find . -name a -exec chmod 600 {} + -o -execdir sh -c 'b' \\;", "find . -name a -exec chmod 600 {} + -o -execdir sh -c b ; runs(chmod 600 ?{} ; sh -c b runs(b))"],
     ["a program that runs the lines it is given", "at now <<END\na\nEND", "at now <<\"a\\n\" runs(a)"],
   ]);
+
+  const PUSH = "echo \"git push\" |";
+  const PUSHES = "runs(git push)";
+  const IN_DOUBT = "runs({known-only-when-run: sh})";
+  describe("a word that names what a program reads", () => {
+    holds([
+      ["by the name of a device, handed on by `cat`", "echo 'git push' | cat /dev/stdin | sh; echo 'git push' | cat /dev/fd/0 | sh", `${PUSH} ; cat /dev/stdin | ; sh ${PUSHES} ; ${PUSH} ; cat /dev/fd/0 | ; sh ${PUSHES}`],
+      ["by no word, with an option that changes nothing", "echo 'git push' | cat -u | sh", `${PUSH} ; cat -u | ; sh ${PUSHES}`],
+      ["by no word, with an option that changes the lines", "echo a | cat -n | sh", `echo a | ; cat -n | ; sh ${IN_DOUBT}`],
+      ["beside a file, and beside itself", "echo a | cat b /dev/stdin | sh; echo a | cat - /dev/fd/0 | sh", `echo a | ; cat b /dev/stdin | ; sh ${IN_DOUBT} ; echo a | ; cat - /dev/fd/0 | ; sh ${IN_DOUBT}`],
+      ["by a path that may lead there", "echo a | cat //dev/./stdin | sh; echo a | cat /DEV/stdin | sh; cd /dev/fd; echo a | cat 0 | sh", `echo a | ; cat //dev/./stdin | ; sh ${IN_DOUBT} ; echo a | ; cat /DEV/stdin | ; sh ${IN_DOUBT} ; cd /dev/fd ; echo a | ; cat 0 | ; sh ${IN_DOUBT}`],
+      ["by another number, which has a text of its own or none that is known", "echo a | cat /dev/fd/3 3<<< 'git push' | sh; sh /dev/fd/3 3<<< 'git push'; echo a | sh /dev/fd/4", `echo a | ; cat /dev/fd/3 3<<"git push" | ; sh ${PUSHES} ; sh /dev/fd/3 3<<"git push" ${PUSHES} ; echo a | ; sh /dev/fd/4 ${IN_DOUBT}`],
+      ["for `sed`, which prints some of it", "echo 'git push' | sed -n 1p /dev/stdin | sh; echo 'git push' | sed -n 1p - | sh; sed -n 1p a -e 'i\\' | sh", `${PUSH} ; sed -n 1p /dev/stdin | ; sh ${IN_DOUBT} ; ${PUSH} ; sed -n 1p - | ; sh ${IN_DOUBT} ; sed -n 1p a -e i\\ | ; sh ${IN_DOUBT}`],
+      ["for a shell", "echo 'git push' | sh /dev/stdin; echo 'git push' | sh /dev/fd/0 a; echo 'git push' | bash -c '. /dev/stdin'; echo a | sh /dev/./stdin", `${PUSH} ; sh /dev/stdin ${PUSHES} ; ${PUSH} ; sh /dev/fd/0 a ${PUSHES} ; ${PUSH} ; bash -c ". /dev/stdin" runs(. /dev/stdin ${PUSHES}) ; echo a | ; sh /dev/./stdin runs({known-only-when-run: /dev/./stdin})`],
+      ["a `-`, which for a shell ends its options", "echo 'git push' | sh -; echo a | sh - b.sh; sh -c - 'git push'; echo a | sh -- -; echo a | . - b", `${PUSH} ; sh - ${PUSHES} ; echo a | ; sh - b.sh ; sh -c - "git push" ${PUSHES} ; echo a | ; sh -- - ; echo a | ; . - b runs({known-only-when-run: -})`],
+      ["for the other programs that run what they read", "echo a | make -f /dev/stdin; echo a | make -f/dev/fd/0; echo a | crontab /dev/stdin; echo a | at -f /dev/stdin now; at -f b now; crontab b", "echo a | ; make -f /dev/stdin runs(a) ; echo a | ; make -f/dev/fd/0 runs({known-only-when-run: make}) ; echo a | ; crontab /dev/stdin runs({known-only-when-run: crontab}) ; echo a | ; at -f /dev/stdin now runs({known-only-when-run: at}) ; at -f b now ; crontab b"],
+    ]);
+  });
+
+  describe("what a whole group reads", () => {
+    holds([
+      // One shell reads the redirection alone, and another reads what is piped in before it.
+      ["a text of its own, and what is piped into it", "echo ls | { sh; } <<< 'git push'; echo ls | sh <<< 'git push'; sh <<< ls <<< 'git push'", "echo ls | ; sh runs(ls ; git push) ; <<\"git push\" ; echo ls | ; sh <<\"git push\" runs(ls ; git push) ; sh <<ls <<\"git push\" runs(ls ; git push)"],
+      ["what is piped into a loop or a `case`, and not what stands behind it", "echo a | for x in b; do sh; done; echo c | while sh; do d; done <<< e; echo f | case g in h) sh;; esac; echo i | case g in esac; sh", `echo a | ; for x in b ; sh runs(a) ; echo c | ; sh runs(c ; e) ; d ; <<e ; echo f | ; case g h ; sh runs(f) ; echo i | ; case g ; sh ${IN_DOUBT}`],
+      ["a here-document, by each command of a subshell, a branch, a loop and a `case`", "(sh; sh) <<< a; if sh; then b; fi <<< c; while sh; do d; done <<END\ne\nEND\ncase f in g) sh;; esac <<< h", "sh runs(a) ; sh runs(a) ; <<a ; sh runs(c) ; b ; <<c ; sh runs(e) ; d ; <<\"e\\n\" ; case f g ; sh runs(h) ; <<h"],
+      ["the innermost one that has a text", "echo a | { { sh; } <<< b; sh; }; { { sh; } 2> c; (sh <<< d); } <<< e", `echo a | ; sh runs(b) ; <<b ; sh ${IN_DOUBT} ; sh runs(e) ; 2>c ; sh <<d runs(d) ; <<e`],
+      ["the innermost of two that have a text each, and a command with one in a group that is piped into", "{ { sh; } <<< a; } <<< b; echo c | { sh <<< d; }", "sh runs(a) ; <<a ; <<b ; echo c | ; sh <<d runs(d)"],
+      ["a text beside the lines of a file", "cat a | sh <<< b", "cat a | ; sh <<b runs({known-only-when-run: sh} ; b)"],
+      ["in it what a pipe of its own hands on, and after that nobody knows", "{ echo a | sh; sh; } <<< b; sh <<< c", `echo a | ; sh runs(a) ; sh ${IN_DOUBT} ; <<b ; sh <<c runs(c)`],
+      ["a file, or another number", "echo a | { sh; } < b; echo a | { sh; } <&3; echo a | { sh; } 3<<< b", `echo a | ; sh runs({known-only-when-run: b} ; a) ; <b ; echo a | ; sh runs({known-only-when-run: 3} ; a) ; >&3 ; echo a | ; sh runs(a) ; 3<<b`],
+      ["in a text that is handed a text", "bash -c '{ sh; } <<< a; sh' <<< b", "bash -c \"{ sh; } <<< a; sh\" <<b runs(sh runs(a) ; <<a ; sh runs(b))"],
+      ["by a number in front of a mark that writes, and not by a name there", "echo a | sh 3<<< b 0>&3; echo 'git push' | sh {c}<<< d", `echo a | ; sh 3<<b 0>&3 runs({known-only-when-run: sh} ; a) ; ${PUSH} ; sh <<d ${PUSHES}`],
+      ["after `exec` gave the shell another input", "bash -c 'exec <<< \"git push\"; sh' <<< a; { exec < b; sh; } <<< c; sh <<< d", `bash -c "exec <<< \\"git push\\"; sh" <<a runs(exec <<"git push" ; sh ${IN_DOUBT}) ; exec <b ; sh ${IN_DOUBT} ; <<c ; sh <<d runs(d)`],
+    ]);
+  });
+
+  describe("`script`, which starts a program or is handed a text", () => {
+    holds([
+      ["a text, in front of its file and behind it", "script -qc 'git push' /dev/null; script /dev/null -c 'git push'; script -a b -q --command='git push'; script --command 'git push' -q", `script -qc "git push" /dev/null ${PUSHES} ; script /dev/null -c "git push" ${PUSHES} ; script -a b -q "--command=git push" ${PUSHES} ; script --command "git push" -q ${PUSHES}`],
+      ["a program behind its file", "script /dev/null git push; script -q -T a b git push -f; script b -- git push", "[script /dev/null] git push ; [script -q -T a b] git push -f ; [script b --] git push"],
+      ["a program with a text of its own, which one kind of it takes for its own", "script -q /dev/null bash -c 'git push'", `{not-understood: -c} ; [script -q /dev/null] bash -c "git push" ${PUSHES}`],
+      ["two texts, of which the last one counts", "script -c a -c 'git push'", "{not-understood: -c} ; script -c a -c \"git push\" runs(a)"],
+      ["neither, so that it runs what it reads", "echo 'git push' | script; echo 'git push' | script -q a; script", `${PUSH} ; script ${PUSHES} ; ${PUSH} ; script -q a ${PUSHES} ; script runs({known-only-when-run: script})`],
+      ["an option that each kind reads in its own way, or that nobody knows", "script -t 0 a; echo b | script --comm 'git push'; script $A b git push", "{not-understood: -t} ; [script -t 0] a ; echo b | ; {not-understood: --comm} ; script --comm \"git push\" runs(b) ; {known-only-when-run: $A} ; [script ?$A] b git push"],
+    ]);
+  });
+
+  describe("a program in front, read as it reads its own words", () => {
+    holds([
+      ["an option nobody knows where nothing stands behind it", "npm exec --call='git push'; npx --version", "{not-understood: --call='git push'} ; npm exec \"--call=git push\" ; npx --version"],
+      ["a time in parts of a second, and one that is no number", "timeout .5 git push; timeout inf git push", "[timeout .5] git push ; [timeout inf] git push"],
+      ["a lock whose name only the shell knows, which may be an option or no word", "flock $A b c", "{known-only-when-run: $A} ; [flock ?$A] b c"],
+      ["a text of env's that opens on an option of its own", "env -S '-i git push'", "env -S \"-i git push\" runs({known-only-when-run: -S} ; -i git push)"],
+      ["`eval` behind the end of its options, and behind `builtin`", "eval -- git push; builtin eval 'git push'; command builtin eval 'git push'", `eval -- git push ${PUSHES} ; builtin eval "git push" ${PUSHES} ; [command] builtin eval "git push" ${PUSHES}`],
+      ["`su` with a text of its own, whatever it is fed", "echo a | su root -c 'git push'; echo a | su - root", "echo a | ; su root -c \"git push\" runs({known-only-when-run: su}) ; echo a | ; su - root runs(a)"],
+      ["`ssh` with options behind the machine", "ssh h -p 22 git push", `ssh h -p 22 git push ${PUSHES}`],
+      ["a shell of another kind that is told which one to be", "zsh --emulate sh -c 'git push'", `zsh --emulate sh -c "git push" ${PUSHES}`],
+    ]);
+  });
 
   test("each keeps its place in the whole text", () => {
     const text = "sudo bash -c 'a '\\''b'\\'' && git push'";

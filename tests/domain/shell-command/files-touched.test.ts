@@ -208,7 +208,22 @@ table("a path by an option that does not name it", files, [
   ["a path that a program of no list takes by an option", "sort -o a b; install -b c d; rsync --backup-dir=/e f g; tar -xf h -C /i; dd of=/j; patch -b k", "? program-not-known".concat(" ; ? program-not-known".repeat(5))],
 ]);
 
-table("what a script of `sed` does", (script) => files(`sed -n ${script.replace("FILE", "a")} a`), [
+table("the files a program in front touches itself", files, [
+  ["the file `time` writes to, by each way to name it", "/usr/bin/time -o a ls b; /usr/bin/time --output=c ls b; /usr/bin/time -ao d ls b; /usr/bin/time --output e ls b; /usr/bin/time -of ls b", "write /w/a ; read /w/b ; write /w/c ; write /w/d ; write /w/e ; write /w/f"],
+  ["that file, where only the shell knows its name, and where it knows the program alone", "time -o $A ls b; time -o c $B", "read /w/b ; write /w/c ; ? known-only-when-run ; ? known-only-when-run"],
+  ["that file, in the folder `time` itself is started in", "env -C /x time -o a ls; time -o b env -C /x ls", "write /x/a ; read /x ; write /w/b"],
+  ["that file, behind a program that is not known", "sudo time -o a ls b", "write /w/a ; read /w/b ; ? program-not-known"],
+  ["none, by the options that are known to touch none", "env -i -u A ls b; time -f %e -p ls b; nice -n 5 ls b; timeout -s KILL -k 1 5 ls b; exec -c ls b; command -p ls b; setsid -w ls b; nohup ls b", "read /w/b"],
+  ["an option nobody says the effect of", "env -P /a ls b; exec -l ls b; exec -a c ls b", "read /w/b ; ? does-more ; ? does-more ; ? does-more"],
+  ["an option nobody knows", "time --outp=a ls b", "read /w/b ; ? not-understood ; ? does-more"],
+]);
+
+table("a file that is named from another folder than the program is started in", files, [
+  ["a redirection, which the shell makes before", "env -C /x ls > a", "write /w/a ; read /x"],
+  ["what a text of env's names", "env -C /x -S 'rm a'; env -S 'rm a' -C /y", "delete /x/a ; delete /w/a ; delete /y ; delete /w/-C ; ? does-more"],
+]);
+
+table("what a script of `sed` does",(script) => files(`sed -n ${script.replace("FILE", "a")} a`), [
   ["lines chosen, kept and printed", "'1,$p;/a/,+3d;2~4h; 5!G ; /a\\/b/I,/c/ { x ; N }'", "read /w/a"],
   ["words changed, with any mark", "'s/a/b/gp;s,a,b,2;s|a\\|b|c|I;y/ab/cd/;s/[a-z]/b/;s/\\[/b/'", "read /w/a"],
   ["an end with a number", "'l;l 5;q3'", "read /w/a ; ? does-more"],
@@ -356,7 +371,7 @@ const kind = (text: string): string => run(text).commands.map((one) => kindOf(on
 table("the kind of a command", kind, [
   ["the project's own test command", "just test --all; just test --all b; just test; just build; env A=1 just test --all", "test-run test-run - - test-run"],
   ["what the project says is heavy", "just bench; cargo fuzz run a; cargo fuzz; just benchmark", "check check - -"],
-  ["a test file, and the project's runner of them", "bash a.test.sh; bash tests/run.sh --only a.test.sh; ./a.test.sh; tests/run.sh; bash -x /p/tests/run.sh; bash test.sh; bash A.TEST.SH; bash -c a.test.sh", "test-run test-run test-run test-run test-run test-run test-run - -"],
+  ["a test file, and the project's runner of them", "bash a.test.sh; bash tests/run.sh --only a.test.sh; ./a.test.sh; tests/run.sh; bash -x /p/tests/run.sh; bash test.sh; bash A.TEST.SH; bash -c a.test.sh; bash - a.test.sh; zsh --emulate sh a.test.sh", "test-run test-run test-run test-run test-run test-run test-run - - test-run test-run"],
   ["a runner of another folder", "bash run.sh; ./run.sh; bash other/run.sh; cd tests && bash run.sh; cd $X && bash run.sh", "- - - - test-run - test-run"],
   ["a runner of a folder a change of folder may have left it in", "cd /x || bash run.sh; cd /x/tests; bash run.sh", "- - - test-run"],
   ["a runner beside a change of folder that failed", "cd /x/tests || bash run.sh", "- -"],

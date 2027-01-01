@@ -10,8 +10,12 @@ export interface Front extends Options {
   readonly verbs?: string;
   /** Its option that hands it a text in the program's place. What stands of the text in the option's own word comes after this. */
   readonly text?: RegExp;
-  /** What else stands before the program: how long it may run, or the file of a lock. */
-  readonly first?: "duration" | "lock";
+  /** That text is one word. Else the words behind it are added to it. */
+  readonly oneText?: true;
+  /** What else stands before the program: how long it may run, the file of a lock, or the one that is written with all that is shown. */
+  readonly first?: "duration" | "lock" | "record";
+  /** One kind of it takes an option for its own wherever that stands. */
+  readonly anyOrder?: true;
 }
 
 const LOCKS = { first: "lock" } as const;
@@ -30,7 +34,13 @@ export const FRONTS: ReadonlyMap<string, Front> = new Map<string, Front>(([
   ["timeout gtimeout", { takes: "-s -k --signal --kill-after", alone: "-f -p -v --foreground --preserve-status --verbose", first: "duration" }],
   ["env", { takes: "-u -P -C -L -U -a --chdir --unset --argv0", alone: "-i -0 -v - --ignore-environment --null --debug --block-signal --default-signal --ignore-signal --list-signal-handling", text: /^(?:-[iv0]*S|--split-string=?)/ }],
   ["lockf", { takes: "-t", alone: "-k -n -s -w -p", ...LOCKS }],
-  ["flock", { takes: "-w -E --wait --timeout --conflict-exit-code", alone: "-e -F -n -o -s -u -v -x --close --exclusive --nb --no-fork --nonblock --shared --unlock --verbose", text: /^(?:-c|--command)$/, ...LOCKS }],
+  ["flock", { takes: "-w -E --wait --timeout --conflict-exit-code", alone: "-e -F -n -o -s -u -v -x --close --exclusive --nb --no-fork --nonblock --shared --unlock --verbose", text: /^(?:-c|--command)$/, oneText: true, ...LOCKS }],
+  // How often it writes stands in a word behind `-t` in one kind of it, and in another a file's name may stand in the word of `-t` itself.
+  ["script", {
+    takes: "-B -E -I -m -o -O -T --echo --log-in --log-io --log-out --log-timing --logging-format --output-limit",
+    alone: "-a -d -e -f -F -k -p -q -r --append --flush --force --quiet --return",
+    text: /^(?:-[adefFkpqr]*c|--command(?:=|$))/, oneText: true, first: "record", anyOrder: true,
+  }],
   ["busybox", { takes: "", alone: "" }],
   ["python", { takes: "-W -X", alone: "-b -B -d -E -i -I -O -OO -P -q -s -S -u -v -x", verbs: "-m" }],
   ["ruby", { takes: "-I -r -C -E", alone: "-W -d -v -w", verbs: "-S" }],
@@ -55,11 +65,11 @@ export const SSH_TAKES = "-o -p -i -l -F -L -R -D -b -c -e -m -O -Q -S -W -w -J 
 export const FEEDS: ReadonlyMap<string, RegExp> = new Map([
   ["at", /^( [^ -][^ ]*| -[^ cdflr]*)*$/],
   ["batch", /^( [^ -][^ ]*| -[^ cdflr]*)*$/],
-  ["su", /^/],
-  // With a program to start it is no program of its own.
+  ["su", /^( -[flm]*)*( [^ -][^ ]*)?$/],
+  // With a program to start these two are no programs of their own.
   ["sudo", /^/],
+  ["script", /^/],
   ["crontab", /^( -)?$/],
-  ["script", /^( -[^ c]*)*( [^ -][^ ]*)?$/],
   ["make", / (-f ?|--file[= ]|--makefile[= ])(-|\/dev\/stdin)( |$)/],
 ]);
 
