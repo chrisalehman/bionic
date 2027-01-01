@@ -1,5 +1,6 @@
 // What can hide an action in a command: a word only the shell knows, a program of another language, or a program that is handed another
 // one's name. The words of such a text are looked through for the name of an action, since what it does cannot be told.
+import { nameIn } from "../../core/text/paths.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
 import { nameOf, readCommand } from "../shell-command/command-text.ts";
 import { FEEDS, SHELLS } from "../shell-command/programs.ts";
@@ -165,7 +166,7 @@ export function handedOn(command: ShellCommand, gitCommand: string | null, liste
   for (const [at, one] of words.entries()) {
     const word = typed(one);
     // The folder of a program may be what only the shell knows.
-    const program = bareName(one.is === "given" ? nameOf(one) : word.slice(word.lastIndexOf("/") + 1));
+    const program = bareName(one.is === "given" ? nameOf(one) : nameIn(word));
     if (startsSomething(program) || (programs.has(program) && projectsOwn(program, words.slice(at + 1).map(typed), listed) !== undefined)) return [...handed, { is: "tail", text: [program, ...words.slice(at + 1).map((each) => (each.is === "given" ? shellWord(each.value) : each.word.text))].join(" ") }];
     if (/[\s;&|]/.test(word)) for (const text of [word, word.replace(/^[^=]*=/, ""), word.replace(/^-./, "")]) handed.push({ is: "word", text });
   }

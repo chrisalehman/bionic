@@ -306,6 +306,6 @@ for pg in operational-rules dispatch; do
     "$(printf '%s\n' "$CL" | grep -- 'landing-fail:' | lc_cnt 'first output line matching')"
 done
 expect_eq "(m1) the rendered pages are what their templates and blocks render" "0" \
-  "$(cd "$REPO" && bash agents-src/render.sh --check >/dev/null 2>&1; echo $?)"
+  "$(cd "$REPO" && bun tools/ts/render.ts --check >/dev/null 2>&1; echo $?)"
 
 finish

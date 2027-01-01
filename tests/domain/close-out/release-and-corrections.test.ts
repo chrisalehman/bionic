@@ -5,22 +5,21 @@ import { describe, expect, test } from "bun:test";
 import { commandsOf, readOf } from "../../../payload/ts/core/command-words.ts";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
 import {
-  changesSinceAnApproval, type ChangedFile, type CommitSinceApproval, correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionStaysInItsEntry,
+  changesSinceAnApproval, type ChangedFile, type CommitSinceApproval, correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionRules, correctionStaysInItsEntry,
 } from "../../../payload/ts/domain/close-out/correction.ts";
 import {
-  branchCanTakeAPart, branchOfAPart, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, type PartToWrite, type PlacedBranch, reviewsPartFollowsTheApproval, reviewsToldWithARelease, type ToldReview,
+  branchCanTakeAPart, branchOfAPart, listOfChangesRules, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, type PartToWrite, type PlacedBranch, reviewsPartFollowsTheApproval, reviewsToldWithARelease, type ToldReview,
 } from "../../../payload/ts/domain/close-out/list-of-changes.ts";
 import {
-  factsOfThePullRequest, pullRequestCountsWhatTheRunShows, type PullRequestFacts, pullRequestHasATitle, pullRequestPageIsWhole, requestPageIn, requestTemplateIn, templateHasItsSections, textOfThePullRequest, type ToldSection,
+  factsOfThePullRequest, pullRequestCountsWhatTheRunShows, type PullRequestFacts, pullRequestHasATitle, pullRequestPageIsWhole, pullRequestRules, requestPageIn, requestTemplateIn, templateHasItsSections, textOfThePullRequest, type ToldSection,
 } from "../../../payload/ts/domain/close-out/pull-request.ts";
 import {
-  type CheckedRange, commandOfTheReleaseCheck, releaseChangesItsOwnCheck, releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseCheckReadsOneCommit, releaseRangeHoldsCommits, startOfTheReleaseRange,
+  type CheckedRange, commandOfTheReleaseCheck, releaseChangesItsOwnCheck, releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseCheckReadsOneCommit, releaseCheckRules, releaseRangeHoldsCommits, startOfTheReleaseRange,
 } from "../../../payload/ts/domain/close-out/release-check.ts";
 import {
   askedWithARelease, courseOfARelease, criterionNamesItsRequirement, knownLimitsOfARelease, pushCanBeMadeAsTheAccount, recommendationIsOfTheRelease, type RecordedRequest, releaseNamesItsBranches, releaseOfARun,
-  type ReleasedApproval, type ReleasedCriterion, type ReleasePage, releaseSaysWhatGoesWrong, versionIsThePlans,
+  type ReleasedApproval, type ReleasedCriterion, type ReleasePage, releaseRules, releaseSaysWhatGoesWrong, versionIsThePlans,
 } from "../../../payload/ts/domain/close-out/release.ts";
-import { rules } from "../../../payload/ts/domain/close-out/rules.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { QuestionState, Reading, RecordedCause, ReviewLink, StandingCause } from "../../../payload/ts/domain/evidence/reviews.ts";
 import type { ReleasedQuestion } from "../../../payload/ts/domain/evidence/rules.ts";
@@ -555,13 +554,13 @@ describe("text-of-the-pull-request", () => {
   test("is what people wrote, and then what the run shows", () => {
     const { title, sections } = textOf(PAGE_TEXT);
     expect(String(title)).toBe("Bills are right");
-    expect(sections.map(({ heading }) => heading)).toEqual([...SECTIONS, "Testing", "Review", "Known limits", "Decision records"]);
+    expect(sections.map(({ heading }) => String(heading))).toEqual([...SECTIONS, "Testing", "Review", "Known limits", "Decision records"]);
     expect(String(sections[0]?.text)).toBe("One.");
     expect(String(sections[5]?.text)).toBe("- A bill may be a cent too high");
   });
   test("has the template's sections in their order, the proof in its own table, and no section left empty", () => {
     const { sections } = textOf("# Bills\n\nAbove.\n\n## Why\n\n## Risks\n\nFew | none.\n", TEMPLATE);
-    expect(sections.map(({ heading }) => heading)).toEqual(["", "Proof", "Risks"]);
+    expect(sections.map(({ heading }) => String(heading))).toEqual(["", "Proof", "Risks"]);
     expect(String(sections[0]?.text)).toBe("Above.");
     const rows = String(sections[1]?.text).split("\n");
     expect(rows.slice(0, 2)).toEqual([...TABLE]);
@@ -585,12 +584,20 @@ describe("text-of-the-pull-request", () => {
       ["Why", "So."], ["Review", "- Released over the review of evidence: not this year\n- Released over the full test run: not this year"], ["Known limits", "- A bill may be a cent too high"],
     ]);
     const none = sectionsOfThePullRequest(factsOf({ reviews: [], causes: [] }));
-    expect(textOf("# Bills\n\n## Why\n\nSo.\n", "## Why\n", none).sections.map(({ heading }) => heading)).toEqual(["Why"]);
+    expect(textOf("# Bills\n\n## Why\n\nSo.\n", "## Why\n", none).sections.map(({ heading }) => String(heading))).toEqual(["Why"]);
   });
-  test("covers each known secret, in the title too", () => {
+  test("covers each mail address, in the title, in a heading and in a line on who wrote a commit, for it goes to the code host", () => {
+    const { title, sections } = textOf("# Bills for ada@shop.example\n\n## Why ada@shop.example asks\n\nSo.\n\nCo-Authored-By: Ada <ada@shop.example>\n", "## Why ada@shop.example asks\n");
+    expect(String(title)).toBe("Bills for [masked]");
+    expect(sections.slice(0, 1).map(({ heading, text }) => [String(heading), String(text)])).toEqual([["Why [masked] asks", "So.\n\nCo-Authored-By: Ada <[masked]>"]]);
+  });
+  test("covers each known secret, in the title and in a heading too", () => {
     const { title, sections } = textOf(PAGE_TEXT.replace("Bills are right", "password=hunter2").replace("One.", "token=hunter2"));
     expect(String(title)).toBe("password=[masked]");
     expect(String(sections[0]?.text)).toBe("token=[masked]");
+    const ofTheProject = textOf("# Bills\n\n## Why token=hunter2\n\nSo.\n", "## Why token=hunter2\n\n## Proof\n").sections;
+    expect(ofTheProject.map(({ heading }) => String(heading))).toEqual(["Why token=[masked]", "Proof"]);
+    expect(String(ofTheProject[0]?.text)).toBe("So.");
   });
 });
 
@@ -656,20 +663,14 @@ describe("changes-since-an-approval", () => {
 
 // ---- all of them
 
-test("every rule of this part has its cases", () => expect(rules.map(({ name }) => String(name)).filter((name) => !tried.has(name))).toEqual([]));
+const OF_A_RELEASE = [...releaseRules, ...releaseCheckRules, ...listOfChangesRules, ...pullRequestRules, ...correctionRules];
+test("every rule of this part has its cases", () => expect(OF_A_RELEASE.map(({ name }) => String(name)).filter((name) => !tried.has(name))).toEqual([]));
 
 describe("the places of the shell", () => {
-  /** The places of the later part of the module: the stages of a close-out from the merge to the archive, the continuation, the page a session goes on from, and the situation report. */
-  const LATER: readonly (readonly [file: string, from: number, to: number])[] = [
-    ["payload/scripts/close-out.sh", 1, 9999], ["payload/scripts/lib/archive.sh", 1, 9999], ["payload/scripts/lib/handoff.sh", 1, 9999], ["hooks/poker/sitrep.sh", 1, 9999], ["hooks/poker/proof.sh", 792, 816],
-    ["hooks/session-poker.sh", 587, 587], ["hooks/session-poker.sh", 821, 836], ["payload/scripts/lib/line.sh", 293, 359], ["hooks/poker/plan.sh", 2730, 2756], ["payload/scripts/lib/roots.sh", 157, 184],
-  ];
-  const isLater = ({ file: of, line: number }: { readonly file: string; readonly line: number }): boolean => LATER.some(([one, from, to]) => one === of && number >= from && number <= to);
   const all = placesOf("close-out");
   test("each of this part has what carries it", () => {
-    const own = all.filter((place) => !isLater(place));
-    expect(own.length).toBeGreaterThan(100);
-    expect(faultsIn(own, allRules)).toEqual([]);
+    expect(all.length).toBeGreaterThan(100);
+    expect(faultsIn(all, allRules)).toEqual([]);
   });
   test("one that is carried by nothing, or by what is no rule, would be told", () => {
     const [place] = all;
