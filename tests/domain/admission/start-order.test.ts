@@ -14,6 +14,7 @@ import { tasksToStartNow, writersFree } from "../../../payload/ts/domain/admissi
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
 import type { Plan, ReviewQuestion } from "../../../payload/ts/domain/plan/types.ts";
+import { circlesIn } from "../../../payload/ts/domain/plan/waits.ts";
 import type { Halt, RunState, TaskState } from "../../../payload/ts/domain/run/types.ts";
 import { REVIEW_QUESTIONS, TASK_COLUMNS } from "../../../payload/ts/formats/documents/tasks-table.ts";
 import { wordings } from "../../../payload/ts/messages/rules/admission.ts";
@@ -37,6 +38,8 @@ function planOf(rows: readonly Row[], ...settings: readonly string[]): Plan {
     ...rows.map(([id, step, kind, needs, files, { size = "30m", does = "dig" } = {}]) => line([id, String(step), kind, does, needs, size, "REQ-1", files, "none"])), "",
   ].join("\n")));
   if (!reading.valid) throw new Error(`no plan: ${Bun.inspect(reading.faults)}`);
+  const circles = circlesIn(reading.plan, { begun: [], landed: [], dropped: [] });
+  if (circles.length > 0) throw new Error(`no plan: ${circles.join(" and ")} wait for each other`);
   return reading.plan;
 }
 
@@ -154,6 +157,11 @@ describe("a review", () => {
       [{ is: "failing", waits: "fix" }, false], [{ is: "failing", waits: "decision" }, false], [{ is: "failing", waits: "ruling" }, false], [{ is: "failing", waits: "confirming-reading" }, true],
     ] as const) expect([state, ready(rows, adversarialIs(state)).includes("T2")]).toEqual([state, owed]);
   });
+  test("of every question starts again while one of them was never read, and is waited for until each was", () => {
+    const whole: readonly Row[] = [["T1", 4, "build", "", "src/a.ts"], ["T2", 6, "review", "", "record/w/r.md"], ["T3", 7, "doc", "T2", "docs/b.md"]];
+    expect(ready(whole, { ...landed, questions: covered(["evidence", { is: "not-read" }]) })).toEqual(["T2"]);
+    expect(ready(whole, { ...landed, questions: ALL_READ })).toEqual(["T3"]);
+  });
   test("lets a later one go first once it has nothing to read itself", () => {
     expect(ready(rows, { ...landed, questions: covered(["structure", { is: "not-covered", owes: "reading" }]) })).toEqual(["T3"]);
   });
@@ -175,7 +183,7 @@ describe("a review", () => {
 describe("a task that waits for a review", () => {
   const rows: readonly Row[] = [
     ["T1", 4, "build", "", "src/a.ts"], ["T2", 6, "review", "", "record/w/r.md", { does: "read · questions: structure" }],
-    ["T3", 7, "build", "T2", "src/b.ts"], ["T4", 7, "build", "T2", "CHANGELOG.md"],
+    ["T3", 7, "doc", "T2", "docs/b.md"], ["T4", 7, "doc", "T2", "CHANGELOG.md"],
   ];
   const starting = (questions: Questions): readonly string[] => ready(rows, { ofProse: new Set([task("T4")]), step: 7, states: { T1: "landed" }, questions }).filter((id) => id !== "T2");
   test("starts once the review was read and no reading is owed", () => {

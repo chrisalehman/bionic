@@ -78,7 +78,7 @@ function stillWaitedFor(at: RunAtAStart): StillWaiting {
   const isRead = (question: ReviewQuestion): boolean => now(question).is !== "not-read";
   const owesAReading = (question: ReviewQuestion): boolean => {
     const one = now(question);
-    return one.is === "failing" ? one.waits === "confirming-reading" : one.is === "not-covered" && one.owes === "reading";
+    return one.is === "not-read" || (one.is === "failing" ? one.waits === "confirming-reading" : one.is === "not-covered" && one.owes === "reading");
   };
   const wasRead = (task: Review): boolean => (task.questions === null ? REVIEW_QUESTIONS.some(isRead) : task.questions.every(isRead));
   /** Every question of it was read, and nothing of them is to be read again, so it starts no more until more code lands. */
