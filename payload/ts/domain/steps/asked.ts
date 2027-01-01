@@ -31,7 +31,7 @@ export type HeldCommit =
   /** Its task is of a step the run has not come to, and nobody is at work on it. */
   | { readonly heldTo: null; readonly by: "task"; readonly task: TaskId };
 
-const isAtWork = (is: TaskState["is"]): boolean => is === "working" || is === "ready" || is === "returned";
+export const isAtWork = (is: TaskState["is"]): boolean => is === "working" || is === "ready" || is === "returned";
 
 /**
  * Work that began late or goes on is not held to what the run has come to since: a task of an earlier step is held to its own step, and
