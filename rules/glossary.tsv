@@ -4,9 +4,9 @@
 # The replaced words: entries with "; " between, each every form of one word that counts, with ", " between. An entry with no bracket may stand nowhere. A bracket after an entry gives the one sense that was replaced: in any other sense it is an ordinary word, or a term of its own line. A word on two lines meant two things, and each line has the term for one of them.
 # The names, with "; " between, each once in the table, on the line of a replaced word it has in it: each is held outside this repository, so that it cannot change here. Those of the sandbox are this Mac's guard's; those of events, tools and their fields are Claude Code's; the others are written or read by a project's own people and scripts.
 harness	The program an agent runs in, which is Claude Code in this release.	the host, host (the program an agent runs in); the platform, platform (the program an agent runs in)	-
-core	bionic's one program: all of its logic, in TypeScript, run by Bun and started by the harness with the session.	poker, session-poker; launcher, launchers; start script, start scripts; fixed answer, fixed answers; repair command, repair commands; build step, build steps (of the program)	-
+core	bionic's one program: all of its logic, in TypeScript, run by Bun and started by the harness with the session.	poker, session-poker; launcher, launchers; start script, start scripts; fixed answer, fixed answers; repair command, repair commands; build step, build steps (of the program); resident, residents (the part that lives beside a run)	-
 plugin	What the harness loads: the pages, the declaration that starts the core and the list of events, with no logic in it.	-	-
-adapter	The one part of the program that serves a harness's plugin, turning the harness's names and formats into the core's values and back.	-	-
+adapter	The one part of the program that serves a harness's plugin, turning the harness's names and formats into the core's values and back.	interpreter, interpreters (of bionic's method)	-
 page	Markdown that tells Claude which tool to call and when: a skill page, a role page, a command page or a context page.	-	-
 tool	One thing Claude calls, by name, with typed arguments.	verb, verbs; door, doors; command, commands (of bionic's own)	tool_input.command; command_name
 table of tools	The one table that states each tool, its arguments and who may call it.	the table of verbs; command table, command line (of bionic's own)	-
@@ -32,8 +32,8 @@ system message	Claude Code's term: text an answer to an event shows the principa
 hooks module	Claude Code's term: the one file of a plugin that Claude Code loads into itself.	the host's module; the loaded module	-
 time limit	Claude Code's term: the seconds after which Claude Code stops waiting for an answer to an event.	ceiling, ceilings (on time); registered limit, registered limits	-
 principal	The person bionic works for.	the person, person (the one bionic works for); the user, user (the one bionic works for); the human, human (the one bionic works for)	UserPromptSubmit; UserPromptExpansion
-orchestrator	The main thread of the one session a run's record names, which directs the run and starts the other agents.	the lead	-
-agent	One that the orchestrator starts for a task, a review or research.	subagent, subagents	SubagentStart; SubagentStop; subagent_type
+orchestrator	The main thread of the one session a run's record names, which directs the run and starts the other agents.	the lead; steward, stewards	-
+agent	One that the orchestrator starts for a task, a review or research.	subagent, subagents; seat, seats (an agent's); mind, minds (an agent)	SubagentStart; SubagentStop; subagent_type
 role	The kind of an agent, defined by a role page.	-	-
 writing agent	An agent whose role may change files, and which therefore works in a worktree.	writer, writers (a role)	-
 read-only agent	An agent whose role may change no file.	reader, readers (a role)	-
@@ -42,7 +42,7 @@ agent start	The tool call that starts an agent or sends it a message.	dispatch, 
 agent list	The agents a session started.	roster, rosters	-
 agent entry	One agent's record in the agent list, which keeps the name its start gave.	roster row, roster rows	-
 caller	Who made a tool call: the orchestrator, one named agent or another session.	-	-
-worktree	A second checkout of the repository made by git, where one task's work is done.	tree, trees (a checkout); room, rooms (a checkout)	BIONIC_CHECK_TREE
+worktree	A second checkout of the repository made by git, where one task's work is done.	tree, trees (a checkout); room, rooms (a checkout); lease, leases	BIONIC_CHECK_TREE
 rule	One thing bionic decides, in the source one value declared once in the module of its subject; it is never something the principal does.	-	-
 rule name	A rule's plain and stable name, such as `no-force-push`, which is its identity in code, tests, refusals and override keys.	refusal code, refusal codes	-
 what a rule says	One of four: it refuses, it asks with a permission question, it tells by added context, or it says nothing and only chooses.	-	-
@@ -66,7 +66,7 @@ instruction	A direction recorded for the run, which binds every agent until it i
 halt	The principal's recorded direction that no task and no test run starts until it is ended.	order, orders (to start no new work)	-
 open question	Something that waits on the principal's answer, closed by the answer or when its cause is gone.	ask, asks (what waits on the principal)	-
 stop request	A recorded request that an agent stop its work.	stop order, stop orders	-
-grant	The set of folders a session of a given kind may write to and delete in, which answers a permission request.	-	-
+grant	The set of folders a session of a given kind may write to and delete in, which answers a permission request.	delegate, delegates (what answers a permission request)	-
 active session	A session in which bionic's guardrails apply, because a bionic skill or command page was used in it.	engage, engages, engaged, engaging	-
 turn-end rules	The ordered list of rules consulted when a turn or an agent is about to stop.	stop wall, stop walls	-
 turn-end notice	What an agent is told when a turn-end rule finds work still to do.	duty, duties (what is left to do)	-
@@ -85,7 +85,7 @@ masked text	A shell command's text with each known position of a secret covered,
 system	The one folder of the program, `system/`, whose code reaches files, programs, the clock and the environment.	base (the folder)	BIONIC_CHECK_BASE; BIONIC_LANDING_BASE
 utilities	The small helpers of `core/` that reach nothing outside their arguments.	the kit, kit (the folder of helpers)	-
 store	What the core keeps on disk, shared by every session of the project: plain files that any program can read, in three places.	-	-
-record	An append-only immutable log, one log entry to a line: an entry is only ever added at the end, and none is changed or removed while its run or session is open.	-	-
+record	An append-only immutable log, one log entry to a line: an entry is only ever added at the end, and none is changed or removed while its run or session is open.	log, logs (the file of a run's entries)	-
 one-use file	A file put under a name that must not exist yet, so that of several that try one succeeds and the file holds the winner's content.	-	-
 claimed name	The name of a one-use file, which is never taken back.	lease, leases	-
 protected store	The place of the store for what a rule trusts, in the project.	seal, seals, sealed (on what a rule trusts)	-
@@ -97,16 +97,19 @@ owned path	A path made only from an owning folder and checked names.	-	-
 timestamp	A moment in the one stored form.	instant, instants (the type)	-
 developer tools	What builds and checks bionic itself: the page renderer, the release check, the lint, the test runner and the proof's tools.	workshop, workshops; workshop tools; suite runner, suite runners	-
 run	One pass of bionic's process over one plan, from its configuration to its close-out.	-	-
+epic	The largest unit of work: one body of change, delivered by a sequence of waves, whose folder holds their documents.	-	-
+wave	One part of an epic, with a design and a plan of its own, done in one run.	-	-
 step	One of the numbered steps of a run.	-	-
 step condition	What a step needs before the run moves on, or before a commit is allowed in it.	step gate, step gates; evidence gate, evidence gates; matrix, matrices (of what a step needs)	-
 session plan	The plan a session works on, as its record says.	binding, bindings (of a session to a plan)	-
 requirements	The first of the three documents a person writes for a run: what is wanted, with its criteria.	-	-
 design	The second of the three documents a person writes for a run: how the requirements are met.	spec, specs	.spec.md; specs/
 plan	The third of the three documents a person writes for a run: its header and its tasks.	-	-
-task	One piece of work of the plan.	row, rows (of the plan); unit, units (of the plan)	-
+record folder	The folder of one run's documents, named for its plan, in the project's folder of documents.	record (the folder)	record/
+task	One piece of work of the plan.	row, rows (of the plan); unit, units (of the plan); slice, slices (of the plan)	-
 task start	The moment a task's work begins, as the run's record says.	birth, births, born (of a task or an agent)	-
 criterion	One acceptance criterion of the requirements.	-	-
-log entry	One recorded thing that happened in a run or a session.	event, events (in a record)	-
+log entry	One recorded thing that happened in a run or a session.	event, events (in a record); event type, event types (the kind of an entry)	-
 manual-action entry	A log entry that records something done outside bionic's tools.	hand event, hand events; bypass, bypasses (a record of work done by hand)	-
 run state	What a run's entries add up to.	the fold, fold (of a record); facts (of a record)	-
 state	What a task or an agent is in at one moment, worked out from the entries.	life, lives (of a task or an agent)	-
