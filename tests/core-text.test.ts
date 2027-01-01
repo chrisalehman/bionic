@@ -12,6 +12,7 @@ import { type Digest, digestOf, digestOfValue } from "../payload/ts/core/text/di
 import { type Json, jsonFile, jsonLine } from "../payload/ts/core/text/json.ts";
 import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
+import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
@@ -456,6 +457,15 @@ describe("BLANK", () => {
 
   test("a line feed, and a blank that does not break, stay in a line that is trimmed and say nothing by themselves", () => {
     expect(["\n", "\u00a0"].map((words) => [trimmed(words), isBlank(words)])).toEqual([["\n", true], ["\u00a0", true]]);
+  });
+});
+
+// ---- the paragraphs
+
+describe("PARAGRAPHS", () => {
+  test("each sentence of an answer stands by itself, in the order given, and one alone is as it was", () => {
+    expect(paragraphs(["One.", "Two,\non two lines.", "Three."])).toBe("One.\n\nTwo,\non two lines.\n\nThree.");
+    expect([paragraphs(["One."]), paragraphs([])]).toEqual(["One.", ""]);
   });
 });
 

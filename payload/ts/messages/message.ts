@@ -45,6 +45,7 @@ import * as setup from "./tell/setup.ts";
 import * as standing from "./tell/standing.ts";
 import * as task from "./tell/task.ts";
 import * as test from "./tell/test.ts";
+import * as tool from "./tell/tool.ts";
 import * as turnEnd from "./tell/turn-end.ts";
 import * as worktree from "./tell/worktree.ts";
 import { type Table, type Wording, wording } from "./wording.ts";
@@ -95,6 +96,7 @@ export type FactsByMessage =
   & standing.Facts
   & task.Facts
   & test.Facts
+  & tool.Facts
   & turnEnd.Facts
   & worktree.Facts;
 export type MessageName = keyof FactsByMessage;
@@ -145,6 +147,7 @@ const table: Table<FactsByMessage> = {
   ...standing.wordings,
   ...task.wordings,
   ...test.wordings,
+  ...tool.wordings,
   ...turnEnd.wordings,
   ...worktree.wordings,
 };
