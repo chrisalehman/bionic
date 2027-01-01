@@ -14,21 +14,28 @@ type Source =
   | { readonly from: "npm-server"; readonly name: string }
   | { readonly from: "skill-repository"; readonly name: string };
 type OfNoPlugin = Exclude<Source, { readonly from: "catalog" }>;
+/** The versions bionic was tried with: this one and the later ones, before the first that may have changed what bionic uses. */
+export interface TriedVersions {
+  readonly from: string;
+  readonly before: string;
+}
 interface Dependency {
   readonly class: SetupOffer["class"];
   readonly source: Source;
+  /** Of a plugin whose pages bionic's own pages name. Any version of the others will do. */
+  readonly tried?: TriedVersions;
 }
 
 /** bionic's own catalog, and its own id in it. */
 const CATALOG = "bionic";
-const BIONIC = "bionic@bionic";
+export const BIONIC = "bionic@bionic";
 const OURS = { from: "catalog", catalog: CATALOG, repository: null } as const;
 const ANTHROPICS = { from: "catalog", catalog: "anthropic-agent-skills", repository: "anthropics/skills" } as const;
 
 /** In the order they are offered in. */
 export const DEPENDENCIES = {
-  "superpowers": { class: "core", source: OURS },
-  "agent-skills": { class: "core", source: OURS },
+  "superpowers": { class: "core", source: OURS, tried: { from: "6.3.0", before: "7.0.0" } },
+  "agent-skills": { class: "core", source: OURS, tried: { from: "0.6.0", before: "0.7.0" } },
   "git": { class: "basic", source: { from: "homebrew", name: "git" } },
   "node": { class: "basic", source: { from: "homebrew", name: "node" } },
   "pnpm": { class: "basic", source: { from: "homebrew", name: "pnpm" } },
@@ -39,7 +46,7 @@ export const DEPENDENCIES = {
   "docker": { class: "basic", source: { from: "homebrew", name: "docker" } },
   "aws": { class: "basic", source: { from: "homebrew", name: "awscli" } },
   "perl": { class: "basic", source: { from: "homebrew", name: "perl" } },
-  "impeccable": { class: "extra", source: OURS },
+  "impeccable": { class: "extra", source: OURS, tried: { from: "4.1.0", before: "5.0.0" } },
   "@playwright/cli": { class: "extra", source: { from: "npm", name: "@playwright/cli" } },
   "chrome-devtools": { class: "extra", source: { from: "npm-server", name: "chrome-devtools-mcp@latest" } },
   "motion": { class: "extra", source: { from: "pnpm-store", name: "motion" } },
@@ -74,7 +81,14 @@ const nameOf = (id: string): string => id.split("@")[0] ?? "";
 const isOfOurCatalog = (id: string): boolean => id.endsWith(`@${CATALOG}`);
 const idOf = (name: Plugin): string => `${name}@${DEPENDENCIES[name].source.catalog}`;
 /** A plugin serves by its name, whichever catalog it is of. */
-export const pluginNamed = (name: string, plugins: readonly InstalledPlugin[]): InstalledPlugin | undefined => plugins.find(({ id }) => nameOf(id) === name);
+export const pluginNamed = <Plugin extends InstalledPlugin>(name: string, plugins: readonly Plugin[]): Plugin | undefined => plugins.find(({ id }) => nameOf(id) === name);
+
+/** The versions bionic was tried with of a plugin on the list. Null where it asks for none, and for a plugin it has no use for. */
+export function triedVersions(id: string): TriedVersions | null {
+  const name = nameOf(id);
+  const dependency: Dependency | null = isDependency(name) ? DEPENDENCIES[name] : null;
+  return dependency?.tried ?? null;
+}
 
 export const switchOn = ({ id }: InstalledPlugin): SetupChange => program("claude", "plugin", "enable", id);
 
@@ -149,6 +163,16 @@ export function toInstall(name: DependencyName, plugins: readonly InstalledPlugi
       { changes: "claude-setting", member: ["statusLine", "command"], to: source.name },
       ...(layout.is === "ours" ? [] : [{ changes: "status-line-layout", path: layout.path, over: layout.is === "other" } as const]),
     ];
+  }
+}
+
+/** The command that brings a program up to date. Null where the program it came from has none for one alone. */
+export function toUpgrade(name: DependencyName): readonly string[] | null {
+  const { source }: Dependency = DEPENDENCIES[name];
+  switch (source.from) {
+    case "homebrew": return ["brew", "upgrade", source.name];
+    case "npm": return ["npm", "install", "-g", `${source.name}@latest`];
+    default: return null;
   }
 }
 
