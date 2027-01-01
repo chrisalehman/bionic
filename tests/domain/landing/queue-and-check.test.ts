@@ -366,16 +366,15 @@ describe("command-of-a-landing-check", () => {
   });
 });
 
-const SET = { branch: "work", named: "a1b2", commit: A, head: B, isHeld: true } as const;
+const SET = { branch: "work", named: "a1b2", head: B, isHeld: true } as const;
 rule(checksAreTakenFromTheWorkingBranch, wordings["checks-are-taken-from-the-working-branch"],
   [
-    ["a commit of another branch", { ...SET, isHeld: false }, { branch: "work", named: "a1b2", head: B, isKnown: true }, ["a1b2", "work", B.slice(0, 12)]],
-    ["a name that stands for no commit", { ...SET, commit: null, isHeld: false }, { branch: "work", named: "a1b2", head: B, isKnown: true }, ["a1b2"]],
+    ["a commit of another branch, and a name that stands for none", { ...SET, isHeld: false }, { branch: "work", named: "a1b2", head: B, isKnown: true }, ["a1b2", "work", B.slice(0, 12)]],
     ["a commit of which git did not say whether the branch holds it", { ...SET, isHeld: null }, { branch: "work", named: "a1b2", head: B, isKnown: false }, ["a1b2", "git could not say"]],
     ["any commit where the working branch has none", { ...SET, head: null }, { branch: "work", named: "a1b2", head: "", isKnown: true }, ["work", "has no commit"]],
     ["any commit where the plan names no working branch", { ...SET, branch: null, head: null }, { branch: "", named: "a1b2", head: "", isKnown: true }, ["names no working branch"]],
   ],
-  [["a commit the working branch holds", SET], ["its head", { ...SET, named: "HEAD", commit: B }]]);
+  [["a commit the working branch holds", SET], ["its head", { ...SET, named: "HEAD" }]]);
 
 describe("state-of-a-landing", () => {
   tried.add("state-of-a-landing");

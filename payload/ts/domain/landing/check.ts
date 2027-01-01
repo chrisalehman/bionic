@@ -120,11 +120,9 @@ interface NamedForTheChecks {
   readonly branch: string | null;
   /** As the call names it. A call that names none means the head. */
   readonly named: string;
-  /** What git takes the name for. Null where that is no commit. */
-  readonly commit: Commit | null;
   /** Where the working branch stands. Null where it has no commit. */
   readonly head: Commit | null;
-  /** Whether the branch holds that commit. Null where git did not say. */
+  /** Whether the branch holds the commit of that name, which is no where the name is that of none. Null where git did not say. */
   readonly isHeld: boolean | null;
 }
 type NotOnTheBranch = { readonly branch: string; readonly named: string; /** Empty where there is none. */ readonly head: string; readonly isKnown: boolean };
@@ -133,8 +131,8 @@ export const checksAreTakenFromTheWorkingBranch = refuses({
   name: "checks-are-taken-from-the-working-branch",
   decides: "The commit from which the release check is taken from now on is one the working branch holds.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ branch, named, commit, head, isHeld }: NamedForTheChecks): NotOnTheBranch | null =>
-    (branch !== null && commit !== null && head !== null && isHeld === true ? null : { branch: branch ?? "", named, head: head ?? "", isKnown: commit === null || head === null || isHeld !== null }),
+  decide: ({ branch, named, head, isHeld }: NamedForTheChecks): NotOnTheBranch | null =>
+    (branch !== null && head !== null && isHeld === true ? null : { branch: branch ?? "", named, head: head ?? "", isKnown: head === null || isHeld !== null }),
 });
 
 export const checkRules = [stateOfALanding, checksAreTakenFromTheWorkingBranch, commandOfALandingCheck, noLandingCheckUnderAHalt, landingCheckPassed] as const;
