@@ -356,7 +356,7 @@ describe("FIRST", () => {
   test("so every test file imports it before anything else", () => {
     const first = (text: string): string | undefined => /^import .*$/m.exec(text)?.[0];
     const files = readdirSync(join(ROOT, "tests"), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".test.ts"));
-    for (const one of ["sandbox.test.ts", "units/compare.test.ts"]) expect(files).toContain(one);
+    for (const one of ["sandbox.test.ts", "compare/tool.test.ts"]) expect(files).toContain(one);
     expect(files.filter((name) => first(readFileSync(join(ROOT, "tests", name), "utf8")) !== `import "${name.includes("/") ? "../" : "./"}preload.ts";`)).toEqual([]);
   });
 });
