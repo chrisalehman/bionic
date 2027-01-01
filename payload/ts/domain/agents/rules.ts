@@ -3,7 +3,7 @@ import type { AgentStartCall } from "../../core/calls.ts";
 import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import type { ChangeResult } from "../../formats/change.ts";
-import { filesAdded, isOpen } from "./entries.ts";
+import { filesAdded, isOpen, type LeftAgent, leftByOthers } from "./entries.ts";
 import { isReadOnly, READ_ONLY_TYPES, roleOf } from "./roles.ts";
 import { isActive } from "./session-state.ts";
 import type { AgentEntry, AgentList, JoinedAgentEntry, Liveness, SessionState } from "./types.ts";
@@ -170,24 +170,23 @@ interface StartForTask extends Start {
   /** The run and the task the agent is started for. A task is known only within its run. */
   readonly run: RunName | null;
   readonly task: TaskId | null;
-  readonly session: SessionId;
-  /** Every session of the project whose record could be read, this one too. */
-  readonly sessions: readonly SessionState[];
+  readonly session: SessionState;
+  /** Every other session of the project whose record could be read. */
+  readonly others: readonly SessionState[];
 }
 type WriterOfTask = { readonly task: string; readonly writer: string; readonly session: string; readonly ofThisSession: boolean };
 export const oneWriterForTask = refuses({
   name: "one-writer-for-task",
   decides: "No second writing agent is started on a task while the entry of one that may write is open on it, in this session or another.",
   appliesTo: "agent-start", override: "never", measuredAfresh: [],
-  decide: ({ start, run, task, session, sessions }: StartForTask): WriterOfTask | null => {
+  decide: ({ start, run, task, session, others }: StartForTask): WriterOfTask | null => {
     if (start.how !== "new" || task === null || isReadOnly(start.agentType)) return null;
-    // The rule on names answers for its own name in this session.
-    const isItself = (name: string | null, of: SessionId): boolean => of === session && name !== null && name === start.name;
     // An entry's role is the type its start gave.
-    const [writer] = sessions.flatMap((one) => [...one.agents.entries.values()]
-      .filter((entry) => entry.run === run && entry.task === task && isOpen(entry) && !isReadOnly(entry.role) && !isItself(entry.name, one.session))
-      .map((entry) => ({ task, writer: entry.name ?? "", session: one.session, ofThisSession: one.session === session })));
-    return writer ?? null;
+    const isWriter = (entry: AgentEntry): boolean => entry.run === run && entry.task === task && isOpen(entry) && !isReadOnly(entry.role);
+    // The rule on names answers for its own name in this session.
+    const own = [...session.agents.entries.values()].filter((entry) => isWriter(entry) && (entry.name === null || entry.name !== start.name));
+    const [writer] = [...own.map((entry) => ({ entry, from: session.session })), ...leftByOthers(session, others, isWriter)];
+    return writer === undefined ? null : { task, writer: writer.entry.name ?? "", session: writer.from, ofThisSession: writer.from === session.session };
   },
 });
 
@@ -277,14 +276,9 @@ interface ToTakeOver {
   /** The agents whose reading the run still waits for, by the calls that started them. */
   readonly unregistered: ReadonlySet<ToolCallId>;
 }
-interface Found {
-  readonly entry: AgentEntry;
-  /** The session it is taken from. */
-  readonly from: SessionId;
-}
 interface TakenAndLeft {
-  readonly take: readonly Found[];
-  readonly leave: readonly (Found & { readonly because: "another-run" | "no-run" | "no-agent-id" })[];
+  readonly take: readonly LeftAgent[];
+  readonly leave: readonly (LeftAgent & { readonly because: "another-run" | "no-run" | "no-agent-id" })[];
 }
 export const openAgentsTakenOver = chooses({
   name: "open-agents-taken-over",
@@ -292,16 +286,8 @@ export const openAgentsTakenOver = chooses({
   appliesTo: "tool",
   decide: ({ session, others, run, unregistered }: ToTakeOver): TakenAndLeft => {
     const isOwed = (entry: AgentEntry): boolean => isOpen(entry) || (isReadOnly(entry.role) && unregistered.has(entry.agentCall));
-    const wanted = others.filter((other) => other.session !== session.session)
-      .flatMap((other) => [...other.agents.entries.values()].map((entry): Found => ({ entry, from: other.session })))
-      .filter(({ entry }) => !session.agents.entries.has(entry.agentCall) && isOwed(entry));
-    // Two sessions have an agent that one took from the other. It is taken from the later, whose record leads back to the earlier.
-    const found = [...Map.groupBy(wanted, ({ entry }) => entry.agentCall).values()].flatMap((same) => {
-      const passedOn = new Set(same.flatMap(({ entry }) => entry.takenOver.map(({ from }) => from)));
-      // Where they took it from each other in turn, either record leads to the other.
-      return same.find(({ from }) => !passedOn.has(from)) ?? same[0] ?? [];
-    });
-    const why = ({ entry }: Found): TakenAndLeft["leave"][number]["because"] | null => {
+    const found = leftByOthers(session, others, isOwed);
+    const why = ({ entry }: LeftAgent): TakenAndLeft["leave"][number]["because"] | null => {
       if (run !== null && entry.run !== run) return entry.run === null ? "no-run" : "another-run";
       return entry.joined === null ? "no-agent-id" : null;
     };
@@ -346,9 +332,9 @@ export const agentsOfEarlierSessions = tells({
   name: "agents-of-earlier-sessions",
   decides: "A session is told at its first prompt which other sessions left agents open, so that it takes them over before it starts one.",
   appliesTo: "prompt",
-  decide: ({ session, others }: { readonly session: SessionId; readonly others: readonly SessionState[] }): LeftOpen | null => {
-    const left = others.filter((other) => other.session !== session).map((other) => ({ session: other.session, open: [...other.agents.entries.values()].filter(isOpen).length })).filter(({ open }) => open > 0);
-    return left.length === 0 ? null : { sessions: left.map((one) => one.session), agents: left.reduce((sum, { open }) => sum + open, 0) };
+  decide: ({ session, others }: { readonly session: SessionState; readonly others: readonly SessionState[] }): LeftOpen | null => {
+    const left = leftByOthers(session, others, isOpen);
+    return left.length === 0 ? null : { sessions: [...new Set(left.map(({ from }) => from))], agents: left.length };
   },
 });
 

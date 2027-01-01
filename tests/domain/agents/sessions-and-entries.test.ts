@@ -418,23 +418,26 @@ describe("the start of an agent", () => {
 
   const T1 = task("T1");
   const ofTask = (name: string, more: Partial<Of<"agent-started">> = {}): Told => started(name, { task: T1, ...more });
-  const asked = { start: start({ name: "T1-r2" }), run: RUN, task: T1, session: OWN };
+  const asked = { start: start({ name: "T1-r2" }), run: RUN, task: T1, session: stateOf({}), others: [] };
+  const passed: Made = { first: [[1, ofTask("T1")]], own: [[2, takenOver("T1", FIRST)]], joined: [["T1", "a1", 1]] };
   rule(declared.oneWriterForTask, wordings["one-writer-for-task"],
     [
-      ["a second writing agent on a task, in this session", { ...asked, sessions: [stateOf({ own: [[1, ofTask("T1")]] })] }, { task: "T1", writer: "T1", session: "own", ofThisSession: true }, ["T1", "close"]],
-      ["one on a task a writer of another session holds", { ...asked, sessions: [stateOf({}), stateOf({ first: [[1, ofTask("T1")]] }, FIRST)] }, { task: "T1", writer: "T1", session: "first", ofThisSession: false }, ["T1", "first", "take"]],
-      ["one on a task whose writer has no role and no name on its entry", { ...asked, sessions: [stateOf({ own: [[1, ofTask("T1", { role: null, name: null })]] })] }, { task: "T1", writer: "", session: "own", ofThisSession: true }, ["no name"]],
-      ["the name of a writer of another session", { ...asked, start: start({ name: "T1" }), sessions: [stateOf({ first: [[1, ofTask("T1")]] }, FIRST)] }, { task: "T1", writer: "T1", session: "first", ofThisSession: false }, ["first"]],
+      ["a second writing agent on a task, in this session", { ...asked, session: stateOf({ own: [[1, ofTask("T1")]] }) }, { task: "T1", writer: "T1", session: "own", ofThisSession: true }, ["T1", "close"]],
+      ["one on a task a writer of another session holds", { ...asked, others: [stateOf({}), stateOf({ first: [[1, ofTask("T1")]] }, FIRST)] }, { task: "T1", writer: "T1", session: "first", ofThisSession: false }, ["T1", "first", "take"]],
+      ["one on a task whose writer has no role and no name on its entry", { ...asked, session: stateOf({ own: [[1, ofTask("T1", { role: null, name: null })]] }) }, { task: "T1", writer: "", session: "own", ofThisSession: true }, ["no name"]],
+      ["the name of a writer of another session", { ...asked, start: start({ name: "T1" }), others: [stateOf({ first: [[1, ofTask("T1")]] }, FIRST)] }, { task: "T1", writer: "T1", session: "first", ofThisSession: false }, ["first"]],
+      ["one on a task whose writer this session took over, which is this session's to close", { ...asked, session: stateOf(passed), others: [stateOf(passed, FIRST)] }, { task: "T1", writer: "T1", session: "own", ofThisSession: true }, ["close"]],
     ],
     [
-      ["one on a task whose writer's entry is closed", { ...asked, sessions: [stateOf({ own: [[1, ofTask("T1")], [2, closed("T1")]] })] }],
-      ["one on a task only read-only agents are on", { ...asked, sessions: [stateOf({ own: [[1, ofTask("T1", { role: "bionic:critic" })]] })] }],
-      ["a read-only agent on a task with a writer", { ...asked, start: start({ agentType: "bionic:critic" }), sessions: [stateOf({ own: [[1, ofTask("T1")]] })] }],
-      ["one on another task", { ...asked, task: task("T2"), sessions: [stateOf({ own: [[1, ofTask("T1")]] })] }],
-      ["one on the task of that name of another run", { ...asked, run: OTHER_RUN, sessions: [stateOf({ own: [[1, ofTask("T1")]] })] }],
-      ["one on no task", { ...asked, task: null, sessions: [stateOf({ own: [[1, started("x")]] })] }],
-      ["its own name in this session, which the rule on names answers", { ...asked, start: start({ name: "T1" }), sessions: [stateOf({ own: [[1, ofTask("T1")]] })] }],
-      ["a message", { ...asked, start: message, sessions: [stateOf({ own: [[1, ofTask("T1")]] })] }],
+      ["its own name where this session took that writer over", { ...asked, start: start({ name: "T1" }), session: stateOf(passed), others: [stateOf(passed, FIRST)] }],
+      ["one on a task whose writer's entry is closed", { ...asked, session: stateOf({ own: [[1, ofTask("T1")], [2, closed("T1")]] }) }],
+      ["one on a task only read-only agents are on", { ...asked, session: stateOf({ own: [[1, ofTask("T1", { role: "bionic:critic" })]] }) }],
+      ["a read-only agent on a task with a writer", { ...asked, start: start({ agentType: "bionic:critic" }), session: stateOf({ own: [[1, ofTask("T1")]] }) }],
+      ["one on another task", { ...asked, task: task("T2"), session: stateOf({ own: [[1, ofTask("T1")]] }) }],
+      ["one on the task of that name of another run", { ...asked, run: OTHER_RUN, session: stateOf({ own: [[1, ofTask("T1")]] }) }],
+      ["one on no task", { ...asked, task: null, session: stateOf({ own: [[1, started("x")]] }) }],
+      ["its own name in this session, which the rule on names answers", { ...asked, start: start({ name: "T1" }), session: stateOf({ own: [[1, ofTask("T1")]] }) }],
+      ["a message", { ...asked, start: message, session: stateOf({ own: [[1, ofTask("T1")]] }) }],
     ]);
 
   rule(declared.noForegroundStartOfRoleAgent, wordings["no-foreground-start-of-role-agent"],
@@ -511,9 +514,14 @@ describe("what ended sessions left", () => {
   rule(declared.noCleanupWithNothingDead, wordings["no-cleanup-with-nothing-dead"],
     [["a cleanup where every session stays", { session: OWN, found: [found[0], found[2]] }, { sessions: 2 }, ["2"]]], [["one with a dead session", { session: OWN, found }], ["one where no session left anything", { session: OWN, found: [] }]]);
   const first: Entries = [[1, started("one")], [2, started("two")], [3, started("three")], [4, closed("three")]];
+  const passed: Made = { first: [[1, started("one")]], middle: [[2, takenOver("one", FIRST)]], joined: [["one", "a1", 1]] };
+  const resumed: Made = { ...passed, own: [[3, takenOver("one", MIDDLE)]] };
   rule(declared.agentsOfEarlierSessions, wordings["agents-of-earlier-sessions"],
-    [["the open agents other sessions left", { session: OWN, others: [stateOf({ first }, FIRST), stateOf({ middle: [] }, MIDDLE)] }, { sessions: ["first"], agents: 2 }, ["first", "2"]]],
-    [["where no other session left an open agent", { session: OWN, others: [stateOf({ first: [[1, started("one")], [2, closed("one")]] }, FIRST)] }], ["this session's own", { session: OWN, others: [stateOf({ own: [[1, started("one")]] })] }]]);
+    [["an agent one session started and another took over, once and of the later", { session: stateOf({}), others: [stateOf(passed, FIRST), stateOf(passed, MIDDLE)] }, { sessions: ["middle"], agents: 1 }, ["1 agent", "middle"]],
+      ["the open agents other sessions left", { session: stateOf({}), others: [stateOf({ first }, FIRST), stateOf({ middle: [] }, MIDDLE)] }, { sessions: ["first"], agents: 2 }, ["first", "2"]]],
+    [["where no other session left an open agent", { session: stateOf({}), others: [stateOf({ first: [[1, started("one")], [2, closed("one")]] }, FIRST)] }], ["this session's own", { session: stateOf({ own: [[1, started("one")]] }), others: [stateOf({ own: [[1, started("one")]] })] }],
+      ["a session that holds already each agent the others left", { session: stateOf(resumed), others: [stateOf(resumed, FIRST), stateOf(resumed, MIDDLE)] }],
+      ["an agent the later session closed, where the earlier one's state was made without that record", { session: stateOf({}), others: [stateOf({ first: passed.first ?? [] }, FIRST), stateOf({ ...passed, middle: [[2, takenOver("one", FIRST)], [3, closed("one")]] }, MIDDLE)] }]]);
 });
 
 test("every rule of this file's part has its cases here, and is told apart by its name", () => {

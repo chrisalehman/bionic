@@ -1,5 +1,6 @@
 // What a session's entries add up to. It is worked out again each time it is asked for and kept nowhere.
 import type { Id, SessionId, ToolCallId } from "../../core/ids.ts";
+import { byBytes } from "../../core/text/order.ts";
 import type { AgentJoin } from "../../formats/claims/agent-join.ts";
 import type { StopRequestUse } from "../../formats/claims/stop-request-use.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
@@ -49,7 +50,7 @@ function inOrder(session: SessionId, records: KeptOfSessions["records"]): readon
       return { entry, latest };
     });
   });
-  return timed.toSorted((one, other) => (one.latest < other.latest ? -1 : one.latest > other.latest ? 1 : 0)).map(({ entry }) => entry);
+  return timed.toSorted((one, other) => byBytes(one.latest, other.latest)).map(({ entry }) => entry);
 }
 
 /** An agent's entry after one more entry about it. Only a message opens it again once it is closed. */
