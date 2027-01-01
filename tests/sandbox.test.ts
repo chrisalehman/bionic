@@ -5,10 +5,13 @@ import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import { once } from "node:events";
 import {
   appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync,
   unlinkSync, writeFileSync,
 } from "node:fs";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { codeHost } from "./support/host.ts";
@@ -171,6 +174,64 @@ describe("REFUSED", () => {
     expect(() => readFileSync(`${RUN}.mark`)).toThrow("EPERM");
     expect(readdirSync(dirname(RUN))).toContain(`${RUN}.mark`.slice(dirname(RUN).length + 1));
     expect(readFileSync(PROFILE, "utf8")).toContain("(deny file-write*)");
+  });
+});
+
+// ---- the network
+
+/** What a connection came to: "connected", the system's code for what stopped it, or "no answer" when it only waited. */
+function reach(to: { readonly host: string; readonly port: number } | { readonly path: string }): Promise<string> {
+  return new Promise((done) => {
+    const socket = connect(to);
+    const end = (came: string): void => {
+      socket.destroy();
+      done(came);
+    };
+    socket.setTimeout(3_000, () => end("no answer"));
+    socket.on("connect", () => end("connected"));
+    socket.on("error", (error) => end("code" in error ? String(error.code) : String(error)));
+  });
+}
+/** `reach`, to a listener this process puts up there. */
+async function reachOwn(at: { readonly host: string } | { readonly path: string }): Promise<string> {
+  const server = createServer();
+  server.listen("path" in at ? at : { host: at.host, port: 0 });
+  await once(server, "listening");
+  const bound = server.address();
+  const came = await reach("path" in at ? at : { host: at.host, port: typeof bound === "object" ? (bound?.port ?? 0) : 0 });
+  server.close();
+  return came;
+}
+
+describe("NETWORK", () => {
+  test("a connection to an address of another machine is refused at once, not after a wait", async () => {
+    // Addresses set aside for documents: no machine has them, and no name is asked for them.
+    const came = await Promise.all(["192.0.2.1", "2001:db8::1"].map((host) => reach({ host, port: 9 })));
+    expect(came).toEqual(["EPERM", "EPERM"]);
+  });
+
+  test("a listener on this machine is reached, by either loopback address and by a socket's path", async () => {
+    // The system holds a socket's path to about a hundred bytes, so this one stands high in the run's folder.
+    const came = [await reachOwn({ host: "127.0.0.1" }), await reachOwn({ host: "::1" }), await reachOwn({ path: join(RUN, `s-${randomUUID().slice(0, 8)}`) })];
+    expect(came).toEqual(["connected", "connected", "connected"]);
+  });
+
+  test("a program started with no environment is refused the same, and reaches this machine", () => {
+    const open = (address: string): Came => said(call(["/usr/bin/env", "-i", "/bin/bash", "-c", 'echo -n > "/dev/udp/$1/9"', "bash", address], TMP));
+    expect([open("127.0.0.1"), open("192.0.2.1")]).toEqual(["done", REFUSAL]);
+  });
+
+  test("a name is not asked of the system's lookup service, and the machine's name for itself is still found", async () => {
+    const found = async (name: string): Promise<string> => {
+      try {
+        return (await lookup(name, { all: true })).length > 0 ? "found" : "nothing";
+      } catch (error) {
+        return error instanceof Error && "code" in error ? String(error.code) : String(error);
+      }
+    };
+    // The service answers a name under .localhost itself, so asking it sends nothing to another machine.
+    expect([await found("localhost"), await found("sandbox.localhost")]).toEqual(["found", "ENOTFOUND"]);
+    expect(await reach({ path: "/private/var/run/mDNSResponder" })).toBe("EPERM");
   });
 });
 

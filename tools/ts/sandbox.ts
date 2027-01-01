@@ -4,8 +4,8 @@
 // by this program or by any program it starts. The program runs in the repository's folder, with its home, Claude's
 // configuration folder, bionic's gate store and the temp folder inside the run's folder; those go when it ends. What must
 // outlive it, it writes in the folder $BIONIC_SANDBOX_KEEP names, and a plain `cp -R` takes it from there afterwards.
-// The sandbox stops neither the network nor the start of a program, so what the program is handed keeps it from a real code host: of
-// the caller's environment only what PASSES names, no configuration of git's but a repository's own, and no gh.
+// The sandbox refuses a connection to another machine, but not the start of a program or a listener of this machine, so what the
+// program is handed keeps it from a real code host too: of the caller's environment only what PASSES names, no configuration of git's but a repository's own, and no gh.
 // A shell script of the repository is run from a copy of it inside the run's folder: macOS's bash makes the file behind a
 // here-document in the system's temp folders or, where it can write in neither, in the folder it stands in, whatever TMPDIR
 // says, and the repository's own folder cannot be written.
