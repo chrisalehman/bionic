@@ -10,6 +10,7 @@ import { diff } from "node:util";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { isEventName } from "../../payload/ts/events/table.ts";
 import { isToolName, spoken, TOOL_NAMES } from "../../payload/ts/tool-calls/table.ts";
+import { JOB_LIST } from "./job-list.ts";
 import { rowsOf } from "./record.ts";
 import { fileAt, filesAt, FINAL_BUILD, run } from "./recorded.ts";
 import { ROOT } from "./sandbox.ts";
@@ -35,11 +36,10 @@ export function standingPages(): Pages {
 
 // ---- what the shell is asked by
 
-const JOBS = rowsOf(join(ROOT, "rules/jobs.tsv")).map(([id = "", shell = "", , kind = "", by = ""]) => ({ id, forms: shell.split(" · "), kind, by: by.split(", ") }));
 /** The words of the job list, which is the one list of every form the shell is asked in. */
 const WORDS = (() => {
   const [commands, options, functions] = [new Set<string>(), new Set<string>(), new Set<string>()];
-  for (const form of JOBS.flatMap(({ forms }) => forms)) {
+  for (const form of JOB_LIST.flatMap(({ forms }) => forms)) {
     const [script = "", first = ""] = form.replace(/ <plan> /, " ").split(" ");
     if (script.includes("/lib/")) functions.add(first);
     else if (/^[a-z][a-z-]*$/.test(first)) commands.add(first);
@@ -193,7 +193,7 @@ export function sourceFaults({ now, by }: Rename, differences: number): readonly
   const found: string[] = [];
   const allowed = new Set<string>();
   for (const source of by) {
-    const job = JOBS.find(({ id }) => id === source);
+    const job = JOB_LIST.find(({ id }) => id === source);
     if (job?.kind === "tool") {
       const tools = TOOL_NAMES.filter((name) => job.by.includes(spoken(name)));
       if (!tools.some((name) => named.has(name))) found.push(`names no tool of ${source}`);

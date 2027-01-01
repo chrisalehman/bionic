@@ -25,6 +25,7 @@ import { type RunEntry, runRecord } from "../../payload/ts/formats/records/run-r
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { worktreeOwner } from "../../payload/ts/formats/records/worktree-owner.ts";
 import { EARLIER_PLACES } from "../../payload/ts/system/earlier-version.ts";
+import { JOB_LIST } from "../../tools/ts/job-list.ts";
 import { rowsOf } from "../../tools/ts/record.ts";
 import { FINAL_BUILD, fileAt } from "../../tools/ts/recorded.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
@@ -223,15 +224,11 @@ function piecesOf(form: string): readonly Piece[] {
 }
 /** The job list, as far as a command line can be rewritten through it: the forms that a tool has taken the place of. */
 function jobList(): Jobs {
-  const rows = rowsOf(join(ROOT, "rules/jobs.tsv"));
-  const forms = rows.filter(([, , , kind, by = ""]) => kind === "tool" && !by.includes(",")).flatMap(([, shell = "", , , by = "", given = ""]) => shell.split(" · ").map((form): Form => ({
-    script: basename(form.split(" ")[0] ?? ""), pieces: piecesOf(form.split(" ").slice(1).join(" ")), tool: by.replace(" ", "_"),
-    arguments: given.split("; ").flatMap((one) => {
-      const [, from = "", to = "-"] = /^(.*) > (.*)$/.exec(one) ?? [];
-      return to === "-" ? [] : [{ from: piecesOf(from).map(({ said }) => said), to: to.split(", ") }];
-    }),
+  const forms = JOB_LIST.filter(({ kind, by }) => kind === "tool" && by.length === 1).flatMap((job) => job.forms.map((form): Form => ({
+    script: basename(form.split(" ")[0] ?? ""), pieces: piecesOf(form.split(" ").slice(1).join(" ")), tool: (job.by[0] ?? "").replace(" ", "_"),
+    arguments: job.arguments.filter(({ to }) => to.length > 0).map(({ from, to }) => ({ from: piecesOf(from).map(({ said }) => said), to })),
   })));
-  return { scripts: new Set(rows.flatMap(([, shell = ""]) => shell.match(/[\w-]+\.sh/g) ?? [])), forms };
+  return { scripts: new Set(JOB_LIST.flatMap((job) => job.forms.flatMap((form) => form.match(/[\w-]+\.sh/g) ?? []))), forms };
 }
 
 type Hits = readonly { readonly piece: Piece; readonly word: string }[];

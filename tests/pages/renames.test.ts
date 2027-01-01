@@ -2,6 +2,7 @@
 // glossary replaced. A place that is still as the release has it is listed, page by page, and fails nothing.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
+import { readJobs } from "../../tools/ts/job-list.ts";
 import {
   coverFaults, differencesOf, NO_COMMAND, type Pages, pathNow, placesIn, readGlossary, readRenames, releasedPages, type Rename, renamed, RENAMES, sourceFaults, standingPages,
 } from "../../tools/ts/renames.ts";
@@ -23,6 +24,9 @@ function pageFaults(released: Pages, standing: Pages, renames: readonly Rename[]
     ...[...standing.keys()].filter((path) => !known.has(path)).map((path) => `${path}: is no page of the release`),
   ];
 }
+/** The files whose code names one of the tables in rules/. */
+const readersOf = (table: string): readonly string[] =>
+  [...sources("payload/ts", "tools/ts", "tests")].filter(([, text]) => code(text).includes(`"${["rules", `${table}.tsv`].join("/")}"`)).map(([path]) => path).sort();
 const coverOf = (pages: Pages, renames: readonly Rename[]): readonly string[] => [...pages].flatMap(([path, text]) => coverFaults(text, renames).map((fault) => `${path}:${fault}`));
 
 describe("RENAMES", () => {
@@ -73,8 +77,17 @@ describe("RENAMES", () => {
     expect(readGlossary([["tool", "One thing.", "verb, verbs; command, commands (of bionic's own, typed)", "x"], ["page", "Markdown.", "-", "-"]])).toEqual([
       { term: "tool", replaced: ["verb", "verbs", "command", "commands"] }, { term: "page", replaced: [] },
     ]);
-    const named = new RegExp("\"rules/glossary[.]tsv\"");
-    expect([...sources("payload/ts", "tools/ts", "tests")].filter(([, text]) => named.test(code(text))).map(([path]) => path)).toEqual(["tools/ts/renames.ts"]);
+    expect(readersOf("glossary")).toEqual(["tools/ts/renames.ts"]);
+  });
+
+  test("the job list gives each job with its forms and where each argument goes, and has one reader", () => {
+    expect(readJobs([["J1", "a.sh <x> · b.sh", "It does.", "tool", "run end, run bind", "<x> > id, name[]; --y > -", "-"], ["X1", "c.sh", "Ends.", "dropped", "-", "-", "-"]])).toEqual([
+      { id: "J1", forms: ["a.sh <x>", "b.sh"], kind: "tool", by: ["run end", "run bind"], arguments: [{ from: "<x>", to: ["id", "name[]"] }, { from: "--y", to: [] }] },
+      { id: "X1", forms: ["c.sh"], kind: "dropped", by: [], arguments: [] },
+    ]);
+    expect(() => readJobs([["J1", "a.sh", "", "tool", "run end", "<x>", "-"]])).toThrow("J1 of the job list has an argument that goes nowhere: <x>");
+    // The test of the shell's places reads the heading of the job list, and no row of it.
+    expect(readersOf("jobs")).toEqual(["tests/shell-places.test.ts", "tools/ts/job-list.ts"]);
   });
 
   describe("what the comparison finds", () => {
