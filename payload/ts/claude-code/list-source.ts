@@ -50,7 +50,8 @@ export function pluginList(): Json {
     events.set(CLAUDE_CODE_EVENT[on], groups);
   }
   const groupsOf = (groups: ReadonlyMap<string | null, Json[]>): Json => [...groups].map(([matcher, hooks]) => ({ ...(matcher === null ? {} : { matcher }), hooks }));
-  return { hooks: Object.fromEntries([...events].map(([event, groups]) => [event, groupsOf(groups)])) };
+  // Claude Code loads a hooks module only where this names it, by its path from the list's own folder in the plugin.
+  return { modules: ["../ts/hooks-module/register.ts"], hooks: Object.fromEntries([...events].map(([event, groups]) => [event, groupsOf(groups)])) };
 }
 
 /** The entrances, as the core offers them: to listed events and never to Claude. */
