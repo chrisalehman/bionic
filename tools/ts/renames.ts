@@ -16,17 +16,17 @@ import { isToolName, spoken, TOOL_NAMES } from "../../payload/ts/tool-calls/tabl
 import { JOB_LIST, partsIn } from "./job-list.ts";
 import { rowsOf } from "./record.ts";
 import { fileAt, filesAt, FINAL_BUILD, run } from "./recorded.ts";
+import { pageMadeFrom } from "./render.ts";
 import { ROOT } from "./sandbox.ts";
 
 // ---- the pages
 
 /** The text of each page, by its path in the repository. */
 export type Pages = ReadonlyMap<string, string>;
-const TEMPLATES = "agents-src/templates/";
 const WRITTEN = /^(?:agents-src\/blocks\/.*\.md|agents-src\/templates\/.*\.md\.tmpl|skills\/.*\.md)$/;
 /** The pages somebody writes, among the paths of a tree. One the renderer makes from them is held to them by the renderer's own test. */
 export function pagesIn(paths: readonly string[]): readonly string[] {
-  const rendered = new Set(paths.filter((path) => path.startsWith(TEMPLATES)).map((path) => path.slice(TEMPLATES.length).replace(/\.tmpl$/, "")));
+  const rendered = new Set(paths.map(pageMadeFrom));
   return paths.filter((path) => WRITTEN.test(path) && !rendered.has(path)).sort();
 }
 /** The pages of the release. */
