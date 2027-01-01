@@ -5,7 +5,7 @@ import type { FixedName, Id, OwnedPath, OwningFolder } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import type { Digest } from "../core/text/digest.ts";
 import { type Json, jsonFile, jsonLine } from "../core/text/json.ts";
-import { fitted, inOrder, isObject, type Shape } from "./shape.ts";
+import { completed, fitted, inOrder, isObject, type Shape } from "./shape.ts";
 
 // ---- where a kind of file lies
 
@@ -148,7 +148,7 @@ function readObject<T>(format: Versioned<T>, bytes: Uint8Array): Result<T, Damag
   const { format: _, version, ...rest } = json.given;
   if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) return failed({ how: "wrong-shape", member: "version" });
   if (version !== format.version) return failed({ how: "unknown-version", version });
-  const value = fitted(format.shape, rest);
+  const value = fitted(format.shape, completed(format.shape, rest));
   return value.ok ? value : failed({ how: "wrong-shape", member: value.error.member });
 }
 
