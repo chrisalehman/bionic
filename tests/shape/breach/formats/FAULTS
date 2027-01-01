@@ -4,3 +4,4 @@ payload/ts/domain/run/again.ts:7: a format's name outside its module: "run-recor
 payload/ts/domain/run/again.ts:3: text is read as JSON outside the formats: JSON.parse
 payload/ts/domain/run/again.ts:6: a value is written as JSON outside the formats: JSON.stringify
 payload/ts/operations/keep.ts:2: a value is written as JSON outside the formats: line
+payload/ts/operations/keep.ts:6: a value is written as JSON outside the formats: `{"step":${step}}\n`

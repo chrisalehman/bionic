@@ -3,16 +3,19 @@
 // gives a program to read is no wording but a value of a format, which nothing but the formats can write: formats.ts holds that.
 import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
-import { SymbolFlags, type Type, TypeFlags } from "typescript/async";
-import { nodesOf, partsOf, PROGRAM, reading, shown, type Source, takenFrom, type Tree } from "./program.ts";
+import { type Signature, SymbolFlags, type Type, TypeFlags } from "typescript/async";
+import { Flow, runtimesCalled } from "./flow.ts";
+import { fileAt, handedOn, holds, isAmbient, isCalled, isFunction, isList, isTarget, isValue, keyOf, memberNamed, nodesOf, once, overInStatement, ownMembers, partsOf, PROGRAM, reading, shown, type Source, standsIn, takenFrom, type Tree, typeGiven, wordOf } from "./program.ts";
+import { isPlus, textsOf } from "./texts.ts";
 
-const MESSAGES = `${PROGRAM}messages/`;
-const DECIDES = ["core", "formats", "domain", "operations"].map((folder) => `${PROGRAM}${folder}/`);
+const MESSAGES = ["messages/"];
+const WORDING = `${PROGRAM}messages/wording.ts`;
+const DECIDES = ["core/", "formats/", "domain/", "operations/"];
 
 /** What writes an answer in the harness's own fields, so it may take a wording for the text it is. */
-const ADAPTER = `${PROGRAM}claude-code/`;
+const ADAPTER = ["claude-code/"];
 /** What carries a text out of the program or into a file, and knows no message: it may be handed a wording as text. */
-const CARRIES = ["formats", "system"].map((folder) => `${PROGRAM}${folder}/`);
+const CARRIES = ["formats/", "system/"];
 
 const MADE = "a wording is made outside the messages folder";
 const READ = "a wording's words are read";
@@ -25,35 +28,16 @@ const SAID: Readonly<Record<string, readonly string[]>> = { Said: ["rule", "says
 
 /** Four words in a row are a sentence or a good part of one. A name, a command and a mark of a document are shorter. */
 const SENTENCE = /[A-Za-z][a-z'’]*(?:,? [A-Za-z][a-z'’]*){3}/;
-const isPlus = (node: Node | undefined): boolean => node !== undefined && is.isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.PlusToken;
-/** The text an expression puts together, with a word for each value that is put into it, and null where it is no text that is written here. */
-function textIn(node: Node): string | null {
-  const part = (one: Node): string => textIn(one) ?? "value";
-  if (is.isStringLiteral(node) || is.isNoSubstitutionTemplateLiteral(node)) return node.text;
-  if (is.isTemplateExpression(node)) return node.head.text + [...node.templateSpans].map((one) => part(one.expression) + one.literal.text).join("");
-  if (is.isParenthesizedExpression(node)) return textIn(node.expression);
-  if (is.isBinaryExpression(node) && isPlus(node)) return textIn(node.left) === null && textIn(node.right) === null ? null : part(node.left) + part(node.right);
-  if (!is.isCallExpression(node) || !is.isPropertyAccessExpression(node.expression)) return null;
-  const { expression: object, name } = node.expression;
-  if (name.text === "concat" && textIn(object) !== null) return [object, ...node.arguments].map(part).join("");
-  if (name.text === "join" && is.isArrayLiteralExpression(object)) return [...object.elements].map(part).join(node.arguments[0] === undefined ? "," : part(node.arguments[0]));
-  return null;
-}
-/** Whether a text is a part of a longer one that is put together round it. */
-function isPart(node: Node): boolean {
-  for (let up: Node | undefined = node.parent; up !== undefined && !is.isStatement(up); up = up.parent) if (is.isExpression(up) && textIn(up) !== null) return true;
-  return false;
-}
 /** A sentence that is no wording: what a rule decides, which the printed list of rules shows, and the words of a fault of the program, which is thrown. */
-async function isSaidToNobody({ project: { checker }, program }: Tree, node: Node): Promise<boolean> {
-  const rules = program.find(({ path }) => path === RULES)?.file.path;
-  for (let up: Node | undefined = node.parent; up !== undefined && !is.isStatement(up); up = up.parent) {
-    if ((is.isNewExpression(up) || is.isCallExpression(up)) && is.isThrowStatement(up.parent)) {
+async function isSaidToNobody(tree: Tree, node: Node): Promise<boolean> {
+  const { checker } = tree.project;
+  for (const up of overInStatement(node)) {
+    if (is.isThrowStatement(up.parent)) {
       const error = await checker.resolveName("Error", SymbolFlags.Type);
       return error !== undefined && checker.isTypeAssignableTo(await checker.getTypeAtLocation(up), await checker.getDeclaredTypeOfSymbol(error));
     }
-    if (is.isPropertyAssignment(up) && is.isIdentifier(up.name) && up.name.text === "decides" && is.isCallExpression(up.parent.parent)) {
-      return rules !== undefined && (await checker.getResolvedSignature(up.parent.parent)).declaration?.path === rules;
+    if (is.isPropertyAssignment(up) && wordOf(up.name) === "decides" && is.isCallExpression(up.parent.parent)) {
+      return (await checker.getResolvedSignature(up.parent.parent)).declaration?.path === keyOf(tree, RULES);
     }
   }
   return false;
@@ -61,118 +45,287 @@ async function isSaidToNobody({ project: { checker }, program }: Tree, node: Nod
 
 // ---- a wording
 
-/** The type of a wording, by which every other form of it is known. */
-async function wordingOf({ project: { checker }, program }: Tree): Promise<Type | null> {
-  const source = program.find(({ path }) => path === `${MESSAGES}wording.ts`);
-  const module = source === undefined ? undefined : await checker.getSymbolOfSourceFile(source.file.fileName);
-  const symbol = module === undefined ? undefined : await checker.getMemberInModuleExports(module, "Wording");
-  return symbol === undefined ? null : checker.getDeclaredTypeOfSymbol(symbol);
-}
-/** What a type is of wordings: one, or none, or a list of them. A list may hold lists of its own kind without end. */
-async function kindOf(tree: Tree, wording: Type, type: Type, met: ReadonlySet<number> = new Set()): Promise<"one" | "list" | null> {
-  const { checker } = tree.project;
-  for (const one of await partsOf(type)) {
-    if (one.id === wording.id) return "one";
-    if (met.has(one.id) || !one.isTypeReference() || !((await checker.isArrayType(one)) || (await checker.isTupleType(one)))) continue;
-    for (const held of await checker.getTypeArguments(one)) if ((await kindOf(tree, wording, held, new Set([...met, one.id]))) !== null) return "list";
-  }
-  return null;
-}
-
 const COMPARES = new Set([
   SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken, SyntaxKind.EqualsEqualsToken, SyntaxKind.ExclamationEqualsToken,
-  SyntaxKind.LessThanToken, SyntaxKind.LessThanEqualsToken, SyntaxKind.GreaterThanToken, SyntaxKind.GreaterThanEqualsToken, SyntaxKind.PlusToken, SyntaxKind.InKeyword,
+  SyntaxKind.LessThanToken, SyntaxKind.LessThanEqualsToken, SyntaxKind.GreaterThanToken, SyntaxKind.GreaterThanEqualsToken, SyntaxKind.PlusToken, SyntaxKind.PlusEqualsToken, SyntaxKind.InKeyword,
 ]);
-/** The members of a list that make one text of what it holds. */
-const JOINS = /^(?:join|toString|toLocaleString)$/;
-/** Whether an expression hands on what stands in it as it is, so that its own place is the one to look at. */
-const handsOn = (node: Node): boolean => is.isParenthesizedExpression(node) || is.isNonNullExpression(node) || is.isConditionalExpression(node) || is.isSatisfiesExpression(node)
-  || (is.isBinaryExpression(node) && [SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken, SyntaxKind.AmpersandAmpersandToken].includes(node.operatorToken.kind));
+/** The members of a list that look at the words of what it holds, to make one text of them or to put them in an order. Those that look for one of them are handed it. */
+const OF_A_LIST = /^(?:join|sort|toLocaleString|toSorted|toString)$/;
+/** What the runtime is handed a value for to keep it, and not to look at it. */
+const KEEPS = /^(?:\w*Array\.(?:concat|fill|push|splice|unshift|with)|ArrayConstructor\.\w+|PromiseConstructor\.\w+)$/;
 
-/** Whether the place a wording stands at looks into its words. What writes an answer may put several into one text, and look into none. */
-async function isLookedInto({ project: { checker } }: Tree, node: Node, kind: "one" | "list", writes: boolean): Promise<boolean> {
-  const up = node.parent;
-  if (writes && (kind === "list" || is.isTemplateSpan(up) || isPlus(up))) return false;
-  if (is.isPropertyAccessExpression(up)) return up.expression === node && (kind === "one" || JOINS.test(up.name.text));
-  if (is.isElementAccessExpression(up)) return up.expression === node && kind === "one";
-  if (kind === "list") return is.isTemplateSpan(up);
-  if (is.isBinaryExpression(up) && COMPARES.has(up.operatorToken.kind)) {
+/** A type a text may have that is put together: one that is a word and no other is not. */
+const ANY_TEXT = TypeFlags.String | TypeFlags.TemplateLiteral;
+
+/** What a function is called with: what stands there, or what is in the list that does. */
+interface Taken {
+  readonly node: Node;
+  readonly deep: 0 | 1;
+}
+/** What the messages are to the rule: what a wording is, and where each value in the program comes from. */
+class Wordings {
+  private readonly tree: Tree;
+  private readonly wording: Type;
+  private readonly flow: Flow;
+  /** The types that are a wording: its own, and the name of any type by which a function that is handed one knows it. */
+  private readonly forms: Set<number>;
+  /** What each parameter of the adapter's functions is called with. */
+  private readonly givenTo = once(() => this.handedTo());
+  constructor(flow: Flow, wording: Type) {
+    this.tree = flow.tree;
+    this.wording = wording;
+    this.flow = flow;
+    this.forms = new Set([wording.id]);
+  }
+
+  private get checker(): Tree["project"]["checker"] {
+    return this.tree.project.checker;
+  }
+  /** Whether a type is a wording, or holds one. */
+  private has(type: Type | undefined): Promise<boolean> {
+    return type === undefined ? Promise.resolve(false) : holds(this.tree.project, type, (one) => this.forms.has(one.id));
+  }
+  /** The same of the wording's own type alone, which is what something has to name to say that it gives one. */
+  private names(type: Type | undefined): Promise<boolean> {
+    return type === undefined ? Promise.resolve(false) : holds(this.tree.project, type, (one) => one.id === this.wording.id);
+  }
+  /** What a type is of wordings: one, or none, or a list of them. */
+  private async kindOf(type: Type): Promise<"one" | "list" | null> {
+    const parts = await partsOf(type);
+    if (parts.some((one) => this.forms.has(one.id))) return "one";
+    for (const one of parts) if ((await isList(this.tree.project, one)) && (await this.has(one))) return "list";
+    return null;
+  }
+
+  // ---- who makes one
+
+  /** Where a file outside the folder makes a wording: with what makes one, or by vouching that a text is one. */
+  async madeBy(source: Source): Promise<readonly Node[]> {
+    const vouched = await Promise.all(nodesOf(source).map(async (node) => ((await this.isVouched(node)) ? [node] : [])));
+    return [...(await takenFrom(this.tree.project, source, keyOf(this.tree, WORDING))).map((node) => node.parent), ...vouched.flat()];
+  }
+  private async isVouched(node: Node): Promise<boolean> {
+    if (is.isTypePredicateNode(node)) return node.type !== undefined && this.names(await this.checker.getTypeFromTypeNode(node.type));
+    // What only says what it gives: the compiler lets its one body give any text, and asks for no body where there is none.
+    if ((is.isFunctionDeclaration(node) || is.isMethodDeclaration(node)) && node.body === undefined) return node.type !== undefined && this.names(await this.checker.getTypeFromTypeNode(node.type));
+    if (is.isVariableStatement(node)) return isAmbient(node) && this.names(await this.checker.getTypeAtLocation(node.declarationList.declarations[0] ?? node));
+    // A function of every type is told here that its type is a wording.
+    if (is.isExpressionWithTypeArguments(node)) return !is.isHeritageClause(node.parent) && (await Promise.all([...(node.typeArguments ?? [])].map(async (one) => this.names(await this.checker.getTypeFromTypeNode(one))))).includes(true);
+    return is.isCallExpression(node) && this.isToldToGiveOne(node);
+  }
+  /** Whether a function that gives any type it is asked for is asked for a wording that nobody handed it. */
+  private async isToldToGiveOne(node: Node): Promise<boolean> {
+    if (!is.isCallExpression(node)) return false;
+    const asked = await this.checker.getResolvedSignature(node);
+    const handle = asked.declaration;
+    const source = fileAt(this.tree, handle?.path);
+    if (handle === undefined || source === undefined) return false;
+    const declared = await handle.resolve(this.tree.project);
+    if (declared === undefined) return false;
+    const own = await this.checker.getSignatureFromDeclaration(declared);
+    const given = async (one: Signature): Promise<readonly [vouched: boolean, returned: boolean]> => [await this.names((await this.checker.getTypePredicateOfSignature(one))?.type), await this.names(await one.getReturnType())];
+    const [[vouches, gives], [ownVouches, ownGives]] = await Promise.all([given(asked), given(own)]);
+    if (vouches && !ownVouches) return true;
+    if (!gives || ownGives) return false;
+    // Of a function that is written with its body, the compiler sees to it that what it gives was handed to it.
+    if (isFunction(declared)) return false;
+    const isBare = is.isFunctionDeclaration(declared) || is.isMethodDeclaration(declared);
+    const types = await Promise.all([...node.arguments].map((one) => this.checker.getTypeAtLocation(one)));
+    return isBare || !(await Promise.all(types.map((one) => this.has(one)))).includes(true);
+  }
+
+  // ---- who reads one
+
+  /** Where a file reads the words of one, or hands it on as any text. */
+  async readBy(source: Source): Promise<readonly Node[]> {
+    const writes = standsIn(source, ADAPTER);
+    const all = nodesOf(source).filter((node) => (is.isExpression(node) && isValue(node)) || is.isObjectBindingPattern(node) || is.isArrayBindingPattern(node));
+    const types = await this.checker.getTypeAtLocation(all);
+    const found = await Promise.all(all.map(async (node, i): Promise<readonly Node[]> => {
+      const type = types[i];
+      if (type === undefined) return [];
+      if (is.isObjectBindingPattern(node) || is.isArrayBindingPattern(node)) return (await this.kindOf(type)) === "one" ? [node] : [];
+      let at = node;
+      while (handedOn(at.parent)?.includes(at) === true && !isALook(at, "one")) at = at.parent;
+      const kind = (await this.kindOf(type)) ?? (writes && (await partsOf(type)).some(({ flags }) => (flags & ANY_TEXT) !== 0) && isALook(at, "one") && (await this.isWorded(node)) ? "one" : null);
+      if (kind !== null && (await this.isLookedInto(at, kind, writes))) return [at.parent];
+      return !writes && !isTarget(node) && (await this.isAskedForAsText(at, type)) && !(await this.isCarried(at)) ? [at] : [];
+    }));
+    return [...new Set(found.flat())];
+  }
+
+  /** Finds every form a wording goes by. A function that is handed one may hand it to another. */
+  async follow(): Promise<void> {
+    const calls = this.tree.program.filter((source) => !standsIn(source, MESSAGES)).flatMap((source) => nodesOf(source).filter(is.isCallExpression));
+    for (let before = -1; before !== this.forms.size; ) {
+      before = this.forms.size;
+      for (const one of calls) await this.noteTaker(one);
+    }
+  }
+  /** Notes the types a function outside the folder has no more than a name for, where a call hands it a wording for one. */
+  private async noteTaker(call: Node): Promise<void> {
+    if (!is.isCallExpression(call)) return;
+    const handle = (await this.checker.getResolvedSignature(call)).declaration;
+    const source = fileAt(this.tree, handle?.path);
+    if (handle === undefined || source === undefined || standsIn(source, [...MESSAGES, ...CARRIES])) return;
+    const declared = await handle.resolve(this.tree.project);
+    if (declared === undefined) return;
+    const taken = await (await this.checker.getSignatureFromDeclaration(declared)).getParameters();
+    for (const [i, one] of [...call.arguments].entries()) {
+      const parameter = taken[i] ?? taken.at(-1);
+      if (parameter === undefined || !(await this.has(await this.checker.getTypeAtLocation(one)))) continue;
+      await holds(this.tree.project, await this.checker.getTypeOfSymbol(parameter), (type) => {
+        if (type.isTypeParameter()) this.forms.add(type.id);
+        return false;
+      });
+    }
+  }
+  /** Whether the place a wording stands at looks into its words. What writes an answer may put several into one text, and look into none. */
+  private async isLookedInto(node: Node, kind: "one" | "list", writes: boolean): Promise<boolean> {
+    const up = node.parent;
+    if (writes && (is.isTemplateSpan(up) || isPlus(up) || /^(?:concat|join)$/.test(wordOf(memberNamed(up) ?? up) ?? ""))) return false;
+    if (!isALook(node, kind)) return kind === "one" && this.isAskedOf(node, writes);
+    if (!is.isBinaryExpression(up) || !COMPARES.has(up.operatorToken.kind)) return true;
     // Whether there is one at all is no look at its words.
-    const other = await checker.getTypeAtLocation(up.left === node ? up.right : up.left);
+    const other = await this.checker.getTypeAtLocation(up.left === node ? up.right : up.left);
     return (other.flags & (TypeFlags.Null | TypeFlags.Undefined)) === 0;
   }
-  return is.isTemplateSpan(up) || is.isSwitchStatement(up) || is.isCaseClause(up) || is.isSpreadElement(up) || (is.isForOfStatement(up) && up.expression === node)
-    || (is.isVariableDeclaration(up) && !is.isIdentifier(up.name));
-}
-/** Whether a place asks for any text, so that what stands there is a wording no longer. */
-async function takesAnyText({ project: { checker } }: Tree, node: Node, kind: "one" | "list"): Promise<boolean> {
-  const wanted = is.isExpression(node) ? await checker.getContextualType(node) : undefined;
-  if (wanted === undefined) return false;
-  const text = await checker.getStringType();
-  for (const one of await partsOf(wanted)) {
-    if (one.isTypeParameter()) continue;
-    const held = kind === "list" && one.isTypeReference() ? await checker.getTypeArguments(one) : [];
-    for (const asked of held.length > 0 ? held : [one]) if (!asked.isTypeParameter() && (await checker.isTypeAssignableTo(text, asked))) return true;
+  /** Whether a wording is handed to a function of the runtime that looks it up, or compares it, among others. */
+  private async isAskedOf(node: Node, writes: boolean): Promise<boolean> {
+    const call = node.parent;
+    if (!is.isCallExpression(call) || call.expression === node) return false;
+    const name = await runtimesCalled(this.tree, call);
+    return name !== null && !KEEPS.test(name) && !(writes && name === "String.concat") && !(/Map\.set$/.test(name) && call.arguments[1] === node);
   }
-  return false;
-}
-/** Whether what takes it is a part that only carries it on. */
-async function isCarried({ project: { checker }, program }: Tree, node: Node): Promise<boolean> {
-  for (let up: Node | undefined = node.parent; up !== undefined && !is.isStatement(up) && !is.isArrowFunction(up); up = up.parent) {
-    if (!is.isCallExpression(up)) continue;
-    const taker = (await checker.getResolvedSignature(up)).declaration?.path;
-    return program.some(({ path, file }) => file.path === taker && CARRIES.some((folder) => path.startsWith(folder)));
+
+  /** Whether a place asks for any text where a wording is given, or in a member, a list or a function of it. */
+  private async isAskedForAsText(node: Node, type: Type): Promise<boolean> {
+    if (!is.isExpression(node) || !((await Promise.all((await partsOf(type)).map(isCalled))).includes(true) || (await this.has(type)))) return false;
+    const wanted = await this.checker.getContextualType(node);
+    return wanted !== undefined && this.loosens(type, wanted);
   }
-  return false;
+  private async loosens(from: Type, to: Type, met: ReadonlySet<string> = new Set()): Promise<boolean> {
+    const key = `${from.id}>${to.id}`;
+    if (from.id === to.id || met.has(key)) return false;
+    const beyond = new Set([...met, key]);
+    const text = await this.checker.getStringType();
+    for (const own of await partsOf(from)) {
+      for (const asked of await partsOf(to)) {
+        if ((asked.flags & (TypeFlags.Any | TypeFlags.Unknown)) !== 0) {
+          if (await this.has(own)) return true;
+          continue;
+        }
+        if (this.forms.has(own.id)) {
+          if (await this.checker.isTypeAssignableTo(text, asked)) return true;
+          continue;
+        }
+        if (own.isObjectType() && asked.isObjectType() && (await this.isLooserWithin(own, asked, beyond))) return true;
+      }
+    }
+    return false;
+  }
+  /** The same question of what two types hold, each part beside the one that stands in its place. */
+  private async isLooserWithin(own: Type, asked: Type, met: ReadonlySet<string>): Promise<boolean> {
+    const held = own.isTypeReference() ? await this.checker.getTypeArguments(own) : [];
+    const wanted = asked.isTypeReference() ? await this.checker.getTypeArguments(asked) : [];
+    for (const [i, one] of held.entries()) {
+      const beside = wanted[i] ?? (wanted.length === 1 ? wanted[0] : undefined);
+      if (beside !== undefined && (await this.loosens(one, beside, met))) return true;
+    }
+    for (const mine of await own.getCallSignatures()) {
+      for (const theirs of await asked.getCallSignatures()) {
+        if (this.standsInOneThatCarries(mine)) continue;
+        if (await this.loosens(await mine.getReturnType(), await theirs.getReturnType(), met)) return true;
+        const taken = await mine.getParameters();
+        const given = await theirs.getParameters();
+        for (const [i, one] of taken.entries()) {
+          const beside = given[i];
+          // What the other is called with is what this one takes.
+          if (beside !== undefined && (await this.loosens(await this.checker.getTypeOfSymbol(beside), await this.checker.getTypeOfSymbol(one), met))) return true;
+        }
+      }
+    }
+    const any = (await this.checker.getIndexInfosOfType(asked))[0]?.valueType;
+    for (const member of await ownMembers(own)) {
+      const beside = await asked.getProperty(member.name);
+      const type = beside === undefined ? any : await this.checker.getTypeOfSymbol(beside);
+      if (type !== undefined && (await this.loosens(await this.checker.getTypeOfSymbol(member), type, met))) return true;
+    }
+    return false;
+  }
+  private standsInOneThatCarries({ declaration }: Signature): boolean {
+    const source = fileAt(this.tree, declaration?.path);
+    return source !== undefined && standsIn(source, CARRIES);
+  }
+  /** Whether what takes it is a part that only carries it on. */
+  private async isCarried(node: Node): Promise<boolean> {
+    const taker = overInStatement(node).find(is.isCallExpression);
+    return taker !== undefined && this.standsInOneThatCarries(await this.checker.getResolvedSignature(taker));
+  }
+
+  /** Whether a text of the adapter's is made of wordings, be it by another name, in another function or out of a longer one. */
+  private async isWorded(text: Node, deep: Taken["deep"] = 0, met: readonly [Set<Node>, Set<Node>] = [new Set(), new Set()]): Promise<boolean> {
+    if (met[deep].has(text)) return false;
+    met[deep].add(text);
+    const from = await this.flow.of(text, deep);
+    for (const one of await this.flow.addedTo(from)) if (await this.isWorded(one, 0, met)) return true;
+    for (const { node, declared } of from) {
+      if (is.isExpression(node) && (await this.kindOf(await this.checker.getTypeAtLocation(node))) !== null) return true;
+      const pieces = is.isTemplateExpression(node) ? [...node.templateSpans].map((one) => one.expression)
+        : is.isBinaryExpression(node) ? [node.left, node.right]
+        : is.isCallExpression(node) ? [...(is.isPropertyAccessExpression(node.expression) ? [node.expression.expression] : []), ...node.arguments] : [];
+      const given = declared === undefined ? [] : ((await this.givenTo()).get(declared) ?? []);
+      for (const one of pieces) if (await this.isWorded(one, 0, met)) return true;
+      for (const one of given) if (await this.isWorded(one.node, one.deep, met)) return true;
+    }
+    return false;
+  }
+  private async handedTo(): Promise<ReadonlyMap<Node, readonly Taken[]>> {
+    const all = new Map<Node, readonly Taken[]>();
+    const give = (to: Node, given: readonly Node[], deep: Taken["deep"]): void => void all.set(to, [...(all.get(to) ?? []), ...given.map((node) => ({ node, deep }))]);
+    for (const source of this.tree.program.filter((one) => standsIn(one, ADAPTER))) {
+      for (const node of nodesOf(source)) {
+        if (!is.isCallExpression(node)) continue;
+        for (const called of await this.flow.functionsBehind(node.expression)) {
+          if (is.isFunctionLikeDeclaration(called)) [...called.parameters].forEach((one, i) => give(one, [...node.arguments].slice(i, one.dotDotDotToken === undefined ? i + 1 : undefined), 0));
+        }
+        // The runtime calls the function it is handed with what is in the list it belongs to.
+        if (!is.isPropertyAccessExpression(node.expression) || (await runtimesCalled(this.tree, node)) === null) continue;
+        for (const handed of node.arguments) {
+          for (const called of await this.flow.functionsBehind(handed)) if (is.isFunctionLikeDeclaration(called)) for (const one of called.parameters) give(one, [node.expression.expression], 1);
+        }
+      }
+    }
+    return all;
+  }
 }
 
-/** Where a file outside the folder makes a wording: with what makes one, or by vouching that a text is one. */
-async function makes(tree: Tree, source: Source, wording: Type): Promise<readonly Node[]> {
-  const { project: { checker }, program } = tree;
-  const maker = program.find(({ path }) => path === `${MESSAGES}wording.ts`)?.file.path ?? "";
-  const vouched = await Promise.all(nodesOf(source).map(async (node): Promise<readonly Node[]> => {
-    if (is.isTypePredicateNode(node) && node.type !== undefined) return (await kindOf(tree, wording, await checker.getTypeFromTypeNode(node.type))) === null ? [] : [node];
-    // A function that only says what it gives: the compiler lets its one body give any text.
-    if (!(is.isFunctionDeclaration(node) || is.isMethodDeclaration(node)) || node.body !== undefined || node.type === undefined) return [];
-    return (await kindOf(tree, wording, await checker.getTypeFromTypeNode(node.type))) === null ? [] : [node];
-  }));
-  return [...(await takenFrom(tree.project, source, maker)).map((node) => node.parent), ...vouched.flat()];
-}
-/** Where a file reads the words of one, or hands it on as any text. */
-async function looks(tree: Tree, source: Source, wording: Type): Promise<readonly Node[]> {
-  const all = nodesOf(source).filter((node) => is.isExpression(node) && !handsOn(node) && !isNamed(node));
-  const types = all.length === 0 ? [] : await tree.project.checker.getTypeAtLocation(all);
-  const found = await Promise.all(all.map(async (node, i): Promise<readonly Node[]> => {
-    const type = types[i];
-    const kind = type === undefined ? null : await kindOf(tree, wording, type);
-    if (kind === null) return [];
-    let at = node;
-    while (handsOn(at.parent)) at = at.parent;
-    if (await isLookedInto(tree, at, kind, source.path.startsWith(ADAPTER))) return [at.parent];
-    return !source.path.startsWith(ADAPTER) && (await takesAnyText(tree, at, kind)) && !(await isCarried(tree, at)) ? [at] : [];
-  }));
-  return [...new Set(found.flat())];
-}
-/** A word that names a thing where it is declared or taken, and is no value there. */
-function isNamed(node: Node): boolean {
+/** Whether a place looks into what stands at it, by its form alone. */
+function isALook(node: Node, kind: "one" | "list"): boolean {
   const up = node.parent;
-  if (is.isPropertyAccessExpression(up) || is.isPropertyAssignment(up)) return up.name === node;
-  return is.isImportSpecifier(up) || is.isExportSpecifier(up) || is.isBindingElement(up) || is.isParameterDeclaration(up) || ("name" in up && up.name === node && !is.isShorthandPropertyAssignment(up));
+  // A wording in brackets is a key that is looked up.
+  if (is.isPropertyAccessExpression(up) || is.isElementAccessExpression(up)) return kind === "one" || OF_A_LIST.test(wordOf(memberNamed(up) ?? up) ?? "");
+  if (kind === "list") return is.isTemplateSpan(up);
+  if (is.isBinaryExpression(up)) return COMPARES.has(up.operatorToken.kind) || is.isObjectLiteralExpression(up.left) || is.isArrayLiteralExpression(up.left);
+  if (is.isForOfStatement(up) || is.isForInStatement(up)) return up.expression === node;
+  return is.isTemplateSpan(up) || is.isSwitchStatement(up) || is.isCaseClause(up) || is.isSpreadElement(up) || is.isComputedPropertyName(up) || (is.isYieldExpression(up) && up.asteriskToken !== undefined);
 }
 
 export const faults = (root: string): Promise<readonly string[]> => reading(root, async (tree) => {
   const found: string[] = [];
-  const wording = await wordingOf(tree);
+  const flow = new Flow(tree);
+  const wording = await typeGiven(tree.project, tree.program.find(({ path }) => path === WORDING), "Wording");
+  const wordings = wording === null ? null : new Wordings(flow, wording);
+  await wordings?.follow();
   for (const source of tree.program) {
     if (source.path === RULES) found.push(...(await moreThanFacts(tree, source)));
-    if (wording !== null && !source.path.startsWith(MESSAGES)) {
-      for (const node of await makes(tree, source, wording)) found.push(shown(source, node, MADE));
-      for (const node of await looks(tree, source, wording)) found.push(shown(source, node, READ));
+    if (wordings !== null && !standsIn(source, MESSAGES)) {
+      for (const node of await wordings.madeBy(source)) found.push(shown(source, node, MADE));
+      for (const node of await wordings.readBy(source)) found.push(shown(source, node, READ));
     }
-    if (!DECIDES.some((folder) => source.path.startsWith(folder))) continue;
-    for (const node of nodesOf(source)) {
-      const text = textIn(node);
-      if (text !== null && SENTENCE.test(text) && !isPart(node) && !(await isSaidToNobody(tree, node))) found.push(shown(source, node, "words are put together where something is decided"));
+    if (!standsIn(source, DECIDES)) continue;
+    for (const { node, text } of await textsOf(flow, source)) {
+      if (SENTENCE.test(text) && !(await isSaidToNobody(tree, node))) found.push(shown(source, node, "words are put together where something is decided"));
     }
   }
   return found;
@@ -180,12 +333,10 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
 
 /** Where the type of what a rule says, or of a message, has another member than its name, its kind and its facts, by whatever way it got it. */
 async function moreThanFacts({ project }: Tree, source: Source): Promise<readonly string[]> {
-  const { checker } = project;
-  const module = await checker.getSymbolOfSourceFile(source.file.fileName);
   const all = await Promise.all(Object.entries(SAID).map(async ([name, members]): Promise<readonly string[]> => {
-    const symbol = module === undefined ? undefined : await checker.getMemberInModuleExports(module, name);
-    if (symbol === undefined) return [`${source.path}: has no type ${name}`];
-    const types = await partsOf(await checker.getDeclaredTypeOfSymbol(symbol));
+    const type = await typeGiven(project, source, name);
+    if (type === null) return [`${source.path}: has no type ${name}`];
+    const types = await partsOf(type);
     const more = (await Promise.all(types.map((one) => one.getProperties()))).flat().filter((one) => !members.includes(one.name));
     return Promise.all([...new Set(more)].map(async (one) => {
       const declared = await one.declarations[0]?.resolve(project);

@@ -45,6 +45,15 @@ describe("IMPORTS", () => {
     }, 60_000);
   }
 
+  test("the messages take types from a format in whatever form they are taken, and no value in any", async () => {
+    const AT = "payload/ts/messages/b.ts";
+    const taken = async (text: string): Promise<readonly string[]> => (await faults(plant({ "payload/ts/formats/a.ts": `${GIVES}export default a;\n`, [AT]: `${text}\n` }))).map((one) => one.replace(/^(.*?):\d+: (.*?): .*$/, "$1: $2"));
+    const types = ["import type { A } from '../formats/a.ts';", "import type * as all from '../formats/a.ts';", "import type first from '../formats/a.ts';", "import type first, { type A } from '../formats/a.ts';", "export type { A } from '../formats/a.ts';", "export { type A } from '../formats/a.ts';", "export type * from '../formats/a.ts';", "export type B = import('../formats/a.ts').A;", "export type B = typeof import('../formats/a.ts');", "declare module '../formats/a.ts' { interface More { readonly b: string } }"];
+    const values = ["import { a } from '../formats/a.ts';", "import { a, type A } from '../formats/a.ts';", "import * as all from '../formats/a.ts';", "import first from '../formats/a.ts';", "import first, { type A } from '../formats/a.ts';", "import '../formats/a.ts';", "export { a } from '../formats/a.ts';", "export { a, type A } from '../formats/a.ts';", "export * from '../formats/a.ts';", "export * as all from '../formats/a.ts';", "import all = require('../formats/a.ts');"];
+    for (const text of types) expect({ text, found: await taken(text) }).toEqual({ text, found: [] });
+    for (const text of values) expect({ text, found: await taken(text) }).toEqual({ text, found: [`${AT}: messages/ takes only types from formats/`] });
+  });
+
   const planted: readonly (readonly [name: string, files: Readonly<Record<string, string>>, faults: readonly string[]])[] = [
     ["a name passed on", { "core/b.ts": 'export { a } from "../formats/a.ts";\n' }, ['payload/ts/core/b.ts:1: core/ may not import formats/: export { a } from "../formats/a.ts";']],
     ["a whole module passed on", { "core/b.ts": 'export * from "../formats/a.ts";\n' }, ['payload/ts/core/b.ts:1: core/ may not import formats/: export * from "../formats/a.ts";']],
@@ -56,6 +65,15 @@ describe("IMPORTS", () => {
     ["a module that is added to from another", { "core/b.ts": "declare module \"../formats/a.ts\" { interface More { readonly b: string } }\nexport const b = 1;\n" }, ["payload/ts/core/b.ts:1: core/ may not import formats/: declare module \"../formats/a.ts\" { interface More { readonly b: string } }"]],
     ["a file that is required", { "core/b.ts": "export const b: unknown = require(\"../formats/a.ts\");\n" }, ["payload/ts/core/b.ts:1: core/ may not import formats/: require(\"../formats/a.ts\")"]],
     ["a file that is required by the file's own means", { "core/b.ts": "export const b: unknown = import.meta.require(\"../formats/a.ts\");\n" }, ["payload/ts/core/b.ts:1: core/ may not import formats/: import.meta.require(\"../formats/a.ts\")"]],
+    ["a file that is required by a name in brackets", { "core/b.ts": "export const b: unknown = import.meta[\"require\"](\"../formats/a.ts\");\n" }, ["payload/ts/core/b.ts:1: core/ may not import formats/: import.meta[\"require\"](\"../formats/a.ts\")"]],
+    ["what loads a file, kept for later", { "core/b.ts": "const load = require;\nexport const b: unknown = load(\"../formats/a.ts\");\n" }, ["payload/ts/core/b.ts:1: an import that names no file: require"]],
+    ["what loads a file, handed on", { "core/b.ts": "const call = (load: unknown): unknown => load;\nexport const b = call(require);\n" }, ["payload/ts/core/b.ts:2: an import that names no file: require"]],
+    ["what loads a file, by one of its own members", { "core/b.ts": "export const b: unknown = require.resolve(\"../formats/a.ts\");\n" }, ["payload/ts/core/b.ts:1: an import that names no file: require"]],
+    ["what loads a file, kept for later as a member", { "core/b.ts": "const load = import.meta.require;\nexport const b: unknown = load(\"../formats/a.ts\");\n" }, ["payload/ts/core/b.ts:1: an import that names no file: import.meta.require"]],
+    ["what loads a file, taken out of what holds it", { "core/b.ts": "const { require: load } = import.meta;\nexport const b: unknown = load(\"../formats/a.ts\");\n" }, ["payload/ts/core/b.ts:1: an import that names no file: require: load"]],
+    ["a maker of what loads a file, by another name", { "system/b.ts": "import { createRequire as made } from \"node:module\";\nexport const b: unknown = made(\"/\")(\"../formats/a.ts\");\n" }, ["payload/ts/system/b.ts:1: an import that names no file: createRequire"]],
+    ["a maker of what loads a file", { "system/b.ts": "import { createRequire } from \"node:module\";\nexport const b: unknown = createRequire(\"/\");\n" }, ["payload/ts/system/b.ts:1: an import that names no file: createRequire", "payload/ts/system/b.ts:2: an import that names no file: createRequire"]],
+    ["a file the compiler does not take in", { "core/b.js": "export const b = 1;\n", "domain/run/c.mts": "export const c = 1;\n" }, ["payload/ts/core/b.js: no test of the source reads it", "payload/ts/domain/run/c.mts: no test of the source reads it"]],
     ["a file that is required under a name", { "core/b.ts": "import b = require(\"../formats/a.ts\");\nexport const c = b;\n" }, ["payload/ts/core/b.ts:1: core/ may not import formats/: require(\"../formats/a.ts\")"]],
     ["an import whose words are put in marks of another kind", { "core/b.ts": "export const b = (): Promise<unknown> => import(`../formats/a.ts`);\n" }, ["payload/ts/core/b.ts:1: core/ may not import formats/: import(`../formats/a.ts`)"]],
     ["a circle of two files that name each other as they would be built", { "core/b.ts": "export * from \"./c.js\";\n", "core/c.ts": "export * from \"./b.js\";\n" }, ["imports go round in a circle: payload/ts/core/b.ts, payload/ts/core/c.ts"]],

@@ -49,6 +49,25 @@ describe("TESTED", () => {
     ["a part whose test asks for a shell", {
       "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + Number(spawnSync("exit 0", { shell: true }).status)).toBe(4); });\n`,
     }, NONE],
+    ["a part whose test starts a shell by way of another file", {
+      "tests/help.ts": 'import { spawnSync } from "node:child_process";\nexport const ran = (): number => Number(spawnSync("bash", ["-c", "exit 0"]).status);\n',
+      "tests/plan.test.ts": `import { ran } from "./help.ts";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + ran()).toBe(4); });\n`,
+    }, NONE],
+    ["a part whose test starts a shell whose name is put together", {
+      "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\nconst BIN = "/bin/";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + Number(spawnSync(BIN + "sh", ["-c", "exit 0"]).status)).toBe(4); });\n`,
+    }, NONE],
+    ["a part whose test starts a shell that a function names", {
+      "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\nconst named = { shell: (): string => "sh" };\n${TAKES}test("a", () => { expect(half(double(FOUR)) + Number(spawnSync("/bin/" + named.shell(), ["-c", "exit 0"]).status)).toBe(4); });\n`,
+    }, NONE],
+    ["a part whose test runs a file of the shell", {
+      "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + Number(spawnSync("./hooks/a.sh").status ?? 0)).toBe(4); });\n`,
+    }, NONE],
+    ["a part whose test starts the person's own shell", {
+      "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + Number(spawnSync(process.env["SHELL"] ?? "", ["-c", "exit 0"]).status ?? 0)).toBe(4); });\n`,
+    }, NONE],
+    ["a part whose test starts a shell by a member", {
+      "tests/plan.test.ts": `import * as child from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + child.execSync("printf 1").length).toBe(5); });\n`,
+    }, NONE],
     ["a part whose test names a shell with its words", {
       "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + "env bash -c true".split(" ").length + Number(spawnSync("true").status)).toBe(8); });\n`,
     }, NONE],

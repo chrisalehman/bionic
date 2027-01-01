@@ -11,3 +11,8 @@ export const next = counter();
 /** A list at the top, changed by a function that is borrowed for it. */
 const all: string[] = [];
 export const keep = (one: string): number => Array.prototype.push.call(all, one);
+
+/** A list at the top, changed by what a function gives back. */
+const kept: string[] = [];
+const given = () => kept;
+export const add = (one: string): void => { given().push(one); };

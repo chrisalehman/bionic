@@ -15,7 +15,7 @@ describe("HELPERS", () => {
     [`${FOLDER}/order.ts`]: "export type Order = number;\nexport const byBytes = (a: string, b: string): Order => (a < b ? -1 : 1);\n",
     [`${FOLDER}/json.ts`]: "const written = (text: string): string => text;\nexport const jsonLine = (text: string): string => written(text);\nexport function jsonFile(text: string): string { return written(text); }\n",
     "payload/ts/system/bun.ts": "export const columnsOf = (text: string): number => text.length;\nexport const markOf = (path: string): string => `${path}.mark`;\n",
-    "payload/ts/domain/plan/size.ts": 'export const isLong = (text: string): boolean => text.length > 80;\nexport const nameOf = (task: { readonly name: string }): string => task.name;\nconst trimmed = (text: string): string => text.trim();\nexport const size = trimmed("a ").length;\n',
+    "payload/ts/domain/plan/size.ts": 'export const isLong = (text: string): boolean => text.length > 80;\nexport interface Task { readonly name: string }\nexport const nameOf = (task: Task): string => task.name;\nconst trimmed = (text: string): string => text.trim();\nexport const size = trimmed("a ").length;\n',
   };
   const LINES = ["byBytes\torder.ts\tA list is in the same order on every machine.", "jsonLine\tjson.ts\tAn entry is one line.", "jsonFile\tjson.ts\tA person can read a kept file.", "columnsOf\t../../system/bun.ts\tTables line up."];
   const held = (lines: readonly string[], more: Readonly<Record<string, string>> = {}): Promise<readonly string[]> => faults(plant({ ...TREE, ...more, [`${FOLDER}/LIST.tsv`]: `# words\n${lines.join("\n")}\n` }));
@@ -27,7 +27,10 @@ describe("HELPERS", () => {
     expect(await held([...LINES, "trimmed\ttrim.ts\ta name a person typed"])).toEqual([`trimmed in ${FOLDER}/trim.ts: stands in the list and not in the program`]);
     expect(await held([...LINES, "widthOf\t../../system/bun.ts\tTables line up."])).toEqual(["widthOf in payload/ts/system/bun.ts: stands in the list and not in the program"]);
     expect(await held([...LINES, ...LINES.slice(0, 1)])).toEqual([`byBytes in ${FOLDER}/order.ts: stands in the list twice`]);
-    expect(await held(LINES.map((line) => line.replace(/[^\t]*$/, "what sed does to a line")))).toHaveLength(LINES.length);
+    for (const tool of ["awk", "sed", "grep", "tr", "jq", "perl", "printf", "cut", "sort", "wc", "cksum", "shasum", "bash", "shell", "tool"]) {
+      expect(await held(LINES.map((line) => line.replace(/[^\t]*$/, `what ${tool} does to a line`)))).toHaveLength(LINES.length);
+    }
+    await expect(held([...LINES, "trimmed\ttrim.ts\ta name\tmore"])).rejects.toThrow("a line of the list has not three columns");
     await expect(held([...LINES, "trimmed\ttrim.ts"])).rejects.toThrow("a line of the list has not three columns: trimmed\ttrim.ts");
   });
 
@@ -50,7 +53,19 @@ describe("HELPERS", () => {
       ["export const late = async (text: string): Promise<string> => text.trim();", "late = async (text: string): Promise<string> => text.trim()"],
       ["export function* lines(text: string): Generator<string> { yield* text.split(\"\\n\"); }", "export function* lines(text: string): Generator<string> { yield* text.split(\"\\n\"); }"],
       ["export const words = (text: string): ReadonlySet<string> => new Set(text.split(\" \"));", "words = (text: string): ReadonlySet<string> => new Set(text.split(\" \"))"],
+      ["export const made = (text: string) => ({ squeezed: (): string => text.trim() });", "squeezed: (): string => text.trim()"],
+      ["export class Words { readonly #text: string; constructor(text: string) { this.#text = text; } squeezed(): string { return this.#text.trim(); } }", "squeezed(): string { return this.#text.trim(); }"],
+      ["export class Words { readonly #text: string; constructor(text: string) { this.#text = text; } get squeezed(): string { return this.#text.trim(); } }", "get squeezed(): string { return this.#text.trim(); }"],
+      ["export const cut = ({ text, width }: { readonly text: string; readonly width: number }): string => text.slice(0, width);", "cut = ({ text, width }: { readonly text: string; readonly width: number }): string => text.slice(0, width)"],
+      ["export const cut = (text: string, how: { readonly width: number }): string => text.slice(0, how.width);", "cut = (text: string, how: { readonly width: number }): string => text.slice(0, how.width)"],
+      ["export const halves = (text: string): { readonly first: string; readonly rest: string } => ({ first: text.slice(0, 1), rest: text.slice(1) });", "halves = (text: string): { readonly first: string; readonly rest: string } => ({ first: text.slice(0, 1), rest: text.slice(1) })"],
+      ["export const each = (text: string, change: (word: string) => string): string => text.split(\" \").map(change).join(\" \");", "each = (text: string, change: (word: string) => string): string => text.split(\" \").map(change).join(\" \")"],
+      ["export const put = (text: string, words: ReadonlyMap<string, string>): string => words.get(text) ?? text;", "put = (text: string, words: ReadonlyMap<string, string>): string => words.get(text) ?? text"],
       ["export const same = <T extends string>(text: T): T => text;", "same = <T extends string>(text: T): T => text"],
+      ["export const all = (text: string): Iterable<string> => text.split(\" \");", "all = (text: string): Iterable<string> => text.split(\" \")"],
+      ["export const all = (text: string): Iterator<string> => text.split(\" \").values();", "all = (text: string): Iterator<string> => text.split(\" \").values()"],
+      ["export const late = (text: string): PromiseLike<string> => Promise.resolve(text);", "late = (text: string): PromiseLike<string> => Promise.resolve(text)"],
+      ["export interface Words { readonly rest: Words; squeezed(text: string): string }\nexport const words: Words = { get rest() { return words; }, squeezed: (text) => text.trim() };", "squeezed(text: string): string"],
       ['export const squeezed = (text: string): string => text.replace(/ +/g, " ");', 'squeezed = (text: string): string => text.replace(/ +/g, " ")'],
       ["export function fieldsOf(line: string, mark: string) { return line.split(mark); }", "export function fieldsOf(line: string, mark: string) { return line.split(mark); }"],
       ["export const joined = function (one: string): readonly string[] { return [one]; };", "joined = function (one: string): readonly string[] { return [one]; }"],
@@ -58,6 +73,12 @@ describe("HELPERS", () => {
       const found = await held(LINES, { "payload/ts/domain/plan/a.ts": `${text}\n` });
       expect({ text, found: found.map((one) => one.replace(/:\d+: /, ": ")) }).toEqual({ text, found: [`payload/ts/domain/plan/a.ts: a helper for text that is not on the list: ${first}`] });
     }
+  });
+
+  test("what the messages make of an object of facts is their words, and what they make of a text is a helper", async () => {
+    const facts = "export const late = (facts: { readonly task: string }): string => `${facts.task} is late`;\n";
+    expect(await held(LINES, { "payload/ts/messages/a.ts": facts })).toEqual([]);
+    expect(await held(LINES, { "payload/ts/messages/a.ts": "export const squeezed = (text: string): string => text.trim();\n" })).toEqual(["payload/ts/messages/a.ts:1: a helper for text that is not on the list: squeezed = (text: string): string => text.trim()"]);
   });
 
   test("a helper that another file passes on is found once, where it is declared", async () => {
@@ -89,9 +110,20 @@ const isId = (text: string): text is Id => text !== "";
 export const wayOf = (text: string): Way => (text === "in" ? "in" : "out");
 export const sizeOf = (text: string): number => text.length;
 export const nameOf = (way: Way): string => way;
-export const named = (task: { readonly name: string }, text: string): string => task.name + text;
+export interface Task { readonly name: string }
+export const named = (task: Task, text: string): string => task.name + text;
 export const treeOf = (text: string): Tree => [text];
 export const MARK = "text";
+type Named = { readonly name: string };
+export const nameIn = (one: Named): string => one.name;
+export const none = (text: string): readonly [] => (text === "" ? [] : []);
+export const nothing = (text: string): null => (text === "" ? null : null);
+export const sized = <T extends object>(one: T, text: string): string => text + String(Object.keys(one).length);
+export const sizes = (text: string): ReadonlySet<number> => new Set([text.length]);
+export const counts = (text: string): ReadonlyMap<string, number> => new Map([[text, text.length]]);
+export const both = (text: string, task: Task): { readonly text: string; readonly task: Task } => ({ text, task });
+export const taskOf = (text: string): { readonly text: string; readonly task: Task } => ({ text, task: { name: text } });
+export const told = (text: string, of: (task: Task) => string): string => text + of({ name: text });
 `;
     expect(await held(LINES, { "payload/ts/domain/plan/a.ts": text })).toEqual([]);
   });

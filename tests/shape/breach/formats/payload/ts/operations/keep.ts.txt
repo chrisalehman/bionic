@@ -2,3 +2,5 @@
 import { line } from "../formats/records/second.ts";
 
 export const kept = (step: number): string => line({ step });
+/** The same line, put together by hand. */
+export const again = (step: number): string => `{"step":${step}}\n`;

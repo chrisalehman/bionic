@@ -3,10 +3,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Node } from "typescript/ast";
+import * as is from "typescript/ast/is";
 import { type Signature, type Type, TypeFlags } from "typescript/async";
-import { isRuntimes, partsOf, PROGRAM, reading, shown, type Source, type Tree, valuesOf } from "./program.ts";
+import { fileAt, isList, ownMembers, partsOf, PROGRAM, reading, shown, type Source, standsIn, type Tree, valuesOf } from "./program.ts";
 
-const FOLDER = `${PROGRAM}core/text/`;
+const FOLDER = "core/text/";
+/** The list, by its path from the tree's root. */
+export const LIST = `${PROGRAM}${FOLDER}LIST.tsv`;
 const TOOLS = /\b(?:awk|sed|grep|tr|jq|perl|printf|cut|sort|wc|cksum|shasum|bash|shell|tool)\b/i;
 
 interface Listed {
@@ -16,66 +19,99 @@ interface Listed {
   readonly need: string;
 }
 function listed(root: string): readonly Listed[] {
-  return readFileSync(join(root, FOLDER, "LIST.tsv"), "utf8").split("\n").filter((line) => line !== "" && !line.startsWith("#")).map((line) => {
+  return readFileSync(join(root, LIST), "utf8").split("\n").filter((line) => line !== "" && !line.startsWith("#")).map((line) => {
     const [helper = "", file = "", need = "", ...more] = line.split("\t");
     if (need === "" || more.length > 0) throw new Error(`a line of the list has not three columns: ${line}`);
-    return { helper, file: join(FOLDER, file), need };
+    return { helper, file: join(PROGRAM, FOLDER, file), need };
   });
 }
 
 /** The system folder works on paths, which are no texts of bionic's. */
-const SYSTEM = `${PROGRAM}system/`;
+const SYSTEM = "system/";
 
-/** What holds one text or more as a list does, each by the first thing its type is told. */
-const HOLDS = /^(?:(?:Readonly)?Set|Promise|PromiseLike|\w*Itera(?:ble|tor)\w*|(?:Async)?Generator)$/;
+/** What holds one text or more as a list does, each by the first thing its type is told, and a map by both. */
+const HOLDS = /^(?:(?:Readonly)?(?:Map|Set)|Promise|PromiseLike|\w*Itera(?:ble|tor)\w*|(?:Async)?Generator)$/;
+/** An object that is described where it stands and nowhere named: more than one value put side by side, and no thing of bionic's. */
+const isUnnamed = async (type: Type): Promise<boolean> => (await type.getAliasSymbol()) === undefined && (await type.getSymbol())?.name.startsWith("__") === true;
 
 /**
- * Whether a type is text, or a list of it. One of a few given words is no text but a choice, and a text with a type of its own, such as
- * an id or a wording, is what the one maker of that type gives.
+ * Whether a type is text, or a list of it, or an object without a name that holds nothing else. One of a few given words is no text but a
+ * choice, and a text with a type of its own, such as an id or a wording, is what the one maker of that type gives.
  */
 async function isText(tree: Tree, type: Type, met: ReadonlySet<number> = new Set()): Promise<boolean> {
   const { checker } = tree.project;
-  const is = async (one: Type): Promise<boolean> => {
+  const every = async (all: readonly Type[], beyond: ReadonlySet<number>): Promise<boolean> => all.length > 0 && (await Promise.all(all.map((each) => isText(tree, each, beyond)))).every(Boolean);
+  const isOne = async (one: Type): Promise<boolean> => {
     // A list may hold lists of its own kind without end.
     if (met.has(one.id)) return false;
     const beyond = new Set([...met, one.id]);
     if (one.isTypeParameter()) return checker.getBaseConstraintOfType(one).then((bound) => bound !== undefined && isText(tree, bound, beyond));
-    if (one.isTypeReference() && ((await checker.isArrayType(one)) || (await checker.isTupleType(one)))) {
+    if (one.isTypeReference()) {
       const held = await checker.getTypeArguments(one);
-      return held.length > 0 && (await Promise.all(held.map((each) => isText(tree, each, beyond)))).every(Boolean);
+      if (await isList(tree.project, one)) return every(held, beyond);
+      const name = (await one.getSymbol())?.name ?? "";
+      return HOLDS.test(name) && every(name.endsWith("Map") ? held : held.slice(0, 1), beyond);
     }
-    if (one.isTypeReference() && HOLDS.test((await one.getSymbol())?.name ?? "")) {
-      const [held] = await checker.getTypeArguments(one);
-      return held !== undefined && isText(tree, held, beyond);
+    if (await isUnnamed(one)) {
+      const members = await Promise.all((await one.getProperties()).map((member) => checker.getTypeOfSymbol(member)));
+      const texts = await Promise.all(members.map((each) => isText(tree, each, beyond)));
+      return texts.includes(true) && (await Promise.all(members.map(async (each, i) => texts[i] === true || isHow(tree, each)))).every(Boolean);
     }
     return (one.flags & (TypeFlags.String | TypeFlags.TemplateLiteral | TypeFlags.StringMapping)) !== 0;
   };
-  const parts = await Promise.all((await partsOf(type)).map(is));
+  const parts = await Promise.all((await partsOf(type)).map(isOne));
   return parts.length > 0 && parts.every(Boolean);
 }
-/** What tells a helper how to do it: a number, a yes or no, one of a few words, a pattern. */
-async function isHow(type: Type): Promise<boolean> {
-  const each = await Promise.all((await partsOf(type)).map(async (one) => (one.flags & (TypeFlags.NumberLike | TypeFlags.BooleanLike | TypeFlags.StringLiteral)) !== 0 || (await one.getSymbol())?.name === "RegExp"));
+/** What tells a helper how to do it: a number, a yes or no, one of a few words, a pattern, a function that does a part of it, or an object without a name of these. */
+async function isHow(tree: Tree, type: Type, met: ReadonlySet<number> = new Set()): Promise<boolean> {
+  if (met.has(type.id)) return false;
+  const beyond = new Set([...met, type.id]);
+  const { checker } = tree.project;
+  const each = await Promise.all((await partsOf(type)).map(async (one): Promise<boolean> => {
+    if ((one.flags & (TypeFlags.NumberLike | TypeFlags.BooleanLike | TypeFlags.StringLiteral)) !== 0 || (await one.getSymbol())?.name === "RegExp") return true;
+    const calls = await one.getCallSignatures();
+    const asked = calls.length > 0 ? await Promise.all(calls.map(async (call) => [await call.getReturnType(), ...(await Promise.all((await call.getParameters()).map((taken) => checker.getTypeOfSymbol(taken))))]))
+      : (await isUnnamed(one)) ? [await Promise.all((await one.getProperties()).map((member) => checker.getTypeOfSymbol(member)))] : null;
+    return asked !== null && (await Promise.all(asked.flat().map(async (inner) => (await isText(tree, inner)) || isHow(tree, inner, beyond)))).every(Boolean);
+  }));
   return each.every(Boolean);
 }
-/** Whether a function takes text, with nothing beside it but how, and gives text: it does to a text what another program could. */
-async function isForText(tree: Tree, signature: Signature): Promise<boolean> {
-  const { checker } = tree.project;
-  const taken = await Promise.all((await signature.getParameters()).map(async (one) => {
-    const type = await checker.getTypeOfSymbol(one);
-    return (await isText(tree, type)) ? "text" : (await isHow(type)) ? "how" : "other";
-  }));
-  return taken.includes("text") && !taken.includes("other") && (await isText(tree, await signature.getReturnType()));
+/** Members are text too, in an object that is described where it is taken. */
+type Kind = "text" | "members" | "how" | "other";
+/** What kinds of values a function is handed, beside those that what made it was. */
+async function takenBy(tree: Tree, signature: Signature, before: readonly Kind[]): Promise<readonly Kind[]> {
+  const types = await Promise.all((await signature.getParameters()).map((one) => tree.project.checker.getTypeOfSymbol(one)));
+  const kinds = await Promise.all(types.map(async (type): Promise<Kind> => ((await isText(tree, type)) ? ((await isUnnamed(type)) ? "members" : "text") : (await isHow(tree, type)) ? "how" : "other")));
+  return [...new Set([...before, ...kinds])].sort();
 }
-/** The functions a value is, holds, makes or gives back, each where it is declared, as deep as the program's own objects go. */
-async function functionsIn(tree: Tree, type: Type, declared: Node, met = new Set<number>()): Promise<readonly { readonly signature: Signature; readonly declared: Node }[]> {
-  if (met.has(type.id) || !type.isObjectType()) return [];
-  met.add(type.id);
-  const own = (await type.getCallSignatures()).map((signature) => ({ signature, declared }));
-  const given = await Promise.all([...own.map(({ signature }) => signature), ...(await type.getConstructSignatures())].map(async (one) => functionsIn(tree, await one.getReturnType(), declared, met)));
-  const members = (await type.getProperties()).filter((one) => one.declarations.length > 0 && !one.declarations.some(({ path }) => isRuntimes(path)));
-  const held = await Promise.all(members.map(async (one) => functionsIn(tree, await tree.project.checker.getTypeOfSymbol(one), (await one.declarations[0]?.resolve(tree.project)) ?? declared, met)));
-  return [...own, ...given.flat(), ...held.flat()];
+
+/** Something that gives a value for what it was handed, by itself or by what made it. */
+interface Giver {
+  readonly taken: readonly Kind[];
+  readonly given: Type;
+  readonly declared: Node;
+}
+/**
+ * The functions a value is, holds, makes or gives back, each where it is declared, as deep as the program's own objects go. What is handed
+ * anything else than text and how decides about something of bionic's, and so does all that it gives back.
+ */
+async function giversIn(tree: Tree, type: Type, declared: Node, taken: readonly Kind[] = [], met = new Set<string>()): Promise<readonly Giver[]> {
+  const key = `${type.id}:${taken.join()}`;
+  if (met.has(key)) return [];
+  met.add(key);
+  const handed = async (all: readonly Signature[]): Promise<readonly Giver[]> => (await Promise.all(all.map(async (one) => ({ taken: await takenBy(tree, one, taken), given: await one.getReturnType(), declared })))).filter((one) => !one.taken.includes("other"));
+  const calls = await handed(await type.getCallSignatures());
+  const makes = await handed(await type.getConstructSignatures());
+  const found: Giver[] = [...calls];
+  for (const one of await ownMembers(type)) {
+    const own = await tree.project.checker.getTypeOfSymbol(one);
+    const at = (await one.declarations[0]?.resolve(tree.project)) ?? declared;
+    // What an object keeps of what it was handed is no work on it. What it works out when it is asked is.
+    if (is.isGetAccessorDeclaration(at)) found.push({ taken, given: own, declared: at });
+    found.push(...(await giversIn(tree, own, at, taken, met)));
+  }
+  for (const one of [...calls, ...makes]) found.push(...(await giversIn(tree, one.given, declared, one.taken, met)));
+  return found;
 }
 
 export const faults = (root: string): Promise<readonly string[]> => reading(root, async (tree) => {
@@ -85,16 +121,17 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
   const names = list.map(({ helper, file }) => `${helper} in ${file}`);
   // A helper that is given out twice, or by another file than its own, is one helper, and stands where it is declared.
   const stray = new Set<string>();
-  for (const { given, name } of all) {
-    if (names.includes(name)) continue;
-    for (const { signature, declared } of await functionsIn(tree, given.type, given.declared)) {
-      const home = tree.program.find(({ file }) => file === declared.getSourceFile());
-      if (home === undefined || home.path.startsWith(FOLDER) || home.path.startsWith(SYSTEM) || !(await isForText(tree, signature))) continue;
-      stray.add(shown(home, declared, "a helper for text that is not on the list"));
+  for (const { given } of all) {
+    for (const one of await giversIn(tree, given.type, given.declared)) {
+      const home = fileAt(tree, one.declared.getSourceFile().path);
+      if (home === undefined || standsIn(home, [FOLDER, SYSTEM]) || !(await isText(tree, one.given))) continue;
+      // The facts of a message are such an object, and what the messages folder makes of them is its words.
+      if (!one.taken.includes("text") && (standsIn(home, ["messages/"]) || !one.taken.includes("members"))) continue;
+      stray.add(shown(home, one.declared, "a helper for text that is not on the list"));
     }
   }
   return [
-    ...all.filter(({ source, name }) => source.path.startsWith(FOLDER) && !names.includes(name)).map(({ name }) => `${name}: stands in the folder and not in the list`),
+    ...all.filter(({ source, name }) => standsIn(source, [FOLDER]) && !names.includes(name)).map(({ name }) => `${name}: stands in the folder and not in the list`),
     ...names.filter((one) => !all.some(({ name }) => name === one)).map((one) => `${one}: stands in the list and not in the program`),
     ...names.filter((one, i) => names.indexOf(one) !== i).map((one) => `${one}: stands in the list twice`),
     ...list.filter(({ need }) => TOOLS.test(need)).map(({ helper, file }) => `${helper} in ${file}: its need is what a tool does`),

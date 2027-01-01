@@ -6,3 +6,4 @@ payload/ts/events/turn-end.ts:5: a wording's words are read: said === "no"
 payload/ts/events/turn-end.ts:5: a wording's words are read: said.startsWith
 payload/ts/events/turn-start.ts:5: a wording is made outside the messages folder: text is Words
 payload/ts/events/turn-start.ts:7: a wording's words are read: said
+payload/ts/domain/landing/held.ts:5: words are put together where something is decided: `The ${task} ${why()}.`

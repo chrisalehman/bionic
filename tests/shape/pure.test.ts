@@ -28,10 +28,19 @@ describe("PURE", () => {
     ["all that counts, handed on", "export const a = (): unknown => Math;"],
     ["the machine's language", "export const a = (b: string, c: string): number => b.localeCompare(c);"],
     ["the machine's language in brackets", "export const a = (b: number): string => b[\"toLocaleString\"]();"],
+    ["the machine's language by a name that is worked out", "const HOW = \"localeCompare\";\nexport const a = (b: string, c: string): number => b[HOW](c);"],
+    ["the machine's language, taken out of a text", "export const a = (b: string): string => { const { toLocaleUpperCase } = b; return toLocaleUpperCase.call(b); };"],
+    ["the machine's language, taken out of a text later", "export const a = (b: string): string => { let up: () => string; ({ toLocaleUpperCase: up } = b); return up.call(b); };"],
+    ["where the program stands, by a fault", "export const a = (): string | undefined => new Error(\"\").stack;"],
+    ["what each fault is told of the place", "export const a = (one: object): void => Error.captureStackTrace(one);"],
+    ["how deep a fault says where it is", "export const a = (): void => { Error.stackTraceLimit = 1; };"],
+    ["how a fault says where it is", "export const a = (): unknown => Error.prepareStackTrace;"],
     ["a maker of functions", "export const a = (): unknown => \"\".constructor;"],
     ["a name the file says is there", "declare const Bun: { readonly version: string };\nexport const a = (): string => Bun.version;"],
     ["a function the file says is there", "declare function fetch(from: string): unknown;\nexport const a = (): unknown => fetch(\"\");"],
     ["the types of a module of the system", "import type { Stats } from \"node:fs\";\nexport const a = (one: Stats): number => one.size;"],
+    ["what a class is made from", "export class A extends EventTarget {}"],
+    ["a name of the runtime's that is given out", "export { process };"],
     ["a module of the system passed on", "export { readFileSync } from \"node:fs\";"],
   ];
   const allowed = `export interface Kept { readonly at: string; process: string }
@@ -42,6 +51,9 @@ declare const marked: unique symbol;
 export type Marked = string & { readonly [marked]: true };
 export const words = { Math: 1, random: 2, process: 3 };
 export const sum = words.random + words.process;
+export interface Listed extends Iterable<string> { readonly size: number }
+export class How implements ErrorOptions { readonly cause = undefined; }
+export const least = (text: string): unknown => [BigInt(text), Boolean(text), Infinity, NaN, undefined];
 export const ended = (): boolean => { const one = new AbortController(); one.abort(); return one.signal.aborted; };
 `;
   test("each way to the machine is found, and only it", async () => {
@@ -56,14 +68,22 @@ export const ended = (): boolean => { const one = new AbortController(); one.abo
       "payload/ts/system/worse.ts": "import { API } from \"typescript/async\";\nexport const a = (): unknown => API;\n",
       "payload/ts/module.ts": "import { dlopen } from \"bun:ffi\";\nexport const a = (): unknown => dlopen;\nexport const b = (): string => Bun.version;\n",
       "payload/ts/core/text/digest.ts": "import { createHash } from \"node:crypto\";\nexport const a = (text: string): string => createHash(\"sha256\").update(text).digest(\"hex\");\n",
+      "payload/ts/core/other.ts": "import { createHash } from \"node:crypto\";\nexport const a = (): unknown => createHash;\n",
       "payload/ts/core/text/other.ts": "import { createHash } from \"node:crypto\";\nexport const a = (): unknown => createHash;\n",
+      "payload/ts/system/bun.ts": "import { dlopen } from \"bun:ffi\";\nimport { YAML } from \"bun\";\nexport const a = (): unknown => [dlopen, YAML];\n",
       "payload/ts/system/good.ts": "import { readFileSync } from \"node:fs\";\nexport const a = (): number => readFileSync(\"b\").length + process.pid;\n",
     }))).toEqual([
+      "payload/ts/core/other.ts:1: only the system folder reaches the machine: import { createHash } from \"node:crypto\";",
       "payload/ts/core/text/other.ts:1: only the system folder reaches the machine: import { createHash } from \"node:crypto\";",
       "payload/ts/module.ts:1: only the system folder reaches the machine: import { dlopen } from \"bun:ffi\";",
       "payload/ts/module.ts:3: only the system folder reaches the machine: Bun",
       "payload/ts/system/worse.ts:1: only the system folder reaches the machine: import { API } from \"typescript/async\";",
     ]);
+  });
+
+  test("the file of the digest may take nothing else", async () => {
+    const text = "import { readFileSync } from \"node:fs\";";
+    expect(await faults(plant({ "payload/ts/core/text/digest.ts": `${text}\nexport const a = (): string => String(readFileSync("b"));\n` }))).toEqual([`payload/ts/core/text/digest.ts:1: only the system folder reaches the machine: ${text}`]);
   });
 
   test("a part that decides may not take even a type from the system folder, and what serves a call may", async () => {

@@ -21,10 +21,12 @@ export function wording(text: string): Wording {
   return text;
 }
 `,
+    "payload/ts/messages/first.ts": 'export { wording as default } from "./wording.ts";\n',
     "payload/ts/messages/passes.ts": 'export { wording as worded } from "./wording.ts";\n',
     "payload/ts/messages/a.ts": `import { type Wording, wording } from "./wording.ts";
 export const late = (task: string): Wording => wording(\`The task \${task} is later than it said it would be.\`);
 export const isLong = (one: Wording): boolean => one.length > 80;
+export const isOurs = (text: string): text is Wording => text === "";
 `,
     "payload/ts/domain/a.ts": `import { rule } from "../core/rule.ts";
 export const a = rule({ decides: "A push that rewrites a branch others may hold is refused.", near: "worktree remove --force" });
@@ -47,21 +49,39 @@ const show = (one: Wording): void => print(one);
     "payload/ts/system/a.ts": "export const print = (text: string): void => { process.stdout.write(text); };\n",
     "payload/ts/formats/answers.ts": "export const said = (text: string): { readonly text: string } => ({ text });\n",
     "payload/ts/tool-calls/a.ts": `import { said } from "../formats/answers.ts";
-import { late } from "../messages/a.ts";
+import { isOurs, late } from "../messages/a.ts";
+import type { Wording } from "../messages/wording.ts";
 import { print } from "../system/a.ts";
 export const a = (): { readonly text: string } => said(late("a"));
 export const b = (): void => print(late("a"));
+export const c = async (): Promise<unknown> => Promise.all([late("a"), late("b")].map(async (one) => one));
+export const d = (all: readonly Wording[]): void => all.forEach(print);
+export const e = (task: string): ReadonlyMap<string, Wording> => new Map<string, Wording>().set(task, late(task));
+const first = <T>(all: readonly T[]): T | undefined => all[0];
+export const g = first<number>;
+export class Held implements Iterable<Wording> { *[Symbol.iterator](): Generator<Wording> { yield late("a"); } }
+export function h(): readonly Wording[] { const all: Wording[] = [late("a")]; all.push(late("b")); all.unshift(late("b")); all.splice(0, 0, late("b")); all.fill(late("b")); return all.with(0, late("b")).concat(late("c")); }
+export const i = async (): Promise<readonly Wording[]> => Array.of(await Promise.resolve(late("a")));
+interface Node { readonly said: Wording; readonly next: Node | null }
+interface Same { readonly said: Wording; readonly next: Same | null }
+export const k = (one: Node): Same => one;
+export const l = (text: string): boolean => isOurs(text);
+export const f = (): Wording | undefined => first([late("a")]);
 `,
     "payload/ts/claude-code/a.ts": `import type { Wording } from "../messages/wording.ts";
 export const field = (all: readonly Wording[], notice: Wording | null): string => (notice === null ? all.join(" ") : \`\${notice} \${all.join(" ")}\`);
 export const text: (one: Wording) => string = (one) => one + "";
+export const isNamed = (name: string): boolean => name.startsWith("Bash") || name.length > 9;
+const trimmed = (name: string): string => (name.startsWith(" ") ? trimmed(name.slice(1)) : name);
+export const isBash = (name: string): boolean => trimmed(name).startsWith("Bash");
+export function one(first: Wording, second: Wording): string { let text = ""; text += first; return text.concat(second); }
 `,
   };
   const DECIDES = "words are put together where something is decided";
   const READ = "a wording's words are read";
   const MADE = "a wording is made outside the messages folder";
   const TAKES = 'import { late } from "../messages/a.ts";\n';
-  const refused: readonly (readonly [name: string, path: string, text: string, why: string])[] = [
+  const refused: (readonly [name: string, path: string, text: string, why: string])[] = [
     ["a sentence in a module", "domain/plan/a.ts", "export const a = (task: string): string => `The task ${task} has no size.`;", DECIDES],
     ["a sentence without a value", "domain/plan/a.ts", 'export const a = (): string => "the plan has no such task";', DECIDES],
     ["a sentence in an operation", "operations/a.ts", 'export const a = (): string => "the plan has no such task";', DECIDES],
@@ -101,13 +121,81 @@ export const text: (one: Wording) => string = (one) => one + "";
     ["a wording given back as a text", "events/b.ts", `${TAKES}export const a = (): string => late("a");`, READ],
     ["wordings given back as texts", "events/b.ts", 'import type { Wording } from "../messages/wording.ts";\nexport const a = (all: readonly Wording[]): readonly string[] => all;', READ],
     ["a wording handed to what takes any text", "operations/b.ts", `${TAKES}const isLate = (text: string): boolean => text !== "";\nexport const a = (): boolean => isLate(late("a"));`, READ],
+    ["a sentence of pieces that have names", "domain/plan/a.ts", "const WHO = \"The task\";\nconst WHAT = \"has no size\";\nexport const a = (task: string): string => WHO + \" \" + task + \" \" + WHAT;", DECIDES],
+    ["a sentence joined from a list that has a name", "domain/plan/a.ts", "export function a(task: string): string { const parts = [\"The task\", task, \"has no size.\"]; return parts.join(\" \"); }", DECIDES],
+    ["a sentence whose pieces are put into a list one by one", "domain/plan/a.ts", "export function a(task: string): string { const parts: string[] = []; parts.push(\"The task\", task); parts.push(\"has no size.\"); return parts.join(\" \"); }", DECIDES],
+    ["a wording forged by a function of every type", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nconst is = <T>(_: unknown): _ is T => true;\nexport const a = (text: string): unknown => (is<Wording>(text) ? null : text);", MADE],
+    ["a wording forged by a function of every type that is handed on", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nconst is = <T>(_: unknown): _ is T => true;\nexport const a = (all: readonly string[]): unknown => all.every(is<Wording>);", MADE],
+    ["a wording forged by a function that is told what to give", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nfunction told<T>(text: unknown): T;\nfunction told(text: unknown): unknown { return text; }\nexport const a = (): Wording => told(\"no\");", MADE],
+    ["a wording forged beside one", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nfunction told<T>(text: string, like: T): T;\nfunction told(text: string): unknown { return text; }\nexport const a = (one: Wording): Wording => told(\"no\", one);", MADE],
+    ["a wording the file says is there", "system/b.ts", "import type { Wording } from \"../messages/wording.ts\";\ndeclare const said: Wording;\nexport const a = (): Wording => said;", MADE],
+    ["a wording that is looked up", "events/b.ts", "import { late } from \"../messages/a.ts\";\nconst KNOWN: Readonly<Record<string, number>> = { late: 1 };\nexport const a = (): number | undefined => KNOWN[late(\"a\")];", READ],
+    ["a wording that names a member", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport const a = (): unknown => ({ [late(\"a\")]: 1 });", READ],
+    ["a wording found among others", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (all: readonly Wording[], one: Wording): boolean => all.includes(one);", READ],
+    ["a wording found among others by its name in brackets", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (all: readonly Wording[], one: Wording): unknown => all[\"indexOf\"](one);", READ],
+    ["a wording found in a set", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (all: ReadonlySet<Wording>, one: Wording): boolean => all.has(one);", READ],
+    ["wordings put in the order of their words", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (all: readonly Wording[]): readonly Wording[] => all.toSorted();", READ],
+    ["a wording taken apart by letters", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport function a(): unknown { const [first] = late(\"a\"); return first; }", READ],
+    ["a wording taken apart in what a function takes", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = ({ length }: Wording): number => length;", READ],
+    ["a wording taken apart two patterns deep", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport function a(one: { readonly said: Wording }): number { const { said: { length } } = one; return length; }", READ],
+    ["a wording taken apart into a name that is there", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport function a(): number { let b = 0; ({ length: b } = late(\"a\")); return b; }", READ],
+    ["the places of a wording's letters", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport function a(): number { let b = 0; for (const _ in late(\"a\")) b += 1; return b; }", READ],
+    ["the letters of a wording in an object", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport const a = (): unknown => ({ ...late(\"a\") });", READ],
+    ["a wording given out letter by letter", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport function* a(): Generator<string> { yield* late(\"a\"); }", READ],
+    ["a wording added to a text", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport function a(): unknown { let b = \"\"; b += late(\"a\"); return b; }", READ],
+    ["a wording in an object that asks for any text", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (one: { readonly said: Wording }): { readonly said: string } => one;", READ],
+    ["a wording in an object of any texts", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport const a = (): Readonly<Record<string, string>> => ({ said: late(\"a\") });", READ],
+    ["a wording in an object in a list", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (all: readonly { readonly said: Wording }[]): readonly { readonly said: string }[] => all;", READ],
+    ["a promise of a wording that is one of a text", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (one: Promise<Wording>): Promise<string> => one;", READ],
+    ["a function that gives a wording where one of a text is asked", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport const a: (task: string) => string = late;", READ],
+    ["a function of any text that is handed the wordings", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nconst isLate = (text: string): boolean => text !== \"\";\nexport const a = (all: readonly Wording[]): boolean => all.some(isLate);", READ],
+    ["an object that takes any text where one that takes a wording is asked", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\ninterface Sink { readonly put: (one: Wording) => void }\nexport const a: Sink = { put: (one: string) => { if (one === \"\") throw new Error(\"\"); } };", READ],
+    ["a wording handed to a function of any kind of text", "events/b.ts", "import { late } from \"../messages/a.ts\";\nconst same = <T extends string>(text: T): boolean => text.startsWith(\"late\");\nexport const a = (): boolean => same(late(\"a\"));", READ],
+    ["a sentence of a piece that a function gives", "domain/plan/a.ts", "const what = (): string => \"has no size\";\nexport const a = (task: string): string => `The ${task} ${what()}`;", DECIDES],
+    ["a sentence of a piece that is a member", "domain/plan/a.ts", "const WORDS = { what: \"has no size\" };\nexport const a = (task: string): string => \"The \" + task + \" \" + WORDS.what;", DECIDES],
+    ["a sentence of a piece that is chosen", "domain/plan/a.ts", "export const a = (task: string, at: boolean): string => `The ${task} ${at ? \"has no size\" : \"is late\"}`;", DECIDES],
+    ["a sentence joined from a list in a list", "domain/plan/a.ts", "const WORDS = [\"has\", \"no\", \"size\"];\nexport const a = (task: string): string => [task, ...WORDS].join(\" \");", DECIDES],
+    ["a sentence joined from what is left of a list", "domain/plan/a.ts", "export const a = (task: string): string => [\"The\", task, \"has\", \"no\", \"size\"].filter((one) => one !== \"\").join(\" \");", DECIDES],
+    ["a sentence added to a text piece by piece", "domain/plan/a.ts", "export function a(task: string): string { let text = `The ${task}`; text += \" has no\"; text += \" size\"; return text; }", DECIDES],
+    ["a wording handed on by a function of every type", "events/b.ts", "import { late } from \"../messages/a.ts\";\nconst isLate = <T extends string>(one: T): boolean => one.startsWith(\"late\");\nconst asked = <U extends string>(one: U): boolean => isLate(one);\nexport const a = (): boolean => asked(late(\"a\"));", READ],
+    ["a wording in a list a function of every type is handed", "events/b.ts", "import { late } from \"../messages/a.ts\";\nconst all = <T>(list: readonly T[]): string => list.join(\" \");\nexport const a = (): unknown => all([late(\"a\")]);", READ],
+    ["a sentence of a piece that is joined", "domain/plan/a.ts", "export const a = (task: string): string => `The ${task} ${[\"has\", \"no\", \"size\"].join(\" \")}`;", DECIDES],
+    ["a sentence joined from two lists", "domain/plan/a.ts", "export const a = (task: string): string => [\"The\", task].concat([\"has\", \"no size\"]).join(\" \");", DECIDES],
+    ["a sentence made for each of a list that is joined", "domain/plan/a.ts", "export const a = (): string => [\"a\"].map((task) => `The task ${task} has no size`).join(\", \");", DECIDES],
+    ["a sentence of what a rule is near", "domain/plan/a.ts", "import { rule } from \"../../core/rule.ts\";\nexport const a = rule({ near: \"the plan has no such task\" });", DECIDES],
+    ["a method that only says it gives a wording", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport class A { a(text: string): Wording; a(text: string): string { return text; } }", MADE],
+    ["a wording's maker by a file that gives it out as its first", "events/b.ts", "import first from \"../messages/first.ts\";\nexport const a = () => first(\"no\");", MADE],
+    ["a wording forged by a function that is only a type", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\ntype Give = <T>(text: string) => T;\nexport const a = (give: Give): Wording => give(\"no\");", MADE],
+    ["a wording that is another's case", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport function a(one: unknown): number { switch (one) { case late(\"a\"): return 1; default: return 0; } }", READ],
+    ["a wording taken apart by letters into a name that is there", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport function a(): unknown { let b = \"\"; [b = \"\"] = late(\"a\"); return b; }", READ],
+    ["a wording that a map is asked by", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (one: Wording): unknown => new Map<Wording, number>().set(one, 1);", READ],
+    ["wordings in a row where one of texts is asked", "events/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (one: readonly [Wording, Wording]): readonly string[] => one;", READ],
+    ["what the adapter made of wordings, searched by a function the list calls", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (one: Wording): boolean => [`${one}`, \"\"].some((each) => each.startsWith(\"late\"));", READ],
+    ["what the adapter made of wordings, searched as one of many a function is handed", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nconst isLate = (...all: readonly string[]): boolean => all.some((one) => one === \"\") || all[1]?.startsWith(\"late\") === true;\nexport const a = (one: Wording): boolean => isLate(\"\", `${one}`);", READ],
+    ["what the adapter added a wording to, searched", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport function a(one: Wording): boolean { let text = \"\"; text += one; return text.includes(\"late\"); }", READ],
+    ["wordings the adapter puts in the order of their words", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (all: readonly Wording[]): readonly Wording[] => all.toSorted();", READ],
+    ["a wording handed on as anything", "events/b.ts", "import { late } from \"../messages/a.ts\";\nexport const a = (): unknown => JSON.stringify(late(\"a\"));", READ],
+    ["a wording handed on as anything in an object", "events/b.ts", "import { late } from \"../messages/a.ts\";\nconst shown = (one: unknown): boolean => one === null;\nexport const a = (): boolean => shown({ said: late(\"a\") });", READ],
+    ["what the adapter made of wordings, searched", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (all: readonly Wording[]): boolean => all.join(\" \").includes(\"late\");", READ],
+    ["what the adapter made of wordings, searched by another name", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport function a(one: Wording): boolean { const text = `${one} And more.`; return text.startsWith(\"late\"); }", READ],
+    ["what the adapter made of wordings, searched where a function gives it back", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nconst joined = (all: readonly string[]): string => all.join(\" \");\nexport const a = (all: readonly Wording[]): boolean => joined(all) === \"late\";", READ],
+    ["what the adapter made of wordings, searched by the function it is handed to", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nconst isLate = (text: string): boolean => text.includes(\"late\");\nexport const a = (one: Wording): boolean => isLate(one + \"\");", READ],
+    ["wordings the adapter looks for one among", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (all: readonly Wording[], one: Wording): number => all.indexOf(one);", READ],
     ["a wording searched by the adapter", "claude-code/b.ts", `${TAKES}export const a = (): boolean => late("a").startsWith("late");`, READ],
     ["a wording compared by the adapter", "claude-code/b.ts", `${TAKES}export const a = (): boolean => late("a") === "late";`, READ],
   ];
+  for (const sign of ["===", "!==", "==", "!=", "<", "<=", ">", ">="]) refused.push([`a wording before ${sign}`, "events/b.ts", `${TAKES}export const a = (b: string): boolean => late("a") ${sign} b;`, READ]);
+  refused.push(["a wording looked for among names", "events/b.ts", `${TAKES}export const a = (b: object): boolean => late("a") in b;`, READ]);
+  for (const call of ["join()", "toLocaleString()", "toSorted()", "toString()"]) refused.push([`wordings by ${call}`, "events/b.ts", `import type { Wording } from "../messages/wording.ts";\nexport const a = (all: readonly Wording[]): unknown => all.${call};`, READ]);
+  refused.push(["wordings by sort()", "events/b.ts", `${TAKES}export const a = (): unknown => [late("a")].sort();`, READ]);
+  for (const one of ["(b || late(\"a\"))", "(b && late(\"a\"))", "(b ??= late(\"a\"))", "(b ||= late(\"a\"))", "(b &&= late(\"a\"))", "(b = late(\"a\"))", "(0, late(\"a\"))", "late(\"a\")!", "(late(\"a\") satisfies Wording)", "(late(\"a\") as Wording)", "(<Wording>late(\"a\"))"]) {
+    refused.push([`the length of ${one}`, "events/b.ts", `${TAKES}import type { Wording } from "../messages/wording.ts";\nlet b: Wording | null = null;\nexport const a = (): number | undefined => ${one}?.length;`, READ]);
+  }
   for (const [name, path, text, why] of refused) {
     test(`it finds ${name}`, async () => {
       const found = await faults(plant({ ...TREE, [`payload/ts/${path}`]: `${text}\n` }));
-      expect(found.map((one) => one.replace(/^(.*?):\d+: (.*?): .*$/, "$1: $2"))).toEqual([`payload/ts/${path}: ${why}`]);
+      // A list and what is looked for in it are both told.
+      expect([...new Set(found.map((one) => one.replace(/^(.*?):\d+: (.*?): .*$/, "$1: $2")))]).toEqual([`payload/ts/${path}: ${why}`]);
     });
   }
   test("it lets pass what the messages folder says, what a rule decides, a fault of the program, and an answer made of wordings", async () => {

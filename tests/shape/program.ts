@@ -20,11 +20,15 @@ export function plant(files: Readonly<Record<string, string>>): string {
     compilerOptions: { typeRoots: [join(ROOT, "node_modules/@types")] },
     include: ["**/*.ts", "../../tests/**/*.ts"],
   };
-  for (const [path, text] of Object.entries({ ...files, "package.json": "{ \"type\": \"module\" }", [`${PROGRAM}tsconfig.json`]: JSON.stringify(config) })) {
+  write(root, { ...files, "package.json": "{ \"type\": \"module\" }", [`${PROGRAM}tsconfig.json`]: JSON.stringify(config) });
+  return root;
+}
+/** Writes files into a folder, each by its path from there. */
+export function write(root: string, files: Readonly<Record<string, string>>): void {
+  for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
-  return root;
 }
 
 export interface Source {
@@ -123,9 +127,7 @@ function specifierOf(node: Node): Node | undefined {
   if (is.isExternalModuleReference(node)) return node.expression;
   if (is.isModuleDeclaration(node)) return is.isStringLiteral(node.name) ? node.name : undefined;
   if (!is.isCallExpression(node)) return undefined;
-  const { expression: called } = node;
-  const loads = called.kind === SyntaxKind.ImportKeyword || (is.isIdentifier(called) && called.text === "require") || (is.isPropertyAccessExpression(called) && called.name.text === "require");
-  return loads ? node.arguments[0] : undefined;
+  return node.expression.kind === SyntaxKind.ImportKeyword || calledName(node) === "require" ? node.arguments[0] : undefined;
 }
 /** The files with their imports. Where one leads the compiler says, as it knows a file by more than one spelling; a file it has not stands where the words say. */
 async function withImports(project: Project, files: readonly Pick<Source, "path" | "file">[]): Promise<readonly Source[]> {
@@ -134,13 +136,13 @@ async function withImports(project: Project, files: readonly Pick<Source, "path"
     return by === undefined ? [] : [{ node, by }];
   }));
   const all = named.flat().map(({ by }) => by);
-  const leadsTo = all.length === 0 ? [] : await project.checker.getSymbolAtLocation(all);
+  const leadsTo = await project.checker.getSymbolAtLocation(all);
   const pathOf = new Map(files.map(({ path, file }) => [file.path, path]));
   const symbols = new Map(all.map((by, i) => [by, leadsTo[i]]));
   return files.map((one, i) => ({
     ...one,
     imports: (named[i] ?? []).map(({ node, by }) => {
-      const from = is.isStringLiteral(by) || is.isNoSubstitutionTemplateLiteral(by) ? by.text : null;
+      const from = isPlainText(by) ? by.text : null;
       const to = from === null ? undefined : symbols.get(by)?.declarations[0]?.path;
       const found = to === undefined ? undefined : pathOf.get(to);
       return { node, from, file: found ?? (from?.startsWith(".") === true ? join(dirname(one.path), from) : null), ...bindings(node) };
@@ -166,6 +168,25 @@ export async function partsOf(type: Type): Promise<readonly Type[]> {
   return all.filter(({ flags }) => (flags & (TypeFlags.Null | TypeFlags.Undefined)) === 0);
 }
 
+/**
+ * Whether a type is, or holds, one that an answer is yes for: among what it may be, in what it is a list or a promise of, and in the
+ * members the program gives it. Where the answer is no for an object and all it holds, `asks` says so by null.
+ */
+export async function holds(project: Project, type: Type, asks: (one: Type) => Promise<boolean | null> | boolean | null, met = new Set<number>()): Promise<boolean> {
+  const { checker } = project;
+  for (const one of await partsOf(type)) {
+    if (met.has(one.id)) continue;
+    met.add(one.id);
+    const answer = await asks(one);
+    if (answer === true) return true;
+    if (answer === null || !one.isObjectType()) continue;
+    const members = await ownMembers(one);
+    const inner = [...(one.isTypeReference() ? await checker.getTypeArguments(one) : []), ...(await Promise.all(members.map((member) => checker.getTypeOfSymbol(member)))), ...(await checker.getIndexInfosOfType(one)).map(({ valueType }) => valueType)];
+    for (const each of inner) if (await holds(project, each, asks, met)) return true;
+  }
+  return false;
+}
+
 /** The values a file gives out, by the names it gives them, in whatever form it does. A type is none. */
 export async function valuesOf(project: Project, { file }: Source): Promise<readonly Given[]> {
   const { checker } = project;
@@ -179,54 +200,175 @@ export async function valuesOf(project: Project, { file }: Source): Promise<read
   return all.filter((one) => one !== null);
 }
 
-/** The functions a node stands in, from the nearest out. */
-export function functionsOver(node: Node): readonly Node[] {
-  const over: Node[] = [];
-  for (let up: Node | undefined = node.parent; up !== undefined; up = up.parent) if (is.isFunctionLikeDeclaration(up)) over.push(up);
-  return over;
+/** What a node stands in, from the nearest out. */
+export function over(node: Node): readonly Node[] {
+  const all: Node[] = [];
+  for (let up: Node | undefined = node.parent; up !== undefined; up = up.parent) all.push(up);
+  return all;
 }
+/** The same as far as its statement, which is not among them. */
+export function overInStatement(node: Node): readonly Node[] {
+  const all = over(node);
+  const end = all.findIndex(is.isStatement);
+  return end === -1 ? all : all.slice(0, end);
+}
+/** The functions a node stands in, from the nearest out. */
+export const functionsOver = (node: Node): readonly Node[] => over(node).filter(is.isFunctionLikeDeclaration);
+/** Whether a node is a function that is written here, and not only told of. */
+export const isFunction = (node: Node | undefined): node is Node & { readonly body: Node } => node !== undefined && is.isFunctionLikeDeclaration(node) && "body" in node && node.body !== undefined;
 
 // ---- the names of the runtime
 
-/** A name that stands for a value, and is not the name of a member, a key or a thing declared here. */
-function isValue(node: Node): boolean {
+/** Whether a word or an expression stands for a value where it stands, and is not the name of a member, a key, a type or a thing declared here. */
+export function isValue(node: Node): boolean {
   const up = node.parent;
-  if (is.isTypeNode(up) || is.isExpressionWithTypeArguments(up)) return false;
-  if (is.isPropertyAccessExpression(up)) return up.expression === node;
-  if (is.isPropertyAssignment(up)) return up.initializer === node;
-  return !(is.isImportSpecifier(up) || is.isPropertySignatureDeclaration(up) || is.isPropertyDeclaration(up) || is.isMethodDeclaration(up));
+  if (is.isShorthandPropertyAssignment(up)) return true;
+  // A class is made from another as it runs; what it only keeps to is a type.
+  if (is.isExpressionWithTypeArguments(up)) return up.expression === node && !(is.isHeritageClause(up.parent) && (up.parent.token === SyntaxKind.ImplementsKeyword || is.isInterfaceDeclaration(up.parent.parent)));
+  if (is.isTypeNode(up) || is.isQualifiedName(up) || is.isImportSpecifier(up)) return false;
+  if (is.isExportSpecifier(up)) return !(is.isExportDeclaration(up.parent.parent) && up.parent.parent.moduleSpecifier !== undefined) && (up.propertyName ?? up.name) === node;
+  if (is.isBindingElement(up)) return up.initializer === node;
+  return !("name" in up && up.name === node);
 }
-/** What a name stands for. In `{ name }` it is the member's name too, and the value is asked for. */
+/** What a name stands for, where it stands. In `{ name }` it is the member's name too, and in `export { name }` the one it is given out by: the value is asked for. */
 export const standsFor = async ({ checker }: Project, name: Node): Promise<Named | undefined> =>
-  (is.isShorthandPropertyAssignment(name.parent) ? checker.getShorthandAssignmentValueSymbol(name.parent) : checker.getSymbolAtLocation(name));
+  (is.isShorthandPropertyAssignment(name.parent) && name.parent.name === name ? checker.getShorthandAssignmentValueSymbol(name.parent)
+    : is.isExportSpecifier(name.parent) ? checker.getExportSpecifierLocalTargetSymbol(name.parent) : checker.getSymbolAtLocation(name));
 /** The names of a file that stand for a value the runtime gives: the language's own are among them. */
 export async function runtimeNames(project: Project, source: Source): Promise<readonly Node[]> {
   const names = nodesOf(source).filter((node) => is.isIdentifier(node) && isValue(node));
-  const symbols = names.length === 0 ? [] : await project.checker.getSymbolAtLocation(names);
+  const symbols = await project.checker.getSymbolAtLocation(names);
   const given = await Promise.all(names.map(async (node, i) => {
-    const symbol = is.isShorthandPropertyAssignment(node.parent) ? await standsFor(project, node) : symbols[i];
-    return textOf(source, node) === "globalThis" || symbol?.declarations.some((one) => isRuntimes(one.path)) === true;
+    const symbol = is.isShorthandPropertyAssignment(node.parent) || is.isExportSpecifier(node.parent) ? await standsFor(project, node) : symbols[i];
+    return textOf(source, node) === "globalThis" || isOfRuntime(symbol);
   }));
   return names.filter((_, i) => given[i] === true);
 }
-/** Whether a word stands where a member of something is named: after a dot, in brackets, or in a pattern that takes it out. */
-export function isMember(node: Node): boolean {
-  const up = node.parent;
-  if (is.isPropertyAccessExpression(up)) return up.name === node;
-  if (is.isElementAccessExpression(up)) return up.argumentExpression === node;
-  return is.isBindingElement(up) && (up.propertyName ?? up.name) === node;
+
+// ---- the members
+
+/** A place that names a member of something: after a dot, in brackets, or in a pattern that takes it out, be it where a name is declared or where one is assigned. */
+export interface Member {
+  readonly node: Node;
+  readonly name: string;
+  /** The member itself, where the type of what it is a member of has one of that name. */
+  readonly symbol: Named | undefined;
 }
+/** The word that names a member, or an expression worked out to one. */
+export function memberNamed(node: Node): Node | undefined {
+  if (is.isPropertyAccessExpression(node)) return node.name;
+  if (is.isElementAccessExpression(node)) return node.argumentExpression;
+  const key = is.isBindingElement(node) && is.isObjectBindingPattern(node.parent) && node.dotDotDotToken === undefined ? (node.propertyName ?? node.name)
+    : (is.isPropertyAssignment(node) || is.isShorthandPropertyAssignment(node)) && isTarget(node.parent) ? node.name : undefined;
+  return key !== undefined && is.isComputedPropertyName(key) ? key.expression : key;
+}
+/** Whether an object or a list that is written here is what something is assigned to, and so is taken apart and not made. */
+export function isTarget(node: Node): boolean {
+  const up = node.parent;
+  if (is.isBinaryExpression(up)) return up.left === node && is.isAssignmentOperator(up.operatorToken.kind);
+  if (is.isForOfStatement(up)) return up.initializer === node;
+  if (is.isPropertyAssignment(up)) return up.initializer === node && isTarget(up.parent);
+  return (is.isArrayLiteralExpression(up) || is.isSpreadElement(up) || is.isParenthesizedExpression(up)) && isTarget(up);
+}
+/** The type of what a member is taken from. */
+async function takenApart(project: Project, node: Node): Promise<Type | undefined> {
+  const { checker } = project;
+  if (is.isPropertyAccessExpression(node) || is.isElementAccessExpression(node)) return checker.getTypeAtLocation(node.expression);
+  if (is.isBindingElement(node)) return checker.getTypeAtLocation(node.parent);
+  return is.isObjectLiteralExpression(node.parent) ? checker.getTypeOfAssignmentPattern(node.parent) : undefined;
+}
+/** Every member a file names, by whatever way. A name that is worked out counts by each word its type lets it be. */
+export async function membersOf(project: Project, source: Source): Promise<readonly Member[]> {
+  const { checker } = project;
+  const all = nodesOf(source).flatMap((node) => {
+    const by = memberNamed(node);
+    return by === undefined ? [] : [{ node, by }];
+  });
+  const symbols = await checker.getSymbolAtLocation(all.map(({ by }) => by));
+  return (await Promise.all(all.map(async ({ node, by }, i): Promise<readonly Member[]> => {
+    const word = wordOf(by);
+    const said = word === null ? [] : [word];
+    const names = word !== null ? said : (await partsOf(await checker.getTypeAtLocation(by))).flatMap((one) => (one.isStringLiteralType() ? [one.value] : []));
+    return Promise.all(names.map(async (name) => {
+      const own = symbols[i];
+      if (isOfRuntime(own)) return { node: by, name, symbol: own };
+      const held = await Promise.all((await partsOf((await takenApart(project, node)) ?? (await checker.getTypeAtLocation(node)))).map((one) => one.getProperty(name)));
+      return { node: by, name, symbol: held.find((one) => one !== undefined) ?? own };
+    }));
+  }))).flat();
+}
+
 /** Where a file takes a value of one other file: by an import, by a name passed on, or as a member of a whole module, through any file between. */
 export async function takenFrom(project: Project, source: Source, other: string): Promise<readonly Node[]> {
-  const names = nodesOf(source).filter((node) => (is.isIdentifier(node) || is.isStringLiteral(node))
-    && (isMember(node) || is.isImportSpecifier(node.parent) || is.isExportSpecifier(node.parent) || is.isImportClause(node.parent)));
-  const symbols = names.length === 0 ? [] : await project.checker.getSymbolAtLocation(names);
-  const taken = await Promise.all(symbols.map(async (one) => {
-    const real = one === undefined ? undefined : await behind(project, one);
+  // `{ a as b }` names one thing twice.
+  const names = nodesOf(source).filter((node) => (is.isIdentifier(node) || is.isStringLiteral(node)) && (is.isImportClause(node.parent)
+    || ((is.isImportSpecifier(node.parent) || is.isExportSpecifier(node.parent)) && (node.parent.propertyName ?? node.parent.name) === node)));
+  const symbols = await project.checker.getSymbolAtLocation(names);
+  const named = [...names.map((node, i) => ({ node, symbol: symbols[i] })), ...(await membersOf(project, source))];
+  const taken = await Promise.all(named.map(async ({ symbol }) => {
+    const real = symbol === undefined ? undefined : await behind(project, symbol);
     return real !== undefined && (real.flags & SymbolFlags.Value) !== 0 && real.declarations.some(({ path }) => path === other);
   }));
-  // `{ a as b }` names one thing twice.
-  return names.filter((node, i) => taken[i] === true && !((is.isImportSpecifier(node.parent) || is.isExportSpecifier(node.parent)) && node.parent.propertyName !== undefined && node.parent.name === node));
+  return named.filter((_, i) => taken[i] === true).map(({ node }) => node);
 }
+
+/** A text that is written whole. */
+export const isPlainText = (node: Node): node is Node & { readonly text: string } => is.isStringLiteral(node) || is.isNoSubstitutionTemplateLiteral(node);
+/** The word a literal is, or a plain name where it is the name of a member or a key, and null for everything else. */
+export const wordOf = (node: Node): string | null => (isPlainText(node) || (is.isIdentifier(node) && isKey(node)) ? node.text : null);
+const isKey = (node: Node): boolean => {
+  const up = node.parent;
+  if (is.isBindingElement(up)) return (up.propertyName ?? up.name) === node;
+  return (is.isPropertyAccessExpression(up) || is.isPropertyAssignment(up) || is.isShorthandPropertyAssignment(up)) && up.name === node;
+};
+
+/** The word a call calls its function by: its own name, or the one it has as a member. */
+export function calledName(call: Node): string | null {
+  if (!is.isCallExpression(call)) return null;
+  const member = memberNamed(call.expression);
+  return member !== undefined ? wordOf(member) : is.isIdentifier(call.expression) ? call.expression.text : null;
+}
+
+// ---- small questions more than one rule asks
+
 /** Whether a file the compiler knows is the language's or a package's, which declares what the runtime gives. */
 export const isRuntimes = (path: string): boolean => path.includes("/node_modules/") || path.includes("bundled:");
+/** Whether what a name stands for is the runtime's. */
+export const isOfRuntime = (symbol: Named | undefined): boolean => symbol?.declarations.some(({ path }) => isRuntimes(path)) === true;
+/** The members of an object that the program gave it. */
+export const ownMembers = async (type: Type): Promise<readonly Named[]> => (await type.getProperties()).filter((one) => one.declarations.length > 0 && !isOfRuntime(one));
+export const isList = async ({ checker }: Project, type: Type): Promise<boolean> => (await checker.isArrayType(type)) || checker.isTupleType(type);
+export const isCalled = async (type: Type): Promise<boolean> => (await type.getCallSignatures()).length > 0;
+/** Whether a statement only says that something is there, which the runtime or another file is to give. */
+export const isAmbient = (node: Node): boolean => (is.isVariableStatement(node) || is.isFunctionDeclaration(node) || is.isClassDeclaration(node) || is.isModuleDeclaration(node))
+  && [...(node.modifiers ?? [])].some((one) => one.kind === SyntaxKind.DeclareKeyword);
+/** Whether a file stands at one of these places of the program: a folder, with the stroke behind it, or a file. */
+export const standsIn = ({ path }: Pick<Source, "path">, places: readonly string[]): boolean => places.some((place) => path.startsWith(`${PROGRAM}${place}`));
+/** The name by which the compiler knows a file of the tree, and a text that is none's where the tree has no such file. */
+export const keyOf = ({ sources }: Tree, path: string): string => sources.find((one) => one.path === path)?.file.path ?? "";
+/** The file of the program by the name the compiler knows it by. */
+export const fileAt = ({ program }: Tree, key: string | undefined): Source | undefined => program.find(({ file }) => file.path === key);
+/** The type a file gives out by a name, and null where it gives out none. */
+export async function typeGiven({ checker }: Project, source: Source | undefined, name: string): Promise<Type | null> {
+  const module = source === undefined ? undefined : await checker.getSymbolOfSourceFile(source.file.fileName);
+  const symbol = module === undefined ? undefined : await checker.getMemberInModuleExports(module, name);
+  return symbol === undefined ? null : checker.getDeclaredTypeOfSymbol(symbol);
+}
+/** What is worked out when it is first asked for, and once. */
+export function once<T>(work: () => Promise<T>): () => Promise<T> {
+  let done: Promise<T> | null = null;
+  return () => (done ??= work());
+}
+const EITHER = new Set([
+  SyntaxKind.QuestionQuestionToken, SyntaxKind.BarBarToken, SyntaxKind.AmpersandAmpersandToken,
+  SyntaxKind.QuestionQuestionEqualsToken, SyntaxKind.BarBarEqualsToken, SyntaxKind.AmpersandAmpersandEqualsToken,
+]);
+/** The expressions whose value is this one's own: behind brackets, in each branch of a choice, and what an assignment gives. Null where the expression is none that hands a value on. */
+export function handedOn(node: Node): readonly Node[] | null {
+  if (is.isParenthesizedExpression(node) || is.isNonNullExpression(node) || is.isAsExpression(node) || is.isSatisfiesExpression(node) || is.isTypeAssertion(node)) return [node.expression];
+  if (is.isConditionalExpression(node)) return [node.whenTrue, node.whenFalse];
+  if (!is.isBinaryExpression(node)) return null;
+  const sign = node.operatorToken.kind;
+  if (EITHER.has(sign)) return [node.left, node.right];
+  return sign === SyntaxKind.CommaToken || sign === SyntaxKind.EqualsToken ? [node.right] : null;
+}

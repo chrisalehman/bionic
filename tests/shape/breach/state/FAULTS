@@ -4,3 +4,4 @@ payload/ts/domain/run/state.ts:9: a value kept at the module's top: seen.set(run
 payload/ts/domain/run/state.ts:13: a write into an object that was handed over: state.step += 1
 payload/ts/domain/run/state.ts:14: a write into an object that was handed over: state.landed.push(task)
 payload/ts/domain/run/memory.ts:9: a value kept at the module's top: counter()
+payload/ts/domain/run/memory.ts:18: a value kept at the module's top: given().push(one)

@@ -2,16 +2,18 @@
 // the part does nothing. A part is a folder of the program, and in the domain a module of it. The operations are none: each is run with
 // its tool or its event by the process that serves them.
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import type { Node } from "typescript/ast";
+import { join } from "node:path";
+import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { MODULES } from "../../tools/ts/modules.ts";
 import { OVER } from "./emptied.ts";
 import { FOLDERS } from "./imports.ts";
-import { nodesOf, PROGRAM, reading, type Source } from "./program.ts";
+import { Flow } from "./flow.ts";
+import { isFunction, membersOf, nodesOf, reading, type Source, standsIn, wordOf, write } from "./program.ts";
+import { textsOf } from "./texts.ts";
 
 /** In the order of their imports. The wordings stand before the modules, for a module's test may ask how what its rules say is worded. */
 const PARTS = ["core", "formats", "messages", "system", ...MODULES.map((one) => `domain/${one}`)];
@@ -20,20 +22,29 @@ const ABOVE = Object.keys(FOLDERS).filter((folder) => !PARTS.some((part) => part
 
 /** The part a test is of: the last of those whose files it takes more than types from, and null where it takes none or is a handler's. */
 function subjectOf(files: readonly string[]): string | null {
-  const of = (part: string): boolean => files.some((one) => one.startsWith(`${PROGRAM}${part}/`));
+  const of = (part: string): boolean => files.some((path) => standsIn({ path }, [`${part}/`]));
   return ABOVE.some(of) ? null : (PARTS.findLast(of) ?? null);
 }
 
 /** What reads the shell or a recording of it. */
 const OF_THE_SHELL = ["tools/ts/recorded.ts", "tools/ts/record.ts", "tests/compare/tool.ts"];
-const NAMES_A_SHELL = /["'`](?:\/(?:usr\/)?bin\/)?(?:env )?(?:ba|z|da)?sh(?: [^"'`]*)?["'`]/;
+/** The fence each run of the tests stands in. Every test reaches it, and what it starts for the run is no need of the test's. */
+const FENCE = "tools/ts/sandbox.ts";
+const NAMES_A_SHELL = /^(?:\S*\/)?(?:env )?(?:ba|z|da|k|c|tc|fi)?sh(?: |$)/;
+/** A file of the shell's, which is run by its name alone. */
+const IS_A_SCRIPT = /^\S*\.sh(?: |$)/;
 /** What starts a shell without naming one. */
 const STARTS_ONE = new Set(["exec", "execSync", "$"]);
-const startsAShell = ({ file, imports }: Source): boolean =>
-  NAMES_A_SHELL.test(file.text) || /\bshell: true\b/.test(file.text) || imports.some(({ file: to, names }) => to === null && names.some((one) => STARTS_ONE.has(one)));
+async function startsAShell(flow: Flow, source: Source): Promise<boolean> {
+  if (source.imports.some(({ file, names }) => file === null && names.some((one) => STARTS_ONE.has(one)))) return true;
+  const isAsked = (node: Node): boolean => (is.isShorthandPropertyAssignment(node) || (is.isPropertyAssignment(node) && node.initializer.kind !== SyntaxKind.FalseKeyword)) && wordOf(node.name) === "shell";
+  if (nodesOf(source).some(isAsked)) return true;
+  if ((await membersOf(flow.tree.project, source)).some(({ name }) => /^(?:SHELL|execSync|\$)$/.test(name))) return true;
+  return (await textsOf(flow, source)).some(({ text }) => NAMES_A_SHELL.test(text) || IS_A_SCRIPT.test(text));
+}
 
 /** The functions of a file that do something, each with the text it does it by. */
-const bodiesOf = (source: Source): readonly Node[] => nodesOf(source).flatMap((node) => (is.isFunctionLikeDeclaration(node) && "body" in node && node.body !== undefined ? [node.body] : []));
+const bodiesOf = (source: Source): readonly Node[] => nodesOf(source).flatMap((node) => (isFunction(node) ? [node.body] : []));
 
 /** A file whose functions do nothing once the mark is set. */
 export function emptied(source: Source): string {
@@ -70,10 +81,7 @@ function run(root: string, words: readonly string[], more: Readonly<Record<strin
 async function faultOf(root: string, part: string, own: readonly Source[], tests: readonly string[]): Promise<string | null> {
   if (tests.length === 0) return `${part}: has no test of its own that needs neither the shell nor a recording`;
   const folder = mkdtempSync(join(tmpdir(), "emptied-"));
-  for (const source of own) {
-    mkdirSync(dirname(join(folder, source.path)), { recursive: true });
-    writeFileSync(join(folder, source.path), emptied(source));
-  }
+  write(folder, Object.fromEntries(own.map((source) => [source.path, emptied(source)])));
   for (const test of tests) {
     const empty = await run(root, ["--bail=1", "--preload", join(ROOT, "tests/shape/emptied.ts"), `./${test}`], { BIONIC_TEST_EMPTIED: folder, BIONIC_TEST_ROOT: root });
     if (empty.code === 0) continue;
@@ -85,7 +93,8 @@ async function faultOf(root: string, part: string, own: readonly Source[], tests
   return `${part}: its tests pass when it does nothing: ${tests.join(", ")}`;
 }
 
-export const faults = (root: string): Promise<readonly string[]> => reading(root, async ({ sources, program }) => {
+export const faults = (root: string): Promise<readonly string[]> => reading(root, async (tree) => {
+  const { sources, program } = tree;
   const byPath = new Map(sources.map((source) => [source.path, source]));
   /** A file, and the files it reaches by its imports. What is not followed is among them, and nothing behind it. */
   const reached = (path: string, follows: (path: string) => boolean): readonly string[] => {
@@ -96,12 +105,17 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
     }
     return [...all];
   };
+  // What the tests start, and not what the program does: a test of the system folder starts what that folder is there to start.
+  const around = sources.filter(({ path }) => path !== FENCE && /^(?:tests|tools)\//.test(path));
+  const flow = new Flow(tree, around);
+  const starts = new Set<string>();
+  for (const source of around) if (await startsAShell(flow, source)) starts.add(source.path);
   const tests = sources
-    .filter((source) => source.path.startsWith("tests/") && source.path.endsWith(".test.ts") && !source.path.startsWith("tests/shape/") && !startsAShell(source))
-    .filter(({ path }) => !reached(path, () => true).some((one) => OF_THE_SHELL.includes(one)))
+    .filter((source) => source.path.startsWith("tests/") && source.path.endsWith(".test.ts") && !source.path.startsWith("tests/shape/"))
+    .filter(({ path }) => !reached(path, () => true).some((one) => OF_THE_SHELL.includes(one) || starts.has(one)))
     .map(({ path }) => ({ path, of: subjectOf(reached(path, (one) => one.startsWith("tests/"))) }));
   const asked = PARTS.flatMap((part) => {
-    const own = program.filter((source) => source.path.startsWith(`${PROGRAM}${part}/`) && bodiesOf(source).length > 0);
+    const own = program.filter((source) => standsIn(source, [`${part}/`]) && bodiesOf(source).length > 0);
     return own.length === 0 ? [] : [{ part, own, tests: tests.filter(({ of }) => of === part).map(({ path }) => path) }];
   });
   if (asked.length === 0) throw new Error(`${root}: no part of the program has a function`);
