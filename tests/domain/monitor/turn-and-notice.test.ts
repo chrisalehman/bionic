@@ -2,8 +2,8 @@
 // what one pass asks for and sends, and the places of the shell these rules carry.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { parseId } from "../../../payload/ts/core/ids.ts";
-import { maskPage } from "../../../payload/ts/core/mask.ts";
+import { parseId, type RunName } from "../../../payload/ts/core/ids.ts";
+import { type MaskedText, maskPage } from "../../../payload/ts/core/mask.ts";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import type { Timestamp } from "../../../payload/ts/core/time.ts";
 import {
@@ -41,12 +41,12 @@ const BETWEEN: SessionTurn = { turn: null, lastSign: ago(9 * HOUR), longestCall:
 const inTurn = (lastSign: number | null, longestCall: number | null = null): SessionTurn => ({ turn: 4, lastSign: lastSign === null ? null : ago(lastSign), longestCall });
 
 const WORDS = "Which of the two branches is merged first?";
-const question = (held: number, { about = "D3", words = WORDS, holds = [] as readonly string[] } = {}): WaitingQuestion =>
+const question = (held: number, { about = "D3", words = WORDS, holds = [] }: { readonly about?: string; readonly words?: string; readonly holds?: readonly string[] } = {}): WaitingQuestion =>
   ({ question: valueOf(parseId("open-question", about)), words, at: ago(held), holds });
 const asked = (before: number, about = "D3", failure: string | null = null) => sent(before, `question ${about}`, failure);
 
 const TOPIC = digestOf("a topic");
-const SETTINGS: NonNullable<Pass<Says>["to"]> = { topicFile: "/h/.claude/cron.env" as never, topicName: "TOPIC", titlePrefix: "bionic", reader: { is: "confirmed", topic: TOPIC } };
+const SETTINGS: NonNullable<Pass<Says>["to"]> = { topicFile: "/h/.claude/cron.env", topicName: "TOPIC", titlePrefix: "bionic", reader: { is: "confirmed", topic: TOPIC } };
 const pass = (more: Partial<Omit<Pass<Says>, "run">> & { readonly told?: Pass<Says>["run"]["pendingActionsTold"]; readonly sent?: Pass<Says>["run"]["notifications"] }): Pass<Says> => {
   const { told: pendingActionsTold = [], sent: notifications = [], ...rest } = more;
   return { now: NOW, session: BETWEEN, requestedAt: null, actions: [], questions: [], waitsOnlyOnThePrincipal: false, repeats: [], to: SETTINGS, run: { run: RUN, pendingActionsTold, notifications }, ...rest };
@@ -276,15 +276,15 @@ test("the two other notifications go where the principal set them up, and a perm
   expect([permissionPromptNotification(prompt, null), finishedRunNotification(finished, null), permissionPromptNotification({ questions: [] }, SETTINGS)]).toEqual([null, null, null]);
 });
 
-test("a text that nothing was covered in cannot be a fact of a notification", () => {
-  const open = notifies({
-    name: "open-text", decides: "", appliesTo: "monitor",
-    // @ts-expect-error a plain text may hold a secret, so the compiler refuses it
-    decide: (text: string) => ({ text }),
-  });
-  const covered = notifies({ name: "covered-text", decides: "", appliesTo: "monitor", decide: (text: string) => ({ text: maskPage(text) }) });
-  const facts: readonly unknown[] = [open.consult("a")?.facts, covered.consult("someone@example.org")?.facts];
-  expect(facts).toEqual([{ text: "a" }, { text: maskPage("someone@example.org") }]);
+/** Whether the first may stand wherever the second is asked. */
+type Fits<A, B> = [A] extends [B] ? true : false;
+/** What a rule of a notification may give as its facts. */
+type NoticeFacts = NonNullable<ReturnType<Parameters<typeof notifies>[0]["decide"]>>;
+test("a text that nothing was covered in cannot be a fact of a notification, alone or in a list", () => {
+  const open: Fits<{ readonly text: string }, NoticeFacts> = false;
+  const openInAList: Fits<{ readonly texts: readonly string[] }, NoticeFacts> = false;
+  const covered: Fits<{ readonly text: MaskedText; readonly texts: readonly MaskedText[]; readonly run: RunName; readonly count: number }, NoticeFacts> = true;
+  expect([open, openInAList, covered]).toEqual([false, false, true]);
 });
 
 // ---- the places of the shell
@@ -306,5 +306,6 @@ describe("the places of the shell", () => {
 
 test("every rule of this part has its cases, and is among the module's", () => {
   expect([...tried].toSorted()).toEqual(turnAndNoticeRules.map(({ name }) => name).toSorted());
-  expect(rules.map(({ name }) => name)).toEqual(expect.arrayContaining(turnAndNoticeRules.map(({ name }) => name)));
+  const names = new Set<string>(rules.map(({ name }) => name));
+  expect(turnAndNoticeRules.filter(({ name }) => !names.has(name))).toEqual([]);
 });
