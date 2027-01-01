@@ -2,12 +2,13 @@
 // outside any guard round the agent's shell. So its hooks and its file-system monitor are switched off, and where its own settings
 // name a program nothing is started: a filter switched off would change what a checkout writes. The settings of the person's own, which
 // stand outside the repository, are read as git reads them.
-import { existsSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import type { RawText } from "../core/calls.ts";
 import { type Id, type OwnedPath, parseId } from "../core/ids.ts";
+import type { MaskedText } from "../core/mask.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { locate, type NotOwned } from "./owned.ts";
+import { holdsGit } from "./paths.ts";
 import { type Deadline, type NoAnswer, type NotRun, start } from "./start.ts";
 
 /** A commit by its whole id. */
@@ -135,8 +136,8 @@ export const COMMANDS = {
   /** It is never forced: git refuses one that holds uncommitted work. */
   removeWorktree: (folder: string, { at }: { readonly at: OwnedPath }) => command(folder, (place) => ["worktree", "remove", place], nothing, { at }),
 
-  /** Merges a commit into what is checked out, with a commit of its own. git gives one code for a merge that stopped on a conflict and for some it never began, so both are refusals: the first stays as it is, and its conflicts stand in the status. */
-  merge: (folder: string, { commit, message }: { readonly commit: Commit; readonly message: string }) =>
+  /** Merges a commit into what is checked out, with a commit of its own, whose message goes to the host with the branch and so is masked. git gives one code for a merge that stopped on a conflict and for some it never began, so both are refusals: the first stays as it is, and its conflicts stand in the status. */
+  merge: (folder: string, { commit, message }: { readonly commit: Commit; readonly message: MaskedText }) =>
     command(folder, ["merge", "--no-ff", "--quiet", "-m", message, commit], nothing),
 
   /** Commits a merge that stopped, with these files as they stand now. */
@@ -290,7 +291,10 @@ async function namesNone(folder: string, asked: Pick<GitCommand<unknown>, "enter
   seen.add(top.value);
   const nested = await run(COMMANDS.nested(top.value), "", deadline);
   if (!nested.ok) return nested;
-  for (const path of nested.value.map((one) => join(top.value, one)).filter((one) => existsSync(join(one, ".git")))) {
+  for (const path of nested.value.map((one) => join(top.value, one))) {
+    const filled = holdsGit(path);
+    if (!filled.ok) return failed({ why: "not-started", code: filled.error.code });
+    if (!filled.value) continue;
     const clear = await namesNone(path, asked, deadline, seen);
     if (!clear.ok) return clear;
   }

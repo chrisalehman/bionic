@@ -1,0 +1,6 @@
+
+{"format":"consents","version":1,"at":"2027-01-04T09:41:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0012","override":null,"consent":"c-0001","action":"update","object":"bionic 3.0.1","direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}
+
+{"format":"consents","version":1,"at":"2027-01-04T09:41:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":null,"override":null,"consent":"c-0002","action":"update","object":"bionic 3.0.2","direction":{"how":"typed-command","said":"/bionic:approve plan"}}
+
+{"format":"consents","version":1,"at":"2027-01-04T09:41:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0063","override":{"rules":["no-force-push","landing-is-checked"],"action":{"kind":"shell-command","digest":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"},"facts":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"},"consent":"c-0003","action":"remove","object":"bionic","direction":{"how":"waiting-reply","reply":"r-0007","said":"remove"}}

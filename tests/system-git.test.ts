@@ -7,6 +7,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fixedName, type OwnedPath } from "../payload/ts/core/ids.ts";
+import { maskCommand } from "../payload/ts/core/mask.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { askGit, COMMANDS, type Commit, type GitCommand, type NotAnswered, type ProgramKind } from "../payload/ts/system/git.ts";
 import { worktreesFolder } from "../payload/ts/system/owned.ts";
@@ -86,10 +87,10 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     remoteAddress: [[COMMANDS.remoteAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.remoteAddress(clone, { remote: "none" }), null]],
     worktrees: [[COMMANDS.worktrees(clone), [{ path: clone, commit: main, branch: "main" }, { path: folder("behind"), commit: first, branch: "behind" }, { path: folder("gone"), commit: first, branch: "gone" }]]],
     addWorktree: [[COMMANDS.addWorktree(clone, { at: place("landing"), branch: null, commit: main }), null]],
-    merge: [[COMMANDS.merge(landing, { commit: task, message: "a landing" }), null], [COMMANDS.merge(landing, { commit: clash, message: "a landing that stops" }), STOPPED]],
+    merge: [[COMMANDS.merge(landing, { commit: task, message: maskCommand({ raw: "a landing" }) }), null], [COMMANDS.merge(landing, { commit: clash, message: maskCommand({ raw: "a landing that stops" }) }), STOPPED]],
     abandonMerge: [[COMMANDS.abandonMerge(clone, { at: place("landing") }), null]],
     commitMerge: [
-      [COMMANDS.merge(landing, { commit: clash, message: "a landing that stops" }), STOPPED],
+      [COMMANDS.merge(landing, { commit: clash, message: maskCommand({ raw: "a landing that stops" }) }), STOPPED],
       [COMMANDS.commitMerge(landing, { files: ["a.txt"] }), null, () => { writeFileSync(join(landing, "a.txt"), "settled\n"); }],
     ],
     moveBranch: [[COMMANDS.moveBranch(clone, { branch: "side", from: first, to: main }), null]],
@@ -367,7 +368,7 @@ describe("GIT-CHILD", () => {
     // What stands for the host is no `bare` here, since nothing may be reached by it.
     appendFileSync(join(one.clone, ".git/config"), `[extensions]\n\tpartialClone = far\n[remote "far"]\n\tpromisor = true\n\turl = "ext::${address} .invalid"\n[protocol "ext"]\n\tallow = always\n`);
     const missing = commitNamed("1".repeat(40));
-    expect(await ask(COMMANDS.merge(one.clone, { commit: missing, message: "a" }))).toMatchObject(failed({ why: "refused" }));
+    expect(await ask(COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }))).toMatchObject(failed({ why: "refused" }));
     expect(ran()).toEqual([]);
     spawnSync("git", ["merge", missing], { cwd: one.clone, env: { PATH, HOME: fresh() } });
     expect(ran()).toEqual(["address"]);
@@ -414,7 +415,7 @@ describe("LIST", () => {
     const { clone, folder, place, main, clash } = repository();
     const landing = folder("landing");
     await ask(COMMANDS.addWorktree(clone, { at: place("landing"), branch: null, commit: main }));
-    const merge = COMMANDS.merge(landing, { commit: clash, message: "a landing" });
+    const merge = COMMANDS.merge(landing, { commit: clash, message: maskCommand({ raw: "a landing" }) });
     expect(await ask(merge)).toEqual(failed({ why: "refused", code: 1, said: { raw: "" } }));
     expect(await ask(COMMANDS.status(landing))).toEqual(succeeded([{ path: "a.txt", state: "conflict" }]));
     expect(await ask(COMMANDS.abandonMerge(clone, { at: place("landing") }))).toEqual(succeeded(null));

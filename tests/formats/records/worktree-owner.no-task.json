@@ -1,0 +1,16 @@
+{
+  "format": "worktree-owner",
+  "version": 1,
+  "at": "2027-01-04T09:41:00Z",
+  "core": {
+    "pid": 4211,
+    "startedAt": "2027-01-04T09:00:02Z"
+  },
+  "session": "0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11",
+  "run": "wave-02-payments",
+  "task": null,
+  "agentCall": null,
+  "path": "/home/sample/shop/.worktrees/try-out",
+  "branch": "wt/try-out",
+  "base": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5"
+}

@@ -1,0 +1,133 @@
+# The names of a call's environment that a recording keeps, each with its reason, a tab between. Every other name is dropped, and a
+# making is refused when the value of a dropped one stands in what it recorded. A name that may hold a secret is never put here.
+HOME	The programs of the system and the shell find their files by it.
+PATH	The programs of the system and the shell find their files by it.
+PWD	The programs of the system and the shell find their files by it.
+OLDPWD	The programs of the system and the shell find their files by it.
+TMPDIR	The programs of the system and the shell find their files by it.
+TMPPREFIX	The programs of the system and the shell find their files by it.
+USER	The account's name, which the system's programs read.
+LOGNAME	The account's name, which the system's programs read.
+SHELL	Setup asks it which shell's file to write.
+TERM	The form of what the system's programs print goes by it.
+LANG	The form of what the system's programs print goes by it.
+LC_ALL	The form of what the system's programs print goes by it.
+LC_CTYPE	The form of what the system's programs print goes by it.
+TZ	The form of what the system's programs print goes by it.
+SHLVL	Bash counts in it how deep it was started.
+BASH_ENV	Bash reads the file it names before the script.
+PS4	Bash puts it before each line of a trace.
+BASH_FUNC_co_fn%%	A function a test puts in place of the shell's own: the answer is that function's too.
+BASH_FUNC_keep%%	A function a test puts in place of the shell's own: the answer is that function's too.
+BASH_FUNC_owed_mark_sent%%	A function a test puts in place of the shell's own: the answer is that function's too.
+BASH_FUNC_sc_deadline%%	A function a test puts in place of the shell's own: the answer is that function's too.
+GIT_AUTHOR_NAME	Git writes it in a commit, and so the name of the commit goes by it.
+GIT_AUTHOR_EMAIL	Git writes it in a commit, and so the name of the commit goes by it.
+GIT_AUTHOR_DATE	Git writes it in a commit, and so the name of the commit goes by it.
+GIT_COMMITTER_NAME	Git writes it in a commit, and so the name of the commit goes by it.
+GIT_COMMITTER_EMAIL	Git writes it in a commit, and so the name of the commit goes by it.
+GIT_COMMITTER_DATE	Git writes it in a commit, and so the name of the commit goes by it.
+GIT_CONFIG_GLOBAL	Git's own settings come from it.
+GIT_CONFIG_SYSTEM	Git's own settings come from it.
+GIT_CONFIG_NOSYSTEM	Git's own settings come from it.
+GIT_CONFIG_COUNT	Git's own settings come from it.
+GIT_CONFIG_KEY_0	Git's own settings come from it.
+GIT_CONFIG_VALUE_0	Git's own settings come from it.
+GIT_CONFIG_KEY_1	Git's own settings come from it.
+GIT_CONFIG_VALUE_1	Git's own settings come from it.
+GIT_CONFIG_KEY_2	Git's own settings come from it.
+GIT_CONFIG_VALUE_2	Git's own settings come from it.
+GIT_CONFIG_KEY_3	Git's own settings come from it.
+GIT_CONFIG_VALUE_3	Git's own settings come from it.
+GIT_CONFIG_KEY_4	Git's own settings come from it.
+GIT_CONFIG_VALUE_4	Git's own settings come from it.
+GIT_CONFIG_KEY_5	Git's own settings come from it.
+GIT_CONFIG_VALUE_5	Git's own settings come from it.
+GIT_CONFIG_KEY_6	Git's own settings come from it.
+GIT_CONFIG_VALUE_6	Git's own settings come from it.
+GIT_CONFIG_KEY_7	Git's own settings come from it.
+GIT_CONFIG_VALUE_7	Git's own settings come from it.
+GIT_CEILING_DIRECTORIES	Git looks for a repository no higher than it says.
+GIT_INDEX_FILE	Git reads and writes its index there.
+GIT_ALLOW_PROTOCOL	Git reaches a remote by these ways alone.
+GIT_TERMINAL_PROMPT	Git asks nothing at the terminal when it is 0.
+GIT_NO_REPLACE_OBJECTS	Git then takes no object for another.
+CLAUDE_CODE_SESSION_ID	The shell reads it: the session the call belongs to.
+CLAUDE_CONFIG_DIR	The shell reads it: Claude Code's folder.
+CLAUDE_PROJECT_DIR	The shell reads it: the project.
+CLAUDE_PLUGIN_ROOT	The shell reads it: the plugin's folder.
+BIONIC_PLUGIN_ROOT	The shell reads it: the plugin's folder.
+CLAUDECODE	The shell reads it: a 1 says that the orchestrator asks, and not the person.
+BASH_MAX_TIMEOUT_MS	The shell reads it: the longest time a shell call may take.
+BIONIC_CLAUDE_HOME	The shell reads it: where Claude Code's settings and the list of plugins stand.
+BIONIC_PLUGINS_DIR	The shell reads it: where Claude Code's settings and the list of plugins stand.
+BIONIC_INSTALLED_PLUGINS_FILE	The shell reads it: where Claude Code's settings and the list of plugins stand.
+BIONIC_KNOWN_MARKETPLACES_FILE	The shell reads it: where Claude Code's settings and the list of plugins stand.
+BIONIC_PLUGIN_LIST_CMD	The shell reads it: the command that lists the plugins.
+BIONIC_LIB	The shell reads it: where its library stands, or which part of it is asked for.
+BIONIC_LIB_DIR	The shell reads it: where its library stands, or which part of it is asked for.
+BIONIC_LIB_WANT	The shell reads it: where its library stands, or which part of it is asked for.
+BIONIC_SHELL_RC	The shell reads it: the person's own start file, which setup writes in.
+BIONIC_ROOT	The shell reads it: what one of its scripts found out and hands to the next.
+BIONIC_SID	The shell reads it: what one of its scripts found out and hands to the next.
+BIONIC_INPUT	The shell reads it: what one of its scripts found out and hands to the next.
+BIONIC_ENGAGED	The shell reads it: what one of its scripts found out and hands to the next.
+BIONIC_BOUND_PLAN	The shell reads it: what one of its scripts found out and hands to the next.
+BIONIC_CONTEXT_WANT_RUN	The shell reads it: what one of its scripts found out and hands to the next.
+BIONIC_ENDED_ID	The shell reads it: what one of its scripts found out and hands to the next.
+BIONIC_HELD	The shell reads it: what one of its scripts found out and hands to the next.
+BIONIC_NOT_ADMITTED	The shell reads it: what one of its scripts found out and hands to the next.
+BIONIC_TEST_PROGRESS	The shell reads it: what one of its scripts found out and hands to the next.
+BIONIC_NOW_EPOCH	The shell reads it: the time it goes by.
+BIONIC_NOW_FILE	The shell reads it: the time it goes by.
+BIONIC_PROBE_BUSY_CORES	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_PROBE_CORES	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_PROBE_LOAD_1M	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_PROBE_USED_PCT	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_PROBE_FREE_PCT	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_PROBE_DISK_FREE_KB	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_PROBE_TREE_KB	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_PROBE_CASE_BLIND	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_PROBE_CGROUP	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_PROBE_PROC	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_BUSY_DIR	The shell reads it: a reading of the machine, in place of the machine's own.
+BIONIC_GATE_DIR	The shell reads it: the gate that heavy commands wait at, and who stands there.
+BIONIC_GATE_ADMIT	The shell reads it: the gate that heavy commands wait at, and who stands there.
+BIONIC_GATE_AGENT	The shell reads it: the gate that heavy commands wait at, and who stands there.
+BIONIC_GATE_KEEP	The shell reads it: the gate that heavy commands wait at, and who stands there.
+BIONIC_GATE_LANDING	The shell reads it: the gate that heavy commands wait at, and who stands there.
+BIONIC_GATE_LOCK_TRIES	The shell reads it: the gate that heavy commands wait at, and who stands there.
+BIONIC_GATE_MARK	The shell reads it: the gate that heavy commands wait at, and who stands there.
+BIONIC_GATE_POLL	The shell reads it: the gate that heavy commands wait at, and who stands there.
+BIONIC_GATE_RUN	The shell reads it: the gate that heavy commands wait at, and who stands there.
+BIONIC_DEADLINE_S	The shell reads it: how long something may take, or how often it looks.
+BIONIC_DOCTOR_PROBE_SECONDS	The shell reads it: how long something may take, or how often it looks.
+BIONIC_LINE_HAND_WAIT	The shell reads it: how long something may take, or how often it looks.
+BIONIC_LINE_POLL	The shell reads it: how long something may take, or how often it looks.
+BIONIC_LINE_SUITE_BAR	The shell reads it: how long something may take, or how often it looks.
+BIONIC_RUN_POLL	The shell reads it: how long something may take, or how often it looks.
+BIONIC_SETTLE_MAX_WAIT	The shell reads it: how long something may take, or how often it looks.
+BIONIC_SWEEP_BOUND_SECONDS	The shell reads it: how long something may take, or how often it looks.
+BIONIC_WATCH_PASS_LIMIT	The shell reads it: how long something may take, or how often it looks.
+BIONIC_WATCH_WITNESS_POLL	The shell reads it: how long something may take, or how often it looks.
+BIONIC_CO_PAUSE_AFTER_WIPE	The shell reads it: it stops there until the test has looked.
+BIONIC_LINE_PAUSE_BEFORE_PUBLISH	The shell reads it: it stops there until the test has looked.
+BIONIC_WATCH_FACTS	The shell reads it: what the watcher hands to the pass it starts.
+BIONIC_WATCH_LOOK	The shell reads it: what the watcher hands to the pass it starts.
+BIONIC_WATCH_OWED	The shell reads it: what the watcher hands to the pass it starts.
+BIONIC_DOCTOR_ONLY	The shell reads it: which part of the doctor runs, and how long a start takes.
+BIONIC_DOCTOR_START_MS	The shell reads it: which part of the doctor runs, and how long a start takes.
+BIONIC_DRY_STEP	The shell reads it: the act whose standing leave is asked for, which is not done.
+BIONIC_NOTIFY	The shell reads it: whether the person is notified.
+BIONIC_REFUSE_STRICT	The shell reads it: how a refusal is worded, and whether its words are held to a form.
+BIONIC_WALL_VERBOSE	The shell reads it: how a refusal is worded, and whether its words are held to a form.
+BIONIC_COUNT	The shell reads it: where it notes each piece of work, for a test to count.
+RUN_LOG	The shell reads it: the run's log and the time and use of an event in it.
+LOG_AT	The shell reads it: the run's log and the time and use of an event in it.
+LOG_USE	The shell reads it: the run's log and the time and use of an event in it.
+BIONIC_CHECK_BASE	The shell hands it to a project's own check, which may start a door.
+BIONIC_CHECK_HEAD	The shell hands it to a project's own check, which may start a door.
+BIONIC_CHECK_PROJECT	The shell hands it to a project's own check, which may start a door.
+BIONIC_CHECK_RELEASE	The shell hands it to a project's own check, which may start a door.
+BIONIC_CHECK_TREE	The shell hands it to a project's own check, which may start a door.
+CL_REASON	A long reason that a test puts together and then gives to the door, so it stands in the door's input.

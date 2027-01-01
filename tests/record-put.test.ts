@@ -1,7 +1,7 @@
 // A whole recording is put in the project's own folder, and one that did not end is not.
 import "./preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { COMMIT, copy, first, recordTwice, repository, start, TMP, unlock } from "./record/recordings.ts";
 
@@ -23,7 +23,7 @@ describe("PUT", () => {
 
   test("one that did not end is refused and changes nothing", () => {
     const broken = copy("broken");
-    rmSync(join(broken, "commit"));
+    unlinkSync(join(broken, "commit"));
     const heard = start(tools, ["put", broken]);
     expect(heard.rc).toBe(1);
     expect(existsSync(join(at, "commit"))).toBe(true);

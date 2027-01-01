@@ -1,0 +1,28 @@
+# Why each kind of file the store keeps must outlast the core's process, which the harness may end and start again at any moment. A kind
+# with no such reason is not kept: it is a value in memory.
+#   format  the format's name, as its module in payload/ts/formats/ gives it. Each has one line.
+#   reason  what is lost, or done twice, where the kind is gone.
+# A tab stands between the columns.
+run-record	A run goes on through many processes and sessions; what was approved, decided and landed in it stands nowhere else.
+run-begun	Another session may begin the same plan's run at the same moment, and every later core must find which plan and project the run is of.
+close-out-call	A second call, from any session, must find that a close-out is under way and whether the core that runs it still lives.
+document-copy	What was approved is compared with what the document holds now, which may be many sessions later.
+session-record	A core that is started again in the middle of a session must know the session's plan, its agents and what the harness reported.
+tool-call	The event before a call and the call reach the core apart, and the core may be started again between the two.
+tool-call-claim	A call that reaches a core again after the first one ended must not do its work a second time.
+agent-join	Two agents may look for one agent entry at the same moment, and the answer must hold after the core that gave it is gone.
+worktree-owner	A worktree stands after the session that made it has ended, and only its owner may write in it.
+test-runs	A landing in a later process, or in another session, counts on a test run made before it.
+override-use	An override lets one action go on once, and a core started again must not let it go on a second time.
+reply-use	A reply of the principal's counts once, whichever session's core reads it again.
+stop-request-use	The orchestrator's word lets an agent that is on no agent list be stopped once, and a core started again must not let it stop a second one.
+consents	A yes that belongs to no run has no run's record to stand in, and is used by a later call.
+consent-use	A consent lets one action be done once, across every session of the project.
+rendered-document	An agent or a person reads it by its path after the call that made it has answered.
+monitor-pass	A person who asks whether the monitor runs may ask where no core is there to answer.
+turn-request	The monitor is in the core and what starts the turn is in the harness: the file is the one thing both reach.
+admission-record	Every session on the machine shares its slots, and a slot stays taken where the core that asked for it ends.
+cores-in-use	A measurement takes seconds, so a core that has just started and every other session use the last one.
+measured-costs	What a piece of work uses is known only once it has run, and every later promise of cores, in any session, is worked out from it.
+machine-settings	The principal sets them once for the machine.
+live-session	Other sessions must tell whether a session still lives, which it cannot answer for itself once it is dead.

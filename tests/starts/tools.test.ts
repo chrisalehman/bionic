@@ -7,10 +7,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RawText } from "../../payload/ts/core/calls.ts";
-import type { OwningFolder } from "../../payload/ts/core/ids.ts";
+import type { MaskedText } from "../../payload/ts/core/mask.ts";
 import { failed } from "../../payload/ts/core/result.ts";
 import type { FactValue } from "../../payload/ts/core/rule.ts";
 import { askHost, COMMANDS, type GhCommand, type NotAnswered } from "../../payload/ts/system/gh.ts";
+import { COMMANDS as GIT } from "../../payload/ts/system/git.ts";
+import { homeStore } from "../../payload/ts/system/owned.ts";
 import { ownIds, readProcesses, type Unlisted } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import { type Ran, start } from "../../payload/ts/system/start.ts";
@@ -26,13 +28,13 @@ afterEach(() => {
   delete process.env["CLAUDE_PROJECT_DIR"];
 });
 
-/** A way to start a process, in any file but the one that does. The translated program's own kit is left out: the core has no part in its starts. */
+/** A way to start a process, in any file but the one that does. */
 const STARTS = /["'`](?:node:)?(?:child_process|cluster|worker_threads)["'`]|\bbun:ffi\b|\bBun\s*\.\s*(?:spawn\w*|\$)|["'`]bun["'`]|\.execve\b/;
 /** The programs the one function can be made to start: each place a program stands in it. */
 const programs = (text: string): readonly string[] => [...text.matchAll(/\bat: ([^,;}]+)[,;}]/g)].map(([, one = ""]) => one.trim()).filter((one) => one !== "string");
 
 function faults(files: ReadonlyMap<string, string>): readonly string[] {
-  const found = [...files].filter(([path, text]) => path !== START && !path.startsWith("payload/ts/kit/") && STARTS.test(text)).map(([path]) => `${path}: starts a process of its own`);
+  const found = [...files].filter(([path, text]) => path !== START && STARTS.test(text)).map(([path]) => `${path}: starts a process of its own`);
   const one = files.get(START) ?? "";
   const places = [...one.matchAll(/\bspawn\w*/g)].length;
   if (!one.includes('\nimport { spawn } from "node:child_process";\n') || places !== 2 || [...one.matchAll(new RegExp(STARTS, "g"))].length !== 1) found.push(`${START}: starts a process in more than its one place`);
@@ -69,7 +71,10 @@ describe("TOOLS", () => {
     for (const tool of ["awk", "sed", "grep", "tr", "jq", "perl", "ps", "cat", "sh", "gh"]) writeFileSync(join(bin, tool), `#!/bin/sh\n: > '${witnesses}/${tool}'\n`, { mode: 0o755 });
     process.env["PATH"] = `${bin}:${PATH}`;
     const home = fresh();
-    const folder = { owner: JSON.parse(JSON.stringify({ kind: "test", path: home })) as OwningFolder, names: [] };
+    writeFileSync(join(home, ".claude.json"), "{}");
+    const store = homeStore(home);
+    if (!store.ok) throw new Error(`no store: ${store.error.why}`);
+    const folder = { owner: store.value, names: [] };
     const { program } = ghStandIn([{ to: ["pr", "list"], out: "[]" }]);
 
     expect(await askHost({ program, folder, account: null }, COMMANDS.findPullRequest({ host: "host.invalid", owner: "a", name: "b" }, { head: "c", base: "main" }), deadlineIn(20_000))).toEqual({ ok: true, value: null });
@@ -146,6 +151,20 @@ describe("PRINTED", () => {
     expectTypeOf<string>().toExtend<FactValue>();
     expectTypeOf<Ran["out"] | Ran["err"]>().not.toExtend<FactValue>();
     expectTypeOf<Ran["out"] | Ran["err"]>().not.toExtend<string>();
+  });
+
+  test("what the host and its readers are given in words is masked text, and text as it was written is refused by type", () => {
+    type Opened = Parameters<typeof COMMANDS.openPullRequest>[1];
+    expectTypeOf<Opened["title"]>().toEqualTypeOf<MaskedText>();
+    expectTypeOf<Opened["body"]>().toEqualTypeOf<MaskedText>();
+    // A merge's message leaves with the branch that is pushed.
+    type Merged = Parameters<typeof GIT.merge>[1];
+    expectTypeOf<Merged["message"]>().toEqualTypeOf<MaskedText>();
+    // The planted case: a call with unmasked words, or with a program's output, fits neither command.
+    expectTypeOf<Omit<Opened, "title"> & { readonly title: string }>().not.toExtend<Opened>();
+    expectTypeOf<Omit<Opened, "body"> & { readonly body: string }>().not.toExtend<Opened>();
+    expectTypeOf<Omit<Opened, "body"> & { readonly body: RawText }>().not.toExtend<Opened>();
+    expectTypeOf<Omit<Merged, "message"> & { readonly message: string }>().not.toExtend<Merged>();
   });
 });
 

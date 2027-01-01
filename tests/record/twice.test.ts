@@ -2,7 +2,7 @@
 import "../preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { calls, COMMIT, content, copy, first, type Heard, lines, put, RECORD, record, recordTwice, replace, repository, second, start, TMP, unlock } from "./recordings.ts";
@@ -106,7 +106,7 @@ describe("TWICE", () => {
     const held = (a: string, b: string): Heard => {
       const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, join(RECORD, "finish.pl"), "same", a, b, list], { encoding: "utf8" });
       expect(heard.stderr).toBe("");
-      expect(heard.stdout).toMatch(/^log: 14 calls, /m);
+      expect(heard.stdout).toMatch(new RegExp(`^log: ${calls(first, "log").length} calls, `, "m"));
       return { rc: heard.status ?? -1, out: heard.stdout, err: heard.stderr };
     };
     const one = given("one", 2, "cbkfjl\n");
@@ -133,7 +133,7 @@ describe("TWICE", () => {
     const held = (a: string, b: string): string => {
       const heard = spawnSync("/usr/bin/perl", [`-I${RECORD}`, join(RECORD, "finish.pl"), "same", a, b, list], { encoding: "utf8" });
       expect(heard.stderr).toBe("");
-      expect(heard.stdout).toMatch(/^log: 14 calls, /m);
+      expect(heard.stdout).toMatch(new RegExp(`^log: ${calls(first, "log").length} calls, `, "m"));
       return /^log call .*$/m.exec(heard.stdout)?.[0] ?? "";
     };
     const [x, y] = ["a12247d578dbcaea6fd89db4fb65124136e57939", "a73970e09d5314b4ac1e203daf4e0d6e82c67947"] as const;
@@ -295,7 +295,7 @@ describe("TWICE", () => {
     try {
       heard = same(first, record("borrowed", join(repo, "tools/record"), ["log.test.sh"]));
     } finally {
-      if (existsSync(own)) { open(own); rmSync(own, { recursive: true }); }
+      if (existsSync(own)) { open(own); renameSync(own, join(TMP, "made-anew")); }
       renameSync(aside, own);
     }
     expect({ rc: heard.rc, out: heard.rc === 0 ? "" : heard.out }).toEqual({ rc: 0, out: "" });

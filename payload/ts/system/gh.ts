@@ -1,13 +1,12 @@
 // gh, the code host's command line tool, by a closed list of commands. gh runs git itself when it stands in a repository, under
 // settings an agent can write, so it is started in a folder of bionic's own that lies in none, and what it would have read from
 // the repository goes to it as arguments.
-import { lstat, mkdir, realpath } from "node:fs";
-import { dirname, join } from "node:path";
-import { promisify } from "node:util";
 import type { RawText } from "../core/calls.ts";
 import type { OwnedPath } from "../core/ids.ts";
+import type { MaskedText } from "../core/mask.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { codeOf } from "./paths.ts";
+import { makeFolder } from "./files.ts";
+import { repositoryOver } from "./paths.ts";
 import { type Deadline, type GhProgram, type NoAnswer, type NotRun, start } from "./start.ts";
 
 /** The host a token of the project's account is for. gh is asked for one of this host, and sends it to no other. */
@@ -65,7 +64,8 @@ export const COMMANDS = {
       return first === undefined ? null : pullRequestAt(member(first, "url"));
     }),
 
-  openPullRequest: (repository: Repository, { head, base, title, body, draft }: { readonly head: string; readonly base: string; readonly title: string; readonly body: string; readonly draft: boolean }) =>
+  /** Its words go to the host, where others read them, so each is masked first. */
+  openPullRequest: (repository: Repository, { head, base, title, body, draft }: { readonly head: string; readonly base: string; readonly title: MaskedText; readonly body: MaskedText; readonly draft: boolean }) =>
     command(repository, ["pr", "create", "--head", head, "--base", base, "--title", title, "--body", body, ...(draft ? ["--draft"] : [])], (out) =>
       pullRequestAt(out.raw.split("\n").findLast((line) => /^https?:\/\//.test(line)))),
 
@@ -109,6 +109,7 @@ export type NotAnswered =
   | NotRun | NoAnswer
   /** Nothing was started: this folder, or one above it, holds a git directory. */
   | { readonly why: "in-a-repository"; readonly folder: string }
+  /** Nothing was started: this folder is not there and cannot be made or seen, by the system's name for the reason, or is not bionic's, by why. */
   | { readonly why: "folder-unread"; readonly folder: string; readonly code: string }
   /** The project names an account, and nothing was started in its name: gh has no token for it, or its token is for no such host. */
   | { readonly why: "no-token"; readonly account: string; readonly said: RawText }
@@ -154,32 +155,11 @@ async function run(gh: Gh, tokens: GhProgram["tokens"], words: readonly string[]
   return code === 0 ? succeeded(out) : failed({ why: "refused", code, said: { raw: err.raw.trim() } });
 }
 
-/** The folder, made where it is not there, once it is known to lie in no repository. */
-async function outsideRepositories({ owner, names }: OwnedPath): Promise<Result<string, NotAnswered>> {
-  let folder = join(owner.path, ...names);
-  try {
-    await promisify(mkdir)(folder, { recursive: true, mode: 0o700 });
-    const real = await promisify(realpath)(folder);
-    for (folder = real; ; folder = dirname(folder)) {
-      if (await holdsGit(folder)) return failed({ why: "in-a-repository", folder });
-      if (folder === dirname(folder)) return succeeded(real);
-    }
-  } catch (error) {
-    return failed({ why: "folder-unread", folder, code: String(codeOf(error)) });
-  }
-}
-
-/** Whether git, standing here, would take this folder for a repository's: by its git directory, or as one itself, which needs no `.git`. */
-async function holdsGit(folder: string): Promise<boolean> {
-  if (await stands(join(folder, ".git"))) return true;
-  return (await stands(join(folder, "HEAD"))) && (await stands(join(folder, "objects"))) && (await stands(join(folder, "refs")));
-}
-async function stands(path: string): Promise<boolean> {
-  try {
-    await promisify(lstat)(path);
-    return true;
-  } catch (error) {
-    if (codeOf(error) === "ENOENT") return false;
-    throw error;
-  }
+/** The folder, proved and made where it is not there, once it is known to lie in no repository. */
+async function outsideRepositories(at: OwnedPath): Promise<Result<string, NotAnswered>> {
+  const made = await makeFolder(at);
+  if (!made.ok) return failed({ why: "folder-unread", folder: made.error.path, code: "why" in made.error ? made.error.code ?? made.error.why : made.error.code });
+  const over = repositoryOver(made.value);
+  if (!over.ok) return failed({ why: "folder-unread", folder: over.error.path, code: over.error.code });
+  return over.value === null ? made : failed({ why: "in-a-repository", folder: over.value });
 }
