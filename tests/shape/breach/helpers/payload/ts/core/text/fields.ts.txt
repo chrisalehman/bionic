@@ -1,0 +1,1 @@
+export const fields = (line: string): readonly string[] => line.split(/\s+/);

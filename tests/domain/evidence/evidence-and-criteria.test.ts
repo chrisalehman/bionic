@@ -139,8 +139,8 @@ function moment(second: number): Timestamp {
   if (!at.ok) throw new Error("no moment");
   return at.value;
 }
-const evidenceOf = (name: EvidenceName, value: string, commit: Evidence["commit"] = A): Evidence => ({ at: moment(1), step: 5, name, value, commit, file: "/shop/docs/record/wave-1/x.md" });
-const walkOf = (passed: boolean, criteria: readonly string[] = ["AC-1.1"], commit = A): Walk => ({ at: moment(2), criteria, commit, passed, file: "/shop/docs/record/wave-1/walk.md" });
+const evidenceOf = (name: EvidenceName, value: string, commit: Evidence["commit"] = A): Evidence => ({ at: moment(1), step: 5, name, value, failed: [], commit, file: "/shop/docs/record/wave-1/x.md" });
+const walkOf = (passed: boolean, criteria: readonly string[] = ["AC-1.1"], commit = A): Walk => ({ at: moment(2), criteria, environments: [], commit, passed, file: "/shop/docs/record/wave-1/walk.md" });
 const review: Review = {
   at: moment(3), question: "evidence", result: "fail", commit: A, reviewer: null, file: "/shop/docs/record/wave-1/review.md", digest: digestOf("a review"), findings: [], causes: [],
 };

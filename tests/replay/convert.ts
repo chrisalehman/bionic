@@ -10,7 +10,7 @@ import type { Result } from "../../payload/ts/core/result.ts";
 import { type Digest, digestOf } from "../../payload/ts/core/text/digest.ts";
 import { byBytes } from "../../payload/ts/core/text/order.ts";
 import { parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
-import { programName, readCommand } from "../../payload/ts/domain/shell-command/command-text.ts";
+import { readCommand } from "../../payload/ts/domain/shell-command/command-text.ts";
 import { SHELLS } from "../../payload/ts/domain/shell-command/programs.ts";
 import type { ParsedCommand, ShellCommand } from "../../payload/ts/domain/shell-command/types.ts";
 import { type EventName, isEventName } from "../../payload/ts/events/table.ts";
@@ -180,9 +180,9 @@ function registrations(): { readonly script: (words: readonly string[]) => reado
 const everyCommand = ({ commands }: ParsedCommand): readonly ShellCommand[] => commands.flatMap((one) => (one.is === "command" ? [one, ...[one.runs, ...one.substituted].flatMap((more) => (more === null ? [] : everyCommand(more)))] : []));
 /** The program a command starts. For a shell that is the file it reads its commands from. */
 function programOf({ program, arguments: given }: ShellCommand): string {
-  const name = programName(program?.word.read.text ?? "");
+  const name = basename(program?.word.read.text ?? "");
   const file = SHELLS.has(name) || name === "." || name === "source" ? given.find(({ word }) => !word.read.text.startsWith("-")) : undefined;
-  return file === undefined ? name : programName(file.word.read.text);
+  return file === undefined ? name : basename(file.word.read.text);
 }
 
 // ---- a command line of 2.x as the call of a tool
@@ -291,7 +291,7 @@ function onlyScript({ commands }: ParsedCommand): { readonly script: string; rea
   if (only?.is !== "command" || more.length > 0 || only.assignments.length + only.redirections.length + only.prefixes.length + only.substituted.length > 0) return null;
   const script = programOf(only);
   const started = [...(only.program === null ? [] : [only.program]), ...only.arguments];
-  const words = started.slice(started.findIndex(({ word }) => programName(word.read.text) === script) + 1);
+  const words = started.slice(started.findIndex(({ word }) => basename(word.read.text) === script) + 1);
   return words.every((one) => one.is === "given") ? { script, words: words.map(({ word }) => word.read.text) } : null;
 }
 
@@ -418,7 +418,7 @@ function approval(line: Line, run: Run): void {
   if (line.get("head") !== null) return lost("line approval at a commit");
   const sum = line.get("doc") ?? line.get("sum");
   const documents = sum === null ? [] : [run.approved.get(sum) ?? lost("line approval of a text that is gone")];
-  run.say({ kind: "approval-given", of: key === "step3" ? "plan" : key, documents, early: false, direction });
+  run.say({ kind: "approval-given", of: key === "step3" ? "plan" : key, documents, commit: null, early: false, direction });
 }
 function standing(line: Line, run: Run, number: string, direction: AtPrompt): void {
   const permission = idOf(parseId("permission", `standing-${number}`), NO_ID);
@@ -431,7 +431,7 @@ function standing(line: Line, run: Run, number: string, direction: AtPrompt): vo
   run.so.standing.set(number, kind);
   if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: act[1] ?? "", object: act[2] ?? "", direction });
   if (scope === "ruling") return run.say({ kind: "standing-ruling-given", ruling, words: words(run, line.get("said")), direction });
-  run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], early: true, direction });
+  run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], commit: null, early: true, direction });
 }
 function endStanding(run: Run, number: string, direction: AtPrompt): void {
   const given = run.so.standing.get(number);
@@ -464,7 +464,7 @@ function proof(line: Line, run: Run): void {
   const file = at === null ? null : run.file(at);
   const evidence = (name: string, value: string): void => {
     run.note("member step of evidence");
-    run.say({ kind: "evidence-recorded", step: run.so.step, name, value, commit: line.get("head") === null ? null : commitOf(line.get("head")), file: file?.path ?? null });
+    run.say({ kind: "evidence-recorded", step: run.so.step, name, value, failed: [], commit: line.get("head") === null ? null : commitOf(line.get("head")), file: file?.path ?? null });
   };
   if (kind === "review") {
     const page = file ?? lost("line that lacks a member");
@@ -474,7 +474,7 @@ function proof(line: Line, run: Run): void {
   }
   if (kind === "walk") {
     run.note("member criteria of a walk");
-    return run.say({ kind: "walk-recorded", criteria: [], commit: commitOf(line.get("head")), passed: true, file: file?.path ?? lost("line that lacks a member") });
+    return run.say({ kind: "walk-recorded", criteria: [], environments: [], commit: commitOf(line.get("head")), passed: true, file: file?.path ?? lost("line that lacks a member") });
   }
   if (kind === "verdict" || (line.get("auditor") ?? "CONFIRMED") !== "CONFIRMED") return lost("line proof by an auditor");
   if (kind === null || kind === "criterion") return evidence("criterion", line.need("ac"));

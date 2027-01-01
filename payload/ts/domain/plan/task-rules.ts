@@ -16,7 +16,7 @@ import { readersAt } from "./readers.ts";
 import { buildsAPart, saysWhatWasReused } from "./reuse.ts";
 import { growthOf, MEASURED } from "./sizes.ts";
 import { PLAN, STEP_OF_THE_RELEASE } from "./steps.ts";
-import { markIn, tasksTable } from "./tasks.ts";
+import { reasonToWait, tasksTable } from "./tasks.ts";
 import type { Plan, PlanFault, PlanReading, ReviewQuestion, Task, TaskKind } from "./types.ts";
 import { circlesIn, isRelease, type Progress, waitsOf, waitsOnSharedFiles } from "./waits.ts";
 
@@ -261,7 +261,7 @@ export const waitOnASharedFileSaysWhy = refuses({
     const plan = soundOf(reading);
     // Tasks in a circle are told of as that: which of the waits is the one too many is then not known.
     if (circlesIn(plan, NOT_BEGUN).length > 0) return null;
-    const waits = waitsOnSharedFiles(plan).filter(({ task }) => isBlank(markIn(task.does, "waits-row: ") ?? ""));
+    const waits = waitsOnSharedFiles(plan).filter(({ task }) => isBlank(reasonToWait(task) ?? ""));
     return ifAny(waits, { tasks: waits.map(({ task }) => task.id), waitFor: waits.map(({ waitsFor }) => waitsFor) });
   },
 });
