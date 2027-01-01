@@ -17,7 +17,7 @@ interface BeforeSkill {
 export async function beforeSkillStart({ session, toolCall, skillStart: { skill: page } }: BeforeSkill, working: Working): Promise<Opening> {
   if (!isMainSkill(page)) return {};
   const activation = await activate({ session, page, toolCall }, working);
-  const refusals = consult(RULES, { page, kept: activation.kept }, new Set(), "never");
+  const refusals = consult(RULES, { page, kept: activation.kept }, [], "never");
   const [refusal] = refusals;
   return refusal === undefined ? opening(session, activation, working) : { refusals, notice: { message: "skill-not-loaded", facts: refusal.facts } };
 }

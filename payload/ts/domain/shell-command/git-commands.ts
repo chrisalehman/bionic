@@ -22,12 +22,15 @@ function by(where: Where, folders: readonly Argument[]): Where {
   return { folders: at.folders, meant: at.meant?.[0] ?? null };
 }
 
-/** The words of git itself, and those of the command it is told, with where that one works. */
+/**
+ * The words of git itself, and those of the command it is told, with where that one works. The command's name is in small letters: where a
+ * disk does not tell capitals apart, git runs one that is a program of its own, such as `subtree`, in any case.
+ */
 export function gitWords(words: readonly Argument[], where: Where): { readonly options: ToldApart; readonly where: Where; readonly name: string | null; readonly words: readonly Argument[] } {
   const options = toldApart(words, GLOBAL, "at-the-first-operand");
   const [name, ...own] = options.operands;
   const folders = options.options.flatMap((option) => (option.name === "-C" && option.value !== null ? [option.value] : []));
-  return { options, where: by(where, folders), name: name?.is === "given" ? name.value : null, words: own };
+  return { options, where: by(where, folders), name: name?.is === "given" ? name.value.toLowerCase() : null, words: own };
 }
 
 /** Every command of git's that a text runs. A program that only calls itself git is taken for it. */

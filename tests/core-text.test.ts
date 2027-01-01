@@ -5,10 +5,11 @@ import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { RawText } from "../payload/ts/core/calls.ts";
 import type { FactValue } from "../payload/ts/core/rule.ts";
 import { commandsOf, readOf, type Word } from "../payload/ts/core/command-words.ts";
-import { maskCommand, type MaskedText, maskPage } from "../payload/ts/core/mask.ts";
+import { isCovered, maskCommand, type MaskedText, maskPage } from "../payload/ts/core/mask.ts";
 import { type Digest, digestOf, digestOfValue } from "../payload/ts/core/text/digest.ts";
 import { type Json, jsonFile, jsonLine } from "../payload/ts/core/text/json.ts";
 import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
+import { endNumber } from "../payload/ts/core/text/numbers.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
 import { climbs, nameIn } from "../payload/ts/core/text/paths.ts";
@@ -26,6 +27,10 @@ const masked = (raw: string): string => maskCommand({ raw });
 const PLAIN = "hunter-two";
 
 describe("MASKED", () => {
+  test("a text says of itself whether a part of it was covered", () => {
+    for (const [raw, is] of [[`deploy --token ${PLAIN} --to live`, true], ["deploy --to live", false], ["", false]] as const) expect([raw, isCovered(masked(raw))]).toEqual([raw, is]);
+    expect(isCovered(maskPage("write to a@b.invalid"))).toBe(true);
+  });
   /** The place, a command with a secret there, and what is kept of it. */
   const PLACES: readonly (readonly [string, string, string])[] = [
     ["after an option, with a space", `deploy --token ${PLAIN} --to live`, "deploy --token [masked] --to live"],
@@ -496,6 +501,9 @@ describe("PARAGRAPHS", () => {
 // ---- the paths
 
 describe("PATHS", () => {
+  test("the number a text ends in, by its digits alone", () => {
+    for (const [text, number] of [["T12", 12], ["7", 7], ["3-10", 10], ["T-09", 9], ["", 0], ["T", 0], ["12a", 0]] as const) expect([text, endNumber(text)]).toEqual([text, number]);
+  });
   test("a path that goes up at any place climbs", () => {
     for (const path of ["..", "../a", "a/..", "a/../b", "/a/../b", "a//../b", "./.."]) expect({ path, climbs: climbs(path) }).toEqual({ path, climbs: true });
   });

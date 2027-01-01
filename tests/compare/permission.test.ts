@@ -113,7 +113,7 @@ const runOf = (raw: string): CommandsRun => commandsRun(readCommand({ raw }), { 
 function answerOf(asker: Asker, request: PermissionRequest, command: CommandsRun | null, places: GrantPlaces): string {
   const { accesses, notKnown } = requestedFiles(request);
   const touched = accesses.map((one) => ({ ...one, lies: lies(one.path) }));
-  const asking: Asking = { asker, grant: grantOf(asker, places), command, touched, notKnown, home: AT_HOME, project: PROJECT, own: [`${PROJECT}/.bionic/tmp/state`] };
+  const asking: Asking = { asker, grant: grantOf(asker, places), command, touched, notKnown, home: AT_HOME, project: PROJECT, own: [`${PROJECT}/.bionic/tmp/state`], shared: [`${PROJECT}/.bionic`, `${PROJECT}/.worktrees`] };
   const reserved = reservedActionIsNotGranted.decide(asking);
   if (reserved !== null) return `reserved ${reserved.category}`;
   const own = noGrantForBionicsOwnFiles.decide(asking);
@@ -211,7 +211,7 @@ function answerTo({ tool, given, mode = "bypassPermissions", isActive = true, is
   });
   if (answers !== "the-grant") return "";
   const asker: Asker = { is: "session" };
-  const asking: Asking = { asker, grant: grantOf(asker, { scratch: [`${root}/scratch`], record: null, run: [] }), command: run, touched: accesses.map((one) => ({ ...one, lies: lies(one.path) })), notKnown, home: AT_HOME, project: root, own: [] };
+  const asking: Asking = { asker, grant: grantOf(asker, { scratch: [`${root}/scratch`], record: null, run: [] }), command: run, touched: accesses.map((one) => ({ ...one, lies: lies(one.path) })), notKnown, home: AT_HOME, project: root, own: [], shared: [`${root}/.bionic`, `${root}/.worktrees`] };
   const denied = [reservedActionIsNotGranted.decide(asking), noGrantForWhatIsNotKnown.decide(asking), noGrantForPlaceNotFound.decide(asking), noGrantForSharedFolders.decide(asking), eachFileLiesInTheGrant.decide(asking)];
   return denied.every((one) => one === null) ? "allow" : "deny";
 }

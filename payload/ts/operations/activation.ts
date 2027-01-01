@@ -61,7 +61,7 @@ export async function opening(session: SessionId, { isNew }: Activation, means: 
 async function openRuns(session: SessionId, { clock, store }: Means): Promise<Opening> {
   const { runs, unread } = await runsOf(store);
   const directing = runs.flatMap(({ orchestrator, closed }) => (orchestrator === null || closed !== null ? [] : [orchestrator]));
-  const context = consult([openRunsAreTold] as const, { session, active: true, runs, living: await livingAmong(directing, store), now: clock.now() }, new Set(), "never");
+  const context = consult([openRunsAreTold] as const, { session, active: true, runs, living: await livingAmong(directing, store), now: clock.now() }, [], "never");
   return { context, messages: unread.length === 0 ? [] : [{ message: "runs-not-read", facts: { runs: unread } }] };
 }
 

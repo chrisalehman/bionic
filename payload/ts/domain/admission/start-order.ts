@@ -2,6 +2,7 @@
 // nothing, which comes first. It is a function of the plan and of what was read of the run. What another rule decides, such as whether an
 // approval holds or a test run keeps agents from starting, is handed in.
 import type { DecisionId, TaskId } from "../../core/ids.ts";
+import { endNumber } from "../../core/text/numbers.ts";
 import { secondsOf } from "../../core/time.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 import type { QuestionState } from "../evidence/reviews.ts";
@@ -187,8 +188,6 @@ function minutesFrom(plan: Plan, waits: ReadonlyMap<TaskId, readonly TaskWait[]>
   return (id) => from(id, new Set());
 }
 
-const numberOf = (id: TaskId): number => Number(/[0-9]+$/.exec(id)?.[0] ?? 0);
-
 /**
  * The tasks that did not start, each with its place: those that wait for nothing first, and in each half the one that begins the longest
  * line of work, for the run cannot end before that line does. Of two with as long a line the lower number goes first.
@@ -199,7 +198,7 @@ export function startOrderOf(at: RunAtAStart): readonly TaskStart[] {
   const pending = [...waits].filter(([id]) => stages.get(id) === "pending").map(([task, still]) => ({ task, waits: still }));
   const inOrder = (half: typeof pending): typeof pending => half.toSorted((a, b) => {
     const longer = minutes(b.task) - minutes(a.task);
-    return longer === 0 ? numberOf(a.task) - numberOf(b.task) : longer;
+    return longer === 0 ? endNumber(a.task) - endNumber(b.task) : longer;
   });
   return [...inOrder(pending.filter((one) => one.waits.length === 0)), ...inOrder(pending.filter((one) => one.waits.length > 0))].map((one, index) => ({ ...one, place: index + 1 }));
 }

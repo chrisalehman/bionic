@@ -1,6 +1,8 @@
 // A permission the principal gives beforehand: what it may be of, which command it covers, and how it is taken back. A command names none:
 // the guardrail finds the permission by the action and the thing it is done to.
+import { isCovered } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
+import { endNumber } from "../../core/text/numbers.ts";
 import type { ChangeResult } from "../../formats/change.ts";
 import type { CommandsRun } from "../shell-command/types.ts";
 import { ACTION_TABLE, type FoundAction } from "./actions.ts";
@@ -9,15 +11,13 @@ import type { StandingPermission } from "./types.ts";
 
 // ---- which command one covers
 
-/** What stands where a secret was taken out of a text. */
-const COVERED = "[masked]";
 /**
  * The one thing an action is done to, in the words of its command, with the commit of a merge and the branch of a push that names none.
  * Null where nobody could say that it is one thing: no command alone does it, it may send more than it names, or a secret in it is
  * covered, which would stand for any other.
  */
 function thingOf({ command, notes }: FoundAction): string | null {
-  if (command === "" || command.includes(COVERED) || notes.includes("may-send-more")) return null;
+  if (command === "" || isCovered(command) || notes.includes("may-send-more")) return null;
   return [command, ...notes.flatMap((note) => (/^(?:at|on):/.test(note) ? [note.replace(":", " ")] : []))].join(" ");
 }
 
@@ -32,8 +32,6 @@ function standsAlone({ commands, unread }: CommandsRun, root: string): boolean {
   return here && where.meant === root && assignments.length === 0 && prefixes.length === 0 && redirections.every(({ does }) => does === "join-descriptor")
     && runs === null && !negated && end !== "background" && inside === null;
 }
-
-const numberOf = ({ permission }: StandingPermission): number => Number(permission.replace(/^[^0-9]+/, ""));
 
 interface Covering {
   /** Those that stand. */
@@ -53,7 +51,7 @@ export const standingPermissionCovers = chooses({
     const [action, ...others] = actions;
     if (action === undefined || others.length > 0 || unread !== null || misstated !== null || (action.merge !== null && action.merge.commit === null) || !standsAlone(run, root)) return null;
     const thing = thingOf(action);
-    return permissions.filter((one) => one.action === action.name && one.object === thing).toSorted((a, b) => numberOf(a) - numberOf(b))[0] ?? null;
+    return permissions.filter((one) => one.action === action.name && one.object === thing).toSorted((a, b) => endNumber(a.permission) - endNumber(b.permission))[0] ?? null;
   },
 });
 
@@ -87,7 +85,7 @@ export const permittedThingIsOne = refuses({
   decides: "What is permitted beforehand is one thing, written out on one line and short enough to be shown whole: no variable, no pattern, and no secret, which is never kept.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ action, on, text }: { readonly action: string; readonly on: string; /** The principal's words. */ readonly text: string }): NoOneThing | null => {
-    const because = /[\r\n\t]/.test(on) ? "lines" : on.includes(COVERED) ? "covered" : /[$`*?[]/.test(on) ? "filled-in" : [action, on, text].join(" ").length >= LONGEST_SHOWN ? "too-long" : null;
+    const because = /[\r\n\t]/.test(on) ? "lines" : isCovered(on) ? "covered" : /[$`*?[]/.test(on) ? "filled-in" : [action, on, text].join(" ").length >= LONGEST_SHOWN ? "too-long" : null;
     return because === null ? null : { on, because };
   },
 });

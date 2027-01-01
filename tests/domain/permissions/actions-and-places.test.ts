@@ -261,10 +261,11 @@ rule(noPushToProtectedBranch, wordings["no-push-to-protected-branch"],
     ["the branch it stands on, by a name for it", pushesIn("git push origin @", { ...FEATURE, branch: "main" }), { branch: "main" }, ["main"]],
     ["the second of two", pushesIn("git push origin feature; git push origin HEAD:main"), { branch: "main" }, ["main"]],
     ["one that goes through a shell", pushesIn("bash -c 'git send-pack origin main'"), { branch: "main" }, ["main"]],
+    ["one whose command is in another case", pushesIn("git PUSH --force origin main"), { branch: "main" }, ["main"]], ["one by a program of its own, in another case", pushesIn("git -C /w HTTP-PUSH origin main"), { branch: "main" }, ["main"]],
   ],
   [["a push of another branch", pushesIn("git push origin feature")], ["a branch whose name only begins so", pushesIn("git push origin main-2 mainline")], ["a tag of that name", pushesIn("git push origin refs/tags/main")], ["what a program nobody knows is told, which asks", pushesIn("mywrap git push origin main")], ["no push", pushesIn("git log main")]]);
 rule(noForcedPush, wordings["no-forced-push"],
-  [["a forced push", pushesIn("git push -f origin feature"), { remote: "origin" }, ["origin", "own terminal"]], ["one that forces one name", pushesIn("git push origin +feature"), { remote: "origin" }, ["origin"]], ["one by a lease", pushesIn("git push --force-with-lease"), { remote: "" }, ["own terminal"]], ["one of a mirror", pushesIn("git push --mirror b"), { remote: "b" }, ["b"]]],
+  [["a forced push", pushesIn("git push -f origin feature"), { remote: "origin" }, ["origin", "own terminal"]], ["one that forces one name", pushesIn("git push origin +feature"), { remote: "origin" }, ["origin"]], ["one by a lease", pushesIn("git push --force-with-lease"), { remote: "" }, ["own terminal"]], ["one of a mirror", pushesIn("git push --mirror b"), { remote: "b" }, ["b"]], ["one whose command is in another case", pushesIn("git PUSH --force origin main"), { remote: "origin" }, ["origin"]]],
   [["a push that adds", pushesIn("git push origin feature")], ["one that deletes, which asks", pushesIn("git push origin :feature")]]);
 rule(pushIsWrittenOut, wordings["push-is-written-out"],
   [["a word only the shell knows", pushesIn("git push origin $B"), {}, ["each word"]], ["a quoted one", pushesIn('git push "$R" feature'), {}, ["each word"]], ["a folder only the shell knows", pushesIn("git push origin feature 'a*'"), {}, ["each word"]], ["what xargs adds", pushesIn("echo main | xargs git push origin"), {}, ["each word"]], ["a setting only the shell knows", pushesIn('git -c "$S" push origin feature'), {}, ["each word"]]],
@@ -276,7 +277,7 @@ rule(pushRunsOnItsOwnBranch, wordings["push-runs-on-its-own-branch"],
 const stash = (raw: string, isAgent = true) => ({ isAgent, commands: gitCommandsIn(readOf(raw).run) });
 rule(noStashOfAgents, wordings["no-stash-of-agents"],
   [
-    ["a stash", stash("git stash"), { command: "git stash" }, ["git stash", "commit"]], ["a look at it", stash("git -C /a stash list"), { command: "git stash list" }, ["git stash list"]], ["one in quotes, in a shell", stash("bash -c \"git 'sta'sh pop\""), { command: "git stash pop" }, ["git stash pop"]],
+    ["a stash", stash("git stash"), { command: "git stash" }, ["git stash", "commit"]], ["a look at it", stash("git -C /a stash list"), { command: "git stash list" }, ["git stash list"]], ["one in another case", stash("git STASH pop"), { command: "git stash pop" }, ["git stash pop"]], ["one in quotes, in a shell", stash("bash -c \"git 'sta'sh pop\""), { command: "git stash pop" }, ["git stash pop"]],
     ["its reference", stash("git update-ref -d refs/stash"), { command: "git update-ref refs/stash" }, ["refs/stash"]], ["a change of the log of references", stash("git reflog expire --all"), { command: "git reflog expire" }, ["git reflog expire"]],
   ],
   [["the orchestrator's", stash("git stash", false)], ["a log of references that is shown", stash("git reflog; git reflog show stash; git reflog --all; git reflog exists a; git reflog list")], ["another reference", stash("git update-ref refs/heads/a b")], ["what only names it", stash("git commit -m 'git stash'; echo git stash")]]);

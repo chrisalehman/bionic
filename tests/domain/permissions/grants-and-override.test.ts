@@ -5,6 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { type FactsShape, refuses } from "../../../payload/ts/core/rule.ts";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import { parseId } from "../../../payload/ts/core/ids.ts";
+import { isCovered, maskCommand } from "../../../payload/ts/core/mask.ts";
 import { type ActionsNamed, actionsNamed, actionsOf, type FoundAction, projectActions } from "../../../payload/ts/domain/permissions/actions.ts";
 import { callerRules, toolIsForItsCaller } from "../../../payload/ts/domain/permissions/callers.ts";
 import { type Asker, type GrantPlaces, grantOf, isUnder, type PermissionRequest, requestedFiles } from "../../../payload/ts/domain/permissions/grants.ts";
@@ -158,7 +159,7 @@ const asking = (request: PermissionRequest | string, asker: Asker = LEAD, lies: 
   const read = typeof request === "string" ? readOf(request) : null;
   const { accesses, notKnown } = requestedFiles(typeof request === "string" ? command(request) : request);
   const touched = accesses.map((one: FileAccess) => ({ ...one, lies: one.path in lies ? (lies[one.path] ?? null) : one.path }));
-  return { asker, grant: grantOf(asker, PLACES), command: read?.run ?? null, touched, notKnown, home: "/home/a", project: "/p", own: ["/p/.git/bionic-3", "/p/.bionic/state", "/home/a/.claude/bionic-3"] };
+  return { asker, grant: grantOf(asker, PLACES), command: read?.run ?? null, touched, notKnown, home: "/home/a", project: "/p", own: ["/p/.git/bionic-3", "/p/.bionic/state", "/home/a/.claude/bionic-3"], shared: ["/p/.bionic", "/p/.worktrees"] };
 };
 const granted = (asker: Asker) => grantOf(asker, PLACES);
 const said = (by: Asker, more = 0) => ({ by: by.is, ...granted(by), more });
@@ -200,7 +201,7 @@ test("what each category takes in", () => {
   const CASES: Readonly<Record<string, readonly string[]>> = {
     "leaves-the-machine": [
       "git push", "git send-pack a", "bash -c 'git push origin a'", "git subtree push --prefix a b c", "gh pr view 5", "gh issue list", "gh release download v1", "gh repo view", "gh api repos/o/r", "GH pr view 5", "gh secret set A", "gh gist create a", "npm publish", "npm owner add a b", "cargo publish",
-      "git PUSH", "gem push a", "twine upload a", "python3 -m twine upload a", "env A=1 npx npm publish", "ls; git push",
+      "git PUSH", "git SUBTREE push --prefix a b c", "gem push a", "twine upload a", "python3 -m twine upload a", "env A=1 npx npm publish", "ls; git push",
     ],
     "credentials": [
       "cat /x/.aws/credentials", "cat a/.env", "cat a/.env.local", "rm /home/a/.SSH/b", "tool --key=/a/.ssh/id", "cp a ~/.docker/config.json", "gh auth token", "security find-generic-password -s a", "npm login", "npm token list", "cargo login", "gem signin", "grep -r a ~", "grep -r a /", "grep -r a ~/.config",
@@ -294,17 +295,19 @@ test("the permission that covers a command", () => {
   expect(HELD.map((more) => standingPermissionCovers.decide({ ...facts, ...more })?.permission ?? null)).toEqual([TAG.permission, null, null, null, null]);
   // A part that is covered stands for any secret, so a thing that holds one is no one thing.
   const secret = `gh api -X POST repos/o/r/hooks -f token=${"k".repeat(36)}`;
-  expect(actionsIn(secret)[0]?.command).toContain("[masked]");
+  expect(isCovered(actionsIn(secret)[0]?.command ?? "")).toBe(true);
   expect(covered(secret, [permission("1", actionsIn(secret)[0]?.name ?? "", actionsIn(secret)[0]?.command ?? "")])).toBeNull();
 });
 rule(permittedActionIsListed, wordings["permitted-action-is-listed"],
   [["what never asks", { action: "push", own: LISTED }, { action: "push", listed: ["merge", "push-to-integration-branch", "rewrite-or-delete", "change-code-host", "push-tag", "publish", "change-protection", "change-permission-settings", "deploy.sh --live"] }, ["“push”", "push-tag, publish"]], ["a command of the project's that is stated wrong", { action: "wipe.sh", own: projectActions([], [{ line: 1, key: "screen-commands", how: "not-a-value", part: "wipe.sh" }]) }, { action: "wipe.sh", listed: ["merge", "push-to-integration-branch", "rewrite-or-delete", "change-code-host", "push-tag", "publish", "change-protection", "change-permission-settings"] }, ["“wipe.sh”"]]],
   [["one of the table", { action: "publish", own: [] }], ["one of the project's", { action: "deploy.sh --live", own: LISTED }]]);
+/** A command as it is kept, with the secret in it covered. */
+const KEPT = maskCommand({ raw: `gh api -f token=${"k".repeat(36)}` });
 const thing = (on: string, text = "yes, that one") => ({ action: "push-tag", on, text });
 rule(permittedThingIsOne, wordings["permitted-thing-is-one"],
   [
     ["a variable", thing("git push origin $TAG"), { on: "git push origin $TAG", because: "filled-in" }, ["$TAG", "one thing"]], ["a pattern", thing("git push origin 'v*'"), { on: "git push origin 'v*'", because: "filled-in" }, ["one thing"]], ["what a command says", thing("git push origin `a`"), { on: "git push origin `a`", because: "filled-in" }, ["one thing"]],
-    ["two lines", thing("a\nb"), { on: "a\nb", because: "lines" }, ["one line"]], ["a secret", thing("gh api -f token=[masked]"), { on: "gh api -f token=[masked]", because: "covered" }, ["secret"]], ["one more than is shown at once", thing("a".repeat(300 - "push-tag  ".length), ""), { on: "a".repeat(300 - "push-tag  ".length), because: "too-long" }, ["shown whole"]], ["words that are that long", thing("a", "b".repeat(300)), { on: "a", because: "too-long" }, ["shown whole"]],
+    ["two lines", thing("a\nb"), { on: "a\nb", because: "lines" }, ["one line"]], ["a secret", thing(KEPT), { on: KEPT, because: "covered" }, ["secret"]], ["one more than is shown at once", thing("a".repeat(300 - "push-tag  ".length), ""), { on: "a".repeat(300 - "push-tag  ".length), because: "too-long" }, ["shown whole"]], ["words that are that long", thing("a", "b".repeat(300)), { on: "a", because: "too-long" }, ["shown whole"]],
   ],
   [["one thing", thing("git push origin v1")], ["a merge at its commit", thing("gh pr merge 5 at 1234567890ab")], ["the longest that is shown whole", thing("a".repeat(299 - "push-tag  ".length), "")]]);
 rule(standingWordIsThereToWithdraw, wordings["standing-word-is-there-to-withdraw"],

@@ -10,7 +10,7 @@ import type { CommandsRun, FilesTouched, GitCommand, RunCommand, ShellCommand, U
 import { commandsRun, doer, prefixName } from "../shell-command/where.ts";
 import { actionNamedIn, handedOn, type Hidden, hiddenInForeign, naming, type ProjectAction, programOf, projectAction, projectsOwn, typed } from "./hidden-actions.ts";
 import { hostChange } from "./host-changes.ts";
-import { type FoundPush, pushAction, pushIn, type PushNote, type PushPlace } from "./pushes.ts";
+import { type FoundPush, pushAction, pushesSubtree, pushIn, type PushNote, type PushPlace } from "./pushes.ts";
 import type { ActionTable } from "./types.ts";
 
 // ---- the table
@@ -209,7 +209,7 @@ function read(reading: Reading): readonly Said[] {
 function actionOf(program: string, words: readonly string[], git: GitCommand | undefined, command: ShellCommand): FoundAction | null {
   const told = git?.arguments.map(typed) ?? [];
   if (git?.name === "tag" && told.length > 0 && !told.some((word) => SHOWS_TAGS.test(word))) return made("tag", ["git", ...words]);
-  if (git?.name === "subtree" && told.includes("push")) return made("change-code-host", ["git", ...words]);
+  if (git !== undefined && pushesSubtree(git)) return made("change-code-host", ["git", ...words]);
   const change = hostChange(program, words);
   if (change === null) return null;
   if (change === "merge") return mergeOf(command);

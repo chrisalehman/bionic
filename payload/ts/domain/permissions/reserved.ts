@@ -1,10 +1,11 @@
 // What no grant covers, wherever it is done: what leaves this machine, credentials, what runs for others, and what costs money.
 import { isRooted } from "../../core/text/paths.ts";
-import { gitCommandsIn } from "../shell-command/git-commands.ts";
+import { gitCommandsIn, pushOf } from "../shell-command/git-commands.ts";
 import type { CommandsRun, FileAccess, RunCommand } from "../shell-command/types.ts";
 import { isUnder } from "./grants.ts";
 import { programOf, typed } from "./hidden-actions.ts";
 import { hostChange, hostWords, INFRASTRUCTURE, registryCommand } from "./host-changes.ts";
+import { pushesSubtree } from "./pushes.ts";
 
 export type ReservedCategory = "leaves-the-machine" | "credentials" | "production-infrastructure" | "billing";
 
@@ -38,8 +39,6 @@ const touchesStore = (touched: readonly TouchedFile[], home: string | null): boo
 
 // ---- what a command does elsewhere
 
-/** In small letters, since a disk may take another case for the same program of git's. */
-const PUSHES: ReadonlySet<string> = new Set(["push", "send-pack", "http-push"]);
 /** What of the code host is asked for over the network, so that even a look at it leaves this machine. */
 const ASKS_THE_HOST: ReadonlySet<string> = new Set(["pr", "issue", "release", "repo", "api"]);
 const SIGNS_IN: ReadonlySet<string> = new Set(["login", "logout", "adduser", "token", "signin"]);
@@ -48,14 +47,13 @@ const BILLS: ReadonlySet<string> = new Set(["billing", "ce", "budgets", "consump
 function categoryOf(one: RunCommand): ReservedCategory | null {
   const { command } = one;
   const [git] = gitCommandsIn({ commands: [one], unread: [] });
-  if (git !== undefined && git.name !== null && (PUSHES.has(git.name.toLowerCase()) || (git.name === "subtree" && git.arguments.some((word) => typed(word) === "push")))) return "leaves-the-machine";
+  if (git !== undefined && (pushOf(git) !== null || pushesSubtree(git))) return "leaves-the-machine";
   const given = [
     ...command.assignments.map(({ value }) => value), ...command.prefixes.flatMap(({ program, arguments: words }) => [program, ...words]),
     ...(command.program === null ? [] : [command.program]), ...command.arguments,
   ];
   if (given.some((word) => namesStore(typed(word)))) return "credentials";
-  const { name, words } = programOf(command);
-  const program = name.toLowerCase();
+  const { name: program, words } = programOf(command);
   if (program === "security") return "credentials";
   if (program === "gh") {
     const told = hostWords(words).command;

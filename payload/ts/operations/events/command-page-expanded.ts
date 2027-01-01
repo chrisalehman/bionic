@@ -17,6 +17,6 @@ interface AtPage {
 export async function atCommandPage({ session, commandPage: { name: page } }: AtPage, working: Working): Promise<Opening> {
   if (!isMainSkill(page)) return {};
   const activation = await activate({ session, page, toolCall: null }, working);
-  const refusals = consult(RULES, { page, kept: activation.kept }, new Set(), "never");
+  const refusals = consult(RULES, { page, kept: activation.kept }, [], "never");
   return refusals.length > 0 ? { refusals } : opening(session, activation, working);
 }

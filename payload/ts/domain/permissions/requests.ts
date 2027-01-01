@@ -64,6 +64,8 @@ export interface Asking {
   readonly project: string;
   /** The folders only bionic's own tools write to. */
   readonly own: readonly string[];
+  /** The folders in the project that all its runs share. What a run has there is in its grant by a place of its own, and never by a folder round it. */
+  readonly shared: readonly string[];
 }
 
 type Reserved = { readonly category: ReservedCategory; readonly by: Asker["is"] };
@@ -81,10 +83,8 @@ export const reservedActionIsNotGranted = refuses({
 const isDevice = (path: string): boolean => /^\/dev\/(?:null|stdout|stderr|tty|fd\/[0-9]+)$/.test(path);
 const holds = (folder: string, path: string): boolean => path === folder || isUnder(folder, path);
 
-/** The folders every run of a project shares. What a run has there is in its grant by a place of its own, and never by a folder round it. */
-const SHARED: ReadonlySet<string> = new Set([".bionic", ".worktrees"]);
-/** The first name under the project on the way to a path, in small letters, since a disk may take another case for the same name. Null where the path lies elsewhere. */
-const firstUnder = (project: string, path: string): string | null => (isUnder(project, path) ? (path.slice(project.length + 1).split("/")[0] ?? "").toLowerCase() : null);
+/** Whether a path is a folder or lies under it, in any case, since a disk may take another one for the same name. */
+const holdsInAnyCase = (folder: string, path: string): boolean => holds(folder.toLowerCase(), path.toLowerCase());
 
 /** Why a file is not covered. */
 type Uncovered = { readonly path: string; readonly access: "write" | "delete" } & (
@@ -93,7 +93,7 @@ type Uncovered = { readonly path: string; readonly access: "write" | "delete" } 
   | { readonly kind: "shared"; readonly because: "git" | "shared" | "holds-the-project" }
   | { readonly kind: "outside"; readonly because: "outside" | "the-folder-itself" | "may-only-add" }
 );
-function uncovered({ access, path: named, lies }: TouchedFile, { grant, project, own }: Pick<Asking, "grant" | "project" | "own">): Uncovered | null {
+function uncovered({ access, path: named, lies }: TouchedFile, { grant, project, own, shared }: Pick<Asking, "grant" | "project" | "own" | "shared">): Uncovered | null {
   if (access === "read") return null;
   const path = lies ?? named;
   const at = { path, access };
@@ -101,9 +101,8 @@ function uncovered({ access, path: named, lies }: TouchedFile, { grant, project,
   if (own.some((folder) => holds(folder, path) || (access === "delete" && isUnder(path, folder)))) return { ...at, kind: "own" };
   if (access === "write" && isDevice(named)) return null;
   if (lies === null || !isRooted(lies) || climbs(lies)) return { ...at, kind: "not-found" };
-  const first = firstUnder(project, path);
-  if (first === ".git") return { ...at, kind: "shared", because: "git" };
-  const counting = (places: readonly string[]): readonly string[] => (first !== null && SHARED.has(first) ? places.filter((place) => isUnder(project, place)) : places);
+  if (holdsInAnyCase(`${project}/.git`, path)) return { ...at, kind: "shared", because: "git" };
+  const counting = (places: readonly string[]): readonly string[] => (shared.some((folder) => holdsInAnyCase(folder, path)) ? places.filter((place) => isUnder(project, place)) : places);
   const isIn = (places: readonly string[]): boolean => places.some((place) => holds(place, path));
   const isBelow = (places: readonly string[]): boolean => places.some((place) => isUnder(place, path));
   if (access === "write" ? isIn(counting(grant.write)) : isBelow(counting(grant.delete))) return null;

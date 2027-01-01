@@ -75,6 +75,9 @@ export function pushIn(git: GitCommand, run: RunCommand, before: readonly RunCom
   return { git, push, mayBeMoved, isHandedOn };
 }
 
+/** Whether git is told to send a folder's own history to the code host, which `subtree` does by a push of its own. */
+export const pushesSubtree = ({ name, arguments: words }: GitCommand): boolean => name === "subtree" && words.some((word) => typed(word) === "push");
+
 /** A setting by which a push sends more than it names, or elsewhere. */
 const MOVES_A_PUSH = /^(?:push\.(?:default|followtags|recursesubmodules)|submodule\.recurse|remote\.[^]*\.(?:push|mirror))$/i;
 const moves = ({ name, value }: { readonly name: string; readonly value: string }): boolean => MOVES_A_PUSH.test(name) && !(/^push\.default$/i.test(name) && /^(?:simple|current)$/.test(value));
