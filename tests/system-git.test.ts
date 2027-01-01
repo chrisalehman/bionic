@@ -356,6 +356,10 @@ describe("GIT-CHILD", () => {
     git(one.clone, "status");
     expect(planted.ran()).toContain("core.fsmonitor");
 
+    // One that is not checked out has no settings, and its folder need not be there.
+    git(one.clone, "update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},absent`);
+    expect(await ask(COMMANDS.status(one.clone))).toEqual(succeeded([{ path: "absent", state: "changed" }, { path: "x", state: "changed" }]));
+
     // Where its git folder is none, whose settings hold in it cannot be told, and git is not started there.
     renameSync(join(one.clone, "x/.git"), join(one.clone, "x/git"));
     mkdirSync(join(one.clone, "x/.git"));
@@ -407,28 +411,34 @@ describe("SHARED", () => {
   });
 
   test("where git is there and where it leads cannot be told, the place and the reason are the answer, and never that there is none", () => {
-    /** A worktree far from its clone, and what is done to it. */
-    const spoilt = (spoil: (far: string, clone: string) => void): readonly [far: string, clone: string] => {
-      const { clone } = codeHost();
-      const far = join(fresh(), "far");
-      git(clone, "worktree", "add", "-q", "--detach", far);
-      spoil(far, clone);
-      return [far, clone];
+    const { clone } = codeHost();
+    const kept = join(clone, ".git/worktrees");
+    git(clone, "worktree", "add", "-q", "--detach", join(fresh(), "one"));
+    /** Another worktree of the clone as git lays one out, without a start of git for each. */
+    const another = (name: string): string => {
+      const far = fresh();
+      cpSync(join(kept, "one"), join(kept, name), { recursive: true });
+      writeFileSync(join(far, ".git"), `gitdir: ${join(kept, name)}\n`);
+      expect({ name, git: gitFolderOver(far) }).toEqual({ name, git: succeeded(join(clone, ".git")) });
+      return far;
     };
     const write = (path: string, text: string): void => { unlinkSync(path); writeFileSync(path, text); };
-    const cases: readonly (readonly [string, (far: string, clone: string) => void, (far: string, clone: string) => { readonly path: string; readonly code: string }])[] = [
+    const CLOSED = "the place of the shared one that cannot be read";
+    const cases: readonly (readonly [name: string, spoil: (far: string) => void, error: (far: string) => { readonly path: string; readonly code: string }])[] = [
       ["a git file that is none", (far) => write(join(far, ".git"), "elsewhere\n"), (far) => ({ path: join(far, ".git"), code: "not-git" })],
       ["an empty git file", (far) => write(join(far, ".git"), ""), (far) => ({ path: join(far, ".git"), code: "not-git" })],
       ["a git file that leads to nothing", (far) => write(join(far, ".git"), "gitdir: gone\n"), (far) => ({ path: join(far, "gone"), code: "not-git" })],
       ["a link that leads to nothing", (far) => { unlinkSync(join(far, ".git")); symlinkSync("gone", join(far, ".git")); }, (far) => ({ path: join(far, ".git"), code: "not-git" })],
-      ["a git folder that lost its head", (_, clone) => unlinkSync(join(clone, ".git/HEAD")), (_, clone) => ({ path: join(clone, ".git"), code: "not-git" })],
       ["a git file that cannot be read", (far) => chmodSync(join(far, ".git"), 0), (far) => ({ path: join(far, ".git"), code: "EACCES" })],
-      ["the name of the shared one that cannot be read", (_, clone) => chmodSync(join(clone, ".git/worktrees/far/commondir"), 0), (_, clone) => ({ path: join(clone, ".git/worktrees/far/commondir"), code: "EACCES" })],
+      [CLOSED, () => chmodSync(join(kept, CLOSED, "commondir"), 0), () => ({ path: join(kept, CLOSED, "commondir"), code: "EACCES" })],
       ["a pipe in the place of the git file, which would be read for ever", (far) => { unlinkSync(join(far, ".git")); spawnSync("mkfifo", [join(far, ".git")]); }, (far) => ({ path: join(far, ".git"), code: "not-git" })],
+      // The last, for every worktree loses by it.
+      ["a shared one that lost its head", () => unlinkSync(join(clone, ".git/HEAD")), () => ({ path: join(clone, ".git"), code: "not-git" })],
     ];
     for (const [name, spoil, error] of cases) {
-      const [far, clone] = spoilt(spoil);
-      expect({ name, git: gitFolderOver(far) }).toEqual({ name, git: failed(error(far, clone)) });
+      const far = another(name);
+      spoil(far);
+      expect({ name, git: gitFolderOver(far) }).toEqual({ name, git: failed(error(far)) });
     }
     const shut = fresh();
     mkdirSync(join(shut, "in"));
