@@ -4,8 +4,7 @@ import { asks, chooses, refuses, tells } from "../../core/rule.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { byBytes } from "../../core/text/order.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
-import type { Step } from "../plan/types.ts";
-import { openRunsOf, openRunsTold, runOfCall, runOfReading } from "./session.ts";
+import { openRunsOf, openRunsTold, ownRunTold, runOfCall, runOfReading } from "./session.ts";
 import type { DirectedRun, EntryOf, GivenApproval, Halt, Instruction, RunOfCall } from "./types.ts";
 
 // ---- what an open run rests on
@@ -160,11 +159,9 @@ export const abandonedRunIsNotResumed = refuses({
 
 export const sessionIsToldItsRun = tells({
   name: "session-is-told-its-run",
-  decides: "A session that starts is told which run it directs and at which step that run stands.",
+  decides: "A session that starts is told which open run it directs and at which step that run stands, and of several that none is taken for the one that is meant.",
   appliesTo: "session-started",
-  /** The step is null where the run could not be read. */
-  decide: ({ of, step }: { readonly of: RunOfCall; readonly step: Step | null }): { readonly run: string; readonly step: Step | "not-known" } | null =>
-    of.found === "one" ? { run: of.run, step: step ?? "not-known" } : null,
+  decide: ownRunTold,
 });
 
 export const openRunsAreTold = tells({

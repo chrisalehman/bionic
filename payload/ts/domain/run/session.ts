@@ -3,7 +3,8 @@
 import type { RunName, SessionId } from "../../core/ids.ts";
 import { byBytes } from "../../core/text/order.ts";
 import { DAY, secondsOf } from "../../core/time.ts";
-import type { CallBy, DirectedRun, OpenRun, OpenRunsSeen, RunOfCall } from "./types.ts";
+import type { Step } from "../plan/types.ts";
+import type { CallBy, DirectedRun, RunOfCall, RunsSeen, SeenRun } from "./types.ts";
 
 /** Of several runs none is chosen. They are listed by their names, so that their order says nothing of them. */
 function oneOf(runs: readonly RunName[]): RunOfCall {
@@ -42,24 +43,39 @@ export function runOfReading({ named, own, open }: Reading): RunOfCall {
   return own.found === "none" ? oneOf(open) : own;
 }
 
+/** What a session is told of the open run it directs. The step is of that run, and null where the run could not be read. */
+export interface OwnRun {
+  readonly session: SessionId;
+  readonly runs: readonly DirectedRun[];
+  readonly step: Step | null;
+}
+type OwnTold = { readonly directs: "one"; readonly run: string; readonly step: Step | "not-known" } | { readonly directs: "several"; readonly runs: readonly string[] };
+/** Null where it directs no open run. Then, and only then, it is told of the project's open runs. */
+export function ownRunTold({ session, runs, step }: OwnRun): OwnTold | null {
+  const own = oneOf(openRunsOf(session, runs));
+  if (own.found === "none") return null;
+  return own.found === "one" ? { directs: "one", run: own.run, step: step ?? "not-known" } : { directs: "several", runs: own.runs };
+}
+
 /** How many runs are named to a session, so that the list stays one a person reads through. */
 const MOST_NAMED = 8;
 /** A run in which nothing was recorded for longer is only counted. */
 const QUIET_AFTER = 7 * DAY;
 
-function latestFirst(a: OpenRun, b: OpenRun): number {
+function latestFirst(a: SeenRun, b: SeenRun): number {
   const later = secondsOf(b.lastEntryAt) - secondsOf(a.lastEntryAt);
   return later === 0 ? byBytes(a.run, b.run) : later;
 }
 
 type Told = { readonly active: boolean; readonly open: number; readonly named: readonly string[]; readonly held: readonly string[] };
 /** What a session that directs no open run is told. Null where it directs one, and where none is open. */
-export function openRunsTold({ session, active, runs, living, now }: OpenRunsSeen): Told | null {
-  if (runs.length === 0 || runs.some(({ orchestrator }) => orchestrator === session)) return null;
-  const named = runs
-    .filter(({ lastEntryAt }) => runs.length === 1 || secondsOf(now) - secondsOf(lastEntryAt) <= QUIET_AFTER)
+export function openRunsTold({ session, active, runs, living, now }: RunsSeen): Told | null {
+  const open = runs.filter(({ closed }) => closed === null);
+  if (open.length === 0 || openRunsOf(session, runs).length > 0) return null;
+  const named = open
+    .filter(({ lastEntryAt }) => open.length === 1 || secondsOf(now) - secondsOf(lastEntryAt) <= QUIET_AFTER)
     .toSorted(latestFirst)
     .slice(0, MOST_NAMED);
   const held = named.filter(({ orchestrator }) => orchestrator !== null && living.has(orchestrator));
-  return { active, open: runs.length, named: named.map(({ run }) => run), held: held.map(({ run }) => run) };
+  return { active, open: open.length, named: named.map(({ run }) => run), held: held.map(({ run }) => run) };
 }

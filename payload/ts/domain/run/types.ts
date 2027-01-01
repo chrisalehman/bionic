@@ -155,22 +155,26 @@ export type CallBy =
   /** The run its entry names. Null where it is joined to no entry, or to one that names none. */
   | { readonly by: "agent"; readonly entryRun: RunName | null };
 
-/** The run a call belongs to or a reading is about. With several, nothing is taken for the one that was meant. */
+/**
+ * The run a call belongs to or a reading is about. With several, nothing is taken for the one that was meant. One that is found may be
+ * closed, so this says nothing of whether the session directs an open run.
+ */
 export type RunOfCall =
   | { readonly found: "one"; readonly run: RunName }
   | { readonly found: "none" }
   | { readonly found: "several"; readonly runs: readonly RunName[] };
 
-/** An open run of the project, as a session is told of it. */
-export interface OpenRun extends Pick<RunState, "run" | "orchestrator"> {
+/** A run of the project, as a session could be told of it. */
+export interface SeenRun extends DirectedRun {
   readonly lastEntryAt: Timestamp;
 }
-/** What a session could be told of the project's open runs. */
-export interface OpenRunsSeen {
+/** What a session could be told of the project's runs. */
+export interface RunsSeen {
   readonly session: SessionId;
   /** Whether bionic is active in it. */
   readonly active: boolean;
-  readonly runs: readonly OpenRun[];
+  /** The closed ones may stand among them. Nothing is told of those. */
+  readonly runs: readonly SeenRun[];
   /** The sessions known to live. One that is not known to is not among them. */
   readonly living: ReadonlySet<SessionId>;
   readonly now: Timestamp;

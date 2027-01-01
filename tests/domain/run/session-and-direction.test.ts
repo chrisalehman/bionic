@@ -2,16 +2,13 @@
 // the principal's direction.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { DAY, secondsOf, type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import {
   abandonedRunIsNotResumed, callHasAnOpenRun, directionHasWords, haltStandsToBeEnded, instructionStands, movingARunAsks, namedRunIsOfTheProject, openRunsAreTold,
-  rules, runCanBeRead, runOfACall, runOfAReading, sessionDirectsOneOpenRun, sessionIsToldItsRun, whoTakesItBack,
+  runCanBeRead, runOfACall, runOfAReading, sessionDirectsOneOpenRun, sessionIsToldItsRun, whoTakesItBack,
 } from "../../../payload/ts/domain/run/rules.ts";
-import type { DirectedRun, Instruction, OpenRun, OpenRunsSeen } from "../../../payload/ts/domain/run/types.ts";
+import type { DirectedRun, Instruction, RunsSeen, SeenRun } from "../../../payload/ts/domain/run/types.ts";
 import { wordings } from "../../../payload/ts/messages/rules/run.ts";
-import { ROOT } from "../../../tools/ts/sandbox.ts";
 import { idOf } from "../../formats/samples.ts";
 import { some } from "../../support/seeded.ts";
 import { valueOf } from "../../support/value-of.ts";
@@ -144,18 +141,23 @@ describe("call-has-an-open-run", () => {
 });
 
 describe("what a session is told of the project's runs", () => {
-  test("session-is-told-its-run names the run and its step, says where the step is not known, and is silent with no run", () => {
-    expect(sessionIsToldItsRun.consult({ of: one(A), step: 4 })).toEqual({ rule: "session-is-told-its-run", says: "tell", facts: { run: "payments", step: 4 } });
-    expect(sessionIsToldItsRun.decide({ of: one(A), step: 0 })).toEqual({ run: "payments", step: 0 });
-    expect(sessionIsToldItsRun.decide({ of: one(A), step: null })).toEqual({ run: "payments", step: "not-known" });
-    expect(sessionIsToldItsRun.decide({ of: none, step: 4 })).toBeNull();
-    expect(sessionIsToldItsRun.decide({ of: { found: "several", runs: [A, B] }, step: 4 })).toBeNull();
-    expect(wordings["session-is-told-its-run"]({ run: "payments", step: 4 })).toContain("step 4");
-    expect(wordings["session-is-told-its-run"]({ run: "payments", step: "not-known" })).toContain("could not be read");
+  test("session-is-told-its-run names the open run and its step, says where the step is not known, and is silent with none", () => {
+    const runs = [run(B, other), run(A), run(C, mine, closed("finished"))];
+    expect(sessionIsToldItsRun.consult({ session: mine, runs, step: 4 })).toEqual({ rule: "session-is-told-its-run", says: "tell", facts: { directs: "one", run: "payments", step: 4 } });
+    expect(sessionIsToldItsRun.decide({ session: mine, runs, step: 0 })).toEqual({ directs: "one", run: "payments", step: 0 });
+    expect(sessionIsToldItsRun.decide({ session: mine, runs, step: null })).toEqual({ directs: "one", run: "payments", step: "not-known" });
+    expect(sessionIsToldItsRun.decide({ session: idOf("session", "s-3"), runs, step: 4 })).toBeNull();
+    const words = wordings["session-is-told-its-run"];
+    expect(words({ directs: "one", run: "payments", step: 4 })).toContain("step 4");
+    expect(words({ directs: "one", run: "payments", step: "not-known" })).toContain("could not be read");
+  });
+  test("session-is-told-its-run lists the open runs where the records name the session for several", () => {
+    expect(sessionIsToldItsRun.decide({ session: mine, runs: [run(B), run(A), run(C, other)], step: 4 })).toEqual({ directs: "several", runs: ["payments", "refunds"] });
+    expect(wordings["session-is-told-its-run"]({ directs: "several", runs: ["payments", "refunds"] })).toContain("several open runs (payments, refunds)");
   });
 
-  const open = (name: typeof A, secondsAgo: number, orchestrator: OpenRun["orchestrator"] = other): OpenRun => ({ run: name, orchestrator, lastEntryAt: ago(secondsAgo, NOW) });
-  const seen = (runs: readonly OpenRun[], change: Partial<OpenRunsSeen> = {}): OpenRunsSeen => ({ session: mine, active: true, runs, living: new Set(), now: NOW, ...change });
+  const open = (name: typeof A, secondsAgo: number, orchestrator: SeenRun["orchestrator"] = other): SeenRun => ({ ...run(name, orchestrator), lastEntryAt: ago(secondsAgo, NOW) });
+  const seen = (runs: readonly SeenRun[], change: Partial<RunsSeen> = {}): RunsSeen => ({ session: mine, active: true, runs, living: new Set(), now: NOW, ...change });
   const WEEK = 7 * DAY;
 
   test("open-runs-are-told is silent where none is open, and where the session directs one", () => {
@@ -179,6 +181,26 @@ describe("what a session is told of the project's runs", () => {
   test("open-runs-are-told says which of them a living session directs, and no dead one's", () => {
     const runs = [open(A, 1), open(B, 2, idOf("session", "s-3")), open(C, 3, null)];
     expect(openRunsAreTold.decide(seen(runs, { living: new Set([other, mine]) }))).toMatchObject({ named: ["payments", "refunds", "invoices"], held: ["payments"] });
+  });
+  /** What a session is told as it starts: of its own run, and of the project's. */
+  const atStart = (runs: readonly DirectedRun[]) => [
+    sessionIsToldItsRun.decide({ session: mine, runs, step: 4 }),
+    openRunsAreTold.decide(seen(runs.map((one) => ({ ...one, lastEntryAt: NOW })))),
+  ] as const;
+  test("a session whose run is closed is not told that it directs it, but of the runs that are open", () => {
+    const [own, others] = atStart([run(A, mine, closed("finished")), run(B, other)]);
+    expect(own).toBeNull();
+    expect(others).toMatchObject({ open: 1, named: ["refunds"] });
+    expect(atStart([run(A, mine, closed("abandoned"))])).toEqual([null, null]);
+  });
+  test("while a run is open a session is told one of the two and never both, and with none open neither", () => {
+    const ends = [null, closed("finished"), closed("abandoned")];
+    const answers = some(37, 300, (pick) => {
+      const runs = [A, B, C].map((name) => run(name, pick([mine, other, null]), pick(ends)));
+      return { open: runs.filter((one) => one.closed === null), told: atStart(runs).filter((one) => one !== null) };
+    });
+    for (const { open: are, told } of answers) expect({ are, told: told.length }).toEqual({ are, told: are.length === 0 ? 0 : 1 });
+    for (const count of [0, 1, 2]) expect(answers.some(({ open: are }) => are.filter(({ orchestrator }) => orchestrator === mine).length === count)).toBe(true);
   });
   test("the words name each run, those that are only counted, and whose they are", () => {
     const words = wordings["open-runs-are-told"];
@@ -231,27 +253,5 @@ describe("what stands by the principal's direction", () => {
   test("run-can-be-read refuses what rests on a run whose plan is gone", () => {
     expect(runCanBeRead.decide({ run: A, record: "read", plan: "absent" })).toEqual({ run: "payments", record: "read", plan: "absent" });
     expect(wordings["run-can-be-read"]({ run: "payments", record: "read", plan: "absent" })).toContain("on its plan, which is not there");
-  });
-});
-
-describe("the places of the shell", () => {
-  const faultsIn = (text: string): readonly string[] => {
-    const names = new Set<string>(rules.map(({ name }) => name));
-    return text.split("\n").filter((line) => line !== "").flatMap((line) => {
-      const [file = "", number = "", , , , carriedBy = ""] = line.split("\t");
-      return names.has(carriedBy) || /^(no-rule|difference) \S/.test(carriedBy) ? [] : [`${file} ${number}: ${carriedBy}`];
-    });
-  };
-  const text = readFileSync(join(ROOT, "rules/shell-places/run.tsv"), "utf8");
-
-  test("none of the module is left open", () => {
-    expect(text.split("\n").length).toBeGreaterThan(130);
-    expect(faultsIn(text)).toEqual([]);
-  });
-  test("an empty one and a rule the module has not are found", () => {
-    const [first = "", ...rest] = text.split("\n");
-    const at = first.split("\t").slice(0, 5).join("\t");
-    expect(faultsIn([`${at}\t`, ...rest].join("\n"))).toEqual(["hooks/engage.sh 196: "]);
-    expect(faultsIn([`${at}\tno-such-rule`, ...rest].join("\n"))).toEqual(["hooks/engage.sh 196: no-such-rule"]);
   });
 });

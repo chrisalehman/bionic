@@ -365,16 +365,21 @@ describe("the rules", () => {
 });
 
 describe("the places of the shell", () => {
-  const places = readFileSync(join(ROOT, "rules/shell-places/run.tsv"), "utf8").split("\n").filter((line) => line !== "").map((line) => {
-    const [file, number, , , , carriedBy] = line.split("\t");
-    if (file === undefined || number === undefined || carriedBy === undefined) throw new Error(`no place: ${line}`);
-    return { file, number, carriedBy };
-  });
+  const lines = readFileSync(join(ROOT, "rules/shell-places/run.tsv"), "utf8").split("\n").filter((line) => line !== "");
+  const names: readonly string[] = rules.map(({ name }) => name);
+  const carriedBy = (line: string): string => line.split("\t")[5] ?? "";
+  /** The places that no rule of the module carries, and that say neither why none does nor which difference it is. */
+  const faultsIn = (of: readonly string[]): readonly string[] =>
+    of.filter((line) => !names.includes(carriedBy(line)) && !/^(no-rule|difference) \S/.test(carriedBy(line))).map((line) => `${line.split("\t").slice(0, 2).join(" ")}: ${carriedBy(line)}`);
 
-  test("every place of the files that fill, fold and read a run's log is carried", () => {
-    const own = places.filter(({ file }) => /^payload\/scripts\/lib\/(line|log|plan-read|proof|reader|worktree)\.sh$/.test(file));
-    expect(own.length).toBeGreaterThan(50);
-    expect(own.filter(({ carriedBy }) => carriedBy === "")).toEqual([]);
+  test("every place of the module is carried by a rule of it, or gives its reason or its difference", () => {
+    expect(lines.length).toBeGreaterThan(130);
+    expect(faultsIn(lines)).toEqual([]);
+  });
+  test("a place that nothing carries, one of a rule the module has not and one without its reason are found", () => {
+    const [first = "", ...rest] = lines;
+    const withCarried = (carried: string): readonly string[] => [[...first.split("\t").slice(0, 5), carried].join("\t"), ...rest];
+    for (const wrong of ["", "no-such-rule", "no-rule", "difference "]) expect(faultsIn(withCarried(wrong))).toEqual([`hooks/engage.sh 196: ${wrong}`]);
   });
 
   /** The rules the shell has nothing of, each with the criterion of the requirements it comes from. */
@@ -384,11 +389,9 @@ describe("the places of the shell", () => {
     "session-directs-one-open-run": "AC-2.4",
     "moving-a-run-asks": "AC-22.3",
   };
-  test("each rule carries a place or comes from a criterion, and what carries a place otherwise gives its reason", () => {
-    const names: readonly string[] = rules.map(({ name }) => name);
-    const carriedBy = new Set(places.map((place) => place.carriedBy).filter((one) => one !== ""));
-    expect(names.filter((name) => !carriedBy.has(name))).toEqual(Object.keys(FROM_A_CRITERION));
+  test("each rule carries a place or comes from a criterion", () => {
+    const carrying = new Set(lines.map(carriedBy));
+    expect(names.filter((name) => !carrying.has(name))).toEqual(Object.keys(FROM_A_CRITERION));
     for (const criterion of Object.values(FROM_A_CRITERION)) expect(criterion).toMatch(/^AC-\d+\.\d+$/);
-    expect([...carriedBy].filter((one) => !names.includes(one) && !/^(no-rule|difference) \S/.test(one))).toEqual([]);
   });
 });

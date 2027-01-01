@@ -5,6 +5,7 @@ import type { Wordings } from "../wording.ts";
 
 const HOW = { "read": "can be read", "absent": "is not there", "not-read": "is there and cannot be read" } as const;
 const listed = (names: readonly string[]): string => names.join(", ");
+const severalOpen = (runs: readonly string[]): string => `the records name this session for several open runs (${listed(runs)}), and none is taken for the one that is meant. Move all but one of them to other sessions.`;
 
 export const wordings: Wordings<FactsIn<typeof rules>> = {
   "run-can-be-read": ({ run, record, plan }) =>
@@ -17,7 +18,7 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
     `The run ${run} holds the principal's approval of the ${approved}, and no copy is kept of a text it was given for (${missing.join(", ")}). So no limit is read from it and nothing was done. Put the ${approved} as it stands to the principal again: approving it keeps its text.`,
 
   "call-has-an-open-run": ({ why, runs }) => {
-    if (why === "several") return `Nothing was done: the records name this session for several open runs (${listed(runs)}), and none is taken for the one that is meant. Move all but one of them to other sessions.`;
+    if (why === "several") return `Nothing was done: ${severalOpen(runs)}`;
     if (why === "closed") return `Nothing was done: ${listed(runs)} is closed, and it is the run this call belongs to. Open it again, or begin or resume another, then ask for the same again.`;
     return `Nothing was done: this call has no run${runs.length === 0 ? "" : `, for ${listed(runs)} is none of this project's`}. A session has one once a run is begun or resumed in it, and an agent once it is started for a task of a run.`;
   },
@@ -30,10 +31,12 @@ export const wordings: Wordings<FactsIn<typeof rules>> = {
   "abandoned-run-is-not-resumed": ({ run }) =>
     `The run ${run} was not resumed: it was ended before it was finished. Only the session it was ended in can open it again.`,
 
-  "session-is-told-its-run": ({ run, step }) =>
-    step === "not-known"
-      ? `This session directs the run ${run}. The run could not be read, so at which step it stands is not known.`
-      : `This session directs the run ${run}, which stands at step ${step}.`,
+  "session-is-told-its-run": (told) => {
+    if (told.directs === "several") return `Nothing can be done for a run from here: ${severalOpen(told.runs)}`;
+    return told.step === "not-known"
+      ? `This session directs the run ${told.run}. The run could not be read, so at which step it stands is not known.`
+      : `This session directs the run ${told.run}, which stands at step ${told.step}.`;
+  },
   "open-runs-are-told": ({ active, open, named, held }) => {
     const counted = open - named.length;
     return [
