@@ -1,7 +1,7 @@
 // What is known at one place of a command's text: the folders the shell may stand in, and what its variables hold. Where two ways
 // come together, what is known is what holds on both.
 import type { Held, Word } from "../../core/command-words.ts";
-import { climbs, isRooted, pathIn } from "../../core/text/paths.ts";
+import { climbs, isRooted, pathIn, unfolded } from "../../core/text/paths.ts";
 import type { Argument, PrefixCommand, ShellCommand } from "./types.ts";
 
 /** Null where the text does not say. None where no way leads there. */
@@ -50,24 +50,14 @@ export const isSame = (one: State, other: State): boolean =>
 
 // ---- folders
 
-/** A rooted path with each `..` taken with the part before it, as a shell keeps its folder. */
-function folded(path: string): string {
-  const parts: string[] = [];
-  for (const part of path.split("/")) {
-    if (part === "..") parts.pop();
-    else if (part !== "") parts.push(part);
-  }
-  return `/${parts.join("/")}`;
-}
-
 /** Where a change to a folder leads. */
 export function gone(state: State, to: string): Pick<State, "folders" | "meant"> {
   const from = (folders: Folders): Folders => (isRooted(to) && folders?.length !== 0 ? ["/"] : folders);
   const [folders, meant] = [from(state.folders), from(state.meant)];
   return {
     // A shell goes up by the name of its folder, or where that fails by the folder itself. After two such ways it may be in any of four.
-    folders: folders === null || (climbs(to) && folders.some(climbs)) ? null : together(folders.flatMap((folder) => [pathIn(folder, to), folded(pathIn(folder, to))]), []),
-    meant: meant?.map((folder) => folded(pathIn(folder, to))) ?? null,
+    folders: folders === null || (climbs(to) && folders.some(climbs)) ? null : together(folders.flatMap((folder) => [pathIn(folder, to), unfolded(pathIn(folder, to))]), []),
+    meant: meant?.map((folder) => unfolded(pathIn(folder, to))) ?? null,
   };
 }
 
