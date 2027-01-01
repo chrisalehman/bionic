@@ -9,7 +9,7 @@ import { parseId } from "../../../payload/ts/core/ids.ts";
 import { isCovered, maskCommand } from "../../../payload/ts/core/mask.ts";
 import { type ActionsNamed, actionsNamed, actionsOf, type FoundAction, projectActions } from "../../../payload/ts/domain/permissions/actions.ts";
 import { callerRules, toolIsForItsCaller } from "../../../payload/ts/domain/permissions/callers.ts";
-import { type Asker, type GrantPlaces, grantOf, isUnder, type PermissionRequest, requestedFiles } from "../../../payload/ts/domain/permissions/grants.ts";
+import { type Asker, type GrantPlaces, grantOf, isUnder, type RequestedAction, requestedFiles } from "../../../payload/ts/domain/permissions/grants.ts";
 import {
   type Asking, eachFileLiesInTheGrant, noGrantForBionicsOwnFiles, noGrantForPlaceNotFound, noGrantForSharedFolders, noGrantForWhatIsNotKnown, permissionRequestCanBeJudged, permissionRequestIsAnsweredBy, requestRules, reservedActionIsNotGranted,
 } from "../../../payload/ts/domain/permissions/requests.ts";
@@ -84,8 +84,8 @@ describe("the tools each caller is let through to", () => {
 // ---- what a session may write and delete
 
 const PLACES: GrantPlaces = { scratch: ["/s", "/tmp/one/"], record: "/p/.bionic/docs/record/a", run: ["/p/.worktrees/a", "/p/.bionic/docs/plans/a.plan.md"] };
-const WRITER: Asker = { is: "writer", worktree: "/p/.worktrees/T3" };
-const reader = (report: string | null): Asker => ({ is: "reader", report });
+const WRITING: Asker = { is: "writing-agent", worktree: "/p/.worktrees/T3" };
+const reading = (report: string | null): Asker => ({ is: "reading-agent", report });
 
 describe("a grant", () => {
   test("nothing lies under itself, not even all there is", () => expect([isUnder("/", "/"), isUnder("/a", "/a"), isUnder("/", "/a"), isUnder("/a", "/a/b"), isUnder("/a", "/ab")]).toEqual([false, false, true, true, false]));
@@ -96,12 +96,12 @@ describe("a grant", () => {
     expect(grantOf({ is: "session" }, PLACES)).toEqual({ write: SCRATCH, delete: SCRATCH });
   });
   test("a writing agent has its worktree and adds to the record, where it deletes nothing", () => {
-    expect(grantOf(WRITER, PLACES)).toEqual({ write: [...SCRATCH, "/p/.worktrees/T3", "/p/.bionic/docs/record/a"], delete: [...SCRATCH, "/p/.worktrees/T3"] });
-    expect(grantOf(WRITER, { ...PLACES, record: null }).write).toEqual([...SCRATCH, "/p/.worktrees/T3"]);
+    expect(grantOf(WRITING, PLACES)).toEqual({ write: [...SCRATCH, "/p/.worktrees/T3", "/p/.bionic/docs/record/a"], delete: [...SCRATCH, "/p/.worktrees/T3"] });
+    expect(grantOf(WRITING, { ...PLACES, record: null }).write).toEqual([...SCRATCH, "/p/.worktrees/T3"]);
   });
   test("a reading agent writes the one file of its report, and that only under the record or a scratch folder", () => {
-    expect(grantOf(reader("/p/.bionic/docs/record/a/r.md"), PLACES)).toEqual({ write: [...SCRATCH, "/p/.bionic/docs/record/a/r.md"], delete: SCRATCH });
-    for (const report of [null, "/p/r.md", "/p/.bionic/docs/record/a", "/p/.bionic/docs/record/ab/r.md", "/p/.bionic/docs/record/a/../r.md"]) expect(grantOf(reader(report), PLACES)).toEqual({ write: SCRATCH, delete: SCRATCH });
+    expect(grantOf(reading("/p/.bionic/docs/record/a/r.md"), PLACES)).toEqual({ write: [...SCRATCH, "/p/.bionic/docs/record/a/r.md"], delete: SCRATCH });
+    for (const report of [null, "/p/r.md", "/p/.bionic/docs/record/a", "/p/.bionic/docs/record/ab/r.md", "/p/.bionic/docs/record/a/../r.md"]) expect(grantOf(reading(report), PLACES)).toEqual({ write: SCRATCH, delete: SCRATCH });
   });
   test("a place that is no folder of its own grants nothing", () => {
     for (const place of ["/", "//", "a", "", "/p/../q", "/p/.."]) expect(grantOf({ is: "session" }, { ...PLACES, scratch: [place] })).toEqual({ write: [], delete: [] });
@@ -115,7 +115,7 @@ const readOf = (raw: string, folder = "/w") => {
   const run = commandsRun(readCommand({ raw }), { folder, variables: { HOME: "/home/a" } });
   return { text: { raw }, run, files: filesTouched(run) };
 };
-const command = (raw: string): PermissionRequest => ({ of: "shell-command", command: { raw }, files: readOf(raw).files });
+const command = (raw: string): RequestedAction => ({ of: "shell-command", command: { raw }, files: readOf(raw).files });
 const LISTED = projectActions([{ command: "deploy.sh --live", class: "public", question: "Put it live?" }], []);
 const PLACE = { branch: "feature", branches: new Set(["feature", "work"]), tags: new Set(["v1"]), settings: [] };
 const named = (raw: string, folder?: string): ActionsNamed => actionsNamed(readOf(raw, folder), LISTED);
@@ -125,7 +125,7 @@ const actionsIn = (raw: string): readonly FoundAction[] => {
 };
 
 describe("the files of a request", () => {
-  const files = (request: PermissionRequest) => requestedFiles(request);
+  const files = (request: RequestedAction) => requestedFiles(request);
   test("a tool for files touches the one it names", () => {
     expect(files({ of: "file-write", path: "/a" })).toEqual({ accesses: [{ access: "write", path: "/a", whole: false }], notKnown: [] });
     expect(files({ of: "file-read", path: "/a" })).toEqual({ accesses: [{ access: "read", path: "/a", whole: false }], notKnown: [] });
@@ -156,7 +156,7 @@ describe("the files of a request", () => {
 
 const LEAD: Asker = { is: "orchestrator" };
 /** A request with the places of its files. Each lies where it is named, but for those that are said otherwise. */
-const asking = (request: PermissionRequest | string, asker: Asker = LEAD, lies: Readonly<Record<string, string | null>> = {}): Asking => {
+const asking = (request: RequestedAction | string, asker: Asker = LEAD, lies: Readonly<Record<string, string | null>> = {}): Asking => {
   const read = typeof request === "string" ? readOf(request) : null;
   const { accesses, notKnown } = requestedFiles(typeof request === "string" ? command(request) : request);
   const touched = accesses.map((one: FileAccess) => ({ ...one, lies: one.path in lies ? (lies[one.path] ?? null) : one.path }));
@@ -191,7 +191,7 @@ rule(permissionRequestCanBeJudged, wordings["permission-request-can-be-judged"],
 const reserves = (raw: string): string | null => reservedActionIsNotGranted.decide(asking(raw))?.category ?? null;
 rule(reservedActionIsNotGranted, wordings["reserved-action-is-not-granted"],
   [
-    ["a push", asking("git push origin feature"), { category: "leaves-the-machine", by: "orchestrator" }, ["leaves this machine", "Tell the user"]], ["a key that is read", asking("cat ~/.ssh/id_rsa", WRITER), { category: "credentials", by: "writer" }, ["credentials", "Tell the orchestrator"]],
+    ["a push", asking("git push origin feature"), { category: "leaves-the-machine", by: "orchestrator" }, ["leaves this machine", "Tell the user"]], ["a key that is read", asking("cat ~/.ssh/id_rsa", WRITING), { category: "credentials", by: "writing-agent" }, ["credentials", "Tell the orchestrator"]],
     ["a change of a cluster", asking("kubectl apply -f a"), { category: "production-infrastructure", by: "orchestrator" }, ["runs for others"]], ["a bill that is asked for", asking("aws ce get-cost-and-usage"), { category: "billing", by: "orchestrator" }, ["costs or is billed"]],
     ["a key a tool reads", asking({ of: "file-read", path: "/home/a/.npmrc" }, SESSION), { category: "credentials", by: "session" }, ["credentials"]],
     ["what is called one and leads elsewhere", asking({ of: "file-read", path: "/home/a/.netrc" }, SESSION, { "/home/a/.netrc": "/s/a" }), { category: "credentials", by: "session" }, ["credentials"]],
@@ -222,36 +222,36 @@ test("what each category takes in", () => {
 rule(noGrantForBionicsOwnFiles, wordings["no-grant-for-bionics-own-files"],
   [
     ["a write into the state folder", asking("touch /p/.bionic/state/a"), { path: "/p/.bionic/state/a", access: "write", ...said(LEAD) }, ["/p/.bionic/state/a", "only its own tools", "/p/.worktrees/a"]], ["the removal of what holds it", asking("rm /p/.bionic"), { path: "/p/.bionic", access: "delete", ...said(LEAD) }, ["/p/.bionic"]],
-    ["a place that leads into the store", asking("touch /s/a /x", WRITER, { "/s/a": "/p/.git/bionic-3/b" }), { path: "/p/.git/bionic-3/b", access: "write", ...said(WRITER, 1) }, ["/p/.git/bionic-3/b", "1 more", "Tell the orchestrator"]],
+    ["a place that leads into the store", asking("touch /s/a /x", WRITING, { "/s/a": "/p/.git/bionic-3/b" }), { path: "/p/.git/bionic-3/b", access: "write", ...said(WRITING, 1) }, ["/p/.git/bionic-3/b", "1 more", "Tell the orchestrator"]],
     ["the folder itself", asking("touch /p/.bionic/state"), { path: "/p/.bionic/state", access: "write", ...said(LEAD) }, ["/p/.bionic/state"]],
     ["one of which nobody knows where it leads", asking("touch /p/.bionic/state/a", LEAD, { "/p/.bionic/state/a": null }), { path: "/p/.bionic/state/a", access: "write", ...said(LEAD) }, ["/p/.bionic/state/a"]],
   ],
   [["what is read there", asking("cat /p/.bionic/state/a")], ["a write beside it", asking("touch /p/.bionic/states")], ["a write to what holds it", asking("touch /p/.bionic")]]);
 rule(noGrantForWhatIsNotKnown, wordings["no-grant-for-what-is-not-known"],
   [
-    ["a program nobody knows", asking("make a"), { why: "program-not-known", part: "make a", ...said(LEAD) }, ["make a", "/s"]], ["a path only the shell knows, beside two others", asking("rm $B /x /y", WRITER), { why: "known-only-when-run", part: "$B", ...said(WRITER, 2) }, ["$B", "2 more"]],
+    ["a program nobody knows", asking("make a"), { why: "program-not-known", part: "make a", ...said(LEAD) }, ["make a", "/s"]], ["a path only the shell knows, beside two others", asking("rm $B /x /y", WRITING), { why: "known-only-when-run", part: "$B", ...said(WRITING, 2) }, ["$B", "2 more"]],
     ["another tool", asking({ of: "other", tool: "WebFetch" }, SESSION), { why: "tool-not-known", part: "WebFetch", ...said(SESSION) }, ["WebFetch"]], ["a tool for files that names none", asking({ of: "file-write", path: "" }), { why: "no-file", part: "", ...said(LEAD) }, ["names no file"]],
     ["a command that is empty", asking(""), { why: "no-command", part: "", ...said(LEAD) }, ["names no command"]],
   ],
   [["a command that is read whole", asking("rm /x")], ["one that touches nothing", asking("true")]]);
 rule(noGrantForPlaceNotFound, wordings["no-grant-for-a-place-not-found"],
-  [["a path that leads nobody knows where", asking("touch /s/a", LEAD, { "/s/a": null }), { path: "/s/a", access: "write", ...said(LEAD) }, ["/s/a", "whole path"]], ["the removal of one", asking("rm /s/a/../b", WRITER, { "/s/a/../b": null }), { path: "/s/a/../b", access: "delete", ...said(WRITER) }, ["/s/a/../b"]]],
+  [["a path that leads nobody knows where", asking("touch /s/a", LEAD, { "/s/a": null }), { path: "/s/a", access: "write", ...said(LEAD) }, ["/s/a", "whole path"]], ["the removal of one", asking("rm /s/a/../b", WRITING, { "/s/a/../b": null }), { path: "/s/a/../b", access: "delete", ...said(WRITING) }, ["/s/a/../b"]]],
   [["one that was found", asking("touch /s/a")], ["one that is only read", asking("cat /s/a", LEAD, { "/s/a": null })], ["what goes to a device", asking("echo a > /dev/null", LEAD, { "/dev/null": null })]]);
 rule(noGrantForSharedFolders, wordings["no-grant-for-shared-folders"],
   [
     ["a file of the project's git folder", asking("touch /p/.git/config"), { path: "/p/.git/config", access: "write", because: "git", ...said(LEAD) }, ["/p/.git/config", "git keeps"]], ["the removal of the project", asking("rm /p"), { path: "/p", access: "delete", because: "holds-the-project", ...said(LEAD) }, ["whole project"]],
     ["the removal of what the project stands in", asking("rm /"), { path: "/", access: "delete", because: "holds-the-project", ...said(LEAD) }, ["whole project"]],
-    ["a shared folder of a project that is itself in the grant", { ...asking("touch /p/.worktrees/b/c; rm /p/.Worktrees/d/e", WRITER), grant: { write: ["/p"], delete: ["/p"] } }, { path: "/p/.worktrees/b/c", access: "write", because: "shared", by: "writer", write: ["/p"], delete: ["/p"], more: 1 }, ["/p/.worktrees/b/c", "every run of the project", "1 more"]],
+    ["a shared folder of a project that is itself in the grant", { ...asking("touch /p/.worktrees/b/c; rm /p/.Worktrees/d/e", WRITING), grant: { write: ["/p"], delete: ["/p"] } }, { path: "/p/.worktrees/b/c", access: "write", because: "shared", by: "writing-agent", write: ["/p"], delete: ["/p"], more: 1 }, ["/p/.worktrees/b/c", "every run of the project", "1 more"]],
   ],
-  [["the one file of a report", asking("touch /p/.bionic/docs/record/a/r.md", reader("/p/.bionic/docs/record/a/r.md"))], ["what the run has there", asking("touch /p/.worktrees/a/b; rm /p/.bionic/docs/record/a/b")], ["what lies outside of it all", asking("touch /x")], ["another project's", asking("touch /q/.git/a")], ["a write to the project's own folder", asking("touch /p")]]);
+  [["the one file of a report", asking("touch /p/.bionic/docs/record/a/r.md", reading("/p/.bionic/docs/record/a/r.md"))], ["what the run has there", asking("touch /p/.worktrees/a/b; rm /p/.bionic/docs/record/a/b")], ["what lies outside of it all", asking("touch /x")], ["another project's", asking("touch /q/.git/a")], ["a write to the project's own folder", asking("touch /p")]]);
 rule(eachFileLiesInTheGrant, wordings["each-file-lies-in-the-grant"],
   [
-    ["a write outside", asking("touch /x", WRITER), { path: "/x", access: "write", because: "outside", ...said(WRITER) }, ["/x is outside", "/p/.worktrees/T3", "delete under"]], ["one beside a folder with such a name", asking("touch /p/.worktrees/T33/a", WRITER), { path: "/p/.worktrees/T33/a", access: "write", because: "outside", ...said(WRITER) }, ["T33"]],
-    ["the removal of a folder of the grant", asking("rm /s"), { path: "/s", access: "delete", because: "the-folder-itself", ...said(LEAD) }, ["what is in it may go"]], ["the removal of what may only be added to", asking("rm /p/.bionic/docs/record/a/b", WRITER), { path: "/p/.bionic/docs/record/a/b", access: "delete", because: "may-only-add", ...said(WRITER) }, ["only add to"]],
+    ["a write outside", asking("touch /x", WRITING), { path: "/x", access: "write", because: "outside", ...said(WRITING) }, ["/x is outside", "/p/.worktrees/T3", "delete under"]], ["one beside a folder with such a name", asking("touch /p/.worktrees/T33/a", WRITING), { path: "/p/.worktrees/T33/a", access: "write", because: "outside", ...said(WRITING) }, ["T33"]],
+    ["the removal of a folder of the grant", asking("rm /s"), { path: "/s", access: "delete", because: "the-folder-itself", ...said(LEAD) }, ["what is in it may go"]], ["the removal of what may only be added to", asking("rm /p/.bionic/docs/record/a/b", WRITING), { path: "/p/.bionic/docs/record/a/b", access: "delete", because: "may-only-add", ...said(WRITING) }, ["only add to"]],
     ["a removal outside", asking("rm /x", SESSION), { path: "/x", access: "delete", because: "outside", ...said(SESSION) }, ["/x is outside", "ask the user"]],
     ["a file that leads out of it", asking("echo a > /s/a", LEAD, { "/s/a": "/x" }), { path: "/x", access: "write", because: "outside", ...said(LEAD) }, ["/x is outside", "You may write and delete under /s, /tmp/one, /p/.worktrees/a, /p/.bionic/docs/plans/a.plan.md and /p/.bionic/docs/record/a."]],
     ["any write where nothing is granted", { ...asking("touch /x"), grant: { write: [], delete: [] } }, { path: "/x", access: "write", because: "outside", by: "orchestrator", write: [], delete: [], more: 0 }, ["Nothing is granted"]],
-    ["the report of an agent that only reads", asking("rm /p/.bionic/docs/record/a/r.md", reader("/p/.bionic/docs/record/a/r.md")), { path: "/p/.bionic/docs/record/a/r.md", access: "delete", because: "may-only-add", ...said(reader("/p/.bionic/docs/record/a/r.md")) }, ["only add to"]],
+    ["the report of an agent that only reads", asking("rm /p/.bionic/docs/record/a/r.md", reading("/p/.bionic/docs/record/a/r.md")), { path: "/p/.bionic/docs/record/a/r.md", access: "delete", because: "may-only-add", ...said(reading("/p/.bionic/docs/record/a/r.md")) }, ["only add to"]],
   ],
   [["what lies in it", asking("mkdir -p /s/a; rm /s/b /tmp/one/c; cp /x /s")], ["what is read outside", asking("cat /x")], ["what goes to a device", asking("echo a > /dev/null 2> /dev/fd/2; tee /dev/tty /dev/stdout /dev/stderr")]]);
 test("what only looks like a device is a file", () => {

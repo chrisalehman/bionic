@@ -39,14 +39,14 @@ interface LineOf<Forms extends readonly Form[]> extends Line {
 }
 
 /** Who may call a tool that writes. One that is for anyone says whether it is a run it writes to. */
-type WriterFor = Exclude<MayCall, "anyone"> | "anyone-for-a-run" | "anyone-for-no-run";
+type MayCallToWrite = Exclude<MayCall, "anyone"> | "anyone-for-a-run" | "anyone-for-no-run";
 
 const PLAIN = { carriesDirection: false, directed: [], atOnce: false, gives: [] } as const;
 export const reads = <const Forms extends readonly Form[]>(says: string, ...forms: Forms): LineOf<Forms> => ({ ...PLAIN, says, forms, mayCall: "anyone", onlyReads: true, writesToRun: false });
-export const writes = <const Forms extends readonly Form[]>(by: WriterFor, says: string, ...forms: Forms): LineOf<Forms> => {
+export const writes = <const Forms extends readonly Form[]>(by: MayCallToWrite, says: string, ...forms: Forms): LineOf<Forms> => {
   const line = { ...PLAIN, says, forms, onlyReads: false };
   return by === "anyone-for-a-run" || by === "anyone-for-no-run" ? { ...line, mayCall: "anyone", writesToRun: by === "anyone-for-a-run" } : { ...line, mayCall: by, writesToRun: null };
 };
-export const directs = <const Forms extends readonly Form[]>(by: WriterFor, directed: readonly DirectedKind[], says: string, ...forms: Forms): LineOf<Forms> => ({ ...writes(by, says, ...forms), carriesDirection: true, directed });
+export const directs = <const Forms extends readonly Form[]>(by: MayCallToWrite, directed: readonly DirectedKind[], says: string, ...forms: Forms): LineOf<Forms> => ({ ...writes(by, says, ...forms), carriesDirection: true, directed });
 export const atOnce = <L extends Line>(line: L): L => ({ ...line, atOnce: true });
 export const gives = <L extends Line>(line: L, ...commands: readonly ProjectCommand[]): L => ({ ...line, gives: commands });

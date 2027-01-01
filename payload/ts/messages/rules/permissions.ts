@@ -83,7 +83,7 @@ const DESTROYS: { readonly [Does in Facts["no-destructive-database-statement"]["
 
 type By = Facts["reserved-action-is-not-granted"]["by"];
 /** Whom the asker turns to. */
-const TURN_TO: { readonly [Who in By]: string } = { "orchestrator": "the user", "session": "the user", "writer": "the orchestrator", "reader": "the orchestrator" };
+const TURN_TO: { readonly [Who in By]: string } = { "orchestrator": "the user", "session": "the user", "writing-agent": "the orchestrator", "reading-agent": "the orchestrator" };
 const NOT_JUDGED: { readonly [Because in Facts["permission-request-can-be-judged"]["because"]]: (fault: string) => string } = {
   "request-not-read": (fault) => `what was asked cannot be read (${fault})`,
   "agent-not-recorded": (agent) => `it comes from the agent ${agent}, whose start is not recorded, so nothing is granted to it`,

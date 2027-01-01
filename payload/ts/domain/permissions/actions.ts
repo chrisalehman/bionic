@@ -2,6 +2,7 @@
 // that asks says so in the table of tools, where it is asked each time and no permission given beforehand covers it.
 import type { RawText } from "../../core/calls.ts";
 import { type MaskedText, maskCommand } from "../../core/mask.ts";
+import { short } from "../../core/text/commit.ts";
 import type { ConfigurationFault, ConfigurationValues } from "../../formats/documents/configuration.ts";
 import { readCommand } from "../shell-command/command-text.ts";
 import { gitCommandsIn } from "../shell-command/git-commands.ts";
@@ -107,7 +108,7 @@ function mergeOf(one: ShellCommand): FoundAction {
   const isHeld = !waits && commits.length === 1 && /^[0-9a-f]{40}$/.test(commit);
   const command = ["gh", ...kept];
   // The commit is a long number, as a secret may be, and stands in the note as its first figures, which no mask covers.
-  return made("merge", command, [...(isHeld ? [`at:${commit.slice(0, 12)}` as const] : []), ...notes], { request, commit: isHeld ? commit : null, command: masked(command.join(" ")) });
+  return made("merge", command, [...(isHeld ? [`at:${short(commit)}` as const] : []), ...notes], { request, commit: isHeld ? commit : null, command: masked(command.join(" ")) });
 }
 /** A merge by a free request to the code host, which holds it to no commit. */
 function mergeByRequest(words: readonly string[]): FoundAction {

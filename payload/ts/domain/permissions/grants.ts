@@ -12,9 +12,9 @@ export type Asker =
   | { readonly is: "orchestrator" }
   /** The main thread of a session that directs no open run. */
   | { readonly is: "session" }
-  | { readonly is: "writer"; readonly worktree: string }
+  | { readonly is: "writing-agent"; readonly worktree: string }
   /** The report is the file its brief names. Null where it names none, or a folder. */
-  | { readonly is: "reader"; readonly report: string | null };
+  | { readonly is: "reading-agent"; readonly report: string | null };
 
 /** The places a grant is made of. Each is where it really lies, and one that was not found is left out: a grant only ever narrows by it. */
 export interface GrantPlaces {
@@ -41,11 +41,11 @@ export function grantOf(asker: Asker, { scratch, record, run }: GrantPlaces): Gr
       const all = placesIn([...scratch, ...run, record]);
       return { write: all, delete: all };
     }
-    case "writer": {
+    case "writing-agent": {
       const own = placesIn([...scratch, asker.worktree]);
       return { write: placesIn([...own, record]), delete: own };
     }
-    case "reader": {
+    case "reading-agent": {
       const around = placesIn([...scratch, record]);
       const report = placesIn([asker.report]).filter((file) => around.some((folder) => isUnder(folder, file)));
       return { write: [...passing, ...report], delete: passing };
@@ -56,7 +56,7 @@ export function grantOf(asker: Asker, { scratch, record, run }: GrantPlaces): Gr
 // ---- the files of a request
 
 /** An action Claude Code asks a permission for. */
-export type PermissionRequest =
+export type RequestedAction =
   | { readonly of: "shell-command"; readonly command: RawText; readonly files: FilesTouched }
   | { readonly of: "file-write" | "file-read"; readonly path: string }
   | { readonly of: "other"; readonly tool: string };
@@ -81,7 +81,7 @@ const SHOWN = 200;
 const shownPart = (words: string): string => maskCommand({ raw: words }).slice(0, SHOWN);
 
 /** The files an action would touch, as it names them, and what nobody can say of it. */
-export function requestedFiles(request: PermissionRequest): RequestedFiles {
+export function requestedFiles(request: RequestedAction): RequestedFiles {
   const unknown = (why: NotKnown["why"], part = ""): RequestedFiles => ({ accesses: [], notKnown: [{ why, part }] });
   switch (request.of) {
     case "other": return unknown("tool-not-known", request.tool);
