@@ -28,6 +28,7 @@ held-archive	file	^t/tmp\.[0-9]+/off\.tar$	fold's test packs a file it has just 
 claim-race	file	^t/slots-test\.[0-9]+/l2$	the test sets six processes at one claim, and which wins, in which order they write and under which number is what it tries out; no recorded call works there
 killed-run	file	^t/slots-test\.[0-9]+/b4b/(k\.out|store/requests/1)$	the test kills a run outright, and whether the run's sampler says so before the next call or after it depends on the machine
 gate-order	file	^t/run-test\.[0-9]+/gate/requests/	the test asks for many runs at once, and which gets which number depends on the machine
+held-time	time	^t/run-test\.[0-9]+/world/held\.log$	each of the many runs that test starts at once adds a line to it, and how far the clock has come by the last of them depends on the machine
 gate-mark	text	(\bBIONIC_GATE_MARK=|^)[0-9a-f]{24}(?= |$)	twelve bytes of the system's random device, so that no one can guess them
 shell-times	text	()(?<![0-9])[0-9]+m[0-9]+\.[0-9]{3}s	the shell's own count of the processor time it has used
 start-cost	text	(starts +)[0-9.]+(?= ms)	the doctor measures how long this machine takes to start a program
