@@ -6,13 +6,23 @@ It runs the shell's old test files at the commit named in `COMMIT`, once, and wr
 
 ```
 bun install --frozen-lockfile                          # first, outside the sandbox
-bash tools/record/record.sh                            # all test files, four at once
-bash tools/record/record.sh stop-check.test.sh         # or those named
+bun tools/ts/record.ts                                 # all test files, four at once
+bun tools/ts/record.ts stop-check.test.sh              # or those named
 ```
 
-It records only inside the sandbox, and starts itself through `tools/ts/sandbox.ts` when it is started outside. The result goes to the project's untracked `.bionic/recordings/<commit>/`, which every tree finds through git's common folder. Where a guard has put the sandbox up already, there are two commands: `bun tools/ts/sandbox.ts /bin/bash tools/record/record.sh` inside it, then `bash tools/record/record.sh put <the folder it names>` outside.
+`COMMIT` is the one place that names the commit: the judge and the tests read it there too. A commit this repository does not hold is refused.
 
-`record.sh same <a> <b>` compares two recordings, apart from the fields `cannot-repeat.tsv` names. It prints each call that differs and where, and ends with 1 if there is one.
+It records only inside the sandbox, and starts itself through `tools/ts/sandbox.ts` when it is started outside. The result goes to the project's untracked `.bionic/recordings/<commit>/`, which every tree finds through git's common folder. Where a guard has put the sandbox up already, there are two commands: `bun tools/ts/sandbox.ts bun tools/ts/record.ts` inside it, then `bun tools/ts/record.ts put <the folder it names>` outside.
+
+`bun tools/ts/record.ts same <a> <b>` compares two recordings, apart from the fields `cannot-repeat.tsv` names. It prints each call that differs and where, and ends with 1 if there is one.
+
+## What of the environment is kept
+
+`environment.tsv` lists the names of a call's environment that are kept, each with its reason. Every other name is dropped, with its value, before the call is written down. So a name nobody thought of is left out, and not kept by accident. A name whose value may be a secret is never listed.
+
+A dropped value may still stand somewhere else: in what a script printed, or in a file it wrote. So before a test file's recording is kept, all of it is searched for every dropped value, those of whoever started the recorder among them. Where one is found, that test file is `refused`: its line in `ran.tsv` names the dropped names, never a value, nothing of it is kept, and the making does not finish. Either the script or test that lets the value out is changed, or the name is no secret and is listed with its reason. Then `--after` goes on from there.
+
+Three kinds of value are not searched for, or are no find. One under eight bytes, such as a count, stands in any text by chance. A path in the run's own folder is written in its fixed form. And a text that stands in the commit's own files is open to all who have the repository.
 
 ## What cannot repeat
 
@@ -32,7 +42,7 @@ The judge uses the same list. For a call of a `test` row it can hold the program
 
 `--width <n>` says how many test files run at once; it is 4 unless said. A whole making takes hours, so one that is stopped can be gone on with: `--after <its kept folder>` takes over each test file it has whole and runs only the rest. The same makes a failed file again.
 
-Only a test file that passes is recorded from. `ran.tsv` has a line for each: name, `recorded` or `not-recorded`, calls, seconds, reason. The recorder slows every program a door starts, so a check that counts or times programs may fail for that alone. `disturbed.tsv` names such checks, each with its reason. A file that fails no other is recorded, and its line says how many it failed.
+Only a test file that passes is recorded from. `ran.tsv` has a line for each: name, `recorded`, `not-recorded` or `refused`, calls, seconds, reason. The recorder slows every program a door starts, so a check that counts or times programs may fail for that alone. `disturbed.tsv` names such checks, each with its reason. A file that fails no other is recorded, and its line says how many it failed.
 
 ## What a recording holds
 
@@ -58,7 +68,7 @@ A call has these fields:
 | `commit`, `test`, `n` | Where it comes from; `n` is its number in its test file. |
 | `line` | How many lines its test file had written when it started. A call with `line` 41 came after line 41 of `output/<test>.txt` and before line 42, so the check it served is among the next check lines. Like `test` and `n` it says where the call comes from. It is no answer of the door, and nothing to hold the program to. |
 | `door`, `script`, `args` | The shipped script, the path it was started by (which may be a test's own copy), its arguments. |
-| `bash`, `cwd`, `env`, `umask` | The shell that ran it, its folder, its whole environment. |
+| `bash`, `cwd`, `env`, `umask` | The shell that ran it, its folder, its umask, and of its environment the names `environment.tsv` lists. |
 | `clock` | The second the pinned clock stood at when it began. |
 | `stdin`, `out`, `err` | `kind` (`file`, `pipe`, `null`, `tty`, `closed`) and `id`, the content. An `err` of kind `out` went to the same place as the output and is inside it. |
 | `code` or `signal` | How it ended. A `code` of null: a watcher killed outright. |
@@ -82,7 +92,7 @@ A folder is a content too: a line for each name, `<kind> <mode> <time> <id> <nam
 
 **Put the sums back.** The shell names files by the sum of a path. Those sums too are written as they would be in the fixed folder. For each line of `sums.tsv`, put the paths back in the text and take its sum: that is what the fixed sum becomes. The kinds are `cksum`, `cksum-hex` (the same number as eight hexadecimal digits) and `sha256`. A text may hold an earlier sum of the list, so go in the list's order.
 
-**Start the stand-ins.** `record.sh stand-ins <world> <second>` puts in `<world>/b` the programs the recording ran with: a clock pinned at that second, git's dates, numbered temporary names, a calm machine, an `npm` that always answers the same. They also pin git's configuration. The person's and this Mac's are never read: a world's home has a `.gitconfig` with a name, an address and the first branch `main`, and where a test sets another home and names no configuration, git still finds `init.defaultBranch=main` in `<world>/o/gitconfig`. What a test sets itself stands. Git packs with one thread, so the same objects always give the same pack. `b` comes before the system's programs in the recorded search path, and a test's own folder of links points to it.
+**Start the stand-ins.** `bun tools/ts/record.ts stand-ins <world> <second>` puts in `<world>/b` the programs the recording ran with: a clock pinned at that second, git's dates, numbered temporary names, a calm machine, an `npm` that always answers the same. They also pin git's configuration. The person's and this Mac's are never read: a world's home has a `.gitconfig` with a name, an address and the first branch `main`, and where a test sets another home and names no configuration, git still finds `init.defaultBranch=main` in `<world>/o/gitconfig`. What a test sets itself stands. Git packs with one thread, so the same objects always give the same pack. `b` comes before the system's programs in the recorded search path, and a test's own folder of links points to it.
 
 **The clock stands still.** It moves on by a second when a test starts a door, and by a sleep's length when the sleep runs to its end, whoever sleeps. A sleep ended early does not move it. Two kinds of sleep never do, for how many of them end before the test looks does not repeat. A sleep of a second or less is one look of many at something, unless the test's own shell sleeps that second; only a loop that waits for the clock itself moves it by such looks. And a sleep of half a minute or more only keeps a process alive, or is a door's deadline.
 
@@ -104,4 +114,4 @@ Five test files cannot pass here and are not recorded. Four need a path outside 
 
 ## The other files here
 
-`World.pm` holds the clock, the fixed form and the store. `tap.pl` records one call: one line, put before the first line of code of every door in the clone, hands the call to it. `standin.pl` is every stand-in. `filter.pl` keeps the run's path out of what git stores. `finish.pl` gathers, counts the doors and compares. `disturbed.tsv` lists the checks that fail only because their file is recorded. `unrecorded.tsv` lists the doors with no recording, each with its reason. They are shell and Perl, not TypeScript, because they last only as long as there is shell to record.
+`tools/ts/record.ts` starts everything here: it makes each world, runs its test file, and refuses or keeps what came of it. `World.pm` holds the clock, the fixed form and the store. `tap.pl` records one call: one line, put before the first line of code of every door in the clone, hands the call to it. `standin.pl` is every stand-in. `filter.pl` keeps the run's path out of what git stores. `finish.pl` gathers, counts the doors and compares. `disturbed.tsv` lists the checks that fail only because their file is recorded. `unrecorded.tsv` lists the doors with no recording, each with its reason. The five programs are Perl, not TypeScript, because one or more of them starts for every program a recorded script runs, and they last only as long as there is shell to record.
