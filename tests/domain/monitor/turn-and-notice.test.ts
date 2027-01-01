@@ -74,6 +74,7 @@ describe(actionHasItsMoment.name, () => {
     expect(due(HOUR, [told(1000), told(400)])).toBe(at(200));
     expect(due(9 * HOUR, [5000, 4000, 3000, 2000, 1000].map((before) => told(before)))).toBe(at(2600));
     expect(due(HOUR, [told(1000)], 30)).toBe(ago(970));
+    expect(due(10, [told(5)], 30)).toBe(at(50));
   });
   test("counts no telling of another action, of another subject or from before it stood", () => {
     expect(due(HOUR, [told(100, "task-can-start"), told(100, "worker-stopped", "T2"), told(HOUR + 1)])).toBe(ago(HOUR - MINUTE));
@@ -90,6 +91,9 @@ describe(idleSessionIsGivenATurn.name, () => {
   });
   test("leaves a request that stands, however old it is", () => {
     for (const before of [1, 121, 9 * HOUR]) expect(asks({ actions: [action(HOUR)], requestedAt: ago(before) })).toBe("leave");
+  });
+  test("asks a session whose last turn has just ended", () => {
+    expect(asks({ actions: [action(MINUTE)], session: { ...BETWEEN, lastSign: ago(1) } })).toBe("ask");
   });
   test("leaves a session that is in a turn", () => {
     expect(asks({ actions: [action(HOUR)], session: inTurn(10) })).toBe("leave");
@@ -155,6 +159,8 @@ rule(waitingQuestion, wordings["waiting-question-is-notified"], [
     { run: RUN, question: maskPage(WORDS), sent: 2, minutes: 300, holds: HELD.map(maskPage) }, []],
   ["one again after the gap the project set", held(question(HOUR, { holds: HELD }), { sent: [asked(1200), asked(300)], repeats: [120, 240] }),
     { run: RUN, question: maskPage(WORDS), sent: 2, minutes: 60, holds: HELD.map(maskPage) }, []],
+  ["one again after the longest gap the project set, wherever it stands", held(question(HOUR, { holds: HELD }), { sent: [asked(900), asked(600), asked(120)], repeats: [120, 60] }),
+    { run: RUN, question: maskPage(WORDS), sent: 3, minutes: 60, holds: HELD.map(maskPage) }, []],
   ["one whose words hold an address, which is covered", held(question(5, { words: "May someone@example.org read it?" })),
     { run: RUN, question: maskPage("May someone@example.org read it?"), sent: 0, minutes: 0, holds: [] }, ["[masked]"]],
 ], [
@@ -206,6 +212,7 @@ rule(unheardPrincipal, wordings["unheard-principal-is-told"], [
 ], [
   ["a principal who is known to read the topic", heard({ notifications: [asked(9, "D3", "no answer"), asked(5)], questions: [question(10)] })],
   ["a machine with nothing set up while nothing waits", heard({ to: null })],
+  ["a question that is to be sent once more", heard({ notifications: FIVE.slice(1), questions: [question(10)] })],
   ["notifications that went before the question was asked anew", heard({ notifications: FIVE, questions: [question(3)] })],
 ]);
 
