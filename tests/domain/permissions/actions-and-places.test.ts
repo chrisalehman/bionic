@@ -132,7 +132,8 @@ describe("the action table", () => {
     expect(commit(`gh pr merge 5 --squash --match-head-commit=${HEAD}`)).toBe(HEAD);
     for (const rest of ["", "--match-head-commit 1234567", `--match-head-commit ${HEAD} --auto`, `--match-head-commit ${HEAD} --match-head-commit ${HEAD}`, '--match-head-commit "$C"', "--match-head-commit"]) expect([rest, commit(`gh pr merge 5 ${rest}`)]).toEqual([rest, null]);
     expect(commit(`gh api -X PUT repos/o/r/pulls/5/merge -f sha=${HEAD}`)).toBeNull();
-    expect(done("gh pr merge 'a b' --auto -s")[0]?.merge).toEqual({ request: "a b", commit: null, command: expect.stringMatching(/^gh pr merge 'a b' -s$/) });
+    const waits = done("gh pr merge 'a b' --auto -s")[0]?.merge;
+    expect([waits?.request, waits?.commit, `${waits?.command}`]).toEqual(["a b", null, "gh pr merge 'a b' -s"]);
   });
 });
 
