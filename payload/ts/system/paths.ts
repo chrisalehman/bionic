@@ -1,0 +1,67 @@
+// What stands at a path, as the file system says and not by the path's text. "Nothing is there" is a value, and "it could not
+// be told" is an error, so no caller takes the second for the first.
+import { lstatSync, realpathSync, type Stats } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { failed, type Result, succeeded } from "../core/result.ts";
+
+export interface Unread {
+  readonly path: string;
+  /** The system's own name for it, such as `EACCES`. */
+  readonly code: string;
+}
+
+export function codeOf(error: unknown): string {
+  return error instanceof Error && "code" in error ? String(error.code) : String(error);
+}
+
+/** What the act gives, or null where nothing is at the path. */
+export async function whereThere<T>(path: string, act: (path: string) => Promise<T>): Promise<Result<T | null, Unread>> {
+  try {
+    return succeeded(await act(path));
+  } catch (error) {
+    return absentOr(path, error);
+  }
+}
+
+/** What stands at the path itself: a link is a link, whatever it points at. */
+export function standing(path: string): Result<Stats | null, Unread> {
+  try {
+    return succeeded(lstatSync(path));
+  } catch (error) {
+    return absentOr(path, error);
+  }
+}
+
+function absentOr(path: string, error: unknown): Result<null, Unread> {
+  const code = codeOf(error);
+  return code === "ENOENT" ? succeeded(null) : failed({ path, code });
+}
+
+/** Where a path leads, every link followed. What is not there is taken as written, behind the deepest folder that is. */
+export function resolved(path: string): Result<string, Unread> {
+  try {
+    return succeeded(realpathSync.native(path));
+  } catch (error) {
+    const [code, above] = [codeOf(error), dirname(path)];
+    if (code !== "ENOENT" || above === path) return failed({ path, code });
+    const place = resolved(above);
+    return place.ok ? succeeded(join(place.value, basename(path))) : place;
+  }
+}
+
+/** The same thing on the disk, under whatever name each was found. */
+export function isSame(a: Stats, b: Stats): boolean {
+  return a.dev === b.dev && a.ino === b.ino;
+}
+
+/** Whether `path` is the folder or lies in it: by name, or because a folder above it is the same one under another name. Both are resolved paths. */
+export function holds(folder: string, path: string): boolean {
+  if (path === folder || path.startsWith(folder.endsWith("/") ? folder : `${folder}/`)) return true;
+  const known = standing(folder);
+  if (!known.ok || known.value === null) return false;
+  for (let at = path; at !== dirname(at); at = dirname(at)) {
+    const one = standing(at);
+    if (one.ok && one.value !== null && isSame(one.value, known.value)) return true;
+  }
+  return false;
+}

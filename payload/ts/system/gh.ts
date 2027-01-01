@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import type { RawText } from "../core/calls.ts";
 import type { OwnedPath } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { codeOf } from "../kit/fs.ts";
+import { codeOf } from "./paths.ts";
 import { type Deadline, type GhProgram, type NotRun, start } from "./start.ts";
 
 /** The host a token of the project's account is for. gh is asked for one of this host, and sends it to no other. */

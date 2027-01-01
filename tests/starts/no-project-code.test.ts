@@ -344,7 +344,7 @@ describe("SIGNALS", () => {
   test("one file sends a signal, in one place, and no other names the function that does", () => {
     const SENDER = "payload/ts/system/signals.ts";
     const faults = (files: ReadonlyMap<string, string>): readonly string[] =>
-      [...files].filter(([path, text]) => path !== SENDER && !path.startsWith("payload/ts/kit/") && /\bsendSignal\b|\bkill\b\s*[(;,}\]]/.test(text)).map(([path]) => path);
+      [...files].filter(([path, text]) => path !== SENDER && /\bsendSignal\b|\bkill\b\s*[(;,}\]]/.test(text)).map(([path]) => path);
     const files = sources("payload/ts");
     expect([...(files.get(SENDER) ?? "").matchAll(/\bkill\b\s*[(;,}\]]/g)].length).toBe(1);
     expect(faults(files)).toEqual([]);

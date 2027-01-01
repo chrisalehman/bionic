@@ -19,13 +19,13 @@ const fresh = (): string => realpathSync(mkdtempSync(join(tmpdir(), "tools-")));
 const PATH = process.env["PATH"];
 afterEach(() => { process.env["PATH"] = PATH; });
 
-/** A way to start a process, in any file but the one that does. The translated program's own kit is left out: the core has no part in its starts. */
+/** A way to start a process, in any file but the one that does. */
 const STARTS = /["'`](?:node:)?(?:child_process|cluster|worker_threads)["'`]|\bbun:ffi\b|\bBun\s*\.\s*(?:spawn\w*|\$)|["'`]bun["'`]|\.execve\b/;
 /** The programs the one function can be made to start: each place a program stands in it. */
 const programs = (text: string): readonly string[] => [...text.matchAll(/\bat: ([^,;}]+)[,;}]/g)].map(([, one = ""]) => one.trim()).filter((one) => one !== "string");
 
 function faults(files: ReadonlyMap<string, string>): readonly string[] {
-  const found = [...files].filter(([path, text]) => path !== START && !path.startsWith("payload/ts/kit/") && STARTS.test(text)).map(([path]) => `${path}: starts a process of its own`);
+  const found = [...files].filter(([path, text]) => path !== START && STARTS.test(text)).map(([path]) => `${path}: starts a process of its own`);
   const one = files.get(START) ?? "";
   const places = [...one.matchAll(/\bspawn\w*/g)].length;
   if (!one.includes('\nimport { spawn } from "node:child_process";\n') || places !== 2 || [...one.matchAll(new RegExp(STARTS, "g"))].length !== 1) found.push(`${START}: starts a process in more than its one place`);
