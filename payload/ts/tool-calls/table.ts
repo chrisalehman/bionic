@@ -425,6 +425,11 @@ export function nameOf(name: ToolName): { readonly group: Group; readonly job: s
   if (!isGroup(group)) throw new Error(`${name} begins with no group`);
   return { group, job: name.slice(end + 1) };
 }
+/** A tool as a page or a job names it: its group and its job, with a blank between. */
+export function spoken(name: ToolName): string {
+  const { group, job } = nameOf(name);
+  return `${group} ${job}`;
+}
 
 /** The reading of a call by the forms of its own tool, so that what its handler is given is what its line says. */
 export function readCall<Name extends ToolName>(name: Name, given: Arguments): Result<GivenTo[Name], Unread>;
