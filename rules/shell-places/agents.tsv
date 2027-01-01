@@ -1,35 +1,35 @@
-hooks/dispatch-preflight.sh	494	dp_record	c4be775426cc	refuses	
-hooks/engage.sh	26	-	09eda343e479	refuses	
-hooks/engage.sh	31	-	63308ca51187	refuses	
-hooks/engage.sh	35	-	9addb50de0b7	refuses	
-hooks/engage.sh	286	-	549583b9a74e	tells	
+hooks/dispatch-preflight.sh	494	dp_record	c4be775426cc	refuses	no-agent-work-without-entry
+hooks/engage.sh	26	-	09eda343e479	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/engage.sh	31	-	63308ca51187	refuses	no-activation-without-folder
+hooks/engage.sh	35	-	9addb50de0b7	refuses	no-rule every event names its session, so there is none without one
+hooks/engage.sh	286	-	549583b9a74e	tells	no-rule it hands on what other rules and messages say
 hooks/execution-recorder.sh	292	push_string	a1e6feace4e8	tells	
 hooks/execution-recorder.sh	305	push_string	5fdfbb3bc3ab	tells	
-hooks/poker/plan.sh	470	amend_unplaced	47f723b53cc6	refuses	
-hooks/poker/plan.sh	476	amend_unplaced	e17ea277bb22	refuses	
-hooks/poker/plan.sh	481	amend_unplaced	087eb404781a	refuses	
-hooks/poker/plan.sh	486	amend_unplaced	0aabb3259329	refuses	
-hooks/poker/plan.sh	490	amend_unplaced	8aea08fd439f	refuses	
-hooks/poker/plan.sh	494	amend_unplaced	356dea2f792b	refuses	
-hooks/poker/plan.sh	503	amend_unplaced	badd35f763bb	refuses	
-hooks/poker/plan.sh	518	amend_unplaced	c219f8766bf0	refuses	
-hooks/poker/plan.sh	526	amend_unplaced	211b3070159d	refuses	
-hooks/poker/plan.sh	530	amend_unplaced	f92c857f6f3e	refuses	
-hooks/poker/plan.sh	535	amend_unplaced	463e1feed903	refuses	
-hooks/poker/plan.sh	583	poker_verb_amend	d60d2399cb11	refuses	
-hooks/poker/plan.sh	588	poker_verb_amend	922e2a35f3c2	refuses	
-hooks/poker/plan.sh	605	poker_verb_amend	ac617c2fd5fe	refuses	
-hooks/poker/plan.sh	613	poker_verb_amend	515316635114	refuses	
-hooks/poker/plan.sh	617	poker_verb_amend	356dea2f792b	refuses	
+hooks/poker/plan.sh	470	amend_unplaced	47f723b53cc6	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	476	amend_unplaced	e17ea277bb22	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	481	amend_unplaced	087eb404781a	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	486	amend_unplaced	0aabb3259329	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	490	amend_unplaced	8aea08fd439f	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	494	amend_unplaced	356dea2f792b	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	503	amend_unplaced	badd35f763bb	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	518	amend_unplaced	c219f8766bf0	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	526	amend_unplaced	211b3070159d	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	530	amend_unplaced	f92c857f6f3e	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	535	amend_unplaced	463e1feed903	refuses	no-rule nothing in 2.16.0 calls the function
+hooks/poker/plan.sh	583	poker_verb_amend	d60d2399cb11	refuses	no-files-for-task-not-started
+hooks/poker/plan.sh	588	poker_verb_amend	922e2a35f3c2	refuses	no-change-to-unlisted-agent
+hooks/poker/plan.sh	605	poker_verb_amend	ac617c2fd5fe	refuses	no-change-to-unlisted-agent
+hooks/poker/plan.sh	613	poker_verb_amend	515316635114	refuses	no-files-for-closed-entry
+hooks/poker/plan.sh	617	poker_verb_amend	356dea2f792b	refuses	difference 12
 hooks/poker/plan.sh	623	poker_verb_amend	04e607847e9a	refuses	
-hooks/poker/plan.sh	635	poker_verb_amend	b7b25afec96e	refuses	
-hooks/poker/plan.sh	647	poker_verb_amend	fd16791cdc98	refuses	
-hooks/poker/plan.sh	651	poker_verb_amend	f92c857f6f3e	refuses	
-hooks/poker/plan.sh	658	poker_verb_amend	901ac07dd182	refuses	
-hooks/poker/plan.sh	670	poker_verb_amend	16a15e588915	refuses	
-hooks/poker/plan.sh	672	poker_verb_amend	076abb9ac2c5	refuses	
-hooks/poker/plan.sh	674	poker_verb_amend	b98717e13fce	refuses	
-hooks/poker/plan.sh	676	poker_verb_amend	02243d80acbf	refuses	
+hooks/poker/plan.sh	635	poker_verb_amend	b7b25afec96e	refuses	no-files-already-held
+hooks/poker/plan.sh	647	poker_verb_amend	fd16791cdc98	refuses	no-rule the compiler holds an entry to its format
+hooks/poker/plan.sh	651	poker_verb_amend	f92c857f6f3e	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/poker/plan.sh	658	poker_verb_amend	901ac07dd182	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/poker/plan.sh	670	poker_verb_amend	16a15e588915	refuses	no-rule an entry is known by its start's call, so none is read for another
+hooks/poker/plan.sh	672	poker_verb_amend	076abb9ac2c5	refuses	no-rule an entry is known by its start's call, so none is read for another
+hooks/poker/plan.sh	674	poker_verb_amend	b98717e13fce	refuses	no-rule an entry is known by its start's call, so none is read for another
+hooks/poker/plan.sh	676	poker_verb_amend	02243d80acbf	refuses	no-rule an entry is known by its start's call, so none is read for another
 hooks/poker/plan.sh	1327	poker_verb_brief	e1790096e804	refuses	
 hooks/poker/plan.sh	1335	poker_verb_brief	995a004df089	refuses	
 hooks/poker/plan.sh	1344	poker_verb_brief	ca9fc21bc787	refuses	
@@ -46,74 +46,74 @@ hooks/poker/plan.sh	1558	poker_verb_brief	0d373c5cee87	refuses
 hooks/poker/plan.sh	1580	poker_verb_brief	3adfd3f50cc8	refuses	
 hooks/poker/plan.sh	1582	poker_verb_brief	3da244f39e58	refuses	
 hooks/poker/plan.sh	1590	poker_verb_brief	46f185c8fd25	refuses	
-hooks/poker/roster.sh	688	poker_verb_adopt	d9f0de97270e	refuses	
-hooks/poker/roster.sh	690	poker_verb_adopt	4db7e3e4b679	refuses	
-hooks/poker/roster.sh	735	poker_verb_adopt	41b9e9eb2368	refuses	
-hooks/poker/roster.sh	774	poker_verb_adopt	fba9f5778852	refuses	
-hooks/poker/roster.sh	795	poker_verb_adopt	dc7cca031593	refuses	
-hooks/poker/roster.sh	815	poker_verb_sweep	fb1791ade8c9	refuses	
-hooks/poker/roster.sh	816	poker_verb_sweep	774fd6483e0a	refuses	
-hooks/poker/roster.sh	930	poker_verb_sweep	83a3525d6261	refuses	
-hooks/poker/roster.sh	942	poker_verb_sweep	ba3228153435	refuses	
-hooks/poker/roster.sh	977	poker_verb_sweep	19ef32593229	refuses	
-hooks/poker/roster.sh	1008	poker_verb_sweep	9fe5d80f4d64	refuses	
-hooks/poker/roster.sh	1009	poker_verb_sweep	2ce6532a11c2	refuses	
-hooks/poker/roster.sh	1027	poker_verb_sweep	253a3dd0f380	refuses	
-hooks/poker/roster.sh	1125	poker_verb_extend	7a933132fb6e	refuses	
-hooks/poker/roster.sh	1134	poker_verb_extend	3a08df505e48	refuses	
-hooks/poker/roster.sh	1150	poker_verb_extend	f09b6edb4f85	refuses	
-hooks/poker/roster.sh	1153	poker_verb_extend	0ec06537fd22	refuses	
-hooks/poker/roster.sh	1166	poker_hold_row	3bd900623331	refuses	
-hooks/poker/roster.sh	1170	poker_hold_row	69cce368597e	refuses	
-hooks/poker/roster.sh	1175	poker_hold_row	1a718bf6545a	refuses	
-hooks/session-poker.sh	267	-	dbb1ba997d69	refuses	
-hooks/session-poker.sh	268	-	2e58ac618e81	refuses	
-hooks/session-poker.sh	269	-	b98255322180	refuses	
-hooks/session-poker.sh	272	-	b1b895640ed8	refuses	
-hooks/session-poker.sh	277	-	84d1b4d68786	refuses	
-hooks/session-poker.sh	282	-	3627004f8358	refuses	
-hooks/session-poker.sh	286	-	33f9d5acac47	refuses	
-hooks/session-poker.sh	289	-	880f15267c4a	refuses	
-hooks/session-poker.sh	308	-	ac35cd516c19	refuses	
-hooks/session-poker.sh	312	-	f2879ca54bce	refuses	
-hooks/session-poker.sh	427	-	c46976b0869f	refuses	
-hooks/session-poker.sh	434	-	7499bb293b4b	refuses	
-hooks/session-poker.sh	435	-	aadaea100a04	refuses	
-hooks/session-poker.sh	441	-	6a6ef742e7ad	refuses	
-hooks/session-poker.sh	445	-	140090dfa34f	refuses	
-hooks/session-poker.sh	448	-	a832f7aff764	refuses	
-hooks/session-poker.sh	449	-	366e016b26f3	refuses	
+hooks/poker/roster.sh	688	poker_verb_adopt	d9f0de97270e	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/poker/roster.sh	690	poker_verb_adopt	4db7e3e4b679	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/poker/roster.sh	735	poker_verb_adopt	41b9e9eb2368	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/poker/roster.sh	774	poker_verb_adopt	fba9f5778852	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/poker/roster.sh	795	poker_verb_adopt	dc7cca031593	refuses	no-rule it only says that the list was asked for and nothing taken over
+hooks/poker/roster.sh	815	poker_verb_sweep	fb1791ade8c9	refuses	difference 3
+hooks/poker/roster.sh	816	poker_verb_sweep	774fd6483e0a	refuses	difference 3
+hooks/poker/roster.sh	930	poker_verb_sweep	83a3525d6261	refuses	difference 3
+hooks/poker/roster.sh	942	poker_verb_sweep	ba3228153435	refuses	difference 3
+hooks/poker/roster.sh	977	poker_verb_sweep	19ef32593229	refuses	difference 3
+hooks/poker/roster.sh	1008	poker_verb_sweep	9fe5d80f4d64	refuses	no-cleanup-with-nothing-dead
+hooks/poker/roster.sh	1009	poker_verb_sweep	2ce6532a11c2	refuses	no-cleanup-with-nothing-dead
+hooks/poker/roster.sh	1027	poker_verb_sweep	253a3dd0f380	refuses	difference 3
+hooks/poker/roster.sh	1125	poker_verb_extend	7a933132fb6e	refuses	no-change-to-unlisted-agent
+hooks/poker/roster.sh	1134	poker_verb_extend	3a08df505e48	refuses	no-change-to-unlisted-agent
+hooks/poker/roster.sh	1150	poker_verb_extend	f09b6edb4f85	refuses	no-rule the compiler holds an entry to its format
+hooks/poker/roster.sh	1153	poker_verb_extend	0ec06537fd22	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/poker/roster.sh	1166	poker_hold_row	3bd900623331	refuses	no-rule an agent is kept idle without an entry, since one that ended holds no slot
+hooks/poker/roster.sh	1170	poker_hold_row	69cce368597e	refuses	no-rule an agent is kept idle without an entry, since one that ended holds no slot
+hooks/poker/roster.sh	1175	poker_hold_row	1a718bf6545a	refuses	no-rule an agent is kept idle without an entry, since one that ended holds no slot
+hooks/session-poker.sh	267	-	dbb1ba997d69	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	268	-	2e58ac618e81	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	269	-	b98255322180	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	272	-	b1b895640ed8	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	277	-	84d1b4d68786	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	282	-	3627004f8358	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	286	-	33f9d5acac47	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	289	-	880f15267c4a	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	308	-	ac35cd516c19	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	312	-	f2879ca54bce	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	427	-	c46976b0869f	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	434	-	7499bb293b4b	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	435	-	aadaea100a04	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	441	-	6a6ef742e7ad	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	445	-	140090dfa34f	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	448	-	a832f7aff764	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	449	-	366e016b26f3	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/session-poker.sh	881	-	87bacf0c9a12	refuses	
-hooks/session-poker.sh	1570	poker_session_engaged	d9443d0c0bea	refuses	
-hooks/session-poker.sh	1571	poker_session_engaged	479bb6435037	refuses	
-hooks/session-poker.sh	1575	poker_session_engaged	2f1ec0e1a536	refuses	
-hooks/session-start.sh	438	-	0099b965bd3d	tells	
-hooks/session-start.sh	451	-	ce469430b9f8	tells	
-hooks/session-sweeper.sh	62	-	8faa6b1e8785	refuses	
-hooks/session-sweeper.sh	72	-	7dbb866ab2ba	refuses	
-hooks/session-sweeper.sh	77	-	e918bbb9a085	refuses	
-hooks/session-sweeper.sh	80	-	d37317e72212	refuses	
-hooks/session-sweeper.sh	84	-	8d75edfba292	refuses	
-hooks/session-sweeper.sh	87	-	e02c3200ba55	refuses	
-hooks/session-sweeper.sh	91	-	5b161c071fd9	refuses	
-hooks/session-sweeper.sh	95	-	7dbb866ab2ba	refuses	
-hooks/session-sweeper.sh	99	-	77b177b118df	refuses	
-hooks/session-sweeper.sh	102	-	e439c99d39ed	refuses	
-hooks/session-sweeper.sh	131	-	d9443d0c0bea	refuses	
-hooks/session-sweeper.sh	132	-	578d2712aa8b	refuses	
-hooks/session-sweeper.sh	133	-	c4ea5b129c75	refuses	
-hooks/session-sweeper.sh	150	-	4c4e99fe15cd	refuses	
-hooks/session-sweeper.sh	151	-	a3c2c42fd2d1	refuses	
+hooks/session-poker.sh	1570	poker_session_engaged	d9443d0c0bea	refuses	no-rule every event names its session, so there is none without one
+hooks/session-poker.sh	1571	poker_session_engaged	479bb6435037	refuses	no-rule every event names its session, so there is none without one
+hooks/session-poker.sh	1575	poker_session_engaged	2f1ec0e1a536	refuses	no-work-in-inactive-session
+hooks/session-start.sh	438	-	0099b965bd3d	tells	agents-of-earlier-sessions
+hooks/session-start.sh	451	-	ce469430b9f8	tells	agents-of-earlier-sessions
+hooks/session-sweeper.sh	62	-	8faa6b1e8785	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	72	-	7dbb866ab2ba	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	77	-	e918bbb9a085	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	80	-	d37317e72212	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	84	-	8d75edfba292	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	87	-	e02c3200ba55	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	91	-	5b161c071fd9	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	95	-	7dbb866ab2ba	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	99	-	77b177b118df	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	102	-	e439c99d39ed	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	131	-	d9443d0c0bea	refuses	no-rule every event names its session, so there is none without one
+hooks/session-sweeper.sh	132	-	578d2712aa8b	refuses	no-rule every event names its session, so there is none without one
+hooks/session-sweeper.sh	133	-	c4ea5b129c75	refuses	no-rule every event names its session, so there is none without one
+hooks/session-sweeper.sh	150	-	4c4e99fe15cd	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/session-sweeper.sh	151	-	a3c2c42fd2d1	refuses	no-rule the store follows no link, for every reader and writer alike
 hooks/session-sweeper.sh	276	landing_conjunct	34e573040338	refuses	
-hooks/session-sweeper.sh	669	-	8d75510cbd22	refuses	
-hooks/session-sweeper.sh	670	-	1604d9979476	refuses	
-hooks/session-sweeper.sh	671	-	92f99f5ad635	refuses	
-hooks/session-sweeper.sh	731	-	673f74bb8462	refuses	
-hooks/session-sweeper.sh	740	-	af22c0ee6966	refuses	
-hooks/session-sweeper.sh	770	-	d8d686a31528	refuses	
-hooks/session-sweeper.sh	774	-	c93e04de5e99	refuses	
-hooks/session-sweeper.sh	775	-	5cb70ffde973	refuses	
-hooks/session-sweeper.sh	776	-	725090a33544	refuses	
+hooks/session-sweeper.sh	669	-	8d75510cbd22	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/session-sweeper.sh	670	-	1604d9979476	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/session-sweeper.sh	671	-	92f99f5ad635	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/session-sweeper.sh	731	-	673f74bb8462	refuses	no-rule it only says that the answer changed nothing
+hooks/session-sweeper.sh	740	-	af22c0ee6966	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/session-sweeper.sh	770	-	d8d686a31528	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-sweeper.sh	774	-	c93e04de5e99	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/session-sweeper.sh	775	-	5cb70ffde973	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/session-sweeper.sh	776	-	725090a33544	refuses	no-rule a failed write is the store's answer and the tool says it
 hooks/stop-check.sh	33	-	0a4e4c29432e	refuses	
 hooks/stop-check.sh	34	-	aeeb6d370ebe	refuses	
 hooks/stop-check.sh	47	-	f5839d9ae9db	refuses	
@@ -176,11 +176,11 @@ payload/scripts/lib/brief.sh	68	brief_contract	f38217d516d0	refuses
 payload/scripts/lib/brief.sh	69	brief_contract	e877860fb445	refuses	
 payload/scripts/lib/brief.sh	71	brief_contract	21f6035a39e1	refuses	
 payload/scripts/lib/dispatch.sh	40	_dispatch_brief	e4fc1a9987f0	refuses	
-payload/scripts/lib/dispatch.sh	114	dispatch_say	1b513f9d816a	refuses	
+payload/scripts/lib/dispatch.sh	114	dispatch_say	1b513f9d816a	refuses	difference 12
 payload/scripts/lib/dispatch.sh	186	dispatch_say	f74350eb26b6	refuses	
-payload/scripts/lib/dispatch.sh	235	dispatch_say	bbe4ffa774e2	refuses	
-payload/scripts/lib/dispatch.sh	245	dispatch_say	26b9d4905feb	refuses	
-payload/scripts/lib/dispatch.sh	290	dispatch_say	8fdc85a2d70c	refuses	
+payload/scripts/lib/dispatch.sh	235	dispatch_say	bbe4ffa774e2	refuses	no-writer-started-by-agent
+payload/scripts/lib/dispatch.sh	245	dispatch_say	26b9d4905feb	refuses	no-agent-started-from-worktree
+payload/scripts/lib/dispatch.sh	290	dispatch_say	8fdc85a2d70c	refuses	no-name-in-use
 payload/scripts/lib/dispatch.sh	302	dispatch_say	0d512ea7d2e6	refuses	
 payload/scripts/lib/dispatch.sh	314	dispatch_say	a2c60cbd0a16	refuses	
 payload/scripts/lib/dispatch.sh	326	dispatch_say	40257c592e40	refuses	
@@ -197,9 +197,9 @@ payload/scripts/lib/dispatch.sh	396	dispatch_say	1ef9d42a22b0	refuses
 payload/scripts/lib/dispatch.sh	402	dispatch_say	bbd45cc0046a	refuses	
 payload/scripts/lib/dispatch.sh	410	dispatch_say	1e9440ba5957	refuses	
 payload/scripts/lib/dispatch.sh	419	dispatch_say	adad5cf6b20b	refuses	
-payload/scripts/lib/dispatch.sh	433	dispatch_say	ef842c1d6e6a	refuses	
-payload/scripts/lib/dispatch.sh	434	dispatch_say	2db4569713b6	refuses	
-payload/scripts/lib/dispatch.sh	435	dispatch_say	2a69513b2b73	refuses	
+payload/scripts/lib/dispatch.sh	433	dispatch_say	ef842c1d6e6a	refuses	one-writer-for-task
+payload/scripts/lib/dispatch.sh	434	dispatch_say	2db4569713b6	refuses	one-writer-for-task
+payload/scripts/lib/dispatch.sh	435	dispatch_say	2a69513b2b73	refuses	one-writer-for-task
 payload/scripts/lib/dispatch.sh	447	dispatch_say	5c795067c448	refuses	
 payload/scripts/lib/dispatch.sh	449	dispatch_say	59ceb51e35bd	refuses	
 payload/scripts/lib/dispatch.sh	451	dispatch_say	d299c5d0da2c	refuses	
@@ -212,17 +212,17 @@ payload/scripts/lib/dispatch.sh	464	dispatch_say	646ce99e3ab8	refuses
 payload/scripts/lib/dispatch.sh	466	dispatch_say	df4c92e21c01	refuses	
 payload/scripts/lib/dispatch.sh	469	dispatch_say	4a922890a489	refuses	
 payload/scripts/lib/dispatch.sh	471	dispatch_say	d0d9ce49a8d8	refuses	
-payload/scripts/lib/dispatch.sh	478	dispatch_say	5b6682c70cdf	refuses	
-payload/scripts/lib/dispatch.sh	487	dispatch_say	a1a9e6eb6f35	refuses	
-payload/scripts/lib/dispatch.sh	497	dispatch_say	3e457643b14c	refuses	
-payload/scripts/lib/dispatch.sh	512	dispatch_refuse	d8c45483bf2d	refuses	
-payload/scripts/lib/dispatch.sh	534	dispatch_refuse_findings	971e98ba1294	refuses	
-payload/scripts/lib/dispatch.sh	536	dispatch_refuse_findings	ff011b49f8e4	refuses	
-payload/scripts/lib/fill.sh	490	fill_roster_walk	fd48ee6ecd88	refuses	
-payload/scripts/lib/roster.sh	703	_opinion_log	0c1dfa31ef63	refuses	
-payload/scripts/lib/session.sh	20	session_id	6b510d2637f2	refuses	
-payload/scripts/lib/session.sh	27	session_id	53f360230f1a	refuses	
-payload/scripts/lib/session.sh	32	session_id	fa802eab40b9	refuses	
+payload/scripts/lib/dispatch.sh	478	dispatch_say	5b6682c70cdf	refuses	no-agent-work-without-entry
+payload/scripts/lib/dispatch.sh	487	dispatch_say	a1a9e6eb6f35	refuses	no-rule the compiler holds an entry to its format
+payload/scripts/lib/dispatch.sh	497	dispatch_say	3e457643b14c	refuses	no-agent-work-without-entry
+payload/scripts/lib/dispatch.sh	512	dispatch_refuse	d8c45483bf2d	refuses	no-rule it prints what the rules before it said
+payload/scripts/lib/dispatch.sh	534	dispatch_refuse_findings	971e98ba1294	refuses	no-rule it prints what the rules before it said
+payload/scripts/lib/dispatch.sh	536	dispatch_refuse_findings	ff011b49f8e4	refuses	no-rule it prints what the rules before it said
+payload/scripts/lib/fill.sh	490	fill_roster_walk	fd48ee6ecd88	refuses	agent-list-not-read
+payload/scripts/lib/roster.sh	703	_opinion_log	0c1dfa31ef63	refuses	no-rule a failed write is the store's answer and the tool says it
+payload/scripts/lib/session.sh	20	session_id	6b510d2637f2	refuses	no-rule every event names its session, so there is none without one
+payload/scripts/lib/session.sh	27	session_id	53f360230f1a	refuses	no-rule every event names its session, so there is none without one
+payload/scripts/lib/session.sh	32	session_id	fa802eab40b9	refuses	no-rule every event names its session, so there is none without one
 payload/scripts/lib/stop.sh	482	stop_landing_gate	68814011c34d	refuses	
 payload/scripts/lib/stop.sh	483	stop_landing_gate	cc8fd5d0c114	refuses	
 payload/scripts/lib/stop.sh	498	stop_landing_gate	25f7f1215308	refuses	
@@ -243,8 +243,8 @@ payload/scripts/lib/stop.sh	1083	stop_guard_say	072e997a0f0b	refuses
 payload/scripts/lib/stop.sh	1097	stop_guard_refuse	d4f20c849846	refuses	
 payload/scripts/lib/stop.sh	1160	stop_late	3e792c20a14e	refuses	
 payload/scripts/lib/stop.sh	1455	stop_guard	360cfc8d761e	refuses	
-payload/scripts/lib/walls.sh	3233	wall_background_suite_guard	20364fcc668d	refuses	
-payload/scripts/lib/walls.sh	3236	wall_background_suite_guard	d69ad46314b4	refuses	
+payload/scripts/lib/walls.sh	3233	wall_background_suite_guard	20364fcc668d	refuses	no-commit-by-read-only-agent
+payload/scripts/lib/walls.sh	3236	wall_background_suite_guard	d69ad46314b4	refuses	no-commit-by-read-only-agent
 payload/scripts/lib/worktree.sh	386	_wt_refuse_bionic	25ac290780fa	refuses	
 payload/scripts/lib/worktree.sh	387	_wt_refuse_bionic	5838cde4a1ef	refuses	
 payload/scripts/lib/worktree.sh	389	_wt_refuse_bionic	096a9273e824	refuses	

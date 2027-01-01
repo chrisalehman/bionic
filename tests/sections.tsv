@@ -82,6 +82,7 @@ tests/shape.test.ts	TESTED	AC-21.1	tests/shape/tested.test.ts
 tests/shape.test.ts	THIN-PLUGIN	AC-22.2	tests/shape/thin-plugin.test.ts
 tests/start.test.ts	CANNOT-RUN	AC-14.1	tests/start/cannot-run.test.ts
 tests/start.test.ts	FRESH	AC-15.1	tests/start/fresh.test.ts
+tests/start.test.ts	LATE-ENTRY	AC-16.3	tests/start/late-entry.test.ts
 tests/start.test.ts	NEEDS	AC-14.2	tests/start/needs.test.ts
 tests/start.test.ts	SAMPLE	AC-16.2	tests/start/sample.test.ts
 tests/start.test.ts	TIME	AC-16.2	tests/start/time.test.ts	deferred

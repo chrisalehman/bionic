@@ -1,22 +1,11 @@
 // The rule of joining: what the rules of one event said becomes one outcome, in words. The harness runs one entry for an event, so it
 // never joins answers of bionic's by a rule of its own.
-import { type Wording } from "../messages/wording.ts";
 import { wordingOfMessage } from "../messages/message.ts";
 import { wordingOfRule } from "../messages/rule.ts";
 import type { FullAnswer, RequestAnswer } from "./handler.ts";
+import { NOTHING, type Outcome } from "./outcome.ts";
 
-/** What goes back to the harness. The adapter writes it in the harness's fields. */
-export interface Outcome {
-  /** "none" says neither yes nor no: the harness goes on as it would without bionic. */
-  readonly decision: "refused" | "asked" | "allowed" | "none";
-  /** One for each refusal, or for each question, in the order of the rules. */
-  readonly reasons: readonly Wording[];
-  readonly context: readonly Wording[];
-  readonly raisedTimeLimitMs: number | null;
-  readonly notice: Wording | null;
-}
-
-export const NOTHING: Outcome = { decision: "none", reasons: [], context: [], raisedTimeLimitMs: null, notice: null };
+export { NOTHING, type Outcome };
 
 const SILENT: FullAnswer = { refusals: [], questions: [], context: [], messages: [], raisedTimeLimitMs: null, notice: null };
 

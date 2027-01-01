@@ -1,7 +1,7 @@
 // An answer to a listed event, written in Claude Code's own fields. Claude Code has one form for each event and drops what is not of it.
 import type { Json } from "../core/text/json.ts";
 import { jsonLine } from "../core/text/json.ts";
-import type { Outcome } from "../events/joining.ts";
+import type { Outcome } from "../events/outcome.ts";
 import { type EventName, type Line, TABLE } from "../events/table.ts";
 import { isObject } from "../formats/shape.ts";
 import { readJson } from "./protocol.ts";
