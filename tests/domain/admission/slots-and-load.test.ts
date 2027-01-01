@@ -177,16 +177,23 @@ rule(noAgentWorkWithoutRoom, wordings["no-agent-work-without-room"], [
   ["a message to an agent that ended, with no room", ofRequest([...FULL, message("r", "a1")]), NO_ROOM, ["1 core"]],
   ["a start that needs more than is left", ofRequest([start("a", { cores: 1.25 }), start("r", { cores: 2 })]), { why: "no-room", cores: 2, free: 1.75, inUse: 5, capacity: 8, promised: 1.25 }, ["2 cores", "1.75 free"]],
   ["a start beside other work with the cores in use not read", ofRequest([start("a"), start("r", { room: null })]), { why: "not-measured", cores: 1, free: 0, inUse: 0, capacity: 0, promised: 1 }, ["could not be read"]],
+  ["a start on a machine fuller than it may be", ofRequest([start("a"), start("r", { room: { inUse: 9, capacity: 8 } })]), { why: "no-room", cores: 1, free: 0, inUse: 9, capacity: 8, promised: 1 }, ["0 free", "9 in use"]],
   ["a start whose reservation was over before it was answered", ofRequest([start("r"), lapsed("r")]), { why: "over", cores: 0, free: 0, inUse: 0, capacity: 0, promised: 0 }, ["again"]],
 ], [
   ["a start with room", ofRequest([start("a"), start("r")])],
   ["the one writing agent of a run on a full machine", ofRequest([...FULL, start("r")], true)],
+  ["the one writing agent of a run with the cores in use not read", ofRequest([start("a"), start("r", { room: null })], true)],
   ["a message to an agent that ended, with room", ofRequest([start("a"), message("r", "a1")])],
   ["a second message to an agent, for the first holds its slot", ofRequest([message("m", "a1"), ...FULL, message("r", "a1")])],
 ]);
 test("a start and a message are refused in the same words", () => {
   const words = [start("r"), message("r", "a1")].map((asked) => wordings["no-agent-work-without-room"](noAgentWorkWithoutRoom.decide(ofRequest([...FULL, asked])) ?? { ...NO_ROOM, why: "over" }));
   expect(words[0]).toBe(words[1] ?? "");
+});
+test("no reason given makes room, and no figure that changes with the machine tells one refusal from the next", () => {
+  const { override, measuredAfresh } = noAgentWorkWithoutRoom;
+  expect(override).toBe("never");
+  expect(new Set<string>(measuredAfresh)).toEqual(new Set(Object.keys(NO_ROOM)));
 });
 
 describe("agent-work-gives-its-request-back", () => {
@@ -248,7 +255,10 @@ describe("message-takes-a-slot", () => {
     expect(takes([start("a"), lapsed("a"), message("m", "a1")])).toBeNull();
     expect(takes([start("a")])).toBeNull();
   });
-  test("what another agent holds is not its own", () => expect(takes([start("b"), joined("b", "b1"), message("m", "b1"), command("c")])).toBe(A1));
+  test("what another agent holds is not its own, nor is the reservation of another start", () => {
+    expect(takes([start("b"), joined("b", "b1"), message("m", "b1"), command("c")])).toBe(A1);
+    expect(takes([start("b")])).toBe(A1);
+  });
   test("one to nobody the run has joined takes nothing", () => expect(takes([], null)).toBeNull());
 });
 
@@ -257,6 +267,7 @@ describe("slots-of-closed-agents-given-back", () => {
   const back = (entries: readonly AdmissionEntry[], ...agents: readonly AgentEntry[]) => slotsOfClosedAgentsGivenBack.decide({ entries, agents });
   const HELD = [start("a"), joined("a", "a1")] as const;
   test("a joined slot whose agent's entry is closed", () => expect(back(HELD, agentA([10, "closed"]))).toEqual([{ kind: "slot-given-back", request: id("a") }]));
+  test("and so where the clock was put back before the close", () => expect(back(HELD, agentA([-3, "closed"]))).toEqual([{ kind: "slot-given-back", request: id("a") }]));
   test("none whose agent's entry is open, or opened again", () => {
     expect(back(HELD, agentA())).toEqual([]);
     expect(back(HELD, agentA([10, "closed"], [11, "opened"]))).toEqual([]);
