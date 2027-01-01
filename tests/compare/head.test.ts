@@ -2,20 +2,13 @@
 // tables and the text under a task's heading.
 import "../preload.ts";
 import { describe } from "bun:test";
-import { succeeded } from "../../payload/ts/core/result.ts";
 import { headSettings } from "../../payload/ts/formats/documents/head.ts";
-import { readWrittenDocument, sectionOf, sectionsNamed, tableIn, type WrittenDocument } from "../../payload/ts/formats/documents/written-document.ts";
+import { sectionOf, sectionsNamed, tableIn, type WrittenDocument } from "../../payload/ts/formats/documents/written-document.ts";
 import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
 import { documents } from "../formats/documents/inputs.ts";
-import { bytesOf } from "../formats/samples.ts";
+import { documentOf, printed } from "../formats/documents/reading.ts";
 import { comparison } from "./tool.ts";
 
-function documentOf(text: string): WrittenDocument {
-  const reading = readWrittenDocument(succeeded(bytesOf(text)));
-  if (!reading.ok || !reading.value.found) throw new Error("the document was not read");
-  return reading.value.value;
-}
-const printed = (lines: readonly string[]): string => lines.map((line) => `${line}\n`).join("");
 const LIBRARIES = ["payload/scripts/lib/run.sh", "payload/scripts/lib/plan-read.sh", "payload/scripts/lib/write-gate.sh"];
 const given = (text: string) => ({ files: { "a.plan.md": text } });
 

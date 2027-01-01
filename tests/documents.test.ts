@@ -3,21 +3,14 @@
 // whether it may stand is for a rule to say. That each setting reads as the shell reads it is in tests/compare/.
 import "./preload.ts";
 import { describe, expect, expectTypeOf, test } from "bun:test";
-import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
+import { failed, succeeded } from "../payload/ts/core/result.ts";
 import { configurationSettings, type ConfigurationFault, type ConfigurationValues, readConfiguration } from "../payload/ts/formats/documents/configuration.ts";
 import { headSettings, type HeadValues } from "../payload/ts/formats/documents/head.ts";
 import { type DocumentFault, readWrittenDocument, sectionOf, sectionsNamed, tableIn, type WrittenDocument } from "../payload/ts/formats/documents/written-document.ts";
 import { FINAL_BUILD, fileAt, filesAt } from "../tools/ts/recorded.ts";
-import { bytesOf } from "./formats/samples.ts";
+import { configurationOf, documentOf } from "./formats/documents/reading.ts";
 
-/** The value of a file that is there and can be read. */
-function valueOf<T>(reading: Result<{ readonly found: false } | { readonly found: true; readonly value: T }, unknown>): T {
-  if (!reading.ok || !reading.value.found) throw new Error(`nothing was read: ${JSON.stringify(reading)}`);
-  return reading.value.value;
-}
 const sectionNamed = (written: WrittenDocument, ...names: readonly string[]) => sectionsNamed(written, ...names)[0] ?? null;
-const document = (text: string): WrittenDocument => valueOf(readWrittenDocument(succeeded(bytesOf(text))));
-const configuration = (text: string) => valueOf(readConfiguration(succeeded(bytesOf(text))));
 const headed = (...lines: readonly string[]): string => `---\n${lines.join("\n")}\n---\n`;
 
 const HEAD = `---
@@ -117,7 +110,7 @@ screen-commands: fly deploy | public | Deploy the site?; stripe charge | paid | 
 describe("SHAPE", () => {
   test("the three documents, as the pages describe them, are read with no fault", () => {
     for (const text of [REQUIREMENTS, DESIGN, PLAN]) {
-      const { head, faults } = document(text);
+      const { head, faults } = documentOf(text);
       expect(faults).toEqual([]);
       expect(head.values).toMatchObject({
         "governing-skill": "superpowers:writing-plans", "sdlc-step": 3, canonical_sdlc_version: "15", intent: "build", rigor: "double", scale: "wave", "review-cadence": "once",
@@ -125,12 +118,12 @@ describe("SHAPE", () => {
         regression: 10, adrs: ["adrs/epic-07-orchard/adr-001-a.md", "adrs/epic-07-orchard/adr-002-b.md"], "design-waived": null, goals: [],
       });
       expect(head.stated[0]).toEqual({ line: 2, key: "governing-skill", words: "superpowers:writing-plans" });
-      expect(sectionNamed(document(text), "Goal")).toMatchObject({ level: 2, title: "Goal" });
+      expect(sectionNamed(documentOf(text), "Goal")).toMatchObject({ level: 2, title: "Goal" });
     }
   });
 
   test("a body keeps every line, under its heading and by its number", () => {
-    const { before, sections } = document(PLAN);
+    const { before, sections } = documentOf(PLAN);
     expect(before.map(({ text }) => `${text}\n`).join("")).toBe(`${HEAD}\n`);
     expect(sections.map(({ line, level, title }) => [line, level, title])).toEqual([[26, 1, "Pear trees: the plan"], [28, 2, "Goal"], [32, 2, "Tasks"], [39, 2, "T1: Dig"]]);
     expect(sections.at(-1)?.lines).toEqual([
@@ -143,20 +136,20 @@ describe("SHAPE", () => {
   });
 
   test("a table is read under its heading, each row with its line and its cells by the column's name", () => {
-    const tasks = sectionNamed(document(PLAN), "Tasks");
+    const tasks = sectionNamed(documentOf(PLAN), "Tasks");
     const table = tasks && tableIn(tasks, "id");
     expect(table?.columns).toEqual(["id", "step", "kind", "task", "deps", "size", "serves", "files", "artifact"]);
     expect(table?.rows.map(({ line, cells }) => [line, cells[0], cells[3], cells[7]])).toEqual([[36, "T1", "Dig | plant", "src/trees.ts"], [37, "T2", "Look at the trees", ""]]);
     expect(table?.faults).toEqual([]);
 
-    const criteria = sectionNamed(document(DESIGN), "Test design", "Eval design");
+    const criteria = sectionNamed(documentOf(DESIGN), "Test design", "Eval design");
     expect(criteria && tableIn(criteria, "criterion")?.columns).toEqual(["requirement", "scenario", "criterion", "test-type", "test", "fails-when"]);
     expect(tasks && tableIn(tasks, "criterion")).toBeNull();
-    expect(sectionNamed(document(PLAN), "Test design")).toBeNull();
+    expect(sectionNamed(documentOf(PLAN), "Test design")).toBeNull();
   });
 
   test("the configuration, as the pages describe it, is read with no fault", () => {
-    const { values, generated, faults } = configuration(CONFIGURATION);
+    const { values, generated, faults } = configurationOf(CONFIGURATION);
     expect(faults).toEqual([]);
     expect(values).toMatchObject({
       "test-command": "bun test", "test-files": ["tests/*.test.ts", "tests/*/*.test.ts"], "heavy-commands": ["bun run build", "cargo build --release"], "landing-command": "bun run check",
@@ -190,21 +183,21 @@ describe("SHAPE", () => {
   ];
   for (const [what, text, faults] of documentFaults) {
     test(`${what} is a fault named by its line`, () => {
-      expect(document(text).faults).toEqual(faults);
+      expect(documentOf(text).faults).toEqual(faults);
     });
   }
 
   test("a fault takes nothing else with it: the first of two lines stands, and what has no value is null", () => {
-    const { head } = document(headed("intent: build", "rigor: triple", "walk:", "intent: tune", "scale: task"));
+    const { head } = documentOf(headed("intent: build", "rigor: triple", "walk:", "intent: tune", "scale: task"));
     expect(head.values).toMatchObject({ intent: "build", rigor: null, walk: null, scale: "task" });
     expect(head.stated.map(({ key }) => key)).toEqual(["intent", "rigor", "walk", "intent", "scale"]);
-    expect(document(headed("goals: a", "goals: b"))).toMatchObject({ head: { values: { goals: ["a", "b"] } }, faults: [] });
-    expect(document("---\nintent: build\n## Tasks\n")).toMatchObject({ head: { values: { intent: "build" } }, sections: [{ line: 3, title: "Tasks" }] });
-    expect(sectionOf(document(bodyOf("### T10: Plant", "one", "#### T1, dig", "two")), "T1")).toMatchObject({ line: 6, level: 4, lines: [{ line: 7, text: "two" }] });
+    expect(documentOf(headed("goals: a", "goals: b"))).toMatchObject({ head: { values: { goals: ["a", "b"] } }, faults: [] });
+    expect(documentOf("---\nintent: build\n## Tasks\n")).toMatchObject({ head: { values: { intent: "build" } }, sections: [{ line: 3, title: "Tasks" }] });
+    expect(sectionOf(documentOf(bodyOf("### T10: Plant", "one", "#### T1, dig", "two")), "T1")).toMatchObject({ line: 6, level: 4, lines: [{ line: 7, text: "two" }] });
   });
 
   test("a row wider than its table, a row without its key and a column named twice are faults of the table", () => {
-    const tasks = sectionNamed(document(bodyOf("## Tasks", "| id | size | Size |", "|---|---|---|", "| T1 | 3 | 4 | 5 |", "| T2 |", "| | 3 | 4 |")), "Tasks");
+    const tasks = sectionNamed(documentOf(bodyOf("## Tasks", "| id | size | Size |", "|---|---|---|", "| T1 | 3 | 4 | 5 |", "| T2 |", "| | 3 | 4 |")), "Tasks");
     expect(tasks && tableIn(tasks, "id")).toEqual({
       line: 5, columns: ["id", "size", "size"], rows: [{ line: 7, cells: ["T1", "3", "4"] }, { line: 8, cells: ["T2", "", ""] }],
       faults: [{ line: 5, how: "column-again", column: "size" }, { line: 7, how: "too-many-cells" }, { line: 9, how: "no-key" }],
@@ -222,16 +215,17 @@ describe("SHAPE", () => {
   ];
   for (const [what, text, faults] of configurationFaults) {
     test(`in the configuration, ${what} is a fault named by its line`, () => {
-      expect(configuration(text).faults).toEqual(faults);
+      expect(configurationOf(text).faults).toEqual(faults);
     });
   }
 
   test("of a list with one faulty row the rows that are whole stand, and a list of spans stands only whole", () => {
-    const { values, faults } = configuration("screen-commands: a b | public | Go?; c | loud | Go?;; d\nnotify-repeat: 30m 1h\n");
+    const { values, faults } = configurationOf("screen-commands: a b | public | Go?; c | loud | Go?;; d\nnotify-repeat: 30m 1h\n");
     expect(values["screen-commands"]).toEqual([{ command: "a b", class: "public", question: "Go?" }]);
     expect(faults).toEqual([{ line: 1, how: "not-a-value", key: "screen-commands", part: "c" }, { line: 1, how: "not-a-value", key: "screen-commands", part: "d" }]);
     expect(values["notify-repeat"]).toEqual([1800, 3600]);
-    expect(configuration("notify-repeat: 30m later\n").values["notify-repeat"]).toBeNull();
+    expect(configurationOf("screen-commands: a | public | | This | or that? |\n").values["screen-commands"]).toEqual([{ command: "a", class: "public", question: " This \t or that? " }]);
+    expect(configurationOf("notify-repeat: 30m later\n").values["notify-repeat"]).toBeNull();
   });
 
   test("no file, an error of the system and bytes that are no text are three answers", () => {

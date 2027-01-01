@@ -3,21 +3,14 @@
 // since the new code leaves it open.
 import "../preload.ts";
 import { describe } from "bun:test";
-import { succeeded } from "../../payload/ts/core/result.ts";
-import { type Configuration, type ConfigurationValues, readConfiguration } from "../../payload/ts/formats/documents/configuration.ts";
+import type { Configuration, ConfigurationValues } from "../../payload/ts/formats/documents/configuration.ts";
 import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
 import { configurations } from "../formats/documents/inputs.ts";
-import { bytesOf } from "../formats/samples.ts";
+import { configurationOf, printed } from "../formats/documents/reading.ts";
 import { comparison } from "./tool.ts";
 
-function configurationOf(text: string): Configuration {
-  const reading = readConfiguration(succeeded(bytesOf(text)));
-  if (!reading.ok || !reading.value.found) throw new Error("the configuration was not read");
-  return reading.value.value;
-}
 const given = (text: string) => ({ files: { ".bionic/config.yaml": text } });
 const LIBRARIES = ["payload/scripts/lib/run.sh", "payload/scripts/lib/roots.sh", "payload/scripts/lib/prose.sh", "payload/scripts/lib/acts.sh", "payload/scripts/lib/patrol.sh", "payload/scripts/lib/observe.sh", "payload/scripts/lib/owed.sh"];
-const printed = (lines: readonly string[]): string => lines.map((line) => `${line}\n`).join("");
 /** The configuration with its lines in the other order, so that of two lines of one key the last is taken. */
 const turned = (text: string): string => text.split("\n").toReversed().join("\n");
 
@@ -65,8 +58,7 @@ describe("LISTS", () => {
     const repeat = values["notify-repeat"];
     const [bad] = faults.flatMap((one) => (one.how === "not-a-value" && one.key === "screen-commands" ? [one.part] : []));
     return printed([
-      // The shell keeps the parts of a row with a tab between, and puts one for each `|` of the question too.
-      ...(values["screen-commands"] ?? []).map((one) => `${one.command}\t${one.class}\t-\t-\t${one.question.replaceAll("|", "\t")}`), `bad ${bad === undefined ? "-" : `'${bad}' lacks a face or a question`}`,
+      ...(values["screen-commands"] ?? []).map((one) => `${one.command}|${one.class}|${one.question}`), `bad ${bad === undefined ? "-" : `'${bad}' lacks a face or a question`}`,
       `repeat ${repeat?.[0] ?? 1800} ${repeat === null ? 14_400 : Math.max(...repeat)}`,
     ]);
   };
@@ -74,7 +66,7 @@ describe("LISTS", () => {
     commit: FINAL_BUILD, load: LIBRARIES, inputs: configurations, given,
     ask: `
       _acts_rows "$(config_value . screen-commands "")"
-      printf '%s' "$_ACTS_OWN" | awk -F'\\t' '$2 != "!"'
+      printf '%s' "$_ACTS_OWN" | while IFS="$ACTS_TAB" read -r n _; do acts_row "$n"; [ "$ACTS_KIND" = '!' ] || echo "$n|$ACTS_KIND|$ACTS_QUESTION"; done
       echo "bad \${ACTS_BAD:--}"
       _OWED_R=.; _owed_repeat; echo "repeat $_OWED_FIRST $_OWED_MAX"`,
     read: ({ out }) => out,

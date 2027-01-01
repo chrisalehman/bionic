@@ -15,14 +15,14 @@ export interface AskedCommand {
   readonly question: string;
 }
 const ASKED = /^ *([^|]*[^| ]) *\| *([a-z]+) *\| *(.*[^ ])/;
-/** With `;` between. One that is stated wrong is named by its command, and the others stand all the same. */
+/** With `;` between. One that is stated wrong is named by its command, and the others stand all the same. A `|` in a question is asked as a tab, and at its ends as nothing. */
 const askedCommands: Kind<readonly AskedCommand[]> = (words) => {
   const value: AskedCommand[] = [];
   const wrong: string[] = [];
   for (const stated of words.replaceAll("\t", " ").split(";").filter((one) => /[^ ]/.test(one))) {
     const [, command, word = "", question] = ASKED.exec(stated) ?? [];
     const named = oneWordOf(ACTION_CLASSES)(word).value;
-    if (command !== undefined && named !== null && question !== undefined) value.push({ command, class: named, question });
+    if (command !== undefined && named !== null && question !== undefined) value.push({ command, class: named, question: question.replaceAll("|", "\t").replace(/^\t+|\t+$/g, "") });
     else wrong.push(trimmed(stated.replace(/\|.*$/, "")));
   }
   return { value, wrong };
@@ -32,7 +32,7 @@ const askedCommands: Kind<readonly AskedCommand[]> = (words) => {
 const quoted = {
   "archive-on-close": trueOrFalse,
   "archive-root": anyWords,
-  "decision-line": digits(/^[1-9][0-9]{0,14}$/),
+  "decision-line": digits(/^[1-9][0-9]*$/),
   "docs-tracked": anyWords,
   "heavy-commands": listBetween(","),
   "host-account": anyWords,
