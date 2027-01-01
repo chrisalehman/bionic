@@ -2,7 +2,7 @@
 // what one pass asks for and sends, and the places of the shell these rules carry.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { type Id, parseId } from "../../../payload/ts/core/ids.ts";
+import { parseId } from "../../../payload/ts/core/ids.ts";
 import { maskPage } from "../../../payload/ts/core/mask.ts";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import type { Timestamp } from "../../../payload/ts/core/time.ts";
@@ -42,7 +42,7 @@ const inTurn = (lastSign: number | null, longestCall: number | null = null): Ses
 
 const WORDS = "Which of the two branches is merged first?";
 const question = (held: number, { about = "D3", words = WORDS, holds = [] as readonly string[] } = {}): WaitingQuestion =>
-  ({ question: valueOf(parseId("open-question", about)) as Id<"open-question">, words, at: ago(held), holds });
+  ({ question: valueOf(parseId("open-question", about)), words, at: ago(held), holds });
 const asked = (before: number, about = "D3", failure: string | null = null) => sent(before, `question ${about}`, failure);
 
 const TOPIC = digestOf("a topic");
@@ -151,12 +151,15 @@ rule(waitingQuestion, wordings["waiting-question-is-notified"], [
     { run: RUN, question: maskPage(WORDS), sent: 1, minutes: 33, holds: HELD.map(maskPage) }, ["33 min", "the merge, T5"]],
   ["one again, after twice that", held(question(5 * HOUR, { holds: HELD }), { sent: [asked(4 * HOUR), asked(HOUR)] }),
     { run: RUN, question: maskPage(WORDS), sent: 2, minutes: 300, holds: HELD.map(maskPage) }, ["5 h"]],
+  ["one again, where a try that did not go counts once another went", held(question(5 * HOUR, { holds: HELD }), { sent: [asked(2 * HOUR, "D3", "no answer"), asked(HOUR), asked(60, "D3", "no answer")] }),
+    { run: RUN, question: maskPage(WORDS), sent: 2, minutes: 300, holds: HELD.map(maskPage) }, []],
   ["one again after the gap the project set", held(question(HOUR, { holds: HELD }), { sent: [asked(1200), asked(300)], repeats: [120, 240] }),
     { run: RUN, question: maskPage(WORDS), sent: 2, minutes: 60, holds: HELD.map(maskPage) }, []],
   ["one whose words hold an address, which is covered", held(question(5, { words: "May someone@example.org read it?" })),
     { run: RUN, question: maskPage("May someone@example.org read it?"), sent: 0, minutes: 0, holds: [] }, ["[masked]"]],
 ], [
   ["one again before its gap is over", held(question(2000, { holds: HELD }), { sent: [asked(1799)] })],
+  ["one again before twice the gap, after one try that did not go and one that did", held(question(5 * HOUR, { holds: HELD }), { sent: [asked(2 * HOUR, "D3", "no answer"), asked(HOUR - 1)] })],
   ["a second repeat before twice the gap", held(question(5 * HOUR, { holds: HELD }), { sent: [asked(4 * HOUR), asked(HOUR - 1)] })],
   ["one again while the run has other work", held(question(5 * HOUR, { holds: HELD }), { sent: [asked(4 * HOUR)], waitsOnlyOnThePrincipal: false })],
   ["one again that holds nothing", held(question(5 * HOUR), { sent: [asked(4 * HOUR)] })],

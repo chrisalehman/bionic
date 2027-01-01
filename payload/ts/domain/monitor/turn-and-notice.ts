@@ -1,6 +1,6 @@
 // When an idle session is given a turn, and when the principal is notified and of what: all from what is pending and what the run's
 // record holds, so that nothing is asked for or sent twice. A notification leaves the machine, so each part of it is public or covered.
-import type { Id, RunName, TaskId } from "../../core/ids.ts";
+import type { RunName, TaskId } from "../../core/ids.ts";
 import { type MaskedText, maskPage } from "../../core/mask.ts";
 import { chooses, type FactsShape, type Message, type Said, tells, type TellingRule } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
@@ -28,8 +28,7 @@ export interface SessionTurn extends Pick<SessionState, "turn"> {
   readonly longestCall: number | null;
 }
 /** An open question that waits for the principal and for nothing else. */
-export interface WaitingQuestion extends Pick<RunState["questions"][number], "words" | "at"> {
-  readonly question: Id<"open-question">;
+export interface WaitingQuestion extends Pick<RunState["questions"][number], "question" | "words" | "at"> {
   /** What cannot go on before its answer, each by its name. */
   readonly holds: readonly string[];
 }
@@ -155,9 +154,14 @@ const actionStillDueIsNotified = notifies({
 const USUAL_REPEATS = [1800, 14_400] as const;
 /** How often a question is sent in all, the first time among them. */
 const SENDS_AT_MOST = 5;
-/** When each notification of the question went, since it was asked. One that did not go is not counted, so it is sent again. */
-const sendsOf = (question: WaitingQuestion, notifications: RunState["notifications"]): readonly Timestamp[] =>
-  notificationsOf(entryOfQuestion(question), question.at, notifications).filter(({ failure }) => failure === null).map(({ at }) => at);
+/**
+ * When the question was sent since it was asked, up to the last time it went. What did not go is tried again at the next pass; once one
+ * has gone, each try before it counts as one of the times.
+ */
+function sendsOf(question: WaitingQuestion, notifications: RunState["notifications"]): readonly Timestamp[] {
+  const tries = notificationsOf(entryOfQuestion(question), question.at, notifications);
+  return tries.slice(0, tries.findLastIndex(({ failure }) => failure === null) + 1).map(({ at }) => at);
+}
 
 interface QuestionInPass {
   readonly question: WaitingQuestion;
