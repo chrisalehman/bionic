@@ -14,6 +14,14 @@ type Kind = RunEntry["entry"]["kind"];
 type Of<K extends Kind> = Extract<RunEntry["entry"], { readonly kind: K }>;
 const isOf = <K extends Kind>(kind: K) => (entry: RunEntry["entry"]): entry is Of<K> => entry.kind === kind;
 const allOf = <K extends Kind>(kind: K, of: readonly RunEntry[]): readonly Of<K>[] => of.map(({ entry }) => entry).filter(isOf(kind));
+/** The lines of one kind, each with its place in the sample. */
+const withKind = (kind: Kind): readonly { readonly index: number; readonly whole: RunEntry }[] => entries.flatMap((whole, index) => (whole.entry.kind === kind ? [{ index, whole }] : []));
+/** The first of them, which a sample must hold. */
+const only = (kind: Kind): { readonly index: number; readonly whole: RunEntry } => {
+  const [first] = withKind(kind);
+  if (first === undefined) throw new Error(`no sample of the entry ${kind}`);
+  return first;
+};
 /** The waiting replies that are marked shown. */
 const shown = (of: readonly RunEntry[]): ReadonlySet<string> => new Set(allOf("reply-shown", of).map(({ reply }) => reply));
 
@@ -178,8 +186,6 @@ describe("TAKEN-BACK", () => {
 });
 
 describe("WHOSE", () => {
-  const withKind = (kind: Kind): readonly { readonly index: number; readonly whole: RunEntry }[] => entries.flatMap((whole, index) => (whole.entry.kind === kind ? [{ index, whole }] : []));
-
   test("a ruling on a decision and an instruction are the principal's with their direction, and the orchestrator's own where there is none", () => {
     expect(allOf("decision-ruled", entries).map(({ decision, direction }) => [String(decision), direction?.how ?? null])).toEqual([["D3", "waiting-reply"], ["D4", null]]);
     expect(allOf("instruction-given", entries).map(({ instruction, direction }) => [String(instruction), direction?.how ?? null])).toEqual([["I1", "permission-prompt"], ["I2", "permission-prompt"], ["I3", null]]);
@@ -207,13 +213,6 @@ describe("WHOSE", () => {
 });
 
 describe("TOLD", () => {
-  const only = (kind: Kind): { readonly index: number; readonly whole: RunEntry } => {
-    const index = entries.findIndex(({ entry }) => entry.kind === kind);
-    const whole = entries[index];
-    if (whole === undefined) throw new Error(`no sample of the entry ${kind}`);
-    return { index, whole };
-  };
-
   test("an instruction is shown to one agent, which its entry names by its id, and without one it is shown to nobody", () => {
     const { index, whole } = only("instruction-shown");
     const given = allOf("instruction-given", entries).map(({ instruction }) => String(instruction));
@@ -263,7 +262,6 @@ const ADDED: readonly {
 ];
 
 describe("ADDED-LATER", () => {
-  const indexed = (kind: Kind): readonly { readonly index: number; readonly whole: RunEntry }[] => entries.flatMap((whole, index) => (whole.entry.kind === kind ? [{ index, whole }] : []));
   const absentOf = (kind: string, name: string): unknown => ADDED.find((one) => one.kind === kind && one.member === name)?.absent;
 
   /** The sample as a build that had none of these members wrote it, and how many values that were not the default went with them. */
@@ -299,7 +297,7 @@ describe("ADDED-LATER", () => {
 
   for (const { kind, member, takes, refuses } of ADDED) {
     test(`${kind}.${member}: a value of another kind is a damaged line that names the member`, () => {
-      const all = indexed(kind);
+      const all = withKind(kind);
       expect(all.length).toBeGreaterThan(0);
       for (const { index, whole } of all) {
         for (const [wrong, at] of refuses) expect(without(index, withMember(member, wrong))).toEqual(lostAt(index, whole, `entry.${member}${at}`));
@@ -308,9 +306,7 @@ describe("ADDED-LATER", () => {
     });
 
     test(`${kind}.${member}: one under another name is not taken for absent, and no entry is written without it`, () => {
-      const [first] = indexed(kind);
-      if (first === undefined) throw new Error(`no sample of the entry ${kind}`);
-      const { index, whole } = first;
+      const { index, whole } = only(kind);
       expect(without(index, (line) => {
         const { [member]: value, ...rest } = objectOf(line["entry"]);
         return { ...line, entry: { ...rest, [`${member}s`]: value } };
@@ -333,15 +329,9 @@ describe("ADDED-LATER", () => {
 });
 
 describe("DIAGNOSIS-AND-CAUSE", () => {
-  const firstOf = (kind: Kind): { readonly index: number; readonly whole: RunEntry } => {
-    const index = entries.findIndex(({ entry }) => entry.kind === kind);
-    const whole = entries[index];
-    if (whole === undefined) throw new Error(`no sample of the entry ${kind}`);
-    return { index, whole };
-  };
   /** That each member, set to each of these, loses the line and is named. */
   function refuses(kind: Kind, wrong: Readonly<Record<string, readonly unknown[]>>): void {
-    const { index, whole } = firstOf(kind);
+    const { index, whole } = only(kind);
     expect(Object.keys(wrong)).toEqual(Object.keys(whole.entry).filter((name) => name !== "kind"));
     for (const [member, all] of Object.entries(wrong)) {
       for (const one of [undefined, ...all]) expect(without(index, withMember(member, one))).toEqual(lostAt(index, whole, `entry.${member}`));
@@ -377,7 +367,7 @@ describe("DIAGNOSIS-AND-CAUSE", () => {
 
   test("none of the three carries the principal's direction, so none is taken for their word", () => {
     for (const kind of ["diagnosis-recorded", "cause-linked", "cause-sentence-given"] as const) {
-      const { index, whole } = firstOf(kind);
+      const { index, whole } = only(kind);
       expect(without(index, withMember("direction", { how: "permission-prompt", call: "toolu_01Sample0012" }))).toEqual(lostAt(index, whole, "entry.?"));
     }
   });
