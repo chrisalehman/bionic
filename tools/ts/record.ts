@@ -30,7 +30,7 @@ const PERL = "/usr/bin/perl";
 const LOCALE = "C.UTF-8";
 /** Only the system's and Homebrew's programs: what the person keeps in their home is not the shell's to answer with. */
 const SYSTEM_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
-const STAND_INS = ["date", "sleep", "touch", "stat", "mktemp", "random", "git", "cksum", "shasum", "sysctl", "memory_pressure", "iostat", "df", "node", "npm", "npx"];
+const STAND_INS = ["date", "sleep", "touch", "stat", "mktemp", "random", "git", "cksum", "shasum", "sysctl", "memory_pressure", "iostat", "df", "diff", "node", "npm", "npx"];
 const SUFFIX = ".test.sh";
 
 /** What a making hands to the process of each of its worlds. */

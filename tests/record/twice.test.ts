@@ -2,7 +2,7 @@
 import "../preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { calls, COMMIT, content, copy, first, type Heard, lines, put, RECORD, record, recordTwice, replace, repository, second, start, TMP, unlock } from "./recordings.ts";
@@ -313,6 +313,26 @@ describe("TWICE", () => {
     };
     expect(took(["one.sh"])).toBeGreaterThan(3000);
     expect(took(["-c", "sleep 1; :"])).toBeLessThan(2900);
+  }, 60_000);
+
+  test("a text handed to diff by a pipe is compared as the system's own diff does, though the sandbox closes /tmp", () => {
+    const world = join(TMP, "piped-diff", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    for (const [name, text] of [["one", "a\n"], ["two", "b\n"]] as const) writeFileSync(join(world, name), text);
+    const said = (line: string): string => {
+      const heard = spawnSync("/bin/bash", ["-c", line], { cwd: world, encoding: "utf8", env: { PATH: `${join(world, "b")}:/usr/bin:/bin` } });
+      return `${heard.status} ${heard.stdout}${heard.stderr}`;
+    };
+    const change = "@@ -1 +1 @@\n-a\n+b\n";
+    expect(said("echo b | diff -u --label was --label is one -")).toBe(`1 --- was\n+++ is\n${change}`);
+    expect(said("echo b | diff -u one -")).toMatch(/^1 --- one\t.*\n\+\+\+ -\t.*\n@@ -1 \+1 @@\n-a\n\+b\n$/);
+    expect(said("echo b | diff -q - one")).toBe("1 Files - and one differ\n");
+    expect(said("echo a | diff one -")).toBe("0 ");
+    expect(said("echo b | diff one - absent")).toMatch(/^2 usage: diff /);
+    // With no text from a pipe the system's diff answers for itself, a `-` that is a label and no file among its words.
+    expect(said("echo c | diff -u -L - --label is one two")).toBe(`1 --- -\n+++ is\n${change}`);
+    expect(readdirSync(join(world, "o")).filter((name) => name.startsWith("in."))).toEqual([]);
   }, 60_000);
 
   test("a process stopped for good while it holds a lock keeps no other waiting", () => {
