@@ -1,0 +1,5 @@
+import { readFileSync } from "node:fs";
+import { z } from "zod";
+
+export const text = z.string();
+export const read = (path: string): string => text.parse(readFileSync(path, "utf8"));
