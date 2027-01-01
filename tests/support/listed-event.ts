@@ -2,6 +2,8 @@
 // changes the one member it is about.
 import { pluginList } from "../../payload/ts/claude-code/list-source.ts";
 import type { EventName } from "../../payload/ts/events/table.ts";
+import type { ClaudeCode, Heard } from "../stub/claude-code.ts";
+import { EVENTS, isEventKind } from "../stub/events.ts";
 import { filledText } from "../stub/filling.ts";
 
 /** An event of Claude Code's, by its own names for everything. */
@@ -38,6 +40,15 @@ export const SAMPLES = {
   "permission-request": { ...COMMON, permission_mode: "default", hook_event_name: "PermissionRequest", tool_name: "mcp__plugin_bionic_core__run_status", tool_input: { run: "wave-1" } },
   "session-start-again": { ...COMMON, hook_event_name: "SessionStart", source: "compact" },
 } as const satisfies { readonly [Name in EventName]: Sent };
+
+/** Sends the sample of an event through the stub, and gives what the entries of the plugin's list made of it. */
+export async function reported(claude: ClaudeCode, name: EventName): Promise<Heard> {
+  const sample: Sent = SAMPLES[name];
+  const kind = String(sample["hook_event_name"]);
+  if (!isEventKind(kind)) throw new Error(`no event for ${name}`);
+  const { matched } = EVENTS[kind];
+  return claude.happened(kind, matched === null ? null : String(sample[matched]), sample);
+}
 
 interface Entry {
   readonly tool: string;
