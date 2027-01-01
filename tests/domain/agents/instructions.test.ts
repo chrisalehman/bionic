@@ -1,4 +1,5 @@
 // Which agents an instruction of the run binds: each task of an instruction beside each task of an agent, with none for either.
+import "../../preload.ts";
 import { expect, test } from "bun:test";
 import { bindsTask } from "../../../payload/ts/domain/agents/instructions.ts";
 import { idOf } from "../../formats/samples.ts";
