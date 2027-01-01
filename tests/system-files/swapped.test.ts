@@ -24,6 +24,8 @@ describe("SWAPPED", () => {
     readonly taken: number;
     readonly swaps: number;
   }
+  /** How often the last removal moved something. */
+  let moves = 0;
   /** `place` is where what is to go stands at that moment, and `part` the one of its two parts that was read first. */
   type Change = (at: { readonly project: string; readonly other: string; readonly place: string; readonly part: string }) => void;
   /**
@@ -53,7 +55,9 @@ describe("SWAPPED", () => {
       } else if (parts.push(path.slice(place.length + 1)) === 2 && after === "its parts") swap(place);
       return found;
     };
+    moves = 0;
     const moving = async (from: string, to: string): Promise<void> => {
+      moves += 1;
       if (during === "move" && from === target) swap(target);
       return real.rename(from, to);
     };
@@ -118,6 +122,14 @@ describe("SWAPPED", () => {
       expect({ during, ...answer }).toEqual({ during, said: "git-folder", at: join(RUN, made), taken: 0, swaps: 1 });
       expect([readdirSync(join(project, ".bionic/state/deep")), readdirSync(join(project, RUN)).sort()]).toEqual([["run-1"], ["a", "b"]]);
     }
+  });
+  test("what is seen to be a repository where it stands is not moved at all, for somebody may be at work in it", async () => {
+    for (const [, make] of repositories) {
+      expect(only(await asked(({ place, part }) => { make(join(place, part)); }))).toEqual({ said: "git-folder", taken: 0, swaps: 1 });
+      expect(moves).toBe(0);
+    }
+    expect(only(await asked(() => {}))).toEqual({ said: "removed", taken: 1, swaps: 1 });
+    expect(moves).toBe(1);
   });
   test("one that comes to stand round the place is found too, and the place is put back in it", async () => {
     for (const during of ["first look", "move"] as const) {
