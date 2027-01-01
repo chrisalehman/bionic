@@ -2,6 +2,7 @@
 // override. What the shell answers to the same request is in tests/compare/permission.test.ts.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
+import { consult } from "../../../payload/ts/core/consult.ts";
 import { type FactsShape, refuses } from "../../../payload/ts/core/rule.ts";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
 import { parseId } from "../../../payload/ts/core/ids.ts";
@@ -371,19 +372,57 @@ test("which override stands", () => {
   for (const [what, change] of Object.entries(NOT)) expect([what, overrideStands.decide({ ...asked, ...change })]).toEqual([what, null]);
 });
 
-const shown = (action: string, refused: string, isCommit = false) => ({ action: { raw: action }, refusal: refused, isCommit });
+const BOTH = keyOf([refusal("push"), refusal("sql")], ASKED_OF, ACTION);
+if (BOTH === null) throw new Error("no key of both");
+const shown = (action: string, ...refusals: readonly string[]) => ({ key: refusals.length > 1 ? BOTH : KEY, action: { raw: action }, refusals });
+const asked = (action: string, refusals: readonly string[], cut: { readonly actionCut?: number; readonly refusalsCut?: readonly string[] } = {}) => ({ action, actionCut: 0, refusals, refusalsCut: refusals.map(() => "0"), ...cut });
 rule(overrideIsAsked, wordings["override-is-asked"],
   [
-    ["a refusal that can be shown", shown("git push origin main", "main is protected"), { action: "git push origin main", actionCut: 0, refusal: "main is protected", refusalCut: 0, isCommit: false }, ["Let this through once?", "git push origin main", "main is protected"]],
-    ["that of a commit, which hides the rules after it", shown("git commit -m a", "no test", true), { action: "git commit -m a", actionCut: 0, refusal: "no test", refusalCut: 0, isCommit: true }, ["rules after it"]],
-    ["a long one, cut between two words", shown("a", `${"word ".repeat(500)}\nb\nc`), { action: "a", actionCut: 0, refusal: "word ".repeat(400).trimEnd(), refusalCut: 3, isCommit: false }, ["lines not shown: 3"]],
-    ["a long action", shown(`${"to ".repeat(700)}`, "no"), { action: "to ".repeat(667).trimEnd(), actionCut: 1, refusal: "no", refusalCut: 0, isCommit: false }, ["lines not shown: 1"]],
+    ["a refusal that can be shown", shown("git push origin main", "main is protected"), asked("git push origin main", ["main is protected"]), ["Let this through once?", "git push origin main", "\n\nWhy:\nmain is protected"]],
+    ["one of two rules", shown("git commit -m a", "no test", "no review"), asked("git commit -m a", ["no test", "no review"]), ["refused for 2 reasons, and one yes passes them all", "no test\n\nno review"]],
+    ["a long one, cut between two words", shown("a", `${"word ".repeat(500)}\nb\nc`), asked("a", ["word ".repeat(400).trimEnd()], { refusalsCut: ["3"] }), ["lines not shown: 3"]],
+    ["a long one before another, which it does not hide", shown("a", `${"word ".repeat(500)}\nb\nc`, "no review"), asked("a", ["word ".repeat(400).trimEnd(), "no review"], { refusalsCut: ["3", "0"] }), ["lines not shown: 3)\n\nno review"]],
+    ["a long action", shown(`${"to ".repeat(700)}`, "no"), asked("to ".repeat(667).trimEnd(), ["no"], { actionCut: 1 }), ["lines not shown: 1"]],
   ],
-  [["nothing that can be shown", null]]);
+  [["nothing that can be shown", null], ["one of two refusals, without the other", { ...shown("a", "no test"), key: BOTH }]]);
 test("the question covers a secret of the action", () => expect(overrideIsAsked.decide(shown(`curl -H 'Authorization: Bearer ${"k".repeat(40)}' http://h.invalid`, "no"))?.action).not.toContain("kkkk"));
 rule(noOverrideOfWhatCannotBeShown, wordings["no-override-of-what-cannot-be-shown"],
-  [["a key no refusal of this session has", { name: "push.1", shown: null, commit: COMMIT }, { name: "push.1", because: "not-shown" }, ["push.1", "Try the action again"]], ["a run whose branch has no commit", { name: "push.1", shown: shown("a", "b"), commit: null }, { name: "push.1", because: "no-commit" }, ["no commit"]]],
+  [
+    ["a key no refusal of this session has", { name: "push.1", shown: null, commit: COMMIT }, { name: "push.1", because: "not-shown" }, ["push.1", "Try the action again"]], ["a run whose branch has no commit", { name: "push.1", shown: shown("a", "b"), commit: null }, { name: "push.1", because: "no-commit" }, ["no commit"]],
+    ["a key of two refusals, of which one is shown", { name: "push.1", shown: { ...shown("a", "b"), key: BOTH }, commit: COMMIT }, { name: "push.1", because: "not-shown" }, ["its words are gone"]],
+  ],
   [["what can be shown", { name: "push.1", shown: shown("a", "b"), commit: COMMIT }]]);
+
+describe("a yes to a refused commit", () => {
+  /** What each of two rules finds wrong with the commit. Null where it finds nothing. */
+  interface Commit { readonly test: string | null; readonly review: string | null }
+  const finding = <const Name extends keyof Commit>(name: Name) => refuses({
+    name, decides: "", appliesTo: "shell-command", override: "allowed", measuredAfresh: [],
+    decide: (commit: Commit): { readonly found: string } | null => { const found = commit[name]; return found === null ? null : { found }; },
+  });
+  const RULES = [finding("test"), finding("review")] as const;
+  const refusalsOf = (commit: Commit, opened: ReturnType<typeof consult<Commit, typeof RULES>> = []) => consult(RULES, commit, opened, "never");
+  /** The principal is asked for what was refused, says yes, and the same commit is tried once more, as it then is. */
+  const afterYes = (refused: Commit, then: Commit) => {
+    const [first, next] = [refusalsOf(refused), refusalsOf(then)];
+    const key = keyOf(first, RULES, ACTION);
+    if (key === null) throw new Error("no key");
+    const question = overrideIsAsked.decide({ key, action: { raw: "git commit -m a" }, refusals: first.map(({ facts }) => facts.found) });
+    const stands = overrideStands.decide({ overrides: [given({ key })], key: keyOf(next, RULES, ACTION), session: HERE, commit: COMMIT, isDryRun: false });
+    return { shown: question?.refusals, left: refusalsOf(then, stands === null ? [] : first).map(({ facts }) => facts.found) };
+  };
+  const BROKEN: Commit = { test: "no test", review: "no review" };
+  test("two rules refuse it: both stand in the one question, and the one yes passes both", () => expect(afterYes(BROKEN, BROKEN)).toEqual({ shown: ["no test", "no review"], left: [] }));
+  test("the rule after the first that refuses is asked too, so none is passed unread", () => {
+    expect(refusalsOf(BROKEN).map(({ rule: name }) => name)).toEqual(["test", "review"]);
+    expect(refusalsOf({ ...BROKEN, test: null }).map(({ rule: name }) => name)).toEqual(["review"]);
+  });
+  test("a refusal that came after the question is not passed, by another rule or by the same", () => {
+    expect(afterYes({ ...BROKEN, review: null }, { ...BROKEN, review: null })).toEqual({ shown: ["no test"], left: [] });
+    expect(afterYes({ ...BROKEN, review: null }, BROKEN)).toEqual({ shown: ["no test"], left: ["no test", "no review"] });
+    expect(afterYes(BROKEN, { ...BROKEN, review: "another review" })).toEqual({ shown: ["no test", "no review"], left: ["no test", "another review"] });
+  });
+});
 rule(overrideWaitsForItsUseToBeKept, wordings["override-waits-for-its-use-to-be-kept"],
   [["a use that could not be kept", { changes: [{ gave: "done" }, { gave: "failed", why: "ENOSPC" }] }, { because: "failed", fault: "ENOSPC" }, ["ENOSPC", "stays refused"]], ["one that was used already", { changes: [{ gave: "name-taken" }] }, { because: "used", fault: "" }, ["used already"]]],
   [["a use that was kept", { changes: [{ gave: "done" }, { gave: "done" }] }], ["no use at all", { changes: [] }]]);

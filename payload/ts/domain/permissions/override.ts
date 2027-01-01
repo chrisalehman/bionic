@@ -80,13 +80,15 @@ export const overrideIsOffered = tells({
 
 /** A refused action as it is put to the principal. */
 interface Shown {
+  /** What a yes opens. */
+  readonly key: OverrideKey<string>;
   /** As it was asked. */
   readonly action: RawText;
-  /** What was said of it. */
-  readonly refusal: string;
-  /** The rules of a commit stop at the first that refuses. */
-  readonly isCommit: boolean;
+  /** What each rule of the key said of it, in the key's order. */
+  readonly refusals: readonly string[];
 }
+/** A yes opens every refusal of its key, so the principal is asked with each of them before them or not at all. */
+const isWhole = ({ key, refusals }: Shown): boolean => refusals.length === key.rules.length;
 
 /** In characters: about what a screen shows. */
 const LONGEST_SHOWN = 2000;
@@ -99,25 +101,25 @@ function shownOf(text: string): { readonly shown: string; readonly cut: number }
   return { shown, cut: text.slice(shown.length).replace(/^\n/, "").split("\n").length };
 }
 
-type AskedOnce = { readonly action: string; readonly actionCut: number; readonly refusal: string; readonly refusalCut: number; readonly isCommit: boolean };
+type AskedOnce = { readonly action: string; readonly actionCut: number; readonly refusals: readonly string[]; /** Of each refusal, in the same order, as a count. */ readonly refusalsCut: readonly string[] };
 export const overrideIsAsked = asks({
   name: "override-is-asked",
-  decides: "The principal is asked for an override with the refused action and the refusal before them, each cut to about a screen with what is left out said. Of a commit they are told that no later rule was asked.",
+  decides: "The principal is asked for an override with the refused action and every refusal of it before them, each cut to about a screen with what is left out said. Their yes opens those refusals and no other.",
   appliesTo: "tool",
   decide: (one: Shown | null): AskedOnce | null => {
-    if (one === null) return null;
-    const [action, refusal] = [shownOf(maskCommand(one.action)), shownOf(one.refusal)];
-    return { action: action.shown, actionCut: action.cut, refusal: refusal.shown, refusalCut: refusal.cut, isCommit: one.isCommit };
+    if (one === null || !isWhole(one)) return null;
+    const [action, refusals] = [shownOf(maskCommand(one.action)), one.refusals.map(shownOf)];
+    return { action: action.shown, actionCut: action.cut, refusals: refusals.map(({ shown }) => shown), refusalsCut: refusals.map(({ cut }) => String(cut)) };
   },
 });
 
 type NotAsked = { readonly name: string; readonly because: "not-shown" | "no-commit" };
 export const noOverrideOfWhatCannotBeShown = refuses({
   name: "no-override-of-what-cannot-be-shown",
-  decides: "The principal is asked for no override where the refused action cannot be shown to them, or where the working branch has no commit for it to hold at.",
+  decides: "The principal is asked for no override where the refused action or one of its refusals cannot be shown to them, or where the working branch has no commit for it to hold at.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ name, shown, commit }: { /** The key's, as the call gave it. */ readonly name: string; readonly shown: Shown | null; readonly commit: Id<"commit"> | null }): NotAsked | null =>
-    shown === null ? { name, because: "not-shown" } : commit === null ? { name, because: "no-commit" } : null,
+    shown === null || !isWhole(shown) ? { name, because: "not-shown" } : commit === null ? { name, because: "no-commit" } : null,
 });
 
 // ---- what it does not open

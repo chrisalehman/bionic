@@ -91,7 +91,7 @@ payload/scripts/lib/acts.sh	1258	acts_word	5ebe60ee3dc6	refuses	tool-is-for-its-
 payload/scripts/lib/acts.sh	1261	acts_word	1ecca8b846ed	refuses	no-rule a file of the store that cannot be read is an error of the result the operation gives, with its own message
 payload/scripts/lib/acts.sh	1261	acts_word	896f26a1dd59	refuses	no-rule a file of the store that cannot be read is an error of the result the operation gives, with its own message
 payload/scripts/lib/acts.sh	1268	acts_word	6084076f45d5	refuses	difference 6
-payload/scripts/lib/acts.sh	1286	-	32b216f6f8f6	refuses	override-is-asked
+payload/scripts/lib/acts.sh	1286	-	32b216f6f8f6	refuses	no-rule every rule of a commit is asked and each refusal stands in the one question, so a yes passes none unread
 payload/scripts/lib/acts.sh	1297	lift_stands	14462d24a7e0	refuses	override-is-offered
 payload/scripts/lib/acts.sh	1323	lift_words	d0c820504439	asks	override-is-asked
 payload/scripts/lib/acts.sh	1331	_lift_shown	308b8304d2e6	asks	override-is-asked

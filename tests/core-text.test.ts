@@ -9,6 +9,7 @@ import { isCovered, maskCommand, type MaskedText, maskPage } from "../payload/ts
 import { type Digest, digestOf, digestOfValue } from "../payload/ts/core/text/digest.ts";
 import { type Json, jsonFile, jsonLine } from "../payload/ts/core/text/json.ts";
 import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
+import { together } from "../payload/ts/core/text/lists.ts";
 import { endNumber } from "../payload/ts/core/text/numbers.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
@@ -495,6 +496,14 @@ describe("PARAGRAPHS", () => {
   test("each sentence of an answer stands by itself, in the order given, and one alone is as it was", () => {
     expect(paragraphs(["One.", "Two,\non two lines.", "Three."])).toBe("One.\n\nTwo,\non two lines.\n\nThree.");
     expect([paragraphs(["One."]), paragraphs([])]).toEqual(["One.", ""]);
+  });
+});
+
+// ---- the lists
+
+describe("LISTS", () => {
+  test("names in a sentence have a comma between them, and “and” before the last", () => {
+    for (const [names, said] of [[[], ""], [["T1"], "T1"], [["T1", "T2"], "T1 and T2"], [["T1", "T2", "T3"], "T1, T2 and T3"]] as const) expect([names, together(names)]).toEqual([names, said]);
   });
 });
 

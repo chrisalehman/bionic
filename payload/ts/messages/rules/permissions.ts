@@ -1,4 +1,6 @@
 // What the rules of `domain/permissions/` say.
+import { together } from "../../core/text/lists.ts";
+import { paragraphs } from "../../core/text/paragraphs.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/permissions/rules.ts";
 import { ACTION_CLASSES } from "../../formats/documents/configuration.ts";
@@ -96,11 +98,10 @@ const RESERVED: { readonly [Category in Facts["reserved-action-is-not-granted"][
   "billing": "it asks for or changes what costs or is billed",
 };
 type Granted = { readonly by: By; readonly write: readonly string[]; readonly delete: readonly string[]; readonly more: number };
-const all = (places: readonly string[]): string => (places.length < 2 ? places.join("") : `${places.slice(0, -1).join(", ")} and ${places.at(-1)}`);
 function grantSaid({ write, delete: removes }: Granted): string {
   if (write.length === 0) return "Nothing is granted to you.";
-  if (removes.length === 0) return `You may write ${all(write)}, and delete nothing.`;
-  return write.join("\n") === removes.join("\n") ? `You may write and delete under ${all(write)}.` : `You may write under ${all(write)}, and delete under ${all(removes)}.`;
+  if (removes.length === 0) return `You may write ${together(write)}, and delete nothing.`;
+  return write.join("\n") === removes.join("\n") ? `You may write and delete under ${together(write)}.` : `You may write under ${together(write)}, and delete under ${together(removes)}.`;
 }
 /** Why the request is denied, how many more parts of it are not covered, what is granted, and what to do. */
 const denied = (because: string, granted: Granted, step: string): string =>
@@ -193,8 +194,8 @@ export const wordings: Wordings<Facts> = {
   "override-waits-for-its-use-to-be-kept": ({ because, fault }) =>
     `bionic: it stays refused, because ${because === "used" ? "the user's yes to it was used already" : `it could not be kept that the user's yes is used (${fault}). Mend that, or tell the user of it, and try again`}.`,
   "override-is-offered": ({ key }) => `To have it let through once, ask the user with bionic's tool override_request, key ${key}.`,
-  "override-is-asked": ({ action, actionCut, refusal, refusalCut, isCommit }) =>
-    `bionic: Let this through once? It was refused:\n${cutHere(action, actionCut)}\n\nWhy:\n${cutHere(refusal, refusalCut)}${isCommit ? "\n\nThe checks of a commit stopped at this rule. A yes passes the rules after it too, and nobody has asked them." : ""}`,
+  "override-is-asked": ({ action, actionCut, refusals, refusalsCut }) =>
+    `bionic: Let this through once? It was refused${refusals.length === 1 ? "" : ` for ${refusals.length} reasons, and one yes passes them all`}:\n${cutHere(action, actionCut)}\n\nWhy:\n${paragraphs(refusals.map((refusal, at) => cutHere(refusal, Number(refusalsCut[at]))))}`,
   "no-override-of-what-cannot-be-shown": ({ name, because }) =>
     `bionic: the user was not asked, because ${because === "not-shown" ? `the refusal ${name} cannot be shown to them: this session has no such refusal, or its words are gone. Try the action again, and use the key its refusal gives` : `the working branch has no commit, and a yes to ${name} holds at one. Bind the run in its own repository first`}.`,
   "opened-refusal-still-asks": ({ opened }) => `bionic: Run this? The user let it past ${opened.join(", ")}, and nobody can say all that it does. It runs once if you approve, and not at all if you decline.`,
