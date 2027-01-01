@@ -2,23 +2,21 @@
 // the harness measures the text of each event by itself. Only the first of the three writes anything.
 import { type AgentId, parseId, type SessionId } from "../../core/ids.ts";
 import { entriesOfStart, instructionsAtStart, type Page, type PagesAtStart, pagesAtStart, type StartAmong, type StartedFor, startNotToldApart } from "../../domain/agents/at-start.ts";
-import { readBrief } from "../../domain/agents/brief-reader.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import type { Instruction } from "../../domain/run/types.ts";
 import { addEntry } from "../../formats/change.ts";
-import { renderedDocument } from "../../formats/documents/rendered-document.ts";
-import { pathOf, read } from "../../formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../../formats/records/session-record.ts";
 import { lengthOfMessages } from "../../messages/length.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { makeFolder, readText } from "../../system/files.ts";
 import { scratchFolder } from "../../system/owned.ts";
-import { readKept, type Store } from "../../system/store.ts";
+import type { Store } from "../../system/store.ts";
 import type { Means, Working } from "../apply.ts";
 import { byThisCore } from "../caller.ts";
 import { runOf } from "../runs.ts";
+import { briefOf } from "../seen.ts";
 import { sessionOf } from "../sessions.ts";
 
 /** An agent's start, as the harness reports it. */
@@ -79,8 +77,7 @@ async function gathered({ session, agent, agentType }: ReportedStart & { readonl
 /** What the brief of an entry asks of a review, and null where it has a brief that could not be read. */
 async function questionsOf({ run, brief }: AgentEntry, store: Store): Promise<StartedFor["questions"]> {
   if (run === null || brief === null) return [];
-  const file = read(renderedDocument, await readKept(pathOf(store.state, renderedDocument.place, { run, document: brief })));
-  return file.ok && file.value.found && file.value.value.head.document === "brief" ? readBrief(file.value.value.body).questions : null;
+  return (await briefOf({ run, brief }, store))?.questions ?? null;
 }
 
 async function recorded(session: SessionId, entry: SessionEntry["entry"], working: Working): Promise<void> {
