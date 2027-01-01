@@ -4,10 +4,10 @@
 import "./preload.ts";
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { AgentStartCall, Call, FileWriteCall, RawText, ShellCommandCall } from "../payload/ts/core/calls.ts";
-import { consult, type NamesIn } from "../payload/ts/core/consult.ts";
+import { consult, type NamesIn, type SaidIn } from "../payload/ts/core/consult.ts";
 import { type AgentId, fixedName, type FixedName, type Id, type IdRefusal, type OwnedPath, type OwningFolder, parseId, type ProcessIdentity, type SessionId, type TaskId } from "../payload/ts/core/ids.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
-import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, tells } from "../payload/ts/core/rule.ts";
+import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, stableFacts, tells } from "../payload/ts/core/rule.ts";
 import { civil, CYCLE, dayOf, parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
 import { valueOf } from "./support/value-of.ts";
 
@@ -111,6 +111,12 @@ describe("RULES", () => {
     expectTypeOf<RawText>().not.toExtend<FactValue>();
   });
 
+  test("the stable facts of what was said are those its rule does not measure afresh", () => {
+    expect(stableFacts(noRewrite, { branch: "main", why: "rewritten" })).toEqual({ branch: "main" });
+    expect(stableFacts(neverMain, { branch: "main", why: "main" })).toEqual({ branch: "main", why: "main" });
+    expect(stableFacts(askRelease, { release: "3" })).toEqual({ release: "3" });
+  });
+
   test("a message is a name and its facts", () => {
     const message: Message<"run-begun", { readonly tasks: number }> = { message: "run-begun", facts: { tasks: 3 } };
     expectTypeOf(message).toExtend<Message<string, FactsShape>>();
@@ -121,33 +127,37 @@ describe("RULES", () => {
 describe("CONSULT", () => {
   const LIST = [tellBranch, askRelease, noRewrite, neverMain] as const;
   const names = (said: readonly { readonly rule: string }[]): readonly string[] => said.map((one) => one.rule);
-  const NONE: ReadonlySet<never> = new Set<never>();
+  type Opened = readonly SaidIn<typeof LIST>[];
+  const rewriteOf = (branch: string, why: BranchFacts["why"] = "rewritten"): SaidIn<typeof LIST> => ({ rule: "no-rewrite", says: "refuse", facts: { branch, why } });
 
-  const cases: readonly (readonly [string, Push, readonly (typeof LIST)[number]["name"][], readonly string[], readonly string[]])[] = [
+  const cases: readonly (readonly [string, Push, Opened, readonly string[], readonly string[]])[] = [
     ["nothing to say", { branch: "", rewrites: false }, [], [], []],
     ["one telling", { branch: "side", rewrites: false }, [], ["tell-branch"], ["tell-branch"]],
     ["a question does not end the list", { branch: "release-3", rewrites: true }, [], ["tell-branch", "ask-release", "no-rewrite"], ["tell-branch", "ask-release", "no-rewrite"]],
     ["two refusals", { branch: "main", rewrites: true }, [], ["tell-branch", "no-rewrite", "never-main"], ["tell-branch", "no-rewrite"]],
-    ["the first refusal opened", { branch: "main", rewrites: true }, ["no-rewrite"], ["tell-branch", "never-main"], ["tell-branch", "never-main"]],
-    ["a refusal that allows no override, opened", { branch: "main", rewrites: false }, ["never-main"], ["tell-branch", "never-main"], ["tell-branch", "never-main"]],
-    ["a question and a telling, opened", { branch: "release-3", rewrites: false }, ["ask-release", "tell-branch"], ["tell-branch", "ask-release"], ["tell-branch", "ask-release"]],
+    ["the first refusal opened", { branch: "main", rewrites: true }, [rewriteOf("main")], ["tell-branch", "never-main"], ["tell-branch", "never-main"]],
+    ["a refusal opened, whose fact that is measured afresh has changed", { branch: "main", rewrites: true }, [rewriteOf("main", "main")], ["tell-branch", "never-main"], ["tell-branch", "never-main"]],
+    ["the same rule's refusal of another branch opened", { branch: "main", rewrites: true }, [rewriteOf("side")], ["tell-branch", "no-rewrite", "never-main"], ["tell-branch", "no-rewrite"]],
+    ["the refusals of two branches opened", { branch: "main", rewrites: true }, [rewriteOf("side"), rewriteOf("main")], ["tell-branch", "never-main"], ["tell-branch", "never-main"]],
+    ["a refusal that allows no override, opened", { branch: "main", rewrites: false }, [{ rule: "never-main", says: "refuse", facts: { branch: "main", why: "main" } }], ["tell-branch", "never-main"], ["tell-branch", "never-main"]],
+    ["a question and a telling, opened", { branch: "release-3", rewrites: false }, [{ rule: "ask-release", says: "ask", facts: { release: "release-3" } }, { rule: "tell-branch", says: "tell", facts: { length: 9 } }], ["tell-branch", "ask-release"], ["tell-branch", "ask-release"]],
   ];
   for (const [name, push, opened, whole, short] of cases) {
     test(`${name}: what was said, in the list's order`, () => {
-      expect(names(consult(LIST, push, new Set(opened), "never"))).toEqual(whole);
-      expect(names(consult(LIST, push, new Set(opened), "at-first-refusal"))).toEqual(short);
+      expect(names(consult(LIST, push, opened, "never"))).toEqual(whole);
+      expect(names(consult(LIST, push, opened, "at-first-refusal"))).toEqual(short);
     });
   }
 
   test("the order is the list's, and a rule left out of it says nothing", () => {
     const push: Push = { branch: "main", rewrites: true };
-    expect(names(consult([neverMain, noRewrite, tellBranch], push, NONE, "never"))).toEqual(["never-main", "no-rewrite", "tell-branch"]);
-    expect(names(consult([neverMain, noRewrite, tellBranch], push, NONE, "at-first-refusal"))).toEqual(["never-main"]);
-    expect(names(consult([tellBranch, neverMain], push, NONE, "never"))).toEqual(["tell-branch", "never-main"]);
-    expect(consult([], push, NONE, "never")).toEqual([]);
+    expect(names(consult([neverMain, noRewrite, tellBranch], push, [], "never"))).toEqual(["never-main", "no-rewrite", "tell-branch"]);
+    expect(names(consult([neverMain, noRewrite, tellBranch], push, [], "at-first-refusal"))).toEqual(["never-main"]);
+    expect(names(consult([tellBranch, neverMain], push, [], "never"))).toEqual(["tell-branch", "never-main"]);
+    expect(consult([], push, [], "never")).toEqual([]);
   });
 
-  test("no rule after the first refusal is asked, and an opened one is not asked", () => {
+  test("no rule after the first refusal is asked, and an opened refusal is no refusal", () => {
     const asked: string[] = [];
     const watched = (name: string, objects: boolean) => refuses({
       name, decides: "A case.", appliesTo: "tool", override: "allowed", measuredAfresh: [],
@@ -156,12 +166,12 @@ describe("CONSULT", () => {
         return objects ? { name } : null;
       },
     });
-    consult([watched("a", true), watched("b", false), watched("c", true), watched("d", true)], null, new Set(["a"]), "at-first-refusal");
-    expect(asked).toEqual(["b", "c"]);
+    consult([watched("a", true), watched("b", false), watched("c", true), watched("d", true)], null, [{ rule: "a", says: "refuse", facts: { name: "a" } }], "at-first-refusal");
+    expect(asked).toEqual(["a", "b", "c"]);
   });
 
-  test("the compiler knows which rule said what, which names can be opened and which input a list takes", () => {
-    const said = consult(LIST, { branch: "release-3", rewrites: false }, NONE, "never");
+  test("the compiler knows which rule said what, what can be opened and which input a list takes", () => {
+    const said = consult(LIST, { branch: "release-3", rewrites: false }, [], "never");
     const release = said.flatMap((one) => {
       if (one.rule !== "ask-release") return [];
       expectTypeOf(one).toEqualTypeOf<Said<"ask-release", "ask", { readonly release: string }>>();
@@ -170,7 +180,7 @@ describe("CONSULT", () => {
     expect(release).toEqual(["release-3"]);
     expectTypeOf<NamesIn<typeof LIST>>().toEqualTypeOf<"tell-branch" | "ask-release" | "no-rewrite" | "never-main">();
     const overPushes = consult<Push, typeof LIST>;
-    expectTypeOf<Parameters<typeof overPushes>[2]>().toEqualTypeOf<ReadonlySet<NamesIn<typeof LIST>>>();
+    expectTypeOf<Parameters<typeof overPushes>[2]>().toEqualTypeOf<readonly SaidIn<typeof LIST>[]>();
     // A list takes an input that holds all its rules read, and none that lacks a part.
     expectTypeOf(LIST).toExtend<readonly ConsultedRule<Push & { readonly more: string }>[]>();
     expectTypeOf(LIST).not.toExtend<readonly ConsultedRule<{ readonly branch: string }>[]>();

@@ -72,8 +72,13 @@ export interface ConsultedRule<Input> {
   readonly says: Spoken;
   /** Only a refusal has it: a question is answered and a telling heard, so neither is overridden. */
   readonly override?: Override;
+  readonly measuredAfresh?: readonly string[];
   readonly consult: (input: Input) => Said<string, Spoken, FactsShape> | null;
 }
+
+/** What makes a refusal the same one again: its facts, less those its rule marks as measured afresh. */
+export const stableFacts = ({ measuredAfresh = [] }: Pick<ConsultedRule<never>, "name" | "measuredAfresh">, facts: FactsShape): FactsShape =>
+  Object.fromEntries(Object.entries(facts).filter(([fact]) => !measuredAfresh.includes(fact)));
 
 function speaking<Name extends string, Says extends Spoken, Input, Facts extends FactsShape>(rule: Deciding<Name, Input, Facts>, says: Says): Speaking<Name, Says, Input, Facts> {
   return {

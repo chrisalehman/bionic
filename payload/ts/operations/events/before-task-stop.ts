@@ -33,13 +33,13 @@ export async function beforeStop({ session, toolCall, transcript, taskStop: { ta
   const [others, shellCommands] = await Promise.all([otherSessionsOf(session, store), shellCommandNamed(target, transcript)]);
   const found = targetOfStop({ target, session: own, others, shellCommands, now: clock.now() });
   // Nothing reads yet whether an agent's work is done, so none counts as done.
-  const refusals = consult(RULES, { target, found, delivery: null }, new Set(), "never");
+  const refusals = consult(RULES, { target, found, delivery: null }, [], "never");
 
   // A request for an agent that is on the list is not used up.
   if (refusals.length > 0 || target === null || found.is !== "asked-for" || found.request.listed) return refusals;
   const { request, agent } = found.request;
   const kept = await byThisCore(working, (by) => claimName(stopRequestUse, { session, "stop-request": request }, { ...by, session, call: toolCall, agent }));
-  return consult(ONCE_USED, { target, kept }, new Set(), "never");
+  return consult(ONCE_USED, { target, kept }, [], "never");
 }
 
 /**
