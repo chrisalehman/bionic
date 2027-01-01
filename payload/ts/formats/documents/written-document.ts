@@ -72,8 +72,8 @@ export function readWrittenDocument<E>(contents: Contents<E>): Result<ValueRead<
 const isNamed = (title: string, name: string): boolean =>
   title.slice(0, 1).toLowerCase() === name.slice(0, 1).toLowerCase() && title.slice(1, name.length) === name.slice(1) && /^([ \t]|$)/.test(title.slice(name.length));
 /** The sections of the second level that have one of the names, in their order. Where one is meant, it is the first. */
-export const sectionsNamed = (document: WrittenDocument, ...names: readonly string[]): readonly Section[] =>
-  document.sections.filter(({ level, title }) => level === 2 && names.some((name) => isNamed(title, name)));
+export const sectionsNamed = (document: WrittenDocument, ...oneOf: readonly string[]): readonly Section[] =>
+  document.sections.filter(({ level, title }) => level === 2 && oneOf.some((name) => isNamed(title, name)));
 /** The first section, of any level, whose title begins with an id, as `## T1: Dig` does. */
 export const sectionOf = (document: WrittenDocument, id: string): Section | null =>
   document.sections.find(({ title }) => title.replace(/[ \t].*$/, "").replace(/[:.,]+$/, "") === id) ?? null;
