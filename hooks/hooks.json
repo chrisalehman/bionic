@@ -2,22 +2,44 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Monitor",
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/bash-walls.sh",
-            "timeout": 60
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "before-shell-command",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "agent_type": "${agent_type}",
+              "cwd": "${cwd}",
+              "tool_use_id": "${tool_use_id}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}"
+            },
+            "timeout": 60,
+            "onFailure": "block"
           }
         ]
       },
       {
-        "matcher": "TaskStop",
+        "matcher": "Write|Edit|NotebookEdit",
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/stop.sh",
-            "timeout": 10
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "before-file-write",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "agent_type": "${agent_type}",
+              "cwd": "${cwd}",
+              "tool_use_id": "${tool_use_id}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}"
+            },
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       },
@@ -25,19 +47,42 @@
         "matcher": "Agent|SendMessage",
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch-preflight.sh",
-            "timeout": 25
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "before-agent-start",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "agent_type": "${agent_type}",
+              "cwd": "${cwd}",
+              "tool_use_id": "${tool_use_id}",
+              "transcript_path": "${transcript_path}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}"
+            },
+            "timeout": 25,
+            "onFailure": "block"
           }
         ]
       },
       {
-        "matcher": "Write|Edit",
+        "matcher": "TaskStop",
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/canonical-sdlc-governing-skill.sh",
-            "timeout": 10
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "before-task-stop",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "cwd": "${cwd}",
+              "tool_use_id": "${tool_use_id}",
+              "transcript_path": "${transcript_path}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}"
+            },
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       },
@@ -45,50 +90,82 @@
         "matcher": "Skill",
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/engage.sh",
-            "timeout": 10
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "before-skill",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "cwd": "${cwd}",
+              "tool_use_id": "${tool_use_id}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}"
+            },
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       },
       {
-        "matcher": "Skill",
+        "matcher": "^mcp__plugin_bionic_core__.+$",
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/opening-line.sh",
-            "timeout": 10
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "before-bionic-tool",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "agent_type": "${agent_type}",
+              "cwd": "${cwd}",
+              "tool_use_id": "${tool_use_id}",
+              "permission_mode": "${permission_mode}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}"
+            },
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "Write|Edit",
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/canonical-sdlc-governing-skill.sh",
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "after-tool-call",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "cwd": "${cwd}",
+              "tool_use_id": "${tool_use_id}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}",
+              "tool_response": "${tool_response}"
+            },
             "timeout": 10
           }
         ]
-      },
+      }
+    ],
+    "PostToolUseFailure": [
       {
-        "matcher": "Bash|Agent",
+        "matcher": "Bash",
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/execution-recorder.sh",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/ruling-push.sh",
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "after-failed-shell-command",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "cwd": "${cwd}",
+              "tool_use_id": "${tool_use_id}",
+              "error": "${error}",
+              "is_interrupt": "${is_interrupt}"
+            },
             "timeout": 10
           }
         ]
@@ -98,33 +175,39 @@
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/execution-recorder.sh",
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "agent-start",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "agent_type": "${agent_type}",
+              "cwd": "${cwd}"
+            },
             "timeout": 10
           },
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/execution-recorder.sh evidence",
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "agent-start-task-pages",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "agent_type": "${agent_type}",
+              "cwd": "${cwd}"
+            },
             "timeout": 10
           },
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/execution-recorder.sh adversarial",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/execution-recorder.sh structure",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/execution-recorder.sh severity",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/execution-recorder.sh build",
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "agent-start-review-pages",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "agent_type": "${agent_type}",
+              "cwd": "${cwd}"
+            },
             "timeout": 10
           }
         ]
@@ -134,15 +217,18 @@
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/stop.sh",
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "turn-end",
+            "input": {
+              "session_id": "${session_id}",
+              "cwd": "${cwd}",
+              "transcript_path": "${transcript_path}",
+              "stop_hook_active": "${stop_hook_active}",
+              "last_assistant_message": "${last_assistant_message}",
+              "background_tasks": "${background_tasks}"
+            },
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh",
-            "asyncRewake": true,
-            "timeout": 86400
           }
         ]
       }
@@ -151,48 +237,54 @@
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/stop.sh",
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "agent-turn-end",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "agent_type": "${agent_type}",
+              "cwd": "${cwd}",
+              "stop_hook_active": "${stop_hook_active}"
+            },
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh",
-            "asyncRewake": true,
-            "timeout": 86400
           }
         ]
       }
     ],
-    "StopFailure": [
+    "UserPromptSubmit": [
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh",
-            "asyncRewake": true,
-            "timeout": 86400
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "prompt-submitted",
+            "input": {
+              "session_id": "${session_id}",
+              "cwd": "${cwd}",
+              "prompt": "${prompt}"
+            },
+            "timeout": 10
           }
         ]
       }
     ],
     "UserPromptExpansion": [
       {
+        "matcher": "^(bionic:.+|canonical-sdlc)$",
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/engage.sh",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "^(bionic:)?canonical-sdlc$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/opening-line.sh",
-            "timeout": 10
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "command-page-expanded",
+            "input": {
+              "session_id": "${session_id}",
+              "cwd": "${cwd}",
+              "command_name": "${command_name}",
+              "command_args": "${command_args}"
+            },
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       }
@@ -201,8 +293,18 @@
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/permission-answer.sh",
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "permission-request",
+            "input": {
+              "session_id": "${session_id}",
+              "agent_id": "${agent_id}",
+              "cwd": "${cwd}",
+              "permission_mode": "${permission_mode}",
+              "scratchpad_dir": "${scratchpad_dir}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}"
+            },
             "timeout": 10
           }
         ]
@@ -210,18 +312,18 @@
     ],
     "SessionStart": [
       {
-        "matcher": "startup|clear|resume|compact",
+        "matcher": "clear|compact",
         "hooks": [
           {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh",
+            "type": "mcp_tool",
+            "server": "plugin:bionic:core",
+            "tool": "session-start-again",
+            "input": {
+              "session_id": "${session_id}",
+              "cwd": "${cwd}",
+              "source": "${source}"
+            },
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh",
-            "asyncRewake": true,
-            "timeout": 86400
           }
         ]
       }
