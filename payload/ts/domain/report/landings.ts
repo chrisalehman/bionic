@@ -224,8 +224,8 @@ export const actsByHand = chooses({
     const counted = countedIn(run);
     const entries = counted.filter(counts);
     const landings = landingsIn(waysToLand(counted)).filter(({ how }) => how === "by-hand");
-    // The call that lands by hand leaves the reason as an action of its own, which is no second act.
-    const ofLandings = new Set(counted.flatMap(({ call, entry }) => (entry.kind === "landed" && call !== null && landings.some(({ task }) => task === entry.task) ? [call] : [])));
+    // The call that lands by hand leaves the reason as an action of its own, which is no second act. What no call added belongs to none.
+    const ofLandings = new Set(counted.flatMap(({ call, entry }) => (entry.kind === "landed" && landings.some(({ task }) => task === entry.task) ? [call] : [])));
     const howMany = (kind: RunEntry["entry"]["kind"]): number => entries.filter(({ entry }) => entry.kind === kind).length;
     return {
       landings: landings.filter(counts).length,
