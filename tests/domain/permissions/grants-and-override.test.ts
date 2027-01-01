@@ -113,6 +113,7 @@ const readOf = (raw: string, folder = "/w") => {
   const run = commandsRun(readCommand({ raw }), { folder, variables: { HOME: "/home/a" } });
   return { text: { raw }, run, files: filesTouched(run) };
 };
+const command = (raw: string): PermissionRequest => ({ of: "shell-command", command: { raw }, files: readOf(raw).files });
 const LISTED = projectActions([{ command: "deploy.sh --live", class: "public", question: "Put it live?" }], []);
 const PLACE = { branch: "feature", branches: new Set(["feature", "work"]), tags: new Set(["v1"]), settings: [] };
 const named = (raw: string, folder?: string): ActionsNamed => actionsNamed(readOf(raw, folder), LISTED);
@@ -123,7 +124,6 @@ const actionsIn = (raw: string): readonly FoundAction[] => {
 
 describe("the files of a request", () => {
   const files = (request: PermissionRequest) => requestedFiles(request);
-  const command = (raw: string): PermissionRequest => ({ of: "shell-command", command: { raw }, files: readOf(raw).files });
   test("a tool for files touches the one it names", () => {
     expect(files({ of: "file-write", path: "/a" })).toEqual({ accesses: [{ access: "write", path: "/a", whole: false }], notKnown: [] });
     expect(files({ of: "file-read", path: "/a" })).toEqual({ accesses: [{ access: "read", path: "/a", whole: false }], notKnown: [] });
@@ -156,7 +156,7 @@ const LEAD: Asker = { is: "orchestrator" };
 /** A request with the places of its files. Each lies where it is named, but for those that are said otherwise. */
 const asking = (request: PermissionRequest | string, asker: Asker = LEAD, lies: Readonly<Record<string, string | null>> = {}): Asking => {
   const read = typeof request === "string" ? readOf(request) : null;
-  const { accesses, notKnown } = requestedFiles(read === null || typeof request !== "string" ? (request as PermissionRequest) : { of: "shell-command", command: read.text, files: read.files });
+  const { accesses, notKnown } = requestedFiles(typeof request === "string" ? command(request) : request);
   const touched = accesses.map((one: FileAccess) => ({ ...one, lies: one.path in lies ? (lies[one.path] ?? null) : one.path }));
   return { asker, grant: grantOf(asker, PLACES), command: read?.run ?? null, touched, notKnown, home: "/home/a", project: "/p", own: ["/p/.git/bionic-3", "/p/.bionic/state", "/home/a/.claude/bionic-3"] };
 };
@@ -165,7 +165,8 @@ const said = (by: Asker, more = 0) => ({ by: by.is, ...granted(by), more });
 const SESSION: Asker = { is: "session" };
 
 const answered: Parameters<typeof permissionRequestIsAnsweredBy.decide>[0] = { isActive: true, isOn: true, permission: "never-asked", requested: "a-call", actions: [], unread: null, changesSettings: false, standing: null, isAgent: false };
-const PERMISSION = { kind: "standing-permission-given", permission: valueOf(parseId("permission", "3")), action: "push-tag", object: "git push origin v1" } as unknown as StandingPermission;
+const PROMPT = { how: "permission-prompt", call: valueOf(parseId("tool-call", "toolu_1")) } as const;
+const PERMISSION: StandingPermission = { at: at(0), permission: valueOf(parseId("permission", "3")), action: "push-tag", object: "git push origin v1", direction: PROMPT };
 test("who answers a permission request", () => {
   tried.add(permissionRequestIsAnsweredBy.name);
   const by = (change: Partial<typeof answered>): string => permissionRequestIsAnsweredBy.decide({ ...answered, ...change });
@@ -353,11 +354,11 @@ describe("the key of an override", () => {
 
 const KEY = keyOf([refusal("push")], ASKED_OF, ACTION);
 if (KEY === null) throw new Error("no key");
-const given = (change: Partial<Override> = {}): Override => ({ kind: "override-given", at: at(1), session: HERE, key: KEY, commit: COMMIT, used: null, ...change }) as unknown as Override;
+const given = (change: Partial<Override> = {}): Override => ({ at: at(1), session: HERE, key: KEY, commit: COMMIT, direction: PROMPT, used: null, ...change });
 test("which override stands", () => {
   tried.add(overrideStands.name);
   const asked = { overrides: [given()], key: KEY, session: HERE, commit: COMMIT, isDryRun: false };
-  const USED = { at: at(2) } as unknown as NonNullable<Override["used"]>;
+  const USED = { at: at(2), core: { pid: 1, startedAt: at(0) }, session: HERE, call: PROMPT.call, key: KEY };
   expect(overrideStands.decide(asked)).toEqual(given());
   expect(overrideStands.decide({ ...asked, overrides: [given({ used: USED }), given({ at: at(5) })] })).toEqual(given({ at: at(5) }));
   const NOT: Readonly<Record<string, Partial<typeof asked> | { readonly commit: null } | { readonly key: null }>> = {
