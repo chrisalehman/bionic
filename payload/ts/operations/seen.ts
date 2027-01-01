@@ -41,7 +41,7 @@ import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../formats/records/session-record.ts";
 import { testRuns } from "../formats/records/test-runs.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
-import { readBytes } from "../system/files.ts";
+import { bytesOf, readBytes } from "../system/files.ts";
 import { askGit, type Commit, COMMANDS, type GitCommand } from "../system/git.ts";
 import { changedAt, filesUnder, holds, resolved, standing } from "../system/paths.ts";
 import { runsWith } from "../system/processes.ts";
@@ -237,7 +237,7 @@ async function configurationOf(project: string): Promise<ReadConfiguration> {
   const at = changeOf(path);
   const isStated = (setting: StatedInterval["setting"]): boolean => values[setting] != null || configuration.faults?.some((one) => one.how === "not-a-value" && one.key === setting) === true;
   return {
-    values, bytes: file.ok && file.value !== null ? file.value : new Uint8Array(),
+    values, bytes: file.ok && file.value !== null ? file.value : bytesOf(""),
     interval: timeBetweenPasses.decide({ setting: "watch-interval", seconds: values["watch-interval"] ?? null }),
     stated: at === null ? [] : (["watch-interval", "poker-interval"] as const).filter(isStated).map((setting) => ({ setting, seconds: values[setting] ?? null, at })),
   };
@@ -417,9 +417,9 @@ async function seenTask({ id: task, kind, artifact }: Task, { run, begun, entrie
   };
 }
 async function seenWorktree(worktree: WorktreeId, head: Commit, store: Store): Promise<SeenWorktree | null> {
-  const owner = (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
-  if (owner === undefined) return null;
-  const [own, changes, ahead] = await Promise.all([ask(COMMANDS.commitAt(owner.path, { name: "HEAD" })), ask(COMMANDS.status(owner.path)), ask(COMMANDS.commitsAhead(owner.path, { of: head }))]);
+  const made = (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
+  if (made === undefined) return null;
+  const [own, changes, ahead] = await Promise.all([ask(COMMANDS.commitAt(made.path, { name: "HEAD" })), ask(COMMANDS.status(made.path)), ask(COMMANDS.commitsAhead(made.path, { of: head }))]);
   return own === null || changes === null || ahead === null ? null : { head: own, isClean: changes.every(({ state }) => state === "untracked"), ahead };
 }
 
