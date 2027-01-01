@@ -33,7 +33,7 @@ set +x +v
 #      <n>/<r>[+<room>] · room <n> · comment <n>/<r> · room <n>`; with a room, both lines end `; room <n> named by <who>`.
 #   8. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; a pass prints its
 #      `copies:` line.
-#   9. the pages: the judge's tools/ts/render.ts --check in `git archive` of the head; a head with no agents-src/ passes.
+#   9. the pages: the judge's tools/ts/render.ts --check in `git archive` of the head; a head with no agents-src passes.
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
 #  11. a SC_CEILING count above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
@@ -653,7 +653,7 @@ text_copies_check; fold_rc $?
 # render_check -> 0 passes, 1 a page differs, 2 not run. In a subshell.
 render_check() {
   local r=tools/ts/render.ts b out
-  git cat-file -e "$head:agents-src" 2>/dev/null || { echo "render: $head holds no agents-src/"; return 0; }
+  git cat-file -e "$head:agents-src" 2>/dev/null || { echo "render: $head holds no agents-src"; return 0; }
   b="$(command -v bun || ls "$(git rev-parse --git-common-dir)"/../.bionic/tools/bun-*/bun 2>/dev/null | tail -1)"
   head_tree "the render check" || return 2
   cp "$HERE/../../$r" "$t/tree/$r" && out="$("$b" --no-install "$t/tree/$r" --check 2>&1)" \
