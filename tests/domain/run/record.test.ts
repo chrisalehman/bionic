@@ -1,0 +1,375 @@
+// The record of a run: what each kind of entry does to the run's state, the rules on reading the record, and the places of the shell
+// those rules carry.
+import "../../preload.ts";
+import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { digestOf } from "../../../payload/ts/core/text/digest.ts";
+import { type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
+import { rules } from "../../../payload/ts/domain/run/rules.ts";
+import { type RunFacts, stateOf } from "../../../payload/ts/domain/run/state.ts";
+import type { EntryOf, NotCounted, RunState } from "../../../payload/ts/domain/run/types.ts";
+import { headSettings } from "../../../payload/ts/formats/documents/head.ts";
+import type { RunEntry } from "../../../payload/ts/formats/records/run-record.ts";
+import { wordings } from "../../../payload/ts/messages/rules/run.ts";
+import { ROOT } from "../../../tools/ts/sandbox.ts";
+import { idOf } from "../../formats/samples.ts";
+
+type Entry = RunEntry["entry"];
+type Kind = Entry["kind"];
+
+function moment(second: number): Timestamp {
+  const at = timestampAt(1_798_800_000 + second);
+  if (!at.ok) throw new Error("no moment");
+  return at.value;
+}
+const run = idOf("run", "payments");
+const session = idOf("session", "s-1");
+const core = { pid: 7, startedAt: moment(0) };
+/** A record, with each entry a second after the one before it. */
+const recordOf = (entries: readonly Entry[]): readonly RunEntry[] => entries.map((entry, i) => ({ at: moment(i + 1), core, session, call: null, override: null, entry }));
+/** What the state holds of an entry: what it says, and when it was added. */
+type Held = EntryOf<RunEntry, Kind>;
+function heldOf({ at, entry }: RunEntry): Held {
+  const { kind: _, ...members } = entry;
+  return { at, ...members };
+}
+
+const begun: RunFacts["begun"] = { at: moment(0), core, session, bionic: "3.0.0", plan: "/shop/plan.md", project: "/shop", recordFolder: "/shop/record", beginsAgain: false };
+const stateFrom = (entries: readonly RunEntry[], replyUses: RunFacts["replyUses"] = new Map()): RunState => stateOf({ run, begun, entries, replyUses });
+/** A run that has begun and of which nothing was recorded. */
+const EMPTY: RunState = {
+  run, begunAt: moment(0), orchestrator: null, step: 0, settings: [],
+  halt: null, instructions: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
+  replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
+  planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], opinions: [],
+  pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
+};
+
+// ---- what an entry is made of
+
+const yes = { how: "permission-prompt", call: idOf("tool-call", "toolu_1") } as const;
+const R1 = idOf("reply", "r-1");
+const byReply = { how: "waiting-reply", reply: R1, said: "yes" } as const;
+type Directed = typeof yes | typeof byReply;
+const PLAN = digestOf("the plan");
+const DESIGN = digestOf("the design");
+const C1 = idOf("commit", "1111");
+const C2 = idOf("commit", "2222");
+const T4 = idOf("task", "T4");
+const T5 = idOf("task", "T5");
+const D1 = idOf("decision", "D1");
+
+const waits: Entry = { kind: "reply-awaited", reply: R1, turn: 3, digest: PLAN, replies: ["yes", "no"], sentence: "Is it?", replyLine: "Reply: yes · no" };
+const shown: Entry = { kind: "reply-shown", reply: R1 };
+const setting = (value: string): Entry => ({ kind: "setting-chosen", setting: "rigor", value, direction: yes });
+const settingBack = (name: string): Entry => ({ kind: "setting-withdrawn", setting: name, direction: yes });
+const approval = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-given", of: "plan", documents: [PLAN], early, direction });
+const approvalBack = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-withdrawn", of: "plan", early, direction });
+const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, question, options: ["a", "b"], recommended: null });
+const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, direction });
+const halt = (words: string, direction: Directed = yes): Entry => ({ kind: "halt-given", words, direction });
+const haltEnds = (direction: Directed = yes): Entry => ({ kind: "halt-ended", direction });
+const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind: "instruction-given", instruction: idOf("instruction", id), words: `do ${id}`, task: null, direction });
+const orderShown = (id: string, agent: string): Entry => ({ kind: "instruction-shown", instruction: idOf("instruction", id), agent: idOf("agent", agent) });
+const orderEnds = (id: string, how: "withdrawn" | "settled"): Entry => ({ kind: "instruction-ended", instruction: idOf("instruction", id), how });
+const ruling: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "once, then never", direction: yes };
+const permission = (object: string): Entry => ({ kind: "standing-permission-given", permission: idOf("permission", "P1"), action: "push", object, direction: yes });
+const permissionBack = (direction: Directed): Entry => ({ kind: "standing-permission-withdrawn", permission: idOf("permission", "P1"), direction });
+const overridden = (commit: typeof C1): Entry => ({ kind: "override-given", key: { rules: ["no-force-push"], action: { kind: "shell-command", digest: PLAN }, facts: PLAN }, commit, direction: yes });
+const waived = (commit: typeof C1): Entry => ({ kind: "waiver-given", of: "AC-1", commit, reason: "none at hand", direction: yes });
+const raise = (allowance: string, to: number): Entry => ({ kind: "allowance-raised", allowance, to, direction: yes });
+const asks = (id: string): Entry => ({ kind: "open-question-asked", question: idOf("open-question", id), words: `${id}?` });
+const answered = (id: string): Entry => ({ kind: "open-question-closed", question: idOf("open-question", id), how: "answered" });
+const starts = (task = T4): Entry => ({ kind: "task-started", task, worktree: null });
+const ready = (commit = C1, task = T4): Entry => ({ kind: "task-ready", task, commit });
+const prepared = (commit = C2): Entry => ({ kind: "landing-prepared", task: T4, commit, base: C1 });
+const lands: Entry = { kind: "landed", task: T4, commit: C2 };
+const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests fail" };
+const dropped = (direction: Directed | null): Entry => ({ kind: "task-dropped", task: T4, reason: "not wanted", direction });
+const evidence = (value: string): Entry => ({ kind: "evidence-recorded", step: 5, name: "tests", value, commit: C1, file: null });
+const opinion = (question: string): Entry => ({ kind: "opinion-asked", opinion: idOf("opinion", "O1"), question, documents: [] });
+const opinionGiven: Entry = { kind: "opinion-given", opinion: idOf("opinion", "O1"), result: "it is", file: null };
+const acknowledged = (about: string, facts: typeof PLAN): Entry => ({ kind: "pending-action-acknowledged", action: "land", about, facts, reason: "it waits" });
+const closes: Entry = { kind: "run-closed", how: "finished", reason: null };
+const opensAgain: Entry = { kind: "run-opened-again" };
+
+// ---- the cases
+
+type Gives = { readonly [Member in keyof RunState]?: unknown };
+interface Case {
+  readonly does: string;
+  readonly entries: readonly Entry[];
+  /** Where the state is another than the empty one, by what it holds of each entry. */
+  readonly gives: (...held: readonly Held[]) => Gives;
+  /** The entries that do not count, by their place. */
+  readonly not?: Readonly<Record<number, NotCounted["why"]>>;
+}
+const replies = (reply: Held | undefined, isShown: boolean): Gives => ({ replies: new Map([[R1, { ...reply, shown: isShown, used: null }]]) });
+const decided = (decision: Held | undefined, by: Held | null | undefined): Gives => ({ decisions: new Map([[D1, { ...decision, ruled: by }]]) });
+const task = (is: string, members: object): Gives => ({ tasks: new Map([[T4, { is, ...members }]]) });
+const bound = (one: Held | undefined, agents: readonly string[] = [], settled: Held | null = null): object => ({ ...one, shownTo: new Set(agents), settled });
+const nothing = (): Gives => ({});
+
+/** For each kind the record has. A kind with no case here does not compile. */
+const CASES: { readonly [One in Kind]: readonly Case[] } = {
+  "orchestrator-named": [
+    { does: "the session named last directs the run", entries: [{ kind: "orchestrator-named", session, direction: { how: "typed-command", said: "/bionic:run" } }, { kind: "orchestrator-named", session: idOf("session", "s-2"), direction: yes }], gives: () => ({ orchestrator: "s-2" }) },
+  ],
+  "setting-chosen": [
+    { does: "the last choice of a setting stands", entries: [setting("single"), setting("double")], gives: (_, last) => ({ settings: [last] }) },
+  ],
+  "setting-withdrawn": [
+    { does: "a choice that was taken back is gone", entries: [setting("single"), settingBack("rigor")], gives: nothing },
+    { does: "another setting's choice stays", entries: [setting("single"), settingBack("walk")], gives: (one) => ({ settings: [one] }), not: { 1: "names-nothing" } },
+  ],
+  "step-taken": [
+    { does: "the run stands at the step taken last", entries: [{ kind: "step-taken", step: 4 }, { kind: "step-taken", step: 3 }], gives: () => ({ step: 3 }) },
+    { does: "a number that is no step leaves it where it stands", entries: [{ kind: "step-taken", step: 9 }, { kind: "step-taken", step: 10 }], gives: () => ({ step: 9 }), not: { 1: "not-known" } },
+  ],
+  "reply-awaited": [
+    { does: "it waits and was not shown yet", entries: [waits], gives: (one) => replies(one, false) },
+    { does: "put again, it was not shown yet", entries: [waits, shown, waits], gives: (_, __, again) => replies(again, false) },
+  ],
+  "reply-shown": [
+    { does: "the reply that waits was in front of the principal, said once or twice", entries: [waits, shown, shown], gives: (one) => replies(one, true) },
+    { does: "a reply that never waited is none", entries: [shown], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+  "approval-given": [
+    { does: "the early approval and the approval itself both stand", entries: [approval(true), approval(false)], gives: (early, itself) => ({ approvals: [itself, early] }) },
+    { does: "given again, the last stands", entries: [approval(false), approval(false)], gives: (_, last) => ({ approvals: [last] }) },
+    { does: "by a reply that waited and was shown, it stands", entries: [waits, shown, approval(false, byReply)], gives: (one, _, given) => ({ ...replies(one, true), approvals: [given] }) },
+    { does: "by a reply that was not shown, it does not", entries: [waits, approval(false, byReply)], gives: (one) => replies(one, false), not: { 1: "reply-not-shown" } },
+    { does: "by a reply shown only later, it does not", entries: [waits, approval(false, byReply), shown], gives: (one) => replies(one, true), not: { 1: "reply-not-shown" } },
+    { does: "by a reply that waits nowhere, it does not", entries: [approval(false, byReply)], gives: nothing, not: { 0: "reply-not-shown" } },
+  ],
+  "approval-withdrawn": [
+    { does: "the early one is taken back and the approval itself stays", entries: [approval(true), approval(false), approvalBack(true)], gives: (_, itself) => ({ approvals: [itself] }) },
+    { does: "the approval itself is taken back and the early one stays", entries: [approval(true), approval(false), approvalBack(false)], gives: (early) => ({ approvals: [early] }) },
+    { does: "it counts also where its reply was not shown", entries: [approval(false), approvalBack(false, byReply)], gives: nothing },
+  ],
+  "decision-put": [
+    { does: "it waits for a ruling", entries: [put("a?")], gives: (one) => decided(one, null) },
+    { does: "put again, its ruling is gone", entries: [put("a?"), ruled("a", yes), put("b?")], gives: (_, __, again) => decided(again, null) },
+  ],
+  "decision-ruled": [
+    { does: "the principal's ruling has their direction", entries: [put("a?"), ruled("a", yes)], gives: (one, by) => decided(one, by) },
+    { does: "the orchestrator's own has none", entries: [put("a?"), ruled("a", null)], gives: (one, by) => decided(one, Object.assign({}, by, { direction: null })) },
+    { does: "the principal's stands over the orchestrator's own", entries: [put("a?"), ruled("a", null), ruled("b", yes)], gives: (one, _, by) => decided(one, by) },
+    { does: "the orchestrator's own never stands over the principal's", entries: [put("a?"), ruled("a", yes), ruled("b", null)], gives: (one, by) => decided(one, by), not: { 2: "stands-already" } },
+    { does: "a second ruling of the same hand does not count", entries: [put("a?"), ruled("a", null), ruled("b", null)], gives: (one, by) => decided(one, by), not: { 2: "stands-already" } },
+    { does: "a ruling on a decision that was not put is none", entries: [ruled("a", yes)], gives: nothing, not: { 0: "names-nothing" } },
+    { does: "by a reply that was not shown, it is none of the principal's", entries: [put("a?"), ruled("a", byReply)], gives: (one) => decided(one, null), not: { 1: "reply-not-shown" } },
+  ],
+  "standing-ruling-given": [
+    { does: "it stands, also once the run was closed and opened again", entries: [ruling, closes, opensAgain], gives: (one) => ({ standingRulings: [one] }) },
+  ],
+  "standing-ruling-withdrawn": [
+    { does: "the ruling is gone", entries: [ruling, { kind: "standing-ruling-withdrawn", ruling: idOf("ruling", "S1"), direction: yes }], gives: nothing },
+    { does: "another one stays", entries: [ruling, { kind: "standing-ruling-withdrawn", ruling: idOf("ruling", "S2"), direction: yes }], gives: (one) => ({ standingRulings: [one] }), not: { 1: "names-nothing" } },
+  ],
+  "waiver-given": [{ does: "each one is held with its commit", entries: [waived(C1), waived(C2)], gives: (...all) => ({ waivers: all }) }],
+  "halt-given": [
+    { does: "the last one stands", entries: [halt("stop"), halt("stop all")], gives: (_, last) => ({ halt: last }) },
+    { does: "it counts also where its reply was not shown", entries: [halt("stop", byReply)], gives: (one) => ({ halt: one }) },
+  ],
+  "halt-ended": [
+    { does: "the halt is gone", entries: [halt("stop"), haltEnds()], gives: nothing },
+    { does: "by a reply that was not shown, the halt stays", entries: [halt("stop"), haltEnds(byReply)], gives: (one) => ({ halt: one }), not: { 1: "reply-not-shown" } },
+    { does: "with no halt there is nothing to end", entries: [haltEnds()], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+  "instruction-given": [
+    { does: "it binds, and the orchestrator's own has no direction", entries: [order("I1"), order("I2", null)], gives: (one, own) => ({ instructions: [bound(one), { ...bound(own), direction: null }] }) },
+    { does: "given anew, nobody has it yet", entries: [order("I1"), orderShown("I1", "a1"), order("I1")], gives: (_, __, again) => ({ instructions: [bound(again)] }) },
+  ],
+  "instruction-shown": [
+    { does: "each agent it was shown to has it, once", entries: [order("I1"), orderShown("I1", "a1"), orderShown("I1", "a2"), orderShown("I1", "a1")], gives: (one) => ({ instructions: [bound(one, ["a1", "a2"])] }) },
+    { does: "one that is gone is shown to nobody", entries: [orderShown("I1", "a1")], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+  "instruction-ended": [
+    { does: "one taken back is gone", entries: [order("I1"), orderEnds("I1", "withdrawn")], gives: nothing },
+    { does: "a settled one still binds", entries: [order("I1"), orderEnds("I1", "settled")], gives: (one, settled) => ({ instructions: [bound(one, [], settled)] }) },
+    { does: "with no instruction there is nothing to end", entries: [orderEnds("I1", "settled")], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+  "override-given": [{ does: "each one is held with its commit", entries: [overridden(C1), overridden(C2)], gives: (...all) => ({ overrides: all }) }],
+  "standing-permission-given": [{ does: "given again, the last stands", entries: [permission("branch a"), permission("branch b")], gives: (_, last) => ({ permissions: [last] }) }],
+  "standing-permission-withdrawn": [
+    { does: "the permission is gone", entries: [permission("branch a"), permissionBack(yes)], gives: nothing },
+    { does: "it counts also where its reply was not shown", entries: [permission("branch a"), permissionBack(byReply)], gives: nothing },
+  ],
+  "allowance-raised": [
+    { does: "the last raise of each limit stands", entries: [raise("code", 10), raise("landing-size", 400), raise("code", 20)], gives: (_, size, last) => ({ allowances: [size, last] }) },
+    { does: "a limit no plan has is not raised", entries: [raise("tasks", 14), raise("constructor", 1)], gives: nothing, not: { 0: "not-known", 1: "not-known" } },
+  ],
+  "action-permitted": [{ does: "each one is held", entries: [{ kind: "action-permitted", action: "push", object: "branch a", question: "Push?", decision: null, command: null, direction: yes }], gives: (...all) => ({ permittedActions: all }) }],
+  "criterion-test-changed": [{ does: "each one is held", entries: [{ kind: "criterion-test-changed", criterion: "AC-1", from: "a", to: "b", direction: yes }], gives: (...all) => ({ criterionTests: all }) }],
+  "open-question-asked": [{ does: "it waits", entries: [asks("Q1"), asks("Q2")], gives: (...all) => ({ questions: all }) }],
+  "open-question-closed": [
+    { does: "the question is gone and another stays", entries: [asks("Q1"), asks("Q2"), answered("Q1")], gives: (_, other) => ({ questions: [other] }) },
+    { does: "with no question there is nothing to close", entries: [answered("Q1")], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+  "plan-changed": [{ does: "the change is held beside the approval and its digests", entries: [approval(false), { kind: "plan-changed", digest: DESIGN, reason: "a task was cut" }], gives: (given, change) => ({ approvals: [given], planChanges: [change] }) }],
+  "task-started": [
+    { does: "the task is worked on", entries: [starts()], gives: (started) => task("working", { started }) },
+    { does: "a dropped task may be begun again", entries: [dropped(null), starts()], gives: (_, started) => task("working", { started }) },
+    { does: "a landed one is done for good", entries: [lands, starts(), ready(), dropped(yes), lands], gives: (landed) => task("landed", { landed }), not: { 1: "stands-already", 2: "stands-already", 3: "stands-already", 4: "stands-already" } },
+  ],
+  "task-dropped": [
+    { does: "the task is dropped wherever it stood", entries: [starts(), ready(), dropped(null)], gives: (_, __, gone) => task("dropped", { dropped: gone }) },
+    { does: "by a reply that was not shown, it is not", entries: [starts(), dropped(byReply)], gives: (started) => task("working", { started }), not: { 1: "reply-not-shown" } },
+  ],
+  "task-ready": [
+    {
+      does: "the tasks wait in the order they were ready", entries: [starts(T5), starts(), ready(), ready(C2, T5)],
+      gives: (second, first, one, two) => ({ tasks: new Map([[T4, { is: "ready", started: first, ready: one, place: 1, prepared: null }], [T5, { is: "ready", started: second, ready: two, place: 2, prepared: null }]]) }),
+    },
+    { does: "said again, it keeps its place and the landing that was prepared", entries: [starts(), ready(), prepared(), ready(C2)], gives: (started, _, landing, again) => task("ready", { started, ready: again, place: 1, prepared: landing }) },
+    { does: "after a return it waits at the end", entries: [starts(), ready(), returned, ready(C2)], gives: (started, _, __, again) => task("ready", { started, ready: again, place: 2, prepared: null }) },
+    { does: "a task nobody began is not ready", entries: [ready()], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+  "landing-prepared": [
+    { does: "the last one prepared is the one whose end is not told", entries: [starts(), ready(), prepared(C1), prepared(C2)], gives: (started, one, _, last) => task("ready", { started, ready: one, place: 1, prepared: last }) },
+    { does: "no landing is prepared for a task that is not ready", entries: [starts(), prepared()], gives: (started) => task("working", { started }), not: { 1: "names-nothing" } },
+  ],
+  "landed": [{ does: "the branch holds its commit", entries: [starts(), ready(), prepared(), lands], gives: (_, __, ___, landed) => task("landed", { landed }) }],
+  "landing-returned": [
+    { does: "the task went back to its agent", entries: [starts(), ready(), returned], gives: (started, _, back) => task("returned", { started, returned: back }) },
+    { does: "a task that did not wait does not go back", entries: [starts(), returned], gives: (started) => task("working", { started }), not: { 1: "names-nothing" } },
+  ],
+  "evidence-recorded": [{ does: "each piece is held", entries: [evidence("1"), evidence("2")], gives: (...all) => ({ evidence: all }) }],
+  "walk-recorded": [{ does: "each walk is held", entries: [{ kind: "walk-recorded", criteria: ["AC-1"], commit: C1, passed: false, file: "/shop/walk.md" }], gives: (...all) => ({ walks: all }) }],
+  "review-recorded": [{ does: "each review is held", entries: [{ kind: "review-recorded", question: "structure", commit: C1, reviewer: null, file: "/shop/review.md", digest: PLAN, result: "holds" }], gives: (...all) => ({ reviews: all }) }],
+  "finding-recorded": [{ does: "each finding is held", entries: [{ kind: "finding-recorded", review: PLAN, finding: 1, cause: 1, severity: "S2", reach: "every charge", title: "no limit" }], gives: (...all) => ({ findings: all }) }],
+  "cause-resolved": [{ does: "each resolution is held", entries: [{ kind: "cause-resolved", review: PLAN, cause: 1, resolution: "fix", reason: "it matters", task: T5, direction: null }], gives: (...all) => ({ resolutions: all }) }],
+  "opinion-asked": [
+    { does: "it waits for its answer", entries: [opinion("one?")], gives: (one) => ({ opinions: [{ asked: one, given: null }] }) },
+    { does: "asked again, it waits again", entries: [opinion("one?"), opinionGiven, opinion("two?")], gives: (_, __, again) => ({ opinions: [{ asked: again, given: null }] }) },
+  ],
+  "opinion-given": [
+    { does: "the answer stands beside its question", entries: [opinion("one?"), opinionGiven], gives: (asked, given) => ({ opinions: [{ asked, given }] }) },
+    { does: "an answer nobody asked for is none", entries: [opinionGiven], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+  "manual-action": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "manual-action", action: "merged by hand", reason: "no tool" }], gives: (one) => ({ halt: one }) }],
+  "entry-corrected": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "entry-corrected", of: "an entry", reads: "another", reason: "wrong" }], gives: (one) => ({ halt: one }) }],
+  "context-used": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "context-used", step: 4, tokens: 1000 }], gives: (one) => ({ halt: one }) }],
+  "document-rendered": [{ does: "it changes nothing of what stands", entries: [halt("stop"), { kind: "document-rendered", document: idOf("document", "brief-T4"), digest: PLAN }], gives: (one) => ({ halt: one }) }],
+  "pending-action-told": [{ does: "each telling is held", entries: [{ kind: "pending-action-told", action: "land", about: "T4" }], gives: (...all) => ({ pendingActionsTold: all }) }],
+  "pending-action-acknowledged": [
+    { does: "the last for an action and what it is about stands, with its facts", entries: [acknowledged("T4", PLAN), acknowledged("T5", PLAN), acknowledged("T4", DESIGN)], gives: (_, other, last) => ({ pendingActionsAcknowledged: [other, last] }) },
+  ],
+  "notification-sent": [{ does: "each one is held", entries: [{ kind: "notification-sent", about: "the run", failure: "no answer" }], gives: (...all) => ({ notifications: all }) }],
+  "close-out-part-done": [{ does: "each part is held", entries: [{ kind: "close-out-part-done", part: "worktrees" }], gives: (...all) => ({ closeOutParts: all }) }],
+  "close-out-call-ended": [{ does: "each ending is held", entries: [{ kind: "close-out-call-ended", closeOut: idOf("close-out", "1") }], gives: (...all) => ({ closeOutCallsEnded: all }) }],
+  "run-closed": [{ does: "the run is closed, and what stood on it stays", entries: [halt("stop"), starts(), closes], gives: (stands, started, closed) => ({ ...task("working", { started }), halt: stands, closed }) }],
+  "run-opened-again": [
+    { does: "the run is open, as it was before", entries: [halt("stop"), starts(), closes, opensAgain], gives: (stands, started) => ({ ...task("working", { started }), halt: stands }) },
+    { does: "it may be closed again", entries: [closes, opensAgain, closes], gives: (_, __, closed) => ({ closed }) },
+    { does: "an open run is not opened", entries: [opensAgain], gives: nothing, not: { 0: "names-nothing" } },
+  ],
+};
+
+describe("each kind of entry", () => {
+  test("a run of which nothing was recorded stands at its beginning, and nobody directs it", () => {
+    expect(stateFrom([])).toEqual(EMPTY);
+  });
+
+  for (const [kind, cases] of Object.entries(CASES)) {
+    test.each(cases)(`${kind}: $does`, ({ entries, gives, not = {} }) => {
+      expect(entries.some((entry) => entry.kind === kind)).toBe(true);
+      const record = recordOf(entries);
+      const notCounted = Object.entries(not).map(([at, why]) => ({ entry: record[Number(at)], why }));
+      expect<unknown>(stateFrom(record)).toEqual({ ...EMPTY, ...gives(...record.map(heldOf)), notCounted });
+      // What is gone at the end stood until the last entry.
+      if (gives === nothing && notCounted.length === 0) expect(stateFrom(record.slice(0, -1))).not.toEqual(EMPTY);
+    });
+  }
+
+  test("the use of a reply that waited is found with it, and another reply's is not", () => {
+    const use = { at: moment(9), core, session, call: null, said: "yes" };
+    expect(stateFrom(recordOf([waits, shown]), new Map([[R1, use]])).replies.get(R1)?.used).toEqual(use);
+    expect(stateFrom(recordOf([waits, shown]), new Map([[idOf("reply", "r-2"), use]])).replies.get(R1)?.used).toBeNull();
+  });
+
+  test("every limit a plan has can be raised", () => {
+    const limits = [...Object.keys(headSettings).flatMap((name) => (name.startsWith("overrun-") ? [name.slice("overrun-".length)] : [])), "landing-size", "review-passes", "live-spend"];
+    expect(limits).toContain("code");
+    const { allowances, notCounted } = stateFrom(recordOf(limits.map((name) => raise(name, 1))));
+    expect(allowances.map(({ allowance }): string => allowance)).toEqual(limits);
+    expect(notCounted).toEqual([]);
+  });
+
+  test("a kind the record gains and nobody counts does not compile", () => {
+    const planted = realpathSync(mkdtempSync(join(tmpdir(), "run-record-")));
+    for (const path of ["core", "formats", "domain/plan/types.ts", "domain/run/types.ts", "domain/run/state.ts"]) cpSync(join(ROOT, "payload/ts", path), join(planted, path), { recursive: true });
+    writeFileSync(join(planted, "package.json"), '{ "type": "module" }');
+    writeFileSync(join(planted, "tsconfig.json"), JSON.stringify({ extends: join(ROOT, "payload/ts/tsconfig.json"), compilerOptions: { typeRoots: [join(ROOT, "node_modules/@types")] }, include: ["**/*.ts"] }));
+    const faults = (): readonly string[] => {
+      const ran = spawnSync(process.execPath, [join(ROOT, "node_modules/typescript/bin/tsc"), "-p", planted, "--pretty", "false"], { cwd: planted, encoding: "utf8" });
+      const lines = ran.stdout.split("\n").filter((line) => /^\S/.test(line));
+      // A compiler that did not run has found no fault either.
+      if (ran.stderr !== "" || (ran.status === 0) !== (lines.length === 0)) throw new Error(`the compiler did not run: ${ran.stderr}${ran.stdout}`);
+      return lines;
+    };
+    expect(faults()).toEqual([]);
+    const format = join(planted, "formats/records/run-record.ts");
+    const text = readFileSync(format, "utf8");
+    writeFileSync(format, text.replace('    "run-opened-again": {},\n', '    "run-opened-again": {},\n    "run-lent": { to: text },\n'));
+    expect(readFileSync(format, "utf8")).not.toBe(text);
+    expect(faults().map((fault) => fault.replace(/\(\d+,\d+\): error (TS\d+): .*$/, " $1"))).toEqual(["domain/run/state.ts TS2366"]);
+  }, 60_000);
+});
+
+describe("the rules", () => {
+  const [runCanBeRead, manualActionSaysWhy, approvedTextIsKept] = rules;
+
+  test("run-can-be-read refuses what rests on a run whose record or plan was not read, and lets pass what rests on both", () => {
+    expect(runCanBeRead.consult({ run, record: "absent", plan: "read" })).toEqual({ rule: "run-can-be-read", says: "refuse", facts: { run: "payments", record: "absent", plan: "read" } });
+    expect(runCanBeRead.decide({ run, record: "not-read", plan: "read" })).toEqual({ run: "payments", record: "not-read", plan: "read" });
+    expect(runCanBeRead.decide({ run, record: "read", plan: "not-read" })).toEqual({ run: "payments", record: "read", plan: "not-read" });
+    expect(runCanBeRead.decide({ run, record: "read", plan: "read" })).toBeNull();
+  });
+
+  test("manual-action-says-why refuses an action by hand without what was done or why, and lets one with both pass", () => {
+    expect(manualActionSaysWhy.consult({ action: "merged by hand", reason: " \n" })).toEqual({ rule: "manual-action-says-why", says: "refuse", facts: { missing: "reason", action: "merged by hand" } });
+    expect(manualActionSaysWhy.decide({ action: "merged by hand", reason: "-" })).toEqual({ missing: "reason", action: "merged by hand" });
+    expect(manualActionSaysWhy.decide({ action: "\t", reason: "no tool" })).toEqual({ missing: "action", action: "\t" });
+    expect(manualActionSaysWhy.decide({ action: "merged by hand", reason: "the tool was not loaded" })).toBeNull();
+  });
+
+  test("approved-text-is-kept refuses where no copy of an approved text is kept, and lets pass where each is", () => {
+    const given = { at: moment(1), of: "plan", documents: [PLAN, DESIGN], early: false, direction: yes };
+    expect(approvedTextIsKept.consult({ run, approval: given, kept: new Set([PLAN]) })).toEqual({ rule: "approved-text-is-kept", says: "refuse", facts: { run: "payments", approved: "plan", missing: [DESIGN] } });
+    expect(approvedTextIsKept.decide({ run, approval: given, kept: new Set(given.documents) })).toBeNull();
+  });
+
+  test("none of them is overridden, and each says what it found", () => {
+    expect(rules.map(({ override }) => override)).toEqual(["never", "never", "never"]);
+    expect(wordings["run-can-be-read"]({ run: "payments", record: "not-read", plan: "read" })).toStartWith("The run payments rests on its record, which is there and cannot be read, and on its plan, which can be read.");
+    expect(wordings["manual-action-says-why"]({ missing: "reason", action: "merged by hand" })).toContain("“merged by hand” has no reason");
+    expect(wordings["manual-action-says-why"]({ missing: "action", action: "" })).toContain("that is empty");
+    expect(wordings["approved-text-is-kept"]({ run: "payments", approved: "plan", missing: [PLAN] })).toContain(PLAN);
+  });
+});
+
+describe("the places of the shell", () => {
+  const places = readFileSync(join(ROOT, "rules/shell-places/run.tsv"), "utf8").split("\n").filter((line) => line !== "").map((line) => {
+    const [file, number, , , , carriedBy] = line.split("\t");
+    if (file === undefined || number === undefined || carriedBy === undefined) throw new Error(`no place: ${line}`);
+    return { file, number, carriedBy };
+  });
+
+  test("every place of the files that fill, fold and read a run's log is carried", () => {
+    const own = places.filter(({ file }) => /^payload\/scripts\/lib\/(line|log|plan-read|proof|reader|worktree)\.sh$/.test(file));
+    expect(own.length).toBeGreaterThan(50);
+    expect(own.filter(({ carriedBy }) => carriedBy === "")).toEqual([]);
+  });
+
+  test("each of the three rules carries a place, and what carries one otherwise gives its reason", () => {
+    const names: readonly string[] = rules.map(({ name }) => name);
+    const carriedBy = new Set(places.map((place) => place.carriedBy).filter((one) => one !== ""));
+    expect(names.filter((name) => !carriedBy.has(name))).toEqual([]);
+    expect([...carriedBy].filter((one) => !names.includes(one) && !/^(no-rule|difference) \S/.test(one))).toEqual([]);
+  });
+});

@@ -1,0 +1,324 @@
+// What the entries of a run's record add up to. The same entries give the same state, and nothing of it is kept: it is worked out
+// again each time it is asked for.
+import type { AgentId, Id, RunName, TaskId } from "../../core/ids.ts";
+import type { ReplyUse } from "../../formats/claims/reply-use.ts";
+import type { RunBegun } from "../../formats/claims/run-begun.ts";
+import { headSettings } from "../../formats/documents/head.ts";
+import type { RunEntry } from "../../formats/records/run-record.ts";
+import type { AllowanceName, GrowthLimit, Step } from "../plan/types.ts";
+import type {
+  Allowance, EntryOf, GivenApproval, Halt, Instruction, NotCounted, OpenQuestion, PutDecision, RunState, SettingChoice, TaskState, WaitingReply,
+} from "./types.ts";
+
+type Entry = RunEntry["entry"];
+type Kind = Entry["kind"];
+type Of<One extends Kind> = Extract<Entry, { readonly kind: One }>;
+type Why = NotCounted["why"];
+
+/** What was read of one run: how it began, the entries of its record in their order there, and the use of each waiting reply that was used. */
+export interface RunFacts {
+  readonly run: RunName;
+  readonly begun: RunBegun;
+  readonly entries: readonly RunEntry[];
+  readonly replyUses: ReadonlyMap<Id<"reply">, ReplyUse>;
+}
+
+// Each list stands against its type, so a step or a limit that is added there is missing here and does not compile.
+const STEPS = { 0: true, 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 7: true, 8: true, 9: true } as const satisfies Readonly<Record<Step, true>>;
+const LIMITS_WITHOUT_SETTING = { "landing-size": true, "review-passes": true, "live-spend": true } as const satisfies Readonly<Record<Exclude<AllowanceName, GrowthLimit>, true>>;
+const isStep = (step: number): step is Step => Object.hasOwn(STEPS, step);
+const isAllowance = (name: string): name is AllowanceName => Object.hasOwn(LIMITS_WITHOUT_SETTING, name) || Object.hasOwn(headSettings, `overrun-${name}`);
+
+/**
+ * The halt, and what takes back something the principal gave. Each counts however it is said to have been directed: passed over because
+ * its direction is not proved, it would leave something standing that they may have ended.
+ */
+const TAKES_BACK: ReadonlySet<Kind> = new Set<Kind>(["halt-given", "setting-withdrawn", "approval-withdrawn", "standing-ruling-withdrawn", "standing-permission-withdrawn"]);
+
+/** An entry as the state holds it: its members and when it was added. */
+const said = <One extends Entry>(at: RunEntry["at"], { kind: _, ...members }: One): { readonly at: RunEntry["at"] } & Omit<One, "kind"> => ({ at, ...members });
+
+/** What is given again stands last, as what was given last. */
+function stand<Key, Value>(all: Map<Key, Value>, key: Key, value: Value): void {
+  all.delete(key);
+  all.set(key, value);
+}
+
+type OfTask = Of<"task-started" | "task-dropped" | "task-ready" | "landing-prepared" | "landed" | "landing-returned">;
+
+/** The task after one more entry on it, or why that entry does not count. `place` is the one a task gets that begins to wait. */
+function taskAfter(before: TaskState, at: RunEntry["at"], entry: OfTask, place: number): TaskState | Why {
+  // A landed task is done for good. What is owed again is another task.
+  if (before.is === "landed") return "stands-already";
+  switch (entry.kind) {
+    case "task-started":
+      return { is: "working", started: said(at, entry) };
+    case "task-dropped":
+      return { is: "dropped", dropped: said(at, entry) };
+    // The branch holds the commit, whatever was written of the task before.
+    case "landed":
+      return { is: "landed", landed: said(at, entry) };
+    case "task-ready":
+      if (before.is === "ready") return { ...before, ready: said(at, entry) };
+      if (before.is !== "working" && before.is !== "returned") return "names-nothing";
+      return { is: "ready", started: before.started, ready: said(at, entry), place, prepared: null };
+    case "landing-prepared":
+      return before.is === "ready" ? { ...before, prepared: said(at, entry) } : "names-nothing";
+    case "landing-returned":
+      return before.is === "ready" ? { is: "returned", started: before.started, returned: said(at, entry) } : "names-nothing";
+  }
+}
+
+export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState {
+  let orchestrator: RunState["orchestrator"] = null;
+  let step: Step = 0;
+  let halt: Halt | null = null;
+  let closed: RunState["closed"] = null;
+  let places = 0;
+  const settings = new Map<string, SettingChoice>();
+  const instructions = new Map<Instruction["instruction"], Instruction>();
+  const rulings = new Map<Of<"standing-ruling-given">["ruling"], RunState["standingRulings"][number]>();
+  const allowances = new Map<AllowanceName, Allowance>();
+  // The early approval and the approval itself are two, which may both have been given.
+  const approvals = { early: new Map<string, GivenApproval>(), itself: new Map<string, GivenApproval>() };
+  const permissions = new Map<Of<"standing-permission-given">["permission"], RunState["permissions"][number]>();
+  const replies = new Map<Id<"reply">, WaitingReply>();
+  const decisions = new Map<PutDecision["decision"], PutDecision>();
+  const questions = new Map<OpenQuestion["question"], OpenQuestion>();
+  const tasks = new Map<TaskId, TaskState>();
+  const opinions = new Map<Of<"opinion-asked">["opinion"], RunState["opinions"][number]>();
+  const acknowledged = new Map<string, Map<string, RunState["pendingActionsAcknowledged"][number]>>();
+  const permittedActions: EntryOf<RunEntry, "action-permitted">[] = [];
+  const overrides: EntryOf<RunEntry, "override-given">[] = [];
+  const waivers: EntryOf<RunEntry, "waiver-given">[] = [];
+  const evidence: EntryOf<RunEntry, "evidence-recorded">[] = [];
+  const walks: EntryOf<RunEntry, "walk-recorded">[] = [];
+  const criterionTests: EntryOf<RunEntry, "criterion-test-changed">[] = [];
+  const reviews: EntryOf<RunEntry, "review-recorded">[] = [];
+  const findings: EntryOf<RunEntry, "finding-recorded">[] = [];
+  const resolutions: EntryOf<RunEntry, "cause-resolved">[] = [];
+  const planChanges: EntryOf<RunEntry, "plan-changed">[] = [];
+  const pendingActionsTold: EntryOf<RunEntry, "pending-action-told">[] = [];
+  const notifications: EntryOf<RunEntry, "notification-sent">[] = [];
+  const closeOutParts: EntryOf<RunEntry, "close-out-part-done">[] = [];
+  const closeOutCallsEnded: EntryOf<RunEntry, "close-out-call-ended">[] = [];
+  const notCounted: NotCounted[] = [];
+
+  /** Counts one entry, or says why it does not count. A kind with no case here leaves the function without an answer, which does not compile. */
+  const count = (at: RunEntry["at"], entry: Entry): Why | null => {
+    const direction = "direction" in entry ? entry.direction : null;
+    // An entry does not prove its own direction: the record has to hold that the question waited and was in front of the principal.
+    if (direction?.how === "waiting-reply" && !TAKES_BACK.has(entry.kind) && replies.get(direction.reply)?.shown !== true) return "reply-not-shown";
+    switch (entry.kind) {
+      case "orchestrator-named":
+        orchestrator = entry.session;
+        return null;
+      case "setting-chosen":
+        stand(settings, entry.setting, said(at, entry));
+        return null;
+      case "setting-withdrawn":
+        return settings.delete(entry.setting) ? null : "names-nothing";
+      case "step-taken":
+        if (!isStep(entry.step)) return "not-known";
+        step = entry.step;
+        return null;
+
+      case "reply-awaited":
+        stand(replies, entry.reply, { ...said(at, entry), shown: false, used: replyUses.get(entry.reply) ?? null });
+        return null;
+      case "reply-shown": {
+        const reply = replies.get(entry.reply);
+        if (reply === undefined) return "names-nothing";
+        replies.set(entry.reply, { ...reply, shown: true });
+        return null;
+      }
+      case "approval-given":
+        stand(entry.early ? approvals.early : approvals.itself, entry.of, said(at, entry));
+        return null;
+      case "approval-withdrawn":
+        return (entry.early ? approvals.early : approvals.itself).delete(entry.of) ? null : "names-nothing";
+      case "decision-put":
+        stand(decisions, entry.decision, { ...said(at, entry), ruled: null });
+        return null;
+      case "decision-ruled": {
+        const decision = decisions.get(entry.decision);
+        if (decision === undefined) return "names-nothing";
+        // Of two rulings the first stands, but the principal's stands over one the orchestrator made itself.
+        if (decision.ruled !== null && (decision.ruled.direction !== null || entry.direction === null)) return "stands-already";
+        decisions.set(entry.decision, { ...decision, ruled: said(at, entry) });
+        return null;
+      }
+      case "standing-ruling-given":
+        stand(rulings, entry.ruling, said(at, entry));
+        return null;
+      case "standing-ruling-withdrawn":
+        return rulings.delete(entry.ruling) ? null : "names-nothing";
+      case "waiver-given":
+        waivers.push(said(at, entry));
+        return null;
+      case "halt-given":
+        halt = said(at, entry);
+        return null;
+      case "halt-ended":
+        if (halt === null) return "names-nothing";
+        halt = null;
+        return null;
+      case "instruction-given":
+        stand(instructions, entry.instruction, { ...said(at, entry), shownTo: new Set<AgentId>(), settled: null });
+        return null;
+      case "instruction-shown": {
+        const instruction = instructions.get(entry.instruction);
+        if (instruction === undefined) return "names-nothing";
+        instructions.set(entry.instruction, { ...instruction, shownTo: new Set([...instruction.shownTo, entry.agent]) });
+        return null;
+      }
+      case "instruction-ended": {
+        const instruction = instructions.get(entry.instruction);
+        if (instruction === undefined) return "names-nothing";
+        // A settled one still binds. Only one taken back is gone.
+        if (entry.how === "withdrawn") instructions.delete(entry.instruction);
+        else instructions.set(entry.instruction, { ...instruction, settled: said(at, entry) });
+        return null;
+      }
+      case "override-given":
+        overrides.push(said(at, entry));
+        return null;
+      case "standing-permission-given":
+        stand(permissions, entry.permission, said(at, entry));
+        return null;
+      case "standing-permission-withdrawn":
+        return permissions.delete(entry.permission) ? null : "names-nothing";
+      case "allowance-raised": {
+        const { allowance } = entry;
+        if (!isAllowance(allowance)) return "not-known";
+        stand(allowances, allowance, { ...said(at, entry), allowance });
+        return null;
+      }
+      case "action-permitted":
+        permittedActions.push(said(at, entry));
+        return null;
+      case "criterion-test-changed":
+        criterionTests.push(said(at, entry));
+        return null;
+      case "open-question-asked":
+        stand(questions, entry.question, said(at, entry));
+        return null;
+      case "open-question-closed":
+        return questions.delete(entry.question) ? null : "names-nothing";
+
+      case "plan-changed":
+        planChanges.push(said(at, entry));
+        return null;
+      case "task-started":
+      case "task-dropped":
+      case "task-ready":
+      case "landing-prepared":
+      case "landed":
+      case "landing-returned": {
+        if (entry.kind === "task-ready") places += 1;
+        const after = taskAfter(tasks.get(entry.task) ?? { is: "pending" }, at, entry, places);
+        if (typeof after === "string") return after;
+        tasks.set(entry.task, after);
+        return null;
+      }
+
+      case "evidence-recorded":
+        evidence.push(said(at, entry));
+        return null;
+      case "walk-recorded":
+        walks.push(said(at, entry));
+        return null;
+      case "review-recorded":
+        reviews.push(said(at, entry));
+        return null;
+      case "finding-recorded":
+        findings.push(said(at, entry));
+        return null;
+      case "cause-resolved":
+        resolutions.push(said(at, entry));
+        return null;
+      case "opinion-asked":
+        stand(opinions, entry.opinion, { asked: said(at, entry), given: null });
+        return null;
+      case "opinion-given": {
+        const opinion = opinions.get(entry.opinion);
+        if (opinion === undefined) return "names-nothing";
+        opinions.set(entry.opinion, { ...opinion, given: said(at, entry) });
+        return null;
+      }
+
+      case "pending-action-told":
+        pendingActionsTold.push(said(at, entry));
+        return null;
+      case "pending-action-acknowledged": {
+        const ofAction = acknowledged.get(entry.action) ?? new Map<string, RunState["pendingActionsAcknowledged"][number]>();
+        stand(ofAction, entry.about, said(at, entry));
+        acknowledged.set(entry.action, ofAction);
+        return null;
+      }
+      case "notification-sent":
+        notifications.push(said(at, entry));
+        return null;
+      case "close-out-part-done":
+        closeOutParts.push(said(at, entry));
+        return null;
+      case "close-out-call-ended":
+        closeOutCallsEnded.push(said(at, entry));
+        return null;
+      case "run-closed":
+        closed = said(at, entry);
+        return null;
+      case "run-opened-again":
+        if (closed === null) return "names-nothing";
+        closed = null;
+        return null;
+
+      // These tell a reader of the record what was done. Nothing bionic decides turns on one of them.
+      case "manual-action":
+      case "entry-corrected":
+      case "context-used":
+      case "document-rendered":
+        return null;
+    }
+  };
+  for (const entry of entries) {
+    const why = count(entry.at, entry.entry);
+    if (why !== null) notCounted.push({ entry, why });
+  }
+
+  return {
+    run,
+    begunAt: begun.at,
+    orchestrator,
+    step,
+    settings: [...settings.values()],
+    halt,
+    instructions: [...instructions.values()],
+    standingRulings: [...rulings.values()],
+    allowances: [...allowances.values()],
+    approvals: [...approvals.itself.values(), ...approvals.early.values()],
+    permissions: [...permissions.values()],
+    permittedActions,
+    overrides,
+    waivers,
+    replies,
+    decisions,
+    questions: [...questions.values()],
+    tasks,
+    planChanges,
+    evidence,
+    walks,
+    criterionTests,
+    reviews,
+    findings,
+    resolutions,
+    opinions: [...opinions.values()],
+    pendingActionsTold,
+    pendingActionsAcknowledged: [...acknowledged.values()].flatMap((ofAction) => [...ofAction.values()]),
+    notifications,
+    closeOutParts,
+    closeOutCallsEnded,
+    closed,
+    notCounted,
+  };
+}
