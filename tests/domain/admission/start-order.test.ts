@@ -430,7 +430,7 @@ rule(noCorrectionBeforeTheMerge, wordings["no-correction-before-the-merge"], [
 describe("the rules of this part", () => {
   test("each has its cases here, and the module gives it out", () => {
     expect([...tried].toSorted()).toEqual(startRules.map(({ name }) => name).toSorted());
-    expect(rules).toEqual(expect.arrayContaining([...startRules]));
+    expect(startRules.filter((one) => !rules.includes(one))).toEqual([]);
   });
   test("the principal may go over each refusal but a halt of their own, and those whose way out is one act of the orchestrator's", () => {
     expect(startRules.flatMap((one): readonly string[] => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual([

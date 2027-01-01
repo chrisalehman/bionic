@@ -202,6 +202,9 @@ export function startOrderOf(at: RunAtAStart): readonly TaskStart[] {
   const { stages, waits } = stillWaitedFor(at);
   const minutes = minutesFrom(at.plan, waits);
   const pending = [...waits].filter(([id]) => stages.get(id) === "pending").map(([task, still]) => ({ task, waits: still }));
-  const inOrder = (half: typeof pending): typeof pending => half.toSorted((a, b) => minutes(b.task) - minutes(a.task) || numberOf(a.task) - numberOf(b.task));
+  const inOrder = (half: typeof pending): typeof pending => half.toSorted((a, b) => {
+    const longer = minutes(b.task) - minutes(a.task);
+    return longer === 0 ? numberOf(a.task) - numberOf(b.task) : longer;
+  });
   return [...inOrder(pending.filter((one) => one.waits.length === 0)), ...inOrder(pending.filter((one) => one.waits.length > 0))].map((one, index) => ({ ...one, place: index + 1 }));
 }
