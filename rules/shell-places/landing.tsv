@@ -32,61 +32,61 @@ hooks/poker/line.sh	1212	poker_verb_queue	1c8ee0977e64	refuses	no-withdrawal-of-
 hooks/poker/line.sh	1213	poker_verb_queue	62a9070ff485	refuses	no-withdrawal-of-task-not-queued
 hooks/poker/line.sh	1214	poker_verb_queue	b853313f0170	refuses	no-rule two landings of one run are never written at once, since one core adds every entry
 hooks/poker/line.sh	1215	poker_verb_queue	58001e95000f	refuses	no-rule a write that fails is answered by the store, which says what was not written
-hooks/session-poker.sh	707	-	e6e100dffe24	refuses	
-payload/scripts/lib/follow.sh	139	_follow_judge	6cf319336f7f	refuses	
-payload/scripts/lib/follow.sh	151	_follow_judge	b5a7775f63f7	refuses	
-payload/scripts/lib/follow.sh	152	_follow_judge	6edfbfb3955c	refuses	
-payload/scripts/lib/follow.sh	153	_follow_judge	4acfd9896afc	refuses	
-payload/scripts/lib/follow.sh	154	_follow_judge	3d116cc181c8	refuses	
-payload/scripts/lib/follow.sh	163	_follow_again_owed	1a5a4f05e164	refuses	
-payload/scripts/lib/follow.sh	168	_follow_again_owed	26675b72fff3	refuses	
-payload/scripts/lib/follow.sh	169	_follow_again_owed	f0a1120dd4d4	refuses	
-payload/scripts/lib/follow.sh	184	follow_timed_said	49a724201fcb	refuses	
-payload/scripts/lib/follow.sh	188	follow_timed_said	d5772ea6f23f	refuses	
-payload/scripts/lib/follow.sh	191	follow_timed_said	038bd81b621d	refuses	
-payload/scripts/lib/follow.sh	193	follow_timed_said	e0392c36739c	refuses	
-payload/scripts/lib/follow.sh	195	follow_timed_said	3b6f97d5f5ca	refuses	
-payload/scripts/lib/follow.sh	264	_follow_open	757f01a19c3b	refuses	
-payload/scripts/lib/follow.sh	268	_follow_open	c0d16112bbde	refuses	
-payload/scripts/lib/follow.sh	327	follow_places_said	61cea56e79aa	refuses	
-payload/scripts/lib/follow.sh	334	follow_hold_said	6e4b5b3c2b19	refuses	
-payload/scripts/lib/follow.sh	335	follow_hold_said	83b102379e19	refuses	
-payload/scripts/lib/follow.sh	336	follow_hold_said	f6483598b510	refuses	
-payload/scripts/lib/follow.sh	337	follow_hold_said	04d3e4c8b9ee	refuses	
-payload/scripts/lib/follow.sh	339	follow_hold_said	59db93585914	refuses	
-payload/scripts/lib/follow.sh	341	follow_hold_said	02a7b90c85a5	refuses	
-payload/scripts/lib/follow.sh	342	follow_hold_said	03af6a1bd7a5	refuses	
-payload/scripts/lib/follow.sh	376	_follow_clear	336fe0ef20ea	refuses	
-payload/scripts/lib/follow.sh	416	follow_again	e441f3c6ec7b	refuses	
-payload/scripts/lib/follow.sh	420	follow_again	12b91de788b2	refuses	
-payload/scripts/lib/follow.sh	635	_follow_whole_said	cc361db05da8	refuses	
-payload/scripts/lib/follow.sh	636	_follow_whole_said	553eb0c1db3b	refuses	
-payload/scripts/lib/follow.sh	637	_follow_whole_said	27dc95ac5e6d	refuses	
-payload/scripts/lib/follow.sh	638	_follow_whole_said	7e9b915557bc	refuses	
-payload/scripts/lib/follow.sh	672	_follow_exec	16360b210732	refuses	
-payload/scripts/lib/follow.sh	743	_follow_running	ffc9e6824d23	refuses	
-payload/scripts/lib/follow.sh	745	_follow_running	5ab40dc7278b	refuses	
-payload/scripts/lib/follow.sh	746	_follow_running	79ad42d67e62	refuses	
-payload/scripts/lib/follow.sh	748	_follow_running	f84afdfbd376	refuses	
-payload/scripts/lib/follow.sh	759	follow_said	9aac9827fd0c	refuses	
-payload/scripts/lib/follow.sh	761	follow_said	9a2cfa448e00	refuses	
-payload/scripts/lib/follow.sh	766	follow_said	b5f8e8d5a9f1	refuses	
-payload/scripts/lib/follow.sh	768	follow_said	418736ecb001	refuses	
-payload/scripts/lib/follow.sh	772	follow_said	456925066cdc	refuses	
+hooks/session-poker.sh	707	-	e6e100dffe24	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/lib/follow.sh	139	_follow_judge	6cf319336f7f	refuses	missed-time-limit-is-cleared
+payload/scripts/lib/follow.sh	151	_follow_judge	b5a7775f63f7	refuses	missed-time-limit-is-cleared
+payload/scripts/lib/follow.sh	152	_follow_judge	6edfbfb3955c	refuses	missed-time-limit-is-cleared
+payload/scripts/lib/follow.sh	153	_follow_judge	4acfd9896afc	refuses	missed-time-limit-is-cleared
+payload/scripts/lib/follow.sh	154	_follow_judge	3d116cc181c8	refuses	missed-time-limit-is-cleared
+payload/scripts/lib/follow.sh	163	_follow_again_owed	1a5a4f05e164	refuses	release-waits-for-the-timed-tests
+payload/scripts/lib/follow.sh	168	_follow_again_owed	26675b72fff3	refuses	release-waits-for-the-timed-tests
+payload/scripts/lib/follow.sh	169	_follow_again_owed	f0a1120dd4d4	refuses	release-waits-for-the-timed-tests
+payload/scripts/lib/follow.sh	184	follow_timed_said	49a724201fcb	refuses	release-waits-for-the-timed-tests
+payload/scripts/lib/follow.sh	188	follow_timed_said	d5772ea6f23f	refuses	release-waits-for-the-timed-tests
+payload/scripts/lib/follow.sh	191	follow_timed_said	038bd81b621d	refuses	release-waits-for-the-timed-tests
+payload/scripts/lib/follow.sh	193	follow_timed_said	e0392c36739c	refuses	release-waits-for-the-timed-tests
+payload/scripts/lib/follow.sh	195	follow_timed_said	3b6f97d5f5ca	refuses	release-waits-for-the-timed-tests
+payload/scripts/lib/follow.sh	264	_follow_open	757f01a19c3b	refuses	full-test-run-waits-for-work-under-way
+payload/scripts/lib/follow.sh	268	_follow_open	c0d16112bbde	refuses	full-test-run-waits-for-work-under-way
+payload/scripts/lib/follow.sh	327	follow_places_said	61cea56e79aa	refuses	no-start-past-the-next-full-test-run
+payload/scripts/lib/follow.sh	334	follow_hold_said	6e4b5b3c2b19	refuses	no-start-while-a-full-test-run-is-due
+payload/scripts/lib/follow.sh	335	follow_hold_said	83b102379e19	refuses	no-start-while-a-full-test-run-is-due
+payload/scripts/lib/follow.sh	336	follow_hold_said	f6483598b510	refuses	no-start-while-a-full-test-run-is-due
+payload/scripts/lib/follow.sh	337	follow_hold_said	04d3e4c8b9ee	refuses	full-test-run-waits-for-work-under-way
+payload/scripts/lib/follow.sh	339	follow_hold_said	59db93585914	refuses	full-test-run-waits-for-work-under-way
+payload/scripts/lib/follow.sh	341	follow_hold_said	02a7b90c85a5	refuses	full-test-run-waits-for-work-under-way
+payload/scripts/lib/follow.sh	342	follow_hold_said	03af6a1bd7a5	refuses	difference 18
+payload/scripts/lib/follow.sh	376	_follow_clear	336fe0ef20ea	refuses	difference 18
+payload/scripts/lib/follow.sh	416	follow_again	e441f3c6ec7b	refuses	full-test-run-is-told
+payload/scripts/lib/follow.sh	420	follow_again	12b91de788b2	refuses	state-of-the-timed-tests
+payload/scripts/lib/follow.sh	635	_follow_whole_said	cc361db05da8	refuses	difference 19
+payload/scripts/lib/follow.sh	636	_follow_whole_said	553eb0c1db3b	refuses	difference 19
+payload/scripts/lib/follow.sh	637	_follow_whole_said	27dc95ac5e6d	refuses	difference 19
+payload/scripts/lib/follow.sh	638	_follow_whole_said	7e9b915557bc	refuses	difference 19
+payload/scripts/lib/follow.sh	672	_follow_exec	16360b210732	refuses	difference 18
+payload/scripts/lib/follow.sh	743	_follow_running	ffc9e6824d23	refuses	no-start-while-a-full-test-run-is-due
+payload/scripts/lib/follow.sh	745	_follow_running	5ab40dc7278b	refuses	difference 18
+payload/scripts/lib/follow.sh	746	_follow_running	79ad42d67e62	refuses	no-start-while-a-full-test-run-is-due
+payload/scripts/lib/follow.sh	748	_follow_running	f84afdfbd376	refuses	no-start-while-a-full-test-run-is-due
+payload/scripts/lib/follow.sh	759	follow_said	9aac9827fd0c	refuses	full-test-run-is-due
+payload/scripts/lib/follow.sh	761	follow_said	9a2cfa448e00	refuses	full-test-run-is-due
+payload/scripts/lib/follow.sh	766	follow_said	b5f8e8d5a9f1	refuses	state-of-a-head
+payload/scripts/lib/follow.sh	768	follow_said	418736ecb001	refuses	full-test-run-is-due
+payload/scripts/lib/follow.sh	772	follow_said	456925066cdc	refuses	full-test-run-is-due
 payload/scripts/lib/line.sh	172	line_unjudged_fix	1cc47ed632f1	refuses	no-landing-of-unadmitted-commit
 payload/scripts/lib/line.sh	570	_line_regenerate	4d24041eac7e	refuses	
-payload/scripts/lib/line.sh	616	_line_restand	2dd28acd4c2d	refuses	
-payload/scripts/lib/line.sh	624	_line_restand	6660fdb3f77b	refuses	
-payload/scripts/lib/line.sh	768	_line_numbers	2cdb8f628392	refuses	
-payload/scripts/lib/line.sh	768	_line_numbers	93bf50a037d7	refuses	
-payload/scripts/lib/line.sh	773	_line_numbers	f904ddecbef8	refuses	
-payload/scripts/lib/line.sh	785	_line_numbers	acd22798ec0f	refuses	
-payload/scripts/lib/line.sh	812	_line_numbers	06c022f0191f	refuses	
-payload/scripts/lib/line.sh	1110	_line_judge	f97eb4e1cbdf	refuses	
-payload/scripts/lib/line.sh	1123	line_publish	e569d13eecda	refuses	
-payload/scripts/lib/line.sh	1139	line_publish	5a28408e18e1	refuses	
-payload/scripts/lib/line.sh	1165	line_publish	825f02fc4cc8	refuses	
-payload/scripts/lib/line.sh	1169	line_publish	c81850432ac1	refuses	
+payload/scripts/lib/line.sh	616	_line_restand	2dd28acd4c2d	refuses	no-rule a failed git command is git's own answer and the tool says it
+payload/scripts/lib/line.sh	624	_line_restand	6660fdb3f77b	refuses	no-rule a failed git command is git's own answer and the tool says it
+payload/scripts/lib/line.sh	768	_line_numbers	2cdb8f628392	refuses	run-can-be-read
+payload/scripts/lib/line.sh	768	_line_numbers	93bf50a037d7	refuses	run-can-be-read
+payload/scripts/lib/line.sh	773	_line_numbers	f904ddecbef8	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
+payload/scripts/lib/line.sh	785	_line_numbers	acd22798ec0f	refuses	landing-past-the-release-has-its-numbers
+payload/scripts/lib/line.sh	812	_line_numbers	06c022f0191f	refuses	landing-past-the-release-has-its-numbers
+payload/scripts/lib/line.sh	1110	_line_judge	f97eb4e1cbdf	refuses	landing-past-the-release-has-its-numbers
+payload/scripts/lib/line.sh	1123	line_publish	e569d13eecda	refuses	run-can-be-read
+payload/scripts/lib/line.sh	1139	line_publish	5a28408e18e1	refuses	working-branch-has-one-checkout
+payload/scripts/lib/line.sh	1165	line_publish	825f02fc4cc8	refuses	no-rule a write that fails is answered by the store, which says what was not written
+payload/scripts/lib/line.sh	1169	line_publish	c81850432ac1	refuses	landing-is-recorded-once-the-branch-moved
 payload/scripts/lib/line.sh	1252	line_tree_run	c5e0718aad1e	refuses	no-landing-into-another-run
 payload/scripts/lib/line.sh	1261	line_tree_run	c62ab453d38f	refuses	call-has-an-open-run
 payload/scripts/lib/line.sh	1276	_line_unwritable	6027fbe768b6	refuses	no-rule a write that fails is answered by the store, which says what was not written
@@ -162,19 +162,19 @@ payload/scripts/lib/line.sh	2374	_line_cut_lint	5ce9a96afe25	refuses	cut-test-ho
 payload/scripts/lib/line.sh	2393	_line_lints	ead6d1d3272b	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
 payload/scripts/lib/line.sh	2494	_line_stale_cites	5a2653f030b2	refuses	criterion-keeps-its-test
 payload/scripts/lib/line.sh	2502	_line_closed	26f22605266f	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
-payload/scripts/lib/line.sh	2530	_line_past	100be1a3fdd0	refuses	
-payload/scripts/lib/line.sh	2548	line_break_find	da32628e357c	refuses	
-payload/scripts/lib/line.sh	2576	_line_halve	51345c45c6a0	refuses	
-payload/scripts/lib/line.sh	2599	_line_halve	09f4f807a200	refuses	
-payload/scripts/lib/line.sh	2603	_line_halve	035090ac7d12	refuses	
-payload/scripts/lib/line.sh	2609	_line_halve	3b3fa3ff1dc3	refuses	
+payload/scripts/lib/line.sh	2530	_line_past	100be1a3fdd0	refuses	difference 19
+payload/scripts/lib/line.sh	2548	line_break_find	da32628e357c	refuses	difference 19
+payload/scripts/lib/line.sh	2576	_line_halve	51345c45c6a0	refuses	difference 19
+payload/scripts/lib/line.sh	2599	_line_halve	09f4f807a200	refuses	difference 19
+payload/scripts/lib/line.sh	2603	_line_halve	035090ac7d12	refuses	difference 19
+payload/scripts/lib/line.sh	2609	_line_halve	3b3fa3ff1dc3	refuses	difference 19
 payload/scripts/lib/line.sh	2684	_line_declared	d73f72e14854	refuses	no-rule it names the test a landing may leave failing for the full test run after it, and refuses nothing
 payload/scripts/lib/line.sh	2701	_line_debt_write	102e34afa6bb	refuses	no-rule a write that fails is answered by the store, which says what was not written
 payload/scripts/lib/line.sh	2701	_line_debt_write	11f3d176ab6e	refuses	no-rule a write that fails is answered by the store, which says what was not written
-payload/scripts/lib/run.sh	70	plan_regression_clause	03217fcb6bcd	refuses	
-payload/scripts/lib/run.sh	74	plan_regression_clause	c42d75423523	refuses	
-payload/scripts/lib/run.sh	75	plan_regression_clause	a75f31b2cf46	refuses	
-payload/scripts/lib/size.sh	50	size_grew	ebea81451798	refuses	
+payload/scripts/lib/run.sh	70	plan_regression_clause	03217fcb6bcd	refuses	difference 12
+payload/scripts/lib/run.sh	74	plan_regression_clause	c42d75423523	refuses	full-test-run-is-due
+payload/scripts/lib/run.sh	75	plan_regression_clause	a75f31b2cf46	refuses	full-test-run-is-due
+payload/scripts/lib/size.sh	50	size_grew	ebea81451798	refuses	no-rule it is a figure of the landing report, and refuses nothing itself
 payload/scripts/lib/walls.sh	3475	wall_commit_unjudged	f9c98b7bc9c3	refuses	no-landing-of-unadmitted-commit
 payload/scripts/lib/worktree.sh	398	_wt_land_checks	2af86b6418c8	refuses	no-change-to-what-is-no-worktree
 payload/scripts/lib/worktree.sh	400	_wt_land_checks	ba4d7913ae84	refuses	no-change-to-what-is-no-worktree
