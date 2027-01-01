@@ -20,15 +20,12 @@ import { wordings } from "../../../payload/ts/messages/rules/agents.ts";
 import { ROOT } from "../../../tools/ts/sandbox.ts";
 import { idOf } from "../../formats/samples.ts";
 import { some } from "../../support/seeded.ts";
+import { valueOf } from "../../support/value-of.ts";
 
 // ---- made values
 
 /** The moment so many seconds after the first. */
-function at(seconds: number): Timestamp {
-  const made = timestampAt(1_800_000_000 + seconds);
-  if (!made.ok) throw new Error("no such moment");
-  return made.value;
-}
+const at = (seconds: number): Timestamp => valueOf(timestampAt(1_800_000_000 + seconds));
 const session = (name: string): SessionId => idOf("session", name);
 const call = (name: string): ToolCallId => idOf("tool-call", name);
 const agent = (name: string): AgentId => idOf("agent", name);
