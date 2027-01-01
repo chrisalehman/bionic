@@ -28,14 +28,18 @@ describe("COMMIT", () => {
     expect(unnamed(made).length).toBe(1);
   });
 
-  test("every door is counted: the registrations, the verbs, the monitor and the scripts run by name", () => {
+  test("every door is counted and no other: the registrations, the verbs and the scripts run by name", () => {
     const doors = lines(join(first, "doors.tsv")).map((one) => one.split("\t")).filter(([name]) => name?.startsWith("no door named") === false);
-    const hooks = spawnSync("git", ["-C", ROOT, "show", `${COMMIT}:hooks/hooks.json`], { encoding: "utf8" }).stdout;
-    const registered = [...hooks.matchAll(/"command": "/g)].length;
-    const of = (kind: string): number => doors.filter(([name]) => name?.startsWith(`${kind} `)).length;
-    expect({ registered, verbs: of("verb"), monitor: of("monitor"), scripts: of("script"), all: doors.length }).toEqual({ registered: 26, verbs: 55, monitor: 1, scripts: 16, all: 98 });
-    const listed = lines(SCRIPTS).filter((one) => !one.startsWith("#"));
-    expect(doors.flatMap(([name = ""]) => (name.startsWith("script ") ? [name.slice(7)] : []))).toEqual(listed);
+    const shell = (...words: readonly string[]): string => spawnSync("git", ["-C", ROOT, ...words], { encoding: "utf8" }).stdout;
+    const registered = [...shell("show", `${COMMIT}:hooks/hooks.json`).matchAll(/"command": "/g)].length;
+    const of = (kind: string): readonly string[] => doors.flatMap(([name = ""]) => (name.startsWith(`${kind} `) ? [name.slice(kind.length + 1)] : []));
+    const [verbs, scripts] = [of("verb"), of("script")];
+    expect({ registered, verbs: verbs.length, scripts, all: doors.length }).toEqual({ registered: 26, verbs: 55, scripts: lines(SCRIPTS).filter((one) => !one.startsWith("#")), all: registered + verbs.length + scripts.length });
+    // None is counted that the commit does not have.
+    const poker = shell("show", `${COMMIT}:hooks/session-poker.sh`);
+    expect(verbs.filter((verb) => !new RegExp(`^ {2}(?:[a-z|-]+\\|)?${verb}(?:\\|[a-z|-]+)?\\)`, "m").test(poker))).toEqual([]);
+    const files = shell("ls-tree", "-r", "--name-only", COMMIT, "hooks/", "payload/scripts/").split("\n");
+    expect(scripts.filter((script) => !files.includes(script))).toEqual([]);
     const started = calls(first, "doctor").filter((one) => one.door === "payload/scripts/doctor.sh").length;
     expect(started).toBeGreaterThan(0);
     expect(doors.find(([name]) => name === "script payload/scripts/doctor.sh")?.[1]).toBe(String(started));
