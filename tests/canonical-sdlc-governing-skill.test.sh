@@ -172,8 +172,7 @@ wave: wave-01-x
   [ "$override" = OMIT ] || out+="$override"$'\n'
   [ "$waived" = OMIT ]   || out+="$waived"$'\n'
 
-  local flags=("cleanup_on_finish:true" "use_worktree:false" \
-    "surface_type:none" "language:none" "has_ui:false" \
+  local flags=("surface_type:none" "language:none" "has_ui:false" \
     "multi_agent:false" "deploy_target:none" \
     "model_plan:orchestrator=fable-5-high; exec-complex=opus-fresh; exec-standard=sonnet-fresh; explore=sonnet-fresh" \
     "parallel-budget:writers=8 suites=4 worktrees=32 test_jobs=8 source=probe")
@@ -357,15 +356,22 @@ run_write "$project/.bionic/docs/plans/epic-01-demo/no-flag.plan.md" "$(build_pl
 assert_eq "blocks_missing_flag exit 2" 2 "$HOOK_EXIT"
 assert_contains "blocks_missing_flag names surface_type" "surface_type" "$HOOK_VSTDERR"
 
-echo "missing an opt-in flag (use_worktree) → block"
-run_write "$project/.bionic/docs/plans/epic-01-demo/no-optin.plan.md" "$(build_plan omit=use_worktree)"
-assert_eq "blocks_missing_opt_in exit 2" 2 "$HOOK_EXIT"
-assert_contains "blocks_missing_opt_in names use_worktree" "use_worktree" "$HOOK_VSTDERR"
-
 echo "missing model_plan → block, error names model_plan"
 run_write "$project/.bionic/docs/plans/epic-01-demo/no-mp.plan.md" "$(build_plan omit=model_plan)"
 assert_eq "blocks_missing_model_plan exit 2" 2 "$HOOK_EXIT"
 assert_contains "blocks_missing_model_plan names model_plan" "model_plan" "$HOOK_VSTDERR"
+
+section "RETIRED-SETTINGS: a plan, a design and a requirements file are written with no line on a worktree or on the cleanup"
+# fails-when: use_worktree or cleanup_on_finish is asked of a document, or named among the flags a refusal lists.
+echo "a document with neither line, where the old check blocked for missing an opt-in flag → allow"
+RS=""
+for rs in plans/epic-01-demo/retired.plan.md specs/epic-01-demo/retired.spec.md specs/epic-01-demo/retired.requirements.md; do
+  run_write "$project/.bionic/docs/$rs" "$(build_plan waived="$SPEC_DESIGN_WAIVER")"; RS="$RS$HOOK_EXIT"
+done
+assert_eq "RS-1 AC-32.1 the plan, the design and the requirements file are each written (exit 0 three times)" 000 "$RS"
+run_write "$project/.bionic/docs/plans/epic-01-demo/retired.plan.md" "$(build_plan omit=surface_type)"
+assert_eq "RS-2 a plan with no surface_type is refused, the refusal listing the five flags owed and neither setting" "2|1|0" \
+  "$HOOK_EXIT|$(/usr/bin/grep -c '^Required discriminator flags: surface_type language has_ui multi_agent deploy_target$' <<< "$HOOK_VSTDERR")|$(/usr/bin/grep -cE 'use_worktree|cleanup_on_finish' <<< "$HOOK_VSTDERR")"
 
 # `walk:` may be absent here; present, only `required` and `exempt` are legal.
 
@@ -705,7 +711,7 @@ assert_contains "WG-2 a frame key renders the path under the artifact" "invalid 
 Path: /p/x.plan.md" "$(wg bad-scale x.plan.md /p/x.plan.md huge)"
 wh() { bash -c '. "$1"; . "$2"; shift 2; write_gate_header_fault "$@"; echo "rc=$? ${WG_FAULT[*]}"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/run.sh" "$WG" "$@"; }
 assert_eq "WG-4 the header's first fault is named; a whole header has none" "rc=0 bad-scale huge|rc=0 mode|rc=1 " \
-  "$(wh '' build double huge '' 0 '' 0 '')|$(wh x build double wave '' 0 '' 0 '')|$(wh '' build double wave '' 0 '' 0 '')"
+  "$(wh '' build double huge '' 0 '')|$(wh x build double wave '' 0 '')|$(wh '' build double wave '' 0 '')"
 assert_eq "WG-3 a key that is none of these says nothing, rc 2" "2 " "$(wg nope x /p >/dev/null; echo "$?") $(wg nope x /p 2>/dev/null)"
 WRC=0; WR="$(bash -c '. "$1"; . "$2"; write_gate_refuse zz-rule x.plan.md /p/x.plan.md "T1: its line"' _ "$WG" "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/refuse.sh" 2>&1)" || WRC=$?
 assert_eq "WG-5 a rule with no words of its own is refused, naming the rule and its line" "2|1|1" "$WRC|$(grep -c "rule 'zz-rule'" <<< "$WR")|$(grep -c 'T1: its line' <<< "$WR")"

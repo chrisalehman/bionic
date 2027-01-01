@@ -1,8 +1,8 @@
 #!/bin/bash
 # payload/scripts/lib/fill.sh — the one answer to "which rows may be dispatched now", which the tick prints and the
 # stop wall refuses by; readiness is a property of the row, never of the scale.
-# The width and the occupancy are the caller's, since the tick and the stop wall count them differently; the
-# ready set is not. lib/units.sh is the one table parser. Silent when sourced; bash 3.2.
+# The width and the occupancy are the caller's, since the tick and the stop wall count them differently.
+# lib/units.sh is the one table parser. Silent when sourced; bash 3.2.
 #
 # [WALL: tests/session-poker.test.sh]
 # [WALL: tests/patrol-duties-gate.test.sh]
@@ -38,6 +38,8 @@ fill_current_forget() {  # -> drops the memo; the next reader parses whatever pa
   _FILL_UNREAD=""
   _FILL_PLACES_PLAN=""
   _FILL_HOLDS_PLAN=""
+  _FILL_ROOMS_PLAN=""
+  _FILL_ROOMS=""
 }
 fill_current_forget
 
@@ -74,7 +76,7 @@ fill_build() {
 _fill_held() { bionic_need follow.sh follow_hold && follow_hold "$1"; }
 
 fill_places() {
-  [ -n "$1" ] && [ "$1" = "$_FILL_PLACES_PLAN" ] || { bionic_need follow.sh follow_places && follow_rows "$1" && { follow_places "$1" || :; } && _FILL_PLACES_PLAN="$1"; }
+  [ -n "$1" ] && [ "$1" = "$_FILL_PLACES_PLAN" ] || { bionic_need follow.sh follow_places && _fill_rows "$1" && { follow_places "$1" || :; } && _FILL_PLACES_PLAN="$1"; }
   [ -n "${FOLLOW_FREE:-}" ]
 }
 
@@ -104,7 +106,7 @@ _fill_current_field() {  # <plan path> -> the raw current: value, or ""
 }
 
 # fill_ledger_live <plan> -> 0 live · 1 not: approved, and a numeric step of 4 or later, so an approved plan still
-# in planning dispatches nothing. Whether there is room is the caller's.
+# in planning dispatches nothing.
 fill_ledger_live() {
   local step
   fill_plan_approved "${1:-}" || return 1
@@ -139,7 +141,7 @@ fill_step_token() {
 }
 
 # fill_ready_set <plan> <rung> <open> -> the ids dispatchable now, one per line: read-only rows whatever the gap,
-# writers trimmed to it in chain order. The trim is here, so the tick and the wall agree.
+# writers trimmed to it in chain order, here, so the tick and the wall agree.
 fill_ready_set() {
   local plan="${1:-}" rung="${2:-}" open="${3:-}" gap rows
   fill_ledger_live "$plan" || return 0
@@ -155,7 +157,7 @@ fill_ready_set() {
 
 # _fill_ready_rows <plan> <gap> [tagged]: under units_memoised, so the ready rows and the kinds are one parse.
 _fill_ready_rows() {
-  local plan="${1:-}" gap="${2:-0}" tag="${3:-}" step ready id n=0 ro held merge own tab=$'\t'
+  local plan="${1:-}" gap="${2:-0}" tag="${3:-}" step ready id n=0 rooms held merge own tab=$'\t'
   step="$(fill_step_token "$plan")"
   [ -n "$step" ] || return 0
   ready="$(units_ready "$plan" "$step")" || return 0
@@ -163,7 +165,9 @@ _fill_ready_rows() {
   ready="$(fill_chain_order "$plan" "$ready")"
   held=" "
   while IFS=$'\t' read -r id _; do held="$held$id "; done < <(fill_held_ids "$plan" "$ready")
-  ro=" $(fill_readonly_ids "$plan") "
+  rooms="$(fill_rooms "$plan")"
+  fill_started "$plan"
+  while IFS=$'\t' read -r _ _ id _; do rooms="$rooms $id=r "; done <<< "$FILL_STARTED"
   merge="$(fill_integrate_ids "$plan")"
   if [ -n "$merge" ] && fill_merge_hold "$plan" >/dev/null; then
     held="$held$merge "
@@ -173,7 +177,7 @@ _fill_ready_rows() {
     [ -n "$id" ] || continue
     case "$held" in *" $id "*) continue ;; esac
     case "$own" in *" $id "*) [ -z "$tag" ] || printf '%s%so\n' "$id" "$tab"; continue ;; esac
-    case "$ro" in *" $id "*) printf '%s%s\n' "$id" "${tag:+${tab}r}"; continue ;; esac
+    case "$rooms" in *" $id=r "*) printf '%s%s\n' "$id" "${tag:+${tab}r}"; continue ;; esac
     [ "$n" -lt "$gap" ] || continue
     printf '%s%s\n' "$id" "${tag:+${tab}w}"
     n=$((n + 1))
@@ -184,8 +188,8 @@ FILL_READY_ROWS
 }
 
 # fill_chain_order <plan> <ids> -> the ids, longest remaining chain first: a row's size plus the heaviest path of
-# open rows waiting on it (units_edges), ties by the number of one prefix, else as given. One id, or a table that
-# does not parse, comes back as given.
+# open rows waiting on it (units_edges), ties by the number of one prefix, else as given; one id,
+# or a table that does not parse, as given.
 fill_chain_order() {
   local plan="${1:-}" ids="${2:-}" rows
   case "$ids" in *$'\n'*) ;; *) printf '%s\n' "$ids"; return 0 ;; esac
@@ -227,25 +231,97 @@ fill_chain_order() {
     }'
 }
 
-# With no other agent at work there is room for a start, or a busy machine would stop the run.
+# fill_started <plan> [<roster> <sid> <its writers>] -> FILL_STARTED, `<sid> <agent> <task> <at> <cores>` a place whose agent
+# was never dispatched. Ends the place of a task landed or dropped and, given the roster, of an agent no writer at work there.
+fill_started() {
+  local who row at cores sid nm d re rows="" open=""
+  FILL_STARTED="" FILL_STARTED_N=0
+  [ -n "$1" ] && declare -F gate_places >/dev/null 2>&1 && gate_places "$1" && [ -n "$GATE_PLACES" ] || return 0
+  d="$(fill_state_dir "$1")"; rows=$'\n'"$(units_rows "$1" 2>/dev/null)"
+  [ -z "${2:-}" ] || open=$'\n'"$(fill_writers_open "$2" working <<< "$4")"$'\n'
+  while IFS=$'\t' read -r who row at cores; do
+    [ -n "$who" ] || continue
+    sid="${who%%:*}" nm="${who#*:}"
+    if _fill_dispatched "$d/roster-$sid.state" "$nm" "$at"; then
+      # An agent this roster adopted is counted by its row.
+      if [ "$sid" = "${3:-}" ]; then case "$open" in *$'\n'"$nm"$'\n'*) continue ;; esac
+      else [ -n "${2:-}" ] && /usr/bin/grep -qF "|name=$nm|" "$2" 2>/dev/null || continue; fi
+      gate_place_end "$who"; continue
+    fi
+    re=$'\n'"$row"$'\t([^\t]*\t){8}(landed|dropped)\t'
+    if [[ $rows =~ $re ]]; then gate_place_end "$who"
+    else FILL_STARTED="$FILL_STARTED$sid"$'\t'"$nm"$'\t'"$row"$'\t'"$at"$'\t'"$cores"$'\n' FILL_STARTED_N=$((FILL_STARTED_N + 1)); fi
+  done <<< "$GATE_PLACES"
+}
+_fill_dispatched() {  # <roster> <agent> <since>
+  [ -f "$1" ] && [ ! -L "$1" ] && awk -v n="$2" -v t="$3" -v p="roster-state/$ROSTER_SCHEMA_VERSION|" "$_ROSTER_OPEN_AWK"'
+    { nm = _roster_live_name($0, "", p); gsub(/[^A-Za-z0-9._+-]/, "_", nm); if (nm == n && _roster_occupied_at($0) "" >= t "") f = 1 }
+    END { exit !f }' "$1" 2>/dev/null
+}
+_fill_rows() {
+  local s n r
+  follow_rows "$@"; fill_started "$1"
+  while IFS=$'\t' read -r s n r _; do
+    [ -n "$n" ] && [ "$r" != "${2:-}" ] || continue
+    FOLLOW_ROWS="$FOLLOW_ROWS$s"$'\t'"$n"$'\t'"$r"$'\t-\n' FOLLOW_WRITERS="$FOLLOW_WRITERS${FOLLOW_WRITERS:+, }$n (started, not dispatched)"
+  done <<< "$FILL_STARTED"
+}
+
+# fill_start_free <plan> <task> <roster> <sid> <transcript> <hook dir> [<agent> [<at>]] -> 0 when one more writer may start, else
+# 1 with each ground: FILL_WHY, `batch` or `room`, in FILL_SAID's words; FILL_BUDGET, the limit's, as lib/dispatch.sh `budget`
+# takes it. Given <at> the agent takes its place, FILL_PLACED.
 fill_start_free() {
-  local owed n d="${3%/*}"
+  local d="${3%/*}" slot w open=0 cap src=person rows="" held="" s n r at="${7:+${8:-}}"
+  FILL_WHY="" FILL_SAID="" FILL_BUDGET=() FILL_PLACED=""
+  slot=("$3" "$d/sweeper-$4.state" "$4" "$d/stop-orders-$4.state" "$(bionic_need agents.sh live_stops && live_stops "$5")")
+  w="$(roster_slot_writers "${slot[@]}")"
+  fill_started "$1" "$3" "$4" "$w"
+  cap="$(fill_cap "$1")"
+  [ -z "$w" ] || { open="${w//[!$'\n']/}"; open=$((${#open} + 1)); }
+  while IFS=$'\t' read -r s n r _; do
+    [ -n "$n" ] || continue
+    if [ -n "$2" ] && [ "$r" = "$2" ]; then held="$s:$n"; elif [ "$n" != "${7:-}" ]; then open=$((open + 1)) rows="$rows$n"$'\t'"$r"$'\t'"started, not dispatched"$'\n'; fi
+  done <<< "$FILL_STARTED"
+  gate_places "$1"; gate_name "$4" "${7:-}"
+  case $'\n'"$GATE_PLACES" in *$'\n'"$GATE_NAME"$'\t'*) held="$GATE_NAME" ;; esac
+  if [ -n "$cap" ] && [ "$open" -ge "$cap" ]; then
+    at=""
+    rows="$rows$(roster_slot_holders "${slot[@]}" | while IFS=$'\t' read -r nm st _; do
+      [[ $'\n'$w$'\n' == *$'\n'"$nm"$'\n'* ]] || continue
+      r="$(/usr/bin/grep -F "|name=$nm|" "$3" | /usr/bin/grep -o '|row=[^|]*' | tail -1)"; r="${r#*=}"
+      printf '%s\t%s\t%s\n' "$nm" "${r:--}" "$st"
+    done)"
+    [ -n "$(budget_cap "$1")" ] || src=scale
+    bionic_need refuse.sh refuse_shell_word
+    FILL_BUDGET=("$cap" "$open" "$((open + 1))" "$rows" "$(refuse_shell_word "${6:-}/session-sweeper.sh")" "$(plan_budget_line "$1")" "$1" \
+      "$src" "$(plan_frontmatter_get "$1" scale)" "${6:-}")
+  fi
+  if [ -z "$held" ]; then _fill_place_free "$1" "$2" "$3" "$4" "$w" "${7:-}" "$at"
+  elif [ -n "$at" ]; then [ "$held" = "$GATE_NAME" ] || gate_place_as "$held" "$4" "$7"; fi
+  [ -z "$FILL_WHY${FILL_BUDGET:-}" ]
+}
+# _fill_place_free <plan> <task> <roster> <sid> <writers> <agent> <at> -> FILL_WHY, FILL_SAID, FILL_PLACED. A lone writer
+# has room, or a busy machine would stop the run.
+_fill_place_free() {
+  local n owed seen
   fill_ledger_live "$1" && bionic_need follow.sh follow_places || return 0
-  follow_rows "$1" "$2"
-  if [ -n "$2" ] && follow_places "$1" && [ "$FOLLOW_FREE" -eq 0 ]; then FILL_WHY=batch FILL_SAID="$(follow_places_said)"; return 1; fi
-  [ -n "$FOLLOW_WORK" ] || return 0
-  owed="$(roster_slot_writers "$3" "$d/sweeper-$4.state" "$4" "$d/stop-orders-$4.state" \
-    "$(bionic_need agents.sh live_stops && live_stops "$5")" | fill_gate_owed "$1" "$3" "$4")"
-  n="$(gate_room --plan "$1" --owed "$owed" 2>/dev/null)" && return 0
-  owed="${n#* load=}" n="${n// /|}" FILL_WHY=room
-  FILL_SAID="no room for one more writer: load ${owed%% *} of $(line_field "$n" cores) cores, $(line_field "$n" promised) promised to what is open, and the share is $(gate_share)%; tests in line have waited $(line_field "$n" waited) s, those running have run $(line_field "$n" ran) s, and none starts while the wait is the longer; at work: $FOLLOW_WORK"
-  return 1
+  gate_places "$1"; seen="=$GATE_PLACES"
+  _fill_rows "$1" "$2"
+  if [ -n "$2" ] && follow_places "$1" && [ "$FOLLOW_FREE" -eq 0 ]; then FILL_WHY=batch FILL_SAID="$(follow_places_said)"; return; fi
+  [ -n "$FOLLOW_WRITERS$7" ] || return 0
+  owed="$(fill_gate_owed "$1" "$3" "$4" <<< "$5")"
+  # The dispatch wall refuses by name a task another agent has open.
+  if [ -n "$7" ] && [ -z "$(fill_held_ids "$1" "$2")" ]; then
+    n="$(gate_place "$4" "$6" "$2" "$1" "$7" "$owed" "${FOLLOW_WRITERS:-$seen}" 2>/dev/null)" && { FILL_PLACED="$4:$6"; return; }
+  else [ -n "$FOLLOW_WRITERS" ] || return 0; n="$(gate_room --plan "$1" --owed "$owed" 2>/dev/null)" && return; fi
+  n="${n// /|}" FILL_WHY=room
+  FILL_SAID="no room for one more writer: $(line_field "$n" busy) of $(line_field "$n" cores) cores are in use, $(line_field "$n" promised) promised to what is open and does not show yet, $(line_field "$n" held) held back and $(line_field "$n" free) free, where it needs $(line_field "$n" needs); the share is $(gate_share)%; tests in line have waited $(line_field "$n" waited) s, those running have run $(line_field "$n" ran) s, and none starts while the wait is the longer; at work: $FOLLOW_WRITERS${FOLLOW_LEFT:+; ended, holding no room: $FOLLOW_LEFT}"
 }
 
 fill_writers_open() {
   local f="${1:-}" nm all="" re
   { [ ! -f "$f" ] || [ -L "$f" ] || ! all="$(<"$f")"; } 2>/dev/null
-  if declare -F roster_writer_names >/dev/null 2>&1; then roster_writer_names "$f"; else cat; fi | while IFS= read -r nm; do
+  if declare -F roster_writer_names >/dev/null 2>&1; then roster_writer_names "$f" "${2:-}"; else cat; fi | while IFS= read -r nm; do
     [ -n "$nm" ] || continue
     re="\|name=$nm\|[^"$'\n'"]*\|landed="
     ! [[ "$all" =~ $re ]] || ! roster_landed "$f" "$nm" >/dev/null || continue
@@ -253,19 +329,21 @@ fill_writers_open() {
   done
 }
 
-# fill_gate_width <open> <owed> <ready writers> [<cap>]: with no agent at work the first ready row is a yes.
+# fill_gate_width <open> <owed> <ready writers> [<cap>]: with no writer at work the first ready row is a yes, unasked.
 fill_gate_width() {
   local open="${1:-0}" owed="${2:-0}" want="${3:-0}" cap="${4:-}" k=0
   case "$open" in ''|*[!0-9]*) open=0 ;; esac
   case "$want" in ''|*[!0-9]*) want=0 ;; esac
   case "$cap" in *[!0-9]*) cap="" ;; esac
   if declare -F gate_room >/dev/null 2>&1; then
+    fill_started "$_FILL_ORDER_PLAN"
     while [ "$k" -lt "$((want ? want : 1))" ]; do
-      if [ -n "$cap" ] && [ $((open + k)) -ge "$cap" ]; then break; fi
+      if [ -n "$cap" ] && [ $((open + FILL_STARTED_N + k)) -ge "$cap" ]; then break; fi
       [ "$k" -lt "${FOLLOW_FREE:-99999}" ] || break
-      gate_room --plan "$_FILL_ORDER_PLAN" --owed "$owed" --owed "$k" >/dev/null 2>&1 \
-        || { [ "$want" -gt 0 ] && [ $((open + k)) -eq 0 ] && bionic_need follow.sh follow_rows \
-             && follow_rows "$_FILL_ORDER_PLAN" && [ -z "$FOLLOW_WORK" ]; } || break
+      { [ "$want" -gt 0 ] && [ "$k" -eq 0 ] && [ -z "${FOLLOW_WRITERS:-}" ] && bionic_need follow.sh follow_rows \
+          && _fill_rows "$_FILL_ORDER_PLAN" && [ -z "$FOLLOW_WRITERS" ]; } \
+        || { ! bionic_need resources.sh _res_busy_once || _res_busy_once
+             gate_room --plan "$_FILL_ORDER_PLAN" --owed "$owed" --owed "$k" >/dev/null 2>&1; } || break
       k=$((k + 1))
     done
   fi
@@ -294,8 +372,9 @@ fill_cap() {
 
 fill_gate_owed() {
   local nm who=()
-  while IFS= read -r nm; do who+=("$3:$nm"); done < <(fill_writers_open "$2")
-  gate_owed "$1" ${who[@]+"${who[@]}"}
+  nm="$(</dev/stdin)"; fill_started "$1" "$2" "$3" "$nm"
+  while IFS= read -r nm; do who+=("$3:$nm"); done < <(fill_writers_open "$2" working <<< "$nm")
+  gate_owed ${who[@]+"${who[@]}"}
 }
 
 # fill_ready_tagged <plan> [all] -> every ready id as `<id><TAB>w`, `r` or `o` (the orchestrator's), for the stop wall; the
@@ -319,16 +398,27 @@ fill_ready_ids() {
   while IFS=$'\t' read -r id _; do printf '%s\n' "$id"; done < <(fill_ready_tagged "${1:-}" all)
 }
 
-# fill_readonly_ids <plan> -> space-joined ids of a read-only kind whose Files write no head; the kind, never the
-# agent cell, which is free text.
-fill_readonly_ids() {
+# fill_rooms <plan> -> ` <id>=w ` per task that needs a writer's place and room, ` <id>=r ` per one that only reads: its
+# kind, never its free-text agent cell, is read-only, and its Files write no head.
+fill_rooms() {
+  [ -z "${1:-}" ] || [ "$1" != "$_FILL_ROOMS_PLAN" ] || { printf '%s' "$_FILL_ROOMS"; return 0; }
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' -v ro="$(units_kinds slot readonly)" "$(_units_files_awk)"'
     BEGIN { m = split(ro, r, " "); for (i = 1; i <= m; i++) rk[r[i]] = 1 }
-    ($3 in rk) && !writes_head($9) { printf "%s%s", (n++ ? " " : ""), $1 }'
+    $1 != "" { printf " %s=%s ", $1, ((($3 in rk) && !writes_head($9)) ? "r" : "w") }'
+}
+
+# fill_takes_room <plan> <task> <role> -> 0 when an agent needs a writer's place and room: by its task, or by its role
+# where <plan>, read once a shell, holds none.
+fill_takes_room() {
+  if [ -n "${2:-}" ]; then
+    [ "$1" = "$_FILL_ROOMS_PLAN" ] || { _FILL_ROOMS="$(fill_rooms "$1" </dev/null)"; _FILL_ROOMS_PLAN="$1"; }
+    case "$_FILL_ROOMS" in *" $2=w "*) return 0 ;; *" $2=r "*) return 1 ;; esac
+  fi
+  ! role_is_readonly "${3:-}"
 }
 
 # fill_name <roster> <task id> -> the id, or the first `<id>-r<n>` no row of this session's roster carries: a
-# closed row's name is spent too. The dispatch wall reads names the same way.
+# closed row's name is spent too, as the dispatch wall reads names.
 fill_name() {
   local f="$1" id="$2" n=2 cand
   [ -n "$id" ] || return 0
@@ -387,7 +477,7 @@ fill_launched_rows() {  # <roster> <session id> <names, comma-joined> -> the nam
 
 # fill_roster_walk <state dir> [<skip sid>] -> sid TAB roster TAB ack ledger, per regular, unlinked
 # `roster-<sid>.state`, its `sweeper-<sid>.state` beside it or empty. An unreadable roster is named on stderr and
-# holds nothing. A row any roster holds open is never offered, whosever the roster.
+# holds nothing. A row any roster holds open is never offered.
 fill_roster_walk() {
   local d="${1:-}" skip="${2:-}" rf sid led
   [ -n "$d" ] && [ -d "$d" ] || return 0
@@ -407,8 +497,8 @@ fill_roster_walk() {
   return 0
 }
 
-# adopt_cross_acks <state dir> -> `<name> TAB <at> TAB <ids> TAB <sid>` per ack in any ledger, since an ack is
-# often taken in another session; <ids> is empty, `=<id>` when every row of the name has that id, else `*`.
+# adopt_cross_acks <state dir> -> `<name> TAB <at> TAB <ids> TAB <sid>` per ack in any ledger, since another
+# session often takes the ack; <ids> is empty, `=<id>` when every row of the name has that id, else `*`.
 # adopt_acked_elsewhere closes a row only on an empty or its own <ids>.
 adopt_cross_acks() {  # <state dir> -> one line per ack in any ledger of the root
   local d="$1" l
@@ -450,12 +540,12 @@ adopt_acked_elsewhere() {  # <cross acks> <origin sid> <name> <id> <launched ISO
 
 # The one closure rule, which the hold and adopt both ask of a row its roster reads open.
 #   roster_closure_begin <state dir> [<live ids> [<window s> [<now epoch>]]]: the acks of every ledger, and the
-#     live ids, window and clock, each read on first need when not given; a session is live to itself.
+#     live ids, window and clock, each read when needed and not given; a session is live to itself.
 #   roster_row_open <sid> <name> <agent id> <launched ISO> [<row plan>] -> 0 open · 1 closed · 2 neither;
 #     ROSTER_ROW_WHY is `swept`, `plan-closed` or `acked` on 1, the plan's path on 2. Swept: the session is dead
-#     and every one of its state files older than the sweep's window (both, since a `/clear` leaves its
-#     predecessor dead with the freshest roster). 2: the row's plan cannot be read. Plan-closed: its run is
-#     closed. Acked: in another session after the launch. A fact this process cannot read is never guessed.
+#     and all its state files older than the sweep's window (both, since a `/clear` leaves its predecessor
+#     dead with the freshest roster). 2: the row's plan cannot be read. Acked: in another session after the
+#     launch. A fact this process cannot read is never guessed.
 _RRO_DIR=""; _RRO_ROOT=""; _RRO_XACKS=""; _RRO_LIVE=""; _RRO_LIVE_READ=no; _RRO_WINDOW=""; _RRO_NOW=""
 _RRO_SWEPT="|"; _RRO_KEPT="|"; _RRO_PLAN=""; _RRO_PLAN_RC=""
 roster_closure_begin() {
@@ -571,11 +661,11 @@ _fill_plan_key() {
   printf '%s/%s' "$dir" "${p##*/}"
 }
 
-# fill_roster_holds <state dir> [<plan>] -> sid TAB name TAB row TAB end TAB bound per name a roster holds open, less
-# those roster_row_open closes: <row> is the latest `row=`, else the name; <end> its ENDED state, else `-`; <bound> that
-# `row=` alone. Given <plan>, only names dispatched under it.
+# fill_roster_holds <state dir> [<plan>] -> sid TAB name TAB row TAB end TAB role TAB bound per name a roster holds open,
+# less those roster_row_open closes: <row> is the latest `row=`, else the name; <end> its ENDED state, <role> its
+# `subagent_type=`, else `-`; <bound> that `row=` alone. Given <plan>, only names dispatched under it.
 fill_roster_holds() {
-  local d="${1:-}" plan="${2:-}" root pkey="" sid rf led open name id launched hasplan rplan row rpa end
+  local d="${1:-}" plan="${2:-}" root pkey="" sid rf led open name id launched hasplan rplan row rpa end role
   local lastraw="" lastkey=""
   [ -n "$d" ] && declare -F roster_open_names >/dev/null 2>&1 || return 0
   root="${d%/.bionic/tmp}"
@@ -585,7 +675,7 @@ fill_roster_holds() {
     [ -n "$sid" ] || continue
     open="$(fill_open_agents "$rf" "$led")"
     [ -n "$open" ] || continue
-    while IFS='|' read -r name id launched hasplan rplan row end; do
+    while IFS='|' read -r name id launched hasplan rplan row end role; do
       [ -n "$name" ] || continue
       if [ -n "$pkey" ]; then
         [ "$hasplan" = 1 ] && [ -n "$rplan" ] && [ "$rplan" != none ] || continue
@@ -594,7 +684,7 @@ fill_roster_holds() {
       fi
       rpa=""; [ "$hasplan" = 1 ] && rpa="$rplan"
       roster_row_open "$sid" "$name" "$id" "$launched" "$rpa" || { [ $? -eq 1 ] && continue; }
-      printf '%s\t%s\t%s\t%s\t%s\n' "$sid" "$name" "${row:-$name}" "${end:--}" "$row"
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$sid" "$name" "${row:-$name}" "${end:--}" "${role:--}" "$row"
     done <<FILL_HOLD_ROWS
 $(FILL_HOLD_OPEN="$open" awk -F'|' '
   BEGIN { n = split(ENVIRON["FILL_HOLD_OPEN"], o, "\n"); for (i = 1; i <= n; i++) if (split(o[i], q, "\t")) isopen[q[1]] = q[2] }
@@ -606,9 +696,10 @@ $(FILL_HOLD_OPEN="$open" awk -F'|' '
     if (kv["launched_at"] != "") la[nm] = kv["launched_at"]
     if ("plan" in kv) { hp[nm] = 1; pl[nm] = kv["plan"] }
     if ("row" in kv) rw[nm] = kv["row"]
+    if (kv["subagent_type"] != "") ty[nm] = kv["subagent_type"]
     if (kv["status"] == "identified" || kv["status"] == "confirmed") if (kv["agent_id"] != "") id[nm] = kv["agent_id"]
   }
-  END { for (i = 1; i <= cnt; i++) { nm = order[i]; printf "%s|%s|%s|%s|%s|%s|%s\n", nm, id[nm], la[nm], hp[nm], pl[nm], rw[nm], isopen[nm] } }
+  END { for (i = 1; i <= cnt; i++) { nm = order[i]; printf "%s|%s|%s|%s|%s|%s|%s|%s\n", nm, id[nm], la[nm], hp[nm], pl[nm], rw[nm], isopen[nm], ty[nm] } }
 ' "$rf" 2>/dev/null)
 FILL_HOLD_ROWS
   done <<FILL_HOLD_WALK
@@ -642,7 +733,7 @@ fill_merge_hold() {
   t="$(owed_list_plan "$plan" "$root" 2>/dev/null | awk -F'\t' '$1 == "hold:merge" { print $3; f = 1; exit } END { exit !f }')" || return 1
   printf '%s\n' "$t"
 }
-# fill_merge_hold_keep <plan>: asks once and keeps it for this shell; only a command that writes no hold keeps one.
+# fill_merge_hold_keep <plan>: asks once and keeps it for this shell; only for a command that writes no hold.
 fill_merge_hold_keep() {
   [ -n "${1:-}" ] && [ "${_FILL_MH_PLAN:-}" != "$1" ] || return 0
   _FILL_MH_RC=1; _FILL_MH="$(fill_merge_hold "$1")" && _FILL_MH_RC=0

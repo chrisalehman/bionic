@@ -592,7 +592,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
     rounds="$(owed_stops "$plan")"
     stops="${rounds%%	*}"; wait="${rounds#*	}"
     asks="$( { sitrep_card_puts "$plan" "$root" | awk -F'\t' '{ print "P\t" $1 "\t" $2 }'
-        printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+|approve:amend|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
+        printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+([.]amend)?|approve:amend|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
           function round(k, r, st, o, c) { print "R\t" k "\t" r "\t" st "\t" o "\t" c }'"$_OWED_ROUND_AWK"
       } | awk -F'\t' -v s="$start" -v now="$(sitrep_now)" "$_PATROL_ISO_AWK"'
       function norm(x) { if (length(x) == 17 && substr(x, 17, 1) == "Z") return substr(x, 1, 16) ":00Z"; return x }
@@ -632,7 +632,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
 #   run.release · run.name · run.wave · run.now · run.step · run.project · run.started · run.last-landing · run.goal
 #   step: n=<0-9> name=<name> state=<done|running|pending> tasks=<k>
 #   task: id=<Tn> step=<n> state=<done|running|held|failed|pending> desc=<title> note=<few words or ->
-#   clock.* · work.* · stops.* · pace.* · close.* · tests.* · reviews · findings.open · turn-ends.unchecked · waste.*   (`sitrep_sheet`)
+#   clock.* · work.* · stops.* · pace.* · close.* · tests.* · reviews · findings.open · turn ends out of time · waste.*   (`sitrep_sheet`)
 #   run.so-far: … · own: id= title= cause= adds=<minutes> · goal: name= status= measure= [for=] · ask: key= holds= title= raised= blocks= waits=, then ask-closes: key= command= · review: …
 # A list line's fields keep their order, a value running to the next ` <name>=`. A measured line is `<key>: <value> —
 # <what it measures> · unit: <unit> · source: <source>`, the close's `basis:` in place of its source. `--line` prints
@@ -769,15 +769,13 @@ sitrep_approved_at() {
   owed_approved_ready "${2:-}"
 }
 
-# sitrep_delivered_at <plan> -> the epoch of Step 9 when the reader calls the run closed; else nothing; 2 when unread
+# sitrep_delivered_at <plan> -> the epoch the run was delivered; else nothing; 2 when unread
 sitrep_delivered_at() {
-  local f
-  _sitrep_reader || return 0
-  f="$(sitrep_facts "$1" step abandon)" || return 2
-  printf '%s\n' "$f" | awk -F'|' "$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_READER_AWK"'
-    ev() == "step" { n = line_kv("n"); if (n == "9") e = ep(line_kv("at")) }
-    ev() == "abandon" { gone = 1 }
-    END { if ((gone || n == "9") && e != "" && e >= 0) print e }'
+  local st
+  _sitrep_reader && bionic_need past.sh past_end || return 0
+  # Asked of the facts held, which starts no program: a run still open has no end to read.
+  st="$(reader_main "$1" step 2>/dev/null)" || return 2
+  case "$st" in *state=delivered) past_end "$1" delivered ;; esac
 }
 
 # sitrep_launches <plan> <root> -> `<row><TAB><epoch><TAB><cadence seconds or empty>`, each row's first launch on the
@@ -811,23 +809,25 @@ SITREP_LAUNCHES
 }
 
 # sitrep_work <plan> <rec> <root> <units_rows output> <now> <sitrep_launches output> <units_growth output> -> one line of
-# tab-separated whole minutes, sized (size cells) and own (launch to landing): 1-2 planned · 3-4 added · 5-6 dropped
-# · 7-8 landed · 9 live · 10-11 left · 12-14 task-time (landed with launch and landing: count, own, sized) · 15 landed
-# with no launch · 16-17 width, tasks at once: median by minute and peak, `-` with no launch · 18-20 build-time, 12-14
+# tab-separated whole minutes, sized (size cells) and own (lib/past.sh `past_tasks`): 1-2 planned · 3-4 added · 5-6 dropped
+# · 7-8 landed · 9 live · 10-11 left · 12-14 task-time (landed and timed: count, own, sized) · 15 landed and
+# not timed · 16-17 width, tasks at once: median by minute and peak, `-` with no launch · 18-20 build-time, 12-14
 # for build rows · 21 `units_growth_said`'s line
 sitrep_work() {
   local plan="$1" rec="$2" root="$3" rows="$4" now="$5" g="$7"
-  _sitrep_reader || return 0
+  _sitrep_reader && bionic_need past.sh past_tasks || return 0
   # Each part follows a \034 line naming it, so one awk reads them all.
   { printf '\034U\n%s\n\034G\n%s\n' "$rows" "$g"
+    printf '\034T\n'; past_tasks "$plan"
     printf '\034N\n%s\n\034L\n' "$6"
-    sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print line_kv("row") "\t" line_kv("at") }'
+    ! _sitrep_facts_at "$plan" || _proof_facts_awk -F'|' "$_READER_AWK"'NF && ev() == "published" { print line_kv("row") "\t" line_kv("at") }'
   } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK$_PLAN_MINUTES_AWK"'
     function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
     substr($0, 1, 1) == "\034" { md = substr($0, 2); next }
     md == "U" { if (NF < 10) next; s = tolower($10); gsub(/[ \t]/, "", s); z = size_minutes($7)
       t = tolower($3); gsub(/[ \t]/, "", t); n++; id[n] = $1; sz[n] = z + 0; st[n] = s; kd[n] = t; next }
     md == "G" { if ($2 == "added") join[$1] = 1; next }
+    md == "T" { own[$1] = $3; next }
     md == "N" { if (NF) launch[$1] = $2; next }
     md == "L" { e = iso2epoch(norm($2)); if (e >= 0 && (!($1 in land) || e > land[$1])) land[$1] = e; next }
     END {
@@ -838,9 +838,9 @@ sitrep_work() {
         live += m
         if (st[i] == "landed") {
           ln++; lm += m
-          if ((r in launch) && (r in land) && land[r] >= launch[r]) {
-            tn++; to += (land[r] - launch[r]) / 60; ts += m
-            if (kd[i] == "build") { bn++; bo += (land[r] - launch[r]) / 60; bs += m }
+          if (r in own) {
+            tn++; to += own[r]; ts += m
+            if (kd[i] == "build") { bn++; bo += own[r]; bs += m }
           } else nolaunch++
           if ((r in launch) && (r in land) && land[r] >= launch[r]) { k++; ev[k] = launch[r] SUBSEP 1; k++; ev[k] = land[r] SUBSEP "-1" }
         } else {
@@ -881,13 +881,13 @@ sitrep_ledger_times() {
 # (`carry:<record>#<n>`, unsafe characters as `:`) from the review that registered its record, with no end here.
 sitrep_record_spans() {
   { _sitrep_reader && [ -f "$1" ] && [ ! -L "$1" ]; } || return 0
-  sitrep_facts "$1" proof finding waiver | awk -F'|' "$_READER_AWK"'
+  { proof_readings_derived "$1" 2>/dev/null; sitrep_facts "$1" finding; } | awk -F'|' "$_READER_AWK"'
     function ckey(id) { gsub(/[^A-Za-z0-9._-]/, ":", id); return "carry:" id }
     ev() == "proof" && line_kv("kind") == "review" {
       q = line_kv("question"); r = line_kv("result"); a = line_kv("at"); e = line_kv("evidence")
       if (e != "" && !(e in rat)) rat[e] = a
       if (q == "") next
-      if (r == "fail") { if (!(q in fail)) fail[q] = a } else delete fail[q]
+      if (r ~ /^(fail|unweighed)$/) { if (!(q in fail)) fail[q] = a } else delete fail[q]
       next }
     ev() == "finding" { f = line_kv("ref"); if (f != "") refs[f] = 1; next }
     ev() == "waiver" {
@@ -935,7 +935,7 @@ sitrep_waiting() {
       function want(k) { if (!(k in seen)) { seen[k] = 1; ord[++nk] = k } }
       function held(k,   x) {
         if (k in open) return open[k] != "nothing"
-        if (k ~ /^approve:step[0-9]+$/ || k == "approve:amend" || index(k, "gate:") == 1) return 1
+        if (k ~ /^approve:step[0-9]+([.]amend)?$/ || k == "approve:amend" || index(k, "gate:") == 1) return 1
         if (k ~ /^(waive|finding|carry|row|hold):/) return integ
         if (index(k, "approve:") == 1) return ("approval:" substr(k, 9)) in rd
         if (k ~ /^decide:D[0-9]+$/) return ("approval:" substr(k, 8)) in rd
@@ -1085,20 +1085,20 @@ sitrep_forecast_end() {
 }
 
 # sitrep_reviews <plan> <root> -> `<question><TAB><scope><TAB><result><TAB><at ISO or -><TAB><record><TAB><open>` per
-# review proof with a question and a record, a repeated record and result once; <open> its standing findings rated fix
-# or defer (lib/owed.sh `owed_findings_said`).
+# review proof with a question and a record, a repeated record and result once; <open> its standing findings not fixed
+# or waived (lib/owed.sh `owed_findings_said`).
 sitrep_reviews() {
   local plan="$1" root="$2" stand reads
   { [ -f "$plan" ] && [ ! -L "$plan" ] && _sitrep_reader; } || return 0
   stand=""; ! bionic_need owed.sh owed_findings_said || stand="$(owed_findings_said "$plan" "$root" 2>/dev/null)"
-  reads="$(_sitrep_ask "$plan" reader_q_reviews "$plan" | awk -F'|' "$(proof_fact_awk)"'
+  reads="$(proof_readings_derived "$plan" "$root" 2>/dev/null | awk -F'|' "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" && PROOF_EVIDENCE != "" && !((PROOF_EVIDENCE SUBSEP PROOF_RESULT) in seen) {
       seen[PROOF_EVIDENCE SUBSEP PROOF_RESULT] = 1; at = line_kv("at"); if (at == "") at = "-"
       printf "%s\t%s\t%s\t%s\t%s\n", PROOF_QUESTION, (PROOF_SCOPE == "") ? "-" : PROOF_SCOPE, PROOF_RESULT, at, PROOF_EVIDENCE
     }')"
   printf '%s\n' "$reads" | SITREP_STAND="$stand" awk -F'\t' '
     BEGIN { n = split(ENVIRON["SITREP_STAND"], L, "\n")
-      for (i = 1; i <= n; i++) if (split(L[i], f, " ") >= 4 && (f[4] == "fix" || f[4] == "defer")) { sub(/#[^#]*$/, "", f[1]); o[f[1]]++ } }
+      for (i = 1; i <= n; i++) if (split(L[i], f, " ") >= 4 && f[4] !~ /^(fixed|waived)$/) { sub(/#[^#]*$/, "", f[1]); o[f[1]]++ } }
     NF >= 5 { print $0 "\t" (o[$5] + 0) }'
 }
 
@@ -1113,6 +1113,8 @@ sitrep_holds() {
     decide:D[0-9]*) ids="$(decision_waiters "$plan" "${key#decide:}" "$root")" ;;
     approve:step[0-9]|approve:step[0-9][0-9]) printf 'step %s\n' "$(( ${key#approve:step} + 1 ))"; return 0 ;;
     approve:amend) printf 'the change to the plan\n'; return 0 ;;
+    approve:step1.amend) printf 'the change to the requirements\n'; return 0 ;;
+    approve:step2.amend) printf 'the change to the design\n'; return 0 ;;
     approve:*) ids="$(sitrep_approval_rows "$plan" "$rows" "${key#approve:}")" ;;
     waive:*|finding:*|row:*|hold:*)
       ids="$(printf '%s\n' "$rows" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = $3; gsub(/[ \t]/, "", k) }
@@ -1381,9 +1383,10 @@ SITREP_SIT
     fi
     el=$(( (now - appr_at) / 60 )); [ "$el" -ge 0 ] || el=0
     SG_C_EL="$(sitrep_dur "$el")"
-    [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(( (el * 200 + span) / (span * 2) ))%"
+    [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(sitrep_share "$el" "$span")"
   fi
-  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; SG_UNCHECKED="$(sitrep_unchecked_turns "$plan" "$appr_at")"; }
+  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; }
+  SG_TURN_ENDS="$(sitrep_turn_ends "$plan" "$now")"
   launches="$(sitrep_launches "$plan" "$root")"
   [ "$mode" != sheet ] || ! bionic_need units.sh units_growth || growth="$(units_growth "$plan" "$rows" 2>/dev/null)"
   wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches" "$growth")"
@@ -1391,7 +1394,7 @@ SITREP_SIT
   SG_W_PLANNED="$pn $(english_noun "$pn" task tasks), $pm min"
   SG_W_ADDED="$an $(english_noun "$an" task tasks), $am min"
   SG_W_DROPPED="$dn $(english_noun "$dn" task tasks), $dm min"
-  SG_W_SHARE="-"; [ "${live:-0}" -le 0 ] || SG_W_SHARE="$(( (lm * 200 + live) / (live * 2) ))%"
+  SG_W_SHARE="-"; [ "${live:-0}" -le 0 ] || SG_W_SHARE="$(sitrep_share "$lm" "$live")"
   SG_W_LANDED="$ln $(english_noun "$ln" task tasks), $lm of $live min, $SG_W_SHARE"
   SG_W_LEFT="$fn $(english_noun "$fn" task tasks), $fm min"
   if [ "$wmed" = - ]; then SG_W_WIDTH="not measured: no launch of this plan on the rosters"
@@ -1486,7 +1489,7 @@ SITREP_SIT
     read -r passed failed <<< "$(printf '%s\n' "$rv" | awk -F'\t' '
       function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
       NF >= 6 { k = $1 SUBSEP $2; a = norm($4); if (!(k in r) || a == "-" || t[k] == "-" || a >= t[k]) { r[k] = $3; t[k] = a } }
-      END { for (k in r) { if (r[k] == "pass" || r[k] == "flag") p++; else if (r[k] == "fail") f++ }; print p + 0, f + 0 }')"
+      END { for (k in r) { if (r[k] == "pass" || r[k] == "flag") p++; else if (r[k] ~ /^(fail|unweighed)$/) f++ }; print p + 0, f + 0 }')"
   fi
   while IFS='	' read -r q sc res at ev nf; do
     [ -n "$q" ] || continue
@@ -1554,7 +1557,7 @@ SITREP_RUNNING
   if [ "$SG_C_SHARE" != - ] && [ -n "$span" ] && [ "$span" -gt 0 ]; then
     wm="${SG_X_WAIT%% min*}"; case "$wm" in ''|*[!0-9]*) wm=0 ;; esac
     wm=$(( el - wm )); [ "$wm" -ge 0 ] || wm=0
-    SG_P_TIME="$(( (wm * 200 + span) / (span * 2) ))%"
+    SG_P_TIME="$(sitrep_share "$wm" "$span")"
   fi
   SG_X_FAILED="$(sitrep_red_count "$plan")"
   SG_PACE="$SG_P_WORK of the live work's sized minutes landed, in $SG_P_TIME of the forecast time"
@@ -1582,15 +1585,14 @@ SITREP_GOALS
   return 0
 }
 
-# sitrep_unchecked_turns <plan> <approval epoch> -> the reader's count of turn ends unchecked since it; `-` before it
-sitrep_unchecked_turns() {
-  local t l n=0
-  [ -n "$2" ] || { printf -- '-\n'; return 0; }
-  t="$(_proof_kept "$1" state)" || { printf 'unverified\n'; return 0; }
-  while IFS= read -r l; do
-    case "$l" in 'count|of=late.turn-end|'*'|after='*) n="${l##*|after=}"; n="${n%%|*}"; break ;; esac
-  done <<< "$t"
-  printf '%s\n' "$n"
+sitrep_share() { printf '%s%%' "$(( ($1 * 200 + $2) / ($2 * 2) ))"; }  # <part> <whole, not 0> -> the share, to the nearest percent
+
+# sitrep_turn_ends <plan> <now> -> `<k> of <n> (<share>%)`, the turn ends out of time; nothing while the log holds none
+sitrep_turn_ends() {
+  local r late all
+  r="$(reader_turn_ends "$1" "$2")" || { printf 'unverified\n'; return 0; }
+  read -r late all <<< "$r"
+  [ "${all:-0}" -eq 0 ] || printf '%s of %s (%s)\n' "$late" "$all" "$(sitrep_share "$late" "$all")"
 }
 
 # sitrep_ask_lines -> one `ask:` line per ask: `blocks=yes` only when it holds something and waits on the user;
@@ -1661,7 +1663,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   sitrep_m work.landed "$SG_W_LANDED" "the tasks landed" "count, sized minutes of the live work's sized minutes, % of them" "source: the rows with status landed"
   sitrep_m work.left "$SG_W_LEFT" "the tasks neither landed nor dropped" "count, sized minutes" "source: the remaining rows"
   sitrep_m work.width "$SG_W_WIDTH" "how many tasks ran at once, launch to landing or to now" "tasks, the median over the minutes any task ran and the peak" "source: the rosters' launches and the landing record's landed: lines"
-  sitrep_m work.task-time "$SG_W_TT" "the landed tasks' own time, launch to landing, against their size" "minutes against sized minutes" "source: the rosters' first launch of each row and the landing record's landed: lines"
+  sitrep_m work.task-time "$SG_W_TT" "the landed tasks' own time, each launch to its cancel or the first landing, against their size" "minutes against sized minutes" "source: the run's dispatch, cancel and published events, as past runs are timed"
   sitrep_m stops.since-approval "${SG_STOPS:-unverified} · target 1" "the rounds you answered since the approval" "count" "source: the run's register"
   sitrep_m pace.time-used "$SG_P_TIME" "the share of the forecast time the run used, the time since the approval less the minutes it waited on you" "% of clock.forecast" "source: clock.elapsed less the minutes in waste.waiting-on-you, over the forecast's hours"
   sitrep_m pace.work-landed "$SG_P_WORK" "the share of the live work landed, as in work.landed" "% of the live work's sized minutes" "source: work.landed"
@@ -1677,7 +1679,7 @@ sitrep_sheet() {  # [<root>] -> the sheet; with the root, this session's restart
   sitrep_m tests.cap "$SG_T_CAP" "the cap on tests as the release check printed it, and the head it ran at" "characters of tests, their ceiling, the room left" "source: the log of the newest release check, as the release approval quotes it"
   sitrep_m reviews "$SG_T_REVIEWS" "${SG_T_REVIEWS_WHAT:-the reviews, each question and scope once by its latest result}" "${SG_T_REVIEWS_UNIT:-count passed, failed, running}" "source: the review proofs and the review tasks in flight"
   sitrep_m findings.open "$SG_T_FINDINGS" "the review findings not yet closed" "count" "source: the review records"
-  sitrep_m turn-ends.unchecked "$SG_UNCHECKED" "the turn ends whose check ran out of time since the approval" "count" "source: the run's log"
+  sitrep_m "turn ends out of time" "${SG_TURN_ENDS:-none recorded}" "the ends of a turn whose checks never finished, late or killed, of all the run's" "count of count, share" "source: the run's log"
   sitrep_m waste.dropped "$SG_W_DROPPED" "the tasks dropped, as work.dropped" "count, sized minutes" "source: the rows with status dropped"
   sitrep_m waste.runs-discarded "$SG_X_RUNS" "the suite runs thrown away" "count of all suite runs" "source: the landing record and the gate"
   sitrep_m waste.ready-unstarted "$SG_X_IDLE" "the minutes a ready task sat while the machine had room" "minutes" "source: the fill record"
@@ -1704,9 +1706,9 @@ sitrep_false_none() {
   case "$3" in 'no task is open'*) printf "close.predicted's basis says no task is open while work.left is %s\n" "$1" ;; esac
 }
 
-# sitrep_status -> `<k> of <m> tasks · owed: <n> on you · <m> on events · close <time>`, then the queue when the
-# gather read one (`status` mode): the landings in progress and queued, and the last landed. An ask whose wait is not
-# read as an event is the user's.
+# sitrep_status -> `<k> of <m> tasks · owed: <n> on you · <m> on events · close <time>`, then `turn ends out of time: <k>
+# of <n> (<share>%)` when the log holds any, then the queue when the gather read one (`status` mode): the landings in
+# progress and queued, and the last landed. An ask whose wait is not read as an event is the user's.
 sitrep_status() {
   local on ev
   case "${SG_UNREAD:-}" in
@@ -1717,7 +1719,8 @@ sitrep_status() {
   read -r on ev <<SITREP_COUNT
 $(sitrep_owed_counts)
 SITREP_COUNT
-  printf '%s · owed: %s on you · %s on events · close %s%s\n' "$SG_TASKCOUNT" "$on" "$ev" "$SG_LINE_CLOSE" "${SG_QUEUE:+ · $SG_QUEUE}"
+  printf '%s · owed: %s on you · %s on events · close %s%s%s\n' "$SG_TASKCOUNT" "$on" "$ev" "$SG_LINE_CLOSE" \
+    "${SG_TURN_ENDS:+ · turn ends out of time: $SG_TURN_ENDS}" "${SG_QUEUE:+ · $SG_QUEUE}"
 }
 
 # sitrep_owed_counts -> `<on you> <on events>`, the one count the status line and the tick's rest read.
@@ -1795,7 +1798,7 @@ sitrep_tick_gather() {
 
 # sitrep_line_gather <plan> <root> -> SITREP_LINE_FACTS set in this shell, rc as sitrep_gather's `status`; inside a
 # held command one reading per fact state, keyed so an append moves it.
-SITREP_LINE_FACTS="SG_UNREAD SG_ASKS SG_TASKCOUNT SG_LINE_CLOSE SG_QUEUE"
+SITREP_LINE_FACTS="SG_UNREAD SG_ASKS SG_TASKCOUNT SG_LINE_CLOSE SG_TURN_ENDS SG_QUEUE"
 _sitrep_line_reading() {  # <plan> <root> -> the line's facts as assignments, from one gather
   local v
   sitrep_gather "$1" "$2" status || return
@@ -1803,7 +1806,7 @@ _sitrep_line_reading() {  # <plan> <root> -> the line's facts as assignments, fr
 }
 sitrep_line_gather() {
   local r
-  SG_UNREAD=yes; SG_ASKS=""; SG_QUEUE=""
+  SG_UNREAD=yes; SG_ASKS=""; SG_QUEUE=""; SG_TURN_ENDS=""
   { _sitrep_hold "$1" && _sitrep_facts_at "$1" && r="$(_proof_derive sitrep_line "$1"$'\t'"$2" _sitrep_line_reading "$1" "$2")"; } || return 2
   eval "$r"
 }
@@ -2142,7 +2145,7 @@ sitrep_tick_line() {
   decisions_no() { die "REFUSED — $1; nothing is written. Fix: $2"; }  # <what is wrong> <how to write it>
   # decisions_parts <D<n>> <round> <the put's form> <what is decided> <option recommended> [<part>=<words>]…
   # -> DP_OPTS the count of options, DP_ASKED the words; 1, the refusal said. A put holding `undo=` is one of the form
-  # without measures, put again from the log: it is held to the parts that form had.
+  # without measures, put again from the log: it is held to the parts that form had. DP_KEPT set marks words the log kept.
   decisions_parts() {
     local d="$1" round="$2" cmd="$3" title="$4" rec="$5" g k v i j cap holds facts=0 none="" changed="" patch="" seen=" " lacks="" max
     local old="" yn="" levels=0 m=0 need="title recommends principle facts option level measure why changed"
@@ -2176,6 +2179,8 @@ sitrep_tick_line() {
         decisions_no "$k holds a Markdown mark, which would break the frame" "say it in plain words, with no * \` ~ \\ _ link or <tag>, and no heading, quote or list mark at its start: $cmd"
         return 1
       fi
+      case "${DP_KEPT:-}$k:$v" in "fact "*:[[:upper:]]*)
+        decisions_no "$k opens on a capital letter, and it ends the sentence 'The answer changes if …'" "open it on a small letter: $cmd"; return 1 ;; esac
       case "$k:$v" in "measure "*:[Aa]' '[Yy][Ee][Ss]' '[Aa][Ll][Ss][Oo]' '[Gg][Rr][Aa][Nn][Tt][Ss])
         decisions_no "'$v' is the line the tool writes for what a yes grants" "give the measure another name: $cmd"; return 1 ;; esac
       i="$(bionic_chars "$v")"; [ "$i" -le "$cap" ] && continue
@@ -2222,7 +2227,7 @@ sitrep_tick_line() {
   # read, so the put names them), its wait line and grants, then an ask on the register; prints the frame last.
   # REFUSED (1), nothing written: a bad part, grant or number, no such row, a live writer and no row named.
   decisions_put() {  # <plan> <ledger> <D<n>|next> <title> <rows, space-separated> <grants, a line each> <option recommended> [<part>=<words>]…
-    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" gs="${6:-}" rec="${7:-}" round g wait r ids=" " h rows live none="" cmd ans="" i gl=""
+    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" gs="${6:-}" rec="${7:-}" round g wait r ids=" " h rows live none="" cmd ans="" i gl="" ov=""
     [ "$d" != next ] || d="$(decision_next "$plan" "$REPO_REAL")" || poker_unread "the numbers the run's log holds" "decisions with the same arguments" 1
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
@@ -2258,11 +2263,17 @@ sitrep_tick_line() {
         case ";$gl;" in *";$g:$i;"*) ;; *) gl="${gl:+$gl;}$g:$i" ;; esac
         continue
       fi
+      if [ -n "$h" ] && [ "${g#*=}" = release-over ]; then
+        [ -n "$ov" ] || ov="$(decisions_over_shown "$plan" "$REPO_REAL")" || {
+          die "REFUSED — no option can release over a bad result: $ov; nothing is written. Fix: put $d again once that has changed: $cmd"; exit 1; }
+        case ";$gl;" in *";$g:"*) ;; *) gl="${gl:+$gl;}$g:${ov%%$'\n'*}" ;; esac
+        continue
+      fi
       case "$g" in *'|'*|*';'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
-      case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
+      case "$h" in plan|release|release-over|step[0-3]|D[1-9]*) h="" ;; finding) case "$g" in *:fix|*:defer) decisions_cause_ok "$plan" "$d" "$g" "$gl" ;; *) h="" ;; esac ;; raise) decisions_raise_ok "$plan" "${g#*=raise:}" || h="" ;;
         *) case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac ;; esac
       if [ -z "$h" ]; then
-        die "REFUSED — --grants takes $gk=<approval a row reads>:<words>, $gk=raise:<allowance the plan states>:<number>, $gk=plan, no | ; or line break; nothing is written. Fix: --grants ${gk/<option>/1}=<approval>:<words>, in $cmd"
+        die "REFUSED — --grants takes $gk=<approval a row reads>:<words>, $gk=raise:<allowance the plan states>:<number>, $gk=plan, $gk=release-over, $gk=finding:<record>#<n>:<fix|defer>, no | ; or line break; nothing is written. Fix: --grants ${gk/<option>/1}=<approval>:<words>, in $cmd"
         exit 1
       fi
       if [ "$h" = size-room ] && ! sitrep_number "${g#*:}" "${g#*:}" >/dev/null; then
@@ -2271,6 +2282,8 @@ sitrep_tick_line() {
       fi
       gl="${gl:+$gl;}$g"
     done <<< "$gs"
+    case "$gl" in *=finding:*=release-over:*|*=release-over:*=finding:*)
+      die "REFUSED — a cause the person has yet to call is no result known yet, so $d cannot call it and release over bad results; nothing is written. Fix: put the cause first"; exit 1 ;; esac
     # a row's id is its `id` cell as `units_field_v` gives it: no second reading of the table
     rows="$(units_rows "$plan" 2>/dev/null)"
     while IFS= read -r r; do
@@ -2288,6 +2301,7 @@ sitrep_tick_line() {
       die "REFUSED — ${live//$'\n'/ } has a live writer and $d names no row it holds; nothing is written; needs: the orchestrator — its rows, or --holds none, in $cmd"
       exit 1
     fi
+    i=0; while IFS= read -r g; do i=$((i + 1)); [ "$i" -lt 2 ] || set -- "$@" "over$((i - 1))=$(log_text "$g")"; done <<< "$ov"
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
     # A put asks anew, so the approval the last answer wrote goes first: no task starts on it while the question is open.
     ! proof_approved "$plan" "$d" || proof_approval_cancel "$plan" "$d" by=orchestrator \
@@ -2302,6 +2316,33 @@ sitrep_tick_line() {
     ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
     echo; decision_frame "$led" "$d" "$plan"
     exit 0
+  }
+
+  # decisions_cause_ok <plan> <D<n>> <option>=finding:<record>#<n>:<fix|defer> <the grants before it> -> 0 when that
+  # option may call that cause: a registered review holds it, unfixed, and no other open decision asks it.
+  decisions_cause_ok() {
+    local id="${3#*=finding:}" w=""
+    id="${id%:*}"
+    if ! finding_read "$1" "$REPO_REAL" "$id"; then w="$FR_WHY"
+    elif [ "$FR_P" = asked ] && [ "$_PROOF_ASKED" != "$2" ]; then w="$id is asked as $_PROOF_ASKED: $(finding_decide "$id")"
+    elif ! w="$(proof_findings_standing "$1" "$REPO_REAL" 2>/dev/null)"; then w="$(bionic_unread "the causes that stand")"
+    else case $'\n'"$w" in *$'\n'"$id "*" fixed \""*) w="$id is fixed" ;; *) w="" ;; esac; fi
+    case ";$4;" in *";${3%:*}:fix;"*|*";${3%:*}:defer;"*) w="${w:-one option makes one call on $id}" ;; esac
+    [ -z "$w" ] || { die "REFUSED — $w; nothing is written. Fix: name a cause that stands, once an option, in $cmd"; exit 1; }
+  }
+
+  # decisions_over_shown <plan> <root> -> the working head and the sum of its bad results, `<head>:<sum>`, then each,
+  # `<ground> <words>`; 1 with why none can be released over, one still missing among them: a yes covers what is shown.
+  decisions_over_shown() {
+    local h l rc
+    h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || { echo "the working branch names no version"; return 1; }
+    l="$(release_grounds "$1" "$h" "$2" 2>/dev/null)"; rc=$?
+    case "$rc:"$'\n'"$l" in
+      1:*) echo "no bad result holds ${h:0:12}"; return 1 ;;
+      0:*$'\n'missing*) printf '%s has results missing: %s\n' "${h:0:12}" "$(sed -n $'s/^missing\t[^\t]*\t//p' <<< "$l" | paste -sd';' -)"; return 1 ;;
+      0:*) l="$(sed $'s/^red\t//; s/\t/ /' <<< "$l")"; rc="$(cksum <<< "$l")"; printf '%s:%s\n%s\n' "$h" "${rc%% *}" "$l" ;;
+      *) echo "what holds ${h:0:12} could not be read"; return 1 ;;
+    esac
   }
 
   # decisions_room <plan> <allowance> <to> -> in words, the room a grant moves: what it stands at, when the plan states
@@ -2325,17 +2366,20 @@ sitrep_tick_line() {
       v="${g#*=}"; printf '%s\t' "${g%%=*}"
       case "$v" in
         plan:*) printf '%s\n' "the plan's change" ;;
+        release-over:*) awk -F'|' -v h="${v:13:12}" "$_READER_AWK"'{ for (k = 1; (w = line_kv("over" k)) != ""; k++) { sub(/^[^ ]* /, "", w); s = s "; " w }
+          print "the release of " h " over: " substr(s, 3) }' <<< "$2" ;;
         raise:*) a="${v#raise:}"; decisions_room "$1" "${a%%:*}" "${a#*:}" ;;
         size-room:*) decisions_room "$1" size-room "${v#*:}" ;;
+        finding:*) FINDING_SAYS="${v#finding:}"; finding_says "$1" "$REPO_REAL" "${FINDING_SAYS%:*}" "${v##*:}"; printf '%s\n' "$FINDING_SAYS" ;;
         *) printf 'approval %s\n' "${v%%:*}" ;;
       esac
     done <<< "${gs//;/$'\n'}"
   }
   # decision_frame <ledger> <D<n>> <plan> [<line of parts>] -> the newest put of D<n>, or the parts given, as the
   # person reads it, formatted text with bold only on the path through it; 1 for a put with no options and no yes or
-  # no. DF_WAY the word its answer takes. A table compares and sentences explain: two or three
-  # options whose every cell holds 40 characters at most are a table, any other set a list. A put with no measures is
-  # a list, and its word on undoing reads as a cost.
+  # no. DF_WAY the word its answer takes. The choices come first and the recommendation follows them; a blank line
+  # stands between two groups and never inside one, so what is near belongs together. A surface may run the lines of a
+  # group on, so each sentence ends on its mark. A put with no measures is read too, its word on undoing as a cost.
   decision_frame() {
     local r="" l="${4:-}" more
     DF_WAY='<k>'
@@ -2348,37 +2392,27 @@ sitrep_tick_line() {
     case "$l" in *'|yes='*) DF_WAY='<yes|no>' ;; esac
     more="$(decisions_state "$3" "$1" | awk -F'\t' -v d="$2" '$3 == "open" && $1 != d { n = 1 } END { print n + 0 }')"
     GRANTED="$(decisions_granted "$3" "$l")" LC_ALL=C awk -F'|' -v d="$2" -v r="$r" -v more="$more" "$_READER_AWK"'
-      function cell(s) { gsub(/[\200-\277]/, "", s); if (length(s) > 40) wide = 1 }
+      function end(s) { return s (s ~ /[.?!]$/ ? "" : ".") }
       { p = "," line_kv("patch") ","
         while ((v = line_kv("opt" (n + 1))) != "") { n++; o[n] = v; mark[n] = index(p, "," n ",") ? " (a patch)" : "" }
         while ((v = line_kv("measure" (m + 1))) != "") { m++; name[m] = v; for (i = 1; i <= n; i++) a[i, m] = line_kv("answer" i "-" m) }
-        table = m > 0 && n >= 2 && n <= 3
         c = split(ENVIRON["GRANTED"], G, "\n")
         for (i = 1; i <= c; i++) if ((t = index(G[i], "\t")) > 0) { k = substr(G[i], 1, t - 1) + 0; w[k] = (k in w ? w[k] "; " : "") substr(G[i], t + 1); all = all (granted ? "; " : "") substr(G[i], t + 1); granted = 1 }
         if (granted) { m++; name[m] = "A yes also grants"; for (i = 1; i <= n; i++) a[i, m] = (i in w) ? w[i] : "nothing" }
-        for (i = 1; i <= n; i++) { cell(o[i]); for (j = 1; j <= m; j++) cell(a[i, j]) }
-        print "### " d " · " line_kv("title") "\n"
-        if ((u = line_kv("easy")) != "") u = "Easy to undo: " u
-        else if ((u = line_kv("never")) != "") u = "Cannot be undone: " u
-        else u = "Costly to undo: " line_kv("costly") line_kv("undo")
-        if (r > 1 && (v = line_kv("changed")) != "") u = u " · round " r ": " v
-        print u "\n"
-        if (line_kv("easy") == "" && (v = line_kv("principle")) != "") print v "\n"
-        if ((yes = line_kv("yes")) != "") {
-          no = line_kv("no"); sub(/[.]$/, "", yes); sub(/[.]$/, "", no)
-          print "Yes " yes ". No " no ".\n"
-          if (granted) print "A yes also grants " all ".\n"
-        } else if (table && !wide) {
-          h = "| |"; s = "|---|"; for (i = 1; i <= n; i++) { h = h " " i ". " o[i] mark[i] " |"; s = s "---|" }
-          print h "\n" s
-          for (j = 1; j <= m; j++) { h = "| " name[j] " |"; for (i = 1; i <= n; i++) h = h " " a[i, j] " |"; print h }
-        } else for (i = 1; i <= n; i++) { print i ". **" o[i] "**" mark[i]; for (j = 1; j <= m; j++) print "    - " name[j] ": " a[i, j] }
-        if (yes == "") print ""
-        for (i = 1; (v = line_kv("fact" i)) != ""; i++) { sub(/[.]$/, "", v); print "The answer changes if " v ".\n" }
-        print "**Recommended: " (yes == "" ? "option " : "") line_kv("rec") ".** " line_kv("why") "\n"
+        print "### " d " · " line_kv("title")
+        if ((yes = line_kv("yes")) != "") print "\n- **Yes:** " end(yes) "\n- **No:** " end(line_kv("no")) (granted ? "\n- A yes also grants: " end(all) : "")
+        for (i = 1; i <= n; i++) { print "\n**" i ". " o[i] "**" mark[i]; for (j = 1; j <= m; j++) print "- " name[j] ": " a[i, j] }
+        print "\n**Recommended: " (yes == "" ? "option " : "") line_kv("rec") ".** " end(line_kv("why")) "\n"
+        if ((u = line_kv("easy")) != "") print "Easy to undo: " end(u)
+        else if ((u = line_kv("never")) != "") print "Cannot be undone: " end(u)
+        else print "Costly to undo: " end(line_kv("costly") line_kv("undo"))
+        if (line_kv("easy") == "" && (v = line_kv("principle")) != "") print end(v)
+        if (line_kv("fact2") == "") { if ((v = line_kv("fact1")) != "") print "The answer changes if " end(v) }
+        else { print "The answer changes if:"; for (i = 1; (v = line_kv("fact" i)) != ""; i++) { sub(/[.]$/, "", v); print "- " v } }
+        if (r > 1 && (v = line_kv("changed")) != "") print "\nRound " r ": " end(v)
         q = more + 0 ? d ": " : ""
         for (i = 1; i <= n; i++) x = x (i == 1 ? "" : (i == n ? " or " : ", ")) "**" q i "**"
-        print "Reply " (yes == "" ? x : "**" q "yes** or **" q "no**") }' <<< "$l"
+        print "\nReply " (yes == "" ? x : "**" q "yes** or **" q "no**") }' <<< "$l"
   }
 
   # decisions_judge <plan> <root> <D<n>> <option> | <rule> own | <words> reframe -> 0 with its caller's led, reply, who,
@@ -2432,7 +2466,15 @@ sitrep_tick_line() {
       [ -n "$gn" ] || continue
       case "$gn" in plan:*) [ "$(decisions_plan_shown "$plan" "$root")" != "${gn#*:}" ] || continue
         die "REFUSED — the plan is not the text whose change $d was put with, so option $opt would adopt words the person was not shown; $d is not ruled. Fix: show the change, session-poker.sh plan-amend --why '<reason>', then session-poker.sh decisions put $d again"
-        return 1 ;; esac
+        return 1 ;;
+      release-over:*) st="$(decisions_over_shown "$plan" "$root")"
+        [ "release-over:${st%%$'\n'*}" = "$gn" ] || { die "REFUSED — the version or its bad results are not those $d was put with; $d is not ruled. Fix: session-poker.sh decisions put $d again"; return 1; }
+        st="over $d:${gn##*:}" ;;
+      finding:*) st="calls $d:${gn#*:}" ;; *) st="" ;; esac
+      if [ -n "$st" ]; then
+        acts_shown "$plan" "${st%% *}" "${st#* }" && continue
+        die "REFUSED — Claude Code's prompt did not show the person what this answer does, so no yes to it is known; $d is not ruled. Fix: type the ruling again, alone"; return 1
+      fi
       proof_room_standing "$plan" "${gn%%:*}"; [ $? -ne 1 ] || continue
       die "${PROOF_ROOM_WORDS:-REFUSED — the size room of the run could not be read.} $d is not ruled. Fix: answer otherwise, session-poker.sh decisions rule $d $way"
       return 1
@@ -2492,7 +2534,7 @@ sitrep_tick_line() {
       all="$all$g"$'\n'
     done
     # The first of two such grants written would refuse the second.
-    if g="$(cut -d: -f1 <<< "$all" | sort | uniq -d | /usr/bin/grep -xE 'size-room|plan')"; then
+    if g="$(cut -d: -f1 <<< "$all" | sort | uniq -d | /usr/bin/grep -xE 'size-room|plan|release-over')"; then
       die "REFUSED — two answers grant $g, which one can; nothing is written. Fix: answer one otherwise"
       return 1
     fi
@@ -2535,6 +2577,8 @@ sitrep_tick_line() {
     while IFS=$'\t' read -r g n; do
       [ -n "$g" ] || continue
       case "$g" in
+        release-over:*) DG_SAID="${DG_SAID:+$DG_SAID$'\n'}release over: each bad result shown is waived once this call returns" ;;
+        finding:*) DG_SAID="${DG_SAID:+$DG_SAID$'\n'}call: ${g#*:} stands once this call returns" ;;
         raise:*) a="${g#raise:}"; a="${a%%:*}"
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raise: $a to $n · via $3, asked as a raise is: bash ${HOOK_DIR}/session-poker.sh approve raise $a --to $n --adds 0" ;;
         plan:*) a="$(VERB=approve; AP_NAME=plan; AP_REPLY="$3: ${5#"$3: "}"; AP_WHY=""; AP_RAISE=""; AP_UNDO=""; AP_OPT=""; AP_NUM=""
@@ -2554,16 +2598,16 @@ sitrep_tick_line() {
   # decisions_again <plan> <ledger> <D<n>>: the newest put of D<n> put again, its parts as they were, so the decision
   # reads open as before its ruling.
   decisions_again() {
-    local l t="" h="" g="" r="" why="nothing: it is put again as it was"
+    local l t="" h="" g="" r="" why="nothing: it is put again as it was" DP_KEPT=yes
     local -a a=()
     while IFS= read -r l; do
       case "$l" in title=*) t="${l#*=}" ;; holds=*) h="${l#*=}" ;; grants=*) g="${l#*=}" ;; rec=*) r="${l#*=}" ;; ?*) a+=("$l") ;; esac
     done <<< "$(_sitrep_ledger_facts "$2" | awk -F'|' -v d="$3" "$_READER_AWK"'line_kv("d") == d && line_kv("verb") == "put" { l = $0 }
-      END { $0 = l; if (line_kv("opt1") line_kv("yes") != "") for (i = 2; i <= NF; i++) if ($i !~ /^(ev|entry|d|verb|by|wait|changed|at)=/) print $i }')"
+      END { $0 = l; if (line_kv("opt1") line_kv("yes") != "") for (i = 2; i <= NF; i++) if ($i !~ /^(ev|entry|d|verb|by|wait|changed|at|over[0-9]+)=/) print $i }')"
     [ -n "$t" ] || { die "REFUSED — no put of $(clean "$3") holds its parts, so it cannot be put again; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh ${DC_FORM/"<D<n>|next>"/$3}"; exit 1; }
     [ "$(decisions_rounds "$2" | awk -F'\t' -v d="$3" '$1 == d { print $3 }')" = open ] || why="its ruling is undone"
     # A plan's change adopted already is no option's to adopt.
-    g="$(printf '%s\n' "${g//;/$'\n'}" | sed 's/=plan:.*/=plan/')"
+    g="$(printf '%s\n' "${g//;/$'\n'}" | sed 's/=plan:.*/=plan/; s/=release-over:.*/=release-over/')"
     decisions_plan_shown "$1" "$REPO_REAL" >/dev/null || g="$(sed '/=plan$/d' <<< "$g")"
     decisions_put "$1" "$2" "$3" "$t" "${h:---holds none}" "$g" "$r" "${a[@]}" "changed=$why"
   }
