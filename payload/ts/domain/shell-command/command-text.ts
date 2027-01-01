@@ -260,6 +260,8 @@ function shellText(words: readonly Argument[], reads: Inputs): Handed | undefine
     const { value } = one;
     at += 1;
     if (value === "--" || value === "-") break;
+    // A `+` alone is an option that changes nothing.
+    if (value === "+") continue;
     if (value === "--version" || value === "--help") return undefined;
     if (/^(?:[-+][oO]|--rcfile|--init-file|--emulate)$/.test(value)) at += 1;
     else if (/^(?:-C|--command|--init-command)$/.test(value)) text = true;

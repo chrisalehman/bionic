@@ -62,8 +62,8 @@ function ofShell(words: readonly Argument[], run: RunCommand): CommandKind | nul
     const word = words[at];
     if (word === undefined) return null;
     if (word.is === "unread") return mayBeTest(word.word) ? "perhaps-test-run" : null;
-    // A `-` alone ends the options of a shell.
-    if (word.value === "-") continue;
+    // A `-` alone ends the options of a shell, and a `+` alone changes nothing.
+    if (/^[-+]$/.test(word.value)) continue;
     if (!/^[-+]./.test(word.value)) return ofScript(word.value, words.slice(at + 1).map(textOf), run);
     const read = optionsIn(word.value.replace(/^\+/, "-"), SHELL_OPTIONS);
     const names = read?.options.map(({ name }) => name) ?? [];

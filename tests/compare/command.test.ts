@@ -222,6 +222,8 @@ const PARTED = "the shell parts a word at the end of a line where a `\\` takes t
 const MISSED = "the shell misses what runs, by another name of an input, by what a whole group reads, or behind words of a program it does not know";
 /** The new code says all the shell says, and more: a line that names no command, or an option for one, is what the shell says where it missed one. */
 const isMissed = where(({ text, shell, own }) => FED.some((one) => one === text) && own.length >= shell.length && shell.every((line) => own.includes(line) || / none$|^--·/.test(line)));
+const LONE = "the shell takes a `-` or a `+` that stands alone for the script a shell is given";
+const isLone = where(({ text }) => /^bash [-+] /.test(text));
 const isPlus = where(({ text }) => /\bbash \+\w/.test(text));
 
 const CAUSES: readonly Cause[] = [
@@ -251,6 +253,7 @@ const CAUSES: readonly Cause[] = [
   { of: "places", name: "the shell gives up on a move the new code follows", shown: 31, without: ({ shell, own }) => ({ shell, own: own.map((line, at) => (/ moving$/.test(shell[at] ?? "") && / \//.test(line) ? shell[at] ?? "" : line)) }) },
   { of: "places", name: PERHAPS, shown: 4, without: certainly },
   { of: "places", name: PLUS, shown: 1, without: isPlus },
+  { of: "places", name: LONE, shown: 2, without: isLone },
   { of: "places", name: MISSED, shown: 2, without: isMissed },
 
   { of: "places", name: "the new code knows no folder where a way out was taken for certain", shown: 1, without: where(({ text, own }) => /(?:^|[;\n] ?)exit 1(?:\n| \|\| |; )/.test(text) && own.some((line) => line.endsWith(FAR))) },
@@ -258,6 +261,7 @@ const CAUSES: readonly Cause[] = [
   { of: "kinds", name: INNER, shown: 5, without: flatly },
   { of: "kinds", name: "of a text that is handed to a shell the shell names one kind alone", shown: 1, without: where(({ text, shell, own }) => /\bbash -c /.test(text) && shell.length === 1 && shell.every((kind) => own.includes(kind))) },
   { of: "kinds", name: PERHAPS, shown: 4, without: certainly },
+  { of: "kinds", name: LONE, shown: 2, without: isLone },
   { of: "kinds", name: PLUS, shown: 1, without: isPlus },
   { of: "kinds", name: "the shell takes `run.sh` for the runner of the tests in any folder, once one was changed", shown: 1, without: where(({ text, own }) => /\|\| bash run\.sh/.test(text) && !own.includes("suite")) },
   { of: "kinds", name: NOT_READ, shown: 1, without: where(isUnread) },

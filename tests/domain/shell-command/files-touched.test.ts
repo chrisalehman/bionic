@@ -371,7 +371,7 @@ const kind = (text: string): string => run(text).commands.map((one) => kindOf(on
 table("the kind of a command", kind, [
   ["the project's own test command", "just test --all; just test --all b; just test; just build; env A=1 just test --all", "test-run test-run - - test-run"],
   ["what the project says is heavy", "just bench; cargo fuzz run a; cargo fuzz; just benchmark", "check check - -"],
-  ["a test file, and the project's runner of them", "bash a.test.sh; bash tests/run.sh --only a.test.sh; ./a.test.sh; tests/run.sh; bash -x /p/tests/run.sh; bash test.sh; bash A.TEST.SH; bash -c a.test.sh; bash - a.test.sh; zsh --emulate sh a.test.sh", "test-run test-run test-run test-run test-run test-run test-run - - test-run test-run"],
+  ["a test file, and the project's runner of them", "bash a.test.sh; bash tests/run.sh --only a.test.sh; ./a.test.sh; tests/run.sh; bash -x /p/tests/run.sh; bash test.sh; bash A.TEST.SH; bash -c a.test.sh; bash - a.test.sh; bash + a.test.sh; zsh --emulate sh a.test.sh", "test-run test-run test-run test-run test-run test-run test-run - - test-run test-run test-run"],
   ["a runner of another folder", "bash run.sh; ./run.sh; bash other/run.sh; cd tests && bash run.sh; cd $X && bash run.sh", "- - - - test-run - test-run"],
   ["a runner of a folder a change of folder may have left it in", "cd /x || bash run.sh; cd /x/tests; bash run.sh", "- - - test-run"],
   ["a runner beside a change of folder that failed", "cd /x/tests || bash run.sh", "- -"],
