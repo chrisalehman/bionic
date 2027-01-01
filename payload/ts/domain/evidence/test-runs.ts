@@ -154,7 +154,7 @@ export type HeadState =
   | { readonly is: "run-elsewhere"; readonly run: FullTestRun }
   | { readonly is: "never-run" };
 /** Whether nothing more is owed of a full test run at the head. */
-export const isPassedOrReleasedOver = (state: HeadState): state is Extract<HeadState, { readonly is: "passed" | "released-over" }> => state.is === "passed" || state.is === "released-over";
+export const isPassedOrReleasedOver = (is: HeadState["is"]): is is "passed" | "released-over" => is === "passed" || is === "released-over";
 
 /**
  * Whether the head passes its tests, by what was said in the order of the record. The newest full test run of a commit of the branch

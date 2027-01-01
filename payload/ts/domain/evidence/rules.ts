@@ -614,7 +614,7 @@ const headPassesItsFullTestRun = refuses({
   override: "never",
   measuredAfresh: [],
   decide: ({ head, state }: TestedHead): HeadFacts | null => {
-    if (isPassedOrReleasedOver(state)) return null;
+    if (isPassedOrReleasedOver(state.is)) return null;
     return { head, why: state.is, ran: "run" in state ? state.run.commit : "", changed: state.is === "changed-since" ? state.changed : "" };
   },
 });

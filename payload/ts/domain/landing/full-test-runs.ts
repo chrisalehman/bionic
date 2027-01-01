@@ -3,7 +3,7 @@
 import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
-import { type CommitsSince, headState, type SaidOfHead } from "../evidence/test-runs.ts";
+import { type CommitsSince, headState, isPassedOrReleasedOver, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
 import { isBuilding } from "../plan/steps.ts";
 import type { FullTestRuns, Step } from "../plan/types.ts";
@@ -87,7 +87,7 @@ function dueOn(branch: FollowedBranch): FullTestRunDue {
   if (head === null) return { due: "not-known" };
   if (runsIn(said).some(([{ commit }]) => commit === head)) return { due: false, why: "ran-here" };
   const state = headState(said).is;
-  if (state === "passed" || state === "released-over") return { due: false, why: "no-landing-since" };
+  if (isPassedOrReleasedOver(state)) return { due: false, why: "no-landing-since" };
   if (!isBuilding(branch) || (setting.when === "end" && buildIsOpen)) return { due: false, why: "later" };
   const landed = landedSinceARun(branch);
   const isFull = landed !== null && landed >= (setting.when === "after-landings" ? setting.count : 1);
