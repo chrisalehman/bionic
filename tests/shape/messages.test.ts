@@ -43,6 +43,10 @@ export const g = (): string => WORDS.join(", ");
 export const h = (line: string, who: string, day: string): boolean => line === \`chosen by \${who} on \${day}\` || ("chosen by " + who + " on " + day) !== line;
 export const d = (one: string): string => \`is \${one === "of a few"}\`;
 export function e(): string { let text = "at"; text += " two places"; return text; }
+const typed = (folder: string, command: string): string => \`(cd \${folder} && \${[...[["A", folder], ["B", command], ["C", folder]].flatMap(([name, one]) => [\`\${name}=\${one}\`]), ...command.split(" ")].join(" ")})\`;
+export const i = (one: string, two: string, command: string): string => \`\${typed(one, command)} && \${typed(two, command)}\`;
+export const j = (one: string, two: string): string => [one, two, one, two, one].join(" ");
+export const k = (one: string, two: string): string => one + " " + two + ", " + one + " " + two;
 `,
     "payload/ts/events/a.ts": `import { late } from "../messages/a.ts";
 import type { Wording } from "../messages/wording.ts";
@@ -199,6 +203,9 @@ export function one(first: Wording, second: Wording): string { let text = ""; te
     ["a wording's maker by another name", "events/b.ts", 'import { wording } from "../messages/wording.ts";\nconst make = wording;\nexport const a = () => make("no");', MADE],
     ["a sentence of a piece an object works out", "domain/plan/a.ts", 'const own = { get end(): string { return "has no size"; } };\nexport const a = (task: string): string => `The task ${own.end}: ${task}`;', DECIDES],
     ["a sentence of a piece a function gives by another", "domain/plan/a.ts", 'const made = () => (): string => "has no size";\nexport const a = (task: string): string => `The task ${made()()}: ${task}`;', DECIDES],
+    ["a sentence of one word before its values", "domain/plan/a.ts", 'export const a = (one: string, two: string): string => `Task ${one} ${two} ${one}`;', DECIDES],
+    ["a sentence of one word after a row of values", "domain/plan/a.ts", 'export const a = (one: string, two: string): string => [one, two, one, two, "late"].join(" ");', DECIDES],
+    ["a sentence put together in two commands' place", "domain/plan/a.ts", 'const made = (task: string, all: readonly string[]): string => `(${task} ${["has", "no", ...all].join(" ")})`;\nexport const a = (one: string, two: string): string => `${made(one, [two])} && ${made(two, [one])}`;', DECIDES],
     ["what the adapter made of a wording, searched as an object works it out", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (one: Wording): boolean => { const own = { get text(): string { return `${one}.`; } }; return own.text.startsWith(\"late\"); };", READ],
     ["what the adapter made of a wording, searched by a function inside", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport const a = (one: Wording): (() => boolean) => { const text = `${one}.`; return () => text.startsWith(\"late\"); };", READ],
     ["what the adapter made of a wording, searched where it is taken out", "claude-code/b.ts", "import type { Wording } from \"../messages/wording.ts\";\nexport function a(one: Wording): boolean { const { text } = { text: `${one}.` }; return text.startsWith(\"late\"); }", READ],
