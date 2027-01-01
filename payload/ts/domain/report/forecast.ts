@@ -32,15 +32,12 @@ export function forecastOf(words: HeadValues["forecast"], tasks: readonly Task[]
  * itself waits for the merge comes after it.
  */
 function waitsWithTheChecks({ plan, next }: Pick<WaitingWork, "plan" | "next">): ReadonlyMap<TaskId, readonly TaskWait[]> {
-  const checks = [...plan.tasks.values()].filter(({ kind }) => kind === "walk" || kind === "verify").map(({ id }) => id);
   const before = new Map(next.map(({ task, waits }) => [task, new Set(waits.flatMap((wait) => behind(wait, plan.tasks.get(task))))]));
-  return new Map(next.map(({ task, waits }): readonly [TaskId, readonly TaskWait[]] => {
-    if (plan.tasks.get(task)?.kind !== "integrate") return [task, waits];
-    const tasks = checks.filter((check) => !reachedFrom(check, before).has(task));
-    // A later merge is asked with what was put before this one, so that two merges make no circle.
-    before.set(task, new Set([...(before.get(task) ?? []), ...tasks]));
-    return [task, [...waits, { for: "dependency", dependency: { on: "earlier-steps" }, tasks }]];
-  }));
+  const { checks = [], merges = [] } = Object.groupBy(plan.tasks.values(), ({ kind }) => (kind === "walk" || kind === "verify" ? "checks" : kind === "integrate" ? "merges" : "others"));
+  // Each is asked with what was put before a merge already, so that two merges make no circle.
+  for (const check of checks) for (const merge of merges) if (!reachedFrom(check.id, before).has(merge.id)) before.get(merge.id)?.add(check.id);
+  const isMerge = (task: TaskId): boolean => merges.some(({ id }) => id === task);
+  return new Map(next.map(({ task, waits }) => [task, isMerge(task) ? [...waits, { for: "dependency", dependency: { on: "earlier-steps" }, tasks: [...before.get(task) ?? []] }] : waits]));
 }
 
 /** The longest line of the tasks that have minutes left, which are the open ones. Of lines as long it is one. */

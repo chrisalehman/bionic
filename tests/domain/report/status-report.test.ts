@@ -206,7 +206,10 @@ describe("the end a run is expected at", () => {
   });
   test("puts two merges, each with a walk that waits for it, in one line and in no circle", () => {
     const rows: readonly Row[] = [["T1", 8, "integrate", "", "record/w/T1.md", "10m"], MERGE, ["T3", 5, "walk", "T1", "record/w/T3.md", "30m"], ["T4", 5, "walk", "T2", "record/w/T4.md", "40m"]];
-    expect(endOf(runOf(rows)).longestLine).toEqual(chain(100, T2, idOf("task", "T4"), T1, T3));
+    expect(endOf(runOf(rows)).longestLine).toEqual(chain(100, T1, T3, T2, idOf("task", "T4")));
+    // The walks are taken in the order of the table, so the first of them comes before the merge it does not wait for.
+    const turned = [rows[3], rows[2], rows[1], rows[0]].flatMap((row) => (row === undefined ? [] : [row]));
+    expect(endOf(runOf(turned)).longestLine).toEqual(chain(100, T2, idOf("task", "T4"), T1, T3));
   });
   test("takes from a task at work the time since its start, and leaves it the time to its next report", () => {
     const working = [after(90, started(T1))];
