@@ -1,68 +1,68 @@
 payload/scripts/lib/cmd-class.sh	1133	_cmd_class_awk	ec6a81ab29d7	refuses	no-rule the commands in a here-document are read, and the text itself is given as known only when it runs; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
-payload/scripts/lib/cmd-class.sh	1453	-	9e9f6a247c73	refuses	
+payload/scripts/lib/cmd-class.sh	1453	-	9e9f6a247c73	refuses	no-rule what a program does to files is known for a list of programs, and any other is given as not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1468	-	610ffbf46b9b	refuses	no-rule a defined function is given as a place that is not understood; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1469	-	9bc5376d77c8	refuses	difference 13
 payload/scripts/lib/cmd-class.sh	1470	-	c66b28a49b4f	refuses	no-rule a quote in a variable's other value is given as a place that is not understood; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1471	-	a0d268845645	refuses	difference 13
 payload/scripts/lib/cmd-class.sh	1472	-	266042c96074	refuses	difference 13
-payload/scripts/lib/cmd-class.sh	1526	-	75d31a0aaa6d	refuses	
-payload/scripts/lib/cmd-class.sh	1536	-	205aa1389956	refuses	
-payload/scripts/lib/cmd-class.sh	1542	-	880673e9b0bf	refuses	
-payload/scripts/lib/cmd-class.sh	1543	-	fd0c53b9b360	refuses	
-payload/scripts/lib/cmd-class.sh	1544	-	b04dd493ca59	refuses	
-payload/scripts/lib/cmd-class.sh	1551	-	abbb2fd29503	refuses	
-payload/scripts/lib/cmd-class.sh	1554	-	c3ccd573fe0b	refuses	
-payload/scripts/lib/cmd-class.sh	1556	-	16b505f7b587	refuses	
-payload/scripts/lib/cmd-class.sh	1558	-	20b03d7cbd2e	refuses	
-payload/scripts/lib/cmd-class.sh	1562	-	c3a4c108f217	refuses	
+payload/scripts/lib/cmd-class.sh	1526	-	75d31a0aaa6d	refuses	no-rule a path met after a copy or a move is given with the doubt that a link may stand there; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1536	-	205aa1389956	refuses	no-rule a relative path after a change of folder the text does not tell is given as one whose folder is not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1542	-	880673e9b0bf	refuses	no-rule a path that holds a variable or a pattern is given as known only when it runs, unless the text says what the variable is; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1543	-	fd0c53b9b360	refuses	difference 13
+payload/scripts/lib/cmd-class.sh	1544	-	b04dd493ca59	refuses	no-rule the folder a command starts in is one the caller must give, so a relative path is never without one; only a folder the text loses is given as not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1551	-	abbb2fd29503	refuses	no-rule after `popd` the folder is given as not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1554	-	c3ccd573fe0b	refuses	no-rule after `pushd` with no folder the folder is given as not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1556	-	16b505f7b587	refuses	no-rule after `cd -` the folder is given as not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1558	-	20b03d7cbd2e	refuses	no-rule after `cd` to what only the shell knows the folder is given as not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1562	-	c3a4c108f217	refuses	no-rule after two changes of folder that go up the folder is given as not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1573	-	e66860f4118c	refuses	difference 13
 payload/scripts/lib/cmd-class.sh	1575	-	22cdaea8daef	refuses	no-rule the third text handed on inside another is given as a place that is not understood; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
-payload/scripts/lib/cmd-class.sh	1662	-	742f0f5d19dd	refuses	
-payload/scripts/lib/cmd-class.sh	1663	-	88096724aa97	refuses	
-payload/scripts/lib/cmd-class.sh	1667	-	2082f04be1ee	refuses	
-payload/scripts/lib/cmd-class.sh	1669	-	36015ca8f18f	refuses	
-payload/scripts/lib/cmd-class.sh	1685	-	1840d8bb1928	refuses	
-payload/scripts/lib/cmd-class.sh	1686	-	412a0b62edda	refuses	
-payload/scripts/lib/cmd-class.sh	1690	-	aac114e6da02	refuses	
-payload/scripts/lib/cmd-class.sh	1733	-	fb6409268b3f	refuses	
+payload/scripts/lib/cmd-class.sh	1662	-	742f0f5d19dd	refuses	no-rule a setting given to git is given as an option with which it may do more; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1663	-	88096724aa97	refuses	no-rule another folder for the programs of git is given as an option with which it may do more; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1667	-	2082f04be1ee	refuses	no-rule a command of git's that is not known to read only is given as a program that is not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1669	-	36015ca8f18f	refuses	no-rule an output file of git's is given as an option with which it may do more; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1685	-	1840d8bb1928	refuses	difference 13
+payload/scripts/lib/cmd-class.sh	1686	-	412a0b62edda	refuses	no-rule a file that `find` writes is given as an option with which it may do more; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1690	-	aac114e6da02	refuses	no-rule an option by which `find` follows links is given as one with which it may do more; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1733	-	fb6409268b3f	refuses	difference 13
 payload/scripts/lib/cmd-class.sh	1754	-	b6ed87e4cf8e	refuses	no-rule the commands in a word are read, and the word is given as known only when it runs; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1757	-	20e3dd038397	refuses	difference 13
-payload/scripts/lib/cmd-class.sh	1771	-	2a463208e408	refuses	
+payload/scripts/lib/cmd-class.sh	1771	-	2a463208e408	refuses	no-rule a variable that says what runs, or where, is given as such; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1777	-	f2f491540a38	refuses	difference 13
 payload/scripts/lib/cmd-class.sh	1789	-	eb1cd16a13f3	refuses	no-rule a time that is no number is given as the program, which is then known only when it runs; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
-payload/scripts/lib/cmd-class.sh	1795	-	25904cbfe326	refuses	
-payload/scripts/lib/cmd-class.sh	1797	-	06a987d6ef32	refuses	
-payload/scripts/lib/cmd-class.sh	1820	-	af07c4dc9029	refuses	
-payload/scripts/lib/cmd-class.sh	1828	-	941b36c0e8cd	refuses	
-payload/scripts/lib/cmd-class.sh	1831	-	4b6e80382874	refuses	
-payload/scripts/lib/cmd-class.sh	1832	-	43ae84872e7c	refuses	
+payload/scripts/lib/cmd-class.sh	1795	-	25904cbfe326	refuses	difference 13
+payload/scripts/lib/cmd-class.sh	1797	-	06a987d6ef32	refuses	no-rule a file to read that only the shell knows is given as known only when it runs; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1820	-	af07c4dc9029	refuses	no-rule words with which `date` may set the clock are given as ones with which it may do more; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1828	-	941b36c0e8cd	refuses	no-rule a link that is made is given as a write of its own, and as the doubt that a path may lead elsewhere; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1831	-	4b6e80382874	refuses	no-rule a script that `sed` takes from a file is given as an option with which it may do more; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1832	-	43ae84872e7c	refuses	no-rule a file that a script of `sed` writes or reads is named, and a script that may run a program is given as one with which it may do more; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1839	-	78fb8bed4de0	refuses	difference 13
-payload/scripts/lib/cmd-class.sh	1840	-	9b640f2919d9	refuses	
+payload/scripts/lib/cmd-class.sh	1840	-	9b640f2919d9	refuses	no-rule the lines of a file that are run are given as such; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1841	-	a3ef83d0a531	refuses	no-rule the words xargs adds are given as known only when it runs; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
-payload/scripts/lib/cmd-class.sh	1843	-	166e90556c03	refuses	
-payload/scripts/lib/cmd-class.sh	1845	-	e93bbd70dfbe	refuses	
-payload/scripts/lib/git-argv.sh	843	-	9184c65c5843	refuses	
-payload/scripts/lib/placement.sh	30	cmd_place	f37cbb743dcf	refuses	
-payload/scripts/lib/walls.sh	410	_eg_git_only	9ce28aab2150	refuses	
-payload/scripts/lib/walls.sh	415	_eg_git_only	7e42bd76c7d4	refuses	
-payload/scripts/lib/walls.sh	416	_eg_git_only	9ef33a7230a5	refuses	
-payload/scripts/lib/walls.sh	419	_eg_git_only	ac6bd2f0cc9a	refuses	
-payload/scripts/lib/walls.sh	424	_eg_git_only	e544d3fabbf7	refuses	
-payload/scripts/lib/walls.sh	425	_eg_git_only	88aeb60a4724	refuses	
-payload/scripts/lib/walls.sh	443	_eg_placed	9b87495a0be1	refuses	
-payload/scripts/lib/walls.sh	448	_eg_placed	ba54afb600a2	refuses	
-payload/scripts/lib/walls.sh	453	_eg_placed	bb76121684da	refuses	
-payload/scripts/lib/walls.sh	456	_eg_placed	0fa4b079c940	refuses	
-payload/scripts/lib/walls.sh	458	_eg_placed	9545d2566a77	refuses	
-payload/scripts/lib/walls.sh	459	_eg_placed	2254aeaa586f	refuses	
-payload/scripts/lib/walls.sh	474	eg_commit_outside_root	cc3e2d1ac1ba	refuses	
-payload/scripts/lib/walls.sh	2983	place_moving_line	ead08e06c98b	refuses	
-payload/scripts/lib/walls.sh	2989	place_moving_line	5944096e4beb	refuses	
-payload/scripts/lib/walls.sh	2992	place_moving_line	29c70ed27039	refuses	
-payload/scripts/lib/walls.sh	3009	_bsg_git_relocates	73047205d669	refuses	
-payload/scripts/lib/walls.sh	3018	_bsg_git_relocates	bf9750f086aa	refuses	
-payload/scripts/lib/walls.sh	3030	_bsg_git_relocates	9aebc32a736d	refuses	
-payload/scripts/lib/walls.sh	3063	_bsg_commit_outside	fb76908d868e	refuses	
-payload/scripts/lib/walls.sh	3070	_bsg_commit_outside	407e3d494b66	refuses	
-payload/scripts/lib/walls.sh	3076	_bsg_commit_outside	34002a8e586d	refuses	
-payload/scripts/lib/walls.sh	3083	_bsg_commit_outside	3f1a813ed40a	refuses	
+payload/scripts/lib/cmd-class.sh	1843	-	166e90556c03	refuses	no-rule a program that runs a text in another language is given as not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1845	-	e93bbd70dfbe	refuses	no-rule a program of no list is given as not known; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/git-argv.sh	843	-	9184c65c5843	refuses	no-rule what a push may send beside what it names is given as `more`; the reader refuses nothing; the permissions' table of actions says what is asked for it
+payload/scripts/lib/placement.sh	30	cmd_place	f37cbb743dcf	refuses	no-rule the folder a command starts in is one the caller must give, and a whole path; the event holds it
+payload/scripts/lib/walls.sh	410	_eg_git_only	9ce28aab2150	refuses	no-rule a commit in a subshell, a group or quotes is read like any other, with the folders it may run in; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	415	_eg_git_only	7e42bd76c7d4	refuses	no-rule the text a shell is handed is read, so a commit in it is given with the folders it may run in; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	416	_eg_git_only	9ef33a7230a5	refuses	no-rule a name that `printf` gives a value counts as set, and one that names a repository is told of every command of git's; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	419	_eg_git_only	ac6bd2f0cc9a	refuses	no-rule each setting given to git is listed with the command of git's; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	424	_eg_git_only	e544d3fabbf7	refuses	no-rule a word of `git add` that only the shell knows is given as such among what the commit takes in; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	425	_eg_git_only	88aeb60a4724	refuses	no-rule every other program in the text stands beside the commit, and one that is not known is a doubt about files; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	443	_eg_placed	9b87495a0be1	refuses	no-rule that the text names a repository is given with the command of git's; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	448	_eg_placed	ba54afb600a2	refuses	no-rule the folder git works in is given as it was named, a folder within `.git` too; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	453	_eg_placed	bb76121684da	refuses	no-rule each folder git is told to go to is followed from the last, and the one it ends in is given; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	456	_eg_placed	0fa4b079c940	refuses	no-rule a relative folder that git is told to go to is followed from the one the command runs in; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	458	_eg_placed	9545d2566a77	refuses	no-rule the folder `env` starts git in is followed, and the one it ends in is given; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	459	_eg_placed	2254aeaa586f	refuses	no-rule a folder that the text does not tell is given as none; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	474	eg_commit_outside_root	cc3e2d1ac1ba	refuses	no-rule every commit of a text is given, each with its own folders; the reader gives it as a value and refuses nothing; whether a commit may go by is for the rules on a step's evidence to say
+payload/scripts/lib/walls.sh	2983	place_moving_line	ead08e06c98b	refuses	no-rule a folder that the text does not tell is given as none; the reader gives it as a value and refuses nothing; the rule of the agents' module no-commit-by-read-only-agent refuses the commit
+payload/scripts/lib/walls.sh	2989	place_moving_line	5944096e4beb	refuses	no-rule each folder a commit may run in is given, and the one that is meant; the reader gives it as a value and refuses nothing; the rule of the agents' module no-commit-by-read-only-agent refuses the commit
+payload/scripts/lib/walls.sh	2992	place_moving_line	29c70ed27039	refuses	no-rule each folder a commit may run in is given, and the one that is meant; the reader gives it as a value and refuses nothing; the rule of the agents' module no-commit-by-read-only-agent refuses the commit
+payload/scripts/lib/walls.sh	3009	_bsg_git_relocates	73047205d669	refuses	no-rule that a variable names a repository is given with the command of git's; the reader gives it as a value and refuses nothing; the rule of the agents' module no-commit-by-read-only-agent refuses the commit
+payload/scripts/lib/walls.sh	3018	_bsg_git_relocates	bf9750f086aa	refuses	no-rule the folder `env` starts git in is followed, and the one it ends in is given; the reader gives it as a value and refuses nothing; the rule of the agents' module no-commit-by-read-only-agent refuses the commit
+payload/scripts/lib/walls.sh	3030	_bsg_git_relocates	9aebc32a736d	refuses	no-rule the folder git is told to go to is followed, and that an option names a repository is given; the reader gives it as a value and refuses nothing; the rule of the agents' module no-commit-by-read-only-agent refuses the commit
+payload/scripts/lib/walls.sh	3063	_bsg_commit_outside	fb76908d868e	refuses	no-rule each commit has the folders it runs in itself, and where the text ends plays no part; the reader gives it as a value and refuses nothing; the rule of the agents' module no-commit-by-read-only-agent refuses the commit
+payload/scripts/lib/walls.sh	3070	_bsg_commit_outside	407e3d494b66	refuses	no-rule each folder a commit may run in is given, and whether it is in the project is the caller's to find out; the reader gives it as a value and refuses nothing; the rule of the agents' module no-commit-by-read-only-agent refuses the commit
+payload/scripts/lib/walls.sh	3076	_bsg_commit_outside	34002a8e586d	refuses	no-rule each folder a commit may run in is given, and which worktrees there are is the caller's to find out; the reader gives it as a value and refuses nothing; the rule of the agents' module no-commit-by-read-only-agent refuses the commit
+payload/scripts/lib/walls.sh	3083	_bsg_commit_outside	3f1a813ed40a	refuses	no-rule each folder a commit may run in is given, and whether a worktree of the project is there is the caller's to find out; the reader gives it as a value and refuses nothing; the rule of the agents' module no-commit-by-read-only-agent refuses the commit
