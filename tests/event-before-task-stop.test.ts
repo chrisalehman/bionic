@@ -282,6 +282,12 @@ describe("what cannot be read", () => {
     expect(came(await ask())).toEqual(BLOCKED);
     chmodSync(sessions, 0o700);
   });
+  test("a conversation that ends in the middle of a letter tells of the shell commands before it", async () => {
+    const made = more("925", { target: "xq7mkd925" });
+    const { transcript } = layOut(one, made);
+    writeFileSync(transcript, Buffer.concat([Buffer.from(conversation(["xq7mkd925"])), Buffer.from("é").subarray(0, 1)]));
+    expect(told(await stop(made, { transcript_path: transcript }))).toEqual(PASSED);
+  });
   test("a conversation that is not there, may not be read, is no file or is a link tells of no shell command", async () => {
     const made = more("924", { target: "xq7mkd924", background: ["xq7mkd924"] });
     const { transcript } = layOut(one, made);
@@ -306,9 +312,8 @@ describe("a late answer", () => {
       const timed: Clock = { ...clock, passed: () => 0, after: (_, work) => { if (isLate) queueMicrotask(work); return () => {}; } };
       return (await answerEntrance({ tool: "before-task-stop", arguments: handedOver("before-task-stop", sent), id: null }, HANDLERS, { clock: timed, store }, new AbortController().signal))?.text ?? "";
     };
-    expect(JSON.parse(await answer(true))).toMatchObject({
-      hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: wordingOfMessage({ message: "event-late", facts: { seconds: deadlineOf("before-task-stop") } }) },
-    });
+    const { hookSpecificOutput: refused } = JSON.parse(await answer(true)) as { readonly hookSpecificOutput: unknown };
+    expect(refused).toMatchObject({ permissionDecision: "deny", permissionDecisionReason: wordingOfMessage({ message: "event-late", facts: { seconds: deadlineOf("before-task-stop") } }) });
     // The handler goes on reading after it was given up. What it would still change, it has changed by then.
     await Bun.sleep(500);
     expect(existsSync(used)).toBe(false);

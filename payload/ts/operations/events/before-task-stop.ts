@@ -43,9 +43,9 @@ export async function beforeStop({ session, toolCall, transcript, taskStop: { ta
 }
 
 /**
- * The target alone where the conversation tells of a shell command in the background with that id, and otherwise none. The bytes are
- * searched as they stand, since a conversation can be long and the answer is waited for. One that cannot be read tells of none, and
- * the stop is then refused.
+ * The target alone where the conversation tells of a shell command in the background with that id, and otherwise none. The harness may
+ * be writing to the conversation, so a letter cut short at its end makes none of the rest unreadable. One that cannot be read tells of
+ * none, and the stop is then refused.
  */
 async function shellCommandNamed(target: string | null, transcript: string | null): Promise<ReadonlySet<string>> {
   const none: ReadonlySet<string> = new Set();
@@ -54,5 +54,5 @@ async function shellCommandNamed(target: string | null, transcript: string | nul
   if (!there.ok || there.value?.isFile() !== true) return none;
   const bytes = await readBytes(transcript);
   if (!bytes.ok || bytes.value === null) return none;
-  return Buffer.from(bytes.value.buffer, bytes.value.byteOffset, bytes.value.byteLength).includes(`"backgroundTaskId":${JSON.stringify(target)}`) ? new Set([target]) : none;
+  return new TextDecoder().decode(bytes.value).includes(`"backgroundTaskId":${JSON.stringify(target)}`) ? new Set([target]) : none;
 }
