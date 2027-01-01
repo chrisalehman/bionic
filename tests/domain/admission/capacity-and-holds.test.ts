@@ -153,23 +153,23 @@ describe("cores-for-a-writing-agent", () => {
 
 // ---- one more writing agent
 
-const writers = (other: Partial<Parameters<typeof writingAgentsThatFit.decide>[0]> = {}) => ({ machine: machine(), needs: 2, testsWaited: 0, testsRan: 0, atWork: ["w-T1"], ...other });
+const oneMore = (other: Partial<Parameters<typeof writingAgentsThatFit.decide>[0]> = {}) => ({ machine: machine(), needs: 2, testsWaited: 0, testsRan: 0, atWork: ["w-T1"], ...other });
 describe("writing-agents-that-fit", () => {
   tried.add(writingAgentsThatFit.name);
-  const cases: readonly (readonly [string, ReturnType<typeof writers>, number])[] = [
-    ["as many as the free cores hold", writers(), 4],
-    ["less what is promised to work that may not show yet", writers({ machine: machine({ promised: 3 }) }), 2],
-    ["one where the free cores are just what it needs", writers({ needs: 8.72 }), 1],
-    ["three where three tenths of a core are free and each needs one", writers({ machine: machine(load(13.42, 40)), needs: 0.1 }), 3],
-    ["none where the memory in use is over the share", writers({ machine: machine(load(5, 93)) }), 0],
-    ["none while the tests in line have waited longer than those at work have run", writers({ testsWaited: 10, testsRan: 9 }), 0],
-    ["as many as fit where both are as long", writers({ testsWaited: 9, testsRan: 9 }), 4],
-    ["one where the cores could not be read and nothing is let in", writers({ machine: machine(load(null, 40)) }), 1],
-    ["none where they could not be read and something is", writers({ machine: machine({ ...load(null, 40), promised: 1 }) }), 0],
-    ["one where the memory could not be read and nothing is let in", writers({ machine: machine(load(5, null)) }), 1],
-    ["none where it could not be read and the cores are in use", writers({ machine: machine(load(13, null)) }), 0],
-    ["none where it could not be read and something is let in", writers({ machine: machine({ ...load(5, null), promised: 1 }) }), 0],
-    ["one where the machine is full and no writing agent is at work", writers({ machine: machine(load(16, 40)), atWork: [] }), 1],
+  const cases: readonly (readonly [string, ReturnType<typeof oneMore>, number])[] = [
+    ["as many as the free cores hold", oneMore(), 4],
+    ["less what is promised to work that may not show yet", oneMore({ machine: machine({ promised: 3 }) }), 2],
+    ["one where the free cores are just what it needs", oneMore({ needs: 8.72 }), 1],
+    ["three where three tenths of a core are free and each needs one", oneMore({ machine: machine(load(13.42, 40)), needs: 0.1 }), 3],
+    ["none where the memory in use is over the share", oneMore({ machine: machine(load(5, 93)) }), 0],
+    ["none while the tests in line have waited longer than those at work have run", oneMore({ testsWaited: 10, testsRan: 9 }), 0],
+    ["as many as fit where both are as long", oneMore({ testsWaited: 9, testsRan: 9 }), 4],
+    ["one where the cores could not be read and nothing is let in", oneMore({ machine: machine(load(null, 40)) }), 1],
+    ["none where they could not be read and something is", oneMore({ machine: machine({ ...load(null, 40), promised: 1 }) }), 0],
+    ["one where the memory could not be read and nothing is let in", oneMore({ machine: machine(load(5, null)) }), 1],
+    ["none where it could not be read and the cores are in use", oneMore({ machine: machine(load(13, null)) }), 0],
+    ["none where it could not be read and something is let in", oneMore({ machine: machine({ ...load(5, null), promised: 1 }) }), 0],
+    ["one where the machine is full and no writing agent is at work", oneMore({ machine: machine(load(16, 40)), atWork: [] }), 1],
   ];
   for (const [what, asked, expected] of cases) test(what, () => expect(writingAgentsThatFit.decide(asked)).toBe(expected));
 });
@@ -177,14 +177,14 @@ describe("writing-agents-that-fit", () => {
 const full = { needs: 2, free: 0.72, inUse: 13, cores: 16, keptBack: 2.28, promised: 0, memory: 40, share: 92, waited: 0, ran: 0, atWork: ["w-T1"] };
 rule(noWritingAgentWithoutRoom, wordings["no-writing-agent-without-room"],
   [
-    ["an agent for which there are too few cores", writers({ machine: machine(load(13, 40)) }), { why: "cores", ...full }, ["13 of 16 cores", "0.72", "2.28 kept back", "w-T1"]],
-    ["one while the memory is over the share", writers({ machine: machine(load(5, 95)) }), { why: "memory", ...full, free: 8.72, inUse: 5, memory: 95 }, ["95%", "92%"]],
-    ["one while the tests wait longer than they run", writers({ testsWaited: 40, testsRan: 7 }), { why: "tests-wait", ...full, free: 8.72, inUse: 5, waited: 40, ran: 7 }, ["40 seconds", "7"]],
-    ["one where the machine could not be measured", writers({ machine: machine({ ...load(null, null), promised: 1 }) }), { why: "not-measured", ...full, free: 0, inUse: 0, memory: 0, promised: 1 }, ["could not be measured"]],
+    ["an agent for which there are too few cores", oneMore({ machine: machine(load(13, 40)) }), { why: "cores", ...full }, ["13 of 16 cores", "0.72", "2.28 kept back", "w-T1"]],
+    ["one while the memory is over the share", oneMore({ machine: machine(load(5, 95)) }), { why: "memory", ...full, free: 8.72, inUse: 5, memory: 95 }, ["95%", "92%"]],
+    ["one while the tests wait longer than they run", oneMore({ testsWaited: 40, testsRan: 7 }), { why: "tests-wait", ...full, free: 8.72, inUse: 5, waited: 40, ran: 7 }, ["40 seconds", "7"]],
+    ["one where the machine could not be measured", oneMore({ machine: machine({ ...load(null, null), promised: 1 }) }), { why: "not-measured", ...full, free: 0, inUse: 0, memory: 0, promised: 1 }, ["could not be measured"]],
   ],
   [
-    ["an agent that fits", writers()],
-    ["the one writing agent of a run on a full machine", writers({ machine: machine(load(16, 95)), atWork: [] })],
+    ["an agent that fits", oneMore()],
+    ["the one writing agent of a run on a full machine", oneMore({ machine: machine(load(16, 95)), atWork: [] })],
   ]);
 
 // ---- a heavy command held for room
@@ -226,6 +226,7 @@ describe("the heavy commands of a text", () => {
     ["bash -x tests/a.test.sh b.test.sh", [{ key: "a.test.sh", kind: "test-run", whole: false }]],
     ["cd tests && ./run.sh", [{ key: "./run.sh", kind: "test-run", whole: true }]],
     ["cd tests && bash run.sh --only a.test.sh", [{ key: "bash run.sh --only a.test.sh", kind: "test-run", whole: false }]],
+    ["scripts/run.sh", [{ key: "scripts/run.sh", kind: "check", whole: false }], { ...NONE, "heavy-commands": ["scripts/run.sh"] }],
     ["shellcheck tests/a.test.sh", [{ key: "shellcheck tests/a.test.sh", kind: "check", whole: false }], { ...NONE, "heavy-commands": ["shellcheck"] }],
     ["CI=1 npm test", [{ key: "npm test", kind: "test-run", whole: true }], { ...NONE, "test-command": "npm  test" }],
     ["npm test -- a", [{ key: "npm test -- a", kind: "test-run", whole: false }], { ...NONE, "test-command": "npm test" }],

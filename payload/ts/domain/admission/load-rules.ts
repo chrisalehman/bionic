@@ -1,7 +1,7 @@
 // The rules on what the machine has room for, what work is promised of it, and heavy commands: which are an agent's to run, how they are
 // run, and how long one is held for room. Each refusal is a rule of its own, so that what stands in the way is said by name.
 import { chooses, refuses, tells } from "../../core/rule.ts";
-import { secondsOf, type Timestamp, timestampAt } from "../../core/time.ts";
+import { later, type Timestamp } from "../../core/time.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
 import type { Role } from "../agents/types.ts";
 import { kindsIn, weightOf } from "../shell-command/kinds.ts";
@@ -93,8 +93,7 @@ function answerOf({ admitted, refusedUntil, heldSeconds, holdSeconds, now }: Hel
   if (refusedUntil !== null && now < refusedUntil) return { answer: "no-room", tryAgainAt: refusedUntil };
   if (admitted !== null) return { answer: "admitted", request: admitted };
   if (heldSeconds < holdSeconds) return { answer: "wait" };
-  const next = timestampAt(secondsOf(now) + TRY_AGAIN_SECONDS);
-  return { answer: "no-room", tryAgainAt: next.ok ? next.value : now };
+  return { answer: "no-room", tryAgainAt: later(now, TRY_AGAIN_SECONDS) };
 }
 export const heavyCommandIsHeld = chooses({
   name: "heavy-command-is-held",
