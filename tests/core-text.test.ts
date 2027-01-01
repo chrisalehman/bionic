@@ -38,6 +38,9 @@ describe("MASKED", () => {
     ["after an option, with =", `deploy --token=${PLAIN} --to live`, "deploy --token=[masked] --to live"],
     ["after --password", `login --password ${PLAIN} --user me`, "login --password [masked] --user me"],
     ["after an option of a longer name", `app --client-secret '${PLAIN} x' run`, "app --client-secret [masked] run"],
+    ["after an option for a secret key", `app --secret-key ${PLAIN} run`, "app --secret-key [masked] run"],
+    ["after an option with capitals", `app --clientSecret ${PLAIN} run`, "app --clientSecret [masked] run"],
+    ["after an option for a passphrase", `app --passphrase ${PLAIN} run`, "app --passphrase [masked] run"],
     ["after an option, on the next line", `login --password \\\n  ${PLAIN} now`, "login --password \\\n  [masked] now"],
     ["an option's value of several quotings", `login --password ab"${PLAIN} c"'d e' now`, "login --password [masked] now"],
     ["an authorization header", `curl -H "Authorization: token ${PLAIN}" https://example.test/a`, "curl -H \"Authorization: [masked]\" https://example.test/a"],
@@ -56,14 +59,17 @@ describe("MASKED", () => {
     ["an assignment of several quotings", `API_TOKEN=ab"${PLAIN} c" deploy`, "API_TOKEN=[masked] deploy"],
     ["an assignment whose value holds a mark of the shell", `PGPASSWORD='a;${PLAIN}' psql`, "PGPASSWORD=[masked] psql"],
     ["an assignment to a key", `SIGNING_KEY=${PLAIN} sign`, "SIGNING_KEY=[masked] sign"],
+    ["an assignment to a key, of several quotings", `SIGNING_KEY=ab"${PLAIN} c" sign`, "SIGNING_KEY=[masked] sign"],
     ["an assignment to a password by its short name", `MYSQL_PWD=${PLAIN} mysql`, "MYSQL_PWD=[masked] mysql"],
     ["an assignment from a command", `GH_TOKEN=$(echo ${PLAIN}) gh pr list`, "GH_TOKEN=[masked] gh pr list"],
     ["an export", `export DB_PASSWORD="${PLAIN} x"; run`, "export DB_PASSWORD=[masked]; run"],
     ["the query of an address", `curl "https://example.test/a?page=2&access_token=${PLAIN}&b=1"`, "curl \"https://example.test/a?page=2&access_token=[masked]&b=1\""],
+    ["a credential in the query of an address", `curl 'https://example.test/a?authorization=${PLAIN}&b=1'`, "curl 'https://example.test/a?authorization=[masked]&b=1'"],
     ["a key in the query of an address", `curl 'https://example.test/a?key=${PLAIN}&b=1'`, "curl 'https://example.test/a?key=[masked]&b=1'"],
     ["a signature in the query of an address", `curl 'https://example.test/a?X-Amz-Signature=${PLAIN}&b=1'`, "curl 'https://example.test/a?X-Amz-Signature=[masked]&b=1'"],
     ["a member of a JSON text", `curl -d '{"token":"${PLAIN} x","b":1}' https://example.test/a`, "curl -d '{\"token\":[masked],\"b\":1}' https://example.test/a"],
     ["a member of a JSON text with its quotes escaped", `curl -d "{\\"password\\": \\"${PLAIN} x\\", \\"b\\": 1}"`, "curl -d \"{\\\"password\\\": [masked], \\\"b\\\": 1}\""],
+    ["a member of a JSON text that is a key", `curl -d '{"SIGNING_KEY": "${PLAIN}"}'`, "curl -d '{\"SIGNING_KEY\": [masked]}'"],
     ["a line of a here-document, after an apostrophe", `cat > a.env <<END\n# don't\nAPI_TOKEN=${PLAIN}\nport=1\nEND`, "cat > a.env <<END\n# don't\nAPI_TOKEN=[masked]\nport=1\nEND"],
     ["a line of a here-document with a colon", `cat <<END\npassword: ${PLAIN}\nport: 1\nEND`, "cat <<END\npassword: [masked]\nport: 1\nEND"],
     ["a command in a quoted text", `ssh box "curl -u me:${PLAIN} https://example.test && login --password ${PLAIN}"`, "ssh box \"curl -u [masked] https://example.test && login --password [masked]\""],
@@ -74,10 +80,12 @@ describe("MASKED", () => {
     expect(masked(raw)).toBe(kept);
   });
 
-  test.each([
+  /** What stands before the place and, for some, after it. */
+  const ROUND: readonly (readonly [string, string, string?])[] = [
     ["a comment with an apostrophe before it", "# don't\n"], ["an apostrophe in quotes before it", "echo \"don't\"; "], ["a quoted text before it", "echo 'a b' \"c d\" && "], ["an escaped quote before it", "echo \\\" \\'; "], ["a here-document before it", "cat <<END\nit's\nEND\n"],
     ["an apostrophe in the lines before and after it", "# don't\n", "\n# don't"], ["an opened group", "( cd a && "], ["a command whose output is taken", "x=$(", ")"], ["a command whose output is taken by old marks", "x=`", "`"], ["a pipe", "echo a | "], ["a line that goes on", "cd a && \\\n "],
-  ] as const)("in each place, with %s", (_, before, after = "") => {
+  ];
+  test.each(ROUND.map(([what, before, after = ""]) => [what, before, after] as const))("in each place, with %s", (_, before, after) => {
     for (const [place, raw] of PLACES) expect([place, masked(before + raw + after).includes(PLAIN)]).toEqual([place, false]);
   });
 
@@ -161,6 +169,8 @@ describe("DIGEST", () => {
   test("two texts that differ only in half a character have two digests", () => {
     const halves = ["a\ud800b", "a\ud801b", "a\udc00b", "a\ufffdb"];
     expect(new Set(halves.map((one) => digestOf(one))).size).toBe(4);
+    expect(digestOf("a\ud801")).toBe(digestOf(Uint8Array.of(0x61, 0xed, 0xa0, 0x81)));
+    expect(digestOf("\udfff")).toBe(digestOf(Uint8Array.of(0xed, 0xbf, 0xbf)));
   });
 
   test("a value's digest does not hang on the order its members were written in, and on all else it does", () => {
@@ -168,7 +178,7 @@ describe("DIGEST", () => {
     expect(digestOfValue({ deep: { a: null, b: 1 }, paths: ["a", "b"], branch: "main" })).toBe(of);
     const others: readonly Json[] = [
       { branch: "main", paths: ["b", "a"], deep: { b: 1, a: null } }, { branch: "main", paths: ["a", "b"], deep: { b: "1", a: null } },
-      { branch: "main", paths: ["a,b"], deep: { b: 1, a: null } }, { branch: "main", paths: ["a", "b"], deep: { b: 1 } }, ["a", "b"], ["ab"], "ab", "\ud800", "\ud801", null, "null",
+      { branch: "main", paths: ["a,b"], deep: { b: 1, a: null } }, { branch: "main", paths: ["a", "b"], deep: { b: 1 } }, ["a", "b"], { 0: "a", 1: "b" }, ["ab"], "ab", "\ud800", "\ud801", null, "null",
     ];
     expect(new Set([of, ...others.map((one) => digestOfValue(one))]).size).toBe(others.length + 1);
   });
@@ -209,7 +219,7 @@ describe("JSON", () => {
   });
 
   test("what is read back is what was written", () => {
-    for (const text of [jsonLine(entry), jsonFile(entry)]) expect(JSON.parse(text)).toEqual(entry);
+    for (const text of [jsonLine(entry), jsonFile(entry)]) expect(JSON.parse(text) as unknown).toEqual(entry);
   });
 
   test("a number JSON has no form for is a fault, and is not written as null", () => {
@@ -231,7 +241,7 @@ describe("JSON", () => {
 
 describe("COLUMNS", () => {
   const WIDTHS: readonly (readonly [string, number])[] = [
-    ["", 0], ["plan", 4], ["é", 1], ["e\u0301", 1], ["✓ ✗ – — …", 9], ["→ • · § × ≥ “ ”", 15], ["✅", 2], ["⬜", 2], ["❔", 2], ["➖", 2], ["✖️", 2], ["✖", 1],
+    ["", 0], ["plan", 4], ["é", 1], ["e\u0301", 1], ["a\u20dd", 1], ["✓ ✗ – — …", 9], ["→ • · § × ≥ “ ”", 15], ["✅", 2], ["⬜", 2], ["❔", 2], ["➖", 2], ["✖️", 2], ["✖", 1],
     ["日本", 4], ["한국", 4], ["Ａ", 2], ["👩‍👩‍👧", 2], ["🇫🇷", 2], ["1️⃣", 2], ["a\u200bb", 2], ["𝄞", 1],
   ];
   test.each(WIDTHS)("%p takes %d", (text, columns) => {
@@ -242,8 +252,8 @@ describe("COLUMNS", () => {
     const differ: string[] = [];
     for (let code = 0x20; code < 0x3_0000; code++) {
       const char = String.fromCodePoint(code);
-      // Half of a flag, which is never written alone, and three letters Bun holds for marks.
-      if (/[\u{1f1e6}-\u{1f1ff}\u0980\u0c80\u0d3a]/u.test(char)) continue;
+      // Three letters Bun holds for marks.
+      if (/[\u0980\u0c80\u0d3a]/u.test(char)) continue;
       if (!/[\p{L}\p{N}\p{P}\p{Sm}\p{Sc}\p{Emoji_Presentation}]/u.test(char)) continue;
       if (columnsOf(char) !== Bun.stringWidth(char)) differ.push(`${code.toString(16)} ${char} ${Bun.stringWidth(char)}`);
     }
@@ -274,7 +284,7 @@ describe("SPAN", () => {
   const SPANS: readonly (readonly [string, number | undefined])[] = [
     ["90s", 90], ["30m", 1800], ["1h", 3600], ["~6m", 360], ["5 min", 300], ["15 MINUTES", 900], ["1h 30m", 5400], ["2 hours 5 minutes", 7500], ["30–40 minutes", 2400], ["30-40 minutes", 2400],
     ["40-30 minutes", 2400], ["90 to 150 minutes", 9000], ["about 20 mins, at most", 1200], ["every 08 min", 480], ["1h30m.", 5400], ["5 min\n", 300],
-    ["", undefined], ["soon", undefined], ["5", undefined], ["0m", undefined], ["1.5h", undefined], ["5m 6m", undefined], ["5 min of 7", undefined], ["5 metres", undefined], ["-", undefined], ["5m6", undefined],
+    ["", undefined], ["soon", undefined], ["5", undefined], ["0m", undefined], ["1.5h", undefined], ["2 - 1h 30m", undefined], ["2-1h 30m", undefined], ["5\nmin", undefined], ["30 — 40 min", 2400], ["5m 6m", undefined], ["5 min of 7", undefined], ["5 metres", undefined], ["-", undefined], ["5m6", undefined],
   ];
   test.each(SPANS)("%p is %p seconds", (words, expected) => {
     expect(seconds(words)).toBe(expected);
@@ -291,7 +301,7 @@ describe("SPAN", () => {
     const made = Array.from({ length: 900 }, () => Array.from({ length: 2 + draw(8) }, () => PARTS[draw(PARTS.length)]).join(""));
     const near = Array.from({ length: 600 }, () => {
       const of = (...list: readonly string[]): string => list[draw(list.length)] ?? "";
-      return [of("", "~", "about "), of("1", "08", "30"), of("", "", " to 40", "-20", " – 45", "h 15", " hours 5 "), of("", " "), of("m", "min", "minutes", "h", "s", "Sec", "hrs"), of("", "", ".", ", or so", " 5", "\nmore", "s")].join("");
+      return [of("", "", "~", "about ", "2-", "2 - ", "1.", "3 "), of("1", "08", "30"), of("", "", " to 40", "-20", " – 45", "—45", "h 15", " hours 5 "), of("", " "), of("m", "min", "minutes", "h", "s", "Sec", "hrs"), of("", "", ".", ", or so", " 5", "\nmore", "s")].join("");
     });
     comparison<string, number | undefined>({
       commit: FINAL_BUILD,
