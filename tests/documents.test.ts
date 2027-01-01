@@ -262,6 +262,13 @@ describe("NAMES", () => {
     for (const budget of /^PLAN_BUDGETS="([^"]+)"/m.exec(shell)?.[1]?.split(" ") ?? ["none"]) expect(headSettings).toHaveProperty(`overrun-${budget}`);
   });
 
+  test("every key the release reads by the variable of a loop is declared too", () => {
+    // Each loop goes over a list of keys: the allowances a person may raise, and where the documents of a run stand.
+    const loops = [/\bfor n in ([a-z$][^;\n]*); do\n\s*if \[ \$# -eq 0 \]/, /\bfor k in ([a-z][a-z -]*); do\n\s*v="\$\(plan_frontmatter_get/].map((loop) => (loop.exec(shell)?.[1] ?? "").split(/\s+/).filter((key) => /^[a-z][a-z-]*[a-z]$/.test(key)));
+    expect(loops).toEqual([["size-room", "passes", "live-spend"], ["requirements", "design", "adrs", "design-ledger"]]);
+    expect(loops.flat().filter((key) => !Object.hasOwn(headSettings, key))).toEqual([]);
+  });
+
   test("the settings of the configuration are the ones the release reads, each under its own name", () => {
     const read = found(
       /\bconfig_value "[^"]+" "?([a-z][a-z-]+[a-z])\b/g, /\bconfig_read ([a-z][a-z-]+) ["\/]/g, /\b(farm-out-[a-z-]+):\*\)/g,

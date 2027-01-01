@@ -1,0 +1,146 @@
+// The tasks of a plan: one for each row of its table, and what the cells of the row say.
+import { parseId, type TaskId } from "../../core/ids.ts";
+import { trimmed } from "../../core/text/blanks.ts";
+import { STEPS } from "../../formats/documents/head.ts";
+import { KINDS, REVIEW_QUESTIONS, TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
+import { sectionsNamed, type TableRow, tableIn, type WrittenDocument } from "../../formats/documents/written-document.ts";
+import type { Dependency, PlanFault, ReviewQuestion, Step, Task, TaskFile, TaskKind } from "./types.ts";
+
+type Column = (typeof TASK_COLUMNS)[number];
+/** A fault of one row. */
+type InRow = (column: Column | null, why: PlanFault["why"], found: string | null) => PlanFault;
+
+/** Every task with no fault of its own, in the order of their rows. A plan with no table of tasks has none, and no fault: at one scale it owes no table. */
+export function readTasks(document: WrittenDocument): { readonly tasks: ReadonlyMap<TaskId, Task>; readonly faults: readonly PlanFault[] } {
+  const [section] = sectionsNamed(document, "Tasks");
+  const table = section === undefined ? null : tableIn(section, "id");
+  if (table === null) return { tasks: new Map(), faults: [] };
+
+  const { columns, rows } = table;
+  // Of two columns of one name the first is read, but of two sizes the last: a plan written with both has always been measured by that.
+  const cellOf = (row: TableRow, column: Column): string => row.cells[column === "size" ? columns.lastIndexOf(column) : columns.indexOf(column)] ?? "";
+  const idOf = (row: TableRow): string => cellOf(row, "id");
+  const ids = new Set(rows.map(idOf));
+  const wide = new Set(table.faults.flatMap(({ line, how }) => (how === "too-many-cells" ? [line] : [])));
+  // In a row with too many cells any cell may be another column's, so none is read, nor is another row of its id.
+  const notRead = new Set(rows.filter(({ line }) => wide.has(line)).map(idOf));
+
+  // The files of a task say too what it leaves, so a table may do without the column for that.
+  const faults: PlanFault[] = TASK_COLUMNS.filter((column) => column !== "artifact" && !columns.includes(column))
+    .map((column) => ({ line: table.line, in: { part: "tasks", column }, why: "missing", found: null }));
+  const tasks = new Map<TaskId, Task>();
+  const times = new Map<string, number>();
+  for (const row of rows) {
+    const id = idOf(row);
+    const inRow: InRow = (column, why, found) => ({ line: row.line, in: { part: "task", task: id, column }, why, found });
+    if (wide.has(row.line)) faults.push(inRow(null, "not-understood", null));
+    if (notRead.has(id)) continue;
+    const time = (times.get(id) ?? 0) + 1;
+    times.set(id, time);
+    if (time === 2) faults.push(inRow("id", "given-twice", id));
+    const read = readRow((column) => cellOf(row, column), ids, inRow);
+    faults.push(...read.faults);
+    if (read.task !== null) tasks.set(read.task.id, read.task);
+  }
+  return { tasks: new Map([...tasks].filter(([id]) => times.get(id) === 1)), faults };
+}
+
+function readRow(cell: (column: Column) => string, ids: ReadonlySet<string>, inRow: InRow): { readonly task: Task | null; readonly faults: readonly PlanFault[] } {
+  const does = cell("task");
+  const [id, step, kind, questions] = [idIn(cell("id")), stepIn(cell("step")), kindIn(cell("kind")), questionsIn(does)];
+  const needs = partsOf(cell("deps")).filter((words) => /[A-Za-z0-9]/.test(words)).map((words) => ({ words, need: needIn(words) }));
+
+  const notUnderstood = (column: Column): PlanFault => (cell(column) === "" ? inRow(column, "missing", null) : inRow(column, "not-understood", cell(column)));
+  const faults = [
+    ...(id === null ? [notUnderstood("id")] : []),
+    ...(step === null ? [notUnderstood("step")] : []),
+    ...(kind === null ? [notUnderstood("kind")] : []),
+    ...(kind === "review" ? (questions.wrong === null ? [] : [inRow("task", "not-understood", questions.wrong)]) : questions.stated === null ? [] : [inRow("task", "out-of-place", questions.stated)]),
+    ...needs.filter(({ words, need }) => (need === null || need.on === "task") && !ids.has(words)).map(({ words }) => inRow("deps", "names-nothing", words)),
+  ];
+  const understood = needs.flatMap(({ need }) => need ?? []);
+  // A wait for a row whose id is no id is a fault of that row, and this task cannot say what it waits for.
+  if (faults.length > 0 || id === null || step === null || kind === null || understood.length < needs.length) return { task: null, faults };
+
+  const said = {
+    id, step, does, needs: understood, minutes: minutesIn(cell("size")), serves: cell("serves").replaceAll("`", "").split(/[ \t,]+/).filter((one) => one !== ""),
+    files: partsOf(cell("files")).flatMap(fileIn), artifact: artifactIn(cell("artifact")), complexity: complexityIn(does),
+  };
+  return { task: kind === "review" ? { ...said, kind, questions: questions.dealt } : { ...said, kind }, faults };
+}
+
+// ---- what one cell says
+
+const partsOf = (words: string): readonly string[] => words.split(",").map(trimmed);
+
+function idIn(words: string): TaskId | null {
+  const id = parseId("task", words);
+  return id.ok && /^T[0-9]+$/.test(id.value) ? id.value : null;
+}
+
+/** A task is of a step that comes after the plan is made. */
+const stepIn = (words: string): Step | null => (/^[0-9]+$/.test(words) ? STEPS.find((step) => step >= 3 && step === Number(words)) ?? null : null);
+
+const isKind = (word: string): word is keyof typeof KINDS => Object.hasOwn(KINDS, word);
+const kindIn = (word: string): TaskKind | null => (isKind(word) ? KINDS[word] : null);
+
+/** A size may say more after the minutes it begins with, such as how many lines its task may add. */
+function minutesIn(words: string): number | null {
+  const [figures] = /^[0-9]+/.exec(words) ?? [];
+  return figures === undefined ? null : Number(figures);
+}
+
+/** Null where the words name neither an approval nor something outside the run, and are no id of a task. */
+function needIn(words: string): Dependency | null {
+  const [, on, name] = /^(ext|approval):([A-Za-z0-9][A-Za-z0-9._-]*)$/.exec(words) ?? [];
+  if (name !== undefined) return { on: on === "ext" ? "outside" : "approval", name };
+  const task = idIn(words);
+  return task === null ? null : { on: "task", task };
+}
+
+/** What the words of a task say after ` · <name>`, up to the next ` · `. */
+function markIn(does: string, name: string): string | null {
+  const mark = ` · ${name}`;
+  const at = does.indexOf(mark);
+  return at === -1 ? null : does.slice(at + mark.length).replace(/ · .*$/s, "");
+}
+
+interface Questions {
+  /** The questions dealt. Null where none are named, and where what stands there is no list of them. */
+  readonly dealt: readonly ReviewQuestion[] | null;
+  /** What stands at the mark. Null where there is none. */
+  readonly stated: string | null;
+  /** What stands at the mark and is no list of questions. */
+  readonly wrong: string | null;
+}
+/** A mark with no blank before its words deals nothing, though its words are held to the same form. */
+function questionsIn(does: string): Questions {
+  const listIn = (words: string): readonly ReviewQuestion[] | null => {
+    const parts = words.split(",");
+    const named = parts.flatMap((part) => REVIEW_QUESTIONS.filter((question) => question === part));
+    return new Set(named).size === parts.length ? named : null;
+  };
+  const stated = markIn(does, "questions:")?.replace(/^ /, "") ?? null;
+  const dealt = markIn(does, "questions: ");
+  return { dealt: dealt === null ? null : listIn(dealt), stated, wrong: [stated, dealt].find((words) => words !== null && listIn(words) === null) ?? null };
+}
+
+/** Of several marks the last counts. */
+function complexityIn(does: string): Task["complexity"] {
+  const [, word] = /^(?:.*[^\p{L}\p{N}_-])?complexity:[ \t\v\f\r]*(\p{L}+)/su.exec(does) ?? [];
+  return word === "standard" || word === "complex" ? word : null;
+}
+
+const pathIn = (words: string): string => trimmed(words.replaceAll("`", "")).replace(/^\.\//, "");
+
+/** Words are a path where they hold a mark of one and no blank. A `!` after it says that git cannot merge the file. */
+function fileIn(words: string): readonly TaskFile[] {
+  const path = pathIn(words);
+  return !/[/.*?]/.test(path) || /[ \t]/.test(path) ? [] : [{ path: path.replace(/!$/, ""), mergeable: !path.endsWith("!") }];
+}
+
+/** An artifact in the project's folder of documents is named from that folder. */
+function artifactIn(words: string): string | null {
+  const path = pathIn(words).replace(/^\.bionic\/docs\//, "");
+  return path === "none" || !/[A-Za-z0-9]/.test(path) ? null : path;
+}

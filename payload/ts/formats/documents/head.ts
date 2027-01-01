@@ -23,6 +23,7 @@ export const headSettings = {
   spec: anyWords,
   requirements: anyWords,
   adrs: listBetween("·"),
+  "design-ledger": anyWords,
   release: anyWords,
 
   intent: oneWordOf(INTENTS),
@@ -47,6 +48,8 @@ export const headSettings = {
   forecast: anyWords,
   "fix-forecast": anyWords,
   passes: anyWords,
+  "live-spend": anyWords,
+  "size-room": anyWords,
   "overrun-code": anyWords,
   "overrun-comment": anyWords,
   "overrun-tests": anyWords,
@@ -67,6 +70,16 @@ export const headSettings = {
   model_plan: anyWords,
 } as const;
 export type HeadValues = ValuesOf<typeof headSettings>;
+
+/** A run's steps by number. */
+export const STEPS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+
+type LimitOf<Setting> = Setting extends `overrun-${infer Limit}` ? Limit : never;
+const isLimit = (word: string): word is LimitOf<keyof typeof headSettings> => Object.hasOwn(headSettings, `overrun-${word}`);
+/** What of the repository a plan limits the growth of: each has a setting of its own. */
+export const GROWTH_LIMITS = Object.keys(headSettings).map((setting) => setting.replace(/^overrun-/, "")).filter(isLimit);
+/** What only the principal's direction raises. */
+export const ALLOWANCES = [...GROWTH_LIMITS, "landing-size", "review-passes", "live-spend"] as const;
 
 export interface Head {
   /** Every setting in the order of its lines, those bionic does not read and those stated again among them. */
