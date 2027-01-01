@@ -137,6 +137,11 @@ describe("ENTRIES", () => {
     });
     expect(entryOf(state, "two").name).toBeNull();
   });
+  test("a start that is recorded twice under one call is the start it was first", () => {
+    const again = stateOf({ own: [...two, [6, started("one", { name: "other" })]] });
+    expect([...again.agents.entries.keys()]).toEqual([call("call-one"), call("call-two")]);
+    expect(entryOf(again, "one")).toMatchObject({ at: at(1), name: "one" });
+  });
 
   test("the agent's id joins the entry of its own call and no other", () => {
     const state = stateOf({ own: two, joined: [["two", "a2", 3]] });
