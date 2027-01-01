@@ -42,10 +42,10 @@ describe("CANNOT-RUN", () => {
 
   test("the core ends in the middle of a session: the next guardrail starts it again and is answered by it", async () => {
     await using claude = session();
-    const before = await reported(claude, "before-shell-command");
+    const before = await reported(claude, "before-file-write");
     expect(before).toMatchObject({ decision: "refused", entries: [{ came: "answer" }] });
     await claude.endCore();
-    expect(await reported(claude, "before-shell-command")).toEqual(before);
+    expect(await reported(claude, "before-file-write")).toEqual(before);
   });
 
   test("on a Bun that is too old every closed event is refused with the one sentence that says so, and so is a call of any tool", async () => {

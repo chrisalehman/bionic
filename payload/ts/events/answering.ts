@@ -4,10 +4,10 @@ import type { SessionId, ToolCallId } from "../core/ids.ts";
 import { pathOf, write } from "../formats/format.ts";
 import { sessionRecord } from "../formats/records/session-record.ts";
 import { wordingOfMessage } from "../messages/message.ts";
-import type { Clock } from "../system/clock.ts";
-import { ownIds, readProcesses } from "../system/processes.ts";
+import type { Means } from "../operations/apply.ts";
+import { ownIdentity } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
-import { putEntry, type Store } from "../system/store.ts";
+import { putEntry } from "../system/store.ts";
 import type { Handler } from "./handler.ts";
 import { joined } from "./joining.ts";
 import { NOTHING, type Outcome, undecided } from "./outcome.ts";
@@ -23,15 +23,13 @@ export type OnLate = (event: EventName, of: { readonly session: SessionId; reado
  * Adds to the session's record that a guardrail refused late, so that a person who asks why a call was blocked finds it. No rule
  * rests on the entry, and the refusal stands without it: where it cannot be written it is let go.
  */
-export function lateEntries(store: Store, clock: Clock): OnLate {
+export function lateEntries({ store, clock }: Means): OnLate {
   return (event, { session, toolCall = null }) => {
     const at = clock.now();
     const add = async (): Promise<void> => {
-      const { core: pid } = ownIds();
-      const found = await readProcesses([pid], deadlineIn(IDENTITY_MS));
-      const core = found.ok ? found.value.get(pid)?.who : undefined;
-      if (core === undefined) return;
-      await putEntry(pathOf(store.protected, sessionRecord.place, { session }), write(sessionRecord, { at, core, session, call: toolCall, override: null, entry: { kind: "answer-was-late", event } }));
+      const core = await ownIdentity(deadlineIn(IDENTITY_MS));
+      if (!core.ok) return;
+      await putEntry(pathOf(store.protected, sessionRecord.place, { session }), write(sessionRecord, { at, core: core.value, session, call: toolCall, override: null, entry: { kind: "answer-was-late", event } }));
     };
     void add().catch(() => {});
   };
@@ -41,7 +39,8 @@ export function lateEntries(store: Store, clock: Clock): OnLate {
  * It is the handler's own answer where that comes before the deadline. A handler that fails fails this call too, unless it had told of
  * a refusal: the harness is then given a failed answer, on which an event that fails closed blocks.
  */
-export async function answerEvent<Name extends EventName>(name: Name, handler: Handler<Name>, input: EventInput<Name>, clock: Clock, unwanted: AbortSignal, late: OnLate = () => {}): Promise<Outcome> {
+export async function answerEvent<Name extends EventName>(name: Name, handler: Handler<Name>, input: EventInput<Name>, means: Means, unwanted: AbortSignal, late: OnLate = () => {}): Promise<Outcome> {
+  const { clock } = means;
   const seconds = deadlineOf(name);
   const deadline = clock.passed() + seconds;
   const stop = new AbortController();
@@ -52,7 +51,7 @@ export async function answerEvent<Name extends EventName>(name: Name, handler: H
   const refused = (one: Outcome): boolean => one.decision === "refused";
   const own = async (): Promise<Outcome> => {
     const answer = await handler(input, {
-      clock, deadline, over: stop.signal,
+      ...means, deadline, over: stop.signal,
       refused: (one) => {
         const outcome = joined(one);
         if (refused(outcome)) told.refusal ??= outcome;

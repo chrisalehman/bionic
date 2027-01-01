@@ -12,7 +12,7 @@ import { type Outcome, undecided } from "../events/outcome.ts";
 import { type EventInput, type EventName, isEventName, TABLE } from "../events/table.ts";
 import { absolutePath, fitted, isList, isObject, orNull } from "../formats/shape.ts";
 import { wordingOfMessage } from "../messages/message.ts";
-import type { Clock } from "../system/clock.ts";
+import type { Means } from "../operations/apply.ts";
 import { TIME_LIMIT_FIELD, writeAnswer } from "./answers.ts";
 import { type Answer, type IncomingCall, readJson } from "./protocol.ts";
 
@@ -232,14 +232,14 @@ export function readEvent<Name extends EventName>(name: Name, given: Members): R
  * entrance with no tool call id, so a call that has one is Claude's, and no handler sees it.
  * `late` is told of each guardrail that refused because its time was over.
  */
-export async function answerEntrance(call: IncomingCall, handlers: Handlers, clock: Clock, unwanted: AbortSignal, late: OnLate = () => {}): Promise<Answer | null> {
+export async function answerEntrance(call: IncomingCall, handlers: Handlers, means: Means, unwanted: AbortSignal, late: OnLate = () => {}): Promise<Answer | null> {
   const name = call.tool;
   if (!isEventName(name)) return null;
   if (call.id !== null) return { text: wordingOfMessage({ message: "event-entrance-called", facts: {} }), failed: true };
   const outcome = async <Name extends EventName>(one: Name): Promise<Outcome> => {
     const read = readEvent(one, call.arguments);
     if (!read.ok) return undecided(one, wordingOfMessage({ message: "event-unread", facts: { missing: read.error.field } }));
-    return answerEvent(one, handlers[one], read.value, clock, unwanted, late);
+    return answerEvent(one, handlers[one], read.value, means, unwanted, late);
   };
   return { text: writeAnswer(name, await outcome(name), call.arguments), failed: false };
 }

@@ -2,7 +2,7 @@
 // entrance that Claude makes itself reaches no handler.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { answerEntrance, OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { ENTRANCES, pluginList } from "../../payload/ts/claude-code/list-source.ts";
@@ -13,6 +13,9 @@ import { EVENT_NAMES, TABLE } from "../../payload/ts/events/table.ts";
 import { clock } from "../../payload/ts/system/clock.ts";
 import { PLUGIN_LIST, printed } from "../../tools/ts/plugin-list.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
+import { session, SHIPPED, storeOf, world } from "../start/planted.ts";
+import { matches as picks } from "../stub/events.ts";
+import { handedOver, SAMPLES } from "../support/listed-event.ts";
 
 /** The test runner's own, which has no type for what it gives back. */
 const containing: (text: string) => unknown = expect.stringContaining;
@@ -85,7 +88,7 @@ describe("HARNESS-ONLY", () => {
   });
 
   test("a pattern matches the names it is for and none beside them", () => {
-    const matches = (tool: string, name: string): boolean => new RegExp(ofTool(tool).matcher ?? "").test(name);
+    const matches = (tool: string, name: string): boolean => picks(ofTool(tool).matcher, name);
     expect(["bionic:setup", "canonical-sdlc", "bionic:canonical-sdlc"].filter((name) => !matches("command-page-expanded", name))).toEqual([]);
     expect(["setup", "other:canonical-sdlc", "canonical-sdlc-2", "notbionic:setup"].filter((name) => matches("command-page-expanded", name))).toEqual([]);
     expect(matches("before-bionic-tool", `${OWN_TOOL}run_status`)).toBe(true);
@@ -121,10 +124,26 @@ describe("HARNESS-ONLY", () => {
     const id = parseId("tool-call", "toolu_01");
     const call = { tool: "prompt-submitted", arguments: { session_id: "s1", cwd: "/work", prompt: "approve plan" } };
     const unwanted = new AbortController().signal;
-    expect<unknown>(await answerEntrance({ ...call, id: id.ok ? id.value : null }, handlers, clock, unwanted)).toEqual({ text: containing("this is no tool"), failed: true });
+    const means = { clock, store: await storeOf(world()) };
+    expect<unknown>(await answerEntrance({ ...call, id: id.ok ? id.value : null }, handlers, means, unwanted)).toEqual({ text: containing("this is no tool"), failed: true });
     expect(seen).toBe(0);
-    expect(await answerEntrance({ ...call, id: null }, handlers, clock, unwanted)).toEqual({ text: "{}", failed: false });
+    expect(await answerEntrance({ ...call, id: null }, handlers, means, unwanted)).toEqual({ text: "{}", failed: false });
     expect(seen).toBe(1);
-    expect(await answerEntrance({ ...call, tool: "toString", id: null }, handlers, clock, unwanted)).toBeNull();
+    expect(await answerEntrance({ ...call, tool: "toString", id: null }, handlers, means, unwanted)).toBeNull();
+  });
+
+  test("an entrance called by its name as Claude would call it is refused by the core that ships, and an entry's own call of it is answered", async () => {
+    const one = world();
+    await using claude = session(SHIPPED, {}, one);
+    const calls = join(one.git, "bionic-3/calls");
+    for (const name of EVENT_NAMES) {
+      const given = handedOver(name, SAMPLES[name]);
+      expect([name, await claude.send(name, given, "toolu_by_claude")]).toEqual([name, { text: containing("this is no tool"), failed: true } as never]);
+      const { ran, result } = await claude.call(`${OWN_TOOL}${name}`, given);
+      expect([ran, result]).toEqual([false, { text: `No such tool available: ${OWN_TOOL}${name}`, failed: true }]);
+    }
+    expect(existsSync(calls)).toBe(false);
+    for (const name of EVENT_NAMES) expect([name, (await claude.send(name, handedOver(name, SAMPLES[name]), null)).failed]).toEqual([name, false]);
+    expect(existsSync(calls)).toBe(true);
   });
 });

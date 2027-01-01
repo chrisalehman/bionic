@@ -38,6 +38,15 @@ export async function readProcesses(pids: readonly number[], deadline: Deadline)
   return failed({ why: "unread", said });
 }
 
+/** The core's own process, by its id and the moment it began. Where the system's list does not hold it, that is an error too. */
+export async function ownIdentity(deadline: Deadline): Promise<Result<ProcessIdentity, Unlisted | { readonly why: "not-listed" }>> {
+  const { core } = ownIds();
+  const found = await readProcesses([core], deadline);
+  if (!found.ok) return found;
+  const own = found.value.get(core);
+  return own === undefined ? failed({ why: "not-listed" }) : succeeded(own.who);
+}
+
 /** Whether this very process runs, and not a later one that was given its id. */
 export const isRunning = (who: ProcessIdentity, processes: Processes): boolean => processes.get(who.pid)?.who.startedAt === who.startedAt;
 
