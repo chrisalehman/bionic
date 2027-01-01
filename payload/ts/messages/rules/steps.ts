@@ -1,4 +1,5 @@
 // What the rules of `domain/steps/` say.
+import { short } from "../../core/text/commit.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/steps/rules.ts";
@@ -9,7 +10,6 @@ type Facts = FactsIn<typeof rules>;
 
 const NOTHING = "Nothing was recorded.";
 const listed = (names: readonly string[]): string => names.join(", ");
-const short = (commit: string): string => commit.slice(0, 12);
 /** A step is taken, or a commit is made in it: the same conditions are asked of both. */
 const atStep = (step: number): string => `Step ${step} is not taken and no commit is made in it`;
 const faultsOf = (count: number): string => (count === 1 ? "one fault" : `${count} faults`);
