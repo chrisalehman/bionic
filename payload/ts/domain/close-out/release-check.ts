@@ -5,6 +5,7 @@ import { maskCommand } from "../../core/mask.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
+import { shellWord } from "../../core/text/shell-word.ts";
 import { type MadeTestRun, testRunAt } from "../evidence/test-runs.ts";
 import type { TestRunEvidence } from "../evidence/types.ts";
 import type { ReleaseCheck } from "./types.ts";
@@ -79,14 +80,12 @@ export interface CheckedRange {
   readonly check: string | null;
   readonly limits: string | null;
 }
-/** A word as the shell reads it back whole. */
-const word = (text: string): string => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
-
+/** The project's command is given whole to a shell of its own, for one that divides, comments out or joins would end the line it stands on. */
 function typedIn(folder: string, command: string, { project, base, head, tree, release, branch }: CheckedRange): string {
   const names = [["PROJECT", project], ["BASE", base], ["HEAD", head], ["TREE", tree], ["RELEASE", release], ["BRANCH", branch]] as const;
-  const given = names.flatMap(([name, value]) => (value === null ? [] : [`BIONIC_CHECK_${name}=${word(value)}`]));
-  const words = command.split(/[ \t\n]+/).filter((one) => one !== "").map((one) => (one.startsWith(`${project}/`) ? word(`${folder}/${one.slice(project.length + 1)}`) : one));
-  return `(cd ${word(folder)} && ${[...given, ...words].join(" ")})`;
+  const given = names.flatMap(([name, value]) => (value === null ? [] : [`BIONIC_CHECK_${name}=${shellWord(value)} `]));
+  const there = command.trim().replace(/[^ \t\n]+/g, (one) => (one.startsWith(`${project}/`) ? shellWord(`${folder}/${one.slice(project.length + 1)}`) : one));
+  return `(cd ${shellWord(folder)} && ${given.join("")}sh -c ${shellWord(there)})`;
 }
 /**
  * A version that changed its own check would pass by it, so the check is read from the copy. A project that keeps its limits in a command

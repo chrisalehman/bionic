@@ -67,6 +67,13 @@ function limitStands({ runFailed, isRead, least, bound, isUnder, isPast, release
   ].join("; ");
 }
 
+function notOnTheBranch(branch: string, named: string, head: string, isKnown: boolean): string {
+  if (branch === "") return "the plan names no working branch. Name one in its line “working-branch:”, then ask again";
+  if (head === "") return `the working branch ${branch} has no commit in this project. Name a branch that is there in the plan's line “working-branch:”, then ask again`;
+  if (!isKnown) return `git could not say whether ${branch} holds ${named}. See that the branch can be read, then ask again`;
+  return `${named} is no commit that the working branch ${branch} holds. Name one of its commits, or none for its head, ${short(head)}`;
+}
+
 export const wordings: Wordings<Facts> = {
   "landing-waits-its-turn": ({ task, behind }) => `bionic: ${task} waits to land behind ${behind.join(", ")}. It is merged and checked once they have landed or left the landing queue.`,
   "no-withdrawal-of-landed-task": ({ task }) => `bionic: ${task} was not taken out of the landing queue, because it landed already. Its work leaves the working branch only by a new task that takes it back.`,
@@ -113,6 +120,7 @@ export const wordings: Wordings<Facts> = {
   "no-landing-check-under-a-halt": ({ task, words, at }) => `bionic: ${task} was not landed, because it needs its landing check and the principal halted the run: “${words}” (${at}). Nothing was run. Only the principal ends the halt; ask them.`,
   "landing-check-passed": ({ task, commit, folder, command, found }) =>
     `bionic: ${task} was not landed, because ${FOUND[found](short(commit))}. The landing check is typed through the shell tool in the foreground, in ${folder}, exactly as it stands here:\n${command}`,
+  "checks-are-taken-from-the-working-branch": ({ branch, named, head, isKnown }) => `bionic: the checks are taken from where they were, because ${notOnTheBranch(branch, named, head, isKnown)}.`,
 
   "record-task-has-no-worktree": ({ task, worktree }) =>
     `bionic: ${task} was not landed by its record, because ${worktree === "" ? "its files are code" : `it has the worktree ${worktree}`}: it lands by its commits. Ask for the landing in ${worktree === "" ? "a worktree made for it" : "that worktree"}.`,
@@ -137,6 +145,25 @@ export const wordings: Wordings<Facts> = {
     : `bionic: it is not known whether ${task} landed, because git did not say whether ${branch} holds ${short(commit)}. Git said: ${printed}\nNothing was recorded. Once git answers again, the landing is recorded if the branch holds that commit; if not, ask for it again.`),
   "landing-past-the-release-has-its-numbers": ({ task, release, commit, why }) =>
     `bionic: ${task} was not landed, because the entry of the release ${release} gives the landing numbers and they could not be made again for ${short(commit)}: ${why}. Mend that, ${AGAIN}.`,
+
+  "generated-files-are-to-be-made-again": ({ task, branch, folder, files, commands }) =>
+    `bionic: ${task} has not landed yet. Its merge with ${branch} stopped only on files that a command makes from others, and is left unfinished in ${folder}. Each file stands here with its command. Type the commands through the shell tool in that folder, each exactly as it stands and once, change nothing else there, ${AGAIN}:\n${files.map((file, index) => `- ${file}: ${commands[index] ?? ""}\n`).join("")}`,
+  "merge-changes-only-generated-files": ({ task, folder, others, isKnown }) => (isKnown
+    ? `bionic: ${task} was not landed, because its merge in ${folder} stopped on generated files alone and other files were changed there since: ${others.join(", ")}. Take those changes back. If a command that makes a file changes them, merge the working branch into the branch of ${task} in its own worktree, have the files made and commit them there, ${AGAIN}.`
+    : `bionic: ${task} was not landed, because git could not say what was changed in ${folder} since its merge stopped there. See that the folder can be read, ${AGAIN}.`),
+  "generated-file-is-made-again": ({ task, folder, missing, marked, commands }) => {
+    const faults = [...(missing.length === 0 ? [] : [`these files are not there: ${missing.join(", ")}`]), ...(marked.length === 0 ? [] : [`these still hold the marks of a conflict: ${marked.join(", ")}`])];
+    return `bionic: ${task} was not landed, because of the generated files its merge stopped on, ${faults.join("; and ")}. Type through the shell tool in ${folder}, exactly as it stands here, ${AGAIN}:\n${commands.join("\n")}`;
+  },
+
+  "tests-named-by-hand-passed-in-the-work": ({ task, branch, passedAt, isThere }) =>
+    `bionic: ${task} was not landed, because the tests it names as passed are said to have passed at ${passedAt}, which ${isThere ? `the branch ${branch} does not hold, so they say nothing of this work` : "names no commit"}. Name a commit of ${branch}, or leave the tests out, ${AGAIN}.`,
+
+  "copy-at-the-code-host-is-told": ({ branch, here, there, command }) =>
+    `bionic: ${branch} stands here at ${short(here)}, and the code host ${there === "" ? "has no such branch" : `has it at ${short(there)}`}. bionic pushes nothing. Bring the copy there level through the shell tool, exactly as it stands here:\n${command}`,
+  "no-landing-while-the-code-host-is-behind": ({ task, branch, here, there, isRead }) => `bionic: ${task} was not landed, because ${isRead
+    ? `the code host has ${branch} at ${short(there)} and it stands here at ${short(here)}. Bring the copy there level`
+    : `the copy of ${branch} at the code host could not be read. See that the code host answers`}, ${AGAIN}; or the principal lets this landing go before the copy.`,
 
   "full-test-run-is-told": ({ run, commit, command }) => `bionic: ${DUE[run]} on ${short(commit)}. It is typed through the shell tool in the foreground, in a worktree that stands at that commit and holds no change, exactly as it stands here:\n${command}`,
   "no-start-while-a-full-test-run-is-due": ({ run, commit, landed }) => `bionic: no agent was started, because ${HELD[run](short(commit), landed)}.`,

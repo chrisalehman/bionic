@@ -1,4 +1,4 @@
-<!-- GENERATED FILE — DO NOT EDIT. Rendered by agents-src/render.sh from agents-src/templates/skills/canonical-sdlc/dispatch.md.tmpl. -->
+<!-- GENERATED FILE — DO NOT EDIT. Rendered by tools/ts/render.ts from agents-src/templates/skills/canonical-sdlc/dispatch.md.tmpl. -->
 
 <!-- ORCHESTRATOR-DISPATCH-BEGIN -->
 ## Dispatch

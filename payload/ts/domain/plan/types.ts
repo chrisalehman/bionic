@@ -105,6 +105,8 @@ export type Dependency =
   | { readonly on: "earlier-steps" | "full-test-run" | "reviews" }
   /** Something outside the run, which only a person can say has come. */
   | { readonly on: "outside"; readonly name: string };
+/** What a task waits for before it may start. By its kind it may wait too for the code, each other task that writes some, and for the merge. */
+export type WaitsFor = Dependency | { readonly on: "code" | "merge" };
 
 /** A plan with no fault. */
 export interface Plan {

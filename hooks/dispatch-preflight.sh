@@ -307,7 +307,7 @@ C_DONE=$(dp_clean "$(brief_field "$DP_CONTRACT" done)" 300)   # the Done marker;
 C_FILES=$(brief_field "$DP_CONTRACT" files)
 # A Files entry that is a render unit's template adds its rendered output and the manifest, which the render
 # rewrites; said on the model's channel.
-dp_rendered_twins() {  # <render.sh> <files, comma-joined> <root> -> one `<template>|<output>` per twin not in files, then `|<manifest>`
+dp_rendered_twins() {  # <render.ts> <files, comma-joined> <root> -> one `<template>|<output>` per twin not in files, then `|<manifest>`
   units_render_units "$1" 2>/dev/null | awk -F'\t' -v files="$2" -v root="$3" '
     function norm(t) { sub(/^[[:space:]]+/, "", t); sub(/[[:space:]]+$/, "", t); if (root != "" && index(t, root "/") == 1) t = substr(t, length(root) + 2); sub(/^\.\//, "", t); return t }
     BEGIN { n = split(files, f, ","); for (i = 1; i <= n; i++) { f[i] = norm(f[i]); have[f[i]] = 1 } }
@@ -327,17 +327,17 @@ dp_rendered_twins() {  # <render.sh> <files, comma-joined> <root> -> one `<templ
     }'
 }
 DP_TWINS_SAID=""
-if [ -n "$C_FILES" ] && [ -f "$BIONIC_ROOT/agents-src/render.sh" ]; then
+if [ -n "$C_FILES" ] && [ -f "$BIONIC_ROOT/tools/ts/render.ts" ]; then
   while IFS='|' read -r _tw_tmpl _tw_out; do
     [ -n "$_tw_out" ] || continue
     C_FILES="${C_FILES},${_tw_out}"
     if [ -n "$_tw_tmpl" ]; then _tw_line="rendered: ${_tw_tmpl} renders ${_tw_out}, added to this row's Files"
-    else _tw_line="rendered: agents-src/render.sh rewrites ${_tw_out} with any template, added to this row's Files"
+    else _tw_line="rendered: tools/ts/render.ts rewrites ${_tw_out} with any template, added to this row's Files"
     fi
     DP_TWINS_SAID="${DP_TWINS_SAID:+$DP_TWINS_SAID
 }${_tw_line}"
   done <<DP_TWINS_EOF
-$(dp_rendered_twins "$BIONIC_ROOT/agents-src/render.sh" "$C_FILES" "$BIONIC_ROOT")
+$(dp_rendered_twins "$BIONIC_ROOT/tools/ts/render.ts" "$C_FILES" "$BIONIC_ROOT")
 DP_TWINS_EOF
 fi
 C_SOURCE=""

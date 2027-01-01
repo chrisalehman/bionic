@@ -74,7 +74,7 @@ payload/scripts/lib/follow.sh	766	follow_said	b5f8e8d5a9f1	refuses	state-of-a-he
 payload/scripts/lib/follow.sh	768	follow_said	418736ecb001	refuses	full-test-run-is-due
 payload/scripts/lib/follow.sh	772	follow_said	456925066cdc	refuses	full-test-run-is-due
 payload/scripts/lib/line.sh	172	line_unjudged_fix	1cc47ed632f1	refuses	no-landing-of-unadmitted-commit
-payload/scripts/lib/line.sh	570	_line_regenerate	4d24041eac7e	refuses	
+payload/scripts/lib/line.sh	570	_line_regenerate	4d24041eac7e	refuses	generated-file-is-made-again
 payload/scripts/lib/line.sh	616	_line_restand	2dd28acd4c2d	refuses	no-rule a failed git command is git's own answer and the tool says it
 payload/scripts/lib/line.sh	624	_line_restand	6660fdb3f77b	refuses	no-rule a failed git command is git's own answer and the tool says it
 payload/scripts/lib/line.sh	768	_line_numbers	2cdb8f628392	refuses	run-can-be-read
@@ -92,23 +92,23 @@ payload/scripts/lib/line.sh	1261	line_tree_run	c62ab453d38f	refuses	call-has-an-
 payload/scripts/lib/line.sh	1276	_line_unwritable	6027fbe768b6	refuses	no-rule a write that fails is answered by the store, which says what was not written
 payload/scripts/lib/line.sh	1276	_line_unwritable	b7547c5b259a	refuses	no-rule a write that fails is answered by the store, which says what was not written
 payload/scripts/lib/line.sh	1277	_line_unwritable	772b7311af96	refuses	no-rule a write that fails is answered by the store, which says what was not written
-payload/scripts/lib/line.sh	1286	line_land_by_hand	3096e924b215	refuses	
-payload/scripts/lib/line.sh	1287	line_land_by_hand	db5ff7e475b2	refuses	
-payload/scripts/lib/line.sh	1290	line_land_by_hand	20ac80051d51	refuses	
-payload/scripts/lib/line.sh	1292	line_land_by_hand	363e004ca3f0	refuses	
-payload/scripts/lib/line.sh	1293	line_land_by_hand	020ece3883de	refuses	
-payload/scripts/lib/line.sh	1295	line_land_by_hand	0e5dca69a53c	refuses	
-payload/scripts/lib/line.sh	1296	line_land_by_hand	a362feff499d	refuses	
-payload/scripts/lib/line.sh	1297	line_land_by_hand	794b35412f7b	refuses	
-payload/scripts/lib/line.sh	1300	line_land_by_hand	16175f298864	refuses	
-payload/scripts/lib/line.sh	1305	_line_hand_by	c0626be919dc	refuses	
-payload/scripts/lib/line.sh	1331	_line_hand	93d05b5740e6	refuses	
-payload/scripts/lib/line.sh	1341	_line_hand	9ed28bd58a42	refuses	
-payload/scripts/lib/line.sh	1347	_line_hand	a694f6687e28	refuses	
-payload/scripts/lib/line.sh	1358	_line_hand	ffcbff28bc4c	refuses	
-payload/scripts/lib/line.sh	1364	_line_hand	d80e869ca0f0	refuses	
-payload/scripts/lib/line.sh	1368	_line_hand	e6b563c8ca1c	refuses	
-payload/scripts/lib/line.sh	1379	_line_hand	8f2a690e3375	refuses	
+payload/scripts/lib/line.sh	1286	line_land_by_hand	3096e924b215	refuses	manual-action-says-why
+payload/scripts/lib/line.sh	1287	line_land_by_hand	db5ff7e475b2	refuses	no-rule a bar or a line break spoils no record, since an entry is no row of a table
+payload/scripts/lib/line.sh	1290	line_land_by_hand	20ac80051d51	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/lib/line.sh	1292	line_land_by_hand	363e004ca3f0	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/lib/line.sh	1293	line_land_by_hand	020ece3883de	refuses	no-rule a bar or a line break spoils no record, since an entry is no row of a table
+payload/scripts/lib/line.sh	1295	line_land_by_hand	0e5dca69a53c	refuses	no-rule every call comes with its session, and one without is answered before a tool is reached
+payload/scripts/lib/line.sh	1296	line_land_by_hand	a362feff499d	refuses	difference 12
+payload/scripts/lib/line.sh	1297	line_land_by_hand	794b35412f7b	refuses	call-has-an-open-run
+payload/scripts/lib/line.sh	1300	line_land_by_hand	16175f298864	refuses	call-has-an-open-run
+payload/scripts/lib/line.sh	1305	_line_hand_by	c0626be919dc	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
+payload/scripts/lib/line.sh	1331	_line_hand	93d05b5740e6	refuses	tests-named-by-hand-passed-in-the-work
+payload/scripts/lib/line.sh	1341	_line_hand	9ed28bd58a42	refuses	no-rule a bar or a line break spoils no record, since an entry is no row of a table
+payload/scripts/lib/line.sh	1347	_line_hand	a694f6687e28	refuses	no-rule a write that fails is answered by the store, which says what was not written
+payload/scripts/lib/line.sh	1358	_line_hand	ffcbff28bc4c	refuses	state-of-a-landing
+payload/scripts/lib/line.sh	1364	_line_hand	d80e869ca0f0	refuses	landing-merge-is-made
+payload/scripts/lib/line.sh	1368	_line_hand	e6b563c8ca1c	refuses	no-rule these words are part of an answer another place gives, and refuse nothing themselves
+payload/scripts/lib/line.sh	1379	_line_hand	8f2a690e3375	refuses	lost-landing-is-decided-again
 payload/scripts/lib/line.sh	1467	_line_ready	0e5dca69a53c	refuses	no-rule every call comes with its session, and one without is answered before a tool is reached
 payload/scripts/lib/line.sh	1468	_line_ready	a362feff499d	refuses	difference 12
 payload/scripts/lib/line.sh	1469	_line_ready	0f3e610b151a	refuses	difference 12
@@ -184,7 +184,7 @@ payload/scripts/lib/worktree.sh	404	_wt_land_checks	29849668fa9e	refuses	no-chan
 payload/scripts/lib/worktree.sh	409	_wt_land_checks	6103f5e0ff60	refuses	no-change-to-what-is-no-worktree
 payload/scripts/lib/worktree.sh	412	_wt_land_checks	272a6b967664	refuses	branch-to-land-onto-is-there
 payload/scripts/lib/worktree.sh	414	_wt_land_checks	0fbe4ec7444f	refuses	branch-to-land-onto-is-there
-payload/scripts/lib/worktree.sh	418	_wt_land_checks	6cc2e6785813	refuses	
+payload/scripts/lib/worktree.sh	418	_wt_land_checks	6cc2e6785813	refuses	no-rule both callers have a branch taken that is checked out nowhere, so this refusal is never given
 payload/scripts/lib/worktree.sh	419	_wt_land_checks	ec33291aacb9	refuses	working-branch-has-one-checkout
 payload/scripts/lib/worktree.sh	420	_wt_land_checks	3c6fd8397096	refuses	working-branch-has-one-checkout
 payload/scripts/lib/worktree.sh	424	_wt_land_checks	e4ebb835e81d	refuses	no-landing-onto-protected-branch
@@ -206,10 +206,10 @@ payload/scripts/lib/worktree.sh	619	_wt_overruns	3d0569388213	refuses	difference
 payload/scripts/one-reader-check.sh	127	-	2135409ad9cc	refuses	difference 11
 payload/scripts/one-reader-check.sh	133	-	a5b1c3a7b89e	refuses	difference 11
 payload/scripts/one-reader-check.sh	138	-	09f059b5d631	refuses	difference 11
-payload/scripts/spawn-worktree.sh	395	cmd_land	c9649864f095	refuses	
-payload/scripts/spawn-worktree.sh	403	cmd_land	79eff9007204	refuses	
-payload/scripts/spawn-worktree.sh	408	cmd_land	64f77d8d901b	refuses	
-payload/scripts/spawn-worktree.sh	413	cmd_land	eab4654c3824	refuses	
+payload/scripts/spawn-worktree.sh	395	cmd_land	c9649864f095	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/spawn-worktree.sh	403	cmd_land	79eff9007204	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/spawn-worktree.sh	408	cmd_land	64f77d8d901b	refuses	no-rule a landing by the queue and one by hand are two tools, so no call leaves out which is meant
+payload/scripts/spawn-worktree.sh	413	cmd_land	eab4654c3824	refuses	difference 21
 payload/scripts/spawn-worktree.sh	430	cmd_ready	6f9285c05d77	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 payload/scripts/spawn-worktree.sh	434	cmd_ready	9950ab2efe9c	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 payload/scripts/spawn-worktree.sh	438	cmd_ready	c8332ddf5678	refuses	landing-names-a-task-of-the-plan

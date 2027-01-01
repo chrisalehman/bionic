@@ -13,6 +13,7 @@ import {
   type CutLine, type EarlierFailure, type EvidenceFile, type GivenEvidence, type Measurement, rules, type TestAtTheStart, type TestCorrection, type WalkPage,
 } from "../../../payload/ts/domain/evidence/rules.ts";
 import type { Criterion, CriterionState, Evidence, EvidenceName, Review, Walk } from "../../../payload/ts/domain/evidence/types.ts";
+import { checksAreTakenFromTheWorkingBranch } from "../../../payload/ts/domain/landing/check.ts";
 import { wordings } from "../../../payload/ts/messages/rules/evidence.ts";
 import { ROOT } from "../../../tools/ts/sandbox.ts";
 import { idOf } from "../../formats/samples.ts";
@@ -399,8 +400,8 @@ describe("the places of the shell", () => {
   });
   const carriers = new Set(places.map(({ carriedBy }) => carriedBy).filter((one) => one !== ""));
 
-  test("what carries a place is a rule of this module, or gives its reason", () => {
-    const names: readonly string[] = rules.map(({ name }) => name);
+  test("what carries a place is a rule of this module or the one of landings that says where the checks are taken from, or gives its reason", () => {
+    const names: readonly string[] = [...rules, checksAreTakenFromTheWorkingBranch].map(({ name }) => name);
     expect(carriers.size).toBeGreaterThan(20);
     expect([...carriers].filter((one) => !names.includes(one) && !/^(?:no-rule \S|difference \d+$)/.test(one))).toEqual([]);
   });

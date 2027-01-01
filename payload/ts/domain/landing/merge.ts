@@ -7,6 +7,7 @@ import { chooses, refuses, tells } from "../../core/rule.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import { workingBranchHasOneCheckout } from "./change.ts";
 import type { LandingState } from "./check.ts";
+import { madeFilesInConflict } from "./generated-files.ts";
 import type { BranchMove, MergeEnding, MergeStatus, QueuedTask } from "./types.ts";
 
 type Commit = Id<"commit">;
@@ -31,9 +32,8 @@ export const landingMergeIsMade = refuses({
   decides: "A task lands only where its work and the head of the working branch merge. A conflict goes back to the task, unless every file in conflict is one a command makes from others.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
   decide: ({ task, branch, head, ending, left }: EndedMerge): NotMerged | null => {
-    if (ending.ending === "made") return null;
+    if (ending.ending === "made" || madeFilesInConflict(left) !== null) return null;
     const conflicts = left.underWay ? left.conflicts : [];
-    if (conflicts.length > 0 && conflicts.every(({ madeBy }) => madeBy !== null)) return null;
     return { task, branch, head, files: conflicts.map(({ path }) => path), printed: conflicts.length > 0 ? "" : maskCommand(ending.printed) };
   },
 });

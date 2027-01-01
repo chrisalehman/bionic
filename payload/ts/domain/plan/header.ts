@@ -63,3 +63,15 @@ function goalIn(words: string): Goal {
   const [, measure = said, readFrom = null] = WHERE_IT_IS_READ.exec(said) ?? [];
   return { theme: words.slice(0, end), measure, readFrom };
 }
+
+/** What a head says of the records of the run's decisions. */
+export type StatedRecords =
+  | { readonly is: "not-said" }
+  | { readonly is: "none"; /** Whether anything stands after the word. */ readonly hasReason: boolean }
+  | { readonly is: "named"; readonly records: readonly string[] };
+/** The line begins with `none` where no decision was recorded, and the reason after it may hold the mark between two records. */
+export function recordsStated(adrs: HeadValues["adrs"]): StatedRecords {
+  const [first] = adrs ?? [];
+  if (adrs === null || first === undefined) return { is: "not-said" };
+  return first.startsWith("none") ? { is: "none", hasReason: first !== "none" } : { is: "named", records: adrs };
+}

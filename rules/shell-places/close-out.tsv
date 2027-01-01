@@ -144,15 +144,15 @@ hooks/poker/plan.sh	2578	poker_verb_release_approval	5bf5a30161e7	refuses	no-rul
 hooks/poker/plan.sh	2579	poker_verb_release_approval	19d8ac654fed	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
 hooks/poker/plan.sh	2584	poker_verb_release_approval	5bf5a30161e7	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
 hooks/poker/plan.sh	2625	poker_verb_release_approval	d2d64fd7f384	refuses	no-rule It opens the question the shell keeps for the person. What waits for their answer is an entry of the run's record.
-hooks/poker/plan.sh	2730	poker_verb_promote	050befe05887	refuses	
-hooks/poker/plan.sh	2737	poker_verb_promote	b2be261dd776	refuses	
-hooks/poker/plan.sh	2743	poker_verb_promote	04d3462cb525	refuses	
-hooks/poker/plan.sh	2756	poker_verb_promote	864b693cc145	refuses	
-hooks/poker/proof.sh	792	poker_verb_end	c53f674c3d1b	refuses	
-hooks/poker/proof.sh	794	poker_verb_end	902a6e4edc46	refuses	
-hooks/poker/proof.sh	805	poker_verb_reopen	1f898899c02e	refuses	
-hooks/poker/proof.sh	811	poker_verb_reopen	ef1f6ecaa50f	refuses	
-hooks/poker/proof.sh	816	poker_verb_reopen	dae7f02b6549	refuses	
+hooks/poker/plan.sh	2730	poker_verb_promote	050befe05887	refuses	no-rule The core serves the one project it was started for, so a tool is never called without one.
+hooks/poker/plan.sh	2737	poker_verb_promote	b2be261dd776	refuses	document-is-a-lasting-one
+hooks/poker/plan.sh	2743	poker_verb_promote	04d3462cb525	refuses	document-is-a-lasting-one
+hooks/poker/plan.sh	2756	poker_verb_promote	864b693cc145	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	792	poker_verb_end	c53f674c3d1b	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	794	poker_verb_end	902a6e4edc46	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	805	poker_verb_reopen	1f898899c02e	refuses	ended-run-is-opened-again
+hooks/poker/proof.sh	811	poker_verb_reopen	ef1f6ecaa50f	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	816	poker_verb_reopen	dae7f02b6549	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/proof.sh	1837	poker_verb_release_check	b2f90416acbd	refuses	difference 12
 hooks/poker/proof.sh	1846	poker_verb_release_check	b655b108972c	refuses	release-check-reads-one-commit
 hooks/poker/proof.sh	1854	poker_verb_release_check	a3225b6b8eb4	refuses	release-check-reads-one-commit
@@ -169,26 +169,26 @@ hooks/poker/proof.sh	1924	poker_verb_release_check	661f5aa3138e	refuses	release-
 hooks/poker/proof.sh	1927	poker_verb_release_check	d75a2fcdb0f4	refuses	release-check-passed
 hooks/poker/proof.sh	1931	poker_verb_release_check	e50615f5ad8a	refuses	no-rule It hands on what another place says, and that place has the rule.
 hooks/poker/proof.sh	1935	poker_verb_release_check	69508477d29e	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
-hooks/poker/sitrep.sh	1851	poker_verb_handoff	2e51265a0233	refuses	
-hooks/poker/sitrep.sh	1853	poker_verb_handoff	811ca5aa7926	refuses	
-hooks/poker/sitrep.sh	1871	poker_verb_handoff	58958014f8b5	refuses	
-hooks/poker/sitrep.sh	1877	poker_verb_handoff	2d3d81682163	refuses	
-hooks/poker/sitrep.sh	1882	poker_verb_handoff	5f26f4ceca9b	refuses	
-hooks/poker/sitrep.sh	1958	poker_verb_handoff	5907bfe8e72e	refuses	
-hooks/poker/sitrep.sh	1997	poker_verb_handoff	c20e3a237974	refuses	
-hooks/poker/sitrep.sh	2049	poker_verb_handoff	d4335c7cd95e	refuses	
-hooks/poker/sitrep.sh	2053	poker_verb_handoff	6ad48a44d737	refuses	
-hooks/poker/sitrep.sh	2061	poker_verb_handoff	6ad48a44d737	refuses	
-hooks/poker/sitrep.sh	2690	poker_verb_resume	05a39d566126	refuses	
-hooks/poker/sitrep.sh	2694	poker_verb_resume	c2f8813fcdeb	refuses	
-hooks/poker/sitrep.sh	2718	poker_verb_resume	951cb4b35a5a	refuses	
-hooks/poker/sitrep.sh	2723	poker_verb_resume	18492da28019	refuses	
-hooks/poker/sitrep.sh	2726	poker_verb_resume	78c36e987916	refuses	
-hooks/poker/sitrep.sh	2732	poker_verb_resume	1160cfe369d7	refuses	
-hooks/poker/sitrep.sh	2742	rs_step	61c3d4fef32f	refuses	
-hooks/poker/sitrep.sh	2753	poker_verb_resume	621e268b28db	refuses	
-hooks/poker/sitrep.sh	2764	poker_verb_resume	a02470afad5b	refuses	
-hooks/poker/sitrep.sh	2817	poker_verb_resume	9c33b1214c41	refuses	
+hooks/poker/sitrep.sh	1851	poker_verb_handoff	2e51265a0233	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	1853	poker_verb_handoff	811ca5aa7926	refuses	difference 12
+hooks/poker/sitrep.sh	1871	poker_verb_handoff	58958014f8b5	refuses	handoff-names-the-runs-step
+hooks/poker/sitrep.sh	1877	poker_verb_handoff	2d3d81682163	refuses	handoff-has-a-place-of-its-own
+hooks/poker/sitrep.sh	1882	poker_verb_handoff	5f26f4ceca9b	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	1958	poker_verb_handoff	5907bfe8e72e	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/sitrep.sh	1997	poker_verb_handoff	c20e3a237974	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
+hooks/poker/sitrep.sh	2049	poker_verb_handoff	d4335c7cd95e	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	2053	poker_verb_handoff	6ad48a44d737	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	2061	poker_verb_handoff	6ad48a44d737	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	2690	poker_verb_resume	05a39d566126	refuses	handoff-leads-to-a-run
+hooks/poker/sitrep.sh	2694	poker_verb_resume	c2f8813fcdeb	refuses	handoff-leads-to-a-run
+hooks/poker/sitrep.sh	2718	poker_verb_resume	951cb4b35a5a	refuses	handoff-leads-to-a-run
+hooks/poker/sitrep.sh	2723	poker_verb_resume	18492da28019	refuses	no-rule every event names its session, so there is none without one
+hooks/poker/sitrep.sh	2726	poker_verb_resume	78c36e987916	refuses	difference 12
+hooks/poker/sitrep.sh	2732	poker_verb_resume	1160cfe369d7	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	2742	rs_step	61c3d4fef32f	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/sitrep.sh	2753	poker_verb_resume	621e268b28db	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	2764	poker_verb_resume	a02470afad5b	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/sitrep.sh	2817	poker_verb_resume	9c33b1214c41	refuses	no-rule It hands on what another place says, and that place has the rule.
 hooks/session-poker.sh	254	-	31d9c7a3f3b4	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 hooks/session-poker.sh	453	-	f4e3b08a32f3	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 hooks/session-poker.sh	460	-	008ba32c6b4c	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
@@ -200,208 +200,208 @@ hooks/session-poker.sh	512	-	5f7c581c1933	refuses	no-rule what a tool is called 
 hooks/session-poker.sh	516	-	67346e8209e7	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 hooks/session-poker.sh	518	-	cbdbd83dcdc5	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 hooks/session-poker.sh	519	-	60aa1d3bcee2	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
-hooks/session-poker.sh	587	-	3aabf5cc7669	refuses	
+hooks/session-poker.sh	587	-	3aabf5cc7669	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 hooks/session-poker.sh	705	-	fc480d1e7516	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
-hooks/session-poker.sh	821	-	f6f4606fc7f8	refuses	
-hooks/session-poker.sh	822	-	f8eec5fb1a99	refuses	
-hooks/session-poker.sh	829	-	d659ead620ab	refuses	
-hooks/session-poker.sh	836	-	92f9e48e07db	refuses	
-payload/scripts/close-out.sh	31	-	38fac1284f14	refuses	
-payload/scripts/close-out.sh	87	_co_held	4b6848c3985b	refuses	
-payload/scripts/close-out.sh	111	co_hold	f5a92df99c3c	refuses	
-payload/scripts/close-out.sh	140	co_deploy_ask	360dd382ad70	refuses	
-payload/scripts/close-out.sh	140	co_deploy_ask	f1098726f4ed	refuses	
-payload/scripts/close-out.sh	140	co_deploy_ask	c17b9af76f15	refuses	
-payload/scripts/close-out.sh	148	-	0a4e4c29432e	refuses	
-payload/scripts/close-out.sh	149	-	8eba97ab0c44	refuses	
-payload/scripts/close-out.sh	160	-	0a4e4c29432e	refuses	
-payload/scripts/close-out.sh	160	-	cbe217c99179	refuses	
-payload/scripts/close-out.sh	161	-	0a4e4c29432e	refuses	
-payload/scripts/close-out.sh	161	-	1f4ca8e7643d	refuses	
-payload/scripts/close-out.sh	162	-	0a4e4c29432e	refuses	
-payload/scripts/close-out.sh	162	-	c58d539dd6df	refuses	
-payload/scripts/close-out.sh	166	-	0a4e4c29432e	refuses	
-payload/scripts/close-out.sh	166	-	445987751348	refuses	
-payload/scripts/close-out.sh	171	-	0a4e4c29432e	refuses	
-payload/scripts/close-out.sh	171	-	7571f1ca8b39	refuses	
-payload/scripts/close-out.sh	173	-	0a4e4c29432e	refuses	
-payload/scripts/close-out.sh	173	-	1a2e65a307ef	refuses	
-payload/scripts/close-out.sh	176	-	0a4e4c29432e	refuses	
-payload/scripts/close-out.sh	177	-	8c465473e283	refuses	
-payload/scripts/close-out.sh	180	-	99c850437efd	refuses	
-payload/scripts/close-out.sh	187	-	99c850437efd	refuses	
-payload/scripts/close-out.sh	194	-	2427929af9dd	refuses	
-payload/scripts/close-out.sh	214	-	c1e71419daca	refuses	
-payload/scripts/close-out.sh	238	-	deaadffda698	refuses	
-payload/scripts/close-out.sh	238	-	e8055ef20741	refuses	
-payload/scripts/close-out.sh	239	co_heard	e699dfe20381	refuses	
-payload/scripts/close-out.sh	246	co_lock_take	3846d3fd2a3f	refuses	
-payload/scripts/close-out.sh	247	co_lock_take	46607b6c39af	refuses	
-payload/scripts/close-out.sh	257	-	e699dfe20381	refuses	
-payload/scripts/close-out.sh	260	-	34f341b3dfca	refuses	
-payload/scripts/close-out.sh	328	-	d94ebb893cfb	refuses	
-payload/scripts/close-out.sh	329	-	0c571c8cfa87	refuses	
-payload/scripts/close-out.sh	330	-	f41e720fc575	refuses	
-payload/scripts/close-out.sh	331	-	d75c58e7255a	refuses	
-payload/scripts/close-out.sh	372	co_merge_verdict	a120f559155c	refuses	
-payload/scripts/close-out.sh	373	co_merge_verdict	f0fe9fef7838	refuses	
-payload/scripts/close-out.sh	374	co_merge_verdict	25f042235427	refuses	
-payload/scripts/close-out.sh	375	co_merge_verdict	f29a5bdf6066	refuses	
-payload/scripts/close-out.sh	376	co_merge_verdict	e874874cda6a	refuses	
-payload/scripts/close-out.sh	376	co_merge_verdict	803a46080805	refuses	
-payload/scripts/close-out.sh	389	act_merge	f64b652f8e61	refuses	
-payload/scripts/close-out.sh	397	act_merge	4be99a603eef	refuses	
-payload/scripts/close-out.sh	407	co_tag_merge	f797d494577c	refuses	
-payload/scripts/close-out.sh	418	co_tag_merge	2b9d819139f8	refuses	
-payload/scripts/close-out.sh	426	co_tag_merge	242b7c43d8ea	refuses	
-payload/scripts/close-out.sh	454	co_lands_refusal	4d7f01399763	refuses	
-payload/scripts/close-out.sh	462	co_lands_refusal	a89493c06e5d	refuses	
-payload/scripts/close-out.sh	471	co_rows_out	b1e95fac9117	refuses	
-payload/scripts/close-out.sh	471	co_rows_out	9b359ef99618	refuses	
-payload/scripts/close-out.sh	474	co_rows_out	3735b1ae7641	refuses	
-payload/scripts/close-out.sh	501	act_lands	840deafbdc09	refuses	
-payload/scripts/close-out.sh	502	act_lands	41fc9091601e	refuses	
-payload/scripts/close-out.sh	507	act_lands	dff96cfb2eff	refuses	
-payload/scripts/close-out.sh	507	act_lands	9cda131a8824	refuses	
-payload/scripts/close-out.sh	512	act_lands	dd5666b1c018	refuses	
-payload/scripts/close-out.sh	537	co_census	e699dfe20381	refuses	
-payload/scripts/close-out.sh	575	act_worktrees	3c83d6e52137	refuses	
-payload/scripts/close-out.sh	625	co_hand_acts	46a829a4f613	refuses	
-payload/scripts/close-out.sh	628	co_hand_acts	8dd978e6b325	refuses	
-payload/scripts/close-out.sh	704	-	4f29fcb944a4	refuses	
-payload/scripts/close-out.sh	896	act_tmp	da52ae59a4cc	refuses	
-payload/scripts/close-out.sh	897	act_tmp	b17b542254ff	refuses	
-payload/scripts/close-out.sh	898	act_tmp	bf85053d1b5f	refuses	
-payload/scripts/close-out.sh	899	act_tmp	5b69127305f7	refuses	
-payload/scripts/close-out.sh	900	act_tmp	fc37e1ca15e6	refuses	
-payload/scripts/close-out.sh	916	act_disengage	1513391918f4	refuses	
-payload/scripts/close-out.sh	927	act_disengage	6b9e5fbe6d2b	refuses	
-payload/scripts/close-out.sh	1102	co_cont_unsettle	2a6331c24fe6	refuses	
-payload/scripts/close-out.sh	1105	co_cont_unsettle	36064ab38694	refuses	
-payload/scripts/close-out.sh	1128	co_cont_write	6eca274d68ff	refuses	
-payload/scripts/close-out.sh	1129	co_cont_write	2f4c428c48a0	refuses	
-payload/scripts/close-out.sh	1130	co_cont_write	5fa55f6f0783	refuses	
-payload/scripts/close-out.sh	1160	co_cont_write	5fa55f6f0783	refuses	
-payload/scripts/close-out.sh	1161	co_cont_write	5fa55f6f0783	refuses	
-payload/scripts/close-out.sh	1162	co_cont_write	5fa55f6f0783	refuses	
-payload/scripts/close-out.sh	1202	co_cont_sections	e699dfe20381	refuses	
-payload/scripts/close-out.sh	1297	continuation_template	e699dfe20381	refuses	
-payload/scripts/close-out.sh	1419	act_continuation_write	e699dfe20381	refuses	
-payload/scripts/close-out.sh	1421	act_continuation_write	7660e6efda5c	refuses	
-payload/scripts/close-out.sh	1421	act_continuation_write	6bfcf1e81537	refuses	
-payload/scripts/close-out.sh	1431	act_continuation_write	3a29b9e0e74a	refuses	
-payload/scripts/close-out.sh	1444	act_continuation_write	145408c4bd6d	refuses	
-payload/scripts/close-out.sh	1447	act_continuation_write	ed6156ac2e18	refuses	
-payload/scripts/close-out.sh	1498	epic_row_missing	36ad09af0e56	refuses	
-payload/scripts/close-out.sh	1498	epic_row_missing	9fce9ebbe21f	refuses	
-payload/scripts/close-out.sh	1502	epic_row_missing	7eff51a3d4bb	refuses	
-payload/scripts/close-out.sh	1502	epic_row_missing	9fce9ebbe21f	refuses	
-payload/scripts/close-out.sh	1516	epic_row	3cfa9d95eb67	refuses	
-payload/scripts/close-out.sh	1542	co_delivered_words	39beb8f18cc1	refuses	
-payload/scripts/close-out.sh	1546	co_delivered_words	44347a8cc925	refuses	
-payload/scripts/close-out.sh	1554	co_close_facts	22239b1b9000	refuses	
-payload/scripts/close-out.sh	1571	co_close_step8	e699dfe20381	refuses	
-payload/scripts/close-out.sh	1574	co_close_step8	b3f1c0c53999	refuses	
-payload/scripts/close-out.sh	1574	co_close_step8	362daca65dc5	refuses	
-payload/scripts/close-out.sh	1575	co_close_step8	e699dfe20381	refuses	
-payload/scripts/close-out.sh	1576	co_close_step8	84769121f6df	refuses	
-payload/scripts/close-out.sh	1600	co_deploy_judge	f3f5a1d3f2fc	refuses	
-payload/scripts/close-out.sh	1603	co_deploy_judge	0460eafb0605	refuses	
-payload/scripts/close-out.sh	1612	co_deploy_judge	f1a804c1cc8e	refuses	
-payload/scripts/close-out.sh	1614	co_deploy_judge	14f5f8291597	refuses	
-payload/scripts/close-out.sh	1621	co_deploy_judge	7f6cf8a68bc2	refuses	
-payload/scripts/close-out.sh	1630	co_close_step9	2b3641a3dbc7	refuses	
-payload/scripts/close-out.sh	1630	co_close_step9	c4522c3d7013	refuses	
-payload/scripts/close-out.sh	1631	co_close_step9	e699dfe20381	refuses	
-payload/scripts/close-out.sh	1632	co_close_step9	58fe292fe81b	refuses	
-payload/scripts/close-out.sh	1633	co_close_step9	e699dfe20381	refuses	
-payload/scripts/close-out.sh	1724	co_close_handoff	e3c106cb5967	refuses	
-payload/scripts/close-out.sh	1724	co_close_handoff	e2c4f4e0ffbe	refuses	
-payload/scripts/close-out.sh	1725	co_close_handoff	cb98fa199f0e	refuses	
-payload/scripts/close-out.sh	1726	co_close_handoff	dd61396fd220	refuses	
-payload/scripts/close-out.sh	1726	co_close_handoff	e7972642672b	refuses	
-payload/scripts/close-out.sh	1727	co_close_handoff	e699dfe20381	refuses	
-payload/scripts/close-out.sh	1728	co_close_handoff	b69e7d4c54e4	refuses	
-payload/scripts/close-out.sh	1743	gate_ask	a2a41a715789	refuses	
-payload/scripts/close-out.sh	1745	gate_ask	89cf04b8ea2e	refuses	
-payload/scripts/close-out.sh	1763	gate_dry_run	fa3f111c8033	refuses	
-payload/scripts/close-out.sh	1764	gate_dry_run	8adfae569934	refuses	
-payload/scripts/close-out.sh	1770	gate_dry_run	2c018a46a5da	refuses	
-payload/scripts/close-out.sh	1806	facts_judge	201be1badc4d	refuses	
-payload/scripts/close-out.sh	1812	facts_judge	93b5ddd07fa5	refuses	
-payload/scripts/close-out.sh	1822	facts_judge	30a6a087ced8	refuses	
-payload/scripts/close-out.sh	1823	facts_judge	b976e7a11784	refuses	
-payload/scripts/close-out.sh	1829	facts_judge	676e6465b2cb	refuses	
-payload/scripts/close-out.sh	1840	facts_judge	c3285103ade3	refuses	
-payload/scripts/close-out.sh	1843	facts_judge	6567b4c5a461	refuses	
-payload/scripts/close-out.sh	1846	facts_judge	f940d0a8ff80	refuses	
-payload/scripts/close-out.sh	1854	co_run_name	334c872d709c	refuses	
-payload/scripts/close-out.sh	1885	co_owed_other	d52302f0e7e7	refuses	
-payload/scripts/close-out.sh	1895	co_instructions	e80278234f11	refuses	
-payload/scripts/close-out.sh	1899	co_instructions	3f8bbccfed95	refuses	
-payload/scripts/close-out.sh	1904	gate_preflight	b69d70799e20	refuses	
-payload/scripts/close-out.sh	1924	act_archive	f01270706ab5	refuses	
-payload/scripts/close-out.sh	1943	co_lift_seal	9b89bfbd3ef1	refuses	
-payload/scripts/close-out.sh	1947	co_lift_seal	ed6be7c3c430	refuses	
-payload/scripts/close-out.sh	1948	co_lift_seal	92d629489b1f	refuses	
-payload/scripts/close-out.sh	1957	co_close_archived	a49f92a70bb6	refuses	
-payload/scripts/close-out.sh	1957	co_close_archived	f75273d16982	refuses	
-payload/scripts/close-out.sh	1962	co_close_archived	09ac02666b1d	refuses	
-payload/scripts/close-out.sh	2052	do_check	ff5371e3bb4d	refuses	
-payload/scripts/close-out.sh	2052	do_check	6bfcf1e81537	refuses	
-payload/scripts/close-out.sh	2053	do_check	e699dfe20381	refuses	
-payload/scripts/close-out.sh	2091	do_check	4b3d68e15a38	refuses	
-payload/scripts/close-out.sh	2101	do_check	9aabbd30f51d	refuses	
-payload/scripts/close-out.sh	2103	do_check	85c5f31b74dc	refuses	
-payload/scripts/close-out.sh	2119	do_run	65aaa2afc59d	refuses	
-payload/scripts/close-out.sh	2122	do_run	03da3e1db784	refuses	
-payload/scripts/close-out.sh	2124	do_run	00919b18370c	refuses	
-payload/scripts/close-out.sh	2126	do_run	65b0bba3c2a2	refuses	
-payload/scripts/close-out.sh	2128	do_run	eca5e2bc92d7	refuses	
-payload/scripts/close-out.sh	2133	do_run	5cf0d39226a8	refuses	
-payload/scripts/close-out.sh	2140	do_run	245b01450354	refuses	
-payload/scripts/close-out.sh	2143	do_run	146470832c54	refuses	
-payload/scripts/close-out.sh	2146	do_run	a833744ec5b9	refuses	
-payload/scripts/close-out.sh	2210	co_archive_tail	25f37f0f3819	refuses	
-payload/scripts/close-out.sh	2222	co_archive_finish	e699dfe20381	refuses	
-payload/scripts/lib/archive.sh	50	archive_binding_check	8f9e0716afc6	refuses	
-payload/scripts/lib/archive.sh	164	_archive_mark	debef5567d72	refuses	
-payload/scripts/lib/archive.sh	184	archive_said	d936a1c22f8c	refuses	
-payload/scripts/lib/archive.sh	192	archive_list	5e5d9c2bfc6d	refuses	
-payload/scripts/lib/archive.sh	197	archive_list	11c8ade87514	refuses	
-payload/scripts/lib/archive.sh	204	archive_list	13b8c8bf2be8	refuses	
-payload/scripts/lib/archive.sh	224	archive_list	7a993be25e53	refuses	
-payload/scripts/lib/archive.sh	226	archive_list	f2406cb9ccd7	refuses	
-payload/scripts/lib/archive.sh	245	archive_list	da1390450323	refuses	
-payload/scripts/lib/archive.sh	247	archive_list	da1390450323	refuses	
-payload/scripts/lib/archive.sh	250	archive_list	ca3534009be6	refuses	
-payload/scripts/lib/archive.sh	258	archive_list	dd5bf3fda829	refuses	
-payload/scripts/lib/archive.sh	268	archive_list	36cdcbbf9dbf	refuses	
-payload/scripts/lib/archive.sh	277	_archive_said_run	8561c66e73de	refuses	
-payload/scripts/lib/archive.sh	298	archive_run	598a8d77f6b8	refuses	
-payload/scripts/lib/archive.sh	309	archive_run	2e75be8d8b7e	refuses	
-payload/scripts/lib/archive.sh	319	archive_run	00591d6ad074	refuses	
-payload/scripts/lib/archive.sh	320	archive_run	4d73b06dc429	refuses	
-payload/scripts/lib/archive.sh	320	archive_run	994830a1ea98	refuses	
-payload/scripts/lib/handoff.sh	74	handoff_compose	8677998091e0	refuses	
-payload/scripts/lib/handoff.sh	141	handoff_redact	da4bc1107dfb	refuses	
-payload/scripts/lib/line.sh	293	line_tag_commit	6e5ce36df3c7	refuses	
-payload/scripts/lib/line.sh	314	line_tag_merge	783a0aed2c67	refuses	
-payload/scripts/lib/line.sh	317	line_tag_merge	9b0ecb34fe93	refuses	
-payload/scripts/lib/line.sh	321	line_tag_merge	6485b32b21bc	refuses	
-payload/scripts/lib/line.sh	321	line_tag_merge	a3f495ea6943	refuses	
-payload/scripts/lib/line.sh	322	line_tag_merge	4d4b4b1134a6	refuses	
-payload/scripts/lib/line.sh	327	line_tag_merge	5e3364a12aa1	refuses	
-payload/scripts/lib/line.sh	332	line_tag_merge	891e7825260a	refuses	
-payload/scripts/lib/line.sh	332	line_tag_merge	9e058849da46	refuses	
-payload/scripts/lib/line.sh	336	line_tag_merge	7ca90952eaa9	refuses	
-payload/scripts/lib/line.sh	339	line_tag_merge	5c6493f1faf6	refuses	
-payload/scripts/lib/line.sh	342	line_tag_merge	a946f42d9b26	refuses	
-payload/scripts/lib/line.sh	345	line_tag_merge	95193f4094ed	refuses	
-payload/scripts/lib/line.sh	349	line_tag_merge	a5dc544feadd	refuses	
-payload/scripts/lib/line.sh	353	line_tag_merge	773855016b03	refuses	
-payload/scripts/lib/line.sh	357	line_tag_merge	3b9bd0a280a9	refuses	
-payload/scripts/lib/line.sh	359	line_tag_merge	869afed5af78	refuses	
+hooks/session-poker.sh	821	-	f6f4606fc7f8	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	822	-	f8eec5fb1a99	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	829	-	d659ead620ab	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	836	-	92f9e48e07db	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	31	-	38fac1284f14	refuses	difference 12
+payload/scripts/close-out.sh	87	_co_held	4b6848c3985b	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/close-out.sh	111	co_hold	f5a92df99c3c	refuses	no-rule It closes the question the shell keeps for the person. What waits for their answer is an entry of the run's record.
+payload/scripts/close-out.sh	140	co_deploy_ask	360dd382ad70	refuses	deployment-is-told-where-one-is-owed
+payload/scripts/close-out.sh	140	co_deploy_ask	f1098726f4ed	refuses	deployment-is-told-where-one-is-owed
+payload/scripts/close-out.sh	140	co_deploy_ask	c17b9af76f15	refuses	deployment-is-told-where-one-is-owed
+payload/scripts/close-out.sh	148	-	0a4e4c29432e	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	149	-	8eba97ab0c44	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	160	-	0a4e4c29432e	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	160	-	cbe217c99179	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	161	-	0a4e4c29432e	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	161	-	1f4ca8e7643d	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	162	-	0a4e4c29432e	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	162	-	c58d539dd6df	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	166	-	0a4e4c29432e	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	166	-	445987751348	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	171	-	0a4e4c29432e	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	171	-	7571f1ca8b39	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	173	-	0a4e4c29432e	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	173	-	1a2e65a307ef	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	176	-	0a4e4c29432e	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	177	-	8c465473e283	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+payload/scripts/close-out.sh	180	-	99c850437efd	refuses	call-has-an-open-run
+payload/scripts/close-out.sh	187	-	99c850437efd	refuses	call-has-an-open-run
+payload/scripts/close-out.sh	194	-	2427929af9dd	refuses	no-rule The core serves the one project it was started for, so a tool is never called without one.
+payload/scripts/close-out.sh	214	-	c1e71419daca	refuses	difference 12
+payload/scripts/close-out.sh	238	-	deaadffda698	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	238	-	e8055ef20741	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	239	co_heard	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	246	co_lock_take	3846d3fd2a3f	refuses	difference 12
+payload/scripts/close-out.sh	247	co_lock_take	46607b6c39af	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	257	-	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	260	-	34f341b3dfca	refuses	close-out-begins-at-the-release-step
+payload/scripts/close-out.sh	328	-	d94ebb893cfb	refuses	no-rule A command of git or of the code host that fails is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	329	-	0c571c8cfa87	refuses	difference 12
+payload/scripts/close-out.sh	330	-	f41e720fc575	refuses	release-names-its-branches
+payload/scripts/close-out.sh	331	-	d75c58e7255a	refuses	release-names-its-branches
+payload/scripts/close-out.sh	372	co_merge_verdict	a120f559155c	refuses	close-out-follows-the-merge
+payload/scripts/close-out.sh	373	co_merge_verdict	f0fe9fef7838	refuses	close-out-follows-the-merge
+payload/scripts/close-out.sh	374	co_merge_verdict	25f042235427	refuses	close-out-follows-the-merge
+payload/scripts/close-out.sh	375	co_merge_verdict	f29a5bdf6066	refuses	close-out-follows-the-merge
+payload/scripts/close-out.sh	376	co_merge_verdict	e874874cda6a	refuses	close-out-follows-the-merge
+payload/scripts/close-out.sh	376	co_merge_verdict	803a46080805	refuses	close-out-follows-the-merge
+payload/scripts/close-out.sh	389	act_merge	f64b652f8e61	refuses	close-out-follows-the-merge
+payload/scripts/close-out.sh	397	act_merge	4be99a603eef	refuses	close-out-follows-the-merge
+payload/scripts/close-out.sh	407	co_tag_merge	f797d494577c	refuses	tag-of-a-release
+payload/scripts/close-out.sh	418	co_tag_merge	2b9d819139f8	refuses	close-out-waits-for-its-tag
+payload/scripts/close-out.sh	426	co_tag_merge	242b7c43d8ea	refuses	close-out-waits-for-its-tag
+payload/scripts/close-out.sh	454	co_lands_refusal	4d7f01399763	refuses	no-rule every event names its session, so there is none without one
+payload/scripts/close-out.sh	462	co_lands_refusal	a89493c06e5d	refuses	call-has-an-open-run
+payload/scripts/close-out.sh	471	co_rows_out	b1e95fac9117	refuses	close-out-waits-for-agents-at-work
+payload/scripts/close-out.sh	471	co_rows_out	9b359ef99618	refuses	close-out-waits-for-agents-at-work
+payload/scripts/close-out.sh	474	co_rows_out	3735b1ae7641	refuses	close-out-waits-for-agents-at-work
+payload/scripts/close-out.sh	501	act_lands	840deafbdc09	refuses	close-out-follows-the-merge
+payload/scripts/close-out.sh	502	act_lands	41fc9091601e	refuses	difference 12
+payload/scripts/close-out.sh	507	act_lands	dff96cfb2eff	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	507	act_lands	9cda131a8824	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	512	act_lands	dd5666b1c018	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	537	co_census	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	575	act_worktrees	3c83d6e52137	refuses	no-rule A command of git or of the code host that fails is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	625	co_hand_acts	46a829a4f613	refuses	no-rule It is a line of the page the principal reads: it tells what the record holds and asks for nothing.
+payload/scripts/close-out.sh	628	co_hand_acts	8dd978e6b325	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+payload/scripts/close-out.sh	704	-	4f29fcb944a4	refuses	reviews-the-entry-leaves-out
+payload/scripts/close-out.sh	896	act_tmp	da52ae59a4cc	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	897	act_tmp	b17b542254ff	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+payload/scripts/close-out.sh	898	act_tmp	bf85053d1b5f	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+payload/scripts/close-out.sh	899	act_tmp	5b69127305f7	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+payload/scripts/close-out.sh	900	act_tmp	fc37e1ca15e6	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+payload/scripts/close-out.sh	916	act_disengage	1513391918f4	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	927	act_disengage	6b9e5fbe6d2b	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1102	co_cont_unsettle	2a6331c24fe6	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
+payload/scripts/close-out.sh	1105	co_cont_unsettle	36064ab38694	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1128	co_cont_write	6eca274d68ff	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1129	co_cont_write	2f4c428c48a0	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1130	co_cont_write	5fa55f6f0783	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
+payload/scripts/close-out.sh	1160	co_cont_write	5fa55f6f0783	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1161	co_cont_write	5fa55f6f0783	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1162	co_cont_write	5fa55f6f0783	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1202	co_cont_sections	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1297	continuation_template	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1419	act_continuation_write	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1421	act_continuation_write	7660e6efda5c	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1421	act_continuation_write	6bfcf1e81537	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1431	act_continuation_write	3a29b9e0e74a	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1444	act_continuation_write	145408c4bd6d	refuses	continuation-names-a-commit
+payload/scripts/close-out.sh	1447	act_continuation_write	ed6156ac2e18	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1498	epic_row_missing	36ad09af0e56	refuses	wave-can-be-listed
+payload/scripts/close-out.sh	1498	epic_row_missing	9fce9ebbe21f	refuses	wave-can-be-listed
+payload/scripts/close-out.sh	1502	epic_row_missing	7eff51a3d4bb	refuses	wave-can-be-listed
+payload/scripts/close-out.sh	1502	epic_row_missing	9fce9ebbe21f	refuses	wave-can-be-listed
+payload/scripts/close-out.sh	1516	epic_row	3cfa9d95eb67	refuses	wave-can-be-listed
+payload/scripts/close-out.sh	1542	co_delivered_words	39beb8f18cc1	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+payload/scripts/close-out.sh	1546	co_delivered_words	44347a8cc925	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+payload/scripts/close-out.sh	1554	co_close_facts	22239b1b9000	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+payload/scripts/close-out.sh	1571	co_close_step8	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1574	co_close_step8	b3f1c0c53999	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1574	co_close_step8	362daca65dc5	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1575	co_close_step8	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1576	co_close_step8	84769121f6df	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1600	co_deploy_judge	f3f5a1d3f2fc	refuses	deployment-is-told-where-one-is-owed
+payload/scripts/close-out.sh	1603	co_deploy_judge	0460eafb0605	refuses	difference 12
+payload/scripts/close-out.sh	1612	co_deploy_judge	f1a804c1cc8e	refuses	deployment-is-told-where-one-is-owed
+payload/scripts/close-out.sh	1614	co_deploy_judge	14f5f8291597	refuses	difference 12
+payload/scripts/close-out.sh	1621	co_deploy_judge	7f6cf8a68bc2	refuses	deployment-is-told-where-one-is-owed
+payload/scripts/close-out.sh	1630	co_close_step9	2b3641a3dbc7	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1630	co_close_step9	c4522c3d7013	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1631	co_close_step9	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1632	co_close_step9	58fe292fe81b	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1633	co_close_step9	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1724	co_close_handoff	e3c106cb5967	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1724	co_close_handoff	e2c4f4e0ffbe	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1725	co_close_handoff	cb98fa199f0e	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1726	co_close_handoff	dd61396fd220	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1726	co_close_handoff	e7972642672b	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1727	co_close_handoff	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1728	co_close_handoff	b69e7d4c54e4	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1743	gate_ask	a2a41a715789	refuses	no-rule The close-out asks the rules of the last step itself, in the same process, so there is no gate to call and no id to call it with.
+payload/scripts/close-out.sh	1745	gate_ask	89cf04b8ea2e	refuses	no-rule The close-out asks the rules of the last step itself, in the same process, so there is no gate to call and no id to call it with.
+payload/scripts/close-out.sh	1763	gate_dry_run	fa3f111c8033	refuses	no-rule The close-out asks the rules of the last step itself, in the same process, so there is no gate to call and no id to call it with.
+payload/scripts/close-out.sh	1764	gate_dry_run	8adfae569934	refuses	no-rule The close-out asks the rules of the last step itself, in the same process, so there is no gate to call and no id to call it with.
+payload/scripts/close-out.sh	1770	gate_dry_run	2c018a46a5da	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/close-out.sh	1806	facts_judge	201be1badc4d	refuses	difference 12
+payload/scripts/close-out.sh	1812	facts_judge	93b5ddd07fa5	refuses	working-branch-has-a-commit
+payload/scripts/close-out.sh	1822	facts_judge	30a6a087ced8	refuses	version-is-approved-for-release
+payload/scripts/close-out.sh	1823	facts_judge	b976e7a11784	refuses	version-is-approved-for-release
+payload/scripts/close-out.sh	1829	facts_judge	676e6465b2cb	refuses	version-is-approved-for-release
+payload/scripts/close-out.sh	1840	facts_judge	c3285103ade3	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1843	facts_judge	6567b4c5a461	refuses	release-holds-nothing-unread
+payload/scripts/close-out.sh	1846	facts_judge	f940d0a8ff80	refuses	head-passes-its-full-test-run
+payload/scripts/close-out.sh	1854	co_run_name	334c872d709c	refuses	difference 12
+payload/scripts/close-out.sh	1885	co_owed_other	d52302f0e7e7	refuses	close-out-leaves-no-criterion-owed
+payload/scripts/close-out.sh	1895	co_instructions	e80278234f11	refuses	standing-instruction-has-a-home
+payload/scripts/close-out.sh	1899	co_instructions	3f8bbccfed95	refuses	standing-instruction-has-a-home
+payload/scripts/close-out.sh	1904	gate_preflight	b69d70799e20	refuses	no-rule The close-out asks the rules of the last step itself, in the same process, so there is no gate to call and no id to call it with.
+payload/scripts/close-out.sh	1924	act_archive	f01270706ab5	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/close-out.sh	1943	co_lift_seal	9b89bfbd3ef1	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1947	co_lift_seal	ed6be7c3c430	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1948	co_lift_seal	92d629489b1f	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1957	co_close_archived	a49f92a70bb6	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1957	co_close_archived	f75273d16982	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	1962	co_close_archived	09ac02666b1d	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	2052	do_check	ff5371e3bb4d	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	2052	do_check	6bfcf1e81537	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	2053	do_check	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	2091	do_check	4b3d68e15a38	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/close-out.sh	2101	do_check	9aabbd30f51d	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/close-out.sh	2103	do_check	85c5f31b74dc	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/close-out.sh	2119	do_run	65aaa2afc59d	refuses	close-out-begins-at-the-release-step
+payload/scripts/close-out.sh	2122	do_run	03da3e1db784	refuses	deployment-is-told-where-one-is-owed
+payload/scripts/close-out.sh	2124	do_run	00919b18370c	refuses	wave-can-be-listed
+payload/scripts/close-out.sh	2126	do_run	65b0bba3c2a2	refuses	close-out-leaves-no-criterion-owed
+payload/scripts/close-out.sh	2128	do_run	eca5e2bc92d7	refuses	standing-instruction-has-a-home
+payload/scripts/close-out.sh	2133	do_run	5cf0d39226a8	refuses	call-has-an-open-run
+payload/scripts/close-out.sh	2140	do_run	245b01450354	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/close-out.sh	2143	do_run	146470832c54	refuses	no-rule The close-out asks the rules of the last step itself, in the same process, so there is no gate to call and no id to call it with.
+payload/scripts/close-out.sh	2146	do_run	a833744ec5b9	refuses	no-rule It hands on what another place says, and that place has the rule.
+payload/scripts/close-out.sh	2210	co_archive_tail	25f37f0f3819	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/close-out.sh	2222	co_archive_finish	e699dfe20381	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/archive.sh	50	archive_binding_check	8f9e0716afc6	refuses	archive-goes-where-it-was-approved
+payload/scripts/lib/archive.sh	164	_archive_mark	debef5567d72	refuses	archive-overwrites-nothing
+payload/scripts/lib/archive.sh	184	archive_said	d936a1c22f8c	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+payload/scripts/lib/archive.sh	192	archive_list	5e5d9c2bfc6d	refuses	call-has-an-open-run
+payload/scripts/lib/archive.sh	197	archive_list	11c8ade87514	refuses	no-rule The core serves the one project it was started for, so a tool is never called without one.
+payload/scripts/lib/archive.sh	204	archive_list	13b8c8bf2be8	refuses	files-the-archive-takes
+payload/scripts/lib/archive.sh	224	archive_list	7a993be25e53	refuses	files-the-archive-takes
+payload/scripts/lib/archive.sh	226	archive_list	f2406cb9ccd7	refuses	files-the-archive-takes
+payload/scripts/lib/archive.sh	245	archive_list	da1390450323	refuses	files-the-archive-takes
+payload/scripts/lib/archive.sh	247	archive_list	da1390450323	refuses	files-the-archive-takes
+payload/scripts/lib/archive.sh	250	archive_list	ca3534009be6	refuses	files-the-archive-takes
+payload/scripts/lib/archive.sh	258	archive_list	dd5bf3fda829	refuses	files-the-archive-takes
+payload/scripts/lib/archive.sh	268	archive_list	36cdcbbf9dbf	refuses	archive-is-of-this-project
+payload/scripts/lib/archive.sh	277	_archive_said_run	8561c66e73de	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+payload/scripts/lib/archive.sh	298	archive_run	598a8d77f6b8	refuses	stage-of-a-close-out
+payload/scripts/lib/archive.sh	309	archive_run	2e75be8d8b7e	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/archive.sh	319	archive_run	00591d6ad074	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/archive.sh	320	archive_run	4d73b06dc429	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/archive.sh	320	archive_run	994830a1ea98	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/handoff.sh	74	handoff_compose	8677998091e0	refuses	items-of-a-handoff
+payload/scripts/lib/handoff.sh	141	handoff_redact	da4bc1107dfb	refuses	page-of-a-handoff
+payload/scripts/lib/line.sh	293	line_tag_commit	6e5ce36df3c7	refuses	close-out-waits-for-its-tag
+payload/scripts/lib/line.sh	314	line_tag_merge	783a0aed2c67	refuses	tag-of-a-release
+payload/scripts/lib/line.sh	317	line_tag_merge	9b0ecb34fe93	refuses	tag-of-a-release
+payload/scripts/lib/line.sh	321	line_tag_merge	6485b32b21bc	refuses	close-out-waits-for-its-tag
+payload/scripts/lib/line.sh	321	line_tag_merge	a3f495ea6943	refuses	close-out-waits-for-its-tag
+payload/scripts/lib/line.sh	322	line_tag_merge	4d4b4b1134a6	refuses	close-out-waits-for-its-tag
+payload/scripts/lib/line.sh	327	line_tag_merge	5e3364a12aa1	refuses	tag-of-a-release
+payload/scripts/lib/line.sh	332	line_tag_merge	891e7825260a	refuses	close-out-waits-for-its-tag
+payload/scripts/lib/line.sh	332	line_tag_merge	9e058849da46	refuses	close-out-waits-for-its-tag
+payload/scripts/lib/line.sh	336	line_tag_merge	7ca90952eaa9	refuses	tag-of-a-release
+payload/scripts/lib/line.sh	339	line_tag_merge	5c6493f1faf6	refuses	tag-of-a-release
+payload/scripts/lib/line.sh	342	line_tag_merge	a946f42d9b26	refuses	tag-of-a-release
+payload/scripts/lib/line.sh	345	line_tag_merge	95193f4094ed	refuses	tag-of-a-release
+payload/scripts/lib/line.sh	349	line_tag_merge	a5dc544feadd	refuses	close-out-waits-for-its-tag
+payload/scripts/lib/line.sh	353	line_tag_merge	773855016b03	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+payload/scripts/lib/line.sh	357	line_tag_merge	3b9bd0a280a9	refuses	close-out-waits-for-its-tag
+payload/scripts/lib/line.sh	359	line_tag_merge	869afed5af78	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
 payload/scripts/lib/line.sh	871	line_reviews_state	0e87792ab8a1	refuses	part-needs-no-writing
 payload/scripts/lib/line.sh	872	line_reviews_state	c2afd9435e20	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
 payload/scripts/lib/line.sh	877	line_reviews_state	846c08c4b7c7	refuses	part-needs-no-writing
@@ -412,12 +412,12 @@ payload/scripts/lib/line.sh	895	line_reviews_checkout	b0f84adf33fc	refuses	branc
 payload/scripts/lib/line.sh	897	line_reviews_checkout	17176a92a28f	refuses	branch-can-take-a-part
 payload/scripts/lib/line.sh	906	line_reviews_commit	c2afd9435e20	refuses	no-rule no answer is written to a file on its way, so no temporary file can be missing
 payload/scripts/lib/line.sh	916	line_reviews_commit	236768665aca	refuses	no-rule a failed git command is git's own answer and the tool says it
-payload/scripts/lib/roots.sh	157	promote_target	ef02407431cf	refuses	
-payload/scripts/lib/roots.sh	165	promote_target	41a93bf49b64	refuses	
-payload/scripts/lib/roots.sh	167	promote_target	9b393a692fe6	refuses	
-payload/scripts/lib/roots.sh	170	promote_target	3a7ab1eb0eea	refuses	
-payload/scripts/lib/roots.sh	175	promote_target	432c49b79857	refuses	
-payload/scripts/lib/roots.sh	184	promote_target	2f47dc9243b1	refuses	
+payload/scripts/lib/roots.sh	157	promote_target	ef02407431cf	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+payload/scripts/lib/roots.sh	165	promote_target	41a93bf49b64	refuses	document-is-a-lasting-one
+payload/scripts/lib/roots.sh	167	promote_target	9b393a692fe6	refuses	document-is-a-lasting-one
+payload/scripts/lib/roots.sh	170	promote_target	3a7ab1eb0eea	refuses	document-is-a-lasting-one
+payload/scripts/lib/roots.sh	175	promote_target	432c49b79857	refuses	document-is-a-lasting-one
+payload/scripts/lib/roots.sh	184	promote_target	2f47dc9243b1	refuses	document-is-a-lasting-one
 payload/scripts/lib/worktree.sh	517	release_base	275323c41886	refuses	start-of-the-release-range
 payload/scripts/lib/worktree.sh	581	_wt_release_check	d431ce5109d4	refuses	no-rule The folder that holds the last release is made by an operation, and one that cannot be made is an error of the result it gives.
 payload/scripts/lib/worktree.sh	589	_wt_release_check	4502f4a18e6d	refuses	landing-check-passed

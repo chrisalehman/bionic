@@ -1,5 +1,5 @@
 // What may start now. The machine's room is counted in cores, and so is what each piece of work is promised: neither is a whole number.
-import type { TaskId, ToolCallId } from "../../core/ids.ts";
+import type { DecisionId, TaskId, ToolCallId } from "../../core/ids.ts";
 import type { MaskedText } from "../../core/mask.ts";
 import type { Timestamp } from "../../core/time.ts";
 import type { AdmissionEntry } from "../../formats/home-store/admission-record.ts";
@@ -7,16 +7,24 @@ import type { CoresInUse } from "../../formats/home-store/cores-in-use.ts";
 import type { MachineSettings } from "../../formats/home-store/machine-settings.ts";
 import type { MeasuredCost } from "../../formats/home-store/measured-costs.ts";
 import type { Liveness } from "../agents/types.ts";
-import type { Dependency } from "../plan/types.ts";
+import type { WaitsFor } from "../plan/types.ts";
 import type { EntryOf } from "../run/types.ts";
 
 // ---- the order in which tasks may start
 
 /** What keeps a task from starting. */
 export type TaskWait =
-  | { readonly for: "dependency"; readonly dependency: Dependency }
-  /** Another task that is at work may write the same file. */
+  /**
+   * What its cell names or its kind adds. `tasks` are those of the plan that are to be over first: none where it is for no task, as for an
+   * approval. A review that waits for the code and names none has nothing to read that was not read.
+   */
+  | { readonly for: "dependency"; readonly dependency: WaitsFor; readonly tasks: readonly TaskId[] }
+  /** Another task may write the same file, and git cannot merge it. That task is at work, or stands before this one in the plan. */
   | { readonly for: "file"; readonly path: string; readonly task: TaskId }
+  /** It was put to the principal, and the work on this task rests on the ruling. */
+  | { readonly for: "decision"; readonly decision: DecisionId }
+  /** One that is under way or due for what has landed shares the machine with no agent, so it holds every start. */
+  | { readonly for: "full-test-run" }
   | { readonly for: "halt" };
 
 /** A task not yet started, and its place among them. One that waits for nothing may start as soon as the machine has room. */
@@ -31,19 +39,19 @@ export interface TaskStart {
 /** A request for a slot: the cores it is promised where it is let in, and what it was decided on. */
 export interface SlotRequest extends EntryOf<AdmissionEntry, "slot-requested"> {}
 
-/** A slot kept for a start until its agent joins. It lapses where none does. */
+/** A slot kept for a start until its agent joins, or for a heavy command until the cores in use tell of it. It lapses. */
 export interface Reservation {
   readonly is: "reserved";
   readonly request: SlotRequest;
 }
 
-/** One admitted piece of work. Which slots there are is worked out from the entries alone, so every session counts the same. */
+/** What a piece of work holds of the machine, from its request to its end. Which slots there are is worked out from the entries alone, so every session counts the same. */
 export type Slot =
   | Reservation
   | {
     readonly is: "held";
     readonly request: SlotRequest;
-    /** Null where no agent joins: for a heavy command, and for a message, whose request names its agent. */
+    /** Null for a message, whose request names its agent. */
     readonly joined: EntryOf<AdmissionEntry, "reservation-joined"> | null;
   };
 

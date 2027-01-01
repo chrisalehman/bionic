@@ -22,6 +22,10 @@ function mayMeet(one: string, other: string): boolean {
 export const sharedBy = (one: readonly TaskFile[], other: readonly TaskFile[]): readonly (readonly [TaskFile, TaskFile])[] =>
   one.flatMap((a) => other.flatMap((b): readonly (readonly [TaskFile, TaskFile])[] => (mayMeet(a.path, b.path) ? [[a, b]] : [])));
 
+/** The first such pair whose file git cannot merge, as one of the two lists marks it. One task then waits for the other whatever the plan says. */
+export const unmergeableOf = (one: Pick<Task, "files">, other: Pick<Task, "files">): readonly [TaskFile, TaskFile] | null =>
+  sharedBy(one.files, other.files).find((pair) => pair.some(({ mergeable }) => !mergeable)) ?? null;
+
 /** A file in the project's folder of documents, whether it is named from the project or from that folder, is no code. */
 export const isCode = ({ path }: TaskFile): boolean => !/^(?:\.bionic|adrs|plans|record|specs)\//.test(path);
 export const writesCode = ({ files }: Pick<Task, "files">): boolean => files.some(isCode);

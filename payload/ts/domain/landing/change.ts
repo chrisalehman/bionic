@@ -151,15 +151,14 @@ interface OfCriterion extends OfTask {
   readonly criterion: string;
   readonly test: NamedTest | null;
   readonly isWaived: boolean;
-  /** Whether the design words the criterion as it did when the task was started. One that was changed since is no longer what the task was given. */
-  readonly isAsAtTheStart: boolean;
 }
+/** It holds too where the design was given other words since the task began: a new wording that names this test still is shown by it. */
 export const criterionKeepsItsTest = refuses({
   name: "criterion-keeps-its-test",
   decides: "A change does not land that takes out the test the design names for a criterion, for then nothing shows the criterion.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ task, cut, criterion, test, isWaived, isAsAtTheStart }: OfCriterion): Untested | null =>
-    (test === null || isWaived || !isAsAtTheStart || !cut.some((one) => isSameTest(one, test)) ? null : { task, criterion, ...test }),
+  decide: ({ task, cut, criterion, test, isWaived }: OfCriterion): Untested | null =>
+    (test === null || isWaived || !cut.some((one) => isSameTest(one, test)) ? null : { task, criterion, ...test }),
 });
 
 export const changeRules = [

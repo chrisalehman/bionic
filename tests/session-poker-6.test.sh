@@ -359,15 +359,13 @@ expect_contains "RPC-3 …and the register keeps the item, closed" "|key=ruling:
 SEV_REPO="$(cd "${BIONIC_HOOKS_DIR}/.." && pwd -P)"
 SEV_PAGE="payload/context/checks-evidence.md"
 sev_render() {
-  local t="$TMPROOT/sev-render-$1" p
-  for p in agents-src agents skills payload/commands payload/context payload/integrity payload/.claude-plugin payload/scripts/lib/plan-read.sh payload/scripts/lib/opinion.sh; do
-    mkdir -p "$t/$(dirname "$p")" && cp -R "$SEV_REPO/$p" "$t/$(dirname "$p")/"
-  done
+  local t="$TMPROOT/sev-render-$1"
+  mkdir "$t" && cp -R "$SEV_REPO"/{agents-src,agents,skills,payload,tools} "$t/"
   if [ "$1" = cut ]; then
     sed 's/ A criterion the person waived[^.]*\.//' "$t/agents-src/blocks/procedure-evidence.md" > "$t/cut.md" \
       && cat "$t/cut.md" > "$t/agents-src/blocks/procedure-evidence.md"
   fi
-  ( cd "$t" && bash agents-src/render.sh >/dev/null 2>&1 ); echo "$?|$t/$SEV_PAGE"
+  ( cd "$t" && bun tools/ts/render.ts >/dev/null 2>&1 ); echo "$?|$t/$SEV_PAGE"
 }
 sev_waive() { /usr/bin/grep -o 'A criterion the person waived[^.]*\.' "$1" 2>/dev/null; }
 expect_contains "SEV-waive1 the auditor's page holds one sentence naming a waived criterion and result" "result" "$(sev_waive "$SEV_REPO/$SEV_PAGE")"

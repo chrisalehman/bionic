@@ -2597,17 +2597,12 @@ units_unborn_holds() {
 }
 
 
-# units_render_units <render.sh> -> `unit<TAB><templates dir><TAB><output dir>` per `<a>|<b>` word of its
-# RENDER_UNITS, then `manifest<TAB><path>` from MANIFEST_REL when declared; nothing, rc 0, for an absent file.
+# units_render_units <render.ts> -> `unit<TAB><templates dir><TAB><output dir>` per line of its UNITS, then
+# `manifest<TAB><path>` from its SUMS; nothing for an absent file. It reads those lines as the renderer writes them.
 units_render_units() {
   [ -n "${1:-}" ] || return 0
-  awk '
-    function units(buf,   w, k, m, p) { m = split(buf, w, /[[:space:]]+/); for (k = 1; k <= m; k++) if (split(w[k], p, "|") == 2 && p[1] != "" && p[2] != "") { src[++nu] = p[1]; dst[nu] = p[2] } }
-    inu { if (index($0, "\"")) { units(substr($0, 1, index($0, "\"") - 1)); inu = 0 } else units($0); next }
-    /^RENDER_UNITS="/ { b = substr($0, 15); if (index(b, "\"")) units(substr(b, 1, index(b, "\"") - 1)); else { units(b); inu = 1 }; next }
-    /^MANIFEST_REL="[^"]+"/ { manifest = substr($0, 15); manifest = substr(manifest, 1, index(manifest, "\"") - 1) }
-    END {
-      for (k = 1; k <= nu; k++) printf "unit\t%s\t%s\n", src[k], dst[k]
-      if (manifest != "") printf "manifest\t%s\n", manifest
-    }' "$1" 2>/dev/null
+  awk -F'"' '
+    /^const TEMPLATES = "/ { dir = $2 }
+    /^  [{] templates: / { sub(/^[^T]*TEMPLATES[}]?/, "", $1); sub(/[`,].*$/, "", $1); printf "unit\t%s%s\t%s\n", dir, $1, $2 }
+    /^export const SUMS = "/ { printf "manifest\t%s\n", $2 }' "$1" 2>/dev/null
 }

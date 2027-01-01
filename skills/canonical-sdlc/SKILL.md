@@ -29,7 +29,7 @@ needs:
 loading: deferred
 ---
 
-<!-- GENERATED FILE — DO NOT EDIT. Rendered by agents-src/render.sh from agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl. -->
+<!-- GENERATED FILE — DO NOT EDIT. Rendered by tools/ts/render.ts from agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl. -->
 
 # Canonical SDLC
 

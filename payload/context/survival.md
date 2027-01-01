@@ -1,8 +1,8 @@
 > bionic dispatch terms — delivered to every bionic agent at start by the SubagentStart hook (hooks/execution-recorder.sh). They bind.
 
 <!-- GENERATED FILE — DO NOT EDIT.
-     Rendered by agents-src/render.sh from agents-src/templates/context/survival.md.tmpl and the shared
-     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`. -->
+     Rendered by tools/ts/render.ts from agents-src/templates/context/survival.md.tmpl and the shared
+     blocks in agents-src/blocks/. Edit those, then re-run `bun tools/ts/render.ts`. -->
 
 <!-- SURVIVAL-BEGIN -->
 Agents have died on each of these, mid-task, with the work already finished. None of them is

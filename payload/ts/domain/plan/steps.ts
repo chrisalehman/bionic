@@ -6,6 +6,8 @@ import type { Step } from "./types.ts";
 export const STEP_OF_THE_PLAN = 3 satisfies Step;
 /** From this step on the work is done by tasks, and a commit of one is held to what this step asks. */
 export const STEP_OF_THE_WORK = 4 satisfies Step;
+/** Whether the work of a run has begun. */
+export const isBuilding = ({ step, planIsApproved }: { readonly step: Step; readonly planIsApproved: boolean }): boolean => planIsApproved && step >= STEP_OF_THE_WORK;
 export const STEP_OF_THE_EVIDENCE = 5 satisfies Step;
 export const STEP_OF_THE_REVIEWS = 6 satisfies Step;
 /** From this step on a document is one the release is made with. */

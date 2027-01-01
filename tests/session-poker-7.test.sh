@@ -359,7 +359,7 @@ cp "$PG_ROOT/payload/scripts/lib/plan-read.sh" "$PG_PLANT/payload/scripts/lib/pl
 PG_PLANTED="$(pg_cap_lines "$PG_PLANT")"
 expect_eq "PG-3b with a cap refusal planted in a copy of task-add, the same search finds the raise reader's default and names the plant" "1|1" \
   "$(printf '%s\n' "$PG_PLANTED" | /usr/bin/grep -c 'function raise_of(')|$(printf '%s\n' "$PG_PLANTED" | /usr/bin/grep -v 'function raise_of(' | /usr/bin/grep -c 'set fix-cap=3')"
-bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
+bun "$PG_ROOT/tools/ts/render.ts" --check > "$TMPROOT/pg-render.out" 2>&1
 expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
 
 section "§PAGES-FRAME: the decision page shows one frame in its two forms, each as the put prints it, and holds each rule of asking"

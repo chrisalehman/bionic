@@ -200,8 +200,8 @@ cp -R "$P" "$RC_ROOT/project-4" && P="$RC_ROOT/project-4" && RC_PLAN="$P/${LN_PL
 cp -R "$J" "$RC_ROOT/judge-2" && J="$RC_ROOT/judge-2"
 LN_AT="$(git -C "$P" rev-parse HEAD~1)"
 rc_verb "$P" width=3 && rc_verb "$J" width=2
-mkdir -p "$P/agents-src" "$J/agents-src" "$P/payload/scripts" "$RC_ROOT/scratch" && echo : > "$P/payload/scripts/keep" \
-  && echo 'exit 0' | tee "$P/agents-src/render.sh" > "$J/agents-src/render.sh"
+mkdir -p "$P/agents-src" {"$P","$J"}/tools/ts "$P/payload/scripts" "$RC_ROOT/scratch" && echo : > "$P/payload/scripts/keep" \
+  && echo | tee "$P/agents-src/a" "$P/tools/ts/a" > "$J/tools/ts/render.ts"
 { LC_ALL=C awk '/^### The landing numbers/ { exit } 1' "$P/CHANGELOG.md"; bash "$P/hooks/session-poker.sh" release-note --at "$LN_AT" --on "$RC_ON" x; } \
   > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" add -A && git -C "$P" commit -qm "the head's own verb"
 rc_run C

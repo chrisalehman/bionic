@@ -1,8 +1,8 @@
 > bionic checks for a build task — pushed at start to the builder dealt it. They bind.
 
 <!-- GENERATED FILE — DO NOT EDIT.
-     Rendered by agents-src/render.sh from agents-src/templates/context/checks-build.md.tmpl and the shared
-     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`. -->
+     Rendered by tools/ts/render.ts from agents-src/templates/context/checks-build.md.tmpl and the shared
+     blocks in agents-src/blocks/. Edit those, then re-run `bun tools/ts/render.ts`. -->
 
 The reviewers read your work against the checks below, in these words. Hold your work to each before you report it
 ready. You write no review record: the reviewer's procedure is not yours.

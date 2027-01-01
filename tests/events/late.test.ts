@@ -212,10 +212,11 @@ describe("LATE", () => {
 
   test("until its handler is written, a closed event refuses and says so, and an open one says nothing", async () => {
     // Of a closed event whose handler is written, the sample breaks no rule.
-    const written: readonly EventName[] = ["before-shell-command", "before-task-stop", "before-bionic-tool"];
+    const written: readonly EventName[] = ["before-shell-command", "before-task-stop", "before-skill", "before-bionic-tool", "command-page-expanded"];
     const said: string[] = [];
     for (const name of EVENT_NAMES) {
-      const answer = await program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, HANDLERS, { clock: testClock(), store }, new AbortController().signal);
+      // One event may leave something in the store that another would then speak on.
+      const answer = await program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, HANDLERS, { clock: testClock(), store: await storeOf(world()) }, new AbortController().signal);
       const text = answer?.text ?? "";
       said.push(text === "{}" ? "nothing" : text.includes(`\\"${name}\\" is not built yet`) ? "refused" : text);
     }

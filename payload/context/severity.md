@@ -1,8 +1,8 @@
 > bionic severity scale — pushed at start to each reviewer, beside its checks. It binds.
 
 <!-- GENERATED FILE — DO NOT EDIT.
-     Rendered by agents-src/render.sh from agents-src/templates/context/severity.md.tmpl and the shared
-     blocks in agents-src/blocks/. Edit those, then re-run `bash agents-src/render.sh`. -->
+     Rendered by tools/ts/render.ts from agents-src/templates/context/severity.md.tmpl and the shared
+     blocks in agents-src/blocks/. Edit those, then re-run `bun tools/ts/render.ts`. -->
 
 <!-- SEVERITY-BEGIN -->
 Severity says how bad a finding is if a user meets it. The second axis is asked as a question,
