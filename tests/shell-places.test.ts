@@ -126,6 +126,7 @@ describe("DEALT", () => {
       ["lib/walls.sh", "refuses", "this is a force push"], // the refusing function itself
       ["lib/plan-read.sh", "refuses", "the artifact has no ## Goal section"], // a line of awk, read in a loop, kept in a variable
       ["lib/units.sh", "refuses", "names no row in the table"], // a line of awk inside an assignment
+      ["lib/cmd-class.sh", "refuses", "a quote inside a parameter expansion"], // after a regular expression of awk that holds one quote
       ["lib/write-gate.sh", "refuses", "this artifact declares no governing skill"], // variables of another file's refusal
       ["lib/dispatch.sh", "refuses", "the prompt names no brief file of row"], // an argument of a wrapper
       ["lib/context.sh", "refuses", "the wall ran out of time before it judged"], // the late answer
