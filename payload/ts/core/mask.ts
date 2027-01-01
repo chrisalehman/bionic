@@ -36,7 +36,7 @@ type Span = readonly [from: number, to: number];
  * A value: a quoted text, one whose quotes are escaped, or all up to a blank, a quote or a mark of the shell. The marks that
  * part it from the next member of a list are none of it.
  */
-const VALUE = "(?:\\\\\"[^\"]*\"?|\"(?:[^\"\\\\]|\\\\[^])*\"?|'[^']*'?|(?:\\[masked\\]|(?![,}\\]]{1,8}(?:[\\s\"'\\\\]|$))[^\\s\"'`;&|<>])+)";
+const VALUE = "(?:\\\\\"[^\"]*\"?|\"(?:[^\"\\\\]|\\\\[^])*\"?|'[^']*'?|(?:(?![,}\\]]{1,8}(?:[\\s\"'\\\\]|$))[^\\s\"'`;&|<>])+)";
 /** Between a name and its value. The name may be quoted. A blank after `=` is part of it only where one stands before it too. */
 const GIVES = "\\\\?[\"']?(?:==?|[ \\t]{1,8}==?[ \\t]{0,8}|[ \\t]{0,8}:=?[ \\t]{0,8})";
 
