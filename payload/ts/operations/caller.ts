@@ -26,7 +26,7 @@ const refusalsOf = (input: Input): readonly Refusal[] => consult(RULES, input, n
 /** The longest the system is waited for when it is asked which process this is. */
 const IDENTITY_MS = 5000;
 /** Makes a change that says which core made it. A core that cannot be told from another changes nothing. */
-async function byThisCore(working: Working, change: (by: { readonly at: ToolCallFile["at"]; readonly core: ProcessIdentity }) => Change): Promise<ChangeResult> {
+export async function byThisCore(working: Working, change: (by: { readonly at: ToolCallFile["at"]; readonly core: ProcessIdentity }) => Change): Promise<ChangeResult> {
   const core = await ownIdentity(deadlineIn(IDENTITY_MS));
   return core.ok ? apply(change({ at: working.clock.now(), core: core.value }), working) : { gave: "failed", why: core.error.why };
 }
