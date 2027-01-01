@@ -9,12 +9,7 @@ import { type AgentId, fixedName, type FixedName, type Id, type IdRefusal, type 
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, tells } from "../payload/ts/core/rule.ts";
 import { civil, CYCLE, dayOf, parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
-
-/** The value of a result a case is built from. A case built from an error is a fault of this file. */
-function valueOf<T>(result: Result<T, unknown>): T {
-  if (!result.ok) throw new Error(`this case is built from an error: ${JSON.stringify(result.error)}`);
-  return result.value;
-}
+import { valueOf } from "./support/value-of.ts";
 
 describe("RESULT", () => {
   test("a success carries its value and a failure its error", () => {
