@@ -4,14 +4,15 @@
 import { writeSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { readJson } from "../../payload/ts/claude-code/protocol.ts";
-import { type Id, type OwningFolder, parseId } from "../../payload/ts/core/ids.ts";
-import { type Result, succeeded } from "../../payload/ts/core/result.ts";
+import { type OwningFolder, parseId } from "../../payload/ts/core/ids.ts";
+import { succeeded } from "../../payload/ts/core/result.ts";
 import { parseTimestamp } from "../../payload/ts/core/time.ts";
 import { closeOutCall } from "../../payload/ts/formats/claims/close-out-call.ts";
 import { pathOf, read, write } from "../../payload/ts/formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
 import { absolutePath, fitted, flag, listOf, members, orNull, type ValueOf, variants, wholeNumber } from "../../payload/ts/formats/shape.ts";
 import { putClaim, putEntry, protectedStoreOf, readKept } from "../../payload/ts/system/store.ts";
+import { valueOf } from "./value-of.ts";
 
 const order = members({
   /** Where the store lies. The git folder is null where there is none. */
@@ -30,16 +31,10 @@ const order = members({
 export type Order = ValueOf<typeof order>;
 export type Work = Order["work"];
 
-export function valueOf<T>(result: Result<T, unknown>): T {
-  if (!result.ok) throw new Error(`this case is built from an error: ${JSON.stringify(result.error)}`);
-  return result.value;
-}
-const idOf = <const Kind extends string>(kind: Kind, text: string): Id<Kind> => valueOf(parseId(kind, text));
-
-export const SESSION = idOf("session", "session-1");
-export const RUN = idOf("run", "run-1");
+export const SESSION = valueOf(parseId("session", "session-1"));
+export const RUN = valueOf(parseId("run", "run-1"));
 export const recordAt = (store: OwningFolder): ReturnType<typeof pathOf> => pathOf(store, sessionRecord.place, { session: SESSION });
-export const claimAt = (store: OwningFolder, count: number): ReturnType<typeof pathOf> => pathOf(store, closeOutCall.place, { run: RUN, "close-out": idOf("close-out", String(count)) });
+export const claimAt = (store: OwningFolder, count: number): ReturnType<typeof pathOf> => pathOf(store, closeOutCall.place, { run: RUN, "close-out": valueOf(parseId("close-out", String(count))) });
 
 const at = valueOf(parseTimestamp("2027-01-01T00:00:00Z"));
 const core = (writer: number): SessionEntry["core"] => ({ pid: writer, startedAt: at });
@@ -49,7 +44,7 @@ export const entryOf = (writer: number, number: number, fillings: readonly numbe
   at, core: core(writer), session: SESSION, call: null, override: null,
   entry: { kind: "told", what: `${writer}:${number}`, about: String.fromCharCode(97 + writer).repeat(fillings[number % fillings.length] ?? 0) },
 });
-export const claimText = (writer: number, count: number): string => write(closeOutCall, { at, core: core(writer), session: SESSION, call: idOf("tool-call", `${writer}-${count}`) });
+export const claimText = (writer: number, count: number): string => write(closeOutCall, { at, core: core(writer), session: SESSION, call: valueOf(parseId("tool-call", `${writer}-${count}`)) });
 
 /** In one write, so that nothing it says is cut by its end. */
 const say = (line: string): void => { writeSync(1, `${line}\n`); };

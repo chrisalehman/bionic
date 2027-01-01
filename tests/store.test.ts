@@ -4,7 +4,7 @@
 import "./preload.ts";
 import { afterEach, describe, expect, test } from "bun:test";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -16,12 +16,13 @@ import { read, type RecordRead, write } from "../payload/ts/formats/format.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { protectedStoreInHome } from "../payload/ts/system/owned.ts";
 import { makeStore, type Project, projectKey, protectedStoreOf, putClaim, putEntry, putWhole, readKept } from "../payload/ts/system/store.ts";
-import { sources } from "./shape/sources.ts";
-import { claimAt, claimText, entryOf, type Order, recordAt, valueOf, type Work } from "./support/store-process.ts";
+import { code, fileCalls, sources, UNREAD } from "./shape/sources.ts";
+import { modeOf } from "./support/mode-of.ts";
+import { claimAt, claimText, entryOf, type Order, recordAt, type Work } from "./support/store-process.ts";
+import { valueOf } from "./support/value-of.ts";
 
 const LONG = 180_000;
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "store-")));
-const modeOf = (path: string): string => (lstatSync(path).mode & 0o7777).toString(8);
 const pathOf = (at: OwnedPath): string => join(at.owner.path, ...at.names);
 
 /** A project and Claude Code's folder beside it, in a folder of their own. */
@@ -326,11 +327,11 @@ describe("TWO-WAYS", () => {
   function faults(files: ReadonlyMap<string, string>): readonly string[] {
     const found: string[] = [];
     for (const [path, whole] of files) {
-      const text = whole.split("\n").filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line)).join("\n");
+      const text = code(whole);
       const say = (why: string): void => { found.push(`${path}: ${why}`); };
-      const imports = [...text.matchAll(/\bimport \{([^}]*)\} from "node:fs(?:\/promises)?";/g)].map((one) => one[1] ?? "");
-      if ([...text.matchAll(/["'`](?:node:)?fs(?:\/\w+)?["'`]/g)].length !== imports.length) say("reaches the file calls in a way this test cannot read");
-      for (const name of imports.flatMap((one) => one.split(",")).map((one) => one.trim())) if (name !== "" && !name.startsWith("type ") && !LOOKS.includes(name) && !(CHANGES[path] ?? []).includes(name)) say(`takes ${name}`);
+      const { names, readable } = fileCalls(text);
+      if (!readable) say(UNREAD);
+      for (const name of names) if (!name.startsWith("type ") && !LOOKS.includes(name) && !(CHANGES[path] ?? []).includes(name)) say(`takes ${name}`);
       if (/\bBun\s*\.\s*(?:write|file|openInEditor)\b|\bbun:sqlite\b/.test(text)) say("changes a file by Bun");
       if (path !== STORE && path !== FILES && /\bthroughFreshFile\b/.test(text)) say("puts a file in place itself");
       if (path !== STORE && path !== FILES && /\breplaceFile\b/.test(text) && /\b(?:locate|makeFolder|OwnedPath|OwningFolder|pathOf)\b/.test(text)) say("replaces a file where it also has a place of the store");
