@@ -323,7 +323,7 @@ describe("the runs of a project, as they are gathered", () => {
     keepRun(where, "a-begun", { began: 400 });
     const { runs, unread } = await runsOf(await storeOf(where));
     expect(unread).toEqual([]);
-    expect(runs.map(({ run, orchestrator, closed }) => [run as string, orchestrator as string | null, closed !== null])).toEqual([["a-begun", null, false], ["b-closed", "s1", true]]);
+    expect<unknown>(runs.map(({ run, orchestrator, closed }) => [run, orchestrator, closed !== null])).toEqual([["a-begun", null, false], ["b-closed", "s1", true]]);
     const [begun, closed] = runs.map(({ lastEntryAt }) => Date.parse(lastEntryAt));
     expect((closed ?? 0) - (begun ?? 0)).toBeWithin(298_000, 303_000);
   });
@@ -335,12 +335,12 @@ describe("the runs of a project, as they are gathered", () => {
     const store = await storeOf(where);
     expect<readonly string[]>(await idsKept(runBegun.place, store)).toEqual(["begun", "not-begun"]);
     const { runs, unread } = await runsOf(store);
-    expect([runs.map(({ run }) => run as string), unread]).toEqual([["begun"], []]);
+    expect<unknown>([runs.map(({ run }) => run), unread]).toEqual([["begun"], []]);
   });
   test("a place in which no id stands has none to list", async () => {
     const none: Place<never> = { ...runBegun.place, names: [fixedName("runs")] };
     const store = await storeOf(world());
-    expect(idsKept(none, store)).rejects.toThrow("no id stands in this place");
+    expect<unknown>(await tried(idsKept(none, store))).toEqual({ ok: false, error: "no id stands in this place" });
   });
   test("a reading that fails gives its reason in words, and one that does not gives its value", async () => {
     expect<unknown>(await tried(Promise.resolve(7))).toEqual({ ok: true, value: 7 });

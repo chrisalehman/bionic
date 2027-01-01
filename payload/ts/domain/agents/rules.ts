@@ -8,15 +8,12 @@ import { briefRules } from "./briefs.ts";
 import { agentsHeld, filesAdded, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
 import { notKept } from "./not-kept.ts";
 import { isReadOnly, READ_ONLY_TYPES, roleOf } from "./roles.ts";
-import { isActive } from "./session-state.ts";
+import { isActive, isMainSkill } from "./session-state.ts";
 import { stopRules } from "./stops.ts";
 import type { AgentEntry, AgentList, JoinedAgentEntry, Liveness, SessionState } from "./types.ts";
 import { worktreeRules } from "./worktrees.ts";
 
 // ---- a session and its activation
-
-/** Told by the name alone, whichever way the page was called: what is read for the main skill is never read for another page. */
-export const isMainSkill = (page: string): boolean => /^\/?(?:bionic:)?canonical-sdlc$/.test(page);
 
 /** The handler of a command page asks it too. */
 export const mainSkillActivates = chooses({

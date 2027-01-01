@@ -2,7 +2,8 @@
 // whether the page may expand. Of any other page it reads nothing.
 import { consult } from "../../core/consult.ts";
 import type { SessionId } from "../../core/ids.ts";
-import { isMainSkill, noPageWithoutActivation } from "../../domain/agents/rules.ts";
+import { noPageWithoutActivation } from "../../domain/agents/rules.ts";
+import { isMainSkill } from "../../domain/agents/session-state.ts";
 import { activate, opening, type Opening } from "../activation.ts";
 import type { Working } from "../apply.ts";
 

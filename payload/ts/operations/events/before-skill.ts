@@ -2,7 +2,8 @@
 // the skill may load. Of any other skill it reads nothing.
 import { consult } from "../../core/consult.ts";
 import type { SessionId, ToolCallId } from "../../core/ids.ts";
-import { isMainSkill, noSkillWithoutActivation } from "../../domain/agents/rules.ts";
+import { noSkillWithoutActivation } from "../../domain/agents/rules.ts";
+import { isMainSkill } from "../../domain/agents/session-state.ts";
 import { activate, opening, type Opening } from "../activation.ts";
 import type { Working } from "../apply.ts";
 
