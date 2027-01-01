@@ -315,8 +315,9 @@ describe("setup-offers", () => {
       "chrome-devtools": "claude mcp add chrome-devtools -s user -- npx -y chrome-devtools-mcp@latest", "context7": "claude mcp add context7 -s user -- npx -y @upstash/context7-mcp@latest",
       "motion": "pnpm store add motion@latest", "notebooklm": "uv tool install notebooklm-py --quiet && notebooklm skill install",
     });
-    const [starts, ...rest] = words("humanizer").split(" ");
-    expect([starts, rest]).toEqual(["git", ["clone", "--depth", "1", expect.stringMatching(/^https:\S+\/blader\/humanizer\.git$/), "/h/skills/humanizer"]]);
+    const [starts, does, depth, one, from, to, ...more] = words("humanizer").split(" ");
+    expect([starts, [does, depth, one, to, ...more].join(" ")]).toEqual(["git", "clone --depth 1 /h/skills/humanizer"]);
+    expect(from).toMatch(/^https:\S+\/blader\/humanizer\.git$/);
   });
 
   test("a program with a skill of its own is there only with the skill", () => {
