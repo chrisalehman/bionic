@@ -243,16 +243,18 @@ sub stamp {
 # What `tapped` puts in a script is the recorder's, and the script is kept without it.
 sub untapped {
   my ($t) = @_;
-  $t =~ s{^\[ "\$\{BASH_SOURCE\[0\]\}" != "\$0" \] \|\| \. \S*/o/tap\.sh; }{}mg; $t =~ s/\$\{REC_PPID:-\$PPID\}/\$PPID/g; $t =~ s{\Q$W\E/b/stat\b}{/usr/bin/stat}g; $t =~ s{\Q$W\E/b/real/sleep\b}{sleep}g; $t =~ s{\b(mktemp -d )\Q$W\E/t/}{$1/tmp/}g;
+  $t =~ s{^\[ "\$\{BASH_SOURCE\[0\]\}" != "\$0" \] \|\| \. \S*/o/tap\.sh; }{}mg; $t =~ s/\$\{REC_PPID:-\$PPID\}/\$PPID/g; $t =~ s{\Q$W\E/b/stat\b}{/usr/bin/stat}g; $t =~ s{\Q$W\E/b/real/sleep\b}{sleep}g; $t =~ s{\b(mktemp -d )\Q$W\E/t/}{$1/tmp/}g; $t =~ s{\bcd \Q$W\E && }{cd / && }g;
   $t =~ s{\$\(\Q$W\E/b/random\)}{\$RANDOM}g; $t =~ s{^(tt_build \d+); (tt_build \d+)$}{$1 & $2 & wait}mg;
   $t;
 }
 # A door gets the tap at the head of its first line of code, on that line, so that no line has another number than the
-# shell's own. A test's own stub of a door, known by its head, gets none. In a test file and its prelude five things go
+# shell's own. A test's own stub of a door, known by its head, gets none. In a test file and its prelude six things go
 # another way: the system's stat, named by its whole path, would read a real time, which is not the pinned clock's; a sleep
 # started under another name must be the system's own, for a stand-in is a script and loses that name; a folder made in /tmp,
-# which the fence closes, is made in the world's temp folder; bash's random number, which a test may write into a file it
-# commits, is the world's next; and the two builds time-target starts at once go one after the other, so that their calls do.
+# which the fence closes, is made in the world's temp folder; what is started in the root folder, where bash can write no file
+# behind a here-document, is started in the world's own, which is in no project either; bash's random number, which a test may
+# write into a file it commits, is the world's next; and the two builds time-target starts at once go one after the other, so
+# that their calls do.
 sub tapped {
   my ($t, $path) = @_;
   if ($path =~ m{(?:^|/)((?:hooks|payload/scripts)/[^/]+\.sh)$} && substr($t, 0, 200) eq substr(untapped(slurp("$W/p/$1")), 0, 200)) {
@@ -260,7 +262,7 @@ sub tapped {
     $t =~ s/^(?!\s*(?:#|$))/$tap/m; $t =~ s/\$PPID\.json/\${REC_PPID:-\$PPID}.json/g;
   }
   elsif ($path =~ m{(?:^|/)tests/[^/]+\.(?:test|prelude)\.sh$}) {
-    $t =~ s{/usr/bin/stat\b}{$W/b/stat}g; $t =~ s{\b(exec -a (?:'[^']*'|"[^"]*") )sleep\b}{$1$W/b/real/sleep}g; $t =~ s{\b(mktemp -d )/tmp/}{$1$W/t/}g;
+    $t =~ s{/usr/bin/stat\b}{$W/b/stat}g; $t =~ s{\b(exec -a (?:'[^']*'|"[^"]*") )sleep\b}{$1$W/b/real/sleep}g; $t =~ s{\b(mktemp -d )/tmp/}{$1$W/t/}g; $t =~ s{\bcd / && }{cd $W && }g;
     $t =~ s{(?<!\\)\$RANDOM\b}{\$($W/b/random)}g; $t =~ s{^(tt_build \d+) & (tt_build \d+) & wait$}{$1; $2}mg;
   }
   $t;
