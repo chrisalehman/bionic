@@ -365,6 +365,9 @@ test("the account of a closed run is the same at every later reading, whatever w
     [90, closed("open")], [91, asked("late")], [92, landed(T1, B)], [93, ruled("D1", "a")], [94, told("start-task")], [95, REVIEWED], [96, haltEnded], [97, halt], [98, started(T3)], [99, ready(T3)], [100, returned(T3, "red")], [101, fix(1, T2)], [102, linked(2, T2)],
   ];
   for (const line of AFTER) expect(closedRun(5000, [line])).toEqual(first);
+  // What came after the end is not taken for the first of its kind either.
+  const bare = (...after: readonly Line[]) => accounted([APPROVAL, [2, started(T1)], [3, started(T2)], [80, over()], ...after], { now: minute(5000) });
+  for (const line of AFTER) expect(bare(line)).toEqual(bare());
   expect(closedRun(5000, AFTER)).toEqual(first);
   expect(closedRun(5000, [], [agentOf(95)])).toEqual(first);
   expect(closedRun(5000, [], [], [testRun(70, 90, B, "passed"), testRun(85, 95, B, "failed")])).toEqual(first);
