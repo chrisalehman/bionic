@@ -27,10 +27,10 @@ const isStep = (step: number): step is Step => STEPS.some((one) => one === step)
 const isAllowance = (name: string): name is AllowanceName => ALLOWANCES.some((one) => one === name);
 
 /**
- * The halt, and what takes back something the principal gave. Each counts however it is said to have been directed: passed over because
- * its direction is not proved, it would leave something standing that they may have ended.
+ * The entries that can only tighten: a halt, and the taking back of a yes. Each counts however it is said to have been directed. Taking
+ * back a setting or a standing ruling is not among them, for the setting may be the stricter one and the ruling one that forbids.
  */
-const TAKES_BACK: ReadonlySet<Kind> = new Set<Kind>(["halt-given", "setting-withdrawn", "approval-withdrawn", "standing-ruling-withdrawn", "standing-permission-withdrawn"]);
+const ONLY_TIGHTENS: ReadonlySet<Kind> = new Set<Kind>(["halt-given", "approval-withdrawn", "standing-permission-withdrawn"]);
 
 /** An entry as the state holds it: its members and when it was added. */
 const said = <One extends Entry>(at: RunEntry["at"], { kind: _, ...members }: One): { readonly at: RunEntry["at"] } & Omit<One, "kind"> => ({ at, ...members });
@@ -99,7 +99,7 @@ export function stateOf({ run, begun, entries, replyUses }: RunFacts): RunState 
   const count = (at: RunEntry["at"], entry: Entry): Why | null => {
     const direction = "direction" in entry ? entry.direction : null;
     // An entry does not prove its own direction: the record has to hold that the question waited and was in front of the principal.
-    if (direction?.how === "waiting-reply" && !TAKES_BACK.has(entry.kind) && replies.get(direction.reply)?.shown !== true) return "reply-not-shown";
+    if (direction?.how === "waiting-reply" && !ONLY_TIGHTENS.has(entry.kind) && replies.get(direction.reply)?.shown !== true) return "reply-not-shown";
     switch (entry.kind) {
       case "orchestrator-named":
         orchestrator = entry.session;

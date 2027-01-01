@@ -2,7 +2,7 @@
 import "../preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { calls, COMMIT, content, copy, first, type Heard, lines, put, RECORD, record, recordTwice, replace, repository, second, start, TMP, unlock } from "./recordings.ts";
@@ -91,6 +91,28 @@ describe("TWICE", () => {
     expect(loosely(landed, answering("later", "landed @ 78152ba, tag at 78152babf24b, 1234567 bytes, defaced\n"))).toMatchObject({ rc: 0, err: "" });
     expect(loosely(landed, answering("longer", "landed @ efb3d21, tag at efb3d21883da, 1234568 bytes, defaced\n")).out).toMatch(/^log call 3 .*: out$/m);
     expect(loosely(landed, answering("worded", "landed @ efb3d21, tag at efb3d21883da, 1234567 bytes, effaced\n")).out).toMatch(/^log call 3 .*: out$/m);
+  });
+
+  test("the doctor's cost of a program start may differ in its width too, on a loaded machine, and its verdict may not", () => {
+    const page = (name: string, row: string): string => {
+      const made = copy(`starts-${name}`, second);
+      const at = calls(made, "doctor").findIndex(({ door }) => door === "payload/scripts/doctor.sh");
+      const own = content(made, calls(made, "doctor")[at]?.out ?? "");
+      const other = own.replace(/^.* starts .*$/m, row);
+      expect(other).not.toBe(own);
+      const id = put(made, other);
+      replace(made, "doctor", at, (line) => line.replace(/"out":\{"id":"[0-9a-f]{40}"/, `"out":{"id":"${id}"`));
+      return made;
+    };
+    const fits = "every timed wall fits its limit at this cost";
+    const quick = page("quick", `  v starts     0.1 ms   ${fits}`);
+    for (const [name, cost] of [["two", "10.0 ms  "], ["three", "100.0 ms "]] as const) expect(same(quick, page(name, `  v starts     ${cost}${fits}`))).toMatchObject({ rc: 0, err: "" });
+    for (const [name, row] of [["word", "  v starts     10.0 ms  1 timed wall(s) would overrun at this cost"], ["mark", `  x starts     10.0 ms  ${fits}`]] as const) {
+      const heard = same(quick, page(name, row));
+      expect(heard.rc).toBe(1);
+      expect(heard.out).toMatch(/^doctor call \d+ payload\/scripts\/doctor\.sh : out$/m);
+      expect(heard.out).toMatch(/^all: .* 1 differ in out 1$/m);
+    }
   });
 
   test("a call whose input is a word drawn at random is still held to all it answers and does", () => {
@@ -313,6 +335,31 @@ describe("TWICE", () => {
     };
     expect(took(["one.sh"])).toBeGreaterThan(3000);
     expect(took(["-c", "sleep 1; :"])).toBeLessThan(2900);
+  }, 60_000);
+
+  test("diff compares what is no file, such as a pipe, as it does outside the sandbox, which closes /tmp", () => {
+    const world = join(TMP, "piped-diff", "r01");
+    mkdirSync(world, { recursive: true });
+    expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+    for (const [name, text] of [["one", "a\n"], ["two", "b\n"]] as const) writeFileSync(join(world, name), text);
+    const said = (line: string): string => {
+      const heard = spawnSync("/bin/bash", ["-c", line], { cwd: world, encoding: "utf8", env: { PATH: `${join(world, "b")}:/usr/bin:/bin` } });
+      return `${heard.status} ${heard.stdout}${heard.stderr}`;
+    };
+    const change = "@@ -1 +1 @@\n-a\n+b\n";
+    expect(said("echo b | diff -u --label was --label is one -")).toBe(`1 --- was\n+++ is\n${change}`);
+    expect(said("echo b | diff -u one -")).toMatch(/^1 --- one\t.*\n\+\+\+ -\t.*\n@@ -1 \+1 @@\n-a\n\+b\n$/);
+    expect(said("echo b | diff -q - one")).toBe("1 Files - and one differ\n");
+    expect(said("echo a | diff one -")).toBe("0 ");
+    expect(said("echo b | diff one - absent")).toMatch(/^2 usage: diff /);
+    // Bash names a pipe of its own /dev/fd/<n>.
+    expect(said("diff <(echo a) <(echo b); diff -q one <(echo a)")).toBe("0 1c1\n< a\n---\n> b\n");
+    expect(said("diff -q <(echo b) one")).toMatch(/^1 Files \/dev\/fd\/\d+ and one differ\n$/);
+    // A device is no file either, and diff keeps what it reads from one in the same way.
+    expect(said("diff -u --label was --label is /dev/null one")).toBe("1 --- was\n+++ is\n@@ -0,0 +1 @@\n+a\n");
+    // Where both are files the system's diff answers for itself, a `-` that is a label and no file among its words.
+    expect(said("echo c | diff -u -L - --label is one two")).toBe(`1 --- -\n+++ is\n${change}`);
+    expect(readdirSync(join(world, "o")).filter((name) => name.startsWith("in."))).toEqual([]);
   }, 60_000);
 
   test("a process stopped for good while it holds a lock keeps no other waiting", () => {
