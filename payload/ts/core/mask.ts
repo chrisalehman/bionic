@@ -148,3 +148,12 @@ export function maskCommand({ raw }: RawText): MaskedText {
   while (!isMasked(text)) text = coveredText(text);
   return text;
 }
+
+/** It is looked for from where it begins, so a long word without an `@` is read once. */
+const MAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+/**
+ * A page that leaves the session it was written in has its mail addresses covered too: who reads it may be anybody. A command keeps
+ * them, for `git@host` and a commit's author are addresses by their form, and a rule's answer names them. The secrets go first,
+ * because a password in a web address may hold what looks like the beginning of a mail address.
+ */
+export const maskPage = (text: string): MaskedText => maskCommand({ raw: maskCommand({ raw: text }).replace(MAIL, MASK) });

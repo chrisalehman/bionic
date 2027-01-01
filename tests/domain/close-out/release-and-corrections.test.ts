@@ -4,22 +4,21 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
 import {
-  changesSinceAnApproval, type ChangedFile, type CommitSinceApproval, correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionStaysInItsEntry,
+  changesSinceAnApproval, type ChangedFile, type CommitSinceApproval, correctionChangesDocumentsAlone, correctionChangesTheEntry, correctionFollowsAnApprovedRelease, correctionRules, correctionStaysInItsEntry,
 } from "../../../payload/ts/domain/close-out/correction.ts";
 import {
-  branchCanTakeAPart, branchOfAPart, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, type PartToWrite, type PlacedBranch, reviewsPartFollowsTheApproval, reviewsToldWithARelease, type ToldReview,
+  branchCanTakeAPart, branchOfAPart, listOfChangesRules, partHasItsEntry, partIsWrittenForItsTask, partNeedsNoWriting, partOfAnEntry, type PartToWrite, type PlacedBranch, reviewsPartFollowsTheApproval, reviewsToldWithARelease, type ToldReview,
 } from "../../../payload/ts/domain/close-out/list-of-changes.ts";
 import {
-  factsOfThePullRequest, pullRequestCountsWhatTheRunShows, type PullRequestFacts, pullRequestHasATitle, pullRequestPageIsWhole, requestPageIn, requestTemplateIn, templateHasItsSections, textOfThePullRequest, type ToldSection,
+  factsOfThePullRequest, pullRequestCountsWhatTheRunShows, type PullRequestFacts, pullRequestHasATitle, pullRequestPageIsWhole, pullRequestRules, requestPageIn, requestTemplateIn, templateHasItsSections, textOfThePullRequest, type ToldSection,
 } from "../../../payload/ts/domain/close-out/pull-request.ts";
 import {
-  type CheckedRange, commandOfTheReleaseCheck, releaseChangesItsOwnCheck, releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseCheckReadsOneCommit, releaseRangeHoldsCommits, startOfTheReleaseRange,
+  type CheckedRange, commandOfTheReleaseCheck, releaseChangesItsOwnCheck, releaseCheckLeavesItsCopy, releaseCheckOfAVersion, releaseCheckPassed, releaseCheckReadsOneCommit, releaseCheckRules, releaseRangeHoldsCommits, startOfTheReleaseRange,
 } from "../../../payload/ts/domain/close-out/release-check.ts";
 import {
   askedWithARelease, courseOfARelease, criterionNamesItsRequirement, knownLimitsOfARelease, pushCanBeMadeAsTheAccount, recommendationIsOfTheRelease, type RecordedRequest, releaseNamesItsBranches, releaseOfARun,
-  type ReleasedApproval, type ReleasedCriterion, type ReleasePage, releaseSaysWhatGoesWrong, versionIsThePlans,
+  type ReleasedApproval, type ReleasedCriterion, type ReleasePage, releaseRules, releaseSaysWhatGoesWrong, versionIsThePlans,
 } from "../../../payload/ts/domain/close-out/release.ts";
-import { rules } from "../../../payload/ts/domain/close-out/rules.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { QuestionState, Reading, RecordedCause, ReviewLink, StandingCause } from "../../../payload/ts/domain/evidence/reviews.ts";
 import type { ReleasedQuestion } from "../../../payload/ts/domain/evidence/rules.ts";
@@ -646,20 +645,14 @@ describe("changes-since-an-approval", () => {
 
 // ---- all of them
 
-test("every rule of this part has its cases", () => expect(rules.map(({ name }) => String(name)).filter((name) => !tried.has(name))).toEqual([]));
+const OF_A_RELEASE = [...releaseRules, ...releaseCheckRules, ...listOfChangesRules, ...pullRequestRules, ...correctionRules];
+test("every rule of this part has its cases", () => expect(OF_A_RELEASE.map(({ name }) => String(name)).filter((name) => !tried.has(name))).toEqual([]));
 
 describe("the places of the shell", () => {
-  /** The places of the later part of the module: the stages of a close-out from the merge to the archive, the continuation, the page a session goes on from, and the situation report. */
-  const LATER: readonly (readonly [file: string, from: number, to: number])[] = [
-    ["payload/scripts/close-out.sh", 1, 9999], ["payload/scripts/lib/archive.sh", 1, 9999], ["payload/scripts/lib/handoff.sh", 1, 9999], ["hooks/poker/sitrep.sh", 1, 9999], ["hooks/poker/proof.sh", 792, 816],
-    ["hooks/session-poker.sh", 587, 587], ["hooks/session-poker.sh", 821, 836], ["payload/scripts/lib/line.sh", 293, 359], ["hooks/poker/plan.sh", 2730, 2756], ["payload/scripts/lib/roots.sh", 157, 184],
-  ];
-  const isLater = ({ file: of, line: number }: { readonly file: string; readonly line: number }): boolean => LATER.some(([one, from, to]) => one === of && number >= from && number <= to);
   const all = placesOf("close-out");
   test("each of this part has what carries it", () => {
-    const own = all.filter((place) => !isLater(place));
-    expect(own.length).toBeGreaterThan(100);
-    expect(faultsIn(own, allRules)).toEqual([]);
+    expect(all.length).toBeGreaterThan(100);
+    expect(faultsIn(all, allRules)).toEqual([]);
   });
   test("one that is carried by nothing, or by what is no rule, would be told", () => {
     const [place] = all;
