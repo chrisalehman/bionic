@@ -1,0 +1,5 @@
+// The agents of a run.
+
+export interface RosterEntry {
+  readonly id: string;
+}

@@ -22,6 +22,7 @@ const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/domain/evidence/rules.ts", name: "the principal's word", why: "to say the principal's direction" },
   { section: "GLOSSARY", path: "payload/ts/domain/evidence/test-runs.ts", name: "the principal's word", why: "to say the principal's direction" },
   { section: "GLOSSARY", path: "payload/ts/domain/landing/timed-tests.ts", name: "The principal's word", why: "to say the principal's direction" },
+  { section: "GLOSSARY", path: "payload/ts/domain/permissions/places.ts", name: "Unplaced", why: "a push that stands in no folder or branch it may run on, to be named by that" },
   { section: "GLOSSARY", path: "payload/ts/domain/shell-command/command-text.ts", name: "verbs", why: "the second words of a program's commands, to be subcommands" },
   { section: "GLOSSARY", path: "payload/ts/domain/shell-command/programs.ts", name: "verbs", why: "the second words of a program's commands, to be subcommands" },
   { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "StartedWriter", why: "to say the writing agent" },
@@ -34,8 +35,16 @@ const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/messages/rules/evidence.ts", name: "the principal's word", why: "to say the principal's direction" },
   { section: "GLOSSARY", path: "payload/ts/messages/rules/landing.ts", name: "the principal's word", why: "to say the principal's direction" },
   { section: "GLOSSARY", path: "payload/ts/messages/rules/steps.ts", name: "writer-starts-on-an-approved-plan", why: "goes with the rule's name" },
+  { section: "GLOSSARY", path: "payload/ts/messages/tell/agent-start.ts", name: "checks-adversarial", why: "a page of an agent's role, to be named as that page is" },
+  { section: "GLOSSARY", path: "payload/ts/messages/tell/agent-start.ts", name: "checks-build", why: "a page of an agent's role, to be named as that page is" },
+  { section: "GLOSSARY", path: "payload/ts/messages/tell/agent-start.ts", name: "checks-evidence", why: "a page of an agent's role, to be named as that page is" },
+  { section: "GLOSSARY", path: "payload/ts/messages/tell/agent-start.ts", name: "checks-structure", why: "a page of an agent's role, to be named as that page is" },
+  { section: "GLOSSARY", path: "payload/ts/messages/tell/agent-start.ts", name: "lifted", why: "an instruction binds until it is withdrawn" },
   { section: "HARNESS-NAMES", path: "payload/ts/operations/events/before-task-stop.ts", name: "backgroundTaskId", why: "it searches Claude Code's own conversation for the member; the adapter is to hand over the text to look for" },
   { section: "SHELL-STRINGS", path: "payload/ts/domain/landing/check.ts", name: "parts.join(\" && \")", why: "it joins two free-text settings into one line; to be mended by quoting each whole as the argument of its own shell" },
+  { section: "SHELL-STRINGS", path: "payload/ts/domain/permissions/actions.ts", name: "`gh pr merge ${number ?? \"<number>\"} --merge`", why: "it only names to a reader what was typed, and nothing starts it" },
+  { section: "SHELL-STRINGS", path: "payload/ts/domain/permissions/places.ts", name: "`git reflog ${first}`", why: "it only names to a reader what was typed, and nothing starts it" },
+  { section: "SHELL-STRINGS", path: "payload/ts/domain/permissions/places.ts", name: "`git stash ${first}`", why: "it only names to a reader what was typed, and nothing starts it" },
 ];
 
 /** What a section found beyond what is known, and each known one it did not find. */

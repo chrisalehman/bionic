@@ -107,9 +107,10 @@ describe("RENAMES", () => {
     expect(pageFaults(RELEASED, standing, RENAMES)).toEqual([]);
   });
 
-  test("the glossary gives each term with every form it replaced, without the sense in brackets, and has one reader", () => {
-    expect(readGlossary([["tool", "One thing.", "verb, verbs; command, commands (of bionic's own, typed)", "x"], ["page", "Markdown.", "-", "-"]])).toEqual([
-      { term: "tool", replaced: ["verb", "verbs", "command", "commands"] }, { term: "page", replaced: [] },
+  test("the glossary gives each term with every form it replaced, the sense in brackets beside it and the names held outside, and has one reader", () => {
+    expect(readGlossary([["tool", "One thing.", "verb, verbs; command, commands (of bionic's own, typed)", "x; y z"], ["page", "Markdown.", "-", "-"]])).toEqual([
+      { term: "tool", replaced: ["verb", "verbs", "command", "commands"], senses: { command: "of bionic's own, typed", commands: "of bionic's own, typed" }, outside: ["x", "y z"] },
+      { term: "page", replaced: [], senses: {}, outside: [] },
     ]);
     expect(readersOf("glossary")).toEqual(["tools/ts/renames.ts"]);
   });

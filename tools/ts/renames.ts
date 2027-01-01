@@ -280,10 +280,21 @@ export function writingFaults(page: string): readonly string[] {
 export interface Term {
   readonly term: string;
   readonly replaced: readonly string[];
+  /** Of those, each form that was replaced in one sense alone, with that sense. In every other it is an ordinary word. */
+  readonly senses: Readonly<Record<string, string>>;
+  /** The names that are held outside this repository, so that a replaced word still stands in them. */
+  readonly outside: readonly string[];
 }
 /** The glossary's rows. Brackets behind a replaced word say in which sense it was replaced, and a `-` that none was. */
 export const readGlossary = (rows: readonly (readonly string[])[]): readonly Term[] =>
-  rows.map(([term = "", , replaced = "-"]) => ({ term, replaced: partsIn(replaced, "; ").flatMap((entry) => listed(entry.replace(/ \(.*\)$/, ""), ", ")) }));
+  rows.map(([term = "", , replaced = "-", outside = "-"]) => {
+    const forms = partsIn(replaced, "; ").flatMap((entry) => {
+      const [, words = entry, sense = null] = /^(.*) \((.*)\)$/.exec(entry) ?? [];
+      return listed(words, ", ").map((form) => ({ form, sense }));
+    });
+    const senses = Object.fromEntries(forms.flatMap(({ form, sense }) => (sense === null ? [] : [[form, sense]])));
+    return { term, replaced: forms.map(({ form }) => form), senses, outside: partsIn(outside, "; ") };
+  });
 export const GLOSSARY: readonly Term[] = readGlossary(rowsOf(join(ROOT, "rules/glossary.tsv")));
 
 /** One entry of the glossary that replaced a word: each form of the word, and the term, cut as `cut` does. */

@@ -1,0 +1,7 @@
+---
+name: sitrep
+description: Where the run stands.
+---
+
+Read the roster first, and say what each
+agent does.
