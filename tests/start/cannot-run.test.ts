@@ -43,7 +43,7 @@ describe("CANNOT-RUN", () => {
   test("the core ends in the middle of a session: the next guardrail starts it again and is answered by it", async () => {
     await using claude = session();
     const before = await reported(claude, "before-file-write");
-    expect(before).toMatchObject({ decision: "refused", entries: [{ came: "answer" }] });
+    expect(before).toMatchObject({ decision: "none", entries: [{ came: "answer" }] });
     await claude.endCore();
     expect(await reported(claude, "before-file-write")).toEqual(before);
   });

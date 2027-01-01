@@ -5,9 +5,9 @@ import { paragraphs } from "../core/text/paragraphs.ts";
 import { lateEntries } from "../events/answering.ts";
 import { HANDLERS } from "../events/handlers.ts";
 import type { CannotRun } from "../messages/cannot-run.ts";
+import { projectOf } from "../operations/checkout.ts";
 import { clock } from "../system/clock.ts";
 import { type Environment, readEnvironment } from "../system/environment.ts";
-import { gitFolderOver } from "../system/paths.ts";
 import { makeStore, type Store } from "../system/store.ts";
 import { answerToolCall } from "../tool-calls/answering.ts";
 import { OFFERED } from "../tool-calls/table.ts";
@@ -17,10 +17,10 @@ import type { Answer, IncomingCall } from "./protocol.ts";
 import type { Program } from "./serve.ts";
 
 /** The store of the project Claude Code was started in, made where it is not there yet. */
-async function openStore({ project, claudeHome }: Environment): Promise<Result<Store, CannotRun>> {
+async function openStore(environment: Environment): Promise<Result<Store, CannotRun>> {
+  const project = projectOf(environment);
   if (!project.ok) return failed({ why: "no-folder", name: project.error.name });
-  if (!claudeHome.ok) return failed({ why: "no-folder", name: claudeHome.error.name });
-  const store = await makeStore({ folder: project.value, gitFolder: gitFolderOver(project.value), claudeHome: claudeHome.value });
+  const store = await makeStore(project.value);
   if (store.ok) return store;
   const { path, ...fault } = store.error;
   return failed({ why: "no-store", place: path, fault: "why" in fault ? fault.code ?? fault.why : fault.code });

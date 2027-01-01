@@ -83,6 +83,7 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     settings: [[COMMANDS.settings(clone), git(clone, "config", "--local", "--list").split("\n").map((line) => ({ name: line.slice(0, line.indexOf("=")), value: line.slice(line.indexOf("=") + 1), file: ".git/config" }))]],
     nested: [[COMMANDS.nested(clone), []]],
     status: [[COMMANDS.status(clone), []]],
+    tracks: [[COMMANDS.tracks(clone, { file: "a.txt" }), true], [COMMANDS.tracks(clone, { file: "none.txt" }), false], [COMMANDS.tracks(clone, { file: "*.txt" }), false]],
     commitAt: [[COMMANDS.commitAt(clone, { name: "HEAD" }), main], [COMMANDS.commitAt(clone, { name: "refs/heads/task" }), task], [COMMANDS.commitAt(clone, { name: "none" }), null], [COMMANDS.commitAt(clone, { name: "--help" }), null]],
     commitsSince: [[COMMANDS.commitsSince(clone, { branch: "main", since: first }), [main]], [COMMANDS.commitsSince(clone, { branch: "main", since: main }), []]],
     remoteAddress: [[COMMANDS.remoteAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.remoteAddress(clone, { remote: "none" }), null]],
@@ -564,6 +565,7 @@ describe("EDGE", () => {
       usual: `100644 ${ID} 0\ta\uFFFD\n.txt\x00160000 ${ID} 0\tx\0`,
       odd: [[`160000 ${ID} 0\tx\x00040000 ${ID} 0\ty\0`, `040000 ${ID} 0\ty`], [`160000 ${ID} 0\tx\uFFFD\0`, `160000 ${ID} 0\tx\uFFFD`], [`160000 ${ID} 0\tx`, `160000 ${ID} 0\tx`]],
     },
+    tracks: { usual: "a\uFFFD\n.txt\0", odd: [["", ""], ["a.txt", "a.txt"], ["a.txt\n", "a.txt\n"]] },
     status: {
       usual: `${CHANGED}\0? new\0u UU N... 100644 100644 100644 100644 ${ID} ${ID} ${ID} c.txt\x001 .M SCMU 160000 160000 160000 ${ID} ${ID} x\0`,
       odd: [
@@ -588,7 +590,7 @@ describe("EDGE", () => {
   test("a line git never prints is the refusal, and no value comes out of what stands round it", () => {
     const some = commitNamed(ID);
     const made: Readonly<Record<string, GitCommand<unknown>>> = {
-      top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
+      top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), tracks: COMMANDS.tracks("/", { file: "a.txt" }), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
       commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
     };
     const read = Object.entries(READS).flatMap(([name, one]) => (one === null ? [] : [[name, one] as const]));

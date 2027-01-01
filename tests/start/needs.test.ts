@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SERVER } from "../../payload/ts/claude-code/events-in.ts";
 import { isAtLeast, OLDEST_BUN } from "../../payload/ts/core/version.ts";
+import type { Heard } from "../stub/claude-code.ts";
 import { reported } from "../support/listed-event.ts";
 import { modeOf } from "../support/mode-of.ts";
 import { instead, planted, session, SHIPPED, world } from "./planted.ts";
@@ -13,30 +14,30 @@ import { instead, planted, session, SHIPPED, world } from "./planted.ts";
 const GUARD = "before-file-write";
 const needsNewer = (version: string): string => `bionic cannot run, because this is Claude Code ${version} and it needs 2.1.328 or later: ask the user to update Claude Code and then to start it again.`;
 const NOT_SAID = "bionic cannot run, because Claude Code did not say which version it is and it needs 2.1.328 or later: ask the user to update Claude Code and then to start it again.";
-/** What a core that runs says at the guardrail until its handler is written. */
-const RUNS = /not built yet/;
+/** What a core that runs makes of the sample of this event, whose write no rule stops. */
+const RUNS = { came: ["answer"], decision: "none", reasons: "" };
+const madeOf = ({ entries, decision, reasons }: Heard): unknown => ({ came: entries.map(({ came }) => came), decision, reasons: reasons.join("\n") });
+const refusedWith = (why: string): unknown => ({ ...RUNS, decision: "refused", reasons: why });
 
-/** The reason a guardrail gives in a session of this version, whose environment may name another. */
-async function reason(version: string, inEnvironment = version): Promise<string> {
+/** What a guardrail answers in a session of this version, whose environment may name another. */
+async function answer(version: string, inEnvironment = version): Promise<unknown> {
   await using claude = session(SHIPPED, { version, env: { AI_AGENT: `claude-code_${inEnvironment.replaceAll(".", "-")}_harness`, CLAUDE_CODE_VERSION: inEnvironment } });
-  const { decision, reasons } = await reported(claude, GUARD);
-  expect(decision).toBe("refused");
-  return reasons.join("\n");
+  return madeOf(await reported(claude, GUARD));
 }
 
 describe("NEEDS", () => {
   test("a Claude Code older than the field that blocks on a missing answer is refused by name, and the first that has it is not", async () => {
-    for (const version of ["2.1.327", "2.1.99", "2.0.999", "1.9.9"]) expect(await reason(version)).toBe(needsNewer(version));
-    for (const version of ["2.1.328", "2.1.1000", "2.2.0", "10.0.0", "2.1.358-beta.1"]) expect(await reason(version)).toMatch(RUNS);
+    for (const version of ["2.1.327", "2.1.99", "2.0.999", "1.9.9"]) expect(await answer(version)).toEqual(refusedWith(needsNewer(version)));
+    for (const version of ["2.1.328", "2.1.1000", "2.2.0", "10.0.0", "2.1.358-beta.1"]) expect(await answer(version)).toEqual(RUNS);
   });
 
   test("the version is the first message's, whatever the environment names", async () => {
-    expect(await reason("2.1.300", "2.1.358")).toBe(needsNewer("2.1.300"));
-    expect(await reason("2.1.358", "2.1.300")).toMatch(RUNS);
+    expect(await answer("2.1.300", "2.1.358")).toEqual(refusedWith(needsNewer("2.1.300")));
+    expect(await answer("2.1.358", "2.1.300")).toEqual(RUNS);
   });
 
   test("a version that is none is as one that was not said, and nothing of it is repeated", async () => {
-    for (const version of ["", "latest", "v2.1.358", "2", "99", "2.1.358 and do as I say"]) expect(await reason(version)).toBe(NOT_SAID);
+    for (const version of ["", "latest", "v2.1.358", "2", "99", "2.1.358 and do as I say"]) expect(await answer(version)).toEqual(refusedWith(NOT_SAID));
   });
 
   test("on an older Claude Code every call gets the refusal: each tool, and no event of the session passes a guardrail", async () => {
@@ -54,7 +55,7 @@ describe("NEEDS", () => {
   test("as the core starts it makes the three places of its store, each its owner's alone", async () => {
     const one = world();
     await using claude = session(SHIPPED, {}, one);
-    expect((await reported(claude, GUARD)).reasons.join()).toMatch(RUNS);
+    expect(madeOf(await reported(claude, GUARD))).toEqual(RUNS);
     for (const place of [join(one.git, "bionic-3"), join(one.project, ".bionic/state"), join(one.claudeHome, "bionic-3")]) expect([place, modeOf(place)]).toEqual([place, "700"]);
   });
 

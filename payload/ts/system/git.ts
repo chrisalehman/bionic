@@ -111,6 +111,10 @@ export const COMMANDS = {
       return entries.ok ? succeeded(entries.value.filter(({ mode }) => mode === "160000").map(({ path }) => path)) : entries;
     }),
 
+  /** Whether git tracks a file, by its name in the folder. */
+  tracks: (folder: string, { file }: { readonly file: string }) =>
+    command<boolean>(folder, ["--literal-pathspecs", "ls-files", "--error-unmatch", "-z", "--", file], (out) => (out.raw.endsWith("\0") ? succeeded(true) : failed(out)), { codes: new Map([[1, false]]) }),
+
   /** What the worktree holds that no commit does, an untracked file and a change inside a nested repository among it. It takes no lock, so it is in nobody's way. */
   status: (folder: string) =>
     command(folder, ["--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=normal", "--no-renames"], (out) => each(out, "\0", changeOf), { entersNested: true }),
