@@ -324,11 +324,12 @@ describe("DEADLINE", () => {
   test("a program still running at the deadline is asked to end, so that it can tidy up, and one that does not is made to", async () => {
     const [asked, deaf] = [fresh(), fresh()];
     const ending = run(`trap 'echo done > tidy; exit 0' TERM; echo $$ > pid; ${waits}`, 1500, asked);
+    const made = run(`trap '' TERM; echo $$ > pid; ${waits}`, 1500, deaf);
     while (!existsSync(join(asked, "pid"))) await Bun.sleep(20);
     expect(isThere(asked)).toBe(true);
     expect(await ending).toEqual(failed({ why: "deadline", ended: true }));
     expect({ tidy: readFileSync(join(asked, "tidy"), "utf8"), there: isThere(asked) }).toEqual({ tidy: "done\n", there: false });
-    expect(await run(`trap '' TERM; echo $$ > pid; ${waits}`, 1500, deaf)).toEqual(failed({ why: "deadline", ended: true }));
+    expect(await made).toEqual(failed({ why: "deadline", ended: true }));
     expect({ wrote: existsSync(join(deaf, "pid")), there: isThere(deaf) }).toEqual({ wrote: true, there: false });
   });
 

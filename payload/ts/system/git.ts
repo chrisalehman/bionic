@@ -273,7 +273,7 @@ export async function askGit<Gives>(asked: GitCommand<Gives>, deadline: Deadline
 }
 
 /** Whether the settings a command reads in a folder name no program. A setting that is written after this is not seen. */
-async function namesNone(folder: string, asked: Pick<GitCommand<unknown>, "entersNested" | "fillsNew">, deadline: Deadline, seen: Set<string>): Promise<Result<null, NotAnswered>> {
+async function namesNone(folder: string, asked: Pick<GitCommand<unknown>, "entersNested" | "fillsNew">, deadline: Deadline, above: ReadonlySet<string>): Promise<Result<null, NotAnswered>> {
   const settings = await run(COMMANDS.settings(folder), "", deadline);
   if (!settings.ok) return settings;
   const programs = settings.value.filter(namesProgram);
@@ -286,16 +286,15 @@ async function namesNone(folder: string, asked: Pick<GitCommand<unknown>, "enter
   if (programs.length > 0) return failed({ why: "names-a-program", settings: placed(programs) });
   if (conditions.length > 0) return failed({ why: "on-a-condition", settings: placed(conditions) });
 
-  // A folder whose git folder is none is taken by git for a part of the repository round it, which was asked already.
-  if (seen.has(top.value)) return succeeded(null);
-  seen.add(top.value);
+  // A nested one may be a link back to a repository round it, which was asked already.
+  if (above.has(top.value)) return succeeded(null);
   const nested = await run(COMMANDS.nested(top.value), "", deadline);
   if (!nested.ok) return nested;
   for (const path of nested.value.map((one) => join(top.value, one))) {
     // One that is not checked out has no git of its own. Where that cannot be told the start in it says so.
     const filled = holdsGit(path);
     if (filled.ok && !filled.value) continue;
-    const clear = await namesNone(path, asked, deadline, seen);
+    const clear = await namesNone(path, asked, deadline, new Set([...above, top.value]));
     if (!clear.ok) return clear;
   }
   return succeeded(null);
