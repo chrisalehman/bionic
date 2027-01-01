@@ -3,6 +3,7 @@
 import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
+import { civil, CYCLE, DAY, dayOf, secondsIn, timeOfDay } from "../core/time.ts";
 import type { Answer, Shell } from "../shapes.ts";
 import { atLeast } from "./codes.ts";
 import { decode, encode, LOCALES, timeLocale } from "./text.ts";
@@ -63,7 +64,7 @@ function written(st: Shell, at: number | bigint, form: string, zoneOf: (time: bi
   const [year, month, day] = civil(days);
   // The system counts years from 1900 and holds that number in 32 bits.
   if (Math.abs(year - 1900 + 0.5) > 2 ** 31) return byBash ? written(st, 0, form, zoneOf) : { out: "", rc: 1 };
-  const [hour, minute, second] = [Math.floor(inDay / 3600), Math.floor(inDay / 60) % 60, inDay % 60];
+  const [hour, minute, second] = timeOfDay(inDay);
   const mark = (name: string): string | number => {
     switch (name) {
       case "Y": return year < 0 ? `-${String(-year).padStart(3, "0")}` : String(year).padStart(4, "0");
@@ -89,7 +90,6 @@ function written(st: Shell, at: number | bigint, form: string, zoneOf: (time: bi
   if (size > 1023) throw new Error("the kit's clock writes no time of more than 1023 bytes"); // `date` cuts it
   return { out: byBash && size > 127 ? "" : out, rc: 0 }; // bash has no room for more, and prints nothing
 }
-const DAY = 86400;
 /** What is left of a division, never below 0. */
 function modulo(n: bigint, by: bigint): bigint {
   return ((n % by) + by) % by;
@@ -100,22 +100,6 @@ function two(n: number): string {
 /** 0 is Sunday. Day 0, the first of January 1970, was a Thursday. */
 function weekday(days: number): number {
   return (((days + 4) % 7) + 7) % 7;
-}
-/** The year, month and day of a day counted from the first of January 1970, in the calendar of today: 146,097 days are 400 years. */
-function civil(days: number): readonly [number, number, number] {
-  const from = days + 719468; // counted from the first of March of year 0, so that a leap day ends its year
-  const era = Math.floor(from / 146097);
-  const inEra = from - era * 146097;
-  const yearOfEra = Math.floor((inEra - Math.floor(inEra / 1460) + Math.floor(inEra / 36524) - Math.floor(inEra / 146096)) / 365);
-  const inYear = inEra - (365 * yearOfEra + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100));
-  const fromMarch = Math.floor((5 * inYear + 2) / 153);
-  const month = fromMarch < 10 ? fromMarch + 3 : fromMarch - 9;
-  return [yearOfEra + era * 400 + (month <= 2 ? 1 : 0), month, inYear - Math.floor((153 * fromMarch + 2) / 5) + 1];
-}
-/** The day a year began on, counted from the first of January 1970. */
-function yearDay(year: number): number {
-  const before = year - 1;
-  return before * 365 + Math.floor(before / 4) - Math.floor(before / 100) + Math.floor(before / 400) - 719162;
 }
 
 /** The names of days and of the halves of the day. macOS keeps a locale's in a file of lines, days from line 32 and halves from line 42. Where there is none, as in `C`, they are English. */
@@ -199,7 +183,7 @@ function byRule(rule: string, at: bigint, file: boolean): Zone | undefined {
   const light: Zone = { offset: summerWest === undefined ? standard.offset + 3600 : 0 - span(summerWest), name: lightName };
   if (first === undefined || last === undefined) return byHabit(standard, light, at) ?? byRule(`${rule},M3.2.0,M11.1.0`, at, file);
   // Days, weeks and leap years come again after 400 years, so one such span answers for every later time of a file.
-  const near = Number(file ? modulo(at, CYCLE) + CYCLE : at < RULED_TO ? at : RULED_TO);
+  const near = Number(file ? modulo(at, CYCLE_SECONDS) + CYCLE_SECONDS : at < RULED_TO ? at : RULED_TO);
   const [year] = civil(Math.floor(near / DAY));
   const changes = [year - 1, year, year + 1].filter((one) => file || (one >= 1970 && one < 2570)).flatMap((one) => [
     { at: ruleDay(first, one) * DAY + span(firstTime) - standard.offset, to: light }, { at: ruleDay(last, one) * DAY + span(lastTime) - light.offset, to: standard },
@@ -208,7 +192,7 @@ function byRule(rule: string, at: bigint, file: boolean): Zone | undefined {
 }
 /** The system holds a rule that stands alone to the years from 1970 to 2569: before them the zone's own time is in force, after them what the last change left. This is in 2570. */
 const RULED_TO = 18_950_000_000n;
-const CYCLE = 146097n * BigInt(DAY);
+const CYCLE_SECONDS = BigInt(CYCLE) * BigInt(DAY);
 /** A rule with a summer and no dates changes where New York did, by the machine's file for it, and no more after the file's last change. Undefined where the machine has no such file. */
 function byHabit(standard: Zone, light: Zone, at: bigint): Zone | undefined {
   const file = zoneFile(`${ZONES}/posixrules`);
@@ -221,16 +205,14 @@ function byHabit(standard: Zone, light: Zone, at: bigint): Zone | undefined {
 /** `-1:30` in seconds. */
 function span(text: string): number {
   const [hours = 0, minutes = 0, rest = 0] = text.replace(/^[+-]/, "").split(":").map(Number);
-  return (text.startsWith("-") ? -1 : 1) * (hours * 3600 + minutes * 60 + rest);
+  return (text.startsWith("-") ? -1 : 1) * secondsIn(hours, minutes, rest);
 }
 /** `M3.2.0`: the second Sunday of March, week 5 being the last; `J60`: day 60, the leap day never counted; `59`: the day after 59 others. */
 function ruleDay(rule: string, year: number): number {
-  const start = yearDay(year);
-  const leap = yearDay(year + 1) - start === 366;
   const [month = 1, week = 1, day = 0] = rule.replace(/^[MJ]/, "").split(".").map(Number);
-  if (rule.startsWith("J")) return start + month - (leap && month >= 60 ? 0 : 1);
-  if (!rule.startsWith("M")) return start + month;
-  const monthDay = (one: number): number => start + Math.floor((367 * one - 362) / 12) - (one <= 2 ? 0 : leap ? 1 : 2);
-  const found = monthDay(month) + ((day - weekday(monthDay(month)) + 7) % 7) + (week - 1) * 7;
-  return found >= (month === 12 ? yearDay(year + 1) : monthDay(month + 1)) ? found - 7 : found;
+  if (rule.startsWith("J")) return month < 60 ? dayOf(year, 1, month) : dayOf(year, 3, 1) + month - 60;
+  if (!rule.startsWith("M")) return dayOf(year, 1, 1) + month;
+  const start = dayOf(year, month, 1);
+  const found = start + ((day - weekday(start) + 7) % 7) + (week - 1) * 7;
+  return found >= (month === 12 ? dayOf(year + 1, 1, 1) : dayOf(year, month + 1, 1)) ? found - 7 : found;
 }
