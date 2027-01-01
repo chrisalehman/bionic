@@ -5,8 +5,9 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { OLDEST_BUN } from "../../payload/ts/core/version.ts";
 import { ROLE_NAMES } from "../../payload/ts/domain/agents/roles.ts";
-import { FIRST_PRINCIPLES, PLAN_EDIT_HOW } from "../../payload/ts/messages/phrases.ts";
+import { CORE_NOT_STARTED, FIRST_PRINCIPLES, PLAN_EDIT_HOW } from "../../payload/ts/messages/phrases.ts";
 import { pagesIn } from "../../tools/ts/renames.ts";
 import { onDisk, rendering, SUMS, sumsOf, type Tree, UNITS, wrongWith } from "../../tools/ts/render.ts";
 import { writeTree } from "../../tools/ts/recorded.ts";
@@ -108,6 +109,13 @@ describe("the making of a page", () => {
       "     Rendered by tools/ts/render.ts from agents-src/templates/context/survival.md.tmpl and the shared",
       "     blocks in agents-src/blocks/. Edit those, then re-run `bun tools/ts/render.ts`. -->", "",
     ].join("\n"));
+  });
+
+  test("the sentence for a core that did not start stands where its mark is, and names the oldest Bun the core runs on", () => {
+    const { pages, faults } = rendering(tree({ "agents-src/templates/commands/help.md.tmpl": "<!-- GENERATED-HEADER -->\n@@CORE_NOT_STARTED@@\n" }));
+    expect(faults).toEqual([]);
+    expect(pages.get("payload/commands/help.md")?.split("\n").slice(4)).toEqual([CORE_NOT_STARTED, ""]);
+    expect(CORE_NOT_STARTED.match(/Bun \S+ or later/g)).toEqual([`Bun ${OLDEST_BUN} or later`]);
   });
 
   test("the pages come in one order on every machine, a small letter beside its large one", () => {

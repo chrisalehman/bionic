@@ -17,7 +17,7 @@ import { ROLE_NAMES } from "../../payload/ts/domain/agents/roles.ts";
 import { readHead } from "../../payload/ts/formats/documents/head.ts";
 import { bodyOf } from "../../payload/ts/formats/documents/written-document.ts";
 import { textOf } from "../../payload/ts/formats/format.ts";
-import { FIRST_PRINCIPLES, PLAN_EDIT_HOW } from "../../payload/ts/messages/phrases.ts";
+import { CORE_NOT_STARTED, FIRST_PRINCIPLES, PLAN_EDIT_HOW } from "../../payload/ts/messages/phrases.ts";
 import { ROOT } from "./sandbox.ts";
 
 /** Why a page cannot be made. */
@@ -98,6 +98,7 @@ const PHRASES: ReadonlyMap<string, (from: Tree) => string> = new Map([
   ["PLUGIN_VERSION", versionOf],
   ["PLAN_EDIT_HOW", () => PLAN_EDIT_HOW],
   ["FIRST_PRINCIPLES", () => FIRST_PRINCIPLES],
+  ["CORE_NOT_STARTED", () => CORE_NOT_STARTED],
 ]);
 function versionOf(from: Tree): string {
   const stated = JSON.parse(from.read(PLUGIN) ?? "null") as unknown;
