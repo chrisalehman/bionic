@@ -7,15 +7,9 @@ import { join } from "node:path";
 import { gitFolderOver, holds, resolved } from "../../payload/ts/system/paths.ts";
 import { type Change, whereLies } from "../../payload/ts/system/protected.ts";
 import { makeStore, type Project, projectKey, protectedStoreOf } from "../../payload/ts/system/store.ts";
+import { git } from "../support/host.ts";
 import { valueOf } from "../support/value-of.ts";
 
-/** What git makes of a folder, by which it knows it for its own. */
-function gitIn(folder: string): string {
-  const git = join(folder, ".git");
-  for (const one of ["objects", "refs", "hooks"]) mkdirSync(join(git, one), { recursive: true });
-  writeFileSync(join(git, "HEAD"), "ref: refs/heads/main\n");
-  return git;
-}
 /** As whoever asks has it: the git folder is looked for anew each time. */
 const asOf = (folder: string, claudeHome: string): Project => ({ folder, gitFolder: gitFolderOver(folder), claudeHome });
 
@@ -31,7 +25,7 @@ function world(kind: "git" | "no git" = "git"): World {
   const [folder, home] = [join(top, "work/project"), join(top, "person/.claude")];
   for (const one of [folder, home]) mkdirSync(one, { recursive: true });
   writeFileSync(join(home, "history.jsonl"), "");
-  if (kind === "git") gitIn(folder);
+  if (kind === "git") git(folder, "init", "-q");
   return { top, folder, home, said: (path, access = "write") => whereLies({ access, path: path.startsWith("/") ? path : `${top}/${path}` }, asOf(folder, home)).lies };
 }
 async function made(kind?: "git" | "no git"): Promise<World> {
@@ -56,10 +50,8 @@ describe("PROTECTED", () => {
 
   test("the store of every project is inside, and not only that of the one asked for", async () => {
     const { said, top } = await made();
-    for (const one of ["other", "work/project/nested"]) gitIn(join(top, one));
-    mkdirSync(join(top, "bare.git/objects"), { recursive: true });
-    mkdirSync(join(top, "bare.git/refs"));
-    writeFileSync(join(top, "bare.git/HEAD"), "");
+    for (const one of ["other", "work/project/nested"]) git(top, "init", "-q", one);
+    git(top, "init", "-q", "--bare", "bare.git");
     for (const path of ["other/.git/bionic-3/x", "work/project/nested/.git/bionic-3/x", "bare.git/bionic-3/x", "person/.claude/bionic-3/projects/another-1/x"]) expect({ path, said: said(path) }).toEqual({ path, said: "inside" });
   });
 
@@ -122,7 +114,7 @@ describe("PROTECTED", () => {
 
   test("the place a project does not use is inside too, for a store that stood there would be taken for its own", async () => {
     const { said, folder, home } = await made("no git");
-    gitIn(folder);
+    git(folder, "init", "-q");
     expect(said(`${STORE}/x`)).toBe("inside");
     mkdirSync(join(folder, ".git/bionic-3"));
     expect(valueOf(protectedStoreOf(asOf(folder, home))).path).toBe(join(folder, ".git/bionic-3"));
