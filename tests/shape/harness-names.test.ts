@@ -39,6 +39,7 @@ describe("HARNESS-NAMES", () => {
     ["a tool", "export const a = [\"AskUserQuestion\"];", "a tool", "AskUserQuestion"],
     ["a tool of one word", "export const a = (tool: string): boolean => tool === \"Bash\";", "a tool", "\"Bash\""],
     ["a tool of one word as a key", "export const a = { Write: 1 };", "a tool", "Write"],
+    ["a tool of one word as a member of a type", "export interface A { readonly Edit: string }", "a tool", "Edit"],
     ["a tool of one word as a member", "export const a = (all: Readonly<Record<\"b\" | \"c\", number>> & { readonly [key: string]: number }): unknown => all.Edit;", "a tool", "Edit"],
     ["a matcher", "export const a = \"Bash|Monitor\";", "a tool", "\"Bash|Monitor\""],
     ["a matcher that is a pattern", "export const a = /^(?:Read|Glob)$/;", "a tool", "/^(?:Read|Glob)$/"],
@@ -74,6 +75,8 @@ export const c = "Setup";
 export const d = ["Task", "Id"].join(" ");
 export const e = "the writer of toolNames and tool name";
 export const f = (one: Read): Read => one;
+const Monitor = { Hello: 1 };
+export const g = { one: Monitor };
 `;
     const found = await faults(plant({ "payload/ts/claude-code/a.ts": names, "payload/ts/events/b.ts": passes, "payload/ts/core/claude-code/a.ts": names }));
     expect([...new Set(found.map((one) => one.split(":")[0]))]).toEqual(["payload/ts/core/claude-code/a.ts", "payload/ts/events/b.ts"]);

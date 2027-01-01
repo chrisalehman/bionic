@@ -6,7 +6,7 @@ import type { Node } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { TypeFlags } from "typescript/async";
 import { Flow } from "./flow.ts";
-import { calledName, handedOn, isFunction, isPlainText, keyOf, nodesOf, over, partsOf, PROGRAM, reading, shown, type Source, standsIn, type Tree, wordOf } from "./program.ts";
+import { calledName, isFunction, isPlainText, keyOf, nodesOf, over, partsOf, PROGRAM, reading, shown, type Source, standsIn, type Tree, wordOf } from "./program.ts";
 import { isPlus, JOINS, textsOf } from "./texts.ts";
 
 // ---- the text of a command
@@ -42,8 +42,6 @@ async function holdsValue({ project }: Tree, text: string, node: Node): Promise<
   const asks = async (one: Node): Promise<boolean> => {
     const pieces = piecesIn(one);
     if (pieces !== null) return (await Promise.all(pieces.map(asks))).includes(true);
-    const inner = handedOn(one);
-    if (inner !== null) return (await Promise.all(inner.map(asks))).includes(true);
     // A list is read by what is put into it, which textsOf has done.
     return (await partsOf(await project.checker.getTypeAtLocation(one))).some(({ flags }) => (flags & (TypeFlags.Literal | TypeFlags.Object)) === 0);
   };
@@ -60,9 +58,8 @@ async function filledIn(flow: Flow, node: Node): Promise<string | null> {
   return (await flow.of(node.expression.expression)).map((one) => one.node).find(isPlainText)?.text ?? null;
 }
 
-/** A text is made under a name where it stands in it, or where all it puts together is what was made there. */
-const handsOn = (source: Source, node: Node): (typeof HANDS_ON)[number] | undefined => HANDS_ON.find(([place, name]) => standsIn(source, [place]) && (piecesIn(node)?.every((one) => calledName(one) === name) === true
-  || over(node).some((one) => (is.isFunctionDeclaration(one) || is.isVariableDeclaration(one)) && one.name !== undefined && is.isIdentifier(one.name) && one.name.text === name)));
+/** A text is made under a name where all it puts together is what was made there. What a function gives back is shown where it is asked for. */
+const handsOn = (source: Source, node: Node): (typeof HANDS_ON)[number] | undefined => HANDS_ON.find(([place, name]) => standsIn(source, [place]) && (piecesIn(node)?.every((one) => calledName(one) === name) === true));
 
 async function commandsIn(tree: Tree): Promise<readonly string[]> {
   const found: string[] = [];
@@ -132,11 +129,11 @@ function commandFaults(call: Node): readonly (readonly [Node, string])[] {
   const body = given !== undefined && is.isArrowFunction(given) ? given.body : given;
   const words = body === undefined ? null : wordsIn(body);
   if (words === null || words.some(({ open }, i) => open && !words.slice(0, i).some(({ text }) => text === "--"))) return [[call, "the words of a git command are not written out"]];
-  const found: (readonly [Node, string])[] = words.filter(({ text, node }) => FORCED.test(text ?? "") && (isPlainText(node) || text?.startsWith("+") === true)).map(({ node }) => [node, "a git command is forced"]);
+  const found: (readonly [Node, string])[] = words.filter(({ text }) => FORCED.test(text ?? "")).map(({ node }) => [node, "a git command is forced"]);
   // What stands before its name is the folder it works in and how it reads its words.
   const named = words.filter(({ text }, i) => text !== "-C" && words[i - 1]?.text !== "-C").filter(({ text }, i, all) => !(text?.startsWith("--") === true && all.slice(0, i).every((one) => one.text?.startsWith("--") === true)));
   const [first, second] = named.map(({ text }) => text);
-  if (first === undefined || first === null) return [...found, [call, "the words of a git command are not written out"]];
+  if (typeof first !== "string") return [...found, [call, "the words of a git command are not written out"]];
   const isHarmless = Object.hasOwn(HARMLESS, first) || Object.hasOwn(HARMLESS, `${first} ${second ?? ""}`);
   // With no commit to move it from, a branch is moved off whatever it stood at.
   if (first === "update-ref" && named.length < 4) found.push([call, "a branch is moved from wherever it stands"]);

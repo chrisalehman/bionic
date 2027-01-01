@@ -34,6 +34,8 @@ describe("SHELL-STRINGS", () => {
     ["a sign", "export const a = (branch: string): string => \"git push origin \" + branch;", "\"git push origin \" + branch"],
     ["a list that is joined", "export const a = (branch: string): string => [\"git\", \"push\", branch].join(\" \");", "[\"git\", \"push\", branch].join(\" \")"],
     ["a list that grew", "export function a(branch: string): string { const all = [\"git\", \"push\"]; all.push(branch); return all.join(\" \"); }", "all.join(\" \")"],
+    ["a list with a value whose first one is known", "export const a = (given: string): string => { let branch = \"main\"; branch = given; return [\"git push\", branch].join(\" \"); };", "[\"git push\", branch].join(\" \")"],
+    ["a sign before such a value", "export const a = (given: string): string => { let branch = \"main\"; branch = given; return \"git push \" + branch; };", "\"git push \" + branch"],
     ["a text with more behind it", "export const a = (branch: string): string => \"git push \".concat(branch);", "\"git push \".concat(branch)"],
     ["a text that grew", "export function a(branch: string): string { let all = \"git push \"; all += branch; return all; }", "all += branch"],
     ["a word filled in", "export const a = (branch: string): string => \"git push X\".replace(\"X\", branch);", "\"git push X\".replace(\"X\", branch)"],
@@ -68,11 +70,15 @@ describe("SHELL-STRINGS", () => {
     expect(await faults(plant({
       "payload/ts/operations/a.ts": `export const a = (branch: string): readonly string[] => ["push", \`refs/heads/\${branch}\`, \`^\${branch}\`, "--", branch];
 export const b = "git push && git status";
+export const i = "git config user.name value";
+export const j = "git push origin " + "main";
 export const c = ["git push", "git status"].join(" && ");
 const LINES = ["git push || true", "echo done"] as const;
 export const d = LINES.map((line) => \`\${line}\\n\`).join("");
 export const e = (of: string): string => \`\${of}: no environment; see \${of}\`;
 export const f = (all: readonly string[]): number => all.indexOf("git push && git status") + 1;
+export const g = (from: number): number => "git push X".indexOf("X", from);
+export const h = "git push X".replace("X", "main");
 `,
       "payload/ts/messages/b.ts": "export const a = (why: string): string => `git could not say it: ${why}. Close the line with \\`-${why}\\`.`;\n",
     }))).toEqual([]);
@@ -82,6 +88,9 @@ export const f = (all: readonly string[]): number => all.indexOf("git push && gi
     const path = "payload/ts/domain/close-out/release-check.ts";
     const long = "function typedIn(run: string): string { return `A=1 ${run}`; }\nexport const two = (run: string): string => `${typedIn(run)} && ${typedIn(run)}`;\nexport const more = (run: string): string => `${typedIn(run)} && ${run}`;\n";
     expect(await faults(plant({ [path]: long }))).toEqual([`${path}:3: ${JOINED}: \`\${typedIn(run)} && \${run}\``]);
+    // The leave is that one file's.
+    const other = "payload/ts/operations/a.ts";
+    expect(await faults(plant({ [other]: long.split("\n").slice(0, 2).join("\n") }))).toEqual([`${other}:2: ${JOINED}: \`\${typedIn(run)} && \${typedIn(run)}\``]);
     expect(await faults(plant({ [path]: "export const other = 1;\n" }))).toEqual([`${path}: may put a command together, and does not: typedIn`]);
   }, 60_000);
 
@@ -94,6 +103,8 @@ export const f = (all: readonly string[]): number => all.indexOf("git push && gi
     ["a worktree that goes without a proved path", "a: (folder: string, path: string) => command(folder, [\"worktree\", \"remove\", path], nothing),", UNOWNED],
     ["a proved path that is not in the words", "a: (folder: string, { at, path }: { at: string; path: string }) => command(folder, () => [\"worktree\", \"remove\", path], nothing, { at }),", UNOWNED],
     ["a path in the words that is not the proved one", "a: (folder: string) => command(folder, (place) => [\"worktree\", \"remove\", place], nothing),", UNOWNED],
+    ["a proved path that the words leave out", "a: (folder: string, { at, path }: { at: string; path: string }) => command(folder, (_place) => [\"worktree\", \"remove\", path], nothing, { at }),", UNOWNED],
+    ["a place in the words with something other than its proof", "a: (folder: string, { at }: { at: string }) => command(folder, (place) => [\"worktree\", \"remove\", place], nothing, { from: at }),", UNOWNED],
     ["a command nobody weighed", "a: (folder: string) => command(folder, [\"gc\"], nothing),", UNOWNED],
     ["a reset", "a: (folder: string, to: string) => command(folder, [\"reset\", \"--hard\", to], nothing),", UNOWNED],
     ["a merge given up without a proved path", "a: (folder: string) => command(folder, [\"merge\", \"--abort\"], nothing),", UNOWNED],
@@ -101,11 +112,16 @@ export const f = (all: readonly string[]): number => all.indexOf("git push && gi
     ["the same by one letter", "a: (folder: string, { at }: { at: string }) => command(folder, (place) => [\"worktree\", \"remove\", \"-f\", place], nothing, { at }),", "a git command is forced"],
     ["force in one branch of a choice", "a: (folder: string, { at, hard }: { at: string; hard: boolean }) => command(folder, (place) => [\"worktree\", \"add\", ...(hard ? [\"--force\"] : []), place], nothing, { at }),", "a git command is forced"],
     ["a push that writes over", "a: (folder: string, { at, name }: { at: string; name: string }) => command(folder, (place) => [\"-C\", place, \"push\", \"origin\", `+${name}`], nothing, { at }),", "a git command is forced"],
+    ["force with a value", "a: (folder: string, { at, name }: { at: string; name: string }) => command(folder, (place) => [\"-C\", place, \"push\", `--force=${name}`], nothing, { at }),", "a git command is forced"],
     ["a commit in the place of another", "a: (folder: string) => command(folder, [\"commit\", \"--amend\"], nothing),", "a git command is forced"],
     ["a branch moved from anywhere", "a: (folder: string, to: string) => command(folder, [\"update-ref\", \"refs/heads/main\", to], nothing),", "a branch is moved from wherever it stands"],
     ["words that come from elsewhere", "a: (folder: string, words: readonly string[]) => command(folder, words, nothing),", UNWRITTEN],
     ["a command that is a value", "a: (folder: string, name: string) => command(folder, [name, \"--show-toplevel\"], nothing),", UNWRITTEN],
     ["further words that come from elsewhere", "a: (folder: string, more: readonly string[]) => command(folder, [\"status\", ...more], nothing),", UNWRITTEN],
+    ["further words in one branch of a choice", "a: (folder: string, { more, all }: { more: readonly string[]; all: boolean }) => command(folder, [\"status\", ...(all ? more : [])], nothing),", UNWRITTEN],
+    ["no words", "a: (folder: string) => command(folder, [], nothing),", UNWRITTEN],
+    ["a command in a list of another function's", "", OUTSIDE, "export function beside(folder: string): GitCommand { const COMMANDS = { a: command(folder, [\"status\"], nothing) }; return COMMANDS.a; }"],
+    ["a command made by another function", "", OUTSIDE, "export function beside(): GitCommand { return { [LISTED]: true, words: () => [\"gc\"], at: null }; }"],
     ["a command beside the list", "", OUTSIDE, "export const beside = (folder: string) => command(folder, [\"status\"], nothing);"],
     ["a command made by hand", "", OUTSIDE, "export const beside: GitCommand = { [LISTED]: true, words: () => [\"gc\"], at: null };"],
     ["a second start", "", TWICE, "export const beside = (): string => start(\"git\", [\"gc\"]);"],
@@ -125,7 +141,8 @@ export const f = (all: readonly string[]): number => all.indexOf("git push && gi
 
   test("what reads, what git itself refuses to do over unkept work, and what goes at a proved path is let pass", async () => {
     const fine = `a: (folder: string, { at }: { at: string }) => command(folder, (place) => ["worktree", "remove", place], nothing, { at }),
-  b: (folder: string, { at }: { at: string }) => command(folder, (place) => ["-C", place, "merge", "--abort"], nothing, { at }),
+  b: (folder: string, { at }: { at: string }) => command(folder, (place) => ["-C", place, "merge", "--abort"], nothing, { at: at }),
+  f: (folder: string, { path }: { path: string }) => command(folder, ["-C", path, "status"], nothing),
   c: (folder: string, { files }: { files: readonly string[] }) => command(folder, ["--literal-pathspecs", "commit", "--no-edit", "--", ...files], nothing),
   d: (folder: string, { from, to }: { from: string; to: string }) => command(folder, ["update-ref", "refs/heads/main", to, from], nothing),
   e: (folder: string, { at, branch }: { at: string; branch: string | null }) => command(folder, (place) => ["worktree", "add", ...(branch === null ? ["--detach"] : ["-b", branch]), place], nothing, { at }),`;

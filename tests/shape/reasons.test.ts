@@ -17,7 +17,7 @@ const WHOLE: Readonly<Record<string, string>> = {
   "payload/commands/setup.md": "Say that Bun of the stated version must be installed, and that `/reload-plugins` is typed behind it.\n",
   "payload/ts/system/start.ts": "export interface GhProgram { readonly gh: string }\nexport type Program = \"git\" | \"ps\" | GhProgram;\n",
   "payload/ts/core/version.ts": "export const OLDEST_CLAUDE_CODE = \"2.1.328\";\n",
-  "payload/ts/domain/install/dependencies.ts": "export const DEPENDENCIES = { inner: { class: \"core\" }, offered: { class: \"basic\" } } as const;\n",
+  "payload/ts/domain/install/dependencies.ts": "export const DEPENDENCIES = { inner: { class: \"core\" }, offered: { class: \"basic\", beside: \"core\" } } as const;\n",
   "payload/ts/formats/kept.ts": "export const kept = { form: \"record\", name: \"kept\" } as const;\n",
   [LIST]: [
     ...["bun", "others", "git", "ps", "gh", "claude-code", "inner"].map((name) => `dependency\t${name}`), "process\tcore", "file\tkept", "step\tinstall bun", "step\t/reload-plugins",
@@ -55,6 +55,8 @@ describe("REASONS", () => {
     ["a command to type", { "payload/commands/setup.md": "Type /login, then /bionic:setup.\n`/reload-plugins`\n" }, "a step with no reason: /login"],
     ["a line of a thing that is gone", { [LIST]: `${WHOLE[LIST]}file\tgone\tIt is needed.\n` }, "a reason for what is not there: file gone"],
     ["a line of no kind", { [LIST]: `${WHOLE[LIST]}wish\tbun\tIt is needed.\n` }, "a line of no kind that needs a reason: wish bun"],
+    ["a line of one kind for a thing of another", { "payload/ts/formats/more/other.ts": "export const other = { form: \"value\", name: \"git\" } as const;\n" }, "a file with no reason: git"],
+    ["a line of one kind by the name of another", { [LIST]: `${WHOLE[LIST]}file\tgit\tIt is needed.\n` }, "a reason for what is not there: file git"],
     ["a second line", { [LIST]: `${WHOLE[LIST]}file\tkept\tIt is needed.\n` }, "a second line: file kept"],
     ["no reason behind the name", { [LIST]: `${without("file\tkept")}file\tkept\n` }, "a reason that is not one sentence or more in its one column: file kept"],
     ["words that are no sentence", { [LIST]: `${without("file\tkept")}file\tkept\tspeed\n` }, "a reason that is not one sentence or more in its one column: file kept"],
