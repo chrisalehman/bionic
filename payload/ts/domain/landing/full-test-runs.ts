@@ -116,7 +116,10 @@ interface ToRun {
 }
 /** A plan that has no full test run has no timed tests made either, so none of them holds anything back. */
 const isNever = (due: FullTestRunDue): boolean => due.due === false && due.why === "never";
-/** The run that is to be made now. The timed tests are owed only by a version whose full test run passed, so never are both. */
+/**
+ * The run that is to be made now. The timed tests are owed only by a version whose full test run passed or was released over, and such a
+ * version owes no full test run, so never are both.
+ */
 function toRunNow({ due, timed }: DueRuns): ToRun | null {
   if (isNever(due)) return null;
   if (due.due === true) return { run: "full", commit: due.commit, command: due.command };

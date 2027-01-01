@@ -5,6 +5,7 @@ import type { Id, TaskId } from "../../core/ids.ts";
 import { maskCommand, type MaskedText } from "../../core/mask.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
+import { workingBranchHasOneCheckout } from "./change.ts";
 import type { LandingState } from "./check.ts";
 import type { BranchMove, MergeEnding, MergeStatus, QueuedTask } from "./types.ts";
 
@@ -50,8 +51,8 @@ export const moveOfTheWorkingBranch = chooses({
   name: "working-branch-moves-from-the-checked-head",
   decides: "A landing moves the working branch to the one commit that was built and checked, and only from the head it was built on. Where the branch stands elsewhere, git moves nothing.",
   appliesTo: "tool",
-  decide: ({ state, branch, checkouts: [folder, ...others] }: ToMove): BranchMove & { readonly folder: string | null } | null =>
-    (state.is === "prepared" && others.length === 0 ? { branch, from: state.base, to: state.check.commit, folder: folder ?? null } : null),
+  decide: ({ state, branch, checkouts }: ToMove): BranchMove & { readonly folder: string | null } | null =>
+    (state.is === "prepared" && workingBranchHasOneCheckout.decide({ branch, checkouts }) === null ? { branch, from: state.base, to: state.check.commit, folder: checkouts[0] ?? null } : null),
 });
 
 type UnderTests = { readonly task: string; readonly branch: string; readonly folder: string; readonly running: readonly string[] };

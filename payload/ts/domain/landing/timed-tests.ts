@@ -1,7 +1,8 @@
 // The timed tests: the tests of a project's own runner that hold a duration to a limit. They are run alone, at a commit the full test run
-// passed on, and a limit that was missed is measured once more beside the last release, since a busy machine misses one too.
+// passed on or that was released over its failure, and a limit that was missed is measured once more beside the last release, since a busy machine misses one too.
 import type { Id } from "../../core/ids.ts";
 import { chooses, refuses } from "../../core/rule.ts";
+import { meets, type Target } from "../evidence/figures.ts";
 import type { HeadState } from "../evidence/test-runs.ts";
 
 type Commit = Id<"commit">;
@@ -28,7 +29,9 @@ export type TimedTests =
   /** `now`: nothing is at work that would take the machine, so they are to run now. */
   | { readonly is: "first"; readonly commit: Commit; readonly command: string; readonly now: boolean }
   | { readonly is: "again"; readonly commit: Commit; readonly command: string; readonly now: boolean; readonly missed: readonly string[]; readonly release: Commit }
-  | { readonly is: "failed"; readonly commit: Commit; readonly why: "measured-again" | "not-a-limit" | "no-release" };
+  /** Limits were missed, and there is no other release to measure them beside. So whether they failed is not decided. */
+  | { readonly is: "no-release"; readonly commit: Commit; readonly missed: readonly string[] }
+  | { readonly is: "failed"; readonly commit: Commit; readonly why: "measured-again" | "not-a-limit" };
 
 export interface TimedVersion {
   readonly head: Commit;
@@ -49,20 +52,20 @@ const PLAIN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export const stateOfTheTimedTests = chooses({
   name: "state-of-the-timed-tests",
-  decides: "A version that passed its full test run owes its timed tests, run at the commit that run was made on. Where they only missed time limits, those are measured once more beside the last release, and that decides.",
+  decides: "A version that passed its full test run, or that the principal releases over the failure of that run, owes its timed tests, run at the commit that passed or was released. Where they only missed time limits, those are measured once more beside the last release, and that decides.",
   appliesTo: "tool",
   decide: ({ head, state, hasTimedTests, underWay, runs, lastRelease, isQuiet: now }: TimedVersion): TimedTests => {
     // First, for what lands meanwhile leaves the head without a pass and does not end the run.
     if (underWay !== null) return { is: "under-way", commit: underWay };
-    if (state.is !== "passed" || !hasTimedTests) return { is: "none" };
-    const { commit } = state.run;
+    const commit = state.is === "passed" ? state.run.commit : state.is === "released-over" ? state.commit : null;
+    if (commit === null || !hasTimedTests) return { is: "none" };
     const newest = runs.findLast((one) => one.commit === commit);
     if (newest?.passed === true || runs.findLast((one) => one.commit === head)?.passed === true) return { is: "passed" };
     if (newest === undefined) return { is: "first", commit, command: `${RUNNER} --timed`, now };
     const { missed, isAgain } = newest;
     if (isAgain) return { is: "failed", commit, why: "measured-again" };
     if (missed === null || missed.length === 0 || !missed.every((name) => PLAIN.test(name))) return { is: "failed", commit, why: "not-a-limit" };
-    if (lastRelease === null || lastRelease === commit) return { is: "failed", commit, why: "no-release" };
+    if (lastRelease === null || lastRelease === commit) return { is: "no-release", commit, missed };
     return { is: "again", commit, command: [RUNNER, "--timed", "--pairs", lastRelease, ...missed].join(" "), now, missed, release: lastRelease };
   },
 });
@@ -75,19 +78,32 @@ type Waiting = {
   /** Empty where they have not failed. */
   readonly why: Extract<TimedTests, { readonly is: "failed" }>["why"] | "";
 };
-/** A failure is gone over by the principal's word, which is handed in, so there is no override beside it. */
+interface ToBeReleased {
+  readonly timed: TimedTests;
+  /** Whether the principal releases this version over the newest result of its timed tests. */
+  readonly isReleasedOver: boolean;
+}
+/**
+ * The principal's word is on a result they were shown, so it goes over a failure and over nothing that is still to be measured. It is
+ * handed in, and so there is no override beside it.
+ */
 export const releaseWaitsForTheTimedTests = refuses({
   name: "release-waits-for-the-timed-tests",
-  decides: "A version that owes its timed tests is released only where they passed, or where the principal releases over their failure.",
+  decides: "A version that owes its timed tests is released only where they passed, or where they failed and the principal releases over that failure.",
   appliesTo: "tool", override: "never", measuredAfresh: [],
-  decide: ({ timed, isReleasedOver }: { readonly timed: TimedTests; readonly isReleasedOver: boolean }): Waiting | null =>
-    (timed.is === "none" || timed.is === "passed" || isReleasedOver ? null : {
-      commit: timed.commit, is: timed.is, missed: timed.is === "again" ? timed.missed : [], release: timed.is === "again" ? timed.release : "", why: timed.is === "failed" ? timed.why : "",
+  decide: ({ timed, isReleasedOver }: ToBeReleased): Waiting | null =>
+    (timed.is === "none" || timed.is === "passed" || (timed.is === "failed" && isReleasedOver) ? null : {
+      commit: timed.commit, is: timed.is, missed: "missed" in timed ? timed.missed : [], release: timed.is === "again" ? timed.release : "", why: timed.is === "failed" ? timed.why : "",
     }),
 });
 
 // ---- a limit that was measured again
 
+/** A time may reach its limit, or has to stay under it. */
+interface TimeLimit extends Target {
+  readonly bound: "at most" | "under";
+  readonly unit: "s";
+}
 /** One reading of a limit. */
 export interface MeasuredPair {
   /** Which of the pairs it is of, from 1 up. */
@@ -95,8 +111,8 @@ export interface MeasuredPair {
   readonly of: "last-release" | "this-version";
   /** Null where no number was read. */
   readonly seconds: number | null;
-  /** `isUnder`: the time has to stay under it, where else it may reach it. Null where none was read. */
-  readonly limit: { readonly seconds: number; readonly isUnder: boolean } | null;
+  /** Null where none was read. */
+  readonly limit: TimeLimit | null;
 }
 interface MeasuredLimit {
   readonly limit: string;
@@ -107,10 +123,8 @@ interface MeasuredLimit {
 /** One reading that holds a time and a limit. */
 interface Reading {
   readonly seconds: number;
-  readonly limit: NonNullable<MeasuredPair["limit"]>;
+  readonly limit: TimeLimit;
 }
-
-const isMet = ({ seconds, limit }: Reading): boolean => (limit.isUnder ? seconds < limit.seconds : seconds <= limit.seconds);
 
 /** The least of the readings of one version, or null where a pair has none or more than one. */
 function leastOf(measured: readonly MeasuredPair[], version: MeasuredPair["of"]): Reading | null {
@@ -143,12 +157,12 @@ export const missedTimeLimitIsCleared = refuses({
     if (own === null || release === null) {
       return { limit, runFailed: !runPassed, isRead: false, least: 0, bound: 0, isUnder: false, isPast: false, releaseLeast: 0, releaseMissed: false, isSlower: false };
     }
-    const isPast = !isMet(own);
+    const isPast = !meets(own.limit, own.seconds);
     // Ten times and eleven times are compared, and not 1.1 times, which no binary number holds.
     const isSlower = own.seconds * 10 > release.seconds * 11 + 1e-9;
     if (runPassed && !isPast && !isSlower) return null;
     return {
-      limit, runFailed: !runPassed, isRead: true, least: own.seconds, bound: own.limit.seconds, isUnder: own.limit.isUnder, isPast, releaseLeast: release.seconds, releaseMissed: !isMet(release), isSlower,
+      limit, runFailed: !runPassed, isRead: true, least: own.seconds, bound: own.limit.figure, isUnder: own.limit.bound === "under", isPast, releaseLeast: release.seconds, releaseMissed: !meets(release.limit, release.seconds), isSlower,
     };
   },
 });

@@ -255,7 +255,9 @@ describe(stateOfTheTimedTests.name, () => {
     ["wait while work is under way", { ...TIMED, isQuiet: false }, { is: "first", commit: B, command: "tests/run.sh --timed", now: false }],
     ["are not owed where the full test run did not pass", { ...TIMED, state: { is: "never-run" } }, { is: "none" }],
     ["are not owed where the full test run failed", { ...TIMED, state: { is: "failed", run: { ...last, commit: B, passed: false } } }, { is: "none" }],
-    ["are not owed where the failure was released over", { ...TIMED, state: { is: "released-over", commit: C } }, { is: "none" }],
+    ["are not owed where code landed since the pass", { ...TIMED, state: { is: "changed-since", run: { ...last, commit: B }, changed: C } }, { is: "none" }],
+    ["are owed by a version whose failed full test run the principal releases over", { ...TIMED, state: { is: "released-over", commit: B } }, { is: "first", commit: B, command: "tests/run.sh --timed", now: true }],
+    ["are judged at the commit the principal released, where that run failed", { ...TIMED, state: { is: "released-over", commit: B }, runs: [missedRun, { ...missedRun, isAgain: true }] }, { is: "failed", commit: B, why: "measured-again" }],
     ["are not owed where no test is timed", { ...TIMED, hasTimedTests: false }, { is: "none" }],
     ["passed at that commit", { ...TIMED, runs: [{ commit: B, passed: true, missed: [], isAgain: false }] }, { is: "passed" }],
     ["passed at the head itself", { ...TIMED, runs: [{ commit: C, passed: true, missed: [], isAgain: false }] }, { is: "passed" }],
@@ -268,8 +270,8 @@ describe(stateOfTheTimedTests.name, () => {
     ["failed where a limit has a name no command can take", { ...TIMED, runs: [{ ...missedRun, missed: ["start", "x; touch y"] }] }, { is: "failed", commit: B, why: "not-a-limit" }],
     ["failed where a limit has the name of an option", { ...TIMED, runs: [{ ...missedRun, missed: ["--all"] }] }, { is: "failed", commit: B, why: "not-a-limit" }],
     ["failed where no limit is named", { ...TIMED, runs: [{ ...missedRun, missed: [] }] }, { is: "failed", commit: B, why: "not-a-limit" }],
-    ["failed where there is no last release to measure beside", { ...TIMED, runs: [missedRun], lastRelease: null }, { is: "failed", commit: B, why: "no-release" }],
-    ["failed where the last release is that very commit", { ...TIMED, runs: [missedRun], lastRelease: B }, { is: "failed", commit: B, why: "no-release" }],
+    ["have not failed where there is no last release to measure beside", { ...TIMED, runs: [missedRun], lastRelease: null }, { is: "no-release", commit: B, missed: ["start", "land"] }],
+    ["have not failed where the last release is that very commit", { ...TIMED, runs: [missedRun], lastRelease: B }, { is: "no-release", commit: B, missed: ["start", "land"] }],
     ["are under way", { ...TIMED, underWay: B }, { is: "under-way", commit: B }],
     ["are under way still where code landed since they were begun", { ...TIMED, underWay: B, state: { is: "changed-since", run: { ...last, commit: B }, changed: C } }, { is: "under-way", commit: B }],
   ];
@@ -278,6 +280,7 @@ describe(stateOfTheTimedTests.name, () => {
 
 const AGAIN = { is: "again", commit: B, command: "tests/run.sh --timed --pairs x start", now: true, missed: ["start"], release: D } as const;
 const FIRST = { is: "first", commit: B, command: "tests/run.sh --timed", now: true } as const;
+const NO_RELEASE = { is: "no-release", commit: B, missed: ["start"] } as const;
 const NOT_OWED = { missed: [], release: "", why: "" } as const;
 rule(releaseWaitsForTheTimedTests, wordings["release-waits-for-the-timed-tests"],
   [
@@ -286,15 +289,21 @@ rule(releaseWaitsForTheTimedTests, wordings["release-waits-for-the-timed-tests"]
     ["time limits that are to be measured again", { timed: AGAIN, isReleasedOver: false }, { commit: B, is: "again", missed: ["start"], release: D, why: "" }, ["start", short(D)]],
     ["time limits missed twice", { timed: { is: "failed", commit: B, why: "measured-again" }, isReleasedOver: false }, { ...NOT_OWED, commit: B, is: "failed", why: "measured-again" }, [short(B), "once"]],
     ["a timed test that failed otherwise", { timed: { is: "failed", commit: B, why: "not-a-limit" }, isReleasedOver: false }, { ...NOT_OWED, commit: B, is: "failed", why: "not-a-limit" }, ["no time limit"]],
-    ["limits with nothing to measure them beside", { timed: { is: "failed", commit: B, why: "no-release" }, isReleasedOver: false }, { ...NOT_OWED, commit: B, is: "failed", why: "no-release" }, ["last release"]],
+    ["limits with nothing to measure them beside", { timed: NO_RELEASE, isReleasedOver: false }, { ...NOT_OWED, commit: B, is: "no-release", missed: ["start"] }, ["start", "no last release"]],
+    // The principal's word is on a result, so it frees no version that has none yet.
+    ["timed tests that did not run, whatever the principal releases over", { timed: FIRST, isReleasedOver: true }, { ...NOT_OWED, commit: B, is: "first" }, ["have not run"]],
+    ["timed tests that are running, whatever the principal releases over", { timed: { is: "under-way", commit: B }, isReleasedOver: true }, { ...NOT_OWED, commit: B, is: "under-way" }, ["running"]],
+    ["limits that are to be measured again, whatever the principal releases over", { timed: AGAIN, isReleasedOver: true }, { commit: B, is: "again", missed: ["start"], release: D, why: "" }, ["once more"]],
+    ["limits with nothing to measure them beside, whatever the principal releases over", { timed: NO_RELEASE, isReleasedOver: true }, { ...NOT_OWED, commit: B, is: "no-release", missed: ["start"] }, ["no last release"]],
   ],
   [
     ["timed tests that passed", { timed: { is: "passed" }, isReleasedOver: false }],
     ["a version that owes none", { timed: { is: "none" }, isReleasedOver: false }],
     ["a failure the principal releases over", { timed: { is: "failed", commit: B, why: "measured-again" }, isReleasedOver: true }],
+    ["a failure that is no time limit, which the principal releases over", { timed: { is: "failed", commit: B, why: "not-a-limit" }, isReleasedOver: true }],
   ]);
 
-const LIMIT = { seconds: 10, isUnder: false } as const;
+const LIMIT = { bound: "at most", figure: 10, unit: "s" } as const;
 const pairsOf = (release: readonly number[], version: readonly number[], limit: MeasuredPair["limit"] = LIMIT): readonly MeasuredPair[] =>
   [...release.map((seconds, index) => ({ pair: index + 1, of: "last-release" as const, seconds, limit })), ...version.map((seconds, index) => ({ pair: index + 1, of: "this-version" as const, seconds, limit }))];
 const FIVE = [9, 9, 9, 9, 9] as const;
@@ -304,7 +313,7 @@ const UNREAD = { ...WELL, isRead: false, least: 0, bound: 0, releaseLeast: 0 } a
 rule(missedTimeLimitIsCleared, wordings["missed-time-limit-is-cleared"],
   [
     ["a limit missed in every pair", measured(pairsOf(FIVE, [11, 12, 10.5, 13, 11])), { ...WELL, least: 10.5, isPast: true, isSlower: true }, ["start", "10.5 s", "its limit of 10 s", "9 s"]],
-    ["a limit that says under, met exactly", measured(pairsOf([10, 10, 10, 10, 10], [10, 11, 11, 11, 11], { seconds: 10, isUnder: true })), { ...WELL, least: 10, isUnder: true, isPast: true, releaseLeast: 10, releaseMissed: true }, ["not under its limit of 10 s", "last release missed it too"]],
+    ["a limit that says under, met exactly", measured(pairsOf([10, 10, 10, 10, 10], [10, 11, 11, 11, 11], { ...LIMIT, bound: "under" })), { ...WELL, least: 10, isUnder: true, isPast: true, releaseLeast: 10, releaseMissed: true }, ["not under its limit of 10 s", "last release missed it too"]],
     ["a version more than a tenth slower than the last release, inside its limit", measured(pairsOf([8, 9, 9, 9, 9], [9, 9, 9, 9, 9])), { ...WELL, releaseLeast: 8, isSlower: true }, ["more than a tenth", "8 s"]],
     ["fewer than five whole pairs", measured(pairsOf(FIVE, [9, 9, 9, 9])), UNREAD, ["start", "five whole pairs"]],
     ["a reading that gave no time", measured(pairsOf(FIVE, FIVE).map((one) => (one.pair === 3 ? { ...one, seconds: null } : one))), UNREAD, ["five whole pairs"]],

@@ -37,7 +37,7 @@ const FOUND: { readonly [Found in Facts["landing-check-passed"]["found"]]: (comm
 const HELD: { readonly [Run in Facts["no-start-while-a-full-test-run-is-due"]["run"]]: (commit: string, landed: number) => string } = {
   "under-way": () => "a test run of the working branch is under way, and it has the machine to itself. Start the agent once it has its result",
   "full": (commit, landed) => `a full test run is due on ${commit}: ${landed} ${landed === 1 ? "commit" : "commits"} landed since the last one. Have it made, and start the agent once it has its result`,
-  "first": (commit) => `the timed tests are due on ${commit}, which has passed its full test run. Have them run, and start the agent once they have their result`,
+  "first": (commit) => `the timed tests are due on ${commit}. Have them run, and start the agent once they have their result`,
   "again": (commit) => `a time limit was missed on ${commit} and is to be measured once more. Have that done, and start the agent once it has its result`,
 };
 const DUE: { readonly [Run in Facts["full-test-run-is-told"]["run"]]: string } = {
@@ -48,12 +48,12 @@ const NOT_TIMED: { readonly [Is in Facts["release-waits-for-the-timed-tests"]["i
   "first": () => "its timed tests have not run there. They are run alone, once no task is at work",
   "under-way": () => "its timed tests are running. Ask again once they have their result",
   "again": ({ missed, release }) => `it missed these time limits: ${missed.join(", ")}. They are to be measured once more, beside the last release ${short(release)}, once no task is at work`,
+  "no-release": ({ missed }) => `it missed these time limits: ${missed.join(", ")}. There is no last release to measure them beside once more, and the principal's word goes over a failure alone. Have what is too slow mended`,
   "failed": ({ why }) => `its timed tests failed there, and ${why === "" ? "why is not known" : NOT_AGAIN[why]}. Have what they name mended, or the principal releases over the failure`,
 };
 const NOT_AGAIN: { readonly [Why in Exclude<Facts["release-waits-for-the-timed-tests"]["why"], "">]: string } = {
   "measured-again": "a missed time limit is measured again only once, which was done",
   "not-a-limit": "they are not measured again, because what failed is no time limit or a limit was not read",
-  "no-release": "they cannot be measured again, because there is no last release to measure them beside",
 };
 
 const seconds = (time: number): string => `${time} s`;
