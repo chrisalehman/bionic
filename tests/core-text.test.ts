@@ -43,18 +43,18 @@ describe("MASKED", () => {
     ["after an option for a passphrase", `app --passphrase ${PLAIN} run`, "app --passphrase [masked] run"],
     ["after an option, on the next line", `login --password \\\n  ${PLAIN} now`, "login --password \\\n  [masked] now"],
     ["an option's value of several quotings", `login --password ab"${PLAIN} c"'d e' now`, "login --password [masked] now"],
-    ["an authorization header", `curl -H "Authorization: token ${PLAIN}" https://example.test/a`, "curl -H \"Authorization: [masked]\" https://example.test/a"],
-    ["an authorization header in single quotes", `curl -H 'authorization: Basic ${PLAIN}' https://example.test/a`, "curl -H 'authorization: [masked]' https://example.test/a"],
+    ["an authorization header", `curl -H "Authorization: token ${PLAIN}" https://host.invalid/a`, "curl -H \"Authorization: [masked]\" https://host.invalid/a"],
+    ["an authorization header in single quotes", `curl -H 'authorization: Basic ${PLAIN}' https://host.invalid/a`, "curl -H 'authorization: [masked]' https://host.invalid/a"],
     ["an authorization header with no quotes", `curl -H Authorization:\\ Basic\\ ${PLAIN}`, "curl -H Authorization:[masked]"],
-    ["a header named for a token", `curl -H "Private-Token: ${PLAIN}" https://example.test/a`, "curl -H \"Private-Token: [masked]\" https://example.test/a"],
+    ["a header named for a token", `curl -H "Private-Token: ${PLAIN}" https://host.invalid/a`, "curl -H \"Private-Token: [masked]\" https://host.invalid/a"],
     ["a bearer's value", "say Bearer abcdefghijklmnop", "say Bearer [masked]"],
-    ["the password of an address", `git clone https://me:${PLAIN}@example.test/a.git`, "git clone https://me:[masked]@example.test/a.git"],
-    ["the password of a database's address", `psql postgres://me:${PLAIN}@db/a`, "psql postgres://me:[masked]@db/a"],
-    ["an address with a token for its user", `git clone https://${PLAIN}@example.test/a.git`, "git clone https://[masked]@example.test/a.git"],
-    ["after curl's -u", `curl -u me:${PLAIN} https://example.test/a`, "curl -u [masked] https://example.test/a"],
-    ["after curl's -u among other flags", `/usr/bin/curl -sSu me:${PLAIN} https://example.test/a`, "/usr/bin/curl -sSu [masked] https://example.test/a"],
-    ["at curl's -u, with no space", `curl -ume:${PLAIN} https://example.test/a`, "curl -u[masked] https://example.test/a"],
-    ["after curl's --user, past a redirection", `curl 2>&1 --user "me:${PLAIN}" https://example.test/a`, "curl 2>&1 --user [masked] https://example.test/a"],
+    ["the password of an address", `git clone https://me:${PLAIN}@host.invalid/a.git`, "git clone https://me:[masked]@host.invalid/a.git"],
+    ["the password of a database's address", `psql postgres://me:${PLAIN}@db.invalid/a`, "psql postgres://me:[masked]@db.invalid/a"],
+    ["an address with a token for its user", `git clone https://${PLAIN}@host.invalid/a.git`, "git clone https://[masked]@host.invalid/a.git"],
+    ["after curl's -u", `curl -u me:${PLAIN} https://host.invalid/a`, "curl -u [masked] https://host.invalid/a"],
+    ["after curl's -u among other flags", `/usr/bin/curl -sSu me:${PLAIN} https://host.invalid/a`, "/usr/bin/curl -sSu [masked] https://host.invalid/a"],
+    ["at curl's -u, with no space", `curl -ume:${PLAIN} https://host.invalid/a`, "curl -u[masked] https://host.invalid/a"],
+    ["after curl's --user, past a redirection", `curl 2>&1 --user "me:${PLAIN}" https://host.invalid/a`, "curl 2>&1 --user [masked] https://host.invalid/a"],
     ["an assignment before a command", `API_TOKEN=${PLAIN} deploy`, "API_TOKEN=[masked] deploy"],
     ["an assignment of several quotings", `API_TOKEN=ab"${PLAIN} c" deploy`, "API_TOKEN=[masked] deploy"],
     ["an assignment whose value holds a mark of the shell", `PGPASSWORD='a;${PLAIN}' psql`, "PGPASSWORD=[masked] psql"],
@@ -63,16 +63,16 @@ describe("MASKED", () => {
     ["an assignment to a password by its short name", `MYSQL_PWD=${PLAIN} mysql`, "MYSQL_PWD=[masked] mysql"],
     ["an assignment from a command", `GH_TOKEN=$(echo ${PLAIN}) gh pr list`, "GH_TOKEN=[masked] gh pr list"],
     ["an export", `export DB_PASSWORD="${PLAIN} x"; run`, "export DB_PASSWORD=[masked]; run"],
-    ["the query of an address", `curl "https://example.test/a?page=2&access_token=${PLAIN}&b=1"`, "curl \"https://example.test/a?page=2&access_token=[masked]&b=1\""],
-    ["a credential in the query of an address", `curl 'https://example.test/a?authorization=${PLAIN}&b=1'`, "curl 'https://example.test/a?authorization=[masked]&b=1'"],
-    ["a key in the query of an address", `curl 'https://example.test/a?key=${PLAIN}&b=1'`, "curl 'https://example.test/a?key=[masked]&b=1'"],
-    ["a signature in the query of an address", `curl 'https://example.test/a?X-Amz-Signature=${PLAIN}&b=1'`, "curl 'https://example.test/a?X-Amz-Signature=[masked]&b=1'"],
-    ["a member of a JSON text", `curl -d '{"token":"${PLAIN} x","b":1}' https://example.test/a`, "curl -d '{\"token\":[masked],\"b\":1}' https://example.test/a"],
+    ["the query of an address", `curl "https://host.invalid/a?page=2&access_token=${PLAIN}&b=1"`, "curl \"https://host.invalid/a?page=2&access_token=[masked]&b=1\""],
+    ["a credential in the query of an address", `curl 'https://host.invalid/a?authorization=${PLAIN}&b=1'`, "curl 'https://host.invalid/a?authorization=[masked]&b=1'"],
+    ["a key in the query of an address", `curl 'https://host.invalid/a?key=${PLAIN}&b=1'`, "curl 'https://host.invalid/a?key=[masked]&b=1'"],
+    ["a signature in the query of an address", `curl 'https://host.invalid/a?X-Amz-Signature=${PLAIN}&b=1'`, "curl 'https://host.invalid/a?X-Amz-Signature=[masked]&b=1'"],
+    ["a member of a JSON text", `curl -d '{"token":"${PLAIN} x","b":1}' https://host.invalid/a`, "curl -d '{\"token\":[masked],\"b\":1}' https://host.invalid/a"],
     ["a member of a JSON text with its quotes escaped", `curl -d "{\\"password\\": \\"${PLAIN} x\\", \\"b\\": 1}"`, "curl -d \"{\\\"password\\\": [masked], \\\"b\\\": 1}\""],
     ["a member of a JSON text that is a key", `curl -d '{"SIGNING_KEY": "${PLAIN}"}'`, "curl -d '{\"SIGNING_KEY\": [masked]}'"],
     ["a line of a here-document, after an apostrophe", `cat > a.env <<END\n# don't\nAPI_TOKEN=${PLAIN}\nport=1\nEND`, "cat > a.env <<END\n# don't\nAPI_TOKEN=[masked]\nport=1\nEND"],
     ["a line of a here-document with a colon", `cat <<END\npassword: ${PLAIN}\nport: 1\nEND`, "cat <<END\npassword: [masked]\nport: 1\nEND"],
-    ["a command in a quoted text", `ssh box "curl -u me:${PLAIN} https://example.test && login --password ${PLAIN}"`, "ssh box \"curl -u [masked] https://example.test && login --password [masked]\""],
+    ["a command in a quoted text", `ssh box "curl -u me:${PLAIN} https://host.invalid && login --password ${PLAIN}"`, "ssh box \"curl -u [masked] https://host.invalid && login --password [masked]\""],
     ["a private key", `printf '%s' "-----BEGIN OPENSSH PRIVATE KEY-----\n${PLAIN}\n-----END OPENSSH PRIVATE KEY-----" > id`, "printf '%s' \"[masked]\" > id"],
     ["a private key with no end", `cat <<END\n-----BEGIN PRIVATE KEY-----\n${PLAIN}\n`, "cat <<END\n[masked]"],
   ];
@@ -104,7 +104,7 @@ describe("MASKED", () => {
 
   test("a command with no secret is kept as it was typed", () => {
     for (const raw of [
-      "", "git push -u origin main", "sort -u a.txt | head -n 3", "curl -sS https://example.test/a?page=2 && docker run -u 1000:1000 a", "git fetch ssh://git@example.test/a.git",
+      "", "git push -u origin main", "sort -u a.txt | head -n 3", "curl -sS https://host.invalid/a?page=2 && docker run -u 1000:1000 a", "git fetch ssh://git@host.invalid/a.git",
       "git commit -m \"The key of a map, and a user's tokens\"", "ls --color=auto 2>&1", "PWD=/a OLDPWD=/b run", "docker login --password-stdin host", "curl a; sudo -u me ls", "curl a\nsudo -u me ls",
       "echo sk-short gho_short AKIA1 xoxb-1 1234567890abcdef", "deploy --token", "API_TOKEN= run", "git show 08aa47c7a", "echo bearer of news", "deploy --token; ls", "echo 'not ended",
     ]) expect(masked(raw)).toBe(raw);
@@ -120,7 +120,7 @@ describe("MASKED", () => {
   });
 
   test("a long command costs no more than its length", () => {
-    for (const part of ["a", "token", "token ", "TOKEN=", "--token ", "\"", "'\"", "$(", "://", "https://a:", "?key", "-----BEGIN PRIVATE KEY-----", "eyJ.", "eyJa.", "sk-", "authorization ", "authorization:", "\\", "curl -u ", "Bearer "]) {
+    for (const part of ["a", "token", "token ", "TOKEN=", "--token ", "\"", "'\"", "$(", "://", "https://localhost:", "?key", "-----BEGIN PRIVATE KEY-----", "eyJ.", "eyJa.", "sk-", "authorization ", "authorization:", "\\", "curl -u ", "Bearer "]) {
       const before = performance.now();
       masked(part.repeat(Math.ceil(300_000 / part.length)));
       expect(`${part}: ${performance.now() - before < 2000}`).toBe(`${part}: true`);
