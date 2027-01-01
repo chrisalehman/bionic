@@ -128,7 +128,7 @@ async function originsOf(tree: Tree, flow: Flow, { into, deep }: Into): Promise<
   const types = await checker.getTypeAtLocation(from.map(({ node }) => node));
   const may = await Promise.all(from.map(async ({ declared }, i) => {
     const type = types[i];
-    return type === undefined || holds(tree.project, type, async (one) => one.isTypeParameter() || (declared === undefined && one.isObjectType()) || (await isCalled(one)) || (await checker.isTypeAssignableTo(one, written)) || checker.isTypeAssignableTo(written, one));
+    return type === undefined || holds(tree.project, type, async (one) => one.isTypeParameter() || declared === undefined || (await isCalled(one)) || (await checker.isTypeAssignableTo(one, written)) || checker.isTypeAssignableTo(written, one));
   }));
   return from.filter((_, i) => may[i]);
 }
@@ -151,9 +151,9 @@ function runsLater(node: Node): boolean {
   const member = [node, ...over(node)].find(is.isPropertyDeclaration);
   return member !== undefined && ![...(member.modifiers ?? [])].some((one) => one.kind === SyntaxKind.StaticKeyword);
 }
-/** Whether an object is the runtime's and none a module may keep. A function is none by itself, whatever stands beside it. */
-const isHandle = ({ checker }: Tree["project"]) => async (type: Type): Promise<boolean | null> => {
-  if (await isCalled(type)) return null;
+/** Whether an object is the runtime's and none a module may keep. A function is none by itself. */
+const isHandle = ({ checker }: Tree["project"]) => async (type: Type): Promise<boolean> => {
+  if (await isCalled(type)) return false;
   const symbol = await type.getSymbol();
   if (symbol === undefined || !isOfRuntime(symbol)) return false;
   if (!symbol.name.startsWith("__")) return !KEPT.test(symbol.name);

@@ -116,6 +116,7 @@ describe("STATE", () => {
     ["a function with a memory, by a maker that is only known by its type", "const made: () => () => number = () => { let a = 0; return () => { a += 1; return a; }; };\nexport const b = made();", TOP],
     ["a function with a memory, made by what a list is gone through with", "export const b = [1].map(() => { let a = 0; return () => { a += 1; return a; }; });", TOP],
     ["a function that keeps a row it goes through", "const made = (): (() => number | undefined) => { const a = [1, 2].values(); return () => a.next().value; };\nexport const b = made();", TOP],
+    ["a list at the top, by a method that hands back what it is handed", "const a: string[] = [];\nclass Box { same(all: string[]): string[] { return all; } }\nexport const b = (c: string): void => { new Box().same(a).push(c); };", TOP],
     ["what was handed over only to be read", "export const b = (c: readonly string[]): void => { (c as string[]).push(\"\"); };", HANDED],
     ["what was handed over as anything", "export const b = (c: unknown): void => { if (Array.isArray(c)) c.push(\"\"); };", HANDED],
     ["what was handed over, by a function of two forms", "function same(all: string[]): string[];\nfunction same(all: string[] | null): string[] { return all ?? []; }\nexport const b = (c: string[]): void => { same(c).push(\"\"); };", HANDED],

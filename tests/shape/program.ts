@@ -172,16 +172,15 @@ export async function partsOf(type: Type): Promise<readonly Type[]> {
 
 /**
  * Whether a type is, or holds, one that an answer is yes for: among what it may be, in what it is a list or a promise of, and in the
- * members the program gives it. Where the answer is no for an object and all it holds, `asks` says so by null.
+ * members the program gives it.
  */
-export async function holds(project: Project, type: Type, asks: (one: Type) => Promise<boolean | null> | boolean | null, met = new Set<number>()): Promise<boolean> {
+export async function holds(project: Project, type: Type, asks: (one: Type) => Promise<boolean> | boolean, met = new Set<number>()): Promise<boolean> {
   const { checker } = project;
   for (const one of await partsOf(type)) {
     if (met.has(one.id)) continue;
     met.add(one.id);
-    const answer = await asks(one);
-    if (answer === true) return true;
-    if (answer === null || !one.isObjectType()) continue;
+    if (await asks(one)) return true;
+    if (!one.isObjectType()) continue;
     const members = await ownMembers(one);
     const inner = [...(one.isTypeReference() ? await checker.getTypeArguments(one) : []), ...(await Promise.all(members.map((member) => checker.getTypeOfSymbol(member)))), ...(await checker.getIndexInfosOfType(one)).map(({ valueType }) => valueType)];
     for (const each of inner) if (await holds(project, each, asks, met)) return true;
@@ -224,11 +223,8 @@ export const isFunction = (node: Node | undefined): node is Node & { readonly bo
 /** Whether a word or an expression stands for a value where it stands, and is not the name of a member, a key, a type or a thing declared here. */
 export function isValue(node: Node): boolean {
   const up = node.parent;
-  if (is.isShorthandPropertyAssignment(up)) return true;
-  // A class is made from another as it runs; what it only keeps to is a type.
-  if (is.isExpressionWithTypeArguments(up)) return up.expression === node && !(is.isHeritageClause(up.parent) && (up.parent.token === SyntaxKind.ImplementsKeyword || is.isInterfaceDeclaration(up.parent.parent)));
-  if (is.isTypeNode(up) || is.isQualifiedName(up) || is.isImportSpecifier(up)) return false;
-  if (is.isExportSpecifier(up)) return !(is.isExportDeclaration(up.parent.parent) && up.parent.parent.moduleSpecifier !== undefined) && (up.propertyName ?? up.name) === node;
+  if (is.isShorthandPropertyAssignment(up) || is.isExportSpecifier(up)) return true;
+  if (is.isTypeNode(up) || is.isQualifiedName(up)) return false;
   if (is.isBindingElement(up)) return up.initializer === node;
   return !("name" in up && up.name === node);
 }
@@ -277,7 +273,8 @@ async function takenApart(project: Project, node: Node): Promise<Type | undefine
   const { checker } = project;
   if (is.isPropertyAccessExpression(node) || is.isElementAccessExpression(node)) return checker.getTypeAtLocation(node.expression);
   if (is.isBindingElement(node)) return checker.getTypeAtLocation(node.parent);
-  return is.isObjectLiteralExpression(node.parent) ? checker.getTypeOfAssignmentPattern(node.parent) : undefined;
+  // The compiler answers for no pattern in the rest of a list: what is taken out there is known by its name alone.
+  return is.isObjectLiteralExpression(node.parent) && !overInStatement(node).some(is.isSpreadElement) ? checker.getTypeOfAssignmentPattern(node.parent) : undefined;
 }
 /** Every member a file names, by whatever way. A name that is worked out counts by each word its type lets it be. */
 export async function membersOf(project: Project, source: Source): Promise<readonly Member[]> {
@@ -334,7 +331,7 @@ export function calledName(call: Node): string | null {
 // ---- small questions more than one rule asks
 
 /** Whether a file the compiler knows is the language's or a package's, which declares what the runtime gives. */
-export const isRuntimes = (path: string): boolean => path.includes("/node_modules/") || path.includes("bundled:");
+export const isRuntimes = (path: string): boolean => path.includes("/node_modules/");
 /** Whether what a name stands for is the runtime's. */
 export const isOfRuntime = (symbol: Named | undefined): boolean => symbol?.declarations.some(({ path }) => isRuntimes(path)) === true;
 /** The members of an object that the program gave it. */

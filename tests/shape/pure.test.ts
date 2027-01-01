@@ -31,6 +31,9 @@ describe("PURE", () => {
     ["the machine's language by a name that is worked out", "const HOW = \"localeCompare\";\nexport const a = (b: string, c: string): number => b[HOW](c);"],
     ["the machine's language, taken out of a text", "export const a = (b: string): string => { const { toLocaleUpperCase } = b; return toLocaleUpperCase.call(b); };"],
     ["the machine's language, taken out of a text later", "export const a = (b: string): string => { let up: () => string; ({ toLocaleUpperCase: up } = b); return up.call(b); };"],
+    ["where the program stands, taken out of a fault in an object later", "export const a = (one: { readonly of: Error }): unknown => { let b: unknown; ({ of: { stack: b } } = one); return b; };"],
+    ["where the program stands, taken out of a fault in a list later", "export const a = (all: readonly Error[]): unknown => { let b: unknown; [{ stack: b }] = all; return b; };"],
+    ["where the program stands, taken out of a fault in the rest of a list later", "export const a = (all: readonly Error[]): unknown => { let b: unknown; [...[{ stack: b }]] = all; return b; };"],
     ["where the program stands, by a fault", "export const a = (): string | undefined => new Error(\"\").stack;"],
     ["what each fault is told of the place", "export const a = (one: object): void => Error.captureStackTrace(one);"],
     ["how deep a fault says where it is", "export const a = (): void => { Error.stackTraceLimit = 1; };"],
@@ -61,6 +64,8 @@ export const sum = words.random + words.process;
 export interface Listed extends Iterable<string> { readonly size: number }
 export class How implements ErrorOptions { readonly cause = undefined; }
 export const least = (text: string): unknown => [BigInt(text), Boolean(text), Infinity, NaN, undefined];
+export const first = (all: readonly string[], how: Intl.NumberFormatOptions): string => { const [stack = ""] = all; return stack + String(how.style); };
+export const isNone = (one: unknown): boolean => [{ stack: 1 }] === one;
 export const ended = (): boolean => { const one = new AbortController(); one.abort(); return one.signal.aborted; };
 `;
   test("each way to the machine is found, and only it", async () => {
@@ -68,6 +73,10 @@ export const ended = (): boolean => { const one = new AbortController(); one.abo
     const found = await faults(plant({ "payload/ts/allowed.ts": allowed, ...Object.fromEntries(cases.map(({ path, text }) => [path, `${text}\n`])) }));
     expect(cases.map(({ name, path }) => ({ name, found: found.some((one) => one.startsWith(`${path}:`) && one.includes(": only the system folder reaches the machine: ")) }))).toEqual(cases.map(({ name }) => ({ name, found: true })));
     expect(found.filter((one) => !one.startsWith("payload/ts/case"))).toEqual([]);
+  });
+
+  test("a tree with no program is none a rule can be held to", async () => {
+    await expect(faults(plant({ "tests/a.test.ts": "export {};\n" }))).rejects.toThrow("holds no program");
   });
 
   test("the system folder may reach the machine, one file of the core may make a digest, and nothing else may", async () => {

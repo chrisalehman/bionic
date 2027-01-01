@@ -115,13 +115,15 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
   const all = sources
     .filter(({ path }) => path.startsWith("tests/") && path.endsWith(".test.ts") && !path.startsWith("tests/shape/"))
     .map(({ path }) => ({ path, files: reached(path, () => true) }));
-  const starting = new Set(all.flatMap(({ files }) => (files.some((one) => starts.has(one)) ? files : [])));
+  const isStarting = (files: readonly string[]): boolean => files.some((one) => starts.has(one));
+  // To read the texts of a file takes long, and what a test that starts nothing names is asked by nobody.
+  const starting = new Set(all.flatMap(({ files }) => (isStarting(files) ? files : [])));
   // What the tests start, and not what the program does: a test of the system folder starts what that folder is there to start.
   const around = sources.filter(({ path }) => path !== FENCE && /^(?:tests|tools)\//.test(path));
   const flow = new Flow(tree, around);
   const names = new Set<string>();
   for (const source of around) if (starting.has(source.path) && await namesAShell(flow, source)) names.add(source.path);
-  const needsTheShell = (files: readonly string[]): boolean => files.some((one) => OF_THE_SHELL.includes(one)) || (files.some((one) => starts.has(one)) && files.some((one) => names.has(one)));
+  const needsTheShell = (files: readonly string[]): boolean => files.some((one) => OF_THE_SHELL.includes(one)) || (isStarting(files) && files.some((one) => names.has(one)));
   const tests = all
     .filter(({ files }) => !needsTheShell(files))
     .map(({ path }) => ({ path, of: subjectOf(reached(path, (one) => one.startsWith("tests/"))) }));

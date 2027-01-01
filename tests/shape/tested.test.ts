@@ -2,6 +2,7 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { ROOT } from "../../tools/ts/sandbox.ts";
+import { MODULES } from "../../tools/ts/modules.ts";
 import { plant } from "./program.ts";
 import { faults } from "./tested.ts";
 
@@ -39,6 +40,8 @@ describe("TESTED", () => {
       "tests/plan.test.ts": `import { ran } from "./support/shell.ts";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + ran()).toBe(4); });\n`,
     }, NONE],
     ["a part with no test", { "tests/plan.test.ts": 'import { test } from "bun:test";\ntest("a", () => {});\n' }, NONE],
+    ["a part that only another file of the tests takes", { "tests/help.ts": `${TAKES}test("a", () => { expect(half(double(FOUR))).toBe(4); });\n` }, NONE],
+    ["a part whose test stands outside the tests", { "tools/ts/plan.test.ts": TAKES.replace("../", "../../") + 'test("a", () => { expect(half(double(FOUR))).toBe(4); });\n' }, NONE],
     ["a part only a handler's test reaches", {
       "payload/ts/events/a.ts": "export const a = 1;\n",
       "tests/plan.test.ts": `import { a } from "../payload/ts/events/a.ts";\n${TAKES}test("a", () => { expect(double(a) + half(a) + FOUR).toBe(6.5); });\n`,
@@ -102,4 +105,54 @@ describe("TESTED", () => {
       expect(await faults(plant({ ...PART, ...tests }))).toEqual([...said]);
     }, LONG);
   }
+
+  // Each case is the test of a part of its own, so that one reading of a tree answers for all of them.
+  const PARTS = ["core", "formats", "messages", "system", ...MODULES.map((one) => `domain/${one}`)];
+  const SPAWN = 'import { spawnSync } from "node:child_process";';
+  const inParts = (cases: readonly (readonly [name: string, imports: string, use: string])[]): Readonly<Record<string, string>> => Object.fromEntries(cases.flatMap(([, imports, use], i) => [
+    [`payload/ts/${PARTS[i] ?? ""}/size.ts`, "export const double = (size: number): number => size * 2;\n"],
+    [`tests/part${i}.test.ts`, `import { expect, test } from "bun:test";\nimport { double } from "../payload/ts/${PARTS[i] ?? ""}/size.ts";\n${imports}\ntest("a", () => { expect([double(2), ${use}].length).toBe(2); expect(double(2)).toBe(4); });\n`],
+  ]));
+  const needs: readonly (readonly [name: string, imports: string, use: string])[] = [
+    ...["zsh", "dash", "ksh", "csh", "tcsh", "fish"].map((shell) => [shell, SPAWN, `spawnSync("${shell}")`] as const),
+    ["a file of the shell with its words", SPAWN, 'spawnSync("env", "hooks/a.sh now".split(" "))'],
+    ["what runs a line", 'import { exec } from "node:child_process";', 'exec("true")'],
+    ["Bun's own shell", 'import { $ } from "bun";', "$`true`"],
+    ["Bun's own shell as a member", "", "Bun.$`true`"],
+    ["a shell started by what Bun gives by its name", 'import { spawnSync } from "bun";', 'spawnSync(["sh"])'],
+    ["a shell that is asked for under a name", `${SPAWN}\nconst shell = true;`, 'spawnSync("true", { shell })'],
+    ["what records the shell", 'import { one } from "../tools/ts/record.ts";', "one"],
+    ["what compares with the shell", 'import { one } from "./compare/tool.ts";', "one"],
+    ["a shell another file of the tools names", `${SPAWN}\nimport { two } from "../tools/ts/names.ts";`, "spawnSync(two)"],
+  ];
+  const ONE = "export const one = 1;\n";
+  test("each way to need the shell or a recording is found", async () => {
+    const more = { "tools/ts/record.ts": ONE, "tests/compare/tool.ts": ONE, "tools/ts/names.ts": 'export const two = "bash";\n' };
+    expect(await faults(plant({ ...inParts(needs), ...more }))).toEqual(needs.map((_, i) => `${PARTS[i] ?? ""}: has no test of its own that needs neither the shell nor a recording`));
+  }, LONG);
+
+  const passes: readonly (readonly [name: string, imports: string, use: string])[] = [
+    ["what goes by such a name and is the tests' own", 'import { exec, spawned } from "./support/own.ts";', 'exec("bash") + spawned("a.sh")'],
+    ["what goes by such a name, beside a program that is no shell", `${SPAWN}\nimport { exec } from "./support/own.ts";`, '[exec("a"), spawnSync("true")]'],
+    ["a program that is to have no shell", SPAWN, 'spawnSync("true", { shell: false })'],
+    ["the types of a file that starts a shell", 'import type { Started } from "./support/starts.ts";', '"bash" satisfies Started'],
+    ["the name of a shell that another test starts", 'import { named } from "./support/names.ts";', "named"],
+  ];
+  test("what only looks like it is none", async () => {
+    const more = {
+      "tests/support/own.ts": "export const exec = (word: string): string => word;\nexport const spawned = (word: string): string => word;\n",
+      "tests/support/starts.ts": `${SPAWN}\nexport type Started = string;\nexport const started = (): unknown => spawnSync("bash");\n`,
+      "tests/support/names.ts": 'export const named = "bash";\n',
+      "tests/other.test.ts": `${SPAWN}\nimport { test } from "bun:test";\nimport { named } from "./support/names.ts";\ntest("a", () => { spawnSync(named); });\n`,
+    };
+    expect(await faults(plant({ ...inParts(passes), ...more }))).toEqual([]);
+  }, LONG);
+
+  test("a test that ends before one of it fails is told with what it said, and a program of no functions has no part to ask of", async () => {
+    const ends = await faults(plant({ ...PART, "tests/plan.test.ts": `${TAKES}test("a", () => { expect(half(double(FOUR))).toBe(4); });\nconsole.log("the end");\nprocess.exit(3);\n` }));
+    expect(ends).toHaveLength(1);
+    expect(ends[0]).toStartWith("domain/plan: tests/plan.test.ts ended with 3 and no test that failed: ");
+    expect(ends[0]).toContain("the end");
+    await expect(faults(plant({ "payload/ts/core/a.ts": ONE }))).rejects.toThrow("no part of the program has a function");
+  }, LONG);
 });

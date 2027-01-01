@@ -47,6 +47,7 @@ describe("HELPERS", () => {
       ["export class Words { static squeezed(text: string): string { return text.trim(); } }", "static squeezed(text: string): string { return text.trim(); }"],
       ["export class Words { squeezed(text: string): string { return text.trim(); } }", "squeezed(text: string): string { return text.trim(); }"],
       ["export const by = (mark: number) => (text: string): string => text.slice(mark);", "by = (mark: number) => (text: string): string => text.slice(mark)"],
+      ["interface Maker { readonly squeezed: (text: string) => string }\nexport const maker: Maker = { squeezed: (text) => text.trim() };", "readonly squeezed: (text: string) => string"],
       ["export function cut(text: string, width: number): string;\nexport function cut(text: string, width?: number): string { return text.slice(0, width); }", "export function cut(text: string, width: number): string;"],
       ["export const parts = (text: string, mark: RegExp, whole = false): readonly string[] | null => (whole ? [text] : text.split(mark));", "parts = (text: string, mark: RegExp, whole = false): readonly string[] | null => (whole ? [text] : text.split(mark))"],
       ["export const joined = (...all: readonly string[]): string => all.join(\"\");", "joined = (...all: readonly string[]): string => all.join(\"\")"],
