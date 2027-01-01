@@ -1,9 +1,8 @@
 // What the reading of a person's documents and of the configuration is compared on: every one the released tests hold, and then as many
 // made from the forms a line takes. The made ones are the same on every run.
 import { FINAL_BUILD, fileAt, run } from "../../../tools/ts/recorded.ts";
-import { some } from "../../real.ts";
+import { type Draws, some } from "../../support/seeded.ts";
 
-type Making = Parameters<typeof some>[2];
 /** Each of what was found once. Too few is a fault of the search, and no comparison may pass for want of inputs. */
 const distinct = (found: readonly string[], atLeast: number): readonly string[] => {
   const inputs = [...new Set(found)];
@@ -32,15 +31,15 @@ const BODY = [
   "| id | step | Size |", "| id | step | Size |", "| Id | Eval type | eval |", "  |id|what it is", "| Criterion | Test type | Test |", "| step | id | id |",
   "|---|---|---|", "| :-: | --- |", "| T1 | 3 | 4 |", "| T2 | a \\| b | |", "| T3 | 1 | 2 | 3 | 4 |", "  | T4 | x", "|  | 1 | 2 |", "||", "| AC-1.1 | unit | `a` |", "|T5|\\||", "| T6 | c\td | e |  ",
 ];
-const madeDocument: Making = (one, below) => {
+function madeDocument(one: Draws["pick"], below: Draws["below"]): string {
   const mark = (): string => one(["", "", "", "", "\"", "'"]);
   const setting = (): string => `${one(["", "", "", " ", "\t"])}${one(KEYS)}${one(["", "", " "])}:${one([" ", " ", "", "\t "])}${mark()}${one(WORDS)}${mark()}${one(["", "", "  "])}`;
   const headed = [one(["---", "---", "---", "---", "---", "--- ", ""]), ...Array.from({ length: below(12) }, () => one([setting, setting, setting, setting, () => "no setting", () => ""])()), ...(below(8) === 0 ? [] : ["---"])];
   const lines = [...headed, ...Array.from({ length: below(40) }, () => one(BODY))];
   const end = one(["\n", "\n", "\n", "\r\n", "\r"]);
-  return [lines.join(end) + one([end, end, end, "", end + end])];
-};
-export const documents: readonly string[] = [...collectedDocuments, "", "\n", "---", "---\n---\n", "\ufeff---\nintent: build\n---\n", ...some(3, 250, madeDocument).flat()];
+  return lines.join(end) + one([end, end, end, "", end + end]);
+}
+export const documents: readonly string[] = [...collectedDocuments, "", "\n", "---", "---\n---\n", "\ufeff---\nintent: build\n---\n", ...some(3, 250, madeDocument)];
 
 // ---- configurations
 
@@ -59,13 +58,13 @@ const QUOTED_SETTING = /'([a-z][a-z -]*:[^'\n]*)'/g;
 const collectedConfigurations = distinct(testsWith("config\\.yaml").flatMap(({ path, text }) =>
   path.endsWith(".yaml") ? [text] : [...text.matchAll(QUOTED_SETTING)].map(([, one = ""]) => one.replaceAll("\\n", "\n").replaceAll("\\r", "\r").replaceAll("%s", "some words")).filter((one) => Object.hasOwn(STATED, one.split(":")[0] ?? ""))), 60);
 
-const madeConfiguration: Making = (one, below) => {
+function madeConfiguration(one: Draws["pick"], below: Draws["below"]): string {
   const mark = (): string => one(["", "", "", "", "", "\"", "'"]);
   const setting = (): string => {
     const key = one(Object.keys(STATED));
     return `${one(["", "", "", "", "  ", "\t"])}${key}${one(["", "", "", "", " "])}:${one([" ", " ", " ", "", "\t", "  "])}${mark()}${one([...(STATED[key] ?? []), ...(below(6) === 0 ? [""] : [])])}${mark()}${one(["", "", "", "", " ", "\r"])}`;
   };
   const line = (): string => one([setting, setting, setting, setting, setting, () => "# test-command: a remark", () => "", () => "- no setting", () => "test-command and more: x"])();
-  return [Array.from({ length: 4 + below(36) }, line).join("\n") + one(["\n", "\n", ""])];
-};
-export const configurations: readonly string[] = [...collectedConfigurations, "", ...some(11, 160, madeConfiguration).flat()];
+  return Array.from({ length: 4 + below(36) }, line).join("\n") + one(["\n", "\n", ""]);
+}
+export const configurations: readonly string[] = [...collectedConfigurations, "", ...some(11, 160, madeConfiguration)];
