@@ -24,6 +24,13 @@ describe("GLOSSARY", () => {
     expect(beyondKnown("GLOSSARY", found)).toEqual([]);
   }, 60_000);
 
+  test("each word that is let pass in another sense makes a name in it", async () => {
+    expect((await held()).spare).toEqual([]);
+    const { spare } = await read(plant({ "payload/ts/core/a.ts": "export type QuestionLine = string;\n" }));
+    expect(spare).toContain("reply");
+    expect(spare.filter((word) => word === "question" || word === "line")).toEqual([]);
+  }, 60_000);
+
   const ONE: readonly (readonly [name: string, path: string, text: string, shown: readonly string[]])[] = [
     ["a type", "payload/ts/core/a1.ts", "export interface RosterEntry { readonly a: 1 }\n", ["1: \"roster\" is \"agent list\" here: RosterEntry"]],
     ["a type with a word of one sense", "payload/ts/core/a2.ts", "export type OneWriter = string;\n", ["1: \"writer\" is \"writing agent\" here: OneWriter"]],
@@ -71,7 +78,7 @@ export const C = "the agent list, a landing check and a step condition";
     const tool = "export const A = { inputSchema: 1, close_out_gather: { command: 1 } };\n";
     const page = "Ask the person who uses this computer, and wait for the answer. The change holds.\n";
     expect(await read(plant({ "payload/ts/core/a.ts": program, "payload/ts/tool-calls/a.ts": tool, "skills/status/SKILL.md": page, "agents-src/blocks/command-words.md": page,
-      "rules/renames.tsv": "# One.\nthe roster\tthe agent list\tJ1\n", "rules/other.tsv": "a\tb\tc\td\te\tx > witness\n" }))).toEqual({ faults: [], waiting: 0, unread: "the tree is in no repository" });
+      "rules/renames.tsv": "# One.\nthe roster\tthe agent list\tJ1\n", "rules/other.tsv": "a\tb\tc\td\te\tx > witness\n" }))).toMatchObject({ faults: [], waiting: 0, unread: "the tree is in no repository" });
   }, 60_000);
 
   test("a word a project's own people write passes in the one file that reads it, and the leave goes with it", async () => {

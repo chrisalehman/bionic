@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Node } from "typescript/ast";
 import * as is from "typescript/ast/is";
-import { GLOSSARY, pagesIn, releasedPages } from "../../tools/ts/renames.ts";
+import { GLOSSARY, lineAt, pagesIn, releasedPages } from "../../tools/ts/renames.ts";
 import { readingFaults } from "./glossary-reading.ts";
 import { isPlainText, nodesOf, PROGRAM, reading, type Source, standsIn } from "./program.ts";
 
@@ -88,12 +88,11 @@ function replacedIn(text: string, outside: readonly string[] = OUTSIDE): readonl
   }
   return found;
 }
-const lineOf = (text: string, at: number): number => text.slice(0, at).split("\n").length;
 const saying = ({ form, by, name }: Found): string => `"${form}" is ${by.map((term) => `"${term}"`).join(" or ")} here: ${name}`;
 
 // ---- the names
 
-/** The words that were replaced in one sense alone and make names in another, each with what it says there. */
+/** The words that were replaced in one sense alone and make names in another, each with what it says there. No other list says it. */
 const ORDINARY: Readonly<Record<string, string>> = {
   answer: "what a program, a person or a test line says back",
   answers: "what a program, a person or a test line says back",
@@ -146,7 +145,7 @@ function namesOf(source: Source): readonly Name[] {
   const isTable = standsIn(source, ["tool-calls/", "events/table.ts", "messages/"]);
   return nodesOf(source).flatMap((node): readonly Name[] => {
     const named = nameIn(node, isTable);
-    return named === null ? [] : [{ name: named.text, line: lineOf(source.file.text, named.node.getStart(source.file)), isType: named.isType }];
+    return named === null ? [] : [{ name: named.text, line: lineAt(source.file.text, named.node.getStart(source.file)), isType: named.isType }];
   });
 }
 function nameIn(node: Node, isTable: boolean): { readonly node: Node; readonly text: string; readonly isType: boolean } | null {
@@ -158,6 +157,8 @@ function nameIn(node: Node, isTable: boolean): { readonly node: Node; readonly t
 }
 /** Whether a word may make no name: it may stand nowhere, or is not known to have another sense in names. */
 const isNoName = ({ form }: Found): boolean => !Object.hasOwn(ORDINARY, form);
+/** The words of a tool's or an argument's name that may make none, each with the term in its place. */
+export const notInNames = (name: string): readonly string[] => replacedIn(name).filter(isNoName).map(saying);
 /** Where a word that may stand nowhere stands for good, in the code that reads what a project's own people write. */
 const WRITTEN_OUTSIDE: readonly (readonly [place: string, name: string, why: string])[] = [
   ["domain/landing/task-record.ts", "verdict", "the line a task's record gives its result on, which a person may begin with this word"],
@@ -166,7 +167,7 @@ const WRITTEN_OUTSIDE: readonly (readonly [place: string, name: string, why: str
   ["domain/plan/files.ts", "specs", "the folder a project's designs are kept in"],
 ];
 /** What a name has that only a name may not have. A word that may stand nowhere is found in the text the name stands in. A type is always bionic's own, so no name held outside is let pass in one. */
-const nameFaults = (name: string, isType: boolean): readonly Found[] => replacedIn(name, isType ? [] : OUTSIDE).filter((one) => one.isOrdinary && (isNoName(one) || (isType && NEVER_ALONE.includes(name.toLowerCase()))));
+const nameFaults = (name: string, isType: boolean, found: readonly Found[]): readonly Found[] => found.filter((one) => one.isOrdinary && (isNoName(one) || (isType && NEVER_ALONE.includes(name.toLowerCase()))));
 /** The name a page goes by: of a skill its folder's, and of any other page its file's. */
 const slashName = (path: string): string => (path.startsWith("skills/") ? path.split("/")[1] ?? "" : path.slice(path.lastIndexOf("/") + 1).replace(/\.md(?:\.tmpl)?$/, ""));
 
@@ -212,6 +213,8 @@ export interface Reading {
   readonly faults: readonly string[];
   /** The lines of pages with a replaced word in them that are let pass, since they are still the release's. */
   readonly waiting: number;
+  /** The words on the list of other senses that no name has. */
+  readonly spare: readonly string[];
   /** Why the files are held to no reading of the named reader's, or null where they are. */
   readonly unread: string | null;
 }
@@ -219,29 +222,36 @@ export const read = (root: string): Promise<Reading> => reading(root, ({ program
   const found: string[] = [];
   const say = (path: string, line: number, one: Found): void => void found.push(`${path}:${line}: ${saying(one)}`);
   const met = new Set<(typeof WRITTEN_OUTSIDE)[number]>();
+  const named = new Set<string>();
+  /** What of a name was replaced, be it in this sense or in another. */
+  const inName = (name: string, outside?: readonly string[]): readonly Found[] => {
+    const all = replacedIn(name, outside);
+    for (const { form } of all) named.add(form);
+    return all;
+  };
   for (const source of program) {
     const { text } = source.file;
     for (const one of replacedIn(text)) {
       if (one.isOrdinary) continue;
       const may = WRITTEN_OUTSIDE.find(([place, name]) => source.path === `${PROGRAM}${place}` && one.name === name);
-      if (may === undefined) say(source.path, lineOf(text, one.at), one);
+      if (may === undefined) say(source.path, lineAt(text, one.at), one);
       else met.add(may);
     }
-    for (const { name, line, isType } of namesOf(source)) for (const one of nameFaults(name, isType)) say(source.path, line, one);
+    for (const { name, line, isType } of namesOf(source)) for (const one of nameFaults(name, isType, inName(name, isType ? [] : OUTSIDE))) say(source.path, line, one);
   }
 
   for (const one of WRITTEN_OUTSIDE) if (!met.has(one) && program.some(({ path }) => path === `${PROGRAM}${one[0]}`)) found.push(`${PROGRAM}${one[0]}: may have a replaced word, and has not: ${one[1]}`);
 
   // A file or a folder is named once, however many files stand in it.
   const places = new Set(program.flatMap(({ path }) => path.slice(PROGRAM.length).split("/").map((_, i, all) => `${PROGRAM}${all.slice(0, i + 1).join("/")}`)));
-  for (const place of places) for (const one of replacedIn(place.slice(place.lastIndexOf("/") + 1).replace(/\.ts$/, ""))) if (isNoName(one)) found.push(`${place}: ${saying(one)}`);
+  for (const place of places) for (const one of inName(place.slice(place.lastIndexOf("/") + 1).replace(/\.ts$/, ""))) if (isNoName(one)) found.push(`${place}: ${saying(one)}`);
 
   const tables = [...filesIn(root, "rules"), ...filesIn(root, PROGRAM.slice(0, -1)).filter((path) => path.endsWith(".tsv"))];
   for (const path of tables) {
     const text = readFileSync(join(root, path), "utf8");
     const held = heldIn(path, text);
-    for (const one of replacedIn(held)) if (!one.isOrdinary) say(path, lineOf(held, one.at), one);
-    if (JOBS.test(path)) for (const [i, line] of text.split("\n").entries()) for (const [name] of line.split("\t")[5]?.matchAll(GIVES) ?? []) for (const one of replacedIn(name)) if (isNoName(one)) say(path, i + 1, one);
+    for (const one of replacedIn(held)) if (!one.isOrdinary) say(path, lineAt(held, one.at), one);
+    if (JOBS.test(path)) for (const [i, line] of text.split("\n").entries()) for (const [name] of line.split("\t")[5]?.matchAll(GIVES) ?? []) for (const one of inName(name)) if (isNoName(one)) say(path, i + 1, one);
   }
 
   const pages = pagesIn(PAGES.flatMap((folder) => filesIn(root, folder)));
@@ -253,15 +263,15 @@ export const read = (root: string): Promise<Reading> => reading(root, ({ program
     const lines = text.split("\n");
     for (const one of replacedIn(text)) {
       if (one.isOrdinary) continue;
-      const line = lineOf(text, one.at);
+      const line = lineAt(text, one.at);
       if (released.has(lines[line - 1] ?? "")) waiting += 1;
       else say(path, line, one);
     }
     // A page is called by the name of its folder or of its file.
-    for (const one of replacedIn(slashName(path))) if (isNoName(one) && !released.has(path)) found.push(`${path}: ${saying(one)}`);
+    for (const one of inName(slashName(path))) if (isNoName(one) && !released.has(path)) found.push(`${path}: ${saying(one)}`);
   }
 
   const kept = readingFaults(root, [...program.map(({ path }) => path), ...tables, ...pages]);
-  return { faults: "none" in kept ? found : [...found, ...kept.faults], waiting, unread: "none" in kept ? kept.none : null };
+  return { faults: "none" in kept ? found : [...found, ...kept.faults], waiting, spare: Object.keys(ORDINARY).filter((word) => !named.has(word)), unread: "none" in kept ? kept.none : null };
 });
 export const faults = async (root: string): Promise<readonly string[]> => (await read(root)).faults;

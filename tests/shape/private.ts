@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from
 import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
+import { git } from "../support/host.ts";
 import { PROGRAM, write } from "./program.ts";
 import { mainCheckout } from "./repository.ts";
 
@@ -20,11 +21,6 @@ function run(cwd: string, program: string, ...args: readonly string[]): Ran {
   const { BIONIC_CHECK_BASE: _base, BIONIC_CHECK_HEAD: _head, ...env } = process.env;
   const ran = spawnSync(program, args, { cwd, encoding: "utf8", env, maxBuffer: 1 << 26 });
   return { code: ran.status, out: ran.stdout };
-}
-function git(cwd: string, ...args: readonly string[]): string {
-  const { code, out } = run(cwd, "git", ...args);
-  if (code !== 0) throw new Error(`git ${args[0] ?? ""} ended with ${code} in ${cwd}`);
-  return out.trim();
 }
 
 /** The list a tree that is in no repository brings with it. */

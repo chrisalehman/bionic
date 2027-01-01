@@ -8,8 +8,10 @@ import { plant } from "./program.ts";
 const SHAPE = import.meta.dir;
 const PLANTED = ".txt";
 
+/** What the sections share has tests of its own and is no section. */
+const SHARED = ["breaches", "known"];
 /** The sections, by the names of their files. */
-export const sections = (): readonly string[] => readdirSync(SHAPE).filter((name) => name.endsWith(".test.ts")).map((name) => name.slice(0, -".test.ts".length)).filter((name) => name !== "breaches").sort();
+export const sections = (): readonly string[] => readdirSync(SHAPE).filter((name) => name.endsWith(".test.ts")).map((name) => name.slice(0, -".test.ts".length)).filter((name) => !SHARED.includes(name)).sort();
 /** Whether a section has a rule that can be held to any tree, and so to a planted one. */
 export const hasRule = (section: string): boolean => existsSync(join(SHAPE, `${section}.ts`));
 /** The sections a breach is kept for. */

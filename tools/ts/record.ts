@@ -58,7 +58,8 @@ const say = (text: string): void => { process.stderr.write(`record: ${text}\n`);
 const git = (...words: readonly string[]): string => run("git", words).toString().trim();
 const toolsOf = (repository: string): string => join(repository, "tools/record");
 const perl = (repository: string, ...words: readonly string[]): Buffer => run(PERL, [`-I${toolsOf(repository)}`, ...words]);
-const commonFolder = (repository: string): string => git("-C", repository, "rev-parse", "--path-format=absolute", "--git-common-dir");
+/** The folder of git's own that all worktrees of a repository share. */
+export const commonFolder = (repository: string): string => git("-C", repository, "rev-parse", "--path-format=absolute", "--git-common-dir");
 /** Where a commit's recordings are kept: beside the folder all worktrees share, so that each worktree finds the same ones. */
 export const recordingsOf = (repository: string, commit: string): string => join(commonFolder(repository), "../.bionic/recordings", commit);
 const linesOf = (text: string): readonly string[] => text.split("\n").filter((line) => line !== "");
