@@ -74,8 +74,8 @@ const GIT_MS = 4000;
 /** The files the agent's branch changed since the worktree was made for it. Null where it has no worktree by now, or git could not be asked. */
 async function changedBy({ worktree, name }: AgentEntry, store: Store): Promise<readonly string[] | null> {
   if (worktree === null) return null;
-  const owner = (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
-  if (owner === undefined || owner.agentName !== name) return null;
-  const changed = await askGit(COMMANDS.filesAhead(owner.path, { of: owner.base }), deadlineIn(GIT_MS));
+  const made = (await recordAt(worktreeOwner, { worktree }, store, failsOnUnread)).at(-1);
+  if (made === undefined || made.agentName !== name) return null;
+  const changed = await askGit(COMMANDS.filesAhead(made.path, { of: made.base }), deadlineIn(GIT_MS));
   return changed.ok ? changed.value : null;
 }

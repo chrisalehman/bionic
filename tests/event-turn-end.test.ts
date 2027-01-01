@@ -303,13 +303,13 @@ describe("the end of the orchestrator's turn", () => {
     await inWorld(one, async (claude) => expect(told(await turnEnds(claude))).toEqual(ENDED));
     expect(turnsEnded(one)).toEqual([3]);
   }, LIMIT);
-  test("an agent that ended and owes its work holds it, and one the harness still runs does not", async () => {
+  test("an agent the harness runs no more, whose entry is open, holds it, and one it still runs does not", async () => {
     const one = underWay(NOT_A_PLAN_YET);
     const agent = agentAt(one, "w401", { left: "nothing" });
     const running = (...ids: readonly string[]) => ({ background_tasks: ids.map((id) => ({ id, type: "subagent", status: "running" })) });
     await inWorld(one, async (claude) => {
       expect(told(await turnEnds(claude, running(agent)))).toEqual(ENDED);
-      expect(await turnEnds(claude, running("another"))).toMatchObject({ decision: "refused", context: [expect.stringContaining("w401")] });
+      expect(told(await turnEnds(claude, running()))).toEqual(isHeldFor(["gone-agent-is-recorded w401", worded("gone-agent-is-recorded", { agent: "w401", process: "" })]));
     });
   }, LIMIT);
   test("it ends in a session that directs no run, and in one in which bionic is not active, whatever is due", async () => {
