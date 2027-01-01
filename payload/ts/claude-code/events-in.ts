@@ -5,10 +5,10 @@
 import type { AgentStartCall, Call } from "../core/calls.ts";
 import { parseId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { answerEvent, undecided } from "../events/answering.ts";
+import { answerEvent } from "../events/answering.ts";
 import type { BionicToolCall, EndedCall, Fields, Requested, ShellReport } from "../events/fields.ts";
 import type { Handlers } from "../events/handler.ts";
-import type { Outcome } from "../events/joining.ts";
+import { type Outcome, undecided } from "../events/outcome.ts";
 import { type EventInput, type EventName, isEventName, TABLE } from "../events/table.ts";
 import { absolutePath, fitted, isList, isObject, orNull } from "../formats/shape.ts";
 import { wordingOfMessage } from "../messages/message.ts";
@@ -237,7 +237,7 @@ export async function answerEntrance(call: IncomingCall, handlers: Handlers, clo
   if (call.id !== null) return { text: wordingOfMessage({ message: "event-entrance-called", facts: {} }), failed: true };
   const outcome = async <Name extends EventName>(one: Name): Promise<Outcome> => {
     const read = readEvent(one, call.arguments);
-    if (!read.ok) return undecided(one, { message: "event-unread", facts: { missing: read.error.field } });
+    if (!read.ok) return undecided(one, wordingOfMessage({ message: "event-unread", facts: { missing: read.error.field } }));
     return answerEvent(one, handlers[one], read.value, clock, unwanted);
   };
   return { text: writeAnswer(name, await outcome(name), call.arguments), failed: false };

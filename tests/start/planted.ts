@@ -1,0 +1,32 @@
+// The plugin as it ships, started through the stub by its own declaration, and copies of it with a change planted in one file.
+import { cpSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { ROOT } from "../../tools/ts/sandbox.ts";
+import { type ClaudeCode, claudeCode, type Setting } from "../stub/claude-code.ts";
+
+export const SHIPPED = join(ROOT, "payload");
+
+/** A copy of what starts the core, with each file named by its path in the plugin changed. A change that changes nothing is a fault of the test. */
+export function planted(changes: Readonly<Record<string, (text: string) => string>>): string {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "planted-plugin-")));
+  for (const part of [".claude-plugin/plugin.json", "hooks/hooks.json", "ts"]) cpSync(join(SHIPPED, part), join(folder, part), { recursive: true });
+  for (const [path, change] of Object.entries(changes)) {
+    const text = readFileSync(join(folder, path), "utf8");
+    const changed = change(text);
+    if (changed === text) throw new Error(`nothing was changed in ${path}`);
+    writeFileSync(join(folder, path), changed);
+  }
+  return folder;
+}
+/** Puts one text in place of another that must be there. */
+export const instead = (from: string, to: string) => (text: string): string => text.replace(from, () => to);
+
+/** The path on which the Bun that runs this test is found, as the declaration asks for it. */
+export const WITH_BUN = `${dirname(process.execPath)}:/usr/bin:/bin`;
+
+/** A session with this plugin in a project of its own. */
+export function session(plugin: string = SHIPPED, setting: Partial<Setting> = {}): ClaudeCode {
+  const project = realpathSync(mkdtempSync(join(tmpdir(), "project-")));
+  return claudeCode({ plugin, project, ...setting, env: { PATH: WITH_BUN, ...setting.env } });
+}

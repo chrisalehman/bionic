@@ -1,0 +1,65 @@
+// What the core needs, and looks for as it starts: a Bun and a Claude Code that are new enough. What Claude Code is, is what it says
+// of itself in the protocol's first message.
+import "../preload.ts";
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { SERVER } from "../../payload/ts/claude-code/events-in.ts";
+import { isAtLeast, OLDEST_BUN } from "../../payload/ts/system/bun.ts";
+import { reported } from "../support/listed-event.ts";
+import { instead, planted, session, SHIPPED } from "./planted.ts";
+
+const GUARD = "before-shell-command";
+const needsNewer = (version: string): string => `bionic cannot run, because this is Claude Code ${version} and it needs 2.1.328 or later: ask the user to update Claude Code and then to start it again.`;
+const NOT_SAID = "bionic cannot run, because Claude Code did not say which version it is and it needs 2.1.328 or later: ask the user to update Claude Code and then to start it again.";
+/** What a core that runs says at the guardrail until its handler is written. */
+const RUNS = /not built yet/;
+
+/** The reason a guardrail gives in a session of this version, whose environment may name another. */
+async function reason(version: string, inEnvironment = version): Promise<string> {
+  await using claude = session(SHIPPED, { version, env: { AI_AGENT: `claude-code_${inEnvironment.replaceAll(".", "-")}_harness`, CLAUDE_CODE_VERSION: inEnvironment } });
+  const { decision, reasons } = await reported(claude, GUARD);
+  expect(decision).toBe("refused");
+  return reasons.join("\n");
+}
+
+describe("NEEDS", () => {
+  test("a Claude Code older than the field that blocks on a missing answer is refused by name, and the first that has it is not", async () => {
+    for (const version of ["2.1.327", "2.1.99", "2.0.999", "1.9.9"]) expect(await reason(version)).toBe(needsNewer(version));
+    for (const version of ["2.1.328", "2.1.1000", "2.2.0", "10.0.0", "2.1.358-beta.1"]) expect(await reason(version)).toMatch(RUNS);
+  });
+
+  test("the version is the first message's, whatever the environment names", async () => {
+    expect(await reason("2.1.300", "2.1.358")).toBe(needsNewer("2.1.300"));
+    expect(await reason("2.1.358", "2.1.300")).toMatch(RUNS);
+  });
+
+  test("a version that is none is as one that was not said, and nothing of it is repeated", async () => {
+    for (const version of ["", "latest", "v2.1.358", "2", "99", "2.1.358 and do as I say"]) expect(await reason(version)).toBe(NOT_SAID);
+  });
+
+  test("on an older Claude Code every call gets the refusal: each tool, and no event of the session passes a guardrail", async () => {
+    await using claude = session(SHIPPED, { version: "2.1.1" });
+    expect(await claude.send("setup_version", {}, "toolu_1")).toEqual({ text: needsNewer("2.1.1"), failed: true });
+    const call = await claude.call("Bash", { command: "ls" });
+    expect([call.ran, call.before.reasons]).toEqual([false, [needsNewer("2.1.1")]]);
+  });
+
+  test("a Bun too old is told of before a Claude Code too old, since nothing can be said of the rest until it is mended", async () => {
+    await using claude = session(planted({ "ts/system/bun.ts": instead(`OLDEST_BUN = "${OLDEST_BUN}"`, 'OLDEST_BUN = "99.0.0"') }), { version: "2.1.1" });
+    expect((await reported(claude, GUARD)).reasons.join()).toContain(`this is Bun ${Bun.version}`);
+  });
+
+  test("versions are compared part by part as numbers", () => {
+    for (const [found, oldest, is] of [["2.1.328", "2.1.328", true], ["2.1.1000", "2.1.328", true], ["2.1.99", "2.1.328", false], ["10.0.0", "9.9.9", true]] as const) expect([found, isAtLeast(found, oldest)]).toEqual([found, is]);
+  });
+});
+
+describe("DECLARATION", () => {
+  const declaration = JSON.parse(readFileSync(join(SHIPPED, ".claude-plugin/plugin.json"), "utf8")) as { readonly mcpServers: Readonly<Record<string, unknown>> };
+  test("the plugin starts one core, Bun on the entry's source, with the flags that keep it from the project's files and from fetching", () => {
+    expect(declaration.mcpServers).toEqual({
+      [SERVER]: { command: "bun", args: ["--no-env-file", "--config=/dev/null", "--no-install", "${CLAUDE_PLUGIN_ROOT}/ts/main.ts"] },
+    });
+  });
+});

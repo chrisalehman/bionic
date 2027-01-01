@@ -71,6 +71,10 @@ const OUTSIDE = "only the system folder reaches the machine";
 const BUNS = "only system/bun.ts names Bun";
 /** The one file elsewhere that imports a module of the runtime, and that module: a digest is worked out from a text alone. */
 const DIGEST = { file: "payload/ts/core/text/digest.ts", from: "node:crypto" };
+/** The one file that loads the rest of the program while it runs, inside the catch that says what did not load. */
+const ENTRY = "payload/ts/main.ts";
+/** The one file elsewhere that names the process, and of it only the two streams Claude Code talks on. */
+const STREAMS = { file: "payload/ts/claude-code/serve.ts", names: ["process.stdin", "process.stdout"] };
 // The names of the language a module may use. A name outside this list reaches the machine, so it stands in
 // the system folder, where one file alone names what only Bun has. Two are no part of the language itself and reach nothing
 // outside their argument: TextDecoder turns bytes into text, and AbortController tells that an answer is no longer wanted.
@@ -110,9 +114,9 @@ async function forms(project: Project, path: string, file: SourceFile): Promise<
         if (bunless && /^bun(:|$)/.test(from)) say(node, BUNS);
         if (from.startsWith(".") && !join(dirname(path), from).startsWith("payload/ts/")) say(node, "a module from outside the program's folder does not ship with it");
       }
-      if (is.isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) say(node, "an import made while running");
+      if (path !== ENTRY && is.isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) say(node, "an import made while running");
       if (is.isPropertyAccessExpression(node) && node.getText(file) === "Math.random") say(node, OUTSIDE);
-      if (is.isIdentifier(node) && isValue(node)) names.push(node);
+      if (is.isIdentifier(node) && isValue(node) && !(path === STREAMS.file && STREAMS.names.includes(node.parent.getText(file)))) names.push(node);
     }
     node.forEachChild(visit);
   };
@@ -262,6 +266,24 @@ export async function waits(run: () => Promise<number>): Promise<boolean> { awai
       "payload/ts/system/bad.ts:3: a name is taken from where it is, not from the global object: globalThis",
       "payload/ts/system/far.ts:1: a module from outside the program's folder does not ship with it: import { b } from \"../../../tests/b.ts\";",
       "payload/ts/system/worse.ts:1: only the system folder reaches the machine: import { API } from \"typescript/async\";",
+    ]);
+  });
+
+  test("the entry alone imports while running, and one file alone names the two streams and no more of the process", async () => {
+    const loads = "export const a = (): Promise<unknown> => import(\"./b.ts\");\n";
+    const streams = "export const a = (): readonly unknown[] => [process.stdin, process.stdout];\n";
+    const { faults } = await read(plant({
+      "payload/ts/b.ts": "export const b = 1;\n", "payload/ts/main.ts": loads, "payload/ts/other.ts": loads, "payload/ts/claude-code/b.ts": "export const b = 1;\n",
+      "payload/ts/claude-code/main.ts": loads, "payload/ts/claude-code/serve.ts": `${streams}export const c = (): unknown => process.stderr;\nexport const d = (): unknown => process;\n`,
+      "payload/ts/claude-code/other.ts": streams,
+    }));
+    expect([...faults].sort()).toEqual([
+      "payload/ts/claude-code/main.ts:1: an import made while running: import(\"./b.ts\")",
+      "payload/ts/claude-code/other.ts:1: only the system folder reaches the machine: process",
+      "payload/ts/claude-code/other.ts:1: only the system folder reaches the machine: process",
+      "payload/ts/claude-code/serve.ts:2: only the system folder reaches the machine: process",
+      "payload/ts/claude-code/serve.ts:3: only the system folder reaches the machine: process",
+      "payload/ts/other.ts:1: an import made while running: import(\"./b.ts\")",
     ]);
   });
 });

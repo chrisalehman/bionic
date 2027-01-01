@@ -1,13 +1,11 @@
 // How a listed event is answered whatever its handler does: before the harness stops waiting, and where the event fails closed never
 // with "no objection" in place of a decision that was not made.
-import { type DeclaredMessage, wordingOfMessage } from "../messages/message.ts";
+import { wordingOfMessage } from "../messages/message.ts";
 import type { Clock } from "../system/clock.ts";
 import type { Handler } from "./handler.ts";
-import { joined, NOTHING, type Outcome } from "./joining.ts";
+import { joined } from "./joining.ts";
+import { NOTHING, type Outcome, undecided } from "./outcome.ts";
 import { deadlineOf, type EventInput, type EventName, TABLE } from "./table.ts";
-
-/** The outcome where no rule decided: an event that fails closed refuses with the message, and any other says nothing. */
-export const undecided = (name: EventName, why: DeclaredMessage): Outcome => (TABLE[name].closed ? { ...NOTHING, decision: "refused", reasons: [wordingOfMessage(why)] } : NOTHING);
 
 /**
  * It is the handler's own answer where that comes before the deadline. A handler that fails fails this call too, unless it had told of
@@ -30,7 +28,7 @@ export async function answerEvent<Name extends EventName>(name: Name, handler: H
         if (refused(outcome)) told.refusal ??= outcome;
       },
     });
-    return answer === "not-built" ? undecided(name, { message: "event-not-built", facts: { event: name } }) : joined(answer);
+    return answer === "not-built" ? undecided(name, wordingOfMessage({ message: "event-not-built", facts: { event: name } })) : joined(answer);
   };
   let callOff = (): void => {};
   const overdue = new Promise<null>((giveUp) => {
@@ -46,7 +44,7 @@ export async function answerEvent<Name extends EventName>(name: Name, handler: H
     if (outcome !== null && clock.passed() < deadline) return outcome;
     if (!TABLE[name].closed) return NOTHING;
     if (outcome !== null && refused(outcome)) return outcome;
-    return told.refusal ?? undecided(name, { message: "event-late", facts: { seconds } });
+    return told.refusal ?? undecided(name, wordingOfMessage({ message: "event-late", facts: { seconds } }));
   } catch (fault) {
     if (told.refusal !== null) return told.refusal;
     throw fault;

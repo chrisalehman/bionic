@@ -13,7 +13,7 @@ import { filled } from "./stub/filling.ts";
 import { isObject, type Members, parsed } from "./stub/json.ts";
 import { type Act, type Plan, PLAN, SENT, type Started, STARTS } from "./stub/made-core.ts";
 import { readPlugin } from "./stub/plugin.ts";
-import { SAMPLES } from "./support/listed-event.ts";
+import { reported, SAMPLES } from "./support/listed-event.ts";
 
 /** The test runner's own, which have no type for what they give back. */
 const containing: (text: string) => unknown = expect.stringContaining;
@@ -813,13 +813,6 @@ await serve(process.stdin, (line) => process.stdout.write(line), clock, {
   }
   const names = Object.keys(SAMPLES).filter((name): name is keyof typeof SAMPLES => Object.hasOwn(SAMPLES, name));
   const FIRED_TOGETHER = ["agent-start", "agent-start-task-pages", "agent-start-review-pages"];
-  async function reported(claude: ClaudeCode, name: keyof typeof SAMPLES): Promise<Heard> {
-    const sample: Members = SAMPLES[name];
-    const kind = KINDS.find((one) => one === sample["hook_event_name"]);
-    if (kind === undefined) throw new Error(`no event for ${name}`);
-    const { matched } = EVENTS[kind];
-    return claude.happened(kind, matched === null ? null : String(sample[matched]), sample);
-  }
   /** What is wrong with a list, by what Claude Code would do with it: an event that does not reach its entrance, and one whose entrance lacks a field. */
   async function faults(folder: string): Promise<readonly string[]> {
     await using claude = open(folder);
