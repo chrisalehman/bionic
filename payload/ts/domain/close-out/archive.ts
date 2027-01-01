@@ -39,7 +39,8 @@ const FOLDERS = ["plans/", "specs/", "adrs/"] as const;
 const IDEAS = "ideas/";
 /** What is read of a run after it has ended: by the next run, and by whoever asks what was decided. */
 const READ_LATER: ReadonlySet<string> = new Set(["record.jsonl", "continuation.md", "design-ledger.md", "assumptions.md"]);
-const isEpics = (path: string): boolean => nameIn(path).startsWith("epic.");
+/** Whether a document is its epic's own, not one of a wave. */
+export const isEpics = (path: string): boolean => nameIn(path).startsWith("epic.");
 
 function keptBy({ path, of, isTracked, namedBy }: FileOfARun, { plan, record, isWanted, epic }: RunToArchive): ArchivedFile["stays"] {
   const because = (why: Why, by = ""): ArchivedFile["stays"] => ({ why, by });

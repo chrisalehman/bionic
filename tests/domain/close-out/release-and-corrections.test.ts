@@ -576,6 +576,11 @@ describe("text-of-the-pull-request", () => {
     const none = sectionsOfThePullRequest(factsOf({ reviews: [], causes: [] }));
     expect(textOf("# Bills\n\n## Why\n\nSo.\n", "## Why\n", none).sections.map(({ heading }) => String(heading))).toEqual(["Why"]);
   });
+  test("covers each mail address, in the title, in a heading and in a line on who wrote a commit, for it goes to the code host", () => {
+    const { title, sections } = textOf("# Bills for ada@shop.example\n\n## Why ada@shop.example asks\n\nSo.\n\nCo-Authored-By: Ada <ada@shop.example>\n", "## Why ada@shop.example asks\n");
+    expect(String(title)).toBe("Bills for [masked]");
+    expect(sections.slice(0, 1).map(({ heading, text }) => [String(heading), String(text)])).toEqual([["Why [masked] asks", "So.\n\nCo-Authored-By: Ada <[masked]>"]]);
+  });
   test("covers each known secret, in the title and in a heading too", () => {
     const { title, sections } = textOf(PAGE_TEXT.replace("Bills are right", "password=hunter2").replace("One.", "token=hunter2"));
     expect(String(title)).toBe("password=[masked]");

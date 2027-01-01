@@ -1,6 +1,7 @@
 // A document of a run that outlives it: a copy of it in the project's own folder of documents, which git tracks.
 import { chooses, refuses } from "../../core/rule.ts";
 import { nameIn } from "../../core/text/paths.ts";
+import { isEpics } from "./archive.ts";
 
 /** Each kind's folder. */
 const FOLDERS = { adr: "adrs", design: "designs", requirement: "requirements" } as const;
@@ -43,7 +44,7 @@ export const placeOfALastingDocument = chooses({
   appliesTo: "tool",
   decide: ({ as, path, project }: LastingDocument): string => {
     const [name, folder = ""] = [nameIn(path), path.split("/").at(-2)];
-    const whole = name.startsWith("epic.") ? `${folder}${name.slice("epic".length)}` : name;
+    const whole = isEpics(name) ? `${folder}${name.slice("epic".length)}` : name;
     return `${project}/${FOLDERS[as]}/${whole.replace(/^(?:wave|epic)-[0-9]+-(?=.)/, "")}`;
   },
 });

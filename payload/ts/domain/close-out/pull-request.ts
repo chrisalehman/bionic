@@ -1,6 +1,6 @@
 // The text of a release's pull request. People write its title and most of its sections, and bionic adds what the run shows. The words of
 // what it shows are given in: here it is decided which facts they are of, where they stand, and what the written part may say.
-import { type MaskedText, maskCommand } from "../../core/mask.ts";
+import { maskPage } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { byBytes } from "../../core/text/order.ts";
@@ -254,12 +254,11 @@ export const pullRequestCountsWhatTheRunShows = refuses({
   },
 });
 
-const masked = (text: string): MaskedText => maskCommand({ raw: text });
 export const textOfThePullRequest = chooses({
   name: "text-of-the-pull-request",
-  decides: "A pull request has the written sections and then what the run shows. By a template of the project it has that template's sections in their order, with the proof filled from the same facts, and a template with no place for a proof still tells what is released over and the known limits. Each known secret is covered.",
+  decides: "A pull request has the written sections and then what the run shows. By a template of the project it has that template's sections in their order, with the proof filled from the same facts, and a template with no place for a proof still tells what is released over and the known limits. Each known secret and each mail address is covered.",
   appliesTo: "tool",
-  decide: (request: ToldRequest): PullRequestText => ({ title: masked(request.page.title ?? ""), sections: sectionsOf(request).map(({ heading, text }) => ({ heading: masked(heading), text: masked(text) })) }),
+  decide: (request: ToldRequest): PullRequestText => ({ title: maskPage(request.page.title ?? ""), sections: sectionsOf(request).map(({ heading, text }) => ({ heading: maskPage(heading), text: maskPage(text) })) }),
 });
 
 export const pullRequestRules = [

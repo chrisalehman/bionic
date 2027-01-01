@@ -2,10 +2,11 @@
 // The page is for people, and somebody may have written in it before, so it is added to and never written over.
 import type { Id, RunName, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
-import { isBlank, trimmed } from "../../core/text/blanks.ts";
+import { isBlank } from "../../core/text/blanks.ts";
 import { nameIn } from "../../core/text/paths.ts";
 import { bodyOf, type BodyLine } from "../../formats/documents/written-document.ts";
 import { causeName, type RecordedCause, type StandingCause } from "../evidence/reviews.ts";
+import { recordsStated } from "../plan/header.ts";
 import type { TaskKind } from "../plan/types.ts";
 import type { TaskState } from "../run/types.ts";
 
@@ -176,7 +177,7 @@ export interface WaveToList {
   readonly version: string | null;
   readonly plan: string;
   readonly design: string;
-  /** What the design, or else the plan, says of the decisions it recorded: the paths, or a word for none. Null where neither says. */
+  /** The line `adrs:` of the design, or else of the plan. Null where neither has one. */
   readonly records: readonly string[] | null;
   /** The branch the release went into, or the working branch of a run that was put off. */
   readonly branch: string;
@@ -186,7 +187,6 @@ export interface WaveToList {
   /** The day it ended, on the machine's calendar. */
   readonly day: string;
 }
-const saysNothing = (records: WaveToList["records"]): boolean => records === null || records.every(isBlank);
 /** A row parts its cells by a bar. */
 const BAR = /\|/g;
 type NoRow = { readonly why: "version" | "decision-records" | "commit"; readonly wave: string; readonly epic: string; readonly of: string };
@@ -194,7 +194,7 @@ function rowMissing({ wave, epic, version, records, branch, commit }: WaveToList
   const found = { wave, epic: epic ?? "" };
   if (version?.includes("|") === true) return { ...found, why: "version", of: version };
   if (epic === null) return null;
-  if (saysNothing(records)) return { ...found, why: "decision-records", of: "" };
+  if (recordsStated(records).is === "not-said") return { ...found, why: "decision-records", of: "" };
   return commit === null ? { ...found, why: "commit", of: branch } : null;
 }
 export const waveCanBeListed = refuses({
@@ -204,12 +204,11 @@ export const waveCanBeListed = refuses({
   decide: rowMissing,
 });
 
-const SAYS_NONE = /^(?:none|—|-|n\/a|na|n\/a:.*)$/i;
-function recordsListed(records: readonly string[]): readonly string[] {
-  const numbers = records.flatMap((path) => /adr-([0-9]+)/.exec(nameIn(path))?.[1] ?? []);
-  if (numbers.length > 0) return numbers;
-  const written = records.map(trimmed).filter((one) => one !== "");
-  return written.length === 1 && SAYS_NONE.test(written[0] ?? "") ? [] : written.map((one) => one.replace(BAR, ""));
+function recordsListed(line: WaveToList["records"]): readonly string[] {
+  const stated = recordsStated(line);
+  if (stated.is !== "named") return [];
+  const numbers = stated.records.flatMap((path) => /adr-([0-9]+)/.exec(nameIn(path))?.[1] ?? []);
+  return numbers.length > 0 ? numbers : stated.records.map((one) => one.replace(BAR, ""));
 }
 export interface WaveRow extends Pick<WaveToList, "wave" | "version" | "isParked" | "day" | "branch"> {
   /** The names of the two files. */
@@ -225,7 +224,7 @@ export const rowOfAWave = chooses({
   appliesTo: "tool",
   decide: (wave: WaveToList): WaveRow | null => {
     const { commit, records, isParked, day, branch, version } = wave;
-    if (wave.epic === null || commit === null || records === null || rowMissing(wave) !== null) return null;
+    if (wave.epic === null || commit === null || rowMissing(wave) !== null) return null;
     return { wave: wave.wave, version, plan: nameIn(wave.plan), design: nameIn(wave.design), records: recordsListed(records), isParked, day, branch, commit };
   },
 });

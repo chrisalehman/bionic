@@ -102,7 +102,7 @@ const NO_TAG: { readonly [Why in Facts["close-out-waits-for-its-tag"]["why"]]: W
 };
 const NO_ROW: { readonly [Why in Facts["wave-can-be-listed"]["why"]]: Worded<"wave-can-be-listed"> } = {
   "version": ({ of }) => `The version ${of} has a “|”, which would part its cell of the epic's table. Write it without one in the line “release:” of the plan`,
-  "decision-records": ({ wave, epic }) => `The row of wave ${wave} in ${epic} is to name the decisions the wave recorded, and neither the design nor the plan says which. Add the line “adrs:” with the path of each to the plan, or “adrs: none” where there is none`,
+  "decision-records": ({ wave, epic }) => `The row of wave ${wave} in ${epic} is to name the decisions the wave recorded, and neither the design nor the plan says which. Name them on the plan's line “adrs:”, or write “none” and why there where none was recorded`,
   "commit": ({ wave, epic, of }) => `The row of wave ${wave} in ${epic} is to name a commit, and the branch ${of} has no commit. Name a branch that is there`,
 };
 const NO_RESUME: { readonly [Why in Facts["handoff-leads-to-a-run"]["why"]]: Worded<"handoff-leads-to-a-run"> } = {

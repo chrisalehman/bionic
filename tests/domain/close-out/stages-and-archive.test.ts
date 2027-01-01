@@ -33,6 +33,7 @@ import { rules } from "../../../payload/ts/domain/close-out/rules.ts";
 import type { CloseOutStage } from "../../../payload/ts/domain/close-out/types.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { Reading, RecordedCause, StandingCause } from "../../../payload/ts/domain/evidence/reviews.ts";
+import { releaseNamesItsDecisionRecords } from "../../../payload/ts/domain/steps/condition-rules.ts";
 import type { Instruction } from "../../../payload/ts/domain/run/types.ts";
 import type { CloseOutCall } from "../../../payload/ts/formats/claims/close-out-call.ts";
 import { archiveLines, commentOnAnIssue, continuationPage, deferralLine, epicRow, handoffItems, handoffPage, handoffSummary, wordings } from "../../../payload/ts/messages/rules/close-out.ts";
@@ -407,11 +408,11 @@ const WAVE = { wave: "03", epic: "plans/shop/epic.plan.md", version: "3.0.0", pl
 rule(waveCanBeListed, wordings["wave-can-be-listed"],
   [
     ["a version with a bar, which would part its cell, whether there is an epic or not", { ...WAVE, version: "3|0", epic: null }, { why: "version", wave: "03", epic: "", of: "3|0" }, ["3|0"]],
-    ["a wave that does not say which decisions it recorded", { ...WAVE, records: null }, { why: "decision-records", wave: "03", epic: WAVE.epic, of: "" }, ["“adrs:”", "none"]],
-    ["an entry with nothing in it", { ...WAVE, records: [" "] }, { why: "decision-records", wave: "03", epic: WAVE.epic, of: "" }, ["“adrs:”"]],
+    ["a wave that does not say which decisions it recorded", { ...WAVE, records: null }, { why: "decision-records", wave: "03", epic: WAVE.epic, of: "" }, ["“adrs:”", "“none” and why"]],
+    ["a line with nothing in it", { ...WAVE, records: [] }, { why: "decision-records", wave: "03", epic: WAVE.epic, of: "" }, ["“adrs:”"]],
     ["a branch with no commit to name", { ...WAVE, commit: null }, { why: "commit", wave: "03", epic: WAVE.epic, of: "main" }, ["main", "no commit"]],
   ],
-  [["a wave with all it needs", WAVE], ["one that recorded no decision", { ...WAVE, records: ["none"] }], ["a wave of no epic that says nothing", { ...WAVE, epic: null, records: null, commit: null }]]);
+  [["a wave with all it needs", WAVE], ["one that recorded no decision", { ...WAVE, records: ["none — nothing was decided"] }], ["a wave of no epic that says nothing", { ...WAVE, epic: null, records: null, commit: null }]]);
 describe("row-of-a-wave", () => {
   tried.add("row-of-a-wave");
   const row = (other = {}) => rowOfAWave.decide({ ...WAVE, ...other });
@@ -419,9 +420,13 @@ describe("row-of-a-wave", () => {
     expect(row()).toEqual({ wave: "03", version: "3.0.0", plan: "wave-03.plan.md", design: "wave-03.spec.md", records: ["040", "041"], isParked: false, day: "2027-01-01", branch: "main", commit: C });
     expect(epicRow(rowOfAWave.decide(WAVE) ?? fail())).toBe("| 03 | 3.0.0 | `wave-03.plan.md` | `wave-03.spec.md`, `.requirements.md` | 040, 041 | 2027-01-01, main @ cccccccccccc |");
   });
-  test("has no number where the wave says that it recorded none, however it says so", () => {
-    for (const word of ["none", "None ", "—", "-", "n/a", "NA", "n/a: nothing was decided"]) expect(row({ records: [word] })?.records).toEqual([]);
-    expect(epicRow(rowOfAWave.decide({ ...WAVE, records: ["none"], version: null, isParked: true }) ?? fail())).toContain("| — | `wave-03.plan.md` | `wave-03.spec.md`, `.requirements.md` | — | parked 2027-01-01");
+  test("has no number where the wave says that it recorded none, in the words the step of the documents takes", () => {
+    for (const records of [["none — nothing was decided"], ["none: it mends a", "b"], ["none"]]) expect(row({ records })?.records).toEqual([]);
+    for (const records of [["none — nothing was decided"], ["n/a"], ["—"], ["None"], ["adrs/adr-040-a.md"]]) {
+      const isTakenAsNone = releaseNamesItsDecisionRecords.decide({ step: 7, before: "commit", records, absent: records }) === null;
+      expect({ records, isNone: row({ records })?.records.length === 0 }).toEqual({ records, isNone: isTakenAsNone });
+    }
+    expect(epicRow(rowOfAWave.decide({ ...WAVE, records: ["none — nothing was decided"], version: null, isParked: true }) ?? fail())).toContain("| — | `wave-03.plan.md` | `wave-03.spec.md`, `.requirements.md` | — | parked 2027-01-01");
   });
   test("has what was written where no record has a number, without the bars that part cells", () => expect(row({ records: ["notes/cents.md", "notes/a|b.md"] })?.records).toEqual(["notes/cents.md", "notes/ab.md"]));
   test("takes the number of a file's own name and not of its folder", () => expect(row({ records: ["adrs/adr-9/adr-012-x.md", "adrs/adr-7/notes.md"] })?.records).toEqual(["012"]));

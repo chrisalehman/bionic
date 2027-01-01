@@ -32,7 +32,7 @@ export interface ReleaseCheck {
   readonly showed: TestRunEvidence | null;
 }
 
-/** The text of the release's pull request. Others read all of it, so each known secret in it is covered. */
+/** The text of the release's pull request. Others read all of it, so each known secret and each mail address in it is covered. */
 export interface PullRequestText {
   readonly title: MaskedText;
   readonly sections: readonly { readonly heading: MaskedText; readonly text: MaskedText }[];
