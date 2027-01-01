@@ -56,14 +56,14 @@ describe("PRIVATE", () => {
 
   /** A path of this machine, by what kind of place it was found at. */
   const placesIn = (found: readonly string[]): readonly string[] => found.map((one) => /^a path of this machine: at (blob|path in commit|path|commit(?= [0-9a-f]{12} message)|commit [0-9a-f]{12} (?:author|committer)|tag)\b/.exec(one)?.[1]?.replace(/ [0-9a-f]{12}/, "") ?? one);
-  const HOME = "/Users/planted-person";
-  const KEPT = `kept in ${HOME}/notes`;
+  const SOMEBODYS = "/Users/planted-person";
+  const KEPT = `kept in ${SOMEBODYS}/notes`;
   const atHome: readonly (readonly [name: string, plant: (made: string) => void, places: readonly string[]])[] = [
     ["in a file", (made) => { write(made, { "b.ts": `// ${KEPT}\n` }); commit(made, "more"); }, ["blob"]],
     ["in a file that was taken out again", (made) => { write(made, { "b.ts": `// ${KEPT}\n` }); commit(made, "more"); write(made, { "b.ts": "\n" }); commit(made, "less"); }, ["blob"]],
-    ["in a file that is no text", (made) => { write(made, { "b.bin": `\0${HOME}\0` }); commit(made, "more"); }, ["blob"]],
-    ["in where a link leads", (made) => { symlinkSync(`${HOME}/notes`, join(made, "notes")); commit(made, "more"); }, ["blob"]],
-    ["in the name of a file", (made) => { write(made, { [`kept${HOME}/b.ts`]: "\n" }); commit(made, "more"); }, ["path"]],
+    ["in a file that is no text", (made) => { write(made, { "b.bin": `\0${SOMEBODYS}\0` }); commit(made, "more"); }, ["blob"]],
+    ["in where a link leads", (made) => { symlinkSync(`${SOMEBODYS}/notes`, join(made, "notes")); commit(made, "more"); }, ["blob"]],
+    ["in the name of a file", (made) => { write(made, { [`kept${SOMEBODYS}/b.ts`]: "\n" }); commit(made, "more"); }, ["path"]],
     ["in a message", (made) => { write(made, { "b.ts": "\n" }); commit(made, KEPT); }, ["commit"]],
     ["in the name of who made a commit", (made) => { write(made, { "b.ts": "\n" }); commit(made, "more", KEPT); }, ["commit author", "commit committer"]],
     ["in the message of a tag", (made) => { as(made, "planted", "tag", "-a", "v1", "-m", KEPT); }, ["tag"]],
@@ -74,9 +74,9 @@ describe("PRIVATE", () => {
       const made = repository(false);
       const before = listsHere();
       expect(privateList(made)).toEqual({ none: "the project has no settings that name a private list" });
-      expect(await faults(made, HOME)).toEqual([]);
+      expect(await faults(made, SOMEBODYS)).toEqual([]);
       plantIn(made);
-      expect(placesIn(await faults(made, HOME))).toEqual(places);
+      expect(placesIn(await faults(made, SOMEBODYS))).toEqual(places);
       expect(await faults(made, "/Users/nobody-at-all")).toEqual([]);
       expect(listsHere()).toEqual(before);
     }, LONG);
@@ -93,16 +93,16 @@ describe("PRIVATE", () => {
   test("a tree in no repository is searched whole, with its links and what is no text", async () => {
     const tree = realpathSync(mkdtempSync(join(tmpdir(), "loose-")));
     write(tree, { "a.ts": "export const a = 1;\n" });
-    expect(await faults(tree, HOME)).toEqual([]);
-    writeFileSync(join(tree, "b.bin"), Buffer.concat([Buffer.from([0xff, 0xfe, 0x00]), Buffer.from(HOME)]));
-    symlinkSync(`${HOME}/notes`, join(tree, "notes"));
-    expect(placesIn(await faults(tree, HOME))).toEqual(["blob", "blob"]);
+    expect(await faults(tree, SOMEBODYS)).toEqual([]);
+    writeFileSync(join(tree, "b.bin"), Buffer.concat([Buffer.from([0xff, 0xfe, 0x00]), Buffer.from(SOMEBODYS)]));
+    symlinkSync(`${SOMEBODYS}/notes`, join(tree, "notes"));
+    expect(placesIn(await faults(tree, SOMEBODYS))).toEqual(["blob", "blob"]);
   }, LONG);
 
   test("a repository that git cannot read is no pass", () => {
     const tree = realpathSync(mkdtempSync(join(tmpdir(), "broken-")));
     write(tree, { "a.ts": "export const a = 1;\n", ".git": "gitdir: /nowhere\n" });
-    expect(() => faults(tree, HOME)).toThrow("gave no answer");
+    expect(() => faults(tree, SOMEBODYS)).toThrow("gave no answer");
   }, LONG);
 
   const SETTING = ".bionic/config.yaml: release-check";
