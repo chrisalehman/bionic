@@ -175,12 +175,12 @@ _PLAN_MINUTES_AWK='
 # <plan> [<id>] -> `<id><TAB><minutes>` per row whose size cell opens with a whole number, or <id>'s alone; 1 none.
 plan_row_minutes() {
   [ -f "${1:-}" ] || return 2
-  plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' -v want="${2:-}" "$_PLAN_MINUTES_AWK"'
-    { split("", c); for (k = 1; k <= NF; k++) { e = index($k, "="); c[substr($k, 1, e - 1)] = substr($k, e + 1) }
-      id = c["id"]; m = size_minutes(c["size"]) }
-    id == "" || m == "" || (want != "" && id != want) { next }
-    { print (want == "" ? id "\t" m : m); f = 1 }
-    END { exit !f }'
+  _plan_read_walk "$1" Tasks id "${2:-}" "$_PLAN_MINUTES_AWK"'
+    function start(   i) { sc = 0; for (i = 1; i <= nh; i++) if (name(i) == "size") sc = i }
+    function row(   m) {
+      if (!sc || (m = size_minutes(r[sc])) == "" || (want != "" && r[kc] != want)) return
+      print (want == "" ? r[kc] "\t" m : m); found = 1
+    }' 2>/dev/null
 }
 
 # <plan> <heading> [key] -> `#<TAB>head` and the names, then each row as plan_read_rows prints it, a
@@ -1186,6 +1186,30 @@ plan_design_check() {
   opinion_read "$1" "$DESIGN_SUM" || return 2
   [ -n "$HELD_ID" ]
 }
+# plan_design_since <plan>, after plan_design_check -> 0 with DESIGN_ASK turned to what changed since the newest read that gave
+# an answer, the objections it left open and each one kept over. 1 left whole: no such read, its text not kept, or nothing changed.
+plan_design_since() {
+  local reads id answer reason why last="" at diff open="" kept=()
+  reads="$(opinion_design_reads "$1")" || return 1
+  while IFS="$RULING_US" read -r _ id answer reason why; do
+    last="$id" open=""
+    if [ -n "$why" ]; then kept+=("$reason" "$why"); elif [ "$answer" = object ]; then open="$reason"; fi
+  done <<< "$reads"
+  [ -n "$last" ] && at="$(plan_design_handed "$1" "$last")" && [ -f "$at" ] || return 1
+  diff="$(opinion_handed "${DESIGN_ASK[@]:1}" | diff -u --label 'as last read' --label 'as it stands' "$at" -)"
+  [ $? -eq 1 ] || return 1
+  DESIGN_ASK=(--design-change "${DESIGN_ASK[@]:1}" "$diff" "$open" ${kept[@]+"${kept[@]}"})
+}
+plan_design_handed() {  # <plan> <read's id> -> the file under the run's record that keeps what that read was handed
+  local rec
+  bionic_need reader.sh reader_record && rec="$(reader_record "$1")" && printf '%s/design-reads/%s\n' "$rec" "$2"
+}
+plan_design_keep() {  # <plan> <read's id> -> 0 with DESIGN_ASK's design and requirements kept, whole or not at all
+  local at
+  at="$(plan_design_handed "$1" "$2")" || return 1
+  [ ! -f "$at" ] || return 0
+  { mkdir -p "${at%/*}" && opinion_handed "${DESIGN_ASK[@]:1:2}" > "$at.new" && mv -f "$at.new" "$at"; } 2>/dev/null
+}
 # A design approved as it stands, or behind the run, was judged at its approval and is not judged again.
 # `unasked` leaves out a check nobody has asked yet, which the put asks itself; a held objection is still a fault.
 plan_design_faults() {  # <plan> <spec> [unasked] -> what holds the design's approval: an objection not kept, or no check of it as it stands
@@ -1219,8 +1243,10 @@ plan_step_faults() {  # <step 0-3> <plan> [unasked] -> the faults of the documen
 
 # ── A step's ask opens at its document's sum (lib/plan.sh `plan_step_document`): the words approve those bytes.
 PLAN_ASK_ANSWERS=approved
-plan_step_question() {  # <step 0-3> -> question TAB title
+plan_step_question() {  # <step 0-3>[.amend, its document's change alone] -> question TAB title
   case "$1" in
+    1.amend) printf 'Do you approve this change to the requirements?\tapproval: an amendment of the requirements' ;;
+    2.amend) printf 'Do you approve this change to the design?\tapproval: an amendment of the design' ;;
     0) printf 'Do you approve this configuration?\tapproval: Step 0 configuration' ;;
     1) printf 'Do you approve these requirements?\tapproval: Step 1 requirements' ;;
     2) printf 'Do you approve this design?\tapproval: Step 2 design' ;;
@@ -1234,7 +1260,6 @@ _plan_writer() {
   local gitdir
   bionic_need root.sh git_linked_dir && gitdir="$(git_linked_dir "$PWD")" && [ -s "$gitdir/bionic-agent" ]
 }
-plan_step_settled() { _plan_writer || plan_step_past "$@"; }  # <step> <plan> -> 0 when past, or in a writer's tree
 plan_step_past() {  # <step> <plan> -> 0 when approved over its document as is, or behind the run
   bionic_need proof.sh proof_facts_at && bionic_need plan.sh plan_step_changed && _proof_reader_load || return 1
   [ "$1" = 3 ] || ! plan_step_changed "$2" "$1" || return 1
@@ -1247,20 +1272,25 @@ plan_step_past() {  # <step> <plan> -> 0 when approved over its document as is, 
     [ "$1" -lt "$s" ] )
 }
 
+_plan_ask_close() { OWED_ROOT="$4" OWED_SID="$5" owed_close "approve:step$1" "put step$2" >/dev/null 2>&1; }  # <key's end> <step> <plan> <root> <session>
 # plan_step_ask <step> <plan> <root> <session> -> 0 with PLAN_ASK_PROMPT; 1 settled; 2 unopened
+# A changed document's ask has a key of its own, which no later step's put or approval closes: only its answer does, or
+# the document put back as approved.
 PLAN_ASK_PROMPT=""
 plan_step_ask() {
-  local n="$1" m q
+  local n="$1" k="$1" m=0 q
   PLAN_ASK_PROMPT=""
-  plan_step_settled "$n" "$2" && return 1
+  ! _plan_writer || return 1
   bionic_need owed.sh owed_open && bionic_need plan.sh plan_step_document || return 2
-  q="$(plan_step_question "$n")"
-  m=0
-  while [ "$m" -lt "$n" ]; do
-    OWED_ROOT="$3" OWED_SID="$4" owed_close "approve:step$m" "put step$n" >/dev/null 2>&1
-    m=$((m + 1))
-  done
-  OWED_ROOT="$3" OWED_SID="$4" owed_open --answers "$PLAN_ASK_ANSWERS" --proposes "approve:step$n" "${q#*$'\t'}" "${q%%$'\t'*}" "$(cksum < "$(plan_step_document "$2" "$n")")" >/dev/null 2>&1 \
+  if plan_step_past "$n" "$2"; then _plan_ask_close "$n.amend" "$@"; return 1; fi
+  if owed_document_changed "$2" "$n"; then k="$n.amend"
+  else
+    while [ "$m" -lt "$n" ]; do _plan_ask_close "$m" "$@"; m=$((m + 1)); done
+    _plan_ask_close "$n.amend" "$@"
+  fi
+  # With no approved text kept the document is shown whole, and asked about whole.
+  q="$(plan_step_question "$n${OWED_DOC_KEPT:+.amend}")"
+  OWED_ROOT="$3" OWED_SID="$4" owed_open --answers "$PLAN_ASK_ANSWERS" --proposes "approve:step$k" "${q#*$'\t'}" "${q%%$'\t'*}" "$(cksum < "$(plan_step_document "$2" "$n")")" >/dev/null 2>&1 \
     || return 2
   PLAN_ASK_PROMPT="$OWED_PROMPT"
 }

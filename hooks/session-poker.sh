@@ -105,13 +105,25 @@ ADOPT_TAIL_MIN=400
 ADOPT_TAIL_CAP=2000
 
 say()  { printf 'poker: %s\n' "$1"; }
-die()  { printf 'poker: %s\n' "$1" >&2; DIE_SAID="${DIE_SAID:-$1}"; }  # DIE_SAID: the first refusal said
+# DIE_SAID: the first refusal said. One that exits 1 broke a rule, which a lift opens; any other, and poker_un*, lacks a
+# fact no word supplies, and past one said with `no` the verb would do another act than the one typed. A
+# refusal is said whole in one call, with each fault it lists, so the question of its lift shows them all. A check reads
+# no lift, since it writes nothing, not even the refusal kept for the question.
+die()  {  # <refusal> [no]
+  printf 'poker: %s\n' "$1" >&2; DIE_SAID="${DIE_SAID:-$1}"
+  case "${2:+poker_un}${FUNCNAME[1]:-}:$1" in
+    poker_un*|*"— ${ACTS_WORD_SAID:-|}"|*" would be refused, so no call is printed"*) LIFT_SAID="" ;;
+    *":REFUSED — "*) [ -n "${PV_CHECK:-}" ] || ! bionic_need acts.sh lift_typed || [ "$VERB" = lift ] || ! lift_typed "$POKER_ACT" "$1" "$VERB" "${1#*— }" || lift_arm 1 ;;
+  esac
+}
 # THE LAST LINE OF A REFUSAL OF START, RULE AND AMEND IS `run: <command>`: the one a person pastes. A refusal that knows
 # a better command than the verb's own form says it with die_run; the exit trap adds the form to any other non-zero exit.
 RUN_SAID=""; RUN_DEFAULT=""
-run_line() { RUN_SAID=1; printf 'run: %s\n' "$1" >&2; }
-die_run() { die "$1"; run_line "$2"; }  # <the refusal> <the command to type>
-run_last() { [ "$1" -eq 0 ] || [ -n "$RUN_SAID" ] || [ -z "$RUN_DEFAULT" ] || run_line "$RUN_DEFAULT"; }  # <exit status>
+die_run() { die "$1"; RUN_SAID="$2"; }  # <the refusal> <the command to type>
+run_last() {  # <exit status>
+  [ "$1" != 1 ] || [ -z "${LIFT_SAID:-}" ] || printf '%s\n' "$LIFT_SAID" >&2
+  [ "$1" -eq 0 ] || RUN_SAID="${RUN_SAID:-$RUN_DEFAULT}"; [ -z "$RUN_SAID" ] || printf 'run: %s\n' "$RUN_SAID" >&2
+}
 trap 'run_last $?' EXIT
 # A record that cannot be read or written, or a library that cannot be loaded, is refused in one form by every verb, so
 # each names what failed and the whole command to run again the same way. Each exits with its site's code, else 2.
@@ -132,16 +144,17 @@ poker_unloaded() {  # <the library or libraries> <verb and arguments to run agai
 poker_need() { bionic_need "$1" "$2" || poker_unloaded "lib/$1" "$3" "${4:-2}"; }  # <lib> <function> <verb to run again> [exit code]
 
 # Every argument error exits 2. RA_USAGE is the verb's usage line, said by `usage` and `release-approval --help`.
-DC_FORM="decisions put <D<n>|next> '<what is decided>' <row>…|--holds none --easy|--costly|--never '<why>' [--principle '<line>', left out only with --easy] --fact '<line>'…|--facts none --measure '<name>'… --option|--patch '<idea>' --answer '<answer>'… --recommends <k> --why '<line>' [--changed '<line>'] [--grants <k>=<approval>:<words>|<k>=raise:<allowance>:<n>|<k>=plan]…"
+DC_FORM="decisions put <D<n>|next> '<what is decided>' <row>…|--holds none --easy|--costly|--never '<why>' [--principle '<line>', left out only with --easy] --fact '<line>'…|--facts none --measure '<name>'… --option|--patch '<idea>' --answer '<answer>'… --recommends <k> --why '<line>' [--changed '<line>'] [--grants <k>=<approval>:<words>|<k>=raise:<allowance>:<n>|<k>=plan|<k>=release-over|<k>=finding:<record>#<n>:<fix|defer>]…"
 DC_YN="--yes '<what a yes does>' --no '<what a no leaves>' --recommends yes|no"
 DC_YN_FORM="${DC_FORM%%--measure*}$DC_YN --why '<line>' [--changed '<line>'] [--grants yes=<grant>]…"
 RA_USAGE="release-approval [--preview] [--against <key>]... [<plan>]   the release approval of the bound run: its decisions, then its facts, one a line; --against names a decision or finding the orchestrator recommends against its default, or a row or criterion it would fix first; --preview renders it whatever the facts and records nothing"
+TP_USAGE="test-place <AC-id> '<file> § <TITLE>' --why '<why>'"
 usage() {  # [message]
   [ $# -gt 0 ] && die "$1"
   die "Usage:"
   die "  bash ${HOOK_DIR}/session-poker.sh tick       one decision over this session's roster (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh interval    the configured poker interval, in seconds"
-  die "  bash ${HOOK_DIR}/session-poker.sh tick --watch   one pass of the tick with no model: exit ${WATCH_RC_QUIET} quiet; exit ${WATCH_RC_WAKE} with one line of at most ${WATCH_LINE_MAX} characters naming the act owed"
+  die "  bash ${HOOK_DIR}/session-poker.sh tick --watch   one pass of the tick with no model: exit ${WATCH_RC_QUIET} quiet; exit ${WATCH_RC_OWED} with each act owed, its key first, one a line"
   die "  bash ${HOOK_DIR}/session-poker.sh duty       the whole reason of the duty the turn-end hook last named in this session (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh interval --watch   the configured watch interval, in seconds (watch-interval:, default ${WATCH_INTERVAL_DEFAULT}s, refused above ${WATCH_INTERVAL_MAX}s)"
   die "  bash ${HOOK_DIR}/session-poker.sh share [<n>] [reserve=<cores>]   print the machine's share (92 when none is set), the cores the person keeps (1 when none is set), the cores and the room; with <n> or reserve=<cores>, set it in the user-level file the gate reads"
@@ -154,7 +167,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh extend <name> <reason> [--to <duration>]   re-open a MET row for <name>, or give a live one more time: a fresh row goes on the roster, launched now, so the next tick reads it live again; --to sets the expected time from now (90m, 2h), and without it the old time runs again from now"
   die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' --adds <minutes> [--kept '<why the design it names does not fit>'] [--starter person]]   record a binding call for a live writer once the second opinion is asked, --adds the whole minutes it adds to the run (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --starter person records it in the person's name, with how to undo it"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW); task-add --findings <record> births a row per finding of one review the policy makes a fix, once its section answers it, and prints the rows still owed: the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop --why '<why>' says that a pending row's work is no longer owed: one drop event with the why given, the plan not written"
+  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW); task-add --findings <record> births a row per cause of one review called to be fixed, once its section answers it, and prints the rows still owed: the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the causes the row fixes, each called to be fixed first; --born regression:<name> marks a row born of the regression's red in that test; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop --why '<why>' says that a pending row's work is no longer owed: one drop event with the why given, the plan not written"
   die "  bash ${HOOK_DIR}/session-poker.sh diagnose <question> '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes> [--kept '<why the design it names does not fit>']   record the orchestrator's diagnosis of a question whose confirming read failed, once the second opinion is asked (an objection refuses it): the fixes of that read's findings are born only after it, and each carries it; past the loop's passes the next is the person's approve raise passes --to <n>"
   die "  bash ${HOOK_DIR}/session-poker.sh start <id> [<name>] [--role <role>]   start row <id>, written into the bound plan first: its birth (as task-add), its brief (as brief) and its tree (spawn-worktree.sh create --for the name), then the Agent call printed whole and the one task-list entry it owes; an act that stands is kept, and a tree the row recorded is marked for the name"
   die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... --reason <why>   widen a live row's contract: a successor row, judged by the dispatch grammar, and a grant of the added files with its reason, which every later brief of the row carries"
@@ -165,10 +178,11 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh instruct <words> | lift I<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file [--starter person]   a standing instruction of the run, its words, signed by the orchestrator, or by the person with --starter person, as a lift and a file home are: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing [rule <words> | permit <words> --act <act> --on <thing> | give approval:<name>[,<name>…] | lift <n>]   alone, list what stands; rule records a ruling of the person's for this run in their words, asking nothing; permit records, on their yes at Claude Code's prompt, that BIONIC_RULING=standing.<n> before that act on that thing runs it unasked; give asks an early yes naming each approval and the rows that wait on it; approve standing.<n> records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name>   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, and closes its ask; approve <name> --undo cancels it; approve D<n> --option <k> rules the decision on the person's option and approves it; approve raise <allowance> --to <n> --adds <minutes> (the whole minutes the raise adds) raises it to n; live-spend alone asks by prompt; approve size-room --to <n> records the room"
-  die "  bash ${HOOK_DIR}/session-poker.sh put step0|step1|step2|plan   run every check the step's approval needs, print its facts and open its ask at its document's sum; approve <name> checks again; step2 asks a fresh model about the design first, and its objection holds both until the design changes or is kept: put step2 --kept '<why the design it names does not fit>'"
+  die "  bash ${HOOK_DIR}/session-poker.sh put step0|step1|step2|plan   run every check the step's approval needs, print its facts and open its ask at its document's sum; approve <name> checks again; step2 asks a fresh model about the design first, and its objection holds both until the design changes or is kept: put step2 --kept '<why the design it names does not fit>'; put again it is asked about what changed since it was last read, and put step2 --whole asks about the whole of it"
   die "  bash ${HOOK_DIR}/session-poker.sh override <regression|rigor|design-interview|design> <value> | <setting> --undo   record the person's choice of a setting on the lead's word: one override event naming the git user, and the header lines it stands behind printed for an ordinary edit (design-waived: in the spec); the plan's shape refuses such lines unless they are the newest event's; --undo cancels it"
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend --why '<reason>'   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
+  die "  bash ${HOOK_DIR}/session-poker.sh lift <key>   open the one refusal whose last line names it, once, at this head, on the person's yes at Claude Code's prompt, which shows them both; the next rule of a verb, a write or a tree still holds, while a check of a command, a commit's too, stops at its first broken rule, and the yes passes the rest of that check; an act that asks there still asks"
   die "  bash ${HOOK_DIR}/session-poker.sh end   end the bound run: one abandon event, which asks nothing, since reopen undoes it"
   die "  bash ${HOOK_DIR}/session-poker.sh reopen   open this session's ended run again: each end cancelled, so it reads as before"
   die "  bash ${HOOK_DIR}/session-poker.sh withdraw <row>   take the row's landing off the line, with who took it off; it does not land"
@@ -177,22 +191,26 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh release <version>   the bound run's release, one act: the release approved at the working head, the working branch pushed to origin and the request opened against the integration branch through gh, recorded as a published event of part pr; refused for a version the plan does not name, an unproven version, a failing review or an unread change; at a head already published it does nothing; a failed push or request exits 4 with the cause and opens an ask for the user. release [<version>] --by-hand <address>: the same for a request opened by hand, nothing pushed and no host called; no version when the plan names none"
   die "  bash ${HOOK_DIR}/session-poker.sh correction   a change past the release approval keeps it: lines of this release's entry in CHANGELOG.md alone, with prose elsewhere; one correction event naming both heads and the file; release carries it with no new approval; code, a test, configuration or a line of another entry is refused by its path"
   die "  bash ${HOOK_DIR}/session-poker.sh pr-facts   the bound run's pull request facts, printed from the reader and never typed: ## Testing, ## Review, ## Known limits and ## Decision records, the four sections publish puts after the orchestrator's ## Summary, ## What changed and ## Upgrade notes from record/<wave>/pr-summary.md (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh known-limits-part <id>   the entry row's render (doc or integrate): the release entry's ### Known limits from the plan's deferrals, each its stated sentence, committed on the working branch and named in the landing record (never pushed)"
+  die "  bash ${HOOK_DIR}/session-poker.sh known-limits-part <id>|--called   the entry row's render (doc or integrate): the release entry's ### Known limits from the plan's deferrals, each its stated sentence, committed on the working branch and named in the landing record (never pushed); --called renders as a call on a cause does, for the integrate row"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add <regression|review|task|walk> <evidence>   record a proof in the run's log, naming the head its evidence read; proof-add regression <log> [<log>…] takes one log or several, each opening head=<40-hex> dirty=0 and ending rc=0"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add inherited <suite>   run that suite file, red in the regression's whole run, at the plan's base in a scratch tree: red there too is inherited debt, written as an inherited: line; green there is a regression, refused"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add review <record> --question <evidence|adversarial|structure> --reader <roster name>   record a review: the review proof with the question, reviewer, result and scope"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add walk <record>   register the walk: its | AC | verdict | why | table and one verdict: line, read as the critic's; one walk proof and one proof naming each CONFIRMED criterion go to the run's log, the plan unwritten; a record that leaves out a criterion the standing walk confirms is refused; one ev=walk line goes to the landing record"
+  die "  bash ${HOOK_DIR}/session-poker.sh proof-add criterion <AC-id> <record>   prove one criterion from one record: its flush-left criterion:, head:, target:, measured: and result: lines, the figures compared with the approved Test design row's target"
+  die "  bash ${HOOK_DIR}/session-poker.sh $TP_USAGE   correct a wrongly named test on the record, the approved design left as it is; it counts once the evidence review's row names that test, or the person approves the design amended to name it"
+  die "  bash ${HOOK_DIR}/session-poker.sh measure-again   measure the time limits the proven version missed again, once, in pairs with the last release; the tick does it otherwise"
   die "  bash ${HOOK_DIR}/session-poker.sh record-check <record> [<evidence|adversarial|structure>]   hold a review, walk or verdict record to the form proof-add holds it to, or a cuts record (record/<wave>/cuts.md) to its cut and rewrite lines' forms and red logs, and write nothing: a path, or one under the docs root (record/<wave>/<file>.md); the question defaults to the record's own question: line; a review's reader, head and calls, and a walk's criteria, are held only at registration"
-  die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all> --why '<reason>'   waive that question, or all three, at the working head, one waiver event each in the run's log; it goes on the person's word"
-  die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> --why '<reason>'   waive that criterion: one waiver event naming it in the run's log, which discharges it; it goes on the person's word"
+  die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all> --why '<reason>'   waive that question, or all three, at the working head, one waiver event each in the run's log, on the person's word; one whose review found a fault is released over by a decision, --grants <k>=release-over"
+  die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> --why '<reason>'   waive that criterion: one waiver event naming it in the run's log, which discharges it; it goes on the person's word; one a cause says is not met goes by their ruling on that cause"
   die "  bash ${HOOK_DIR}/session-poker.sh release-check   run .bionic/config.yaml's release-check: command from the last release to the working head; record its log and a kind=check proof line, result=fail on a non-zero exit"
   die "  bash ${HOOK_DIR}/session-poker.sh regression-run   the follower's state: the newest version, the newest proven one and the follower that runs the project's whole run (the whole suite, or its regression-command) when regression: says; it starts nothing (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <defer --why '<why>' ['<changelog sentence>']|fix [--why '<why>']>   move a finding across the line, the person's choice, a deferral with its one changelog sentence, as a finding event in the run's log; it prints the move back"
+  die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <fix|defer> --why '<why>' ['<sentence>'] [--starter person]   call a cause to be fixed or to ship, a finding event in the run's log with the least a fix costs now; yours, or with --starter person theirs, who alone ship an S1, a harm by plain mistake or an unmet criterion, asked at Claude Code's prompt and written once the call returns; it prints the move back"
   die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> fixed <row>   name the ## Tasks row that fixed a finding, landed before the review or after it, as a finding event in the run's log"
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report [--rows] [--hand-holds [--since <ISO>] [--until <ISO>]] [<plan>]   the run's landings, waits and runs, folded from its landing record and the gate's requests; --rows adds a line per landed row; --hand-holds adds the count of escape-hatch uses by kind, folded from the lines their verbs wrote, over the window from the plan's approval to delivered:, or the window --since and --until name, and the window's two ends"
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report --scorecard [<plan>]   the run's scorecard: human stops on the autonomous half, agent minutes after the final reply, the widest landing and human-wait minutes, each against its target, then the sheet's pace, correctness and waste (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh release-note [--at <commit>] [--on <ISO-UTC>] [<plan>]   the release entry's ### The landing numbers block: landing-report --rows over the landing record as it stood at the instant, naming the working head (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh sitrep [--line] [<plan>]   the situation report's fact sheet: one fact per line, <key>: <value> — the run, the steps, every task with its state, the metrics in numbers, each goal's status, the predicted close and its arithmetic, every ask open on the run's register with what it holds, and every review; the model reads it and tells the user where the run stands in its own words; --line prints the watch's status, <k> of <m> tasks · owed: <n> on you · <m> on events · close <time> (closes the asks of decisions the ledger ruled)"
+  die "  bash ${HOOK_DIR}/session-poker.sh account [<plan>]   where a run's time went, open or finished: twelve figures, one a line, <key>: <value> — <what it measures> · from: <n> <events>, counted from the run's log and its plan alone; a figure the log never recorded says so; with no plan, the bound run, else the last closed one (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh stop-run <name|run id|request id> --why '<reason>' [--report-only] [--machine <caller>]   stop a detached run: TERM its process group, then KILL every group below it still alive; records rc=137 when it wrote no end. A gate request id: ends the request (by=<session> why=<reason>) and TERMs its holder's group. A name: every test run of that agent of this session, never a landing. Each way one hand event, what=stop-run with its reason, goes to the bound run's log, unless --machine names the tool's own caller (close-out's sweep, stopped), whose stop is no act by hand; with no reason the stop is refused and nothing is sent"
   die "  bash ${HOOK_DIR}/session-poker.sh asks close <key> --why '<reason>'   close any open question of the bound run's register with a reason, free: the question's kind has its own closing command (the sheet's ask-closes: line), and this closes one whose answer no verb reads or whose cause is gone; opening the question again undoes it"
   die "  bash ${HOOK_DIR}/session-poker.sh answer <KIND> [<subject>…] --why '<reason>'   answer the alert of that kind and subjects in this session's last tick or pass: it is owed no more while its facts are the same, and the next change of them raises it again; a STANDDOWN answered keeps the agent up, its stop unordered"
@@ -222,14 +240,14 @@ ruling_flags() {  # <args>... -> RULE_PARTS, RULE_REST; lib/roster.sh `ruling_ca
 
 [ $# -ge 1 ] || usage "a verb is required."
 # A verb's old spelling is refused; lib/alias.sh names the new one.
-POKER_ARGS=("$@")
+POKER_ARGS=("$@"); printf -v POKER_ACT '%s\037' "$@"
 VERB="$1"; shift
 case "$VERB" in
   start) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh start <id>" ;;
   rule) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' --cause '<why>' --belongs '<where>' --adds <minutes>" ;;
   amend) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh amend <name> --files+ <path> --reason '<why>'" ;;
 esac
-if declare -F alias_gone >/dev/null 2>&1 && alias_gone verb "$VERB"; then die "REFUSED — $ALIAS_GONE_SAID. Nothing was run."; exit 1; fi
+if declare -F alias_gone >/dev/null 2>&1 && alias_gone verb "$VERB"; then die "REFUSED — $ALIAS_GONE_SAID. Nothing was run." no; exit 1; fi  # no lift: the old spelling does nothing
 # The verb's old name runs as release-approval and says so. RR_OLD_VERB is the one spelling of the old name, which
 # the readers of pages written under it use.
 RR_OLD_VERB="review-results"
@@ -334,11 +352,11 @@ case "$VERB" in
     done
     [ -n "$DG_MISSED" ] || usage "diagnose takes --missed '<why the last attempt missed it>'."
     ;;
-  # task-add <id>: the row an edit wrote first, read back. --born, last, names what it was born of: `review S<n>
-  # <on|off>`; `<record>#<n>[,…]`, the findings it answers; `own`; or `regression:<name>`. A malformed value is
-  # the usage error; whether the birth is admitted is the verb's refusal (1).
+  # task-add <id>: the row an edit wrote first, read back. --born, last, names what it was born of: `<record>#<n>[,…]`,
+  # the causes it fixes; `own`; or `regression:<name>`. A malformed value is the usage error; whether the birth is
+  # admitted is the verb's refusal (1).
   task-add)
-    TA_BORN=""; TA_BORN_IDS=""; TA_BORN_SUITE=""; TA_DROP=""; TA_JUDGED=""; TA_CALL=""; TA_CALL_FACTS=(); TA_WHY=""; TA_FINDINGS=""
+    TA_BORN=""; TA_BORN_IDS=""; TA_BORN_SUITE=""; TA_DROP=""; TA_CALL=""; TA_CALL_FACTS=(); TA_WHY=""; TA_FINDINGS=""
     case "${1:-}" in --findings) [ $# -eq 2 ] && [ -n "$2" ] || usage "task-add --findings takes one review record."
       TA_FINDINGS="$2"; set -- "$2" ;; esac
     # --call '<what changed in the approach>' with --cause, --belongs and, over an objection, --kept, anywhere: the
@@ -363,50 +381,42 @@ case "$VERB" in
     elif [ "${#TA_CALL_FACTS[@]}" -gt 0 ]; then
       usage "task-add: --cause, --belongs and --kept go with --call '<what changed in the approach>'."
     fi
-    # --judged, last, takes the orchestrator's why for a finding outside fix-policy:.
-    case "${*: -1}" in --judged) usage "task-add: --judged takes the orchestrator's why: the call that fixes a finding outside fix-policy:." ;; esac
-    if [ $# -ge 2 ] && [ "${*: -2:1}" = "--judged" ]; then
-      TA_JUDGED="${*: -1}"
-      case "$TA_JUDGED" in ''|*'|'*|*$'\n'*|*$'\r'*) usage "task-add: --judged takes the orchestrator's why, not empty and holding no | or line break." ;; esac
-      set -- "${@:1:$(($# - 2))}"
-    fi
     # --drop, last: the run's log keeps why the work is no longer owed, so it takes --why.
     if [ $# -ge 2 ] && [ "${*: -1}" = "--drop" ]; then
       TA_DROP=yes
       [ -n "$TA_WHY" ] || usage "task-add --drop takes --why '<why>': why the row's work is no longer owed."
       set -- "${@:1:$(($# - 1))}"
     fi
-    case "${*: -1}" in --born) usage "task-add: --born takes a value: the findings the row answers, <record>#<n>[,<record>#<n>…], 'review S<n> <on|off>', the reviewer's rating, own, the orchestrator's own call, or regression:<name>, the test whose regression red the row fixes." ;; esac
+    case "${*: -1}" in --born) usage "task-add: --born takes a value: the causes the row fixes, <record>#<n>[,<record>#<n>…], own, the orchestrator's own call, or regression:<name>, the test whose regression red the row fixes." ;; esac
     if [ $# -ge 2 ] && [ "${*: -2:1}" = "--born" ]; then
       TA_BORN="${*: -1}"
-      case "$TA_BORN" in *:*) if declare -F alias_gone >/dev/null 2>&1 && alias_gone born-operand "${TA_BORN%%:*}:"; then die "REFUSED — $ALIAS_GONE_SAID. The plan is unchanged."; exit 1; fi ;; esac
+      case "$TA_BORN" in *:*) if declare -F alias_gone >/dev/null 2>&1 && alias_gone born-operand "${TA_BORN%%:*}:"; then die "REFUSED — $ALIAS_GONE_SAID. The plan is unchanged." no; exit 1; fi ;; esac  # no lift: the old spelling does nothing
       case "$TA_BORN" in
-        'review S'[1-4]' on'|'review S'[1-4]' off'|own) : ;;
+        own) : ;;
         regression:*)
           TA_BORN_SUITE="${TA_BORN#regression:}"; TA_BORN=""
           case "$TA_BORN_SUITE" in *[[:cntrl:]]*) TA_BORN_SUITE="" ;; esac
           [ -n "$TA_BORN_SUITE" ] || usage "task-add: --born '${*: -1}' names no test; write regression:<name>, the test's name as written, with no control character, whose regression red the row fixes." ;;
         *)
-          TA_BORN_IDS="$TA_BORN"; TA_BORN=""
+          TA_BORN_IDS="$TA_BORN"; TA_BORN=""; TA_SAID="task-add: --born '$TA_BORN_IDS' names no cause; write <record>#<n>[,<record>#<n>…]."
           case "$TA_BORN_IDS" in
-            *[[:space:]]*|,*|*,|*,,*) usage "task-add: --born '$TA_BORN_IDS' is neither findings nor a rating; write <record>#<n>[,<record>#<n>…], or 'review S<n> <on|off>', n 1 to 4." ;;
+            *[[:space:]]*|,*|*,|*,,*) usage "$TA_SAID" ;;
           esac
           for TA_BID in $(printf '%s' "$TA_BORN_IDS" | tr ',' ' '); do
             case "$TA_BID" in
               ?*#[1-9]|?*#[1-9]*[0-9]) case "${TA_BID##*#}" in *[!0123456789]*) TA_BID="" ;; esac ;;
               *) TA_BID="" ;;
             esac
-            [ -n "$TA_BID" ] || usage "task-add: --born '$TA_BORN_IDS' is neither findings nor a rating; write <record>#<n>[,<record>#<n>…], or 'review S<n> <on|off>', n 1 to 4."
+            [ -n "$TA_BID" ] || usage "$TA_SAID"
           done ;;
       esac
       set -- "${@:1:$(($# - 2))}"
     fi
     [ -z "$TA_WHY" ] || [ -n "$TA_DROP" ] || usage "task-add: --why gives a drop's reason: write it with --drop."
     [ -z "$TA_CALL" ] || [ -n "$TA_BORN$TA_BORN_IDS$TA_BORN_SUITE" ] \
-      || usage "task-add: --call admits a fourth fix: write it with --born <record>#<n>[,…], 'review S<n> <on|off>', own or regression:<name>."
-    [ -z "$TA_JUDGED" ] || [ -n "$TA_BORN_IDS" ] || usage "task-add: --judged names a finding the row fixes: write it with --born <record>#<n>[,<record>#<n>…]."
+      || usage "task-add: --call admits a fourth fix: write it with --born <record>#<n>[,…], own or regression:<name>."
     if [ $# -ne 1 ]; then
-      usage "task-add takes the id of a row an edit of the plan has written ($PLAN_EDIT_HOW), then optionally --born <record>#<n>[,…], --born 'review S<n> <on|off>', --born own or --born regression:<name>. A review row's questions are written in its task cell, ' · questions: <q>[,<q>]'."
+      usage "task-add takes the id of a row an edit of the plan has written ($PLAN_EDIT_HOW), then optionally --born <record>#<n>[,…], --born own or --born regression:<name>. A review row's questions are written in its task cell, ' · questions: <q>[,<q>]'."
     fi
     TA_ID="$1"
     ;;
@@ -460,9 +470,9 @@ case "$VERB" in
   correction)
     [ $# -eq 0 ] || usage "correction takes no argument: it goes on the user's word."
     ;;
-  # THE ENTRY ROW'S RENDER OF THE KNOWN LIMITS: the row id alone; the head is the working branch's.
+  # THE ENTRY ROW'S RENDER OF THE KNOWN LIMITS: the row id or --called; the head is the working branch's.
   known-limits-part)
-    [ $# -eq 1 ] && [ -n "$1" ] || usage "known-limits-part takes one argument: the doc or integrate row's id."
+    [ $# -eq 1 ] && [ -n "$1" ] || usage "known-limits-part takes one argument: the doc or integrate row's id, or --called."
     PV_ID="$1"
     ;;
   # `current <N> --check`: the flag after the step, for 5 to 8, asks the advance without writing.
@@ -540,10 +550,11 @@ case "$VERB" in
     AP_NAME="$1"; AP_REPLY=""; AP_WHY=""
     ;;
   put)
-    PUT_KEPT=""
+    PUT_KEPT=""; PUT_WHOLE=""
+    if [ $# -eq 2 ] && [ "$1 $2" = "step2 --whole" ]; then PUT_WHOLE=yes; set -- step2; fi
     if [ $# -eq 3 ] && [ "$1 $2" = "step2 --kept" ]; then PUT_KEPT="$(ruling_clean "$3")"; [ -z "$PUT_KEPT" ] || set -- step2; fi
     [ $# -eq 1 ] && case "$1" in step0|step1|step2|plan) true ;; *) false ;; esac \
-      || usage "put takes one step: step0, step1, step2 or plan; step2 also --kept '<why the design the objection names does not fit>'."
+      || usage "put takes one step: step0, step1, step2 or plan; step2 also --whole, or --kept '<why the design the objection names does not fit>'."
     PUT_NAME="$1"
     ;;
   override)
@@ -556,11 +567,21 @@ case "$VERB" in
   plan-amend)
     { [ $# -eq 2 ] && [ "$1" = --why ] && [ -n "$2" ] && AM_WHY="$2"; } || usage "plan-amend takes --why '<reason>' and no other words: it shows the change and asks it; the person's reply, typed after that, is recorded by approve plan."
     ;;
+  lift)
+    case "$#:${1:-}" in 1:|1:*[!A-Za-z0-9.+-]*|[!1]*) usage "lift takes the key alone, as the refusal's last line prints it." ;; esac
+    LF_KEY="$1" ;;
   bypass)
     [ $# -eq 3 ] && [ "$2" = --why ] && [ -n "${1//[[:space:]]/}" ] && [ -n "${3//[[:space:]]/}" ] \
       || usage "bypass takes '<what was done>' --why '<reason>'."
     case "$1$3" in *$'\n'*|*$'\r'*|*'|'*) usage "bypass takes one line, no '|'." ;; esac
     BY_ACT="$1"; BY_WHY="$3"
+    ;;
+  test-place)
+    case "$#:${3:-}:$*" in *$'\n'*|*$'\r'*) usage "test-place takes one line." ;; 4:--why:*) ;; *) usage "$TP_USAGE" ;; esac
+    [ -n "${4//[[:space:]]/}" ] || usage "$TP_USAGE"
+    TP_AC="$1"; TP_TEST="$2"; TP_WHY="$4" ;;
+  measure-again)
+    [ $# -eq 0 ] || usage "measure-again takes no words: the tool reads the times itself."
     ;;
   end|reopen)
     [ $# -eq 0 ] || usage "$VERB takes no words: it acts on this session's run."
@@ -608,11 +629,12 @@ case "$VERB" in
   # proof-add <kind> <evidence>: the head is the one the evidence names, never an operand. A review may add
   # `--question <q> --reader <name>`, both or neither, in either order.
   proof-add)
-    PF_USAGE="proof-add takes two arguments, <regression|review|task|walk> <evidence path, read from the docs root: record/<file>>, and for a review two flags more: proof-add review <record> --question <evidence|adversarial|structure> --reader <roster name> (the head is the one the evidence names, the head= line of a run log or the end of the reviewed: a..b line of a review, never an operand); proof-add regression takes one log or several, proof-add regression <log> [<log>…], each opening head=<40-hex> dirty=0 and ending rc=0; proof-add walk <record> [--environments <name>[,<name>…]] takes the walk's record, its head the one its head: line names, else the working head, and the environments it covered; or proof-add inherited <suite file name>, which runs that suite at the plan's base-sha: in a scratch tree."
+    PF_USAGE="proof-add takes two arguments, <regression|review|task|walk> <evidence path, read from the docs root: record/<file>>, and for a review two flags more: proof-add review <record> --question <evidence|adversarial|structure> --reader <roster name> (the head is the one the evidence names, the head= line of a run log or the end of the reviewed: a..b line of a review, never an operand); proof-add regression takes one log or several, proof-add regression <log> [<log>…], each opening head=<40-hex> dirty=0 and ending rc=0; proof-add walk <record> [--environments <name>[,<name>…]] takes the walk's record, its head the one its head: line names, else the working head, and the environments it covered; proof-add criterion <AC-id> <record>; or proof-add inherited <suite file name>, which runs that suite at the plan's base-sha: in a scratch tree."
     if [ $# -lt 2 ] || [ -z "$1" ] || [ -z "$2" ]; then usage "$PF_USAGE"; fi
     # Several logs, each its own operand, newline-joined in PF_EVIDS.
+    PF_AC=""; if [ "$1" = criterion ]; then [ $# -eq 3 ] || usage "$PF_USAGE"; PF_AC="$2"; set -- "$1" "$3"; fi
     PF_KIND="$1"; PF_EVID="$2"; PF_EVIDS="$2"; PF_QUESTION=""; PF_READER=""; PF_ENVS=""; shift 2
-    if declare -F alias_gone >/dev/null 2>&1 && alias_gone proof-kind "$PF_KIND"; then die "REFUSED — $ALIAS_GONE_SAID. No proof was written."; exit 1; fi
+    if declare -F alias_gone >/dev/null 2>&1 && alias_gone proof-kind "$PF_KIND"; then die "REFUSED — $ALIAS_GONE_SAID. No proof was written." no; exit 1; fi  # no lift: the old spelling does nothing
     while [ $# -gt 0 ]; do
       case "$1" in
         --question) [ $# -ge 2 ] && [ -n "$2" ] && [ -z "$PF_QUESTION" ] || usage "$PF_USAGE"; PF_QUESTION="$2"; shift 2 ;;
@@ -640,18 +662,23 @@ $1"; shift ;;
       || usage "waive takes the question (evidence, adversarial, structure or all) or a criterion, then --why '<reason>'."
     WV_Q="$1"; WV_WHY_RAW="$3"
     ;;
-  # finding-move <record>#<n> defer --why <why> [<changelog sentence>] | fix [--why <why>], the person's choice;
+  # finding-move <record>#<n> fix|defer --why <why> [<sentence>] [--starter person], the sentence a deferral's;
   # fixed|carried <row>, the row that fixed it or whose landing closes it; stated <sentence>, which moves nothing.
   # Any other shape is the usage error; a row the table does not carry is the verb's refusal (1).
   finding-move)
-    FM_USAGE="finding-move takes <record>#<n>, defer, --why '<reason>' and optionally its changelog sentence; or <record>#<n>, fix, optionally --why '<reason>'; or <record>#<n>, fixed, and the row that fixed it; or <record>#<n>, carried, and the row whose landing closes it; or <record>#<n>, stated, and its Known-limits sentence."
-    FM_ROW=""; FM_SENT_RAW=""
+    FM_USAGE="finding-move takes <record>#<n>, fix or defer, --why '<reason>', for defer optionally its sentence, and --starter person for the person's call; or <record>#<n>, fixed, and the row that fixed it; or <record>#<n>, carried, and the row whose landing closes it; or <record>#<n>, stated, and its Known-limits sentence."
+    FM_ROW=""; FM_SENT_RAW=""; FM_WHY_RAW=""; FM_BY=orchestrator
     case "${2:-}" in
       stated) [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] || usage "$FM_USAGE"; FM_SENT_RAW="$3"; set -- "$1" "$2" ;;
       defer|fix)
-        { [ $# -eq 2 ] && [ "$2" = fix ]; } || { [ $# -ge 4 ] && [ $# -le 5 ] && [ "$3" = --why ] && [ -n "${4//[[:space:]]/}" ] \
-          && { [ $# -eq 4 ] || { [ "$2" = defer ] && [ -n "${5//[[:space:]]/}" ]; }; }; } || usage "$FM_USAGE"
-        FM_SENT_RAW="${5:-}" ;;
+        FM_ID="$1"; FM_TO="$2"; shift 2
+        while [ $# -gt 0 ]; do
+          case "$1" in --why) FM_K=FM_WHY_RAW; shift ;; --starter) [ "${2:-}" = person ] || usage "$FM_USAGE"; FM_BY=""; shift 2; continue ;; --*) usage "$FM_USAGE" ;; *) FM_K=FM_SENT_RAW ;; esac
+          [ $# -gt 0 ] && [ -n "${1//[[:space:]]/}" ] && [ -z "${!FM_K}" ] && [ "$FM_K:$FM_TO" != FM_SENT_RAW:fix ] || usage "$FM_USAGE"
+          printf -v "$FM_K" %s "$1"; shift
+        done
+        [ -n "$FM_WHY_RAW" ] || usage "$FM_USAGE"
+        set -- "$FM_ID" "$FM_TO" ;;
       fixed|carried)
         [ $# -eq 3 ] || usage "$FM_USAGE"
         case "$3" in T[0123456789]*) : ;; *) usage "$FM_USAGE" ;; esac
@@ -660,12 +687,12 @@ $1"; shift ;;
       *) usage "$FM_USAGE" ;;
     esac
     case "$1" in
-      *?#[0123456789]*) : ;;
+      *?#?*) : ;;
       *) usage "finding-move: '$1' is not <record>#<n>." ;;
     esac
-    case "${1##*#}" in *[!0123456789]*) usage "finding-move: '$1' is not <record>#<n>." ;; esac
-    FM_ID="$1"; FM_TO="$2"; FM_WHY_RAW=""
-    [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || FM_WHY_RAW="${4:-}"
+    # A criterion a review refuted with no cause is the person's to let ship, by its own name.
+    case "${1##*#}" in *[!0123456789]*) [ "$2$FM_BY$FM_SENT_RAW" = defer ] || usage "finding-move: '$1' is not <record>#<n>; <record>#<criterion> takes defer --why '<why>' --starter person alone." ;; esac
+    FM_ID="$1"; FM_TO="$2"
     ;;
   # record-check <record> [<question>]: the record's form is the verb's refusal (1).
   record-check)
@@ -733,6 +760,11 @@ $1"; shift ;;
       esac
     done
     [ "$_sr_n" -le 1 ] || usage "sitrep: unknown word '$(printf '%s' "${_sr_first:0:24}" | tr -d '[:cntrl:]')'; it takes --line, and at most one plan."
+    ;;
+  account)
+    [ $# -le 1 ] || usage "account takes at most one plan."
+    AC_ARG="${1:-}"
+    case "$AC_ARG" in -*) usage "account takes no flag, and at most one plan." ;; esac
     ;;
   # asks close <key> --why '<reason>': one open question closed, the reason one line with no '|'.
   asks)
@@ -1443,39 +1475,6 @@ plan_verb_id_ok() {
   return 0
 }
 
-# finding_read <plan> <repo> <record>#<n> -> 0 with the finding in FR_S, FR_R (the reader's rating), FR_P (the
-# priority the plan's moves give it, lib/proof.sh `proof_finding_rating`), FR_W (its <path>:<line> or -), FR_T
-# (its title) and FR_O (the reader's own priority), from the reading of the record the log registers
-# (`proof_registered`); 1 with FR_WHY, one clause naming what is missing and the call that supplies it, 2 when the
-# run's facts are unread. Its readers: `task-add` and `finding-move`.
-finding_read() {
-  local plan="$1" id="$3" rec="${3%#*}" n="${3##*#}" k held="" got add
-  FR_S=""; FR_R=""; FR_P=""; FR_W=""; FR_T=""; FR_O=""; FR_WHY=""
-  if ! bionic_need proof.sh proof_finding_rating; then
-    FR_WHY="the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB"; return 1
-  fi
-  add="proof-add review $(clean "$rec") --question <question> --reader <name>"
-  proof_registered "$plan" "$(docs_root "$2")" "$rec"
-  case $? in
-    1) FR_WHY="$(clean "$_PROOF_GOT")"; return 1 ;;
-    2) FR_WHY="the run's facts cannot be read, so whether $(clean "$rec") is a registered review is not known; run it again"; return 2 ;;
-    3) FR_WHY="$(clean "$rec") is no review the run registered (no review proof names it as its evidence); register it first: $add"; return 1 ;;
-  esac
-  while IFS='	' read -r k FR_S FR_R FR_W FR_O _ FR_T _; do
-    [ "$k" != "$n" ] || break
-    held="$held${held:+, }$k"
-  done <<< "$_PROOF_GOT"
-  if [ -z "$FR_S" ]; then
-    FR_WHY="the review $(clean "$rec") holds no finding $n (it holds ${held:-none})"
-    [ -z "$_PROOF_NEWER" ] || FR_WHY="$FR_WHY; its newest reading is not registered, and a finding of it is taken once it is: $add"
-    return 1
-  fi
-  got="$(proof_finding_rating "$plan" "$id" "$FR_S" "$FR_R")" || { FR_WHY="the run's facts could not be read, so the moves of $(clean "$id") are not known"; return 2; }
-  set -- $got
-  FR_P="${3:-}"
-  return 0
-}
-
 launch_sync_hand() {  # <verb> <operand>...
   local out a
   out="bash ${POKER_WORD} $1"; shift
@@ -1623,7 +1622,7 @@ plan_verb_open() {
 # plan_verb_dry <verb> <what changed> <step> -> the dry commit through the real gate, <step> pending in its facts
 # (BIONIC_DRY_STEP); exits 1 on its refusal, 2 when it cannot run. The gate is asked in a subshell of this process.
 plan_verb_dry() {
-  local verb="$1" what="$2" step="$3" err rc
+  local verb="$1" what="$2" step="$3" err rc miss=""
   if [ ! -f "$BIONIC_LIB/walls.sh" ] || [ -z "$PV_MARK" ] || ! command -v jq >/dev/null 2>&1; then
     die "REFUSED — the dry commit cannot be run (no lib/walls.sh beside this script, no marker path, or no jq); the plan is unchanged."
     exit 2
@@ -1638,9 +1637,8 @@ plan_verb_dry() {
   rc=$?
   rm -f "$PV_MARK"
   if [ "$rc" -ne 0 ]; then
-    [ -n "$err" ] && printf '%s\n' "$err" >&2
-    die "REFUSED — the commit gate refused the plan with $what (rc=$rc); the plan is unchanged."
-    [ "$verb" = current ] && die "missing: $(pv_missing "$err")"
+    [ "$verb" != current ] || miss=$'\n'"missing: $(pv_missing "$err")"
+    die "REFUSED — the commit gate refused the plan with $what (rc=$rc); the plan is unchanged.${err:+$'\n'$err}$miss"
     exit 1
   fi
 }
@@ -1749,8 +1747,8 @@ case "$VERB" in
            else SH_N=$((10#$SH_ARG)); if [ "$SH_N" -ge 1 ] && [ "$SH_N" -le 100 ]; then SH_BAD=no; else SH_BAD=yes; fi; fi ;;
       esac
       if [ "$SH_BAD" = yes ]; then
-        die "REFUSED — share $(printf '%q' "${SH_ARG:0:20}") is not a whole number from 1 to 100; the share is unchanged."
-        exit 1
+        die "REFUSED — share $(printf '%q' "${SH_ARG:0:20}") is not a whole number from 1 to 100; the share is unchanged." no
+        exit 1  # no lift: the gate reads no such share
       fi
     fi
     if [ "$SH_RSET" = yes ] && ! gate_reserve_ok "$SH_RES"; then
@@ -1788,6 +1786,7 @@ poker_part_missing() {  # <part> -> exits as loader_fail_open does, naming the p
 { [ -r "$HOOK_DIR/poker/plan.sh" ] && . "$HOOK_DIR/poker/plan.sh"; } || poker_part_missing plan
 { [ -r "$HOOK_DIR/poker/proof.sh" ] && . "$HOOK_DIR/poker/proof.sh"; } || poker_part_missing proof
 { [ -r "$HOOK_DIR/poker/judge.sh" ] && . "$HOOK_DIR/poker/judge.sh"; } || poker_part_missing judge
+{ [ -r "$HOOK_DIR/poker/charter.sh" ] && . "$HOOK_DIR/poker/charter.sh"; } || poker_part_missing charter
 
 poker_dispatch() {  # <verb's args> -> the part verb named by VERB
 case "$VERB" in
@@ -1816,6 +1815,7 @@ case "$VERB" in
   plan-amend) poker_verb_plan_amend ;;
   check-from) poker_verb_check_from ;;
   bypass) poker_verb_bypass ;;
+  lift) poker_verb_lift ;;
   end) poker_verb_end ;;
   reopen) poker_verb_reopen ;;
   withdraw) poker_verb_queue ;;
@@ -1823,6 +1823,8 @@ case "$VERB" in
   instruct) poker_verb_instruct ;;
   standing) poker_verb_standing ;;
   proof-add) poker_verb_proof_add "$@" ;;
+  test-place) poker_verb_test_place ;;
+  measure-again) poker_verb_measure_again ;;
   waive) poker_verb_waive "$@" ;;
   finding-move) poker_verb_finding_move "$@" ;;
   release-check) poker_verb_release_check "$@" ;;
@@ -1834,6 +1836,7 @@ case "$VERB" in
   promote) poker_verb_promote "$@" ;;
   resume) poker_verb_resume "$@" ;;
   sitrep) poker_verb_sitrep "$@" ;;
+  account) poker_verb_account ;;
   stop-run) poker_verb_stop_run "$@" ;;
   asks) poker_verb_asks ;;
   answer) poker_verb_answer ;;
@@ -1866,6 +1869,8 @@ if acts_worded "${POKER_ARGS[@]}" && { [ "$VERB" = order ] || engaged_session "$
 fi
 # shellcheck disable=SC2034  # read by hooks/poker/sitrep.sh, sourced below
 POKER_HELD_RUN=""   # the bound run poker_hold_prime folded; a reader of its log by another path asks that fold (sitrep.sh `_sitrep_ledger_facts`)
+# The watcher's pass runs a tick of its own, or none.
+case "$VERB ${1:-}" in 'tick --watch') ;; tick*) _res_busy_begin ;; esac
 if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then
   ( trap 'run_last $?' EXIT; poker_hold_prime "$@"; poker_dispatch "$@" )
   POKER_HOLD_RC=$?; RUN_DEFAULT=""

@@ -220,12 +220,10 @@ expect_contains "B4b.3 …and runs" "reclaimed" "$B4B_OUT"
 expect_absent "B4b.4 …without waiting" "waits for its turn" "$B4B_OUT"
 
 newrow b7
-B7_T0=$SECONDS
-B7_OUT="$(bk --kill-after 1 -- "sleep 30 & echo \$! > $ROW/kid.kid; wait" 2>&1)"; B7_RC=$?
-B7_DT=$(( SECONDS - B7_T0 ))
+B7_OUT="$(bk --kill-after 1 -- "echo ran > $ROW/end; sleep 30 & echo \$! > $ROW/kid.kid; wait; echo out >> $ROW/end" 2>&1)"; B7_RC=$?
 expect_status "B7.1 a command past --kill-after exits 124" 124 "$B7_RC"
 expect_contains "B7.2 …and says it ran past the short limit" "short limit" "$B7_OUT"
-expect_true "B7.3 …well before the command would have ended (took ${B7_DT}s)" test "$B7_DT" -lt 15
+expect_eq "B7.3 …the command begun, and stopped before its own end" "ran" "$(xargs < "$ROW/end")"
 B7_KID="$(cat "$ROW/kid.kid" 2>/dev/null)"
 expect_regex "B7.4 the child recorded its pid" '^[0-9]+$' "$B7_KID"
 expect_true "B7.5 …and the child was killed too" \
@@ -244,12 +242,10 @@ expect_false "B8.3 …and runs nothing" test -e "$ROW/u.ran"
 newrow b12
 MW=6
 mkdir -p "$ST"; chmod 555 "$ST"
-B12_T0=$SECONDS
 B12_OUT="$(bk -- 'echo ran-unadmitted; exit 3' 2>&1)"; B12_RC=$?
-B12_DT=$((SECONDS - B12_T0))
 expect_status "B12.1 an unwritable store: an ordinary run runs its command anyway" 3 "$B12_RC"
 expect_contains "B12.2 …which ran" "ran-unadmitted" "$B12_OUT"
-expect_true "B12.3 …at once (took ${B12_DT}s)" test "$B12_DT" -le 2
+expect_absent "B12.3 …without waiting" "waits for its turn" "$B12_OUT"
 B12_LINE="$(printf '%s\n' "$B12_OUT" | grep -F "booked:" | grep -F "$ST")"
 expect_nonempty "B12.4 the shim's line names the store" "$B12_LINE"
 expect_contains "B12.5 …and says the command runs unadmitted" "unadmitted" "$B12_LINE"
@@ -634,7 +630,8 @@ newrow n3
 N3_OUT="$(bk -- "bash $BOOKED -- 'echo inner'" 2>&1)"; N3_RC=$?
 expect_status "N3.1 a booked command nested in one completes" 0 "$N3_RC"
 expect_eq "N3.2 …at once, without waiting" "inner" "$N3_OUT"
-expect_eq "N3.3 …and took no number of its own" "1" "$(nreq)"
+expect_eq "N3.3 …and its own request is under the outer one's, which it never waits on (requests|under)" \
+  "2|1" "$(nreq)|$(sed -n 's/^under=//p' "$ST/requests/2")"
 
 section "SHELL — --shell runs the command the way the harness does; cmd= stays the original"
 # The Bash wall wraps a suite in this shim and the harness runs a call as `<its shell> -c '… eval <command>'`; a plain `bash -c`
@@ -847,10 +844,11 @@ room_wall three "$(room_wall_repo room-three 3 "")"
 room_wall person "$(room_wall_repo room-person 3 "writers=5 source=user")"
 BIONIC_COUNT="$SANDBOX/reads" room_wall reads "$(room_wall_repo room-reads 1 "")"
 printf 'reads.log=%s\n' "$(/usr/bin/grep -c '^log reader_events' "$SANDBOX/reads")"
-# room_due: a plan whose setting names three, that many versions past its base, one agent open.
+# room_due: a plan whose setting names three, that many versions past its base, one of its own builders open.
 room_due() {  # <name> <versions> -> its repo
   local r p i=0
   r="$(room_wall_repo "$1" 1 "writers=9 source=user")"; p="$r/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md"
+  sed "s#|name=W-1|#&plan=$p|#" "$(roster_path "$r" "$SID_A")" > "$p.r" && mv "$p.r" "$(roster_path "$r" "$SID_A")"
   mkdir -p "$r/tests"; printf 'exit 0\n' > "$r/tests/run.sh"; git -C "$r" add tests/run.sh; git -C "$r" commit -qm runner
   awk -v b="$(git -C "$r" rev-parse HEAD)" -v w="$(git -C "$r" symbolic-ref --short HEAD)" \
     '/^(working-branch|base-sha|regression):/ { next } { print } NR == 1 { print "working-branch: " w; print "base-sha: " b; print "regression: 3" }' "$p" > "$p.tmp" && mv "$p.tmp" "$p"
@@ -1031,7 +1029,8 @@ expect_eq "o-m.2 under the mutant the early hold reads held, so o3b fails" \
 section "ONE-PASS — which names are writers is asked once, whatever the number held"
 
 # The turn end's two slot reads, roster_slot_writers and fill_gate_owed over its answer, on rosters of 1, 2 and 10
-# writers held since their patrol orders, beside a running writer and a read-only role. PATH shims log every program
+# writers held since their patrol orders, each bound to a task that writes, beside a running writer, a read-only role and
+# a walk's agent under a role that can write. PATH shims log every program
 # the libraries start by name; a per-name question shows as starts that grow with the number held.
 OP_SHIM="$TMPROOT/one-pass-shim"
 mkdir -p "$OP_SHIM"
@@ -1043,10 +1042,13 @@ op_world() {  # <held> -> the folder holding the roster, ack ledger and orders
   local d="$TMPROOT/one-pass-$1" i=1
   mkdir -p "$d"
   : > "$d/led"
+  printf '%s\n' '## Tasks' '' '| id | step | kind | task | waits-on | size | serves | files | artifact |' '|---|---|---|---|---|---|---|---|---|' \
+    '| T1 | 4 | build | Build it. | — | 30 | REQ-1 | lib/a.sh | — |' '| T2 | 4 | walk | Walk it. | — | 30 | REQ-1 | .bionic/docs/record/w.md | — |' > "$d/p.plan.md"
   {
+    own_row name=W-walk agent_id=b3 plan="$d/p.plan.md" row=T2
     while [ "$i" -le "$1" ]; do
-      own_row name="W-$i" agent_id="a$i"
-      own_row name="W-$i" agent_id="a$i" "held=2026-12-07T10:06:00Z kept fp=f$i"
+      own_row name="W-$i" agent_id="a$i" plan="$d/p.plan.md" row=T1
+      own_row name="W-$i" agent_id="a$i" "held=2026-12-07T10:06:00Z kept fp=f$i" plan="$d/p.plan.md" row=T1
       i=$((i + 1))
     done
     own_row name=W-run agent_id=b1
@@ -1068,12 +1070,20 @@ op_read() {  # <lib dir> <world> -> `<writers>|<owed>|<starts>`
 OP_LIB="$REPO_ROOT/payload/scripts/lib"
 OP_W1="$(op_world 1)"; OP_W2="$(op_world 2)"; OP_W10="$(op_world 10)"
 OP_1="$(op_read "$OP_LIB" "$OP_W1")"; OP_2="$(op_read "$OP_LIB" "$OP_W2")"; OP_10="$(op_read "$OP_LIB" "$OP_W10")"
-expect_eq "op1 one held: the held writer and the running one are the writers, both owed" "W-1 W-run|2" "${OP_1%|*}"
+expect_eq "op1 one held: the held writer and the running one are the writers, both owed, the walk's agent none" "W-1 W-run|2" "${OP_1%|*}"
 expect_eq "op2 ten held: the ten and the running one, in roster order, all owed" \
   "W-1 W-2 W-3 W-4 W-5 W-6 W-7 W-8 W-9 W-10 W-run|11" "${OP_10%|*}"
 expect_true "op3 precondition: the shims counted the reads' program starts" test "${OP_1##*|}" -gt 0
 expect_eq "op4 the starts are the same at one, two and ten held" \
   "${OP_1##*|} ${OP_1##*|} ${OP_1##*|}" "${OP_1##*|} ${OP_2##*|} ${OP_10##*|}"
+
+# An agent that has ended still holds its slot, and is owed nothing till it is sent back.
+op_end() { printf 'turn-end/v1|at=2026-12-07T10:20:00Z|session=%s|name=%s|agent_id=a|state=UNJUDGED\n' "$OWN_SID" "$2" >> "$1/roster"; }  # <world> <name>
+for i in 1 2 3; do op_end "$OP_W10" "W-$i"; done; OP_E10="$(op_read "$OP_LIB" "$OP_W10")"
+expect_eq "op4b three of the ten ended: the same writers hold a slot, three fewer are owed, and the starts are the same" "${OP_10%%|*}|8|${OP_10##*|}" "$OP_E10"
+/usr/bin/grep '|name=W-3|' "$OP_W10/roster" | /usr/bin/grep '^roster-state/' | tail -1 | sed 's/|status=[^|]*/|status=duplicate-start/' >> "$OP_W10/roster"
+expect_eq "op4c …one of them back at work: owed again" "${OP_10%%|*}|9|${OP_10##*|}" "$(op_read "$OP_LIB" "$OP_W10")"
+rm -r "$OP_W10"; OP_W10="$(op_world 10)"
 
 # The edge answers stay: with no roster to read every name is a writer, and no names print none.
 op_edge() {  # <roster path> <names> -> the names form, space-joined
@@ -1146,12 +1156,10 @@ rn_case mutant "$2"
 rn_case pooled "$RN_REAL" "Your task: review the wave.
 Expected duration: 20 minutes"
 RN_EOF
-mkdir -p "$ROW/mutant-hooks"
-ln -s "$REPO_ROOT"/hooks/* "$ROW/mutant-hooks/" && ln -s "$REPO_ROOT/payload" "$ROW/payload"
-rm -f "$ROW/mutant-hooks/dispatch-preflight.sh"
-sed 's/BUDGET_OPEN_NAMES="$(roster_slot_writers /BUDGET_OPEN_NAMES="$(roster_open_names /' \
-  "$REPO_ROOT/hooks/dispatch-preflight.sh" > "$ROW/mutant-hooks/dispatch-preflight.sh"
-( cd "$ROW" && env -u GIT_CEILING_DIRECTORIES bash rn.sh "$ROOM_TESTS" "$ROW/mutant-hooks/dispatch-preflight.sh" > rn.out 2> rn.err ); RN_RC=$?
+RN_M="$(mutant_tree refusal-mutant)"; mkdir -p "$RN_M/hooks"
+ln -s "$REPO_ROOT"/hooks/* "$RN_M/hooks/" && ln -s "$REPO_ROOT/payload" "$RN_M/payload"
+sed 's/^  w="$(roster_slot_writers /  w="$(roster_open_names /' "$REPO_ROOT/payload/scripts/lib/fill.sh" > "$RN_M/scripts/lib/fill.sh"
+( cd "$ROW" && env -u GIT_CEILING_DIRECTORIES bash rn.sh "$ROOM_TESTS" "$RN_M/hooks/dispatch-preflight.sh" > rn.out 2> rn.err ); RN_RC=$?
 rn_get() { sed -n "s/^$1=//p" "$ROW/rn.out" | head -1; }
 expect_status "RN.0 the wall child ran to the end" 0 "$RN_RC"
 expect_eq "RN.1 one holding writer at a cap of one: a writer dispatch is denied" deny "$(rn_get real.verdict)"
@@ -1165,8 +1173,8 @@ expect_eq "RN.3b …the brief's fault rides beside it, so the refusal is pooled"
 expect_eq "RN.3c …and names each holder, as the lone budget fault does" \
   "W-A (row T1, holds);W-C (row T3, held);" "$(rn_get pooled.open)"
 expect_eq "RN.3d …with no Fix: block for any fault" 0 "$(rn_get pooled.fixes)"
-expect_ne "RN-m.0 the mutant differs from the wall" "$(cksum < "$REPO_ROOT/hooks/dispatch-preflight.sh")" \
-  "$(cksum < "$ROW/mutant-hooks/dispatch-preflight.sh")"
+expect_ne "RN-m.0 the mutant differs from the count the wall asks" "$(cksum < "$REPO_ROOT/payload/scripts/lib/fill.sh")" \
+  "$(cksum < "$RN_M/scripts/lib/fill.sh")"
 expect_eq "RN-m.1 the mutant runs: it denies too" deny "$(rn_get mutant.verdict)"
 expect_ne "RN-m.2 counting roster_open_names without the owner names the ordered W-B, so RN.2 fails under it" \
   "W-A (row T1, holds);W-C (row T3, held);" "$(rn_get mutant.open)"
