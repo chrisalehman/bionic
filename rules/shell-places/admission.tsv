@@ -20,9 +20,9 @@ hooks/poker/plan.sh	1742	poker_verb_start	d0418ed1a92a	refuses	no-rule these are
 hooks/poker/plan.sh	1744	poker_verb_start	9c54a5fd8ac0	refuses	no-rule these are words of the agent's prompt, and refuse nothing
 hooks/poker/plan.sh	1749	poker_verb_start	d4e53b73aae0	refuses	difference 12
 hooks/poker/plan.sh	1757	poker_verb_start	e3ad1cb5319d	refuses	no-rule It hands on what another place says, and that place has the rule.
-hooks/poker/roster.sh	109	stop_run_gate	22ca2ec5ff55	refuses	
-hooks/poker/roster.sh	127	stop_run_gate	ba9d60eded87	refuses	
-hooks/poker/roster.sh	1262	poker_verb_stop_run	cb8a646a7045	refuses	
+hooks/poker/roster.sh	109	stop_run_gate	22ca2ec5ff55	refuses	difference 19
+hooks/poker/roster.sh	127	stop_run_gate	ba9d60eded87	refuses	difference 19
+hooks/poker/roster.sh	1262	poker_verb_stop_run	cb8a646a7045	refuses	difference 19
 hooks/preflight-probe.sh	62	-	22fdeb4ea3e6	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/preflight-probe.sh	66	-	7749bd7c8604	refuses	no-rule the store follows no link, for every reader and writer alike
 hooks/preflight-probe.sh	70	-	179e570b213c	refuses	no-rule the store reads an entry by its format, and says itself what it could not read
@@ -63,13 +63,13 @@ hooks/preflight-probe.sh	422	-	d6c19434aa7a	refuses	no-rule a failed write is th
 hooks/session-poker.sh	714	-	ec573546a458	refuses	
 hooks/session-poker.sh	718	-	2d436b9d3fb4	refuses	
 hooks/session-poker.sh	720	-	01c6d22655b2	refuses	
-hooks/session-poker.sh	803	-	0d59afca389b	refuses	
-hooks/session-poker.sh	804	-	206aaab59ec1	refuses	
-hooks/session-poker.sh	805	-	3604fd856d70	refuses	
-hooks/session-poker.sh	806	-	045502909065	refuses	
-hooks/session-poker.sh	809	-	420833a66453	refuses	
-hooks/session-poker.sh	810	-	5bb0c5148efa	refuses	
-hooks/session-poker.sh	813	-	7a779d00117e	refuses	
+hooks/session-poker.sh	803	-	0d59afca389b	refuses	difference 19
+hooks/session-poker.sh	804	-	206aaab59ec1	refuses	difference 19
+hooks/session-poker.sh	805	-	3604fd856d70	refuses	difference 19
+hooks/session-poker.sh	806	-	045502909065	refuses	difference 19
+hooks/session-poker.sh	809	-	420833a66453	refuses	difference 19
+hooks/session-poker.sh	810	-	5bb0c5148efa	refuses	difference 19
+hooks/session-poker.sh	813	-	7a779d00117e	refuses	difference 19
 hooks/session-poker.sh	887	-	5f650266c3f9	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/session-poker.sh	890	-	3e4240cce6b0	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/session-poker.sh	891	-	3e4240cce6b0	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
@@ -121,51 +121,51 @@ payload/scripts/lib/dispatch.sh	281	dispatch_say	ef7d15de05dd	refuses	no-more-wr
 payload/scripts/lib/fill.sh	266	_fill_rows	011107e294ed	refuses	no-rule these words are of a list that is printed, and refuse nothing
 payload/scripts/lib/fill.sh	283	fill_start_free	23984da2dbab	refuses	no-rule these words are of a list that is printed, and refuse nothing
 payload/scripts/lib/fill.sh	318	_fill_place_free	c6206ec0c6ca	refuses	
-payload/scripts/lib/gate.sh	170	_gate_held	46aed342c89c	refuses	
-payload/scripts/lib/gate.sh	476	_gate_scan	e7530a90907f	refuses	
-payload/scripts/lib/gate.sh	691	_gate_fits	dc77093dae8a	refuses	
-payload/scripts/lib/gate.sh	815	_gate_admit	69f8cd21c348	refuses	
-payload/scripts/lib/gate.sh	817	_gate_admit	67581e425b27	refuses	
-payload/scripts/lib/gate.sh	825	_gate_admit	5e86c0bca79e	refuses	
-payload/scripts/lib/gate.sh	826	_gate_admit	0f8ff197932a	refuses	
-payload/scripts/lib/gate.sh	827	_gate_admit	7fe22c99b900	refuses	
-payload/scripts/lib/gate.sh	829	_gate_admit	d44999d52076	refuses	
-payload/scripts/lib/gate.sh	835	_gate_admit	892fe4dbeb58	refuses	
-payload/scripts/lib/gate.sh	842	_gate_store	2f63e72f53e2	refuses	
-payload/scripts/lib/gate.sh	1006	_gate_term_end	afae31b586d1	refuses	
-payload/scripts/lib/gate.sh	1035	_gate_ahead	11e5f052d699	refuses	
-payload/scripts/lib/gate.sh	1036	_gate_ahead	7d10f65adbf0	refuses	
-payload/scripts/lib/gate.sh	1037	_gate_ahead	c823012ead65	refuses	
-payload/scripts/lib/gate.sh	1044	_gate_ahead	5a52c6c0ef81	refuses	
-payload/scripts/lib/gate.sh	1074	gate_ask	60b5022fb7c8	refuses	
-payload/scripts/lib/gate.sh	1082	gate_ask	fb15bc087dde	refuses	
-payload/scripts/lib/gate.sh	1085	gate_ask	d6f9ff557a33	refuses	
-payload/scripts/lib/gate.sh	1086	gate_ask	c6f547350d1b	refuses	
-payload/scripts/lib/gate.sh	1087	gate_ask	ebb314bbab9b	refuses	
-payload/scripts/lib/gate.sh	1089	gate_ask	4f57668ebe9e	refuses	
-payload/scripts/lib/gate.sh	1104	gate_ask	587b098b078a	refuses	
+payload/scripts/lib/gate.sh	170	_gate_held	46aed342c89c	refuses	no-rule the store puts its writers in order, and no caller waits for a lock
+payload/scripts/lib/gate.sh	476	_gate_scan	e7530a90907f	refuses	no-rule no ended request is thrown away, so nobody sets how long one is kept
+payload/scripts/lib/gate.sh	691	_gate_fits	dc77093dae8a	refuses	request-let-in-at-its-place
+payload/scripts/lib/gate.sh	815	_gate_admit	69f8cd21c348	refuses	difference 18
+payload/scripts/lib/gate.sh	817	_gate_admit	67581e425b27	refuses	difference 18
+payload/scripts/lib/gate.sh	825	_gate_admit	5e86c0bca79e	refuses	difference 18
+payload/scripts/lib/gate.sh	826	_gate_admit	0f8ff197932a	refuses	difference 18
+payload/scripts/lib/gate.sh	827	_gate_admit	7fe22c99b900	refuses	difference 18
+payload/scripts/lib/gate.sh	829	_gate_admit	d44999d52076	refuses	difference 18
+payload/scripts/lib/gate.sh	835	_gate_admit	892fe4dbeb58	refuses	difference 18
+payload/scripts/lib/gate.sh	842	_gate_store	2f63e72f53e2	refuses	no-rule a failed write is the store's answer and the tool says it
+payload/scripts/lib/gate.sh	1006	_gate_term_end	afae31b586d1	refuses	difference 18
+payload/scripts/lib/gate.sh	1035	_gate_ahead	11e5f052d699	refuses	difference 18
+payload/scripts/lib/gate.sh	1036	_gate_ahead	7d10f65adbf0	refuses	difference 18
+payload/scripts/lib/gate.sh	1037	_gate_ahead	c823012ead65	refuses	difference 18
+payload/scripts/lib/gate.sh	1044	_gate_ahead	5a52c6c0ef81	refuses	difference 18
+payload/scripts/lib/gate.sh	1074	gate_ask	60b5022fb7c8	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/gate.sh	1082	gate_ask	fb15bc087dde	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/gate.sh	1085	gate_ask	d6f9ff557a33	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/gate.sh	1086	gate_ask	c6f547350d1b	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/gate.sh	1087	gate_ask	ebb314bbab9b	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/gate.sh	1089	gate_ask	4f57668ebe9e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/gate.sh	1104	gate_ask	587b098b078a	refuses	difference 19
 payload/scripts/lib/gate.sh	1121	gate_ask	4987b6c2f7e2	refuses	
 payload/scripts/lib/gate.sh	1160	gate_ask	62c42294f3a4	refuses	
 payload/scripts/lib/gate.sh	1164	gate_ask	c7e1d9247c78	refuses	
-payload/scripts/lib/gate.sh	1182	gate_end	822a43e9703c	refuses	
-payload/scripts/lib/gate.sh	1188	gate_end	3e6e3eaa224a	refuses	
-payload/scripts/lib/gate.sh	1191	gate_end	a7695d47e9fa	refuses	
-payload/scripts/lib/gate.sh	1193	gate_end	5a2b198047f1	refuses	
-payload/scripts/lib/gate.sh	1197	gate_end	63302da71229	refuses	
-payload/scripts/lib/gate.sh	1199	gate_end	63302da71229	refuses	
-payload/scripts/lib/gate.sh	1203	gate_end	5c5ce6615a22	refuses	
+payload/scripts/lib/gate.sh	1182	gate_end	822a43e9703c	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/gate.sh	1188	gate_end	3e6e3eaa224a	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/gate.sh	1191	gate_end	a7695d47e9fa	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/gate.sh	1193	gate_end	5a2b198047f1	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/lib/gate.sh	1197	gate_end	63302da71229	refuses	no-rule an end of a request that the record does not hold changes nothing, and nobody types one
+payload/scripts/lib/gate.sh	1199	gate_end	63302da71229	refuses	no-rule an end of a request that the record does not hold changes nothing, and nobody types one
+payload/scripts/lib/gate.sh	1203	gate_end	5c5ce6615a22	refuses	no-rule a request that was never let in is given back as any other is
 payload/scripts/lib/gate.sh	1252	gate_state	5be81b9c6969	refuses	
 payload/scripts/lib/gate.sh	1338	_gate_room_line	7afea3b78b1e	refuses	
 payload/scripts/lib/gate.sh	1375	gate_room	13945ef95889	refuses	
 payload/scripts/lib/gate.sh	1377	gate_room	a95d3b47fbec	refuses	
-payload/scripts/lib/gate.sh	1473	_gate_lease_args	7a70e2fd272b	refuses	
-payload/scripts/lib/gate.sh	1477	_gate_lease_args	462f951d8709	refuses	
-payload/scripts/lib/gate.sh	1481	_gate_lease_args	1af38d9d6124	refuses	
-payload/scripts/lib/gate.sh	1488	gate_landing_open	d68ae33a5990	refuses	
-payload/scripts/lib/gate.sh	1518	gate_landing_close	17888165ee8b	refuses	
+payload/scripts/lib/gate.sh	1473	_gate_lease_args	7a70e2fd272b	refuses	difference 19
+payload/scripts/lib/gate.sh	1477	_gate_lease_args	462f951d8709	refuses	difference 19
+payload/scripts/lib/gate.sh	1481	_gate_lease_args	1af38d9d6124	refuses	no-rule a failed write is the store's answer and the tool says it
+payload/scripts/lib/gate.sh	1488	gate_landing_open	d68ae33a5990	refuses	difference 19
+payload/scripts/lib/gate.sh	1518	gate_landing_close	17888165ee8b	refuses	difference 19
 payload/scripts/lib/gate.sh	1537	gate_width_ask	90e3ae38e399	refuses	
 payload/scripts/lib/gate.sh	1551	_gate_width	13d045902f2d	refuses	
-payload/scripts/lib/gate.sh	1605	gate_run_times	39390315588a	refuses	
+payload/scripts/lib/gate.sh	1605	gate_run_times	39390315588a	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 payload/scripts/lib/resources.sh	372	resources_budget	40f2aa84f1f3	refuses	
 payload/scripts/lib/resources.sh	379	resources_budget	058054dd5281	refuses	
 payload/scripts/lib/resources.sh	392	resources_budget	9c8822512b7f	refuses	

@@ -8,19 +8,19 @@ import { briefRules } from "./briefs.ts";
 import { agentsHeld, filesAdded, type HeldAgent, isOpen, leftByOthers } from "./entries.ts";
 import { notKept } from "./not-kept.ts";
 import { isReadOnly, READ_ONLY_TYPES, roleOf } from "./roles.ts";
-import { isActive } from "./session-state.ts";
+import { isActive, isMainSkill } from "./session-state.ts";
 import { stopRules } from "./stops.ts";
 import type { AgentEntry, AgentList, JoinedAgentEntry, Liveness, SessionState } from "./types.ts";
 import { worktreeRules } from "./worktrees.ts";
 
 // ---- a session and its activation
 
-/** The handler of a command page asks it too: a page is activated by its name alone, whichever way it was called. */
+/** The handler of a command page asks it too. */
 export const mainSkillActivates = chooses({
   name: "main-skill-activates",
   decides: "A session becomes active when bionic's main skill is used in it, by its page or by its command, and by no other page.",
   appliesTo: "skill-start",
-  decide: ({ page, session }: { readonly page: string; readonly session: SessionState }): boolean => /^\/?(?:bionic:)?canonical-sdlc$/.test(page) && !isActive(session),
+  decide: ({ page, session }: { readonly page: string; readonly session: SessionState }): boolean => isMainSkill(page) && !isActive(session),
 });
 
 interface Activation {

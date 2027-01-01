@@ -2,6 +2,7 @@
 import { isBlank } from "../../core/text/blanks.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/steps/rules.ts";
+import { FIRST_PRINCIPLES } from "../phrases.ts";
 import type { Wordings } from "../wording.ts";
 
 type Facts = FactsIn<typeof rules>;
@@ -81,6 +82,54 @@ const RECORDS = {
   "absent": (records: string) => `The plan names records of decisions that are not there: ${records}. Write them, or take them off the line “adrs:”`,
 } as const;
 
+const NOT_PUT = "The decision was not put.";
+const notRuled = (decision: string): string => `${decision} was not ruled.`;
+/** A list as a sentence has it, with “and” before its last. */
+const together = (names: readonly string[]): string => (names.length < 2 ? listed(names) : `${listed(names.slice(0, -1))} and ${names.at(-1) ?? ""}`);
+const wait = (names: readonly string[]): string => `${together(names)} ${names.length === 1 ? "waits" : "wait"}`;
+
+const NO_FIT: { readonly [Why in Facts["words-of-a-decision-fit-its-frame"]["why"]]: Worded<"words-of-a-decision-fit-its-frame"> } = {
+  "not-one-line": () => "is empty or more than one line. Say it in one line",
+  "mark": () => "has a mark that formatted text is made with, which would break the frame. Say it in plain words, with no *, `, ~, backslash, link or tag, no _ at the edge of a word, and no heading, quote or list mark at its start",
+  "capital": () => "opens on a capital letter, and it ends the sentence “The answer changes if …”. Open it on a small letter",
+  "name-taken": () => "is what the frame itself says before what a yes grants. Give the measure another name",
+  "too-long": ({ has, atMost }) => `has ${has} characters, and there is room for ${atMost}. Say it in fewer words, or put two decisions`,
+};
+const NO_RESULTS: { readonly [Why in Facts["release-over-has-bad-results-to-show"]["why"]]: Worded<"release-over-has-bad-results-to-show"> } = {
+  "no-version": () => "the working branch has no commit that could be released",
+  "not-read": ({ head }) => `what holds ${short(head)} back could not be read. Try again`,
+  "missing": ({ head, missing }) => `${short(head)} has results missing: ${listed(missing)}. Have each made, then put the decision`,
+  "none-bad": ({ head }) => `no bad result holds ${short(head)} back. Put the release itself to the principal`,
+};
+const CALLED_ALREADY: { readonly [Why in Facts["cause-is-called-once-and-stands"]["why"]]: (by: string) => string } = {
+  "asked": (by) => `${by} asks the principal about it already. Leave it out here`,
+  "fixed": () => "it is fixed. Leave it out",
+  "twice": (by) => `the answer ${by} decides it in two ways. Keep one`,
+};
+const GRANTED: Readonly<Record<string, string>> = { "release-over": "releases over bad results", "cause": "decides a cause", "allowance": "raises what the run may spend" };
+const ONCE: Readonly<Record<string, string>> = { "plan": "adopt the change to the plan", "release-over": "release over bad results", "landing-size": "say how far a landing may grow" };
+const ON: { readonly [Of in Facts["only-an-objection-is-kept-over"]["of"]]: string } = { call: "the decision", design: "the design" };
+
+const PART: { readonly [Part in Facts["words-of-a-decision-fit-its-frame"]["part"]]: string } = {
+  title: "the title", undoing: "why undoing it is as it is", principle: "the principle", fact: "fact", measure: "measure", option: "option", value: "value", yes: "what a yes does", no: "what a no does", why: "why", changed: "what changed",
+};
+/** Which piece of a decision is meant, such as “value 2 of option 1”. */
+const placeOf = ({ part, at, option }: Pick<Facts["words-of-a-decision-fit-its-frame"], "part" | "at" | "option">): string => `${PART[part]}${at === 0 ? "" : ` ${at}`}${option === 0 ? "" : ` of option ${option}`}`;
+const ENDS: Readonly<Record<string, string>> = { release: "the release", merge: "the merge" };
+
+/** What an answer given an hour later moves, in one sentence. */
+function moved({ hasTasks, moves, circle, ...waiting }: Facts["what-an-answer-moves"]): string {
+  const onTheChain = waiting.onTheChain.map((one) => ENDS[one] ?? one);
+  const offTheChain = waiting.offTheChain.map((one) => ENDS[one] ?? one);
+  if (!hasTasks && onTheChain.length + offTheChain.length === 0) return "Answered now or in an hour, no task moves: the plan has no task yet.";
+  switch (moves) {
+    case "not-known": return circle.length > 0 ? `When the run will end is not known: these tasks wait for each other in a circle: ${listed(circle)}.` : "When the run will end is not known: what holds it longest could not be read.";
+    case "end": return said(`Answered in an hour rather than now, the run is expected to end an hour later: ${wait(onTheChain)} for it and nothing holds the run longer.`, offTheChain.length === 0 ? "" : `${wait(offTheChain)} for it too.`);
+    case "starts": return `Answered in an hour rather than now, ${together(offTheChain)} ${offTheChain.length === 1 ? "starts" : "start"} an hour later, and the run is expected to end when it would.`;
+    case "nothing": return "Answered now or in an hour, nothing moves: no task waits for it.";
+  }
+}
+
 export const wordings: Wordings<Facts> = {
   "approval-is-asked": ({ of, amends, documents }) =>
     said(`Do you approve ${amends ? `this change to ${called(of)}` : ASKED[of] ?? of}?`, ifAny(documents, (names) => `Your answer is for what stands now in ${names}.`)),
@@ -156,4 +205,68 @@ export const wordings: Wordings<Facts> = {
   "last-step-is-the-close-outs": ({ step }) => `Step ${step} was not taken: the close-out takes it when the release is delivered. Run the close-out.`,
   "run-stands-at-the-step": ({ step }) => `The run stands at step ${step} already, so nothing was recorded.`,
   "release-goes-where-its-epic-does": ({ own, ofTheEpic }) => `This plan merges its release into ${own}, and the plan of its epic names ${ofTheEpic}. Check that this is meant.`,
+
+  // ---- decisions
+
+  "reply-to-a-question-not-shown": ({ answer }) =>
+    `The question that “${answer}” answers was put, and it did not reach the screen whole, so this reply was not read and nothing was recorded. Make the call of the tool that records the answer: it asks the principal at the approval prompt.`,
+  "decision-has-a-number": ({ given }) => `${NOTHING} “${given}” is no number of a decision. Name it D and its number, as in D7, or “next” for a new one.`,
+  "words-of-a-decision-fit-its-frame": (facts) => `${NOT_PUT} Of the words of ${facts.decision}, this part does not fit its place: ${placeOf(facts)}. It ${NO_FIT[facts.why](facts)}.`,
+  "decision-has-its-principle": ({ decision }) =>
+    `${NOT_PUT} ${decision} is costly to undo or cannot be undone, and does not say the principle that decides it. The principle is the answer to this question, in one line: ${FIRST_PRINCIPLES}`,
+  "decision-has-two-options": ({ decision, options }) => `${NOT_PUT} ${decision} has ${options === 0 ? "no option" : "one option"}, and a decision is between two or more. Add the others, or ask for a yes or no.`,
+  "decision-has-two-to-four-measures": ({ decision, measures }) => `${NOT_PUT} ${decision} compares its options by ${measures} ${measures === 1 ? "measure" : "measures"}. Name two to four.`,
+  "option-answers-each-measure": ({ decision, option, values, measures }) =>
+    `${NOT_PUT} Option ${option} of ${decision} has ${values} ${values === 1 ? "value" : "values"}, and the options are compared by ${measures.length === 0 ? "nothing" : listed(measures)}. Give each option one value for each measure, in that order.`,
+  "decision-says-what-changed": ({ decision, round }) => (round > 1
+    ? `${NOT_PUT} ${decision} was put before, and this does not say what changed since. Say it in a few words.`
+    : `${NOT_PUT} ${decision} was not put before, so nothing changed since. Leave that out.`),
+  "decision-rests-on-three-facts-at-most": ({ decision, facts }) =>
+    `${NOT_PUT} ${decision} names ${facts === 0 ? "no fact" : facts === 1 ? "one fact" : `${facts} facts`} that would change its answer. Name one to three, or “none” alone.`,
+  "clean-design-comes-first": ({ decision }) => `${NOT_PUT} The first option of ${decision} only mends what shows, and another mends the cause. Put that one first.`,
+  "recommendation-is-one-of-the-answers": ({ decision, recommends, options }) => `${NOT_PUT} ${decision} recommends option ${recommends} and has ${options}. Recommend one it has.`,
+  "rejected-question-comes-in-new-words": ({ as }) => `${NOT_PUT} The principal sent this question back as ${as}, as wrongly asked. Ask it in other words.`,
+  "decision-holds-tasks-of-the-plan": ({ decision, unknown }) => `${NOT_PUT} The plan has no task ${listed(unknown)} that could wait for ${decision}. Name tasks of the plan, or “none”.`,
+  "decision-says-which-work-it-holds": ({ decision, working }) => `${NOT_PUT} An agent is at work on ${listed(working)}, and ${decision} does not say which tasks wait for it. Name them, or “none”.`,
+  "what-an-answer-moves": (facts) => said(moved(facts), ifAny(facts.working, (names) => `An agent is at work on what waits: ${names}.`)),
+
+  "grant-is-of-what-is-waited-for": ({ decision, approval, why }) =>
+    `${NOT_PUT} No answer to ${decision} can give the approval “${approval}”: ${why === "by-itself" ? "that is put to the principal by itself. Leave it out" : "no task of the plan waits for it. Use a name that one waits for, or leave it out"}.`,
+  "granted-plan-change-was-shown": ({ decision }) => `${NOT_PUT} An answer to ${decision} adopts a change to the plan, and no change that the plan now reads as was shown to the principal. Put the change to them as an amendment first.`,
+  "release-over-has-bad-results-to-show": (facts) => `${NOT_PUT} No answer to ${facts.decision} can release over bad results: ${NO_RESULTS[facts.why](facts)}.`,
+  "cause-is-called-once-and-stands": ({ decision, cause, why, by }) => `${NOT_PUT} ${decision} cannot decide ${cause}: ${CALLED_ALREADY[why](by)}.`,
+  "cause-is-called-before-a-release-over-it": ({ decision }) => `${NOT_PUT} ${decision} decides a cause and releases over bad results, and until the cause is decided those results are not known. Put the cause by itself first.`,
+
+  "decision-was-put": ({ decision }) => `${NOTHING} ${decision} was never put to the principal, so there is no question they could have answered. Put it first.`,
+  "answer-is-one-of-the-decisions": ({ decision, answer, options }) => `${notRuled(decision)} It has no answer “${answer}”: it is answered by ${options === 0 ? "yes or no" : `the number of one of its ${options} options`}.`,
+  "rejected-decision-takes-no-answer": ({ decision }) => `${notRuled(decision)} The principal sent the question back as wrongly asked, so it takes no answer. Put it in new words.`,
+  "decision-is-ruled-once": ({ decision, by }) => `${notRuled(decision)} ${by === "principal" ? "The principal" : "The orchestrator"} ruled it already, and that stands. To have it decided anew, put it again.`,
+  "release-over-is-of-the-results-shown": ({ decision }) => `${notRuled(decision)} The version or its bad results are not those the principal was shown, so their yes is not to what would be released. Put it again.`,
+  "grant-is-shown-at-the-prompt": ({ decision, grants }) =>
+    `${notRuled(decision)} The answer ${together(grants.map((one) => GRANTED[one] ?? one))}, and the principal was not shown that when they gave it. Record it by a call that asks them at the approval prompt.`,
+  "every-open-decision-is-answered": ({ open, answered }) =>
+    `${NOTHING} ${open.length === 0 ? "No decision is open" : `These are open: ${listed(open)}`}, and ${answered.length === 0 ? "none was answered" : `these were answered: ${listed(answered)}`}. Answer each that is open, once and as it was put last.`,
+  "one-answer-alone-grants-it": ({ grant }) => `${NOTHING} Two of these answers ${ONCE[grant] ?? grant}, and one alone can. Give another answer to one of the two.`,
+
+  // ---- second opinions, open questions and instructions
+
+  "objection-is-answered-before-a-call": ({ of, reason }) => `${NOTHING} The second opinion objects to ${ON[of]}: ${reason} Change it, or keep it and say why the design the objection names does not fit.`,
+  "only-an-objection-is-kept-over": ({ of }) => `${NOTHING} No second opinion objects to ${ON[of]} as it stands, so there is nothing to keep it over. Leave that reason out.`,
+  "no-opinion-was-given": ({ of, reason }) => `No second opinion on ${ON[of]} was given: ${reason} It goes on without one, and the report of the run says so.`,
+  "decision-is-ruled-and-not-closed": ({ decision }) => `Nothing was closed. This question asks for ${decision}, and closing it would rule nothing. Record the ruling on ${decision}.`,
+  "only-an-open-question-is-closed": ({ given, open }) => `Nothing was closed. No question “${given}” is open. ${open.length === 0 ? "None is." : `These are: ${listed(open)}.`}`,
+  "early-approval-leaves-out-what-is-asked-each-time": ({ of }) => `Nothing was asked. The principal is asked about “${of}” each time, when it is there to be seen, so no yes to it is taken in advance. Leave it out.`,
+  "instruction-is-told-to-its-agent": ({ instructions }) => `The orchestrator instructs you, and this binds you:\n${instructions.join("\n")}`,
+  "no-commit-under-unread-instructions": ({ instructions }) => `No commit was made. You had not read these instructions, which bind you:\n${instructions.join("\n")}\nFollow them, then commit again.`,
+
+  // ---- the amending of a plan
+
+  "only-an-approved-plan-is-amended": () => "Nothing was asked. The principal has not approved the plan, so there is none to amend. Put the whole plan to them.",
+  "amendment-changes-the-plan": () => "Nothing was asked. The plan is as the principal approved it. Change the plan first, then put the change.",
+  "amendment-moves-no-limit": ({ raisable, fixed }) => said(
+    "Nothing was asked. The change moves a limit the approved plan states.",
+    ifAny(raisable, (names) => `Put back as approved: ${names}. Ask the principal to raise it instead.`),
+    ifAny(fixed, (names) => `Put back as approved the ceiling of the starts for ${names}. It holds for the whole run, and the plan of the next one may state another.`),
+  ),
+  "fault-was-approved-already": ({ faults }) => `The plan was approved with these faults, and the change does not touch them, so they do not hold it back:\n${faults.join("\n")}`,
 };

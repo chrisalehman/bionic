@@ -302,6 +302,25 @@ describe("setup-offers", () => {
     expect(changesOf({ plugins }, "duplicate:superpowers")).toEqual([program("claude", "plugin", "uninstall", "superpowers@another"), program("claude", "plugin", "uninstall", "superpowers@other")]);
   });
 
+  test("of two copies the one that stays is the one that is switched on, whichever stands first on the list", () => {
+    const copies = (...of: readonly (readonly [catalog: string, enabled: boolean])[]): Partial<Machine> =>
+      ({ plugins: [...OURS.filter(({ id }) => id !== "superpowers@bionic"), ...of.map(([catalog, enabled]) => ({ id: `superpowers@${catalog}`, enabled }))] });
+    const removed = program("claude", "plugin", "uninstall", "superpowers@other");
+    for (const [other, ours, needed] of [
+      [false, true, "done"], [true, false, [program("claude", "plugin", "enable", "superpowers@bionic")]],
+      [true, true, "done"], [false, false, [program("claude", "plugin", "enable", "superpowers@bionic")]],
+    ] as const) {
+      for (const listed of [copies(["other", other], ["bionic", ours]), copies(["bionic", ours], ["other", other])]) {
+        expect([other, ours, changesOf(listed, "duplicate:superpowers"), changesOf(listed, "dependency:superpowers")]).toEqual([other, ours, [removed], needed]);
+      }
+    }
+    // With none of bionic's own among them one that is on serves, and the choice which one goes stays the principal's.
+    for (const listed of [copies(["a", false], ["b", true]), copies(["b", true], ["a", false])]) {
+      expect(states(listed)).toEqual(["duplicate:superpowers copies-of-others-are-not-chosen-between"]);
+    }
+    expect(changesOf(copies(["a", false], ["b", false]), "dependency:superpowers")).toEqual([program("claude", "plugin", "enable", "superpowers@a")]);
+  });
+
   test("each program is installed by the command of where it comes from", () => {
     const missing = (name: string): readonly SetupChange[] | string => changesOf(programs({ [name]: false }), `tool:${name}`);
     const words = (name: string): string => {

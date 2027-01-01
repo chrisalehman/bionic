@@ -31,6 +31,15 @@ const ROLE: { readonly [Kind in "review" | "other"]: (kind: string, roles: reado
   "other": (kind, roles) => `the plan does not say how complex it is, and a task of the kind ${kind} is done by one of these roles: ${listed(roles)}. Add “complexity: standard” or “complexity: complex” to what the task says, or name the role`,
 };
 
+/** Cores are measured to a hundredth at best. */
+const inCores = (cores: number): string => String(Number(cores.toFixed(2)));
+const NO_ROOM: { readonly [Why in Facts["no-agent-work-without-room"]["why"]]: (facts: Facts["no-agent-work-without-room"]) => string } = {
+  "no-room": ({ cores, free, inUse, capacity, promised }) =>
+    `there is no room for it on this machine now. It needs ${inCores(cores)} core${cores === 1 ? "" : "s"}, and ${inCores(free)} free: of ${inCores(capacity)} for work, ${inCores(inUse)} in use and ${inCores(promised)} promised to work that was let in before. Try again once some of the work on this machine is done`,
+  "not-measured": () => "the cores in use could not be read, and then an agent is set to work only where nothing else is at work on this machine. Try again once some of it is done, or once the machine can be measured",
+  "over": () => "its request for room was over before it was answered. Try again",
+};
+
 export const wordings: Wordings<Facts> = {
   "no-start-before-its-waits-are-met": ({ task, tasks, outside, decisions, files, also }) => `bionic: ${task} was not started, because it waits. It may start once all of this is so:\n${[
     ...ifAny(tasks, (names) => `${names} ${has(tasks)} landed, or ${tasks.length === 1 ? "was" : "were"} dropped or, for a review, recorded`),
@@ -46,4 +55,5 @@ export const wordings: Wordings<Facts> = {
     `bionic: no agent was started for ${task}, because a review of ${listed(questions)} is written and not recorded: ${listed(files)}. Record it first. It may leave nothing more to read.`,
   "task-tells-its-role": ({ task, kind, roles }) => `bionic: no agent was started for ${task}, because no role was named and ${ROLE[kind === "review" ? "review" : "other"](kind, roles)}.`,
   "no-correction-before-the-merge": ({ task, merge }) => `bionic: ${task} was not started. Its worktree begins at the merge of the release, and ${MERGE[merge]}.`,
+  "no-agent-work-without-room": (facts) => `bionic: no agent was set to work, because ${NO_ROOM[facts.why](facts)}.`,
 };
