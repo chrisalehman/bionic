@@ -12,6 +12,10 @@ export interface NotWhole {
 }
 /** Told of each file that could not be read whole. Where it throws, nothing is given; where it does not, the rest is read on. */
 export type OnUnread = (one: NotWhole) => void;
+/** For whoever rests on the whole of it, and so can do nothing with a part. */
+export const failsOnUnread: OnUnread = ({ file, found }) => {
+  throw new Error(typeof found === "string" ? `${file} was not read: ${found}` : `${file} is damaged at line ${found.damagedLine}`);
+};
 export const why = (fault: NotRead | NotOwned | Unread): string => ("why" in fault ? fault.why : fault.code);
 
 /** The entries of a record. What could not be read of it is told of; what is sound of it is given. */
