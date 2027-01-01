@@ -1,9 +1,10 @@
-payload/scripts/lib/cmd-class.sh	1133	_cmd_class_awk	ec6a81ab29d7	refuses	
+payload/scripts/lib/cmd-class.sh	1133	_cmd_class_awk	ec6a81ab29d7	refuses	no-rule the commands in a here-document are read, and the text itself is given as known only when it runs; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1453	-	9e9f6a247c73	refuses	
-payload/scripts/lib/cmd-class.sh	1468	-	610ffbf46b9b	refuses	
-payload/scripts/lib/cmd-class.sh	1469	-	9bc5376d77c8	refuses	
-payload/scripts/lib/cmd-class.sh	1471	-	a0d268845645	refuses	
-payload/scripts/lib/cmd-class.sh	1472	-	266042c96074	refuses	
+payload/scripts/lib/cmd-class.sh	1468	-	610ffbf46b9b	refuses	no-rule a defined function is given as a place that is not understood; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1469	-	9bc5376d77c8	refuses	difference 13
+payload/scripts/lib/cmd-class.sh	1470	-	c66b28a49b4f	refuses	no-rule a quote in a variable's other value is given as a place that is not understood; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1471	-	a0d268845645	refuses	difference 13
+payload/scripts/lib/cmd-class.sh	1472	-	266042c96074	refuses	difference 13
 payload/scripts/lib/cmd-class.sh	1526	-	75d31a0aaa6d	refuses	
 payload/scripts/lib/cmd-class.sh	1536	-	205aa1389956	refuses	
 payload/scripts/lib/cmd-class.sh	1542	-	880673e9b0bf	refuses	
@@ -14,8 +15,8 @@ payload/scripts/lib/cmd-class.sh	1554	-	c3ccd573fe0b	refuses
 payload/scripts/lib/cmd-class.sh	1556	-	16b505f7b587	refuses	
 payload/scripts/lib/cmd-class.sh	1558	-	20b03d7cbd2e	refuses	
 payload/scripts/lib/cmd-class.sh	1562	-	c3a4c108f217	refuses	
-payload/scripts/lib/cmd-class.sh	1573	-	e66860f4118c	refuses	
-payload/scripts/lib/cmd-class.sh	1575	-	22cdaea8daef	refuses	
+payload/scripts/lib/cmd-class.sh	1573	-	e66860f4118c	refuses	difference 13
+payload/scripts/lib/cmd-class.sh	1575	-	22cdaea8daef	refuses	no-rule the third text handed on inside another is given as a place that is not understood; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1662	-	742f0f5d19dd	refuses	
 payload/scripts/lib/cmd-class.sh	1663	-	88096724aa97	refuses	
 payload/scripts/lib/cmd-class.sh	1667	-	2082f04be1ee	refuses	
@@ -24,20 +25,20 @@ payload/scripts/lib/cmd-class.sh	1685	-	1840d8bb1928	refuses
 payload/scripts/lib/cmd-class.sh	1686	-	412a0b62edda	refuses	
 payload/scripts/lib/cmd-class.sh	1690	-	aac114e6da02	refuses	
 payload/scripts/lib/cmd-class.sh	1733	-	fb6409268b3f	refuses	
-payload/scripts/lib/cmd-class.sh	1754	-	b6ed87e4cf8e	refuses	
-payload/scripts/lib/cmd-class.sh	1757	-	20e3dd038397	refuses	
+payload/scripts/lib/cmd-class.sh	1754	-	b6ed87e4cf8e	refuses	no-rule the commands in a word are read, and the word is given as known only when it runs; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
+payload/scripts/lib/cmd-class.sh	1757	-	20e3dd038397	refuses	difference 13
 payload/scripts/lib/cmd-class.sh	1771	-	2a463208e408	refuses	
-payload/scripts/lib/cmd-class.sh	1777	-	f2f491540a38	refuses	
-payload/scripts/lib/cmd-class.sh	1789	-	eb1cd16a13f3	refuses	
+payload/scripts/lib/cmd-class.sh	1777	-	f2f491540a38	refuses	difference 13
+payload/scripts/lib/cmd-class.sh	1789	-	eb1cd16a13f3	refuses	no-rule a time that is no number is given as the program, which is then known only when it runs; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1795	-	25904cbfe326	refuses	
 payload/scripts/lib/cmd-class.sh	1797	-	06a987d6ef32	refuses	
 payload/scripts/lib/cmd-class.sh	1820	-	af07c4dc9029	refuses	
 payload/scripts/lib/cmd-class.sh	1828	-	941b36c0e8cd	refuses	
 payload/scripts/lib/cmd-class.sh	1831	-	4b6e80382874	refuses	
 payload/scripts/lib/cmd-class.sh	1832	-	43ae84872e7c	refuses	
-payload/scripts/lib/cmd-class.sh	1839	-	78fb8bed4de0	refuses	
+payload/scripts/lib/cmd-class.sh	1839	-	78fb8bed4de0	refuses	difference 13
 payload/scripts/lib/cmd-class.sh	1840	-	9b640f2919d9	refuses	
-payload/scripts/lib/cmd-class.sh	1841	-	a3ef83d0a531	refuses	
+payload/scripts/lib/cmd-class.sh	1841	-	a3ef83d0a531	refuses	no-rule the words xargs adds are given as known only when it runs; the reader gives the doubt as a value and refuses nothing; what a doubt means is the permission rule's to say
 payload/scripts/lib/cmd-class.sh	1843	-	166e90556c03	refuses	
 payload/scripts/lib/cmd-class.sh	1845	-	e93bbd70dfbe	refuses	
 payload/scripts/lib/git-argv.sh	843	-	9184c65c5843	refuses	
