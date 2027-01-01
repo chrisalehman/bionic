@@ -1,10 +1,13 @@
 // The rules on what has been shown: evidence and what it proves, a criterion with its test and its state, walks, reviews with their
 // findings and causes, and what a test run showed.
 import type { Id } from "../../core/ids.ts";
-import { chooses, refuses } from "../../core/rule.ts";
+import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import { criterionState, isSameTest, type NamedTest, testInForce } from "./criterion.ts";
 import { figureIn, isSameTarget, isTargetAlone, meets, targetIn } from "./figures.ts";
+import {
+  type EndOfShellCall, FAILING_COMMAND, headState, type HeadState, type MadeTestRun, type NamedTestRun, resultOf, showsAFailure, testRunAt, testRunEvidence,
+} from "./test-runs.ts";
 import type { Criterion, CriterionState, EvidenceName, TestTier } from "./types.ts";
 
 // ---- the file that is given as evidence
@@ -511,6 +514,106 @@ const testThatTakesItsPlaceWasSeenToFail = refuses({
     failed === null || failed.shows === "the-failure" ? null : { file, line, log: failed.log, title: (is === "cut" ? caughtBy : test)?.title ?? "", shows: failed.shows },
 });
 
+// ---- what a test run showed
+
+const resultOfATestRun = chooses({
+  name: "result-of-a-test-run",
+  decides: "A test run passed only where the harness reports a completed call in the foreground, and failed only where the command ended by itself with a failing exit code. Any other report is of no result.",
+  appliesTo: "tool-call-ended",
+  decide: (end: EndOfShellCall) => resultOf(end),
+});
+
+const callThatShowsAFailure = chooses({
+  name: "call-that-shows-a-failure",
+  decides: "The shell of a session has shown that it reports a failure once a command of any kind was reported to end by itself with an exit code from 1 to 127.",
+  appliesTo: "shell-command-failed",
+  decide: (end: EndOfShellCall) => showsAFailure(end),
+});
+
+const evidenceOfATestRun = chooses({
+  name: "evidence-of-a-test-run",
+  decides: "A test run is evidence of the commit it was made at: that it fails, by the harness's report alone; that it passes, only in a session whose shell has shown that it reports a failure.",
+  appliesTo: "tool",
+  decide: ({ run, shown }: MadeTestRun) => testRunEvidence(run, shown),
+});
+
+const testRunOfACommit = chooses({
+  name: "test-run-of-a-commit",
+  decides: "What rests on a test run rests on one made at that very commit, by the exact command a tool named, under the configuration as it is approved now. The newest that showed something counts.",
+  appliesTo: "tool",
+  decide: ({ named, commit, made }: { readonly named: NamedTestRun; readonly commit: Id<"commit">; readonly made: readonly MadeTestRun[] }) => testRunAt(named, commit, made),
+});
+
+const stateOfAHead = chooses({
+  name: "state-of-a-head",
+  decides: "Whether the head of a branch passes its tests: by the newest full test run of a commit in it, for as long as no code was changed since. A failure stands until a later run passes or the principal releases over it.",
+  appliesTo: "tool",
+  decide: headState,
+});
+
+/** The commit the run was made at, and empty where that was not read. */
+const madeAt = ({ run }: MadeTestRun): string => run.intended.state?.commit ?? "";
+
+const testRunRanToItsEnd = tells({
+  name: "test-run-ran-to-its-end",
+  decides: "A test run that was not reported to end by itself in the foreground is evidence of nothing.",
+  appliesTo: "tool-call-ended",
+  decide: (made: MadeTestRun): { readonly commit: string } | null => {
+    const evidence = testRunEvidence(made.run, made.shown);
+    return evidence.shows === "nothing" && evidence.why === "not-reported" ? { commit: madeAt(made) } : null;
+  },
+});
+
+const testRunIsOfCommittedCode = tells({
+  name: "test-run-is-of-committed-code",
+  decides: "A test run is evidence only where the worktree held no uncommitted change before it and after it, an untracked file among them, and stood at one commit throughout.",
+  appliesTo: "tool-call-ended",
+  decide: (made: MadeTestRun) => {
+    const evidence = testRunEvidence(made.run, made.shown);
+    if (evidence.shows !== "nothing") return null;
+    const { why } = evidence;
+    return why === "state-not-read" || why === "uncommitted-change" || why === "other-commit" ? { commit: madeAt(made), found: why } : null;
+  },
+});
+
+const passingTestRunNeedsAShownFailure = tells({
+  name: "passing-test-run-needs-a-shown-failure",
+  decides: "A test run that passed counts only in a session whose shell has shown that it reports a failure, before the run or after it.",
+  appliesTo: "tool-call-ended",
+  decide: (made: MadeTestRun): { readonly commit: string; readonly type: string; readonly shell: "not-shown" | "loses-a-failure" } | null => {
+    const evidence = testRunEvidence(made.run, made.shown);
+    if (evidence.shows !== "nothing" || (evidence.why !== "no-shown-failure" && evidence.why !== "failing-command-passed")) return null;
+    return { commit: madeAt(made), type: FAILING_COMMAND, shell: evidence.why === "no-shown-failure" ? "not-shown" : "loses-a-failure" };
+  },
+});
+
+/** A head, and where it stands by the full test runs made so far. */
+export interface TestedHead {
+  readonly head: Id<"commit">;
+  readonly state: HeadState;
+}
+type HeadFacts = {
+  readonly head: string;
+  readonly why: Exclude<HeadState["is"], "passed" | "released-over">;
+  /** The commit the full test run was made at. Empty where there was none. */
+  readonly ran: string;
+  /** The first commit after it that changes code. Empty where none is known. */
+  readonly changed: string;
+};
+
+/** A failure is gone over by the principal's word, which `state` holds, so there is no override beside it. */
+const headPassesItsFullTestRun = refuses({
+  name: "head-passes-its-full-test-run",
+  decides: "A version is released only where a full test run passed at its commit, or at an earlier one of the branch since which no code was changed, or where the principal releases over the failure.",
+  appliesTo: "tool",
+  override: "never",
+  measuredAfresh: [],
+  decide: ({ head, state }: TestedHead): HeadFacts | null => {
+    if (state.is === "passed" || state.is === "released-over") return null;
+    return { head, why: state.is, ran: "run" in state ? state.run.commit : "", changed: state.is === "changed-since" ? state.changed : "" };
+  },
+});
+
 export const rules = [
   evidenceFileIsNoLink, evidenceFileIsThere, evidenceFileStandsInARecordFolder, releaseCheckEvidenceComesFromItsRun,
   workingBranchHasACommit, evidenceIsOfTheWorkingBranch, evidenceIsOfTheCommitItIsGivenFor, evidenceIsOfCommittedWork, evidenceSaysThatItPassed,
@@ -521,4 +624,6 @@ export const rules = [
   testInForceOfACriterion, stateOfACriterion,
   walkRecordHasItsForm, walkKeepsWhatItShowed,
   cutTestNamesWhatTakesItsPlace, testThatTakesItsPlaceWasSeenToFail,
+  resultOfATestRun, callThatShowsAFailure, evidenceOfATestRun, testRunOfACommit, stateOfAHead,
+  testRunRanToItsEnd, testRunIsOfCommittedCode, passingTestRunNeedsAShownFailure, headPassesItsFullTestRun,
 ] as const;

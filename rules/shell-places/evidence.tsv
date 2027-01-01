@@ -35,8 +35,8 @@ hooks/poker/proof.sh	324	walk_settle	ac4693ee2b8c	refuses	walk-keeps-what-it-sho
 hooks/poker/proof.sh	344	walk_register	d47006399094	refuses	no-rule The line of the shell's log could not hold the character; an entry of the record holds any text.
 hooks/poker/proof.sh	351	walk_append	e601583fdcab	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/proof.sh	550	over_only	84ff68fa7cbf	refuses	
-hooks/poker/proof.sh	782	poker_verb_measure_again	a1cdda437a89	refuses	
-hooks/poker/proof.sh	784	poker_verb_measure_again	a43116cb77ac	refuses	
+hooks/poker/proof.sh	782	poker_verb_measure_again	a1cdda437a89	refuses	difference 12
+hooks/poker/proof.sh	784	poker_verb_measure_again	a43116cb77ac	refuses	no-rule It hands on what another place says, and that place has the rule.
 hooks/poker/proof.sh	936	pf_append	6c1c6ce38b48	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/proof.sh	943	poker_verb_proof_add	4ec8840476cf	refuses	difference 12
 hooks/poker/proof.sh	958	poker_verb_proof_add	b04fdfe3b9fc	refuses	earlier-failure-follows-a-full-test-run
@@ -59,7 +59,7 @@ hooks/poker/proof.sh	1064	poker_verb_proof_add	344b92a16139	refuses
 hooks/poker/proof.sh	1065	poker_verb_proof_add	c07b88f7fb9d	refuses	
 hooks/poker/proof.sh	1069	poker_verb_proof_add	02b778c1b848	refuses	
 hooks/poker/proof.sh	1080	poker_verb_proof_add	af8c40d4902f	refuses	no-rule The line of the shell's log could not hold the character; an entry of the record holds any text.
-hooks/poker/proof.sh	1084	poker_verb_proof_add	45fcd8dda9f8	refuses	
+hooks/poker/proof.sh	1084	poker_verb_proof_add	45fcd8dda9f8	refuses	no-rule The line of the shell's log could not hold the character; an entry of the record holds any text.
 hooks/poker/proof.sh	1095	poker_verb_proof_add	59e19dfc8c86	refuses	evidence-file-is-no-link
 hooks/poker/proof.sh	1102	poker_verb_proof_add	6fe1ffee824d	refuses	evidence-file-is-there
 hooks/poker/proof.sh	1108	poker_verb_proof_add	cefa220c0331	refuses	evidence-file-stands-in-a-record-folder
@@ -77,8 +77,8 @@ hooks/poker/proof.sh	1265	poker_verb_proof_add	4d3c8a93db01	refuses	working-bran
 hooks/poker/proof.sh	1273	poker_verb_proof_add	7db99329dd73	refuses	working-branch-has-a-commit
 hooks/poker/proof.sh	1278	poker_verb_proof_add	b782b037f54a	refuses	difference 12
 hooks/poker/proof.sh	1280	poker_verb_proof_add	9e7be80ea68b	refuses	no-rule It hands on what another place says, and that place has the rule.
-hooks/poker/proof.sh	1300	poker_verb_proof_add	fd47940f7d6c	refuses	
-hooks/poker/proof.sh	1318	poker_verb_proof_add	4b65b76db49b	refuses	
+hooks/poker/proof.sh	1300	poker_verb_proof_add	fd47940f7d6c	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/proof.sh	1318	poker_verb_proof_add	4b65b76db49b	refuses	difference 19
 hooks/poker/proof.sh	1323	poker_verb_proof_add	2a5c040da185	refuses	no-rule It hands on what another place says, and that place has the rule.
 hooks/poker/proof.sh	1332	poker_verb_proof_add	ca13abf5a23d	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/proof.sh	1338	poker_verb_proof_add	9466c6235aed	refuses	
@@ -156,7 +156,7 @@ hooks/session-poker.sh	353	-	22a3e1871b33	refuses
 hooks/session-poker.sh	580	-	f606337167d3	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	580	-	d82295c0979e	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	581	-	d82295c0979e	refuses	reason-is-given
-hooks/session-poker.sh	584	-	98631f365c80	refuses	
+hooks/session-poker.sh	584	-	98631f365c80	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	594	-	85a4e090ed4c	refuses	
 hooks/session-poker.sh	632	-	f1fd0638378c	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	633	-	f790f751f7f8	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
@@ -280,7 +280,7 @@ payload/scripts/lib/proof.sh	843	fix_cost_said	db2d862a76b5	refuses
 payload/scripts/lib/proof.sh	889	finding_ruled	daab08254ca8	refuses	
 payload/scripts/lib/proof.sh	1182	proof_attested	f1d04cd12e8c	refuses	working-branch-has-a-commit
 payload/scripts/lib/proof.sh	1189	proof_attested	ec1fa4c0df11	refuses	difference 19
-payload/scripts/lib/proof.sh	1192	proof_attested	4b2495d0f5b7	refuses	
+payload/scripts/lib/proof.sh	1192	proof_attested	4b2495d0f5b7	refuses	test-run-of-a-commit
 payload/scripts/lib/proof.sh	1206	proof_attested	2e72d077b69e	refuses	evidence-is-of-the-commit-it-is-given-for
 payload/scripts/lib/proof.sh	1220	proof_attested	9d10a6d83d74	refuses	evidence-says-that-it-passed
 payload/scripts/lib/proof.sh	1224	proof_attested	8f36cad9b362	refuses	difference 19
@@ -302,58 +302,58 @@ payload/scripts/lib/proof.sh	1285	proof_attested	7d5ce6296e44	refuses
 payload/scripts/lib/proof.sh	1286	proof_attested	cc0b3dc56d6a	refuses	evidence-is-of-the-commit-it-is-given-for
 payload/scripts/lib/proof.sh	1292	_proof_read_elsewhere	5787be095bb5	refuses	evidence-is-of-the-commit-it-is-given-for
 payload/scripts/lib/proof.sh	1296	_proof_read_dirty	b46b9273e98a	refuses	evidence-is-of-committed-work
-payload/scripts/lib/proof.sh	1424	_proof_floor_log	3cf0c21e597f	refuses	
-payload/scripts/lib/proof.sh	1425	_proof_floor_log	2e72d077b69e	refuses	
-payload/scripts/lib/proof.sh	1426	_proof_floor_log	db5d1675e283	refuses	
-payload/scripts/lib/proof.sh	1429	_proof_floor_log	d35ce4e61d94	refuses	
-payload/scripts/lib/proof.sh	1432	_proof_floor_log	e44e14fe0b2c	refuses	
-payload/scripts/lib/proof.sh	1436	_proof_floor_log	2563f66f7f2d	refuses	
-payload/scripts/lib/proof.sh	1439	_proof_floor_log	2c2a4a4b9d82	refuses	
-payload/scripts/lib/proof.sh	1446	_proof_floor_log	d34ed5eb9aad	refuses	
-payload/scripts/lib/proof.sh	1450	_proof_floor_log	8131ee3c55e3	refuses	
-payload/scripts/lib/proof.sh	1489	_proof_floor_match	47c5955c467b	refuses	
-payload/scripts/lib/proof.sh	1495	_proof_floor_match	5fa9caf592de	refuses	
-payload/scripts/lib/proof.sh	1495	_proof_floor_match	647b52a05cde	refuses	
-payload/scripts/lib/proof.sh	1517	_proof_floor_match	5846ca05318c	refuses	
-payload/scripts/lib/proof.sh	1521	_proof_floor_match	a13c31c0e0ee	refuses	
-payload/scripts/lib/proof.sh	2238	proof_floor_absent	f49cdf3d4623	refuses	
-payload/scripts/lib/proof.sh	2414	proof_head	1625955602a0	refuses	
-payload/scripts/lib/proof.sh	2417	proof_head	8a26142866c3	refuses	
-payload/scripts/lib/proof.sh	2417	proof_head	647b52a05cde	refuses	
-payload/scripts/lib/proof.sh	2440	proof_head_state	69bcfc44d7ab	refuses	
-payload/scripts/lib/proof.sh	2443	proof_head_state	80106cd1ef25	refuses	
-payload/scripts/lib/proof.sh	2458	_proof_head_judged	07fb580d2a4f	refuses	
-payload/scripts/lib/proof.sh	2640	release_grounds	05c35391a59f	refuses	
-payload/scripts/lib/proof.sh	2643	release_grounds	e8a5a7264ca9	refuses	
-payload/scripts/lib/proof.sh	2644	release_grounds	31cf4b71a0b6	refuses	
+payload/scripts/lib/proof.sh	1424	_proof_floor_log	3cf0c21e597f	refuses	difference 19
+payload/scripts/lib/proof.sh	1425	_proof_floor_log	2e72d077b69e	refuses	difference 19
+payload/scripts/lib/proof.sh	1426	_proof_floor_log	db5d1675e283	refuses	difference 19
+payload/scripts/lib/proof.sh	1429	_proof_floor_log	d35ce4e61d94	refuses	test-run-is-of-committed-code
+payload/scripts/lib/proof.sh	1432	_proof_floor_log	e44e14fe0b2c	refuses	test-run-ran-to-its-end
+payload/scripts/lib/proof.sh	1436	_proof_floor_log	2563f66f7f2d	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	1439	_proof_floor_log	2c2a4a4b9d82	refuses	difference 19
+payload/scripts/lib/proof.sh	1446	_proof_floor_log	d34ed5eb9aad	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	1450	_proof_floor_log	8131ee3c55e3	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	1489	_proof_floor_match	47c5955c467b	refuses	difference 19
+payload/scripts/lib/proof.sh	1495	_proof_floor_match	5fa9caf592de	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/proof.sh	1495	_proof_floor_match	647b52a05cde	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/proof.sh	1517	_proof_floor_match	5846ca05318c	refuses	difference 19
+payload/scripts/lib/proof.sh	1521	_proof_floor_match	a13c31c0e0ee	refuses	difference 19
+payload/scripts/lib/proof.sh	2238	proof_floor_absent	f49cdf3d4623	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	2414	proof_head	1625955602a0	refuses	no-rule No tool hands in a plan to be judged: the run names its plan, and the reading of a plan has rules of its own.
+payload/scripts/lib/proof.sh	2417	proof_head	8a26142866c3	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/proof.sh	2417	proof_head	647b52a05cde	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/proof.sh	2440	proof_head_state	69bcfc44d7ab	refuses	no-rule No tool hands in a plan to be judged: the run names its plan, and the reading of a plan has rules of its own.
+payload/scripts/lib/proof.sh	2443	proof_head_state	80106cd1ef25	refuses	working-branch-has-a-commit
+payload/scripts/lib/proof.sh	2458	_proof_head_judged	07fb580d2a4f	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	2640	release_grounds	05c35391a59f	refuses	difference 12
+payload/scripts/lib/proof.sh	2643	release_grounds	e8a5a7264ca9	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	2644	release_grounds	31cf4b71a0b6	refuses	head-passes-its-full-test-run
 payload/scripts/lib/proof.sh	2655	release_grounds	80281982d241	refuses	
 payload/scripts/lib/proof.sh	2675	release_grounds	75c9a6b8eebb	refuses	
 payload/scripts/lib/proof.sh	2681	release_grounds	a3d06f70d59c	refuses	
 payload/scripts/lib/proof.sh	2682	release_grounds	caecfe2a31b2	refuses	
 payload/scripts/lib/proof.sh	2683	release_grounds	6db3682f3052	refuses	
-payload/scripts/lib/proof.sh	2698	proof_unproven	988f5a29ee01	refuses	
-payload/scripts/lib/proof.sh	2698	proof_unproven	e8055ef20741	refuses	
-payload/scripts/lib/proof.sh	2701	proof_unproven	acc603d76f75	refuses	
-payload/scripts/lib/proof.sh	2702	proof_unproven	e8a2c439fbc6	refuses	
+payload/scripts/lib/proof.sh	2698	proof_unproven	988f5a29ee01	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/proof.sh	2698	proof_unproven	e8055ef20741	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/proof.sh	2701	proof_unproven	acc603d76f75	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	2702	proof_unproven	e8a2c439fbc6	refuses	head-passes-its-full-test-run
 payload/scripts/lib/proof.sh	2707	proof_unproven	04a700819ea3	refuses	
-payload/scripts/lib/proof.sh	2713	_proof_follow_words	8a1d9cd6ea4f	refuses	
-payload/scripts/lib/proof.sh	2717	_proof_follow_words	c4e2d67303d8	refuses	
-payload/scripts/lib/proof.sh	2718	_proof_follow_words	cc621e96d5fa	refuses	
-payload/scripts/lib/proof.sh	2719	_proof_follow_words	71335330484d	refuses	
-payload/scripts/lib/proof.sh	2724	proof_owed_needs	1681284621c9	refuses	
-payload/scripts/lib/proof.sh	2734	_proof_past_f	83593f424615	refuses	
-payload/scripts/lib/proof.sh	2785	_proof_past_f_awk	3000e0b1ccd3	refuses	
-payload/scripts/lib/proof.sh	2996	_facts_state_judge	deafad44230e	refuses	
+payload/scripts/lib/proof.sh	2713	_proof_follow_words	8a1d9cd6ea4f	refuses	difference 12
+payload/scripts/lib/proof.sh	2717	_proof_follow_words	c4e2d67303d8	refuses	difference 19
+payload/scripts/lib/proof.sh	2718	_proof_follow_words	cc621e96d5fa	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	2719	_proof_follow_words	71335330484d	refuses	difference 19
+payload/scripts/lib/proof.sh	2724	proof_owed_needs	1681284621c9	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	2734	_proof_past_f	83593f424615	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	2785	_proof_past_f_awk	3000e0b1ccd3	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	2996	_facts_state_judge	deafad44230e	refuses	no-rule No tool hands in a plan to be judged: the run names its plan, and the reading of a plan has rules of its own.
 payload/scripts/lib/proof.sh	3004	_facts_state_judge	0ec34f72cc04	refuses	
-payload/scripts/lib/proof.sh	3009	_facts_state_judge	59efaa32fddf	refuses	
+payload/scripts/lib/proof.sh	3009	_facts_state_judge	59efaa32fddf	refuses	working-branch-has-a-commit
 payload/scripts/lib/proof.sh	3016	_facts_state_judge	9a949f6c1e5b	refuses	
 payload/scripts/lib/proof.sh	3017	_facts_state_judge	951232e7b53f	refuses	
 payload/scripts/lib/proof.sh	3018	_facts_state_judge	f5109f1e8fea	refuses	
-payload/scripts/lib/proof.sh	3139	_facts_unproved	8d0604a9e6cb	refuses	
-payload/scripts/lib/proof.sh	3139	_facts_unproved	f6c6eb7ef5d5	refuses	
-payload/scripts/lib/proof.sh	3152	_facts_unread	1b6e4df42c4d	refuses	
-payload/scripts/lib/proof.sh	3152	_facts_unread	5463633cbf88	refuses	
-payload/scripts/lib/proof.sh	3178	_facts_debt	34f9905d8d81	refuses	
+payload/scripts/lib/proof.sh	3139	_facts_unproved	8d0604a9e6cb	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	3139	_facts_unproved	f6c6eb7ef5d5	refuses	head-passes-its-full-test-run
+payload/scripts/lib/proof.sh	3152	_facts_unread	1b6e4df42c4d	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/proof.sh	3152	_facts_unread	5463633cbf88	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/proof.sh	3178	_facts_debt	34f9905d8d81	refuses	no-rule An entry of the record cannot lack its time, so no result is without a moment.
 payload/scripts/lib/proof.sh	3355	facts_cover	6ea6181b3cb0	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 payload/scripts/lib/proof.sh	3359	facts_cover	b467534a247a	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 payload/scripts/lib/proof.sh	3363	facts_cover	cdc4b65571f7	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.

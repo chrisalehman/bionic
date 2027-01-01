@@ -1,6 +1,8 @@
 // What a listed event may hand to its handler, each thing under one name and in bionic's own terms. The adapter reads every one of
 // them from what the harness sent, so no name of the harness's stands here.
-import type { AgentStartCall, Call, FileWriteCall, RawText, ShellCommandCall, SkillStartCall, TaskStopCall } from "../core/calls.ts";
+import type {
+  AgentStartCall, Call, FailedShellCommand, FileWriteCall, RawText, ShellCommandCall, ShellReport, SkillStartCall, TaskStopCall,
+} from "../core/calls.ts";
 import type { AgentId, SessionId, ToolCallId } from "../core/ids.ts";
 
 /** A call of one of bionic's own tools. */
@@ -11,12 +13,6 @@ export interface BionicToolCall {
   readonly arguments: Readonly<Record<string, unknown>>;
 }
 
-/**
- * What the harness reported of a shell call that did not fail. A call that is still running, or was cut off, is not completed. A report
- * in a form the adapter does not know is a value of its own, so that nobody takes it for a completed call.
- */
-export type ShellReport = "completed" | "not-completed" | "unknown";
-
 /** A tool call that ended without a failure. */
 export type EndedCall =
   | { readonly of: "shell-command"; readonly call: ShellCommandCall; readonly report: ShellReport }
@@ -25,13 +21,6 @@ export type EndedCall =
   /** `agent` is the one that was started, and null where the report names none. */
   | { readonly of: "agent-start"; readonly call: AgentStartCall; readonly agent: AgentId | null }
   | { readonly of: "other" };
-
-export interface FailedShellCommand {
-  /** It was cut off, and did not end by itself. */
-  readonly interrupted: boolean;
-  /** Null where the report gives none in the form the harness promises. */
-  readonly exitCode: number | null;
-}
 
 /** What the harness is about to ask the principal to permit. */
 export type Requested =
