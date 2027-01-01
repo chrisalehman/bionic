@@ -1,0 +1,8 @@
+# The helpers for text: each function the files of this folder give out, its file, and the need of bionic it serves, with a tab between. The width of a text is the runtime's own, so it stands in the one file that may name Bun, and what lays out a report is handed it. A helper is written for such a need and named for it; none stands here for what another program does to a text.
+digestOf	digest.ts	An approval binds to the bytes of the document it was given for, and the kept copy of that document is named by them.
+digestOfValue	digest.ts	An override opens one refusal of one action: its key holds the action and the facts of the refusal, which are values and no document.
+byBytes	order.ts	A list bionic keeps or shows is in the same order on every machine, whatever language the machine speaks.
+jsonLine	json.ts	An entry of a record is added as one whole line that begins with its format and version.
+jsonFile	json.ts	A kept file of one value, such as the settings, can be read by a person who opens it.
+columnsOf	../../system/bun.ts	The tables of the status report and of the doctor's report line up on a terminal, where a mark or a letter may take two columns.
+parseSpan	span.ts	A person or a brief writes a duration or a cadence in words, and the monitor counts in seconds.
