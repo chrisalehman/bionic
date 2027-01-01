@@ -104,7 +104,7 @@ Three operator commands carry the fact-discharged paths: `bash <plugin-root>/hoo
 **When a test runs.** An agent runs the single test files it needs, through the door, never the whole suite. Before you say ready, search the tests for each name renamed or removed and run the files holding one. A merge runs the quick checks and no test file. The follower runs the whole suite on the newest version with no result, in a scratch tree. By Step 0's `regression:`, ten merges unless set, the whole suite runs alone on a quiet machine: at <N> unproven merges no new task starts until it has run; sooner, when no agent that writes to this run is open and no task can start. No agent is started while a whole run is due or running: one refused waits and looks for no other way to start. When a file fails, the follower names a fix owed, with the merge it began at if found; nothing is reverted and no task returned. A `# timed` file runs alone, once, on the version to be released, by the follower. Only a version a whole run proved ships, and no word of the person's answers it.
 <!-- WHEN-TESTS-RUN-END -->
 
-**No store in a suite.** The runner hands every suite an environment with no gate store: `tests/run.sh` strips `BIONIC_GATE_DIR` from each worker's suite process, and a runner exports none itself. A suite that needs a store makes its own fixture.
+**No store in a suite.** bionic starts no test run, so it hands a suite no environment and no store. A suite that needs a store makes its own fixture.
 
 <!-- BRIEF-SCAFFOLD-BEGIN -->
 ### Scaffold

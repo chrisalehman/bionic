@@ -2,47 +2,47 @@
 
 ### Step 3 — Plan shape
 
-A plan holds only what a person wrote: its header, `## Goal`, `## Tasks`, and one `## T<n> — <title>` section per row for its research and rulings, which the brief renders. It holds no state, matrix or handoff section, and its rows are the nine cells `operational-rules.md` gives; the write hook refuses either, and a header key the log now holds. The step, each row's state and the delivery are in the run's log: `bash <plugin-root>/scripts/reader.sh <plan> step`, or `status <id>`. Advance with `session-poker.sh current <N>`: judged as a commit at `<N>` would be.
+A plan holds only what a person wrote: its header, `## Goal`, `## Tasks`, and one `## T<n> — <title>` section per task for its research and rulings, which the brief renders. It holds no state, matrix or handoff section, and its rows are the nine cells `operational-rules.md` gives; the write guardrail refuses either, and a header key the record now holds. The step, each task's state and the delivery are in the run's record: `mcp__plugin_bionic_core__run_show`, or `mcp__plugin_bionic_core__task_show {"task": "<id>"}`. Advance with `mcp__plugin_bionic_core__run_advance {"steps": [<N>]}`: judged as a commit at `<N>` would be.
 
-Its criteria are read in the spec, unless it holds its own table; a row's `serves` names those it proves.
+Its criteria are read in the design, unless it holds its own table; a task's `serves` names those it proves.
 
 <!-- INJECT: plan-edit -->
 
-**Task-scale variant.** Requirements go under `## Requirements`, each a `### REQ-<n> — <title>` heading with a `provenance:` line. The register is the one `## Tasks` table; the reviews its rigor deals (review proofs, or a waiver) are owed from Step 6. Its frontmatter names `base-sha:` (`git rev-parse HEAD` at the start), without which the first review is refused, and `working-branch:`, without which `proof-add`, `waive` and `current 8` refuse.
+**Task-scale variant.** Requirements go under `## Requirements`, each a `### REQ-<n> — <title>` heading with a `provenance:` line. The register is the one `## Tasks` table; the reviews its rigor deals (review evidence, or a waiver) are owed from Step 6. Its frontmatter names `base-sha:` (`git rev-parse HEAD` at the start), without which the first review is refused, and `working-branch:`, without which `mcp__plugin_bionic_core__evidence_add`, `mcp__plugin_bionic_core__criterion_waive` and `mcp__plugin_bionic_core__run_advance {"steps": [8]}` refuse.
 
 **A `## Tasks` cell opens on its title,** then a period and the detail.
 
-**A row's tree is an event.** `spawn-worktree.sh create --for <name>` records it. A commit from it is judged by that row — its step at wave scale, its task arms at task scale — never by the run's step, and a row ahead of the run is refused.
+**A task's worktree is a log entry.** `mcp__plugin_bionic_core__worktree_create {"base": "<commit>", "branch": "<branch>", "agent": "<name>"}` records it. A commit from it is judged by that task — its step at wave scale, its task arms at task scale — never by the run's step, and a task ahead of the run is refused.
 
-A build, test or correction row's section holds `reuse: searched '<pattern>' in <paths> · reused <site>`, or ending
-`none fits: <why>`; without it the put and the dispatch refuse.
+A build, test or correction task's section holds `reuse: searched '<pattern>' in <paths> · reused <site>`, or ending
+`none fits: <why>`; without it the put and the agent start refuse.
 
-`## Assumptions` points to `record/<wave>/assumptions.md` — from Step 1's "Not Doing" and spec ambiguities; Step 4 appends there before each commit.
+`## Assumptions` points to `record/<wave>/assumptions.md` — from Step 1's "Not Doing" and design ambiguities; Step 4 appends there before each commit.
 
-Tag every Step-4 task `complexity: standard | complex`; when uncertain, `complex`. On a build or test row `complex` is senior-implementor, `standard` implementor.
+Tag every Step-4 task `complexity: standard | complex`; when uncertain, `complex`. On a build or test task `complex` is senior-implementor, `standard` implementor.
 
-**Plan for width.** Split a task on the longest chain where it can be. A file that cannot be merged (`!` in `Files`) gets a short first task. A row names another in
-`deps` only where it reads what that row writes. A row waiting on one it shares a file with says why in its cell,
+**Plan for width.** Split a task on the longest chain where it can be. A file that cannot be merged (`!` in `Files`) gets a short first task. A task names another in
+`deps` only where it reads what that task writes. A task waiting on one it shares a file with says why in its cell,
 ` · waits-row: <what it needs>`, a read or a ruling and never caution; without it the put refuses the plan.
-No row is planned for a whole run: the follower runs it (`dispatch.md`).
-**A walk is a `walk` row;** at `walk: required` the put refuses a plan with none.
+No task is planned for a full test run: the orchestrator types it (`dispatch.md`).
+**A walk is a `walk` task;** at `walk: required` the put refuses a plan with none.
 
-**Step 3 approves the plan and the matrix only.** Run `session-poker.sh put plan`.
+**Step 3 approves the plan and the matrix only.** Run `mcp__plugin_bionic_core__approval_request {"name": "plan"}`.
 
 <!-- INJECT: approval-facts -->
 
 What could change their mind: the chain's length, a size past its rule, the fix forecast, a task they do
 not see.
 
-**The gate is the person's approval alone**: on their yes, `session-poker.sh approve plan` records it; until then no commit at Step 4 or later and no writer dispatch is admitted.
+**The gate is the principal's approval alone**: on their yes, `mcp__plugin_bionic_core__approval_record {"name": "plan"}` records it; until then no commit at Step 4 or later and no writing agent start is admitted.
 
-**An approved plan is amended**: `session-poker.sh plan-amend --why '<reason>'` asks an edit, `approve plan` keeps it; who
+**An approved plan is amended**: `mcp__plugin_bionic_core__approval_request {"name": "plan", "amend": true, "why": "<reason>"}` asks an edit, `mcp__plugin_bionic_core__approval_record {"name": "plan"}` keeps it; who
 raises an allowance: `decision`, "Whose call it is". An own task is reported, not amended
 in, drawing on `overrun-<budget>:`, sized for `fix-forecast:`.
 
-Before the first dispatch, build the task list: one `<step>/<n>: <title>` entry per `## Tasks` row, then one `<step>: <desc>` per remaining step.
+Before the first agent start, build the task list: one `<step>/<n>: <title>` entry per `## Tasks` row, then one `<step>: <desc>` per remaining step.
 
-The put refuses a plan whose header states no `fix-forecast: <n>`, and one whose tests' net is above both 0 and the program's with no header line `tests-growth-reason: <why>`. The code's net is set against the room the release check adds to its ceiling: `approve size-room --to <n>` for a row waiting on `approval:size-room`.
+The put refuses a plan whose header states no `fix-forecast: <n>`, and one whose tests' net is above both 0 and the program's with no header line `tests-growth-reason: <why>`. The code's net is set against the room the release check adds to its ceiling: `mcp__plugin_bionic_core__approval_raise {"allowance": "landing-size", "to": <n>}` for a task waiting on `approval:size-room`.
 
-**Wave shape locks at approval, and changes only by re-plan**, on a finding, a red test, an approved scope change, a task overrunning its size, a report naming follow-up work. A row is changed by an edit, and added by one: every cell its header carries, a review row's task cell ending ` · questions: <q>[,<q>]` when it owes fewer than its rigor deals, its deps the rows it follows, a born row's ` · born: review` or ` · born: regression`; then `session-poker.sh task-add <id>` records its birth (`--born <record>#<n>`, `--born regression:<name>`, the test's name as written); a row added after the approval, or born of anything but a regression, first states a `cause:` line in its section, and a fix row `changes:`, the shared functions whose meaning it changes or `none`, and `follows: <row>` when it answers an earlier fix. A pending row no longer owed is dropped by `session-poker.sh task-add <id> --drop`; neither writes the plan. A refused birth leaves the row unborn, the person's to remove. Any other discovery is a W+1 candidate; one that makes the wave impossible surfaces a Wake Note and halts.
+**Wave shape locks at approval, and changes only by re-plan**, on a finding, a red test, an approved scope change, a task overrunning its size, a report naming follow-up work. A task is changed by an edit, and added by one: every cell its header carries, a review task's task cell ending ` · questions: <q>[,<q>]` when it owes fewer than its rigor deals, its deps the tasks it follows, a born task's ` · born: review` or ` · born: regression`; then `mcp__plugin_bionic_core__task_add {"task": "<id>"}` registers it (with `"fixes": ["<record>#<n>"]`, or `"regression": "<name>"`, the test's name as written); a task added after the approval, or born of anything but a regression, first states a `cause:` line in its section, and a fix task `changes:`, the shared functions whose meaning it changes or `none`, and `follows: <row>` when it answers an earlier fix. A pending task no longer owed is dropped by `mcp__plugin_bionic_core__task_drop {"task": "<id>", "why": "<why>"}`; neither writes the plan. A refused registration leaves the task unregistered, the principal's to remove. Any other discovery is a W+1 candidate; one that makes the wave impossible surfaces a Wake Note and halts.
 

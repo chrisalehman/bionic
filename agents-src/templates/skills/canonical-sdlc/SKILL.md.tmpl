@@ -33,23 +33,23 @@ loading: deferred
 
 # Canonical SDLC
 
-Governs non-trivial engineering work. Every run declares a triple — `<intent> · <rigor> · <scale>` — and walks the applicable steps, leaving evidence a hook can read.
+Governs non-trivial engineering work. Every run declares a triple — `<intent> · <rigor> · <scale>` — and walks the applicable steps, leaving evidence a guardrail can read.
 
-**Only the `## Hooks` section names anything that blocks. Everything else here is judgment, and you own it.**
+**Only the `## Guardrails` section names anything that blocks. Everything else here is judgment, and you own it.**
 
-**No ceremony.** Do everything necessary, once. A task, check, review or approval earns its place only if it can fail in a way nothing already run can: never re-run a suite a gate already runs, never review a fix by itself (`steps/6.md`). Read the record before you dispatch, and cite what is done.
+**No ceremony.** Do everything necessary, once. A task, check, review or approval earns its place only if it can fail in a way nothing already run can: never re-run a suite that already ran on the same commit, never review a fix by itself (`steps/6.md`). Read the record before you start an agent, and cite what is done.
 
 **The clean design first.** One test decides every judgment call of a run, a design and a mid-run call alike: @@FIRST_PRINCIPLES@@ Recommend what passes it; a patch is a fallback, named with what it leaves in place. So: defer a concern that belongs to a later wave, and name it at the release with its reason; mend now when later waves depend on it, or when the code is already open in this wave. Whose call a decision is, the `decision` skill's "Whose call it is" says.
 
-**Decisions.** Every decision you put to the user, at any step and with no run open, goes through the `decision` skill: invoke it, never restate its shape or its rule. An ask that holds the run is recorded in the run's register by its verb before it is put to the user — a decision by `decisions put D<n>` — so the sitrep cannot miss it.
+**Decisions.** Every decision you put to the principal, at any step and with no run open, goes through the `decision` skill: invoke it, never restate its shape or its rule. An open question that holds the run is recorded in the run's register by its tool before it is put to the principal — a decision by `mcp__plugin_bionic_core__decision_put` — so the status report cannot miss it.
 
-**Iron law.** No commit without evidence from the current step. The evidence gate reads the run's step from its log and asks that step's evidence only — it never re-checks earlier steps, so a skipped step is caught by review, not by code.
+**Iron law.** No commit without evidence from the current step. The step condition reads the run's step from its record and asks that step's evidence only — it never re-checks earlier steps, so a skipped step is caught by review, not by code.
 
 **Bulk reference.** Artifact shape and authoring detail live in `skills/canonical-sdlc/operational-rules.md` beside this file, the version history in the CHANGELOG; read it for the detail, as nothing loads it for you.
 
 ## Load-time announcement
 
-First user-facing action: say the triple in one sentence, as much of it as you know ("a build at double rigor, at wave scale").
+First principal-facing action: say the triple in one sentence, as much of it as you know ("a build at double rigor, at wave scale").
 
 Triple not yet declared → say so and list the axes. Invoked as `help` → render the axis tables and stop.
 
@@ -61,22 +61,22 @@ Triple not yet declared → say so and list the axes. Invoked as `help` → rend
 |---|---|---|
 | `build` | Capability that did not exist, or capability restored by ADDING machinery/interfaces/config (the machinery test). | RED→GREEN per task. When the build IS a verification instrument, prove it CATCHES planted failures — a check that never fails is not proven to work. |
 | `bugfix` | Restore intended behavior WITHIN the existing design. A repair, not new machinery. | The RED test is the failing repro. |
-| `refactor` | Change structure, preserve behavior. Covers upgrades, migrations, removals/deprecations. | `behavior-preservation:` in the row's record under `record/`; migrations add `compat-matrix:`/`revert-plan:` (or `n/a: not a migration`). No wall reads them. |
-| `tune` | Move a NAMED measurement toward a target. If you cannot name the measurement, it is not tune. | `baseline:`/`target:`/`re-measure:` in the row's record under `record/`, all three. No wall reads them. |
-| `spike` | Timeboxed research. **Ships no code at any rigor.** | Writeup only at `<docs-root>/spikes/spike-<slug>-<YYYYMMDD>.md`. No plan file, no spec, no ADR, no commits to the integration branch. |
+| `refactor` | Change structure, preserve behavior. Covers upgrades, migrations, removals/deprecations. | `behavior-preservation:` in the task's record under `record/`; migrations add `compat-matrix:`/`revert-plan:` (or `n/a: not a migration`). No guardrail reads them. |
+| `tune` | Move a NAMED measurement toward a target. If you cannot name the measurement, it is not tune. | `baseline:`/`target:`/`re-measure:` in the task's record under `record/`, all three. No guardrail reads them. |
+| `spike` | Timeboxed research. **Ships no code at any rigor.** | Writeup only at `<docs-root>/spikes/spike-<slug>-<YYYYMMDD>.md`. No plan file, no design, no ADR, no commits to the integration branch. |
 | `incident-response` | A live deployed surface — production or tooling — is broken for its users. The clock matters. | RCA, not ADR. Minimum `double`. Monitoring-gap closure is part of Close-out. |
 
 **Document and research deliverables — writeups, research reports — don't belong here.** Plain
 plan mode serves them better than any row in this table, `spike` included: its
 writeup is timeboxed research.
 
-**rigor** — how many independent minds answer the questions: `single` (one) or `double` (two). A level sets two things, each the user's to set at Step 0: the reviewers and `review-cadence:`.
+**rigor** — how many independent agents answer the questions: `single` (one) or `double` (two). A level sets two things, each the principal's to set at Step 0: the reviewers and `review-cadence:`.
 
-Every run that ships code answers four questions, at every rigor. The first, does it do what was asked, is answered by TDD RED→GREEN, the matrix discharged at each row's tier and the regression: the follower's whole run of the version to be released. The other three are read by independent minds: `evidence`, is the proof honest; `adversarial`, what is wrong that nobody asked about; `structure`, is it built from what exists, and shaped well.
+Every run that ships code answers four questions, at every rigor. The first, does it do what was asked, is answered by TDD RED→GREEN, the matrix discharged at each row's tier and the regression: the full test run of the version to be released. The other three are read by independent agents: `evidence`, is the proof honest; `adversarial`, what is wrong that nobody asked about; `structure`, is it built from what exists, and shaped well.
 
 Findings are classed by payment date, not by reviewer: harm (the user, now), evidence (the claim, now), debt (the next change).
 
-Machine checks run early and often, mind checks on the settled whole and its fixes. A review fix leaves its question failing until a confirming read passes it.
+Machine checks run early and often, agent checks on the settled whole and its fixes. A review fix leaves its question failing until a confirming read passes it.
 
 | | `single` | `double` |
 |---|---|---|
@@ -85,15 +85,15 @@ Machine checks run early and often, mind checks on the settled whole and its fix
 
 `steps/6.md` holds the review findings disposition and turns a review into a fact.
 
-**scale** — the decomposition unit; rows are `lib/scale.sh`'s. At `pr`, close-out merges nothing and reads the host's merge; at `piece+whole`, each code question also owes `scope=whole`.
+**scale** — the decomposition unit; its rows are those bionic asks of the plan. At `pr`, close-out merges nothing and reads the host's merge; at `piece+whole`, each code question also owes `scope=whole`.
 
-| Scale | Steps | Artifacts | Patrol | Rigor | Writers | Regression | Branch | Integrate | Dealing |
+| Scale | Steps | Artifacts | Monitor | Rigor | Writing agents | Regression | Branch | Integrate | Dealing |
 |---|---|---|---|---|---|---|---|---|---|
 | `task` | 0–9 | one plan + `## Tasks` | no | single | 3 | no | any | pr | piece |
-| `wave` | 0–9, the default | wave spec + plan | yes | double | uncapped | yes | `wave/<NN>-<slug>` | pr | piece+whole |
-| `epic` | 0–3; carves waves | epic spec + plan | yes | double | uncapped | no | `epic/<NN>-<slug>` | pr | piece |
+| `wave` | 0–9, the default | wave design + plan | yes | double | uncapped | yes | `wave/<NN>-<slug>` | pr | piece+whole |
+| `epic` | 0–3; carves waves | epic design + plan | yes | double | uncapped | no | `epic/<NN>-<slug>` | pr | piece |
 
-**Rigor minimums.** Default is the Rigor cell: at `task`, `single` unless a flag raises it; at `wave` and above, `double`. Effective rigor is the MAX of the default and four minimums — intent (`incident-response` is at least `double`, `spike` is CAPPED at `single`), flag (security-touching or privacy/vulnerable-population work is at least `double`), project (`rigor-minimum:` in `.bionic/config.yaml`), epic (`rigor-minimum:` in epic frontmatter). Provisional at Step 0, locked at Step 3. **Minimums advise; they never force.** Upgrades are free, and a rigor below the minimum is the user's to choose: advised against at Step 0, then accepted and recorded as `rigor-override:` (see the Override DSL).
+**Rigor minimums.** Default is the Rigor cell: at `task`, `single` unless a flag raises it; at `wave` and above, `double`. Effective rigor is the MAX of the default and four minimums — intent (`incident-response` is at least `double`, `spike` is CAPPED at `single`), flag (security-touching or privacy/vulnerable-population work is at least `double`), project (`rigor-minimum:` in `.bionic/config.yaml`), epic (`rigor-minimum:` in epic frontmatter). Provisional at Step 0, locked at Step 3. **Minimums advise; they never force.** Upgrades are free, and a rigor below the minimum is the principal's to choose: advised against at Step 0, then accepted and recorded as `rigor-override:` (see the Setting choice DSL).
 
 Do not carve a sensitive concern into a tiny unflagged wave to dodge a minimum. The wave that owns the integration point carries the flag minimum.
 
@@ -108,7 +108,7 @@ Do not carve a sensitive concern into a tiny unflagged wave to dodge a minimum. 
 <docs-root>/record/               # operational record: logs, handoffs, audits; Step 9
                                   # archives a run's but four files (steps/9.md)
 <docs-root>/ideas/                # deferred-work briefs awaiting a wave to adopt them
-.bionic/tests/                    # validation protocols re-run by hand, not by tests/run.sh
+.bionic/tests/                    # validation protocols re-run by hand, not by the project's test command
 .bionic/tmp/                      # ephemera only, wiped at Step 8 — NOT a home for evidence.
                                   # Session-keyed state survives while its owning session is
                                   # alive, never by class name
@@ -116,10 +116,10 @@ Do not carve a sensitive concern into a tiny unflagged wave to dodge a minimum. 
                                   # keeps the whole tree out of git, not the project .gitignore
 .bionic/config.yaml               # optional; `release-check:`, `landing-command:`,
                                   # `pr-template:`, `pr-draft:`, and `regression-command:`
-                                  # when not tests/run.sh
+                                  # the project's whole test command
 ```
 
-The first five are lifecycle artifacts and are gated: the governing-skill hook enforces
+The first five are lifecycle artifacts and are gated: the governing-skill guardrail enforces
 frontmatter on them and blocks a canonical artifact written anywhere else. `record/` and
 `ideas/` are **operational** — nothing loads them, nothing validates them, and they are reached
 only by citing a path: growth in the gated dirs is governed, growth in the operational ones is free.
@@ -132,77 +132,75 @@ provenance and acceptance criteria written so a "fails when" is nameable, plus N
 2 writes `wave-NN-<slug>.spec.md`: the technical design (domain model, architecture, ownership
 table, rejected alternatives), the Test design table, and ADR pointers. Step 3 writes
 `wave-NN-<slug>.plan.md`: tasks, sequencing and one section per task; its criteria are Step 2's
-Test design rows, read in place in the spec. The governing-skill hook validates `*.requirements.md` frontmatter the
-same way it validates `*.spec.md`, minus the design three-way rule (that stays spec-only). Each
+Test design rows, read in place in the design. The governing-skill guardrail validates `*.requirements.md` frontmatter the
+same way it validates `*.spec.md`, minus the design three-way rule (that stays design-only). Each
 of the three opens with a `## Goal` section — one concise paragraph, first after the title — and a governing-skill arm at `scale: wave` or `scale: epic` refuses a
 write whose first section is not Goal, or whose Goal section is empty.
 
 **Anything a proof cites as evidence goes in `record/`, never `tmp/`.** Auditor reports,
-review records, test-run captures: the run's log names them by path, so
+review records, test-run captures: the run's record names them by path, so
 they outlive their run. `tmp/` is wiped at Step 8, all but a live session's own keyed state. Give an agent a `record/` path in its brief.
 
-Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `intent:`/`rigor:`/`scale:`, `canonical_sdlc_version: 15`, the 5 discriminator flags, and `model_plan:` (`## Hooks`). Plan files additionally carry `walk: required | exempt` (Step 0's derivation, read by the Verify gate), Step 0's `design-interview:` value beside it, `regression:` (Step 0's setting) and, where it differs from the scale default, `regression-override:` beside those, and, where the run's rigor sits below its derived minimum, `rigor-override:`. None of these is required to write.
-
-**15 is the version a plan is written at.** A new plan at any other value is refused at the write, and so is a write that changes a plan at 15 to another value or takes its version line away (deleted, commented out, its key misspelled). At the commit the gate judges only the plan a session is bound to: once its run's log holds a step, a page that does not declare 15 is refused, whatever was done to its version line. With no step in its log the bound page reads as a closed run: no version line, or 14, is admitted; any other value (an empty one, a typo, 13) is refused. A plan already on disk at 14 is an older run's document with no log: both hooks admit it unjudged and no session binds it. With no bound session, no page meets the gate at the commit.
+Every artifact carries frontmatter with `governing-skill:`, `sdlc-step:`, `intent:`/`rigor:`/`scale:`, the 5 discriminator flags, and `model_plan:` (`## Guardrails`). Plan files additionally carry `walk: required | exempt` (Step 0's derivation, read by the Verify gate), Step 0's `design-interview:` value beside it, `regression:` (Step 0's setting) and, where it differs from the scale default, `regression-override:` beside those, and, where the run's rigor sits below its derived minimum, `rigor-override:`. None of these is required to write.
 
 ## Steps
 
 | Step | File | Governing skill | Gate |
 |---|---|---|---|
-| 0 Configure | `steps/0.md` | `canonical-sdlc` | Frontmatter complete, matrix derived, user confirmed, task list created |
+| 0 Configure | `steps/0.md` | `canonical-sdlc` | Frontmatter complete, matrix derived, principal confirmed, task list created |
 | 1 Scope | `steps/1.md` | `agent-skills:idea-refine` | Refined idea + explicit "Not Doing" + alternatives lens cites prior art; writes `wave-NN-<slug>.requirements.md` — numbered requirements/user stories with provenance and acceptance criteria, plus Not Doing |
 | 2 Design | `steps/2.md` | `agent-skills:spec-driven-development` | Every requirement has an acceptance criterion; every criterion cites its `provenance:`; wave+ carries a governing design; writes `wave-NN-<slug>.spec.md` — the technical design, ownership table, and the Test design table |
-| 3 Plan | `steps/3.md` | `superpowers:writing-plans` | No placeholders; `integration-branch:` present; wave shape locked; tasks tagged; user approved; writes `wave-NN-<slug>.plan.md` — its header, `## Goal`, `## Tasks` and a section per row |
+| 3 Plan | `steps/3.md` | `superpowers:writing-plans` | No placeholders; `integration-branch:` present; wave shape locked; tasks tagged; principal approved; writes `wave-NN-<slug>.plan.md` — its header, `## Goal`, `## Tasks` and a section per task |
 | 4 Implement | `steps/4.md` | `agent-skills:incremental-implementation` | Every task RED before GREEN; assumptions logged |
-| 5 Verify | `steps/5.md` | `superpowers:verification-before-completion` | Walk artifact in `record/`; every matrix row discharged at tier or waived; auditor CONFIRMED; a whole run proves the version |
+| 5 Verify | `steps/5.md` | `superpowers:verification-before-completion` | Walk artifact in `record/`; every matrix row discharged at tier or waived; auditor CONFIRMED; a full test run proves the version |
 | 6 Review | `steps/6.md` | `canonical-sdlc` | One fact per owed question at the head, or its waiver |
 | 7 Document | `steps/7.md` | `agent-skills:documentation-and-adrs` | Every decision at medium significance or above is recorded |
 | 8 Integrate | `steps/8.md` | `superpowers:finishing-a-development-branch` | Pull request merged; worktree removed; tmp ephemera wiped |
 | 9 Close-out | `steps/9.md` | `agent-skills:shipping-and-launch` | Checklist + rollback; `continuation.md` written |
 
-**Before any Step-N action, read `steps/N.md`. Before Step 4's first action and before the first dispatch, read `dispatch.md`. The load-time announcement names the file just read.** The brief scaffold is in `dispatch.md` and the role files; the dispatch wall refuses a brief without its labels.
+**Before any Step-N action, read `steps/N.md`. Before Step 4's first action and before the first agent start, read `dispatch.md`. The load-time announcement names the file just read.** The brief scaffold is in `dispatch.md` and the role files; the agent start guardrail refuses a brief without its labels.
 
 Committing is a cross-cutting rhythm (~once per step), not a numbered step; the SHA lives in git.
 
-**Engagement:** a clean run has five human stops: the configuration, requirements, design and plan, each put by `session-poker.sh put`, then the release, on their word: `release <version>`. The merge alone opens a prompt. Steps 4–9 are unattended. Before Step 4, read "Whose call it is" in `skills/decision/SKILL.md`.
+**Engagement:** a clean run has five principal stops: the configuration, requirements, design and plan, each put by `mcp__plugin_bionic_core__approval_request`, then the release, on their word: `mcp__plugin_bionic_core__release_publish {"version": "<version>"}`. The merge asks at the permission prompt, and so does a direction given in other words than the reply its question names. Steps 4–9 are unattended. Before Step 4, read "Whose call it is" in `skills/decision/SKILL.md`.
 
-**Per-intent deltas.** `bugfix`: Step 4's failing test is the repro. `refactor`: the Step-2 spec is "behavior preserved"; a new acceptance criterion means reclassify as `build`. `tune`: Step 1 routes to the domain skill (`impeccable` for UX, `security-and-hardening`, `performance-optimization`) and Step 5 is the baseline→target→re-measure loop. `spike`: no plan file. `incident-response`: Step 1 compresses to triage, and triage asks first whether service can be restored NOW — if a revert restores it, revert and verify before debugging; Step 7 is an RCA (summary, timeline, root cause, contributing factors, the fix, prevention with commit links, monitoring-gap analysis); Step 9 is deploy with rollback → monitor ≥1 cycle → close the monitoring gap or prove there is none.
+**Per-intent deltas.** `bugfix`: Step 4's failing test is the repro. `refactor`: the Step-2 design is "behavior preserved"; a new acceptance criterion means reclassify as `build`. `tune`: Step 1 routes to the domain skill (`impeccable` for UX, `security-and-hardening`, `performance-optimization`) and Step 5 is the baseline→target→re-measure loop. `spike`: no plan file. `incident-response`: Step 1 compresses to triage, and triage asks first whether service can be restored NOW — if a revert restores it, revert and verify before debugging; Step 7 is an RCA (summary, timeline, root cause, contributing factors, the fix, prevention with commit links, monitoring-gap analysis); Step 9 is deploy with rollback → monitor ≥1 cycle → close the monitoring gap or prove there is none.
 
 `scale: epic` short-circuits any intent after Step 3.
 
 ## Evidence shapes
 
-A step's evidence is events in the run's log and the header a person wrote; `reader.sh <plan> step` answers the step. The gate asks the current step only.
+A step's evidence is log entries in the run's record and the header a person wrote; `mcp__plugin_bionic_core__run_show` answers the step. The gate asks the current step only.
 
 | Step | What the gate asks |
 |---|---|
 | 1 | the requirements file the header's `epic:` and `wave:` name |
 | 2, 3 | the approval of the step before |
 | 4 | the header's `working-branch:` and `base-sha:` |
-| 5 | the regression's proof, unless the header reads `regression: no`; every criterion discharged or waived; the walk proof (unless `walk: exempt`); the auditor's evidence review; the environments the walk proof covers (`steps/5.md`) |
+| 5 | the regression's evidence, unless the header reads `regression: no`; every criterion discharged or waived; the walk evidence (unless `walk: exempt`); the auditor's evidence review; the environments the walk evidence covers (`steps/5.md`) |
 | 6 | one review proof per owed question at the head, or its waiver |
 | 7 | the header's `adrs:` naming records that stand, or `none` with its reason |
-| 8 | the integrate row's landing, every tree gone, and step 8's `cleanup`, `tmp-wiped`, `tasks-completed` from close-out |
+| 8 | the integrate task's landing, every worktree gone, and step 8's `cleanup`, `temporary-files-removed`, `tasks-done` from close-out |
 | 9 | the delivery: step 9's `delivered` from close-out, closing the run, with `archived`; plus `deployed`, `verified`, `monitored` when `deploy_target` names a live surface |
 
-**The matrix** is a view: a criterion is its Test design row, its state the log's (`reader.sh <plan> cell <AC>`).
+**The matrix** is a view: a criterion is its Test design row, its state the record's (`mcp__plugin_bionic_core__criterion_show {"criterion": "<AC>"}`).
 
-**Placeholder ban.** These exact values are rejected anywhere evidence is required: `todo`, `pending`, `in progress`, `inprogress`, `xxx`, `tbd`, `placeholder`.
+**Placeholder ban.** These exact values are rejected in what the close-out is told of a deployment: `todo`, `pending`, `in progress`, `inprogress`, `xxx`, `tbd`, `placeholder`.
 
-**Handoff.** A run spanning sessions hands off through `session-poker.sh handoff`, which writes `record/handoffs/<date>-<slug>.md` and one handoff event. Invoked with that file's path, run the line session start printed first and do what it prints. At Step 9 write `continuation.md` — wave completed, integration branch + merge SHA, next wave, open carry-overs.
+**Handoff.** A run spanning sessions hands off through `mcp__plugin_bionic_core__handoff_write`, which writes `record/handoffs/<date>-<slug>.md` and one handoff log entry. Invoked with that file's path, call `mcp__plugin_bionic_core__run_resume {"handoff": "<path>"}` and do what it says. At Step 9 write `continuation.md` — wave completed, integration branch + merge SHA, next wave, open carry-overs.
 
-## Hooks
+## Guardrails
 
-**`engage.sh`** engages the session when this skill is invoked; no other hook acts before it.
+**This page's own event** activates the session when the skill is invoked; no other guardrail acts before it.
 
-**`bash-walls.sh`** (`PreToolUse|Bash`) fires only on a real `git commit` segment. It validates the session's bound run: the current step's evidence, the criteria, and the Tasks rows. **The gate reads the plan and the log as they are when the call starts**, so edit the plan in one call and commit in another. Log-only (never blocks): the epic merge-target check. **A run changed around the tool** is not held, only judged on disk. Declare a hand act by `session-poker.sh bypass '<act>' --why '<reason>'`; end a run by `session-poker.sh end`.
+**The guardrail on a shell command** (`PreToolUse|Bash`) fires only on a real `git commit` segment. It validates the session's bound run: the current step's evidence, the criteria, and the Tasks rows. **The gate reads the plan and the record as they are when the call starts**, so edit the plan in one call and commit in another. Log-only (never blocks): the epic merge-target check. **A run changed around the tool** is not held, only judged on disk. Declare a hand action by `mcp__plugin_bionic_core__run_declare-manual {"text": "<act>", "why": "<reason>"}`; end a run by `mcp__plugin_bionic_core__run_end`.
 
-**`canonical-sdlc-governing-skill.sh`** (`PreToolUse|Write,Edit`) blocks an artifact under `<docs-root>/{specs,plans,adrs,incidents}/` lacking `governing-skill:` frontmatter, a `mode:` line, a missing or non-enum triple, a missing flag or `model_plan`, a `walk:` value outside `required|exempt`, or a plan part no person wrote (`steps/3.md`). On a wave or epic **spec** it blocks a write with no flush-left `## Design`, no `design:` pointer to a real file carrying one (a dangling path, a target without the section or a `..` component fails), and no `design-waived:` token; a pointer that is present is checked either way. From `sdlc-step ≥ 3` it also blocks there an `adrs:` line naming a path (or several, joined by ` · `) that is no real file. Plans and task-scale artifacts are untouched. Minimum-consistency checks only log, as `user-overridden` when frontmatter carries `rigor-override:` (presence only; it does not quiet a malformed `rigor-minimum:` in `config.yaml`).
+**The guardrail on a file write** (`PreToolUse|Write,Edit`) blocks an artifact under `<docs-root>/{specs,plans,adrs,incidents}/` lacking `governing-skill:` frontmatter, a missing or non-enum triple, a missing flag or `model_plan`, a `walk:` value outside `required|exempt`, or a plan part no person wrote (`steps/3.md`). On a wave or epic **design** it blocks a write with no flush-left `## Design`, no `design:` pointer to a real file carrying one (a dangling path, a target without the section or a `..` component fails), and no `design-waived:` token; a pointer that is present is checked either way. From `sdlc-step ≥ 3` it also blocks there an `adrs:` line naming a path (or several, joined by ` · `) that is no real file. Plans and task-scale artifacts are untouched.
 
-**Known holes — do not mistake these for enforcement.** Flag *values* are never checked, only presence. A proof names a record, so a record written for tests never run passes unseen. The fact gate knows who answered which question about which code, never that the answer is right, and only the step advance, the integrate row and close-out ask it; only a changed seal holds `git merge`.
+**Known holes — do not mistake these for enforcement.** Flag *values* are never checked, only presence. A proof names a record, so a record written for tests never run passes unseen. The fact gate knows who answered which question about which code, never that the answer is right, and every commit from Step 6 on, the step advance, the integrate task and close-out ask it; only a changed protected store holds `git merge`.
 
 ## Diagrams
 
-`diagrams/lifecycle.svg` — the 10 steps, the two gates, and the commit rhythm. `diagrams/hook-chain.svg` — which hook fires on which tool event, and which arms block versus log. Neither is redrawn for version 15: read them for the hooks and the steps, not for what a gate reads.
+`diagrams/lifecycle.svg` — the 10 steps, the two gates, and the commit rhythm. `diagrams/hook-chain.svg` — which guardrail fires on which tool event, and which arms block versus log. Neither is redrawn for 3.0.0: read them for the steps alone.
 
 **Format policy.** A diagram here is composed SVG.

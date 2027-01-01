@@ -122,6 +122,38 @@ the landing gate (`lib/stop.sh`) merge-bases	the rules at the end of a turn merg
 `close-out.sh`	`mcp__plugin_bionic_core__run_close-out`	J22
  The start join (`hooks/execution-recorder.sh`)	 The start join	agent-start
 #
+# What these pages and the pages of steps 0 to 3 say of 2.16.0 in a sentence that runs nothing, or that has become a call.
+never re-run a suite a gate already runs	never re-run a suite that already ran on the same commit	difference 19
+, `canonical_sdlc_version: 15`		difference 12
+**15 is the version a plan is written at.** A new plan at any other value is refused at the write, and so is a write that changes a plan at 15 to another value or takes its version line away (deleted, commented out, its key misspelled). At the commit the gate judges only the plan a session is bound to: once its run's log holds a step, a page that does not declare 15 is refused, whatever was done to its version line. With no step in its log the bound page reads as a closed run: no version line, or 14, is admitted; any other value (an empty one, a typo, 13) is refused. A plan already on disk at 14 is an older run's document with no log: both hooks admit it unjudged and no session binds it. With no bound session, no page meets the gate at the commit.⏎⏎		difference 12
+ a `mode:` line,		difference 12
+ Minimum-consistency checks only log, as `user-overridden` when frontmatter carries `rigor-override:` (presence only; it does not quiet a malformed `rigor-minimum:` in `config.yaml`).		difference 12
+ The minimum checks read the rigor marker and log `user-overridden` instead of a violation.		difference 12
+run the line session start printed first and do what it prints	call `mcp__plugin_bionic_core__run_resume {"handoff": "<path>"}` and do what it says	J12, difference 15
+`tmp-wiped`, `tasks-completed`	`temporary-files-removed`, `tasks-done`	difference 12
+are rejected anywhere evidence is required	are rejected in what the close-out is told of a deployment	difference 12
+only the step advance, the integrate row and close-out ask it	every commit from Step 6 on, the step advance, the integrate task and close-out ask it	difference 12
+The merge alone opens a prompt.	The merge asks at the permission prompt, and so does a direction given in other words than the reply its question names.	difference 21
+Neither is redrawn for version 15: read them for the hooks and the steps, not for what a gate reads.	Neither is redrawn for 3.0.0: read them for the steps alone.	difference 6
+both hooks installed and executable (if not,	`mcp__plugin_bionic_core__setup_doctor` finds nothing wrong (if not,	J132, difference 6
+silently disables the dispatched-task ledger guard	silently disables the check that the requirements are there	difference 12
+A refused birth leaves the row unborn	A refused registration leaves the task unregistered	difference 6
+ The evidence gate descends 2 levels to find nested plans.		difference 6
+`record/<wave>/run.log:<n>`	`record/<wave>/record.jsonl:<n>`	difference 2
+one proof event, `kind=<regression\|review\|task\|walk>`, `head=` and `evidence=<path under record/>`; the head is the evidence's own (a log's `head=`, a review's `reviewed:` end).	one log entry with what it shows, the commit and the file under `record/`; the commit is the one the file names. A full test run's evidence is Claude Code's own report of the call (`steps/5.md`).	difference 19
+adds `question=`, `reader=`, `result=<pass\|flag\|fail>` and `scope=<piece\|whole>`;	records the question, the commit, the reviewer and the result, as the record states them;	difference 6
+ `why=release-check` when the check fails, or `reason=check-dirtied` when it moved	 when the check fails, or when it moved	difference 6
+returns the row as `why=command`.	returns the task.	difference 6
+is a suite, booked as bionic's runner is.	is a test run.	difference 19
+is a project's other load, booked as a lint is; a suite there stays a suite	are a project's other heavy commands; a test run there stays a test run	difference 18
+a row's landing is the `commit=` of its last `published` event. An unwritable log refuses `why=proofs-unwritable`	a task's landing is the commit its last landing's log entry names. An unwritable record refuses the landing	difference 6
+and appends an `admitted` event (its row, suite and token) to the run's log.	and is recorded with its task, suite and token.	difference 6
+refuses its trees (`REFUSED reason=no-working-branch plan=<plan>`) and merges	refuses its worktrees and merges	difference 6
+**Cell shapes.** A proof's `evidence=` names exactly one path under `record/`. The regression proof is the run's log (`steps/5.md`); `advisory-exceeded: <M>` beside it is recorded, never judged.⏎⏎		difference 6
+ The installed tool's version stays on `attested-by:`.		difference 12
+An agent start carries its type and id, never its launch, so it is joined to the one launch of its type the window leaves it (several are left to the launch call's return). A hook is told nothing when a dispatch ends without spawning, so a start whose own dispatch wrote no launch row, beside one launch denied or abandoned at its prompt, is joined to that dead launch.	bionic's agents are started in the background, and Claude Code reports the new agent's id with the call that started it, so the two are joined by that call. An agent whose start is joined to no entry is an agent with no task.	difference 27
+| version pin value | none single: the literal `15` in the commit gate's version case and in the write hook's | none fits: each case reads the header's `canonical_sdlc_version` itself | the governing-skill hook · `plan_read_faults` | `tests/canonical-sdlc-evidence-gate.test.sh` §Section 2b holds the two gates to one answer on a plan at 13, 14 and 15 |	| the first-principles question | `FIRST_PRINCIPLES` in `payload/ts/messages/phrases.ts` | none fits: no other file states it | the pages rendered from it · the program's messages | `tests/developer-tools/render.test.ts` |	difference 12
+#
 # The steps.
 `resources_probe` prints `cores=… mem_gb=… disk_free_gb=…`, the probe's estimate, which caps nothing.	`mcp__plugin_bionic_core__machine_probe` gives the cores, the memory and the free disk, the probe's estimate, which caps nothing.	J10
 under the share `session-poker.sh share` prints	under the share `mcp__plugin_bionic_core__machine_share` gives	J9
@@ -144,7 +176,7 @@ Run `session-poker.sh put step2` with a Bash `timeout` of 300000: a fresh model 
 `session-poker.sh plan-amend --why '<reason>'`	`mcp__plugin_bionic_core__approval_request {"name": "plan", "amend": true, "why": "<reason>"}`	J31
 `approve plan`	`mcp__plugin_bionic_core__approval_record {"name": "plan"}`	J32
 `approve size-room --to <n>`	`mcp__plugin_bionic_core__approval_raise {"allowance": "landing-size", "to": <n>}`	J34
-`session-poker.sh task-add <id>` records its birth (`--born <record>#<n>`, `--born regression:<name>`, the test's name as written)	`mcp__plugin_bionic_core__task_add {"task": "<id>"}` records its birth (with `"fixes": ["<record>#<n>"]`, or `"regression": "<name>"`, the test's name as written)	J57
+`session-poker.sh task-add <id>` records its birth (`--born <record>#<n>`, `--born regression:<name>`, the test's name as written)	`mcp__plugin_bionic_core__task_add {"task": "<id>"}` registers it (with `"fixes": ["<record>#<n>"]`, or `"regression": "<name>"`, the test's name as written)	J57
 `session-poker.sh task-add <id> --drop`	`mcp__plugin_bionic_core__task_drop {"task": "<id>", "why": "<why>"}`	J59
 `session-poker.sh proof-add walk <record>`	`mcp__plugin_bionic_core__evidence_add {"kind": "walk", "evidence": ["<record>"]}`	J98
 a verdict table `proof-add walk` parsed	an evidence table `mcp__plugin_bionic_core__evidence_add` parsed	J98
