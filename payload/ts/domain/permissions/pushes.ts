@@ -1,7 +1,7 @@
 // What a push does at the code host, as far as its words and git's own facts of the place say. The words alone do not tell a branch from a
 // tag, nor which branch is checked out, so those facts are handed in.
 import { filesTouched } from "../shell-command/files-touched.ts";
-import { pushOf } from "../shell-command/git-commands.ts";
+import { gitWords, pushOf } from "../shell-command/git-commands.ts";
 import type { GitCommand, Push, RunCommand } from "../shell-command/types.ts";
 import { doer } from "../shell-command/where.ts";
 import { typed } from "./hidden-actions.ts";
@@ -57,12 +57,14 @@ const runsAgain = ({ command }: RunCommand): boolean => {
 const LEAVE_IT: ReadonlySet<string> = new Set(["cd", "cat", "echo"]);
 const LEAVE_IT_OF_GIT: ReadonlySet<string> = new Set(["add", "commit", "status"]);
 function leavesIt(one: RunCommand): boolean {
-  const { command } = one;
+  const { command, where } = one;
   if (runsAgain(one) || command.prefixes.length > 0 || command.assignments.length > 0) return false;
   const { name, words } = doer(command);
   if (LEAVE_IT.has(name)) return true;
-  const own = words.map(typed);
-  return name === "git" && LEAVE_IT_OF_GIT.has(own[own[0] === "-C" ? 2 : 0] ?? "");
+  if (name !== "git") return false;
+  const git = gitWords(words, where);
+  // Any other option of git's own may set what it does or runs.
+  return git.options.unknown.length === 0 && git.options.options.every((option) => option.name === "-C") && LEAVE_IT_OF_GIT.has(git.name ?? "");
 }
 /** A variable by which git reads another repository or other settings. */
 const MOVES_GIT = /GIT_(?:CONFIG|DIR)|HOME=/;

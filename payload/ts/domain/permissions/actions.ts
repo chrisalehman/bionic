@@ -5,7 +5,7 @@ import { type MaskedText, maskCommand } from "../../core/mask.ts";
 import type { ConfigurationFault, ConfigurationValues } from "../../formats/documents/configuration.ts";
 import { readCommand } from "../shell-command/command-text.ts";
 import { gitCommandsIn } from "../shell-command/git-commands.ts";
-import { FEEDS, SHELLS } from "../shell-command/programs.ts";
+import { FEEDS, IN_THIS_SHELL, SHELLS } from "../shell-command/programs.ts";
 import type { CommandsRun, FilesTouched, GitCommand, RunCommand, ShellCommand, Unread } from "../shell-command/types.ts";
 import { commandsRun, doer, prefixName } from "../shell-command/where.ts";
 import { actionNamedIn, handedOn, type Hidden, hiddenInForeign, naming, type ProjectAction, programOf, projectAction, projectsOwn, typed } from "./hidden-actions.ts";
@@ -130,7 +130,7 @@ interface Reading {
 }
 
 /** What runs the lines it is given to read, and gets them from a program. */
-const isFed = (name: string): boolean => SHELLS.has(name) || FEEDS.has(name) || name === "eval" || name === "source" || name === ".";
+const isFed = (name: string): boolean => SHELLS.has(name) || FEEDS.has(name) || IN_THIS_SHELL.has(name);
 /** The words that are a caller's, handed on as they are. */
 const IS_THE_CALLERS = /^["']?\$(?:[@*1-9]|\{[@*1-9]\})["']?$/;
 
