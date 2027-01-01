@@ -16,8 +16,8 @@ export interface Front {
 
 const LOCKS = { first: "lock" } as const;
 
-/** By name. A runner of packages is one too: what it starts is the program that does the work. */
-export const FRONTS: ReadonlyMap<string, Front> = new Map<string, Front>([
+/** By name; names side by side are read alike. A runner of packages is one too: what it starts is the program that does the work. */
+export const FRONTS: ReadonlyMap<string, Front> = new Map<string, Front>(([
   ["command", { takes: "", alone: "-p -v -V" }],
   ["exec", { takes: "-a", alone: "-c -l" }],
   ["nohup", { takes: "", alone: "" }],
@@ -27,8 +27,7 @@ export const FRONTS: ReadonlyMap<string, Front> = new Map<string, Front>([
   ["sudo", { takes: "-u -g -p -U -C -r -t -h -D -R -T --user --group --prompt --other-user --close-from --role --type --host --chdir --chroot --command-timeout", alone: "-A -b -B -E -e -H -i -K -k -l -n -N -P -S -s -V -v --askpass --background --bell --preserve-env --edit --set-home --login --remove-timestamp --reset-timestamp --list --non-interactive --no-update --preserve-groups --stdin --shell --validate" }],
   ["doas", { takes: "-u -g -p -U -C -r -t -h -D -R", alone: "-L -n -s" }],
   ["xargs", { takes: "-I -n -L -P -s -E -a -d -J -R -S --replace --max-args --max-procs --max-lines --max-chars --arg-file --delimiter --process-slot-var", alone: "-0 -i -e -l -o -p -r -t -x --null --eof --exit --interactive --no-run-if-empty --open-tty --show-limits --verbose" }],
-  ["timeout", { takes: "-s -k --signal --kill-after", alone: "-f -p -v --foreground --preserve-status --verbose", first: "duration" }],
-  ["gtimeout", { takes: "-s -k --signal --kill-after", alone: "-f -p -v --foreground --preserve-status --verbose", first: "duration" }],
+  ["timeout gtimeout", { takes: "-s -k --signal --kill-after", alone: "-f -p -v --foreground --preserve-status --verbose", first: "duration" }],
   ["env", { takes: "-u -P -C -L -U -a --chdir --unset --argv0", alone: "-i -0 -v - --ignore-environment --null --debug --block-signal --default-signal --ignore-signal --list-signal-handling", text: /^(?:-[iv0]*S|--split-string=?)/ }],
   ["lockf", { takes: "-t", alone: "-k -n -s -w -p", ...LOCKS }],
   ["flock", { takes: "-w -E --wait --timeout --conflict-exit-code", alone: "-e -F -n -o -s -u -v -x --close --exclusive --nb --no-fork --nonblock --shared --unlock --verbose", text: /^(?:-c|--command)$/, ...LOCKS }],
@@ -42,11 +41,10 @@ export const FRONTS: ReadonlyMap<string, Front> = new Map<string, Front>([
   ["bunx", { takes: "-p --package", alone: "--bun --no-install --silent --verbose" }],
   ["npm", { takes: "-p --package -w --workspace --prefix", alone: "-s -y --silent --yes --no", verbs: "exec x dlx" }],
   ["pnpm", { takes: "--package -C --dir -F --filter --reporter", alone: "-r -s -w --recursive --silent --workspace-root", verbs: "exec dlx" }],
-  ["yarn", { takes: "-p --package --cwd", alone: "-q -s --quiet --silent", verbs: "exec dlx" }],
-  ["bun", { takes: "-p --package --cwd", alone: "--bun --silent --verbose", verbs: "x exec dlx" }],
+  ["yarn bun", { takes: "-p --package --cwd", alone: "-q -s --bun --quiet --silent --verbose", verbs: "x exec dlx" }],
   ["bundle", { takes: "", alone: "--keep-file-descriptors", verbs: "exec" }],
   ["uv", { takes: "--with -w -p --python --project --directory --extra --group --env-file", alone: "--all-extras --all-groups --frozen --isolated --locked --no-cache --no-dev --no-sync --offline --quiet --verbose -n -q -v", verbs: "run" }],
-]);
+] satisfies [string, Front][]).flatMap(([names, front]) => names.split(" ").map((name) => [name, front])));
 
 export const SHELLS: ReadonlySet<string> = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash", "mksh", "fish", "csh", "tcsh"]);
 
