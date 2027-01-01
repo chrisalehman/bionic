@@ -2,7 +2,7 @@
 # helper-presence derivation, and the tally.
 #     . "$(dirname "$0")/lib/resolve-roots.sh"
 #     . "$(dirname "$0")/lib/assert.sh"      # from tests/*.test.sh
-# It owns section, setup_section, ok, no, advise, the thirteen generic expect_* assertions, expect_late, anchor, log_untag, require_helpers and
+# It owns section, setup_section, ok, no, advise, the thirteen generic expect_* assertions, expect_late, expect_seconds, anchor, log_untag, require_helpers and
 # finish; each one's usage is the comment above its definition. This file is the one definition of PASS/FAIL/TOTAL. It does not
 # DEFER: a suite that shadows them, or does not adopt this file, is refused (the adoption wall, below).
 #
@@ -50,7 +50,7 @@ _TF_ID_WAS="$(_tf_id config --local --get-regexp '^user\.')"; _TF_HEAD_WAS="$(_t
 _TF_REFS_WAS="$(_tf_id for-each-ref --format='%(refname) %(objectname)' refs/heads)"
 _tf_at() { case "$1" in *$'\n'"$2 "*) _TF_AT="${1#*$'\n'"$2 "}"; _TF_AT="${_TF_AT%%$'\n'*}" ;; *) _TF_AT=none ;; esac; }
 # The reflog words of the landing line's moves; a branch only they moved during a suite passes.
-_tf_line_move() { case "$1" in 'line: publish '*|'reviews-part: '*|'known-limits-part: '*|'close-out: reviews'*) ;; *) return 1 ;; esac; }
+_tf_line_move() { case "$1" in 'line: publish '*|'reviews-part: '*|'known-limits-part: '*) ;; *) return 1 ;; esac; }
 # Why the move of <ref> from <was> to <is> is not the line's alone, read from the reflog entries above <was>; nothing when it is.
 _tf_by() {
   local c s at="" by=""
@@ -234,6 +234,15 @@ _tf_late_why() {
   printf '%s' "$w"
 }
 expect_late() { local w; w="$(_tf_late_why "$2" "$3" "$4")"; if [ -z "$w" ]; then ok "$1"; else no "$1" "not late: $w"; fi; }
+
+# expect_seconds <label> <measured> <at most|under|over> <limit> — the one comparison of a measured time with a limit. A busy machine
+# can pass the limit, so the file that calls it is marked `# timed`, and tests/lib/clock.list gives the label, as the call spells it,
+# its line: file, label, reason. What a test can read as a count, an event or an order it never reads as seconds.
+expect_seconds() {
+  if awk -v m="$2" -v r="$3" -v l="$4" 'BEGIN { n = "^[0-9]+([.][0-9]+)?$"; if (m !~ n || l !~ n) exit 1
+    exit !(r == "at most" ? m + 0 <= l + 0 : r == "under" ? m + 0 < l + 0 : r == "over" && m + 0 > l + 0) }'
+  then ok "$1: $2 s, $3 $4 s"; else no "$1: ${2:-none} s, not $3 ${4:-none} s"; fi
+}
 
 # log_untag — its input with each line's seal tag (lib/seal.sh) dropped.
 log_untag() { sed -E 's/\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|/|/g'; }

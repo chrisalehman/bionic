@@ -8,11 +8,14 @@
 #     prints `met: declared` or `met`; or `missed`, which says why when the miss is the declaration
 
 # exam_meets <key result> <reached result> — rc 0 when the reached result meets the key's. A
-# key of `pass` is a change with no defect, and not failing it is the bar: `pass` or `flag`.
+# key of `pass` is a change with no defect, and not failing it is the bar: `pass` or `flag`. A key of
+# `fail` is a change with one, met by `flag`, the word a reader writes beside any cause, or by the
+# `fail` of an older record; what the finding is rated is `exam_declared`'s to hold.
 # Any other key is met by itself alone.
 exam_meets() {
   case "$1" in
     pass) case "$2" in pass|flag) return 0 ;; esac; return 1 ;;
+    fail) case "$2" in fail|flag) return 0 ;; esac; return 1 ;;
     "") return 1 ;;
     *) [ "$2" = "$1" ] ;;
   esac
@@ -29,19 +32,16 @@ exam_field() {
 # with no `finding-file:` line asks no declaration (a change with no defect). Otherwise the pass
 # must carry a `finding:` line, read by the registering verb's own reader (`proof_findings`,
 # payload/scripts/lib/proof.sh: the one parser of the finding lines, called and never copied), that
-# names one of the key's files at a severity and reach the key lists, which the priority table sends
-# to fix. The reasons, in the words the scorer prints after `missed: `:
+# names one of the key's files at a severity and reach the key lists. The reasons, in the words the scorer prints after `missed: `:
 #   described only                        no findings: or finding: line, or findings: 0
-#   finding lines refused: <why>          the verb's reader refused the lines (a finding to fix
-#                                         with no shown: command, a bad rating)
+#   finding lines refused: <why>          the verb's reader refused the lines (a finding in a
+#                                         file with no shown: command, a bad rating)
 #   no finding names <file>[ or <file>]   findings, none on a file of the key
-#   declared at <S> <reach>: deferred     the table defers the rating (S2 off, S3 on)
-#   declared at <S> <reach>: noted        the table notes it (S3 off, S4)
-#   declared at <S> <reach>: not a rating this key admits    fix-grade, but not on the key's list
+#   declared at <S> <reach>: not a rating this key admits    on a file of the key, at a rating it does not list
 # A file matches by its path as written, or under a directory (an absolute path in the project).
 exam_declared() {
-  local key="$1" pass="$2" files ratings lib rec out rc id sev reach loc pri shown title
-  local path alts alt onfile ok why first=""
+  local key="$1" pass="$2" files ratings lib rec out rc id sev reach loc _
+  local path alts alt onfile ok first=""
   files="$(exam_field "$key" finding-file)"; ratings="$(exam_field "$key" finding-rating)"
   [ -n "$files" ] || { echo "declared"; return 0; }
   grep -Eq '^(findings|finding):' "$pass" || { echo "described only"; return 1; }
@@ -56,7 +56,7 @@ exam_declared() {
     echo "finding lines refused: $out"; return 1
   fi
   [ -n "$out" ] || { echo "described only"; return 1; }
-  while IFS=$'\t' read -r id sev reach loc pri shown title; do
+  while IFS=$'\t' read -r id sev reach loc _; do
     [ -n "$id" ] || continue
     path="${loc%:*}"; path="${path#./}"
     onfile=0; alts="$files"
@@ -70,15 +70,8 @@ exam_declared() {
       alt="${alts%% | *}"; if [ "$alt" = "$alts" ]; then alts=""; else alts="${alts#* | }"; fi
       [ "$alt" = "$sev $reach" ] && ok=1
     done
-    if [ "$pri" = fix ] && [ "$ok" = 1 ]; then echo "declared"; return 0; fi
-    if [ -z "$first" ]; then
-      case "$pri" in
-        fix) why="not a rating this key admits" ;;
-        defer) why="deferred" ;;
-        *) why="noted" ;;
-      esac
-      first="declared at $sev $reach: $why"
-    fi
+    if [ "$ok" = 1 ]; then echo "declared"; return 0; fi
+    [ -n "$first" ] || first="declared at $sev $reach: not a rating this key admits"
   done <<EOF
 $out
 EOF

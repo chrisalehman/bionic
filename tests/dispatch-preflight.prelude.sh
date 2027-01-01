@@ -274,12 +274,6 @@ make_repo_seed() {
 }
 make_repo_seed
 
-# watch_rested <repo> <sid> -> the session's watch record, resting because the run waits on the person.
-watch_rested() {
-  mkdir -p "$1/.bionic/tmp"
-  printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$1/.bionic/tmp/watch-$2.state"
-}
-
 # make_repo <name> <active-wave:yes|no> -> echoes the repo path
 make_repo() {
   local name="$1" wave="$2"

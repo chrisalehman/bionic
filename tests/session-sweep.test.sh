@@ -509,7 +509,7 @@ ss_plant_hook_tree() {  # <root> <sweep-exit-code|"hang"> -> echoes <root>/hooks
     printf '#!/bin/bash\ncase "$1" in\n'
     printf '  interval) echo 1; exit 0 ;;\n'
     if [ "$mode" = hang ]; then
-      printf '  sweep) sleep 999 ;;\n'
+      printf '  sweep) echo asked > "$0.log"; sleep 999; echo ended >> "$0.log" ;;\n'
     else
       printf '  sweep) exit %s ;;\n' "$mode"
     fi
@@ -542,13 +542,10 @@ plant_session "$R7E" "$SID_DEAD" roster
 ss_backdate "$(f_of "$R7E" roster "$SID_DEAD")" 5
 HOOKS_R7E="$(ss_plant_hook_tree "$TMPROOT/tree-r7e" hang)"
 
-SS_T0="$(date -u +%s)"
 ss_drive_start "$HOOKS_R7E/session-start.sh" "$R7E" "$H7E" "$CUR_SELF" BIONIC_SWEEP_BOUND_SECONDS=2
-SS_T1="$(date -u +%s)"
-SS_ELAPSED=$(( SS_T1 - SS_T0 ))
 expect_eq "7e.1 session-start exits 0 even after killing a hung sweep" "0" "$RC"
-expect_true "7e.2 the bound actually bound it — well under the sweep's own 999s sleep" \
-  test "$SS_ELAPSED" -lt 30
+expect_eq "7e.2 the bound actually bound it — the sweep began and never reached its own end" "asked" \
+  "$(xargs < "$HOOKS_R7E/session-poker.sh.log")"
 expect_contains "7e.3 the failure line prints (a bounded timeout counts as a failure)" \
   "automatic dead-session sweep failed (rc=124)" "$OUT"
 expect_true "7e.4 a marker is left" test -f "$R7E/.bionic/tmp/sweep-failed.state"

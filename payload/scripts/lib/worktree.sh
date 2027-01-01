@@ -193,7 +193,20 @@ NESTED
 # (hooks/protect-main.sh reads only a push), and the tree lies under `<main-root>/.worktrees/`, the only place this
 # lease hands one out. The branch is never deleted: the tree is the lease, the branch the work.
 _wt_say() { printf '%s: %s\n' "${WORKTREE_CONTRACT_PROG:-spawn-worktree}" "$*"; }
-_wt_refuse() { _wt_say "REFUSED reason=$*"; return 2; }
+WT_REFUSED=""   # the last refusal
+WT_LIFTS=" past-judgment integrate-row unjudged goal-unverdicted disk-low brief-unrendered "
+wt_lift() {
+  WT_LIFT_SAID=""
+  case "$WT_LIFTS" in *" ${1%% *} "*) ;; *) return 1 ;; esac
+  bionic_need acts.sh lift_typed || return 1
+  lift_typed "${WT_ACT:-}" "REFUSED reason=$1" worktree "${1%% *}" || { WT_LIFT_SAID="${LIFT_SAID:+ · $LIFT_SAID}"; return 1; }
+}
+_wt_refuse() {
+  local rc=2
+  WT_REFUSED="$*"; ! wt_lift "$*" || rc=0; _wt_say "REFUSED reason=$*$WT_LIFT_SAID"
+  [ "$rc" = 0 ] || return 2
+  lift_arm 12
+}
 
 # <root> -> `<ref>TAB<path>` per checkout git lists, the main first, the ref `-` when detached; rc 1 when none.
 _wt_checkouts() {
@@ -556,10 +569,12 @@ worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>
   return 0
 }
 
-# The door's run of the check over <base>..<head>: 0 none declared, or passed and left <writer tree> as found; 2
-# refused, nothing merged, each `overrun: … · past` line an ask.
+# The door's run of the check over <base>..<head>: 0 passed, <writer tree> as found, or none declared; 1 refused, each
+# `overrun: … · past` line an ask; 2 not run. WT_CHECK_PARTS: the parts its `refused-by:` lines name.
+# WT_CHECK_FAIL: its first failure line, else the last.
 _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <onto> [<row>]
   local root="$1" plan="$2" onto_head="$3" head="$4" wt_abs="$5" branch="$6" onto="$7" rc left said judged queued
+  WT_CHECK_PARTS=""; WT_CHECK_FAIL=""
   worktree_check_run "$root" "$plan" "" "$onto_head" "$head" "$wt_abs"; rc=$?
   case "$rc" in
     1) return 0 ;;
@@ -568,8 +583,10 @@ _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <ont
   left="$WT_CHECK_LEFT"; judged="judged-by=${WT_CHECK_JUDGE:0:12}"
   if [ "$WT_CHECK_RC" -ne 0 ]; then
     [ -z "$WT_CHECK_OUT" ] || printf '%s\n' "$WT_CHECK_OUT" >&2
+    WT_CHECK_PARTS="$(printf '%s\n' "$WT_CHECK_OUT" | sed -n 's/^refused-by: \([A-Za-z0-9_-]\{1,\}\)$/\1/p')"
+    WT_CHECK_FAIL="$(printf '%s\n' "$WT_CHECK_OUT" | awk '/^refused-by: / || !NF { next } { l = $0 } /^(release-check|FAIL): / { exit } END { print l }')"
     _wt_overruns "$root" "$plan" "${8:-}" past
-    _wt_refuse "check-failed why=release-check rc=${WT_CHECK_RC} branch=${branch} base=${onto_head} head=${head}${left:+ ${left}} ${judged} — the project's declared release-check (${WT_CHECK_CMD}), run as the judge ${WT_CHECK_JUDGE:0:12} holds it (${WT_CHECK_FROM}), fails over this landing's range${left:+ and left changes, named before judged-by}; fix what it names on ${branch}${left:+, put back what it changed}, re-run its suites, land again"; return 2
+    _wt_refuse "check-failed why=release-check rc=${WT_CHECK_RC} branch=${branch} base=${onto_head} head=${head}${left:+ ${left}} ${judged} — the project's declared release-check (${WT_CHECK_CMD}), run as the judge ${WT_CHECK_JUDGE:0:12} holds it (${WT_CHECK_FROM}), fails over this landing's range${left:+ and left changes, named before judged-by}; fix what it names on ${branch}${left:+, put back what it changed}, re-run its suites, land again"; return 1
   fi
   if [ -n "$left" ]; then
     # A check that moves or dirties what it was handed leaves the merge on something it did not judge.
@@ -580,7 +597,7 @@ _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <ont
     case " $left" in *" piece_paths="*) if [ -n "$WT_CHECK_BEFORE" ]; then queued=1; else said="${said:+${said}; }changed the piece's checkout ${wt_abs} (git -C ${wt_abs} status)"; fi ;; esac
     [ -z "$said" ] || said="the project's declared release-check (${WT_CHECK_CMD}) ${said}"
     [ -z "$queued" ] || said="${said:+${said}; }the piece's checkout ${wt_abs} changed after it was queued (git -C ${wt_abs} status)"
-    _wt_refuse "check-dirtied why=release-check checkout=${WT_CHECK_DIR} ${left} branch=${branch} ${judged} — ${said}, and nothing is merged; put back what changed, make the check change nothing, land again"; return 2
+    _wt_refuse "check-dirtied why=release-check checkout=${WT_CHECK_DIR} ${left} branch=${branch} ${judged} — ${said}, and nothing is merged; put back what changed, make the check change nothing, land again"; return 1
   fi
   return 0
 }

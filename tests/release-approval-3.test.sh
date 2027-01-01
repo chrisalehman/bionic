@@ -56,7 +56,7 @@ fc_crit() {  # <name> <question> <record>... -> a critic's roster row pushed the
 }
 section "§SENTENCE: a carry holds its sentence: stated before the page, drawn on it, carried by its move, refused at the page when missing"
 # fails-when: the page renders over a carry with no sentence or puts its approval first; or the Known limits refuse
-# after the carry's move, or the carry waits on nothing the person can name.
+# after the carry's move, or the carry waits on nothing the person can name; or a cause a decision asks is asked twice (SENT-5).
 FC_SA=record/wave-x/structure.md#1; FC_SB=record/wave-x/structure-whole.md#1; FC_SC=record/wave-x/adversarial-whole.md#1
 fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a name could be clearer\nsentence: 1 a name you read is unclear'
 fc_record structure-whole structure whole $'finding: 1 S3 on lib/x.sh:1 a word could be plainer\nsentence: 1 a word you read is hard'
@@ -70,21 +70,26 @@ expect_eq "SENT-1 a carry with no sentence: the page refuses (exit 1), naming th
 expect_eq "SENT-1b …before the approval: no page is recorded and the release approval is not opened" "|" "$(fc_pages)|$(fc_owed | /usr/bin/grep -x approve:release)"
 FC_SN="$(fc_said "$FC_SA")$(fc_said "$FC_SB")"
 fc_page
-expect_eq "SENT-2 each deferral states its sentence (exit 0), standing deferred still; the page renders (exit 0), records its page and opens the approval" \
-  "00|2|0|release-approval-$FC_H8.md|approve:release" "$FC_SN|$(bash "$FC_READER" "$PFC" findings | gc 'to=deferred')|$FC_RC|$(fc_pages)|$(fc_owed | /usr/bin/grep -x approve:release)"
+expect_eq "SENT-2 each deferral states its sentence (exit 0), standing deferred still; the page renders (exit 0) and records its page, and asks no release while a third cause has no call" \
+  "00|2|0|release-approval-$FC_H8.md|" "$FC_SN|$(bash "$FC_READER" "$PFC" findings | gc 'to=deferred')|$FC_RC|$(fc_pages)|$(fc_owed | /usr/bin/grep -x approve:release)"
 expect_eq "SENT-2b …drawing each carried finding under Findings in its sentence, and no count line in place of them" "yes|yes|0" \
   "$(fc_has "$(fc_carried)" "The sentence of structure.md#1.")|$(fc_has "$(fc_carried)" "The sentence of structure-whole.md#1.")|$(fc_under Findings | gc 'carried as known limit')"
 FC_SN="$(fc_said "$FC_SC")"; fc_page
-expect_eq "SENT-4 stated, the decision's carry answer draws the sentence it carries, and its replay line holds it" "0|yes|yes" \
-  "$FC_SN|$(fc_has "$(fc_answers "$(fc_decision 'a path you use could break')" | /usr/bin/grep '^carry')" "it ships as a known limit of this release, which reads: The sentence of adversarial-whole.md#1.")|$(fc_has "$(fc_table)" "|key=finding:$FC_SC|default=finding-move $FC_SC fix|other=finding-move $FC_SC defer|pick=default|choices=fix/carry|why=the release approval: fixed|stated=The sentence of adversarial-whole.md#1.")"
+FC_S4="$FC_SN|$(fc_sdec | gc 'a path you use could break (no call yet)')|$(fc_keys | gc finding:)|$(fc_decision 'is not asked: ' | gc -F "$FC_SC has no call yet: session-poker.sh finding-move $FC_SC fix|defer --why '<why>'")"
+cp "$FC_LOG" "$TMPROOT/sent.log"; poke "$RFC" decisions put next 'whether it ships' --holds none "${PUT_PARTS[@]}" --grants "1=finding:$FC_SC:defer"; FC_SN="$RC"; fc_page
+expect_eq "SENT-5 a cause an open decision asks opens no question of its own beside it: the page says it is asked, shows that decision, and asks no release until it is answered" "0|0|1|0|1|1|1|0|0" \
+  "$FC_SN|$FC_RC|$(gc '|ev=ask|key=decide:' "$FC_LOG")|$(gc '|ev=ask|key=finding:' "$FC_LOG")|$(fc_sdec | gc 'a path you use could break (asked of you)')|$(fc_facts aside | gc 'whether it ships')|$(fc_decision 'is not asked: ' | gc "$FC_SC waits on the person's answer to D[0-9]")|$(fc_keys | gc approve:release)|$(fc_keys | gc finding:)"
+cp "$TMPROOT/sent.log" "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+fr_call "$FC_SC" defer orchestrator 2026-10-12T15:00:00Z >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"; fc_page
+expect_eq "SENT-4 a cause with no call is no decision of the person's: the page names its command and asks no release; once it is called to ship, the release is asked" \
+  "0|1|0|1|approve:release approve:merge" "$FC_S4|$(fc_keys | fc_flat)"
 fc_approved
-printf 'run/v1|ev=finding|ref=%s|to=defer|by=fixture|words=carry|why=carried|stated=The sentence of adversarial-whole.md#1.|at=2026-10-12T15:00:00Z\n' "$FC_SC" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
 fc_changelog
 poke "$RFC" known-limits-part T3
 expect_eq "SENT-6 with the carry's move and the release approved, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \
   "$RC|$(git -C "$RFC" show HEAD:CHANGELOG.md | /usr/bin/grep '^- The sentence' | paste -sd'|' -)"
 FC_SK="$(fc_on_log finding_owed_key "$FC_SA")"; fc_on_log owed_open --answers "carry;fix" "$FC_SK" "a finding" "r" >/dev/null
-poke "$RFC" finding-move "$FC_SA" defer --why 'carry it | the cache waits'
+poke "$RFC" finding-move "$FC_SA" defer --why 'carry it | the cache waits' --starter person
 expect_eq "SENT-6b a move to defer with its why, which holds a bar, is written (exit 0), its bar as ¦" "0|1" "$RC|$(gc "|ref=$FC_SA|to=defer|.*|why=carry it ¦ the cache waits|" "$FC_LOG")"
 FC_WAIT="$(fc_on_log ask_waits_on "$FC_SK" "$PFC" "$RFC")"; fc_inplace "$FC_LOG" sed 's/|event=release approval|/|event=release card|/'; seal_fixture "$PFC" "$FC_LOG"
 expect_eq "SENT-6c the finding carried waits on the release approval, and an older log's own word for it is still read" "event release approval|event release card" \
@@ -97,16 +102,16 @@ FC_SAID='A failed write is reported as saved, so your change is lost'
 fc_aw $'finding: 1 S2 on lib/x.sh:1 x_write at lib/x.sh:1 skips the rc of mv\nshown: 1 cat lib/x.sh\nsentence: 1 '"$FC_SAID."
 fc_plan "$FC_GOOD"; fc_page
 FC_SDEC="$(fc_sdec)"
-expect_eq "SENT-7 AC-15.3 the finding for your decision prints the reviewer's sentence, with no file and line" "0|yes|0" \
-  "$FC_RC|$(fc_has "$FC_SDEC" "$FC_SAID (decision")|$(printf '%s\n' "$FC_SDEC" | gc -E '[a-z./-]+\.(sh|md):[0-9]+')"
-expect_eq "SENT-7b AC-10.2 …a finding that states no sentence is printed by its title; one that takes none is not counted as lacking one, and no line says it states none" \
+expect_eq "SENT-7 AC-15.3 the finding with no call prints the reviewer's sentence, with no file and line" "0|yes|0" \
+  "$FC_RC|$(fc_has "$FC_SDEC" "$FC_SAID (no call yet)")|$(printf '%s\n' "$FC_SDEC" | gc -E '[a-z./-]+\.(sh|md):[0-9]+')"
+expect_eq "SENT-7b AC-10.2 …a carried finding is printed in the sentence its call stated, none is counted as lacking one, and no line says one states none" \
   "0|yes|0" \
-  "$(fc_facts finding-unstated | gc .)|$(fc_has "$(fc_under Findings)" "a message could be clearer · record/wave-x/adversarial.md#1")|$(fc_out gc 'states no sentence')"
+  "$(fc_facts finding-unstated | gc .)|$(fc_has "$(fc_under Findings)" "A message could be clearer. · record/wave-x/adversarial.md#1")|$(fc_out gc 'states no sentence')"
 fc_aw
 
 section "§STATED: a carried finding is drawn on the release approval in its stated sentence, word for word, and a sentence no page would show is refused when stated (AC-15.1)"
-# fails-when: the page draws a carried finding as a count, or its sentence cut or reworded; a sentence stated for a note or
-# an open S1, which no page draws, is written.
+# fails-when: the page draws a carried finding as a count, or its sentence cut or reworded; a sentence stated for a finding
+# the person moved to fix, which no page draws, is written, or an S1's is refused.
 ST_SAID='A page cached before an edit is shown again, so you read words: the old ones.'
 ST_ID=record/wave-x/structure.md#1
 fc_record structure structure piece $'finding: 1 S3 on lib/x.sh:1 a cache keeps a page\nsentence: 1 a cached page is shown'
@@ -117,12 +122,11 @@ st_stated() { gc '|ev=finding|.*|stated=' "$FC_LOG"; }  # -> the sentences the r
 poke "$RFC" finding-move "$ST_ID" stated "$ST_SAID"; ST_RC="$RC"
 fc_page --preview
 expect_eq "STATED-1 the carried finding's sentence is stated (exit 0) and written; the page (exit 0) draws it under Findings word for word, and no count of carried findings" \
-  "0|1|0|1|0" "$ST_RC|$(st_stated)|$FC_RC|$(fc_carried | gc -F "S3 · $ST_SAID · ")|$(fc_under Findings | gc 'carried as known limit')"
-poke "$RFC" finding-move "$FC_FID" stated 'A note no page shows.'; ST_RN="$RC"; ST_ON="$OUT"
-poke "$RFC" finding-move record/wave-x/adversarial-whole.md#1 stated 'An S1 no release carries.'; ST_R1="$RC"; ST_O1="$OUT"
-expect_eq "STATED-2 a sentence for a note, and one for an open S1, is refused (exit 1 each) naming the finding and that no page shows it; the log still holds the one sentence" \
-  "1|yes|yes|1|yes|yes|1" \
-  "$ST_RN|$(fc_has "$ST_ON" "REFUSED — $FC_FID ")|$(fc_has "$ST_ON" 'no page shows')|$ST_R1|$(fc_has "$ST_O1" 'REFUSED — record/wave-x/adversarial-whole.md#1 ')|$(fc_has "$ST_O1" 'no page shows')|$(st_stated)"
+  "0|2|0|1|0" "$ST_RC|$(st_stated)|$FC_RC|$(fc_carried | gc -F "S3 · $ST_SAID · ")|$(fc_under Findings | gc 'carried as known limit')"
+poke "$RFC" finding-move "$FC_FID" fix --why 'fix it' --starter person; poke "$RFC" finding-move "$FC_FID" stated 'A fix no page shows.'; ST_RN="$RC"; ST_ON="$OUT"
+poke "$RFC" finding-move record/wave-x/adversarial-whole.md#1 stated 'An S1 a release may carry.'; ST_R1="$RC"
+expect_eq "STATED-2 a sentence for a finding the person moved to fix is refused (exit 1) naming the finding and why, and the log holds none of it; one for an open S1 is written (exit 0)" \
+  "1|yes|yes|0|3" "$ST_RN|$(fc_has "$ST_ON" "REFUSED — $FC_FID ")|$(fc_has "$ST_ON" 'stands moved to fix')|$ST_R1|$(st_stated)"
 fc_record structure structure piece; fc_aw; fc_unpage
 
 section "§OWED-CHECKS: the page states each check owed before it, the whole-range release check and each declared name, as run with its result and head, or not run"
@@ -159,17 +163,30 @@ WW_SAID="If you open two pages at once, the second shows the first page's words.
 fc_record evidence evidence piece $'finding: 1 S2 on lib/x.sh:1 the cache key leaves out the page\nshown: 1 cat lib/x.sh\nrefutes: 1 AC-1.2'
 fc_plan "$FC_GOOD
 $(fc_spent evidence)
-$(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)" "" fc_owed_now; fc_page
+$(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)
+$(fr_call "$WW_ID" fix orchestrator 2026-10-12T14:11:00Z)" "" fc_owed_now; fc_page
 expect_eq "WW-1 no sentence stated: the page refuses (exit 1), naming the review and the command that states the sentence, and records no page" \
   "1|yes|yes|" "$FC_RC|$(fc_has "$FC_ERR" 'REFUSED — the evidence review fails')|$(fc_has "$FC_ERR" "run: bash $BIONIC_HOOKS_DIR/session-poker.sh finding-move $WW_ID stated")|$(fc_pages)"
 poke "$RFC" finding-move "$WW_ID" stated "$WW_SAID"; WW_RC="$RC"; fc_page
 WW_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"; WW_D="$(fc_decision "$WW_SAID")"
 expect_eq "WW-2 stated (exit 0), the page renders (exit 0): the waiver's decision reads the sentence, refuted by the auditor, carries the finding, and is the finding's one decision" \
-  "0|0|yes|yes|yes|" "$WW_RC|$FC_RC|$(fc_has "${WW_D%%$'\n'*}" "$WW_SAID")|$(fc_has "$WW_T" '|why=refuted by the auditor')|$(fc_has "$WW_T" "|default=finding-move $WW_ID defer|")|$(fc_has "$WW_T" 'not run on this release')$(fc_keys | /usr/bin/grep -xF "finding:$WW_ID")"
+  "0|0|yes|yes|yes|" "$WW_RC|$FC_RC|$(fc_has "${WW_D%%$'\n'*}" "$WW_SAID")|$(fc_has "$WW_T" '|why=refuted by the auditor')|$(fc_has "$WW_T" "|default=finding-move $WW_ID defer --why '<why>' --starter person|")|$(fc_has "$WW_T" 'not run on this release')$(fc_keys | /usr/bin/grep -xF "finding:$WW_ID")"
 expect_eq "WW-3 …its heading names no criterion and no file" "0" "$(printf '%s\n' "${WW_D%%$'\n'*}" | gc -E 'AC-[0-9]|[a-z]+\.(sh|md)')"
-poke "$RFC" finding-move "$WW_ID" defer --why 'the person carries it'; WW_RC="$RC"; fc_page
+poke "$RFC" finding-move "$WW_ID" defer --why 'the person carries it' --starter person; WW_RC="$RC"; fc_page
 expect_eq "WW-4 the person's carry (exit 0) writes the criterion's waiver; the page (exit 0) lists the limit carried and waived, and puts neither again, by number or as an open ask" \
   "0|1|0|1|yes|11" "$WW_RC|$(gc '|ev=waiver|ac=AC-1.2|' "$FC_LOG")|$FC_RC|$(fc_carried | gc -F "S2 · $WW_SAID · ")|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2' -e "finding:$WW_ID")$(fc_out /usr/bin/grep -v '^word: ' | gc -F 'AC-1.2')$(fc_facts waiver | gc '^AC-1.2 ')"
+# A refutation registered with no cause has no sentence to state: the page asks for the criterion by its own words.
+fc_record evidence evidence piece
+fc_plan "$FC_GOOD
+$(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read flag piece)
+run/v1|ev=proof|kind=verdict|ac=AC-1.2|verdict=REFUTED|head=$FC_R|evidence=record/wave-x/evidence.md|at=2026-10-12T14:10:00Z" "" fc_owed_now; fc_page
+WW_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"; WW_ID="$(sed -n "s/.*|default=finding-move \([^ |]*\) defer --why '<why>' --starter person|.*/\1/p" <<< "$WW_T")"
+expect_eq "WW-5 a refutation no cause names: the page renders (exit 0), refused for no sentence, and its waiver is the person's call on the criterion" \
+  "0||record/wave-x/evidence.md#AC-1.2" "$FC_RC|$(fc_has "$FC_ERR" REFUSED)|$WW_ID"
+[ "$FC_RC" = 0 ] || printf '      the page said: %s\n' "$FC_ERR"
+poke "$RFC" finding-move "${WW_ID:-none}" defer --why 'the person carries it' --starter person; WW_RC="$RC"; fc_page
+expect_eq "WW-6 …which, typed, waives it (exit 0), and the page (exit 0) does not put it again" "0|0|yes|" \
+  "$WW_RC|$FC_RC|$(fc_has "$FC_OUT" '1 waived by you')|$(fc_keys | /usr/bin/grep -e 'row:AC-1.2')"
 fc_record evidence evidence piece; fc_unpage
 
 section "§RUNS: the scorecard counts the narrow minutes from the room events"
@@ -292,8 +309,8 @@ ca_sorts() { fc_facts call | awk -F' · ' '{ print $1 }' | LC_ALL=C sort | uniq 
 fc_plan "$CA_EVS"; fc_page
 expect_eq "CA-5 AC-19.1 AC-35.1 the print lists the three with their reasons and the minutes each adds" "1|1|1" \
   "$(fc_calls fourth-fix | gc -x 'T7: split the reader — because three rows fix lib/x.sh · opinion pass · adds 20 min')|$(fc_calls raise | gc -x 'T7: fix-cap 2 to 3 — because the fourth fix is owed past the cap · adds 30 min')|$(fc_calls repeat | gc -x "at ${FC_R:0:8}: a full run again, past ${FC_C:0:8} — because code landed past the full run · adds 45 min")"
-expect_eq "CA-6 AC-35.1 a task born on its own call and one born of a finding the policy leaves out are listed with their reasons and minutes, the second naming no row of the plan; a review-born one is not" "1|1|0" \
-  "$(fc_calls born | gc -x 'T5, born on its own call: Read the row. — because the tick misreads a row · adds 25 min')|$(fc_calls born | gc -x 'T6, born of a finding the fix policy leaves out — because a leftover in code this run opened · adds not recorded')|$(fc_calls born | gc '^T7')"
+expect_eq "CA-6 AC-35.1 a task born on its own call and one born of a finding on the orchestrator's judgment are listed with their reasons and minutes, the second naming no row of the plan; a review-born one is not" "1|1|0" \
+  "$(fc_calls born | gc -x 'T5, born on its own call: Read the row. — because the tick misreads a row · adds 25 min')|$(fc_calls born | gc -x 'T6, born of a finding on the orchestrator'\''s judgment — because a leftover in code this run opened · adds not recorded')|$(fc_calls born | gc '^T7')"
 expect_eq "CA-7 AC-35.1 the person's raise is printed as theirs with its minutes, and leaves the record; their repeat is no call" "1|0|1|0" \
   "$(fc_calls person-raise | gc -xF 'overrun-tests 10000 to 12000 — because Pat raised it: "raise tests to 12000" · adds 10 min')|$(fc_facts raise | gc 'overrun-tests 10000 to 12000')|$(fc_facts repeat | gc 'run it once more')|$(fc_calls repeat | gc 'run it once more')"
 expect_eq "CA-7b AC-35.1 every call printed ends in its minutes, or says none is recorded" "6|6" \
@@ -306,6 +323,37 @@ fc_page
 expect_eq "CA-10 a diagnosis is printed in a sort of its own, with its question and what the last attempt missed, never as a design call" \
   "0|diagnosis=1|1|0" \
   "$FC_RC|$(ca_sorts)|$(fc_calls diagnosis | gc -x 'dg1, adversarial: one error path — because each writer drops its error; the last attempt missed it: each fix read one writer · opinion pass · review unanswered · adds 20 min')|$(fc_calls design | gc .)"
+
+# Each cause is weighed once, whoever called it: three of one review, beside the one the covered world ships.
+# fails-when: a cause called to fix is left out, or one whose fix has landed; a line drops who meets it, the reason or the
+# cost, or does not say the person's call is theirs; the command beside it is one the tool refuses; a cause whose call no
+# longer stands is listed as called, or the release is asked past it; a listed cause is counted a call of the scorecard's.
+WG=record/wave-x/weighed.md
+fr_causes "${FC_B:0:10}" "${FC_C:0:10}" adversarial flag piece "S2 on no lib/x.sh:1" "S1 on yes lib/x.sh:2" "S3 off no -" > "$FC_REC/weighed.md"
+wg_call() { printf 'run/v1|ev=finding|ref=%s|to=%s|by=%s|why=%s|%s|at=2026-10-12T12:4%s:00Z\n' "$WG#$1" "$2" "$3" "$4" "$5" "$1"; }  # <n> <fix|defer> <by> <why> <its cost fields>
+wg() { fc_facts weighed | /usr/bin/grep -F "$WG#$1 " || true; }  # <n> -> the lines of that cause
+WG_EVS="$FC_GOOD
+$(fr_proof "$FC_C" "$WG" adversarial flag piece 2026-10-12T12:30:00Z)
+$(wg_call 1 defer orchestrator 'nobody saves twice' 'check=120|run=900|read=unread|shared=run:T9')
+$(wg_call 2 fix Pat 'it loses \"work\"' 'check=60|run=none|read=300')
+$(wg_call 3 defer orchestrator 'a cause since changed' 'of=S4 no|check=1')"
+fc_plan "$WG_EVS"; fc_page --preview
+WG_WHO='met by: a person saving twice loses the second save'
+expect_eq "WG-1 a cause that ships: its rating, its sentence, who meets it, the call, the reason, the least a fix cost and the command that turns it round" \
+  "$WG#1 · S2 · A save can be lost. · $WG_WHO · the run's call: ship it as a known limit — because nobody saves twice · the least a fix cost then: 1020 s (merge check 120 s, whole run 900 s, owed already by T9, read not read) · to turn it round: session-poker.sh finding-move $WG#1 fix --why '<why>' --starter person" \
+  "$(wg 1)"
+expect_eq "WG-2 a cause called to fix is listed too, and the person's call is said to be theirs" \
+  "$WG#2 · S1 · A save can be lost. · $WG_WHO · your call: fix it first — because it loses \"work\" · the least a fix cost then: 360 s (merge check 60 s, whole run not taken yet, read 300 s) · to turn it round: session-poker.sh finding-move $WG#2 defer --why '<why>' --starter person" \
+  "$(wg 2)"
+expect_eq "WG-3 the cause whose call was held to what it no longer is has none: it is in no line of the calls, and the page says so beside it, asks no release and puts it to nobody" "3||1|1|0" \
+  "$(fc_facts weighed | gc .)|$(wg 3)|$(fc_sdec | gc 'A save can be lost (no call yet)')|$(fc_decision 'is not asked: ' | gc -F "$WG#3 has no call yet: ")|$(fc_facts decision | gc -F ' · finding:')"
+fc_seed_wg() { fc_published T6 "$FC_F6" > "$FC_SEED"; }
+fc_seed_wg; fc_plan "$WG_EVS
+$(fr_born T6 "$WG#2" 2026-10-12T12:45:00Z)
+$(wg_call 3 defer orchestrator 'only a comment' 'check=1')" "" fc_t6_row; fc_page --preview; rm -f "$FC_SEED"
+expect_eq "WG-4 its fix landed, a cause called to fix stays listed, with no call left to turn round; the third, called, is listed, and none of them is a call of the scorecard's" \
+  "4|1|0|1|0|0" "$(fc_facts weighed | gc .)|$(wg 2 | gc 'your call: fix it first (fixed) — because ')|$(wg 2 | gc 'turn it round')|$(wg 3 | gc 'because only a comment')|$(fc_decision 'is not asked: ' | gc 'no call yet')|$(fc_facts call | gc .)"
+fc_unpage "$FC_REC/weighed.md"
 
 section "§RUN-COUNTS: release-note folds the run's counts at its instant from the calls the page draws, a waived criterion apart from the met"
 # fails-when: the entry's calls are counted apart from the page's, a call or a waiver written after the instant is
@@ -373,11 +421,12 @@ expect_eq "YA-2 a plan of the person's alone: each print counts theirs, none the
   "$(ya ya_all | tee "$TMPROOT/ya" | gc -E '(apart|own criteria): [0-9] of 4')|$(gc -E '(— |· |^- )[0-9] of' "$TMPROOT/ya")"
 
 section "§SENTENCE-OWED: the count of findings that need a sentence leaves out those that take none (AC-21.5)"
-# fails-when: the count holds a first-severity finding, whose sentence finding-move stated refuses, or loses one it takes.
+# fails-when: the count holds a finding the person called to fix, whose sentence finding-move stated refuses, or loses one it takes.
 fc_record adversarial adversarial piece $'finding: 1 S1 on lib/x.sh:1 a write is lost\nshown: 1 cat lib/x.sh'
 fc_aw $'finding: 1 S2 on lib/x.sh:1 a path could break\nshown: 1 cat lib/x.sh'
-fc_plan "$FC_GOOD"; fc_page --preview
-expect_eq "SO-1 the S2 is counted, the S1 is not and is still printed" "S2 · a path could break|S1 · a write is lost" \
+fc_plan "$(printf '%s\n' "$FC_GOOD" | /usr/bin/grep -v '|ev=finding|')
+$(fr_call record/wave-x/adversarial.md#1 fix fixture 2026-10-12T12:01:00Z)"; fc_page --preview
+expect_eq "SO-1 the one with no call is counted, the one the person called to fix is not and is still printed" "S2 · a path could break|S1 · a write is lost" \
   "$(fc_facts finding-unstated | sed 's/ (.*//')|$(fc_facts finding | sed 's/ (.*//')"
 fc_record adversarial adversarial piece "$FC_S3"; fc_aw; fc_unpage
 
@@ -557,25 +606,31 @@ section "§STANDING-FINDINGS: a question's newest pass is its whole reading: a d
 # Pass 2 restates one of pass 1's two deferrals and drops the other.
 # fails-when: a defect both passes registered prints twice on the page, the rendered Known limits or the PR facts, or the defect
 # the second pass dropped prints at all.
-sf_rec() {  # <name> <finding and sentence lines> <count> -> a rated adversarial pass over B..C in the readers' grammar
-  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: %s\n%s\n\nwhat the reader found\n' \
+ra_c() {  # <n> <S> <reach> <title> <sentence> -> the lines of one cause at lib/x.sh:1
+  fr_cause "$1" "$2" "$3" yes "$4" lib/x.sh:1; printf 'shown: %s cat lib/x.sh\nsentence: %s %s\n' "$1" "$1" "$5"
+}
+sf_rec() {  # <name> <the causes' lines> <count> -> a rated adversarial pass over B..C in the readers' grammar
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\ncauses: %s\n%s\n\nwhat the reader found\n' \
     "${FC_B:0:10}" "${FC_C:0:10}" "$3" "$2" > "$FC_REC/$1.md"
 }
 SF_A=record/wave-x/critic-adversarial.md; SF_B=record/wave-x/critic-adversarial-2.md
-sf_rec critic-adversarial $'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page\nsentence: 1 A stale cache can serve you an old page.\nfinding: 2 S3 on lib/x.sh:1 the log is never rotated\nsentence: 2 A busy log is never rotated and fills the disk.' 2
-sf_rec critic-adversarial-2 $'finding: 1 S3 on lib/x.sh:1 the cache serves a page from before an edit\nsentence: 1 After an edit the cache may still show the page as it was.\nrestates: 1 record/wave-x/critic-adversarial.md#9' 1
+sf_rec critic-adversarial "$(ra_c 1 S3 on 'the cache keeps an old page' 'A stale cache can serve you an old page.'
+  ra_c 2 S3 on 'the log is never rotated' 'A busy log is never rotated and fills the disk.')" 2
+sf_rec critic-adversarial-2 "$(ra_c 1 S3 on 'the cache serves a page from before an edit' 'After an edit the cache may still show the page as it was.')
+restates: 1 record/wave-x/critic-adversarial.md#9" 1
 fc_plan "$FC_GOOD"
 new_roster "$RFC"
 fc_crit sf-crit adversarial "$SF_A" "$SF_B"
 poke "$RFC" proof-add review "$SF_A" --question adversarial --reader sf-crit; SF_R1="$RC"; SF_O1="$OUT"
 poke "$RFC" proof-add review "$SF_B" --question adversarial --reader sf-crit; SF_R2="$RC"; SF_O2="$OUT"
 SF_ST=""; for SF_ID in "$SF_A#1" "$SF_A#2" "$SF_B#1"; do
-  SF_S="$(sed -n "s/^sentence: ${SF_ID##*#} //p" "$RFC/.bionic/docs/${SF_ID%#*}")"; poke "$RFC" finding-move "$SF_ID" stated "$SF_S"; SF_ST="$SF_ST$RC"
+  SF_S="$(sed -n "s/^sentence: ${SF_ID##*#} //p" "$RFC/.bionic/docs/${SF_ID%#*}")"; fr_call "$SF_ID" defer orchestrator 2026-10-12T14:45:00Z >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+  poke "$RFC" finding-move "$SF_ID" stated "$SF_S"; SF_ST="$SF_ST$RC"
 done
 # Acknowledged, so the draw is no longer held.
 printf 'sweeper-ledger/v1|event=ack|name=sf-crit|at=2026-10-12T15:00:00Z\n' >> "$(ack_ledger_of "$RFC")"
-expect_eq "(sf0) precondition: both passes register (exit 0), proof-add writes each deferral, and each states its sentence (exit 0 each)" "0|0|3|000" \
-  "$SF_R1|$SF_R2|$(gc '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|severity=S3|.*to=deferred' "$FC_LOG")|$SF_ST"
+expect_eq "(sf0) precondition: both passes register (exit 0) and write no outcome of a finding, and each finding called to ship states its sentence (exit 0 each)" "0|0|0|000" \
+  "$SF_R1|$SF_R2|$(gc '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|.*to=deferred' "$FC_LOG")|$SF_ST"
 expect_eq "(sf0b) the second pass registers with its link to no finding reported, and the finding stands on its own" "1" "$(printf '%s\n' "$SF_O2" | gc -F "$SF_B#1 restates $SF_A#9, which names no finding")"
 [ "$SF_R1$SF_R2" = 00 ] || printf '%s\n%s\n' "$SF_O1" "$SF_O2" | sed 's/^/    | /' | head -12
 sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines naming the cache defect, then the rotated-log defect, on each
@@ -611,16 +666,17 @@ pl_plain() {
 }
 PL_SAID='A failed write is reported as saved, so your change is lost'
 fc_aw $'finding: 1 S2 on lib/x.sh:1 x_write skips the rc of mv\nshown: 1 cat lib/x.sh\nsentence: 1 '"$PL_SAID."
-fc_plan "$FC_GOOD" "" fc_owed_now
+fc_plan "$FC_GOOD
+$(fr_call record/wave-x/adversarial-whole.md#1 defer orchestrator 2026-10-12T12:02:00Z "" "$PL_SAID.")" "" fc_owed_now
 fc_ask budget:tests 'tests 9000/0 at the landing of T1, past its rule of 4000 over: nothing landed, and the person rules'
-fc_page --preview
+fc_page --preview --against finding:record/wave-x/adversarial-whole.md#1
 PL_ROW="$(fc_decision 'AC-1.2')"; PL_FIND="$(fc_decision "$PL_SAID")"; PL_ASK="$(fc_decision 'tests 9000/0 at the landing of T1')"
 expect_eq "PLAIN-0 precondition: the page draws (exit 0), and the extractor finds the criterion's, the finding's and the ask's decision" "0|yes|yes|yes" \
   "$FC_RC|$([ -n "$PL_ROW" ] && echo yes)|$([ -n "$PL_FIND" ] && echo yes)|$([ -n "$PL_ASK" ] && echo yes)"
 expect_eq "PLAIN-1 AC-8.1 the criterion's decision is said in its Test design row's words, what its test fails when, and each of its two answers says what follows" \
   "yes|yes|yes|2|2" "$(fc_has "$(printf '%s' "$PL_ROW" | fc_flat)" 'Its test fails when: a second planted defect.')|$(fc_answers "$PL_ROW" | /usr/bin/grep -q '^waive (recommended, default): AC-1.2 is waived on your word' && echo yes)|$(fc_answers "$PL_ROW" | /usr/bin/grep -q '^run it: AC-1.2 stays open' && echo yes)|$(pl_plain "$PL_ROW" | cut -d'|' -f2-)"
-expect_eq "PLAIN-2 AC-8.1 the finding's decision is its stated sentence, and each of its two answers says what follows" \
-  "yes|yes|yes|2|2" "$(fc_has "$(printf '%s' "$PL_FIND" | fc_flat)" "$PL_SAID")|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^fix now, one row (recommended, default): a row is added to fix it' && echo yes)|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^carry: it ships as a known limit' && echo yes)|$(pl_plain "$PL_FIND" | cut -d'|' -f2-)"
+expect_eq "PLAIN-2 AC-8.1 the decision that takes back a cause called to ship is its stated sentence, and each of its two answers says what follows" \
+  "yes|yes|yes|2|2" "$(fc_has "$(printf '%s' "$PL_FIND" | fc_flat)" "$PL_SAID")|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^carry (default): it stays carried as a known limit' && echo yes)|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^fix now, one row (recommended): a row is added to fix it' && echo yes)|$(pl_plain "$PL_FIND" | cut -d'|' -f2-)"
 expect_eq "PLAIN-3 AC-8.1 the ask is drawn in its own text, asked of you, and each of its two answers says what follows" \
   "yes|yes|yes|2|2" "$(printf '%s\n' "$PL_ASK" | head -1 | /usr/bin/grep -q '^Asked of you: tests 9000/0 at the landing of T1' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -qF 'raise: approve raise overrun-tests --to <n> --adds <minutes> raises it, and this ask closes' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^keep: the rule stands, and the row past it lands only once its change fits under it' && echo yes)|$(pl_plain "$PL_ASK" | cut -d'|' -f2-)"
 expect_eq "PLAIN-4 AC-8.1 no decision is an id and a status word alone: each heading holds more than six words" "yes|yes|yes" \
@@ -628,14 +684,14 @@ expect_eq "PLAIN-4 AC-8.1 no decision is an id and a status word alone: each hea
 fc_aw
 
 section "§STRUCTURE-FINDING: a structure finding carried is counted among the printed findings, in its sentence"
-# An S3 on structure finding is deferred, so carried.
+# The structure finding is called to ship, so carried.
 # fails-when: a structure reading's findings are left out of the page's count, or carried with no sentence.
 SR_REL=record/wave-x/critic-structure.md
 SR_SAID='Two copies of the page size can drift apart.'
 printf '%s\n' "reviewed: ${FC_B:0:10}..${FC_C:0:10}" "question: structure" "result: flag" "scope: piece" \
   "check: reuse FLAG lib/x.sh:1 sizes the page again, as lib/y.sh does" "check: one-site PASS one owner each" \
-  "check: first-principles PASS no cause worked around" "findings: 1" \
-  "finding: 1 S3 on lib/x.sh:1 the page size is computed in two places" "sentence: 1 $SR_SAID" > "$RFC/.bionic/docs/$SR_REL"
+  "check: first-principles PASS no cause worked around" "causes: 1" \
+  "$(ra_c 1 S3 on 'the page size is computed in two places' "$SR_SAID")" > "$RFC/.bionic/docs/$SR_REL"
 fc_plan "$FC_GOOD"
 sr_count() { fc_facts findings; }  # the printed count of findings
 sr_carried() { fc_carried | gc .; }  # the carried findings the page draws
@@ -644,34 +700,34 @@ new_roster "$RFC"
 fc_crit sr-crit structure "$SR_REL"
 poke "$RFC" proof-add review "$SR_REL" --question structure --reader sr-crit; SR_RC="$RC"
 printf 'sweeper-ledger/v1|event=ack|name=sr-crit|at=2026-10-12T15:00:00Z\n' >> "$(ack_ledger_of "$RFC")"
-poke "$RFC" finding-move "$SR_REL#1" stated "$SR_SAID"
-expect_eq "(sr0) precondition: the structure reading registers (exit 0) and writes the finding's deferral" "0|1" \
-  "$SR_RC|$(gc "^run/v1|ev=finding|ref=$SR_REL#1|severity=S3|.*to=deferred" "$FC_LOG")"
-[ "$SR_RC" = 0 ] || fc_show
+fr_call "$SR_REL#1" defer orchestrator 2026-10-12T14:45:00Z "S3 on yes lib/x.sh" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+poke "$RFC" finding-move "$SR_REL#1" stated "$SR_SAID"; SR_RC="$SR_RC|$RC"
+expect_eq "(sr0) precondition: the structure reading registers, and its finding called to ship states its sentence (exit 0 each)" "0|0" "$SR_RC"
+[ "$SR_RC" = "0|0" ] || fc_show
 # Drawn once the reader is acknowledged.
 fc_page; SR_C1="$((SR_C0 + 1))"
 expect_eq "(sr1) the page's count of findings rises by one with the structure reading, and its carried findings with it" \
   "$(( ${SR_N0:-0} + 1 ))|$SR_C1" "$(sr_count)|$(sr_carried)"
 expect_eq "(sr2) …the page draws the structure finding in its sentence, which the reviewer's record holds" "1|1" \
   "$(fc_carried | gc -F "S3 · $SR_SAID · ")|$(gc -xF "sentence: 1 $SR_SAID" "$RFC/.bionic/docs/$SR_REL")"
-# An S2 nothing carries waits on the person.
+# Rated S2 by a later pass it is a changed cause: the call held to the S3 it was no longer stands, and it waits.
 SR_REL2=record/wave-x/critic-structure-2.md
-sed -e 's/^result: flag$/result: fail/' -e 's/^check: reuse FLAG /check: reuse FAIL /' -e 's/^finding: 1 S3 /finding: 1 S2 /' -e 's/^sentence: 1 .*/shown: 1 cat lib\/x.sh\n&/' "$RFC/.bionic/docs/$SR_REL" > "$RFC/.bionic/docs/$SR_REL2"
+sed -e 's/^cause: 1 S3 /cause: 1 S2 /' "$RFC/.bionic/docs/$SR_REL" > "$RFC/.bionic/docs/$SR_REL2"
 fc_crit sr-crit2 structure "$SR_REL2"
 poke "$RFC" proof-add review "$SR_REL2" --question structure --reader sr-crit2; SR_RC2="$RC"
 [ "$SR_RC2" = 0 ] || fc_show
 fc_page --preview
 SR_DEC="$(fc_sdec)"
-expect_eq "(sr3) a structure finding rated S2 registers open (exit 0), and the page draws it as a line awaiting the person's decision" \
-  "0|0|1" "$SR_RC2|$(gc "^run/v1|ev=finding|ref=$SR_REL2#1|.*to=deferred" "$FC_LOG")|$(printf '%s\n' "$SR_DEC" | /usr/bin/grep -F "${SR_SAID%.}" | gc 'S2 .*(decision [0-9]')"
+expect_eq "(sr3) a structure finding rated S2 registers open (exit 0), and the page draws it as a line that has no call yet" \
+  "0|0|1" "$SR_RC2|$(gc "^run/v1|ev=finding|ref=$SR_REL2#1|.*to=deferred" "$FC_LOG")|$(printf '%s\n' "$SR_DEC" | /usr/bin/grep -F "${SR_SAID%.}" | gc 'S2 .*(no call yet)')"
 rm -f "$RFC/.bionic/docs/$SR_REL" "$RFC/.bionic/docs/$SR_REL2" "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
 
 section "§FINDING-STANDS: a finding stands from the pass that raised it until it is settled, whatever pass of its question comes after"
 # fails-when: a replaced pass's open finding leaves the list or the page when a later pass registers, or a restated
 # finding loses its earlier id's sentence, or keeps a fix the restating pass read.
-fst_rec() {  # <name> <question> <result> <count> [<line>...] -> a pass over B..C in the readers' grammar
+fst_rec() {  # <name> <question> <result> <count line> [<line>...] -> a pass over B..C in the readers' grammar
   local n="$1" q="$2" r="$3" c="$4"; shift 4
-  { printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: piece\nfindings: %s\n' "${FC_B:0:10}" "${FC_C:0:10}" "$q" "$r" "$c"
+  { printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: piece\n%s\n' "${FC_B:0:10}" "${FC_C:0:10}" "$q" "$r" "$c"
     [ $# -eq 0 ] || printf '%s\n' "$@"; printf '\nwhat the reader found\n'; } > "$FC_REC/$n.md"
 }
 fst_stand() { fc_lib 'proof_findings_standing "$2" "$3"'; }
@@ -679,32 +735,35 @@ fst_said() { fc_lib 's="$(proof_finding_stated "$2" "$4")"; printf "%s rc=%s" "$
 FST_A=record/wave-x/critic-structure.md; FST_B=record/wave-x/critic-structure-2.md
 FST_SAID='A probe finding that no task, waiver or deferral answers.'
 FST_CK=('check: one-site PASS one owner each' 'check: first-principles PASS no cause worked around')
-fst_rec critic-structure structure fail 1 'check: reuse FAIL lib/x.sh:1 sizes the page again' "${FST_CK[@]}" \
-  'finding: 1 S2 on lib/x.sh:1 a probe finding left open' 'shown: 1 cat lib/x.sh' "sentence: 1 $FST_SAID"
-fst_rec critic-structure-2 structure pass 0 'check: reuse PASS no new site' "${FST_CK[@]}"
+fst_rec critic-structure structure flag 'causes: 1' 'check: reuse FLAG lib/x.sh:1 sizes the page again' "${FST_CK[@]}" \
+  "$(ra_c 1 S2 on 'a probe finding left open' "$FST_SAID")"
+fst_rec critic-structure-2 structure pass 'causes: 0' 'check: reuse PASS no new site' "${FST_CK[@]}"
 fc_plan "$FC_GOOD"
 new_roster "$RFC"
 fc_crit fst-crit structure "$FST_A" "$FST_B"
 poke "$RFC" proof-add review "$FST_A" --question structure --reader fst-crit; FST_R1="$RC"; FST_O1="$(fc_owed | gc -x 'waive:structure')"
 poke "$RFC" proof-add review "$FST_B" --question structure --reader fst-crit; FST_R2="$RC"
-expect_eq "(fst0) precondition: the failing pass registers and opens the structure waive ask, and the clean pass registers (exit 0 each)" "0|1|0" \
+expect_eq "(fst0) precondition: the pass with a cause registers and opens the structure waive ask, and the clean pass registers (exit 0 each)" "0|1|0" \
   "$FST_R1|$FST_O1|$FST_R2"
 [ "$FST_R1$FST_R2" = 00 ] || fc_show
-expect_eq "(fst1) the open finding of the replaced pass still stands, rated to fix" "$FST_A#1 S2 on fix" \
+expect_eq "(fst1) the open finding of the replaced pass still stands, with no call" "$FST_A#1 S2 on unweighed" \
   "$(fst_stand | /usr/bin/grep -F 'critic-structure' | awk '{ print $1, $2, $3, $4 }')"
 fc_page --preview
 FST_DEC="$(fc_sdec)"
-expect_eq "(fst2) the page draws it awaiting the person's decision, and the structure verdict is the clean pass's" "1|✅" \
-  "$(printf '%s\n' "$FST_DEC" | /usr/bin/grep -F "${FST_SAID%.}" | gc 'S2 .*(decision [0-9]')|$(cv_mark structure)"
+expect_eq "(fst2) the page draws it with no call yet and asks no release for it, and the structure verdict is the clean pass's" "1|✅|1" \
+  "$(printf '%s\n' "$FST_DEC" | /usr/bin/grep -F "${FST_SAID%.}" | gc 'S2 .*(no call yet)')|$(cv_mark structure)|$(fc_decision 'is not asked: ' | gc -F "$FST_A#1 has no call yet: ")"
+fst_call() { printf 'run/v1|ev=finding|ref=%s|%s|at=%s\n' "$FST_A#1" "$1" "$2" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"; fst_stand | awk -v r="$FST_A#1" '$1 == r { print $4 }'; }  # <fields> <at> -> where it stands after
+expect_eq "(fst2b) with a sentence stated and no call it stands still; called to fix it stands to fix, and the release waits on the fix" "unweighed|fix|1" \
+  "$(fst_call 'stated=A probe is lost.' 2026-10-12T14:50:00Z)|$(fst_call 'to=fix|by=orchestrator|why=cheap' 2026-10-12T14:51:00Z)|$(fc_page --preview; fc_decision 'is not asked: ' | gc -F "$FST_A#1 is called to fix and no fix of it has landed")"
 expect_eq "(fst3) the clean pass closes the waive ask, as the judge reads the question covered; the finding stands on its own (fst1, fst2)" "0" "$(fc_owed | gc -x 'waive:structure')"
 rm -f "$FC_REC"/critic-structure*.md "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
 
 # A restated finding keeps its earlier id's sentence and fix.
 FST_C=record/wave-x/critic-adversarial.md; FST_D=record/wave-x/critic-adversarial-2.md
 FST_CS='A stale cache can serve you an old page.'
-fst_rec critic-adversarial adversarial fail 3 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' "sentence: 1 $FST_CS" \
+fst_rec critic-adversarial adversarial fail 'findings: 3' 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' "sentence: 1 $FST_CS" \
   'finding: 2 S2 on lib/x.sh:2 the writer drops its error' 'shown: 2 cat lib/x.sh' 'finding: 3 S2 on lib/x.sh:3 the lock is never freed' 'shown: 3 cat lib/x.sh'
-fst_rec critic-adversarial-2 adversarial fail 3 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' \
+fst_rec critic-adversarial-2 adversarial fail 'findings: 3' 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' \
   'finding: 2 S2 on lib/x.sh:2 the writer loses its error' 'shown: 2 cat lib/x.sh' "restates: 2 $FST_C#2" \
   'finding: 3 S2 on lib/x.sh:3 the lock leaks' 'shown: 3 cat lib/x.sh' "restates: 3 $FST_C#3"
 FC_F6="$(s57_commit "$RFC" lib/x.sh 'T6: the writer reports its error')"
@@ -713,7 +772,8 @@ FST_EV="$FC_GOOD
 $(fc_line review "$FC_C" 2026-10-12T12:30:00Z "$FST_C" adversarial w-read flag piece)
 run/v1|ev=finding|ref=$FST_C#1|severity=S3|reach=on|to=deferred|title=the cache keeps an old page|at=2026-10-12T12:31:00Z
 run/v1|ev=born|row=T6|reason=review S2 on|finding=$FST_C#2|at=2026-10-12T12:45:00Z
-$(fc_line review "$FC_F6" 2026-10-12T14:30:00Z "$FST_D" adversarial w-read fail piece)"
+$(fc_line review "$FC_F6" 2026-10-12T14:30:00Z "$FST_D" adversarial w-read fail piece)
+$(fr_call "$FST_D#2" fix orchestrator 2026-10-12T14:31:00Z)"
 fc_plan "$FST_EV" "" fc_t6_row
 poke "$RFC" finding-move "$FST_C#1" stated "$FST_CS"; FST_R3="$RC"
 FST_ST="$(fst_stand)"
@@ -826,6 +886,206 @@ expect_eq "PV-12 …a green timed run at it: release is not refused on the versi
   "$(pv_has "$OUT" 'only on a proven version')|$(pv_has "$OUT" 'no remote named origin')"
 fc_reset; fc_unpage
 
+section "§GROUNDS: one list says what holds a release, a bad result apart from a missing one"
+# fails-when: a red is read at another version than the one judged (GR-4), or a red one of the three kinds is listed
+# missing (GR-3, GR-7, GR-8, GR-10); a missing result is listed red: no run, pairs still due, a cause with no call, a
+# fix not read again, a question never read, a range unread (GR-2, GR-5, GR-6, GR-10 to GR-13); a review whose every cause ships
+# is held by the word fail (GR-9); facts that cannot be read pass for no ground (GR-14).
+gr() { fc_lib 'release_grounds "$2" "$4"; echo "rc=$?"' "$1" | tr '\t\n' ' |'; }  # <head> -> the list and its rc, on one line
+gr_names() { gr "$1" | tr '|' '\n' | cut -d' ' -f1,2 | tr '\n' '|'; }  # <head> -> each line's standing and name
+GR_EV=record/wave-x/weighed.md; GR_ADV=review:adversarial
+fc_plan "$FC_GOOD"
+expect_eq "GR-1 nothing holds a proven version" "rc=1|" "$(gr "$FC_R")"
+pv_plan "$(fc_floor "$FC_B")"
+expect_regex "GR-2 no whole run: missing" '^missing whole .*the follower not started.*rc=0' "$(gr "$FC_R")"
+pv_plan "$(fc_floor "$FC_B")
+$FC_PVF"
+expect_eq "GR-3 a failing test: a red" \
+  "red whole the whole run is red at $FC_H8 on a.test.sh (record/wave-x/follow-$FC_R.log)|rc=0|" "$(gr "$FC_R")"
+expect_eq "GR-4 …code past it: missing" "missing whole|missing range:evidence|missing range:adversarial|missing range:structure|rc=0|" "$(gr_names "$FC_F6")"
+GR_LOG="$FC_REC/timed-$FC_T.log"; GR_M="$PV_T
+$(pv_timed 1 't.test.sh|missed=tick,chain')"
+printf 'timed: tick 10.47 10.4\ntimed: wall 5 5.7\ntimed: chain 2 <2\n' > "$GR_LOG"
+fc_plan "$PV_T"
+expect_eq "GR-5 no timed run: missing" "missing timed|rc=0|" "$(gr_names "$FC_T")"
+fc_plan "$GR_M"
+expect_eq "GR-6 its pairs due: missing" "missing timed|rc=0|" "$(gr_names "$FC_T")"
+fc_plan "$GR_M
+$(fc_line timed "$FC_T" 2026-10-12T12:41:00Z "record/wave-x/pairs.log|rc=0|owed=t.test.sh|of=record/wave-x/timed-$FC_T.log|pairs=5|why=tick is slower")"
+GR_TOLD="red timed its timed files ran red at ${FC_T:0:8} on t.test.sh (record/wave-x"
+GR_MISS="tick took 10.47 s, its limit 10.4; chain took 2 s, its limit <2"
+expect_eq "GR-7 …its pairs read: a red" \
+  "$GR_TOLD/pairs.log): $GR_MISS; they were measured again once, in 5 pairs: tick is slower|rc=0|" "$(gr "$FC_T")"
+fc_plan "$PV_T
+$(pv_timed 1 t.test.sh)"
+expect_contains "GR-8 …no pairs can answer: a red" "$GR_TOLD/timed-$FC_T.log): $GR_MISS; they are not measured again" "$(gr "$FC_T")"
+rm -f "$GR_LOG"
+expect_contains "GR-8b …its log gone: said" "): their seconds could not be read; " "$(gr "$FC_T")"
+gr_review() {  # <calls and later events> [<events before it>] -> PFC, adversarial's newest reading of two causes, its reviewer's word fail
+  fr_causes "${FC_B:0:10}" "${FC_C:0:10}" adversarial flag piece "S2 on no lib/x.sh:1" "S2 on no lib/x.sh:2" | sed 's/^result: .*/result: fail/' > "$FC_REC/weighed.md"
+  fc_plan "$FC_GOOD${2:+
+$2}
+$(fr_proof "$FC_C" "$GR_EV" adversarial fail piece 2026-10-12T12:30:00Z)
+$1" "" fc_t6_row
+}
+gr_call() { fr_call "$GR_EV#$1" "$2" orchestrator "2026-10-12T12:4$1:00Z" "" "Writer $1 fails."; }  # <n> <fix|defer>
+gr_review "$(gr_call 1 defer)
+$(gr_call 2 defer)"
+expect_eq "GR-9 every cause ships" "rc=1|" "$(gr "$FC_R")"
+gr_review "$(gr_call 1 fix)"
+expect_eq "GR-10 a cause to fix, one with no call" \
+  "red $GR_ADV the adversarial review found: Writer 1 fails|missing $GR_ADV a cause its review found has no call yet|missing cause $GR_EV#2 has no call yet: session-poker.sh finding-move $GR_EV#2 fix|defer --why '<why>'|rc=0|" "$(gr "$FC_R")"
+fc_release
+expect_regex "GR-10b …release refuses, naming the cause to weigh" "REFUSED .*: $GR_EV#2 has no call yet: .* rc=1\$" "$(printf '%s' "$OUT" | tr '\n' ' ') rc=$RC"
+gr_review "$(gr_call 1 fix)
+$(gr_call 2 defer)"; fc_release
+expect_regex "GR-10c …each called, release refuses on the one to fix" 'question adversarial \([^()]*Writer 1 fails\) is not passed.* rc=1$' "$(printf '%s' "$OUT" | tr '\n' ' ') rc=$RC"
+# fails-when: a cause called to fix after the person waived its question is waived with it, or one they waived holds the release.
+gr_waived() { gr_review "$(gr_call 2 defer)
+run/v1|ev=finding|ref=$GR_EV#1|to=fix|by=orchestrator|why=w|at=2026-10-12T12:$1:00Z
+run/v1|ev=waiver|question=adversarial|head=$FC_R|by=Pat|why=w|at=2026-10-12T12:50:00Z"; gr "$FC_R"; }  # <minute of the call to fix> -> the list
+expect_eq "GR-10d the person's waiver of the question answers a call to fix made before it, and none made after it" \
+  "rc=1||missing cause $GR_EV#1 is called to fix and no fix of it has landed|rc=0|" "$(gr_waived 45)|$(gr_waived 55)"
+# fails-when: a cause of an older reading called to fix is listed missing once a newer reading of its question fails, so the
+# bad result it is part of cannot be released over; the review's words leave it out; one the person waived holds.
+gr_older() { fr_causes "${FC_B:0:10}" "${FC_C:0:10}" "${2:-adversarial}" fail piece "S3 on no lib/y.sh:1" | sed 's/writer 1 drops its error/a reader hangs/; s/A save can/A read can/' > "$FC_REC/older.md"
+  gr_review "$(gr_call 1 fix)
+$(gr_call 2 defer)${1:+
+$1}" "$(fr_proof "$FC_C" record/wave-x/older.md "${2:-adversarial}" fail piece "2026-10-12T${3:-12:20}:00Z")
+$(fr_call record/wave-x/older.md#1 fix orchestrator 2026-10-12T12:21:00Z "" "Older fails.")"; gr "$FC_R"; }  # [<later event> [<question> <hour:minute of the older reading>]] -> the list
+expect_eq "GR-10e a cause of an older reading called to fix is part of what its failing question found, until the person waives it" \
+  "red $GR_ADV the adversarial review found: Writer 1 fails; Older fails|rc=0||rc=1|" \
+  "$(gr_older)|$(gr_older "run/v1|ev=waiver|question=adversarial|head=$FC_R|by=Pat|why=w|at=2026-10-12T12:50:00Z")"
+# fails-when: a cause called to fix is left out of the bad result, or listed missing, when its question was the run's first registered.
+gr_first() {  # [older] -> GR-10e's list, or the newest reading's alone, adversarial's first reading registered before any other question's
+  local FC_GOOD="$(sed '/|evidence=record\/wave-x\/adversarial\.md|/s/T12:00:00Z$/T11:30:00Z/' <<< "$FC_GOOD")"
+  if [ -n "${1:-}" ]; then gr_older; else gr_review "$(gr_call 1 fix)
+$(gr_call 2 defer)"; gr "$FC_R"; fi; }
+expect_eq "GR-10f the first registered question failed: the cause of its newest reading is named, and an older reading's with it" \
+  "red $GR_ADV the adversarial review found: Writer 1 fails|rc=0||red $GR_ADV the adversarial review found: Writer 1 fails; Older fails|rc=0|adversarial" \
+  "$(gr_first)|$(gr_first older)$(gr_first >/dev/null; fc_lib '_proof_reviews_load "$2"; printf "%s\n" "${_PROOF_REVIEWS%%$'\''\n'\''*}"' | cut -f7)"
+# fails-when: a cause another question found is told as part of what the failing one found.
+expect_eq "GR-10g a cause of another question, which has passed since, is listed on its own" \
+  "red $GR_ADV the adversarial review found: Writer 1 fails|missing cause record/wave-x/older.md#1 is called to fix and no fix of it has landed|rc=0|" \
+  "$(gr_older "" structure 11:20)"
+fc_unpage "$FC_REC/older.md"
+fc_published T6 "$FC_F6" > "$FC_SEED"
+gr_review "$(gr_call 1 fix)
+$(fr_born T6 "$GR_EV#1" 2026-10-12T12:45:00Z)
+$(gr_call 2 defer)
+$(fc_floor "$FC_F6")"
+rm -f "$FC_SEED"; GR_OUT="$(gr "$FC_F6")"
+expect_contains "GR-11 a fix not read again" "missing $GR_ADV each finding is fixed" "$GR_OUT"
+expect_contains "GR-12 a range unread: missing" "missing range:structure no structure review has read ${FC_C:0:8}..${FC_F6:0:8}" "$GR_OUT"
+# fails-when: release goes on over a question no review has read, or its refusal names no question or no command.
+fc_plan "$(printf '%s\n' "$FC_GOOD" | /usr/bin/grep -v '|question=structure|')"; fc_release
+expect_regex "GR-13 a question never read: refused, with the command" \
+  'structure \(no review has read it in full\) is not passed.*Dispatch the structure review.*sh brief .* 1 0$' "$(printf '%s' "$OUT" | tr '\n' ' ') $RC $(fc_nrel)"
+fc_plan "$FC_GOOD" '/^base-sha: /d'; fc_release
+expect_eq "GR-14 facts unread" "rc=2|0|1|0" \
+  "$(gr "$FC_R")$(fc_lib 'proof_unproven "$2" "$3" "$4" >/dev/null; echo "$?"' "$FC_R")|$((RC != 0))|$(fc_nrel)"
+# fails-when: a bad result the person released over still holds the release (GR-15 to GR-17), the step or the commit gate (GR-18),
+# or one on a later version of code (GR-19); another result of its kind passes under the old yes (GR-20, GR-24); a missing result is
+# let go with it (GR-21, GR-22); a red nobody released over is due a timed run, or one they did is not (GR-22, GR-23).
+gr_over() {  # <ground> <head> <minute> -> the decision that showed that bad result, and the waiver its yes wrote
+  printf 'run/v1|ev=decision|d=D%s|verb=put|over1=%s %s failed|at=2026-10-12T13:%s:00Z\n' "$3" "$1" "${1#review:}" "$3"
+  printf 'run/v1|ev=waiver|ground=%s|%shead=%s|by=Pat|why=we ship it|via=D%s|at=2026-10-12T13:%s:30Z\n' "$1" "$(case "$1" in (review:*) echo "question=${1#*:}|" ;; esac)" "$2" "$3" "$3"
+}
+gr_goes() { fc_release; echo "$(gr "$1")$(pv_has "$OUT" 'no remote named origin')"; }  # <head> -> the list, and whether release goes on to the push
+GR_RED="$(fc_floor "$FC_B")
+$(fc_reads "$FC_C")
+$FC_PVF"
+fc_plan "$GR_RED"; GR_OUT="$(fc_lib 'proof_whole_text "$2" "$3" "$4"' "$FC_R")"
+expect_eq "GR-15 a red whole run holds the release until the person releases over it, and then release goes on" "red whole|rc=0|no|rc=1|yes" \
+  "$(gr_names "$FC_R")$(fc_release; pv_has "$OUT" 'no remote named origin')|$(fc_plan "$GR_RED
+$(gr_over whole "$FC_R" 01)"; gr_goes "$FC_R")"
+gr_review "$(gr_call 1 fix)
+$(gr_call 2 defer)
+$(gr_over "$GR_ADV" "$FC_R" 02)"
+expect_eq "GR-16 …a failed review the same" "rc=1|yes" "$(gr_goes "$FC_R")"
+git -C "$RFC" reset -q --hard "$FC_T"; fc_plan "$PV_T
+$(pv_timed 1 t.test.sh)
+$(gr_over timed "$FC_T" 03)"
+expect_eq "GR-17 …and a red timed run" "rc=1|yes" "$(gr_goes "$FC_T")"
+fc_reset
+GR_NEVER="$(fc_reads "$FC_C")
+$FC_PVF"
+gr_state() { fc_lib 'facts_state "$2" "$4" | sed -n "s/^regression.//p"; proof_floor_absent "$2" || echo ran; proof_whole_text "$2" "$3" "$4"' "$1" | tr '\t\n' ' |'; }  # <head> -> the regression, whether a run is on record, its words
+fc_plan "$GR_NEVER"; GR_OUT="$(gr_state "$FC_R")"; fc_plan "$GR_NEVER
+$(gr_over whole "$FC_R" 01)"
+expect_eq "GR-18 released over, the whole run holds no step and no commit, though none ever passed, and is said red" \
+  "absent|no regression proof on this plan yetnone||covered|ran|red at ${FC_R:0:8}, released over by Pat|" "$GR_OUT|$(gr_state "$FC_R")"
+GR_DOC="$(s57_commit "$RFC" README.md 'a note')"; GR_X="$(s57_commit "$RFC" lib/x.sh 'T7: more code')"
+expect_eq "GR-19 prose past that version keeps the yes, and code past it does not" "|missing whole|missing range:evidence|missing range:adversarial|missing range:structure" \
+  "$(gr_names "$GR_DOC" | /usr/bin/grep -o whole)|$(gr_names "$GR_X" | sed 's/|rc=0|$//')"
+fc_reset; fc_plan "$GR_RED
+$(gr_over whole "$FC_R" 01)
+${FC_PVF/red=a.test.sh|at=2026-10-12T12:50/red=b.test.sh|at=2026-10-12T13:10}"
+expect_eq "GR-20 another red result after the yes is not covered by it" "red whole|rc=0|" "$(gr_names "$FC_R")"
+git -C "$RFC" reset -q --hard "$FC_T"; GR_TWO="$PV_T
+$(pv_timed 1 t.test.sh)
+$(gr_over timed "$FC_T" 03)
+$(gr_over "$GR_ADV" "$FC_T" 02)"
+gr_ship() { fc_lib 'release_over "$2" "$4"' "$FC_T" | sed 's/ — .*//' | tr '\n' '|'; }  # -> each bad result a release at FC_T names
+fc_plan "$GR_TWO"; GR_OUT="$(gr_ship)"; fc_plan "$GR_TWO
+$(fc_line timed "$FC_T" 2026-10-12T14:00:00Z "record/wave-x/timed-2.log|rc=1|owed=u.test.sh")
+$(fc_line review "$FC_T" 2026-10-12T14:01:00Z record/wave-x/adversarial-2.md adversarial w-read pass whole)"
+expect_eq "GR-24 …nor another timed run or reading: the red run holds the release again, and neither is named as shipped with" \
+  "- Released over: timed failed|- Released over: adversarial failed|/red timed|rc=0|/" "$GR_OUT/$(gr_names "$FC_T")/$(gr_ship)"
+fc_reset
+fc_plan "$(printf '%s\n' "$GR_RED" | /usr/bin/grep -v '|question=structure|')
+$(gr_over whole "$FC_R" 01)"; fc_release
+expect_eq "GR-21 a review never read holds the release beside a result released over" "missing review:structure|rc=0|1|0" "$(gr_names "$FC_R")$RC|$(fc_nrel)"
+git -C "$RFC" reset -q --hard "$FC_T"
+gr_due() { fc_lib '. "$1/follow.sh"; _follow_due "$2" "$3" || echo none'; }  # -> the run the follower owes
+GR_RED="$(fc_floor "$FC_B")
+$(fc_reads "$FC_T")
+${FC_PVF//$FC_R/$FC_T}"
+fc_plan "$GR_RED"; GR_OUT="$(gr_due)"; fc_plan "$GR_RED
+$(gr_over whole "$FC_T" 01)"; fc_release
+expect_eq "GR-22 past a red whole run released over, the timed files with no result hold the release, and are due their run" \
+  "missing timed|rc=0|1|0|timed $FC_T" "$(gr_names "$FC_T")$RC|$(fc_nrel)|$(gr_due)"
+expect_eq "GR-23 …and are due none past a red one nobody released over" none "$GR_OUT"
+fc_reset
+fc_unpage "$FC_REC/weighed.md"
+
+section "§OVERTURNED: the person's word turns a call round: a cause they call to fix holds the release, and one they call to ship joins the Known limits (AC-6.2)"
+# fails-when: a cause the person calls to fix still ships, or no fix row is printed for it; one they call to ship stays out of the
+# Known limits, or its open fix task is dropped, or not named with the command that drops it and each other cause it fixes; a later call of the orchestrator's replaces theirs.
+ov_kl() { fc_in "$POKER" pr-facts 2>/dev/null | gc -x -- '- Writer 1 fails.'; }  # -> 1 when the Known limits hold its sentence
+ov_n() { gc "|ev=finding|ref=$GR_EV#1|" "$FC_LOG"; }  # -> the calls on it
+ov_turn() {  # <fix|defer> -> the person's call, typed at the prompt: OV_SAID its words, OV_T its exit and its log line; OV_L each later call of the orchestrator's, and the lines those wrote
+  local c n
+  poke "$RFC" finding-move "$GR_EV#1" "$1" --why 'my word' --starter person; OV_SAID="$OUT"
+  OV_T="$RC|$(gc "|ref=$GR_EV#1|to=$1|by=$GIT_AUTHOR_NAME|" "$FC_LOG")"; n="$(ov_n)"; OV_L=""
+  for c in fix defer; do poke "$RFC" finding-move "$GR_EV#1" "$c" --why x; OV_L="$OV_L$RC$(fc_has "$OUT" "; the person's call stands")|"; done
+  OV_L="$OV_L$(( $(ov_n) - n ))"
+}
+gr_review "$(gr_call 1 defer)
+$(gr_call 2 defer)"
+OV_B="$(gr "$FC_R")$(ov_kl)"; ov_turn fix; OV_G="$(gr "$FC_R")$(ov_kl)"; poke "$RFC" task-add --findings "$GR_EV"; OV_ROW="$(printf '%s\n' "$OUT" | gc '^| T7 | .* Fix weighed#1\. ')"; fc_release
+expect_eq "OT-1 shipped to fix by the person: its review fails again, its sentence leaves the Known limits, a fix row is printed, and the release is refused" \
+  "rc=1|1~0|1~red $GR_ADV the adversarial review found: Writer 1 fails|rc=0|0~1~1yes" \
+  "$OV_B~$OV_T~$OV_G~$OV_ROW~$RC$(fc_has "$OUT" 'REFUSED — the review question adversarial ')"
+expect_eq "OT-2 …and a later call of the orchestrator's, either way, is refused naming the person's, and writes nothing" "1yes|1yes|0" "$OV_L"
+ov_fix() { gr_review "$(gr_call 1 fix)
+$(fr_born T6 "$GR_EV#1" 2026-10-12T12:45:00Z)
+$(gr_call 2 defer)${1:+
+$1}"; }  # [<later event>] -> the cause called to fix, T6 its fix task
+ov_named() { printf '%s\n' "$OV_SAID" | gc "T6 is its open fix task${1:-}, and this call drops none: .*session-poker.sh task-add T6 --drop --why '<why>'"; }  # [<its other causes>]
+ov_fix; OV_B="$(gr_names "$FC_R")$(ov_kl)"; ov_turn defer
+expect_eq "OT-3 fix to shipped by the person: the cause joins the Known limits and holds no release, and the call names its open fix task with the command that drops it, and drops none" \
+  "red $GR_ADV|rc=0|0~0|1~rc=1|1~1~0" "$OV_B~$OV_T~$(gr "$FC_R")$(ov_kl)~$(ov_named)~$(gc '|ev=drop|' "$FC_LOG")"
+expect_eq "OT-4 …and a later call of the orchestrator's is refused there too" "1yes|1yes|0" "$OV_L"
+ov_fix 'run/v1|ev=drop|row=T6|why=w|at=2026-10-12T12:46:00Z'; ov_turn defer
+expect_eq "OT-5 a fix task dropped already is not named" "0|1~0" "$OV_T~$(ov_named)"
+gr_review "$(gr_call 1 fix)
+$(gr_call 2 fix)
+$(fr_born T6 "$GR_EV#1,$GR_EV#2" 2026-10-12T12:45:00Z)"; ov_turn defer
+expect_eq "OT-6 a fix task born of two causes is named with the other, which still holds the release" "0|1~1~red $GR_ADV|rc=0|" \
+  "$OV_T~$(ov_named ", which fixes $GR_EV#2 too")~$(gr_names "$FC_R")"
+fc_unpage "$FC_REC/weighed.md"
+
 section "§NUMBERS-AS-PRINTED: the release's numbers are printed by release-approval and the print's first line says to show them as printed (REQ-29 AC-29.2)"
 # fails-when: the print does not open on how it is shown, or a page states it too; the page names a number the print lacks; a
 # standing waiver goes unsaid in it.
@@ -888,6 +1148,10 @@ vs_not() {  # <id> <what stands in the way>
 fc_good
 expect_eq "VS-1 ready, and all a yes does" "Ready:|1|yes: release 1.0.0|1" \
   "$(vs_page)|$(fc_facts yes | gc "approves $FC_H8, pushes .* pull request against main.* merge then asks you at .*permission screen")"
+cp "$RFC/.bionic/config.yaml" "$TMPROOT/vs-cfg" 2>/dev/null; echo 'permission-screen: off' >> "$RFC/.bionic/config.yaml"
+fc_plan "$FC_GOOD"; fc_page --preview; VS_OFF="$(fc_facts yes | gc 'merge then asks you at')"; seal_screen_yes "$RFC"; fc_page --preview
+expect_eq "VS-1b an off alone leaves the merge asking you; one the person said yes to lets it run unasked (AC-29.4)" "1|1" "$VS_OFF|$(fc_facts yes | gc 'merge then runs unasked')"
+mv "$TMPROOT/vs-cfg" "$RFC/.bionic/config.yaml" 2>/dev/null || rm -f "$RFC/.bionic/config.yaml"
 fc_plan "$FC_GOOD" "" fc_owed_now; fc_ask budget:tests 'tests over'; fc_page --preview; vs_not VS-2 'not decided yet: AC-1.2'
 fc_plan "$FC_GOOD
 $(fc_spent evidence)
@@ -919,7 +1183,7 @@ os_do "$(printf '%s\n' "$FC_OUT" | sed -n 's/.*\(gh pr merge .*\)/\1/p')"
 expect_eq "OS-1 every command went through, the last a merge" "000000000|1" \
   "$OS_RCS|$(git -C "$TMPROOT/os.git" rev-list --count --merges main)"
 expect_eq "OS-2 the merge alone opened a screen, and a raise in dollars opens one" "|yes|yes" \
-  "$OS_REL|$(fc_has "$OS_ASKED" 'Merge this pull request?')|$(fc_has "$(os_gate "$OS_P approve raise live-spend --to 500")" 'in dollars?')"
+  "$OS_REL|$(fc_has "$OS_ASKED" 'Merge pull request')|$(fc_has "$(os_gate "$OS_P approve raise live-spend --to 500")" 'to 500 dollars?')"
 FC_OUT="$OS_PAGE"
 expect_eq "OS-3 the waivers, the raises, then each other call, all before the first decision, and the yes stands for them" \
   "waiver no host,waiver read by hand,raise 2 to 3,person-raise 10000 to 12000,person-raise 12000 to 13000,repeat,fourth-fix,born,born,decision|1" \

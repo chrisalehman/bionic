@@ -277,20 +277,17 @@ rm -f "${SLOWJQ_BIN}/jq"
 cat > "${SLOWJQ_BIN}/jq" <<STUB
 #!/bin/bash
 case "\$*" in
-  *'group_by(split("@")[0])'*) /bin/sleep 45; echo "too late"; exit 0 ;;
+  *'group_by(split("@")[0])'*) echo asked > "$TMP/slowjq"; /bin/sleep 45; echo answered >> "$TMP/slowjq"; echo "too late"; exit 0 ;;
   *) exec "${JQ_REAL}" "\$@" ;;
 esac
 STUB
 chmod +x "${SLOWJQ_BIN}/jq"
 
-DUP_START="$(date +%s)"
 R_PATH="$SLOWJQ_BIN" probe_run_st BIONIC_DOCTOR_PROBE_SECONDS=2 \
   BIONIC_INSTALLED_PLUGINS_FILE="$FIX_DUP" -- detect_plugin_duplicates
-DUP_ELAPSED=$(( $(date +%s) - DUP_START ))
 unset R_PATH
 
-expect_true "a stalled registry read does not wedge the caller: it returns inside 10s" \
-  bash -c '[ "$1" -le 10 ]' _ "$DUP_ELAPSED"
+expect_eq "a stalled registry read does not wedge the caller: it returns before the read answers" "asked" "$(xargs < "$TMP/slowjq")"
 expect_match "…and the answer is unknown, carrying its cause" \
   "dup=unknown ids=- fix=- cause=*" "$P_OUT"
 expect_eq "…and exits 0, like every other lane of this probe" "0" "$P_ST"
@@ -298,7 +295,6 @@ expect_eq "…and exits 0, like every other lane of this probe" "0" "$P_ST"
 expect_eq "…and reports no duplicate it did not finish reading" "1" \
   "$(printf '%s\n' "$P_OUT" | /usr/bin/grep -c .)"
 expect_no_match "…specifically not the collision the fixture holds" "*dup=bionic *" "$P_OUT"
-echo "      (bounded duplicates arm: elapsed=${DUP_ELAPSED}s, bound=2s, probe sleeps 45s)"
 
 expect_true "the duplicates probe reaches the shared bound rather than carrying its own" \
   /usr/bin/grep -q 'detect_bounded "$(detect_probe_seconds)" _detect_plugin_duplicates_probe' \
@@ -383,7 +379,7 @@ section "Group 6d: the bound's own noise, and the bound without a group (T22)"
 T22_BIN="$TMP/t22-bin"
 mkdir -p "$T22_BIN"
 for f in "$BASE_BIN"/*; do ln -sf "$(readlink "$f")" "${T22_BIN}/${f##*/}" 2>/dev/null; done
-for _t22_extra in sleep ps date; do
+for _t22_extra in sleep ps; do
   _t22_p="$(command -v "$_t22_extra" 2>/dev/null)" \
     && ln -sf "$_t22_p" "${T22_BIN}/${_t22_extra}" 2>/dev/null
 done
@@ -419,6 +415,7 @@ cat > "$TMP/t22-kid.sh" <<'T22KID'
 sleep 40 &
 echo $! > "$1"
 wait
+echo ran-out > "$1"
 T22KID
 
 cat > "$TMP/t22-nogroup.sh" <<'T22NG'
@@ -465,24 +462,20 @@ cat > "$TMP/t22-timeout.sh" <<'T22TO'
 gcfile="$2"; kidscript="$3"; waitlib="$4"; rm -f "$gcfile"
 . "$waitlib"
 gone() { ! kill -0 "$1" 2>/dev/null; }
-start="$(date +%s)"
 detect_bounded 2 sh "$kidscript" "$gcfile" >/dev/null 2>/dev/null
 rc=$?
-elapsed=$(( $(date +%s) - start ))
 gc="$(cat "$gcfile" 2>/dev/null)"
 [ -z "$gc" ] || wait_for 10 gone "$gc"
 alive=no
 if [ -n "$gc" ] && kill -0 "$gc" 2>/dev/null; then alive=yes; kill -TERM "$gc" 2>/dev/null; fi
-echo "rc=$rc elapsed=${elapsed}s grandchild=$gc grandchild_alive=$alive"
+echo "rc=$rc grandchild=$gc grandchild_alive=$alive"
 T22TO
 
 T22_TO="$(PATH="$T22_BIN:$PATH" bash "$TMP/t22-timeout.sh" \
   "$DETECT_SH" "$TMP/t22-gc2" "$TMP/t22-kid.sh" "$WAIT_LIB" 2>/dev/null)"
-expect_match "the probe started a grandchild to look at: its pid is recorded, so the reap below is not an empty read" \
+expect_match "the probe started a grandchild, and its pid still stands where the probe would write ran-out at its own end" \
   "*grandchild=[0-9]* grandchild_alive=*" "$T22_TO"
 expect_match "a probe that outruns its bound is cut off, and says so with 124" "*rc=124*" "$T22_TO"
-expect_true "…inside the bound rather than at the probe's own pace" \
-  bash -c 'case "$1" in *elapsed=[0-9]s*) exit 0 ;; *) exit 1 ;; esac' _ "$T22_TO"
 expect_match "…and its grandchild is not left running on the machine afterwards" \
   "*grandchild_alive=no*" "$T22_TO"
 echo "      (timeout arm: $T22_TO, bound=2s, probe sleeps 40s)"
@@ -490,25 +483,23 @@ echo "      (timeout arm: $T22_TO, bound=2s, probe sleeps 40s)"
 section "Group 6d2: the bound lets go when the probe does (T38)"
 #
 # The poll slept a whole second before its first look, so a fast probe held its caller for a second. The rows pin the
-# release and the half that must not move: the limit is still whole seconds and still kills. No tight bound (`date
-# +%s`, a loaded machine): each row asserts a relation with room in it.
+# release and the half that must not move: the limit is still whole seconds and still kills. Both are read from the
+# sleeps the poll asks for, which a loaded machine does not change.
 
 cat > "$TMP/t38-fast.sh" <<'T38FAST'
 #!/bin/bash
 . "$1" >/dev/null 2>&1 || { echo "source-failed"; exit 2; }
-start="$(date +%s)"
+# whole: a probe whose first sleep was a whole second
+first=yes; whole="$2"; : > "$whole"
+sleep() { case "$first$1" in yes[1-9]*) echo x >> "$whole" ;; esac; first=no; command sleep "$1"; }
 outs=""
 for _n in 1 2 3 4; do outs="$outs$(detect_bounded 5 sh -c 'echo FAST')"; done
-elapsed=$(( $(date +%s) - start ))
-echo "outs=$outs elapsed=$elapsed"
+echo "outs=$outs whole=$(grep -c . "$whole")"
 T38FAST
 
-T38_FAST="$(PATH="$T22_BIN" bash "$TMP/t38-fast.sh" "$DETECT_SH" 2>/dev/null)"
-T38_FAST_S="${T38_FAST##*elapsed=}"
-expect_match "four instant probes in a row each answer" "outs=FASTFASTFASTFAST *" "$T38_FAST"
-expect_true "…and together take under two seconds, not a second apiece" \
-  bash -c '[ -n "$1" ] && [ "$1" -le 2 ]' _ "$T38_FAST_S"
-echo "      (fast arm: $T38_FAST, four probes, each bound 5s)"
+T38_FAST="$(PATH="$T22_BIN" bash "$TMP/t38-fast.sh" "$DETECT_SH" "$TMP/t38.whole" 2>/dev/null)"
+expect_eq "four instant probes in a row each answer, none held a whole second before the first look" \
+  "outs=FASTFASTFASTFAST whole=0" "$T38_FAST"
 
 T38_RC_OUT="$(t22_bounded "$TMP/t38-rc.err" 5 sh -c 'echo SAID_IT; exit 7')"
 T38_RC=$?
@@ -525,20 +516,16 @@ expect_eq "…and exits with its own code, not 124" "0" "$T38_LATE"
 cat > "$TMP/t38-hung.sh" <<'T38HUNG'
 #!/bin/bash
 . "$1" >/dev/null 2>&1 || { echo "source-failed"; exit 2; }
-start="$(date +%s)"
+slept="$2"; : > "$slept"
+sleep() { echo "$1" >> "$slept"; command sleep "$1"; }
 out="$(detect_bounded 2 sh -c 'echo PARTIAL; sleep 40')"
 rc=$?
-elapsed=$(( $(date +%s) - start ))
-echo "rc=$rc out=$out elapsed=$elapsed"
+echo "rc=$rc out=$out slept=$(awk '{ s += $1 } END { printf "%.1f", s }' "$slept")"
 T38HUNG
 
-T38_HUNG="$(PATH="$T22_BIN" bash "$TMP/t38-hung.sh" "$DETECT_SH" 2>/dev/null)"
-T38_HUNG_S="${T38_HUNG##*elapsed=}"
-expect_match "a hung probe is still cut off with 124, and what it said first is read" \
-  "rc=124 out=PARTIAL *" "$T38_HUNG"
-expect_true "…no sooner than its two-second limit and well inside ten" \
-  bash -c '[ -n "$1" ] && [ "$1" -ge 2 ] && [ "$1" -le 9 ]' _ "$T38_HUNG_S"
-echo "      (hung arm: $T38_HUNG, bound=2s, probe sleeps 40s)"
+T38_HUNG="$(PATH="$T22_BIN" bash "$TMP/t38-hung.sh" "$DETECT_SH" "$TMP/t38.slept" 2>/dev/null)"
+expect_eq "a hung probe is still cut off with 124, what it said first read, after the two seconds of its limit and no more" \
+  "rc=124 out=PARTIAL slept=2.0" "$T38_HUNG"
 
 
 section "Group 6e: detect_auto_memory — the four states (wave-23 D5, AC-3.2, AC-3.3)"
