@@ -126,11 +126,10 @@ describe("MATCHER", () => {
   test("the value in the matcher's field is the event's own, so the two cannot differ", async () => {
     const plugin = made([["SubagentStart", calling("start", { input: { type: "${agent_type}" } }), "^made:"]], { start: [{}] });
     await using claude = open(plugin);
-    await claude.happened("SubagentStart", "made:builder", { agent_id: "a1" });
-    await claude.happened("SubagentStart", "Explore", { agent_id: "a2" });
+    await claude.happened("SubagentStart", "made:builder", { agent_id: "a1", agent_type: "Explore" });
+    await claude.happened("SubagentStart", "Explore", { agent_id: "a2", agent_type: "made:other" });
     expect(plugin.calls("start")).toEqual([{ type: "made:builder" }]);
-    const noValue = expect(claude.happened("SubagentStart", null, {})).rejects.toThrow("SubagentStart is matched on agent_type");
-    await noValue;
+    await expect(claude.happened("SubagentStart", null, {})).rejects.toThrow("SubagentStart is matched on agent_type");
     await expect(claude.happened("Stop", "Bash", {})).rejects.toThrow("Stop has no field a matcher is held against");
   });
 
