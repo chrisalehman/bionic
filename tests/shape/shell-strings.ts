@@ -63,7 +63,7 @@ const handsOn = (source: Source, node: Node): (typeof HANDS_ON)[number] | undefi
 
 async function commandsIn(tree: Tree): Promise<readonly string[]> {
   const found: string[] = [];
-  const flow = new Flow(tree);
+  const flow = Flow.over(tree);
   const met = new Set<(typeof HANDS_ON)[number]>();
   for (const source of tree.program) {
     const reads = (text: string): boolean => (standsIn(source, ["messages/"]) ? spansOf(text).some(isCommand) : isCommand(text));

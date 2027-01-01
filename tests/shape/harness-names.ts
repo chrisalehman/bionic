@@ -73,7 +73,7 @@ function written({ path, file }: Source): readonly string[] {
 
 export const faults = (root: string): Promise<readonly string[]> => reading(root, async (tree) => {
   const found: string[] = [];
-  const flow = new Flow(tree);
+  const flow = Flow.over(tree);
   for (const source of tree.program.filter((one) => !standsIn(one, ADAPTER))) {
     found.push(...written(source));
     for (const node of nodesOf(source)) {

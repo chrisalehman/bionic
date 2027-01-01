@@ -21,6 +21,7 @@ const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/domain/evidence/reviews.ts", name: "verdicts", why: "what a review says of one criterion, to be criterionResult and criterionResults" },
   { section: "GLOSSARY", path: "payload/ts/domain/evidence/rules.ts", name: "the principal's word", why: "to say the principal's direction" },
   { section: "GLOSSARY", path: "payload/ts/domain/evidence/test-runs.ts", name: "the principal's word", why: "to say the principal's direction" },
+  { section: "GLOSSARY", path: "payload/ts/domain/landing/timed-tests.ts", name: "The principal's word", why: "to say the principal's direction" },
   { section: "GLOSSARY", path: "payload/ts/domain/shell-command/command-text.ts", name: "verbs", why: "the second words of a program's commands, to be subcommands" },
   { section: "GLOSSARY", path: "payload/ts/domain/shell-command/programs.ts", name: "verbs", why: "the second words of a program's commands, to be subcommands" },
   { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "StartedWriter", why: "to say the writing agent" },
@@ -31,9 +32,8 @@ const KNOWN: readonly Known[] = [
   { section: "GLOSSARY", path: "payload/ts/messages/rules/agents.ts", name: "no-writer-started-by-agent", why: "goes with the rule's name" },
   { section: "GLOSSARY", path: "payload/ts/messages/rules/agents.ts", name: "one-writer-for-task", why: "goes with the rule's name" },
   { section: "GLOSSARY", path: "payload/ts/messages/rules/evidence.ts", name: "the principal's word", why: "to say the principal's direction" },
+  { section: "GLOSSARY", path: "payload/ts/messages/rules/landing.ts", name: "the principal's word", why: "to say the principal's direction" },
   { section: "GLOSSARY", path: "payload/ts/messages/rules/steps.ts", name: "writer-starts-on-an-approved-plan", why: "goes with the rule's name" },
-  { section: "GLOSSARY", path: "rules/renames.tsv", name: "fenced", why: "the heading's word for a block of code with its marks, to be said so" },
-  { section: "GLOSSARY", path: "rules/renames.tsv", name: "verdict", why: "a page's table of results, to be called that" },
   { section: "HARNESS-NAMES", path: "payload/ts/operations/events/before-task-stop.ts", name: "backgroundTaskId", why: "it searches Claude Code's own conversation for the member; the adapter is to hand over the text to look for" },
   { section: "SHELL-STRINGS", path: "payload/ts/domain/landing/check.ts", name: "parts.join(\" && \")", why: "it joins two free-text settings into one line; to be mended by quoting each whole as the argument of its own shell" },
 ];
