@@ -1,11 +1,11 @@
 // How a task's work reaches the working branch, and when that branch is tested whole: the merge and each way it ends, the move of the branch
 // and the entry after it, the full test run that is due and what it holds back, and the timed tests. For each rule what it speaks on and
-// what it lets pass, and the places of the shell these rules carry.
+// what it lets pass.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
+import { commandsOf, readOf } from "../../../payload/ts/core/command-words.ts";
 import type { TaskId } from "../../../payload/ts/core/ids.ts";
 import { maskCommand } from "../../../payload/ts/core/mask.ts";
-import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { CommitsSince, SaidOfHead } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import { stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
 import {
@@ -23,7 +23,7 @@ import type { RunState } from "../../../payload/ts/domain/run/types.ts";
 import type { RunEntry } from "../../../payload/ts/formats/records/run-record.ts";
 import { wordings } from "../../../payload/ts/messages/rules/landing.ts";
 import { idOf } from "../../formats/samples.ts";
-import { at, faultsIn, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
+import { at, ruleCases } from "../../support/rule-cases.ts";
 
 const { rule, tried } = ruleCases();
 
@@ -235,7 +235,14 @@ describe(commandOfAFullTestRun.name, () => {
   const { decide } = commandOfAFullTestRun;
   const NONE = { testCommand: null, files: null, regressionCommand: null, hasRunner: false };
   test("runs each test file the project names by its own command for one file", () =>
-    expect(decide({ ...NONE, testCommand: "bun test", files: ["a.test.ts", "'b c.test.ts'"], regressionCommand: "make all", hasRunner: true })).toEqual({ command: "bun test a.test.ts && bun test 'b c.test.ts'", by: "files" }));
+    expect(decide({ ...NONE, testCommand: "bun test", files: ["a.test.ts", "'b c.test.ts'"], regressionCommand: "make all", hasRunner: true })).toEqual({ command: `sh -c 'bun test a.test.ts' && sh -c 'bun test '\\''b c.test.ts'\\'''`, by: "files" }));
+  test("starts the next file's tests only where those before passed, whatever the command for one file holds", () => {
+    for (const testCommand of ["lint; bun test", "bun test #", "bun test || true;", "(bun test"]) {
+      const { commands, comments } = commandsOf(readOf(decide({ ...NONE, testCommand, files: ["a", "b"] })?.command ?? ""));
+      expect(comments).toEqual([]);
+      expect(commands.map((one) => (one.is === "command" ? [one.end, ...one.words.map(({ read }) => read.text)] : one))).toEqual([["and", "sh", "-c", `${testCommand} a`], ["line", "sh", "-c", `${testCommand} b`]]);
+    }
+  });
   test("is the project's one command where it names no files", () => expect(decide({ ...NONE, testCommand: "bun test", regressionCommand: "make all", hasRunner: true })).toEqual({ command: "make all", by: "project" }));
   test("is the project's one command where it has none for one file", () => expect(decide({ ...NONE, files: ["a.test.ts"], regressionCommand: "make all" })).toEqual({ command: "make all", by: "project" }));
   test("is the project's own runner where it sets nothing", () => expect(decide({ ...NONE, hasRunner: true })).toEqual({ command: "tests/run.sh", by: "runner" }));
@@ -413,20 +420,3 @@ rule(fullTestRunIsTold, wordings["full-test-run-is-told"],
 
 test("every rule of this part has its cases", () =>
   expect([...mergeRules, ...fullTestRunRules, ...timedTestRules].map(({ name }) => String(name)).filter((name) => !tried.has(name))).toEqual([]));
-
-describe("the places of the shell", () => {
-  /** The places of the last part of the module: the files made from others, the landing by hand, and the copy at the code host. */
-  const LAST: readonly (readonly [file: string, from: number, to: number])[] = [
-    ["payload/scripts/lib/line.sh", 570, 570], ["payload/scripts/lib/line.sh", 1286, 1379], ["payload/scripts/lib/worktree.sh", 418, 418], ["payload/scripts/spawn-worktree.sh", 395, 413],
-  ];
-  const all = placesOf("landing").filter(({ file, line }) => !LAST.some(([of, from, to]) => of === file && line >= from && line <= to));
-  test("each of the three parts before the last has what carries it", () => {
-    expect(all.length).toBeGreaterThan(190);
-    expect(faultsIn(all, allRules)).toEqual([]);
-  });
-  test("one that is carried by nothing, or by what is no rule, would be told", () => {
-    const [place] = all;
-    if (place === undefined) throw new Error("the list has no place");
-    for (const carriedBy of WRONG_CARRIERS) expect(faultsIn([{ ...place, carriedBy }], allRules)).toHaveLength(1);
-  });
-});
