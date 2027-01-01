@@ -2,7 +2,7 @@
 import type { TaskId } from "../../core/ids.ts";
 import type { ALLOWANCES, GROWTH_LIMITS, INTENTS, OWED, SCALES, STEPS } from "../../formats/documents/head.ts";
 import type { RIGORS } from "../../formats/documents/settings.ts";
-import type { KINDS, REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
+import type { COMPLEXITIES, KINDS, REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 
 /** The three documents a person writes for a run. */
 export type RunDocument = "requirements" | "design" | "plan";
@@ -83,7 +83,7 @@ interface AnyTask {
   /** The file that shows the task was done. Null where the plan names none. */
   readonly artifact: string | null;
   /** Complex work is given to an agent that may decide within its task. Null where the plan does not say. */
-  readonly complexity: "standard" | "complex" | null;
+  readonly complexity: (typeof COMPLEXITIES)[number] | null;
 }
 
 /** One piece of work of the plan. A review alone is dealt questions: null where the plan names none, and it is then dealt all its rigor asks. */

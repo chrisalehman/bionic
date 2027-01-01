@@ -41,6 +41,11 @@ export const oneWordOf = <const Word extends string>(words: readonly Word[]): Ki
 export const trueOrFalse: Kind<boolean> = (words) => (words === "true" ? says(true) : words === "false" ? says(false) : saysNone(words));
 /** A number, in the digits the pattern takes. */
 export const digits = (taken: RegExp): Kind<number> => (words) => (taken.test(words) ? says(Number(words)) : saysNone(words));
+/** A whole number, which a person may write with commas among its digits. */
+export const wholeNumber: Kind<number> = (words) => {
+  const { value } = digits(/^[0-9]+$/)(words.replaceAll(",", ""));
+  return value === null ? saysNone(words) : says(value);
+};
 /** One span of time, in seconds. */
 export const spanOfTime: Kind<number> = (words) => {
   const span = parseSpan(words);

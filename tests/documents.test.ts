@@ -162,9 +162,40 @@ describe("SHAPE", () => {
   test("a value has the type its setting declares", () => {
     expectTypeOf<HeadValues["intent"]>().toEqualTypeOf<"build" | "bugfix" | "refactor" | "tune" | "spike" | "incident-response" | null>();
     expectTypeOf<HeadValues["regression"]>().toEqualTypeOf<"yes" | "no" | "end" | number | null>();
-    expectTypeOf<HeadValues["goals"]>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<HeadValues["goals"]>().toEqualTypeOf<readonly (readonly string[])[]>();
+    expectTypeOf<HeadValues["overrun-code"]>().toEqualTypeOf<number | null>();
     expectTypeOf<ConfigurationValues["pr-draft"]>().toEqualTypeOf<boolean | null>();
     expectTypeOf<ConfigurationValues["test-files"]>().toEqualTypeOf<readonly string[] | null>();
+  });
+
+  const AMOUNTS = ["passes", "live-spend", "overrun-code", "overrun-comment", "overrun-tests", "overrun-tools"] as const;
+  const amounts: readonly (readonly [string, number | null, readonly string[]])[] = [
+    ["40", 40, []], ["0", 0, []], ["010", 10, []], ["1,200", 1200, []], ["1,2,0,0,", 1200, []], ["\"1,000\"", 1000, []],
+    [",", null, [","]], ["two", null, ["two"]], ["1.5", null, ["1.5"]], ["-3", null, ["-3"]], ["300 lines", null, ["300 lines"]], ["1, 200", null, ["1, 200"]],
+  ];
+  test("an amount is a whole number, with commas or without, and other words are named as they stand", () => {
+    for (const key of AMOUNTS) {
+      for (const [words, value, wrong] of amounts) {
+        const { head, faults } = documentOf(headed("intent: build", `${key}: ${words}`));
+        expect([key, words, head.values[key]]).toEqual([key, words, value]);
+        expect(faults).toEqual(wrong.map((part) => ({ line: 3, how: "not-a-value", key, part })));
+      }
+    }
+  });
+
+  test("of an amount stated twice the first stands, and one with nothing after it is no amount", () => {
+    const { head, faults } = documentOf(headed("passes: 1,000", "passes: 2", "overrun-code:", "overrun-tests: x", "overrun-tests: 5"));
+    expect(head.values).toMatchObject({ passes: 1000, "overrun-code": null, "overrun-tests": null });
+    expect(faults).toEqual([
+      { line: 3, how: "again", key: "passes" }, { line: 4, how: "no-value", key: "overrun-code" }, { line: 5, how: "not-a-value", key: "overrun-tests", part: "x" }, { line: 6, how: "again", key: "overrun-tests" },
+    ]);
+  });
+
+  test("a branch is the first word of its line, without the marks about it", () => {
+    const branches: readonly (readonly [string, string | null])[] = [["wave/02-pond", "wave/02-pond"], ["wave/02-pond since then", "wave/02-pond"], ["\"'a\" b", "a"], ["'dev'", "dev"], ["'", null], ["\"' b\"", null]];
+    for (const key of ["working-branch", "integration-branch"] as const) {
+      for (const [words, name] of branches) expect([words, documentOf(headed(`${key}: ${words}`)).head.values[key]]).toEqual([words, name]);
+    }
   });
 
   const bodyOf = (...lines: readonly string[]): string => headed("intent: build") + lines.join("\n");
@@ -191,7 +222,7 @@ describe("SHAPE", () => {
     const { head } = documentOf(headed("intent: build", "rigor: triple", "walk:", "intent: tune", "scale: task"));
     expect(head.values).toMatchObject({ intent: "build", rigor: null, walk: null, scale: "task" });
     expect(head.stated.map(({ key }) => key)).toEqual(["intent", "rigor", "walk", "intent", "scale"]);
-    expect(documentOf(headed("goals: a", "goals: b"))).toMatchObject({ head: { values: { goals: ["a", "b"] } }, faults: [] });
+    expect(documentOf(headed("goals: a; b ;; c", "goals: d", "goals: ;"))).toMatchObject({ head: { values: { goals: [["a", "b", "c"], ["d"], []] } }, faults: [] });
     expect(documentOf("---\nintent: build\n## Tasks\n")).toMatchObject({ head: { values: { intent: "build" } }, sections: [{ line: 3, title: "Tasks" }] });
     expect(sectionOf(documentOf(bodyOf("### T10: Plant", "one", "#### T1, dig", "two")), "T1")).toMatchObject({ line: 6, level: 4, lines: [{ line: 7, text: "two" }] });
   });

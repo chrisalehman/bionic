@@ -25,7 +25,7 @@ const faultsOf = (reading: PlanReading): readonly PlanFault[] => (reading.valid 
 const SETTINGS: Readonly<Record<string, readonly string[]>> = {
   intent: ["build", "tune", "built"], rigor: ["single", "double", "Double"], scale: ["task", "wave", "epic", "waves"], walk: ["required", "exempt", "no"], architecture: ["required", "exempt", "-"],
   regression: ["yes", "no", "end", "5", "05", "10000", "never"], epic: ["07-orchard"], wave: ["02-pond"], "base-sha": ["0a1b2c3"], release: ["1.4.0", "v1.4.0"], deploy_target: ["none"],
-  requirements: ["requirements/07-orchard.md"], spec: ["specs/07-orchard.spec.md", "/a/b.md"], "working-branch": ["wave/02-pond", "wave/02-pond since then", "\"'a\" b", "'"], "integration-branch": ["main", "\"main\" b", "'dev'"],
+  requirements: ["requirements/07-orchard.md"], spec: ["specs/07-orchard.spec.md", "/a/b.md"], "working-branch": ["wave/02-pond", "wave/02-pond since then", "\"'a\" b", "'", "\"' b\""], "integration-branch": ["main", "\"main\" b", "'dev'"],
   passes: ["2", "0", "1,000", "two"], "live-spend": ["25", "1,250", "$5"], "overrun-code": ["1,200", "0", "010", "x"], "overrun-comment": ["0", "1.5"], "overrun-tests": ["300", "300 lines"], "overrun-tools": ["40", ","],
   goals: ["Dry · under 5 min (run log)", "Dry; Wet · none ;; Deep · (a) two (b)(record/deep.md)", "a · b · c ()", ";", "a · b (c) d"],
 };
@@ -199,6 +199,17 @@ describe("PLAN", () => {
     const tasks = readings.flatMap((reading) => [...planOf(reading).tasks.values()]);
     expect(tasks.length).toBeGreaterThan(200);
     expect(new Set(tasks.map(({ kind }) => kind))).toEqual(new Set(Object.values(KINDS)));
+  });
+
+  test("among them an amount stands with commas, twice, with nothing after it, and with what is no number", () => {
+    const amounts: ReadonlySet<string> = new Set(["passes", "live-spend", ...GROWTH_LIMITS.map((limit) => `overrun-${limit}`)]);
+    const statedIn = plans.flatMap((text) => {
+      const stated = documentOf(text).head.stated.filter(({ key }) => amounts.has(key));
+      return [...amounts].map((setting) => stated.filter(({ key }) => key === setting).map(({ words }) => words));
+    });
+    const first = statedIn.flatMap(([words]) => words ?? []);
+    for (const form of [/^[0-9]+,[0-9]+$/, /^$/, /^[^0-9]+$/]) expect(first.filter((words) => form.test(words)).length).toBeGreaterThan(10);
+    expect(statedIn.filter((lines) => lines.length > 1).length).toBeGreaterThan(10);
   });
 
   describe("header", () => comparison<string, string>({

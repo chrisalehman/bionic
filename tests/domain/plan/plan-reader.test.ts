@@ -8,7 +8,7 @@ import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
 import { rules } from "../../../payload/ts/domain/plan/rules.ts";
 import type { AllowanceName, FullTestRuns, Plan, PlanFault, PlanHeader, PlanReading, ReviewQuestion, Scale, Step, Task, TaskKind } from "../../../payload/ts/domain/plan/types.ts";
 import { ALLOWANCES, GROWTH_LIMITS, headSettings, SCALES, STEPS } from "../../../payload/ts/formats/documents/head.ts";
-import { KINDS, REVIEW_QUESTIONS, TASK_COLUMNS } from "../../../payload/ts/formats/documents/tasks-table.ts";
+import { COMPLEXITIES, KINDS, REVIEW_QUESTIONS, TASK_COLUMNS } from "../../../payload/ts/formats/documents/tasks-table.ts";
 import { documentOf } from "../../formats/documents/reading.ts";
 
 // ---- a plan made for a test
@@ -249,6 +249,8 @@ describe("the closed lists of a plan", () => {
     expect([...ALLOWANCES]).toEqual(["code", "comment", "tests", "tools", "landing-size", "review-passes", "live-spend"]);
     expect<readonly string[]>(GROWTH_LIMITS.map((limit) => `overrun-${limit}`)).toEqual(Object.keys(headSettings).filter((key) => key.startsWith("overrun-")));
     expect(REVIEW_QUESTIONS).toEqual(["evidence", "adversarial", "structure"]);
+    expectTypeOf<Task["complexity"]>().toEqualTypeOf<"standard" | "complex" | null>();
+    expect(COMPLEXITIES).toEqual(["standard", "complex"]);
   });
 });
 
@@ -288,15 +290,14 @@ describe("full-test-runs-by-default", () => {
 // ---- the places of the shell this part carries
 
 /** What the shell says where a plan is read, and where its scale and its full test runs are looked up. What it refuses a plan for is another part's. */
-const CARRIED: readonly string[] = [
-  "alias.sh 13", "alias.sh 47", "alias.sh 64", "alias.sh 88", "plan-read.sh 14", "run.sh 36", "run.sh 499", "run.sh 500",
-  "scale.sh 17", "scale.sh 32", "scale.sh 36", "scale.sh 59", "units.sh 58", "units.sh 1768", "units.sh 1769",
-];
+const CARRIED = Object.entries({
+  alias: [13, 47, 64, 88], "plan-read": [14], run: [36, 499, 500], scale: [17, 32, 36, 59], units: [58, 1768, 1769],
+}).flatMap(([file, lines]) => lines.map((line) => `${file} ${line}`));
 test("each place of the shell this part carries names a rule there is, a difference, or why it needs no rule", () => {
   const places = new Map<string, string>(readFileSync(join(import.meta.dir, "../../../rules/shell-places/plan.tsv"), "utf8").split("\n").filter((line) => /^[^#\t]+\t/.test(line))
-    .map((line) => line.split("\t")).map(([file = "", line = "", , , , carrier = ""]) => [`${file.replace(/^.*\//, "")} ${line}`, carrier] as const));
+    .map((line) => line.split("\t")).map(([file = "", line = "", , , , carrier = ""]) => [`${file.replace(/^.*\/|\.sh$/g, "")} ${line}`, carrier] as const));
   const names = rules.map(({ name }): string => name);
   const fulfils = (carrier: string): boolean => names.includes(carrier) || /^difference [1-9]\d*$/.test(carrier) || /^no-rule \S+ .+/.test(carrier);
   expect(CARRIED.filter((place) => !fulfils(places.get(place) ?? ""))).toEqual([]);
-  expect(places.get("scale.sh 17")).toBe("scale-sets-the-work");
+  expect(places.get("scale 17")).toBe("scale-sets-the-work");
 });

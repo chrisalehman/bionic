@@ -18,5 +18,8 @@ export const KINDS = {
   correction: "correction",
 } as const;
 
+/** How complex a task may be said to be, in the word that follows `complexity:` in its cell. */
+export const COMPLEXITIES = ["standard", "complex"] as const;
+
 /** What a review may be dealt, in the words that follow ` · questions: ` in its task's cell. */
 export const REVIEW_QUESTIONS = ["evidence", "adversarial", "structure"] as const;

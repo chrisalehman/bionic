@@ -2,7 +2,8 @@
 import { parseId, type TaskId } from "../../core/ids.ts";
 import { trimmed } from "../../core/text/blanks.ts";
 import { STEPS } from "../../formats/documents/head.ts";
-import { KINDS, REVIEW_QUESTIONS, TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
+import { digits, listBetween, oneWordOf } from "../../formats/documents/settings.ts";
+import { COMPLEXITIES, KINDS, REVIEW_QUESTIONS, TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
 import { sectionsNamed, type TableRow, tableIn, type WrittenDocument } from "../../formats/documents/written-document.ts";
 import type { Dependency, PlanFault, ReviewQuestion, Step, Task, TaskFile, TaskKind } from "./types.ts";
 
@@ -48,7 +49,7 @@ export function readTasks(document: WrittenDocument): { readonly tasks: Readonly
 function readRow(cell: (column: Column) => string, ids: ReadonlySet<string>, inRow: InRow): { readonly task: Task | null; readonly faults: readonly PlanFault[] } {
   const does = cell("task");
   const [id, step, kind, questions] = [idIn(cell("id")), stepIn(cell("step")), kindIn(cell("kind")), questionsIn(does)];
-  const needs = partsOf(cell("deps")).filter((words) => /[A-Za-z0-9]/.test(words)).map((words) => ({ words, need: needIn(words) }));
+  const needs = listed(cell("deps")).filter((words) => /[A-Za-z0-9]/.test(words)).map((words) => ({ words, need: needIn(words) }));
 
   const notUnderstood = (column: Column): PlanFault => (cell(column) === "" ? inRow(column, "missing", null) : inRow(column, "not-understood", cell(column)));
   const faults = [
@@ -63,15 +64,15 @@ function readRow(cell: (column: Column) => string, ids: ReadonlySet<string>, inR
   if (faults.length > 0 || id === null || step === null || kind === null || understood.length < needs.length) return { task: null, faults };
 
   const said = {
-    id, step, does, needs: understood, minutes: minutesIn(cell("size")), serves: cell("serves").replaceAll("`", "").split(/[ \t,]+/).filter((one) => one !== ""),
-    files: partsOf(cell("files")).flatMap(fileIn), artifact: artifactIn(cell("artifact")), complexity: complexityIn(does),
+    id, step, does, needs: understood, minutes: minutesIn(cell("size")), serves: listed(cell("serves").replaceAll("`", ""), /[ \t,]/),
+    files: listed(cell("files")).flatMap(fileIn), artifact: artifactIn(cell("artifact")), complexity: complexityIn(does),
   };
   return { task: kind === "review" ? { ...said, kind, questions: questions.dealt } : { ...said, kind }, faults };
 }
 
 // ---- what one cell says
 
-const partsOf = (words: string): readonly string[] => words.split(",").map(trimmed);
+const listed = (words: string, between: RegExp | string = ","): readonly string[] => listBetween(between)(words).value ?? [];
 
 function idIn(words: string): TaskId | null {
   const id = parseId("task", words);
@@ -79,7 +80,10 @@ function idIn(words: string): TaskId | null {
 }
 
 /** A task is of a step that comes after the plan is made. */
-const stepIn = (words: string): Step | null => (/^[0-9]+$/.test(words) ? STEPS.find((step) => step >= 3 && step === Number(words)) ?? null : null);
+function stepIn(words: string): Step | null {
+  const { value } = digits(/^[0-9]+$/)(words);
+  return STEPS.find((step) => step >= 3 && step === value) ?? null;
+}
 
 const isKind = (word: string): word is keyof typeof KINDS => Object.hasOwn(KINDS, word);
 const kindIn = (word: string): TaskKind | null => (isKind(word) ? KINDS[word] : null);
@@ -117,7 +121,7 @@ interface Questions {
 function questionsIn(does: string): Questions {
   const listIn = (words: string): readonly ReviewQuestion[] | null => {
     const parts = words.split(",");
-    const named = parts.flatMap((part) => REVIEW_QUESTIONS.filter((question) => question === part));
+    const named = parts.flatMap((part) => oneWordOf(REVIEW_QUESTIONS)(part).value ?? []);
     return new Set(named).size === parts.length ? named : null;
   };
   const stated = markIn(does, "questions:")?.replace(/^ /, "") ?? null;
@@ -127,8 +131,8 @@ function questionsIn(does: string): Questions {
 
 /** Of several marks the last counts. */
 function complexityIn(does: string): Task["complexity"] {
-  const [, word] = /^(?:.*[^\p{L}\p{N}_-])?complexity:[ \t\v\f\r]*(\p{L}+)/su.exec(does) ?? [];
-  return word === "standard" || word === "complex" ? word : null;
+  const [, word = ""] = /^(?:.*[^\p{L}\p{N}_-])?complexity:[ \t\v\f\r]*(\p{L}+)/su.exec(does) ?? [];
+  return oneWordOf(COMPLEXITIES)(word).value;
 }
 
 const pathIn = (words: string): string => trimmed(words.replaceAll("`", "")).replace(/^\.\//, "");
