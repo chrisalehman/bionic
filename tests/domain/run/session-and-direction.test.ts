@@ -177,7 +177,9 @@ describe("what a session is told of the project's runs", () => {
   });
   test("open-runs-are-told names eight at most, and two of one moment by their names", () => {
     const many = Array.from({ length: 10 }, (_, i) => open(idOf("run", `r${i}`), i < 9 ? 10 - i : 2));
-    expect(openRunsAreTold.decide(seen(many))).toEqual({ active: true, open: 10, named: ["r8", "r9", "r7", "r6", "r5", "r4", "r3", "r2"], held: [] });
+    for (const runs of [many, many.toReversed()]) {
+      expect(openRunsAreTold.decide(seen(runs))).toEqual({ active: true, open: 10, named: ["r8", "r9", "r7", "r6", "r5", "r4", "r3", "r2"], held: [] });
+    }
   });
   test("open-runs-are-told says which of them a living session directs, and no dead one's", () => {
     const runs = [open(A, 1), open(B, 2, idOf("session", "s-3")), open(C, 3, null)];
