@@ -65,7 +65,8 @@ const tellBranch = tells({
   name: "tell-branch",
   decides: "A push is told the length of its branch's name.",
   appliesTo: "shell-command",
-  decide: (push: Push): { readonly length: number } | null => (push.branch === "" ? null : { length: push.branch.length }),
+  // It reads less than the others, as most rules of a list do.
+  decide: (push: { readonly branch: string }): { readonly length: number } | null => (push.branch === "" ? null : { length: push.branch.length }),
 });
 const pickRemote = chooses({
   name: "pick-remote",
@@ -95,7 +96,7 @@ describe("RULES", () => {
     expect(askRelease.consult({ branch: "release-3", rewrites: false })).toEqual({ rule: "ask-release", says: "ask", facts: { release: "release-3" } });
     expect(askRelease.consult(SIDE)).toBeNull();
     expect(tellBranch.consult(SIDE)).toEqual({ rule: "tell-branch", says: "tell", facts: { length: 4 } });
-    expect(tellBranch.consult({ branch: "", rewrites: false })).toBeNull();
+    expect(tellBranch.consult({ branch: "" })).toBeNull();
   });
 
   test("a rule that only chooses gives its choice and can be consulted by no list", () => {
@@ -313,7 +314,7 @@ describe("TIMESTAMPS", () => {
       const made = timestampAt(one);
       return !made.ok || String(made.value) !== text || secondsOf(made.value) !== one;
     });
-    expect(wrong).toEqual([]);
+    expect(wrong.slice(0, 3)).toEqual([]);
   });
 
   test("a part of a second belongs to the second it falls in, before 1970 too", () => {
