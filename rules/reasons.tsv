@@ -15,7 +15,7 @@ worktree-owner	A worktree stands after the session that made it has ended, and o
 test-runs	A landing in a later process, or in another session, counts on a test run made before it.
 override-use	An override lets one action go on once, and a core started again must not let it go on a second time.
 reply-use	A reply of the principal's counts once, whichever session's core reads it again.
-stop-request-use	An agent is told once to stop, also where the core ends right after telling it.
+stop-request-use	The orchestrator's word lets an agent that is on no agent list be stopped once, and a core started again must not let it stop a second one.
 consents	A yes that belongs to no run has no run's record to stand in, and is used by a later call.
 consent-use	A consent lets one action be done once, across every session of the project.
 rendered-document	An agent or a person reads it by its path after the call that made it has answered.
