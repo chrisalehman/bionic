@@ -2,7 +2,7 @@
 // come together, what is known is what holds on both.
 import type { Held, Word } from "../../core/command-words.ts";
 import { climbs, isRooted, pathIn } from "../../core/text/paths.ts";
-import type { Argument, ShellCommand } from "./types.ts";
+import type { Argument, PrefixCommand, ShellCommand } from "./types.ts";
 
 /** Null where the text does not say. None where no way leads there. */
 export type Folders = readonly string[] | null;
@@ -134,16 +134,20 @@ function choices(words: readonly Argument[], variables: Variables): readonly Rea
 
 /** The command with its variables filled in, once for each way they may stand. */
 export function filledIn(command: ShellCommand, variables: Variables): readonly ShellCommand[] {
-  const { program, prefixes, arguments: given, redirections } = command;
+  const { program, prefixes, handsOn, arguments: given, redirections } = command;
   const words = [...(program === null ? [] : [program]), ...given, ...prefixes.flatMap((prefix) => prefix.arguments), ...redirections.map(({ target }) => target)];
   if (words.every(({ is }) => is === "given")) return [command];
   return choices(words, variables).map((values) => {
     const fill = (one: Argument): Argument => filled(one, values, true);
+    const inFront = (prefix: PrefixCommand): PrefixCommand => ({
+      ...prefix, arguments: prefix.arguments.map(fill), options: prefix.options.map(({ name, value }) => ({ name, value: value === null ? null : fill(value) })),
+    });
     return {
       ...command,
       program: program === null ? null : fill(program),
       arguments: given.map(fill),
-      prefixes: prefixes.map((prefix) => ({ ...prefix, arguments: prefix.arguments.map(fill) })),
+      prefixes: prefixes.map(inFront),
+      handsOn: handsOn === null ? null : inFront(handsOn),
       redirections: redirections.map((one) => (one.does === "here-text" ? one : { ...one, target: fill(one.target) })),
     };
   });
