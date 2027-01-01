@@ -11,12 +11,13 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, linkSync, lutimesSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync,
-  readlinkSync, symlinkSync, unlinkSync, writeFileSync,
+  readlinkSync, symlinkSync, truncateSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { inflateSync } from "node:zlib";
 import { removeOwned } from "../../payload/ts/system/files.ts";
 import { sandboxFolder } from "../../payload/ts/system/owned.ts";
 import { namedCommit, run } from "./recorded.ts";
@@ -29,7 +30,7 @@ const PERL = "/usr/bin/perl";
 const LOCALE = "C.UTF-8";
 /** Only the system's and Homebrew's programs: what the person keeps in their home is not the shell's to answer with. */
 const SYSTEM_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
-const STAND_INS = ["date", "sleep", "touch", "stat", "mktemp", "random", "git", "cksum", "shasum", "sysctl", "memory_pressure", "iostat", "df", "node", "npm", "npx"];
+const STAND_INS = ["date", "sleep", "touch", "stat", "mktemp", "random", "git", "cksum", "shasum", "sysctl", "memory_pressure", "iostat", "df", "diff", "node", "npm", "npx"];
 const SUFFIX = ".test.sh";
 
 /** What a making hands to the process of each of its worlds. */
@@ -99,11 +100,14 @@ function put(repository: string, kept: string): number {
   const commit = namedCommit(repository);
   const named = join(kept, "commit");
   if (!existsSync(named) || readFileSync(named, "utf8").trim() !== commit) throw new Stop(1, `${kept} holds no finished recording of ${commit}`);
+  // Everything leaves the kept folder by this function, and this process holds what the sandbox drops of its starter's environment.
+  const spilled = heldBack(repository, commit, Object.entries(process.env).map(([name, value = ""]) => Buffer.from(`${name}=${value}`).toString("latin1")), textsIn(kept));
+  if (spilled.length > 0) throw new Stop(1, `refused: nothing of ${kept} is copied, for it holds what this process was started with and environment.tsv does not list: ${spilled.join(", ")}`);
   const to = join(commonFolder(repository), "../.bionic/recordings", commit);
   for (const folder of ["calls", "output"]) mkdirSync(join(to, folder), { recursive: true });
   // The name of the commit goes last: a folder without it is a copy that did not end.
   writeFileSync(join(to, "commit"), "");
-  for (const folder of ["calls", "output", "."]) for (const name of filesIn(join(kept, folder))) if (name !== "commit") copyFileSync(join(kept, folder, name), join(to, folder, name));
+  for (const path of leaving(kept)) if (path !== "commit") copyFileSync(join(kept, path), join(to, path));
   // What may differ is said by the list of today, not by the one of the day it was made.
   copyFileSync(join(toolsOf(repository), "cannot-repeat.tsv"), join(to, "cannot-repeat.tsv"));
   const earlier = filesIn(join(to, "calls")).find((name) => !existsSync(join(kept, "calls", name)));
@@ -111,6 +115,26 @@ function put(repository: string, kept: string): number {
   copyFileSync(named, join(to, "commit"));
   say(`the recordings are in ${to}`);
   return 0;
+}
+
+/** The files of a kept folder that are copied from it: all but the runner's logs. */
+const leaving = (kept: string): readonly string[] => ["calls", "output", "."].flatMap((folder) => filesIn(join(kept, folder)).map((name) => join(folder, name)));
+/** The text of all that is copied from a kept folder, each with its place. */
+function* textsIn(kept: string): Generator<Text> {
+  for (const path of leaving(kept)) {
+    const bytes = readFileSync(join(kept, path));
+    yield [path, bytes];
+    if (path.startsWith("calls/")) for (const line of linesOf(bytes.toString())) yield [path, stringsIn(line)];
+  }
+  if (!existsSync(join(kept, "objects"))) return; // no call was recorded
+  const store = readFileSync(join(kept, "objects"));
+  let end = 0;
+  for (const [id = "", from, length] of linesOf(readFileSync(join(kept, "objects.idx"), "utf8")).map((line) => line.split(" "))) {
+    if (Number(from) !== end) break;
+    end += Number(length);
+    yield [`the content ${id}`, inflateSync(store.subarray(Number(from), end))];
+  }
+  if (end !== store.length) throw new Stop(1, `${kept}/objects holds something its index does not name, so it cannot be searched`);
 }
 
 // ---- a making
@@ -145,6 +169,8 @@ async function make(words: readonly string[], repository: string): Promise<numbe
   const have = new Set(whole.map((line) => line.split("\t")[0] ?? ""));
   if (after !== undefined) {
     for (const file of ["objects", "objects.idx", "sums.tsv", "traced.tsv", "unended.tsv"]) if (existsSync(join(after, file))) copyFileSync(join(after, file), join(keep, file));
+    // A making that was stopped may have left a content here that its index does not name yet.
+    if (existsSync(join(keep, "objects"))) truncateSync(join(keep, "objects"), Math.max(0, ...linesOf(readFileSync(join(keep, "objects.idx"), "utf8")).map((line) => line.split(" ")).map(([, from, length]) => Number(from) + Number(length))));
     for (const name of have) for (const file of [`calls/${name}.jsonl`, `logs/${name}.log`, `output/${name}.txt`]) copyFileSync(join(after, file), join(keep, file));
   }
 
@@ -155,12 +181,13 @@ async function make(words: readonly string[], repository: string): Promise<numbe
     .sort((a, b) => a.seconds === b.seconds ? b.number.localeCompare(a.number) : b.seconds - a.seconds);
   say(`recording ${commit} from ${order.length} test files, ${width} at once`);
 
-  // Each world has a process of its own: what one does holds the processor for long, and no other may be late for that.
+  // Each world has a process of its own: what one does holds the processor for long, and no other may be late for that. It has
+  // a group of its own too, so a signal that stops the making does not take it before it has ended what it started.
   const making: Making = { repository, commit, run: folder, keep, limit: Number(limit) };
   const waiting = [...order];
   await Promise.all(Array.from({ length: Number(width) }, async () => {
     for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
-      const child = spawn(process.execPath, [import.meta.path, "world", JSON.stringify(making), next.number, next.test], { stdio: ["ignore", "inherit", "inherit"] });
+      const child = spawn(process.execPath, [import.meta.path, "world", JSON.stringify(making), next.number, next.test], { detached: true, stdio: ["ignore", "inherit", "inherit"] });
       await new Promise<void>((ended) => child.once("close", () => { ended(); }).once("error", () => { ended(); }));
     }
   }));
@@ -249,18 +276,29 @@ async function remove(run: string, name: string): Promise<void> {
 
 // ---- one test file, in a world of its own
 
+/** What ran.tsv says of a test file, or nothing where the making was stopped, so that the file is made again. */
+type Ended = readonly [state: string, why: string];
+/** However the making was stopped, the process of a world is then the system's own child. */
+const isLeft = (): boolean => process.ppid === 1;
+
 /** Runs one test file and keeps its recording, or says in ran.tsv why there is none. */
 async function record(making: Making, number: string, test: string): Promise<number> {
   const began = Date.now();
   const name = nameOf(test);
   const world = join(making.run, `r${number}`);
-  let [state, why] = ["not-recorded", ""];
+  let ended: Ended | undefined;
   try {
     prepare(making, world, test);
-    [state, why] = await recordIn(making, world, test);
+    ended = await recordIn(making, world, test);
   } catch (error) {
-    why = error instanceof Error ? error.message : String(error);
+    if (!isLeft()) ended = ["not-recorded", error instanceof Error ? error.message : String(error)];
   }
+  if (ended === undefined) {
+    endAll(world);
+    await remove(making.run, `r${number}`);
+    return 1;
+  }
+  const [state, why] = ended;
   const made = join(world, "o/calls");
   const calls = existsSync(made) ? callFiles(world).length : 0;
   const took = Math.round((Date.now() - began) / 1000);
@@ -302,28 +340,23 @@ function prepare(making: Making, world: string, test: string): void {
 }
 
 /** Runs the test and gives the state of its recording, and the reason where there is one to give. */
-async function recordIn(making: Making, world: string, test: string): Promise<[state: string, why: string]> {
+async function recordIn(making: Making, world: string, test: string): Promise<Ended | undefined> {
   const { repository, keep } = making;
   const name = nameOf(test);
-  const [log, output] = [join(keep, "logs", `${name}.log`), join(keep, "output", `${name}.txt`)];
+  const log = join(world, "o/log");
   const code = await runTest(making, world, test, log);
-  writeFileSync(output, perl(repository, "-MWorld", "-e", 'World::enter(shift); print World::fixed(World::slurp("$World::W/o/output"))', world));
+  const results = perl(repository, "-MWorld", "-e", 'World::enter(shift); print World::fixed(World::slurp("$World::W/o/output"))', world);
   // A recording made beside its call may still be writing. Then what names the world, or stands in it, is ended.
   for (let looks = 0; looks < 10 && readdirSync(join(world, "o/open")).length > 0; looks++) await sleep(500);
-  spawnSync("/usr/bin/pkill", ["-KILL", "-f", `${world}/`]);
-  let holder = "";
-  for (const line of linesOf(spawnSync("/usr/sbin/lsof", ["-w", "-a", "-u", String(process.getuid?.()), "-d", "cwd", "-Fpn"], { encoding: "utf8", maxBuffer: 1 << 28 }).stdout)) {
-    if (line.startsWith("p")) holder = line.slice(1);
-    else if (`${line}/`.startsWith(`n${world}/`)) spawnSync("/bin/kill", ["-KILL", holder]);
-  }
+  endAll(world);
+  if (isLeft()) return undefined;
 
-  const [said, results] = [readFileSync(log), readFileSync(output)];
-  const spilled = heldBack(making, world, [said, results]);
-  if (spilled.length > 0) {
-    const why = `refused: the value of ${spilled.join(", ")}, which environment.tsv does not list, stands in what would be kept`;
-    for (const path of [log, output]) writeFileSync(path, `${why}\n`);
-    return ["refused", why];
-  }
+  // Nothing of this world reaches the kept folder before the search of it has ended and found nothing.
+  const said = readFileSync(log);
+  const spilled = heldInWorld(making, world, [["the log", said], ["the output", results]]);
+  if (spilled.length > 0) return ["refused", `refused: it holds what environment.tsv does not list: ${spilled.join(", ")}`];
+  writeFileSync(join(keep, "logs", `${name}.log`), said);
+  writeFileSync(join(keep, "output", `${name}.txt`), results);
   // A check that fails only because the file is recorded, by disturbed.tsv, leaves the recording whole.
   const checks = linesOf(results.toString());
   const fails = checks.filter((line) => line.startsWith("FAIL: ")).map((line) => line.slice("FAIL: ".length));
@@ -337,6 +370,16 @@ async function recordIn(making: Making, world: string, test: string): Promise<[s
   if (code === LATE) return ["not-recorded", `stopped at its limit of ${making.limit} s`];
   const reasons = linesOf(said.toString()).filter((line) => /^ *(?:FAIL|✗)|not ok|command not found/.test(line)).slice(0, 3).map((line) => line.slice(0, 200));
   return ["not-recorded", `failed: ${reasons.length === 0 ? `exit ${code}` : reasons.join("; ")}`];
+}
+
+/** Ends every process that names a world or stands in it. */
+function endAll(world: string): void {
+  spawnSync("/usr/bin/pkill", ["-KILL", "-f", `${world}/`]);
+  let holder = "";
+  for (const line of linesOf(spawnSync("/usr/sbin/lsof", ["-w", "-a", "-u", String(process.getuid?.()), "-d", "cwd", "-Fpn"], { encoding: "utf8", maxBuffer: 1 << 28 }).stdout)) {
+    if (line.startsWith("p")) holder = line.slice(1);
+    else if (`${line}/`.startsWith(`n${world}/`)) spawnSync("/bin/kill", ["-KILL", holder]);
+  }
 }
 
 const LATE = 124;
@@ -363,10 +406,15 @@ async function runTest(making: Making, world: string, test: string, log: string)
       }
     }
   }, 50);
+  const end = (): void => {
+    clearInterval(left);
+    process.kill(-(child.pid ?? process.pid), "SIGKILL");
+  };
+  const left = setInterval(() => { if (isLeft()) end(); }, 1000);
   let late = false;
   const limit = setTimeout(() => {
     late = true;
-    process.kill(-(child.pid ?? process.pid), "SIGKILL");
+    end();
   }, making.limit * 1000);
   try {
     return await new Promise<number>((ended, failed) => child.once("error", failed).once("exit", (code, signal) => {
@@ -374,42 +422,55 @@ async function runTest(making: Making, world: string, test: string, log: string)
     }));
   } finally {
     clearInterval(look);
+    clearInterval(left);
     clearTimeout(limit);
     closeSync(to);
   }
 }
 
+/** Where a text stands, and the text. */
+type Text = readonly [where: string, text: Buffer];
 /** A shorter value, such as a count or the number of a process, stands in any text by chance. */
 const TELLING = 8;
 /**
- * The dropped names whose value stands all the same in what a world would keep. A dropped name is one that environment.tsv
- * does not list, of a recorded call or of whoever started the recorder. Two kinds of value are no find: a path in the run's own
- * folder, and a text in the commit's own files, which every recording holds with them and anyone may read there.
+ * Of the variables given, each `<name>=<value>`, those that environment.tsv does not list and whose value stands all the same in
+ * one of the texts: each as `<name> in <place>`, never with its value. A text in the commit's own files is no find: every
+ * recording holds it with them, and anyone may read it there.
  */
-function heldBack(making: Making, world: string, said: readonly Buffer[]): readonly string[] {
-  const listed = new Set(rowsOf(join(toolsOf(making.repository), "environment.tsv")).map(([name]) => name));
-  const read = (name: string): Buffer => (existsSync(join(world, "o", name)) ? readFileSync(join(world, "o", name)) : Buffer.alloc(0));
-  const dropped = new Map([
-    ...read("dropped").toString("latin1").split("\0").map((one) => [one.slice(one.indexOf("=") + 1), one.slice(0, one.indexOf("="))] as const),
-    ...Object.entries(process.env).filter(([name]) => !listed.has(name)).map(([name, value = ""]) => [Buffer.from(value).toString("latin1"), name] as const),
-  ]);
-  const calls = Buffer.from(callFiles(world).flatMap((path) => textsOf(JSON.parse(readFileSync(path, "utf8")) as unknown)).join("\n"));
-  const kept = [...said, calls, ...["objects", "node", "inner", "traced"].map(read)];
-  const own = making.run.replace(/^\/private/, "");
+function heldBack(repository: string, commit: string, variables: Iterable<string>, texts: Iterable<Text>): readonly string[] {
+  const listed = new Set(rowsOf(join(toolsOf(repository), "environment.tsv")).map(([name]) => name));
+  const wanted = [...new Set(variables)].map((one) => ({ name: one.slice(0, one.indexOf("=")), value: Buffer.from(one.slice(one.indexOf("=") + 1), "latin1") }))
+    .filter(({ name, value }) => !listed.has(name) && value.length >= TELLING);
   let files: Buffer | undefined;
-  const found = new Set<string>();
-  for (const [value, name] of dropped) {
-    const bytes = Buffer.from(value, "latin1");
-    if (bytes.length < TELLING || value.includes(own) || !kept.some((text) => text.includes(bytes))) continue;
-    files ??= run("git", ["-C", join(making.run, "g"), "archive", "--format=tar", making.commit]);
-    if (!files.includes(bytes)) found.add(name);
+  const open = new Set<Buffer>();
+  const found = new Map<string, string>();
+  for (const [where, text] of texts) {
+    for (const { name, value } of wanted) {
+      if (found.has(name) || open.has(value) || !text.includes(value)) continue;
+      files ??= run("git", ["-C", commonFolder(repository), "archive", "--format=tar", commit]);
+      if (files.includes(value)) open.add(value);
+      else found.set(name, where);
+    }
   }
-  return [...found].sort();
+  return [...found].map(([name, where]) => `${name} in ${where}`).sort();
 }
-/** Every text in a value read from JSON. */
-function textsOf(value: unknown): readonly string[] {
-  if (typeof value === "string") return [value];
-  return typeof value === "object" && value !== null ? Object.values(value).flatMap(textsOf) : [];
+/** The same of what a world would keep, for the variables its calls held. A path in the run's own folder is no find: it is kept in its fixed form. */
+function heldInWorld(making: Making, world: string, said: readonly Text[]): readonly string[] {
+  const read = (name: string): Buffer => (existsSync(join(world, "o", name)) ? readFileSync(join(world, "o", name)) : Buffer.alloc(0));
+  const own = making.run.replace(/^\/private/, "");
+  const held = read("dropped").toString("latin1").split("\0").filter((one) => !one.includes(own));
+  try {
+    const calls = callFiles(world).map((path): Text => ["a call", stringsIn(readFileSync(path, "utf8"))]);
+    return heldBack(making.repository, making.commit, held, [...said, ...calls, ...["objects", "node", "inner", "traced"].map((name): Text => [`the ${name}`, read(name)])]);
+  } catch (error) {
+    // An error may quote the text it met, and its words are kept in ran.tsv, so only its kind is given.
+    throw new Error(`the search for what was dropped did not end: ${error instanceof Error ? error.name : "an error"}`);
+  }
+}
+/** Every string in a text of JSON, a line each. */
+function stringsIn(json: string): Buffer {
+  const strings = (one: unknown): readonly string[] => (typeof one === "string" ? [one] : typeof one === "object" && one !== null ? Object.values(one).flatMap(strings) : []);
+  return Buffer.from(strings(JSON.parse(json) as unknown).join("\n"));
 }
 
 // ---- the stand-ins
