@@ -201,6 +201,12 @@ describe("PLACE", () => {
 });
 
 describe("ONE-FILE", () => {
+  test("the plugin's list names this file and no other, from where the harness finds the list", () => {
+    const { modules } = JSON.parse(readFileSync(join(ROOT, "payload/hooks/hooks.json"), "utf8")) as { readonly modules?: readonly string[] };
+    // An installed plugin is a copy of its folder in which the folder of the list is no link, so the path is taken by its words alone.
+    expect(modules?.map((path) => join("payload/hooks", path))).toEqual([MODULE]);
+  });
+
   const importsOf = (root: string): Promise<readonly (string | null)[]> =>
     reading(root, ({ program }) => program.filter(({ path }) => path.startsWith(dirname(MODULE))).flatMap(({ imports }) => imports.map(({ from }) => from)));
 

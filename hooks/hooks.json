@@ -1,4 +1,7 @@
 {
+  "modules": [
+    "../ts/hooks-module/register.ts"
+  ],
   "hooks": {
     "PreToolUse": [
       {
