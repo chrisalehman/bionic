@@ -22,7 +22,7 @@ bionic_need seal.sh _seal_canon
 bionic_need slots.sh _slots_lock
 
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
-LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop abandon cancel hand drop ruling trigger instruct answer room overrun check raise held opinion repeat correction asked follow break override "
+LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask begin stop abandon cancel hand drop ruling trigger instruct answer room overrun check raise held opinion repeat correction asked follow break override unmeasured measured place wake woke lifted "
 
 LOG_USE=""   # the lead's typed call a record rests on (lib/acts.sh acts_word), never the environment's
 
@@ -46,6 +46,8 @@ log_append() {
     line="${line}|${f}"
   done
   [ -z "$LOG_USE" ] || case "$line" in *"|use="*) ;; *) line="${line}|use=${LOG_USE}" ;; esac
+  # What an act writes past a lifted refusal says so, in `lift=`: `lifted` is the end of a standing permission.
+  line="$line${LIFT_USED:+|lift=$LIFT_USED}"
   mkdir -p "${RUN_LOG%/*}" 2>/dev/null || return 1
   _log_put "$RUN_LOG" "${line}|at=${at}" || return 1
 }
@@ -202,7 +204,7 @@ log_copy_of() {
   return 1
 }
 
-# log_copy_drop <plan> -> 0 the plan's records, any version's, gone with their files and the approved text; 2 no home;
+# log_copy_drop <plan> -> 0 the plan's records, any version's, gone with their files and the approved texts; 2 no home;
 # 75 the lock not had.
 log_copy_drop() {
   local rc=0 a
@@ -215,7 +217,7 @@ log_copy_drop() {
     rm -f "${LOG_COPY_REC%.copy}".*; [ ! -e "$LOG_COPY_REC" ] || break
     log_copy_of "$1" || LOG_COPY_REC=""
   done
-  rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
+  rm -f "$a" "$a".*; rm -rf "$_SEAL_HOME/.reap"
 }
 
 _log_moved() {

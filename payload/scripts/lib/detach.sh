@@ -3,7 +3,7 @@
 #   detach_able                   rc 0 when perl is on PATH
 #   detach_scrub_names <list>     the names <list> drops, one a line; `<head>*` is each exported name it begins
 #   detach_start <log> <argv...>  runs <argv> in its own session, output appended to <log>, HUP INT QUIT at default,
-#                                 no inherited descriptor (a held one keeps a harness waiting); DETACH_PID from
+#                                 no inherited descriptor (a held one keeps a harness waiting); DETACH_PID from a fresh
 #                                 <log>.pid; rc 1 when none came within ten seconds
 
 # Not inherited: the hook's roots, the starter's held reads, every watch name and a counter's environment.
@@ -27,6 +27,7 @@ detach_start() {
   local log="$1" i=0 pid
   shift
   DETACH_PID=""
+  : > "$log.pid" || return 1
   # shellcheck disable=SC2016  # perl's own variables, not the shell's
   perl -MPOSIX -e '
     my ($log, $scrub) = splice(@ARGV, 0, 2);

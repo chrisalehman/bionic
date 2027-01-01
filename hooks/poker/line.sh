@@ -161,10 +161,8 @@ DELIVER_FILES
   # after it. Nothing to render holds nothing back.
   if [ "$kind" = integrate ]; then
     poker_need line.sh line_reviews_state tick
-    e="$(mktemp "${TMPDIR:-/tmp}/deliver-reviews.XXXXXX")" || poker_unwritten "a temporary file in ${TMPDIR:-/tmp}" tick
-    line_reviews_state "$PV_PLAN" "$PV_REPO" "$head" "$wb" "$e" \
-      || { rm -f "$e"; poker_unread "the reviews the release entry lists for $PV_ID, the integrate row ($LINE_RV_SAID)" tick; }
-    rm -f "$e"
+    line_reviews_state "$PV_PLAN" "$PV_REPO" "$head" "$wb" \
+      || poker_unread "the reviews the release entry lists for $PV_ID, the integrate row ($LINE_RV_SAID)" tick
     if [ "$LINE_RV_STATE" = renders ]; then
       die "REFUSED — $PV_ID is the integrate row, and the $LINE_RV_VER entry's ### The reviews on $wb does not list the plan's $LINE_RV_N review and waiver lines, so its pull request would carry the entry without them; render them before the pull request: $call reviews-part $PV_ID; the next tick lands it."
       exit 2
@@ -459,10 +457,10 @@ record_row_land() {
   exit 0
 }
 
-# reviews-part <row> renders the release entry's `### The reviews` (`line_reviews_state`, close-out's renderer too)
-# and commits it where `part_target` says, so the branch the pull request is opened from carries it. In the release
-# order it refuses until `approved: release` is written, since its last lines are the release reply's waivers. The
-# judge holds the commit covered by its parent's check and approval while it is the fresh render (`proof_part_base`).
+# reviews-part <row> renders the release entry's `### The reviews` (`line_reviews_state`) and commits it where
+# `part_target` says, so the branch the pull request is opened from carries it; `release` does the same on the working
+# branch (`reviews_part_land`). In the release order it refuses until `approved: release` is written, since its last
+# lines are the release reply's waivers. The judge reads the commit at its parent, by the event (`proof_part_base`).
 # The run's log gains `ev=published|part=reviews|commit=<c>|branch=<b>|tree=<t>|by=<row>`. Nothing to render, or
 # the part already listed: exit 0. The branch leaves the machine only by the person's push.
 #
@@ -484,7 +482,7 @@ part_target_row() {
   PT_TREE="$co"; PT_BRANCH="$br"
 }
 part_target() {
-  local plan="$1" root="$2" rec="${3:-}" top br wb co
+  local plan="$1" root="$2" rec="${3:-}" top br wb
   PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; PT_SAID=""
   if [ -n "$rec" ]; then part_target_row "$rec" "$root" && return 0; PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; fi
   wb="$(plan_working_branch "$plan")"
@@ -496,7 +494,11 @@ part_target() {
     [ -n "$PT_HEAD" ] || PT_SAID="$br in $top names no commit"
     return 0
   fi
-  PT_BRANCH="$wb"
+  part_target_working "$plan" "$root"
+}
+part_target_working() {
+  local plan="$1" root="$2" wb co
+  wb="$(plan_working_branch "$plan")"; PT_BRANCH="$wb"
   PT_HEAD="$(proof_branch_head "$plan" "$root")" || PT_HEAD=""
   [ -n "$PT_HEAD" ] || PT_SAID="the plan's working-branch ${wb:-(none named)} names no commit in $root"
   co="$(worktree_checkout_of "$root" "$wb")" && PT_TREE="$co" || PT_TREE="$root"
@@ -521,10 +523,21 @@ part_land() {
   line_published_event "$PV_PLAN" "part=$2" "commit=$LINE_RV_COMMIT" "branch=$PT_BRANCH" "tree=$PT_TREE" "by=$PV_ID" \
     || poker_unwritten "the run's log ($PT_BRANCH moved to ${LINE_RV_COMMIT:0:12}; append ev=published|part=$2|commit=$LINE_RV_COMMIT|branch=$PT_BRANCH|tree=$PT_TREE|by=$PV_ID to $(line_log "$PV_PLAN" 2>/dev/null || printf 'the log') by hand)" "" 1
 }
+# reviews_part_land <command to run again> -> LINE_RV_STATE at PT_HEAD; at `renders` the part is committed (`part_land`)
+reviews_part_land() {
+  local tmp
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/reviews-part.XXXXXX")" || poker_unwritten "a temporary directory in ${TMPDIR:-/tmp}" "$1"
+  if ! line_reviews_state "$PV_PLAN" "$PT_TREE" "$PT_HEAD" "$PT_BRANCH" "$tmp/new"; then
+    rm -rf "$tmp"; die "REFUSED — the part cannot be rendered: $LINE_RV_SAID. Nothing was rendered."; exit 2
+  fi
+  [ "$LINE_RV_STATE" = renders ] || { rm -rf "$tmp"; return 0; }
+  part_land integrate reviews "line: the $LINE_RV_VER entry's reviews, rendered from the plan before the pull request" \
+    "reviews-part: $PV_ID" "$tmp"
+}
 poker_verb_reviews_part() {
-  local row kind status head ah tmp call="bash $HOOK_DIR/session-poker.sh"
+  local row kind status ah call="bash $HOOK_DIR/session-poker.sh"
   if ! plan_verb_id_ok "$PV_ID"; then
-    die "REFUSED — '$(clean "$PV_ID")' is not one row id; nothing was rendered."
+    die "REFUSED — '$(clean "$PV_ID")' is not one row id; nothing was rendered." no
     exit 1
   fi
   plan_verb_open reviews-part
@@ -550,23 +563,18 @@ poker_verb_reviews_part() {
       exit 2
     fi
   fi
-  part_target "$PV_PLAN" "$PV_REPO"; head="$PT_HEAD"
-  if [ -z "$head" ]; then
+  part_target "$PV_PLAN" "$PV_REPO"
+  if [ -z "$PT_HEAD" ]; then
     die "REFUSED — $PT_SAID; nothing was rendered."
     exit 2
   fi
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/reviews-part.XXXXXX")" || poker_unwritten "a temporary directory in ${TMPDIR:-/tmp}" "reviews-part $PV_ID"
-  if ! line_reviews_state "$PV_PLAN" "$PT_TREE" "$head" "$PT_BRANCH" "$tmp/new"; then
-    rm -rf "$tmp"; die "REFUSED — the part cannot be rendered: $LINE_RV_SAID. Nothing was rendered."; exit 2
-  fi
+  reviews_part_land "reviews-part $PV_ID"
   case "$LINE_RV_STATE" in
-    none) rm -rf "$tmp"; say "reviews-part — nothing to render: $LINE_RV_SAID."; exit 0 ;;
-    listed) rm -rf "$tmp"
+    none) say "reviews-part — nothing to render: $LINE_RV_SAID."; exit 0 ;;
+    listed)
       say "reviews-part — the $LINE_RV_VER entry's ### The reviews on $PT_BRANCH already lists the plan's $LINE_RV_N review and waiver lines; nothing was made."
       exit 0 ;;
   esac
-  part_land integrate reviews "line: the $LINE_RV_VER entry's reviews, rendered from the plan before the pull request" \
-    "reviews-part: $PV_ID" "$tmp"
   say "reviews-part — $LINE_RV_N review and waiver lines rendered under ### The reviews of the $LINE_RV_VER entry, committed ${LINE_RV_COMMIT:0:12} on $PT_BRANCH in $PT_TREE; open the pull request from the working branch once it carries it."
   exit 0
 }
@@ -575,7 +583,8 @@ poker_verb_reviews_part() {
 # request against the integration branch with gh: one act, on one word of the person's. It records the approval
 # (`approval key=release head= version=`) unless one holds for the head, then `part=pr url= branch= commit= base= by=publish`
 # (`reader <plan> pr`). Every refusal comes before anything is written: a version the plan does not name, an unproven
-# version, a failing review or an unread change exit 1; a refused summary exits 2. A request the log holds at this
+# version, a failing review or an unread change exit 1; a refused summary exits 2. The entry's reviews are written next,
+# then the approval. A request the log holds at this
 # head, branch and base exits 0; at a new head the branch is pushed and the request kept.
 # A failed outward act exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
@@ -625,7 +634,7 @@ release_record() {  # <url> <working branch> <head> <base> <publish|hand>
 }
 release_merge_say() { say "To merge it${RL_URL:+, if it is open}, which asks the person: gh pr merge $1 --merge --match-head-commit $2"; }
 poker_verb_release() {
-  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver q rq
+  local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body="" title="" draft ver q rq why d
   plan_verb_open release
   if bionic_need plan-read.sh plan_shape_faults && out="$(plan_shape_faults "$PV_PLAN")"; then
     die "REFUSED — the plan breaks the rules its write is held to, so nothing was pushed:"$'\n'"${out//$'\t'/: }"$'\n'"Repair each part named, then run again: bash $HOOK_DIR/session-poker.sh release $RL_SAID"
@@ -638,7 +647,7 @@ poker_verb_release() {
   if [ "$ver" != "$RL_VER" ] || [ -z "$ver$RL_URL" ]; then
     out="${ver:-<the version, once the plan names it>, or, opened by hand: release --by-hand <address>}"
     [ -z "$RL_URL" ] || out="${ver:+$ver }--by-hand $RL_URL"
-    die "REFUSED — release $RL_SAID is not the plan's version: its release: is ${ver:-none}, and the person's word is for the version it names. Nothing was written, pushed or opened. Fix: bash $HOOK_DIR/session-poker.sh release $out"
+    die "REFUSED — release $RL_SAID is not the plan's version: its release: is ${ver:-none}, and the person's word is for the version it names. Nothing was written, pushed or opened. Fix: bash $HOOK_DIR/session-poker.sh release $out" no
     exit 1
   fi
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
@@ -669,16 +678,21 @@ poker_verb_release() {
     die "REFUSED — a release is approved and leaves the machine only on a proven version: $out. Nothing was written, pushed or opened. Run again once it is proven: bash $HOOK_DIR/session-poker.sh release $RL_SAID"
     exit 1
   fi
-  # A review question failing at the head holds the request; only a passing reading or the person's waiver answers it.
-  out="$(facts_reviews "$PV_PLAN" "$head" 2>/dev/null)"; rc=$?
-  [ "$rc" -ne 2 ] || poker_fold_unread release
-  out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "each finding is fixed or waived, and no reading has passed since" : "a finding of its newest reading stands") }')"
+  # A review question held at the head holds the request; only a passing reading or the person's waiver answers it.
+  rq="$(release_grounds "$PV_PLAN" "$head" "$PV_REPO" 2>/dev/null)"; [ "$?" -ne 2 ] || poker_fold_unread release
+  out="$(printf '%s\n' "$rq" | awk -F'\t' 'sub(/^review:/, "", $2) { s = s ($2 == q ? "; " : (q == "" ? "" : "), ") $2 " (") $3; q = $2 } END { if (q != "") print s ")" }')"
   if [ -n "$out" ]; then
-    rq=""
-    for q in $(printf '%s\n' "$out" | sed 's/([^)]*)//g; s/,/ /g'); do
-      rq="$rq$(owed_review_said "$q" "$PV_PLAN" "$PV_REPO" || printf "No work of yours passes %s: waive it, on the person's word: bash %s/session-poker.sh waive %s --why '<why>'." "$q" "$HOOK_DIR" "$q") "
+    why=""
+    for q in $(printf '%s\n' "$rq" | awk -F'\t' 'sub(/^review:/, "", $2) && !s[$2]++ { print $2 }'); do
+      owed_review_act "$q" "$PV_PLAN" "$PV_REPO" >/dev/null; rc=$?
+      if [ "$rc" = 3 ]; then why="${why}Dispatch the $q review, which registers its record: bash $HOOK_DIR/session-poker.sh brief <its review row>. "
+      else
+        case $'\n'"$rq" in *$'\n'"red	review:$q	"*) d="release over it by a decision: bash $HOOK_DIR/session-poker.sh $OWED_OVER" ;;
+          *) d="waive it, on the person's word: bash $HOOK_DIR/session-poker.sh waive $q --why '<why>'" ;; esac
+        why="$why$(owed_review_said "$q" "$PV_PLAN" "$PV_REPO" || printf 'No work of yours passes %s: %s.' "$q" "$d") "
+      fi
     done
-    die "REFUSED — the review question $out is failing at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. ${rq}Then run again: bash $HOOK_DIR/session-poker.sh release $RL_SAID"
+    die "REFUSED — the review question $out is not passed at ${head:0:12}, so the release is not approved. Nothing was written, pushed or opened. ${why}Then run again: bash $HOOK_DIR/session-poker.sh release $RL_SAID"
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?
@@ -692,6 +706,14 @@ poker_verb_release() {
     out=""; [ -n "$ah" ] || { release_approve "$head" "$ver"; out=", and ${ver:-the release} is approved at ${head:0:12}"; }
     [ "${RL_URL:-$pr_url} $head" = "$pr_url $pr_commit" ] || { pr_url="$RL_URL"; release_record "$pr_url" "$wb" "$head" "$base" hand; }
     say "release — the pull request $pr_url is recorded as carrying $wb at ${head:0:12} against $base; nothing was pushed or opened$out."
+    # What the host holds is not known here, so a commit could land past a merge: the command that writes the part is said.
+    if [ -n "$RL_URL" ]; then
+      if ! line_reviews_state "$PV_PLAN" "$PV_REPO" "$head" "$wb"; then say "release — $(bionic_unread "the reviews the $ver entry lists"): $LINE_RV_SAID"
+      elif [ "$LINE_RV_STATE" = renders ]; then
+        out=""; ! bionic_need fill.sh fill_integrate_ids || out="$(fill_integrate_ids "$PV_PLAN")"
+        say "release — the $ver entry does not list the run's $LINE_RV_N review and waiver lines. If the request is not merged, write them first: bash $HOOK_DIR/session-poker.sh reviews-part ${out:-<the integrate row>}, push $wb, then say this release again."
+      fi
+    fi
     release_merge_say "$pr_url" "$head"
     exit 0
   fi
@@ -709,6 +731,9 @@ poker_verb_release() {
       exit 2
     }
   fi
+  # After the last refusal and before the approval, so no request opens on an entry without its reviews.
+  PV_ID=release; part_target_working "$PV_PLAN" "$PV_REPO"; reviews_part_land "release $RL_SAID"
+  if [ "$LINE_RV_STATE" = renders ]; then head="$LINE_RV_COMMIT"; [ -n "$ah" ] && cur8_release_holds "$ah" "$head" || ah=""; fi
   [ -n "$ah" ] || release_approve "$head" "$ver"
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
@@ -753,7 +778,7 @@ poker_verb_correction() {
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)" || ah=""
   ver="$(plan_frontmatter_get "$PV_PLAN" release)"
   if [ -z "$ah" ] || [ -z "$ver" ] || [ "$ah" = "$head" ] || ! git -C "$PV_REPO" merge-base --is-ancestor "$ah" "$head" 2>/dev/null; then
-    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the release first: bash $HOOK_DIR/session-poker.sh release ${ver:-<version>}"
+    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the release first: bash $HOOK_DIR/session-poker.sh release ${ver:-<version>}" no
     exit 1
   fi
   plist="$(prose_list "$PV_REPO" 2>/dev/null)"
@@ -765,7 +790,7 @@ poker_verb_correction() {
 $(git -C "$PV_REPO" log --format= --name-only --no-renames "$ah..$head" 2>/dev/null)
 CORRECTION_PATHS
   git -C "$PV_REPO" diff --quiet "$ah" "$head" -- CHANGELOG.md 2>/dev/null; case $? in
-    0) die "REFUSED — CHANGELOG.md is unchanged past the approved head ${ah:0:12}: there is nothing to correct, and prose past the approval keeps it already. Nothing was written. Fix: release it as it stands: bash $HOOK_DIR/session-poker.sh release $ver"; exit 1 ;;
+    0) die "REFUSED — CHANGELOG.md is unchanged past the approved head ${ah:0:12}: there is nothing to correct, and prose past the approval keeps it already. Nothing was written. Fix: release it as it stands: bash $HOOK_DIR/session-poker.sh release $ver" no; exit 1 ;;
     1) out="$(correction_outside "$ah" "$head" "$ver")" ;;
     *) false ;;
   esac || { die "REFUSED — git cannot read the change past ${ah:0:12}; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"; exit 2; }
@@ -803,7 +828,7 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 #   Testing           the whole run of the version (lib/follow.sh `follow_result`), else the one standing for it
 #                     (`proof_stands`), its files as its log counts them, or none; the tasks landed and by
 #                     cause with the own ones (`units_growth_said`); the run's counts (`run_counts`)
-#   Review            each question's newest review proof or waiver
+#   Review            each question's newest review proof or waiver, then each bad result the person released over
 #   Known limits      each carried finding's stated sentence (`known_limits_part`)
 #   Decision records  each ADR whose `wave:` is the run's (`decisions_all`)
 # A count is written `<n> of <m>`: publish refuses a summary stating a count the facts do not, one with a written
@@ -812,11 +837,11 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 # A project that names a template (`pr-template:`, lib/roots.sh `pr_template`) gets that template's sections in its
 # order in place of the seven: the summary writes each but `## Proof`, which the tool fills from the facts, and a
 # section the summary leaves unwritten is left out, as a template's optional sections are. The title is the same. A
-# template with no Proof ends the body with `## Known limits` when a finding is carried.
+# template with no Proof ends the body with what the release goes over, and `## Known limits` when a finding is carried.
 PR_WRITTEN='Summary|What changed|Upgrade notes'
 PR_KL_NONE='- None deferred.'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
-  local plan="$1" rv kl slug adr rc t c st h w log n=0 counts said
+  local plan="$1" rv kl slug adr rc t c st h w log n=0 counts said over
   { _line_load_proof && _proof_reader_load && bionic_need follow.sh follow_result; } >/dev/null 2>&1 || return 2
   rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
     || return 2
@@ -826,6 +851,7 @@ pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothi
   said="$(units_growth "$plan" 2>/dev/null | units_growth_said)"
   # The version's own run, green or red, else the run that stands for it with only prose landed since.
   h="$(proof_branch_head "$plan" "$3")" || h=""
+  over="$(release_over "$plan" "$h")" || [ "$?" = 1 ] || return 2
   w="$(follow_result "$plan" "$h")"; rc=$?
   if [ "$rc" = 1 ]; then
     st="$(proof_stands "$plan" "$3" "$h" 2>/dev/null)" || return 2
@@ -854,8 +880,8 @@ pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothi
           printf "- The orchestrator'"'"'s calls: %s.", (c == "" ? "none" : c) }')"
   rv="$(printf '%s\n' "$rv" | awk -F'|' "$_READER_AWK"'
     { q = line_kv("question"); if (q == "") next; if (!(q in r)) o[++n] = q
-      r[q] = (ev() == "waiver") ? "waived" : line_kv("result") " by " line_kv("reader") ", " line_kv("evidence") }
-    END { if (!n) print "- No review is recorded."; for (i = 1; i <= n; i++) print "- " o[i] ": " r[o[i]] }')"
+      r[q] = (ev() == "waiver") ? "waived" : line_kv("result") " by " line_kv("reader") ", " line_kv("evidence") (line_kv("lift") == "" ? "" : ", past a refusal the person lifted") }
+    END { if (!n) print "- No review is recorded."; for (i = 1; i <= n; i++) print "- " o[i] ": " r[o[i]] }')${over:+$'\n'$over}"
   adr="$(decisions_all "$2" | awk -v s="$slug ADR-" 'index($0, s) == 1 { print "- " substr($0, length(s) - 3); f = 1 } END { if (!f) print "- None written." }')"
   c="$(printf '%s\n' "$kl" | /usr/bin/grep '^- ')" || c="$PR_KL_NONE"
   printf '## Testing\n\n%s\n\n## Review\n\n%s\n\n## Known limits\n\n%s\n\n## Decision records\n\n%s\n' "$t" "$rv" "$c" "$adr"
@@ -948,10 +974,13 @@ PR_TABLE
   c="$(comm -23 <(printf '%s\n' "$out" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) \
                 <(printf '%s\n' "$facts" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) | head -1)"
   [ -z "$c" ] || { printf "the summary %s states '%s', a count the facts pr-facts prints do not state" "$sum" "$c"; return 1; }
-  # A template with no Proof takes no facts, but a known limit is the person's to read wherever the body is shaped.
+  # A template with no Proof takes no facts, but what the release goes over and a known limit are the person's to read
+  # wherever the body is shaped.
   if [ -n "$tpl" ] && [ -z "$fill" ]; then
-    c="$(printf '%s\n' "$facts" | awk -v none="$PR_KL_NONE" '/^## / { on = ($0 == "## Known limits"); next } on && /^- / && $0 != none')"
-    [ -z "$c" ] || out="$out"$'\n\n'"## Known limits"$'\n\n'"$c"
+    c="$(printf '%s\n' "$facts" | awk -v none="$PR_KL_NONE" '/^## / { h = $0; next }
+      h == "## Review" ? !/^- Released over: / : h != "## Known limits" || !/^- / || $0 == none { next }
+      { printf "%s%s\n", (h == s ? "" : "\n" h "\n\n"), $0; s = h }')"
+    [ -z "$c" ] || out="$out"$'\n\n'"${c#$'\n'}"
   fi
   if [ -n "$tpl" ]; then printf '%s\n' "$out"; else printf '%s\n%s\n' "$out" "$facts"; fi
 }
@@ -992,6 +1021,12 @@ poker_verb_pr_facts() {
 # the run's log gains `ev=published|part=known-limits|commit=<c>|branch=<b>|tree=<t>|by=<row>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
+#
+# known_limits_called <plan> <root>, once a call on a cause is written: the integrate row renders the list again where
+# the entry is written, and with no entry nothing is done. A part is no landing, so the entry's numbers stand and no task
+# is born. A list that changed is not the one an approved release showed, so that approval is cancelled, to be asked
+# again. A render refused is said, and the call stands. `known-limits-part --called` runs it for the bound plan: the hook
+# after the person's yes writes their call in a process of its own (lib/acts.sh `_acts_call`), and starts this one.
 KL_UNSTATED=""
 known_limits_part() {  # <plan> -> the part, heading to its closing blank line; nothing when no deferral is owed.
   # rc 1, KL_UNSTATED naming it, at the first open deferral that states no sentence; rc 2 when the run's facts cannot
@@ -1001,7 +1036,7 @@ known_limits_part() {  # <plan> -> the part, heading to its closing blank line; 
   owed="$(proof_findings_standing "$plan" 2>/dev/null)" || return 2
   while read -r id s r p t; do
     [ -n "$id" ] || continue
-    st="$(proof_finding_sentence "$plan" "$id" "$s" "$p")" || return 2
+    st="$(proof_finding_sentence "$plan" "$id" "$p")" || return 2
     w="${st%%$'\t'*}"; st="${st#*$'\t'}"
     [ "$w" = carried ] || continue
     if [ -z "$st" ] || [ "$st" = - ]; then KL_UNSTATED="$id"; return 1; fi
@@ -1016,8 +1051,9 @@ KL_OWED
 }
 poker_verb_known_limits_part() {
   local row kind status head ver tmp n call="bash $HOOK_DIR/session-poker.sh"
+  [ "$PV_ID" != --called ] || { plan_verb_open known-limits-part; known_limits_called "$PV_PLAN" "$PV_REPO"; exit 0; }
   if ! plan_verb_id_ok "$PV_ID"; then
-    die "REFUSED — '$(clean "$PV_ID")' is not one row id; nothing was rendered."
+    die "REFUSED — '$(clean "$PV_ID")' is not one row id; nothing was rendered." no
     exit 1
   fi
   plan_verb_open known-limits-part
@@ -1044,6 +1080,7 @@ poker_verb_known_limits_part() {
     exit 0
   fi
   part_target "$PV_PLAN" "$PV_REPO" "$row"; head="$PT_HEAD"
+  [ -z "${KL_CALL:-}" ] || { [ -n "$head" ] && git -C "$PT_TREE" show "$head:CHANGELOG.md" 2>/dev/null | /usr/bin/grep "^## $ver " >/dev/null; } || exit 0
   if [ -z "$head" ]; then
     die "REFUSED — $PT_SAID; nothing was rendered."
     exit 2
@@ -1054,7 +1091,7 @@ poker_verb_known_limits_part() {
     rm -rf "$tmp"; poker_fold_unread "known-limits-part $PV_ID"
   elif [ "$n" -ne 0 ]; then
     rm -rf "$tmp"
-    die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it with the person's deferral, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") defer --why '<why>' '<sentence>', then render again. Nothing was rendered."
+    die "REFUSED — $(clean "$KL_UNSTATED") is deferred with no stated sentence, and the release check refuses a deferral with none: state it, bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$KL_UNSTATED") stated '<sentence>', then render again. Nothing was rendered."
     exit 2
   fi
   n="$(/usr/bin/grep -c '^- ' "$tmp/part" | tr -d ' ')"
@@ -1074,6 +1111,17 @@ poker_verb_known_limits_part() {
     "known-limits-part: $PV_ID" "$tmp"
   say "known-limits-part — $n deferred sentences rendered under ### Known limits of the $ver entry, committed ${LINE_RV_COMMIT:0:12} on $PT_BRANCH in $PT_TREE."
   exit 0
+}
+known_limits_called() {
+  local id out
+  bionic_need units.sh units_rows && bionic_need proof.sh proof_approved || return 0
+  id="$(units_rows "$1" 2>/dev/null | awk -F'\t' '$3 == "integrate" && $10 ~ /^(pending|active)$/ { print $1; exit }')"
+  [ -n "$id" ] || return 0
+  out="$(PV_ID="$id" KL_CALL=1; poker_verb_known_limits_part 2>&1)" \
+    || { say "finding-move — the call stands, and the entry's Known limits are not rendered again: ${out#poker: }"; return 0; }
+  case "$out" in *' committed '*) printf '%s\n' "$out" ;; *) return 0 ;; esac
+  proof_approved "$1" release && proof_approval_cancel "$1" release by=orchestrator || return 0
+  say "finding-move — the release was approved over the list as it stood, so that approval is cancelled; ask it again: bash $HOOK_DIR/session-poker.sh release-approval"
 }
 
 # release-note [--at <commit>] [--on <instant>] [<plan>] prints the entry's `### The landing numbers` block: one line
@@ -1161,9 +1209,9 @@ poker_verb_queue() {
   rc=$?
   case "$rc" in
     0) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
-    1) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." ;;
-    3) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." ;;
-    75) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." ;;
+    1) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." no ;;
+    3) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." no ;;
+    75) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." no ;;
     *) poker_unwritten "the $VERB in the run's log (make the record directory beside the plan writable)" "$VERB $QA_ROW" 1 ;;
   esac
   [ "$rc" = 0 ] || exit 1
