@@ -1,0 +1,3 @@
+payload/ts/operations/publish.ts:2: a command is put together from values: `${PUSH} ${branch}`
+payload/ts/system/git.ts:8: a git command is forced: "--force"
+payload/ts/system/git.ts:8: a git command that may remove or throw away takes no path that is proved to be bionic's: command(folder, ["worktree", "remove", "--force", path])
