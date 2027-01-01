@@ -16,6 +16,7 @@ POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 
 section "Section 56 §FACT: a reading is a review proof with a question, a reader, a result and a scope (wave-27 T2; REQ-2 AC-2.1, REQ-1 AC-1.4, REQ-4 AC-4.3; D1, D7)"
 # Every refusal of proof-add review leaves the plan byte-identical.
@@ -924,7 +925,8 @@ section "§LOG-REVIEW: waive, the release approval and finding-move read a run's
 # fails-when: a reader under hooks/poker reads the plan's proved: lines. The log's lines are by hand.
 LR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RLR="$(make_repo s-log-review)"; ( cd "$RLR" && git commit -q --allow-empty -m init )
-PLR="$(s42_plan "$RLR" 6)"; git -C "$RLR" branch -q wave/01-fixture
+PLR="$(s42_plan "$RLR" 6 "  base-sha: $(git -C "$RLR" rev-parse HEAD)
+  branch: wave/01-fixture")"; git -C "$RLR" branch -q wave/01-fixture
 LR_H="$(git -C "$RLR" rev-parse wave/01-fixture)"; LR_REC="record/wave-01-fixture/adv-log.md"
 LR_DIR="$RLR/.bionic/docs/record/wave-01-fixture"
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/a.sh:1 data lost\nshown: 1 bash lib/a.sh\nsentence: 1 your data is lost\n' "$LR_H" "$LR_H" > "$LR_DIR/adv-log.md"
@@ -934,24 +936,15 @@ lr_review() {
     "$1" "$2" >> "$4"; seal_fixture "$3" "$4"
 }
 lr_review "$LR_REC" "$LR_H" "$PLR" "$(run_log "$PLR")"
-lr_reg() {
-  bash -c '. "$1/roots.sh"; . "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4"; export OWED_ROOT OWED_PLAN OWED_SID
-    shift 4; "$@"' _ "${S46_LIB%/*}" "$RLR" "$PLR" "$SID" "$@"
-}
-lr_owed() { lr_reg owed_list 2>/dev/null | cut -f1; }
 expect_eq "LR-0 precondition: the plan holds no proved: line, and the reader holds the log's review proof" "0|1" \
   "$(/usr/bin/grep -c '^proved:' "$PLR")|$(bash "${S46_LIB%/lib/*}/reader.sh" "$PLR" reviews | /usr/bin/grep -c "|evidence=$LR_REC|")"
 poke "$RLR" release-approval --preview
 expect_contains "LR-1 the release approval lists the finding of the review the log alone holds" "your data is lost" "$OUT"
 poke "$RLR" finding-move "$LR_REC#9" fixed T1
 expect_contains "LR-3 finding-move takes the record as registered, and refuses only the finding it lacks" "holds no finding 9" "$OUT"
-lr_reg owed_open finding:record:wave-01-fixture:adv-log.md:1 'fixture: the finding' 'poker: fixture item' >/dev/null 2>&1
-expect_contains "LR-4a precondition: the finding's item is open before the waiver" \
-  "finding:record:wave-01-fixture:adv-log.md:1" "$(lr_owed)"
 poke "$RLR" waive adversarial --why 'the log holds it'
-expect_eq "LR-4 waive writes the waiver (exit 0)" "0" "$RC"
-expect_absent "LR-4b …and closes the finding's item of the review the log alone holds (LR-4a read the same register)" \
-  "finding:record:wave-01-fixture:adv-log.md:1" "$(lr_owed)"
+expect_eq "LR-4 waive reads the cause of the review the log alone holds, which has no call, and is refused (exit 1), nothing written" "1|1|0" \
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'found a cause with no call yet')|$(/usr/bin/grep -c '|ev=waiver|' "$(run_log "$PLR")")"
 POKE_BOUND="$LR_BOUND_WAS"
 
 section "§WHO: a decision is ruled on the person's option given on the command, an option its ask does not state refused, and the orchestrator's own ruling has its own form"
@@ -994,7 +987,7 @@ who_act 42:30 rule D13 --option 2
 expect_eq "GRANT-2 …and D13's, its 2" "0|1" "$RC|$(who_grant room-d D13)"
 # The person signs an act only on a flag or a why of theirs (tests/lib/identity.sh). All but the last act run under
 # CLAUDECODE=1.
-# fails-when: finding-move stated, or a move to a row, signs the git name; a defer is signed without its why; a hand
+# fails-when: finding-move stated, or a move to a row, signs the git name; one marked as theirs does not; a hand
 # landing under Claude Code signs the git name without --starter person, or takes words passed to it.
 RWF="$(make_repo who-findings)"; ( cd "$RWF" && git commit -q --allow-empty -m init )
 PWF="$(s42_plan "$RWF" 6)"; git -C "$RWF" branch -q wave/01-fixture
@@ -1012,8 +1005,8 @@ expect_eq "WHO-7 AC-9.1 finding-move … stated by orchestrator session=<id>: th
 wf_move "$WF_REC#2" fixed T1
 expect_eq "WHO-8 …and a move to a row, which takes no words, by orchestrator session=<id> (exit 0)" \
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#2|")"
-wf_move "$WF_REC#3" defer --why 'it waits on the cache rewrite'
-expect_eq "WHO-9 a defer with its why is the person's, beside the why (exit 0)" \
+wf_move "$WF_REC#3" defer --starter person --why 'it waits on the cache rewrite'
+expect_eq "WHO-9 a call marked as the person's is theirs, beside its why (exit 0)" \
   "0|by=$GIT_AUTHOR_NAME|1" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#3|")|$(log_untag < "$WF_LOG" | /usr/bin/grep -F "|ref=$WF_REC#3|" | /usr/bin/grep -cF '|why=it waits on the cache rewrite|')"
 WL="$TMPROOT/who-land"; mkdir -p "$WL/.bionic/docs/plans/epic-x" "$WL/.bionic/docs/record/wave-x" "$WL/.bionic/tmp"
 git -C "$WL" init -q; git -C "$WL" symbolic-ref HEAD refs/heads/main
@@ -1285,7 +1278,7 @@ sed -i '' '/critic-adversarial-3\.md/d' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG
 expect_eq "CF-4b …with only the pass before F2, the whole line stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial whole)"
 
 section "§CONFIRM-FAILS: a confirming read with a new second-severity finding in the changed code leaves the question failing"
-# fails-when: a finding that owes a fix is read as a flag, so the confirming read passes the question with it open; or
+# fails-when: a finding with no call, or called to be fixed, is read as a flag, so the confirming read passes the question with it open; or
 # the failed whole reading's landed fix passes the question past a confirming read that failed.
 # Base, T1's code, one fix past a failed whole reading of one finding; the confirming read finds a new S2 on in the fix.
 CX_R="$(make_repo confirm-fails)"; ( cd "$CX_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
@@ -1315,7 +1308,10 @@ fr_record "${CX_C:0:10}" "$CX_F1" adversarial fail piece 1 | sed 's/the f1 write
 poke "$CX_R" proof-add review record/wave-01-fixture/critic-adversarial-2.md --question adversarial --reader w-cx
 expect_eq "CX-1 the reviewer's confirming read over C..F1, failed, registers (exit 0), its proof line written" "0|1" \
   "$RC|$(log_untag < "$CX_LOG" | /usr/bin/grep -cF 'evidence=record/wave-01-fixture/critic-adversarial-2.md')"
-expect_eq "CX-2 AC-11.4 its head holds the fix, yet its new S2 on finding leaves the question failing: the piece line on the confirming read with no fix to answer it, the whole line still on the first" \
+expect_eq "CX-1b its head holds the fix, yet its new finding has no call: the piece line reads failing on it, unweighed" \
+  "piece failing record/wave-01-fixture/critic-adversarial-2.md unweighed" "$(cx_lines | cut -d, -f1)"
+fr_call record/wave-01-fixture/critic-adversarial-2.md#1 fix orchestrator 2026-11-02T00:07:00Z >> "$CX_LOG"; seal_fixture "$CX_P" "$CX_LOG"
+expect_eq "CX-2 AC-11.4 its head holds the fix, yet its new finding, called to fix, leaves the question failing: the piece line on the confirming read with no fix to answer it, the whole line still on the first" \
   "piece failing record/wave-01-fixture/critic-adversarial-2.md ,whole failing $CX_EV unconfirmed" "$(cx_lines)"
 
 section "§BUILD-END: the adversarial and structure reviews start once the build has landed, beside the full run and the walk; the evidence review waits for both"
@@ -1460,15 +1456,17 @@ rk_rec ev-noreviewed 'question: evidence' 'result: pass' 'scope: piece'
 rk_rec ev-twice "$RK_HEAD" 'question: evidence' 'result: pass' 'result: pass' 'scope: piece'
 rk_rec ev-badresult "$RK_HEAD" 'question: evidence' 'result: fine' 'scope: piece'
 rk_rec ev-wrongq "$RK_HEAD" 'question: adversarial' 'result: pass' 'scope: piece'
-rk_rec adv-ok "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear' 'sentence: 1 a name you read is unclear'
+RK_CAUSE="$(fr_cause 1 S3 on yes 'a name is unclear' lib/x.sh:1)"
+RK_SHOWN='shown: 1 cat lib/x.sh'; RK_SAID='sentence: 1 a name you read is unclear'
+rk_rec adv-ok "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'causes: 1' "$RK_CAUSE" "$RK_SHOWN" "$RK_SAID"
 rk_rec adv-nofinding "$RK_HEAD" 'question: adversarial' 'result: pass' 'scope: whole'
-rk_rec adv-badsite "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh a name is unclear' 'sentence: 1 a name you read is unclear'
-rk_rec adv-nosentence "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear'
-rk_rec adv-count "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 2' 'finding: 1 S3 on lib/x.sh:1 a name is unclear' 'sentence: 1 a name you read is unclear'
-rk_rec adv-nocount "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'finding: 1 S3 on lib/x.sh:1 a name is unclear' 'sentence: 1 a name you read is unclear'
-rk_rec st-ok "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'findings: 0' "$RK_ALL"
-rk_rec st-skip "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'findings: 0' "$(s56_checks reuse)"
-rk_rec st-flag "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'findings: 0' "$(s56_checks reuse 'check: reuse FLAG a copy of one site')"
+rk_rec adv-badsite "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'causes: 1' "$(fr_cause 1 S3 on yes 'a name is unclear' lib/x.sh)" "$RK_SAID"
+rk_rec adv-nosentence "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'causes: 1' "$RK_CAUSE" "$RK_SHOWN"
+rk_rec adv-count "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'causes: 2' "$RK_CAUSE" "$RK_SHOWN" "$RK_SAID"
+rk_rec adv-nocount "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' "$RK_CAUSE" "$RK_SHOWN" "$RK_SAID"
+rk_rec st-ok "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'causes: 0' "$RK_ALL"
+rk_rec st-skip "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'causes: 0' "$(s56_checks reuse)"
+rk_rec st-flag "$RK_HEAD" 'question: structure' 'result: pass' 'scope: whole' 'causes: 0' "$(s56_checks reuse 'check: reuse FLAG a copy of one site')"
 rk_pair() {  # <case> <record> <question> -> the same record through record-check and through proof-add review: RK_RC1/RK_OUT1 and RK_RC2/RK_OUT2
   local reader="$4"
   s42_snap "$RK_R" "$RK_P"; RK_LOGSUM="$(cksum < "$RK_LOG")"
@@ -1484,7 +1482,7 @@ rk_pair RK-1 ev-ok evidence rk-ev
 expect_eq "RK-1 a well-formed evidence record: record-check exits 0, writing neither the plan nor the log, and registration takes it (exit 0)" "0|yes|0" "$RK_RC1|$RK_UNCHANGED|$RK_RC2"
 expect_contains "RK-1b …and says the form is held" "form held" "$RK_OUT1"
 rk_pair RK-2 adv-ok adversarial rk-adv
-expect_eq "RK-2 a rated adversarial record whose finding carries its sentence: both exit 0" "0|0" "$RK_RC1|$RK_RC2"
+expect_eq "RK-2 a rated adversarial record whose cause carries its sentence: both exit 0" "0|0" "$RK_RC1|$RK_RC2"
 rk_pair RK-3 st-ok structure rk-st
 expect_eq "RK-3 a structure record answering each check: both exit 0" "0|0" "$RK_RC1|$RK_RC2"
 for rk_c in "ev-noreviewed evidence rk-ev" "ev-twice evidence rk-ev" "ev-badresult evidence rk-ev" "ev-wrongq evidence rk-ev" \
@@ -1496,7 +1494,7 @@ for rk_c in "ev-noreviewed evidence rk-ev" "ev-twice evidence rk-ev" "ev-badresu
   expect_regex "RK-$1c …which are no empty words" 'review|record' "$(rk_msg "$RK_OUT1")"
 done
 poke "$RK_R" record-check "record/wave-01-fixture/adv-nosentence.md"
-expect_contains "RK-4 with no question operand, the record's own question: line decides: the rated record's missing sentence is refused" "carries no sentence: line" "$OUT"
+expect_contains "RK-4 with no question operand, the record's own question: line decides: the rated record's missing sentence is refused" "gives cause 1 no sentence: line" "$OUT"
 poke "$RK_R" record-check "$RK_REC/ev-ok.md"
 expect_eq "RK-5 a path as well as one under the docs root names the record (exit 0)" "0" "$RC"
 poke "$RK_R" record-check record/wave-01-fixture/none.md
@@ -1534,7 +1532,7 @@ git -C "$RK_R/.worktrees/01-fixture" commit -q --allow-empty -m C2 >/dev/null 2>
 RF_R="reviewed: $RK_C..$(git -C "$RK_R/.worktrees/01-fixture" rev-parse HEAD)"
 RF_F="form-$(printf 'long%.0s' $(seq 30))"; rk_row rk-form bionic:critic adversarial severity "$RF_F"
 rk_rec form-wrong 'question: adversarial' 'result: pass' 'scope: piece'
-rk_rec form-unsaid "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'findings: 1' 'finding: 1 S3 on lib/x.sh:1 a name is unclear'
+rk_rec form-unsaid "$RK_HEAD" 'question: adversarial' 'result: flag' 'scope: whole' 'causes: 1' "$RK_CAUSE" "$RK_SHOWN"
 RF_N=".bionic/docs/record/wave-01-fixture/$RF_F.md (the first reading), .bionic/docs/record/wave-01-fixture/$RF_F-<n>.md (a later reading, n from 2)"
 for rf in wrong unsaid; do
   poke "$RK_R" record-check "record/wave-01-fixture/form-$rf.md" adversarial

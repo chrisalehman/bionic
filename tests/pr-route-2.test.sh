@@ -79,7 +79,7 @@ expect_eq "TG-6 AC-21.2 a commit other than the tag's: the tag is left and said,
   "$(printf '%s' "$DOOR_OUT" | cut -f1)|$DOOR_RC|$(prr_tag_here)|$(prr_tag_there)|$(printf '%s' "$DOOR_OUT" | /usr/bin/grep -q "$TG_TAG stands here at ${TG_A:0:12}" && echo yes)"
 
 prr_case8 tagver
-rh_prove "$P" "$(prr_head)"; tg_unversioned "$(prr_head)"; prr_publish
+rh_prove "$P" "$(prr_head)"; prr_read "$(prr_head)"; tg_unversioned "$(prr_head)"; prr_publish
 expect_eq "TG-6b release over an approval naming no version records the person's yes again, naming the version, so the close can tag it" \
   "0|1" "$DOOR_RC|$(/usr/bin/grep -c "|ev=approval|key=release|.*|version=$DOOR_VERSION|" "$L" | tr -d ' ')"
 
@@ -189,10 +189,12 @@ world_machine 8 8192 30 1.0
 CL_SW="$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh"
 cl_world() {  # <name> <merge|squash|side|open> -> the world, the first request merged the named way (open: not), T9 in its plan
   prr_watch_world "$1"
+  # start answers 0 only for a dispatch the wall admits: the session's watch rests, and T9's row names its artifact.
+  watch_rested "$R" "$WORLD_SID"
   [ "$2" != side ] || prr_side "$1"
   case "$2" in squash) prr_gh pr merge 1 --squash ;; merge|side) prr_gh pr merge 1 --merge ;; esac
   git -C "$R" fetch --quiet origin
-  awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T9 | 8 | correction | a correction. One line more after the merge. · complexity: standard | — | 10 | REQ-1 | payload/scripts/lib/english.sh, tests/correction-row.test.sh, CHANGELOG.md | — |" }' \
+  awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T9 | 8 | correction | a correction. One line more after the merge. · complexity: standard | — | 10 | REQ-1 | payload/scripts/lib/english.sh, tests/correction-row.test.sh, CHANGELOG.md | record/wave-x/T9.md |" }' \
     "$P" > "$P.n" && mv "$P.n" "$P"
   printf '\n## T9 — a correction\n\ncause: the person asked for one line more after the merge · belongs: payload/scripts/lib/english.sh · removed by: the row\n' | plan_fixture_add "$P"
   seal_fixture "$P" "$L"

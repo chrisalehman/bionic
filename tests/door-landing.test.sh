@@ -315,7 +315,7 @@ expect_contains "(h1c) …by the declared check" "REFUSED reason=check-failed wh
 expect_absent "(h1d) …which this landing leaves alone, so no changed-here" "changed-here=" "$DOOR_OUT"
 expect_eq "(h2) the check ran once, the judge's copy in a landing tree" "1 1" "$(dl_seen_judge "$DH")"
 : > "$DOOR_SEEN"
-door_run "$DH" env DOOR_MUTANT_FN=_line_judge 'DOOR_MUTANT=s|_wt_release_check "$3"|: "$3"|' \
+door_run "$DH" env DOOR_MUTANT_FN=_line_judge 'DOOR_MUTANT=s|_wt_release_check "$2"|: "$2"|' \
   bash "$DL_DRIVER" "$DL_LIBDIR" "$DL_HP" "door fixture"
 DH_OUT="$DOOR_OUT"
 expect_eq "(hm1) MUTANT the check's call deleted from the publish path: the working branch holds the planted blob" \

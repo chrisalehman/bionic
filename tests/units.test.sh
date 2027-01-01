@@ -186,7 +186,7 @@ db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> th
     "$h" "$h" > "$1/.bionic/docs/$DB_CARRIED/critic.md"
   {
     printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: bugfix\n'
-    printf 'rigor: double\nfix-cap: %s\n%sscale: wave\nmulti_agent: true\nuse_worktree: true\nhas_ui: false\n' "$2" "${5:+$5
+    printf 'rigor: double\nfix-cap: %s\n%sscale: wave\nmulti_agent: true\nhas_ui: false\n' "$2" "${5:+$5
 }"
     printf 'walk: exempt\ndeploy_target: n/a\nworking-branch: wave/01-debt\nbase-sha: abc1234\n'
     printf 'parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user\n---\n\n# fixture wave\n\n## Tasks\n\n'
@@ -201,6 +201,7 @@ db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> th
       "proof|kind=review|head=$h|evidence=$DB_CARRIED/critic.md|question=adversarial|reader=w-adv|result=fail|scope=piece" \
       'dispatch|row=T1|name=implementor' 'published|row=T1' 'dispatch|row=T2|name=w-T2' 'tree|row=T2|path=.worktrees/01-T2'
     [ -z "$4" ] || printf '%s\n' "$4"
+    printf 'finding|ref=%s/critic.md#%s|to=fix|by=orchestrator|why=w\n' "$DB_CARRIED" 1 "$DB_CARRIED" 2
   } | while IFS= read -r e; do n=$((n + 1)); printf 'run/v1|ev=%s|at=2026-10-20T00:00:%02dZ\n' "$e" "$n"; done > "$(db_log "$1")"
   bound_marker "$1" "$DB_SID" "$f" >/dev/null 2>&1 || :
   printf '%s' "$f"
@@ -214,9 +215,8 @@ db_repo() {  # <label> -> a fresh repository with one commit, engaged by DB_SID
 }
 db_row() { printf '| %s | 4 | build | fix %s | — | 30 | REQ-1 | %s | — |' "$1" "$1" "$2"; }
 db_led() {
-  local r="${2%% of=*}" f="" m=""; [ "$r" = "$2" ] || { f="${2#* of=}"; f="${f%% *}"; }
-  case "$2" in *' promoted') m='|promoted=yes' ;; esac
-  printf 'born|row=%s|reason=%s%s%s' "$1" "$r" "${f:+|finding=$f}" "$m"
+  local r="${2%% of=*}" f=""; [ "$r" = "$2" ] || { f="${2#* of=}"; f="${f%% *}"; }
+  printf 'born|row=%s|reason=%s%s' "$1" "$r" "${f:+|finding=$f}"
 }
 db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 build row an edit adds, then task-add of it as DB_SID
   local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
@@ -670,7 +670,8 @@ section "§NO-CAP — no count of fixes holds a fix: a fix past any count regist
 # `task-add --born` writes them; every verb is the real one, run as a session bound to the plan; the write is the
 # governing hook's, fed the Write payload the harness sends.
 # fails-when: a fix past a count is refused or raises a cap (NC-1..NC-3); `approve raise fix-cap` is accepted (NC-4); a
-# plan whose fix-cap: is no number is refused by the plan's check or by the write (NC-5, NC-6).
+# plan whose fix-cap: is no number is refused by the plan's check or by the write (NC-5, NC-6); the write gate judges the
+# word of a `fix-policy:` line an old plan carries (NC-6).
 nc_raises() { /usr/bin/grep -c '|ev=raise|' "$(db_log "$1")" 2>/dev/null || true; }
 nc_born() { /usr/bin/grep -c "|ev=born|row=$2|" "$(db_log "$1")" 2>/dev/null || true; }
 NC_R="$(db_repo nc-person)"
@@ -705,11 +706,12 @@ nc_write() {  # <plan text> -> the governing hook's exit code for a Write of it 
   ( cd "$NC_R" && printf '%s' "$in" | HOME="$DB_ROOT/home" CLAUDE_CODE_SESSION_ID="$DB_SID" bash "${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh" >/dev/null 2>&1 ); echo "$?"
 }
 # The written plan carries the Step 0 flags and the Goal section the write requires of every plan, so the cap is the
-# only line the gate could refuse.
-NC_TEXT="$(awk '{ print } /^fix-cap: lots$/ { print "cleanup_on_finish: true"; print "surface_type: none"; print "language: bash"; print "model_plan: orchestrator" }
+# line under judgment.
+NC_TEXT="$(awk '{ print } /^fix-cap: lots$/ { print "surface_type: none"; print "language: bash"; print "model_plan: orchestrator" }
   /^# fixture wave$/ { print ""; print "## Goal"; print ""; print "The fixture fixes two defects." }' "$NC_P")"
-expect_eq "NC-6 the write of a plan stating fix-cap: lots is admitted (exit 0), while the same plan with fix-policy: zz is refused (exit 2)" \
-  "0|2" "$(nc_write "$NC_TEXT")|$(nc_write "$(printf '%s\n' "$NC_TEXT" | awk '{ print } /^fix-cap: lots$/ { print "fix-policy: zz" }')")"
+nc_with() { printf '%s\n' "$NC_TEXT" | awk -v l="$1" '{ print } /^fix-cap: lots$/ { print l }'; }  # <header line> -> the plan holding it too
+expect_eq "NC-6 the write of a plan stating fix-cap: lots is admitted (exit 0), and so are those stating fix-policy: zz too, or an empty fix-policy:, while a header line the gate does judge, review-cadence: zz, is refused (exit 2)" \
+  "0|0|0|2" "$(nc_write "$NC_TEXT")|$(nc_write "$(nc_with 'fix-policy: zz')")|$(nc_write "$(nc_with 'fix-policy:')")|$(nc_write "$(nc_with 'review-cadence: zz')")"
 
 section "§OWN — a row born on the orchestrator's own call is taken inside the plan's files before the release approval, and refused outside either"
 # The plan's files are the Files cells of its other rows; the cell carries ` · born: own` as an edit writes it.
@@ -815,7 +817,7 @@ $(db_led T6 'review S2 on')")"
 rt_add() {  # <poker> <section line>... -> DB_OUT, DB_RC: T7 on lib/x.sh with its section holding the lines, RT_ARGS after --born
   local p="$1"; shift
   rt_sec "$RT_P" T7 "$@" 'changes: none'
-  db_poke "$p" "$RT_R" T7 lib/x.sh 'review S2 on' ${RT_ARGS[@]+"${RT_ARGS[@]}"}
+  db_poke "$p" "$RT_R" T7 lib/x.sh "$DB_CARRIED/critic.md#1" ${RT_ARGS[@]+"${RT_ARGS[@]}"}
 }
 rt_born() { /usr/bin/grep -c '|ev=born|row=T7|' "$(db_log "$RT_R")" || :; }
 rt_rulings() { /usr/bin/grep -c '|ev=ruling|' "$(db_log "$RT_R")" || :; }
@@ -936,9 +938,6 @@ printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%sZ\n' 'step|n=6' 1 'approval|key=step
 ak_ready() { ( export UNITS_READINGS_STATE="$1"; call units_ready "$AK_J" 6 ); }
 expect_eq "ASK-3 the floor row with the reviews covered at the head is ready; past the proof at an older head it is not" "T3|" \
   "$(ak_ready covered)|$(ak_ready 'review adversarial critic piece uncovered')"
-printf -- '---\nrigor: double\n---\n\n# p\n\nfix-policy: S1\n' > "$AK_P"
-expect_eq "ASK-4 a fix-policy: line below the header is not the plan's policy: the default answers" "S1,S2-on" \
-  "$(bash -c '. "$1/units.sh" && . "$1/run.sh" && units_fix_policy "$2"' _ "${LIB%/*}" "$AK_P" 2>/dev/null)"
 
 section "§LIVE — a row's state and agent are the run's: a launch in the log, on the plan and its dry copy"
 lv_world
@@ -1197,6 +1196,7 @@ fr_record "${RF_B:0:10}" "${RF_C:0:10}" adversarial fail whole 2 > "$RF/.bionic/
 rf_log() {  # <how the second fix is born> [confirm] -> the run's log, sealed; confirm adds a failed confirming read at it
   { fr_open "$RF_C" 4 5 6
     fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T00:02:00Z
+    for k in "$RF_EV#1" "$RF_EV#2" "$RF_EV2#1"; do fr_call "$k" fix orchestrator 2026-11-02T00:03:00Z; done
     fr_born F1 "$RF_EV#1" 2026-11-02T00:03:01Z
     if [ "$1" = finding ]; then fr_born F2 "$RF_EV#2" 2026-11-02T00:03:02Z
     else printf 'run/v1|ev=born|row=F2|reason=own|at=2026-11-02T00:03:02Z\n'; fi
@@ -1248,6 +1248,69 @@ expect_eq "RF-4 with no check declared, a read" \
 echo 'release-check: x' > "$RF/.bionic/config.yaml"
 expect_eq "RF-5 …with one, the check" \
   "|piece uncovered check,whole uncovered check|0|the release check has not run at this head" "$(rf_docs)"
+
+section "§FIX-COST — the least a fix costs now is the newest merge check, whole run and read of the question, from the run's log, and a part never taken says so"
+# FIXTURE FIDELITY: §REREAD-FAILING's page and failed reading; each event in the fields the log of 2.15.0 holds.
+# fails-when: the oldest of a part, a returned check, a landing by hand or a reader's idle hours are timed (FC-1); a part
+# never taken reads 0 or goes unsaid (FC-2, FC-3), or one unread reads as never taken (FC-4); an open fix is not named beside
+# just the parts it owes, or the cause weighed is (FC-5); a second reading of a whole run's time parts from this one (FC-7).
+FC_D="$RF/.bionic/docs/record/wave-01-fixture"
+printf 'Wall: 1687s · work 9s\n' > "$FC_D/w1.log"
+printf 'Wall: 9s · work 9s\nWall: 4562s · work 9100s · width 3 · last b.test.sh\n' > "$FC_D/w2.log"
+fc_ev() { printf "run/v1|ev=%s|at=2026-11-02T%sZ\n" "$@"; }
+fc_log() {  # <none|all> [<event> <hh:mm:ss>]... -> the log: no part taken, or each twice; then those
+  local w="$1"; shift
+  { fr_open "$RF_C" 4 5 6
+    [ "$w" = none ] || {
+      fc_ev 'candidate|row=A|commit=a1' 01:00:00 'published|row=A|commit=a1|kind=queue' 01:01:40 'candidate|row=B|commit=b1' 01:10:00 \
+        'candidate|row=B|commit=b2' 01:20:00 'published|row=B|commit=b2|kind=queue' 01:21:04 \
+        'published|row=C|commit=b2|kind=record' 01:30:00 "follow|head=$RF_C|result=green|log=${RF_EV%/*}/w1.log" 02:00:00 \
+        "follow|head=$RF_F1|result=red|log=${RF_EV%/*}/w2.log|red=a.test.sh" 03:00:00 'dispatch|row=R1|name=w-crit' 04:00:00
+      fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T04:10:00Z
+      fc_ev 'dispatch|row=R1|name=w-crit-2' 05:00:00
+      fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T05:11:43Z | sed 's/=w-crit|/=R1|/'
+      fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T09:00:00Z | sed 's/=w-crit|/=w-crit-2|/'; }
+    [ "$#" = 0 ] || fc_ev "$@"; } > "$(run_log "$RF_P")"
+  seal_fixture "$RF_P" "$(run_log "$RF_P")"
+}
+fc_cost() { call fix_cost_now "$RF_P" "$@" | sed "s#$RF_EV#EV#g" | tr '\t\n' ':;'; }   # <question> [<the cause weighed>]
+fr_page "$RF_B" F1 lib/f1.sh F2 lib/f2.sh > "$RF_P"
+fc_log all
+expect_eq "FC-1 the newest of each, 64 s, 4562 s and 703 s" "check:64:;run:4562:;read:703:" "$(fc_cost adversarial)"
+expect_eq "FC-2 a question never read: its part says so" \
+  "check:64:;run:4562:;read:not taken yet:" "$(fc_cost evidence)"
+fc_log none
+expect_eq "FC-3 a run that has taken none gives no figure" \
+  "check:not taken yet:;run:not taken yet:;read:not taken yet:" "$(fc_cost adversarial)"
+fc_log all "follow|head=$RF_F2|result=red|log=${RF_EV%/*}/w3.log|red=a.test.sh" 10:00:00
+expect_eq "FC-4 the newest whole run's log cannot be read" \
+  "check:64:;run:not read:;read:703:" "$(fc_cost adversarial)"
+fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00 "finding|ref=$RF_EV#2|to=fix|by=orchestrator|why=w" 10:00:01
+expect_eq "FC-5 an open fix and a cause called to fix owe the whole run and their question's read; the cause weighed is left out" \
+  "run:4562:F1,EV#2;read:703:F1,EV#2; run:4562:F1,EV#2;read:not taken yet:; run:4562:F1;read:703:F1;" \
+  "$(for a in adversarial evidence "adversarial $RF_EV#2"; do fc_cost $a | cut -d';' -f2,3 | sed 's/$/;/'; done | paste -sd' ' -)"
+fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00 'born|row=F2|reason=regression a.test.sh' 10:00:01 "published|row=F1|commit=$RF_F1|kind=land" 10:01:00
+expect_eq "FC-5b a landed fix owes neither, a fix of a red run a run alone" \
+  "check:64:;run:4562:F2;read:703:" "$(fc_cost adversarial)"
+# fails-when: a figure on the call's event is not the function's, or one not read is written as never taken.
+bound_marker "$RF" rf-sid "$RF_P"
+fc_call() {  # -> the least the call on the second cause says, then the cost its event holds
+  ( cd "$RF" && CLAUDE_CODE_SESSION_ID=rf-sid bash "$REPO_ROOT/tests/lib/typed.sh" "$REPO_ROOT/hooks/session-poker.sh" finding-move "$RF_EV#2" fix --why w 2>&1 ) \
+    | sed -n 's/.*the least a fix costs now: \([^(]*\) (.*/\1/p'
+  /usr/bin/grep "|ref=$RF_EV#2|to=fix|" "$(run_log "$RF_P")" | tail -1 | tr '|' '\n' | /usr/bin/grep -E '^(check|run|read|shared)=' | sed "s#$RF_EV#EV#g" | paste -sd'|' -
+}
+fc_log all "born|row=F1|reason=review S2 on|finding=$RF_EV#1" 10:00:00 "finding|ref=$RF_EV#2|to=fix|by=orchestrator|why=w" 10:00:01
+expect_eq "FC-8 AC-4.2 a call writes and says the function's figures, and which fix owes each already" \
+  "5329 s;check=64|run=4562|read=703|shared=run:F1 read:F1 check:64:;run:4562:F1;read:703:F1;" "$(fc_call | paste -sd';' -) $(fc_cost adversarial "$RF_EV#2");"
+fc_log none "follow|head=$RF_F2|result=red|log=${RF_EV%/*}/w3.log|red=a.test.sh" 10:00:00
+fr_proof "$RF_C" "$RF_EV" adversarial fail whole 2026-11-02T10:01:00Z >> "$(run_log "$RF_P")"; seal_fixture "$RF_P" "$(run_log "$RF_P")"
+expect_eq "FC-8b a part never taken is none, one not read unread" "not taken yet;check=none|run=unread|read=none" "$(fc_call | paste -sd';' -)"
+sed '/^rigor: /s/$/\
+goals: speed · the whole run under 90 min (run log)/' "$RF_P" > "$RF_P.n" && mv "$RF_P.n" "$RF_P"
+fc_log all "proof|kind=regression|head=$RF_F1|evidence=${RF_EV%/*}/w2.log|rc=0" 10:00:00
+FC_GOAL="$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && . "$1/plan.sh" && plan_goals_read "$2" "$3/landings.md" ""' _ "${LIB%/*}" "$RF_P" "$FC_D" 2>&1)"
+expect_eq "FC-7 a goal in minutes reads the same time off the log" "76 of 4562" \
+  "$(printf '%s\n' "$FC_GOAL" | sed -n 's/.*the whole run took \([0-9]*\) min.*/\1/p') of $(fc_cost adversarial | cut -d';' -f2 | cut -d: -f2)"
 
 section "§HELD — inside a held command the table's answer and the status pass are kept for the command, keyed by what they read"
 # fails-when: a read inside a held command is not served the command's one read (the count grows), or a plan edited or a
@@ -1522,11 +1585,11 @@ expect_eq "CN-1 the plan's put passes the sound plan, and with the check stubbed
 cn_repo cn-amend; sed 's/| The first build. One script is written. |/| The first build. One script is written twice. |/' "$CN_P" > "$CN_P.t" && mv "$CN_P.t" "$CN_P"
 cn_amend "$CN_M/hooks/session-poker.sh"; CN_A="$(cn_said)"; cn_amend "$DB_POKER"
 expect_eq "CN-2 a change to the plan is refused naming the stubbed fault, and asked by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
-cn_repo cn-add; db_poke "$CN_M/hooks/session-poker.sh" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"; CN_A="$(cn_said)"
-db_ta "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"
+cn_repo cn-add; db_poke "$CN_M/hooks/session-poker.sh" "$CN_R" T6 lib/z.sh "$DB_CARRIED/critic.md#1"; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"; CN_A="$(cn_said)"
+db_ta "$DB_POKER" "$CN_R" T6 lib/z.sh "$DB_CARRIED/critic.md#1"; CN_RC="$DB_RC"; CN_OUT="$DB_OUT"
 expect_eq "CN-3 a task added later is refused naming the stubbed fault, and born by the shipped poker" "1|1 0|0" "$CN_A $(cn_said)"
 CN_R="$(db_repo cn-since)"; db_plan "$CN_R" 2 "" "" 'fix-forecast: 1' >/dev/null
-db_poke "$DB_POKER" "$CN_R" T6 lib/z.sh 'review S2 on'
+db_poke "$DB_POKER" "$CN_R" T6 lib/z.sh "$DB_CARRIED/critic.md#1"
 expect_eq "CN-4 a task added beside an approved row whose Files name no record is born (exit 0), that fault printed as a note" "0|1" \
   "$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c 'note — .*T5: a verify row.s Files name no record')"
 section "§OWN-PUBLISH — the publishing row the orchestrator holds is one function's answer, asked of the plan and the log"
