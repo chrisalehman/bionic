@@ -1,13 +1,15 @@
 // The one function that starts a process: a program of a closed list, by a list of arguments, in a named folder and under the
 // deadline of the call it is for. A process of bionic's stands outside any guard round the agent's shell, so it is never a command
-// of the project, and no name of a program comes from its files, from a tool call or from a kept file.
+// of the project: no name of a program comes from its files, from a tool call or from a kept file, and no program that lies in the
+// project or in one of its worktrees is started, wherever the path leads.
 import { spawn } from "node:child_process";
-import { stat } from "node:fs";
-import { isAbsolute } from "node:path";
+import { accessSync, constants, stat, statSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
+import type { RawText } from "../core/calls.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { codeOf } from "./paths.ts";
-import { childEnvironment } from "./environment.ts";
+import { childEnvironment, readEnvironment } from "./environment.ts";
+import { codeOf, gitFolderAt, gitFolderOver, holds, resolved, type Unread } from "./paths.ts";
 
 /** gh from where the adapter says it is, so that a test hands in another. */
 export interface GhProgram {
@@ -20,9 +22,10 @@ export type Program = "git" | "ps" | GhProgram;
 
 /** A program that runs. */
 export interface Child {
-  readonly pid: number;
   readonly hasEnded: () => boolean;
   readonly ended: Promise<void>;
+  /** By the handle of its start, whose process no other can pass for: an id is given out again only once the end has been taken note of. */
+  readonly kill: (signal: "SIGTERM" | "SIGKILL") => void;
 }
 
 /** The moment a call must be answered by, which ends whatever program was started for it. */
@@ -33,26 +36,37 @@ export interface Deadline {
   readonly holds: (child: Child) => Promise<boolean>;
 }
 
+/** What it printed may hold a secret, so it is raw until a reader has made values of it. A byte that is no text comes as U+FFFD. */
 export interface Ran {
   readonly code: number;
-  /** The bytes, since a name in them may be no text. */
-  readonly out: Buffer;
-  readonly err: string;
+  readonly out: RawText;
+  readonly err: RawText;
 }
 export type NotRun =
+  /** What is found under the program's name lies in the project, so an agent could have written it. */
+  | { readonly why: "in-the-project"; readonly place: string }
+  /** Nothing was started: what stands at this place keeps it from being told whether the program lies in the project. */
+  | { readonly why: "project-unread"; readonly place: string; readonly code: string }
   | { readonly why: "no-program" | "no-folder" }
   | { readonly why: "not-started"; readonly code: string }
   /** Ended by a signal that is not bionic's. */
   | { readonly why: "killed"; readonly signal: string }
   | { readonly why: "deadline"; readonly ended: boolean };
+/** It ran, and what it gave is no answer. */
+export type NoAnswer =
+  | { readonly why: "refused"; readonly code: number; readonly said: RawText }
+  /** It ended well, and this is not what it prints. */
+  | { readonly why: "not-understood"; readonly said: RawText };
 
 export async function start(program: Program, words: readonly string[], how: { readonly folder: string; readonly deadline: Deadline }): Promise<Result<Ran, NotRun>> {
   const { folder, deadline } = how;
   if (deadline.isPast()) return failed({ why: "deadline", ended: true });
   const { at, env } = prepared(program);
+  const found = outsideProject(at, env, folder);
+  if (!found.ok) return found;
   let child: ReturnType<typeof begin>;
   try {
-    child = begin(at, words, folder, env);
+    child = begin(at, found.value, words, folder);
   } catch (error) {
     return failed({ why: "not-started", code: String(codeOf(error)) });
   }
@@ -65,16 +79,17 @@ export async function start(program: Program, words: readonly string[], how: { r
   const ended = new Promise<void>((resolve) => child.on("exit", () => { hasEnded = true; resolve(); }));
   // Its streams close after its end, when all it wrote has been read.
   const done = new Promise<Result<Ran, NotRun>>((resolve) => {
-    child.on("error", (error) => { void whyNot(error, folder).then((why) => resolve(failed(why))); });
+    // One that runs gives this too, where a signal could not be sent.
+    child.on("error", (error) => { if (pid === undefined) void whyNot(error, folder).then((why) => resolve(failed(why))); });
     child.on("close", (code, signal) => {
       // After the deadline its end may be bionic's own doing, so it is no answer.
       if (pid === undefined || deadline.isPast()) return;
-      resolve(code === null ? failed({ why: "killed", signal: String(signal) }) : succeeded({ code, out: Buffer.concat(out), err: Buffer.concat(err).toString() }));
+      resolve(code === null ? failed({ why: "killed", signal: String(signal) }) : succeeded({ code, out: textOf(out), err: textOf(err) }));
     });
   });
   if (pid === undefined) return done;
 
-  const late = deadline.holds({ pid, hasEnded: () => hasEnded, ended }).then((gone): Result<Ran, NotRun> => {
+  const late = deadline.holds({ hasEnded: () => hasEnded, ended, kill: (signal) => { child.kill(signal); } }).then((gone): Result<Ran, NotRun> => {
     // What it started itself may still hold the other ends, and nobody waits for that, nor for one that no signal ended.
     stdout.destroy();
     stderr.destroy();
@@ -84,22 +99,88 @@ export async function start(program: Program, words: readonly string[], how: { r
   return Promise.race([done, late]);
 }
 
-const begin = (at: string, words: readonly string[], cwd: string, env: Readonly<Record<string, string>>) => spawn(at, words, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+/** It is started by its whole path and told the name it was asked for by, since a program of many names goes by that. */
+const begin = (argv0: string, { file, env }: Found, words: readonly string[], cwd: string) => spawn(file, words, { argv0, cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+const textOf = (bytes: readonly Buffer[]): RawText => ({ raw: Buffer.concat(bytes).toString() });
 
 /** Where the program is, and the whole environment it gets. */
 function prepared(program: Program): { readonly at: string; readonly env: Readonly<Record<string, string>> } {
   if (program === "ps") return { at: "/bin/ps", env: { ...childEnvironment("system"), LC_ALL: "C", TZ: "UTC0" } };
-  if (program === "git") return { at: "git", env: wholePaths(childEnvironment("git")) };
+  if (program === "git") return { at: "git", env: childEnvironment("git") };
   const { GH_TOKEN, GITHUB_TOKEN, ...others } = childEnvironment("gh");
   const given = { ...(GH_TOKEN === undefined ? {} : { GH_TOKEN }), ...(GITHUB_TOKEN === undefined ? {} : { GITHUB_TOKEN }) };
   const only = program.tokens === "environment" ? given : program.tokens.only === null ? {} : { GH_TOKEN: program.tokens.only };
   // It may ask nothing: there is nobody at its terminal.
-  return { at: program.gh, env: { ...wholePaths(others), ...only, GH_PROMPT_DISABLED: "1" } };
+  return { at: program.gh, env: { ...others, ...only, GH_PROMPT_DISABLED: "1" } };
 }
 
-/** A place on the path that is no whole path is looked for in the folder a program stands in, which may be one an agent writes in. */
-function wholePaths(env: Readonly<Record<string, string>>): Readonly<Record<string, string>> {
-  return { ...env, PATH: (env["PATH"] ?? "").split(":").filter((place) => isAbsolute(place)).join(":") };
+// ---- where a program may lie
+
+interface Found {
+  readonly file: string;
+  /** Its path holds no place of the project, for a program looks there for those it starts itself. */
+  readonly env: Readonly<Record<string, string>>;
+}
+
+/**
+ * The file a program is, every link followed, or the refusal that names it where it lies in the project. A place on the path that is
+ * no whole path is passed over: it would be looked for in the folder a program stands in.
+ */
+function outsideProject(at: string, env: Readonly<Record<string, string>>, folder: string): Result<Found, NotRun> {
+  const unread = ({ path, code }: Unread): Result<never, NotRun> => failed({ why: "project-unread", place: path, code });
+  const asked = projectOf(folder);
+  if (!asked.ok) return unread(asked.error);
+  const isProjects = asked.value;
+  const places = (env["PATH"] ?? "").split(":").filter((place) => isAbsolute(place));
+  const file = isAbsolute(at) ? realOf(at) : places.map((place) => realOf(join(place, at))).find((one) => one !== null && canRun(one)) ?? null;
+  if (file === null) return failed({ why: "no-program" });
+  const inside = isProjects(dirname(file));
+  if (!inside.ok) return unread(inside.error);
+  if (inside.value) return failed({ why: "in-the-project", place: file });
+  const theirs = places.filter((place) => {
+    const real = realOf(place);
+    const found = real === null ? null : isProjects(real);
+    return found?.ok === true && !found.value;
+  });
+  return succeeded({ file, env: { ...env, PATH: theirs.join(":") } });
+}
+
+/** Asks whether a resolved folder lies in the project's folder, or in any worktree of its repository or of the one a program is to stand in. */
+function projectOf(folder: string): Result<(place: string) => Result<boolean, Unread>, Unread> {
+  const named = readEnvironment().project;
+  const project = named.ok ? realOf(named.value) : null;
+  const shared: string[] = [];
+  for (const one of project === null ? [folder] : [project, folder]) {
+    const git = gitFolderOver(one);
+    if (!git.ok) return git;
+    if (git.value !== null) shared.push(git.value);
+  }
+  return succeeded((place) => {
+    if (project !== null && holds(project, place)) return succeeded(true);
+    for (const one of upwards(place)) {
+      const git = gitFolderAt(one);
+      if (!git.ok) return git;
+      if (git.value !== null && shared.includes(git.value)) return succeeded(true);
+    }
+    return succeeded(false);
+  });
+}
+
+/** A path and every folder above it. */
+const upwards = (path: string): readonly string[] => (path === dirname(path) ? [path] : [path, ...upwards(dirname(path))]);
+
+/** Where a path leads, or null where the system would not say. */
+function realOf(path: string): string | null {
+  const real = resolved(path);
+  return real.ok ? real.value : null;
+}
+function canRun(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /** The system says the same of a program that is not there and of a folder that is not. */

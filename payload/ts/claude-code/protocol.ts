@@ -58,10 +58,10 @@ const setPrototype: (of: object, prototype: null) => unknown = Object.setPrototy
  * The one reader of JSON the harness sends, a whole message or a text inside one. No object it gives has a prototype, so no key that
  * was sent leads to an object the program shares. What is nested too deep comes back as far as the limit, for the id it may hold.
  */
-export function readJson(text: string): Result<unknown, { readonly why: "not-json" } | { readonly why: "too-deep"; readonly of: unknown }> {
-  let whole: unknown;
+export function readJson(text: string): Result<Json, { readonly why: "not-json" } | { readonly why: "too-deep"; readonly of: unknown }> {
+  let whole: Json;
   try {
-    whole = JSON.parse(text) as unknown;
+    whole = JSON.parse(text) as Json;
   } catch {
     return failed({ why: "not-json" });
   }

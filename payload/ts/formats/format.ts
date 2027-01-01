@@ -135,11 +135,14 @@ function attempt<T>(parse: () => T): { readonly given: T } | null {
   }
 }
 
+/** The text of a file's bytes, and null where they are no UTF-8. */
+export const textOf = (bytes: Uint8Array): string | null => attempt(() => utf8.decode(bytes))?.given ?? null;
+
 /** One JSON text of a format: the value it carries, less the format's name and version. */
 function readObject<T>(format: Versioned<T>, bytes: Uint8Array): Result<T, Damage | { readonly how: "unknown-version"; readonly version: number }> {
-  const text = attempt(() => utf8.decode(bytes));
+  const text = textOf(bytes);
   if (text === null) return failed({ how: "not-text" });
-  const json = attempt(() => JSON.parse(text.given) as unknown);
+  const json = attempt(() => JSON.parse(text) as unknown);
   if (json === null) return failed({ how: "not-json" });
   if (!isObject(json.given) || json.given["format"] !== format.name) return failed({ how: "not-this-format" });
   const { format: _, version, ...rest } = json.given;
@@ -189,9 +192,8 @@ const COMMENT = { opens: "<!-- ", closes: " -->" } as const;
 function readDocument<T>(format: DocumentFormat<T>, bytes: Uint8Array): Result<Rendered<T>, NotRead> {
   const end = bytes.indexOf(LINE_FEED);
   if (end === -1) return damagedFile(format, { how: "cut-short" });
-  const text = attempt(() => ({ line: utf8.decode(bytes.subarray(0, end)), body: utf8.decode(bytes.subarray(end + 1)) }));
-  if (text === null) return damagedFile(format, { how: "not-text" });
-  const { line, body } = text.given;
+  const [line, body] = [textOf(bytes.subarray(0, end)), textOf(bytes.subarray(end + 1))];
+  if (line === null || body === null) return damagedFile(format, { how: "not-text" });
   if (!line.startsWith(COMMENT.opens) || !line.endsWith(COMMENT.closes)) return damagedFile(format, { how: "not-this-format" });
   const head = readValue(format, bytes.subarray(COMMENT.opens.length, end - COMMENT.closes.length));
   return head.ok ? succeeded({ head: head.value, body }) : head;

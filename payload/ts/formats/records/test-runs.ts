@@ -2,7 +2,7 @@
 // Whether the two together are evidence is for a rule to say.
 import { fixedName } from "../../core/ids.ts";
 import { idPart, type RecordFormat } from "../format.ts";
-import { commit, digest, entryHead } from "../parts.ts";
+import { call, commit, digest, entryHead } from "../parts.ts";
 import { flag, maskedText, members, orNull, text, type ValueOf, variants } from "../shape.ts";
 
 /** The commit the worktree was at, and whether it held no uncommitted change. Null where that could not be read, which is not clean. */
@@ -10,11 +10,13 @@ const state = orNull(members({ commit, clean: flag }));
 
 const shape = members({
   ...entryHead,
+  /** The shell call the run was typed in. The two entries of one run are joined by it and by nothing else, so it is never null. */
+  call,
   entry: variants("kind", {
     /** The configuration is the one approved with the plan, by its digest. */
     "test-run-intended": { command: maskedText, configuration: digest, state },
-    /** `ran` is the command as the harness gave it after the call, for a person to read. The exit line is null for a run that passed. */
-    "test-run-reported": { passed: flag, exitLine: orNull(text), ran: maskedText, state },
+    /** `ran` is the command as the harness gave it after the call, for a person to read. */
+    "test-run-reported": { report: variants("as", { passed: {}, failed: { exitLine: text } }), ran: maskedText, state },
   }),
 });
 export interface TestRunEntry extends ValueOf<typeof shape> {}
