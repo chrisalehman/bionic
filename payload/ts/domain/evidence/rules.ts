@@ -1085,7 +1085,7 @@ const diagnosisAnswersARepeatedFailure = refuses({
   },
 });
 
-const reviewWaitsOn = tells({
+export const reviewWaitsOn = tells({
   name: "review-waits-on",
   decides: "A question whose review has not passed waits on one thing at a time, which its causes, their tasks and its readings give, and the agent is told which.",
   appliesTo: "tool",

@@ -134,7 +134,7 @@ const sessionRunsTheInstalledCopy = tells({
     catalog.from === "folder" || folder === null || folder === runsFrom ? null : { runs: BIONIC_VERSION, from: runsFrom, installed: folder },
 });
 
-const sessionHasThePluginAsItIs = tells({
+export const sessionHasThePluginAsItIs = tells({
   name: "session-has-the-plugin-as-it-is",
   decides: "What Claude Code read of the plugin as the session started is what stands there now: it reads none of it again.",
   appliesTo: "tool",
