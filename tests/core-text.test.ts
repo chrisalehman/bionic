@@ -13,7 +13,7 @@ import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
 import { counted } from "../payload/ts/core/text/count.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
-import { climbs, nameIn } from "../payload/ts/core/text/paths.ts";
+import { climbs, folderOf, nameIn, unfolded } from "../payload/ts/core/text/paths.ts";
 import { shellWord } from "../payload/ts/core/text/shell-word.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
@@ -515,6 +515,12 @@ describe("PATHS", () => {
   });
   test("the name in a path is its last part, and a path that ends in a slash has none", () => {
     for (const [path, name] of [["a.md", "a.md"], ["/a/b c.md", "b c.md"], ["a//b", "b"], ["a/.b", ".b"], ["a/", ""], ["", ""]] as const) expect({ path, name: nameIn(path) }).toEqual({ path, name });
+  });
+  test("a path lies in the folder before its last part, and the top in itself", () => {
+    for (const [path, folder] of [["/a/b.ts", "/a"], ["/a", "/"], ["/", "/"], ["/a b/..", "/a b"]] as const) expect([path, folderOf(path)]).toEqual([path, folder]);
+  });
+  test("a path unfolded by its text goes up no more, and never over the top", () => {
+    for (const [path, is] of [["/a/../b", "/b"], ["/a/b/../../c/./d", "/c/d"], ["/../../a", "/a"], ["/a//b/", "/a/b"], ["/a/..", "/"], ["/a/...", "/a/..."]] as const) expect([path, unfolded(path)]).toEqual([path, is]);
   });
 });
 

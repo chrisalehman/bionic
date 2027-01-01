@@ -212,13 +212,25 @@ describe("LATE", () => {
 
   test("until its handler is written, a closed event refuses and says so, and an open one says nothing", async () => {
     // Of a closed event whose handler is written, the sample breaks no rule.
-    const written: readonly EventName[] = ["before-shell-command", "before-task-stop", "before-skill", "before-bionic-tool", "command-page-expanded"];
+    const written: readonly EventName[] = ["before-shell-command", "before-file-write", "before-task-stop", "before-skill", "before-bionic-tool", "command-page-expanded"];
     const said: string[] = [];
-    for (const name of EVENT_NAMES) {
-      // One event may leave something in the store that another would then speak on.
-      const answer = await program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, HANDLERS, { clock: testClock(), store: await storeOf(world()) }, new AbortController().signal);
-      const text = answer?.text ?? "";
-      said.push(text === "{}" ? "nothing" : text.includes(`\\"${name}\\" is not built yet`) ? "refused" : text);
+    const folders = ["CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR"] as const;
+    const before = folders.map((name) => [name, process.env[name]] as const);
+    try {
+      for (const name of EVENT_NAMES) {
+        // One event may leave something in the store that another would then speak on.
+        const own = world();
+        // A handler that looks where a file stands asks for the project itself.
+        Object.assign(process.env, { CLAUDE_PROJECT_DIR: own.project, CLAUDE_CONFIG_DIR: own.claudeHome });
+        const answer = await program.answerEntrance({ tool: name, arguments: handedOver(name, SAMPLES[name]), id: null }, HANDLERS, { clock: testClock(), store: await storeOf(own) }, new AbortController().signal);
+        const text = answer?.text ?? "";
+        said.push(text === "{}" ? "nothing" : text.includes(`\\"${name}\\" is not built yet`) ? "refused" : text);
+      }
+    } finally {
+      for (const [name, value] of before) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     }
     expect(said).toEqual(EVENT_NAMES.map((name) => (TABLE[name].closed && !written.includes(name) ? "refused" : "nothing")));
   });

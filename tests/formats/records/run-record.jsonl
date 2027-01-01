@@ -93,6 +93,10 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:37:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0137","override":{"rules":["no-force-push","landing-is-checked"],"action":{"kind":"shell-command","digest":"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"},"facts":"b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"},"entry":{"kind":"landed","task":"T4","commit":"0707070707070707070707070707070707070707","how":"queue"}}
 
+{"format":"run-record","version":1,"at":"2027-01-04T10:37:20Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0179","override":null,"entry":{"kind":"landing-prepared","task":"T8","commit":"0808080808080808080808080808080808080808","base":"0707070707070707070707070707070707070707","how":"by-hand"}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:37:40Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0179","override":null,"entry":{"kind":"landed","task":"T8","commit":"0808080808080808080808080808080808080808","how":"by-hand"}}
+
 {"format":"run-record","version":1,"at":"2027-01-04T10:38:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0138","override":null,"entry":{"kind":"evidence-recorded","step":5,"name":"floor","value":"212 passed","failed":[],"commit":"0707070707070707070707070707070707070707","file":"/home/sample/shop/docs/record/wave-02-payments/floor.log"}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:39:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0139","override":null,"entry":{"kind":"evidence-recorded","step":8,"name":"cleanup","value":"3 worktrees removed","failed":[],"commit":null,"file":null}}
