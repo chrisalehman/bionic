@@ -7,7 +7,7 @@ import type { CoresInUse } from "../../formats/home-store/cores-in-use.ts";
 import type { MachineSettings } from "../../formats/home-store/machine-settings.ts";
 import type { MeasuredCost } from "../../formats/home-store/measured-costs.ts";
 import type { Liveness } from "../agents/types.ts";
-import type { WaitsFor } from "../plan/waits.ts";
+import type { WaitsFor } from "../plan/types.ts";
 import type { EntryOf } from "../run/types.ts";
 
 // ---- the order in which tasks may start

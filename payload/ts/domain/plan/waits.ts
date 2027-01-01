@@ -3,10 +3,8 @@
 import type { TaskId } from "../../core/ids.ts";
 import { isCode, sharedBy, writesCode } from "./files.ts";
 import { PLAN, RELEASE, STEP_OF_THE_DOCUMENTS, STEP_OF_THE_REVIEWS } from "./steps.ts";
-import type { Dependency, Plan, Task, TaskKind } from "./types.ts";
+import type { Plan, Task, TaskKind, WaitsFor } from "./types.ts";
 
-/** What a task waits for before it may start. By its kind it may wait too for the code, each other task that writes some, and for the merge. */
-export type WaitsFor = Dependency | { readonly on: "code" | "merge" };
 export interface Wait {
   readonly on: WaitsFor;
   /** Whether its own cell names it. What is left follows from its kind. */
