@@ -34,7 +34,6 @@ shell-times	text	()(?<![0-9])[0-9]+m[0-9]+\.[0-9]{3}s	the shell's own count of t
 start-cost	text	(starts +)[0-9.]+ ms +	the doctor measures how long this machine takes to start a program, and fills its cell with spaces, one fewer for each digit more
 cpu	text	(^cpu0=|\bpromised=)[0-9.]+	processor time a run has used so far, and what the gate reckons from it
 killed-sleep	line	[^\n]*\.sh: line [0-9]+: +[0-9]+ Terminated: 15 	bash says that a sleep was ended, once for each look the watcher took, with its process number
-here-document	line	[^\n]*: line [0-9]+: cannot create temp file for here document: Operation not permitted	bash makes the file behind a here-document in the system's temp folder, which the sandbox closes, and then in the folder it stands in; a door started in the root folder can write in neither, says so and reads the text as empty. Outside the sandbox it says nothing
 killed-run-number	text	(\.sh: line [0-9]+: +)[0-9]+(?= Killed: 9 )	bash says that a run was killed outright, with its process number
 progress	line	booked: progress 	a run is looked at while it goes on, so how many looks see it at work depends on the machine
 check-start	line	run/v1\|ev=check\|state=start\|	`ready` starts the row's check beside itself and does not wait for it, so whether the check has said that it began when the call ends depends on the machine

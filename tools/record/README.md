@@ -105,11 +105,12 @@ A folder is a content too: a line for each name, `<kind> <mode> <time> <id> <nam
 
 ## What the recorder does to a test
 
-It changes five things in its copy of a test file or its prelude. They are taken out again of what is kept.
+It changes six things in its copy of a test file or its prelude. They are taken out again of what is kept.
 
 - The system's `stat`, named by its whole path, becomes the stand-in.
 - A `sleep` started under another name becomes the system's own.
 - A folder made in `/tmp`, which the sandbox closes, is made in the world's temp folder.
+- What a test starts in `/` is started in the world's own folder, which is in no project either. Bash can write no here-document in `/`, and would hand the door nothing.
 - Bash's `$RANDOM` becomes the world's next number, from 10001 on. A test writes it into files it commits, and so into the name of every commit after it.
 - The two builds `time-target` starts at once go one after the other.
 
