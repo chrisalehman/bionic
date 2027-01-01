@@ -37,7 +37,7 @@ export async function nameIn(tree: Tree, node: Node): Promise<(Node & { readonly
   const isPutTogether = is.isNewExpression(node) || (await runtimesCalled(tree, node)) === "ObjectConstructor.assign";
   if (!isWritten && !isPutTogether) return undefined;
   const type = await checker.getTypeAtLocation(node);
-  if ((await Promise.all(PARTS.map((part) => type.getProperty(part)))).includes(undefined)) return undefined;
+  if ((await Promise.all(PARTS.map((part) => checker.getPropertyOfType(type, part)))).includes(undefined)) return undefined;
   const [name] = isWritten ? [...node.properties].flatMap((one) => (is.isPropertyAssignment(one) && wordOf(one.name) === "name" ? [one.initializer] : [])) : [];
   return name !== undefined && isPlainText(name) ? name : null;
 }
@@ -84,7 +84,7 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
   const found: string[] = [];
   const names = new Map<string, Source>();
   const second = new Set<Node>();
-  const flow = new Flow(tree);
+  const flow = Flow.over(tree);
   for (const source of program.filter((one) => standsIn(one, FORMATS))) {
     for (const node of nodesOf(source)) {
       const name = await nameIn(tree, node);

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { type Node, type SourceFile, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
-import { API, type Project, type Symbol as Named, SymbolFlags, type Type, TypeFlags } from "typescript/async";
+import { API, type Checker, type Project, type Symbol as Named, SymbolFlags, type Type, TypeFlags } from "typescript/async";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 
 /** The folder of the program in the repository. */
@@ -48,13 +48,16 @@ export interface Tree {
   readonly program: readonly Source[];
 }
 
-/** Opens a tree, hands it over and closes it. A tree with no program in it is none a rule can be held to, so it throws. */
-export async function reading<T>(root: string, use: (tree: Tree) => Promise<T> | T): Promise<T> {
-  const api = new API({ cwd: root });
+/** The compiler: one for all the trees of a process, for each start of it reads the language's own types again. It ends with the process. */
+const compiler = new API({ cwd: ROOT });
+/** Opens a tree. One with no program in it is none a rule can be held to, so it throws. */
+async function open(root: string): Promise<{ readonly tree: Tree; readonly close: () => Promise<void> }> {
+  const config = join(root, PROGRAM, "tsconfig.json");
+  const snapshot = await compiler.createSnapshot({ openProjects: [config] });
   try {
-    const config = join(root, PROGRAM, "tsconfig.json");
-    const project = (await api.createSnapshot({ openProjects: [config] })).getConfiguredProject(config);
+    const project = snapshot.getConfiguredProject(config);
     if (project === undefined) throw new Error(`${config}: no project`);
+    Object.defineProperty(project, "checker", { value: remembering(project.checker) });
     const files: Pick<Source, "path" | "file">[] = [];
     for (const name of [...(await project.program.getSourceFileNames())].sort()) {
       const path = relative(root, name);
@@ -65,10 +68,67 @@ export async function reading<T>(root: string, use: (tree: Tree) => Promise<T> |
     const sources = await withImports(project, files);
     const program = sources.filter(({ path }) => path.startsWith(PROGRAM));
     if (program.length === 0) throw new Error(`${root}: holds no program`);
-    return await use({ root, project, sources, program });
-  } finally {
-    await api.close();
+    return { tree: { root, project, sources, program }, close: () => snapshot.dispose() };
+  } catch (error) {
+    await snapshot.dispose();
+    throw error;
   }
+}
+/** This repository's own tree, which every section reads. It is opened once for all the test files of a process, and is not closed. */
+const own = once(() => open(ROOT));
+/** Hands over a tree, and closes a planted one behind it. */
+export async function reading<T>(root: string, use: (tree: Tree) => Promise<T> | T): Promise<T> {
+  if (root === ROOT) return use((await own()).tree);
+  const { tree, close } = await open(root);
+  try {
+    return await use(tree);
+  } finally {
+    await close();
+  }
+}
+
+/** What was answered to one question, by what it was asked of: each word of a question leads on to the next. */
+class Answers {
+  private readonly next = new Map<unknown, Answers>();
+  private given: { readonly answer: unknown } | null = null;
+  behind(words: readonly unknown[]): Answers {
+    return words.reduce<Answers>((at, word) => getOr(at.next, word, () => new Answers()), this);
+  }
+  get isOpen(): boolean {
+    return this.given === null;
+  }
+  put(answer: unknown): void {
+    this.given = { answer };
+  }
+  of(work: () => unknown): unknown {
+    this.given ??= { answer: work() };
+    return this.given.answer;
+  }
+}
+/**
+ * The compiler, asked each question once. It stands in another process, so a question costs the way there and back and hardly any work,
+ * and a rule that follows values asks the same of the same few places thousands of times. A tree that is open does not change, and the
+ * compiler hands out one object for one type, name or signature, so what it answered once stays true.
+ */
+function remembering(checker: Checker): Checker {
+  const asked = new Map<string | symbol, Answers>();
+  return new Proxy(checker, {
+    get(own, name): unknown {
+      const member: unknown = Reflect.get(own, name);
+      if (typeof member !== "function") return member;
+      const answers = getOr(asked, name, () => new Answers());
+      return (...words: readonly unknown[]): unknown => {
+        const [list] = words;
+        if (!Array.isArray(list) || words.length > 1) return answers.behind(words).of(() => Reflect.apply(member, own, words));
+        // Of a list, each one is a question of its own, and those that are new go out together.
+        const places: readonly unknown[] = list;
+        const open = [...new Set(places)].filter((one) => answers.behind([one]).isOpen);
+        const all: Promise<readonly unknown[]> = Promise.resolve(open.length === 0 ? [] : Reflect.apply(member, own, [open]));
+        for (const [i, one] of open.entries()) answers.behind([one]).put(all.then((found) => found[i]));
+        return Promise.all(places.map((one) => answers.behind([one]).of(() => undefined)));
+      };
+    },
+  });
 }
 
 /** Every node of a file, each before what stands in it. */
@@ -291,7 +351,7 @@ export async function membersOf(project: Project, source: Source): Promise<reado
     return Promise.all(names.map(async (name) => {
       const own = symbols[i];
       if (isOfRuntime(own)) return { node: by, name, symbol: own };
-      const held = await Promise.all((await partsOf((await takenApart(project, node)) ?? (await checker.getTypeAtLocation(node)))).map((one) => one.getProperty(name)));
+      const held = await Promise.all((await partsOf((await takenApart(project, node)) ?? (await checker.getTypeAtLocation(node)))).map((one) => checker.getPropertyOfType(one, name)));
       return { node: by, name, symbol: held.find((one) => one !== undefined) ?? own };
     }));
   }))).flat();
@@ -354,7 +414,7 @@ export async function typeGiven({ checker }: Project, source: Source | undefined
   return symbol === undefined ? null : checker.getDeclaredTypeOfSymbol(symbol);
 }
 /** What a map holds for a key, worked out where it holds nothing yet. */
-export function getOr<K, V>(all: Map<K, V>, key: K, make: () => V): V {
+export function getOr<K, V>(all: { get(key: K): V | undefined; set(key: K, value: V): unknown }, key: K, make: () => V): V {
   const found = all.get(key) ?? make();
   all.set(key, found);
   return found;

@@ -143,6 +143,8 @@ export function targets(node: Node, deep = 0): readonly { readonly target: Node;
   return is.isBinaryExpression(node) ? targets(node.left, deep) : [{ target: node, deep }];
 }
 
+const FLOWS = new WeakMap<Tree, Flow>();
+
 export class Flow {
   readonly tree: Tree;
   private readonly sources: readonly Source[];
@@ -154,6 +156,11 @@ export class Flow {
   constructor(tree: Tree, sources = tree.program) {
     this.tree = tree;
     this.sources = sources;
+  }
+
+  /** The values of a tree's program, which every rule that follows them follows in one. */
+  static over(tree: Tree): Flow {
+    return getOr(FLOWS, tree, () => new Flow(tree));
   }
 
   /** The places an expression's value comes by. `deep` says how far inside what stands here the value is: a member of it is one deep. */
