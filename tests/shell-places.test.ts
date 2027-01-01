@@ -2,8 +2,9 @@
 // build, and must be the lines of its files. The finder is held to small pieces of shell written out here.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { ROOT } from "../tools/ts/sandbox.ts";
 import { commandsOf, deal, findPlaces, LISTS, lineOf, type List, type Lists, MODULES, type Place, placesIn, readLists } from "../tools/ts/shell-places.ts";
 
@@ -136,5 +137,19 @@ describe("DEALT", () => {
     ];
     expect(known.filter((one) => !has(...one))).toEqual([]);
     expect(has("lib/acts.sh", "asks", "a question no one wrote")).toBe(false);
+  });
+});
+
+// A table's heading tells its reader which build its words were read from, so it names the one tools/record/COMMIT holds.
+describe("NAMED", () => {
+  const short = FINAL_BUILD.slice(0, 9);
+  const headed = (text: string): string | undefined => /\bat commit\s+`?([0-9a-f]{9})\b/.exec(text)?.[1];
+
+  test("each table that names the shell's commit in its heading names the final build", () => {
+    for (const table of ["rules/differences.md", "rules/jobs.tsv"]) {
+      const text = readFileSync(join(ROOT, table), "utf8");
+      expect({ table, commit: headed(text) }).toEqual({ table, commit: short });
+      expect(headed(text.replace(short, "000000000"))).toBe("000000000");
+    }
   });
 });
