@@ -11,11 +11,10 @@ import { type AskedStep, type CommittingTask, environmentsIn, type HeldCommit, t
 import * as on from "../../../payload/ts/domain/steps/approval-rules.ts";
 import * as of from "../../../payload/ts/domain/steps/condition-rules.ts";
 import { conditionsOf, type FactsOfAStep } from "../../../payload/ts/domain/steps/conditions.ts";
-import { rules } from "../../../payload/ts/domain/steps/rules.ts";
 import type { Approval } from "../../../payload/ts/domain/steps/types.ts";
 import { wordings } from "../../../payload/ts/messages/rules/steps.ts";
 import { idOf } from "../../formats/samples.ts";
-import { at, faultsIn, type Place, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
+import { at, faultsIn, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
 import { some } from "../../support/seeded.ts";
 
 const { rule, tried } = ruleCases();
@@ -548,6 +547,7 @@ describe("the conditions of a step", () => {
 // ---- the module
 
 describe("the rules of this part", () => {
+  const rules = [...of.stepRules, ...on.approvalRules];
   test("each rule that stands has cases here", () => expect(rules.map(({ name }) => name).filter((name) => !tried.has(name))).toEqual([]));
 
   /** What no yes of the principal to a single call can stand in for: each keeps what their words mean. */
@@ -556,17 +556,8 @@ describe("the rules of this part", () => {
     expect(rules.flatMap((one): readonly string[] => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual(NEVER);
   });
 
-  /** The subjects that the decisions, the second opinions, the open questions and the amending of a plan are of: their places wait for their rules. */
-  const OF_THE_NEXT_PART: readonly (readonly [file: string, of: "all" | readonly (string | number)[]])[] = [
-    ["hooks/poker/plan.sh", ["poker_verb_task_drop", "ta_called", "ta_call_said", "poker_verb_task_findings", "poker_verb_task_add"]],
-    ["hooks/poker/proof.sh", ["put_design_asked", "poker_verb_plan_amend", "amend_read"]],
-    ["hooks/poker/roster.sh", "all"], ["hooks/poker/sitrep.sh", "all"], ["hooks/ruling-push.sh", "all"],
-    ["hooks/session-poker.sh", ["ruling_flags", 147, 321, 329, 330, 336, 360, 366, 369, 371, 380, 382, 387, 390, 393, 399, 401, 403, 410, 415, 417, 419, 568, 772, 776, 777, 778, 781, 782, 783, 784, 846, 849, 853, 861, 863, 875, 877]],
-    ["payload/scripts/lib/opinion.sh", "all"], ["payload/scripts/lib/owed.sh", "all"], ["payload/scripts/lib/roster.sh", "all"],
-  ];
-  const isOfTheNextPart = ({ file, fn, line }: Place): boolean => OF_THE_NEXT_PART.some(([name, parts]) => name === file && (parts === "all" || parts.includes(fn) || parts.includes(line)));
-  const all = placesOf("steps");
-  const ofThisPart = all.filter((place) => !isOfTheNextPart(place));
+  /** A place that nothing carries yet is asked for where the last part of the module is tested. */
+  const ofThisPart = placesOf("steps").filter(({ carriedBy }) => carriedBy !== "");
 
   test("no place of this part is without what carries it", () => {
     expect(ofThisPart.length).toBeGreaterThan(200);

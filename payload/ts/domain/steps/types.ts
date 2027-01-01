@@ -24,7 +24,10 @@ export type PrincipalsDirection = AnyDirection & { readonly [found]: true };
 
 /** What the principal typed, held against the replies that were waited for and the commands that may be typed. */
 export type TypedReply =
-  | { readonly fits: "waiting-reply"; readonly reply: Id<"reply">; readonly said: string }
+  /** `answer` is the reply in its long form, which names what it answers. */
+  | { readonly fits: "waiting-reply"; readonly reply: Id<"reply">; readonly said: string; readonly answer: string }
+  /** It answers a question that was put and never stood whole in front of the principal, so it is not read. */
+  | { readonly fits: "reply-not-shown"; readonly reply: Id<"reply">; readonly answer: string }
   | { readonly fits: "typed-command"; readonly said: string }
   | { readonly fits: "nothing" };
 

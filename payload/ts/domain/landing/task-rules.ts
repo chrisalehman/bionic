@@ -5,6 +5,7 @@ import { refuses } from "../../core/rule.ts";
 import { STEP_OF_THE_RELEASE } from "../plan/steps.ts";
 import type { Step, TaskKind } from "../plan/types.ts";
 import type { Instruction, TaskState } from "../run/types.ts";
+import { unreadInstructions } from "../steps/instructions.ts";
 import type { LineOfFix, TaskRecord } from "./task-record.ts";
 
 interface OfTask {
@@ -63,13 +64,6 @@ export const noLandingPastTheReviewedHead = refuses({
 });
 
 // ---- what the agent has read
-
-/**
- * The instructions that bind the agent of a task and were not shown to it, in their order. One whose work is done binds all the same. The
- * list of a run holds none that was taken back.
- */
-export const unreadInstructions = (instructions: readonly Instruction[], task: TaskId, agent: AgentId): readonly Instruction[] =>
-  instructions.filter((one) => (one.task === null || one.task === task) && !one.shownTo.has(agent));
 
 type Unread = { readonly task: string; readonly instructions: readonly string[] };
 /** The answer shows them, so the call that is made again after it is let through. */
