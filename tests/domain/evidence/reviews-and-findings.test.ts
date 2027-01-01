@@ -656,7 +656,7 @@ describe("what a criterion still waits on beside its evidence", () => {
     expect(wordOwed({ ...JUDGED, ...one })).toBe(owes);
   });
 
-  const evidence: Evidence = { at: at(40), step: 5, name: "criterion", value: "AC-1.1", file: "/run/AC-1.1.md", commit: B };
+  const evidence: Evidence = { at: at(40), step: 5, name: "criterion", value: "AC-1.1", failed: [], file: "/run/AC-1.1.md", commit: B };
   const WAIVER: SaidOfCriterion = { kind: "waiver", by: waiver(B, "AC-1.1").by };
   const REFUTATION: SaidOfCriterion = { kind: "refutation", by: byWord };
   test.each([["a refutation and then a waiver", [REFUTATION, WAIVER]], ["a waiver and then a refutation", [WAIVER, REFUTATION]]] as const)("after %s, new evidence shows the criterion and the ruling is owed all the same", (_, order) => {

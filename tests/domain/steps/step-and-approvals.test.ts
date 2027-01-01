@@ -29,7 +29,7 @@ const BEFORE = idOf("commit", "b".repeat(40));
 const T1 = idOf("task", "T1");
 const T2 = idOf("task", "T2");
 
-const given = (name: string, documents: GivenApproval["documents"] = [], early = false): GivenApproval => ({ at: at(0), of: name, documents, early, direction: yes });
+const given = (name: string, documents: GivenApproval["documents"] = [], early = false): GivenApproval => ({ at: at(0), of: name, documents, commit: null, early, direction: yes });
 const absent = (name: string): Approval => ({ is: "absent", of: name });
 const standing = (name: string, documents: GivenApproval["documents"] = [DOC]): Approval => ({ is: "standing", of: name, given: given(name, documents) });
 const outOfDate = (name: string): Approval => ({ is: "out-of-date", of: name, given: given(name, [DOC]), changed: [DOC, LATER] });

@@ -124,6 +124,9 @@ export interface RunState {
   readonly reviews: readonly EntryOf<RunEntry, "review-recorded">[];
   readonly findings: readonly EntryOf<RunEntry, "finding-recorded">[];
   readonly resolutions: readonly EntryOf<RunEntry, "cause-resolved">[];
+  readonly causeLinks: readonly EntryOf<RunEntry, "cause-linked">[];
+  readonly causeSentences: readonly EntryOf<RunEntry, "cause-sentence-given">[];
+  readonly diagnoses: readonly EntryOf<RunEntry, "diagnosis-recorded">[];
   readonly opinions: readonly { readonly asked: EntryOf<RunEntry, "opinion-asked">; readonly given: EntryOf<RunEntry, "opinion-given"> | null }[];
 
   readonly pendingActionsTold: readonly EntryOf<RunEntry, "pending-action-told">[];
