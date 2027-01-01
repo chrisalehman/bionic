@@ -1,12 +1,12 @@
 // What a report has no figure for. A figure the record holds nothing of is named as such, so that nobody reads its absence as nought.
 import { tells } from "../../core/rule.ts";
-import type { actsByHandAreTold, landingChecksAreTold, landingsAreTold, landingTimesAreTold } from "./landings.ts";
+import type { actionsByHandAreTold, landingChecksAreTold, landingsAreTold, landingTimesAreTold } from "./landings.ts";
 import type { ScorecardFigure } from "./scorecard.ts";
 import type { accountOfTheTime, timeRules } from "./time.ts";
 
 /** A line of a report, by the rule that tells it, or a figure of the scorecard by its own name. */
 export type ReportedFigure =
-  | (typeof landingsAreTold | typeof landingTimesAreTold | typeof landingChecksAreTold | typeof actsByHandAreTold)["name"]
+  | (typeof landingsAreTold | typeof landingTimesAreTold | typeof landingChecksAreTold | typeof actionsByHandAreTold)["name"]
   | Exclude<(typeof timeRules)[number]["name"], (typeof accountOfTheTime)["name"]>
   | ScorecardFigure["figure"];
 

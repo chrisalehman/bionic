@@ -7,7 +7,7 @@ import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { AgentEntry } from "../../../payload/ts/domain/agents/types.ts";
 import { type MadeTestRun, shownFailure, testRunsOf } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import { PLAN, RELEASE } from "../../../payload/ts/domain/plan/steps.ts";
-import { actsByHand, actsByHandAreTold, landingByHandIsTold, landingChecksAreTold, landingIsTold, landingReport, landingReportOf, landingsAreTold, landingTimesAreTold } from "../../../payload/ts/domain/report/landings.ts";
+import { actionsByHand, actionsByHandAreTold, landingByHandIsTold, landingChecksAreTold, landingIsTold, landingReport, landingReportOf, landingsAreTold, landingTimesAreTold } from "../../../payload/ts/domain/report/landings.ts";
 import { figuresAreNotRecorded } from "../../../payload/ts/domain/report/not-recorded.ts";
 import { approvedAt, countedIn, type RecordedRun, reportIsOfOneRun, runOfAReport } from "../../../payload/ts/domain/report/run-of-a-report.ts";
 import { rules } from "../../../payload/ts/domain/report/rules.ts";
@@ -219,44 +219,44 @@ rule(landingByHandIsTold, wordings["landing-by-hand-is-told"],
 
 // ---- what was done by hand
 
-const ACTS = recorded(
+const ACTIONS = recorded(
   [1, approved(PLAN)], [2, byHand("a tag was pushed")], [3, { kind: "waiver-given", of: "AC-1.1", commit: A, reason: "not now", direction: PROMPT }], [4, halt], [5, haltEnded],
   [6, { kind: "override-given", key: { rules: ["no-push"], action: { kind: "shell-command", digest: APPROVED }, facts: APPROVED }, commit: A, direction: PROMPT }], [7, started(T3)], [8, landed(T3, E, "by-hand")], [9, byHand("the port was freed")],
   [10, started(T1)], [11, ready(T1)], [12, prepared(T1, B)], [13, landed(T1, B)], [14, landed(T4, C)],
   [15, started(T2)], [16, ready(T2)], [17, prepared(T2, D)], [18, landed(T2, D, "by-hand"), "by-hand-T2"], [18, byHand("its agent is gone"), "by-hand-T2"],
 );
 const HELPED = agentOf(2, { moreTime: [{ at: minute(6), agentCall: idOf("tool-call", "x"), minutes: 30, reason: "slow" }], takenOver: [{ at: minute(7), by: session, agentCall: idOf("tool-call", "x"), from: session, reason: null }] });
-const handed = (since: number | null, until: number | null) => actsByHand.decide({ run: ACTS, agents: [HELPED], since: since === null ? null : minute(since), until: until === null ? null : minute(until) });
-const ALL_ACTS = { landings: 2, overrides: 1, waivers: 1, halts: 1, moreTime: 1, takenOver: 1, others: ["a tag was pushed: no tool does it", "the port was freed: no tool does it"] };
-describe("acts-by-hand", () => {
-  tried.add("acts-by-hand");
-  test("counts each kind over the whole run", () => expect(handed(null, null)).toEqual(ALL_ACTS));
+const handed = (since: number | null, until: number | null) => actionsByHand.decide({ run: ACTIONS, agents: [HELPED], since: since === null ? null : minute(since), until: until === null ? null : minute(until) });
+const ALL_ACTIONS = { landings: 2, overrides: 1, waivers: 1, halts: 1, moreTime: 1, takenOver: 1, others: ["a tag was pushed: no tool does it", "the port was freed: no tool does it"] };
+describe("actions-by-hand", () => {
+  tried.add("actions-by-hand");
+  test("counts each kind over the whole run", () => expect(handed(null, null)).toEqual(ALL_ACTIONS));
   test("counts what came after a moment, and what came up to another", () => {
-    expect(handed(6, null)).toEqual({ ...ALL_ACTS, overrides: 0, waivers: 0, halts: 0, moreTime: 0, others: ["the port was freed: no tool does it"] });
-    expect(handed(2, 6)).toEqual({ ...ALL_ACTS, landings: 0, takenOver: 0, others: [] });
+    expect(handed(6, null)).toEqual({ ...ALL_ACTIONS, overrides: 0, waivers: 0, halts: 0, moreTime: 0, others: ["the port was freed: no tool does it"] });
+    expect(handed(2, 6)).toEqual({ ...ALL_ACTIONS, landings: 0, takenOver: 0, others: [] });
   });
-  const actsOf = (...lines: readonly Line[]) => {
-    const { landings, others } = actsByHand.decide({ run: recorded([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], ...lines), agents: [], since: null, until: null });
+  const actionsOf = (...lines: readonly Line[]) => {
+    const { landings, others } = actionsByHand.decide({ run: recorded([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], ...lines), agents: [], since: null, until: null });
     return { landings, others: others.length };
   };
-  test("counts a landing by hand and the reason the same call left as one act", () => {
-    expect(actsOf([4, landed(T1, B, "by-hand"), "one"], [4, byHand("its agent is gone"), "one"])).toEqual({ landings: 1, others: 0 });
+  test("counts a landing by hand and the reason the same call left as one action", () => {
+    expect(actionsOf([4, landed(T1, B, "by-hand"), "one"], [4, byHand("its agent is gone"), "one"])).toEqual({ landings: 1, others: 0 });
   });
-  test("counts as an act of its own what another call declared, by whatever words, and leaves the landing its way", () => {
-    expect(actsOf([4, landed(T1, B), "one"], [5, byHand("land T1"), "two"])).toEqual({ landings: 0, others: 1 });
-    expect(actsOf([4, landed(T1, B, "by-hand"), "one"], [5, byHand("land T1"), "two"])).toEqual({ landings: 1, others: 1 });
-    expect(actsOf([4, landed(T1, B, "by-hand")], [5, byHand("land T1")])).toEqual({ landings: 1, others: 1 });
+  test("counts as an action of its own what another call declared, by whatever words, and leaves the landing its way", () => {
+    expect(actionsOf([4, landed(T1, B), "one"], [5, byHand("land T1"), "two"])).toEqual({ landings: 0, others: 1 });
+    expect(actionsOf([4, landed(T1, B, "by-hand"), "one"], [5, byHand("land T1"), "two"])).toEqual({ landings: 1, others: 1 });
+    expect(actionsOf([4, landed(T1, B, "by-hand")], [5, byHand("land T1")])).toEqual({ landings: 1, others: 1 });
   });
   test("counts what was declared beside a landing that is none by hand, as where the task changes no file", () => {
-    expect(actsOf([4, landed(T1, B), "one"], [4, byHand("a port was freed"), "one"])).toEqual({ landings: 0, others: 1 });
-    expect(actsOf([4, landed(T4, B, "by-hand"), "one"], [4, byHand("its record was there"), "one"])).toEqual({ landings: 0, others: 1 });
+    expect(actionsOf([4, landed(T1, B), "one"], [4, byHand("a port was freed"), "one"])).toEqual({ landings: 0, others: 1 });
+    expect(actionsOf([4, landed(T4, B, "by-hand"), "one"], [4, byHand("its record was there"), "one"])).toEqual({ landings: 0, others: 1 });
   });
 });
-rule(actsByHandAreTold, wordings["acts-by-hand-are-told"],
-  [["what was done by hand", ALL_ACTS, { ...ALL_ACTS, total: 9 }, ["9 acts", "2 landings", "1 waiver", "a tag was pushed: no tool does it"]], ["the kinds there were and no other", { ...ALL_ACTS, landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [] }, { landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [], total: 2 }, ["2 acts", "2 landings"]]],
+rule(actionsByHandAreTold, wordings["actions-by-hand-are-told"],
+  [["what was done by hand", ALL_ACTIONS, { ...ALL_ACTIONS, total: 9 }, ["9 actions", "2 landings", "1 waiver", "a tag was pushed: no tool does it"]], ["the kinds there were and no other", { ...ALL_ACTIONS, landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [] }, { landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [], total: 2 }, ["2 actions", "2 landings"]]],
   [["a time in which nothing was", handed(20, null)]]);
-test("acts-by-hand-are-told names no kind there was none of", () => {
-  const said = wordings["acts-by-hand-are-told"]({ landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [], total: 2 });
+test("actions-by-hand-are-told names no kind there was none of", () => {
+  const said = wordings["actions-by-hand-are-told"]({ landings: 2, overrides: 0, waivers: 0, halts: 0, moreTime: 0, takenOver: 0, others: [], total: 2 });
   expect(said).toContain("landings");
   expect(said).not.toMatch(/waiver|halt|override/);
 });

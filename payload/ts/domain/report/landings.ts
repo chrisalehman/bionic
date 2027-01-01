@@ -7,7 +7,7 @@ import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { AgentEntry } from "../agents/types.ts";
 import { type MadeTestRun, testRunEvidence } from "../evidence/test-runs.ts";
 import { countedIn, type RecordedRun, secondsFrom } from "./run-of-a-report.ts";
-import type { ActsByHand, LandingChecks, LandingParts, LandingReport, ReturnedLanding, TaskLanding } from "./types.ts";
+import type { ActionsByHand, LandingChecks, LandingParts, LandingReport, ReturnedLanding, TaskLanding } from "./types.ts";
 
 // ---- one task's way to its landing
 
@@ -215,16 +215,16 @@ interface HandedTime {
   /** What was done at that moment is. Null for all there is. */
   readonly until: Timestamp | null;
 }
-export const actsByHand = chooses({
-  name: "acts-by-hand",
+export const actionsByHand = chooses({
+  name: "actions-by-hand",
   decides: "By hand is what went round bionic's own way: a landing without the queue, a refusal let through, a waiver, a halt, more time for an agent, an agent taken over, and what was recorded as done by hand.",
   appliesTo: "tool",
-  decide: ({ run, agents, since, until }: HandedTime): ActsByHand => {
+  decide: ({ run, agents, since, until }: HandedTime): ActionsByHand => {
     const counts = ({ at }: { readonly at: Timestamp }): boolean => (since === null || at > since) && (until === null || at <= until);
     const counted = countedIn(run);
     const entries = counted.filter(counts);
     const landings = landingsIn(waysToLand(counted)).filter(({ how }) => how === "by-hand");
-    // The call that lands by hand leaves the reason as an action of its own, which is no second act. What no call added belongs to none.
+    // The call that lands by hand leaves the reason as an entry of its own, which is not counted again. What no call added belongs to none.
     const ofLandings = new Set(counted.flatMap(({ call, entry }) => (entry.kind === "landed" && landings.some(({ task }) => task === entry.task) ? [call] : [])));
     const howMany = (kind: RunEntry["entry"]["kind"]): number => entries.filter(({ entry }) => entry.kind === kind).length;
     return {
@@ -237,15 +237,15 @@ export const actsByHand = chooses({
   },
 });
 
-export const actsByHandAreTold = tells({
-  name: "acts-by-hand-are-told",
+export const actionsByHandAreTold = tells({
+  name: "actions-by-hand-are-told",
   decides: "A landing report says how often bionic's own way was gone round, and each thing that was recorded as done by hand.",
   appliesTo: "tool",
-  decide: (acts: ActsByHand): (ActsByHand & { readonly total: number }) | null => {
-    const { landings, overrides, waivers, halts, moreTime, takenOver, others } = acts;
+  decide: (actions: ActionsByHand): (ActionsByHand & { readonly total: number }) | null => {
+    const { landings, overrides, waivers, halts, moreTime, takenOver, others } = actions;
     const total = landings + overrides + waivers + halts + moreTime + takenOver + others.length;
-    return total === 0 ? null : { ...acts, total };
+    return total === 0 ? null : { ...actions, total };
   },
 });
 
-export const landingRules = [landingReport, landingsAreTold, landingTimesAreTold, landingChecksAreTold, landingIsTold, landingByHandIsTold, actsByHand, actsByHandAreTold] as const;
+export const landingRules = [landingReport, landingsAreTold, landingTimesAreTold, landingChecksAreTold, landingIsTold, landingByHandIsTold, actionsByHand, actionsByHandAreTold] as const;

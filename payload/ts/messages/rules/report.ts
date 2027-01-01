@@ -36,7 +36,7 @@ const FIGURES: { readonly [Figure in Facts["figures-are-not-recorded"]["figures"
   "landings-are-told": "the landings",
   "landing-times-are-told": "the time landings took",
   "landing-checks-are-told": "the tests run on the merges",
-  "acts-by-hand-are-told": "what was done by hand",
+  "actions-by-hand-are-told": "what was done by hand",
   "length-of-the-run-is-told": "the approval of the plan, which the length of the run is counted from",
   "returns-are-told": "the landings sent back",
   "review-to-last-fix-is-told": "the time from the first review to the last fix",
@@ -72,13 +72,13 @@ export const wordings: Wordings<Facts> = {
   "landing-is-told": ({ task, at, minutes: all, queued, checked, reworked, returned }) =>
     `${task} landed at ${at} after ${minutes(all)}: ${minutes(queued)} in the queue, ${minutes(checked)} in tests, ${minutes(reworked)} worked on again. It was sent back ${counted(returned, "time")}.`,
   "landing-by-hand-is-told": ({ task, at }) => `${task} landed at ${at} by hand, so its time from ready to landed is not known.`,
-  "acts-by-hand-are-told": ({ total, landings, overrides, waivers, halts, moreTime, takenOver, others }) => {
+  "actions-by-hand-are-told": ({ total, landings, overrides, waivers, halts, moreTime, takenOver, others }) => {
     const kinds: readonly (readonly [number, string])[] = [
       [landings, counted(landings, "landing")], [overrides, counted(overrides, "refusal let through", "refusals let through")], [waivers, counted(waivers, "waiver")], [halts, counted(halts, "halt")],
       [moreTime, `more time for an agent ${counted(moreTime, "time")}`], [takenOver, counted(takenOver, "agent taken over", "agents taken over")], [others.length, `${others.length} recorded as done by hand`],
     ];
     const said = kinds.flatMap(([number, words]) => (number === 0 ? [] : [words])).join(", ");
-    return `${counted(total, "act")} by hand: ${said}.${others.map((one) => `\n- ${one}`).join("")}`;
+    return `${counted(total, "action")} by hand: ${said}.${others.map((one) => `\n- ${one}`).join("")}`;
   },
 
   "length-of-the-run-is-told": ({ seconds, ended }) => `The run has taken ${hours(seconds)} from the approval of its plan, ${ended === "not-yet" ? "" : "which is counted to "}${ENDED[ended]}.`,

@@ -96,7 +96,7 @@ export interface ReturnedLanding {
   readonly reworkedSeconds: number | null;
 }
 /** How often bionic's own way was gone round, by kind. */
-export type ActsByHand = {
+export type ActionsByHand = {
   readonly landings: number;
   readonly overrides: number;
   readonly waivers: number;

@@ -9,7 +9,7 @@ hooks/poker/line.sh	249	landing_report	b6c1ffbb8898	refuses	difference 12
 hooks/poker/line.sh	260	landing_report	88a4ee760329	refuses	no-rule A line of a record that cannot be read is handed on beside the entries by the one reader of records, and the tool that read it says so.
 hooks/poker/line.sh	329	_lr_made	fb8682e96724	refuses	landings-are-told
 hooks/poker/line.sh	338	_lr_made	d20a675a077c	refuses	figures-are-not-recorded
-hooks/poker/line.sh	396	hand_holds_report	62c96ad029af	refuses	acts-by-hand-are-told
+hooks/poker/line.sh	396	hand_holds_report	62c96ad029af	refuses	actions-by-hand-are-told
 hooks/poker/plan.sh	187	release_figures	4830048d450f	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/sitrep.sh	660	-	e3bad640051f	refuses	
 hooks/poker/sitrep.sh	1115	sitrep_holds	fac8b7d8a227	refuses	

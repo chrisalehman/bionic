@@ -1,5 +1,6 @@
 // What the rules of `domain/close-out/` say, and the words in which a release tells of what its run shows.
 import type { MaskedText } from "../../core/mask.ts";
+import { short } from "../../core/text/commit.ts";
 import { counted } from "../../core/text/count.ts";
 import { nameIn } from "../../core/text/paths.ts";
 import type { ArchivedFile } from "../../domain/close-out/archive.ts";
@@ -16,7 +17,6 @@ import type { Wordings } from "../wording.ts";
 type Facts = FactsIn<typeof rules>;
 type Worded<Name extends keyof Facts> = (facts: Facts[Name]) => string;
 
-const short = (commit: string): string => commit.slice(0, 12);
 const listed = (names: readonly string[]): string => names.join(", ");
 /** So many of so many, which is how every count of a release is written. */
 const among = (count: number, of: number): string => `${count} of ${of}`;
