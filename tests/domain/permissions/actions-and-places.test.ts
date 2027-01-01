@@ -7,12 +7,16 @@ import { ACTION_TABLE, type ActionsNamed, actionsNamed, actionsOf, type FoundAct
 import {
   actionsAsked, agentLeavesItToTheOrchestrator, commandIsReadWholeToBeAsked, mergeNamesItsCommit, noMisstatedAskedCommand, noMisstatedAskedCommandWritten, settingsChangeAsked, settingsChangeIsNoAgents,
 } from "../../../payload/ts/domain/permissions/action-rules.ts";
+import { callerRules } from "../../../payload/ts/domain/permissions/callers.ts";
 import { noDestructiveDatabaseStatement } from "../../../payload/ts/domain/permissions/database.ts";
+import { overrideRules } from "../../../payload/ts/domain/permissions/override.ts";
 import {
   noCommandIntoMemoryStore, noCommandIntoProtectedStore, noForcedPush, noPushToProtectedBranch, noStashOfAgents, noWriteIntoMemoryStore, noWriteIntoProtectedStore, pushIsWrittenOut, pushRunsOnItsOwnBranch,
 } from "../../../payload/ts/domain/permissions/places.ts";
 import type { PushPlace } from "../../../payload/ts/domain/permissions/pushes.ts";
+import { requestRules } from "../../../payload/ts/domain/permissions/requests.ts";
 import { rules } from "../../../payload/ts/domain/permissions/rules.ts";
+import { standingRules } from "../../../payload/ts/domain/permissions/standing.ts";
 import { readCommand } from "../../../payload/ts/domain/shell-command/command-text.ts";
 import { filesTouched } from "../../../payload/ts/domain/shell-command/files-touched.ts";
 import { gitCommandsIn } from "../../../payload/ts/domain/shell-command/git-commands.ts";
@@ -306,9 +310,16 @@ test("no long text holds a rule up", () => {
 
 // ---- all of them
 
-test("every rule of this part has its cases", () => expect(rules.map(({ name }) => String(name)).filter((name) => !tried.has(name))).toEqual([]));
+/** Those whose cases are in grants-and-override.test.ts, which holds that each of these four lists has them. */
+const THERE: ReadonlySet<string> = new Set([...callerRules, ...requestRules, ...standingRules, ...overrideRules].map(({ name }) => name));
+test("every rule of the module has its cases, here or there", () => expect(rules.map(({ name }) => String(name)).filter((name) => tried.has(name) === THERE.has(name))).toEqual([]));
 test("the refusals the principal may pass are those of 2.16.0", () => {
-  expect(rules.flatMap((one) => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual(["no-tool-without-caller", "no-misstated-asked-command-written", "settings-change-is-no-agents"]);
+  expect(rules.flatMap((one) => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual([
+    "no-tool-without-caller", "tool-is-for-its-caller", "no-misstated-asked-command-written", "settings-change-is-no-agents",
+    "permission-request-can-be-judged", "reserved-action-is-not-granted", "no-grant-for-bionics-own-files", "no-grant-for-what-is-not-known", "no-grant-for-a-place-not-found", "no-grant-for-shared-folders", "each-file-lies-in-the-grant",
+    "permitted-action-is-recorded-first", "permitted-action-is-listed", "permitted-thing-is-one", "standing-word-is-there-to-withdraw",
+    "override-waits-for-its-use-to-be-kept", "no-override-of-what-cannot-be-shown",
+  ]);
 });
 
 describe("the places of the shell", () => {

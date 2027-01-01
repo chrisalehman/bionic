@@ -27,6 +27,8 @@ export interface OverrideKey<Rule extends string> {
 
 /** The principal's yes to one refused action. It counts once. */
 export interface Override extends EntryOf<RunEntry, "override-given"> {
+  /** The one it was given in, as the head of its entry says. */
+  readonly session: SessionId;
   readonly used: OverrideUse | null;
 }
 

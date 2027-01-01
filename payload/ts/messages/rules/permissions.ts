@@ -18,6 +18,19 @@ function withoutCaller({ because, fault }: Facts["no-tool-without-caller"]): str
   }
 }
 
+const ONLY: { readonly [Whom in Facts["tool-is-for-its-caller"]["only"]]: string } = {
+  "orchestrator": "the orchestrator of the run",
+  "orchestrator-or-own-agent": "the orchestrator of the run, or the agent it is about,",
+  "main-thread": "the main thread of a session, and no agent,",
+  "session-of-the-run": "the session that directs the run, and its agents,",
+};
+const CALLED_BY: { readonly [By in Facts["tool-is-for-its-caller"]["by"]]: string } = {
+  "agent": "this call is an agent's",
+  "agent-not-recorded": "this call is of an agent whose start is not recorded",
+  "another-session": "this session directs no open run",
+  "not-known": "it was not looked up who calls",
+};
+
 /** What the principal is asked, by the action. The command that does it comes after the question. */
 const QUESTIONS: Readonly<Record<string, string>> = {
   "merge": "Merge this pull request?",
@@ -64,8 +77,76 @@ const DESTROYS: { readonly [Does in Facts["no-destructive-database-statement"]["
   "feeds": "it holds a DROP or a TRUNCATE that is fed to a program",
 };
 
+// ---- a permission request
+
+type By = Facts["reserved-action-is-not-granted"]["by"];
+/** Whom the asker turns to. */
+const TURN_TO: { readonly [Who in By]: string } = { "orchestrator": "the user", "session": "the user", "writer": "the orchestrator", "reader": "the orchestrator" };
+const NOT_JUDGED: { readonly [Because in Facts["permission-request-can-be-judged"]["because"]]: (fault: string) => string } = {
+  "request-not-read": (fault) => `what was asked cannot be read (${fault})`,
+  "agent-not-recorded": (agent) => `it comes from the agent ${agent}, whose start is not recorded, so nothing is granted to it`,
+  "record-not-read": (fault) => `what bionic keeps of this session cannot be read (${fault})`,
+  "run-not-read": (fault) => `the run of this session cannot be read (${fault})`,
+  "project-not-found": (folder) => `it could not be told where the project's folder ${folder} really lies`,
+};
+const RESERVED: { readonly [Category in Facts["reserved-action-is-not-granted"]["category"]]: string } = {
+  "leaves-the-machine": "it leaves this machine",
+  "credentials": "it reads or changes credentials",
+  "production-infrastructure": "it acts on what runs for others",
+  "billing": "it asks for or changes what costs or is billed",
+};
+type Granted = { readonly by: By; readonly write: readonly string[]; readonly delete: readonly string[]; readonly more: number };
+const all = (places: readonly string[]): string => (places.length < 2 ? places.join("") : `${places.slice(0, -1).join(", ")} and ${places.at(-1)}`);
+function grantSaid({ write, delete: removes }: Granted): string {
+  if (write.length === 0) return "Nothing is granted to you.";
+  if (removes.length === 0) return `You may write ${all(write)}, and delete nothing.`;
+  return write.join("\n") === removes.join("\n") ? `You may write and delete under ${all(write)}.` : `You may write under ${all(write)}, and delete under ${all(removes)}.`;
+}
+/** Why the request is denied, how many more parts of it are not covered, what is granted, and what to do. */
+const denied = (because: string, granted: Granted, step: string): string =>
+  `bionic: denied, because ${because}. ${granted.more === 0 ? "" : `${granted.more} more of what it does is not covered either. `}${grantSaid(granted)} ${granted.write.length === 0 ? `Tell ${TURN_TO[granted.by]} that you have no place to work in.` : step}`;
+const askFor = (by: By, access: "write" | "delete", write: readonly string[]): string =>
+  (access === "write" ? `Write it under ${write[0] ?? ""} instead, or ask ${TURN_TO[by]} if it has to stand there.` : `Leave it where it is, and ask ${TURN_TO[by]} if it has to go.`);
+const NOT_KNOWN: { readonly [Why in Facts["no-grant-for-what-is-not-known"]["why"]]: (part: string) => string } = {
+  "never-closed": (part) => `a quotation mark or a bracket in it is never closed: ${part}`,
+  "known-only-when-run": (part) => `a part of it is known only as it runs: ${part}`,
+  "not-understood": (part) => `a part of it is not understood: ${part}`,
+  "program-not-known": (part) => `nobody can say what this program writes and deletes: ${part}`,
+  "runs-a-file": (part) => `its commands are the lines of a file: ${part}`,
+  "does-more": (part) => `it may do more than read: ${part}`,
+  "changes-what-runs": (part) => `it sets what runs, or where: ${part}`,
+  "folder-not-known": (part) => `it cannot be told in which folder this runs: ${part}`,
+  "link-may-stand-there": (part) => `a link may stand on the way to what it names: ${part}`,
+  "no-command": () => "the request names no command",
+  "command-too-long": (part) => `the command is too long to be read. It begins: ${part}`,
+  "too-many-files": (part) => `the command names too many files to look for each. It begins: ${part}`,
+  "no-file": () => "the request names no file",
+  "tool-not-known": (tool) => `nobody can say what the tool ${tool} writes and deletes`,
+};
+const SHARED_BY: { readonly [Because in Facts["no-grant-for-shared-folders"]["because"]]: (path: string) => string } = {
+  "git": (path) => `${path} is where git keeps the project, and no grant reaches into it`,
+  "shared": (path) => `${path} is in a folder that every run of the project shares, and of that a grant covers only what is this run's by name`,
+  "holds-the-project": (path) => `${path} is or holds the whole project`,
+};
+const NOT_IN_GRANT: { readonly [Because in Facts["each-file-lies-in-the-grant"]["because"]]: (path: string) => string } = {
+  "outside": (path) => `${path} is outside of what is granted to you`,
+  "the-folder-itself": (path) => `${path} is a folder of your grant: what is in it may go, and the folder itself stays`,
+  "may-only-add": (path) => `${path} is in a place that you may only add to`,
+};
+
+// ---- a permission given beforehand, and the override
+
+const NOT_ONE: { readonly [Because in Facts["permitted-thing-is-one"]["because"]]: string } = {
+  "lines": "it is not written on one line",
+  "filled-in": "it holds a variable or a pattern, so it names more than one thing",
+  "covered": "it holds a secret, which is kept nowhere",
+  "too-long": "with the action and the user's words it is too long to be shown whole",
+};
+const cutHere = (text: string, cut: number): string => (cut === 0 ? text : `${text}\n(cut here; lines not shown: ${cut})`);
+
 export const wordings: Wordings<Facts> = {
   "no-tool-without-caller": (facts) => `bionic: ${facts.tool} did nothing, because ${withoutCaller(facts)}`,
+  "tool-is-for-its-caller": ({ tool, only, by }) => `bionic: ${tool} did nothing, because only ${ONLY[only]} may call it, and ${CALLED_BY[by]}.`,
 
   "actions-asked": ({ actions, commands, notes, questions, thenReleases, isOffUnconfirmed }) =>
     `bionic: ${actions.map((action, at) => question(action, commands[at] ?? "", notes[at] ?? "", questions[at] ?? "")).join(" ")}${thenReleases === "" ? "" : ` The run's close-out then ${thenReleases}.`} It runs once if you approve, and not at all if you decline.${isOffUnconfirmed ? UNCONFIRMED : ""}`,
@@ -92,4 +173,29 @@ export const wordings: Wordings<Facts> = {
     `bionic: nothing was pushed, because ${branch === "" ? `it cannot be told where the push runs${folder === "" ? "" : `, or ${folder} is not there`}` : `it runs in ${folder === "" ? "a folder" : folder} on the protected branch ${branch}`}. Push from a worktree on a branch of its own: git -C <worktree> push origin <branch>. ${OWN_TERMINAL}`,
   "no-stash-of-agents": ({ command }) => `bionic: ${command} did not run, because the repository has one stash, which the user and every agent share. Keep your work as a commit on your own branch, and tell the orchestrator if a change has to be put aside.`,
   "no-destructive-database-statement": ({ does }) => `bionic: the command did not run, because ${DESTROYS[does]}. Write a migration for it. ${OWN_TERMINAL}`,
+
+  "permission-request-can-be-judged": ({ because, fault }) => `bionic: denied, because ${NOT_JUDGED[because](fault)}. Tell the orchestrator, or the user if you are it.`,
+  "reserved-action-is-not-granted": ({ category, by }) => `bionic: denied, because ${RESERVED[category]}, and that is the user's own to permit. Do not try it again or in another way. Tell ${TURN_TO[by]} what it is needed for.`,
+  "no-grant-for-bionics-own-files": ({ path, access, ...granted }) =>
+    denied(`${path} ${access === "delete" ? "is or holds" : "is in"} a folder of bionic's own files, where only its own tools write`, granted, `Leave it as it is. Tell ${TURN_TO[granted.by]} if the work needs it changed.`),
+  "no-grant-for-what-is-not-known": ({ why, part, ...granted }) =>
+    denied(NOT_KNOWN[why](part), granted, `Do it with plain commands on files that are written out, or with the tools for files. If it cannot be done so, tell ${TURN_TO[granted.by]}.`),
+  "no-grant-for-a-place-not-found": ({ path, access: _, ...granted }) => denied(`it could not be told where ${path} leads`, granted, "Name the file by its whole path, with no link and no .. on the way."),
+  "no-grant-for-shared-folders": ({ path, access, because, ...granted }) => denied(SHARED_BY[because](path), granted, askFor(granted.by, access, granted.write)),
+  "each-file-lies-in-the-grant": ({ path, access, because, ...granted }) => denied(NOT_IN_GRANT[because](path), granted, askFor(granted.by, access, granted.write)),
+
+  "permitted-action-is-recorded-first": ({ permission, fault }) =>
+    `bionic: the command did not run, because it goes on by permission ${permission}, and that could not be recorded${fault === "" ? "" : ` (${fault})`}. Mend that, or tell the user of it, and run it again.`,
+  "permitted-action-is-listed": ({ action, listed }) => `bionic: nothing was recorded, because “${action}” is no action that asks the user, so there is nothing to permit. These ask: ${listed.join(", ")}.`,
+  "permitted-thing-is-one": ({ on, because }) => `bionic: nothing was recorded, because ${NOT_ONE[because]}: ${on}. Name one thing in the words in which the user is shown it when they are asked, with the commit of a merge.`,
+  "standing-word-is-there-to-withdraw": ({ number, given }) => `bionic: nothing was withdrawn, because no ruling and no permission has the number ${number}. ${given.length === 0 ? "On this run none stands." : `These stand: ${given.join(", ")}.`}`,
+
+  "override-waits-for-its-use-to-be-kept": ({ because, fault }) =>
+    `bionic: it stays refused, because ${because === "used" ? "the user's yes to it was used already" : `it could not be kept that the user's yes is used (${fault}). Mend that, or tell the user of it, and try again`}.`,
+  "override-is-offered": ({ key }) => `To have it let through once, ask the user with bionic's tool override_request, key ${key}.`,
+  "override-is-asked": ({ action, actionCut, refusal, refusalCut, isCommit }) =>
+    `bionic: Let this through once? It was refused:\n${cutHere(action, actionCut)}\n\nWhy:\n${cutHere(refusal, refusalCut)}${isCommit ? "\n\nThe checks of a commit stopped at this rule. A yes passes the rules after it too, and nobody has asked them." : ""}`,
+  "no-override-of-what-cannot-be-shown": ({ name, because }) =>
+    `bionic: the user was not asked, because ${because === "not-shown" ? `the refusal ${name} cannot be shown to them: this session has no such refusal, or its words are gone. Try the action again, and use the key its refusal gives` : `the working branch has no commit, and a yes to ${name} holds at one. Bind the run in its own repository first`}.`,
+  "opened-refusal-still-asks": ({ opened }) => `bionic: Run this? The user let it past ${opened.join(", ")}, and nobody can say all that it does. It runs once if you approve, and not at all if you decline.`,
 };
