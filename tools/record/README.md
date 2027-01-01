@@ -115,7 +115,7 @@ It changes five things in its copy of a test file or its prelude. They are taken
 
 Every program is slower under the recorder. So that a test does not fail for that, its own short looks are three times as far apart, a deadline it lowers comes up to a second and a half later, and a script of its own that sleeps a second sleeps three. The pinned clock counts what was asked for.
 
-Five test files cannot pass here and are not recorded. Four need a path outside the sandbox: `one-home` (`/dev/fd/<n>`), `grant` and `detect-probes` (the system's folder for here-documents), `walk-kit` (the system's own `mktemp`). `time-target-2` holds each door to a number of seconds.
+Three test files cannot pass here and are not recorded, for each needs a path outside the sandbox: `grant` and `detect-probes` (the system's folder for here-documents; neither starts a door) and `walk-kit` (the system's own `mktemp`, which a search path of the test's own finds before the stand-in).
 
 ## The other files here
 
