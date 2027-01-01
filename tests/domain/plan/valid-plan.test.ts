@@ -8,6 +8,8 @@ import {
   documentHasAGoal, documentHasAHead, documentHasContent, documentOpensOnItsGoal, documentStandsInItsFolder, headHasItsSettings, headIsUnderstood, namedTestStands, planHoldsNoState,
   planIsWrittenInTheMainCheckout, recordNamesItsDecision, requirementNamesItsIssues, requirementSaysWhereItComesFrom, requirementsStandUnderThemes, rowNamesItsCriterion, settingChoiceIsRecorded,
 } from "../../../payload/ts/domain/plan/document-rules.ts";
+import { readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
+import { noStartWithoutSearchForReuse } from "../../../payload/ts/domain/agents/briefs.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
 import { rules } from "../../../payload/ts/domain/plan/rules.ts";
 import {
@@ -385,8 +387,23 @@ rule(taskSaysWhatItReuses, wordings["task-says-what-it-reuses"], [
   ["a second line where the first says nothing", reuse("reuse: nothing\nreuse: searched 'dig' in src · reused a.ts"), { tasks: ["T1"] }, ["T1"]],
 ], [
   ["what it reuses, in a list", reuse("- Reuse: searched 'dig' in src tests · reused src/a.ts", "correction")],
+  ...["1. ", "2) ", "* ", "  "].map((mark) => [`a line that begins with “${mark}”`, reuse(`${mark}Reuse : searched 'dig' in src · reused src/a.ts`)] as const),
   ["why nothing fits", reuse("reuse: searched 'dig' in src · none fits: each digs by hand", "test")],
 ]);
+
+/** The words both the plan and the brief of a task may say of what was searched for, and whether they say it: as 2.16.0 takes them. */
+const SEARCHES: readonly (readonly [string, boolean])[] = [
+  ["searched 'dig' in src · reused src/a.ts", true], ["searched 'graben, é' in src · reused src/a.ts", true], ["searched 'é' in src · reused src/a.ts", true], ["searched 'dig' in 池 · none fits: 深", true],
+  ["searched '٣' in src · reused src/a.ts", true], ["searched '½' in src · reused src/a.ts", false], ["searched '→' in src · reused src/a.ts", false],
+  ["searched 'dig' in src · reused x · reused -", true], ["searched 'dig' in src · reused x · none fits: none", false], ["searched 'dig' in <paths> · reused src/a.ts", false],
+];
+describe("SEARCHED", () => {
+  test.each(SEARCHES)("the plan and the brief judge alike: %s", (words, says) => {
+    const ofPlan = taskSaysWhatItReuses.consult(reuse(`reuse: ${words}`)) === null;
+    const ofBrief = noStartWithoutSearchForReuse.consult({ task: valueOf(parseId("task", "T1")), kind: "build", brief: readBrief(`Row: T1\nreuse: ${words}`) }) === null;
+    expect({ ofPlan, ofBrief }).toEqual({ ofPlan: says, ofBrief: says });
+  });
+});
 
 const DEALS_THREE = ["rigor: single", "scale: task"];
 rule(taskNamesItsRecords, wordings["task-names-its-records"], [

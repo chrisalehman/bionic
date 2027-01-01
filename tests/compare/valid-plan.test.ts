@@ -80,7 +80,8 @@ const MARKS = [" · adds: 10", " · adds: 1,200 · removes: 40", " · tests-adds
 const QUESTIONS = ["evidence", "structure", "adversarial,structure", "evidence,structure", "evidence,adversarial,structure", "structure · whole"] as const;
 const REUSE = [
   "reuse: searched 'dig' in src · reused src/a.ts", "- reuse: searched 'dig' in src tests · none fits: each digs by hand", "reuse: searched 'dig' in src · none fits: none", "reuse: searched '<pattern>' in <paths> · reused <site>", "reuse: nothing", "It digs.",
-  "Reuse: searched 'a b' in src · reused x · y", "reuse: searched '--' in src · reused a",
+  "Reuse: searched 'a b' in src · reused x · y", "reuse: searched '--' in src · reused a", "1. Reuse: searched 'dig' in src · reused a", "2) reuse : searched 'é' in src · none fits: 深",
+  "reuse: searched '½' in src · reused a", "reuse: searched 'a' in b · reused x · reused -",
 ] as const;
 const TEST_COLUMNS = ["Requirement", "Approach", "Criterion", "Test type", "Test", "Fails when", "Task"] as const;
 const TYPES = ["unit", "Static", "hermetic", "live", "human", "measure", "t0", "T4", "t5", "manual", "", "unit"] as const;
