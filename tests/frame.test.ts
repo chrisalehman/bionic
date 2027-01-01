@@ -82,10 +82,11 @@ const BUNS = "only system/bun.ts names Bun";
 /** The one file elsewhere that imports a module of the runtime, and that module: a digest is worked out from a text alone. */
 const DIGEST = { file: "payload/ts/core/text/digest.ts", from: "node:crypto" };
 // The names of the language a module may use. A name outside this list reaches the machine, so it stands in the kit or in
-// the system folder, where one file alone names what only Bun has.
+// the system folder, where one file alone names what only Bun has. Two are no part of the language itself and reach nothing
+// outside their argument: TextDecoder turns bytes into text, and AbortController tells that an answer is no longer wanted.
 const LANGUAGE = new Set([
-  "Array", "BigInt", "Boolean", "Error", "Infinity", "JSON", "Map", "Math", "NaN", "Number", "Object", "Promise", "RegExp",
-  "Set", "String", "TextDecoder", "undefined",
+  "AbortController", "Array", "BigInt", "Boolean", "Error", "Infinity", "JSON", "Map", "Math", "NaN", "Number", "Object",
+  "Promise", "RegExp", "Set", "String", "TextDecoder", "undefined",
 ]);
 
 async function forms(project: Project, path: string, file: SourceFile): Promise<string[]> {
@@ -219,6 +220,8 @@ describe("TYPES", () => {
     ["chance in a module", "export const a = (): number => Math.random();", "only the kit"],
     ["the console in a module", "export const a = (): void => { console.log(\"\"); };", "only the kit"],
     ["the global object in a module", "export const a = (): unknown => globalThis;", "only the kit"],
+    ["a stream of text in a module", "export const a = (): unknown => new TextDecoderStream();", "only the kit"],
+    ["a signal that waits for the clock in a module", "export const a = (): unknown => AbortSignal.timeout(5);", "only the kit"],
     ["a module from outside the program", "import { far } from \"../far.ts\";\nexport const a = (): string => far;", "outside the program's folder"],
     ["a module passed on from outside the program", "export { far } from \"../../payload/far.ts\";", "outside the program's folder"],
     ["an import while running", "export const a = (): Promise<unknown> => import(\"./b.ts\");", "while running"],
@@ -229,6 +232,8 @@ export const parsed = (text: string): Kept => JSON.parse(text) as Kept;
 export const word = (v: string): string => v || "none";
 export const known = (k: Kept): string => (k.process === "" ? "Date" : k.process.slice(1));
 export const most = (n: number): number => (n > 1 && Number.isInteger(n) ? Math.max(n, 2) : 0);
+export const decoded = (bytes: Uint8Array): string => new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+export const ended = (): boolean => { const one = new AbortController(); one.abort(); return one.signal.aborted; };
 export async function waits(run: () => Promise<number>): Promise<boolean> { await run(); return (await run()) === 0; }
 `;
   test("each refused form is found, and only it", async () => {
