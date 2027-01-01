@@ -106,10 +106,12 @@ tests/two-versions.test.ts	NAMES	AC-5.2	tests/two-versions/names.test.ts
 tests/two-versions.test.ts	RECOGNISED	AC-5.1	tests/two-versions/recognised.test.ts
 tests/unread.test.ts	UNREAD	AC-7.8	tests/unread.test.ts
 # Sections the design does not name, each with a file of its own because of what it adds: no test reaches a real code host; the one
-# answer to whether a path is in a protected place; a heavy command in the background is not held; one read-only tool, its caller and
-# one refused shell command, taken from Claude Code to the store and back; and a recorded call turned into a call of the program.
+# answer to whether a path is in a protected place; what is read, written and removed on the disk; a heavy command in the background is
+# not held; one read-only tool, its caller and one refused shell command, taken from Claude Code to the store and back; and a recorded
+# call turned into a call of the program.
 tests/shape.test.ts	NO-HOST	AC-18.1,AC-19.1	tests/shape/no-host.test.ts
 tests/system-files.test.ts	PROTECTED	AC-20.1	tests/system-files/protected.test.ts
+tests/system-files.test.ts	REAL	AC-20.1,AC-21.1	tests/system-files/real.test.ts
 tests/heavy.test.ts	BACKGROUND	AC-1.5	tests/heavy/background.test.ts
 tests/slice.test.ts	TOOL	AC-2.3	tests/slice/tool.test.ts
 tests/slice.test.ts	CALLER	AC-22.3	tests/slice/caller.test.ts

@@ -2,7 +2,7 @@
 // the identity kept since then and only once the deadline has passed. A process a kept file names is never one of these.
 import type { ProcessIdentity } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { codeOf } from "../kit/fs.ts";
+import { codeOf } from "./paths.ts";
 import { isRunning, type Processes, readProcesses, type Unlisted } from "./processes.ts";
 import type { Child, Deadline } from "./start.ts";
 

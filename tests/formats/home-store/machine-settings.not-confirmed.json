@@ -7,6 +7,9 @@
     "topicFile": "/home/sample/.claude/cron.env",
     "topicName": "SAMPLE_TOPIC",
     "titlePrefix": "",
-    "confirmed": null
+    "reader": {
+      "is": "asked",
+      "topicAndWord": "2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e"
+    }
   }
 }

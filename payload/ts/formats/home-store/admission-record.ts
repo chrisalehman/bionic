@@ -3,7 +3,7 @@
 import { fixedName } from "../../core/ids.ts";
 import type { RecordFormat } from "../format.ts";
 import { agent, call, session } from "../parts.ts";
-import { id, members, orNull, processIdentity, text, timestamp, type ValueOf, variants, wholeNumber } from "../shape.ts";
+import { amount, id, members, orNull, processIdentity, timestamp, type ValueOf, variants } from "../shape.ts";
 
 const request = id("slot-request");
 
@@ -16,8 +16,14 @@ const shape = members({
       work: variants("kind", { "agent-start": { session, call }, "agent-message": { session, call, agent }, "heavy-command": { session, call } }),
       /** The process of the harness the work runs in, which holds the slot with it. The core that asks holds nothing. */
       harness: processIdentity,
-      /** The slots the machine had as the request was decided. */
-      capacity: wholeNumber,
+      /** The cores it is promised. */
+      cores: amount,
+      /** What it was decided on, and null where the cores in use could not be read: it is then let in only where nothing else is. */
+      room: orNull(members({
+        inUse: amount,
+        /** The cores there were room for. */
+        capacity: amount,
+      })),
     },
     /** The reservation is the agent's slot from here on. Of a join and a lapse the first one stands. */
     "reservation-joined": { request, agent },
@@ -25,8 +31,6 @@ const shape = members({
     "slot-given-back": { request },
     /** The process that held the slot is gone. It is noted once, so that the system is not asked about it again. */
     "holder-dead": { request },
-    "admissions-paused": { reason: text, until: orNull(timestamp) },
-    "admissions-resumed": {},
   }),
 });
 export interface AdmissionEntry extends ValueOf<typeof shape> {}
