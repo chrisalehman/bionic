@@ -1,16 +1,16 @@
-hooks/poker/charter.sh	118	poker_verb_account	f929b2c56596	refuses	
-hooks/poker/charter.sh	119	poker_verb_account	ce0908ec4ee3	refuses	
-hooks/poker/charter.sh	125	poker_verb_account	54be439b002a	refuses	
-hooks/poker/charter.sh	126	poker_verb_account	11416c8d8218	refuses	
-hooks/poker/charter.sh	129	poker_verb_account	4614352ec517	refuses	
-hooks/poker/charter.sh	131	poker_verb_account	d02324cc0120	refuses	
-hooks/poker/charter.sh	133	poker_verb_account	4bd9d35fda00	refuses	
-hooks/poker/line.sh	249	landing_report	b6c1ffbb8898	refuses	
-hooks/poker/line.sh	260	landing_report	88a4ee760329	refuses	
-hooks/poker/line.sh	329	_lr_made	fb8682e96724	refuses	
-hooks/poker/line.sh	338	_lr_made	d20a675a077c	refuses	
-hooks/poker/line.sh	396	hand_holds_report	62c96ad029af	refuses	
-hooks/poker/plan.sh	187	release_figures	4830048d450f	refuses	
+hooks/poker/charter.sh	118	poker_verb_account	f929b2c56596	refuses	difference 12
+hooks/poker/charter.sh	119	poker_verb_account	ce0908ec4ee3	refuses	difference 12
+hooks/poker/charter.sh	125	poker_verb_account	54be439b002a	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/charter.sh	126	poker_verb_account	11416c8d8218	refuses	report-is-of-one-run
+hooks/poker/charter.sh	129	poker_verb_account	4614352ec517	refuses	named-run-is-of-the-project
+hooks/poker/charter.sh	131	poker_verb_account	d02324cc0120	refuses	run-can-be-read
+hooks/poker/charter.sh	133	poker_verb_account	4bd9d35fda00	refuses	run-can-be-read
+hooks/poker/line.sh	249	landing_report	b6c1ffbb8898	refuses	difference 12
+hooks/poker/line.sh	260	landing_report	88a4ee760329	refuses	no-rule A line of a record that cannot be read is handed on beside the entries by the one reader of records, and the tool that read it says so.
+hooks/poker/line.sh	329	_lr_made	fb8682e96724	refuses	landings-are-told
+hooks/poker/line.sh	338	_lr_made	d20a675a077c	refuses	figures-are-not-recorded
+hooks/poker/line.sh	396	hand_holds_report	62c96ad029af	refuses	acts-by-hand-are-told
+hooks/poker/plan.sh	187	release_figures	4830048d450f	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/sitrep.sh	660	-	e3bad640051f	refuses	
 hooks/poker/sitrep.sh	1115	sitrep_holds	fac8b7d8a227	refuses	
 hooks/poker/sitrep.sh	1116	sitrep_holds	a374343a6c9a	refuses	
@@ -44,10 +44,10 @@ hooks/poker/sitrep.sh	1705	sitrep_false_none	2679e18a6863	refuses
 hooks/poker/sitrep.sh	1706	sitrep_false_none	c171cd0436c7	refuses	
 hooks/poker/sitrep.sh	1716	sitrep_status	7a941c615398	refuses	
 hooks/poker/sitrep.sh	1717	sitrep_status	536e7ea1f566	refuses	
-hooks/poker/sitrep.sh	2077	poker_verb_landing_report	7df60f1e88ab	refuses	
-hooks/poker/sitrep.sh	2083	poker_verb_landing_report	1e27eb8b6a8a	refuses	
-hooks/poker/sitrep.sh	2089	poker_verb_landing_report	5f1e68d48617	refuses	
-hooks/poker/sitrep.sh	2097	poker_verb_landing_report	4f9e966deab0	refuses	
+hooks/poker/sitrep.sh	2077	poker_verb_landing_report	7df60f1e88ab	refuses	named-run-is-of-the-project
+hooks/poker/sitrep.sh	2083	poker_verb_landing_report	1e27eb8b6a8a	refuses	no-rule every event names its session, so there is none without one
+hooks/poker/sitrep.sh	2089	poker_verb_landing_report	5f1e68d48617	refuses	report-is-of-one-run
+hooks/poker/sitrep.sh	2097	poker_verb_landing_report	4f9e966deab0	refuses	difference 12
 hooks/poker/sitrep.sh	2898	poker_verb_sitrep	0eca72745310	refuses	
 hooks/poker/sitrep.sh	2904	poker_verb_sitrep	1e27eb8b6a8a	refuses	
 hooks/poker/sitrep.sh	2911	poker_verb_sitrep	fc35744b8fea	refuses	
@@ -55,21 +55,21 @@ hooks/poker/sitrep.sh	2915	poker_verb_sitrep	41e757b40216	refuses
 hooks/poker/sitrep.sh	2925	poker_verb_sitrep	6f13c4487c6c	refuses	
 hooks/poker/sitrep.sh	2926	poker_verb_sitrep	f1050345a0b4	refuses	
 hooks/poker/sitrep.sh	2926	poker_verb_sitrep	510bb7c01be7	refuses	
-hooks/session-poker.sh	733	-	0e1002ba78c2	refuses	
-hooks/session-poker.sh	734	-	64bae52a439e	refuses	
-hooks/session-poker.sh	735	-	eba384d8348d	refuses	
-hooks/session-poker.sh	739	-	347d313f10ef	refuses	
-hooks/session-poker.sh	741	-	0345ee2bd31f	refuses	
-hooks/session-poker.sh	742	-	c7ecd9606535	refuses	
-hooks/session-poker.sh	744	-	ab537c8ab4c3	refuses	
-hooks/session-poker.sh	745	-	ab537c8ab4c3	refuses	
-hooks/session-poker.sh	748	-	e1e932794d98	refuses	
-hooks/session-poker.sh	749	-	86fbdd1fc340	refuses	
+hooks/session-poker.sh	733	-	0e1002ba78c2	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	734	-	64bae52a439e	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	735	-	eba384d8348d	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	739	-	347d313f10ef	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	741	-	0345ee2bd31f	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	742	-	c7ecd9606535	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	744	-	ab537c8ab4c3	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	745	-	ab537c8ab4c3	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	748	-	e1e932794d98	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	749	-	86fbdd1fc340	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 hooks/session-poker.sh	757	-	98da448ac5fd	refuses	
 hooks/session-poker.sh	758	-	80a80cbbc413	refuses	
 hooks/session-poker.sh	762	-	c6a9d48da394	refuses	
-hooks/session-poker.sh	765	-	eba440a82120	refuses	
-hooks/session-poker.sh	767	-	adc0514cebeb	refuses	
+hooks/session-poker.sh	765	-	eba440a82120	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
+hooks/session-poker.sh	767	-	adc0514cebeb	refuses	no-rule what a tool is called with is read by the table of tools before any rule is asked
 payload/scripts/lib/past.sh	9	-	b3c9866f1f9a	refuses	
 payload/scripts/lib/past.sh	15	past_end	a356450a37d0	refuses	
 payload/scripts/lib/past.sh	40	past_tasks	82a8da1ee52e	refuses	
