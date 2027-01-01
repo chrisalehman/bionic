@@ -8,6 +8,7 @@ import { unmergeableOf } from "../../../payload/ts/domain/plan/files.ts";
 import { readPlan } from "../../../payload/ts/domain/plan/reader.ts";
 import { questionsOf } from "../../../payload/ts/domain/plan/readers.ts";
 import { rules } from "../../../payload/ts/domain/plan/rules.ts";
+import { isBuilding, STEP_OF_THE_PLAN, STEP_OF_THE_WORK } from "../../../payload/ts/domain/plan/steps.ts";
 import type { AllowanceName, FullTestRuns, Plan, PlanFault, PlanHeader, PlanReading, ReviewQuestion, Scale, Step, Task, TaskKind } from "../../../payload/ts/domain/plan/types.ts";
 import { ALLOWANCES, GROWTH_LIMITS, headSettings, SCALES, STEPS } from "../../../payload/ts/formats/documents/head.ts";
 import { COMPLEXITIES, KINDS, REVIEW_QUESTIONS, TASK_COLUMNS } from "../../../payload/ts/formats/documents/tasks-table.ts";
@@ -180,6 +181,11 @@ describe("the tasks of a plan", () => {
   test.each([["none of a letter or a digit", "-"], ["nothing", ""], ["empty ones", ", ,-,"]])("a task waits for nothing where its cell holds %s", (_, deps) => {
     expect(taskOf({ deps }).needs).toEqual([]);
   });
+});
+
+test("the work of a run has begun once its plan is approved and its step is reached", () => {
+  expect(isBuilding({ step: STEP_OF_THE_WORK, planIsApproved: true })).toBe(true);
+  expect([isBuilding({ step: STEP_OF_THE_PLAN, planIsApproved: true }), isBuilding({ step: STEP_OF_THE_WORK, planIsApproved: false })]).toEqual([false, false]);
 });
 
 test("a review answers the questions it names, and all of them where it names none", () => {

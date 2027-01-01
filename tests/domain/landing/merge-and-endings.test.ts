@@ -9,7 +9,7 @@ import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { CommitsSince, SaidOfHead } from "../../../payload/ts/domain/evidence/test-runs.ts";
 import { stateOfALanding } from "../../../payload/ts/domain/landing/check.ts";
 import {
-  commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, fullTestRunRules, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, isBuilding, noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun,
+  commandOfAFullTestRun, type FollowedBranch, fullTestRunIsDue, fullTestRunRules, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay, noStartPastTheNextFullTestRun, noStartWhileAFullTestRunIsDue, placesBeforeTheNextFullTestRun,
 } from "../../../payload/ts/domain/landing/full-test-runs.ts";
 import {
   endOfAMove, landingGetsItsEntry, landingIsRecordedOnceTheBranchMoved, landingMergeIsMade, landingPastTheReleaseHasItsNumbers, lostLandingIsDecidedAgain, mergeRules, moveOfTheWorkingBranch, noMoveUnderATestRun,
@@ -385,11 +385,6 @@ rule(noStartPastTheNextFullTestRun, wordings["no-start-past-the-next-full-test-r
     ["a branch whose landings git did not list", { branch: { ...THREE, said: [ran(A, "not-read", false)] }, task: T1, open: [T2, T3, idOf("task", "T4")] }],
     ["such a branch where a full test run is due for want of other work", { branch: { ...THREE, ...QUIET, said: [ran(A, "not-read", false)] }, task: T1, open: [T2, T3, idOf("task", "T4")] }],
   ]);
-
-test("the work of a run has begun once its plan is approved and its step is reached", () => {
-  expect(isBuilding({ step: STEP_OF_THE_WORK, planIsApproved: true })).toBe(true);
-  expect([isBuilding({ step: STEP_OF_THE_PLAN, planIsApproved: true }), isBuilding({ step: STEP_OF_THE_WORK, planIsApproved: false })]).toEqual([false, false]);
-});
 
 describe("the places before the next full test run", () => {
   const places = (branch: FollowedBranch, ...open: readonly TaskId[]): ReturnType<typeof placesBeforeTheNextFullTestRun> => placesBeforeTheNextFullTestRun({ branch, open });

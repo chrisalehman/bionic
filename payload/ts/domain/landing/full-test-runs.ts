@@ -5,7 +5,7 @@ import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { type CommitsSince, headState, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
-import { STEP_OF_THE_WORK } from "../plan/steps.ts";
+import { isBuilding } from "../plan/steps.ts";
 import type { FullTestRuns, Step } from "../plan/types.ts";
 import { RUNNER, type TimedTests } from "./timed-tests.ts";
 import type { FullTestRunDue } from "./types.ts";
@@ -66,8 +66,6 @@ export interface FollowedBranch {
 }
 
 const isNobody = (work: WorkUnderWay | null): boolean => work !== null && work.atWork.length === 0 && work.ended.length === 0;
-/** Whether the work of a run has begun. */
-export const isBuilding = ({ step, planIsApproved }: Pick<FollowedBranch, "step" | "planIsApproved">): boolean => planIsApproved && step >= STEP_OF_THE_WORK;
 
 const runsIn = (said: readonly SaidOfHead[]): readonly (readonly [FullTestRun, CommitsSince])[] => said.flatMap((one) => (one.kind === "full-test-run" ? [[one.run, one.since] as const] : []));
 /**
