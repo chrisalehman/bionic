@@ -2,7 +2,6 @@
 // the stub, in one session, since no call rests on another.
 import "../preload.ts";
 import { afterAll, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { BIONIC_VERSION } from "../../payload/ts/core/version.ts";
@@ -12,6 +11,7 @@ import { NOT_BUILT } from "../../payload/ts/tool-calls/handler.ts";
 import { HANDLERS } from "../../payload/ts/tool-calls/handlers.ts";
 import { PROJECT_COMMANDS } from "../../payload/ts/tool-calls/line.ts";
 import { type GivenTo, GROUPS, isToolName, nameOf, OFFERED, readCall, TOOL_NAMES, type ToolName } from "../../payload/ts/tool-calls/table.ts";
+import { rowsOf } from "../../tools/ts/record.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { session, SHIPPED } from "../start/planted.ts";
 import { valueOf } from "../support/value-of.ts";
@@ -39,7 +39,7 @@ const SINGLES: Readonly<Record<string, Values>> = {
   "step": { takes: [0, 9], not: [10, -1, "5"] },
   "span of time": { takes: ["90m", "2h"], not: ["soon", "90", ""] },
   "how often the full test run is made": { takes: ["yes", "no", "end", "5"], not: ["sometimes", "0", 5] },
-  "name for git": { takes: ["wt/24-03-T57", "2f45ba492"], not: ["--force", "two words", ""] },
+  "name for git": { takes: ["work/one", "2f45ba492"], not: ["--force", "two words", ""] },
   "web address": { takes: ["https://code.invalid/pull/7"], not: ["code.invalid/pull/7", "file:///etc", "https://code.invalid/two words"] },
   "role": { takes: ["implementor", "critic"], not: ["writer", "bionic:critic", "toString"] },
   "finding": { takes: ["record/wave/critic.md#3", "record/wave/critic.md#AC-1.2"], not: ["record/wave/critic.md", "#3", "critic.md#"] },
@@ -93,9 +93,6 @@ const callIn = (form: Form, which: "every" | "needed"): Arguments =>
 
 const call = async (name: string, given: Arguments): Promise<{ readonly text: string; readonly failed: boolean }> => (await claude.call(`${OWN_TOOL}${name}`, given)).result;
 const isTaken = (name: ToolName, given: Arguments): boolean => readCall(name, given).ok;
-
-/** The lines of a table of `rules/` without its remarks, each as its columns. */
-const columnsOf = (file: string): readonly (readonly string[])[] => readFileSync(join(ROOT, "rules", file), "utf8").split("\n").filter((line) => line !== "" && !line.startsWith("#")).map((line) => line.split("\t"));
 
 describe("OFFERED", () => {
   test("Claude is offered the tools of the table and no other, each with the arguments of its line", async () => {
@@ -182,7 +179,7 @@ describe("OFFERED", () => {
       question: "an open question, by its own term",
       record: "to write down, and the file of a review or of evidence",
     };
-    const replaced = new Set(columnsOf("glossary.tsv").flatMap((columns) => (columns[2] ?? "-").split("; ").flatMap((entry) => entry.replace(/ \(.*\)$/, "").split(", "))));
+    const replaced = new Set(rowsOf(join(ROOT, "rules/glossary.tsv")).flatMap((columns) => (columns[2] ?? "-").split("; ").flatMap((entry) => entry.replace(/ \(.*\)$/, "").split(", "))));
     expect(["verb", "roster", "reply"].filter((word) => !replaced.has(word))).toEqual([]);
     const wordsOf = (name: string): readonly string[] => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).split(/[_-]/);
     const used = new Set(TOOL_NAMES.flatMap((name) => [name, ...lineOf(name).forms.flatMap((form) => Object.keys(form))]).flatMap(wordsOf));
@@ -281,7 +278,7 @@ describe("OFFERED", () => {
 
   test("the job list names no tool, argument or word that the table does not have, and every tool does one of its jobs", () => {
     const wrongly: string[] = [];
-    const jobs = columnsOf("jobs.tsv").filter((columns) => columns[3] === "tool");
+    const jobs = rowsOf(join(ROOT, "rules/jobs.tsv")).filter((columns) => columns[3] === "tool");
     for (const [id, , , , by = "", given = "-"] of jobs) {
       const names = by.split(", ").map((one) => one.replace(" ", "_"));
       if (!names.every(isToolName)) wrongly.push(`${id}: ${by}`);
