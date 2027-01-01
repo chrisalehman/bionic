@@ -21,8 +21,12 @@ export interface ChangedPlan {
   readonly isTest: (path: string) => boolean;
 }
 
-/** One reader made both, and it names the members of a kind in one order, so what is the same is written alike. */
-const isSame = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other);
+/** Whether two values of a plan hold the same, member by member, whatever order the members were written in. */
+function isSame(one: unknown, other: unknown): boolean {
+  if (typeof one !== "object" || one === null || typeof other !== "object" || other === null) return one === other;
+  const [own, its] = [new Map<string, unknown>(Object.entries(one)), new Map<string, unknown>(Object.entries(other))];
+  return own.size === its.size && [...own].every(([name, value]) => isSame(value, its.get(name)));
+}
 
 /** What the plan says of each task, by the task as it was written. A task with a fault is not read, so its faults stand for it, without the lines they are on. */
 function saidOfTasks({ reading }: ReadPlan): ReadonlyMap<string, unknown> {

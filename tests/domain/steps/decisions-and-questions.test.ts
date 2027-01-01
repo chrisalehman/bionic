@@ -588,6 +588,11 @@ describe("amendment-of-a-plan", () => {
     expect(amendment(planText([], ["T1", "Dig a well", "30", "src/pond.ts"], FILL))).toMatchObject({ changed: ["T1"], asksApproval: true });
     expect(amendment(planText([], [...DIG, "REQ-2"], FILL))).toMatchObject({ changed: ["T1"], asksApproval: true });
   });
+  test("a task that writes one file fewer was changed, and the order of its files counts", () => {
+    const both = (files: string): string => planText([], ["T1", "Dig the pond", "30", files], FILL);
+    expect(amendment(both("src/pond.ts"), both("src/pond.ts, src/edge.ts"))).toMatchObject({ ...none, changed: ["T1"] });
+    expect(amendment(both("src/edge.ts, src/pond.ts"), both("src/pond.ts, src/edge.ts"))).toMatchObject({ ...none, changed: ["T1"] });
+  });
   test("a task that is gone and a setting that is another one are the principal's", () => {
     expect(amendment(planText([], DIG))).toMatchObject({ removed: ["T2"], asksApproval: true });
     expect(amendment(planText(["release: 2.0.0", "live-spend: 5"], DIG, FILL))).toMatchObject({ settings: ["release", "allowances"], added: [], changed: [], asksApproval: true });
