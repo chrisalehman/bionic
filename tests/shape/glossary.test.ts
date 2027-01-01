@@ -74,7 +74,7 @@ describe("GLOSSARY", () => {
 export interface ReadOnlyRole { readonly command: string }
 export type QuestionLine = "the reply";
 export const A = { name: "test-that-takes-its-place" };
-export const B = ["SubagentStop", "subagent_type", "BIONIC_FENCE_RUN", "specs/one.md", "verdict: reached", "hooks/hooks.json"];
+export const B = ["SubagentStop", "subagent_type", "BIONIC_FENCE_RUN", "specs/one.md", "verdict: reached", "| AC | verdict |", "hooks/hooks.json"];
 export const C = "the agent list, a landing check and a step condition";
 `;
     const tool = "export const A = { inputSchema: 1, close_out_gather: { command: 1 } };\n";
