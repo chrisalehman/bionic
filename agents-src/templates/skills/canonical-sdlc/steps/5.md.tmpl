@@ -8,7 +8,7 @@ The unit is the criterion (`5/<AC-id>`): its Test design row, its state the run'
 
 The narration goes to `<docs-root>/record/`, registered with `mcp__plugin_bionic_core__evidence_add {"kind": "walk", "evidence": ["<record>"]}`: the run's newest walk evidence is the walk the gate reads. **The walk is the `walk` task:** the evidence review waits on it, when `steps/6.md` says a review starts. **The artifact carries zero AC identifiers unless it is a registered walk**, an evidence table `mcp__plugin_bionic_core__evidence_add` parsed, whose identifiers are its answers: a narration saying "AC-4: confirmed" is a checklist.
 
-**The full test run is typed, never started for you.** `mcp__plugin_bionic_core__test_regression-status` says whether one is due, on which version of the working branch, and gives the exact command, which is `regression-command:` from `.bionic/config.yaml`: type it whole, in one call in the foreground, when `dispatch.md` says. Green, it is the evidence at the version it ran on. `mcp__plugin_bionic_core__evidence_list {"commit": "<head>"}` says what proves a head. `steps/3.md` starts a red file's fix task. `mcp__plugin_bionic_core__release_publish {"version": "<version>"}` and its approval refuse a version no full test run proved, and one whose timed files have no green timed run.
+**The full test run is typed, never started for you.** `mcp__plugin_bionic_core__test_regression-status` says whether one is due, on which version of the working branch, and gives the exact command, which is `regression-command:` from `.bionic/config.yaml`: type it whole, in one call in the foreground, when `dispatch.md` says. Green, it is the evidence at the version it ran on. `mcp__plugin_bionic_core__evidence_list {"commit": "<head>"}` says what proves a head. `steps/3.md` says how a red file's fix becomes a task. `mcp__plugin_bionic_core__release_publish {"version": "<version>"}` and its approval refuse a version no full test run proved, and one whose timed files have no green timed run.
 
 **A test run is one call in the foreground.** It ends with its call, and one that was stopped, cut off at its time limit or moved to the background is no evidence, never green.
 
@@ -40,7 +40,7 @@ A lower tier passing while a higher one fails is a **locator, not a contradictio
 
 **Vocabulary.** Say "delivered/fixed/verified" only at the row's contracted tier. Below tier say "implemented, verification pending."
 
-**Mid-discharge commits.** At step 5, rows still pending are exempt from their evidence and the auditor is owed only once none remain. The full contract bites on the 5→6 advance, and the criteria are judged again at every step from 6 on. Advance with `mcp__plugin_bionic_core__run_advance {"steps": [6]}`: it dry-runs every guardrail and appends nothing on a refusal. **Never take the step back to dodge a gate.**
+**Mid-discharge commits.** At step 5, rows still pending are exempt from their evidence and the auditor is owed only once none remain. The full contract bites on the 5→6 advance, and the criteria are judged again at every step from 6 on. Advance with `mcp__plugin_bionic_core__run_advance {"steps": [6]}`: it asks every step condition and records nothing on a refusal. **Never take the step back to dodge a gate.**
 
 #### Auditor — the Step-5 exit gate
 
@@ -56,9 +56,9 @@ Row answers and the wave answer, `auditor-wave: <answer> — <coverage finding>`
 
 Three moves are the principal's, never an agent's: a tier **downgrade**, an **`n/a` on a live tier (T3/T4)**, and **closing over a non-CONFIRMED row**. Each is the principal's `mcp__plugin_bionic_core__criterion_waive {"criterion": "<AC>", "why": "<why>"}`, one waiver log entry. A waived row is exempt from its evidence and from CONFIRMED. Agents never self-write `n/a` on a live-tier field.
 
-**A T4 row owes two acts, and needs no waiver.** Its evidence is the record of what the principal was shown, and the auditor judges that evidence, never the principal's judgment. Its confirmation is the principal's `mcp__plugin_bionic_core__approval_record {"name": "<AC>"}`, given before or after the answer. A REFUTED evidence stands whatever was approved, and an unattributed or agent-written claim ("confirmed after the re-render") is no confirmation.
+**A T4 row owes two acts, and needs no waiver.** Its evidence is the record of what the principal was shown, and the auditor judges that evidence, never the principal's judgment. Its confirmation is the principal's `mcp__plugin_bionic_core__approval_record {"name": "<AC>"}`, given before or after the answer. The REFUTED evidence stands whatever was approved, and an unattributed or agent-written claim ("confirmed after the re-render") is no confirmation.
 
-Note the hole: retyping a criterion's tier from T3 to T2 in its Test design row is a downgrade no hook sees.
+Note the hole: retyping a criterion's tier from T3 to T2 in its Test design row is a downgrade no guardrail sees.
 
 **Design waiver.** A fourth principal-only move, sitting on the artifact rather than on a matrix row: `design-waived: by <principal> on <date>` in a wave-or-epic design's frontmatter, quieting the design guardrail for that artifact. `mcp__plugin_bionic_core__run_set {"setting": "design", "value": "waived"}` prints it, as every setting choice line (Step 0); an agent never composes one.
 
