@@ -43,7 +43,7 @@ import { testRuns } from "../formats/records/test-runs.ts";
 import { worktreeOwner } from "../formats/records/worktree-owner.ts";
 import { readBytes } from "../system/files.ts";
 import { askGit, type Commit, COMMANDS, type GitCommand } from "../system/git.ts";
-import { changedAt, filesUnder, standing } from "../system/paths.ts";
+import { changedAt, filesUnder, holds, resolved, standing } from "../system/paths.ts";
 import { runsWith } from "../system/processes.ts";
 import { deadlineIn } from "../system/signals.ts";
 import { readKept, type Store } from "../system/store.ts";
@@ -245,7 +245,12 @@ async function configurationOf(project: string): Promise<ReadConfiguration> {
 /** A folder of documents is named from the project, or by its whole path. */
 function proseOf(project: string, settings: Settings): ProseOfProject {
   const folder = settings["docs-tracked"] ?? null;
-  return { documents: folder?.startsWith(`${project}/`) === true ? folder.slice(project.length + 1) : folder, stated: settings.prose ?? [] };
+  return { documents: folder !== null && isRooted(folder) ? fromProject(project, folder) : folder, stated: settings.prose ?? [] };
+}
+/** git names a path from the top of the project, so a folder that lies there on the disk is named so, by whatever names it was reached. Any other stays as it is. */
+function fromProject(project: string, folder: string): string {
+  const [top, place] = [resolved(project), resolved(folder)];
+  return top.ok && place.ok && holds(top.value, place.value) ? place.value.split("/").slice(top.value.split("/").length).join("/") : folder;
 }
 
 // ---- the plan, and what is measured against it

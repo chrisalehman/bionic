@@ -3,7 +3,7 @@
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, mkdtempSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { maskCommand } from "../payload/ts/core/mask.ts";
@@ -12,6 +12,7 @@ import { digestOf } from "../payload/ts/core/text/digest.ts";
 import { commitsSinceOf, isOfTheRelease, isProse, writesProseAlone } from "../payload/ts/domain/landing/changed-paths.ts";
 import { newsAndActions } from "../payload/ts/domain/monitor/news-and-actions.ts";
 import { clearValue, replaceValue } from "../payload/ts/formats/change.ts";
+import { renderedDocument } from "../payload/ts/formats/documents/rendered-document.ts";
 import { write } from "../payload/ts/formats/format.ts";
 import { type MachineSettings, machineSettings } from "../payload/ts/formats/home-store/machine-settings.ts";
 import { monitorPass } from "../payload/ts/formats/home-store/monitor-pass.ts";
@@ -250,27 +251,31 @@ const CONFIGURATION = `regression-command: ${TESTS}\n`;
 const session = idOf("session", SESSION);
 type Told = RunEntry["entry"];
 
-/** The plan of a run whose branch is the project's `main`: two tasks, of which the second waits for the first. */
-function planText(base: string, ...head: readonly string[]): string {
+/** Two tasks, of which the second waits for the first. */
+const TASKS = ["| T1 | 4 | build | Dig the pond | - | 30 | - | a.ts | - |", "| T2 | 4 | build | Fill it | T1 | 30 | - | b.ts | - |"];
+/** The plan of a run whose branch is the project's `main`. */
+function planText(base: string, head: readonly string[] = [], tasks: readonly string[] = TASKS): string {
   return [
     "---", "scale: wave", "rigor: single", "working-branch: main", `base-sha: ${base}`, ...head, "---", "## Tasks", "",
     "| id | step | kind | task | deps | size | serves | files | artifact |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    "| T1 | 4 | build | Dig the pond | - | 30 | - | a.ts | - |", "| T2 | 4 | build | Fill it | T1 | 30 | - | b.ts | - |", "",
+    ...tasks, "",
   ].join("\n");
 }
 interface Setting {
   /** Lines of the plan's head beside the usual ones. */
   readonly head?: readonly string[];
+  /** The rows of its tasks, where they are not the usual two. */
+  readonly tasks?: readonly string[];
   /** What the run's record holds after the yes to the plan. */
   readonly run?: readonly Told[];
   readonly session?: readonly SessionEntry["entry"][];
   readonly configuration?: string;
 }
 /** A run at its fourth step, begun at the moment 0. Everything else that is given happened a second later. */
-function runUnderWay({ head = [], run = [], session: entries = [], configuration = CONFIGURATION }: Setting = {}): World {
+function runUnderWay({ head = [], tasks = TASKS, run = [], session: entries = [], configuration = CONFIGURATION }: Setting = {}): World {
   const one = repositoryWorld();
   put(join(one.project, ".bionic/config.yaml"), configuration);
-  beginRun(one, at(0), planText(git(one.project, "rev-parse", "HEAD"), ...head));
+  beginRun(one, at(0), planText(git(one.project, "rev-parse", "HEAD"), head, tasks));
   keepInRun(one, at(1), [...approvalOfPlan(one), { kind: "step-taken", step: 4 }, ...run]);
   keepLines(one, [lineOf(at(0), { kind: "session-plan-set", plan: planAt(one), run: idOf("run", RUN) }), ...entries.map((entry) => lineOf(at(1), entry))]);
   return one;
@@ -314,7 +319,10 @@ describe("WORK", () => {
     expect(await briefOf(ENTRY, store)).toMatchObject({ artifact: { path: "out/a.md" }, progress: "record/p.md", minutesBetweenReports: 10 });
     expect(await briefOf({ ...ENTRY, brief: null }, store)).toBeNull();
     expect(await briefOf({ ...ENTRY, brief: idOf("document", "b2") }, store)).toBeNull();
-    put(join(one.project, ".bionic/state/runs", RUN, "b1/document.md"), "no head\n");
+    const document = join(one.project, ".bionic/state/runs", RUN, "b1/document.md");
+    put(document, write(renderedDocument, { head: { document: "handoff" }, body: ASKED.join("\n") }));
+    expect(await briefOf(ENTRY, store)).toBeNull();
+    put(document, "no head\n");
     expect(await briefOf(ENTRY, store)).toBeNull();
   });
   test("an agent's work is delivered where its artifact was written after its start", async () => {
@@ -565,19 +573,19 @@ describe("TEST RUNS", () => {
   const RUN_ACTION = "full-test-run-is-told";
   /** The session's shell has shown that it reports a failure, so that a run that passed there counts. */
   const SHOWN: SessionEntry["entry"] = { kind: "failure-shown", shellCall: idOf("tool-call", "s1"), exitLine: "Exit code 1" };
-  /** The record of one run of the whole test command at this commit, which passed or was not reported on. */
-  function keepTestRun(one: World, commit: string, seconds: number, ended: boolean): void {
+  /** The record of one run of the whole test command at this commit, and how it was reported. Null where it was not. */
+  function keepTestRun(one: World, commit: string, seconds: number, as: "passed" | "failed" | null): void {
     const state = { commit: idOf("commit", commit), clean: true };
     const line = (entry: TestRunEntry["entry"]): string => write(testRuns, { at: at(seconds), core: CORE, session, call: idOf("tool-call", "t1"), override: null, entry });
     put(keptAt(one, testRuns.place, { worktree: "w1" }), [
-      line({ kind: "test-run-intended", command: maskCommand({ raw: TESTS }), configuration: digestOf(new TextEncoder().encode(CONFIGURATION)), state }),
-      ...(ended ? [line({ kind: "test-run-reported", report: { as: "passed" }, ran: maskCommand({ raw: TESTS }), state })] : []),
+      line({ kind: "test-run-intended", command: maskCommand({ raw: TESTS }), configuration: digestOf(new Uint8Array(readFileSync(join(one.project, ".bionic/config.yaml")))), state }),
+      ...(as !== null ? [line({ kind: "test-run-reported", report: as === "passed" ? { as } : { as, exitLine: "Exit code 1" }, ran: maskCommand({ raw: TESTS }), state })] : []),
     ].map((text) => `\n${text}`).join(""));
   }
   const dueIn = async (one: World, seconds: number) => (await readAt(one, seconds)).work?.testRuns.due;
   /** A run whose first task has landed in this commit. */
-  function withALanding(): { readonly one: World; readonly merged: string } {
-    const one = runUnderWay({ head: ["regression: 1"], run: [taskStarted("T1")], session: [SHOWN] });
+  function withALanding(tasks?: readonly string[]): { readonly one: World; readonly merged: string } {
+    const one = runUnderWay({ head: ["regression: 1"], ...(tasks === undefined ? {} : { tasks }), run: [taskStarted("T1")], session: [SHOWN] });
     const merged = committed(one.project, { "a.ts": "1" });
     keepInRun(one, at(5), [landed("T1", merged)]);
     return { one, merged };
@@ -587,7 +595,7 @@ describe("TEST RUNS", () => {
     const { one, merged } = withALanding();
     await passAt(one, 66);
     expect([await requestedIn(one), (await lastPassOf(one))?.pendingActions]).toEqual([at(66), [`${RUN_ACTION} ${merged}`]]);
-    keepTestRun(one, merged, 100, true);
+    keepTestRun(one, merged, 100, "passed");
     // An agent is at the second task, so that nothing else is due.
     keepInRun(one, at(101), [taskStarted("T2")]);
     keepLines(one, [lineOf(at(101), started("c1", "T2"))]);
@@ -597,18 +605,77 @@ describe("TEST RUNS", () => {
   test("while the run goes on none is asked for, and one whose turn is over was broken off", async () => {
     const { one, merged } = withALanding();
     keepLines(one, [lineOf(at(90), { kind: "turn-started", turn: 1 })]);
-    keepTestRun(one, merged, 100, false);
+    keepTestRun(one, merged, 100, null);
     expect(await dueIn(one, 120)).toEqual({ due: false, why: "under-way" });
     keepLines(one, [lineOf(at(130), { kind: "turn-ended", turn: 1 })]);
     expect(await dueIn(one, 140)).toMatchObject({ due: true, commit: merged, command: TESTS });
   });
   test("what changes prose alone owes none, and the next commit of code does", async () => {
     const { one, merged } = withALanding();
-    keepTestRun(one, merged, 100, true);
+    keepTestRun(one, merged, 100, "passed");
     committed(one.project, { "README.md": "1" });
     expect(await dueIn(one, 120)).toEqual({ due: false, why: "no-landing-since" });
     const code = committed(one.project, { "b.ts": "1" });
     expect(await dueIn(one, 120)).toMatchObject({ due: true, commit: code });
+  });
+  const BROKEN = "tests/pond.test.ts";
+  /** What is to be done for a full test run that failed in one test, which a later task may name. */
+  async function afterAFailure(tasks?: readonly string[], ...more: readonly ((commit: string) => Told)[]) {
+    const { one, merged } = withALanding(tasks);
+    keepTestRun(one, merged, 100, "failed");
+    const recorded = (name: string, failed: readonly string[], value: string): Told => ({ kind: "evidence-recorded", step: 4, name, value, failed: [...failed], commit: idOf("commit", merged), file: null });
+    keepInRun(one, at(101), [recorded("full-test-run", [BROKEN], "1 failed"), ...more.map((entry) => entry(merged))]);
+    const seen = await readAt(one, 120);
+    return { due: seen.work?.testRuns.due, mends: newsAndActions(seen).actions.flatMap(({ message }) => (message.message === "failed-test-run-is-mended" ? [message.facts.failed] : [])) };
+  }
+  test("a test that failed is to be mended until a task names it, and one that failed before the run is not", async () => {
+    expect(await afterAFailure()).toEqual({ due: { due: false, why: "ran-here" }, mends: [[BROKEN]] });
+    expect(await afterAFailure([TASKS[0] ?? "", `| T2 | 4 | build | Mend it | T1 | 30 | - | ${BROKEN} | - |`])).toMatchObject({ mends: [] });
+    expect(await afterAFailure(undefined, (commit) => ({ kind: "evidence-recorded", step: 4, name: "earlier-failure", value: BROKEN, failed: [], commit: idOf("commit", commit), file: null }))).toMatchObject({ mends: [] });
+  });
+  test("a head the principal waived the full test run for owes none", async () => {
+    const { one, merged } = withALanding();
+    expect(await dueIn(one, 120)).toMatchObject({ due: true });
+    keepInRun(one, at(101), [{ kind: "waiver-given", of: "full-test-run", commit: idOf("commit", merged), reason: "a trial", direction: { how: "waiting-reply", reply: idOf("reply", "r1"), said: "waive" } }]);
+    expect(await dueIn(one, 120)).toEqual({ due: false, why: "no-landing-since" });
+  });
+  test("while an agent that writes is at work, or left its work, the run that is due waits for it", async () => {
+    const { one } = withALanding();
+    keepInRun(one, at(6), [taskStarted("T2")]);
+    keepLines(one, [lineOf(at(7), started("c1", "T2"))]);
+    expect((await readAt(one, 120)).work?.testRuns.work).toEqual({ atWork: ["c1"], ended: [] });
+    keepLines(one, [lineOf(at(8), { kind: "agent-entry-closed", agentCall: idOf("tool-call", "c1"), how: "ended" })]);
+    expect((await readAt(one, 120)).work?.testRuns.work).toEqual({ atWork: [], ended: ["c1"] });
+    keepLines(one, [lineOf(at(9), started("c2", "T2"))]);
+    expect((await readAt(one, 120)).work?.testRuns.work).toEqual({ atWork: ["c2"], ended: [] });
+  });
+  test("a review that passed is to be read again once code has landed after it, and not for prose", async () => {
+    const reviewed = "| T9 | 6 | review | Read it · questions: evidence | T1 | 30 | - | - | - |";
+    const { one, merged } = withALanding([TASKS[0] ?? "", reviewed]);
+    keepTestRun(one, merged, 100, "passed");
+    const waits = async () => (await readAt(one, 120)).work?.order.map(({ task, waits: all }) => [String(task), all.map((wait) => (wait.for === "dependency" ? wait.dependency.on : wait.for))]);
+    keepInRun(one, at(101), [{ kind: "step-taken", step: 6 }]);
+    expect(await waits()).toEqual([["T9", []]]);
+    keepInRun(one, at(102), [{ kind: "review-recorded", question: "evidence", commit: idOf("commit", merged), reviewer: null, file: "/none/review.md", digest: digestOf(new Uint8Array()), result: "pass" }]);
+    expect(await waits()).toEqual([["T9", ["code"]]]);
+    committed(one.project, { "README.md": "1" });
+    expect(await waits()).toEqual([["T9", ["code"]]]);
+    keepTestRun(one, committed(one.project, { "b.ts": "1" }), 110, "passed");
+    expect(await waits()).toEqual([["T9", []]]);
+  });
+  test("a folder of documents with its whole path is known by its place on the disk, whatever it is called", async () => {
+    const { one, merged } = withALanding();
+    const settings = join(one.project, ".bionic/config.yaml");
+    const other = join(dirname(one.project), "other-name");
+    symlinkSync(one.project, other);
+    const afterPages = async (folder: string) => {
+      put(settings, `${CONFIGURATION}docs-tracked: ${folder}\n`);
+      keepTestRun(one, merged, 100, "passed");
+      return dueIn(one, 120);
+    };
+    const pages = committed(one.project, { "pages/a.ts": "1" });
+    for (const project of [one.project, other]) expect(await afterPages(join(project, "pages"))).toEqual({ due: false, why: "no-landing-since" });
+    expect(await afterPages(join(dirname(one.project), "pages"))).toMatchObject({ due: true, commit: pages });
   });
 });
 
@@ -637,6 +704,8 @@ describe("NOTIFICATIONS", () => {
     await passAt(closed, 10, phone);
     expect([phone.sent, (await lastPassOf(closed))?.at]).toEqual([[], at(10)]);
     const one = await withPhone(runUnderWay({ run: [question("q1"), question("q2")] }));
+    await expect(pass({ session, transcript: null }, { ...workingAt(await storeOf(one), 10), over: AbortSignal.abort(), send: phone.send, longestCall: null })).rejects.toThrow("no longer wanted");
+    expect(phone.sent).toEqual([]);
     const wanted = new AbortController();
     const send: Send = async (notification) => { wanted.abort(); return phone.send(notification); };
     await expect(pass({ session, transcript: null }, { ...workingAt(await storeOf(one), 10), over: wanted.signal, send, longestCall: null })).rejects.toThrow("no longer wanted");
