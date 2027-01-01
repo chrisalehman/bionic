@@ -1,11 +1,11 @@
-Is the change built from what already exists, and shaped well? Read the code in the range. You are shown no other reviewer's verdict. Answer each check below: PASS, FLAG, FAIL, or `n/a` with the reason it cannot apply to this range. An unanswered one makes `record-check` refuse the record. A check whose failing case holds raises a numbered finding, rated on the tables in `severity.md` like any finding; a duplication is rated S2 on, so it is fixed before the release. The check answers FAIL beside a finding the table sends to fix, FLAG beside one it defers or notes, PASS otherwise. "Looks clean" is not an answer: a PASS names what you compared it against.
+Is the change built from what already exists, and shaped well? Read the code in the range. You are shown no other reviewer's answer. Answer each check below: PASS, FLAG, FAIL, or `n/a` with the reason it cannot apply to this range. An unanswered one makes `mcp__plugin_bionic_core__evidence_check` refuse the record. A check whose failing case holds raises a numbered finding, rated on the tables in `severity.md` like any finding; a duplication is rated S2 on, so it is fixed before the release. The check answers FAIL beside a finding the table sends to fix, FLAG beside one it defers or notes, PASS otherwise. "Looks clean" is not an answer: a PASS names what you compared it against.
 
 ## Inputs
 
-- The writers' records. Each new function, file, type or configuration key carries a `reuse:` line: the search run, and what was reused or why none fits. Re-run the search; do not take the claim.
+- The writing agents' records. Each new function, file, type or configuration key carries a `reuse:` line: the search run, and what was reused or why none fits. Re-run the search; do not take the claim.
 - The design's ownership table, where the run has one. Its owner column says where each concept lives. A concept the change introduced that the table never named is a FLAG against the design, not the code.
 - With no table, search the codebase yourself for each new site, by name and by what it does. No table is never a reason to pass.
-- The brief lists each design call made after the plan's approval as `call <id>: <cause> · <decided> · <belongs> · <range>`. Answer each on a line `call: <id> <PASS|FAIL|n/a> <reason>` by the first-principles check; `record-check` does not hold it, but an unanswered call makes registration refuse the record.
+- The brief lists each design call made after the plan's approval as `call <id>: <cause> · <decided> · <belongs> · <range>`. Answer each on a line `call: <id> <PASS|FAIL|n/a> <reason>` by the first-principles check; `mcp__plugin_bionic_core__evidence_check` does not hold it, but an unanswered call makes registration refuse the record.
 
 ## The checks
 

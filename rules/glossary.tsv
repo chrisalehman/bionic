@@ -33,7 +33,7 @@ hooks module	Claude Code's term: the one file of a plugin that Claude Code loads
 time limit	Claude Code's term: the seconds after which Claude Code stops waiting for an answer to an event.	ceiling, ceilings (on time); registered limit, registered limits	-
 principal	The person bionic works for.	the person, person (the one bionic works for); the user, user (the one bionic works for); the human, human (the one bionic works for)	UserPromptSubmit; UserPromptExpansion
 orchestrator	The main thread of the one session a run's record names, which directs the run and starts the other agents.	the lead; steward, stewards	-
-agent	One that the orchestrator starts for a task, a review or research.	subagent, subagents; seat, seats (an agent's); mind, minds (an agent)	SubagentStart; SubagentStop; subagent_type
+agent	One that the orchestrator starts for a task, a review or research.	subagent, subagents; seat, seats (an agent's); mind, minds (an agent)	SubagentStart; SubagentStop; subagent_type; subagents/
 role	The kind of an agent, defined by a role page.	-	-
 writing agent	An agent whose role may change files, and which therefore works in a worktree.	writer, writers (a role)	-
 read-only agent	An agent whose role may change no file.	reader, readers (a role)	-
@@ -58,7 +58,7 @@ action table	The list of the actions that ask the principal, each with its class
 override	The principal's yes, given once at the permission prompt, that lets one refused action go on.	lift, lifts, lifted, lifting	-
 override key	What an override is known by: the rule, the action and the refusal's facts.	lift key, lift keys	-
 setting choice	The principal's choice of a run's setting, which stands over the plan's header.	override, overrides (of a setting)	-
-the principal's direction	What the principal tells bionic to do: an approval, a ruling on a numbered decision or an instruction given in conversation.	the principal's word; reply, replies (what the principal directs)	-
+the principal's direction	What the principal tells bionic to do: an approval, a ruling on a numbered decision or an instruction given in conversation.	the principal's word; the person's word, the user's word; reply, replies (what the principal directs)	-
 standing permission	A permission given in advance by the principal's direction for one named action on one named thing, until it is withdrawn.	-	-
 early approval	An approval given by the principal's direction before its step is reached.	-	-
 allowance	A limit of the plan that only the principal's direction raises.	-	-
@@ -68,7 +68,7 @@ open question	Something that waits on the principal's answer, closed by the answ
 stop request	A recorded request that an agent stop its work.	stop order, stop orders	-
 grant	The set of folders a session of a given kind may write to and delete in, which answers a permission request.	delegate, delegates (what answers a permission request)	-
 active session	A session in which bionic's guardrails apply, because a bionic skill or command page was used in it.	engage, engages, engaged, engaging	-
-turn-end rules	The ordered list of rules consulted when a turn or an agent is about to stop.	stop wall, stop walls	-
+turn-end rules	The ordered list of rules consulted when a turn or an agent is about to stop.	stop wall, stop walls; wall, walls (at a turn's end)	-
 turn-end notice	What an agent is told when a turn-end rule finds work still to do.	duty, duties (what is left to do)	-
 deadline	The moment by which the core itself answers an event: the time limit less a margin.	-	-
 late answer	What the core gives when its work is not done by the deadline: a guardrail refuses, and an event that is no guardrail says nothing.	late words	-
@@ -108,6 +108,9 @@ plan	The third of the three documents a person writes for a run: its header and 
 record folder	The folder of one run's documents, named for its plan, in the project's folder of documents.	record (the folder)	record/
 task	One piece of work of the plan.	row, rows (of the plan); unit, units (of the plan); slice, slices (of the plan)	-
 task start	The moment a task's work begins, as the run's record says.	birth, births, born (of a task or an agent)	-
+registration	The entry in the run's record that says a task was added to the plan.	birth, births (of a task added to the plan)	-
+registered task	A task of the plan that has its registration.	born, births (of a task added to the plan)	-
+unregistered task	A task of the plan that has no registration yet.	unborn (of a task added to the plan)	-
 criterion	One acceptance criterion of the requirements.	-	-
 log entry	One recorded thing that happened in a run or a session.	event, events (in a record); event type, event types (the kind of an entry)	-
 manual-action entry	A log entry that records something done outside bionic's tools.	hand event, hand events; bypass, bypasses (a record of work done by hand)	-
@@ -137,12 +140,12 @@ monitor	The core's periodic check of the run, on a timer inside the core and wit
 pending action	Something the session must do, as the monitor found it.	owed, owed act, owed acts; alert, alerts (what the session must do)	-
 turn request	A request the monitor leaves that an idle session be started, which the core clears.	wake, wakes (of a session); turn file, turn files	-
 notification	What goes to the principal's phone.	phones, phoned (tells the principal)	-
-status report	The report of where a run stands.	sitrep, sitreps	-
+status report	The report of where a run stands.	sitrep, sitreps; situation report, situation reports	-
 close-out	The last part of a run.	the close, close (of a run)	-
 cleanup	The removing of what dead sessions left.	sweeper, sweepers; sweeper's verdict; ledger, ledgers (of the cleanup)	-
 readiness probe	The look at the machine before an agent starts.	preflight, preflight probe; attestation, attestations	-
 doctor	The health report of the install.	-	-
-sandbox	The restriction of the operating system that every test of bionic runs under.	fence, fences, fenced, fencing	tests/fence.sb; BIONIC_FENCE_RUN; bionic-fence; #fenced-run
+sandbox	The restriction of the operating system that every test of bionic runs under.	fence, fences, fenced, fencing (that a test runs under)	tests/fence.sb; BIONIC_FENCE_RUN; bionic-fence; #fenced-run
 recording	One call of the shell at a listed event or a command, made from the shell's tests.	-	-
 replay	The giving of each recorded call to the new program, to compare what it decides with what the shell decided.	the judge, judge, judges (of recorded calls)	-
 comparison test	A test that hands the new code and the shell the same input and compares the answers.	seam, seams (between two programs)	-
