@@ -153,6 +153,8 @@ export type HeadState =
   /** The newest run there was is of a commit that is not in the branch. */
   | { readonly is: "run-elsewhere"; readonly run: FullTestRun }
   | { readonly is: "never-run" };
+/** Whether nothing more is owed of a full test run at the head. */
+export const isPassedOrReleasedOver = (is: HeadState["is"]): is is "passed" | "released-over" => is === "passed" || is === "released-over";
 
 /**
  * Whether the head passes its tests, by what was said in the order of the record. The newest full test run of a commit of the branch

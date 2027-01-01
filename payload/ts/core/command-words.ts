@@ -46,6 +46,8 @@ const MARKS = ["<", ">", ">>", ">|", "<>", ">&", "<&", "&>", "&>>", "<<", "<<-",
 export interface Redirected {
   /** The number in front of it. Null where there is none, or a name stands there. */
   readonly descriptor: number | null;
+  /** A name in braces stands in front of it, which the shell gives a number of its own choice: it is no input and no output. */
+  readonly named: boolean;
   readonly mark: (typeof MARKS)[number];
   /** The file's name or the descriptor; of a here-document, its lines. */
   readonly target: Word;
@@ -58,6 +60,8 @@ export type End = "line" | "and" | "or" | "pipe" | "background";
 export interface Compound extends Place {
   readonly kind: "subshell" | "group" | "branch" | "loop" | "case" | "function";
   readonly end: End;
+  /** Those behind it, which hold for every command in it. They stand in the text as a command of their own too, one with no words. */
+  readonly redirections: readonly Redirected[];
   readonly inside: Compound | null;
 }
 
@@ -116,6 +120,7 @@ const GOES_ON: Readonly<Record<string, Compound["kind"]>> = { then: "branch", el
 /** One that is still open: what ends it is known once it is closed. */
 interface Open extends Compound {
   end: End;
+  redirections: readonly Redirected[];
   readonly inside: Open | null;
   /** Where it begins in the text that is read. */
   readonly begins: number;
@@ -464,7 +469,7 @@ function reading({ text, places }: Read, level: number): { readonly all: () => S
       fault(from, at, "not-understood");
       return undefined;
     }
-    const into: Coming = { descriptor: number !== undefined && /^\d/.test(number) ? Number(number) : null, mark: MARKS.find((one) => one === mark) ?? "<", target: word() };
+    const into: Coming = { descriptor: number !== undefined && /^\d/.test(number) ? Number(number) : null, named: number?.startsWith("{") === true, mark: MARKS.find((one) => one === mark) ?? "<", target: word() };
     if (mark === "<<" || mark === "<<-") waiting.push({ tag: into.target.read.text, quoted: /['"\\]/.test(into.target.text), tabs: mark === "<<-", into });
     return into;
   }
@@ -525,7 +530,7 @@ function reading({ text, places }: Read, level: number): { readonly all: () => S
 
     const innermost = (): Open | null => inside;
     const isClosed = (): boolean => closed !== null;
-    const opening = (kind: Compound["kind"], first: number, head: Word[] = []): Open => ({ kind, ...span(first, at), end: "line", inside, begins: first, after: mine.length, words: head, arms: kind === "case" });
+    const opening = (kind: Compound["kind"], first: number, head: Word[] = []): Open => ({ kind, ...span(first, at), end: "line", redirections: [], inside, begins: first, after: mine.length, words: head, arms: kind === "case" });
     const bare = (): boolean => words.length === 0 && redirections.length === 0;
     /** The body of a function is one command or one compound, and ends with it. */
     const leaveFunction = (): void => {
@@ -534,7 +539,7 @@ function reading({ text, places }: Read, level: number): { readonly all: () => S
     /** What was read since the last mark is one command. False where there was nothing. */
     const finish = (end: End): boolean => {
       const any = !bare() || closed !== null;
-      if (closed !== null) closed.end = end;
+      if (closed !== null) [closed.end, closed.redirections] = [end, redirections];
       const last = Math.max(...words.map(({ to }) => to), ...redirections.map(({ target }) => target.to));
       if (!bare()) mine.push({ is: "command", from: place(from), to: last, words, redirections, negated, end, inside });
       if (follows !== null) inside = follows;
