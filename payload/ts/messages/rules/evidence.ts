@@ -1,4 +1,5 @@
 // What the rules of `domain/evidence/` say.
+import { short } from "../../core/text/commit.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/evidence/rules.ts";
@@ -7,7 +8,6 @@ import type { Wordings } from "../wording.ts";
 type Facts = FactsIn<typeof rules>;
 
 const NOTHING = "Nothing was recorded.";
-const short = (commit: string): string => commit.slice(0, 12);
 
 const ENDED = {
   "failed": "says that it failed. Mend what it names, commit, run it again and give that run",
