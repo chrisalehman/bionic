@@ -59,7 +59,7 @@ lets that act through.
   started, `start` refuses with `this session was never watched`, and the task keeps its place, 0.81 of a core, until it
   is started again or dropped.
 
-**What this release leaves out.** The plan held 94 tasks and grew to 128. On the way the maintainer cut the scope: 56
+**What this release leaves out.** The plan held 94 tasks and grew to 129. On the way the maintainer cut the scope: 56
 tasks were dropped, and 53 criteria were waived with them. (A 57th task was dropped only because its work landed with
 another task.) One more criterion was waived later, on the maintainer's ruling that room for an agent may rest on an older
 reading of the machine than the test queue uses (decision D260). The plan held 113 criteria in all. The reason for the cut
@@ -158,12 +158,12 @@ wrote them here had landed.
 
 | Measure | 2.15.0 | 2.16.0 |
 |---|---|---|
-| Tasks planned, and in all | 60 and 94, two of them dropped | 94 and 128, 57 of them dropped |
-| Work landed | 84 landings, none by hand | 61 landings, none by hand |
+| Tasks planned, and in all | 60 and 94, two of them dropped | 94 and 129, 57 of them dropped |
+| Work landed | 84 landings, none by hand | 62 landings, none by hand |
 | The first full read of the code's structure | failed, 5 findings | 1 finding, not serious |
 | The first full adversarial read | failed, 11 findings | 4 findings, none of the two worst ratings |
 | Whole runs, and how many failed | 9, 3 failed | 5 on the build's own machine, 1 failed |
-| Ends of a turn, and how many ran their checks out of time | 853, 286 out of time | 608, 69 out of time |
+| Ends of a turn, and how many ran their checks out of time | 853, 286 out of time | 609, 69 out of time |
 | Returns by the merge, and how many for a lint or the release check | 22, 17 of them | 39, 25 of them |
 
 The ends of a turn are counted here by 2.16.0's own count for both releases. The 2.15.0 entry says 289, because it also counted
@@ -171,7 +171,8 @@ three ends of an agent's turn.
 
 The maintainer let a whole run wait for twenty merges instead of ten. The run that failed did so on two test files that had not
 kept up with changes to the code. Both were mended, and the next whole run passed. Four more on two other Macs each failed
-at least one file. Those faults are mended, but for LO.2 above.
+at least one file. The faults found are mended, but for four checks that failed once on a loaded Mac and have passed since,
+whose cause was not looked for: LO.2 above, DL-5 in `tests/hook-timeout.test.sh`, and 9j and 9m in `tests/stop.test.sh`.
 
 **The whole run this release stands on.** The whole suite passed at `ec1450870` on 31 December 2026, run alone by the
 tool's follower from 6:09 to 6:54 PM local time: 100 passed, 0 failed, in 2,684 s. That commit holds every change to code
@@ -225,7 +226,7 @@ records was 1.199, over 13 passing files, against 1.181 before and a target of u
 measurement, because the session that ran it turns phone sends off and the test runner does not clear that setting. They
 passed in the whole run at the same commit.
 
-**Tasks added after the plan's approval.** 34: 17 for a change to the design the maintainer ruled, and 17 on the
+**Tasks added after the plan's approval.** 35: 17 for a change to the design the maintainer ruled, and 18 on the
 orchestrator's own call. Each of the last is an `own:` line of The landing numbers, with its cause.
 
 **Issues.** This release is built to answer 219, 230, 234 and 245. It answers in part, and leaves open, 202, 206, 221, 222,
@@ -310,7 +311,7 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - The pages given to agents still say that no word of yours ships a version no whole run has proved; your release over a bad result, built in this release, does exactly that.
 - When an act reaches the approval prompt only because its refusal was lifted, the log does not record that it was asked and the phone notice holds no question; the act still waits for your yes.
 - In a project with no earlier run on record, nothing tells you that a time estimate is only the plan's own guess.
-- Whether this version still cancels the start of an agent for lack of room was measured once, under this version: none was cancelled, in one run of eighteen test files on one machine.
+- Whether this version still cancels the start of an agent for lack of room was not tried under a full load: the one measurement could not show it, and in one walk an agent was sent out after the machine was made busier and was not cancelled.
 - Closing a run does not write down where its time went; you must ask for that yourself with session-poker.sh account.
 - For up to thirty seconds an agent can be given room on an older reading of the machine than the test queue uses; its tests still wait in the queue on a fresh reading.
 - Two checks of the test queue in tests/gate.test.sh, FL.7 and QU.4, failed now and then through faults in the checks, not in the queue; both are mended in this release.
@@ -319,11 +320,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at ae1993b1fa150fe8346f94a1cca60eda9d10feb3 on 2027-01-01T04:47:10Z:
+`landing-report --rows` at ad378bab03799e10601c6036f4041b0a499086d2 on 2027-01-01T05:14:02Z:
 
 ```
-landings: queue=61 hand=0 git=0 · ready-to-landed median=2.2m p75=30.8m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=577 absent=0 reused=0 · waited median=0s · killed=25
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.1m p75=3.3m · rework median=0.0m p75=28.6m
+landings: queue=62 hand=0 git=0 · ready-to-landed median=2.2m p75=30.6m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=578 absent=0 reused=0 · waited median=0s · killed=25
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.1m p75=3.3m · rework median=0.0m p75=28.4m
 T51 queue ready=2026-12-28T17:32:34Z landed=2026-12-28T17:34:37Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=0.6 width=- held-by=- test-wait room=446s run=3100s
 T66 queue ready=2026-12-28T19:30:29Z landed=2026-12-28T19:32:17Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=2516s run=3055s
 T1 queue ready=2026-12-28T20:05:10Z landed=2026-12-28T20:32:18Z minutes=27.1 runs=0 queued=0.0 gate=0.0 suites=4.0 rework=23.1 width=- held-by=- test-wait room=6383s run=6366s
@@ -385,8 +386,9 @@ T124 queue ready=2026-12-31T22:12:42Z landed=2026-12-31T22:14:45Z minutes=2.0 ru
 T125 queue ready=2026-12-31T21:49:01Z landed=2026-12-31T22:32:07Z minutes=43.1 runs=0 queued=0.0 gate=0.0 suites=2.5 rework=40.6 width=- held-by=- test-wait room=234s run=6447s
 T126 queue ready=2026-12-31T23:27:37Z landed=2027-01-01T01:24:50Z minutes=117.2 runs=0 queued=0.0 gate=0.0 suites=3.6 rework=113.6 width=- held-by=- test-wait room=272s run=1088s
 T128 queue ready=2027-01-01T04:37:22Z landed=2027-01-01T04:38:32Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=367s run=563s
-run: tasks=128 landed=68 dropped=57 planned=94 added=34 · full-runs=4 · criteria=109 met=56 waived=52 yours=4 yours-met=2 yours-waived=2 · calls=63 amend=12 born=18 design=30 person-raise=3
-tasks: 94 planned, 128 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 17 on the orchestrator's own call
+T129 queue ready=2027-01-01T05:06:20Z landed=2027-01-01T05:07:31Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=347s run=446s
+run: tasks=129 landed=69 dropped=57 planned=94 added=35 · full-runs=4 · criteria=109 met=56 waived=52 yours=4 yours-met=2 yours-waived=2 · calls=64 amend=12 born=19 design=30 person-raise=3
+tasks: 94 planned, 129 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 18 on the orchestrator's own call
 own: T107 · the reader that times past runs runs its reads in new shells and programs on every status check
 own: T110 · the change that made the end of a turn count over the state it keeps (commit 016f45055) left the hook reading none of the log, and the check still demands one byte or more of every command
 own: T114 · a whole run on a second Mac, with `CLAUDE_CONFIG_DIR` set and only Apple's git installed, failed four files that pass on the machine the suite was written on; the runner clears host tokens and not that setting, and tests/gate.test.sh matches the trace's first word as exactly `git`
@@ -404,6 +406,7 @@ own: T125 · the loop in `_proof_calls_load`, payload/scripts/lib/proof.sh near 
 own: T126 · the last case of FA.5 in tests/gate.test.sh near line 1704 runs `x="$(_res_busy_begin)"` and returns at once, leaving a reading alive in the section's folder with its stand-in `iostat` asleep; OR.3 then deletes that folder's machine files, swaps `uname` and makes `sleep 2` copy counters into place, so a stray reading still alive measures again under OR.3's stubs and OR.3's two readings come out equal, which prints an empty third value
 own: T128 · the two speed fixes, the test fix, the second timing on the quiet machine, the last whole run and the second measurement all finished after the entry was last written, and the person ruled D256, D260, D261 and D262 after it; the entry's paragraph on the timed checks describes the release before the fixes.
 own: T129 · the critic's third reading (`.bionic/docs/record/wave-67-costs-what-its-work-costs/critic-adversarial.md`, findings 7 to 10) found four sentences of the entry wrong or misleading, each with its proof and the words that would be true.
+own: T130 · the critic's read of the corrected entry (`.bionic/docs/record/wave-67-costs-what-its-work-costs/critic-adversarial.md`, findings 10 and 11) found that the clause "Those faults are mended, but for LO.2 above" names one unmended check where four were never mended, and that the known limit on a cancelled start says it was measured where the paragraph "The machine under load" now says the measurement could not show it.
 figure: run-seconds · 2.12.0 1846 · now 2684
 figure: file-seconds · 2.12.0 21088 · now 18548
 figure: files-over-300 · 2.12.0 25 · now 21
