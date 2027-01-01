@@ -100,7 +100,7 @@ describe("NO-PROJECT-CODE", () => {
     const files = sources("payload/ts");
     expect(faults(files)).toEqual([]);
     const called = [...files].filter(([path, text]) => path !== "payload/ts/system/start.ts" && /\bawait start\(/.test(text)).map(([path]) => path);
-    expect(called).toEqual(expect.arrayContaining(["payload/ts/system/gh.ts", "payload/ts/system/processes.ts"]));
+    for (const path of ["payload/ts/system/gh.ts", "payload/ts/system/processes.ts"]) expect(called).toContain(path);
 
     const IMPORT = 'import { start } from "./start.ts";\n';
     const planted: readonly (readonly [string, string, string])[] = [
@@ -374,7 +374,7 @@ describe("PROCESSES", () => {
 
   test("one whose end its parent has not taken note of is not running", async () => {
     const parent = spawn("/bin/sh", ["-c", "(exit 0) & echo $!; exec /bin/sleep 30"]);
-    const pid = Number(await new Promise<string>((resolve) => parent.stdout.on("data", (bytes) => { resolve(String(bytes)); })));
+    const pid = Number(await new Promise<string>((resolve) => parent.stdout.on("data", (bytes: Buffer) => { resolve(String(bytes)); })));
     await Bun.sleep(300);
     const state = spawnSync("/bin/ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim();
     const listed = await readProcesses([pid, parent.pid ?? 0], soon());

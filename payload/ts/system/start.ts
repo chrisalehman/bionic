@@ -50,9 +50,9 @@ export async function start(program: Program, words: readonly string[], how: { r
   const { folder, deadline } = how;
   if (deadline.isPast()) return failed({ why: "deadline", ended: true });
   const { at, env } = prepared(program);
-  let child;
+  let child: ReturnType<typeof begin>;
   try {
-    child = spawn(at, words, { cwd: folder, env, stdio: ["ignore", "pipe", "pipe"] });
+    child = begin(at, words, folder, env);
   } catch (error) {
     return failed({ why: "not-started", code: String(codeOf(error)) });
   }
@@ -83,6 +83,8 @@ export async function start(program: Program, words: readonly string[], how: { r
   });
   return Promise.race([done, late]);
 }
+
+const begin = (at: string, words: readonly string[], cwd: string, env: Readonly<Record<string, string>>) => spawn(at, words, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
 
 /** Where the program is, and the whole environment it gets. */
 function prepared(program: Program): { readonly at: string; readonly env: Readonly<Record<string, string>> } {
