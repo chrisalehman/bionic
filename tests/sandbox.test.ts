@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { codeHost } from "./support/host.ts";
 import { HOME, placesOf, PROFILE, putUp, REFUSED, ROOT, SELF, whyNoSandbox, type Places } from "../tools/ts/sandbox.ts";
 
 const RUN = process.env["BIONIC_FENCE_RUN"] ?? "";
@@ -299,6 +300,73 @@ describe("START", () => {
     expect(heard.err).toContain("sandbox_apply");
   });
 
+  /** What a shell says inside a start whose caller has these names set. */
+  const shell = (line: string, env: Readonly<Record<string, string>> = {}): Heard => started(["/bin/sh", "-c", line], env);
+
+  test("of the caller's environment only the names of a closed list pass, so no token does, whatever its name", () => {
+    const tokens = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "HOMEBREW_GITHUB_API_TOKEN", "BIONIC_PUSH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "AWS_SECRET_ACCESS_KEY", "NPM_TOKEN", "SSH_AUTH_SOCK", "SSH_ASKPASS", "GIT_ASKPASS", "A_NAME_NOBODY_KNOWS"];
+    const planted = Object.fromEntries(tokens.map((name) => [name, "planted"]));
+    const heard = shell("env", { ...planted, BIONIC_EXPECT: "red", LC_ALL: "C", TZ: "UTC" });
+    const names = heard.out.trimEnd().split("\n").map((line) => line.slice(0, line.indexOf("=")));
+    for (const passed of ["BIONIC_EXPECT", "LC_ALL", "TZ", "PATH", "USER"]) expect(names).toContain(passed);
+    expect(heard.out).not.toContain("planted");
+    // What may stand there: what the tool sets, what it lets pass, and the two a shell adds.
+    const may = /^(HOME|CLAUDE_CONFIG_DIR|BIONIC_(GATE_DIR|FENCE_RUN|SANDBOX_KEEP|EXPECT|TEST_JOBS_CEILING|WORKSHOP_BUN)|TMPDIR|TMPPREFIX|GIT_(CONFIG_GLOBAL|CONFIG_NOSYSTEM|TERMINAL_PROMPT|ALLOW_PROTOCOL)|PATH|PWD|LANG|LC_\w+|TZ|TERM|NO_COLOR|FORCE_COLOR|USER|LOGNAME|SHELL|__CF_USER_TEXT_ENCODING|REC_KEEP_WORLD|SHLVL|_)$/;
+    expect(names.filter((name) => !may.test(name))).toEqual([]);
+  });
+
+  test("git reads no configuration of the person's or of this Mac's, even where a test gives it another home", () => {
+    const home = fresh("home");
+    const config = join(home, ".gitconfig");
+    writeFileSync(config, "[planted]\n\tkey = read\n");
+    const env = { HOME: home, GIT_CONFIG_GLOBAL: config, GIT_CONFIG_SYSTEM: config };
+    // The same question without what the tool sets finds each, so the plants can be read.
+    for (const off of ["-u GIT_CONFIG_GLOBAL", `-u GIT_CONFIG_NOSYSTEM GIT_CONFIG_SYSTEM='${config}'`]) {
+      expect(shell(`cd "$TMPDIR" && env ${off} HOME='${home}' git config --get planted.key`, env).out).toBe("read\n");
+    }
+    const heard = shell(`cd "$TMPDIR" && HOME='${home}' GIT_CONFIG_SYSTEM='${config}' git config --list --show-origin; /usr/bin/git config --list --show-origin; echo end`, env);
+    expect({ out: heard.out, err: others(heard) }).toEqual({ out: "end\n", err: "" });
+  });
+
+  test("a git command that would ask for a name fails at once, and no program of the caller's is asked either", () => {
+    const folder = fresh("asked");
+    const ask = join(folder, "ask");
+    writeFileSync(ask, `#!/bin/sh\necho "$1" >> '${folder}/witness'\necho someone\n`, { mode: 0o755 });
+    const line = "printf 'protocol=https\\nhost=host.invalid\\n\\n' | git credential fill";
+    const heard = shell(line, { GIT_ASKPASS: ask, SSH_ASKPASS: ask });
+    expect({ rc: heard.rc, err: others(heard), asked: existsSync(join(folder, "witness")) }).toEqual({ rc: 128, err: "fatal: could not read Username for 'https://host.invalid': terminal prompts disabled\n", asked: false });
+    expect(shell(`GIT_ASKPASS='${ask}'; export GIT_ASKPASS; ${line}`).out).toContain("username=someone\n");
+    expect(existsSync(join(folder, "witness"))).toBe(true);
+  });
+
+  test("git reaches a repository by its folder and no host by any other way", () => {
+    const { bare } = codeHost();
+    expect(shell(`git ls-remote '${bare}'`).out).toMatch(/^[0-9a-f]{40}\tHEAD\n/);
+    for (const [address, way] of [["https://host.invalid/a", "https"], ["http://host.invalid/a", "http"], ["ssh://host.invalid/a", "ssh"], ["git@host.invalid:a", "ssh"], ["git://host.invalid/a", "git"]] as const) {
+      const heard = shell(`git ls-remote ${address}`);
+      expect({ rc: heard.rc, err: others(heard) }).toEqual({ rc: 128, err: `fatal: transport '${way}' not allowed\n` });
+    }
+  });
+
+  test("the name gh starts no gh, whatever stands on the caller's path", () => {
+    const folder = fresh("path");
+    writeFileSync(join(folder, "gh"), `#!/bin/sh\n: > '${folder}/witness'\n`, { mode: 0o755 });
+    const heard = shell("gh pr list", { PATH: `${folder}:${process.env["PATH"] ?? ""}` });
+    expect({ rc: heard.rc, ran: existsSync(join(folder, "witness")) }).toEqual({ rc: 1, ran: false });
+    expect(others(heard)).toBe("sandbox: no test starts gh: hand in the one of tests/support/gh-stand-in.ts\n");
+    expect(shell("rm \"$(dirname \"$(command -v gh)\")/gh\"; gh pr list", { PATH: `${folder}:${process.env["PATH"] ?? ""}` }).rc).toBe(0);
+    expect(existsSync(join(folder, "witness"))).toBe(true);
+  });
+
+  /** The first folder from this one upward that holds a git directory. */
+  const repositoryAbove = (folder: string): string | undefined => (existsSync(join(folder, ".git")) ? folder : folder === "/" ? undefined : repositoryAbove(dirname(folder)));
+  test("no folder above a test's run folder holds a git directory", () => {
+    expect(repositoryAbove(join(ROOT, "tests/shape"))).toBe(ROOT);
+    expect(repositoryAbove(realpathSync(tmpdir()))).toBeUndefined();
+    const heard = shell('cd "$TMPDIR" && git rev-parse --git-dir');
+    expect({ rc: heard.rc, err: others(heard) }).toEqual({ rc: 128, err: "fatal: not a git repository (or any of the parent directories): .git\n" });
+  });
+
   test("with no program, or one that is not there, it says so and does not end well", () => {
     expect(started([])).toEqual({ rc: REFUSED, out: "", err: "sandbox: usage: bun tools/ts/sandbox.ts <program> [argument …]\n" });
     const heard = started(["/no/such/program"]);
@@ -334,11 +402,11 @@ describe("FIRST", () => {
     expect(heard.err).toContain(`a file could be made in ${plant}`);
   });
 
-  test("a run the tool did not start, its home still the person's, is ended too", () => {
+  test("a run the tool did not start, its home outside the run's folder, is ended too", () => {
     const folder = fresh("probe");
     const file = join(folder, "a.test.ts");
     writeFileSync(file, probe(join(folder, "witness")));
-    const heard = call([process.execPath, "test", file], ROOT, { HOME });
+    const heard = call([process.execPath, "test", file], ROOT, { HOME: dirname(RUN) });
     expect({ rc: heard.rc, ran: existsSync(join(folder, "witness")) }).toEqual({ rc: REFUSED, ran: false });
     expect(heard.err).toContain("the home is not in the run's folder");
   });
@@ -353,10 +421,26 @@ describe("FIRST", () => {
     expect({ rc: call([process.execPath, "test", open], folder, env).rc, ran: existsSync(join(folder, "open")) }).toEqual({ rc: 0, ran: true });
   });
 
-  test("so every test file imports it before anything else", () => {
+  const testFiles = (folder: string): readonly string[] => readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".test.ts")).sort();
+  /** The test files of a folder whose first import is not the folder's own preload.ts. */
+  function unheld(folder: string): readonly string[] {
     const first = (text: string): string | undefined => /^import .*$/m.exec(text)?.[0];
-    const files = readdirSync(join(ROOT, "tests"), { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".test.ts"));
-    for (const one of ["sandbox.test.ts", "compare/tool.test.ts"]) expect(files).toContain(one);
-    expect(files.filter((name) => first(readFileSync(join(ROOT, "tests", name), "utf8")) !== `import "${name.includes("/") ? "../" : "./"}preload.ts";`)).toEqual([]);
+    return testFiles(folder).filter((name) => first(readFileSync(join(folder, name), "utf8")) !== `import "${"../".repeat(name.split("/").length - 1) || "./"}preload.ts";`);
+  }
+
+  test("so every test file imports it before anything else", () => {
+    for (const one of ["sandbox.test.ts", "compare/tool.test.ts"]) expect(testFiles(join(ROOT, "tests"))).toContain(one);
+    expect(unheld(join(ROOT, "tests"))).toEqual([]);
+  });
+
+  test("the import is the one the file's depth asks for, and one of another depth is found", () => {
+    const folder = fresh("depths");
+    const held = { "a.test.ts": "./", "one/a.test.ts": "../", "one/two/a.test.ts": "../../", "one/two/three/a.test.ts": "../../../" };
+    const wrong = { "b.test.ts": "../", "one/b.test.ts": "./", "one/two/b.test.ts": "../", "one/two/three/b.test.ts": "../../" };
+    for (const [name, way] of Object.entries({ ...held, ...wrong })) {
+      mkdirSync(dirname(join(folder, name)), { recursive: true });
+      writeFileSync(join(folder, name), probe(join(folder, "witness"), `import "${way}preload.ts";\n`));
+    }
+    expect(unheld(folder)).toEqual(Object.keys(wrong).sort());
   });
 });
