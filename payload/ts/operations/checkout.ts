@@ -48,7 +48,8 @@ function isLinkedTo(gitFolder: string, top: string): boolean {
   return !shared.ok && shared.error.code === LEADS_NOWHERE ? false : known(shared) === gitFolder;
 }
 
-function known<T>(found: Result<T, Unread>): T {
+/** What the disk says, for who can do nothing without it. */
+export function known<T>(found: Result<T, Unread>): T {
   if (!found.ok) throw new Error(`it cannot be told what stands at ${found.error.path}: ${found.error.code}`);
   return found.value;
 }

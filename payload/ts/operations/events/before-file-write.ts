@@ -4,7 +4,6 @@ import type { FileWriteCall } from "../../core/calls.ts";
 import { consult } from "../../core/consult.ts";
 import type { AgentId, SessionId, ToolCallId } from "../../core/ids.ts";
 import { parseId } from "../../core/ids.ts";
-import type { Result } from "../../core/result.ts";
 import { type Digest, digestOfValue } from "../../core/text/digest.ts";
 import { byBytes } from "../../core/text/order.ts";
 import { folderOf, isRooted, nameIn, pathIn, unfolded } from "../../core/text/paths.ts";
@@ -43,7 +42,7 @@ import { deadlineIn } from "../../system/signals.ts";
 import type { Store } from "../../system/store.ts";
 import type { Working } from "../apply.ts";
 import { byThisCore } from "../caller.ts";
-import { type Checkout, checkoutOf, projectOf, worktreeOf } from "../checkout.ts";
+import { type Checkout, checkoutOf, known, projectOf, worktreeOf } from "../checkout.ts";
 import { failsOnUnread, idsKept, recordAt, valueAt, valuesOf } from "../kept.ts";
 import { runOf } from "../runs.ts";
 import { sessionOf } from "../sessions.ts";
@@ -89,7 +88,8 @@ interface Found {
   /** Null in a session in which bionic is not active, where the protected store alone is refused. */
   readonly active: {
     readonly who: InputOf<typeof noWriteWithAgentsNotToldApart> & InputOf<typeof noWriteWithoutRecordedStart> & InputOf<typeof noWriteInAnothersWorktree>;
-    readonly memory: InputOf<typeof noWriteIntoMemoryStore>;
+    /** By the text of the path, and by where it leads. */
+    readonly memory: readonly InputOf<typeof noWriteIntoMemoryStore>[];
     /** Null where the write leaves what the principal is asked about as it is. */
     readonly settings: InputOf<typeof settingsChangeAsked> & InputOf<typeof noMisstatedAskedCommandWritten> | null;
     readonly place: InputOf<typeof documentStandsInItsFolder> | null;
@@ -132,7 +132,7 @@ function answerTo({ store, active }: Found): Answer {
   }
   return { refusals: [], questions: settings.filter((one) => one.says === "ask") };
 }
-const listsOnPlaces = ({ who, memory }: NonNullable<Found["active"]>): readonly Asked[] => [() => consult(WHO, who, new Set(), "at-first-refusal"), () => consult(MEMORY, memory, new Set(), "at-first-refusal")];
+const listsOnPlaces = ({ who, memory }: NonNullable<Found["active"]>): readonly Asked[] => [() => consult(WHO, who, new Set(), "at-first-refusal"), ...memory.map((one) => () => consult(MEMORY, one, new Set(), "at-first-refusal"))];
 const listsOnDocument = (judged: Judged): readonly Asked[] => {
   const { from, plan, whole } = judged;
   return [
@@ -165,8 +165,7 @@ async function gathered(write: ReportedWrite, store: Store): Promise<Found> {
 
   const at = placeOf(named, checkoutOf(project.value));
   const [who, settings, document] = await Promise.all([whoWrites(write, at, session, store), settingsWritten(write, at), documentWritten(write, at, store)]);
-  const memory = { written: [at.path], projects: pathIn(project.value.claudeHome, "projects") };
-  return { store: ofStore, active: { who, memory, settings, place: null, document: null, newPlan: null, ...document } };
+  return { store: ofStore, active: { who, memory: memoryWritten(at, project.value.claudeHome), settings, place: null, document: null, newPlan: null, ...document } };
 }
 
 /** The path as the call means it, whole. What goes up in it stays, since behind a link the disk may take it to another place. */
@@ -178,27 +177,39 @@ function namedPath({ folder, fileWrite: { path } }: ReportedWrite, home: ReturnT
 interface Place {
   /** With nothing in it that goes up, as the harness writes it. */
   readonly path: string;
-  /** Where that leads on the disk. */
-  readonly real: string;
+  /** Where that leads on the disk, and where the disk leads what the call gave, which goes up from the end of a link and not from where it stands. */
+  readonly spots: readonly [string, string];
   readonly checkout: Checkout;
   readonly worktree: string | null;
 }
 function placeOf(named: string, checkout: Checkout): Place {
   const path = unfolded(named);
   const [real, other] = [ledTo(path), ledTo(named)];
-  return { path, real, checkout, worktree: worktreeOf(real, checkout) ?? worktreeOf(other, checkout) };
+  return { path, spots: [real, other], checkout, worktree: worktreeOf(real, checkout) ?? worktreeOf(other, checkout) };
 }
-const ledTo = (path: string): string => known(resolved(path), path);
-function known<T>(found: Result<T, { readonly code: string }>, path: string): T {
-  if (!found.ok) throw new Error(`it cannot be told what stands at ${path}: ${found.error.code}`);
-  return found.value;
+const ledTo = (path: string): string => known(resolved(path));
+/**
+ * A resolved path as it is named from a folder it lies in, or null where it lies in none such. The disk may have a second path to the
+ * folder, and may take two cases of a name for one: each name below it that is one of `names` for the disk is given as that one.
+ */
+function namedFrom(folder: string, path: string, names: readonly string[] = []): string | null {
+  if (!holds(folder, path)) return null;
+  const above = folderOf(path);
+  const from = above === path ? null : namedFrom(folder, above, names);
+  return from === null ? folder : pathIn(from, names.find((name) => holds(pathIn(above, name), path)) ?? nameIn(path));
+}
+/** What is asked about Claude Code's memory folders. One of them may itself be a link, so the text of the path counts beside where it leads. */
+function memoryWritten({ path, spots }: Place, claudeHome: string): NonNullable<Found["active"]>["memory"] {
+  const projects = pathIn(claudeHome, "projects");
+  const real = ledTo(projects);
+  return [{ written: [path], projects }, { written: spots.flatMap((spot) => namedFrom(real, spot, ["memory"]) ?? []), projects: real }];
 }
 
 /** What a file says, and null where no file is. A letter that cannot be read stands for itself, so that one of them hides nothing of the rest. */
 async function textAt(path: string): Promise<string | null> {
   const real = ledTo(path);
-  if (known(standing(real), real)?.isFile() !== true) return null;
-  const bytes = known(await readBytes(real), real);
+  if (known(standing(real))?.isFile() !== true) return null;
+  const bytes = known(await readBytes(real));
   return bytes === null ? null : new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 }
 /** What the change would make of a text, and null where it does not fit it. The harness then makes no change at all. */
@@ -229,9 +240,9 @@ async function ownerOf(path: string, store: Store): Promise<Pick<TaskWorktree, "
 
 // ---- what the principal is asked about
 
-async function settingsWritten({ agent, fileWrite: { change } }: ReportedWrite, { real, checkout: { main } }: Place): Promise<NonNullable<Found["active"]>["settings"]> {
+async function settingsWritten({ agent, fileWrite: { change } }: ReportedWrite, { spots, checkout: { main } }: Place): Promise<NonNullable<Found["active"]>["settings"]> {
   const file = ledTo(pathIn(main, ".bionic/config.yaml"));
-  if (!holds(file, real)) return null;
+  if (!spots.some((spot) => holds(file, spot))) return null;
   const text = (await textAt(file)) ?? "";
   const then = changed(change, text);
   if (then === null) return null;
@@ -256,19 +267,32 @@ function askedBy(text: string): { readonly asks: boolean; readonly commands: Non
 const isRuns = (name: string): boolean => /\.(?:plan|spec|requirements)\.md$|^(?:continuation|adr-).*\.md$/s.test(name);
 const isPlan = (name: string): boolean => name.endsWith(".plan.md");
 const isRecord = (name: string): boolean => name.startsWith("adr-");
+/** The folders of a run's documents. */
+const KINDS = ["specs", "plans", "adrs", "incidents"];
 
-/** Empty for a file that is no document of a run and lies in no other copy of bionic's folder. */
-async function documentWritten(write: ReportedWrite, at: Place, store: Store): Promise<Pick<NonNullable<Found["active"]>, "place" | "document" | "newPlan"> | null> {
+type Written = Pick<NonNullable<Found["active"]>, "place" | "document" | "newPlan">;
+/**
+ * Empty for a file that is no document of a run and lies in no other copy of bionic's folder. The name a file has in its folder counts
+ * first, also where a link stands under it, and then the file that link leads to, or the one the disk has under another case of the name.
+ */
+async function documentWritten(write: ReportedWrite, at: Place, store: Store): Promise<Written | null> {
+  const { path, spots: [real], checkout: { main } } = at;
+  for (const spot of new Set([pathIn(ledTo(folderOf(path)), nameIn(path)), real])) {
+    const found = await documentIn(namedFrom(main, spot) ?? spot, write, at, store);
+    if (found !== null && (found.document !== null || found.place?.stands !== "there")) return found;
+  }
+  return null;
+}
+async function documentIn(spot: string, write: ReportedWrite, at: Place, store: Store): Promise<Written | null> {
   const { path, checkout: { main }, worktree } = at;
   const { path: file, change } = write.fileWrite;
   const folder = pathIn(main, ".bionic/docs");
-  // The document's own name counts, also where a link stands under it.
-  const [place, name, docs] = [ledTo(folderOf(path)), nameIn(path), ledTo(folder)];
+  const [place, name, docs] = [folderOf(spot), nameIn(spot), ledTo(folder)];
   if (worktree === null && !isOfProject(place, main)) return null;
 
-  const isUnder = place === docs || place.startsWith(`${docs}/`);
-  const [kind = "", ...below] = isUnder ? [...place.slice(docs.length + 1).split("/"), name] : [];
-  if (isUnder && !(["specs", "plans", "adrs", "incidents"].includes(kind) && isRuns(name))) return null;
+  const [kind = "", ...below] = namedFrom(docs, spot, KINDS)?.slice(docs.length + 1).split("/") ?? [];
+  const isUnder = kind !== "";
+  if (isUnder && !(KINDS.includes(kind) && isRuns(name))) return null;
 
   const present = await textAt(path);
   const then = present === null && change.how !== "whole" ? null : changed(change, present ?? "");
@@ -290,7 +314,7 @@ async function documentWritten(write: ReportedWrite, at: Place, store: Store): P
 /** A file belongs to the nearest project over it, which may be one that stands inside this one. */
 function isOfProject(place: string, main: string): boolean {
   for (let folder = place; folder !== main; folder = folderOf(folder)) {
-    if (folder === folderOf(folder) || known(standing(pathIn(folder, ".bionic")), folder)?.isDirectory() === true) return false;
+    if (folder === folderOf(folder) || known(standing(pathIn(folder, ".bionic")))?.isDirectory() === true) return false;
   }
   return true;
 }
@@ -342,7 +366,7 @@ async function judged(write: ReportedWrite, { path, checkout }: Place, { name, t
 }
 
 /** Where a path in a document's head leads: into the folder of documents by the name of one of its folders, and otherwise into the project. */
-const pointedFrom = (pointer: string, main: string): string => pathIn(/^(?:specs|plans|adrs|incidents|record)\//.test(pointer) ? pathIn(main, ".bionic/docs") : main, pointer);
+const pointedFrom = (pointer: string, main: string): string => pathIn([...KINDS, "record"].some((one) => pointer.startsWith(`${one}/`)) ? pathIn(main, ".bionic/docs") : main, pointer);
 
 interface PlanText {
   readonly file: string;
@@ -371,7 +395,7 @@ async function designOf({ head: { values: { spec } } }: WrittenDocument, plan: s
 /** The run that was begun for a plan, whichever session directs it. */
 async function runOfPlan(plan: string, store: Store): Promise<RunState | null> {
   const begun = await valuesOf(await idsKept(runBegun.place, store), (run) => valueAt(runBegun, { run }, store, failsOnUnread));
-  const [run] = [...begun].find(([, one]) => one.plan === plan) ?? [];
+  const [run] = [...begun].find(([, one]) => holds(one.plan, plan)) ?? [];
   return run === undefined ? null : runOf(run, store);
 }
 function progressOf(run: RunState | null): Progress {

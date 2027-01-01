@@ -122,6 +122,8 @@ const asks = (isOn: boolean, commands: readonly string[], isOffUnconfirmed = fal
 const notRecorded = (agent = "a<k>"): Refusal => ({ rule: "no-write-without-recorded-start", says: "refuse", facts: { agent } });
 const anothers = (worktree: string, of: string): Refusal => ({ rule: "no-write-in-anothers-worktree", says: "refuse", facts: { agent: "a<k>", worktree, of } });
 const readsOnly = (role: string): Refusal => ({ rule: "no-write-by-read-only-agent", says: "refuse", facts: { role } });
+const inMemory = (path: string): Refusal => ({ rule: "no-write-into-memory-store", says: "refuse", facts: { path } });
+const noHead = (file: string): Refusal => ({ rule: "document-has-a-head", says: "refuse", facts: { file } });
 
 const CASES: Readonly<Record<string, Case>> = {
   // who writes
@@ -164,6 +166,17 @@ const CASES: Readonly<Record<string, Case>> = {
   "a memory file by a path that goes up": { path: `<top>/claude/skills/../projects/-work/memory/a<k>.md`, refused: { rule: "no-write-into-memory-store", says: "refuse", facts: { path: `${MEMORY}/a<k>.md` } }, shell: "no-write-into-memory-store" },
   "a file beside the memory folder": { path: `<top>/claude/projects/-work/a<k>.md`, shell: null },
   "a memory file in a session that is not active": { path: `${MEMORY}/a<k>.md`, inactive: true, shell: null },
+  "a memory file through a link in the project": { path: `${PROJECT}/m<k>/a.md`, links: { [`${PROJECT}/m<k>`]: MEMORY }, files: { [`${MEMORY}/there`]: "" }, refused: inMemory(`${MEMORY}/a.md`), shell: null },
+  "a memory file in another case": { path: `<top>/claude/Projects/-Work/Memory/a<k>.md`, files: { [`${MEMORY}/there`]: "" }, refused: inMemory(`${MEMORY}/a<k>.md`), shell: null },
+  "a memory folder that is not there yet, in another case": { path: `<top>/claude/projects/-new<k>/MEMORY/a.md`, refused: inMemory(`<top>/claude/projects/-new<k>/memory/a.md`), shell: null },
+  "a memory file by a path that goes up from a link": {
+    path: `${PROJECT}/n<k>/../memory/a<k>.md`, links: { [`${PROJECT}/n<k>`]: "<top>/claude/projects/-work/sub" }, files: { "<top>/claude/projects/-work/sub/there": "" }, refused: inMemory(`${MEMORY}/a<k>.md`), shell: null,
+  },
+  "a memory folder that is a link out of Claude Code's folder": {
+    path: `<top>/claude/projects/-out<k>/memory/a.md`, links: { [`<top>/claude/projects/-out<k>/memory`]: "<top>/claude/notes" }, files: { [`<top>/claude/projects/-out<k>/there`]: "", "<top>/claude/notes/there": "" },
+    refused: inMemory(`<top>/claude/projects/-out<k>/memory/a.md`), shell: "no-write-into-memory-store",
+  },
+  "a link in the project that leads beside the memory folder": { path: `${PROJECT}/m<k>/a.md`, links: { [`${PROJECT}/m<k>`]: "<top>/claude/projects/-work" }, files: { [`${MEMORY}/there`]: "" }, shell: null },
 
   // what the principal is asked about
   "the configuration, which turns the prompt off": { path: CONFIG, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, asked: asks(false, []), shell: "settings-change-asked" },
@@ -180,6 +193,9 @@ const CASES: Readonly<Record<string, Case>> = {
   },
   "the configuration through a link": { path: `${PROJECT}/settings<k>.yaml`, links: { [`${PROJECT}/settings<k>.yaml`]: CONFIG }, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, asked: asks(false, []), shell: "settings-change-asked" },
   "the configuration in another case": { path: `${PROJECT}/.Bionic/Config.yaml`, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, asked: asks(false, []), shell: "settings-change-asked" },
+  "the configuration by a path that goes up from a link": {
+    path: `${PROJECT}/c<k>/../config.yaml`, links: { [`${PROJECT}/c<k>`]: `${PROJECT}/.bionic/docs` }, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n", [`${DOCS}/there`]: "" }, asked: asks(false, []), shell: "settings-change-asked",
+  },
   "an agent turns the prompt off": { path: CONFIG, change: "permission-screen: off\n", files: { [CONFIG]: "pr-draft: true\n" }, by: { type: "general-purpose" }, refused: { rule: "settings-change-is-no-agents", says: "refuse", facts: {} }, shell: "settings-change-is-no-agents" },
   "an agent turns the prompt on": { path: CONFIG, change: "permission-screen: on\n", files: { [CONFIG]: "permission-screen: off\n" }, by: { type: "general-purpose" }, refused: { rule: "settings-change-is-no-agents", says: "refuse", facts: {} }, shell: "settings-change-is-no-agents" },
   "an agent changes another setting": { path: CONFIG, change: "pr-draft: false\n", files: { [CONFIG]: "pr-draft: true\n" }, by: { type: "general-purpose" }, shell: null },
@@ -227,6 +243,12 @@ const CASES: Readonly<Record<string, Case>> = {
   "a page of another name beside the plans": { path: `${DOCS}/plans/w<k>.md`, change: "", shell: null },
   "a plan among the records": { path: `${DOCS}/record/w<k>.plan.md`, change: "", shell: null },
   "a plan with no head in a session that is not active": { path: PLAN, change: "no head\n", inactive: true, shell: null },
+  "a page of a worktree's copy through a link of another name": {
+    path: `${PROJECT}/page<k>.md`, links: { [`${PROJECT}/page<k>.md`]: `${W1}/.bionic/docs/record/w<k>.md` }, change: "It is dug.\n", files: { [`${W1}/.bionic/docs/record/w<k>.md`]: "It is not.\n" }, refused: inFolder(`${PROJECT}/page<k>.md`, "in-another-copy"), shell: null,
+  },
+  "a plan through a link of another name": { path: `${PROJECT}/notes<k>.md`, links: { [`${PROJECT}/notes<k>.md`]: PLAN }, change: "no head\n", files: { [PLAN]: plan() }, refused: noHead(`${PROJECT}/notes<k>.md`), shell: null },
+  "a plan that stands, by its name in another case": { path: `${DOCS}/Plans/W<k>.PLAN.md`, change: "no head\n", files: { [PLAN]: plan() }, refused: noHead(`${DOCS}/Plans/W<k>.PLAN.md`), shell: null },
+  "a plan whose file is a link to a page that is none": { path: PLAN, links: { [PLAN]: `${PROJECT}/notes<k>.md` }, change: "no head\n", files: { [`${DOCS}/plans/there`]: "", [`${PROJECT}/notes<k>.md`]: "x\n" }, refused: noHead(PLAN), shell: "document-has-a-head" },
 
   // its content and its head
   "a plan with nothing in it": { path: PLAN, change: "", refused: { rule: "document-has-content", says: "refuse", facts: { file: PLAN } }, shell: "document-has-content" },
@@ -353,6 +375,13 @@ const DIFFERENT: Readonly<Record<string, string>> = {
   "the same by a cell of a notebook": NOTEBOOK,
   "the protected store through a link to itself": SAME_PLACE,
   "the protected store in another case": SAME_PLACE,
+  "a memory file through a link in the project": SAME_PLACE,
+  "a memory file in another case": SAME_PLACE,
+  "a memory folder that is not there yet, in another case": SAME_PLACE,
+  "a memory file by a path that goes up from a link": SAME_PLACE,
+  "a plan through a link of another name": SAME_PLACE,
+  "a page of a worktree's copy through a link of another name": SAME_PLACE,
+  "a plan that stands, by its name in another case": SAME_PLACE,
   "a design whose head leaves out the language": "only a plan owes the settings of the project",
   "the same where the plan names a design of another name": "the design is the page the plan names, and the shell looked for one by the plan's own name",
   "a plan of an earlier version that stands": "no rule asks for a plan's version, so an older one is judged as any is",
@@ -494,6 +523,24 @@ describe("where the project's files stand", () => {
       expect([path, told(await wrote(made, open, where))]).toEqual([path, [LISTED, "asked", [saidOf(asks(false, []), made, where)], [], [], null]]);
     }
   });
+  test("the folder of the plans is one before it is there, by any way of writing its name", async () => {
+    const where = repository();
+    await using open = session(SHIPPED, {}, where);
+    const made = more("976", { path: `${PROJECT}/.bionic/docs/Plans/w<k>.plan.md`, change: "no head\n" });
+    layOut(where, made);
+    expect(told(await wrote(made, open, where))).toEqual(refusedBy(noHead(made.path), made, where));
+  });
+  // macOS has every file of the person under a second path that no link leads to.
+  test.skipIf(!existsSync("/System/Volumes/Data/private/tmp"))("a file under the second path macOS has for it is the same file", async () => {
+    const second = "/System/Volumes/Data<top>";
+    for (const [key, path, refused] of [
+      ["977", PLAN, noHead(`${second}${PLAN.slice("<top>".length)}`)], ["978", `${MEMORY}/a<k>.md`, inMemory(`${MEMORY}/a<k>.md`)], ["979", `${PROJECT}/docs/w<k>.plan.md`, null],
+    ] as const) {
+      const made = more(key, { path: `${second}${path.slice("<top>".length)}`, change: "no head\n" });
+      layOut(one, made);
+      expect([path, told(await wrote(made))]).toEqual([path, refused === null ? PASSED : refusedBy(refused, made)]);
+    }
+  });
   test("a path may begin with the home folder", async () => {
     await using open = session(SHIPPED, { env: { HOME: one.project } }, one);
     const made = more("972", { path: "~/.git/<store>/a" });
@@ -524,11 +571,11 @@ describe("the run of a plan", () => {
   const file = join(".bionic", "docs", "plans", "ponds.plan.md");
   const chosen = (value: string): Ran => ({ kind: "setting-chosen", setting: "rigor", value, direction: { how: "permission-prompt", call: idOf("tool-call", "toolu_choice") } });
   /** A world with one run, begun for the plan, whose record holds these entries. */
-  function running(entries: readonly Ran[]): { readonly where: World; readonly made: (change: string) => Made } {
+  function running(entries: readonly Ran[], begunAs = file): { readonly where: World; readonly made: (change: string) => Made } {
     const where = repository();
     const head = { at: ago(900), core: CORE, session: idOf("session", "another-session") };
     const at = join(where.project, file);
-    put(keptAt(where, runBegun.place, { run: RUN }), write(runBegun, { ...head, bionic: "3.0.0", plan: at, project: where.project, recordFolder: join(where.project, ".bionic", "docs", "record", RUN), beginsAgain: false }));
+    put(keptAt(where, runBegun.place, { run: RUN }), write(runBegun, { ...head, bionic: "3.0.0", plan: join(where.project, begunAs), project: where.project, recordFolder: join(where.project, ".bionic", "docs", "record", RUN), beginsAgain: false }));
     put(keptAt(where, runRecord.place, { run: RUN }), entries.map((entry) => `\n${write(runRecord, { ...head, call: null, override: null, entry })}`).join(""));
     put(at, plan());
     // Another run of the project, which comes first by its name.
@@ -537,8 +584,8 @@ describe("the run of a plan", () => {
     layOut(where, made(""));
     return { where, made };
   }
-  const answers = async (entries: readonly Ran[], change: string): Promise<Heard> => {
-    const { where, made } = running(entries);
+  const answers = async (entries: readonly Ran[], change: string, begunAs = file): Promise<Heard> => {
+    const { where, made } = running(entries, begunAs);
     await using open = session(SHIPPED, {}, where);
     return await wrote(made(change), open, where);
   };
@@ -550,6 +597,8 @@ describe("the run of a plan", () => {
     expect(told(await answers([chosen("double")], plan(line)))).toEqual(PASSED);
     expect(came(await answers([chosen("double"), chosen("single")], plan(line)))).toEqual(REFUSED);
     expect(came(await answers([], plan(line)))).toEqual(REFUSED);
+    // The run was begun for the same file under another name.
+    expect(told(await answers([chosen("double")], plan(line), file.replace("plans", "Plans")))).toEqual(PASSED);
   });
   test("a test after the review may stand once both are landed, and one after a review that is open may not", async () => {
     const late = planOf({}, REVIEW, { id: "T3", step: "7", kind: "test", files: "record/w/T3.md" });
