@@ -144,6 +144,9 @@ describe("the tasks at work at once", () => {
     expect(of(after(80, started(T1)), after(90, started(T2)), after(90, started(T3)))).toEqual({ median: 1, most: 3 });
     expect(of(after(80, started(T1)), after(89, started(T2)), after(89, started(T3)))).toEqual({ median: 3, most: 3 });
   });
+  test("count one that waits to land as at work still", () => {
+    expect(of(after(20, started(T1)), after(30, { kind: "task-ready", task: T1, commit: COMMIT }))).toEqual({ median: 1, most: 1 });
+  });
   test("leave out what was dropped, and are not known where no start stands in the record", () => {
     expect(of(after(20, started(T1)), after(30, started(T2)), after(40, dropped(T2)), after(50, landed(T1)))).toEqual({ median: 1, most: 1 });
     expect(of(after(20, landed(T1)))).toBeNull();
