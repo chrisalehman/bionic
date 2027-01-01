@@ -96,23 +96,23 @@ hooks/poker/proof.sh	402	approve_unasked	490dcbca975c	refuses	approval-answers-a
 hooks/poker/proof.sh	411	poker_verb_put	f60cc5ac0a7e	refuses	document-is-sound-before-it-is-approved
 hooks/poker/proof.sh	417	poker_verb_put	6c2161858fee	refuses	run-can-be-read
 hooks/poker/proof.sh	423	poker_verb_put	100cb1db4076	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
-hooks/poker/proof.sh	443	put_design_asked	a14497042646	refuses	
-hooks/poker/proof.sh	444	put_design_asked	9083e7b688b0	refuses	
+hooks/poker/proof.sh	443	put_design_asked	a14497042646	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	444	put_design_asked	9083e7b688b0	refuses	only-an-objection-is-kept-over
 hooks/poker/proof.sh	476	put_checked	e732be299b0c	refuses	document-is-sound-before-it-is-approved
 hooks/poker/proof.sh	481	approve_copy_said	c628091705dd	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
-hooks/poker/proof.sh	485	poker_verb_plan_amend	df84359762b3	refuses	
-hooks/poker/proof.sh	491	poker_verb_plan_amend	1cbe158d7643	refuses	
-hooks/poker/proof.sh	492	poker_verb_plan_amend	3af5069a75b0	refuses	
-hooks/poker/proof.sh	498	poker_verb_plan_amend	5f8792d2f0b3	refuses	
-hooks/poker/proof.sh	501	poker_verb_plan_amend	e3fca1033c1f	refuses	
-hooks/poker/proof.sh	512	amend_read	63b21e19fd43	refuses	
-hooks/poker/proof.sh	519	amend_read	6ceed9ae915e	refuses	
-hooks/poker/proof.sh	529	amend_read	96d59c68448c	refuses	
-hooks/poker/proof.sh	532	amend_read	ef73dc914a2e	refuses	
-hooks/poker/proof.sh	535	amend_read	a52375a2896a	refuses	
-hooks/poker/proof.sh	536	amend_read	89e41f3a63d6	refuses	
-hooks/poker/proof.sh	537	amend_read	bed91f5e94dc	refuses	
-hooks/poker/proof.sh	538	amend_read	1ac9e65d0233	refuses	
+hooks/poker/proof.sh	485	poker_verb_plan_amend	df84359762b3	refuses	amendment-of-a-plan
+hooks/poker/proof.sh	491	poker_verb_plan_amend	1cbe158d7643	refuses	approval-is-asked
+hooks/poker/proof.sh	492	poker_verb_plan_amend	3af5069a75b0	refuses	words-of-a-decision-fit-its-frame
+hooks/poker/proof.sh	498	poker_verb_plan_amend	5f8792d2f0b3	refuses	approval-is-asked
+hooks/poker/proof.sh	501	poker_verb_plan_amend	e3fca1033c1f	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/proof.sh	512	amend_read	63b21e19fd43	refuses	only-an-approved-plan-is-amended
+hooks/poker/proof.sh	519	amend_read	6ceed9ae915e	refuses	amendment-changes-the-plan
+hooks/poker/proof.sh	529	amend_read	96d59c68448c	refuses	document-is-sound-before-it-is-approved
+hooks/poker/proof.sh	532	amend_read	ef73dc914a2e	refuses	fault-was-approved-already
+hooks/poker/proof.sh	535	amend_read	a52375a2896a	refuses	amendment-moves-no-limit
+hooks/poker/proof.sh	536	amend_read	89e41f3a63d6	refuses	amendment-moves-no-limit
+hooks/poker/proof.sh	537	amend_read	bed91f5e94dc	refuses	amendment-moves-no-limit
+hooks/poker/proof.sh	538	amend_read	1ac9e65d0233	refuses	amendment-moves-no-limit
 hooks/poker/proof.sh	547	approve_done	f381732c21d3	refuses	approval-stands-already
 hooks/poker/proof.sh	566	approve_lines	58e7a9c16d6a	refuses	approval-answers-a-request
 hooks/poker/proof.sh	572	approve_lines	9c65a31b97a5	refuses	raise-goes-above-the-limit
@@ -147,119 +147,119 @@ hooks/poker/proof.sh	732	raise_lines	d771e154fc8b	refuses	no-rule It says what w
 hooks/poker/proof.sh	745	poker_verb_override	58cc03bcbdf3	refuses	setting-choice-stands-to-be-taken-back
 hooks/poker/proof.sh	746	poker_verb_override	bcd39022e776	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
 hooks/poker/proof.sh	752	poker_verb_override	f5af8c3cfc81	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
-hooks/poker/roster.sh	1186	poker_verb_rule	d9443d0c0bea	refuses	
-hooks/poker/roster.sh	1187	poker_verb_rule	becc8c59740b	refuses	
-hooks/poker/roster.sh	1193	poker_verb_rule	55f73706173d	refuses	
-hooks/poker/roster.sh	1199	poker_verb_rule	2336ef559c09	refuses	
-hooks/poker/roster.sh	1203	poker_verb_rule	08ed9f156137	refuses	
-hooks/poker/roster.sh	1207	poker_verb_rule	c5b1b5dfef58	refuses	
-hooks/poker/roster.sh	1208	poker_verb_rule	2dcb6dcec67f	refuses	
-hooks/poker/roster.sh	1215	rule_unwritten	01fead6d2400	refuses	
-hooks/poker/roster.sh	1216	poker_verb_rule	e64427e4aaea	refuses	
-hooks/poker/sitrep.sh	134	decisions_list	874f2141ba00	refuses	
-hooks/poker/sitrep.sh	134	decisions_list	3af822f5794b	refuses	
-hooks/poker/sitrep.sh	184	pages_owed	764d9472b6ed	refuses	
-hooks/poker/sitrep.sh	280	decision_wait	2d509f5110d4	refuses	
-hooks/poker/sitrep.sh	287	decision_wait	639a6fc37190	refuses	
-hooks/poker/sitrep.sh	288	decision_wait	ad695c464656	refuses	
-hooks/poker/sitrep.sh	295	decision_wait	ec19499c97ae	refuses	
-hooks/poker/sitrep.sh	297	decision_wait	c1895699dde5	refuses	
-hooks/poker/sitrep.sh	298	decision_wait	010a338a3d82	refuses	
-hooks/poker/sitrep.sh	299	decision_wait	66db397f576f	refuses	
-hooks/poker/sitrep.sh	300	decision_wait	723e31c19711	refuses	
-hooks/poker/sitrep.sh	301	decision_wait	b8c9fa439efa	refuses	
-hooks/poker/sitrep.sh	2131	decisions_append	ed1e561c3fd4	refuses	
-hooks/poker/sitrep.sh	2145	decisions_no	f0ea15e600d9	refuses	
-hooks/poker/sitrep.sh	2166	decisions_parts	07001a2708be	refuses	
-hooks/poker/sitrep.sh	2170	decisions_parts	5edefad84d0a	refuses	
-hooks/poker/sitrep.sh	2172	decisions_parts	93352ff794e5	refuses	
-hooks/poker/sitrep.sh	2173	decisions_parts	78a2acb25f53	refuses	
-hooks/poker/sitrep.sh	2177	decisions_parts	523a68ea8bc2	refuses	
-hooks/poker/sitrep.sh	2179	decisions_parts	cd4be02c8138	refuses	
-hooks/poker/sitrep.sh	2183	decisions_parts	75965bd805d6	refuses	
-hooks/poker/sitrep.sh	2185	decisions_parts	4aa9298e71fd	refuses	
-hooks/poker/sitrep.sh	2187	decisions_parts	e94caaf63755	refuses	
-hooks/poker/sitrep.sh	2195	decisions_parts	93352ff794e5	refuses	
-hooks/poker/sitrep.sh	2195	decisions_parts	847caaaf6586	refuses	
-hooks/poker/sitrep.sh	2195	decisions_parts	047a743d5092	refuses	
-hooks/poker/sitrep.sh	2202	decisions_parts	5e1d70f62f74	refuses	
-hooks/poker/sitrep.sh	2203	decisions_parts	bcf5e4dab5ae	refuses	
-hooks/poker/sitrep.sh	2207	decisions_parts	ac71ca529607	refuses	
-hooks/poker/sitrep.sh	2207	decisions_parts	df02a901080a	refuses	
-hooks/poker/sitrep.sh	2208	decisions_parts	eb915e41e86a	refuses	
-hooks/poker/sitrep.sh	2211	decisions_parts	8d6fcbf98607	refuses	
-hooks/poker/sitrep.sh	2212	decisions_parts	9f2a1df19b93	refuses	
-hooks/poker/sitrep.sh	2213	decisions_parts	76c6396b00e0	refuses	
-hooks/poker/sitrep.sh	2214	decisions_parts	0943311001ff	refuses	
-hooks/poker/sitrep.sh	2215	decisions_parts	fb416d6dee25	refuses	
-hooks/poker/sitrep.sh	2216	decisions_parts	0344a7618e20	refuses	
-hooks/poker/sitrep.sh	2219	decisions_parts	49db10eb3064	refuses	
-hooks/poker/sitrep.sh	2221	decisions_parts	1fb2f6688b46	refuses	
-hooks/poker/sitrep.sh	2222	decisions_parts	71b6ff586976	refuses	
-hooks/poker/sitrep.sh	2231	decisions_put	a4ff671cf8f3	refuses	
-hooks/poker/sitrep.sh	2234	decisions_put	26f3eb91cb35	refuses	
-hooks/poker/sitrep.sh	2240	decisions_put	8f95d4ac136d	refuses	
-hooks/poker/sitrep.sh	2241	decisions_put	33ec6dcc44a4	refuses	
-hooks/poker/sitrep.sh	2242	decisions_put	98ba22abbdb6	refuses	
-hooks/poker/sitrep.sh	2248	decisions_put	2ff300f6e862	refuses	
-hooks/poker/sitrep.sh	2250	decisions_put	12681d8a7745	refuses	
-hooks/poker/sitrep.sh	2262	decisions_put	afb58ba665f3	refuses	
-hooks/poker/sitrep.sh	2268	decisions_put	a5c426d68d14	refuses	
-hooks/poker/sitrep.sh	2276	decisions_put	975ba9efb0d3	refuses	
-hooks/poker/sitrep.sh	2280	decisions_put	036e22eaada5	refuses	
-hooks/poker/sitrep.sh	2286	decisions_put	c6097260e88e	refuses	
-hooks/poker/sitrep.sh	2296	decisions_put	b540d7cb4eb5	refuses	
-hooks/poker/sitrep.sh	2301	decisions_put	b0179ad85d82	refuses	
-hooks/poker/sitrep.sh	2308	decisions_put	01ecc64e3c54	refuses	
-hooks/poker/sitrep.sh	2327	decisions_cause_ok	f53b2208b814	refuses	
-hooks/poker/sitrep.sh	2328	decisions_cause_ok	128ab9215cac	refuses	
-hooks/poker/sitrep.sh	2331	decisions_cause_ok	890be4122576	refuses	
-hooks/poker/sitrep.sh	2338	decisions_over_shown	9ddc677a8031	refuses	
-hooks/poker/sitrep.sh	2341	decisions_over_shown	3a9bd6e41c71	refuses	
-hooks/poker/sitrep.sh	2342	decisions_over_shown	47c5a22d7474	refuses	
-hooks/poker/sitrep.sh	2344	decisions_over_shown	3a26373950e5	refuses	
-hooks/poker/sitrep.sh	2425	decisions_judge	5a144d89333c	refuses	
-hooks/poker/sitrep.sh	2434	decisions_judge	8832efde8bf7	refuses	
-hooks/poker/sitrep.sh	2441	decisions_judge	7fb2632e505b	refuses	
-hooks/poker/sitrep.sh	2444	decisions_judge	071ca37a2731	refuses	
-hooks/poker/sitrep.sh	2448	decisions_judge	43217d662307	refuses	
-hooks/poker/sitrep.sh	2451	decisions_judge	81d42fd13cd1	refuses	
-hooks/poker/sitrep.sh	2455	decisions_judge	1772188a438a	refuses	
-hooks/poker/sitrep.sh	2468	decisions_judge	0665f027cb16	refuses	
-hooks/poker/sitrep.sh	2471	decisions_judge	47f8ed5268b9	refuses	
-hooks/poker/sitrep.sh	2476	decisions_judge	fe255250f902	refuses	
-hooks/poker/sitrep.sh	2479	decisions_judge	ff0c7c8ea353	refuses	
-hooks/poker/sitrep.sh	2502	decisions_rule	86dca15d2b20	refuses	
-hooks/poker/sitrep.sh	2510	decisions_rule	58e09f749b54	refuses	
-hooks/poker/sitrep.sh	2516	decisions_rule	93cd6ccbcedf	refuses	
-hooks/poker/sitrep.sh	2529	decisions_rule_all	d007f6254413	refuses	
-hooks/poker/sitrep.sh	2533	decisions_rule_all	f7022bbc6d89	refuses	
-hooks/poker/sitrep.sh	2538	decisions_rule_all	e8c034cb54df	refuses	
-hooks/poker/sitrep.sh	2548	decisions_open	b62f27da6d50	refuses	
-hooks/poker/sitrep.sh	2580	decisions_grant	dcfa9594b4a8	refuses	
-hooks/poker/sitrep.sh	2581	decisions_grant	3fbd6ecca187	refuses	
-hooks/poker/sitrep.sh	2583	decisions_grant	c7112389ec13	refuses	
-hooks/poker/sitrep.sh	2586	decisions_grant	58bd44eeaa0b	refuses	
-hooks/poker/sitrep.sh	2590	decisions_grant	254fabb8d160	refuses	
-hooks/poker/sitrep.sh	2601	decisions_again	e22fe30efcfb	refuses	
-hooks/poker/sitrep.sh	2607	decisions_again	773275e3c2d4	refuses	
-hooks/poker/sitrep.sh	2608	decisions_again	a33487567c8f	refuses	
-hooks/poker/sitrep.sh	2625	poker_verb_decisions	67435d1503d7	refuses	
-hooks/poker/sitrep.sh	2631	poker_verb_decisions	daadc8cff91e	refuses	
-hooks/poker/sitrep.sh	2634	poker_verb_decisions	508afa32eca5	refuses	
-hooks/poker/sitrep.sh	2648	poker_verb_decisions	b08bb66849ef	refuses	
-hooks/poker/sitrep.sh	2660	poker_verb_asks	0ab635826d43	refuses	
-hooks/poker/sitrep.sh	2664	poker_verb_asks	0e916d65c9c6	refuses	
-hooks/poker/sitrep.sh	2669	poker_verb_asks	aef20a91efc5	refuses	
-hooks/poker/sitrep.sh	2673	poker_verb_asks	d4e8d1c52ae7	refuses	
-hooks/ruling-push.sh	66	-	cdb5d933289c	tells	
-hooks/session-poker.sh	147	-	77bf151731ed	refuses	
-hooks/session-poker.sh	233	ruling_flags	008ba2e1ad05	refuses	
-hooks/session-poker.sh	234	ruling_flags	b3c8171bdde2	refuses	
-hooks/session-poker.sh	321	-	bb4e8b93d812	refuses	
-hooks/session-poker.sh	329	-	462b028d3988	refuses	
-hooks/session-poker.sh	330	-	6ef454334f39	refuses	
-hooks/session-poker.sh	336	-	7cabe2f151fd	refuses	
+hooks/poker/roster.sh	1186	poker_verb_rule	d9443d0c0bea	refuses	no-rule Every event names its session, so there is none without one.
+hooks/poker/roster.sh	1187	poker_verb_rule	becc8c59740b	refuses	no-rule Every event names its session, so there is none without one.
+hooks/poker/roster.sh	1193	poker_verb_rule	55f73706173d	refuses	no-change-to-unlisted-agent
+hooks/poker/roster.sh	1199	poker_verb_rule	2336ef559c09	refuses	no-change-to-unlisted-agent
+hooks/poker/roster.sh	1203	poker_verb_rule	08ed9f156137	refuses	no-rule A ruling is kept for the task, so the next agent of that task is shown it once this one is gone.
+hooks/poker/roster.sh	1207	poker_verb_rule	c5b1b5dfef58	refuses	call-has-an-open-run
+hooks/poker/roster.sh	1208	poker_verb_rule	2dcb6dcec67f	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/roster.sh	1215	rule_unwritten	01fead6d2400	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/roster.sh	1216	poker_verb_rule	e64427e4aaea	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/sitrep.sh	134	decisions_list	874f2141ba00	refuses	no-rule It is a line of a list the tool gives back, and no rule of it.
+hooks/poker/sitrep.sh	134	decisions_list	3af822f5794b	refuses	no-rule It is a line of a list the tool gives back, and no rule of it.
+hooks/poker/sitrep.sh	184	pages_owed	764d9472b6ed	refuses	no-rule It is a line of a list the tool gives back, and no rule of it.
+hooks/poker/sitrep.sh	280	decision_wait	2d509f5110d4	refuses	what-an-answer-moves
+hooks/poker/sitrep.sh	287	decision_wait	639a6fc37190	refuses	what-an-answer-moves
+hooks/poker/sitrep.sh	288	decision_wait	ad695c464656	refuses	what-an-answer-moves
+hooks/poker/sitrep.sh	295	decision_wait	ec19499c97ae	refuses	what-an-answer-moves
+hooks/poker/sitrep.sh	297	decision_wait	c1895699dde5	refuses	what-an-answer-moves
+hooks/poker/sitrep.sh	298	decision_wait	010a338a3d82	refuses	what-an-answer-moves
+hooks/poker/sitrep.sh	299	decision_wait	66db397f576f	refuses	what-an-answer-moves
+hooks/poker/sitrep.sh	300	decision_wait	723e31c19711	refuses	what-an-answer-moves
+hooks/poker/sitrep.sh	301	decision_wait	b8c9fa439efa	refuses	what-an-answer-moves
+hooks/poker/sitrep.sh	2131	decisions_append	ed1e561c3fd4	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	2145	decisions_no	f0ea15e600d9	refuses	no-rule It prints what the rules before it said: each fault has its own rule and its own sentence.
+hooks/poker/sitrep.sh	2166	decisions_parts	07001a2708be	refuses	words-of-a-decision-fit-its-frame
+hooks/poker/sitrep.sh	2170	decisions_parts	5edefad84d0a	refuses	words-of-a-decision-fit-its-frame
+hooks/poker/sitrep.sh	2172	decisions_parts	93352ff794e5	refuses	words-of-a-decision-fit-its-frame
+hooks/poker/sitrep.sh	2173	decisions_parts	78a2acb25f53	refuses	words-of-a-decision-fit-its-frame
+hooks/poker/sitrep.sh	2177	decisions_parts	523a68ea8bc2	refuses	words-of-a-decision-fit-its-frame
+hooks/poker/sitrep.sh	2179	decisions_parts	cd4be02c8138	refuses	words-of-a-decision-fit-its-frame
+hooks/poker/sitrep.sh	2183	decisions_parts	75965bd805d6	refuses	words-of-a-decision-fit-its-frame
+hooks/poker/sitrep.sh	2185	decisions_parts	4aa9298e71fd	refuses	words-of-a-decision-fit-its-frame
+hooks/poker/sitrep.sh	2187	decisions_parts	e94caaf63755	refuses	words-of-a-decision-fit-its-frame
+hooks/poker/sitrep.sh	2195	decisions_parts	93352ff794e5	refuses	decision-has-two-options
+hooks/poker/sitrep.sh	2195	decisions_parts	847caaaf6586	refuses	decision-has-two-to-four-measures
+hooks/poker/sitrep.sh	2195	decisions_parts	047a743d5092	refuses	decision-says-what-changed
+hooks/poker/sitrep.sh	2202	decisions_parts	5e1d70f62f74	refuses	option-answers-each-measure
+hooks/poker/sitrep.sh	2203	decisions_parts	bcf5e4dab5ae	refuses	option-answers-each-measure
+hooks/poker/sitrep.sh	2207	decisions_parts	ac71ca529607	refuses	decision-has-its-principle
+hooks/poker/sitrep.sh	2207	decisions_parts	df02a901080a	refuses	decision-has-its-principle
+hooks/poker/sitrep.sh	2208	decisions_parts	eb915e41e86a	refuses	no-rule It prints what the rules before it said: each fault has its own rule and its own sentence.
+hooks/poker/sitrep.sh	2211	decisions_parts	8d6fcbf98607	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/poker/sitrep.sh	2212	decisions_parts	9f2a1df19b93	refuses	decision-has-two-to-four-measures
+hooks/poker/sitrep.sh	2213	decisions_parts	76c6396b00e0	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/poker/sitrep.sh	2214	decisions_parts	0943311001ff	refuses	decision-says-what-changed
+hooks/poker/sitrep.sh	2215	decisions_parts	fb416d6dee25	refuses	decision-rests-on-three-facts-at-most
+hooks/poker/sitrep.sh	2216	decisions_parts	0344a7618e20	refuses	clean-design-comes-first
+hooks/poker/sitrep.sh	2219	decisions_parts	49db10eb3064	refuses	recommendation-is-one-of-the-answers
+hooks/poker/sitrep.sh	2221	decisions_parts	1fb2f6688b46	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/poker/sitrep.sh	2222	decisions_parts	71b6ff586976	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/poker/sitrep.sh	2231	decisions_put	a4ff671cf8f3	refuses	run-can-be-read
+hooks/poker/sitrep.sh	2234	decisions_put	26f3eb91cb35	refuses	decision-has-a-number
+hooks/poker/sitrep.sh	2240	decisions_put	8f95d4ac136d	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+hooks/poker/sitrep.sh	2241	decisions_put	33ec6dcc44a4	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+hooks/poker/sitrep.sh	2242	decisions_put	98ba22abbdb6	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+hooks/poker/sitrep.sh	2248	decisions_put	2ff300f6e862	refuses	rejected-question-comes-in-new-words
+hooks/poker/sitrep.sh	2250	decisions_put	12681d8a7745	refuses	number-of-the-next-decision
+hooks/poker/sitrep.sh	2262	decisions_put	afb58ba665f3	refuses	granted-plan-change-was-shown
+hooks/poker/sitrep.sh	2268	decisions_put	a5c426d68d14	refuses	release-over-has-bad-results-to-show
+hooks/poker/sitrep.sh	2276	decisions_put	975ba9efb0d3	refuses	grant-is-of-what-is-waited-for
+hooks/poker/sitrep.sh	2280	decisions_put	036e22eaada5	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/poker/sitrep.sh	2286	decisions_put	c6097260e88e	refuses	cause-is-called-before-a-release-over-it
+hooks/poker/sitrep.sh	2296	decisions_put	b540d7cb4eb5	refuses	decision-holds-tasks-of-the-plan
+hooks/poker/sitrep.sh	2301	decisions_put	b0179ad85d82	refuses	decision-says-which-work-it-holds
+hooks/poker/sitrep.sh	2308	decisions_put	01ecc64e3c54	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	2327	decisions_cause_ok	f53b2208b814	refuses	cause-is-called-once-and-stands
+hooks/poker/sitrep.sh	2328	decisions_cause_ok	128ab9215cac	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	2331	decisions_cause_ok	890be4122576	refuses	cause-is-called-once-and-stands
+hooks/poker/sitrep.sh	2338	decisions_over_shown	9ddc677a8031	refuses	release-over-has-bad-results-to-show
+hooks/poker/sitrep.sh	2341	decisions_over_shown	3a9bd6e41c71	refuses	release-over-has-bad-results-to-show
+hooks/poker/sitrep.sh	2342	decisions_over_shown	47c5a22d7474	refuses	release-over-has-bad-results-to-show
+hooks/poker/sitrep.sh	2344	decisions_over_shown	3a26373950e5	refuses	run-can-be-read
+hooks/poker/sitrep.sh	2425	decisions_judge	5a144d89333c	refuses	decision-has-a-number
+hooks/poker/sitrep.sh	2434	decisions_judge	8832efde8bf7	refuses	answer-is-one-of-the-decisions
+hooks/poker/sitrep.sh	2441	decisions_judge	7fb2632e505b	refuses	rejected-decision-takes-no-answer
+hooks/poker/sitrep.sh	2444	decisions_judge	071ca37a2731	refuses	decision-is-ruled-once
+hooks/poker/sitrep.sh	2448	decisions_judge	43217d662307	refuses	decision-was-put
+hooks/poker/sitrep.sh	2451	decisions_judge	81d42fd13cd1	refuses	answer-is-one-of-the-decisions
+hooks/poker/sitrep.sh	2455	decisions_judge	1772188a438a	refuses	no-rule The record says that the principal answered and names no person, so no name is looked for.
+hooks/poker/sitrep.sh	2468	decisions_judge	0665f027cb16	refuses	approval-is-of-what-was-put
+hooks/poker/sitrep.sh	2471	decisions_judge	47f8ed5268b9	refuses	release-over-is-of-the-results-shown
+hooks/poker/sitrep.sh	2476	decisions_judge	fe255250f902	refuses	grant-is-shown-at-the-prompt
+hooks/poker/sitrep.sh	2479	decisions_judge	ff0c7c8ea353	refuses	raise-goes-above-the-limit
+hooks/poker/sitrep.sh	2502	decisions_rule	86dca15d2b20	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/sitrep.sh	2510	decisions_rule	58e09f749b54	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	2516	decisions_rule	93cd6ccbcedf	refuses	what-a-ruling-does
+hooks/poker/sitrep.sh	2529	decisions_rule_all	d007f6254413	refuses	every-open-decision-is-answered
+hooks/poker/sitrep.sh	2533	decisions_rule_all	f7022bbc6d89	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/sitrep.sh	2538	decisions_rule_all	e8c034cb54df	refuses	one-answer-alone-grants-it
+hooks/poker/sitrep.sh	2548	decisions_open	b62f27da6d50	refuses	run-can-be-read
+hooks/poker/sitrep.sh	2580	decisions_grant	dcfa9594b4a8	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/sitrep.sh	2581	decisions_grant	3fbd6ecca187	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/sitrep.sh	2583	decisions_grant	c7112389ec13	refuses	no-rule It says what was done: that is the result the tool gives, and no rule of it.
+hooks/poker/sitrep.sh	2586	decisions_grant	58bd44eeaa0b	refuses	no-rule It hands on what another place says, and that place has the rule.
+hooks/poker/sitrep.sh	2590	decisions_grant	254fabb8d160	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/poker/sitrep.sh	2601	decisions_again	e22fe30efcfb	refuses	decision-put-again-is-as-it-was
+hooks/poker/sitrep.sh	2607	decisions_again	773275e3c2d4	refuses	decision-was-put
+hooks/poker/sitrep.sh	2608	decisions_again	a33487567c8f	refuses	decision-put-again-is-as-it-was
+hooks/poker/sitrep.sh	2625	poker_verb_decisions	67435d1503d7	refuses	no-rule Every event names its session, so there is none without one.
+hooks/poker/sitrep.sh	2631	poker_verb_decisions	daadc8cff91e	refuses	call-has-an-open-run
+hooks/poker/sitrep.sh	2634	poker_verb_decisions	508afa32eca5	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+hooks/poker/sitrep.sh	2648	poker_verb_decisions	b08bb66849ef	refuses	no-rule It is a line of a list the tool gives back, and no rule of it.
+hooks/poker/sitrep.sh	2660	poker_verb_asks	0ab635826d43	refuses	call-has-an-open-run
+hooks/poker/sitrep.sh	2664	poker_verb_asks	0e916d65c9c6	refuses	decision-is-ruled-and-not-closed
+hooks/poker/sitrep.sh	2669	poker_verb_asks	aef20a91efc5	refuses	only-an-open-question-is-closed
+hooks/poker/sitrep.sh	2673	poker_verb_asks	d4e8d1c52ae7	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+hooks/ruling-push.sh	66	-	cdb5d933289c	tells	instruction-is-told-to-its-agent
+hooks/session-poker.sh	147	-	77bf151731ed	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	233	ruling_flags	008ba2e1ad05	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	234	ruling_flags	b3c8171bdde2	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	321	-	bb4e8b93d812	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	329	-	462b028d3988	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	330	-	6ef454334f39	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	336	-	7cabe2f151fd	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	360	-	f59b415a2f6b	refuses	
 hooks/session-poker.sh	366	-	56d767e3751e	refuses	
 hooks/session-poker.sh	369	-	91d984ae1c20	refuses	
@@ -289,24 +289,24 @@ hooks/session-poker.sh	543	-	6f6292169384	refuses	no-rule The typed arguments of
 hooks/session-poker.sh	549	-	2fb38c319fff	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	557	-	9c7a08cdc554	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	564	-	12778904d225	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
-hooks/session-poker.sh	568	-	208a1fbfef50	refuses	
+hooks/session-poker.sh	568	-	208a1fbfef50	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	590	-	24265b1a4868	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
-hooks/session-poker.sh	772	-	2ee50b686c35	refuses	
-hooks/session-poker.sh	776	-	07f460a8fb2b	refuses	
-hooks/session-poker.sh	777	-	eb6533cd6dee	refuses	
-hooks/session-poker.sh	778	-	52ee5d0fe01f	refuses	
-hooks/session-poker.sh	781	-	778c583b8579	refuses	
-hooks/session-poker.sh	782	-	748633564da0	refuses	
-hooks/session-poker.sh	782	-	331ae477f9b7	refuses	
-hooks/session-poker.sh	783	-	e1c8faaf4aa4	refuses	
-hooks/session-poker.sh	784	-	9758041258e4	refuses	
-hooks/session-poker.sh	846	-	6a79d6bfbcb5	refuses	
-hooks/session-poker.sh	849	-	9c9f239c2a2c	refuses	
-hooks/session-poker.sh	853	-	4d988eac32fd	refuses	
-hooks/session-poker.sh	861	-	eb01073ba7de	refuses	
-hooks/session-poker.sh	863	-	6a9442085295	refuses	
-hooks/session-poker.sh	875	-	eecbc1ef13ae	refuses	
-hooks/session-poker.sh	877	-	d3ce283c0cc4	refuses	
+hooks/session-poker.sh	772	-	2ee50b686c35	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	776	-	07f460a8fb2b	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	777	-	eb6533cd6dee	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	778	-	52ee5d0fe01f	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	781	-	778c583b8579	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	782	-	748633564da0	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	782	-	331ae477f9b7	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	783	-	e1c8faaf4aa4	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	784	-	9758041258e4	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	846	-	6a79d6bfbcb5	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	849	-	9c9f239c2a2c	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	853	-	4d988eac32fd	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	861	-	eb01073ba7de	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	863	-	6a9442085295	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	875	-	eecbc1ef13ae	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+hooks/session-poker.sh	877	-	d3ce283c0cc4	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
 hooks/session-poker.sh	1445	pv_next	bbc509ede9af	refuses	no-rule It hands on what another place says, and that place has the rule.
 hooks/session-poker.sh	1627	plan_verb_dry	f63e6ae6f539	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
 hooks/session-poker.sh	1641	plan_verb_dry	7e5d4d0229b2	refuses	no-rule It prints what the rules before it said: each fault has its own rule and its own sentence.
@@ -316,26 +316,26 @@ payload/scripts/lib/dispatch.sh	159	dispatch_say	a3403fee6f39	refuses	writer-sta
 payload/scripts/lib/dispatch.sh	204	dispatch_say	97f76090266c	refuses	task-has-the-approvals-it-waits-for
 payload/scripts/lib/dispatch.sh	207	dispatch_say	7095c8207f37	refuses	task-has-the-approvals-it-waits-for
 payload/scripts/lib/dispatch.sh	218	dispatch_say	b819d833597c	refuses	run-can-be-read
-payload/scripts/lib/opinion.sh	5	-	855b42e1ce4b	refuses	
-payload/scripts/lib/opinion.sh	12	-	f403390a0271	refuses	
-payload/scripts/lib/opinion.sh	28	opinion_prompt	bd66c9c15550	refuses	
-payload/scripts/lib/opinion.sh	30	opinion_prompt	26863eac36e0	refuses	
-payload/scripts/lib/opinion.sh	32	opinion_prompt	11c5371a093c	refuses	
-payload/scripts/lib/opinion.sh	34	opinion_prompt	6ff0e8c93c2e	refuses	
-payload/scripts/lib/opinion.sh	35	opinion_prompt	fbad9456f4b7	refuses	
-payload/scripts/lib/opinion.sh	36	opinion_prompt	4de0fdf3d717	refuses	
-payload/scripts/lib/opinion.sh	39	opinion_prompt	7365ad5dbc0b	refuses	
-payload/scripts/lib/opinion.sh	43	opinion_prompt	69a0e702cb6a	refuses	
-payload/scripts/lib/owed.sh	254	owed_question	700eafb6d14f	refuses	
-payload/scripts/lib/owed.sh	255	owed_question	e74a52b5fb19	refuses	
-payload/scripts/lib/owed.sh	266	owed_said	0aea2af41ea9	refuses	
-payload/scripts/lib/owed.sh	415	-	f3110a6d7418	refuses	
-payload/scripts/lib/owed.sh	438	owed_closer	412d7de8928f	refuses	
-payload/scripts/lib/owed.sh	458	owed_never_covered	cadfb18750ff	refuses	
-payload/scripts/lib/owed.sh	460	owed_never_covered	def41e77ee6c	refuses	
-payload/scripts/lib/owed.sh	589	ask_waits_on	6c1c0835210f	refuses	
-payload/scripts/lib/owed.sh	633	_owed_settled	862a4a804a5e	refuses	
-payload/scripts/lib/owed.sh	730	owed_refused	c9d475c3c5ae	refuses	
+payload/scripts/lib/opinion.sh	5	-	855b42e1ce4b	refuses	no-rule They are the words a fresh agent is asked its second opinion with, which refuse nothing.
+payload/scripts/lib/opinion.sh	12	-	f403390a0271	refuses	no-rule They are the words a fresh agent is asked its second opinion with, which refuse nothing.
+payload/scripts/lib/opinion.sh	28	opinion_prompt	bd66c9c15550	refuses	no-rule They are the words a fresh agent is asked its second opinion with, which refuse nothing.
+payload/scripts/lib/opinion.sh	30	opinion_prompt	26863eac36e0	refuses	no-rule They are the words a fresh agent is asked its second opinion with, which refuse nothing.
+payload/scripts/lib/opinion.sh	32	opinion_prompt	11c5371a093c	refuses	no-rule They are the words a fresh agent is asked its second opinion with, which refuse nothing.
+payload/scripts/lib/opinion.sh	34	opinion_prompt	6ff0e8c93c2e	refuses	no-rule They are the words a fresh agent is asked its second opinion with, which refuse nothing.
+payload/scripts/lib/opinion.sh	35	opinion_prompt	fbad9456f4b7	refuses	no-rule They are the words a fresh agent is asked its second opinion with, which refuse nothing.
+payload/scripts/lib/opinion.sh	36	opinion_prompt	4de0fdf3d717	refuses	no-rule They are the words a fresh agent is asked its second opinion with, which refuse nothing.
+payload/scripts/lib/opinion.sh	39	opinion_prompt	7365ad5dbc0b	refuses	no-rule They are the words a fresh agent is asked its second opinion with, which refuse nothing.
+payload/scripts/lib/opinion.sh	43	opinion_prompt	69a0e702cb6a	refuses	no-rule They are the words a fresh agent is asked its second opinion with, which refuse nothing.
+payload/scripts/lib/owed.sh	254	owed_question	700eafb6d14f	refuses	what-an-open-question-waits-on
+payload/scripts/lib/owed.sh	255	owed_question	e74a52b5fb19	refuses	no-rule It is a line of a list the tool gives back, and no rule of it.
+payload/scripts/lib/owed.sh	266	owed_said	0aea2af41ea9	refuses	no-rule It is a line of a list the tool gives back, and no rule of it.
+payload/scripts/lib/owed.sh	415	-	f3110a6d7418	refuses	no-rule Each rule that asks for an answer names the tool that takes it, so no table of commands is read for it.
+payload/scripts/lib/owed.sh	438	owed_closer	412d7de8928f	refuses	no-rule Each rule that asks for an answer names the tool that takes it, so no table of commands is read for it.
+payload/scripts/lib/owed.sh	458	owed_never_covered	cadfb18750ff	refuses	early-approval-leaves-out-what-is-asked-each-time
+payload/scripts/lib/owed.sh	460	owed_never_covered	def41e77ee6c	refuses	no-rule The approvals and their kinds are one typed table, so there is none to go unread.
+payload/scripts/lib/owed.sh	589	ask_waits_on	6c1c0835210f	refuses	what-an-open-question-waits-on
+payload/scripts/lib/owed.sh	633	_owed_settled	862a4a804a5e	refuses	what-an-open-question-waits-on
+payload/scripts/lib/owed.sh	730	owed_refused	c9d475c3c5ae	refuses	task-has-the-approvals-it-waits-for
 payload/scripts/lib/plan-read.sh	1240	plan_step_faults	25fe9d521e73	refuses	difference 12
 payload/scripts/lib/plan-read.sh	1248	plan_step_question	1759929c180e	refuses	approval-is-asked
 payload/scripts/lib/plan-read.sh	1249	plan_step_question	75ce00db30b5	refuses	approval-is-asked
@@ -352,25 +352,25 @@ payload/scripts/lib/release-early.sh	38	_re_ctx	ae28d2017989	refuses	difference 
 payload/scripts/lib/release-early.sh	88	_re_early	070a5959e5bf	refuses	release-is-put-once-only-the-principal-holds-it
 payload/scripts/lib/release-early.sh	106	_re_early	31e48d43689e	refuses	release-is-put-once-only-the-principal-holds-it
 payload/scripts/lib/release-early.sh	251	release_early	d161ca7301a6	refuses	run-can-be-read
-payload/scripts/lib/roster.sh	639	opinion_read	b978c2dda54c	refuses	
-payload/scripts/lib/roster.sh	646	opinion_read	6dd06f569273	refuses	
-payload/scripts/lib/roster.sh	669	opinion_held	060917f5103c	refuses	
-payload/scripts/lib/roster.sh	682	opinion_new	885b54ba1577	refuses	
-payload/scripts/lib/roster.sh	688	opinion_new	678c05d5af68	refuses	
-payload/scripts/lib/roster.sh	692	opinion_new	cb587769fd7b	refuses	
-payload/scripts/lib/roster.sh	715	ruling_call	717b8206e53d	refuses	
-payload/scripts/lib/roster.sh	721	ruling_call	0992683b37fd	refuses	
-payload/scripts/lib/roster.sh	721	ruling_call	ecb44f4b8a23	refuses	
-payload/scripts/lib/roster.sh	723	ruling_call	0dd020f2e70c	refuses	
-payload/scripts/lib/roster.sh	724	ruling_call	9abdc597ae03	refuses	
-payload/scripts/lib/roster.sh	726	ruling_call	c7086d025728	refuses	
-payload/scripts/lib/roster.sh	734	ruling_call	66a653a1f805	refuses	
-payload/scripts/lib/roster.sh	739	ruling_call	c474a598384c	refuses	
-payload/scripts/lib/roster.sh	742	ruling_call	ca3b6bd0a309	refuses	
-payload/scripts/lib/roster.sh	746	ruling_call	ffb845a7a8da	refuses	
-payload/scripts/lib/roster.sh	749	_call_refused	b1593c553ad1	refuses	
-payload/scripts/lib/roster.sh	955	ruling_render	2c36728a1a3f	refuses	
-payload/scripts/lib/roster.sh	995	ruling_unread_refusal	c777ae3f8fb4	refuses	
+payload/scripts/lib/roster.sh	639	opinion_read	b978c2dda54c	refuses	run-can-be-read
+payload/scripts/lib/roster.sh	646	opinion_read	6dd06f569273	refuses	opinion-to-ask-for
+payload/scripts/lib/roster.sh	669	opinion_held	060917f5103c	refuses	only-an-objection-is-kept-over
+payload/scripts/lib/roster.sh	682	opinion_new	885b54ba1577	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+payload/scripts/lib/roster.sh	688	opinion_new	678c05d5af68	refuses	run-can-be-read
+payload/scripts/lib/roster.sh	692	opinion_new	cb587769fd7b	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+payload/scripts/lib/roster.sh	715	ruling_call	717b8206e53d	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+payload/scripts/lib/roster.sh	721	ruling_call	0992683b37fd	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+payload/scripts/lib/roster.sh	721	ruling_call	ecb44f4b8a23	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+payload/scripts/lib/roster.sh	723	ruling_call	0dd020f2e70c	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+payload/scripts/lib/roster.sh	724	ruling_call	9abdc597ae03	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+payload/scripts/lib/roster.sh	726	ruling_call	c7086d025728	refuses	no-rule The typed arguments of the tool take its place: what is not given, or is of no known kind, never reaches a rule.
+payload/scripts/lib/roster.sh	734	ruling_call	66a653a1f805	refuses	objection-is-answered-before-a-call
+payload/scripts/lib/roster.sh	739	ruling_call	c474a598384c	refuses	no-opinion-was-given
+payload/scripts/lib/roster.sh	742	ruling_call	ca3b6bd0a309	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
+payload/scripts/lib/roster.sh	746	ruling_call	ffb845a7a8da	refuses	no-rule A file of the store that cannot be read or written is an error of the result the operation gives, with its own message.
+payload/scripts/lib/roster.sh	749	_call_refused	b1593c553ad1	refuses	no-rule It prints what the rules before it said: each fault has its own rule and its own sentence.
+payload/scripts/lib/roster.sh	955	ruling_render	2c36728a1a3f	refuses	instruction-is-told-to-its-agent
+payload/scripts/lib/roster.sh	995	ruling_unread_refusal	c777ae3f8fb4	refuses	no-commit-under-unread-instructions
 payload/scripts/lib/walls.sh	568	wall_evidence_gate	d2ebebb1a43f	refuses	no-rule It hands on what another place says, and that place has the rule.
 payload/scripts/lib/walls.sh	574	wall_evidence_gate	bfbd2837a0c1	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
 payload/scripts/lib/walls.sh	582	wall_evidence_gate	0d19b51fe7d5	refuses	no-rule A failure of the shell program itself, which the new program has no such part to fail in.
