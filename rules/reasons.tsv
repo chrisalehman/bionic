@@ -23,5 +23,6 @@ monitor-pass	A person who asks whether the monitor runs may ask where no core is
 turn-request	The monitor is in the core and what starts the turn is in the harness: the file is the one thing both reach.
 admission-record	Every session on the machine shares its slots, and a slot stays taken where the core that asked for it ends.
 cores-in-use	A measurement takes seconds, so a core that has just started and every other session use the last one.
+measured-costs	What a piece of work uses is known only once it has run, and every later promise of cores, in any session, is worked out from it.
 machine-settings	The principal sets them once for the machine.
 live-session	Other sessions must tell whether a session still lives, which it cannot answer for itself once it is dead.

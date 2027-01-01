@@ -2,12 +2,12 @@
 // An attempt outside the run's folder is made only after the check has said again that the sandbox is up, and only on a file
 // whose loss costs nothing: one that git holds, and one of a program's cache.
 import "./preload.ts";
-import { afterAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync,
-  rmSync, unlinkSync, writeFileSync,
+  unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -16,7 +16,6 @@ import { HOME, placesOf, PROFILE, putUp, REFUSED, ROOT, SELF, whyNoSandbox, type
 
 const RUN = process.env["BIONIC_FENCE_RUN"] ?? "";
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "sandbox-")));
-afterAll(() => { rmSync(TMP, { recursive: true, force: true }); });
 
 function fresh(name: string): string {
   return realpathSync(mkdtempSync(join(TMP, `${name}-`)));
@@ -260,7 +259,7 @@ describe("START", () => {
     expect({ rc: heard.rc, err: heard.err }).toEqual({ rc: 0, err: KEPT });
     expect(readFileSync(join(RUN, "keep", name, "a"), "utf8")).toBe("text\n");
     expect(existsSync(dirname(heard.out.trimEnd()))).toBe(false);
-    rmSync(join(RUN, "keep", name), { recursive: true });
+    renameSync(join(RUN, "keep", name), join(TMP, name));
   });
 
   test("`bun` is the Bun that runs it, and a program ended by a signal gives the shell's code", () => {

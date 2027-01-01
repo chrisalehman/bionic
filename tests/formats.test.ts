@@ -146,7 +146,7 @@ const backwards = (value: unknown): unknown =>
 
 describe("ROUND", () => {
   test("every sample is of a format of the table", () => {
-    expect(formats.length).toBe(22);
+    expect(formats.length).toBe(23);
     expect(samplesOfNoFormat(formats)).toEqual([]);
   });
 
@@ -277,7 +277,7 @@ describe("TABLE", () => {
   test("a place in the store names what a session, a run or another thing is of by its id", () => {
     expect(formats.map(({ place }) => shownPlace(place)).filter((place) => !place.startsWith("protected-store:"))).toEqual([
       "state-folder:runs/<run>/<document>/document.md", "state-folder:sessions/<session>/monitor.json", "state-folder:sessions/<session>/turn-request.json",
-      "home-store:admission/record.jsonl", "home-store:admission/cores-in-use.json", "home-store:settings.json", "home-store:sessions/<session>/processes.jsonl",
+      "home-store:admission/record.jsonl", "home-store:admission/cores-in-use.json", "home-store:admission/costs.jsonl", "home-store:settings.json", "home-store:sessions/<session>/processes.jsonl",
     ]);
     expect(formats.flatMap((format) => (format.copy === undefined ? [] : [shownPlace(format.copy)]))).toEqual(["record-folder:record.jsonl", "record-folder:continuation.md"]);
   });

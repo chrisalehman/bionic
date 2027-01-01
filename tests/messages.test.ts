@@ -1,9 +1,9 @@
 // The two tables of wordings. What they promise is the compiler's to hold, so each case is the frame of the
 // program with rules and messages planted in it, and what is read is what the compiler says and what the program then does.
 import "./preload.ts";
-import { afterAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { allRules } from "../payload/ts/domain/declared.ts";
@@ -11,10 +11,6 @@ import { wording } from "../payload/ts/messages/wording.ts";
 import { ROOT } from "../tools/ts/sandbox.ts";
 
 const PROGRAM = join(ROOT, "payload/ts");
-const made: string[] = [];
-afterAll(() => {
-  for (const path of made) rmSync(path, { recursive: true, force: true });
-});
 
 const filesOf = (folder: string): readonly string[] => readdirSync(join(PROGRAM, folder)).filter((name) => name.endsWith(".ts")).map((name) => name.slice(0, -3)).sort();
 const MODULES = filesOf("messages/rules");
@@ -26,7 +22,6 @@ const GROUPS = filesOf("messages/tell");
  */
 function plant(files: Readonly<Record<string, string>>): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "messages-")));
-  made.push(root);
   for (const path of ["core", "domain/declared.ts", "messages/wording.ts", "messages/rule.ts", "messages/message.ts"]) cpSync(join(PROGRAM, path), join(root, path), { recursive: true });
   const config = { extends: join(PROGRAM, "tsconfig.json"), compilerOptions: { typeRoots: [join(ROOT, "node_modules/@types")] }, include: ["**/*.ts"] };
   const empty = [
