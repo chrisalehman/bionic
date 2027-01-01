@@ -18,7 +18,7 @@ const entryHead = { core: { pid: 1, startedAt: at(0) }, session: OWN, call: null
 const after = (minutes: number, entry: Said): RunEntry => ({ ...entryHead, at: at(minutes * MINUTE), entry });
 const [T1, T2, T3] = [idOf("task", "T1"), idOf("task", "T2"), idOf("task", "T3")];
 const started = (task: TaskId): Said => ({ kind: "task-started", task, worktree: null });
-const landed = (task: TaskId): Said => ({ kind: "landed", task, commit: COMMIT });
+const landed = (task: TaskId): Said => ({ kind: "landed", task, commit: COMMIT, how: "queue" });
 const dropped = (task: TaskId): Said => ({ kind: "task-dropped", task, reason: "not needed", direction: null });
 
 // ---- the time agents were at work

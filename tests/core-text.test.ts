@@ -9,6 +9,7 @@ import { maskCommand, type MaskedText, maskPage } from "../payload/ts/core/mask.
 import { type Digest, digestOf, digestOfValue } from "../payload/ts/core/text/digest.ts";
 import { type Json, jsonFile, jsonLine } from "../payload/ts/core/text/json.ts";
 import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
+import { counted } from "../payload/ts/core/text/count.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
 import { climbs, nameIn } from "../payload/ts/core/text/paths.ts";
@@ -481,6 +482,15 @@ describe("BLANK", () => {
 
   test("a line feed, and a blank that does not break, stay in a line that is trimmed and say nothing by themselves", () => {
     expect(["\n", "\u00a0"].map((words) => [trimmed(words), isBlank(words)])).toEqual([["\n", true], ["\u00a0", true]]);
+  });
+});
+
+// ---- a number with its word
+
+describe("COUNTED", () => {
+  test("one thing has its own word, and none and several share the other, which is the first with an s where it is not given", () => {
+    expect([0, 1, 2].map((number) => counted(number, "file"))).toEqual(["0 files", "1 file", "2 files"]);
+    expect([0, 1, 2].map((number) => counted(number, "sentence is", "sentences are"))).toEqual(["0 sentences are", "1 sentence is", "2 sentences are"]);
   });
 });
 

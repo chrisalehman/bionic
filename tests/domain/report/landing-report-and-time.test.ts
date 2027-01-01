@@ -6,7 +6,6 @@ import { maskCommand } from "../../../payload/ts/core/mask.ts";
 import { allRules } from "../../../payload/ts/domain/declared.ts";
 import type { AgentEntry } from "../../../payload/ts/domain/agents/types.ts";
 import { type MadeTestRun, shownFailure, testRunsOf } from "../../../payload/ts/domain/evidence/test-runs.ts";
-import { landingByHandLeavesItsReason } from "../../../payload/ts/domain/landing/by-hand.ts";
 import { PLAN, RELEASE } from "../../../payload/ts/domain/plan/steps.ts";
 import { actsByHand, actsByHandAreTold, landingByHandIsTold, landingChecksAreTold, landingIsTold, landingReport, landingReportOf, landingsAreTold, landingTimesAreTold } from "../../../payload/ts/domain/report/landings.ts";
 import { figuresAreNotRecorded } from "../../../payload/ts/domain/report/not-recorded.ts";
@@ -31,8 +30,8 @@ const { rule, tried } = ruleCases();
 // ---- what the cases are made of
 
 type Entry = RunEntry["entry"];
-/** An entry of the run's record, so many minutes after it began. */
-type Line = readonly [minute: number, entry: Entry];
+/** An entry of the run's record, so many minutes after it began, and the tool call that added it. */
+type Line = readonly [minute: number, entry: Entry, call?: string];
 const minute = (minutes: number) => at(minutes * 60);
 const run = idOf("run", "payments");
 const session = idOf("session", "s-1");
@@ -47,14 +46,14 @@ const [T1, T2, T3, T4, T5] = [taskOf("T1"), taskOf("T2"), taskOf("T3"), taskOf("
 type Task = typeof T1;
 
 function recorded(...lines: readonly Line[]): RecordedRun {
-  const entries: readonly RunEntry[] = lines.map(([minutes, entry]) => ({ ...HEAD, at: minute(minutes), entry }));
+  const entries: readonly RunEntry[] = lines.map(([minutes, entry, call]) => ({ ...HEAD, at: minute(minutes), call: call === undefined ? null : idOf("tool-call", call), entry }));
   const begun = { at: at(0), core: HEAD.core, session, bionic: "3.0.0", plan: "/shop/plan.md", project: "/shop", recordFolder: "/shop/record", beginsAgain: false };
   return { entries, state: stateOf({ run, begun, entries, replyUses: new Map() }) };
 }
 const started = (task: Task, worktree: string | null = `tree-${task}`): Entry => ({ kind: "task-started", task, worktree: worktree === null ? null : idOf("worktree", worktree) });
 const ready = (task: Task): Entry => ({ kind: "task-ready", task, commit: A });
-const prepared = (task: Task, commit: Commit): Entry => ({ kind: "landing-prepared", task, commit, base: A });
-const landed = (task: Task, commit: Commit): Entry => ({ kind: "landed", task, commit });
+const prepared = (task: Task, commit: Commit): Entry => ({ kind: "landing-prepared", task, commit, base: A, how: "queue" });
+const landed = (task: Task, commit: Commit, how: "queue" | "by-hand" = "queue"): Entry => ({ kind: "landed", task, commit, how });
 const returned = (task: Task, reason: string): Entry => ({ kind: "landing-returned", task, reason });
 const dropped = (task: Task): Entry => ({ kind: "task-dropped", task, reason: "not wanted", direction: null });
 const approved = (of: string, early = false): Entry => ({ kind: "approval-given", of, documents: [], commit: null, early, direction: PROMPT });
@@ -65,13 +64,6 @@ const over = (how: "finished" | "abandoned" = "finished"): Entry => ({ kind: "ru
 const halt: Entry = { kind: "halt-given", words: "stop", direction: PROMPT };
 const haltEnded: Entry = { kind: "halt-ended", direction: PROMPT };
 const byHand = (action: string): Entry => ({ kind: "manual-action", action, reason: "no tool does it" });
-
-/** What the tool for a landing by hand leaves beside the landing. */
-function handLanding(task: Task): Entry {
-  const left = landingByHandLeavesItsReason.decide({ landed: { kind: "landed", task, commit: B }, why: "its agent is gone" });
-  if (left === null) throw new Error("a landing by hand leaves nothing");
-  return left;
-}
 
 let calls = 0;
 function agentOf(from: number, other: Partial<AgentEntry> = {}): AgentEntry {
@@ -136,7 +128,7 @@ const STORY: readonly Line[] = [
   [1, approved(PLAN)], [2, started(T1)], [2, started(T2)], [3, started(T3)], [3, started(T4, null)], [4, started(T5)],
   [10, ready(T1)], [11, ready(T2)], [12, prepared(T1, B)], [16, landed(T1, B)],
   [17, prepared(T2, C)], [20, returned(T2, "a test failed")], [30, ready(T2)], [31, prepared(T2, D)], [33, landed(T2, D)],
-  [40, landed(T3, E)], [41, landed(T4, E)], [42, ready(T5)], [43, returned(T5, "a conflict")],
+  [40, landed(T3, E, "by-hand")], [41, landed(T4, E)], [42, ready(T5)], [43, returned(T5, "a conflict")],
 ];
 const NO_CHECKS = { passed: 0, failed: 0, nothing: 0, passedAfterFailing: 0 };
 const ofStory = (other: Partial<Parameters<typeof landingReportOf>[0]> = {}) => landingReportOf({ run: recorded(...STORY), made: [], until: null, among: null, ...other });
@@ -172,16 +164,13 @@ describe("landing-report", () => {
     expect(only([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [5, ready(T1)], [7, landed(T1, B)])).toMatchObject([{ how: "queue", parts: minutesOf(1, 4, 0) }]);
     expect(only([1, started(T1)], [2, ready(T1)], [4, started(T1)], [9, ready(T1)], [10, prepared(T1, B)], [11, landed(T1, B)])).toMatchObject([{ parts: minutesOf(3, 1, 5), returned: 0 }]);
   });
-  test("calls a landing by hand where the commit is not the one that waited to land", () => {
-    expect(only([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [4, landed(T1, C)])).toMatchObject([{ how: "by-hand", minutes: null }]);
-    expect(only([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [4, returned(T1, "red")], [5, landed(T1, B)])).toMatchObject([{ how: "by-hand" }]);
-    expect(only([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [4, started(T1)], [5, landed(T1, B)])).toMatchObject([{ how: "by-hand" }]);
+  test("takes the way of a landing from its entry alone, whatever was prepared for it and whatever was declared", () => {
+    const before: readonly Line[] = [[1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)]];
+    expect(only(...before, [4, landed(T1, B, "by-hand")])).toMatchObject([{ how: "by-hand", minutes: null, parts: null }]);
+    expect(only(...before, [4, landed(T1, B)], [4, byHand("land T1"), "declared"])).toMatchObject([{ how: "queue", minutes: 2, parts: minutesOf(1, 1, 0) }]);
   });
-  test("calls a landing by hand that the tool made, which prepares it as any other and leaves its reason", () => {
-    const lines: readonly Line[] = [[1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], [4, landed(T1, B)]];
-    expect(only(...lines, [4, handLanding(T1)])).toMatchObject([{ how: "by-hand", minutes: null, parts: null }]);
-    expect(only(...lines, [4, handLanding(T2)])).toMatchObject([{ how: "queue", minutes: 2 }]);
-    expect(landingReportOf({ run: recorded(...lines, [5, handLanding(T1)]), made: [], until: minute(4), among: [T1] }).tasks).toMatchObject([{ how: "by-hand" }]);
+  test("gives no time to a landing of a task that was never said ready", () => {
+    expect(only([1, started(T1)], [4, landed(T1, B)])).toMatchObject([{ how: "queue", minutes: null, parts: null }]);
   });
   test("takes a task that landed with nothing started for it for one that changes no file, since no other lands so", () => {
     expect(only([4, landed(T1, C)])).toMatchObject([{ how: "no-files", minutes: null }]);
@@ -194,6 +183,13 @@ describe("landing-report", () => {
     expect(ofStory({ made }).checks).toEqual({ passed: 2, failed: 1, nothing: 1, passedAfterFailing: 1 });
     expect(ofStory({ made: [testRun(12, 13, B, "passed"), testRun(13, 15, B, "failed")] }).checks).toEqual({ passed: 1, failed: 1, nothing: 0, passedAfterFailing: 0 });
   });
+  test("counts no run of tests on a commit that still waits, once the moment it is asked up to is past or the run was closed", () => {
+    const made = [testRun(4, 5, B, "failed"), testRun(20, 21, B, "passed")];
+    const checks = (until: number | null, ...more: readonly Line[]) =>
+      landingReportOf({ run: recorded([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], ...more), made, until: until === null ? null : minute(until), among: null }).checks;
+    expect(checks(null)).toEqual({ passed: 1, failed: 1, nothing: 0, passedAfterFailing: 1 });
+    for (const cut of [checks(10), checks(null, [10, over("abandoned")])]) expect(cut).toEqual({ passed: 0, failed: 1, nothing: 0, passedAfterFailing: 0 });
+  });
 });
 
 rule(landingsAreTold, wordings["landings-are-told"],
@@ -205,7 +201,7 @@ rule(landingsAreTold, wordings["landings-are-told"],
 const TIMES = { median: 14, threeQuarters: 18, slowest: 22, slowestTask: "T2", queued: 4.5, checked: 4.5, reworked: 5 };
 rule(landingTimesAreTold, wordings["landing-times-are-told"],
   [["how long the landings through the queue took, and in what", ONE, TIMES, ["14.0 min", "18.0 min", "22.0 min (T2)", "4.5 min", "5.0 min"]]],
-  [["landings by hand alone", landingReportOf({ run: recorded([2, started(T3)], [9, landed(T3, E)]), made: [], until: null, among: null })]]);
+  [["landings by hand alone", landingReportOf({ run: recorded([2, started(T3)], [9, landed(T3, E, "by-hand")]), made: [], until: null, among: null })]]);
 rule(landingChecksAreTold, wordings["landing-checks-are-told"],
   [["what the tests of the landings showed", { ...ONE, checks: { passed: 5, failed: 2, nothing: 1, passedAfterFailing: 1 } }, { passed: 5, failed: 2, nothing: 1, passedAfterFailing: 1 }, ["5 passed", "2 failed", "1 showed nothing", "1 commit passed after"]]],
   [["landings for which no test was run", ONE]]);
@@ -225,9 +221,9 @@ rule(landingByHandIsTold, wordings["landing-by-hand-is-told"],
 
 const ACTS = recorded(
   [1, approved(PLAN)], [2, byHand("a tag was pushed")], [3, { kind: "waiver-given", of: "AC-1.1", commit: A, reason: "not now", direction: PROMPT }], [4, halt], [5, haltEnded],
-  [6, { kind: "override-given", key: { rules: ["no-push"], action: { kind: "shell-command", digest: APPROVED }, facts: APPROVED }, commit: A, direction: PROMPT }], [7, started(T3)], [8, landed(T3, E)], [9, byHand("the port was freed")],
+  [6, { kind: "override-given", key: { rules: ["no-push"], action: { kind: "shell-command", digest: APPROVED }, facts: APPROVED }, commit: A, direction: PROMPT }], [7, started(T3)], [8, landed(T3, E, "by-hand")], [9, byHand("the port was freed")],
   [10, started(T1)], [11, ready(T1)], [12, prepared(T1, B)], [13, landed(T1, B)], [14, landed(T4, C)],
-  [15, started(T2)], [16, ready(T2)], [17, prepared(T2, D)], [18, landed(T2, D)], [18, handLanding(T2)],
+  [15, started(T2)], [16, ready(T2)], [17, prepared(T2, D)], [18, landed(T2, D, "by-hand"), "by-hand-T2"], [18, byHand("its agent is gone"), "by-hand-T2"],
 );
 const HELPED = agentOf(2, { moreTime: [{ at: minute(6), agentCall: idOf("tool-call", "x"), minutes: 30, reason: "slow" }], takenOver: [{ at: minute(7), by: session, agentCall: idOf("tool-call", "x"), from: session, reason: null }] });
 const handed = (since: number | null, until: number | null) => actsByHand.decide({ run: ACTS, agents: [HELPED], since: since === null ? null : minute(since), until: until === null ? null : minute(until) });
@@ -238,6 +234,22 @@ describe("acts-by-hand", () => {
   test("counts what came after a moment, and what came up to another", () => {
     expect(handed(6, null)).toEqual({ ...ALL_ACTS, overrides: 0, waivers: 0, halts: 0, moreTime: 0, others: ["the port was freed: no tool does it"] });
     expect(handed(2, 6)).toEqual({ ...ALL_ACTS, landings: 0, takenOver: 0, others: [] });
+  });
+  const actsOf = (...lines: readonly Line[]) => {
+    const { landings, others } = actsByHand.decide({ run: recorded([1, started(T1)], [2, ready(T1)], [3, prepared(T1, B)], ...lines), agents: [], since: null, until: null });
+    return { landings, others: others.length };
+  };
+  test("counts a landing by hand and the reason the same call left as one act", () => {
+    expect(actsOf([4, landed(T1, B, "by-hand"), "one"], [4, byHand("its agent is gone"), "one"])).toEqual({ landings: 1, others: 0 });
+  });
+  test("counts as an act of its own what another call declared, by whatever words, and leaves the landing its way", () => {
+    expect(actsOf([4, landed(T1, B), "one"], [5, byHand("land T1"), "two"])).toEqual({ landings: 0, others: 1 });
+    expect(actsOf([4, landed(T1, B, "by-hand"), "one"], [5, byHand("land T1"), "two"])).toEqual({ landings: 1, others: 1 });
+    expect(actsOf([4, landed(T1, B, "by-hand")], [5, byHand("land T1")])).toEqual({ landings: 1, others: 1 });
+  });
+  test("counts what was declared beside a landing that is none by hand, as where the task changes no file", () => {
+    expect(actsOf([4, landed(T1, B), "one"], [4, byHand("a port was freed"), "one"])).toEqual({ landings: 0, others: 1 });
+    expect(actsOf([4, landed(T4, B, "by-hand"), "one"], [4, byHand("its record was there"), "one"])).toEqual({ landings: 0, others: 1 });
   });
 });
 rule(actsByHandAreTold, wordings["acts-by-hand-are-told"],
@@ -261,8 +273,8 @@ const APPROVAL: Line = [1, approved(PLAN)];
 test("account-of-the-time: a run of which nothing was recorded has no figure", () => {
   tried.add("account-of-the-time");
   expect(PLAIN).toEqual({
-    began: at(0), approved: null, until: minute(121), ended: null, agents: [], waitingForPrincipal: 0, waitingForRoom: null, halted: 0, halts: 0, madeReady: 0, returns: [], review: null, fullTestRuns: { passed: 0, failed: 0, seconds: 0 },
-    tasks: { landed: 0, workedSeconds: 0, plannedMinutes: 0 }, questionsAnswered: 0, decisions: { asRecommended: 0, otherwise: 0, byTheOrchestrator: 0 }, actionsTold: [], turnEnds: { all: 0, late: 0 },
+    began: at(0), approved: null, until: minute(121), ended: null, agents: [], questions: null, waitingForRoom: null, halted: 0, halts: 0, madeReady: 0, returns: [], review: null, fullTestRuns: { passed: 0, failed: 0, seconds: 0 },
+    tasks: { landed: 0, workedSeconds: 0, plannedMinutes: 0 }, decisions: { asRecommended: 0, otherwise: 0, byTheOrchestrator: 0 }, actionsTold: [], turnEnds: { all: 0, late: 0 },
   });
 });
 rule(lengthOfTheRunIsTold, wordings["length-of-the-run-is-told"],
@@ -341,17 +353,44 @@ rule(lateAnswersAreTold, wordings["late-answers-are-told"],
     ["that none did", ends(inSession(2, { kind: "turn-ended", turn: 1 })), { late: 0, ended: 1 }, ["1 turn ", "0 of them"]]],
   [["a run in which no turn ended", ends()], ["turns after the run's end", ends(inSession(101, { kind: "turn-ended", turn: 9 }))]]);
 
+test("the account of a closed run is the same at every later reading, whatever went on after its end", () => {
+  const before: readonly Line[] = [...ASKED, [71, started(T1)], [72, started(T2)], [73, halt], [74, REVIEWED], [75, put("D1", "a")], [76, landed(T2, C)]];
+  const WORKER = agentOf(5);
+  const closedRun = (now: number, after: readonly Line[] = [], agents: readonly AgentEntry[] = [], made: readonly MadeTestRun[] = []) =>
+    accounted([...before, [80, over()], ...after], { now: minute(now), agents: [WORKER, ...agents], fullTestRuns: { named: NAMED, made: [testRun(20, 30, A, "passed"), ...made] } });
+  const first = closedRun(81);
+  expect(first).toMatchObject({ until: minute(80), halted: 420, questions: { put: 4, answered: 2, waitedSeconds: 2400, openSeconds: 3000 }, fullTestRuns: { passed: 1, failed: 0, seconds: 600 } });
+  expect(closedRun(5000)).toEqual(first);
+  const AFTER: readonly Line[] = [
+    [90, closed("open")], [91, asked("late")], [92, landed(T1, B)], [93, ruled("D1", "a")], [94, told("start-task")], [95, REVIEWED], [96, haltEnded], [97, halt], [98, started(T3)], [99, ready(T3)], [100, returned(T3, "red")], [101, fix(1, T2)], [102, linked(2, T2)],
+  ];
+  for (const line of AFTER) expect(closedRun(5000, [line])).toEqual(first);
+  expect(closedRun(5000, AFTER)).toEqual(first);
+  expect(closedRun(5000, [], [agentOf(95)])).toEqual(first);
+  expect(closedRun(5000, [], [], [testRun(70, 90, B, "passed"), testRun(85, 95, B, "failed")])).toEqual(first);
+});
+test("a run of all the tests that was begun before the run was is none of it", () => {
+  const made = [testRun(-30, -20, A, "passed"), testRun(1, 2, A, "passed")];
+  expect(accounted([], { fullTestRuns: { named: NAMED, made } }).fullTestRuns).toEqual({ passed: 1, failed: 0, seconds: 60 });
+});
+
 // ---- the scorecard
 
 describe("scorecard-of-a-run", () => {
   tried.add("scorecard-of-a-run");
   const score = (lines: readonly Line[], agents: readonly AgentEntry[] = [], landings = ONE) =>
-    Object.fromEntries(scorecardOfARun.decide({ run: recorded(...lines), agents, landings, now: minute(121) }).map(({ figure, measured }) => [figure, measured]));
+    Object.fromEntries(scorecardOfARun.decide({ run: recorded(...lines), agents, landings, account: accounted(lines) }).map(({ figure, measured }) => [figure, measured]));
   test("counts what the principal was asked, with the time two questions were open at once counted once", () => {
     expect(score(ASKED)).toEqual({ "answers-of-the-principal": 2, "agents-after-the-release": null, "slowest-landing": 22, "wait-for-the-principal": 40, "questions-put": 4, "questions-open": 30 + 10 + 51 });
   });
   test("has no figure of the principal's where the plan is not approved", () => {
     expect(score(ASKED.filter((line) => line !== APPROVAL), [], { ...ONE, slowest: null })).toEqual({ "answers-of-the-principal": null, "agents-after-the-release": null, "slowest-landing": null, "wait-for-the-principal": null, "questions-put": null, "questions-open": null });
+  });
+  test("holds the questions of a closed run to its end, so that one still open then reads the same at each later reading", () => {
+    const lines: readonly Line[] = [...ASKED, [80, over()]];
+    const readAt = (now: number) => scorecardOfARun.decide({ run: recorded(...lines), agents: [], landings: ONE, account: accounted(lines, { now: minute(now) }) });
+    expect(readAt(90)).toContainEqual({ figure: "questions-open", measured: 30 + 10 + 10, task: null, target: null });
+    expect(readAt(5000)).toEqual(readAt(90));
   });
   const released = (...agents: readonly AgentEntry[]) => score([APPROVAL, [50, approved(RELEASE)]], agents)["agents-after-the-release"];
   test("counts the minutes from the yes to the release to the last start of an agent, a begun one as a whole", () => {
@@ -360,8 +399,12 @@ describe("scorecard-of-a-run", () => {
     expect(released(agentOf(20))).toBe(0);
     expect(released()).toBeNull();
   });
+  test("counts no agent that was started after the run was closed", () => {
+    expect(score([APPROVAL, [50, approved(RELEASE)], [60, over()]], [agentOf(55), agentOf(70)])["agents-after-the-release"]).toBe(5);
+    expect(score([APPROVAL, [50, approved(RELEASE)], [60, over()]], [agentOf(70)])["agents-after-the-release"]).toBeNull();
+  });
   test("holds each figure to its target", () => {
-    const targets = scorecardOfARun.decide({ run: recorded(APPROVAL), agents: [], landings: ONE, now: minute(121) }).map(({ figure, target }) => [figure, target]);
+    const targets = scorecardOfARun.decide({ run: recorded(APPROVAL), agents: [], landings: ONE, account: accounted([APPROVAL]) }).map(({ figure, target }) => [figure, target]);
     expect(targets).toEqual([
       ["answers-of-the-principal", { bound: "at most", figure: 1, unit: "" }], ["agents-after-the-release", { bound: "at most", figure: 0, unit: "min" }], ["slowest-landing", { bound: "under", figure: 15, unit: "min" }],
       ["wait-for-the-principal", null], ["questions-put", null], ["questions-open", null],

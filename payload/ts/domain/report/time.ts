@@ -2,7 +2,7 @@
 // for, which is handed in. What the record holds nothing of is told as not recorded and never as none.
 import type { TaskId } from "../../core/ids.ts";
 import { chooses, tells } from "../../core/rule.ts";
-import type { Timestamp } from "../../core/time.ts";
+import { secondsOf, type Timestamp } from "../../core/time.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
 import type { AgentEntry } from "../agents/types.ts";
@@ -20,19 +20,33 @@ const sum = (values: readonly number[]): number => values.reduce((all, one) => a
 // ---- spans of time between two entries
 
 /** A time from one entry to another. */
-export interface Span {
+interface Span {
   readonly from: Timestamp;
   /** Null while nothing has ended it. */
   readonly to: Timestamp | null;
 }
 /** A question that was put to the principal. */
-export interface PutQuestion extends Span {
+interface PutQuestion extends Span {
   /** Null while it is open. */
   readonly closed: "answered" | "cause-gone" | null;
 }
 
+/** How long it lasted up to a moment. What an agent did may have ended later than that. */
+const lasted = ({ from, to }: Span, until: Timestamp): number => Math.max(0, secondsFrom(from, to === null || to > until ? until : to));
+/** The seconds in which at least one of them lasted. They are in the order they began. */
+function secondsOfAny(spans: readonly Span[], until: Timestamp): number {
+  let all = 0;
+  let counted = 0;
+  for (const { from, to } of spans) {
+    const end = secondsOf(to ?? until);
+    all += Math.max(0, end - Math.max(counted, secondsOf(from)));
+    counted = Math.max(counted, end);
+  }
+  return all;
+}
+
 /** Each question put since a moment, in the order they were put. */
-export function questionsPut(counted: readonly RunEntry[], since: Timestamp): readonly PutQuestion[] {
+function questionsPut(counted: readonly RunEntry[], since: Timestamp): readonly PutQuestion[] {
   const put = new Map<string, PutQuestion>();
   for (const { at, entry } of counted) {
     if (entry.kind === "open-question-asked") put.set(entry.question, { from: at, to: null, closed: null });
@@ -40,6 +54,13 @@ export function questionsPut(counted: readonly RunEntry[], since: Timestamp): re
     if (entry.kind === "open-question-closed" && open !== undefined) put.set(entry.question, { ...open, to: at, closed: entry.how });
   }
   return [...put.values()].filter(({ from }) => from > since);
+}
+
+function questionsOf(counted: readonly RunEntry[], since: Timestamp | null, until: Timestamp): TimeAccount["questions"] {
+  if (since === null) return null;
+  const put = questionsPut(counted, since);
+  const answered = put.filter(({ closed }) => closed === "answered");
+  return { put: put.length, answered: answered.length, waitedSeconds: sum(answered.map((one) => lasted(one, until))), openSeconds: secondsOfAny(put, until) };
 }
 
 /** A halt given while another stands is the same halt in other words. */
@@ -72,16 +93,16 @@ export interface AccountedRun {
 }
 
 /** From the first review to the last landing of a task that mends a cause some review found. */
-function reviewOf({ reviews: [first], resolutions, causeLinks }: RunState, landed: ReadonlyMap<TaskId, Timestamp>): TimeAccount["review"] {
+function reviewOf({ reviews: [first], resolutions, causeLinks }: Pick<RunState, "reviews" | "resolutions" | "causeLinks">, landed: ReadonlyMap<TaskId, Timestamp>): TimeAccount["review"] {
   if (first === undefined) return null;
   const mending = new Set([...resolutions.flatMap(({ resolution, task }) => (resolution === "fix" && task !== null ? [task] : [])), ...causeLinks.map(({ task }) => task)]);
   const after = [...mending].flatMap((task) => landed.get(task) ?? []).filter((at) => at > first.at);
   return { seconds: Math.max(0, ...after.map((at) => secondsFrom(first.at, at))), fixes: after.length };
 }
 
-function decisionsOf(decisions: RunState["decisions"], since: Timestamp | null): TimeAccount["decisions"] {
+function decisionsOf(decisions: RunState["decisions"], since: Timestamp | null, until: Timestamp): TimeAccount["decisions"] {
   const ruled = [...decisions.values()].flatMap(({ recommended, ruled: by }) => {
-    if (since === null || by === null || by.at <= since) return [];
+    if (since === null || by === null || by.at <= since || by.at > until) return [];
     return [by.direction === null ? "own" : by.ruling === recommended ? "recommended" : "other"];
   });
   const howMany = (how: string): number => ruled.filter((one) => one === how).length;
@@ -90,38 +111,39 @@ function decisionsOf(decisions: RunState["decisions"], since: Timestamp | null):
 
 export const accountOfTheTime = chooses({
   name: "account-of-the-time",
-  decides: "A run's time is counted from the approval of its plan to its end, or to now while it is open. What several did at once is added up, for it is their time and not the clock's.",
+  decides: "A run's time is counted from the approval of its plan to its end, or to now while it is open, and nothing after the end counts. What several did at once is added up, for it is their time and not the clock's.",
   appliesTo: "tool",
   decide: ({ run, agents, planned, fullTestRuns: { named, made }, waitsForRoom, sessions, now }: AccountedRun): TimeAccount => {
     const { state } = run;
-    const counted = countedIn(run);
-    const approved = approvedAt(counted, PLAN);
+    // A closed run may be looked back on at any time, and its figures are then those of its end.
     const until = state.closed?.at ?? now;
-    const lasted = ({ from, to }: Span): number => Math.max(0, secondsFrom(from, to === null || to > until ? until : to));
+    const inTime = <One extends { readonly at: Timestamp }>(all: readonly One[]): readonly One[] => all.filter(({ at }) => at <= until);
+    const counted = inTime(countedIn(run));
+    const approved = approvedAt(counted, PLAN);
 
-    const answered = approved === null ? [] : questionsPut(counted, approved).filter(({ closed }) => closed === "answered");
     const halts = haltsOf(counted);
-    const { madeReady, returns } = landingReportOf({ run, made: [], until: null, among: null });
+    const { madeReady, returns } = landingReportOf({ run, made: [], until, among: null });
     const worked = timeAtWork(counted);
     const landed = planned.flatMap(({ id, minutes }) => {
       const work = worked.get(id);
       return minutes === null || work === undefined || work.landedAt === null ? [] : [{ minutes, seconds: work.seconds }];
     });
     // One at a time, since the length of a run is known only beside its own result.
-    const full = made.flatMap((one) => fullTestRunsOf(named, [one]).map(({ passed, at }) => ({ passed, seconds: secondsFrom(one.run.intended.at, at) })));
-    const endsOfTurns = sessions.filter(({ at }) => at >= state.begunAt && at <= until).map(({ entry }) => entry);
+    const ofTheRun = made.filter(({ run: { intended } }) => intended.at >= state.begunAt);
+    const full = ofTheRun.flatMap((one) => inTime(fullTestRunsOf(named, [one])).map(({ passed, at }) => ({ passed, seconds: secondsFrom(one.run.intended.at, at) })));
+    const endsOfTurns = inTime(sessions).filter(({ at }) => at >= state.begunAt).map(({ entry }) => entry);
     return {
       began: state.begunAt, approved, until, ended: state.closed?.how ?? null,
-      agents: agents.flatMap(({ at, joined, state: is, task }) => (joined === null ? [] : [{ agent: joined.agent, task, seconds: lasted({ from: at, to: "at" in is ? is.at : null }) }])),
-      waitingForPrincipal: sum(answered.map(lasted)), questionsAnswered: answered.length,
+      agents: inTime(agents).flatMap(({ at, joined, state: is, task }) => (joined === null ? [] : [{ agent: joined.agent, task, seconds: lasted({ from: at, to: "at" in is ? is.at : null }, until) }])),
+      questions: questionsOf(counted, approved, until),
       waitingForRoom: waitsForRoom === null ? null : sum(waitsForRoom.map(({ seconds }) => seconds)),
-      halted: sum(halts.map(lasted)), halts: halts.length,
+      halted: sum(halts.map((one) => lasted(one, until))), halts: halts.length,
       madeReady, returns,
-      review: reviewOf(state, new Map(counted.flatMap(({ at, entry }) => (entry.kind === "landed" ? [[entry.task, at]] : [])))),
+      review: reviewOf({ reviews: inTime(state.reviews), resolutions: inTime(state.resolutions), causeLinks: inTime(state.causeLinks) }, new Map(counted.flatMap(({ at, entry }) => (entry.kind === "landed" ? [[entry.task, at]] : [])))),
       fullTestRuns: { passed: full.filter(({ passed }) => passed).length, failed: full.filter(({ passed }) => !passed).length, seconds: sum(full.map(({ seconds }) => seconds)) },
       tasks: { landed: landed.length, workedSeconds: sum(landed.map(({ seconds }) => seconds)), plannedMinutes: sum(landed.map(({ minutes }) => minutes)) },
-      decisions: decisionsOf(state.decisions, approved),
-      actionsTold: state.pendingActionsTold.map(({ action }) => action),
+      decisions: decisionsOf(state.decisions, approved, until),
+      actionsTold: inTime(state.pendingActionsTold).map(({ action }) => action),
       turnEnds: { all: endsOfTurns.filter(({ kind }) => kind === "turn-ended").length, late: endsOfTurns.filter((entry) => entry.kind === "answer-was-late" && entry.event === "turn-end").length },
     };
   },
@@ -206,8 +228,8 @@ export const questionsAnsweredAreTold = tells({
   name: "questions-answered-are-told",
   decides: "The account says how many questions the principal answered since the plan was approved, and how long those stood open.",
   appliesTo: "tool",
-  decide: ({ questionsAnswered, waitingForPrincipal }: TimeAccount): { readonly answered: number; readonly seconds: number } | null =>
-    questionsAnswered === 0 ? null : { answered: questionsAnswered, seconds: waitingForPrincipal },
+  decide: ({ questions }: TimeAccount): { readonly answered: number; readonly seconds: number } | null =>
+    questions === null || questions.answered === 0 ? null : { answered: questions.answered, seconds: questions.waitedSeconds },
 });
 
 type Ruled = { readonly ruled: number; readonly asRecommended: number; readonly otherwise: number; readonly byTheOrchestrator: number };

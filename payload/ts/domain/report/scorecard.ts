@@ -1,13 +1,12 @@
-// The scorecard of a run: the few figures its way of working is judged by, each held to its target where it has one.
+// The scorecard of a run: the few figures its way of working is judged by, each held to its target where it has one. What the landing report
+// and the account of the time worked out is read from them.
 import type { TaskId } from "../../core/ids.ts";
 import { chooses, tells } from "../../core/rule.ts";
-import { secondsOf, type Timestamp } from "../../core/time.ts";
 import type { AgentEntry } from "../agents/types.ts";
 import { type Bound, meets, type Target } from "../evidence/figures.ts";
-import { PLAN, RELEASE } from "../plan/steps.ts";
+import { RELEASE } from "../plan/steps.ts";
 import { approvedAt, countedIn, type RecordedRun, secondsFrom } from "./run-of-a-report.ts";
-import { questionsPut, type Span } from "./time.ts";
-import type { LandingReport } from "./types.ts";
+import type { LandingReport, TimeAccount } from "./types.ts";
 
 /** One figure of the scorecard. */
 export interface ScorecardFigure {
@@ -25,39 +24,25 @@ interface ScoredRun {
   /** The agents that worked for the run. */
   readonly agents: readonly Pick<AgentEntry, "at">[];
   readonly landings: Pick<LandingReport, "slowest">;
-  readonly now: Timestamp;
-}
-
-/** The seconds in which at least one of them lasted. They are in the order they began. */
-function secondsOfAny(spans: readonly Span[], now: Timestamp): number {
-  let all = 0;
-  let counted = 0;
-  for (const { from, to } of spans) {
-    const end = secondsOf(to ?? now);
-    all += Math.max(0, end - Math.max(counted, secondsOf(from)));
-    counted = Math.max(counted, end);
-  }
-  return all;
+  readonly account: Pick<TimeAccount, "questions">;
 }
 
 export const scorecardOfARun = chooses({
   name: "scorecard-of-a-run",
   decides: "Once the plan is approved a run should need one answer of the principal's at most and start no agent after the yes to its release, and each landing should take under a quarter of an hour. How long the principal takes is theirs, so it has no target.",
   appliesTo: "tool",
-  decide: ({ run, agents, landings: { slowest }, now }: ScoredRun): readonly ScorecardFigure[] => {
-    const counted = countedIn(run);
-    const [approved, released] = [approvedAt(counted, PLAN), approvedAt(counted, RELEASE)];
-    const put = approved === null ? null : questionsPut(counted, approved);
-    const answered = put?.filter(({ closed }) => closed === "answered") ?? null;
-    const afterTheRelease = released === null || agents.length === 0 ? null : Math.ceil(Math.max(0, ...agents.map(({ at }) => secondsFrom(released, at))) / 60);
-    const seconds = answered?.reduce((all, { from, to }) => all + secondsFrom(from, to ?? now), 0) ?? null;
+  decide: ({ run, agents, landings: { slowest }, account: { questions } }: ScoredRun): readonly ScorecardFigure[] => {
+    const { closed } = run.state;
+    const released = approvedAt(countedIn(run), RELEASE);
+    const starts = agents.flatMap(({ at }) => (closed === null || at <= closed.at ? [at] : []));
+    const afterTheRelease = released === null || starts.length === 0 ? null : Math.ceil(Math.max(0, ...starts.map((at) => secondsFrom(released, at))) / 60);
     return [
-      { figure: "answers-of-the-principal", measured: answered?.length ?? null, task: null, target: { bound: "at most", figure: 1, unit: "" } },
+      { figure: "answers-of-the-principal", measured: questions?.answered ?? null, task: null, target: { bound: "at most", figure: 1, unit: "" } },
       { figure: "agents-after-the-release", measured: afterTheRelease, task: null, target: { bound: "at most", figure: 0, unit: "min" } },
       { figure: "slowest-landing", measured: slowest?.minutes ?? null, task: slowest?.task ?? null, target: { bound: "under", figure: 15, unit: "min" } },
-      { figure: "wait-for-the-principal", measured: seconds === null ? null : seconds / 60, task: null, target: null },
-      { figure: "questions-put", measured: put?.length ?? null, task: null, target: null },
-      { figure: "questions-open", measured: put === null ? null : secondsOfAny(put, now) / 60, task: null, target: null },
+      { figure: "wait-for-the-principal", measured: questions === null ? null : questions.waitedSeconds / 60, task: null, target: null },
+      { figure: "questions-put", measured: questions?.put ?? null, task: null, target: null },
+      { figure: "questions-open", measured: questions === null ? null : questions.openSeconds / 60, task: null, target: null },
     ];
   },
 });

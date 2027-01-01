@@ -78,7 +78,7 @@ export type LandingChecks = {
   /** The merges that passed after they had failed with nothing changed. */
   readonly passedAfterFailing: number;
 };
-/** One task that landed. Its time is null but where it went through the queue. */
+/** One task that landed. Its time is null but where it went through the queue and was said ready before. */
 export interface TaskLanding {
   readonly task: TaskId;
   readonly at: Timestamp;
@@ -107,7 +107,17 @@ export type ActsByHand = {
   readonly others: readonly string[];
 };
 
-/** Where a run's time went, in seconds. What two agents did at once counts for each. */
+/** What was put to the principal, and how long it stood open. */
+export type QuestionsPut = {
+  readonly put: number;
+  readonly answered: number;
+  /** The time each that was answered stood open, added up. */
+  readonly waitedSeconds: number;
+  /** The time in which at least one of all that were put stood open. */
+  readonly openSeconds: number;
+};
+
+/** Where a run's time went, in seconds. What two agents did at once counts for each, and what came after the run was closed for nothing. */
 export interface TimeAccount {
   readonly began: Timestamp;
   /** When the plan was approved first. Null where it is not. */
@@ -118,9 +128,8 @@ export interface TimeAccount {
   readonly ended: "finished" | "abandoned" | null;
   /** From the start of each to its last end. */
   readonly agents: readonly { readonly agent: AgentId; readonly task: TaskId | null; readonly seconds: number }[];
-  /** The time each question stood open that the principal answered since the plan was approved. */
-  readonly waitingForPrincipal: number;
-  readonly questionsAnswered: number;
+  /** Those put to the principal since the plan was approved. Null where it is not. */
+  readonly questions: QuestionsPut | null;
   /** Null where it is not known what waited. */
   readonly waitingForRoom: number | null;
   readonly halted: number;
