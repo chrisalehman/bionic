@@ -2,38 +2,21 @@
 // runs. What it decides on is the session's record, and a record it cannot rest on lets no command through.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync } from "node:fs";
 import type { SessionEntry } from "../../payload/ts/formats/records/session-record.ts";
 import { sessionRecord } from "../../payload/ts/formats/records/session-record.ts";
-import { parseId } from "../../payload/ts/core/ids.ts";
 import { parseTimestamp } from "../../payload/ts/core/time.ts";
-import { write } from "../../payload/ts/formats/format.ts";
-import type { Called, ClaudeCode } from "../stub/claude-code.ts";
+import type { Called } from "../stub/claude-code.ts";
+import { CORE, keptAt, lineOf, recorded, SESSION } from "../support/recorded-session.ts";
 import { valueOf } from "../support/value-of.ts";
-import { session, SHIPPED, type World, world } from "../start/planted.ts";
 
-const SESSION = "5f6c0d9e-1111-4222-8333-444455556666";
 const SINCE = "2026-12-31T08:00:02Z";
-const at = (second: number) => valueOf(parseTimestamp(`2026-12-31T08:00:0${second}Z`));
-const core = { pid: 4242, startedAt: at(0) };
-const entry = (second: number, one: SessionEntry["entry"]): string =>
-  write(sessionRecord, { at: at(second), core, session: valueOf(parseId("session", SESSION)), call: null, override: null, entry: one });
+const entry = (second: number, one: SessionEntry["entry"]): string => lineOf(valueOf(parseTimestamp(`2026-12-31T08:00:0${second}Z`)), one);
 
 const ACTIVE = entry(1, { kind: "session-activated", page: "canonical-sdlc" });
 const WITHOUT_ID = entry(2, { kind: "agent-started-without-id" });
-const ANOTHER_CORE = entry(3, { kind: "core-started", bionic: "3.0.0", harness: "2.1.358", startedBy: { process: core, program: "claude" } });
+const ANOTHER_CORE = entry(3, { kind: "core-started", bionic: "3.0.0", harness: "2.1.358", startedBy: { process: CORE, program: "claude" } });
 
-/** A session of this project whose record holds these lines, of this session or of another. */
-function recorded(lines: readonly string[], of = SESSION): { readonly one: World; readonly claude: ClaudeCode } {
-  const one = world();
-  const folder = join(one.git, "bionic-3/sessions", of);
-  if (lines.length > 0) {
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
-    for (const line of lines) appendFileSync(join(folder, "record.jsonl"), `\n${line}`);
-  }
-  return { one, claude: session(SHIPPED, { session: SESSION }, one) };
-}
 /** Whether a command ran, and what was said of it. */
 const told = ({ ran, before: { decision, reasons, context, notices } }: Called): readonly unknown[] => [ran, decision, reasons, context, notices];
 const PASSED = [true, "none", [], [], []];
@@ -90,8 +73,7 @@ describe("SHELL", () => {
   test("no command runs where the session's record cannot be read, and the next command is answered again", async () => {
     const { one, claude } = recorded([]);
     await using open = claude;
-    const record = join(one.git, "bionic-3/sessions", SESSION, "record.jsonl");
-    mkdirSync(record, { recursive: true });
+    mkdirSync(keptAt(one, sessionRecord.place, { session: SESSION }), { recursive: true });
     expect((await open.call("Bash", COMMAND)).ran).toBe(false);
     expect(told(await open.call("Read", { file_path: "/work/a" }))).toEqual(PASSED);
     expect(open.printed()).toBe("");
