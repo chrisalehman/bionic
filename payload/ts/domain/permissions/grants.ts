@@ -1,7 +1,7 @@
 // What a session may write and delete without the principal being asked, and which files an action it asks a permission for would touch.
-import type { RawText } from "../../core/calls.ts";
+import type { Requested } from "../../core/calls.ts";
 import { maskCommand } from "../../core/mask.ts";
-import { climbs, isRooted, pathIn } from "../../core/text/paths.ts";
+import { climbs, isRooted, isUnder, pathIn } from "../../core/text/paths.ts";
 import type { FileAccess, FileDoubt, FilesTouched } from "../shell-command/types.ts";
 import type { Grant } from "./types.ts";
 
@@ -14,7 +14,7 @@ export type Asker =
   | { readonly is: "session" }
   | { readonly is: "writing-agent"; readonly worktree: string }
   /** The report is the file its brief names. Null where it names none, or a folder. */
-  | { readonly is: "reading-agent"; readonly report: string | null };
+  | { readonly is: "read-only-agent"; readonly report: string | null };
 
 /** The places a grant is made of. Each is where it really lies, and one that was not found is left out: a grant only ever narrows by it. */
 export interface GrantPlaces {
@@ -26,8 +26,6 @@ export interface GrantPlaces {
   readonly run: readonly string[];
 }
 
-/** Whether a path lies under a folder. Both are whole paths, and a folder does not lie under itself. */
-export const isUnder = (folder: string, path: string): boolean => path !== folder && path.startsWith(folder === "/" ? folder : `${folder}/`);
 /** What may be a place of a grant: a whole path that does not go up, and not all there is. */
 const placesIn = (paths: readonly (string | null)[]): readonly string[] =>
   [...new Set(paths.flatMap((path) => (path !== null && isRooted(path) && !climbs(path) ? [pathIn("/", path)] : [])))].filter((path) => path !== "/");
@@ -45,7 +43,7 @@ export function grantOf(asker: Asker, { scratch, record, run }: GrantPlaces): Gr
       const own = placesIn([...scratch, asker.worktree]);
       return { write: placesIn([...own, record]), delete: own };
     }
-    case "reading-agent": {
+    case "read-only-agent": {
       const around = placesIn([...scratch, record]);
       const report = placesIn([asker.report]).filter((file) => around.some((folder) => isUnder(folder, file)));
       return { write: [...passing, ...report], delete: passing };
@@ -54,12 +52,6 @@ export function grantOf(asker: Asker, { scratch, record, run }: GrantPlaces): Gr
 }
 
 // ---- the files of a request
-
-/** An action Claude Code asks a permission for. */
-export type RequestedAction =
-  | { readonly of: "shell-command"; readonly command: RawText; readonly files: FilesTouched }
-  | { readonly of: "file-write" | "file-read"; readonly path: string }
-  | { readonly of: "other"; readonly tool: string };
 
 /** A part of an action of which nobody can say what it writes or deletes. */
 export interface NotKnown {
@@ -80,17 +72,27 @@ const MOST_FILES = 200;
 const SHOWN = 200;
 const shownPart = (words: string): string => maskCommand({ raw: words }).slice(0, SHOWN);
 
-/** The files an action would touch, as it names them, and what nobody can say of it. */
-export function requestedFiles(request: RequestedAction): RequestedFiles {
-  const unknown = (why: NotKnown["why"], part = ""): RequestedFiles => ({ accesses: [], notKnown: [{ why, part }] });
+const unknown = (why: NotKnown["why"], part = ""): RequestedFiles => ({ accesses: [], notKnown: [{ why, part }] });
+const ofOne = (access: FileAccess["access"], path: string): RequestedFiles => (path === "" ? unknown("no-file") : { accesses: [{ access, path, whole: false }], notKnown: [] });
+/**
+ * The files an action would touch, as it names them, and what nobody can say of it. `files` are those its command names, and null where
+ * it is no command or nobody read it: one that is too long need not be read.
+ */
+export function requestedFiles(request: Requested, files: FilesTouched | null): RequestedFiles {
   switch (request.of) {
     case "other": return unknown("tool-not-known", request.tool);
-    case "file-write":
-    case "file-read": return request.path === "" ? unknown("no-file") : { accesses: [{ access: request.of === "file-write" ? "write" : "read", path: request.path, whole: false }], notKnown: [] };
-    case "shell-command": {
-      const { command: { raw }, files: { accesses, doubts } } = request;
+    case "bionic-tool": return unknown("tool-not-known", request.call.tool);
+    case "question": return unknown("tool-not-known", request.of);
+    case "file-read": return ofOne("read", request.path);
+    case "call": {
+      const { call } = request;
+      if (call.kind === "file-write") return ofOne("write", call.path);
+      if (call.kind !== "shell-command") return unknown("tool-not-known", call.kind);
+      const { command: { raw } } = call;
       if (raw === "") return unknown("no-command");
       if (raw.length > LONGEST_COMMAND) return unknown("command-too-long", shownPart(raw.slice(0, SHOWN)));
+      if (files === null) return unknown("not-understood", shownPart(raw));
+      const { accesses, doubts } = files;
       if (accesses.length + doubts.length > MOST_FILES) return unknown("too-many-files", shownPart(raw));
       return { accesses, notKnown: doubts.map(({ why, from, to }) => ({ why, part: shownPart(raw.slice(from, to)) })) };
     }

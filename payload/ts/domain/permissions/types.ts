@@ -73,3 +73,15 @@ export type Caller =
 
 /** Who may call a tool. The last lets an agent call it for its own task, worktree or entry and for no other. */
 export type MayCall = "anyone" | "orchestrator" | "orchestrator-or-own-agent";
+
+/** What the line of a tool says of who may call it. */
+export interface ForWhom {
+  readonly mayCall: MayCall;
+  /**
+   * It adds to a run, which another session than the one that directs it may not do. Null where no other session may call it at all,
+   * so that nothing hangs on it.
+   */
+  readonly writesToRun: boolean | null;
+  /** The kinds of entry it puts the principal's direction into. */
+  readonly directed: readonly string[];
+}

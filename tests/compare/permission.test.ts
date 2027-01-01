@@ -4,9 +4,10 @@
 // that makes it, and how many requests show that cause is counted here, so that one more or one fewer is a failure.
 import "../preload.ts";
 import { expect, test } from "bun:test";
+import type { Requested } from "../../payload/ts/core/calls.ts";
 import type { Word } from "../../payload/ts/core/command-words.ts";
 import { actionsNamed, actionsOf } from "../../payload/ts/domain/permissions/actions.ts";
-import { type Asker, grantOf, type GrantPlaces, type RequestedAction, requestedFiles } from "../../payload/ts/domain/permissions/grants.ts";
+import { type Asker, grantOf, type GrantPlaces, requestedFiles } from "../../payload/ts/domain/permissions/grants.ts";
 import {
   type Asking, eachFileLiesInTheGrant, noGrantForBionicsOwnFiles, noGrantForPlaceNotFound, noGrantForSharedFolders, noGrantForWhatIsNotKnown, permissionRequestIsAnsweredBy, reservedActionIsNotGranted,
 } from "../../payload/ts/domain/permissions/requests.ts";
@@ -27,7 +28,7 @@ const PLAN = `${PROJECT}/.bionic/docs/plans/wave-01.plan.md`;
 const REPORT = `${RECORD}/T1.md`;
 const CHECKOUT = `${PROJECT}/.worktrees/24-01`;
 const PLACES: GrantPlaces = { scratch: [SCRATCH], record: RECORD, run: [CHECKOUT, TREE, PLAN] };
-const ASKERS = { lead: { is: "orchestrator" }, unbound: { is: "session" }, writer: { is: "writing-agent", worktree: TREE }, reader: { is: "reading-agent", report: REPORT } } as const satisfies Readonly<Record<string, Asker>>;
+const ASKERS = { lead: { is: "orchestrator" }, unbound: { is: "session" }, writer: { is: "writing-agent", worktree: TREE }, reader: { is: "read-only-agent", report: REPORT } } as const satisfies Readonly<Record<string, Asker>>;
 const CLASSES = ["lead", "unbound", "writer", "reader"] as const;
 
 // ---- the requests
@@ -108,10 +109,11 @@ function shellSays(line: string): string {
 
 /** Where a path really lies, in a project without a link: where it says, unless it goes up or nobody knows where it starts. */
 const lies = (path: string): string | null => (path.startsWith("/") && !/(?:^|\/)\.\.(?:\/|$)/.test(path) ? path.replace(/(?<=.)\/+$/, "") : null);
+const typed = (raw: string): Requested => ({ of: "call", call: { kind: "shell-command", command: { raw }, background: false, timeLimitMs: null } });
 const runOf = (raw: string): CommandsRun => commandsRun(readCommand({ raw }), { folder: TREE, variables: { HOME: AT_HOME } });
 
-function answerOf(asker: Asker, request: RequestedAction, command: CommandsRun | null, places: GrantPlaces): string {
-  const { accesses, notKnown } = requestedFiles(request);
+function answerOf(asker: Asker, request: Requested, command: CommandsRun | null, places: GrantPlaces): string {
+  const { accesses, notKnown } = requestedFiles(request, command === null ? null : filesTouched(command));
   const touched = accesses.map((one) => ({ ...one, lies: lies(one.path) }));
   const asking: Asking = { asker, grant: grantOf(asker, places), command, touched, notKnown, home: AT_HOME, project: PROJECT, own: [`${PROJECT}/.bionic/tmp/state`], shared: [`${PROJECT}/.bionic`, `${PROJECT}/.worktrees`] };
   const reserved = reservedActionIsNotGranted.decide(asking);
@@ -126,7 +128,7 @@ function answerOf(asker: Asker, request: RequestedAction, command: CommandsRun |
 }
 function ours(raw: string, places = PLACES): readonly string[] {
   const command = runOf(raw);
-  const request = { of: "shell-command", command: { raw }, files: filesTouched(command) } as const;
+  const request = typed(raw);
   return CLASSES.map((name) => answerOf(ASKERS[name], request, command, places));
 }
 
@@ -194,19 +196,20 @@ const ASK_HOOK = `
   answer="$(CLAUDE_PROJECT_DIR="$PWD" CLAUDE_CODE_SESSION_ID=5e551011-2222-3333-4444-555555555555 bash "$SHELL_TREE/hooks/permission-answer.sh" <<< "$request" 2>/dev/null)"
   [ -z "$answer" ] || jq -r .hookSpecificOutput.decision.behavior <<< "$answer"`;
 
-const TOOLS: Readonly<Record<string, RequestedAction["of"]>> = { Bash: "shell-command", Write: "file-write", Edit: "file-write", NotebookEdit: "file-write", Read: "file-read" };
+const TOOLS: Readonly<Record<string, "shell-command" | "file-write" | "file-read" | "question">> = { Bash: "shell-command", Write: "file-write", Edit: "file-write", NotebookEdit: "file-write", Read: "file-read", AskUserQuestion: "question", ExitPlanMode: "question" };
 function answerTo({ tool, given, mode = "bypassPermissions", isActive = true, isOff = false, changes = false }: Request): string {
   const root = "/here";
   const of = TOOLS[tool] ?? "other";
   const text = (Object.values(given)[0] ?? "").replaceAll(HERE, root);
   const run = of === "shell-command" ? commandsRun(readCommand({ raw: text }), { folder: root, variables: { HOME: AT_HOME } }) : null;
-  const request: RequestedAction = run !== null ? { of: "shell-command", command: { raw: text }, files: filesTouched(run) } : of === "file-write" || of === "file-read" ? { of, path: text } : { of: "other", tool };
-  const { accesses, notKnown } = requestedFiles(request);
+  const files = run === null ? null : filesTouched(run);
+  const request: Requested = of === "shell-command" ? typed(text) : of === "file-write" ? { of: "call", call: { kind: of, path: text, change: { how: "notebook-cell" } } } : of === "file-read" ? { of, path: text } : of === "question" ? { of } : { of, tool };
+  const { accesses, notKnown } = requestedFiles(request, files);
   const changesSettings = (run !== null || changes) && accesses.some(({ access, path }) => access !== "read" && path === `${root}/.bionic/config.yaml`);
   const named = run === null ? null : actionsNamed({ text: { raw: text }, run, files: filesTouched(run) }, []);
   const place = { branch: "feature", branches: new Set(["feature", "main"]), tags: new Set<string>(), settings: [] };
   const answers = permissionRequestIsAnsweredBy.decide({
-    isActive, isOn: !isOff, permission: mode === "bypassPermissions" ? "never-asked" : mode === "auto" ? "judged" : "asked", requested: tool === "AskUserQuestion" || tool === "ExitPlanMode" ? "a-question" : "a-call",
+    isActive, isOn: !isOff, permission: mode === "bypassPermissions" ? "never-asked" : mode === "auto" ? "judged" : "asked", requested: request.of,
     actions: named === null ? [] : actionsOf(named, { places: named.pushes.map(() => place), integrationBranch: null, changesSettings }), unread: named?.unread ?? null, changesSettings, standing: null, isAgent: false,
   });
   if (answers !== "the-grant") return "";

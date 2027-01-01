@@ -3,7 +3,7 @@
 import { isCovered } from "../../core/mask.ts";
 import { chooses, refuses } from "../../core/rule.ts";
 import { endNumber } from "../../core/text/numbers.ts";
-import type { ChangeResult } from "../../formats/change.ts";
+import { type ChangeResult, notKept } from "../../formats/change.ts";
 import type { CommandsRun } from "../shell-command/types.ts";
 import { ACTION_TABLE, type FoundAction } from "./actions.ts";
 import type { Hidden, ProjectAction } from "./hidden-actions.ts";
@@ -60,8 +60,10 @@ export const permittedActionIsRecordedFirst = refuses({
   name: "permitted-action-is-recorded-first",
   decides: "An action that goes on by a permission given beforehand is recorded before it runs. Where it cannot be, it does not run.",
   appliesTo: "shell-command", override: "never", measuredAfresh: [],
-  decide: ({ permission, change }: { readonly permission: StandingPermission | null; readonly change: ChangeResult | null }): NotRecorded | null =>
-    permission === null || change === null || change.gave === "done" ? null : { permission: permission.permission, fault: change.gave === "failed" ? change.why : "" },
+  decide: ({ permission, change }: { readonly permission: StandingPermission | null; readonly change: ChangeResult | null }): NotRecorded | null => {
+    const fault = change === null ? null : notKept(change);
+    return permission === null || fault === null ? null : { permission: permission.permission, fault };
+  },
 });
 
 // ---- what may be permitted

@@ -2,14 +2,17 @@
 // override. What the shell answers to the same request is in tests/compare/permission.test.ts.
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
+import type { Requested } from "../../../payload/ts/core/calls.ts";
 import { consult } from "../../../payload/ts/core/consult.ts";
 import { type FactsShape, refuses } from "../../../payload/ts/core/rule.ts";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
+import { isUnder } from "../../../payload/ts/core/text/paths.ts";
 import { parseId } from "../../../payload/ts/core/ids.ts";
 import { isCovered, maskCommand } from "../../../payload/ts/core/mask.ts";
 import { type ActionsNamed, actionsNamed, actionsOf, type FoundAction, projectActions } from "../../../payload/ts/domain/permissions/actions.ts";
+import type { AgentEntry } from "../../../payload/ts/domain/agents/types.ts";
 import { callerRules, toolIsForItsCaller } from "../../../payload/ts/domain/permissions/callers.ts";
-import { type Asker, type GrantPlaces, grantOf, isUnder, type RequestedAction, requestedFiles } from "../../../payload/ts/domain/permissions/grants.ts";
+import { type Asker, type GrantPlaces, grantOf, requestedFiles } from "../../../payload/ts/domain/permissions/grants.ts";
 import {
   type Asking, eachFileLiesInTheGrant, noGrantForBionicsOwnFiles, noGrantForPlaceNotFound, noGrantForSharedFolders, noGrantForWhatIsNotKnown, permissionRequestCanBeJudged, permissionRequestIsAnsweredBy, requestRules, reservedActionIsNotGranted,
 } from "../../../payload/ts/domain/permissions/requests.ts";
@@ -19,7 +22,7 @@ import {
 import {
   permittedActionIsListed, permittedActionIsRecordedFirst, permittedThingIsOne, standingPermissionCovers, standingRules, standingWordIsThereToWithdraw,
 } from "../../../payload/ts/domain/permissions/standing.ts";
-import type { Override, StandingPermission } from "../../../payload/ts/domain/permissions/types.ts";
+import type { Caller, Override, StandingPermission } from "../../../payload/ts/domain/permissions/types.ts";
 import { readCommand } from "../../../payload/ts/domain/shell-command/command-text.ts";
 import { filesTouched } from "../../../payload/ts/domain/shell-command/files-touched.ts";
 import type { FileAccess } from "../../../payload/ts/domain/shell-command/types.ts";
@@ -34,11 +37,15 @@ const { rule, tried } = ruleCases();
 // ---- who may call a tool
 
 type Called = Parameters<typeof toolIsForItsCaller.decide>[0];
-const ENTRY = { name: "builder", task: valueOf(parseId("task", "T3")) };
-const ORCHESTRATOR = { is: "orchestrator" } as const;
-const AGENT = { is: "agent", entry: ENTRY } as const;
-const UNLISTED = { is: "agent", entry: null } as const;
-const OTHER = { is: "another-session" } as const;
+const ENTRY: AgentEntry = {
+  at: at(0), agentCall: valueOf(parseId("tool-call", "c1")), name: "builder", role: "bionic:implementor", run: valueOf(parseId("run", "a")), task: valueOf(parseId("task", "T3")), worktree: null, brief: null,
+  joined: null, state: { is: "working" }, moreTime: [], moreFiles: [], takenOver: [],
+};
+const CALLING = valueOf(parseId("session", "s1"));
+const agentOf = (entry: AgentEntry | null): Caller => ({ is: "agent", session: CALLING, agent: valueOf(parseId("agent", "a1")), entry });
+const ORCHESTRATOR: Caller = { is: "orchestrator", session: CALLING, run: valueOf(parseId("run", "a")) };
+const [AGENT, UNLISTED] = [agentOf(ENTRY), agentOf(null)];
+const OTHER: Caller = { is: "another-session", session: CALLING };
 const NOBODY = { agent: null, task: null };
 const called = (tool: ToolName, caller: Called["caller"], about: Partial<Called["about"]> = {}): Called => ({ tool, line: TABLE[tool], caller, about: { ...NOBODY, ...about } });
 
@@ -76,8 +83,8 @@ describe("the tools each caller is let through to", () => {
   });
   test("an agent whose entry has no name and no task has nothing of its own, and one that names another's beside its own asks for both", () => {
     expect(through(AGENT, { agent: "builder", task: "T4" })).toBe(43);
-    expect(through({ is: "agent", entry: { name: null, task: null } }, { agent: "", task: "" })).toBe(43);
-    expect(through({ is: "agent", entry: { name: null, task: null } })).toBe(43);
+    const nameless = agentOf({ ...ENTRY, name: null, task: null });
+    expect([through(nameless, { agent: "", task: "" }), through(nameless)]).toEqual([43, 43]);
   });
 });
 
@@ -85,7 +92,7 @@ describe("the tools each caller is let through to", () => {
 
 const PLACES: GrantPlaces = { scratch: ["/s", "/tmp/one/"], record: "/p/.bionic/docs/record/a", run: ["/p/.worktrees/a", "/p/.bionic/docs/plans/a.plan.md"] };
 const WRITING: Asker = { is: "writing-agent", worktree: "/p/.worktrees/T3" };
-const reading = (report: string | null): Asker => ({ is: "reading-agent", report });
+const readOnly = (report: string | null): Asker => ({ is: "read-only-agent", report });
 
 describe("a grant", () => {
   test("nothing lies under itself, not even all there is", () => expect([isUnder("/", "/"), isUnder("/a", "/a"), isUnder("/", "/a"), isUnder("/a", "/a/b"), isUnder("/a", "/ab")]).toEqual([false, false, true, true, false]));
@@ -100,8 +107,8 @@ describe("a grant", () => {
     expect(grantOf(WRITING, { ...PLACES, record: null }).write).toEqual([...SCRATCH, "/p/.worktrees/T3"]);
   });
   test("a reading agent writes the one file of its report, and that only under the record or a scratch folder", () => {
-    expect(grantOf(reading("/p/.bionic/docs/record/a/r.md"), PLACES)).toEqual({ write: [...SCRATCH, "/p/.bionic/docs/record/a/r.md"], delete: SCRATCH });
-    for (const report of [null, "/p/r.md", "/p/.bionic/docs/record/a", "/p/.bionic/docs/record/ab/r.md", "/p/.bionic/docs/record/a/../r.md"]) expect(grantOf(reading(report), PLACES)).toEqual({ write: SCRATCH, delete: SCRATCH });
+    expect(grantOf(readOnly("/p/.bionic/docs/record/a/r.md"), PLACES)).toEqual({ write: [...SCRATCH, "/p/.bionic/docs/record/a/r.md"], delete: SCRATCH });
+    for (const report of [null, "/p/r.md", "/p/.bionic/docs/record/a", "/p/.bionic/docs/record/ab/r.md", "/p/.bionic/docs/record/a/../r.md"]) expect(grantOf(readOnly(report), PLACES)).toEqual({ write: SCRATCH, delete: SCRATCH });
   });
   test("a place that is no folder of its own grants nothing", () => {
     for (const place of ["/", "//", "a", "", "/p/../q", "/p/.."]) expect(grantOf({ is: "session" }, { ...PLACES, scratch: [place] })).toEqual({ write: [], delete: [] });
@@ -115,7 +122,8 @@ const readOf = (raw: string, folder = "/w") => {
   const run = commandsRun(readCommand({ raw }), { folder, variables: { HOME: "/home/a" } });
   return { text: { raw }, run, files: filesTouched(run) };
 };
-const command = (raw: string): RequestedAction => ({ of: "shell-command", command: { raw }, files: readOf(raw).files });
+const command = (raw: string): Requested => ({ of: "call", call: { kind: "shell-command", command: { raw }, background: false, timeLimitMs: null } });
+const write = (path: string): Requested => ({ of: "call", call: { kind: "file-write", path, change: { how: "notebook-cell" } } });
 const LISTED = projectActions([{ command: "deploy.sh --live", class: "public", question: "Put it live?" }], []);
 const PLACE = { branch: "feature", branches: new Set(["feature", "work"]), tags: new Set(["v1"]), settings: [] };
 const named = (raw: string, folder?: string): ActionsNamed => actionsNamed(readOf(raw, folder), LISTED);
@@ -125,40 +133,48 @@ const actionsIn = (raw: string): readonly FoundAction[] => {
 };
 
 describe("the files of a request", () => {
-  const files = (request: RequestedAction) => requestedFiles(request);
+  const files = (request: Requested) => requestedFiles(request, null);
+  const filesOf = (raw: string, touched = readOf(raw).files) => requestedFiles(command(raw), touched);
   test("a tool for files touches the one it names", () => {
-    expect(files({ of: "file-write", path: "/a" })).toEqual({ accesses: [{ access: "write", path: "/a", whole: false }], notKnown: [] });
+    expect(files(write("/a"))).toEqual({ accesses: [{ access: "write", path: "/a", whole: false }], notKnown: [] });
     expect(files({ of: "file-read", path: "/a" })).toEqual({ accesses: [{ access: "read", path: "/a", whole: false }], notKnown: [] });
-    for (const of of ["file-write", "file-read"] as const) expect(files({ of, path: "" })).toEqual({ accesses: [], notKnown: [{ why: "no-file", part: "" }] });
+    for (const request of [write(""), { of: "file-read", path: "" }] as const) expect(files(request)).toEqual({ accesses: [], notKnown: [{ why: "no-file", part: "" }] });
   });
   test("a command touches what its text says, and each part it cannot tell is said with its secrets covered", () => {
-    expect(files(command("rm /a > b"))).toEqual({ accesses: readOf("rm /a > b").files.accesses, notKnown: [] });
-    expect(files(command("make a")).notKnown).toEqual([{ why: "program-not-known", part: "make a" }]);
-    const [told] = files(command(`deploy --token=${"k".repeat(30)}`)).notKnown;
+    expect(filesOf("rm /a > b")).toEqual({ accesses: readOf("rm /a > b").files.accesses, notKnown: [] });
+    expect(filesOf("make a").notKnown).toEqual([{ why: "program-not-known", part: "make a" }]);
+    const [told] = filesOf(`deploy --token=${"k".repeat(30)}`).notKnown;
     expect(told?.part).toContain("--token=");
     expect(told?.part).not.toContain("kkkk");
-    expect(files(command(`make ${"a b ".repeat(100)}`)).notKnown[0]?.part).toHaveLength(200);
+    expect(filesOf(`make ${"a b ".repeat(100)}`).notKnown[0]?.part).toHaveLength(200);
   });
   test("one that is empty, too long or of too many files is not known at all", () => {
-    expect(files(command(""))).toEqual({ accesses: [], notKnown: [{ why: "no-command", part: "" }] });
+    expect(filesOf("")).toEqual({ accesses: [], notKnown: [{ why: "no-command", part: "" }] });
     const long = `rm /a #${"a ".repeat(40_000)}`;
-    expect(files({ of: "shell-command", command: { raw: long }, files: readOf("rm /a").files })).toMatchObject({ accesses: [], notKnown: [{ why: "command-too-long" }] });
-    const exactly = (length: number) => files({ of: "shell-command", command: { raw: "rm /a #".padEnd(length, "a") }, files: readOf("rm /a").files }).notKnown;
+    expect(filesOf(long, readOf("rm /a").files)).toMatchObject({ accesses: [], notKnown: [{ why: "command-too-long" }] });
+    const exactly = (length: number) => filesOf("rm /a #".padEnd(length, "a"), readOf("rm /a").files).notKnown;
     expect([exactly(65_536), exactly(65_537)]).toMatchObject([[], [{ why: "command-too-long" }]]);
     const many = (count: number): string => `rm ${Array.from({ length: count }, (_, at) => `/s/${at}`).join(" ")}`;
-    expect(files(command(many(201)))).toMatchObject({ accesses: [], notKnown: [{ why: "too-many-files" }] });
-    expect(files(command(many(200))).accesses).toHaveLength(200);
+    expect(filesOf(many(201))).toMatchObject({ accesses: [], notKnown: [{ why: "too-many-files" }] });
+    expect(filesOf(many(200)).accesses).toHaveLength(200);
     // What is in doubt counts as well.
-    expect(files(command(`${many(199)}; rm $X; rm $Y`))).toMatchObject({ accesses: [], notKnown: [{ why: "too-many-files" }] });
+    expect(filesOf(`${many(199)}; rm $X; rm $Y`)).toMatchObject({ accesses: [], notKnown: [{ why: "too-many-files" }] });
   });
-  test("what another tool does is not known", () => expect(files({ of: "other", tool: "WebFetch" })).toEqual({ accesses: [], notKnown: [{ why: "tool-not-known", part: "WebFetch" }] }));
+  test("a command that nobody read is not known, and one that is too long need not be read", () => {
+    expect(files(command("rm /a"))).toEqual({ accesses: [], notKnown: [{ why: "not-understood", part: "rm /a" }] });
+    expect(files(command("a".repeat(65_537)))).toMatchObject({ accesses: [], notKnown: [{ why: "command-too-long" }] });
+  });
+  test("what another tool does is not known", () => {
+    for (const [request, part] of [[{ of: "other", tool: "WebFetch" }, "WebFetch"], [{ of: "call", call: { kind: "task-stop", target: "a1" } }, "task-stop"], [{ of: "bionic-tool", call: { tool: "run_bind", arguments: {} } }, "run_bind"], [{ of: "question" }, "question"]] as const)
+      expect(files(request)).toEqual({ accesses: [], notKnown: [{ why: "tool-not-known", part }] });
+  });
 });
 
 const LEAD: Asker = { is: "orchestrator" };
 /** A request with the places of its files. Each lies where it is named, but for those that are said otherwise. */
-const asking = (request: RequestedAction | string, asker: Asker = LEAD, lies: Readonly<Record<string, string | null>> = {}): Asking => {
+const asking = (request: Requested | string, asker: Asker = LEAD, lies: Readonly<Record<string, string | null>> = {}): Asking => {
   const read = typeof request === "string" ? readOf(request) : null;
-  const { accesses, notKnown } = requestedFiles(typeof request === "string" ? command(request) : request);
+  const { accesses, notKnown } = requestedFiles(typeof request === "string" ? command(request) : request, read?.files ?? null);
   const touched = accesses.map((one: FileAccess) => ({ ...one, lies: one.path in lies ? (lies[one.path] ?? null) : one.path }));
   return { asker, grant: grantOf(asker, PLACES), command: read?.run ?? null, touched, notKnown, home: "/home/a", project: "/p", own: ["/p/.git/bionic-3", "/p/.bionic/state", "/home/a/.claude/bionic-3"], shared: ["/p/.bionic", "/p/.worktrees"] };
 };
@@ -166,14 +182,14 @@ const granted = (asker: Asker) => grantOf(asker, PLACES);
 const said = (by: Asker, more = 0) => ({ by: by.is, ...granted(by), more });
 const SESSION: Asker = { is: "session" };
 
-const answered: Parameters<typeof permissionRequestIsAnsweredBy.decide>[0] = { isActive: true, isOn: true, permission: "never-asked", requested: "a-call", actions: [], unread: null, changesSettings: false, standing: null, isAgent: false };
+const answered: Parameters<typeof permissionRequestIsAnsweredBy.decide>[0] = { isActive: true, isOn: true, permission: "never-asked", requested: "call", actions: [], unread: null, changesSettings: false, standing: null, isAgent: false };
 const PROMPT = { how: "permission-prompt", call: valueOf(parseId("tool-call", "toolu_1")) } as const;
 const PERMISSION: StandingPermission = { at: at(0), permission: valueOf(parseId("permission", "3")), action: "push-tag", object: "git push origin v1", direction: PROMPT };
 test("who answers a permission request", () => {
   tried.add(permissionRequestIsAnsweredBy.name);
   const by = (change: Partial<typeof answered>): string => permissionRequestIsAnsweredBy.decide({ ...answered, ...change });
   expect([by({}), by({ permission: "judged" }), by({ isAgent: true })]).toEqual(["the-grant", "the-grant", "the-grant"]);
-  expect([by({ isActive: false }), by({ isOn: false }), by({ permission: "asked" }), by({ requested: "a-question" }), by({ requested: "a-tool-of-bionics" }), by({ changesSettings: true })]).toEqual(Array(6).fill("the-principal"));
+  expect([by({ isActive: false }), by({ isOn: false }), by({ permission: "asked" }), by({ requested: "question" }), by({ requested: "bionic-tool" }), by({ changesSettings: true })]).toEqual(Array(6).fill("the-principal"));
   expect([by({ actions: actionsIn("git push origin v1") }), by({ actions: actionsIn("git push origin feature") }), by({ unread: named("$X push").unread })]).toEqual(Array(3).fill("the-principal"));
   expect(by({ actions: actionsIn("git push origin v1"), standing: PERMISSION })).toBe("the-permission");
   // A permission lets through what the principal's own session does. It is no agent's, and where they chose to be asked it answers nothing.
@@ -230,7 +246,7 @@ rule(noGrantForBionicsOwnFiles, wordings["no-grant-for-bionics-own-files"],
 rule(noGrantForWhatIsNotKnown, wordings["no-grant-for-what-is-not-known"],
   [
     ["a program nobody knows", asking("make a"), { why: "program-not-known", part: "make a", ...said(LEAD) }, ["make a", "/s"]], ["a path only the shell knows, beside two others", asking("rm $B /x /y", WRITING), { why: "known-only-when-run", part: "$B", ...said(WRITING, 2) }, ["$B", "2 more"]],
-    ["another tool", asking({ of: "other", tool: "WebFetch" }, SESSION), { why: "tool-not-known", part: "WebFetch", ...said(SESSION) }, ["WebFetch"]], ["a tool for files that names none", asking({ of: "file-write", path: "" }), { why: "no-file", part: "", ...said(LEAD) }, ["names no file"]],
+    ["another tool", asking({ of: "other", tool: "WebFetch" }, SESSION), { why: "tool-not-known", part: "WebFetch", ...said(SESSION) }, ["WebFetch"]], ["a tool for files that names none", asking(write("")), { why: "no-file", part: "", ...said(LEAD) }, ["names no file"]],
     ["a command that is empty", asking(""), { why: "no-command", part: "", ...said(LEAD) }, ["names no command"]],
   ],
   [["a command that is read whole", asking("rm /x")], ["one that touches nothing", asking("true")]]);
@@ -243,7 +259,7 @@ rule(noGrantForSharedFolders, wordings["no-grant-for-shared-folders"],
     ["the removal of what the project stands in", asking("rm /"), { path: "/", access: "delete", because: "holds-the-project", ...said(LEAD) }, ["whole project"]],
     ["a shared folder of a project that is itself in the grant", { ...asking("touch /p/.worktrees/b/c; rm /p/.Worktrees/d/e", WRITING), grant: { write: ["/p"], delete: ["/p"] } }, { path: "/p/.worktrees/b/c", access: "write", because: "shared", by: "writing-agent", write: ["/p"], delete: ["/p"], more: 1 }, ["/p/.worktrees/b/c", "every run of the project", "1 more"]],
   ],
-  [["the one file of a report", asking("touch /p/.bionic/docs/record/a/r.md", reading("/p/.bionic/docs/record/a/r.md"))], ["what the run has there", asking("touch /p/.worktrees/a/b; rm /p/.bionic/docs/record/a/b")], ["what lies outside of it all", asking("touch /x")], ["another project's", asking("touch /q/.git/a")], ["a write to the project's own folder", asking("touch /p")]]);
+  [["the one file of a report", asking("touch /p/.bionic/docs/record/a/r.md", readOnly("/p/.bionic/docs/record/a/r.md"))], ["what the run has there", asking("touch /p/.worktrees/a/b; rm /p/.bionic/docs/record/a/b")], ["what lies outside of it all", asking("touch /x")], ["another project's", asking("touch /q/.git/a")], ["a write to the project's own folder", asking("touch /p")]]);
 rule(eachFileLiesInTheGrant, wordings["each-file-lies-in-the-grant"],
   [
     ["a write outside", asking("touch /x", WRITING), { path: "/x", access: "write", because: "outside", ...said(WRITING) }, ["/x is outside", "/p/.worktrees/T3", "delete under"]], ["one beside a folder with such a name", asking("touch /p/.worktrees/T33/a", WRITING), { path: "/p/.worktrees/T33/a", access: "write", because: "outside", ...said(WRITING) }, ["T33"]],
@@ -251,11 +267,11 @@ rule(eachFileLiesInTheGrant, wordings["each-file-lies-in-the-grant"],
     ["a removal outside", asking("rm /x", SESSION), { path: "/x", access: "delete", because: "outside", ...said(SESSION) }, ["/x is outside", "ask the user"]],
     ["a file that leads out of it", asking("echo a > /s/a", LEAD, { "/s/a": "/x" }), { path: "/x", access: "write", because: "outside", ...said(LEAD) }, ["/x is outside", "You may write and delete under /s, /tmp/one, /p/.worktrees/a, /p/.bionic/docs/plans/a.plan.md and /p/.bionic/docs/record/a."]],
     ["any write where nothing is granted", { ...asking("touch /x"), grant: { write: [], delete: [] } }, { path: "/x", access: "write", because: "outside", by: "orchestrator", write: [], delete: [], more: 0 }, ["Nothing is granted"]],
-    ["the report of an agent that only reads", asking("rm /p/.bionic/docs/record/a/r.md", reading("/p/.bionic/docs/record/a/r.md")), { path: "/p/.bionic/docs/record/a/r.md", access: "delete", because: "may-only-add", ...said(reading("/p/.bionic/docs/record/a/r.md")) }, ["only add to"]],
+    ["the report of an agent that only reads", asking("rm /p/.bionic/docs/record/a/r.md", readOnly("/p/.bionic/docs/record/a/r.md")), { path: "/p/.bionic/docs/record/a/r.md", access: "delete", because: "may-only-add", ...said(readOnly("/p/.bionic/docs/record/a/r.md")) }, ["only add to"]],
   ],
   [["what lies in it", asking("mkdir -p /s/a; rm /s/b /tmp/one/c; cp /x /s")], ["what is read outside", asking("cat /x")], ["what goes to a device", asking("echo a > /dev/null 2> /dev/fd/2; tee /dev/tty /dev/stdout /dev/stderr")]]);
 test("what only looks like a device is a file", () => {
-  for (const path of ["/dev/disk0", "/dev/fd/a", "/dev/fd/", "/dev/nullx"]) expect(eachFileLiesInTheGrant.decide(asking({ of: "file-write", path }))?.because).toBe("outside");
+  for (const path of ["/dev/disk0", "/dev/fd/a", "/dev/fd/", "/dev/nullx"]) expect(eachFileLiesInTheGrant.decide(asking(write(path)))?.because).toBe("outside");
   expect(eachFileLiesInTheGrant.decide(asking("rm /dev/null"))?.because).toBe("outside");
 });
 
@@ -315,7 +331,7 @@ rule(standingWordIsThereToWithdraw, wordings["standing-word-is-there-to-withdraw
   [["a number that is not there", { number: 4, given: [1, 3] }, { number: 4, given: ["1", "3"] }, ["4", "1, 3"]], ["any where none stands", { number: 1, given: [] }, { number: 1, given: [] }, ["none"]]],
   [["one that stands", { number: 3, given: [1, 3] }]]);
 rule(permittedActionIsRecordedFirst, wordings["permitted-action-is-recorded-first"],
-  [["what could not be recorded", { permission: PERMISSION, change: { gave: "failed", why: "ENOSPC" } }, { permission: "3", fault: "ENOSPC" }, ["did not run", "ENOSPC"]], ["what another was first at", { permission: PERMISSION, change: { gave: "name-taken" } }, { permission: "3", fault: "" }, ["did not run"]]],
+  [["what could not be recorded", { permission: PERMISSION, change: { gave: "failed", why: "ENOSPC" } }, { permission: "3", fault: "ENOSPC" }, ["did not run", "ENOSPC"]], ["what another was first at", { permission: PERMISSION, change: { gave: "name-taken" } }, { permission: "3", fault: "name-taken" }, ["did not run", "could not be recorded (name-taken)"]]],
   [["what was recorded", { permission: PERMISSION, change: { gave: "done" } }], ["what has no permission", { permission: null, change: null }]]);
 
 // ---- the override

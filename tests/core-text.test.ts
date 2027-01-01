@@ -14,7 +14,7 @@ import { together } from "../payload/ts/core/text/lists.ts";
 import { endNumber } from "../payload/ts/core/text/numbers.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
 import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
-import { climbs, nameIn } from "../payload/ts/core/text/paths.ts";
+import { climbs, isUnder, isWithin, nameIn } from "../payload/ts/core/text/paths.ts";
 import { shellWord } from "../payload/ts/core/text/shell-word.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
@@ -519,6 +519,11 @@ describe("PATHS", () => {
   });
   test("two dots within a name do not, and nor does a folder that means itself", () => {
     for (const path of ["", "a", "/a/b", "./a/.", "a..b", "..a/b", "a../b", "a/...", "a/.. /b"]) expect({ path, climbs: climbs(path) }).toEqual({ path, climbs: false });
+  });
+  test("a path lies under a folder by its whole name, and within it too where it is the folder", () => {
+    for (const [folder, path, under, within] of [
+      ["/a", "/a/b", true, true], ["/a", "/a", false, true], ["/a", "/ab", false, false], ["/a/b", "/a", false, false], ["/a/", "/a/b", true, true], ["/a/", "/a", false, false], ["/", "/a", true, true], ["/", "/", false, true], ["a", "a/b", true, true], ["a", "b/a/b", false, false],
+    ] as const) expect([folder, path, isUnder(folder, path), isWithin(folder, path)]).toEqual([folder, path, under, within]);
   });
   test("the name in a path is its last part, and a path that ends in a slash has none", () => {
     for (const [path, name] of [["a.md", "a.md"], ["/a/b c.md", "b c.md"], ["a//b", "b"], ["a/.b", ".b"], ["a/", ""], ["", ""]] as const) expect({ path, name: nameIn(path) }).toEqual({ path, name });

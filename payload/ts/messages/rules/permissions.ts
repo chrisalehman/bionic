@@ -83,7 +83,7 @@ const DESTROYS: { readonly [Does in Facts["no-destructive-database-statement"]["
 
 type By = Facts["reserved-action-is-not-granted"]["by"];
 /** Whom the asker turns to. */
-const TURN_TO: { readonly [Who in By]: string } = { "orchestrator": "the user", "session": "the user", "writing-agent": "the orchestrator", "reading-agent": "the orchestrator" };
+const TURN_TO: { readonly [Who in By]: string } = { "orchestrator": "the user", "session": "the user", "writing-agent": "the orchestrator", "read-only-agent": "the orchestrator" };
 const NOT_JUDGED: { readonly [Because in Facts["permission-request-can-be-judged"]["because"]]: (fault: string) => string } = {
   "request-not-read": (fault) => `what was asked cannot be read (${fault})`,
   "agent-not-recorded": (agent) => `it comes from the agent ${agent}, whose start is not recorded, so nothing is granted to it`,
@@ -97,7 +97,7 @@ const RESERVED: { readonly [Category in Facts["reserved-action-is-not-granted"][
   "production-infrastructure": "it acts on what runs for others",
   "billing": "it asks for or changes what costs or is billed",
 };
-type Granted = { readonly by: By; readonly write: readonly string[]; readonly delete: readonly string[]; readonly more: number };
+type Granted = Pick<Facts["each-file-lies-in-the-grant"], "by" | "write" | "delete" | "more">;
 function grantSaid({ write, delete: removes }: Granted): string {
   if (write.length === 0) return "Nothing is granted to you.";
   if (removes.length === 0) return `You may write ${together(write)}, and delete nothing.`;
@@ -106,7 +106,7 @@ function grantSaid({ write, delete: removes }: Granted): string {
 /** Why the request is denied, how many more parts of it are not covered, what is granted, and what to do. */
 const denied = (because: string, granted: Granted, step: string): string =>
   `bionic: denied, because ${because}. ${granted.more === 0 ? "" : `${granted.more} more of what it does is not covered either. `}${grantSaid(granted)} ${granted.write.length === 0 ? `Tell ${TURN_TO[granted.by]} that you have no place to work in.` : step}`;
-const askFor = (by: By, access: "write" | "delete", write: readonly string[]): string =>
+const askFor = (by: By, access: Facts["each-file-lies-in-the-grant"]["access"], write: readonly string[]): string =>
   (access === "write" ? `Write it under ${write[0] ?? ""} instead, or ask ${TURN_TO[by]} if it has to stand there.` : `Leave it where it is, and ask ${TURN_TO[by]} if it has to go.`);
 const NOT_KNOWN: { readonly [Why in Facts["no-grant-for-what-is-not-known"]["why"]]: (part: string) => string } = {
   "never-closed": (part) => `a quotation mark or a bracket in it is never closed: ${part}`,
@@ -186,7 +186,7 @@ export const wordings: Wordings<Facts> = {
   "each-file-lies-in-the-grant": ({ path, access, because, ...granted }) => denied(NOT_IN_GRANT[because](path), granted, askFor(granted.by, access, granted.write)),
 
   "permitted-action-is-recorded-first": ({ permission, fault }) =>
-    `bionic: the command did not run, because it goes on by permission ${permission}, and that could not be recorded${fault === "" ? "" : ` (${fault})`}. Mend that, or tell the user of it, and run it again.`,
+    `bionic: the command did not run, because it goes on by permission ${permission}, and that could not be recorded (${fault}). Mend that, or tell the user of it, and run it again.`,
   "permitted-action-is-listed": ({ action, listed }) => `bionic: nothing was recorded, because “${action}” is no action that asks the user, so there is nothing to permit. These ask: ${listed.join(", ")}.`,
   "permitted-thing-is-one": ({ on, because }) => `bionic: nothing was recorded, because ${NOT_ONE[because]}: ${on}. Name one thing in the words in which the user is shown it when they are asked, with the commit of a merge.`,
   "standing-word-is-there-to-withdraw": ({ number, given }) => `bionic: nothing was withdrawn, because no ruling and no permission has the number ${number}. ${given.length === 0 ? "On this run none stands." : `These stand: ${given.join(", ")}.`}`,

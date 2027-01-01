@@ -1,24 +1,25 @@
 // The rules on a permission request: who answers it, and what the grant covers. Where bionic answers, it allows what is covered whole and
 // denies everything else, since an agent that waits for a prompt nobody attends stands still.
+import type { PermissionMode, Requested } from "../../core/calls.ts";
 import { chooses, refuses } from "../../core/rule.ts";
-import { climbs, isRooted } from "../../core/text/paths.ts";
+import { climbs, isRooted, isUnder, isWithin } from "../../core/text/paths.ts";
 import type { CommandsRun } from "../shell-command/types.ts";
 import type { FoundAction } from "./actions.ts";
-import { type Asker, isUnder, type NotKnown } from "./grants.ts";
+import type { Asker, NotKnown } from "./grants.ts";
 import type { Hidden } from "./hidden-actions.ts";
 import { type ReservedCategory, reservedIn, type TouchedFile } from "./reserved.ts";
 import type { Grant, StandingPermission } from "./types.ts";
 
 // ---- who answers
 
-interface Requested {
+interface ToBeAnswered {
   /** Whether bionic is active in the session. */
   readonly isActive: boolean;
   /** Whether the principal leaves it to bionic to answer, by the setting `permission-answers`. */
   readonly isOn: boolean;
-  /** Whether Claude Code answers permission questions by itself, as the principal chose for the session. */
-  readonly permission: "judged" | "never-asked" | "asked";
-  readonly requested: "a-call" | "a-question" | "a-tool-of-bionics";
+  /** As the principal chose it for the session. */
+  readonly permission: PermissionMode;
+  readonly requested: Requested["of"];
   /** What the command does that is not free, and what a part of it may hide that nobody can read. */
   readonly actions: readonly FoundAction[];
   readonly unread: Hidden | null;
@@ -33,8 +34,8 @@ export const permissionRequestIsAnsweredBy = chooses({
   name: "permission-request-is-answered-by",
   decides: "bionic answers a permission request by the grant where the principal set the session to run without being asked. It leaves the request to them where they chose to be asked, where the tool puts something to them or is bionic's own, and where the action is one that asks them. One they permitted beforehand it allows their own session.",
   appliesTo: "permission-request",
-  decide: ({ isActive, isOn, permission, requested, actions, unread, changesSettings, standing, isAgent }: Requested): "the-grant" | "the-permission" | "the-principal" => {
-    if (!isActive || !isOn || permission === "asked" || requested !== "a-call") return "the-principal";
+  decide: ({ isActive, isOn, permission, requested, actions, unread, changesSettings, standing, isAgent }: ToBeAnswered): "the-grant" | "the-permission" | "the-principal" => {
+    if (!isActive || !isOn || permission === "asked" || requested === "question" || requested === "bionic-tool") return "the-principal";
     if (standing !== null) return isAgent ? "the-principal" : "the-permission";
     return actions.length > 0 || unread !== null || changesSettings ? "the-principal" : "the-grant";
   },
@@ -81,13 +82,12 @@ export const reservedActionIsNotGranted = refuses({
 
 /** What is written there is kept on no disk. */
 const isDevice = (path: string): boolean => /^\/dev\/(?:null|stdout|stderr|tty|fd\/[0-9]+)$/.test(path);
-const holds = (folder: string, path: string): boolean => path === folder || isUnder(folder, path);
 
 /** Whether a path is a folder or lies under it, in any case, since a disk may take another one for the same name. */
-const holdsInAnyCase = (folder: string, path: string): boolean => holds(folder.toLowerCase(), path.toLowerCase());
+const holdsInAnyCase = (folder: string, path: string): boolean => isWithin(folder.toLowerCase(), path.toLowerCase());
 
 /** Why a file is not covered. */
-type Uncovered = { readonly path: string; readonly access: "write" | "delete" } & (
+type Uncovered = { readonly path: string; readonly access: keyof Grant } & (
   | { readonly kind: "own" }
   | { readonly kind: "not-found" }
   | { readonly kind: "shared"; readonly because: "git" | "shared" | "holds-the-project" }
@@ -97,13 +97,13 @@ function uncovered({ access, path: named, lies }: TouchedFile, { grant, project,
   if (access === "read") return null;
   const path = lies ?? named;
   const at = { path, access };
-  if (access === "delete" && lies !== null && holds(path, project)) return { ...at, kind: "shared", because: "holds-the-project" };
-  if (own.some((folder) => holds(folder, path) || (access === "delete" && isUnder(path, folder)))) return { ...at, kind: "own" };
+  if (access === "delete" && lies !== null && isWithin(path, project)) return { ...at, kind: "shared", because: "holds-the-project" };
+  if (own.some((folder) => isWithin(folder, path) || (access === "delete" && isUnder(path, folder)))) return { ...at, kind: "own" };
   if (access === "write" && isDevice(named)) return null;
   if (lies === null || !isRooted(lies) || climbs(lies)) return { ...at, kind: "not-found" };
   if (holdsInAnyCase(`${project}/.git`, path)) return { ...at, kind: "shared", because: "git" };
   const counting = (places: readonly string[]): readonly string[] => (shared.some((folder) => holdsInAnyCase(folder, path)) ? places.filter((place) => isUnder(project, place)) : places);
-  const isIn = (places: readonly string[]): boolean => places.some((place) => holds(place, path));
+  const isIn = (places: readonly string[]): boolean => places.some((place) => isWithin(place, path));
   const isBelow = (places: readonly string[]): boolean => places.some((place) => isUnder(place, path));
   if (access === "write" ? isIn(counting(grant.write)) : isBelow(counting(grant.delete))) return null;
   if (access === "delete" && isIn(counting(grant.delete))) return { ...at, kind: "outside", because: "the-folder-itself" };
@@ -111,8 +111,8 @@ function uncovered({ access, path: named, lies }: TouchedFile, { grant, project,
   return (access === "write" ? isIn(grant.write) : isBelow(grant.delete)) ? { ...at, kind: "shared", because: "shared" } : { ...at, kind: "outside", because: "outside" };
 }
 
-/** Who asks and what is granted to them, and how many more parts of the action are not covered. */
-type Grants = { readonly by: Asker["is"]; readonly write: readonly string[]; readonly delete: readonly string[]; readonly more: number };
+/** Who asks and what is granted to them, and how many more parts of the action are not covered. A fact is no interface, so the grant is picked whole. */
+type Grants = { readonly by: Asker["is"]; readonly more: number } & Pick<Grant, keyof Grant>;
 type Denied = Omit<Asking, "command" | "home">;
 const uncoveredOf = (asking: Denied): readonly Uncovered[] => asking.touched.flatMap((one) => uncovered(one, asking) ?? []);
 const grantsOf = ({ asker, grant, notKnown }: Denied, files: readonly Uncovered[]): Grants => ({ by: asker.is, write: grant.write, delete: grant.delete, more: files.length + notKnown.length - 1 });
@@ -123,8 +123,8 @@ function firstOf<Kind extends Uncovered["kind"]>(asking: Denied, kind: Kind): { 
   return file === undefined ? null : { file, grants: grantsOf(asking, all) };
 }
 
-type AtFile = Grants & { readonly path: string; readonly access: "write" | "delete" };
-type AtFileBecause<Because extends string> = AtFile & { readonly because: Because };
+type AtFile = Grants & Pick<Uncovered, "path" | "access">;
+type AtFileBecause<Kind extends Uncovered["kind"]> = AtFile & Pick<Extract<Uncovered, { readonly kind: Kind; readonly because: string }>, "because">;
 
 export const noGrantForBionicsOwnFiles = refuses({
   name: "no-grant-for-bionics-own-files",
@@ -161,7 +161,7 @@ export const noGrantForSharedFolders = refuses({
   name: "no-grant-for-shared-folders",
   decides: "Of the folders all runs of a project share, a grant covers only the places a run has there by name. Nothing in the project's git folder is granted, and nobody deletes the project or what it stands in.",
   appliesTo: "permission-request", override: "never", measuredAfresh: [],
-  decide: (asking: Denied): AtFileBecause<"git" | "shared" | "holds-the-project"> | null => {
+  decide: (asking: Denied): AtFileBecause<"shared"> | null => {
     const first = firstOf(asking, "shared");
     return first === null ? null : { path: first.file.path, access: first.file.access, because: first.file.because, ...first.grants };
   },
@@ -171,7 +171,7 @@ export const eachFileLiesInTheGrant = refuses({
   name: "each-file-lies-in-the-grant",
   decides: "A permission request is allowed only where each file it writes lies in the grant of the one who asks, and each it deletes lies under a folder of it. The folder itself stays.",
   appliesTo: "permission-request", override: "never", measuredAfresh: [],
-  decide: (asking: Denied): AtFileBecause<"outside" | "the-folder-itself" | "may-only-add"> | null => {
+  decide: (asking: Denied): AtFileBecause<"outside"> | null => {
     const first = firstOf(asking, "outside");
     return first === null ? null : { path: first.file.path, access: first.file.access, because: first.file.because, ...first.grants };
   },

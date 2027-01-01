@@ -1,6 +1,6 @@
 // What the table says of one tool, and the makers of its lines. A maker fixes what goes together: a tool that only reads is for anyone
 // and records nothing, so nothing under the principal's name either.
-import type { MayCall } from "../domain/permissions/types.ts";
+import type { ForWhom, MayCall } from "../domain/permissions/types.ts";
 import type { RunEntry } from "../formats/records/run-record.ts";
 import type { Form } from "./arguments.ts";
 
@@ -11,22 +11,16 @@ export type ProjectCommand = (typeof PROJECT_COMMANDS)[number];
 /** The kinds of entry in a run's record that have a place for the principal's direction. */
 export type DirectedKind = Extract<RunEntry["entry"], { readonly direction: object | null }>["kind"];
 
-export interface Line {
+export interface Line extends ForWhom {
   /** What it does. Claude reads it to choose the tool. */
   readonly says: string;
   /** Each way to call it. One that takes no argument has one empty form. */
   readonly forms: readonly Form[];
-  readonly mayCall: MayCall;
   /** It changes nothing and adds no entry to any record. */
   readonly onlyReads: boolean;
-  /**
-   * It adds to a run, which another session than the one that directs it may not do. Null where no other session may call it at all,
-   * so that nothing hangs on it.
-   */
-  readonly writesToRun: boolean | null;
   /** An entry of it can stand under the principal's name, so the principal is asked before it runs. */
   readonly carriesDirection: boolean;
-  /** The kinds of entry it puts that direction into. None where the run's record has no place for it yet, or the direction is kept outside a run. */
+  /** None where the run's record has no place for it yet, or the direction is kept outside a run. */
   readonly directed: readonly DirectedKind[];
   /** Shown to Claude with its arguments from the start, and not by its name alone until Claude asks for them. */
   readonly atOnce: boolean;

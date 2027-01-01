@@ -1,8 +1,7 @@
 // What no grant covers, wherever it is done: what leaves this machine, credentials, what runs for others, and what costs money.
-import { isRooted } from "../../core/text/paths.ts";
+import { isRooted, isUnder } from "../../core/text/paths.ts";
 import { gitCommandsIn, pushOf } from "../shell-command/git-commands.ts";
 import type { CommandsRun, FileAccess, RunCommand } from "../shell-command/types.ts";
-import { isUnder } from "./grants.ts";
 import { programOf, typed } from "./hidden-actions.ts";
 import { hostChange, hostWords, INFRASTRUCTURE, registryCommand } from "./host-changes.ts";
 import { pushesSubtree } from "./pushes.ts";
