@@ -11,7 +11,9 @@ import { type OnUnread, recordAt, valueAt, valuesOf, why } from "./kept.ts";
 
 /** The state of a session, for a rule to rest on. A damaged line may be the very one the rule would rest on, so with one there is none. */
 export const sessionOf = (session: SessionId, store: Store): Promise<SessionState> =>
-  stateOf(session, store, (what) => { throw new Error(what); });
+  stateOf(session, store, ({ file, found }) => {
+    throw new Error(typeof found === "string" ? `${file} was not read: ${found}` : `${file} is damaged at line ${found.damagedLine}`);
+  });
 
 /**
  * The state of every other session of the project, in the order of their ids. Of one that could not be read whole it holds what could
@@ -30,15 +32,15 @@ export async function otherSessionsOf(session: SessionId, store: Store): Promise
 const SESSIONS = sessionRecord.place.names.slice(0, sessionRecord.place.names.findIndex((name) => typeof name !== "string")).filter((name) => typeof name === "string");
 
 async function stateOf(session: SessionId, store: Store, unread: OnUnread): Promise<SessionState> {
-  const own = await recordAt(sessionRecord, { session }, "the session's record", store, unread);
+  const own = await recordAt(sessionRecord, { session }, store, unread);
   const records = new Map([[session, own]]);
   for (let next = recordsToRead(session, records); next.length > 0; next = recordsToRead(session, records)) {
-    const found = await Promise.all(next.map(async (one) => [one, await recordAt(sessionRecord, { session: one }, `the record of session ${one}, whose agent it took,`, store, unread)] as const));
+    const found = await Promise.all(next.map(async (one) => [one, await recordAt(sessionRecord, { session: one }, store, unread)] as const));
     for (const [one, entries] of found) records.set(one, entries);
   }
   const [joins, used] = await Promise.all([
-    valuesOf(agentCallsOf(own), (call) => valueAt(agentJoin, { "tool-call": call }, `the file that joins the agent of call ${call}`, store, unread)),
-    valuesOf(stopRequestsOf(own).map(({ request }) => request), (request) => valueAt(stopRequestUse, { session, "stop-request": request }, `the use of stop request ${request}`, store, unread)),
+    valuesOf(agentCallsOf(own), (call) => valueAt(agentJoin, { "tool-call": call }, store, unread)),
+    valuesOf(stopRequestsOf(own).map(({ request }) => request), (request) => valueAt(stopRequestUse, { session, "stop-request": request }, store, unread)),
   ]);
   return sessionState(session, { records, joins, used });
 }

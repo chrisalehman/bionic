@@ -121,11 +121,14 @@ function needIn(words: string): Dependency | null {
 }
 
 /** What the words of a task say after ` · <name>`, up to the next ` · `. */
-export function markIn(does: string, name: string): string | null {
+function markIn(does: string, name: string): string | null {
   const mark = ` · ${name}`;
   const at = does.indexOf(mark);
   return at === -1 ? null : does.slice(at + mark.length).replace(/ · .*$/s, "");
 }
+
+/** Why a task waits for another that writes one of its files. Null where it does not say. */
+export const reasonToWait = ({ does }: Pick<Task, "does">): string | null => markIn(does, "waits-row: ");
 
 interface Questions {
   /** The questions dealt. Null where none are named, and where what stands there is no list of them. */

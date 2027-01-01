@@ -1,0 +1,2 @@
+const folded = (text: string): string => text.toLowerCase();
+export { folded as plain };

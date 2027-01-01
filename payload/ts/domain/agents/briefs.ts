@@ -4,6 +4,7 @@ import type { TaskId } from "../../core/ids.ts";
 import { refuses } from "../../core/rule.ts";
 import { trimmed } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
+import { bodyOf } from "../../formats/documents/written-document.ts";
 import { buildsAPart, saysWhatWasReused } from "../plan/reuse.ts";
 import type { Plan, TaskKind } from "../plan/types.ts";
 import { labelsTyped } from "./brief-reader.ts";
@@ -295,7 +296,7 @@ export const noLabelInTaskSection = refuses({
   decides: "What a plan says of a task has none of the labels bionic writes into a brief itself, which would answer one question twice.",
   appliesTo: "tool", override: "allowed", measuredAfresh: [],
   decide: ({ task, section }: TaskSection): Typed | null => {
-    const labels = labelsTyped(section ?? "");
+    const labels = labelsTyped(bodyOf(section ?? "").lines);
     return labels.length === 0 ? null : { task, labels };
   },
 });

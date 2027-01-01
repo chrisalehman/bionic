@@ -1,0 +1,4 @@
+import { expect, test } from "bun:test";
+import { sum } from "../payload/ts/core/sum.ts";
+
+test("the sum of two", () => { expect(sum(1, 2)).toBe(3); });

@@ -1,0 +1,4 @@
+// A pure function that reads the clock.
+import { now } from "../../system/clock.ts";
+
+export const isDue = (at: number): boolean => at < Date.now() || at < now();

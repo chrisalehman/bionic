@@ -1,0 +1,5 @@
+// A format that takes its name from another, and the writer of its lines handed on.
+import { runRecord } from "./run-record.ts";
+
+export const second = { ...runRecord, version: 2 } as const;
+export { jsonLine as line } from "../../core/text/json.ts";
