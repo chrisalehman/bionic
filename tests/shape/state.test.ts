@@ -192,6 +192,10 @@ describe("STATE", () => {
     ["a function with a memory, made by what goes before a text", "const made = (_: TemplateStringsArray): (() => number) => { let a = 0; return () => { a += 1; return a; }; };\nexport const b = made`c`;", TOP],
     ["what a generator is given back", "export function* b(): Generator<void, void, string[]> { const own = yield; own.push(\"\"); }", HANDED],
     ["what the object above it gives", "class A { readonly #all: string[] = []; all(): string[] { return this.#all; } }\nexport class B extends A { add(c: string): void { super.all().push(c); } }", HANDED],
+    ["what was handed over, beside another thing in an object made here", "export const b = (all: string[], at: number): void => { const own = { at, all }; own.all.push(\"\"); };", HANDED],
+    ["what was handed over as a wider thing, in an object made here", "export const b = (all: string[]): void => { const own: { readonly at: number; readonly all: (string | null)[] } = { at: 1, all }; own.all.push(null); };", HANDED],
+    ["what was handed over as a thing of any type, in an object made here", "export const b = <T extends string[]>(all: T): void => { const own: { readonly all: string[] } = { all }; own.all.push(\"\"); };", HANDED],
+    ["what was handed over, by a function out of an object made here", "export const b = (all: string[]): void => { const own = { at: 1, list: (): string[] => all }; own.list().push(\"\"); };", HANDED],
     ["a part of what was handed over, out of an object of its parts", "export const b = (c: { readonly all: string[] }): void => { for (const one of Object.values({ ...c })) one.push(\"\"); };", HANDED],
     ["the runtime's own, by what the file knows of itself", "export const b = (): void => { Object.assign(import.meta, { A: \"1\" }); };", RUNTIME],
     ["the runtime's own, as it is handed on", "export const b = (c: readonly object[]): unknown => c.map(Object.freeze);", RUNTIME],
@@ -389,6 +393,20 @@ const PATTERN = /a/;
 export const has = (text: string): boolean => PATTERN.test(text);
 const twice = (all: readonly number[]): readonly number[] => { const own: number[] = []; all.forEach((one) => { own.push(one * 2); }); return own; };
 export const TWO = twice([1]);
+interface Level { readonly above: Level | null }
+interface Command { readonly level: Level | null }
+type Item = { readonly is: "one"; readonly command: Command } | { readonly is: "more"; readonly level: Level; readonly all: Command[] };
+export function items(commands: readonly Command[]): readonly Item[] {
+  const made: Item[] = [];
+  for (const command of commands) {
+    const { level } = command;
+    const last = made.at(-1);
+    if (level === null) made.push({ is: "one", command });
+    else if (last?.is === "more") last.all.push(command);
+    else made.push({ is: "more", level, all: [command] });
+  }
+  return made;
+}
 export const opened = (door: { readonly set: (value: string) => void }): void => door.set("open");
 `;
   test("each way to keep a value or to hand one on is found, and only it", async () => {

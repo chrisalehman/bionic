@@ -2,10 +2,10 @@
 // to files is told by its words; any other is in doubt, and so is a word that only the shell knows. What a path leads to is not asked:
 // each is given as the command names it.
 import type { Held } from "../../core/command-words.ts";
+import { pathsOf } from "../../core/text/paths.ts";
 import { gitWords } from "./git-commands.ts";
 import { type Options, type ToldApart, toldApart } from "./options.ts";
 import { SHELLS } from "./programs.ts";
-import { pathsOf } from "./state.ts";
 import type { Argument, CommandsRun, FileAccess, FileDoubt, FilesTouched, GivenWord, RunCommand, ShellCommand, Where } from "./types.ts";
 import { doer, prefixName, setBy, setsUnknown } from "./where.ts";
 

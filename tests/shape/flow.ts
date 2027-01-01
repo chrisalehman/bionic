@@ -3,8 +3,8 @@
 // or function between two places hides the one from the other. What cannot be followed is given as the name it goes by, never as new.
 import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
-import type { Symbol as Named } from "typescript/async";
-import { behind, functionsOver, getOr, handedOn, isFunction, isOfRuntime, isRuntimes, memberNamed, nodesOf, once, type Source, standsFor, type Tree } from "./program.ts";
+import { type Symbol as Named, TypeFlags } from "typescript/async";
+import { behind, functionsOver, getOr, handedOn, isCalled, isFunction, isOfRuntime, isRuntimes, memberNamed, nodesOf, once, partsOf, type Source, standsFor, type Tree } from "./program.ts";
 
 /** A place a value comes by. */
 export interface From {
@@ -31,11 +31,16 @@ interface Later {
 type Bound = ReadonlyMap<Node, readonly Handed[]>;
 const NONE: Bound = new Map();
 
+/** Whether an expression may give the value that is asked for. */
+type May = (node: Node) => Promise<boolean>;
+
 /** The way one question goes: the places it stands within, and what has been answered on it already, for many ways lead to one place. */
 class Way {
   private readonly on: ReadonlySet<Node>;
   private readonly asked: { readonly answers: Map<Bound, Map<Node, Map<number, readonly From[]>>>; readonly bounds: Map<Bound, Map<Node, Map<Node, Bound>>> };
-  constructor(on: ReadonlySet<Node> = new Set(), asked: Way["asked"] = { answers: new Map(), bounds: new Map() }) {
+  readonly may: May;
+  constructor(may: May = () => Promise.resolve(true), on: ReadonlySet<Node> = new Set(), asked: Way["asked"] = { answers: new Map(), bounds: new Map() }) {
+    this.may = may;
     this.on = on;
     this.asked = asked;
   }
@@ -43,7 +48,7 @@ class Way {
     return this.on.has(node);
   }
   within(node: Node): Way {
-    return new Way(new Set([...this.on, node]), this.asked);
+    return new Way(this.may, new Set([...this.on, node]), this.asked);
   }
   /** One answer for one place, asked so deep with the same names bound. */
   async once(node: Node, deep: number, bound: Bound, work: () => Promise<readonly From[]>): Promise<readonly From[]> {
@@ -144,6 +149,7 @@ export class Flow {
   private readonly later = once(() => this.givenLater());
   /** What each function that stands inside another is called with, by its parameters. */
   private readonly inner = new Map<Node, () => Promise<ReadonlyMap<Node, readonly Later[]> | null>>();
+  private readonly callable = new Map<Node, Promise<boolean>>();
   /** The files are those whose values are followed: what another puts into a value of theirs is not seen. */
   constructor(tree: Tree, sources = tree.program) {
     this.tree = tree;
@@ -153,6 +159,10 @@ export class Flow {
   /** The places an expression's value comes by. `deep` says how far inside what stands here the value is: a member of it is one deep. */
   of(node: Node, deep = 0, bound: Bound = NONE, met = new Way()): Promise<readonly From[]> {
     return met.once(node, deep, bound, () => this.worked(node, deep, bound, met));
+  }
+  /** The same for a value only some expressions may give: of an object that is written here, the other members are not followed. */
+  ofOne(node: Node, deep: number, may: May): Promise<readonly From[]> {
+    return this.of(node, deep, NONE, new Way(may));
   }
   private async worked(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
     const inside = (one: Node, more = 0): Promise<readonly From[]> => this.of(one, Math.max(deep + more, 0), bound, met);
@@ -173,10 +183,12 @@ export class Flow {
     if (deep === 0) return is.isNewExpression(node) ? [...made, ...(await this.ofPromise(node, bound, met))] : made;
     if (is.isArrayLiteralExpression(node)) return each([...node.elements], -1);
     if (is.isObjectLiteralExpression(node)) {
-      return gathered([...node.properties], (one) => (is.isSpreadAssignment(one) ? inside(one.expression)
-        : is.isPropertyAssignment(one) ? inside(one.initializer, -1)
-        : is.isShorthandPropertyAssignment(one) ? inside(one.name, -1)
-        : Promise.resolve<readonly From[]>([{ node: one, by: "made" }])));
+      return gathered([...node.properties], async (one) => {
+        if (is.isSpreadAssignment(one)) return inside(one.expression);
+        const value = is.isPropertyAssignment(one) ? one.initializer : is.isShorthandPropertyAssignment(one) ? one.name : undefined;
+        if (value === undefined) return [{ node: one, by: "made" }];
+        return deep > 1 || (await met.may(value)) ? inside(value, -1) : [];
+      });
     }
     if (is.isNewExpression(node)) {
       const type = await (await this.tree.project.checker.getTypeAtLocation(node)).getSymbol();
@@ -308,9 +320,15 @@ export class Flow {
     return gathered(given, (one) => this.of(one.node, deep + one.deep, one.bound, one.met));
   }
 
-  /** The functions of the tree an expression may stand for. */
+  /** The functions of the tree an expression may stand for. By its type most are none, and following those is most of the work there would be. */
   async functionsBehind(node: Node, bound: Bound = NONE, met = new Way()): Promise<readonly Node[]> {
+    if (!(await getOr(this.callable, node, () => this.mayBeCalled(node)))) return [];
     return [...new Set((await this.of(node, 0, bound, met)).flatMap((one) => [one.node, one.declared]).filter(isFunction))];
+  }
+
+  private async mayBeCalled(node: Node): Promise<boolean> {
+    const parts = await partsOf(await this.tree.project.checker.getTypeAtLocation(node));
+    return (await Promise.all(parts.map(async (one) => (one.flags & (TypeFlags.Any | TypeFlags.Unknown | TypeFlags.NonPrimitive)) !== 0 || one.isTypeParameter() || (await isCalled(one)) || ((await one.getProperties()).length === 0 && one.isObjectType()) || (await one.getSymbol())?.name === "Function"))).includes(true);
   }
 
   /** What a called function of the tree gives back. */

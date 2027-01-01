@@ -6,7 +6,7 @@ import { type Node, type PropertyDeclaration, SyntaxKind, type VariableDeclarati
 import * as is from "typescript/ast/is";
 import type { Type } from "typescript/async";
 import { assignedBy, Flow, type From, isAccess, runtimesName, targets } from "./flow.ts";
-import { functionsOver, holds, isCalled, isOfRuntime, isPlainText, type Member, memberNamed, membersOf, nodesOf, over, reading, shown, type Source, type Tree, wordOf } from "./program.ts";
+import { functionsOver, holds, isCalled, isOfRuntime, isPlainText, type Member, memberNamed, membersOf, nodesOf, over, partsOf, reading, shown, type Source, type Tree, wordOf } from "./program.ts";
 
 // ---- what changes an object
 
@@ -122,13 +122,15 @@ const ORDER = ["top", "elsewhere", "handed", "runtime"] as const satisfies reado
  */
 async function originsOf(tree: Tree, flow: Flow, { into, deep }: Into): Promise<readonly From[]> {
   const { checker } = tree.project;
-  const from = (await flow.of(into, deep)).filter(({ by }) => by === "name");
   const written = await checker.getTypeAtLocation(into);
-  if (await isCalled(written)) return from;
+  const isAny = await isCalled(written);
+  const isLike = async (one: Type): Promise<boolean> => isAny || one.isTypeParameter() || (await isCalled(one)) || (await checker.isTypeAssignableTo(one, written)) || checker.isTypeAssignableTo(written, one);
+  const isOne = async (node: Node): Promise<boolean> => (await Promise.all((await partsOf(await checker.getTypeAtLocation(node))).map(isLike))).includes(true);
+  const from = (await (deep === undefined || deep === 0 ? flow.ofOne(into, 0, isOne) : flow.of(into, deep))).filter(({ by }) => by === "name");
   const types = await checker.getTypeAtLocation(from.map(({ node }) => node));
   const may = await Promise.all(from.map(async ({ declared }, i) => {
     const type = types[i];
-    return type === undefined || holds(tree.project, type, async (one) => one.isTypeParameter() || declared === undefined || (await isCalled(one)) || (await checker.isTypeAssignableTo(one, written)) || checker.isTypeAssignableTo(written, one));
+    return type === undefined || holds(tree.project, type, (one) => declared === undefined || isLike(one));
   }));
   return from.filter((_, i) => may[i]);
 }
