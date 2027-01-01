@@ -87,6 +87,7 @@ function samples({ clone, bare, place, folder, first, main, task, clash }: Repos
     commitsSince: [[COMMANDS.commitsSince(clone, { branch: "main", since: first }), [main]], [COMMANDS.commitsSince(clone, { branch: "main", since: main }), []]],
     changesSince: [[COMMANDS.changesSince(clone, { branch: "main", since: first }), [{ commit: main, paths: ["a.txt"] }]], [COMMANDS.changesSince(clone, { branch: "main", since: main }), []]],
     commitsAhead: [[COMMANDS.commitsAhead(folder("behind"), { of: main }), 0], [COMMANDS.commitsAhead(clone, { of: first }), 1]],
+    filesAhead: [[COMMANDS.filesAhead(folder("behind"), { of: main }), []], [COMMANDS.filesAhead(clone, { of: task }), ["a.txt"]]],
     filesAt: [[COMMANDS.filesAt(folder("behind"), { commit: task }), [".gitattributes", "a.txt", "b.txt"]]],
     remoteAddress: [[COMMANDS.remoteAddress(clone, { remote: "origin" }), { raw: bare }], [COMMANDS.remoteAddress(clone, { remote: "none" }), null]],
     worktrees: [[COMMANDS.worktrees(clone), [{ path: clone, commit: main, branch: "main" }, { path: folder("behind"), commit: first, branch: "behind" }, { path: folder("gone"), commit: first, branch: "gone" }]]],
@@ -422,7 +423,7 @@ describe("GIT-CHILD", () => {
           if (isOld) beforeLazyFetches();
           for (const command of [
             COMMANDS.commitAt(one.clone, { name: missing }), COMMANDS.commitsSince(one.clone, { branch: "main", since: missing }),
-            COMMANDS.changesSince(one.clone, { branch: "main", since: missing }), COMMANDS.commitsAhead(one.clone, { of: missing }), COMMANDS.filesAt(one.clone, { commit: missing }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
+            COMMANDS.changesSince(one.clone, { branch: "main", since: missing }), COMMANDS.commitsAhead(one.clone, { of: missing }), COMMANDS.filesAt(one.clone, { commit: missing }), COMMANDS.filesAhead(one.clone, { of: missing }), COMMANDS.merge(one.clone, { commit: missing, message: maskCommand({ raw: "a" }) }),
             COMMANDS.fastForward(one.clone, { to: missing }), COMMANDS.moveBranch(one.clone, { branch: "side", from: one.first, to: missing }), COMMANDS.addWorktree(one.clone, { at: one.place("landing"), branch: null, commit: missing }),
           ] as const) {
             await ask<unknown>(command);
@@ -563,6 +564,29 @@ describe("LIST", () => {
     expect(await ask(COMMANDS.commitsAhead(clone, { of: task }))).toMatchObject(succeeded(4));
   }, LIMIT);
 
+  test("the files a worktree's commits change are told from the commit it has in common with another, each as it stands now", async () => {
+    const { clone, main, task } = repository();
+    git(clone, "checkout", "-q", "task");
+    const change = (folder: string, name: string, text: string): void => { mkdirSync(join(clone, folder), { recursive: true }); writeFileSync(join(clone, folder, name), text); git(clone, "add", "."); git(clone, "commit", "-q", "-m", "a change"); };
+    const LONG = Array.from({ length: 20 }, (_, line) => `line ${line}\n`).join("");
+    change("deep", "moved.txt", LONG);
+    const before = at(clone, "HEAD");
+    change("deep", "\nünusual ", "1\n");
+    change(".", "back.txt", "1\n");
+    git(clone, "rm", "-q", "back.txt");
+    git(clone, "mv", "deep/moved.txt", "deep/now.txt");
+    git(clone, "commit", "-q", "-m", "a move");
+    writeFileSync(join(clone, "not-committed.txt"), "");
+    for (const [name, value] of [["diff.renames", "false"], ["diff.relative", "true"], ["core.quotePath", "true"], ["diff.noprefix", "true"]] as const) git(clone, "config", name, value);
+    expect(await ask(COMMANDS.filesAhead(join(clone, "deep"), { of: before }))).toEqual(succeeded(["deep/\nünusual ", "deep/now.txt"]));
+    expect(await ask(COMMANDS.filesAhead(clone, { of: task }))).toEqual(succeeded(["deep/\nünusual ", "deep/now.txt"]));
+    // What the other one changed since is not this worktree's.
+    expect(await ask(COMMANDS.filesAhead(clone, { of: main }))).toEqual(succeeded(["b.txt", "deep/\nünusual ", "deep/now.txt"]));
+    git(clone, "checkout", "-q", "--orphan", "apart");
+    git(clone, "commit", "-q", "--allow-empty", "-m", "nothing in common");
+    expect(await ask(COMMANDS.filesAhead(clone, { of: main }))).toMatchObject({ ok: false });
+  }, LIMIT);
+
   test("a branch moves from the commit it is expected at, and stays where it is when it stands elsewhere", async () => {
     const { clone, first, main, task } = repository();
     expect(await ask(COMMANDS.moveBranch(clone, { branch: "side", from: task, to: main }))).toMatchObject(failed({ why: "refused" }));
@@ -667,6 +691,7 @@ describe("EDGE", () => {
       odd: [[`${ID}\0\na\0`, ID], [`\0${ID.slice(1)}\0\na\0`, ID.slice(1)], [`\0${ID}\0a\0`, "a"], [`\0${ID}\0\na`, "\na"], ["\0", ""], [`\0${ID}\0\n\0`, "\n"], [`\0${ID}\0\0`, ""]],
     },
     commitsAhead: { usual: "12\n", odd: [["-1\n", "-1"], ["1.5\n", "1.5"], ["3", "3"], ["", ""], ["1\n2\n", "1\n2\n"]] },
+    filesAhead: { usual: "a b\0d/\n\uFFFD\0", odd: [["a\0b", "b"], ["\0", ""]] },
     filesAt: { usual: "a b\0d/\n\uFFFD\0", odd: [["a\0b", "b"], ["\0", ""]] },
     remoteAddress: { usual: "/a b\n", odd: [["/a\n/b\n", "/a\n/b\n"], ["\n", ""], ["/a", "/a"]] },
     worktrees: {
@@ -684,7 +709,7 @@ describe("EDGE", () => {
     const some = commitNamed(ID);
     const made: Readonly<Record<string, GitCommand<unknown>>> = {
       top: COMMANDS.top("/"), settings: COMMANDS.settings("/"), nested: COMMANDS.nested("/"), status: COMMANDS.status("/"), commitAt: COMMANDS.commitAt("/", { name: "HEAD" }),
-      commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
+      commitsSince: COMMANDS.commitsSince("/", { branch: "a", since: some }), changesSince: COMMANDS.changesSince("/", { branch: "a", since: some }), commitsAhead: COMMANDS.commitsAhead("/", { of: some }), filesAhead: COMMANDS.filesAhead("/", { of: some }), filesAt: COMMANDS.filesAt("/", { commit: some }), remoteAddress: COMMANDS.remoteAddress("/", { remote: "a" }), worktrees: COMMANDS.worktrees("/"),
     };
     const read = Object.entries(READS).flatMap(([name, one]) => (one === null ? [] : [[name, one] as const]));
     expect(read.map(([name]) => name).sort()).toEqual(Object.keys(made).sort());
