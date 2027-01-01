@@ -18,7 +18,7 @@ job list	The table that names the 137 jobs of 2.16.0 and where each is done in 3
 event	A point in a session that the harness reports to the core, such as before a tool call, after one, when an agent starts or when a turn ends.	hook, hooks (of bionic's own)	hooks/hooks.json; hook_event_name; hookEventName; hookSpecificOutput; stop_hook_active
 listed event	One entry of the plugin's list: an event, its matcher and its time limit.	door, doors; hook, hooks (of bionic's own)	-
 answer to an event	What the core gives back to an event: it refuses, it asks the principal or it has no objection, with added context where the event takes any, and never with Claude Code's own yes.	verdict, verdicts	-
-guardrail	The core's answer to the event before a tool call.	wall, walls (on a tool call); write gate, write gates; commit gate, commit gates	-
+guardrail	The core's answer to the event before a tool call.	wall, walls (on a tool call); write gate, write gates; commit gate, commit gates; hook, hooks (that decides on a tool call)	-
 event entrance	The way a listed event reaches the core: an entry of the tool server that only a listed event calls and that Claude is not offered.	-	-
 handler	The function that serves one tool or one listed event.	-	-
 session	Claude Code's term: one conversation with Claude, known by its session id.	-	-
