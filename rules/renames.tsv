@@ -72,6 +72,7 @@ Each queued row's own check builds it on the working head, runs the quick checks
 and `order` stays the human's.	and `mcp__plugin_bionic_core__agent_request-stop` stays the orchestrator's.	J84, difference 17
 #
 # The role pages and the command pages.
+Never commit: bash-walls refuses it.	Never commit: bionic refuses it.	difference 6
 `bash <plugin-root>/hooks/session-poker.sh record-check <record> <question>`	`mcp__plugin_bionic_core__evidence_check {"record": "<record>", "kind": "<evidence|adversarial|structure>"}`	J102
 allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh:*)	allowed-tools: mcp__plugin_bionic_core__setup_doctor	J132
 ```bash⏎bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh⏎```	```⏎mcp__plugin_bionic_core__setup_doctor⏎```	J132
