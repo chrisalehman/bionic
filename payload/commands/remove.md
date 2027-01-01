@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/remove.sh:*)
+allowed-tools: mcp__plugin_bionic_core__setup_remove
 description: Consented teardown of the bionic machine footprint, finishing with the native plugin uninstall.
 disable-model-invocation: true
 ---
@@ -27,34 +27,33 @@ Presentation contract — what the user sees from this command:
   hook or function names, step identifiers.
 <!-- VOICE-CONTRACT-END -->
 
-Run this once, with no flags:
+Call this once:
 
-```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/remove.sh
+```
+mcp__plugin_bionic_core__setup_remove {"dryRun": true}
 ```
 
-It asks about one item at a time and treats every question it cannot put to a person as a
-no, so a first run removes nothing and reports what it would have asked. Show the user each
-question it printed, word for word, one at a time, and wait for their answer. Never answer
+It removes nothing and lists each item with what removing it would do. Ask the principal about each
+item it listed, word for word, one at a time, and wait for their answer. Never answer
 one for them and never guess which one they meant.
 
-When the user says yes to a question, do that one item and nothing else. Every question
-names its own item, and each declined line repeats the name beside the command that runs it:
+When the principal says yes to a question, do that one item and nothing else. The
+list gives each item its name:
 
-```bash
-printf 'y\n' | bash ${CLAUDE_PLUGIN_ROOT}/scripts/remove.sh --only <item>
+```
+mcp__plugin_bionic_core__setup_remove {"item": "<item>"}
 ```
 
-`bash ${CLAUDE_PLUGIN_ROOT}/scripts/remove.sh --list` prints the item names on their own.
+Claude Code then asks the principal at its own prompt, and their yes there is the consent.
 
-When the user asks for the whole teardown rather than one item, one run can carry it:
+When the principal asks for the whole teardown rather than one item, one run can carry it:
 
-```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/remove.sh --all
+```
+mcp__plugin_bionic_core__setup_remove {"all": true}
 ```
 
-It prints everything it would do and asks one question over that list.
-Use --all only when the user asks for everything; relay its one question verbatim.
+Claude Code asks the principal one question over everything it would do, at its own prompt.
+Use it only when the principal asks for everything.
 
 A declined item is finished, not deferred: never work around a no, never re-ask it, and
-never remove something the user did not accept.
+never remove something the principal did not accept.

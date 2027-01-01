@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh:*)
+allowed-tools: mcp__plugin_bionic_core__setup_run, mcp__plugin_bionic_core__setup_list
 description: Set this machine up for bionic — idempotent, consented, one item at a time.
 disable-model-invocation: true
 ---
@@ -27,41 +27,38 @@ Presentation contract — what the user sees from this command:
   hook or function names, step identifiers.
 <!-- VOICE-CONTRACT-END -->
 
-Run this once, with no flags:
+Call this once, with no arguments:
 
-```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh
+```
+mcp__plugin_bionic_core__setup_run
 ```
 
-It asks about one item at a time and treats every question it cannot put to a person as a
-no, so a first run changes nothing and reports what it would have asked. Show the user each
-question it printed, word for word, one at a time, and wait for their answer. Never answer
+It changes nothing and lists each item with what it would do. Ask the principal about each
+item it listed, word for word, one at a time, and wait for their answer. Never answer
 one for them and never guess which one they meant.
 
-When the user says yes to a question, do that one item and nothing else. Every question
-names its own item, and each declined line repeats the name beside the command that runs it:
+When the principal says yes to a question, do that one item and nothing else. The
+list gives each item its name:
 
-```bash
-printf 'y\n' | bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh --only <item>
+```
+mcp__plugin_bionic_core__setup_run {"item": "<item>"}
 ```
 
-The notify item's test notification carries a word only the user sees. Pipe what they type
-in place of `y`; never look for it yourself.
+Claude Code then asks the principal at its own prompt, and their yes there is the consent.
 
-`bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh --list` prints the item names on their own.
+The notify item's test notification carries a word only the principal sees. Give what they type
+as `"word": "<word>"`; never look for it yourself.
 
-When the user asks for the whole setup rather than one item, one run can carry it:
+`mcp__plugin_bionic_core__setup_list` gives the item names on their own.
 
-```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh --all
+When the principal asks for the whole setup rather than one item, one run can carry it:
+
+```
+mcp__plugin_bionic_core__setup_run {"all": true}
 ```
 
-It prints everything it would do and ends with its one question over that list. Do not
-repeat that question; wait for the user's answer. On a yes:
+Claude Code asks the principal one question over everything it would do, at its own prompt. Do not
+repeat that question; their yes there is the consent.
 
-```bash
-printf 'y\n' | bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh --all
-```
-
-A no is finished: never work around it, never re-ask it, and never run an item the user did
+A no is finished: never work around it, never re-ask it, and never run an item the principal did
 not accept.

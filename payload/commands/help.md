@@ -1,5 +1,5 @@
 ---
-description: bionic overview — what it is, the command roster, and where to start.
+description: bionic overview — what it is, the command list, and where to start.
 disable-model-invocation: true
 ---
 <!-- GENERATED FILE — DO NOT EDIT.
@@ -33,7 +33,7 @@ bionic 2.16.0 (installed)
 
 # bionic
 
-A Claude Code plugin that carries canonical-sdlc guardrails, hooks, and agent
+A Claude Code plugin that carries canonical-sdlc guardrails, listed events, and agent
 orchestration into any project you open. It travels with you, not with a repository:
 install it once and every project gets the same working discipline.
 
@@ -41,10 +41,10 @@ install it once and every project gets the same working discipline.
 
 | command | what it does |
 | --- | --- |
-| `/bionic:help` | this page — the roster, and where to start |
+| `/bionic:help` | this page — the list, and where to start |
 | `/bionic:setup` | idempotent machine setup, one consented item at a time |
 | `/bionic:doctor` | read-only diagnosis of this machine; it changes nothing |
-| `/bionic:version` | one line — installed version, commit or feed, install path, this-checkout state |
+| `/bionic:version` | one line — the version this session runs, and the folder it runs from |
 | `/bionic:remove` | consented teardown, finishing with the plugin uninstall |
 
 ## Skills — ship with the plugin
@@ -56,11 +56,11 @@ install it once and every project gets the same working discipline.
 | `/bionic:browser-verify` | verifies UI behavior in a real browser with semantic readback |
 | `/bionic:decision` | puts a decision to you in one frame, ending on one reply line; typed bare, it puts what was last discussed; `--open` lists the open ones, `--all` every one |
 | `/bionic:handoff` | writes the run's handoff file before you step away or `/clear` — the machine's facts, five lines from the session, safe to clear or wait N minutes — ending on the one command that resumes it, `/bionic:canonical-sdlc <path>` |
-| `/bionic:sitrep` | where the run stands — the handful of facts that change what you do next: the task list, the metrics, what blocks you and when it closes, drawn by the verb, with the purpose, the call and the grade on top; the Patrol prints its one-line form every tick |
+| `/bionic:status` | where the run stands — the handful of facts that change what you do next: the task list, the metrics, what blocks you and when it closes, drawn by the tool, with the purpose, the call and the grade on top; the monitor prints its one-line form every pass |
 
 ## Agents — ship with the plugin
 
-The roles canonical-sdlc dispatches by step. The model and effort each one runs at:
+The roles canonical-sdlc starts by step. The model and effort each one runs at:
 
 | role | runs at | what it is for |
 | --- | --- | --- |

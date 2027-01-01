@@ -1,6 +1,6 @@
 ---
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/version.sh:*)
-description: One line — the installed bionic version, its commit or feed, the install path, and whether this session is running the checkout that line describes.
+allowed-tools: mcp__plugin_bionic_core__setup_version
+description: One line — the bionic version this session runs, and the folder it runs from.
 disable-model-invocation: true
 ---
 <!-- GENERATED FILE — DO NOT EDIT.
@@ -29,16 +29,15 @@ Presentation contract — what the user sees from this command:
 
 Run:
 
-```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/version.sh
+```
+mcp__plugin_bionic_core__setup_version
 ```
 
 The printed line begins with:
 
 ```
-bionic 2.16.0 (installed)
+bionic 2.16.0.
 ```
 
-and continues with the commit or feed, the install path, and whether this session is
-running from the checkout the line describes. Show it exactly as printed, inside a
+and continues with the folder this session runs it from. Show it exactly as printed, inside a
 single fenced code block. Ask nothing afterwards.

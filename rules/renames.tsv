@@ -87,6 +87,9 @@ Every question⏎names its own item, and each declined line repeats the name bes
 ```bash⏎bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh --all⏎```⏎⏎It prints everything it would do and ends with its one question over that list. Do not⏎repeat that question; wait for the user's answer. On a yes:⏎⏎```bash⏎printf 'y\n' | bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh --all⏎```	```⏎mcp__plugin_bionic_core__setup_run {"all": true}⏎```⏎⏎Claude Code asks the principal one question over everything it would do, at its own prompt. Do not⏎repeat that question; their yes there is the consent.	J130, difference 16
 allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/version.sh:*)	allowed-tools: mcp__plugin_bionic_core__setup_version	J134
 ```bash⏎bash ${CLAUDE_PLUGIN_ROOT}/scripts/version.sh⏎```	```⏎mcp__plugin_bionic_core__setup_version⏎```	J134
+One line — the installed bionic version, its commit or feed, the install path, and whether this session is running the checkout that line describes.	One line — the bionic version this session runs, and the folder it runs from.	difference 6
+ (installed)⏎```⏎⏎and continues with the commit or feed, the install path, and whether this session is⏎running from the checkout the line describes. Show it	.⏎```⏎⏎and continues with the folder this session runs it from. Show it	difference 6
+one line — installed version, commit or feed, install path, this-checkout state	one line — the version this session runs, and the folder it runs from	difference 6
 #
 # The lifecycle's own page, its page on starting agents and its operational rules.
 `decisions put D<n>`	`mcp__plugin_bionic_core__decision_put`	J41
@@ -95,6 +98,7 @@ the decomposition unit; rows are `lib/scale.sh`'s.	the decomposition unit; its r
  # when not tests/run.sh	 # the project's whole test command	difference 19
 each put by `session-poker.sh put`,	each put by `mcp__plugin_bionic_core__approval_request`,	J30
 `release <version>`	`mcp__plugin_bionic_core__release_publish {"version": "<version>"}`	J121
+approves the release at the working head,	needs the release's approval at the working head, which `mcp__plugin_bionic_core__approval_record {"name": "release"}` records; it	difference 21
 `reader.sh <plan> cell <AC>`	`mcp__plugin_bionic_core__criterion_show {"criterion": "<AC>"}`	J106
 `session-poker.sh handoff`	`mcp__plugin_bionic_core__handoff_write`	J119
 **`engage.sh`** engages the session when this skill is invoked; no other hook acts before it.	**This page's own event** activates the session when the skill is invoked; no other guardrail acts before it.	before-skill, command-page-expanded

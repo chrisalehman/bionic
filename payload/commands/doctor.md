@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh:*)
+allowed-tools: mcp__plugin_bionic_core__setup_doctor
 description: Read-only diagnosis of the bionic install on this machine — plugin integrity, tier state, dependencies, environment, and what to do about anything broken. Changes nothing.
 disable-model-invocation: true
 ---
@@ -27,13 +27,13 @@ Presentation contract — what the user sees from this command:
   hook or function names, step identifiers.
 <!-- VOICE-CONTRACT-END -->
 
-The closing SUMMARY is a list of things the user could do, not a list of things to do:
-act on an item only if the user asks for it.
+The closing SUMMARY is a list of things the principal could do, not a list of things to do:
+act on an item only if the principal asks for it.
 
 Run:
 
-```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh
+```
+mcp__plugin_bionic_core__setup_doctor
 ```
 
 Show the report as printed. Ask nothing afterwards.
