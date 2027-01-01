@@ -10,7 +10,7 @@ import { failed, type Result, succeeded } from "../core/result.ts";
 import { readEnvironment } from "./environment.ts";
 import { codeOf, holds, isGitFolder, resolved, standing } from "./paths.ts";
 
-export type OwningKind = "protected-store" | "state-folder" | "home-store" | "worktrees" | "sandbox-run";
+export type OwningKind = "protected-store" | "state-folder" | "home-store" | "worktrees" | "agent-scratch" | "sandbox-run";
 
 export interface NotOwned {
   readonly kind: string;
@@ -47,6 +47,7 @@ const PLACES: Readonly<Record<OwningKind, readonly Place[]>> = {
   "state-folder": [{ under: isAnyFolder, names: [BIONIC, STATE] }],
   "home-store": [{ under: isClaudeHome, names: [STORE] }],
   worktrees: [{ under: isAnyFolder, names: [WORKTREES] }],
+  "agent-scratch": [{ under: isScratchOfAccount, names: [null] }],
   "sandbox-run": [{ under: isSandboxRun, names: [null] }],
 };
 
@@ -59,6 +60,15 @@ export const stateFolder = (project: string): Result<OwningFolder<"state-folder"
 export const homeStore = (claudeHome: string): Result<OwningFolder<"home-store">, NotOwned> => under("home-store", claudeHome, STORE);
 /** The folder the tasks' worktrees stand in. Git removes a worktree and the removal refuses one, by the git file in it. */
 export const worktreesFolder = (project: string): Result<OwningFolder<"worktrees">, NotOwned> => under("worktrees", project, WORKTREES);
+
+/** The folder in the system's temp folder for what the agents of this account write and nobody keeps. The account's number keeps two accounts apart where all share one temp folder. */
+const scratchOfAccount = (): string => `bionic-3-scratch-${userInfo().uid}`;
+/** The part of it for the agents of one session. */
+export function scratchFolder(session: string): Result<OwningFolder<"agent-scratch">, NotOwned> {
+  const [kind, { temp }] = ["agent-scratch" as const, readEnvironment()];
+  if (!temp.ok) return failed({ kind, path: temp.error.name, why: temp.error.why });
+  return parseId("session", session).ok ? under(kind, temp.value, scratchOfAccount(), session) : failed({ kind, path: temp.value, why: "name" });
+}
 
 /** How the name of the developer tools' run folder begins, and the mark that whoever makes one puts beside it. */
 export const SANDBOX_RUN = "bionic-fence.";
@@ -85,6 +95,12 @@ function isClaudeHome(folder: string): boolean {
 /** A project is the folder Claude Code was started in, and may be any. The names below it are bionic's own. */
 function isAnyFolder(): boolean {
   return true;
+}
+/** Where the folder is there it has to be the account's: in a temp folder everyone writes to, another account can make one of that name first. */
+function isScratchOfAccount(folder: string): boolean {
+  const { temp } = readEnvironment();
+  const [real, one] = [temp.ok ? resolved(temp.value) : temp, standing(folder)];
+  return real.ok && folder === join(real.value, scratchOfAccount()) && one.ok && (one.value === null || one.value.uid === userInfo().uid);
 }
 function isSandboxRun(folder: string): boolean {
   return basename(folder).startsWith(SANDBOX_RUN) && isFile(sandboxMark(folder));
