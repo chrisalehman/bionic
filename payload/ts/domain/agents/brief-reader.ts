@@ -1,12 +1,13 @@
 // What a brief says, read from its lines by the label each begins with.
 import { parseId } from "../../core/ids.ts";
 import { trimmed } from "../../core/text/blanks.ts";
+import { withoutMark } from "../../core/text/marks.ts";
 import { parseSpan } from "../../core/text/span.ts";
 import { secondsIn } from "../../core/time.ts";
 import { listed } from "../../formats/documents/settings.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
-import { bodyOf } from "../../formats/documents/written-document.ts";
-import { isPath, isPlaceholder, labelledLine, withoutMark } from "../../formats/documents/written-words.ts";
+import { type BodyLine, bodyOf } from "../../formats/documents/written-document.ts";
+import { isPath, isPlaceholder, labelledLine } from "../../formats/documents/written-words.ts";
 import type { Brief } from "./types.ts";
 
 type Says = "artifact" | "minutes" | "progress" | "minutesBetweenReports" | "doneMarker" | "process" | "files" | "questions" | "task" | "landing" | "failing" | "failuresShownIn" | "noArtifact" | "kind" | "worktree" | "reuse";
@@ -146,7 +147,7 @@ export function readBrief(text: string): Brief {
 }
 
 /** The labels of a section of the plan that bionic writes itself, as they are typed. A known fault: one in a list is not found, though a brief with it there has it. */
-export const labelsTyped = (section: string): readonly string[] => bodyOf(section).lines.flatMap(({ text }) => {
+export const labelsTyped = (section: readonly BodyLine[]): readonly string[] => section.flatMap(({ text }) => {
   const [, name = ""] = /^[ \t]*([^:]+):/.exec(text) ?? [];
   return LABELS.get(name.toLowerCase())?.written === true ? [name] : [];
 });
