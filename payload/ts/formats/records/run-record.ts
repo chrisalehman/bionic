@@ -2,7 +2,7 @@
 import { fixedName } from "../../core/ids.ts";
 import { type CopiedOut, idPart, type RecordFormat } from "../format.ts";
 import { agent, commit, decision, digest, direction, directionAtPrompt, directionToBegin, entryHead, overrideKey, session, task, worktree } from "../parts.ts";
-import { absolutePath, flag, id, listOf, maskedText, members, oneOf, orNull, text, type ValueOf, variants, wholeNumber, wordedText } from "../shape.ts";
+import { absolutePath, addedListOf, addedOrNull, flag, id, listOf, maskedText, members, oneOf, orNull, text, type ValueOf, variants, wholeNumber, wordedText } from "../shape.ts";
 
 const reply = id("reply");
 const instruction = id("instruction");
@@ -30,7 +30,8 @@ const shape = members({
     "reply-awaited": { reply, turn: wholeNumber, digest, replies: listOf(wordedText), sentence: wordedText, replyLine: wordedText },
     /** Added a second time it changes nothing. */
     "reply-shown": { reply },
-    "approval-given": { of: text, documents: listOf(digest), early: flag, direction },
+    /** The commit it was given at, which a yes to no document counts for. Null where that is not kept. */
+    "approval-given": { of: text, documents: listOf(digest), commit: addedOrNull(commit), early: flag, direction },
     /** Of the early approval or of the approval itself, which may both have been given. */
     "approval-withdrawn": { of: text, early: flag, direction },
     "decision-put": { decision, question: text, options: listOf(text), recommended: orNull(text) },
@@ -71,12 +72,24 @@ const shape = members({
 
     // ---- evidence and reviews
 
-    "evidence-recorded": { step: wholeNumber, name: text, value: text, commit: orNull(commit), file: orNull(absolutePath) },
-    "walk-recorded": { criteria: listOf(text), commit, passed: flag, file: absolutePath },
+    /** `failed` names the test files that failed in a full test run, as the run names them. */
+    "evidence-recorded": { step: wholeNumber, name: text, value: text, failed: addedListOf(text), commit: orNull(commit), file: orNull(absolutePath) },
+    /** The environments are those the walk was made in, by the names the plan gives them. */
+    "walk-recorded": { criteria: listOf(text), environments: addedListOf(text), commit, passed: flag, file: absolutePath },
     /** The digest is of the review's file, and its findings and causes name the review by it. */
     "review-recorded": { question: text, commit, reviewer: orNull(agent), file: absolutePath, digest, result: text },
     "finding-recorded": { review: digest, finding: wholeNumber, cause: wholeNumber, severity: text, reach: text, title: text },
     "cause-resolved": { review: digest, cause: wholeNumber, resolution: oneOf("fix", "defer", "refute"), reason: text, task: orNull(task), direction: orNull(directionAtPrompt) },
+    /** A task made for something else mends this cause too. What is decided for the cause stays in its resolution. */
+    "cause-linked": { review: digest, cause: wholeNumber, task },
+    /** What the release's known limits say of a cause that ships, where that was given after the decision on the cause. */
+    "cause-sentence-given": { review: digest, cause: wholeNumber, sentence: wordedText },
+    /**
+     * The orchestrator's call on why the fixes for one question of the review do not converge: what the last one missed, the cause,
+     * where its mend belongs, what is decided and the minutes that adds. `kept` says why it stands over an objection of the second
+     * opinion, and is null where there was none.
+     */
+    "diagnosis-recorded": { question: text, missed: text, cause: text, belongs: text, adds: wholeNumber, kept: orNull(text), decided: wordedText },
     "opinion-asked": { opinion, question: text, documents: listOf(digest) },
     "opinion-given": { opinion, result: text, file: orNull(absolutePath) },
 
