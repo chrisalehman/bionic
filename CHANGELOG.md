@@ -59,7 +59,7 @@ lets that act through.
   started, `start` refuses with `this session was never watched`, and the task keeps its place, 0.81 of a core, until it
   is started again or dropped.
 
-**What this release leaves out.** The plan held 94 tasks and grew to 127. On the way the maintainer cut the scope: 56
+**What this release leaves out.** The plan held 94 tasks and grew to 128. On the way the maintainer cut the scope: 56
 tasks were dropped, and 53 criteria were waived with them. (A 57th task was dropped only because its work landed with
 another task.) One more criterion was waived later, on the maintainer's ruling that room for an agent may rest on an older
 reading of the machine than the test queue uses (decision D260). The plan held 113 criteria in all. The reason for the cut
@@ -134,7 +134,9 @@ Whether each goes into the port is not decided here.
 - In a project that names a host account, the check made on the push address before the account's token is used accepts
   some addresses whose host is not GitHub. It needs a push address already set that way in the project's own git settings,
   and 2.15.0 has the same line. The maintainer ruled that 2.16.0 ships with it named here and that the fix goes in the
-  next release.
+  next release. With such an address, `release` pushes your branch to that host instead of refusing. The account's token
+  is not given to it. `git remote get-url --push origin` shows the address: its host, the part up to the first slash,
+  should be github.com.
 
 **The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
 tools`: `4142423 2829391 2129273 700118 30761` at `6e06bfaed`, the released 2.15.0, and `4436167 2930377 2203157 727220
@@ -156,29 +158,31 @@ wrote them here had landed.
 
 | Measure | 2.15.0 | 2.16.0 |
 |---|---|---|
-| Tasks planned, and in all | 60 and 94, two of them dropped | 94 and 127, 57 of them dropped |
-| Work landed | 84 landings, none by hand | 60 landings, none by hand |
+| Tasks planned, and in all | 60 and 94, two of them dropped | 94 and 128, 57 of them dropped |
+| Work landed | 84 landings, none by hand | 61 landings, none by hand |
 | The first full read of the code's structure | failed, 5 findings | 1 finding, not serious |
 | The first full adversarial read | failed, 11 findings | 4 findings, none of the two worst ratings |
-| Whole runs, and how many failed | 9, 3 failed | 5, 1 failed |
-| Ends of a turn, and how many ran their checks out of time | 853, 286 out of time | 604, 69 out of time |
+| Whole runs, and how many failed | 9, 3 failed | 5 on the build's own machine, 1 failed |
+| Ends of a turn, and how many ran their checks out of time | 853, 286 out of time | 608, 69 out of time |
 | Returns by the merge, and how many for a lint or the release check | 22, 17 of them | 39, 25 of them |
 
 The ends of a turn are counted here by 2.16.0's own count for both releases. The 2.15.0 entry says 289, because it also counted
 three ends of an agent's turn.
 
 The maintainer let a whole run wait for twenty merges instead of ten. The run that failed did so on two test files that had not
-kept up with changes to the code. Both were mended, and the next whole run passed.
+kept up with changes to the code. Both were mended, and the next whole run passed. Four more on two other Macs each failed
+at least one file. Those faults are mended, but for LO.2 above.
 
 **The whole run this release stands on.** The whole suite passed at `ec1450870` on 31 December 2026, run alone by the
 tool's follower from 6:09 to 6:54 PM local time: 100 passed, 0 failed, in 2,684 s. That commit holds every change to code
 and tests in this release. Only this changelog and the README changed after it.
 
 The tool's own timed run at the same commit failed two fixed limits: `tick` read 8.60 s against at most 8.3 s, and
-`watch-cold` 10.81 s against at most 10.4 s. So the tool read the version as not proven. Nothing in the tool gets past
-that but a change to code or tests with a second whole run, or the maintainer's override. The maintainer gave the override
-(decision D263). The release therefore stands on the whole run at `ec1450870` and goes over those two limits. They are two
-of the commands named below as 0.2 to 0.3 s slower than 2.15.0 (decision D261).
+`watch-cold` 10.81 s against at most 10.4 s. So 2.15.0, the tool that ran this build, read the version as not
+proven. Nothing in 2.15.0 gets past that but a change to code or tests with a second whole run, or the maintainer's
+override. In 2.16.0 a missed limit can be measured again in pairs, or released over by your decision. The maintainer gave
+the override (decision D263). The release therefore stands on the whole run at `ec1450870` and goes over those two limits.
+They are two of the commands named below as 0.2 to 0.3 s slower than 2.15.0 (decision D261).
 
 **The timed checks.** Some commands are still slower than in 2.15.0, and the release goes out with them on the
 maintainer's rulings (decisions D256 and D261). They are filed as issue 252, which holds the readings. On a second Mac,
@@ -187,9 +191,10 @@ seconds, the middle of five readings, 2.15.0 first.
 
 `resume` went from 11.37 to 11.68, `tick` from 9.48 to 9.81, `watch-cold` (a cold pass of the watcher) from 12.57 to 12.85
 and `dispatch` (the check as an agent is sent out) from 2.89 to 3.07: 0.2 to 0.3 s slower. `card` (the release card) went
-from 11.20 to 11.66, `sitrep` from 6.10 to 6.23 and `check` (the check before a step is advanced) from 2.59 to 2.62, which
-is inside the noise. `engage`, the hook that runs as the skill opens, is level at 0.80 and 0.81. The end of a turn in a
-UTF-8 locale is faster, 1.737 before and 1.559 now, and costs the same as in the C locale in both versions.
+from 11.20 to 11.66, about 0.5 s slower, and `sitrep` from 6.10 to 6.23, about 0.1 s. `check` (the check before a step is
+advanced) went from 2.59 to 2.62, which is inside the noise. `engage`, the hook that runs as the skill opens, is level at
+0.80 and 0.81. The end of a turn in a UTF-8 locale is faster, 1.737 before and 1.559 now, and costs the same as in the C
+locale in both versions.
 
 Starting a task is the largest difference: `start` took 8.85 and takes 10.66, which is 1.81 s more. It now runs the
 dispatch checks itself before it makes anything, so that it refuses what the dispatch would refuse. The dispatch that
@@ -217,7 +222,7 @@ its target: the time test files took over their own records was 1.199, over 13 p
 1.18. Three files failed inside the measurement, because the session that ran it turns phone sends off and the test runner
 does not clear that setting. They passed in the whole run at the same commit.
 
-**Tasks added after the plan's approval.** 33: 17 for a change to the design the maintainer ruled, and 16 on the
+**Tasks added after the plan's approval.** 34: 17 for a change to the design the maintainer ruled, and 17 on the
 orchestrator's own call. Each of the last is an `own:` line of The landing numbers, with its cause.
 
 **Issues.** This release is built to answer 219, 230, 234 and 245. It answers in part, and leaves open, 202, 206, 221, 222,
@@ -311,11 +316,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at ec1450870791ba30e019a2bcbdb6a07c10cbde3a on 2027-01-01T04:34:16Z:
+`landing-report --rows` at ae1993b1fa150fe8346f94a1cca60eda9d10feb3 on 2027-01-01T04:47:10Z:
 
 ```
-landings: queue=60 hand=0 git=0 · ready-to-landed median=2.4m p75=31.8m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=577 absent=0 reused=0 · waited median=1s · killed=25
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.2m p75=3.3m · rework median=0.0m p75=29.2m
+landings: queue=61 hand=0 git=0 · ready-to-landed median=2.2m p75=30.8m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=577 absent=0 reused=0 · waited median=0s · killed=25
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.1m p75=3.3m · rework median=0.0m p75=28.6m
 T51 queue ready=2026-12-28T17:32:34Z landed=2026-12-28T17:34:37Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=0.6 width=- held-by=- test-wait room=446s run=3100s
 T66 queue ready=2026-12-28T19:30:29Z landed=2026-12-28T19:32:17Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=2516s run=3055s
 T1 queue ready=2026-12-28T20:05:10Z landed=2026-12-28T20:32:18Z minutes=27.1 runs=0 queued=0.0 gate=0.0 suites=4.0 rework=23.1 width=- held-by=- test-wait room=6383s run=6366s
@@ -376,8 +381,9 @@ T123 queue ready=2026-12-31T19:04:50Z landed=2026-12-31T19:05:56Z minutes=1.1 ru
 T124 queue ready=2026-12-31T22:12:42Z landed=2026-12-31T22:14:45Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=2.0 rework=0.0 width=- held-by=- test-wait room=537s run=5037s
 T125 queue ready=2026-12-31T21:49:01Z landed=2026-12-31T22:32:07Z minutes=43.1 runs=0 queued=0.0 gate=0.0 suites=2.5 rework=40.6 width=- held-by=- test-wait room=234s run=6447s
 T126 queue ready=2026-12-31T23:27:37Z landed=2027-01-01T01:24:50Z minutes=117.2 runs=0 queued=0.0 gate=0.0 suites=3.6 rework=113.6 width=- held-by=- test-wait room=272s run=1088s
-run: tasks=127 landed=66 dropped=57 planned=94 added=33 · full-runs=4 · criteria=109 met=56 waived=52 yours=4 yours-met=2 yours-waived=2 · calls=62 amend=12 born=17 design=30 person-raise=3
-tasks: 94 planned, 127 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 16 on the orchestrator's own call
+T128 queue ready=2027-01-01T04:37:22Z landed=2027-01-01T04:38:32Z minutes=1.2 runs=0 queued=0.0 gate=0.0 suites=1.2 rework=0.0 width=- held-by=- test-wait room=367s run=563s
+run: tasks=128 landed=68 dropped=57 planned=94 added=34 · full-runs=4 · criteria=109 met=56 waived=52 yours=4 yours-met=2 yours-waived=2 · calls=63 amend=12 born=18 design=30 person-raise=3
+tasks: 94 planned, 128 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 17 on the orchestrator's own call
 own: T107 · the reader that times past runs runs its reads in new shells and programs on every status check
 own: T110 · the change that made the end of a turn count over the state it keeps (commit 016f45055) left the hook reading none of the log, and the check still demands one byte or more of every command
 own: T114 · a whole run on a second Mac, with `CLAUDE_CONFIG_DIR` set and only Apple's git installed, failed four files that pass on the machine the suite was written on; the runner clears host tokens and not that setting, and tests/gate.test.sh matches the trace's first word as exactly `git`
@@ -394,12 +400,13 @@ own: T124 · `_res_busy_measure` in payload/scripts/lib/resources.sh near line 2
 own: T125 · the loop in `_proof_calls_load`, payload/scripts/lib/proof.sh near lines 708 to 715, added by commit 752a96f0e, calls `line_field_v` five or six times for each of a run's findings, about 37,400 shell steps and 0.13 s a load on a run of 97 findings, and check, sitrep, tick and card load once, twice, three and four times a run
 own: T126 · the last case of FA.5 in tests/gate.test.sh near line 1704 runs `x="$(_res_busy_begin)"` and returns at once, leaving a reading alive in the section's folder with its stand-in `iostat` asleep; OR.3 then deletes that folder's machine files, swaps `uname` and makes `sleep 2` copy counters into place, so a stray reading still alive measures again under OR.3's stubs and OR.3's two readings come out equal, which prints an empty third value
 own: T128 · the two speed fixes, the test fix, the second timing on the quiet machine, the last whole run and the second measurement all finished after the entry was last written, and the person ruled D256, D260, D261 and D262 after it; the entry's paragraph on the timed checks describes the release before the fixes.
+own: T129 · the critic's third reading (`.bionic/docs/record/wave-67-costs-what-its-work-costs/critic-adversarial.md`, findings 7 to 10) found four sentences of the entry wrong or misleading, each with its proof and the words that would be true.
 figure: run-seconds · 2.12.0 1846 · now 2684
 figure: file-seconds · 2.12.0 21088 · now 18548
 figure: files-over-300 · 2.12.0 25 · now 21
 figure: tests-characters · 2.12.0 3683271 · now 4436167
 figure: alerts-answered · 2.12.0 43 · now 41
-figure: fix-to-ready-seconds · 2.12.0 1163 · now 11366
+figure: fix-to-ready-seconds · 2.12.0 1163 · now 11552
 ```
 
 ## 2.15.1 — 2026-12-28
