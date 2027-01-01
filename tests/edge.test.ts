@@ -129,9 +129,9 @@ async function up(talk: Conversation, id = "still-up"): Promise<void> {
   expect(await talk.next()).toEqual(pong(id));
 }
 
-/** The files whose code, its comments left out, holds the form. The kit is the shell's translation, and no part of the core uses it. */
+/** The files whose code, its comments left out, holds the form. */
 const found = (files: ReadonlyMap<string, string>, form: RegExp): readonly string[] =>
-  [...files].filter(([path, text]) => !path.startsWith("payload/ts/kit/") && form.test(text.split("\n").filter((one) => !/^\s*(\/\/|\/?\*)/.test(one)).join("\n"))).map(([path]) => path);
+  [...files].filter(([path, text]) => form.test(text.split("\n").filter((one) => !/^\s*(\/\/|\/?\*)/.test(one)).join("\n"))).map(([path]) => path);
 
 describe("EDGE", () => {
   const ID = "toolu_01R34vKffTDHffotQY4CPKLP";

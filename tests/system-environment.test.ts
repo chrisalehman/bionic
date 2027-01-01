@@ -1,9 +1,9 @@
 // What the program finds on the machine before its first decision: the environment it was started in, the Bun that runs it, and
 // what bionic 2.x left. Each case of the environment hands in one of its own, and the last one has the program's own.
 import "./preload.ts";
-import { afterAll, describe, expect, expectTypeOf, test } from "bun:test";
+import { describe, expect, expectTypeOf, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkBun, OLDEST_BUN } from "../payload/ts/system/bun.ts";
@@ -12,9 +12,6 @@ import { childEnvironment, type Environment, type EnvironmentName, readEnvironme
 import { fileAt, FINAL_BUILD, writeTree } from "../tools/ts/recorded.ts";
 
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), "system-")));
-afterAll(() => {
-  rmSync(TMP, { recursive: true, force: true });
-});
 
 /** Every name the design's "The environment" gives, each with a value no other has. */
 const LISTED = {

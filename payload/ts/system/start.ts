@@ -6,7 +6,7 @@ import { stat } from "node:fs";
 import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { codeOf } from "../kit/fs.ts";
+import { codeOf } from "./paths.ts";
 import { childEnvironment } from "./environment.ts";
 
 /** gh from where the adapter says it is, so that a test hands in another. */

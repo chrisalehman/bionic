@@ -6,8 +6,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { OwningFolder } from "../../payload/ts/core/ids.ts";
 import { askHost, COMMANDS } from "../../payload/ts/system/gh.ts";
+import { homeStore } from "../../payload/ts/system/owned.ts";
 import { ownIds, readProcesses } from "../../payload/ts/system/processes.ts";
 import { deadlineIn } from "../../payload/ts/system/signals.ts";
 import { start } from "../../payload/ts/system/start.ts";
@@ -19,13 +19,13 @@ const fresh = (): string => realpathSync(mkdtempSync(join(tmpdir(), "tools-")));
 const PATH = process.env["PATH"];
 afterEach(() => { process.env["PATH"] = PATH; });
 
-/** A way to start a process, in any file but the one that does. The translated program's own kit is left out: the core has no part in its starts. */
+/** A way to start a process, in any file but the one that does. */
 const STARTS = /["'`](?:node:)?(?:child_process|cluster|worker_threads)["'`]|\bbun:ffi\b|\bBun\s*\.\s*(?:spawn\w*|\$)|["'`]bun["'`]|\.execve\b/;
 /** The programs the one function can be made to start: each place a program stands in it. */
 const programs = (text: string): readonly string[] => [...text.matchAll(/\bat: ([^,;}]+)[,;}]/g)].map(([, one = ""]) => one.trim()).filter((one) => one !== "string");
 
 function faults(files: ReadonlyMap<string, string>): readonly string[] {
-  const found = [...files].filter(([path, text]) => path !== START && !path.startsWith("payload/ts/kit/") && STARTS.test(text)).map(([path]) => `${path}: starts a process of its own`);
+  const found = [...files].filter(([path, text]) => path !== START && STARTS.test(text)).map(([path]) => `${path}: starts a process of its own`);
   const one = files.get(START) ?? "";
   const places = [...one.matchAll(/\bspawn\w*/g)].length;
   if (!one.includes('\nimport { spawn } from "node:child_process";\n') || places !== 2 || [...one.matchAll(new RegExp(STARTS, "g"))].length !== 1) found.push(`${START}: starts a process in more than its one place`);
@@ -62,7 +62,10 @@ describe("TOOLS", () => {
     for (const tool of ["awk", "sed", "grep", "tr", "jq", "perl", "ps", "cat", "sh", "gh"]) writeFileSync(join(bin, tool), `#!/bin/sh\n: > '${witnesses}/${tool}'\n`, { mode: 0o755 });
     process.env["PATH"] = `${bin}:${PATH}`;
     const home = fresh();
-    const folder = { owner: JSON.parse(JSON.stringify({ kind: "test", path: home })) as OwningFolder, names: [] };
+    writeFileSync(join(home, ".claude.json"), "{}");
+    const store = homeStore(home);
+    if (!store.ok) throw new Error(`no store: ${store.error.why}`);
+    const folder = { owner: store.value, names: [] };
     const { program } = ghStandIn([{ to: ["pr", "list"], out: "[]" }]);
 
     expect(await askHost({ program, folder, account: null }, COMMANDS.findPullRequest({ host: "host.invalid", owner: "a", name: "b" }, { head: "c", base: "main" }), deadlineIn(20_000))).toEqual({ ok: true, value: null });
