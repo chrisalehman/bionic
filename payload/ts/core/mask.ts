@@ -24,7 +24,7 @@ const SECRET_NAME = new RegExp(`${SECRET}(?:[a-z_]{0,40}=|[\\w-]{0,40}:)$`, "i")
 const SECRET_END = /(?:KEY|_PASS|_PWD)=$/;
 /** curl's user and password, after any of its options that take nothing. */
 const CURL_USER = /^(?:-[#0-9afgiIjJklLMnNOpqRsSvVZ]*[uU]|--(?:proxy-)?user=?)/;
-/** Deeper than this nobody writes a command, and what stands there is covered whole. */
+/** Deeper than this nobody writes a command, and what stands there is covered whole. Each depth is one more reading, so without a limit the cost would grow as the square of the length. */
 const DEEPEST = 20;
 
 /** From one place of a text to another. */
@@ -42,6 +42,8 @@ const GIVES = "\\\\?[\"']?(?:==?|[ \\t]{1,8}==?[ \\t]{0,8}|[ \\t]{0,8}:=?[ \\t]{
 
 /** Each one's first group, where it has one, is kept. The lengths are the least at which a text is taken for that token. */
 const ANYWHERE: readonly RegExp[] = [
+  // The mask itself, so that what is found beside it or over a part of it takes all of it.
+  /\[masked\]/g,
   // A private key. One with no end is covered as far as the text goes.
   /-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----(?:[^]*?-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----|[^]*)/g,
   // A header: the scheme and the credential after it, up to the quote or the line's end.
@@ -105,6 +107,7 @@ function atWords(text: string, depth: number): readonly Span[] {
 
 /** Where the secrets of a text stand. It may be a command, a file's lines, or both. */
 function secretsIn(text: string, depth: number): readonly Span[] {
+  if (text === "") return [];
   if (depth > DEEPEST) return [[0, text.length]];
   const found = [...atWords(text, depth), ...atShapes(text)];
   // And line by line: an apostrophe in a comment or in a file's lines sets each quote after it the wrong way round.
@@ -128,7 +131,7 @@ function coveredText(text: string): string {
 /** Text is masked when to mask it again changes nothing. */
 const isMasked = (text: string): text is MaskedText => coveredText(text) === text;
 
-/** It ends: what changes a text puts the mask in the place of at least one character that is not the mask's. */
+/** It ends: a mask is never cut, so what changes a text leaves fewer characters outside the masks, or fewer masks. */
 export function maskCommand({ raw }: RawText): MaskedText {
   let text = raw;
   while (!isMasked(text)) text = coveredText(text);

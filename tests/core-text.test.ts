@@ -93,7 +93,7 @@ describe("MASKED", () => {
     ["a member of a JSON text that is a key", `curl -d '{"SIGNING_KEY": "${PLAIN}"}'`, "curl -d '{\"SIGNING_KEY\": [masked]}'"],
     ["a line of a here-document, after an apostrophe", `cat > a.env <<END\n# don't\nAPI_TOKEN=${PLAIN}\nport=1\nEND`, "cat > a.env <<END\n# don't\nAPI_TOKEN=[masked]\nport=1\nEND"],
     ["an assignment in lines of a command in quotes", `bash -c "API_TOKEN=${PLAIN}\nls -l"`, "bash -c [masked]\nls -l\""],
-    ["an assignment whose value is of several lines", `API_TOKEN="a\n${PLAIN}" run`, "API_TOKEN=[masked] run"],
+    ["an assignment whose value is of several lines", `API_TOKEN=a"b\n${PLAIN}" run`, "API_TOKEN=[masked] run"],
     ["a line of a command in quotes, after an apostrophe", `bash -c "# don't\nlogin --password 'a ${PLAIN}'"`, "bash -c \"# don't\nlogin --password [masked]"],
     ["an authorization header in a line of a here-document", `cat <<END\nAuthorization: Basic ${PLAIN}\nport: 1\nEND`, "cat <<END\nAuthorization: [masked]\nport: 1\nEND"],
     ["a line of a here-document with a colon", `cat <<END\npassword: ${PLAIN}\nport: 1\nEND`, "cat <<END\npassword: [masked]\nport: 1\nEND"],
@@ -133,6 +133,17 @@ describe("MASKED", () => {
     for (let i = 0; i < 30; i++) raw = `a $(${raw})`;
     expect(masked(raw)).toContain("a $(a $([masked])");
     expect(masked(raw)).not.toContain(PLAIN);
+  });
+
+  test("each line of a command in quotes is read by itself too, when an apostrophe stands before it", () => {
+    expect(masked(`bash -c "# don't\nlogin --password \\"a b's ${PLAIN}\\""`)).toBe("bash -c \"# don't\nlogin --password [masked]");
+  });
+
+  test("it ends, however many texts are opened", () => {
+    for (const opening of ["$(", "`", "\"", "'", "${", "\"$(", "\"`", "$'", "a $("]) {
+      for (let depth = 1; depth < 50; depth++) for (const last of ["", " ", "a", "[", "[masked]"]) expect(masked(masked(`[${opening.repeat(depth)}${last}`))).toBe(masked(`[${opening.repeat(depth)}${last}`));
+    }
+    expect(masked(`[${"$(".repeat(21)}`)).toBe(`[${"$(".repeat(21)}`);
   });
 
   /** What a token looks like, by who gives it out, at the shortest the shell takes for one. */
