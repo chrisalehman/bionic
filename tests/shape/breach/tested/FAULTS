@@ -1,0 +1,2 @@
+domain/plan: its tests pass when it does nothing: tests/plan.test.ts
+domain/run: has no test of its own that needs neither the shell nor a recording

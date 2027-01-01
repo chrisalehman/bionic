@@ -1,0 +1,4 @@
+payload/ts/domain/run/state.ts:8: a value kept at the module's top: last = seen.get(run) ?? { step: entries.length, landed: [] }
+payload/ts/domain/run/state.ts:9: a value kept at the module's top: seen.set(run, last)
+payload/ts/domain/run/state.ts:13: a write into an object that was handed over: state.step += 1
+payload/ts/domain/run/state.ts:14: a write into an object that was handed over: state.landed.push(task)

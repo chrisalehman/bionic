@@ -1,0 +1,59 @@
+// § PURE: nothing but the system folder reaches the machine, and what decides does not name that folder either.
+import "../preload.ts";
+import { describe, expect, test } from "bun:test";
+import { ROOT } from "../../tools/ts/sandbox.ts";
+import { plant } from "./program.ts";
+import { faults } from "./pure.ts";
+
+describe("PURE", () => {
+  test("no part that decides reaches the machine or names the folder that does", async () => {
+    expect(await faults(ROOT)).toEqual([]);
+  });
+
+  const refused: readonly (readonly [string, string])[] = [
+    ["Node in a module", "import { readFileSync } from \"node:fs\";\nexport const a = (): string => String(readFileSync(\"b\"));"],
+    ["the process in a module", "export const a = (): number => process.pid;"],
+    ["the clock in a module", "export const a = (): number => Date.now();"],
+    ["chance in a module", "export const a = (): number => Math.random();"],
+    ["the console in a module", "export const a = (): void => { console.log(\"\"); };"],
+    ["the global object in a module", "export const a = (): unknown => globalThis;"],
+    ["a stream of text in a module", "export const a = (): unknown => new TextDecoderStream();"],
+    ["a signal that waits for the clock in a module", "export const a = (): unknown => AbortSignal.timeout(5);"],
+  ];
+  const allowed = `export interface Kept { readonly at: string; process: string }
+export const known = (k: Kept): string => (k.process === "" ? "Date" : k.process.slice(1));
+export const most = (n: number): number => (Number.isInteger(n) ? Math.max(n, 2) : 0);
+export const decoded = (bytes: Uint8Array): string => new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+export const ended = (): boolean => { const one = new AbortController(); one.abort(); return one.signal.aborted; };
+`;
+  test("each way to the machine is found, and only it", async () => {
+    const cases = refused.map(([name, text], i) => ({ name, path: `payload/ts/case${i}.ts`, text }));
+    const found = await faults(plant({ "payload/ts/allowed.ts": allowed, ...Object.fromEntries(cases.map(({ path, text }) => [path, `${text}\n`])) }));
+    expect(cases.map(({ name, path }) => ({ name, found: found.some((one) => one.startsWith(`${path}:`) && one.includes(": only the system folder reaches the machine: ")) }))).toEqual(cases.map(({ name }) => ({ name, found: true })));
+    expect(found.filter((one) => !one.startsWith("payload/ts/case"))).toEqual([]);
+  });
+
+  test("the system folder may reach the machine, one file of the core may make a digest, and nothing else may", async () => {
+    expect(await faults(plant({
+      "payload/ts/system/worse.ts": "import { API } from \"typescript/async\";\nexport const a = (): unknown => API;\n",
+      "payload/ts/module.ts": "import { dlopen } from \"bun:ffi\";\nexport const a = (): unknown => dlopen;\nexport const b = (): string => Bun.version;\n",
+      "payload/ts/core/text/digest.ts": "import { createHash } from \"node:crypto\";\nexport const a = (text: string): string => createHash(\"sha256\").update(text).digest(\"hex\");\n",
+      "payload/ts/core/text/other.ts": "import { createHash } from \"node:crypto\";\nexport const a = (): unknown => createHash;\n",
+      "payload/ts/system/good.ts": "import { readFileSync } from \"node:fs\";\nexport const a = (): number => readFileSync(\"b\").length + process.pid;\n",
+    }))).toEqual([
+      "payload/ts/core/text/other.ts:1: only the system folder reaches the machine: import { createHash } from \"node:crypto\";",
+      "payload/ts/module.ts:1: only the system folder reaches the machine: import { dlopen } from \"bun:ffi\";",
+      "payload/ts/module.ts:3: only the system folder reaches the machine: Bun",
+      "payload/ts/system/worse.ts:1: only the system folder reaches the machine: import { API } from \"typescript/async\";",
+    ]);
+  });
+
+  test("a part that decides may not take even a type from the system folder, and what serves a call may", async () => {
+    const takes = "import type { Clock } from \"../system/clock.ts\";\nexport const a = (clock: Clock): number => clock.passed();\n";
+    const found = await faults(plant({
+      "payload/ts/system/clock.ts": "export interface Clock { readonly passed: () => number }\n",
+      ...Object.fromEntries(["core", "formats", "domain", "messages", "operations", "events"].map((folder) => [`payload/ts/${folder}/a.ts`, takes])),
+    }));
+    expect(found).toEqual(["core", "domain", "formats", "messages"].map((folder) => `payload/ts/${folder}/a.ts:1: what decides is handed what the system folder reads: import type { Clock } from "../system/clock.ts";`));
+  });
+});

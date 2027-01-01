@@ -1,30 +1,12 @@
 // The frame: the types of the whole tree, and the forms the compiler lets through and this program does not.
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
-import { type Node, type SourceFile, SyntaxKind } from "typescript/ast";
+import { relative } from "node:path";
+import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
-import { API, type Project, type Type, TypeFlags } from "typescript/async";
-
-const ROOT = realpathSync(join(import.meta.dir, ".."));
-const FRAME = join(ROOT, "payload/ts");
-
-/** A folder with the shape of this repository, holding only the files given, under the settings of the real one. */
-function plant(files: Readonly<Record<string, string>>): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "frame-")));
-  const config = {
-    extends: join(FRAME, "tsconfig.json"),
-    compilerOptions: { typeRoots: [join(ROOT, "node_modules/@types")] },
-    include: ["**/*.ts", "../../tests/**/*.ts"],
-  };
-  for (const [path, text] of Object.entries({ ...files, "package.json": "{ \"type\": \"module\" }", "payload/ts/tsconfig.json": JSON.stringify(config) })) {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-  }
-  return root;
-}
+import { type Project, type Type, TypeFlags } from "typescript/async";
+import { ROOT } from "../tools/ts/sandbox.ts";
+import { importsOf, nodesOf, plant, PROGRAM, reading, runtimeNames, shown, type Source, textOf } from "./shape/program.ts";
 
 // ---- what the compiler says, and what it does not
 
@@ -33,65 +15,37 @@ interface Reading {
   readonly faults: readonly string[];
 }
 
-async function read(root: string): Promise<Reading> {
-  const api = new API({ cwd: root });
-  try {
-    const config = join(root, "payload/ts/tsconfig.json");
-    const project = (await api.createSnapshot({ openProjects: [config] })).getConfiguredProject(config);
-    if (project === undefined) return { files: [], faults: [`${config}: no project`] };
-    const program = project.program;
-    const faults: string[] = [];
-    const said = [
-      ...(await program.getConfigFileParsingDiagnostics()),
-      ...(await program.getProgramDiagnostics()),
-      ...(await program.getGlobalDiagnostics()),
-      ...(await program.getSyntacticDiagnostics()),
-      ...(await program.getSemanticDiagnostics()),
-    ];
-    for (const one of said) {
-      const at = one.fileName === undefined ? "" : `${relative(root, one.fileName)}:${(one.startPosition?.line ?? 0) + 1}: `;
-      faults.push(`${at}TS${one.code}: ${one.text}`);
-    }
-    const files: string[] = [];
-    for (const name of await program.getSourceFileNames()) {
-      const path = relative(root, name);
-      if (path.startsWith("..") || path.includes("node_modules/") || path.endsWith(".d.ts")) continue;
-      const file = await program.getSourceFile(name);
-      if (file === undefined) continue;
-      files.push(path);
-      faults.push(...(await forms(project, path, file)));
-    }
-    return { files, faults };
-  } finally {
-    await api.close();
+const read = (root: string): Promise<Reading> => reading(root, async ({ project, sources }) => {
+  const { program } = project;
+  const faults: string[] = [];
+  const said = [
+    ...(await program.getConfigFileParsingDiagnostics()),
+    ...(await program.getProgramDiagnostics()),
+    ...(await program.getGlobalDiagnostics()),
+    ...(await program.getSyntacticDiagnostics()),
+    ...(await program.getSemanticDiagnostics()),
+  ];
+  for (const one of said) {
+    const at = one.fileName === undefined ? "" : `${relative(root, one.fileName)}:${(one.startPosition?.line ?? 0) + 1}: `;
+    faults.push(`${at}TS${one.code}: ${one.text}`);
   }
-}
+  for (const source of sources) faults.push(...(await forms(project, source)));
+  return { files: sources.map(({ path }) => path), faults };
+});
 
-const OUTSIDE = "only the system folder reaches the machine";
 const BUNS = "only system/bun.ts names Bun";
-/** The one file elsewhere that imports a module of the runtime, and that module: a digest is worked out from a text alone. */
-const DIGEST = { file: "payload/ts/core/text/digest.ts", from: "node:crypto" };
-// The names of the language a module may use. A name outside this list reaches the machine, so it stands in
-// the system folder, where one file alone names what only Bun has. Two are no part of the language itself and reach nothing
-// outside their argument: TextDecoder turns bytes into text, and AbortController tells that an answer is no longer wanted.
-const LANGUAGE = new Set([
-  "AbortController", "Array", "BigInt", "Boolean", "Error", "Infinity", "JSON", "Map", "Math", "NaN", "Number", "Object",
-  "Promise", "RegExp", "Set", "String", "TextDecoder", "undefined",
-]);
-
-async function forms(project: Project, path: string, file: SourceFile): Promise<string[]> {
+async function forms(project: Project, source: Source): Promise<string[]> {
+  const { path, file } = source;
   const faults: string[] = [];
   const say = (node: Node, why: string): void => {
-    const start = node.getStart(file);
-    faults.push(`${path}:${file.getLineAndCharacterOfPosition(start).line + 1}: ${why}: ${file.text.slice(start, node.end).split("\n")[0]}`);
+    faults.push(shown(source, node, why));
   };
-  const inFrame = path.startsWith("payload/ts/");
-  const reaches = path.startsWith("payload/ts/system/");
-  const bunless = reaches && path !== "payload/ts/system/bun.ts";
+  const inProgram = path.startsWith(PROGRAM);
+  const inSystem = path.startsWith(`${PROGRAM}system/`);
+  const bunless = inSystem && path !== `${PROGRAM}system/bun.ts`;
   const typed: [Node, (type: Type) => string | undefined | Promise<string | undefined>][] = [];
-  const names: Node[] = [];
 
-  const visit = (node: Node): void => {
+  for (const node of nodesOf(source)) {
     if (node.kind === SyntaxKind.AnyKeyword) say(node, "an untyped value");
     if (is.isNonNullExpression(node)) say(node, "`!` overrides the compiler");
     if ((is.isVariableDeclaration(node) || is.isPropertyDeclaration(node)) && holdsBang(node)) say(node, "`!` overrides the compiler");
@@ -103,20 +57,12 @@ async function forms(project: Project, path: string, file: SourceFile): Promise<
     }
     for (const asked of questions(node)) typed.push([asked, async (type) => ((await isNumber(type)) ? "a status or a number is asked as if it were true or false" : undefined)]);
     if (is.isExpressionStatement(node)) typed.push([node.expression, async (type) => ((await type.getSymbol())?.name === "Promise" ? "a promise nobody awaits" : undefined)]);
-    if (inFrame) {
-      if (is.isImportDeclaration(node) || is.isExportDeclaration(node)) {
-        const from = node.moduleSpecifier !== undefined && is.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : "./";
-        if (!from.startsWith(".") && !(reaches && /^(node:|bun$|bun:)/.test(from)) && !(path === DIGEST.file && from === DIGEST.from)) say(node, OUTSIDE);
-        if (bunless && /^bun(:|$)/.test(from)) say(node, BUNS);
-        if (from.startsWith(".") && !join(dirname(path), from).startsWith("payload/ts/")) say(node, "a module from outside the program's folder does not ship with it");
-      }
-      if (is.isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) say(node, "an import made while running");
-      if (is.isPropertyAccessExpression(node) && node.getText(file) === "Math.random") say(node, OUTSIDE);
-      if (is.isIdentifier(node) && isValue(node)) names.push(node);
-    }
-    node.forEachChild(visit);
-  };
-  visit(file);
+  }
+  for (const { node, from, file: named } of inProgram ? importsOf(source) : []) {
+    if (is.isCallExpression(node)) say(node, "an import made while running");
+    if (bunless && from !== null && /^bun(:|$)/.test(from)) say(node, BUNS);
+    if (named?.startsWith(PROGRAM) === false) say(node, "a module from outside the program's folder does not ship with it");
+  }
 
   const types = typed.length === 0 ? [] : await project.checker.getTypeAtLocation(typed.map(([node]) => node));
   for (const [i, [node, judge]] of typed.entries()) {
@@ -124,13 +70,11 @@ async function forms(project: Project, path: string, file: SourceFile): Promise<
     const why = type === undefined ? undefined : await judge(type);
     if (why !== undefined) say(node, why);
   }
-  const symbols = names.length === 0 ? [] : await project.checker.getSymbolAtLocation(names);
-  names.forEach((node, i) => {
-    const text = node.getText(file);
-    const outside = text === "globalThis" || symbols[i]?.declarations.some((one) => one.path.includes("/node_modules/") || one.path.includes("bundled:")) === true;
-    if (outside && (reaches ? text === "globalThis" : !LANGUAGE.has(text))) say(node, reaches ? "a name is taken from where it is, not from the global object" : OUTSIDE);
-    if (outside && bunless && text === "Bun") say(node, BUNS);
-  });
+  for (const node of inSystem ? await runtimeNames(project, source) : []) {
+    const name = textOf(source, node);
+    if (name === "globalThis") say(node, "a name is taken from where it is, not from the global object");
+    if (bunless && name === "Bun") say(node, BUNS);
+  }
   file.text.split("\n").forEach((line, i) => {
     if (/^\s*(\/\/|\/?\*+)\s*@ts-/.test(line)) faults.push(`${path}:${i + 1}: a comment turns the compiler off: ${line.trim()}`);
   });
@@ -168,14 +112,6 @@ async function isNumber(type: Type): Promise<boolean> {
   if (type.isUnionType()) for (const one of await type.getTypes()) if (await isNumber(one)) return true;
   return false;
 }
-/** A name that stands for a value, and is not the name of a member, a key or a thing declared here. */
-function isValue(node: Node): boolean {
-  const up = node.parent;
-  if (is.isTypeNode(up) || is.isExpressionWithTypeArguments(up)) return false;
-  if (is.isPropertyAccessExpression(up)) return up.expression === node;
-  if (is.isPropertyAssignment(up)) return up.initializer === node;
-  return !(is.isImportSpecifier(up) || is.isPropertySignatureDeclaration(up) || is.isPropertyDeclaration(up) || is.isMethodDeclaration(up));
-}
 
 describe("TYPES", () => {
   test("the whole tree passes the compiler and holds none of the refused forms", async () => {
@@ -204,14 +140,6 @@ describe("TYPES", () => {
     ["a status turned round", "declare function f(): 0 | 1;\nexport const a = (): boolean => !f();", "as if it were true"],
     ["a status before &&", "declare function f(): number;\nexport const a = (): string | number => f() && \"b\";", "as if it were true"],
     ["a promise left alone", "declare function f(): Promise<void>;\nexport function a(): void { f(); }", "nobody awaits"],
-    ["Node in a module", "import { readFileSync } from \"node:fs\";\nexport const a = (): string => String(readFileSync(\"b\"));", "only the system folder"],
-    ["the process in a module", "export const a = (): number => process.pid;", "only the system folder"],
-    ["the clock in a module", "export const a = (): number => Date.now();", "only the system folder"],
-    ["chance in a module", "export const a = (): number => Math.random();", "only the system folder"],
-    ["the console in a module", "export const a = (): void => { console.log(\"\"); };", "only the system folder"],
-    ["the global object in a module", "export const a = (): unknown => globalThis;", "only the system folder"],
-    ["a stream of text in a module", "export const a = (): unknown => new TextDecoderStream();", "only the system folder"],
-    ["a signal that waits for the clock in a module", "export const a = (): unknown => AbortSignal.timeout(5);", "only the system folder"],
     ["a module from outside the program", "import { far } from \"../far.ts\";\nexport const a = (): string => far;", "outside the program's folder"],
     ["a module passed on from outside the program", "export { far } from \"../../payload/far.ts\";", "outside the program's folder"],
     ["an import while running", "export const a = (): Promise<unknown> => import(\"./b.ts\");", "while running"],
@@ -239,12 +167,9 @@ export async function waits(run: () => Promise<number>): Promise<boolean> { awai
     expect(faults.filter((one) => !one.startsWith("payload/ts/case"))).toEqual([]);
   });
 
-  test("the system folder may reach the machine, one file of it may name Bun, and nothing else may", async () => {
+  test("one file of the system folder may name Bun, and every name there is taken from where it is", async () => {
     const { faults } = await read(plant({
       "payload/ts/system/worse.ts": "import { API } from \"typescript/async\";\nexport const a = (): unknown => API;\n",
-      "payload/ts/module.ts": "import { dlopen } from \"bun:ffi\";\nexport const a = (): unknown => dlopen;\nexport const b = (): string => Bun.version;\n",
-      "payload/ts/core/text/digest.ts": "import { createHash } from \"node:crypto\";\nexport const a = (text: string): string => createHash(\"sha256\").update(text).digest(\"hex\");\n",
-      "payload/ts/core/text/other.ts": "import { createHash } from \"node:crypto\";\nexport const a = (): unknown => createHash;\n",
       "payload/ts/system/good.ts": "import { readFileSync } from \"node:fs\";\nexport const a = (): number => readFileSync(\"b\").length + process.pid;\n",
       "payload/ts/system/bun.ts": "import { dlopen } from \"bun:ffi\";\nimport { file } from \"bun\";\nexport const a = (): readonly unknown[] => [Bun.version, dlopen, file(\"b\")];\n",
       "payload/ts/system/bad.ts": "import { dlopen } from \"bun:ffi\";\nimport { file } from \"bun\";\nexport const a = (): readonly unknown[] => [Bun.version, dlopen, file(\"b\"), globalThis];\n",
@@ -253,15 +178,11 @@ export async function waits(run: () => Promise<number>): Promise<boolean> { awai
     }));
     expect(faults).toEqual([
       "payload/ts/system/worse.ts:1: TS2307: Cannot find module 'typescript/async' or its corresponding type declarations.",
-      "payload/ts/module.ts:1: only the system folder reaches the machine: import { dlopen } from \"bun:ffi\";",
-      "payload/ts/module.ts:3: only the system folder reaches the machine: Bun",
-      "payload/ts/core/text/other.ts:1: only the system folder reaches the machine: import { createHash } from \"node:crypto\";",
       "payload/ts/system/bad.ts:1: only system/bun.ts names Bun: import { dlopen } from \"bun:ffi\";",
       "payload/ts/system/bad.ts:2: only system/bun.ts names Bun: import { file } from \"bun\";",
       "payload/ts/system/bad.ts:3: only system/bun.ts names Bun: Bun",
       "payload/ts/system/bad.ts:3: a name is taken from where it is, not from the global object: globalThis",
       "payload/ts/system/far.ts:1: a module from outside the program's folder does not ship with it: import { b } from \"../../../tests/b.ts\";",
-      "payload/ts/system/worse.ts:1: only the system folder reaches the machine: import { API } from \"typescript/async\";",
     ]);
   });
 });

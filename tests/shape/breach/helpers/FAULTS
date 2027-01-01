@@ -1,0 +1,3 @@
+trimmed in payload/ts/core/text/trimmed.ts: stands in the folder and not in the list
+fields in payload/ts/core/text/fields.ts: its need is what a tool does
+payload/ts/domain/plan/squeezed.ts:2: a helper for text that is not on the list: export function squeezed(text: string): string {

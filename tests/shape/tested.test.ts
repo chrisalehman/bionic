@@ -1,0 +1,58 @@
+// § TESTED: each part below the handlers has tests of its own, and they fail when the part does nothing.
+import "../preload.ts";
+import { describe, expect, test } from "bun:test";
+import { ROOT } from "../../tools/ts/sandbox.ts";
+import { plant } from "./program.ts";
+import { faults } from "./tested.ts";
+
+describe("TESTED", () => {
+  // Each part's tests run in a process of their own, one file at a time until one of them fails.
+  const LONG = 300_000;
+
+  test("each part has tests of its own that need neither the shell nor a recording, and fail when it does nothing", async () => {
+    expect(await faults(ROOT)).toEqual([]);
+  }, LONG);
+
+  const PART = {
+    "payload/ts/domain/plan/size.ts": "export const double = (size: number): number => size * 2;\nexport function half(size: number): number {\n  return size / 2;\n}\nexport const FOUR = double(2);\n",
+  };
+  const TAKES = 'import { expect, test } from "bun:test";\nimport { double, half, FOUR } from "../payload/ts/domain/plan/size.ts";\n';
+  const NONE = ["domain/plan: has no test of its own that needs neither the shell nor a recording"];
+  const cases: readonly (readonly [name: string, tests: Readonly<Record<string, string>>, faults: readonly string[]])[] = [
+    ["a part whose second test fails when it does nothing", {
+      "tests/plan.test.ts": `${TAKES}test("a", () => { expect([typeof double, FOUR]).toEqual(["function", 4]); });\ntest("the half (of two)", () => { expect(half(2)).toBe(1); });\n`,
+    }, []],
+    ["a part whose second file fails when it does nothing", {
+      "tests/a.test.ts": `${TAKES}test("a", () => { expect([typeof half, typeof double, FOUR]).toEqual(["function", "function", 4]); });\n`,
+      "tests/b.test.ts": `${TAKES}test("a", () => { expect([half(2), double(2), FOUR]).toEqual([1, 4, 4]); });\n`,
+    }, []],
+    ["a part with no test", { "tests/plan.test.ts": 'import { test } from "bun:test";\ntest("a", () => {});\n' }, NONE],
+    ["a part only a handler's test reaches", {
+      "payload/ts/events/a.ts": "export const a = 1;\n",
+      "tests/plan.test.ts": `import { a } from "../payload/ts/events/a.ts";\n${TAKES}test("a", () => { expect(double(a) + half(a) + FOUR).toBe(6.5); });\n`,
+    }, NONE],
+    ["a part only a later part's test reaches", {
+      "payload/ts/domain/landing/a.ts": "export const a = 1;\n",
+      "tests/plan.test.ts": `import { a } from "../payload/ts/domain/landing/a.ts";\n${TAKES}test("a", () => { expect(double(a) + half(a) + FOUR).toBe(6.5); });\n`,
+    }, NONE],
+    ["a part whose test needs a recording, by way of another file", {
+      "tools/ts/recorded.ts": 'export const kept = (): string => "";\n',
+      "tests/help.ts": 'export { kept } from "../tools/ts/recorded.ts";\n',
+      "tests/plan.test.ts": `import { kept } from "./help.ts";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + kept()).toBe("4"); });\n`,
+    }, NONE],
+    ["a part whose test starts a shell", {
+      "tests/plan.test.ts": `import { spawnSync } from "node:child_process";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + Number(spawnSync("/bin/sh", ["-c", "exit 0"]).status)).toBe(4); });\n`,
+    }, NONE],
+    ["a part whose tests pass when it does nothing", {
+      "tests/plan.test.ts": `${TAKES}test("a", () => { expect(typeof half(double(FOUR))).not.toBe("string"); });\n`,
+    }, ["domain/plan: its tests pass when it does nothing: tests/plan.test.ts"]],
+    ["a part whose test fails as it is", {
+      "tests/plan.test.ts": `${TAKES}test("a", () => { expect(half(double(FOUR))).toBe(5); });\n`,
+    }, ["domain/plan: tests/plan.test.ts fails with the part as it is too: a"]],
+  ];
+  for (const [name, tests, said] of cases) {
+    test(said.length === 0 ? `it lets pass ${name}` : `it finds ${name}`, async () => {
+      expect(await faults(plant({ ...PART, ...tests }))).toEqual([...said]);
+    }, LONG);
+  }
+});

@@ -1,0 +1,1 @@
+export const nextStep = (step: number): number => step + 1;

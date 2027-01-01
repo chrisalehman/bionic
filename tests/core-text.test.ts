@@ -1,9 +1,7 @@
-// The masking of a command's text, and the helpers for text with their list. What the shell at the final build already does,
+// The masking of a command's text, and the helpers for text. Their list is held to them by tests/shape/helpers.ts. What the shell at the final build already does,
 // which is to mask a secret and to read a span of time, is held to the shell itself.
 import "./preload.ts";
 import { describe, expect, expectTypeOf, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { RawText } from "../payload/ts/core/calls.ts";
 import type { FactValue } from "../payload/ts/core/rule.ts";
 import { commandsOf } from "../payload/ts/core/command-words.ts";
@@ -14,7 +12,6 @@ import { byBytes } from "../payload/ts/core/text/order.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
-import { ROOT } from "../tools/ts/sandbox.ts";
 import { comparison } from "./compare/tool.ts";
 
 /** A text by its bytes as a number that is the same on every run: no test draws by chance. */
@@ -424,60 +421,5 @@ describe("SPAN", () => {
       ours: seconds,
       fault: (words) => seconds(words.replace("-", " ")),
     });
-  });
-});
-
-// ---- the list beside the folder
-
-describe("LIST", () => {
-  const FOLDER = "payload/ts/core/text";
-  const TOOLS = /\b(?:awk|sed|grep|tr|jq|perl|printf|cut|sort|wc|cksum|shasum|bash|shell|tool)\b/i;
-  interface Listed {
-    readonly helper: string;
-    readonly file: string;
-    readonly need: string;
-  }
-  function listed(): readonly Listed[] {
-    return readFileSync(join(ROOT, FOLDER, "LIST.tsv"), "utf8").split("\n").filter((line) => line !== "" && !line.startsWith("#")).map((line) => {
-      const [helper = "", file = "", need = "", ...more] = line.split("\t");
-      if (need === "" || more.length > 0) throw new Error(`a line of the list has not three columns: ${line}`);
-      return { helper, file, need };
-    });
-  }
-  /** Every function a file of the folder gives out, with its file; and, of a file the list names outside the folder, each it names. */
-  async function standing(): Promise<readonly string[]> {
-    const files = readdirSync(join(ROOT, FOLDER)).filter((name) => name.endsWith(".ts"));
-    const all = await Promise.all(files.map(async (file) => {
-      const given: Readonly<Record<string, unknown>> = await import(join(ROOT, FOLDER, file));
-      return Object.keys(given).map((name) => `${name} in ${file}`);
-    }));
-    const outside = await Promise.all(listed().filter(({ file }) => file.startsWith("../")).map(async ({ helper, file }) => {
-      const given: Readonly<Record<string, unknown>> = await import(join(ROOT, FOLDER, file));
-      return helper in given ? [`${helper} in ${file}`] : [];
-    }));
-    return [...all, ...outside].flat();
-  }
-  function faults(list: readonly Listed[], helpers: readonly string[]): readonly string[] {
-    const names = list.map(({ helper, file }) => `${helper} in ${file}`);
-    return [
-      ...helpers.filter((one) => !names.includes(one)).map((one) => `${one}: stands in the folder and not in the list`),
-      ...names.filter((one) => !helpers.includes(one)).map((one) => `${one}: stands in the list and not in the folder`),
-      ...names.filter((one, i) => names.indexOf(one) !== i).map((one) => `${one}: stands in the list twice`),
-      ...list.filter(({ need }) => TOOLS.test(need)).map(({ helper, file }) => `${helper} in ${file}: its need is what a tool does`),
-    ];
-  }
-
-  test("each helper of the folder is in the list, with a need of bionic's", async () => {
-    expect(listed().length).toBeGreaterThan(0);
-    expect(faults(listed(), await standing())).toEqual([]);
-  });
-
-  test("a helper that is not in the list is found, and so is a line with no helper, a line twice and a tool for a need", async () => {
-    const helpers = await standing();
-    expect(faults(listed(), [...helpers, "trimmed in trim.ts"])).toEqual(["trimmed in trim.ts: stands in the folder and not in the list"]);
-    expect(faults(listed().slice(1), helpers)).toEqual([`${listed()[0]?.helper} in ${listed()[0]?.file}: stands in the folder and not in the list`]);
-    expect(faults([...listed(), { helper: "trimmed", file: "trim.ts", need: "a name a person typed" }], helpers)).toEqual(["trimmed in trim.ts: stands in the list and not in the folder"]);
-    expect(faults([...listed(), ...listed().slice(0, 1)], helpers)).toHaveLength(1);
-    expect(faults(listed().map((one) => ({ ...one, need: "what sed does to a line" })), helpers)).toHaveLength(listed().length);
   });
 });

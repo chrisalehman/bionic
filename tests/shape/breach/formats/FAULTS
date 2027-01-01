@@ -1,0 +1,4 @@
+payload/ts/domain/run/again.ts:4: a format's name outside its module: "run-record"
+payload/ts/domain/run/again.ts:7: a format's name outside its module: "run-record"
+payload/ts/domain/run/again.ts:3: text is read as JSON outside the formats: JSON.parse
+payload/ts/domain/run/again.ts:6: a value is written as JSON outside the formats: JSON.stringify
