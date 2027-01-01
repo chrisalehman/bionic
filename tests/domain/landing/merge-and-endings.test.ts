@@ -16,6 +16,7 @@ import {
 import { landingQueueOf } from "../../../payload/ts/domain/landing/queue.ts";
 import { type MeasuredPair, missedTimeLimitIsCleared, releaseWaitsForTheTimedTests, stateOfTheTimedTests, timedTestRules, type TimedTests, type TimedVersion } from "../../../payload/ts/domain/landing/timed-tests.ts";
 import type { BranchMove, FullTestRunDue, QueuedTask } from "../../../payload/ts/domain/landing/types.ts";
+import { STEP_OF_THE_PLAN, STEP_OF_THE_WORK } from "../../../payload/ts/domain/plan/steps.ts";
 import { stateOf } from "../../../payload/ts/domain/run/state.ts";
 import type { RunState } from "../../../payload/ts/domain/run/types.ts";
 import type { RunEntry } from "../../../payload/ts/formats/records/run-record.ts";
@@ -178,7 +179,7 @@ const ran = (of: ReturnType<typeof commit>, since: CommitsSince, passed = true):
 const COMMAND = "bun run check";
 const BRANCH: FollowedBranch = {
   setting: { when: "after-landings", count: 2 }, head: C, command: COMMAND, underWay: false, said: [ran(A, code(B, C))], sinceTheBase: code(A, B, C),
-  step: 4, planIsApproved: true, buildIsOpen: true, taskCanStart: true, work: { atWork: ["ada"], ended: [] },
+  step: STEP_OF_THE_WORK, planIsApproved: true, buildIsOpen: true, taskCanStart: true, work: { atWork: ["ada"], ended: [] },
 };
 const QUIET = { taskCanStart: false, work: { atWork: [], ended: [] } } as const;
 const last = { commit: A, at: at(1), passed: true };
@@ -210,7 +211,7 @@ describe(fullTestRunIsDue.name, () => {
     ["where the project has no command for one", { ...BRANCH, command: null }, { due: false, why: "no-command" }],
     ["while one is under way: not beside it", { ...BRANCH, underWay: true }, { due: false, why: "under-way" }],
     ["before the plan is approved: later", { ...BRANCH, ...QUIET, planIsApproved: false }, { due: false, why: "later" }],
-    ["before the work begins: later", { ...BRANCH, ...QUIET, step: 3 }, { due: false, why: "later" }],
+    ["before the work begins: later", { ...BRANCH, ...QUIET, step: STEP_OF_THE_PLAN }, { due: false, why: "later" }],
     ["at the end, with a task still to build: later", { ...BRANCH, ...QUIET, setting: { when: "end" } }, { due: false, why: "later" }],
     ["at the end, with every task built", { ...BRANCH, setting: { when: "end" }, buildIsOpen: false, said: [ran(B, code(C))] }, due("landings", 1, { ...last, commit: B })],
     ["where the branch has no head that can be read", { ...BRANCH, head: null }, { due: "not-known" }],

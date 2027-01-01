@@ -5,8 +5,8 @@ import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import { type CommitsSince, headState, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
+import { STEP_OF_THE_WORK } from "../plan/steps.ts";
 import type { FullTestRuns, Step } from "../plan/types.ts";
-import { STEP_OF_THE_WORK } from "../steps/asked.ts";
 import { RUNNER, type TimedTests } from "./timed-tests.ts";
 import type { FullTestRunDue } from "./types.ts";
 
