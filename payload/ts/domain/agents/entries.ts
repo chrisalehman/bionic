@@ -39,7 +39,9 @@ export interface HeldAgent {
  */
 function inOrderOfTakeover(one: HeldAgent, other: HeldAgent): number {
   const [takeovers, others] = [one.entry.takenOver, other.entry.takenOver];
-  return takeovers.length - others.length || byBytes(takeovers.at(-1)?.at ?? "", others.at(-1)?.at ?? "") || byBytes(one.holder, other.holder);
+  if (takeovers.length !== others.length) return takeovers.length - others.length;
+  const byTime = byBytes(takeovers.at(-1)?.at ?? "", others.at(-1)?.at ?? "");
+  return byTime === 0 ? byBytes(one.holder, other.holder) : byTime;
 }
 /**
  * Each agent of the sessions once, and who holds it: the session that took it over last, or the one that started it. To have an entry of
