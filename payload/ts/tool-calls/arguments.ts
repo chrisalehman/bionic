@@ -3,8 +3,6 @@
 import { failed, type Result, succeeded } from "../core/result.ts";
 import type { Json } from "../core/text/json.ts";
 import { parseSpan } from "../core/text/span.ts";
-import { roleOf } from "../domain/agents/roles.ts";
-import type { Role } from "../domain/agents/types.ts";
 import { STEPS } from "../formats/documents/head.ts";
 import { regression } from "../formats/documents/settings.ts";
 import { fitted, isList, isObject, members, type Plan, type Shape, type ValueOf } from "../formats/shape.ts";
@@ -35,6 +33,9 @@ const NAME_FOR_GIT = /^[^-\s]\S*$/;
 const WEB_ADDRESS = /^https?:\/\/\S+$/;
 const one = <T>(of: keyof typeof KINDS, accepts: (found: unknown) => boolean): Shape<T> => ({ is: "one", of, accepts });
 
+/** The answers to a decision that has no options. */
+export const YES_OR_NO = ["yes", "no"] as const;
+
 /** What Claude is shown of each kind of single value. Every id is a kind of its own, and is text. */
 const KINDS = {
   "text": { type: "string", minLength: 1 },
@@ -44,14 +45,13 @@ const KINDS = {
   "flag": { type: "boolean" },
   "mark": { type: "boolean", enum: [true] },
   "number from 1": { type: "integer", minimum: 1 },
-  "answer to a decision": { anyOf: [{ type: "integer", minimum: 1 }, { type: "string", enum: ["yes", "no"] }] },
+  "answer to a decision": { anyOf: [{ type: "integer", minimum: 1 }, { type: "string", enum: YES_OR_NO }] },
   "percentage": { type: "integer", minimum: 1, maximum: 100 },
   "step": { type: "integer", enum: STEPS },
   "span of time": { type: "string", description: "A span of time, such as 90m or 2h." },
   "how often the full test run is made": { type: "string", description: "yes, no, end, or after how many tasks." },
   "name for git": { type: "string", pattern: NAME_FOR_GIT.source },
   "web address": { type: "string", pattern: WEB_ADDRESS.source },
-  "role": { type: "string" },
   "finding": { type: "string", description: "`<review file>#<number>`, or `<review file>#<criterion>` for a criterion the review found not met." },
   "criterion's test": { type: "string", description: "`<test file> § <title>`." },
 } as const satisfies Readonly<Record<string, Json>>;
@@ -60,7 +60,7 @@ const KINDS = {
 export const mark: Shape<true> = one("mark", (found) => found === true);
 export const numberFromOne: Shape<number> = one("number from 1", isNumber(1));
 /** An option by its number, or yes or no where the decision has no options. */
-export const decisionAnswer: Shape<number | "yes" | "no"> = one("answer to a decision", (found) => found === "yes" || found === "no" || isNumber(1)(found));
+export const decisionAnswer: Shape<number | (typeof YES_OR_NO)[number]> = one("answer to a decision", (found) => YES_OR_NO.some((known) => known === found) || isNumber(1)(found));
 export const percentage: Shape<number> = one("percentage", isNumber(1, 100));
 export const step: Shape<(typeof STEPS)[number]> = one("step", (found) => STEPS.some((known) => known === found));
 export const spanOfTime: Shape<string> = one("span of time", (found) => isText(found) && parseSpan(found).ok);
@@ -68,7 +68,6 @@ export const regressionWords: Shape<string> = one("how often the full test run i
 /** A branch or a commit, by any name git takes. */
 export const nameForGit: Shape<string> = one("name for git", (found) => isText(found) && NAME_FOR_GIT.test(found));
 export const webAddress: Shape<string> = one("web address", (found) => isText(found) && WEB_ADDRESS.test(found));
-export const role: Shape<Role> = one("role", (found) => isText(found) && roleOf(`bionic:${found}`) === found);
 export const findingName: Shape<string> = one("finding", (found) => isText(found) && /^[^#]*[^#\s]#[^#\s]+$/.test(found));
 export const criterionTest: Shape<string> = one("criterion's test", (found) => isText(found) && /^\S.* § .*\S$/.test(found));
 

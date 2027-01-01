@@ -5,8 +5,9 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { OWN_TOOL } from "../../payload/ts/claude-code/events-in.ts";
 import { BIONIC_VERSION } from "../../payload/ts/core/version.ts";
+import { runRecord } from "../../payload/ts/formats/records/run-record.ts";
 import { isObject, type Plan } from "../../payload/ts/formats/shape.ts";
-import { type Form, readArguments } from "../../payload/ts/tool-calls/arguments.ts";
+import { argumentsSchema, type Form, readArguments } from "../../payload/ts/tool-calls/arguments.ts";
 import { NOT_BUILT } from "../../payload/ts/tool-calls/handler.ts";
 import { HANDLERS } from "../../payload/ts/tool-calls/handlers.ts";
 import { PROJECT_COMMANDS } from "../../payload/ts/tool-calls/line.ts";
@@ -41,7 +42,6 @@ const SINGLES: Readonly<Record<string, Values>> = {
   "how often the full test run is made": { takes: ["yes", "no", "end", "5"], not: ["sometimes", "0", 5] },
   "name for git": { takes: ["work/one", "2f45ba492"], not: ["--force", "two words", ""] },
   "web address": { takes: ["https://code.invalid/pull/7"], not: ["code.invalid/pull/7", "file:///etc", "https://code.invalid/two words"] },
-  "role": { takes: ["implementor", "critic"], not: ["writer", "bionic:critic", "toString"] },
   "finding": { takes: ["record/wave/critic.md#3", "record/wave/critic.md#AC-1.2"], not: ["record/wave/critic.md", "#3", "critic.md#"] },
   "criterion's test": { takes: ["tests/one.test.ts § ONE"], not: ["tests/one.test.ts", "§ ONE", "tests/one.test.ts § "] },
 };
@@ -58,6 +58,10 @@ const without = (of: Arguments, left: string): Arguments => Object.fromEntries(O
 /** Each object a word of a variants' plan makes. */
 const variantPlans = (plan: Extract<Plan, { readonly is: "variants" }>): readonly Extract<Plan, { readonly is: "members" }>[] =>
   Object.entries(plan.variants).map(([word, parts]) => ({ is: "members", members: { [plan.by]: { is: "word", words: [word] }, ...parts } }));
+
+/** The kinds of entry in a run's record that have a place for the principal's direction. */
+const entryPlan = runRecord.shape.is === "members" ? runRecord.shape.members["entry"] : undefined;
+const DIRECTED_KINDS: readonly string[] = entryPlan?.is === "variants" ? Object.keys(entryPlan.variants).filter((kind) => Object.hasOwn(entryPlan.variants[kind] ?? {}, "direction")) : [];
 
 /** A value the plan takes. */
 function sample(plan: Plan): unknown {
@@ -133,9 +137,47 @@ describe("OFFERED", () => {
   });
 
   test("the sums of the table", () => {
-    expect(SUMS).toEqual({ tools: 102, groups: 22, anyone: 43, anyoneReads: 32, anyoneWrites: 11, orchestrator: 57, orchestratorOrOwnAgent: 2, carriesDirection: 27 });
-    // The sum alone would not tell one of these from another: a run is taken over by the principal's direction, and a release goes out on an approval that stands.
-    expect((["run_bind", "run_resume", "release_publish", "criterion_set-test"] as const).filter((name) => lineOf(name).carriesDirection)).toEqual(["run_bind", "run_resume"]);
+    const { carriesDirection, ...sums } = SUMS;
+    expect(sums).toEqual({ tools: 102, groups: 22, anyone: 43, anyoneReads: 32, anyoneWrites: 11, orchestrator: 57, orchestratorOrOwnAgent: 2 });
+    // Which tools they are follows from the run's record, in the test below.
+    expect(carriesDirection).toBe(toolsThat((line) => line.carriesDirection).length);
+  });
+
+  test("the tools that can record the principal's direction are those whose entries have a place for it, and the ten that still lack one", () => {
+    /** The run's record has no place yet for the direction of the first seven. The yes to a change of the machine is kept outside any run. */
+    const NO_PLACE: readonly ToolName[] = [
+      "question_close", "instruction_withdraw", "instruction_settle", "landing_withdraw", "landing_manual", "landing_set-check", "release_correct",
+      "setup_run", "setup_dependency", "setup_remove",
+    ];
+    expect(toolsThat(({ carriesDirection }) => carriesDirection)).toEqual(TOOL_NAMES.filter((name) => lineOf(name).directed.length > 0 || NO_PLACE.includes(name)));
+    expect(NO_PLACE.filter((name) => lineOf(name).directed.length > 0)).toEqual([]);
+    // Every kind of entry with a place for it is some tool's, so the one tool that adds a kind cannot be left unmarked. An action is permitted where it is asked about, by no tool.
+    const adding = DIRECTED_KINDS.map((kind) => [kind, toolsThat(({ directed }) => directed.some((one) => one === kind))] as const);
+    expect(DIRECTED_KINDS).toContain("standing-permission-withdrawn");
+    expect(adding.filter(([, tools]) => tools.length === 0).map(([kind]) => kind)).toEqual(["action-permitted"]);
+    // Where more than one tool adds a kind, the others would hide the one that is left unmarked.
+    expect(Object.fromEntries(adding.filter(([, tools]) => tools.length > 1))).toEqual({
+      "orchestrator-named": ["run_bind", "run_resume"],
+      "approval-given": ["approval_record", "decision_rule"],
+      "waiver-given": ["decision_rule", "criterion_waive", "review_waive"],
+      "instruction-given": ["instruction_add", "agent_rule"],
+      "allowance-raised": ["approval_raise", "decision_rule"],
+      "cause-resolved": ["decision_rule", "finding_resolve"],
+    });
+  });
+
+  test("Claude is shown more of an argument than that it is text, wherever not every text is taken", () => {
+    const bare = TOOL_NAMES.flatMap((name) => lineOf(name).forms.flatMap((form) => Object.entries(form).flatMap(([argument, { shape, says }]) => {
+      if (shape.is !== "one" || shape.of === "text" || shape.of.endsWith(" id")) return [];
+      const { properties } = argumentsSchema([{ [argument]: { shape, says, needed: true } }]);
+      const shown = isObject(properties) ? properties[argument] : undefined;
+      const limits = isObject(shown) ? Object.entries(shown).filter(([key, value]) => key !== "type" && !(key === "description" && value === says)) : [];
+      return limits.length > 0 || (isObject(shown) && shown["type"] === "boolean") ? [] : [`${name}: ${argument}`];
+    })));
+    expect(bare).toEqual([]);
+    expect(OFFERED.find(({ name }) => name === "task_start")?.arguments["properties"]).toMatchObject({
+      role: { type: "string", enum: ["implementor", "senior-implementor", "researcher", "test-runner", "auditor", "critic"] },
+    });
   });
 
   test("a tool that only reads is anyone's, records no direction, and takes a run that may be left out, but for seven that read nothing of a run", () => {

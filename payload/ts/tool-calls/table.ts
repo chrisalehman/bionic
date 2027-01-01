@@ -4,6 +4,7 @@ import type { Result } from "../core/result.ts";
 import type { Json } from "../core/text/json.ts";
 import type { HandoffHeading } from "../domain/close-out/types.ts";
 import type { EvidenceName } from "../domain/evidence/types.ts";
+import { ROLE_NAMES } from "../domain/agents/roles.ts";
 import type { MayCall } from "../domain/permissions/types.ts";
 import { ALLOWANCES, GROWTH_LIMITS } from "../formats/documents/head.ts";
 import { RIGORS } from "../formats/documents/settings.ts";
@@ -11,7 +12,7 @@ import { REVIEW_QUESTIONS } from "../formats/documents/tasks-table.ts";
 import { decision, task } from "../formats/parts.ts";
 import { type RunEntry, runRecord } from "../formats/records/run-record.ts";
 import { absolutePath, flag, id, listOf, members, oneOf, type Shape, timestamp, variants, wholeNumber, wordedText } from "../formats/shape.ts";
-import { type Arguments, argumentsSchema, criterionTest, decisionAnswer, findingName, formsText, type GivenIn, mark, maybe, nameForGit, needed, numberFromOne, percentage, readArguments, regressionWords, role, spanOfTime, step, type Unread, webAddress } from "./arguments.ts";
+import { type Arguments, argumentsSchema, criterionTest, decisionAnswer, findingName, formsText, type GivenIn, mark, maybe, nameForGit, needed, numberFromOne, percentage, readArguments, regressionWords, spanOfTime, step, type Unread, webAddress, YES_OR_NO } from "./arguments.ts";
 import { atOnce, directs, gives, type Line, type ProjectCommand, reads, writes } from "./line.ts";
 
 // ---- arguments that more than one tool takes
@@ -141,24 +142,24 @@ export const TABLE = {
   }),
   machine_probe: reads("Says what the machine has free at this moment.", {}),
 
-  run_bind: directs("orchestrator", "Begins a run, or takes up an open one, in this session.", {
+  run_bind: directs("orchestrator", ["orchestrator-named"], "Begins a run, or takes up an open one, in this session.", {
     plan: needed(wordedText, "The plan, by its path."),
     beginAgain: maybe(mark, "Begin again with a run that was closed."),
   }),
-  run_resume: directs("orchestrator", "Goes on in this session with the run that a handoff page describes.", { handoff: needed(wordedText, "The handoff page, by its path.") }),
+  run_resume: directs("orchestrator", ["orchestrator-named"], "Goes on in this session with the run that a handoff page describes.", { handoff: needed(wordedText, "The handoff page, by its path.") }),
   run_advance: writes("orchestrator", "Takes the run to a step, where everything the step needs is there.", {
     steps: needed(listOf(step), "The step, by its number. More than one is taken only together with dryRun."),
     dryRun,
   }),
-  run_set: directs("orchestrator", "Records what the principal chose for one setting of the run, or takes the choice back.",
+  run_set: directs("orchestrator", ["setting-chosen", "setting-withdrawn"], "Records what the principal chose for one setting of the run, or takes the choice back.",
     { setting: needed(oneOf("regression"), "The setting."), value: needed(regressionWords, "The value chosen.") },
     { setting: needed(oneOf("rigor"), "The setting."), value: needed(oneOf(...RIGORS), "The value chosen.") },
     { setting: needed(oneOf("design-interview"), "The setting."), value: needed(oneOf("true", "false"), "The value chosen.") },
     { setting: needed(oneOf("design"), "The setting."), value: needed(oneOf("required", "waived"), "The value chosen.") },
     { setting: needed(oneOf("regression", "rigor", "design-interview", "design"), "The setting."), undo: needed(mark, "Take the principal's choice back.") },
   ),
-  run_halt: directs("orchestrator", "Records the principal's direction that no task and no test run starts.", { text: needed(wordedText, "The principal's words.") }),
-  run_continue: directs("orchestrator", "Ends the halt: tasks and test runs start again.", {}),
+  run_halt: directs("orchestrator", ["halt-given"], "Records the principal's direction that no task and no test run starts.", { text: needed(wordedText, "The principal's words.") }),
+  run_continue: directs("orchestrator", ["halt-ended"], "Ends the halt: tasks and test runs start again.", {}),
   "run_declare-manual": writes("orchestrator", "Records something that was done outside bionic's tools.", { text: needed(wordedText, "What was done."), why }),
   run_end: writes("orchestrator", "Ends the run before it is finished. `run reopen` undoes it.", {}),
   run_reopen: writes("orchestrator", "Opens this session's ended run again, as it was.", {}),
@@ -189,17 +190,17 @@ export const TABLE = {
     { name: needed(oneOf("step2"), "What is to be approved."), keepDesign: needed(wordedText, kept) },
     { name: needed(oneOf("plan"), "What is to be approved."), amend: needed(mark, "It is a change to a plan already approved."), why },
   ),
-  approval_record: directs("orchestrator", "Records an approval the principal gave, or takes it back.", {
+  approval_record: directs("orchestrator", ["approval-given", "approval-withdrawn"], "Records an approval the principal gave, or takes it back.", {
     name: needed(wordedText, "What is approved: a step's document, `plan`, or a name the plan's tasks wait for."),
     undo: maybe(mark, "Take the approval back."),
   }),
-  approval_raise: directs("orchestrator", "Raises a limit of the plan that only the principal can raise.",
+  approval_raise: directs("orchestrator", ["allowance-raised"], "Raises a limit of the plan that only the principal can raise.",
     { allowance: needed(oneOf(...GROWTH_LIMITS, "review-passes", "live-spend"), "The limit."), to, adds },
     { allowance: needed(oneOf("live-spend", "landing-size"), "The limit."), to },
   ),
   approval_show: reads("Shows an approval, and the facts it is asked on.", { run, name: needed(wordedText, "What is approved, such as step2 or plan.") }),
 
-  override_request: directs("orchestrator", "Asks the principal to let one refused action go on, once.", { key: needed(wordedText, "The key, as the refusal gave it.") }),
+  override_request: directs("orchestrator", ["override-given"], "Asks the principal to let one refused action go on, once.", { key: needed(wordedText, "The key, as the refusal gave it.") }),
 
   decision_list: reads("Lists the numbered decisions.",
     { run, open: maybe(mark, "Only those that are not ruled yet.") },
@@ -218,12 +219,12 @@ export const TABLE = {
       ...decisionPut,
       yes: needed(wordedText, "What a yes does."),
       no: needed(wordedText, "What a no leaves as it is."),
-      recommends: needed(oneOf("yes", "no"), answer),
+      recommends: needed(oneOf(...YES_OR_NO), answer),
       grants: grantsOf(oneOf("yes")),
     },
     { decision: ofDecision, again: needed(mark, "Put it again as it was put before.") },
   ),
-  decision_rule: directs("orchestrator", "Records the ruling on a decision.",
+  decision_rule: directs("orchestrator", ["decision-ruled", "approval-given", "allowance-raised", "waiver-given", "cause-resolved"], "Records the ruling on a decision.",
     { decision: ofDecision, option: needed(numberFromOne, "The principal chose this option, by its number.") },
     { decision: ofDecision, yes: needed(mark, "The principal said yes.") },
     { decision: ofDecision, no: needed(mark, "The principal said no.") },
@@ -233,11 +234,11 @@ export const TABLE = {
   ),
 
   question_list: reads("Lists what waits for an answer of the principal's.", { run, holding: maybe(mark, "Only what the run cannot go on without.") }),
-  question_close: directs("orchestrator", "Closes a question that no longer needs an answer.", { question: needed(wordedText, "The question, by the name the list gives it."), why }),
+  question_close: directs("orchestrator", [], "Closes a question that no longer needs an answer.", { question: needed(wordedText, "The question, by the name the list gives it."), why }),
 
-  instruction_add: directs("orchestrator", "Gives every agent of the run an instruction, until it is withdrawn or settled.", { text: needed(wordedText, "The instruction."), byPrincipal }),
-  instruction_withdraw: directs("orchestrator", "Withdraws an instruction.", { instruction, byPrincipal }),
-  instruction_settle: directs("orchestrator", "Says where an instruction lives on after the run, which settles it.",
+  instruction_add: directs("orchestrator", ["instruction-given"], "Gives every agent of the run an instruction, until it is withdrawn or settled.", { text: needed(wordedText, "The instruction."), byPrincipal }),
+  instruction_withdraw: directs("orchestrator", [], "Withdraws an instruction.", { instruction, byPrincipal }),
+  instruction_settle: directs("orchestrator", [], "Says where an instruction lives on after the run, which settles it.",
     { instruction, home: needed(oneOf("task"), home), ref: needed(task, ref), byPrincipal },
     { instruction, home: needed(oneOf("requirement", "carried"), home), ref: needed(wordedText, ref), byPrincipal },
     { instruction, home: needed(oneOf("file"), home), byPrincipal },
@@ -249,19 +250,19 @@ export const TABLE = {
   ),
 
   standing_list: reads("Lists what the principal has ruled, permitted or approved in advance.", { run }),
-  standing_rule: directs("orchestrator", "Records a ruling of the principal's on something no decision asks yet.", { text: needed(wordedText, "The principal's words.") }),
-  standing_permit: directs("orchestrator", "Records that the principal permits one action on one thing in advance.", {
+  standing_rule: directs("orchestrator", ["standing-ruling-given"], "Records a ruling of the principal's on something no decision asks yet.", { text: needed(wordedText, "The principal's words.") }),
+  standing_permit: directs("orchestrator", ["standing-permission-given"], "Records that the principal permits one action on one thing in advance.", {
     text: needed(wordedText, "The principal's words."),
     action: needed(wordedText, "The action, by its name in the list of actions that ask the principal."),
     on: needed(wordedText, "The one thing it may be done to."),
   }),
   "standing_approve-early": writes("orchestrator", "Asks the principal to approve something before its step is reached.", { names: needed(listOf(wordedText), "What is to be approved, such as plan.") }),
-  standing_withdraw: writes("orchestrator", "Withdraws something the principal gave in advance.", { number: needed(numberFromOne, "Its number in the list.") }),
+  standing_withdraw: directs("orchestrator", ["standing-ruling-withdrawn", "standing-permission-withdrawn"], "Withdraws something the principal gave in advance.", { number: needed(numberFromOne, "Its number in the list.") }),
 
   task_start: writes("orchestrator", "Starts a task: its brief, its worktree, and the call that starts its agent.", {
     task: ofTask,
     agent: maybe(wordedText, "The name its agent is to have."),
-    role: maybe(role, "The role of its agent, by the name of its page, such as implementor. Left out, it follows from the plan."),
+    role: maybe(oneOf(...ROLE_NAMES), "The role of its agent, by the name of its page, such as implementor. Left out, it follows from the plan."),
   }),
   task_add: writes("orchestrator", "Registers a task that an edit of the plan has added.",
     { task: ofTask },
@@ -273,7 +274,7 @@ export const TABLE = {
     { task: ofTask, ...ofRegression, ...changedApproach },
     { fromReview: needed(wordedText, "Register one task for each cause this review found that is to be fixed: the review's file.") },
   ),
-  task_drop: directs("orchestrator", "Records that a task's work is no longer needed.", { task: ofTask, why }),
+  task_drop: directs("orchestrator", ["task-dropped"], "Records that a task's work is no longer needed.", { task: ofTask, why }),
   task_brief: writes("anyone", "Writes the brief of a task for its agent.", { task: ofTask, agent: maybeAgent }),
   task_show: gives(reads("Shows one task: its line in the plan, its state, and what it waits for.", { run, task: ofTask }), "task-test-run", "landing-check"),
   task_list: reads("Lists the tasks of a run, each with its state.", { run, landed: maybe(mark, "Only those that have landed."), ordered: maybe(mark, "In the order they can be done in.") }),
@@ -290,8 +291,8 @@ export const TABLE = {
   landing_submit: writes("anyone", "Says that a task is ready to land, puts it into the landing queue and prepares the merged tree its landing check runs on.", {
     task: maybe(task, "The task, by its id in the plan. Left out, it is the one of the worktree the call is made in."),
   }),
-  landing_withdraw: directs("orchestrator", "Takes a task out of the landing queue. It does not land.", { task: ofTask }),
-  landing_manual: directs("orchestrator", "Lands a worktree's work by hand, without the landing queue.",
+  landing_withdraw: directs("orchestrator", [], "Takes a task out of the landing queue. It does not land.", { task: ofTask }),
+  landing_manual: directs("orchestrator", [], "Lands a worktree's work by hand, without the landing queue.",
     { path: worktreePath, why, byPrincipal },
     {
       path: worktreePath, why, byPrincipal,
@@ -300,7 +301,7 @@ export const TABLE = {
       log: needed(wordedText, "The file with what they printed, by its path."),
     },
   ),
-  "landing_set-check": directs("orchestrator", "Sets the commit whose checks judge every landing and the release from now on.", { commit }),
+  "landing_set-check": directs("orchestrator", [], "Sets the commit whose checks judge every landing and the release from now on.", { commit }),
 
   "agent_check-readiness": writes("anyone", "Looks whether the machine is ready for an agent to be started, and records what it found.", { dryRun }),
   agent_adopt: writes("anyone", "Takes over the agents that an earlier session of this project left.", { dryRun, why: maybe(wordedText, "The reason, which is recorded.") }),
@@ -309,7 +310,7 @@ export const TABLE = {
     to: maybe(spanOfTime, "The time expected from now on. Left out, the time it had begins again."),
   }),
   "agent_add-files": writes("orchestrator-or-own-agent", "Lets an agent write more files than its brief names.", { agent: ofAgent, files: needed(listOf(wordedText), "The files, by their paths in the repository."), why }),
-  agent_rule: directs("orchestrator", "Records a ruling for an agent at work, which it is told with its next tool call.", { agent: ofAgent, text: needed(wordedText, "The ruling."), ...ownDecision, byPrincipal }),
+  agent_rule: directs("orchestrator", ["instruction-given"], "Records a ruling for an agent at work, which it is told with its next tool call.", { agent: ofAgent, text: needed(wordedText, "The ruling."), ...ownDecision, byPrincipal }),
   agent_rulings: reads("Lists the rulings for an agent, and which of them it has been told.", { run, agent: ofAgent }),
   "agent_check-delivery": reads("Says whether an agent has delivered what its brief asks.", { run, agent: maybe(wordedText, "The agent, by the name it was started with. Left out, it is every one.") }),
   agent_close: writes("orchestrator", "Closes the entries of agents that are done.", { agents: needed(listOf(wordedText), "The agents, by the names they were started with."), why: maybe(wordedText, "The reason, which is recorded.") }),
@@ -337,12 +338,12 @@ export const TABLE = {
   evidence_list: reads("Lists the evidence of a run.", { run, commit, kind: maybe(evidenceKind, shows), task: maybe(task, taskIs) }),
 
   criterion_prove: writes("orchestrator", "Records that a criterion is met, from one file.", { criterion, record: reviewFile }),
-  "criterion_set-test": writes("orchestrator", "Corrects which test shows that a criterion is met.", { criterion, test: needed(criterionTest, "The test that shows it."), why }),
-  criterion_waive: directs("orchestrator", "Records that the principal lets a criterion go unmet.", { criterion, why }),
+  "criterion_set-test": directs("orchestrator", ["criterion-test-changed"], "Corrects which test shows that a criterion is met.", { criterion, test: needed(criterionTest, "The test that shows it."), why }),
+  criterion_waive: directs("orchestrator", ["waiver-given"], "Records that the principal lets a criterion go unmet.", { criterion, why }),
   criterion_show: reads("Shows one criterion, and what shows that it is met.", { run, criterion }),
 
   review_add: writes("orchestrator", "Records a review.", { record: reviewFile, kind: needed(oneOf(...REVIEW_QUESTIONS), reviewKind), reviewer: needed(wordedText, "The agent that made it, by the name it was started with.") }),
-  review_waive: directs("orchestrator", "Records that the principal lets a review go.", { kind: needed(oneOf(...REVIEW_QUESTIONS, "all"), reviewKind), why }),
+  review_waive: directs("orchestrator", ["waiver-given"], "Records that the principal lets a review go.", { kind: needed(oneOf(...REVIEW_QUESTIONS, "all"), reviewKind), why }),
   review_diagnose: writes("orchestrator", "Records why a review failed again, before the next fix is begun.", {
     kind: needed(oneOf(...REVIEW_QUESTIONS), reviewKind),
     text: needed(wordedText, "What the next fix changes."),
@@ -351,7 +352,7 @@ export const TABLE = {
   }),
   review_list: reads("Lists the reviews of a run.", { run, commit: maybe(nameForGit, "Only those made at this commit.") }),
 
-  finding_resolve: directs("orchestrator", "Records what becomes of a finding.",
+  finding_resolve: directs("orchestrator", ["cause-resolved"], "Records what becomes of a finding.",
     { finding: ofFinding, resolution: needed(oneOf("fix"), resolution), why, byPrincipal },
     { finding: ofFinding, resolution: needed(oneOf("defer"), resolution), why, sentence: maybe(wordedText, sentence), byPrincipal },
   ),
@@ -383,7 +384,7 @@ export const TABLE = {
     { version: needed(wordedText, version) },
     { version: maybe(wordedText, version), pullRequest: needed(webAddress, "The address of a pull request that was opened by hand. Nothing is pushed.") },
   ),
-  release_correct: directs("orchestrator", "Keeps the release's approval over a change of its words.", {}),
+  release_correct: directs("orchestrator", [], "Keeps the release's approval over a change of its words.", {}),
   release_check: writes("orchestrator", "Reads the release check that was run on the newest commit, and records it.", {}),
   "release_write-part": writes("orchestrator-or-own-agent", "Writes one part of the release's entry in the project's list of changes.", { task: ofTask, part: needed(oneOf("reviews", "known-limits"), part) }),
   release_show: gives(reads("Shows one part of what is said of a release.",
@@ -392,7 +393,7 @@ export const TABLE = {
     { run, part: needed(oneOf("release-check"), part) },
   ), "release-check"),
 
-  setup_run: directs("anyone", "Puts on this machine what bionic needs. With no argument it only lists what it would do.",
+  setup_run: directs("anyone", [], "Puts on this machine what bionic needs. With no argument it only lists what it would do.",
     {},
     { item: needed(wordedText, item), word: maybe(wordedText, "The word the test notification carried, for the item that sets notifications up.") },
     { all: needed(mark, "Every item, asked about once.") },
@@ -400,8 +401,8 @@ export const TABLE = {
   setup_list: reads("Lists the items of setup.", {}),
   setup_doctor: reads("Reports whether everything bionic needs is there and works.", { updates: maybe(mark, "Look for newer versions too.") }),
   setup_version: reads("Says which version of bionic runs in this session, and the folder it runs from.", {}),
-  setup_dependency: directs("anyone", "Says whether a program bionic needs is there, or installs it.", { name: needed(wordedText, "The program, by its name."), install: maybe(mark, "Install it where it is not there.") }),
-  setup_remove: directs("anyone", "Takes off this machine what bionic put there.",
+  setup_dependency: directs("anyone", [], "Says whether a program bionic needs is there, or installs it.", { name: needed(wordedText, "The program, by its name."), install: maybe(mark, "Install it where it is not there.") }),
+  setup_remove: directs("anyone", [], "Takes off this machine what bionic put there.",
     { dryRun: needed(mark, "Only list what there is to remove.") },
     { item: needed(wordedText, item) },
     { all: needed(mark, "Every item, asked about once.") },
