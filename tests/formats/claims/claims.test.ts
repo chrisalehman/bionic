@@ -61,7 +61,7 @@ describe("CLAIMS", () => {
     const ended: InRun<"close-out-call-ended"> = first(inRun, "close-out-call-ended");
     const [consent] = entriesOf(consents);
     const { direction }: InRun<"override-given"> = first(inRun, "override-given");
-    if (consent === undefined || direction.how !== "permission-prompt") throw new Error("the samples hold no consent, or an override given otherwise than at the permission prompt");
+    if (consent === undefined) throw new Error("the samples hold no consent");
 
     expect([
       pathIn(overrideUse.place, { "tool-call": direction.call }),
@@ -133,6 +133,18 @@ describe("CLAIMS", () => {
 });
 
 describe("CONSENTS", () => {
+  test("a yes is the one given at the permission prompt: a line that says it was typed is damaged", () => {
+    const [sample] = samplesOf(consents);
+    const [line] = sample === undefined ? [] : jsonOf(consents, sample);
+    if (line === undefined) throw new Error("no sample");
+    const said = objectOf(JSON.parse(line.json) as unknown);
+    const readWith = (direction: unknown) => read(consents, succeeded(line.put(JSON.stringify({ ...said, direction }))));
+    expect(readWith({ how: "permission-prompt", call: "toolu_1" })).toMatchObject({ ok: true, value: { damaged: [] } });
+    for (const typed of [{ how: "waiting-reply", reply: "r-0007", said: "remove" }, { how: "typed-command", said: "/bionic:remove" }]) {
+      expect(readWith(typed)).toMatchObject({ ok: true, value: { damaged: [{ line: 2, how: "wrong-shape", member: "direction.how" }] } });
+    }
+  });
+
   test("a yes whose line is damaged is no yes: it is listed by its line beside the others, and nothing of it comes out", () => {
     const [sample] = samplesOf(consents);
     if (sample === undefined) throw new Error("no sample");
@@ -143,7 +155,7 @@ describe("CONSENTS", () => {
     for (const [broken, damage] of [
       [second.json.slice(0, -20), { how: "not-json" }],
       // One that does not say how the principal gave it.
-      [second.json.replace("\"how\":\"typed-command\"", "\"how\":\"said-so\""), { how: "wrong-shape", member: "direction.how" }],
+      [second.json.replace("\"how\":\"permission-prompt\"", "\"how\":\"said-so\""), { how: "wrong-shape", member: "direction.how" }],
     ] as const) {
       expect(broken).not.toBe(second.json);
       const record = read(consents, succeeded(second.put(broken)));
