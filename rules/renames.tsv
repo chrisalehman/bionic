@@ -88,7 +88,7 @@ Every question⏎names its own item, and each declined line repeats the name bes
 allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/version.sh:*)	allowed-tools: mcp__plugin_bionic_core__setup_version	J134
 ```bash⏎bash ${CLAUDE_PLUGIN_ROOT}/scripts/version.sh⏎```	```⏎mcp__plugin_bionic_core__setup_version⏎```	J134
 One line — the installed bionic version, its commit or feed, the install path, and whether this session is running the checkout that line describes.	One line — the bionic version this session runs, and the folder it runs from.	difference 6
- (installed)⏎```⏎⏎and continues with the commit or feed, the install path, and whether this session is⏎running from the checkout the line describes. Show it	.⏎```⏎⏎and continues with the folder this session runs it from. Show it	difference 6
+The printed line begins with:⏎⏎```⏎bionic @@PLUGIN_VERSION@@ (installed)⏎```⏎⏎and continues with the commit or feed, the install path, and whether this session is⏎running from the checkout the line describes. Show it	The printed line begins with:⏎⏎```⏎bionic @@PLUGIN_VERSION@@.⏎```⏎⏎and continues with the folder this session runs it from. Show it	difference 6
 one line — installed version, commit or feed, install path, this-checkout state	one line — the version this session runs, and the folder it runs from	difference 6
 #
 # The lifecycle's own page, its page on starting agents and its operational rules.
@@ -98,9 +98,11 @@ the decomposition unit; rows are `lib/scale.sh`'s.	the decomposition unit; its r
  # when not tests/run.sh	 # the project's whole test command	difference 19
 each put by `session-poker.sh put`,	each put by `mcp__plugin_bionic_core__approval_request`,	J30
 `release <version>`	`mcp__plugin_bionic_core__release_publish {"version": "<version>"}`	J121
-approves the release at the working head,	needs the release's approval at the working head, which `mcp__plugin_bionic_core__approval_record {"name": "release"}` records; it	difference 21
+approves the release at the working head,	needs the release's approval at the working head; it	difference 21
 `reader.sh <plan> cell <AC>`	`mcp__plugin_bionic_core__criterion_show {"criterion": "<AC>"}`	J106
 `session-poker.sh handoff`	`mcp__plugin_bionic_core__handoff_write`	J119
+and never run an item the user did⏎not accept.	and never run an item the principal did⏎not accept.⏎⏎@@CORE_NOT_STARTED@@⏎⏎Tell the principal to install bionic from a copy no agent works in: nothing is built, so an edit to⏎its source is the program at the next start.	difference 5
+(a spec, a plan, a log, a design)	(a design, a plan, a log)	difference 6
 **`engage.sh`** engages the session when this skill is invoked; no other hook acts before it.	**This page's own event** activates the session when the skill is invoked; no other guardrail acts before it.	before-skill, command-page-expanded
 **`bash-walls.sh`** (`PreToolUse|Bash`)	**The guardrail on a shell command** (`PreToolUse|Bash`)	before-shell-command
 `session-poker.sh bypass '<act>' --why '<reason>'`	`mcp__plugin_bionic_core__run_declare-manual {"text": "<act>", "why": "<reason>"}`	J19

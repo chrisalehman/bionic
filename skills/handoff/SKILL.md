@@ -26,7 +26,7 @@ The tool is `mcp__plugin_bionic_core__handoff_write`.
    - **Suggested skills**: the skills the next session should reach for, and when.
    - **Next**: the commands to run, in order, the first one verbatim in backticks.
 
-   Name a settled artifact (a spec, a plan, a log, a design) by its path; never paste it. A pasted block is left out by the tool. Leave a section out when it has nothing: the tool prints `- none.` under it. Never write State or Resume: they are the tool's.
+   Name a settled artifact (a design, a plan, a log) by its path; never paste it. A pasted block is left out by the tool. Leave a section out when it has nothing: the tool prints `- none.` under it. Never write State or Resume: they are the tool's.
 
 2. Call the tool with the sections, each under its heading, and the purpose when there is one: `mcp__plugin_bionic_core__handoff_write {"purpose": "<purpose>", "sections": [{"heading": "<summary|goal|findings|decisions|ruled-out|open|suggested-skills|next>", "text": "<text>"}]}`. The texts, each by the name of its section:
 

@@ -62,3 +62,8 @@ repeat that question; their yes there is the consent.
 
 A no is finished: never work around it, never re-ask it, and never run an item the principal did
 not accept.
+
+When Claude Code offers none of bionic's tools, bionic's core did not start: tell the principal so, and that Bun 1.5.0 or later must be installed.
+
+Tell the principal to install bionic from a copy no agent works in: nothing is built, so an edit to
+its source is the program at the next start.
