@@ -65,7 +65,7 @@ const D1 = idOf("decision", "D1");
 const waits: Entry = { kind: "reply-awaited", reply: R1, turn: 3, digest: PLAN, replies: ["yes", "no"], sentence: "Is it?", replyLine: "Reply: yes · no" };
 const shown: Entry = { kind: "reply-shown", reply: R1 };
 const setting = (value: string): Entry => ({ kind: "setting-chosen", setting: "rigor", value, direction: yes });
-const settingBack = (name: string): Entry => ({ kind: "setting-withdrawn", setting: name, direction: yes });
+const settingBack = (name: string, direction: Directed = yes): Entry => ({ kind: "setting-withdrawn", setting: name, direction });
 const approval = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-given", of: "plan", documents: [PLAN], early, direction });
 const approvalBack = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-withdrawn", of: "plan", early, direction });
 const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, question, options: ["a", "b"], recommended: null });
@@ -76,6 +76,7 @@ const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind
 const orderShown = (id: string, agent: string): Entry => ({ kind: "instruction-shown", instruction: idOf("instruction", id), agent: idOf("agent", agent) });
 const orderEnds = (id: string, how: "withdrawn" | "settled"): Entry => ({ kind: "instruction-ended", instruction: idOf("instruction", id), how });
 const ruling: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "once, then never", direction: yes };
+const rulingBack = (id: string, direction: Directed = yes): Entry => ({ kind: "standing-ruling-withdrawn", ruling: idOf("ruling", id), direction });
 const permission = (object: string): Entry => ({ kind: "standing-permission-given", permission: idOf("permission", "P1"), action: "push", object, direction: yes });
 const permissionBack = (direction: Directed): Entry => ({ kind: "standing-permission-withdrawn", permission: idOf("permission", "P1"), direction });
 const overridden = (commit: typeof C1): Entry => ({ kind: "override-given", key: { rules: ["no-force-push"], action: { kind: "shell-command", digest: PLAN }, facts: PLAN }, commit, direction: yes });
@@ -123,6 +124,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   ],
   "setting-withdrawn": [
     { does: "a choice that was taken back is gone", entries: [setting("single"), settingBack("rigor")], gives: nothing },
+    { does: "it counts also where its reply was not shown", entries: [setting("single"), settingBack("rigor", byReply)], gives: nothing },
     { does: "another setting's choice stays", entries: [setting("single"), settingBack("walk")], gives: (one) => ({ settings: [one] }), not: { 1: "names-nothing" } },
   ],
   "step-taken": [
@@ -167,8 +169,9 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "it stands, also once the run was closed and opened again", entries: [ruling, closes, opensAgain], gives: (one) => ({ standingRulings: [one] }) },
   ],
   "standing-ruling-withdrawn": [
-    { does: "the ruling is gone", entries: [ruling, { kind: "standing-ruling-withdrawn", ruling: idOf("ruling", "S1"), direction: yes }], gives: nothing },
-    { does: "another one stays", entries: [ruling, { kind: "standing-ruling-withdrawn", ruling: idOf("ruling", "S2"), direction: yes }], gives: (one) => ({ standingRulings: [one] }), not: { 1: "names-nothing" } },
+    { does: "the ruling is gone", entries: [ruling, rulingBack("S1")], gives: nothing },
+    { does: "it counts also where its reply was not shown", entries: [ruling, rulingBack("S1", byReply)], gives: nothing },
+    { does: "another one stays", entries: [ruling, rulingBack("S2")], gives: (one) => ({ standingRulings: [one] }), not: { 1: "names-nothing" } },
   ],
   "waiver-given": [{ does: "each one is held with its commit", entries: [waived(C1), waived(C2)], gives: (...all) => ({ waivers: all }) }],
   "halt-given": [
