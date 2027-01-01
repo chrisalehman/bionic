@@ -10,6 +10,8 @@ import { OUTWARD_PROGRAMS } from "./host-changes.ts";
 export interface ProjectAction {
   readonly command: string;
   readonly question: string | null;
+  /** What it runs. The name is empty where it runs nothing. */
+  readonly runs: { readonly name: string; readonly words: readonly string[] };
 }
 
 /**
@@ -36,18 +38,15 @@ export function programOf(command: ShellCommand): { readonly name: string; reado
   return module === undefined ? { name: bareName(name), words } : { name: bareName(module), words: words.slice(1) };
 }
 
-/** What a row of the project's list runs. */
-function listedAs({ command }: ProjectAction): { readonly name: string; readonly words: readonly string[] } {
+/** A command of the project's list, read once for every command that is held against it. */
+export function projectAction(command: string, question: string | null): ProjectAction {
   const [first] = commandsRun(readCommand({ raw: command }), { folder: "/", variables: {} }).commands;
-  return first === undefined ? { name: "", words: [] } : programOf(first.command);
+  return { command, question, runs: first === undefined ? { name: "", words: [] } : programOf(first.command) };
 }
 /** The project's own command that these words run: it has the same program, and they hold each of its words. */
 export function projectsOwn(program: string, words: readonly string[], listed: readonly ProjectAction[]): ProjectAction | undefined {
   const held = new Set(words.flatMap((word) => word.split("=")));
-  return listed.find((one) => {
-    const own = listedAs(one);
-    return own.name !== "" && own.name === program && own.words.flatMap((word) => word.split("=")).every((word) => held.has(word));
-  });
+  return listed.find(({ runs }) => runs.name !== "" && runs.name === program && runs.words.flatMap((word) => word.split("=")).every((word) => held.has(word)));
 }
 
 // ---- the name of an action in a text
@@ -160,7 +159,7 @@ export type Handed = { readonly is: "tail" | "word"; readonly text: string };
 /** What a command that no list knows is handed, in the order it stands there. A shell's own texts are read with the command and stand in none of these. */
 export function handedOn(command: ShellCommand, gitCommand: string | null, listed: readonly ProjectAction[]): readonly Handed[] {
   const { name, words } = doer(command);
-  const programs = new Set(listed.map((one) => listedAs(one).name));
+  const programs = new Set(listed.map(({ runs }) => runs.name));
   if (command.runs !== null || DATA.has(name) || WORKS_ON_FILES.test(name) || languageOf(name) !== undefined || (gitCommand !== null && DATA_OF_GIT.has(gitCommand)) || INSTALLS.has(`${name} ${words[0] === undefined ? "" : typed(words[0])}`)) return [];
   const handed: Handed[] = [];
   for (const [at, one] of words.entries()) {

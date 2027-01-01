@@ -8,7 +8,7 @@ import { gitCommandsIn } from "../shell-command/git-commands.ts";
 import { FEEDS, SHELLS } from "../shell-command/programs.ts";
 import type { CommandsRun, FilesTouched, GitCommand, RunCommand, ShellCommand, Unread } from "../shell-command/types.ts";
 import { commandsRun, doer, prefixName } from "../shell-command/where.ts";
-import { actionNamedIn, handedOn, type Hidden, hiddenInForeign, naming, type ProjectAction, programOf, projectsOwn, typed } from "./hidden-actions.ts";
+import { actionNamedIn, handedOn, type Hidden, hiddenInForeign, naming, type ProjectAction, programOf, projectAction, projectsOwn, typed } from "./hidden-actions.ts";
 import { hostChange } from "./host-changes.ts";
 import { type FoundPush, pushAction, pushIn, type PushNote, type PushPlace } from "./pushes.ts";
 import type { ActionTable } from "./types.ts";
@@ -38,8 +38,8 @@ export const needOf = (name: string): "the-principal" | "the-orchestrator" | "no
 
 /** The project's own commands that ask. One that is stated wrong comes first, so that no other stands for it. */
 export const projectActions = (commands: ConfigurationValues["screen-commands"], faults: readonly ConfigurationFault[]): readonly ProjectAction[] => [
-  ...faults.flatMap((fault) => (fault.how === "not-a-value" && fault.key === "screen-commands" && fault.part !== "" ? [{ command: fault.part, question: null }] : [])),
-  ...(commands ?? []),
+  ...faults.flatMap((fault) => (fault.how === "not-a-value" && fault.key === "screen-commands" && fault.part !== "" ? [projectAction(fault.part, null)] : [])),
+  ...(commands ?? []).map(({ command, question }) => projectAction(command, question)),
 ];
 
 // ---- what a command does
@@ -167,12 +167,15 @@ function hiddenInCommand({ command }: RunCommand, git: GitCommand | undefined, b
 
 const isSame = (one: FoundAction, other: FoundAction): boolean => one.name === other.name && one.command === other.command && one.notes.every((note, at) => note === other.notes[at]);
 
-function read(reading: Reading): ActionsNamed {
+/** One thing that a text says of its actions. */
+type Said = { readonly is: "action"; readonly action: FoundAction } | { readonly is: "push"; readonly push: FoundPush } | { readonly is: "hides"; readonly hidden: Hidden } | { readonly is: "misstated"; readonly command: string };
+
+/** What a text says of its actions, in the order it stands there. */
+function read(reading: Reading): readonly Said[] {
   const { text, run, listed, depth } = reading;
-  const actions: FoundAction[] = [];
-  const pushes: FoundPush[] = [];
-  let [unread, misstated]: [Hidden | null, string | null] = [null, null];
-  for (const place of run.unread) unread ??= hiddenInUnread(place, reading);
+  const said: Said[] = [];
+  const hides = (hidden: Hidden | null): void => { if (hidden !== null) said.push({ is: "hides", hidden }); };
+  for (const place of run.unread) hides(hiddenInUnread(place, reading));
   for (const [at, one] of run.commands.entries()) {
     const { command } = one;
     const program = programOf(command);
@@ -181,27 +184,26 @@ function read(reading: Reading): ActionsNamed {
     const [git] = gitCommandsIn({ commands: [one], unread: [] });
     const push = git === undefined ? null : pushIn(git, one, run.commands.slice(0, at), text, depth > 0);
     const found = push === null ? actionOf(program.name, words, git, command) : null;
-    if (push !== null) pushes.push(push);
-    if (found !== null) actions.push(found);
+    if (push !== null) said.push({ is: "push", push });
+    if (found !== null) said.push({ is: "action", action: found });
     if (push !== null || found?.needs === "the-principal") continue;
     const hidden = found === null ? hiddenInCommand(one, git, run.commands[at - 1]?.command, reading) : null;
-    unread ??= hidden;
+    hides(hidden);
     if (hidden !== null) continue;
     const own = projectsOwn(program.name, words, listed);
-    if (own?.question === null) misstated ??= own.command;
-    else if (own !== undefined) actions.push({ name: own.command, needs: "the-principal", command: masked([program.name, ...words].join(" ")), notes: [], question: own.question, merge: null });
+    if (own?.question === null) said.push({ is: "misstated", command: own.command });
+    else if (own !== undefined) said.push({ is: "action", action: { name: own.command, needs: "the-principal", command: masked([program.name, ...words].join(" ")), notes: [], question: own.question, merge: null } });
     if (own !== undefined || found !== null || depth >= DEEPEST) continue;
     for (const handed of handedOn(command, git?.name ?? null, listed)) {
       if (handed.is === "word" && actionNamedIn(handed.text, listed, "beside-git") === null) continue;
       const inner = read({ ...reading, text: handed.text, run: commandsRun(readCommand({ raw: handed.text }), { folder: one.where.meant ?? "/", variables: {} }), depth: handed.is === "word" ? DEEPEST : depth + 1 });
-      actions.push(...inner.actions);
+      const names = inner.filter(({ is }) => is === "action" || is === "push");
       // Where the command's own folder is not known, neither is that of what it hands on.
-      pushes.push(...inner.pushes.map((found) => (one.where.meant === null ? { ...found, git: { ...found.git, where: one.where } } : found)));
-      if (handed.is === "tail") [unread, misstated] = [unread ?? inner.unread, misstated ?? inner.misstated];
-      if (inner.actions.length > 0 || inner.pushes.length > 0) break;
+      said.push(...(handed.is === "tail" ? inner : names).map((each): Said => (each.is === "push" && one.where.meant === null ? { is: "push", push: { ...each.push, git: { ...each.push.git, where: one.where } } } : each)));
+      if (names.length > 0) break;
     }
   }
-  return { actions: actions.filter((one, at) => actions.findIndex((other) => isSame(one, other)) === at), pushes, unread, misstated };
+  return said;
 }
 
 function actionOf(program: string, words: readonly string[], git: GitCommand | undefined, command: ShellCommand): FoundAction | null {
@@ -223,8 +225,14 @@ export interface CommandRead {
 
 /** What the words of a command say of its actions. */
 export function actionsNamed({ text: { raw: text }, run, files }: CommandRead, listed: readonly ProjectAction[]): ActionsNamed {
-  const named = read({ text, run, listed, depth: 0 });
-  return { ...named, unread: named.unread ?? naming(settingsNamed(text, run, files)) };
+  const said = read({ text, run, listed, depth: 0 });
+  const actions = said.flatMap((one) => (one.is === "action" ? [one.action] : []));
+  return {
+    actions: actions.filter((one, at) => actions.findIndex((other) => isSame(one, other)) === at),
+    pushes: said.flatMap((one) => (one.is === "push" ? [one.push] : [])),
+    unread: said.find((one) => one.is === "hides")?.hidden ?? naming(settingsNamed(text, run, files)),
+    misstated: said.find((one) => one.is === "misstated")?.command ?? null,
+  };
 }
 
 // ---- the settings of the table itself
