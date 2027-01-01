@@ -9,6 +9,7 @@ import { fixedName, type OwnedPath, type OwningFolder, parseId } from "../../pay
 import type { Result } from "../../payload/ts/core/result.ts";
 import { removeOwned } from "../../payload/ts/system/files.ts";
 import { homeStore, type NotOwned, protectedStore, protectedStoreInHome, SANDBOX_RUN, sandboxFolder, sandboxMark, sandboxStart, stateFolder, worktreesFolder } from "../../payload/ts/system/owned.ts";
+import { valueOf } from "../support/value-of.ts";
 
 // world/ holds the home, people/person, and in it Claude's folder and two projects, one with a git folder; and other/ beside it.
 const world = realpathSync(mkdtempSync(join(os.tmpdir(), "refuses-")));
@@ -27,11 +28,6 @@ function lay(folders: readonly string[], files: readonly string[] = []): void {
   }
 }
 lay([join(git, "objects"), join(git, "refs"), plain, run, join(world, "other/in")], [join(git, "HEAD"), join(claude, "plugins/installed_plugins.json"), sandboxMark(run)]);
-
-function valueOf<T>(result: Result<T, unknown>): T {
-  if (!result.ok) throw new Error(`this case is built from an error: ${JSON.stringify(result.error)}`);
-  return result.value;
-}
 
 // The home this process is given, and the one the account has.
 const real = { ...os };
