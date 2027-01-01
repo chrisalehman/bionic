@@ -9,7 +9,7 @@ import { basename, join } from "node:path";
 import { fixedName, type OwnedPath } from "../payload/ts/core/ids.ts";
 import { maskCommand } from "../payload/ts/core/mask.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
-import { askGit, COMMANDS, type Commit, type GitCommand, type NotAnswered, type ProgramKind } from "../payload/ts/system/git.ts";
+import { askGit, COMMANDS, type Commit, type GitCommand, type NotAnswered, type ProgramKind, type Setting } from "../payload/ts/system/git.ts";
 import { protectedStore, worktreesFolder } from "../payload/ts/system/owned.ts";
 import { gitFolderOver } from "../payload/ts/system/paths.ts";
 import { deadlineIn } from "../payload/ts/system/signals.ts";
@@ -74,13 +74,20 @@ function repository(links?: { readonly first: string; readonly later: string }):
 
 /** git's refusal of a merge it could not finish. */
 const STOPPED = Symbol("stopped");
+/** The settings of a repository as git prints them in lines, with those of the file that one of this machine may ship with, which has no scope: a test's own git is told to leave that file out. */
+const settingsOf = (folder: string): readonly Setting[] =>
+  spawnSync("env", ["-u", "GIT_CONFIG_NOSYSTEM", "git", "config", "--list", "--show-scope", "--show-origin"], { cwd: folder, encoding: "utf8" }).stdout.split("\n").flatMap((line) => {
+    const [, scope, file = "", name = "", value = ""] = /^(local|unknown)\tfile:([^\t]+)\t([^=]+)=(.*)$/.exec(line) ?? [];
+    return scope === undefined ? [] : [{ name, value, file, scope: scope === "unknown" ? "unknown" : "repository" }];
+  });
+
 /** One of each command of the list, and what it does where nothing stops it. They follow on from each other. */
 type Sample = readonly [command: GitCommand<unknown>, gives: unknown, before?: () => void];
 function samples({ clone, bare, place, folder, first, main, task, clash }: Repository): Readonly<Record<keyof typeof COMMANDS, readonly Sample[]>> {
   const landing = folder("landing");
   return {
     top: [[COMMANDS.top(folder("behind")), folder("behind")]],
-    settings: [[COMMANDS.settings(clone), git(clone, "config", "--local", "--list").split("\n").map((line) => ({ name: line.slice(0, line.indexOf("=")), value: line.slice(line.indexOf("=") + 1), file: ".git/config" }))]],
+    settings: [[COMMANDS.settings(clone), settingsOf(clone)]],
     nested: [[COMMANDS.nested(clone), []]],
     status: [[COMMANDS.status(clone), []]],
     tracks: [[COMMANDS.tracks(clone, { file: "a.txt" }), true], [COMMANDS.tracks(clone, { file: "none.txt" }), false], [COMMANDS.tracks(clone, { file: "*.txt" }), false]],
@@ -668,7 +675,7 @@ describe("EDGE", () => {
   const READS: Readonly<Record<keyof typeof COMMANDS, null | { readonly usual: string; readonly odd: readonly (readonly [text: string, line: string])[] }>> = {
     top: { usual: "/a b/c\n", odd: [["a/b\n", "a/b"], ["/a\uFFFD\n", "/a\uFFFD"], ["/a", "/a"], ["/a\n/b\n", "/a\n/b\n"], ["", ""]] },
     settings: {
-      usual: "system\0file:/etc/gitconfig\0a.b\nc\0local\0file:.git/config\0filter.a\nb\0worktree\0file:/w\0x.Y z.v\0",
+      usual: "unknown\0file:/Library/git-core/gitconfig\0credential.helper\nosxkeychain\0system\0file:/etc/gitconfig\0a.b\nc\0local\0file:.git/config\0filter.a\nb\0worktree\0file:/w\0x.Y z.v\0",
       odd: [
         ["local\0file:.git/config\0a.b\nc\0elsewhere\0file:a\0a.b\nc\0", "elsewhere"], ["local\0.git/config\0a.b\nc\0", ".git/config"],
         ["local\0file:.git/config\0no name\nc\0", "no name\nc"], ["local\0file:.git/config\0", ""], ["local\0file:.git/config\0a.b\nc", "a.b\nc"],
@@ -741,6 +748,57 @@ describe("EDGE", () => {
     const nested = odd("ls-files", "odd\0");
     expect(await ask(COMMANDS.status(clone))).toEqual(failed({ why: "not-understood", said: { raw: "odd" } }));
     expect(nested.asked().some((words) => words.includes(" status "))).toBe(false);
+  });
+
+  describe("a setting whose scope git cannot name", () => {
+    /** What Apple's git prints first in every folder: two settings of the file it ships with. */
+    const FILE = "/Library/Developer/CommandLineTools/usr/share/git-core/gitconfig";
+    const setting = (origin: string, text: string): string => `unknown\0${origin}\0${text}\0`;
+    const shipped = (file: string): string => setting(`file:${file}`, "credential.helper\nosxkeychain") + setting(`file:${file}`, "init.defaultbranch\nmain");
+    const LOCAL = "local\0file:.git/config\0core.bare\nfalse\0";
+
+    test("stops nothing where its file lies outside the repository", async () => {
+      const { clone, folder, main } = repository();
+      const beside = join(fresh(), "gitconfig");
+      for (const file of [FILE, "/Applications/Xcode.app/Contents/Developer/usr/share/git-core/gitconfig", beside, `${clone}-beside/gitconfig`]) {
+        odd("config", shipped(file) + setting(`file:${file}`, "includeif.onbranch:new.path\nmore") + LOCAL);
+        for (const from of [clone, folder("behind")]) expect(await ask(COMMANDS.status(from))).toEqual(succeeded([]));
+        // No worktree stands here, though the repository does.
+        expect(await ask(COMMANDS.commitAt(join(clone, ".git"), { name: "refs/heads/main" }))).toEqual(succeeded(main));
+      }
+      const said = await ask(COMMANDS.commitAt(fresh(), { name: "HEAD" }));
+      expect(said).toMatchObject(failed({ why: "refused", said: { raw: expect.stringContaining("not a git repository") } }));
+    }, LIMIT);
+
+    test("is judged as one of the repository's where its file lies inside it, by whatever name, or is not a whole path", async () => {
+      const one = repository();
+      const { clone } = one;
+      const outside = fresh();
+      // A link out of the repository is the repository's word, and a link into it leads to the repository's file.
+      symlinkSync(join(outside, "gitconfig"), join(clone, "leads-out"));
+      symlinkSync(clone, join(outside, "leads-in"));
+      const behind = one.folder("behind");
+      const inside: readonly (readonly [from: string, file: string, named?: string])[] = [
+        [clone, join(clone, ".git/config")], [clone, join(clone, "deep/gitconfig")], [clone, join(clone, "leads-out")], [clone, join(outside, "leads-in/gitconfig")],
+        [clone, ".git/config", join(clone, ".git/config")], [behind, join(behind, "gitconfig")], [behind, join(clone, ".git/gitconfig")], [behind, join(clone, "gitconfig")],
+      ];
+      for (const [from, file, named = file] of inside) {
+        odd("config", shipped(FILE) + setting(`file:${file}`, "filter.a.clean\nplanted") + LOCAL);
+        expect(await ask(COMMANDS.status(from))).toEqual(failed({ why: "names-a-program", settings: [{ name: "filter.a.clean", file: named }] }));
+        odd("config", shipped(FILE) + setting(`file:${file}`, "includeif.onbranch:new.path\nmore") + LOCAL);
+        expect(await ask(COMMANDS.addWorktree(from, { at: one.place("landing"), branch: null, commit: one.main }))).toEqual(failed({ why: "on-a-condition", settings: [{ name: "includeif.onbranch:new.path", file: named }] }));
+      }
+    }, LIMIT);
+
+    test("is a line git never prints where no file is named, as it is for one of the repository's", async () => {
+      const { clone } = repository();
+      for (const scope of ["unknown", "local"]) {
+        for (const origin of ["", "command line:", "blob:HEAD:.gitmodules", "standard input:"]) {
+          odd("config", `${scope}\0${origin}\0credential.helper\nosxkeychain\0`);
+          expect(await ask(COMMANDS.status(clone))).toEqual(failed({ why: "not-understood", said: { raw: origin } }));
+        }
+      }
+    }, LIMIT);
   });
 
   test("git is started in the folder it is for, by a list of arguments, and with no name of git's own from the environment of the call", async () => {

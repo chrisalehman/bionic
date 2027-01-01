@@ -2,13 +2,13 @@
 // outside any guard round the agent's shell. So its hooks and its file-system monitor are switched off, and where its own settings
 // name a program nothing is started: a filter switched off would change what a checkout writes. The settings of the person's own, which
 // stand outside the repository, are read as git reads them.
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { RawText } from "../core/calls.ts";
 import { type Id, type OwnedPath, parseId } from "../core/ids.ts";
 import type { MaskedText } from "../core/mask.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { locate, type NotOwned } from "./owned.ts";
-import { holdsGit } from "./paths.ts";
+import { gitFolderOver, holds, holdsGit, resolved } from "./paths.ts";
 import { type Deadline, type NoAnswer, type NotRun, start } from "./start.ts";
 
 /** A commit by its whole id. */
@@ -38,6 +38,8 @@ export interface Setting {
   readonly value: string;
   /** As git says it: from the top of the worktree, or a whole path. */
   readonly file: string;
+  /** Whether git said that it is the repository's or the worktree's. Of some files it cannot say whose they are. */
+  readonly scope: "repository" | "unknown";
 }
 
 // ---- the settings that name a program
@@ -105,7 +107,7 @@ export const COMMANDS = {
   /** The top of the worktree a folder lies in. */
   top: (folder: string) => command(folder, ["rev-parse", "--show-toplevel"], (out) => only(out, (line) => (isAbsolute(line) && isWhole(line) ? line : undefined))),
 
-  /** The settings of the repository and of the worktree, with those of every file they include. */
+  /** The settings of the repository and of the worktree, with those of every file they include, and those git cannot say the scope of. */
   settings: (folder: string) => command(folder, ["config", "--list", "--includes", "--show-scope", "--show-origin", "-z"], settingsIn),
 
   /** The nested repositories that stand in the index, as submodules do, from the folder. */
@@ -261,12 +263,12 @@ function settingsIn(out: RawText): Result<readonly Setting[], RawText> {
   const found: Setting[] = [];
   for (let i = 0; i < pieces.value.length; i += 3) {
     const [scope = "", origin = "", setting = ""] = pieces.value.slice(i, i + 3);
-    if (!/^(?:system|global|local|worktree|command)$/.test(scope)) return failed({ raw: scope });
-    if (scope !== "local" && scope !== "worktree") continue;
+    if (!/^(?:system|global|local|worktree|command|unknown)$/.test(scope)) return failed({ raw: scope });
+    if (scope !== "local" && scope !== "worktree" && scope !== "unknown") continue;
     const [, name, value = ""] = /^([a-z0-9-]+\.(?:[^\n]*\.)?[a-z0-9-]+)(?:\n(.*))?$/s.exec(setting) ?? [];
     if (!origin.startsWith("file:")) return failed({ raw: origin });
     if (name === undefined) return failed({ raw: setting });
-    found.push({ name, value, file: origin.slice("file:".length) });
+    found.push({ name, value, file: origin.slice("file:".length), scope: scope === "unknown" ? "unknown" : "repository" });
   }
   return succeeded(found);
 }
@@ -342,12 +344,15 @@ export async function askGit<Gives>(asked: GitCommand<Gives>, deadline: Deadline
 async function namesNone(folder: string, asked: Pick<GitCommand<unknown>, "entersNested" | "fillsNew">, deadline: Deadline, above: ReadonlySet<string>): Promise<Result<null, NotAnswered>> {
   const settings = await run(COMMANDS.settings(folder), "", deadline);
   if (!settings.ok) return settings;
-  const programs = settings.value.filter(namesProgram);
-  const conditions = asked.fillsNew ? settings.value.filter(isConditional) : [];
-  if (programs.length === 0 && conditions.length === 0 && !asked.entersNested) return succeeded(null);
+  const stopping = settings.value.filter((one) => namesProgram(one) || (asked.fillsNew && isConditional(one)));
+  if (stopping.length === 0 && !asked.entersNested) return succeeded(null);
 
   const top = await run(COMMANDS.top(folder), "", deadline);
+  const own = stopping.filter((one) => one.scope === "repository" || !liesOutside(one.file, folder, top.ok ? top.value : null));
+  if (own.length === 0 && !asked.entersNested) return succeeded(null);
   if (!top.ok) return top;
+  const programs = own.filter(namesProgram);
+  const conditions = own.filter(isConditional);
   const placed = (found: readonly Setting[]): readonly SettingPlace[] => found.map(({ name, file }) => ({ name, file: resolve(top.value, file) }));
   if (programs.length > 0) return failed({ why: "names-a-program", settings: placed(programs) });
   if (conditions.length > 0) return failed({ why: "on-a-condition", settings: placed(conditions) });
@@ -364,6 +369,18 @@ async function namesNone(folder: string, asked: Pick<GitCommand<unknown>, "enter
     if (!clear.ok) return clear;
   }
   return succeeded(null);
+}
+
+/**
+ * Whether the place of a file proves that it is not the repository's. It lies, by its name and by where that leads, in no worktree that
+ * is known here: the one at `top`, where there is one, and the one the git folder stands in, from which every other is made.
+ */
+function liesOutside(file: string, folder: string, top: string | null): boolean {
+  if (!isAbsolute(file) || !isWhole(file)) return false;
+  const [git, leads] = [gitFolderOver(folder), resolved(file)];
+  if (!git.ok || !leads.ok) return false;
+  const places = [...(top === null ? [] : [top]), ...(git.value === null ? [] : [git.value, dirname(git.value)])];
+  return !places.some((place) => holds(place, resolve(file)) || holds(place, leads.value));
 }
 
 /** The one start of git. */
