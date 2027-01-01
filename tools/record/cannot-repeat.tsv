@@ -8,12 +8,13 @@ short-path	text	( on · lo)(?:g |…)(?=~/)	the doctor shortens a line that is t
 holder	text	^()[0-9]+(?=:$|[:\n](?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) )	the process that holds a lock, by its number
 new-name	text	()(?:\.[0-9]+){3}$	a file is written under a name made of the process number, a random number and a count, and then takes its own
 look-token	text	^(token=)[0-9]+-[0-9]+$	a sum the watcher takes of when files were written, to a fraction of a second
-process-start	text	\b()(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}\b	ps says when a process started by the system's clock, which nothing here can pin
+process-start	text	\b()(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} {1,2}[0-9]{1,2} [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}\b	ps says when a process started by the system's clock, which nothing here can pin
 seconds	text	(\bsecs=|\bseconds=|\bpass_s=|\bdesign check took: |^  rc=[0-9]+  \(.*, )[0-9]+	the shell's own counter of seconds reads the real clock
+stop-seconds	text	(\bstop_[a-z_]+:)[0-9]+\.[0-9]{3}\b	each part of the stop hook is timed by the shell's own clock, to a thousandth of a second
 bash-clock	text	^(- )(?!2027-01-1[56]T)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z(?= (?:evidence-gate|farm-out|notify) )	under a newer bash a hook takes the time of its log line from the system's clock, which nothing here can pin; a line with a pinned time is compared
 asked-word	text	^(asked=)(?!18000)[0-9]{8,10}$	the sum of a word that setup draws at random for the person to type back
 drawn-word	text	(\bThe word: )[a-p]{6}\b	that word, as the message to the person carries it
-typed-word	input	notify (200|202|203|205)	that word, as the test types it back
+typed-word	input	notify (192|194|195|197)	that word, as the test types it back
 real-path	text	^(p-)[0-9]{6,10}$	notify's test runs setup with the system's own programs alone, so this folder is named by the sum of the plugin's path as it really was
 ledger-clock	text	(\|(?:sent|at)=)(?!2027-01-1[56]T)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z(?=\|at=|$)	a test calls the ledger under the newest bash this Mac has, which takes the time of a line from the system's clock too; a line with a pinned time is compared
 ledger-age	text	( open )[0-9]+d [0-9]+h(?=, holds nothing)	how long a request with such a time has been open
@@ -22,6 +23,7 @@ detached-pid	text	^()[0-9]+\|[0-9]+(?=\|kept\|)	a program the test leaves runnin
 exam-name	text	(\b2027-01-15T[0-9]{6}Z)-[0-9]+\b	the opinion's exam names a run by the second and its process number
 exam-runs	file	(^|/)bionic-opinion-exam/	the runs of one second stand in the order of those numbers, and each says how many seconds its asks took
 log-length	text	(%2F[^ /]*\.log )[0-9]+	the length of a log that holds process numbers, which have one digit more or less in another run
+held-archive	file	^t/tmp\.[0-9]+/off\.tar$	fold's test packs a file it has just written, and tar keeps the real time of that
 claim-race	file	^t/slots-test\.[0-9]+/l2$	the test sets six processes at one claim, and which wins, in which order they write and under which number is what it tries out; no recorded call works there
 killed-run	file	^t/slots-test\.[0-9]+/b4b/(k\.out|store/requests/1)$	the test kills a run outright, and whether the run's sampler says so before the next call or after it depends on the machine
 gate-order	file	^t/run-test\.[0-9]+/gate/requests/	the test asks for many runs at once, and which gets which number depends on the machine
@@ -30,6 +32,7 @@ shell-times	text	()(?<![0-9])[0-9]+m[0-9]+\.[0-9]{3}s	the shell's own count of t
 start-cost	text	(starts +)[0-9.]+(?= ms)	the doctor measures how long this machine takes to start a program
 cpu	text	(^cpu0=|\bpromised=)[0-9.]+	processor time a run has used so far, and what the gate reckons from it
 killed-sleep	line	[^\n]*\.sh: line [0-9]+: +[0-9]+ Terminated: 15 	bash says that a sleep was ended, once for each look the watcher took, with its process number
+killed-run-number	text	(\.sh: line [0-9]+: +)[0-9]+(?= Killed: 9 )	bash says that a run was killed outright, with its process number
 progress	line	booked: progress 	a run is looked at while it goes on, so how many looks see it at work depends on the machine
 check-start	line	run/v1\|ev=check\|state=start\|	`ready` starts the row's check beside itself and does not wait for it, so whether the check has said that it began when the call ends depends on the machine
 check-beside	file	(^|/)(gate/leases(/.*)?|record/[^/]+/(check-[^/]+\.lock|line/[^/]+\.check\.log))$	what that check has written when the call ends
