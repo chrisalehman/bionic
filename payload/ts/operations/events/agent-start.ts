@@ -5,8 +5,7 @@ import { entriesOfStart, instructionsAtStart, type Page, type PagesAtStart, page
 import { isActive } from "../../domain/agents/session-state.ts";
 import type { AgentEntry } from "../../domain/agents/types.ts";
 import type { Instruction } from "../../domain/run/types.ts";
-import { addEntry } from "../../formats/change.ts";
-import { type SessionEntry, sessionRecord } from "../../formats/records/session-record.ts";
+import type { SessionEntry } from "../../formats/records/session-record.ts";
 import { lengthOfMessages } from "../../messages/length.ts";
 import type { DeclaredMessage } from "../../messages/message.ts";
 import { readEnvironment } from "../../system/environment.ts";
@@ -14,10 +13,9 @@ import { makeFolder, readText } from "../../system/files.ts";
 import { scratchFolder } from "../../system/owned.ts";
 import type { Store } from "../../system/store.ts";
 import type { Means, Working } from "../apply.ts";
-import { byThisCore } from "../caller.ts";
 import { runOf } from "../runs.ts";
 import { briefOf } from "../seen.ts";
-import { sessionOf } from "../sessions.ts";
+import { addToSession, sessionOf } from "../sessions.ts";
 
 /** An agent's start, as the harness reports it. */
 export interface ReportedStart {
@@ -81,7 +79,7 @@ async function questionsOf({ run, brief }: AgentEntry, store: Store): Promise<St
 }
 
 async function recorded(session: SessionId, entry: SessionEntry["entry"], working: Working): Promise<void> {
-  const kept = await byThisCore(working, (by) => addEntry(sessionRecord, { session }, { ...by, session, call: null, override: null, entry }));
+  const kept = await addToSession(session, entry, working);
   if (kept.gave !== "done") throw new Error(`the agent's start was not recorded: ${kept.gave === "failed" ? kept.why : kept.gave}`);
 }
 

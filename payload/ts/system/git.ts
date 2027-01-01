@@ -149,9 +149,16 @@ export const COMMANDS = {
   commitsAhead: (folder: string, { of }: { readonly of: Commit }) =>
     command(folder, ["rev-list", "--count", "--end-of-options", "HEAD", `^${of}`], (out) => only(out, (line) => (/^\d+$/.test(line) ? Number(line) : undefined))),
 
+  /**
+   * The files the worktree's commits change since the one it has in common with another, from the top of the worktree. What was changed and
+   * changed back is none, and a file that was moved stands under its new name alone.
+   */
+  filesAhead: (folder: string, { of }: { readonly of: Commit }) =>
+    command(folder, ["diff", "--name-only", "--find-renames", "--no-relative", "--no-ext-diff", "--ignore-submodules=none", "-z", "--end-of-options", `${of}...HEAD`], (out) => each(out, "\0", pathOr)),
+
   /** The files a commit holds, from the top of the worktree, and the folder of each nested repository. */
   filesAt: (folder: string, { commit }: { readonly commit: Commit }) =>
-    command(folder, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "--end-of-options", commit], (out) => each(out, "\0", (path) => (path === "" ? undefined : path))),
+    command(folder, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "--end-of-options", commit], (out) => each(out, "\0", pathOr)),
 
   /** The address a push to a remote goes to, which may hold a password, or null where there is no such remote. */
   remoteAddress: (folder: string, { remote }: { readonly remote: string }) =>
@@ -205,6 +212,8 @@ function only<T>(out: RawText, read: (line: string) => T | undefined): Result<T,
   return first === undefined || more.length > 0 ? failed(out) : succeeded(first);
 }
 const nothing = (): Result<null, never> => succeeded(null);
+/** A path that is the whole piece. */
+const pathOr = (piece: string): string | undefined => (piece === "" ? undefined : piece);
 
 /** A name that held a byte that is no text has another letter in its place, and names nothing. */
 const isWhole = (name: string): boolean => name !== "" && !name.includes("\uFFFD");
