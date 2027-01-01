@@ -2,8 +2,8 @@
 // requirement with what its page says of it. Every form here is one people have always written, so what is taken for an entry or for a
 // sentence is what the earlier version took for one.
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
+import { LIST_MARK, unmarked } from "../../core/text/marks.ts";
 import type { Section, WrittenDocument } from "../../formats/documents/written-document.ts";
-import { LIST_MARK } from "../../formats/documents/written-words.ts";
 
 const SECTION = 2;
 const PART = 3;
@@ -51,8 +51,6 @@ export function entriesUnder(document: WrittenDocument, section: Section): reado
   }
   return entries.map(unmarked);
 }
-/** Words without the marks that set them in bold or as code. */
-export const unmarked = (words: string): string => trimmed(words.replaceAll("**", "").replaceAll("`", ""));
 
 // ---- the requirements
 

@@ -1,0 +1,5 @@
+// A handler that makes a wording itself, and one that learns from a wording what happened.
+import { type Wording, wording } from "../messages/wording.ts";
+
+export const answer = (): Wording => wording("done");
+export const wasRefused = (said: Wording | null): boolean => said !== null && (said.startsWith("bionic refused") || said === "no");
