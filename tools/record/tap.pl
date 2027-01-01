@@ -153,6 +153,10 @@ sub finish {
   my $after = World::folder($world, qw(t h p));
   my $f = \&World::fixed;
   delete @env{grep { /^REC_/ } keys %env};
+  # Of the environment only the names of environment.tsv are kept. What the others held goes to o/dropped, which is no part of a
+  # recording: the recorder looks for it in all that would be kept, and goes with the world.
+  my %kept = map { $_->[0] => 1 } World::fields($INC{'World.pm'} =~ s{[^/]*$}{environment.tsv}r);
+  World::append("$o/dropped", join '', map { "$_=" . delete($env{$_}) . "\0" } grep { !$kept{$_} } keys %env);
   my ($door) = $script =~ m{([^/]+)$}; $door = (-e "$world/p/hooks/$door" ? 'hooks/' : 'payload/scripts/') . $door;
   %call = (%call, %more, door => $door, script => $f->($script), args => [map { $f->($_) } @args], bash => $f->($bash), cwd => $f->(Cwd::getcwd() // ''), umask => sprintf('%04o', umask), clock => \$clock,
     env => { map { $_ => $f->($env{$_}) } keys %env },
