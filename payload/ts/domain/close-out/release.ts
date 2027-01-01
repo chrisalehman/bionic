@@ -150,6 +150,8 @@ export interface ReleasePage {
   readonly isProven: boolean;
   /** What the orchestrator recommends against, each by its key. */
   readonly against: readonly string[];
+  /** The known limits the principal let stand in answer to an earlier page, each by its key. */
+  readonly kept: readonly string[];
 }
 
 export type AskedWithARelease =
@@ -178,7 +180,7 @@ function reviewAsked({ question, state, causes }: ReleasedQuestion): readonly As
   return [{ ...asked, by: state.waits === "fix" ? "decision" : "waiver", ...toldBy(gravest(causes.filter(isOpen))) }];
 }
 function criterionAsked({ criterion, tier, state, isDue, owes, testWaits }: ReleasedCriterion, causes: readonly StandingCause[]): readonly AskedWithARelease[] {
-  if (!isDue || state === "waived" || (owes === "nothing" && state !== "not-shown" && state !== "refuted")) return [];
+  if (!isDue || state === "waived" || (state === "shown" && owes === "nothing")) return [];
   const asked = { asks: "criterion", key: `criterion:${criterion}`, criterion } as const;
   const behind = gravest(causes.filter((one) => isOpen(one) && one.cause.refutes.includes(criterion)));
   if (state === "refuted" || behind !== null) return [{ ...asked, why: "refuted", ...toldBy(behind) }];
@@ -199,13 +201,13 @@ function approvalsAsked({ approvals, isProven }: ReleasePage): readonly AskedWit
 
 export const askedWithARelease = chooses({
   name: "asked-with-a-release",
-  decides: "With a release the principal is asked for each thing that nothing else can settle: the approvals, the known limits the orchestrator would rather have fixed, the reviews that did not pass, and the criteria that were not shown, were refuted or are for them to see. The release itself is asked for only where its version is proven. The weightiest stands first.",
+  decides: "With a release the principal is asked for each thing that nothing else can settle: the approvals, the known limits the orchestrator would rather have fixed and the principal did not let stand before, the reviews that did not pass, and the criteria that were not shown, were refuted or are for them to see. The release itself is asked for only where its version is proven. The weightiest stands first.",
   appliesTo: "tool",
   decide: (page: ReleasePage): readonly AskedWithARelease[] => {
     const causes = page.questions.flatMap((one) => one.causes);
     return [
       ...approvalsAsked(page),
-      ...leftUnfixed(causes).filter((one) => page.against.includes(`finding:${nameOf(one)}`)).map((one) => ({ asks: "known-limit", key: `finding:${nameOf(one)}`, cause: nameOf(one), sentence: one.cause.sentence } as const)),
+      ...leftUnfixed(causes).filter((one) => page.against.includes(`finding:${nameOf(one)}`) && !page.kept.includes(`finding:${nameOf(one)}`)).map((one) => ({ asks: "known-limit", key: `finding:${nameOf(one)}`, cause: nameOf(one), sentence: one.cause.sentence } as const)),
       ...page.questions.flatMap(reviewAsked),
       ...page.criteria.flatMap((one) => criterionAsked(one, causes)),
     ];

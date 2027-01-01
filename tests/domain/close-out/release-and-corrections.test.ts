@@ -127,7 +127,7 @@ const COVERED = question({ is: "covered" });
 const failing = (waits: "fix" | "decision" | "ruling" | "confirming-reading", ...causes: readonly StandingCause[]): ReleasedQuestion => question({ is: "failing", by: READING, waits }, causes);
 const SHOWN: ReleasedCriterion = { criterion: "AC-1.1", tier: "unit", state: "shown", isDue: true, owes: "nothing", testWaits: false };
 const RELEASE: ReleasedApproval = { approval: approval("absent"), holds: false };
-const PAGE: ReleasePage = { questions: [COVERED], criteria: [SHOWN], approvals: [RELEASE], isProven: true, against: [] };
+const PAGE: ReleasePage = { questions: [COVERED], criteria: [SHOWN], approvals: [RELEASE], isProven: true, against: [], kept: [] };
 const asks = (other: Partial<ReleasePage>) => askedWithARelease.decide({ ...PAGE, approvals: [], ...other });
 const NOTHING = { cause: null, sentence: "" } as const;
 describe("asked-with-a-release", () => {
@@ -159,6 +159,7 @@ describe("asked-with-a-release", () => {
   test("is a known limit where the orchestrator recommends against it", () => {
     const questions = [question({ is: "covered" }, [LIMIT, standing(3, "fixed")])];
     expect(asks({ questions })).toEqual([]);
+    expect(asks({ questions, against: ["finding:/run/T9.md#1"], kept: ["finding:/run/T9.md#1"] })).toEqual([]);
     expect(asks({ questions, against: ["finding:/run/T9.md#1", "finding:/run/T9.md#3"] })).toEqual([{ asks: "known-limit", key: "finding:/run/T9.md#1", cause: "/run/T9.md#1", sentence: "A bill may be a cent too high" }]);
   });
 
@@ -184,6 +185,7 @@ describe("asked-with-a-release", () => {
   const met = { asks: "criterion", key: "criterion:AC-1.1", criterion: "AC-1.1" } as const;
   test("is a criterion that was not shown, and whether only its test waits", () => {
     expect(criterion({ state: "not-shown" })).toEqual([{ ...met, why: "not-shown", ...NOTHING }]);
+    expect(criterion({ state: "failed" })).toEqual([{ ...met, why: "not-shown", ...NOTHING }]);
     expect(criterion({ state: "not-shown", testWaits: true })).toEqual([{ ...met, why: "test-not-confirmed", ...NOTHING }]);
   });
   test("is a criterion that was refuted, with the cause that says so", () => {
