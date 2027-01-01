@@ -20,7 +20,7 @@ describe("RENDER", () => {
   test("every page the repository holds is the one its template and blocks give", () => {
     expect(fresh.faults).toEqual([]);
     expect([...fresh.pages.keys()].filter((path) => path.startsWith("agents/"))).toEqual([...ROLE_NAMES].sort().map((role) => `agents/${role}.md`));
-    expect([...fresh.pages.keys()]).toEqual(expect.arrayContaining(["payload/commands/help.md", "payload/context/survival.md", "skills/canonical-sdlc/SKILL.md", "skills/canonical-sdlc/steps/9.md"]));
+    for (const one of ["payload/commands/help.md", "payload/context/survival.md", "skills/canonical-sdlc/SKILL.md", "skills/canonical-sdlc/steps/9.md"]) expect([...fresh.pages.keys()]).toContain(one);
     expect(wrongWith(fresh.pages, onDisk(ROOT))).toEqual([]);
   });
 
@@ -157,6 +157,8 @@ describe("the command", () => {
   }
   const BLOCK = "agents-src/blocks/severity.md";
   const PAGE = "payload/context/severity.md";
+  /** The files the check names, each with the line that differs. */
+  const named = (err: string): readonly (string | undefined)[] => err.trimEnd().split("\n").map((line) => /^([^:]+):\d+: /.exec(line)?.[1]);
   const change = (root: string, path: string, text: string): void => { writeFileSync(join(root, path), text, { flag: "a" }); };
 
   test("with no shell file there it makes the pages and the sums, and the check finds each that is not what its sources give", () => {
@@ -167,7 +169,7 @@ describe("the command", () => {
     change(root, BLOCK, "one more line\n");
     const before = readFileSync(join(root, PAGE), "utf8");
     const found = render("--check");
-    expect([found.code, found.err.split("\n").slice(0, 2).map((line) => line.replace(/: .*/, ""))]).toEqual([1, [expect.stringMatching(new RegExp(`^${PAGE}:\\d+$`)), expect.stringMatching(new RegExp(`^${SUMS}:\\d+$`))]]);
+    expect([found.code, named(found.err)]).toEqual([1, [PAGE, SUMS]]);
     expect(readFileSync(join(root, PAGE), "utf8")).toBe(before);
 
     expect(render()).toEqual({ code: 0, out: `render: wrote ${PAGE}\n`, err: "" });
@@ -189,7 +191,8 @@ describe("the command", () => {
     const before = readFileSync(join(root, PAGE), "utf8");
     for (const words of [[], ["--sums"], ["--check"]]) {
       const { code, err } = render(...words);
-      expect([code, err]).toEqual([1, expect.stringContaining("agents-src/templates/context/survival.md.tmpl: @@NONE@@ stands for nothing\n")]);
+      expect(code).toBe(1);
+      expect(err).toContain("agents-src/templates/context/survival.md.tmpl: @@NONE@@ stands for nothing\n");
     }
     expect(readFileSync(join(root, PAGE), "utf8")).toBe(before);
   }, 30_000);
@@ -210,7 +213,7 @@ describe("the command", () => {
     render("--sums");
     expect(render("--check").code).toBe(0);
     const found = render("--archive");
-    expect([found.code, found.err.split("\n")[0]]).toEqual([1, expect.stringMatching(new RegExp(`^${PAGE}:\\d+: `))]);
+    expect([found.code, named(found.err)]).toEqual([1, [PAGE, SUMS]]);
     git(root, "add", "-A");
     expect(render("--archive").code).toBe(1);
     git(root, "commit", "-q", "-m", "the block");

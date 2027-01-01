@@ -102,7 +102,7 @@ const PHRASES: ReadonlyMap<string, (from: Tree) => string> = new Map([
   ["FIRST_PRINCIPLES", () => FIRST_PRINCIPLES],
 ]);
 function versionOf(from: Tree): string {
-  const stated: unknown = JSON.parse(from.read(PLUGIN) ?? "null");
+  const stated = JSON.parse(from.read(PLUGIN) ?? "null") as unknown;
   const version = typeof stated === "object" && stated !== null && "version" in stated ? stated.version : null;
   if (typeof version !== "string" || version === "") throw new NotMade(`${PLUGIN} states no version`);
   return version;
