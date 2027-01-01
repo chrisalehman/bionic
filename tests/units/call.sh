@@ -51,22 +51,10 @@ _call_loaded() {
   ( printf '%s\0' "$$" "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}" "$(_call_from)"; _call_state ) > "$1"
 }
 
-# _call_callee <function> <argument…> -> the function, called as its translation is. One that sets the variable its first
-# argument names gives the value back there, so it is handed a name of this file's and the value is printed.
-_call_callee() {
-  case "$(declare -f "$1")" in *'printf -v "$1"'*) ;; *) "$@"; return ;; esac
-  local _call_value="" _call_name="$1"
-  shift
-  "$_call_name" _call_value "$@"
-  set -- "$?"
-  builtin printf '%s' "$_call_value"
-  return "$1"
-}
-
-# _call_end <status> <number> [from] -> ends the subshell of a call that came back: its traps, the files of its functions
-# where they are asked for, and its state are written. A call that ended the script never comes here, and so has no state.
+# _call_end <status> <number> -> ends the subshell of a call that came back: its traps and its state are written. A call that
+# ended the script never comes here, and so has no state.
 _call_end() {
-  { printf '%s\0' "$_call_mark$2 after"; trap -p; printf '\0'; [ -z "${3:-}" ] || _call_from; printf '\0'; ( _call_state ); } >&19
+  { printf '%s\0' "$_call_mark$2 after"; trap -p; printf '\0'; ( _call_state ); } >&19
   exit "$1"
 }
 # _call_done <status> <number> -> after the subshell of every call: its status, and the end of what it printed.

@@ -565,7 +565,7 @@ function shellAnswer<S extends Shell>(one: Ready<S>, loaded: Loaded | undefined,
     if (value === undefined) vars.delete(name);
     else vars.set(name, valuesOf(value));
   }
-  const [traps = "", , ...state] = (answer.after ?? "").split("\0");
+  const [traps = "", ...state] = (answer.after ?? "").split("\0");
   const after = answer.after !== undefined && !one.name.includes("/")
     ? { ...heldOf(state.join("\0")), traps: [...traps.matchAll(/^(?:trap -- .*|.*') (?:SIG)?(EXIT|HUP|INT|QUIT|TERM|USR1|ALRM)$/gm)].map((found) => found[1] ?? "").sort() }
     : undefined;
