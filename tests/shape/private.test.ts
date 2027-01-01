@@ -1,7 +1,7 @@
 // § PRIVATE: what may stand in nothing that is published.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
@@ -20,9 +20,11 @@ function repository(settings = true): string {
   commit(made, "begun");
   return made;
 }
-function commit(made: string, message: string): void {
+/** What git does in the name of somebody made up. */
+const as = (made: string, name: string, ...args: readonly string[]): string => git(made, "-c", `user.name=${name}`, "-c", "user.email=planted@example.invalid", ...args);
+function commit(made: string, message: string, name = "planted"): void {
   git(made, "add", "--all");
-  git(made, "-c", "user.name=planted", "-c", "user.email=planted@example.invalid", "commit", "-q", "--no-verify", "-m", message);
+  as(made, name, "commit", "-q", "--no-verify", "-m", message);
 }
 
 describe("PRIVATE", () => {
@@ -52,13 +54,55 @@ describe("PRIVATE", () => {
     }, LONG);
   }
 
-  test("the home of this machine's person is found in a file and in a message, with no list too", async () => {
-    const made = repository(false);
-    expect(privateList(made)).toEqual({ none: "the project has no settings that name a private list" });
-    expect(await faults(made)).toEqual([]);
-    write(made, { "b.ts": `// kept in ${userInfo().homedir}/notes\n`, "c.ts": "// kept in /Users/nobody-at-all/notes\n" });
-    commit(made, `taken from ${userInfo().homedir}`);
-    expect(await faults(made)).toEqual(["b.ts: a path of this machine", `commit ${git(made, "rev-parse", "--short", "HEAD")}: a path of this machine`]);
+  /** A path of this machine, by what kind of place it was found at. */
+  const placesIn = (found: readonly string[]): readonly string[] => found.map((one) => /^a path of this machine: at (blob|path in commit|path|commit(?= [0-9a-f]{12} message)|commit [0-9a-f]{12} (?:author|committer)|tag)\b/.exec(one)?.[1]?.replace(/ [0-9a-f]{12}/, "") ?? one);
+  const HOME = "/Users/planted-person";
+  const KEPT = `kept in ${HOME}/notes`;
+  const atHome: readonly (readonly [name: string, plant: (made: string) => void, places: readonly string[]])[] = [
+    ["in a file", (made) => { write(made, { "b.ts": `// ${KEPT}\n` }); commit(made, "more"); }, ["blob"]],
+    ["in a file that was taken out again", (made) => { write(made, { "b.ts": `// ${KEPT}\n` }); commit(made, "more"); write(made, { "b.ts": "\n" }); commit(made, "less"); }, ["blob"]],
+    ["in a file that is no text", (made) => { write(made, { "b.bin": `\0${HOME}\0` }); commit(made, "more"); }, ["blob"]],
+    ["in where a link leads", (made) => { symlinkSync(`${HOME}/notes`, join(made, "notes")); commit(made, "more"); }, ["blob"]],
+    ["in the name of a file", (made) => { write(made, { [`kept${HOME}/b.ts`]: "\n" }); commit(made, "more"); }, ["path"]],
+    ["in a message", (made) => { write(made, { "b.ts": "\n" }); commit(made, KEPT); }, ["commit"]],
+    ["in the name of who made a commit", (made) => { write(made, { "b.ts": "\n" }); commit(made, "more", KEPT); }, ["commit author", "commit committer"]],
+    ["in the message of a tag", (made) => { as(made, "planted", "tag", "-a", "v1", "-m", KEPT); }, ["tag"]],
+  ];
+  const listsHere = (): readonly string[] => readdirSync(tmpdir()).filter((name) => name.endsWith(".list")).sort();
+  for (const [name, plantIn, places] of atHome) {
+    test(`a path of this machine ${name} is found with no private list, and the list made for it does not stay`, async () => {
+      const made = repository(false);
+      const before = listsHere();
+      expect(privateList(made)).toEqual({ none: "the project has no settings that name a private list" });
+      expect(await faults(made, HOME)).toEqual([]);
+      plantIn(made);
+      expect(placesIn(await faults(made, HOME))).toEqual(places);
+      expect(await faults(made, "/Users/nobody-at-all")).toEqual([]);
+      expect(listsHere()).toEqual(before);
+    }, LONG);
+  }
+
+  test("the path that is looked for is the home of who runs this, and a private list is searched beside it", async () => {
+    const made = repository();
+    write(made, { "b.ts": `// kept in ${userInfo().homedir}/notes\n`, "c.ts": "// Marvella Quandt\n" });
+    commit(made, "more");
+    const [home = "", name = "", ...more] = await faults(made);
+    expect([placesIn([home]), entriesIn([name]), more]).toEqual([["blob"], ["2"], []]);
+  }, LONG);
+
+  test("a tree in no repository is searched whole, with its links and what is no text", async () => {
+    const tree = realpathSync(mkdtempSync(join(tmpdir(), "loose-")));
+    write(tree, { "a.ts": "export const a = 1;\n" });
+    expect(await faults(tree, HOME)).toEqual([]);
+    writeFileSync(join(tree, "b.bin"), Buffer.concat([Buffer.from([0xff, 0xfe, 0x00]), Buffer.from(HOME)]));
+    symlinkSync(`${HOME}/notes`, join(tree, "notes"));
+    expect(placesIn(await faults(tree, HOME))).toEqual(["blob", "blob"]);
+  }, LONG);
+
+  test("a repository that git cannot read is no pass", () => {
+    const tree = realpathSync(mkdtempSync(join(tmpdir(), "broken-")));
+    write(tree, { "a.ts": "export const a = 1;\n", ".git": "gitdir: /nowhere\n" });
+    expect(() => faults(tree, HOME)).toThrow("gave no answer");
   }, LONG);
 
   const SETTING = ".bionic/config.yaml: release-check";
@@ -88,7 +132,8 @@ describe("PRIVATE", () => {
       expect(await faults(made)).toEqual([fault]);
       write(made, { "b.ts": `// kept in ${userInfo().homedir}/notes\n` });
       commit(made, "more");
-      expect(await faults(made)).toEqual(["b.ts: a path of this machine", fault]);
+      const [home = "", ...more] = await faults(made);
+      expect([placesIn([home]), more]).toEqual([["blob"], [fault]]);
     }, LONG);
   }
 
