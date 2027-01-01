@@ -323,17 +323,10 @@ test("the refusals the principal may pass are those of 2.16.0", () => {
 });
 
 describe("the places of the shell", () => {
-  /** The places of the later part of the module: grants, permissions given beforehand, the answer to a permission request, the override, and who may call a tool. */
-  const LATER: readonly (readonly [file: string, from: number, to: number])[] = [
-    ["hooks/", 1, 99999], ["payload/scripts/lib/grant.sh", 1, 99999], ["payload/scripts/lib/acts.sh", 56, 56], ["payload/scripts/lib/acts.sh", 440, 455], ["payload/scripts/lib/acts.sh", 885, 910], ["payload/scripts/lib/acts.sh", 1100, 9999],
-    ["payload/scripts/lib/walls.sh", 3255, 3290], ["payload/scripts/lib/walls.sh", 3480, 3500], ["payload/scripts/lib/write-gate.sh", 332, 332],
-  ];
-  const isLater = ({ file, line: at }: { readonly file: string; readonly line: number }): boolean => LATER.some(([of, from, to]) => file.startsWith(of) && at >= from && at <= to);
   const all = placesOf("permissions");
-  test("each of this part has what carries it, and the rest wait for theirs", () => {
-    const own = all.filter((place) => !isLater(place));
-    expect(own.length).toBeGreaterThan(60);
-    expect(faultsIn(own, allRules)).toEqual([]);
+  test("each has what carries it", () => {
+    expect(all.length).toBeGreaterThan(180);
+    expect(faultsIn(all, allRules)).toEqual([]);
   });
   test("one that is carried by nothing, or by what is no rule, would be told", () => {
     const [place] = all;

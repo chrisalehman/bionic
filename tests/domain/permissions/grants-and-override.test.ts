@@ -192,7 +192,7 @@ test("what each category takes in", () => {
   const CASES: Readonly<Record<string, readonly string[]>> = {
     "leaves-the-machine": [
       "git push", "git send-pack a", "bash -c 'git push origin a'", "git subtree push --prefix a b c", "gh pr view 5", "gh issue list", "gh release download v1", "gh repo view", "gh api repos/o/r", "GH pr view 5", "gh secret set A", "gh gist create a", "npm publish", "npm owner add a b", "cargo publish",
-      "gem push a", "twine upload a", "python3 -m twine upload a", "env A=1 npx npm publish", "ls; git push",
+      "git PUSH", "gem push a", "twine upload a", "python3 -m twine upload a", "env A=1 npx npm publish", "ls; git push",
     ],
     "credentials": [
       "cat /x/.aws/credentials", "cat a/.env", "cat a/.env.local", "rm /home/a/.SSH/b", "tool --key=/a/.ssh/id", "cp a ~/.docker/config.json", "gh auth token", "security find-generic-password -s a", "npm login", "npm token list", "cargo login", "gem signin", "grep -r a ~", "grep -r a /", "grep -r a ~/.config",
@@ -203,6 +203,8 @@ test("what each category takes in", () => {
     "none": ["git status", "git subtree pull", "gh status", "gh run list", "gh search repos a", "gh", "npm ci", "npm run publish", "echo git push", "grep -r a .", "grep a ~/b", "ls ~", "cat a.env", "cat .envrc", "make kubectl"],
   };
   for (const [category, commands] of Object.entries(CASES)) expect(commands.map((one) => [one, reserves(one) ?? "none"])).toEqual(commands.map((one) => [one, category]));
+  // A path that goes up is judged by where it really lies. Where that was not found, nothing of it is read.
+  for (const [lies, category] of [["/s/b", undefined], ["/home", "credentials"], [null, undefined]] as const) expect(reservedActionIsNotGranted.decide(asking("ls -R /s/../b", LEAD, { "/s/../b": lies }))?.category).toBe(category);
   // Where the home is not known, whatever is read with all under it may hold a key.
   expect(reservedActionIsNotGranted.decide({ ...asking("grep -r a ."), home: null })?.category).toBe("credentials");
 });

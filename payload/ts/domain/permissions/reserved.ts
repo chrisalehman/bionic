@@ -1,5 +1,5 @@
 // What no grant covers, wherever it is done: what leaves this machine, credentials, what runs for others, and what costs money.
-import { climbs, isRooted } from "../../core/text/paths.ts";
+import { isRooted } from "../../core/text/paths.ts";
 import { gitCommandsIn } from "../shell-command/git-commands.ts";
 import type { CommandsRun, FileAccess, RunCommand } from "../shell-command/types.ts";
 import { isUnder } from "./grants.ts";
@@ -21,9 +21,12 @@ const IS_STORE = new RegExp(`(?:^|/)(?:${STORES.map((store) => `${store.replace(
 /** Whether a word has the form of such a place. One that an option is given stands after its `=`. */
 const namesStore = (word: string): boolean => IS_STORE.test(word.replace(/^-[^=]*=/, "").replace(/(?<=[^/])\/+$/, ""));
 
-/** Whether what is read with all under it may hold such a place of the person's. Where their home is not known, it may. */
+/**
+ * Whether a folder that is read with all under it may hold such a place of the person's. Where their home is not known, it may. One that
+ * goes up is judged by where it really lies: where that was not found a folder on the way is missing, and nothing of it is read.
+ */
 const mayHoldStore = (path: string, home: string | null): boolean =>
-  path === "/" || home === null || !isRooted(path) || climbs(path) || STORES.some((store) => path === `${home}/${store.replace(/\/$/, "")}` || isUnder(path, `${home}/${store}`));
+  path === "/" || home === null || !isRooted(path) || STORES.some((store) => path === `${home}/${store.replace(/\/$/, "")}` || isUnder(path, `${home}/${store}`));
 
 /** A file that is touched, as it was named and where it really lies. */
 export interface TouchedFile extends FileAccess {
@@ -31,10 +34,11 @@ export interface TouchedFile extends FileAccess {
   readonly lies: string | null;
 }
 const touchesStore = (touched: readonly TouchedFile[], home: string | null): boolean => touched.some(({ access, path, whole, lies }) =>
-  (lies === null ? [path] : [path, lies]).some((one) => namesStore(one) || (access === "read" && whole && mayHoldStore(one, home))));
+  [path, lies ?? path].some((one) => namesStore(one) || (access === "read" && whole && mayHoldStore(one, home))));
 
 // ---- what a command does elsewhere
 
+/** In small letters, since a disk may take another case for the same program of git's. */
 const PUSHES: ReadonlySet<string> = new Set(["push", "send-pack", "http-push"]);
 /** What of the code host is asked for over the network, so that even a look at it leaves this machine. */
 const ASKS_THE_HOST: ReadonlySet<string> = new Set(["pr", "issue", "release", "repo", "api"]);
@@ -44,7 +48,7 @@ const BILLS: ReadonlySet<string> = new Set(["billing", "ce", "budgets", "consump
 function categoryOf(one: RunCommand): ReservedCategory | null {
   const { command } = one;
   const [git] = gitCommandsIn({ commands: [one], unread: [] });
-  if (git !== undefined && git.name !== null && (PUSHES.has(git.name) || (git.name === "subtree" && git.arguments.some((word) => typed(word) === "push")))) return "leaves-the-machine";
+  if (git !== undefined && git.name !== null && (PUSHES.has(git.name.toLowerCase()) || (git.name === "subtree" && git.arguments.some((word) => typed(word) === "push")))) return "leaves-the-machine";
   const given = [
     ...command.assignments.map(({ value }) => value), ...command.prefixes.flatMap(({ program, arguments: words }) => [program, ...words]),
     ...(command.program === null ? [] : [command.program]), ...command.arguments,
