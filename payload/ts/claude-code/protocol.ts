@@ -4,6 +4,8 @@
 // else of the program loads, and none of them repeats what came in.
 import { parseId, type ToolCallId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
+import { type Json, jsonLine } from "../core/text/json.ts";
+import { isObject } from "../formats/shape.ts";
 import type { Clock } from "../system/clock.ts";
 import { LIMITS } from "./limits.ts";
 
@@ -13,7 +15,7 @@ export interface Offered {
   readonly name: string;
   readonly description: string;
   /** A JSON Schema of an object. */
-  readonly arguments: Readonly<Record<string, unknown>>;
+  readonly arguments: Readonly<Record<string, Json>>;
   /** To Claude with its arguments from the start, to Claude by its name until it asks for them, or to listed events and never to Claude. */
   readonly offered: "at-once" | "on-demand" | "to-events";
 }
@@ -51,7 +53,6 @@ export interface Service {
 type Members = Readonly<Record<string, unknown>>;
 /** The language's own, which has no type for what it gives back. */
 const setPrototype: (of: object, prototype: null) => unknown = Object.setPrototypeOf;
-const isMembers = (value: unknown): value is Members => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * The one reader of JSON the harness sends, a whole message or a text inside one. No object it gives has a prototype, so no key that
@@ -110,7 +111,7 @@ const FAILED = {
 } as const;
 
 const idOf = (message: unknown): RequestId | null => {
-  const id = isMembers(message) ? message["id"] : null;
+  const id = isObject(message) ? message["id"] : null;
   return typeof id === "string" || (typeof id === "number" && Number.isSafeInteger(id)) ? id : null;
 };
 
@@ -121,17 +122,17 @@ function readMessage(line: string | null): Result<Message, { readonly id: Reques
   const message = read.value;
   const id = idOf(message);
   const none = failed({ id, why: REFUSED.noMessage });
-  if (!isMembers(message)) return none;
+  if (!isObject(message)) return none;
   const { method, params } = message;
   if (method === undefined && (message["result"] !== undefined || message["error"] !== undefined)) return succeeded({ is: "answer" });
   if (message["jsonrpc"] !== "2.0" || typeof method !== "string") return none;
   if (message["id"] === undefined) return succeeded({ is: "notice", method, params });
-  if (id === null || !(params === undefined || isMembers(params))) return none;
+  if (id === null || !(params === undefined || isObject(params))) return none;
   return succeeded({ is: "request", id, method, params: params ?? {} });
 }
 /** The tool call of a request's parameters, and null where a part of it is not as it must be. */
 function readCall({ name, arguments: given = { __proto__: null }, _meta: marks = {} }: Members): IncomingCall | null {
-  if (typeof name !== "string" || name === "" || !isMembers(given) || !isMembers(marks)) return null;
+  if (typeof name !== "string" || name === "" || !isObject(given) || !isObject(marks)) return null;
   const mark = marks["claudecode/toolUseId"];
   if (mark === undefined) return { tool: name, arguments: given, id: null };
   const id = typeof mark === "string" ? parseId("tool-call", mark) : null;
@@ -140,7 +141,7 @@ function readCall({ name, arguments: given = { __proto__: null }, _meta: marks =
 
 // ---- what goes out
 
-type Reply = { readonly result: Members } | { readonly error: { readonly code: number; readonly message: string } };
+type Reply = { readonly result: Readonly<Record<string, Json>> } | { readonly error: { readonly code: number; readonly message: string } };
 
 const answered = ({ text, failed: isError }: Answer): Reply => ({ result: { content: [{ type: "text", text }], isError } });
 /** How a request that fails is told so. A tool call's failure is an answer, so that Claude reads its sentence and a listed event that fails closed blocks. */
@@ -150,7 +151,7 @@ const failedRequest = (message: string): Reply => ({ error: { code: -32603, mess
 /** The one version spoken. A harness that speaks another is told this one, and goes on or leaves. */
 const SPOKEN = "2025-11-25";
 
-function listed({ name, description, arguments: inputSchema, offered }: Offered): Members {
+function listed({ name, description, arguments: inputSchema, offered }: Offered): Json {
   const marks = { "at-once": { "anthropic/alwaysLoad": true }, "on-demand": null, "to-events": { ui: { visibility: ["app"] } } }[offered];
   return { name, description, inputSchema, ...(marks === null ? {} : { _meta: marks }) };
 }
@@ -199,7 +200,7 @@ export async function serve(input: AsyncIterable<Uint8Array>, write: (line: stri
   const working = new Set<Promise<void>>();
   let opened = false;
 
-  const reply = (id: RequestId | null, one: Reply): void => write(`${JSON.stringify({ jsonrpc: "2.0", ...(id === null ? {} : { id }), ...one })}\n`);
+  const reply = (id: RequestId | null, one: Reply): void => write(jsonLine({ jsonrpc: "2.0", ...(id === null ? {} : { id }), ...one }));
 
   async function work(id: RequestId, fail: (text: string) => Reply, handle: (unwanted: AbortSignal) => Promise<Reply>): Promise<void> {
     const stop = new AbortController();
@@ -239,7 +240,7 @@ export async function serve(input: AsyncIterable<Uint8Array>, write: (line: stri
       case "initialize": {
         opened = true;
         const client = params["clientInfo"];
-        const harness = isMembers(client) ? client["version"] : null;
+        const harness = isObject(client) ? client["version"] : null;
         return begin(id, failedRequest, async () => {
           service.opened(typeof harness === "string" && harness !== "" ? harness : null);
           return { result: { protocolVersion: SPOKEN, capabilities: { tools: {} }, serverInfo: { name: "bionic", version: service.version } } };
@@ -264,7 +265,7 @@ export async function serve(input: AsyncIterable<Uint8Array>, write: (line: stri
     }
   }
   function notice(method: string, params: unknown): void {
-    if (method !== "notifications/cancelled" || !isMembers(params)) return;
+    if (method !== "notifications/cancelled" || !isObject(params)) return;
     const id = params["requestId"];
     if (typeof id === "string" || typeof id === "number") inFlight.get(id)?.();
   }
