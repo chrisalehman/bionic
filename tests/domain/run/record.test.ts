@@ -76,6 +76,7 @@ const order = (id: string, direction: typeof yes | null = yes): Entry => ({ kind
 const orderShown = (id: string, agent: string): Entry => ({ kind: "instruction-shown", instruction: idOf("instruction", id), agent: idOf("agent", agent) });
 const orderEnds = (id: string, how: "withdrawn" | "settled"): Entry => ({ kind: "instruction-ended", instruction: idOf("instruction", id), how });
 const ruling: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "once, then never", direction: yes };
+const forbids: Entry = { kind: "standing-ruling-given", ruling: idOf("ruling", "S1"), words: "never touch the ledger", direction: yes };
 const rulingBack = (id: string, direction: Directed = yes): Entry => ({ kind: "standing-ruling-withdrawn", ruling: idOf("ruling", id), direction });
 const permission = (object: string): Entry => ({ kind: "standing-permission-given", permission: idOf("permission", "P1"), action: "push", object, direction: yes });
 const permissionBack = (direction: Directed): Entry => ({ kind: "standing-permission-withdrawn", permission: idOf("permission", "P1"), direction });
@@ -124,7 +125,8 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   ],
   "setting-withdrawn": [
     { does: "a choice that was taken back is gone", entries: [setting("single"), settingBack("rigor")], gives: nothing },
-    { does: "it counts also where its reply was not shown", entries: [setting("single"), settingBack("rigor", byReply)], gives: nothing },
+    { does: "a stricter choice stays where the reply that took it back was not shown", entries: [waits, setting("double"), settingBack("rigor", byReply)], gives: (one, stricter) => ({ ...replies(one, false), settings: [stricter] }), not: { 2: "reply-not-shown" } },
+    { does: "by a reply that waited and was shown, the choice is gone", entries: [waits, shown, setting("double"), settingBack("rigor", byReply)], gives: (one) => replies(one, true) },
     { does: "another setting's choice stays", entries: [setting("single"), settingBack("walk")], gives: (one) => ({ settings: [one] }), not: { 1: "names-nothing" } },
   ],
   "step-taken": [
@@ -170,7 +172,8 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
   ],
   "standing-ruling-withdrawn": [
     { does: "the ruling is gone", entries: [ruling, rulingBack("S1")], gives: nothing },
-    { does: "it counts also where its reply was not shown", entries: [ruling, rulingBack("S1", byReply)], gives: nothing },
+    { does: "one that forbids stays where the reply that took it back was not shown", entries: [waits, forbids, rulingBack("S1", byReply)], gives: (one, stands) => ({ ...replies(one, false), standingRulings: [stands] }), not: { 2: "reply-not-shown" } },
+    { does: "by a reply that waited and was shown, the ruling is gone", entries: [waits, shown, forbids, rulingBack("S1", byReply)], gives: (one) => replies(one, true) },
     { does: "another one stays", entries: [ruling, rulingBack("S2")], gives: (one) => ({ standingRulings: [one] }), not: { 1: "names-nothing" } },
   ],
   "waiver-given": [{ does: "each one is held with its commit", entries: [waived(C1), waived(C2)], gives: (...all) => ({ waivers: all }) }],
@@ -347,8 +350,13 @@ describe("the rules", () => {
     expect(approvedTextIsKept.decide({ run, approval: given, kept: new Set(given.documents) })).toBeNull();
   });
 
-  test("none of them is overridden, and each says what it found", () => {
-    expect(rules.map(({ override }) => override)).toEqual(["never", "never", "never"]);
+  test("a rule is overridden only where it declares so, and none of the module does", () => {
+    const declared = rules.filter((rule) => "override" in rule);
+    expect(declared.length).toBeGreaterThan(2);
+    expect(declared.filter(({ override }) => override !== "never").map(({ name }) => name)).toEqual([]);
+  });
+
+  test("each of the three says what it found", () => {
     expect(wordings["run-can-be-read"]({ run: "payments", record: "not-read", plan: "read" })).toStartWith("The run payments rests on its record, which is there and cannot be read, and on its plan, which can be read.");
     expect(wordings["manual-action-says-why"]({ missing: "reason", action: "merged by hand" })).toContain("“merged by hand” has no reason");
     expect(wordings["manual-action-says-why"]({ missing: "action", action: "" })).toContain("that is empty");
@@ -369,10 +377,18 @@ describe("the places of the shell", () => {
     expect(own.filter(({ carriedBy }) => carriedBy === "")).toEqual([]);
   });
 
-  test("each of the three rules carries a place, and what carries one otherwise gives its reason", () => {
+  /** The rules the shell has nothing of, each with the criterion of the requirements it comes from. */
+  const FROM_A_CRITERION: Readonly<Record<string, string>> = {
+    "run-of-a-call": "AC-2.4",
+    "run-of-a-reading": "AC-2.4",
+    "session-directs-one-open-run": "AC-2.4",
+    "moving-a-run-asks": "AC-22.3",
+  };
+  test("each rule carries a place or comes from a criterion, and what carries a place otherwise gives its reason", () => {
     const names: readonly string[] = rules.map(({ name }) => name);
     const carriedBy = new Set(places.map((place) => place.carriedBy).filter((one) => one !== ""));
-    expect(names.filter((name) => !carriedBy.has(name))).toEqual([]);
+    expect(names.filter((name) => !carriedBy.has(name))).toEqual(Object.keys(FROM_A_CRITERION));
+    for (const criterion of Object.values(FROM_A_CRITERION)) expect(criterion).toMatch(/^AC-\d+\.\d+$/);
     expect([...carriedBy].filter((one) => !names.includes(one) && !/^(no-rule|difference) \S/.test(one))).toEqual([]);
   });
 });

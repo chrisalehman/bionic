@@ -140,8 +140,38 @@ export interface RunState {
   readonly notCounted: readonly NotCounted[];
 }
 
-/** The run a session works on. With several, nothing is taken for the one that was meant. */
+/** What of a run's state says which session directs it and whether it is open. */
+export interface DirectedRun extends Pick<RunState, "run" | "orchestrator" | "closed"> {}
+
+/** Who makes a call, as far as its run turns on that. */
+export type CallBy =
+  | {
+    readonly by: "main-thread";
+    readonly session: SessionId;
+    /** The run the session's record names last. */
+    readonly last: RunName | null;
+    readonly runs: readonly DirectedRun[];
+  }
+  /** The run its entry names. Null where it is joined to no entry, or to one that names none. */
+  | { readonly by: "agent"; readonly entryRun: RunName | null };
+
+/** The run a call belongs to or a reading is about. With several, nothing is taken for the one that was meant. */
 export type RunOfCall =
   | { readonly found: "one"; readonly run: RunName }
   | { readonly found: "none" }
   | { readonly found: "several"; readonly runs: readonly RunName[] };
+
+/** An open run of the project, as a session is told of it. */
+export interface OpenRun extends Pick<RunState, "run" | "orchestrator"> {
+  readonly lastEntryAt: Timestamp;
+}
+/** What a session could be told of the project's open runs. */
+export interface OpenRunsSeen {
+  readonly session: SessionId;
+  /** Whether bionic is active in it. */
+  readonly active: boolean;
+  readonly runs: readonly OpenRun[];
+  /** The sessions known to live. One that is not known to is not among them. */
+  readonly living: ReadonlySet<SessionId>;
+  readonly now: Timestamp;
+}

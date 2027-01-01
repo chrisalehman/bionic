@@ -1,0 +1,260 @@
+// Which run a call belongs to and which session directs a run, what a session is told of the project's runs, and what stands on a run by
+// the principal's direction.
+import "../../preload.ts";
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DAY, secondsOf, type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
+import {
+  abandonedRunIsNotResumed, callHasAnOpenRun, directionHasWords, haltStandsToBeEnded, instructionStands, movingARunAsks, namedRunIsOfTheProject, openRunsAreTold,
+  rules, runCanBeRead, runOfACall, runOfAReading, sessionDirectsOneOpenRun, sessionIsToldItsRun, whoTakesItBack,
+} from "../../../payload/ts/domain/run/rules.ts";
+import type { DirectedRun, Instruction, OpenRun, OpenRunsSeen } from "../../../payload/ts/domain/run/types.ts";
+import { wordings } from "../../../payload/ts/messages/rules/run.ts";
+import { ROOT } from "../../../tools/ts/sandbox.ts";
+import { idOf } from "../../formats/samples.ts";
+import { some } from "../../support/seeded.ts";
+
+function ago(seconds: number, from: Timestamp): Timestamp {
+  const at = timestampAt(secondsOf(from) - seconds);
+  if (!at.ok) throw new Error("no moment");
+  return at.value;
+}
+const start = timestampAt(1_798_800_000);
+if (!start.ok) throw new Error("no moment");
+const NOW = start.value;
+
+const A = idOf("run", "payments");
+const B = idOf("run", "refunds");
+const C = idOf("run", "invoices");
+const mine = idOf("session", "s-1");
+const other = idOf("session", "s-2");
+const closed = (how: "finished" | "abandoned"): DirectedRun["closed"] => ({ at: NOW, how, reason: null });
+const run = (name: typeof A, orchestrator: DirectedRun["orchestrator"] = mine, end: DirectedRun["closed"] = null): DirectedRun => ({ run: name, orchestrator, closed: end });
+const one = (name: typeof A) => ({ found: "one", run: name }) as const;
+const none = { found: "none" } as const;
+
+describe("run-of-a-call", () => {
+  const byMainThread = (runs: readonly DirectedRun[], last: typeof A | null = null) => runOfACall.decide({ by: "main-thread", session: mine, last, runs });
+
+  test("a call of the main thread belongs to the open run its session directs, and with two sessions each has its own", () => {
+    const runs = [run(B, other), run(A)];
+    expect(byMainThread(runs)).toEqual(one(A));
+    expect(runOfACall.decide({ by: "main-thread", session: other, last: null, runs })).toEqual(one(B));
+  });
+
+  test("a session no run names has none, though the project has one open run and the session worked on it last", () => {
+    expect(byMainThread([run(A, other)], A)).toEqual(none);
+    expect(byMainThread([run(A, null)], A)).toEqual(none);
+    expect(byMainThread([], A)).toEqual(none);
+  });
+
+  test("a session keeps the run it worked on last once that is closed, and never an older one or another session's", () => {
+    const over = [run(A, mine, closed("finished")), run(B, mine, closed("abandoned")), run(C, other)];
+    expect(byMainThread(over, B)).toEqual(one(B));
+    expect(byMainThread(over, A)).toEqual(one(A));
+    expect(byMainThread(over)).toEqual(none);
+    expect(byMainThread([...over, run(C)], B)).toEqual(one(C));
+  });
+
+  test("where the records name one session for two open runs, neither is taken, whichever was worked on last", () => {
+    expect(byMainThread([run(B), run(A), run(C, other)], A)).toEqual({ found: "several", runs: [A, B] });
+  });
+
+  test("an agent's call belongs to the run of the entry it is joined to, and without one to none", () => {
+    expect(runOfACall.decide({ by: "agent", entryRun: B })).toEqual(one(B));
+    expect(runOfACall.decide({ by: "agent", entryRun: null })).toEqual(none);
+  });
+
+  test("the order in which the runs are found decides nothing", () => {
+    const answers = some(36, 200, (pick, below) => {
+      const runs = [run(A, pick([mine, other])), run(B, pick([mine, other])), run(C, pick([mine, other, null]))];
+      const from = below(3);
+      return [byMainThread(runs), byMainThread([...runs.slice(from), ...runs.slice(0, from)].toReversed())] as const;
+    });
+    for (const [found, again] of answers) expect(again).toEqual(found);
+    expect(new Set(answers.map(([{ found }]) => found))).toEqual(new Set(["none", "one", "several"]));
+  });
+});
+
+describe("run-of-a-reading", () => {
+  test("a run that is named is the one, also for a session that has its own", () => {
+    expect(runOfAReading.decide({ named: B, own: one(A), open: [A, C] })).toEqual(one(B));
+  });
+  test("with none named it is the caller's own, also where that is closed and another is open", () => {
+    expect(runOfAReading.decide({ named: null, own: one(A), open: [B] })).toEqual(one(A));
+    expect(runOfAReading.decide({ named: null, own: { found: "several", runs: [A, B] }, open: [A, B, C] })).toEqual({ found: "several", runs: [A, B] });
+  });
+  test("with none named and none of its own it is the project's one open run, and of several their list", () => {
+    expect(runOfAReading.decide({ named: null, own: none, open: [C] })).toEqual(one(C));
+    expect(runOfAReading.decide({ named: null, own: none, open: [C, A] })).toEqual({ found: "several", runs: [C, A].toSorted() });
+    expect(runOfAReading.decide({ named: null, own: none, open: [] })).toEqual(none);
+  });
+});
+
+describe("who directs a run", () => {
+  test("session-directs-one-open-run refuses a second run and names the open one", () => {
+    const runs = [run(A), run(B, other), run(C, mine, closed("finished"))];
+    expect(sessionDirectsOneOpenRun.consult({ session: mine, asked: B, runs })).toEqual({ rule: "session-directs-one-open-run", says: "refuse", facts: { asked: "refunds", open: ["payments"] } });
+    expect(sessionDirectsOneOpenRun.decide({ session: mine, asked: idOf("run", "new"), runs })).toEqual({ asked: "new", open: ["payments"] });
+    expect(wordings["session-directs-one-open-run"]({ asked: "refunds", open: ["payments"] })).toContain("directs payments");
+  });
+  test("session-directs-one-open-run lets pass the run it holds, one after its own is closed, and one in another session", () => {
+    const runs = [run(A), run(B, other)];
+    expect(sessionDirectsOneOpenRun.decide({ session: mine, asked: A, runs })).toBeNull();
+    expect(sessionDirectsOneOpenRun.decide({ session: mine, asked: B, runs: [run(A, mine, closed("finished")), run(B, other)] })).toBeNull();
+    expect(sessionDirectsOneOpenRun.decide({ session: idOf("session", "s-3"), asked: C, runs })).toBeNull();
+  });
+
+  test("moving-a-run-asks asks where another session directs the run, and lets pass where none or this one does", () => {
+    expect(movingARunAsks.consult({ session: mine, run: run(A, other) })).toEqual({ rule: "moving-a-run-asks", says: "ask", facts: { run: "payments", from: "s-2" } });
+    expect(movingARunAsks.decide({ session: mine, run: run(A, null) })).toBeNull();
+    expect(movingARunAsks.decide({ session: mine, run: run(A) })).toBeNull();
+    expect(wordings["moving-a-run-asks"]({ run: "payments", from: "s-2" })).toContain("s-2");
+  });
+
+  test("named-run-is-of-the-project refuses what is none of the project's and lists the open ones", () => {
+    expect(namedRunIsOfTheProject.consult({ named: "/else/plan.md", isOfProject: false, open: [B, A] })).toEqual({ rule: "named-run-is-of-the-project", says: "refuse", facts: { named: "/else/plan.md", open: ["payments", "refunds"] } });
+    expect(namedRunIsOfTheProject.decide({ named: "payments", isOfProject: true, open: [] })).toBeNull();
+    const words = wordings["named-run-is-of-the-project"];
+    expect(words({ named: "x", open: ["payments", "refunds"] })).toContain("payments, refunds");
+    expect(words({ named: "x", open: [] })).toContain("No run is open here");
+  });
+
+  test("abandoned-run-is-not-resumed refuses a run that was given up, and lets pass an open and a finished one", () => {
+    expect(abandonedRunIsNotResumed.consult(run(A, other, closed("abandoned")))).toEqual({ rule: "abandoned-run-is-not-resumed", says: "refuse", facts: { run: "payments" } });
+    expect(abandonedRunIsNotResumed.decide(run(A, other, closed("finished")))).toBeNull();
+    expect(abandonedRunIsNotResumed.decide(run(A, other))).toBeNull();
+    expect(wordings["abandoned-run-is-not-resumed"]({ run: "payments" })).toContain("payments");
+  });
+});
+
+describe("call-has-an-open-run", () => {
+  const runs = [run(A), run(B, mine, closed("finished")), run(C, other)];
+  test("it refuses a call of no run, of a closed one, of several and of one that is not found, each for its reason", () => {
+    expect(callHasAnOpenRun.consult({ of: none, runs })).toEqual({ rule: "call-has-an-open-run", says: "refuse", facts: { why: "none", runs: [] } });
+    expect(callHasAnOpenRun.decide({ of: one(B), runs })).toEqual({ why: "closed", runs: ["refunds"] });
+    expect(callHasAnOpenRun.decide({ of: { found: "several", runs: [A, C] }, runs })).toEqual({ why: "several", runs: ["payments", "invoices"] });
+    expect(callHasAnOpenRun.decide({ of: one(A), runs: [] })).toEqual({ why: "none", runs: ["payments"] });
+  });
+  test("it lets pass a call of an open run", () => {
+    expect(callHasAnOpenRun.decide({ of: one(A), runs })).toBeNull();
+  });
+  test("each reason has its own words", () => {
+    const words = wordings["call-has-an-open-run"];
+    expect(words({ why: "none", runs: [] })).toContain("has no run");
+    expect(words({ why: "closed", runs: ["refunds"] })).toContain("refunds is closed");
+    expect(words({ why: "several", runs: ["payments", "invoices"] })).toContain("payments, invoices");
+  });
+});
+
+describe("what a session is told of the project's runs", () => {
+  test("session-is-told-its-run names the run and its step, says where the step is not known, and is silent with no run", () => {
+    expect(sessionIsToldItsRun.consult({ of: one(A), step: 4 })).toEqual({ rule: "session-is-told-its-run", says: "tell", facts: { run: "payments", step: 4 } });
+    expect(sessionIsToldItsRun.decide({ of: one(A), step: 0 })).toEqual({ run: "payments", step: 0 });
+    expect(sessionIsToldItsRun.decide({ of: one(A), step: null })).toEqual({ run: "payments", step: "not-known" });
+    expect(sessionIsToldItsRun.decide({ of: none, step: 4 })).toBeNull();
+    expect(sessionIsToldItsRun.decide({ of: { found: "several", runs: [A, B] }, step: 4 })).toBeNull();
+    expect(wordings["session-is-told-its-run"]({ run: "payments", step: 4 })).toContain("step 4");
+    expect(wordings["session-is-told-its-run"]({ run: "payments", step: "not-known" })).toContain("could not be read");
+  });
+
+  const open = (name: typeof A, secondsAgo: number, orchestrator: OpenRun["orchestrator"] = other): OpenRun => ({ run: name, orchestrator, lastEntryAt: ago(secondsAgo, NOW) });
+  const seen = (runs: readonly OpenRun[], change: Partial<OpenRunsSeen> = {}): OpenRunsSeen => ({ session: mine, active: true, runs, living: new Set(), now: NOW, ...change });
+  const WEEK = 7 * DAY;
+
+  test("open-runs-are-told is silent where none is open, and where the session directs one", () => {
+    expect(openRunsAreTold.decide(seen([]))).toBeNull();
+    expect(openRunsAreTold.decide(seen([open(A, 1), open(B, 1, mine)]))).toBeNull();
+  });
+  test("open-runs-are-told names the one open run however long it was quiet, and says whether the session is active", () => {
+    expect(openRunsAreTold.consult(seen([open(A, 9 * WEEK)]))).toEqual({ rule: "open-runs-are-told", says: "tell", facts: { active: true, open: 1, named: ["payments"], held: [] } });
+    expect(openRunsAreTold.decide(seen([open(A, 1)], { active: false }))).toEqual({ active: false, open: 1, named: ["payments"], held: [] });
+  });
+  test("open-runs-are-told names of several those of the last seven days, the latest first, and counts them all", () => {
+    expect(openRunsAreTold.decide(seen([open(A, WEEK), open(B, WEEK + 1), open(C, 5)]))).toEqual({ active: true, open: 3, named: ["invoices", "payments"], held: [] });
+    expect(openRunsAreTold.decide(seen([open(A, WEEK + 1), open(B, WEEK + 1)]))).toEqual({ active: true, open: 2, named: [], held: [] });
+  });
+  test("open-runs-are-told names eight at most, and two of one moment by their names", () => {
+    const many = Array.from({ length: 10 }, (_, i) => open(idOf("run", `r${i}`), i < 9 ? 10 - i : 2));
+    expect(openRunsAreTold.decide(seen(many))).toEqual({ active: true, open: 10, named: ["r8", "r9", "r7", "r6", "r5", "r4", "r3", "r2"], held: [] });
+  });
+  test("open-runs-are-told says which of them a living session directs, and no dead one's", () => {
+    const runs = [open(A, 1), open(B, 2, idOf("session", "s-3")), open(C, 3, null)];
+    expect(openRunsAreTold.decide(seen(runs, { living: new Set([other, mine]) }))).toMatchObject({ named: ["payments", "refunds", "invoices"], held: ["payments"] });
+  });
+  test("the words name each run, those that are only counted, and whose they are", () => {
+    const words = wordings["open-runs-are-told"];
+    expect(words({ active: true, open: 1, named: ["payments"], held: ["payments"] })).toMatch(/One run is open.*payments.*living session directs/s);
+    expect(words({ active: true, open: 1, named: ["payments"], held: [] })).not.toContain("living session directs");
+    expect(words({ active: false, open: 3, named: ["payments", "refunds"], held: [] })).toMatch(/3 runs are open.*payments, refunds.*1 more.*not active/s);
+    expect(words({ active: true, open: 2, named: [], held: [] })).toContain("2 runs are open");
+  });
+});
+
+describe("what stands by the principal's direction", () => {
+  const yes = { how: "permission-prompt", call: idOf("tool-call", "toolu_1") } as const;
+  const instruction = (name: string, isSettled: boolean): Instruction => {
+    const id = idOf("instruction", name);
+    return { at: NOW, instruction: id, words: "do it", task: null, direction: yes, shownTo: new Set(), settled: isSettled ? { at: NOW, instruction: id, how: "settled" } : null };
+  };
+  const I1 = idOf("instruction", "I1");
+  const I2 = idOf("instruction", "I2");
+  const standing = [instruction("I1", true), instruction("I2", false)];
+
+  test("halt-stands-to-be-ended refuses where no halt stands, and lets pass where one does", () => {
+    expect(haltStandsToBeEnded.consult({ run: A, halt: null })).toEqual({ rule: "halt-stands-to-be-ended", says: "refuse", facts: { run: "payments" } });
+    expect(haltStandsToBeEnded.decide({ run: A, halt: { at: NOW, words: "stop", direction: yes } })).toBeNull();
+    expect(wordings["halt-stands-to-be-ended"]({ run: "payments" })).toContain("no halt stands on the run payments");
+  });
+
+  test("instruction-stands refuses one that does not stand, and to settle one that is settled", () => {
+    expect(instructionStands.consult({ instruction: idOf("instruction", "I3"), how: "withdrawn", standing })).toEqual({ rule: "instruction-stands", says: "refuse", facts: { instruction: "I3", how: "withdrawn", standing: ["I1", "I2"] } });
+    expect(instructionStands.decide({ instruction: I1, how: "settled", standing })).toEqual({ instruction: "I1", how: "settled", standing: ["I2"] });
+    expect(wordings["instruction-stands"]({ instruction: "I1", how: "settled", standing: ["I2"] })).toContain("I2");
+    expect(wordings["instruction-stands"]({ instruction: "I1", how: "withdrawn", standing: [] })).toContain("On this run none does");
+  });
+  test("instruction-stands lets one that stands be taken back, a settled one too, and one not settled be settled", () => {
+    expect(instructionStands.decide({ instruction: I1, how: "withdrawn", standing })).toBeNull();
+    expect(instructionStands.decide({ instruction: I2, how: "withdrawn", standing })).toBeNull();
+    expect(instructionStands.decide({ instruction: I2, how: "settled", standing })).toBeNull();
+  });
+
+  test("direction-has-words refuses a halt and an instruction that say nothing, and lets pass one that says something", () => {
+    expect(directionHasWords.consult({ given: "halt", words: " \t\n" })).toEqual({ rule: "direction-has-words", says: "refuse", facts: { given: "halt" } });
+    expect(directionHasWords.decide({ given: "instruction", words: "" })).toEqual({ given: "instruction" });
+    expect(directionHasWords.decide({ given: "halt", words: "-" })).toBeNull();
+    expect(wordings["direction-has-words"]({ given: "halt" })).toContain("halt");
+  });
+
+  test("who-takes-it-back: the principal a halt, the orchestrator an instruction, and nobody an action done by hand", () => {
+    expect((["halt-given", "instruction-given", "manual-action"] as const).map((kind) => whoTakesItBack.decide(kind))).toEqual(["principal", "orchestrator", "nobody"]);
+  });
+
+  test("run-can-be-read refuses what rests on a run whose plan is gone", () => {
+    expect(runCanBeRead.decide({ run: A, record: "read", plan: "absent" })).toEqual({ run: "payments", record: "read", plan: "absent" });
+    expect(wordings["run-can-be-read"]({ run: "payments", record: "read", plan: "absent" })).toContain("on its plan, which is not there");
+  });
+});
+
+describe("the places of the shell", () => {
+  const faultsIn = (text: string): readonly string[] => {
+    const names = new Set<string>(rules.map(({ name }) => name));
+    return text.split("\n").filter((line) => line !== "").flatMap((line) => {
+      const [file = "", number = "", , , , carriedBy = ""] = line.split("\t");
+      return names.has(carriedBy) || /^(no-rule|difference) \S/.test(carriedBy) ? [] : [`${file} ${number}: ${carriedBy}`];
+    });
+  };
+  const text = readFileSync(join(ROOT, "rules/shell-places/run.tsv"), "utf8");
+
+  test("none of the module is left open", () => {
+    expect(text.split("\n").length).toBeGreaterThan(130);
+    expect(faultsIn(text)).toEqual([]);
+  });
+  test("an empty one and a rule the module has not are found", () => {
+    const [first = "", ...rest] = text.split("\n");
+    const at = first.split("\t").slice(0, 5).join("\t");
+    expect(faultsIn([`${at}\t`, ...rest].join("\n"))).toEqual(["hooks/engage.sh 196: "]);
+    expect(faultsIn([`${at}\tno-such-rule`, ...rest].join("\n"))).toEqual(["hooks/engage.sh 196: no-such-rule"]);
+  });
+});
