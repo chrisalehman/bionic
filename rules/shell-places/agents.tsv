@@ -3,8 +3,8 @@ hooks/engage.sh	26	-	09eda343e479	refuses	no-rule the tool's typed arguments ref
 hooks/engage.sh	31	-	63308ca51187	refuses	no-activation-without-folder
 hooks/engage.sh	35	-	9addb50de0b7	refuses	no-rule every event names its session, so there is none without one
 hooks/engage.sh	286	-	549583b9a74e	tells	no-rule it hands on what other rules and messages say
-hooks/execution-recorder.sh	292	push_string	a1e6feace4e8	tells	
-hooks/execution-recorder.sh	305	push_string	5fdfbb3bc3ab	tells	
+hooks/execution-recorder.sh	292	push_string	a1e6feace4e8	tells	no-rule what an agent is given at its start is part of the program, so its length is held by a test
+hooks/execution-recorder.sh	305	push_string	5fdfbb3bc3ab	tells	no-rule what an agent is given at its start is part of the program, so its length is held by a test
 hooks/poker/plan.sh	470	amend_unplaced	47f723b53cc6	refuses	no-rule nothing in 2.16.0 calls the function
 hooks/poker/plan.sh	476	amend_unplaced	e17ea277bb22	refuses	no-rule nothing in 2.16.0 calls the function
 hooks/poker/plan.sh	481	amend_unplaced	087eb404781a	refuses	no-rule nothing in 2.16.0 calls the function
@@ -21,7 +21,7 @@ hooks/poker/plan.sh	588	poker_verb_amend	922e2a35f3c2	refuses	no-change-to-unlis
 hooks/poker/plan.sh	605	poker_verb_amend	ac617c2fd5fe	refuses	no-change-to-unlisted-agent
 hooks/poker/plan.sh	613	poker_verb_amend	515316635114	refuses	no-files-for-closed-entry
 hooks/poker/plan.sh	617	poker_verb_amend	356dea2f792b	refuses	difference 12
-hooks/poker/plan.sh	623	poker_verb_amend	04e607847e9a	refuses	
+hooks/poker/plan.sh	623	poker_verb_amend	04e607847e9a	refuses	no-added-files-not-understood
 hooks/poker/plan.sh	635	poker_verb_amend	b7b25afec96e	refuses	no-files-already-held
 hooks/poker/plan.sh	647	poker_verb_amend	fd16791cdc98	refuses	no-rule the compiler holds an entry to its format
 hooks/poker/plan.sh	651	poker_verb_amend	f92c857f6f3e	refuses	no-rule a failed write is the store's answer and the tool says it
@@ -30,22 +30,22 @@ hooks/poker/plan.sh	670	poker_verb_amend	16a15e588915	refuses	no-rule an entry i
 hooks/poker/plan.sh	672	poker_verb_amend	076abb9ac2c5	refuses	no-rule an entry is known by its start's call, so none is read for another
 hooks/poker/plan.sh	674	poker_verb_amend	b98717e13fce	refuses	no-rule an entry is known by its start's call, so none is read for another
 hooks/poker/plan.sh	676	poker_verb_amend	02243d80acbf	refuses	no-rule an entry is known by its start's call, so none is read for another
-hooks/poker/plan.sh	1327	poker_verb_brief	e1790096e804	refuses	
-hooks/poker/plan.sh	1335	poker_verb_brief	995a004df089	refuses	
-hooks/poker/plan.sh	1344	poker_verb_brief	ca9fc21bc787	refuses	
-hooks/poker/plan.sh	1346	poker_verb_brief	89d56b5e8741	refuses	
-hooks/poker/plan.sh	1352	poker_verb_brief	7ab9576af194	refuses	
-hooks/poker/plan.sh	1373	poker_verb_brief	86cfde074948	refuses	
-hooks/poker/plan.sh	1383	poker_verb_brief	67749bbb018d	refuses	
-hooks/poker/plan.sh	1390	poker_verb_brief	a2de924aec5e	refuses	
-hooks/poker/plan.sh	1393	poker_verb_brief	43f584afbc9a	refuses	
-hooks/poker/plan.sh	1401	poker_verb_brief	cd18d6e32486	refuses	
-hooks/poker/plan.sh	1481	poker_verb_brief	4e9588bf4981	refuses	
-hooks/poker/plan.sh	1515	poker_verb_brief	55d3cc677cf5	refuses	
-hooks/poker/plan.sh	1558	poker_verb_brief	0d373c5cee87	refuses	
-hooks/poker/plan.sh	1580	poker_verb_brief	3adfd3f50cc8	refuses	
-hooks/poker/plan.sh	1582	poker_verb_brief	3da244f39e58	refuses	
-hooks/poker/plan.sh	1590	poker_verb_brief	46f185c8fd25	refuses	
+hooks/poker/plan.sh	1327	poker_verb_brief	e1790096e804	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/poker/plan.sh	1335	poker_verb_brief	995a004df089	refuses	no-brief-for-unknown-task
+hooks/poker/plan.sh	1344	poker_verb_brief	ca9fc21bc787	refuses	no-brief-for-unknown-task
+hooks/poker/plan.sh	1346	poker_verb_brief	89d56b5e8741	refuses	no-rule a plan that gives one task twice has a fault, so none is read from it
+hooks/poker/plan.sh	1352	poker_verb_brief	7ab9576af194	refuses	no-rule these words are part of the program, so no file of them can be missing
+hooks/poker/plan.sh	1373	poker_verb_brief	86cfde074948	refuses	no-brief-under-name-not-of-its-task
+hooks/poker/plan.sh	1383	poker_verb_brief	67749bbb018d	refuses	no-brief-over-another-document
+hooks/poker/plan.sh	1390	poker_verb_brief	a2de924aec5e	refuses	no-rule approved-text-is-kept of the run module refuses it before this is asked
+hooks/poker/plan.sh	1393	poker_verb_brief	43f584afbc9a	refuses	no-brief-from-changed-section
+hooks/poker/plan.sh	1401	poker_verb_brief	cd18d6e32486	refuses	no-label-in-task-section
+hooks/poker/plan.sh	1481	poker_verb_brief	4e9588bf4981	refuses	no-rule these words are part of the program, so no file of them can be missing
+hooks/poker/plan.sh	1515	poker_verb_brief	55d3cc677cf5	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/poker/plan.sh	1558	poker_verb_brief	0d373c5cee87	refuses	no-rule these are words of the brief itself and refuse nothing
+hooks/poker/plan.sh	1580	poker_verb_brief	3adfd3f50cc8	refuses	no-brief-naming-unknown-tool
+hooks/poker/plan.sh	1582	poker_verb_brief	3da244f39e58	refuses	no-brief-naming-unknown-tool
+hooks/poker/plan.sh	1590	poker_verb_brief	46f185c8fd25	refuses	no-rule the core takes the digest itself and needs no other program for it
 hooks/poker/roster.sh	688	poker_verb_adopt	d9f0de97270e	refuses	no-rule a failed write is the store's answer and the tool says it
 hooks/poker/roster.sh	690	poker_verb_adopt	4db7e3e4b679	refuses	no-rule a failed write is the store's answer and the tool says it
 hooks/poker/roster.sh	735	poker_verb_adopt	41b9e9eb2368	refuses	no-rule a failed write is the store's answer and the tool says it
@@ -83,7 +83,7 @@ hooks/session-poker.sh	441	-	6a6ef742e7ad	refuses	no-rule the tool's typed argum
 hooks/session-poker.sh	445	-	140090dfa34f	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/session-poker.sh	448	-	a832f7aff764	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/session-poker.sh	449	-	366e016b26f3	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
-hooks/session-poker.sh	881	-	87bacf0c9a12	refuses	
+hooks/session-poker.sh	881	-	87bacf0c9a12	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/session-poker.sh	1570	poker_session_engaged	d9443d0c0bea	refuses	no-rule every event names its session, so there is none without one
 hooks/session-poker.sh	1571	poker_session_engaged	479bb6435037	refuses	no-rule every event names its session, so there is none without one
 hooks/session-poker.sh	1575	poker_session_engaged	2f1ec0e1a536	refuses	no-work-in-inactive-session
@@ -104,7 +104,7 @@ hooks/session-sweeper.sh	132	-	578d2712aa8b	refuses	no-rule every event names it
 hooks/session-sweeper.sh	133	-	c4ea5b129c75	refuses	no-rule every event names its session, so there is none without one
 hooks/session-sweeper.sh	150	-	4c4e99fe15cd	refuses	no-rule the store follows no link, for every reader and writer alike
 hooks/session-sweeper.sh	151	-	a3c2c42fd2d1	refuses	no-rule the store follows no link, for every reader and writer alike
-hooks/session-sweeper.sh	276	landing_conjunct	34e573040338	refuses	
+hooks/session-sweeper.sh	276	landing_conjunct	34e573040338	refuses	no-turn-end-before-delivery
 hooks/session-sweeper.sh	669	-	8d75510cbd22	refuses	no-rule the store follows no link, for every reader and writer alike
 hooks/session-sweeper.sh	670	-	1604d9979476	refuses	no-rule the store follows no link, for every reader and writer alike
 hooks/session-sweeper.sh	671	-	92f99f5ad635	refuses	no-rule the store follows no link, for every reader and writer alike
@@ -114,104 +114,104 @@ hooks/session-sweeper.sh	770	-	d8d686a31528	refuses	no-rule the tool's typed arg
 hooks/session-sweeper.sh	774	-	c93e04de5e99	refuses	no-rule a failed write is the store's answer and the tool says it
 hooks/session-sweeper.sh	775	-	5cb70ffde973	refuses	no-rule a failed write is the store's answer and the tool says it
 hooks/session-sweeper.sh	776	-	725090a33544	refuses	no-rule a failed write is the store's answer and the tool says it
-hooks/stop-check.sh	33	-	0a4e4c29432e	refuses	
-hooks/stop-check.sh	34	-	aeeb6d370ebe	refuses	
-hooks/stop-check.sh	47	-	f5839d9ae9db	refuses	
-hooks/stop-check.sh	48	-	8376b984f088	refuses	
-hooks/stop-check.sh	49	-	8376b984f088	refuses	
-hooks/stop-check.sh	52	-	3c2a80b368a1	refuses	
-hooks/stop-check.sh	53	-	9935dc62302b	refuses	
-hooks/stop-check.sh	54	-	9935dc62302b	refuses	
-hooks/stop-check.sh	57	-	1a649889fd24	refuses	
-hooks/stop-check.sh	154	-	ede707e9c30d	refuses	
-hooks/stop-orders.sh	68	-	8faa6b1e8785	refuses	
-hooks/stop-orders.sh	78	-	ee52b1ef804d	refuses	
-hooks/stop-orders.sh	79	-	a04822599268	refuses	
-hooks/stop-orders.sh	80	-	69029383f61e	refuses	
-hooks/stop-orders.sh	81	-	e439c99d39ed	refuses	
-hooks/stop-orders.sh	84	-	2d5f932c9c61	refuses	
-hooks/stop-orders.sh	88	-	251d91da712c	refuses	
-hooks/stop-orders.sh	95	-	b747a4653c6e	refuses	
-hooks/stop-orders.sh	96	-	c4cafaf3f721	refuses	
-hooks/stop-orders.sh	99	-	5b161c071fd9	refuses	
-hooks/stop-orders.sh	100	-	e918bbb9a085	refuses	
-hooks/stop-orders.sh	103	-	d37317e72212	refuses	
-hooks/stop-orders.sh	106	-	5b161c071fd9	refuses	
-hooks/stop-orders.sh	132	-	d9443d0c0bea	refuses	
-hooks/stop-orders.sh	133	-	83b921f4e19b	refuses	
-hooks/stop-orders.sh	134	-	65e5da9abe50	refuses	
-hooks/stop-orders.sh	157	stopped_row_back	c4ddc83fd91c	refuses	
-hooks/stop-orders.sh	186	-	2505a339f8c7	refuses	
-hooks/stop-orders.sh	187	-	a3c2c42fd2d1	refuses	
-hooks/stop-orders.sh	194	orders_open	af22c0ee6966	refuses	
-hooks/stop-orders.sh	334	-	36376706e71d	refuses	
-hooks/stop-orders.sh	340	-	432d2b1c72b6	refuses	
-hooks/stop-orders.sh	341	-	0ccf1bacc270	refuses	
-hooks/stop-orders.sh	342	-	725090a33544	refuses	
-hooks/stop-orders.sh	359	-	1e91d4e87402	refuses	
-hooks/stop-orders.sh	388	-	712d576fca50	refuses	
-hooks/stop-orders.sh	397	-	03697c34b578	refuses	
-hooks/stop-orders.sh	402	-	fff3551a47a8	refuses	
-hooks/stop-orders.sh	441	-	9a15f6bce019	refuses	
-hooks/stop-orders.sh	453	-	a8264e98459b	refuses	
-hooks/stop-orders.sh	456	-	b9e013aaa3eb	refuses	
-hooks/stop-orders.sh	460	-	489ea298af0d	refuses	
-hooks/stop-orders.sh	465	-	842480f68ccb	refuses	
-hooks/stop-orders.sh	484	-	bbf0ce70d3a4	refuses	
-hooks/stop-orders.sh	519	-	bd89e1277ce9	refuses	
-hooks/stop-orders.sh	525	-	d6597b2caabe	refuses	
-hooks/stop-orders.sh	526	-	9bf1abe60b42	refuses	
-hooks/stop-orders.sh	529	-	2671df595620	refuses	
-hooks/stop-orders.sh	538	-	07412f7466b8	refuses	
-hooks/stop-orders.sh	540	-	3cbc825e5134	refuses	
-hooks/stop-orders.sh	545	-	bcc3ab91d5f9	refuses	
-hooks/stop-orders.sh	549	-	0a76d29a7752	refuses	
-hooks/stop-orders.sh	555	-	f61781674f0d	refuses	
-hooks/stop-orders.sh	565	-	840a47f2fcff	refuses	
-hooks/stop-orders.sh	566	-	727732471862	refuses	
-hooks/stop-orders.sh	567	-	4b9b7f0ca7ce	refuses	
-hooks/stop-orders.sh	641	-	27b557dea405	refuses	
-payload/scripts/lib/brief.sh	67	brief_contract	2101adc9b3f8	refuses	
-payload/scripts/lib/brief.sh	68	brief_contract	f38217d516d0	refuses	
-payload/scripts/lib/brief.sh	69	brief_contract	e877860fb445	refuses	
-payload/scripts/lib/brief.sh	71	brief_contract	21f6035a39e1	refuses	
-payload/scripts/lib/dispatch.sh	40	_dispatch_brief	e4fc1a9987f0	refuses	
+hooks/stop-check.sh	33	-	0a4e4c29432e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-check.sh	34	-	aeeb6d370ebe	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-check.sh	47	-	f5839d9ae9db	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-check.sh	48	-	8376b984f088	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-check.sh	49	-	8376b984f088	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-check.sh	52	-	3c2a80b368a1	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-check.sh	53	-	9935dc62302b	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-check.sh	54	-	9935dc62302b	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-check.sh	57	-	1a649889fd24	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-check.sh	154	-	ede707e9c30d	refuses	no-observation-without-id
+hooks/stop-orders.sh	68	-	8faa6b1e8785	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	78	-	ee52b1ef804d	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	79	-	a04822599268	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	80	-	69029383f61e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	81	-	e439c99d39ed	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	84	-	2d5f932c9c61	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	88	-	251d91da712c	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	95	-	b747a4653c6e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	96	-	c4cafaf3f721	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	99	-	5b161c071fd9	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	100	-	e918bbb9a085	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	103	-	d37317e72212	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	106	-	5b161c071fd9	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	132	-	d9443d0c0bea	refuses	no-rule every event names its session, so there is none without one
+hooks/stop-orders.sh	133	-	83b921f4e19b	refuses	no-rule every event names its session, so there is none without one
+hooks/stop-orders.sh	134	-	65e5da9abe50	refuses	no-rule every event names its session, so there is none without one
+hooks/stop-orders.sh	157	stopped_row_back	c4ddc83fd91c	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/stop-orders.sh	186	-	2505a339f8c7	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/stop-orders.sh	187	-	a3c2c42fd2d1	refuses	no-rule the store follows no link, for every reader and writer alike
+hooks/stop-orders.sh	194	orders_open	af22c0ee6966	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/stop-orders.sh	334	-	36376706e71d	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	340	-	432d2b1c72b6	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/stop-orders.sh	341	-	0ccf1bacc270	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/stop-orders.sh	342	-	725090a33544	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/stop-orders.sh	359	-	1e91d4e87402	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/stop-orders.sh	388	-	712d576fca50	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	397	-	03697c34b578	refuses	difference 12
+hooks/stop-orders.sh	402	-	fff3551a47a8	refuses	no-change-to-unlisted-agent
+hooks/stop-orders.sh	441	-	9a15f6bce019	refuses	no-rule the compiler holds each way an entry closes to the list of them
+hooks/stop-orders.sh	453	-	a8264e98459b	refuses	no-stop-confirmed-unseen
+hooks/stop-orders.sh	456	-	b9e013aaa3eb	refuses	no-stop-confirmed-while-running
+hooks/stop-orders.sh	460	-	489ea298af0d	refuses	difference 19
+hooks/stop-orders.sh	465	-	842480f68ccb	refuses	no-stop-confirmed-with-its-process
+hooks/stop-orders.sh	484	-	bbf0ce70d3a4	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/stop-orders.sh	519	-	bd89e1277ce9	refuses	no-rule an entry holds a reason of any form, line breaks too
+hooks/stop-orders.sh	525	-	d6597b2caabe	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	526	-	9bf1abe60b42	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/stop-orders.sh	529	-	2671df595620	refuses	no-unlisted-stop-of-listed-agent
+hooks/stop-orders.sh	538	-	07412f7466b8	refuses	no-unlisted-stop-of-listed-agent
+hooks/stop-orders.sh	540	-	3cbc825e5134	refuses	no-unlisted-stop-of-listed-agent
+hooks/stop-orders.sh	545	-	bcc3ab91d5f9	refuses	no-unlisted-stop-unseen
+hooks/stop-orders.sh	549	-	0a76d29a7752	refuses	no-unlisted-stop-of-absent-agent
+hooks/stop-orders.sh	555	-	f61781674f0d	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/stop-orders.sh	565	-	840a47f2fcff	refuses	difference 12
+hooks/stop-orders.sh	566	-	727732471862	refuses	difference 12
+hooks/stop-orders.sh	567	-	4b9b7f0ca7ce	refuses	difference 12
+hooks/stop-orders.sh	641	-	27b557dea405	refuses	done-agents-stand-down
+payload/scripts/lib/brief.sh	67	brief_contract	2101adc9b3f8	refuses	no-rule it is the table of a brief's labels and refuses nothing
+payload/scripts/lib/brief.sh	68	brief_contract	f38217d516d0	refuses	no-rule it is the table of a brief's labels and refuses nothing
+payload/scripts/lib/brief.sh	69	brief_contract	e877860fb445	refuses	no-rule it is the table of a brief's labels and refuses nothing
+payload/scripts/lib/brief.sh	71	brief_contract	21f6035a39e1	refuses	no-rule it is the table of a brief's labels and refuses nothing
+payload/scripts/lib/dispatch.sh	40	_dispatch_brief	e4fc1a9987f0	refuses	no-rule it prints what the rules before it said
 payload/scripts/lib/dispatch.sh	114	dispatch_say	1b513f9d816a	refuses	difference 12
-payload/scripts/lib/dispatch.sh	186	dispatch_say	f74350eb26b6	refuses	
+payload/scripts/lib/dispatch.sh	186	dispatch_say	f74350eb26b6	refuses	no-start-under-name-of-several-tasks
 payload/scripts/lib/dispatch.sh	235	dispatch_say	bbe4ffa774e2	refuses	no-writer-started-by-agent
 payload/scripts/lib/dispatch.sh	245	dispatch_say	26b9d4905feb	refuses	no-agent-started-from-worktree
 payload/scripts/lib/dispatch.sh	290	dispatch_say	8fdc85a2d70c	refuses	no-name-in-use
-payload/scripts/lib/dispatch.sh	302	dispatch_say	0d512ea7d2e6	refuses	
-payload/scripts/lib/dispatch.sh	314	dispatch_say	a2c60cbd0a16	refuses	
-payload/scripts/lib/dispatch.sh	326	dispatch_say	40257c592e40	refuses	
-payload/scripts/lib/dispatch.sh	327	dispatch_say	52008e25ae12	refuses	
-payload/scripts/lib/dispatch.sh	328	dispatch_say	10067c309fd1	refuses	
-payload/scripts/lib/dispatch.sh	330	dispatch_say	fe90a8b54895	refuses	
-payload/scripts/lib/dispatch.sh	348	dispatch_say	766cb92b40af	refuses	
-payload/scripts/lib/dispatch.sh	355	dispatch_say	890a4096f865	refuses	
-payload/scripts/lib/dispatch.sh	373	dispatch_say	4db9af0ae21c	refuses	
-payload/scripts/lib/dispatch.sh	387	dispatch_say	9eff4071d6cb	refuses	
-payload/scripts/lib/dispatch.sh	394	dispatch_say	7293ddb88a47	refuses	
-payload/scripts/lib/dispatch.sh	395	dispatch_say	33d52f924a3b	refuses	
-payload/scripts/lib/dispatch.sh	396	dispatch_say	1ef9d42a22b0	refuses	
-payload/scripts/lib/dispatch.sh	402	dispatch_say	bbd45cc0046a	refuses	
-payload/scripts/lib/dispatch.sh	410	dispatch_say	1e9440ba5957	refuses	
-payload/scripts/lib/dispatch.sh	419	dispatch_say	adad5cf6b20b	refuses	
+payload/scripts/lib/dispatch.sh	302	dispatch_say	0d512ea7d2e6	refuses	no-start-with-artifact-outside
+payload/scripts/lib/dispatch.sh	314	dispatch_say	a2c60cbd0a16	refuses	no-prototype-for-task
+payload/scripts/lib/dispatch.sh	326	dispatch_say	40257c592e40	refuses	no-prototype-without-its-worktree
+payload/scripts/lib/dispatch.sh	327	dispatch_say	52008e25ae12	refuses	no-prototype-without-its-worktree
+payload/scripts/lib/dispatch.sh	328	dispatch_say	10067c309fd1	refuses	no-prototype-without-its-worktree
+payload/scripts/lib/dispatch.sh	330	dispatch_say	fe90a8b54895	refuses	no-prototype-without-its-worktree
+payload/scripts/lib/dispatch.sh	348	dispatch_say	766cb92b40af	refuses	no-prototype-write-where-it-ships
+payload/scripts/lib/dispatch.sh	355	dispatch_say	890a4096f865	refuses	no-prototype-write-where-it-ships
+payload/scripts/lib/dispatch.sh	373	dispatch_say	4db9af0ae21c	refuses	no-start-without-artifact
+payload/scripts/lib/dispatch.sh	387	dispatch_say	9eff4071d6cb	refuses	no-start-without-search-for-reuse
+payload/scripts/lib/dispatch.sh	394	dispatch_say	7293ddb88a47	refuses	no-start-without-duration
+payload/scripts/lib/dispatch.sh	395	dispatch_say	33d52f924a3b	refuses	no-start-without-duration
+payload/scripts/lib/dispatch.sh	396	dispatch_say	1ef9d42a22b0	refuses	no-start-without-duration
+payload/scripts/lib/dispatch.sh	402	dispatch_say	bbd45cc0046a	refuses	no-start-with-files-not-understood
+payload/scripts/lib/dispatch.sh	410	dispatch_say	1e9440ba5957	refuses	no-start-for-unknown-task
+payload/scripts/lib/dispatch.sh	419	dispatch_say	adad5cf6b20b	refuses	no-start-under-name-of-another-task
 payload/scripts/lib/dispatch.sh	433	dispatch_say	ef842c1d6e6a	refuses	one-writer-for-task
 payload/scripts/lib/dispatch.sh	434	dispatch_say	2db4569713b6	refuses	one-writer-for-task
 payload/scripts/lib/dispatch.sh	435	dispatch_say	2a69513b2b73	refuses	one-writer-for-task
-payload/scripts/lib/dispatch.sh	447	dispatch_say	5c795067c448	refuses	
-payload/scripts/lib/dispatch.sh	449	dispatch_say	59ceb51e35bd	refuses	
-payload/scripts/lib/dispatch.sh	451	dispatch_say	d299c5d0da2c	refuses	
-payload/scripts/lib/dispatch.sh	454	dispatch_say	d505c853f460	refuses	
-payload/scripts/lib/dispatch.sh	456	dispatch_say	4021b957fcd9	refuses	
-payload/scripts/lib/dispatch.sh	458	dispatch_say	74e08fd23850	refuses	
-payload/scripts/lib/dispatch.sh	460	dispatch_say	f575dde25734	refuses	
-payload/scripts/lib/dispatch.sh	462	dispatch_say	a0447bab0949	refuses	
-payload/scripts/lib/dispatch.sh	464	dispatch_say	646ce99e3ab8	refuses	
-payload/scripts/lib/dispatch.sh	466	dispatch_say	df4c92e21c01	refuses	
-payload/scripts/lib/dispatch.sh	469	dispatch_say	4a922890a489	refuses	
-payload/scripts/lib/dispatch.sh	471	dispatch_say	d0d9ce49a8d8	refuses	
+payload/scripts/lib/dispatch.sh	447	dispatch_say	5c795067c448	refuses	no-rule it prints what the rules before it said
+payload/scripts/lib/dispatch.sh	449	dispatch_say	59ceb51e35bd	refuses	difference 12
+payload/scripts/lib/dispatch.sh	451	dispatch_say	d299c5d0da2c	refuses	no-start-without-its-brief
+payload/scripts/lib/dispatch.sh	454	dispatch_say	d505c853f460	refuses	no-start-without-its-brief
+payload/scripts/lib/dispatch.sh	456	dispatch_say	4021b957fcd9	refuses	no-start-without-its-brief
+payload/scripts/lib/dispatch.sh	458	dispatch_say	74e08fd23850	refuses	no-start-without-its-brief
+payload/scripts/lib/dispatch.sh	460	dispatch_say	f575dde25734	refuses	no-rule the record of a brief always holds its digest
+payload/scripts/lib/dispatch.sh	462	dispatch_say	a0447bab0949	refuses	no-rule the core takes the digest itself and needs no other program for it
+payload/scripts/lib/dispatch.sh	464	dispatch_say	646ce99e3ab8	refuses	no-start-with-changed-brief
+payload/scripts/lib/dispatch.sh	466	dispatch_say	df4c92e21c01	refuses	no-start-with-brief-of-another
+payload/scripts/lib/dispatch.sh	469	dispatch_say	4a922890a489	refuses	no-start-with-brief-of-another
+payload/scripts/lib/dispatch.sh	471	dispatch_say	d0d9ce49a8d8	refuses	no-start-without-artifact
 payload/scripts/lib/dispatch.sh	478	dispatch_say	5b6682c70cdf	refuses	no-agent-work-without-entry
 payload/scripts/lib/dispatch.sh	487	dispatch_say	a1a9e6eb6f35	refuses	no-rule the compiler holds an entry to its format
 payload/scripts/lib/dispatch.sh	497	dispatch_say	3e457643b14c	refuses	no-agent-work-without-entry
@@ -223,79 +223,79 @@ payload/scripts/lib/roster.sh	703	_opinion_log	0c1dfa31ef63	refuses	no-rule a fa
 payload/scripts/lib/session.sh	20	session_id	6b510d2637f2	refuses	no-rule every event names its session, so there is none without one
 payload/scripts/lib/session.sh	27	session_id	53f360230f1a	refuses	no-rule every event names its session, so there is none without one
 payload/scripts/lib/session.sh	32	session_id	fa802eab40b9	refuses	no-rule every event names its session, so there is none without one
-payload/scripts/lib/stop.sh	482	stop_landing_gate	68814011c34d	refuses	
-payload/scripts/lib/stop.sh	483	stop_landing_gate	cc8fd5d0c114	refuses	
-payload/scripts/lib/stop.sh	498	stop_landing_gate	25f7f1215308	refuses	
-payload/scripts/lib/stop.sh	520	stop_landing_gate	3291cdc2136b	refuses	
-payload/scripts/lib/stop.sh	521	stop_landing_gate	0845e1c5e047	refuses	
-payload/scripts/lib/stop.sh	747	stop_turn_read	99089a300559	refuses	
-payload/scripts/lib/stop.sh	1016	_sg_frame	c0930e955832	refuses	
-payload/scripts/lib/stop.sh	1034	stop_guard_say	f8425032c157	refuses	
-payload/scripts/lib/stop.sh	1035	stop_guard_say	711b195e40e8	refuses	
-payload/scripts/lib/stop.sh	1043	stop_guard_say	c43e7746ae9c	refuses	
-payload/scripts/lib/stop.sh	1046	stop_guard_say	012d2173dc50	refuses	
-payload/scripts/lib/stop.sh	1049	stop_guard_say	21fad734c807	refuses	
-payload/scripts/lib/stop.sh	1052	stop_guard_say	d3ad3f1810a6	refuses	
-payload/scripts/lib/stop.sh	1060	stop_guard_say	d8784e292b8b	refuses	
-payload/scripts/lib/stop.sh	1065	stop_guard_say	9b0948c55a88	refuses	
-payload/scripts/lib/stop.sh	1074	stop_guard_say	9b4dce6643a2	refuses	
-payload/scripts/lib/stop.sh	1083	stop_guard_say	072e997a0f0b	refuses	
-payload/scripts/lib/stop.sh	1097	stop_guard_refuse	d4f20c849846	refuses	
-payload/scripts/lib/stop.sh	1160	stop_late	3e792c20a14e	refuses	
-payload/scripts/lib/stop.sh	1455	stop_guard	360cfc8d761e	refuses	
+payload/scripts/lib/stop.sh	482	stop_landing_gate	68814011c34d	refuses	no-turn-end-with-undeclared-files
+payload/scripts/lib/stop.sh	483	stop_landing_gate	cc8fd5d0c114	refuses	no-turn-end-with-undeclared-files
+payload/scripts/lib/stop.sh	498	stop_landing_gate	25f7f1215308	refuses	no-turn-end-before-delivery
+payload/scripts/lib/stop.sh	520	stop_landing_gate	3291cdc2136b	refuses	no-turn-end-with-undeclared-files
+payload/scripts/lib/stop.sh	521	stop_landing_gate	0845e1c5e047	refuses	no-turn-end-before-delivery
+payload/scripts/lib/stop.sh	747	stop_turn_read	99089a300559	refuses	no-rule it is part of a program that reads a transcript and says nothing
+payload/scripts/lib/stop.sh	1016	_sg_frame	c0930e955832	refuses	no-rule it prints what the rules before it said
+payload/scripts/lib/stop.sh	1034	stop_guard_say	f8425032c157	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
+payload/scripts/lib/stop.sh	1035	stop_guard_say	711b195e40e8	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
+payload/scripts/lib/stop.sh	1043	stop_guard_say	c43e7746ae9c	refuses	no-stop-without-target
+payload/scripts/lib/stop.sh	1046	stop_guard_say	012d2173dc50	refuses	no-rule a stop is judged from the session's record, so no transcript is asked for
+payload/scripts/lib/stop.sh	1049	stop_guard_say	21fad734c807	refuses	no-rule the store follows no link, for every reader and writer alike
+payload/scripts/lib/stop.sh	1052	stop_guard_say	d3ad3f1810a6	refuses	no-stop-without-use-of-its-request
+payload/scripts/lib/stop.sh	1060	stop_guard_say	d8784e292b8b	refuses	no-stop-of-unknown-target
+payload/scripts/lib/stop.sh	1065	stop_guard_say	9b0948c55a88	refuses	no-stop-of-several-agents
+payload/scripts/lib/stop.sh	1074	stop_guard_say	9b4dce6643a2	refuses	no-stop-at-wrong-address
+payload/scripts/lib/stop.sh	1083	stop_guard_say	072e997a0f0b	refuses	no-stop-of-agent-without-id
+payload/scripts/lib/stop.sh	1097	stop_guard_refuse	d4f20c849846	refuses	no-rule it prints what the rules before it said
+payload/scripts/lib/stop.sh	1160	stop_late	3e792c20a14e	refuses	no-rule an event that runs out of time is answered by the event itself, with no rule asked
+payload/scripts/lib/stop.sh	1455	stop_guard	360cfc8d761e	refuses	no-stop-at-wrong-address
 payload/scripts/lib/walls.sh	3233	wall_background_suite_guard	20364fcc668d	refuses	no-commit-by-read-only-agent
 payload/scripts/lib/walls.sh	3236	wall_background_suite_guard	d69ad46314b4	refuses	no-commit-by-read-only-agent
-payload/scripts/lib/worktree.sh	386	_wt_refuse_bionic	25ac290780fa	refuses	
-payload/scripts/lib/worktree.sh	387	_wt_refuse_bionic	5838cde4a1ef	refuses	
-payload/scripts/lib/worktree.sh	389	_wt_refuse_bionic	096a9273e824	refuses	
-payload/scripts/lib/worktree.sh	859	_wt_hand_remove	13c5ac044b4b	refuses	
-payload/scripts/lib/worktree.sh	873	worktree_remove_landed	ea51dfca3adb	refuses	
-payload/scripts/lib/worktree.sh	876	worktree_remove_landed	aa196af184fe	refuses	
-payload/scripts/lib/worktree.sh	877	worktree_remove_landed	5e9190f78959	refuses	
-payload/scripts/spawn-worktree.sh	204	cmd_create	0a4e4c29432e	refuses	
-payload/scripts/spawn-worktree.sh	204	cmd_create	45f422197a83	refuses	
-payload/scripts/spawn-worktree.sh	212	cmd_create	0a4e4c29432e	refuses	
-payload/scripts/spawn-worktree.sh	212	cmd_create	45f422197a83	refuses	
-payload/scripts/spawn-worktree.sh	214	cmd_create	116f504a1afc	refuses	
-payload/scripts/spawn-worktree.sh	215	cmd_create	93f170e2e5ae	refuses	
-payload/scripts/spawn-worktree.sh	216	cmd_create	93f170e2e5ae	refuses	
-payload/scripts/spawn-worktree.sh	219	cmd_create	79971e895165	refuses	
-payload/scripts/spawn-worktree.sh	224	cmd_create	95c3293f54fc	refuses	
-payload/scripts/spawn-worktree.sh	227	cmd_create	e3e28def022f	refuses	
-payload/scripts/spawn-worktree.sh	230	cmd_create	604ba4b7fa9b	refuses	
-payload/scripts/spawn-worktree.sh	234	cmd_create	01be269835e6	refuses	
-payload/scripts/spawn-worktree.sh	238	cmd_create	60a7fde807d9	refuses	
-payload/scripts/spawn-worktree.sh	243	cmd_create	9e7ca9740293	refuses	
-payload/scripts/spawn-worktree.sh	245	cmd_create	9f2d842b0a53	refuses	
-payload/scripts/spawn-worktree.sh	248	cmd_create	e71e1784268c	refuses	
-payload/scripts/spawn-worktree.sh	252	cmd_create	b478324626a1	refuses	
-payload/scripts/spawn-worktree.sh	255	cmd_create	970b46dd4c4f	refuses	
-payload/scripts/spawn-worktree.sh	266	cmd_create	7cf557f169c5	refuses	
-payload/scripts/spawn-worktree.sh	267	cmd_create	a8b0566a420d	refuses	
-payload/scripts/spawn-worktree.sh	271	cmd_create	5eb53507a7ff	refuses	
-payload/scripts/spawn-worktree.sh	331	cmd_mark	0a4e4c29432e	refuses	
-payload/scripts/spawn-worktree.sh	331	cmd_mark	45f422197a83	refuses	
-payload/scripts/spawn-worktree.sh	334	cmd_mark	0a4e4c29432e	refuses	
-payload/scripts/spawn-worktree.sh	334	cmd_mark	45f422197a83	refuses	
-payload/scripts/spawn-worktree.sh	337	cmd_mark	0a4e4c29432e	refuses	
-payload/scripts/spawn-worktree.sh	337	cmd_mark	45f422197a83	refuses	
-payload/scripts/spawn-worktree.sh	338	cmd_mark	aa4110d6dcc4	refuses	
-payload/scripts/spawn-worktree.sh	339	cmd_mark	8364411dd65c	refuses	
-payload/scripts/spawn-worktree.sh	340	cmd_mark	95c3293f54fc	refuses	
-payload/scripts/spawn-worktree.sh	341	cmd_mark	aa4110d6dcc4	refuses	
-payload/scripts/spawn-worktree.sh	344	cmd_mark	b18175f3fce8	refuses	
-payload/scripts/spawn-worktree.sh	351	cmd_remove	0a4e4c29432e	refuses	
-payload/scripts/spawn-worktree.sh	351	cmd_remove	45f422197a83	refuses	
-payload/scripts/spawn-worktree.sh	352	cmd_remove	aa4110d6dcc4	refuses	
-payload/scripts/spawn-worktree.sh	355	cmd_remove	8364411dd65c	refuses	
-payload/scripts/spawn-worktree.sh	357	cmd_remove	aa4110d6dcc4	refuses	
-payload/scripts/spawn-worktree.sh	359	cmd_remove	ab2985eecaa5	refuses	
-payload/scripts/spawn-worktree.sh	362	cmd_remove	93f170e2e5ae	refuses	
-payload/scripts/spawn-worktree.sh	372	cmd_remove	3fed436d94e3	refuses	
-payload/scripts/spawn-worktree.sh	379	cmd_remove	26a7127f05bf	refuses	
-payload/scripts/spawn-worktree.sh	379	cmd_remove	b11b89ace313	refuses	
-payload/scripts/spawn-worktree.sh	477	-	0a4e4c29432e	refuses	
-payload/scripts/spawn-worktree.sh	478	-	0a4e4c29432e	refuses	
-payload/scripts/spawn-worktree.sh	478	-	45f422197a83	refuses	
-payload/scripts/spawn-worktree.sh	479	-	0a4e4c29432e	refuses	
-payload/scripts/spawn-worktree.sh	479	-	7e0531aa499b	refuses	
+payload/scripts/lib/worktree.sh	386	_wt_refuse_bionic	25ac290780fa	refuses	no-landing-with-state-folder
+payload/scripts/lib/worktree.sh	387	_wt_refuse_bionic	5838cde4a1ef	refuses	no-landing-with-state-folder
+payload/scripts/lib/worktree.sh	389	_wt_refuse_bionic	096a9273e824	refuses	no-landing-with-state-folder
+payload/scripts/lib/worktree.sh	859	_wt_hand_remove	13c5ac044b4b	refuses	no-rule a failed git command is git's own answer and the tool says it
+payload/scripts/lib/worktree.sh	873	worktree_remove_landed	ea51dfca3adb	refuses	no-change-to-what-is-no-worktree
+payload/scripts/lib/worktree.sh	876	worktree_remove_landed	aa196af184fe	refuses	no-removal-before-landing
+payload/scripts/lib/worktree.sh	877	worktree_remove_landed	5e9190f78959	refuses	no-removal-with-uncommitted-work
+payload/scripts/spawn-worktree.sh	204	cmd_create	0a4e4c29432e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	204	cmd_create	45f422197a83	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	212	cmd_create	0a4e4c29432e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	212	cmd_create	45f422197a83	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	214	cmd_create	116f504a1afc	refuses	no-rule a failed git command is git's own answer and the tool says it
+payload/scripts/spawn-worktree.sh	215	cmd_create	93f170e2e5ae	refuses	no-rule a failed git command is git's own answer and the tool says it
+payload/scripts/spawn-worktree.sh	216	cmd_create	93f170e2e5ae	refuses	no-rule a failed git command is git's own answer and the tool says it
+payload/scripts/spawn-worktree.sh	219	cmd_create	79971e895165	refuses	no-rule the store makes bionic's folder of the project where there is none
+payload/scripts/spawn-worktree.sh	224	cmd_create	95c3293f54fc	refuses	difference 12
+payload/scripts/spawn-worktree.sh	227	cmd_create	e3e28def022f	refuses	no-rule every event names its session, so there is none without one
+payload/scripts/spawn-worktree.sh	230	cmd_create	604ba4b7fa9b	refuses	no-rule a failed write is the store's answer and the tool says it
+payload/scripts/spawn-worktree.sh	234	cmd_create	01be269835e6	refuses	no-worktree-before-brief
+payload/scripts/spawn-worktree.sh	238	cmd_create	60a7fde807d9	refuses	no-worktree-for-integration
+payload/scripts/spawn-worktree.sh	243	cmd_create	9e7ca9740293	refuses	no-worktree-from-unknown-commit
+payload/scripts/spawn-worktree.sh	245	cmd_create	9f2d842b0a53	refuses	no-worktree-on-unfit-branch-name
+payload/scripts/spawn-worktree.sh	248	cmd_create	e71e1784268c	refuses	no-worktree-on-existing-branch
+payload/scripts/spawn-worktree.sh	252	cmd_create	b478324626a1	refuses	no-worktree-without-room
+payload/scripts/spawn-worktree.sh	255	cmd_create	970b46dd4c4f	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	266	cmd_create	7cf557f169c5	refuses	no-rule a failed write is the store's answer and the tool says it
+payload/scripts/spawn-worktree.sh	267	cmd_create	a8b0566a420d	refuses	no-rule a failed write is the store's answer and the tool says it
+payload/scripts/spawn-worktree.sh	271	cmd_create	5eb53507a7ff	refuses	no-worktree-over-what-stands
+payload/scripts/spawn-worktree.sh	331	cmd_mark	0a4e4c29432e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	331	cmd_mark	45f422197a83	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	334	cmd_mark	0a4e4c29432e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	334	cmd_mark	45f422197a83	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	337	cmd_mark	0a4e4c29432e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	337	cmd_mark	45f422197a83	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	338	cmd_mark	aa4110d6dcc4	refuses	no-change-to-what-is-no-worktree
+payload/scripts/spawn-worktree.sh	339	cmd_mark	8364411dd65c	refuses	no-change-to-what-is-no-worktree
+payload/scripts/spawn-worktree.sh	340	cmd_mark	95c3293f54fc	refuses	difference 12
+payload/scripts/spawn-worktree.sh	341	cmd_mark	aa4110d6dcc4	refuses	no-change-to-what-is-no-worktree
+payload/scripts/spawn-worktree.sh	344	cmd_mark	b18175f3fce8	refuses	no-rule a failed write is the store's answer and the tool says it
+payload/scripts/spawn-worktree.sh	351	cmd_remove	0a4e4c29432e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	351	cmd_remove	45f422197a83	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	352	cmd_remove	aa4110d6dcc4	refuses	no-change-to-what-is-no-worktree
+payload/scripts/spawn-worktree.sh	355	cmd_remove	8364411dd65c	refuses	no-change-to-what-is-no-worktree
+payload/scripts/spawn-worktree.sh	357	cmd_remove	aa4110d6dcc4	refuses	no-change-to-what-is-no-worktree
+payload/scripts/spawn-worktree.sh	359	cmd_remove	ab2985eecaa5	refuses	no-rule a failed git command is git's own answer and the tool says it
+payload/scripts/spawn-worktree.sh	362	cmd_remove	93f170e2e5ae	refuses	no-rule a failed git command is git's own answer and the tool says it
+payload/scripts/spawn-worktree.sh	372	cmd_remove	3fed436d94e3	refuses	no-removal-with-uncommitted-work
+payload/scripts/spawn-worktree.sh	379	cmd_remove	26a7127f05bf	refuses	no-rule a failed write is the store's answer and the tool says it
+payload/scripts/spawn-worktree.sh	379	cmd_remove	b11b89ace313	refuses	no-rule a failed write is the store's answer and the tool says it
+payload/scripts/spawn-worktree.sh	477	-	0a4e4c29432e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	478	-	0a4e4c29432e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	478	-	45f422197a83	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	479	-	0a4e4c29432e	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+payload/scripts/spawn-worktree.sh	479	-	7e0531aa499b	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
