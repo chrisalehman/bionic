@@ -1,10 +1,10 @@
 // Each yes of the principal that belongs to no run.
 import { fixedName } from "../../core/ids.ts";
 import type { RecordFormat } from "../format.ts";
-import { direction, entryHead } from "../parts.ts";
+import { directionAtPrompt, entryHead } from "../parts.ts";
 import { id, members, text, type ValueOf } from "../shape.ts";
 
-const shape = members({ ...entryHead, consent: id("consent"), action: text, object: text, direction });
+const shape = members({ ...entryHead, consent: id("consent"), action: text, object: text, direction: directionAtPrompt });
 export interface Consent extends ValueOf<typeof shape> {}
 
 export const consents: RecordFormat<Consent, never> = {
