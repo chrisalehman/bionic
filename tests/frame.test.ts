@@ -77,7 +77,10 @@ async function read(root: string): Promise<Reading> {
   }
 }
 
-// The names of the language a module may use. A name outside this list reaches the machine, so it stands in the kit.
+const OUTSIDE = "only the kit and the system folder reach the machine";
+const BUNS = "only system/bun.ts names Bun";
+// The names of the language a module may use. A name outside this list reaches the machine, so it stands in the kit or in
+// the system folder, where one file alone names what only Bun has.
 const LANGUAGE = new Set([
   "Array", "BigInt", "Boolean", "Error", "Infinity", "JSON", "Map", "Math", "NaN", "Number", "Object", "Promise", "RegExp",
   "Set", "String", "undefined",
@@ -90,7 +93,8 @@ async function forms(project: Project, path: string, file: SourceFile): Promise<
     faults.push(`${path}:${file.getLineAndCharacterOfPosition(start).line + 1}: ${why}: ${file.text.slice(start, node.end).split("\n")[0]}`);
   };
   const inFrame = path.startsWith("payload/ts/");
-  const inKit = path.startsWith("payload/ts/kit/");
+  const reaches = /^payload\/ts\/(kit|system)\//.test(path);
+  const bunless = path.startsWith("payload/ts/system/") && path !== "payload/ts/system/bun.ts";
   const typed: [Node, (type: Type) => string | undefined | Promise<string | undefined>][] = [];
   const names: Node[] = [];
 
@@ -109,11 +113,12 @@ async function forms(project: Project, path: string, file: SourceFile): Promise<
     if (inFrame) {
       if (is.isImportDeclaration(node) || is.isExportDeclaration(node)) {
         const from = node.moduleSpecifier !== undefined && is.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : "./";
-        if (!from.startsWith(".") && !(inKit && /^(node:|bun$|bun:)/.test(from))) say(node, "only the kit reaches the machine");
+        if (!from.startsWith(".") && !(reaches && /^(node:|bun$|bun:)/.test(from))) say(node, OUTSIDE);
+        if (bunless && /^bun(:|$)/.test(from)) say(node, BUNS);
         if (from.startsWith(".") && !join(dirname(path), from).startsWith("payload/ts/")) say(node, "a module from outside the program's folder does not ship with it");
       }
       if (is.isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) say(node, "an import made while running");
-      if (is.isPropertyAccessExpression(node) && node.getText(file) === "Math.random") say(node, "only the kit reaches the machine");
+      if (is.isPropertyAccessExpression(node) && node.getText(file) === "Math.random") say(node, OUTSIDE);
       if (is.isIdentifier(node) && isValue(node)) names.push(node);
     }
     node.forEachChild(visit);
@@ -130,7 +135,8 @@ async function forms(project: Project, path: string, file: SourceFile): Promise<
   names.forEach((node, i) => {
     const text = node.getText(file);
     const outside = text === "globalThis" || symbols[i]?.declarations.some((one) => one.path.includes("/node_modules/") || one.path.includes("bundled:")) === true;
-    if (outside && (inKit ? text === "globalThis" : !LANGUAGE.has(text))) say(node, inKit ? "a name is taken from where it is, not from the global object" : "only the kit reaches the machine");
+    if (outside && (reaches ? text === "globalThis" : !LANGUAGE.has(text))) say(node, reaches ? "a name is taken from where it is, not from the global object" : OUTSIDE);
+    if (outside && bunless && text === "Bun") say(node, BUNS);
   });
   file.text.split("\n").forEach((line, i) => {
     if (/^\s*(\/\/|\/?\*+)\s*@ts-/.test(line)) faults.push(`${path}:${i + 1}: a comment turns the compiler off: ${line.trim()}`);
@@ -236,23 +242,30 @@ export async function waits(run: () => Promise<number>): Promise<boolean> { awai
     expect(faults.filter((one) => !one.startsWith("payload/ts/case"))).toEqual([]);
   });
 
-  test("the kit may reach what is built into Bun, and nothing else may", async () => {
+  test("the kit and the system folder may reach the machine, the kit and one file of the system folder may name Bun, and nothing else may", async () => {
     const { faults } = await read(plant({
       "payload/ts/kit/good.ts": "import { readFileSync } from \"node:fs\";\nexport const a = (): number => readFileSync(\"b\").length + process.pid;\n",
       "payload/ts/kit/bun.ts": "import { dlopen } from \"bun:ffi\";\nimport { file } from \"bun\";\nexport const a = (): readonly unknown[] => [Bun.version, dlopen, file(\"b\")];\n",
       "payload/ts/kit/bad.ts": "export const a = (): unknown => globalThis;\n",
       "payload/ts/kit/worse.ts": "import { API } from \"typescript/async\";\nexport const a = (): unknown => API;\n",
       "payload/ts/module.ts": "import { dlopen } from \"bun:ffi\";\nexport const a = (): unknown => dlopen;\nexport const b = (): string => Bun.version;\n",
+      "payload/ts/system/good.ts": "import { readFileSync } from \"node:fs\";\nexport const a = (): number => readFileSync(\"b\").length + process.pid;\n",
+      "payload/ts/system/bun.ts": "import { dlopen } from \"bun:ffi\";\nimport { file } from \"bun\";\nexport const a = (): readonly unknown[] => [Bun.version, dlopen, file(\"b\")];\n",
+      "payload/ts/system/bad.ts": "import { dlopen } from \"bun:ffi\";\nimport { file } from \"bun\";\nexport const a = (): readonly unknown[] => [Bun.version, dlopen, file(\"b\"), globalThis];\n",
       "payload/ts/kit/far.ts": "import { b } from \"../../../tests/b.ts\";\nexport const a = (): number => b;\n",
       "tests/b.ts": "export const b = 1;\n",
     }));
     expect(faults).toEqual([
       "payload/ts/kit/worse.ts:1: TS2307: Cannot find module 'typescript/async' or its corresponding type declarations.",
-      "payload/ts/module.ts:1: only the kit reaches the machine: import { dlopen } from \"bun:ffi\";",
-      "payload/ts/module.ts:3: only the kit reaches the machine: Bun",
+      "payload/ts/module.ts:1: only the kit and the system folder reach the machine: import { dlopen } from \"bun:ffi\";",
+      "payload/ts/module.ts:3: only the kit and the system folder reach the machine: Bun",
       "payload/ts/kit/bad.ts:1: a name is taken from where it is, not from the global object: globalThis",
       "payload/ts/kit/far.ts:1: a module from outside the program's folder does not ship with it: import { b } from \"../../../tests/b.ts\";",
-      "payload/ts/kit/worse.ts:1: only the kit reaches the machine: import { API } from \"typescript/async\";",
+      "payload/ts/kit/worse.ts:1: only the kit and the system folder reach the machine: import { API } from \"typescript/async\";",
+      "payload/ts/system/bad.ts:1: only system/bun.ts names Bun: import { dlopen } from \"bun:ffi\";",
+      "payload/ts/system/bad.ts:2: only system/bun.ts names Bun: import { file } from \"bun\";",
+      "payload/ts/system/bad.ts:3: only system/bun.ts names Bun: Bun",
+      "payload/ts/system/bad.ts:3: a name is taken from where it is, not from the global object: globalThis",
     ]);
   });
 });
