@@ -581,7 +581,8 @@ describe("LIST", () => {
     const before = at(clone, "HEAD");
     change("deep", "\nünusual ", "1\n");
     change(".", "back.txt", "1\n");
-    git(clone, "rm", "-q", "back.txt");
+    unlinkSync(join(clone, "back.txt"));
+    git(clone, "add", "back.txt");
     git(clone, "mv", "deep/moved.txt", "deep/now.txt");
     git(clone, "commit", "-q", "-m", "a move");
     writeFileSync(join(clone, "not-committed.txt"), "");
@@ -766,8 +767,8 @@ describe("EDGE", () => {
         // No worktree stands here, though the repository does.
         expect(await ask(COMMANDS.commitAt(join(clone, ".git"), { name: "refs/heads/main" }))).toEqual(succeeded(main));
       }
-      const said = await ask(COMMANDS.commitAt(fresh(), { name: "HEAD" }));
-      expect(said).toMatchObject(failed({ why: "refused", said: { raw: expect.stringContaining("not a git repository") } }));
+      const outside = await ask(COMMANDS.commitAt(fresh(), { name: "HEAD" }));
+      expect(outside).toMatchObject(failed({ why: "refused", code: 128 }));
     }, LIMIT);
 
     test("is judged as one of the repository's where its file lies inside it, by whatever name, or is not a whole path", async () => {
@@ -777,10 +778,13 @@ describe("EDGE", () => {
       // A link out of the repository is the repository's word, and a link into it leads to the repository's file.
       symlinkSync(join(outside, "gitconfig"), join(clone, "leads-out"));
       symlinkSync(clone, join(outside, "leads-in"));
-      const behind = one.folder("behind");
+      // One worktree lies in the checkout it was made from, and one beside it.
+      const [behind, apart] = [one.folder("behind"), join(outside, "apart")];
+      git(clone, "worktree", "add", "-q", "--detach", apart, one.first);
       const inside: readonly (readonly [from: string, file: string, named?: string])[] = [
         [clone, join(clone, ".git/config")], [clone, join(clone, "deep/gitconfig")], [clone, join(clone, "leads-out")], [clone, join(outside, "leads-in/gitconfig")],
         [clone, ".git/config", join(clone, ".git/config")], [behind, join(behind, "gitconfig")], [behind, join(clone, ".git/gitconfig")], [behind, join(clone, "gitconfig")],
+        [apart, join(apart, "gitconfig")], [apart, join(clone, "gitconfig")],
       ];
       for (const [from, file, named = file] of inside) {
         odd("config", shipped(FILE) + setting(`file:${file}`, "filter.a.clean\nplanted") + LOCAL);
