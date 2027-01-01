@@ -3,7 +3,7 @@
 import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { writeAnswer } from "../payload/ts/claude-code/answers.ts";
-import { answerEntrance, readEvent } from "../payload/ts/claude-code/events-in.ts";
+import { answerEntrance, readEvent, toolsOf } from "../payload/ts/claude-code/events-in.ts";
 import { HANDLERS } from "../payload/ts/events/handlers.ts";
 import { joined, NOTHING, type Outcome } from "../payload/ts/events/joining.ts";
 import { EVENT_NAMES, type EventInput, type EventName, TABLE } from "../payload/ts/events/table.ts";
@@ -93,6 +93,9 @@ describe("FIELDS", () => {
     expect(report({ ...whole, backgroundTaskId: "b7x2k9", backgroundOutputPath: "/tmp/o" })).toBe("not-completed");
     expect(report({ ...whole, interrupted: true })).toBe("not-completed");
     for (const unknown of [undefined, "post-ok", [], {}, { stdout: "post-ok" }, { ...whole, interrupted: undefined }, { ...whole, interrupted: "no" }]) expect(report(unknown)).toBe("unknown");
+    // An id in a form nobody has seen may still be of a command that runs on.
+    for (const backgroundTaskId of [7, "", {}, true]) expect(report({ ...whole, backgroundTaskId })).toBe("unknown");
+    expect(report({ ...whole, backgroundTaskId: null })).toBe("completed");
   });
 
   test("a failed call yields the mark of an interruption, and the exit code where the error's first line is exactly that", () => {
@@ -320,6 +323,18 @@ describe("ANSWERS", () => {
     const { timeout: _, ...without } = tool_input;
     expect(write("before-shell-command", joined({ ...SILENT, raisedTimeLimitMs: 600000 }), { tool_input: without })).toEqual(own("PreToolUse", { updatedInput: { ...without, timeout: 600000 } }));
     expect(writeAnswer("before-shell-command", joined(SILENT), handedOver("before-shell-command", sample("before-shell-command", { tool_input })))).toBe("{}");
+  });
+
+  test("a raised time limit stands in the field the call's own tool has for it, where it is read from too", () => {
+    const raised = joined({ ...SILENT, raisedTimeLimitMs: 600000 });
+    const fields = { Bash: "timeout", Monitor: "timeout_ms" };
+    expect(Object.keys(fields)).toEqual([...toolsOf("shell-command")]);
+    for (const [tool, member] of Object.entries(fields)) {
+      const changed = { command: "ls", description: "List", [member]: 600000 };
+      expect([tool, write("before-shell-command", raised, call(tool, { ...changed, [member]: 1000 }))]).toEqual([tool, own("PreToolUse", { updatedInput: changed })]);
+      expect([tool, field("before-shell-command", "shellCommand", call(tool, changed)).timeLimitMs]).toEqual([tool, 600000]);
+    }
+    for (const tool of ["Write", "toString"]) expect(() => write("before-shell-command", raised, call(tool, { command: "ls" }))).toThrow("no time limit to raise");
   });
 
   test("joined with a refusal, a raised time limit is gone and the answer is the refusal", async () => {
