@@ -549,6 +549,12 @@ describe("the conditions of a step", () => {
 describe("the rules of this part", () => {
   test("each rule that stands has cases here", () => expect(rules.map(({ name }) => name).filter((name) => !tried.has(name))).toEqual([]));
 
+  /** What no yes of the principal to a single call can stand in for: each keeps what their words mean. */
+  const NEVER = ["approval-is-of-what-was-put", "approval-stands-to-be-taken-back", "setting-choice-stands-to-be-taken-back", "limit-has-a-value-to-raise", "release-is-put-once-only-the-principal-holds-it"];
+  test("the principal may go over every refusal but those that guard what their words mean", () => {
+    expect(rules.flatMap((one): readonly string[] => ("override" in one && one.override === "never" ? [one.name] : []))).toEqual(NEVER);
+  });
+
   /** The subjects that the decisions, the second opinions, the open questions and the amending of a plan are of: their places wait for their rules. */
   const OF_THE_NEXT_PART: readonly (readonly [file: string, of: "all" | readonly (string | number)[]])[] = [
     ["hooks/poker/plan.sh", ["poker_verb_task_drop", "ta_called", "ta_call_said", "poker_verb_task_findings", "poker_verb_task_add"]],
