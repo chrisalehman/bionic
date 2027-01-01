@@ -3,14 +3,14 @@
 // is no lock. What stands in a file is the formats' to say: text comes in as they wrote it, and bytes go out for them to read.
 import { constants } from "node:fs";
 import { link, open, readdir } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { type Id, type OwnedPath, type OwningFolder, parseId } from "../core/ids.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
 import { digestOf } from "../core/text/digest.ts";
 import { byBytes } from "../core/text/order.ts";
 import { makeFolder, OWNERS_FILE, readBytes, replaceFile, throughFreshFile, type Unwritten } from "./files.ts";
 import { homeStore, locate, type NotOwned, protectedStore, protectedStoreInHome, type Spot, stateFolder } from "./owned.ts";
-import { codeOf, lookForGitFolder, resolved, type Unread, whereThere } from "./paths.ts";
+import { codeOf, lookForGitFolder, resolved, standing, type Unread, whereThere } from "./paths.ts";
 
 // ---- the three places
 
@@ -89,7 +89,13 @@ export function protectedStoreOf(project: Project): Result<OwningFolder<"protect
   return isInHome.value ? inHome : inGit;
 }
 
-/** Makes the three places where they are not there, each its owner's alone. */
+/** What tells git to pass over the whole folder it stands in, and itself. */
+const PASS_OVER = "*\n";
+
+/**
+ * Makes the three places where they are not there, each its owner's alone. Where the project had no folder of bionic's before, git is
+ * told to pass over the new one. One that was there is the person's: who took that file away keeps the documents in git.
+ */
 export async function makeStore(project: Project): Promise<Result<Store, NotOwned | Unread | Unwritten>> {
   const trusted = protectedStoreOf(project);
   if (!trusted.ok) return trusted;
@@ -97,10 +103,15 @@ export async function makeStore(project: Project): Promise<Result<Store, NotOwne
   if (!state.ok) return state;
   const home = homeStore(project.claudeHome);
   if (!home.ok) return home;
+  const bionics = dirname(state.value.path);
+  const before = standing(bionics);
+  if (!before.ok) return before;
   for (const owner of [trusted.value, state.value, home.value]) {
     const made = await makeFolder({ owner, names: [] });
     if (!made.ok) return made;
   }
+  const hidden = before.value === null ? await claim(join(bionics, ".gitignore"), PASS_OVER) : succeeded("taken");
+  if (!hidden.ok) return hidden;
   return succeeded({ protected: trusted.value, state: state.value, home: home.value });
 }
 
@@ -146,8 +157,9 @@ export async function putEntry(at: OwnedPath, line: string): Promise<Result<"add
  */
 export async function putClaim(at: OwnedPath, content: string | Uint8Array): Promise<Result<"claimed" | "taken", NotOwned | Unwritten>> {
   const place = await placeFor(at);
-  if (!place.ok) return place;
-  const { path } = place.value;
+  return place.ok ? claim(place.value.path, content) : place;
+}
+async function claim(path: string, content: string | Uint8Array): Promise<Result<"claimed" | "taken", Unwritten>> {
   try {
     await throughFreshFile(path, content, OWNERS_FILE, (fresh) => link(fresh, path));
     return succeeded("claimed");
