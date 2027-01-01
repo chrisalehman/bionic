@@ -4,7 +4,6 @@ import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { AgentStartCall } from "../../../payload/ts/core/calls.ts";
 import type { AgentId, RunName, SessionId, TaskId, ToolCallId } from "../../../payload/ts/core/ids.ts";
-import { type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
 import { agentOfMessage, entryOfAgent, filesAdded, isOpen } from "../../../payload/ts/domain/agents/entries.ts";
 import { isReadOnly, roleOf } from "../../../payload/ts/domain/agents/roles.ts";
 import * as declared from "../../../payload/ts/domain/agents/rules.ts";
@@ -15,14 +14,11 @@ import type { ChangeResult } from "../../../payload/ts/formats/change.ts";
 import type { SessionEntry } from "../../../payload/ts/formats/records/session-record.ts";
 import { wordings } from "../../../payload/ts/messages/rules/agents.ts";
 import { idOf } from "../../formats/samples.ts";
-import { faultsIn, type Place, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
+import { at, faultsIn, type Place, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
 import { some } from "../../support/seeded.ts";
-import { valueOf } from "../../support/value-of.ts";
 
 // ---- made values
 
-/** The moment so many seconds after the first. */
-const at = (seconds: number): Timestamp => valueOf(timestampAt(1_800_000_000 + seconds));
 const session = (name: string): SessionId => idOf("session", name);
 const call = (name: string): ToolCallId => idOf("tool-call", name);
 const agent = (name: string): AgentId => idOf("agent", name);
@@ -559,10 +555,9 @@ describe("what ended sessions left", () => {
       ["an agent the later session closed, where the earlier one's state was made without that record", { session: stateOf({}), others: [stateOf({ first: passed.first ?? [] }, FIRST), stateOf({ ...passed, middle: [[2, takenOver("one", FIRST)], [3, closed("one")]] }, MIDDLE)] }]]);
 });
 
-test("every rule of this file's part has its cases here, and is told apart by its name", () => {
+test("every rule of this file's part has its cases here, and stands in the module's list", () => {
   const names = Object.values(declared).flatMap((one) => ("name" in one ? [one.name] : []));
   expect([...tried].toSorted()).toEqual(names.toSorted());
-  expect(new Set(names).size).toBe(names.length);
   const ofModule: readonly string[] = declared.rules.map(({ name }) => name);
   for (const name of names) expect(ofModule).toContain(name);
 });

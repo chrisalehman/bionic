@@ -1,9 +1,15 @@
-// What the test of each module of rules needs: the cases of one rule, and the places of the shell a list of `rules/shell-places/` holds.
+// What the test of each module of rules needs: the cases of one rule, moments to make them of, and what carries each place of the shell.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ConsultedRule, FactsShape } from "../../payload/ts/core/rule.ts";
+import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
+import { type List, readLists, type Place as ShellPlace } from "../../tools/ts/shell-places.ts";
+import { valueOf } from "./value-of.ts";
+
+/** The moment so many seconds after one that is the same in every case. */
+export const at = (seconds: number): Timestamp => valueOf(timestampAt(1_800_000_000 + seconds));
 
 export interface RuleCases {
   /** Each case of one rule: what it speaks on, with the facts and words it gives, and what it lets pass. */
@@ -37,19 +43,17 @@ export function ruleCases(): RuleCases {
 
 // ---- the places of the shell
 
-/** One place where the shell refuses or tells, and what carries it: a rule's name, a reason for none, or the number of a difference. */
-export interface Place {
-  readonly file: string;
-  readonly line: number;
+/** One place of the shell, and what carries it: a rule's name, a reason for none, or the number of a difference. */
+export interface Place extends Pick<ShellPlace, "file" | "line"> {
+  /** As the list has it: "-" outside any function. */
   readonly fn: string;
-  readonly says: string;
   readonly carriedBy: string;
 }
-/** The places of one module, by the name of its list. */
-export const placesOf = (module: string): readonly Place[] =>
-  readFileSync(join(ROOT, `rules/shell-places/${module}.tsv`), "utf8").split("\n").filter((text) => text !== "").map((text) => {
-    const [file = "", line = "", fn = "", , says = "", carriedBy = ""] = text.split("\t");
-    return { file, line: Number(line), fn, says, carriedBy };
+/** The places of one list. */
+export const placesOf = (list: List): readonly Place[] =>
+  (readLists().get(list) ?? []).map((text) => {
+    const [file = "", line = "", fn = "", , , carriedBy = ""] = text.split("\t");
+    return { file, line: Number(line), fn, carriedBy };
   });
 
 /** How many differences from 2.16.0 stand in their record. */

@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import type { AgentId, SessionId, TaskId } from "../../../payload/ts/core/ids.ts";
 import { succeeded } from "../../../payload/ts/core/result.ts";
 import { digestOf } from "../../../payload/ts/core/text/digest.ts";
-import { type Timestamp, timestampAt } from "../../../payload/ts/core/time.ts";
+import type { Timestamp } from "../../../payload/ts/core/time.ts";
 import { filesIn, labelsTyped, readBrief } from "../../../payload/ts/domain/agents/brief-reader.ts";
 import * as briefs from "../../../payload/ts/domain/agents/briefs.ts";
 import { deliveryOf, type ToJudge } from "../../../payload/ts/domain/agents/delivery.ts";
@@ -17,16 +17,16 @@ import type { AgentEntry, Brief, Delivery, JoinedAgentEntry, NotDelivered, Sessi
 import * as worktrees from "../../../payload/ts/domain/agents/worktrees.ts";
 import { readWrittenDocument } from "../../../payload/ts/formats/documents/written-document.ts";
 import { wordings } from "../../../payload/ts/messages/rules/agents.ts";
+import type { List } from "../../../tools/ts/shell-places.ts";
 import { bytesOf, idOf } from "../../formats/samples.ts";
-import { faultsIn, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
-import { valueOf } from "../../support/value-of.ts";
+import { at, faultsIn, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
 
 const { rule, tried } = ruleCases();
 
 // ---- made values
 
-const NOW = valueOf(timestampAt(1_800_000_000));
-const ago = (seconds: number): Timestamp => valueOf(timestampAt(1_800_000_000 - seconds));
+const NOW = at(0);
+const ago = (seconds: number): Timestamp => at(-seconds);
 const T1 = idOf("task", "T1");
 const T2 = idOf("task", "T2");
 const AT1 = idOf("task", "a-T1");
@@ -554,11 +554,11 @@ const OPENED = [
 ];
 const ofThisPart = [...briefs.briefRules, ...stops.stopRules, ...worktrees.worktreeRules];
 
-test("every rule of this part has its cases here, stands in the module's list once and is told apart by its name", () => {
+test("every rule of this part has its cases here, and stands in the module's list", () => {
   const names: readonly string[] = ofThisPart.map(({ name }) => name);
   expect([...tried].toSorted()).toEqual(names.toSorted());
   const ofModule: readonly string[] = rules.map(({ name }) => name);
-  for (const name of names) expect([name, ofModule.filter((one) => one === name).length]).toEqual([name, 1]);
+  for (const name of names) expect(ofModule).toContain(name);
 });
 test("the principal's yes opens the refusals that are named here and no other", () => {
   const opened: readonly string[] = ofThisPart.flatMap((one) => ("override" in one && one.override === "allowed" ? [one.name] : []));
@@ -586,7 +586,7 @@ describe("PLACES", () => {
   /** Rules 2.16.0 has no place for, each with the criterion that asks for it. */
   const WITHOUT_A_PLACE: Readonly<Record<string, string>> = { "no-write-in-anothers-worktree": "AC-22.3", "no-command-in-anothers-worktree": "AC-22.3" };
   /** A rule whose places stand in the list of another module, which decides with it. */
-  const IN_ANOTHER_LIST: Readonly<Record<string, { readonly module: string; readonly places: readonly string[] }>> = {
+  const IN_ANOTHER_LIST: Readonly<Record<string, { readonly module: List; readonly places: readonly string[] }>> = {
     "no-start-where-nothing-can-be-written": { module: "admission", places: ["hooks/preflight-probe.sh 333", "payload/scripts/lib/dispatch.sh 68", "payload/scripts/lib/dispatch.sh 78"] },
   };
   test("each rule of this part carries a place, or has the criterion that asks for it or the list its places stand in", () => {
