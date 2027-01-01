@@ -3,6 +3,7 @@
 import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { shellWord } from "../../core/text/shell-word.ts";
 import { type CommitsSince, headState, isPassedOrReleasedOver, type SaidOfHead } from "../evidence/test-runs.ts";
 import type { FullTestRun } from "../evidence/types.ts";
 import { isBuilding } from "../plan/steps.ts";
@@ -23,13 +24,16 @@ interface TestCommands {
   /** Whether the commit holds the runner a project may have of its own. */
   readonly hasRunner: boolean;
 }
-/** Each file's tests are started only where those before passed, so the command ends well only where every one did. */
+/**
+ * Each file's tests are started only where those before passed, so the command ends well only where every one did. Each has a shell of its
+ * own, for a project's command that divides, comments out or joins would end the line they all stand on.
+ */
 export const commandOfAFullTestRun = chooses({
   name: "command-of-a-full-test-run",
   decides: "The full test run is one command: the project's command for one file, for each file it names as a test; or else its one command for all; or else its own runner. A project with none of these has no full test run.",
   appliesTo: "tool",
   decide: ({ testCommand, files, regressionCommand, hasRunner }: TestCommands): { readonly command: string; readonly by: "files" | "project" | "runner" } | null => {
-    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: files.map((file) => `${testCommand} ${file}`).join(" && "), by: "files" };
+    if (testCommand !== null && !isBlank(testCommand) && files !== null) return files.length === 0 ? null : { command: files.map((file) => `sh -c ${shellWord(`${testCommand} ${file}`)}`).join(" && "), by: "files" };
     if (regressionCommand !== null && !isBlank(regressionCommand)) return { command: regressionCommand, by: "project" };
     return hasRunner ? { command: RUNNER, by: "runner" } : null;
   },

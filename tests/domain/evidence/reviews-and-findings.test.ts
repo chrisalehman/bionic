@@ -3,6 +3,7 @@
 import "../../preload.ts";
 import { describe, expect, test } from "bun:test";
 import type { ConsultedRule, FactsShape } from "../../../payload/ts/core/rule.ts";
+import { allRules } from "../../../payload/ts/domain/declared.ts";
 import { criterionState, type SaidOfCriterion } from "../../../payload/ts/domain/evidence/criterion.ts";
 import { type AskedReview, type ReviewAsRead, reviewPage, type WrittenCause, type WrittenCommit } from "../../../payload/ts/domain/evidence/review-page.ts";
 import {
@@ -871,12 +872,15 @@ describe("the rules of this part", () => {
 
 describe("the places of the shell", () => {
   /** Those that say where a pull request stands, and the one commit a landing check starts from: neither is about what was shown of the work. */
-  const NOT_OURS = new Set(["line_pr_state", "line_merge_seen", "_line_merge_ask", "poker_verb_check_from"]);
+  const NOT_OURS = new Set(["line_pr_state", "line_merge_seen", "_line_merge_ask"]);
+  const isOfLanding = ({ file, line, fn }: Place): boolean => fn === "poker_verb_check_from" || (file === "hooks/session-poker.sh" && line === 594);
   const places = placesOf("evidence");
-  const isOurs = ({ file, line, fn }: Place): boolean => !NOT_OURS.has(fn) && !(file === "hooks/session-poker.sh" && line === 594);
+  const isOurs = (place: Place): boolean => !NOT_OURS.has(place.fn) && !isOfLanding(place);
   test("each of this module is carried, and the others are left empty", () => {
     expect(faultsIn(places.filter(isOurs), rules)).toEqual([]);
-    expect(places.filter((place) => !isOurs(place)).map(({ carriedBy }) => carriedBy)).toEqual(Array.from({ length: 20 }, () => ""));
+    expect(places.filter(({ fn }) => NOT_OURS.has(fn)).map(({ carriedBy }) => carriedBy)).toEqual(Array.from({ length: 17 }, () => ""));
+    expect(places.filter(isOfLanding)).toHaveLength(3);
+    expect(faultsIn(places.filter(isOfLanding), allRules)).toEqual([]);
   });
   test("every rule of this part that refuses carries one, but for those the shell has under another name", () => {
     const carriers = new Set(places.map(({ carriedBy }) => carriedBy));
