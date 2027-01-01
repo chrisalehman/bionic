@@ -5,7 +5,7 @@ import "./preload.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
@@ -513,6 +513,8 @@ describe("TWICE", () => {
       writeFileSync(door, `#!/bin/bash\n${body}`);
       for (const [file, holds] of [["test", "a"], ["commit", COMMIT]] as const) writeFileSync(join(world, "o", file), holds);
       expect(start(RECORD, ["stand-ins", world, "1800032400"]).rc).toBe(0);
+      // The clock starts at a whole second. A folder made just before it may be of the second before, so each is dated after it.
+      for (const one of ["p/hooks", "p", "t", "h"]) utimesSync(join(world, one), new Date(), new Date());
       writeFileSync(door, `#!/bin/bash\n[ "\${BASH_SOURCE[0]}" != "$0" ] || . ${world}/o/tap.sh; ${body}`);
       expect(spawnSync("/bin/bash", [door], { cwd: world, env: { PATH: `${join(world, "b")}:/usr/bin:/bin`, TMPDIR: join(world, "t") } }).status).toBe(0);
       const kept = join(TMP, `${name}-kept`);
