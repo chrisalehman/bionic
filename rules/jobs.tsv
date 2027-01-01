@@ -1,5 +1,5 @@
 # The jobs of 2.16.0 and where each is done in 3.0.0. J1 to J137 are the jobs: each thing a person, an agent or another script asks of
-# the shell at commit 50e7c13e2. X1 and X2 are the two scripts that end with the shell; neither is a job of bionic's. What a registration of
+# the shell at commit 2f45ba492. X1 and X2 are the two scripts that end with the shell; neither is a job of bionic's. What a registration of
 # hooks/hooks.json starts is no line here: the table of events holds it. A tab stands between the columns, and `-` is an empty one.
 #   id         the job.
 #   shell      how the shell is asked: the file, then its words. ` · ` stands between two forms of one job. `< y` and `< sections` are what the
