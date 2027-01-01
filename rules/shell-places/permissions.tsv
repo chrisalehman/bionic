@@ -39,53 +39,53 @@ hooks/session-poker.sh	571	-	c215a650becd	refuses
 hooks/session-poker.sh	622	-	f1367be6fa00	refuses	
 hooks/session-poker.sh	1866	-	c79d1449d627	refuses	
 hooks/session-poker.sh	1868	-	c73bda2a62e1	refuses	
-payload/scripts/lib/acts.sh	10	-	fb97dfce2136	asks	
-payload/scripts/lib/acts.sh	11	-	798c6fcc695c	asks	
-payload/scripts/lib/acts.sh	12	-	daf6af5a60f9	asks	
-payload/scripts/lib/acts.sh	13	-	7d4298ec329b	asks	
-payload/scripts/lib/acts.sh	14	-	6a6284726717	asks	
-payload/scripts/lib/acts.sh	15	-	28fd52477603	asks	
-payload/scripts/lib/acts.sh	16	-	bb71fa79a5ab	asks	
-payload/scripts/lib/acts.sh	17	-	b9120c8f525a	asks	
-payload/scripts/lib/acts.sh	18	-	23a1255e07ac	asks	
-payload/scripts/lib/acts.sh	19	-	f63226cf6bba	asks	
-payload/scripts/lib/acts.sh	20	-	06e410c041dd	asks	
-payload/scripts/lib/acts.sh	21	-	c857be4b76f2	asks	
-payload/scripts/lib/acts.sh	22	-	55dabe684cf9	asks	
+payload/scripts/lib/acts.sh	10	-	fb97dfce2136	asks	actions-asked
+payload/scripts/lib/acts.sh	11	-	798c6fcc695c	asks	actions-asked
+payload/scripts/lib/acts.sh	12	-	daf6af5a60f9	asks	actions-asked
+payload/scripts/lib/acts.sh	13	-	7d4298ec329b	asks	actions-asked
+payload/scripts/lib/acts.sh	14	-	6a6284726717	asks	difference 6
+payload/scripts/lib/acts.sh	15	-	28fd52477603	asks	difference 6
+payload/scripts/lib/acts.sh	16	-	bb71fa79a5ab	asks	difference 6
+payload/scripts/lib/acts.sh	17	-	b9120c8f525a	asks	difference 6
+payload/scripts/lib/acts.sh	18	-	23a1255e07ac	asks	actions-asked
+payload/scripts/lib/acts.sh	19	-	f63226cf6bba	asks	actions-asked
+payload/scripts/lib/acts.sh	20	-	06e410c041dd	asks	actions-asked
+payload/scripts/lib/acts.sh	21	-	c857be4b76f2	asks	actions-asked
+payload/scripts/lib/acts.sh	22	-	55dabe684cf9	asks	difference 6
 payload/scripts/lib/acts.sh	56	-	457da45fe44b	asks	
-payload/scripts/lib/acts.sh	124	-	d03c5e8bdb35	refuses	
-payload/scripts/lib/acts.sh	151	_acts_rows	33857fcac1f6	asks	
+payload/scripts/lib/acts.sh	124	-	d03c5e8bdb35	refuses	no-rule these words stand in the log's line of a tag or a question and refuse nothing themselves
+payload/scripts/lib/acts.sh	151	_acts_rows	33857fcac1f6	asks	no-misstated-asked-command
 payload/scripts/lib/acts.sh	442	acts_permit	9df8c23e70ef	refuses	
 payload/scripts/lib/acts.sh	445	acts_permit	a233c545bf13	asks	
 payload/scripts/lib/acts.sh	447	acts_permit	2c61182409ae	refuses	
 payload/scripts/lib/acts.sh	449	acts_permit	d5af6f474714	refuses	
 payload/scripts/lib/acts.sh	451	acts_permit	65b22843510c	refuses	
-payload/scripts/lib/acts.sh	504	_acts_push	0494d9dfe85f	asks	
-payload/scripts/lib/acts.sh	521	_acts_push_said	91407918ec29	asks	
-payload/scripts/lib/acts.sh	522	_acts_push_said	462fc9824e89	asks	
-payload/scripts/lib/acts.sh	523	_acts_push_said	301968100f18	asks	
-payload/scripts/lib/acts.sh	525	_acts_push_said	f240272c095c	asks	
-payload/scripts/lib/acts.sh	589	_acts_merge	aeb5688d0cdb	asks	
-payload/scripts/lib/acts.sh	601	_acts_merge	9e7e6b654c47	asks	
-payload/scripts/lib/acts.sh	628	_acts_rides	4ad368ca62e4	asks	
-payload/scripts/lib/acts.sh	659	_acts_host	9dd3e0546d46	asks	
-payload/scripts/lib/acts.sh	661	_acts_host	9dd3e0546d46	asks	
-payload/scripts/lib/acts.sh	871	acts_ask	4b5e9225be23	asks	
-payload/scripts/lib/acts.sh	873	acts_ask	8665bb0e2de8	asks	
+payload/scripts/lib/acts.sh	504	_acts_push	0494d9dfe85f	asks	actions-asked
+payload/scripts/lib/acts.sh	521	_acts_push_said	91407918ec29	asks	actions-asked
+payload/scripts/lib/acts.sh	522	_acts_push_said	462fc9824e89	asks	actions-asked
+payload/scripts/lib/acts.sh	523	_acts_push_said	301968100f18	asks	actions-asked
+payload/scripts/lib/acts.sh	525	_acts_push_said	f240272c095c	asks	actions-asked
+payload/scripts/lib/acts.sh	589	_acts_merge	aeb5688d0cdb	asks	actions-asked
+payload/scripts/lib/acts.sh	601	_acts_merge	9e7e6b654c47	asks	actions-asked
+payload/scripts/lib/acts.sh	628	_acts_rides	4ad368ca62e4	asks	actions-asked
+payload/scripts/lib/acts.sh	659	_acts_host	9dd3e0546d46	asks	actions-asked
+payload/scripts/lib/acts.sh	661	_acts_host	9dd3e0546d46	asks	actions-asked
+payload/scripts/lib/acts.sh	871	acts_ask	4b5e9225be23	asks	actions-asked
+payload/scripts/lib/acts.sh	873	acts_ask	8665bb0e2de8	asks	actions-asked
 payload/scripts/lib/acts.sh	893	_acts_cited	cb66d464ee09	refuses	
 payload/scripts/lib/acts.sh	895	_acts_cited	305a26241cd1	refuses	
 payload/scripts/lib/acts.sh	900	_acts_cited	9b80b443544d	refuses	
 payload/scripts/lib/acts.sh	905	_acts_cited	274d27f177d5	refuses	
-payload/scripts/lib/acts.sh	921	_acts_settings	58fb9cb1c52d	asks	
-payload/scripts/lib/acts.sh	941	_acts_settings	79967e7075c6	asks	
-payload/scripts/lib/acts.sh	960	acts_ask_write	58fb9cb1c52d	asks	
-payload/scripts/lib/acts.sh	961	acts_ask_write	afcac21171a6	asks	
-payload/scripts/lib/acts.sh	977	acts_fold_ask	027f5b23b64f	asks	
-payload/scripts/lib/acts.sh	982	acts_fold_ask	ba5e45428397	asks	
-payload/scripts/lib/acts.sh	988	acts_wall_write	674a179cea56	refuses	
-payload/scripts/lib/acts.sh	996	acts_whole	8c0bdca66def	refuses	
-payload/scripts/lib/acts.sh	1021	_acts_add	4352800aafa5	asks	
-payload/scripts/lib/acts.sh	1022	_acts_add	7d72cf8e0853	asks	
+payload/scripts/lib/acts.sh	921	_acts_settings	58fb9cb1c52d	asks	actions-asked
+payload/scripts/lib/acts.sh	941	_acts_settings	79967e7075c6	asks	command-is-read-whole-to-be-asked
+payload/scripts/lib/acts.sh	960	acts_ask_write	58fb9cb1c52d	asks	settings-change-asked
+payload/scripts/lib/acts.sh	961	acts_ask_write	afcac21171a6	asks	settings-change-asked
+payload/scripts/lib/acts.sh	977	acts_fold_ask	027f5b23b64f	asks	actions-asked
+payload/scripts/lib/acts.sh	982	acts_fold_ask	ba5e45428397	asks	actions-asked
+payload/scripts/lib/acts.sh	988	acts_wall_write	674a179cea56	refuses	settings-change-is-no-agents
+payload/scripts/lib/acts.sh	996	acts_whole	8c0bdca66def	refuses	no-misstated-asked-command
+payload/scripts/lib/acts.sh	1021	_acts_add	4352800aafa5	asks	actions-asked
+payload/scripts/lib/acts.sh	1022	_acts_add	7d72cf8e0853	asks	difference 6
 payload/scripts/lib/acts.sh	1196	acts_permitted	e324b6606da3	refuses	
 payload/scripts/lib/acts.sh	1258	acts_word	5ebe60ee3dc6	refuses	
 payload/scripts/lib/acts.sh	1261	acts_word	1ecca8b846ed	refuses	
@@ -150,28 +150,28 @@ payload/scripts/lib/grant.sh	1010	grant_fail_words	47e4ade9056a	refuses
 payload/scripts/lib/grant.sh	1011	grant_fail_words	b608a19fec16	refuses	
 payload/scripts/lib/grant.sh	1015	grant_fail_words	5adba48c1c69	refuses	
 payload/scripts/lib/grant.sh	1019	grant_unlogged_words	90d80470f935	refuses	
-payload/scripts/lib/walls.sh	147	wall_seal_home	68e9e66c232a	refuses	
-payload/scripts/lib/walls.sh	177	wall_protect_main	be53cefb10f9	refuses	
-payload/scripts/lib/walls.sh	184	wall_protect_main	827e31e2bef8	refuses	
-payload/scripts/lib/walls.sh	188	wall_protect_main	6bed78a4ad99	refuses	
-payload/scripts/lib/walls.sh	197	wall_protect_main	8c8ed2cd26f1	refuses	
-payload/scripts/lib/walls.sh	199	wall_protect_main	37e8aeac7b52	refuses	
-payload/scripts/lib/walls.sh	200	wall_protect_main	5236349eac0a	refuses	
-payload/scripts/lib/walls.sh	228	wall_protect_database	3b51a0cc039d	refuses	
-payload/scripts/lib/walls.sh	234	wall_protect_database	c20c946a69ff	refuses	
-payload/scripts/lib/walls.sh	243	wall_protect_database	68c587e5cd45	refuses	
-payload/scripts/lib/walls.sh	250	wall_protect_database	793447a9e29c	refuses	
-payload/scripts/lib/walls.sh	256	wall_protect_database	1dae61d71b1f	refuses	
-payload/scripts/lib/walls.sh	271	wall_protect_database	393c029420a5	refuses	
-payload/scripts/lib/walls.sh	2663	_wall_unread	ef022c6fd72b	refuses	
-payload/scripts/lib/walls.sh	2678	wall_ask	e0c4e85d6d27	refuses	
-payload/scripts/lib/walls.sh	2687	wall_ask	ac1ac35775d8	refuses	
-payload/scripts/lib/walls.sh	2694	wall_ask	b50ae5b9aa5b	refuses	
-payload/scripts/lib/walls.sh	2695	wall_ask	d354f4e998cb	refuses	
-payload/scripts/lib/walls.sh	2701	wall_ask	5b8ce704ae7d	refuses	
-payload/scripts/lib/walls.sh	2702	wall_ask	14f03b02c92b	refuses	
-payload/scripts/lib/walls.sh	2703	wall_ask	89f89d88686f	refuses	
-payload/scripts/lib/walls.sh	2709	wall_ask	0241737113d6	refuses	
+payload/scripts/lib/walls.sh	147	wall_seal_home	68e9e66c232a	refuses	no-command-into-protected-store
+payload/scripts/lib/walls.sh	177	wall_protect_main	be53cefb10f9	refuses	no-push-to-protected-branch
+payload/scripts/lib/walls.sh	184	wall_protect_main	827e31e2bef8	refuses	no-forced-push
+payload/scripts/lib/walls.sh	188	wall_protect_main	6bed78a4ad99	refuses	push-is-written-out
+payload/scripts/lib/walls.sh	197	wall_protect_main	8c8ed2cd26f1	refuses	push-runs-on-its-own-branch
+payload/scripts/lib/walls.sh	199	wall_protect_main	37e8aeac7b52	refuses	push-runs-on-its-own-branch
+payload/scripts/lib/walls.sh	200	wall_protect_main	5236349eac0a	refuses	push-runs-on-its-own-branch
+payload/scripts/lib/walls.sh	228	wall_protect_database	3b51a0cc039d	refuses	no-destructive-database-statement
+payload/scripts/lib/walls.sh	234	wall_protect_database	c20c946a69ff	refuses	no-destructive-database-statement
+payload/scripts/lib/walls.sh	243	wall_protect_database	68c587e5cd45	refuses	no-destructive-database-statement
+payload/scripts/lib/walls.sh	250	wall_protect_database	793447a9e29c	refuses	no-destructive-database-statement
+payload/scripts/lib/walls.sh	256	wall_protect_database	1dae61d71b1f	refuses	no-destructive-database-statement
+payload/scripts/lib/walls.sh	271	wall_protect_database	393c029420a5	refuses	no-destructive-database-statement
+payload/scripts/lib/walls.sh	2663	_wall_unread	ef022c6fd72b	refuses	command-is-read-whole-to-be-asked
+payload/scripts/lib/walls.sh	2678	wall_ask	e0c4e85d6d27	refuses	difference 6
+payload/scripts/lib/walls.sh	2687	wall_ask	ac1ac35775d8	refuses	command-is-read-whole-to-be-asked
+payload/scripts/lib/walls.sh	2694	wall_ask	b50ae5b9aa5b	refuses	agent-leaves-it-to-the-orchestrator
+payload/scripts/lib/walls.sh	2695	wall_ask	d354f4e998cb	refuses	agent-leaves-it-to-the-orchestrator
+payload/scripts/lib/walls.sh	2701	wall_ask	5b8ce704ae7d	refuses	merge-names-its-commit
+payload/scripts/lib/walls.sh	2702	wall_ask	14f03b02c92b	refuses	merge-names-its-commit
+payload/scripts/lib/walls.sh	2703	wall_ask	89f89d88686f	refuses	merge-names-its-commit
+payload/scripts/lib/walls.sh	2709	wall_ask	0241737113d6	refuses	difference 25
 payload/scripts/lib/walls.sh	3262	wall_background_suite_guard	9a04bf7839cb	refuses	
 payload/scripts/lib/walls.sh	3265	wall_background_suite_guard	7ae90b2b02c7	refuses	
 payload/scripts/lib/walls.sh	3268	wall_background_suite_guard	f3381952fb59	refuses	
@@ -179,11 +179,11 @@ payload/scripts/lib/walls.sh	3271	wall_background_suite_guard	4479b8106290	refus
 payload/scripts/lib/walls.sh	3277	wall_background_suite_guard	5cdaab94a37a	refuses	
 payload/scripts/lib/walls.sh	3280	wall_background_suite_guard	fd43513a8de2	refuses	
 payload/scripts/lib/walls.sh	3284	wall_background_suite_guard	49a1a8ebfbb4	refuses	
-payload/scripts/lib/walls.sh	3443	wall_stash	efd846635fd4	refuses	
-payload/scripts/lib/walls.sh	3462	wall_memory_store	665d3089ece5	refuses	
+payload/scripts/lib/walls.sh	3443	wall_stash	efd846635fd4	refuses	no-stash-of-agents
+payload/scripts/lib/walls.sh	3462	wall_memory_store	665d3089ece5	refuses	no-command-into-memory-store
 payload/scripts/lib/walls.sh	3486	wall_lift	444b05fa0311	refuses	
 payload/scripts/lib/walls.sh	3494	wall_lift	a02fa7c7839d	refuses	
-payload/scripts/lib/write-gate.sh	53	write_gate_say	9b7a37786ae7	refuses	
-payload/scripts/lib/write-gate.sh	54	write_gate_say	6230eda66efd	refuses	
-payload/scripts/lib/write-gate.sh	60	write_gate_say	2da20a76da64	refuses	
+payload/scripts/lib/write-gate.sh	53	write_gate_say	9b7a37786ae7	refuses	no-write-into-memory-store
+payload/scripts/lib/write-gate.sh	54	write_gate_say	6230eda66efd	refuses	no-write-into-memory-store
+payload/scripts/lib/write-gate.sh	60	write_gate_say	2da20a76da64	refuses	no-write-into-protected-store
 payload/scripts/lib/write-gate.sh	332	write_gate_refuse	fce5189af377	refuses	

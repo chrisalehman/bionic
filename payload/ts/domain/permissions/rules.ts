@@ -2,6 +2,9 @@
 import { refuses } from "../../core/rule.ts";
 import type { ChangeResult } from "../../formats/change.ts";
 import type { ToolCallFile } from "../../formats/records/tool-call.ts";
+import { actionRules } from "./action-rules.ts";
+import { databaseRules } from "./database.ts";
+import { placeRules } from "./places.ts";
 
 interface ToldOf {
   readonly tool: string;
@@ -27,4 +30,4 @@ export const noToolWithoutCaller = refuses({
   },
 });
 
-export const rules = [noToolWithoutCaller] as const;
+export const rules = [noToolWithoutCaller, ...actionRules, ...placeRules, ...databaseRules] as const;
