@@ -79,6 +79,8 @@ async function read(root: string): Promise<Reading> {
 
 const OUTSIDE = "only the kit and the system folder reach the machine";
 const BUNS = "only system/bun.ts names Bun";
+/** The one file elsewhere that imports a module of the runtime, and that module: a digest is worked out from a text alone. */
+const DIGEST = { file: "payload/ts/core/text/digest.ts", from: "node:crypto" };
 // The names of the language a module may use. A name outside this list reaches the machine, so it stands in the kit or in
 // the system folder, where one file alone names what only Bun has.
 const LANGUAGE = new Set([
@@ -113,7 +115,7 @@ async function forms(project: Project, path: string, file: SourceFile): Promise<
     if (inFrame) {
       if (is.isImportDeclaration(node) || is.isExportDeclaration(node)) {
         const from = node.moduleSpecifier !== undefined && is.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : "./";
-        if (!from.startsWith(".") && !(reaches && /^(node:|bun$|bun:)/.test(from))) say(node, OUTSIDE);
+        if (!from.startsWith(".") && !(reaches && /^(node:|bun$|bun:)/.test(from)) && !(path === DIGEST.file && from === DIGEST.from)) say(node, OUTSIDE);
         if (bunless && /^bun(:|$)/.test(from)) say(node, BUNS);
         if (from.startsWith(".") && !join(dirname(path), from).startsWith("payload/ts/")) say(node, "a module from outside the program's folder does not ship with it");
       }
@@ -249,6 +251,8 @@ export async function waits(run: () => Promise<number>): Promise<boolean> { awai
       "payload/ts/kit/bad.ts": "export const a = (): unknown => globalThis;\n",
       "payload/ts/kit/worse.ts": "import { API } from \"typescript/async\";\nexport const a = (): unknown => API;\n",
       "payload/ts/module.ts": "import { dlopen } from \"bun:ffi\";\nexport const a = (): unknown => dlopen;\nexport const b = (): string => Bun.version;\n",
+      "payload/ts/core/text/digest.ts": "import { createHash } from \"node:crypto\";\nexport const a = (text: string): string => createHash(\"sha256\").update(text).digest(\"hex\");\n",
+      "payload/ts/core/text/other.ts": "import { createHash } from \"node:crypto\";\nexport const a = (): unknown => createHash;\n",
       "payload/ts/system/good.ts": "import { readFileSync } from \"node:fs\";\nexport const a = (): number => readFileSync(\"b\").length + process.pid;\n",
       "payload/ts/system/bun.ts": "import { dlopen } from \"bun:ffi\";\nimport { file } from \"bun\";\nexport const a = (): readonly unknown[] => [Bun.version, dlopen, file(\"b\")];\n",
       "payload/ts/system/bad.ts": "import { dlopen } from \"bun:ffi\";\nimport { file } from \"bun\";\nexport const a = (): readonly unknown[] => [Bun.version, dlopen, file(\"b\"), globalThis];\n",
@@ -259,6 +263,7 @@ export async function waits(run: () => Promise<number>): Promise<boolean> { awai
       "payload/ts/kit/worse.ts:1: TS2307: Cannot find module 'typescript/async' or its corresponding type declarations.",
       "payload/ts/module.ts:1: only the kit and the system folder reach the machine: import { dlopen } from \"bun:ffi\";",
       "payload/ts/module.ts:3: only the kit and the system folder reach the machine: Bun",
+      "payload/ts/core/text/other.ts:1: only the kit and the system folder reach the machine: import { createHash } from \"node:crypto\";",
       "payload/ts/kit/bad.ts:1: a name is taken from where it is, not from the global object: globalThis",
       "payload/ts/kit/far.ts:1: a module from outside the program's folder does not ship with it: import { b } from \"../../../tests/b.ts\";",
       "payload/ts/kit/worse.ts:1: only the kit and the system folder reach the machine: import { API } from \"typescript/async\";",
