@@ -1,41 +1,41 @@
-hooks/canonical-sdlc-governing-skill.sh	482	-	badead3d5811	refuses	
-hooks/canonical-sdlc-governing-skill.sh	689	-	d074c5ecc6d4	refuses	
-hooks/canonical-sdlc-governing-skill.sh	693	-	f94633443ef4	refuses	
-hooks/canonical-sdlc-governing-skill.sh	695	-	94e0b851b28b	refuses	
-hooks/canonical-sdlc-governing-skill.sh	698	-	7c6d2522ae41	refuses	
+hooks/canonical-sdlc-governing-skill.sh	482	-	badead3d5811	refuses	document-has-a-head
+hooks/canonical-sdlc-governing-skill.sh	689	-	d074c5ecc6d4	refuses	design-is-stated
+hooks/canonical-sdlc-governing-skill.sh	693	-	f94633443ef4	refuses	design-is-stated
+hooks/canonical-sdlc-governing-skill.sh	695	-	94e0b851b28b	refuses	design-is-stated
+hooks/canonical-sdlc-governing-skill.sh	698	-	7c6d2522ae41	refuses	design-is-stated
 payload/scripts/lib/alias.sh	13	-	c4348406e30e	refuses	difference 12
 payload/scripts/lib/alias.sh	47	alias_awk_norm	40c57a88e47b	refuses	difference 12
 payload/scripts/lib/alias.sh	64	_alias_gone_row	550b4a8bc9d3	refuses	difference 12
 payload/scripts/lib/alias.sh	88	alias_gone_text	550b4a8bc9d3	refuses	difference 12
 payload/scripts/lib/plan-read.sh	14	-	0e1b8f70cff5	refuses	no-rule words only: how a plan is changed, which other refusals end with
-payload/scripts/lib/plan-read.sh	309	plan_read_criterion_faults	923e9231905a	refuses	
-payload/scripts/lib/plan-read.sh	515	plan_override_faults	6f8aa0a95bd9	refuses	
-payload/scripts/lib/plan-read.sh	516	plan_override_faults	b639d5720b70	refuses	
-payload/scripts/lib/plan-read.sh	675	plan_size_net	f9f44a829ec5	refuses	
-payload/scripts/lib/plan-read.sh	675	plan_size_net	b38a719c5afd	refuses	
-payload/scripts/lib/plan-read.sh	719	-	4f19df4c3b16	refuses	
-payload/scripts/lib/plan-read.sh	750	-	c2f8f6dd6c8a	refuses	
-payload/scripts/lib/plan-read.sh	762	-	8f2f983f1f8d	refuses	
-payload/scripts/lib/plan-read.sh	783	-	e71ad1aa567a	refuses	
-payload/scripts/lib/plan-read.sh	832	-	c012ec5bae78	refuses	
-payload/scripts/lib/plan-read.sh	833	-	ff7687c35ae9	refuses	
-payload/scripts/lib/plan-read.sh	855	-	e82b8f160c16	refuses	
-payload/scripts/lib/plan-read.sh	856	-	b9607f527c0a	refuses	
-payload/scripts/lib/plan-read.sh	857	-	f0c1f4b98c6c	refuses	
-payload/scripts/lib/plan-read.sh	883	-	c75c289d5b72	refuses	
-payload/scripts/lib/plan-read.sh	884	-	a33c788f2404	refuses	
-payload/scripts/lib/plan-read.sh	885	-	fd08c65e37f3	refuses	
-payload/scripts/lib/plan-read.sh	907	plan_read_doc	3bd0e36c17d5	refuses	
-payload/scripts/lib/plan-read.sh	913	plan_read_doc	d69cbee025c7	refuses	
-payload/scripts/lib/plan-read.sh	952	plan_read_doc	a54f88782041	refuses	
-payload/scripts/lib/plan-read.sh	952	plan_read_doc	e8055ef20741	refuses	
-payload/scripts/lib/plan-read.sh	964	_plan_read_sections_held	7180aa1bd562	refuses	
-payload/scripts/lib/plan-read.sh	966	_plan_read_sections_held	c5154334d3d5	refuses	
-payload/scripts/lib/plan-read.sh	969	_plan_read_sections_held	6f109a0d0ceb	refuses	
-payload/scripts/lib/plan-read.sh	1095	plan_budget_faults	40eb4158eafc	refuses	
-payload/scripts/lib/plan-read.sh	1095	plan_budget_faults	f2057984e6d4	refuses	
-payload/scripts/lib/plan-read.sh	1174	plan_design_check	c0942b922a6a	refuses	
-payload/scripts/lib/plan.sh	270	-	22434532ecf9	refuses	
+payload/scripts/lib/plan-read.sh	309	plan_read_criterion_faults	923e9231905a	refuses	criterion-names-a-task-of-the-plan
+payload/scripts/lib/plan-read.sh	515	plan_override_faults	6f8aa0a95bd9	refuses	setting-choice-is-recorded
+payload/scripts/lib/plan-read.sh	516	plan_override_faults	b639d5720b70	refuses	setting-choice-is-recorded
+payload/scripts/lib/plan-read.sh	675	plan_size_net	f9f44a829ec5	refuses	no-rule handed on: a plan whose approved text is not kept is refused by the rules on a run's approvals
+payload/scripts/lib/plan-read.sh	675	plan_size_net	b38a719c5afd	refuses	no-rule handed on: a plan whose approved text is not kept is refused by the rules on a run's approvals
+payload/scripts/lib/plan-read.sh	719	-	4f19df4c3b16	refuses	requirement-says-where-it-comes-from
+payload/scripts/lib/plan-read.sh	750	-	c2f8f6dd6c8a	refuses	decision-names-what-it-serves
+payload/scripts/lib/plan-read.sh	762	-	8f2f983f1f8d	refuses	record-names-its-decision
+payload/scripts/lib/plan-read.sh	783	-	e71ad1aa567a	refuses	no-rule no sentence of a refusal: program text that tells the sections of a document apart
+payload/scripts/lib/plan-read.sh	832	-	c012ec5bae78	refuses	requirement-names-its-issues
+payload/scripts/lib/plan-read.sh	833	-	ff7687c35ae9	refuses	requirement-names-its-issues
+payload/scripts/lib/plan-read.sh	855	-	e82b8f160c16	refuses	no-rule words only: how a row is named in the refusals of the table of tests
+payload/scripts/lib/plan-read.sh	856	-	b9607f527c0a	refuses	row-names-its-criterion
+payload/scripts/lib/plan-read.sh	857	-	f0c1f4b98c6c	refuses	criterion-names-its-test
+payload/scripts/lib/plan-read.sh	883	-	c75c289d5b72	refuses	document-has-a-goal
+payload/scripts/lib/plan-read.sh	884	-	a33c788f2404	refuses	plan-has-its-tasks
+payload/scripts/lib/plan-read.sh	885	-	fd08c65e37f3	refuses	design-has-its-table-of-tests
+payload/scripts/lib/plan-read.sh	907	plan_read_doc	3bd0e36c17d5	refuses	difference 12
+payload/scripts/lib/plan-read.sh	913	plan_read_doc	d69cbee025c7	refuses	no-rule a failure of the machine: the program that reads the document did not run
+payload/scripts/lib/plan-read.sh	952	plan_read_doc	a54f88782041	refuses	no-rule a failure of the machine: the record of the run cannot be read, which the operation that reads it answers
+payload/scripts/lib/plan-read.sh	952	plan_read_doc	e8055ef20741	refuses	no-rule a failure of the machine: the record of the run cannot be read, which the operation that reads it answers
+payload/scripts/lib/plan-read.sh	964	_plan_read_sections_held	7180aa1bd562	refuses	difference 12
+payload/scripts/lib/plan-read.sh	966	_plan_read_sections_held	c5154334d3d5	refuses	no-rule a failure of the machine: the committed files cannot be listed, which the operation that lists them answers
+payload/scripts/lib/plan-read.sh	969	_plan_read_sections_held	6f109a0d0ceb	refuses	named-test-stands
+payload/scripts/lib/plan-read.sh	1095	plan_budget_faults	40eb4158eafc	refuses	no-rule a failure of the machine: the plan cannot be read, which the operation that reads it answers
+payload/scripts/lib/plan-read.sh	1095	plan_budget_faults	f2057984e6d4	refuses	no-rule a failure of the machine: the plan cannot be read, which the operation that reads it answers
+payload/scripts/lib/plan-read.sh	1174	plan_design_check	c0942b922a6a	refuses	no-rule words only: what a model that judges a design is told of its requirements
+payload/scripts/lib/plan.sh	270	-	22434532ecf9	refuses	no-rule words only: how a goal and its measure are shown in a report
 payload/scripts/lib/plan.sh	443	plan_record_judge	ba0de948a155	refuses	
 payload/scripts/lib/plan.sh	458	plan_record_judge	9aac4c516f36	refuses	
 payload/scripts/lib/plan.sh	459	plan_record_judge	aa3c3095ccce	refuses	
@@ -55,67 +55,82 @@ payload/scripts/lib/scale.sh	32	scale_cell	c5e1a82027d6	refuses	no-rule a usage 
 payload/scripts/lib/scale.sh	36	scale_cell	268d2f76c61c	refuses	no-rule a usage error: a property no scale has, which the type of what a scale sets does not allow
 payload/scripts/lib/scale.sh	59	scale_tier_awk	3b3c5ab79145	refuses	no-rule no sentence of a refusal: program text that gives a type of test its tier
 payload/scripts/lib/units.sh	58	_units_read_table	f50340037d98	refuses	no-rule no sentence of a refusal: program text that names the columns of a table of tasks
-payload/scripts/lib/units.sh	314	units_section_kept	da607450e65e	refuses	
-payload/scripts/lib/units.sh	475	units_reader	2a93445df6ae	refuses	
-payload/scripts/lib/units.sh	488	units_reader	758fd4fd7919	refuses	
-payload/scripts/lib/units.sh	501	units_reader	2840431f5974	refuses	
-payload/scripts/lib/units.sh	549	-	d098de6b4a73	refuses	
+payload/scripts/lib/units.sh	314	units_section_kept	da607450e65e	refuses	no-rule words only: which text of a task's section was judged, which a report shows
+payload/scripts/lib/units.sh	475	units_reader	2a93445df6ae	refuses	review-is-one-roles
+payload/scripts/lib/units.sh	488	units_reader	758fd4fd7919	refuses	review-is-one-roles
+payload/scripts/lib/units.sh	501	units_reader	2840431f5974	refuses	review-is-one-roles
+payload/scripts/lib/units.sh	549	-	d098de6b4a73	refuses	task-says-what-it-reuses
 payload/scripts/lib/units.sh	1768	units_columns	19a6907e9743	refuses	no-rule words only: the columns of a table of tasks, which the refusal of a table shows
 payload/scripts/lib/units.sh	1769	units_columns	bba911b8285d	refuses	difference 12
-payload/scripts/lib/units.sh	1887	units_validate	d1582394fa58	refuses	
-payload/scripts/lib/units.sh	1907	units_validate	973dd29066ce	refuses	
-payload/scripts/lib/units.sh	1914	units_validate	9b9f97c0b0d2	refuses	
-payload/scripts/lib/units.sh	1934	units_validate	36703c109532	refuses	
-payload/scripts/lib/units.sh	1952	units_validate	1a9612395366	refuses	
-payload/scripts/lib/units.sh	1958	units_validate	2cb04b7cba13	refuses	
-payload/scripts/lib/units.sh	1959	units_validate	1bfaf9cf4423	refuses	
-payload/scripts/lib/units.sh	1963	units_validate	a0b777d4bcfe	refuses	
-payload/scripts/lib/units.sh	1970	units_validate	8cca1a5ca94b	refuses	
-payload/scripts/lib/units.sh	1974	units_validate	473832cff88e	refuses	
-payload/scripts/lib/units.sh	1983	units_validate	babc8147d569	refuses	
-payload/scripts/lib/units.sh	1994	units_validate	103ea1fe7196	refuses	
-payload/scripts/lib/units.sh	1995	units_validate	099327ac8916	refuses	
-payload/scripts/lib/units.sh	2005	units_validate	70752e1d32fc	refuses	
-payload/scripts/lib/units.sh	2025	units_validate	b043b7abc0a2	refuses	
-payload/scripts/lib/units.sh	2032	units_validate	f35d7cf5dfd2	refuses	
-payload/scripts/lib/units.sh	2080	units_validate	df1be9c5d7f4	refuses	
-payload/scripts/lib/units.sh	2550	units_growth_said	673ff5d7079f	refuses	
-payload/scripts/lib/units.sh	2551	units_growth_said	699513c100a6	refuses	
-payload/scripts/lib/write-gate.sh	65	write_gate_say	836182915782	refuses	
-payload/scripts/lib/write-gate.sh	72	write_gate_say	0a6659a36115	refuses	
-payload/scripts/lib/write-gate.sh	78	write_gate_say	616c7c679e5c	refuses	
-payload/scripts/lib/write-gate.sh	83	write_gate_say	eccd3269d51a	refuses	
-payload/scripts/lib/write-gate.sh	98	write_gate_say	b8e2776dbb93	refuses	
-payload/scripts/lib/write-gate.sh	102	write_gate_say	c2f70264512d	refuses	
-payload/scripts/lib/write-gate.sh	107	write_gate_say	be305519426c	refuses	
-payload/scripts/lib/write-gate.sh	112	write_gate_say	295b1e98a1e1	refuses	
-payload/scripts/lib/write-gate.sh	117	write_gate_say	7bed27e5526d	refuses	
-payload/scripts/lib/write-gate.sh	122	write_gate_say	f1e21fa2e8bb	refuses	
-payload/scripts/lib/write-gate.sh	125	write_gate_say	5826b85146bf	refuses	
-payload/scripts/lib/write-gate.sh	128	write_gate_say	ac9081ce0b18	refuses	
-payload/scripts/lib/write-gate.sh	131	write_gate_say	090dec4cad6c	refuses	
-payload/scripts/lib/write-gate.sh	134	write_gate_say	fbfde878bb02	refuses	
-payload/scripts/lib/write-gate.sh	137	write_gate_say	dbad5dede3e2	refuses	
-payload/scripts/lib/write-gate.sh	140	write_gate_say	460ea815d542	refuses	
-payload/scripts/lib/write-gate.sh	143	write_gate_say	fd6d9906fa38	refuses	
-payload/scripts/lib/write-gate.sh	146	write_gate_say	ecbd367dd2cc	refuses	
-payload/scripts/lib/write-gate.sh	149	write_gate_say	923bb199d4f6	refuses	
-payload/scripts/lib/write-gate.sh	152	write_gate_say	06758f5b1e74	refuses	
-payload/scripts/lib/write-gate.sh	155	write_gate_say	c6c9ca3d724b	refuses	
-payload/scripts/lib/write-gate.sh	158	write_gate_say	eb9f072d72eb	refuses	
-payload/scripts/lib/write-gate.sh	172	write_gate_say	af0588776170	refuses	
-payload/scripts/lib/write-gate.sh	179	write_gate_say	04ae493a62f9	refuses	
-payload/scripts/lib/write-gate.sh	185	write_gate_say	8afdd7985719	refuses	
-payload/scripts/lib/write-gate.sh	191	write_gate_say	6569c8c4d246	refuses	
-payload/scripts/lib/write-gate.sh	198	write_gate_say	41446d18032e	refuses	
-payload/scripts/lib/write-gate.sh	206	write_gate_say	a4db3b0acdf0	refuses	
-payload/scripts/lib/write-gate.sh	210	write_gate_say	e7ac8c7e0e3f	refuses	
-payload/scripts/lib/write-gate.sh	215	write_gate_say	416587cc0a2d	refuses	
-payload/scripts/lib/write-gate.sh	220	write_gate_say	f2a79837801d	refuses	
-payload/scripts/lib/write-gate.sh	227	write_gate_say	295bdb36a190	refuses	
-payload/scripts/lib/write-gate.sh	228	write_gate_say	0ec368b725c2	refuses	
-payload/scripts/lib/write-gate.sh	229	write_gate_say	44cbc8a7db41	refuses	
-payload/scripts/lib/write-gate.sh	231	write_gate_say	54d31ec1d149	refuses	
-payload/scripts/lib/write-gate.sh	234	write_gate_say	d23bd3c58708	refuses	
-payload/scripts/lib/write-gate.sh	329	write_gate_refuse	b3202a3fa0df	refuses	
-payload/scripts/lib/write-gate.sh	334	write_gate_refuse	8804fd64efe2	refuses	
+payload/scripts/lib/units.sh	1779	units_runnable	b4b8d06a313e	refuses	difference 12
+payload/scripts/lib/units.sh	1779	units_runnable	ff1951cb5a35	refuses	difference 12
+payload/scripts/lib/units.sh	1781	units_runnable	82cb5649fb44	refuses	criterion-says-how-it-is-tested
+payload/scripts/lib/units.sh	1782	units_runnable	144e4cc2ffcc	refuses	criterion-says-how-it-is-tested
+payload/scripts/lib/units.sh	1783	units_runnable	0a53f0ce3a5a	refuses	plan-has-criteria
+payload/scripts/lib/units.sh	1787	units_runnable	e76d3005d896	refuses	walk-is-planned
+payload/scripts/lib/units.sh	1795	units_runnable	a087ccc303a3	refuses	wait-on-a-shared-file-says-why
+payload/scripts/lib/units.sh	1803	units_runnable	d8e5a745e3fc	refuses	files-are-paths
+payload/scripts/lib/units.sh	1807	units_runnable	94a99c747314	refuses	task-says-what-it-reuses
+payload/scripts/lib/units.sh	1813	units_runnable	0129a73b7016	refuses	task-names-its-records
+payload/scripts/lib/units.sh	1817	units_runnable	424c65ce9c11	refuses	review-is-one-roles
+payload/scripts/lib/units.sh	1819	units_runnable	14522a9d5d6e	refuses	task-names-its-records
+payload/scripts/lib/units.sh	1820	units_runnable	d5ad88f81fe3	refuses	review-leaves-its-first-record
+payload/scripts/lib/units.sh	1821	units_runnable	3016e4656341	refuses	questions-end-the-task
+payload/scripts/lib/units.sh	1836	units_runnable_of	8b6e20226d7a	refuses	no-rule a failure of the machine: no folder could be made for a copy of the plan, which the program does not make
+payload/scripts/lib/units.sh	1887	units_validate	d1582394fa58	refuses	plan-has-its-tasks
+payload/scripts/lib/units.sh	1907	units_validate	973dd29066ce	refuses	tasks-table-has-its-columns
+payload/scripts/lib/units.sh	1914	units_validate	9b9f97c0b0d2	refuses	task-row-fits-its-columns
+payload/scripts/lib/units.sh	1934	units_validate	36703c109532	refuses	no-rule no sentence of a refusal: program text that reads the rows of a table
+payload/scripts/lib/units.sh	1952	units_validate	1a9612395366	refuses	task-has-an-id-of-its-own
+payload/scripts/lib/units.sh	1958	units_validate	2cb04b7cba13	refuses	task-has-a-step
+payload/scripts/lib/units.sh	1959	units_validate	1bfaf9cf4423	refuses	task-has-a-kind
+payload/scripts/lib/units.sh	1963	units_validate	a0b777d4bcfe	refuses	correction-follows-the-merge
+payload/scripts/lib/units.sh	1970	units_validate	8cca1a5ca94b	refuses	questions-are-a-reviews
+payload/scripts/lib/units.sh	1974	units_validate	473832cff88e	refuses	questions-are-a-reviews
+payload/scripts/lib/units.sh	1983	units_validate	babc8147d569	refuses	plan-holds-no-state
+payload/scripts/lib/units.sh	1994	units_validate	103ea1fe7196	refuses	task-waits-for-what-is-there
+payload/scripts/lib/units.sh	1995	units_validate	099327ac8916	refuses	task-waits-for-what-is-there
+payload/scripts/lib/units.sh	2005	units_validate	70752e1d32fc	refuses	file-pattern-has-no-bracket
+payload/scripts/lib/units.sh	2025	units_validate	b043b7abc0a2	refuses	tasks-keep-their-order
+payload/scripts/lib/units.sh	2032	units_validate	f35d7cf5dfd2	refuses	tasks-keep-their-order
+payload/scripts/lib/units.sh	2080	units_validate	df1be9c5d7f4	refuses	no-circle-of-waits
+payload/scripts/lib/units.sh	2550	units_growth_said	673ff5d7079f	refuses	no-rule words only: how the growth of a plan is shown in a report
+payload/scripts/lib/units.sh	2551	units_growth_said	699513c100a6	refuses	no-rule words only: how the growth of a plan is shown in a report
+payload/scripts/lib/write-gate.sh	65	write_gate_say	836182915782	refuses	document-stands-in-its-folder
+payload/scripts/lib/write-gate.sh	72	write_gate_say	0a6659a36115	refuses	document-stands-in-its-folder
+payload/scripts/lib/write-gate.sh	78	write_gate_say	616c7c679e5c	refuses	document-has-content
+payload/scripts/lib/write-gate.sh	83	write_gate_say	eccd3269d51a	refuses	document-has-a-head
+payload/scripts/lib/write-gate.sh	98	write_gate_say	b8e2776dbb93	refuses	no-rule a failure of the machine: no temporary file could be made, and the program makes none to read a document
+payload/scripts/lib/write-gate.sh	102	write_gate_say	c2f70264512d	refuses	head-has-its-settings
+payload/scripts/lib/write-gate.sh	107	write_gate_say	be305519426c	refuses	difference 12
+payload/scripts/lib/write-gate.sh	112	write_gate_say	295b1e98a1e1	refuses	difference 12
+payload/scripts/lib/write-gate.sh	117	write_gate_say	7bed27e5526d	refuses	difference 12
+payload/scripts/lib/write-gate.sh	122	write_gate_say	f1e21fa2e8bb	refuses	difference 12
+payload/scripts/lib/write-gate.sh	125	write_gate_say	5826b85146bf	refuses	head-has-its-settings
+payload/scripts/lib/write-gate.sh	128	write_gate_say	ac9081ce0b18	refuses	head-has-its-settings
+payload/scripts/lib/write-gate.sh	131	write_gate_say	090dec4cad6c	refuses	head-has-its-settings
+payload/scripts/lib/write-gate.sh	134	write_gate_say	fbfde878bb02	refuses	head-is-understood
+payload/scripts/lib/write-gate.sh	137	write_gate_say	dbad5dede3e2	refuses	head-is-understood
+payload/scripts/lib/write-gate.sh	140	write_gate_say	460ea815d542	refuses	head-is-understood
+payload/scripts/lib/write-gate.sh	143	write_gate_say	fd6d9906fa38	refuses	head-is-understood
+payload/scripts/lib/write-gate.sh	146	write_gate_say	ecbd367dd2cc	refuses	head-is-understood
+payload/scripts/lib/write-gate.sh	149	write_gate_say	923bb199d4f6	refuses	head-is-understood
+payload/scripts/lib/write-gate.sh	152	write_gate_say	06758f5b1e74	refuses	difference 12
+payload/scripts/lib/write-gate.sh	155	write_gate_say	c6c9ca3d724b	refuses	difference 12
+payload/scripts/lib/write-gate.sh	158	write_gate_say	eb9f072d72eb	refuses	plan-is-written-in-the-main-checkout
+payload/scripts/lib/write-gate.sh	172	write_gate_say	af0588776170	refuses	head-has-its-settings
+payload/scripts/lib/write-gate.sh	179	write_gate_say	04ae493a62f9	refuses	no-rule hands on: the sentence about a table of tasks under which the faults of its rows stand
+payload/scripts/lib/write-gate.sh	185	write_gate_say	8afdd7985719	refuses	plan-holds-no-state
+payload/scripts/lib/write-gate.sh	191	write_gate_say	6569c8c4d246	refuses	criterion-names-a-task-of-the-plan
+payload/scripts/lib/write-gate.sh	198	write_gate_say	41446d18032e	refuses	design-is-stated
+payload/scripts/lib/write-gate.sh	206	write_gate_say	a4db3b0acdf0	refuses	decision-records-are-there
+payload/scripts/lib/write-gate.sh	210	write_gate_say	e7ac8c7e0e3f	refuses	decision-records-are-there
+payload/scripts/lib/write-gate.sh	215	write_gate_say	416587cc0a2d	refuses	document-opens-on-its-goal
+payload/scripts/lib/write-gate.sh	220	write_gate_say	f2a79837801d	refuses	document-opens-on-its-goal
+payload/scripts/lib/write-gate.sh	227	write_gate_say	295bdb36a190	refuses	requirements-stand-under-themes
+payload/scripts/lib/write-gate.sh	228	write_gate_say	0ec368b725c2	refuses	requirements-stand-under-themes
+payload/scripts/lib/write-gate.sh	229	write_gate_say	44cbc8a7db41	refuses	requirements-stand-under-themes
+payload/scripts/lib/write-gate.sh	231	write_gate_say	54d31ec1d149	refuses	requirements-stand-under-themes
+payload/scripts/lib/write-gate.sh	234	write_gate_say	d23bd3c58708	refuses	requirements-stand-under-themes
+payload/scripts/lib/write-gate.sh	329	write_gate_refuse	b3202a3fa0df	refuses	no-rule the sentence of each refusal goes out by the one answer of an event
+payload/scripts/lib/write-gate.sh	334	write_gate_refuse	8804fd64efe2	refuses	no-rule the sentence of each refusal goes out by the one answer of an event

@@ -27,7 +27,7 @@ trap 'rm -rf "$PD_PLUG" "${FIRE_ERRFILE:-}"' EXIT
 if [ -z "${BIONIC_PATROL_DUTIES_GATE_UNDER_TEST:-}" ]; then
   PD_PLUG="$(mktemp -d)"
   cp -RL "$BIONIC_SCRIPTS_DIR/payload/." "$PD_PLUG/" 2>/dev/null
-  sed -i.bak '/^SC_LIMIT=/s/stop=[0-9]*/stop=900/' "$PD_PLUG/scripts/lib/ceilings.sh" && rm -f "$PD_PLUG/scripts/lib/ceilings.sh.bak"
+  sed -i.bak '/\/stop\.sh"/{n;s/[0-9][0-9]*/900/;}' "$PD_PLUG/hooks/hooks.json" && rm -f "$PD_PLUG/hooks/hooks.json.bak"
   HOOK="$PD_PLUG/hooks/stop.sh"
 fi
 
@@ -235,9 +235,9 @@ section "Section 5b: the fourth duty — a stand-down the tick ordered is answer
 # A roster on disk arms the turn end's deadline, so from here every fixture would meet the shipped one; both rows hold
 # the copy to its one difference.
 if [ -n "$PD_PLUG" ]; then
-  expect_eq "SD0 precondition: the turn end's copy holds it 897 s past its start (the copy's table proved)" "897" \
+  expect_eq "SD0 precondition: the turn end's copy holds it 897 s past its start (the copy's registration proved)" "897" \
     "$(/bin/bash -c '. "$1" && sc_deadline stop && printf "%s" "$SC_S"' _ "$PD_PLUG/scripts/lib/ceilings.sh")"
-  expect_eq "SD0b precondition: …and differs from the shipped payload in that table alone" "scripts/lib/ceilings.sh" \
+  expect_eq "SD0b precondition: …and differs from the shipped payload in that registration alone" "hooks/hooks.json" \
     "$(diff -rq "$BIONIC_SCRIPTS_DIR/payload" "$PD_PLUG" 2>&1 | sed "s|^Files $BIONIC_SCRIPTS_DIR/payload/\([^ ]*\) and .*|\1|")"
 fi
 

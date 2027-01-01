@@ -9,3 +9,4 @@ parseSpan	span.ts	A person or a brief writes a duration or a cadence in words, a
 trimmed	blanks.ts	A person sets out a setting or a cell of a table with blanks about it, and they are no part of what is said.
 isBlank	blanks.ts	A reason, or a cell that must say something, is refused where nothing was written in it.
 paragraphs	paragraphs.ts	An answer gives the reason of every rule that spoke, and its reader can tell one from the next.
+climbs	paths.ts	An artifact is not taken from a path that goes up, and a change of folder by such a path may lead to either of two folders.

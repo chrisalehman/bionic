@@ -1,4 +1,4 @@
-// What a brief says, read from its lines. A label counts only where it begins a line of its own: in the middle of a sentence it is a word.
+// What a brief says, read from its lines by the label each begins with.
 import { parseId } from "../../core/ids.ts";
 import { trimmed } from "../../core/text/blanks.ts";
 import { parseSpan } from "../../core/text/span.ts";
@@ -6,6 +6,7 @@ import { secondsIn } from "../../core/time.ts";
 import { listed } from "../../formats/documents/settings.ts";
 import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 import { bodyOf } from "../../formats/documents/written-document.ts";
+import { isPath, isPlaceholder, labelledLine, withoutMark } from "../../formats/documents/written-words.ts";
 import type { Brief } from "./types.ts";
 
 type Says = "artifact" | "minutes" | "progress" | "minutesBetweenReports" | "doneMarker" | "process" | "files" | "questions" | "task" | "landing" | "failing" | "failuresShownIn" | "noArtifact" | "kind" | "worktree" | "reuse";
@@ -37,14 +38,11 @@ const LABELS: ReadonlyMap<string, Label> = new Map([
 
 // ---- what stands after a label
 
-const LIST_MARK = /^(?:[-*+]|[0-9]+[.)])[ \t]+/;
-const LABEL = /^([A-Za-z][A-Za-z -]*):(.*)$/s;
 /** A file that a test the brief names reads, on a line of its own under the files. */
 const PINNED = "# (pinned by ";
 
 /** A `#` that begins a word begins a note. */
 const withoutNote = (words: string): string => trimmed(words.replace(/(?:^|[ \t])#.*$/s, ""));
-const isPlaceholder = (words: string): boolean => /<[^>]*>/.test(words);
 const bare = (words: string): string => words.replace(/^[`"([]+|[`")\],;:]+$/g, "").replace(/\.$/, "");
 const isNone = (words: string): boolean => words === "-" || words.toLowerCase() === "none";
 
@@ -82,8 +80,7 @@ export interface FileList {
 }
 export function filesIn(entries: readonly string[]): FileList {
   const read = entries.map((entry) => ({ entry: trimmed(entry), path: trimmed(bare(trimmed(entry))) })).filter(({ path }) => path !== "" && !isNone(path));
-  const isPath = ({ path }: (typeof read)[number]): boolean => !/[ \t]/.test(path) && !isPlaceholder(path);
-  return { paths: [...new Set(read.filter(isPath).map(({ path }) => path))], notPaths: read.filter((one) => !isPath(one)).map(({ entry }) => entry) };
+  return { paths: [...new Set(read.filter(({ path }) => isPath(path)).map(({ path }) => path))], notPaths: read.filter(({ path }) => !isPath(path)).map(({ entry }) => entry) };
 }
 
 // ---- the whole brief
@@ -93,17 +90,17 @@ function labelled(text: string): ReadonlyMap<Says, readonly string[]> {
   const found = new Map<Says, readonly string[]>();
   let inFiles = false;
   for (const { text: typed } of bodyOf(text).lines.filter(({ is }) => is === "prose")) {
-    const line = trimmed(typed).replace(LIST_MARK, "");
-    const [, name, words = ""] = LABEL.exec(line) ?? [];
-    if (inFiles && name === undefined && line.includes(PINNED)) {
+    const line = withoutMark(typed);
+    const stated = labelledLine(typed);
+    if (inFiles && stated === null && line.includes(PINNED)) {
       found.set("files", [...(found.get("files") ?? []), withoutNote(line)]);
       continue;
     }
     inFiles = false;
-    const label = name === undefined ? undefined : LABELS.get(trimmed(name).toLowerCase());
-    if (label === undefined || found.has(label.says)) continue;
+    const label = stated === null ? undefined : LABELS.get(stated.label);
+    if (stated === null || label === undefined || found.has(label.says)) continue;
     inFiles = label.says === "files";
-    found.set(label.says, inFiles ? listed(withoutNote(words)) : [trimmed(words)]);
+    found.set(label.says, inFiles ? listed(withoutNote(stated.words)) : [stated.words]);
   }
   return found;
 }

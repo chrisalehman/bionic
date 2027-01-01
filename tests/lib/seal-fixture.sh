@@ -19,6 +19,14 @@ seal_leftover() {  # [--older] <plan> <suffix> [<line>…]
   if [ "$#" -gt 0 ]; then printf '%s\n' "$@" > "$f"; else : > "$f"; fi && printf '%s\n' "$f"
 }
 
+# seal_screen_yes <root> -> the person's yes to `permission-screen: off`, planted by the library's own writer: beside it an
+# `off` in the settings is in force, and without it the screen is on.
+seal_screen_yes() (
+  set +e +u
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+  . "${BIONIC_SCRIPTS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)}/payload/scripts/lib/seal.sh" && seal_screen_put "$1"
+)
+
 _seal_copy() {  # <plan> [1] -> the path of the run's log in the home; with 1, the path 2.8.0 gave it
   (
     set +e +u

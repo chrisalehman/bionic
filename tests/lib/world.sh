@@ -92,7 +92,7 @@ world_machine() {
   export BIONIC_PROBE_USED_PCT="$used" BIONIC_PROBE_BUSY_CORES="$busy" BIONIC_PROBE_BUSY_CORES_5M="$busy5"
   export BIONIC_PROBE_FREE_PCT="$(( 100 - used ))"
   export BIONIC_PROBE_FREE_MB="$(( total * (100 - used) / 100 ))"
-  export BIONIC_PROBE_LOAD_1M="$busy" BIONIC_PROBE_SWAP_PCT=0
+  export BIONIC_PROBE_LOAD_1M="$busy"
 }
 
 # _world_put_clock <file> <epoch> — renames a temporary file onto the clock file: `_res_now` reads an empty file as no epoch.

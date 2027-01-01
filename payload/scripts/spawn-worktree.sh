@@ -15,6 +15,8 @@
 set -uo pipefail
 
 PROG="spawn-worktree"
+# The act as typed, which a lift of its refusal is bound to (lib/worktree.sh `wt_lift`).
+printf -v WT_ACT '%s\037' "$PROG.sh" "$@"
 
 # lib/worktree.sh: refused only by the verbs that use it.
 LIB_WORKTREE="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/lib/worktree.sh"
@@ -107,7 +109,12 @@ USAGE
 
 # Exit 2 refused: a precondition said no and nothing was made. Exit 1 aborted: creation began, verification failed,
 # and it was undone. Named apart from lib/refuse.sh's five-argument `refuse`.
-_wt_refuse() { contract "FAIL reason=$1"; exit 2; }
+_wt_refuse() {
+  local s
+  # shellcheck source=/dev/null
+  s="$( . "$LIB_WORKTREE" 2>/dev/null || exit 1; if wt_lift "$1"; then lift_spend; exit; fi; printf '%s' "$WT_LIFT_SAID"; exit 1 )" && return 0
+  contract "FAIL reason=$1$s"; exit 2
+}
 
 main_root=""; wt=""; branch=""; created=0
 

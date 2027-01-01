@@ -37,6 +37,13 @@ export function recordsToRead(session: SessionId, records: KeptOfSessions["recor
   return [...met].filter((one) => !records.has(one));
 }
 
+/** The calls that started the agents the session started or took over, in the order of its record. Each agent's join is kept under its call. */
+export const agentCallsOf = (record: readonly SessionEntry[]): readonly ToolCallId[] =>
+  record.flatMap(({ entry }) => (entry.kind === "agent-started" || entry.kind === "agent-adopted" ? [entry.agentCall] : []));
+
+/** The stops the session's orchestrator asked for, in the order of its record. The use of each is kept under its request. */
+export const stopRequestsOf = (record: readonly SessionEntry[]): readonly EntryOf<SessionEntry, "stop-requested">[] => allOf(record, "stop-requested");
+
 /**
  * The entries of all records in the order of time. Within a record its own order holds, also where the clock went back. In one second
  * the record of the session that is asked about comes last: what it says of an agent it took over follows what was said before.
@@ -83,8 +90,7 @@ function entriesOf(session: SessionId, { records, joins }: KeptOfSessions): Read
     const one = "agentCall" in told.entry ? entries.get(told.entry.agentCall) : undefined;
     if (one !== undefined) entries.set(one.agentCall, after(one, told));
   }
-  const own = (records.get(session) ?? []).flatMap(({ entry }) => (entry.kind === "agent-started" || entry.kind === "agent-adopted" ? [entry.agentCall] : []));
-  return new Map(own.flatMap((call) => {
+  return new Map(agentCallsOf(records.get(session) ?? []).flatMap((call) => {
     const one = entries.get(call);
     return one === undefined ? [] : [[call, one] as const];
   }));
@@ -111,7 +117,7 @@ export function sessionState(session: SessionId, kept: KeptOfSessions): SessionS
       notToldApart: allOf(record, "agents-not-told-apart"),
       startedWithoutId: allOf(sinceCore, "agent-started-without-id").at(0) ?? null,
     },
-    stopRequests: allOf(record, "stop-requested").map((one) => ({ ...one, used: kept.used.get(one.request) ?? null })),
+    stopRequests: stopRequestsOf(record).map((one) => ({ ...one, used: kept.used.get(one.request) ?? null })),
     questions: allOf(record, "open-question-asked").filter(({ question }) => !closedQuestions.has(question)),
     failureShown: allOf(record, "failure-shown").at(-1) ?? null,
     failingCommandReported: allOf(record, "failing-command-reported").at(-1) ?? null,

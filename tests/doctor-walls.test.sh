@@ -17,6 +17,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/doctor-tools.sh"
+. "$(dirname "$0")/lib/seal-fixture.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -253,7 +254,7 @@ expect_match "18.10: …and the names are there again" \
 
 section "§START-COST: the page prints what a program start costs and names each timed wall that would overrun at it"
 # fails-when: the page prints no cost, names a wall that fits, omits one that does not, or reads a wall's limit, margin or
-# starts from anywhere but the shipped ceilings table (scripts/lib/ceilings.sh).
+# starts from anywhere but the shipped hooks.json (the limit) and ceilings table (scripts/lib/ceilings.sh).
 PLUG_SC="${TMP}/plug-start-cost"
 mkdir -p "$PLUG_SC"
 cp -RL "${PAYLOAD}/." "$PLUG_SC/" 2>/dev/null
@@ -266,7 +267,7 @@ cost_rows() {  # <full-output> -> the start-cost summary row and any slow-wall r
   printf '%s\n' "$1" | awk '/^  [^ ]+ (starts|slow-wall) /'
 }
 SC_LIMITS="$(. "$PLUG_SC/scripts/lib/ceilings.sh" && sc_deadline wall && printf '%s ' "$SC_S" && sc_deadline dispatch && printf '%s' "$SC_S")"
-expect_eq "SC-0 the table's deadlines are read (60 s less 3 for the wall, 25 s less 3 for dispatch)" "57 22" "$SC_LIMITS"
+expect_eq "SC-0 the registered deadlines are read (60 s less 3 for the wall, 25 s less 3 for dispatch)" "57 22" "$SC_LIMITS"
 
 OUT_SC="$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)"; ROWS_SC="$(cost_rows "$OUT_SC")"
 expect_match "SC-1 a planted 60 ms start prints the cost on a cross row" "*✗ starts*60.0 ms*" "$ROWS_SC"
@@ -280,10 +281,10 @@ expect_match "SC-6 a planted 1 ms start prints the cost on a tick row" "*✓ sta
 expect_no_match "SC-7 …and names no wall" "*slow-wall*" "$ROWS_SC_FAST"
 expect_no_match "SC-8 …and no wall's FIX line" "*would overrun*" "$OUT_SC_FAST"
 
-sed -i.bak '/^SC_LIMIT=/s/dispatch=25/dispatch=15/' "$PLUG_SC/scripts/lib/ceilings.sh"
-expect_eq "SC-9 the table now registers dispatch at 15 s (the plant proved)" "1" "$(/usr/bin/grep -c '^SC_LIMIT=.* dispatch=15 ' "$PLUG_SC/scripts/lib/ceilings.sh")"
+sed -i.bak '/\/dispatch-preflight\.sh"/{n;s/25/15/;}' "$PLUG_SC/hooks/hooks.json"
+expect_eq "SC-9 hooks.json now registers dispatch at 15 s (the plant proved)" "1" "$(/usr/bin/grep -c '"timeout": 15$' "$PLUG_SC/hooks/hooks.json")"
 OUT_SC_LIM="$(BIONIC_DOCTOR_START_MS=60 PLUG="$PLUG_SC" run_doctor)"
-expect_match "SC-9 a limit lowered in the table names the wall it now overruns" "*✗ slow-wall*dispatch*300 starts*12 s*" "$(cost_rows "$OUT_SC_LIM")"
+expect_match "SC-9 a limit lowered in its registration names the wall it now overruns" "*✗ slow-wall*dispatch*300 starts*12 s*" "$(cost_rows "$OUT_SC_LIM")"
 
 sc_table 2000
 expect_match "SC-10 a table with 2000 starts for the wall moves its time to 120.0 s" "*slow-wall*wall*2000 starts*120.0 s*" \
@@ -303,15 +304,15 @@ ha() {  # <command> [<agent id>] -> the real hook's answer to a text it never ru
   for n in 1 2 3; do rc=0; o="$(jq -nc --arg c "$1" --arg a "${2:-}" --arg d "$ha_r" '{session_id: "ha", cwd: $d, hook_event_name: "PreToolUse", tool_name: "Bash",
     tool_input: {command: $c}} + (if $a == "" then {} else {agent_id: $a} end)' | (cd "$ha_r" && HOME="$ha_h" PATH="$ha_h/bin:$PATH" \
     CLAUDE_CONFIG_DIR="$ha_h" CLAUDE_CODE_SESSION_ID=ha bash "$BIONIC_HOOKS_DIR/bash-walls.sh" 2>&1))" || rc=$?; case "$o" in *"command late"*) ;; *) break ;; esac; done
-  o="${o##*Reason\": \"}"; o="${o%% Yes runs*}"; printf '%s %s' "$rc" "${o%%$'\n'*}"
+  o="${o##*Reason\": \"}"; o="${o%% It runs once*}"; printf '%s %s' "$rc" "${o%%$'\n'*}"
 }
 ha_same() { expect_eq "$1" "$(ha "$2" "${4:-}")" "$(ha "$3" "${4:-}")"; }  # plain, hidden
 ha_p='git push origin main'; ha_m="gh pr merge 5 --match-head-commit $(printf '%040d' 7)"
 expect_match "HA-0 a plain push is refused" "2 *main is a protected branch*" "$(ha "$ha_p")"
-expect_match "HA-0 a plain merge is asked" "0 *Merge this pull request?*" "$(ha "$ha_m")"
+expect_match "HA-0 a plain merge is asked" "0 *Merge pull request 5 at *" "$(ha "$ha_m")"
 expect_match "HA-0 …and an agent's plain tag is refused" "2 *an agent's command*" "$(ha 'git tag v9' a1)"
 for e in on off; do
-  echo "permission-screen: $e" > "$ha_r/.bionic/config.yaml"
+  echo "permission-screen: $e" > "$ha_r/.bionic/config.yaml"; [ "$e" = on ] || seal_screen_yes "$ha_r"
   for c in "$ha_p" 'git push origin tag v9' "$ha_m" 'git tag v9'; do
     for a in "" a1; do ha_same "HA-1 screen $e, ${a:-lead}: $c" "$c" "git commit -m \$'Don\\'t drop it' && $c" "$a"; done
   done

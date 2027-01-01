@@ -3,7 +3,8 @@
 // its own. It refuses nothing: how much doubt a command may hold is for each guardrail to say.
 import type { RawText } from "../../core/calls.ts";
 import { ASSIGNS, type Command, commandsOf, type Compound, type Held, type Place, type Read, readOf, type Redirected, type Scan, type Word } from "../../core/command-words.ts";
-import { AS_TYPED, FEEDS, type Front, FRONTS, SHELLS, SSH_TAKES } from "./programs.ts";
+import { isListed, optionsIn } from "./options.ts";
+import { AS_TYPED, FEEDS, FRONTS, SHELLS, SSH_TAKES } from "./programs.ts";
 import type { Argument, Assignment, GivenWord, ParsedCommand, PrefixCommand, Redirection, ShellCommand, Unread } from "./types.ts";
 
 /** A text handed to a shell inside a text handed to a shell is read, and no third one. */
@@ -23,7 +24,8 @@ export function programName(typed: string): string {
   const name = typed.slice(typed.lastIndexOf("/") + 1).replace(/^=/, "");
   return AS_TYPED.has(name.toLowerCase()) ? name : name.replace(/[A-Z]+/g, (capitals) => capitals.toLowerCase());
 }
-const nameOf = (one: Argument | undefined): string => (isGiven(one) ? programName(one.value) : "");
+/** The name a command is known by, from the word that names its program. Empty where only the shell knows it. */
+export const nameOf = (one: Argument | undefined): string => (isGiven(one) ? programName(one.value) : "");
 
 /** Texts as one, with a mark between each two. */
 const joined = (texts: readonly Read[], mark: string): Read => ({
@@ -32,23 +34,6 @@ const joined = (texts: readonly Read[], mark: string): Read => ({
 });
 
 // ---- what stands in front of a program
-
-const lists = (options: string, one: string): boolean => ` ${options} `.includes(` ${one} `);
-
-/** How many words an option is: one, or two with its value. Undefined where nobody knows it. */
-function wordsOf(option: string, { takes, alone }: Pick<Front, "takes" | "alone">): 1 | 2 | undefined {
-  if (lists(takes, option)) return 2;
-  if (lists(alone, option) || /^-{1,2}\d+$/.test(option)) return 1;
-  if (option.startsWith("--")) return option.includes("=") && lists(`${takes} ${alone}`, option.slice(0, option.indexOf("="))) ? 1 : undefined;
-  // Several in one word: the first that takes a value takes the rest of the word, or else the next one.
-  for (let at = 1; at < option.length; at++) {
-    const one = `-${option[at]}`;
-    if (lists(takes, one)) return at + 1 === option.length ? 2 : 1;
-    // What stands after one of these is its own value, as in `xargs -i{}`.
-    if (!lists(alone, one)) return undefined;
-  }
-  return 1;
-}
 
 interface Started {
   readonly prefix: PrefixCommand;
@@ -74,11 +59,11 @@ function started(words: readonly Argument[], from: number): Started | undefined 
       at += 1;
       break;
     }
-    if (verbs !== undefined && lists(verbs, one.value)) {
+    if (verbs !== undefined && isListed(verbs, one.value)) {
       verbs = undefined;
       at += 1;
     } else if (one.value.startsWith("-")) {
-      const length = wordsOf(one.value, front);
+      const length = optionsIn(one.value, front)?.words;
       if (length === undefined) doubts.push(unread(one, "not-understood"));
       at += length ?? 1;
     } else break;
@@ -232,7 +217,7 @@ function handed([program, ...words]: readonly Argument[], reads: Handed): Handed
   if (SHELLS.has(name) || name === "source" || name === ".") return shellText(words, reads);
   if (name === "ssh") {
     let at = 0;
-    for (let one = words[at]; isGiven(one) && one.value.startsWith("-"); one = words[at]) at += wordsOf(one.value, { takes: SSH_TAKES, alone: "" }) ?? 1;
+    for (let one = words[at]; isGiven(one) && one.value.startsWith("-"); one = words[at]) at += optionsIn(one.value, { takes: SSH_TAKES, alone: "" })?.words ?? 1;
     const told = words.slice(at + 1);
     return told.length === 0 ? reads : fromWords(told);
   }
@@ -299,7 +284,7 @@ function simple(given: readonly Argument[], command: Command, fed: Handed | unde
   for (let first = given[at]; first !== undefined; first = given[at]) {
     const [assigned, name] = ASSIGNS.exec(first.word.text) ?? [];
     if (assigned !== undefined && name !== undefined) {
-      assignments.push({ name, value: argument(valueOf(first.word, assigned.length)) });
+      assignments.push({ name, value: argument(valueOf(first.word, assigned.length)), whole: assigned === `${name}=` });
       at += 1;
       continue;
     }

@@ -8,7 +8,8 @@
 #   §ASK     opinion_ask reads pass, object and none from what claude prints, kills a slow one at the wait, and starts
 #            claude from a fresh empty folder with the fixed flags (O-3 to O-6), the line carrying what the ask cost.
 #   §FORMS   a design and a finished change go through the same two functions, asked in the folder that holds the code
-#            with tools that only read, for every objection and for what was searched (O-9 to O-12).
+#            with tools that only read, for every objection and for what was searched (O-9 to O-12); a changed design is asked
+#            about by its change, and the whole read's question holds none of that rule (O-20).
 #   §CASES   the eval's list holds ten calls and designs and three changes, each with its answer, the facts its kind of
 #            ask needs and the check that showed the answer right (O-13).
 #   §SCORE   score.sh misses at 40 of 50 and meets at 41, for a clean design and a workaround alike, and only at fifty
@@ -44,7 +45,7 @@ pwd -P > "$STUB_DIR/cwd"; ls -A > "$STUB_DIR/ls"; find . -type f > "$STUB_DIR/fi
 case "$in" in *OBJECT-ME*) STUB=object ;; *HALF-DOLLAR*) STUB=half ;; esac
 case "$STUB" in
   exit3) cat "$STUB_DIR/pass.json"; exit 3 ;;
-  slow) exec sleep 30 ;;
+  slow) echo asked > "$STUB_DIR/slow"; trap 'kill $!; exit 143' TERM; sleep 30 & wait; echo answered >> "$STUB_DIR/slow" ;;
   *) cat "$STUB_DIR/$STUB.json" ;;
 esac
 STUB_EOF
@@ -125,9 +126,9 @@ for s in prose garbage; do
   eval "COST_$s=\"\$(field 5)\""
 done
 expect_eq "O-5: an unreadable reply still says its cost, and one that states none leaves the field empty" "0.25|" "$COST_prose|$COST_garbage"
-SECONDS=0; OPINION_WAIT=2 STUB=slow ask "$C" "$D" "$B"; took=$SECONDS
+OPINION_WAIT=2 STUB=slow ask "$C" "$D" "$B"
 expect_eq "O-5: a slow claude is no answer at the wait" $'2\tnone\tno answer in 2s' "$RC"$'\t'"$(field 1)"$'\t'"$(field 2)"
-expect_true "O-5: it returns within 6 s (took ${took})" test "$took" -le 6
+expect_eq "O-5: it returns before the slow one answers" "asked" "$(xargs < "$STUB_DIR/slow")"
 expect_regex "O-5: the slow stub had a pid" '^[0-9]+$' "$(cat "$STUB_DIR/pid")"
 expect_false "O-5: the slow one is killed" kill -0 "$(cat "$STUB_DIR/pid")"
 expect_eq "O-5: nothing on stderr" "" "$ERR"
@@ -166,6 +167,18 @@ expect_eq "O-11: an objection that marks no place the same names no existing cod
 STUB=kept ask --design "$CODE" "$DES" "$REQ"
 expect_eq "O-11: a pass names no existing code and still says what was searched" "0|pass|||a waiver stands: lib/a.sh:12 waived" "$RC|$(field 1)|$(field 2)|$(field 6)|$(field 7 | sed 's/ · .*//')"
 expect_eq "O-11: …the design's prompt whole" "$PD" "$(< "$STUB_DIR/last")"
+PG="$(opinion_prompt --design-change "$DES" "$REQ" "$DIFF" $'1. it\'s "open"' 'one kept' 'its $why')"
+STUB=kept ask --design-change "$CODE" "$DES" "$REQ" "$DIFF" $'1. it\'s "open"' 'one kept' 'its $why'
+expect_eq "O-20: a changed design is asked about where the code is, its prompt whole" "0|pass|$CODE|$PG" "$RC|$(field 1)|$(cat "$STUB_DIR/cwd")|$(< "$STUB_DIR/last")"
+for x in "<design>"$'\n'"$DES"$'\n'"</design>" "<requirements>"$'\n'"$REQ"$'\n'"</requirements>" "<change>"$'\n'"$DIFF"$'\n'"</change>" \
+  $'<open>\n1. it\'s "open"\n</open>' $'<kept>\none kept\nThe author\'s reason: its $why\n</kept>'; do
+  expect_contains "O-20: …it holds ${x%%>*}>, exact" "$x" "$PG"
+done
+expect_eq "O-20: …and ends on the question, the shape, the search and what a change may be objected to for" "$forms_tail|${OPINION_RULE_CHANGE-}" "$(printf '%s\n' "$PG" | tail -5 | paste -sd'|' -)"
+expect_contains "O-20: …which lets it raise nothing else of a part that did not change" "Raise nothing else about a part that did not change" "${OPINION_RULE_CHANGE-}"
+expect_eq "O-20: …a rule no whole read is given" 0 "$(printf '%s' "$PD" | /usr/bin/grep -c 'did not change' || true)"
+OPINION_WAIT=1 OPINION_WAIT_DESIGN=2 STUB=slow ask --design-change "$CODE" d r c o
+expect_eq "O-20: …with a whole design's time" "none|no answer in 2s" "$(field 1)|$(field 2)"
 BIG="$(awk 'BEGIN { for (i = 0; i < 40000; i++) print "+a line of a large change, " i }')"
 STUB=pass ask --change "$CODE" "$BIG"
 expect_eq "O-12: a change larger than a command line holds is asked whole" "0 $(opinion_prompt --change "$BIG" | cksum)" "$RC $(cksum < "$STUB_DIR/last")"
@@ -295,7 +308,7 @@ expect_eq "O-8: the figure leaves the eval's latest alone" "A-1.tsv B-1.tsv C-1.
 expect_eq "O-8: …and what it cost is in the record, with nothing scored" "2 with no right answer known|not scored|0.0330" "$(rows 8 9 10 | tail -1)"
 
 section "CEILING — the live runs of a plan spend no more than its live-spend: allows"
-planned 'fix-policy: S1,S2-on'; exam quarter 1; NONE="$RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
+planned ''; exam quarter 1; NONE="$RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
 expect_contains "O-14: a plan that states none is told so" "states no live-spend:" "$OUT"
 planned 'live-spend: 1'; approve plan --undo; NONE="$NONE $RC"; exam quarter 1
 expect_eq "O-14: with none stated, or the approval taken back, nothing is asked (exit 2) and no row is written" "2|0|0 0 2|0|0" "$NONE $RC|$ASKED|$(rows 1 | wc -l | tr -d ' ')"
