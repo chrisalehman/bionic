@@ -121,8 +121,8 @@ function deepest(path: string, missing: readonly string[] = []): Deepest | null 
   return one.value === null ? deepest(dirname(path), [basename(path), ...missing]) : { at: path, facts: one.value, missing };
 }
 
-/** As a disk that ignores case compares names. `ſ` is such a case of `s`, and an accent may stand apart from its letter. */
-const inOneCase = (name: string): string => name.normalize("NFD").toUpperCase().toLowerCase();
+/** As a disk that ignores case compares names. By way of the capitals, since `ſ` is such a case of `s`. */
+const inOneCase = (name: string): string => name.toUpperCase().toLowerCase();
 
 /**
  * Whether the disk takes two cases of a name for one, by the nearest folder whose name has a letter to ask with. Where none has, it is
