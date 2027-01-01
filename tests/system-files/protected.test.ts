@@ -194,7 +194,7 @@ describe("PROTECTED", () => {
       expect(because(`${top}/shut/in/x`)).toEqual({ path: join(top, "shut/in/x"), code: "EACCES" });
       expect(because(`${top}/a\0b`)).toMatchObject({ path: `${top}/a\0b` });
       // What is inside by one reading is inside, whatever the other says.
-      expect(said(`file/../${STORE}/x`)).toBe("inside");
+      expect(said(`round/../${STORE}/x`)).toBe("inside");
     } finally {
       chmodSync(join(top, "shut"), 0o700);
     }
@@ -209,10 +209,23 @@ describe("PROTECTED", () => {
     const at = (path: string): string => valueOf(resolved(`${top}/${path}`));
     expect([at("one"), at("one/a/b"), at("none/../one"), at("real/none/../../two/"), at("none/./a")]).toEqual(["real/none", "real/none/a/b", "real/none", "real/none", "none/a"].map((path) => join(top, path)));
     expect(at("out")).toBe("/none/at/all");
-    // Each of these names the next one twice, so what is not counted over the whole path has no end.
+    // Each of these names the next one twice, so links that are not counted over the whole path are followed almost without end.
     symlinkSync("gone", join(top, "twice-0"));
     for (let i = 1; i <= 41; i += 1) symlinkSync(`twice-${i - 1}/../twice-${i - 1}`, join(top, `twice-${i}`));
     expect([resolved(join(top, "twice-4")), resolved(join(top, "twice-41"))]).toMatchObject([{ ok: true, value: join(top, "gone") }, { ok: false, error: { code: "ELOOP" } }]);
+    // A circle whose way leads over what is not there, which the system itself does not tell of.
+    for (const [name, to] of [["round-1", "round-2"], ["round-2", "none/../round-3"], ["round-3", "round-1/x"]] as const) symlinkSync(to, join(top, name));
+    for (const name of ["round-1", "round-2/a", "none/../round-3"]) expect(resolved(`${top}/${name}`)).toMatchObject({ ok: false, error: { code: "ELOOP" } });
+  });
+  test("the longest path is read name by name, and holds nobody up", () => {
+    const { top } = world();
+    mkdirSync(join(top, "real"));
+    symlinkSync("real", join(top, "link"));
+    const names = "/a".repeat(400);
+    const from = performance.now();
+    expect(valueOf(resolved(`${top}/link${names}`))).toBe(`${top}/real${names}`);
+    // A few milliseconds. Read anew from the start at each name it takes half a second.
+    expect(performance.now() - from).toBeLessThan(250);
   });
   test("a folder that is not there holds what would lie in it, and no other", () => {
     const { top } = world();

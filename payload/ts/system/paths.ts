@@ -42,31 +42,50 @@ function absentOr(path: string, error: unknown): Result<null, Unread> {
  * not there is taken as written, behind the deepest folder that is.
  */
 export function resolved(path: string): Result<string, Unread> {
-  let links = 0;
-  const followed = (one: string): Result<string, Unread> => {
-    try {
-      return succeeded(realpathSync.native(one));
-    } catch (error) {
-      const [code, above] = [codeOf(error), dirname(one)];
-      if (code !== "ENOENT" || above === one) return failed({ path: one, code });
-      const place = followed(above);
-      if (!place.ok) return place;
-      const there = join(place.value, basename(one));
-      // By the way it was found it is looked at again: a `..` may have led back to what is there, and the next name may be a link.
-      if (there !== one) return followed(there);
-      const link = linkAt(one);
-      if (!link.ok) return link;
-      if (link.value === null) return succeeded(one);
-      links += 1;
-      if (links > MOST_LINKS) return failed({ path: one, code: "ELOOP" });
-      return followed(isAbsolute(link.value) ? link.value : `${above}/${link.value}`);
-    }
-  };
-  return followed(path);
+  const end = walked(path);
+  return end.ok ? asOnDisk(end.value) : failed({ path, code: end.error.code });
 }
 
-/** Counted over the whole path: links to what is not there may name each other, or each the next one twice, and the system does not notice. */
+/**
+ * How many links one path may go through, the system's own limit being as low. It is counted over the whole path: links may name each
+ * other in a circle, or each the next one twice, and where what they name is not there the system does not say so.
+ */
 const MOST_LINKS = 40;
+
+/** Where the names of a path lead, taken one by one. What a link says is taken before the names behind it, so each name is read once. */
+function walked(path: string): Result<string, Unread> {
+  const left = namesOf(path);
+  let at = isAbsolute(path) ? "/" : process.cwd();
+  let links = 0;
+  for (let name = left.pop(); name !== undefined; name = left.pop()) {
+    const next = join(at, name);
+    const link = linkAt(next);
+    if (!link.ok) return link;
+    if (link.value === null) {
+      at = next;
+      continue;
+    }
+    links += 1;
+    if (links > MOST_LINKS) return failed({ path: next, code: "ELOOP" });
+    if (isAbsolute(link.value)) at = "/";
+    left.push(...namesOf(link.value));
+  }
+  return succeeded(at);
+}
+/** The names of a path, the first one last. */
+const namesOf = (path: string): string[] => path.split("/").toReversed();
+
+/** A path with no link on it, by the names the disk has for what is there. */
+function asOnDisk(path: string): Result<string, Unread> {
+  try {
+    return succeeded(realpathSync.native(path));
+  } catch (error) {
+    const [code, above] = [codeOf(error), dirname(path)];
+    if (code !== "ENOENT" || above === path) return failed({ path, code });
+    const place = asOnDisk(above);
+    return place.ok ? succeeded(join(place.value, basename(path))) : place;
+  }
+}
 
 /** What a link says, word for word, or null where no link stands. */
 function linkAt(path: string): Result<string | null, Unread> {
