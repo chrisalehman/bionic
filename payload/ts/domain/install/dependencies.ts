@@ -80,8 +80,17 @@ export interface InstalledPlugin {
 const nameOf = (id: string): string => id.split("@")[0] ?? "";
 const isOfOurCatalog = (id: string): boolean => id.endsWith(`@${CATALOG}`);
 const idOf = (name: Plugin): string => `${name}@${DEPENDENCIES[name].source.catalog}`;
-/** A plugin serves by its name, whichever catalog it is of. */
-export const pluginNamed = <Plugin extends InstalledPlugin>(name: string, plugins: readonly Plugin[]): Plugin | undefined => plugins.find(({ id }) => nameOf(id) === name);
+/**
+ * Of the copies of one plugin the one that is to serve: bionic's own, and else one that is switched on. What switches a copy on and what
+ * uninstalls the others both take it from here, so that no copy is offered both.
+ */
+function servingCopy<Copy extends Pick<InstalledPlugin, "id"> & Partial<InstalledPlugin>>(copies: readonly Copy[]): Copy | undefined {
+  const own = copies.filter(({ id }) => isOfOurCatalog(id));
+  const among = own.length > 0 ? own : copies;
+  return among.find(({ enabled }) => enabled === true) ?? among[0];
+}
+/** A plugin serves by its name, whichever catalog it is of. Where several copies stand on the list it is the one that is to serve. */
+export const pluginNamed = <Plugin extends InstalledPlugin>(name: string, plugins: readonly Plugin[]): Plugin | undefined => servingCopy(plugins.filter(({ id }) => nameOf(id) === name));
 
 /** The versions bionic was tried with of a plugin on the list. Null where it asks for none, and for a plugin it has no use for. */
 export function triedVersions(id: string): TriedVersions | null {
@@ -105,8 +114,9 @@ export function pluginsTwice(plugins: readonly InstalledPlugin[]): readonly { re
 const IS_ID = /^[A-Za-z0-9_][A-Za-z0-9@._-]*$/;
 /** The copies to uninstall: those of other catalogs, where bionic's own is among them. Null where nothing says which one the principal wants. */
 export function otherCopies(ids: readonly string[]): readonly SetupChange[] | null {
-  const others = ids.filter((id) => !isOfOurCatalog(id));
-  return others.length === ids.length || !others.every((id) => IS_ID.test(id)) ? null : others.map((id) => program("claude", "plugin", "uninstall", id));
+  const kept = servingCopy(ids.map((id) => ({ id })))?.id;
+  const others = ids.filter((id) => id !== kept);
+  return kept === undefined || !isOfOurCatalog(kept) || !others.every((id) => IS_ID.test(id)) ? null : others.map((id) => program("claude", "plugin", "uninstall", id));
 }
 
 // ---- putting one on the machine
