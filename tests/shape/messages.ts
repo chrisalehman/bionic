@@ -171,7 +171,8 @@ class Wordings {
     const calls = this.tree.program.filter((source) => !standsIn(source, MESSAGES)).flatMap((source) => nodesOf(source).filter(is.isCallExpression));
     for (let before = -1; before !== this.forms.size; ) {
       before = this.forms.size;
-      for (const one of calls) await this.noteTaker(one);
+      // All at once, for the compiler answers many questions in hardly more time than one. A form that one call adds after another has looked is met in the next round.
+      await Promise.all(calls.map((one) => this.noteTaker(one)));
     }
   }
   /** Notes the types a function has no more than a name for, where a call hands it a wording for one. */
@@ -255,7 +256,7 @@ class Wordings {
     }
     const any = (await this.checker.getIndexInfosOfType(asked))[0]?.valueType;
     for (const member of await ownMembers(own)) {
-      const beside = await asked.getProperty(member.name);
+      const beside = await this.checker.getPropertyOfType(asked, member.name);
       const type = beside === undefined ? any : await this.checker.getTypeOfSymbol(beside);
       if (type !== undefined && (await this.loosens(await this.checker.getTypeOfSymbol(member), type, met))) return true;
     }
@@ -322,7 +323,7 @@ function isALook(node: Node, kind: "one" | "list"): boolean {
 
 export const faults = (root: string): Promise<readonly string[]> => reading(root, async (tree) => {
   const found: string[] = [];
-  const flow = new Flow(tree);
+  const flow = Flow.over(tree);
   const wording = await typeGiven(tree.project, tree.program.find(({ path }) => path === WORDING), "Wording");
   const wordings = wording === null ? null : new Wordings(flow, wording);
   await wordings?.follow();
