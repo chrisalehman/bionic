@@ -12,7 +12,7 @@ Three phases produce a data-confirmed root cause before any fix code is written.
 
 ## Rigor Mandate
 
-Run under this directive **verbatim**. It is the canonical source: orchestrators (e.g. `canonical-sdlc`) MUST inject it verbatim into every diagnostic-friction subagent prompt — see that skill's `## Dispatch` section. This blockquote is the only copy; there is no second source.
+Run under this directive **verbatim**. It is the canonical source: orchestrators (e.g. `canonical-sdlc`) MUST inject it verbatim into every diagnostic-friction agent prompt — see that skill's `## Starting agents` section. This blockquote is the only copy; there is no second source.
 
 > **Execute map-instrument-narrow with exquisite rigor and discipline. Absolutely no corner-cutting.** Walk every phase gate in order — MAP → INSTRUMENT → NARROW — and write each phase's artifact before advancing past its gate. No fix code, and no "let me just try one thing first." No ad-hoc, trial-and-error theory-hopping: the data names the root cause, not your hunches. NO FIX CODE WITHOUT DATA. NO INSTRUMENTATION WITHOUT ARCHITECTURE.
 
@@ -33,7 +33,7 @@ Any one hard trigger, or two or more soft triggers, invokes this skill. Neither:
 
 ## Phase 1: MAP
 
-**Goal:** build architectural understanding so instrumentation data will be interpretable. **Dispatch parallel research agents:**
+**Goal:** build architectural understanding so instrumentation data will be interpretable. **Start parallel research agents:**
 
 | Agent | Role | Deliverable |
 |-------|------|-------------|
@@ -135,6 +135,6 @@ If the answer to either is yes, the deeper/sibling cause is a **fresh debugging 
 **Who runs the recursion:**
 
 - **Standalone use** (direct invocation): when a node spawns children, run a fresh MAP-INSTRUMENT-NARROW pass for each, depth-first, and keep the tree in your working notes.
-- **Under an orchestrator** (`canonical-sdlc` autonomous mode): do NOT recurse in place. Emit the confirmed node plus its open children as structured candidates and hand them back. The orchestrator owns the tree and dispatches a **fresh subagent per candidate** (clean context, same Rigor Mandate). See that skill's `## Escalation` section.
+- **Under an orchestrator** (`canonical-sdlc` autonomous mode): do NOT recurse in place. Emit the confirmed node plus its open children as structured candidates and hand them back. The orchestrator owns the tree and starts a **fresh agent per candidate** (clean context, same Rigor Mandate). See that skill's `## Escalation` section.
 
-**Termination.** Stop descending when a node has no upstream cause you can name from data (a **terminal** root cause), OR at depth 4, OR when a deeper cause expands scope beyond the current task — at which point surface the tree to the user rather than auto-recursing further. Apply a fix per confirmed node; the whole tree feeds the RCA as "root cause" + "contributing factors" / "root-cause chain."
+**Termination.** Stop descending when a node has no upstream cause you can name from data (a **terminal** root cause), OR at depth 4, OR when a deeper cause expands scope beyond the current task — at which point surface the tree to the principal rather than auto-recursing further. Apply a fix per confirmed node; the whole tree feeds the RCA as "root cause" + "contributing factors" / "root-cause chain."
