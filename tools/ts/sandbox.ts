@@ -4,6 +4,8 @@
 // by this program or by any program it starts. The program runs in the repository's folder, with its home, Claude's
 // configuration folder, bionic's gate store and the temp folder inside the run's folder; those go when it ends. What must
 // outlive it, it writes in the folder $BIONIC_SANDBOX_KEEP names, and a plain `cp -R` takes it from there afterwards.
+// The sandbox stops neither the network nor the start of a program, so what the program is handed keeps it from a real code host: of
+// the caller's environment only what PASSES names, no configuration of git's but a repository's own, and no gh.
 // A shell script of the repository is run from a copy of it inside the run's folder: macOS's bash makes the file behind a
 // here-document in the system's temp folders or, where it can write in neither, in the folder it stands in, whatever TMPDIR
 // says, and the repository's own folder cannot be written.
@@ -116,8 +118,25 @@ export function putUp(words: readonly string[], start: Start = really, temp: str
   return start("/usr/bin/sandbox-exec", ["-f", PROFILE, "-D", `RUN=${run}`, process.execPath, SELF, ...words], { ...process.env, BIONIC_FENCE_RUN: run });
 }
 
-/** The caller's session, its git, its hosts and its tools' own folders are not the run's. */
-const CALLERS = /^(CLAUDE|GIT_|GH_|GITHUB_|XDG_|BUN_|npm_|ZDOTDIR$|BIONIC_\w*(HOME|DIR|FILE|ROOT|LOG|STORE|CACHE)$)/;
+/**
+ * The names of the caller's environment that the program sees: how it speaks, who runs it, and what a person sets for a run of
+ * tests or a recording. It is a list of what passes, so that a token stays out under any name.
+ */
+const PASSES = /^(PATH|LANG|LC_\w+|TZ|TERM|NO_COLOR|FORCE_COLOR|USER|LOGNAME|SHELL|__CF_USER_TEXT_ENCODING|BIONIC_(EXPECT|TEST_JOBS_CEILING|WORKSHOP_BUN)|REC_KEEP_WORLD)$/;
+
+/**
+ * What git is told: to read no configuration of the person's or of this Mac's, which names a helper that holds the person's
+ * passwords; never to ask at the terminal; and to reach another repository by its folder alone, so that no host is reached even
+ * by a key that needs no password.
+ */
+const GIT: Env = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", GIT_ALLOW_PROTOCOL: "file" };
+
+// Stands before the real gh on the path: that one keeps the person's token in the keychain, and neither another home nor a clean
+// environment is sure to keep it from there.
+const GH = `#!/bin/sh
+echo 'sandbox: no test starts gh: hand in the one of tests/support/gh-stand-in.ts' >&2
+exit 1
+`;
 
 // macOS's mktemp, given no template, takes the system's temp folder whatever TMPDIR says, and the sandbox refuses that. This
 // stands before it on the path and hands it the run's temp folder; a call with a template goes through as it came.
@@ -141,10 +160,11 @@ function inside(run: string, words: readonly string[]): number {
   const place = mkdtempSync(join(run, "start."));
   const [home, config, gate, temp, bin, keep] = [join(place, "home"), join(place, "config"), join(place, "gate"), join(place, "tmp"), join(place, "bin"), join(run, "keep")];
   for (const folder of [home, config, gate, temp, bin, keep]) mkdirSync(folder, { recursive: true });
-  writeFileSync(join(bin, "mktemp"), MKTEMP, { mode: 0o755 });
+  for (const [name, text] of [["mktemp", MKTEMP], ["gh", GH]] as const) writeFileSync(join(bin, name), text, { mode: 0o755 });
 
   const code = really(program === "bun" ? process.execPath : program, rest, {
-    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !CALLERS.test(name))),
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => PASSES.test(name))),
+    ...GIT,
     PWD: ROOT, HOME: home, CLAUDE_CONFIG_DIR: config, BIONIC_GATE_DIR: gate, TMPDIR: temp, TMPPREFIX: join(temp, "zsh"),
     PATH: `${bin}:${process.env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"}`, BIONIC_FENCE_RUN: run, BIONIC_SANDBOX_KEEP: keep,
   });
