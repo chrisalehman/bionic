@@ -27,12 +27,12 @@ export function forecastOf(words: HeadValues["forecast"], tasks: readonly Task[]
 // ---- the longest line
 
 /**
- * What each task that did not start waits for, with each merge put behind the open walks and checks too. The longest line counts those before
+ * What each task that did not start waits for, with each merge put behind the walks and checks too. The longest line counts those before
  * the merge, and the start order does not, because a run that stands at the merge's step starts the merge whatever walk is open. One that
  * itself waits for the merge comes after it.
  */
-function waitsWithTheChecks({ plan, next }: Pick<WaitingWork, "plan" | "next">, left: ReadonlyMap<TaskId, number>): ReadonlyMap<TaskId, readonly TaskWait[]> {
-  const checks = [...plan.tasks.values()].filter(({ id, kind }) => left.has(id) && (kind === "walk" || kind === "verify")).map(({ id }) => id);
+function waitsWithTheChecks({ plan, next }: Pick<WaitingWork, "plan" | "next">): ReadonlyMap<TaskId, readonly TaskWait[]> {
+  const checks = [...plan.tasks.values()].filter(({ kind }) => kind === "walk" || kind === "verify").map(({ id }) => id);
   const before = new Map(next.map(({ task, waits }) => [task, new Set(waits.flatMap((wait) => behind(wait, plan.tasks.get(task))))]));
   return new Map(next.map(({ task, waits }): readonly [TaskId, readonly TaskWait[]] => {
     if (plan.tasks.get(task)?.kind !== "integrate") return [task, waits];
@@ -50,7 +50,7 @@ export function longestLineOf(at: WaitingWork, left: ReadonlyMap<TaskId, number>
   const [circle] = circlesIn(plan, { begun: inState(isAtWork), landed: inState((is) => is === "landed"), dropped: inState((is) => is === "dropped") });
   if (circle !== undefined) return { is: "circle", tasks: circle };
 
-  const waits = waitsWithTheChecks(at, left);
+  const waits = waitsWithTheChecks(at);
   const minutes = minutesFrom({ ...plan, tasks: new Map([...plan.tasks].map(([id, task]) => [id, { ...task, minutes: left.get(id) ?? 0 }])) }, waits);
   const first = (ids: readonly TaskId[]): TaskId | undefined => ids.toSorted((a, b) => minutes(b) - minutes(a))[0];
   const tasks: TaskId[] = [];

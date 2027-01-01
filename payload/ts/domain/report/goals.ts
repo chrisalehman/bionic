@@ -108,13 +108,13 @@ function countTarget(measure: string): Target | null {
   return figure === null ? null : { bound: "at most", ...figure };
 }
 
-type Read = Exclude<GoalReading, Goal & { readonly is: "unreadable" }> extends infer One ? One extends Goal ? Omit<One, keyof Goal> : never : never;
-const notMeasured = (why: "no-target" | "nothing-yet" | "no-time"): Read => ({ is: "not-measured", why });
-const held = (reached: boolean, measured: Measured): Read => ({ is: reached ? "met" : "not-met", measured });
+type GoalResult = Exclude<GoalReading, Goal & { readonly is: "unreadable" }> extends infer One ? One extends Goal ? Omit<One, keyof Goal> : never : never;
+const notMeasured = (why: "no-target" | "nothing-yet" | "no-time"): GoalResult => ({ is: "not-measured", why });
+const held = (reached: boolean, measured: Measured): GoalResult => ({ is: reached ? "met" : "not-met", measured });
 
 const RECORD = /record\/[^ ()]+\.md/;
 
-function readAt({ theme, measure, readFrom }: Goal, from: GoalSources): Read | null {
+function readAt({ theme, measure, readFrom }: Goal, from: GoalSources): GoalResult | null {
   const where = readFrom ?? "";
   const words = measure ?? "";
   const isOfLandings = where.includes("landing-report");
