@@ -58,7 +58,7 @@ export interface SlotHolder {
 /** The room a request is decided on: the cores in use, and the cores there are for work. */
 export type Capacity = NonNullable<SlotRequest["room"]>;
 
-/** The cores the principal keeps back from all work. It is a setting of the machine: with every core kept back nothing new starts. */
+/** The cores the principal keeps back from all work. It is a setting of the machine: with every core kept back one stays for work, so that what has begun can end. */
 export type Pause = Pick<MachineSettings, "coresKeptBack">;
 
 /** How busy the machine is. A member is null where it could not be measured, which is never taken for idle. */

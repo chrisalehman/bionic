@@ -33,9 +33,9 @@ const CHECKS: ReadonlySet<string> = new Set(["typecheck", "type-check", "lint"])
 const inTable = (program: string, word: string): CommandKind | null | undefined =>
   KINDS.find(([, programs, first]) => programs.split(" ").includes(program) && (first === "" || first === word || (first === "*" && !/^(?:-h|--version|--help)$/.test(word))))?.[0];
 
-const isTestFile = (path: string): boolean => /(?:^|\/)(?:[^/]*\.)?test\.sh$/i.test(path);
+export const isTestFile = (path: string): boolean => /(?:^|\/)(?:[^/]*\.)?test\.sh$/i.test(path);
 /** The runner of a project's test files. */
-const isRunner = (path: string): boolean => /\/tests\/run\.sh$/i.test(path);
+export const isRunner = (path: string): boolean => /\/tests\/run\.sh$/i.test(path);
 /** With one of these it runs no test, and so it does where it is told to run some and none is named. */
 const runsNone = (words: readonly string[]): boolean => {
   const only = words.indexOf("--only");

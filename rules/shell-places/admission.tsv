@@ -60,9 +60,9 @@ hooks/preflight-probe.sh	385	-	5fec93c10df5	refuses
 hooks/preflight-probe.sh	415	-	582556cc6ebc	refuses	
 hooks/preflight-probe.sh	417	-	d96df57aaf31	refuses	
 hooks/preflight-probe.sh	422	-	d6c19434aa7a	refuses	
-hooks/session-poker.sh	714	-	ec573546a458	refuses	
-hooks/session-poker.sh	718	-	2d436b9d3fb4	refuses	
-hooks/session-poker.sh	720	-	01c6d22655b2	refuses	
+hooks/session-poker.sh	714	-	ec573546a458	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	718	-	2d436b9d3fb4	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	720	-	01c6d22655b2	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
 hooks/session-poker.sh	803	-	0d59afca389b	refuses	
 hooks/session-poker.sh	804	-	206aaab59ec1	refuses	
 hooks/session-poker.sh	805	-	3604fd856d70	refuses	
@@ -78,35 +78,35 @@ hooks/session-poker.sh	1185	sched_facts_state	367a1036f468	refuses
 hooks/session-poker.sh	1193	sched_facts_state	4c7bfb26ed05	refuses	
 hooks/session-poker.sh	1200	sched_facts_state	ad6ec9756e13	refuses	
 hooks/session-poker.sh	1201	sched_facts_state	9928ba7bd70c	refuses	
-hooks/session-poker.sh	1736	-	5622bd315bcf	refuses	
-hooks/session-poker.sh	1750	-	1a21427958d3	refuses	
-hooks/session-poker.sh	1755	-	be87d6799d36	refuses	
-hooks/session-poker.sh	1758	-	3ad8f004925f	refuses	
-hooks/session-poker.sh	1768	-	361fc2ed8fdb	refuses	
-payload/scripts/booked.sh	83	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	84	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	85	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	87	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	89	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	90	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	91	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	92	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	93	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	94	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	95	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	96	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	101	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	102	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	104	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	106	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	109	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	110	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	111	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	113	-	2e91f90fc46b	refuses	
-payload/scripts/booked.sh	119	-	b7775c6b88d5	refuses	
-payload/scripts/booked.sh	464	booked_detach	1b489aacbbde	refuses	
-payload/scripts/booked.sh	476	booked_detach	eb042b48aafc	refuses	
-payload/scripts/booked.sh	493	booked_detach	3f65997bb375	refuses	
+hooks/session-poker.sh	1736	-	5622bd315bcf	refuses	difference 12
+hooks/session-poker.sh	1750	-	1a21427958d3	refuses	no-rule the tool's typed arguments refuse it before any rule is asked
+hooks/session-poker.sh	1755	-	be87d6799d36	refuses	cores-kept-back-are-there
+hooks/session-poker.sh	1758	-	3ad8f004925f	refuses	no-rule a failed write is the store's answer and the tool says it
+hooks/session-poker.sh	1768	-	361fc2ed8fdb	refuses	no-rule a failed write is the store's answer and the tool says it
+payload/scripts/booked.sh	83	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	84	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	85	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	87	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	89	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	90	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	91	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	92	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	93	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	94	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	95	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	96	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	101	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	102	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	104	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	106	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	109	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	110	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	111	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	113	-	2e91f90fc46b	refuses	difference 18
+payload/scripts/booked.sh	119	-	b7775c6b88d5	refuses	difference 18
+payload/scripts/booked.sh	464	booked_detach	1b489aacbbde	refuses	difference 19
+payload/scripts/booked.sh	476	booked_detach	eb042b48aafc	refuses	difference 19
+payload/scripts/booked.sh	493	booked_detach	3f65997bb375	refuses	difference 19
 payload/scripts/lib/dispatch.sh	68	dispatch_say	d709ab454a0d	refuses	
 payload/scripts/lib/dispatch.sh	78	dispatch_say	8b63f8458669	refuses	
 payload/scripts/lib/dispatch.sh	125	dispatch_say	676726bc187e	refuses	
@@ -120,7 +120,7 @@ payload/scripts/lib/dispatch.sh	275	dispatch_say	dae0cb0e1207	refuses
 payload/scripts/lib/dispatch.sh	281	dispatch_say	ef7d15de05dd	refuses	
 payload/scripts/lib/fill.sh	266	_fill_rows	011107e294ed	refuses	
 payload/scripts/lib/fill.sh	283	fill_start_free	23984da2dbab	refuses	
-payload/scripts/lib/fill.sh	318	_fill_place_free	c6206ec0c6ca	refuses	
+payload/scripts/lib/fill.sh	318	_fill_place_free	c6206ec0c6ca	refuses	no-writing-agent-without-room
 payload/scripts/lib/gate.sh	170	_gate_held	46aed342c89c	refuses	
 payload/scripts/lib/gate.sh	476	_gate_scan	e7530a90907f	refuses	
 payload/scripts/lib/gate.sh	691	_gate_fits	dc77093dae8a	refuses	
@@ -144,9 +144,9 @@ payload/scripts/lib/gate.sh	1086	gate_ask	c6f547350d1b	refuses
 payload/scripts/lib/gate.sh	1087	gate_ask	ebb314bbab9b	refuses	
 payload/scripts/lib/gate.sh	1089	gate_ask	4f57668ebe9e	refuses	
 payload/scripts/lib/gate.sh	1104	gate_ask	587b098b078a	refuses	
-payload/scripts/lib/gate.sh	1121	gate_ask	4987b6c2f7e2	refuses	
-payload/scripts/lib/gate.sh	1160	gate_ask	62c42294f3a4	refuses	
-payload/scripts/lib/gate.sh	1164	gate_ask	c7e1d9247c78	refuses	
+payload/scripts/lib/gate.sh	1121	gate_ask	4987b6c2f7e2	refuses	no-rule a store that cannot be read while a command is held is an error of the event, which then refuses in its own words
+payload/scripts/lib/gate.sh	1160	gate_ask	62c42294f3a4	refuses	no-heavy-command-without-room
+payload/scripts/lib/gate.sh	1164	gate_ask	c7e1d9247c78	refuses	difference 18
 payload/scripts/lib/gate.sh	1182	gate_end	822a43e9703c	refuses	
 payload/scripts/lib/gate.sh	1188	gate_end	3e6e3eaa224a	refuses	
 payload/scripts/lib/gate.sh	1191	gate_end	a7695d47e9fa	refuses	
@@ -154,24 +154,24 @@ payload/scripts/lib/gate.sh	1193	gate_end	5a2b198047f1	refuses
 payload/scripts/lib/gate.sh	1197	gate_end	63302da71229	refuses	
 payload/scripts/lib/gate.sh	1199	gate_end	63302da71229	refuses	
 payload/scripts/lib/gate.sh	1203	gate_end	5c5ce6615a22	refuses	
-payload/scripts/lib/gate.sh	1252	gate_state	5be81b9c6969	refuses	
-payload/scripts/lib/gate.sh	1338	_gate_room_line	7afea3b78b1e	refuses	
-payload/scripts/lib/gate.sh	1375	gate_room	13945ef95889	refuses	
-payload/scripts/lib/gate.sh	1377	gate_room	a95d3b47fbec	refuses	
+payload/scripts/lib/gate.sh	1252	gate_state	5be81b9c6969	refuses	no-rule it prints what was measured and promised for a report, and refuses nothing
+payload/scripts/lib/gate.sh	1338	_gate_room_line	7afea3b78b1e	refuses	no-writing-agent-without-room
+payload/scripts/lib/gate.sh	1375	gate_room	13945ef95889	refuses	no-rule the compiler holds what a function is given to its types, and the program hands it on itself
+payload/scripts/lib/gate.sh	1377	gate_room	a95d3b47fbec	refuses	no-rule the compiler holds what a function is given to its types, and the program hands it on itself
 payload/scripts/lib/gate.sh	1473	_gate_lease_args	7a70e2fd272b	refuses	
 payload/scripts/lib/gate.sh	1477	_gate_lease_args	462f951d8709	refuses	
 payload/scripts/lib/gate.sh	1481	_gate_lease_args	1af38d9d6124	refuses	
 payload/scripts/lib/gate.sh	1488	gate_landing_open	d68ae33a5990	refuses	
 payload/scripts/lib/gate.sh	1518	gate_landing_close	17888165ee8b	refuses	
-payload/scripts/lib/gate.sh	1537	gate_width_ask	90e3ae38e399	refuses	
-payload/scripts/lib/gate.sh	1551	_gate_width	13d045902f2d	refuses	
+payload/scripts/lib/gate.sh	1537	gate_width_ask	90e3ae38e399	refuses	difference 19
+payload/scripts/lib/gate.sh	1551	_gate_width	13d045902f2d	refuses	difference 19
 payload/scripts/lib/gate.sh	1605	gate_run_times	39390315588a	refuses	
-payload/scripts/lib/resources.sh	372	resources_budget	40f2aa84f1f3	refuses	
-payload/scripts/lib/resources.sh	379	resources_budget	058054dd5281	refuses	
-payload/scripts/lib/resources.sh	392	resources_budget	9c8822512b7f	refuses	
-payload/scripts/lib/suite.sh	61	_bionic_suite_args	0d7ea81b81e0	refuses	
-payload/scripts/lib/suite.sh	65	_bionic_suite_args	99d243a93357	refuses	
-payload/scripts/lib/suite.sh	66	_bionic_suite_args	af87e1ef0134	refuses	
+payload/scripts/lib/resources.sh	372	resources_budget	40f2aa84f1f3	refuses	no-rule the compiler holds what a function is given to its types, and the program hands it on itself
+payload/scripts/lib/resources.sh	379	resources_budget	058054dd5281	refuses	no-rule the compiler holds what a function is given to its types, and the program hands it on itself
+payload/scripts/lib/resources.sh	392	resources_budget	9c8822512b7f	refuses	no-rule the figures it divides by are constants of the program, and none is zero
+payload/scripts/lib/suite.sh	61	_bionic_suite_args	0d7ea81b81e0	refuses	difference 19
+payload/scripts/lib/suite.sh	65	_bionic_suite_args	99d243a93357	refuses	difference 19
+payload/scripts/lib/suite.sh	66	_bionic_suite_args	af87e1ef0134	refuses	difference 19
 payload/scripts/lib/units.sh	2283	_units_width_run	074c8e0f45c8	refuses	
 payload/scripts/lib/units.sh	2293	_units_width_run	f2e92c9f6c96	refuses	
 payload/scripts/lib/units.sh	2294	_units_width_run	5d9d1aeb350d	refuses	
@@ -180,20 +180,20 @@ payload/scripts/lib/units.sh	2300	_units_width_run	45236b682cf6	refuses
 payload/scripts/lib/units.sh	2303	_units_width_run	23af03ea5269	refuses	
 payload/scripts/lib/units.sh	2308	_units_width_run	a564e5fd20bd	refuses	
 payload/scripts/lib/units.sh	2309	_units_width_run	c02a2019cb44	refuses	
-payload/scripts/lib/walls.sh	2438	emit_deny	6d9319bca5ac	refuses	
-payload/scripts/lib/walls.sh	2441	emit_deny	2ddab6e6a294	refuses	
-payload/scripts/lib/walls.sh	2442	emit_deny	fe63110a9a44	refuses	
-payload/scripts/lib/walls.sh	2444	emit_deny	bf937f192e98	refuses	
-payload/scripts/lib/walls.sh	2451	emit_nudge	16475d739468	tells	
-payload/scripts/lib/walls.sh	2464	deny_reason	7bb4958c15c5	refuses	
-payload/scripts/lib/walls.sh	2465	deny_reason	3367a05c8531	refuses	
-payload/scripts/lib/walls.sh	2467	deny_reason	5fb98f12e835	refuses	
-payload/scripts/lib/walls.sh	2469	deny_reason	64474a139b84	refuses	
-payload/scripts/lib/walls.sh	2470	deny_reason	fa5fbc1a0c0a	refuses	
-payload/scripts/lib/walls.sh	3190	wall_background_suite_guard	ae9fc9086b85	refuses	
-payload/scripts/lib/walls.sh	3323	wall_background_suite_guard	275a00dedc2b	refuses	
-payload/scripts/lib/walls.sh	3357	wall_background_suite_guard	6a9c16f38204	refuses	
-payload/scripts/lib/walls.sh	3370	wall_background_suite_guard	4e515063d30a	refuses	
+payload/scripts/lib/walls.sh	2438	emit_deny	6d9319bca5ac	refuses	heavy-command-goes-to-an-agent
+payload/scripts/lib/walls.sh	2441	emit_deny	2ddab6e6a294	refuses	heavy-command-goes-to-an-agent
+payload/scripts/lib/walls.sh	2442	emit_deny	fe63110a9a44	refuses	difference 18
+payload/scripts/lib/walls.sh	2444	emit_deny	bf937f192e98	refuses	heavy-command-goes-to-an-agent
+payload/scripts/lib/walls.sh	2451	emit_nudge	16475d739468	tells	heavy-command-is-more-for-an-agent
+payload/scripts/lib/walls.sh	2464	deny_reason	7bb4958c15c5	refuses	heavy-command-goes-to-an-agent
+payload/scripts/lib/walls.sh	2465	deny_reason	3367a05c8531	refuses	difference 18
+payload/scripts/lib/walls.sh	2467	deny_reason	5fb98f12e835	refuses	heavy-command-goes-to-an-agent
+payload/scripts/lib/walls.sh	2469	deny_reason	64474a139b84	refuses	heavy-command-goes-to-an-agent
+payload/scripts/lib/walls.sh	2470	deny_reason	fa5fbc1a0c0a	refuses	heavy-command-goes-to-an-agent
+payload/scripts/lib/walls.sh	3190	wall_background_suite_guard	ae9fc9086b85	refuses	difference 18
+payload/scripts/lib/walls.sh	3323	wall_background_suite_guard	275a00dedc2b	refuses	heavy-command-runs-in-the-foreground
+payload/scripts/lib/walls.sh	3357	wall_background_suite_guard	6a9c16f38204	refuses	no-full-test-run-by-an-agent
+payload/scripts/lib/walls.sh	3370	wall_background_suite_guard	4e515063d30a	refuses	test-file-runs-through-the-runner
 payload/scripts/readings.sh	5	-	622bb4baea0b	refuses	
 payload/scripts/readings.sh	7	-	d032f2999b58	refuses	
 payload/scripts/readings.sh	38	-	6b1a6f05d5a5	refuses	

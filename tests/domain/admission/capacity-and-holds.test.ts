@@ -1,0 +1,327 @@
+// What the machine has room for, what work is promised of it, and what becomes of a heavy command: for each rule what it speaks on and what
+// it lets pass, and the places of the shell these rules carry. No case reads a file or a clock.
+import "../../preload.ts";
+import { describe, expect, test } from "bun:test";
+import { maskCommand } from "../../../payload/ts/core/mask.ts";
+import { coresForWork, FIGURE_SECONDS, type MachineNow } from "../../../payload/ts/domain/admission/capacity.ts";
+import { heavyCommandsIn, isInTheBackground, type TypedCommand } from "../../../payload/ts/domain/admission/heavy-commands.ts";
+import {
+  coresForACommand, coresForAWritingAgent, coresKeptBackAreThere, heavyCommandGoesToAnAgent, heavyCommandIsHeld, heavyCommandIsMoreForAnAgent, heavyCommandRunsInTheForeground,
+  HOLD_SECONDS, loadRules, loadIsMeasuredAgain, noFullTestRunByAnAgent, noHeavyCommandWithoutRoom, noWritingAgentWithoutRoom, roomOfTheMachine, testFileRunsThroughTheRunner, TRY_AGAIN_SECONDS, writingAgentsThatFit,
+} from "../../../payload/ts/domain/admission/load-rules.ts";
+import { raisedBy } from "../../../payload/ts/domain/admission/promised-cores.ts";
+import { allRules } from "../../../payload/ts/domain/declared.ts";
+import { readCommand } from "../../../payload/ts/domain/shell-command/command-text.ts";
+import { commandsRun } from "../../../payload/ts/domain/shell-command/where.ts";
+import type { MeasuredCost } from "../../../payload/ts/formats/home-store/measured-costs.ts";
+import { wordings } from "../../../payload/ts/messages/rules/admission.ts";
+import { idOf } from "../../formats/samples.ts";
+import { at, faultsIn, placesOf, ruleCases, WRONG_CARRIERS } from "../../support/rule-cases.ts";
+
+const { rule, tried } = ruleCases();
+
+// ---- the machine: 16 cores, of which the settings nobody made leave 13.72 for work
+
+const settings = (sharePercent: number, coresKeptBack: number) => ({ sharePercent, coresKeptBack });
+const used = (cores: number, end = 0) => ({ at: at(end), cores, overSeconds: 2 });
+const machine = (other: Partial<MachineNow> = {}): MachineNow =>
+  ({ cores: 16, settings: null, load: { cores: used(5), memoryUsedPercent: 40 }, memoryWithoutBionic: null, promised: 0, ...other });
+const load = (cores: number | null, memoryUsedPercent: number | null) => ({ load: { cores: cores === null ? null : used(cores), memoryUsedPercent } });
+
+describe("the cores there are for work", () => {
+  for (const [what, cores, set, expected] of [
+    ["92 percent less one core where nothing was set", 16, null, 13.72],
+    ["the share and the cores kept back that were set", 16, settings(50, 2.5), 5.5],
+    ["never less than one core, with every core kept back too", 8, settings(92, 8), 1],
+    ["one core kept back where more is set than the machine has", 8, settings(100, 9), 7],
+    ["92 percent where the share is none from 1 to 100", 10, settings(0, 1), 8.2],
+    ["92 percent where the share is over 100", 10, settings(150, 1), 8.2],
+  ] as const) test(what, () => expect(coresForWork({ cores, settings: set })).toBeCloseTo(expected, 9));
+});
+
+describe("room-of-the-machine", () => {
+  tried.add(roomOfTheMachine.name);
+  const cases: readonly (readonly [string, Partial<MachineNow>, readonly [inUse: number, capacity: number] | null])[] = [
+    ["the cores in use and those there are for work", {}, [5, 13.72]],
+    ["no room where the memory in use is over the share", load(5, 93), [5, 0]],
+    ["room where it is the share itself", load(5, 92), [5, 13.72]],
+    ["no room where what bionic found without its own work is over the share, while some is at work", { memoryWithoutBionic: 95, promised: 1 }, [5, 0]],
+    ["what bionic found then counts for nothing once none is at work", { memoryWithoutBionic: 95 }, [5, 13.72]],
+    ["no room where the memory is over the share and the cores could not be read", load(null, 93), [0, 0]],
+    ["not known where the cores could not be read", load(null, 40), null],
+    ["not known where the memory could not be read", load(5, null), null],
+    ["none where the memory could not be read and every core is in use", load(15, null), [15, 13.72]],
+  ];
+  for (const [what, other, room] of cases) {
+    test(what, () => {
+      const found = roomOfTheMachine.decide(machine(other));
+      expect(found === null ? null : [found.inUse, Number(found.capacity.toFixed(6))] as const).toEqual(room);
+    });
+  }
+});
+
+describe("load-is-measured-again", () => {
+  tried.add(loadIsMeasuredAgain.name);
+  const asked = { askedAt: at(100), now: at(100) };
+  for (const [what, cores, other, expected] of [
+    ["not for another answer on a figure of 30 seconds", used(5, 70), { isShortOfCores: false }, false],
+    ["for another answer on an older one", used(5, 69), { isShortOfCores: false }, true],
+    ["for a want of cores on a figure from before the question", used(5, 100), { isShortOfCores: true }, true],
+    ["for a want of cores on one whose measuring began before the question", used(5, 101), { isShortOfCores: true, now: at(101) }, true],
+    ["not for a want of cores on one that was taken while the caller waited", used(5, 102), { isShortOfCores: true, now: at(102) }, false],
+    ["for a figure from the future, as after the clock was set back", used(5, 101), { isShortOfCores: false }, true],
+    ["where there is no figure", null, { isShortOfCores: false }, true],
+  ] as const) test(what, () => expect(loadIsMeasuredAgain.decide({ ...asked, cores, ...other })).toBe(expected));
+  test("the age a yes may rest on is 30 seconds", () => expect(FIGURE_SECONDS).toBe(30));
+});
+
+// ---- what work is promised
+
+const A = idOf("project", "aaaaaaaa-1");
+const B = idOf("project", "bbbbbbbb-2");
+const cost = (key: string, cores: number | null, project = A): MeasuredCost =>
+  ({ at: at(0), entry: { kind: "command-measured", project, key: maskCommand({ raw: key }), fileVersion: null, seconds: 9, passed: true, inUse: 3, cores } });
+const ofAgent = (plan: string, cores: number): MeasuredCost => ({ at: at(0), entry: { kind: "agent-measured", agent: idOf("agent", "a1"), plan, cores, seconds: 60 } });
+const shown = (inUse: number, factor = 1): MeasuredCost => ({ at: at(0), entry: { kind: "promises-measured", promised: 2, inUse, withoutBionic: 1, factor } });
+
+describe("what the promises are raised by", () => {
+  for (const [what, costs, expected] of [
+    ["nothing where none was measured", [], 1],
+    ["what they showed as, by the one in the middle", [shown(3), shown(4), shown(5)], 1.5],
+    ["the middle between two", [shown(4), shown(5)], 1.75],
+    ["with what they had been raised by already", [shown(3, 2)], 2],
+    ["never less than they are", [shown(1)], 1],
+    ["three times at most", [shown(9)], 3],
+    ["the last sixty alone", [...Array.from({ length: 61 }, () => shown(9)), ...Array.from({ length: 60 }, () => shown(4))], 1.5],
+  ] as const) test(what, () => expect(raisedBy(costs)).toBe(expected));
+});
+
+describe("cores-for-a-command", () => {
+  tried.add(coresForACommand.name);
+  const asks = (key: string, kind: "test-run" | "check" | "browser" = "test-run", whole = false) => ({ key: maskCommand({ raw: key }), kind, whole });
+  const cases: readonly (readonly [string, readonly MeasuredCost[], ReturnType<typeof asks>, number, Partial<MachineNow>?])[] = [
+    ["what it took the last time", [cost("a", 2)], asks("a"), 2],
+    ["the most of two", [cost("a", 2), cost("a", 7)], asks("a"), 7],
+    ["of three no more than twice the one in the middle", [cost("a", 2), cost("a", 3), cost("a", 7)], asks("a"), 3],
+    ["of three the most where it is twice the middle one", [cost("a", 2), cost("a", 3), cost("a", 6)], asks("a"), 6],
+    ["the last three alone", [cost("a", 9), cost("a", 2), cost("a", 2), cost("a", 2)], asks("a"), 2],
+    ["raised as all promises are", [cost("a", 2), shown(4)], asks("a"), 3],
+    ["what this project measured before what another did", [cost("a", 2), cost("a", 5, B)], asks("a"), 2],
+    ["what another project measured where this one did not", [cost("a", 5, B)], asks("a"), 5],
+    ["the cost of one test run where nobody measured it", [cost("b", 9)], asks("a"), 1.61],
+    ["the cost of one test run where its run could not be measured", [cost("a", null)], asks("a"), 1.61],
+    ["the cost of one test run for a check nobody measured", [], asks("a", "check"), 1.61],
+    ["the whole cores that are free for other heavy work nobody measured", [], asks("a", "browser"), 8],
+    ["less what is promised to others", [], asks("a", "browser"), 5, { promised: 3 }],
+    ["one core where none is free", [], asks("a", "browser"), 1, load(14, 40)],
+    ["one core where nobody knows what is free", [], asks("a", "browser"), 1, load(null, 40)],
+    ["what it took where other heavy work was measured", [cost("a", 4)], asks("a", "browser"), 4],
+    ["all the cores there are for work, for a run of every test", [cost("a", 2)], asks("a", "test-run", true), 13.72],
+  ];
+  for (const [what, costs, command, expected, other] of cases) test(what, () => expect(coresForACommand.decide({ costs, project: A, command, machine: machine(other) })).toBeCloseTo(expected, 9));
+});
+
+describe("cores-for-a-writing-agent", () => {
+  tried.add(coresForAWritingAgent.name);
+  const PLAN = "/p/docs/plans/e/w.plan.md";
+  for (const [what, costs, expected] of [
+    ["the middle of what this plan's agents took", [ofAgent(PLAN, 1), ofAgent(PLAN, 4), ofAgent(PLAN, 2), ofAgent("/p/docs/plans/e/v.plan.md", 9)], 2],
+    ["the middle between two of them", [ofAgent(PLAN, 1), ofAgent(PLAN, 2)], 1.5],
+    ["the middle of the other plans of these documents where it has none", [ofAgent("/p/docs/plans/v.plan.md", 3), ofAgent("/q/docs/plans/v.plan.md", 9)], 3],
+    ["the middle of what each command takes where no agent was measured", [cost("a", 2), cost("b", 4), cost("c", 9), ofAgent(PLAN, 0)], 4],
+    ["the cost of one test run where nothing was", [ofAgent("/q/docs/plans/v.plan.md", 9)], 1.61],
+    ["that cost raised as all promises are", [shown(4)], 2.42],
+  ] as const) test(what, () => expect(coresForAWritingAgent.decide({ costs, plan: PLAN })).toBe(expected));
+});
+
+// ---- one more writing agent
+
+const writers = (other: Partial<Parameters<typeof writingAgentsThatFit.decide>[0]> = {}) => ({ machine: machine(), needs: 2, testsWaited: 0, testsRan: 0, atWork: ["w-T1"], ...other });
+describe("writing-agents-that-fit", () => {
+  tried.add(writingAgentsThatFit.name);
+  const cases: readonly (readonly [string, ReturnType<typeof writers>, number])[] = [
+    ["as many as the free cores hold", writers(), 4],
+    ["less what is promised to work that may not show yet", writers({ machine: machine({ promised: 3 }) }), 2],
+    ["one where the free cores are just what it needs", writers({ needs: 8.72 }), 1],
+    ["none where the memory in use is over the share", writers({ machine: machine(load(5, 93)) }), 0],
+    ["none while the tests in line have waited longer than those at work have run", writers({ testsWaited: 10, testsRan: 9 }), 0],
+    ["as many as fit where both are as long", writers({ testsWaited: 9, testsRan: 9 }), 4],
+    ["one where the cores could not be read and nothing is let in", writers({ machine: machine(load(null, 40)) }), 1],
+    ["none where they could not be read and something is", writers({ machine: machine({ ...load(null, 40), promised: 1 }) }), 0],
+    ["one where the memory could not be read and nothing is let in", writers({ machine: machine(load(5, null)) }), 1],
+    ["none where it could not be read and the cores are in use", writers({ machine: machine(load(13, null)) }), 0],
+    ["none where it could not be read and something is let in", writers({ machine: machine({ ...load(5, null), promised: 1 }) }), 0],
+    ["one where the machine is full and no writing agent is at work", writers({ machine: machine(load(16, 40)), atWork: [] }), 1],
+  ];
+  for (const [what, asked, expected] of cases) test(what, () => expect(writingAgentsThatFit.decide(asked)).toBe(expected));
+});
+
+const full = { needs: 2, free: 0.72, inUse: 13, cores: 16, keptBack: 2.28, promised: 0, memory: 40, share: 92, waited: 0, ran: 0, atWork: ["w-T1"] };
+rule(noWritingAgentWithoutRoom, wordings["no-writing-agent-without-room"],
+  [
+    ["an agent for which there are too few cores", writers({ machine: machine(load(13, 40)) }), { why: "cores", ...full }, ["13 of 16 cores", "0.72", "2.28 kept back", "w-T1"]],
+    ["one while the memory is over the share", writers({ machine: machine(load(5, 95)) }), { why: "memory", ...full, free: 8.72, inUse: 5, memory: 95 }, ["95%", "92%"]],
+    ["one while the tests wait longer than they run", writers({ testsWaited: 40, testsRan: 7 }), { why: "tests-wait", ...full, free: 8.72, inUse: 5, waited: 40, ran: 7 }, ["40 seconds", "7"]],
+    ["one where the machine could not be measured", writers({ machine: machine({ ...load(null, null), promised: 1 }) }), { why: "not-measured", ...full, free: 0, inUse: 0, memory: 0, promised: 1 }, ["could not be measured"]],
+  ],
+  [
+    ["an agent that fits", writers()],
+    ["the one writing agent of a run on a full machine", writers({ machine: machine(load(16, 95)), atWork: [] })],
+  ]);
+
+// ---- a heavy command held for room
+
+const held = { admitted: null, refusedUntil: null, heldSeconds: 0, holdSeconds: HOLD_SECONDS, now: at(0) };
+const REQUEST = idOf("slot-request", "00000000-0000-4000-8000-000000000001");
+describe("heavy-command-is-held", () => {
+  tried.add(heavyCommandIsHeld.name);
+  test("the hold is 20 seconds", () => expect(HOLD_SECONDS).toBe(20));
+  test("one that is let in goes on", () => expect(heavyCommandIsHeld.decide({ ...held, admitted: REQUEST })).toEqual({ answer: "admitted", request: REQUEST }));
+  test("one that is let in as its hold ends goes on", () => expect(heavyCommandIsHeld.decide({ ...held, admitted: REQUEST, heldSeconds: 20 })).toEqual({ answer: "admitted", request: REQUEST }));
+  test("one without room waits while its hold lasts", () => expect(heavyCommandIsHeld.decide({ ...held, heldSeconds: 19 })).toEqual({ answer: "wait" }));
+  test("one without room is refused when its hold ends, with the time to try again", () =>
+    expect(heavyCommandIsHeld.decide({ ...held, heldSeconds: 20, now: at(20) })).toEqual({ answer: "no-room", tryAgainAt: at(20 + TRY_AGAIN_SECONDS) }));
+  test("the hold is as long as the setting says", () => expect(heavyCommandIsHeld.decide({ ...held, heldSeconds: 3, holdSeconds: 3 })).toMatchObject({ answer: "no-room" }));
+  test("one before the time an earlier refusal named is refused at once, with that time", () =>
+    expect(heavyCommandIsHeld.decide({ ...held, admitted: REQUEST, refusedUntil: at(50), now: at(49) })).toEqual({ answer: "no-room", tryAgainAt: at(50) }));
+  test("one at that time is held anew", () => expect(heavyCommandIsHeld.decide({ ...held, refusedUntil: at(50), now: at(50) })).toEqual({ answer: "wait" }));
+});
+rule(noHeavyCommandWithoutRoom, wordings["no-heavy-command-without-room"],
+  [
+    ["a command whose hold ended", { ...held, heldSeconds: 20 }, { tryAgainAt: at(TRY_AGAIN_SECONDS) }, ["no room", at(TRY_AGAIN_SECONDS)]],
+    ["one before the time that was named", { ...held, refusedUntil: at(50) }, { tryAgainAt: at(50) }, ["no room", at(50)]],
+  ],
+  [["one that is let in", { ...held, admitted: REQUEST }], ["one that waits", held]]);
+
+// ---- what a typed command is
+
+const NONE = { "test-command": null, "heavy-commands": null };
+const typed = (raw: string, other: Partial<Omit<TypedCommand, "run">> = {}): TypedCommand =>
+  ({ run: commandsRun(readCommand({ raw }), { folder: "/w", variables: {} }), declared: NONE, background: false, timeLimitMs: null, ...other });
+
+describe("the heavy commands of a text", () => {
+  for (const [raw, expected, declared = NONE] of [
+    ["bash tests/a.test.sh && ls", [{ key: "a.test.sh", kind: "test-run", whole: false }]],
+    ["bash tests/run.sh --only a.test.sh", [{ key: "bash tests/run.sh --only a.test.sh", kind: "test-run", whole: false }]],
+    ["tests/run.sh --jobs 4", [{ key: "tests/run.sh --jobs 4", kind: "test-run", whole: true }]],
+    ["npm test", [{ key: "npm test", kind: "test-run", whole: false }]],
+    ["CI=1 npm test", [{ key: "npm test", kind: "test-run", whole: true }], { ...NONE, "test-command": "npm  test" }],
+    ["npm test -- a", [{ key: "npm test -- a", kind: "test-run", whole: false }], { ...NONE, "test-command": "npm test" }],
+    ["cd x; npx playwright test", [{ key: "playwright test", kind: "browser", whole: false }]],
+    ["for f in *; do bash \"$f\"; done", [{ key: "bash ?", kind: "perhaps-test-run", whole: false }]],
+    [`eslint ${"src/a ".repeat(20)}`, [{ key: `eslint ${"src/a ".repeat(20)}`.slice(0, 60), kind: "check", whole: false }]],
+    ["npm install && git status && make build", []],
+  ] as const) test(raw.slice(0, 60), () => expect(heavyCommandsIn(typed(raw, { declared })).map(({ key, ...rest }) => ({ key: String(key), ...rest }))).toEqual([...expected]));
+});
+
+describe("whether a command works on in the background", () => {
+  for (const [raw, expected] of [
+    ["npm test", false], ["npm test &", true], ["npm test & wait", false], ["npm test & wait $!", true], ["npm test & false && wait", true], ["(npm test) & ls", true], ["(npm test &); wait", true], ["(npm test & wait)", false],
+    ["nohup npm test", true], ["setsid npm test", true], ["sleep 9 & npm test", true], ["sleep 9 & npm test; wait", false], ["npm test & wait &", true], ["npm test & wait | cat", true], ["bash -c 'npm test &'", true],
+  ] as const) test(raw, () => expect(isInTheBackground(typed(raw))).toBe(expected));
+  test("a secret in a command is no part of what it is known by", () =>
+    expect(heavyCommandsIn(typed("npm test -- --token hunter2 --api-key=abcdefgh")).map(({ key }) => String(key))).toEqual(["npm test -- --token [masked] --api-key=[masked]"]));
+  test("where the call says so", () => expect(isInTheBackground(typed("npm test", { background: true }))).toBe(true));
+});
+
+// ---- heavy work goes to an agent
+
+const SETTINGS = { "farm-out-mode": null, "farm-out-short-ms": null } as const;
+const onTheMainThread = (raw: string, other: Partial<Omit<TypedCommand, "run">> = {}, more: object = {}) =>
+  ({ typed: typed(raw, other), byAgent: false, settings: SETTINGS, namedByATool: false, toldBefore: [] as readonly string[], ...more });
+rule(heavyCommandGoesToAnAgent, wordings["heavy-command-goes-to-an-agent"],
+  [
+    ["a test run on the orchestrator's thread", onTheMainThread("npm test"), { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false }, ["a test run", "test-runner", "120000"]],
+    ["an install", onTheMainThread("npm install"), { kinds: ["install"], role: "implementor", shortMs: 120_000, inTheBackground: false }, ["an install", "implementor"]],
+    ["two of them in one line", onTheMainThread("npm install && npm test"), { kinds: ["install", "test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false }, ["an install and a test run"]],
+    ["one with a longer limit than a short one has", onTheMainThread("npm test", { timeLimitMs: 120_001 }), { kinds: ["test-run"], role: "test-runner", shortMs: 120_000, inTheBackground: false }, []],
+    ["a short one the shell sends to the background, where its limit ends nothing", onTheMainThread("npm install &", { timeLimitMs: 60_000 }), { kinds: ["install"], role: "implementor", shortMs: 120_000, inTheBackground: true }, ["foreground"]],
+    ["each of them where no call is short", onTheMainThread("npm test", { timeLimitMs: 1 }, { settings: { ...SETTINGS, "farm-out-short-ms": 0 } }), { kinds: ["test-run"], role: "test-runner", shortMs: 0, inTheBackground: false }, ["test-runner"]],
+  ],
+  [
+    ["a command of no such kind", onTheMainThread("git status")],
+    ["an agent's", onTheMainThread("npm test", {}, { byAgent: true })],
+    ["a short one", onTheMainThread("npm test", { timeLimitMs: 120_000 })],
+    ["the command a tool named", onTheMainThread("npm test", {}, { namedByATool: true })],
+    ["one where the project only wants it said", onTheMainThread("npm test", {}, { settings: { ...SETTINGS, "farm-out-mode": "advisory" } })],
+    ["one where the project wants nothing of it", onTheMainThread("npm test", {}, { settings: { ...SETTINGS, "farm-out-mode": "off" } })],
+  ]);
+test("a wording for a project where no call is short names no limit", () =>
+  expect(wordings["heavy-command-goes-to-an-agent"]({ kinds: ["build"], role: "implementor", shortMs: 0, inTheBackground: false })).not.toContain("milliseconds"));
+
+const ADVISORY = { settings: { ...SETTINGS, "farm-out-mode": "advisory" } } as const;
+rule(heavyCommandIsMoreForAnAgent, wordings["heavy-command-is-more-for-an-agent"],
+  [
+    ["a test run where the project only wants it said", onTheMainThread("npm test", {}, ADVISORY), { what: ["test-run"], role: "test-runner", once: false }, ["a test run", "test-runner"]],
+    ["a clone", onTheMainThread("git clone bare"), { what: ["git clone"], role: "implementor", once: true }, ["git clone", "once"]],
+    ["a container", onTheMainThread("docker pull x"), { what: ["docker run"], role: "implementor", once: true }, ["docker run"]],
+  ],
+  [
+    ["a clone in a session that was told of one", onTheMainThread("git clone bare", {}, { toldBefore: ["git clone"] })],
+    ["a test run that is refused", onTheMainThread("npm test")],
+    ["an agent's", onTheMainThread("git clone bare", {}, { byAgent: true })],
+    ["one where the project wants nothing of it", onTheMainThread("git clone bare", {}, { settings: { ...SETTINGS, "farm-out-mode": "off" } })],
+    ["a short one", onTheMainThread("npm test", { timeLimitMs: 5 }, ADVISORY)],
+    ["another command of the same programs", onTheMainThread("git status; docker ps")],
+  ]);
+
+rule(heavyCommandRunsInTheForeground, wordings["heavy-command-runs-in-the-foreground"],
+  [
+    ["an agent's test run", { typed: typed("npm test", { background: true }), byAgent: true }, { kinds: ["test-run"] }, ["foreground", "a test run"]],
+    ["the orchestrator's", { typed: typed("npm test &"), byAgent: false }, { kinds: ["test-run"] }, ["foreground"]],
+    ["other heavy work of an agent's", { typed: typed("tsc -p . &"), byAgent: true }, { kinds: ["check"] }, ["a check"]],
+  ],
+  [
+    ["a test run in the foreground", { typed: typed("npm test"), byAgent: true }],
+    ["a server the orchestrator starts", { typed: typed("next dev", { background: true }), byAgent: false }],
+    ["light work", { typed: typed("npm install", { background: true }), byAgent: true }],
+  ]);
+
+const ofAnAgent = (raw: string, other: object = {}) => ({ typed: typed(raw), byAgent: true, hasRunner: true, ...other });
+rule(noFullTestRunByAnAgent, wordings["no-full-test-run-by-an-agent"],
+  [["the runner with no file named", ofAnAgent("bash tests/run.sh"), { runner: "tests/run.sh" }, ["tests/run.sh --only"]]],
+  [
+    ["the runner with a file", ofAnAgent("tests/run.sh --only a.test.sh")],
+    ["the orchestrator's", ofAnAgent("tests/run.sh", { byAgent: false })],
+    ["the whole test command of a project without such a runner", { typed: typed("npm test", { declared: { ...NONE, "test-command": "npm test" } }), byAgent: true, hasRunner: false }],
+  ]);
+rule(testFileRunsThroughTheRunner, wordings["test-file-runs-through-the-runner"],
+  [["test files run by themselves", ofAnAgent("bash tests/a.test.sh; tests/b.test.sh"), { files: ["a.test.sh", "b.test.sh"] }, ["tests/run.sh --only a.test.sh b.test.sh"]]],
+  [
+    ["one where the project has no such runner", ofAnAgent("bash tests/a.test.sh", { hasRunner: false })],
+    ["the orchestrator's", ofAnAgent("bash tests/a.test.sh", { byAgent: false })],
+    ["one through the runner", ofAnAgent("tests/run.sh --only a.test.sh")],
+  ]);
+
+rule(coresKeptBackAreThere, wordings["cores-kept-back-are-there"],
+  [["more cores than the machine has", { keptBack: 9, cores: 8 }, { keptBack: 9, cores: 8 }, ["8 cores", "9"]]],
+  [["all of them", { keptBack: 8, cores: 8 }], ["a part of one", { keptBack: 0.5, cores: 8 }], ["where none is said", { keptBack: null, cores: 8 }]]);
+
+// ---- all of them
+
+test("the principal opens the refusal of heavy work on the orchestrator's thread, and no other: what the others miss is no one's leave", () =>
+  expect(loadRules.flatMap((one) => (one.says === "refuse" && one.override === "allowed" ? [one.name] : []))).toEqual(["heavy-command-goes-to-an-agent"]));
+test("every rule of this part has its cases", () => expect(loadRules.map(({ name }) => String(name)).filter((name) => !tried.has(name))).toEqual([]));
+
+describe("the places of the shell", () => {
+  /** What falls to capacity, the load and heavy commands, by file and line. The others of the list are those of the tasks' starts and of the slots. */
+  const OWN: Readonly<Record<string, readonly number[]>> = {
+    "hooks/session-poker.sh": [714, 718, 720, 1736, 1750, 1755, 1758, 1768],
+    "payload/scripts/lib/fill.sh": [318],
+    "payload/scripts/lib/resources.sh": [372, 379, 392],
+    "payload/scripts/lib/suite.sh": [61, 65, 66],
+    "payload/scripts/lib/walls.sh": [2438, 2441, 2442, 2444, 2451, 2464, 2465, 2467, 2469, 2470, 3190, 3323, 3357, 3370],
+    "payload/scripts/lib/gate.sh": [1121, 1160, 1164, 1252, 1338, 1375, 1377, 1537, 1551],
+  };
+  const all = placesOf("admission");
+  const own = all.filter(({ file, line }) => file === "payload/scripts/booked.sh" || OWN[file]?.includes(line) === true);
+  test("each of this part has what carries it", () => {
+    expect(own.length).toBe(Object.values(OWN).flat().length + 24);
+    expect(faultsIn(own, allRules)).toEqual([]);
+  });
+  test("one that is carried by nothing, or by what is no rule, would be told", () => {
+    const [place] = own;
+    if (place === undefined) throw new Error("the list has no place");
+    for (const carriedBy of WRONG_CARRIERS) expect(faultsIn([{ ...place, carriedBy }], allRules)).toHaveLength(1);
+  });
+});

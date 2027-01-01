@@ -1,0 +1,209 @@
+// The rules on what the machine has room for, what work is promised of it, and heavy commands: which are an agent's to run, how they are
+// run, and how long one is held for room. Each refusal is a rule of its own, so that what stands in the way is said by name.
+import { chooses, refuses, tells } from "../../core/rule.ts";
+import { secondsOf, type Timestamp, timestampAt } from "../../core/time.ts";
+import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
+import type { Role } from "../agents/types.ts";
+import { kindsIn, weightOf } from "../shell-command/kinds.ts";
+import type { CommandKind } from "../shell-command/types.ts";
+import { canKeepBack, coresForWork, freeCores, type FigureAsked, isFigureStale, type MachineNow, roomNow, shareOf, type WritersAsked, writersThatFit, type WritersFit } from "./capacity.ts";
+import { fetchesIn, hasFullRun, heavyCommandsIn, isInTheBackground, testFilesIn, type TypedCommand } from "./heavy-commands.ts";
+import { type CommandToPromise, coresOfCommand, coresOfWritingAgent } from "./promised-cores.ts";
+import type { HeavyCommandAnswer, SlotRequest } from "./types.ts";
+
+// ---- what is chosen
+
+export const roomOfTheMachine = chooses({
+  name: "room-of-the-machine",
+  decides: "Work may use the cores the principal's share of the machine holds, less those kept back, and never less than one; none while the memory in use is over the share.",
+  appliesTo: "tool",
+  decide: (now: MachineNow) => roomNow(now),
+});
+export const loadIsMeasuredAgain = chooses({
+  name: "load-is-measured-again",
+  decides: "An answer on room may rest on a figure of the last 30 seconds, but before a no for want of cores they are measured while the caller waits, once for a call.",
+  appliesTo: "tool",
+  decide: (asked: FigureAsked) => isFigureStale(asked),
+});
+export const coresForACommand = chooses({
+  name: "cores-for-a-command",
+  decides: "A heavy command is promised the cores it took the last times, raised by what earlier promises turned out to be; one nobody measured is promised those of a test run, or all that are free.",
+  appliesTo: "shell-command",
+  decide: (command: CommandToPromise) => coresOfCommand(command),
+});
+export const coresForAWritingAgent = chooses({
+  name: "cores-for-a-writing-agent",
+  decides: "An agent that writes is promised what the agents of its plan took, and before any was measured those of the plans beside it, or a command of the project.",
+  appliesTo: "agent-start",
+  decide: (agent: Parameters<typeof coresOfWritingAgent>[0]) => coresOfWritingAgent(agent),
+});
+
+// ---- one more writing agent
+
+interface WritersAtWork extends WritersAsked {
+  /** The agents of the run that write and are at work, by their names. */
+  readonly atWork: readonly string[];
+}
+export const writingAgentsThatFit = chooses({
+  name: "writing-agents-that-fit",
+  decides: "As many more agents that write may start as the free cores hold, and one where none is at work, or a busy machine would stop the run.",
+  appliesTo: "tool",
+  decide: ({ atWork, ...asked }: WritersAtWork): number => Math.max(atWork.length === 0 ? 1 : 0, writersThatFit(asked).count),
+});
+type NoRoomForAWriter = {
+  readonly why: NonNullable<WritersFit["why"]>;
+  readonly needs: number; readonly free: number; readonly inUse: number; readonly cores: number; readonly keptBack: number; readonly promised: number;
+  readonly memory: number; readonly share: number; readonly waited: number; readonly ran: number; readonly atWork: readonly string[];
+};
+export const noWritingAgentWithoutRoom = refuses({
+  name: "no-writing-agent-without-room",
+  decides: "No agent that writes is started where the machine has no room for one more, but where none is at work.",
+  // What is missing is room and no one's leave, and it comes back by itself.
+  appliesTo: "agent-start", override: "never", measuredAfresh: ["why", "needs", "free", "inUse", "promised", "memory", "waited", "ran", "atWork"],
+  decide: ({ atWork, ...asked }: WritersAtWork): NoRoomForAWriter | null => {
+    const { why } = writersThatFit(asked);
+    if (atWork.length === 0 || why === null) return null;
+    const { machine: now, needs, testsWaited: waited, testsRan: ran } = asked;
+    const { cores, load, promised } = now;
+    return {
+      why, needs, free: freeCores(now) ?? 0, inUse: load.cores?.cores ?? 0, cores, keptBack: Number((cores - coresForWork(now)).toFixed(6)), promised, memory: load.memoryUsedPercent ?? 0, share: shareOf(now), waited, ran, atWork,
+    };
+  },
+});
+
+// ---- a heavy command held for room
+
+/** How long an answer is held for room. Nothing shows while it lasts, and every later call of the same message waits behind it. */
+export const HOLD_SECONDS = 20;
+/** How long after a refusal the next try is worth its wait. By then a measuring has seen what was let in meanwhile. */
+export const TRY_AGAIN_SECONDS = 60;
+
+interface HeldCommand {
+  /** Its request, once admission control has let it in. */
+  readonly admitted: SlotRequest["request"] | null;
+  /** The time the last refusal of this session for want of room named. Null where there was none, and after a hold that ended in room. */
+  readonly refusedUntil: Timestamp | null;
+  readonly heldSeconds: number;
+  /** The setting of how long it may be held. */
+  readonly holdSeconds: number;
+  readonly now: Timestamp;
+}
+/** Before the time a refusal named, the next command is not held again: the waits of one message would add up. */
+function answerOf({ admitted, refusedUntil, heldSeconds, holdSeconds, now }: HeldCommand): HeavyCommandAnswer {
+  if (refusedUntil !== null && now < refusedUntil) return { answer: "no-room", tryAgainAt: refusedUntil };
+  if (admitted !== null) return { answer: "admitted", request: admitted };
+  if (heldSeconds < holdSeconds) return { answer: "wait" };
+  const next = timestampAt(secondsOf(now) + TRY_AGAIN_SECONDS);
+  return { answer: "no-room", tryAgainAt: next.ok ? next.value : now };
+}
+export const heavyCommandIsHeld = chooses({
+  name: "heavy-command-is-held",
+  decides: "A heavy command waits for room as long as the setting lets it, 20 seconds, and goes on as it was typed once it is let in.",
+  appliesTo: "shell-command",
+  decide: answerOf,
+});
+type TryAgain = { readonly tryAgainAt: string };
+export const noHeavyCommandWithoutRoom = refuses({
+  name: "no-heavy-command-without-room",
+  decides: "A heavy command that found no room while it was held is refused with the time to try again, and so is at once every heavy command of its session before that time.",
+  appliesTo: "shell-command", override: "never", measuredAfresh: ["tryAgainAt"],
+  decide: (held: HeldCommand): TryAgain | null => {
+    const answer = answerOf(held);
+    return answer.answer === "no-room" ? { tryAgainAt: answer.tryAgainAt } : null;
+  },
+});
+
+// ---- who runs a heavy command, and how
+
+interface FromAThread {
+  readonly typed: TypedCommand;
+  readonly byAgent: boolean;
+}
+interface OnTheMainThread extends FromAThread {
+  readonly settings: Pick<ConfigurationValues, "farm-out-mode" | "farm-out-short-ms">;
+  /** It is, to the letter, the command a tool of bionic's gave the orchestrator to type. */
+  readonly namedByATool: boolean;
+  /** What the session was told once, of this rule. */
+  readonly toldBefore: readonly string[];
+}
+/** A call that ends within so many milliseconds may stay on the orchestrator's thread, where the configuration says nothing else. */
+const SHORT_MS = 120_000;
+const roleFor = (kinds: readonly CommandKind[]): Role => (kinds.includes("test-run") ? "test-runner" : "implementor");
+
+type ForAnAgent = { readonly kinds: readonly CommandKind[]; readonly role: Role; readonly shortMs: number; readonly inTheBackground: boolean };
+/** The work of a text that would keep the orchestrator from hearing its agents. What is perhaps a test is none of it. */
+function forAnAgent({ typed, byAgent, settings, namedByATool }: OnTheMainThread): ForAnAgent | null {
+  const kinds = [...new Set(kindsIn(typed.run, typed.declared).map(({ kind }) => kind))].filter((kind) => weightOf(kind) !== "perhaps-heavy");
+  if (byAgent || namedByATool || settings["farm-out-mode"] === "off" || kinds.length === 0) return null;
+  const shortMs = settings["farm-out-short-ms"] ?? SHORT_MS;
+  // The harness ends the shell at the call's limit, and not what the shell sent to the background.
+  const inTheBackground = isInTheBackground({ ...typed, background: false });
+  const isShort = typed.timeLimitMs !== null && typed.timeLimitMs > 0 && typed.timeLimitMs <= shortMs;
+  return isShort && !inTheBackground ? null : { kinds, role: roleFor(kinds), shortMs, inTheBackground };
+}
+export const heavyCommandGoesToAnAgent = refuses({
+  name: "heavy-command-goes-to-an-agent",
+  decides: "A test run, an install, a build or other heavy work is not run on the orchestrator's thread unless its call is short or a tool named it: an agent runs it.",
+  appliesTo: "shell-command", override: "allowed", measuredAfresh: [],
+  decide: (one: OnTheMainThread): ForAnAgent | null => (one.settings["farm-out-mode"] === "advisory" ? null : forAnAgent(one)),
+});
+type MoreForAnAgent = { readonly what: readonly string[]; readonly role: Role; readonly once: boolean };
+export const heavyCommandIsMoreForAnAgent = tells({
+  name: "heavy-command-is-more-for-an-agent",
+  decides: "Where the project only wants it said, the orchestrator is told that heavy work is more for an agent; and it is told once a session of a clone and once of a container.",
+  appliesTo: "shell-command",
+  decide: (one: OnTheMainThread): MoreForAnAgent | null => {
+    const { typed, byAgent, settings, toldBefore } = one;
+    const heavy = settings["farm-out-mode"] === "advisory" ? forAnAgent(one) : null;
+    if (heavy !== null) return { what: heavy.kinds, role: heavy.role, once: false };
+    const fetches = byAgent || settings["farm-out-mode"] === "off" ? [] : fetchesIn(typed).filter((name) => !toldBefore.includes(name));
+    return fetches.length === 0 ? null : { what: fetches, role: "implementor", once: true };
+  },
+});
+
+export const heavyCommandRunsInTheForeground = refuses({
+  name: "heavy-command-runs-in-the-foreground",
+  decides: "A test run is not sent to the background, and no heavy command of an agent's is: how it ended would be told to nobody, and it would be evidence of nothing.",
+  appliesTo: "shell-command", override: "never", measuredAfresh: [],
+  decide: ({ typed, byAgent }: FromAThread): { readonly kinds: readonly CommandKind[] } | null => {
+    const kinds = [...new Set(heavyCommandsIn(typed).map(({ kind }) => kind))].filter((kind) => kind === "test-run" || (byAgent && weightOf(kind) === "heavy"));
+    return kinds.length > 0 && isInTheBackground(typed) ? { kinds } : null;
+  },
+});
+
+const RUNNER = "tests/run.sh";
+interface WithARunner extends FromAThread {
+  /** The worktree it runs in has `tests/run.sh`, and that takes the files to run behind `--only`. */
+  readonly hasRunner: boolean;
+}
+export const noFullTestRunByAnAgent = refuses({
+  name: "no-full-test-run-by-an-agent",
+  decides: "No agent runs every test of a project whose runner takes single files: it shows its change by the files that cover it.",
+  appliesTo: "shell-command", override: "never", measuredAfresh: [],
+  decide: ({ typed, byAgent, hasRunner }: WithARunner): { readonly runner: string } | null => (byAgent && hasRunner && hasFullRun(typed) ? { runner: RUNNER } : null),
+});
+export const testFileRunsThroughTheRunner = refuses({
+  name: "test-file-runs-through-the-runner",
+  decides: "An agent runs a file of tests through the project's runner where there is one, for that gives the tests the surroundings they are written for.",
+  appliesTo: "shell-command", override: "never", measuredAfresh: [],
+  decide: ({ typed, byAgent, hasRunner }: WithARunner): { readonly files: readonly string[] } | null => {
+    const files = byAgent && hasRunner ? testFilesIn(typed) : [];
+    return files.length === 0 ? null : { files };
+  },
+});
+
+// ---- the settings of the machine
+
+export const coresKeptBackAreThere = refuses({
+  name: "cores-kept-back-are-there",
+  decides: "The principal can keep back no more cores than the machine has.",
+  appliesTo: "tool", override: "never", measuredAfresh: [],
+  /** `keptBack` is what the call asks for. Null where it leaves the setting as it is. */
+  decide: ({ keptBack, cores }: { readonly keptBack: number | null; readonly cores: number }): { readonly keptBack: number; readonly cores: number } | null =>
+    (keptBack === null || canKeepBack(keptBack, cores) ? null : { keptBack, cores }),
+});
+
+export const loadRules = [
+  roomOfTheMachine, loadIsMeasuredAgain, coresForACommand, coresForAWritingAgent, writingAgentsThatFit, noWritingAgentWithoutRoom, heavyCommandIsHeld, noHeavyCommandWithoutRoom,
+  heavyCommandGoesToAnAgent, heavyCommandIsMoreForAnAgent, heavyCommandRunsInTheForeground, noFullTestRunByAnAgent, testFileRunsThroughTheRunner, coresKeptBackAreThere,
+] as const;
