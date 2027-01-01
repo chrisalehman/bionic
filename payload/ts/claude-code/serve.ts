@@ -2,17 +2,15 @@
 // and whatever of what it needs is missing. A core that ended would leave Claude with no reason for a blocked call, and Claude Code
 // with a failed start that it does not try again for a while. So this one goes on, and answers with the one sentence that says what is wrong.
 import { failed, type Result, succeeded } from "../core/result.ts";
-import { BIONIC_VERSION } from "../core/version.ts";
+import { BIONIC_VERSION, isAtLeast, OLDEST_CLAUDE_CODE } from "../core/version.ts";
 import { undecided } from "../events/outcome.ts";
 import { EVENT_NAMES, isEventName } from "../events/table.ts";
 import { type CannotRun, wordingOfCannotRun } from "../messages/cannot-run.ts";
-import { checkBun, isAtLeast, unloaded } from "../system/bun.ts";
+import { checkBun, unloaded } from "../system/bun.ts";
 import { clock } from "../system/clock.ts";
 import { writeAnswer } from "./answers.ts";
 import { type Answer, type IncomingCall, type Offered, serve, type Service } from "./protocol.ts";
 
-/** The first version that blocks a call where a listed event that fails closed gets no answer of a tool server's. */
-const OLDEST_CLAUDE_CODE = "2.1.328";
 /** What is sent as a version may be any text, and only one in this form is compared or repeated. */
 const VERSION = /^\d{1,9}(?:\.\d{1,9}){2}(?:[-+][\w.+-]{1,40})?$/;
 

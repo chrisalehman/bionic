@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SERVER } from "../../payload/ts/claude-code/events-in.ts";
-import { isAtLeast, OLDEST_BUN } from "../../payload/ts/system/bun.ts";
+import { isAtLeast, OLDEST_BUN } from "../../payload/ts/core/version.ts";
 import { reported } from "../support/listed-event.ts";
 import { modeOf } from "../support/mode-of.ts";
 import { instead, planted, session, SHIPPED, world } from "./planted.ts";
@@ -47,7 +47,7 @@ describe("NEEDS", () => {
   });
 
   test("a Bun too old is told of before a Claude Code too old, since nothing can be said of the rest until it is mended", async () => {
-    await using claude = session(planted({ "ts/system/bun.ts": instead(`OLDEST_BUN = "${OLDEST_BUN}"`, 'OLDEST_BUN = "99.0.0"') }), { version: "2.1.1" });
+    await using claude = session(planted({ "ts/core/version.ts": instead(`OLDEST_BUN = "${OLDEST_BUN}"`, 'OLDEST_BUN = "99.0.0"') }), { version: "2.1.1" });
     expect((await reported(claude, GUARD)).reasons.join()).toContain(`this is Bun ${Bun.version}`);
   });
 
