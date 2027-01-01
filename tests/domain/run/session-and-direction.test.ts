@@ -14,15 +14,10 @@ import { wordings } from "../../../payload/ts/messages/rules/run.ts";
 import { ROOT } from "../../../tools/ts/sandbox.ts";
 import { idOf } from "../../formats/samples.ts";
 import { some } from "../../support/seeded.ts";
+import { valueOf } from "../../support/value-of.ts";
 
-function ago(seconds: number, from: Timestamp): Timestamp {
-  const at = timestampAt(secondsOf(from) - seconds);
-  if (!at.ok) throw new Error("no moment");
-  return at.value;
-}
-const start = timestampAt(1_798_800_000);
-if (!start.ok) throw new Error("no moment");
-const NOW = start.value;
+const ago = (seconds: number, from: Timestamp): Timestamp => valueOf(timestampAt(secondsOf(from) - seconds));
+const NOW = valueOf(timestampAt(1_798_800_000));
 
 const A = idOf("run", "payments");
 const B = idOf("run", "refunds");
