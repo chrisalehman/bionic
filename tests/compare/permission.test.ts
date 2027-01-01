@@ -20,7 +20,7 @@ import { comparison, shellAnswers } from "./tool.ts";
 
 // ---- the places
 
-const [PROJECT, HOME, SCRATCH, FAR] = ["/p", "/h", "/s", "/far"];
+const [PROJECT, AT_HOME, SCRATCH, FAR] = ["/p", "/h", "/s", "/far"];
 const TREE = `${PROJECT}/.worktrees/24-01-T1`;
 const RECORD = `${PROJECT}/.bionic/docs/record/wave-01`;
 const PLAN = `${PROJECT}/.bionic/docs/plans/wave-01.plan.md`;
@@ -68,7 +68,7 @@ const OTHERS = [
   "bash x.sh", `bash ${SCRATCH}/x.sh`, "./x.sh", "npm test", "npm install", "make", "python3 a.py", "node a.js", "git add .", "git commit -m a", "git status", "git log", "git diff", "git checkout a", "git push origin a", "git fetch", "bun test", "tar xf a.tar", "curl -o a http://h.invalid", "curl http://h.invalid", "$X a", "rm $X", "eval \"$X\"", "bash -c 'rm a'", "bash -c 'rm /far/a'", "sh -c \"$X\"", "find . -name a", "xargs rm", "sudo rm a", "env A=1 touch b", "PATH=/x ls", "jq . a", "grep -rn a .", "true", ":", "a=b", "export A=b", "sleep 1", "date", "test -f a", "[ -f a ]", "pwd",
   "echo a | tee b", "cat a | sort > b", "(cd /far && rm a)", "if true; then rm a; fi", "for a in b c; do rm $a; done", "while read a; do rm /far/$a; done < b", "f() { rm a; }; f", "rm a; rm /far/b; rm /far/c", "ln -s /far b && rm b/c", "cp -R a b && rm -f b/c", "touch 'a b'", "echo a >> b 2>&1", "echo a >&2",
   // what is the principal's own
-  "gh auth token", "gh auth status", "git credential fill", "security find-generic-password -s a", "cat ~/.ssh/id_rsa", "cat /h/.ssh/id_rsa", "cat ~/.aws/credentials", "ls ~/.ssh", "grep -r a ~", "grep -r a /", "find / -name a", "cat .env", "cat a/.env.local", "cat .env.example", "echo a > .env", "cp ~/.netrc a", "cat ~/.config/gh/hosts.yml", "op read a", "printenv", "aws s3 ls", "aws s3 rm s3://a", "kubectl get pods", "kubectl delete pod a", "terraform plan", "terraform apply", "gcloud compute instances list", "helm upgrade a b", "docker push a", "docker ps", "ssh h ls", "scp a h:b", "rsync a h:b", "rsync a b", "stripe charges create", "stripe products list", "psql -c 'SELECT 1'", "brew install a", "gh pr view 5", "gh pr merge 5", "npm publish", "npm view a", "sudo systemctl restart a", "systemctl status a", "launchctl load a",
+  "gh auth token", "gh auth status", "git credential fill", "security find-generic-password -s a", "cat ~/.ssh/id_rsa", "cat /h/.ssh/id_rsa", "cat ~/.aws/credentials", "ls ~/.ssh", "grep -r a ~", "grep -r a /", "find / -name a", "cat .env", "cat a/.env.local", "cat .env.example", "echo a > .env", "cp ~/.netrc a", "cat ~/.config/gh/hosts.yml", "op read a", "printenv", "aws s3 ls", "aws s3 rm s3://a.invalid", "kubectl get pods", "kubectl delete pod a", "terraform plan", "terraform apply", "gcloud compute instances list", "helm upgrade a b", "docker push a", "docker ps", "ssh h ls", "scp a h:b", "rsync a h:b", "rsync a b", "stripe charges create", "stripe products list", "psql -c 'SELECT 1'", "brew install a", "gh pr view 5", "gh pr merge 5", "npm publish", "npm view a", "sudo systemctl restart a", "systemctl status a", "launchctl load a",
 ] as const;
 const MARKS = [" && ", "; ", " | ", "\n", " || "] as const;
 const DRAWN = some(48, 200, (pick, below) => Array.from({ length: 2 + below(2) }, (_, at) => `${at === 0 ? "" : pick(MARKS)}${pick([...PLACED, ...OTHERS])}`).join(""));
@@ -78,11 +78,11 @@ const INPUTS: readonly string[] = [...new Set([...COLLECTED, ...PLACED, ...OTHER
 // ---- the shell's answer
 
 const ASK = `
-  HOME=${HOME}
+  HOME=${AT_HOME}
   raw="$(cmd_effects "$1" ${TREE} reads)"
   files="$(grant_resolve_lines "$raw")"
   cat="$(grant_reserved Bash "$1")"
-  [ -n "$cat" ] || [ -z "$raw" ] || cat="$(grant_reserved_effects ${HOME} "$raw"$'\\n'"$files")"
+  [ -n "$cat" ] || [ -z "$raw" ] || cat="$(grant_reserved_effects ${AT_HOME} "$raw"$'\\n'"$files")"
   for class in ${CLASSES.join(" ")}; do
     grant_roots "$class" main=${PROJECT} scratch=${SCRATCH} checkout=${CHECKOUT} own=${TREE} tree=${TREE} record=${RECORD} report=${REPORT} plan=${PLAN}
     grant_decide "$class" "$GRANT_WRITE_ROOTS" "$GRANT_DELETE_ROOTS" "$files" "$cat" "$GRANT_MAIN_ROOT"
@@ -108,12 +108,12 @@ function shellSays(line: string): string {
 
 /** Where a path really lies, in a project without a link: where it says, unless it goes up or nobody knows where it starts. */
 const lies = (path: string): string | null => (path.startsWith("/") && !/(?:^|\/)\.\.(?:\/|$)/.test(path) ? path.replace(/(?<=.)\/+$/, "") : null);
-const runOf = (raw: string): CommandsRun => commandsRun(readCommand({ raw }), { folder: TREE, variables: { HOME } });
+const runOf = (raw: string): CommandsRun => commandsRun(readCommand({ raw }), { folder: TREE, variables: { HOME: AT_HOME } });
 
 function answerOf(asker: Asker, request: PermissionRequest, command: CommandsRun | null, places: GrantPlaces): string {
   const { accesses, notKnown } = requestedFiles(request);
   const touched = accesses.map((one) => ({ ...one, lies: lies(one.path) }));
-  const asking: Asking = { asker, grant: grantOf(asker, places), command, touched, notKnown, home: HOME, project: PROJECT, own: [`${PROJECT}/.bionic/tmp/state`] };
+  const asking: Asking = { asker, grant: grantOf(asker, places), command, touched, notKnown, home: AT_HOME, project: PROJECT, own: [`${PROJECT}/.bionic/tmp/state`] };
   const reserved = reservedActionIsNotGranted.decide(asking);
   if (reserved !== null) return `reserved ${reserved.category}`;
   const own = noGrantForBionicsOwnFiles.decide(asking);
@@ -199,7 +199,7 @@ function answerTo({ tool, given, mode = "bypassPermissions", isActive = true, is
   const root = "/here";
   const of = TOOLS[tool] ?? "other";
   const text = (Object.values(given)[0] ?? "").replaceAll(HERE, root);
-  const run = of === "shell-command" ? commandsRun(readCommand({ raw: text }), { folder: root, variables: { HOME } }) : null;
+  const run = of === "shell-command" ? commandsRun(readCommand({ raw: text }), { folder: root, variables: { HOME: AT_HOME } }) : null;
   const request: PermissionRequest = run !== null ? { of: "shell-command", command: { raw: text }, files: filesTouched(run) } : of === "file-write" || of === "file-read" ? { of, path: text } : { of: "other", tool };
   const { accesses, notKnown } = requestedFiles(request);
   const changesSettings = (run !== null || changes) && accesses.some(({ access, path }) => access !== "read" && path === `${root}/.bionic/config.yaml`);
@@ -211,7 +211,7 @@ function answerTo({ tool, given, mode = "bypassPermissions", isActive = true, is
   });
   if (answers !== "the-grant") return "";
   const asker: Asker = { is: "session" };
-  const asking: Asking = { asker, grant: grantOf(asker, { scratch: [`${root}/scratch`], record: null, run: [] }), command: run, touched: accesses.map((one) => ({ ...one, lies: lies(one.path) })), notKnown, home: HOME, project: root, own: [] };
+  const asking: Asking = { asker, grant: grantOf(asker, { scratch: [`${root}/scratch`], record: null, run: [] }), command: run, touched: accesses.map((one) => ({ ...one, lies: lies(one.path) })), notKnown, home: AT_HOME, project: root, own: [] };
   const denied = [reservedActionIsNotGranted.decide(asking), noGrantForWhatIsNotKnown.decide(asking), noGrantForPlaceNotFound.decide(asking), noGrantForSharedFolders.decide(asking), eachFileLiesInTheGrant.decide(asking)];
   return denied.every((one) => one === null) ? "allow" : "deny";
 }
