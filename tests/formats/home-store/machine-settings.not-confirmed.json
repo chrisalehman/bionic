@@ -1,0 +1,12 @@
+{
+  "format": "machine-settings",
+  "version": 1,
+  "sharePercent": 100,
+  "coresKeptBack": 0,
+  "notifications": {
+    "topicFile": "/home/sample/.claude/cron.env",
+    "topicName": "SAMPLE_TOPIC",
+    "titlePrefix": "",
+    "confirmed": null
+  }
+}

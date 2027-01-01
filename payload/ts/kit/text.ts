@@ -3,6 +3,7 @@
 // most tools count bytes. Each name says which.
 import { Buffer, isUtf8 } from "node:buffer";
 import { existsSync, readFileSync } from "node:fs";
+import { byBytes } from "../core/text/order.ts";
 import type { BashVersion, LocaleName, Shell } from "../shapes.ts";
 import { atLeast } from "./codes.ts";
 
@@ -319,8 +320,7 @@ export function splitWords(v: string, ifs?: string): readonly string[] {
 
 /** Below 0, 0 or above 0: by byte, as `[ a \> b ]` always does, and `sort` under `LC_ALL=C`. */
 export function compareBytes(a: string, b: string): number {
-  if (a === b) return 0;
-  return isAscii(a) && isAscii(b) ? (a < b ? -1 : 1) : Buffer.compare(encode(a), encode(b));
+  return badByte(a) === -1 && badByte(b) === -1 ? byBytes(a, b) : Buffer.compare(encode(a), encode(b));
 }
 /** `[[ a < b ]]`, sort, `ls` and awk: in the locale's own order, but by byte for bash 3.2. `[ a \> b ]` is `compareBytes`, in every bash. */
 export function compare(loc: Locale, a: string, b: string): number {
