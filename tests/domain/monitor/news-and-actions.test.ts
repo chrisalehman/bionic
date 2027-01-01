@@ -475,6 +475,25 @@ describe("an acknowledgement", () => {
   test("holds no longer once one of them changes", () => {
     expect(told(seen({ ...gone({ process: { words: "bun test", is: "alive" } }), run: acknowledged() })).actions).toEqual(["gone-agent-is-recorded T1"]);
   });
+  /** The same moment, with everything acknowledged that stood at it. */
+  const allAcknowledged = (read: Seen): Seen => ({
+    ...read, run: { ...read.run, pendingActionsAcknowledged: newsAndActions(read).actions.map((one) => ({ at: ago(1), action: one.message.message, about: one.about, facts: factsOf(one), reason: "I know of it" })) },
+  });
+  test("leaves nothing to do, so a run that only what is acknowledged kept from it is told to go on", () => {
+    const late = seen({ late: lateAt(90, 50) });
+    expect([told(late), told(allAcknowledged(late))].map(({ actions }) => actions)).toEqual([["late-answer-is-told before-shell-command"], ["resting-run-goes-on 4"]]);
+    const merged = seen({ merged: { commit: A, at: ago(70) } });
+    expect([told(merged), told(allAcknowledged(merged))].map(({ actions }) => actions)).toEqual([["merged-run-is-closed wave-7"], ["resting-run-goes-on 4"]]);
+  });
+  test("is not waited for where a setting of the monitor is not taken: the run is told to go on beside it", () => {
+    expect(told(seen({ stated: [interval] })).actions).toEqual(["interval-can-be-taken watch-interval", "resting-run-goes-on 4"]);
+  });
+  test("of a run that was told to go on keeps that down too", () => expect(told(allAcknowledged(seen())).actions).toEqual([]));
+  test("is taken of news that was told already, for that still stands", () => {
+    const done = seen({ agents: [agent({ delivery: DELIVERED, hasLanded: true })], told: [{ at: ago(1), what: "finished-agent-is-stopped", about: "T1" }] });
+    const { news, standing } = newsAndActions(done);
+    expect([news.length, standing.map(({ message, about }) => `${message.message} ${about}`)]).toEqual([0, ["finished-agent-is-stopped T1"]]);
+  });
   test("keeps what is news down as well", () => {
     const landed = seen({ agents: QUIET, run: { tasks: new Map([[T1, LANDED]]) } });
     const [news] = newsAndActions(landed).news;

@@ -2,7 +2,7 @@
 // record holds, so that nothing is asked for or sent twice. A notification leaves the machine, so each part of it is public or covered.
 import type { RunName, TaskId } from "../../core/ids.ts";
 import { type MaskedText, maskPage } from "../../core/mask.ts";
-import { chooses, type FactsShape, type Message, type Said, tells, type TellingRule } from "../../core/rule.ts";
+import { chooses, type FactsShape, type Message, type Said, type Spoken, tells, type TellingRule } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
 import { secondsOf, type Timestamp, timestampAt } from "../../core/time.ts";
@@ -53,7 +53,7 @@ const HOUR = 3600;
 const secondsBetween = (from: Timestamp, to: Timestamp): number => secondsOf(to) - secondsOf(from);
 const minutesOf = (seconds: number): number => Math.floor(seconds / MINUTE);
 /** A moment past the last year the form can write stays where it was. */
-function later(from: Timestamp, seconds: number): Timestamp {
+export function later(from: Timestamp, seconds: number): Timestamp {
   const then = timestampAt(secondsOf(from) + seconds);
   return then.ok ? then.value : from;
 }
@@ -282,7 +282,7 @@ export const turnAndNoticeRules = [
 
 // ---- what one pass asks for and sends
 
-const messageOf = <Name extends string, Facts extends FactsShape>({ rule, facts }: Said<Name, "tell", Facts>): Message<Name, Facts> => ({ message: rule, facts });
+export const messageOf = <Name extends string, Facts extends FactsShape>({ rule, facts }: Said<Name, Spoken, Facts>): Message<Name, Facts> => ({ message: rule, facts });
 
 /** Everything a pass can notify the principal of. */
 export type PassNotice =

@@ -1,4 +1,5 @@
 // What the rules of `domain/monitor/` say.
+import { short } from "../../core/text/commit.ts";
 import type { FactsIn } from "../../domain/declared.ts";
 import type { rules } from "../../domain/monitor/rules.ts";
 import type { Wordings } from "../wording.ts";
@@ -22,14 +23,12 @@ function unheard(facts: Facts["unheard-principal-is-told"]): string {
 // ---- what stands, and what is to be done about it
 
 type Worded<Name extends keyof Facts> = (facts: Facts[Name]) => string;
-const list = (names: readonly string[]): string => names.join(", ");
-const short = (commit: string): string => commit.slice(0, 12);
 
 const DONE: { readonly [because: string]: string } = {
   "landed": "its task has landed", "read": "it has delivered what it was to read and report", "waived": "its brief asks for nothing that would be left",
 };
 const NEXT: { readonly [Next in Facts["resting-run-goes-on"]["next"]]: Worded<"resting-run-goes-on"> } = {
-  "supply": ({ step, lacks }) => `step ${step} lacks what these rules ask for: ${list(lacks)}. Supply it; run advance says of each what is missing`,
+  "supply": ({ step, lacks }) => `step ${step} lacks what these rules ask for: ${lacks.join(", ")}. Supply it; run advance says of each what is missing`,
   "put": ({ step }) => `what step ${step} is for is written and was not put to the principal. Put it to them with approval request`,
   "advance": ({ step }) => `step ${step} has everything it needs. Take the run to the next with run advance`,
 };
@@ -46,7 +45,7 @@ function returned({ task, agent, reason }: Facts["returned-task-is-mended"]): st
 function finished({ task, agent, commit, waits }: Facts["finished-task-is-landed"]): string {
   const what = commit === "" ? "what it leaves is there" : `its work is committed at ${short(commit)}`;
   const who = agent === "" ? `bionic: your own task ${task} is done: ${what}` : `bionic: ${agent} is done with task ${task}: ${what}`;
-  const held = waits.length === 0 ? "" : ` These rules refuse its landing, and nothing under way will meet them: ${list(waits)}. The answer of the tool says what each asks for.`;
+  const held = waits.length === 0 ? "" : ` These rules refuse its landing, and nothing under way will meet them: ${waits.join(", ")}. The answer of the tool says what each asks for.`;
   return `${who}. It was not said ready. Have it said with landing submit.${held}`;
 }
 
@@ -59,9 +58,9 @@ export const wordings: Wordings<Facts> = {
   "gone-agent-is-recorded": ({ agent, process }) =>
     `bionic: ${agent} runs no more and its entry is open. ${process === "" ? "" : `The process it waited for still runs: ${process}. End that process first. `}Record that it is gone with agent confirm-stopped.`,
   "agent-on-no-list-is-looked-at": ({ agent, couldBe }) =>
-    `bionic: the agent ${agent} runs here and ${couldBe.length === 0 ? "is on no agent list of this project" : `could be any of these starts: ${list(couldBe)}`}. Another session may have started it, or it may be a copy that was resumed. Look at it, and never stop it without a word.`,
+    `bionic: the agent ${agent} runs here and ${couldBe.length === 0 ? "is on no agent list of this project" : `could be any of these starts: ${couldBe.join(", ")}`}. Another session may have started it, or it may be a copy that was resumed. Look at it, and never stop it without a word.`,
   "added-task-is-registered": ({ task, holds }) =>
-    `bionic: task ${task} stands in the plan and was not registered, and these wait for it: ${list(holds)}. Register it with task add, or take it out of the plan.`,
+    `bionic: task ${task} stands in the plan and was not registered, and these wait for it: ${holds.join(", ")}. Register it with task add, or take it out of the plan.`,
   "ready-task-is-started": ({ task, by }) => `bionic: ${STARTS[by](task)}.`,
   "started-task-has-its-agent": ({ task, last }) =>
     `bionic: task ${task} was started and nobody is at it: ${last === "" ? "no agent was started for it" : `its last agent, ${last}, is gone`}. Start its agent, or give the task up with task drop.`,
@@ -69,21 +68,21 @@ export const wordings: Wordings<Facts> = {
   "finished-task-is-landed": finished,
   "landed-task-is-told": ({ task, commit }) => `bionic: task ${task} has landed at ${short(commit)}. Mark it done in your task list.`,
   "free-places-are-told": ({ free, waiting }) =>
-    `bionic: there is room for ${free} more writing ${free === 1 ? "agent" : "agents"}, and each task that could use it waits for other work: ${list(waiting)}. Split the task the most of them wait for or put them in another order, or acknowledge this.`,
+    `bionic: there is room for ${free} more writing ${free === 1 ? "agent" : "agents"}, and each task that could use it waits for other work: ${waiting.join(", ")}. Split the task the most of them wait for or put them in another order, or acknowledge this.`,
   "failed-test-run-is-mended": ({ commit, failed }) =>
-    `bionic: the full test run on ${short(commit)} failed${failed.length === 0 ? " and names no test" : `, and no task mends ${list(failed)}`}. Make a task for it with task add, and say which test it mends.`,
+    `bionic: the full test run on ${short(commit)} failed${failed.length === 0 ? " and names no test" : `, and no task mends ${failed.join(", ")}`}. Make a task for it with task add, and say which test it mends.`,
   "missed-goal-is-put": ({ goal, measure }) =>
     `bionic: the goal “${goal}”${measure === "" ? "" : ` (${measure})`} was missed. Put it to the principal as a decision: the target stays, or the course changes.`,
   "interval-can-be-taken": ({ setting, seconds, atMost, usual }) =>
     `bionic: ${setting} in .bionic/config.yaml ${seconds === 0 ? "gives no span of time" : `is ${seconds} s, above the ${atMost / 60} min it may be`}, so it is not taken, and ${usual / 60} min is used. Mend that line or remove it.`,
   "refused-action-is-put": ({ agent, rules, key }) =>
-    `bionic: ${agent} was refused an action that only the principal can let through, by ${list(rules)}. Put it to them with override request ${key}, or tell ${agent} to go without it. Do not perform it yourself.`,
+    `bionic: ${agent} was refused an action that only the principal can let through, by ${rules.join(", ")}. Put it to them with override request ${key}, or tell ${agent} to go without it. Do not perform it yourself.`,
   "late-answer-is-told": ({ event, times }) =>
     `bionic: the guardrail of ${event} could not decide in its time and refused for that alone${times === 1 ? "" : times === 2 ? ", twice" : `, ${times} times`}. What it refused may have been sound. Tell the principal, and acknowledge this once they know.`,
   "merged-run-is-closed": ({ run, commit }) => `bionic: the release of ${run} was merged at ${short(commit)}. Close the run with run close-out.`,
   "resting-run-goes-on": (facts) => `bionic: nobody is at work, nothing waits to land and nothing is asked of the principal, so only you can take the run on: ${NEXT[facts.next](facts)}.`,
   "action-stands-to-be-acknowledged": ({ action, about, others }) =>
-    `Nothing was recorded: no ${action}${about === "" ? "" : ` about ${about}`} stands, or it is acknowledged as it stands. ${others.length === 0 ? "" : `What stands under that name is about ${list(others)}. `}Give one of those session pending lists.`,
+    `Nothing was recorded: no ${action}${about === "" ? "" : ` about ${about}`} stands, or it is acknowledged as it stands. ${others.length === 0 ? "" : `What stands under that name is about ${others.join(", ")}. `}Give one of those session pending lists.`,
   "turn-ends-with-nothing-due": ({ actions }) =>
     `bionic: this turn ends while this is to be done: ${actions.join("; ")}. Do it now, or acknowledge with session acknowledge what you leave, and say why. After this one time bionic lets the turn end.`,
   "action-not-taken-is-notified": ({ run, actions, minutes }) => `${run}: no turn has taken this up, though it has stood for ${minutes} min: ${actions.join("; ")}. Look at the session.`,

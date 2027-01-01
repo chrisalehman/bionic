@@ -16,7 +16,7 @@ import { type FollowedBranch, fullTestRunIsTold, fullTestRunWaitsForWorkUnderWay
 import type { Plan } from "../plan/types.ts";
 import { type ReadingOfRun, runCanBeRead } from "../run/rules.ts";
 import type { EntryOf, RunState, TaskState } from "../run/types.ts";
-import { entryOfAction, pendingActionHasItsMoment, type WaitingQuestion, type WeighedAction } from "./turn-and-notice.ts";
+import { entryOfAction, messageOf, pendingActionHasItsMoment, type WaitingQuestion, type WeighedAction } from "./turn-and-notice.ts";
 import type { News, PendingAction } from "./types.ts";
 import {
   type AddedTask, addedTaskIsRegistered, type AgentOnNoList, agentOnNoListIsLookedAt, endedAgentOwesItsWork, endOfItsTime, failedTestRunIsMended, finishedAgentIsStopped, finishedTaskIsLanded, freePlacesAreTold,
@@ -93,7 +93,7 @@ export interface Seen {
 /** Something a rule found. What it is about tells it from the same message about something else. */
 type Standing<Says extends AnyMessage> = Pick<PendingAction<Says>, "message" | "about" | "since">;
 const found = <Name extends string, Facts extends FactsShape>(said: Said<Name, Spoken, Facts> | null, about: string, since: Timestamp): readonly Standing<Message<Name, Facts>>[] =>
-  (said === null ? [] : [{ message: { message: said.rule, facts: said.facts }, about, since }]);
+  (said === null ? [] : [{ message: messageOf(said), about, since }]);
 
 const latest = (first: Timestamp, ...others: readonly Timestamp[]): Timestamp => others.reduce((last, one) => (one > last ? one : last), first);
 function changeOf(state: TaskState): readonly Timestamp[] {
@@ -170,40 +170,38 @@ function ofPlannedWork({ run, agents }: Seen, { plan, order, startNow, added, fr
   ];
 }
 
-/** What the run as a whole waits for. It is asked last, since a run that has anything else to do does not rest. */
-function ofTheRun({ run, agents, questions, merged, work }: Seen, hasActions: boolean) {
-  const atWork = agents.filter(({ entry }) => isOpen(entry)).map(({ entry }) => agentName(entry));
-  const toClose = found(mergedRunIsClosed.consult({ ...run, merged: merged?.commit ?? null, atWork }), run.run, merged?.at ?? run.begunAt);
-  if (work === null) return toClose;
+/** What a run that nobody is at goes on with. It is asked last, and told what the pass found: a run that has anything else to do does not rest. */
+function ofARestingRun({ run, agents, questions, work }: Seen, hasActions: boolean) {
+  if (work === null || run.closed !== null) return [];
   const { due, timed } = work.testRuns;
-  const isMoving = atWork.length > 0 || [...run.tasks.values()].some(({ is }) => is === "ready") || (due.due === false && due.why === "under-way") || timed.is === "under-way";
-  const rests = restingRunGoesOn.consult({ ...work.step, step: run.step, isMoving, isHeld: run.halt !== null || questions.length > 0, hasActions: hasActions || toClose.length > 0 });
-  return [...toClose, ...found(rests, String(run.step), movedAt(run, agents))];
+  const isMoving = agents.some(({ entry }) => isOpen(entry)) || [...run.tasks.values()].some(({ is }) => is === "ready")
+    || (due.due === false && due.why === "under-way") || timed.is === "under-way";
+  const rests = restingRunGoesOn.consult({ ...work.step, step: run.step, isMoving, isHeld: run.halt !== null || questions.length > 0, hasActions });
+  return found(rests, String(run.step), movedAt(run, agents));
 }
 
-/** Everything that stands, whether or not it was told or acknowledged, in the order it is told. */
-function whatStands(seen: Seen) {
-  const { run, takenUpAt, late, agents, reading, stated, changed, work } = seen;
+/** Everything else a pass finds, whether or not it was told or acknowledged, in the order it is told. */
+function whatIsFound(seen: Seen) {
+  const { run, takenUpAt, late, agents, reading, stated, changed, merged, work } = seen;
   if (run.closed !== null) return [];
   const events = [...new Set(late.map(({ event }) => event))];
-  const isAnyAtWork = agents.some(({ entry }) => isOpen(entry));
-  const all = [
+  const atWork = agents.filter(({ entry }) => isOpen(entry)).map(({ entry }) => agentName(entry));
+  return [
     ...found(runCanBeRead.consult(reading), run.run, movedAt(run, agents)),
     ...events.flatMap((event) => { const its = late.filter((one) => one.event === event); return found(lateAnswerIsTold.consult(its), event, its.at(-1)?.at ?? run.begunAt); }),
     ...ofAgents(seen), ...(work === null ? [] : ofPlannedWork(seen, work)),
     ...[...run.tasks].flatMap(([task, state]) => found(landedTaskIsTold.consult({ task, state, takenUpAt }), task, latest(run.begunAt, ...changeOf(state)))),
     // Starting Claude Code again ends every agent, so it is told of only while none works.
-    ...(changed === null || isAnyAtWork ? [] : found(sessionHasThePluginAsItIs.consult({ changedSinceStart: changed.files }), changed.files.join(" "), changed.at)),
+    ...(changed === null || atWork.length > 0 ? [] : found(sessionHasThePluginAsItIs.consult({ changedSinceStart: changed.files }), changed.files.join(" "), changed.at)),
+    ...found(mergedRunIsClosed.consult({ ...run, merged: merged?.commit ?? null, atWork }), run.run, merged?.at ?? run.begunAt),
+    ...stated.flatMap((one) => found(intervalCanBeTaken.consult(one), one.setting, one.at)),
   ];
-  const isPlaceWaitedFor = work !== null && waitsForAPlace(work);
-  const ofSettings = stated.flatMap((one) => found(intervalCanBeTaken.consult(one), one.setting, one.at));
-  return [...all, ...ofTheRun(seen, all.some(({ message }) => !whatIsNews.decide({ message, isPlaceWaitedFor }))), ...ofSettings];
 }
 
 // ---- what is news, and what is to be done
 
 /** Everything a session can be told of by a pass. */
-export type FoundMessage = ReturnType<typeof whatStands>[number]["message"];
+export type FoundMessage = ReturnType<typeof whatIsFound | typeof ofARestingRun>[number]["message"];
 
 const whatIsNews = chooses({
   name: "what-is-news",
@@ -228,14 +226,24 @@ export interface NewsAndActions {
   /** In the order it is told. What was told since it came about is left out. */
   readonly news: readonly News<FoundMessage>[];
   readonly actions: readonly WeighedAction<FoundMessage>[];
+  /** All that can be acknowledged: the actions and what is news, told or not. */
+  readonly standing: readonly Standing<FoundMessage>[];
 }
-/** What is acknowledged stays down until one of its facts changes. */
+/**
+ * What is acknowledged stays down until one of its facts changes. It is taken out before anything is worked out from what stands, or a
+ * run would wait for ever for what nobody is going to do.
+ */
 export function newsAndActions(seen: Seen): NewsAndActions {
   const { run, told, questions, interval, work } = seen;
   const isPlaceWaitedFor = work !== null && waitsForAPlace(work);
-  const standing = whatStands(seen).filter((one) => !isAcknowledged(one, run));
   const isNews = ({ message }: Standing<FoundMessage>): boolean => whatIsNews.decide({ message, isPlaceWaitedFor });
+  const stillStands = (one: Standing<FoundMessage>): boolean => !isAcknowledged(one, run);
+  const before = whatIsFound(seen).filter(stillStands);
+  // A setting that is not taken keeps no run from its next step.
+  const hasActions = before.some((one) => !isNews(one) && one.message.message !== intervalCanBeTaken.name);
+  const standing = [...before, ...ofARestingRun(seen, hasActions).filter(stillStands)];
   return {
+    standing,
     news: standing.filter((one) => isNews(one) && !told.some(({ what, about, at }) => what === one.message.message && about === one.about && at >= one.since))
       .map(({ message, about, since }) => ({ message, about, at: since })),
     actions: standing.filter((one) => !isNews(one)).map((action) => ({
@@ -249,7 +257,7 @@ export function newsAndActions(seen: Seen): NewsAndActions {
 interface Acknowledged {
   readonly action: string;
   readonly about: string;
-  /** All that stands now: the actions and what is news. */
+  /** All that stands now, as a pass gives it. */
   readonly standing: readonly Pick<Standing<AnyMessage>, "message" | "about">[];
 }
 type StandsNot = { readonly action: string; readonly about: string; readonly others: readonly string[] };
