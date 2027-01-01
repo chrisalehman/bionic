@@ -132,12 +132,12 @@ describe("TOGETHER", () => {
     const writers = upTo(20);
     const isKilled = (writer: number): boolean => writer % 4 === 0;
     const processes = await together(project, [
-      ...writers.map((writer): Work => ({ does: "add", writer, entries: isKilled(writer) ? null : ENTRIES, fillings: FILLINGS })),
+      ...writers.map((writer): Work => ({ does: "add", writer, entries: isKilled(writer) ? 300 : ENTRIES, fillings: FILLINGS, waits: isKilled(writer) })),
       { does: "watch" }, { does: "watch" },
     ]);
     const [adding, watching] = [processes.slice(0, 20), processes.slice(20)];
     const ends = await Promise.all(adding.map(async (one, writer) => {
-      // Each at another point of its work, which has no end of its own.
+      // Each at another point of its work, and long before its end.
       if (isKilled(writer)) await one.says(2 + writer * 2).then(one.kill);
       return one.ended;
     }));
@@ -174,7 +174,7 @@ describe("TOGETHER", () => {
   test("entries as long as one may be do not mix either", async () => {
     const project = world();
     const FILLING = [1024 * 1024 - 1000];
-    const processes = await together(project, upTo(8).map((writer): Work => ({ does: "add", writer, entries: 4, fillings: FILLING })));
+    const processes = await together(project, upTo(8).map((writer): Work => ({ does: "add", writer, entries: 4, fillings: FILLING, waits: false })));
     expect(await Promise.all(processes.map((one) => one.ended))).toEqual(processes.map(() => 0));
     const record = await recordOf(storeOf(project));
     expect(record.damaged).toEqual([]);
@@ -188,7 +188,7 @@ describe("TOGETHER", () => {
     for (const number of upTo(3)) valueOf(await putEntry(recordAt(store), line(number)));
     // Each entry has an empty line before it, so this one is cut on line 8.
     appendFileSync(pathOf(recordAt(store)), `\n${line(3).slice(0, 60)}`);
-    const processes = await together(project, upTo(8).map((writer): Work => ({ does: "add", writer, entries: 5, fillings: FILLINGS })));
+    const processes = await together(project, upTo(8).map((writer): Work => ({ does: "add", writer, entries: 5, fillings: FILLINGS, waits: false })));
     expect(await Promise.all(processes.map((one) => one.ended))).toEqual(processes.map(() => 0));
 
     const record = await recordOf(store);
@@ -265,7 +265,7 @@ describe("ONE-ONLY", () => {
   test("a process that is killed while it claims leaves a name that is not there or one that is whole, and the next one claims on", async () => {
     const project = world();
     const store = storeOf(project);
-    const claiming = await together(project, upTo(6).map((writer): Work => ({ does: "claim-on", writer })));
+    const claiming = await together(project, upTo(6).map((writer): Work => ({ does: "claim-on", writer, names: 2000 })));
     await Promise.all(claiming.map(async (one, writer) => {
       await one.says(20 + writer * 10);
       one.kill();

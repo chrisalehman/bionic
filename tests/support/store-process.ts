@@ -12,14 +12,14 @@ import { type SessionEntry, sessionRecord } from "../../payload/ts/formats/recor
 import { putClaim, putEntry, type Project, protectedStoreOf, readKept } from "../../payload/ts/system/store.ts";
 
 export type Work =
-  /** Adds so many entries, or goes on until it is ended, and says the number of each. They are filled to these lengths in turn. */
-  | { readonly does: "add"; readonly writer: number; readonly entries: number | null; readonly fillings: readonly number[] }
+  /** Adds so many entries and says the number of each. They are filled to these lengths in turn. One that is to be killed waits for it at the end. */
+  | { readonly does: "add"; readonly writer: number; readonly entries: number; readonly fillings: readonly number[]; readonly waits: boolean }
   /** Reads the record until it is given a line, and says what each reading found. */
   | { readonly does: "watch" }
   /** Tries for the name of each count it is given and says what came of it, and where the name was taken whose it is, which it reads at once. */
   | { readonly does: "claim"; readonly writer: number }
-  /** Claims one name after the other until it is ended. */
-  | { readonly does: "claim-on"; readonly writer: number };
+  /** Claims so many names, one after the other, and waits to be killed. */
+  | { readonly does: "claim-on"; readonly writer: number; readonly names: number };
 export interface Order {
   readonly project: Project;
   readonly work: Work;
@@ -61,10 +61,11 @@ async function main(given: unknown): Promise<void> {
 
   switch (work.does) {
     case "add":
-      for (let number = 0; work.entries === null || number < work.entries; number += 1) {
+      for (let number = 0; number < work.entries; number += 1) {
         valueOf(await putEntry(recordAt(store), write(sessionRecord, entryOf(work.writer, number, work.fillings))));
         say(String(number));
       }
+      if (work.waits) await lines.next();
       break;
     case "watch": {
       let over = false;
@@ -86,7 +87,8 @@ async function main(given: unknown): Promise<void> {
       }
       break;
     case "claim-on":
-      for (let count = 1; ; count += 1) say(`${count} ${valueOf(await putClaim(claimAt(store, count), claimText(work.writer, count)))}`);
+      for (let count = 1; count <= work.names; count += 1) say(`${count} ${valueOf(await putClaim(claimAt(store, count), claimText(work.writer, count)))}`);
+      await lines.next();
   }
   process.exit(0);
 }
