@@ -2,6 +2,7 @@
 // by the formats without a damaged line, and that whatever it does not carry has its row in cannot-carry.tsv. The calls are made here,
 // one small folder each. Where this machine has the recordings, every recorded call of a hook is converted too, and the counts are kept
 // with the run's output.
+import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

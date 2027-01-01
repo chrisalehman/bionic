@@ -72,12 +72,12 @@ export type Conversion = (Converted | NotConverted) & {
 
 // ---- the list
 
-export interface Row {
+interface Row {
   readonly what: string;
   readonly costs: string;
   readonly reason: string;
 }
-export const LIST = join(ROOT, "tests/replay/cannot-carry.tsv");
+const LIST = join(ROOT, "tests/replay/cannot-carry.tsv");
 export function listed(): readonly Row[] {
   return rowsOf(LIST).map(([what = "", costs = "", reason = ""]) => ({ what, costs, reason }));
 }
