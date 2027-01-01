@@ -154,12 +154,17 @@ describe("SWAPPED", () => {
     expect([readdirSync(join(project, ".bionic/state/deep")), readdirSync(join(project, RUN)).sort()]).toEqual([["run-1"], ["a", "b", "theirs"]]);
   });
   test("where the name was taken meanwhile nothing is put over what stands there, and it says where the place is now", async () => {
-    const { project, ...answer } = await asked(({ project: top, place }) => {
-      mkdirSync(join(place, "a/.git"));
-      writeFileSync(join(top, RUN), "theirs");
-    }, "second look");
-    expect(answer).toMatchObject({ said: "not-put-back", taken: 0, swaps: 1 });
-    expect(answer.at).toMatch(/^\.bionic\/state\/deep\/run-1\.[0-9a-f-]{36}$/);
-    expect([existsSync(join(project, answer.at ?? "", "a/.git")), lstatSync(join(project, RUN)).isFile()]).toEqual([true, true]);
+    // The system itself puts a folder over one that is empty.
+    for (const theirs of ["file", "folder"] as const) {
+      const { project, ...answer } = await asked(({ project: top, place }) => {
+        mkdirSync(join(place, "a/.git"));
+        if (theirs === "file") writeFileSync(join(top, RUN), "theirs");
+        else mkdirSync(join(top, RUN));
+      }, "second look");
+      expect({ theirs, ...answer }).toMatchObject({ theirs, said: "not-put-back", taken: 0, swaps: 1 });
+      expect(answer.at).toMatch(/^\.bionic\/state\/deep\/run-1\.[0-9a-f-]{36}$/);
+      expect(existsSync(join(project, answer.at ?? "", "a/.git"))).toBe(true);
+      expect(theirs === "file" ? lstatSync(join(project, RUN)).isFile() : readdirSync(join(project, RUN)).length === 0).toBe(true);
+    }
   });
 });
