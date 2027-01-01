@@ -1,11 +1,11 @@
 // Where each command of a text runs, and what its variables stand for there. The text is followed along every way the shell may take
 // through it, for no program and no change of folder is known to succeed. Nothing is asked of the disk.
 import type { Compound } from "../../core/command-words.ts";
-import { nameOf } from "./command-text.ts";
-import { toldApart } from "./options.ts";
-import { FRONTS } from "./programs.ts";
+import { doer, foundIn } from "./command-text.ts";
+import { isListed } from "./options.ts";
+import { IN_THIS_SHELL } from "./programs.ts";
 import { filledIn, type Folders, gone, isSame, joined, NEVER, nowhere, setInside, type State, type Variables, valuesOf } from "./state.ts";
-import type { Argument, CommandsRun, ParsedCommand, PrefixCommand, RunCommand, ShellCommand, Start, Unread, Where } from "./types.ts";
+import type { Argument, CommandsRun, GivenWord, ParsedCommand, PrefixCommand, RunCommand, ShellCommand, Start, Unread, Where } from "./types.ts";
 
 /** What is known after a command that ended well, and after one that did not. */
 interface Ending {
@@ -19,27 +19,23 @@ const DEEPEST = 200;
 /** A loop is followed until another turn changes nothing. For one that stands in this many others that would take too long. */
 const DEEPEST_LOOP = 5;
 
-const MOVES: ReadonlySet<string> = new Set(["cd", "chdir", "pushd", "popd"]);
+/** The programs that change the folder of the shell they stand in. */
+export const MOVES: ReadonlySet<string> = new Set(["cd", "chdir", "pushd", "popd"]);
 /** The programs that give the names among their words a value, or take it away. */
 const SETS: ReadonlySet<string> = new Set(["read", "mapfile", "readarray", "unset", "declare", "typeset", "local", "export", "readonly", "getopts", "let", "vared"]);
-/** The programs that run a text in the shell they stand in. */
-const IN_THIS_SHELL: ReadonlySet<string> = new Set(["eval", "source", "."]);
 /** With one of these in front a command of the shell's own stays one. */
 const STAYS_ITS_OWN: ReadonlySet<string> = new Set(["command", "time"]);
 /** The options by which a program in front starts the next one in another folder. */
-const ELSEWHERE: ReadonlyMap<string, readonly string[]> = new Map([
-  ["env", ["-C", "--chdir"]], ["sudo", ["-D", "--chdir", "-R", "--chroot", "-i", "--login"]], ["doas", ["-D", "-R"]], ["pnpm", ["-C", "--dir"]], ["yarn", ["--cwd"]], ["bun", ["--cwd"]], ["uv", ["--directory"]],
+const ELSEWHERE: ReadonlyMap<string, string> = new Map([
+  ["env", "-C --chdir"], ["sudo", "-D --chdir -R --chroot -i --login"], ["doas", "-D -R"], ["pnpm", "-C --dir"], ["yarn", "--cwd"], ["bun", "--cwd"], ["uv", "--directory"],
 ]);
 /** With one of these in front a program is given other variables than the shell's. */
 const OTHER_VARIABLES: ReadonlySet<string> = new Set(["sudo", "doas", "su"]);
 
-/** What a command does of itself: its name and its words, `builtin` taken off. Empty where only the shell knows the name. */
-export function doer({ program, arguments: words }: Pick<ShellCommand, "program" | "arguments">): { readonly name: string; readonly words: readonly Argument[] } {
-  const name = nameOf(program ?? undefined);
-  const [first, ...others] = words;
-  return name === "builtin" && first?.is === "given" ? { name: first.value, words: others } : { name, words };
-}
-export const prefixName = ({ program }: PrefixCommand): string => nameOf(program);
+export { doer };
+export const prefixName = ({ name }: PrefixCommand): string => name;
+/** Every program that starts what a command runs, in their order, the one that is handed it as text with them. */
+export const startersOf = ({ prefixes, handsOn }: ShellCommand): readonly PrefixCommand[] => (handsOn === null ? prefixes : [...prefixes, handsOn]);
 
 const isCommand = (one: ShellCommand | Unread): one is ShellCommand => one.is === "command";
 /** Every command of a text, and those in its words and in the texts it hands on. */
@@ -51,7 +47,7 @@ const everyUnread = ({ commands }: ParsedCommand): readonly Unread[] =>
 
 const isInFunction = (inside: Compound | null): boolean => inside !== null && (inside.kind === "function" || isInFunction(inside.inside));
 /** The name a word begins with, as `a=b` does. */
-const nameIn = (one: Argument): string | undefined => /^(?:-v)?([A-Za-z_]\w*)/.exec(one.word.read.text)?.[1];
+const variableIn = (one: Argument): string | undefined => /^(?:-v)?([A-Za-z_]\w*)/.exec(one.word.read.text)?.[1];
 /** The words of a command that say which names it gives a value. */
 function namesSet(command: ShellCommand): readonly Argument[] {
   const { name, words } = doer(command);
@@ -66,11 +62,21 @@ function namesSet(command: ShellCommand): readonly Argument[] {
 export const setsUnknown = (command: ShellCommand): boolean => namesSet(command).some(({ is }) => is === "unread");
 /** The names a command gives a value, or takes one from, by what it does and by what stands in its words. */
 const setByWords = (command: ShellCommand): readonly (string | undefined)[] => [
-  ...namesSet(command).map(nameIn),
+  ...namesSet(command).map(variableIn),
   ...[...doer(command).words, ...command.assignments.map(({ value }) => value), ...command.redirections.map(({ target }) => target)].flatMap(({ word }) => setInside(word.holds)),
 ];
 /** Those, and the names it assigns. */
 export const setBy = (command: ShellCommand): readonly (string | undefined)[] => [...command.assignments.map(({ name }) => name), ...setByWords(command)];
+
+/** Where a change of folder is told to go: to a folder, or home. Null where its words do not say, or where there is none. */
+export function goesTo({ name, words }: ReturnType<typeof doer>): GivenWord | "home" | null {
+  const first = words.findIndex((one) => !(one.is === "given" && /^-[LPeq@]+$/.test(one.value)));
+  const rest = first === -1 ? [] : words.slice(first);
+  const [to, ...others] = rest[0]?.is === "given" && rest[0].value === "--" ? rest.slice(1) : rest;
+  if (name === "popd" || others.length > 0) return null;
+  if (to === undefined) return name === "pushd" ? null : "home";
+  return to.is === "unread" || to.value === "" || /^[-+]/.test(to.value) ? null : to;
+}
 
 /** What holds for the whole of a text, since it may take effect anywhere in it. */
 interface Everywhere {
@@ -121,37 +127,23 @@ export function commandsRun(text: ParsedCommand, { folder, variables }: Start): 
       ({ ...state, variables: new Map([...less(state.variables, [name]), ...(values === null || rules.sets ? [] : [[name, values] as const])]) });
 
     /** Where a change of folder leads, where it does what it says. */
-    function moved(name: string, words: readonly Argument[], state: State): State {
+    function moved(does: ReturnType<typeof doer>, state: State): State {
       const from = { ...state, variables: less(state.variables, ["PWD", "OLDPWD"]) };
-      const first = words.findIndex((one) => !(one.is === "given" && /^-[LPeq@]+$/.test(one.value)));
-      const rest = first === -1 ? [] : words.slice(first);
-      const [to, ...others] = rest[0]?.is === "given" && rest[0].value === "--" ? rest.slice(1) : rest;
-      const home = state.variables.get("HOME");
-      if (rules.moves || name === "popd" || others.length > 0) return nowhere(from);
-      if (to === undefined) return name === "pushd" || home?.length !== 1 ? nowhere(from) : { ...from, ...gone(state, home[0] ?? "") };
-      if (to.is === "unread" || to.value === "" || /^[-+]/.test(to.value) || (rules.looksElsewhere && !/^\.{0,2}\//.test(to.value))) return nowhere(from);
-      return { ...from, ...gone(state, to.value) };
+      const to = goesTo(does);
+      const [home, ...others] = state.variables.get("HOME") ?? [];
+      const folder = to === "home" ? (others.length > 0 ? undefined : home) : to?.value;
+      return rules.moves || folder === undefined || (to !== "home" && rules.looksElsewhere && !/^\.{0,2}\//.test(folder)) ? nowhere(from) : { ...from, ...gone(state, folder) };
     }
 
     /** The state a program in front starts the next one in, where it is started in this one itself. */
     function startedIn(at: State, prefix: PrefixCommand): State {
-      const name = prefixName(prefix);
-      const front = FRONTS.get(name);
-      const told = front === undefined ? [] : toldApart(prefix.arguments, front).options.filter((option) => ELSEWHERE.get(name)?.includes(option.name));
-      const [first] = told;
+      const [first, ...others] = prefix.options.filter(({ name }) => isListed(ELSEWHERE.get(prefix.name) ?? "", name));
       if (first === undefined) return at;
-      return name === "env" && told.length === 1 && first.value?.is === "given" ? { ...at, ...gone(at, first.value.value) } : nowhere(at);
+      return prefix.name === "env" && others.length === 0 && first.value?.is === "given" ? { ...at, ...gone(at, first.value.value) } : nowhere(at);
     }
-    /** The state a program runs the text in that one of its options hands it. What stands behind that option is a part of the text. */
-    function runIn({ program, arguments: words }: ShellCommand, at: State): State {
-      const form = program?.is === "given" ? FRONTS.get(nameOf(program))?.text : undefined;
-      const text = form === undefined ? -1 : words.findIndex((one) => one.is === "given" && form.test(one.value));
-      return program?.is === "given" && text !== -1 ? startedIn(at, { program, arguments: words.slice(0, text) }) : at;
-    }
-
     /** The variables another shell starts with: of those this one started with, the ones nobody changed. */
     const handedOn = (command: ShellCommand, state: State): Variables =>
-      command.prefixes.some((prefix) => OTHER_VARIABLES.has(prefixName(prefix)) || (prefixName(prefix) === "env" && prefix.arguments.some((one) => one.is === "unread" || /^-/.test(one.value)))) || OTHER_VARIABLES.has(doer(command).name)
+      startersOf(command).some(({ name, options, hasUnknown }) => OTHER_VARIABLES.has(name) || (name === "env" && (options.length > 0 || hasUnknown))) || OTHER_VARIABLES.has(doer(command).name)
         ? new Map()
         : less(new Map([...known].filter(([name, values]) => state.variables.get(name)?.join("\n") === values.join("\n"))), setBy(command));
 
@@ -173,8 +165,8 @@ export function commandsRun(text: ParsedCommand, { folder, variables }: Start): 
       const own = command.prefixes.every((prefix) => STAYS_ITS_OWN.has(prefixName(prefix)));
       if (command.runs !== null && !(own && IN_THIS_SHELL.has(name))) {
         const away = name === "ssh";
-        const apart = away || name === "su" || (name === "find" && words.some((one) => one.is === "given" && /^-(?:exec|ok)dir$/.test(one.value)));
-        follow(command.runs, { ...(apart ? nowhere(at) : runIn(command, at)), variables: away ? new Map() : handedOn(command, state) }, here && !away, everywhere(command.runs), deep + 1);
+        const apart = away || name === "su" || (name === "find" && foundIn(words).some(({ isAway }) => isAway));
+        follow(command.runs, { ...(apart ? nowhere(at) : command.handsOn === null ? at : startedIn(at, command.handsOn)), variables: away ? new Map() : handedOn(command, state) }, here && !away, everywhere(command.runs), deep + 1);
       }
       if (!own) return either(state);
       if (IN_THIS_SHELL.has(name)) {
@@ -182,7 +174,7 @@ export function commandsRun(text: ParsedCommand, { folder, variables }: Start): 
         // What was not read may have given any name a value.
         return command.runs === null || everyUnread(command.runs).length > 0 ? either({ ...joined(after.ok, after.bad), variables: new Map() }) : after;
       }
-      if (MOVES.has(name)) return { ok: moved(name, words, state), bad: { ...state, meant: [] } };
+      if (MOVES.has(name)) return { ok: moved({ name, words }, state), bad: { ...state, meant: [] } };
       if (name === "exit" && command.redirections.length === 0 && words.length < 2 && words.every(({ is }) => is === "given")) return either(NEVER);
       return either(state);
     }

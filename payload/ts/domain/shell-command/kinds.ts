@@ -3,8 +3,9 @@ import type { Word } from "../../core/command-words.ts";
 import { isBlank, trimmed } from "../../core/text/blanks.ts";
 import { pathsOf } from "../../core/text/paths.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
+import { textOf } from "./options.ts";
 import { type ShellWords, shellWords } from "./shell-words.ts";
-import type { Argument, CommandKind, CommandsRun, RunCommand } from "./types.ts";
+import type { CommandKind, CommandsRun, RunCommand } from "./types.ts";
 import { doer } from "./where.ts";
 
 /** The commands the project names in its configuration. */
@@ -64,7 +65,6 @@ function ofShell({ script }: ShellWords, run: RunCommand): CommandKind | null {
   const isRead = run.command.runs !== null && file.word.holds.some(({ by }) => by === "<(");
   return !isRead && mayBeTest(file.word) ? "perhaps-test-run" : null;
 }
-const textOf = (one: Argument | undefined): string => (one?.is === "given" ? one.value : "");
 
 /** The kind of one command of a text. Null for one that only reads, writes or does what nobody here knows. */
 export function kindOf(run: RunCommand, { "test-command": tests, "heavy-commands": heavy }: DeclaredCommands): CommandKind | null {

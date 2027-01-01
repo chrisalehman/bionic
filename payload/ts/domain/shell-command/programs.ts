@@ -30,7 +30,7 @@ export const FRONTS: ReadonlyMap<string, Front> = new Map<string, Front>(([
   ["nice", { takes: "-n --adjustment", alone: "" }],
   ["sudo", { takes: "-u -g -p -U -C -r -t -h -D -R -T --user --group --prompt --other-user --close-from --role --type --host --chdir --chroot --command-timeout", alone: "-A -b -B -E -e -H -i -K -k -l -n -N -P -S -s -V -v --askpass --background --bell --preserve-env --edit --set-home --login --remove-timestamp --reset-timestamp --list --non-interactive --no-update --preserve-groups --stdin --shell --validate" }],
   ["doas", { takes: "-u -g -p -U -C -r -t -h -D -R", alone: "-L -n -s" }],
-  ["xargs", { takes: "-I -n -L -P -s -E -a -d -J -R -S --replace --max-args --max-procs --max-lines --max-chars --arg-file --delimiter --process-slot-var", alone: "-0 -i -e -l -o -p -r -t -x --null --eof --exit --interactive --no-run-if-empty --open-tty --show-limits --verbose" }],
+  ["xargs", { takes: "-I -n -L -P -s -E -a -d -J -R -S --max-args --max-procs --max-chars --arg-file --delimiter --process-slot-var", alone: "-0 -o -p -r -t -x --null --exit --interactive --no-run-if-empty --open-tty --show-limits --verbose", attached: "-e -i -l --eof --max-lines --replace" }],
   ["timeout gtimeout", { takes: "-s -k --signal --kill-after", alone: "-f -p -v --foreground --preserve-status --verbose", first: "duration" }],
   ["env", { takes: "-u -P -C -L -U -a --chdir --unset --argv0", alone: "-i -0 -v - --ignore-environment --null --debug --block-signal --default-signal --ignore-signal --list-signal-handling", text: /^(?:-[iv0]*S|--split-string=?)/ }],
   ["lockf", { takes: "-t", alone: "-k -n -s -w -p", ...LOCKS }],
@@ -101,6 +101,9 @@ export const SHELL_OPTIONS: ReadonlyMap<string, ShellOptions> = new Map<string, 
 ] satisfies [string, ShellOptions][]).flatMap(([names, shell]) => names.split(" ").map((name) => [name, shell])));
 
 export const SHELLS: ReadonlySet<string> = new Set(SHELL_OPTIONS.keys());
+
+/** The programs that run a text, or the lines of a file, in the shell they stand in. */
+export const IN_THIS_SHELL: ReadonlySet<string> = new Set(["eval", "source", "."]);
 
 /** The options of `ssh` that take a value: the first word after them all is the machine. */
 export const SSH_TAKES = "-o -p -i -l -F -L -R -D -b -c -e -m -O -Q -S -W -w -J -E -B -I";

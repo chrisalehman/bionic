@@ -1,5 +1,5 @@
 // How a program's words are told apart: its options, the values they take, and what it is given beside them.
-import type { Argument, GivenWord } from "./types.ts";
+import type { Argument, GivenWord, ToldOption } from "./types.ts";
 
 /** The options of a program, each list with a blank between two. */
 export interface Options {
@@ -14,38 +14,47 @@ export interface Options {
 
 export const isListed = (options: string, one: string): boolean => ` ${options} `.includes(` ${one} `);
 
-/** One option of a word. */
-interface Option {
-  readonly name: string;
-  /** What stands of its value in the same word. Null where nothing does. */
-  readonly attached: string | null;
-}
+/** What a word is given as. Empty where that is not known. */
+export const textOf = (one: Argument | null | undefined): string => (one?.is === "given" ? one.value : "");
 
-/** The options that stand in one word behind its first letter, a `-` or a `+`, and how many words they are: one, and one more for each value in a word behind it. Undefined where nobody knows one of them. */
-export function optionsIn(word: string, { takes, alone, attached = "", next = "" }: Options): { readonly options: readonly Option[]; readonly words: number } | undefined {
-  if (isListed(takes, word)) return { options: [{ name: word, attached: null }], words: 2 };
-  if (isListed(`${alone} ${attached}`, word) || /^-{1,2}\d+$/.test(word)) return { options: [{ name: word, attached: null }], words: 1 };
+/**
+ * The options in the word at this place, which opens on a `-` or a `+`, each with its value, and how many words they are with the values
+ * that stand in words of their own. Undefined where nobody knows one of them.
+ */
+export function optionsAt(words: readonly Argument[], at: number, { takes, alone, attached = "", next = "" }: Options): { readonly options: readonly ToldOption[]; readonly words: number } | undefined {
+  const one = words[at];
+  if (one?.is !== "given") return undefined;
+  const { value: word } = one;
+  let end = at + 1;
+  const behind = (): Argument | null => words[end++] ?? null;
+  const own = (value: string): Argument => ({ ...one, value });
+  const told = (...options: readonly ToldOption[]): { readonly options: readonly ToldOption[]; readonly words: number } => ({ options, words: end - at });
+  if (isListed(`${takes} ${next}`, word)) return told({ name: word, value: behind() });
+  if (isListed(`${alone} ${attached}`, word) || /^-{1,2}\d+$/.test(word)) return told({ name: word, value: null });
   if (word.startsWith("--")) {
     const [name = "", ...value] = word.split("=");
-    return value.length > 0 && isListed(`${takes} ${alone}`, name) ? { options: [{ name, attached: value.join("=") }], words: 1 } : undefined;
+    return value.length > 0 && isListed(`${takes} ${alone} ${attached}`, name) ? told({ name, value: own(value.join("=")) }) : undefined;
   }
   // Several in one word: the first that takes a value takes the rest of the word, or else the next one.
-  const options: Option[] = [];
-  let words = 1;
-  for (let at = 1; at < word.length; at++) {
-    const [name, rest] = [`-${word[at]}`, word.slice(at + 1)];
-    if (isListed(`${takes} ${attached}`, name)) return { options: [...options, { name, attached: rest === "" ? null : rest }], words: rest === "" && isListed(takes, name) ? words + 1 : words };
-    // What stands after one of these is its own value, as in `xargs -i{}`.
-    if (isListed(next, name)) words += 1;
-    else if (!isListed(alone, name)) return undefined;
-    options.push({ name, attached: null });
+  const options: ToldOption[] = [];
+  for (let letter = 1; letter < word.length; letter++) {
+    const [name, rest] = [`-${word[letter]}`, word.slice(letter + 1)];
+    if (isListed(`${takes} ${attached}`, name)) return told(...options, { name, value: rest !== "" ? own(rest) : isListed(takes, name) ? behind() : null });
+    const isNext = isListed(next, name);
+    if (!isNext && !isListed(alone, name)) return undefined;
+    options.push({ name, value: isNext ? behind() : null });
   }
-  return { options, words };
+  return told(...options);
 }
+
+/** Whether one of these options is told. */
+export const has = ({ options }: Pick<ToldApart, "options">, names: string): boolean => options.some(({ name }) => isListed(names, name));
+/** The values these options are given, in their order. */
+export const valuesOf = ({ options }: Pick<ToldApart, "options">, names: string): readonly Argument[] => options.flatMap(({ name, value }) => (value !== null && isListed(names, name) ? [value] : []));
 
 /** A program's words, told apart. */
 export interface ToldApart {
-  readonly options: readonly { readonly name: string; readonly value: Argument | null }[];
+  readonly options: readonly ToldOption[];
   readonly operands: readonly Argument[];
   /** What looks like an option and is none of the lists. */
   readonly unknown: readonly GivenWord[];
@@ -53,7 +62,7 @@ export interface ToldApart {
 
 /** Tells the words of a program apart. Where its options end at the first operand, all from there on are operands. */
 export function toldApart(words: readonly Argument[], known: Options, end: "at-the-first-operand" | "nowhere" = "nowhere"): ToldApart {
-  const options: { readonly name: string; readonly value: Argument | null }[] = [];
+  const options: ToldOption[] = [];
   const operands: Argument[] = [];
   const unknown: GivenWord[] = [];
   let at = 0;
@@ -65,14 +74,13 @@ export function toldApart(words: readonly Argument[], known: Options, end: "at-t
       if (end === "at-the-first-operand") break;
       continue;
     }
-    const found = optionsIn(one.value, known);
+    const found = optionsAt(words, at - 1, known);
     if (found === undefined) {
       unknown.push(one);
       continue;
     }
-    const next = found.words === 2 ? (words[at] ?? null) : null;
     at += found.words - 1;
-    for (const { name, attached } of found.options) options.push({ name, value: attached === null ? next : { ...one, value: attached } });
+    options.push(...found.options);
   }
   return { options, operands: [...operands, ...words.slice(at)], unknown };
 }

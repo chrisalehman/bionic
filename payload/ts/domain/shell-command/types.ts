@@ -37,6 +37,11 @@ export interface ShellCommand extends Place {
   readonly assignments: readonly Assignment[];
   /** The programs named first that start the next one, in their order. */
   readonly prefixes: readonly PrefixCommand[];
+  /**
+   * The program itself, read as one that stands first, where it starts no program by name and is handed a text instead, as `env -S` is.
+   * Its words up to the text are here, and what it starts is in `runs`.
+   */
+  readonly handsOn: PrefixCommand | null;
   /** The program that does the work. Null where the command only assigns or redirects. */
   readonly program: Argument | null;
   readonly arguments: readonly Argument[];
@@ -66,7 +71,19 @@ export interface Assignment {
 /** A program that starts another in its turn, such as `env`, with its own arguments and without those of the program it starts. */
 export interface PrefixCommand {
   readonly program: GivenWord;
+  /** The name it is known by: `python` for `python3`, `pnpm` for `pnpm@9`. */
+  readonly name: string;
   readonly arguments: readonly Argument[];
+  readonly options: readonly ToldOption[];
+  /** One of its options is none that is known here. */
+  readonly hasUnknown: boolean;
+}
+
+/** One option a program is told. */
+export interface ToldOption {
+  readonly name: string;
+  /** Its value, which may stand in the option's own word. Null where it has none. */
+  readonly value: Argument | null;
 }
 
 export interface Redirection {
