@@ -137,6 +137,17 @@ function rootOf({ names, under }: Place, path: string): string | null {
   return real.ok && real.value === root && under(root) ? root : null;
 }
 
+/**
+ * Whether a path lies where the folders of the protected-store kind stand, of whatever project they are and whether or not one is
+ * there yet. Those that are told apart by an id stand in one folder, and all of it counts. The path is a resolved one.
+ */
+export function liesInProtectedStore(path: string): boolean {
+  for (let above = path; ; above = dirname(above)) {
+    if (PLACES["protected-store"].some(({ under, names }) => under(above) && holds(join(above, ...names.filter((name) => name !== null)), path))) return true;
+    if (above === dirname(above)) return false;
+  }
+}
+
 /** The homes of the person: the one this process was given and the account's own. */
 function homes(): readonly string[] {
   const given = readEnvironment().home;

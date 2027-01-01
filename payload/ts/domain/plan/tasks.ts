@@ -2,7 +2,7 @@
 import { parseId, type TaskId } from "../../core/ids.ts";
 import { trimmed } from "../../core/text/blanks.ts";
 import { STEPS } from "../../formats/documents/head.ts";
-import { digits, listBetween, oneWordOf } from "../../formats/documents/settings.ts";
+import { digits, listed, oneWordOf } from "../../formats/documents/settings.ts";
 import { COMPLEXITIES, KINDS, REVIEW_QUESTIONS, TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
 import { sectionsNamed, tableIn, type WrittenDocument } from "../../formats/documents/written-document.ts";
 import type { Dependency, PlanFault, ReviewQuestion, Step, Task, TaskFile, TaskKind } from "./types.ts";
@@ -90,8 +90,6 @@ function readRow(cell: (column: Column) => string, ids: ReadonlySet<string>, inR
 }
 
 // ---- what one cell says
-
-const listed = (words: string, between: RegExp | string = ","): readonly string[] => listBetween(between)(words).value ?? [];
 
 function idIn(words: string): TaskId | null {
   const id = parseId("task", words);

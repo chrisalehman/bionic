@@ -8,3 +8,4 @@ columnsOf	../../system/bun.ts	The tables of the status report and of the doctor'
 parseSpan	span.ts	A person or a brief writes a duration or a cadence in words, and the monitor counts in seconds.
 trimmed	blanks.ts	A person sets out a setting or a cell of a table with blanks about it, and they are no part of what is said.
 isBlank	blanks.ts	A reason, or a cell that must say something, is refused where nothing was written in it.
+paragraphs	paragraphs.ts	An answer gives the reason of every rule that spoke, and its reader can tell one from the next.
