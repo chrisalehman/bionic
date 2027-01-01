@@ -7,8 +7,8 @@ Done marker: write it after the report.
 Subprocess claim: the process main watches.
 Files: the only paths you may write.
 Questions: yours to answer.
-Row: your plan row.
-Lands-by: last act, foreground, from your tree: `bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds under your Bash timeout>`; it answers QUEUED (queued, not landed): report, stop; a return comes by message with reason and log: fix, say ready again.
+Row: your plan task.
+Lands-by: last act, a call: `mcp__plugin_bionic_core__landing_submit {"task": "<id>"}`; it answers QUEUED (queued, not landed): report, stop; a return comes by message with reason and record: fix, call it again.
 Lands-red: the suite you may land red.
 Red-evidence: a file with head: <40-hex>, your head.
 Deliverable-waiver: report by message, not a file.
