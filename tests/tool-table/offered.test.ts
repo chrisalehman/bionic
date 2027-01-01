@@ -63,15 +63,29 @@ const variantPlans = (plan: Extract<Plan, { readonly is: "variants" }>): readonl
 const entryPlan = runRecord.shape.is === "members" ? runRecord.shape.members["entry"] : undefined;
 const DIRECTED_KINDS: readonly string[] = entryPlan?.is === "variants" ? Object.keys(entryPlan.variants).filter((kind) => Object.hasOwn(entryPlan.variants[kind] ?? {}, "direction")) : [];
 
-/** A value the plan takes. */
-function sample(plan: Plan): unknown {
+/** Values the plan takes: between them, each value of every kind within it and each closed word. */
+function taken(plan: Plan): readonly unknown[] {
   switch (plan.is) {
-    case "one": return single(plan.of).takes[0];
-    case "word": return plan.words[0];
-    case "or-null": return sample(plan.plan);
-    case "list": return [sample(plan.plan)];
-    case "members": return mapped(plan.members, sample);
-    case "variants": return variantPlans(plan).map(sample)[0];
+    case "one": return single(plan.of).takes;
+    case "word": return plan.words;
+    case "or-null": return taken(plan.plan);
+    case "list": return taken(plan.plan).map((one) => [one]);
+    case "members": {
+      const whole = mapped(plan.members, sample);
+      return [whole, ...Object.entries(plan.members).flatMap(([name, part]) => taken(part).slice(1).map((one) => ({ ...whole, [name]: one })))];
+    }
+    case "variants": return variantPlans(plan).flatMap(taken);
+  }
+}
+const sample = (plan: Plan): unknown => taken(plan)[0];
+/** The kinds of single value within the plan. */
+function kindsIn(plan: Plan): readonly string[] {
+  switch (plan.is) {
+    case "one": return [plan.of];
+    case "word": return [];
+    case "or-null": case "list": return kindsIn(plan.plan);
+    case "members": return Object.values(plan.members).flatMap(kindsIn);
+    case "variants": return variantPlans(plan).flatMap(kindsIn);
   }
 }
 /** Values the plan does not take, built from those of the kinds within it. */
@@ -262,17 +276,14 @@ describe("OFFERED", () => {
       for (const form of lineOf(name).forms) {
         const whole = callIn(form, "every");
         for (const [argument, { shape }] of Object.entries(form)) {
-          if (shape.is === "one") {
-            kinds.add(shape.of);
-            for (const value of single(shape.of).takes) expect([name, argument, value, isTaken(name, { ...whole, [argument]: value })]).toEqual([name, argument, value, true]);
-          }
+          for (const kind of kindsIn(shape)) kinds.add(kind);
+          for (const value of taken(shape)) expect([name, argument, value, isTaken(name, { ...whole, [argument]: value })]).toEqual([name, argument, value, true]);
           // Of this form alone, since another form of the tool may take the word.
           for (const value of [...wrong(shape), null]) expect([name, argument, value, readArguments([form], { ...whole, [argument]: value })]).toEqual([name, argument, value, { ok: false, error: { arguments: [argument] } }]);
         }
       }
     }
-    // These stand only inside a list.
-    expect(Object.keys(SINGLES).filter((kind) => !kinds.has(kind))).toEqual(["flag", "answer to a decision", "step"]);
+    expect(Object.keys(SINGLES).filter((kind) => !kinds.has(kind))).toEqual([]);
   });
 
   test("an argument that is needed is asked for, and one of another form is refused beside it", () => {
