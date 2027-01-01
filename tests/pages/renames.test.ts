@@ -148,6 +148,15 @@ describe("RENAMES", () => {
     });
 
     test.each([
+      ["refuses", "guardrail", "Guardrails"], ["starts", "event", "Events"],
+    ])("nothing where a hook that %s is now: %s", (does, term, heading) => {
+      const page = `## Hooks\n\nThe governing-skill hook ${does} it.\n`;
+      const named = (one: string): string => page.replace("Hooks", heading).replace("hook", one);
+      expect(differencesOf(page, named(term), TABLE)).toEqual([]);
+      expect(differencesOf(page, named("monitor"), TABLE)).toHaveLength(1);
+    });
+
+    test.each([
       ["a word changed", PAGE.replace("kept", "held")],
       ["a word taken out", PAGE.replace("read it whole", "read it")],
       ["a word put in", PAGE.replace("End a run", "Always end a run")],
