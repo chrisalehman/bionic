@@ -2,12 +2,13 @@
 // run's orchestrator is named only with the direction that named it. What holds for every format is in formats.test.ts and unread.test.ts.
 import "../../preload.ts";
 import { describe, expect, expectTypeOf, test } from "bun:test";
+import type { Id } from "../../../payload/ts/core/ids.ts";
 import { write } from "../../../payload/ts/formats/format.ts";
 import { type RunEntry, runRecord } from "../../../payload/ts/formats/records/run-record.ts";
-import { bytesOf, idOf, joined, writeAny } from "../samples.ts";
+import { bytesOf, idOf, joined, textOf, writeAny } from "../samples.ts";
 import { type Changed, held, lineOf, lostAt, sampleOf, withMember } from "./changed.ts";
 
-const { entries, without } = sampleOf(runRecord);
+const { bytes, entries, without } = sampleOf(runRecord);
 
 type Kind = RunEntry["entry"]["kind"];
 type Of<K extends Kind> = Extract<RunEntry["entry"], { readonly kind: K }>;
@@ -232,5 +233,154 @@ describe("TOLD", () => {
     for (const member of ["action", "about", "reason"]) expect(without(index, withMember(member, undefined))).toEqual(lostAt(index, whole, `entry.${member}`));
     const { lost, damaged } = without(index, withMember("facts", "d4".repeat(32)));
     expect([lost, damaged]).toEqual([[whole], []]);
+  });
+});
+
+// ---- the members entries gained after the record had some, and the entries that came with them
+
+const COMMIT_OF = "1".repeat(40);
+
+/** Each member an entry of this record may lack, with what it then reads as, a value it takes, and what is no value of it. */
+const ADDED: readonly {
+  readonly kind: Kind;
+  readonly member: string;
+  readonly absent: null | readonly never[];
+  readonly takes: unknown;
+  readonly refuses: readonly (readonly [unknown, string])[];
+}[] = [
+  {
+    kind: "approval-given", member: "commit", absent: null, takes: COMMIT_OF,
+    refuses: ["main", "HEAD", COMMIT_OF.slice(0, 12), "", 7, [COMMIT_OF], {}].map((wrong) => [wrong, ""] as const),
+  },
+  {
+    kind: "walk-recorded", member: "environments", absent: [], takes: ["staging"],
+    refuses: [...["staging", null, 7, {}].map((wrong) => [wrong, ""] as const), [[7], "[0]"], [["staging", null], "[1]"]],
+  },
+  {
+    kind: "evidence-recorded", member: "failed", absent: [], takes: ["tests/a.test.ts"],
+    refuses: [...["tests/a.test.ts", null, 7, {}].map((wrong) => [wrong, ""] as const), [[7], "[0]"], [["tests/a.test.ts", null], "[1]"]],
+  },
+];
+
+describe("ADDED-LATER", () => {
+  const indexed = (kind: Kind): readonly { readonly index: number; readonly whole: RunEntry }[] => entries.flatMap((whole, index) => (whole.entry.kind === kind ? [{ index, whole }] : []));
+  const absentOf = (kind: string, name: string): unknown => ADDED.find((one) => one.kind === kind && one.member === name)?.absent;
+
+  /** The sample as a build that had none of these members wrote it, and how many values that were not the default went with them. */
+  function older(): { readonly bytes: Uint8Array; readonly read: readonly unknown[]; readonly lost: number } {
+    let lost = 0;
+    const lines = textOf(bytes).split("\n").map((line) => {
+      if (line === "") return line;
+      const kept = JSON.parse(line) as { entry: Record<string, unknown> };
+      for (const { kind, member, absent } of ADDED) {
+        if (kept.entry["kind"] !== kind) continue;
+        if (JSON.stringify(kept.entry[member]) !== JSON.stringify(absent)) lost += 1;
+        delete kept.entry[member];
+      }
+      return JSON.stringify(kept);
+    });
+    const read = entries.map((whole) => {
+      const filled = Object.keys(whole.entry).map((name) => [name, absentOf(whole.entry.kind, name)] as const).filter(([, absent]) => absent !== undefined);
+      return { ...whole, entry: { ...whole.entry, ...Object.fromEntries(filled) } };
+    });
+    return { bytes: bytesOf(lines.join("\n")), read, lost };
+  }
+
+  test("an entry written before them reads, each member as its default, and nothing else of the record is lost", () => {
+    const { bytes: old, read, lost } = older();
+    // The sample holds a value of each, so what is read below is the default and not what was there.
+    expect(lost).toBeGreaterThanOrEqual(ADDED.length);
+    const record = held(runRecord, old);
+    expect<unknown>(record).toEqual({ found: true, entries: read, damaged: [] });
+    for (const { kind, member, absent } of ADDED) {
+      const of = record.entries.filter(({ entry }) => entry.kind === kind);
+      expect(of.length).toBeGreaterThan(0);
+      for (const { entry } of of) expect((entry as unknown as Record<string, unknown>)[member]).toEqual(absent);
+    }
+  });
+
+  for (const { kind, member, takes, refuses } of ADDED) {
+    test(`${kind}.${member}: a value of another kind is a damaged line that names the member`, () => {
+      const all = indexed(kind);
+      expect(all.length).toBeGreaterThan(0);
+      for (const { index, whole } of all) {
+        for (const [wrong, at] of refuses) expect(without(index, withMember(member, wrong))).toEqual(lostAt(index, whole, `entry.${member}${at}`));
+        expect(without(index, withMember(member, takes)).damaged).toEqual([]);
+      }
+    });
+
+    test(`${kind}.${member}: one under another name is not taken for absent, and no entry is written without it`, () => {
+      const [first] = indexed(kind);
+      if (first === undefined) throw new Error(`no sample of the entry ${kind}`);
+      const { index, whole } = first;
+      expect(without(index, (line) => {
+        const { [member]: value, ...rest } = line["entry"] as Record<string, unknown>;
+        return { ...line, entry: { ...rest, [`${member}s`]: value } };
+      })).toEqual(lostAt(index, whole, "entry.?"));
+
+      const { [member]: _, ...entry } = whole.entry as unknown as Record<string, unknown>;
+      expect(write(runRecord, whole)).toContain(`"${member}":`);
+      expect(() => write(runRecord, { ...whole, entry } as unknown as RunEntry)).toThrow(`no run-record: its member entry.${member} is not as the format says`);
+    });
+  }
+
+  test("the compiler holds each to its type, and none may be left out of an entry that is written", () => {
+    expectTypeOf<Of<"approval-given">["commit"]>().toEqualTypeOf<Id<"commit"> | null>();
+    expectTypeOf<Of<"walk-recorded">["environments"]>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<Of<"evidence-recorded">["failed"]>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<Omit<Of<"approval-given">, "commit">>().not.toExtend<RunEntry["entry"]>();
+    expectTypeOf<Omit<Of<"walk-recorded">, "environments">>().not.toExtend<RunEntry["entry"]>();
+    expectTypeOf<Omit<Of<"evidence-recorded">, "failed">>().not.toExtend<RunEntry["entry"]>();
+  });
+});
+
+describe("DIAGNOSIS-AND-CAUSE", () => {
+  const firstOf = (kind: Kind): { readonly index: number; readonly whole: RunEntry } => {
+    const index = entries.findIndex(({ entry }) => entry.kind === kind);
+    const whole = entries[index];
+    if (whole === undefined) throw new Error(`no sample of the entry ${kind}`);
+    return { index, whole };
+  };
+  /** That each member, set to each of these, loses the line and is named. */
+  function refuses(kind: Kind, wrong: Readonly<Record<string, readonly unknown[]>>): void {
+    const { index, whole } = firstOf(kind);
+    expect(Object.keys(wrong)).toEqual(Object.keys(whole.entry).filter((name) => name !== "kind"));
+    for (const [member, all] of Object.entries(wrong)) {
+      for (const one of [undefined, ...all]) expect(without(index, withMember(member, one))).toEqual(lostAt(index, whole, `entry.${member}`));
+    }
+  }
+
+  test("a diagnosis is the question, why the last fix missed, the cause, where it belongs, the minutes it adds, what was decided, and why that was kept over an objection", () => {
+    const all = allOf("diagnosis-recorded", entries);
+    expect(all.map(({ question, adds, kept, decided }) => [question, adds, kept, decided])).toEqual([
+      ["adversarial", 45, null, "send a charge from one function"],
+      ["structure", 0, "the design it names would lose the currency", "round where the amount is made"],
+    ]);
+    expect(all[0]).toMatchObject({ missed: "the fix bounded one path to the bank", cause: "two paths send a charge", belongs: "the module that sends" });
+  });
+
+  test("a diagnosis without one of its members, or with one of another kind, is a damaged line", () => {
+    refuses("diagnosis-recorded", {
+      question: [null, 7], missed: [null, 7], cause: [null, 7], belongs: [null, 7],
+      adds: [null, "45", -1, 1.5], kept: [7, false], decided: [null, 7, "", " \n"],
+    });
+  });
+
+  test("a cause is linked to one task and given a sentence by the review and its number", () => {
+    const [link] = allOf("cause-linked", entries);
+    const [given] = allOf("cause-sentence-given", entries);
+    expect(link).toEqual({ kind: "cause-linked", review: idOf("digest", "18".repeat(32)), cause: 2, task: idOf("task", "T9") });
+    expect(given).toEqual({ kind: "cause-sentence-given", review: idOf("digest", "18".repeat(32)), cause: 2, sentence: "A refund can be a cent short in one currency." });
+    const review = [null, "", "18".repeat(16), "review-1.md"];
+    const cause = [null, "2", -1, 1.5];
+    refuses("cause-linked", { review, cause, task: [null, "", "../T9", 9] });
+    refuses("cause-sentence-given", { review, cause, sentence: [null, "", " \t\n", 7] });
+  });
+
+  test("none of the three carries the principal's direction, so none is taken for their word", () => {
+    for (const kind of ["diagnosis-recorded", "cause-linked", "cause-sentence-given"] as const) {
+      const { index, whole } = firstOf(kind);
+      expect(without(index, withMember("direction", { how: "permission-prompt", call: "toolu_01Sample0012" }))).toEqual(lostAt(index, whole, "entry.?"));
+    }
   });
 });

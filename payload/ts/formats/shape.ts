@@ -1,6 +1,7 @@
 // What a member of a kept file may be. A format declares its members once, with the words of this file, and its type, its
 // reading and its writing all follow from that. A shape is data, so that one function checks every format and a test can ask
-// whether its sample reaches each member. There is no member that may be missing: one that holds nothing is null, and is there.
+// whether its sample reaches each member. A member is never left out: one that holds nothing is null or an empty list, and is
+// there. A record that gains a member after it has entries says so of it, and an entry written before is read as holding nothing.
 import { type Id, parseId, type ProcessIdentity } from "../core/ids.ts";
 import type { MaskedText } from "../core/mask.ts";
 import { failed, type Result, succeeded } from "../core/result.ts";
@@ -8,14 +9,18 @@ import type { Json } from "../core/text/json.ts";
 import { parseTimestamp, type Timestamp } from "../core/time.ts";
 
 /** A shape without its type: what is asked of a value, part by part. */
-export type Plan =
+export type Plan = (
   | { readonly is: "one"; readonly of: string; readonly accepts: (found: unknown) => boolean }
   | { readonly is: "word"; readonly words: readonly string[] }
   | { readonly is: "or-null"; readonly plan: Plan }
   | { readonly is: "list"; readonly plan: Plan }
   | { readonly is: "members"; readonly members: Plans }
   /** An object whose other members follow from the word its member `by` holds. */
-  | { readonly is: "variants"; readonly by: string; readonly variants: Readonly<Record<string, Plans>> };
+  | { readonly is: "variants"; readonly by: string; readonly variants: Readonly<Record<string, Plans>> }
+) & {
+  /** A member that entries of its record were written without. */
+  readonly addedLater?: true;
+};
 export type Plans = Readonly<Record<string, Plan>>;
 
 declare const typeOf: unique symbol;
@@ -50,6 +55,10 @@ export const id = <const Kind extends string>(kind: Kind): Shape<Id<Kind>> => on
 export const oneOf = <const Word extends string>(...words: readonly Word[]): Shape<Word> => ({ is: "word", words });
 export const orNull = <T>(shape: Shape<T>): Shape<T | null> => ({ is: "or-null", plan: shape });
 export const listOf = <T>(shape: Shape<T>): Shape<readonly T[]> => ({ is: "list", plan: shape });
+// A member a record gains after it has entries. An older entry is read with the empty value of the member's kind, so only a member
+// that can be empty is gained this way. Whatever is written holds it.
+export const addedOrNull = <T>(shape: Shape<T>): Shape<T | null> => ({ ...orNull(shape), addedLater: true });
+export const addedListOf = <T>(shape: Shape<T>): Shape<readonly T[]> => ({ ...listOf(shape), addedLater: true });
 /** An object of these members and no other. */
 export const members = <const M extends Shapes>(all: M): Shape<Members<M>> => ({ is: "members", members: all });
 /** An object whose member `by` holds one of the words, and which has that word's members beside it and no other. */
@@ -103,6 +112,24 @@ function misfit(plan: Plan, found: unknown, at: string): string | null {
       return Object.keys(found).every((name) => Object.hasOwn(asked, name)) ? null : named("?");
     }
   }
+}
+
+/**
+ * What was read from a file, with each member an older entry lacks filled in: null, or an empty list. A file's contents alone are
+ * completed, and then asked; a value to be written and the arguments of a tool are asked as they are.
+ */
+export function completed(plan: Plan, found: unknown): unknown {
+  if (plan.is === "or-null") return found === null ? null : completed(plan.plan, found);
+  if (plan.is === "list") return isList(found) ? found.map((item) => completed(plan.plan, item)) : found;
+  if ((plan.is !== "members" && plan.is !== "variants") || !isObject(found)) return found;
+  const asked = membersOf(plan, found);
+  if (asked === null) return found;
+  const held = Object.entries(found).map(([name, value]) => {
+    const part = Object.hasOwn(asked, name) ? asked[name] : undefined;
+    return [name, part === undefined ? value : completed(part, value)];
+  });
+  const lacking = Object.entries(asked).filter(([name, part]) => part.addedLater === true && !Object.hasOwn(found, name));
+  return Object.fromEntries([...held, ...lacking.map(([name, part]) => [name, part.is === "list" ? [] : null])]);
 }
 
 /** The value itself where it is as the shape says, and otherwise the place of its first part that is not. */

@@ -44,7 +44,7 @@ const EMPTY: RunState = {
   run, begunAt: moment(0), orchestrator: null, step: 0, settings: [],
   halt: null, instructions: [], standingRulings: [], allowances: [], approvals: [], permissions: [], permittedActions: [], overrides: [], waivers: [],
   replies: new Map(), decisions: new Map(), questions: [], tasks: new Map(),
-  planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], opinions: [],
+  planChanges: [], evidence: [], walks: [], criterionTests: [], reviews: [], findings: [], resolutions: [], causeLinks: [], causeSentences: [], diagnoses: [], opinions: [],
   pendingActionsTold: [], pendingActionsAcknowledged: [], notifications: [], closeOutParts: [], closeOutCallsEnded: [], closed: null, notCounted: [],
 };
 
@@ -66,7 +66,7 @@ const waits: Entry = { kind: "reply-awaited", reply: R1, turn: 3, digest: PLAN, 
 const shown: Entry = { kind: "reply-shown", reply: R1 };
 const setting = (value: string): Entry => ({ kind: "setting-chosen", setting: "rigor", value, direction: yes });
 const settingBack = (name: string, direction: Directed = yes): Entry => ({ kind: "setting-withdrawn", setting: name, direction });
-const approval = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-given", of: "plan", documents: [PLAN], early, direction });
+const approval = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-given", of: "plan", documents: [PLAN], commit: null, early, direction });
 const approvalBack = (early: boolean, direction: Directed = yes): Entry => ({ kind: "approval-withdrawn", of: "plan", early, direction });
 const put = (question: string): Entry => ({ kind: "decision-put", decision: D1, question, options: ["a", "b"], recommended: null });
 const ruled = (ruling: string, direction: Directed | null): Entry => ({ kind: "decision-ruled", decision: D1, ruling, direction });
@@ -91,7 +91,7 @@ const prepared = (commit = C2): Entry => ({ kind: "landing-prepared", task: T4, 
 const lands: Entry = { kind: "landed", task: T4, commit: C2 };
 const returned: Entry = { kind: "landing-returned", task: T4, reason: "2 tests fail" };
 const dropped = (direction: Directed | null): Entry => ({ kind: "task-dropped", task: T4, reason: "not wanted", direction });
-const evidence = (value: string): Entry => ({ kind: "evidence-recorded", step: 5, name: "tests", value, commit: C1, file: null });
+const evidence = (value: string): Entry => ({ kind: "evidence-recorded", step: 5, name: "tests", value, failed: [], commit: C1, file: null });
 const opinion = (question: string): Entry => ({ kind: "opinion-asked", opinion: idOf("opinion", "O1"), question, documents: [] });
 const opinionGiven: Entry = { kind: "opinion-given", opinion: idOf("opinion", "O1"), result: "it is", file: null };
 const acknowledged = (about: string, facts: typeof PLAN): Entry => ({ kind: "pending-action-acknowledged", action: "land", about, facts, reason: "it waits" });
@@ -245,10 +245,19 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "a task that did not wait does not go back", entries: [starts(), returned], gives: (started) => task("working", { started }), not: { 1: "names-nothing" } },
   ],
   "evidence-recorded": [{ does: "each piece is held", entries: [evidence("1"), evidence("2")], gives: (...all) => ({ evidence: all }) }],
-  "walk-recorded": [{ does: "each walk is held", entries: [{ kind: "walk-recorded", criteria: ["AC-1"], commit: C1, passed: false, file: "/shop/walk.md" }], gives: (...all) => ({ walks: all }) }],
+  "walk-recorded": [{ does: "each walk is held", entries: [{ kind: "walk-recorded", criteria: ["AC-1"], environments: [], commit: C1, passed: false, file: "/shop/walk.md" }], gives: (...all) => ({ walks: all }) }],
   "review-recorded": [{ does: "each review is held", entries: [{ kind: "review-recorded", question: "structure", commit: C1, reviewer: null, file: "/shop/review.md", digest: PLAN, result: "holds" }], gives: (...all) => ({ reviews: all }) }],
   "finding-recorded": [{ does: "each finding is held", entries: [{ kind: "finding-recorded", review: PLAN, finding: 1, cause: 1, severity: "S2", reach: "every charge", title: "no limit" }], gives: (...all) => ({ findings: all }) }],
   "cause-resolved": [{ does: "each resolution is held", entries: [{ kind: "cause-resolved", review: PLAN, cause: 1, resolution: "fix", reason: "it matters", task: T5, direction: null }], gives: (...all) => ({ resolutions: all }) }],
+  "cause-linked": [{ does: "each link is held", entries: [{ kind: "cause-linked", review: PLAN, cause: 1, task: T5 }], gives: (...all) => ({ causeLinks: all }) }],
+  "cause-sentence-given": [{ does: "each sentence is held", entries: [{ kind: "cause-sentence-given", review: PLAN, cause: 1, sentence: "A charge may be taken twice." }], gives: (...all) => ({ causeSentences: all }) }],
+  "diagnosis-recorded": [
+    {
+      does: "each diagnosis is held",
+      entries: [{ kind: "diagnosis-recorded", question: "structure", missed: "one path was left", cause: "two paths", belongs: "the sender", adds: 30, kept: null, decided: "one path" }],
+      gives: (...all) => ({ diagnoses: all }),
+    },
+  ],
   "opinion-asked": [
     { does: "it waits for its answer", entries: [opinion("one?")], gives: (one) => ({ opinions: [{ asked: one, given: null }] }) },
     { does: "asked again, it waits again", entries: [opinion("one?"), opinionGiven, opinion("two?")], gives: (_, __, again) => ({ opinions: [{ asked: again, given: null }] }) },
@@ -345,7 +354,7 @@ describe("the rules", () => {
   });
 
   test("approved-text-is-kept refuses where no copy of an approved text is kept, and lets pass where each is", () => {
-    const given = { at: moment(1), of: "plan", documents: [PLAN, DESIGN], early: false, direction: yes };
+    const given = { at: moment(1), of: "plan", documents: [PLAN, DESIGN], commit: null, early: false, direction: yes };
     expect(approvedTextIsKept.consult({ run, approval: given, kept: new Set([PLAN]) })).toEqual({ rule: "approved-text-is-kept", says: "refuse", facts: { run: "payments", approved: "plan", missing: [DESIGN] } });
     expect(approvedTextIsKept.decide({ run, approval: given, kept: new Set(given.documents) })).toBeNull();
   });
