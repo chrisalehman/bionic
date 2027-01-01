@@ -3,11 +3,11 @@ hooks/canonical-sdlc-governing-skill.sh	689	-	d074c5ecc6d4	refuses
 hooks/canonical-sdlc-governing-skill.sh	693	-	f94633443ef4	refuses	
 hooks/canonical-sdlc-governing-skill.sh	695	-	94e0b851b28b	refuses	
 hooks/canonical-sdlc-governing-skill.sh	698	-	7c6d2522ae41	refuses	
-payload/scripts/lib/alias.sh	13	-	c4348406e30e	refuses	
-payload/scripts/lib/alias.sh	47	alias_awk_norm	40c57a88e47b	refuses	
-payload/scripts/lib/alias.sh	64	_alias_gone_row	550b4a8bc9d3	refuses	
-payload/scripts/lib/alias.sh	88	alias_gone_text	550b4a8bc9d3	refuses	
-payload/scripts/lib/plan-read.sh	14	-	0e1b8f70cff5	refuses	
+payload/scripts/lib/alias.sh	13	-	c4348406e30e	refuses	difference 12
+payload/scripts/lib/alias.sh	47	alias_awk_norm	40c57a88e47b	refuses	difference 12
+payload/scripts/lib/alias.sh	64	_alias_gone_row	550b4a8bc9d3	refuses	difference 12
+payload/scripts/lib/alias.sh	88	alias_gone_text	550b4a8bc9d3	refuses	difference 12
+payload/scripts/lib/plan-read.sh	14	-	0e1b8f70cff5	refuses	no-rule words only: how a plan is changed, which other refusals end with
 payload/scripts/lib/plan-read.sh	309	plan_read_criterion_faults	923e9231905a	refuses	
 payload/scripts/lib/plan-read.sh	515	plan_override_faults	6f8aa0a95bd9	refuses	
 payload/scripts/lib/plan-read.sh	516	plan_override_faults	b639d5720b70	refuses	
@@ -47,21 +47,21 @@ payload/scripts/lib/plan.sh	468	plan_record_judge	3acc5433cd5f	refuses
 payload/scripts/lib/plan.sh	469	plan_record_judge	1ee3d815d06c	refuses	
 payload/scripts/lib/plan.sh	470	plan_record_judge	6f46171ea9e4	refuses	
 payload/scripts/lib/plan.sh	471	plan_record_judge	01c142686571	refuses	
-payload/scripts/lib/run.sh	36	-	b2f5cf48ff12	refuses	
-payload/scripts/lib/run.sh	499	rigor_print	6ac245bb2ed0	refuses	
-payload/scripts/lib/run.sh	500	rigor_print	5e60942aa1b4	refuses	
-payload/scripts/lib/scale.sh	17	-	1f306af6dc6f	refuses	
-payload/scripts/lib/scale.sh	32	scale_cell	c5e1a82027d6	refuses	
-payload/scripts/lib/scale.sh	36	scale_cell	268d2f76c61c	refuses	
-payload/scripts/lib/scale.sh	59	scale_tier_awk	3b3c5ab79145	refuses	
-payload/scripts/lib/units.sh	58	_units_read_table	f50340037d98	refuses	
+payload/scripts/lib/run.sh	36	-	b2f5cf48ff12	refuses	no-rule words only: what the setting for the full tests takes, which the refusal of other words shows
+payload/scripts/lib/run.sh	499	rigor_print	6ac245bb2ed0	refuses	no-rule words only: how a rigor is shown in a report
+payload/scripts/lib/run.sh	500	rigor_print	5e60942aa1b4	refuses	no-rule words only: how a rigor is shown in a report
+payload/scripts/lib/scale.sh	17	-	1f306af6dc6f	refuses	scale-sets-the-work
+payload/scripts/lib/scale.sh	32	scale_cell	c5e1a82027d6	refuses	no-rule a usage error: a scale there is none of, which the type of a scale does not allow
+payload/scripts/lib/scale.sh	36	scale_cell	268d2f76c61c	refuses	no-rule a usage error: a property no scale has, which the type of what a scale sets does not allow
+payload/scripts/lib/scale.sh	59	scale_tier_awk	3b3c5ab79145	refuses	no-rule no sentence of a refusal: program text that gives a type of test its tier
+payload/scripts/lib/units.sh	58	_units_read_table	f50340037d98	refuses	no-rule no sentence of a refusal: program text that names the columns of a table of tasks
 payload/scripts/lib/units.sh	314	units_section_kept	da607450e65e	refuses	
 payload/scripts/lib/units.sh	475	units_reader	2a93445df6ae	refuses	
 payload/scripts/lib/units.sh	488	units_reader	758fd4fd7919	refuses	
 payload/scripts/lib/units.sh	501	units_reader	2840431f5974	refuses	
 payload/scripts/lib/units.sh	549	-	d098de6b4a73	refuses	
-payload/scripts/lib/units.sh	1768	units_columns	19a6907e9743	refuses	
-payload/scripts/lib/units.sh	1769	units_columns	bba911b8285d	refuses	
+payload/scripts/lib/units.sh	1768	units_columns	19a6907e9743	refuses	no-rule words only: the columns of a table of tasks, which the refusal of a table shows
+payload/scripts/lib/units.sh	1769	units_columns	bba911b8285d	refuses	difference 12
 payload/scripts/lib/units.sh	1887	units_validate	d1582394fa58	refuses	
 payload/scripts/lib/units.sh	1907	units_validate	973dd29066ce	refuses	
 payload/scripts/lib/units.sh	1914	units_validate	9b9f97c0b0d2	refuses	
