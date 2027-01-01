@@ -21,7 +21,7 @@ const STREAMS = { file: `${PROGRAM}claude-code/serve.ts`, names: ["process.stdin
 // outside their argument: TextDecoder turns bytes into text, and AbortController tells that an answer is no longer wanted.
 const LANGUAGE = new Set([
   "AbortController", "Array", "BigInt", "Boolean", "Error", "Infinity", "JSON", "Map", "Math", "NaN", "Number", "Object",
-  "Promise", "RegExp", "Set", "String", "TextDecoder", "undefined",
+  "Promise", "RegExp", "Set", "String", "TextDecoder",
 ]);
 
 /** Of what those names give, these ask the machine which language it speaks and where the program stands on it, and a function's own maker makes one of any text. */

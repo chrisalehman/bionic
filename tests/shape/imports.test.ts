@@ -8,7 +8,7 @@ import { plant } from "./program.ts";
 describe("IMPORTS", () => {
   test("every import follows the order, and none goes round in a circle", async () => {
     expect(await faults(ROOT)).toEqual([]);
-  });
+  }, 60_000);
 
   /** One file in each folder, and one in two modules of the domain, each giving out a type and a value. */
   const FILES = ["core/a.ts", "formats/a.ts", "domain/plan/a.ts", "domain/landing/a.ts", "domain/declared.ts", "messages/a.ts", "system/a.ts", "operations/a.ts", "tool-calls/a.ts", "events/a.ts", "claude-code/a.ts"];

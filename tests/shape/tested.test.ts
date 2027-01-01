@@ -26,6 +26,18 @@ describe("TESTED", () => {
       "tests/a.test.ts": `${TAKES}test("a", () => { expect([typeof half, typeof double, FOUR]).toEqual(["function", "function", 4]); });\n`,
       "tests/b.test.ts": `${TAKES}test("a", () => { expect([half(2), double(2), FOUR]).toEqual([1, 4, 4]); });\n`,
     }, []],
+    ["a part whose test names files of the shell and starts nothing", {
+      "tests/plan.test.ts": `${TAKES}const PLACES = ["hooks/a.sh", "bash -c true"];\ntest("a", () => { expect(half(double(FOUR)) + PLACES.length).toBe(6); });\n`,
+    }, []],
+    ["a part whose test starts a shell by what Bun gives", {
+      "tests/plan.test.ts": `${TAKES}test("a", () => { expect(half(double(FOUR)) + Number(Bun.spawnSync(["/bin/sh", "-c", "exit 0"]).exitCode)).toBe(4); });\n`,
+    }, NONE],
+    ["a part whose test names a shell and has the program start it", {
+      "payload/ts/system/run.ts": 'import { spawnSync } from "node:child_process";\nexport const run = (words: readonly string[]): number => Number(spawnSync(words[0] ?? "", words.slice(1)).status);\n',
+      "tests/system.test.ts": 'import { expect, test } from "bun:test";\nimport { run } from "../payload/ts/system/run.ts";\ntest("a", () => { expect(run(["true"])).toBe(0); });\n',
+      "tests/support/shell.ts": 'import { run } from "../../payload/ts/system/run.ts";\nexport const ran = (): number => run(["/bin/sh", "-c", "exit 0"]);\n',
+      "tests/plan.test.ts": `import { ran } from "./support/shell.ts";\n${TAKES}test("a", () => { expect(half(double(FOUR)) + ran()).toBe(4); });\n`,
+    }, NONE],
     ["a part with no test", { "tests/plan.test.ts": 'import { test } from "bun:test";\ntest("a", () => {});\n' }, NONE],
     ["a part only a handler's test reaches", {
       "payload/ts/events/a.ts": "export const a = 1;\n",

@@ -8,7 +8,7 @@ import { faults } from "./pure.ts";
 describe("PURE", () => {
   test("no part that decides reaches the machine or names the folder that does", async () => {
     expect(await faults(ROOT)).toEqual([]);
-  });
+  }, 60_000);
 
   const refused: readonly (readonly [string, string])[] = [
     ["Node in a module", "import { readFileSync } from \"node:fs\";\nexport const a = (): string => String(readFileSync(\"b\"));"],

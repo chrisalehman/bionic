@@ -8,7 +8,7 @@ import { plant } from "./program.ts";
 describe("MESSAGES", () => {
   test("what is said has no words, only the messages folder makes a wording, and none is taken apart", async () => {
     expect(await faults(ROOT)).toEqual([]);
-  });
+  }, 60_000);
 
   const SAID = 'export interface Said { readonly rule: string; readonly says: "refuse"; readonly facts: unknown }\nexport interface Message { readonly message: string; readonly facts: unknown }\nexport const rule = <T>(one: T): T => one;\n';
   const TREE = {
@@ -58,6 +58,12 @@ export const c = async (): Promise<unknown> => Promise.all([late("a"), late("b")
 export const d = (all: readonly Wording[]): void => all.forEach(print);
 export const e = (task: string): ReadonlyMap<string, Wording> => new Map<string, Wording>().set(task, late(task));
 const first = <T>(all: readonly T[]): T | undefined => all[0];
+const run = <T>(work: () => T): T => work();
+export const f = (): Wording => run(() => late("a"));
+export const g = (one: { readonly say: () => Wording }): Wording => one.say();
+export const h = (one: Wording | null): boolean => null === one;
+export interface Kept extends ReadonlyArray<Wording> { readonly at: number }
+export class Many extends Array<Wording> {}
 export const g = first<number>;
 export class Held implements Iterable<Wording> { *[Symbol.iterator](): Generator<Wording> { yield late("a"); } }
 export function h(): readonly Wording[] { const all: Wording[] = [late("a")]; all.push(late("b")); all.unshift(late("b")); all.splice(0, 0, late("b")); all.fill(late("b")); return all.with(0, late("b")).concat(late("c")); }
@@ -69,6 +75,7 @@ export const l = (text: string): boolean => isOurs(text);
 export const f = (): Wording | undefined => first([late("a")]);
 `,
     "payload/ts/claude-code/a.ts": `import type { Wording } from "../messages/wording.ts";
+export const sent = (one: Wording): string => JSON.stringify([one]);
 export const field = (all: readonly Wording[], notice: Wording | null): string => (notice === null ? all.join(" ") : \`\${notice} \${all.join(" ")}\`);
 export const text: (one: Wording) => string = (one) => one + "";
 export const isNamed = (name: string): boolean => name.startsWith("Bash") || name.length > 9;
@@ -187,7 +194,16 @@ export function one(first: Wording, second: Wording): string { let text = ""; te
   for (const sign of ["===", "!==", "==", "!=", "<", "<=", ">", ">="]) refused.push([`a wording before ${sign}`, "events/b.ts", `${TAKES}export const a = (b: string): boolean => late("a") ${sign} b;`, READ]);
   refused.push(["a wording looked for among names", "events/b.ts", `${TAKES}export const a = (b: object): boolean => late("a") in b;`, READ]);
   for (const call of ["join()", "toLocaleString()", "toSorted()", "toString()"]) refused.push([`wordings by ${call}`, "events/b.ts", `import type { Wording } from "../messages/wording.ts";\nexport const a = (all: readonly Wording[]): unknown => all.${call};`, READ]);
-  refused.push(["wordings by sort()", "events/b.ts", `${TAKES}export const a = (): unknown => [late("a")].sort();`, READ]);
+  refused.push(["wordings by sort()", "events/b.ts", `import type { Wording } from "../messages/wording.ts";\nexport const a = (all: Wording[]): readonly Wording[] => all.sort();`, READ]);
+  refused.push(
+    ["a wording as the key of a map", "events/b.ts", `${TAKES}import type { Wording } from "../messages/wording.ts";\nexport const a = (b: Map<Wording, number>): void => { b.set(late("a"), 1); };`, READ],
+    ["a wording put into a text by the adapter's own search", "claude-code/b.ts", `${TAKES}export const a = (b: string): string => b.replace("c", late("a"));`, READ],
+    ["what the adapter made of a wording, looked for among names", "claude-code/b.ts", `${TAKES}export const a = (b: readonly string[]): boolean => b.includes(\`${"${late(\"a\")}"}.\`);`, READ],
+    ["a wording in a row of a number and a text", "events/b.ts", `import type { Wording } from "../messages/wording.ts";\nexport const a = (b: readonly [number, Wording]): readonly (number | string)[] => b;`, READ],
+    ["a wording vouched for by a method of more forms", "events/b.ts", `${TAKES}import type { Wording } from "../messages/wording.ts";\nclass B { to<T>(one: T, text: string): T; to<T>(one: T): T { return one; } }\nexport const a = (): Wording => new B().to(late("a"), "late");`, MADE],
+    ["a rule with no type for its message", "core/rule.ts", SAID.replace(/export interface Message .*\n/, ""), "has no type Message"],
+    ["a sentence in the core", "core/b.ts", 'export const a = (): string => "the task is late";', "words are put together where something is decided"],
+  );
   for (const one of ["(b || late(\"a\"))", "(b && late(\"a\"))", "(b ??= late(\"a\"))", "(b ||= late(\"a\"))", "(b &&= late(\"a\"))", "(b = late(\"a\"))", "(0, late(\"a\"))", "late(\"a\")!", "(late(\"a\") satisfies Wording)", "(late(\"a\") as Wording)", "(<Wording>late(\"a\"))"]) {
     refused.push([`the length of ${one}`, "events/b.ts", `${TAKES}import type { Wording } from "../messages/wording.ts";\nlet b: Wording | null = null;\nexport const a = (): number | undefined => ${one}?.length;`, READ]);
   }

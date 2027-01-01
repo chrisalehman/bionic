@@ -35,7 +35,12 @@ const NAMES_A_SHELL = /^(?:\S*\/)?(?:env )?(?:ba|z|da|k|c|tc|fi)?sh(?: |$)/;
 const IS_A_SCRIPT = /^\S*\.sh(?: |$)/;
 /** What starts a shell without naming one. */
 const STARTS_ONE = new Set(["exec", "execSync", "$"]);
-async function startsAShell(flow: Flow, source: Source): Promise<boolean> {
+/** Whether a file can start anything at all. A test that reaches none that can starts no shell, whatever files of the shell it names. */
+async function startsAProcess({ tree: { project } }: Flow, source: Source): Promise<boolean> {
+  return source.imports.some(({ from, file, names }) => file === null && (/^(?:node:)?child_process$/.test(from ?? "") || names.some((one) => /^(?:\$|spawn)/.test(one))))
+    || (await membersOf(project, source)).some(({ name }) => /^(?:\$$|spawn)/.test(name));
+}
+async function namesAShell(flow: Flow, source: Source): Promise<boolean> {
   if (source.imports.some(({ file, names }) => file === null && names.some((one) => STARTS_ONE.has(one)))) return true;
   const isAsked = (node: Node): boolean => (is.isShorthandPropertyAssignment(node) || (is.isPropertyAssignment(node) && node.initializer.kind !== SyntaxKind.FalseKeyword)) && wordOf(node.name) === "shell";
   if (nodesOf(source).some(isAsked)) return true;
@@ -108,11 +113,13 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
   // What the tests start, and not what the program does: a test of the system folder starts what that folder is there to start.
   const around = sources.filter(({ path }) => path !== FENCE && /^(?:tests|tools)\//.test(path));
   const flow = new Flow(tree, around);
-  const starts = new Set<string>();
-  for (const source of around) if (await startsAShell(flow, source)) starts.add(source.path);
+  const [starts, names] = [new Set<string>(), new Set<string>()];
+  for (const source of sources.filter(({ path }) => path !== FENCE)) if (await startsAProcess(flow, source)) starts.add(source.path);
+  for (const source of around) if (await namesAShell(flow, source)) names.add(source.path);
+  const needsTheShell = (files: readonly string[]): boolean => files.some((one) => OF_THE_SHELL.includes(one)) || (files.some((one) => starts.has(one)) && files.some((one) => names.has(one)));
   const tests = sources
     .filter((source) => source.path.startsWith("tests/") && source.path.endsWith(".test.ts") && !source.path.startsWith("tests/shape/"))
-    .filter(({ path }) => !reached(path, () => true).some((one) => OF_THE_SHELL.includes(one) || starts.has(one)))
+    .filter(({ path }) => !needsTheShell(reached(path, () => true)))
     .map(({ path }) => ({ path, of: subjectOf(reached(path, (one) => one.startsWith("tests/"))) }));
   const asked = PARTS.flatMap((part) => {
     const own = program.filter((source) => standsIn(source, [`${part}/`]) && bodiesOf(source).length > 0);

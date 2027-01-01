@@ -4,8 +4,8 @@
 import { type Node, SyntaxKind } from "typescript/ast";
 import * as is from "typescript/ast/is";
 import { type Signature, SymbolFlags, type Type, TypeFlags } from "typescript/async";
-import { Flow, runtimesCalled } from "./flow.ts";
-import { fileAt, handedOn, holds, isAmbient, isCalled, isFunction, isList, isTarget, isValue, keyOf, memberNamed, nodesOf, once, overInStatement, ownMembers, partsOf, PROGRAM, reading, shown, type Source, standsIn, takenFrom, type Tree, typeGiven, wordOf } from "./program.ts";
+import { Flow, type From, runtimesCalled } from "./flow.ts";
+import { fileAt, handedOn, holds, isAmbient, isCalled, isFunction, isList, isValue, keyOf, memberNamed, nodesOf, once, overInStatement, ownMembers, partsOf, PROGRAM, reading, shown, type Source, standsIn, takenFrom, type Tree, typeGiven, wordOf } from "./program.ts";
 import { isPlus, textsOf } from "./texts.ts";
 
 const MESSAGES = ["messages/"];
@@ -52,7 +52,7 @@ const COMPARES = new Set([
 /** The members of a list that look at the words of what it holds, to make one text of them or to put them in an order. Those that look for one of them are handed it. */
 const OF_A_LIST = /^(?:join|sort|toLocaleString|toSorted|toString)$/;
 /** What the runtime is handed a value for to keep it, and not to look at it. */
-const KEEPS = /^(?:\w*Array\.(?:concat|fill|push|splice|unshift|with)|ArrayConstructor\.\w+|PromiseConstructor\.\w+)$/;
+const KEEPS = /^(?:\w*Array\.(?:concat|fill|push|splice|unshift|with)|String\.concat|ArrayConstructor\.\w+|PromiseConstructor\.\w+)$/;
 
 /** A type a text may have that is put together: one that is a word and no other is not. */
 const ANY_TEXT = TypeFlags.String | TypeFlags.TemplateLiteral;
@@ -147,9 +147,9 @@ class Wordings {
       if (is.isObjectBindingPattern(node) || is.isArrayBindingPattern(node)) return (await this.kindOf(type)) === "one" ? [node] : [];
       let at = node;
       while (handedOn(at.parent)?.includes(at) === true && !isALook(at, "one")) at = at.parent;
-      const kind = (await this.kindOf(type)) ?? (writes && (await partsOf(type)).some(({ flags }) => (flags & ANY_TEXT) !== 0) && isALook(at, "one") && (await this.isWorded(node)) ? "one" : null);
+      const kind = (await this.kindOf(type)) ?? (writes && (await partsOf(type)).some(({ flags }) => (flags & ANY_TEXT) !== 0) && (await this.isWorded(node)) ? "one" : null);
       if (kind !== null && (await this.isLookedInto(at, kind, writes))) return [at.parent];
-      return !writes && !isTarget(node) && (await this.isAskedForAsText(at, type)) && !(await this.isCarried(at)) ? [at] : [];
+      return !writes && (await this.isAskedForAsText(at, type)) && !(await this.isCarried(at)) ? [at] : [];
     }));
     return [...new Set(found.flat())];
   }
@@ -162,12 +162,12 @@ class Wordings {
       for (const one of calls) await this.noteTaker(one);
     }
   }
-  /** Notes the types a function outside the folder has no more than a name for, where a call hands it a wording for one. */
+  /** Notes the types a function has no more than a name for, where a call hands it a wording for one. */
   private async noteTaker(call: Node): Promise<void> {
     if (!is.isCallExpression(call)) return;
     const handle = (await this.checker.getResolvedSignature(call)).declaration;
     const source = fileAt(this.tree, handle?.path);
-    if (handle === undefined || source === undefined || standsIn(source, [...MESSAGES, ...CARRIES])) return;
+    if (handle === undefined || source === undefined) return;
     const declared = await handle.resolve(this.tree.project);
     if (declared === undefined) return;
     const taken = await (await this.checker.getSignatureFromDeclaration(declared)).getParameters();
@@ -184,22 +184,23 @@ class Wordings {
   private async isLookedInto(node: Node, kind: "one" | "list", writes: boolean): Promise<boolean> {
     const up = node.parent;
     if (writes && (is.isTemplateSpan(up) || isPlus(up) || /^(?:concat|join)$/.test(wordOf(memberNamed(up) ?? up) ?? ""))) return false;
-    if (!isALook(node, kind)) return kind === "one" && this.isAskedOf(node, writes);
-    if (!is.isBinaryExpression(up) || !COMPARES.has(up.operatorToken.kind)) return true;
+    if (!isALook(node, kind)) return kind === "one" && this.isAskedOf(node);
+    if (!is.isBinaryExpression(up)) return true;
     // Whether there is one at all is no look at its words.
     const other = await this.checker.getTypeAtLocation(up.left === node ? up.right : up.left);
     return (other.flags & (TypeFlags.Null | TypeFlags.Undefined)) === 0;
   }
   /** Whether a wording is handed to a function of the runtime that looks it up, or compares it, among others. */
-  private async isAskedOf(node: Node, writes: boolean): Promise<boolean> {
+  private async isAskedOf(node: Node): Promise<boolean> {
     const call = node.parent;
-    if (!is.isCallExpression(call) || call.expression === node) return false;
+    if (!is.isCallExpression(call)) return false;
     const name = await runtimesCalled(this.tree, call);
-    return name !== null && !KEEPS.test(name) && !(writes && name === "String.concat") && !(/Map\.set$/.test(name) && call.arguments[1] === node);
+    return name !== null && !KEEPS.test(name) && !(/Map\.set$/.test(name) && call.arguments[1] === node);
   }
 
   /** Whether a place asks for any text where a wording is given, or in a member, a list or a function of it. */
   private async isAskedForAsText(node: Node, type: Type): Promise<boolean> {
+    // Most values are neither a function nor of wordings, and it costs least to ask that first.
     if (!is.isExpression(node) || !((await Promise.all((await partsOf(type)).map(isCalled))).includes(true) || (await this.has(type)))) return false;
     const wanted = await this.checker.getContextualType(node);
     return wanted !== undefined && this.loosens(type, wanted);
@@ -219,7 +220,7 @@ class Wordings {
           if (await this.checker.isTypeAssignableTo(text, asked)) return true;
           continue;
         }
-        if (own.isObjectType() && asked.isObjectType() && (await this.isLooserWithin(own, asked, beyond))) return true;
+        if (await this.isLooserWithin(own, asked, beyond)) return true;
       }
     }
     return false;
@@ -229,7 +230,7 @@ class Wordings {
     const held = own.isTypeReference() ? await this.checker.getTypeArguments(own) : [];
     const wanted = asked.isTypeReference() ? await this.checker.getTypeArguments(asked) : [];
     for (const [i, one] of held.entries()) {
-      const beside = wanted[i] ?? (wanted.length === 1 ? wanted[0] : undefined);
+      const beside = wanted[i] ?? wanted[0];
       if (beside !== undefined && (await this.loosens(one, beside, met))) return true;
     }
     for (const mine of await own.getCallSignatures()) {
@@ -267,7 +268,7 @@ class Wordings {
   private async isWorded(text: Node, deep: Taken["deep"] = 0, met: readonly [Set<Node>, Set<Node>] = [new Set(), new Set()]): Promise<boolean> {
     if (met[deep].has(text)) return false;
     met[deep].add(text);
-    const from = await this.flow.of(text, deep);
+    const from: readonly From[] = [{ node: text, by: "made" }, ...(await this.flow.of(text, deep))];
     for (const one of await this.flow.addedTo(from)) if (await this.isWorded(one, 0, met)) return true;
     for (const { node, declared } of from) {
       if (is.isExpression(node) && (await this.kindOf(await this.checker.getTypeAtLocation(node))) !== null) return true;
@@ -289,8 +290,8 @@ class Wordings {
         for (const called of await this.flow.functionsBehind(node.expression)) {
           if (is.isFunctionLikeDeclaration(called)) [...called.parameters].forEach((one, i) => give(one, [...node.arguments].slice(i, one.dotDotDotToken === undefined ? i + 1 : undefined), 0));
         }
-        // The runtime calls the function it is handed with what is in the list it belongs to.
-        if (!is.isPropertyAccessExpression(node.expression) || (await runtimesCalled(this.tree, node)) === null) continue;
+        // A member that is handed a function calls it with what is in the object it belongs to.
+        if (!is.isPropertyAccessExpression(node.expression)) continue;
         for (const handed of node.arguments) {
           for (const called of await this.flow.functionsBehind(handed)) if (is.isFunctionLikeDeclaration(called)) for (const one of called.parameters) give(one, [node.expression.expression], 1);
         }

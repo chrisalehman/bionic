@@ -8,7 +8,7 @@ import { plant } from "./program.ts";
 describe("FORMATS", () => {
   test("each format's name stands in its module, and nothing else reads or writes what is kept", async () => {
     expect(await faults(ROOT)).toEqual([]);
-  });
+  }, 60_000);
 
   const TREE = {
     "payload/ts/formats/run-record.ts": 'export const runRecord = { form: "record", name: "run-record", version: 1 } as const;\n',

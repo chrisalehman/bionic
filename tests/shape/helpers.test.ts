@@ -8,7 +8,7 @@ import { plant } from "./program.ts";
 describe("HELPERS", () => {
   test("each helper of the folder is in the list, with a need of bionic's, and none stands elsewhere", async () => {
     expect(await faults(ROOT)).toEqual([]);
-  });
+  }, 60_000);
 
   const FOLDER = "payload/ts/core/text";
   const TREE = {

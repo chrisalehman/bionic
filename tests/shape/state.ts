@@ -22,7 +22,7 @@ const CHANGES = [
   /^(?:URLSearchParams|\w*Headers|FormData)\.(?:append|delete|set|sort)$/,
 ];
 /** Those that change the first thing they are handed. */
-const OF_ARGUMENT = /^(?:ObjectConstructor\.(?:assign|defineProperty|defineProperties|freeze|preventExtensions|seal|setPrototypeOf)|Reflect\.(?:defineProperty|deleteProperty|preventExtensions|set|setPrototypeOf)|Atomics\.(?!load$|isLockFree$)\w+)$/;
+const OF_ARGUMENT = /^(?:ObjectConstructor\.(?:assign|defineProperty|defineProperties|freeze|preventExtensions|seal|setPrototypeOf)|Reflect\.(?:defineProperty|deleteProperty|preventExtensions|set|setPrototypeOf)|Atomics\.(?!load$)\w+)$/;
 /** The runtime's objects a module may keep at its top: a change of one is found, or there is nothing in it to change. */
 const KEPT = /^(?:(?:Readonly)?(?:Array|Map|Set)|RegExp|TextDecoder|Promise)$/;
 
@@ -35,7 +35,7 @@ interface Lent {
   readonly handed: readonly { readonly node: Node; readonly deep: number }[];
 }
 function lentBy(call: Node): Lent | null {
-  if (!is.isCallExpression(call) || !is.isPropertyAccessExpression(call.expression) || !/^(?:apply|bind|call)$/.test(call.expression.name.text)) return null;
+  if (!is.isCallExpression(call) || !is.isPropertyAccessExpression(call.expression)) return null;
   const [on, ...rest] = call.arguments;
   const isInList = call.expression.name.text === "apply";
   return { called: call.expression.expression, on, handed: rest.flatMap((node) => (!isInList ? [{ node, deep: 0 }] : is.isArrayLiteralExpression(node) ? [...node.elements].map((one) => ({ node: one, deep: 0 })) : [{ node, deep: 1 }])) };
@@ -61,18 +61,10 @@ async function changedBy(tree: Tree, { node, symbol }: Member): Promise<Into | n
   const taken = is.isComputedPropertyName(holder) ? holder.parent : holder;
   if (!isAccess(taken)) return { into: is.isBindingElement(taken) ? (taken.name ?? node) : (targets(taken)[0]?.target ?? node) };
   const call = holder.parent;
-  const isOwnCall = is.isCallExpression(call) && call.expression.pos === holder.pos;
   const lent = lentBy(call.parent);
   if (!ofArgument) return { into: lent?.on ?? taken.expression };
   const first = lent?.handed[0];
-  return first !== undefined ? { into: first.node, deep: first.deep } : { into: (isOwnCall ? call.arguments[0] : undefined) ?? node };
-}
-
-/** The call a member is used by, where it is one: of itself, or of what lends it to another object. */
-function callBy(holder: Node): Node {
-  let at = holder;
-  while (is.isPropertyAccessExpression(at.parent) && at.parent.expression === at) at = at.parent;
-  return is.isCallExpression(at.parent) && at.parent.expression === at ? at.parent : holder;
+  return first !== undefined ? { into: first.node, deep: first.deep } : { into: (is.isCallExpression(call) ? call.arguments[0] : undefined) ?? node };
 }
 
 const placeOf = (one: Write): Node => ("name" in one ? one.name : one.into);
@@ -84,7 +76,7 @@ async function writesOf(tree: Tree, flow: Flow, source: Source): Promise<readonl
   });
   const changed = await Promise.all((await membersOf(tree.project, source)).map(async (member): Promise<readonly Write[]> => {
     const into = await changedBy(tree, member);
-    if (into !== null) return [{ node: callBy(member.node.parent), ...into }];
+    if (into !== null) return [{ node: member.node.parent, ...into }];
     const look = member.node.parent;
     return isAccess(look) && /^RegExp\.(?:exec|test)$/.test((await runtimesName(tree, member.symbol)) ?? "") && (await keepsItsPlace(flow, look.expression)) ? [{ node: look.parent, into: look.expression }] : [];
   }));
@@ -112,12 +104,12 @@ const WHY = {
 const ORDER = ["top", "elsewhere", "handed", "runtime"] as const satisfies readonly (keyof typeof WHY)[];
 
 const PRIMITIVE = TypeFlags.StringLike | TypeFlags.NumberLike | TypeFlags.BooleanLike | TypeFlags.BigIntLike | TypeFlags.ESSymbolLike | TypeFlags.Void;
-/** The places an object may have come by: the key it is found by in a map is none, as a text or a number holds no object. */
+/** The places an object may have come by: the number it is found by in a list is none, as a number or a text holds no object. */
 async function originsOf(tree: Tree, flow: Flow, { into, deep }: Into): Promise<readonly From[]> {
   const from = (await flow.of(into, deep)).filter(({ by }) => by === "name");
   const types = await tree.project.checker.getTypeAtLocation(from.map(({ node }) => node));
   const parts = await Promise.all(types.map((one) => (one === undefined ? [] : partsOf(one))));
-  return from.filter((_, i) => parts[i]?.length === 0 || parts[i]?.some(({ flags }) => (flags & PRIMITIVE) === 0) !== false);
+  return from.filter((_, i) => parts[i]?.some(({ flags }) => (flags & PRIMITIVE) === 0));
 }
 
 /** Why a function may not write into what came by a place, and null where the value is its own. What was made on the way is asked of nobody. */
@@ -125,7 +117,7 @@ function why(source: Source, { node, declared }: From): keyof typeof WHY | null 
   if (declared === undefined) return is.isMetaProperty(node) || is.isIdentifier(node) ? "runtime" : "handed";
   // In its constructor an object is not made yet, and belongs to whoever makes it.
   if (node.kind === SyntaxKind.ThisKeyword || node.kind === SyntaxKind.SuperKeyword || is.isYieldExpression(node)) return is.isConstructorDeclaration(declared) && functionsOver(node)[0] === declared ? null : "handed";
-  if (is.isParameterDeclaration(declared) || (is.isVariableDeclaration(declared) && is.isCatchClause(declared.parent))) return "handed";
+  if (is.isParameterDeclaration(declared) || is.isCatchClause(declared.parent)) return "handed";
   if (functionsOver(declared).length > 0) return null;
   return declared.getSourceFile() === source.file ? "top" : "elsewhere";
 }
@@ -140,7 +132,6 @@ function runsLater(node: Node): boolean {
 }
 /** Whether an object is the runtime's and none a module may keep. A function is none by itself, whatever stands beside it. */
 const isHandle = ({ checker }: Tree["project"]) => async (type: Type): Promise<boolean | null> => {
-  if (!type.isObjectType()) return false;
   if (await isCalled(type)) return null;
   const symbol = await type.getSymbol();
   if (symbol === undefined || !isOfRuntime(symbol)) return false;

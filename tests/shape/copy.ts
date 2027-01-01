@@ -22,7 +22,7 @@ function shellFunctions(): ReadonlyMap<string, readonly string[]> {
 }
 
 /** What nobody wrote for a reader of the repository: what git and the tools keep, and what is kept for a test, be it a past document or a tree with a fault. */
-const KEPT = [".git", ".bionic", ".worktrees", "node_modules", "tests/fixtures", "tests/shape/breach"];
+const KEPT = [".git", ".bionic", ".worktrees", "tests/fixtures", "tests/shape/breach"];
 /** What a person wrote of the repository, in any kind of file but the shell's own. */
 function written(root: string, folder = ""): readonly string[] {
   return readdirSync(join(root, folder), { withFileTypes: true }).flatMap((one) => {

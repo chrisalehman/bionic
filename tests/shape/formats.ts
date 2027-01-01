@@ -104,13 +104,13 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
     }
     const members = await membersOf(project, source);
     for (const { node, name } of members) if (name === "json") found.push(shown(source, node.parent, READ));
-    const own = (await runtimeNames(project, source)).map((node) => ({ node, name: textOf(source, node), at: node.parent }));
+    const own = (await runtimeNames(project, source)).map((node) => ({ name: textOf(source, node), at: node.parent }));
     // `globalThis.JSON` is the same one.
-    const global = members.map(({ node, name }) => ({ node: node.parent, name, at: node.parent.parent }));
-    for (const { node, name, at } of [...own, ...global].filter((one) => NOTATION.test(one.name))) {
+    const global = members.map(({ node, name }) => ({ name, at: node.parent.parent }));
+    for (const { name, at } of [...own, ...global].filter((one) => NOTATION.test(one.name))) {
       const use = is.isPropertyAccessExpression(at) ? at.name.text : "";
       if (name === "JSON" && MAY.some(([place, may]) => standsIn(source, [place]) && may === use)) continue;
-      found.push(shown(source, use === "" ? node : at, use === "stringify" ? WRITTEN : READ));
+      found.push(shown(source, at, use === "stringify" ? WRITTEN : READ));
     }
     for (const one of source.imports) if (isOfData(one)) found.push(shown(source, one.node, READ));
     if (!standsIn(source, WRITE)) for (const node of await takenFrom(project, source, keyOf(tree, WRITERS))) found.push(shown(source, node.parent, WRITTEN));

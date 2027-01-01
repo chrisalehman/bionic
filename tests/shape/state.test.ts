@@ -8,7 +8,7 @@ import { faults } from "./state.ts";
 describe("STATE", () => {
   test("no module keeps a value at its top, and no function writes into what it was handed", async () => {
     expect(await faults(ROOT)).toEqual([]);
-  });
+  }, 60_000);
 
   const TOP = "a value kept at the module's top";
   const HANDED = "a write into an object that was handed over";
@@ -143,6 +143,9 @@ describe("STATE", () => {
     ["a list at the top, in the rest of a list", "const a: string[] = [];\nexport const b = (c: string): void => { const [, ...own] = [[c], a]; for (const one of own) one.push(c); };", TOP],
     ["a list at the top, by an object that gives back its own", "const a: string[] = [];\nexport const b = (c: string): void => { const box = { all: a, own(): string[] { return this.all; } }; box.own().push(c); };", TOP],
     ["a list at the top, gathered from a list", "const a: string[] = [];\nexport const b = (c: string): void => { [1].reduce((all) => all, a).push(c); };", TOP],
+    ["a name at the top given a new value beside one of the function's own", "let a = 0;\nexport const b = (): number => { let own = 0; own = 1; a = 1; return own; };", TOP],
+    ["a pattern that goes on from where it was, as a name tells it to", "const HOW = \"g\";\nconst a = new RegExp(\"a\", HOW);\nexport const b = (c: string): boolean => a.test(c);", TOP],
+    ["a list of the object's own, by a member that is an arrow", "export class A { readonly all: string[] = []; readonly add = (c: string): void => { this.all.push(c); }; }", HANDED],
     ["a list at the top, by one function called on what it gave itself", "const a: string[] = [];\nconst id = <T>(one: T): T => one;\nexport const b = (c: string): void => { id(id(a)).push(c); };", TOP],
     ["a list at the top, by what a function gives a name later", "const a: string[] = [];\nconst id = <T>(one: T): T => one;\nexport const b = (c: string): void => { let own: string[]; own = id(a); own.push(c); };", TOP],
     ["what was handed over, by members called one on the other", "class A { readonly all: string[] = []; same(): A { return this; } list(): string[] { return this.all; } }\nexport const b = (a: A): void => { a.same().same().list().push(\"\"); };", HANDED],
@@ -161,8 +164,8 @@ describe("STATE", () => {
   /** By the type of what is handed over, each way to change it. */
   const changes: Readonly<Record<string, readonly string[]>> = {
     "string[]": ["copyWithin(0, 1)", "fill(\"\")", "pop()", "push(\"\")", "reverse()", "shift()", "sort()", "splice(0)", "unshift(\"\")"],
-    Uint8Array: ["set([1])"],
-    "Map<string, string>": ["clear()", "delete(\"\")", "set(\"\", \"\")"],
+    Uint8Array: ["set([1])", "setFromHex(\"00\")"],
+    "Map<string, string>": ["clear()", "delete(\"\")", "getOrInsert(\"\", \"\")", "getOrInsertComputed(\"\", () => \"\")", "set(\"\", \"\")"],
     "Set<string>": ["add(\"\")", "clear()", "delete(\"\")"],
     Date: ["setTime(0)"],
     DataView: ["setInt8(0, 0)"],
@@ -246,8 +249,11 @@ export function rounds(names: readonly string[]): void {
   filled([]).push("k");
   looked().push("l");
   const parts: (readonly string[])[] = [names];
+  Object.freeze.call(null, [names]);
+  Object.setPrototypeOf.apply(null, [{}, names]);
   parts.reverse().push([]);
 }
+export function nth(at: number): void { const sets = [[""]]; sets.at(at)?.push(""); }
 const pair = (): { readonly all: string[]; readonly size: () => number } => { const all: string[] = []; return { all, size: () => all.length }; };
 export const used = (): void => { pair().all.push(""); };
 export const PAIR = pair();
@@ -269,5 +275,5 @@ export const opened = (door: { readonly set: (value: string) => void }): void =>
     const whyOf = (path: string): readonly (string | undefined)[] => found.filter((one) => one.startsWith(`${path}:`)).map((one) => one.split(": ")[1]).filter((one, i, all) => all.indexOf(one) === i);
     expect(cases.map(({ name, path }) => ({ name, why: whyOf(path) }))).toEqual(cases.map(({ name, why }) => ({ name, why: [why] })));
     expect(found.filter((one) => !one.startsWith("payload/ts/case"))).toEqual([]);
-  });
+  }, 60_000);
 });

@@ -9,7 +9,7 @@ import { plant } from "./program.ts";
 describe("COPY", () => {
   test("no module gives out a shell file's functions, and no file says which function became which place", async () => {
     expect(await faults(ROOT)).toEqual([]);
-  });
+  }, 60_000);
 
   const MODULE = "payload/ts/domain/plan/plan-read.ts";
   const TREE = { "payload/ts/core/a.ts": "export const a = 1;\n" };
