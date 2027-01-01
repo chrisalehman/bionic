@@ -18,8 +18,9 @@ function withoutCaller({ because, fault }: Facts["no-tool-without-caller"]): str
   }
 }
 
-/** What the principal is asked, by the action. One whose thing stands in the question says it there, and any other after it. */
+/** What the principal is asked, by the action. The command that does it comes after the question. */
 const QUESTIONS: Readonly<Record<string, string>> = {
+  "merge": "Merge this pull request?",
   "push-to-integration-branch": "Push straight to the integration branch?",
   "rewrite-or-delete": "Rewrite or delete this at the code host, with no way back?",
   "change-code-host": "Run this? It changes something at the code host.",
@@ -28,7 +29,21 @@ const QUESTIONS: Readonly<Record<string, string>> = {
   "change-protection": "Change who can see or reach this at the code host, or its secrets or settings?",
   "change-permission-settings": "Change when you are asked?",
 };
-const question = (action: string, object: string, own: string): string => (action === "merge" ? `Merge ${object}?` : `${own === "" ? (QUESTIONS[action] ?? "Run this?") : own} (${object})`);
+/** What a note of an action says. Two of them end on a name of their own. */
+const NOTES: Readonly<Record<string, string>> = { "branch-deleted": "its branch deleted", "may-send-more": "it may send more than it names", "at": "at commit", "on": "on branch" };
+function noted(note: string): string {
+  const [name = "", ...own] = note.split(":");
+  return [NOTES[name] ?? name, ...(own.length === 0 ? [] : [own.join(":")])].join(" ");
+}
+function question(action: string, command: string, notes: string, own: string): string {
+  const said = [...(command === "" ? [] : [command]), ...(notes === "" ? [] : notes.split(" ").map(noted))].join(", ");
+  return `${own === "" ? (QUESTIONS[action] ?? "Run this?") : own}${said === "" ? "" : ` (${said})`}`;
+}
+const HIDES: { readonly [Why in Facts["command-is-read-whole-to-be-asked"]["why"]]: (named: string) => string } = {
+  "names": (named) => `a part of it cannot be read and names “${named}”`,
+  "is-fed": (named) => `${named} runs what comes to it as the command runs, which nobody can read before`,
+  "is-made": () => "a shell runs what another program writes as the command runs, which nobody can read before",
+};
 const UNCONFIRMED = " The settings say that you are not to be asked, but no yes to that is kept, so you are asked still.";
 const ROW = `\`<command> | <class> | <question>\`, with one of these as its class: ${ACTION_CLASSES.join(", ")}`;
 const OWN_TERMINAL = "If you mean it, ask the user to run it from their own terminal.";
@@ -52,10 +67,10 @@ const DESTROYS: { readonly [Does in Facts["no-destructive-database-statement"]["
 export const wordings: Wordings<Facts> = {
   "no-tool-without-caller": (facts) => `bionic: ${facts.tool} did nothing, because ${withoutCaller(facts)}`,
 
-  "actions-asked": ({ actions, objects, questions, thenReleases, isOffUnconfirmed }) =>
-    `bionic: ${actions.map((action, at) => question(action, objects[at] ?? "", questions[at] ?? "")).join(" ")}${thenReleases === "" ? "" : ` The run's close-out then ${thenReleases}.`} It runs once if you approve, and not at all if you decline.${isOffUnconfirmed ? UNCONFIRMED : ""}`,
-  "command-is-read-whole-to-be-asked": ({ named }) =>
-    `bionic: the command did not run, because a part of it cannot be read and names “${named}”. Write what it does as a plain command, with each word of it there. Text that only names it goes into a file, whose path the command is given.`,
+  "actions-asked": ({ actions, commands, notes, questions, thenReleases, isOffUnconfirmed }) =>
+    `bionic: ${actions.map((action, at) => question(action, commands[at] ?? "", notes[at] ?? "", questions[at] ?? "")).join(" ")}${thenReleases === "" ? "" : ` The run's close-out then ${thenReleases}.`} It runs once if you approve, and not at all if you decline.${isOffUnconfirmed ? UNCONFIRMED : ""}`,
+  "command-is-read-whole-to-be-asked": ({ why, named }) =>
+    `bionic: the command did not run, because ${HIDES[why](named)}. Write what it does as a plain command, with each word of it there. Text that only names it goes into a file, whose path the command is given.`,
   "agent-leaves-it-to-the-orchestrator": ({ asks, orchestrators }) =>
     `bionic: the command did not run, because ${[...(asks.length === 0 ? [] : [`this asks the user first, and an agent's command never does: ${asks.join(", ")}`]), ...(orchestrators.length === 0 ? [] : [`this is the orchestrator's alone: ${orchestrators.join(", ")}`])].join("; and ")}. If it is needed, tell the orchestrator. If the command only names it, put that text into a file and give the command its path.`,
   "merge-names-its-commit": ({ request, command, commit }) =>

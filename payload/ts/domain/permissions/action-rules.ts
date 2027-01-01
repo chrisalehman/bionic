@@ -3,6 +3,7 @@
 import { asks, refuses } from "../../core/rule.ts";
 import type { AskedCommand, ConfigurationFault } from "../../formats/documents/configuration.ts";
 import type { FoundAction } from "./actions.ts";
+import type { Hidden } from "./hidden-actions.ts";
 
 /** Whether the question stands: the principal may switch it off, and a file that says so without their yes to it changes nothing. */
 type Prompt = "on" | "off" | "off-unconfirmed";
@@ -12,8 +13,8 @@ interface ActionsOfCommand {
   readonly actions: readonly FoundAction[];
   readonly isAgent: boolean;
   readonly prompt: Prompt;
-  /** What names an action in a part nobody can read. */
-  readonly unread: string | null;
+  /** What a part nobody can read may hide. */
+  readonly unread: Hidden | null;
   readonly misstated: string | null;
   /** The pull request this run opened, by each name a command may give it, with the commit it was last pushed at. */
   readonly published: { readonly request: readonly string[]; readonly commit: string } | null;
@@ -23,7 +24,8 @@ interface ActionsOfCommand {
 
 const isForPrincipal = ({ needs }: FoundAction): boolean => needs === "the-principal";
 
-type Asked = { readonly actions: readonly string[]; readonly objects: readonly string[]; readonly questions: readonly string[]; readonly thenReleases: string; readonly isOffUnconfirmed: boolean };
+/** Each action with the command that does it, its notes with a blank between two, and the project's own question, all in one order. */
+type Asked = { readonly actions: readonly string[]; readonly commands: readonly string[]; readonly notes: readonly string[]; readonly questions: readonly string[]; readonly thenReleases: string; readonly isOffUnconfirmed: boolean };
 export const actionsAsked = asks({
   name: "actions-asked",
   decides: "A command that does something of the action table runs only on the principal's yes, which covers that one call and every such action in it.",
@@ -32,18 +34,18 @@ export const actionsAsked = asks({
     const all = actions.filter(isForPrincipal);
     if (isAgent || prompt === "off" || all.length === 0) return null;
     return {
-      actions: all.map(({ name }) => name), objects: all.map(({ object }) => object), questions: all.map(({ question }) => question),
+      actions: all.map(({ name }) => name), commands: all.map(({ command }) => command), notes: all.map(({ notes }) => notes.join(" ")), questions: all.map(({ question }) => question),
       thenReleases: all.some(({ merge }) => merge !== null) ? (thenReleases ?? "") : "", isOffUnconfirmed: prompt === "off-unconfirmed",
     };
   },
 });
 
-type NotRead = { readonly named: string };
+type NotRead = { readonly why: Hidden["why"]; readonly named: string };
 export const commandIsReadWholeToBeAsked = refuses({
   name: "command-is-read-whole-to-be-asked",
   decides: "A command with a part nobody can read does not run where that part may hold an action of the action table, since nobody could say what a yes to it allows.",
   appliesTo: "shell-command", override: "allowed", measuredAfresh: [],
-  decide: ({ unread, isAgent, prompt }: Pick<ActionsOfCommand, "unread" | "isAgent" | "prompt">): NotRead | null => (unread === null || (prompt === "off" && !isAgent) ? null : { named: unread }),
+  decide: ({ unread, isAgent, prompt }: Pick<ActionsOfCommand, "unread" | "isAgent" | "prompt">): NotRead | null => (unread === null || (prompt === "off" && !isAgent) ? null : { ...unread }),
 });
 
 type NoAgents = { readonly asks: readonly string[]; readonly orchestrators: readonly string[] };

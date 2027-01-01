@@ -88,11 +88,11 @@ const settingsGiven = ({ settings }: GitCommand): PushPlace["settings"] => setti
 /** What a push is: the gravest of what it does. */
 export type PushAction = "rewrite-or-delete" | "push-to-integration-branch" | "push-tag" | "change-code-host" | "push";
 
-const described = (push: Push, { branch }: PushPlace): string => push.references.map(({ kind, name }) =>
-  ({ "every-branch": "every branch", "every-tag": "every tag", configured: `the current branch${branch === null ? "" : ` ${branch}`}`, tag: `tag ${name}`, branch: `${name}`, named: isHead(name) && branch !== null ? branch : `${name}` })[kind]).join(", ");
+/** What the words of a push leave open: on which branch it stands, and that it may send more than they name. */
+export type PushNote = `on:${string}` | "may-send-more";
 
 /** What the push does and to what, where git said how things stand in its place. Null where it only shows what it would do. */
-export function pushAction({ git, push, mayBeMoved }: FoundPush, place: PushPlace, integrationBranch: string | null): { readonly name: PushAction; readonly object: string } | null {
+export function pushAction({ git, push, mayBeMoved }: FoundPush, place: PushPlace, integrationBranch: string | null): { readonly name: PushAction; readonly command: readonly string[]; readonly notes: readonly PushNote[] } | null {
   if (push.dryRun) return null;
   const { references } = push;
   const branches = branchesPushed(push, place);
@@ -111,5 +111,6 @@ export function pushAction({ git, push, mayBeMoved }: FoundPush, place: PushPlac
     : references.some(({ kind }) => kind === "tag" || kind === "every-tag") || sources.includes("tag") ? "push-tag"
     : sendsMore ? "change-code-host"
     : "push";
-  return { name, object: `${described(push, place)}${push.more ? ", and what its words do not say" : ""} to ${push.remote ?? "its upstream"}` };
+  const standsOn = references.some(({ kind, name: one }) => kind === "configured" || isHead(one)) ? place.branch : null;
+  return { name, command: ["git", git.name ?? "", ...git.arguments.map(typed)], notes: [...(standsOn === null ? [] : [`on:${standsOn}` as const]), ...(push.more ? ["may-send-more" as const] : [])] };
 }

@@ -1,6 +1,6 @@
 // What can hide an action in a command: a word only the shell knows, a program of another language, or a program that is handed another
 // one's name. The words of such a text are looked through for the name of an action, since what it does cannot be told.
-import { programName, readCommand } from "../shell-command/command-text.ts";
+import { nameOf, readCommand } from "../shell-command/command-text.ts";
 import { FEEDS, SHELLS } from "../shell-command/programs.ts";
 import type { Argument, ShellCommand } from "../shell-command/types.ts";
 import { commandsRun, doer } from "../shell-command/where.ts";
@@ -12,11 +12,22 @@ export interface ProjectAction {
   readonly question: string | null;
 }
 
+/**
+ * What a part nobody can read may hide: an action whose name stands there, or whatever comes to a program as it runs. `named` is then
+ * that program, and empty where no word of the text says which.
+ */
+export interface Hidden {
+  readonly why: "names" | "is-fed" | "is-made";
+  readonly named: string;
+}
+/** What a name that was found stands for. */
+export const naming = (named: string | null): Hidden | null => (named === null ? null : { why: "names", named });
+
 /** A word as it was given, and as it was typed where only the shell knows it. */
 export const typed = (one: Argument): string => (one.is === "given" ? one.value : one.word.text);
 
-/** A program by its name, without the version a package runner takes after it. */
-const bareName = (word: string): string => programName(word).replace(/(?<=.)(?:==|[<>~![])[^]*$/, "").replace(/(?<=.)@[^@]*$/, "");
+/** A program's name without the version a package runner takes after it. */
+const bareName = (name: string): string => name.replace(/(?<=.)(?:==|[<>~![])[^]*$/, "").replace(/(?<=.)@[^@]*$/, "");
 /** The program that does the work of a command, without its version, and the words it is given. `python -mtwine` is twine too. */
 export function programOf(command: ShellCommand): { readonly name: string; readonly words: readonly string[] } {
   const { name, words: given } = doer(command);
@@ -25,12 +36,16 @@ export function programOf(command: ShellCommand): { readonly name: string; reado
   return module === undefined ? { name: bareName(name), words } : { name: bareName(module), words: words.slice(1) };
 }
 
+/** What a row of the project's list runs. */
+function listedAs({ command }: ProjectAction): { readonly name: string; readonly words: readonly string[] } {
+  const [first] = commandsRun(readCommand({ raw: command }), { folder: "/", variables: {} }).commands;
+  return first === undefined ? { name: "", words: [] } : programOf(first.command);
+}
 /** The project's own command that these words run: it has the same program, and they hold each of its words. */
 export function projectsOwn(program: string, words: readonly string[], listed: readonly ProjectAction[]): ProjectAction | undefined {
   const held = new Set(words.flatMap((word) => word.split("=")));
-  return listed.find(({ command }) => {
-    const [first] = commandsRun(readCommand({ raw: command }), { folder: "/", variables: {} }).commands;
-    const own = first === undefined ? { name: "", words: [] } : programOf(first.command);
+  return listed.find((one) => {
+    const own = listedAs(one);
     return own.name !== "" && own.name === program && own.words.flatMap((word) => word.split("=")).every((word) => held.has(word));
   });
 }
@@ -105,13 +120,13 @@ function foreign(command: ShellCommand, before: ShellCommand | undefined): { rea
 }
 
 /** Whether a command is a program of another language that starts a command whose text names an action, or one whose text nobody knows. */
-export function hiddenInForeign(command: ShellCommand, before: ShellCommand | undefined, listed: readonly ProjectAction[]): string | null {
+export function hiddenInForeign(command: ShellCommand, before: ShellCommand | undefined, listed: readonly ProjectAction[]): Hidden | null {
   const one = foreign(command, before);
   if (one === null) return null;
-  if (one.fed) return `${doer(command).name} fed by its input`;
+  if (one.fed) return { why: "is-fed", named: doer(command).name };
   for (const text of one.texts) {
-    const named = one.language.starts(text) ? actionNamedIn(text, listed, "beside-git") : null;
-    if (named !== null) return named;
+    const hidden = one.language.starts(text) ? naming(actionNamedIn(text, listed, "beside-git")) : null;
+    if (hidden !== null) return hidden;
   }
   return null;
 }
@@ -122,11 +137,11 @@ export function hiddenInForeign(command: ShellCommand, before: ShellCommand | un
 const DATA: ReadonlySet<string> = new Set([
   ...["grep", "egrep", "fgrep", "rg"],
   ...["printf", "echo", "cat", "head", "tail", "wc", "diff"],
-  ...["ls", "stat", "chmod", "cp", "mv", "rm", "touch"],
   ...["test", "[", "[[", "for"],
   ...["which", "whereis", "type"],
   ...["gh"],
 ]);
+const WORKS_ON_FILES = /^(?:ls|stat|chmod|cp|mv|rm|touch)$/;
 const DATA_OF_GIT: ReadonlySet<string> = new Set(["commit", "log", "show", "diff", "grep", "blame", "add", "status"]);
 /** What a package manager installs is the name of a package. */
 const INSTALLS: ReadonlySet<string> = new Set([
@@ -145,12 +160,14 @@ export type Handed = { readonly is: "tail" | "word"; readonly text: string };
 /** What a command that no list knows is handed, in the order it stands there. A shell's own texts are read with the command and stand in none of these. */
 export function handedOn(command: ShellCommand, gitCommand: string | null, listed: readonly ProjectAction[]): readonly Handed[] {
   const { name, words } = doer(command);
-  const programs = new Set(listed.map((one) => bareName(one.command.split(" ")[0] ?? "")));
-  if (command.runs !== null || DATA.has(name) || languageOf(name) !== undefined || (gitCommand !== null && DATA_OF_GIT.has(gitCommand)) || INSTALLS.has(`${name} ${words[0] === undefined ? "" : typed(words[0])}`)) return [];
+  const programs = new Set(listed.map((one) => listedAs(one).name));
+  if (command.runs !== null || DATA.has(name) || WORKS_ON_FILES.test(name) || languageOf(name) !== undefined || (gitCommand !== null && DATA_OF_GIT.has(gitCommand)) || INSTALLS.has(`${name} ${words[0] === undefined ? "" : typed(words[0])}`)) return [];
   const handed: Handed[] = [];
   for (const [at, one] of words.entries()) {
     const word = typed(one);
-    if (startsSomething(bareName(word)) || (programs.has(bareName(word)) && projectsOwn(bareName(word), words.slice(at + 1).map(typed), listed) !== undefined)) return [...handed, { is: "tail", text: [bareName(word), ...words.slice(at + 1).map(quoted)].join(" ") }];
+    // The folder of a program may be what only the shell knows.
+    const program = bareName(one.is === "given" ? nameOf(one) : word.slice(word.lastIndexOf("/") + 1));
+    if (startsSomething(program) || (programs.has(program) && projectsOwn(program, words.slice(at + 1).map(typed), listed) !== undefined)) return [...handed, { is: "tail", text: [program, ...words.slice(at + 1).map(quoted)].join(" ") }];
     if (/[\s;&|]/.test(word)) for (const text of [word, word.replace(/^[^=]*=/, ""), word.replace(/^-./, "")]) handed.push({ is: "word", text });
   }
   return handed;

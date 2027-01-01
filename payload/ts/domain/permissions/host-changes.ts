@@ -2,8 +2,8 @@
 // goes free: a command of theirs that nobody listed is taken for a change.
 import { isListed } from "../shell-command/options.ts";
 
-/** What such a command changes. The first three the host's own program alone does; the last stands for whatever has no name of its own. */
-export type HostChange = "pull-request" | "issue" | "merge" | "rewrite-or-delete" | "publish" | "change-protection" | "change-code-host";
+/** What such a command changes. The first four the host's own program alone does; the last stands for whatever has no name of its own. */
+export type HostChange = "pull-request" | "issue" | "merge" | "merge-by-request" | "rewrite-or-delete" | "publish" | "change-protection" | "change-code-host";
 
 /** The programs that reach the world outside. The words of the last two kinds are not read here: they are only looked for where a text cannot be read. */
 export const OUTWARD_PROGRAMS: ReadonlySet<string> = new Set([
@@ -15,40 +15,49 @@ export const OUTWARD_PROGRAMS: ReadonlySet<string> = new Set([
 
 // ---- the code host's own program
 
-/** What only reads by the program's release 2.97.0: each command, and what it is told where that decides. A `*` stands for anything. */
-const READS: ReadonlyMap<string, string> = new Map([
-  ...["", "attestation", "auth", "browse", "co", "completion", "help", "licenses", "search", "status"].map((command) => [command, "*"] as const),
-  ["agent-task", "list view"],
-  ["alias", "list"],
-  ["cache", "list"],
-  ["codespace", "list logs view"],
-  ["config", "get list"],
-  ["discussion", "list view"],
-  ["extension", "browse list search"],
-  ["gist", "clone list view"],
-  ["gpg-key", "list"],
-  ["issue", "list status view"],
-  ["label", "list"],
-  ["org", "list"],
-  ["pr", "checkout checks diff list status view"],
-  ["project", "field-list item-list list view"],
-  ["release", "download list verify verify-asset view"],
-  ["repo", "clone list read-dir read-file set-default view"],
-  ["ruleset", "check list view"],
-  ["run", "download list view watch"],
-  ["secret", "list"],
-  ["skill", "list preview search"],
-  ["ssh-key", "list"],
-  ["variable", "get list"],
-  ["workflow", "list view"],
+/** What only reads by the program's release 2.97.0, whatever it is told. */
+const ONLY_READS: ReadonlySet<string> = new Set(["", "attestation", "auth", "browse", "co", "completion", "help", "licenses", "search", "status"]);
+/** The other commands, each with what it is told where it only reads. */
+const READS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["agent-task", ["list", "view"]],
+  ["alias", ["list"]],
+  ["cache", ["list"]],
+  ["codespace", ["list", "logs", "view"]],
+  ["config", ["get", "list"]],
+  ["discussion", ["list", "view"]],
+  ["extension", ["browse", "list", "search"]],
+  ["gist", ["clone", "list", "view"]],
+  ["gpg-key", ["list"]],
+  ["issue", ["list", "status", "view"]],
+  ["label", ["list"]],
+  ["org", ["list"]],
+  ["pr", ["checkout", "checks", "diff", "list", "status", "view"]],
+  ["project", ["field-list", "item-list", "list", "view"]],
+  ["release", ["download", "list", "verify", "verify-asset", "view"]],
+  ["repo", ["clone", "list", "read-dir", "read-file", "set-default", "view"]],
+  ["ruleset", ["check", "list", "view"]],
+  ["run", ["download", "list", "view", "watch"]],
+  ["secret", ["list"]],
+  ["skill", ["list", "preview", "search"]],
+  ["ssh-key", ["list"]],
+  ["variable", ["get", "list"]],
+  ["workflow", ["list", "view"]],
 ]);
 /** These read where the word after them says so. */
 const READS_BY_THIRD: ReadonlySet<string> = new Set(["repo:autolink", "repo:deploy-key", "repo:gitignore", "repo:license"]);
 /** What a pull request and an issue bear that leaves them as they were for everybody to see, and can be taken back. */
-const OF_THE_ORCHESTRATOR = "create new edit ready comment close reopen lock unlock pin unpin transfer develop";
+const OF_THE_ORCHESTRATOR: ReadonlySet<string> = new Set([
+  ...["create", "new", "edit", "ready", "comment"],
+  ...["close", "reopen", "lock", "unlock", "pin", "unpin"],
+  ...["transfer", "develop"],
+]);
+const PUBLISHES: ReadonlySet<string> = new Set(["create", "new", "edit", "upload"]);
+/** What of a repository decides who reaches it, and the commands that are of nothing else. */
+const PROTECTS_A_REPOSITORY: ReadonlySet<string> = new Set(["edit", "rename", "archive", "unarchive", "deploy-key", "autolink"]);
+const PROTECTS: ReadonlySet<string> = new Set(["secret", "variable", "ssh-key", "gpg-key"]);
 
 /** The words after the program's name: the command, what it is told, and the rest. An option before either takes a word only where it names the repository. */
-export function hostWords(words: readonly string[]): { readonly command: string; readonly told: string; readonly rest: readonly string[] } {
+function hostWords(words: readonly string[]): { readonly command: string; readonly told: string; readonly rest: readonly string[] } {
   const past = (from: number, takes: string): number => {
     let at = from;
     for (let word = words[at]; word?.startsWith("-") === true; word = words[at]) at += isListed(takes, word.toLowerCase()) ? 2 : 1;
@@ -79,46 +88,56 @@ function asksForMerge(word: string): boolean {
 function codeHostChange(words: readonly string[]): HostChange | null {
   const { command, told, rest } = hostWords(words);
   const named = `${command}:${told}`;
-  const reads = READS.get(command) ?? "";
-  if (reads === "*" || (told !== "" && isListed(reads, told))) return null;
+  if (ONLY_READS.has(command) || READS.get(command)?.includes(told) === true) return null;
   if (command === "api" && requestReads(words)) return null;
   if (READS_BY_THIRD.has(named) && /^(?:list|view)$/i.test(rest[0] ?? "")) return null;
-  if (command === "api" && words.some(asksForMerge)) return "merge";
+  if (command === "api" && words.some(asksForMerge)) return "merge-by-request";
   if (command === "pr" || command === "issue") {
     if (named === "pr:merge") return words.includes("--disable-auto") ? "pull-request" : "merge";
     if (named === "issue:delete" || (named === "pr:close" && words.some((word) => /^--?d/.test(word)))) return "rewrite-or-delete";
-    return isListed(OF_THE_ORCHESTRATOR, told) ? (command === "pr" ? "pull-request" : "issue") : "change-code-host";
+    return OF_THE_ORCHESTRATOR.has(told) ? (command === "pr" ? "pull-request" : "issue") : "change-code-host";
   }
   if (/^delete|-delete$/.test(told) || words.includes("delete") || (command === "api" && words.some((word) => word.includes("DELETE")))) return "rewrite-or-delete";
-  if (command === "release" && isListed("create new edit upload", told)) return "publish";
-  if ((command === "repo" && isListed("edit rename archive unarchive deploy-key autolink", told)) || isListed("secret variable ssh-key gpg-key", command)) return "change-protection";
+  if (command === "release" && PUBLISHES.has(told)) return "publish";
+  if ((command === "repo" && PROTECTS_A_REPOSITORY.has(told)) || PROTECTS.has(command)) return "change-protection";
   return "change-code-host";
 }
 
 // ---- the package registries
 
 /** What writes nothing to a registry, for the three programs with a closed set of commands. Of these each other word asks, one cut short too. */
-const PASSES: Readonly<Record<string, readonly string[]>> = {
-  npm: [
-    "install i in it add ci ic cit clean-install install-ci-test clean-install-test install-test install-scripts approve-scripts deny-scripts",
-    "uninstall unlink un remove rm r rb update up upgrade u dedupe ddp prune rebuild link ln",
-    "run run-script exec x start stop restart test tst t create c init",
-    "ls list la ll outdated explain why explore find-dupes fund query sbom audit doctor diff pack",
-    "view v info show s se find search issues bugs docs home repo stars ping whoami",
-    "config get set cache completion edit help help-search pkg prefix root version shrinkwrap",
-  ],
-  gem: [
-    "install i uninstall update up lock pristine cleanup fetch unpack build rebuild cert",
-    "list query search info specification contents dependency which outdated stale check",
-    "env environment exec help open rdoc server mirror sources signout generate_index",
-  ],
-  twine: ["check"],
+const PASSES: Readonly<Record<string, ReadonlySet<string>>> = {
+  npm: new Set([
+    ...["install", "i", "in", "it", "add", "ci", "ic", "cit", "clean-install", "install-ci-test", "clean-install-test", "install-test", "install-scripts", "approve-scripts", "deny-scripts"],
+    ...["update", "up", "upgrade", "u", "dedupe", "ddp", "prune", "rebuild", "rb", "link", "ln"],
+    ...["run", "run-script", "exec", "x", "start", "stop", "restart", "test", "tst", "t", "create", "c", "init"],
+    ...["ls", "list", "la", "ll", "outdated", "explain", "why", "explore", "find-dupes", "fund", "query", "sbom", "audit", "doctor", "diff", "pack"],
+    ...["view", "v", "info", "show", "s", "se", "find", "search", "issues", "bugs", "docs", "home", "repo", "stars", "ping", "whoami"],
+    ...["config", "get", "set", "cache", "completion", "edit", "help", "help-search", "pkg", "prefix", "root", "version", "shrinkwrap"],
+  ]),
+  gem: new Set([
+    ...["install", "i", "uninstall", "update", "up", "lock", "pristine", "cleanup", "fetch", "unpack", "build", "rebuild", "cert"],
+    ...["list", "query", "search", "info", "specification", "contents", "dependency", "which", "outdated", "stale", "check"],
+    ...["env", "environment", "exec", "help", "open", "rdoc", "server", "mirror", "sources", "signout", "generate_index"],
+  ]),
+  twine: new Set(["check"]),
 };
-const WRITES_OF_NPM = "publish stage unpublish deprecate undeprecate dist-tag dist-tags tag owner author access team org ogr hook star unstar profile token trust login logout adduser add-user";
+/** How npm takes a package out of the project, which no registry learns of. */
+const TAKES_OUT = /^(?:uninstall|unlink|un|remove|rm|r)$/;
+const WRITES_OF_NPM = [
+  ...["publish", "stage", "unpublish", "deprecate", "undeprecate"],
+  ...["dist-tag", "dist-tags", "tag"],
+  ...["owner", "author", "access", "team", "org", "ogr", "hook"],
+  ...["star", "unstar"],
+  ...["profile", "token", "trust", "login", "logout", "adduser", "add-user"],
+];
 /** What writes. A project's script may have any other name for the three programs that run it by its name alone. */
-const WRITES: Readonly<Record<string, string>> = {
-  npm: WRITES_OF_NPM, pnpm: WRITES_OF_NPM, yarn: WRITES_OF_NPM, gem: `push yank signin ${WRITES_OF_NPM}`, twine: `upload register ${WRITES_OF_NPM}`, cargo: "publish yank owner",
-};
+const WRITES: ReadonlyMap<string, readonly string[]> = new Map([
+  ...["npm", "pnpm", "yarn"].map((program) => [program, WRITES_OF_NPM] as const),
+  ["gem", ["push", "yank", "signin", ...WRITES_OF_NPM]],
+  ["twine", ["upload", "register", ...WRITES_OF_NPM]],
+  ["cargo", ["publish", "yank", "owner"]],
+]);
 /** The forms of a writing command that only read. Nothing after a command is the form with the empty name. */
 const WRITES_THAT_READ = [
   "access:list access:get access:ls-packages access:ls-collaborators owner:ls owner:list team:ls org:ls",
@@ -131,20 +150,23 @@ const BEFORE_THE_COMMAND = "yarn:npm yarn:workspaces yarn:foreach pnpm:recursive
 const TAKES_A_WORD = "--prefix -c --cwd --dir --workspace -w --filter --manifest-path -z --config --registry";
 /** An option that takes no word for npm, and for the others may have taken the command. */
 const ALONE = "-g -d -s -e -o -f -q --global --save-dev --force";
-const KINDS: readonly (readonly [HostChange, string])[] = [
-  ["publish", "publish stage push upload register"], ["change-protection", "access owner author team org ogr hook profile token trust"], ["rewrite-or-delete", "unpublish yank"],
+const KINDS: readonly (readonly [HostChange, readonly string[]])[] = [
+  ["publish", ["publish", "stage", "push", "upload", "register"]],
+  ["change-protection", ["access", "owner", "author", "team", "org", "ogr", "hook", "profile", "token", "trust"]],
+  ["rewrite-or-delete", ["unpublish", "yank"]],
 ];
 
 function registryChange(program: string, typed: readonly string[]): HostChange | null {
   const words = typed.map((word) => word.toLowerCase());
-  const [writes = "", passes] = [WRITES[program], PASSES[program]];
+  const [writes = [], passes] = [WRITES.get(program), PASSES[program]];
+  const bare = (word: string): string => word.replaceAll("-", "");
   /** A program with a closed set takes a word without its dash, and cut short. */
-  const isWrite = (word: string): boolean => isListed(writes, word) || (passes !== undefined && word !== "" && ` ${writes.replaceAll("-", "")}`.includes(` ${word.replaceAll("-", "")}`));
-  const passing = (word: string): boolean => passes?.some((family) => isListed(family, word)) === true;
+  const isWrite = (word: string): boolean => writes.includes(word) || (passes !== undefined && word !== "" && writes.some((one) => bare(one).startsWith(bare(word))));
+  const passing = (word: string): boolean => passes?.has(word) === true || (program === "npm" && TAKES_OUT.test(word));
   let [command, told, mayBeTaken] = ["", "", false];
   for (let at = 0; at < words.length; at++) {
     const [word = "", next] = [words[at], words[at + 1]];
-    if (isListed(TAKES_A_WORD, word)) at += next === undefined || isListed(writes, next) ? 0 : 1;
+    if (isListed(TAKES_A_WORD, word)) at += next === undefined || writes.includes(next) ? 0 : 1;
     else if (/^-[^]*=|^\+/.test(word)) continue;
     else if (isListed(ALONE, word)) mayBeTaken ||= program !== "npm" && command === "";
     else if (word.startsWith("-")) mayBeTaken ||= command === "";
@@ -154,13 +176,13 @@ function registryChange(program: string, typed: readonly string[]): HostChange |
     else if (told === "") told = word;
   }
   if (command === "") return null;
-  if (!(mayBeTaken && isWrite(command)) && (passes === undefined ? !isListed(writes, command) : passing(command))) return null;
+  if (!(mayBeTaken && isWrite(command)) && (passes === undefined ? !writes.includes(command) : passing(command))) return null;
   if (RUN_SCRIPTS.has(program) && isListed(WRITES_THAT_READ, `${command}:${told}`)) return null;
-  return KINDS.find(([, listed]) => isListed(listed, command))?.[0] ?? "change-code-host";
+  return KINDS.find(([, listed]) => listed.includes(command))?.[0] ?? "change-code-host";
 }
 
 /** What a program would change at a code host or a registry. Null where it only reads there, or is none of theirs. */
 export function hostChange(program: string, words: readonly string[]): HostChange | null {
   if (program === "gh") return codeHostChange(words);
-  return Object.hasOwn(WRITES, program) ? registryChange(program, words) : null;
+  return WRITES.has(program) ? registryChange(program, words) : null;
 }
