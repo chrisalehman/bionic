@@ -106,8 +106,8 @@ const NO_ROW: { readonly [Why in Facts["wave-can-be-listed"]["why"]]: Worded<"wa
   "commit": ({ wave, epic, of }) => `The row of wave ${wave} in ${epic} is to name a commit, and the branch ${of} has no commit. Name a branch that is there`,
 };
 const NO_RESUME: { readonly [Why in Facts["handoff-leads-to-a-run"]["why"]]: Worded<"handoff-leads-to-a-run"> } = {
-  "no-file": ({ file }) => `There is no handoff page ${file}. Have \`handoff write\` write one in the session that has the run, and name the path it gives`,
-  "other-form": ({ file }) => `${file} is no handoff page that bionic 3.0 writes. Have \`handoff write\` write one. A page of an earlier version is not gone on from`,
+  "no-file": ({ file }) => `There is no handoff page ${file}. Have bionic write one in the session that has the run, and name the path it gives`,
+  "other-form": ({ file }) => `${file} is no handoff page that bionic 3.0 writes. Have bionic write one. A page of an earlier version is not gone on from`,
   "no-plan": ({ file }) => `${file} is of a run whose plan is not there. Check out the branch that holds the plan, then ask again`,
 };
 const RESUMES_NOTHING: { readonly [Why in Facts["handoff-resumes-nothing"]["why"]]: Worded<"handoff-resumes-nothing"> } = {
@@ -184,7 +184,7 @@ export const wordings: Wordings<Facts> = {
     `${NOT_CLOSED_OUT} A close-out of this run is under way: call ${count}, since ${since}, by the session ${session}${isKnownToLive ? "" : ". Whether its process still lives could not be seen, and it is not taken for dead"}. Let it end, then ask again.`,
   "close-out-is-over": ({ how, isParked }) => `bionic: this run ${
     isParked ? "was put off and is closed. Its branch and its worktrees are kept" : how === "finished" ? "is closed out already, and its files are archived" : "was ended before it was finished, and its files are archived. `run reopen` opens it again in the session that ended it"}. Nothing was done.`,
-  "close-out-begins-at-the-release-step": ({ step, asked }) => `${NOT_CLOSED_OUT} The run is at step ${step}, and it is closed out at step ${asked}. ${step < asked ? `Take it there with \`run advance\` first.` : "A run that got so far is delivered already."}`,
+  "close-out-begins-at-the-release-step": ({ step, asked }) => `${NOT_CLOSED_OUT} The run is at step ${step}, and it is closed out at step ${asked}. ${step < asked ? `Take it there first.` : "A run that got so far is delivered already."}`,
   "close-out-waits-for-agents-at-work": ({ tasks, agents, isRead }) => `${NOT_CLOSED_OUT} ${
     isRead ? `Agents still have tasks of the run: ${listed(agents)}, on ${listed(tasks)}. Let each end its work, or stop it.` : "The agents of a session of this run could not be read, so it is not known whether one is still at work. Put that right."} ${AGAIN}`,
   "deployment-is-told-where-one-is-owed": ({ target, why, of }) => `${NOT_CLOSED_OUT} ${
@@ -193,7 +193,7 @@ export const wordings: Wordings<Facts> = {
       : `The plan names no place the release is deployed to, so nothing is to be said in ${listed(of.map((name) => `\`${name}\``))}. Leave that out, or name the place in the plan's line “deploy_target:”.`}`,
   "close-out-leaves-no-criterion-owed": ({ criteria }) => `${NOT_CLOSED_OUT} These criteria of the last step are not shown: ${listed(criteria)}. Record what shows each, or have the principal waive it. ${AGAIN}`,
   "standing-instruction-has-a-home": ({ instructions, words, isRead }) => `${NOT_CLOSED_OUT} ${
-    isRead ? `These instructions would end with the run, and nobody said where they live on: ${listed(withWords(instructions, words, [" (“", "”)"]))}. Give each a place with \`instruction settle\`, or withdraw it.` : "The run's instructions could not be read, so it is not known whether one still needs a place. Put that right."} ${AGAIN}`,
+    isRead ? `These instructions would end with the run, and nobody said where they live on: ${listed(withWords(instructions, words, [" (“", "”)"]))}. Give each a place, or withdraw it.` : "The run's instructions could not be read, so it is not known whether one still needs a place. Put that right."} ${AGAIN}`,
   "close-out-follows-the-merge": (facts) => `${NOT_CLOSED_OUT} ${NO_MERGE[facts.why](facts)}.`,
   "close-out-waits-for-its-tag": (facts) => `bionic: the close-out stopped at the tag of the release. ${NO_TAG[facts.why](facts)}. ${AGAIN}`,
 

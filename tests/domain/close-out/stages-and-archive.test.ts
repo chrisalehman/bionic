@@ -422,7 +422,8 @@ describe("row-of-a-wave", () => {
   });
   test("has no number where the wave says that it recorded none, in the words the step of the documents takes", () => {
     for (const records of [["none — nothing was decided"], ["none: it mends a", "b"], ["none"]]) expect(row({ records })?.records).toEqual([]);
-    for (const records of [["none — nothing was decided"], ["n/a"], ["—"], ["None"], ["adrs/adr-040-a.md"], ["adrs/adr-040-a.md", "none beside it"]]) {
+    expect(row({ records: ["adrs/adr-040-a.md", "none beside it"] })?.records).toEqual(["040"]);
+    for (const records of [["none — nothing was decided"], ["n/a"], ["—"], ["None"], ["adrs/adr-040-a.md"]]) {
       const isTakenAsNone = releaseNamesItsDecisionRecords.decide({ step: 7, before: "commit", records, absent: records }) === null;
       expect({ records, isNone: row({ records })?.records.length === 0 }).toEqual({ records, isNone: isTakenAsNone });
     }
@@ -635,7 +636,7 @@ test("name-of-a-handoff: the day and the run, or else the purpose, the branch, o
 const PAGE = { file: "handoffs/a.md", page: { run: RUN, closed: null, isParked: false, isPlanThere: true } } as const;
 rule(handoffLeadsToARun, wordings["handoff-leads-to-a-run"],
   [
-    ["no such file", { ...PAGE, page: "no-file" }, { file: "handoffs/a.md", why: "no-file" }, ["handoffs/a.md", "`handoff write`"]],
+    ["no such file", { ...PAGE, page: "no-file" }, { file: "handoffs/a.md", why: "no-file" }, ["handoffs/a.md", "Have bionic write one"]],
     ["a file that is no page of this version's", { ...PAGE, page: "other-form" }, { file: "handoffs/a.md", why: "other-form" }, ["3.0"]],
     ["a run whose plan is not there", { ...PAGE, page: { ...PAGE.page, isPlanThere: false } }, { file: "handoffs/a.md", why: "no-plan" }, ["plan"]],
   ],
