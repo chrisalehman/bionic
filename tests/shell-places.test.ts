@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../tools/ts/sandbox.ts";
-import { commandsOf, deal, findPlaces, LISTS, lineOf, type Lists, MODULES, type Place, placesIn, readLists } from "../tools/ts/shell-places.ts";
+import { commandsOf, deal, findPlaces, LISTS, lineOf, type List, type Lists, MODULES, type Place, placesIn, readLists } from "../tools/ts/shell-places.ts";
 
 /** The places of one planted file, each as `<line> <function> <kind> <what it says>`. */
 const placesOf = (text: string, file = "hooks/planted.sh"): readonly string[] =>
@@ -88,20 +88,20 @@ describe("DEALT", () => {
   const found = findPlaces();
   const lists = readLists();
   /** The files with the lines of one of them changed. */
-  const changed = (list: (typeof LISTS)[number], lines: (was: readonly string[]) => readonly string[]): Lists => ({ ...lists, [list]: lines(lists[list]) });
-  const [line = ""] = lists.permissions;
+  const changed = (list: List, lines: (was: readonly string[]) => readonly string[]): Lists => new Map([...lists, [list, lines(lists.get(list) ?? [])]]);
+  const [line = ""] = lists.get("permissions") ?? [];
   const at = (one: string): string => one.split("\t").slice(0, 5).join("\t");
 
   test("the places found again in the final build are the lines of the files, each in one file, and none waits for its module", () => {
     expect(readdirSync(join(ROOT, "rules/shell-places")).sort()).toEqual(LISTS.map((list) => `${list}.tsv`).sort());
     expect(deal(found, lists)).toEqual(lists);
-    expect(lists.unplaced).toEqual([]);
-    expect(MODULES.filter((module) => lists[module].length === 0)).toEqual([]);
+    expect(lists.get("unplaced")).toEqual([]);
+    expect(MODULES.filter((module) => lists.get(module)?.length === 0)).toEqual([]);
     expect(new Set(found.map(({ kind }) => kind))).toEqual(new Set(["refuses", "asks", "tells"]));
   });
   test("it finds a place taken out of a file, one that stands in two, one of another line and one the shell does not have", () => {
     const out = changed("permissions", (was) => was.slice(1));
-    expect(deal(found, out).unplaced).toEqual([`${at(line)}\t`]);
+    expect(deal(found, out).get("unplaced")).toEqual([`${at(line)}\t`]);
     for (const wrong of [
       out,
       changed("plan", (was) => [line, ...was]),
@@ -112,12 +112,12 @@ describe("DEALT", () => {
   });
   test("what carries a place, written into its last column, stays with it when its line moves", () => {
     const place: Place = { file: "hooks/a.sh", line: 5, fn: "f", kind: "refuses", said: 'die "the same words"' };
-    const none = Object.fromEntries(LISTS.map((list) => [list, []])) as unknown as Lists;
-    const was: Lists = { ...none, plan: [`${lineOf({ ...place, line: 9 })}\tplan-has-a-goal`], run: [`${lineOf(place)}\tno-rule a usage error`] };
+    const only = (lines: readonly (readonly [List, readonly string[]])[]): Lists => new Map([...LISTS.map((list) => [list, []] as const), ...lines]);
+    const was = only([["plan", [`${lineOf({ ...place, line: 9 })}\tplan-has-a-goal`]], ["run", [`${lineOf(place)}\tno-rule a usage error`]]]);
     expect(deal([place, { ...place, line: 9 }], was)).toEqual(was);
-    expect(deal([{ ...place, line: 7 }, { ...place, line: 11, said: "other words" }], was)).toEqual({
-      ...none, plan: [`${lineOf({ ...place, line: 7 })}\tplan-has-a-goal`], unplaced: [`${lineOf({ ...place, line: 11, said: "other words" })}\t`],
-    });
+    expect(deal([{ ...place, line: 7 }, { ...place, line: 11, said: "other words" }], was)).toEqual(only([
+      ["plan", [`${lineOf({ ...place, line: 7 })}\tplan-has-a-goal`]], ["unplaced", [`${lineOf({ ...place, line: 11, said: "other words" })}\t`]],
+    ]));
   });
   test("it finds in the real shell a sentence of each way a sentence reaches a person or Claude", () => {
     const has = (file: string, kind: Place["kind"], words: string): boolean => found.some((one) => one.file.endsWith(file) && one.kind === kind && one.said.includes(words));

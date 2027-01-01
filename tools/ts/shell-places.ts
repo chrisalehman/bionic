@@ -43,7 +43,7 @@ const DEFINITION = /^(?:function[ \t]+)?([\w-]+)[ \t]*\([ \t]*\)\s*(?=[{(])/;
  * another language is handed between quotes is one word, so awk's and jq's own calls are not read as the shell's.
  */
 export function commandsOf(file: string, text: string): readonly Command[] {
-  const found: (Command & { text: string })[] = [];
+  const found: (Command & { text: string; words: string[] })[] = [];
   const functions: string[] = [];
   const heredocs: { readonly end: string; readonly tabs: boolean; readonly plain: boolean; readonly to: string[] }[] = [];
   /** The commands being read, the innermost last. */
@@ -203,7 +203,7 @@ export function commandsOf(file: string, text: string): readonly Command[] {
   /** What is handed to a loop is read by its first command, so it stands among that command's words. */
   function loop(): void {
     const first = loops.pop() ?? -1;
-    const words = found[first]?.words as string[] | undefined;
+    const words = found[first]?.words;
     if (words === undefined) return;
     open.push(first);
     for (skip(false); redirected(); skip(false)) redirection(words);
@@ -348,12 +348,12 @@ export function placesIn(files: readonly (readonly Command[])[]): readonly Place
     const first = all.length;
     for (const one of commands) {
       const at = all.length;
-      const [within, after] = [one.within, one.after].map((place) => (place < 0 ? -1 : first + place)) as [number, number];
+      const moved = (place: number): number => (place < 0 ? -1 : first + place);
       const named = one.words.findIndex((word) => !ASSIGNS.test(word));
       const name = named < 0 ? "" : one.words[named] ?? "";
       const args = named < 0 ? [] : one.words.slice(named + 1);
-      all.push({ ...one, within, after, name, args });
-      listIn(under, within).push(at);
+      all.push({ ...one, within: moved(one.within), after: moved(one.after), name, args });
+      listIn(under, moved(one.within)).push(at);
       listIn(bodies, one.fn).push(at);
       listIn(calls, name).push(at);
       for (const word of [...one.words.slice(0, named < 0 ? undefined : named), ...(DECLARES.has(name) ? args : [])]) {
@@ -445,7 +445,7 @@ export function placesIn(files: readonly (readonly Command[])[]): readonly Place
 
   // Values given one after another are one sentence's parts.
   const places: (Place & { readonly at: number })[] = [];
-  for (const one of [...found.values()].sort((a, b) => a.at - b.at || a.line - b.line)) {
+  for (const one of [...found.values()].sort((a, b) => (a.at === b.at ? a.line - b.line : a.at - b.at))) {
     const before = places.at(-1);
     if (before !== undefined && all[one.at]?.name === "" && all[before.at]?.name === "" && all[one.at]?.after === before.at) {
       places[places.length - 1] = { ...before, at: one.at, said: `${before.said}\n${one.said}` };
@@ -462,7 +462,9 @@ export function placesIn(files: readonly (readonly Command[])[]): readonly Place
 export const MODULES = ["shell-command", "plan", "run", "agents", "evidence", "admission", "steps", "landing", "permissions", "install", "report", "monitor", "close-out"] as const;
 /** The files of places: one a module, and one for the places that have none yet. */
 export const LISTS = [...MODULES, "unplaced"] as const;
-export type Lists = Readonly<Record<(typeof LISTS)[number], readonly string[]>>;
+export type List = (typeof LISTS)[number];
+/** The lines of each file. */
+export type Lists = ReadonlyMap<List, readonly string[]>;
 
 const FOLDER = join(ROOT, "rules/shell-places");
 
@@ -476,39 +478,39 @@ export const lineOf = ({ file, line, fn, kind, said }: Place): string =>
   [file, line, fn === "" ? "-" : fn, createHash("sha256").update(said).digest("hex").slice(0, 12), kind].join("\t");
 
 const pathOf = (list: string): string => join(FOLDER, `${list}.tsv`);
-export const readLists = (): Lists =>
-  Object.fromEntries(LISTS.map((list) => [list, readFileSync(pathOf(list), "utf8").split("\n").filter((line) => line !== "")])) as unknown as Lists;
+export const readLists = (): Lists => new Map(LISTS.map((list) => [list, readFileSync(pathOf(list), "utf8").split("\n").filter((line) => line !== "")]));
 
 /** The files as they must stand for what was found, each place in the file and with the last column it has in `lists`. */
 export function deal(found: readonly Place[], lists: Lists): Lists {
-  const was = new Map<string, { readonly list: (typeof LISTS)[number]; readonly line: string; readonly carried: string }[]>();
+  const was = new Map<string, { readonly list: List; readonly line: string; readonly carried: string }[]>();
   const sentence = ([file, , ...rest]: readonly string[]): string => [file, ...rest.slice(0, 3)].join("\t");
-  for (const list of LISTS) {
-    for (const one of lists[list]) {
+  for (const [list, lines] of lists) {
+    for (const one of lines) {
       const cells = one.split("\t");
       listIn(was, sentence(cells)).push({ list, line: cells[1] ?? "", carried: cells[5] ?? "" });
     }
   }
-  const now = Object.fromEntries(LISTS.map((list) => [list, [] as string[]])) as Record<(typeof LISTS)[number], string[]>;
+  const now = new Map<List, string[]>(LISTS.map((list) => [list, []]));
   for (const place of found) {
     const line = lineOf(place);
     const same = was.get(sentence(line.split("\t"))) ?? [];
     // The same sentence may stand twice in one function: the line tells the two apart while it stands.
     const [old] = same.splice(Math.max(0, same.findIndex((one) => one.line === `${place.line}`)), 1);
-    now[old?.list ?? "unplaced"].push(`${line}\t${old?.carried ?? ""}`);
+    listIn(now, old?.list ?? "unplaced").push(`${line}\t${old?.carried ?? ""}`);
   }
   return now;
 }
 
 if (import.meta.main) {
   const [act = "", of = ""] = process.argv.slice(2);
+  const shown = LISTS.find((list) => list === of);
   if (act === "find" && of === "") {
     const lists = deal(findPlaces(), readLists());
-    for (const list of LISTS) writeFileSync(pathOf(list), lists[list].map((line) => `${line}\n`).join(""));
-    for (const list of LISTS) console.log(`${list}\t${lists[list].length}`);
-  } else if (act === "show" && LISTS.some((list) => list === of)) {
+    for (const [list, lines] of lists) writeFileSync(pathOf(list), lines.map((line) => `${line}\n`).join(""));
+    for (const [list, lines] of lists) console.log(`${list}\t${lines.length}`);
+  } else if (act === "show" && shown !== undefined) {
     const said = new Map(findPlaces().map((place) => [lineOf(place), place.said]));
-    for (const line of readLists()[of as (typeof LISTS)[number]]) {
+    for (const line of readLists().get(shown) ?? []) {
       console.log(`${line}\n${(said.get(line.split("\t").slice(0, 5).join("\t")) ?? "no such place").replace(/^/gm, "    ")}`);
     }
   } else {
