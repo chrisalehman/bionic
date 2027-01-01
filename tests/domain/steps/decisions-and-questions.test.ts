@@ -478,7 +478,7 @@ describe("what-an-open-question-waits-on", () => {
   tried.add("what-an-open-question-waits-on");
   const decide = (about: QuestionAbout) => { const { question, ...rest } = open.whatAnOpenQuestionWaitsOn.decide({ question: QUESTION, on: about }); expect(question).toBe(QUESTION); return rest; };
   const principal = { waitsOn: "principal" } as const;
-  const approved = (seconds: number): GivenApproval => ({ at: at(seconds), of: "deploy", documents: [], early: false, direction: yes });
+  const approved = (seconds: number): GivenApproval => ({ at: at(seconds), of: "deploy", documents: [], commit: null, early: false, direction: yes });
   const approval = (more: Partial<Extract<QuestionAbout, { readonly about: "approval" }>>) => decide({ about: "approval", given: null, tasks: [], ...more });
 
   test("what is handed on waits for the approval of the release, and a delivery for the close", () => {
@@ -506,7 +506,7 @@ describe("what-an-open-question-waits-on", () => {
     expect(decide({ about: "review-passes", areInside: false })).toEqual(principal);
     expect(decide({ about: "review-passes", areInside: true })).toEqual({ waitsOn: "nothing", settledBy: "review-recorded" });
     expect(decide({ about: "cause", settledBy: null, isDeferred: false })).toEqual(principal);
-    expect(decide({ about: "cause", settledBy: "task-started", isDeferred: false })).toEqual({ waitsOn: "nothing", settledBy: "task-started" });
+    for (const settledBy of ["task-started", "cause-linked"] as const) expect(decide({ about: "cause", settledBy, isDeferred: false })).toEqual({ waitsOn: "nothing", settledBy });
     expect(decide({ about: "cause", settledBy: "cause-resolved", isDeferred: true })).toEqual({ waitsOn: "entry", kind: "approval-given" });
   });
   test("a waiver the principal declined waits for the next review, and one that work may make needless for that work", () => {
@@ -543,9 +543,10 @@ const INSTRUCTIONS = [
 ];
 const bound = { task: T1, agent: ADA, instructions: INSTRUCTIONS };
 const UNREAD = { instructions: ["i1: Do i1.", "i2: Do i2.", "i5: Do i5."] };
-const free = passing(["an agent that was shown each", { ...bound, instructions: INSTRUCTIONS.slice(3, 4) }], ["an agent of no task", { ...bound, task: null }], ["an instruction to another task", { ...bound, instructions: INSTRUCTIONS.slice(2, 3) }], ["none at all", { ...bound, instructions: [] }]);
-rule(open.instructionIsToldToItsAgent, wordings["instruction-is-told-to-its-agent"], [["those that bind it and were not shown, in their order", bound, UNREAD, ["binds you", "i1: Do i1.\ni2: Do i2."]]], free);
-rule(open.noCommitUnderUnreadInstructions, wordings["no-commit-under-unread-instructions"], [["a commit under those it did not read", bound, UNREAD, ["No commit was made", "i2: Do i2.", "commit again"]]], free);
+const free = passing(["an agent that was shown each", { ...bound, instructions: INSTRUCTIONS.slice(3, 4) }], ["an instruction to another task", { ...bound, instructions: INSTRUCTIONS.slice(2, 3) }], ["none at all", { ...bound, instructions: [] }]);
+const TO_ALL = ["one to every agent, where the agent has no task", { ...bound, task: null }, { instructions: ["i1: Do i1."] }, ["i1: Do i1."]] as const;
+rule(open.instructionIsToldToItsAgent, wordings["instruction-is-told-to-its-agent"], [["those that bind it and were not shown, in their order", bound, UNREAD, ["binds you", "i1: Do i1.\ni2: Do i2."]], TO_ALL], free);
+rule(open.noCommitUnderUnreadInstructions, wordings["no-commit-under-unread-instructions"], [["a commit under those it did not read", bound, UNREAD, ["No commit was made", "i2: Do i2.", "commit again"]], TO_ALL], free);
 
 // ---- the amending of a plan
 
@@ -593,7 +594,7 @@ describe("amendment-of-a-plan", () => {
   });
 });
 
-const standing: Approval = { is: "standing", of: "plan", given: { at: at(0), of: "plan", documents: [DOC], early: false, direction: yes } };
+const standing: Approval = { is: "standing", of: "plan", given: { at: at(0), of: "plan", documents: [DOC], commit: null, early: false, direction: yes } };
 const outOfDate: Approval = { ...standing, is: "out-of-date", changed: [DOC, LATER] };
 const absent: Approval = { is: "absent", of: "plan" };
 rule(amending.onlyAnApprovedPlanIsAmended, wordings["only-an-approved-plan-is-amended"], [["a plan nobody approved", { approval: absent }, { of: "plan" }, ["not approved", "whole plan"]]], passing(["an approved plan that changed", { approval: outOfDate }], ["an approved plan as it was", { approval: standing }]));

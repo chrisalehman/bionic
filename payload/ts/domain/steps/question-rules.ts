@@ -91,12 +91,12 @@ export interface InstructedAgent {
 }
 type Instructed = { readonly instructions: readonly string[] };
 const unread = ({ task, agent, instructions }: InstructedAgent): Instructed | null => {
-  const found = task === null ? [] : unreadInstructions(instructions, task, agent);
+  const found = unreadInstructions(instructions, task, agent);
   return found.length === 0 ? null : { instructions: found.map(({ instruction, words }) => `${instruction}: ${words}`) };
 };
 export const instructionIsToldToItsAgent = tells({
   name: "instruction-is-told-to-its-agent",
-  decides: "An agent is told each instruction that binds it once, with the next call of a tool it makes.",
+  decides: "An agent is told each instruction that is to every agent or to its task once, with the next call of a tool it makes.",
   appliesTo: "tool-call-ended",
   decide: unread,
 });
