@@ -14,8 +14,8 @@
 // The shell is the whole tree of the commit, since a library loads its sisters from beside itself. The tree is written once in a
 // run, in the run's own folder, and every comparison reads that one. A call that changes anything in it is an error, and the tree
 // is written anew, so no answer rests on what an earlier call left. One bash loads the files once and answers every input, each
-// in a subshell and in an empty folder of its own, so that starting bash is paid for once. A variable a function sets is printed
-// by `ask`.
+// in a subshell and in an empty folder of its own, so that starting bash is paid for once. Where each answer takes a second or
+// more, `parts` has several do so side by side. A variable a function sets is printed by `ask`.
 //
 // A shell that was not asked must never look like one that answered: a file that does not load, a function that is not there, a
 // shell that is ended and a text that one of the two sides would hold otherwise are each an error, and no difference. What the
@@ -60,6 +60,8 @@ export interface Comparison<Input, Value> {
   readonly fault: (input: Input) => Value;
   /** The seconds after which the shell is ended. */
   readonly limit?: number;
+  /** How many shells answer at once, each its part of the inputs. One where it is not said. */
+  readonly parts?: number;
 }
 /** The shell's answer to one input. */
 export interface Answer<Input, Value> {
@@ -78,7 +80,9 @@ export function comparison<Input, Value>(one: Comparison<Input, Value>): void {
   const shell = (): Promise<readonly Answer<Input, Value>[]> => (asked ??= shellAnswers(one));
   const wait = ((one.limit ?? LIMIT) + 60) * 1000;
   test("the new code gives the shell's answer to every input", async () => {
-    expect(differences(await shell(), one.ours).join("\n")).toBe("");
+    const answers = await shell();
+    expect(answers.length).toBe(one.inputs.length);
+    expect(differences(answers, one.ours).join("\n")).toBe("");
   }, wait);
   test("the fault kept beside it is told of", async () => {
     expect(differences(await shell(), one.fault)).not.toEqual([]);
@@ -96,7 +100,7 @@ export function differences<Input, Value>(shell: readonly Answer<Input, Value>[]
 // ---- the shell's side
 
 /** The shell's answer to each input, in their order. */
-export async function shellAnswers<Input, Value>({ commit, load, ask, inputs, given, read, limit = LIMIT }: Omit<Comparison<Input, Value>, "ours" | "fault">): Promise<readonly Answer<Input, Value>[]> {
+export async function shellAnswers<Input, Value>({ commit, load, ask, inputs, given, read, limit = LIMIT, parts = 1 }: Omit<Comparison<Input, Value>, "ours" | "fault">): Promise<readonly Answer<Input, Value>[]> {
   if (inputs.length === 0) throw new Error("no input is given, so nothing is shown");
   const batch = realpathSync(mkdtempSync(join(tmpdir(), "compare.")));
   const tree = treeOf(commit);
@@ -105,24 +109,27 @@ export async function shellAnswers<Input, Value>({ commit, load, ask, inputs, gi
     const [of, place] = [`input ${i + 1} of ${inputs.length}, ${cut(shown(input), 0)}`, join(batch, String(i))];
     return { of, input, place, text: on(of, () => callText(place, given(input))) };
   });
-  const [script, loading, saying] = [join(batch, "ask.sh"), join(batch, "loading"), join(batch, "saying")];
-  writeFileSync(script, [
-    "{", ":", ...load.map((path) => `. ${quoted(join(tree, path))}`), `} > ${quoted(loading)} 2>&1`,
-    "_compare_ask() {", ask, "}",
-    ...calls.map(({ text }) => text), "",
-  ].join("\n"));
-  const ended = await bash(script, saying, { PATH: process.env["PATH"], LANG: "C.UTF-8", HOME: batch, TMPDIR: batch, SHELL_TREE: tree }, batch, limit);
+  const shells = await Promise.all(Array.from({ length: parts }, async (_, part) => {
+    const [script, loading, saying] = [join(batch, `ask-${part}.sh`), join(batch, `loading-${part}`), join(batch, `saying-${part}`)];
+    writeFileSync(script, [
+      "{", ":", ...load.map((path) => `. ${quoted(join(tree, path))}`), `} > ${quoted(loading)} 2>&1`,
+      "_compare_ask() {", ask, "}",
+      ...calls.filter((_call, i) => i % parts === part).map(({ text }) => text), "",
+    ].join("\n"));
+    const ended = await bash(script, saying, { PATH: process.env["PATH"], LANG: "C.UTF-8", HOME: batch, TMPDIR: batch, SHELL_TREE: tree }, batch, limit);
+    return { loaded: existsSync(loading) ? textOf(loading) : "", why: (): string => `${ended ? `the shell was ended after ${limit} s` : "the shell did not come to its end"}: ${textOf(saying)}` };
+  }));
 
   const changed = spawnSync("/usr/bin/find", [tree, "-cnewer", endOf(tree)], { encoding: "utf8" });
   if (changed.status !== 0 || changed.stdout !== "") {
     trees.delete(commit);
     throw new Error(`a call changed the shell's tree, which every call reads: ${changed.stdout}${changed.stderr}`);
   }
-  const loaded = existsSync(loading) ? textOf(loading) : "";
-  if (loaded !== "") throw new Error(`the shell's files did not load: ${loaded}`);
-  return calls.map(({ of, input, place }) => on(of, () => {
+  const loaded = shells.map((one) => one.loaded).find((text) => text !== "");
+  if (loaded !== undefined) throw new Error(`the shell's files did not load: ${loaded}`);
+  return calls.map(({ of, input, place }, i) => on(of, () => {
     const said = saidIn(place);
-    if (said === undefined) throw new Error(`${ended ? `the shell was ended after ${limit} s` : "the shell did not come to its end"}: ${textOf(saying)}`);
+    if (said === undefined) throw new Error(shells[i % parts]?.why());
     if (said.rc === 127 || /: command not found$/m.test(said.err)) throw new Error(`the shell did not find what it was to run, status ${said.rc}: ${said.err}`);
     return { of, input, value: read(said) };
   }));
