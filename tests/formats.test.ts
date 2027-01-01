@@ -8,19 +8,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixedName, type Id, type OwningFolder } from "../payload/ts/core/ids.ts";
 import type { MaskedText } from "../payload/ts/core/mask.ts";
-import { succeeded } from "../payload/ts/core/result.ts";
+import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { addEntry, type Change, claimName, clearValue, copyOut, keepCopy, replaceValue, writeDocument } from "../payload/ts/formats/change.ts";
 import { toolCallClaim } from "../payload/ts/formats/claims/tool-call-claim.ts";
 import { documentCopy } from "../payload/ts/formats/claims/document-copy.ts";
 import { renderedDocument } from "../payload/ts/formats/documents/rendered-document.ts";
-import { type Format, pathOf, type Place, read, write } from "../payload/ts/formats/format.ts";
+import { type Damage, type Format, type NotRead, pathOf, type Place, read, write } from "../payload/ts/formats/format.ts";
 import { turnRequest } from "../payload/ts/formats/home-store/turn-request.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import type { TestRunEntry } from "../payload/ts/formats/records/test-runs.ts";
 import { sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { isList, isObject, membersOf, type Plan, type Plans } from "../payload/ts/formats/shape.ts";
 import { formats } from "../payload/ts/formats/table.ts";
-import { bytesOf, idOf, isRendered, jsonOf, objectOf, readAny, samplesOf, samplesOfNoFormat, type Sample, textOf, writeAny } from "./formats/samples.ts";
+import { bytesOf, type Holds, idOf, isRendered, jsonOf, objectOf, readAny, samplesOf, samplesOfNoFormat, type Sample, textOf, writeAny } from "./formats/samples.ts";
 
 type Json = Record<string, unknown>;
 const parsed = (json: string): Json => ({ ...objectOf(JSON.parse(json) as unknown) });
@@ -30,6 +30,15 @@ function valuesOf(format: Format, sample: Sample): readonly unknown[] {
   const holds = readBack(format, sample.bytes, sample);
   expect(holds).toMatchObject({ ok: true, value: { found: true, damaged: [] } });
   return holds.ok ? holds.value.values : [];
+}
+/**
+ * What a file gives where the object at `index` is damaged, and all it gives: for a record every other entry, with the line of the
+ * damaged one named, and for any other kind an error. No value comes out of what is damaged.
+ */
+function damagedAt(format: Format, values: readonly unknown[], index: number, damage: Damage): Result<Holds, NotRead> {
+  if (format.form !== "record") return failed({ why: "damaged", format: format.name, ...damage });
+  // Each entry of a sample has an empty line before it.
+  return succeeded({ found: true, values: values.filter((_, at) => at !== index), damaged: [{ line: 2 * index + 2, ...damage }] });
 }
 /** The formats that carry a version, which are all but the copy. */
 const versioned = formats.filter((format) => format.form !== "copy");
@@ -63,13 +72,11 @@ describe("VERSION", () => {
 
     test(`${format.name}: what is no version is damage and no unknown version`, () => {
       for (const version of [0, -1, 1.5, "1", "2", null]) {
-        for (const { json, put } of samplesOf(format).flatMap((sample) => jsonOf(format, sample).slice(0, 1))) {
-          const [sample] = samplesOf(format);
-          if (sample === undefined) throw new Error("no sample");
-          const held = readBack(format, put(JSON.stringify({ ...parsed(json), version })), sample);
-          const damage = { how: "wrong-shape", member: "version" };
-          if (format.form === "record") expect(held).toMatchObject({ ok: true, value: { damaged: [damage] } });
-          else expect(held).toEqual({ ok: false, error: { why: "damaged", format: format.name, how: "wrong-shape", member: "version" } });
+        for (const sample of samplesOf(format)) {
+          const values = valuesOf(format, sample);
+          for (const [index, { json, put }] of jsonOf(format, sample).entries()) {
+            expect(readBack(format, put(JSON.stringify({ ...parsed(json), version })), sample)).toEqual(damagedAt(format, values, index, { how: "wrong-shape", member: "version" }));
+          }
         }
       }
     });
@@ -163,18 +170,18 @@ describe("ROUND", () => {
       expect(choicesOf(format.shape, "").filter(({ plan, what }) => !all.some((one) => one.plan === plan && one.what === what)).map(({ at, what }) => `${at} ${what}`)).toEqual([]);
     });
 
-    test(`${format.name}: a part that is missing, of another sort or not named by the format is refused, and its place is said`, () => {
+    test(`${format.name}: a part that is missing, of another sort or not named by the format is refused with its place and its line, and gives no value`, () => {
       let tried = 0;
       for (const sample of samplesOf(format)) {
-        for (const { json, put } of jsonOf(format, sample)) {
+        const values = valuesOf(format, sample);
+        for (const [index, { json, put }] of jsonOf(format, sample).entries()) {
           const { format: name, version, ...value } = parsed(json);
           for (const { wrong, member } of faultsIn(format.shape, value, "")) {
             // The head goes before the text and not into the object, so that a member named `__proto__` stays one.
             const broken = JSON.stringify(wrong);
             const held = readBack(format, put(`${JSON.stringify({ format: name, version }).slice(0, -1)}${broken === "{}" ? "" : ","}${broken.slice(1)}`), sample);
             tried += 1;
-            if (format.form === "record") expect(held).toMatchObject({ ok: true, value: { damaged: [{ how: "wrong-shape", member }] } });
-            else expect(held).toEqual({ ok: false, error: { why: "damaged", format: format.name, how: "wrong-shape", member } });
+            expect(held).toEqual(damagedAt(format, values, index, { how: "wrong-shape", member }));
           }
         }
       }
