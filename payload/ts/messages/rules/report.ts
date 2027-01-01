@@ -82,9 +82,9 @@ export const wordings: Wordings<Facts> = {
   },
 
   "length-of-the-run-is-told": ({ seconds, ended }) => `The run has taken ${hours(seconds)} from the approval of its plan, ${ended === "not-yet" ? "" : "which is counted to "}${ENDED[ended]}.`,
-  "returns-are-told": ({ returned, reasons, times, reworkedSeconds }) => (returned === 0
+  "returns-are-told": ({ returned, reasons, times, seconds, reworkedSeconds }) => (returned === 0
     ? "No landing was sent back."
-    : `${howMany(returned, "landing was", "landings were")} sent back: ${each(reasons, times)}. Until each was ready again took ${hours(reworkedSeconds)}, added up.`),
+    : `${howMany(returned, "landing was", "landings were")} sent back: ${each(reasons, times.map((number, i) => `${number}, ${hours(Number(seconds[i]))}`))}. Until each was ready again took ${hours(reworkedSeconds)}, added up.`),
   "review-to-last-fix-is-told": ({ seconds, fixes }) => (fixes === 0
     ? "No task that mends what a review found has landed since the first review."
     : `From the first review to the last fix took ${hours(seconds)}. ${howMany(fixes, "task")} that mend what a review found have landed.`),

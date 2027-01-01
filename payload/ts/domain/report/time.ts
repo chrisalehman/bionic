@@ -12,7 +12,7 @@ import type { Task } from "../plan/types.ts";
 import type { RunState } from "../run/types.ts";
 import { landingReportOf } from "./landings.ts";
 import { approvedAt, countedIn, type RecordedRun, secondsFrom } from "./run-of-a-report.ts";
-import type { TimeAccount } from "./types.ts";
+import type { ReturnedLanding, TimeAccount } from "./types.ts";
 import { timeAtWork } from "./work.ts";
 
 const sum = (values: readonly number[]): number => values.reduce((all, one) => all + one, 0);
@@ -143,14 +143,17 @@ export const lengthOfTheRunIsTold = tells({
     approved === null ? null : { seconds: secondsFrom(approved, until), ended: ended ?? "not-yet" },
 });
 
-type Returned = { readonly returned: number; readonly reasons: readonly string[]; readonly times: readonly string[]; readonly reworkedSeconds: number };
+/** The three lists go together: each reason, how often it was given, and the seconds until those tasks were ready again. */
+type Returned = { readonly returned: number; readonly reasons: readonly string[]; readonly times: readonly string[]; readonly seconds: readonly string[]; readonly reworkedSeconds: number };
 export const returnsAreTold = tells({
   name: "returns-are-told",
   decides: "The account says how many landings were sent back, for what, and how long it took until each was ready again. That there was none is told only where a task was ready to land.",
   appliesTo: "tool",
   decide: ({ madeReady, returns }: TimeAccount): Returned | null => {
     const { names, times } = tally(returns.map(({ reason }) => reason));
-    return madeReady === 0 ? null : { returned: returns.length, reasons: names, times, reworkedSeconds: sum(returns.map(({ reworkedSeconds }) => reworkedSeconds ?? 0)) };
+    const reworked = (of: readonly ReturnedLanding[]): number => sum(of.map(({ reworkedSeconds }) => reworkedSeconds ?? 0));
+    const seconds = names.map((name) => String(reworked(returns.filter(({ reason }) => reason === name))));
+    return madeReady === 0 ? null : { returned: returns.length, reasons: names, times, seconds, reworkedSeconds: reworked(returns) };
   },
 });
 

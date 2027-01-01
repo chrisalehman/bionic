@@ -262,8 +262,8 @@ rule(returnsAreTold, wordings["returns-are-told"],
   [
     ["what came back, the commonest reason first, with the time until it was ready again",
       accounted([APPROVAL, ...[T1, T2, T3].flatMap((task, i): readonly Line[] => [[2, started(task)], [10, ready(task)], [20, returned(task, i === 0 ? "a conflict" : "a test failed")], [20 + 6 * (i + 1), ready(task)]])]),
-      { returned: 3, reasons: ["a test failed", "a conflict"], times: ["2", "1"], reworkedSeconds: 2160 }, ["3 landings were sent back", "a test failed (2)", "a conflict (1)", "0.6 h"]],
-    ["that nothing came back, where something was ready", accounted([[2, started(T1)], [3, ready(T1)]]), { returned: 0, reasons: [], times: [], reworkedSeconds: 0 }, ["No landing was sent back"]],
+      { returned: 3, reasons: ["a test failed", "a conflict"], times: ["2", "1"], seconds: ["1800", "360"], reworkedSeconds: 2160 }, ["3 landings were sent back", "a test failed (2, 0.5 h)", "a conflict (1, 0.1 h)", "0.6 h"]],
+    ["that nothing came back, where something was ready", accounted([[2, started(T1)], [3, ready(T1)]]), { returned: 0, reasons: [], times: [], seconds: [], reworkedSeconds: 0 }, ["No landing was sent back"]],
   ],
   [["a run in which no task was ever ready", accounted([APPROVAL, [2, started(T1)]])]]);
 const REVIEWED: Entry = { kind: "review-recorded", question: "evidence", commit: A, reviewer: null, file: "/shop/r.md", digest: APPROVED, result: "fail" };
