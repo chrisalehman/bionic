@@ -70,7 +70,7 @@ describe("the action table", () => {
     "change-code-host": [
       "gh workflow run a.yml", "gh pr review 5 --approve", "gh api -X POST repos/o/r/dispatches", "gh api repos/o/r/issues -f title=a", "gh run rerun 5", "gh $X a", "echo pr | xargs gh", "git subtree push --prefix a origin b", "npm deprecate a b", "npm foo", "npm pub-lish", "gh foo",
       "git push origin nowhere:feature", "git push --recurse-submodules=on-demand origin feature", "git push --no-such-option origin feature", "git push --forc origin feature", "mywrap git push origin feature", "npm test && git push origin feature", "echo a > .git/config; git push origin feature", "GIT_CONFIG_GLOBAL=/a git push origin feature", "HOME=/a git push origin feature",
-      "git -c push.default=matching push origin feature", "git -c remote.origin.push=a push", "while true; do git push origin feature; done",
+      "git -c push.default=matching push origin feature", "git -c remote.origin.push=a push", "while true; do git push origin feature; done", "cat() { cd /b; }; cat; git push origin feature", "echo a > .git/config; git push origin feature",
     ],
     "deploy.sh --live": ["deploy.sh --live", "./bin/deploy.sh --now --live", "bash -c './deploy.sh --live=1'", "mywrap deploy.sh --live"],
     "push": ["git push", "git push origin feature", "git push -u origin HEAD", "git add . && git commit -m a && git push", "cd /a && git push origin feature", "git -c push.default=simple push", "git push origin feature:other", "nohup git push origin other", "git --git-dir /a push origin feature"],

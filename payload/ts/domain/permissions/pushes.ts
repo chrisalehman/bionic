@@ -48,11 +48,17 @@ export function branchesPushed({ references }: Push, { branch }: PushPlace): rea
 
 // ---- what may move it
 
-/** Before a push these change nothing of it. */
+/** The place they stand in may run again, or is run from elsewhere. */
+const runsAgain = ({ command }: RunCommand): boolean => {
+  for (let inside = command.inside; inside !== null; inside = inside.inside) if (inside.kind !== "subshell" && inside.kind !== "branch" && inside.kind !== "case") return true;
+  return false;
+};
+/** Before a push these change nothing of it, unless a function has their name. */
 const LEAVE_IT: ReadonlySet<string> = new Set(["cd", "cat", "echo"]);
 const LEAVE_IT_OF_GIT: ReadonlySet<string> = new Set(["add", "commit", "status"]);
-function leavesIt({ command }: RunCommand): boolean {
-  if (command.prefixes.length > 0 || command.assignments.length > 0) return false;
+function leavesIt(one: RunCommand): boolean {
+  const { command } = one;
+  if (runsAgain(one) || command.prefixes.length > 0 || command.assignments.length > 0) return false;
   const { name, words } = doer(command);
   if (LEAVE_IT.has(name)) return true;
   const own = words.map(typed);
@@ -60,11 +66,6 @@ function leavesIt({ command }: RunCommand): boolean {
 }
 /** A variable by which git reads another repository or other settings. */
 const MOVES_GIT = /GIT_(?:CONFIG|DIR)|HOME=/;
-/** The place they stand in may run again, or is run from elsewhere. */
-const runsAgain = ({ command }: RunCommand): boolean => {
-  for (let inside = command.inside; inside !== null; inside = inside.inside) if (inside.kind !== "subshell" && inside.kind !== "branch" && inside.kind !== "case") return true;
-  return false;
-};
 
 /** The push a command of git's makes, where it makes one. `before` is what stands in front of it in the text. */
 export function pushIn(git: GitCommand, run: RunCommand, before: readonly RunCommand[], text: string, isHandedOn: boolean): FoundPush | null {
