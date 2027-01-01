@@ -292,9 +292,9 @@ async function namesNone(folder: string, asked: Pick<GitCommand<unknown>, "enter
   const nested = await run(COMMANDS.nested(top.value), "", deadline);
   if (!nested.ok) return nested;
   for (const path of nested.value.map((one) => join(top.value, one))) {
+    // One that is not checked out has no git of its own. Where that cannot be told the start in it says so.
     const filled = holdsGit(path);
-    if (!filled.ok) return failed({ why: "not-started", code: filled.error.code });
-    if (!filled.value) continue;
+    if (filled.ok && !filled.value) continue;
     const clear = await namesNone(path, asked, deadline, seen);
     if (!clear.ok) return clear;
   }
