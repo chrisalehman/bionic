@@ -15,3 +15,13 @@
 
 ; macOS starts no setuid program inside a profile. The shell's liveness checks call ps, which writes no file.
 (allow process-exec* (literal "/bin/ps") (with no-sandbox))
+
+; No program inside reaches another machine. A connection goes out only to this machine itself, so a test cannot reach a
+; code host whatever environment, path or credential a program it starts is handed. Sockets of this machine stay open.
+; Parameter NET: "open" lifts this for the one run that must reach a model, which its starter names; any other run has none.
+(if (not (equal? (param "NET") "open"))
+  (begin
+    (deny network-outbound (remote ip))
+    (allow network-outbound (remote ip "localhost:*"))
+    ; A name is looked up by a service outside the sandbox, which would carry the question to another machine.
+    (deny network-outbound (literal "/private/var/run/mDNSResponder"))))
