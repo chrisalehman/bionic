@@ -418,7 +418,7 @@ function approval(line: Line, run: Run): void {
   if (line.get("head") !== null) return lost("line approval at a commit");
   const sum = line.get("doc") ?? line.get("sum");
   const documents = sum === null ? [] : [run.approved.get(sum) ?? lost("line approval of a text that is gone")];
-  run.say({ kind: "approval-given", of: key === "step3" ? "plan" : key, documents, early: false, direction });
+  run.say({ kind: "approval-given", of: key === "step3" ? "plan" : key, documents, commit: null, early: false, direction });
 }
 function standing(line: Line, run: Run, number: string, direction: AtPrompt): void {
   const permission = idOf(parseId("permission", `standing-${number}`), NO_ID);
@@ -431,7 +431,7 @@ function standing(line: Line, run: Run, number: string, direction: AtPrompt): vo
   run.so.standing.set(number, kind);
   if (act !== null) return run.say({ kind: "standing-permission-given", permission, action: act[1] ?? "", object: act[2] ?? "", direction });
   if (scope === "ruling") return run.say({ kind: "standing-ruling-given", ruling, words: words(run, line.get("said")), direction });
-  run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], early: true, direction });
+  run.say({ kind: "approval-given", of: early ?? lost("line that lacks a member"), documents: [], commit: null, early: true, direction });
 }
 function endStanding(run: Run, number: string, direction: AtPrompt): void {
   const given = run.so.standing.get(number);
@@ -464,7 +464,7 @@ function proof(line: Line, run: Run): void {
   const file = at === null ? null : run.file(at);
   const evidence = (name: string, value: string): void => {
     run.note("member step of evidence");
-    run.say({ kind: "evidence-recorded", step: run.so.step, name, value, commit: line.get("head") === null ? null : commitOf(line.get("head")), file: file?.path ?? null });
+    run.say({ kind: "evidence-recorded", step: run.so.step, name, value, failed: [], commit: line.get("head") === null ? null : commitOf(line.get("head")), file: file?.path ?? null });
   };
   if (kind === "review") {
     const page = file ?? lost("line that lacks a member");
@@ -474,7 +474,7 @@ function proof(line: Line, run: Run): void {
   }
   if (kind === "walk") {
     run.note("member criteria of a walk");
-    return run.say({ kind: "walk-recorded", criteria: [], commit: commitOf(line.get("head")), passed: true, file: file?.path ?? lost("line that lacks a member") });
+    return run.say({ kind: "walk-recorded", criteria: [], environments: [], commit: commitOf(line.get("head")), passed: true, file: file?.path ?? lost("line that lacks a member") });
   }
   if (kind === "verdict" || (line.get("auditor") ?? "CONFIRMED") !== "CONFIRMED") return lost("line proof by an auditor");
   if (kind === null || kind === "criterion") return evidence("criterion", line.need("ac"));

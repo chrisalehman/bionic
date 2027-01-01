@@ -148,12 +148,12 @@ describe("CONVERT", () => {
       ["ev=abandon|why=no use", [{ kind: "run-closed", how: "abandoned", reason: "no use" }]],
       ["ev=cancel|of=abandon", [{ kind: "run-opened-again" }]],
       [`ev=bind|session=${SESSION}|by=engage`, [{ kind: "orchestrator-named", session: SESSION, direction: { how: "typed-command", said: "engage" } }]],
-      ["ev=approval|key=step1|by=person|use=toolu_9", [{ kind: "approval-given", of: "step1", documents: [], early: false, direction: byPrompt }]],
+      ["ev=approval|key=step1|by=person|use=toolu_9", [{ kind: "approval-given", of: "step1", documents: [], commit: null, early: false, direction: byPrompt }]],
       ["ev=cancel|of=approval|key=step3|use=toolu_9", [{ kind: "approval-withdrawn", of: "plan", early: false, direction: byPrompt }]],
       ["ev=approval|key=D7|said=the first|use=toolu_9", [{ kind: "decision-ruled", decision: "D7", ruling: "the first", direction: byPrompt }]],
       ["ev=approval|key=standing.1|scope=act gh pr merge on pull request 5|use=toolu_9", [{ kind: "standing-permission-given", permission: "standing-1", action: "gh pr merge", object: "pull request 5", direction: byPrompt }]],
       ["ev=approval|key=standing.2|scope=ruling|said=go on|use=toolu_9", [{ kind: "standing-ruling-given", ruling: "standing-2", words: "go on", direction: byPrompt }]],
-      ["ev=approval|key=standing.3|scope=approval:release|use=toolu_9", [{ kind: "approval-given", of: "release", documents: [], early: true, direction: byPrompt }]],
+      ["ev=approval|key=standing.3|scope=approval:release|use=toolu_9", [{ kind: "approval-given", of: "release", documents: [], commit: null, early: true, direction: byPrompt }]],
       ["ev=approval|key=size-room|n=1,200|use=toolu_9", [{ kind: "allowance-raised", allowance: "landing-size", to: 1200, direction: byPrompt }]],
       ["ev=raise|allowance=overrun-code|to=300|use=toolu_9", [{ kind: "allowance-raised", allowance: "code", to: 300, direction: byPrompt }]],
       ["ev=raise|allowance=passes|to=3|use=toolu_9", [{ kind: "allowance-raised", allowance: "review-passes", to: 3, direction: byPrompt }]],
@@ -177,9 +177,9 @@ describe("CONVERT", () => {
       ["ev=returned|row=T1|why=red|detail=two fail", [{ kind: "landing-returned", task: "T1", reason: "red · two fail" }]],
       ["ev=opinion|id=o1|form=plan|answer=object", [{ kind: "opinion-asked", opinion: "o1", question: "plan", documents: [] }, { kind: "opinion-given", opinion: "o1", result: "objects", file: null }]],
       ["ev=hand|what=bypass|act=push|why=the wall was late", [{ kind: "manual-action", action: "push", reason: "the wall was late" }]],
-      [`ev=proof|kind=criterion|ac=AC-1.1|head=${COMMIT}|evidence=record/review.md`, [{ kind: "evidence-recorded", step: 0, name: "criterion", value: "AC-1.1", commit: COMMIT, file: `${PROJECT}/${PAGE}` }], { [PAGE]: "x" }],
-      [`ev=proof|kind=regression|rc=1|head=${COMMIT}`, [{ kind: "evidence-recorded", step: 0, name: "full-test-run", value: "failed", commit: COMMIT, file: null }]],
-      [`ev=proof|kind=walk|head=${COMMIT}|evidence=record/review.md`, [{ kind: "walk-recorded", criteria: [], commit: COMMIT, passed: true, file: `${PROJECT}/${PAGE}` }], { [PAGE]: "x" }],
+      [`ev=proof|kind=criterion|ac=AC-1.1|head=${COMMIT}|evidence=record/review.md`, [{ kind: "evidence-recorded", step: 0, name: "criterion", value: "AC-1.1", failed: [], commit: COMMIT, file: `${PROJECT}/${PAGE}` }], { [PAGE]: "x" }],
+      [`ev=proof|kind=regression|rc=1|head=${COMMIT}`, [{ kind: "evidence-recorded", step: 0, name: "full-test-run", value: "failed", failed: [], commit: COMMIT, file: null }]],
+      [`ev=proof|kind=walk|head=${COMMIT}|evidence=record/review.md`, [{ kind: "walk-recorded", criteria: [], environments: [], commit: COMMIT, passed: true, file: `${PROJECT}/${PAGE}` }], { [PAGE]: "x" }],
       [`ev=proof|kind=review|question=structure|result=none|reader=T1|head=${COMMIT}|evidence=record/review.md`,
         [{ kind: "review-recorded", question: "structure", commit: COMMIT, reviewer: "a1", file: `${PROJECT}/${PAGE}`, digest: digestOf(Buffer.from("x")), result: "none" }], { [PAGE]: "x", ...roster(AGENT) }],
       ["ev=finding|ref=record/review.md#2|severity=high|reach=all|title=It fails|to=fix|row=T1|why=it is so", [
@@ -219,7 +219,7 @@ describe("CONVERT", () => {
     const sum = checksum(Buffer.from(text));
     const files = { ...log(`ev=approval|key=step3|doc=${sum}|use=toolu_9`), [`${SEAL}/${NAME}.plan.md.approved.${sum.replace(" ", "-")}`]: text };
     const found = carried({ files });
-    expect(says(found, RUN)).toEqual([{ kind: "approval-given", of: "plan", documents: [digestOf(Buffer.from(text))], early: false, direction: byPrompt }]);
+    expect(says(found, RUN)).toEqual([{ kind: "approval-given", of: "plan", documents: [digestOf(Buffer.from(text))], commit: null, early: false, direction: byPrompt }]);
     expect(stored(found.changes).get(`document-copy ${digestOf(Buffer.from(text))}`)).toEqual([text]);
   });
 

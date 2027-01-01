@@ -18,7 +18,7 @@ import { turnRequest } from "../payload/ts/formats/home-store/turn-request.ts";
 import { type RunEntry, runRecord } from "../payload/ts/formats/records/run-record.ts";
 import type { TestRunEntry } from "../payload/ts/formats/records/test-runs.ts";
 import { sessionRecord } from "../payload/ts/formats/records/session-record.ts";
-import { isList, isObject, membersOf, type Plan, type Plans } from "../payload/ts/formats/shape.ts";
+import { addedListOf, addedOrNull, completed, fitted, isList, isObject, listOf, members, membersOf, orNull, type Plan, type Plans, text } from "../payload/ts/formats/shape.ts";
 import { formats } from "../payload/ts/formats/table.ts";
 import { bytesOf, type Holds, idOf, isRendered, jsonOf, objectOf, readAny, samplesOf, samplesOfNoFormat, type Sample, textOf, writeAny } from "./formats/samples.ts";
 
@@ -132,7 +132,9 @@ function faultsIn(plan: Plan, value: unknown, at: string): readonly { readonly w
       { wrong: JSON.parse(`${JSON.stringify(value).slice(0, -1)}${Object.keys(value).length === 0 ? "" : ","}"__proto__":{}}`) as unknown, member: named("?") },
       ...Object.entries(membersOf(plan, value) ?? {}).flatMap(([name, part]) => {
         const { [name]: _, ...without } = value;
-        return [{ wrong: without, member: named(name) }, ...faultsIn(part, value[name], named(name)).map(({ wrong, member }) => ({ wrong: { ...value, [name]: wrong }, member }))];
+        // A member added after its format had entries is no fault where it is lacking; ADDED-LATER holds which those are.
+        const lacking = part.addedLater === true ? [] : [{ wrong: without, member: named(name) }];
+        return [...lacking, ...faultsIn(part, value[name], named(name)).map(({ wrong, member }) => ({ wrong: { ...value, [name]: wrong }, member }))];
       }),
     ];
   }
@@ -143,6 +145,39 @@ function faultsIn(plan: Plan, value: unknown, at: string): readonly { readonly w
 
 const backwards = (value: unknown): unknown =>
   isList(value) ? value.map(backwards) : isObject(value) ? Object.fromEntries(Object.entries(value).reverse().map(([name, part]) => [name, backwards(part)])) : value;
+
+/** The members a plan marks as added later, each by its place, with the words of the variants it stands under. */
+function addedIn(plan: Plan, at: string): readonly string[] {
+  const here = plan.addedLater === true ? [at] : [];
+  const within = (members: Plans, under: string): readonly string[] => Object.entries(members).flatMap(([name, part]) => addedIn(part, `${under}.${name}`));
+  switch (plan.is) {
+    case "one":
+    case "word": return here;
+    case "or-null":
+    case "list": return [...here, ...addedIn(plan.plan, at)];
+    case "members": return [...here, ...within(plan.members, at)];
+    case "variants": return [...here, ...Object.entries(plan.variants).flatMap(([word, members]) => within(members, `${at}<${word}>`))];
+  }
+}
+
+describe("ADDED-LATER", () => {
+  test("what was read is completed wherever a marked member stands, under a list and a null too, and no unmarked member is", () => {
+    const shape = listOf(orNull(members({ held: addedOrNull(text), all: addedListOf(text), asked: text, none: orNull(text) })));
+    expect(completed(shape, [{ asked: "a" }, null])).toEqual([{ asked: "a", held: null, all: [] }, null]);
+    // What is there stays, a member of another name stays, and a value of another sort is left for the asking.
+    expect(completed(shape, [{ held: "h", all: ["x"], other: 1 }, 7])).toEqual([{ held: "h", all: ["x"], other: 1 }, 7]);
+    expect(completed(shape, "no list")).toBe("no list");
+    expect(fitted(shape, completed(shape, [{ held: null, all: [], none: null }]))).toEqual(failed({ member: "[0].asked" }));
+    expect(fitted(shape, completed(shape, [{ held: null, all: [], asked: "a" }]))).toEqual(failed({ member: "[0].none" }));
+  });
+
+  // Every other member of every format is required, and a mark set on one more would let a damaged line be read as a whole one.
+  test("the members that may be lacking are the ones a record gained after it had entries, and no other", () => {
+    expect(formats.flatMap((format) => (format.form === "copy" ? [] : addedIn(format.shape, format.name)))).toEqual([
+      "run-record.entry<approval-given>.commit", "run-record.entry<evidence-recorded>.failed", "run-record.entry<walk-recorded>.environments",
+    ]);
+  });
+});
 
 describe("ROUND", () => {
   test("every sample is of a format of the table", () => {
