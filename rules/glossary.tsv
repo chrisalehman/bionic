@@ -2,9 +2,9 @@
 # One term a line, in four columns with a tab between: the term, its meaning in one sentence, the words it replaced, the names where a replaced word may still stand. A column with nothing to say holds "-".
 # A meaning that begins "Claude Code's term:" is of a word Claude Code made; the program's core never names it.
 # The replaced words: entries with "; " between, each every form of one word that counts, with ", " between. An entry with no bracket may stand nowhere. A bracket after an entry gives the one sense that was replaced: in any other sense it is an ordinary word, or a term of its own line. A word on two lines meant two things, and each line has the term for one of them.
-# The names, with "; " between, each once in the table, on the line of a replaced word it has in it: each is held outside this repository, so that it cannot change here. Those of the sandbox are this Mac's guard's; those of events, tools and their fields are Claude Code's; the others are written or read by a project's own people and scripts.
+# The names, with "; " between, each once in the table, on the line of a replaced word it has in it: each is held outside this repository, so that it cannot change here. Those of the sandbox are this Mac's guard's; those of events, tools and their fields are Claude Code's; that of an option, with a dash in it, is its program's; the others are written or read by a project's own people and scripts.
 harness	The program an agent runs in, which is Claude Code in this release.	the host, host (the program an agent runs in); the platform, platform (the program an agent runs in)	-
-core	bionic's one program: all of its logic, in TypeScript, run by Bun and started by the harness with the session.	poker, session-poker; launcher, launchers; start script, start scripts; fixed answer, fixed answers; repair command, repair commands; build step, build steps (of the program); resident, residents (the part that lives beside a run)	-
+core	bionic's one program: all of its logic, in TypeScript, run by Bun and started by the harness with the session.	poker, session-poker; launcher, launchers; start script, start scripts; fixed answer, fixed answers; repair command, repair commands; build step, build steps (of the program); resident, residents (the part that lives beside a run)	poker-interval
 plugin	What the harness loads: the pages, the declaration that starts the core and the list of events, with no logic in it.	-	-
 adapter	The one part of the program that serves a harness's plugin, turning the harness's names and formats into the core's values and back.	interpreter, interpreters (of bionic's method)	-
 page	Markdown that tells Claude which tool to call and when: a skill page, a role page, a command page or a context page.	-	-
@@ -25,7 +25,7 @@ session	Claude Code's term: one conversation with Claude, known by its session i
 turn	Claude Code's term: one prompt and everything Claude does until it stops.	-	-
 prompt	Claude Code's term: the text submitted to start a turn.	-	-
 matcher	Claude Code's term: the pattern of a listed event that says for which tool, kind of agent or source it is reported.	-	-
-permission prompt	Claude Code's term: its own dialog that asks the principal to allow a tool call.	permission screen, the permission screen	-
+permission prompt	Claude Code's term: its own dialog that asks the principal to allow a tool call.	permission screen, the permission screen	permission-screen
 permission request	Claude Code's term: the event that says Claude Code is about to ask the principal whether a tool call may run.	-	-
 additional context	Claude Code's term: text an answer to an event adds to what Claude reads.	-	-
 system message	Claude Code's term: text an answer to an event shows the principal.	-	-
@@ -87,7 +87,7 @@ utilities	The small helpers of `core/` that reach nothing outside their argument
 store	What the core keeps on disk, shared by every session of the project: plain files that any program can read, in three places.	-	-
 record	An append-only immutable log, one log entry to a line: an entry is only ever added at the end, and none is changed or removed while its run or session is open.	log, logs (the file of a run's entries)	-
 one-use file	A file put under a name that must not exist yet, so that of several that try one succeeds and the file holds the winner's content.	-	-
-claimed name	The name of a one-use file, which is never taken back.	lease, leases	-
+claimed name	The name of a one-use file, which is never taken back.	lease, leases	force-with-lease
 protected store	The place of the store for what a rule trusts, in the project.	seal, seals, sealed (on what a rule trusts)	-
 state folder	The place of the store for what no rule trusts, in the project.	-	-
 home store	The place of the store for what belongs to the machine.	-	-
@@ -103,7 +103,7 @@ step	One of the numbered steps of a run.	-	-
 step condition	What a step needs before the run moves on, or before a commit is allowed in it.	step gate, step gates; evidence gate, evidence gates; matrix, matrices (of what a step needs)	-
 session plan	The plan a session works on, as its record says.	binding, bindings (of a session to a plan)	-
 requirements	The first of the three documents a person writes for a run: what is wanted, with its criteria.	-	-
-design	The second of the three documents a person writes for a run: how the requirements are met.	spec, specs	.spec.md; specs/
+design	The second of the three documents a person writes for a run: how the requirements are met.	spec, specs	.spec.md; specs/; spec:; --spec
 plan	The third of the three documents a person writes for a run: its header and its tasks.	-	-
 record folder	The folder of one run's documents, named for its plan, in the project's folder of documents.	record (the folder)	record/
 task	One piece of work of the plan.	row, rows (of the plan); unit, units (of the plan); slice, slices (of the plan)	-
@@ -113,7 +113,7 @@ log entry	One recorded thing that happened in a run or a session.	event, events 
 manual-action entry	A log entry that records something done outside bionic's tools.	hand event, hand events; bypass, bypasses (a record of work done by hand)	-
 run state	What a run's entries add up to.	the fold, fold (of a record); facts (of a record)	-
 state	What a task or an agent is in at one moment, worked out from the entries.	life, lives (of a task or an agent)	-
-evidence	What shows that a step's work was done.	proof, proofs (of a step); verdict, verdicts	-
+evidence	What shows that a step's work was done.	proof, proofs (of a step); verdict, verdicts	verdict:
 walk	A recorded pass through the real program as a person uses it.	-	-
 review	A reading of the work that reports its faults.	-	-
 finding	One fault a review reports.	-	-
@@ -134,7 +134,7 @@ pause	A stop on new admissions.	hold, holds (on new admissions)	-
 heavy command	A command the project marks as costly, such as its tests, which bionic holds until the machine has capacity.	booked, booked run, booked runs; wrapped command, wrapped commands, command wrapper, command wrappers (under admission control)	-
 pass	One run of the monitor, started by the core's timer, which gathers, decides and applies and keeps nothing for the next.	tick, ticks (of the monitor)	-
 monitor	The core's periodic check of the run, on a timer inside the core and with no process of its own.	patrol, patrols; watcher, watchers (of a run); the hand (of the monitor); witness, witnesses (of the monitor); watchdog, watchdogs; worker, workers (a process of bionic's)	-
-pending action	Something the session must do, as the monitor found it.	owed, owed act, owed acts; alert, alerts (what the session must do)	-
+pending action	Something the session must do, as the monitor found it.	owed (what the session must do); owed act, owed acts; alert, alerts (what the session must do)	-
 turn request	A request the monitor leaves that an idle session be started, which the core clears.	wake, wakes (of a session); turn file, turn files	-
 notification	What goes to the principal's phone.	phones, phoned (tells the principal)	-
 status report	The report of where a run stands.	sitrep, sitreps	-

@@ -2,14 +2,40 @@
 // nothing is a fault itself. What may stay for good is no line here but an exception of the rule's own, with its reason there.
 
 interface Known {
-  readonly section: "GLOSSARY" | "HARNESS-NAMES";
+  readonly section: "GLOSSARY" | "HARNESS-NAMES" | "SHELL-STRINGS";
   readonly path: string;
   /** What the section shows at the end of the fault. */
   readonly name: string;
   readonly why: string;
 }
 const KNOWN: readonly Known[] = [
+  { section: "GLOSSARY", path: "payload/ts/claude-code/events-in.ts", name: "Read", why: "the type is the event as it was read, to be named by that" },
+  { section: "GLOSSARY", path: "payload/ts/core/command-words.ts", name: "Read", why: "the type is a command's words as they were taken apart, to be named by that" },
+  { section: "GLOSSARY", path: "payload/ts/domain/agents/rules.ts", name: "no-writer-started-by-agent", why: "to say the writing agent" },
+  { section: "GLOSSARY", path: "payload/ts/domain/agents/rules.ts", name: "WriterOfTask", why: "to say the writing agent" },
+  { section: "GLOSSARY", path: "payload/ts/domain/agents/rules.ts", name: "one-writer-for-task", why: "to say the writing agent" },
+  { section: "GLOSSARY", path: "payload/ts/domain/close-out/pull-request.ts", name: "FENCE", why: "the three marks around code, to be CODE_MARK" },
+  { section: "GLOSSARY", path: "payload/ts/domain/evidence/review-page.ts", name: "Verdict", why: "what a review says of one criterion, to be CriterionResult and criterionResults" },
+  { section: "GLOSSARY", path: "payload/ts/domain/evidence/review-page.ts", name: "verdicts", why: "what a review says of one criterion, to be CriterionResult and criterionResults" },
+  { section: "GLOSSARY", path: "payload/ts/domain/evidence/reviews.ts", name: "verdict", why: "what a review says of one criterion, to be criterionResult and criterionResults" },
+  { section: "GLOSSARY", path: "payload/ts/domain/evidence/reviews.ts", name: "verdicts", why: "what a review says of one criterion, to be criterionResult and criterionResults" },
+  { section: "GLOSSARY", path: "payload/ts/domain/evidence/rules.ts", name: "the principal's word", why: "to say the principal's direction" },
+  { section: "GLOSSARY", path: "payload/ts/domain/evidence/test-runs.ts", name: "the principal's word", why: "to say the principal's direction" },
+  { section: "GLOSSARY", path: "payload/ts/domain/shell-command/command-text.ts", name: "verbs", why: "the second words of a program's commands, to be subcommands" },
+  { section: "GLOSSARY", path: "payload/ts/domain/shell-command/programs.ts", name: "verbs", why: "the second words of a program's commands, to be subcommands" },
+  { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "StartedWriter", why: "to say the writing agent" },
+  { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "writer-starts-on-an-approved-plan", why: "to say the writing agent" },
+  { section: "GLOSSARY", path: "payload/ts/domain/steps/condition-rules.ts", name: "the principal's word", why: "to say the principal's direction" },
+  { section: "GLOSSARY", path: "payload/ts/events/outcome.ts", name: "Outcome", why: "what a handler gives back, to be a result by its name" },
+  { section: "GLOSSARY", path: "payload/ts/events/outcome.ts", name: "outcome", why: "what a handler gives back, to be a result by its name" },
+  { section: "GLOSSARY", path: "payload/ts/messages/rules/agents.ts", name: "no-writer-started-by-agent", why: "goes with the rule's name" },
+  { section: "GLOSSARY", path: "payload/ts/messages/rules/agents.ts", name: "one-writer-for-task", why: "goes with the rule's name" },
+  { section: "GLOSSARY", path: "payload/ts/messages/rules/evidence.ts", name: "the principal's word", why: "to say the principal's direction" },
+  { section: "GLOSSARY", path: "payload/ts/messages/rules/steps.ts", name: "writer-starts-on-an-approved-plan", why: "goes with the rule's name" },
+  { section: "GLOSSARY", path: "rules/renames.tsv", name: "fenced", why: "the heading's word for a block of code with its marks, to be said so" },
+  { section: "GLOSSARY", path: "rules/renames.tsv", name: "verdict", why: "a page's table of results, to be called that" },
   { section: "HARNESS-NAMES", path: "payload/ts/operations/events/before-task-stop.ts", name: "backgroundTaskId", why: "it searches Claude Code's own conversation for the member; the adapter is to hand over the text to look for" },
+  { section: "SHELL-STRINGS", path: "payload/ts/domain/landing/check.ts", name: "parts.join(\" && \")", why: "it joins two free-text settings into one line; to be mended by quoting each whole as the argument of its own shell" },
 ];
 
 /** What a section found beyond what is known, and each known one it did not find. */

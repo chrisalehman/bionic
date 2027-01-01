@@ -35,7 +35,7 @@ describe("REASONS", () => {
     const of = (kind: string): readonly string[] => found.filter(([one]) => one === kind).map(([, name]) => name).sort();
     expect(of("file")).toEqual(formats.map(({ name }) => name).sort());
     expect(of("process")).toEqual(["core"]);
-    expect(of("dependency")).toEqual(expect.arrayContaining(["bun", "gh", "git", "ps", "superpowers"]));
+    for (const name of ["bun", "gh", "git", "ps", "superpowers"]) expect(of("dependency")).toContain(name);
     for (const kind of ["dependency", "process", "file", "step"]) expect(of(kind)).toEqual(namesOf(kind));
   }, 60_000);
 

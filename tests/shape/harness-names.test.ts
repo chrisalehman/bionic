@@ -59,7 +59,9 @@ describe("HARNESS-NAMES", () => {
     const names = Object.fromEntries(["events/", "core/", ""].map((folder) => [`payload/ts/${folder}names.ts`, "export const PreToolUse = 1;\n"]));
     const found = await faults(plant({ ...names, ...Object.fromEntries(planted.map(([, text], i) => [pathOf(i), `${text}\n`])) }));
     for (const [i, [name, , kind, shown]] of planted.entries()) {
-      expect({ name, found: found.filter((one) => one.startsWith(`${pathOf(i)}:`)).map((one) => one.slice(one.indexOf(" ") + 1)) }).toEqual({ name, found: expect.arrayContaining([`${WHERE} ${kind}: ${shown}`]) });
+      const mine = found.filter((one) => one.startsWith(`${pathOf(i)}:`)).map((one) => one.slice(one.indexOf(" ") + 1));
+      const due = `${WHERE} ${kind}: ${shown}`;
+      expect({ name, found: mine.includes(due) ? due : mine }).toEqual({ name, found: due });
     }
   }, 60_000);
 

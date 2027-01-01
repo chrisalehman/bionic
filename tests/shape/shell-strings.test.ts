@@ -2,6 +2,7 @@
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { ROOT } from "../../tools/ts/sandbox.ts";
+import { beyondKnown } from "./known.ts";
 import { plant } from "./program.ts";
 import { faults } from "./shell-strings.ts";
 
@@ -24,7 +25,7 @@ ${more}`;
 
 describe("SHELL-STRINGS", () => {
   test("the program puts no command together and starts git by its closed list alone", async () => {
-    expect(await faults(ROOT)).toEqual([]);
+    expect(beyondKnown("SHELL-STRINGS", await faults(ROOT))).toEqual([]);
   }, 60_000);
 
   const JOINED = "a command is put together from values";
@@ -54,8 +55,7 @@ describe("SHELL-STRINGS", () => {
   const atMessage = (i: number): string => `payload/ts/messages/case${i}.ts`;
 
   test("each way to put a command together is found", async () => {
-    const files = Object.fromEntries([...texts.map(([, text], i) => [at(i), `${text}\n`]), ...messages.map(([, text], i) => [atMessage(i), `${text}\n`])]) as Readonly<Record<string, string>>;
-    const found = await faults(plant(files));
+    const found = await faults(plant({ ...Object.fromEntries(texts.map(([, text], i) => [at(i), `${text}\n`])), ...Object.fromEntries(messages.map(([, text], i) => [atMessage(i), `${text}\n`])) }));
     for (const [all, pathOf] of [[texts, at], [messages, atMessage]] as const) {
       for (const [i, [name, , shown]] of all.entries()) {
         const mine = found.filter((one) => one.startsWith(`${pathOf(i)}:`)).map((one) => one.slice(one.indexOf(" ") + 1));
@@ -79,12 +79,10 @@ export const f = (all: readonly string[]): number => all.indexOf("git push && gi
   }, 60_000);
 
   test("a place that may put a command together may do no more than that, and has to do it", async () => {
-    const path = "payload/ts/domain/landing/check.ts";
-    const text = "export const commandOfALandingCheck = { decide: (run: string): string => `A=1 ${run}` };\nexport const other = (run: string): string => `B=1 ${run}`;\n";
+    const path = "payload/ts/domain/close-out/release-check.ts";
     const long = "function typedIn(run: string): string { return `A=1 ${run}`; }\nexport const two = (run: string): string => `${typedIn(run)} && ${typedIn(run)}`;\nexport const more = (run: string): string => `${typedIn(run)} && ${run}`;\n";
-    expect(await faults(plant({ "payload/ts/domain/close-out/release-check.ts": long }))).toEqual([`payload/ts/domain/close-out/release-check.ts:3: ${JOINED}: \`\${typedIn(run)} && \${run}\``]);
-    expect(await faults(plant({ [path]: text }))).toEqual([`${path}:2: ${JOINED}: \`B=1 \${run}\``]);
-    expect(await faults(plant({ [path]: "export const other = 1;\n" }))).toEqual([`${path}: may put a command together, and does not: commandOfALandingCheck`]);
+    expect(await faults(plant({ [path]: long }))).toEqual([`${path}:3: ${JOINED}: \`\${typedIn(run)} && \${run}\``]);
+    expect(await faults(plant({ [path]: "export const other = 1;\n" }))).toEqual([`${path}: may put a command together, and does not: typedIn`]);
   }, 60_000);
 
   const GIT = "payload/ts/system/git.ts";

@@ -11,10 +11,9 @@ import { isPlus, JOINS, textsOf } from "./texts.ts";
 
 // ---- the text of a command
 
-/** Where a whole command is put together all the same, by its file and the name it is made under. bionic starts none of them: Claude types it, and the event before a tool call judges it as it does any other. */
+/** Where a whole command is put together all the same, by its file and the name it is made under. bionic does not start it: Claude types it, and the event before a tool call judges it as it does any other. */
 const HANDS_ON: readonly (readonly [place: string, name: string, why: string])[] = [
   ["domain/close-out/release-check.ts", "typedIn", "the project's own release check with the names it reads before it, each value written as one word of the shell"],
-  ["domain/landing/check.ts", "commandOfALandingCheck", "the project's own landing check with the two ends of the change before it, each the whole id of a commit, which is hexadecimal digits alone"],
 ];
 
 /** The programs a shell's command is likely to begin with. One that only prints does no harm by itself, and its name stands first in the lists of the shell's own commands the program reads. */

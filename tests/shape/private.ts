@@ -4,9 +4,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { PROGRAM, write } from "./program.ts";
+import { mainCheckout } from "./repository.ts";
 
 const SCAN = join(ROOT, "tests/lib/name-scan.sh");
 
@@ -32,10 +33,8 @@ const BROUGHT = "private.list";
 const ADDED = `${PROGRAM}tsconfig.json`;
 /** The private list a project's release check is given, or why there is none to read. */
 export function privateList(root: string): { readonly at: string } | { readonly none: string } {
-  const common = run(root, "git", "rev-parse", "--path-format=absolute", "--git-common-dir");
-  if (common.code !== 0) return existsSync(join(root, BROUGHT)) ? { at: join(root, BROUGHT) } : { none: "the tree brings no private list" };
-  // The main checkout has the project's settings, for every worktree.
-  const project = dirname(common.out.trim());
+  const project = mainCheckout(root);
+  if (project === null) return existsSync(join(root, BROUGHT)) ? { at: join(root, BROUGHT) } : { none: "the tree brings no private list" };
   const settings = join(project, ".bionic/config.yaml");
   if (!existsSync(settings)) return { none: "the project has no settings that name a private list" };
   const named = /^release-check: bash tests\/lib\/release-check\.sh (\S+)$/m.exec(readFileSync(settings, "utf8"))?.[1];
