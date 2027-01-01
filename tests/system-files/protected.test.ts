@@ -77,7 +77,7 @@ describe("PROTECTED", () => {
 
   const ways: readonly (readonly [string, string])[] = [
     ["a link to the store", "to-store/x"], ["the link itself", "to-store"], ["a link to the git folder", "to-git/bionic-3/x"], ["a link to the project", "to-project/.git/bionic-3/x"],
-    ["a link to a link", "to-link/x"], ["a link whose text has ..", "by-dots/x"], ["a link to a file that is not there yet", "to-new"], ["a link to a folder that is not there yet", "to-new-folder/x"],
+    ["a link to a link", "to-link/x"], ["a link whose text has ..", "by-dots/x"], ["a link whose text has .. behind a link", "by-far"], ["a link to a file that is not there yet", "to-new"], ["a link to a folder that is not there yet", "to-new-folder/x"],
     ["a link in the store that leads out of it", `${STORE}/out`],
     ["..", "work/../work/project/src/../.git/bionic-3/x"], [".. behind a folder that is not there", "work/none/../project/.git/bionic-3/x"],
     [".. behind a folder that is not there, and then a link", "none/../to-git/bionic-3/x"], [".. behind a link, a missing folder and then a link", "far/none/../to-git/bionic-3/x"],
@@ -89,7 +89,7 @@ describe("PROTECTED", () => {
     mkdirSync(join(top, "deep/er"), { recursive: true });
     const links = {
       "to-store": join(folder, ".git/bionic-3"), "to-git": "work/project/.git", "to-project": folder, "to-link": "to-store", "by-dots": "work/none/../project/.git/bionic-3",
-      "to-new": `${STORE}/new.json`, "to-new-folder": `${STORE}/new/folder`, "to-objects": `${folder}/.git/objects`, "to-src": `${folder}/src`, far: "deep/er", "deep/er/to-git": `${folder}/.git`, [`${STORE}/out`]: top,
+      "to-new": `${STORE}/new.json`, "to-new-folder": `${STORE}/new/folder`, "to-objects": `${folder}/.git/objects`, "to-src": `${folder}/src`, far: "deep/er", "by-far": `far/../er/to-git/bionic-3/new.json`, "deep/er/to-git": `${folder}/.git`, [`${STORE}/out`]: top,
     };
     for (const [name, to] of Object.entries(links)) symlinkSync(to, join(top, name));
   }
@@ -209,6 +209,10 @@ describe("PROTECTED", () => {
     const at = (path: string): string => valueOf(resolved(`${top}/${path}`));
     expect([at("one"), at("one/a/b"), at("none/../one"), at("real/none/../../two/"), at("none/./a")]).toEqual(["real/none", "real/none/a/b", "real/none", "real/none", "none/a"].map((path) => join(top, path)));
     expect(at("out")).toBe("/none/at/all");
+    // Each of these names the next one twice, so what is not counted over the whole path has no end.
+    symlinkSync("gone", join(top, "twice-0"));
+    for (let i = 1; i <= 41; i += 1) symlinkSync(`twice-${i - 1}/../twice-${i - 1}`, join(top, `twice-${i}`));
+    expect([resolved(join(top, "twice-4")), resolved(join(top, "twice-41"))]).toMatchObject([{ ok: true, value: join(top, "gone") }, { ok: false, error: { code: "ELOOP" } }]);
   });
   test("a folder that is not there holds what would lie in it, and no other", () => {
     const { top } = world();

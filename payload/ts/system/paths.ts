@@ -41,27 +41,32 @@ function absentOr(path: string, error: unknown): Result<null, Unread> {
  * Where a path leads, every link followed, also one to what is not there, since a write through it makes the file it names. What is
  * not there is taken as written, behind the deepest folder that is.
  */
-export const resolved = (path: string): Result<string, Unread> => followed(path, 40);
-
-/** The same, through so many links to what is not there and no more: two such may name each other, which the system does not notice. */
-function followed(path: string, links: number): Result<string, Unread> {
-  try {
-    return succeeded(realpathSync.native(path));
-  } catch (error) {
-    const [code, above] = [codeOf(error), dirname(path)];
-    if (code !== "ENOENT" || above === path) return failed({ path, code });
-    const place = followed(above, links);
-    if (!place.ok) return place;
-    const there = join(place.value, basename(path));
-    // By the way it was found it is looked at again: a `..` may have led back to what is there, and the next name may be a link.
-    if (there !== path) return followed(there, links);
-    const link = linkAt(path);
-    if (!link.ok) return link;
-    if (link.value === null) return succeeded(path);
-    if (links === 0) return failed({ path, code: "ELOOP" });
-    return followed(isAbsolute(link.value) ? link.value : `${above}/${link.value}`, links - 1);
-  }
+export function resolved(path: string): Result<string, Unread> {
+  let links = 0;
+  const followed = (one: string): Result<string, Unread> => {
+    try {
+      return succeeded(realpathSync.native(one));
+    } catch (error) {
+      const [code, above] = [codeOf(error), dirname(one)];
+      if (code !== "ENOENT" || above === one) return failed({ path: one, code });
+      const place = followed(above);
+      if (!place.ok) return place;
+      const there = join(place.value, basename(one));
+      // By the way it was found it is looked at again: a `..` may have led back to what is there, and the next name may be a link.
+      if (there !== one) return followed(there);
+      const link = linkAt(one);
+      if (!link.ok) return link;
+      if (link.value === null) return succeeded(one);
+      links += 1;
+      if (links > MOST_LINKS) return failed({ path: one, code: "ELOOP" });
+      return followed(isAbsolute(link.value) ? link.value : `${above}/${link.value}`);
+    }
+  };
+  return followed(path);
 }
+
+/** Counted over the whole path: links to what is not there may name each other, or each the next one twice, and the system does not notice. */
+const MOST_LINKS = 40;
 
 /** What a link says, word for word, or null where no link stands. */
 function linkAt(path: string): Result<string | null, Unread> {
