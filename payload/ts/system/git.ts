@@ -180,8 +180,8 @@ const nothing = (): Result<null, never> => succeeded(null);
 const isWhole = (name: string): boolean => name !== "" && !name.includes("\uFFFD");
 
 function commitOf(text: string): Commit | undefined {
-  const id = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(text) ? parseId("commit", text) : undefined;
-  return id?.ok === true ? id.value : undefined;
+  const id = parseId("commit", text);
+  return id.ok ? id.value : undefined;
 }
 
 const STATES: ReadonlyMap<string | undefined, Change["state"]> = new Map([["1", "changed"], ["u", "conflict"], ["?", "untracked"]]);
