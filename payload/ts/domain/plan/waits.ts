@@ -79,6 +79,9 @@ export function waitsOf(plan: Plan): ReadonlyMap<TaskId, readonly Wait[]> {
   }));
 }
 
+/** Whether two tasks write a file git cannot merge, so that one has to wait for the other whatever the plan says. */
+const cannotMerge = (one: Task, other: Task): boolean => sharedBy(one.files, other.files).some((pair) => pair.some(({ mergeable }) => !mergeable));
+
 /** How far the tasks of a run are. Those not named are not begun. */
 export interface Progress {
   readonly begun: readonly TaskId[];
@@ -96,7 +99,7 @@ export function circlesIn(plan: Plan, { begun, landed, dropped }: Progress): rea
     // A review reads the code as it is when it starts, so it waits for no one task of those that write it.
     const named = (waits.get(task.id) ?? []).flatMap(({ on, tasks }) => (on.on === "code" && task.kind === "review" ? [] : tasks));
     // Of two tasks with a file git cannot merge, the later in the table waits for the earlier.
-    const held = waiting.slice(0, at).filter(({ files }) => sharedBy(task.files, files).some((pair) => pair.some(({ mergeable }) => !mergeable)));
+    const held = waiting.slice(0, at).filter((other) => cannotMerge(task, other));
     return [task.id, new Set([...named, ...held.map(({ id }) => id)])];
   }));
   const reached = new Map(waiting.map(({ id }) => [id, reachedFrom(id, before)]));
@@ -120,12 +123,13 @@ function reachedFrom(id: TaskId, before: ReadonlyMap<TaskId, ReadonlySet<TaskId>
 
 /** The lists every test writes a line of. Two tasks that share one of them alone have no reason of their own to wait. */
 const LISTS_OF_TESTS: ReadonlySet<string> = new Set(["tests/CENSUS.md", "tests/timing.tsv"]);
-/** The waits for a task by its id, where both tasks write one file of the program and git might merge them without the wait. */
+/** The waits for a task by its id where both write one file of the program, and git could merge the file, so that they might have worked at once. */
 export function waitsOnSharedFiles(plan: Plan): readonly { readonly task: Task; readonly waitsFor: TaskId }[] {
   const ofProgram = ({ files }: Task) => files.filter((file) => isCode(file) && !LISTS_OF_TESTS.has(file.path));
   const waits = waitsOf(plan);
   return [...plan.tasks.values()].flatMap((task) => (waits.get(task.id) ?? []).flatMap(({ on }) => {
     const other = on.on === "task" ? plan.tasks.get(on.task) : undefined;
-    return other !== undefined && sharedBy(ofProgram(task), ofProgram(other)).length > 0 ? [{ task, waitsFor: other.id }] : [];
+    if (other === undefined || cannotMerge(task, other)) return [];
+    return sharedBy(ofProgram(task), ofProgram(other)).length > 0 ? [{ task, waitsFor: other.id }] : [];
   }));
 }

@@ -341,6 +341,7 @@ rule(waitOnASharedFileSaysWhy, wordings["wait-on-a-shared-file-says-why"], [
   ["one that says why", withTasks({ files: "src/a.ts" }, { id: "T2", deps: "T1", files: "src/a.ts", task: "Fill · waits-row: its depth" })],
   ["one on a task that writes other files", withTasks({ files: "src/a.ts" }, { id: "T2", deps: "T1", files: "src/b.ts" })],
   ["one over a document, or a list every test changes", withTasks({ files: "record/a.md, tests/CENSUS.md" }, { id: "T2", deps: "T1", files: "record/a.md, tests/CENSUS.md" })],
+  ["one on a file git cannot merge, which is reason enough", withTasks({ files: "src/a.lock" }, { id: "T2", deps: "T1", files: "src/a.lock!" })],
   ["tasks that share a file and do not wait", withTasks({ files: "src/a.ts" }, { id: "T2", files: "src/a.ts" })],
   ["waits in a circle, which is told of by itself", withTasks({ files: "src/a.ts", deps: "T2" }, { id: "T2", deps: "T1", files: "src/a.ts" })],
 ]);
