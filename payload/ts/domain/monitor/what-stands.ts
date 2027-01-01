@@ -3,7 +3,7 @@
 import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, tells } from "../../core/rule.ts";
 import { digestOfValue } from "../../core/text/digest.ts";
-import type { Timestamp } from "../../core/time.ts";
+import { later, type Timestamp } from "../../core/time.ts";
 import type { ConfigurationValues } from "../../formats/documents/configuration.ts";
 import type { SessionEntry } from "../../formats/records/session-record.ts";
 import type { TaskStart } from "../admission/types.ts";
@@ -16,7 +16,6 @@ import type { NextForAReview } from "../evidence/reviews.ts";
 import type { HeadState } from "../evidence/test-runs.ts";
 import type { Goal, Step } from "../plan/types.ts";
 import type { EntryOf, RunState, TaskState } from "../run/types.ts";
-import { later } from "./turn-and-notice.ts";
 
 type Commit = Id<"commit">;
 type OfTask = { readonly task: TaskId };

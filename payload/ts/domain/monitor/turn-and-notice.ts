@@ -5,7 +5,7 @@ import { type MaskedText, maskPage } from "../../core/mask.ts";
 import { chooses, type FactsShape, type Message, type Said, type Spoken, tells, type TellingRule } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Digest } from "../../core/text/digest.ts";
-import { secondsOf, type Timestamp, timestampAt } from "../../core/time.ts";
+import { later, secondsOf, type Timestamp } from "../../core/time.ts";
 import type { MachineSettings } from "../../formats/home-store/machine-settings.ts";
 import type { SessionState } from "../agents/types.ts";
 import { isReadByThePrincipal } from "../install/offers.ts";
@@ -52,11 +52,6 @@ const MINUTE = 60;
 const HOUR = 3600;
 const secondsBetween = (from: Timestamp, to: Timestamp): number => secondsOf(to) - secondsOf(from);
 const minutesOf = (seconds: number): number => Math.floor(seconds / MINUTE);
-/** A moment past the last year the form can write stays where it was. */
-export function later(from: Timestamp, seconds: number): Timestamp {
-  const then = timestampAt(secondsOf(from) + seconds);
-  return then.ok ? then.value : from;
-}
 
 // ---- when a turn is asked for
 

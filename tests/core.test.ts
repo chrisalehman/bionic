@@ -8,7 +8,7 @@ import { consult, type NamesIn } from "../payload/ts/core/consult.ts";
 import { type AgentId, fixedName, type FixedName, type Id, type IdRefusal, type OwnedPath, type OwningFolder, parseId, type ProcessIdentity, type SessionId, type TaskId } from "../payload/ts/core/ids.ts";
 import { failed, type Result, succeeded } from "../payload/ts/core/result.ts";
 import { asks, chooses, type ConsultedRule, type FactsShape, type FactValue, type Message, refuses, type Said, tells } from "../payload/ts/core/rule.ts";
-import { civil, CYCLE, dayOf, parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
+import { civil, CYCLE, dayOf, later, parseTimestamp, secondsOf, type Timestamp, timestampAt } from "../payload/ts/core/time.ts";
 import { valueOf } from "./support/value-of.ts";
 
 describe("RESULT", () => {
@@ -396,6 +396,12 @@ describe("TIMESTAMPS", () => {
   test("a count of seconds with no year of four digits, or that is no number, gives no timestamp", () => {
     for (const seconds of [253_402_300_800, -62_167_219_201, 1e300, Infinity, -Infinity, NaN]) expect(timestampAt(seconds)).toEqual({ ok: false, error: { why: "out-of-range" } });
     expect(String(valueOf(timestampAt(-62_167_219_200)))).toBe("0000-01-01T00:00:00Z");
+  });
+
+  test("a later moment is so many seconds on, and stays where it was past the last year there is", () => {
+    const [moment, last] = [valueOf(parseTimestamp("2026-12-31T23:59:59Z")), valueOf(parseTimestamp("9999-12-31T23:59:59Z"))];
+    expect([1, 0, -59].map((seconds) => String(later(moment, seconds)))).toEqual(["2027-01-01T00:00:00Z", "2026-12-31T23:59:59Z", "2026-12-31T23:59:00Z"]);
+    expect([later(last, 1), later(moment, Infinity), later(moment, NaN)]).toEqual([last, moment, moment]);
   });
 
   test("timestamps sort by time as text, and plain text is none", () => {
