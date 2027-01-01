@@ -60,16 +60,16 @@ describe("the session's own state", () => {
     expect(agentsOf(await sessionOf(OWN, await storeOf(round)))).toEqual([["one", null, "starting", 2]]);
   });
 
-  const OF_OWN = "the session's record";
+  const OF_OWN = "sessions/own/record.jsonl";
   const unsure: readonly (readonly [string, (one: World) => void, string])[] = [
     ["its record has a line that was cut short", (one) => keepLines(one, [lineOf(at(8), started("more"), OWN).slice(0, 40)], OWN), `${OF_OWN} is damaged at line 8`],
     ["its record is of a version that is not known", (one) => keepLines(one, [lineOf(at(8), started("more"), OWN).replace(/"version": ?1/, '"version": 2')], OWN), `${OF_OWN} was not read: unknown-version`],
-    ["its record is a folder", (one) => mkdirSync(keptAt(one, sessionRecord.place, { session: LAST }), { recursive: true }), `${OF_OWN} was not read: not-a-file`],
+    ["its record is a folder", (one) => mkdirSync(keptAt(one, sessionRecord.place, { session: LAST }), { recursive: true }), "sessions/last/record.jsonl was not read: not-a-file"],
     ["its record may not be read", (one) => chmodSync(keptAt(one, sessionRecord.place, { session: OWN }), 0), `${OF_OWN} was not read: EACCES`],
-    ["a record it leads to has a damaged line", (one) => keepLines(one, ["{}\n"], FIRST), "the record of session first, whose agent it took, is damaged at line 4"],
-    ["a record it leads to may not be read", (one) => chmodSync(keptAt(one, sessionRecord.place, { session: FIRST }), 0), "the record of session first, whose agent it took, was not read: EACCES"],
-    ["the file that joins an agent is damaged", (one) => put(keptAt(one, agentJoin.place, { "tool-call": "call-theirs" }), "{}"), "the file that joins the agent of call call-theirs was not read: damaged"],
-    ["the use of a request is damaged", (one) => put(keptAt(one, stopRequestUse.place, { session: OWN, "stop-request": "r1" }), ""), "the use of stop request r1 was not read: damaged"],
+    ["a record it leads to has a damaged line", (one) => keepLines(one, ["{}\n"], FIRST), "sessions/first/record.jsonl is damaged at line 4"],
+    ["a record it leads to may not be read", (one) => chmodSync(keptAt(one, sessionRecord.place, { session: FIRST }), 0), "sessions/first/record.jsonl was not read: EACCES"],
+    ["the file that joins an agent is damaged", (one) => put(keptAt(one, agentJoin.place, { "tool-call": "call-theirs" }), "{}"), "agents/call-theirs/joined.json was not read: damaged"],
+    ["the use of a request is damaged", (one) => put(keptAt(one, stopRequestUse.place, { session: OWN, "stop-request": "r1" }), ""), "sessions/own/stop-requests/r1/used.json was not read: damaged"],
   ];
   for (const [what, harm, why] of unsure) {
     test(`none is given where ${what}`, async () => {

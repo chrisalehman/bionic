@@ -6,7 +6,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
 import { ROOT } from "../tools/ts/sandbox.ts";
-import { commandsOf, deal, findPlaces, LISTS, lineOf, type List, type Lists, MODULES, type Place, placesIn, readLists } from "../tools/ts/shell-places.ts";
+import { MODULES } from "../tools/ts/modules.ts";
+import { type List, type Lists, LISTS, readLists } from "../tools/ts/place-lists.ts";
+import { commandsOf, deal, findPlaces, lineOf, type Place, placesIn } from "../tools/ts/shell-places.ts";
 
 /** The places of one planted file, each as `<line> <function> <kind> <what it says>`. */
 const placesOf = (text: string, file = "hooks/planted.sh"): readonly string[] =>

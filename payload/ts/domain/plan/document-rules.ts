@@ -2,12 +2,13 @@
 // tasks of a plan say is in `task-rules.ts`.
 import { refuses } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { unmarked } from "../../core/text/marks.ts";
 import { climbs } from "../../core/text/paths.ts";
 import { TASK_COLUMNS } from "../../formats/documents/tasks-table.ts";
 import { CRITERIA_SECTIONS } from "../../formats/documents/criteria-table.ts";
 import { sectionsNamed, type WrittenDocument } from "../../formats/documents/written-document.ts";
 import { criteriaRows, namesTest, testTypeIn } from "./criteria.ts";
-import { bulletsUnder, dividedInto, entriesUnder, partsNamed, requirementsIn, sectionTitled, themesIn, unmarked } from "./documents.ts";
+import { bulletsUnder, dividedInto, entriesUnder, partsNamed, requirementsIn, sectionTitled, themesIn } from "./documents.ts";
 import { ifAny } from "./facts.ts";
 import { OF_ALLOWANCES, readHeader } from "./header.ts";
 import { STEP_OF_THE_PLAN } from "./steps.ts";

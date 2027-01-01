@@ -1,0 +1,2 @@
+// A pure function that builds a sentence.
+export const refusal = (task: string, head: string): string => `The task ${task} may not land, because its head is ${head}.`;

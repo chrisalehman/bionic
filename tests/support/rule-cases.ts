@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ConsultedRule, FactsShape } from "../../payload/ts/core/rule.ts";
 import { type Timestamp, timestampAt } from "../../payload/ts/core/time.ts";
+import { type List, readLists } from "../../tools/ts/place-lists.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
-import { type List, readLists, type Place as ShellPlace } from "../../tools/ts/shell-places.ts";
+import type { Place as ShellPlace } from "../../tools/ts/shell-places.ts";
 import { valueOf } from "./value-of.ts";
 
 /** The moment so many seconds after one that is the same in every case. */

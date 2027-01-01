@@ -1,0 +1,4 @@
+// An event that runs a tool's handler.
+import { finish } from "../tool-calls/finish.ts";
+
+export const turnEnd = (): string => finish();

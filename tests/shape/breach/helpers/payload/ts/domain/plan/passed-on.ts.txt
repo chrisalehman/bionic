@@ -1,0 +1,3 @@
+// Each of these is found once, where it is made.
+export { default as ended } from "./standard.ts";
+export * from "./squeezed.ts";

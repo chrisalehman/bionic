@@ -1,0 +1,3 @@
+# The helpers, their files and the needs they serve.
+byBytes	order.ts	A list is in the same order on every machine.
+fields	fields.ts	The columns awk would give of a line.
