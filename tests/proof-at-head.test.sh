@@ -14,10 +14,14 @@
 #        an inherited suite is read from the log alone, two at one head as two; the base is the header's
 # §KEEP  nothing is kept beside the copy and every caller is served from the log; a leftover answers none; a failed fold is kept nowhere
 # §HEAD  the reader's head-proof over a whole run and two landings: the run, each landing and its suites, the state
+# §ONE-RESULT each reader of a review takes the result its findings stand at, whatever word the reviewer wrote
 # §IFS   under a tab as the caller's only separator the fold's key still covers the log, and a rating and a verdict read
 #        as they do under the default
 # §EXISTING-TEST a criterion naming a section the whole run at a proven version read green is met from its log, with
-#        nothing registered; one to be written there, or of a file the run never read, waits
+#        nothing registered; one to be written there, or of a file the run never read, waits; a corrected section
+#        counts once the evidence review names it, and the release's facts list it
+# §CRITERION-RECORD a record of one criterion, its figures compared with the approved target, meets that one alone; each
+#        bad record is refused with its own reason; no record, waiver or walk meets one a review refuted
 # §PROVEN-READ the version the follower names proven is read off the one list of whole runs, inherited reds out
 # §LOAD  an open debt reads the same whether the record's fields were loaded before proof.sh or not
 # Fixture fidelity: close-out's own project at Step 8; `pah_world` lays the proof and landings as the real writers do.
@@ -251,8 +255,8 @@ expect_eq "LOG-7 the base is the header's, a commit other than the one a line of
 R=record/wave-01-fixture/mv.md; printf 'reviewed: a..b\nfindings: 1\nfinding: 1 S3 on c.sh:1 t\nsentence: 1 s\n' > "$PL/.bionic/docs/$R"
 for e in "proof|kind=review|head=$PL_H|evidence=$R|question=mv|result=pass" "finding|ref=$R#1|to=fix|by=o|words=w|why=y" "finding|ref=$R#2|to=fixed|row=T7|by=o" \
   "finding|ref=$R#3|to=fixed|row=T1|by=o"; do echo "run/v1|ev=$e|at=2026-10-04T14:00:00Z" >> "$PL_LOG"; done; seal_fixture "$PL_PLAN" "$PL_LOG"
-expect_eq "LOG-8 each judge reads a review's moves from the log alone" "T1 #3|T7 #2|pass fail|#2 fixed T7" "$(bash -c '. "$1/proof.sh" && . "$1/line.sh" && {
-  _proof_moved_fixed "$2" | sort; proof_readings_derived "$2" "$3" | grep "$4"; _line_moves "$2" T7 | grep T7; } | sed "s#$4##; s#\t# #g; s#^ ##" | paste -sd"|" -' _ "$PAH_LIB" "$PL_PLAN" "$PL" "$R")"
+expect_eq "LOG-8 each judge reads a review's moves from the log alone" "T1 #3|T7 #2|fail|#2 fixed T7" "$(bash -c '. "$1/proof.sh" && . "$1/line.sh" && {
+  _proof_moved_fixed "$2" | sort; proof_readings_derived "$2" "$3" | grep "$4" | sed "s/.*|result=//; s/|.*//"; _line_moves "$2" T7 | grep T7; } | sed "s#$4##; s#\t# #g; s#^ ##" | paste -sd"|" -' _ "$PAH_LIB" "$PL_PLAN" "$PL" "$R")"
 # fails-when: the inherited debts, the findings, the review proofs or a record's state are read elsewhere than the log.
 LG9='. "$1/proof.sh" && _proof_reader_load || exit 9
   _proof_findings_load "$2" && _proof_reviews_load "$2" && printf "%s|%s|%s|%s" "$(proof_inherited "$2")" "$(printf "%s\n" "$_PROOF_FINDINGS" | grep -c "^finding|")" "$(printf "%s\n" "$_PROOF_REVIEWS" | cut -f1 | sort | uniq -c | tr -s " " | paste -sd, -)" \
@@ -362,8 +366,8 @@ cp "$RG_ABS" "$RG_ABS.one"; rg_add "${RG_F:0:10}" 'the x writer drops its error'
 expect_eq "RG-2 the record with that range appended reads as one record (exit 0): its newest range's result and start" \
   "pass piece ${RG_F:0:10}|0" "$(rg_lib proof_reading "$RG_ABS" adversarial; printf '|%s' $?)"
 expect_eq "RG-3 …its head is the newest range's end, and its findings are the newest range's" \
-  "$RG_C~2 S3 on payload/scripts/x.sh:1 defer 0 the x writer drops its error" \
-  "$(rg_lib proof_attested review "$RG_ABS" "$PAH_P" "$PAH_PLAN" adversarial "$PAH_P" "$RG_C")~$(rg_lib proof_findings "$RG_ABS" | cut -f1-7 | tr '\t' ' ')"
+  "$RG_C~2 S3 on payload/scripts/x.sh:1 0 the x writer drops its error" \
+  "$(rg_lib proof_attested review "$RG_ABS" "$PAH_P" "$PAH_PLAN" adversarial "$PAH_P" "$RG_C")~$(rg_lib proof_findings "$RG_ABS" | cut -f1-6 | tr '\t' ' ')"
 printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s|question=adversarial|reader=w-read|result=pass|scope=piece|at=2026-10-04T14:00:00Z\n' "$RG_C" "$RG_REC" >> "$(co_log "$PAH_P")"
 seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
 expect_eq "RG-4 registered at its end, the record covers the question, and a question read only to F still owes F..C" \
@@ -371,6 +375,45 @@ expect_eq "RG-4 registered at its end, the record covers the question, and a que
 cp "$RG_ABS.one" "$RG_ABS"; rg_add "$(fixture_git "$PAH_P" rev-list --max-parents=0 HEAD | head -1)" 'a range that skips'
 expect_eq "RG-5 a range that does not start where the record's last one ended is refused (exit 1), naming that end" \
   "1|yes" "$(o="$(rg_lib proof_reading "$RG_ABS" adversarial)"; printf '%s|' $?; case "$o" in (*"ended at $RG_F"*|*"ended at ${RG_F:0:10}"*) echo yes ;; (*) echo "$o" ;; esac)"
+
+section "§ONE-RESULT: the judge, the diagnosis, the passes, the waiver, the wall and the brief take one result of a reading, never the word its reviewer wrote"
+# fails-when: one of them reads the written word, so a reading written fail whose findings all ship is failed to it, or one
+# written flag whose finding was called to fix is not; a reading whose fixes all landed is no failed one before a
+# diagnosis; or a reading its record has since been added to is read at the newer range.
+OR="$SANDBOX/one-result"; ORP="$OR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; ORR=record/wave-01-fixture; ORD="$OR/.bionic/docs/$ORR"
+mkdir -p "${ORP%/*}" "$ORD/briefs"; git -C "$OR" init -q -b wave/01-fixture
+or_c() { printf 'x\n' > "$OR/$1"; fixture_git "$OR" add "$1" && fixture_git "$OR" commit -qm "$1"; fixture_git "$OR" rev-parse HEAD; }  # <file> -> its commit
+OR_B="$(or_c b)"; OR_C="$(or_c x.sh)"; OR_D="$(or_c y.sh)"; OR_F="$(or_c f1.sh)"; fr_page "$OR_B" F1 f1.sh > "$ORP"
+( in_fixture "$OR" && bound_marker "$OR" pah-or "$ORP" )
+or_r() { fr_record "$2" "$3" adversarial "$4" piece "$5" >> "$ORD/$1.md"; fr_proof "$3" "$ORR/$1.md" adversarial "$4" piece "2026-11-02T00:$6:00Z"; }  # <record> <from> <to> <result> <findings> <minute> -> a reading
+or_m() { printf 'run/v1|ev=finding|ref=%s#1|to=%s|by=o|words=w|why=y|at=2026-11-02T00:%s:30Z\n' "$ORR/$1.md" "$2" "$3"; }  # <record> <to> <minute> -> its finding's move
+or_log() { { fr_open "$OR_C" 4 5 6; cat; } > "$(run_log "$ORP")"; seal_fixture "$ORP"; }
+or_read() {  # <head> -> the judge's state~the failed reading a diagnosis is owed after~the passes' exit with none left~the waived records~the wall's gap
+  bash -c '. "$1/roots.sh"; . "$1/proof.sh"; . "$1/units.sh"; eval "$4"; UNITS_LOOP_PASSES=0 PLAN="$2" BIONIC_ROOT="$5"
+    facts_state "$2" "$3" | awk -F"\t" "\$2 == \"adversarial\" && \$4 == \"piece\" { printf \"%s %s\", \$5, \$7 }"
+    units_loop_stop "$2" adversarial; printf "~%s~%s~%s~%s" "$UNITS_DIAG_BEFORE" "$?" "$(proof_waived "$2" | cut -f2)" "$(_eg_reading_gaps double | grep adversarial | cut -f1)"' \
+    _ "$PAH_LIB" "$ORP" "$1" "$(sed -n '/^_eg_reading_gaps() {/,/^}/p' "$PAH_LIB/walls.sh")" "$OR" 2>&1; }
+{ or_r a1 "$OR_B" "$OR_C" fail 1 02; or_m a1 defer 02; printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=p|why=y|at=2026-11-02T00:03:00Z\n' "$OR_C"
+  or_r a2 "$OR_C" "$OR_D" fail 1 04; or_m a2 defer 04; } | or_log
+expect_eq "OR-1 two readings written fail whose findings all ship: covered, no diagnosis owed, no pass asked, the waiver standing, no gap" \
+  "covered ~~1~$ORR/a1.md~" "$(or_read "$OR_D")"
+expect_eq "OR-1b …and with code landed past the last, the act named is the confirming read" "confirming read of adversarial" \
+  "$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; owed_review_act adversarial "$2" "$3" | cut -f1' _ "$PAH_LIB" "$ORP" "$OR" 2>&1)"
+rm -f "$ORD"/a*.md; { or_r a1 "$OR_B" "$OR_C" fail 1 02; or_m a1 defer 02; or_r a3 "$OR_C" "$OR_F" fail 1 06; or_m a3 fix 06; } | or_log
+expect_eq "OR-1c …and a reading that fails after one whose findings all ship is the question's first failure: no diagnosis owed" \
+  "failing ~~1~~failing" "$(or_read "$OR_F")"
+rm -f "$ORD"/a*.md; { or_r a1 "$OR_B" "$OR_C" fail 1 02; or_m a1 defer 02; or_r a3 "$OR_C" "$OR_F" fail 1 06; } | or_log
+expect_eq "OR-1d …and one that finds the shipped cause again, as it was, takes the call that ships it" "covered ~~1~~" "$(or_read "$OR_F")"
+or_fix() { rm -f "$ORD"/a*.md; or_r a1 "$OR_B" "$OR_C" flag 1 02; or_m a1 fix 02; fr_born F1 "$ORR/a1.md#1" 2026-11-02T00:03:00Z; fr_landed F1 "$OR_F" 05; }
+{ or_fix; or_r a2 "$OR_C" "$OR_D" pass 0 04; } | or_log
+expect_eq "OR-2 one written flag whose finding was called to fix, its fix landed past the pass after it: failing until read again" "failing unconfirmed~~1~~" "$(or_read "$OR_F")"
+pah_poke "$OR" pah-or brief R1 or-R1
+expect_eq "OR-3 …and the brief of that read names it, from its own head" "0|Failed reading (adversarial): $ORR/a1.md at $OR_C" \
+  "$PAH_RC|$(/usr/bin/grep '^Failed reading' "$ORD/briefs/or-R1.md")"
+{ or_fix; or_r a3 "$OR_C" "$OR_F" fail 1 06; } | or_log
+expect_eq "OR-4 …and a reading that fails after that fix owes a diagnosis: the fixed one counts as failed" "failing ~$ORR/a1.md at ${OR_C:0:12}~0~~failing" "$(or_read "$OR_F")"
+{ or_fix; or_r a1 "$OR_C" "$OR_D" pass 0 04; or_r a3 "$OR_D" "$OR_F" fail 1 06; or_m a3 fix 06; } | or_log
+expect_eq "OR-5 …as it does once its record holds a passing range read after it" "failing ~$ORR/a1.md at ${OR_C:0:12}~0~~failing" "$(or_read "$OR_F")"
 
 section "§IFS: the library splits its own lists, whatever separators its caller set"
 # fails-when: the fold's key splits its lists of libraries and homes on the caller's IFS, so under a tab it covers the
@@ -381,17 +424,17 @@ expect_eq "IFS-1 under a tab as the caller's only separator, the second ask read
     printf "run/v1|ev=proof|kind=regression|head=%s|evidence=x|at=2026-10-04T13:10:00Z\n" 0000000000000000000000000000000000000002 >> "$3"
     . "$4"; seal_fixture "$2" "$3"
     printf "%s|%s" "$a" "$(proof_last "$2" regression)"' _ "$PAH_LIB" "$PL_PLAN" "$PL_LOG" "$REPO_ROOT/tests/lib/seal-fixture.sh")"
-# fails-when: a rating or a run's verdict is split on the caller's IFS, so under a tab the finding drops out unrated and
+# fails-when: a rating, what a call is held to or a run's verdict is split on the caller's IFS, so under a tab the finding reads as uncalled and
 # a green run's verdict is refused as cut off.
 printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: 1\nfinding: 1 S2 off lib/c.sh:1 a title\nsentence: 1 a side path fails\n' \
   "${PL_H:0:10}" "${PL_H:0:10}" > "$PL_REC/ifs-pass.md"
 LOG_AT=2026-12-01T00:00:00Z bash -c '. "$1/proof.sh" && proof_event "$2" kind=review "head=$3" evidence=record/wave-01-fixture/ifs-pass.md \
-  question=adversarial reader=ifs result=flag scope=piece' _ "$PAH_LIB" "$PL_PLAN" "$PL_H" && . "$REPO_ROOT/tests/lib/seal-fixture.sh" \
+  question=adversarial reader=ifs result=flag scope=piece && proof_finding_event "$2" ref=record/wave-01-fixture/ifs-pass.md#1 to=defer by=orchestrator "of=S2 off - lib/c.sh"' _ "$PAH_LIB" "$PL_PLAN" "$PL_H" && . "$REPO_ROOT/tests/lib/seal-fixture.sh" \
   && seal_fixture "$PL_PLAN" "$PL_LOG"
 printf 'head=%s dirty=0\nGating: 3 passed, 0 failed\n' "$PL_H" > "$SANDBOX/ifs-run.log"
 ifs_read() { bash -c '. "$1/proof.sh" || exit 1; IFS="$2"; printf "%s|%s" "$(proof_findings_standing "$3" | /usr/bin/grep -F ifs-pass.md#)" "$(proof_attested task "$4" "$5" "" "" "" "$6")"' \
   _ "$PAH_LIB" "$1" "$PL_PLAN" "$SANDBOX/ifs-run.log" "$PL" "$PL_H"; }  # <IFS> -> the finding's rated line|the head the run attests
-expect_eq "IFS-2 precondition: under the default separators the standing finding reads rated and the green run attests the head" \
+expect_eq "IFS-2 precondition: under the default separators the standing finding reads at its call and the green run attests the head" \
   "record/wave-01-fixture/ifs-pass.md#1 S2 off defer \"a title\"|$PL_H" "$(ifs_read $' \t\n')"
 expect_eq "IFS-3 under a tab as the only separator the rating and the verdict read as they do under the default" "$(ifs_read $' \t\n')" "$(ifs_read $'\t')"
 
@@ -423,6 +466,144 @@ expect_eq "ET-1 the section that stands in a file the run read green is met, by 
 AC-9.2|pending||
 AC-9.3|pending||" "$(et_cells)"
 expect_eq "ET-2 …and nothing was registered for the met criterion" "0" "$(/usr/bin/grep -c 'ac=AC-9.1' "$(co_log "$PAH_P")")"
+# A design that names the wrong section: the right one is given on the record, counts once the evidence review names it,
+# and the release's facts list it. fails-when: the reader ignores the correction, or takes it before the review does; a
+# review that confirms the criterion and does not name the corrected section confirms it; or a refusal writes a line.
+awk '{ print } index($0, "| AC-9.3 |") { p = "| REQ-9 | the suite | AC-9."
+    print p "4 | human | `tests/x.test.sh` § MET, shown to them | it reds |"; print p "5 | measure | `tools/speed.sh` → at most 5 programs | it reds |" }' \
+  "$PAH_PLAN" > "$PAH_PLAN.n" && mv "$PAH_PLAN.n" "$PAH_PLAN"
+ET_LOG="$(co_log "$PAH_P")"; ET_REC=record/wave-01-fixture/ev-et.md
+printf 'run/v1|ev=dispatch|row=R9|name=w-et|role=bionic:auditor|questions=evidence|deliverable=.bionic/docs/%s|at=2026-10-04T15:10:00Z\n' "$ET_REC" >> "$ET_LOG"
+seal_fixture "$PAH_PLAN" "$ET_LOG"; ( in_fixture "$PAH_P" || exit 1; bound_marker "$PAH_P" pah-et "$PAH_PLAN" )
+et_was() { et_cells | /usr/bin/grep '^AC-9\.2|'; }
+# et_place <criterion> <test> [<why>] -> its exit, whether the run's log grew, and the refusal
+et_place() {
+  local n; n="$(/usr/bin/grep -c . "$ET_LOG")"
+  pah_poke "$PAH_P" pah-et test-place "$1" "$2" --why "${3:-the design was written before the suite}"
+  printf '%s|%s|%s' "$PAH_RC" "$(($(/usr/bin/grep -c . "$ET_LOG") - n))" "$(sed -n 's/^.*REFUSED — //p' <<< "$PAH_OUT")"
+}
+# et_review <what its row for the second criterion says> -> the evidence review registered: its exit
+et_review() {
+  { fr_record "$PAH_F" "$ET_H" evidence flag piece; printf '| AC | verdict | why |\n|---|---|---|\n| AC-9.2 | CONFIRMED | %s |\n\nverdict: CONFIRMED — read\n' "$1"; } > "$PAH_P/.bionic/docs/$ET_REC"
+  pah_poke "$PAH_P" pah-et proof-add review "$ET_REC" --question evidence --reader w-et; printf '%s' "$PAH_RC"
+}
+et_facts() { pah_poke "$PAH_P" pah-et release-approval --preview "$PAH_PLAN"; printf '%s\n' "$PAH_OUT" | sed -n 's/^corrected: //p' | sed 's/ · /~/g'; }
+expect_eq "ET-3 AC-12.3 a section the suite does not hold at the working head is refused, nothing written" \
+  "1|0|tests/x.test.sh holds no section GONE at ${ET_H:0:12}. Nothing is written. Fix: name a section a suite holds at the working head: session-poker.sh test-place <AC-id> '<file> § <TITLE>' --why '<why>'." "$(et_place AC-9.2 'x.test.sh § GONE')"
+expect_contains "ET-3b …and words that name no section" "1|0|'x.test.sh' names no test file and section." "$(et_place AC-9.2 x.test.sh)"
+expect_contains "ET-3c …and the section the design itself names" "1|0|the approved Test cell of AC-9.2 names tests/x.test.sh § LATER already." "$(et_place AC-9.2 'tests/x.test.sh § LATER')"
+for k in "4 a person's check, though its cell names a section" "5 a measurement"; do
+  expect_contains "ET-4 AC-12.3 …and ${k#* }" "1|0|the approved Test design row of AC-9.${k%% *} names no suite's section to correct" "$(et_place "AC-9.${k%% *}" 'x.test.sh § MET')"
+done
+for k in "kind=review question=evidence reader=et result=flag scope=piece" "kind=verdict ac=AC-9.3 verdict=REFUTED"; do
+  bash -c '. "$1/proof.sh"; LOG_AT=2026-10-04T15:20:00Z proof_event "$2" "${@:3}"' _ "$PAH_LIB" "$PAH_PLAN" "head=$ET_H" evidence=record/wave-01-fixture/ev-no.md $k; done
+expect_contains "ET-5 AC-12.3 …and any test for a criterion a review refuted" "1|0|AC-9.3 stands refuted by record/wave-01-fixture/ev-no.md. Nothing is written." "$(et_place AC-9.3 'x.test.sh § MET')"
+expect_eq "ET-6 the criterion whose design names a section the suite lacks is owed; the right section is taken (exit 0), one line" "AC-9.2|pending|||0|1|" "$(et_was)|$(et_place AC-9.2 '`x.test.sh` § MET')"
+expect_eq "ET-6b AC-12.3 …which says who corrected it, from what to what, and why" "1" \
+  "$(/usr/bin/grep -c '^run/v1|ev=place|ac=AC-9.2|was=tests/x.test.sh § LATER|test=tests/x.test.sh § MET|by=orchestrator|why=the design was written before the suite|at=' "$ET_LOG")"
+expect_eq "ET-7 AC-12.3 …and the criterion is still owed, though the whole run read that section green, its correction waiting" \
+  "AC-9.2|pending|||state=pending correction=tests/x.test.sh § MET (waiting)" "$(et_was)|$(in_fixture "$PAH_P" && bash "$REPO_ROOT/payload/scripts/reader.sh" "$PAH_PLAN" cell AC-9.2 | paste -sd' ' -)"
+expect_eq "ET-7b …and the release's facts list it as waiting" \
+  "AC-9.2: tests/x.test.sh § LATER is corrected to tests/x.test.sh § MET~waiting~orchestrator, <date>~the design was written before the suite" "$(et_facts | sed 's/, 20[0-9-]*~/, <date>~/')"
+expect_eq "ET-7c …and its page says why the criterion is owed" "1" "$(/usr/bin/grep -c 'AC-9.2.*its corrected test waits for the evidence review to confirm it' "$SANDBOX/pah-poker")"
+expect_eq "ET-8 a review that confirms the criterion and names another section of like name leaves it waiting, and says so" "0|AC-9.2|pending|||1" \
+  "$(et_review 'tests/x.test.sh § METHOD read')|$(et_was)|$(/usr/bin/grep -c 'AC-9.2: its row does not name the corrected test tests/x.test.sh § MET, so this reading confirms no correction' "$SANDBOX/pah-poker")"
+expect_eq "ET-9 AC-12.3 one whose row names the corrected section confirms it: the criterion is met by the whole run's log" \
+  "0|AC-9.2|discharged|proof|$ET_REL" "$(et_review 'read `tests/x.test.sh` § MET: it proves the criterion')|$(et_was)"
+expect_contains "ET-9a …and the facts say which record confirmed it" "~confirmed by $ET_REC~orchestrator, " "$(et_facts)"
+et_place AC-9.2 'x.test.sh § MET' 'said again' >/dev/null
+expect_eq "ET-9b AC-12.3 …and the facts list every correction, the one a later one replaced and the one that waits" \
+  "AC-9.2: tests/x.test.sh § LATER is corrected to tests/x.test.sh § MET~replaced by a later correction~the design was written before the suite
+AC-9.2: tests/x.test.sh § LATER is corrected to tests/x.test.sh § MET~waiting~said again" "$(et_facts | cut -d'~' -f1,2,4)"
+expect_eq "ET-10 the approved plan is as it was: its row names the section it named" "1" "$(/usr/bin/grep -c 'AC-9.2 .* new § LATER' "$PAH_PLAN")"
+
+section "§CRITERION-RECORD: one record proves one criterion, and none turns a refuted one back to met"
+# fails-when: the proof is written without the criterion's id; the record's own word is taken for its figures, or a target
+# for the approved one; a record of another version is taken; a walk, a waiver or a record meets a
+# criterion a review refuted; or the command a refusal names rules nothing.
+pah_world criterion "" 0; CR_DIR="$PAH_P/.bionic/docs/record/wave-01-fixture"; CR_LOG="$(co_log "$PAH_P")"
+pah_past lib/cr.sh; CR_OLD="$(fixture_git "$PAH_P-wave" rev-parse HEAD~1)"; CR_H="$PAH_H"; pah_past docs/cr.md
+awk '{ print } index($0, "| Requirement | Approach | Criterion |") == 1 { h = 1; next }
+  h == 1 && /^\|---/ { h = 2
+    print "| REQ-9 | the clock | AC-9.1 | measure | `tools/speed.sh` → a tick starts at or under 5 programs | it reds |"
+    print "| REQ-9 | the clock | AC-9.2 | measure | `tools/speed.sh` → every case under 1,490 s | it reds |"
+    print "| REQ-9 | the clock | AC-9.3 | measure | `tools/speed.sh` → no case runs over 300 s | it reds |"
+    print "| REQ-9 | the clock | AC-9.4 | measure | `tools/speed.sh` → the wait is short | it reds |" }' \
+  "$PAH_PLAN" > "$PAH_PLAN.n" && mv "$PAH_PLAN.n" "$PAH_PLAN"
+seal_fixture "$PAH_PLAN" "$CR_LOG"; ( in_fixture "$PAH_P" || exit 1; bound_marker "$PAH_P" pah-cr "$PAH_PLAN" )
+cr_ev() { LOG_AT=2026-10-04T16:00:00Z bash -c '. "$1/proof.sh"; p="$2"; shift 2; proof_event "$p" "$@"' _ "$PAH_LIB" "$PAH_PLAN" "$@"; }
+cr_cells() { ( in_fixture "$PAH_P" || exit 9; pah_fn "$PAH_LIB" _proof_ask "$PAH_PLAN" reader_cells "$PAH_PLAN" ) | awk -F'\037' '{ printf "%s%s=%s:%s", (n++ ? " " : ""), $1, $2, $5 }'; }
+cr_rec() { local f="$1"; shift; printf '%s\n' "$@" > "$CR_DIR/$f.md"; }  # <name> <line>...
+# cr_add <criterion> <name> -> its exit, whether the run's log grew, and the refusal between the record's name and its end
+cr_add() {
+  local n; n="$(cksum < "$CR_LOG")"
+  pah_poke "$PAH_P" pah-cr proof-add criterion "$1" "record/wave-01-fixture/$2.md"
+  printf '%s|%s|%s' "$PAH_RC" "$([ "$n" = "$(cksum < "$CR_LOG")" ] && echo same || echo grew)" "$(sed -n 's/^.*REFUSED — //p' <<< "$PAH_OUT" | sed "s#^the record record/wave-01-fixture/$2.md ##; s/ Fix: measure or correct it, then bash .*proof-add criterion <AC-id> <record>$//")"
+}
+CR_WAS="$(cr_cells)"
+expect_contains "CR-0 precondition: the four measured criteria wait" "AC-9.1=pending: AC-9.2=pending: AC-9.3=pending: AC-9.4=pending:" "$CR_WAS"
+cr_rec good "What was measured." "criterion: AC-9.1" "head: $CR_H" "target: at most 5 programs" "measured: 4 programs" "result: met"
+expect_eq "CR-1 AC-12.1 a full record is taken (exit 0) at the version it measured, documents alone past it" "0|grew|" "$(cr_add AC-9.1 good)"
+[ "$PAH_RC" = 0 ] || printf '      the verb said: %s\n' "$PAH_OUT"
+expect_eq "CR-1b AC-12.1 …that criterion reads met by the record, and no other changes" \
+  "${CR_WAS/AC-9.1=pending:/AC-9.1=discharged:record/wave-01-fixture/good.md}" "$(cr_cells)"
+expect_eq "CR-1c …by one proof holding the criterion, the version, the record and the figures" "1" \
+  "$(/usr/bin/grep -c "^run/v1|ev=proof|ac=AC-9.1|head=$CR_H|evidence=record/wave-01-fixture/good.md|target=at most 5 programs|measured=4 programs|result=met|at=" "$CR_LOG")"
+# cr_bad <label> <criterion> <the refusal> <line>...: the second criterion's good record with those lines in place of its own, refused so, nothing written
+cr_bad() {
+  local what="$1" ac="$2" want="$3" l k r="criterion: AC-9.2|head: $CR_H|target: under 1,490 s|measured: 1,480 s|result: met|"; shift 3
+  for l; do k="${l%%:*}"; r="|$r"; r="${r%%"|$k: "*}|${l#-*}|${r#*"|$k: "*|}"; r="${r#|}"; done
+  tr '|' '\n' <<< "$r" > "$CR_DIR/bad.md"
+  expect_eq "$what" "1|same|$want" "$(cr_add "$ac" bad)"
+}
+cr_bad "CR-2 AC-12.2 a record of a version code changed since is refused, nothing written" AC-9.2 \
+  "measured $CR_OLD, and the working head $(fixture_git "$PAH_P-wave" rev-parse --short=12 HEAD) does not stand on it: code changed since, or it is no commit of the branch. Nothing is written." "head: $CR_OLD"
+cr_bad "CR-3 AC-12.2 …one that names no criterion" AC-9.2 "carries no criterion: line. Nothing is written." "criterion: "
+cr_bad "CR-3b …one that names another" AC-9.2 "names the criterion AC-9.1, not AC-9.2. Nothing is written." "criterion: AC-9.1"
+cr_bad "CR-4 AC-12.2 …one whose measurement misses its target, as it says" AC-9.2 "misses its target: measured 1,500 s, target under 1,490 s. Nothing is written." "measured: 1,500 s" "result: missed"
+cr_bad "CR-4b …under is not at: the target's own number misses it" AC-9.2 "misses its target: measured 1490 s, target under 1,490 s. Nothing is written." "measured: 1490 s" "result: missed"
+cr_bad "CR-5 AC-12.2 …one whose result: says met beside figures that miss" AC-9.2 "says result: met, and its measured 1,500 s misses the target under 1,490 s. Nothing is written." "measured: 1,500 s"
+cr_bad "CR-6 …one whose target is not the approved row's" AC-9.2 'gives the target "under 1,600 s", and the approved Test design row says under 1490 s. Nothing is written.' "target: under 1,600 s"
+cr_bad "CR-6b …nor is another comparison with the same number" AC-9.2 'gives the target "at most 1490 s", and the approved Test design row says under 1490 s. Nothing is written.' "target: at most 1490 s"
+cr_bad "CR-7 …a target that is no comparison" AC-9.2 'gives the target "1,490 s", which cannot be compared: write at most, at least, under or over, and one number. Nothing is written.' "target: 1,490 s"
+cr_bad "CR-7b …a measured value in another unit" AC-9.2 'gives the measured value "24 min", which cannot be compared with its target: write one number, in the unit of the target. Nothing is written.' "measured: 24 min"
+cr_bad "CR-7c …a row that states its target in the negative" AC-9.3 "has no approved target to meet: the Test design row of AC-9.3 states more than one, or one in the negative. Nothing is written." \
+  "criterion: AC-9.3" "target: over 300 s" "measured: 310 s"
+cr_bad "CR-7d …a row that states none" AC-9.4 "has no approved target to meet: the Test design row of AC-9.4 states none. Nothing is written." "criterion: AC-9.4"
+cr_bad "CR-8 …one with no head:" AC-9.2 "carries no head: line. Nothing is written." "head: "
+expect_eq "CR-9 …and after them all only the first criterion reads met" "${CR_WAS/AC-9.1=pending:/AC-9.1=discharged:record/wave-01-fixture/good.md}" "$(cr_cells)"
+
+cr_ev kind=review "head=$CR_H" evidence=record/wave-01-fixture/ev-cr.md question=evidence reader=cr result=flag scope=piece
+for k in 1 2; do cr_ev kind=verdict "ac=AC-9.$k" verdict=REFUTED "head=$CR_H" evidence=record/wave-01-fixture/ev-cr.md; done; seal_fixture "$PAH_PLAN" "$CR_LOG"
+cr_two() { cr_cells | tr ' ' '\n' | /usr/bin/grep -E '^AC-9\.[12]=' | paste -sd' ' -; }
+expect_eq "CR-10 a review refutes both: the proven one reads refuted" "AC-9.1=refuted:record/wave-01-fixture/good.md AC-9.2=pending:" "$(cr_two)"
+cr_ruled() { bash -c '. "$1/walls.sh" && DOCS_ROOT="$2" && matrix_row_ruled TM "$3" REFUTED "" 0 record/wave-01-fixture/good.md; echo $?' _ "$PAH_LIB" "$PAH_P/.bionic/docs" "$1"; }
+expect_eq "CR-10b the gate takes a measure's record for its ruling, and never one a review refuted" "0|1" "$(cr_ruled discharged)|$(cr_ruled refuted)"
+CR_OUT="Nothing is written. Fix: it reads met once a fix has landed and a later review has read it again, or once the person rules its cause: session-poker.sh finding-move record/wave-01-fixture/ev-cr.md#AC-9.1 defer --why '<why>' --starter person."
+expect_eq "CR-11 AC-12.2 a full record for a criterion a review refuted is refused, naming what ends it, nothing written" \
+  "1|same|AC-9.1 stands refuted by record/wave-01-fixture/ev-cr.md. $CR_OUT" "$(cr_add AC-9.1 good)"
+cr_sum() { /usr/bin/grep -v '^run/v1|ev=asked|' "$CR_LOG" | cksum; }   # the prompt the person sees leaves its own line
+CR_SUM="$(cr_sum)"; pah_poke "$PAH_P" pah-cr waive AC-9.1 --why 'it is close enough'
+expect_eq "CR-12 …and so is its waiver" "1|$CR_SUM|yes" "$PAH_RC|$(cr_sum)|$(/usr/bin/grep -qF "REFUSED — AC-9.1 stands refuted by record/wave-01-fixture/ev-cr.md. $CR_OUT" <<< "$PAH_OUT" && echo yes)"
+{ printf '# the walk\n\nhead: %s\n\n| AC | verdict | why |\n|---|---|---|\n' "$CR_H"
+  tr ' ' '\n' <<< "$CR_WAS" | sed 's/=.*//' | awk 'NF { print "| " $0 " | " ($0 == "AC-9.3" || $0 == "AC-9.4" ? "UNVERIFIABLE" : "CONFIRMED") " | seen |" }'; printf '\nverdict: CONFIRMED — seen\n'; } > "$CR_DIR/walk-cr.md"
+pah_poke "$PAH_P" pah-cr proof-add walk record/wave-01-fixture/walk-cr.md
+expect_eq "CR-13 AC-12.2 a walk that confirms both registers (exit 0) and leaves them refuted" \
+  "0|AC-9.1=refuted:record/wave-01-fixture/walk-cr.md AC-9.2=refuted:record/wave-01-fixture/walk-cr.md" "$PAH_RC|$(cr_two)"
+CR_SAID="$PAH_OUT"
+pah_poke "$PAH_P" pah-cr waive AC-9.1 --why 'it is close enough'
+CR_CMD="$(sed -n "s/.*session-poker.sh \(finding-move .*\) --why '<why>' --starter person\.$/\1/p" <<< "$PAH_OUT")"; read -ra CR_CMD <<< "$CR_CMD"
+CR_SUM="$(cr_sum)"; CR_NO=""
+for k in "defer --why x" "fix --why x --starter person"; do pah_poke "$PAH_P" pah-cr finding-move "${CR_CMD[1]:-none}" $k; CR_NO="$CR_NO$PAH_RC "; done
+pah_poke "$PAH_P" pah-cr finding-move "${CR_CMD[1]%AC-9.1}AC-9.3" defer --why x --starter person
+expect_eq "CR-14 the ruling the refusal names is the person's alone and on that criterion alone: the lead's word, a call to fix and one on a criterion it did not refute are refused, nothing written" \
+  "2 2 1|$CR_SUM" "$CR_NO$PAH_RC|$(cr_sum)"
+pah_poke "$PAH_P" pah-cr "${CR_CMD[@]}" --why 'the clock is close enough' --starter person
+expect_eq "CR-15 …and typed as it reads, it ends the refutation: that criterion is waived naming what it rules, the other stands refuted" \
+  "0|AC-9.1=discharged: AC-9.2=refuted:record/wave-01-fixture/walk-cr.md|1" "$PAH_RC|$(cr_two)|$(/usr/bin/grep -c '|ev=waiver|ac=AC-9.1|.*|why=the clock is close enough|via=record/wave-01-fixture/ev-cr.md#AC-9.1|' "$CR_LOG")"
+[ "$PAH_RC" = 0 ] || printf '      the verb said: %s\n' "$PAH_OUT"
+PAH_OUT="$CR_SAID"
+expect_contains "CR-13b …and says so" "; confirmed here and still refuted, as a review found: AC-9.1; AC-9.2; it reads met once a fix has landed" "$PAH_OUT"
 
 section "§PROVEN-READ: the version the follower names proven is read off the one list of whole runs, inherited reds out"
 # fails-when: follow_proven keeps a list of its own, so it passes over a run whose only red is inherited, or takes one
@@ -458,5 +639,11 @@ bash -c '. "$1/log.sh" && RUN_LOG="$2" LOG_AT=2026-12-01T00:00:00Z log_append ad
 ld_read() { bash -c '[ -z "$3" ] || . "$1/fields.sh"; . "$1/run.sh" && . "$1/proof.sh" && proof_debts_read "$2"' _ "$PAH_LIB" "$LD_REC" "${1:-}" 2>&1; }
 expect_eq "LD-1 precondition: the open debt reads with proof.sh loaded first" "a.test.sh	approval:go	2026-12-01T00:00:00Z" "$(ld_read)"
 expect_eq "LD-2 …and the same with fields.sh loaded before it" "$(ld_read)" "$(ld_read fields)"
+
+section "§FIELDS: several keys of a line are read in one walk by the one-key reader's rule"
+# fails-when: line_fields_v leaves an absent key set, takes a later field, skips the first, cuts a value at its second =,
+# or a newline does not split.
+LF="$(. "$PAH_LIB/fields.sh"; X_a=old; line_fields_v X_ $'k=1|e=\nv=a=b|k=2' k e v a; echo "$X_k|${X_e-no}|$X_v|${X_a-no}")"
+expect_eq "LF-1 first field and match, empty apart from absent, = kept, newline splits" "1||a=b|no" "$LF"
 
 finish

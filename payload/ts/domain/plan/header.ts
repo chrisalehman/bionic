@@ -4,10 +4,12 @@ import type { WrittenDocument } from "../../formats/documents/written-document.t
 import { USUAL_FULL_TEST_RUNS } from "./scales.ts";
 import type { FullTestRuns, Goal, PlanFault, PlanHeader } from "./types.ts";
 
-/** The settings that state an allowance. One with nothing after it is a fault, since a limit that was meant would otherwise be passed over. */
-const OF_ALLOWANCES: ReadonlySet<string> = new Set<keyof HeadValues>([...GROWTH_LIMITS.map((limit) => `overrun-${limit}` as const), "passes", "live-spend"]);
-/** The other settings a plan is read by that do not take every word. Of one with nothing after it a header says nothing. */
-const OF_CERTAIN_WORDS: ReadonlySet<string> = new Set<keyof HeadValues>(["intent", "rigor", "scale", "walk", "architecture", "regression"]);
+/** The settings that state an allowance. */
+export const OF_ALLOWANCES: ReadonlySet<string> = new Set<keyof HeadValues>([...GROWTH_LIMITS.map((limit) => `overrun-${limit}` as const), "passes", "live-spend"]);
+/** The other settings a plan is read by that do not take every word. */
+const OF_CERTAIN_WORDS: ReadonlySet<string> = new Set<keyof HeadValues>(["intent", "rigor", "scale", "review-cadence", "walk", "architecture", "regression"]);
+/** The settings that are a fault with nothing after them, since a limit that was meant would otherwise be passed over. Any other says nothing then. */
+const OWES_A_VALUE: ReadonlySet<string> = new Set([...OF_ALLOWANCES, "review-cadence"]);
 
 export function readHeader({ head: { values }, faults }: WrittenDocument): { readonly header: PlanHeader; readonly faults: readonly PlanFault[] } {
   const header: PlanHeader = {
@@ -33,7 +35,7 @@ export function readHeader({ head: { values }, faults }: WrittenDocument): { rea
     goals: values.goals.flat().map(goalIn),
   };
   const ofHeader = faults.flatMap((fault): readonly PlanFault[] => {
-    const missing = fault.how === "no-value" && OF_ALLOWANCES.has(fault.key);
+    const missing = fault.how === "no-value" && OWES_A_VALUE.has(fault.key);
     const notUnderstood = fault.how === "not-a-value" && (OF_ALLOWANCES.has(fault.key) || OF_CERTAIN_WORDS.has(fault.key));
     return missing ? [{ line: fault.line, in: { part: "header", setting: fault.key }, why: "missing", found: null }]
       : notUnderstood ? [{ line: fault.line, in: { part: "header", setting: fault.key }, why: "not-understood", found: fault.part }] : [];

@@ -1,0 +1,27 @@
+// The files two tasks write: whether an entry of one's list may name a file that an entry of the other's names.
+import type { Task, TaskFile } from "./types.ts";
+
+/** Two patterns here may name one file where either covers the other, or where both hold marks and begin alike. */
+const MARK = /[*?]/;
+const AS_IT_STANDS = /[\\^$.+()[\]{}|]/g;
+const matching = (pattern: string): RegExp => new RegExp(`^${pattern.replace(AS_IT_STANDS, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`, "s");
+const beforeMarks = (pattern: string): string => pattern.replace(/[*?].*$/s, "");
+
+/** Whether an entry covers a path. A folder covers what is under it, and a path the same path written from further up or further down. */
+function covers(entry: string, path: string): boolean {
+  if (MARK.test(entry)) return entry === path || matching(entry).test(path);
+  return entry === path || path.startsWith(entry.endsWith("/") ? entry : `${entry}/`) || entry.endsWith(`/${path}`) || path.endsWith(`/${entry}`);
+}
+function mayMeet(one: string, other: string): boolean {
+  if (covers(one, other) || covers(other, one)) return true;
+  const [a, b] = [beforeMarks(one), beforeMarks(other)];
+  return MARK.test(one) && MARK.test(other) && (a.startsWith(b) || b.startsWith(a));
+}
+
+/** The pairs of entries of two lists that may name one file. */
+export const sharedBy = (one: readonly TaskFile[], other: readonly TaskFile[]): readonly (readonly [TaskFile, TaskFile])[] =>
+  one.flatMap((a) => other.flatMap((b): readonly (readonly [TaskFile, TaskFile])[] => (mayMeet(a.path, b.path) ? [[a, b]] : [])));
+
+/** A file in the project's folder of documents, whether it is named from the project or from that folder, is no code. */
+export const isCode = ({ path }: TaskFile): boolean => !/^(?:\.bionic|adrs|plans|record|specs)\//.test(path);
+export const writesCode = ({ files }: Pick<Task, "files">): boolean => files.some(isCode);

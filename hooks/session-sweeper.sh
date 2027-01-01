@@ -349,14 +349,15 @@ row_still_live() {  # <claims> <progress> <cadence> <launched_at> <roster row>
   return 0
 }
 
-# Notes are no life once the turn ended: the landing arm names its agent, or a turn-end line follows the launch.
+# Notes are no life once a turn ended judged: the landing arm names its agent, or the roster holds that end (UNJUDGED: a rest).
 TURN_ENDS_READ=""; TURN_ENDS=""
 row_turn_ended() {
   local id="" name=""
   line_field_v id "$1" agent_id; line_field_v name "$1" name
   [ -n "$id" ] && [ "$id" = "${BIONIC_ENDED_ID:-}" ] && return 0
   [ -n "$TURN_ENDS_READ" ] || { TURN_ENDS="$(roster_turn_ends "$ROSTER_FILE")"; TURN_ENDS_READ=1; }
-  case $'\n'"$TURN_ENDS" in *$'\n'"$name"$'\t'*) return 0 ;; esac
+  id=$'\n'"$TURN_ENDS"
+  case "$id" in *$'\n'"$name"$'\t'*) id=${id##*$'\n'"$name"$'\t'}; [[ "${id%%$'\n'*}" != *$'\tUNJUDGED' ]]; return ;; esac
   return 1
 }
 

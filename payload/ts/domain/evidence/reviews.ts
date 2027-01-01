@@ -4,9 +4,10 @@ import type { DecisionId, Id, TaskId } from "../../core/ids.ts";
 import { isBlank } from "../../core/text/blanks.ts";
 import type { Timestamp } from "../../core/time.ts";
 import type { Rigor, ReviewQuestion, Scale, Step } from "../plan/types.ts";
+import { type Reader, readersAt } from "../plan/readers.ts";
 import { SCALE_PROFILES } from "../plan/scales.ts";
-import type { ReadOnlyRole } from "../agents/types.ts";
 import type { EntryOf } from "../run/types.ts";
+import { REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 import type { RunEntry } from "../../formats/records/run-record.ts";
 import { type CriterionResult, isSameTest, type NamedTest } from "./criterion.ts";
 import type { ReviewPage, ReviewScope, WrittenCause, WrittenCommit } from "./review-page.ts";
@@ -473,16 +474,13 @@ export function nextForAReview({ loop, unrecorded, causes, heldBy, fullTestRuns 
 /** One question of the reviews a plan asks for. */
 export interface DealtQuestion {
   readonly question: ReviewQuestion;
-  readonly role: Extract<ReadOnlyRole, "auditor" | "critic">;
+  readonly role: Reader;
   readonly scopes: readonly ReviewScope[];
 }
 
-/** The evidence is read by an agent that reads nothing else, at double rigor. The code is read once more as a whole where the scale asks for it. */
+/** The code is read once more as a whole where the scale asks for it. */
 export function dealtQuestions({ rigor, scale }: { readonly rigor: Rigor; readonly scale: Scale }): readonly DealtQuestion[] {
   const ofTheCode: readonly ReviewScope[] = SCALE_PROFILES[scale].wholeReviewed ? ["piece", "whole"] : ["piece"];
-  return [
-    { question: "evidence", role: rigor === "single" ? "critic" : "auditor", scopes: ["piece"] },
-    { question: "adversarial", role: "critic", scopes: ofTheCode },
-    { question: "structure", role: "critic", scopes: ofTheCode },
-  ];
+  const readers = readersAt(rigor);
+  return REVIEW_QUESTIONS.map((question) => ({ question, role: readers[question], scopes: question === "evidence" ? ["piece"] : ofTheCode }));
 }
