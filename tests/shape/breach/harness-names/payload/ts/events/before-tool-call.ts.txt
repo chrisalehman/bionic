@@ -1,0 +1,5 @@
+// A handler that asks what Claude Code's own event is.
+interface Given {
+  readonly hook_event_name: string;
+}
+export const isBefore = (given: Given): boolean => given.hook_event_name === "PreToolUse";
