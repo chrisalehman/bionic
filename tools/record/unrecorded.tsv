@@ -5,5 +5,4 @@ SubagentStart hooks/execution-recorder.sh evidence	No old test starts it with th
 SubagentStart hooks/execution-recorder.sh adversarial	No old test starts it with this argument.
 SubagentStart hooks/execution-recorder.sh structure	No old test starts it with this argument.
 SubagentStart hooks/execution-recorder.sh severity	No old test starts it with this argument.
-SubagentStart hooks/execution-recorder.sh build	Only one-home.test.sh starts it with this argument, and that file is not recorded: one of its checks compares two pipes by name, /dev/fd/<n>, which the fence does not let a program open.
 script hooks/watch-witness.sh	Only the watcher starts it, beside itself, and what a recorded call starts is noted in that call and not recorded.

@@ -1,31 +1,34 @@
 // The plan as a person wrote it. A plan is valid or has faults, and what has a fault is never read as what it might have meant.
 import type { TaskId } from "../../core/ids.ts";
-import type { headSettings, INTENTS, OWED, SCALES } from "../../formats/documents/head.ts";
+import type { ALLOWANCES, GROWTH_LIMITS, INTENTS, OWED, SCALES, STEPS } from "../../formats/documents/head.ts";
 import type { RIGORS } from "../../formats/documents/settings.ts";
+import type { COMPLEXITIES, KINDS, REVIEW_QUESTIONS } from "../../formats/documents/tasks-table.ts";
 
 /** The three documents a person writes for a run. */
 export type RunDocument = "requirements" | "design" | "plan";
 
 /** A run's steps by number. Each step asks for what it needs before the next is taken. */
-export type Step = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type Step = (typeof STEPS)[number];
 
 export type Intent = (typeof INTENTS)[number];
 export type Rigor = (typeof RIGORS)[number];
 export type Scale = (typeof SCALES)[number];
 
 /** What a review is asked. A plan deals one or more of them to each review. */
-export type ReviewQuestion = "evidence" | "adversarial" | "structure";
+export type ReviewQuestion = (typeof REVIEW_QUESTIONS)[number];
 
-type LimitOf<Key> = Key extends `overrun-${infer Limit}` ? Limit : never;
-/** What of the repository a plan limits the growth of: each has a setting of its own in the plan's head. */
-export type GrowthLimit = LimitOf<keyof typeof headSettings>;
+/** What of the repository a plan limits the growth of. */
+export type GrowthLimit = (typeof GROWTH_LIMITS)[number];
 /**
  * A limit of the plan that only the principal's direction raises: how much each part may grow, the lines one landing may add over what
  * its task says, how often the whole work may be reviewed again, and the dollars that runs against paid services may cost.
  */
-export type AllowanceName = GrowthLimit | "landing-size" | "review-passes" | "live-spend";
+export type AllowanceName = (typeof ALLOWANCES)[number];
 
-/** The plan's settings. A member is null where the header does not say, which no rule takes for a setting. */
+/**
+ * The plan's settings. A member is null where the header does not say, which no rule takes for a setting. Where the header says what is
+ * no value of the setting it is null too, and the reading has a fault for it.
+ */
 export interface PlanHeader {
   readonly intent: Intent | null;
   readonly rigor: Rigor | null;
@@ -46,45 +49,47 @@ export interface PlanHeader {
   readonly architecture: (typeof OWED)[number] | null;
   readonly fullTestRuns: FullTestRuns | null;
   readonly deployTarget: string | null;
-  /** Each as the plan states it, before any raise. */
-  readonly allowances: { readonly [Name in AllowanceName]: number | null };
+  /** Each as the plan states it, before any raise. No header states how far a landing may grow: that allowance is given by its approval. */
+  readonly allowances: { readonly [Name in Exclude<AllowanceName, "landing-size">]: number | null };
   readonly goals: readonly Goal[];
 }
 
-/** When the project's whole test command is due: after each landing, after so many, once before the release, or never. */
+/** When the project's whole test command is due: after so many landings, once before the release, or never. */
 export type FullTestRuns =
-  | { readonly when: "each-landing" | "end" | "never" }
+  | { readonly when: "end" | "never" }
   | { readonly when: "after-landings"; readonly count: number };
 
-/** What the run is to reach, and where the figure that says so is read. */
+/** What the run is to reach, and where the figure that says so is read. Null where the plan does not say. */
 export interface Goal {
   readonly theme: string;
-  readonly measure: string;
-  readonly readFrom: string;
+  readonly measure: string | null;
+  readonly readFrom: string | null;
 }
 
-export type TaskKind = "build" | "test" | "verify" | "walk" | "review" | "document" | "integrate" | "close-out" | "correction" | "prototype";
+export type TaskKind = (typeof KINDS)[keyof typeof KINDS];
 
 interface AnyTask {
   readonly id: TaskId;
   readonly step: Step;
   /** What is to be done, in the plan's words. */
   readonly does: string;
+  /** What its own cell names. What its kind and its files make it wait for beside them is for a rule to say. */
   readonly needs: readonly Dependency[];
-  readonly minutes: number;
+  /** Null where its size does not begin with a whole number. */
+  readonly minutes: number | null;
   /** The requirements and criteria it is for. */
   readonly serves: readonly string[];
   readonly files: readonly TaskFile[];
   /** The file that shows the task was done. Null where the plan names none. */
   readonly artifact: string | null;
-  /** Complex work is given to an agent that may decide within its task. */
-  readonly complexity: "standard" | "complex";
+  /** Complex work is given to an agent that may decide within its task. Null where the plan does not say. */
+  readonly complexity: (typeof COMPLEXITIES)[number] | null;
 }
 
-/** One piece of work of the plan. A review alone is dealt questions. */
+/** One piece of work of the plan. A review alone is dealt questions: null where the plan names none, and it is then dealt all its rigor asks. */
 export type Task =
   | AnyTask & { readonly kind: Exclude<TaskKind, "review"> }
-  | AnyTask & { readonly kind: "review"; readonly questions: readonly ReviewQuestion[] };
+  | AnyTask & { readonly kind: "review"; readonly questions: readonly ReviewQuestion[] | null };
 
 /** A path a task may write. Two tasks may work at once on a file git can merge, and on no other. */
 export interface TaskFile {
@@ -110,16 +115,22 @@ export interface Plan {
 export interface PlanFault {
   /** The line of the document it stands on. Null where what is missing has no line. */
   readonly line: number | null;
+  /** With no column it is the whole row of the task. A column of the table is missing for every task. */
   readonly in:
     | { readonly part: "header"; readonly setting: string }
+    | { readonly part: "tasks"; readonly column: string }
     | { readonly part: "task"; readonly task: string; readonly column: string | null }
     | { readonly part: "document" };
-  readonly why: "missing" | "not-understood" | "given-twice" | "names-nothing" | "waits-on-itself" | "out-of-order";
+  /** `out-of-place`: it is written where it says nothing, as a question dealt to a task that is no review. */
+  readonly why: "missing" | "not-understood" | "given-twice" | "names-nothing" | "waits-on-itself" | "out-of-order" | "out-of-place";
   /** What was written. Null where nothing was. */
   readonly found: string | null;
 }
 
-/** What reading the document gave. With a fault, what was sound is still there, so that a report can be made of it. */
+/**
+ * What reading the document gave. With a fault, what was sound is still there, so that a report can be made of it: every setting that is
+ * a value, and every task that has no fault and can name all it waits for. What it waits for may itself be left out.
+ */
 export type PlanReading =
   | { readonly valid: true; readonly plan: Plan }
   | { readonly valid: false; readonly faults: readonly PlanFault[]; readonly sound: Plan };

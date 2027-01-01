@@ -4,9 +4,9 @@
 // back too. Of the runtime's own objects, a module keeps at its top only those a member of which is known here to change them or not.
 import { type Node, type PropertyDeclaration, SyntaxKind, type VariableDeclaration } from "typescript/ast";
 import * as is from "typescript/ast/is";
-import { type Type, TypeFlags } from "typescript/async";
+import type { Type } from "typescript/async";
 import { assignedBy, Flow, type From, isAccess, runtimesName, targets } from "./flow.ts";
-import { functionsOver, holds, isCalled, isOfRuntime, isPlainText, type Member, membersOf, nodesOf, over, partsOf, reading, shown, type Source, type Tree } from "./program.ts";
+import { functionsOver, holds, isCalled, isOfRuntime, isPlainText, type Member, memberNamed, membersOf, nodesOf, over, reading, shown, type Source, type Tree, wordOf } from "./program.ts";
 
 // ---- what changes an object
 
@@ -72,16 +72,25 @@ const placeOf = (one: Write): Node => ("name" in one ? one.name : one.into);
 async function writesOf(tree: Tree, flow: Flow, source: Source): Promise<readonly Write[]> {
   const assigned = nodesOf(source).flatMap((node) => {
     const by = assignedBy(node);
-    return by === null ? [] : targets(by.target).map(({ target }): Write => (isAccess(target) ? { node, into: target.expression } : { node, name: target }));
+    return by === null ? [] : targets(by.target).filter(({ target }) => !isPlaceOfAPattern(target)).map(({ target }): Write => (isAccess(target) ? { node, into: target.expression } : { node, name: target }));
   });
   const changed = await Promise.all((await membersOf(tree.project, source)).map(async (member): Promise<readonly Write[]> => {
     const into = await changedBy(tree, member);
     if (into !== null) return [{ node: member.node.parent, ...into }];
     const look = member.node.parent;
-    return isAccess(look) && /^RegExp\.(?:exec|test)$/.test((await runtimesName(tree, member.symbol)) ?? "") && (await keepsItsPlace(flow, look.expression)) ? [{ node: look.parent, into: look.expression }] : [];
+    return isAccess(look) && /^RegExp\.(?:exec|test)$/.test((await runtimesName(tree, member.symbol)) ?? "") && !isSetBefore(look) && (await keepsItsPlace(flow, look.expression)) ? [{ node: look.parent, into: look.expression }] : [];
   }));
   // A pattern's part with a value for where there is none is an assignment inside another: one write, met twice.
   return [...assigned.filter((one, i) => assigned.findIndex((other) => placeOf(other) === placeOf(one)) === i), ...changed.flat()];
+}
+/** Where a pattern goes on is no value that is kept for anyone: only a look with it reads it, and one that does not say first where it starts is found as that look. */
+const isPlaceOfAPattern = (target: Node): boolean => isAccess(target) && memberNamed(target) !== undefined && wordOf(memberNamed(target) ?? target) === "lastIndex";
+/** Whether the function has said where the pattern starts before it looks with it, by a statement that is always met on the way. */
+function isSetBefore(look: Node & { readonly expression: Node }): boolean {
+  const word = look.expression.getText();
+  const inside = over(look);
+  return inside.slice(0, inside.indexOf(functionsOver(look)[0] ?? look) + 1).some((block) => is.isBlock(block) && block.statements.some((one) => one.end <= look.pos && is.isExpressionStatement(one)
+    && targets(assignedBy(one.expression)?.target ?? one).some(({ target }) => isPlaceOfAPattern(target) && isAccess(target) && target.expression.getText() === word)));
 }
 /** Whether a pattern is made to go on from where it was, so that each look with it changes it. */
 async function keepsItsPlace(flow: Flow, pattern: Node): Promise<boolean> {
@@ -103,13 +112,22 @@ const WHY = {
 } as const;
 const ORDER = ["top", "elsewhere", "handed", "runtime"] as const satisfies readonly (keyof typeof WHY)[];
 
-const PRIMITIVE = TypeFlags.StringLike | TypeFlags.NumberLike | TypeFlags.BooleanLike | TypeFlags.BigIntLike | TypeFlags.ESSymbolLike | TypeFlags.Void;
-/** The places an object may have come by: the number it is found by in a list is none, as a number or a text holds no object. */
+/**
+ * The places an object may have come by: a place whose type neither is the object's nor holds one of it is none, be it the number it is
+ * found by in a list or a table of words beside it. An object of the runtime's may hold anything. So may what gave out a function: that says
+ * nothing of the object it changes.
+ */
 async function originsOf(tree: Tree, flow: Flow, { into, deep }: Into): Promise<readonly From[]> {
+  const { checker } = tree.project;
   const from = (await flow.of(into, deep)).filter(({ by }) => by === "name");
-  const types = await tree.project.checker.getTypeAtLocation(from.map(({ node }) => node));
-  const parts = await Promise.all(types.map((one) => (one === undefined ? [] : partsOf(one))));
-  return from.filter((_, i) => parts[i]?.some(({ flags }) => (flags & PRIMITIVE) === 0));
+  const written = await checker.getTypeAtLocation(into);
+  if (deep !== undefined || (await isCalled(written))) return from;
+  const types = await checker.getTypeAtLocation(from.map(({ node }) => node));
+  const may = await Promise.all(from.map(async ({ declared }, i) => {
+    const type = types[i];
+    return type === undefined || holds(tree.project, type, async (one) => one.isTypeParameter() || (declared === undefined && one.isObjectType()) || (await isCalled(one)) || (await checker.isTypeAssignableTo(one, written)) || checker.isTypeAssignableTo(written, one));
+  }));
+  return from.filter((_, i) => may[i]);
 }
 
 /** Why a function may not write into what came by a place, and null where the value is its own. What was made on the way is asked of nobody. */

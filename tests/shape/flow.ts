@@ -75,9 +75,9 @@ async function gathered<T>(all: readonly T[], from: (one: T) => Promise<readonly
 // ---- what the runtime's own functions give back
 
 /** The types of the language that hold values of others: what such a member gives back may be what was put in. */
-const HOLDS = /^(?:\w*Array|\w*Map|\w*Set|\w*Iterator\w*|Promise\w*|Object|WeakRef|\w*Function)(?:Constructor)?\./;
+const HOLDS = /^(?:\w*Array|\w*Map|\w*Set|\w*Iterator\w*|\w*Generator|Promise\w*|Object|WeakRef|\w*Function)(?:Constructor)?\./;
 /** Of these, the ones that make a new object each time with the same values in it, or a text of them. */
-const NEW = /^(?:\w*Array\.(?:concat|entries|filter|flat|flatMap|join|keys|map|slice|toReversed|toSorted|toSpliced|values|with)|\w*ArrayConstructor\.\w+|ObjectConstructor\.(?:create|entries|fromEntries|getOwnProperty\w+|groupBy|keys|values)|\w*Map\.(?:entries|keys|values)|MapConstructor\.\w+|\w*Set\.(?:difference|entries|intersection|keys|symmetricDifference|union|values)|\w*Iterator\w*\.(?!find$|reduce$)\w+|PromiseConstructor\.(?:all|allSettled))$/;
+const NEW = /^(?:\w*Array\.(?:concat|entries|filter|flat|flatMap|join|keys|map|slice|toReversed|toSorted|toSpliced|values|with)|\w*ArrayConstructor\.\w+|ObjectConstructor\.(?:create|entries|fromEntries|getOwnProperty\w+|groupBy|keys|values)|\w*Map\.(?:entries|keys|values)|MapConstructor\.\w+|\w*Set\.(?:difference|entries|intersection|keys|symmetricDifference|union|values)|(?:\w*Iterator\w*|\w*Generator)\.(?!find$|reduce$)\w+|PromiseConstructor\.(?:all|allSettled))$/;
 /** Of these, the ones that hand back a value from inside the object. */
 const TAKES_OUT = /^(?:\w*Array\.(?:at|find|findLast|pop|shift)|\w*Map\.(?:get|getOrInsert|getOrInsertComputed)|\w*Iterator\w*\.find|WeakRef\.deref)$/;
 /** Of these, the one that is handed where to look, and no value that is put in. */
@@ -147,6 +147,8 @@ export class Flow {
   readonly tree: Tree;
   private readonly sources: readonly Source[];
   private readonly later = once(() => this.givenLater());
+  /** What each function that stands inside another is called with, by its parameters. */
+  private readonly inner = new Map<Node, () => Promise<ReadonlyMap<Node, readonly Later[]> | null>>();
   /** The files are those whose values are followed: what another puts into a value of theirs is not seen. */
   constructor(tree: Tree, sources = tree.program) {
     this.tree = tree;
@@ -244,7 +246,8 @@ export class Flow {
     const declared = handle === undefined || isRuntimes(handle.path) ? undefined : await handle.resolve(this.tree.project);
     if (real === undefined || declared === undefined) return [{ node: name, by: "name" }];
     const own: From = { node: name, by: "name", declared };
-    if (met.has(declared)) return [own];
+    // Whoever asks is on the way from this name, and has it already.
+    if (met.has(declared)) return [];
     const beyond = met.within(declared);
     // Of more forms of one function, one has the body.
     const bodies = await Promise.all(real.declarations.map((one) => one.resolve(this.tree.project)));
@@ -261,7 +264,7 @@ export class Flow {
       depth += up.dotDotDotToken === undefined ? 1 : 0;
       up = up.parent.parent;
     }
-    const given = bound.get(up);
+    const given = bound.get(up) ?? (await this.calledWith(up.parent))?.get(up)?.map((one): Handed => ({ node: one.value, bound, met: beyond, deep: one.deep }));
     if (is.isParameterDeclaration(up) && given !== undefined) {
       if (given.length === 0 && up.initializer !== undefined) found.push(...(await this.of(up.initializer, depth, bound, beyond)));
       for (const one of given) found.push(...(await this.of(one.node, Math.max(depth + one.deep, 0), one.bound, one.met)));
@@ -273,6 +276,31 @@ export class Flow {
       else if (is.isForOfStatement(loop)) found.push(...(await this.of(loop.expression, depth + 1, bound, beyond)));
     }
     return [{ ...own, declared: up }, ...found, ...(await this.ofLater(real, deep, bound, beyond))];
+  }
+
+  /** What the calls of a function hand to its parameters, where every one of them is known: it stands inside another function, and is called there and handed to nobody else. */
+  private calledWith(called: Node): Promise<ReadonlyMap<Node, readonly Later[]> | null> {
+    return !isFunction(called) || functionsOver(called).length === 0 ? Promise.resolve(null) : getOr(this.inner, called, () => once(() => this.callsOf(called)))();
+  }
+  private async callsOf(called: Node): Promise<ReadonlyMap<Node, readonly Later[]> | null> {
+    const { parent } = called;
+    if (is.isCallExpression(parent) && parent.expression !== called) {
+      const name = await runtimesCalled(this.tree, parent);
+      if (name === null || !isAccess(parent.expression)) return null;
+      const all = [{ value: parent.expression.expression, deep: name.startsWith("Promise") ? 0 : 1 }, ...parent.arguments.flatMap((value) => (value === called ? [] : [{ value, deep: 0 }]))];
+      return new Map(parametersOf(called).map((one) => [one, all]));
+    }
+    const name = is.isFunctionDeclaration(called) ? called.name : is.isVariableDeclaration(parent) && is.isIdentifier(parent.name) ? parent.name : undefined;
+    const symbol = name === undefined ? undefined : await standsFor(this.tree.project, name);
+    const source = this.sources.find(({ file }) => file === called.getSourceFile());
+    if (name === undefined || symbol === undefined || source === undefined) return null;
+    const found = new Map<Node, readonly Later[]>(parametersOf(called).map((one) => [one, []]));
+    for (const use of nodesOf(source).filter((one) => is.isIdentifier(one) && one.text === name.text && one !== name)) {
+      if ((await standsFor(this.tree.project, use))?.id !== symbol.id) continue;
+      if (!is.isCallExpression(use.parent) || use.parent.expression !== use) return null;
+      for (const [one, given] of handedTo(called, use.parent.arguments.map((value) => ({ value, deep: 0 })))) found.set(one, [...(found.get(one) ?? []), ...given]);
+    }
+    return found;
   }
 
   private async ofThis(node: Node, deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
@@ -304,7 +332,7 @@ export class Flow {
     const isRuntimesOwn = handle !== undefined && isRuntimes(handle.path);
     const hand = (one: Node, more = 0): Handed => ({ node: one, bound, met: beyond, deep: more });
     const self = isAccess(callee) ? [hand(callee.expression)] : [];
-    if (!isRuntimesOwn) return this.ofOwn(node, callee, args.map((one) => hand(one)), self, deep, bound, beyond);
+    if (!isRuntimesOwn) return this.ofOwn(node, callee, args.map((value) => ({ value, deep: 0 })), self, deep, bound, beyond);
 
     const name = (await runtimesCalled(this.tree, node)) ?? "";
     if (!HOLDS.test(name) || (deep === 0 && NEW.test(name))) return [{ node, by: "made" }];
@@ -329,17 +357,14 @@ export class Flow {
   }
 
   /** What a call of one of the tree's own functions gives back. Where the function cannot be found, its result is part of what it is known by. */
-  private async ofOwn(node: Node, callee: Node, args: readonly Handed[], self: readonly Handed[], deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
+  private async ofOwn(node: Node, callee: Node, args: readonly Later[], self: readonly Handed[], deep: number, bound: Bound, met: Way): Promise<readonly From[]> {
     const functions = await this.functionsBehind(callee, bound, met);
     if (functions.length === 0) return this.of(callee, deep, bound, met);
-    return gathered(functions, (called) => this.ofBody(called, deep, met.bind(node, called, bound, () => {
+    // What is handed to a function inside another is told by all its calls together, or each way through them would be one to follow.
+    return gathered(functions, async (called) => this.ofBody(called, deep, (await this.calledWith(called)) !== null ? bound : met.bind(node, called, bound, () => {
       const given = new Map(bound);
       given.set(called, self);
-      parametersOf(called).forEach((one, i) => {
-        const rest = args.slice(i).map((each) => ({ ...each, deep: each.deep - 1 }));
-        const spread = args.slice(0, i + 1).find((each) => is.isSpreadElement(each.node));
-        given.set(one, is.isParameterDeclaration(one) && one.dotDotDotToken !== undefined ? rest : spread !== undefined && is.isSpreadElement(spread.node) ? [{ ...spread, node: spread.node.expression, deep: 1 }] : args.slice(i, i + 1));
-      });
+      for (const [one, all] of handedTo(called, args)) given.set(one, all.map(({ value, deep: more }) => ({ node: value, bound, met, deep: more })));
       return given;
     }), met));
   }
@@ -381,5 +406,13 @@ export class Flow {
   }
 }
 
+/** What a call hands to each parameter of the function it calls. */
+function handedTo(called: Node, args: readonly Later[]): ReadonlyMap<Node, readonly Later[]> {
+  return new Map(parametersOf(called).map((one, i) => {
+    const spread = args.slice(0, i + 1).find(({ value }) => is.isSpreadElement(value));
+    if (is.isParameterDeclaration(one) && one.dotDotDotToken !== undefined) return [one, args.slice(i).map((each) => ({ ...each, deep: each.deep - 1 }))];
+    return [one, spread === undefined ? args.slice(i, i + 1) : [spread]];
+  }));
+}
 const parametersOf = (called: Node): readonly Node[] => (is.isFunctionLikeDeclaration(called) ? [...called.parameters] : []);
 

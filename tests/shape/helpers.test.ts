@@ -101,6 +101,13 @@ describe("HELPERS", () => {
     ] as const) expect(await held(LINES, { [`${FOLDER}/trim.ts`]: `${text}\n` })).toEqual([`${name} in ${FOLDER}/trim.ts: stands in the folder and not in the list`]);
   });
 
+  test("what a rule decides is no helper, and a function beside the form of a rule is one", async () => {
+    const form = "export interface Rule<Input, Facts> { readonly decide: (input: Input) => Facts | null }\n";
+    const rule = "import type { Rule } from \"../../core/rule.ts\";\nexport const a: Rule<string, { readonly name: string }> = { decide: (name) => ({ name }) };\n";
+    expect(await held(LINES, { "payload/ts/core/rule.ts": form, "payload/ts/domain/plan/a.ts": rule })).toEqual([]);
+    expect(await held(LINES, { "payload/ts/core/rule.ts": `${form}export const squeezed = (text: string): string => text.trim();\n` })).toEqual(["payload/ts/core/rule.ts:2: a helper for text that is not on the list: squeezed = (text: string): string => text.trim()"]);
+  });
+
   test("what takes or gives something else than text is no helper for it", async () => {
     const text = `export type Id = string & { readonly id: true };
 export type Way = "in" | "out";

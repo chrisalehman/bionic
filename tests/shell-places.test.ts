@@ -67,6 +67,10 @@ describe("FOUND", () => {
       `4 - refuses $2 == "" { bad("row " $1 " names no file") }`,
     ]);
   });
+  test("a quote in a regular expression of awk begins no text, wherever the expression stands", () => {
+    const lines = [`/^"/ { bad("no quote may begin a row") }`, `$1 !~ /\\/"/ { bad("a row names no folder") }`, `match($1, /["]/) && !/"$/ { bad("the last quote is not there") }`];
+    expect(placesOf(`die "$(awk '\n  ${lines.join("\n  ")}\n  { print }' "$plan")"\n`).slice(1)).toEqual(lines.map((line, at) => `${at + 2} - refuses ${line}`));
+  });
   test("a table of questions gives a place a row", () => {
     expect(placesOf(`ACTS='merge\tkept\tMerge this pull request?\ntag\tkept\tPut this tag on the host?\nlist\tfree\t-\nshow\tfree\t-\nlook\tfree\t-'\nwhile read -r a b question; do :; done <<< "$ACTS"\nfold_ask "$question"\n`)).toEqual([
       `1 - asks ACTS='merge\tkept\tMerge this pull request?`, `2 - asks tag\tkept\tPut this tag on the host?`, `7 - asks fold_ask "$question"`,
@@ -127,6 +131,7 @@ describe("DEALT", () => {
       ["lib/walls.sh", "refuses", "this is a force push"], // the refusing function itself
       ["lib/plan-read.sh", "refuses", "the artifact has no ## Goal section"], // a line of awk, read in a loop, kept in a variable
       ["lib/units.sh", "refuses", "names no row in the table"], // a line of awk inside an assignment
+      ["lib/cmd-class.sh", "refuses", "a quote inside a parameter expansion"], // after a regular expression of awk that holds one quote
       ["lib/write-gate.sh", "refuses", "this artifact declares no governing skill"], // variables of another file's refusal
       ["lib/dispatch.sh", "refuses", "the prompt names no brief file of row"], // an argument of a wrapper
       ["lib/context.sh", "refuses", "the wall ran out of time before it judged"], // the late answer

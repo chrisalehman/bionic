@@ -2,12 +2,10 @@
 // never joins answers of bionic's by a rule of its own.
 import { wordingOfMessage } from "../messages/message.ts";
 import { wordingOfRule } from "../messages/rule.ts";
-import type { FullAnswer, RequestAnswer } from "./handler.ts";
+import { type FullAnswer, type RequestAnswer, SILENT } from "./handler.ts";
 import { NOTHING, type Outcome } from "./outcome.ts";
 
 export { NOTHING, type Outcome };
-
-const SILENT: FullAnswer = { refusals: [], questions: [], context: [], messages: [], raisedTimeLimitMs: null, notice: null };
 
 /**
  * Any refusal refuses, and every refusal is told. It takes the questions and the change with it, for there is nothing left to permit

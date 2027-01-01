@@ -4,12 +4,13 @@ import "./preload.ts";
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { RawText } from "../payload/ts/core/calls.ts";
 import type { FactValue } from "../payload/ts/core/rule.ts";
-import { commandsOf } from "../payload/ts/core/command-words.ts";
+import { commandsOf, readOf, type Word } from "../payload/ts/core/command-words.ts";
 import { maskCommand, type MaskedText } from "../payload/ts/core/mask.ts";
 import { type Digest, digestOf, digestOfValue } from "../payload/ts/core/text/digest.ts";
 import { type Json, jsonFile, jsonLine } from "../payload/ts/core/text/json.ts";
 import { isBlank, trimmed } from "../payload/ts/core/text/blanks.ts";
 import { byBytes } from "../payload/ts/core/text/order.ts";
+import { paragraphs } from "../payload/ts/core/text/paragraphs.ts";
 import { parseSpan } from "../payload/ts/core/text/span.ts";
 import { columnsOf } from "../payload/ts/system/bun.ts";
 import { FINAL_BUILD } from "../tools/ts/recorded.ts";
@@ -212,11 +213,12 @@ describe("MASKED", () => {
 // ---- the words of a command
 
 describe("WORDS", () => {
-  const words = (text: string): readonly (readonly string[])[] => commandsOf(text).map((command) => command.map((word) => word.text));
+  const read = (text: string): readonly (readonly Word[])[] => commandsOf(readOf(text)).commands.flatMap((one) => (one.is === "command" ? [one.words] : []));
+  const words = (text: string): readonly (readonly string[])[] => read(text).map((command) => command.map((word) => word.text));
 
   const COMMANDS: readonly (readonly [string, string, readonly (readonly string[])[]])[] = [
     ["commands parted by each mark that ends one", "a b; c && d || e | f & g\nh", [["a", "b"], ["c"], ["d"], ["e"], ["f"], ["g"], ["h"]]],
-    ["a redirection, which ends no command", "a 2>&1 b &> c <&3 d", [["a", "2", "1", "b", "c", "3", "d"]]],
+    ["a redirection, which ends no command", "a 2>&1 b &> c <&3 d", [["a", "b", "d"]]],
     ["a group", "(a b) c", [["a", "b"], ["c"]]],
     ["quotes side by side", "a b\"c d\"'e f'g h", [["a", "b\"c d\"'e f'g", "h"]]],
     ["a command with quotes of its own", "a=\"$(b \"c d\" e)\" f", [["a=\"$(b \"c d\" e)\"", "f"]]],
@@ -235,10 +237,11 @@ describe("WORDS", () => {
 
   test("each word, and each character that is read of it, has its place", () => {
     const text = "ab c$(d 'e')\"f\\\"\"g";
-    const [, word] = commandsOf(text)[0] ?? [];
+    const [, word] = read(text)[0] ?? [];
     expect(word).toEqual({
       from: 3, to: 18, text: text.slice(3), read: { text: "c$(d 'e')f\"g", places: [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17] },
-      holds: [{ by: "$(", read: { text: "d 'e'", places: [6, 7, 8, 9, 10] } }],
+      holds: [{ by: "$(", from: 4, to: 12, read: { text: "d 'e'", places: [6, 7, 8, 9, 10] }, commands: commandsOf({ text: "d 'e'", places: [6, 7, 8, 9, 10] }), holds: [] }],
+      closed: true,
     });
   });
 
@@ -256,14 +259,35 @@ describe("WORDS", () => {
     ["a quote nothing closes", "\"a b\\", "a b\\"],
   ];
   test.each(READ)("what is read of %s", (_, text, expected) => {
-    expect(commandsOf(text).flat().map(({ read }) => read.text)).toEqual([expected]);
-    expect(commandsOf(text).flat().flatMap(({ read }) => read.places.map((at) => text[at])).join("")).toBe(expected);
+    expect(read(text).flat().map((word) => word.read.text)).toEqual([expected]);
+    expect(read(text).flat().flatMap((word) => word.read.places.map((at) => text[at])).join("")).toBe(expected);
   });
 
   test.each([
     ["a command", "$(a \\\"b (c) \")\")", "$(", "a \\\"b (c) \")\""], ["a command between backquotes, less their own", "`a \\`b\\` \\\"c \\\\\\`d`", "`", "a `b` \\\"c \\`d"], ["a variable's value", "${a:-$(b \"}\")}", "${", "a:-$(b \"}\")"],
   ])("what a word holds of %s", (_, text, by, expected) => {
-    expect(commandsOf(text).flat().flatMap(({ holds }) => holds.map((one) => [one.by, one.read.text]))).toEqual([[by, expected]]);
+    expect(read(text).flat().flatMap(({ holds }) => holds.map((one) => [one.by, one.read.text]))).toEqual([[by, expected]]);
+  });
+});
+
+// ---- the masking of a comment and of a here-document
+
+describe("MASKED-TEXTS", () => {
+  const TEXTS: readonly (readonly [string, string, string])[] = [
+    ["a command put aside in a comment", `make # login --password ${PLAIN} --user me`, "make # login --password [masked] --user me"],
+    ["a command put aside twice", `## # login --password "a ${PLAIN}"\nmake`, "## # login --password [masked]\nmake"],
+    ["a comment in a command in quotes", `a="$(b # login --password ${PLAIN}\n)"`, "a=\"$(b # login --password [masked]\n)\""],
+    ["a here-document for a shell", `bash <<END\nlogin --password "a ${PLAIN}" --user me\nEND\nmake`, "bash <<END\nlogin --password [masked] --user me\nEND\nmake"],
+    ["a command of several lines in a here-document with an apostrophe", `bash <<'END'\n# don't\nbash -c "a\nlogin --password \\"b's ${PLAIN}\\" --user me"\nEND`, "bash <<'END'\n# don't\nbash -c \"a\nlogin --password [masked]\nEND"],
+    ["a command of several lines after a comment with an apostrophe", `# don't\nbash -c "a\nlogin --password \\"b's ${PLAIN}\\" --user me"`, "# don't\nbash -c \"a\nlogin --password [masked]"],
+    ["a command of several lines after a here-document with an apostrophe", `cat <<END\nit's\nEND\nbash -c "a\nlogin --password \\"b's ${PLAIN}\\" --user me"`, "cat <<END\nit's\nEND\nbash -c \"a\nlogin --password [masked]"],
+    ["the word after an option, past a redirection", `curl -u 2>/dev/null me:${PLAIN} https://host.invalid/a`, "curl -u 2>/dev/null [masked] https://host.invalid/a"],
+    ["a line of a text in quotes, after one with an apostrophe", `write $'it\\'s\\nlogin --password \\'a ${PLAIN}\\' --user me'`, "write $'it\\'s\\nlogin --password \\[masked] --user me'"],
+    ["a here-string", `bash <<< "login --password '${PLAIN} a'"`, "bash <<< \"login --password [masked]\""],
+    ["a list in braces and a pattern beside it", `login {a,b} *.txt --password ${PLAIN} $c ~/d`, "login {a,b} *.txt --password [masked] $c ~/d"],
+  ];
+  test.each(TEXTS)("%s", (_, raw, kept) => {
+    expect(masked(raw)).toBe(kept);
   });
 });
 
@@ -430,5 +454,14 @@ describe("BLANK", () => {
 
   test("a line feed, and a blank that does not break, stay in a line that is trimmed and say nothing by themselves", () => {
     expect(["\n", "\u00a0"].map((words) => [trimmed(words), isBlank(words)])).toEqual([["\n", true], ["\u00a0", true]]);
+  });
+});
+
+// ---- the paragraphs
+
+describe("PARAGRAPHS", () => {
+  test("each sentence of an answer stands by itself, in the order given, and one alone is as it was", () => {
+    expect(paragraphs(["One.", "Two,\non two lines.", "Three."])).toBe("One.\n\nTwo,\non two lines.\n\nThree.");
+    expect([paragraphs(["One."]), paragraphs([])]).toEqual(["One.", ""]);
   });
 });

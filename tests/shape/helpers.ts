@@ -28,6 +28,8 @@ function listed(root: string): readonly Listed[] {
 
 /** The system folder works on paths, which are no texts of bionic's. */
 const SYSTEM = "system/";
+/** Where the form of a rule stands. */
+const RULES = `${PROGRAM}core/rule.ts`;
 
 /** What holds one text or more as a list does, each by the first thing its type is told, and a map by both. */
 const HOLDS = /^(?:(?:Readonly)?(?:Map|Set)|Promise|PromiseLike|\w*Itera(?:ble|tor)\w*|(?:Async)?Generator)$/;
@@ -124,7 +126,8 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
   for (const { given } of all) {
     for (const one of await giversIn(tree, given.type, given.declared)) {
       const home = fileAt(tree, one.declared.getSourceFile().path);
-      if (home === undefined || standsIn(home, [FOLDER, SYSTEM]) || !(await isText(tree, one.given))) continue;
+      // What a rule decides is facts, whatever it is handed.
+      if (home === undefined || standsIn(home, [FOLDER, SYSTEM]) || (home.path === RULES && is.isPropertySignatureDeclaration(one.declared)) || !(await isText(tree, one.given))) continue;
       // The facts of a message are such an object, and what the messages folder makes of them is its words.
       if (!one.taken.includes("text") && (standsIn(home, ["messages/"]) || !one.taken.includes("members"))) continue;
       stray.add(shown(home, one.declared, "a helper for text that is not on the list"));

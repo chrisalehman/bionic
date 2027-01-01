@@ -12,7 +12,7 @@ import { MODULES } from "../../tools/ts/modules.ts";
 import { OVER } from "./emptied.ts";
 import { FOLDERS } from "./imports.ts";
 import { Flow } from "./flow.ts";
-import { isFunction, membersOf, nodesOf, reading, type Source, standsIn, wordOf, write } from "./program.ts";
+import { isFunction, membersOf, nodesOf, reading, type Source, standsIn, type Tree, wordOf, write } from "./program.ts";
 import { textsOf } from "./texts.ts";
 
 /** In the order of their imports. The wordings stand before the modules, for a module's test may ask how what its rules say is worded. */
@@ -36,7 +36,7 @@ const IS_A_SCRIPT = /^\S*\.sh(?: |$)/;
 /** What starts a shell without naming one. */
 const STARTS_ONE = new Set(["exec", "execSync", "$"]);
 /** Whether a file can start anything at all. A test that reaches none that can starts no shell, whatever files of the shell it names. */
-async function startsAProcess({ tree: { project } }: Flow, source: Source): Promise<boolean> {
+async function startsAProcess({ project }: Tree, source: Source): Promise<boolean> {
   return source.imports.some(({ from, file, names }) => file === null && (/^(?:node:)?child_process$/.test(from ?? "") || names.some((one) => /^(?:\$|spawn)/.test(one))))
     || (await membersOf(project, source)).some(({ name }) => /^(?:\$$|spawn)/.test(name));
 }
@@ -110,16 +110,20 @@ export const faults = (root: string): Promise<readonly string[]> => reading(root
     }
     return [...all];
   };
+  const starts = new Set<string>();
+  for (const source of sources.filter(({ path }) => path !== FENCE)) if (await startsAProcess(tree, source)) starts.add(source.path);
+  const all = sources
+    .filter(({ path }) => path.startsWith("tests/") && path.endsWith(".test.ts") && !path.startsWith("tests/shape/"))
+    .map(({ path }) => ({ path, files: reached(path, () => true) }));
+  const starting = new Set(all.flatMap(({ files }) => (files.some((one) => starts.has(one)) ? files : [])));
   // What the tests start, and not what the program does: a test of the system folder starts what that folder is there to start.
   const around = sources.filter(({ path }) => path !== FENCE && /^(?:tests|tools)\//.test(path));
   const flow = new Flow(tree, around);
-  const [starts, names] = [new Set<string>(), new Set<string>()];
-  for (const source of sources.filter(({ path }) => path !== FENCE)) if (await startsAProcess(flow, source)) starts.add(source.path);
-  for (const source of around) if (await namesAShell(flow, source)) names.add(source.path);
+  const names = new Set<string>();
+  for (const source of around) if (starting.has(source.path) && await namesAShell(flow, source)) names.add(source.path);
   const needsTheShell = (files: readonly string[]): boolean => files.some((one) => OF_THE_SHELL.includes(one)) || (files.some((one) => starts.has(one)) && files.some((one) => names.has(one)));
-  const tests = sources
-    .filter((source) => source.path.startsWith("tests/") && source.path.endsWith(".test.ts") && !source.path.startsWith("tests/shape/"))
-    .filter(({ path }) => !needsTheShell(reached(path, () => true)))
+  const tests = all
+    .filter(({ files }) => !needsTheShell(files))
     .map(({ path }) => ({ path, of: subjectOf(reached(path, (one) => one.startsWith("tests/"))) }));
   const asked = PARTS.flatMap((part) => {
     const own = program.filter((source) => standsIn(source, [`${part}/`]) && bodiesOf(source).length > 0);

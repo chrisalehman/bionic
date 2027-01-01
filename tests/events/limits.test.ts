@@ -7,7 +7,10 @@ import { answerEvent } from "../../payload/ts/events/answering.ts";
 import { deadlineOf, EVENT_NAMES, type EventName, TABLE } from "../../payload/ts/events/table.ts";
 import { type Clock, clock } from "../../payload/ts/system/clock.ts";
 import { fileAt, FINAL_BUILD } from "../../tools/ts/recorded.ts";
+import { storeOf, world } from "../start/planted.ts";
 import { handedOver, SAMPLES } from "../support/listed-event.ts";
+
+const store = await storeOf(world());
 
 /** The seconds after which a handler that never ends is given up, and the seconds its course told it. */
 async function givenUpAfter<Name extends EventName>(name: Name): Promise<readonly [number, number]> {
@@ -28,7 +31,7 @@ async function givenUpAfter<Name extends EventName>(name: Name): Promise<readonl
     told = course.deadline - 100;
     return new Promise(() => {});
   };
-  await answerEvent(name, endless, input.value, still, new AbortController().signal);
+  await answerEvent(name, endless, input.value, { clock: still, store }, new AbortController().signal);
   const [wait = -1, ...more] = waits;
   expect(more).toEqual([]);
   return [wait, told];

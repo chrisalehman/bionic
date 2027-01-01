@@ -165,6 +165,13 @@ describe("STATE", () => {
     ["a list at the top, by what an object works out", "const a: string[] = [];\nconst own = { get all(): string[] { return a; } };\nexport const b = (c: string): void => { own.all.push(c); };", TOP],
     ["a list at the top, by what a class works out", "const a: string[] = [];\nclass Own { get all(): string[] { return a; } }\nexport const b = (c: string): void => { new Own().all.push(c); };", TOP],
     ["a list at the top, by a function that a function gives", "const a: string[] = [];\nconst own = (): (() => string[]) => () => a;\nexport const b = (c: string): void => { own()().push(c); };", TOP],
+    ["what was handed over, handed on to a function inside", "export const b = (c: string[]): void => { const add = (to: string[]): void => { to.push(\"\"); }; add([]); add(c); };", HANDED],
+    ["a list at the top, handed to a function inside", "const a: string[] = [];\nexport function b(c: string): void { add(a); function add(to: string[]): void { to.push(c); } }", TOP],
+    ["what is handed to a function inside that is given out", "export const b = (): ((to: string[]) => void) => { const add = (to: string[]): void => { to.push(\"\"); }; add([]); return add; };", HANDED],
+    ["each of what was handed over, by a function the list calls", "export const b = (c: string[][]): void => { c.forEach((one) => { one.push(\"\"); }); };", HANDED],
+    ["a pattern that goes on from where it was, unless told otherwise", "const a = /a/y;\nexport const b = (c: string): boolean => { if (c !== \"\") { a.lastIndex = 0; } return a.test(c); };", TOP],
+    ["a pattern that goes on from where it was, and is told otherwise later", "const a = /a/y;\nexport const b = (c: string): boolean => { const is = a.test(c); a.lastIndex = 0; return is; };", TOP],
+    ["a pattern that goes on from where it was, where another is told otherwise", "const a = /a/y;\nexport const b = (c: string): boolean => { const own = /b/y; own.lastIndex = 1; return a.test(c); };", TOP],
     ["a list at the top, by one function called on what it gave itself", "const a: string[] = [];\nconst id = <T>(one: T): T => one;\nexport const b = (c: string): void => { id(id(a)).push(c); };", TOP],
     ["a list at the top, by what a function gives a name later", "const a: string[] = [];\nconst id = <T>(one: T): T => one;\nexport const b = (c: string): void => { let own: string[]; own = id(a); own.push(c); };", TOP],
     ["what was handed over, by members called one on the other", "class A { readonly all: string[] = []; same(): A { return this; } list(): string[] { return this.all; } }\nexport const b = (a: A): void => { a.same().same().list().push(\"\"); };", HANDED],
@@ -316,6 +323,18 @@ export function rounds(names: readonly string[]): void {
 }
 export function nth(at: number): void { const sets = [[""]]; sets.at(at)?.push(""); }
 const look = (all: readonly string[]): number => all.length;
+export function sorted(names: readonly string[]): number {
+  const open: string[][] = [];
+  const add = (to: string[], one: string): void => { to.push(one); if (one.length > 3) add(to, one.slice(1)); };
+  for (const name of names) { const own: string[] = []; open.push(own); add(own, name); }
+  open.forEach((one) => { one.push(""); });
+  const TABLE: Readonly<Record<string, number>> = { a: 1 };
+  const row = { at: TABLE[names[0] ?? ""], all: [""] };
+  row.all.push(names[1] ?? "");
+  return open.length;
+}
+const STICKY = /a/y;
+export const reads = (text: string): boolean => { const at = (one: RegExp): boolean => { one.lastIndex = 1; return one.test(text); }; return at(STICKY); };
 function* lists(all: readonly string[]): Generator<(readonly string[])[]> { yield [all]; }
 const sole = <T>(...all: readonly T[]): T | undefined => all[0];
 class Holder { readonly own: (readonly string[])[]; constructor(own: (readonly string[])[]) { this.own = own; } }
