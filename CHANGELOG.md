@@ -250,11 +250,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at c34ef652a3738d2d921aa409070d21e1480818ab on 2026-12-31T22:30:49Z:
+`landing-report --rows` at d311077a69bfb8f2500f702ef5fc5f83ec891696 on 2027-01-01T01:23:34Z:
 
 ```
-landings: queue=58 hand=0 git=0 · ready-to-landed median=2.2m p75=29.6m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=570 absent=0 reused=0 · waited median=1s · killed=34
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.1m p75=3.3m · rework median=0.0m p75=27.0m
+landings: queue=59 hand=0 git=0 · ready-to-landed median=2.2m p75=30.5m max=217.4m · runs: green=0 red=0 none=0 discarded=0 red-then-green=0 run=574 absent=0 reused=0 · waited median=1s · killed=34
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=2.1m p75=3.2m · rework median=0.0m p75=28.3m
 T51 queue ready=2026-12-28T17:32:34Z landed=2026-12-28T17:34:37Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=1.4 rework=0.6 width=- held-by=- test-wait room=446s run=3100s
 T66 queue ready=2026-12-28T19:30:29Z landed=2026-12-28T19:32:17Z minutes=1.8 runs=0 queued=0.0 gate=0.0 suites=1.8 rework=0.0 width=- held-by=- test-wait room=2516s run=3055s
 T1 queue ready=2026-12-28T20:05:10Z landed=2026-12-28T20:32:18Z minutes=27.1 runs=0 queued=0.0 gate=0.0 suites=4.0 rework=23.1 width=- held-by=- test-wait room=6383s run=6366s
@@ -313,8 +313,9 @@ T92 queue ready=2026-12-31T17:13:07Z landed=2026-12-31T17:19:00Z minutes=5.9 run
 T122 queue ready=2026-12-31T17:46:23Z landed=2026-12-31T17:47:31Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=0s run=134s
 T123 queue ready=2026-12-31T19:04:50Z landed=2026-12-31T19:05:56Z minutes=1.1 runs=0 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=- held-by=- test-wait room=- run=-
 T124 queue ready=2026-12-31T22:12:42Z landed=2026-12-31T22:14:45Z minutes=2.0 runs=0 queued=0.0 gate=0.0 suites=2.0 rework=0.0 width=- held-by=- test-wait room=537s run=5037s
-run: tasks=125 landed=64 dropped=57 planned=94 added=31 · full-runs=3 · criteria=109 met=57 waived=50 yours=4 yours-met=2 yours-waived=2 · calls=56 amend=12 born=14 design=27 person-raise=3
-tasks: 94 planned, 125 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 14 on the orchestrator's own call
+T125 queue ready=2026-12-31T21:49:01Z landed=2026-12-31T22:32:07Z minutes=43.1 runs=0 queued=0.0 gate=0.0 suites=2.5 rework=40.6 width=- held-by=- test-wait room=234s run=6447s
+run: tasks=126 landed=65 dropped=57 planned=94 added=32 · full-runs=3 · criteria=109 met=56 waived=51 yours=4 yours-met=2 yours-waived=2 · calls=58 amend=12 born=16 design=27 person-raise=3
+tasks: 94 planned, 126 now; added: 0 for a review finding, 0 for a red whole run, 0 for a break a merge let through, 17 for a design change the person ruled, 15 on the orchestrator's own call
 own: T107 · the reader that times past runs runs its reads in new shells and programs on every status check
 own: T110 · the change that made the end of a turn count over the state it keeps (commit 016f45055) left the hook reading none of the log, and the check still demands one byte or more of every command
 own: T114 · a whole run on a second Mac, with `CLAUDE_CONFIG_DIR` set and only Apple's git installed, failed four files that pass on the machine the suite was written on; the runner clears host tokens and not that setting, and tests/gate.test.sh matches the trace's first word as exactly `git`
@@ -329,12 +330,13 @@ own: T122 · README.md lines 276 and 277, written by the documents task, name `f
 own: T123 · the walk, the live look and the timed comparison finished after the documents task wrote CHANGELOG.md, and the person ruled D250, D251 and D252 after it; the entry's Known limits hold none of issues 249, 250 and 251, and its counts of tasks and landings were drawn before T122 and this row.
 own: T124 · `_res_busy_measure` in payload/scripts/lib/resources.sh near line 237 blocks two seconds in `iostat -n0 -w 2 -c 2`, `_res_busy_kept` near line 229 keeps the figure for two seconds only, and every asker, among them the tick's report, the end of a turn and the dispatch wall, waits for a reading of its own; commit 0ad602d10 introduced the reading and 2.15.0 measured nothing
 own: T125 · the loop in `_proof_calls_load`, payload/scripts/lib/proof.sh near lines 708 to 715, added by commit 752a96f0e, calls `line_field_v` five or six times for each of a run's findings, about 37,400 shell steps and 0.13 s a load on a run of 97 findings, and check, sitrep, tick and card load once, twice, three and four times a run
+own: T126 · the last case of FA.5 in tests/gate.test.sh near line 1704 runs `x="$(_res_busy_begin)"` and returns at once, leaving a reading alive in the section's folder with its stand-in `iostat` asleep; OR.3 then deletes that folder's machine files, swaps `uname` and makes `sleep 2` copy counters into place, so a stray reading still alive measures again under OR.3's stubs and OR.3's two readings come out equal, which prints an empty third value
 figure: run-seconds · 2.12.0 1846 · now 2580
 figure: file-seconds · 2.12.0 21088 · now 20664
 figure: files-over-300 · 2.12.0 25 · now 22
-figure: tests-characters · 2.12.0 3683271 · now 4436194
+figure: tests-characters · 2.12.0 3683271 · now 4436167
 figure: alerts-answered · 2.12.0 43 · now 41
-figure: fix-to-ready-seconds · 2.12.0 1163 · now 964
+figure: fix-to-ready-seconds · 2.12.0 1163 · now 10287
 ```
 
 ## 2.15.1 — 2026-12-28
