@@ -375,8 +375,19 @@ describe("session cleanup", () => {
     await using claude = inWorld(one);
     const [words, failed] = await answer(claude, "session_cleanup");
     expect([failed, words.startsWith(`${ruled("no-cleanup-with-nothing-dead", { sessions: 3 })}\n\n`)]).toEqual([true, true]);
-    expect(words).toContain(`what ${DAMAGED} did cannot be read whole: sessions/${DAMAGED}/record.jsonl is damaged at line `);
+    const record = keptAt(one, sessionRecord.place, { session: DAMAGED });
+    for (const part of [`what ${DAMAGED} did cannot be read whole: sessions/${DAMAGED}/record.jsonl is damaged at line `, `mend ${record}`, `take the folder ${dirname(record)} out`]) expect(words).toContain(part);
     expect([DEAD, DAMAGED].map((of) => stands(one, of))).toEqual([[true, true, true], [true, true, true]]);
+  }, LIMIT);
+  test.each<readonly [string, readonly string[], (record: string) => void]>([
+    ["its record is mended", [DEAD, DAMAGED], (record) => { writeFileSync(record, readFileSync(record, "utf8").replace("\n{}", "")); }],
+    ["its folder is taken out of the store", [DEAD], (record) => { renameSync(dirname(record), join(dirname(dirname(dirname(record))), "taken-out")); }],
+  ])("a cleanup that a damaged record held up goes on once %s", async (_, removed, way) => {
+    const one = await worldOf(DAMAGED);
+    await using claude = inWorld(one);
+    expect((await answer(claude, "session_cleanup"))[1]).toBe(true);
+    way(keptAt(one, sessionRecord.place, { session: DAMAGED }));
+    expect(await answer(claude, "session_cleanup")).toEqual(done(cleaned({ removed })));
   }, LIMIT);
   test("what cannot be removed is said, and the session is found again by the next cleanup", async () => {
     const one = await worldOf();

@@ -2,12 +2,14 @@
 // held turn was told of, what it leaves undone and why, the session's activation by hand, and the removal of what dead sessions left.
 import { consult } from "../../core/consult.ts";
 import type { RunName, SessionId } from "../../core/ids.ts";
+import { pathIn } from "../../core/text/paths.ts";
 import { activationIsForThisProject, deadSessionsCleanedUp, noActivationWithoutFolder, noCleanupWithNothingDead } from "../../domain/agents/rules.ts";
 import { isActive } from "../../domain/agents/session-state.ts";
 import { actionStandsToBeAcknowledged, factsOf, type NewsAndActions, newsAndActions, type Seen } from "../../domain/monitor/news-and-actions.ts";
 import { entriesOfKind } from "../../domain/run/entries.ts";
 import { callHasAnOpenRun, runCanBeRead } from "../../domain/run/rules.ts";
 import { clearFolder, notKept } from "../../formats/change.ts";
+import { pathOf } from "../../formats/format.ts";
 import { liveSession } from "../../formats/home-store/live-session.ts";
 import { turnRequest } from "../../formats/home-store/turn-request.ts";
 import { runRecord } from "../../formats/records/run-record.ts";
@@ -164,7 +166,7 @@ export async function cleanUp(isDryRun: boolean, called: Called): Promise<ToolAn
   const ids = await idsKept(sessionRecord.place, store);
   const liveness = await livenessOfSessions(ids, store);
   const found = await Promise.all(ids.map(async (one) => ({ session: one, core: liveness.get(one) ?? "unknown" as const, ...await takenOverBy(one, ids, store) })));
-  const notKnown = found.flatMap(({ session: one, fault }): Says => (fault === null ? [] : [{ message: "takers-not-known", facts: { session: one, fault } }]));
+  const notKnown = found.flatMap(({ session: one, fault }): Says => (fault === null ? [] : [{ message: "takers-not-known", facts: { session: one, record: pathIn(store.protected.path, pathOf(store.protected, sessionRecord.place, { session: one }).names.join("/")), fault } }]));
   const refusals = consult(CLEANUP, { session, found }, openedIn(CLEANUP, called), "never");
   if (refusals.length > 0) return not(...refusals, ...notKnown);
 
