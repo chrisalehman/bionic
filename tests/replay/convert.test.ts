@@ -438,6 +438,8 @@ describe("CONVERT", () => {
     for (const [words, given] of [["order 5", { text: "5" }], ["approve raise extra-cap --to 5", { allowance: "extra-cap", to: 5 }]] as const) {
       expect(carried({ input: { tool_input: { command: `session-poker.sh ${words}` } } }).sent["tool_input"], words).toEqual(given);
     }
+    // What stands for itself in a form takes itself alone: a round follows a point.
+    expect(asked({ input: { tool_input: { command: "session-poker.sh decisions rule --all D23=2" } } })).toMatchObject({ carried: false });
     const asking = carried({ door: "hooks/permission-answer.sh", input: { hook_event_name: "PermissionRequest", tool_input: { command: "session-poker.sh approve step1" } } });
     expect([asking.events, asking.sent["tool_input"]]).toEqual([["permission-request"], { name: "step1" }]);
     const after = { hook_event_name: "PostToolUse", tool_input: { command: "session-poker.sh approve step1" }, tool_response: { stdout: "done" } };

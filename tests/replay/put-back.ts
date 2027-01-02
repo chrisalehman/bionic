@@ -2,7 +2,6 @@
 // converter's changes make. A recording's paths stand in a fixed form, and its digests are of texts in that form. So a text is given this
 // world's paths, and the digest of such a text becomes that of the text as it stands here. Git's objects stay as they are, for the name
 // of each is a sum of what it holds: the recording's own stand-in of git gives the paths back when it prints one.
-import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, lstatSync, lutimesSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -12,10 +11,8 @@ import type { Change } from "../../payload/ts/formats/change.ts";
 import { type Format, pathOf, write } from "../../payload/ts/formats/format.ts";
 import { folderOf } from "../../payload/ts/operations/apply.ts";
 import { projectOf } from "../../payload/ts/operations/checkout.ts";
-import { removeOwned } from "../../payload/ts/system/files.ts";
-import { sandboxFolder } from "../../payload/ts/system/owned.ts";
 import { makeStore, type Store } from "../../payload/ts/system/store.ts";
-import { commonFolder, main } from "../../tools/ts/record.ts";
+import { commonFolder, main, remove } from "../../tools/ts/record.ts";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { valueOf } from "../support/value-of.ts";
 import { type Converted, type Entry, entriesIn, type ReadContent } from "./convert.ts";
@@ -184,10 +181,6 @@ export function putBack(read: ReadContent, fixed: string, world: string, run: st
       const project = projectOf({ project: succeeded(given(converted.project)), claudeHome: succeeded(given(converted.claudeHome)) });
       await state(valueOf(await makeStore(valueOf(project))), converted.changes);
     },
-    remove: async () => {
-      // What is closed in it is opened first.
-      spawnSync("/bin/chmod", ["-R", "u+rwX", run]);
-      valueOf(await removeOwned({ owner: valueOf(sandboxFolder(dirname(run), basename(run))), names: [] }));
-    },
+    remove: () => remove(dirname(run), basename(run)),
   };
 }

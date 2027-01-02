@@ -44,7 +44,8 @@ export function recordingOf(calls: readonly (readonly [Asked, Answered])[]): str
   mkdirSync(join(folder, "calls"));
   writeFileSync(join(folder, "made-in"), `${dirname(WORLD)}\nC\nUTC\n`);
   for (const name of ["objects", "objects.idx"]) writeFileSync(join(folder, name), "");
-  const keep = (text: string): string => put(folder, text);
+  // A content is bytes, of which each stands for one character of what is put.
+  const keep = (text: string): string => put(folder, Buffer.from(text).toString("latin1"));
   const made = makerOf(keep);
   const question = (why: string): string => JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: why } });
   const lines = calls.map(([asked, answer], at) => {

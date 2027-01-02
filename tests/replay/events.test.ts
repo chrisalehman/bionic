@@ -1,22 +1,24 @@
 // The recorded calls of the events before a shell command and before a file write, put to the new program. Each gives the shell's
-// decision and, where it refused or asked, the shell's rule; or the record of differences names why not; or the converter could not
-// carry it, and says why; or it stands by its name in failing.tsv, where it is owed. No call is in none of the four.
+// decision and, where it refused or asked, the shell's rule; or a difference of the record alone says why not, and it stands by its name
+// and its new answer in excused.tsv; or the converter could not carry it, and says why; or it stands by its name in failing.tsv, where it
+// is owed. No call is in none of the four.
 import "../preload.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { ROOT } from "../../tools/ts/sandbox.ts";
 import { instead, planted, SHIPPED } from "../start/planted.ts";
 import { listed } from "./convert.ts";
 import { command, FORCED, MERGE, recordingOf } from "./made.ts";
 import { ASKED_IN, SECOND } from "./pinned.ts";
-import { type Before, compared, countsOf, isRecorded, NOT_RUN, NOT_YET, type Now, notReplayed, type Outcome, OWED, recorded, replay, ofTheShell, summed, unlisted } from "./run.ts";
+import { type Before, compared, countsOf, EXCUSED, isRecorded, NOT_RUN, NOT_YET, type Now, notReplayed, type Outcome, OWED, recorded, replay, ofTheShell, summed, unlisted } from "./run.ts";
 
 const rule = (name: string): Before["carriers"][number] => ({ by: "rule", rule: name });
-const shell = (decision: Before["decision"], ...carriers: Before["carriers"]): Before => ({ decision, carriers });
+const shell = (decision: Before["decision"], ...carriers: Before["carriers"]): Before => ({ decision, carriers, beside: [] });
 const program = (decision: Now["decision"], ...rules: readonly string[]): Now => ({ decision, rules, fault: null });
+const difference = (number: number): Before["carriers"][number] => ({ by: "difference", number });
 const shownOf = (outcomes: readonly Outcome[]): readonly string[] => outcomes.map((one) => `${one.is}${one.is === "failing" ? `: ${one.what}` : one.is === "not-carried" ? `: ${one.why}` : ""}`);
 
 /** The text of a planted plugin that has the system's shell do something. */
@@ -40,23 +42,56 @@ describe("EVENTS", () => {
     expect(compared(shell("none"), program("refused", "a"))).toEqual({ is: "failing", what: "none -> refused by a" });
     expect(compared(shell("none"), program("allowed"))).toEqual({ is: "failing", what: "none -> allowed" });
     // A sentence the lists give to a difference has no rule in the new program.
-    expect(compared(shell("refused", { by: "difference", number: 12 }), program("none"))).toEqual({ is: "difference", numbers: [12] });
+    expect(compared(shell("refused", difference(12)), program("none"))).toEqual({ is: "difference", numbers: [12], what: "refused by difference 12 -> none" });
     expect(compared(shell("refused", { by: "no-rule", reason: "words only" }), program("none"))).toEqual({ is: "failing", what: "refused -> none" });
     // An answer that came from no rule is no answer, whatever the shell's was and whatever is known of it.
     const broken: Now = { decision: "refused", rules: [], fault: "the core cannot run" };
-    expect(compared(shell("refused", { by: "difference", number: 12 }), broken)).toEqual({ is: "failing", what: "refused -> refused by no rule: the core cannot run" });
+    expect(compared(shell("refused", difference(12)), broken)).toEqual({ is: "failing", what: "refused -> refused by no rule: the core cannot run" });
     expect(compared(shell("none"), { ...broken, decision: "none" })).toEqual({ is: "failing", what: "none -> none by no rule: the core cannot run" });
   });
 
+  test("a difference excuses an answer only where no rule that refuses or asks carries the shell's too", () => {
+    expect(compared(shell("refused", rule("no-forced-push"), difference(12)), program("none"))).toEqual({ is: "failing", what: "refused by no-forced-push -> none" });
+    expect(compared(shell("asked", difference(6), rule("actions-asked")), program("asked", "b"))).toEqual({ is: "failing", what: "asked by actions-asked -> asked by b" });
+    expect(compared(shell("refused", rule("a rule nobody declares"), difference(12)), program("none")).is).toBe("failing");
+    // A rule that only tells refuses nothing, by its own declaration.
+    expect(compared(shell("refused", difference(12), rule("override-is-offered")), program("none"))).toEqual({ is: "difference", numbers: [12], what: "refused by difference 12, override-is-offered -> none" });
+    const beside: Before = { ...shell("refused", difference(12)), beside: ["a"] };
+    expect(compared(beside, program("refused", "b"))).toEqual({ is: "difference", numbers: [12], what: "refused by difference 12, beside a -> refused by b" });
+  });
+
   test("a sentence of the shell is told by its words, and by its heading where the rest was cut short", () => {
-    const rules = (text: string): readonly string[] => ofTheShell()(text).flatMap((one) => (one.by === "rule" ? [one.rule] : []));
+    const rules = (text: string): readonly string[] => ofTheShell()(text).carriers.flatMap((one) => (one.by === "rule" ? [one.rule] : []));
     expect(rules(FORCED.refused)).toEqual(["no-forced-push"]);
     expect(rules("bionic: suite-run refused — a backgrounded suite's result is never read (run it in the foreground)\n\nA backgrounded suite\n+1 more")).toEqual(["heavy-command-runs-in-the-foreground"]);
     expect(rules("bionic: commit refused — AC-1.1 has placeholder evidence evidence (record what actually ran)")).toEqual(["criterion-has-its-evidence"]);
     // The further words of this one are also those of what 3.0.0 does otherwise on purpose, which its heading is not about.
     const inAnAgent = "bionic: run refused — this command belongs in a subagent (dispatch it with the Agent tool)\n\nFix: give this Bash call a timeout of 6000 to 9000 ms; under 6000 ms the command could not be stopped, and say why, before the harness's own timeout";
-    expect(ofTheShell()(inAnAgent)).toEqual([{ by: "rule", rule: "heavy-command-goes-to-an-agent" }]);
+    expect(ofTheShell()(inAnAgent)).toEqual({ carriers: [{ by: "rule", rule: "heavy-command-goes-to-an-agent" }], beside: [] });
     expect(rules("bionic: push refused — nothing bionic ever said (do something else)")).toEqual([]);
+  }, 120_000);
+
+  test("what a refusal is headed by decides whether a difference excuses it, and never the words around its heading", async () => {
+    const runIsClosed = "evidence-gate: bound plan closed — /p/a.plan.md; this session has no open run";
+    const ofOldForm = "bionic: commit refused — this plan declares an unsupported sdlc version (set the supported version)";
+    const ofARule = "bionic: push refused — this is a force push (push from your own terminal)";
+    const oldWords = "canonical-sdlc evidence-gate: plan declares canonical_sdlc_version: '13'.\nPlan: /p/a.plan.md\nFix: set 'canonical_sdlc_version: 15' — a plan is written at 15.";
+    // Each of the words around a heading carries a refusal where nothing heads it.
+    expect(ofTheShell()(runIsClosed).carriers).toEqual([rule("call-has-an-open-run")]);
+    expect(ofTheShell()(oldWords).carriers).toEqual([difference(12)]);
+
+    expect(ofTheShell()(`${runIsClosed}\n${ofOldForm}`)).toEqual({ carriers: [difference(12)], beside: ["call-has-an-open-run"] });
+    expect(ofTheShell()(`${ofARule}\n${oldWords}`)).toEqual({ carriers: [rule("no-forced-push")], beside: [] });
+    // The shell prints this heading whole, and the four commands it lets through below it.
+    const unloaded = "bionic: load refused — a-wall cannot load the bionic library (run /bionic:doctor)";
+    expect(ofTheShell()(`${unloaded}\n\n    claude plugin install bionic@bionic`)).toEqual({ carriers: [difference(5), difference(12)], beside: ["missing-plugin-comes-back-with-bionic"] });
+    // Two refusals in one answer: the one a rule heads is not excused by the other.
+    expect(ofTheShell()(`${ofOldForm}\n${ofARule}`).carriers).toEqual([rule("no-forced-push"), difference(12)]);
+    const answers = [`${runIsClosed}\n${ofOldForm}`, `${ofARule}\n${oldWords}`, `${ofOldForm}\n${ofARule}`];
+    const outcomes = await replay({ recordings: recordingOf(answers.map((refused) => [command("ls"), { refused }] as const)) });
+    expect(outcomes.map((one) => ("what" in one ? [one.is, one.what] : [one.is]))).toEqual([
+      ["difference", "refused by difference 12, beside call-has-an-open-run -> none"], ["failing", "refused by no-forced-push -> none"], ["failing", "refused by no-forced-push -> none"],
+    ]);
   }, 120_000);
 
   test("a recorded call is put to the shipped plugin in its own world, and the two answers are held to each other", async () => {
@@ -87,10 +122,14 @@ describe("EVENTS", () => {
     expect(shownOf(outcomes)).toEqual(["failing: none -> refused by no-push-to-protected-branch, push-runs-on-its-own-branch", "same", "same"]);
 
     // A core that puts the session on another branch, and takes a folder away, has done so for its own call alone.
-    const changes = does('cd "$CLAUDE_PROJECT_DIR/.git" && echo "ref: refs/heads/topic" > HEAD && mv refs others');
+    const worlds = join(realpathSync(mkdtempSync(join(tmpdir(), "worlds-"))), "each");
+    const changes = does(`cd "$CLAUDE_PROJECT_DIR/.git" && echo "ref: refs/heads/topic" > HEAD && mv refs others && mkdir -p closed/in && chmod 0 closed && pwd >> ${worlds}`);
     const changing = planted({ "ts/events/joining.ts": instead('decision: "refused", reasons: refusals', `decision: (${changes}, "refused" as const), reasons: refusals`) });
     const twice = await replay({ recordings: recordingOf([[pushed, "nothing"], [pushed, "nothing"]]), plugin: changing });
     expect(shownOf(twice)).toEqual(Array.from({ length: 2 }, () => "failing: none -> refused by no-push-to-protected-branch, push-runs-on-its-own-branch"));
+    // Nothing of a world is left once its calls are answered, what was closed in it neither.
+    const stood = readFileSync(worlds, "utf8").trimEnd().split("\n").map((path) => path.slice(0, path.indexOf("/", path.indexOf("/replay-") + 1)));
+    expect(stood.map((folder) => [existsSync(dirname(folder)), existsSync(folder)])).toEqual([[true, false], [true, false]]);
   }, 120_000);
 
   test("a core that is asked about recorded calls has the second of each as its time, and no other core has", () => {
@@ -198,7 +237,7 @@ describe("EVENTS", () => {
     await expect(replay({ recordings: nowhere })).rejects.toThrow("no run folder of a recording");
   }, 120_000);
 
-  test("a failing call is excepted by its own line alone, and a line goes with its failure", () => {
+  test("a call that fails or is excused is listed by its own line alone, and a line goes with what it lists", () => {
     const failing = (n: number, what: string): Outcome => ({ test: "a", n, event: "before a shell command", is: "failing", what, before: shell("none"), now: program("none"), ms: 1, late: 0 });
     const line = (n: string, what: string): readonly string[] => ["a", n, "before a shell command", what];
     expect(unlisted([failing(1, "x"), failing(2, "x")], [line("1", "x"), line("2", "x")])).toEqual([]);
@@ -207,6 +246,13 @@ describe("EVENTS", () => {
     expect(unlisted([{ test: "a", n: 1, event: "before a shell command", is: "not-carried", why: "" }], [line("1", "x")])).toEqual(["a 1: does not fail, so its line goes"]);
     expect(unlisted([], [line("1", "x")])).toEqual(["a 1: does not fail, so its line goes"]);
     expect(unlisted([failing(1, "x")], [line("1", "x"), line("1", "x")])).toEqual(["a 1: is listed twice"]);
+
+    const excused = (n: number, what: string): Outcome => ({ test: "a", n, event: "before a shell command", is: "difference", numbers: [12], what, before: shell("none"), now: program("none"), ms: 1, late: 0 });
+    expect(unlisted([excused(1, "x"), failing(2, "y")], [line("1", "x")], "difference")).toEqual([]);
+    expect(unlisted([excused(1, "x"), failing(2, "y")], [line("2", "y")])).toEqual([]);
+    expect(unlisted([excused(1, "x")], [], "difference")).toEqual(["a 1: differs and is not listed: x"]);
+    expect(unlisted([excused(1, "x")], [line("1", "y")], "difference")).toEqual(["a 1: differs otherwise than it is listed: x"]);
+    expect(unlisted([failing(1, "x")], [line("1", "x")], "difference")).toEqual(["a 1: does not differ, so its line goes"]);
   });
 
   test.skipIf(!isRecorded)(`every recorded call of the two events is in one of four classes, and the calls of the other three are counted${NOT_RUN}`, async () => {
@@ -221,5 +267,6 @@ describe("EVENTS", () => {
     expect([...notReplayed().keys()]).toEqual([...NOT_YET.values()]);
     expect([...notReplayed().values()].every((count) => count > 0)).toBe(true);
     expect(unlisted(outcomes, OWED)).toEqual([]);
+    expect(unlisted(outcomes, EXCUSED, "difference")).toEqual([]);
   }, 1_800_000);
 });

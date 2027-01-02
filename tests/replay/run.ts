@@ -4,6 +4,7 @@
 // read ends the replay, and no call is passed over.
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { allRules } from "../../payload/ts/domain/declared.ts";
 import { type Lists, readLists } from "../../tools/ts/place-lists.ts";
 import { FINAL_BUILD } from "../../tools/ts/recorded.ts";
 import { recordingsOf, rowsOf } from "../../tools/ts/record.ts";
@@ -14,7 +15,7 @@ import { SHIPPED } from "../start/planted.ts";
 import type { Heard } from "../stub/claude-code.ts";
 import { readAnswer } from "../stub/answer.ts";
 import { isList, isObject, isText, parsed } from "../stub/json.ts";
-import { literal, type RecordedCall } from "./convert.ts";
+import type { RecordedCall } from "./convert.ts";
 import type { Did, Done, Work } from "./lane.ts";
 
 export const RECORDINGS = recordingsOf(ROOT, FINAL_BUILD);
@@ -34,10 +35,15 @@ export const NOT_YET: ReadonlyMap<string, string> = new Map([
 export type Decision = Heard["decision"];
 /** What carries a sentence of the shell into the new program, as the lists of its places say it. */
 export type Carrier = { readonly by: "rule"; readonly rule: string } | { readonly by: "difference"; readonly number: number } | { readonly by: "no-rule"; readonly reason: string };
-/** The shell's answer, with what carries each of its sentences. */
-export interface Before {
-  readonly decision: Decision;
+/** What a text of the shell rests on. */
+interface Carried {
   readonly carriers: readonly Carrier[];
+  /** The rules that only the words around the heading of a difference are of. They carry nothing, and are told where the answer is excused. */
+  readonly beside: readonly string[];
+}
+/** The shell's answer, with what carries it. */
+export interface Before extends Carried {
+  readonly decision: Decision;
 }
 export interface Now {
   readonly decision: Decision;
@@ -46,8 +52,8 @@ export interface Now {
   /** Why no rule was asked, where the answer came from no rule: a core that cannot run, a handler that failed, or a time that ran out. */
   readonly fault: string | null;
 }
-/** How the two answers stand to each other. A failure says what differs, and no word of the call. */
-export type Found = { readonly is: "same" } | { readonly is: "difference"; readonly numbers: readonly number[] } | { readonly is: "failing"; readonly what: string };
+/** How the two answers stand to each other. Where they are not the same it is said what differs, and no word of the call. */
+export type Found = { readonly is: "same" } | { readonly is: "difference"; readonly numbers: readonly number[]; readonly what: string } | { readonly is: "failing"; readonly what: string };
 export interface Call {
   /** The test file and the number in it. */
   readonly test: string;
@@ -65,12 +71,21 @@ export type Outcome = Call & ({ readonly is: "not-carried"; readonly why: string
 
 const shown = (decision: Decision, by: readonly string[]): string => `${decision}${by.length === 0 ? "" : ` by ${[...by].sort().join(", ")}`}`;
 
-/** Two answers are the same where they decide the same by one rule. An answer that came from no rule is none, and no difference excuses it. */
+/** The rules that by their own declaration neither refuse nor ask. A name that no rule declares is not among them. */
+const ONLY_TELLING: ReadonlySet<string> = new Set(allRules.filter(({ says }) => says !== "refuse" && says !== "ask").map(({ name }) => name));
+
+/**
+ * Two answers are the same where they decide the same by one rule. A difference excuses an answer only where it alone carries the shell's:
+ * what a rule refuses or asks too is still refused or asked. An answer that came from no rule is none, and nothing excuses it.
+ */
 export function compared(before: Before, now: Now): Found {
   const rules = before.carriers.flatMap((one) => (one.by === "rule" ? [one.rule] : []));
   if (now.fault === null && before.decision === now.decision && (now.decision === "none" || now.rules.some((rule) => rules.includes(rule)))) return { is: "same" };
   const numbers = [...new Set(before.carriers.flatMap((one) => (one.by === "difference" ? [one.number] : [])))];
-  if (now.fault === null && numbers.length > 0) return { is: "difference", numbers };
+  if (now.fault === null && numbers.length > 0 && rules.every((rule) => ONLY_TELLING.has(rule))) {
+    const beside = before.beside.length === 0 ? "" : `, beside ${[...before.beside].sort().join(", ")}`;
+    return { is: "difference", numbers, what: `${shown(before.decision, [...numbers.map((number) => `difference ${String(number)}`), ...rules])}${beside} -> ${shown(now.decision, now.rules)}` };
+  }
   return { is: "failing", what: `${shown(before.decision, rules)} -> ${shown(now.decision, now.fault === null ? now.rules : [`no rule: ${now.fault}`])}` };
 }
 
@@ -96,10 +111,11 @@ function textsOf({ said }: Place): readonly string[] {
 }
 const isTelling = (part: string): boolean => /[a-z]{2,} [a-z]{2,}/i.test(part) && part.length > 8;
 const partsOf = (texts: readonly string[]): readonly string[] => texts.flatMap((text) => text.split(FILLED)).map(oneLine).filter(isTelling);
-const headingsOf = (texts: readonly string[]): readonly RegExp[] => texts.map(oneLine).filter((text) => text.split(FILLED).some((part) => isTelling(oneLine(part))))
-  .map((text) => new RegExp(`^${text.split(FILLED).map(literal).join(".*")}$`));
 /** What a refusal of the shell's says it refuses for: `bionic: push refused — <this> (<what to do>)`. */
 const headingIn = (line: string): string | undefined => /^bionic: [\w-]+ refused — (.*) \([^()]*\)$/.exec(line.trim())?.[1];
+/** The headings a place can give: a text of its own that another function puts into the line, or what such a line it prints itself says. */
+const headingsOf = (texts: readonly string[]): readonly RegExp[] => texts.map(oneLine).map((text) => headingIn(text.replace(/\0$/, "")) ?? text).filter((text) => text.split(FILLED).some((part) => isTelling(oneLine(part))))
+  .map((text) => new RegExp(`^${text.split(FILLED).map((part) => RegExp.escape(part)).join(".*")}$`));
 function carrierOf(text: string): Carrier {
   // A place whose tool is still to be written names nothing yet, so it carries nothing.
   if (text === "") return { by: "no-rule", reason: "what carries it is not written yet" };
@@ -107,8 +123,8 @@ function carrierOf(text: string): Carrier {
   if (number !== undefined) return { by: "difference", number: Number(number) };
   return text.startsWith("no-rule ") ? { by: "no-rule", reason: text.slice("no-rule ".length) } : { by: "rule", rule: text };
 }
-/** Gives what carries the sentences of a refusal or a question of the shell. */
-function sentences(lists: Lists): (text: string) => readonly Carrier[] {
+/** Gives what carries a refusal or a question of the shell. */
+function sentences(lists: Lists): (text: string) => Carried {
   const carried = new Map([...lists.values()].flat().map((line) => line.split("\t")).map((cells) => [cells.slice(0, 5).join("\t"), cells[5] ?? ""]));
   const all = findPlaces().filter(({ kind }) => kind !== "tells").flatMap((place): readonly Said[] => {
     const texts = textsOf(place);
@@ -122,11 +138,13 @@ function sentences(lists: Lists): (text: string) => readonly Carrier[] {
     // A long refusal is cut short, or says in another way what it met. Its heading is whole and is the one place's.
     const said = text.split("\n").flatMap((one) => headingIn(one) ?? []);
     const headed = all.filter(({ headings }) => said.some((one) => headings.some((heading) => heading.test(one)))).map(({ carrier }) => carrier);
-    // What a refusal is for stands in its heading. A difference that only its further words tell of is not why it was refused.
-    const isHeadedByARule = headed.some(({ by }) => by === "rule");
-    const told = all.filter(({ parts }) => parts.every((part) => line.includes(part))).map(({ carrier }) => carrier).filter(({ by }) => by !== "difference" || !isHeadedByARule);
-    const found = [...headed, ...told];
-    return [...new Map(found.map((one) => [JSON.stringify(one), one])).values()];
+    const told = all.filter(({ parts }) => parts.every((part) => line.includes(part))).map(({ carrier }) => carrier);
+    // What a refusal is for stands in its heading. Of the words around it, no difference is why a rule refused, and no rule why a
+    // difference did.
+    const isHeadedBy = (what: Carrier["by"]): boolean => headed.some(({ by }) => by === what);
+    const other = isHeadedBy("rule") ? "difference" : isHeadedBy("difference") ? "rule" : null;
+    const carriers = [...new Map([...headed, ...told.filter(({ by }) => by !== other)].map((one) => [JSON.stringify(one), one])).values()];
+    return { carriers, beside: [...new Set(told.flatMap((one) => (one.by === "rule" && other === "rule" ? [one.rule] : [])))] };
   };
 }
 
@@ -154,12 +172,12 @@ const isCall = (one: unknown): one is Recorded => isObject(one) && ["commit", "t
     && isList(one["args"]) && isObject(one["env"]) && ["stdin", "out", "err"].every((name) => isContent(one[name])) && ("code" in one || "signal" in one);
 
 /** What Claude Code made of the shell's answer: a script that ended with 2 refused, and one that ended well said what it printed. */
-function answered(call: Recorded, text: (id: string | undefined) => string, carriers: (said: string) => readonly Carrier[]): Before {
+function answered(call: Recorded, text: (id: string | undefined) => string, carried: (said: string) => Carried): Before {
   if (call.changed !== undefined) throw new Error(`a changed copy of the script answered ${call.test} ${String(call.n)}`);
-  if (call.code === 2) return { decision: "refused", carriers: carriers(text(call.err.kind === "out" ? call.out.id : call.err.id)) };
+  if (call.code === 2) return { decision: "refused", ...carried(text(call.err.kind === "out" ? call.out.id : call.err.id)) };
   if (call.code !== 0) throw new Error(`the script did not end in ${call.test} ${String(call.n)}`);
   const said = readAnswer("PreToolUse", text(call.out.id));
-  return said === null || said.reason === null ? { decision: said?.decision ?? "none", carriers: [] } : { decision: said.decision, carriers: carriers(said.reason) };
+  return said === null || said.reason === null ? { decision: said?.decision ?? "none", carriers: [], beside: [] } : { decision: said.decision, ...carried(said.reason) };
 }
 
 // ---- the whole
@@ -279,15 +297,19 @@ export function summed(outcomes: readonly Outcome[], waiting: ReadonlyMap<string
 
 /** The calls that fail, as they are listed: the test file, the number in it, the event that owes the call, and what differs. */
 export const OWED = rowsOf(join(ROOT, "tests/replay/failing.tsv"));
-/** What is wrong between the calls that fail and their list. */
-export function unlisted(outcomes: readonly Outcome[], rows: readonly (readonly string[])[]): readonly string[] {
+/** The calls that a difference excuses, listed in the same way: one that is answered otherwise than it was is seen by it. */
+export const EXCUSED = rowsOf(join(ROOT, "tests/replay/excused.tsv"));
+const SAID_OF = { failing: ["fails", "does not fail"], difference: ["differs", "does not differ"] } as const;
+/** What is wrong between the calls of a class and their list. */
+export function unlisted(outcomes: readonly Outcome[], rows: readonly (readonly string[])[], of: keyof typeof SAID_OF = "failing"): readonly string[] {
+  const [does, doesNot] = SAID_OF[of];
   const nameOf = (test: string, n: string | number): string => `${test} ${String(n)}`;
-  const failing = new Map(outcomes.flatMap((one) => (one.is === "failing" ? [[nameOf(one.test, one.n), one.what] as const] : [])));
+  const found = new Map(outcomes.flatMap((one) => ("what" in one && one.is === of ? [[nameOf(one.test, one.n), one.what] as const] : [])));
   const listed = new Map(rows.map(([test = "", n = "", , what = ""]) => [nameOf(test, n), what]));
   const names = rows.map(([test = "", n = ""]) => nameOf(test, n));
   return [
     ...names.filter((name, at) => names.indexOf(name) !== at).map((name) => `${name}: is listed twice`),
-    ...[...failing].flatMap(([name, what]) => (listed.get(name) === what ? [] : [`${name}: ${listed.has(name) ? "fails otherwise than it is listed" : "fails and is not listed"}: ${what}`])),
-    ...[...listed.keys()].filter((name) => !failing.has(name)).map((name) => `${name}: does not fail, so its line goes`),
+    ...[...found].flatMap(([name, what]) => (listed.get(name) === what ? [] : [`${name}: ${does} ${listed.has(name) ? "otherwise than it is listed" : "and is not listed"}: ${what}`])),
+    ...[...listed.keys()].filter((name) => !found.has(name)).map((name) => `${name}: ${doesNot}, so its line goes`),
   ];
 }
