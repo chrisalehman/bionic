@@ -1,20 +1,20 @@
 // The process a session runs in is recorded once by each core, at the first event that names the session while bionic is active in it,
 // whichever event that is. Another session tells by it that this one is at work. No answer waits for it or changes with it.
-import "../preload.ts";
+import "./preload.ts";
 import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { EVENT_NAMES, type EventName } from "../../payload/ts/events/table.ts";
-import type { SessionEntry } from "../../payload/ts/formats/records/session-record.ts";
-import { ownIdentity } from "../../payload/ts/system/processes.ts";
-import { deadlineIn } from "../../payload/ts/system/signals.ts";
-import type { ClaudeCode } from "../stub/claude-code.ts";
-import { reported, SAMPLES } from "../support/listed-event.ts";
-import { keepProcesses, processesAt, processesOf, startsOf } from "../support/live-session.ts";
-import { CORE, keepLines, lineOf } from "../support/recorded-session.ts";
-import { at } from "../support/rule-cases.ts";
-import { valueOf } from "../support/value-of.ts";
-import { planted, session, SHIPPED, type World, world } from "./planted.ts";
+import { EVENT_NAMES, type EventName } from "../payload/ts/events/table.ts";
+import type { SessionEntry } from "../payload/ts/formats/records/session-record.ts";
+import { ownIdentity } from "../payload/ts/system/processes.ts";
+import { deadlineIn } from "../payload/ts/system/signals.ts";
+import type { ClaudeCode } from "./stub/claude-code.ts";
+import { reported, SAMPLES } from "./support/listed-event.ts";
+import { keepProcesses, processesAt, processesOf, startsOf } from "./support/live-session.ts";
+import { CORE, keepLines, lineOf } from "./support/recorded-session.ts";
+import { at } from "./support/rule-cases.ts";
+import { valueOf } from "./support/value-of.ts";
+import { planted, session, SHIPPED, type World, world } from "./start/planted.ts";
 
 const ME = SAMPLES["turn-end"].session_id;
 const BESIDE = "beside";
