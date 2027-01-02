@@ -16,14 +16,14 @@ const NAME = /^ {4}- ([^ ]+)/;
 /** Of two runs in one log the last is meant, and of two counts of one run the last too: a test may have run the runner itself. */
 export function failuresIn(log: string): FailuresInALog {
   let counted: number | null = null;
-  let names: readonly string[] = [];
+  let named: readonly string[] = [];
   let isNaming = false;
   for (const { text } of bodyOf(log).lines) {
     const [, count] = COUNT.exec(text) ?? [];
     const name: string | undefined = isNaming ? NAME.exec(text)?.[1] : undefined;
-    if (count !== undefined || BEGINS.test(text)) [counted, names] = [count === undefined ? null : Number(count), []];
-    if (name !== undefined) names = [...names, name];
+    if (count !== undefined || BEGINS.test(text)) [counted, named] = [count === undefined ? null : Number(count), []];
+    if (name !== undefined) named = [...named, name];
     isNaming = name !== undefined || (counted !== null && text === NAMES);
   }
-  return { counted, names: [...new Set(names)] };
+  return { counted, names: [...new Set(named)] };
 }

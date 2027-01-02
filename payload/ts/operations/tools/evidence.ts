@@ -5,7 +5,7 @@ import type { TaskId } from "../../core/ids.ts";
 import { failed, type Result, succeeded } from "../../core/result.ts";
 import { digestOf } from "../../core/text/digest.ts";
 import { byBytes } from "../../core/text/order.ts";
-import { nameIn, pathIn } from "../../core/text/paths.ts";
+import { goingBy, nameIn, pathIn } from "../../core/text/paths.ts";
 import { type CriterionResult, criterionResultIn } from "../../domain/evidence/criterion.ts";
 import { REVIEW_RESULTS } from "../../domain/evidence/review-page.ts";
 import {
@@ -15,7 +15,7 @@ import {
 } from "../../domain/evidence/rules.ts";
 import { failedFirstIn, failedTestsIn, headState, latestFullTestRun, type MadeTestRun, newestRunAt, testRunAt, testRunEvidence } from "../../domain/evidence/test-runs.ts";
 import type { EvidenceName } from "../../domain/evidence/types.ts";
-import { commandOfATasksTestRun, fileOfATest } from "../../domain/landing/full-test-runs.ts";
+import { BESIDE_THE_RUNNER, commandOfATasksTestRun } from "../../domain/landing/full-test-runs.ts";
 import { namedTaskIsOfThePlan } from "../../domain/plan/drop-rules.ts";
 import type { ReviewQuestion } from "../../domain/plan/types.ts";
 import { stateOfTask } from "../../domain/report/work.ts";
@@ -230,9 +230,9 @@ export const addInherited = (named: string, called: Called): Promise<ToolAnswer>
   const { under, all: { branch: { base }, plan: { header } }, main } = standing.value;
   const { run, configuration: { values, bytes } } = under;
   const fullTestRun = latestFullTestRun(run);
-  const path = fileOfATest(named);
+  const path = goingBy(named, BESIDE_THE_RUNNER);
   // A file may be named by its path where the log names it by its name alone.
-  const test = fullTestRun?.failed.find((one) => fileOfATest(one) === path) ?? named;
+  const test = fullTestRun?.failed.find((one) => goingBy(one, BESIDE_THE_RUNNER) === path) ?? named;
   const refused = consult(FAILED_NOW, { test, fullTestRun, base: { written: header.base, commit: base } }, openedIn(FAILED_NOW, called), "at-first-refusal");
   if (refused.length > 0 || base === null || fullTestRun === null) return failed(not(...refused));
 

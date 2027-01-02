@@ -2,11 +2,11 @@
 // one is typed, whole and as it was named, in the folder its files are named from, and what it shows is kept under the worktree it ran in.
 import type { RawText } from "../core/calls.ts";
 import { parseId, type WorktreeId } from "../core/ids.ts";
-import { nameIn, pathIn } from "../core/text/paths.ts";
+import { goingBy, nameIn, pathIn } from "../core/text/paths.ts";
 import { isBlank } from "../core/text/blanks.ts";
 import { latestFullTestRun } from "../domain/evidence/test-runs.ts";
 import { commandOfALandingCheck } from "../domain/landing/check.ts";
-import { commandOfATasksTestRun, fileOfATest } from "../domain/landing/full-test-runs.ts";
+import { BESIDE_THE_RUNNER, commandOfATasksTestRun } from "../domain/landing/full-test-runs.ts";
 import { landingQueueOf } from "../domain/landing/queue.ts";
 import { RUNNER, THESE_ALONE } from "../domain/shell-command/kinds.ts";
 import type { RunState } from "../domain/run/types.ts";
@@ -78,7 +78,7 @@ async function commandsForTestFiles(under: RunUnderWay | null, folder: string, s
   const { plan: { tasks } } = await planUnderWay(under);
   const failed = latestFullTestRun(under.run)?.failed ?? [];
   const runsTheseAlone = await hasRunnerAt(folder);
-  return [...[...tasks.values()].map(({ files }) => files.map(({ path }) => path)), ...failed.map((test) => [fileOfATest(test)])].flatMap((files) =>
+  return [...[...tasks.values()].map(({ files }) => files.map(({ path }) => path)), ...failed.map((test) => [goingBy(test, BESIDE_THE_RUNNER)])].flatMap((files) =>
     commandOfATasksTestRun.decide({ files, named: settings["test-files"] ?? null, testCommand: settings["test-command"] ?? null, runsTheseAlone }).command ?? []);
 }
 /** Whether the repository round a folder has the runner of its test files, and that takes files to run alone. */

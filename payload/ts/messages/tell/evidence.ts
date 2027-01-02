@@ -50,7 +50,7 @@ export const wordings: Wordings<Facts> = {
   "evidence-not-recorded": ({ what, of, fault }) => `bionic: it could not be made sure that ${NOT_RECORDED[what]} ${of} was recorded: ${fault}. Look at what the run holds before you try again.`,
   "full-test-run-was-recorded": ({ commit, passed, failed, files }) => `bionic: the full test run at ${short(commit)} is recorded: ${passed
     ? "it passed"
-    : `it failed in ${failed.join(", ")}. Mend each, or where one failed already before the run began, record that by the tool for an earlier failure`} (${files.join(", ")}).`,
+    : `it failed in ${failed.join(", ")}. Mend each, or where one failed already before the run began, call evidence add-inherited with its name`} (${files.join(", ")}).`,
   "full-test-run-names-no-failures": ({ files }) => `The failed run can be recorded once its log says which test files failed: a line “Gating: <n> passed, <m> failed” and under “Failed:” one line for each of the m files. ${files.join(", ")} ${files.length === 1 ? "does" : "do"} not say that.`,
   "walk-was-recorded": ({ file, commit, whole, confirmed, refuted, left, held }) => [
     `bionic: the walk at ${short(commit)} is recorded (${file}): ${whole}. Met: ${listed(confirmed)}. Not met: ${listed(refuted)}. Left as they stood: ${listed(left)}.`,

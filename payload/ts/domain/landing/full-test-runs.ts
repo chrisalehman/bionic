@@ -3,6 +3,7 @@
 import type { Id, TaskId } from "../../core/ids.ts";
 import { chooses, refuses, tells } from "../../core/rule.ts";
 import { isBlank } from "../../core/text/blanks.ts";
+import { folderOf } from "../../core/text/paths.ts";
 import { shellWord } from "../../core/text/shell-word.ts";
 import { typedIn } from "../../core/text/typed-command.ts";
 import { agentName, isOpen } from "../agents/entries.ts";
@@ -60,9 +61,8 @@ interface OfATask {
 }
 const isShellTest = (file: string): boolean => file.endsWith(".test.sh");
 /** The runner takes a file by its name, and only one that lies beside it. */
-const OF_THE_RUNNER = new RegExp(`^${RUNNER.slice(0, RUNNER.lastIndexOf("/") + 1)}([^/]+)$`);
-/** The path of a test file as a log of the runner's names it: by its name alone where it lies beside the runner, and a file at the top with a dot before it. */
-export const fileOfATest = (named: string): string => (named.includes("/") ? named.replace(/^(?:\.\/)+/, "") : `${RUNNER.slice(0, RUNNER.lastIndexOf("/") + 1)}${named}`);
+export const BESIDE_THE_RUNNER = folderOf(RUNNER);
+const OF_THE_RUNNER = new RegExp(`^${BESIDE_THE_RUNNER}/([^/]+)$`);
 /**
  * A test of the shell is the runner's where it takes it, and runs by itself where it does not. Any other is run by the project's command for
  * one file. A task whose tests cannot all be run so has no command: one that left some out would be taken for a pass of them all.
