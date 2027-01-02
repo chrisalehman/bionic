@@ -213,7 +213,7 @@ function actionOf(program: string, words: readonly string[], git: GitCommand | u
   const told = git?.arguments.map(typed) ?? [];
   if (git?.name === "tag" && told.length > 0 && !told.some((word) => SHOWS_TAGS.test(word))) return made("tag", ["git", ...words]);
   if (git !== undefined && pushesSubtree(git)) return made("change-code-host", ["git", ...words]);
-  const change = hostChange(program, words);
+  const change = hostChange(program, words, doer(command).words);
   if (change === null) return null;
   if (change === "merge") return mergeOf(command);
   return change === "merge-by-request" ? mergeByRequest(words) : made(change, [program, ...words]);
