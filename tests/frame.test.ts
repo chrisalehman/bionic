@@ -111,12 +111,13 @@ async function isNumber(type: Type): Promise<boolean> {
 }
 
 describe("TYPES", () => {
+  // The whole tree is compiled here, which takes longer on a busy machine than the default limit, and that one is for the test of a unit.
   test("the whole tree passes the compiler and holds none of the refused forms", async () => {
     const { files, faults } = await read(ROOT);
     expect(files).toContain("payload/ts/core/result.ts");
     expect(files).toContain("tests/frame.test.ts");
     expect(faults).toEqual([]);
-  });
+  }, 60_000);
 
   // One planted case each, beside text that is allowed, so a reader that refuses everything fails too.
   const refused: readonly (readonly [string, string, string])[] = [

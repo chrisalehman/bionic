@@ -51,7 +51,7 @@ export async function shareOfTheMachine({ share, keptBack }: Share, called: Call
 
 /** Nothing of it is kept: what the next start rests on is measured at that start. */
 export async function freeNow(working: Called): Promise<ToolAnswer> {
-  const [entries, costs, freeDiskKb] = await Promise.all([settledEntries(working), costsMeasured(working.store), freeDiskAt(projectHere().folder)]);
+  const [entries, costs, freeDiskKb] = await Promise.all([settledEntries(working.clock.now(), working.store), costsMeasured(working.store), freeDiskAt(projectHere().folder)]);
   // A figure that was kept earlier says nothing of this moment, so the cores are measured.
   const now = await machineNow({ entries, costs, askedAt: working.clock.now(), isShortOfCores: () => true }, working);
   const { cores, load } = now;
