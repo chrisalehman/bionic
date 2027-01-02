@@ -13,8 +13,6 @@ import { runBegun } from "../payload/ts/formats/claims/run-begun.ts";
 import { renderedDocument } from "../payload/ts/formats/documents/rendered-document.ts";
 import { read, write } from "../payload/ts/formats/format.ts";
 import { coresInUse } from "../payload/ts/formats/home-store/cores-in-use.ts";
-import { machineSettings } from "../payload/ts/formats/home-store/machine-settings.ts";
-import { measuredCosts } from "../payload/ts/formats/home-store/measured-costs.ts";
 import { runRecord } from "../payload/ts/formats/records/run-record.ts";
 import { type SessionEntry, sessionRecord } from "../payload/ts/formats/records/session-record.ts";
 import { type WorktreeOwner, worktreeOwner } from "../payload/ts/formats/records/worktree-owner.ts";
@@ -30,7 +28,7 @@ import { type Answer, shellAnswers } from "./compare/tool.ts";
 import { idOf } from "./formats/samples.ts";
 import { storeOf, type World } from "./start/planted.ts";
 import type { ClaudeCode, Heard } from "./stub/claude-code.ts";
-import { admissionAt, admissionOf, keepInAdmission, lineIn } from "./support/admission-record.ts";
+import { admissionAt, admissionOf, keepInAdmission, lineIn, quiet } from "./support/admission-record.ts";
 import { type Entry, headOf, kept, open, PROMPT, type Setting, worldOf } from "./support/guarded-command.ts";
 import { CORE, keepJoin, keepLines, keptAt, lineOf, SESSION } from "./support/recorded-session.ts";
 import { at } from "./support/rule-cases.ts";
@@ -79,13 +77,8 @@ function heardOf(claude: ClaudeCode, one: World, start: Start = {}): Promise<Hea
     ...(by === undefined ? {} : { agent_id: "a1", agent_type: by }),
   });
 }
-/** A machine with nearly nothing in use, whose agents each take this many cores. They take next to nothing where nothing is said, so that what this one is busy with changes no case. */
-function idle(one: World, each = 0.01): void {
-  const home = dirname(admissionAt(one));
-  put(join(home, "cores-in-use.json"), write(coresInUse, { at: now(), cores: 0.1, overSeconds: 1 }));
-  put(join(dirname(home), "settings.json"), write(machineSettings, { sharePercent: 100, coresKeptBack: 0, notifications: null }));
-  put(join(home, "costs.jsonl"), `\n${write(measuredCosts, { at: at(0), entry: { kind: "agent-measured", agent: idOf("agent", "a0"), plan: planAt(one), cores: each, seconds: 60 } })}`);
-}
+/** A quiet machine, whose agents each take this many cores. They take next to nothing where nothing is said. */
+const idle = (one: World, each = 0.01): void => quiet(one, { kind: "agent-measured", agent: idOf("agent", "a0"), plan: planAt(one), cores: each, seconds: 60 });
 function ready({ start = {}, ...setting }: Setting & { readonly start?: Start }): World {
   const one = worldOf(setting);
   idle(one);

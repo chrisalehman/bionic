@@ -6,6 +6,7 @@ import type { Timestamp } from "../core/time.ts";
 import type { MachineNow } from "../domain/admission/capacity.ts";
 import { loadIsMeasuredAgain } from "../domain/admission/load-rules.ts";
 import { agentWorkGivesItsRequestBack, deadHoldersNoted, holdersAskedAfter, noAgentWorkWithoutRoom, reservationsLapse, type slotsGivenBackAtTheEnd } from "../domain/admission/slot-rules.ts";
+import { startJoinsItsReservation } from "../domain/admission/slot-rules.ts";
 import { coresHeld, slotsOf } from "../domain/admission/slots.ts";
 import type { SlotRequest } from "../domain/admission/types.ts";
 import type { Refusal } from "../domain/declared.ts";
@@ -21,6 +22,7 @@ import { deadlineIn } from "../system/signals.ts";
 import type { Deadline } from "../system/start.ts";
 import type { Store } from "../system/store.ts";
 import { apply, type Working } from "./apply.ts";
+import type { InputOf } from "./asked.ts";
 import { failsOnUnread, type OnUnread, recordAt, valueAt } from "./kept.ts";
 import { SYSTEM_MS } from "./sessions.ts";
 
@@ -106,6 +108,13 @@ export async function requestForAgent({ lone, ...asked }: WorkAsking & { readonl
   const atItsPlace = { entries: await admissionEntries(working.store), request, lone };
   await endSlots(agentWorkGivesItsRequestBack.decide(atItsPlace), working);
   return { request, refusals: consult([noAgentWorkWithoutRoom] as const, atItsPlace, [], "never") };
+}
+
+/** Makes the reservation of an agent's start that agent's slot, where a rule of admission control says it is. One that is not joined lapses by itself. */
+export async function joinSlot(started: Omit<InputOf<typeof startJoinsItsReservation>, "entries">, working: Working): Promise<void> {
+  const entry = startJoinsItsReservation.decide({ ...started, entries: await admissionEntries(working.store) });
+  const fault = entry === null ? null : await added(entry, working);
+  if (fault !== null) throw new Error(`the agent ${started.agent} was not joined to its slot: ${fault}`);
 }
 
 /** Ends these slots, as a rule of admission control chose them. Of two ends of one slot the first counts, so nobody is waited for. */
