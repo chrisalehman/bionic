@@ -312,6 +312,7 @@ const ADDED: readonly {
       [{ is: "cause", review: "c3".repeat(32), cause: -1 }, ".cause"], [{ is: "waiver", of: "" }, ".of"], [{ is: "criterion", criterion: "" }, ".criterion"], [{ is: "held-merge", task: "T1" }, ".?"],
     ],
   },
+  { kind: "criterion-test-changed", member: "why", absent: null, takes: "the test was split", refuses: ["", " ", 7, [], {}].map((wrong) => [wrong, ""] as const) },
   { kind: "open-question-closed", member: "reason", absent: null, takes: "it is gone", refuses: ["", " ", 7, [], {}].map((wrong) => [wrong, ""] as const) },
   ...(["instruction-ended", "open-question-closed"] as const).map((kind) => ({
     kind, member: "direction", absent: null, takes: { how: "waiting-reply", reply: "r-0009", said: "yes" },

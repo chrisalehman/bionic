@@ -95,7 +95,9 @@
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:25:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0125","override":null,"entry":{"kind":"action-permitted","action":"release","object":"version 2.4.0","question":"Release version 2.4.0?","decision":"D3","command":null,"direction":{"how":"permission-prompt","call":"toolu_01Sample0012"}}}
 
-{"format":"run-record","version":1,"at":"2027-01-04T10:26:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0126","override":null,"entry":{"kind":"criterion-test-changed","criterion":"AC-2.1","from":"tests/charge.test.ts § ONCE","to":"tests/charge.test.ts § RETRY","direction":{"how":"waiting-reply","reply":"r-0007","said":"approve plan"}}}
+{"format":"run-record","version":1,"at":"2027-01-04T10:26:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0126","override":null,"entry":{"kind":"criterion-test-changed","criterion":"AC-2.1","from":"tests/charge.test.ts § ONCE","to":"tests/charge.test.ts § RETRY","why":"the retry has a test of its own now","direction":{"how":"waiting-reply","reply":"r-0007","said":"approve plan"}}}
+
+{"format":"run-record","version":1,"at":"2027-01-04T10:26:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0126","override":null,"entry":{"kind":"criterion-test-changed","criterion":"AC-2.2","from":"tests/charge.test.ts § ONCE","to":"tests/charge.test.ts § RETRY","why":null,"direction":{"how":"waiting-reply","reply":"r-0007","said":"approve plan"}}}
 
 {"format":"run-record","version":1,"at":"2027-01-04T10:27:00Z","core":{"pid":4211,"startedAt":"2027-01-04T09:00:02Z"},"session":"0b5f8f0e-7d1c-4a57-9a53-1f0f5d0c6a11","call":"toolu_01Sample0127","override":null,"entry":{"kind":"open-question-asked","question":"Q1","words":"May the old column go?","about":null}}
 

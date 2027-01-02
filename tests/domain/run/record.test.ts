@@ -217,7 +217,7 @@ const CASES: { readonly [One in Kind]: readonly Case[] } = {
     { does: "a limit no plan has is not raised", entries: [raise("tasks", 14), raise("constructor", 1)], gives: nothing, not: { 0: "not-known", 1: "not-known" } },
   ],
   "action-permitted": [{ does: "each one is held", entries: [{ kind: "action-permitted", action: "push", object: "branch a", question: "Push?", decision: null, command: null, direction: yes }], gives: (...all) => ({ permittedActions: all }) }],
-  "criterion-test-changed": [{ does: "each one is held", entries: [{ kind: "criterion-test-changed", criterion: "AC-1", from: "a", to: "b", direction: yes }], gives: (...all) => ({ criterionTests: all }) }],
+  "criterion-test-changed": [{ does: "each one is held", entries: [{ kind: "criterion-test-changed", criterion: "AC-1", from: "a", to: "b", why: null, direction: yes }], gives: (...all) => ({ criterionTests: all }) }],
   "open-question-asked": [{ does: "it waits", entries: [asks("Q1"), asks("Q2")], gives: (...all) => ({ questions: all }) }],
   "open-question-closed": [
     { does: "the question is gone and another stays", entries: [asks("Q1"), asks("Q2"), answered("Q1")], gives: (_, other) => ({ questions: [other] }) },
