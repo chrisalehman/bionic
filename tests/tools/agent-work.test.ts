@@ -46,7 +46,7 @@ const answered = ({ text, failed }: { readonly text: string; readonly failed: bo
 const answer = async (claude: ClaudeCode, tool: string, given: Arguments = {}): Promise<Answer> => answered((await claude.call(`${OWN_TOOL}${tool}`, given)).result);
 /** The same call in two cores, one started after the other was ended. */
 async function twice(where: World, of: string, tool: string, given: Arguments = {}): Promise<readonly [Answer, Answer]> {
-  const once = async (): Promise<Answer> => { await using claude = inSession(where, of); return answer(claude, tool, given); };
+  const once = async (): Promise<Answer> => { await using claude = inSession(where, of); return await answer(claude, tool, given); };
   return [await once(), await once()];
 }
 
@@ -286,7 +286,7 @@ describe("agent adopt", () => {
     };
     const called: Called = {
       clock: { ...clock, now }, store: await storeOf(one), over: new AbortController().signal, call: idOf("tool-call", "toolu_adopt"), folder: one.project,
-      caller: { session: idOf("session", SESSION), agent: null, run: idOf("run", RUN) }, asked: null, direction: null,
+      caller: { session: idOf("session", SESSION), agent: null, run: idOf("run", RUN) }, asked: null, direction: null, opened: [],
     };
     const environment = { CLAUDE_PROJECT_DIR: process.env["CLAUDE_PROJECT_DIR"], CLAUDE_CONFIG_DIR: process.env["CLAUDE_CONFIG_DIR"] };
     Object.assign(process.env, { CLAUDE_PROJECT_DIR: one.project, CLAUDE_CONFIG_DIR: one.claudeHome });
@@ -527,8 +527,9 @@ describe("agent check-delivery", () => {
     const other = await alone.call(`${OWN_TOOL}agent_check-delivery`, { run: "elsewhere" });
     expect([other.ran, other.before.reasons]).toEqual([false, [ruled("named-run-is-of-the-project", { named: "elsewhere", open: [RUN] })]]);
     unlinkSync(planAt(one));
-    expect(await answer(alone, "agent_check-delivery", { run: RUN })).toEqual(not(ruled("run-can-be-read", { run: RUN, record: "read", plan: "absent" })));
+    // What an agent delivered is not in the plan, so it is told without one.
+    expect(await answer(alone, "agent_check-delivery", { run: RUN })).toEqual(done(delivery("digger")));
     writeFileSync(keptAt(one, runBegun.place, { run: RUN }), "{ damaged");
-    expect((await answer(alone, "agent_check-delivery", { run: RUN }))[1]).toBe(true);
+    expect(await answer(alone, "agent_check-delivery", { run: RUN })).toEqual(not(ruled("run-can-be-read", { run: RUN, record: "not-read", plan: "not-read" })));
   }, LIMIT);
 });

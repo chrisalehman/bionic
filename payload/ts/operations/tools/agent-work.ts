@@ -18,7 +18,7 @@ import { notKept } from "../../formats/change.ts";
 import type { Found } from "../../messages/tell/agent-work.ts";
 import { readEnvironment } from "../../system/environment.ts";
 import { agentNamed, agentsHeldBy } from "../agents-named.ts";
-import type { Called, ToolAnswer } from "../caller.ts";
+import { type Called, openedIn, type ToolAnswer } from "../caller.ts";
 import { checkoutOf, projectOf } from "../checkout.ts";
 import { probedNow } from "../readiness.ts";
 import { runAskedAbout, runNamed, runOf, runsOf } from "../runs.ts";
@@ -51,12 +51,14 @@ async function allSessions({ caller: { session: id }, store }: Pick<Called, "cal
 
 // ---- whether an agent can be started
 
+const START_RULES = [noStartWhereNothingCanBeWritten] as const;
 const found = <T extends string | number>(value: T | null): Found<T> => value ?? "not known";
 /** What was found is recorded also where no agent can be started on it, for it takes the place of what was found before. */
-export async function checkReadiness(isDryRun: boolean, { call, caller: { session }, ...working }: Called): Promise<ToolAnswer> {
+export async function checkReadiness(isDryRun: boolean, called: Called): Promise<ToolAnswer> {
+  const { call, caller: { session }, ...working } = called;
   const probe = await probedNow({ session, project: mainFolder() }, working.store);
   const fault = isDryRun ? null : notKept(await addToSession(session, probe, working, call));
-  const refusals = consult([noStartWhereNothingCanBeWritten] as const, { probe }, [], "never");
+  const refusals = consult(START_RULES, { probe }, openedIn(START_RULES, called), "never");
   const notRecorded: Says = fault === null ? [] : [{ message: "readiness-not-recorded", facts: { fault } }];
   if (refusals.length > 0 || fault !== null) return didNot(...refusals, ...notRecorded);
   const { branch, commit, uncommitted, otherSessions, cores, memoryKb, freeDiskKb } = probe;
@@ -78,6 +80,10 @@ export function takenOver({ session, others, run }: ByOthers): ReturnType<typeof
   return openAgentsTakenOver.decide({ session, others, run: run?.run ?? null, unregistered });
 }
 
+const ADOPTION_RULES = [noWorkInInactiveSession] as const;
+/** Asked only where the records name the session for several runs. */
+const ONE_RUN = [callHasAnOpenRun] as const;
+
 interface Adoption {
   readonly isDryRun: boolean;
   readonly why: string | null;
@@ -85,12 +91,12 @@ interface Adoption {
 export async function adopt({ isDryRun, why }: Adoption, called: Called): Promise<ToolAnswer> {
   const { call, caller: { session: id }, ...working } = called;
   const [{ session, others, notRead }, { runs, unread }] = await Promise.all([allSessions(called), runsOf(called.store)]);
-  const refusals = consult([noWorkInInactiveSession] as const, { session }, [], "never");
+  const refusals = consult(ADOPTION_RULES, { session }, openedIn(ADOPTION_RULES, called), "never");
   if (refusals.length > 0) return didNot(...refusals);
 
   // A session with no run takes the agents of every run, so that it has none must be known.
   const of = runOfACall.decide({ by: "session", session: id, last: session.plan?.run ?? null, runs });
-  if (of.found === "several") return didNot(...consult([callHasAnOpenRun] as const, { of, runs }, [], "never"));
+  if (of.found === "several") return didNot(...consult(ONE_RUN, { of, runs }, openedIn(ONE_RUN, called), "never"));
   if (of.found === "none" && unread.length > 0) return didNot({ message: "runs-not-read", facts: { runs: unread } });
   const { take, leave } = takenOver({ session, others, run: of.found === "one" ? await runOf(of.run, called.store) : null });
 
@@ -183,10 +189,11 @@ interface MoreTime {
   /** A span of time in words. Null where the time it had begins again. */
   readonly to: string | null;
 }
-export async function extend({ agent: given, why, to }: MoreTime, { call, caller: { session: id }, ...working }: Called): Promise<ToolAnswer> {
+export async function extend({ agent: given, why, to }: MoreTime, called: Called): Promise<ToolAnswer> {
+  const { call, caller: { session: id }, ...working } = called;
   const { session, agents } = await agentsHeldBy(id, working.store);
   const entry = agentNamed(given, agents);
-  const refusals = consult(TIME_RULES, { session, given, entry }, [], "at-first-refusal");
+  const refusals = consult(TIME_RULES, { session, given, entry }, openedIn(TIME_RULES, called), "at-first-refusal");
   if (refusals.length > 0 || entry === null) return didNot(...refusals);
 
   const span = to === null ? null : parseSpan(to);
@@ -211,14 +218,15 @@ interface MoreFiles {
   readonly files: readonly string[];
   readonly why: string;
 }
-export async function addFiles({ agent: given, files: named, why }: MoreFiles, { call, caller: { session: id, run }, ...working }: Called): Promise<ToolAnswer> {
+export async function addFiles({ agent: given, files: named, why }: MoreFiles, called: Called): Promise<ToolAnswer> {
+  const { call, caller: { session: id, run }, ...working } = called;
   const { store } = working;
   const { session, agents } = await agentsHeldBy(id, store);
   const entry = agentNamed(given, agents);
   const [brief, task] = entry === null ? [null, await taskNotStarted(given, run, agents, store)] : [await briefOf(entry, store), null];
   const { paths, notPaths } = filesIn(named);
   const briefed = brief?.files ?? [];
-  const refusals = consult(FILE_RULES, { session, notPaths, task, given, entry, briefed, files: paths }, [], "at-first-refusal");
+  const refusals = consult(FILE_RULES, { session, notPaths, task, given, entry, briefed, files: paths }, openedIn(FILE_RULES, called), "at-first-refusal");
   if (refusals.length > 0 || entry === null) return didNot(...refusals);
 
   const held = [...new Set([...briefed, ...filesAdded(entry)])];
